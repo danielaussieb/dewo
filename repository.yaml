@@ -1,0 +1,4 @@
+# DEWO_V1: das Repository als Quelle fuer Apps in Home Assistant (Einstellungen, Apps, App-Store, Repositories)
+name: "DEWO Energiesteuerung"
+url: "https://github.com/danielaussieb/dewo"
+maintainer: "danielaussieb"

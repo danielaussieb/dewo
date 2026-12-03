@@ -1,0 +1,2626 @@
+# -*- coding: ascii -*-
+"""basis.anlage -- Rollen statt Namen (ANLAGE_V1, 09.11.2026, OPTIMIEREN 4 Schritt 3 = Zielbild E1).
+
+Der Rechner fragt nie nach einer Entity, sondern nach einem Schluessel aus ~/anlage/katalog.json:
+  rolle     -- ein Geraete-Messwert oder Stellglied; je Standort in ~/anlage/anlage.json zugeordnet (spaeter: Einrichtungsseite)
+  eigen     -- eigener Regler oder eigene Ausgabe mit festem Namen (in der App legt die Integration sie an)
+  ableitung -- heute eine Vorlage in HA, wandert mit E5 in den Rechner (fester Name)
+  ent('puffer.oben_c') -> 'sensor.eta_...'   . anlage.json darf jeden Schluessel neu zuordnen; eine Rolle ohne Zuordnung -> RolleFehlt.
+Ein unbekannter Schluessel ist ein Programmierfehler (KeyError), nie ein stiller Rueckfall. Ordner: $ANLAGE_DIR, sonst anlage/ neben
+basis/ (live ~/anlage; ein Kandidat mit eigenem basis/ liest seinen eigenen Katalog, Zweitpruefer 09.11.). Dateien UTF-8.
+Nur Standardbibliothek. Selbsttest: python3 -B ~/basis/anlage.py --selbsttest  ->  ANLAGE_V2 SELBSTTEST: n ok / 0 FEHL
+ANLAGE_V2 (09.11.2026, Zielbild E2): Bausteine -- Teile, die ein Standort haben kann oder nicht (Auto, Zusatzakku, Netzladen des Hausakkus).
+  Katalog bausteine {name: {text, rollen}}; anlage.json bausteine {name: true|false}. hat('auto') -> bool; ohne Eintrag im Standort:
+  ein Baustein mit Rollen gilt, wenn alle seine Rollen zugeordnet sind, einer ohne Rollen (eine Faehigkeit) gilt nicht. Ein unbekannter
+  Baustein ist ein Programmierfehler (KeyError). pruefe(): an -> alle seine Rollen zugeordnet; aus -> keine davon zugeordnet.
+ANLAGE_V3 (10.11.2026, Zielbild E3 Stufe 1 "kriege ich die Werte?"): pruefe_live(zustaende) -- je Schluessel mit Entity am Standort:
+  fehlt in HA, unavailable/unknown, Einheit != Katalog-einheit (nur wo der Katalog eine nennt), keine endliche Zahl, wo er eine Einheit
+  nennt; rein, ohne I/O (Werkzeug: ~/werkzeug/rollen_live.py). Das Alter ist kein Befund (lebende Quellen stehen in HA stundenlang still).
+  eigen und ableitung haben einen festen Namen: eine Zuordnung in anlage.json gilt fuer sie nicht (ent() nimmt den Namen aus dem Katalog,
+  auch bei null), pruefe() meldet sie -- OPTIMIEREN 4 (e): sonst bog eine Zeile im Standort einen Schreiber auf eine fremde Entity.
+ANLAGE_V4 (10.11.2026, Zielbild E3 Stufe 2 und OPTIMIEREN 4 (b)/(c)): der Standort traegt mehr als Einzel-Entities.
+  Listen-Rollen  Katalog 'liste': true (nur Gruppe rolle), anlage.json zuordnung [entity_id, ...]; liste('pv.zaehler_tag_kwh') -> Liste
+                 (leer = der Standort hat keine). ent() auf eine Listen-Rolle und liste() auf eine Einzel-Rolle sind Programmierfehler.
+  Adressen       Katalog adressen {name: {text, pflicht}}, anlage.json adressen {name: 'http://host[:port]'} (ohne Pfad, ohne
+                 Zugangsdaten); adresse('sg4_schalter') -> str, RolleFehlt ohne Eintrag am Standort.
+  Ziele          Katalog ziele {name: {text, werte, vorgabe}}, anlage.json ziele {name: wert}; ziel('netz_fuer_wp') -> der Wert des
+                 Standorts oder die Vorgabe. Ein Wert, den der Rechner nicht umsetzt, gilt nie still (ValueError, pruefe() meldet ihn).
+  Live-Regeln    Katalog 'ohne_wert': true (die Quelle liefert nur zeitweise, z. B. die Wallbox ohne Ladung) und 'bereich': [min, max]
+                 (null = offen; nur mit einheit); anlage.json bekannt {schluessel: Grund} (ein bekannter toter Fuehler dieses Standorts).
+                 pruefe_live_voll() -> befunde, bekannt (stumm), lebt (ein bekannt-Eintrag liefert wieder), geprueft. Stumm wird nur
+                 unavailable/unknown -- eine Entity, die in HA fehlt, bleibt immer ein Befund.
+  entfaellt      Katalog 'entfaellt': Grund -- ein Schluessel, den noch ein Leser fragt, dessen Entity es aber nicht mehr geben muss
+                 (der Leser rechnet mit seinem Vorgabewert); ent() loest ihn weiter auf, pruefe_live prueft ihn nicht.
+ANLAGE_V5 (10.11.2026, Zielbild E3 Stufe 3 "was ist was?"): vorschlag(zustaende) -- je Rolle der Gruppe rolle die Entities, die sie sein
+  koennten, sortiert; die Vorstufe der Einrichtungsseite. Der Mensch bestaetigt, nichts wird von selbst zugeordnet; gerechnet wird ohne
+  den Standort (anlage.json wird nicht gelesen). Rein, ohne I/O (Werkzeug: ~/werkzeug/rollen_vorschlag.py).
+  Harte Filter   nur Tatsachen aus HA, dieselben wie die Live-Pruefung: Domain aus dem Katalog . Einheit gleich, wo der Katalog eine
+                 nennt . dort ist der Zustand eine endliche Zahl, und im Bereich, wo er einen nennt (eine Entity ohne Wert bleibt
+                 Kandidat, mit Vermerk) . nicht der feste Name einer eigen- oder ableitung-Entity.
+  Reihenfolge    weiche Hinweise, je Kandidat als Grund ausgeschrieben; je mehr zutreffen, desto weiter vorn, bei Gleichstand nach der
+                 Kennung. Katalog 'klasse' {device_class, state_class} und 'woerter' ['puffer|buffer', 'oben|top|upper'] -- je
+                 Eintrag ein Begriff, mit | seine Schreibweisen (deutsch, englisch); gesucht im Anzeigenamen, sonst in der Kennung.
+                 Ein Wort trifft, wenn ein Wort des Namens damit beginnt (unter 4 Zeichen: wenn es genau so dasteht); Umlaute
+                 zaehlen wie in HAs Kennungen (ae -> a, sz -> ss). Ein Name ist ein Hinweis fuer die Reihenfolge, nie ein Filter
+                 und nie eine Zuordnung (Projektregel: aus einem Namen wird nichts geschlossen).
+  pruefe_hinweise() meldet kaputte klasse/woerter im Katalog (--pruefe zeigt sie); pruefe() selbst bleibt unveraendert.
+ANLAGE_V6 (10.11.2026, Zielbild E3 Stufe 4 "der Vorschlag je Geraet"): der Mensch waehlt zuerst das Geraet, dann die Rolle.
+  Eingang        geraete = der Auszug aus HAs Registry (~/werkzeug/geraete_auszug.py): {'entities': {entity_id: {'geraet': device_id|null,
+                 'integration': platform|null, ...}}, 'geraete': {device_id: {'name', 'hersteller', 'modell', 'ueber', ...}}}.
+                 Eine Entity ohne Geraet gehoert zum Fach 'ohne:<integration>' (Vorlagen, Helfer; ohne Registry-Eintrag 'ohne:-').
+  vorschlag(zustaende, geraete)  wie V5 (gleiche Kandidaten, gleiche Reihenfolge), je Kandidat dazu 'geraet' und 'integration' als
+                 Tatsache; ohne geraete genau V5.
+  Teile          Katalog 'teile' {name: {text}} und je Rolle 'teil': name -- die Rollen, die ihrem Text nach am selben Anlagenteil
+                 gemessen werden (Hausakku, Heizkreis Haus, Waermepumpe ...). Ein Teil ist eine Frage an den Menschen ("welches
+                 Geraet ist der Hausakku?"), die Antwort kann ein Geraet sein oder mehrere; eine Rolle ohne 'teil' ist ihr eigener.
+  vorschlag_geraete(zustaende, geraete)  je Teil die Geraete, die mindestens eine seiner Rollen fuellen koennten, sortiert nach
+                 Tatsachen: fuellt = wie viele Rollen des Teils das Geraet zugleich mit je einer eigenen Entity fuellen kann (harte
+                 Filter wie vorschlag), klasse = dasselbe nur mit Kandidaten, deren Klassen zum Katalog passen; erst dann die
+                 Woerter (hinweise = je Rolle der beste Kandidat des Geraets). Je Geraet die Kandidaten je Rolle wie vorschlag().
+                 Die Faecher 'ohne:...' stehen hinter allen Geraeten: dort liegen fremde Entities beieinander, 'fuellt' sagt
+                 nichts ueber ein Geraet. Nichts wird zugeordnet; der Standort wird nicht gelesen.
+  pruefe_hinweise() meldet dazu kaputte teil/teile-Angaben.
+ANLAGE_V7 (11.11.2026, Block U1 "der Standort als Liste von Dingen"): der Kern soll nur Arten kennen, nie ein bestimmtes Geraet.
+  Katalog        arten {name: {text, kern, felder: {feld: {einheit, text[, liste][, stellt]}}}} -- quelle, stromspeicher, waermespeicher,
+                 waermeerzeuger, verbraucher (die fuenf des Kerns) und umgebung (Messwerte um die Anlage, keine Art des Kerns);
+                 plaetze {name: {art, text}} -- die festen Plaetze des heutigen Rechners (hausakku, puffer, waermepumpe ...); je Rolle
+                 art, platz, feld: der Schluessel akku.soc fragt das Feld soc des Dings am Platz hausakku.
+  Standort       anlage.json dinge [{id, art, platz, text, rollen: {feld: entity_id | [entity_id, ...]}, kennwerte: {...}}] statt
+                 zuordnung. Eine Wahrheit: standort() bildet die Zuordnung aus den Dingen (je Ding mit platz: art + platz + feld ->
+                 Schluessel); ent(), liste(), hat(), adresse(), ziel(), pruefe_live() rechnen darauf wie bisher. Ein Ding ohne platz
+                 ist eines, das der heutige Rechner noch nicht liest (zweiter Hausakku, weiteres Geraet) -- es steht in dinge(),
+                 bildet aber keinen Schluessel. Eine Listen-Rolle darf aus mehreren Dingen zusammenlaufen (Reihenfolge der Dinge).
+                 Ein Standort mit zuordnung und ohne dinge gilt weiter wie V6 (dinge() bildet dann die Dinge aus der Zuordnung).
+  dinge(art=None), hat_art(art), hat_platz(platz)  was der Standort hat. Unbekannte Art oder unbekannter Platz: KeyError
+                 (Programmierfehler). Fehlerhafte dinge (Ding ohne Art, Rolle in zwei Dingen ...): ValueError -- ein Ding, das nur
+                 falsch geschrieben ist, gilt nie still als 'nicht vorhanden'. ent() wirft fuer seine Rollen RolleFehlt.
+  pruefe()       meldet dazu: dinge keine Liste, Ding ohne id / id doppelt / Art oder Platz nicht im Katalog / Platz einer anderen Art,
+                 Feld ohne Katalog, Feld am Platz ohne Schluessel, Rolle in zwei Dingen (sie gilt dann in keinem), zuordnung neben dinge.
+                 Pflicht gilt je Ding: bei einem Standort aus Dingen fehlt eine Pflicht-Rolle nur, wenn ein Ding an ihrem Platz steht.
+  pruefe_arten() meldet kaputte arten/plaetze/art/platz/feld im Katalog (--pruefe zeigt sie); ein Katalog ohne arten ist gueltig.
+  dinge_aus_zuordnung(zuordnung)  je Platz mit mindestens einer zugeordneten Rolle ein Ding (Werkzeug: ~/werkzeug/dinge_bilden.py).
+ANLAGE_V8 (15.11.2026, Block N2 Nacht 6 "umkehren je Rolle" + Entwurf-Sperre): ein Messwandler, der andersherum misst, wird am Standort
+  umgekehrt, nicht in einer HA-Vorlage. anlage.json umkehren [schluessel, ...] (Standort-Ebene wie bekannt). Erlaubt nur fuer die Rollen in
+  UMKEHRBAR (Einheit W/kW, deren Leser alle umkehren: grundlast, zeitstrahl, wp_laeufe, modell, ecoflow_ost_manager, byd_manager,
+  einrichtung -- je Datei EIN Aufruf mit Marke UMKEHREN_V1 an der Stelle, an der die Werte hereinkommen); pv.w ist einseitig (Verteiler,
+  zeitreihe, lernen rechnen nur positiv) und wird verweigert. faktor(schluessel) -> -1 oder 1; umkehr_eids() -> die Entities;
+  umkehren_zustaende/umkehren_zustand/umkehren_reihen/umkehren_reihe drehen das Vorzeichen der Zahlen dieser Entities (Text bleibt Text)
+  und geben ohne Eintrag dasselbe Objekt zurueck (Referenzstandort: alt = neu). Ein kaputtes umkehren wirft ValueError (fail-safe), pruefe() nennt es.
+  Entwurf-Sperre: ein Standort mit "entwurf" (nicht false) ist ein Entwurf der Einrichtung, nicht uebernommen -- als Fehler in dinge
+  (dinge(), hat_platz() werfen ValueError wie bei jedem fehlerhaften Ding: Verteiler FEHLER ohne Plan, Manager fail-safe), pruefe() meldet ihn.
+ANLAGE_V9 (17.11.2026, Nacht 8 Block N1 "Vorschlaege treffen besser"; gemessen 13.11. 20:16: von 33 falsch vorbelegten Einzel-Rollen standen 26 im
+  Gleichstand, entschieden hat die Kennung im Alphabet): bei gleich vielen Gruenden zuerst die Deckung -- wie viele Woerter des Anzeigenamens eine
+  Schreibweise der Rolle trifft (_deckung; ein Name, der fast nur aus den Woertern der Rolle besteht, ist spezifischer) --, mit Geraete-Auszug dann die
+  Stuetze -- bei wie vielen anderen Rollen desselben Teils das Geraet des Kandidaten einen Kandidaten in deren Spitzengruppe traegt (ein Teil wird an
+  einem Geraet gemessen: Puffer oben/Mitte/unten, Zusatzakku) --, erst dann die Kennung. Kandidaten und Gruende bleiben dieselben, nur die Reihenfolge
+  innerhalb gleich vieler Gruende aendert sich; kein Wort aus Geraetename, Hersteller oder Modell (die Stuetze zaehlt Geraete, liest sie nicht).
+ANLAGE_V10 (17.11.2026, Nacht 8 Block N2 "Messen und Stellen getrennt", Katalog V17 adapter): traegt der Katalog Stellwege (Abschnitt adapter), meldet
+  pruefe() "Baustein aus: Rolle trotzdem zugeordnet" nur noch fuer Rollen mit adapter -- die Messwerte eines Platzes (Ladezustand, Leistung ...) duerfen
+  bei ausgeschaltetem Stellweg zugeordnet bleiben (ein Zusatzakku oder ein Auto, das nur gemessen wird). "Baustein an: Rolle nicht zugeordnet" gilt
+  unveraendert fuer alle Rollen des Bausteins (der Stellweg braucht seine Messwerte). Ohne Abschnitt adapter wie V9.
+ANLAGE_V11 (18.11.2026, Nacht 9 Block N4, Funde der Pruefer-Agenten): pruefe() zaehlt die Rollen der Dinge ohne Platz mit -- dieselbe Entity an einer
+  Rolle und an einem Geraet ohne Platz ist ein Befund, ebenso eine Leistung (Feld w eines Verbrauchers) nicht aus sensor oder keine entity_id; und
+  pruefe() prueft den Abschnitt adapter des Katalogs (jeder Stellweg mit Platz und Text, sein Baustein im Katalog, jede Rolle mit adapter an einem
+  bekannten Stellweg am selben Platz). Ein Standort ohne solche Befunde (Referenzstandort 14.11.: 2 Dinge ohne Platz, keine Ueberschneidung) rechnet wie V10.
+ANLAGE_V12 (20.11.2026, Tag 11 T1, Katalog V19): ein Stellweg ohne Rolle in HA (hausakku: der Wechselrichter wird direkt gestellt) hat einen
+  Baustein ohne Rolle; hat() sagt wie bisher, ob er an ist. pruefe() meldet 'Baustein <b> an: kein Ding am Platz <p> (Stellweg <a>)', wenn so ein
+  Baustein an ist und an seinem Platz kein Ding steht (mit Rollen meldet das schon 'an: Rolle nicht zugeordnet'). Aus mit Ding ist gueltig (der
+  Hausakku wird nur gemessen). Ein Standort ohne diesen Befund rechnet wie V11.
+ANLAGE_V13 (20.11.2026, Tag 11 T3, Verteiler V123 FEHLT_STANDORT_V1): anlage.json darf 'ohne_vorlage' tragen -- die Katalog-Schluessel der Gruppe
+  ableitung (HA-Vorlagen des Referenzstandorts mit festem Namen), die dieser Standort nicht hat. ohne_vorlage() gibt sie (leer ohne Eintrag) und wirft bei einem
+  kaputten Eintrag (keine Liste, kein Schluessel der Gruppe ableitung, doppelt) ValueError; pruefe() nennt ihn. Dass eine Vorlage fehlt, ist damit eine
+  Eigenschaft des Standorts, nicht des letzten Lesens. Der Referenzstandort traegt keinen Eintrag und rechnet wie V12.
+ANLAGE_V14 (22.11.2026, EW2 T1, Plan "ein Weg", STELLER_V1, Katalog V21 stellwege): wer stellt. Der Katalog nennt je Stellweg (die Namen aus adapter,
+  dazu ladeziel) die moeglichen Steller (eigen, evcc, ha_profil, niemand), die Vorgabe, den Normalzustand ohne frische Absicht und die Schutzregeln;
+  anlage.json darf 'stellwege' {name: steller} tragen. stellweg(name) -> {name, platz, steller, normal {wort, zusatz, text}, schutz [{name, text}]}
+  (die Form, die basis/treiber.py liest); ohne Eintrag am Standort gilt: der Stellweg laeuft hier (sein Baustein ist an bzw. ohne Baustein steht ein
+  Ding an seinem Platz) -> die Vorgabe des Katalogs, sonst niemand -- so bildet sich Baustein an/aus auf eigen/niemand ab. KeyError bei unbekanntem
+  Namen, ValueError bei einem kaputten Eintrag (zwei Steller, unbekannter Wert, hier nicht moeglich) -- nie ein stiller Rueckfall auf die Vorgabe.
+  pruefe() nennt dieselben Fehler und drei Widersprueche: Steller eigen, wo der eigene Treiber nicht laeuft (Baustein aus bzw. kein Ding am Platz);
+  ein anderer Steller, waehrend der eigene Treiber laeuft (Baustein an bzw. ohne Baustein ein Ding am Platz: dann stellten zwei); Steller evcc ohne Baustein auto (kein evcc am Standort).
+  Kein Leser ausser dem abgelegten Rahmen: Manager, Verteiler und Einrichtung fragen weiter den Baustein. Der Referenzstandort traegt KEINEN Eintrag: der heutige
+  Stand (alle eigen, die Wallbox evcc) ergibt sich aus Bausteinen und Dingen. Grund (Zweitpruefer e3011a): die Manager enden nur an einem Standort
+  ohne Befund mit AUS -- ein Eintrag eigen neben einem ausgeschalteten Baustein waere ein Befund und liesse sie weiterstellen. Wer einen Eintrag
+  setzt, aendert Baustein und Eintrag zusammen. Der Referenzstandort rechnet wie V13.
+ANLAGE_V15 (23.11.2026, EW3 T1 "Preis ohne Tibber", Katalog V22, Verteiler V125 PREIS_FEST_V1): Kennwerte mit Liste. Traegt ein Platz im Katalog
+  kennwerte {name: {einheit, bereich [min, max], text[, anzeige]}} (V22: netz mit bezug_ct_kwh, einspeisung_ct_kwh, grundlast_w, jahresverbrauch_kwh),
+  meldet pruefe() an den Dingen dieses Platzes jeden unbekannten Kennwert-Namen, jeden Wert, der keine Zahl ist oder ausserhalb des Bereichs liegt, und
+  einen Namen an mehreren Dingen des Platzes; dazu die Form der Liste im Katalog und ersatz_kennwert der Eintraege. Plaetze ohne Liste: Kennwerte frei wie V14.
+  kennwert(platz, name) -> Zahl (float) oder None (kein Ding dort, kein Kennwert); KeyError bei unbekanntem Platz, Platz ohne Liste oder unbekanntem Namen,
+  ValueError bei kaputtem Wert, an mehreren Dingen, fehlerhaften dinge oder Entwurf -- nie still None. Eine Rolle mit ersatz_kennwert (preis.tibber:
+  bezug_ct_kwh, der feste Tarif) fehlt nicht, wenn der Kennwert gueltig am Ding ihres Platzes steht; fehlt beides, meldet pruefe() '<schluessel>: keine
+  Zuordnung und kein Kennwert ... -- weder dynamischer Preis noch fester Tarif'. Der Referenzstandort (kennwerte {} am netz, Tibber zugeordnet) meldet nichts Neues,
+  auch an keiner Abwandlung (Bausteine an/aus, ein Platz leer; Gate ein/claude/steller_gate.py (b) und (d)). Rechnung der Leser unveraendert.
+ANLAGE_V16 (27.11.2026, EW4 T2 "Paar ohne Puffer", Katalog V24, Verteiler V128 DIREKT_PAAR_V1): Wort-Kennwerte. Ein Eintrag einer Kennwert-Liste darf
+  wort: true statt bereich tragen ({einheit, wort, text[, anzeige]}): sein Wert muss ein nicht leerer Text sein (fuehrung, speicher an den Plaetzen
+  waermepumpe, haus, warmwasser -- die Bedeutung prueft der Verteiler); kennwert() wirft fuer ihn KeyError (keine Zahl). Sonst wie V15. Der Referenzstandort traegt an
+  diesen Plaetzen keine Kennwerte: pruefe() meldet nichts Neues.
+ANLAGE_V17 (28.11.2026, Buendel e0312c "Prognose-Summen zu Ende", Katalog V25, Verteiler V129 PROGNOSE_REST_V1): Pflicht nur ohne Ersatz-Eintrag. Eine
+  Rolle mit ersatz_eintrag (pv.prognose_heute_kwh: die Liste je Dach; pv.prognose_rest_kwh: die Stundenprognose aus.zeitreihe_plan_48h, eigen = immer da)
+  fehlt nur, wenn auch der Ersatz fehlt (eine Listen-Rolle: nicht zugeordnet oder leer) -- dann '<schluessel>: keine Zuordnung und kein Ersatz <eintrag>'.
+  Eine Rolle mit pflicht_mit_platz (wp.puffer_c: puffer) ist Pflicht nur mit einem Ding auch an diesem Platz -- ohne es entfaellt sie nur, wenn die
+  Waermepumpe das Paar ohne Puffer ist wie im Verteiler (DIREKT_PAAR_V1: kein Kennwert speicher oder einer auf haus/warmwasser; Nachbesserung B1).
+  pruefe() meldet kaputte Felder im Katalog
+  (_pruefe_ersatz). Der Referenzstandort (alle Summen zugeordnet, Puffer da) meldet nichts Neues; Gate ein/claude/pflicht_gate.py (Abwandlungen des Referenzstandorts, neu = alt).
+ANLAGE_V18 (16.11.2026, Buendel e0412a, Katalog V26, Verteiler V130 FLOOR_KENNWERT_V1; Entscheidung des Nutzers 16.11. 09:10 'auch einstellbar machen oder?'):
+  ein Floor fuer drei Leser. Fehlt die Floor-Vorlage am Standort erklaert (ohne_vorlage UND Home Assistant kennt sie nicht), nehmen zeitreihe.py,
+  Verteiler und byd_manager denselben Wert floor_ohne_vorlage(): den Kennwert floor_pct am Ding am Platz hausakku (Katalog V26
+  plaetze.hausakku.kennwerte, Bereich 5..50 %), ohne ihn FLOOR_VORGABE_PCT = 15 % (vorher 5, 5 und 15 % -- der vorsichtigste der drei). Ein kaputter
+  Kennwert gilt nicht (die Vorgabe; pruefe() nennt ihn). pruefe() prueft den Kennwert wie jeden Kennwert mit Liste (ANLAGE_V15): ein gesetzter
+  ungueltiger Wert ist ein Befund, ohne Kennwert keiner; mit der Liste am Platz hausakku ist auch jeder andere Kennwert am Ding dort ein Befund (bis V17
+  frei in pruefe(), der Verteiler brach daran ohne Plan ab). Ersetzt die Entscheidung 7 der Chronik EW3-4 (zwei Werte 5 %). Der Referenzstandort (Floor-Vorlagen da,
+  kein Kennwert) meldet nichts Neues und rechnet wie V17; Gate ein/claude/floor_gate.py (Abwandlungen des Referenzstandorts, pruefe() neu = alt).
+ANLAGE_V19 (24.11.2026, S4 Teil A1 NICHT_SCHARF_V1, Katalog V29): "nicht scharf" je Stellweg -- geplant und angezeigt, niemand schreibt.
+  Standort       anlage.json darf 'nicht_scharf' {stellweg: Grund} tragen (Standort-Ebene wie bekannt): ein Stellweg mit einem Steller, der dort trotzdem
+                 nie schreibt (kein bestandener Stellweg-Test, kein Testwerkzeug fuer diesen Steller, ein zweiter Schreiber am selben Stellglied). Der Plan
+                 rechnet mit ihm wie bisher (er fragt Baustein und Ding, nie diesen Eintrag); gesperrt wird am Schreiber: der Rahmen basis/treiber.py
+                 (TREIBER_RAHMEN_V2 NICHT_SCHARF_V1) schreibt fuer ihn nie, auch mit Marker. nicht_scharf() -> {stellweg: Grund} (leer ohne Eintrag);
+                 ValueError bei einem kaputten Eintrag (kein Objekt, Stellweg nicht im Katalog, Grund leer) -- fail-safe: der Rahmen liest dann 'nicht
+                 scharf'. pruefe() nennt denselben Fehler. Kein Leser ausser dem Rahmen und der Einrichtung; die drei Manager des Referenzstandorts lesen ihn nicht
+                 (sie stellen nur mit ihrer eigenen Freigabe, die die Einrichtung nie anlegt).
+  Katalog        stellwege.<name>.test: die Steller, fuer die es einen Stellweg-Test gibt (werkzeug/stellweg_test.py: hausakku eigen/evcc, ladeziel
+                 eigen, d2 eigen); fehlt das Feld, gibt es keinen. test_steller(name) -> Liste; pruefe() meldet ein kaputtes Feld (keine Liste, ein
+                 Steller, den der Stellweg nicht hat, niemand, doppelt).
+  Der Referenzstandort traegt keinen Eintrag: pruefe() meldet nichts Neues, an keiner Abwandlung (Bausteine an/aus, ein Platz leer); ent/liste/hat/stellweg unveraendert. [BEREINIGT_V1]
+"""
+import json, math, os, re, sys, unicodedata
+
+VERSION = 'ANLAGE_V19'
+_EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
+_FEST = ('eigen', 'ableitung')         # ANLAGE_V3: feste Namen aus dem Katalog, keine Zuordnung am Standort
+_TOT = ('unavailable', 'unknown')      # ANLAGE_V3: so meldet HA eine Entity ohne Wert
+_URL = re.compile(r'^https?://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?\Z')   # ANLAGE_V4: Basis-URL ohne Pfad und ohne Zugangsdaten
+_KLASSEN = ('device_class', 'state_class')   # ANLAGE_V5: die Klassen-Hinweise des Vorschlags
+_UML = {0xe4: 'a', 0xf6: 'o', 0xfc: 'u', 0xdf: 'ss'}   # ANLAGE_V5: wie HA eine Kennung aus dem Namen bildet
+_C = {}
+UMKEHRBAR = ('akku.entlade_w', 'akku.lade_w', 'akku.w_evcc', 'd2.batterie_w', 'netz.w', 'pv.ac_w', 'wp.el_w')   # ANLAGE_V8: alle Leser auf LXC 107 kehren um (UMKEHREN_V1)
+UMKEHREN_FREI = ('wp.el_w',)   # ANLAGE_V8: nur diese erlaubt pruefe() heute -- HA liest die anderen roh (Vorlagen hausverbrauch_ac/energie -> haus.grundlast_kw, Stopp-Vorlagen, Waechter, Automation; Zweitpruefer e2311b); wp.el_w nimmt ueberall den Betrag. Frei nach U8c-2 und einem Scan von /config
+_STANDORT_SCHLUESSEL = ('version', 'standort', 'dinge', 'zuordnung', 'bausteine', 'ziele', 'adressen', 'bekannt', 'umkehren', 'entwurf', 'ohne_vorlage', 'stellwege', 'nicht_scharf')   # ANLAGE_V8; V13: ohne_vorlage; V14: stellwege; V19: nicht_scharf
+_EINSEITIG = {'pv.w': 'PV ist einseitig -- Verteiler, zeitreihe und lernen rechnen sie nur positiv; ein Zaehler, der PV negativ misst, gehoert in HA korrigiert'}
+
+
+class RolleFehlt(LookupError):
+    """Die Rolle ist an diesem Standort nicht zugeordnet (Geraet nicht vorhanden)."""
+
+
+def ordner():
+    return os.environ.get('ANLAGE_DIR') or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'anlage')
+
+
+def _lade(name):
+    p = os.path.join(ordner(), name)
+    if p not in _C:
+        try:
+            with open(p, encoding='utf-8') as f:
+                _C[p] = json.load(f)
+        except FileNotFoundError:
+            raise FileNotFoundError('anlage: %s fehlt -- ohne Katalog und Zuordnung kennt der Rechner keine Entity' % p) from None
+    return _C[p]
+
+
+def katalog():
+    return _lade('katalog.json')
+
+
+def standort():
+    """Der Standort, wie die Leser ihn sehen. ANLAGE_V7: mit dinge traegt er die daraus gebildete zuordnung (eine daneben gilt nicht)."""
+    s = _lade('anlage.json')
+    if _entwurf(s):   # ANLAGE_V8: Entwurf-Sperre -- ent(), liste(), hat() ... werfen mit Grund statt 'Rolle fehlt'
+        raise ValueError('anlage: ' + ENTWURF_TEXT)
+    if isinstance(s, dict) and 'dinge' in s:
+        return dict(s, zuordnung=_dinge_stand()[0])
+    return s
+
+
+def neu_laden():
+    _C.clear()
+
+
+def _arten():
+    a = katalog().get('arten')
+    return a if isinstance(a, dict) else {}
+
+
+def _plaetze():
+    p = katalog().get('plaetze')
+    return p if isinstance(p, dict) else {}
+
+
+def _schluessel_je_feld():
+    """ANLAGE_V7: {(art, platz, feld): schluessel} aus den Rollen des Katalogs (ein doppeltes Tripel meldet pruefe_arten; hier gilt das erste)."""
+    r = {}
+    for k, e in sorted(katalog()['eintraege'].items()):
+        if e.get('gruppe') == 'rolle' and all(isinstance(e.get(x), str) for x in ('art', 'platz', 'feld')):
+            r.setdefault((e['art'], e['platz'], e['feld']), k)
+    return r
+
+
+_DING_SCHLUESSEL = ('id', 'art', 'platz', 'text', 'rollen', 'kennwerte')   # ein verschriebener Schluessel (plaz) darf nie still 'Ding ohne Platz' werden
+
+
+def _dinge_lesen(s):
+    """ANLAGE_V7: anlage.json mit dinge -> (zuordnung, dinge, fehler). Ein fehlerhaftes Ding traegt nichts bei (seine Rollen sind dann
+    nicht zugeordnet), eine Rolle in zwei Dingen gilt in keinem. Form und Domain der Entities prueft pruefe() an der Zuordnung wie bisher."""
+    roh = s.get('dinge')
+    if not isinstance(roh, list):
+        return {}, [], ['dinge: %s statt [{id, art, rollen}, ...]' % type(roh).__name__]
+    if _entwurf(s):   # ANLAGE_V8: Entwurf-Sperre -- kein Leser rechnet mit einem ungeprueften Entwurf
+        return {}, [], [ENTWURF_TEXT]
+    A = _arten(); PL = _plaetze(); S = _schluessel_je_feld(); K = katalog()['eintraege']
+    f = []; Z = {}; D = []; quelle = {}; doppelt = set(); ids = set()
+    for i, d in enumerate(roh):
+        if not isinstance(d, dict):
+            f.append('Ding #%d: %s statt {id, art, rollen}' % (i + 1, type(d).__name__))
+            continue
+        n = d.get('id')
+        if not isinstance(n, str) or not n.strip():
+            f.append('Ding #%d: ohne id' % (i + 1))
+            continue
+        if n in ids:
+            f.append('Ding %s: id doppelt' % n)
+            continue
+        ids.add(n)
+        fremd = sorted(str(x) for x in d if x not in _DING_SCHLUESSEL)
+        if fremd:
+            f.append('Ding %s: unbekannte Schluessel %s (erlaubt: %s)' % (n, ', '.join(fremd), ', '.join(_DING_SCHLUESSEL)))
+            continue
+        if 'platz' not in d:
+            f.append('Ding %s: platz fehlt (ein Ding ohne Platz traegt ausdruecklich platz null)' % n)
+            continue
+        art = d.get('art')
+        if not isinstance(art, str) or not isinstance(A.get(art), dict):
+            f.append('Ding %s: Art %r steht nicht im Katalog' % (n, art))
+            continue
+        platz = d.get('platz')
+        if platz is not None and (not isinstance(platz, str) or not isinstance(PL.get(platz), dict)):
+            f.append('Ding %s: Platz %r steht nicht im Katalog' % (n, platz))
+            continue
+        if platz is not None and PL[platz].get('art') != art:
+            f.append('Ding %s: Platz %s gehoert zur Art %s, nicht %s' % (n, platz, PL[platz].get('art'), art))
+            continue
+        R = d.get('rollen', {})
+        if not isinstance(R, dict):
+            f.append('Ding %s: rollen %s statt {feld: entity_id}' % (n, type(R).__name__))
+            continue
+        kw = d.get('kennwerte', {})
+        if not isinstance(kw, dict) or not all(isinstance(x, str) and x.strip() for x in kw):
+            f.append('Ding %s: kennwerte %s statt {name: wert}' % (n, type(kw).__name__))
+            continue
+        felder = A[art].get('felder')
+        felder = felder if isinstance(felder, dict) else {}
+        gut = {}
+        for feld in sorted(R, key=str):
+            if feld not in felder:
+                f.append('Ding %s: Feld %r kennt der Katalog fuer die Art %s nicht' % (n, feld, art))
+                continue
+            w = R[feld]
+            gut[feld] = list(w) if isinstance(w, list) else w
+            if platz is None:
+                continue
+            k = S.get((art, platz, feld))
+            if k is None:
+                f.append('Ding %s: Feld %s hat am Platz %s keinen Schluessel (kein Leser)' % (n, feld, platz))
+                continue
+            if k in quelle:
+                if K[k].get('liste') and isinstance(w, list) and isinstance(Z.get(k), list) and k not in doppelt:
+                    Z[k] = Z[k] + list(w)
+                else:
+                    doppelt.add(k)
+                quelle[k].append(n)
+            else:
+                Z[k] = list(w) if isinstance(w, list) else w
+                quelle[k] = [n]
+        D.append({'id': n, 'art': art, 'platz': platz, 'text': str(d.get('text') or ''), 'rollen': gut, 'kennwerte': dict(kw)})
+    for k in sorted(doppelt):
+        Z.pop(k, None)
+        f.append('Rolle %s in zwei Dingen (%s) -- sie gilt in keinem' % (k, ', '.join(quelle[k])))
+    return Z, D, f
+
+
+ENTWURF_TEXT = 'Entwurf, nicht uebernommen: anlage.json traegt "entwurf" (aus der Einrichtung) -- erst pruefen und uebernehmen'
+
+
+def _entwurf(s):
+    """ANLAGE_V8: traegt der Standort die Marke eines Entwurfs? ("entwurf" vorhanden und nicht false)"""
+    return isinstance(s, dict) and 'entwurf' in s and s['entwurf'] is not False
+
+
+def _dinge_stand():
+    """ANLAGE_V7: (zuordnung, dinge, fehler) dieses Standorts aus seinen dinge, einmal je Laden gerechnet."""
+    p = ('dinge', os.path.join(ordner(), 'anlage.json'))
+    if p not in _C:
+        _C[p] = _dinge_lesen(_lade('anlage.json'))
+    return _C[p]
+
+
+def dinge_aus_zuordnung(zuordnung):
+    """ANLAGE_V7: {schluessel: entity_id | [..]} -> [Ding, ...]: je Platz des Katalogs, an dem mindestens eine Rolle zugeordnet ist, ein
+    Ding (id = Platz, text = Text des Platzes), in der Reihenfolge der plaetze im Katalog. Was keine Rolle mit art/platz/feld ist
+    (fremder Schluessel, eigen, ableitung, null), traegt nichts bei -- der Aufrufer prueft den Rueckweg (Werkzeug dinge_bilden.py)."""
+    PL = _plaetze(); K = katalog()['eintraege']; je = {}
+    for k in sorted(zuordnung, key=str):
+        e = K.get(k); w = zuordnung[k]
+        if isinstance(e, dict) and e.get('gruppe') == 'rolle' and isinstance(e.get('feld'), str) and isinstance(PL.get(e.get('platz')), dict) and w is not None:
+            je.setdefault(e['platz'], {})[e['feld']] = list(w) if isinstance(w, list) else w
+    return [{'id': p, 'art': PL[p].get('art'), 'platz': p, 'text': str(PL[p].get('text') or ''), 'rollen': je[p], 'kennwerte': {}} for p in PL if p in je]
+
+
+def dinge(art=None):
+    """ANLAGE_V7: die Dinge dieses Standorts -> [{'id', 'art', 'platz', 'text', 'rollen': {feld: entity_id | [..]}, 'kennwerte': {}}, ...]
+    in der Reihenfolge des Standorts; mit art nur die einer Art. KeyError bei unbekannter Art (nicht im Katalog), ValueError bei
+    fehlerhaften dinge (pruefe() nennt sie alle). Ein Standort mit zuordnung (V6): die Dinge aus dinge_aus_zuordnung()."""
+    if art is not None and art not in _arten():
+        raise KeyError('anlage: unbekannte Art %r (nicht im Katalog)' % art)
+    s = _lade('anlage.json')
+    if _entwurf(s):   # ANLAGE_V8: auch in der alten Form (zuordnung)
+        raise ValueError('anlage: ' + ENTWURF_TEXT)
+    if isinstance(s, dict) and 'dinge' in s:
+        z, D, f = _dinge_stand()
+        if f:
+            raise ValueError('anlage: dinge fehlerhaft -- %s' % '; '.join(f[:3]))
+    else:
+        if not (isinstance(s, dict) and isinstance(s.get('zuordnung'), dict)):
+            raise ValueError('anlage: der Standort traegt weder dinge noch zuordnung')
+        D = dinge_aus_zuordnung(s['zuordnung'])
+    return [dict(d, rollen=dict(d['rollen']), kennwerte=dict(d['kennwerte'])) for d in D if art is None or d['art'] == art]
+
+
+def hat_art(art):
+    """ANLAGE_V7: hat dieser Standort mindestens ein Ding dieser Art? KeyError bei unbekannter Art, ValueError bei fehlerhaften dinge."""
+    return bool(dinge(art))
+
+
+def hat_platz(platz):
+    """ANLAGE_V7: steht an diesem Platz des heutigen Rechners ein Ding? KeyError bei unbekanntem Platz, ValueError bei fehlerhaften dinge."""
+    if platz not in _plaetze():
+        raise KeyError('anlage: unbekannter Platz %r (nicht im Katalog)' % platz)
+    return any(d['platz'] == platz for d in dinge())
+
+
+def _pflicht_hier(e):
+    """ANLAGE_V7: Pflicht gilt je Ding -- bei einem Standort aus Dingen nur, wenn ein Ding am Platz der Rolle steht (eine Rolle ohne
+    platz bleibt Pflicht); bei einem Standort mit zuordnung immer (wie V6)."""
+    s = _lade('anlage.json')
+    if not (isinstance(s, dict) and 'dinge' in s) or not isinstance(e.get('platz'), str):
+        return True
+    return any(d['platz'] == e['platz'] for d in _dinge_stand()[1])
+
+
+def _pruefe_dinge():
+    """ANLAGE_V7: -> die Fehler in dinge (leer bei einem Standort mit zuordnung)."""
+    s = _lade('anlage.json')
+    if not (isinstance(s, dict) and 'dinge' in s):
+        return []
+    f = list(_dinge_stand()[2])
+    if 'zuordnung' in s:
+        f.append('zuordnung neben dinge: die Zuordnung gilt nicht (eine Wahrheit: die Dinge)')
+    return f
+
+
+def pruefe_arten():
+    """ANLAGE_V7: -> Liste der Fehler in arten, plaetze und den Feldern art/platz/feld der Rollen (leer = gut; ein Katalog ohne arten ist
+    gueltig, dann kennt er keine Dinge)."""
+    kat = katalog()
+    if 'arten' not in kat and 'plaetze' not in kat and not any(x in e for e in kat['eintraege'].values() for x in ('art', 'platz', 'feld')):
+        return []
+    f = []
+    A = kat.get('arten'); PL = kat.get('plaetze')
+    if not isinstance(A, dict):
+        f.append('arten: %s statt {name: {text, felder}}' % type(A).__name__); A = {}
+    if not isinstance(PL, dict):
+        f.append('plaetze: %s statt {name: {art, text}}' % type(PL).__name__); PL = {}
+    for a in sorted(A, key=str):
+        x = A[a]
+        if not isinstance(x, dict) or not isinstance(x.get('text'), str) or not x['text'].strip():
+            f.append('arten %s: ohne text' % a)
+            continue
+        if not isinstance(x.get('felder'), dict):
+            f.append('arten %s: felder %s statt {feld: {einheit, text}}' % (a, type(x.get('felder')).__name__))
+            continue
+        if 'kern' in x and not isinstance(x['kern'], bool):
+            f.append('arten %s: kern %r statt true/false' % (a, x['kern']))
+        for n in sorted(x['felder'], key=str):
+            fd = x['felder'][n]
+            if not isinstance(fd, dict) or 'einheit' not in fd or not (fd['einheit'] is None or isinstance(fd['einheit'], str)) or not isinstance(fd.get('text'), str) or not fd['text'].strip():
+                f.append('arten %s Feld %s: statt {einheit, text}' % (a, n))
+    for p in sorted(PL, key=str):
+        x = PL[p]
+        if not isinstance(x, dict) or not isinstance(x.get('text'), str) or not x['text'].strip():
+            f.append('plaetze %s: ohne text' % p)
+        elif x.get('art') not in A:
+            f.append('plaetze %s: Art %r steht nicht unter arten' % (p, x.get('art')))
+    tripel = {}; benutzt = set(); felder_benutzt = set()
+    for k, e in sorted(kat['eintraege'].items()):
+        hat_ = [x for x in ('art', 'platz', 'feld') if x in e]
+        if e.get('gruppe') != 'rolle':
+            if hat_:
+                f.append('%s: %s nur fuer die Gruppe rolle' % (k, '/'.join(hat_)))
+            continue
+        if len(hat_) < 3:
+            f.append('%s: ohne %s' % (k, '/'.join(x for x in ('art', 'platz', 'feld') if x not in e)))
+            continue
+        a, p, n = e['art'], e['platz'], e['feld']
+        fa = A.get(a) if isinstance(a, str) else None
+        fa = fa.get('felder') if isinstance(fa, dict) and isinstance(fa.get('felder'), dict) else None
+        if fa is None:
+            f.append('%s: art %r steht nicht unter arten' % (k, a))
+            continue
+        if not isinstance(p, str) or not isinstance(PL.get(p), dict):
+            f.append('%s: platz %r steht nicht unter plaetze' % (k, p))
+            continue
+        if PL[p].get('art') != a:
+            f.append('%s: platz %s gehoert zur Art %s, die Rolle nennt %s' % (k, p, PL[p].get('art'), a))
+            continue
+        if not isinstance(n, str) or not isinstance(fa.get(n), dict):
+            f.append('%s: feld %r kennt die Art %s nicht' % (k, n, a))
+            continue
+        benutzt.add(p); felder_benutzt.add((a, n))
+        if fa[n].get('einheit') != e.get('einheit'):
+            f.append('%s: einheit %r, das Feld %s der Art %s nennt %r' % (k, e.get('einheit'), n, a, fa[n].get('einheit')))
+        if bool(fa[n].get('liste')) != bool(e.get('liste')):
+            f.append('%s: liste %r, das Feld %s der Art %s nennt %r' % (k, bool(e.get('liste')), n, a, bool(fa[n].get('liste'))))
+        if (a, p, n) in tripel:
+            f.append('%s und %s: dasselbe Feld %s am Platz %s' % (tripel[(a, p, n)], k, n, p))
+        tripel[(a, p, n)] = k
+    for p in sorted(PL, key=str):
+        if isinstance(PL[p], dict) and PL[p].get('art') in A and p not in benutzt:
+            f.append('plaetze %s: keine Rolle nennt ihn' % p)
+    for a in sorted(A, key=str):
+        if isinstance(A[a], dict) and isinstance(A[a].get('felder'), dict):
+            for n in sorted(A[a]['felder'], key=str):
+                if isinstance(A[a]['felder'][n], dict) and (a, n) not in felder_benutzt:
+                    f.append('arten %s Feld %s: keine Rolle nennt es' % (a, n))
+    return f
+
+
+def _wirksam(schluessel, e, z):
+    """ANLAGE_V3: die Entity des Schluessels an diesem Standort (None = Rolle nicht zugeordnet); eigen und ableitung immer aus dem Katalog."""
+    return z[schluessel] if schluessel in z and e.get('gruppe') not in _FEST else e.get('eid')
+
+
+def ent(schluessel):
+    """Schluessel -> entity_id. KeyError bei unbekanntem Schluessel, RolleFehlt bei einer Rolle ohne Zuordnung."""
+    e = katalog()['eintraege'].get(schluessel)
+    if e is None:
+        raise KeyError('anlage: unbekannter Schluessel %r (nicht im Katalog)' % schluessel)
+    if e.get('liste'):   # ANLAGE_V4
+        raise KeyError('anlage: %s ist eine Listen-Rolle -- liste() fragen, nicht ent()' % schluessel)
+    w = _wirksam(schluessel, e, standort().get('zuordnung') or {})
+    if w is None:
+        raise RolleFehlt('anlage: Rolle %s ist hier nicht zugeordnet (%s)' % (schluessel, e.get('text', '')))
+    return w
+
+
+def liste(schluessel):
+    """ANLAGE_V4: Listen-Rolle -> [entity_id, ...] in der Reihenfolge des Standorts (leer = der Standort hat keine). KeyError bei
+    unbekanntem Schluessel oder einer Einzel-Rolle, RolleFehlt ohne Zuordnung oder wenn die Zuordnung keine Liste ist."""
+    e = katalog()['eintraege'].get(schluessel)
+    if e is None:
+        raise KeyError('anlage: unbekannter Schluessel %r (nicht im Katalog)' % schluessel)
+    if not e.get('liste'):
+        raise KeyError('anlage: %s ist keine Listen-Rolle -- ent() fragen, nicht liste()' % schluessel)
+    w = (standort().get('zuordnung') or {}).get(schluessel)
+    if not isinstance(w, list):
+        raise RolleFehlt('anlage: Listen-Rolle %s ist hier nicht zugeordnet (%s)' % (schluessel, e.get('text', '')))
+    return list(w)
+
+
+def adresse(name):
+    """ANLAGE_V4: Basis-URL eines Geraets an diesem Standort ('http://host[:port]'). KeyError bei unbekanntem Namen (nicht im Katalog),
+    RolleFehlt ohne Eintrag am Standort oder wenn der Eintrag keine Adresse ist (dann scheitert der Leser wie an einem toten Geraet)."""
+    if name not in (katalog().get('adressen') or {}):
+        raise KeyError('anlage: unbekannte Adresse %r (nicht im Katalog)' % name)
+    w = (standort().get('adressen') or {}).get(name)
+    if not isinstance(w, str) or not _URL.match(w):
+        raise RolleFehlt('anlage: Adresse %s ist hier nicht eingetragen (%s)' % (name, (katalog()['adressen'][name] or {}).get('text', '')))
+    return w
+
+
+def ziel(name):
+    """ANLAGE_V4: das Ziel dieses Standorts (anlage.json ziele) oder die Vorgabe des Katalogs. KeyError bei unbekanntem Namen;
+    ValueError bei einem Wert, den der Rechner nicht umsetzt -- nie ein stiller Rueckfall auf die Vorgabe."""
+    z = (katalog().get('ziele') or {}).get(name)
+    if z is None:
+        raise KeyError('anlage: unbekanntes Ziel %r (nicht im Katalog)' % name)
+    s = standort().get('ziele') or {}
+    w = s[name] if name in s else z.get('vorgabe')
+    if w not in (z.get('werte') or []):
+        raise ValueError('anlage: Ziel %s = %r ist nicht umgesetzt (moeglich: %s)' % (name, w, ', '.join(str(x) for x in z.get('werte') or [])))
+    return w
+
+
+def ohne_vorlage():
+    """ANLAGE_V13: -> die Katalog-Schluessel der Gruppe ableitung, die dieser Standort nicht hat (anlage.json ohne_vorlage; [] ohne Eintrag).
+    ValueError bei einem kaputten Eintrag -- nie still 'fehlt' (pruefe() nennt ihn)."""
+    s = _lade('anlage.json')
+    w = s.get('ohne_vorlage', []) if isinstance(s, dict) else []
+    K = katalog()['eintraege']
+    if not isinstance(w, list) or any(not isinstance(k, str) or (K.get(k) or {}).get('gruppe') != 'ableitung' for k in w) or len(set(w)) != len(w):
+        raise ValueError('anlage: ohne_vorlage %r -- erlaubt ist eine Liste verschiedener Katalog-Schluessel der Gruppe ableitung' % (w,))
+    return list(w)
+
+
+
+def _kennwerte_katalog(platz):
+    """ANLAGE_V15: -> {name: {einheit, bereich, text[, anzeige]}} -- die Kennwerte, die der Katalog am Platz kennt; None = der Platz traegt keine
+    Liste (dort sind Kennwerte frei wie bis V14)."""
+    x = _plaetze().get(platz)
+    kw = x.get('kennwerte') if isinstance(x, dict) else None
+    return kw if isinstance(kw, dict) else None
+
+
+def _kennwert_fehler(name, w, kat):
+    """ANLAGE_V15: -> None oder der Fehler des Kennwerts name = w gegen die Liste kat seines Platzes (unbekannt, keine Zahl, ausserhalb des Bereichs)."""
+    if name not in kat:
+        return 'Kennwert %s kennt der Katalog hier nicht (erlaubt: %s)' % (name, ', '.join(sorted(str(x) for x in kat)))
+    ka = kat[name] if isinstance(kat[name], dict) else {}
+    if ka.get('wort') is True:   # ANLAGE_V16: ein Wort-Kennwert -- ein nicht leerer Text, kein Bereich
+        if not isinstance(w, str) or not w.strip():
+            return 'Kennwert %s = %s -- ein Wort (Text)' % (name, repr(w)[:20])
+        return None
+    b = ka.get('bereich')
+    lo, hi = (b[0], b[1]) if isinstance(b, list) and len(b) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in b) else (None, None)
+    if isinstance(w, bool) or not isinstance(w, (int, float)) or not math.isfinite(w) or (lo is not None and w < lo) or (hi is not None and w > hi):
+        return 'Kennwert %s = %s -- eine Zahl von %s bis %s %s' % (name, repr(w)[:20], lo, hi, ka.get('einheit') or '')
+    return None
+
+
+def kennwert(platz, name):
+    """ANLAGE_V15: -> der Kennwert name am Ding am Platz platz als Zahl (float); None, wenn dort kein Ding steht oder es den Kennwert nicht traegt.
+    KeyError bei einem Platz, den der Katalog nicht kennt oder der keine Kennwert-Liste traegt, und bei einem Namen, der nicht in der Liste steht;
+    ValueError bei einem kaputten Wert (keine Zahl, ausserhalb des Bereichs), wenn ihn mehrere Dinge am Platz tragen, bei fehlerhaften dinge und am
+    Entwurf -- nie still None (pruefe() nennt dieselben Fehler)."""
+    if platz not in _plaetze():
+        raise KeyError('anlage: unbekannter Platz %r (nicht im Katalog)' % platz)
+    kat = _kennwerte_katalog(platz)
+    if kat is None:
+        raise KeyError('anlage: der Platz %s traegt im Katalog keine Kennwerte' % platz)
+    if name not in kat:
+        raise KeyError('anlage: Kennwert %r kennt der Katalog am Platz %s nicht' % (name, platz))
+    if isinstance(kat[name], dict) and kat[name].get('wort') is True:   # ANLAGE_V16
+        raise KeyError('anlage: Kennwert %s am Platz %s ist ein Wort, keine Zahl' % (name, platz))
+    w = [d['kennwerte'][name] for d in dinge() if d['platz'] == platz and name in d['kennwerte']]
+    if not w:
+        return None
+    if len(w) > 1:
+        raise ValueError('anlage: Kennwert %s steht an %d Dingen am Platz %s' % (name, len(w), platz))
+    fe = _kennwert_fehler(name, w[0], kat)
+    if fe:
+        raise ValueError('anlage: %s am Platz %s' % (fe, platz))
+    return float(w[0])
+
+
+FLOOR_KENNWERT = 'floor_pct'   # ANLAGE_V18 FLOOR_KENNWERT_V1: der Kennwert am Ding am Platz hausakku (Katalog V26 plaetze.hausakku.kennwerte)
+FLOOR_VORGABE_PCT = 15.0       # ANLAGE_V18: ohne Kennwert -- der vorsichtigste der drei Werte vor V18 (zeitreihe 5, Verteiler 5, byd_manager 15)
+
+
+def floor_ohne_vorlage():
+    """ANLAGE_V18 FLOOR_KENNWERT_V1: die Untergrenze des Hausakkus in %, wenn die Floor-Vorlage am Standort erklaert fehlt -- EIN Wert fuer zeitreihe.py,
+    Verteiler und byd_manager (gefragt nur dort, wo die Vorlage erklaert fehlt). Der Kennwert floor_pct am Ding am Platz hausakku; ohne ihn, ohne Ding,
+    mit einem kaputten Wert (pruefe() nennt ihn), einem Katalog ohne die Liste oder einem unlesbaren Standort: FLOOR_VORGABE_PCT. Wirft nie.
+    -> (Zahl, Quelle): 'Angabe des Standorts' | 'Vorgabe' | 'Vorgabe, Kennwert floor_pct unlesbar'."""
+    try:
+        w = kennwert('hausakku', FLOOR_KENNWERT)
+    except Exception:
+        return FLOOR_VORGABE_PCT, 'Vorgabe, Kennwert %s unlesbar' % FLOOR_KENNWERT
+    if w is None:
+        return FLOOR_VORGABE_PCT, 'Vorgabe'
+    return w, 'Angabe des Standorts'
+
+
+def _ersatz_da(e):
+    """ANLAGE_V15: steht der ersatz_kennwert der Rolle e gueltig am Ding ihres Platzes? Fehlend, kaputt oder ein kaputter Standort -> False (den Grund
+    nennen _pruefe_kennwerte bzw. _pruefe_dinge)."""
+    n = e.get('ersatz_kennwert')
+    if not isinstance(n, str) or not isinstance(e.get('platz'), str):
+        return False
+    try:
+        return kennwert(e['platz'], n) is not None
+    except (KeyError, ValueError):
+        return False
+
+
+def _pruefe_kennwerte():
+    """ANLAGE_V15: -> die Fehler der Kennwert-Listen im Katalog (plaetze.*.kennwerte, ersatz_kennwert der Eintraege) und der Kennwerte der Dinge an
+    Plaetzen mit Liste (unbekannter Name, keine Zahl, ausserhalb des Bereichs, an mehreren Dingen). Ohne Liste am Platz: nichts (frei wie V14)."""
+    f = []
+    PL = _plaetze()
+    for p in sorted(PL, key=str):
+        x = PL[p]
+        if not isinstance(x, dict) or 'kennwerte' not in x:
+            continue
+        kat = x['kennwerte']
+        if not isinstance(kat, dict):
+            f.append('plaetze %s: kennwerte %s statt {name: {einheit, bereich, text}}' % (p, type(kat).__name__)); continue
+        for n in sorted(kat, key=str):
+            e = kat[n]; b = e.get('bereich') if isinstance(e, dict) else None
+            wort_ = isinstance(e, dict) and e.get('wort') is True and 'bereich' not in e   # ANLAGE_V16: wort statt bereich
+            if (not isinstance(e, dict) or not isinstance(e.get('einheit'), str) or not e['einheit'].strip() or not isinstance(e.get('text'), str) or not e['text'].strip()
+                    or not (wort_ or (isinstance(b, list) and len(b) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in b) and b[0] <= b[1]))
+                    or ('anzeige' in e and not (isinstance(e['anzeige'], str) and e['anzeige'].strip())) or sorted(set(e) - {'einheit', 'bereich', 'text', 'anzeige'} - ({'wort'} if wort_ else set()))):
+                f.append('plaetze %s Kennwert %s: statt {einheit, bereich [min, max], text[, anzeige]}' % (p, n))
+    for k, e in sorted(katalog()['eintraege'].items()):
+        if 'ersatz_kennwert' in e:
+            kat = _kennwerte_katalog(e.get('platz')) if isinstance(e.get('platz'), str) else None
+            if e.get('gruppe') != 'rolle' or kat is None or not isinstance(e['ersatz_kennwert'], str) or e['ersatz_kennwert'] not in kat:
+                f.append('%s: ersatz_kennwert %r steht nicht unter den Kennwerten seines Platzes %s' % (k, e['ersatz_kennwert'], e.get('platz')))
+    s = _lade('anlage.json')
+    if not (isinstance(s, dict) and 'dinge' in s):
+        return f
+    D = _dinge_stand()[1]
+    for p in sorted(PL, key=str):
+        kat = _kennwerte_katalog(p)
+        if kat is None:
+            continue
+        je = {}
+        for d in D:
+            if d['platz'] != p:
+                continue
+            for n in sorted(d['kennwerte'], key=str):
+                je[n] = je.get(n, 0) + 1
+                fe = _kennwert_fehler(n, d['kennwerte'][n], kat)
+                if fe:
+                    f.append('Ding %s: %s am Platz %s' % (d['id'], fe, p))
+        f += ['Kennwert %s steht an %d Dingen am Platz %s' % (n, je[n], p) for n in sorted(je) if je[n] > 1]
+    return f
+
+
+STELLER = ('eigen', 'evcc', 'ha_profil', 'niemand')   # ANLAGE_V14 STELLER_V1: wer stellen kann (basis/treiber.py kennt dieselben vier)
+
+
+def _stellweg_laeuft(x):
+    """ANLAGE_V14: laeuft der Stellweg an diesem Standort? Mit Baustein: der Baustein ist an; ohne: an seinem Platz steht ein Ding."""
+    if x.get('baustein') is not None:
+        return hat(x['baustein'])
+    return hat_platz(x['platz'])
+
+
+def _stellweg_fehler(name, x, w):
+    """ANLAGE_V14: -> None oder der Fehler im Eintrag stellwege[name] = w dieses Standorts (x = der Stellweg des Katalogs)."""
+    if isinstance(w, (list, tuple, set, dict)):
+        return 'Stellweg %s: %d Steller (%s) -- je Stellweg stellt genau einer' % (name, len(w), ', '.join(str(v) for v in w))
+    if not isinstance(w, str) or w not in STELLER:
+        return 'Stellweg %s: Steller %r unbekannt (moeglich: %s)' % (name, w, ', '.join(x.get('steller') or []))
+    if w not in (x.get('steller') or []):
+        return 'Stellweg %s: Steller %s ist hier nicht moeglich (moeglich: %s)' % (name, w, ', '.join(x.get('steller') or []))
+    return None
+
+
+def stellwege():
+    """ANLAGE_V14: -> die Namen der Stellwege des Katalogs, sortiert ([] ohne Abschnitt stellwege)."""
+    KS = katalog().get('stellwege')
+    return sorted(KS) if isinstance(KS, dict) else []
+
+
+def stellweg(name):
+    """ANLAGE_V14 STELLER_V1: -> {name, platz, steller, normal: {wort, zusatz, text}, schutz: [{name, text}]} fuer diesen Standort. Der Steller ist
+    der Eintrag stellwege[name] in anlage.json; ohne Eintrag die Vorgabe des Katalogs, wenn der Stellweg hier laeuft, sonst niemand. KeyError bei
+    unbekanntem Namen (nicht im Katalog), ValueError bei einem kaputten Eintrag oder Standort -- nie ein stiller Rueckfall."""
+    KS = katalog().get('stellwege')
+    if not isinstance(KS, dict) or not isinstance(KS.get(name), dict):
+        raise KeyError('anlage: unbekannter Stellweg %r (nicht im Katalog)' % name)
+    x = KS[name]
+    SW = standort().get('stellwege')
+    if SW is not None and not isinstance(SW, dict):
+        raise ValueError('anlage: stellwege %r statt {stellweg: steller}' % (SW,))
+    if SW is not None and name in SW:
+        w = SW[name]
+        fe = _stellweg_fehler(name, x, w)
+        if fe:
+            raise ValueError('anlage: ' + fe)
+    else:
+        w = x['vorgabe'] if _stellweg_laeuft(x) else 'niemand'
+    n = x['normal']
+    return {'name': name, 'platz': x['platz'], 'steller': w,
+            'normal': {'wort': n['wort'], 'zusatz': dict(n.get('zusatz') or {}), 'text': n.get('text')},
+            'schutz': [{'name': s['name'], 'text': s.get('text')} for s in x.get('schutz') or []]}
+
+
+def test_steller(name):
+    """ANLAGE_V19 NICHT_SCHARF_V1: -> die Steller, fuer die es am Stellweg name einen Stellweg-Test gibt (Katalog stellwege.<name>.test; [] ohne Feld).
+    KeyError bei unbekanntem Namen, ValueError bei einem kaputten Feld."""
+    KS = katalog().get('stellwege')
+    if not isinstance(KS, dict) or not isinstance(KS.get(name), dict):
+        raise KeyError('anlage: unbekannter Stellweg %r (nicht im Katalog)' % name)
+    t = KS[name].get('test', [])
+    fe = _test_fehler(name, KS[name], t)
+    if fe:
+        raise ValueError('anlage: ' + fe)
+    return list(t)
+
+
+def _test_fehler(name, x, t):
+    """ANLAGE_V19: -> None oder der Fehler im Feld test des Stellwegs name (x = Eintrag des Katalogs)."""
+    st = x.get('steller') if isinstance(x.get('steller'), list) else []
+    if not isinstance(t, list) or any(not isinstance(v, str) or v not in st or v == 'niemand' for v in t) or len(set(t)) != len(t):
+        return 'Stellweg %s: test %r -- eine Liste verschiedener Steller des Stellwegs, ohne niemand' % (name, t)
+    return None
+
+
+def nicht_scharf():
+    """ANLAGE_V19 NICHT_SCHARF_V1: -> {stellweg: Grund} der Stellwege, fuer die an diesem Standort niemand schreibt (leer ohne Eintrag). ValueError bei
+    einem kaputten Eintrag oder Standort -- nie still 'scharf'."""
+    N = standort().get('nicht_scharf')
+    if N is None:
+        return {}
+    fe = _nicht_scharf_fehler(N)
+    if fe:
+        raise ValueError('anlage: ' + fe[0])
+    return dict(N)
+
+
+def _nicht_scharf_fehler(N):
+    """ANLAGE_V19: -> die Fehler im Eintrag nicht_scharf (N nicht None)."""
+    if not isinstance(N, dict):
+        return ['nicht_scharf: %r statt {stellweg: Grund}' % (N,)]
+    KS = katalog().get('stellwege') if isinstance(katalog().get('stellwege'), dict) else {}
+    f = []
+    for n_ in sorted(N, key=str):
+        if n_ not in KS:
+            f.append('nicht_scharf %s: Stellweg nicht im Katalog' % n_)
+        elif not isinstance(N[n_], str) or not N[n_].strip():
+            f.append('nicht_scharf %s: ohne Grund' % n_)
+    return f
+
+
+def _pruefe_nicht_scharf():
+    """ANLAGE_V19: -> die Fehler im Eintrag nicht_scharf des Standorts (leer ohne Eintrag)."""
+    try:
+        N = standort().get('nicht_scharf')
+    except ValueError:   # Entwurf: steht schon vorn
+        return []
+    return [] if N is None else _nicht_scharf_fehler(N)
+
+
+def _pruefe_stellwege():
+    """ANLAGE_V14: -> die Fehler im Abschnitt stellwege des Katalogs und im Eintrag stellwege des Standorts (leer ohne Abschnitt im Katalog und
+    ohne Eintrag am Standort)."""
+    KA = katalog(); KS = KA.get('stellwege'); f = []
+    try:
+        SW = standort().get('stellwege')
+    except ValueError:   # Entwurf: steht schon vorn
+        return f
+    if KS is None:
+        return ['stellwege: der Katalog kennt keine Stellwege'] if SW is not None else f
+    if not isinstance(KS, dict):
+        return ['stellwege: kein Abschnitt {name: {text, platz, steller, vorgabe, normal, schutz}} im Katalog']
+    PLK = KA.get('plaetze') or {}; KB = KA.get('bausteine') or {}; AD = KA.get('adapter') if isinstance(KA.get('adapter'), dict) else {}
+    gut = {}
+    for a_, x in sorted(KS.items()):
+        st = x.get('steller') if isinstance(x, dict) else None
+        n = x.get('normal') if isinstance(x, dict) else None
+        sch = x.get('schutz') if isinstance(x, dict) else None
+        if not isinstance(x, dict) or x.get('platz') not in PLK or not isinstance(x.get('text'), str) or not x['text'].strip():
+            f.append('Stellweg %s: ohne Platz des Katalogs oder ohne Text' % a_)
+        elif not isinstance(st, list) or not st or any(v not in STELLER for v in st) or len(set(st)) != len(st) or 'niemand' not in st:
+            f.append('Stellweg %s: steller %r -- eine Liste aus %s, immer mit niemand' % (a_, st, ', '.join(STELLER)))
+        elif x.get('vorgabe') not in st or x.get('vorgabe') == 'niemand':
+            f.append('Stellweg %s: Vorgabe %r ist keiner seiner Steller' % (a_, x.get('vorgabe')))
+        elif not isinstance(n, dict) or not isinstance(n.get('wort'), str) or not n['wort'] or not isinstance(n.get('zusatz'), dict) or not isinstance(n.get('text'), str) or not n['text'].strip():
+            f.append('Stellweg %s: Normalzustand ohne wort, zusatz oder text' % a_)
+        elif not isinstance(sch, list) or any(not isinstance(s, dict) or not isinstance(s.get('name'), str) or not s['name'] or not isinstance(s.get('text'), str) or not s['text'].strip() for s in sch) or len(set(s['name'] for s in sch)) != len(sch):
+            f.append('Stellweg %s: Schutzregeln -- eine Liste verschiedener {name, text}' % a_)
+        elif x.get('baustein') is not None and x['baustein'] not in KB:
+            f.append('Stellweg %s: Baustein %s nicht im Katalog' % (a_, x['baustein']))
+        elif x.get('adapter') is not None and (not isinstance(AD.get(x['adapter']), dict) or AD[x['adapter']].get('platz') != x['platz'] or AD[x['adapter']].get('baustein') != x.get('baustein')):
+            f.append('Stellweg %s: gehoert zu %r in adapter, dort aber unbekannt, an einem anderen Platz oder mit anderem Baustein' % (a_, x.get('adapter')))
+        elif _test_fehler(a_, x, x.get('test', [])):   # ANLAGE_V19
+            f.append(_test_fehler(a_, x, x.get('test', [])))
+        else:
+            gut[a_] = x
+    for a_ in sorted(AD):
+        if a_ not in KS:
+            f.append('Stellweg %s: steht in adapter, aber nicht in stellwege (wer stellt?)' % a_)
+    if SW is not None and not isinstance(SW, dict):
+        f.append('stellwege: %r statt {stellweg: steller}' % (SW,)); SW = None
+    SW = SW or {}
+    for a_ in sorted(SW):
+        if a_ not in KS:
+            f.append('Stellweg %s: nicht im Katalog' % a_)
+    SB = standort().get('bausteine') or {}
+    for a_, x in sorted(gut.items()):
+        b = x.get('baustein')
+        if a_ in SW:
+            fe = _stellweg_fehler(a_, x, SW[a_])
+            if fe:
+                f.append(fe); continue
+        if b is not None and not isinstance(SB.get(b), bool):   # ein nicht erklaerter Baustein steht schon oben
+            continue
+        try:
+            lf = _stellweg_laeuft(x)
+            w = SW[a_] if a_ in SW else (x['vorgabe'] if lf else 'niemand')
+            evcc_da = hat('auto') if 'auto' in KB else False
+        except (KeyError, ValueError):   # fehlerhafte dinge bzw. Katalog ohne den Baustein: steht schon vorn
+            continue
+        wo = ('Baustein %s aus' % b) if b is not None else ('kein Ding am Platz %s' % x['platz'])
+        if w == 'eigen' and not lf:
+            f.append('Stellweg %s: Steller eigen, aber %s -- der eigene Treiber laeuft hier nicht' % (a_, wo))
+        elif w != 'eigen' and lf and 'eigen' in x['steller']:   # auch ohne Baustein: steht das Ding am Platz, stellen Verteiler und Home Assistant
+            f.append('Stellweg %s: Steller %s, aber %s -- der eigene Treiber stellt dann mit (zwei Steller)' % (a_, w, ('Baustein %s an' % b) if b is not None else ('ein Ding am Platz %s' % x['platz'])))
+        if w == 'evcc' and not evcc_da:
+            f.append('Stellweg %s: Steller evcc, aber Baustein auto aus (kein evcc an diesem Standort)' % a_)
+    return f
+
+
+def hat(baustein):
+    """ANLAGE_V2: hat dieser Standort den Baustein? KeyError bei unbekanntem Namen (nicht im Katalog)."""
+    b = (katalog().get('bausteine') or {}).get(baustein)
+    if b is None:
+        raise KeyError('anlage: unbekannter Baustein %r (nicht im Katalog)' % baustein)
+    s = (standort().get('bausteine') or {})
+    if baustein in s:
+        return s[baustein] is True
+    rollen = b.get('rollen') or []
+    if not rollen:
+        return False
+    z = standort().get('zuordnung') or {}
+    return all(z.get(r) is not None for r in rollen)
+
+
+def _ersatz_eintrag_da(e, z):
+    """ANLAGE_V17: steht der Ersatz-Eintrag (ersatz_eintrag) der Rolle e am Standort? Eine Listen-Rolle: zugeordnet und nicht leer; ein eigener Eintrag
+    (Gruppe eigen, fester Name der eigenen Steuerung -- pv.prognose_rest_kwh: die 48-h-Reihe mit der Stundenprognose): immer da. Sonst False (den
+    Katalog-Fehler nennt _pruefe_ersatz)."""
+    n = e.get('ersatz_eintrag'); x = katalog()['eintraege'].get(n) if isinstance(n, str) else None
+    if not isinstance(x, dict):
+        return False
+    if x.get('gruppe') == 'eigen':
+        return True
+    w = _wirksam(n, x, z)
+    return x.get('gruppe') == 'rolle' and x.get('liste') is True and isinstance(w, list) and len(w) > 0
+
+
+_DIREKT_SPEICHER = ('haus', 'warmwasser')   # ANLAGE_V17 (Nachbesserung B1): die Plaetze, an denen das Paar ohne Puffer heizt (wie DIREKT_PAAR_V1 im Verteiler V128)
+
+
+def _pflicht_platz_da(e):
+    """ANLAGE_V17: Pflicht nur mit einem Ding auch am Platz pflicht_mit_platz (wp.puffer_c: puffer) -- ohne es entfaellt sie nur, wenn das Ding der Rolle
+    das Paar ohne Puffer ist wie im Verteiler (DIREKT_PAAR_V1): kein Kennwert speicher oder einer auf ein Ding an haus/warmwasser. Ein Kennwert speicher
+    auf ein anderes oder unbekanntes Ding (ein Puffer ohne Platz): Pflicht wie V16, der Verteiler liest die Rolle dort (Nachbesserung B1, Zweitpruefer).
+    Ohne das Feld, an einem Standort mit zuordnung oder an einem unlesbaren Standort: True (wie V16)."""
+    p = e.get('pflicht_mit_platz')
+    if not isinstance(p, str):
+        return True
+    s = _lade('anlage.json')
+    if not (isinstance(s, dict) and 'dinge' in s):
+        return True
+    try:
+        D_ = _dinge_stand()[1]
+        if any(d['platz'] == p for d in D_):
+            return True
+        ids = {d['id']: d for d in D_}
+        for d in D_:
+            if d['platz'] == e.get('platz'):
+                sp = (d.get('kennwerte') or {}).get('speicher')
+                if sp is not None and (sp not in ids or ids[sp]['platz'] not in _DIREKT_SPEICHER):
+                    return True
+        return False
+    except Exception:
+        return True
+
+
+def _pruefe_ersatz():
+    """ANLAGE_V17: -> die Fehler der Felder ersatz_eintrag (eine Einzel-Rolle; der Eintrag eine Listen-Rolle am selben Platz oder ein eigener Eintrag) und
+    pflicht_mit_platz (eine Rolle; ein Platz des Katalogs) im Katalog."""
+    f = []; K = katalog()['eintraege']; PL = _plaetze()
+    for k, e in sorted(K.items()):
+        if 'ersatz_eintrag' in e:
+            n = e['ersatz_eintrag']; x = K.get(n) if isinstance(n, str) else None
+            if (e.get('gruppe') != 'rolle' or e.get('liste') or n == k or not isinstance(x, dict)
+                    or not (x.get('gruppe') == 'eigen' or (x.get('gruppe') == 'rolle' and x.get('liste') is True and x.get('platz') == e.get('platz')))):
+                f.append('%s: ersatz_eintrag %r ist weder eine Listen-Rolle am selben Platz noch ein eigener Eintrag' % (k, n))
+        if 'pflicht_mit_platz' in e and (e.get('gruppe') != 'rolle' or not isinstance(e['pflicht_mit_platz'], str) or e['pflicht_mit_platz'] not in PL):
+            f.append('%s: pflicht_mit_platz %r ist kein Platz des Katalogs' % (k, e['pflicht_mit_platz']))
+    return f
+
+
+def pruefe():
+    """-> Liste der Fehler (leer = gut): Zuordnung zu unbekannten Schluesseln, Pflicht-Rolle fehlt, Form oder Domain falsch, Doppel;
+    ANLAGE_V2: Bausteine -- unbekannt, nicht erklaert, nicht true/false, an ohne ihre Rollen, aus mit zugeordneten Rollen.
+    ANLAGE_V7: vorn die Fehler in dinge (_pruefe_dinge); Pflicht je Ding (_pflicht_hier)."""
+    f = _pruefe_dinge()
+    if _entwurf(_lade('anlage.json')):   # ANLAGE_V8: ein Entwurf ist nur dieser Fehler (standort() wirft ihn, jede weitere Pruefung fragte ins Leere)
+        return f if ENTWURF_TEXT in f else f + [ENTWURF_TEXT]
+    f += _pruefe_umkehren()
+    f += ['anlage.json: unbekannter Schluessel %s (erlaubt: %s)' % (k_, ', '.join(_STANDORT_SCHLUESSEL)) for k_ in sorted(_lade('anlage.json')) if k_ not in _STANDORT_SCHLUESSEL] if isinstance(_lade('anlage.json'), dict) else []   # ANLAGE_V8: ein vertippter Schluessel (Umkehren) gilt nie still
+    try:   # ANLAGE_V13
+        ohne_vorlage()
+    except ValueError as x_ov:
+        f.append(str(x_ov).replace('anlage: ', '', 1))
+    f += _pruefe_stellwege()   # ANLAGE_V14
+    f += _pruefe_nicht_scharf()   # ANLAGE_V19
+    f += _pruefe_kennwerte()   # ANLAGE_V15
+    f += _pruefe_ersatz()   # ANLAGE_V17
+    KB = katalog().get('bausteine') or {}; SB = standort().get('bausteine') or {}; Z0 = standort().get('zuordnung') or {}
+    for b in SB:
+        if b not in KB:
+            f.append('Baustein %s: nicht im Katalog' % b)
+        elif not isinstance(SB[b], bool):   # 1 und 0 sind keine Erklaerung (1 == True in Python, hat() fragt 'is True')
+            f.append('Baustein %s: %r statt true/false' % (b, SB[b]))
+    for b in sorted(KB):
+        if b not in SB:   # jeder Baustein des Katalogs ausdruecklich erklaert (eine alte anlage.json ohne bausteine faellt auf)
+            f.append('Baustein %s: im Standort nicht erklaert (true/false)' % b)
+        if b in SB and not isinstance(SB[b], bool):
+            continue
+        an = hat(b); rz = [r for r in KB[b].get('rollen') or [] if Z0.get(r) is not None]
+        offen = [r for r in KB[b].get('rollen') or [] if r not in rz and (not rz or _pflicht_hier(katalog()['eintraege'].get(r) or {}))]   # ANLAGE_V7: je Ding (ohne Ding am Platz der Rolle fehlt sie nicht)
+        if an and offen:
+            f.append('Baustein %s an: Rolle %s nicht zugeordnet' % (b, ', '.join(offen)))
+        if not an and rz and isinstance(katalog().get('adapter'), dict):   # ANLAGE_V10: mit Stellwegen nur deren Rollen
+            rz = [r for r in rz if (katalog()['eintraege'].get(r) or {}).get('adapter') is not None]
+        if not an and rz:
+            f.append('Baustein %s aus: Rolle %s trotzdem zugeordnet' % (b, ', '.join(rz)))
+    AD_ = katalog().get('adapter') if isinstance(katalog().get('adapter'), dict) else {}   # ANLAGE_V12: ein Stellweg ohne Rolle (hausakku) kennt nur seinen Platz
+    for a_, x_ in sorted(AD_.items()):
+        b_ = x_.get('baustein') if isinstance(x_, dict) else None
+        if b_ in KB and not (KB[b_] or {}).get('rollen') and SB.get(b_) is True and x_.get('platz') in _plaetze():
+            try:
+                leer = not hat_platz(x_['platz'])
+            except ValueError:   # fehlerhafte dinge: steht schon vorn (_pruefe_dinge)
+                leer = False
+            if leer:
+                f.append('Baustein %s an: kein Ding am Platz %s (Stellweg %s)' % (b_, x_['platz'], a_))
+    K = katalog()['eintraege']; Z = standort().get('zuordnung') or {}
+    for k in Z:
+        if k not in K:
+            f.append('Zuordnung %s: nicht im Katalog' % k)
+        elif K[k].get('gruppe') in _FEST:   # ANLAGE_V3
+            f.append('Zuordnung %s: %s mit festem Namen %s -- die Zuordnung %r gilt nicht' % (k, K[k]['gruppe'], K[k].get('eid'), Z[k]))
+    gesehen = {}
+    for k, e in sorted(K.items()):
+        if e.get('gruppe') not in ('rolle', 'eigen', 'ableitung'):
+            f.append('%s: Gruppe %r' % (k, e.get('gruppe')))
+        if 'liste' in e and not isinstance(e['liste'], bool):   # ANLAGE_V4
+            f.append('%s: liste %r statt true/false' % (k, e['liste']))
+        if e.get('liste') and e.get('gruppe') != 'rolle':
+            f.append('%s: liste nur fuer die Gruppe rolle' % k)
+        if 'ohne_wert' in e and not isinstance(e['ohne_wert'], bool):
+            f.append('%s: ohne_wert %r statt true/false' % (k, e['ohne_wert']))
+        if 'entfaellt' in e and not (isinstance(e['entfaellt'], str) and e['entfaellt'].strip()):
+            f.append('%s: entfaellt ohne Grund' % k)
+        if e.get('bereich') is not None:
+            b = e['bereich']
+            if not (isinstance(b, list) and len(b) == 2 and all(x is None or (isinstance(x, (int, float)) and not isinstance(x, bool)) for x in b)
+                    and (None in b or b[0] <= b[1])):
+                f.append('%s: bereich %r statt [min, max]' % (k, b))
+            elif e.get('einheit') is None:
+                f.append('%s: bereich ohne einheit (ohne Einheit wird keine Zahl gelesen)' % k)
+        w = _wirksam(k, e, Z)
+        if w is None:
+            if e.get('gruppe') != 'rolle' or (e.get('pflicht', True) and _pflicht_hier(e) and _pflicht_platz_da(e)):   # ANLAGE_V17: pflicht_mit_platz
+                if 'ersatz_eintrag' in e:   # ANLAGE_V17: Pflicht nur ohne Ersatz-Eintrag (pv.prognose_heute_kwh: die Liste je Dach; pv.prognose_rest_kwh: die Stundenprognose)
+                    if not _ersatz_eintrag_da(e, Z):
+                        f.append('%s: keine Zuordnung und kein Ersatz %s' % (k, e['ersatz_eintrag']))
+                elif 'ersatz_kennwert' not in e:
+                    f.append('%s: keine Zuordnung' % k)
+                elif not _ersatz_da(e):   # ANLAGE_V15: eine Rolle mit Ersatz-Kennwert (preis.tibber -> fester Tarif bezug_ct_kwh) fehlt nur, wenn auch er fehlt
+                    f.append('%s: keine Zuordnung und kein Kennwert %s am Platz %s -- weder dynamischer Preis noch fester Tarif' % (k, e['ersatz_kennwert'], e.get('platz')))
+            continue
+        if e.get('liste'):   # ANLAGE_V4: je Element dieselben Pruefungen
+            if not isinstance(w, list):
+                f.append('%s: %r ist keine Liste (Listen-Rolle)' % (k, w))
+                continue
+            elemente = [('%s[%d]' % (k, i), x) for i, x in enumerate(w)]
+        else:
+            elemente = [(k, w)]
+        for kn, w in elemente:
+            if not isinstance(w, str):   # ANLAGE_V3: eine Zahl oder Liste in anlage.json bricht die Pruefung nicht ab
+                f.append('%s: %r ist keine entity_id' % (kn, w))
+                continue
+            if not _EID.match(w):
+                f.append('%s: %r ist keine entity_id' % (kn, w))
+            elif e.get('domain') and w.split('.', 1)[0] not in e['domain']:
+                f.append('%s: %s nicht aus %s' % (kn, w, '/'.join(e['domain'])))
+            if w in gesehen:
+                f.append('%s und %s: dieselbe Entity %s' % (gesehen[w], kn, w))
+            gesehen[w] = kn
+    s_ = _lade('anlage.json')   # ANLAGE_V11: die Rollen der Dinge ohne Platz (Geraete) zaehlen beim Doppel mit
+    for d in ((s_.get('dinge') if isinstance(s_, dict) else None) or []):
+        if not isinstance(d, dict) or d.get('platz') is not None or not isinstance(d.get('rollen'), dict):
+            continue
+        for fd, w in sorted(d['rollen'].items()):
+            kn = 'Ding %s/%s' % (d.get('id'), fd)
+            if not isinstance(w, str) or not _EID.match(w):
+                f.append('%s: %r ist keine entity_id' % (kn, w)); continue
+            if d.get('art') == 'verbraucher' and fd == 'w' and w.split('.', 1)[0] != 'sensor':
+                f.append('%s: %s nicht aus sensor' % (kn, w))
+            if w in gesehen:
+                f.append('%s und %s: dieselbe Entity %s' % (gesehen[w], kn, w))
+            gesehen[w] = kn
+    f += _pruefe_adapter()
+    # ANLAGE_V4: Adressen, Ziele, bekannte Ausfaelle
+    KA = katalog().get('adressen') or {}; SA = standort().get('adressen') or {}
+    for a in sorted(SA):
+        if a not in KA:
+            f.append('Adresse %s: nicht im Katalog' % a)
+        elif not isinstance(SA[a], str) or not _URL.match(SA[a]):
+            f.append('Adresse %s: keine Basis-URL (http://host[:port], ohne Pfad und Zugangsdaten)' % a)   # nie den Wert zeigen
+    for a in sorted(KA):
+        if a not in SA and (KA[a] or {}).get('pflicht', True):
+            f.append('Adresse %s: fehlt am Standort' % a)
+    KZ = katalog().get('ziele') or {}; SZ = standort().get('ziele') or {}
+    for z in sorted(KZ):
+        if (KZ[z] or {}).get('vorgabe') not in ((KZ[z] or {}).get('werte') or []):
+            f.append('Ziel %s: Vorgabe des Katalogs nicht unter seinen Werten' % z)
+    for z in sorted(SZ):
+        if z not in KZ:
+            f.append('Ziel %s: nicht im Katalog' % z)
+        elif SZ[z] not in ((KZ[z] or {}).get('werte') or []):
+            f.append('Ziel %s: %r ist nicht umgesetzt (moeglich: %s)' % (z, SZ[z], ', '.join(str(x) for x in (KZ[z] or {}).get('werte') or [])))
+    SBK = standort().get('bekannt') or {}
+    if not isinstance(SBK, dict):
+        f.append('bekannt: %r statt {schluessel: Grund}' % (SBK,)); SBK = {}
+    for k in sorted(SBK):
+        if k not in K:
+            f.append('bekannt %s: nicht im Katalog' % k)
+        elif K[k].get('liste'):   # ein Eintrag am Schluessel machte alle Elemente stumm (Zweitpruefer e1011l)
+            f.append('bekannt %s: an einer Listen-Rolle nicht moeglich' % k)
+        elif not isinstance(SBK[k], str) or not SBK[k].strip():
+            f.append('bekannt %s: ohne Grund' % k)
+    return f
+
+
+def _pruefe_adapter():
+    """ANLAGE_V11: -> die Fehler im Abschnitt adapter des Katalogs (leer ohne Abschnitt)."""
+    KA = katalog()
+    AD = KA.get('adapter')
+    if AD is None:
+        return []
+    if not isinstance(AD, dict):
+        return ['adapter: kein Abschnitt {name: {text, platz[, baustein]}}']
+    PLK = KA.get('plaetze') or {}; KB = KA.get('bausteine') or {}; f = []
+    for a, x in sorted(AD.items()):
+        if not isinstance(x, dict) or x.get('platz') not in PLK or not isinstance(x.get('text'), str) or not x['text'].strip():
+            f.append('Stellweg %s: ohne Platz des Katalogs oder ohne Text' % a); continue
+        if x.get('baustein') is not None and x['baustein'] not in KB:
+            f.append('Stellweg %s: Baustein %s nicht im Katalog' % (a, x['baustein']))
+    for k, e in sorted(KA['eintraege'].items()):
+        a = e.get('adapter')
+        if a is not None and (a not in AD or not isinstance(AD.get(a), dict) or e.get('platz') != AD[a].get('platz')):
+            f.append('Rolle %s: Stellweg %r unbekannt oder an einem anderen Platz' % (k, a))
+    return f
+
+
+def _pruefe_umkehren():
+    """ANLAGE_V8: -> die Fehler in umkehren (leer ohne Eintrag)."""
+    s = _lade('anlage.json')
+    u = s.get('umkehren') if isinstance(s, dict) else None
+    if u is None:
+        return []
+    if not isinstance(u, list):
+        return ['umkehren: %s statt [schluessel, ...]' % type(u).__name__]
+    K = katalog()['eintraege']; f = []; gesehen = set()
+    try:
+        Z = standort().get('zuordnung') or {}
+    except ValueError:
+        Z = {}
+    for x in u:
+        if not isinstance(x, str):
+            f.append('umkehren: %r ist kein Schluessel' % (x,)); continue
+        if x in gesehen:
+            f.append('umkehren %s: doppelt' % x); continue
+        gesehen.add(x)
+        e = K.get(x)
+        if not isinstance(e, dict):
+            f.append('umkehren %s: nicht im Katalog' % x)
+        elif e.get('gruppe') != 'rolle':
+            f.append('umkehren %s: keine Rolle (nur gemessene Leistungen lassen sich umkehren)' % x)
+        elif e.get('einheit') not in ('W', 'kW'):
+            f.append('umkehren %s: ohne Einheit W/kW (nur Leistungen)' % x)
+        elif x in _EINSEITIG:
+            f.append('umkehren %s: verweigert -- %s' % (x, _EINSEITIG[x]))
+        elif x not in UMKEHRBAR:
+            f.append('umkehren %s: kein Leser kehrt diese Rolle um (umkehrbar: %s)' % (x, ', '.join(UMKEHRBAR)))
+        elif x not in UMKEHREN_FREI:
+            f.append('umkehren %s: noch nicht frei -- Home Assistant liest die Entity roh (Vorlagen, Stopp-Vorlagen, Waechter); frei: %s' % (x, ', '.join(UMKEHREN_FREI)))
+        elif Z.get(x) in (None, []):
+            f.append('umkehren %s: ohne Zuordnung an diesem Standort' % x)
+    return f
+
+
+def umkehren():
+    """ANLAGE_V8: -> die Schluessel, die dieser Standort umkehrt (sortiert; leer ohne Eintrag). ValueError, wenn umkehren fehlerhaft ist."""
+    s = _lade('anlage.json')
+    if not isinstance(s, dict) or s.get('umkehren') is None:
+        return []
+    f = _pruefe_umkehren()
+    if f:
+        raise ValueError('anlage: umkehren fehlerhaft -- %s' % '; '.join(f[:3]))
+    return sorted(s['umkehren'])
+
+
+def faktor(schluessel):
+    """ANLAGE_V8: -> -1, wenn der Standort diese Rolle umkehrt, sonst 1. KeyError bei unbekanntem Schluessel, ValueError bei kaputtem umkehren."""
+    if schluessel not in katalog()['eintraege']:
+        raise KeyError('anlage: unbekannter Schluessel %r (nicht im Katalog)' % schluessel)
+    return -1 if schluessel in umkehren() else 1
+
+
+def umkehr_eids():
+    """ANLAGE_V8: -> frozenset der Entities der umgekehrten Rollen (Listen-Rollen: jedes Element)."""
+    u = umkehren()
+    if not u:
+        return frozenset()
+    Z = standort().get('zuordnung') or {}
+    return frozenset(x for k in u for x in (Z[k] if isinstance(Z[k], list) else [Z[k]]) if isinstance(x, str))
+
+
+def kehre(v):
+    """ANLAGE_V8: ein Messwert mit umgekehrtem Vorzeichen -- Zahl -> -Zahl, Zahl als Text -> Text der Gegenzahl, alles andere (unknown,
+    unavailable, None, nicht endlich) unveraendert."""
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, (int, float)):
+        return -v if math.isfinite(v) else v
+    if isinstance(v, str):
+        try:
+            x = float(v)
+        except ValueError:
+            return v
+        return repr(-x) if math.isfinite(x) else v
+    return v
+
+
+def umkehren_zustaende(Z):
+    """ANLAGE_V8: {entity_id: {'state': ..}} -> dasselbe mit umgekehrten Zustaenden der umkehr_eids(); ohne Eintrag dasselbe Objekt."""
+    U = umkehr_eids()
+    if not U:
+        return Z
+    Z2 = dict(Z)
+    for e in U:
+        if isinstance(Z2.get(e), dict) and 'state' in Z2[e]:
+            Z2[e] = dict(Z2[e], state=kehre(Z2[e]['state']))
+    return Z2
+
+
+def umkehren_zustand(eid, z):
+    """ANLAGE_V8: ein Zustand {'state': ..} einer Entity -> umgekehrt, wenn sie zu umkehr_eids() gehoert; sonst dasselbe Objekt."""
+    U = umkehr_eids()
+    if eid in U and isinstance(z, dict) and 'state' in z:
+        return dict(z, state=kehre(z['state']))
+    return z
+
+
+def umkehren_reihe(eid, R):
+    """ANLAGE_V8: Reihe [(t, wert, ...), ...] einer Entity -> mit umgekehrtem wert, wenn sie zu umkehr_eids() gehoert; sonst dasselbe Objekt."""
+    U = umkehr_eids()
+    if eid not in U:
+        return R
+    return [(x[0], kehre(x[1])) + tuple(x[2:]) for x in R]
+
+
+def umkehren_reihen(H):
+    """ANLAGE_V8: {entity_id: [(t, wert, ...), ...]} -> dasselbe mit umgekehrten Reihen der umkehr_eids(); ohne Eintrag dasselbe Objekt."""
+    U = umkehr_eids()
+    if not U:
+        return H
+    H2 = dict(H)
+    for e in U:
+        if e in H2:
+            H2[e] = [(x[0], kehre(x[1])) + tuple(x[2:]) for x in H2[e]]
+    return H2
+
+
+def _paare():
+    """ANLAGE_V4: -> [(name, schluessel, entity_id)] je Entity dieses Standorts; eine Listen-Rolle je Element mit name = schluessel[i]."""
+    Z = standort().get('zuordnung') or {}
+    R = []
+    for k, e in sorted(katalog()['eintraege'].items()):
+        w = _wirksam(k, e, Z)
+        if w is None:
+            continue
+        if e.get('liste'):
+            if isinstance(w, list):   # eine Listen-Rolle mit Einzelwert meldet pruefe(); hier zaehlt sie nicht
+                R += [('%s[%d]' % (k, i), k, x) for i, x in enumerate(w)]
+        else:
+            R.append((k, k, w))
+    return R
+
+
+def zuordnungen():
+    """ANLAGE_V3: -> [(schluessel, entity_id)] je Katalog-Schluessel, der an diesem Standort eine Entity hat (wie ent(), ohne Ausnahme);
+    ANLAGE_V4: eine Listen-Rolle je Element als schluessel[i]."""
+    return [(n, w) for n, k, w in _paare()]
+
+
+def pruefe_live_voll(zustaende, domains=None):
+    """ANLAGE_V4: kriege ich die Werte? zustaende wie basis.ha.HA.zustaende() ({entity_id: {state, attributes, ...}}); rein, ohne I/O.
+    domains: nur Entities dieser Domains (ein Auszug ohne input_text sagt ueber input_text nichts); None = alle.
+    -> {'befunde': [...], 'bekannt': [...], 'lebt': [...], 'geprueft': n}. Befund: fehlt in HA . unavailable/unknown . Einheit != Katalog .
+    keine endliche Zahl, wo der Katalog eine Einheit nennt . Zahl nicht im Bereich. Kein Befund: unavailable/unknown bei einer
+    Rolle mit ohne_wert (still) oder mit bekannt-Eintrag am Standort (-> bekannt); liefert ein bekannt-Eintrag wieder -> lebt.
+    Eine kaputte Zuordnung (keine entity_id) meldet pruefe(), hier wird sie uebersprungen; ebenso ein Schluessel mit 'entfaellt'."""
+    f, bek, lebt, n = [], [], [], 0
+    K = katalog()['eintraege']
+    B = standort().get('bekannt') or {}
+    if not isinstance(B, dict):   # pruefe() meldet es; hier gilt dann kein Eintrag
+        B = {}
+    zahl = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+    for name, k, w in _paare():
+        if not isinstance(w, str) or not _EID.match(w):
+            continue
+        if domains is not None and w.split('.', 1)[0] not in domains:
+            continue
+        if isinstance(K[k].get('entfaellt'), str) and K[k]['entfaellt'].strip():
+            continue
+        n += 1
+        s = zustaende.get(w)
+        if not isinstance(s, dict):
+            f.append('%s: %s fehlt in HA' % (name, w))
+            continue
+        st = str(s.get('state'))
+        if st in _TOT or s.get('state') is None:
+            if K[k].get('ohne_wert') is True:
+                continue
+            if isinstance(B.get(k), str) and B[k].strip() and not K[k].get('liste'):
+                bek.append('%s: %s ist %s (bekannt: %s)' % (name, w, st, B[k].strip()[:80]))
+                continue
+            f.append('%s: %s ist %s' % (name, w, st))
+            continue
+        if k in B and not K[k].get('liste'):
+            lebt.append('%s: %s liefert wieder (%s) -- den bekannt-Eintrag in anlage.json streichen' % (name, w, st[:20]))
+        soll = K[k].get('einheit')
+        if soll is None:
+            continue
+        at = s.get('attributes')
+        ist = at.get('unit_of_measurement') if isinstance(at, dict) else None
+        if ist != soll:
+            f.append('%s: %s Einheit %r, Katalog %r' % (name, w, ist, soll))
+        try:
+            x = float(st); ok = math.isfinite(x)
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            f.append('%s: %s liefert keine Zahl (%r)' % (name, w, st[:40]))
+            continue
+        b = K[k].get('bereich')
+        if isinstance(b, list) and len(b) == 2 and all(y is None or zahl(y) for y in b) and ((b[0] is not None and x < b[0]) or (b[1] is not None and x > b[1])):
+            f.append('%s: %s liefert %s %s, erlaubt %s' % (name, w, st[:20], soll, ('bis %s' % b[1]) if b[0] is None else (('ab %s' % b[0]) if b[1] is None else '%s bis %s' % (b[0], b[1]))))
+    return {'befunde': f, 'bekannt': bek, 'lebt': lebt, 'geprueft': n}
+
+
+def pruefe_live(zustaende, domains=None):
+    """ANLAGE_V3: -> Liste der Befunde (leer = gut); seit ANLAGE_V4 die Befunde von pruefe_live_voll()."""
+    return pruefe_live_voll(zustaende, domains)['befunde']
+
+
+def _falte(text):
+    """ANLAGE_V5: Text -> ' wort wort ' -- klein, Umlaute wie in HAs Kennungen, alles ausser a-z und 0-9 trennt."""
+    s = unicodedata.normalize('NFC', str(text)).lower().translate(_UML)
+    return ' ' + ' '.join(''.join(c if ('a' <= c <= 'z' or '0' <= c <= '9') else ' ' for c in s).split()) + ' '
+
+
+def _trifft(wort, gefaltet):
+    """ANLAGE_V5: beginnt ein Wort des gefalteten Texts mit wort? Unter 4 Zeichen nur das ganze Wort ('soc', 'pv', 'ww')."""
+    w = _falte(wort).strip()
+    if not w:
+        return False
+    return ((' ' + w + ' ') if len(w) < 4 else (' ' + w)) in gefaltet
+
+
+def _begriffe(e):
+    """ANLAGE_V5: Katalog-Eintrag -> [[schreibweise, ...], ...]; was keine Liste aus Texten ist, zaehlt nicht (pruefe_hinweise meldet es)."""
+    w = e.get('woerter')
+    if not isinstance(w, list):
+        return []
+    return [[x.strip() for x in g.split('|') if _falte(x).strip()] for g in w if isinstance(g, str)]
+
+
+def pruefe_hinweise():
+    """ANLAGE_V5: -> Liste der Fehler in den Hinweis-Feldern des Katalogs (leer = gut): klasse und woerter nur an der Gruppe rolle,
+    klasse {device_class|state_class: Text}, woerter [Text, ...] mit Schreibweisen zwischen |, keine leere, kein Begriff doppelt."""
+    f = []
+    T = katalog().get('teile')   # ANLAGE_V6
+    if T is not None and not isinstance(T, dict):
+        f.append('teile: %r statt {name: {text}}' % (T,)); T = {}
+    T = T or {}
+    benutzt = set()
+    for k, e in sorted(katalog()['eintraege'].items()):
+        for feld in ('klasse', 'woerter', 'teil'):
+            if feld in e and e.get('gruppe') != 'rolle':
+                f.append('%s: %s nur fuer die Gruppe rolle' % (k, feld))
+        if 'teil' in e and e.get('gruppe') == 'rolle':   # ANLAGE_V6
+            if not isinstance(e['teil'], str) or e['teil'] not in T:
+                f.append('%s: teil %r steht nicht unter teile' % (k, e['teil']))
+            else:
+                benutzt.add(e['teil'])
+        if e.get('gruppe') == 'rolle' and not (isinstance(e.get('domain'), list) and e['domain'] and all(isinstance(d, str) for d in e['domain'])):
+            f.append('%s: domain %r statt [Text, ...] -- der Vorschlag findet dann keinen Kandidaten' % (k, e.get('domain')))
+        if 'klasse' in e:
+            kl = e['klasse']
+            if not isinstance(kl, dict) or not kl:
+                f.append('%s: klasse %r statt {device_class|state_class: Text}' % (k, kl))
+            else:
+                for n, w in sorted(kl.items()):
+                    if n not in _KLASSEN:
+                        f.append('%s: klasse kennt %r nicht (nur %s)' % (k, n, ', '.join(_KLASSEN)))
+                    elif not isinstance(w, str) or not w.strip():
+                        f.append('%s: klasse %s %r ist kein Text' % (k, n, w))
+        if 'woerter' in e:
+            w = e['woerter']
+            if not isinstance(w, list) or not w:
+                f.append('%s: woerter %r statt [Text, ...]' % (k, w))
+                continue
+            gesehen = set()
+            for g in w:
+                if not isinstance(g, str) or not g.strip():
+                    f.append('%s: woerter-Eintrag %r ist kein Text' % (k, g))
+                    continue
+                for x in g.split('|'):
+                    y = _falte(x).strip()
+                    if not y:
+                        f.append('%s: woerter %r hat eine leere Schreibweise' % (k, g))
+                    elif y in gesehen:
+                        f.append('%s: woerter nennt %r doppelt' % (k, x.strip()))
+                    gesehen.add(y)
+    for n in sorted(T, key=str):   # ANLAGE_V6
+        if not isinstance(n, str) or not n.strip() or n in katalog()['eintraege']:
+            f.append('teile %r: kein eigener Name (leer oder gleich einem Schluessel)' % (n,))
+        elif not isinstance(T[n], dict) or not isinstance(T[n].get('text'), str) or not T[n]['text'].strip():
+            f.append('teile %s: ohne text' % n)
+        elif n not in benutzt:
+            f.append('teile %s: keine Rolle nennt ihn' % n)
+    return f
+
+
+def _fach(geraete):
+    """ANLAGE_V6: Auszug -> Funktion entity_id -> (fach, integration); fach = device_id oder 'ohne:<integration>' ('ohne:-' ohne
+    Registry-Eintrag). Ein Eingang, der kein Auszug ist, wirft (ValueError) -- nie ein stiller Lauf ohne Geraete."""
+    E = geraete.get('entities') if isinstance(geraete, dict) else None
+    if not isinstance(E, dict) or not isinstance(geraete.get('geraete'), dict):
+        raise ValueError('anlage: geraete ist kein Auszug ({entities: {...}, geraete: {...}})')
+
+    def fach(eid):
+        v = E.get(eid)
+        v = v if isinstance(v, dict) else {}
+        i = v.get('integration') if isinstance(v.get('integration'), str) and v['integration'] else None
+        g = v.get('geraet')
+        return (g if isinstance(g, str) and g else 'ohne:%s' % (i or '-')), i
+    return fach
+
+
+def _kandidaten(zustaende, fach=None):
+    """ANLAGE_V6: der Rechenkern von vorschlag() -- {schluessel: [(kandidat, klasse_passt, n_woerter), ...]}, sortiert wie dort.
+    klasse_passt: jede Klasse, die der Katalog fuer die Rolle nennt, traegt die Entity (ohne Angabe im Katalog: ja)."""
+    K = katalog()['eintraege']
+    fest = {e.get('eid') for e in K.values() if e.get('gruppe') in _FEST and isinstance(e.get('eid'), str)}
+    E = []
+    for eid in sorted(x for x in zustaende if isinstance(x, str)):
+        s = zustaende[eid]
+        if not _EID.match(eid) or not isinstance(s, dict) or eid in fest:
+            continue
+        at = s.get('attributes')
+        at = at if isinstance(at, dict) else {}
+        st = s.get('state')
+        tot = st is None or str(st) in _TOT
+        x = None
+        if not tot:
+            try:
+                x = float(str(st))
+                x = x if math.isfinite(x) else None
+            except (TypeError, ValueError):
+                x = None
+        name = at.get('friendly_name')
+        E.append((eid, eid.split('.', 1)[0], at, tot, str(st), x, _falte(name) if isinstance(name, str) else ' ', _falte(eid.split('.', 1)[1])))
+    dk = {}   # ANLAGE_V9: (Rolle, Entity) -> Deckung, nur fuer die Reihenfolge
+    zahl = lambda y: isinstance(y, (int, float)) and not isinstance(y, bool)
+    R = {}
+    for k, e in sorted(K.items()):
+        if e.get('gruppe') != 'rolle' or (isinstance(e.get('entfaellt'), str) and e['entfaellt'].strip()):
+            continue
+        dom = e['domain'] if isinstance(e.get('domain'), list) else []   # ein Text waere ein Teilstring-Vergleich (pruefe_hinweise meldet ihn)
+        soll = e.get('einheit')
+        b = e.get('bereich')
+        b = b if soll is not None and isinstance(b, list) and len(b) == 2 and all(y is None or zahl(y) for y in b) else None
+        kl = e.get('klasse') if isinstance(e.get('klasse'), dict) else {}
+        beg = _begriffe(e)
+        L = []
+        for eid, d, at, tot, st, x, name, kennung in E:
+            if d not in dom:
+                continue
+            if soll is not None:
+                if at.get('unit_of_measurement') != soll:
+                    continue
+                if not tot:
+                    if x is None:
+                        continue
+                    if b and ((b[0] is not None and x < b[0]) or (b[1] is not None and x > b[1])):
+                        continue
+            g = []
+            kp = True
+            for n, wort in (('device_class', 'Klasse'), ('state_class', 'Zaehlweise')):
+                if isinstance(kl.get(n), str):
+                    if at.get(n) == kl[n]:
+                        g.append('%s %s' % (wort, kl[n]))
+                    else:
+                        kp = False
+            nw = 0
+            for gruppe in beg:
+                treffer = next((('Name', w) for w in gruppe if _trifft(w, name)), None) or next((('Kennung', w) for w in gruppe if _trifft(w, kennung)), None)
+                if treffer:
+                    g.append('%s nennt "%s"' % treffer); nw += 1
+            c = {'entity': eid, 'gruende': g, 'vermerk': ('ohne Wert (%s)' % st) if tot else None}
+            if fach is not None:
+                c['geraet'], c['integration'] = fach(eid)
+            dk[(k, eid)] = _deckung(beg, name)
+            L.append((c, kp, nw))
+        R[k] = L
+    stz = _stuetze(R) if fach is not None else {}
+    for k, L in R.items():   # ANLAGE_V9: Gruende, Deckung, (mit Geraeten) Stuetze, Kennung
+        L.sort(key=lambda x: (-len(x[0]['gruende']), -dk[(k, x[0]['entity'])], -stz.get((k, x[0]['entity']), 0), x[0]['entity']))
+    return R
+
+
+def _deckung(beg, gefaltet):
+    """ANLAGE_V9: wie viele Woerter des gefalteten Namens eine Schreibweise der Rolle trifft (wie _trifft: das Wort beginnt damit, unter 4 Zeichen genau
+    gleich); eine Schreibweise aus mehreren Woertern zaehlt mit ihrem ersten Wort. Nur fuer die Reihenfolge bei gleich vielen Gruenden."""
+    sw = [x for x in (_falte(y).split() for gruppe in beg for y in gruppe) if x]
+    sw = [x[0] for x in sw]
+    return sum(1 for w in gefaltet.split() if any((w == x) if len(x) < 4 else w.startswith(x) for x in sw))
+
+
+def _stuetze(R):
+    """ANLAGE_V9: {(rolle, entity): n} -- n = bei wie vielen anderen Rollen desselben Teils (teile()) das Geraet des Kandidaten einen Kandidaten in deren
+    Spitzengruppe (gleich viele Gruende wie ihr erster) traegt. Faecher 'ohne:...' stuetzen nie (dort liegen fremde Entities beieinander)."""
+    spitze = {}
+    for k, L in R.items():
+        m = max([len(c['gruende']) for c, _kp, _nw in L] or [0])
+        spitze[k] = {c.get('geraet') for c, _kp, _nw in L if len(c['gruende']) == m and isinstance(c.get('geraet'), str) and not c['geraet'].startswith('ohne:')}
+    S = {}
+    for _t, T in teile().items():
+        for k in T['rollen']:
+            andere = [k2 for k2 in T['rollen'] if k2 != k]
+            for c, _kp, _nw in R.get(k, []):
+                g = c.get('geraet')
+                if andere and isinstance(g, str) and not g.startswith('ohne:'):
+                    S[(k, c['entity'])] = sum(1 for k2 in andere if g in spitze.get(k2, ()))
+    return S
+
+
+def vorschlag(zustaende, geraete=None):
+    """ANLAGE_V5: was ist was? zustaende wie basis.ha.HA.zustaende() ({entity_id: {state, attributes, ...}}); rein, ohne I/O, ohne den
+    Standort. -> {schluessel: [{'entity': id, 'gruende': [Text, ...], 'vermerk': Text|None}, ...]} fuer jede Rolle der Gruppe rolle
+    (auch Listen-Rollen und entfallende nicht: ein Schluessel mit 'entfaellt' braucht keine Entity), sortiert nach der Zahl der Gruende,
+    dann (ANLAGE_V9) nach der Deckung, dann nach der Kennung; eine Rolle ohne Kandidaten steht mit leerer Liste da. Filter und Hinweise: Kopf der Datei (ANLAGE_V5).
+    ANLAGE_V6: mit geraete (Auszug der Registry) traegt jeder Kandidat dazu 'geraet' (device_id oder 'ohne:<integration>') und
+    'integration' -- Tatsachen; Kandidaten bleiben dieselben. ANLAGE_V9: bei gleich vielen Gruenden zuerst die Deckung, mit geraete dann die Stuetze
+    (Kopf der Datei), erst dann die Kennung."""
+    return {k: [c for c, _kp, _nw in L] for k, L in _kandidaten(zustaende, _fach(geraete) if geraete is not None else None).items()}
+
+
+def teile():
+    """ANLAGE_V6: -> {teil: {'text': Text, 'rollen': [schluessel, ...]}} -- jede Rolle der Gruppe rolle (ohne entfallende) in genau
+    einem Teil: dem aus ihrem Feld 'teil' (Katalog 'teile'), sonst allein unter ihrem eigenen Schluessel mit ihrem Text."""
+    KT = katalog().get('teile')
+    KT = KT if isinstance(KT, dict) else {}
+    T = {}
+    for k, e in sorted(katalog()['eintraege'].items()):
+        if e.get('gruppe') != 'rolle' or (isinstance(e.get('entfaellt'), str) and e['entfaellt'].strip()):
+            continue
+        n = e.get('teil')
+        if isinstance(n, str) and isinstance(KT.get(n), dict):
+            T.setdefault(n, {'text': str(KT[n].get('text') or ''), 'rollen': []})['rollen'].append(k)
+        else:
+            T[k] = {'text': str(e.get('text') or ''), 'rollen': [k]}
+    return T
+
+
+def _paarung(kand):
+    """ANLAGE_V6: {rolle: [entity, ...]} -> wie viele Rollen zugleich je eine eigene Entity bekommen koennen (groesste Paarung)."""
+    hat = {}
+
+    def versuch(k, gesehen):
+        for e in kand[k]:
+            if e in gesehen:
+                continue
+            gesehen.add(e)
+            if e not in hat or versuch(hat[e], gesehen):
+                hat[e] = k
+                return True
+        return False
+    return sum(1 for k in sorted(kand) if versuch(k, set()))
+
+
+def vorschlag_geraete(zustaende, geraete):
+    """ANLAGE_V6: welches Geraet ist welcher Anlagenteil? Rein, ohne I/O, ohne den Standort. -> {teil: {'text', 'rollen': [schluessel],
+    'geraete': [{'geraet': device_id|'ohne:<integration>', 'art': 'geraet'|'fach', 'name', 'hersteller', 'modell', 'ueber',
+    'integration': [..], 'fuellt': n, 'klasse': n, 'hinweise': n, 'rollen': {schluessel: [Kandidat wie vorschlag(), ...]}}, ...]}} --
+    je Teil nur Geraete mit mindestens einem Kandidaten; erst die Geraete, dann die Faecher ohne Geraet; darin nach fuellt, dann
+    klasse (beides Tatsachen), dann hinweise (Woerter), dann Name und Kennung. Kopf der Datei (ANLAGE_V6)."""
+    fach = _fach(geraete)
+    KD = _kandidaten(zustaende, fach)
+    GR = geraete['geraete']
+    R = {}
+    for t, T in sorted(teile().items()):
+        je = {}
+        for k in T['rollen']:
+            for c, kp, nw in KD.get(k, []):
+                je.setdefault(c['geraet'], {}).setdefault(k, []).append((c, kp, nw))
+        L = []
+        for g, rk in je.items():
+            d = GR.get(g)
+            d = d if isinstance(d, dict) else {}
+            L.append({'geraet': g, 'art': 'fach' if g.startswith('ohne:') else 'geraet', 'name': d.get('name'), 'hersteller': d.get('hersteller'), 'modell': d.get('modell'), 'ueber': d.get('ueber'),
+                      'integration': sorted({c['integration'] for x in rk.values() for c, _kp, _nw in x if c['integration']}),
+                      'fuellt': _paarung({k: [c['entity'] for c, _kp, _nw in x] for k, x in rk.items()}),
+                      'klasse': _paarung({k: [c['entity'] for c, kp, _nw in x if kp] for k, x in rk.items()}),
+                      'hinweise': sum(max(nw for _c, _kp, nw in x) for x in rk.values()),
+                      'rollen': {k: [c for c, _kp, _nw in x] for k, x in sorted(rk.items())}})
+        L.sort(key=lambda x: (x['art'] == 'fach', -x['fuellt'], -x['klasse'], -x['hinweise'], str(x['name'] or ''), x['geraet']))
+        R[t] = {'text': T['text'], 'rollen': list(T['rollen']), 'geraete': L}
+    return R
+
+
+def pruefe_alles():
+    """ANLAGE_V6: was --pruefe zeigt -- pruefe() (Standort) und pruefe_hinweise() (Hinweis- und Teil-Felder des Katalogs);
+    ANLAGE_V7: dazu pruefe_arten() (arten, plaetze, art/platz/feld)."""
+    return pruefe() + pruefe_hinweise() + pruefe_arten()
+
+
+def selftest():
+    import tempfile
+    ok, fe = 0, []
+
+    def ck(bed, txt):
+        nonlocal ok
+        if bed:
+            ok += 1
+        else:
+            fe.append(txt)
+    alt = os.environ.get('ANLAGE_DIR')
+    with tempfile.TemporaryDirectory() as td:
+        try:
+            os.environ['ANLAGE_DIR'] = td
+            K = {'version': 'T', 'eintraege': {
+                'puffer.oben_c': {'gruppe': 'rolle', 'domain': ['sensor'], 'pflicht': True, 'text': 'Puffer oben'},
+                'd2.soc': {'gruppe': 'rolle', 'domain': ['sensor'], 'pflicht': False, 'text': 'Zusatzakku'},
+                'regler.x': {'gruppe': 'eigen', 'eid': 'input_number.x'},
+                'aus.v': {'gruppe': 'eigen', 'eid': 'sensor.v'}}}
+            json.dump(K, open(os.path.join(td, 'katalog.json'), 'w'))
+            json.dump({'zuordnung': {'puffer.oben_c': 'sensor.p_oben'}}, open(os.path.join(td, 'anlage.json'), 'w'))
+            neu_laden()
+            ck(ent('puffer.oben_c') == 'sensor.p_oben', 'Rolle -> Zuordnung')
+            ck(ent('regler.x') == 'input_number.x', 'eigen -> fester Name')
+            ck(ent('aus.v') == 'sensor.v', 'eigen ohne Zuordnung -> fester Name')
+            try:
+                ent('d2.soc'); ck(False, 'Rolle ohne Zuordnung muss RolleFehlt werfen')
+            except RolleFehlt as x:
+                ck('d2.soc' in str(x), 'RolleFehlt nennt die Rolle')
+            try:
+                ent('tippfehler.x'); ck(False, 'unbekannter Schluessel muss KeyError werfen')
+            except RolleFehlt:
+                ck(False, 'unbekannter Schluessel ist kein RolleFehlt')
+            except KeyError:
+                ck(True, '')
+            ck(pruefe() == [], 'pruefe gut (d2.soc darf fehlen) %s' % pruefe())
+            # ANLAGE_V3: eine Zuordnung fuer eigen gilt nicht (auch null nicht), pruefe meldet sie
+            json.dump({'zuordnung': {'puffer.oben_c': 'sensor.p_oben', 'aus.v': 'sensor.v2', 'regler.x': None}}, open(os.path.join(td, 'anlage.json'), 'w'))
+            neu_laden(); p = pruefe()
+            ck(ent('aus.v') == 'sensor.v' and ent('regler.x') == 'input_number.x', 'V3: eigen am Standort umgebogen oder null -> fester Name bleibt')
+            ck(len(p) == 2 and all('gilt nicht' in x for x in p) and any("aus.v: eigen mit festem Namen sensor.v -- die Zuordnung 'sensor.v2'" in x for x in p)
+               and any('regler.x: eigen mit festem Namen input_number.x -- die Zuordnung None' in x for x in p), 'V3: pruefe meldet beide Zuordnungen %s' % p)
+            ck([k for k, w in zuordnungen()] == ['aus.v', 'puffer.oben_c', 'regler.x'] and dict(zuordnungen())['aus.v'] == 'sensor.v',
+               'V3: zuordnungen() wie ent(), ohne die nicht zugeordnete Rolle %s' % zuordnungen())
+            json.dump({'zuordnung': {'puffer.oben_c': 'sensor.p_oben'}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+            # ANLAGE_V2: Bausteine
+            K['bausteine'] = {'d2': {'text': 'Zusatzakku', 'rollen': ['d2.soc']}, 'netzladen': {'text': 'Netzladen', 'rollen': []}}
+            json.dump(K, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden()
+            ck(hat('d2') is False and hat('netzladen') is False, 'ohne Eintrag: d2 (Rolle leer) aus, netzladen (Faehigkeit) aus')
+            try:
+                hat('auto'); ck(False, 'unbekannter Baustein muss KeyError werfen')
+            except KeyError as x:
+                ck('auto' in str(x), 'unbekannter Baustein: KeyError nennt ihn')
+            json.dump({'zuordnung': {'puffer.oben_c': 'sensor.p_oben', 'd2.soc': 'sensor.d2'}, 'bausteine': {'netzladen': True}},
+                      open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+            ck(hat('d2') is True and hat('netzladen') is True and pruefe() == ['Baustein d2: im Standort nicht erklaert (true/false)'],
+               'Rolle zugeordnet -> d2 an; netzladen erklaert an; pruefe: d2 nicht erklaert %s' % pruefe())
+            json.dump({'zuordnung': {'puffer.oben_c': 'sensor.p_oben', 'd2.soc': 'sensor.d2'}, 'bausteine': {'d2': True, 'netzladen': True}},
+                      open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+            ck(hat('d2') is True and pruefe() == [], 'beide erklaert, Rolle zugeordnet -> pruefe gut %s' % pruefe())
+            json.dump({'zuordnung': {'puffer.oben_c': 'sensor.p_oben', 'd2.soc': 'sensor.d2'}, 'bausteine': {'d2': True, 'netzladen': 1}},
+                      open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+            ck(hat('netzladen') is False and any("netzladen: 1 statt true/false" in x for x in pruefe()), 'netzladen 1 ist kein true: aus und Fehler %s' % pruefe())
+            json.dump({'zuordnung': {'puffer.oben_c': 'sensor.p_oben', 'd2.soc': 'sensor.d2'}, 'bausteine': {'d2': False, 'zz': True, 'netzladen': 'ja'}},
+                      open(os.path.join(td, 'anlage.json'), 'w')); neu_laden(); p = pruefe()
+            ck(hat('d2') is False and any('d2 aus: Rolle d2.soc trotzdem' in x for x in p) and any('zz: nicht im Katalog' in x for x in p)
+               and any("netzladen: 'ja' statt true/false" in x for x in p), 'pruefe: aus mit Rolle, fremder Baustein, kein bool %s' % p)
+            json.dump({'zuordnung': {'puffer.oben_c': 'sensor.p_oben'}, 'bausteine': {'d2': True}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+            ck(hat('d2') is True and any('d2 an: Rolle d2.soc nicht zugeordnet' in x for x in pruefe()), 'pruefe: an ohne Rolle %s' % pruefe())
+            json.dump({'zuordnung': {'puffer.oben_c': 'sensor.p_oben', 'aus.v': 'sensor.v2'}}, open(os.path.join(td, 'anlage.json'), 'w'))
+            json.dump({'zuordnung': {'puffer.oben_c': 'binary_sensor.p', 'zz.q': 'sensor.q', 'd2.soc': 'sensor.v'}},
+                      open(os.path.join(td, 'anlage.json'), 'w'))
+            neu_laden(); p = pruefe()
+            ck(any('nicht im Katalog' in x for x in p) and any('nicht aus sensor' in x for x in p) and any('aus.v und d2.soc: dieselbe Entity sensor.v' in x for x in p),
+               'pruefe findet fremden Schluessel, falsche Domain, Doppel (Rolle auf dem festen Namen einer eigenen Ausgabe) %s' % p)
+            json.dump({'zuordnung': {}}, open(os.path.join(td, 'anlage.json'), 'w'))
+            neu_laden()
+            ck(any('puffer.oben_c: keine Zuordnung' in x for x in pruefe()), 'Pflicht-Rolle ohne Zuordnung -> Fehler')
+            # ANLAGE_V3: pruefe_live -- je Befund-Art ein Fall, dazu der gute Fall
+            json.dump({'version': 'T', 'eintraege': {
+                'p.c': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '\u00b0C', 'pflicht': True, 'text': 'c'},
+                'p.w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': True, 'text': 'w'},
+                'p.s': {'gruppe': 'rolle', 'domain': ['switch'], 'einheit': None, 'pflicht': True, 'text': 's'},
+                'p.opt': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': False, 'text': 'opt'},
+                'aus.v': {'gruppe': 'eigen', 'eid': 'sensor.v', 'text': 'v'},
+                'txt.t': {'gruppe': 'eigen', 'eid': 'input_text.t', 'text': 't'}}}, open(os.path.join(td, 'katalog.json'), 'w'))
+            json.dump({'zuordnung': {'p.c': 'sensor.c', 'p.w': 'sensor.w', 'p.s': 'switch.s', 'aus.v': 'sensor.falsch'}}, open(os.path.join(td, 'anlage.json'), 'w'))
+            neu_laden()
+
+            def zs(**ab):
+                g = {'sensor.c': {'state': '21.5', 'attributes': {'unit_of_measurement': '\u00b0C'}}, 'sensor.w': {'state': '1200', 'attributes': {'unit_of_measurement': 'W'}},
+                     'switch.s': {'state': 'on', 'attributes': {}}, 'sensor.v': {'state': 'OK', 'attributes': {}}, 'input_text.t': {'state': 'x', 'attributes': {}},
+                     'sensor.falsch': {'state': 'unavailable', 'attributes': {}}}
+                for k, v in ab.items():
+                    k = k.replace('__', '.')
+                    if v is None:
+                        g.pop(k)
+                    else:
+                        g[k] = v
+                return g
+            ck(pruefe_live(zs()) == [], 'live gut (opt ohne Zuordnung, eigen auf dem festen Namen, Schalter ohne Einheit) %s' % pruefe_live(zs()))
+            ck(pruefe_live(zs(sensor__w=None)) == ['p.w: sensor.w fehlt in HA'], 'live: Entity fehlt %s' % pruefe_live(zs(sensor__w=None)))
+            ck(pruefe_live(zs(sensor__c={'state': 'unavailable', 'attributes': {}})) == ['p.c: sensor.c ist unavailable'], 'live: unavailable, nur ein Befund')
+            ck(pruefe_live(zs(switch__s={'state': 'unknown', 'attributes': {}})) == ['p.s: switch.s ist unknown'], 'live: unknown auch ohne Einheit')
+            ck(pruefe_live(zs(sensor__w={'state': '1.2', 'attributes': {'unit_of_measurement': 'kW'}})) == ["p.w: sensor.w Einheit 'kW', Katalog 'W'"], 'live: Einheit falsch')
+            ck(pruefe_live(zs(sensor__w={'state': '1200', 'attributes': None})) == ["p.w: sensor.w Einheit None, Katalog 'W'"], 'live: Einheit fehlt (attributes None)')
+            ck(pruefe_live(zs(sensor__w={'state': 'abc', 'attributes': {'unit_of_measurement': 'W'}})) == ["p.w: sensor.w liefert keine Zahl ('abc')"], 'live: keine Zahl')
+            ck(pruefe_live(zs(sensor__w={'state': 'nan', 'attributes': {'unit_of_measurement': 'W'}})) == ["p.w: sensor.w liefert keine Zahl ('nan')"], 'live: nan ist keine Zahl')
+            ck(pruefe_live(zs(sensor__v=None)) == ['aus.v: sensor.v fehlt in HA'], 'live: eigen wird am festen Namen geprueft, nicht an der Zuordnung')
+            ck(pruefe_live(zs(input_text__t=None), {'sensor', 'switch'}) == [] and pruefe_live(zs(input_text__t=None)) == ['txt.t: input_text.t fehlt in HA'],
+               'live: Domain ausserhalb des Auszugs ungeprueft, sonst Befund')
+            ck(pruefe_live({}) == ['aus.v: sensor.v fehlt in HA', 'p.c: sensor.c fehlt in HA', 'p.s: switch.s fehlt in HA', 'p.w: sensor.w fehlt in HA',
+                                   'txt.t: input_text.t fehlt in HA'], 'live: leeres HA -> jede zugeordnete Entity, sortiert %s' % pruefe_live({}))
+            ck(pruefe_live(zs(switch__s={'attributes': {}})) == ['p.s: switch.s ist None'], 'live: ohne state-Feld ist kein Wert (Zweitpruefer e1011k)')
+            # Zweitpruefer e1011k: ableitung wie eigen; kaputte Zuordnung meldet nur pruefe(), pruefe_live ueberspringt sie (auch mit domains)
+            K3 = json.load(open(os.path.join(td, 'katalog.json')))
+            K3['eintraege']['abl.a'] = {'gruppe': 'ableitung', 'eid': 'sensor.a', 'text': 'a'}
+            json.dump(K3, open(os.path.join(td, 'katalog.json'), 'w'))
+            json.dump({'zuordnung': {'p.c': 'sensor.c', 'p.w': 'kein eid', 'p.s': 5, 'abl.a': 'sensor.a2'}}, open(os.path.join(td, 'anlage.json'), 'w'))
+            neu_laden(); p = pruefe()
+            ck(ent('abl.a') == 'sensor.a' and any("abl.a: ableitung mit festem Namen sensor.a -- die Zuordnung 'sensor.a2' gilt nicht" in x for x in p),
+               'V3: ableitung am Standort umgebogen -> fester Name, pruefe meldet es %s' % p)
+            z5 = zs(); z5['sensor.a'] = {'state': '1', 'attributes': {}}
+            ck(pruefe_live(z5) == [] and pruefe_live(z5, {'sensor', 'switch', 'input_text'}) == [],
+               'live: kaputte Zuordnungen (kein eid, keine Zeichenkette) ueberspringt pruefe_live %s' % pruefe_live(z5))
+            # ANLAGE_V4: Listen-Rollen, Adressen, Ziele, Live-Regeln
+            K4 = {'version': 'T', 'eintraege': {
+                'p.c': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '\u00b0C', 'pflicht': True, 'text': 'c', 'bereich': [0, 110]},
+                'p.w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': True, 'text': 'w', 'bereich': [-50, None]},
+                'p.pct': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '%', 'pflicht': False, 'text': 'pct', 'bereich': [None, 100]},
+                'p.auto': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': None, 'pflicht': False, 'text': 'auto', 'ohne_wert': True},
+                'p.tot': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '\u00b0C', 'pflicht': False, 'text': 'tot'},
+                'p.dach': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'kWh', 'pflicht': False, 'text': 'daecher', 'liste': True, 'bereich': [0, None]},
+                'alt.x': {'gruppe': 'eigen', 'eid': 'input_number.alt_x', 'text': 'alt', 'entfaellt': 'kein Leser mehr ab der naechsten Fassung'},
+                'aus.v': {'gruppe': 'eigen', 'eid': 'sensor.v', 'text': 'v'}},
+                'adressen': {'schalter': {'text': 'Schalter'}, 'opt': {'text': 'optional', 'pflicht': False}},
+                'ziele': {'netz': {'text': 'Netz fuer die WP', 'werte': ['nie'], 'vorgabe': 'nie'}}}
+            S4 = {'zuordnung': {'p.c': 'sensor.c', 'p.w': 'sensor.w', 'p.auto': 'sensor.auto', 'p.tot': 'sensor.tot', 'p.dach': ['sensor.d1', 'sensor.d2']},
+                  'adressen': {'schalter': 'http://192.0.2.7'}, 'bekannt': {'p.tot': 'Fuehler tot'}}
+
+            def setze(k4=None, **s4):
+                json.dump(k4 or K4, open(os.path.join(td, 'katalog.json'), 'w'))
+                json.dump(dict(S4, **s4), open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+            setze()
+            ck(pruefe() == [], 'V4: Standort mit Liste, Adresse, bekannt gueltig %s' % pruefe())
+            ck(liste('p.dach') == ['sensor.d1', 'sensor.d2'], 'V4: liste() in der Reihenfolge des Standorts')
+            for aufruf, was in ((lambda: ent('p.dach'), 'ent() auf eine Listen-Rolle'), (lambda: liste('p.c'), 'liste() auf eine Einzel-Rolle'),
+                                (lambda: liste('zz.q'), 'liste() unbekannt'), (lambda: adresse('zz'), 'adresse() unbekannt'), (lambda: ziel('zz'), 'ziel() unbekannt')):
+                try:
+                    aufruf(); ck(False, 'V4: %s muss KeyError werfen' % was)
+                except RolleFehlt:
+                    ck(False, 'V4: %s ist kein RolleFehlt' % was)
+                except KeyError:
+                    ck(True, '')
+            ck(ent('alt.x') == 'input_number.alt_x', 'V4: ein entfallender Schluessel loest weiter auf')
+            ck([n for n, w in zuordnungen()] == ['alt.x', 'aus.v', 'p.auto', 'p.c', 'p.dach[0]', 'p.dach[1]', 'p.tot', 'p.w'], 'V4: zuordnungen() je Listen-Element %s' % zuordnungen())
+            ck(adresse('schalter') == 'http://192.0.2.7' and ziel('netz') == 'nie', 'V4: adresse() und ziel() (Vorgabe)')
+            try:
+                adresse('opt'); ck(False, 'V4: Adresse ohne Eintrag muss RolleFehlt werfen')
+            except RolleFehlt as x:
+                ck('opt' in str(x), 'V4: RolleFehlt nennt die Adresse')
+            z4 = {'sensor.c': {'state': '46.6', 'attributes': {'unit_of_measurement': '\u00b0C'}}, 'sensor.w': {'state': '0', 'attributes': {'unit_of_measurement': 'W'}},
+                  'sensor.auto': {'state': 'unknown', 'attributes': {}}, 'sensor.tot': {'state': 'unknown', 'attributes': {'unit_of_measurement': '\u00b0C'}},
+                  'sensor.d1': {'state': '1.5', 'attributes': {'unit_of_measurement': 'kWh'}}, 'sensor.d2': {'state': '0.2', 'attributes': {'unit_of_measurement': 'kWh'}},
+                  'sensor.v': {'state': 'OK', 'attributes': {}}}
+            v = pruefe_live_voll(z4)
+            ck(v == {'befunde': [], 'bekannt': ['p.tot: sensor.tot ist unknown (bekannt: Fuehler tot)'], 'lebt': [], 'geprueft': 7} and pruefe_live(z4) == [],
+               'V4: guter Tag -- ohne_wert still, bekannt stumm gezaehlt, entfaellt ungeprueft (fehlt in HA), 7 geprueft %s' % v)
+            ck(pruefe_live(dict(z4, **{'sensor.c': {'state': '140', 'attributes': {'unit_of_measurement': '\u00b0C'}}})) == ['p.c: sensor.c liefert 140 \u00b0C, erlaubt 0 bis 110'],
+               'V4: ueber dem Bereich')
+            ck(pruefe_live(dict(z4, **{'sensor.w': {'state': '-300', 'attributes': {'unit_of_measurement': 'W'}}})) == ['p.w: sensor.w liefert -300 W, erlaubt ab -50'],
+               'V4: unter dem Bereich, oben offen (Vorzeichen)')
+            ck(pruefe_live(dict(z4, **{'sensor.w': {'state': '99999', 'attributes': {'unit_of_measurement': 'W'}}, 'sensor.c': {'state': '0', 'attributes': {'unit_of_measurement': '\u00b0C'}}})) == [],
+               'V4: offene Seite und Rand sind im Bereich')
+            setze(zuordnung=dict(S4['zuordnung'], **{'p.pct': 'sensor.pct'}))
+            ck(pruefe_live(dict(z4, **{'sensor.pct': {'state': '101', 'attributes': {'unit_of_measurement': '%'}}})) == ['p.pct: sensor.pct liefert 101 %, erlaubt bis 100']
+               and pruefe_live(dict(z4, **{'sensor.pct': {'state': '-5', 'attributes': {'unit_of_measurement': '%'}}})) == [], 'V4: unten offen, oben begrenzt')
+            setze()
+            ck(pruefe_live(dict(z4, **{'sensor.d2': {'state': '-1', 'attributes': {'unit_of_measurement': 'kWh'}}})) == ['p.dach[1]: sensor.d2 liefert -1 kWh, erlaubt ab 0'],
+               'V4: Bereich je Listen-Element')
+            z4b = dict(z4); z4b.pop('sensor.tot'); z4c = dict(z4); z4c.pop('sensor.auto'); z4d = dict(z4); z4d.pop('sensor.d1')
+            ck(pruefe_live(z4b) == ['p.tot: sensor.tot fehlt in HA'] and pruefe_live(z4c) == ['p.auto: sensor.auto fehlt in HA'] and pruefe_live(z4d) == ['p.dach[0]: sensor.d1 fehlt in HA'],
+               'V4: fehlt in HA bleibt ein Befund -- auch bekannt, ohne_wert, Listen-Element')
+            v = pruefe_live_voll(dict(z4, **{'sensor.tot': {'state': '51', 'attributes': {'unit_of_measurement': '\u00b0C'}}}))
+            ck(v['befunde'] == [] and v['bekannt'] == [] and len(v['lebt']) == 1 and v['lebt'][0].startswith('p.tot: sensor.tot liefert wieder (51)'), 'V4: bekannt liefert wieder -> lebt %s' % v)
+            ck(pruefe_live(dict(z4, **{'sensor.auto': {'state': 'unavailable', 'attributes': {}}})) == [], 'V4: ohne_wert auch bei unavailable still')
+            # Zweitpruefer e1011l: Raender, Typen, bekannt/ohne_wert mit Wert
+            ck(pruefe_live(dict(z4, **{'sensor.c': {'state': '110', 'attributes': {'unit_of_measurement': '\u00b0C'}}})) == []
+               and pruefe_live(dict(z4, **{'sensor.c': {'state': '110.1', 'attributes': {'unit_of_measurement': '\u00b0C'}}})) == ['p.c: sensor.c liefert 110.1 \u00b0C, erlaubt 0 bis 110'],
+               'V4: die obere Grenze gehoert zum Bereich')
+            ck(pruefe_live(dict(z4, **{'sensor.w': {'state': 'inf', 'attributes': {'unit_of_measurement': 'W'}}})) == ["p.w: sensor.w liefert keine Zahl ('inf')"], 'V4: inf ist keine Zahl')
+            ck(pruefe_live(dict(z4, **{'sensor.w': {'state': '5', 'attributes': 'kaputt'}})) == ["p.w: sensor.w Einheit None, Katalog 'W'"], 'V4: attributes ohne Objekt wirft nicht')
+            v = pruefe_live_voll(dict(z4, **{'sensor.tot': {'state': '51', 'attributes': {'unit_of_measurement': 'K'}}}))
+            ck(len(v['lebt']) == 1 and v['befunde'] == ["p.tot: sensor.tot Einheit 'K', Katalog '\u00b0C'"], 'V4: bekannt liefert wieder, aber mit falscher Einheit -> lebt UND Befund %s' % v)
+            v = pruefe_live_voll(dict(z4, **{'sensor.tot': {'state': 'abc', 'attributes': {'unit_of_measurement': '\u00b0C'}}}))
+            ck(len(v['lebt']) == 1 and v['befunde'] == ["p.tot: sensor.tot liefert keine Zahl ('abc')"], 'V4: bekannt liefert wieder, aber keine Zahl -> Befund %s' % v)
+            K4c = json.loads(json.dumps(K4)); K4c['eintraege']['p.auto'].update(einheit='kWh', bereich=[0, None], ohne_wert=True)
+            setze(K4c)
+            ck(pruefe_live(z4) == [] and pruefe_live(dict(z4, **{'sensor.auto': {'state': '-2', 'attributes': {'unit_of_measurement': 'kWh'}}})) == ['p.auto: sensor.auto liefert -2 kWh, erlaubt ab 0']
+               and pruefe_live(dict(z4, **{'sensor.auto': {'state': '3', 'attributes': {'unit_of_measurement': 'Wh'}}})) == ["p.auto: sensor.auto Einheit 'Wh', Katalog 'kWh'"],
+               'V4: ohne_wert macht nur den toten Zustand still -- ein Wert wird auf Einheit und Bereich geprueft')
+            K4c['eintraege']['p.auto']['ohne_wert'] = 1; K4c['eintraege']['p.c']['bereich'] = [0, '110']; K4c['eintraege']['p.dach']['liste'] = 'ja'
+            setze(K4c)
+            ck(pruefe_live(dict(z4, **{'sensor.c': {'state': '500', 'attributes': {'unit_of_measurement': '\u00b0C'}}})) == ['p.auto: sensor.auto ist unknown'],
+               'V4: ohne_wert 1 ist nicht wahr; ein Bereich mit Text wirft nicht (pruefe meldet ihn) %s' % pruefe_live(dict(z4, **{'sensor.c': {'state': '500', 'attributes': {'unit_of_measurement': '\u00b0C'}}})))
+            ck(pruefe() == ["p.auto: ohne_wert 1 statt true/false", "p.c: bereich [0, '110'] statt [min, max]", "p.dach: liste 'ja' statt true/false"], 'V4: pruefe meldet die drei kaputten Felder %s' % pruefe())
+            for kaputt in (['p.tot'], 'p.tot', 7):
+                setze(bekannt=kaputt)
+                ck(pruefe() == ['bekannt: %r statt {schluessel: Grund}' % (kaputt,)] and pruefe_live(z4) == ['p.tot: sensor.tot ist unknown'], 'V4: bekannt %r ist kein Objekt -- gemeldet, live gilt kein Eintrag' % (kaputt,))
+            setze(bekannt={'p.dach': 'ein Dach tot', 'p.tot': 'Fuehler tot'})
+            v = pruefe_live_voll(dict(z4, **{'sensor.d2': {'state': 'unavailable', 'attributes': {}}}))
+            ck(pruefe() == ['bekannt p.dach: an einer Listen-Rolle nicht moeglich'] and v['befunde'] == ['p.dach[1]: sensor.d2 ist unavailable'] and v['lebt'] == [] and not any(x.startswith('p.dach') for x in v['bekannt']),
+               'V4: bekannt an einer Listen-Rolle gilt nicht (kein Element wird stumm, keins meldet "liefert wieder") %s' % v)
+            setze(zuordnung=dict(S4['zuordnung'], **{'p.dach': ['sensor.d1', 'sensor.d1']}))
+            ck(pruefe() == ['p.dach[0] und p.dach[1]: dieselbe Entity sensor.d1'], 'V4: Doppel innerhalb einer Liste %s' % pruefe())
+            setze(adressen={'schalter': 'http://192.0.2.7\n'})
+            ck(pruefe() == ['Adresse schalter: keine Basis-URL (http://host[:port], ohne Pfad und Zugangsdaten)'], 'V4: Adresse mit Zeilenende ist keine Basis-URL')
+            setze()
+            ck(pruefe_live_voll(z4, {'switch'})['geprueft'] == 0 and pruefe_live(z4, {'switch'}) == [], 'V4: geprueft zaehlt nur die Domains des Auszugs')
+            setze(bekannt={'p.tot': '  '})
+            ck(pruefe_live(z4) == ['p.tot: sensor.tot ist unknown'] and pruefe() == ['bekannt p.tot: ohne Grund'], 'V4: bekannt ohne Grund gilt nicht %s' % pruefe())
+            setze(bekannt={'zz.q': 'x'}, adressen={'schalter': 'http://nutzer:wort@192.0.2.7', 'fremd': 'http://192.0.2.8'}, ziele={'netz': 'budget', 'zz': 1})
+            p = pruefe()
+            ck(p == ['Adresse fremd: nicht im Katalog', 'Adresse schalter: keine Basis-URL (http://host[:port], ohne Pfad und Zugangsdaten)',
+                     "Ziel netz: 'budget' ist nicht umgesetzt (moeglich: nie)", 'Ziel zz: nicht im Katalog', 'bekannt zz.q: nicht im Katalog'], 'V4: pruefe Adressen, Ziele, bekannt %s' % p)
+            ck(not any('wort' in x for x in p), 'V4: pruefe zeigt nie den Wert einer Adresse')
+            try:
+                ziel('netz'); ck(False, 'V4: nicht umgesetztes Ziel muss ValueError werfen')
+            except ValueError as x:
+                ck('budget' in str(x) and 'nie' in str(x), 'V4: ValueError nennt Wert und Moegliches')
+            try:
+                adresse('schalter'); ck(False, 'V4: Adresse mit Zugangsdaten muss RolleFehlt werfen')
+            except RolleFehlt as x:
+                ck('wort' not in str(x), 'V4: RolleFehlt zeigt die Adresse nicht')
+            for schlecht in ('http://192.0.2.7/pfad', 'ftp://192.0.2.7', '192.0.2.7', 'http://192.0.2.7:', 'http://a b', 7, None):
+                setze(adressen={'schalter': schlecht})
+                ck(pruefe() == ['Adresse schalter: keine Basis-URL (http://host[:port], ohne Pfad und Zugangsdaten)'], 'V4: Adresse %r ist keine Basis-URL %s' % (schlecht, pruefe()))
+            setze(adressen={'schalter': 'https://shelly.lan:8443'})
+            ck(pruefe() == [] and adresse('schalter') == 'https://shelly.lan:8443', 'V4: https mit Port und Name gilt')
+            setze(adressen={})
+            ck(pruefe() == ['Adresse schalter: fehlt am Standort'], 'V4: Pflicht-Adresse fehlt, optionale nicht %s' % pruefe())
+            setze(zuordnung={'p.c': 'sensor.c', 'p.w': 'sensor.w', 'p.dach': 'sensor.d1'})
+            ck(pruefe() == ["p.dach: 'sensor.d1' ist keine Liste (Listen-Rolle)"], 'V4: Listen-Rolle mit Einzelwert %s' % pruefe())
+            try:
+                liste('p.dach'); ck(False, 'V4: liste() ohne Liste muss RolleFehlt werfen')
+            except RolleFehlt:
+                ck(True, '')
+            ck(pruefe_live(dict(z4, **{'sensor.d1': {'state': 'unavailable', 'attributes': {}}})) == [] and 'p.dach' not in [n for n, w in zuordnungen()],
+               'V4: eine Listen-Rolle mit Einzelwert prueft pruefe_live nicht (auch nicht als Einzel-Entity; pruefe meldet sie)')
+            setze(zuordnung={'p.c': 'sensor.c', 'p.w': ['sensor.w'], 'p.dach': ['sensor.c', 'switch.d', 7]})
+            p = pruefe()
+            ck(p == ['p.c und p.dach[0]: dieselbe Entity sensor.c', 'p.dach[1]: switch.d nicht aus sensor', 'p.dach[2]: 7 ist keine entity_id',
+                     "p.w: ['sensor.w'] ist keine entity_id"], 'V4: Listen-Elemente: Doppel, Domain, keine entity_id; Liste an einer Einzel-Rolle %s' % p)
+            setze(zuordnung={'p.c': 'sensor.c', 'p.w': 'sensor.w', 'p.dach': []})
+            ck(pruefe() == [] and liste('p.dach') == [], 'V4: leere Liste ist eine Zuordnung')
+            setze(zuordnung={'p.c': 'sensor.c', 'p.w': 'sensor.w'})
+            try:
+                liste('p.dach'); ck(False, 'V4: Listen-Rolle ohne Zuordnung muss RolleFehlt werfen')
+            except RolleFehlt:
+                ck(pruefe() == [], 'V4: optionale Listen-Rolle darf fehlen')
+            K4b = json.loads(json.dumps(K4))
+            K4b['eintraege']['aus.v']['liste'] = True; K4b['eintraege']['p.auto']['bereich'] = [0, 1]; K4b['eintraege']['p.c']['bereich'] = [5, 1]
+            K4b['eintraege']['p.w']['ohne_wert'] = 1; K4b['eintraege']['alt.x']['entfaellt'] = ' '; K4b['eintraege']['p.tot']['bereich'] = [0, True]; K4b['ziele']['netz']['vorgabe'] = 'immer'
+            setze(K4b)
+            p = pruefe()
+            ck(pruefe_live(z4b)[:1] == ['alt.x: input_number.alt_x fehlt in HA'], 'V4: entfaellt ohne Grund gilt nicht -- der Schluessel wird wieder geprueft %s' % pruefe_live(z4b))
+            ck(p == ['alt.x: entfaellt ohne Grund', "aus.v: liste nur fuer die Gruppe rolle", 'aus.v: \'sensor.v\' ist keine Liste (Listen-Rolle)', 'p.auto: bereich ohne einheit (ohne Einheit wird keine Zahl gelesen)',
+                     'p.c: bereich [5, 1] statt [min, max]', 'p.tot: bereich [0, True] statt [min, max]', 'p.w: ohne_wert 1 statt true/false',
+                     'Ziel netz: Vorgabe des Katalogs nicht unter seinen Werten'], 'V4: pruefe findet kaputte Katalog-Felder %s' % p)
+            try:
+                # ANLAGE_V5: vorschlag() -- je Filter und je Hinweis ein Fall und ein Gegenfall; ohne den Standort
+                K5 = {'version': 'T', 'eintraege': {
+                    'p.oben': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '\u00b0C', 'pflicht': True, 'text': 'Puffer oben', 'bereich': [0, 110],
+                               'klasse': {'device_class': 'temperature'}, 'woerter': ['puffer|buffer', 'oben|top|upper']},
+                    'p.zaehler': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'kWh', 'pflicht': False, 'text': 'Zaehler',
+                                  'klasse': {'device_class': 'energy', 'state_class': 'total_increasing'}, 'woerter': ['r\u00fccklauf|return', 'soc']},
+                    'p.schalter': {'gruppe': 'rolle', 'domain': ['switch', 'input_boolean'], 'einheit': None, 'pflicht': False, 'text': 'Schalter'},
+                    'p.lade': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': False, 'text': 'Laden', 'woerter': ['lade|charg']},
+                    'p.liste': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': False, 'liste': True, 'text': 'Liste', 'woerter': ['dach|roof']},
+                    'p.leer': {'gruppe': 'rolle', 'domain': ['fan'], 'einheit': None, 'pflicht': False, 'text': 'nichts da'},
+                    'alt.r': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': None, 'pflicht': False, 'text': 'alt', 'entfaellt': 'kein Leser mehr'},
+                    'aus.v': {'gruppe': 'eigen', 'eid': 'sensor.eigen_v', 'text': 'v'},
+                    'abl.a': {'gruppe': 'ableitung', 'eid': 'sensor.abl_a', 'text': 'a'}}}
+
+                def z5(st, einheit=None, name=None, **at):
+                    at = dict(at)
+                    if einheit is not None:
+                        at['unit_of_measurement'] = einheit
+                    if name is not None:
+                        at['friendly_name'] = name
+                    return {'state': st, 'attributes': at}
+                Z5 = {'sensor.a_puffer_oben': z5('61.5', '\u00b0C', 'Speicher > Puffer oben', device_class='temperature'),
+                      'sensor.b_puffer_mitte': z5('48', '\u00b0C', 'Speicher > Puffer mitte', device_class='temperature'),
+                      'sensor.c_buffer_top': z5('60', '\u00b0C', 'Tank probe 1'),
+                      'sensor.d_raum': z5('21', '\u00b0C', 'Wohnzimmer', device_class='temperature'),
+                      'sensor.e_fahrenheit': z5('140', '\u00b0F', 'Puffer oben', device_class='temperature'),
+                      'sensor.f_bruch': z5('250', '\u00b0C', 'Puffer oben', device_class='temperature'),
+                      'sensor.f_frost': z5('-30', '\u00b0C', 'Puffer oben', device_class='temperature'),
+                      'sensor.g_text': z5('warm', '\u00b0C', 'Puffer oben', device_class='temperature'),
+                      'sensor.h_tot': z5('unavailable', '\u00b0C', 'Puffer oben', device_class='temperature'),
+                      'binary_sensor.puffer_oben': z5('on', '\u00b0C', 'Puffer oben'),
+                      'sensor.eigen_v': z5('55', '\u00b0C', 'Puffer oben', device_class='temperature'),
+                      'sensor.abl_a': z5('55', '\u00b0C', 'Puffer oben', device_class='temperature'),
+                      'sensor.z1': z5('754', 'kWh', 'R\u00fccklaufz\u00e4hler', device_class='energy', state_class='total_increasing'),
+                      'sensor.z2_rucklauf': z5('12', 'kWh', 'Zaehler zwei', device_class='energy', state_class='total'),
+                      'sensor.z3': z5('3', 'kWh', 'Akku SOC heute'),
+                      'sensor.z4': z5('3', 'kWh', 'Sockelleiste'),
+                      'sensor.l1': z5('500', 'W', 'Akku Ladeleistung'), 'sensor.l2': z5('0', 'W', 'Akku Entladeleistung'),
+                      'sensor.l3': z5('0', 'W', 'Battery charging power'), 'sensor.l4': z5('0', 'W', 'Battery discharging power'),
+                      'sensor.l5_dach': z5('nan', 'W', 'Dach'),
+                      'switch.s1': z5('off'), 'input_boolean.s2': z5('unknown'), 'light.s3': z5('off'),
+                      'sensor.i_none': {'attributes': {'unit_of_measurement': '\u00b0C', 'friendly_name': 'x'}},
+                      'sensor.kaputt': 'kein Objekt', 7: z5('1', 'W'), 'KEINE_ID': z5('1', 'W'), 'sensor.ohne_attr': {'state': '5', 'attributes': 'kaputt'}}
+                json.dump(K5, open(os.path.join(td, 'katalog.json'), 'w'))
+                if os.path.exists(os.path.join(td, 'anlage.json')):
+                    os.remove(os.path.join(td, 'anlage.json'))
+                neu_laden()
+                v = vorschlag(Z5)
+                ck(sorted(v) == ['p.lade', 'p.leer', 'p.liste', 'p.oben', 'p.schalter', 'p.zaehler'],
+                   'V5: ohne anlage.json gerechnet; jede Rolle der Gruppe rolle (auch die Liste), ohne eigen, ableitung und entfaellt %s' % sorted(v))
+                ids = lambda k: [c['entity'] for c in v[k]]
+                ck(ids('p.oben') == ['sensor.a_puffer_oben', 'sensor.h_tot', 'sensor.b_puffer_mitte', 'sensor.c_buffer_top', 'sensor.d_raum', 'sensor.i_none'],
+                   'V5: Reihenfolge nach der Zahl der Gruende, dann nach der Kennung %s' % ids('p.oben'))
+                ck(v['p.oben'][0] == {'entity': 'sensor.a_puffer_oben', 'gruende': ['Klasse temperature', 'Name nennt "puffer"', 'Name nennt "oben"'], 'vermerk': None},
+                   'V5: Gruende ausgeschrieben (Klasse, zwei Begriffe im Namen) %s' % v['p.oben'][0])
+                ck(v['p.oben'][3] == {'entity': 'sensor.c_buffer_top', 'gruende': ['Kennung nennt "buffer"', 'Kennung nennt "top"'], 'vermerk': None},
+                   'V5: ohne Treffer im Namen zaehlt die Kennung; ohne Klasse fehlt nur dieser Grund %s' % v['p.oben'][3])
+                ck(v['p.oben'][4]['gruende'] == ['Klasse temperature'] and v['p.oben'][2]['gruende'] == ['Klasse temperature', 'Name nennt "puffer"'],
+                   'V5: ein Wort ist kein Filter -- der Raumfuehler bleibt Kandidat, nur weiter hinten')
+                ck(v['p.oben'][1] == {'entity': 'sensor.h_tot', 'gruende': ['Klasse temperature', 'Name nennt "puffer"', 'Name nennt "oben"'], 'vermerk': 'ohne Wert (unavailable)'},
+                   'V5: eine Entity ohne Wert bleibt Kandidat, mit Vermerk %s' % v['p.oben'][1])
+                ck(v['p.oben'][5] == {'entity': 'sensor.i_none', 'gruende': [], 'vermerk': 'ohne Wert (None)'}, 'V5: ohne state-Feld ist ohne Wert, kein Absturz %s' % v['p.oben'][5])
+                for weg, was in (('sensor.e_fahrenheit', 'Einheit anders'), ('sensor.f_bruch', 'Zahl ueber dem Bereich'), ('sensor.f_frost', 'Zahl unter dem Bereich'), ('sensor.g_text', 'keine Zahl, wo der Katalog eine Einheit nennt'),
+                                 ('binary_sensor.puffer_oben', 'Domain anders'), ('sensor.eigen_v', 'fester Name einer eigenen Ausgabe'), ('sensor.abl_a', 'fester Name einer Ableitung'),
+                                 ('sensor.kaputt', 'Zustand ohne Objekt'), ('sensor.ohne_attr', 'attributes ohne Objekt: keine Einheit')):
+                    ck(not any(weg in ids(k) for k in ('p.oben', 'p.zaehler', 'p.lade', 'p.liste')), 'V5: harter Filter -- %s (%s)' % (was, weg))
+                ck(ids('p.schalter') == ['input_boolean.s2', 'switch.s1'] and v['p.schalter'][0]['vermerk'] == 'ohne Wert (unknown)' and v['p.schalter'][1] == {'entity': 'switch.s1', 'gruende': [], 'vermerk': None},
+                   'V5: ohne Einheit im Katalog filtert nur die Domain (zwei Domains erlaubt, light nicht); ohne Hinweis keine Gruende %s' % v['p.schalter'])
+                ck(v['p.leer'] == [], 'V5: eine Rolle ohne Kandidaten steht mit leerer Liste da')
+                ck([(c['entity'], c['gruende']) for c in v['p.zaehler']] == [
+                    ('sensor.z1', ['Klasse energy', 'Zaehlweise total_increasing', 'Name nennt "r\u00fccklauf"']),
+                    ('sensor.z2_rucklauf', ['Klasse energy', 'Kennung nennt "r\u00fccklauf"']),
+                    ('sensor.z3', ['Name nennt "soc"']), ('sensor.z4', [])],
+                   'V5: Zaehlweise nur bei Gleichheit; Umlaut im Namen und gefaltet in der Kennung; ein kurzes Wort nur ganz (soc nicht in Sockelleiste) %s' % v['p.zaehler'])
+                ck([(c['entity'], len(c['gruende'])) for c in v['p.lade']] == [('sensor.l1', 1), ('sensor.l3', 1), ('sensor.l2', 0), ('sensor.l4', 0)],
+                   'V5: ein Wort trifft nur am Wortanfang -- Ladeleistung ja, Entladeleistung nein; charging ja, discharging nein %s' % v['p.lade'])
+                ck(ids('p.liste') == ['sensor.l1', 'sensor.l2', 'sensor.l3', 'sensor.l4'] and 'sensor.l5_dach' not in ids('p.lade'),
+                   'V5: nan ist keine Zahl -- auch ohne Bereich gefiltert, wo der Katalog eine Einheit nennt %s' % ids('p.liste'))
+                ck(_falte('ETA > Nebengeb\u00e4ude Ausg\u00e4nge: Au\u00dfen +10\u00b0C') == ' eta nebengebaude ausgange aussen 10 c ' and _trifft('Au\u00dfen', ' aussentemperatur ')
+                   and not _trifft('', ' x ') and not _trifft('|', ' x ') and _trifft('state of charge', ' akku state of charge ') and not _trifft('top', ' stop topf ') and _trifft('top', ' tank top '),
+                   'V5: falten wie HAs Kennung, Wortanfang, Wortgruppe, leeres Wort trifft nie')
+                # gleiche Antwort mit einem (beliebigen) Standort: die Zuordnung beeinflusst den Vorschlag nicht
+                json.dump({'zuordnung': {'p.oben': 'sensor.d_raum', 'p.liste': ['sensor.l4']}, 'bekannt': {'p.oben': 'x'}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                ck(vorschlag(Z5) == v, 'V5: mit Standort (echte Zuordnung auf einen hinteren Kandidaten) derselbe Vorschlag')
+                ck(pruefe_live(dict(Z5, **{'sensor.d_raum': Z5['sensor.a_puffer_oben']})) == [] and all(
+                    pruefe_live(dict({k2: w2 for k2, w2 in Z5.items() if isinstance(k2, str)}, **{'sensor.d_raum': Z5[c['entity']]})) == [] for c in v['p.oben'] if not c['vermerk']),
+                   'V5: jeder Kandidat mit Wert bestuende an der Stelle der Rolle die Live-Pruefung (gleiche Filter)')
+                ck(pruefe_hinweise() == [], 'V5: pruefe_hinweise gut %s' % pruefe_hinweise())
+                # Zweitpruefer e1011p: Raender des Bereichs, Grossumlaut und NFD, Mehrwort, Typen
+                Zr = {'sensor.r0': z5('0', '\u00b0C'), 'sensor.r110': z5('110', '\u00b0C'), 'sensor.r_tief': z5('-0.1', '\u00b0C'), 'sensor.r_hoch': z5('110.1', '\u00b0C')}
+                ck([c['entity'] for c in vorschlag(Zr)['p.oben']] == ['sensor.r0', 'sensor.r110'], 'V5: beide Grenzen gehoeren zum Bereich, knapp daneben nicht %s' % vorschlag(Zr)['p.oben'])
+                ck(_trifft('r\u00fccklauf', _falte('R\u00dcCKLAUF Temperatur')) and _trifft('r\u00fccklauf', _falte('Ru\u0308cklauf')) and _falte('\u00c4\u00d6\u00dc') == ' aou ',
+                   'V5: Grossumlaut und zerlegter Umlaut (NFD) falten wie der kleine')
+                ck(_trifft('state of charge', ' state of charge ') and _trifft('smart met', ' ein smart meter ') and not _trifft('state of charge', ' state charge of ') and not _trifft('of charge', ' state ofcharge '),
+                   'V5: eine Wortgruppe trifft nur zusammenhaengend, ab einem Wortanfang')
+                K5c = json.loads(json.dumps(K5)); K5c['eintraege']['p.oben']['bereich'] = [0, '110']; K5c['eintraege']['p.schalter']['domain'] = 'input_boolean_switch'
+                K5c['eintraege']['p.lade']['domain'] = 5; K5c['eintraege']['aus.v']['eid'] = ['sensor.eigen_v']; K5c['eintraege']['p.liste']['klasse'] = {}
+                json.dump(K5c, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden()
+                vc = vorschlag(dict(Z5, **Zr))
+                ck('sensor.f_bruch' in [c['entity'] for c in vc['p.oben']] and 'sensor.r_hoch' in [c['entity'] for c in vc['p.oben']] and vc['p.schalter'] == [] and vc['p.lade'] == [],
+                   'V5: ein Bereich mit Text gilt nicht (wie die Live-Pruefung), eine domain als Text oder Zahl gibt keinen Kandidaten und wirft nicht, eine eid-Liste wirft nicht')
+                ck(pruefe_hinweise() == ["p.lade: domain 5 statt [Text, ...] -- der Vorschlag findet dann keinen Kandidaten", 'p.liste: klasse {} statt {device_class|state_class: Text}',
+                                         "p.schalter: domain 'input_boolean_switch' statt [Text, ...] -- der Vorschlag findet dann keinen Kandidaten"], 'V5: pruefe_hinweise meldet domain ohne Liste und leere klasse %s' % pruefe_hinweise())
+                K5d = json.loads(json.dumps(K5)); K5d['eintraege']['p.oben']['woerter'] = ['puffer|buffer', 'oben|Puffer']
+                json.dump(K5d, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden()
+                ck(pruefe_hinweise() == ["p.oben: woerter nennt 'Puffer' doppelt"], 'V5: doppelt gilt ueber alle Begriffe einer Rolle %s' % pruefe_hinweise())
+                json.dump(K5, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden()
+                K5b = json.loads(json.dumps(K5))
+                K5b['eintraege']['aus.v']['woerter'] = ['x']; K5b['eintraege']['abl.a']['klasse'] = {'device_class': 'power'}
+                K5b['eintraege']['p.oben']['klasse'] = {'device_class': 'temperature', 'einheit': 'x', 'state_class': 7}
+                K5b['eintraege']['p.oben']['woerter'] = ['puffer|Puffer', 'oben||top', 7, ' ']
+                K5b['eintraege']['p.lade']['woerter'] = 'lade'; K5b['eintraege']['p.liste']['klasse'] = ['power']; K5b['eintraege']['p.zaehler']['woerter'] = []
+                json.dump(K5b, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden()
+                ph = pruefe_hinweise()
+                ck(ph == ['abl.a: klasse nur fuer die Gruppe rolle', 'aus.v: woerter nur fuer die Gruppe rolle', "p.lade: woerter 'lade' statt [Text, ...]",
+                          "p.liste: klasse ['power'] statt {device_class|state_class: Text}", "p.oben: klasse kennt 'einheit' nicht (nur device_class, state_class)",
+                          'p.oben: klasse state_class 7 ist kein Text', "p.oben: woerter nennt 'Puffer' doppelt", "p.oben: woerter 'oben||top' hat eine leere Schreibweise",
+                          'p.oben: woerter-Eintrag 7 ist kein Text', "p.oben: woerter-Eintrag ' ' ist kein Text", 'p.zaehler: woerter [] statt [Text, ...]'],
+                   'V5: pruefe_hinweise findet kaputte Felder %s' % ph)
+                vb = vorschlag(Z5)
+                ck([c['entity'] for c in vb['p.oben']][:2] == ['sensor.a_puffer_oben', 'sensor.h_tot'] and vb['p.oben'][0]['gruende'] == ['Klasse temperature', 'Name nennt "puffer"', 'Name nennt "oben"']
+                   and [len(c['gruende']) for c in vb['p.lade']] == [0, 0, 0, 0] and [len(c['gruende']) for c in vb['p.liste']] == [0, 0, 0, 0],
+                   'V5: kaputte Hinweis-Felder werfen nicht -- was lesbar ist, zaehlt, der Rest nicht %s' % vb['p.oben'][0])
+                ck(pruefe() == [] , 'V5: pruefe() kennt die Hinweis-Felder nicht (unveraendert) %s' % pruefe())
+            except Exception as x:   # ein Selbsttest faellt, statt abzustuerzen
+                ck(False, 'V5: Absturz im Selbsttest %s: %s' % (type(x).__name__, str(x)[:120]))
+            try:
+                # ANLAGE_V6: Geraete -- vorschlag(zustaende, geraete), teile(), vorschlag_geraete(); je Regel ein Fall und ein Gegenfall
+                tr = lambda teil, **kw: dict({'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '\u00b0C', 'pflicht': False, 'bereich': [0, 110], 'klasse': {'device_class': 'temperature'}, 'teil': teil}, **kw)
+                K6 = {'version': 'T', 'teile': {'puffer': {'text': 'Pufferspeicher'}, 'akku': {'text': 'Hausakku'}, 'eng': {'text': 'zwei Bereiche'}, 'zaehler': {'text': 'Zaehler'}}, 'eintraege': {
+                    'z.kwh': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'kWh', 'pflicht': False, 'text': 'Zaehler', 'klasse': {'device_class': 'energy', 'state_class': 'total_increasing'}, 'teil': 'zaehler'},
+                    'l.leer': {'gruppe': 'rolle', 'domain': ['fan'], 'einheit': None, 'pflicht': False, 'text': 'nichts da'},
+                    'p.oben': tr('puffer', text='Puffer oben', woerter=['puffer|buffer', 'oben|top']), 'p.mitte': tr('puffer', text='Puffer Mitte', woerter=['puffer|buffer', 'mitte|middle']),
+                    'p.unten': tr('puffer', text='Puffer unten', woerter=['puffer|buffer', 'unten|bottom']),
+                    'a.soc': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '%', 'pflicht': False, 'text': 'Ladezustand', 'bereich': [0, 100], 'klasse': {'device_class': 'battery'}, 'teil': 'akku'},
+                    'a.w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': False, 'text': 'Leistung', 'klasse': {'device_class': 'power'}, 'teil': 'akku', 'liste': True},
+                    'm.a': tr('eng', text='weit', klasse={'device_class': 'x'}), 'm.b': tr('eng', text='eng', bereich=[0, 50], klasse={'device_class': 'x'}),
+                    'x.allein': {'gruppe': 'rolle', 'domain': ['switch'], 'einheit': None, 'pflicht': False, 'text': 'Schalter allein'},
+                    'x.fremd': {'gruppe': 'rolle', 'domain': ['switch'], 'einheit': None, 'pflicht': False, 'text': 'Teil unbekannt', 'teil': 'gibt_es_nicht'},
+                    'alt.r': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': None, 'pflicht': False, 'text': 'alt', 'entfaellt': 'kein Leser mehr', 'teil': 'puffer'},
+                    'aus.v': {'gruppe': 'eigen', 'eid': 'sensor.eigen_v', 'text': 'v'}}}
+                T6 = lambda name, st='55': z5(st, '\u00b0C', name, device_class='temperature')
+                Z6 = {'sensor.e1_oben': T6('Kessel Puffer oben'), 'sensor.e1_mitte': T6('Kessel Puffer Mitte'), 'sensor.e1_unten': T6('Kessel Puffer unten'),
+                      'sensor.e2_oben': T6('Zweiter Puffer oben'), 'sensor.e2_mitte': T6('Zweiter Puffer Mitte'), 'sensor.e2_unten': z5('40', '\u00b0C', 'Zweiter Puffer unten'),
+                      'sensor.k_oben': T6('Klein Puffer oben'), 'sensor.eins': T6('Raum'), 'sensor.k_tot': z5('unavailable', '\u00b0C', 'Klein tot', device_class='temperature'),
+                      'sensor.kaputt_eintrag': T6('Kaputt', '70'),
+                      'sensor.fr_a': z5('70', '\u00b0C', 'Frei A'), 'sensor.fr_b': z5('70', '\u00b0C', 'Frei B'), 'sensor.fr_c': z5('70', '\u00b0C', 'Frei C'),
+                      'sensor.fz_a': T6('Zwei A', '70'), 'sensor.fz_b': T6('Zwei B', '70'),
+                      'sensor.za': z5('5', 'kWh', 'Zaehler A', device_class='energy', state_class='total_increasing'), 'sensor.zb': z5('5', 'kWh', 'Zaehler B', device_class='energy', state_class='total'),
+                      'sensor.zc': z5('5', 'kWh', 'Zaehler C'),
+                      'sensor.roh_a': z5('55', '\u00b0C', 'Roh A'), 'sensor.roh_b': z5('55', '\u00b0C', 'Roh B'), 'sensor.roh_c': z5('55', '\u00b0C', 'Roh C'),
+                      'sensor.z_a': T6('Raum A', '70'), 'sensor.z_b': T6('Raum B', '70'),
+                      'sensor.v_oben': T6('Vorlage Puffer oben', '70'), 'sensor.v_mitte': T6('Vorlage Puffer Mitte', '70'), 'sensor.v_unten': T6('Vorlage Puffer unten', '70'),
+                      'sensor.y_oben': T6('YAML Puffer oben', '70'), 'sensor.nicht_im_auszug': T6('Puffer oben', '70'),
+                      'sensor.t_40': T6('Trick vierzig', '40'), 'sensor.t_80': T6('Trick achtzig', '80'),
+                      'sensor.b_soc': z5('55', '%', 'Akku', device_class='battery'), 'sensor.b_w': z5('120', 'W', 'Akku', device_class='power'), 'sensor.b_w2': z5('0', 'W', 'Akku 2', device_class='power'),
+                      'sensor.w_w': z5('300', 'W', 'Wechselrichter', device_class='power'),
+                      'switch.s_a': z5('on'), 'switch.s_b': z5('off'), 'sensor.eigen_v': T6('Puffer oben')}
+                ge = lambda g, i: {'geraet': g, 'integration': i}
+                G6 = {'entities': {'sensor.e1_oben': ge('d_e1', 'eta'), 'sensor.e1_mitte': ge('d_e1', 'eta'), 'sensor.e1_unten': ge('d_e1', 'eta'),
+                                   'sensor.e2_oben': ge('d_e2', 'eta'), 'sensor.e2_mitte': ge('d_e2', 'eta'), 'sensor.e2_unten': ge('d_e2', 'eta'),
+                                   'sensor.k_oben': ge('d_klein', 'shelly'), 'sensor.eins': ge('d_eins', 'shelly'), 'sensor.k_tot': ge('d_klein', 'shelly'),
+                                   'sensor.fr_a': ge(None, 'roh'), 'sensor.fr_b': ge(None, 'roh'), 'sensor.fr_c': ge(None, 'roh'), 'sensor.fz_a': ge(None, 'zwei'), 'sensor.fz_b': ge(None, 'zwei'),
+                                   'sensor.za': {'geraet': 'd_za', 'integration': 5}, 'sensor.zb': ge('d_zb', 'zaehl'), 'sensor.zc': {'geraet': 7, 'integration': 5},
+                                   'sensor.roh_a': ge('d_roh', 'x'), 'sensor.roh_b': ge('d_roh', 'x'), 'sensor.roh_c': ge('d_roh', 'x'), 'sensor.z_a': ge('d_zwei', 'fritz'), 'sensor.z_b': ge('d_zwei', 'fritz'),
+                                   'sensor.v_oben': ge(None, 'template'), 'sensor.v_mitte': ge(None, 'template'), 'sensor.v_unten': ge(None, 'template'),
+                                   'sensor.y_oben': ge(None, None), 'sensor.t_40': ge('d_trick', 'x'), 'sensor.t_80': ge('d_trick', 'x'),
+                                   'sensor.b_soc': ge('d_akku', 'fronius'), 'sensor.b_w': ge('d_akku', 'fronius'), 'sensor.b_w2': ge('d_akku', 'modbus'), 'sensor.w_w': ge('d_wr', 'fronius'),
+                                   'switch.s_a': ge('d_e1', 'eta'), 'switch.s_b': ge('', ''), 'sensor.kaputt_eintrag': 'kein Objekt'},
+                      'geraete': {'d_e1': {'name': 'Kessel', 'hersteller': 'ETA', 'modell': None, 'ueber': None}, 'd_e2': {'name': 'Kessel', 'hersteller': 'ETA', 'modell': None, 'ueber': 'd_e1'},
+                                  'd_klein': {'name': 'Klein'}, 'd_eins': {'name': 'Anton'}, 'd_roh': {'name': 'Roh'}, 'd_zwei': {'name': 'Alpha'}, 'd_trick': {'name': 'Zett'}, 'd_akku': {'name': 'Speicher', 'hersteller': 'BYD', 'modell': 'HV'}, 'd_wr': 'kein Objekt', 'd_za': {'name': 'Zaehler A'}}}
+                json.dump(K6, open(os.path.join(td, 'katalog.json'), 'w'))
+                if os.path.exists(os.path.join(td, 'anlage.json')):
+                    os.remove(os.path.join(td, 'anlage.json'))
+                neu_laden()
+                v0, v6 = vorschlag(Z6), vorschlag(Z6, G6)
+                ck(sorted(v0) == sorted(v6) and all(sorted([{x: c[x] for x in ('entity', 'gruende', 'vermerk')} for c in v6[k]], key=lambda c: c['entity']) == sorted(v0[k], key=lambda c: c['entity']) for k in v0)
+                   and all([len(c['gruende']) for c in v6[k]] == [len(c['gruende']) for c in v0[k]] for k in v0) and all(sorted(c) == ['entity', 'gruende', 'vermerk'] for k in v0 for c in v0[k]),
+                   'V6/V9: mit geraete dieselben Kandidaten mit denselben Gruenden, anders nur innerhalb gleich vieler Gruende; ohne geraete keine neuen Felder')
+                Z9 = {'sensor.a_oben': T6('Puffer oben'), 'sensor.b_oben': T6('Puffer oben'), 'sensor.b_mitte': T6('Puffer Mitte'), 'sensor.b_unten': T6('Puffer unten'),
+                      'sensor.c_oben': T6('Alter Puffer oben Fuehler'), 'sensor.d_oben': T6('Puffer Pufferspeicher oben'), 'sensor.v_oben': T6('Puffer oben'),
+                      'sensor.v_mitte': T6('Puffer Mitte'), 'sensor.v_unten': T6('Puffer unten'), 'sensor.e_oben': T6('Puffer obenauf')}
+                G9 = {'entities': {'sensor.a_oben': ge('d_a', 'x'), 'sensor.b_oben': ge('d_b', 'x'), 'sensor.b_mitte': ge('d_b', 'x'), 'sensor.b_unten': ge('d_b', 'x'),
+                                   'sensor.c_oben': ge('d_c', 'x'), 'sensor.d_oben': ge('d_d', 'x'), 'sensor.v_oben': ge(None, 'template'), 'sensor.v_mitte': ge(None, 'template'),
+                                   'sensor.v_unten': ge(None, 'template'), 'sensor.e_oben': ge('d_e', 'x')}, 'geraete': {}}
+                o9 = [c['entity'] for c in vorschlag(Z9)['p.oben']][:6]
+                g9 = [c['entity'] for c in vorschlag(Z9, G9)['p.oben']][:6]
+                ck(o9 == ['sensor.d_oben', 'sensor.a_oben', 'sensor.b_oben', 'sensor.c_oben', 'sensor.e_oben', 'sensor.v_oben'],
+                   'V9: gleich viele Gruende -> zuerst die Deckung (Puffer Pufferspeicher oben: 3 Woerter), dann die Kennung; ein Wort, das nur mit einer Schreibweise beginnt, deckt (obenauf) %s' % o9)
+                ck(g9 == ['sensor.d_oben', 'sensor.b_oben', 'sensor.a_oben', 'sensor.c_oben', 'sensor.e_oben', 'sensor.v_oben'],
+                   'V9: mit Geraeten nach der Deckung die Stuetze (das Geraet traegt auch Mitte und unten), ein Fach ohne Geraet stuetzt nie %s' % g9)
+                K10 = json.loads(json.dumps(K6)); K10['bausteine'] = {'st': {'text': 'Stellweg', 'rollen': ['a.soc', 'x.allein']}}
+                K10['eintraege']['x.allein'] = dict(K10['eintraege']['x.allein'], adapter='st')
+                json.dump(K10, open(os.path.join(td, 'katalog.json'), 'w'))
+                json.dump({'zuordnung': {'a.soc': 'sensor.b_soc'}, 'bausteine': {'st': False}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                v10a = [x for x in pruefe() if x.startswith('Baustein st')]
+                K10['adapter'] = {'st': {'text': 'S', 'platz': None, 'baustein': 'st'}}; json.dump(K10, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden()
+                v10b = [x for x in pruefe() if x.startswith('Baustein st')]
+                json.dump({'zuordnung': {'a.soc': 'sensor.b_soc', 'x.allein': 'switch.s_a'}, 'bausteine': {'st': False}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                v10c = [x for x in pruefe() if x.startswith('Baustein st')]
+                json.dump({'zuordnung': {'x.allein': 'switch.s_a'}, 'bausteine': {'st': True}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                v10d = [x for x in pruefe() if x.startswith('Baustein st')]
+                ck(len(v10a) == 1 and v10b == [] and len(v10c) == 1 and 'x.allein' in v10c[0] and 'a.soc' not in v10c[0] and len(v10d) == 1 and 'a.soc' in v10d[0],
+                   'V10: ohne adapter-Abschnitt wie V9; mit Stellwegen "aus, trotzdem zugeordnet" nur fuer Stellweg-Rollen; "an, nicht zugeordnet" fuer alle %s %s %s %s' % (v10a, v10b, v10c, v10d))
+                json.dump(K6, open(os.path.join(td, 'katalog.json'), 'w'))
+                if os.path.exists(os.path.join(td, 'anlage.json')):
+                    os.remove(os.path.join(td, 'anlage.json'))
+                neu_laden()
+                ck(_deckung([['puffer', 'buffer'], ['oben']], _falte('Puffer Pufferspeicher oben')) == 3 and _deckung([['soc', 'state of charge']], _falte('State SOC soc2')) == 2
+                   and _deckung([], _falte('Puffer')) == 0 and _deckung([['pv']], ' ') == 0,
+                   'V9: _deckung -- unter 4 Zeichen nur das ganze Wort, eine Schreibweise aus mehreren Woertern mit ihrem ersten Wort')
+                je = {c['entity']: (c['geraet'], c['integration']) for c in v6['p.oben']}
+                ck(je['sensor.e1_oben'] == ('d_e1', 'eta') and je['sensor.v_oben'] == ('ohne:template', 'template') and je['sensor.y_oben'] == ('ohne:-', None) and je['sensor.nicht_im_auszug'] == ('ohne:-', None),
+                   'V6: je Kandidat Geraet und Integration; ohne Geraet das Fach der Integration, ohne Registry-Eintrag ohne:- %s' % je)
+                ck({c['entity']: c['geraet'] for c in v6['x.allein']} == {'switch.s_a': 'd_e1', 'switch.s_b': 'ohne:-'}, 'V6: ein leerer Text im Auszug ist kein Geraet und keine Integration')
+                for kaputt in ({}, {'entities': {}}, {'geraete': {}}, {'entities': [], 'geraete': {}}, {'entities': {}, 'geraete': None}, 'text', 7):
+                    for fn in (vorschlag, vorschlag_geraete):
+                        try:
+                            fn(Z6, kaputt); ck(False, 'V6: %s mit %r muss werfen' % (fn.__name__, kaputt))
+                        except ValueError as x:
+                            ck('kein Auszug' in str(x), 'V6: kein Auszug -> ValueError')
+                T = teile()
+                ck(sorted(T) == ['akku', 'eng', 'l.leer', 'puffer', 'x.allein', 'x.fremd', 'zaehler'] and T['puffer'] == {'text': 'Pufferspeicher', 'rollen': ['p.mitte', 'p.oben', 'p.unten']} and T['akku']['rollen'] == ['a.soc', 'a.w']
+                   and T['x.allein'] == {'text': 'Schalter allein', 'rollen': ['x.allein']} and T['x.fremd']['rollen'] == ['x.fremd'],
+                   'V6: teile() -- jede Rolle in genau einem Teil; ohne teil (oder mit unbekanntem) allein unter ihrem Schluessel; entfallende und eigene nicht %s' % T)
+                ck(_paarung({'a': ['x', 'y'], 'b': ['x']}) == 2 and _paarung({'a': ['x'], 'b': ['x'], 'c': ['x']}) == 1 and _paarung({'a': [], 'b': ['x', 'y']}) == 1 and _paarung({}) == 0
+                   and _paarung({'a': ['x', 'y'], 'b': ['x', 'y'], 'c': ['x', 'y']}) == 2 and _paarung({'a': ['x'], 'b': ['x', 'y'], 'c': ['y', 'z']}) == 3,
+                   'V6: groesste Paarung -- eine Entity fuellt nur eine Rolle, eine Rolle weicht aus, wenn eine andere ihre Entity braucht')
+                VG = vorschlag_geraete(Z6, G6)
+                ck(sorted(VG) == sorted(T) and all(VG[t]['rollen'] == T[t]['rollen'] and VG[t]['text'] == T[t]['text'] for t in T), 'V6: je Teil ein Eintrag mit Text und Rollen')
+                kurz = lambda t: [(x['geraet'], x['fuellt'], x['klasse'], x['hinweise']) for x in VG[t]['geraete']]
+                ck(kurz('puffer') == [('d_e1', 3, 3, 6), ('d_e2', 3, 2, 6), ('d_roh', 3, 0, 0), ('d_klein', 2, 2, 4), ('d_zwei', 2, 2, 0), ('d_trick', 2, 2, 0), ('d_eins', 1, 1, 0),
+                                       ('ohne:template', 3, 3, 6), ('ohne:-', 3, 3, 4), ('ohne:roh', 3, 0, 0), ('ohne:zwei', 2, 2, 0)],
+                   'V6: erst die Geraete nach fuellt (drei ohne Klasse vor zwei mit), klasse, hinweise (Woerter vor dem Alphabet), Name; die Faecher ohne Geraet dahinter, auch mit vollen Zahlen, unter sich nach derselben Regel; ein Fuehler fuellt eine Rolle, nicht drei; eine Entity ohne Wert zaehlt mit, ein kaputter Eintrag im Auszug ist ohne Registry %s' % kurz('puffer'))
+                ck(kurz('zaehler') == [('d_za', 1, 1, 0), ('d_zb', 1, 0, 0), ('ohne:-', 1, 0, 0)] and VG['zaehler']['geraete'][1]['art'] == 'geraet' and VG['zaehler']['geraete'][0]['integration'] == []
+                   and {c['entity']: (c['geraet'], c['integration']) for c in v6['z.kwh']} == {'sensor.za': ('d_za', None), 'sensor.zb': ('d_zb', 'zaehl'), 'sensor.zc': ('ohne:-', None)},
+                   'V6: klasse verlangt jede Klasse der Rolle (auch die Zaehlweise); eine Integration oder ein Geraet, die kein Text sind, gelten nicht; ein Geraet, das unter geraete fehlt, bleibt ein Geraet %s %s' % (kurz('zaehler'), v6['z.kwh']))
+                ck(next(x for x in VG['puffer']['geraete'] if x['geraet'] == 'ohne:-')['integration'] == [] and VG['l.leer'] == {'text': 'nichts da', 'rollen': ['l.leer'], 'geraete': []},
+                   'V6: das Fach ohne Registry nennt keine Integration (leere Liste, kein None); ein Teil ohne Kandidaten steht mit leerer Liste da %s' % VG['l.leer'])
+                ck(list(v0) == sorted(v0) and list(v6) == sorted(v6) and list(VG) == sorted(VG), 'V6: Rollen und Teile stehen sortiert im Ergebnis %s' % list(VG))
+                ck(vorschlag({'sensor.q': {'state': '5', 'attributes': {'unit_of_measurement': '\u00b0C', 'friendly_name': ['Puffer', 'oben']}}})['p.oben'][0]['gruende'] == [],
+                   'V6: ein Anzeigename, der kein Text ist, gibt keinen Hinweis (Zweitpruefer e1011r)')
+                ck(('d_trick', 2, 0, 0) in kurz('eng') and ('d_eins', 1, 0, 0) in kurz('eng') and ('d_klein', 2, 0, 0) in kurz('eng') and ('d_e1', 1, 0, 0) in kurz('eng') and ('d_e2', 2, 0, 0) in kurz('eng'), 'V6: zwei Rollen mit verschiedenem Bereich -- 40 fuellt die enge, 80 die weite (Paarung, nicht der Reihe nach); klasse zaehlt nur, was die Klasse traegt %s' % kurz('eng'))
+                ck(kurz('akku') == [('d_akku', 2, 2, 0), ('d_wr', 1, 1, 0)], 'V6: eine Listen-Rolle zaehlt als eine Rolle; ein Geraet ohne Eintrag in geraete wirft nicht %s' % kurz('akku'))
+                e1 = VG['puffer']['geraete'][0]; wr = VG['akku']['geraete'][1]; fa = next(x for x in VG['puffer']['geraete'] if x['geraet'] == 'ohne:template')
+                ck({k: e1[k] for k in ('art', 'name', 'hersteller', 'modell', 'ueber', 'integration')} == {'art': 'geraet', 'name': 'Kessel', 'hersteller': 'ETA', 'modell': None, 'ueber': None, 'integration': ['eta']}
+                   and VG['puffer']['geraete'][1]['ueber'] == 'd_e1' and wr['name'] is None and wr['art'] == 'geraet' and fa['art'] == 'fach' and fa['name'] is None and fa['integration'] == ['template']
+                   and VG['akku']['geraete'][0]['integration'] == ['fronius', 'modbus'], 'V6: Name, Hersteller, Modell, ueber und die Integrationen als Tatsachen; ein Fach hat keinen Namen %s' % e1)
+                ck(sorted(e1['rollen']) == ['p.mitte', 'p.oben', 'p.unten'] and [c['entity'] for c in e1['rollen']['p.oben']] == ['sensor.e1_oben', 'sensor.e1_mitte', 'sensor.e1_unten']
+                   and e1['rollen']['p.oben'] == [c for c in v6['p.oben'] if c['geraet'] == 'd_e1'], 'V6: je Geraet die Kandidaten je Rolle wie vorschlag(), nur die des Geraets %s' % e1['rollen']['p.oben'])
+                ck(kurz('x.allein') == [('d_e1', 1, 1, 0), ('ohne:-', 1, 1, 0)] and not any(x['geraet'] == 'ohne:eigen' or 'sensor.eigen_v' in str(x['rollen']) for t in VG for x in VG[t]['geraete']),
+                   'V6: eine Rolle allein ist ihr eigener Teil; ein fester Name ist auch hier kein Kandidat %s' % kurz('x.allein'))
+                json.dump({'zuordnung': {'p.oben': 'sensor.k_oben', 'a.w': ['sensor.w_w']}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                ck(vorschlag_geraete(Z6, G6) == VG and vorschlag(Z6, G6) == v6, 'V6: mit Standort (echte Zuordnung auf ein hinteres Geraet) derselbe Vorschlag')
+                ck(pruefe_hinweise() == ['x.fremd: teil \'gibt_es_nicht\' steht nicht unter teile'], 'V6: pruefe_hinweise meldet einen unbekannten Teil %s' % pruefe_hinweise())
+                K6b = json.loads(json.dumps(K6)); del K6b['eintraege']['x.fremd']
+                K6b['eintraege']['aus.v']['teil'] = 'puffer'; K6b['eintraege']['x.allein']['teil'] = 7
+                K6b['teile'].update({'leer': {'text': 'keine Rolle'}, 'ohne_text': {}, 'p.oben': {'text': 'heisst wie ein Schluessel'}, 'kein_objekt': 'x'})
+                K6b['eintraege']['p.unten']['teil'] = 'ohne_text'; K6b['eintraege']['m.a']['teil'] = 'kein_objekt'
+                json.dump(K6b, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden()
+                ck(pruefe_hinweise() == ['aus.v: teil nur fuer die Gruppe rolle', 'x.allein: teil 7 steht nicht unter teile', 'teile kein_objekt: ohne text', 'teile leer: keine Rolle nennt ihn',
+                                         'teile ohne_text: ohne text', "teile 'p.oben': kein eigener Name (leer oder gleich einem Schluessel)"], 'V6: pruefe_hinweise findet kaputte teil/teile %s' % pruefe_hinweise())
+                ck(pruefe_alles() == pruefe() + pruefe_hinweise() and len(pruefe_alles()) >= 6, 'V6: --pruefe zeigt auch die Fehler der Hinweis- und Teil-Felder %s' % len(pruefe_alles()))
+                ck(sorted(teile()) == ['akku', 'eng', 'l.leer', 'm.a', 'ohne_text', 'puffer', 'x.allein', 'zaehler'] and teile()['puffer']['rollen'] == ['p.mitte', 'p.oben'] and teile()['ohne_text'] == {'text': '', 'rollen': ['p.unten']} and teile()['eng']['rollen'] == ['m.b'],
+                   'V6: ein kaputter Teil wirft nicht -- ohne Objekt steht seine Rolle allein, ohne Text bleibt er ein Teil (gemeldet) %s' % sorted(teile()))
+                K6c = json.loads(json.dumps(K6)); K6c['teile'] = ['puffer']
+                json.dump(K6c, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden()
+                ck(pruefe_hinweise()[0] == "teile: ['puffer'] statt {name: {text}}" and sorted(teile()) == sorted(k for k, e in K6['eintraege'].items() if e['gruppe'] == 'rolle' and 'entfaellt' not in e),
+                   'V6: teile ohne Objekt -- gemeldet, jede Rolle allein %s' % pruefe_hinweise()[:1])
+                K6d = json.loads(json.dumps(K6)); del K6d['teile']
+                for e in K6d['eintraege'].values():
+                    e.pop('teil', None)
+                json.dump(K6d, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden()
+                ck(pruefe_hinweise() == [] and len(teile()) == 11 and vorschlag(Z6) == v0, 'V6: ein Katalog ohne teile (V11) ist gueltig -- jede Rolle allein, der Vorschlag derselbe %s' % pruefe_hinweise())
+                ck(pruefe() == [], 'V6: pruefe() kennt teil und teile nicht (unveraendert) %s' % pruefe())
+            except Exception as x:   # ein Selbsttest faellt, statt abzustuerzen
+                ck(False, 'V6: Absturz im Selbsttest %s: %s' % (type(x).__name__, str(x)[:160]))
+            try:   # ANLAGE_V7: der Standort als Liste von Dingen
+                K7 = {'version': 'T7', 'eintraege': {
+                    'akku.soc': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '%', 'pflicht': True, 'text': 'Hausakku, Ladezustand', 'art': 'stromspeicher', 'platz': 'hausakku', 'feld': 'soc'},
+                    'akku.w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': False, 'text': 'Hausakku, Leistung', 'art': 'stromspeicher', 'platz': 'hausakku', 'feld': 'w'},
+                    'd2.soc': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '%', 'pflicht': False, 'text': 'Zusatzakku, Ladezustand', 'art': 'stromspeicher', 'platz': 'zusatzakku', 'feld': 'soc'},
+                    'pv.zaehler': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': None, 'pflicht': False, 'liste': True, 'text': 'PV je Zaehler', 'art': 'quelle', 'platz': 'pv', 'feld': 'zaehler'},
+                    'pv.w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': True, 'text': 'PV-Leistung', 'art': 'quelle', 'platz': 'pv', 'feld': 'w'},
+                    'regler.x': {'gruppe': 'eigen', 'eid': 'input_number.x', 'text': 'x'}},
+                    'bausteine': {'d2': {'text': 'Zusatzakku', 'rollen': ['d2.soc']}},
+                    'arten': {'quelle': {'text': 'liefert Strom', 'kern': True, 'felder': {'w': {'einheit': 'W', 'text': 'Leistung'}, 'zaehler': {'einheit': None, 'text': 'Zaehler', 'liste': True}}},
+                              'stromspeicher': {'text': 'speichert Strom', 'kern': True, 'felder': {'soc': {'einheit': '%', 'text': 'Ladezustand'}, 'w': {'einheit': 'W', 'text': 'Leistung'}}},
+                              'verbraucher': {'text': 'zieht Strom', 'kern': True, 'felder': {}}},
+                    'plaetze': {'pv': {'art': 'quelle', 'text': 'PV-Anlage'}, 'hausakku': {'art': 'stromspeicher', 'text': 'Hausakku'}, 'zusatzakku': {'art': 'stromspeicher', 'text': 'Zusatzakku'}}}
+                json.dump(K7, open(os.path.join(td, 'katalog.json'), 'w'))
+                D7 = [{'id': 'dach_sued', 'art': 'quelle', 'platz': 'pv', 'text': 'Sued', 'rollen': {'w': 'sensor.pv_w', 'zaehler': ['sensor.z1']}},
+                      {'id': 'dach_ost', 'art': 'quelle', 'platz': 'pv', 'rollen': {'zaehler': ['sensor.z2', 'sensor.z3']}},
+                      {'id': 'akku', 'art': 'stromspeicher', 'platz': 'hausakku', 'rollen': {'soc': 'sensor.soc'}, 'kennwerte': {'kap_kwh': 10}},
+                      {'id': 'akku_keller', 'art': 'stromspeicher', 'platz': None, 'rollen': {'soc': 'sensor.soc_keller'}}]
+
+                def s7(dinge_, **mehr):
+                    json.dump(dict({'dinge': dinge_, 'bausteine': {'d2': False}}, **mehr), open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+
+                def wirft(fn, art_):
+                    try:
+                        fn()
+                    except art_ as x:
+                        return str(x) or type(x).__name__
+                    except Exception as x:
+                        return ''
+                    return ''
+                s7(D7)
+                ck(ent('akku.soc') == 'sensor.soc' and ent('pv.w') == 'sensor.pv_w' and liste('pv.zaehler') == ['sensor.z1', 'sensor.z2', 'sensor.z3'] and ent('regler.x') == 'input_number.x',
+                   'V7: die Zuordnung kommt aus den Dingen (Einzel-Rolle, Listen-Rolle aus zwei Dingen in ihrer Reihenfolge, eigen wie bisher)')
+                ck('akku.w' in wirft(lambda: ent('akku.w'), RolleFehlt) and 'd2.soc' in wirft(lambda: ent('d2.soc'), RolleFehlt), 'V7: ein Feld, das kein Ding traegt -> RolleFehlt')
+                ck(standort()['zuordnung'] == {'akku.soc': 'sensor.soc', 'pv.w': 'sensor.pv_w', 'pv.zaehler': ['sensor.z1', 'sensor.z2', 'sensor.z3']} and pruefe() == [] and hat('d2') is False,
+                   'V7: standort() traegt die gebildete Zuordnung, pruefe gut, Baustein wie bisher %s' % pruefe())
+                ck([d['id'] for d in dinge()] == ['dach_sued', 'dach_ost', 'akku', 'akku_keller'] and [d['id'] for d in dinge('stromspeicher')] == ['akku', 'akku_keller']
+                   and dinge('verbraucher') == [] and dinge('stromspeicher')[0]['kennwerte'] == {'kap_kwh': 10} and dinge()[3]['platz'] is None and dinge()[1]['text'] == '',
+                   'V7: dinge() in der Reihenfolge des Standorts, je Art, mit Kennwerten; das Ding ohne Platz steht darin')
+                ck(hat_art('quelle') is True and hat_art('stromspeicher') is True and hat_art('verbraucher') is False and hat_platz('hausakku') is True and hat_platz('zusatzakku') is False,
+                   'V7: hat_art / hat_platz')
+                ck('waermepumpe' in wirft(lambda: hat_art('waermepumpe'), KeyError) and 'keller' in wirft(lambda: hat_platz('keller'), KeyError) and 'x' in wirft(lambda: dinge('x'), KeyError),
+                   'V7: unbekannte Art, unbekannter Platz -> KeyError (Programmierfehler)')
+                dinge()[0]['rollen']['w'] = 'sensor.fremd'; ck(ent('pv.w') == 'sensor.pv_w' and dinge()[0]['rollen']['w'] == 'sensor.pv_w', 'V7: dinge() gibt Kopien')
+                # Pflicht je Ding: ohne Ding am Platz fehlt nichts; mit Ding ohne die Pflicht-Rolle fehlt sie
+                s7([D7[2]])
+                ck(pruefe() == [] and hat_art('quelle') is False and 'pv.w' in wirft(lambda: ent('pv.w'), RolleFehlt), 'V7: ein Standort ohne PV ist gueltig (Pflicht je Ding) %s' % pruefe())
+                s7([D7[1], D7[2]])
+                ck(pruefe() == ['pv.w: keine Zuordnung'], 'V7: ein Ding am Platz ohne seine Pflicht-Rolle -> keine Zuordnung %s' % pruefe())
+                K7['bausteine']['paar'] = {'text': 'zwei Plaetze', 'rollen': ['d2.soc', 'akku.w']}; json.dump(K7, open(os.path.join(td, 'katalog.json'), 'w'))
+                json.dump({'dinge': [{'id': 'z', 'art': 'stromspeicher', 'platz': 'zusatzakku', 'rollen': {'soc': 'sensor.zs'}}], 'bausteine': {'d2': True, 'paar': True}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                ck(pruefe() == [], 'V7: Baustein an -- die Rolle an einem Platz ohne Ding fehlt nicht (Pflicht je Ding) %s' % pruefe())
+                json.dump({'dinge': [{'id': 'z', 'art': 'stromspeicher', 'platz': 'zusatzakku', 'rollen': {'soc': 'sensor.zs'}}, D7[2]], 'bausteine': {'d2': True, 'paar': True}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                ck(pruefe() == ['Baustein paar an: Rolle akku.w nicht zugeordnet'], 'V7: Baustein an -- mit Ding am Platz fehlt die Rolle %s' % pruefe())
+                json.dump({'dinge': [D7[2]], 'bausteine': {'d2': True, 'paar': False}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                ck(pruefe() == ['Baustein d2 an: Rolle d2.soc nicht zugeordnet'], 'V7: Baustein an ohne eine einzige seiner Rollen -> gemeldet %s' % pruefe())
+                del K7['bausteine']['paar']; json.dump(K7, open(os.path.join(td, 'katalog.json'), 'w'))
+                s7([]); ck(pruefe() == [] and dinge() == [] and hat_art('stromspeicher') is False, 'V7: ein Standort ohne ein einziges Ding ist gueltig %s' % pruefe())
+                # gestoerte Standorte: pruefe meldet, dinge()/hat_art()/hat_platz() werfen, ent() der betroffenen Rolle wirft RolleFehlt
+                for name, kaputt, text, weg in (
+                        ('Ding ohne Art', dict(D7[2], art=None), 'Ding akku: Art None steht nicht im Katalog', 'akku.soc'),
+                        ('unbekannte Art', dict(D7[2], art='akku'), "Ding akku: Art 'akku' steht nicht im Katalog", 'akku.soc'),
+                        ('Platz einer anderen Art', dict(D7[2], platz='pv'), 'Ding akku: Platz pv gehoert zur Art quelle, nicht stromspeicher', 'akku.soc'),
+                        ('unbekannter Platz', dict(D7[2], platz='keller'), "Ding akku: Platz 'keller' steht nicht im Katalog", 'akku.soc'),
+                        ('ohne id', dict(D7[2], id=''), 'Ding #3: ohne id', 'akku.soc'),
+                        ('Schluessel verschrieben', dict({k_: v_ for k_, v_ in D7[2].items() if k_ != 'platz'}, plaz='hausakku'), 'Ding akku: unbekannte Schluessel plaz (erlaubt: id, art, platz, text, rollen, kennwerte)', 'akku.soc'),
+                        ('platz fehlt', {k_: v_ for k_, v_ in D7[2].items() if k_ != 'platz'}, 'Ding akku: platz fehlt (ein Ding ohne Platz traegt ausdruecklich platz null)', 'akku.soc'),
+                        ('rollen keine Zuordnung', dict(D7[2], rollen=['sensor.soc']), 'Ding akku: rollen list statt {feld: entity_id}', 'akku.soc'),
+                        ('kennwerte kaputt', dict(D7[2], kennwerte=[1]), 'Ding akku: kennwerte list statt {name: wert}', 'akku.soc'),
+                        ('kein Objekt', 'akku', 'Ding #3: str statt {id, art, rollen}', 'akku.soc')):
+                    s7([D7[0], D7[1], kaputt]); p = pruefe()
+                    ck(text in p and 'dinge fehlerhaft' in wirft(dinge, ValueError) and 'dinge fehlerhaft' in wirft(lambda: hat_art('quelle'), ValueError)
+                       and 'dinge fehlerhaft' in wirft(lambda: hat_platz('hausakku'), ValueError) and weg in wirft(lambda: ent(weg), RolleFehlt) and ent('pv.w') == 'sensor.pv_w',
+                       'V7 gestoert (%s): pruefe meldet, dinge/hat_art/hat_platz werfen, die Rolle fehlt, die uebrigen gelten %s' % (name, p))
+                s7(D7 + [{'id': 'akku2', 'art': 'stromspeicher', 'platz': 'hausakku', 'rollen': {'soc': 'sensor.soc2'}}]); p = pruefe()
+                ck('Rolle akku.soc in zwei Dingen (akku, akku2) -- sie gilt in keinem' in p and 'akku.soc' in wirft(lambda: ent('akku.soc'), RolleFehlt)
+                   and 'dinge fehlerhaft' in wirft(dinge, ValueError) and 'akku.soc: keine Zuordnung' in p,
+                   'V7 gestoert (Rolle in zwei Dingen): gilt in keinem, pruefe meldet beide Namen %s' % p)
+                s7(D7 + [{'id': 'akku', 'art': 'stromspeicher', 'rollen': {}}]); ck('Ding akku: id doppelt' in pruefe(), 'V7 gestoert: id doppelt %s' % pruefe())
+                s7([D7[0], dict(D7[2], rollen={'soc': 'sensor.soc', 'temperatur': 'sensor.t'})]); p = pruefe()
+                ck(p == ["Ding akku: Feld 'temperatur' kennt der Katalog fuer die Art stromspeicher nicht"] and ent('akku.soc') == 'sensor.soc', 'V7 gestoert: Feld ohne Katalog (die uebrigen Felder des Dings gelten) %s' % p)
+                s7([D7[0], {'id': 'z', 'art': 'stromspeicher', 'platz': 'zusatzakku', 'rollen': {'w': 'sensor.zw'}}]); p = pruefe()
+                ck(p == ['Ding z: Feld w hat am Platz zusatzakku keinen Schluessel (kein Leser)'], 'V7 gestoert: Feld am Platz ohne Schluessel %s' % p)
+                s7([D7[0], D7[2]], zuordnung={'akku.soc': 'sensor.alt', 'akku.w': 'sensor.alt_w'}); p = pruefe()
+                ck(p == ['zuordnung neben dinge: die Zuordnung gilt nicht (eine Wahrheit: die Dinge)'] and ent('akku.soc') == 'sensor.soc' and 'akku.w' in wirft(lambda: ent('akku.w'), RolleFehlt),
+                   'V7: zuordnung neben dinge -- gemeldet, es gelten die Dinge %s' % p)
+                s7({'akku': {}}); p = pruefe()
+                ck(p[0] == 'dinge: dict statt [{id, art, rollen}, ...]' and 'dinge fehlerhaft' in wirft(dinge, ValueError) and 'pv.w' in wirft(lambda: ent('pv.w'), RolleFehlt), 'V7 gestoert: dinge keine Liste %s' % p)
+                json.dump({'Dinge': [], 'bausteine': {}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                ck('weder dinge noch zuordnung' in wirft(dinge, ValueError) and 'weder dinge noch zuordnung' in wirft(lambda: hat_platz('hausakku'), ValueError), 'V7: ein Standort ohne dinge und ohne zuordnung wirft in dinge() und hat_platz()')
+                s7([D7[0], dict(D7[2], rollen={'soc': ['sensor.soc']})]); p = pruefe()
+                ck(any('akku.soc' in x and 'keine entity_id' in x for x in p), 'V7: eine Liste an einer Einzel-Rolle meldet pruefe() wie bisher %s' % p)
+                s7([dict(D7[0], rollen={'w': 'sensor.pv_w', 'zaehler': 'sensor.z1'})]); p = pruefe()
+                ck(p == ["pv.zaehler: 'sensor.z1' ist keine Liste (Listen-Rolle)"] and 'pv.zaehler' in wirft(lambda: liste('pv.zaehler'), RolleFehlt), 'V7: ein Einzelwert an einer Listen-Rolle meldet pruefe() wie bisher %s' % p)
+                s7([dict(D7[0], rollen={'w': 'sensor.pv_w', 'zaehler': ['sensor.z1']}), dict(D7[1], rollen={'zaehler': 'sensor.z2'})]); p = pruefe()
+                ck('Rolle pv.zaehler in zwei Dingen (dach_sued, dach_ost) -- sie gilt in keinem' in p, 'V7: Liste und Einzelwert an derselben Listen-Rolle -> in zwei Dingen %s' % p)
+                # der alte Standort (zuordnung) gilt weiter; dinge() bildet die Dinge daraus; der Weg hin und zurueck ist gleich
+                Zalt = {'akku.soc': 'sensor.soc', 'pv.w': 'sensor.pv_w', 'pv.zaehler': ['sensor.z1', 'sensor.z2']}
+                json.dump({'zuordnung': Zalt, 'bausteine': {'d2': False}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                Dalt = dinge()
+                ck(pruefe() == [] and [(d['id'], d['art'], d['platz'], d['rollen']) for d in Dalt] == [('pv', 'quelle', 'pv', {'w': 'sensor.pv_w', 'zaehler': ['sensor.z1', 'sensor.z2']}),
+                   ('hausakku', 'stromspeicher', 'hausakku', {'soc': 'sensor.soc'})] and Dalt[0]['text'] == 'PV-Anlage' and hat_art('quelle') and hat_platz('hausakku') and not hat_platz('zusatzakku'),
+                   'V7: ein Standort mit zuordnung -- dinge() je Platz, in der Reihenfolge des Katalogs %s' % Dalt)
+                s7(Dalt); ck(standort()['zuordnung'] == Zalt and pruefe() == [] and dinge() == Dalt, 'V7: Zuordnung -> Dinge -> Zuordnung ist gleich')
+                json.dump({'zuordnung': dict(Zalt, **{'pv.w': None}), 'bausteine': {'d2': False}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                ck(pruefe() == ['pv.w: keine Zuordnung'], 'V7: beim Standort mit zuordnung bleibt Pflicht wie V6 (ohne Ruecksicht auf Dinge) %s' % pruefe())
+                # pruefe_arten: der gute Katalog, dann je Fehler einer
+                s7(D7); ck(pruefe_arten() == [] and pruefe_alles() == [], 'V7: pruefe_arten gut %s' % pruefe_arten())
+                K7b = json.loads(json.dumps(K7))
+                K7b['eintraege']['akku.w']['feld'] = 'soc'; K7b['eintraege']['d2.soc']['art'] = 'quelle'; del K7b['eintraege']['pv.w']['platz']; K7b['eintraege']['regler.x']['art'] = 'quelle'
+                K7b['eintraege']['pv.zaehler']['einheit'] = 'kWh'; K7b['plaetze']['leer'] = {'art': 'verbraucher', 'text': 'leer'}; K7b['plaetze']['ohne'] = {'art': 'nix', 'text': 'x'}
+                K7b['arten']['verbraucher']['felder']['w'] = {'einheit': 'W', 'text': 'Leistung'}; K7b['arten']['kaputt'] = {'text': ''}
+                json.dump(K7b, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden(); pa = pruefe_arten()
+                ck(pa == ['arten kaputt: ohne text', "plaetze ohne: Art 'nix' steht nicht unter arten", "akku.w: einheit 'W', das Feld soc der Art stromspeicher nennt '%'", 'akku.soc und akku.w: dasselbe Feld soc am Platz hausakku',
+                          'd2.soc: platz zusatzakku gehoert zur Art stromspeicher, die Rolle nennt quelle', 'pv.w: ohne platz',
+                          "pv.zaehler: einheit 'kWh', das Feld zaehler der Art quelle nennt None", 'regler.x: art nur fuer die Gruppe rolle',
+                          'plaetze leer: keine Rolle nennt ihn', 'plaetze zusatzakku: keine Rolle nennt ihn', 'arten quelle Feld w: keine Rolle nennt es', 'arten stromspeicher Feld w: keine Rolle nennt es',
+                          'arten verbraucher Feld w: keine Rolle nennt es'], 'V7: pruefe_arten findet kaputte arten/plaetze/art/platz/feld %s' % pa)
+                ck(pruefe_alles() == pruefe() + pruefe_hinweise() + pruefe_arten() and len(pruefe_alles()) >= 12, 'V7: --pruefe zeigt auch pruefe_arten')
+                K7c = json.loads(json.dumps(K7)); del K7c['arten']; del K7c['plaetze']
+                for e in K7c['eintraege'].values():
+                    for x in ('art', 'platz', 'feld'):
+                        e.pop(x, None)
+                json.dump(K7c, open(os.path.join(td, 'katalog.json'), 'w'))
+                json.dump({'zuordnung': Zalt, 'bausteine': {'d2': False}}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                ck(pruefe_arten() == [] and pruefe() == [] and dinge() == [] and ent('akku.soc') == 'sensor.soc' and 'quelle' in wirft(lambda: hat_art('quelle'), KeyError),
+                   'V7: ein Katalog ohne arten (V12) ist gueltig -- keine Dinge, hat_art kennt keine Art, ent wie V6')
+                s7(D7); p = pruefe()
+                ck(any("Art 'quelle' steht nicht im Katalog" in x for x in p) and 'akku.soc' in wirft(lambda: ent('akku.soc'), RolleFehlt),
+                   'V7: dinge an einem Katalog ohne arten -- jedes Ding gemeldet, keine Rolle zugeordnet (nie still) %s' % p[:2])
+                json.dump(K, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden()
+            except Exception as x:   # ein Selbsttest faellt, statt abzustuerzen
+                ck(False, 'V7: Absturz im Selbsttest %s: %s' % (type(x).__name__, str(x)[:200]))
+            try:   # ANLAGE_V8: umkehren je Rolle und Entwurf-Sperre
+                K8 = {'version': 'T8', 'eintraege': {
+                    'netz.w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'art': 'quelle', 'platz': 'netz', 'feld': 'w', 'text': 'Netz'},
+                    'pv.w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'art': 'quelle', 'platz': 'pv', 'feld': 'w', 'pflicht': False, 'text': 'PV'},
+                    'pv.ac_w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'art': 'quelle', 'platz': 'pv', 'feld': 'ac_w', 'liste': True, 'pflicht': False, 'text': 'WR'},
+                    'auto.w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'kW', 'art': 'stromspeicher', 'platz': 'auto', 'feld': 'w', 'pflicht': False, 'text': 'Auto'},
+                    'akku.soc': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '%', 'art': 'stromspeicher', 'platz': 'hausakku', 'feld': 'soc', 'pflicht': False, 'text': 'SoC'},
+                    'akku.lade_w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'art': 'stromspeicher', 'platz': 'hausakku', 'feld': 'lade_w', 'pflicht': False, 'text': 'Laden'},
+                    'aus.x': {'gruppe': 'eigen', 'eid': 'sensor.x'}},
+                    'arten': {'quelle': {'felder': {'w': {'einheit': 'W'}, 'ac_w': {'einheit': 'W', 'liste': True}}},
+                              'stromspeicher': {'felder': {'w': {'einheit': 'kW'}, 'soc': {'einheit': '%'}, 'lade_w': {'einheit': 'W'}}}},
+                    'plaetze': {'netz': {'art': 'quelle'}, 'pv': {'art': 'quelle'}, 'auto': {'art': 'stromspeicher'}, 'hausakku': {'art': 'stromspeicher'}}}
+                json.dump(K8, open(os.path.join(td, 'katalog.json'), 'w'))
+                D8 = [{'id': 'netz', 'art': 'quelle', 'platz': 'netz', 'rollen': {'w': 'sensor.netz'}},
+                      {'id': 'pv', 'art': 'quelle', 'platz': 'pv', 'rollen': {'w': 'sensor.pv', 'ac_w': ['sensor.wr1', 'sensor.wr2']}},
+                      {'id': 'akku', 'art': 'stromspeicher', 'platz': 'hausakku', 'rollen': {'soc': 'sensor.soc', 'lade_w': 'sensor.lade'}}]
+
+                def s8(**mehr):
+                    json.dump(dict({'dinge': D8}, **mehr), open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                s8()
+                Z8 = {'sensor.netz': {'state': '480', 'attributes': {}}, 'sensor.wr1': {'state': '-1500.5'}, 'sensor.wr2': {'state': 'unavailable'},
+                      'sensor.pv': {'state': '200'}, 'sensor.soc': {'state': '50'}}
+                H8 = {'sensor.netz': [(1, '480'), (2, 'unknown')], 'sensor.lade': [(1, '10', {'a': 1})]}
+                ck(umkehren() == [] and faktor('netz.w') == 1 and umkehr_eids() == frozenset() and umkehren_zustaende(Z8) is Z8 and umkehren_reihen(H8) is H8
+                   and umkehren_zustand('sensor.netz', Z8['sensor.netz']) is Z8['sensor.netz'] and umkehren_reihe('sensor.netz', H8['sensor.netz']) is H8['sensor.netz'],
+                   'V8: ohne umkehren -- Faktor 1, dieselben Objekte (alt = neu)')
+                frei_alt = globals()['UMKEHREN_FREI']; globals()['UMKEHREN_FREI'] = UMKEHRBAR   # der Mechanismus fuer alle Leser-Rollen; frei ist heute nur wp.el_w (unten)
+                s8(umkehren=['netz.w', 'pv.ac_w', 'akku.lade_w'])
+                Z8b = umkehren_zustaende(Z8)
+                ck(pruefe() == [] and faktor('netz.w') == -1 and faktor('pv.w') == 1 and umkehr_eids() == {'sensor.netz', 'sensor.wr1', 'sensor.wr2', 'sensor.lade'},
+                   'V8: umkehren gut -- Faktor -1 an netz.w, Liste je Element %s' % pruefe())
+                ck(Z8b['sensor.netz']['state'] == '-480.0' and Z8b['sensor.wr1']['state'] == '1500.5' and Z8b['sensor.wr2']['state'] == 'unavailable'
+                   and Z8b['sensor.pv'] is Z8['sensor.pv'] and Z8['sensor.netz']['state'] == '480' and Z8b['sensor.netz']['attributes'] == {},
+                   'V8: Zustaende -- Zahl gedreht, Text bleibt, fremde Entity unberuehrt, das Original unveraendert %s' % Z8b)
+                H8b = umkehren_reihen(H8)
+                ck(H8b['sensor.netz'] == [(1, '-480.0'), (2, 'unknown')] and H8b['sensor.lade'] == [(1, '-10.0', {'a': 1})] and H8['sensor.netz'][0][1] == '480'
+                   and umkehren_reihe('sensor.netz', [(5, 3.0)]) == [(5, -3.0)] and umkehren_zustand('sensor.netz', {'state': 7}) == {'state': -7},
+                   'V8: Reihen mit 2 und 3 Feldern, Zahl und Text %s' % H8b)
+                ck(kehre('nan') == 'nan' and kehre(True) is True and kehre(None) is None and kehre('-0') == '0.0' and kehre(float('inf')) == float('inf'),
+                   'V8: kehre -- nicht endlich, bool, None bleiben')
+                globals()['UMKEHREN_FREI'] = frei_alt
+                ck(UMKEHREN_FREI == ('wp.el_w',) and set(UMKEHREN_FREI) <= set(UMKEHRBAR), 'V8: heute frei nur wp.el_w (HA liest die anderen roh)')
+                for u_, w_ in ((['netz.w'], 'noch nicht frei'), (['pv.w'], 'einseitig'), (['auto.w'], 'kein Leser'), (['akku.soc'], 'Einheit'), (['aus.x'], 'keine Rolle'), (['gibt.es_nicht'], 'nicht im Katalog'),
+                               (['netz.w', 'netz.w'], 'doppelt'), ('netz.w', 'statt'), ([3], 'kein Schluessel')):
+                    s8(umkehren=u_)
+                    ck(any(w_ in x for x in pruefe()) and w_ in wirft(lambda: umkehr_eids(), ValueError) and w_ in wirft(lambda: faktor('netz.w'), ValueError),
+                       'V8: umkehren %r -> pruefe meldet, faktor und umkehr_eids werfen (%s)' % (u_, pruefe()[:1]))
+                json.dump({'dinge': [d for d in D8 if d['id'] != 'akku'] + [{'id': 'akku', 'art': 'stromspeicher', 'platz': 'hausakku', 'rollen': {'soc': 'sensor.soc'}}],
+                           'umkehren': ['akku.lade_w']}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                globals()['UMKEHREN_FREI'] = UMKEHRBAR
+                ck(any('ohne Zuordnung' in x for x in pruefe()), 'V8: umkehren einer Rolle ohne Zuordnung -> Fehler')
+                globals()['UMKEHREN_FREI'] = frei_alt
+                ck('Schluessel' in wirft(lambda: faktor('tipp.fehler'), KeyError), 'V8: faktor mit unbekanntem Schluessel -> KeyError')
+                s8(Umkehren=['netz.w'])
+                ck(any('unbekannter Schluessel Umkehren' in x for x in pruefe()), 'V8: vertippter Schluessel im Standort -> pruefe meldet %s' % pruefe()[:1])
+                s8(entwurf=True)
+                ck(pruefe() == [ENTWURF_TEXT] and 'Entwurf' in wirft(lambda: dinge(), ValueError) and 'Entwurf' in wirft(lambda: hat_platz('netz'), ValueError)
+                   and 'Entwurf' in wirft(lambda: ent('netz.w'), ValueError) and 'Entwurf' in wirft(lambda: liste('pv.ac_w'), ValueError),
+                   'V8: Entwurf-Sperre -- pruefe meldet, dinge und hat_platz werfen %s' % pruefe()[:1])
+                s8(entwurf=False)
+                ck(ENTWURF_TEXT not in pruefe() and len(dinge()) == 3, 'V8: "entwurf": false ist kein Entwurf')
+                json.dump({'zuordnung': {'netz.w': 'sensor.netz'}, 'entwurf': True}, open(os.path.join(td, 'anlage.json'), 'w')); neu_laden()
+                ck(pruefe() == [ENTWURF_TEXT] and 'Entwurf' in wirft(lambda: ent('netz.w'), ValueError) and 'Entwurf' in wirft(lambda: dinge(), ValueError),
+                   'V8: Entwurf in der alten Form (zuordnung) -> pruefe meldet, ent und dinge werfen')
+                json.dump(K, open(os.path.join(td, 'katalog.json'), 'w')); neu_laden()
+            except Exception as x:   # ein Selbsttest faellt, statt abzustuerzen
+                ck(False, 'V8: Absturz im Selbsttest %s: %s' % (type(x).__name__, str(x)[:200]))
+            os.remove(os.path.join(td, 'katalog.json')); neu_laden()
+            try:
+                ent('regler.x'); ck(False, 'fehlender Katalog muss werfen')
+            except FileNotFoundError as x:
+                ck('katalog.json fehlt' in str(x), 'fehlender Katalog: klare Meldung')
+        finally:
+            if alt is None:
+                os.environ.pop('ANLAGE_DIR', None)
+            else:
+                os.environ['ANLAGE_DIR'] = alt
+            neu_laden()
+    # der echte Standort (falls vorhanden): gueltig
+    if os.path.isfile(os.path.join(ordner(), 'katalog.json')):
+        p = pruefe(); ck(p == [], 'Standort %s gueltig %s' % (ordner(), p[:3]))
+        p = pruefe_hinweise(); ck(p == [], 'Katalog %s: Hinweis-Felder gueltig %s' % (ordner(), p[:3]))
+        p = pruefe_arten(); ck(p == [], 'Katalog %s: arten, plaetze, art/platz/feld gueltig %s' % (ordner(), p[:3]))
+        try:   # ANLAGE_V7: die Dinge des Standorts sind lesbar, und aus ihnen entsteht dieselbe Zuordnung noch einmal
+            D = dinge(); ck(all(isinstance(d.get('id'), str) for d in D), 'Standort %s: dinge() lesbar (%d)' % (ordner(), len(D)))
+            if _arten():
+                Z = standort().get('zuordnung') or {}; D2 = dinge_aus_zuordnung(Z); Z2, D3, f3 = _dinge_lesen({'dinge': D2})
+                ck(f3 == [] and D3 == D2 and all(Z.get(k) == w for k, w in Z2.items()) and len(Z2) == len([k for k in Z if Z[k] is not None]),
+                   'Standort %s: Zuordnung -> Dinge -> Zuordnung bleibt gleich (%d von %d) %s' % (ordner(), len(Z2), len(Z), f3[:2]))
+        except Exception as x:
+            ck(False, 'Standort %s: dinge() wirft %s: %s' % (ordner(), type(x).__name__, str(x)[:160]))
+    if os.path.isfile(os.path.join(ordner(), 'katalog.json')) and isinstance(katalog().get('adapter'), dict):   # ANLAGE_V11 am echten Katalog, in einer Kopie
+        import shutil as _sh, tempfile as _tf
+        alt11 = os.environ.get('ANLAGE_DIR'); td11 = _tf.mkdtemp(prefix='anlage_v11_')
+        try:
+            KK = json.loads(json.dumps(katalog())); S0 = _lade('anlage.json')
+            S0 = json.loads(json.dumps(S0)) if isinstance(S0, dict) and 'dinge' in S0 else None
+            os.environ['ANLAGE_DIR'] = td11
+            def s11(S, K_=None):
+                json.dump(K_ or KK, open(os.path.join(td11, 'katalog.json'), 'w')); json.dump(S, open(os.path.join(td11, 'anlage.json'), 'w')); neu_laden()
+            if S0 is not None:
+                s11(S0); p0 = pruefe()
+                e0 = next((w for d in S0['dinge'] if d.get('platz') for w in (d.get('rollen') or {}).values() if isinstance(w, str)), None)
+                S1 = json.loads(json.dumps(S0)); S1['dinge'].append({'id': 'v11_doppel', 'art': 'verbraucher', 'platz': None, 'text': 'x', 'rollen': {'w': e0}, 'kennwerte': {}})
+                s11(S1); ck(any('Ding v11_doppel/w: dieselbe Entity' in x for x in pruefe()) and len(pruefe()) == len(p0) + 1, 'V11: Geraet ohne Platz mit der Entity einer Rolle -> ein Befund')
+                S2 = json.loads(json.dumps(S0)); S2['dinge'].append({'id': 'v11_bin', 'art': 'verbraucher', 'platz': None, 'text': 'x', 'rollen': {'w': 'binary_sensor.v11_x'}, 'kennwerte': {}})
+                s11(S2); ck(len(pruefe()) == len(p0) + 1 and 'Ding v11_bin/w: binary_sensor.v11_x nicht aus sensor' in pruefe(), 'V11: Leistung eines Geraets nicht aus sensor -> Befund %s' % pruefe()[-1:])
+                S3 = json.loads(json.dumps(S0)); S3['dinge'].append({'id': 'v11_ok', 'art': 'verbraucher', 'platz': None, 'text': 'x', 'rollen': {'w': 'sensor.v11_neu'}, 'kennwerte': {}})
+                s11(S3); ck(pruefe() == p0, 'V11: ein neues Geraet ohne Platz ist kein Befund')
+                K2 = json.loads(json.dumps(KK)); a_ = sorted(K2['adapter'])[0]; K2['adapter'][a_]['platz'] = 'gibt_es_nicht'
+                s11(S0, K2); ck(any(x.startswith('Stellweg %s:' % a_) for x in pruefe()), 'V11: Stellweg ohne Platz des Katalogs -> Befund')
+                K3 = json.loads(json.dumps(KK)); r_ = sorted(k for k, e in K3['eintraege'].items() if e.get('adapter'))[0]; K3['eintraege'][r_]['adapter'] = 'gibt_es_nicht'
+                s11(S0, K3); ck(any(x.startswith('Rolle %s: Stellweg' % r_) for x in pruefe()), 'V11: Rolle an einem unbekannten Stellweg -> Befund')
+                if (KK.get('adapter') or {}).get('hausakku', {}).get('baustein') == 'hausakku' and (S0.get('bausteine') or {}).get('hausakku') is True:   # ANLAGE_V12
+                    S4 = json.loads(json.dumps(S0)); S4['dinge'] = [d for d in S4['dinge'] if d.get('platz') != 'hausakku']
+                    s11(S4); ck('Baustein hausakku an: kein Ding am Platz hausakku (Stellweg hausakku)' in pruefe(), 'V12: Stellweg ohne Rolle an, Platz leer -> Befund')
+                    S5 = json.loads(json.dumps(S4)); S5['bausteine']['hausakku'] = False
+                    s11(S5); ck(not any('Baustein hausakku' in x for x in pruefe()), 'V12: Stellweg ohne Rolle aus, Platz leer -> kein Befund')
+                    S6 = json.loads(json.dumps(S0)); S6['bausteine']['hausakku'] = False
+                    s11(S6); ck(pruefe() == p0, 'V12: Stellweg ohne Rolle aus, Ding da -> kein Befund (nur gemessen) %s' % pruefe()[:2])
+                    S7 = json.loads(json.dumps(S0)); del S7['bausteine']['hausakku']
+                    s11(S7); ck('Baustein hausakku: im Standort nicht erklaert (true/false)' in pruefe(), 'V12: Baustein hausakku nicht erklaert -> Befund')
+                    S8 = json.loads(json.dumps(S0)); S8['bausteine']['hausakku'] = 1
+                    s11(S8); ck('Baustein hausakku: 1 statt true/false' in pruefe() and not any('kein Ding am Platz' in x for x in pruefe()), 'V12: Baustein 1 statt true -> nur dieser Befund')
+                ab_ = sorted(k for k, e in KK['eintraege'].items() if e.get('gruppe') == 'ableitung')[:2]   # ANLAGE_V13
+                s11(S0); ck(ohne_vorlage() == [], 'V13: Referenzstandort ohne Eintrag ohne_vorlage -> [] %s' % ohne_vorlage())
+                S9 = json.loads(json.dumps(S0)); S9['ohne_vorlage'] = ab_
+                s11(S9); ck(ohne_vorlage() == ab_ and pruefe() == p0, 'V13: ohne_vorlage mit zwei Vorlagen -> gueltig, kein Befund %s' % pruefe()[-1:])
+                for w_, tag_ in ((ab_ + ab_[:1], 'doppelt'), (['netz.w'], 'eine Rolle'), (['gibt.es_nicht'], 'unbekannt'), ('akku.floor_wp', 'keine Liste'), ([3], 'keine Kennung')):
+                    S10 = json.loads(json.dumps(S0)); S10['ohne_vorlage'] = w_
+                    s11(S10); _w_ = None
+                    try:
+                        ohne_vorlage()
+                    except ValueError as x_:
+                        _w_ = str(x_)
+                    ck(_w_ is not None and len(pruefe()) == len(p0) + 1 and any(x.startswith('ohne_vorlage ') for x in pruefe()), 'V13: ohne_vorlage %s -> wirft und ein Befund' % tag_)
+                if isinstance(KK.get('stellwege'), dict):   # ANLAGE_V14 STELLER_V1
+                    def wirft14(S_, name_='hausakku', K_=None):
+                        s11(S_, K_)
+                        try:
+                            stellweg(name_)
+                        except (ValueError, KeyError) as x_:
+                            return type(x_).__name__
+                        return None
+                    T0 = json.loads(json.dumps(S0)); T0.pop('stellwege', None)
+                    s11(T0); ck(pruefe() == p0, 'V14: Standort ohne stellwege -> kein neuer Befund %s' % pruefe()[-1:])
+                    ck(stellwege() == sorted(KK['stellwege']) and set(KK.get('adapter') or {}) <= set(stellwege()) and 'ladeziel' in stellwege(), 'V14: Namen = adapter plus ladeziel')
+                    for n_ in stellwege():
+                        r_ = stellweg(n_); x_ = KK['stellwege'][n_]
+                        lf_ = hat(x_['baustein']) if x_.get('baustein') else hat_platz(x_['platz'])
+                        ck(sorted(r_) == ['name', 'normal', 'platz', 'schutz', 'steller'] and r_['name'] == n_ and r_['platz'] == x_['platz']
+                           and r_['steller'] == (x_['vorgabe'] if lf_ else 'niemand') and sorted(r_['normal']) == ['text', 'wort', 'zusatz']
+                           and [s_['name'] for s_ in r_['schutz']] == [s_['name'] for s_ in x_['schutz']], 'V14: %s ohne Eintrag -> Vorgabe bzw. niemand, Form STELLER_V1' % n_)
+                    r_ = stellweg('d2'); r_['normal']['zusatz']['x'] = 1; r_['schutz'].append(1)
+                    ck('x' not in stellweg('d2')['normal']['zusatz'] and 1 not in stellweg('d2')['schutz'], 'V14: stellweg() gibt Kopien')
+                    if (T0.get('bausteine') or {}).get('hausakku') is True and (T0.get('bausteine') or {}).get('auto') is True:
+                        T1 = json.loads(json.dumps(T0)); T1['bausteine']['hausakku'] = False
+                        s11(T1); ck(stellweg('hausakku')['steller'] == 'niemand' and stellweg('ladeziel')['steller'] == 'niemand' and pruefe() == p0, 'V14: Baustein hausakku aus -> niemand, kein Befund')
+                        T2 = json.loads(json.dumps(T0)); T2['stellwege'] = {'hausakku': ['eigen', 'evcc']}
+                        ck(wirft14(T2) == 'ValueError' and len(pruefe()) == len(p0) + 1 and any('2 Steller' in x for x in pruefe()), 'V14: zwei Steller -> wirft und ein Befund')
+                        for w_ in ('jeder', '', None, 3, True, 'Eigen'):
+                            T3 = json.loads(json.dumps(T0)); T3['stellwege'] = {'hausakku': w_}
+                            ck(wirft14(T3) == 'ValueError' and len(pruefe()) == len(p0) + 1 and any('unbekannt' in x for x in pruefe()), 'V14: Steller %r -> wirft und ein Befund' % (w_,))
+                        T4 = json.loads(json.dumps(T0)); T4['stellwege'] = {'auto': 'eigen'}
+                        ck(wirft14(T4, 'auto') == 'ValueError' and any('hier nicht moeglich' in x for x in pruefe()), 'V14: Steller, den der Stellweg nicht kennt -> wirft und Befund')
+                        T5 = json.loads(json.dumps(T0)); T5['stellwege'] = {'gibt_es_nicht': 'eigen'}
+                        s11(T5); ck(pruefe() == p0 + ['Stellweg gibt_es_nicht: nicht im Katalog'] or 'Stellweg gibt_es_nicht: nicht im Katalog' in pruefe() and len(pruefe()) == len(p0) + 1, 'V14: unbekannter Stellweg am Standort -> Befund')
+                        ck(wirft14(T0, 'gibt_es_nicht') == 'KeyError', 'V14: stellweg(unbekannt) -> KeyError')
+                        T6 = json.loads(json.dumps(T0)); T6['stellwege'] = {'hausakku': 'evcc'}
+                        s11(T6); ck(stellweg('hausakku')['steller'] == 'evcc' and len(pruefe()) == len(p0) + 1 and any('zwei Steller' in x for x in pruefe()), 'V14: evcc am Hausakku bei Baustein an -> Befund zwei Steller')
+                        T7 = json.loads(json.dumps(T6)); T7['bausteine']['hausakku'] = False; T7['stellwege']['ladeziel'] = 'evcc'
+                        s11(T7); ck(pruefe() == p0 and stellweg('ladeziel')['steller'] == 'evcc', 'V14: evcc am Hausakku, Baustein aus, evcc da -> gueltig %s' % pruefe()[-1:])
+                        T8 = json.loads(json.dumps(T7)); T8['bausteine']['auto'] = False
+                        s11(T8); ck(sum(1 for x in pruefe() if 'Steller evcc, aber Baustein auto aus' in x) == 2, 'V14: evcc ohne Baustein auto -> Befund je Stellweg %s' % [x for x in pruefe() if x not in p0][:3])
+                        T9 = json.loads(json.dumps(T0)); T9['bausteine']['hausakku'] = False; T9['stellwege'] = {'hausakku': 'eigen'}
+                        s11(T9); ck(len(pruefe()) == len(p0) + 1 and any('Steller eigen, aber Baustein hausakku aus' in x for x in pruefe()), 'V14: eigen bei Baustein aus -> Befund')
+                        T10 = json.loads(json.dumps(T0)); T10['stellwege'] = 'eigen'
+                        ck(wirft14(T10) == 'ValueError' and any(x.startswith('stellwege: ') for x in pruefe()), 'V14: stellwege kein Objekt -> wirft und Befund')
+                        T11 = json.loads(json.dumps(T0)); T11['dinge'] = [d_ for d_ in T11['dinge'] if d_.get('platz') != 'nebengebaeude']
+                        s11(T11); ck(stellweg('heizkurve_ng')['steller'] == 'niemand' and stellweg('heizkurve')['steller'] == 'eigen', 'V14: Stellweg ohne Baustein: Ding am Platz entscheidet')
+                        T12 = json.loads(json.dumps(T11)); T12['stellwege'] = {'heizkurve_ng': 'eigen'}
+                        s11(T12); ck(any('Steller eigen, aber kein Ding am Platz nebengebaeude' in x for x in pruefe()), 'V14: eigen ohne Ding am Platz -> Befund')
+                        for feld_, wert_, tag_ in (('steller', ['eigen'], 'ohne niemand'), ('steller', ['eigen', 'wer', 'niemand'], 'fremder Steller'), ('vorgabe', 'niemand', 'Vorgabe niemand'),
+                                                   ('normal', {'wort': 'frei'}, 'Normal ohne Text'), ('schutz', [{'name': 'a', 'text': 't'}, {'name': 'a', 'text': 't'}], 'Schutz doppelt'),
+                                                   ('platz', 'gibt_es_nicht', 'Platz'), ('baustein', 'gibt_es_nicht', 'Baustein'), ('baustein', None, 'Baustein anders als in adapter'), ('adapter', 'd2', 'falscher adapter')):
+                            K14 = json.loads(json.dumps(KK)); K14['stellwege']['hausakku'][feld_] = wert_
+                            s11(T0, K14); ck(sum(1 for x in pruefe() if x.startswith('Stellweg hausakku:')) == 1, 'V14: Katalog-Fehler %s -> ein Befund %s' % (tag_, [x for x in pruefe() if x not in p0][:2]))
+                        K15 = json.loads(json.dumps(KK)); del K15['stellwege']['sg_ready']
+                        s11(T0, K15); ck(any('sg_ready: steht in adapter, aber nicht in stellwege' in x for x in pruefe()), 'V14: Stellweg in adapter ohne stellwege -> Befund')
+                        T13 = json.loads(json.dumps(T0)); T13['stellwege'] = {'sg_ready': 'ha_profil'}
+                        s11(T13); ck(len(pruefe()) == len(p0) + 1 and any('aber ein Ding am Platz waermepumpe' in x and 'zwei Steller' in x for x in pruefe()), 'V14: fremder Steller ohne Baustein, Ding am Platz -> Befund zwei Steller')
+                        s11(S0); ck(pruefe() == p0, 'V14: der Standort selbst ohne neuen Befund')
+                KW15 = ((KK.get('plaetze') or {}).get('netz') or {}).get('kennwerte')
+                if isinstance(KW15, dict) and (KK['eintraege'].get('preis.tibber') or {}).get('ersatz_kennwert') and any(d_.get('platz') == 'netz' for d_ in S0['dinge']):   # ANLAGE_V15
+                    def nd15(S_):
+                        return next(d_ for d_ in S_['dinge'] if d_.get('platz') == 'netz')
+                    def kp15(S_):
+                        return json.loads(json.dumps(S_))
+                    def kw15(S_, platz_='netz', name_='bezug_ct_kwh', K_=None):
+                        s11(S_, K_)
+                        try:
+                            return kennwert(platz_, name_)
+                        except (KeyError, ValueError) as x_:
+                            return type(x_).__name__
+                    s11(S0); ck(pruefe() == p0 and kw15(S0) is None, 'V15: Referenzstandort ohne Kennwert -> kein neuer Befund, kennwert() None')
+                    U1 = kp15(S0); nd15(U1)['kennwerte'].update(bezug_ct_kwh=31.5, einspeisung_ct_kwh=8, grundlast_w=450, jahresverbrauch_kwh=4000)
+                    s11(U1); ck(pruefe() == p0 and kw15(U1) == 31.5 and kw15(U1, name_='grundlast_w') == 450.0 and type(kw15(U1, name_='einspeisung_ct_kwh')) is float,
+                                'V15: vier gueltige Kennwerte am Platz netz -> kein Befund, Zahlen als float')
+                    for n_, w_ in (('bezug_ct_kwh', 4.99), ('bezug_ct_kwh', 200.01), ('bezug_ct_kwh', 0.3), ('bezug_ct_kwh', '30'), ('bezug_ct_kwh', True), ('bezug_ct_kwh', None),
+                                   ('bezug_ct_kwh', [30]), ('bezug_ct_kwh', float('inf')), ('einspeisung_ct_kwh', -0.1), ('einspeisung_ct_kwh', 50.1), ('grundlast_w', 49), ('jahresverbrauch_kwh', 50001)):
+                        U2 = kp15(S0); nd15(U2)['kennwerte'][n_] = w_
+                        s11(U2); p_ = pruefe()
+                        ck(len(p_) == len(p0) + 1 and any(x.startswith('Ding %s: Kennwert %s = ' % (nd15(U2)['id'], n_)) for x in p_) and kw15(U2, name_=n_) == 'ValueError',
+                           'V15: %s = %r -> ein Befund, kennwert() wirft %s' % (n_, w_, [x for x in p_ if x not in p0][:1]))
+                    for n_, w_ in (('bezug_ct_kwh', 5), ('bezug_ct_kwh', 200), ('einspeisung_ct_kwh', 0), ('einspeisung_ct_kwh', 50), ('grundlast_w', 50), ('jahresverbrauch_kwh', 50000)):
+                        U3 = kp15(S0); nd15(U3)['kennwerte'][n_] = w_
+                        s11(U3); ck(pruefe() == p0 and kw15(U3, name_=n_) == float(w_), 'V15: Grenze %s = %r gilt' % (n_, w_))
+                    U4 = kp15(S0); nd15(U4)['kennwerte']['bezug_eur_kwh'] = 0.3
+                    s11(U4); ck(len(pruefe()) == len(p0) + 1 and any('Kennwert bezug_eur_kwh kennt der Katalog hier nicht' in x for x in pruefe()) and kw15(U4, name_='bezug_eur_kwh') == 'KeyError',
+                                'V15: unbekannter Kennwert -> ein Befund, kennwert() KeyError')
+                    W15 = 'preis.tibber: keine Zuordnung und kein Kennwert bezug_ct_kwh am Platz netz -- weder dynamischer Preis noch fester Tarif'
+                    U5 = kp15(S0); nd15(U5)['rollen'].pop('preise', None); nd15(U5)['kennwerte']['bezug_ct_kwh'] = 30
+                    s11(U5); ck(pruefe() == p0, 'V15: ohne Tibber mit festem Tarif -> kein Befund (der Kennwert ersetzt die Pflicht-Rolle) %s' % [x for x in pruefe() if x not in p0][:1])
+                    U6 = kp15(S0); nd15(U6)['rollen'].pop('preise', None)
+                    s11(U6); ck(len(pruefe()) == len(p0) + 1 and W15 in pruefe(), 'V15: weder Tibber noch Tarif -> der eine Befund im Klartext %s' % [x for x in pruefe() if x not in p0][:1])
+                    U7 = kp15(U6); nd15(U7)['kennwerte']['bezug_ct_kwh'] = 0.3
+                    s11(U7); ck(len(pruefe()) == len(p0) + 2 and W15 in pruefe(), 'V15: ohne Tibber, Tarif kaputt -> zwei Befunde (der Wert und weder noch)')
+                    U8 = kp15(S0); nd15(U8)['kennwerte']['bezug_ct_kwh'] = 30
+                    U8['dinge'].append({'id': 'v15_netz2', 'art': nd15(S0)['art'], 'platz': 'netz', 'text': 'zweites Ding am Platz netz', 'rollen': {}, 'kennwerte': {'bezug_ct_kwh': 31}})
+                    s11(U8); ck(len(pruefe()) == len(p0) + 1 and 'Kennwert bezug_ct_kwh steht an 2 Dingen am Platz netz' in pruefe() and kw15(U8) == 'ValueError',
+                                'V15: derselbe Kennwert an zwei Dingen am Platz -> Befund, kennwert() wirft')
+                    U9 = kp15(S0); dp_ = next((d_ for d_ in U9['dinge'] if d_.get('platz') and not isinstance(_plaetze().get(d_['platz'], {}).get('kennwerte'), dict)), None)
+                    if dp_ is not None:
+                        dp_['kennwerte']['irgendwas_v15'] = 'frei'
+                        s11(U9); ck(pruefe() == p0 and kw15(U9, platz_=dp_['platz'], name_='irgendwas_v15') == 'KeyError', 'V15: Kennwerte an einem Platz ohne Liste bleiben frei (kein Befund), kennwert() KeyError')
+                    ck(kw15(S0, platz_='gibt_es_nicht', name_='x') == 'KeyError', 'V15: kennwert() am unbekannten Platz -> KeyError')
+                    U10 = kp15(U1); U10['entwurf'] = True
+                    ck(kw15(U10) == 'ValueError', 'V15: kennwert() am Entwurf -> ValueError')
+                    for tag_, aend_, n_ in (('kennwerte keine Liste', lambda K_: K_['plaetze']['netz'].update(kennwerte=['bezug_ct_kwh']), 2),
+                                            ('Bereich verkehrt', lambda K_: K_['plaetze']['netz']['kennwerte']['bezug_ct_kwh'].update(bereich=[200, 5]), 1),
+                                            ('ohne einheit', lambda K_: K_['plaetze']['netz']['kennwerte']['grundlast_w'].pop('einheit'), 1),
+                                            ('fremdes Feld', lambda K_: K_['plaetze']['netz']['kennwerte']['grundlast_w'].update(vorgabe=450), 1),
+                                            ('ersatz_kennwert unbekannt', lambda K_: K_['eintraege']['preis.tibber'].update(ersatz_kennwert='gibt_es'), 1)):
+                        K15 = json.loads(json.dumps(KK)); aend_(K15)
+                        s11(S0, K15); ck(len(pruefe()) == len(p0) + n_, 'V15: Katalog %s -> %d Befund(e) %s' % (tag_, n_, [x for x in pruefe() if x not in p0][:2]))
+                    K16 = json.loads(json.dumps(KK)); del K16['plaetze']['netz']['kennwerte']; del K16['eintraege']['preis.tibber']['ersatz_kennwert']
+                    s11(U1, K16); ck(pruefe() == p0 and kw15(U1, K_=K16) == 'KeyError', 'V15: Katalog ohne Liste (V21) -> Kennwerte frei, kein Befund; kennwert() KeyError')
+                    s11(S0); ck(pruefe() == p0, 'V15: der Standort selbst ohne neuen Befund')
+                    KW16 = ((KK.get('plaetze') or {}).get('waermepumpe') or {}).get('kennwerte')   # ANLAGE_V16: Wort-Kennwerte (Katalog V24)
+                    if isinstance(KW16, dict) and isinstance(KW16.get('speicher'), dict) and all(any(d_.get('platz') == p_ for d_ in S0['dinge']) for p_ in ('waermepumpe', 'haus', 'warmwasser')):
+                        def nd16(S_, p_):
+                            return next(d_ for d_ in S_['dinge'] if d_.get('platz') == p_)
+                        V1 = kp15(S0); nd16(V1, 'waermepumpe')['kennwerte'].update(cop=3.5, aufnahme_kw=2.0, min_lauf_min=60, fuehrung='plan', speicher='haus')
+                        nd16(V1, 'haus')['kennwerte'].update(verlust_kw_k=0.2, raum_max_c=23, fuehrung='masse'); nd16(V1, 'warmwasser')['kennwerte'].update(ww_max_c=55)
+                        s11(V1); ck(pruefe() == p0 and kw15(V1, 'waermepumpe', 'cop') == 3.5 and kw15(V1, 'haus', 'raum_max_c') == 23.0 and kw15(V1, 'waermepumpe', 'speicher') == 'KeyError'
+                                    and kw15(V1, 'haus', 'fuehrung') == 'KeyError', 'V16: Zahl- und Wort-Kennwerte an Waermepumpe, Haus, Warmwasser -> kein Befund; kennwert() eines Worts KeyError')
+                        for p_, n_, w_ in (('waermepumpe', 'cop', 1.4), ('waermepumpe', 'cop', 7.01), ('waermepumpe', 'aufnahme_kw', 0.2), ('waermepumpe', 'speicher', 3), ('waermepumpe', 'speicher', ''),
+                                           ('waermepumpe', 'fuehrung', None), ('haus', 'raum_max_c', 30), ('haus', 'verlust_kw_k', 6), ('warmwasser', 'ww_max_c', '55'), ('warmwasser', 'ww_max_c', 39)):
+                            V2 = kp15(S0); nd16(V2, p_)['kennwerte'][n_] = w_
+                            s11(V2); p_2 = pruefe()
+                            ck(len(p_2) == len(p0) + 1 and any(('Kennwert %s = ' % n_) in x for x in p_2), 'V16: %s %s = %r -> ein Befund %s' % (p_, n_, w_, [x for x in p_2 if x not in p0][:1]))
+                        V3 = kp15(S0); nd16(V3, 'haus')['kennwerte']['raum_min_c'] = 18
+                        s11(V3); ck(len(pruefe()) == len(p0) + 1 and any('Kennwert raum_min_c kennt der Katalog hier nicht' in x for x in pruefe()), 'V16: unbekannter Kennwert am Haus -> ein Befund')
+                        for tag_, aend_ in (('wort ohne Text', lambda K_: K_['plaetze']['waermepumpe']['kennwerte']['speicher'].pop('text')),
+                                            ('ohne bereich und ohne wort', lambda K_: K_['plaetze']['waermepumpe']['kennwerte']['speicher'].pop('wort')),
+                                            ('wort und bereich zugleich', lambda K_: K_['plaetze']['waermepumpe']['kennwerte']['speicher'].update(bereich=[0, 1])),
+                                            ('wort nicht true', lambda K_: K_['plaetze']['waermepumpe']['kennwerte']['speicher'].update(wort='ja'))):
+                            K17 = json.loads(json.dumps(KK)); aend_(K17)
+                            s11(S0, K17); ck(len(pruefe()) == len(p0) + 1, 'V16: Katalog %s -> ein Befund %s' % (tag_, [x for x in pruefe() if x not in p0][:1]))
+                        s11(S0); ck(pruefe() == p0, 'V16: der Standort selbst ohne neuen Befund')
+                if (KK['eintraege'].get('pv.prognose_rest_kwh') or {}).get('ersatz_eintrag') and all(any(d_.get('platz') == p_ for d_ in S0['dinge']) for p_ in ('pv', 'waermepumpe', 'puffer')):   # ANLAGE_V17
+                    def nd17(S_, p_):
+                        return next(d_ for d_ in S_['dinge'] if d_.get('platz') == p_)
+                    def ohne17(*felder, platz='pv', weg=()):
+                        V_ = json.loads(json.dumps(S0))
+                        for f_ in felder:
+                            nd17(V_, platz)['rollen'].pop(f_, None)
+                        V_['dinge'] = [d_ for d_ in V_['dinge'] if d_.get('platz') not in weg]
+                        return V_
+                    W17 = 'pv.prognose_heute_kwh: keine Zuordnung und kein Ersatz pv.prognose_heute_daecher_kwh'
+                    s11(S0); ck(pruefe() == p0, 'V17: Referenzstandort (alle Summen zugeordnet, Puffer da) ohne neuen Befund')
+                    s11(ohne17('prognose_rest_kwh')); ck(pruefe() == p0, 'V17: ohne pv.prognose_rest_kwh -> kein Befund (Ersatz: die Stundenprognose der 48-h-Reihe) %s' % pruefe()[:1])
+                    s11(ohne17('prognose_heute_kwh')); ck(pruefe() == p0, 'V17: ohne pv.prognose_heute_kwh, Liste je Dach da -> kein Befund %s' % pruefe()[:1])
+                    s11(ohne17('prognose_heute_kwh', 'prognose_rest_kwh')); ck(pruefe() == p0, 'V17: nur die Liste je Dach -> kein Befund %s' % pruefe()[:1])
+                    s11(ohne17('prognose_heute_kwh', 'prognose_heute_je_dach_kwh')); ck(len(pruefe()) == len(p0) + 1 and W17 in pruefe(), 'V17: weder Summe noch Liste -> der eine Befund im Klartext %s' % pruefe()[:1])
+                    V17 = ohne17('prognose_heute_kwh'); nd17(V17, 'pv')['rollen']['prognose_heute_je_dach_kwh'] = []
+                    s11(V17); ck(W17 in pruefe(), 'V17: leere Liste je Dach ersetzt die Summe nicht %s' % [x for x in pruefe() if x not in p0][:2])
+                    s11(ohne17('speicher_c', platz='waermepumpe')); ck(len(pruefe()) == len(p0) + 1 and 'wp.puffer_c: keine Zuordnung' in pruefe(), 'V17: ohne wp.puffer_c, Puffer da -> der Befund bleibt')
+                    s11(ohne17(weg=('puffer',))); pp_ = pruefe()
+                    s11(ohne17('speicher_c', platz='waermepumpe', weg=('puffer',))); ck(pruefe() == pp_, 'V17: ohne wp.puffer_c und ohne Ding am Platz puffer -> kein Befund dafuer %s' % [x for x in pruefe() if x not in pp_][:1])
+                    V17b = ohne17(weg=('puffer',)); V17b['dinge'].append({'id': 'v17_puf', 'art': 'waermespeicher', 'platz': None, 'text': 'Puffer ohne Platz', 'rollen': {}, 'kennwerte': {}})
+                    nd17(V17b, 'waermepumpe')['kennwerte']['speicher'] = 'v17_puf'
+                    s11(V17b); pb_ = pruefe(); V17c = json.loads(json.dumps(V17b)); nd17(V17c, 'waermepumpe')['rollen'].pop('speicher_c', None)
+                    s11(V17c); ck(pruefe() == pb_ + ['wp.puffer_c: keine Zuordnung'] or (len(pruefe()) == len(pb_) + 1 and 'wp.puffer_c: keine Zuordnung' in pruefe()),
+                                  'V17 B1: WP mit Kennwert speicher auf einen Puffer ohne Platz -> wp.puffer_c bleibt Pflicht %s' % [x for x in pruefe() if x not in pb_][:1])
+                    nd17(V17b, 'waermepumpe')['kennwerte']['speicher'] = nd17(V17b, 'haus')['id']; V17d = json.loads(json.dumps(V17b)); nd17(V17d, 'waermepumpe')['rollen'].pop('speicher_c', None)
+                    s11(V17b); pb_ = pruefe(); s11(V17d); ck(pruefe() == pb_, 'V17 B1: WP mit Kennwert speicher auf das Haus (Paar ohne Puffer) -> keine Pflicht %s' % [x for x in pruefe() if x not in pb_][:1])
+                    for tag_, aend_ in (('ersatz_eintrag unbekannt', lambda K_: K_['eintraege']['pv.prognose_heute_kwh'].update(ersatz_eintrag='gibt_es')),
+                                        ('ersatz_eintrag keine Liste', lambda K_: K_['eintraege']['pv.prognose_heute_kwh'].update(ersatz_eintrag='pv.w')),
+                                        ('ersatz_eintrag auf sich selbst', lambda K_: K_['eintraege']['pv.prognose_rest_kwh'].update(ersatz_eintrag='pv.prognose_rest_kwh')),
+                                        ('pflicht_mit_platz unbekannt', lambda K_: K_['eintraege']['wp.puffer_c'].update(pflicht_mit_platz='gibt_es'))):
+                        K17 = json.loads(json.dumps(KK)); aend_(K17)
+                        s11(S0, K17); ck(len(pruefe()) == len(p0) + 1, 'V17: Katalog %s -> ein Befund %s' % (tag_, [x for x in pruefe() if x not in p0][:1]))
+                    s11(S0); ck(pruefe() == p0, 'V17: der Standort selbst ohne neuen Befund')
+                if (((KK.get('plaetze') or {}).get('hausakku') or {}).get('kennwerte') or {}).get(FLOOR_KENNWERT) and any(d_.get('platz') == 'hausakku' for d_ in S0['dinge']):   # ANLAGE_V18
+                    def mit18(w_, n_=FLOOR_KENNWERT):
+                        V_ = json.loads(json.dumps(S0)); next(d_ for d_ in V_['dinge'] if d_.get('platz') == 'hausakku').setdefault('kennwerte', {})[n_] = w_
+                        return V_
+                    s11(S0); ck(floor_ohne_vorlage() == (FLOOR_VORGABE_PCT, 'Vorgabe') and FLOOR_VORGABE_PCT == 15.0 and pruefe() == p0, 'V18: ohne Kennwert -> die Vorgabe 15 %%, kein Befund %s' % (floor_ohne_vorlage(),))
+                    for w_ in (5, 25, 50, 12.5):
+                        s11(mit18(w_)); ck(floor_ohne_vorlage() == (float(w_), 'Angabe des Standorts') and pruefe() == p0, 'V18: Kennwert floor_pct %r -> dieser Wert, kein Befund %s' % (w_, pruefe()[:1]))
+                    for w_ in (4.9, 50.1, 0, 100, '15', True, None):
+                        s11(mit18(w_)); ck(floor_ohne_vorlage() == (FLOOR_VORGABE_PCT, 'Vorgabe, Kennwert floor_pct unlesbar') and len(pruefe()) == len(p0) + 1
+                                           and any('Kennwert floor_pct' in x and 'Platz hausakku' in x for x in pruefe()), 'V18: Kennwert floor_pct %r -> ein Befund, die Vorgabe %s' % (w_, [x for x in pruefe() if x not in p0][:1]))
+                    s11(mit18(12, 'kap_kwh')); ck(len(pruefe()) == len(p0) + 1 and any('Kennwert kap_kwh kennt der Katalog hier nicht' in x for x in pruefe()) and floor_ohne_vorlage()[0] == FLOOR_VORGABE_PCT,
+                                                  'V18: ein anderer Kennwert am Hausakku -> ein Befund %s' % [x for x in pruefe() if x not in p0][:1])
+                    V18 = json.loads(json.dumps(S0)); V18['dinge'] = [d_ for d_ in V18['dinge'] if d_.get('platz') != 'hausakku']
+                    s11(V18); ck(floor_ohne_vorlage() == (FLOOR_VORGABE_PCT, 'Vorgabe'), 'V18: ohne Ding am Platz hausakku -> die Vorgabe')
+                    V18['entwurf'] = True; s11(V18); ck(floor_ohne_vorlage() == (FLOOR_VORGABE_PCT, 'Vorgabe, Kennwert floor_pct unlesbar'), 'V18: Entwurf -> die Vorgabe (wirft nie)')
+                    K18 = json.loads(json.dumps(KK)); K18['plaetze']['hausakku'].pop('kennwerte', None)
+                    s11(mit18(25), K18); ck(floor_ohne_vorlage() == (FLOOR_VORGABE_PCT, 'Vorgabe, Kennwert floor_pct unlesbar'), 'V18: Katalog ohne die Liste am Hausakku -> die Vorgabe')
+                    s11(S0); ck(pruefe() == p0, 'V18: der Standort selbst ohne neuen Befund')
+                if isinstance(KK.get('stellwege'), dict) and 'hausakku' in KK['stellwege']:   # ANLAGE_V19 NICHT_SCHARF_V1
+                    s11(S0); ck(nicht_scharf() == {} and pruefe() == p0, 'V19: Referenzstandort ohne Eintrag nicht_scharf -> {} und kein Befund')
+                    S19 = json.loads(json.dumps(S0)); S19['nicht_scharf'] = {'sg_ready': 'kein Stellweg-Test', 'hausakku': 'zweiter Schreiber'}
+                    s11(S19); ck(nicht_scharf() == {'sg_ready': 'kein Stellweg-Test', 'hausakku': 'zweiter Schreiber'} and pruefe() == p0, 'V19: gueltiger Eintrag -> gelesen, kein Befund %s' % pruefe()[-1:])
+                    ck(stellweg('hausakku') == (s11(S0) or stellweg('hausakku')), 'V19: stellweg() unveraendert mit und ohne Eintrag')
+                    for w_, tag_ in ((['sg_ready'], 'Liste'), ({'gibt_es_nicht': 'x'}, 'unbekannt'), ({'sg_ready': ''}, 'ohne Grund'), ({'sg_ready': 3}, 'Zahl'), ('sg_ready', 'Text')):
+                        S20 = json.loads(json.dumps(S0)); S20['nicht_scharf'] = w_
+                        s11(S20); _w_ = None
+                        try:
+                            nicht_scharf()
+                        except ValueError as x_:
+                            _w_ = str(x_)
+                        ck(_w_ is not None and len(pruefe()) == len(p0) + 1 and any(x.startswith('nicht_scharf') for x in pruefe()), 'V19: nicht_scharf %s -> wirft und ein Befund %s' % (tag_, pruefe()[-1:]))
+                    for b_ in sorted(S0.get('bausteine') or {}):   # V19: kein Schalter allein bringt am Referenzstandort einen nicht_scharf-Befund
+                        S21 = json.loads(json.dumps(S0)); S21['bausteine'][b_] = not S21['bausteine'][b_]
+                        s11(S21); ck(not any('nicht_scharf' in x for x in pruefe()), 'V19: Baustein %s umgelegt -> kein nicht_scharf-Befund' % b_)
+                    s11(S0); ck(test_steller('hausakku') == list(KK['stellwege']['hausakku'].get('test', [])) and test_steller('auto') == list(KK['stellwege']['auto'].get('test', [])), 'V19: test_steller wie im Katalog')
+                    for t_, tag_ in (('eigen', 'kein Liste'), (['niemand'], 'niemand'), (['eigen', 'eigen'], 'doppelt'), (['gibt_es_nicht'], 'fremder Steller')):
+                        K19 = json.loads(json.dumps(KK)); K19['stellwege']['hausakku']['test'] = t_
+                        s11(S0, K19); _w_ = None
+                        try:
+                            test_steller('hausakku')
+                        except ValueError as x_:
+                            _w_ = str(x_)
+                        ck(_w_ is not None and any(x.startswith('Stellweg hausakku: test') for x in pruefe()), 'V19: Katalog test %s -> wirft und Befund' % tag_)
+                    K19 = json.loads(json.dumps(KK)); [x_.pop('test', None) for x_ in K19['stellwege'].values()]
+                    s11(S0, K19); ck(test_steller('hausakku') == [] and pruefe() == p0, 'V19: Katalog ohne Feld test -> [] und kein Befund')
+                    try:
+                        test_steller('gibt_es_nicht'); ck(False, 'V19: test_steller unbekannt wirft nicht')
+                    except KeyError:
+                        ck(True, 'V19: test_steller unbekannt -> KeyError')
+                    S22 = json.loads(json.dumps(S0)); S22['entwurf'] = True; S22['nicht_scharf'] = {'sg_ready': 'x'}
+                    s11(S22); _w_ = None
+                    try:
+                        nicht_scharf()
+                    except ValueError as x_:
+                        _w_ = str(x_)
+                    ck(_w_ is not None, 'V19: Entwurf -> nicht_scharf() wirft (wie standort())')
+                    s11(S0)
+        except Exception as x:
+            ck(False, 'V11: Absturz im Selbsttest %s: %s' % (type(x).__name__, str(x)[:200]))
+        finally:
+            if alt11 is None:
+                os.environ.pop('ANLAGE_DIR', None)
+            else:
+                os.environ['ANLAGE_DIR'] = alt11
+            _sh.rmtree(td11, ignore_errors=True); neu_laden()
+    print('%s SELBSTTEST: %d ok / %d FEHL %s' % (VERSION, ok, len(fe), fe))
+    return 0 if not fe else 1
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--selbsttest']:
+        sys.exit(selftest())
+    if sys.argv[1:] == ['--pruefe']:
+        p = pruefe_alles()
+        kb = sorted(katalog().get('bausteine') or {})
+        try:   # ANLAGE_V7
+            nd = '%d Dinge' % len(dinge()) if _arten() else 'Katalog ohne arten'
+        except ValueError:
+            nd = 'dinge fehlerhaft'
+        print('ANLAGE %s: %d Eintraege, %d zugeordnet, Bausteine %s . %s . %s' % (ordner(), len(katalog()['eintraege']), len(standort().get('zuordnung') or {}),
+              ' '.join('%s %s' % (b, 'an' if hat(b) else 'aus') for b in kb) or '-', nd, 'OK' if not p else 'FEHL: ' + '; '.join(p)))
+        sys.exit(0 if not p else 1)
+    print('Aufruf: anlage.py --selbsttest | --pruefe'); sys.exit(2)

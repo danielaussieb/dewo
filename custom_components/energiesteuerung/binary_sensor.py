@@ -1,0 +1,122 @@
+# -*- coding: ascii -*-
+"""Gesicht (GESICHT_V1; V8 SCHUTZ_V1 e3212a): 'Motor stellt Geraete' -- an nur bei scharf == true (im Leselauf immer aus). Nur lesend.
+SCHUTZ_V1: 'Not-Aus' (an = aktiv; seit, von, grund, nicht_im_not_aus) und je Stellweg mit Test '<Name> nach Plan' (an = der Motor stellt ihn nach
+Plan; aus = Normalzustand) -- aus zustand.schutz, nur lesend; geschaltet wird ueber den Knopf bzw. die Kommandos der Seite (gesicht.py)."""
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.binary_sensor import BinarySensorEntity
+
+from .gesicht import SCHUTZ_NAMEN, MotorEntity, MotorKoordinator, SchutzEntity, koordinator
+
+PARALLEL_UPDATES = 0
+
+
+async def async_setup_entry(hass, entry, async_add_entities) -> None:
+    k = koordinator(hass, entry)
+    async_add_entities([MotorScharf(k), NotAus(k)] + [NachPlan(k, n) for n in k.stellwege] + [MotorSchweigt(k)])
+
+
+class MotorScharf(MotorEntity, BinarySensorEntity):
+    _attr_icon = 'mdi:shield-outline'
+
+    def __init__(self, k: MotorKoordinator) -> None:
+        super().__init__(k, 'binary_sensor', 'scharf', 'Motor stellt Ger\u00e4te')
+
+    @property
+    def is_on(self) -> bool | None:
+        w = self._feld('scharf')
+        return w if isinstance(w, bool) else None   # kein bool -> unbekannt, nie still 'aus' (Zweitpruefer 3)
+
+
+class NotAus(SchutzEntity, BinarySensorEntity):
+    """SCHUTZ_V1: an = Not-Aus aktiv (schutz.not_aus ist ein Objekt); null = aus; alles andere unbekannt."""
+
+    _attr_icon = 'mdi:alert-octagon-outline'
+
+    def __init__(self, k: MotorKoordinator) -> None:
+        super().__init__(k, 'binary_sensor', 'not_aus', 'Akku-Steuerung angehalten')   # ANHALTEN_V1 (e3212b): angezeigter Name
+
+    @property
+    def is_on(self) -> bool | None:
+        s = self._schutz() or {}
+        if 'not_aus' not in s:
+            return None
+        n = s.get('not_aus')
+        return True if isinstance(n, dict) else (False if n is None else None)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        s = self._schutz() or {}
+        n = s.get('not_aus') if isinstance(s.get('not_aus'), dict) else {}
+        ni = s.get('nicht_im_not_aus')
+        return {'seit': n.get('seit'), 'von': n.get('von'), 'grund': n.get('grund'),
+                'nicht_im_not_aus': [x for x in ni if isinstance(x, str)] if isinstance(ni, list) else None}
+
+
+class NachPlan(SchutzEntity, BinarySensorEntity):
+    """SCHUTZ_V1: '<Name> nach Plan' -- an = scharf (der Motor stellt nach Plan), aus = Normalzustand; fehlt der Stellweg im Zustand: nicht verfuegbar."""
+
+    _attr_icon = 'mdi:calendar-check-outline'
+
+    def __init__(self, k: MotorKoordinator, name: str) -> None:
+        super().__init__(k, 'binary_sensor', 'nach_plan_' + name, '%s nach Plan' % SCHUTZ_NAMEN.get(name, name))
+        self._n = name
+
+    def _eintrag(self) -> dict[str, Any] | None:
+        sw = (self._schutz() or {}).get('stellwege')
+        e = sw.get(self._n) if isinstance(sw, dict) else None
+        return e if isinstance(e, dict) else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._eintrag() is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        w = (self._eintrag() or {}).get('scharf')
+        return w if isinstance(w, bool) else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        e = self._eintrag() or {}
+        ka = e.get('kanal') if isinstance(e.get('kanal'), dict) else {}
+        te = e.get('test') if isinstance(e.get('test'), dict) else {}
+        am = e.get('an_moeglich')
+        stt = (((self._schutz() or {}).get('selbsttest') or {}).get('stellwege') or {}).get(self._n)   # SELBSTTEST_GERAETE_V1 (e3212c, B5)
+        stt = stt if isinstance(stt, dict) else {}
+        sw = e.get('sperre_wirkt')   # SCHUTZ_V1 (Nachbesserung): false = Not-Aus/Abschalten erreicht diesen Akku nicht (Marke oder Freigabe fehlt)
+        return {'stellweg': self._n, 'seit': e.get('seit'), 'von': e.get('von'), 'grund': e.get('grund'),
+                'kanal_status': ka.get('status'), 'kanal_stand': ka.get('stand'), 'test_bis': te.get('gilt_bis'),
+                'an_moeglich': am if isinstance(am, bool) else None, 'an_grund': e.get('an_grund'),
+                'sperre_wirkt': sw if isinstance(sw, bool) else None, 'marker': e.get('marker'), 'freigabe': e.get('freigabe'),
+                'selbsttest_status': stt.get('status'), 'selbsttest_grund': stt.get('grund')}
+
+
+class MotorSchweigt(BinarySensorEntity):
+    """SCHUTZ_AUSSEN_V1 (e3212c, B4): an = der Motor schweigt mindestens AUSSEN_N_MIN Minuten (dann hat die Integration die Akkus mit HA-Stellgliedern
+    auf den Normalzustand gestellt). Bewusst KEIN CoordinatorEntity: er muss gerade dann einen Wert haben, wenn der Motor tot ist."""
+
+    _attr_has_entity_name = False
+    _attr_should_poll = False
+    _attr_icon = 'mdi:lan-disconnect'
+    _attr_translation_key = 'schweigt'   # die Seite erkennt ihn daran (keine Kachel)
+
+    def __init__(self, k: MotorKoordinator) -> None:
+        self._w = k.aussen
+        self._attr_unique_id = 'motor_schweigt'
+        self._attr_name = 'Motor schweigt'
+        self.entity_id = 'binary_sensor.energiesteuerung_motor_schweigt'
+
+    async def async_added_to_hass(self) -> None:
+        self._w.hoerer.append(self.async_write_ha_state)
+        self.async_on_remove(lambda: self._w.hoerer.remove(self.async_write_ha_state) if self.async_write_ha_state in self._w.hoerer else None)
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self._w.an)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self._w.attribute()

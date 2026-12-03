@@ -1,0 +1,211 @@
+# Schnittstelle Motor V1 (MOTOR_SCHNITTSTELLE_V1, 23./24.11.2026, Bauplan S1; Abschnitt 6 seit MOTOR_V3 29.11.2026, FUEHRT_V1;
+# Abschnitt 7 und Feld schutz seit MOTOR_V4 01.12.2026, SCHREIBWEG_V1; Abschnitte 8 und 9 seit MOTOR_V5 01.12.2026, e3212c;
+# Abschnitt 10 seit MOTOR_V6 01.12.2026, e3312d, WAECHTER_KANAL_V1)
+
+Der Motor ist EIN Prozess auf LXC 107 (`~/motor/motor.py --dienst`, systemd-Dienst `motor.service`). Er liest, plant spaeter und
+stellt spaeter; in S1 (Leselauf) startet er nichts und schreibt an kein Geraet und nicht an HA. Seit MOTOR_V3 (Betrieb `fuehrt`)
+startet er die Takte selbst statt cron (Abschnitt 6); an Geraete und HA schreibt er weiter nicht (`scharf` bleibt false).
+
+## 1 HTTP (lesen; schreiben nur die drei Pfade von Abschnitt 7)
+
+- Adresse: `http://<LXC 107>:8770` (Port aus `~/motor/motor.json` Schluessel `port`, Vorgabe 8770; Bind `0.0.0.0`).
+- Nur LAN: Absender muss loopback oder privat sein (RFC 1918, fd00::/8, fe80::/10), sonst **403** `{"fehler": "nur LAN"}`.
+- "Privat" heisst Python `ipaddress.is_private`/loopback/link-local: der geteilte Adressbereich nach RFC 6598 (Mesh, Headscale/Tailscale ohne SNAT) bekommt 403.
+- `GET` (und `HEAD`) auf die Pfade unten; `POST` nur auf die drei Pfade von Abschnitt 7 (jeder andere POST-Pfad **404**); alle anderen
+  Methoden **405**. Unbekannter Pfad **404** `{"fehler": "unbekannt: <pfad>"}`.
+- Antwort immer `application/json; charset=utf-8`, UTF-8, ein Objekt. Zeiten ISO 8601 mit Offset (Ortszeit des Motors),
+  Alter in Sekunden (Zahl). Jede Antwort traegt `schnittstelle: 1`, `version` (Fassung motor.py) und `um` (Zeit der Antwort).
+- Keine Zugangsdaten, keine Haushaltsdaten ausser Messwerten der Rollen (wie HA selbst).
+
+| Pfad | Inhalt |
+|---|---|
+| `/api/v1/gesund` | `{ok: true, um, version, schnittstelle}` -- 200, solange der Prozess antwortet (Lebenszeichen, sagt nichts ueber den Inhalt) |
+| `/api/v1/zustand` | siehe Abschnitt 2 |
+| `/api/v1/takte` | `{um, crontab: {md5, zeilen, gelesen_um, quelle}, takte: [Takt]}` |
+| `/api/v1/laeufe?n=N` | `{um, laeufe: [Lauf]}` -- die letzten N Urteile (Vorgabe 100, hoechstens 2000), juengstes zuletzt |
+| `/api/v1/alter` | `{um, je_takt: {id: {kurz, letzter_lauf_um, alter_s, quelle}}}` -- letzter belegter Lauf je Takt |
+| `/api/v1/mitschnitt` | `{um, aktiv, verbindung, reihen: [Reihe], tage, platz_b, grenze_b, aeltester_tag, fehler}` (ab S2a; vorher `aktiv: false`) |
+| `/api/v1/lernen` | Lernzustand (MOTOR_V5, Abschnitt 9) |
+| `/api/v1/waechter` | Waechter im Motor, Teil 1: Befunde je Regel und Vergleich mit dem YAML-Waechter (MOTOR_V6, Abschnitt 10) |
+
+## 2 Zustand (`/api/v1/zustand`, gleicher Inhalt in `~/motor/lauf/zustand.json`, jede Minute neu)
+
+```
+schnittstelle 1 . version "MOTOR_V1" . um . pid
+betrieb        "leselauf" | "fuehrt" ("fuehrt" nur mit motor.json "betrieb": "fuehrt" UND einer Crontab ohne Zeilen)
+scharf         false                 (nach jedem Start false; in S1 immer false)
+status         "OK" | "WARNUNG" | "FEHLER" (in zustand.json nach sauberem Stopp "GESTOPPT")
+grund          Klartext, ein Satz (bei OK: was er gerade tut)
+gestartet_um   . herzschlag_um (letzte Runde der Hauptschleife) . herzschlag_alter_s
+neustart       null | {um, grund: "nach Absturz" | "nach Stopp"}
+crontab        {md5, zeilen (Takte), gelesen_um, quelle: "crontab -l" | "motor/takte.txt"}
+leselauf       {tag, gleich, fehlt, extra, ohne_beleg, offen, quelle: "journal"|"syslog"|"dateien", fremde_starts (Starts von Befehlen, die nicht in dieser Crontab stehen; nur gezaehlt), abweichungen: [Lauf] (heute, hoechstens 20)}
+laeuft         true, solange der Prozess laeuft; false nach sauberem Stopp (Start danach: neustart 'nach Stopp', sonst 'nach Absturz')
+fehler         [{um, text}] (die letzten 20, aeltestes zuerst)
+mitschnitt     wie /api/v1/mitschnitt ohne um (ab S2a)
+schutz         (MOTOR_V4, SCHREIBWEG_V1) {not_aus, schluessel, stellwege, nicht_im_not_aus[, fehler]}:
+                 not_aus: null | {seit, von, grund} (Datei kaputt: seit/von null, grund "Not-Aus-Datei unlesbar" -- aktiv)
+                 schluessel: true, wenn ~/motor/.schluessel in der richtigen Form da ist (der Wert steht nirgends)
+                 stellwege: {name: {scharf, seit, von, grund, kanal: {status, stand, betrieb}, test: {bestanden_am, gilt_bis},
+                             an_moeglich, an_grund, marker, freigabe, sperre_wirkt}} -- die Stellwege des Katalogs mit Test (stellwege.<n>.test nicht leer),
+                             marker: ~/treiber/<name>/SCHARF_OK da; freigabe: die Freigabe des Managers da (hausakku ~/byd_manager/SCHARF_OK,
+                             d2 ~/ecoflow_ost_manager/SCHARF_OK, ladeziel ohne eigene: true); sperre_wirkt = marker (ohne Treiber-Marker liest
+                             der Manager den Plan ueber den alten Weg -- Not-Aus und "aus" erreichen ihn nicht; platte.py meldet das),
+                             kanal aus ~/treiber/<name>/kanal.json, test = der juengste bestandene Test des heutigen Stellers
+                 nicht_im_not_aus: die Stellwege der Absicht ohne Treiber (Katalog ohne Test; am Referenzstandort sg_ready, heizkurve) [BEREINIGT_V1]
+                 fehler: nur wenn basis/Katalog nicht lesbar ist (dann stellwege leer)
+                 selbsttest: (MOTOR_V5) {um, stellwege: {name: {status OK|UNBEKANNT|NICHT PRUEFBAR|NICHT EINGERICHTET, merkmale, grund}}} -- Abschnitt 8
+```
+
+Status: FEHLER = die Hauptschleife steht oder die Crontab ist unlesbar; WARNUNG = Abweichung heute (`fehlt` > 0 oder `extra` > 0),
+Neustart nach Absturz in der letzten Stunde (hat er dabei Stellwege aus gesetzt: grund "Motor nach Absturz neu gestartet (HH:MM) -- ..."),
+oder Mitschnitt ohne Verbindung > 10 min; sonst OK. `schutz` aendert status und grund nicht (die Anzeige liest schutz).
+**Motor tot** erkennt der Leser am fehlenden Antworten (Verbindung abgelehnt / Zeitablauf) bzw. an `herzschlag_alter_s` > 180.
+
+## 3 Takt (`takte[]`)
+
+`{id, plan, befehl, kurz, belege: [{art: "puls"|"log", pfad}], naechster_start}` -- `id` = die ersten 8 Zeichen der md5 von
+`plan + " " + befehl` (aendert sich die Zeile, ist es ein neuer Takt). `plan` = die fuenf Felder bzw. `@daily` usw. `kurz` = Anzeige
+(Skriptname und Schalter wie `--live`), nie Grundlage einer Entscheidung. `naechster_start` in `~/motor/lauf/takte.json` gilt zum Zeitpunkt des
+Schreibens (neu nur bei geaenderter Crontab); aktuell ueber `/api/v1/takte`. Zeitumstellung: cron holt im Fruehjahr nach bzw. laesst im
+Herbst aus -- an diesen zwei Tagen sind 'fehlt'/'extra' um 02:xx/03:xx erklaerbar (nicht nachgebaut).
+
+## 4 Lauf (`laeufe[]`, auch Zeile in `~/motor/lauf/leselauf/L_<JJJJMMTT>.jsonl`)
+
+`{t, id, kurz, wuerde: "starten", urteil, quelle, beleg_um}` mit `urteil`:
+- `gleich` -- der Motor haette um t gestartet, und cron hat um t gestartet (Beleg da)
+- `fehlt` -- der Motor haette gestartet, kein Beleg im Fenster
+- `extra` -- cron hat gestartet (Beleg), der Motor haette nicht (`wuerde: null`)
+- `ohne_beleg` -- fuer diesen Takt gibt es keine Quelle, die einen Start zeigt (z. B. Log, in das der Job nie schreibt)
+- `offen` -- Fenster noch nicht zu (nur in `/laeufe`, nie in der Datei)
+
+Die Quelle waehlt der Motor einmal: journal, sonst syslog-Datei -- je nur, wenn dort binnen 10 min ein Start dieser Crontab steht --, sonst Dateien (bis dahin kein Urteil). Quelle `journal`/`syslog`: die Zeile `CRON[..]: (root) CMD (<befehl>)` -- genau der Start. Quelle `puls`/`log`: die Datei wurde
+im Fenster [t, t + Fenster) geschrieben (das Ende des Laufs; ein stilles Log zaehlt nicht).
+
+## 5 Mitschnitt (S2a, Dateien)
+
+`~/motor/lauf/mitschnitt/<JJJJMMTT>/<entity_id>.jsonl` (heute, offen) bzw. `.jsonl.gz` (Vortage). Je Zeile ein Punkt
+`{"t": <epoch s, float>, "v": "<Zustand wie HA>", "u": "<Einheit>"|null}`, dazu `"i": 1` fuer den Stand beim (Wieder-)Verbinden
+(kein Ereignis in HA, Influx hat dort keinen Punkt). Ein Punkt je Aenderung in HA (Zustand ODER Attribut ODER force_update) --
+so schreibt auch die Influx-Anbindung von HA. Leser: `basis/reihen.py` (`punkte()`, `aggregiere()`), nie die Dateien direkt.
+
+`Reihe`: `{rolle, entity_id, takt: "1m"|"15m"|"1h", punkte_heute, letzter_wert, letzte_einheit, letzter_um, alter_s}`.
+
+## 6 Betrieb fuehrt (MOTOR_V3, FUEHRT_V1)
+
+- `~/motor/motor.json` `"betrieb": "fuehrt"`, `"takte_datei": "takte.txt"`: die Takt-Liste steht in `~/motor/takte.txt` (Format der
+  Crontab; beim Uebernehmen = die Crontab, Sicherung `~/motor/crontab_vor_<name>.txt`). Neue oder geaenderte Takte: diese Datei
+  (der Motor liest sie jede Minute, md5). Die Crontab bleibt ohne Zeilen (nur Kommentar).
+- Start wie cron: `/bin/sh -c <Befehl>` im Heimordner, Umgebung HOME, LOGNAME, SHELL=/bin/sh, PATH=/usr/bin:/bin, LANG/LC_* aus
+  `/etc/default/locale`, dazu Zeilen NAME=wert der Takt-Liste; `%` wie cron; Ausgabe verworfen; eigene Sitzung. Gestartet wird in der
+  Runde der Minute (etwa 2 s nach der vollen Minute). Zeitumstellung wie vixie-cron: Takte mit festen Minuten und Stunden laufen
+  je Wanduhr-Minute einmal (im Fruehjahr die uebersprungenen um 03:00), Takte mit * in Minute oder Stunde nach der echten Zeit.
+- Urteile (wie Abschnitt 4, Quelle `motor`): `gleich` = gestartet (`beleg_um` = Start); `fehlt` = nicht gestartet, Quelle
+  `motor: laeuft noch` (der Lauf davor laeuft noch), `motor: zu spaet` (Runde mehr als 120 s nach der Minute) oder
+  `motor: Start scheitert`. `extra` gibt es hier nicht.
+- Wechsel cron -> Motor: Minuten bis zum Leeren der Crontab gehoeren cron (Marke `~/motor/lauf/crontab_leer_um.txt` von
+  `--uebernehmen`; ohne Marke der Augenblick, in dem der Motor die leere Crontab sieht) -- sie urteilt der Motor wie im Leselauf.
+- Zwei Starter nie: hat die Crontab Zeilen, startet der Motor nichts und vergleicht wie im Leselauf (`betrieb` "leselauf", WARNUNG
+  "Crontab hat n Zeilen"); ist sie unlesbar, gilt der letzte gelesene Stand, nie gelesen = nichts starten (FEHLER).
+- Status zusaetzlich: WARNUNG, wenn ein Takt beim dritten Start in Folge noch laeuft (haengt?) oder heute ein Start zu spaet kam;
+  oder ein Start scheiterte; ausgelassene Starts allein warnen nicht. FEHLER, wenn die Takt-Liste unlesbar ist.
+- Zustand zusaetzlich `fuehrt`: `{takte_datei, crontab_zeilen, crontab_fehler, laufen, haengt: [kurz], zu_spaet_heute, gescheitert_heute,
+  gestartet_seit_start, rc_nicht_0: ["kurz rc n"]}` -- die Tageszahlen in `leselauf` kommen nach einem Neustart aus der Datei, ein
+  echter Start seit dem Neustart steht nur in `gestartet_seit_start`.
+- Stopp und Neustart des Motors: laufende Takte laufen zu Ende (systemd-Drop-in `/etc/systemd/system/motor.service.d/fuehrt.conf`:
+  KillMode=process, Restart=always, RestartSec=10, StartLimitIntervalSec=0); bis zum Neustart startet niemand neue.
+- Uebernehmen: `motor.py --uebernehmen <name>` (Crontab sichern -> Takt-Liste, Drop-in, Dienst neu, Crontab leeren in Sekunde 5..40,
+  warten bis der Motor fuehrt). Rueckweg: `crontab ~/motor/takte.txt` (die gueltige Liste; die Sicherung
+  `crontab_vor_<name>.txt` nur, wenn sie fehlt) -- der Motor sieht die Zeilen und startet ab der naechsten Minute nichts mehr; dann
+  motor.json "leselauf" (ein --zurueck).
+
+## 7 Schreibweg (SCHREIBWEG_V1, MOTOR_V4)
+
+Drei POST-Pfade, nur LAN (wie GET, sonst **403**). Jede Anfrage braucht den Kopf `X-Motor-Schluessel` mit dem Inhalt von `~/motor/.schluessel`
+(64 Hex-Zeichen; je Anfrage gelesen, verglichen mit `hmac.compare_digest`). Datei fehlt, unlesbar oder falsche Form: **503**
+`{"fehler": "kein Schluessel am Motor"}`; Kopf fehlt oder falsch: **401** `{"fehler": "Schluessel falsch"}` (ohne zu sagen, was falsch ist).
+`Content-Length` ist Pflicht (**411**), Body hoechstens 4096 Byte (**413**), ein JSON-Objekt (sonst **400**). `von` (Text, 1..60 Zeichen) ist
+Pflicht. Antworten tragen `schnittstelle`, `version`, `um`. HAOS haelt denselben Schluessel in `/config/energiesteuerung/.motor_schluessel`
+(angelegt von `werkzeug/schluessel_anlegen.py --anlegen`).
+
+| Pfad | Body | Wirkung |
+|---|---|---|
+| `/api/v1/not_aus` | `{"von": str}` | legt `~/motor/not_aus.json` an (liegt sie schon lesbar: `seit` und `von` bleiben); 200 `{ok: true, not_aus: {seit, von, grund}}` |
+| `/api/v1/not_aus_aufheben` | `{"von": str}` | entfernt sie; 200 `{ok: true, not_aus: null}` (auch wenn keine da war) |
+| `/api/v1/scharf` | `{"stellweg": name, "scharf": bool, "von": str}` | name muss ein Stellweg des Katalogs mit Test sein (sonst 400). `false` geht immer (Eintrag). `true` nur, wenn der Stellweg nicht in `nicht_scharf` des Standorts steht UND (ein bestandener Stellweg-Test des heutigen Stellers, mtime -300 s .. 30 Tage, liegt ODER der Eintrag ist die Sicherheitspause `Motor nach Absturz ...`) -- dann wird der Eintrag entfernt; sonst **409** `{ok: false, grund}` (Klartext). 200 `{ok: true, stellweg, scharf}` |
+
+Dateien (Eigentuemer motor.py; Leser basis/treiber.py SPERRE_V1 und platte.py; atomar, Modus 644, unter `~/motor/motor.lock`):
+- `~/motor/not_aus.json` `{"fassung": "NOT_AUS_V1", "seit": iso, "von": str}` -- liegt sie, ist Not-Aus aktiv; kaputt = aktiv; ein Symlink (auch ein
+  toter) gilt als kaputt (bei beiden Dateien).
+- Wirkung nur mit Treiber-Marker: liest ein Manager den Plan ohne `~/treiber/<name>/SCHARF_OK` (alter Weg), erreicht ihn die Sperre nicht
+  (`schutz.stellwege[n].sperre_wirkt` false; platte.py Befund sperre_wirkungslos).
+- `~/motor/scharf.json` `{"fassung": "SCHARF_V1", "stellwege": {name: {"scharf": false, "seit", "von", "grund"}}}` -- fehlt sie: alle scharf;
+  ein Stellweg, der fehlt oder `scharf: true` traegt: scharf; kaputt oder falsche Fassung: ALLE aus (ein POST /scharf schreibt sie dann neu, alle
+  Stellwege mit Test aus).
+- Wirkung: Not-Aus bzw. aus = der Manager stellt seinen Normalzustand (Hausakku frei, Ladeziel bleibt, Delta 2 speichern 800 W); die Absicht wird
+  angezeigt, nicht befolgt. Waermepumpe und Heizkurve (ohne Treiber) folgen weiter dem Plan.
+- Jede Aenderung eine Zeile in `~/motor/lauf/ereignisse.log`: `<iso> SCHUTZ: not_aus an|aus (von X)` bzw. `scharf <name> an|aus (von X)`.
+- Neustart nach Absturz (`neustart.grund` "nach Absturz"): jeder Stellweg mit Test, der scharf ist, wird aus mit grund
+  `Motor nach Absturz neu gestartet (HH:MM)`, von `Motor`; WARNUNG 1 h. Ein Admin schaltet ihn mit POST /scharf true wieder an (ohne neuen Test).
+  Sauberer Stopp und Start aendern nichts.
+
+## 8 Selbsttest gegen Schnittstellen-Brueche (SELBSTTEST_GERAETE_V1, MOTOR_V5)
+
+- Wann: 5 min nach dem Start und taeglich 03:17, in einem eigenen Faden (die Runde wartet nie); `motor.json "selbsttest_geraete": false` schaltet
+  ihn ab. Je Stellweg des Katalogs mit Test; der Weg kommt aus `stellwege.<n>.adapter` (nie aus dem Namen):
+  - adapter `d2`: Rollen d2.modus, d2.last_w, d2.ladegrenze (basis.anlage.ent). Merkmale: `integration` (Entity-Registry ueber den WebSocket von HA,
+    `platform`), `integration_version` (`manifest/get`), je Stellglied `<r>.entity` da|fehlt, `abgabe.einheit`, `ladegrenze.einheit`,
+    `modus.optionen` ("alle Woerter da" oder "fehlt: ..." -- die Woerter, die ecoflow_ost_manager.py schreibt: MODES, VERT_AUFTRAG, FAILSAFE).
+    Ein Stellglied `unavailable`/`unknown`: NICHT PRUEFBAR.
+  - adapter `hausakku` (Hausakku, Ladeziel), GEN24_FELDER_V1 (MOTOR_V7, e3312e): `gen24.felder.batteries`, `gen24.felder.timeofuse` -- die
+    Feldnamen-Menge (nie Werte) der zwei Schreib-Schnittstellen `/api/config/batteries` und `/api/config/timeofuse`, sortierte Liste, aus
+    `~/motor/lauf/gen24_felder.json`. Die Datei schreibt `gen24_config_poll.py` (V3, taeglich 06:20 unter `~/gen24.lock`, in seiner einen
+    Sitzung, nur GET); der Motor fragt den Gen24 dafuer nie. Format `{"fassung": "GEN24_FELDER_V1", "um": ISO mit Zone, "von", "pfade":
+    {"batteries"|"timeofuse": {"pfad", "http", "felder": [...]} | {"pfad", "http"?, "fehler"}}}`; Namen rekursiv mit Punkt, Liste `x[]` (Elemente
+    `x[].y`, vereinigt), leere Liste `x[leer]` (ihre Elementnamen zaehlen dann auf keiner Seite), Schluessel mit `_` nicht. Datei fehlt,
+    unlesbar, aelter als 26 h, Zeitstempel in der Zukunft, ein Teil mit Fehler oder ohne Felder: NICHT PRUEFBAR. Ein Name dazu oder weg:
+    UNBEKANNT, Grund `Selbsttest: gen24.felder.<teil> dazu: A, B; weg: C (unbekannt)` (hoechstens 160 Zeichen, der Rest gezaehlt).
+    Dazu nur mit Eintrag `motor.json "gen24_version": {"pfad": "/components/readable", "feld": "a.b.c"}` das Firmware-Feld `gen24.firmware`
+    (GET am Gen24 ohne Anmeldung, unter `~/gen24.lock`; ein kaputter Eintrag: NICHT PRUEFBAR; wer den Eintrag entfernt, lernt neu).
+    Gemessen 01.12.: unter `/components/readable` traegt der Wechselrichter keine Version -- am Referenzstandort kein Eintrag. `motor.py --gen24-felder
+    [PFAD]` zeigt dort Kandidaten fuer ein Firmware-Feld (lesend; hat mit der Feldnamen-Datei nichts zu tun).
+  - Steller evcc: nicht gebaut (NICHT PRUEFBAR).
+- `~/motor/staende.json` (STAENDE_V1) `{"fassung": "STAENDE_V1", "um", "stellwege": {name: {merkmal: wert}}}` -- angelegt mit `motor.py --staende-lernen`
+  (letzte Zeile `STAENDE OK (n von m gelernt)`, NICHT EINGERICHTETE Merkmale zaehlen nicht als Fehler). Ein Wert darf eine Namensliste sein
+  (GEN24_FELDER_V1); `schutz.selbsttest` zeigt sie als `"<n> Felder"`, `selbsttest.json` und staende.json tragen die ganze Liste.
+- UNBEKANNT (ein gelerntes Merkmal anders oder fehlt, oder eine Optionsliste ohne gebrauchtes Wort): der Stellweg geht in scharf.json aus, grund
+  `Selbsttest: <merkmal> <alt> -> <neu> (unbekannt)`, von `Motor` (nur, wenn er scharf ist), WARNUNG. Wieder an (POST /scharf true): nur mit einem
+  bestandenen Stellweg-Test, der juenger ist als das Abschalten; dann gelten die gemessenen Werte (staende.json, Zeile `SCHUTZ: staende <n>
+  uebernommen (...)`). NICHT PRUEFBAR (Netz, HA, Gen24, nicht gelernt) schaltet nie ab; dreimal in Folge WARNUNG mit Grund. NICHT EINGERICHTET
+  (eine Messung, die an diesem Standort nicht eingerichtet ist; seit GEN24_FELDER_V1 wirft das kein Adapter) ist still: kein Abschalten, keine WARNUNG.
+- Das letzte Ergebnis steht in `~/motor/lauf/selbsttest.json` und in `schutz.selbsttest`. platte.py nennt die Stellwege im Attribut `sperre.selbsttest`.
+
+## 9 Lernzustand (LERNZUSTAND_V1, MOTOR_V5)
+
+`GET /api/v1/lernen` -> `{schnittstelle, version, um, status OK|FEHLER, grund, lerner: [{name, status OK|LERNT|AUS|FEHLER, text, n, n_min, quelle,
+stand}], lauf}` aus `~/modell/parameter.json` (Feld parameter: status beginnt mit OK -> OK; "ZU WENIG: x gueltige Faelle (mind. y)" -> LERNT mit n=x,
+n_min=y; AUS -> AUS; sonst FEHLER) und `~/lernen/status.txt` (lauf = letzte Zeile). Liest nur; fehlt eine Datei: status FEHLER mit Grund.
+
+## 10 Waechter im Motor, Teil 1 (WAECHTER_KANAL_V1, MOTOR_V6; waechter.py WAECHTER_V1)
+
+- Wer rechnet: `~/motor/waechter.py --cron`, ein eigener Takt der Takt-Liste (`1-59/5`, eine Minute nach dem YAML-Takt; `timeout 240`; eigener
+  Prozess: ein Fehler dort stoert den Motor nicht). Er liest alle Zustaende (ein `GET /api/states`, Zugang wie die anderen Skripte ueber
+  `basis.zugang`/`basis.ha`, Zeitgrenze 20 s), rechnet die portierten Befund-Regeln des YAML-Waechters (systemcheck.yaml, Gruppe A) und
+  vergleicht sie mit dem Attribut `befunde` des Systemcheck-Sensors. Teil 1 meldet nichts und schreibt nichts an HA oder an Geraete.
+- Namen: Katalog-Schluessel ueber `basis.anlage` (Rollen, eigen, ableitung); was der Katalog nicht kennt, steht in der Standort-Tabelle
+  `~/motor/waechter_namen.json` (`fassung` WAECHTER_NAMEN_V1, `namen`, `listen`, `texte`; Standort-Datei, nie im Repository). Fehlt ein Name
+  oder eine Rolle: die Regel ist `nicht_pruefbar` mit Grund (nicht da, nie tot).
+- Datei `~/motor/lauf/waechter.json` (ASCII, atomar), `GET /api/v1/waechter` reicht sie durch:
+  `{schnittstelle, version, um` (des Motors)`, fassung "WAECHTER_V1", gerechnet_um, alter_s, erster_lauf, laeufe, meldet: false, ok, grund,
+  hinweise: [..], yaml: {lesbar, version, stand, alter_s, grund}, zustaende, dauer_s, zahlen: {regeln, befund, ohne_befund, nicht_pruefbar,
+  gleich, anders, anders_stehend, offen, nicht_portiert, yaml_befunde, yaml_ohne_regel, yaml_mehrdeutig}, regeln: {schluessel: {gruppe "A",
+  befund ja|nein|nicht_pruefbar, grund, texte: [..], yaml: [..], vergleich gleich|anders|offen, anders_folge}}, nicht_portiert: {schluessel:
+  {gruppe B|C, grund, yaml: [..]}}, yaml_ohne_regel: [..], yaml_mehrdeutig: [..]}`.
+  - `texte`/`yaml`: Klartext wie im Systemcheck-Sensor (Wortliste, mit Entity-Namen und Messwerten des Haushalts -- nur LAN, wie HA selbst).
+  - `vergleich`: gleich = dieselben Texte (Ziffern als #) wie das YAML; offen = nicht pruefbar oder YAML nicht lesbar (fehlt, `stand` aelter als
+    15 min); `anders_folge` = so viele Laeufe in Folge anders (aus der Vordatei); `anders_stehend` zaehlt Regeln mit Folge >= 2.
+  - `ok false`: HA nicht lesbar (Grund mit Fehlerart, ohne Adresse).
+- Antwort ohne brauchbare Datei: 200 mit `ok: false` und `grund` (noch kein Lauf / nicht lesbar / unbekannte Form / ohne Zeitstempel / ueber 2 MiB);
+  `gerechnet_um` aelter als 900 s: `ok: false`, `grund` "Waechter steht ...", `alter_s`, `gerechnet_um` (ohne Inhalt).
+- Nachlauf von ein: `waechter.py --nachlauf MIN` -> `NACHLAUF ANDERS a (stehend s) GLEICH g OFFEN o von n Regeln ...`, rc 0 erst nach MIN Minuten
+  Laufzeit, frischer Datei (<= 12 min), ok und `anders_stehend` 0.

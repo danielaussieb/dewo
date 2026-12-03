@@ -1,0 +1,29 @@
+# App "DEWO Energiesteuerung" (APP_V2, DEWO_V1; vorher APP_V1 Stufe 1). Kein `image`: das Geraet baut aus dem Dockerfile.
+# Konfigurationsordner nur lesend (Zweitpruefer e3312c SOLL-1): die App liest dort, sie schreibt nichts.
+name: "DEWO Energiesteuerung"
+version: "0.2.0"
+slug: "energiesteuerung"
+description: "Der Motor der Energiesteuerung als App: liest, zeigt den Plan, stellt in dieser Fassung nichts"
+url: "https://github.com/danielaussieb/dewo"
+arch:
+  - aarch64
+  - amd64
+stage: experimental
+startup: application
+boot: auto
+timeout: 60
+homeassistant_api: true
+discovery:
+  - energiesteuerung
+map:
+  - type: homeassistant_config
+    read_only: true
+backup_exclude:
+  - "*.wp_env"
+options:
+  pruefstandort: false
+schema:
+  pruefstandort: bool
+  lan_probe: "str?"
+# Watchdog nur als Angebot (Standard aus), siehe DOCS.md:
+# watchdog: "http://[HOST]:[PORT:8770]/api/v1/gesund"

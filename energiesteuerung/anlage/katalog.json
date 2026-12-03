@@ -1,0 +1,3026 @@
+{
+ "version": "ANLAGE_KATALOG_V32",
+ "hinweis": "BEREINIGT_V1 (01.12.2026): Texte ohne Ort und Person . E1 (OPTIMIEREN 4 Schritt 3): rolle = je Standort zuordnen (anlage.json), darf fehlen nur mit pflicht false; eigen = Regler und Ausgaben mit festem Namen; ableitung = heute HA-Vorlage, wandert mit E5 in den Rechner . E2 (V106): bausteine = Teile, die ein Standort haben kann oder nicht (anlage.json bausteine true/false); ihre Rollen sind dann Pflicht bzw. bleiben leer . V3 (byd v1.15, ROLLEN_BM_V1): die Rollen des byd-Managers; die evcc-Lesungen gehoeren zum Baustein auto . V4 (e0911h): Rollen von EcoFlow- und Deckel-Manager . V6 (w0911): Rollen des W\u00e4rmeplans (waermefelder.py) . V7 (Nacht 10.11., e1011a-g): Rollen von zeitreihe, modell, wp_laeufe, poll_guard, deckel_zeuge, kaelte_voraus, platte, gen24_*, zeitstrahl (takt nutzt vorhandene) . V8 (10.11., e1011k, E3 Stufe 1): auto.w in kW wie evcc liefert und alle Leser rechnen (byd x 1000, zeitstrahl, vt_03 kw) . V9 (10.11., e1011l, E3 Stufe 2 und OPTIMIEREN 4 (b)/(c)): ohne_wert (die Quelle liefert nur zeitweise: Wallbox ohne Ladung, die schlafende Delta 2, Wechselrichter-Zaehler nachts), bereich [min, max] und die fehlenden Einheiten aus der Messung 10.11.; Listen-Rollen (liste: true) fuer die PV-Zaehler und die Prognose je Dach; adressen (Geraete-Basis-URL je Standort) und ziele (Vorgabe netz_fuer_wp nie); wp.bilanz_rest_kwh entfaellt, regler.byd_ladefaktor traegt entfaellt (Div. 350: beide Helfer gibt es in HA nicht mehr, den Ladefaktor fragen byd und Verteiler noch) . V10 (10.11., e1011p, E3 Stufe 3): klasse {device_class, state_class} und woerter [Begriff, ...] je Rolle -- nur Hinweise fuer die Reihenfolge im Zuordnungs-Vorschlag (basis.anlage.vorschlag), nie Filter, nie Zuordnung; klasse nach der Groesse, wie HA sie vorsieht (auch wo die Entity des Referenzstandorts sie nicht traegt); woerter nur aus dem Text der Rolle, deutsch und englisch, ohne Marke, Ort, Geraetekennung und ohne den Wortlaut einer Integration . V11 (10.11., e1011q): regler.byd_ladefaktor entfaellt ganz (Div. 350 zu: byd v1.18 rechnet mit der Konstante 1,3, der Verteiler V109 fragt ihn nicht mehr) . V12 (10.11., e1011r, E3 Stufe 4): teile {name: {text}} und je Rolle teil -- die Rollen, die ihrem Text nach am selben Anlagenteil gemessen werden (Hausakku, Heizkreis, W\u00e4rmepumpe ...); ein Teil ist eine Frage an den Menschen (welches Ger\u00e4t ist das?), die Antwort kann ein Ger\u00e4t sein oder mehrere; eine Rolle ohne teil ist ihr eigener. Gruppiert nach dem Wortlaut der Rolle, nie danach, wie die Integrationen eines Standorts ihre Ger\u00e4te schneiden (basis.anlage.vorschlag_geraete sortiert die Ger\u00e4te eines Teils erst nach Tatsachen -- wie viele Rollen des Teils ein Ger\u00e4t f\u00fcllen kann --, dann nach den W\u00f6rtern; gemessen am Referenzstandort tragen bei Teilen mit wenigen Rollen die W\u00f6rter die Reihenfolge) . V13 (11.11., Block U1): arten {name: {text, kern, felder: {feld: {einheit, text[, liste][, stellt]}}}} -- ein Standort ist eine Liste von Dingen, jedes Ding hat eine Art; die f\u00fcnf Arten des Kerns (quelle, stromspeicher, waermespeicher, waermeerzeuger, verbraucher) und umgebung (keine Art des Kerns: Messwerte um die Anlage herum). Je Rolle art, platz und feld: was sie misst (feld) an welcher Art von Ding, geschnitten nach dem Wortlaut der Rolle, nie nach dem Ger\u00e4t, das sie an einem Standort liefert. plaetze {name: {art, text}} -- die festen Pl\u00e4tze des heutigen Rechners: seine Schl\u00fcssel (akku.soc, d2.soc, hk.pumpe) fragen je genau ein Ding; ein Ding am Standort (anlage.json dinge) nennt seinen Platz, daraus bildet basis.anlage die Zuordnung. Die Pl\u00e4tze tragen noch den Zuschnitt des ersten Standorts (zwei Heizkreise mit den Feldern ihres Reglers am Platz haus: kurve_a_c, kurve_b_c, schieber, schieber_stellwert, vorlauf_max_c; nennheizlast_w nur am nebengebaeude; f\u00fcnf benannte Ger\u00e4te; der Platz pv_zusatzakku; lade_kw neben lade_w; laden_aus_hausakku_ab) und fallen je Block weg, sobald der Kern die Liste einer Art liest (U3 Verbraucher, U4 Stromspeicher, U5 W\u00e4rme). Pflicht gilt je Ding: eine Pflicht-Rolle fehlt nur, wenn der Standort ein Ding an ihrem Platz hat. stellt: true = die Rolle ist ein Stellweg (Domain switch/number/select) . V15 (13.11., e2111a, Block U8c-1): pv.ac_w (Listen-Rolle, AC-Leistung je Wechselrichter-Ausgang) und wp.el_w (Listen-Rolle, elektrische Leistung der W\u00e4rmepumpe je Phase) f\u00fcr die Knotenbilanz der Grundlast im Rechner (grundlast.py); aus.grundlast = ihr Sensor . V16 (14.11., e2211b, Block N2): aus.hausverbrauch_bus und aus.wp_aufnahme = die zwei weiteren Sensoren von grundlast.py V2 (aus denselben Rollen; die Vorlagen haus.ac_bus_w und wp.aufnahme_w bleiben, bis ein Leser umgeschaltet wird) . V17 (17.11.2026, Nacht 8 N2 \"Messen und Stellen getrennt\", Nutzer 13.11. 20:10): adapter = die Stellwege eines Platzes {name: {text, platz[, baustein]}}; je Rolle adapter = der Stellweg, dem sie dient (Stellglied oder nur fuer ihn gemessen); ohne adapter misst die Rolle universell. Ein Baustein (auto, d2) nennt weiter alles, was sein Stellweg braucht (auch die Messwerte); ist er aus, duerfen die Messwerte des Platzes zugeordnet bleiben (ANLAGE_V10: \"aus, trotzdem zugeordnet\" nur fuer Rollen mit adapter) -- ein Zusatzakku oder ein Auto, das nur gemessen wird, ist ein gueltiger Standort (der Verteiler rechnet ihn mit Groesse null). heizkurve, heizkurve_ng und sg_ready haben keinen Baustein: ohne sie rechnet der Verteiler heute nicht (gemessen 13.11.), die Einrichtung fragt sie nicht ab, sondern zeigt sie auf der Seite Steuerung. . V19 (20.11.2026, Tag 11 T1): Stellweg und Baustein hausakku -- der Hausakku wird am Wechselrichter gestellt (Lade- und Entladefenster, Grenzen), ohne Rolle in HA; der Baustein haengt am Platz des Stellwegs. Ist er aus, wird der Hausakku nur gemessen: byd_manager und deckel_manager enden mit AUS, nichts wird geschrieben. Ein Stellweg ohne Rolle ist keine Faehigkeit des Baums, ihn traegt die Frage adapter.hausakku (Vorbelegung offen). . V20 (21.11.2026, EW1 T1, Plan \"ein Weg\"): aus.absicht = der eigene Sensor der Absicht (Verteiler V124 ABSICHT_V1: je Stellweg eine Reihe je Viertel mit Wort, Zusaetzen, ab/bis, Grund); die Attribute von sensor.verteiler bleiben, kein Leser in V124. . V21 (22.11.2026, EW2 T1, Plan \"ein Weg\", STELLER_V1): stellwege = je Stellweg, wer stellen kann (steller: eigen = der eigene Treiber dieser Steuerung, evcc, ha_profil = eine Entity oder ein Dienst in Home Assistant, niemand = nur Empfehlung), die Vorgabe, wenn der Standort nichts sagt und der Stellweg hier laeuft (vorgabe; sonst niemand), der Normalzustand ohne frische Absicht (normal: wort, zusatz, text; Woerter ausserhalb der Absicht V124: normal = das Geraet bzw. die Steuerung am Standort regelt selbst, unveraendert = nichts schreiben) und die Schutzregeln des Treibers (schutz: name, text). Namen = die Stellwege aus adapter, dazu ladeziel (am Baustein hausakku). Wer an einem Standort stellt, sagt anlage.json stellwege {name: steller} (der Referenzstandort traegt keinen Eintrag, der Stand ergibt sich); basis.anlage.stellweg(name) gibt beides zusammen. Kein Leser in den Managern: sie fragen weiter den Baustein. . V22 (23.11.2026, EW3 T1 Preis ohne Tibber): plaetze.netz.kennwerte = die Angaben, die ein Standort am Ding am Platz netz machen darf {name: {einheit, bereich, text, anzeige}} -- bezug_ct_kwh (fester Tarif, 5..200 ct/kWh), einspeisung_ct_kwh (0..50 ct/kWh, gilt nur ohne den Helfer regler.einspeiseverguetung), grundlast_w und jahresverbrauch_kwh (Startprofil der 48-h-Reihe, KALTSTART_ZR_V1); basis.anlage ANLAGE_V15 prueft Name, Zahl und Bereich an jedem Platz mit dieser Liste (ohne Liste bleiben Kennwerte frei). preis.tibber traegt ersatz_kennwert bezug_ct_kwh: die Pflicht-Rolle fehlt nur, wenn auch der feste Tarif fehlt (Verteiler V125 PREIS_FEST_V1 und zeitreihe.py PREIS_FEST_ZR_V1 rechnen ohne Tibber mit ihm). . V23 (24.11.2026, EW4 T1 Ziel am Standort): ziele.netz_fuer_wp traegt den zweiten Wert grundbedarf (die Waermepumpe regelt ihren Grundbedarf selbst und darf dafuer Netz nehmen; nur die Anhebung kommt aus dem Ueberschuss; Vorgabe bleibt nie) und werte_anzeige {wert: Klartext} -- die Einrichtung zeigt die Werte einer Ziel-Frage als Klartext (Integration INTEGRATION_V12). Verteiler V127 ZIEL_GRUNDBEDARF_V1: mit grundbedarf traegt die Absicht am Waermeerzeuger normal statt gesperrt, der Plan rechnet noch wie nie. stellwege.sg_ready.normal.text nennt beide Ziele (Wort normal unveraendert). . V24 (27.11.2026, EW4 T2 Paar ohne Puffer): plaetze.waermepumpe, plaetze.haus und plaetze.warmwasser tragen kennwerte wie netz -- cop, aufnahme_kw, min_lauf_min, min_pause_min (W\u00e4rmepumpe), verlust_kw_k und raum_max_c (Haus), ww_max_c (Warmwasser), je mit einheit, bereich, text, anzeige; fuehrung und speicher sind Wort-Kennwerte (wort: true statt bereich, basis.anlage ANLAGE_V16 prueft einen Text). Verteiler V128 DIREKT_PAAR_V1 liest sie (der Bereich steht nur hier), waermefelder.py liest verlust_kw_k wie bisher. . V25 (28.11.2026, Buendel e0312c Prognose-Summen zu Ende): ersatz_eintrag = ein anderer Eintrag des Katalogs, der eine Pflicht-Rolle ersetzt (Muster ersatz_kennwert): sie fehlt nur, wenn auch er fehlt -- pv.prognose_heute_kwh: die Liste je Dach pv.prognose_heute_daecher_kwh (zugeordnet, nicht leer); pv.prognose_rest_kwh: die Stundenprognose aus.zeitreihe_plan_48h (Attribut pv_w, eigener Eintrag, immer da; Verteiler V129 PROGNOSE_REST_V1 rechnet den Rest daraus). pflicht_mit_platz = die Pflicht gilt nur mit einem Ding auch an diesem Platz -- wp.puffer_c: puffer (ohne Puffer liest V128 sie nicht). basis.anlage ANLAGE_V17. V26 (16.11.2026, Buendel e0412a): plaetze.hausakku.kennwerte floor_pct (%, 5..50) = die Untergrenze des Hausakkus, wenn die Floor-Vorlage akku.floor_effektiv am Standort fehlt (ohne_vorlage): zeitreihe.py, Verteiler und byd_manager rechnen damit, ohne Kennwert 15 % (basis.anlage ANLAGE_V18 floor_ohne_vorlage); am Ding des Hausakkus ist nur dieser Kennwert erlaubt. aus.absicht: anzeige ohne Fachwort. . V27 (20.11.2026, Buendel e0112e, U8c-2 Umschalten): haus.grundlast_kw zeigt auf den eigenen Rechner sensor.grundlast_rechner (grundlast.py, Gruppe eigen; vorher eine HA-Vorlage der Gruppe ableitung) -- alle Leser (zeitreihe, Verteiler, modell, lernen, takt) folgen dem Schluessel; aus.grundlast entfaellt (zwei Schluessel duerfen nicht dieselbe Entity tragen). . V28 (20.11.2026, Buendel e0712d, Div. 352 Entscheidung 4): regler.d2_reserve_pct = input_number.ecoflow_ost_reserve_pct (HAOS-Paket ecoflow_ost.yaml, 10..60 %, Vorgabe 30): die Reserve des Zusatzakkus in % der Anzeige -- darunter liefert der Plan nur, wenn ein Viertel der Prognose seiner eigenen PV ihn bis zum naechsten Abend wieder darueber bringt (Verteiler V132 D2_PERSPEKTIVE_V1); unlesbar oder ausserhalb 10..60 gilt 30 mit Grund. . V29 (24.11.2026, S4 Teil A1 NICHT_SCHARF_V1): stellwege.<name>.test = die Steller, f\u00fcr die es einen Stellweg-Test gibt (werkzeug/stellweg_test.py); ohne bestandenen Test oder ohne Test wird ein Stellweg als nicht scharf \u00fcbernommen (anlage.json nicht_scharf {stellweg: Grund}: geplant und angezeigt, niemand schreibt) . V31 (01.12.2026, WW_OBEN_V1): ww.oben_c = der obere Fuehler des Warmwasserspeichers (Feld oben_c der Art waermespeicher, nicht Pflicht); am Referenzstandort der ISG-Fuehler wie im alten Bild (der Fuehler am Holzkessel ww.eta_c ist seit Juli tot und bleibt fuer den Waermeplan) . V32 (01.12.2026, Buendel e3312a, GEN24_ADRESSE_V1): adressen.gen24 = die Basis-URL des Wechselrichters Fronius Gen24 (nicht Pflicht); basis.gen24 nimmt GEN24_HOST aus der Umgebung, sonst diese Adresse, sonst scheitert es laut -- keine Adresse im Code",
+ "eintraege": {
+  "akku.deckel_effektiv": {
+   "gruppe": "ableitung",
+   "eid": "sensor.batterie_deckel_effektiv",
+   "text": "Akku-Obergrenze (Ladeziel), wirksam"
+  },
+  "akku.entlade_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Hausakku, Entladeleistung (Wechselrichter)",
+   "bereich": [
+    -50,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "entlad|discharg",
+    "akku|batter|hausakku"
+   ],
+   "teil": "hausakku",
+   "art": "stromspeicher",
+   "platz": "hausakku",
+   "feld": "entlade_w"
+  },
+  "akku.floor_effektiv": {
+   "gruppe": "ableitung",
+   "eid": "sensor.batterie_floor_effektiv",
+   "text": "Akku-Untergrenze, wirksam"
+  },
+  "akku.floor_wp": {
+   "gruppe": "ableitung",
+   "eid": "sensor.batterie_floor_wp",
+   "text": "Akku-Untergrenze f\u00fcr die WP"
+  },
+  "akku.lade_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Hausakku, Ladeleistung (Wechselrichter)",
+   "bereich": [
+    -50,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "lade|charg",
+    "akku|batter|hausakku"
+   ],
+   "teil": "hausakku",
+   "art": "stromspeicher",
+   "platz": "hausakku",
+   "feld": "lade_w"
+  },
+  "akku.soc": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "%",
+   "pflicht": true,
+   "text": "Hausakku, Ladezustand",
+   "bereich": [
+    0,
+    100
+   ],
+   "klasse": {
+    "device_class": "battery"
+   },
+   "woerter": [
+    "ladezustand|soc|state of charge",
+    "akku|batter|hausakku"
+   ],
+   "teil": "hausakku",
+   "art": "stromspeicher",
+   "platz": "hausakku",
+   "feld": "soc"
+  },
+  "akku.w_evcc": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Hausakku, Leistung laut Wallbox-Steuerung (> 0 entl\u00e4dt)",
+   "baustein": "auto",
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "akku|batter|hausakku",
+    "leistung|power"
+   ],
+   "teil": "wallbox",
+   "art": "stromspeicher",
+   "platz": "auto",
+   "feld": "hausakku_w",
+   "adapter": "auto",
+   "anzeige": "Wallbox: Leistung des Hausakkus laut Wallbox-Steuerung (> 0 entl\u00e4dt)"
+  },
+  "aus.absicht": {
+   "gruppe": "eigen",
+   "eid": "sensor.verteiler_absicht",
+   "text": "eigene Ausgabe (Verteiler V124 ABSICHT_V1): die Absicht je Stellweg",
+   "anzeige": "Was die Steuerung je Ger\u00e4t als N\u00e4chstes vorhat"
+  },
+  "aus.byd_manager_modus": {
+   "gruppe": "eigen",
+   "eid": "sensor.byd_manager_modus",
+   "text": "eigene Ausgabe"
+  },
+  "aus.deckel_pausen_heute": {
+   "gruppe": "eigen",
+   "eid": "input_number.deckel_pausen_heute",
+   "text": "eigene Ausgabe (Zeuge des Deckels, Z\u00e4hler)"
+  },
+  "aus.deckel_rc1_heute": {
+   "gruppe": "eigen",
+   "eid": "input_number.deckel_rc1_heute",
+   "text": "eigene Ausgabe (Zeuge des Deckels, Z\u00e4hler)"
+  },
+  "aus.deckel_rc2_heute": {
+   "gruppe": "eigen",
+   "eid": "input_number.deckel_rc2_heute",
+   "text": "eigene Ausgabe (Zeuge des Deckels, Z\u00e4hler)"
+  },
+  "aus.deckel_zeuge": {
+   "gruppe": "eigen",
+   "eid": "input_text.deckel_zeuge",
+   "text": "eigene Ausgabe (Zeuge des Deckels, Text)"
+  },
+  "aus.ecoflow_empfehlung": {
+   "gruppe": "eigen",
+   "eid": "sensor.ecoflow_ost_empfehlung",
+   "text": "eigene Ausgabe"
+  },
+  "aus.hausverbrauch_bus": {
+   "gruppe": "eigen",
+   "eid": "sensor.grundlast_hausverbrauch_bus",
+   "text": "eigene Ausgabe (grundlast.py V2): Hausverbrauch am AC-Bus aus den Rollen (Netz + Wechselrichter-Ausg\u00e4nge, nie unter 0)",
+   "anzeige": "Hausverbrauch am Wechselrichter-Ausgang, von der Steuerung berechnet"
+  },
+  "aus.kaelte_voraus": {
+   "gruppe": "eigen",
+   "eid": "sensor.kaelte_voraus",
+   "text": "eigene Ausgabe"
+  },
+  "aus.modell": {
+   "gruppe": "eigen",
+   "eid": "sensor.modell",
+   "text": "eigene Ausgabe"
+  },
+  "aus.platte_frei": {
+   "gruppe": "eigen",
+   "eid": "sensor.lxc107_platte_frei",
+   "text": "eigene Ausgabe"
+  },
+  "aus.verteiler": {
+   "gruppe": "eigen",
+   "eid": "sensor.verteiler",
+   "text": "eigene Ausgabe"
+  },
+  "aus.verteiler_woche": {
+   "gruppe": "eigen",
+   "eid": "sensor.verteiler_woche",
+   "text": "eigene Ausgabe"
+  },
+  "aus.waermeplan_48h": {
+   "gruppe": "eigen",
+   "eid": "sensor.waermefelder_b2_5_schatten_waermeplan_48h",
+   "text": "eigene Ausgabe"
+  },
+  "aus.wp_aufnahme": {
+   "gruppe": "eigen",
+   "eid": "sensor.grundlast_wp_aufnahme",
+   "text": "eigene Ausgabe (grundlast.py V2): W\u00e4rmepumpe, Stromaufnahme aus den Rollen (Summe der Betr\u00e4ge der Phasen; ohne Messung bei Verdichter aus 0, an ohne Zahl)",
+   "anzeige": "W\u00e4rmepumpe, Stromaufnahme, von der Steuerung berechnet"
+  },
+  "aus.wp_letzter_lauf": {
+   "gruppe": "eigen",
+   "eid": "sensor.wp_letzter_lauf",
+   "text": "eigene Ausgabe"
+  },
+  "aus.zeitreihe_plan_48h": {
+   "gruppe": "eigen",
+   "eid": "sensor.zeitreihe_stunden_kern_zeitreihe_plan_48h",
+   "text": "eigene Ausgabe"
+  },
+  "aus.zeitstrahl": {
+   "gruppe": "eigen",
+   "eid": "sensor.zeitstrahl",
+   "text": "eigene Ausgabe"
+  },
+  "aussen.ehrlich_c": {
+   "gruppe": "ableitung",
+   "eid": "sensor.wp_aussentemperatur_ehrlich",
+   "text": "Au\u00dfentemperatur, gepr\u00fcft (Holzkessel, sonst W\u00e4rmepumpe)"
+  },
+  "aussen.kessel_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Au\u00dfentemperatur am F\u00fchler des Holzkessels",
+   "bereich": [
+    -45,
+    60
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "au\u00dfen|outside|outdoor|ambient"
+   ],
+   "teil": "holzkessel",
+   "art": "umgebung",
+   "platz": "aussen",
+   "feld": "c"
+  },
+  "aussen.mittel_24h_c": {
+   "gruppe": "ableitung",
+   "eid": "sensor.aussentemperatur_mittelwert_24h",
+   "text": "Au\u00dfentemperatur, Mittel der letzten 24 h (Statistik in HA)"
+  },
+  "auto.laedt": {
+   "gruppe": "rolle",
+   "domain": [
+    "binary_sensor"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "Auto l\u00e4dt",
+   "baustein": "auto",
+   "woerter": [
+    "l\u00e4dt|laden|ladevorgang|charging",
+    "auto|fahrzeug|wallbox|car|vehicle"
+   ],
+   "teil": "wallbox",
+   "art": "stromspeicher",
+   "platz": "auto",
+   "feld": "laedt"
+  },
+  "auto.modus": {
+   "gruppe": "rolle",
+   "domain": [
+    "select"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "Auto, Lademodus",
+   "baustein": "auto",
+   "woerter": [
+    "modus|mode|lademodus",
+    "auto|fahrzeug|wallbox|car|vehicle|lade|charg"
+   ],
+   "teil": "wallbox",
+   "art": "stromspeicher",
+   "platz": "auto",
+   "feld": "betriebsart",
+   "adapter": "auto",
+   "anzeige": "Wallbox: Lademodus"
+  },
+  "auto.puffer_soc": {
+   "gruppe": "rolle",
+   "domain": [
+    "select"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "Auto: ab welchem Hausakku-Stand das Auto aus dem Akku laden darf (evcc bufferSoc)",
+   "baustein": "auto",
+   "woerter": [
+    "puffer|buffer",
+    "soc|akku|batter|hausakku"
+   ],
+   "teil": "wallbox",
+   "art": "stromspeicher",
+   "platz": "auto",
+   "feld": "laden_aus_hausakku_ab",
+   "adapter": "auto",
+   "anzeige": "Wallbox: ab welchem Hausakku-Stand das Auto aus dem Akku laden darf"
+  },
+  "auto.rest_dauer": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "s",
+   "pflicht": false,
+   "text": "Auto, Restdauer der Ladung",
+   "baustein": "auto",
+   "ohne_wert": true,
+   "klasse": {
+    "device_class": "duration"
+   },
+   "woerter": [
+    "rest|remaining|verbleibend",
+    "lade|charg"
+   ],
+   "teil": "wallbox",
+   "art": "stromspeicher",
+   "platz": "auto",
+   "feld": "rest_dauer"
+  },
+  "auto.rest_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": false,
+   "text": "Auto, Restenergie der Ladung",
+   "baustein": "auto",
+   "ohne_wert": true,
+   "klasse": {
+    "device_class": "energy"
+   },
+   "woerter": [
+    "rest|remaining|verbleibend",
+    "lade|charg"
+   ],
+   "teil": "wallbox",
+   "art": "stromspeicher",
+   "platz": "auto",
+   "feld": "rest_kwh"
+  },
+  "auto.verbunden": {
+   "gruppe": "rolle",
+   "domain": [
+    "binary_sensor"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "Auto angesteckt",
+   "baustein": "auto",
+   "woerter": [
+    "verbunden|angesteckt|connected|plugged"
+   ],
+   "teil": "wallbox",
+   "art": "stromspeicher",
+   "platz": "auto",
+   "feld": "verbunden"
+  },
+  "auto.w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kW",
+   "pflicht": false,
+   "text": "Auto, Ladeleistung",
+   "baustein": "auto",
+   "bereich": [
+    -0.05,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "lade|charg"
+   ],
+   "teil": "wallbox",
+   "art": "stromspeicher",
+   "platz": "auto",
+   "feld": "lade_kw"
+  },
+  "bad.ueberschuss_frei_mittel_w": {
+   "gruppe": "ableitung",
+   "eid": "sensor.bad_ueberschuss_frei_mittel",
+   "text": "PV-\u00dcberschuss frei, gegl\u00e4ttet (Statistik in HA, Paket bad_hk)"
+  },
+  "d2.batterie_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Zusatzakku, Leistung der Batterie (> 0 gibt ab, < 0 l\u00e4dt)",
+   "baustein": "d2",
+   "ohne_wert": true,
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "akku|batter",
+    "eingang|lade|charg"
+   ],
+   "teil": "zusatzakku",
+   "art": "stromspeicher",
+   "platz": "zusatzakku",
+   "feld": "netto_w"
+  },
+  "d2.ladegrenze": {
+   "gruppe": "rolle",
+   "domain": [
+    "number"
+   ],
+   "einheit": "%",
+   "pflicht": false,
+   "text": "Zusatzakku, obere Ladegrenze",
+   "baustein": "d2",
+   "ohne_wert": true,
+   "bereich": [
+    0,
+    100
+   ],
+   "woerter": [
+    "ladegrenze|obergrenze|ladeziel|charge limit"
+   ],
+   "teil": "zusatzakku",
+   "art": "stromspeicher",
+   "platz": "zusatzakku",
+   "feld": "ladegrenze",
+   "adapter": "d2",
+   "anzeige": "Zusatzakku: obere Ladegrenze"
+  },
+  "d2.last_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "number"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Zusatzakku, Ausgangsleistung",
+   "baustein": "d2",
+   "ohne_wert": true,
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "ausgang|output"
+   ],
+   "teil": "zusatzakku",
+   "art": "stromspeicher",
+   "platz": "zusatzakku",
+   "feld": "abgabe_w",
+   "adapter": "d2",
+   "anzeige": "Zusatzakku: Ausgangsleistung"
+  },
+  "d2.min_pct": {
+   "gruppe": "rolle",
+   "domain": [
+    "number"
+   ],
+   "einheit": "%",
+   "pflicht": false,
+   "text": "Zusatzakku, untere Entladegrenze",
+   "baustein": "d2",
+   "ohne_wert": true,
+   "bereich": [
+    0,
+    100
+   ],
+   "woerter": [
+    "entladegrenze|untergrenze|discharge limit|reserve"
+   ],
+   "teil": "zusatzakku",
+   "art": "stromspeicher",
+   "platz": "zusatzakku",
+   "feld": "entladegrenze",
+   "adapter": "d2",
+   "anzeige": "Zusatzakku: untere Entladegrenze"
+  },
+  "d2.modus": {
+   "gruppe": "rolle",
+   "domain": [
+    "select"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "Zusatzakku, Betriebsart",
+   "baustein": "d2",
+   "ohne_wert": true,
+   "woerter": [
+    "betriebsart|modus|mode"
+   ],
+   "teil": "zusatzakku",
+   "art": "stromspeicher",
+   "platz": "zusatzakku",
+   "feld": "betriebsart",
+   "adapter": "d2",
+   "anzeige": "Zusatzakku: Betriebsart"
+  },
+  "d2.pv_morgen_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": false,
+   "text": "Zusatzakku-PV, Prognose morgen",
+   "baustein": "d2",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "energy"
+   },
+   "woerter": [
+    "prognose|forecast|vorhersage",
+    "morgen|tomorrow"
+   ],
+   "teil": "zusatzakku_prognose",
+   "art": "quelle",
+   "platz": "pv_zusatzakku",
+   "feld": "prognose_morgen_kwh"
+  },
+  "d2.pv_rest_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": false,
+   "text": "Zusatzakku-PV, Prognose heute Rest",
+   "baustein": "d2",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "energy"
+   },
+   "woerter": [
+    "prognose|forecast|vorhersage",
+    "rest|remaining|verbleibend"
+   ],
+   "teil": "zusatzakku_prognose",
+   "art": "quelle",
+   "platz": "pv_zusatzakku",
+   "feld": "prognose_rest_kwh"
+  },
+  "d2.pv_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Zusatzakku-PV, Leistung jetzt",
+   "baustein": "d2",
+   "ohne_wert": true,
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "zusatzakku|pv",
+    "leistung"
+   ],
+   "teil": "zusatzakku_prognose",
+   "art": "quelle",
+   "platz": "pv_zusatzakku",
+   "feld": "w"
+  },
+  "d2.pv_heute_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": false,
+   "text": "Zusatzakku-PV, Erzeugung heute",
+   "baustein": "d2",
+   "ohne_wert": true,
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "energy"
+   },
+   "woerter": [
+    "zusatzakku|pv",
+    "erzeugung",
+    "heute"
+   ],
+   "teil": "zusatzakku_prognose",
+   "art": "quelle",
+   "platz": "pv_zusatzakku",
+   "feld": "heute_kwh"
+  },
+  "d2.soc": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "%",
+   "pflicht": false,
+   "text": "Zusatzakku, Ladezustand",
+   "baustein": "d2",
+   "ohne_wert": true,
+   "bereich": [
+    0,
+    100
+   ],
+   "klasse": {
+    "device_class": "battery"
+   },
+   "woerter": [
+    "ladezustand|soc|state of charge",
+    "akku|batter"
+   ],
+   "teil": "zusatzakku",
+   "art": "stromspeicher",
+   "platz": "zusatzakku",
+   "feld": "soc"
+  },
+  "d2.status": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "Zusatzakku, erreichbar (online/offline)",
+   "baustein": "d2",
+   "ohne_wert": true,
+   "woerter": [
+    "status|zustand|erreichbar|online"
+   ],
+   "teil": "zusatzakku",
+   "art": "stromspeicher",
+   "platz": "zusatzakku",
+   "feld": "erreichbar",
+   "adapter": "d2",
+   "anzeige": "Zusatzakku: erreichbar (online/offline)"
+  },
+  "geraet.geschirrspueler_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Geschirrsp\u00fcler, Leistung (Zwischenstecker)",
+   "bereich": [
+    -50,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "geschirrsp\u00fcler|sp\u00fclmaschine|dishwasher"
+   ],
+   "art": "verbraucher",
+   "platz": "geschirrspueler",
+   "feld": "w"
+  },
+  "geraet.regenwasserpumpe_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Regenwasserpumpe, Leistung (Zwischenstecker)",
+   "bereich": [
+    -50,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "regenwasser|zisterne|rainwater|cistern"
+   ],
+   "art": "verbraucher",
+   "platz": "regenwasserpumpe",
+   "feld": "w"
+  },
+  "geraet.trockner_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Trockner, Leistung (Zwischenstecker)",
+   "bereich": [
+    -50,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "trockner|w\u00e4schetrockner|dryer|tumble"
+   ],
+   "art": "verbraucher",
+   "platz": "trockner",
+   "feld": "w"
+  },
+  "geraet.waschmaschine_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Waschmaschine, Leistung (Zwischenstecker)",
+   "bereich": [
+    -50,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "waschmaschine|washing machine|washer"
+   ],
+   "art": "verbraucher",
+   "platz": "waschmaschine",
+   "feld": "w"
+  },
+  "geraet.waschtrockner_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Waschtrockner, Leistung (Zwischenstecker)",
+   "bereich": [
+    -50,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "waschtrockner|washer dryer"
+   ],
+   "art": "verbraucher",
+   "platz": "waschtrockner",
+   "feld": "w"
+  },
+  "geraete.angemeldet": {
+   "gruppe": "ableitung",
+   "eid": "sensor.geraete_angemeldet",
+   "text": "angemeldete Ger\u00e4te"
+  },
+  "haus.ac_bus_w": {
+   "gruppe": "ableitung",
+   "eid": "sensor.hausverbrauch_ac_bus",
+   "text": "Hausverbrauch am AC-Bus (Vorlage in HA, Paket hausverbrauch_ac)"
+  },
+  "haus.eg_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": true,
+   "text": "Wohnhaus, Raumtemperatur (Bezugsraum)",
+   "bereich": [
+    0,
+    45
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "raum|wohn|room|living"
+   ],
+   "art": "waermespeicher",
+   "platz": "haus",
+   "feld": "raum_c"
+  },
+  "haus.grundlast_kw": {
+   "gruppe": "eigen",
+   "eid": "sensor.grundlast_rechner",
+   "text": "Hausverbrauch ohne WP, Heizst\u00e4be und Auto -- eigene Ausgabe (grundlast.py): Grundlast aus den Rollen",
+   "anzeige": "Grundlast, von der Steuerung berechnet"
+  },
+  "haus.mittel_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": true,
+   "text": "Wohnhaus, Mittel aller R\u00e4ume (z. B. Abluft der L\u00fcftung)",
+   "bereich": [
+    0,
+    45
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "abluft|raum|mittel|extract|room|average",
+    "l\u00fcftung|ventilation"
+   ],
+   "art": "waermespeicher",
+   "platz": "haus",
+   "feld": "mittel_c"
+  },
+  "heizraum.c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Heizraum, Temperatur",
+   "bereich": [
+    -10,
+    60
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "heizraum|heizungsraum|technikraum|boiler room|plant room"
+   ],
+   "art": "umgebung",
+   "platz": "heizraum",
+   "feld": "c"
+  },
+  "heizstab.w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": true,
+   "text": "Heizstab, Leistung",
+   "bereich": [
+    -50,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "heizstab|heizpatrone|heating rod|immersion"
+   ],
+   "art": "waermeerzeuger",
+   "platz": "heizstab",
+   "feld": "el_w"
+  },
+  "hk.kurve_a": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": true,
+   "text": "Heizkurve Haus, erster Punkt (Vorlauf bei einer Au\u00dfentemperatur)",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "heizkurve|heating curve|heat curve",
+    "haus|house|wohnhaus"
+   ],
+   "teil": "heizkreis_haus",
+   "art": "waermespeicher",
+   "platz": "haus",
+   "feld": "kurve_a_c",
+   "adapter": "heizkurve",
+   "anzeige": "Heizkreis Haus: Heizkurve, erster Punkt (Vorlauf bei einer Au\u00dfentemperatur)"
+  },
+  "hk.kurve_b": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": true,
+   "text": "Heizkurve Haus, zweiter Punkt",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "heizkurve|heating curve|heat curve",
+    "haus|house|wohnhaus"
+   ],
+   "teil": "heizkreis_haus",
+   "art": "waermespeicher",
+   "platz": "haus",
+   "feld": "kurve_b_c",
+   "adapter": "heizkurve",
+   "anzeige": "Heizkreis Haus: Heizkurve, zweiter Punkt"
+  },
+  "hk.mischer_soll_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": true,
+   "text": "Heizkreis Haus, Vorlauf-Soll des Mischers",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "mischer|heizkreismischer|mixer|mixing",
+    "soll|target|setpoint",
+    "haus|house|wohnhaus"
+   ],
+   "teil": "heizkreis_haus",
+   "art": "waermespeicher",
+   "platz": "haus",
+   "feld": "vorlauf_soll_c",
+   "adapter": "heizkurve",
+   "anzeige": "Heizkreis Haus: Vorlauf, den der Heizkreis gerade verlangt"
+  },
+  "hk.pumpe": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "Heizkreis Haus, Pumpe (l\u00e4uft oder steht)",
+   "woerter": [
+    "pumpe|pump|heizkreispumpe|umw\u00e4lzpumpe",
+    "haus|house|wohnhaus"
+   ],
+   "teil": "heizkreis_haus",
+   "art": "waermespeicher",
+   "platz": "haus",
+   "feld": "pumpe"
+  },
+  "hk.schieber": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "%",
+   "pflicht": true,
+   "text": "Heizkreis Haus, Schieber der Kurve",
+   "woerter": [
+    "schieber|verschiebung|slider|shift|offset",
+    "heizkurve|heating curve|heat curve",
+    "haus|house|wohnhaus"
+   ],
+   "teil": "heizkreis_haus",
+   "art": "waermespeicher",
+   "platz": "haus",
+   "feld": "schieber",
+   "adapter": "heizkurve",
+   "anzeige": "Heizkreis Haus: Verschiebung der Heizkurve (jetziger Wert)"
+  },
+  "hk.schieber_stellwert": {
+   "gruppe": "rolle",
+   "domain": [
+    "number"
+   ],
+   "einheit": "%",
+   "pflicht": false,
+   "text": "Heizkreis Haus, Schieber der Kurve (Stellwert)",
+   "woerter": [
+    "schieber|verschiebung|slider|shift|offset",
+    "heizkurve|heating curve|heat curve",
+    "haus|house|wohnhaus"
+   ],
+   "teil": "heizkreis_haus",
+   "art": "waermespeicher",
+   "platz": "haus",
+   "feld": "schieber_stellwert",
+   "adapter": "heizkurve",
+   "anzeige": "Heizkreis Haus: Verschiebung der Heizkurve (hier stellt die Steuerung um)"
+  },
+  "hk.vorlauf_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Heizkreis Haus, Vorlauftemperatur",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "vorlauf|flow|supply",
+    "haus|house|wohnhaus"
+   ],
+   "teil": "heizkreis_haus",
+   "art": "waermespeicher",
+   "platz": "haus",
+   "feld": "vorlauf_c"
+  },
+  "hk.vorlauf_max_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": true,
+   "text": "Heizkreis Haus, h\u00f6chster Vorlauf",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "vorlauf|flow|supply",
+    "max|maximum|h\u00f6chst",
+    "haus|house|wohnhaus"
+   ],
+   "teil": "heizkreis_haus",
+   "art": "waermespeicher",
+   "platz": "haus",
+   "feld": "vorlauf_max_c",
+   "adapter": "heizkurve",
+   "anzeige": "Heizkreis Haus: h\u00f6chster Vorlauf"
+  },
+  "holz.brennt": {
+   "gruppe": "ableitung",
+   "eid": "binary_sensor.holz_brennt",
+   "text": "Holzkessel brennt (Vorlage in HA)"
+  },
+  "kessel.abgas_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Holzkessel, Abgastemperatur",
+   "bereich": [
+    -20,
+    600
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "abgas|rauchgas|flue|exhaust"
+   ],
+   "teil": "holzkessel",
+   "art": "waermeerzeuger",
+   "platz": "holzkessel",
+   "feld": "abgas_c"
+  },
+  "netz.w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": true,
+   "text": "Hausanschluss, Leistung (> 0 Bezug)",
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "netz|hausanschluss|bezug|grid"
+   ],
+   "art": "quelle",
+   "platz": "netz",
+   "feld": "w"
+  },
+  "ng.kurve_a": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Heizkurve Nebengeb\u00e4ude, erster Punkt (Vorlauf bei einer Au\u00dfentemperatur)",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "heizkurve|heating curve|heat curve",
+    "nebengeb\u00e4ude|nebenhaus|outbuilding|annex"
+   ],
+   "teil": "heizkreis_ng",
+   "art": "waermespeicher",
+   "platz": "nebengebaeude",
+   "feld": "kurve_a_c",
+   "adapter": "heizkurve_ng",
+   "anzeige": "Heizkreis Nebengeb\u00e4ude: Heizkurve, erster Punkt (Vorlauf bei einer Au\u00dfentemperatur)"
+  },
+  "ng.kurve_b": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Heizkurve Nebengeb\u00e4ude, zweiter Punkt",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "heizkurve|heating curve|heat curve",
+    "nebengeb\u00e4ude|nebenhaus|outbuilding|annex"
+   ],
+   "teil": "heizkreis_ng",
+   "art": "waermespeicher",
+   "platz": "nebengebaeude",
+   "feld": "kurve_b_c",
+   "adapter": "heizkurve_ng",
+   "anzeige": "Heizkreis Nebengeb\u00e4ude: Heizkurve, zweiter Punkt"
+  },
+  "ng.mischer_soll_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Heizkreis Nebengeb\u00e4ude, Mischer-Solltemperatur",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "mischer|heizkreismischer|mixer|mixing",
+    "soll|target|setpoint",
+    "nebengeb\u00e4ude|nebenhaus|outbuilding|annex"
+   ],
+   "teil": "heizkreis_ng",
+   "art": "waermespeicher",
+   "platz": "nebengebaeude",
+   "feld": "vorlauf_soll_c",
+   "adapter": "heizkurve_ng",
+   "anzeige": "Heizkreis Nebengeb\u00e4ude: Vorlauf, den der Heizkreis gerade verlangt"
+  },
+  "ng.nennheizlast_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "Heizkreis Nebengeb\u00e4ude, Nennheizlast",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "nennheizlast|heizlast|heat load|heating load",
+    "nebengeb\u00e4ude|nebenhaus|outbuilding|annex"
+   ],
+   "teil": "heizkreis_ng",
+   "art": "waermespeicher",
+   "platz": "nebengebaeude",
+   "feld": "nennheizlast_w"
+  },
+  "ng.pumpe": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "Heizkreis Nebengeb\u00e4ude, Pumpe (l\u00e4uft oder steht)",
+   "woerter": [
+    "pumpe|pump|heizkreispumpe|umw\u00e4lzpumpe",
+    "nebengeb\u00e4ude|nebenhaus|outbuilding|annex"
+   ],
+   "teil": "heizkreis_ng",
+   "art": "waermespeicher",
+   "platz": "nebengebaeude",
+   "feld": "pumpe"
+  },
+  "preis.jetzt_eur_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "EUR/kWh",
+   "pflicht": false,
+   "text": "Strompreis jetzt (Tibber)",
+   "bereich": [
+    -1,
+    5
+   ],
+   "woerter": [
+    "preis|strompreis|price|tarif"
+   ],
+   "art": "quelle",
+   "platz": "netz",
+   "feld": "preis_jetzt"
+  },
+  "preis.tibber": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "ct/kWh",
+   "pflicht": true,
+   "text": "Strompreise heute und morgen (Viertelstunden in den Attributen)",
+   "bereich": [
+    -100,
+    500
+   ],
+   "woerter": [
+    "preis|strompreis|price|tarif"
+   ],
+   "art": "quelle",
+   "platz": "netz",
+   "feld": "preise",
+   "anzeige": "Strompreise heute und morgen (Viertelstunden)",
+   "ersatz_kennwert": "bezug_ct_kwh"
+  },
+  "puffer.inhalt_kwh": {
+   "gruppe": "ableitung",
+   "eid": "sensor.puffer_waermeinhalt",
+   "text": "Puffer, W\u00e4rmeinhalt"
+  },
+  "puffer.mitte_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": true,
+   "text": "Puffer Mitte, Temperatur",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "puffer|pufferspeicher|buffer",
+    "mitte|middle|mid|center"
+   ],
+   "teil": "puffer",
+   "art": "waermespeicher",
+   "platz": "puffer",
+   "feld": "mitte_c"
+  },
+  "puffer.oben_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": true,
+   "text": "Puffer oben, Temperatur",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "puffer|pufferspeicher|buffer",
+    "oben|top|upper"
+   ],
+   "teil": "puffer",
+   "art": "waermespeicher",
+   "platz": "puffer",
+   "feld": "oben_c"
+  },
+  "puffer.unten_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": true,
+   "text": "Puffer unten, Temperatur",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "puffer|pufferspeicher|buffer",
+    "unten|bottom|lower"
+   ],
+   "teil": "puffer",
+   "art": "waermespeicher",
+   "platz": "puffer",
+   "feld": "unten_c"
+  },
+  "pv.ac_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "liste": true,
+   "ohne_wert": true,
+   "text": "PV, AC-Leistung je Wechselrichter-Ausgang (Knotenbilanz der Grundlast; nachts meldet ein Wechselrichter oft nichts; ein Hybrid mit Akku zieht auch, < 0)",
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "wechselrichter|inverter",
+    "ac|ausgang|output",
+    "leistung|power"
+   ],
+   "teil": "pv_anlage",
+   "art": "quelle",
+   "platz": "pv",
+   "feld": "ac_w",
+   "anzeige": "PV-Leistung je Wechselrichter (Ausgang)"
+  },
+  "pv.faktor_7t": {
+   "gruppe": "ableitung",
+   "eid": "sensor.pv_faktor_7_tage",
+   "text": "PV-Faktor der letzten 7 Tage"
+  },
+  "pv.heute_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": true,
+   "text": "PV-Erzeugung heute",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "energy",
+    "state_class": "total_increasing"
+   },
+   "woerter": [
+    "pv|solar|photovoltaik",
+    "heute|tag|today|day|daily",
+    "erzeugung|ertrag|produktion|production|yield"
+   ],
+   "teil": "pv_anlage",
+   "art": "quelle",
+   "platz": "pv",
+   "feld": "heute_kwh"
+  },
+  "pv.prognose_heute_daecher_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": false,
+   "liste": true,
+   "bereich": [
+    0,
+    null
+   ],
+   "text": "PV-Prognose heute je Dach (R\u00fcckfall des Lerners, wenn die Summe fehlt)",
+   "klasse": {
+    "device_class": "energy"
+   },
+   "woerter": [
+    "prognose|forecast|vorhersage",
+    "heute|today"
+   ],
+   "teil": "pv_prognose",
+   "art": "quelle",
+   "platz": "pv",
+   "feld": "prognose_heute_je_dach_kwh",
+   "anzeige": "PV-Prognose heute je Dach"
+  },
+  "pv.prognose_heute_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": true,
+   "text": "PV-Prognose heute, gesamt",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "energy"
+   },
+   "woerter": [
+    "prognose|forecast|vorhersage",
+    "heute|today",
+    "gesamt|summe|total|sum"
+   ],
+   "teil": "pv_prognose",
+   "art": "quelle",
+   "platz": "pv",
+   "feld": "prognose_heute_kwh",
+   "ersatz_eintrag": "pv.prognose_heute_daecher_kwh"
+  },
+  "pv.prognose_morgen_daecher_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": false,
+   "liste": true,
+   "bereich": [
+    0,
+    null
+   ],
+   "text": "PV-Prognose morgen je Dach (R\u00fcckfall des Lerners, wenn die Summe fehlt)",
+   "klasse": {
+    "device_class": "energy"
+   },
+   "woerter": [
+    "prognose|forecast|vorhersage",
+    "morgen|tomorrow"
+   ],
+   "teil": "pv_prognose",
+   "art": "quelle",
+   "platz": "pv",
+   "feld": "prognose_morgen_je_dach_kwh",
+   "anzeige": "PV-Prognose morgen je Dach"
+  },
+  "pv.prognose_morgen_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": false,
+   "text": "PV-Prognose morgen, gesamt",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "energy"
+   },
+   "woerter": [
+    "prognose|forecast|vorhersage",
+    "morgen|tomorrow",
+    "gesamt|summe|total|sum"
+   ],
+   "teil": "pv_prognose",
+   "art": "quelle",
+   "platz": "pv",
+   "feld": "prognose_morgen_kwh"
+  },
+  "pv.prognose_rest_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": true,
+   "text": "PV-Prognose heute, Rest",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "energy"
+   },
+   "woerter": [
+    "prognose|forecast|vorhersage",
+    "rest|remaining|verbleibend",
+    "heute|today"
+   ],
+   "teil": "pv_prognose",
+   "art": "quelle",
+   "platz": "pv",
+   "feld": "prognose_rest_kwh",
+   "ersatz_eintrag": "aus.zeitreihe_plan_48h"
+  },
+  "pv.w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "text": "PV-Leistung jetzt, gesamt (PV_LIVE_V1, V108)",
+   "bereich": [
+    -50,
+    null
+   ],
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "pv|solar|photovoltaik",
+    "leistung|power"
+   ],
+   "teil": "pv_anlage",
+   "art": "quelle",
+   "platz": "pv",
+   "feld": "w",
+   "anzeige": "PV-Leistung jetzt, gesamt"
+  },
+  "pv.zaehler_tag": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "liste": true,
+   "ohne_wert": true,
+   "text": "PV-Erzeugung heute je Wechselrichter (Z\u00e4hler; Wh oder kWh, der Lerner rechnet nach der Einheit um)",
+   "klasse": {
+    "device_class": "energy",
+    "state_class": "total_increasing"
+   },
+   "woerter": [
+    "tag|heute|day|daily|today",
+    "energie|ertrag|erzeugung|energy|yield|production",
+    "pv|solar|wechselrichter|inverter"
+   ],
+   "teil": "pv_anlage",
+   "art": "quelle",
+   "platz": "pv",
+   "feld": "zaehler_tag",
+   "anzeige": "PV-Erzeugung heute je Wechselrichter (Z\u00e4hler)"
+  },
+  "regler.byd_kapazitaet_nutzbar": {
+   "gruppe": "eigen",
+   "eid": "input_number.byd_kapazitaet_nutzbar",
+   "text": "eigener Regler"
+  },
+  "regler.byd_revert_min": {
+   "gruppe": "eigen",
+   "eid": "input_number.byd_revert_min",
+   "text": "eigener Regler"
+  },
+  "regler.byd_voll_ab": {
+   "gruppe": "eigen",
+   "eid": "input_number.byd_voll_ab",
+   "text": "eigener Regler"
+  },
+  "regler.byd_wirkungsgrad": {
+   "gruppe": "eigen",
+   "eid": "input_number.byd_wirkungsgrad",
+   "text": "eigener Regler"
+  },
+  "regler.d2_reserve_pct": {
+   "gruppe": "eigen",
+   "eid": "input_number.ecoflow_ost_reserve_pct",
+   "text": "eigener Regler",
+   "anzeige": "Zusatzakku: Reserve in %, unter die er nur liefert, wenn seine Sonne ihn bis zum n\u00e4chsten Abend wieder auff\u00fcllt"
+  },
+  "regler.einspeiseverguetung": {
+   "gruppe": "eigen",
+   "eid": "input_number.einspeiseverguetung",
+   "text": "eigener Regler"
+  },
+  "regler.estrich_an": {
+   "gruppe": "eigen",
+   "eid": "input_boolean.estrich_an",
+   "text": "eigener Regler"
+  },
+  "regler.estrich_basis": {
+   "gruppe": "eigen",
+   "eid": "input_number.estrich_basis",
+   "text": "eigener Regler"
+  },
+  "regler.estrich_raum_max_c": {
+   "gruppe": "eigen",
+   "eid": "input_number.estrich_raum_max_c",
+   "text": "eigener Regler"
+  },
+  "regler.estrich_ziel": {
+   "gruppe": "eigen",
+   "eid": "input_number.estrich_ziel",
+   "text": "eigener Regler"
+  },
+  "regler.gen24_backup_reserve": {
+   "gruppe": "eigen",
+   "eid": "input_number.gen24_backup_reserve",
+   "text": "eigener Regler"
+  },
+  "regler.gen24_backup_reserve_ziel": {
+   "gruppe": "eigen",
+   "eid": "input_number.gen24_backup_reserve_ziel",
+   "text": "eigener Regler"
+  },
+  "regler.gen24_backup_warn": {
+   "gruppe": "eigen",
+   "eid": "input_number.gen24_backup_warn",
+   "text": "eigener Regler (Notstrom-Warnschwelle des Wechselrichters, gespiegelt)"
+  },
+  "regler.gen24_soc_max": {
+   "gruppe": "eigen",
+   "eid": "input_number.gen24_soc_max",
+   "text": "eigener Regler"
+  },
+  "regler.gen24_soc_max_ziel": {
+   "gruppe": "eigen",
+   "eid": "input_number.gen24_soc_max_ziel",
+   "text": "eigener Regler"
+  },
+  "regler.gen24_soc_min": {
+   "gruppe": "eigen",
+   "eid": "input_number.gen24_soc_min",
+   "text": "eigener Regler"
+  },
+  "regler.gen24_soc_min_ziel": {
+   "gruppe": "eigen",
+   "eid": "input_number.gen24_soc_min_ziel",
+   "text": "eigener Regler"
+  },
+  "regler.haus_basis_auto": {
+   "gruppe": "eigen",
+   "eid": "input_boolean.haus_basis_auto",
+   "text": "eigener Regler"
+  },
+  "regler.haus_mittel_normal_c": {
+   "gruppe": "eigen",
+   "eid": "input_number.haus_mittel_normal_c",
+   "text": "eigener Regler"
+  },
+  "regler.haus_waermeverlust_kw_k": {
+   "gruppe": "eigen",
+   "eid": "input_number.haus_waermeverlust_kw_k",
+   "text": "eigener Regler"
+  },
+  "regler.heizkurve_haus_wunsch": {
+   "gruppe": "eigen",
+   "eid": "input_number.heizkurve_haus_wunsch",
+   "text": "eigener Regler"
+  },
+  "regler.hohe_last": {
+   "gruppe": "eigen",
+   "eid": "input_boolean.hohe_last",
+   "text": "eigener Regler"
+  },
+  "regler.hohe_last_2": {
+   "gruppe": "eigen",
+   "eid": "input_boolean.hohe_last_2",
+   "text": "eigener Regler"
+  },
+  "regler.hohe_last_2_ab": {
+   "gruppe": "eigen",
+   "eid": "input_datetime.hohe_last_2_ab",
+   "text": "eigener Regler"
+  },
+  "regler.hohe_last_2_bis": {
+   "gruppe": "eigen",
+   "eid": "input_datetime.hohe_last_2_bis",
+   "text": "eigener Regler"
+  },
+  "regler.hohe_last_2_kw": {
+   "gruppe": "eigen",
+   "eid": "input_number.hohe_last_2_kw",
+   "text": "eigener Regler"
+  },
+  "regler.hohe_last_ab": {
+   "gruppe": "eigen",
+   "eid": "input_datetime.hohe_last_ab",
+   "text": "eigener Regler"
+  },
+  "regler.hohe_last_bis": {
+   "gruppe": "eigen",
+   "eid": "input_datetime.hohe_last_bis",
+   "text": "eigener Regler"
+  },
+  "regler.hohe_last_kw": {
+   "gruppe": "eigen",
+   "eid": "input_number.hohe_last_kw",
+   "text": "eigener Regler"
+  },
+  "regler.holz_aus_bis": {
+   "gruppe": "eigen",
+   "eid": "input_datetime.holz_aus_bis",
+   "text": "eigener Regler"
+  },
+  "regler.holz_bruecke_max_h": {
+   "gruppe": "eigen",
+   "eid": "input_number.holz_bruecke_max_h",
+   "text": "eigener Regler"
+  },
+  "regler.holz_nachlegen_ab_h": {
+   "gruppe": "eigen",
+   "eid": "input_number.holz_nachlegen_ab_h",
+   "text": "eigener Regler"
+  },
+  "regler.holz_nachlegen_bis_h": {
+   "gruppe": "eigen",
+   "eid": "input_number.holz_nachlegen_bis_h",
+   "text": "eigener Regler"
+  },
+  "regler.holz_raum_min_c": {
+   "gruppe": "eigen",
+   "eid": "input_number.holz_raum_min_c",
+   "text": "eigener Regler"
+  },
+  "regler.holz_reserve_k": {
+   "gruppe": "eigen",
+   "eid": "input_number.holz_reserve_k",
+   "text": "eigener Regler"
+  },
+  "regler.pv_guete_p25": {
+   "gruppe": "eigen",
+   "eid": "input_number.pv_guete_p25",
+   "text": "eigener Regler"
+  },
+  "regler.urlaub_ab": {
+   "gruppe": "eigen",
+   "eid": "input_datetime.urlaub_ab",
+   "text": "eigener Regler"
+  },
+  "regler.urlaub_abgesenkt": {
+   "gruppe": "eigen",
+   "eid": "input_boolean.urlaub_abgesenkt",
+   "text": "eigener Regler"
+  },
+  "regler.urlaub_auslauf_h": {
+   "gruppe": "eigen",
+   "eid": "input_number.urlaub_auslauf_h",
+   "text": "eigener Regler"
+  },
+  "regler.urlaub_bis": {
+   "gruppe": "eigen",
+   "eid": "input_datetime.urlaub_bis",
+   "text": "eigener Regler"
+  },
+  "regler.urlaub_notgrenze_c": {
+   "gruppe": "eigen",
+   "eid": "input_number.urlaub_notgrenze_c",
+   "text": "eigener Regler"
+  },
+  "regler.urlaub_vorheiz_h": {
+   "gruppe": "eigen",
+   "eid": "input_number.urlaub_vorheiz_h",
+   "text": "eigener Regler"
+  },
+  "regler.urlaub_vorheizen": {
+   "gruppe": "eigen",
+   "eid": "input_boolean.urlaub_vorheizen",
+   "text": "eigener Regler"
+  },
+  "regler.urlaub_vorheizen_bis": {
+   "gruppe": "eigen",
+   "eid": "input_text.urlaub_vorheizen_bis",
+   "text": "eigener Regler"
+  },
+  "regler.urlaub_wunsch_alt": {
+   "gruppe": "eigen",
+   "eid": "input_number.urlaub_wunsch_alt",
+   "text": "eigener Regler"
+  },
+  "regler.wp_akku_reserve": {
+   "gruppe": "eigen",
+   "eid": "input_number.wp_akku_reserve",
+   "text": "eigener Regler"
+  },
+  "regler.wp_bedarf_gerade_a": {
+   "gruppe": "eigen",
+   "eid": "input_number.wp_bedarf_gerade_a",
+   "text": "eigener Regler"
+  },
+  "regler.wp_bedarf_gerade_b": {
+   "gruppe": "eigen",
+   "eid": "input_number.wp_bedarf_gerade_b",
+   "text": "eigener Regler"
+  },
+  "regler.wp_guetegrad": {
+   "gruppe": "eigen",
+   "eid": "input_number.wp_guetegrad",
+   "text": "eigener Regler"
+  },
+  "regler.wp_heizgrenze": {
+   "gruppe": "eigen",
+   "eid": "input_number.wp_heizgrenze",
+   "text": "eigener Regler"
+  },
+  "regler.wp_pth_max": {
+   "gruppe": "eigen",
+   "eid": "input_number.wp_pth_max",
+   "text": "eigener Regler"
+  },
+  "regler.wp_puffer_start_kwh": {
+   "gruppe": "eigen",
+   "eid": "input_number.wp_puffer_start_kwh",
+   "text": "eigener Regler"
+  },
+  "regler.wp_puffer_stopp_kwh": {
+   "gruppe": "eigen",
+   "eid": "input_number.wp_puffer_stopp_kwh",
+   "text": "eigener Regler"
+  },
+  "regler.wp_puffer_ziel_temp": {
+   "gruppe": "eigen",
+   "eid": "input_number.wp_puffer_ziel_temp",
+   "text": "eigener Regler"
+  },
+  "regler.wp_start_eur": {
+   "gruppe": "eigen",
+   "eid": "input_number.wp_start_eur",
+   "text": "eigener Regler"
+  },
+  "regler.wp_stop_netzbezug": {
+   "gruppe": "eigen",
+   "eid": "input_number.wp_stop_netzbezug",
+   "text": "eigener Regler"
+  },
+  "solar.kollektor_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Solarthermie, Kollektortemperatur",
+   "bereich": [
+    -45,
+    300
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "kollektor|collector"
+   ],
+   "teil": "solarthermie",
+   "art": "waermeerzeuger",
+   "platz": "solarthermie",
+   "feld": "kollektor_c"
+  },
+  "solar.pumpe": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "%",
+   "pflicht": false,
+   "text": "Solarthermie, Kollektorpumpe (l\u00e4uft oder steht)",
+   "bereich": [
+    0,
+    100
+   ],
+   "woerter": [
+    "kollektorpumpe|solarpumpe|pumpe|pump",
+    "solar|kollektor|collector"
+   ],
+   "teil": "solarthermie",
+   "art": "waermeerzeuger",
+   "platz": "solarthermie",
+   "feld": "pumpe"
+  },
+  "solar.pumpe_an": {
+   "gruppe": "ableitung",
+   "eid": "binary_sensor.solar_pumpe_an",
+   "text": "Solarthermie-Pumpe l\u00e4uft (Vorlage in HA, Paket solar_laufzeit)"
+  },
+  "wp.aufnahme_w": {
+   "gruppe": "ableitung",
+   "eid": "sensor.wp_aufnahme",
+   "text": "W\u00e4rmepumpe, Stromaufnahme (Vorlage in HA, Paket wp_aufnahme: Messung, sonst Sch\u00e4tzung, sonst unbekannt)"
+  },
+  "wp.bedarf_heute_kwh": {
+   "gruppe": "ableitung",
+   "eid": "sensor.wp_bedarf_heute_kwh",
+   "text": "W\u00e4rmebedarf heute"
+  },
+  "wp.el_w": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "W",
+   "pflicht": false,
+   "liste": true,
+   "text": "W\u00e4rmepumpe, elektrische Leistung je Phase bzw. Messger\u00e4t (die Summe der Betr\u00e4ge ist die Stromaufnahme jetzt; das Vorzeichen ist die Messrichtung des Z\u00e4hlers)",
+   "klasse": {
+    "device_class": "power"
+   },
+   "woerter": [
+    "waermepumpe|w\u00e4rmepumpe|heat pump|heatpump",
+    "strom|aufnahme|electric|leistung|power"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "el_phasen_w",
+   "anzeige": "W\u00e4rmepumpe, Stromaufnahme (je Phase oder Messger\u00e4t)"
+  },
+  "wp.leistung_gemessen_w": {
+   "gruppe": "ableitung",
+   "eid": "sensor.wp_leistung_gemessen",
+   "text": "W\u00e4rmepumpe, gemessene Leistung (Vorlage in HA, Paket shelly3em_wp)"
+  },
+  "wp.puffer_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": true,
+   "text": "Puffer-Temperatur, wie die W\u00e4rmepumpe sie misst",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "puffer|pufferspeicher|buffer",
+    "w\u00e4rmepumpe|heat pump"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "speicher_c",
+   "pflicht_mit_platz": "puffer"
+  },
+  "wp.puffer_soll_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "W\u00e4rmepumpe, Solltemperatur Puffer",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "puffer|pufferspeicher|buffer",
+    "soll|target|setpoint"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "speicher_soll_c"
+  },
+  "wp.ruecklauf_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "W\u00e4rmepumpe, R\u00fccklauftemperatur",
+   "bereich": [
+    -10,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "r\u00fccklauf|return",
+    "w\u00e4rmepumpe|heat pump"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "ruecklauf_c"
+  },
+  "wp.sg4": {
+   "gruppe": "rolle",
+   "domain": [
+    "switch"
+   ],
+   "einheit": null,
+   "pflicht": true,
+   "text": "SG-Ready-Kontakt (Zustand 4 = einschalten)",
+   "woerter": [
+    "sg ready|sgready|smart grid"
+   ],
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "freigabe",
+   "adapter": "sg_ready",
+   "anzeige": "W\u00e4rmepumpe: SG-Ready-Kontakt (Zustand 4 = einschalten)"
+  },
+  "wp.sg_zustand": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "W\u00e4rmepumpe, SG-Ready-Zustand laut W\u00e4rmepumpe",
+   "woerter": [
+    "sg ready|sgready|smart grid",
+    "zustand|status|state"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "freigabe_ist",
+   "adapter": "sg_ready",
+   "anzeige": "W\u00e4rmepumpe: SG-Ready-Zustand laut W\u00e4rmepumpe"
+  },
+  "wp.sommer_block": {
+   "gruppe": "ableitung",
+   "eid": "binary_sensor.wp_sommer_block",
+   "text": "WP im Sommer gesperrt"
+  },
+  "wp.strom_heizen_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": false,
+   "text": "W\u00e4rmepumpe, Strom Heizen (Z\u00e4hler)",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "energy",
+    "state_class": "total_increasing"
+   },
+   "woerter": [
+    "heiz|heating",
+    "strom|verbrauch|aufnahme|consum|electric"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "strom_kwh"
+  },
+  "wp.verdichter": {
+   "gruppe": "rolle",
+   "domain": [
+    "binary_sensor"
+   ],
+   "einheit": null,
+   "pflicht": true,
+   "text": "Verdichter der W\u00e4rmepumpe l\u00e4uft",
+   "woerter": [
+    "verdichter|kompressor|compressor"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "laeuft"
+  },
+  "wp.waerme_heizen_kwh": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "kWh",
+   "pflicht": false,
+   "text": "W\u00e4rmepumpe, erzeugte W\u00e4rme Heizen (Z\u00e4hler)",
+   "bereich": [
+    0,
+    null
+   ],
+   "klasse": {
+    "device_class": "energy",
+    "state_class": "total_increasing"
+   },
+   "woerter": [
+    "heiz|heating",
+    "w\u00e4rme|erzeugt|produced|heat output"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "waerme_kwh"
+  },
+  "ww.eta_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Warmwasserspeicher, F\u00fchler am Holzkessel",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "warmwasser|brauchwasser|ww|hot water|dhw"
+   ],
+   "teil": "holzkessel",
+   "art": "waermespeicher",
+   "platz": "warmwasser",
+   "feld": "c"
+  },
+  "ww.unten_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": true,
+   "text": "Warmwasser unten, Temperatur",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "warmwasser|brauchwasser|ww|hot water|dhw",
+    "unten|bottom|lower"
+   ],
+   "art": "waermespeicher",
+   "platz": "warmwasser",
+   "feld": "unten_c"
+  },
+  "ww.oben_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "sensor"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "Warmwasser oben, Temperatur",
+   "bereich": [
+    0,
+    110
+   ],
+   "klasse": {
+    "device_class": "temperature"
+   },
+   "woerter": [
+    "warmwasser|brauchwasser|ww|hot water|dhw",
+    "oben|top|upper"
+   ],
+   "art": "waermespeicher",
+   "platz": "warmwasser",
+   "feld": "oben_c"
+  },
+  "zaehler.wp_stopp_hart": {
+   "gruppe": "eigen",
+   "eid": "counter.wp_stopp_hart",
+   "text": "eigener Z\u00e4hler (Paket wp_stopp_zaehler)"
+  },
+  "zaehler.wp_stopp_weich": {
+   "gruppe": "eigen",
+   "eid": "counter.wp_stopp_weich",
+   "text": "eigener Z\u00e4hler (Paket wp_stopp_zaehler)"
+  }
+ },
+ "bausteine": {
+  "auto": {
+   "text": "Auto mit Wallbox (evcc)",
+   "rollen": [
+    "akku.w_evcc",
+    "auto.laedt",
+    "auto.modus",
+    "auto.puffer_soc",
+    "auto.rest_dauer",
+    "auto.rest_kwh",
+    "auto.verbunden",
+    "auto.w"
+   ]
+  },
+  "d2": {
+   "text": "Zusatzakku am Balkon (EcoFlow Delta 2 mit PowerStream)",
+   "rollen": [
+    "d2.batterie_w",
+    "d2.ladegrenze",
+    "d2.last_w",
+    "d2.min_pct",
+    "d2.modus",
+    "d2.pv_morgen_kwh",
+    "d2.pv_rest_kwh",
+    "d2.soc",
+    "d2.status"
+   ]
+  },
+  "hausakku": {
+   "text": "Hausakku wird gesteuert (Laden, Entladen und Grenzen am Wechselrichter)",
+   "rollen": []
+  },
+  "netzladen": {
+   "text": "Hausakku darf aus dem Netz laden (zum billigen Viertel)",
+   "rollen": []
+  }
+ },
+ "adapter": {
+  "d2": {
+   "text": "Zusatzakku wird gesteuert: Betriebsart, Lade- und Entladegrenze, Abgabeleistung (heute die Anbindung EcoFlow PowerStream)",
+   "platz": "zusatzakku",
+   "baustein": "d2",
+   "anzeige": "Zusatzakku wird gesteuert: Betriebsart, Lade- und Entladegrenze, Abgabeleistung"
+  },
+  "auto": {
+   "text": "Wallbox wird gesteuert: Lademodus, Laden aus dem Hausakku (heute die Anbindung evcc)",
+   "platz": "auto",
+   "baustein": "auto",
+   "anzeige": "Wallbox wird gesteuert: Lademodus, Laden aus dem Hausakku"
+  },
+  "hausakku": {
+   "text": "Hausakku wird gesteuert: Laden, Entladen und Grenzen am Wechselrichter (heute die Anbindung Fronius Gen24 \u00fcber byd_manager und deckel_manager)",
+   "platz": "hausakku",
+   "baustein": "hausakku",
+   "anzeige": "Hausakku wird gesteuert: Laden, Entladen und Grenzen am Wechselrichter"
+  },
+  "heizkurve": {
+   "text": "Heizkreis Haus wird \u00fcber die Heizkurve des Heizungsreglers gesteuert (Kurve, Schieber, Mischer-Soll, h\u00f6chster Vorlauf)",
+   "platz": "haus"
+  },
+  "heizkurve_ng": {
+   "text": "Heizkreis Nebengeb\u00e4ude \u00fcber die Heizkurve des Heizungsreglers (Kurve, Mischer-Soll)",
+   "platz": "nebengebaeude"
+  },
+  "sg_ready": {
+   "text": "W\u00e4rmepumpe wird \u00fcber einen SG-Ready-Kontakt freigegeben",
+   "platz": "waermepumpe"
+  }
+ },
+ "teile": {
+  "hausakku": {
+   "text": "Hausakku (Batteriespeicher mit seinem Wechselrichter)"
+  },
+  "wallbox": {
+   "text": "Wallbox-Steuerung mit Auto"
+  },
+  "zusatzakku": {
+   "text": "Zusatzakku (Balkonspeicher mit seinem Wechselrichter)"
+  },
+  "zusatzakku_prognose": {
+   "text": "PV-Prognose f\u00fcr den Zusatzakku (Vorhersagedienst)"
+  },
+  "heizkreis_haus": {
+   "text": "Heizkreis Wohnhaus am Heizungsregler"
+  },
+  "heizkreis_ng": {
+   "text": "Heizkreis Nebengeb\u00e4ude am Heizungsregler"
+  },
+  "holzkessel": {
+   "text": "Holzkessel mit seinen F\u00fchlern (Abgas, Au\u00dfen, Warmwasser)"
+  },
+  "puffer": {
+   "text": "Pufferspeicher (die drei F\u00fchler)"
+  },
+  "solarthermie": {
+   "text": "Solarthermie (Kollektorf\u00fchler und Pumpe)"
+  },
+  "waermepumpe": {
+   "text": "W\u00e4rmepumpe (ihre eigene Regelung)"
+  },
+  "pv_anlage": {
+   "text": "PV-Anlage (Wechselrichter)"
+  },
+  "pv_prognose": {
+   "text": "PV-Prognose (Vorhersagedienst, je Dach und gesamt)"
+  }
+ },
+ "arten": {
+  "quelle": {
+   "text": "liefert Strom nach Prognose oder zu einem Preis (PV je Dach, Netzanschluss mit Tarif)",
+   "kern": true,
+   "felder": {
+    "prognose_morgen_kwh": {
+     "einheit": "kWh",
+     "text": "Prognose morgen"
+    },
+    "prognose_rest_kwh": {
+     "einheit": "kWh",
+     "text": "Prognose heute, Rest"
+    },
+    "w": {
+     "einheit": "W",
+     "text": "Leistung jetzt (am Netzanschluss > 0 = Bezug)"
+    },
+    "preis_jetzt": {
+     "einheit": "EUR/kWh",
+     "text": "Preis jetzt"
+    },
+    "preise": {
+     "einheit": "ct/kWh",
+     "text": "Preise heute und morgen (Viertelstunden in den Attributen)"
+    },
+    "heute_kwh": {
+     "einheit": "kWh",
+     "text": "Erzeugung heute"
+    },
+    "prognose_heute_je_dach_kwh": {
+     "einheit": "kWh",
+     "text": "Prognose heute je Dach",
+     "liste": true
+    },
+    "prognose_heute_kwh": {
+     "einheit": "kWh",
+     "text": "Prognose heute"
+    },
+    "prognose_morgen_je_dach_kwh": {
+     "einheit": "kWh",
+     "text": "Prognose morgen je Dach",
+     "liste": true
+    },
+    "zaehler_tag": {
+     "einheit": null,
+     "text": "Erzeugung heute je Z\u00e4hler (Wh oder kWh, der Leser rechnet nach der Einheit um)",
+     "liste": true
+    },
+    "ac_w": {
+     "einheit": "W",
+     "text": "AC-Leistung je Wechselrichter-Ausgang (Knotenbilanz)",
+     "liste": true
+    }
+   }
+  },
+  "stromspeicher": {
+   "text": "nimmt Strom auf und gibt ihn zur\u00fcck (Hausakku, Zusatzakku, Auto mit Abfahrtszeit)",
+   "kern": true,
+   "felder": {
+    "entlade_w": {
+     "einheit": "W",
+     "text": "Entladeleistung"
+    },
+    "lade_w": {
+     "einheit": "W",
+     "text": "Ladeleistung"
+    },
+    "soc": {
+     "einheit": "%",
+     "text": "Ladezustand"
+    },
+    "laedt": {
+     "einheit": null,
+     "text": "l\u00e4dt gerade"
+    },
+    "betriebsart": {
+     "einheit": null,
+     "text": "Betriebsart bzw. Lademodus (Stellweg)",
+     "stellt": true
+    },
+    "laden_aus_hausakku_ab": {
+     "einheit": null,
+     "text": "ab welchem Stand des Hausakkus dieser Speicher aus ihm laden darf (Stellweg)",
+     "stellt": true
+    },
+    "rest_dauer": {
+     "einheit": "s",
+     "text": "Restdauer der Ladung"
+    },
+    "rest_kwh": {
+     "einheit": "kWh",
+     "text": "Restenergie der Ladung"
+    },
+    "verbunden": {
+     "einheit": null,
+     "text": "angesteckt"
+    },
+    "lade_kw": {
+     "einheit": "kW",
+     "text": "Ladeleistung in kW (so liefert die Wallbox-Steuerung; mit U4 an lade_w angleichen)"
+    },
+    "ladegrenze": {
+     "einheit": "%",
+     "text": "obere Ladegrenze (Stellweg)",
+     "stellt": true
+    },
+    "abgabe_w": {
+     "einheit": "W",
+     "text": "Abgabeleistung (Stellweg)",
+     "stellt": true
+    },
+    "entladegrenze": {
+     "einheit": "%",
+     "text": "untere Entladegrenze (Stellweg)",
+     "stellt": true
+    },
+    "erreichbar": {
+     "einheit": null,
+     "text": "erreichbar (online/offline)"
+    },
+    "hausakku_w": {
+     "einheit": "W",
+     "text": "Leistung des Hausakkus, wie diese Ladesteuerung sie misst (> 0 entl\u00e4dt)"
+    },
+    "netto_w": {
+     "einheit": "W",
+     "text": "Leistung der Batterie mit Vorzeichen (> 0 gibt ab, < 0 l\u00e4dt)"
+    }
+   }
+  },
+  "waermespeicher": {
+   "text": "h\u00e4lt W\u00e4rme, aus ihm wird Bedarf gezogen (Puffer, Warmwasser, das Haus selbst mit seinem Heizkreis)",
+   "kern": true,
+   "felder": {
+    "raum_c": {
+     "einheit": "\u00b0C",
+     "text": "Raumtemperatur im Bezugsraum"
+    },
+    "mittel_c": {
+     "einheit": "\u00b0C",
+     "text": "Mittel aller R\u00e4ume"
+    },
+    "kurve_a_c": {
+     "einheit": "\u00b0C",
+     "text": "Heizkurve, erster Punkt (Vorlauf bei einer Au\u00dfentemperatur)"
+    },
+    "kurve_b_c": {
+     "einheit": "\u00b0C",
+     "text": "Heizkurve, zweiter Punkt"
+    },
+    "vorlauf_soll_c": {
+     "einheit": "\u00b0C",
+     "text": "Vorlauf-Soll des Heizkreises (Mischer)"
+    },
+    "pumpe": {
+     "einheit": null,
+     "text": "Pumpe des Heizkreises (l\u00e4uft oder steht)"
+    },
+    "schieber": {
+     "einheit": "%",
+     "text": "Schieber der Heizkurve"
+    },
+    "schieber_stellwert": {
+     "einheit": "%",
+     "text": "Schieber der Heizkurve (Stellweg)",
+     "stellt": true
+    },
+    "vorlauf_c": {
+     "einheit": "\u00b0C",
+     "text": "Vorlauftemperatur des Heizkreises"
+    },
+    "vorlauf_max_c": {
+     "einheit": "\u00b0C",
+     "text": "h\u00f6chster Vorlauf des Heizkreises"
+    },
+    "nennheizlast_w": {
+     "einheit": "W",
+     "text": "Nennheizlast des Heizkreises"
+    },
+    "mitte_c": {
+     "einheit": "\u00b0C",
+     "text": "Temperatur Mitte"
+    },
+    "oben_c": {
+     "einheit": "\u00b0C",
+     "text": "Temperatur oben"
+    },
+    "unten_c": {
+     "einheit": "\u00b0C",
+     "text": "Temperatur unten"
+    },
+    "c": {
+     "einheit": "\u00b0C",
+     "text": "Temperatur (ein F\u00fchler ohne H\u00f6henangabe)"
+    }
+   }
+  },
+  "waermeerzeuger": {
+   "text": "f\u00fcllt einen W\u00e4rmespeicher (W\u00e4rmepumpe und Heizstab aus Strom, Holz und Solarthermie ohne Strom)",
+   "kern": true,
+   "felder": {
+    "el_w": {
+     "einheit": "W",
+     "text": "elektrische Leistung"
+    },
+    "abgas_c": {
+     "einheit": "\u00b0C",
+     "text": "Abgastemperatur"
+    },
+    "kollektor_c": {
+     "einheit": "\u00b0C",
+     "text": "Kollektortemperatur"
+    },
+    "pumpe": {
+     "einheit": "%",
+     "text": "Pumpe des Erzeugers (l\u00e4uft oder steht)"
+    },
+    "speicher_c": {
+     "einheit": "\u00b0C",
+     "text": "Temperatur des Speichers, wie der Erzeuger sie misst"
+    },
+    "speicher_soll_c": {
+     "einheit": "\u00b0C",
+     "text": "Solltemperatur des Speichers am Erzeuger"
+    },
+    "ruecklauf_c": {
+     "einheit": "\u00b0C",
+     "text": "R\u00fccklauftemperatur"
+    },
+    "freigabe": {
+     "einheit": null,
+     "text": "Freigabe-Kontakt (Stellweg; ein = einschalten)",
+     "stellt": true
+    },
+    "freigabe_ist": {
+     "einheit": null,
+     "text": "Freigabe-Zustand, wie der Erzeuger ihn meldet"
+    },
+    "strom_kwh": {
+     "einheit": "kWh",
+     "text": "Strom f\u00fcr das Heizen (Z\u00e4hler)"
+    },
+    "laeuft": {
+     "einheit": null,
+     "text": "l\u00e4uft gerade"
+    },
+    "waerme_kwh": {
+     "einheit": "kWh",
+     "text": "erzeugte W\u00e4rme (Z\u00e4hler)"
+    },
+    "el_phasen_w": {
+     "einheit": "W",
+     "text": "elektrische Leistung je Phase bzw. Messger\u00e4t (die Summe ist die Aufnahme)",
+     "liste": true
+    }
+   }
+  },
+  "verbraucher": {
+   "text": "zieht Strom (Grundlast, planbare L\u00e4ufe -- beliebig viele)",
+   "kern": true,
+   "felder": {
+    "w": {
+     "einheit": "W",
+     "text": "Leistung"
+    }
+   }
+  },
+  "umgebung": {
+   "text": "keine Art des Kerns: Messwerte um die Anlage herum (Au\u00dfentemperatur, Raum des Speichers); der Kern plant damit nichts",
+   "kern": false,
+   "felder": {
+    "c": {
+     "einheit": "\u00b0C",
+     "text": "Temperatur"
+    }
+   }
+  }
+ },
+ "plaetze": {
+  "netz": {
+   "art": "quelle",
+   "text": "Hausanschluss mit Stromtarif",
+   "kennwerte": {
+    "bezug_ct_kwh": {
+     "einheit": "ct/kWh",
+     "bereich": [
+      5,
+      200
+     ],
+     "text": "fester Bezugspreis je kWh (Tarif ohne dynamischen Preis): ohne die Rolle preis.tibber rechnen Verteiler und 48-h-Reihe jedes Viertel damit",
+     "anzeige": "Strompreis je kWh (fester Tarif, in Cent)"
+    },
+    "einspeisung_ct_kwh": {
+     "einheit": "ct/kWh",
+     "bereich": [
+      0,
+      50
+     ],
+     "text": "Einspeiseverguetung je kWh -- gilt nur, wenn der Helfer regler.einspeiseverguetung am Standort fehlt",
+     "anzeige": "Einspeiseverg\u00fctung je kWh (in Cent)"
+    },
+    "grundlast_w": {
+     "einheit": "W",
+     "bereich": [
+      50,
+      5000
+     ],
+     "text": "mittlere Last des Hauses -- Startprofil der 48-h-Reihe an einem neuen Standort (KALTSTART_ZR_V1)",
+     "anzeige": "Mittlere Last des Hauses (Watt)"
+    },
+    "jahresverbrauch_kwh": {
+     "einheit": "kWh",
+     "bereich": [
+      500,
+      50000
+     ],
+     "text": "Stromverbrauch im Jahr -- Startprofil der 48-h-Reihe, wenn grundlast_w fehlt (KALTSTART_ZR_V1)",
+     "anzeige": "Stromverbrauch im Jahr (kWh)"
+    }
+   }
+  },
+  "pv": {
+   "art": "quelle",
+   "text": "PV-Anlage mit ihrer Prognose"
+  },
+  "pv_zusatzakku": {
+   "art": "quelle",
+   "text": "PV am Zusatzakku (Balkon)"
+  },
+  "hausakku": {
+   "art": "stromspeicher",
+   "text": "Hausakku",
+   "kennwerte": {
+    "floor_pct": {
+     "einheit": "%",
+     "bereich": [
+      5,
+      50
+     ],
+     "text": "Untergrenze des Hausakkus in Prozent -- gilt nur, wenn die Floor-Vorlage akku.floor_effektiv am Standort fehlt (anlage.json ohne_vorlage): zeitreihe.py, Verteiler und byd_manager rechnen damit; ohne Kennwert 15 %",
+     "anzeige": "Hausakku: so viel bleibt immer drin (Prozent)"
+    }
+   }
+  },
+  "zusatzakku": {
+   "art": "stromspeicher",
+   "text": "Zusatzakku (Balkonspeicher)"
+  },
+  "auto": {
+   "art": "stromspeicher",
+   "text": "Auto an der Wallbox"
+  },
+  "puffer": {
+   "art": "waermespeicher",
+   "text": "Pufferspeicher"
+  },
+  "warmwasser": {
+   "art": "waermespeicher",
+   "text": "Warmwasserspeicher",
+   "kennwerte": {
+    "ww_max_c": {
+     "einheit": "\u00b0C",
+     "bereich": [
+      40,
+      70
+     ],
+     "text": "Warmwasser-Obergrenze: ohne Puffer hebt der Verteiler die Waermepumpe nur an, solange das Warmwasser (Rolle ww.unten_c) darunter liegt",
+     "anzeige": "H\u00f6chste Warmwassertemperatur, bis zu der mit eigenem Strom mehr geheizt wird (\u00b0C)"
+    },
+    "fuehrung": {
+     "einheit": "Wort",
+     "wort": true,
+     "text": "die Fuehrung des Dings: am Platz immer grenze (eine andere ist ein Fehler)",
+     "anzeige": "Art des Speichers (hier immer: Warmwasser mit Grenze)"
+    }
+   }
+  },
+  "haus": {
+   "art": "waermespeicher",
+   "text": "Wohnhaus mit seinem Heizkreis",
+   "kennwerte": {
+    "verlust_kw_k": {
+     "einheit": "kW/K",
+     "bereich": [
+      0.01,
+      5
+     ],
+     "text": "Waermeverlust des Hauses je Kelvin (innen - aussen): der Waermeplan ohne Puffer rechnet daraus den Bedarf je Stunde",
+     "anzeige": "W\u00e4rmeverlust des Hauses je Grad Unterschied innen zu au\u00dfen (kW pro Grad)"
+    },
+    "raum_max_c": {
+     "einheit": "\u00b0C",
+     "bereich": [
+      18,
+      28
+     ],
+     "text": "Raum-Obergrenze: ohne Puffer hebt der Verteiler die Waermepumpe nur an, solange die Raumtemperatur (Rolle haus.eg_c) darunter liegt",
+     "anzeige": "H\u00f6chste Raumtemperatur, bis zu der mit eigenem Strom mehr geheizt wird (\u00b0C)"
+    },
+    "fuehrung": {
+     "einheit": "Wort",
+     "wort": true,
+     "text": "die Fuehrung des Dings: am Platz immer masse (eine andere ist ein Fehler)",
+     "anzeige": "Art des Speichers (hier immer: das Haus selbst)"
+    }
+   }
+  },
+  "nebengebaeude": {
+   "art": "waermespeicher",
+   "text": "Nebengeb\u00e4ude mit seinem Heizkreis"
+  },
+  "waermepumpe": {
+   "art": "waermeerzeuger",
+   "text": "W\u00e4rmepumpe",
+   "kennwerte": {
+    "cop": {
+     "einheit": "kWh/kWh",
+     "bereich": [
+      1.5,
+      7
+     ],
+     "text": "mittlere Leistungszahl (Waerme je Strom): ohne Puffer rechnet der Verteiler den Grundbedarf der Waermepumpe als Last = Waermebedarf des Waermeplans / cop",
+     "anzeige": "Leistungszahl der W\u00e4rmepumpe (W\u00e4rme je Strom, z. B. 3,5)"
+    },
+    "aufnahme_kw": {
+     "einheit": "kW",
+     "bereich": [
+      0.3,
+      15
+     ],
+     "text": "elektrische Aufnahme im Lauf: ohne Puffer gibt der Verteiler die Anhebung nur frei, wo der vorsichtige Ueberschuss sie ueber den Mindestlauf traegt",
+     "anzeige": "Stromaufnahme der W\u00e4rmepumpe im Betrieb (kW)"
+    },
+    "min_lauf_min": {
+     "einheit": "min",
+     "bereich": [
+      15,
+      360
+     ],
+     "text": "Mindestlauf in Minuten (Vielfaches von 15; ohne Angabe der Wert der Steuerung)",
+     "anzeige": "Mindestlaufzeit der W\u00e4rmepumpe (Minuten)"
+    },
+    "min_pause_min": {
+     "einheit": "min",
+     "bereich": [
+      0,
+      360
+     ],
+     "text": "Mindestpause zwischen zwei Laeufen in Minuten (Vielfaches von 15; ohne Angabe der Wert der Steuerung)",
+     "anzeige": "Mindestpause der W\u00e4rmepumpe (Minuten)"
+    },
+    "fuehrung": {
+     "einheit": "Wort",
+     "wort": true,
+     "text": "die Fuehrung des Dings: am Platz immer plan (eine andere ist ein Fehler)",
+     "anzeige": "Art der Steuerung (hier immer: nach Plan)"
+    },
+    "speicher": {
+     "einheit": "Wort",
+     "wort": true,
+     "text": "die id des Waermespeichers, den die Waermepumpe heizt (ohne Angabe: der Puffer, ohne Puffer Haus und Warmwasser)",
+     "anzeige": "Welchen Speicher die W\u00e4rmepumpe heizt (Kennung des Speichers)"
+    }
+   }
+  },
+  "heizstab": {
+   "art": "waermeerzeuger",
+   "text": "Heizstab im Warmwasser"
+  },
+  "holzkessel": {
+   "art": "waermeerzeuger",
+   "text": "Holzkessel"
+  },
+  "solarthermie": {
+   "art": "waermeerzeuger",
+   "text": "Solarthermie"
+  },
+  "geschirrspueler": {
+   "art": "verbraucher",
+   "text": "Geschirrsp\u00fcler"
+  },
+  "regenwasserpumpe": {
+   "art": "verbraucher",
+   "text": "Regenwasserpumpe"
+  },
+  "trockner": {
+   "art": "verbraucher",
+   "text": "Trockner"
+  },
+  "waschmaschine": {
+   "art": "verbraucher",
+   "text": "Waschmaschine"
+  },
+  "waschtrockner": {
+   "art": "verbraucher",
+   "text": "Waschtrockner"
+  },
+  "aussen": {
+   "art": "umgebung",
+   "text": "Au\u00dfenluft"
+  },
+  "heizraum": {
+   "art": "umgebung",
+   "text": "Heizraum"
+  }
+ },
+ "adressen": {
+  "sg4_schalter": {
+   "pflicht": false,
+   "text": "Schalter des SG-Ready-Kontakts (Shelly Gen1): der Zeuge platte.py liest dort den Totmann (auto_off)"
+  },
+  "gen24": {
+   "pflicht": false,
+   "text": "Wechselrichter Fronius Gen24 (Webinterface): dort liest und stellt die Steuerung den Hausakku; GEN24_HOST in der Umgebung geht vor"
+  }
+ },
+ "ziele": {
+  "netz_fuer_wp": {
+   "werte": [
+    "nie",
+    "grundbedarf"
+   ],
+   "vorgabe": "nie",
+   "text": "Darf die W\u00e4rmepumpe Strom aus dem Netz nehmen? nie = die harte Regel (Ausnahmen nur \u201eHolz aus bis\u201c und \u201eUrlaub bis\u201c). grundbedarf = die W\u00e4rmepumpe regelt ihren Grundbedarf selbst und darf daf\u00fcr Netz nehmen; die Steuerung gibt nur die Anhebung aus dem \u00dcberschuss frei (Absicht: normal statt gesperrt; Verteiler V128: ohne Puffer ist die W\u00e4rmepumpe eine Last des Plans und gesperrt nie -- auch bei nie --, die Anhebung kommt nur aus dem vorsichtigen \u00dcberschuss; mit grundbedarf kein Netz-Block f\u00fcr Holz aus und Urlaub). Weitere Werte (z. B. ein Budget) kommen mit dem Ziel-Regler (E6).",
+   "anzeige": "Darf die W\u00e4rmepumpe Strom aus dem Netz nehmen? \u201eNie\u201c hei\u00dft: nur eigener Strom aus PV und Akku (Ausnahmen nur \u201eHolz aus bis\u201c und \u201eUrlaub bis\u201c). \u201eF\u00fcr den Grundbedarf\u201c hei\u00dft: die W\u00e4rmepumpe heizt nach ihrer eigenen Regelung und darf daf\u00fcr Strom aus dem Netz nehmen; das Mehr (die Anhebung) gibt die Steuerung nur frei, wenn eigener Strom \u00fcbrig ist.",
+   "werte_anzeige": {
+    "nie": "Nie \u2013 nur eigener Strom aus PV und Akku",
+    "grundbedarf": "F\u00fcr den Grundbedarf \u2013 die W\u00e4rmepumpe regelt selbst, die Anhebung nur aus eigenem Strom"
+   }
+  }
+ },
+ "stellwege": {
+  "hausakku": {
+   "text": "Hausakku: Lade- und Entladefenster und Leistungsgrenzen am Wechselrichter",
+   "platz": "hausakku",
+   "baustein": "hausakku",
+   "adapter": "hausakku",
+   "steller": [
+    "eigen",
+    "evcc",
+    "ha_profil",
+    "niemand"
+   ],
+   "vorgabe": "eigen",
+   "normal": {
+    "wort": "frei",
+    "zusatz": {},
+    "text": "frei (keine Fenster am Wechselrichter); l\u00e4dt das Auto, gilt die Sperre gegen das Entladen ins Auto"
+   },
+   "schutz": [
+    {
+     "name": "netzladen_gesperrt_bei_wp",
+     "text": "kein Laden aus dem Netz, solange die W\u00e4rmepumpe freigegeben ist"
+    },
+    {
+     "name": "netzladen_gesperrt_bei_auto",
+     "text": "kein Laden aus dem Netz, solange das Auto l\u00e4dt"
+    },
+    {
+     "name": "netzladen_gesperrt_ohne_ladestand",
+     "text": "kein Laden aus dem Netz, wenn der Ladestand nicht lesbar ist"
+    },
+    {
+     "name": "totmann_je_fenster",
+     "text": "jedes Fenster l\u00e4uft von selbst ab, wenn es nicht erneuert wird"
+    }
+   ],
+   "test": [
+    "eigen",
+    "evcc"
+   ]
+  },
+  "ladeziel": {
+   "text": "Hausakku: Ladeziel (obere Ladegrenze) am Wechselrichter",
+   "platz": "hausakku",
+   "baustein": "hausakku",
+   "adapter": "hausakku",
+   "steller": [
+    "eigen",
+    "evcc",
+    "ha_profil",
+    "niemand"
+   ],
+   "vorgabe": "eigen",
+   "normal": {
+    "wort": "unveraendert",
+    "zusatz": {},
+    "text": "das Ladeziel bleibt stehen, wie es zuletzt gestellt wurde (nichts schreiben)"
+   },
+   "schutz": [
+    {
+     "name": "hand_sperre_bis_morgen",
+     "text": "nach einem Griff von Hand am Ladeziel wird bis 06:00 nichts gestellt"
+    }
+   ],
+   "test": [
+    "eigen"
+   ]
+  },
+  "d2": {
+   "text": "Zusatzakku: Betriebsart und Abgabeleistung",
+   "platz": "zusatzakku",
+   "baustein": "d2",
+   "adapter": "d2",
+   "steller": [
+    "eigen",
+    "ha_profil",
+    "niemand"
+   ],
+   "vorgabe": "eigen",
+   "normal": {
+    "wort": "halten",
+    "zusatz": {
+     "entladeleistung_w": 800
+    },
+    "text": "speichern, Abgabeleistung 800 W eingestellt"
+   },
+   "schutz": [
+    {
+     "name": "offline_speichern",
+     "text": "ist der Zusatzakku nicht erreichbar, gilt speichern"
+    }
+   ],
+   "test": [
+    "eigen"
+   ]
+  },
+  "auto": {
+   "text": "Wallbox: Lademodus und Laden aus dem Hausakku",
+   "platz": "auto",
+   "baustein": "auto",
+   "adapter": "auto",
+   "steller": [
+    "evcc",
+    "niemand"
+   ],
+   "vorgabe": "evcc",
+   "normal": {
+    "wort": "frei",
+    "zusatz": {},
+    "text": "die Wallbox regelt nach dem Lademodus, den der Mensch gew\u00e4hlt hat"
+   },
+   "schutz": [],
+   "test": []
+  },
+  "sg_ready": {
+   "text": "W\u00e4rmepumpe: Freigabe \u00fcber den SG-Ready-Kontakt",
+   "platz": "waermepumpe",
+   "adapter": "sg_ready",
+   "steller": [
+    "eigen",
+    "ha_profil",
+    "niemand"
+   ],
+   "vorgabe": "eigen",
+   "normal": {
+    "wort": "normal",
+    "zusatz": {},
+    "text": "die Steuerung am Standort regelt selbst -- Ziel nie: Start nur aus gemessener Einspeisung, sonst aus; Ziel grundbedarf: das Ger\u00e4t heizt nach seiner eigenen Regelung (Netz erlaubt), nur die Anhebung kommt aus dem \u00dcberschuss"
+   },
+   "schutz": [
+    {
+     "name": "stopp_bei_netzbezug",
+     "text": "Stopp, wenn die W\u00e4rmepumpe Strom aus dem Netz zieht"
+    },
+    {
+     "name": "mindestlauf",
+     "text": "ein gestarteter Lauf dauert mindestens die Mindestlaufzeit"
+    },
+    {
+     "name": "totmann_schalter",
+     "text": "der Schalter des Kontakts f\u00e4llt von selbst ab, wenn er nicht erneuert wird"
+    }
+   ],
+   "test": []
+  },
+  "heizkurve": {
+   "text": "Heizkreis Haus: Anhebung \u00fcber die Heizkurve",
+   "platz": "haus",
+   "adapter": "heizkurve",
+   "steller": [
+    "eigen",
+    "ha_profil",
+    "niemand"
+   ],
+   "vorgabe": "eigen",
+   "normal": {
+    "wort": "normal",
+    "zusatz": {},
+    "text": "zur\u00fcck auf die gemerkte Basis der Heizkurve"
+   },
+   "schutz": [
+    {
+     "name": "handvorrang_schieber",
+     "text": "ein Griff von Hand am Schieber der Heizkurve gilt"
+    }
+   ],
+   "test": []
+  },
+  "heizkurve_ng": {
+   "text": "Heizkreis Nebengeb\u00e4ude: Heizkurve",
+   "platz": "nebengebaeude",
+   "adapter": "heizkurve_ng",
+   "steller": [
+    "eigen",
+    "ha_profil",
+    "niemand"
+   ],
+   "vorgabe": "eigen",
+   "normal": {
+    "wort": "normal",
+    "zusatz": {},
+    "text": "die Heizkurve bleibt, wie sie am Regler steht"
+   },
+   "schutz": [],
+   "test": []
+  }
+ }
+}

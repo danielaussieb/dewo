@@ -1,0 +1,1167 @@
+# -*- coding: ascii -*-
+"""kern.py -- KERN_HA_V11: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py, Buendel e1812b) aus
+werkzeug/einrichtung.py -- nicht von Hand aendern; das Gate (integration_gate.py) vergleicht jede Funktion und Konstante am Syntaxbaum mit
+dem Original. Einzige gezaehlte Abweichung: abschluss() setzt das Wegwerf-ANLAGE_DIR in _UMG statt in os.environ (in Home Assistant wird die
+Prozess-Umgebung nie geschrieben), und _A() gibt die mitgelieferte Kopie basis/anlage.py (byte-gleich mit LXC 107), deren ordner() auf
+_UMG bzw. den Katalog neben dieser Datei zeigt. SPERRE: ein Lauf zur Zeit (der Modulzustand von anlage.py ist einer)."""
+import json, math, os, re, shutil, tempfile, threading
+
+from .basis import anlage as _anlage
+
+KERN_VERSION = 'KERN_HA_V11'
+_UMG = {}
+_STANDARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anlage')
+SPERRE = threading.Lock()
+
+
+def _ordner_ha():
+    return _UMG.get('ANLAGE_DIR') or _STANDARD
+
+
+_anlage.ordner = _ordner_ha
+
+
+def _A():
+    return _anlage
+
+
+VERSION = 'EINRICHTUNG_V13'   # V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+TOL_W = 100.0          # Rauschen um 0 (gemessen 13.11.: Heizstab -30 W, Gen24-Ausgang -147 W als Hybrid erlaubt)
+KNOTEN_ANTEIL = 0.25   # Knoten: erst deutlich negativ ist ein Hinweis (der Auszug ist kein gleichzeitiger Augenblick)
+ANGEBOT = 10           # so viele Kandidaten bzw. Geraete stehen je Frage im Angebot (rollen_vorschlag: Rang <= 10 traegt 64 von 84)
+LESEN = ('sensor', 'binary_sensor')
+_TOT = ('unknown', 'unavailable', 'none', '', None)
+_ENT = re.compile(r'\b[a-z][a-z0-9_]*\.(?!(?:json|txt|py|tgz|gz|log|csv|md|yaml)\b)[a-z0-9_]{2,}')   # jede Kennung domain.name (Nachpruefung e2211a: nicht nur eine Liste von Domains)
+BAUM = (   # EINRICHTUNG_V4 (Nutzer 13.11. 17:44/17:50): vom Haeufigen zum Seltenen, vom Universellen zum Speziellen, nur fragen, was noetig ist. Je Knoten: id, Eltern (Knoten, Antwort) oder None (Stufe 1), Frage, Antworten ((wert, Plaetze, Faehigkeiten), ...); 'nein' ist immer die erste Antwort und traegt nichts. Eine Wahrheit fuer CLI und Integration.
+    ('pv', None, 'Gibt es eine PV-Anlage?', (('ja', ('pv',), ()),)),
+    ('speicher', None, 'Gibt es einen Stromspeicher (Akku)?', (('ja', (), ()),)),
+    ('auto', None, 'L\u00e4dt ein E-Auto an einer Wallbox?', (('ja', ('auto',), ()),)),
+    ('heizen', None, 'Wird mit Strom geheizt (W\u00e4rmepumpe oder Heizstab)?', (('ja', (), ()),)),   # V9: ohne Platz -- der Heizkreis Haus ist eine eigene Frage
+    ('geraete', None, 'Gibt es Ger\u00e4te mit eigener Leistungsmessung (z. B. Zwischenstecker)?', (('ja', (), ()),)),
+    ('hausakku', ('speicher', 'ja'), 'Hausakku am Wechselrichter?', (('ja', ('hausakku',), ()),)),   # V13 NETZLADEN_FRAGE_V1: Netzladen ist die Frage frage.netzladen (FAEHIG_FRAGEN)
+    ('zusatzakku', ('speicher', 'ja'), 'Weiterer Speicher (Balkon- oder Zusatzakku)?', (('ja', ('zusatzakku',), ()), ('ja_pv', ('zusatzakku', 'pv_zusatzakku'), ()))),
+    ('haus', ('heizen', 'ja'), 'Heizkreis im Wohnhaus (Heizk\u00f6rper oder Fu\u00dfbodenheizung)?', (('ja', ('haus',), ()),)),   # V9 (Pruefer Anlagenkenner Nacht 9)
+    ('waermepumpe', ('heizen', 'ja'), 'W\u00e4rmepumpe?', (('ja', ('waermepumpe',), ()),)),
+    ('puffer', ('heizen', 'ja'), 'Pufferspeicher?', (('ja', ('puffer',), ()),)),
+    ('warmwasser', ('heizen', 'ja'), 'Warmwasserspeicher?', (('ja', ('warmwasser',), ()),)),
+    ('heizstab', ('heizen', 'ja'), 'Heizstab?', (('ja', ('heizstab',), ()),)),
+    ('waermequelle', ('heizen', 'ja'), 'Weitere W\u00e4rmequelle?', (('holz', ('holzkessel',), ()), ('solar', ('solarthermie',), ()), ('holz_solar', ('holzkessel', 'solarthermie'), ()))),
+    ('nebengebaeude', ('heizen', 'ja'), 'Weiteres Geb\u00e4ude mit eigenem Heizkreis?', (('ja', ('nebengebaeude',), ()),)),
+)
+ANTWORT = {'nein': 'Nein', 'ja': 'Ja', 'ja_pv': 'Ja, mit eigener PV', 'holz': 'Holzkessel', 'solar': 'Solarthermie',
+           'holz_solar': 'Holzkessel und Solarthermie'}   # EINRICHTUNG_V4: Text je Antwort im Dialog
+GERAETE_KNOTEN = 'geraete'   # EINRICHTUNG_V4: unter Ja die Plaetze der Art verbraucher und jedes weitere gemessene Geraet (Mehrfachwahl, nicht einzeln gefragt)
+IMMER = ('netz',)            # EINRICHTUNG_V4: ohne Frage, nur Werte (dazu jeder Platz der Art umgebung, sobald er einen Wert hat)
+WERTE = (('strom', ('netz', 'pv')), ('speicher', ('hausakku', 'zusatzakku', 'pv_zusatzakku')), ('auto', ('auto',)),
+         ('waerme_waermepumpe', ('waermepumpe',)),
+         ('waerme_puffer', ('puffer',)),
+         ('waerme_warmwasser', ('warmwasser',)),
+         ('waerme_heizstab', ('heizstab',)),
+         ('waerme_holzkessel', ('holzkessel',)),
+         ('waerme_solarthermie', ('solarthermie',)),
+         ('waerme_haus', ('haus',)),
+         ('waerme_nebengebaeude', ('nebengebaeude',)),
+         ('geraete', ()), ('umgebung', ()))   # EINRICHTUNG_V4: eine Seite je Gruppe (feste Schritt-IDs); geraete = Art verbraucher, umgebung = Art umgebung; V7: Waerme je Platz eine Seite waerme_<platz> (Reihenfolge wie Stufe 2, Heizkreise zuletzt)
+STEUERUNG = 'steuerung'      # EINRICHTUNG_V6: die Seite der Stellwege (Rollen mit adapter), nach den Messwerten
+HINWEIS = (   # EINRICHTUNG_V10 (Nacht 10 N1, Texte fuer Laien; Nutzer 14.11. 12:07): je Grund einer Frage (sicher(), Entdoppeln) der Klartext fuer die Oberflaeche; Muster ganz, in dieser Reihenfolge
+    (r'Pflicht', 'wird gebraucht'),
+    (r'Liste(?: \(Mehrfachwahl\))?', 'mehrere m\u00f6glich'),
+    (r'Stellglied', 'damit wird ein Ger\u00e4t eingestellt'),
+    (r'kein Kandidat(?: gefunden)?', 'nichts Passendes gefunden'),
+    (r'Gleichstand', 'mehrere passen gleich gut'),
+    (r'Abstand klein', 'knapp vor dem n\u00e4chsten Vorschlag'),
+    (r'Geraet nicht eindeutig', 'Ger\u00e4t nicht sicher erkannt'),
+    (r'kein Kandidat im Geraet', 'am vorgeschlagenen Ger\u00e4t nichts Passendes'),
+    (r'Gleichstand im Geraet', 'auch am Ger\u00e4t nicht eindeutig'),
+    (r'Geraet und Gesamtliste uneins', 'Ger\u00e4t und bester Vorschlag weichen ab'),
+    (r'erster Kandidat auch bei .*', 'passt auch zu einem anderen Wert'),
+    (r'(\d+) schon an einer Einzel-Rolle', '{0} schon bei einem anderen Wert gew\u00e4hlt'),
+    (r'(\d+) an einer anderen Liste mit mehr Gruenden', '{0} passt besser zu einer anderen Liste'),
+    (r'erster Kandidat schon vergeben', 'der beste Vorschlag ist schon bei einem anderen Wert gew\u00e4hlt'),
+    (r'keine Vorbelegung', 'nichts vorgew\u00e4hlt'),
+    (r'Angabe: ohne Rolle fuer den Preis', 'wird gebraucht, weil kein dynamischer Strompreis zugeordnet ist'),   # EINRICHTUNG_V12: die Gruende der Angaben
+    (r'Angabe: kein eigener Wert in Home Assistant', 'gilt, weil es daf\u00fcr in Home Assistant keinen eigenen Wert gibt'),
+    (r'Angabe: neuer Standort', 'Startwert, bis genug gemessen ist \u2013 eine der beiden Angaben zum Verbrauch gen\u00fcgt'),
+    (r'Angabe: ohne Puffer', 'wird gebraucht, weil die W\u00e4rmepumpe ohne Pufferspeicher heizt'),
+)
+HINWEIS_SONST = 'bitte pr\u00fcfen'   # EINRICHTUNG_V10: ein Grund ohne Muster wird nie roh gezeigt (das Gate verlangt 0 davon am Referenzstandort und den 17 Standorten) [BEREINIGT_V1]
+STELLER_TEXT = {'eigen': 'Diese Steuerung', 'evcc': 'evcc', 'niemand': 'Niemand, nur messen'}   # EINRICHTUNG_V12: der Text je Steller im Dialog -- die eine Stelle; ein Steller des Katalogs ohne Text hier wird nie angeboten (nie roh gezeigt): ha_profil bekommt seine Zeile, sobald es fuer den Stellweg ein Geraeteteil gibt
+EVCC_HINWEIS = 'An diesem Standort arbeitet evcc. evcc nimmt Batteriemodus und Ladepl\u00e4ne ohne Anmeldung an: jeder im Heimnetz kann dort schreiben.'   # EINRICHTUNG_V12: Abschluss und Bericht, wenn evcc erkannt ist -- kein Befund
+ANGABEN_SEITE = 'tarif'   # EINRICHTUNG_V12: die Seite der Angaben am Platz netz (feste Schritt-ID, nach den Werten und der Steuerung: erst dort steht fest, ob eine Preis-Rolle zugeordnet ist)
+ANGABEN = (   # EINRICHTUNG_V12 (EW10 Teil a): die Kennwerte, die die Einrichtung fragt, je mit der Bedingung, unter der ihr Leser sie liest (sonst keine Frage) -- (Platz, Kennwert, Art, Argument, Grund der Frage, was ohne den Wert gilt, Gruppe). Art ohne_rolle: keine Rolle des Platzes mit ersatz_kennwert = dieser Kennwert ist zugeordnet (Verteiler PREIS_FEST_V1, zeitreihe PREIS_FEST_ZR_V1); fehlt: die feste Entity des Katalog-Schluessels kennt Home Assistant nicht (Einspeisung: Helfer fehlt, PREIS_FEST_V1; Verbrauch: die 48-h-Reihe der Steuerung gab es hier noch nie = neuer Standort, KALTSTART_ZR_V1; Untergrenze: die Floor-Vorlage fehlt, FLOOR_KENNWERT_V1); direkt: Ding am ersten Platz, keins am zweiten, eins an einem der dritten (Paar Waermepumpe ohne Puffer, DIREKT_PAAR_V1 und WF_OHNE_PUFFER_V1). Gruppe: von den Angaben einer Gruppe gilt eine (zeitreihe: grundlast_w vor jahresverbrauch_kwh). Bereich, Einheit und Text kommen aus plaetze.<platz>.kennwerte des Katalogs; ein Kennwert, den der Katalog dort nicht kennt, wird nicht gefragt. Nicht gefragt: min_lauf_min/min_pause_min (der Verteiler verlangt ein Vielfaches von 15, das der Katalog-Bereich nicht sagt)
+    ('netz', 'bezug_ct_kwh', 'ohne_rolle', None, 'Angabe: ohne Rolle fuer den Preis', 'ohne dynamischen Strompreis und ohne diesen Preis kann die Steuerung nicht planen', None),
+    ('netz', 'einspeisung_ct_kwh', 'fehlt', 'regler.einspeiseverguetung', 'Angabe: kein eigener Wert in Home Assistant', 'ohne Angabe rechnet die Steuerung mit ihrem Standardwert', None),
+    ('netz', 'grundlast_w', 'fehlt', 'aus.zeitreihe_plan_48h', 'Angabe: neuer Standort', 'ohne eine der beiden Angaben zum Verbrauch plant die Steuerung an einem neuen Standort erst, wenn Home Assistant einige Tage Verbrauch aufgezeichnet hat', 'verbrauch'),
+    ('netz', 'jahresverbrauch_kwh', 'fehlt', 'aus.zeitreihe_plan_48h', 'Angabe: neuer Standort', 'ohne eine der beiden Angaben zum Verbrauch plant die Steuerung an einem neuen Standort erst, wenn Home Assistant einige Tage Verbrauch aufgezeichnet hat', 'verbrauch'),
+    ('hausakku', 'floor_pct', 'fehlt', 'akku.floor_effektiv', 'Angabe: kein eigener Wert in Home Assistant', 'ohne Angabe bleiben {floor} Prozent im Hausakku', None),
+    ('waermepumpe', 'cop', 'direkt', ('waermepumpe', 'puffer', ('haus',)), 'Angabe: ohne Puffer', 'ohne Angabe fehlt der Grundbedarf der W\u00e4rmepumpe im Plan', None),
+    ('waermepumpe', 'aufnahme_kw', 'direkt', ('waermepumpe', 'puffer', ('haus', 'warmwasser')), 'Angabe: ohne Puffer', 'ohne Angabe gibt die Steuerung der W\u00e4rmepumpe keinen zus\u00e4tzlichen eigenen Strom frei', None),
+    ('haus', 'verlust_kw_k', 'direkt', ('waermepumpe', 'puffer', ('haus',)), 'Angabe: ohne Puffer', 'ohne Angabe gibt es keinen W\u00e4rmeplan f\u00fcr das Haus, und der Grundbedarf der W\u00e4rmepumpe fehlt im Plan', None),
+    ('haus', 'raum_max_c', 'direkt', ('waermepumpe', 'puffer', ('haus',)), 'Angabe: ohne Puffer', 'ohne Angabe wird das Haus nicht mit eigenem Strom w\u00e4rmer geheizt', None),
+    ('warmwasser', 'ww_max_c', 'direkt', ('waermepumpe', 'puffer', ('warmwasser',)), 'Angabe: ohne Puffer', 'ohne Angabe wird das Warmwasser nicht mit eigenem Strom w\u00e4rmer geheizt', None),
+)
+FAEHIG_FRAGEN = (   # EINRICHTUNG_V13 NETZLADEN_FRAGE_V1: Faehigkeiten ohne Rollen als eigene Frage auf Stufe 2 -- (Faehigkeit, Frage-id, Knoten = Platz, Text, Hinweis); Vorgabe nein
+    ('netzladen', 'frage.netzladen', 'hausakku', 'Darf der Hausakku aus dem Netz laden (zum billigen Viertel)?',
+     'Vorgabe Nein: mit EEG-gef\u00f6rderter PV-Anlage ist Netzstrom im Akku erst seit 1.10.2026 erlaubt (MiSpeL) und bis 30.9.2027 nur mit Einschr\u00e4nkungen.'),
+)
+ALT_NETZLADEN = 'ja_netzladen'   # V13: eine Antwort bis V12 am Knoten hausakku = ja + frage.netzladen ja
+ZWEITER_STELLGLIEDER = ('hausakku', 'auto', 'sg_ready')   # V13 ZWEITER_SCHREIBER_V1: die Stellglieder (adapter), an denen eine Steuerbox nach 14a EnWG stellen kann (Speicher, Wallbox, Waermepumpe) -- widerlegt, wenn eine Box an einem anderen stellt
+ZWEITER_FRAGE = 'frage.zweiter.'
+ZWEITER_TEXT = 'Stellt an \u201e%s\u201c noch etwas anderes, z. B. eine Steuerbox des Netzbetreibers nach \u00a714a?'
+ZWEITER_HINWEIS = 'Bei Ja stellt diese Steuerung dort nichts \u2013 nie zwei, die stellen; planen und anzeigen tut sie weiter.'
+ZWEITER_GRUND = 'ein zweiter Schreiber am selben Stellglied (z. B. Steuerbox nach \u00a714a) \u2013 nie zwei Schreiber'
+
+
+def _maske(t):
+    """Fehlertext ohne Entity-Kennung (die Ausgabe geht in den Chat; Zweitpruefer e2211a)."""
+    return _ENT.sub('<entity>', str(t))
+
+
+def _zahl(Z, eid):
+    z = Z.get(eid) if isinstance(eid, str) else None
+    if not isinstance(z, dict) or z.get('state') in _TOT:
+        return None
+    try:
+        x = float(str(z.get('state')))
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _nw(c):
+    return sum(1 for g in c.get('gruende') or [] if ' nennt ' in g)
+
+
+def sicher(e, kand, kand_g=None, geraet_eindeutig=False, mit_geraeten=False):
+    """-> (True, []) wenn die Rolle ohne Frage zugeordnet werden darf, sonst (False, [Gruende der Frage]). kand = Kandidaten ueber alle
+    (sortiert wie basis.anlage.vorschlag), kand_g = Kandidaten im vorbelegten Geraet. Regel: Kopf der Datei (Stufe 3)."""
+    g = []
+    if e.get('pflicht', True):
+        g.append('Pflicht')
+    if e.get('liste'):
+        g.append('Liste')
+    if set(e.get('domain') or []) - set(LESEN):
+        g.append('Stellglied')
+    if not kand:
+        return False, g + ['kein Kandidat']
+    n0 = len(kand[0]['gruende']); n1 = len(kand[1]['gruende']) if len(kand) > 1 else -1
+    if n0 == n1:
+        g.append('Gleichstand')
+    elif _nw(kand[0]) < 1:   # sortiert nach der Zahl der Gruende: ohne Gleichstand steht der erste mindestens einen Grund vorn
+        g.append('Abstand klein')
+    if mit_geraeten:
+        if not geraet_eindeutig:
+            g.append('Geraet nicht eindeutig')
+        elif not kand_g:
+            g.append('kein Kandidat im Geraet')
+        else:
+            m0 = len(kand_g[0]['gruende']); m1 = len(kand_g[1]['gruende']) if len(kand_g) > 1 else -1
+            if m0 <= m1:
+                g.append('Gleichstand im Geraet')
+            elif kand_g[0]['entity'] != kand[0]['entity']:
+                g.append('Geraet und Gesamtliste uneins')
+    return not g, g
+
+
+def _schluessel_geraet(x):
+    return (x['art'] == 'fach', -x['fuellt'], -x['klasse'], -x['hinweise'])
+
+
+def rollen_je_platz(KAT):
+    """je Platz seine Rollen (Gruppe rolle, nicht entfallend), sortiert nach Schluessel. (EINRICHTUNG_V4: aus einrichten() und entwurf.py der Integration)"""
+    R = {}
+    for k, e in sorted(KAT['eintraege'].items()):
+        if e.get('gruppe') == 'rolle' and not (isinstance(e.get('entfaellt'), str) and e['entfaellt'].strip()) and isinstance(e.get('platz'), str):
+            R.setdefault(e['platz'], []).append(k)
+    return R
+
+
+def baum_pruefen(KAT):
+    """EINRICHTUNG_V4: Katalog gegen BAUM, WERTE, IMMER -- jeder Platz hat genau einen Weg in den Dialog und genau eine Werte-Seite, jede Faehigkeit ohne
+    Rollen steht im Baum, der Baum hat zwei Stufen. -> [Fehler]; leer = passt."""
+    PL = KAT.get('plaetze') or {}
+    f = []
+    ids = [b[0] for b in BAUM]
+    weg = {}
+    for i, (kid, el, _t, aw) in enumerate(BAUM):
+        if el is not None:
+            if el[0] not in ids[:i]:
+                f.append('Baum: %s vor seinem Eltern-Knoten %s' % (kid, el[0]))
+            elif BAUM[ids.index(el[0])][1] is not None:
+                f.append('Baum: %s haengt an %s (mehr als zwei Stufen)' % (kid, el[0]))
+            elif el[1] not in [w for w, _p, _f in BAUM[ids.index(el[0])][3]]:
+                f.append('Baum: %s haengt an einer Antwort %s, die %s nicht kennt' % (kid, el[1], el[0]))
+        for _w, pl, _fa in aw:
+            for p in pl:
+                weg.setdefault(p, set()).add(kid)
+    for p in PL:
+        a = PL[p].get('art')
+        n = len(weg.get(p, ())) + (p in IMMER) + (a in ('umgebung', 'verbraucher'))
+        if n != 1:
+            f.append('Platz %s: %d Wege in den Dialog (SOLL 1: Baum, IMMER, Art umgebung oder verbraucher)' % (p, n))
+        s = sum(1 for _g, gp in WERTE if p in gp) + (a in ('umgebung', 'verbraucher'))
+        if s != 1:
+            f.append('Platz %s: auf %d Werte-Seiten (SOLL 1)' % (p, s))
+    fa_baum = {x for _k, _e, _t, aw in BAUM for _w, _p, fa in aw for x in fa} | {q[0] for q in FAEHIG_FRAGEN}   # V13: Faehigkeiten als eigene Frage
+    for b, d in sorted((KAT.get('bausteine') or {}).items()):
+        if not (d or {}).get('rollen') and b not in fa_baum and b not in {x.get('baustein') for x in (KAT.get('adapter') or {}).values() if isinstance(x, dict)}:   # V11: der Baustein eines Stellwegs ohne Rolle traegt die Frage adapter.<name>
+            f.append('Faehigkeit %s ohne Rollen steht nicht im Baum' % b)
+    AD = KAT.get('adapter') or {}   # V6: Stellwege
+    KB = KAT.get('bausteine') or {}
+    if not isinstance(AD, dict):
+        return f + ['adapter: kein Abschnitt {name: {text, platz[, baustein]}}']
+    for a, x in sorted(AD.items()):
+        if not isinstance(x, dict) or x.get('platz') not in PL or not isinstance(x.get('text'), str) or not x['text'].strip():
+            f.append('Stellweg %s: ohne Platz des Katalogs oder ohne Text' % a); continue
+        b = x.get('baustein')
+        if b is not None:
+            r_a = sorted(k for k, e in KAT['eintraege'].items() if e.get('adapter') == a)
+            if b not in KB:
+                f.append('Stellweg %s: Baustein %s steht nicht im Katalog' % (a, b))
+            elif not set(r_a) <= set(KB[b].get('rollen') or []) or (not r_a and KB[b].get('rollen')):   # V11: ein Stellweg ohne Rolle hat einen Baustein ohne Rolle
+                f.append('Stellweg %s: seine Rollen stehen nicht alle im Baustein %s' % (a, b))
+    for k, e in sorted(KAT['eintraege'].items()):
+        a = e.get('adapter')
+        if a is None:
+            continue
+        if e.get('gruppe') != 'rolle' or a not in AD or not isinstance(AD.get(a), dict) or e.get('platz') != AD[a].get('platz'):
+            f.append('Rolle %s: Stellweg %r unbekannt oder an einem anderen Platz' % (k, a))
+    return f
+
+
+def stellweg_aus(KAT, antworten):
+    """EINRICHTUNG_V6: die Rollen der Stellwege mit Baustein, deren Frage adapter.<name> nicht 'ja' hat -> set. Ein Stellweg ohne Baustein ist nie aus
+    (er wird nicht gefragt). V12: 'ja' = der Steller der Vorgabe (stellt_selbst)."""
+    AD = KAT.get('adapter') or {}
+    an = {a for a, x in AD.items() if isinstance(x, dict) and x.get('baustein') is not None and stellt_selbst(KAT, a, antworten.get('adapter.' + a))}
+    return {k for k, e in KAT['eintraege'].items() if e.get('adapter') in AD and (AD[e['adapter']] or {}).get('baustein') is not None and e['adapter'] not in an}
+
+
+def baum(antworten):
+    """EINRICHTUNG_V4: Antworten {knoten: wert} -> (Plaetze, Faehigkeiten, gestellte Knoten in Reihenfolge). Ein Knoten der Stufe 2 ist nur gestellt,
+    wenn sein Eltern-Knoten gestellt ist und die passende Antwort hat; Antworten an nicht gestellten Knoten zaehlen nie."""
+    antworten = antworten_neu(antworten)   # V13
+    gestellt, pl, fa = [], set(), set()
+    for kid, el, _t, aw in BAUM:
+        if el is not None and (el[0] not in gestellt or antworten.get(el[0]) != el[1]):
+            continue
+        gestellt.append(kid)
+        for w, p_, f_ in aw:
+            if antworten.get(kid) == w:
+                pl.update(p_); fa.update(f_)
+    return pl, fa, gestellt
+
+
+def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), schaltbar=(), text=None, angabe=None, vorlage_ohne=()):
+    """EINRICHTUNG_V4: Antworten -> Standort in der Form von anlage.json (ANLAGE_V9), ohne die Marke 'entwurf' (die setzen --aus und die Integration).
+    Eine Wahrheit fuer CLI (einrichten: alle Vorbelegungen) und Integration (die Antworten im Dialog). antworten = {knoten: wert}, wahl = {rolle: entity |
+    [entity]}, verbraucher = [{'entity', 'platz' (ein Platz der Art verbraucher oder None), 'text'}] in Reihenfolge, schaltbar = Entities mit Schalter am
+    Geraet (Kennwert schaltbar: nur ein Vermerk fuer das Uebernehmen, kein Leser). Ding je Platz: Netz immer, Baum-Plaetze mit Ja, umgebung mit einem Wert,
+    verbraucher am Platz; jedes weitere gewaehlte Geraet ein Ding ohne Platz (nie mit name, nie ausser_grundlast/steuerbar).
+    V12: antworten adapter.<name> = der Steller (steller()); ein Steller, der weder die Vorgabe noch niemand ist, wird der Eintrag stellwege {name:
+    steller} bei Baustein aus. angabe = {'<platz>.<kennwert>': Zahl} -- die Antworten auf angaben() als Kennwert am Ding des Platzes (None/'' = nicht
+    gesetzt; ohne Ding am Platz nichts; keine Zahl des Katalog-Bereichs -> ValueError, nie gekappt). vorlage_ohne = ohne_vorlage() -> der Eintrag
+    ohne_vorlage. Ohne eines davon traegt der Entwurf den Schluessel nicht (Referenzstandort: wie V11)."""
+    PL = KAT.get('plaetze') or {}
+    K = KAT['eintraege']
+    RJ = rollen_je_platz(KAT)
+    antworten = antworten_neu(antworten)   # V13
+    pl_baum, faehig, _g = baum(antworten)
+    faehig = set(faehig) | faehig_fragen(antworten, pl_baum)   # V13 NETZLADEN_FRAGE_V1
+    sw_aus = stellweg_aus(KAT, antworten)   # V6
+    sb = set(schaltbar)
+    vp, rest = {}, []
+    for v in (verbraucher if antworten.get(GERAETE_KNOTEN) == 'ja' else ()):
+        if v.get('platz') in PL and PL[v['platz']].get('art') == 'verbraucher' and v['platz'] not in vp:
+            vp[v['platz']] = v
+        else:
+            rest.append(v)
+    D = []
+    for p in PL:
+        a = PL[p].get('art')
+        R = {}
+        if a == 'verbraucher':
+            if p not in vp:
+                continue
+            for k in RJ.get(p, []):
+                if K[k].get('feld') == 'w':
+                    R['w'] = vp[p]['entity']
+            D.append({'id': p, 'art': a, 'platz': p, 'text': str(PL[p].get('text') or ''), 'rollen': R,
+                      'kennwerte': {'schaltbar': True} if vp[p]['entity'] in sb else {}})
+            continue
+        for k in RJ.get(p, []):
+            w = wahl.get(k)
+            if w and k not in sw_aus:   # V6: ein Stellweg mit nein bekommt keine Rolle
+                R[K[k]['feld']] = w
+        if p in IMMER or p in pl_baum or (a == 'umgebung' and R):
+            D.append({'id': p, 'art': a, 'platz': p, 'text': str(PL[p].get('text') or ''), 'rollen': R, 'kennwerte': {}})
+    ids = {d['id'] for d in D}
+    for v in rest:
+        i = re.sub(r'[^a-z0-9_]', '_', str(v['entity']).split('.', 1)[-1].lower())[:40] or 'geraet'
+        j, n = i, 2
+        while j in ids:
+            j = '%s_%d' % (i, n); n += 1
+        ids.add(j)
+        D.append({'id': j, 'art': 'verbraucher', 'platz': None, 'text': str(v.get('text') or ''), 'rollen': {'w': v['entity']},
+                  'kennwerte': {'schaltbar': True} if v['entity'] in sb else {}})
+    da = {d['platz'] for d in D if d['platz']}
+    KB = KAT.get('bausteine') or {}
+    B = {}
+    AD = KAT.get('adapter') or {}
+    ad_b = {x.get('baustein'): a for a, x in AD.items() if isinstance(x, dict) and x.get('baustein') is not None}
+    for b in sorted(KB):
+        pl = sorted({K[r].get('platz') for r in KB[b].get('rollen') or [] if isinstance(K.get(r, {}).get('platz'), str)})
+        if not pl and b in ad_b and isinstance(AD[ad_b[b]].get('platz'), str):   # V11: Stellweg ohne Rolle -- sein Baustein haengt am Platz des Stellwegs
+            pl = [AD[ad_b[b]]['platz']]
+        B[b] = any(p in da for p in pl) if pl else b in faehig
+        if b in ad_b:   # V6: der Baustein eines Stellwegs ist an, wenn sein Platz da ist UND die Frage ja hat
+            B[b] = B[b] and stellt_selbst(KAT, ad_b[b], antworten.get('adapter.' + ad_b[b]))   # V12: ja = der Steller der Vorgabe
+    
+    S = {'version': 'ANLAGE_V9', 'standort': text or 'ENTWURF %s -- nicht uebernommen' % VERSION, 'dinge': D, 'bausteine': B, 'ziele': dict(ziele)}
+    if umkehren:
+        S['umkehren'] = sorted(set(umkehren))
+    SW = {}   # V12: wer stellt -- nur was weder die Vorgabe (Baustein an) noch niemand (Baustein aus) ist, braucht den Eintrag
+    for b in sorted(ad_b):
+        a = ad_b[b]; s = steller(KAT, a, antworten.get('adapter.' + a))
+        if s not in ('ja', 'nein', 'niemand') and not stellt_selbst(KAT, a, s) and AD[a].get('platz') in da:
+            SW[a] = s
+    if SW:
+        S['stellwege'] = SW
+    for kk in sorted(angabe or {}):   # V12: die Angaben als Kennwerte
+        w = angabe[kk]; p, _s, n = str(kk).partition('.')
+        if w is None or w == '':
+            continue
+        fe = angabe_fehler(KAT, p, n, w)
+        if fe:
+            raise ValueError('Angabe: ' + fe)
+        for d in D:
+            if d['platz'] == p:
+                d['kennwerte'][n] = int(w) if float(w).is_integer() else float(w); break
+    if vorlage_ohne:
+        S['ohne_vorlage'] = sorted(set(vorlage_ohne))
+    ns_ = zweiter_ns(KAT, S, antworten)   # V13 ZWEITER_SCHREIBER_V1: ohne Ja kein Schluessel (Referenzstandort: wie V12)
+    if ns_:
+        S['nicht_scharf'] = ns_
+    return S
+
+
+def werte_seiten(E, KAT, antworten):
+    """EINRICHTUNG_V4: die Werte-Seiten fuer diese Antworten -> [(gruppe, [rollen als Felder], sicher)] in der Reihenfolge von WERTE, nur Seiten mit
+    einem Feld (geraete: Seite, sobald der Knoten geraete Ja hat; ihre Felder sind die Fragen verbraucher / verbraucher_schaltbar). Feld = Rolle mit Frage
+    ('bitte pruefen') oder Pflicht ohne Frage; die sicher erkannten (ohne Frage) zaehlen nur (sie stehen im Entwurf)."""
+    PL = KAT.get('plaetze') or {}
+    K = KAT['eintraege']
+    RJ = rollen_je_platz(KAT)
+    pl_baum, _fa, _g = baum(antworten)
+    F = {f['rolle'] for f in E['fragen'] if f.get('rolle')}
+    O = {o['rolle'] for o in E['ohne_frage']}
+    AD = KAT.get('adapter') or {}
+    sw_aus = stellweg_aus(KAT, antworten)
+    S = []
+    AG = {q['seite'] for q in angaben(KAT, antworten, {}, E.get('fehlt') or ())}   # V12: eine Werte-Seite auch nur mit einer Angabe (ANGABEN_SEITE ist keine Werte-Seite)
+    st_R, st_n = [], 0   # V6: die Seite steuerung
+    for gid, gpl in WERTE:
+        if gid == GERAETE_KNOTEN:
+            if antworten.get(GERAETE_KNOTEN) == 'ja':
+                S.append((gid, [f['id'] for f in E['fragen'] if f['art'] in ('verbraucher', 'schaltbar')], 0))
+            continue
+        if gid == 'umgebung':
+            gpl = tuple(p for p in PL if PL[p].get('art') == 'umgebung')
+        R, n = [], 0
+        for p in gpl:
+            if p not in PL or not (p in IMMER or p in pl_baum or PL[p].get('art') == 'umgebung'):
+                continue
+            for k in RJ.get(p, []):
+                a = K[k].get('adapter')
+                if k in sw_aus:
+                    continue   # V6: Stellweg mit Baustein ohne ja -- nicht gefragt, nicht im Entwurf
+                if a in AD:
+                    if k in O:
+                        st_n += 1
+                    elif k in F or K[k].get('pflicht', True):
+                        st_R.append(k)
+                    continue
+                if k in O:
+                    n += 1
+                elif k in F or (K[k].get('pflicht', True) and PL[p].get('art') != 'umgebung'):
+                    R.append(k)
+        if R or gid in AG:   # V12
+            S.append((gid, R, n))
+    if st_R:
+        S.append((STEUERUNG, st_R, st_n))
+    return S
+
+
+def stufe2(E, antworten):
+    """EINRICHTUNG_V6: die Fragen der Seite Stufe 2 fuer diese Antworten -- die gestellten Knoten der Stufe 2 (Reihenfolge von BAUM) und dahinter die
+    Stellweg-Fragen, deren Knoten gestellt ist und deren Platz entweder auf dieser Seite gefragt wird (Knoten der Stufe 2) oder schon getragen ist
+    (Knoten der Stufe 1 mit Ja). Eine Wahrheit fuer CLI (seiten), Integration (_knoten) und Tests."""
+    pl, _f, g = baum(antworten)
+    st2 = [b[0] for b in BAUM if b[1] is not None]
+    Q = {f['knoten']: f for f in E['fragen'] if f['stufe'] == 'baum'}
+    L = [Q[k] for k in g if k in st2 and k in Q]
+    L += [f for f in E['fragen'] if f.get('art') in ('adapter', 'frage') and f.get('knoten') in g and (f['knoten'] in st2 or f['platz'] in pl)]   # V13: dazu die Fragen (Netzladen, zweiter Schreiber)
+    return L
+
+
+def seiten(E, KAT, antworten):
+    """EINRICHTUNG_V4: Zahl der Dialog-Seiten fuer diese Antworten: Stufe 1 + Stufe 2 (nur wenn ein Knoten der Stufe 2 gestellt ist) + Werte-Seiten + Abschluss.
+    V6: Stufe 2 auch, wenn dort nur eine Stellweg-Frage steht (stufe2())."""
+    tarif = 1 if [q for q in angaben(KAT, antworten, _wahl_vor(E), E.get('fehlt') or ()) if q['seite'] == ANGABEN_SEITE] else 0   # V12: die Seite der Angaben am Netz
+    return 1 + (1 if stufe2(E, antworten) else 0) + len(werte_seiten(E, KAT, antworten)) + tarif + 1
+
+
+def _w_sensoren(Z, G):
+    """EINRICHTUNG_V4: die gemessenen Leistungen fuer die Geraete-Wahl -> [(entity, text, schalter|None)]: sensor in W, mit Geraet aus der Registry (ohne
+    Registry: jeder sensor in W), nicht versteckt, Geraet nicht deaktiviert und kein Dienst; Reihenfolge nach Text. schalter = ein switch am selben Geraet."""
+    L = []
+    GE = (G or {}).get('entities') or {}
+    GG = (G or {}).get('geraete') or {}
+    sw = {}
+    for e, v in GE.items():
+        if e.startswith('switch.') and (v or {}).get('geraet'):
+            sw.setdefault(v['geraet'], []).append(e)
+    for e, z in Z.items():
+        if not e.startswith('sensor.') or not isinstance(z, dict) or ((z.get('attributes') or {}).get('unit_of_measurement')) != 'W':
+            continue
+        n = (z.get('attributes') or {}).get('friendly_name')
+        t, s = (n if isinstance(n, str) and n else e), None
+        if G is not None:
+            v = GE.get(e) or {}
+            g = v.get('geraet')
+            d = GG.get(g) or {}
+            if not g or v.get('versteckt') or d.get('deaktiviert') or d.get('dienst'):
+                continue
+            t = str(d.get('name') or t)
+            s = sorted(sw.get(g, []))[0] if sw.get(g) else None
+        L.append((e, t, s))
+    return sorted(L, key=lambda x: (x[1].lower(), x[0]))
+
+
+def einrichten(Z, G=None, antworten=None):
+    """Zustaende (wie basis.ha.HA.zustaende()) und optional der Geraete-Auszug -> {'fragen': [...], 'ohne_frage': [...], 'gruppen': {platz:
+    nein|offen|ja}, 'antworten': {knoten: wert} (die Antworten, die der Entwurf annimmt), 'entwurf': anlage.json-Form, 'version'}. Rein, ohne I/O, liest
+    den Standort nicht. EINRICHTUNG_V4: Fragen als Baum (BAUM), Werte je Gruppe, Geraete als eine Mehrfachwahl, entdoppelt. V5: antworten {knoten: wert}
+    (die des Dialogs nach Stufe 2) -- Werte, Listen, Geraete und Entdoppeln nur fuer die Plaetze, die der Baum daraus traegt; ohne wie V4.
+    V12: das Angebot je Stellweg-Frage rechnet steller_angebot() (pruefe() in einem Wegwerf-Ordner: ab hier nicht mehr ohne I/O); eine Antwort, die nicht
+    im Angebot steht, gilt als niemand. Dazu 'fehlt' (fehlt_fest), die Fragen der Angaben (art angabe) und im Entwurf ohne_vorlage."""
+    A = _A()
+    KAT = A.katalog(); K = KAT['eintraege']; PL = KAT.get('plaetze') or {}
+    fb = baum_pruefen(KAT)
+    if fb:
+        raise ValueError('Katalog passt nicht zum Baum der Einrichtung: %s' % '; '.join(fb[:3]))
+    V = A.vorschlag(Z, G)
+    VG = A.vorschlag_geraete(Z, G) if G is not None else None
+    fragen, ohne = [], []
+    rollen_je = rollen_je_platz(KAT)
+    mit = {p: sum(1 for k in rollen_je.get(p, []) if V.get(k)) for p in PL}
+    mit_baum = dict(mit)   # V5: der Baum fragt mit allen Plaetzen
+    voll = {p: sum(1 for k in rollen_je.get(p, []) if V.get(k) and _nw(V[k][0]) >= max(1, len(A._begriffe(K[k])))) for p in PL}
+    VB = [p for p in PL if PL[p].get('art') == 'verbraucher']
+    WS = _w_sensoren(Z, G)
+    # 1 Baum: je Knoten eine Frage; Vorbelegung 'nein' nur, wenn kein Platz darunter einen Kandidaten hat (nie 'ja' raten); ein Knoten ohne Platz im Katalog
+    #   und ohne Faehigkeit des Katalogs wird nicht gestellt
+    unter = {}
+    for kid, _el, _t, aw in reversed(BAUM):
+        s = {p for _w, pl, _f in aw for p in pl if p in PL}
+        for k2, el2, _t2, _a2 in BAUM:
+            if el2 is not None and el2[0] == kid:
+                s |= unter.get(k2, set())
+        if kid == GERAETE_KNOTEN:
+            s |= set(VB)
+        unter[kid] = s
+    KB = KAT.get('bausteine') or {}
+    antworten_ein = dict(antworten_neu(antworten)) if isinstance(antworten, dict) else None   # V13: Antworten bis V12 (ja_netzladen)
+    vb_baum, antworten = {}, {}
+    for kid, el, txt, aw in BAUM:
+        fa = {x for _w, _p, f_ in aw for x in f_ if x in KB}
+        if not unter[kid] and not fa:
+            continue
+        m = sum(mit_baum[p] for p in unter[kid]); n = sum(len(rollen_je.get(p, [])) for p in unter[kid]); v_ = sum(voll[p] for p in unter[kid])
+        extra = len(WS) if kid == GERAETE_KNOTEN else 0
+        vb = 'nein' if m == 0 and extra == 0 else 'offen'
+        vb_baum[kid] = vb
+        fragen.append({'id': 'baum.' + kid, 'stufe': 'baum', 'art': 'ja_nein' if [w for w, _p, _f in aw] == ['ja'] else 'wahl', 'knoten': kid, 'eltern': list(el) if el else None,
+                       'text': txt, 'werte': ['nein'] + [w for w, _p, _f in aw], 'werte_text': [ANTWORT.get(w, w) for w in ['nein'] + [w for w, _p, _f in aw]],
+                       'vorbelegung': vb, 'grund': '%d von %d Rollen mit Kandidaten, %d mit allen Woertern%s' % (m, n, v_, (', %d gemessene Leistungen' % extra) if extra else '')})
+        if el is not None and antworten.get(el[0]) != el[1]:
+            continue
+        if vb == 'nein':
+            antworten[kid] = 'nein'; continue
+        mitk = {p for p in unter[kid] if mit_baum[p]}
+        best = max(aw, key=lambda a: (len(set(a[1]) & mitk) + (1 if kid == GERAETE_KNOTEN or not a[1] else 0), -len(set(a[1]) - mitk), -len(a[2])))
+        antworten[kid] = best[0]
+    if antworten_ein is not None:   # V5: die Antworten des Dialogs (gueltige Werte an gestellten Knoten) statt der besten Annahme
+        _p0, _f0, gest = baum(antworten_ein)
+        for kid, _el, _t, aw in BAUM:
+            if kid in vb_baum:
+                w = antworten_ein.get(kid)
+                antworten[kid] = w if (kid in gest and w in ['nein'] + [x for x, _p, _f in aw]) else 'nein'
+        antworten = {k: v for k, v in antworten.items() if k in baum(antworten)[2] or k.startswith('adapter.') or k.startswith('frage.')}
+    AD = KAT.get('adapter') or {}   # V6: je Stellweg mit Baustein eine Frage, sobald sein Platz einen Kandidaten hat
+    for a, x in sorted(AD.items()):
+        if not isinstance(x, dict) or x.get('baustein') is None or not mit_baum.get(x.get('platz')):
+            continue
+        ra = [k for k, e in K.items() if e.get('adapter') == a]
+        rs_ = [k for k in ra if set(K[k].get('domain') or []) - set(LESEN)] or ra   # die Stellglieder des Stellwegs (select, number, switch): ohne ihren Kandidaten gibt es ihn nicht
+        m_a = sum(1 for k in rs_ if V.get(k))
+        vb_a = 'nein' if m_a == 0 else 'offen'
+        if not ra:   # V11: Stellweg ohne Rolle in HA (hausakku) -- kein Kandidat sagt etwas: nie nein, nie ja
+            vb_a = 'offen'
+        kn = next((kid for kid, _el, _t, aw in BAUM for _w, pl_, _f in aw if x['platz'] in pl_), None)
+        w_a, t_a = steller_werte(KAT, a)   # V12: wer stellt -- niemand (bis V11: nein) zuerst; das Angebot rechnet steller_angebot() am Ende
+        fragen.append({'id': 'adapter.' + a, 'stufe': 'steuerung', 'art': 'adapter', 'adapter': a, 'platz': x['platz'], 'knoten': kn, 'text': str(x.get('text') or a),
+                       'werte': w_a, 'werte_text': t_a, 'vorbelegung': w_a[0] if vb_a == 'nein' else vb_a,
+                       'grund': ('%d von %d Stellgliedern mit Kandidaten' % (m_a, len(rs_))) if ra else 'ohne Einstellung in Home Assistant'})   # V11
+        if antworten_ein is not None:
+            antworten['adapter.' + a] = steller(KAT, a, antworten_ein.get('adapter.' + a))
+        else:
+            antworten['adapter.' + a] = w_a[0] if vb_a == 'nein' else steller(KAT, a, 'ja')
+    # V13: die Fragen ohne Rolle auf Stufe 2 -- Netzladen (FAEHIG_FRAGEN) und der zweite Schreiber je Stellglied (ZWEITER_STELLGLIEDER); Vorgabe nein, nie ja
+    kn_von = lambda p_: next((kid for kid, _el, _t, aw in BAUM for _w, pl_, _f in aw if p_ in pl_), None)
+    nur_ja = lambda fid_: (antworten_ein or {}).get(fid_) if (antworten_ein or {}).get(fid_) in ('nein', 'ja') else 'nein'
+    gest_ = baum(antworten)[2]   # V13: eine Antwort nur an einem gestellten Knoten (wie die Stellweg-Fragen; ihr Knoten ist auf derselben Seite)
+    for fa_, fid_, kp_, txt_, hw_ in FAEHIG_FRAGEN:
+        kn_ = kn_von(kp_)
+        if fa_ not in KB or kn_ is None or kn_ not in vb_baum:
+            continue
+        fragen.append({'id': fid_, 'stufe': 'steuerung', 'art': 'frage', 'platz': kp_, 'knoten': kn_, 'text': txt_, 'hinweis': hw_,
+                       'werte': ['nein', 'ja'], 'werte_text': [ANTWORT['nein'], ANTWORT['ja']], 'vorbelegung': 'nein', 'grund': 'Vorgabe nein'})
+        if kn_ in gest_:
+            antworten[fid_] = nur_ja(fid_)
+    for a in ZWEITER_STELLGLIEDER:
+        x = AD.get(a)
+        kn_ = kn_von(x.get('platz')) if isinstance(x, dict) else None
+        if kn_ is None or kn_ not in vb_baum or not mit_baum.get(x.get('platz')):
+            continue
+        fid_ = ZWEITER_FRAGE + a
+        fragen.append({'id': fid_, 'stufe': 'steuerung', 'art': 'frage', 'platz': x['platz'], 'knoten': kn_, 'stellglied': a, 'text': ZWEITER_TEXT % anzeige(KAT, a),
+                       'hinweis': ZWEITER_HINWEIS, 'werte': ['nein', 'ja'], 'werte_text': [ANTWORT['nein'], ANTWORT['ja']], 'vorbelegung': 'nein', 'grund': 'Vorgabe nein'})
+        if kn_ in gest_:
+            antworten[fid_] = nur_ja(fid_)
+    pl_baum, _fa, _g = baum(antworten)
+    sw_aus = stellweg_aus(KAT, antworten)   # V6: Rollen eines Stellwegs mit nein nehmen nichts (wie ein verneinter Platz)
+    if antworten_ein is not None:   # V5: nur die Plaetze, die der Baum traegt, nehmen Kandidaten (Werte, Listen, Geraete, Entdoppeln)
+        traegt = set(pl_baum) | set(IMMER) | {p for p in PL if PL[p].get('art') == 'umgebung'} | (set(VB) if antworten.get(GERAETE_KNOTEN) == 'ja' else set())
+        mit = {p: (n_ if p in traegt else 0) for p, n_ in mit.items()}
+    # 2 Ziele
+    ziele = {}
+    for z, d in sorted((KAT.get('ziele') or {}).items()):
+        d = d or {}
+        ziele[z] = d.get('vorgabe')
+        fragen.append({'id': 'ziel.' + z, 'stufe': 'ziele', 'art': 'wahl', 'text': str(d.get('text') or z), 'werte': list(d.get('werte') or []),
+                       'vorbelegung': d.get('vorgabe'), 'grund': 'nur bestaetigen (einziger Wert, den der Rechner umsetzt)' if len(d.get('werte') or []) == 1 else 'Wahl'})
+    # 3 Werte: je Teil (Geraet der Registry) die Rollen der Plaetze mit Kandidaten
+    rollen_wahl = {}
+    eigner = {}   # V8 (Nacht 9 N3): Geraet -> der Teil, fuer den es eindeutig vorn ist
+    if VG is not None:
+        for t, _T in sorted(A.teile().items()):
+            L = (VG.get(t) or {}).get('geraete') or []
+            if L and L[0]['art'] == 'geraet' and (len(L) == 1 or _schluessel_geraet(L[0]) < _schluessel_geraet(L[1])):
+                eigner.setdefault(L[0]['geraet'], t)
+    for t, T in sorted(A.teile().items()):
+        rs = [k for k in T['rollen'] if mit.get(K[k].get('platz')) and k not in sw_aus]
+        if not rs:
+            continue
+        g0 = None; geind = False
+        if VG is not None:
+            L = (VG.get(t) or {}).get('geraete') or []
+            geind = bool(L) and L[0]['art'] == 'geraet' and (len(L) == 1 or _schluessel_geraet(L[0]) < _schluessel_geraet(L[1]))
+            g0 = L[0] if geind else None
+            fragen.append({'id': 'geraet.' + t, 'stufe': 'werte', 'art': 'geraet', 'teil': t, 'text': 'Welches Geraet ist: %s?' % T['text'],
+                           'angebot': [{'geraet': x['geraet'], 'name': x['name'], 'fuellt': x['fuellt'], 'klasse': x['klasse'], 'hinweise': x['hinweise']} for x in L[:ANGEBOT]],
+                           'vorbelegung': g0['geraet'] if g0 else None, 'grund': 'erstes Geraet eindeutig vorn' if g0 else ('kein Geraet' if not L else 'Gleichstand oder Fach vorn')})
+        for k in rs:
+            e = K[k]
+            kand = V.get(k) or []
+            kand_g = (g0['rollen'].get(k) or []) if g0 else []
+            liste = kand_g if (g0 and kand_g) else kand
+            if g0 and kand_g and not e.get('liste'):   # V5: das vorbelegte Geraet ordnet nur innerhalb gleich vieler Gruende (V4: seine Kandidaten vor allen, auch vor mehr Gruenden)
+                im_g = {c['entity'] for c in kand_g}
+                liste = sorted(kand, key=lambda c: (-len(c['gruende']), c['entity'] not in im_g))
+            elif VG is not None and not g0 and not e.get('liste'):   # V8 (Nacht 9 N3): ohne eindeutiges Geraet ruecken Kandidaten an einem Geraet, das fuer einen anderen Teil vorn ist, innerhalb gleich vieler Gruende nach hinten
+                liste = sorted(kand, key=lambda c: (-len(c['gruende']), eigner.get(c.get('geraet'), t) != t))
+                kand = liste
+            gesehen = {c['entity'] for c in liste[:ANGEBOT // 2]}
+            angebot = list(liste[:ANGEBOT // 2]) + [c for c in kand if c['entity'] not in gesehen][:ANGEBOT - min(len(liste), ANGEBOT // 2)] if (g0 and kand_g) else list(kand[:ANGEBOT])
+            if e.get('liste'):
+                top = len(liste[0]['gruende']) if liste else 0
+                vb = [c['entity'] for c in liste if len(c['gruende']) == top][:6] if liste else []
+                if len(vb) == 6 and len([c for c in liste if len(c['gruende']) == top]) > 6:
+                    vb = []
+                rollen_wahl[k] = vb
+                fragen.append({'id': 'rolle.' + k, 'stufe': 'werte', 'art': 'liste', 'rolle': k, 'platz': e.get('platz'), 'text': str(e.get('text') or k),
+                               'angebot': [{'entity': c['entity'], 'gruende': c['gruende'], 'vermerk': c.get('vermerk')} for c in (angebot + [c for c in liste if c not in angebot])[:max(ANGEBOT, 2 * len(vb))]],
+                               'vorbelegung': vb, 'grund': 'Liste (Mehrfachwahl)' + ('' if vb else ', keine Vorbelegung')})
+                continue
+            ok, gr = sicher(e, kand, kand_g, geind, VG is not None)
+            if ok:
+                rollen_wahl[k] = kand[0]['entity']
+                ohne.append({'rolle': k, 'platz': e.get('platz'), 'entity': kand[0]['entity'], 'gruende': kand[0]['gruende']})
+                continue
+            vb = liste[0]['entity'] if liste else None
+            rollen_wahl[k] = vb
+            fragen.append({'id': 'rolle.' + k, 'stufe': 'werte', 'art': 'rolle', 'rolle': k, 'platz': e.get('platz'), 'text': str(e.get('text') or k),
+                           'angebot': [{'entity': c['entity'], 'gruende': c['gruende'], 'vermerk': c.get('vermerk')} for c in angebot],
+                           'vorbelegung': vb, 'grund': ', '.join(gr)})
+    # 3b eine Entity traegt im Entwurf nur eine Einzel-Rolle: die ohne Frage zugeordneten zuerst, dann die Fragen nach der Zahl der Gruende ihrer
+    #    Vorbelegung; eine Frage, deren Vorbelegung schon vergeben ist, nimmt den naechsten freien Kandidaten aus ihrem Angebot (Grund dazu)
+    je = {}
+    for o in ohne:
+        je.setdefault(o['entity'], []).append(o)
+    vorn = {}   # Entity -> die Rollen (nicht nein), bei denen sie erster Kandidat ist
+    for k in sorted(V):
+        if V[k] and mit.get(K[k].get('platz')) and k not in sw_aus:
+            for c in V[k]:   # die ganze Spitzengruppe (gleich viele Gruende wie der erste)
+                if len(c['gruende']) < len(V[k][0]['gruende']):
+                    break
+                vorn.setdefault(c['entity'], []).append(k)
+    for e_, L in je.items():   # Zweitpruefer e2211a: eine Entity vorn bei einer zweiten Rolle (sicher oder gefragt) -> keine Rolle bekommt sie ohne Frage
+        andere = [k for k in vorn.get(e_, []) if k not in [x['rolle'] for x in L]]
+        if len(L) < 2 and not andere:
+            continue
+        for o in L:
+            ohne.remove(o)
+            kand = V.get(o['rolle']) or []
+            fragen.append({'id': 'rolle.' + o['rolle'], 'stufe': 'werte', 'art': 'rolle', 'rolle': o['rolle'], 'platz': o['platz'], 'text': str(K[o['rolle']].get('text') or o['rolle']),
+                           'angebot': [{'entity': c['entity'], 'gruende': c['gruende'], 'vermerk': c.get('vermerk')} for c in kand[:ANGEBOT]],
+                           'vorbelegung': o['entity'], 'grund': 'erster Kandidat auch bei %s' % ', '.join([x['rolle'] for x in L if x is not o] + andere)})
+            rollen_wahl[o['rolle']] = o['entity']   # 3b unten gibt die Entity der Frage mit den meisten Gruenden, die anderen nehmen den naechsten freien
+    benutzt = {o['entity'] for o in ohne}
+    einzel = [f for f in fragen if f['art'] == 'rolle' and f['vorbelegung']]
+    ng = lambda f, x: max([len(c['gruende']) for c in f['angebot'] if c['entity'] == x] or [0])
+    # 3c EINRICHTUNG_V4 (offen aus Nacht 5, gemessen G2311: 6 Befunde "dieselbe Entity"): eine Entity steht nie zugleich an einer Einzel-Rolle und in einer
+    #    Liste -- ohne Frage zugeordnet behaelt sie immer; sonst die Seite mit mehr Gruenden; bei Gleichstand gibt nach, wer gleich gute Alternativen hat:
+    #    die Einzel-Rolle, wenn die Entity bei ihr nicht allein vorn steht (sie nimmt in 3b ihren naechsten freien Kandidaten), sonst die Liste. Gemessen am
+    #    Auszug 13.11. 17:57 (je ohne/mit Geraeten): 2 von 2 Einzel-Rollen mit mehr Gruenden echt; Gleichstand allein vorn: Einzel-Rolle echt; Gleichstand
+    #    mit Alternativen: Liste echt
+    allein = lambda g, x: ng(g, x) > max([len(c['gruende']) for c in g['angebot'] if c['entity'] != x] or [-1])
+    for f in [f for f in fragen if f['art'] == 'liste' and f['vorbelegung']]:
+        weg = []
+        for x in f['vorbelegung']:
+            s = [g for g in einzel if g['vorbelegung'] == x]
+            m_ = max([ng(g, x) for g in s] or [-1])
+            if x in benutzt or (s and (m_ > ng(f, x) or (m_ == ng(f, x) and any(allein(g, x) for g in s if ng(g, x) == m_)))):
+                weg.append(x)
+        if weg:
+            f['vorbelegung'] = [x for x in f['vorbelegung'] if x not in weg]
+            f['grund'] += ', %d schon an einer Einzel-Rolle' % len(weg)
+            rollen_wahl[f['rolle']] = f['vorbelegung']
+    LF = [f for f in fragen if f['art'] == 'liste' and f['vorbelegung']]   # V5: zwischen zwei Listen behaelt, wer mehr Gruende hat; Gleichstand bleibt in beiden
+    for i, f in enumerate(LF):
+        for g_ in LF[i + 1:]:
+            for x in [x for x in f['vorbelegung'] if x in g_['vorbelegung']]:
+                a_, b_ = ng(f, x), ng(g_, x)
+                if a_ != b_:
+                    v_ = g_ if a_ > b_ else f
+                    v_['vorbelegung'] = [y for y in v_['vorbelegung'] if y != x]
+                    v_['grund'] += ', 1 an einer anderen Liste mit mehr Gruenden'
+                    rollen_wahl[v_['rolle']] = v_['vorbelegung']
+    for f in fragen:
+        if f['art'] == 'liste':
+            benutzt.update(f['vorbelegung'])
+    # 3b Zuteilung: je Runde die Rolle, deren erster freier Kandidat die meisten Gruende hat. V4: eine verschobene Rolle reiht sich mit ihrem neuen
+    #    Kandidaten neu ein (V3 nahm ihn sofort und nahm so einer spaeteren Rolle ihren ersten Kandidaten -- gemessen 13.11. 17:57); ohne Konflikt wie V3
+    rest = list(einzel)
+    while rest:
+        frei = [next((c for c in f['angebot'] if c['entity'] not in benutzt), None) for f in rest]
+        i = min(range(len(rest)), key=lambda j: (-(len(frei[j]['gruende']) if frei[j] else -1), rest[j]['rolle']))
+        f = rest.pop(i)
+        if f['vorbelegung'] in benutzt:
+            f['grund'] += ', erster Kandidat schon vergeben'
+            f['vorbelegung'] = frei[i]['entity'] if frei[i] else None
+            rollen_wahl[f['rolle']] = f['vorbelegung']
+        if f['vorbelegung']:
+            benutzt.add(f['vorbelegung'])
+    # 3d EINRICHTUNG_V4: die Geraete (Plaetze der Art verbraucher) sind keine Einzelfragen, sondern eine Mehrfachwahl aus den gemessenen Leistungen --
+    #    vorgeschlagen (nie geraten: die Frage geraete steht davor) ist je Platz, was 3b fuer seine Rolle uebrig liess; dazu jede weitere W-Messung mit Geraet
+    ang, vbv = [], []
+    for p in VB:
+        for k in rollen_je.get(p, []):
+            x = rollen_wahl.pop(k, None)
+            q = next((f for f in fragen if f.get('rolle') == k), None)
+            o = next((o_ for o_ in ohne if o_['rolle'] == k), None)
+            if q is not None:
+                fragen.remove(q)
+            if o is not None:
+                ohne.remove(o)
+            if isinstance(x, str) and x and x not in [a['entity'] for a in ang]:
+                gr = list(o['gruende']) if o is not None else next((list(c['gruende']) for c in (q or {}).get('angebot') or [] if c['entity'] == x), [])
+                ang.append({'entity': x, 'platz': p, 'text': str(PL[p].get('text') or p), 'gruende': gr, 'schalter': None})
+                vbv.append(x)
+    besetzt = {x for v in rollen_wahl.values() for x in (v if isinstance(v, list) else [v]) if x}
+    sw = {e: s for e, _t, s in WS}
+    for a in ang:
+        a['schalter'] = sw.get(a['entity'])
+    for e, t, s in WS:
+        if e not in besetzt and e not in vbv:
+            ang.append({'entity': e, 'platz': None, 'text': t, 'gruende': [], 'schalter': s})
+    if vb_baum.get(GERAETE_KNOTEN) is not None:
+        fragen.append({'id': 'verbraucher', 'stufe': 'werte', 'art': 'verbraucher', 'eltern': [GERAETE_KNOTEN, 'ja'], 'text': 'Ger\u00e4te mit Leistungsmessung',
+                       'angebot': ang, 'vorbelegung': list(vbv), 'grund': '%d gemessene Leistungen, %d als Vorschlag (je Platz der Art verbraucher der beste Kandidat)' % (len(ang), len(vbv))})
+        if any(a['schalter'] for a in ang):
+            fragen.append({'id': 'verbraucher_schaltbar', 'stufe': 'werte', 'art': 'schaltbar', 'eltern': [GERAETE_KNOTEN, 'ja'], 'text': 'davon schaltbar (Schalter am selben Ger\u00e4t)',
+                           'angebot': [a for a in ang if a['schalter']], 'vorbelegung': [], 'grund': 'nie geraten; nur ein Vermerk fuer das Uebernehmen'})
+    if antworten.get(GERAETE_KNOTEN) != 'ja':
+        vbv = []
+    # V12 wer stellt: das Angebot je Stellweg-Frage, gerechnet am Entwurf mit dieser Antwort (zuerst die Stellwege, die nur evcc stellen kann: an ihnen haengt,
+    #   ob evcc anderswo angeboten wird); eine Antwort ausserhalb des Angebots gilt als der erste Wert (niemand) -- nie still ein anderer Steller
+    nur_evcc = evcc_wege(KAT)
+    for f in sorted([f for f in fragen if f.get('art') == 'adapter'], key=lambda f: (f['adapter'] not in nur_evcc, f['adapter'])):
+        f['werte'], f['werte_text'] = steller_angebot(Z, KAT, antworten, ziele, rollen_wahl, f['adapter'])
+        if antworten.get(f['id']) not in f['werte']:
+            antworten[f['id']] = f['werte'][0]
+    # V12 Angaben: die Kennwerte, die fuer diese Antworten und diese Vorbelegungen gefragt werden (nie vorbelegt: leer = nicht gesetzt)
+    fehlt = fehlt_fest(KAT, Z)
+    for q in angaben(KAT, antworten, rollen_wahl, fehlt):
+        fragen.append({'id': q['id'], 'stufe': 'werte', 'art': 'angabe', 'platz': q['platz'], 'kennwert': q['kennwert'], 'seite': q['seite'], 'text': q['text'],
+                       'einheit': q['einheit'], 'bereich': q['bereich'], 'vorbelegung': None, 'grund': q['grund']})
+    # 4 Abschluss: der Entwurf (alle Vorbelegungen angenommen, offene Knoten mit der Antwort, die genau die Plaetze mit Kandidaten traegt, Faehigkeiten aus)
+    offen = len(fragen)
+    entwurf = entwurf_bauen(KAT, antworten, ziele, rollen_wahl, (), [a for a in ang if a['entity'] in vbv], (),
+                            'VORSCHLAG %s -- %d Fragen offen, nicht bestaetigt (nie als ~/anlage/anlage.json)' % (VERSION, offen), None, ohne_vorlage(KAT, fehlt))
+    da = {d['platz'] for d in entwurf['dinge'] if d['platz']}
+    gruppen = {p: ('nein' if p not in da else ('ja' if p in IMMER else 'offen')) for p in PL}
+    for p in VB:   # ein Geraet waehlt der Mensch in der Mehrfachwahl: 'offen', sobald sein Platz einen Kandidaten hat (wie V3), auch ohne freien Vorschlag
+        if gruppen[p] == 'nein' and mit[p] and antworten.get(GERAETE_KNOTEN) == 'ja':
+            gruppen[p] = 'offen'
+    R = {'version': VERSION, 'fragen': fragen, 'ohne_frage': ohne, 'gruppen': gruppen, 'antworten': antworten, 'entwurf': entwurf, 'fehlt': fehlt}
+    R['seiten'] = seiten(R, KAT, antworten)
+    return R
+
+
+def vorzeichen(Z, dinge, katalog):
+    """-> [{'ding', 'feld', 'wert_w', 'text'}] -- Vorzeichen-Hinweise an den Dingen (Form anlage.json). Rein, ohne I/O. Regel: Kopf der Datei."""
+    AR = katalog.get('arten') or {}
+    tag = {'above_horizon': True, 'below_horizon': False}.get((Z.get('sun.sun') or {}).get('state'))
+    H = []
+
+    def werte(d, feld):
+        w = (d.get('rollen') or {}).get(feld)
+        if w is None:
+            return None, 0
+        el = w if isinstance(w, list) else [w]
+        x = [_zahl(Z, e) for e in el]
+        x = [y for y in x if y is not None]
+        if not x:
+            return None, 0
+        f = 1000.0 if ((AR.get(d.get('art')) or {}).get('felder') or {}).get(feld, {}).get('einheit') == 'kW' else 1.0
+        return sum(x) * f, len(x)
+
+    def an(d, feld):
+        w = (d.get('rollen') or {}).get(feld)
+        z = Z.get(w) if isinstance(w, str) else None
+        return (z or {}).get('state') == 'on' if isinstance(z, dict) else None
+
+    netz = ac = None; ac_betrag = 0.0; speicher = 0.0; ac_hinweis = []
+    for d in dinge:
+        art = d.get('art'); R = d.get('rollen') or {}
+        if art == 'verbraucher':
+            x, _n = werte(d, 'w')
+            if x is not None and x < -TOL_W:
+                H.append({'ding': d['id'], 'feld': 'w', 'wert_w': round(x), 'text': 'Verbraucher misst negativ'})
+        if art == 'waermeerzeuger':
+            for feld in ('el_w', 'el_phasen_w'):
+                x, n = werte(d, feld)
+                lauf = an(d, 'laeuft') if 'laeuft' in R else True
+                if x is not None and x < -TOL_W and lauf:
+                    H.append({'ding': d['id'], 'feld': feld, 'wert_w': round(x), 'text': 'elektrische Leistung negativ%s' % (', waehrend laeuft an' if 'laeuft' in R else '')})
+        if art == 'stromspeicher':
+            if d.get('platz') != 'auto':   # Zweitpruefer e2211a: ein AC-gekoppelter Speicher speist am Knoten ein -- seine Betraege als Spielraum
+                for feld in ('lade_w', 'entlade_w', 'abgabe_w', 'hausakku_w', 'netto_w'):   # NETTO_V1 (e3012a): der Zusatzakku mit Vorzeichen
+                    x, _n = werte(d, feld)
+                    speicher += abs(x) if x is not None else 0.0
+            for feld in ('lade_w', 'entlade_w', 'lade_kw'):
+                x, _n = werte(d, feld)
+                if x is not None and x < -TOL_W:
+                    H.append({'ding': d['id'], 'feld': feld, 'wert_w': round(x), 'text': 'Lade-/Entladeleistung negativ (Betrag erwartet)'})
+        if art == 'quelle':
+            if 'w' in R and d.get('platz') == 'netz':
+                netz, _n = werte(d, 'w')
+            elif 'w' in R and tag is True:
+                x, _n = werte(d, 'w')
+                if x is not None and x < -TOL_W:
+                    H.append({'ding': d['id'], 'feld': 'w', 'wert_w': round(x), 'text': 'PV negativ bei Tag'})
+            if 'ac_w' in R:
+                x, n = werte(d, 'ac_w')
+                if x is not None:
+                    ac = (ac or 0.0) + x
+                    el = R['ac_w'] if isinstance(R['ac_w'], list) else [R['ac_w']]
+                    ac_betrag += sum(abs(y) for y in (_zahl(Z, e) for e in el) if y is not None)
+                    if tag is True and x < -TOL_W:
+                        ac_hinweis.append({'ding': d['id'], 'feld': 'ac_w', 'wert_w': round(x), 'text': 'Summe der Wechselrichter-Ausgaenge negativ bei Tag'})
+    if netz is not None and ac is not None:
+        bus = netz + ac
+        if bus < -TOL_W:   # Netzladen ueber einen Hybrid macht die Summe negativ, der Knoten bleibt plausibel: der ac_w-Hinweis nur mit Knoten
+            H += ac_hinweis
+        if bus + speicher < -TOL_W and bus < -KNOTEN_ANTEIL * (abs(netz) + ac_betrag + speicher):
+            H.append({'ding': 'netz', 'feld': 'w', 'wert_w': round(bus), 'text': 'Knoten Netz + Wechselrichter deutlich negativ (Haus waere negativ): Netz oder Wechselrichter verdreht?'})
+    return H
+
+
+def abschluss(Z, E, domains=None):
+    """Entwurf -> {'pruefe': [...], 'live': pruefe_live_voll, 'hinweise': [...], 'vorzeichen': [...], 'evcc': [...]}; rechnet in einem Wegwerf-Ordner
+    (eigenes ANLAGE_DIR), der Katalog ist derselbe. Stellt ANLAGE_DIR danach zurueck. V12: evcc = evcc_erkannt() an diesem Entwurf (kein Befund)."""
+    A = _A()
+    td = tempfile.mkdtemp(prefix='einrichtung_')
+    alt = _UMG.get('ANLAGE_DIR')
+    try:
+        kat = os.path.join(A.ordner(), 'katalog.json')
+        shutil.copy(kat, os.path.join(td, 'katalog.json'))
+        json.dump(E['entwurf'], open(os.path.join(td, 'anlage.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+        _UMG['ANLAGE_DIR'] = td; A.neu_laden()
+        p = A.pruefe(); lv = A.pruefe_live_voll(Z, domains); hw = A.pruefe_hinweise()
+        vz = vorzeichen(A.umkehren_zustaende(Z), A.dinge(), A.katalog()) if not [x for x in p if x.startswith('Ding') or x.startswith('dinge') or x.startswith('umkehren') or x.startswith('Entwurf')] else []   # V3: nach dem Umkehren kein Hinweis mehr
+        ev = evcc_erkannt(A.katalog(), Z, E['entwurf'])   # V12
+    finally:
+        if alt is None:
+            _UMG.pop('ANLAGE_DIR', None)
+        else:
+            _UMG['ANLAGE_DIR'] = alt
+        A.neu_laden()
+        shutil.rmtree(td, ignore_errors=True)
+    return {'pruefe': p, 'live': lv, 'hinweise': hw, 'vorzeichen': vz, 'evcc': ev}
+
+
+def bericht(E, AB, KAT=None, S=None, offen=None):
+    """Pruefbericht als Text (nennt Entities: nur fuer den Menschen vor Ort). V4: Baum . Ziele . Werte (je Gruppe) . ohne Frage . Abschluss.
+    V12: mit dem Katalog KAT dazu die Hinweise in Laiensprache (abschluss_text) am Entwurf S (Vorgabe: der Entwurf von einrichten); offen = die
+    gefragten Angaben (Vorgabe: angaben() fuer die Antworten und Vorbelegungen von E)."""
+    L = ['%s -- Vorschlag fuer einen Standort (nichts ist entschieden, solange eine Frage offen ist)' % VERSION, '']
+    for st, titel in (('baum', '1 BAUM (Stufe 1, darunter Stufe 2 nur unter der Antwort ihres Eltern-Knotens)'), ('ziele', '2 ZIELE'), ('steuerung', '2b STEUERUNG (Stellwege)'), ('werte', '3 WERTE')):
+        L.append(titel)
+        for f in E['fragen']:
+            if f['stufe'] != st:
+                continue
+            el = (' unter %s=%s' % tuple(f['eltern'])) if f.get('eltern') else ''
+            L.append('  [%s]%s %s -- Vorbelegung: %s (%s)%s' % (f['id'], el, f['text'], json.dumps(f['vorbelegung'], ensure_ascii=True), f['grund'],
+                                                               (' . Angebot: %s' % ', '.join(f['werte'])) if f.get('art') == 'adapter' else ''))   # V12: wer stellen kann
+            for c in f.get('angebot') or []:
+                L.append('       %s  %s' % (c.get('entity') or c.get('geraet'), ' . '.join(c.get('gruende') or []) or ('%s fuellt %s' % (c.get('name'), c.get('fuellt')) if 'fuellt' in c else
+                                                                                                      '%s%s%s' % (c.get('text') or '', (' . Platz %s' % c['platz']) if c.get('platz') else '', ' . Schalter' if c.get('schalter') else ''))))
+        L.append('')
+    L.append('ANTWORTEN, die der Entwurf annimmt: %s' % ', '.join('%s=%s' % (k, v) for k, v in E.get('antworten', {}).items()))
+    L.append('OHNE FRAGE ZUGEORDNET (sicher(), Kopf der Datei): %d' % len(E['ohne_frage']))
+    for o in E['ohne_frage']:
+        L.append('  %s = %s  (%s)' % (o['rolle'], o['entity'], ' . '.join(o['gruende'])))
+    L += ['', '4 ABSCHLUSS (Entwurf: alle Vorbelegungen angenommen, offene Knoten mit den Plaetzen, die Kandidaten haben, Faehigkeiten aus)']
+    L.append('  pruefe(): %d Befunde' % len(AB['pruefe']))
+    L += ['    ' + x for x in AB['pruefe']]
+    L.append('  pruefe_live_voll(): %d Befunde, %d geprueft' % (len(AB['live']['befunde']), AB['live']['geprueft']))
+    L += ['    ' + x for x in AB['live']['befunde']]
+    L.append('  pruefe_hinweise() (Katalog): %d' % len(AB['hinweise']))
+    L.append('  Vorzeichen: %d Hinweise' % len(AB['vorzeichen']))
+    L += ['    %s.%s %+d W: %s -- Vorzeichen pruefen/umkehren' % (h['ding'], h['feld'], h['wert_w'], h['text']) for h in AB['vorzeichen']]
+    if KAT is not None:   # V12
+        S = E['entwurf'] if S is None else S
+        offen = angaben(KAT, E.get('antworten') or {}, _wahl_vor(E), E.get('fehlt') or ()) if offen is None else offen
+        H = abschluss_text(KAT, S, AB.get('evcc') or (), offen)
+        L.append('  Hinweise (wie im Abschluss des Dialogs): %d' % len(H))
+        L += ['    ' + x for x in H]
+    return '\n'.join(L) + '\n'
+
+
+def zusammenfassung(E, AB):
+    n = {}
+    for f in E['fragen']:
+        n[f['stufe']] = n.get(f['stufe'], 0) + 1
+    gr = E['gruppen']
+    return ('%s Fragen %d (baum %d . ziele %d . werte %d . steuerung %d) . ohne Frage %d . Plaetze nein %d / offen %d / ja %d . Seiten %d . Entwurf: pruefe %d . live %d von %d . Vorzeichen %d'
+            % (VERSION, len(E['fragen']), n.get('baum', 0), n.get('ziele', 0), n.get('werte', 0), n.get('steuerung', 0), len(E['ohne_frage']),
+               sum(1 for v in gr.values() if v == 'nein'), sum(1 for v in gr.values() if v == 'offen'), sum(1 for v in gr.values() if v == 'ja'),
+               E.get('seiten', 0), len(AB['pruefe']), len(AB['live']['befunde']), AB['live']['geprueft'], len(AB['vorzeichen'])))
+
+
+def anzeige(KAT, k):
+    """EINRICHTUNG_V10: der Text eines Katalog-Eintrags (Rolle, eigene Ausgabe, Ziel, Stellweg) fuer die Oberflaeche -- anzeige, sonst text, sonst der Schluessel."""
+    e = (KAT.get('eintraege') or {}).get(k) or (KAT.get('ziele') or {}).get(k) or (KAT.get('adapter') or {}).get(k) or {}
+    return str(e.get('anzeige') or e.get('text') or k)
+
+
+def hinweis(grund):
+    """EINRICHTUNG_V10: die Gruende einer Frage (Komma-getrennt, wie sicher() und das Entdoppeln sie schreiben) -> Klartext nach HINWEIS; eine
+    Rollen-Kennung allein faellt weg (Liste hinter 'erster Kandidat auch bei'), ein Grund ohne Muster wird HINWEIS_SONST, nie roh."""
+    aus = []
+    for t in re.split(r',\s*', str(grund or '')):
+        t = t.strip()
+        if not t or re.match(r'^[a-z0-9_]+\.[a-z0-9_]+$', t):
+            continue
+        x = HINWEIS_SONST
+        for mu, tx in HINWEIS:
+            m = re.match('(?:%s)$' % mu, t)
+            if m:
+                x = tx.format(*m.groups())
+                break
+        if x not in aus:
+            aus.append(x)
+    return ', '.join(aus)
+
+
+def klartext(KAT, t):
+    """EINRICHTUNG_V10: in einem Befund-Text jede Katalog-Kennung (Rolle, eigene Ausgabe, Regler) durch ihren Text in Anfuehrungszeichen ersetzen;
+    Entity-Kennungen von Home Assistant bleiben."""
+    E = KAT.get('eintraege') or {}
+    return re.sub(r'(?<![\w.])([a-z][a-z0-9_]*\.[a-z0-9_]+)(?![\w.])',
+                  lambda m: '\u201e%s\u201c' % anzeige(KAT, m.group(1)) if m.group(1) in E else m.group(1), str(t))
+
+
+def steller(KAT, a, w):
+    """EINRICHTUNG_V12: die Antwort w der Frage adapter.<a> als Steller -- einer aus stellwege.<a>.steller des Katalogs, sonst 'niemand'; 'ja' (die
+    Antwort bis V11) gilt als die Vorgabe, 'nein' als niemand. Ein Katalog ohne stellwege.<a> fragt wie bis V11: -> 'ja' oder 'nein'."""
+    x = KAT.get('stellwege').get(a) if isinstance(KAT.get('stellwege'), dict) else None
+    if not isinstance(x, dict) or not isinstance(x.get('steller'), list) or x.get('vorgabe') not in x['steller']:
+        return 'ja' if w == 'ja' else 'nein'
+    if w == 'ja':
+        return x['vorgabe']
+    return w if isinstance(w, str) and w in x['steller'] else 'niemand'
+
+
+def stellt_selbst(KAT, a, w):
+    """EINRICHTUNG_V12: laeuft der Stellweg a mit der Antwort w ueber seinen Baustein (und seine Stellglieder in Home Assistant)? Nur mit dem Steller
+    der Vorgabe ('ja' bis V11) -- niemand ist Baustein aus, jeder andere Steller ein Eintrag stellwege bei Baustein aus (LIESMICH 66: sonst zwei Steller)."""
+    s = steller(KAT, a, w)
+    if s in ('ja', 'nein'):
+        return s == 'ja'
+    return s != 'niemand' and s == KAT['stellwege'][a].get('vorgabe')
+
+
+def steller_werte(KAT, a):
+    """EINRICHTUNG_V12: -> (Werte, Texte) der Frage adapter.<a>, wie der Katalog sie hergibt: niemand zuerst, dann stellwege.<a>.steller in ihrer
+    Reihenfolge, jeder nur mit einem Text in STELLER_TEXT. Ohne stellwege.<a>: (nein, ja) wie bis V11. Was davon angeboten wird, rechnet steller_angebot()."""
+    if steller(KAT, a, None) == 'nein':
+        return ['nein', 'ja'], ['Nein, nur messen', 'Ja']
+    W = ['niemand'] + [s for s in KAT['stellwege'][a]['steller'] if s != 'niemand' and s in STELLER_TEXT]
+    return W, [STELLER_TEXT[s] for s in W]
+
+
+def evcc_wege(KAT):
+    """EINRICHTUNG_V12: die Stellwege des Katalogs, die nur evcc stellen kann (steller ohne niemand = [evcc]) -> sortierte Namen."""
+    KS = KAT.get('stellwege') if isinstance(KAT.get('stellwege'), dict) else {}
+    return sorted(a for a, x in KS.items() if isinstance(x, dict) and isinstance(x.get('steller'), list) and [s for s in x['steller'] if s != 'niemand'] == ['evcc'])
+
+
+def evcc_erkannt(KAT, Z, S):
+    """EINRICHTUNG_V12: arbeitet evcc an diesem Standort? Aus den Rollen, nie aus einem Namen (Geraet, Entity, Hersteller, Modell): ein Stellweg, den nur
+    evcc stellen kann (evcc_wege), laeuft im Entwurf S (Ding an seinem Platz, sein Baustein an, kein anderer Steller eingetragen) UND eine seiner
+    Stellglied-Rollen (Rolle mit seinem adapter, Domain nicht nur sensor/binary_sensor) ist einer Entity zugeordnet, die in den Zustaenden Z einen
+    brauchbaren Wert hat (da und nicht unknown/unavailable). -> die Stellwege, an denen das gilt ([] = nicht erkannt). Rein."""
+    K = KAT['eintraege']
+    KS = KAT.get('stellwege') if isinstance(KAT.get('stellwege'), dict) else {}
+    D = {d['platz']: d for d in S.get('dinge') or [] if isinstance(d, dict) and d.get('platz')}
+    B = S.get('bausteine') or {}
+    SW = S.get('stellwege') if isinstance(S.get('stellwege'), dict) else {}
+    L = []
+    for a in evcc_wege(KAT):
+        x = KS[a]; p = x.get('platz'); b = x.get('baustein')
+        if p not in D or (b is not None and B.get(b) is not True) or SW.get(a, 'evcc') != 'evcc':
+            continue
+        for k, e in sorted(K.items()):
+            if e.get('gruppe') != 'rolle' or e.get('adapter') != x.get('adapter', a) or e.get('platz') != p or not (set(e.get('domain') or []) - set(LESEN)):
+                continue
+            w = (D[p].get('rollen') or {}).get(e.get('feld'))
+            if isinstance(w, str) and isinstance(Z.get(w), dict) and Z[w].get('state') not in _TOT:
+                L.append(a); break
+    return L
+
+
+def steller_angebot(Z, KAT, antworten, ziele, wahl, a):
+    """EINRICHTUNG_V12: wer den Stellweg a an diesem Standort stellen kann -> (Werte, Texte), gerechnet: je Steller aus steller_werte() der Entwurf mit
+    dieser Antwort (die uebrigen Antworten wie gegeben) und pruefe() daran (abschluss(), Wegwerf-Ordner) -- angeboten wird er nur, wenn er keinen
+    Stellweg-Befund dazubringt (gemessen gegen den ersten Wert niemand: ein Befund, der mit jeder Antwort steht, nimmt keinem Steller das Angebot);
+    'evcc' an einem Stellweg, den auch andere stellen koennen, nur wenn evcc an diesem Entwurf erkannt ist (evcc_erkannt). Bleibt nichts, der erste Wert."""
+    W0, T0 = steller_werte(KAT, a)
+    if W0[0] == 'nein':
+        return W0, T0
+    nur_evcc = evcc_wege(KAT)
+    W, T = [], []
+    sw_bef = lambda AB_: {x for x in AB_['pruefe'] if x.startswith('Stellweg ') or x.startswith('stellwege')}
+    grund = None
+    for s, t in zip(W0, T0):
+        S = entwurf_bauen(KAT, dict(antworten, **{'adapter.' + a: s}), ziele, wahl)
+        AB = abschluss(Z, {'entwurf': S})
+        if grund is None:   # der erste Wert (niemand): der Stand, gegen den gemessen wird
+            grund = sw_bef(AB)
+        if sw_bef(AB) - grund:
+            continue
+        if s == 'evcc' and a not in nur_evcc and not AB['evcc']:
+            continue
+        W.append(s); T.append(t)
+    return (W, T) if W else (W0[:1], T0[:1])
+
+
+def fehlt_fest(KAT, Z):
+    """EINRICHTUNG_V12: die Katalog-Schluessel mit festem Namen (Gruppe eigen oder ableitung), deren Entity Home Assistant nicht kennt (nicht in den
+    Zustaenden Z -- eine tote Entity ist da, also nicht fehlend) -> sortierte Schluessel. Rein."""
+    return sorted(k for k, e in KAT['eintraege'].items() if e.get('gruppe') in ('eigen', 'ableitung') and isinstance(e.get('eid'), str) and e['eid'] not in Z)
+
+
+def ohne_vorlage(KAT, fehlt):
+    """EINRICHTUNG_V12: die Vorlagen (Gruppe ableitung) unter den fehlenden festen Namen -> sortierte Schluessel: der Eintrag ohne_vorlage des Entwurfs
+    (basis.anlage.ohne_vorlage erlaubt genau diese Gruppe; 'erklaert fehlend' heisst dort: genannt UND Home Assistant kennt sie nicht)."""
+    K = KAT['eintraege']
+    return sorted(k for k in set(fehlt or ()) if (K.get(k) or {}).get('gruppe') == 'ableitung')
+
+
+def kennwert_katalog(KAT, p, n):
+    """EINRICHTUNG_V12: -> der Kennwert n am Platz p laut Katalog (plaetze.<p>.kennwerte.<n>) als dict, wenn er eine Zahl mit Bereich [min, max] ist; sonst None."""
+    kw = ((KAT.get('plaetze') or {}).get(p) or {}).get('kennwerte')
+    e = kw.get(n) if isinstance(kw, dict) else None
+    b = e.get('bereich') if isinstance(e, dict) else None
+    if e is None or e.get('wort') is True or not (isinstance(b, list) and len(b) == 2 and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in b)):
+        return None
+    return e
+
+
+def angabe_fehler(KAT, p, n, w):
+    """EINRICHTUNG_V12: -> None oder warum w als Kennwert n am Platz p nicht gilt (kein Kennwert des Katalogs, keine Zahl, ausserhalb des Bereichs) -- nie kappen."""
+    e = kennwert_katalog(KAT, p, n)
+    if e is None:
+        return 'Kennwert %s kennt der Katalog am Platz %s nicht als Zahl mit Bereich' % (n, p)
+    if isinstance(w, bool) or not isinstance(w, (int, float)) or not math.isfinite(w) or not (e['bereich'][0] <= w <= e['bereich'][1]):
+        return 'Kennwert %s am Platz %s: %s ist keine Zahl von %s bis %s' % (n, p, repr(w)[:20], e['bereich'][0], e['bereich'][1])
+    return None
+
+
+def angaben(KAT, antworten, wahl, fehlt=()):
+    """EINRICHTUNG_V12: die Kennwerte, die die Einrichtung fuer diese Antworten des Baums und diese Wahl der Rollen fragt (Tabelle ANGABEN) -> [{id
+    'angabe.<platz>.<kennwert>', platz, kennwert, seite, text, einheit, bereich, grund, folge, gruppe}] in der Reihenfolge der Tabelle. seite = die
+    Werte-Seite des Platzes, am Platz netz ANGABEN_SEITE. fehlt = fehlt_fest(). Nur an einem Platz mit Ding, nur Kennwerte mit Bereich im Katalog. Rein."""
+    K = KAT['eintraege']
+    pl_baum, _f, _g = baum(antworten)
+    da = set(pl_baum) | set(IMMER)
+    fehlt = set(fehlt or ())
+    L = []
+    for p, n, art, arg, grund, folge, gruppe in ANGABEN:
+        e = kennwert_katalog(KAT, p, n)
+        if e is None or p not in da:
+            continue
+        if art == 'ohne_rolle':
+            rs = [k for k, x in K.items() if x.get('gruppe') == 'rolle' and x.get('platz') == p and x.get('ersatz_kennwert') == n]
+            ok = bool(rs) and not any(wahl.get(k) for k in rs)
+        elif art == 'fehlt':
+            ok = arg in fehlt
+        elif art == 'direkt':
+            ok = arg[0] in da and arg[1] not in da and any(x in da for x in arg[2])
+        else:
+            ok = False
+        if not ok:
+            continue
+        L.append({'id': 'angabe.%s.%s' % (p, n), 'platz': p, 'kennwert': n, 'seite': ANGABEN_SEITE if p in IMMER else next((g for g, gp in WERTE if p in gp), ANGABEN_SEITE),
+                  'text': str(e.get('anzeige') or e.get('text') or n), 'einheit': str(e.get('einheit') or ''), 'bereich': list(e['bereich']), 'grund': grund,
+                  'folge': folge.format(floor='%g' % getattr(_A(), 'FLOOR_VORGABE_PCT', 15.0)), 'gruppe': gruppe})
+    return L
+
+
+def _wahl_vor(E):
+    """EINRICHTUNG_V12: die Wahl der Rollen, die der Entwurf von einrichten() annimmt (ohne Frage zugeordnet + jede Vorbelegung) -> {rolle: entity | [entity]}."""
+    W = {o['rolle']: o['entity'] for o in E.get('ohne_frage') or []}
+    W.update({f['rolle']: f['vorbelegung'] for f in E.get('fragen') or [] if f.get('rolle')})
+    return W
+
+
+def _zahl_text(w):
+    return ('%g' % w).replace('.', ',')
+
+
+def abschluss_text(KAT, S, evcc=(), offen=()):
+    """EINRICHTUNG_V12: was der Abschluss ueber den Entwurf S in Laiensprache sagt -> [Zeilen]: wer stellt (Eintraege stellwege), die Angaben im Entwurf,
+    die Angaben ohne Antwort mit dem, was dann gilt (offen = Fragen aus angaben(); von einer Gruppe genuegt eine), die Vorlagen, die es hier nicht gibt,
+    der Hinweis zu evcc (evcc = evcc_erkannt()). Kein Befund, aendert den Entwurf nicht. Rein."""
+    L = []
+    for a, s in sorted((S.get('stellwege') if isinstance(S.get('stellwege'), dict) else {}).items()):
+        L.append('%s \u2013 %s' % (anzeige(KAT, a), STELLER_TEXT.get(s, HINWEIS_SONST)))
+    L += nicht_scharf_text(KAT, S)   # V13 NICHT_SCHARF_V1
+    KW = {d['platz']: (d.get('kennwerte') or {}) for d in S.get('dinge') or [] if isinstance(d, dict) and d.get('platz')}
+    gegeben = set()
+    for p, n, _art, _arg, _g, _f, gruppe in ANGABEN:
+        e = kennwert_katalog(KAT, p, n)
+        if e is not None and n in KW.get(p, {}) and isinstance(KW[p][n], (int, float)) and not isinstance(KW[p][n], bool):
+            L.append('Deine Angabe: %s: %s' % (str(e.get('anzeige') or e.get('text') or n), _zahl_text(KW[p][n])))
+            gegeben.add(gruppe)
+    genannt = set()
+    for q in offen or ():
+        if q['kennwert'] in KW.get(q['platz'], {}) or (q.get('gruppe') and (q['gruppe'] in gegeben or q['gruppe'] in genannt)):
+            continue
+        genannt.add(q.get('gruppe'))
+        L.append('Nicht angegeben: %s \u2013 %s.' % (q['text'], q['folge']))
+    ov = [k for k in (S.get('ohne_vorlage') if isinstance(S.get('ohne_vorlage'), list) else []) if isinstance(k, str)]
+    if ov:
+        L.append('Gibt es an deinem Standort nicht; die Steuerung rechnet mit einem Ersatz: %s.' % ', '.join('\u201e%s\u201c' % anzeige(KAT, k) for k in ov))
+    if evcc:
+        L.append(EVCC_HINWEIS)
+    return L
+
+
+def antworten_neu(antworten):
+    """EINRICHTUNG_V13 NETZLADEN_FRAGE_V1: Antworten bis V12 -> V13 (hausakku ja_netzladen = hausakku ja + frage.netzladen ja); sonst dasselbe Objekt."""
+    if isinstance(antworten, dict) and antworten.get('hausakku') == ALT_NETZLADEN:
+        a = dict(antworten, hausakku='ja')
+        a.setdefault('frage.netzladen', 'ja')
+        return a
+    return antworten
+
+
+def faehig_fragen(antworten, pl_baum):
+    """EINRICHTUNG_V13: die Faehigkeiten aus FAEHIG_FRAGEN, deren Frage ja hat und deren Knoten den Platz traegt -> set."""
+    return {q[0] for q in FAEHIG_FRAGEN if (antworten or {}).get(q[1]) == 'ja' and q[2] in pl_baum}
+
+
+def stellweg_anzeige(KAT, a):
+    """EINRICHTUNG_V13: der Text eines Stellwegs fuer die Oberflaeche -- wie anzeige() fuer ein Stellglied (adapter), sonst der Text aus stellwege."""
+    if a in (KAT.get('adapter') or {}):
+        return anzeige(KAT, a)
+    x = (KAT.get('stellwege') or {}).get(a) if isinstance(KAT.get('stellwege'), dict) else None
+    return str((x or {}).get('anzeige') or (x or {}).get('text') or a)
+
+
+def steller_im_entwurf(KAT, S):
+    """EINRICHTUNG_V13 NICHT_SCHARF_V1: wer stellt je Stellweg des Katalogs im Standort/Entwurf S -> {stellweg: steller}. Rein; dieselbe Regel wie
+    basis.anlage.stellweg() (Eintrag stellwege, sonst die Vorgabe, wenn der Stellweg laeuft: Baustein ausdruecklich an bzw. ohne Baustein ein Ding am
+    Platz; sonst niemand). Ein Eintrag mit fremdem Wert zaehlt als er selbst (pruefe() meldet ihn)."""
+    KS = KAT.get('stellwege') if isinstance(KAT.get('stellwege'), dict) else {}
+    SW = S.get('stellwege') if isinstance(S.get('stellwege'), dict) else {}
+    B = S.get('bausteine') if isinstance(S.get('bausteine'), dict) else {}
+    da = {d.get('platz') for d in S.get('dinge') or [] if isinstance(d, dict) and d.get('platz')}
+    R = {}
+    for a, x in sorted(KS.items()):
+        if not isinstance(x, dict):
+            continue
+        if a in SW:
+            R[a] = SW[a]; continue
+        b = x.get('baustein')
+        laeuft = (B.get(b) is True) if b is not None else (x.get('platz') in da)
+        R[a] = x.get('vorgabe') if laeuft else 'niemand'
+    return R
+
+
+def zweiter_ns(KAT, S, antworten):
+    """EINRICHTUNG_V13 ZWEITER_SCHREIBER_V1: -> {stellweg: ZWEITER_GRUND} fuer jeden Stellweg, den im Entwurf S jemand stellt (nicht niemand) und dessen
+    Stellglied (adapter, sonst der eigene Name) die Frage frage.zweiter.<stellglied> mit ja hat. Rein."""
+    KS = KAT.get('stellwege') if isinstance(KAT.get('stellwege'), dict) else {}
+    st = steller_im_entwurf(KAT, S)
+    return {a: ZWEITER_GRUND for a, x in sorted(KS.items()) if isinstance(x, dict) and st.get(a, 'niemand') != 'niemand'
+            and (antworten or {}).get(ZWEITER_FRAGE + str(x.get('adapter') or a)) == 'ja'}
+
+
+def nicht_scharf_text(KAT, S):
+    """EINRICHTUNG_V13 NICHT_SCHARF_V1: was der Abschluss ueber 'scharf' sagt -> [Zeilen] in Laiensprache: die Stellwege, die der Entwurf nicht scharf
+    nennt (zweiter Schreiber), und je Stellweg, den eine Steuerung stellt, ob es einen Stellweg-Test gibt. Ob ein Stellweg heute schon stellt, weiss nur
+    das Uebernehmen (es laeuft auf dem Rechner der Steuerung) -- deshalb 'neu'. Rein."""
+    KS = KAT.get('stellwege') if isinstance(KAT.get('stellwege'), dict) else {}
+    if not KS:
+        return []
+    NS = S.get('nicht_scharf') if isinstance(S.get('nicht_scharf'), dict) else {}
+    st = steller_im_entwurf(KAT, S)
+    L = []
+    zw = [a for a in sorted(NS) if a in KS]
+    if zw:
+        L.append('Nicht scharf (die Steuerung plant und zeigt, stellt dort aber nichts): %s \u2013 dort stellt noch etwas anderes.' % ', '.join(
+            '\u201e%s\u201c' % stellweg_anzeige(KAT, a) for a in zw))
+    mit = [a for a in sorted(KS) if st.get(a, 'niemand') != 'niemand' and a not in NS and st[a] in (KS[a].get('test') or [])]
+    ohne = [a for a in sorted(KS) if st.get(a, 'niemand') != 'niemand' and a not in NS and st[a] not in (KS[a].get('test') or [])]
+    if mit:
+        L.append('Mit Probe am Ger\u00e4t: %s \u2013 was neu dazukommt, stellt erst nach einer bestandenen Probe.' % ', '.join('\u201e%s\u201c' % stellweg_anzeige(KAT, a) for a in mit))
+    if ohne:
+        L.append('Noch ohne Probe am Ger\u00e4t: %s \u2013 was neu dazukommt, wird \u201enicht scharf\u201c \u00fcbernommen (geplant und angezeigt, die Steuerung stellt dort nichts).'
+                 % ', '.join('\u201e%s\u201c' % stellweg_anzeige(KAT, a) for a in ohne))
+    return L

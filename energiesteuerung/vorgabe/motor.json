@@ -1,0 +1,8 @@
+{
+ "betrieb": "leselauf",
+ "bind": "0.0.0.0",
+ "mitschnitt": true,
+ "mitschnitt_grenze_mb": 300,
+ "port": 8770,
+ "selbsttest_geraete": false
+}

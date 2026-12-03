@@ -1,0 +1,107 @@
+{
+  "title": "Energiesteuerung",
+  "config": {
+    "flow_title": "Energiesteuerung ({adresse})",
+    "step": {
+      "stufe1": {
+        "title": "Was gibt es?",
+        "description": "{rekonf}Erst das H\u00e4ufige: f\u00fcnf Fragen. Wo nichts Passendes gefunden wurde, steht schon \u201eNein\u201c; alles andere entscheidest du ({offen}). Unter einem Ja wird danach nur nachgefragt, was n\u00f6tig ist.\n\nZiel (heute nur best\u00e4tigen): {ziele}"
+      },
+      "stufe2": {
+        "title": "Genauer",
+        "description": "Nur zu dem, was du mit Ja beantwortet hast ({offen})."
+      },
+      "strom": {
+        "title": "Strom",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 Netz und PV. {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "speicher": {
+        "title": "Speicher",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 Akkus. {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "auto": {
+        "title": "Auto",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 Auto an der Wallbox. {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "waerme_waermepumpe": {
+        "title": "W\u00e4rme: W\u00e4rmepumpe",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 W\u00e4rmepumpe. {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "waerme_puffer": {
+        "title": "W\u00e4rme: Pufferspeicher",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 Pufferspeicher. {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "waerme_warmwasser": {
+        "title": "W\u00e4rme: Warmwasser",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 Warmwasser. {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "waerme_heizstab": {
+        "title": "W\u00e4rme: Heizstab",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 Heizstab. {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "waerme_holzkessel": {
+        "title": "W\u00e4rme: Holzkessel",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 Holzkessel. {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "waerme_solarthermie": {
+        "title": "W\u00e4rme: Solarthermie",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 Solarthermie. {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "waerme_haus": {
+        "title": "W\u00e4rme: Heizkreis Haus",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 Heizkreis Haus. {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "waerme_nebengebaeude": {
+        "title": "W\u00e4rme: Heizkreis Nebengeb\u00e4ude",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 Heizkreis Nebengeb\u00e4ude. {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "geraete": {
+        "title": "Ger\u00e4te",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 welche Ger\u00e4te haben eine eigene Leistungsmessung? {anzahl} Messungen gefunden, {vorschlag} vorgeschlagen. \u201eSchaltbar\u201c ist nur ein Vermerk f\u00fcr sp\u00e4ter (es wird nichts geschaltet)."
+      },
+      "umgebung": {
+        "title": "Umgebung",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 Temperaturen au\u00dfen und im Heizraum. {sicher} Ein leeres Feld hei\u00dft: gibt es nicht.\n\n{pruefen}"
+      },
+      "steuerung": {
+        "title": "Steuerung",
+        "description": "Werte zuordnen ({nr} von {n}) \u2013 womit die Steuerung Ger\u00e4te einstellt (was du auf der Seite davor mit Ja beantwortet hast, Heizkurve, SG-Ready-Kontakt). {sicher} Vorausgew\u00e4hlt ist der beste Vorschlag; eine andere Entit\u00e4t kannst du eintippen.\n\n{pruefen}"
+      },
+      "tarif": {
+        "title": "Strom: Preis und Verbrauch",
+        "description": "Zahlen, die die Steuerung nicht messen kann. Ein leeres Feld hei\u00dft: nicht angegeben. In Klammern steht, was m\u00f6glich ist.\n\n{angaben}"
+      },
+      "abschluss": {
+        "title": "Abschluss",
+        "description": "{zusammenfassung}\n\n{pruefung}\n\n{hinweise}\n\n{vorzeichen}\n\n\u201eSenden\u201c speichert nur den Entwurf \u2013 an der Steuerung \u00e4ndert sich dadurch nichts. \u00dcbernommen wird er erst in einem eigenen Schritt, den du ausdr\u00fccklich ausl\u00f6st."
+      },
+      "hassio_confirm": {
+        "title": "Energiesteuerung gefunden",
+        "description": "Die App Energiesteuerung Motor l\u00e4uft unter {adresse}. Soll Home Assistant sie als Energiesteuerung einrichten? Danach zeigt die Seite Strom + W\u00e4rme ihre Werte."
+      }
+    },
+    "error": {
+      "offen": "Bitte jede Frage beantworten.",
+      "ziel": "Bitte das Ziel best\u00e4tigen.",
+      "unbekannt": "Diese Entity gibt es in Home Assistant nicht.",
+      "schaltbar": "Schaltbar kann nur ein Ger\u00e4t sein, das oben gew\u00e4hlt ist.",
+      "vorzeichen": "Bitte je Hinweis Umkehren oder So lassen w\u00e4hlen.",
+      "keine_leistung": "Hier passen nur Leistungsmessungen in Watt (Sensor mit Einheit W).",
+      "schon_rolle": "Diese Messung ist schon einem Wert auf einer Seite davor zugeordnet.",
+      "schon_geraet": "Diese Messung ist schon als Ger\u00e4t gew\u00e4hlt.",
+      "steller": "Diese Auswahl passt nicht zu deinen \u00fcbrigen Antworten (zum Beispiel, wenn die Wallbox nicht gesteuert wird). Bitte eine andere w\u00e4hlen.",
+      "bereich": "Die Zahl liegt au\u00dferhalb des Bereichs, der in Klammern am Feld steht.",
+      "nur_eines": "Bitte nur eine der beiden Angaben zum Verbrauch eintragen."
+    },
+    "abort": {
+      "keine_zustaende": "Home Assistant meldet keinen einzigen Zustand.",
+      "rechenfehler": "Die Einrichtung konnte nicht rechnen: {fehler}",
+      "schreibfehler": "Der Entwurf konnte nicht geschrieben werden: {fehler}",
+      "single_instance_allowed": "Die Energiesteuerung ist schon eingerichtet. Zum neuen Durchklicken am Eintrag \u201eNeu konfigurieren\u201c w\u00e4hlen.",
+      "discovery_kaputt": "Die App hat eine unvollst\u00e4ndige Meldung geschickt ({grund}). App neu starten; bleibt es so, ihr Protokoll ansehen.",
+      "already_configured": "Die Energiesteuerung ist schon eingerichtet.",
+      "already_in_progress": "Die Einrichtung l\u00e4uft schon.",
+      "entwurf_geschrieben": "Entwurf gespeichert ({dinge} Teile im Haus). An der Steuerung \u00e4ndert sich dadurch nichts \u2013 \u00fcbernommen wird er erst in einem eigenen Schritt, den du ausdr\u00fccklich ausl\u00f6st."
+    }
+  }
+}

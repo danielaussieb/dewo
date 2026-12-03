@@ -1,0 +1,20 @@
+{
+  "domain": "energiesteuerung",
+  "name": "DEWO Energiesteuerung",
+  "codeowners": [
+    "@danielaussieb"
+  ],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/danielaussieb/dewo",
+  "issue_tracker": "https://github.com/danielaussieb/dewo/issues",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.4.0",
+  "after_dependencies": [
+    "http",
+    "frontend"
+  ]
+}

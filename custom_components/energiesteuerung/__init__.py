@@ -1,0 +1,36 @@
+# -*- coding: ascii -*-
+"""Energiesteuerung (INTEGRATION_V19, 01.12.2026, Buendel e3312b REKONF_V1 + DIAGNOSE_V1; V18 e3212c SCHUTZ_AUSSEN_V1; V17 e3212a SCHUTZ_V1; V15 24.11.2026, Bauplan S3 Gesicht 1, Buendel e1712a): eine Integration fuer Einrichtung und Gesicht.
+
+Einrichtung (config_flow.py, unveraendert INTEGRATION_V14): der Dialog schreibt nur einen Entwurf nach /config/energiesteuerung/.
+Gesicht (gesicht.py, GESICHT_V1): liegt /config/energiesteuerung/motor.json mit der Adresse des Motors, liest der Eintrag den Motor
+(nur GET, alle 30 s) und legt lesende Entities (sensor, binary_sensor) und die Seite 'Strom + Waerme' in der Seitenleiste an.
+Kein Dienst, kein steuernder Sensor (Nutzer 24.11.: eine Integration; lesende Entities aus dem Motor erlaubt). Geschrieben wird nur die
+Anordnung des Anlagenbilds (gesicht.py GESICHT_V4 ANORDNUNG_V1, nur Admin, /config/energiesteuerung/anordnung.json; Nutzer 25.11.). [BEREINIGT_V1]
+Ohne motor.json ist alles wie in INTEGRATION_V14.
+V17 SCHUTZ_V1 (gesicht.py GESICHT_V8, Nutzer 24.11./01.12.): Not-Aus (jeder) und "nach Plan" an/aus je Akku (nur Admin) gehen ueber den EINEN
+Schreibweg an den Motor (POST mit Schluessel aus /config/energiesteuerung/.motor_schluessel); dazu die Plattform button (Knopf Not-Aus) und
+lesende binary_sensor (Not-Aus, <Name> nach Plan). Kein Dienst, kein Schalter.
+V18 SCHUTZ_AUSSEN_V1 (gesicht.py GESICHT_V9): schweigt der Motor 18 min, stellt die Integration einmal je Ausfall die Akkus mit HA-Stellgliedern
+(Balkonakku) auf den Grundzustand -- die einzige Stelle mit HA-Diensten (select.select_option, number.set_value); binary_sensor Motor schweigt;
+dazu lesend energiesteuerung/lernen und der Selbsttest des Motors je Akku.
+V19 REKONF_V1 + DIAGNOSE_V1 (e3312b): "Neu konfigurieren" am Eintrag (config_flow.async_step_reconfigure, derselbe Baum, vorbelegt aus dem Standort,
+Ergebnis nur der Entwurf; rekonf.py), das Kommando energiesteuerung/aendern_vormerken (gesicht.py GESICHT_V10, nur Admin, nur im Speicher) fuer den
+Knopf "Aendern ..." im Zahnrad-Fenster (anlagenbild.js ANLAGENBILD_V8), und "Diagnose herunterladen" (diagnostics.py, nur lesend, geschwaerzt).
+"""
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
+
+from . import gesicht as _gesicht
+
+DOMAIN = 'energiesteuerung'
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    await _gesicht.einrichten(hass, entry)
+    return True
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    return await _gesicht.entladen(hass, entry)

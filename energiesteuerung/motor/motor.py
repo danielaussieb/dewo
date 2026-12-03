@@ -1,0 +1,3746 @@
+# -*- coding: ascii -*-
+"""motor.py -- MOTOR_V7 (01.12.2026, Nacht-Auftrag 6, Buendel e3312e, GEN24_FELDER_V1): der Selbsttest prueft am Hausakku/Ladeziel (adapter
+hausakku) die Feldnamen-Menge (nie Werte) der zwei Gen24-Schreib-Schnittstellen /api/config/batteries und /api/config/timeofuse -- gelesen aus
+~/motor/lauf/gen24_felder.json (gen24_config_poll.py V3 schreibt sie taeglich 06:20 in seiner Sitzung unter ~/gen24.lock; der Motor fragt den Gen24
+dafuer nie). Datei fehlt/unlesbar/aelter als 26 h/ein Teil nicht gelesen: NICHT PRUEFBAR; ein Name dazu oder weg: UNBEKANNT (Grund nennt die
+Namen). Das Firmware-Feld aus motor.json gen24_version bleibt zusaetzlich, nur mit Eintrag (ohne Eintrag kein NICHT EINGERICHTET mehr, die
+Felder gelten). schutz.selbsttest zeigt eine Namensliste als "<n> Felder". motor/staende.py STAENDE_V2. Schnittstelle Abschnitt 8.
+Davor:
+MOTOR_V6 (01.12.2026, Bauplan S8 Teil 1, Buendel e3312d, WAECHTER_KANAL_V1): GET /api/v1/waechter liefert
+~/motor/lauf/waechter.json aus (motor/waechter.py WAECHTER_V1: die Befund-Regeln des YAML-Waechters, lesend, parallel zum YAML, eigener
+Takt der Takt-Liste) mit alter_s; fehlt, kaputt, fremd oder aelter als 15 min -> 200 mit ok false und Grund. Nur ein GET mehr, die
+drei Schreibpfade unveraendert. Schnittstelle Abschnitt 10.
+Vorher MOTOR_V5 (01.12.2026, S4B2, Buendel e3212c, SELBSTTEST_GERAETE_V1 und LERNZUSTAND_V1). SELBSTTEST_GERAETE_V1: 5 min
+nach dem Start und taeglich 03:17 prueft der Motor (eigener Faden) je Akku-Stellweg mit Test die Staende, die sein Schreibweg braucht
+(motor/staende.py: d2 -> Integration, deren Version, Stellglieder, Einheiten, Options-Woerter; Gen24 -> das Firmware-Feld aus motor.json
+gen24_version, ohne Eintrag NICHT PRUEFBAR), gegen ~/motor/staende.json (STAENDE_V1, angelegt mit --staende-lernen). UNBEKANNT schaltet
+den Stellweg in scharf.json aus (grund "Selbsttest: <Merkmal> <alt> -> <neu> (unbekannt)", von Motor) und warnt; wieder an nur mit einem
+bestandenen Stellweg-Test, der juenger ist als das Abschalten -- dann gelten die neuen Werte (staende.json, Zeile in ereignisse.log).
+NICHT PRUEFBAR schaltet nie ab, dreimal in Folge WARNUNG. Zustand schutz.selbsttest. LERNZUSTAND_V1: GET /api/v1/lernen liest
+~/modell/parameter.json und ~/lernen/status.txt (nur lesen). Werkzeug: --staende-lernen, --gen24-felder [PFAD] (lesend, unter
+~/gen24.lock). Schnittstelle Abschnitte 8 und 9.
+Vorher MOTOR_V4 (01.12.2026, S4B, Buendel e3212a, SCHREIBWEG_V1): der Schutz mit Motor. Drei POST-Pfade (nur LAN, nur mit Kopf
+X-Motor-Schluessel = ~/motor/.schluessel, je Anfrage gelesen, verglichen mit hmac.compare_digest; Body ein JSON-Objekt bis 4096 Byte):
+/api/v1/not_aus (legt ~/motor/not_aus.json an), /api/v1/not_aus_aufheben (entfernt sie), /api/v1/scharf (ein Stellweg mit Test nach Plan an/aus in
+~/motor/scharf.json; aus geht immer, an nur ohne nicht_scharf des Standorts UND mit bestandenem Stellweg-Test des heutigen Stellers oder als Rueckweg
+der eigenen Sicherheitspause nach einem Absturz). Schreiben atomar unter ~/motor/motor.lock, je Aenderung eine Zeile SCHUTZ in ereignisse.log,
+nie der Schluessel. Leser der zwei Dateien: basis/treiber.py (SPERRE_V1: Not-Aus bzw. aus = Normalzustand) und platte.py. Zustand traegt schutz
+(Not-Aus, Schluessel da, je Stellweg scharf/Kanal/Test/an_moeglich, nicht_im_not_aus); Katalog, Steller und nicht_scharf ueber basis.anlage und
+basis.treiber -- scheitert der Import, ist die Liste leer und schutz.fehler sagt warum (die Hauptschleife laeuft weiter). Neustart nach Absturz:
+jeder scharfe Stellweg mit Test wird aus (grund "Motor nach Absturz neu gestartet (HH:MM)"), WARNUNG 1 h. Ohne die zwei Dateien stellt jeder
+Manager wie in MOTOR_V3. Schnittstelle Abschnitt 7.
+Vorher MOTOR_V3 (29.11.2026, Bauplan S1 Abschluss, Buendel e2912b, FUEHRT_V1): der Motor loest die Crontab ab. Mit
+~/motor/motor.json "betrieb": "fuehrt" liest er die Takt-Liste aus ~/motor/takte.txt (Format der Crontab, die Sicherung der Crontab
+beim Uebernehmen) und startet jeden Takt selbst, wie cron: /bin/sh -c <Befehl> im Heimordner, Umgebung wie cron (HOME, LOGNAME,
+SHELL=/bin/sh, PATH=/usr/bin:/bin, dazu LANG aus /etc/default/locale und Zeilen NAME=wert der Takt-Liste), Ausgabe verworfen (wie cron
+ohne Mail), % wie cron. Eigene Prozessgruppe: ein Stopp oder Neustart des Motors laesst laufende Takte zu Ende laufen (systemd
+KillMode=process, Drop-in ~/motor/... siehe uebernehmen). Laeuft ein Takt beim naechsten Start noch, wird der Start ausgelassen und
+gezaehlt (Urteil fehlt, Quelle "motor: laeuft noch"); dreimal in Folge = WARNUNG (haengt). Mehr als 120 s nach der Minute startet er
+nicht mehr nach (Urteil fehlt, "motor: zu spaet", WARNUNG). Sicherung gegen zwei Starter: hat die Crontab wieder Zeilen (Rueckweg, Zeile
+von Hand), startet der Motor nichts und vergleicht wie im Leselauf (WARNUNG); ist die Crontab unlesbar, bevor er sie einmal leer
+gesehen hat, startet er nichts (FEHLER). Uebernehmen (einmal, aus dem Buendel): motor.py --uebernehmen NAME. Rueckweg: Crontab aus
+~/motor/crontab_vor_NAME.txt, motor.json "leselauf" (ein --zurueck NAME).
+Vorher MOTOR_V2 (24.11.2026, Bauplan S2 Teil a, Buendel e1612b): dazu der Mitschnitt (motor/mitschnitt.py MITSCHNITT_V1),
+wenn ~/motor/motor.json "mitschnitt": true traegt; ein Fehler dort kostet nur den Mitschnitt (Zustand mitschnitt.fehler), nie den
+Leselauf. Vorher MOTOR_V1 (24.11.2026, Bauplan S1 "Motor-Huelle", Buendel e1612a). Schnittstelle: MOTOR_SCHNITTSTELLE_V1.
+
+Ein Prozess mit Zeitplaner aus einer Takt-Liste. Die Takt-Liste bildet er aus der Crontab (`crontab -l`; die Crontab bleibt
+vorerst fuehrend, die Liste liegt als Datei ~/motor/lauf/takte.json im Motor). LESELAUF: der Motor startet nichts. Er schreibt
+je Takt "wuerde starten X um T" (eine Zeile je Urteil in ~/motor/lauf/leselauf/L_<tag>.jsonl) und vergleicht gegen die
+tatsaechlichen Laeufe: Quelle journal (Zeilen `CRON[..]: (root) CMD (..)`), sonst syslog-Datei, sonst die Dateien der Zeile
+(Puls `echo $? > ~/puls/X`, Log `>> X`). Urteile: gleich, fehlt, extra, ohne_beleg (Schnittstelle Abschnitt 4).
+Lokale Schnittstelle: HTTP nur GET, nur LAN (Schnittstelle Abschnitt 1). Stopp (SIGTERM/SIGINT) und Absturz: Normalzustand -- im
+Leselauf gibt es nichts zu stellen; "scharf" ist nach jedem Start false. Fehlerkanal unabhaengig vom Betrieb: Statusfeld
+`status`/`grund`/`fehler` in ~/motor/lauf/zustand.json und /api/v1/zustand, jede Minute mit echtem Zeitstempel.
+Schreibt nur unter ~/motor/lauf/. Liest nur: Crontab, Journal/syslog, mtime der Puls- und Log-Dateien.
+
+Aufrufe (Interpreter ~/wp/bin/python -B):
+  motor.py --dienst            der Dienst (systemd motor.service)
+  motor.py --pruefe            einmal: Takt-Liste und Quellen zeigen (lesend); letzte Zeile 'PRUEFE OK' oder 'PRUEFE FEHL'
+  motor.py --gesund [--warte S] fragt den laufenden Motor (127.0.0.1) bis zu S Sekunden; 'GESUND ok' oder 'GESUND FEHL'
+  motor.py --nachlauf          Nachlauf von ein: der Dienst laeuft, Herzschlag frisch, mindestens ein Urteil 'gleich'
+  motor.py --mitschnitt [--warte S] fragt den laufenden Motor nach dem Mitschnitt; 'MITSCHNITT OK' oder 'MITSCHNITT FEHL'
+  motor.py --bilanz [--tage N] Abnahme S1: je Tag gleich/fehlt/extra/ohne_beleg; letzte Zeile 'BILANZ GLEICH' oder 'BILANZ ANDERS'
+  motor.py --uebernehmen NAME  (V3, einmal) Crontab sichern -> ~/motor/takte.txt, systemd-Drop-in, Dienst neu, Crontab leeren;
+                               letzte Zeile 'UEBERNEHMEN OK' (der Motor fuehrt) oder 'UEBERNEHMEN FEHL'
+  motor.py --selbsttest        ohne Netz, ohne Crontab, ohne Uhr; letzte Zeile 'SELBSTTEST n ok / m FEHL'
+  motor.py --staende-lernen    (V5) die Staende der Akku-Stellwege messen und nach ~/motor/staende.json; letzte Zeile 'STAENDE OK|FEHL ...'
+  motor.py --gen24-felder [PFAD]  (V5) lesend: Kandidaten fuer das Firmware-Feld des Gen24 (Vorgabe /components/readable)
+"""
+import argparse
+import datetime as dt
+import fcntl   # SCHREIBWEG_V1
+import gzip
+import hashlib
+import hmac   # SCHREIBWEG_V1
+import ipaddress
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import traceback
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+VERSION = 'MOTOR_V7'   # GEN24_FELDER_V1 (V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+# PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
+#   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
+#   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
+PLAN_ANZEIGE = os.path.join('zeitstrahl', 'plan_anzeige.json')
+PLAN_FASSUNG = 'PLAN_ANZEIGE_V1'
+PLAN_ALTER_MAX_S = 7200
+# SCHREIBWEG_V1 (MOTOR_V4, 01.12.2026, S4B): Not-Aus und "scharf" je Stellweg -- Dateien unter ~/motor (Leser basis/treiber.py, platte.py)
+NOT_AUS_DATEI, NOT_AUS_FASSUNG = 'not_aus.json', 'NOT_AUS_V1'
+SCHARF_DATEI, SCHARF_FASSUNG = 'scharf.json', 'SCHARF_V1'
+SCHLUESSEL_DATEI = '.schluessel'           # 64 Hex-Zeichen + Zeilenende, Modus 600; nie im Code, nie im Log, nie in einer Antwort
+SCHLUESSEL_FORM = re.compile(r'^[0-9a-f]{64}\n?$')
+SCHLUESSEL_KOPF = 'X-Motor-Schluessel'
+SCHUTZ_LOCK = 'motor.lock'
+POST_PFADE = ('/api/v1/not_aus', '/api/v1/not_aus_aufheben', '/api/v1/scharf')
+BODY_MAX = 4096
+VON_MAX = 60
+SCHUTZ_MAX_BYTES = 64 * 1024               # wie basis.treiber SPERRE_MAX_BYTES: groesser = kaputt
+TEST_FASSUNG, TEST_TAGE, TEST_VOR_S = 'STELLWEG_TEST_V1', 30, 300   # derselbe Vertrag wie werkzeug/einrichtung.py bestanden_tests
+ABSTURZ_GRUND = 'Motor nach Absturz'
+SCHUTZ_ERSATZ = ('hausakku', 'ladeziel', 'd2')   # nur wenn der Katalog nicht lesbar ist (Absturz-Regel)
+NICHT_IM_NOT_AUS_FEST = ('sg_ready', 'heizkurve', 'heizkurve_ng')   # ohne Katalog: diese, soweit sie in der juengsten Absicht stehen
+ANZEIGE = {'hausakku': 'Hausakku', 'ladeziel': 'Ladeziel', 'd2': 'Balkonakku'}
+SELBST_START_S = 300           # SELBSTTEST_GERAETE_V1: der erste Selbsttest 5 min nach dem Start
+SELBST_UHR = (3, 17)           # SELBSTTEST_GERAETE_V1: danach taeglich 03:17
+SELBST_DATEI = 'selbsttest.json'   # SELBSTTEST_GERAETE_V1: ~/motor/lauf/, das letzte Ergebnis (fuer das Uebernehmen nach einem Neustart)
+LERN_RE = re.compile(r'ZU WENIG: ([0-9]+) g\S* F\S+ \(mind\. ([0-9]+)\)')   # LERNZUSTAND_V1: 'ZU WENIG: 3 gueltige Faelle (mind. 5)'
+FREIGABE = {'hausakku': 'byd_manager/SCHARF_OK', 'ladeziel': '', 'd2': 'ecoflow_ost_manager/SCHARF_OK'}   # wie platte.py TREIBER (aufruf; '' = keine eigene)
+SCHNITTSTELLE = 1
+PORT_VORGABE = 8770
+FENSTER_JOURNAL_S = 90          # ein Start um T steht spaetestens T+60 s im Journal; geurteilt wird bei T+60+90 s
+FENSTER_DATEI_MAX_S = 3600      # Datei-Beleg: Fenster bis zum naechsten Start, hoechstens 1 h (+ 60 s)
+BEHALTE_TAGE = 30
+FEHLER_MAX = 20
+ABWEICH_MAX = 20
+QUELLE_WARTE_S = 600            # Journal/syslog lesbar, aber 10 min kein Start dieser Crontab darin -> naechste Quelle (Dateien)
+QUELLE_FEHL_MAX = 10            # so viele Runden in Folge unlesbar -> Dateien
+RUNDEN_FEHLER_MAX = 5           # so viele Runden in Folge mit Ausnahme -> Prozess endet mit rc 1 (systemd startet neu)
+SPAET_MAX_S = 120               # FUEHRT_V1: so lange nach der Minute startet der Motor einen Takt noch (Runde verspaetet), danach nicht mehr
+HAENGT_AB = 3                   # FUEHRT_V1: so viele ausgelassene Starts in Folge (der Takt laeuft noch) -> WARNUNG
+LEER_MARKE = 'crontab_leer_um.txt'   # FUEHRT_V1: --uebernehmen schreibt hierher (~/motor/lauf/), wann die Crontab leer war
+DROPIN = '/etc/systemd/system/motor.service.d/fuehrt.conf'
+DROPIN_TEXT = ('# FUEHRT_V1 (motor.py --uebernehmen): der Motor startet die Takte; ein Stopp oder Neustart des Motors laesst laufende Takte\n'
+               '# zu Ende laufen (wie cron), und der Dienst kommt immer wieder.\n'
+               '[Unit]\nStartLimitIntervalSec=0\n\n[Service]\nKillMode=process\nRestart=always\nRestartSec=10\n')
+LEER_TEXT = ('# FUEHRT_V1: die Takte startet der Motor (~/motor/takte.txt, motor.py --dienst). Diese Crontab bleibt ohne Zeilen --\n'
+             '# eine Zeile hier liesse cron UND den Motor starten; der Motor startet dann nichts mehr (WARNUNG).\n'
+             '# Rueckweg: crontab ~/motor/crontab_vor_<name>.txt (bzw. ein --zurueck <name>)\n')
+
+
+def jetzt_iso(t=None):
+    return dt.datetime.fromtimestamp(time.time() if t is None else t).astimezone().isoformat(timespec='seconds')
+
+
+def md5_text(s):
+    return hashlib.md5(s.encode('utf-8')).hexdigest()
+
+
+# ---------------------------------------------------------------- Crontab -> Takt-Liste
+MAKRO = {'@yearly': '0 0 1 1 *', '@annually': '0 0 1 1 *', '@monthly': '0 0 1 * *', '@weekly': '0 0 * * 0',
+         '@daily': '0 0 * * *', '@midnight': '0 0 * * *', '@hourly': '0 * * * *'}
+GRENZEN = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
+NAMEN = ({}, {}, {}, {n: i + 1 for i, n in enumerate('jan feb mar apr may jun jul aug sep oct nov dec'.split())},
+         {n: i for i, n in enumerate('sun mon tue wed thu fri sat'.split())})
+ENV_ZEILE = re.compile(r'^\s*[A-Za-z_][A-Za-z0-9_]*\s*=')
+ZEILE = re.compile(r'^\s*(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*?)\s*$')
+
+
+def _zahl(s, i):
+    s = s.lower()
+    if s in NAMEN[i]:
+        return NAMEN[i][s]
+    if not re.match(r'^[0-9]+$', s):
+        raise ValueError('kein Wert: %r' % s)
+    return int(s)
+
+
+def feld(text, i):
+    """ein Crontab-Feld -> Menge der Werte (vixie cron: *, a, a-b, */n, a-b/n, a/n = a-max/n, Listen, Namen)."""
+    lo, hi = GRENZEN[i]
+    out = set()
+    for teil in text.split(','):
+        schritt, mit_schritt = 1, False
+        if '/' in teil:
+            teil, s = teil.split('/', 1)
+            schritt, mit_schritt = int(s), True
+            if schritt < 1:
+                raise ValueError('Schritt < 1')
+        if teil == '*':
+            a, b = lo, hi
+        elif '-' in teil:
+            x, y = teil.split('-', 1)
+            a, b = _zahl(x, i), _zahl(y, i)
+        else:
+            a = _zahl(teil, i)
+            b = hi if mit_schritt else a
+        if a < lo or b > hi or a > b:
+            raise ValueError('ausserhalb %d-%d: %s' % (lo, hi, text))
+        out.update(range(a, b + 1, schritt))
+    if i == 4 and 7 in out:
+        out.discard(7)
+        out.add(0)
+    return out
+
+
+def kurz(befehl):
+    """Anzeige: Skriptname und die Schalter dahinter ohne --cron/--apply/--scharf. Nie Grundlage einer Entscheidung."""
+    w = befehl.replace(';', ' ; ').split()
+    for k, x in enumerate(w):
+        if x.endswith('.py'):
+            n = os.path.basename(x)[:-3]
+            sch = []
+            for y in w[k + 1:]:
+                if not y.startswith('--'):
+                    break
+                if y not in ('--cron', '--apply', '--scharf'):
+                    sch.append(y)
+            return ' '.join([n] + sch)
+    return w[0] if w else '?'
+
+
+def _pfad(p, home):
+    p = p.strip('"\'')
+    if p.startswith('~/'):
+        return os.path.join(home, p[2:])
+    for v in ('$HOME/', '${HOME}/'):
+        if p.startswith(v):
+            return os.path.join(home, p[len(v):])
+    return p
+
+
+def belege(befehl, home):
+    """-> [{art: puls|log, pfad}] aus den Umleitungen der Zeile (echo $? > X = Puls; >> X, 2>> X, > X = Log; /dev/null nie)."""
+    out, gesehen = [], set()
+    for m in re.finditer(r'echo\s+\$\?\s*>\s*(\S+)', befehl):
+        p = _pfad(m.group(1), home)
+        if p not in gesehen:
+            gesehen.add(p)
+            out.append({'art': 'puls', 'pfad': p})
+    rest = re.sub(r'echo\s+\$\?\s*>\s*\S+', ' ', befehl)
+    for m in re.finditer(r'(?:^|[\s;])(?:[12])?>>?\s*([^\s&;|]+)', rest):
+        p = _pfad(m.group(1), home)
+        if p == '/dev/null' or p.startswith('&') or p in gesehen:
+            continue
+        gesehen.add(p)
+        out.append({'art': 'log', 'pfad': p})
+    return out
+
+
+def takt_aus_zeile(z, home):
+    """-> Takt-dict, None (Kommentar, leer, Umgebung) oder ValueError (kaputte Zeile)."""
+    s = z.strip()
+    if not s or s.startswith('#') or ENV_ZEILE.match(s):
+        return None
+    if s.startswith('@'):
+        teile = s.split(None, 1)
+        mak = teile[0].lower()
+        befehl = teile[1].strip() if len(teile) > 1 else ''
+        if mak == '@reboot':
+            return {'id': md5_text('@reboot ' + befehl)[:8], 'plan': '@reboot', 'befehl': befehl, 'kurz': kurz(befehl),
+                    'belege': belege(befehl, home), 'nie': True}
+        if mak not in MAKRO:
+            raise ValueError('unbekanntes Makro %s' % mak)
+        f = MAKRO[mak].split()
+        plan = mak
+    else:
+        m = ZEILE.match(s)
+        if not m:
+            raise ValueError('keine Crontab-Zeile')
+        f = list(m.groups()[:5])
+        befehl = m.group(6)
+        plan = ' '.join(f)
+    if not befehl:
+        raise ValueError('ohne Befehl')
+    mengen = [feld(f[i], i) for i in range(5)]
+    return {'id': md5_text(plan + ' ' + befehl)[:8], 'plan': plan, 'befehl': befehl, 'kurz': kurz(befehl),
+            'belege': belege(befehl, home), 'nie': False,
+            '_m': mengen[0], '_h': mengen[1], '_dom': mengen[2], '_mon': mengen[3], '_dow': mengen[4],
+            '_dom_stern': f[2].startswith('*'), '_dow_stern': f[4].startswith('*'),
+            '_fest': not (f[0].startswith('*') or f[1].startswith('*'))}   # FUEHRT_V1: wie vixie-cron (Zeitumstellung)
+
+
+def takte_aus_crontab(text, home):
+    """-> (takte, fehler[]) -- eine kaputte Zeile kostet nur sich selbst (steht in fehler), nie die Liste. FUEHRT_V1: Zeilen NAME=wert
+    gelten wie bei cron fuer die Zeilen danach (je Takt 'env')."""
+    takte, fehl, umg = [], [], {}
+    for nr, z in enumerate(text.splitlines(), 1):
+        if ENV_ZEILE.match(z) and not z.strip().startswith('#'):
+            k, v = z.split('=', 1)
+            v = v.strip()
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in '"\'':
+                v = v[1:-1]
+            umg[k.strip()] = v
+            continue
+        try:
+            t = takt_aus_zeile(z, home)
+        except (ValueError, IndexError) as e:
+            fehl.append('Crontab-Zeile %d unlesbar: %s' % (nr, e))
+            continue
+        if t:
+            t['zeile'] = nr
+            t['env'] = dict(umg)
+            takte.append(t)
+    return takte, fehl
+
+
+def prozent(befehl):
+    """FUEHRT_V1, wie cron: ein ungeschuetztes % beendet den Befehl, der Rest ist die Eingabe (jedes weitere % = Zeilenumbruch);
+    \\% steht fuer ein %. -> (befehl, eingabe oder None)"""
+    out, i = [], 0
+    while i < len(befehl):
+        c = befehl[i]
+        if c == '\\' and befehl[i + 1:i + 2] == '%':
+            out.append('%')
+            i += 2
+            continue
+        if c == '%':
+            rest = befehl[i + 1:]
+            ein = re.sub(r'(?<!\\)%', '\n', rest).replace('\\%', '%')
+            return ''.join(out), ein + '\n'
+        out.append(c)
+        i += 1
+    return ''.join(out), None
+
+
+def _kv_datei(p):
+    out = {}
+    try:
+        with open(p, encoding='utf-8', errors='replace') as f:
+            for z in f:
+                z = z.strip()
+                if not z or z.startswith('#') or '=' not in z:
+                    continue
+                if z.startswith('export '):
+                    z = z[7:]
+                k, v = z.split('=', 1)
+                v = v.strip()
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in '"\'':
+                    v = v[1:-1]
+                if re.match(r'^[A-Za-z_][A-Za-z0-9_]*$', k.strip()):
+                    out[k.strip()] = v
+    except OSError:
+        pass
+    return out
+
+
+def cron_umgebung(home, extra=None, dateien=('/etc/default/locale',)):
+    """FUEHRT_V1: die Umgebung, die cron einem Takt gibt (Debian: HOME, LOGNAME, SHELL=/bin/sh, PATH=/usr/bin:/bin; die Sprache aus
+    /etc/default/locale), dazu die Zeilen NAME=wert der Takt-Liste. Nichts aus der Umgebung des Motors (systemd)."""
+    try:
+        import pwd
+        nm = pwd.getpwuid(os.getuid()).pw_name
+    except (ImportError, KeyError):
+        nm = 'root'
+    env = {}
+    for p in dateien:
+        env.update({k: v for k, v in _kv_datei(p).items() if k.startswith('LANG') or k.startswith('LC_')})
+    env.update({'HOME': home, 'LOGNAME': nm, 'SHELL': '/bin/sh', 'PATH': '/usr/bin:/bin'})   # USER setzt Debian-cron nicht
+    env.update(extra or {})
+    return env
+
+
+def starte_takt(t, home):
+    """FUEHRT_V1: ein Takt wie cron -- /bin/sh -c im Heimordner, eigene Sitzung (ein Stopp des Motors trifft ihn nicht), Ausgabe verworfen."""
+    cmd, ein = prozent(t['befehl'])
+    p = subprocess.Popen(['/bin/sh', '-c', cmd], cwd=home, env=cron_umgebung(home, t.get('env')), close_fds=True, start_new_session=True,
+                         stdin=subprocess.PIPE if ein is not None else subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if ein is not None:
+        try:
+            p.stdin.write(ein.encode('utf-8'))
+            p.stdin.close()
+        except OSError:
+            pass
+    return p
+
+
+def crontab_jobs(text):
+    """Zahl der Takt-Zeilen einer Crontab (Kommentare, Leerzeilen, NAME=wert zaehlen nicht; eine kaputte Zeile zaehlt -- cron
+    koennte sie anders lesen)."""
+    t, f = takte_aus_crontab(text, '/')
+    return len(t) + len(f)
+
+
+def trifft(t, d):
+    """startet cron diesen Takt in der Minute d (datetime, Ortszeit)?"""
+    if t.get('nie') or d.minute not in t['_m'] or d.hour not in t['_h'] or d.month not in t['_mon']:
+        return False
+    dom_ok = d.day in t['_dom']
+    dow_ok = (d.isoweekday() % 7) in t['_dow']
+    if t['_dom_stern'] or t['_dow_stern']:
+        return dom_ok and dow_ok
+    return dom_ok or dow_ok
+
+
+def naechster(t, nach):
+    """erste Minute > nach (datetime, Ortszeit, naiv), in der der Takt startet; None fuer @reboot oder > 400 Tage."""
+    if t.get('nie'):
+        return None
+    tag = nach.replace(hour=0, minute=0, second=0, microsecond=0)
+    for k in range(401):
+        d0 = tag + dt.timedelta(days=k)
+        probe = d0.replace(hour=0, minute=0)
+        if probe.month not in t['_mon']:
+            continue
+        dom_ok = probe.day in t['_dom']
+        dow_ok = (probe.isoweekday() % 7) in t['_dow']
+        if not ((dom_ok and dow_ok) if (t['_dom_stern'] or t['_dow_stern']) else (dom_ok or dow_ok)):
+            continue
+        for h in sorted(t['_h']):
+            for m in sorted(t['_m']):
+                c = d0.replace(hour=h, minute=m)
+                if c > nach:
+                    return c
+    return None
+
+
+def takt_oeffentlich(t, jetzt=None):
+    n = naechster(t, jetzt or dt.datetime.now())
+    return {'id': t['id'], 'plan': t['plan'], 'befehl': t['befehl'], 'kurz': t['kurz'], 'belege': t['belege'],
+            'naechster_start': n.astimezone().isoformat(timespec='seconds') if n else None}
+
+
+# ---------------------------------------------------------------- Quellen der tatsaechlichen Starts
+CMD = re.compile(r'\((\S+)\) CMD \((.*)\)\s*$')
+MONATE = {n: i + 1 for i, n in enumerate('jan feb mar apr may jun jul aug sep oct nov dec'.split())}
+
+
+def norm(b):
+    return ' '.join(b.split())
+
+
+def journal_starts(seit, bis=None, lauf=None):
+    """-> [(epoch, user, befehl)] aus journalctl (Kennung CRON/cron) oder None, wenn journalctl fehlt/scheitert."""
+    lauf = lauf or subprocess.run
+    cmd = ['journalctl', '-t', 'CRON', '-t', 'cron', '--since', '@%d' % int(seit), '-o', 'json', '--no-pager']
+    if bis:
+        cmd += ['--until', '@%d' % int(bis)]
+    try:
+        r = lauf(cmd, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    out = []
+    for z in r.stdout.splitlines():
+        try:
+            j = json.loads(z)
+        except ValueError:
+            continue
+        msg = j.get('MESSAGE')
+        if isinstance(msg, list):
+            msg = bytes(msg).decode('utf-8', 'replace')
+        m = CMD.search(msg or '')
+        if not m:
+            continue
+        try:
+            t = int(j.get('__REALTIME_TIMESTAMP')) / 1e6
+        except (TypeError, ValueError):
+            continue
+        out.append((t, m.group(1), m.group(2)))
+    return out
+
+
+SYSLOG_ISO = re.compile(r'^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:[+-]\d\d:?\d\d|Z)?)\s')
+SYSLOG_ALT = re.compile(r'^([A-Z][a-z]{2})\s+(\d{1,2})\s(\d\d):(\d\d):(\d\d)\s')
+
+
+def syslog_zeit(z, jahr):
+    m = SYSLOG_ISO.match(z)
+    if m:
+        s = m.group(1).replace('Z', '+00:00')
+        d = dt.datetime.fromisoformat(s)
+        return d.timestamp() if d.tzinfo else time.mktime(d.timetuple()) + d.microsecond / 1e6
+    m = SYSLOG_ALT.match(z)
+    if m and m.group(1).lower() in MONATE:
+        d = dt.datetime(jahr, MONATE[m.group(1).lower()], int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)))
+        return time.mktime(d.timetuple())
+    return None
+
+
+def syslog_starts(text, jahr):
+    out = []
+    for z in text.splitlines():
+        if 'CRON' not in z and 'cron' not in z:
+            continue
+        m = CMD.search(z)
+        if not m:
+            continue
+        t = syslog_zeit(z, jahr)
+        if t is not None:
+            out.append((t, m.group(1), m.group(2)))
+    return out
+
+
+SYSLOG_DATEIEN = ('/var/log/cron.log', '/var/log/syslog', '/var/log/messages')
+
+
+# ---------------------------------------------------------------- Schutz und Schreibweg (SCHREIBWEG_V1)
+def schutz_hhmm(s):   # SCHREIBWEG_V1
+    try:
+        z = dt.datetime.fromisoformat(str(s).replace('Z', '+00:00'))
+        return z.strftime('%H:%M') if z.tzinfo is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _schutz_json(pfad):   # SCHREIBWEG_V1
+    """-> (obj, '') | (None, 'fehlt') | (None, 'kaputt') -- wie basis.treiber._sperre_json (ein Symlink, auch ein toter, ist kaputt)"""
+    if os.path.islink(pfad):   # SCHREIBWEG_V1 (Nachbesserung e3212a)
+        return None, 'kaputt'
+    try:
+        with open(pfad, 'rb') as f:
+            roh = f.read(SCHUTZ_MAX_BYTES + 1)
+    except FileNotFoundError:
+        return None, 'fehlt'
+    except Exception:
+        return None, 'kaputt'
+    if len(roh) > SCHUTZ_MAX_BYTES:
+        return None, 'kaputt'
+    try:
+        return json.loads(roh.decode('utf-8')), ''
+    except Exception:
+        return None, 'kaputt'
+
+
+def _von_text(v):   # SCHREIBWEG_V1
+    return ' '.join(v.split())[:VON_MAX] if isinstance(v, str) and v.strip() else None
+
+
+def not_aus_lesen(ort):   # SCHREIBWEG_V1
+    """-> None (kein Not-Aus) | {seit, von, grund} -- kaputt: seit/von None, grund 'Not-Aus-Datei unlesbar' (aktiv, wie basis.treiber)"""
+    n, g = _schutz_json(os.path.join(ort, NOT_AUS_DATEI))
+    if g == 'fehlt':
+        return None
+    hm = schutz_hhmm(n.get('seit')) if isinstance(n, dict) else None
+    von = _von_text(n.get('von')) if isinstance(n, dict) else None
+    if isinstance(n, dict) and n.get('fassung') == NOT_AUS_FASSUNG and hm and von:
+        return {'seit': n['seit'], 'von': von, 'grund': 'Not-Aus seit %s (von %s)' % (hm, von)}
+    return {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar'}
+
+
+def scharf_lesen(ort):   # SCHREIBWEG_V1
+    """-> {} (Datei fehlt: alle scharf) | {name: Eintrag} | None (kaputt: alle aus, wie basis.treiber)"""
+    s, g = _schutz_json(os.path.join(ort, SCHARF_DATEI))
+    if g == 'fehlt':
+        return {}
+    sws = s.get('stellwege') if isinstance(s, dict) and s.get('fassung') == SCHARF_FASSUNG else None
+    if not isinstance(sws, dict) or any(not isinstance(e, dict) or not isinstance(e.get('scharf'), bool) for e in sws.values()):
+        return None
+    return sws
+
+
+def schluessel_lesen(ort):   # SCHREIBWEG_V1
+    """-> der Schluessel (64 Hex) oder None (fehlt, unlesbar, falsche Form). Der Wert geht nie in eine Ausgabe."""
+    try:
+        with open(os.path.join(ort, SCHLUESSEL_DATEI), 'rb') as f:
+            roh = f.read(200)
+        s = roh.decode('ascii')
+    except (OSError, UnicodeDecodeError):
+        return None
+    return s[:64] if SCHLUESSEL_FORM.match(s) else None
+
+
+def schutz_atomar(pfad, d):   # SCHREIBWEG_V1: tmp + fsync + os.replace, Modus 644
+    o = os.path.dirname(pfad)
+    fd, tmp = tempfile.mkstemp(prefix='.' + os.path.basename(pfad) + '.', suffix='.neu', dir=o)
+    try:
+        os.fchmod(fd, 0o644)
+        with os.fdopen(fd, 'w', encoding='ascii') as f:
+            json.dump(d, f, ensure_ascii=True, indent=1, sort_keys=True)
+            f.write('\n')
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, pfad)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+    try:
+        dfd = os.open(o, os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    except OSError:
+        pass
+
+
+def test_bestanden(home, name, steller, jetzt):   # SCHREIBWEG_V1
+    """der juengste bestandene Stellweg-Test (~/einrichtung/stellweg_test/*.json: Fassung, stellweg, steller, ergebnis 'bestanden', mtime -300 s ..
+    30 Tage) -> {'bestanden_am': iso|None, 'gilt_bis': iso|None}"""
+    best = _test_best(home, name, steller, jetzt)
+    if best is None:
+        return {'bestanden_am': None, 'gilt_bis': None}
+    am = best[1] if schutz_hhmm(best[1]) else jetzt_iso(best[0])
+    return {'bestanden_am': am, 'gilt_bis': jetzt_iso(best[0] + TEST_TAGE * 86400)}
+
+
+def _test_best(home, name, steller, jetzt):   # SELBSTTEST_GERAETE_V1 (aus test_bestanden): -> (mtime, geprueft_am) des juengsten oder None
+    import glob
+    best = None
+    for q in sorted(glob.glob(os.path.join(home, 'einrichtung', 'stellweg_test', '*.json'))):
+        try:
+            if os.path.islink(q) or not os.path.isfile(q):
+                continue
+            mt = os.stat(q).st_mtime
+            with open(q, 'rb') as f:
+                B = json.loads(f.read(SCHUTZ_MAX_BYTES * 4).decode('utf-8'))
+        except (OSError, ValueError):
+            continue
+        if (isinstance(B, dict) and B.get('fassung') == TEST_FASSUNG and B.get('ergebnis') == 'bestanden' and B.get('stellweg') == name
+                and isinstance(steller, str) and B.get('steller') == steller and -TEST_VOR_S <= jetzt - mt <= TEST_TAGE * 86400):
+            if best is None or mt > best[0]:
+                best = (mt, B.get('geprueft_am'))
+    return best
+
+
+def lernen_lesen(home):   # LERNZUSTAND_V1
+    """-> {status, grund, lerner: [{name, status OK|LERNT|AUS|FEHLER, text, n, n_min, quelle, stand}], lauf: letzte Zeile ~/lernen/status.txt}.
+    Liest nur. Fehlt eine Datei: status FEHLER mit Grund (die andere wird trotzdem gelesen)."""
+    d = {'status': 'OK', 'grund': '', 'lerner': [], 'lauf': None}
+    gr = []
+    try:
+        with open(os.path.join(home, 'modell', 'parameter.json'), encoding='utf-8') as f:
+            p = json.load(f)
+        par = p.get('parameter') if isinstance(p, dict) else None
+        if not isinstance(par, dict):
+            raise ValueError('ohne Feld parameter')
+        for name, v in par.items():
+            v = v if isinstance(v, dict) else {}
+            st = str(v.get('status') or '')
+            n, n_min = (v.get('n') if isinstance(v.get('n'), int) and not isinstance(v.get('n'), bool) else None), None
+            if st.startswith('OK'):
+                s = 'OK'
+            elif st.startswith('ZU WENIG'):
+                s = 'LERNT'
+                m = LERN_RE.match(st)
+                if m:
+                    n, n_min = int(m.group(1)), int(m.group(2))
+            elif st.startswith('AUS'):
+                s = 'AUS'
+            else:
+                s = 'FEHLER'
+            d['lerner'].append({'name': str(name)[:60], 'status': s, 'text': str(v.get('text') or st)[:200], 'n': n, 'n_min': n_min,
+                                'quelle': v.get('quelle') if isinstance(v.get('quelle'), str) else None,
+                                'stand': v.get('stand') if isinstance(v.get('stand'), str) else (p.get('stand') if isinstance(p.get('stand'), str) else None)})
+    except FileNotFoundError:
+        gr.append('modell/parameter.json fehlt')
+    except (OSError, ValueError) as e:
+        gr.append('modell/parameter.json nicht lesbar (%s)' % type(e).__name__)
+    try:
+        with open(os.path.join(home, 'lernen', 'status.txt'), encoding='utf-8', errors='replace') as f:
+            z = [x.strip() for x in f.read().splitlines() if x.strip()]
+        d['lauf'] = z[-1][:300] if z else None
+        if not z:
+            gr.append('lernen/status.txt leer')
+    except FileNotFoundError:
+        gr.append('lernen/status.txt fehlt')
+    except OSError as e:
+        gr.append('lernen/status.txt nicht lesbar (%s)' % type(e).__name__)
+    if gr:
+        d['status'], d['grund'] = 'FEHLER', '; '.join(gr)
+    return d
+
+
+def kanal_kurz(home, name):   # SCHREIBWEG_V1: was der Treiber zuletzt sagte (~/treiber/<name>/kanal.json)
+    k, g = _schutz_json(os.path.join(home, 'treiber', name, 'kanal.json'))
+    if not isinstance(k, dict):
+        return {'status': None if g == 'fehlt' else 'Kanal nicht lesbar', 'stand': None, 'betrieb': None}
+    return {'status': str(k.get('status'))[:300] if k.get('status') is not None else None,
+            'stand': k.get('stand') if isinstance(k.get('stand'), str) else None,
+            'betrieb': k.get('betrieb') if isinstance(k.get('betrieb'), str) else None}
+
+
+# ---------------------------------------------------------------- der Motor
+class Motor:
+    def __init__(self, home, crontab=None, journal=None, syslog=None, uhr=None, mtime=None, port=None, bind=None, laut=False,
+                 takte_lesen=None, starter=None, basis=None, st_ha=None, st_gen24=None):
+        self.home = home
+        self.ort = os.path.join(home, 'motor')
+        self.lauf = os.path.join(self.ort, 'lauf')
+        self.cfg = self._cfg()
+        self.port = port if port is not None else int(self.cfg.get('port', PORT_VORGABE))
+        self.bind = bind if bind is not None else str(self.cfg.get('bind', '0.0.0.0'))
+        self.crontab_lesen = crontab or self._crontab_live
+        self.journal = journal if journal is not None else journal_starts
+        self.syslog = syslog if syslog is not None else self._syslog_live
+        self.uhr = uhr or time.time
+        self.mtime = mtime or self._mtime
+        self.laut = laut
+        self.lock = threading.RLock()
+        self.stop = threading.Event()
+        self.takte, self.crontab = [], {'md5': None, 'zeilen': 0, 'gelesen_um': None, 'quelle': 'crontab -l'}
+        self.offen = {}            # minute_epoch -> [Takt]
+        self.puffer = {}           # Starts aus journal/syslog, noch nicht geurteilt
+        self.mt_hist = {}          # Beleg-Datei -> gemerkte Schreibzeiten
+        self.mt_benutzt = set()
+        self.quelle_fehl = 0
+        self.urteile = []          # die letzten 2000 Urteile (Speicher)
+        self.fehler = []
+        self.quelle = None
+        self.syslog_stand = {}
+        self.gestartet = self.uhr()
+        self.herzschlag = None
+        self.neustart = None
+        self.server = None
+        self.runden_fehler = 0
+        self.letzte_minute = None
+        self.tag = None
+        self.zaehl = {}
+        self.extra_fremd = 0
+        self.mitschnitt = None     # S2a haengt sich hier an (Objekt mit .zustand())
+        # FUEHRT_V1
+        self.fuehrt_cfg = str(self.cfg.get('betrieb', 'leselauf')) == 'fuehrt'
+        self.takte_pfad = os.path.join(self.ort, str(self.cfg.get('takte_datei', 'takte.txt')))
+        self.takte_lesen = takte_lesen or self._takte_datei
+        self.starter = starter or starte_takt
+        self.betrieb = 'leselauf'  # was gerade gilt: 'fuehrt' nur mit fuehrt_cfg UND leerer Crontab
+        self.cron_jobs = None      # Takt-Zeilen der Crontab (None = noch nie gelesen)
+        self.cron_fehler = None
+        self.prozesse = {}         # Takt-id -> [(Popen, start)]
+        self.folge_aus = {}        # Takt-id -> ausgelassene Starts in Folge (laeuft noch)
+        self.letzte_rc = {}        # Takt-id -> (rc, ende)
+        self.spaet = {}            # Tag -> Starts, die zu spaet kamen
+        self.start_fehl = {}       # Tag -> Starts, die scheiterten
+        self.gestartet_n = 0       # Starts seit dem Start des Prozesses (die Tageszahl kommt nach einem Neustart aus T_<tag>.json)
+        self.cron_voll_um = None   # zuletzt eine Crontab mit Zeilen gesehen
+        self.fuehrt_ab = None      # nach dem Wechsel cron -> Motor: Minuten bis hierher hatte cron (Urteil wie im Leselauf)
+        self.wand = None           # (epoch der letzten Minute, Wanduhr) -- Zeitumstellung wie vixie-cron
+        self.wand_fest = {}        # (Takt-id, Wanduhr) -> epoch: feste Takte je Wanduhr-Minute nur einmal
+        # SCHREIBWEG_V1
+        self.basis = basis         # (basis.anlage, basis.treiber) gereicht (Selbsttest) oder None: aus ~/basis geladen
+        self.basis_fehler = None   # warum basis nicht ladbar ist (schutz.fehler)
+        self.basis_stand = None    # mtime von katalog.json/anlage.json beim letzten Laden
+        self.absturz_text = None   # Grund der WARNUNG nach einem Absturz, der Stellwege aus gesetzt hat
+        # SELBSTTEST_GERAETE_V1
+        self.st_ha = st_ha         # HA-Leser (Attrappe im Selbsttest) oder None: live staende.HaLeser
+        self.st_gen24 = st_gen24   # hole(pfad) -> JSON (Attrappe) oder None: live GET am Gen24 unter ~/gen24.lock
+        self.st_ergebnis = None    # das letzte Ergebnis {um, stellwege: {name: {status, merkmale, grund}}}
+        self.st_folge = {}         # name -> NICHT PRUEFBAR in Folge
+        self.st_naechster = None   # epoch des naechsten Selbsttests
+        self.st_faden = None
+
+    # -- Ablage
+    def _cfg(self):
+        p = os.path.join(self.ort, 'motor.json')
+        try:
+            with open(p, encoding='utf-8') as f:
+                c = json.load(f)
+            return c if isinstance(c, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _pfad(self, *x):
+        return os.path.join(self.lauf, *x)
+
+    def _schreibe_json(self, pfad, d):
+        os.makedirs(os.path.dirname(pfad), exist_ok=True)
+        tmp = pfad + '.neu'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(d, f, ensure_ascii=True, indent=1, sort_keys=True)
+        os.replace(tmp, pfad)
+
+    def fehl(self, text):
+        with self.lock:
+            self.fehler.append({'um': jetzt_iso(self.uhr()), 'text': str(text)[:300]})
+            del self.fehler[:-FEHLER_MAX]
+        if self.laut:
+            print('FEHLER %s' % text, flush=True)
+
+    # -- Quellen live
+    def _crontab_live(self):
+        r = subprocess.run(['crontab', '-l'], capture_output=True, text=True, timeout=30)
+        if r.returncode != 0 and 'no crontab for' in (r.stderr or ''):
+            return ''          # FUEHRT_V1: keine Crontab = leer
+        if r.returncode != 0:
+            raise RuntimeError('crontab -l rc %d: %s' % (r.returncode, (r.stderr or '').strip()[:200]))
+        return r.stdout
+
+    def _takte_datei(self):
+        with open(self.takte_pfad, encoding='utf-8') as f:
+            return f.read()
+
+    @staticmethod
+    def _mtime(p):
+        try:
+            return os.stat(p).st_mtime
+        except OSError:
+            return None
+
+    def _syslog_live(self, seit):
+        """neue Zeilen der ersten vorhandenen syslog-Datei seit dem letzten Lesen -> Starts; None ohne Datei."""
+        for p in SYSLOG_DATEIEN:
+            if not os.path.isfile(p):
+                continue
+            try:
+                st = os.stat(p)
+                pos = self.syslog_stand.get(p)
+                if pos is None or pos > st.st_size:
+                    pos = max(0, st.st_size - 2000000)
+                with open(p, 'rb') as f:
+                    f.seek(pos)
+                    roh = f.read()
+                self.syslog_stand[p] = pos + len(roh)
+                return [s for s in syslog_starts(roh.decode('utf-8', 'replace'), time.localtime(self.uhr()).tm_year) if s[0] >= seit]
+            except OSError:
+                continue
+        return None
+
+    # -- Crontab
+    def lies_crontab(self):
+        if self.fuehrt_cfg:
+            return self._lies_fuehrt()
+        try:
+            text = self.crontab_lesen()
+        except Exception as e:
+            self.fehl('Crontab unlesbar: %s' % e)
+            self.crontab['fehler'] = str(e)[:200]
+            return False
+        return self._takte_setzen(text, 'crontab -l')
+
+    def _lies_fuehrt(self):
+        """FUEHRT_V1: Takt-Liste aus ~/motor/takte.txt; die Crontab nur zaehlen -- hat sie Zeilen, startet cron, nicht der Motor."""
+        ok = True
+        try:
+            text = self.takte_lesen()
+            self._takte_setzen(text, os.path.relpath(self.takte_pfad, self.home) if self.takte_pfad.startswith(self.home) else self.takte_pfad)
+        except Exception as e:
+            self.fehl('Takt-Liste unlesbar: %s' % e)
+            self.crontab['fehler'] = 'Takt-Liste unlesbar: %s' % str(e)[:180]
+            ok = False
+        try:
+            n = crontab_jobs(self.crontab_lesen())
+            if n and self.cron_jobs == 0:
+                self.fehl('Crontab hat wieder %d Zeilen -- cron startet, der Motor nicht mehr' % n)
+            self.cron_jobs, self.cron_fehler = n, None
+            if n:
+                self.cron_voll_um = self.uhr()
+        except Exception as e:
+            if not self.cron_fehler:
+                self.fehl('Crontab unlesbar: %s' % e)
+            self.cron_fehler = str(e)[:200]     # unlesbar: der letzte gelesene Stand gilt (None = noch nie: nichts starten)
+        with self.lock:
+            neu = 'fuehrt' if ok and self.cron_jobs == 0 else 'leselauf'
+            if neu == 'fuehrt' and self.betrieb != 'fuehrt' and self.cron_voll_um is not None:
+                # Wechsel cron -> Motor (Zweitpruefer e2912b): cron startet die Minute m, wenn um m:00 noch Zeilen standen. Wann die
+                # Crontab leer wurde, sagt die Marke von --uebernehmen; ohne Marke (von Hand) gilt dieser Augenblick -- die laufende
+                # Minute startet dann niemand doppelt, sie gehoert cron (Urteil ueber das Journal).
+                leer = self.uhr()
+                try:
+                    with open(self._pfad(LEER_MARKE), encoding='ascii') as f:
+                        mk = float(f.read().strip())
+                    if self.cron_voll_um <= mk <= leer:
+                        leer = mk
+                except (OSError, ValueError):
+                    pass
+                self.fuehrt_ab = leer
+            self.betrieb = neu
+        return ok
+
+    def _takte_setzen(self, text, quelle):
+        h = md5_text(text)
+        if h != self.crontab.get('md5'):
+            takte, fehler = takte_aus_crontab(text, self.home)
+            for f in fehler:
+                self.fehl(f)
+            with self.lock:
+                self.takte = takte
+                self.crontab = {'md5': h, 'zeilen': len(takte), 'gelesen_um': jetzt_iso(self.uhr()), 'quelle': quelle, 'fehler': None}
+            self._schreibe_json(self._pfad('takte.json'), {'version': VERSION, 'um': jetzt_iso(self.uhr()), 'crontab_md5': h,
+                                                            'takte': [takt_oeffentlich(t) for t in takte]})
+        else:
+            self.crontab['fehler'] = None
+        return True
+
+    # -- Zaehlen und Urteile
+    def _tag_von(self, t):
+        return time.strftime('%Y%m%d', time.localtime(t))
+
+    def _zaehle(self, u):
+        tag = self._tag_von(u['t_s'])
+        z = self.zaehl.setdefault(tag, {'gleich': 0, 'fehlt': 0, 'extra': 0, 'ohne_beleg': 0, 'je_takt': {}, 'abweichungen': []})
+        z[u['urteil']] += 1
+        jt = z['je_takt'].setdefault(u['id'], {'kurz': u['kurz'], 'gleich': 0, 'fehlt': 0, 'extra': 0, 'ohne_beleg': 0})
+        jt[u['urteil']] += 1
+        if u['urteil'] in ('fehlt', 'extra'):
+            z['abweichungen'].append({k: v for k, v in u.items() if k != 't_s'})
+            del z['abweichungen'][:-ABWEICH_MAX]
+
+    def urteile_schreiben(self, liste):
+        if not liste:
+            return
+        je_tag = {}
+        for u in liste:
+            je_tag.setdefault(self._tag_von(u['t_s']), []).append(u)
+        os.makedirs(self._pfad('leselauf'), exist_ok=True)
+        for tag, us in je_tag.items():
+            p = self._pfad('leselauf', 'L_%s.jsonl' % tag)
+            gz = os.path.isfile(p + '.gz')      # Tag schon gepackt (Urteile fuer 23:5x kommen nach Mitternacht): an das gz haengen
+            with (gzip.open(p + '.gz', 'at', encoding='utf-8') if gz else open(p, 'a', encoding='utf-8')) as f:
+                for u in us:
+                    f.write(json.dumps({k: v for k, v in u.items() if k != 't_s'}, ensure_ascii=True, sort_keys=True) + '\n')
+        with self.lock:
+            for u in liste:
+                self._zaehle(u)
+                self.urteile.append({k: v for k, v in u.items() if k != 't_s'})
+            del self.urteile[:-2000]
+            for tag in je_tag:
+                self._schreibe_json(self._pfad('leselauf', 'T_%s.json' % tag), dict(self.zaehl[tag], tag=tag, version=VERSION))
+
+    def zaehl_laden(self):
+        """nach einem Neustart: die Tagesbilanzen von heute und gestern aus T_<tag>.json weiterfuehren (sonst ueberschreibt der
+        Neustart sie mit den Zahlen seit dem Start -- Zweitpruefer e1612a)."""
+        for t in (self.uhr(), self.uhr() - 86400):
+            tag = self._tag_von(t)
+            try:
+                with open(self._pfad('leselauf', 'T_%s.json' % tag), encoding='utf-8') as f:
+                    z = json.load(f)
+                self.zaehl[tag] = {k: z.get(k, 0) for k in ('gleich', 'fehlt', 'extra', 'ohne_beleg')}
+                self.zaehl[tag]['je_takt'] = z.get('je_takt') or {}
+                self.zaehl[tag]['abweichungen'] = z.get('abweichungen') or []
+            except (OSError, ValueError, AttributeError):
+                pass
+
+    def _urteil(self, t_s, takt, urteil, quelle, beleg_um=None, wuerde='starten'):
+        return {'t_s': t_s, 't': jetzt_iso(t_s), 'id': takt['id'] if takt else None, 'kurz': takt['kurz'] if takt else None,
+                'wuerde': wuerde, 'urteil': urteil, 'quelle': quelle, 'beleg_um': jetzt_iso(beleg_um) if beleg_um else None}
+
+    def erwarte(self, minute_s):
+        """'wuerde starten': die Takte dieser Minute in die offene Liste -- der Takt selbst, nicht seine id (aendert sich die
+        Crontab vor dem Urteil, bleibt die Erwartung; Zweitpruefer e1612a)."""
+        d = dt.datetime.fromtimestamp(minute_s)
+        ts = [t for t in self.takte if trifft(t, d)]
+        if ts:
+            self.offen[minute_s] = ts
+
+    def _ernten(self):
+        """FUEHRT_V1: beendete Takte einsammeln (kein Zombie), rc merken."""
+        for tid, ps in list(self.prozesse.items()):
+            rest = []
+            for p, t0 in ps:
+                rc = p.poll()
+                if rc is None:
+                    rest.append((p, t0))
+                else:
+                    self.letzte_rc[tid] = (rc, self.uhr())
+            if rest:
+                self.prozesse[tid] = rest
+            else:
+                del self.prozesse[tid]
+
+    def starten(self, minute_s, jetzt):
+        """FUEHRT_V1: die Takte dieser Minute starten (wie cron). Laeuft der Takt noch: auslassen und zaehlen; mehr als SPAET_MAX_S
+        nach der Minute: nicht mehr starten. -> Urteile (gleich = gestartet, fehlt = ausgelassen)."""
+        d = dt.datetime.fromtimestamp(minute_s)
+        # Zeitumstellung wie vixie-cron (Zweitpruefer e2912b): springt die Wanduhr vor, starten feste Takte der uebersprungenen
+        # Minuten jetzt; laeuft sie zurueck, startet ein fester Takt dieselbe Wanduhr-Minute nicht zweimal. Takte mit * in Minute
+        # oder Stunde folgen der echten Zeit.
+        zusatz = []
+        if self.wand and self.wand[0] == minute_s - 60:
+            w = self.wand[1] + dt.timedelta(minutes=1)
+            while w < d and len(zusatz) < 180:
+                zusatz.append(w)
+                w += dt.timedelta(minutes=1)
+        self.wand = (minute_s, d)
+        for k_ in [k_ for k_, v in self.wand_fest.items() if v < minute_s - 2 * 86400]:
+            del self.wand_fest[k_]
+        aus = []
+        for t in self.takte:
+            fest = t.get('_fest', False)
+            treffer = [d] if trifft(t, d) else []
+            if fest and not treffer:
+                treffer = [w for w in zusatz if trifft(t, w)][:1]
+            if not treffer:
+                continue
+            if fest:
+                sch = (t['id'], treffer[0].strftime('%Y-%m-%d %H:%M'))
+                if sch in self.wand_fest:
+                    continue           # dieselbe Wanduhr-Minute schon gestartet (Uhr zurueckgestellt)
+                self.wand_fest[sch] = minute_s
+            if jetzt - minute_s > SPAET_MAX_S:
+                tag = self._tag_von(minute_s)
+                self.spaet[tag] = self.spaet.get(tag, 0) + 1
+                aus.append(self._urteil(minute_s, t, 'fehlt', 'motor: zu spaet'))
+                continue
+            laeuft = len(self.prozesse.get(t['id'], []))
+            if laeuft:
+                self.folge_aus[t['id']] = self.folge_aus.get(t['id'], 0) + 1
+                aus.append(self._urteil(minute_s, t, 'fehlt', 'motor: laeuft noch'))
+                continue
+            try:
+                p = self.starter(t, self.home)
+            except Exception as e:
+                self.fehl('Start %s: %s' % (t['kurz'], e))
+                tag = self._tag_von(minute_s)
+                self.start_fehl[tag] = self.start_fehl.get(tag, 0) + 1
+                aus.append(self._urteil(minute_s, t, 'fehlt', 'motor: Start scheitert'))
+                continue
+            self.prozesse.setdefault(t['id'], []).append((p, jetzt))
+            self.gestartet_n += 1
+            self.folge_aus[t['id']] = 0
+            aus.append(self._urteil(minute_s, t, 'gleich', 'motor', jetzt))
+        return aus
+
+    def urteile_journal(self, bis_minute):
+        """offene Minuten <= bis_minute gegen die gepufferten Starts (journal/syslog) urteilen; verbrauchte Starts verlassen den
+        Puffer. Starts eines bekannten Befehls ohne Erwartung = extra; Befehle, die nicht in dieser Crontab stehen, nur gezaehlt."""
+        nach_befehl = {}
+        for t in self.takte:
+            nach_befehl.setdefault(norm(t['befehl']), []).append(t)
+        je_min = {}
+        for k, (ts, user, b) in list(self.puffer.items()):
+            ms = int(ts // 60 * 60)
+            if ms > bis_minute:
+                continue
+            je_min.setdefault(ms, []).append((ts, user, norm(b)))
+            del self.puffer[k]
+        aus = []
+        minuten = sorted(set([m for m in self.offen if m <= bis_minute]) | set(je_min))
+        for ms in minuten:
+            erw = list(self.offen.pop(ms, []))
+            beob = sorted(je_min.get(ms, []))
+            for t in erw:
+                treffer = [x for x in beob if x[2] == norm(t['befehl'])]
+                if treffer:
+                    beob.remove(treffer[0])
+                    aus.append(self._urteil(ms, t, 'gleich', self.quelle, treffer[0][0]))
+                else:
+                    aus.append(self._urteil(ms, t, 'fehlt', self.quelle))
+            for (ts, user, b) in beob:
+                ts_t = nach_befehl.get(b)
+                if ts_t:
+                    aus.append(self._urteil(ms, ts_t[0], 'extra', self.quelle, ts, wuerde=None))
+                else:
+                    self.extra_fremd += 1
+        return aus
+
+    def dateien_beobachten(self, jetzt_s):
+        """je Runde die mtime jeder Beleg-Datei merken (eine Datei zeigt nur ihren letzten Schreibzeitpunkt; ein Minutenjob ueberschreibt
+        seinen Puls, bevor das Fenster zu ist -- Zweitpruefer e1612a). Gemerkt werden 2 h."""
+        for t in self.takte:
+            for b in t['belege']:
+                mt = self.mtime(b['pfad'])
+                h = self.mt_hist.setdefault(b['pfad'], [])
+                if mt is not None and (not h or mt != h[-1]):
+                    h.append(mt)
+        for p, h in self.mt_hist.items():
+            h[:] = [x for x in h if x >= jetzt_s - FENSTER_DATEI_MAX_S - 3600]
+
+    def urteile_dateien(self, jetzt_s):
+        """ohne Journal: je offene Minute, deren Fenster zu ist, die gemerkten Schreibzeiten der Beleg-Dateien. Jede Schreibzeit belegt
+        hoechstens einen Start (frueheste zuerst). Puls = gleich/fehlt; nur Log: gleich/ohne_beleg; extra gibt es hier nicht."""
+        aus = []
+        for ms in sorted(list(self.offen)):
+            rest = []
+            for t in self.offen[ms]:
+                if not t['belege']:
+                    aus.append(self._urteil(ms, t, 'ohne_beleg', 'keine'))
+                    continue
+                n = naechster(t, dt.datetime.fromtimestamp(ms))
+                ende = ms + min(FENSTER_DATEI_MAX_S, (time.mktime(n.timetuple()) - ms) if n else FENSTER_DATEI_MAX_S) + 60
+                if jetzt_s < ende + 2:
+                    rest.append(t)
+                    continue
+                puls = [b for b in t['belege'] if b['art'] == 'puls']
+                beleg = None
+                for b in t['belege']:
+                    frei = [x for x in self.mt_hist.get(b['pfad'], []) if ms <= x < ende and (b['pfad'], x) not in self.mt_benutzt]
+                    if frei:
+                        beleg = (b['art'], frei[0])
+                        self.mt_benutzt.add((b['pfad'], frei[0]))
+                        break
+                if beleg:
+                    aus.append(self._urteil(ms, t, 'gleich', beleg[0], beleg[1]))
+                elif puls:
+                    aus.append(self._urteil(ms, t, 'fehlt', 'puls'))
+                else:
+                    aus.append(self._urteil(ms, t, 'ohne_beleg', 'log still'))
+            if rest:
+                self.offen[ms] = rest
+            else:
+                self.offen.pop(ms, None)
+        grenze = jetzt_s - FENSTER_DATEI_MAX_S - 3600
+        self.mt_benutzt = {x for x in self.mt_benutzt if x[1] >= grenze}
+        return aus
+
+    # -- eine Runde
+    def runde(self):
+        jetzt = self.uhr()
+        minute = int(jetzt // 60 * 60)
+        self.lies_crontab()
+        gestartet = []
+        with self.lock:
+            self._ernten()
+            if self.letzte_minute is None:
+                self.letzte_minute = minute           # die laufende Minute ist schon begonnen: erst ab der naechsten erwarten
+                self._journal_seit = minute + 60
+            m = self.letzte_minute + 60
+            while m <= minute:
+                if m > minute - 6 * 3600:   # nach langem Schlaf (Uhr springt) nicht Tausende Minuten nachtragen
+                    if self.betrieb == 'fuehrt' and (self.fuehrt_ab is None or m > self.fuehrt_ab):
+                        gestartet += self.starten(m, jetzt)      # FUEHRT_V1: zuerst starten, dann alles andere
+                    else:
+                        self.erwarte(m)
+                m += 60
+            self.letzte_minute = minute
+        bis = int((jetzt - 60 - FENSTER_JOURNAL_S) // 60 * 60)
+        starts, quelle, warten = None, None, False
+        for name, hole in (('journal', self.journal), ('syslog', self.syslog)):
+            if self.quelle not in (None, name) or hole is None:
+                continue          # einmal gewaehlt, bleibt die Quelle
+            st = hole(self._journal_seit, jetzt) if name == 'journal' else hole(self._journal_seit)
+            if st is None:
+                if self.quelle == name:
+                    self.quelle_fehl += 1     # gewaehlte Quelle gerade unlesbar: diese Runde nicht urteilen (Zweitpruefer e1612a)
+                    if self.quelle_fehl < QUELLE_FEHL_MAX:
+                        warten = True
+                        break
+                    self.fehl('Quelle %s %d Runden in Folge unlesbar -- weiter mit den Dateien' % (name, self.quelle_fehl))
+                continue
+            self.quelle_fehl = 0
+            if any(norm(x[2]) in self._bekannt() for x in st) or self.quelle == name:
+                starts, quelle = st, name
+                break
+            if jetzt - self.gestartet < QUELLE_WARTE_S:
+                warten = True     # lesbar, aber noch kein Start dieser Crontab gesehen: mit dem Urteil warten
+                break
+        self.dateien_beobachten(jetzt)
+        with self.lock:
+            if starts is not None:
+                self.quelle = quelle
+                for s_ in starts:
+                    if s_[0] >= self._journal_seit:
+                        self.puffer[(round(s_[0], 6), s_[1], s_[2])] = s_
+                aus = self.urteile_journal(bis)
+                self._journal_seit = max(self._journal_seit, bis + 60)
+            elif warten:
+                aus = []
+            else:
+                self.quelle = 'dateien'
+                aus = self.urteile_dateien(jetzt)
+        aus = gestartet + aus
+        self.urteile_schreiben(aus)
+        self.herzschlag = jetzt
+        self.aufraeumen(jetzt)
+        self._selbsttest_takt(jetzt)   # SELBSTTEST_GERAETE_V1 (eigener Faden: die Runde wartet nie auf HA oder den Gen24)
+        self.zustand_schreiben()
+        return aus
+
+    def _bekannt(self):
+        return {norm(t['befehl']) for t in self.takte}
+
+    def aufraeumen(self, jetzt):
+        tag = self._tag_von(jetzt)
+        if tag == self.tag:
+            return
+        self.tag = tag
+        ordner = self._pfad('leselauf')
+        if not os.path.isdir(ordner):
+            return
+        grenze = time.strftime('%Y%m%d', time.localtime(jetzt - BEHALTE_TAGE * 86400))
+        for f in sorted(os.listdir(ordner)):
+            m = re.match(r'^([LT])_(\d{8})\.(jsonl|json|jsonl\.gz)$', f)
+            if not m:
+                continue
+            p = os.path.join(ordner, f)
+            if m.group(2) < grenze:
+                os.remove(p)
+            elif m.group(1) == 'L' and m.group(3) == 'jsonl' and m.group(2) < tag:
+                with open(p, 'rb') as a, gzip.open(p + '.gz', 'ab') as b:    # anhaengen: ein schon gepacktes gz bleibt ganz
+                    shutil.copyfileobj(a, b)
+                os.remove(p)
+        with self.lock:
+            for k in [k for k in self.zaehl if k < grenze]:
+                del self.zaehl[k]
+
+    # -- Zustand
+    def zustand(self):
+        jetzt = self.uhr()
+        with self.lock:
+            tag = self._tag_von(jetzt)
+            z = self.zaehl.get(tag, {'gleich': 0, 'fehlt': 0, 'extra': 0, 'ohne_beleg': 0, 'abweichungen': []})
+            hs_alter = None if self.herzschlag is None else round(jetzt - self.herzschlag, 1)
+            offen = sum(len(v) for v in self.offen.values())
+            laufen = sum(len(v) for v in self.prozesse.values())
+            haengt = sorted(self._kurz(i) for i, n in self.folge_aus.items() if n >= HAENGT_AB)
+            spaet = self.spaet.get(tag, 0)
+            sfehl = self.start_fehl.get(tag, 0)
+            status, grund = 'OK', 'Leselauf: startet nichts, vergleicht %d Takte mit cron (Quelle %s)' % (len(self.takte), self.quelle or '-')
+            if self.betrieb == 'fuehrt':
+                status, grund = 'OK', 'f\u00fchrt: startet %d Takte selbst (Crontab leer), %d laufen gerade' % (len(self.takte), laufen)
+            if self.crontab.get('fehler'):
+                status, grund = 'FEHLER', 'Crontab unlesbar: %s' % self.crontab['fehler']
+            elif hs_alter is None or hs_alter > 180:
+                status, grund = 'FEHLER', 'Hauptschleife steht (Herzschlag %s s alt)' % hs_alter
+            elif self.fuehrt_cfg and self.cron_jobs is None:
+                status, grund = 'FEHLER', 'Crontab unlesbar (%s): der Motor startet nichts' % (self.cron_fehler or '-')
+            elif self.fuehrt_cfg and self.cron_jobs:
+                status, grund = 'WARNUNG', 'Crontab hat %d Zeilen: cron startet, der Motor startet nichts' % self.cron_jobs
+            elif self.betrieb == 'fuehrt' and sfehl:
+                status, grund = 'WARNUNG', 'heute %d Starts gescheitert (siehe fehler)' % sfehl
+            elif self.betrieb == 'fuehrt' and haengt:
+                status, grund = 'WARNUNG', 'l\u00e4uft noch beim %d. Start in Folge (h\u00e4ngt?): %s' % (HAENGT_AB, ', '.join(haengt))
+            elif self.betrieb == 'fuehrt' and spaet:
+                status, grund = 'WARNUNG', 'heute %d Starts zu sp\u00e4t (Runde des Motors mehr als %d s nach der Minute)' % (spaet, SPAET_MAX_S)
+            elif self.betrieb != 'fuehrt' and (z['fehlt'] or z['extra']):
+                status, grund = 'WARNUNG', 'heute %d fehlt, %d extra gegen cron' % (z['fehlt'], z['extra'])
+            elif self.neustart and jetzt - self.neustart['t'] < 3600 and self.neustart['grund'] == 'nach Absturz':
+                status, grund = 'WARNUNG', 'neu gestartet nach Absturz um %s' % self.neustart['um']
+                if self.absturz_text:   # SCHREIBWEG_V1
+                    grund = self.absturz_text
+            elif self._st_warnung():   # SELBSTTEST_GERAETE_V1
+                status, grund = 'WARNUNG', self._st_warnung()
+            d = {'schnittstelle': SCHNITTSTELLE, 'version': VERSION, 'um': jetzt_iso(jetzt), 'pid': os.getpid(),
+                 'betrieb': self.betrieb, 'scharf': False, 'status': status, 'grund': grund,
+                 'gestartet_um': jetzt_iso(self.gestartet), 'herzschlag_um': jetzt_iso(self.herzschlag) if self.herzschlag else None,
+                 'herzschlag_alter_s': hs_alter,
+                 'neustart': {k: v for k, v in self.neustart.items() if k != 't'} if self.neustart else None,
+                 'crontab': {k: v for k, v in self.crontab.items() if k != 'fehler'},
+                 'leselauf': {'tag': tag, 'gleich': z['gleich'], 'fehlt': z['fehlt'], 'extra': z['extra'],
+                              'ohne_beleg': z['ohne_beleg'], 'offen': offen, 'quelle': 'motor' if self.betrieb == 'fuehrt' else (self.quelle or '-'),
+                              'fremde_starts': self.extra_fremd, 'abweichungen': list(z['abweichungen'])},
+                 'fehler': list(self.fehler), 'laeuft': not self.stop.is_set()}
+            if self.fuehrt_cfg:   # FUEHRT_V1
+                d['fuehrt'] = {'takte_datei': self.takte_pfad, 'crontab_zeilen': self.cron_jobs, 'crontab_fehler': self.cron_fehler,
+                               'laufen': laufen, 'haengt': haengt, 'zu_spaet_heute': spaet, 'gescheitert_heute': sfehl,
+                               'gestartet_seit_start': self.gestartet_n,
+                               'rc_nicht_0': sorted('%s rc %s' % (self._kurz(i), r[0]) for i, r in self.letzte_rc.items() if r[0] != 0)}
+        if self.mitschnitt is not None:
+            try:
+                d['mitschnitt'] = self.mitschnitt.zustand()
+                if d['status'] == 'OK' and d['mitschnitt'].get('warnung'):
+                    d['status'], d['grund'] = 'WARNUNG', d['mitschnitt']['warnung']
+            except Exception as e:
+                d['mitschnitt'] = {'aktiv': False, 'fehler': str(e)[:200]}
+        else:
+            d['mitschnitt'] = {'aktiv': False}
+        try:   # SCHREIBWEG_V1: der Schutz, ausserhalb der Sperre gelesen; nie ein Absturz der Hauptschleife
+            d['schutz'] = self.schutz()
+        except Exception as e:
+            d['schutz'] = {'not_aus': None, 'schluessel': False, 'stellwege': {}, 'nicht_im_not_aus': [], 'fehler': 'Schutz nicht lesbar: %s' % str(e)[:200]}
+        return d
+
+    # -- Schutz (SCHREIBWEG_V1)
+    def _basis_holen(self):
+        """-> (anlage, treiber) oder None (Grund in self.basis_fehler). Laedt ~/basis wie mitschnitt.py (sys.path + import); liest Katalog und
+        Standort neu, wenn sich eine der zwei Dateien geaendert hat."""
+        if self.basis is None:
+            try:
+                if not os.path.isfile(os.path.join(self.home, 'basis', 'anlage.py')):
+                    raise ImportError('~/basis/anlage.py fehlt')
+                sys.path.append(self.home) if self.home not in sys.path else None
+                from basis import anlage as a_, treiber as t_
+                self.basis = (a_, t_)
+            except Exception as e:
+                if self.basis_fehler is None:
+                    self.fehl('Schutz: basis nicht ladbar (%s) -- keine Stellwege im Schutz' % str(e)[:160])
+                self.basis_fehler = 'basis nicht ladbar: %s' % str(e)[:160]
+                return None
+        a_ = self.basis[0]
+        try:
+            o = a_.ordner()
+            st = tuple(self._mtime(os.path.join(o, n)) for n in ('katalog.json', 'anlage.json'))
+            if st != self.basis_stand:
+                a_.neu_laden()
+                self.basis_stand = st
+        except Exception:
+            pass
+        self.basis_fehler = None
+        return self.basis
+
+    def schutz_stellwege(self):
+        """-> (Stellwege des Katalogs mit Test [Reihenfolge des Katalogs], die ohne Test, fehler | None)"""
+        b = self._basis_holen()
+        if b is None:
+            return [], [], self.basis_fehler
+        try:
+            KS = b[0].katalog().get('stellwege')
+            if not isinstance(KS, dict):
+                return [], [], 'Katalog ohne stellwege'
+            mit = [n for n, x_ in KS.items() if isinstance(x_, dict) and isinstance(x_.get('test'), list) and x_['test']]
+            return mit, [n for n in KS if n not in mit], None
+        except Exception as e:
+            return [], [], 'Katalog nicht lesbar: %s' % str(e)[:160]
+
+    def an_pruefen(self, name, eintrag):
+        """darf der Stellweg name wieder nach Plan laufen? -> (bool, Klartext). (a) nicht in nicht_scharf des Standorts UND ((b) bestandener
+        Stellweg-Test des heutigen Stellers ODER (c) der Eintrag ist die eigene Sicherheitspause nach einem Absturz)."""
+        wer = ANZEIGE.get(name, name)
+        b = self._basis_holen()
+        if b is None:
+            return False, '%s: der Motor kann den Standort nicht lesen (%s)' % (wer, self.basis_fehler)
+        a_, t_ = b
+        try:
+            N = a_.nicht_scharf()
+        except Exception as e:
+            return False, '%s: der Eintrag "nicht scharf" des Standorts ist nicht lesbar (%s)' % (wer, str(e)[:100])
+        if isinstance(N, dict) and name in N:
+            return False, '%s bleibt im Grundzustand: der Standort sagt "nicht scharf" (%s)' % (wer, str(N.get(name))[:100])   # e3212b: Woerter fuer Menschen
+        if isinstance(eintrag, dict) and str(eintrag.get('grund') or '').startswith(ABSTURZ_GRUND):
+            return True, ''
+        try:
+            sw, g = t_.stellweg_holen(name, None, a_)
+        except Exception as e:
+            sw, g = None, str(e)
+        if sw is None:
+            return False, '%s: wer stellt, ist nicht lesbar (%s)' % (wer, str(g)[:100])
+        tb = test_bestanden(self.home, name, sw.get('steller'), self.uhr())
+        if tb['bestanden_am'] is None:
+            return False, ('%s: kein bestandener Test f\u00fcr den heutigen Steller (%s) in den letzten %d Tagen -- erst den Test laufen lassen, dann '
+                           'nach Plan' % (wer, sw.get('steller'), TEST_TAGE))
+        if isinstance(eintrag, dict) and str(eintrag.get('grund') or '').startswith(self._st_mod().GRUND_ANFANG):   # SELBSTTEST_GERAETE_V1
+            best = _test_best(self.home, name, sw.get('steller'), self.uhr())
+            try:
+                seit = dt.datetime.fromisoformat(str(eintrag.get('seit'))).timestamp()
+            except (TypeError, ValueError):
+                seit = None
+            if best is None or seit is None or best[0] <= seit:
+                return False, ('%s: nach dem Update braucht es einen bestandenen Test, der j\u00fcnger ist als das Abschalten (%s) -- erst den Test '
+                               'laufen lassen, dann nach Plan' % (wer, str(eintrag.get('seit'))[11:16] or '?'))
+        return True, ''
+
+    def _nicht_im_not_aus(self, ohne_test, fehler):
+        """die Stellwege der Absicht ohne Treiber (der Not-Aus wirkt dort nicht): Katalog ohne Test, die in der juengsten Absicht stehen;
+        ohne Absicht die, fuer die dieser Standort einen Steller hat; ohne Katalog die feste Liste."""
+        a, g = _schutz_json(os.path.join(self.home, 'verteiler', 'absicht.json'))
+        sws = a.get('stellwege') if isinstance(a, dict) else None
+        liste = list(NICHT_IM_NOT_AUS_FEST) if fehler else list(ohne_test)
+        if isinstance(sws, dict):
+            return [n for n in liste if n in sws]
+        if fehler:
+            return liste
+        out = []
+        for n in liste:
+            try:
+                if self.basis[0].stellweg(n).get('steller') != 'niemand':
+                    out.append(n)
+            except Exception:
+                pass
+        return out
+
+    def schutz(self):
+        """das Feld schutz des Zustands (Schnittstelle Abschnitt 2). Liest nur."""
+        mit, ohne, fehler = self.schutz_stellwege()
+        na = not_aus_lesen(self.ort)
+        sws = scharf_lesen(self.ort)
+        d = {'not_aus': na, 'schluessel': schluessel_lesen(self.ort) is not None, 'stellwege': {},
+             'nicht_im_not_aus': self._nicht_im_not_aus(ohne, fehler)}
+        r = self.st_ergebnis or {}   # SELBSTTEST_GERAETE_V1
+        d['selbsttest'] = {'um': r.get('um'), 'stellwege': {n_: {'status': e_.get('status'), 'merkmale': {k_: ('%d Felder' % len(v_) if isinstance(v_, list) else v_) for k_, v_ in e_['merkmale'].items()} if isinstance(e_.get('merkmale'), dict) else e_.get('merkmale'), 'grund': e_.get('grund')}   # GEN24_FELDER_V1: Namensliste gezaehlt
+                                                             for n_, e_ in (r.get('stellwege') or {}).items()}}
+        if fehler:
+            d['fehler'] = fehler
+        for n in mit:
+            e = (sws or {}).get(n)
+            if sws is None:
+                e = {'scharf': False, 'seit': None, 'von': None, 'grund': 'scharf-Datei unlesbar'}
+            an = e is None or e.get('scharf') is True
+            try:
+                ok_, ag = self.an_pruefen(n, e)
+            except Exception as x_:
+                ok_, ag = False, 'nicht pruefbar: %s' % str(x_)[:100]
+            st = None
+            try:
+                sw_, _g = self.basis[1].stellweg_holen(n, None, self.basis[0])
+                st = sw_.get('steller') if sw_ else None
+            except Exception:
+                pass
+            mk = os.path.exists(os.path.join(self.home, 'treiber', n, 'SCHARF_OK'))   # Nachbesserung: ohne Treiber-Marker liest der Manager den alten Weg
+            fg = n in FREIGABE and (FREIGABE[n] == '' or os.path.exists(os.path.join(self.home, FREIGABE[n])))
+            d['stellwege'][n] = {'scharf': an, 'seit': None if an else e.get('seit'), 'von': None if an else e.get('von'),
+                                 'grund': None if an else e.get('grund'), 'kanal': kanal_kurz(self.home, n),
+                                 'test': test_bestanden(self.home, n, st, self.uhr()), 'an_moeglich': ok_, 'an_grund': ag,
+                                 'marker': mk, 'freigabe': fg, 'sperre_wirkt': mk}
+        return d
+
+    def _schutz_sperre(self):
+        """~/motor/motor.lock (flock, hoechstens 10 s) -> fd oder None"""
+        os.makedirs(self.ort, exist_ok=True)
+        fd = os.open(os.path.join(self.ort, SCHUTZ_LOCK), os.O_RDWR | os.O_CREAT, 0o600)
+        ende = time.monotonic() + 10
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return fd
+            except OSError:
+                if time.monotonic() >= ende:
+                    os.close(fd)
+                    return None
+                time.sleep(0.05)
+
+    def _schutz_log(self, text):
+        os.makedirs(self.lauf, exist_ok=True)
+        with open(self._pfad('ereignisse.log'), 'a', encoding='utf-8') as f:
+            f.write('%s SCHUTZ: %s\n' % (jetzt_iso(self.uhr()), ''.join(c for c in text if c.isprintable())))
+
+    def absturz_sperren(self):
+        """nach einem Absturz: jeder scharfe Stellweg mit Test wird aus (grund 'Motor nach Absturz neu gestartet (HH:MM)', von 'Motor'). Wirft nie."""
+        try:
+            mit, _o, fehler = self.schutz_stellwege()
+            namen = list(SCHUTZ_ERSATZ) if fehler else mit
+            fd = self._schutz_sperre()
+            if fd is None:
+                self.fehl('Schutz: motor.lock belegt -- Absturz-Regel nicht angewandt')
+                return
+            try:
+                sws = scharf_lesen(self.ort)
+                if sws is None:
+                    self._schutz_log('scharf-Datei unlesbar -- alle Stellwege bleiben aus (nach Absturz)')
+                    return
+                um = jetzt_iso(self.uhr())
+                grund = '%s neu gestartet (%s)' % (ABSTURZ_GRUND, um[11:16])
+                neu = [n for n in namen if (sws.get(n) or {}).get('scharf', True) is True]
+                if not neu:
+                    return
+                for n in neu:
+                    sws[n] = {'scharf': False, 'seit': um, 'von': 'Motor', 'grund': grund}
+                schutz_atomar(os.path.join(self.ort, SCHARF_DATEI), {'fassung': SCHARF_FASSUNG, 'stellwege': sws})
+                for n in neu:
+                    self._schutz_log('scharf %s aus (von Motor; %s)' % (n, grund))
+                self.absturz_text = '%s -- %s im Normalzustand, bis ein Admin sie wieder nach Plan schaltet' % (
+                    grund, ', '.join(ANZEIGE.get(n, n) for n in neu))
+            finally:
+                os.close(fd)
+        except Exception as e:
+            self.fehl('Schutz: Absturz-Regel gescheitert: %s' % str(e)[:200])
+
+    def schreibweg(self, pfad, body):
+        """ein POST mit gutem Schluessel -> (code, Antwort). Schreibt unter motor.lock."""
+        von = _von_text(body.get('von'))
+        if von is None or len(body.get('von')) > VON_MAX:
+            return 400, {'ok': False, 'fehler': 'von fehlt oder ist l\u00e4nger als %d Zeichen' % VON_MAX}
+        if pfad == '/api/v1/scharf':
+            name, wert = body.get('stellweg'), body.get('scharf')
+            if not isinstance(name, str) or not isinstance(wert, bool):
+                return 400, {'ok': False, 'fehler': 'stellweg (Text) und scharf (true/false) fehlen'}
+            mit, _o, fehler = self.schutz_stellwege()
+            if fehler:
+                return 400, {'ok': False, 'fehler': 'Katalog nicht lesbar: %s' % fehler}
+            if name not in mit:
+                return 400, {'ok': False, 'fehler': 'unbekannt: %s ist kein Stellweg mit Test' % name[:40]}
+        fd = self._schutz_sperre()
+        if fd is None:
+            return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
+        try:
+            um = jetzt_iso(self.uhr())
+            if pfad == '/api/v1/not_aus':
+                na = not_aus_lesen(self.ort)
+                if na is not None and na['seit'] is not None:
+                    return 200, {'ok': True, 'not_aus': na}
+                schutz_atomar(os.path.join(self.ort, NOT_AUS_DATEI), {'fassung': NOT_AUS_FASSUNG, 'seit': um, 'von': von})
+                self._schutz_log('not_aus an (von %s)%s' % (von, '' if na is None else '; die alte Datei war unlesbar'))
+                return 200, {'ok': True, 'not_aus': not_aus_lesen(self.ort)}
+            if pfad == '/api/v1/not_aus_aufheben':
+                p = os.path.join(self.ort, NOT_AUS_DATEI)
+                if os.path.lexists(p):
+                    os.remove(p)
+                    self._schutz_log('not_aus aus (von %s)' % von)
+                return 200, {'ok': True, 'not_aus': None}
+            sws = scharf_lesen(self.ort)
+            neu_datei = sws is None
+            if neu_datei:   # kaputt = alle aus: neu schreiben, alle Stellwege mit Test aus (nie still an)
+                sws = {n: {'scharf': False, 'seit': um, 'von': 'Motor', 'grund': 'scharf-Datei war unlesbar'} for n in mit}
+            e = sws.get(name)
+            ist_an = e is None or e.get('scharf') is True
+            if wert is False:
+                if not ist_an and not neu_datei:
+                    return 200, {'ok': True, 'stellweg': name, 'scharf': False}
+                if ist_an:
+                    sws[name] = {'scharf': False, 'seit': um, 'von': von, 'grund': 'von Hand aus'}
+            else:
+                if ist_an and not neu_datei:
+                    return 200, {'ok': True, 'stellweg': name, 'scharf': True}
+                if not ist_an:
+                    ok_, grund = self.an_pruefen(name, e)
+                    if not ok_:
+                        if neu_datei:
+                            schutz_atomar(os.path.join(self.ort, SCHARF_DATEI), {'fassung': SCHARF_FASSUNG, 'stellwege': sws})
+                            self._schutz_log('scharf-Datei neu geschrieben, alle aus (war unlesbar; von %s)' % von)
+                        return 409, {'ok': False, 'grund': grund}
+                    sws.pop(name, None)
+                    if str((e or {}).get('grund') or '').startswith(self._st_mod().GRUND_ANFANG):   # SELBSTTEST_GERAETE_V1
+                        self._staende_uebernehmen(name, von)
+            schutz_atomar(os.path.join(self.ort, SCHARF_DATEI), {'fassung': SCHARF_FASSUNG, 'stellwege': sws})
+            if neu_datei:
+                self._schutz_log('scharf-Datei neu geschrieben, alle aus (war unlesbar; von %s)' % von)
+            self._schutz_log('scharf %s %s (von %s)' % (name, 'an' if wert else 'aus', von))
+            return 200, {'ok': True, 'stellweg': name, 'scharf': wert}
+        finally:
+            os.close(fd)
+
+    # -- Selbsttest gegen Schnittstellen-Brueche (SELBSTTEST_GERAETE_V1)
+    def _st_mod(self):
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))) if os.path.dirname(os.path.abspath(__file__)) not in sys.path else None
+        import staende as ST
+        return ST
+
+    @staticmethod
+    def _naechste_uhr(t):
+        lt = time.localtime(t)
+        for tag in (0, 1, 2):
+            z = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + tag, SELBST_UHR[0], SELBST_UHR[1], 0, 0, 0, -1))
+            if z > t:
+                return z
+        return t + 86400
+
+    def _selbsttest_takt(self, jetzt):
+        if self.cfg.get('selbsttest_geraete') is False:
+            return
+        if self.st_naechster is None:
+            self.st_naechster = self.gestartet + SELBST_START_S
+        if jetzt < self.st_naechster or (self.st_faden is not None and self.st_faden.is_alive()):
+            return
+        self.st_naechster = self._naechste_uhr(jetzt)
+        self.st_faden = threading.Thread(target=self._selbsttest_sicher, name='selbsttest', daemon=True)
+        self.st_faden.start()
+
+    def _selbsttest_sicher(self):
+        try:
+            self.selbsttest_geraete()
+        except Exception as e:
+            self.fehl('Selbsttest Geraete: %s' % str(e)[:200])
+
+    def _st_ha_live(self):
+        from basis import ha as h_, zugang as z_
+        return self._st_mod().HaLeser(self.home, h_, z_)
+
+    def _st_gen24_live(self, pfad):
+        """GET http://<Gen24-Host><pfad> ohne Anmeldung (wie byd_fronius_poll), unter ~/gen24.lock -> JSON. GEN24_ADRESSE_V1: der Host kommt aus
+        GEN24_HOST, sonst aus der Adresse gen24 des Standorts (basis.gen24.host_aus); fehlt beides -> KeyError (Selbsttest: NICHT PRUEFBAR mit Grund)"""
+        from basis import gen24 as g_, zugang as z_
+        fh, g = g_.sperre_nehmen(os.path.join(self.home, 'gen24.lock'), 20)
+        if fh is None:
+            raise self._st_mod().NichtPruefbar(str(g)[:120])
+        try:
+            host = g_.host_aus(z_.umgebung(pfad=os.path.join(self.home, '.wp_env')))   # GEN24_ADRESSE_V1: keine Adresse im Code
+            with urllib.request.urlopen('http://%s%s' % (host, pfad), timeout=15) as r:
+                return json.loads(r.read().decode('utf-8', 'replace'))
+        finally:
+            fh.close()
+
+    def selbsttest_geraete(self, jetzt=None, lernen=False):
+        """misst je Stellweg mit Test die Staende (motor/staende.py) und vergleicht sie mit staende.json; UNBEKANNT -> aus. lernen: nur messen.
+        -> {um, stellwege: {name: {status, merkmale, grund[, abweichung]}}[, fehler]}"""
+        ST = self._st_mod()
+        jetzt = self.uhr() if jetzt is None else jetzt
+        erg = {'um': jetzt_iso(jetzt), 'stellwege': {}}
+        mit, _o, fehler = self.schutz_stellwege()
+        if fehler:
+            erg['fehler'] = fehler
+            if not lernen:
+                self.st_ergebnis = erg
+            return erg
+        a_, t_ = self.basis
+        gelernt = ST.lesen(self.ort)
+        KS = a_.katalog().get('stellwege') or {}
+        merk = {}
+
+        def einmal(schl, f):
+            if schl not in merk:
+                try:
+                    merk[schl] = (True, f())
+                except Exception as e_:
+                    merk[schl] = (False, e_)
+            ok_, w_ = merk[schl]
+            if not ok_:
+                raise w_
+            return w_
+
+        def d2():
+            h = self.st_ha or self._st_ha_live()
+            try:
+                return ST.messen_d2(h, a_.ent, ST.manager_woerter(os.path.join(self.home, 'ecoflow_ost_manager.py')))
+            finally:
+                if self.st_ha is None:
+                    h.zu()
+        for n in mit:
+            e = {'status': 'NICHT PRUEFBAR', 'merkmale': {}, 'grund': ''}
+            try:
+                sw, _g = t_.stellweg_holen(n, None, a_)
+                adapter = (KS.get(n) or {}).get('adapter')
+                if (sw or {}).get('steller') == 'evcc':
+                    raise ST.NichtPruefbar('Steller evcc: Pruefung nicht gebaut')
+                if adapter == 'd2':
+                    gem = einmal('d2', d2)
+                elif adapter == 'hausakku':
+                    gem = einmal('gen24', lambda: ST.messen_hausakku(self._pfad(ST.FELDER_DATEI), jetzt, self.st_gen24 or self._st_gen24_live, self.cfg.get('gen24_version')))   # GEN24_FELDER_V1
+                else:
+                    raise ST.NichtPruefbar('kein Selbsttest fuer den Adapter %r' % (adapter,))
+                e['merkmale'] = dict(gem)
+                if lernen:
+                    e['status'] = 'GEMESSEN'
+                elif gelernt is None or n not in gelernt:
+                    raise ST.NichtPruefbar('nicht gelernt (motor.py --staende-lernen)')
+                else:
+                    ab = ST.vergleichen(gelernt[n], gem)
+                    if ab:
+                        e['status'], e['grund'], e['abweichung'] = 'UNBEKANNT', ST.grund(ab[0]), [list(a) for a in ab]
+                        self._selbsttest_aus(n, e['grund'])
+                    else:
+                        e['status'] = 'OK'
+            except ST.NichtEingerichtet as x_:   # Merkmal nicht eingerichtet: kein Abschalten, keine WARNUNG
+                e['status'], e['grund'] = 'NICHT EINGERICHTET', str(x_)[:200]
+            except ST.NichtPruefbar as x_:
+                e['grund'] = str(x_)[:200]
+            except Exception as x_:
+                e['grund'] = 'nicht lesbar: %s: %s' % (type(x_).__name__, str(x_)[:150])
+            if not lernen:
+                self.st_folge[n] = self.st_folge.get(n, 0) + 1 if e['status'] == 'NICHT PRUEFBAR' else 0
+            erg['stellwege'][n] = e
+        if not lernen:
+            self.st_ergebnis = erg
+            try:
+                self._schreibe_json(self._pfad(SELBST_DATEI), erg)
+            except Exception:
+                pass
+        return erg
+
+    def _selbsttest_aus(self, name, grund):
+        """UNBEKANNT: der Stellweg geht aus (nur, wenn er scharf ist; ein Eintrag von Hand oder vom Absturz bleibt)"""
+        fd = self._schutz_sperre()
+        if fd is None:
+            self.fehl('Schutz: motor.lock belegt -- Selbsttest konnte %s nicht ausschalten' % name)
+            return
+        try:
+            sws = scharf_lesen(self.ort)
+            if sws is None or (sws.get(name) or {}).get('scharf', True) is not True:
+                return
+            um = jetzt_iso(self.uhr())
+            sws[name] = {'scharf': False, 'seit': um, 'von': 'Motor', 'grund': grund[:160]}
+            schutz_atomar(os.path.join(self.ort, SCHARF_DATEI), {'fassung': SCHARF_FASSUNG, 'stellwege': sws})
+            self._schutz_log('scharf %s aus (von Motor; %s)' % (name, grund[:160]))
+        finally:
+            os.close(fd)
+
+    def _st_warnung(self):
+        """Grund der WARNUNG des Selbsttests oder '' -- ein Stellweg aus nach einem Update, oder dreimal in Folge nicht pruefbar"""
+        try:
+            ga = self._st_mod().GRUND_ANFANG
+            sws = scharf_lesen(self.ort) or {}
+            for n, e in sorted(sws.items()):
+                if isinstance(e, dict) and e.get('scharf') is False and str(e.get('grund') or '').startswith(ga):
+                    return '%s nach einem Update im Grundzustand: %s' % (ANZEIGE.get(n, n), str(e.get('grund'))[:120])
+            for n, k in sorted(self.st_folge.items()):
+                if k >= self._st_mod().NICHT_PRUEFBAR_FOLGE:
+                    g = ((self.st_ergebnis or {}).get('stellwege') or {}).get(n, {}).get('grund')
+                    return 'Selbsttest %s %d-mal in Folge nicht pr\u00fcfbar: %s' % (ANZEIGE.get(n, n), k, str(g)[:120])
+        except Exception:
+            return ''
+        return ''
+
+    def _staende_uebernehmen(self, name, von):
+        """nach dem An (Test juenger als das Abschalten): die zuletzt gemessenen Werte gelten als bekannt (staende.json)"""
+        ST = self._st_mod()
+        e = ((self.st_ergebnis or {}).get('stellwege') or {}).get(name)
+        if not e:
+            try:
+                with open(self._pfad(SELBST_DATEI), encoding='utf-8') as f:
+                    e = (json.load(f).get('stellwege') or {}).get(name)
+            except (OSError, ValueError, AttributeError):
+                e = None
+        g = ST.lesen(self.ort) or {}
+        if isinstance(e, dict) and e.get('merkmale'):
+            g[name] = dict(e['merkmale'])
+            self._schutz_log('staende %s uebernommen (%s) (von %s)' % (name, ', '.join('%s=%s' % (k, v) for k, v in sorted(g[name].items()))[:240], von))
+        else:
+            g.pop(name, None)
+            self._schutz_log('staende %s: kein Messwert -- neu lernen (motor.py --staende-lernen) (von %s)' % (name, von))
+        ST.schreiben(self.ort, g, jetzt_iso(self.uhr()))
+
+    def _kurz(self, tid):
+        for t in self.takte:
+            if t['id'] == tid:
+                return t['kurz']
+        return tid
+
+    def zustand_schreiben(self, extra=None):
+        d = self.zustand()
+        if extra:
+            d.update(extra)
+        self._schreibe_json(self._pfad('zustand.json'), d)
+        return d
+
+    def alter(self):
+        jetzt = self.uhr()
+        je = {}
+        with self.lock:
+            for u in self.urteile:
+                if u['urteil'] in ('gleich', 'extra') and u.get('beleg_um'):
+                    je[u['id']] = u
+            out = {}
+            for t in self.takte:
+                u = je.get(t['id'])
+                bu = None
+                if u:
+                    bu = dt.datetime.fromisoformat(u['beleg_um']).timestamp()
+                out[t['id']] = {'kurz': t['kurz'], 'letzter_lauf_um': u['beleg_um'] if u else None,
+                                'alter_s': round(jetzt - bu, 1) if bu else None, 'quelle': u['quelle'] if u else None}
+        return {'je_takt': out}
+
+    # -- Start, Stopp, Absturz
+    def start_pruefen(self):
+        """vorheriger Lauf ohne sauberes Ende (laeuft true, Prozess weg) -> 'nach Absturz'; Normalzustand vor allem anderen."""
+        p = self._pfad('zustand.json')
+        try:
+            with open(p, encoding='utf-8') as f:
+                alt = json.load(f)
+        except (OSError, ValueError):
+            alt = None
+        if alt:
+            pid = alt.get('pid')
+            lebt = False
+            if isinstance(pid, int) and pid != os.getpid():
+                lebt = self._ist_motor(pid)
+            if lebt:
+                raise RuntimeError('ein anderer Motor laeuft noch (pid %s)' % pid)
+            grund = 'nach Absturz' if alt.get('laeuft') else 'nach Stopp'
+            self.neustart = {'t': self.uhr(), 'um': jetzt_iso(self.uhr()), 'grund': grund}
+            if grund == 'nach Absturz':
+                self.fehl('Neustart nach Absturz (vorher pid %s, Herzschlag %s)' % (pid, alt.get('herzschlag_um')))
+                self.absturz_sperren()   # SCHREIBWEG_V1
+        self.zaehl_laden()
+        self.normalzustand('Start')
+
+    @staticmethod
+    def _ist_motor(pid):
+        """lebt pid UND ist es ein motor.py --dienst? (eine wiederverwendete pid eines fremden Prozesses zaehlt nicht)"""
+        try:
+            with open('/proc/%d/cmdline' % pid, 'rb') as f:
+                c = f.read().split(b'\0')
+        except (OSError, ValueError):
+            return False
+        return any(x.endswith(b'motor.py') for x in c) and b'--dienst' in c
+
+    def normalzustand(self, wann):
+        """Stopp, Absturz, Start: jeder Stellweg auf seinen Normalzustand. Im Leselauf stellt der Motor nichts -- es gibt nichts."""
+        os.makedirs(self.lauf, exist_ok=True)
+        with open(self._pfad('ereignisse.log'), 'a', encoding='utf-8') as f:
+            if self.fuehrt_cfg:   # FUEHRT_V1: laufende Takte laufen zu Ende (eigene Sitzung); neue startet bis zum Neustart niemand
+                f.write('%s %s: Normalzustand -- %d laufende Takte laufen zu Ende, der Motor stellt kein Geraet\n'
+                        % (jetzt_iso(self.uhr()), wann, sum(len(v) for v in self.prozesse.values())))
+            else:
+                f.write('%s %s: Normalzustand -- Leselauf, nichts zu stellen\n' % (jetzt_iso(self.uhr()), wann))
+
+    def http_start(self):
+        motor = self
+
+        class H(BaseHTTPRequestHandler):
+            server_version = 'motor/1'
+            timeout = 30      # ein haengender Client haelt seinen Faden hoechstens 30 s
+            sys_version = ''
+
+            def log_message(self, *a):
+                return
+
+            def _antwort(self, code, d, kopf_nur=False):
+                b = json.dumps(d, ensure_ascii=False, sort_keys=True).encode('utf-8')
+                self.send_response(code)
+                self.send_header('Content-Type', 'application/json; charset=utf-8')
+                self.send_header('Content-Length', str(len(b)))
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                if not kopf_nur:
+                    self.wfile.write(b)
+
+            def _lan(self):
+                try:
+                    a = ipaddress.ip_address(self.client_address[0])
+                    if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
+                        a = a.ipv4_mapped
+                    return a.is_loopback or a.is_private or a.is_link_local
+                except ValueError:
+                    return False
+
+            def _get(self, kopf_nur=False):
+                if not self._lan():
+                    return self._antwort(403, {'fehler': 'nur LAN'}, kopf_nur)
+                u = urlparse(self.path)
+                basis = {'schnittstelle': SCHNITTSTELLE, 'version': VERSION, 'um': jetzt_iso(motor.uhr())}
+                try:
+                    if u.path == '/api/v1/gesund':
+                        d = dict(basis, ok=True)
+                    elif u.path == '/api/v1/zustand':
+                        d = motor.zustand()
+                    elif u.path == '/api/v1/takte':
+                        with motor.lock:
+                            d = dict(basis, crontab={k: v for k, v in motor.crontab.items() if k != 'fehler'},
+                                     takte=[takt_oeffentlich(t) for t in motor.takte])
+                    elif u.path == '/api/v1/laeufe':
+                        q = parse_qs(u.query)
+                        try:
+                            n = max(1, min(2000, int((q.get('n') or ['100'])[0])))
+                        except ValueError:
+                            return self._antwort(400, dict(basis, fehler='n ist keine Zahl'), kopf_nur)
+                        with motor.lock:
+                            ls = list(motor.urteile[-n:])
+                            for ms in sorted(motor.offen):
+                                for t in motor.offen[ms]:
+                                    ls.append({'t': jetzt_iso(ms), 'id': t['id'], 'kurz': t['kurz'], 'wuerde': 'starten',
+                                               'urteil': 'offen', 'quelle': None, 'beleg_um': None})
+                        d = dict(basis, laeufe=ls[-n:])
+                    elif u.path == '/api/v1/alter':
+                        d = dict(basis, **motor.alter())
+                    elif u.path == '/api/v1/mitschnitt':
+                        d = dict(basis, **(motor.mitschnitt.zustand() if motor.mitschnitt is not None else {'aktiv': False}))
+                    elif u.path == '/api/v1/lernen':   # LERNZUSTAND_V1
+                        d = dict(basis, **lernen_lesen(motor.home))
+                    elif u.path == '/api/v1/plan':   # PLAN_ANZEIGE_V1
+                        d = dict(basis, **plan_lesen(motor.home, motor.uhr()))
+                    elif u.path == '/api/v1/waechter':   # WAECHTER_KANAL_V1
+                        d = dict(basis, **waechter_lesen(motor.home, motor.uhr()))
+                    else:
+                        return self._antwort(404, dict(basis, fehler='unbekannt: %s' % u.path), kopf_nur)
+                except Exception as e:
+                    motor.fehl('HTTP %s: %s' % (u.path, e))
+                    return self._antwort(500, dict(basis, fehler=str(e)[:200]), kopf_nur)
+                return self._antwort(200, d, kopf_nur)
+
+            def do_GET(self):
+                self._get()
+
+            def do_HEAD(self):
+                self._get(True)
+
+            def _nein(self):
+                if not self._lan():
+                    return self._antwort(403, {'fehler': 'nur LAN'})
+                self._antwort(405, {'fehler': 'nur GET'})
+
+            def _wegwerfen(self, n):   # SCHREIBWEG_V1: einen ungelesenen Body (hoechstens 64 KiB) verwerfen, damit die Antwort ankommt
+                try:
+                    while n > 0:
+                        b = self.rfile.read(min(n, 65536))
+                        if not b:
+                            break
+                        n -= len(b)
+                except Exception:
+                    pass
+
+            def do_POST(self):   # SCHREIBWEG_V1: genau drei Pfade, nur LAN, nur mit Schluessel
+                self.close_connection = True
+                if not self._lan():
+                    return self._antwort(403, {'fehler': 'nur LAN'})
+                u = urlparse(self.path)
+                if u.path not in POST_PFADE or u.query:
+                    return self._antwort(404, {'fehler': 'unbekannt: %s' % u.path[:80]})
+                cl = self.headers.get('Content-Length')
+                if cl is None:
+                    return self._antwort(411, {'fehler': 'Content-Length fehlt'})
+                try:
+                    n = int(cl)
+                    if n < 0:
+                        raise ValueError
+                except ValueError:
+                    return self._antwort(400, {'fehler': 'Content-Length kaputt'})
+                if n > BODY_MAX:
+                    self._wegwerfen(min(n, 65536))
+                    return self._antwort(413, {'fehler': 'Body gr\u00f6\u00dfer als %d Byte' % BODY_MAX})
+                try:
+                    roh = self.rfile.read(n)
+                except Exception:
+                    return self._antwort(400, {'fehler': 'Body nicht lesbar'})
+                s = schluessel_lesen(motor.ort)
+                if s is None:
+                    return self._antwort(503, {'fehler': 'kein Schluessel am Motor'})
+                k = self.headers.get(SCHLUESSEL_KOPF) or ''
+                if not hmac.compare_digest(k.encode('utf-8', 'replace'), s.encode('ascii')):
+                    return self._antwort(401, {'fehler': 'Schluessel falsch'})
+                try:
+                    body = json.loads(roh.decode('utf-8'))
+                except (UnicodeDecodeError, ValueError):
+                    body = None
+                if len(roh) != n or not isinstance(body, dict):
+                    return self._antwort(400, {'fehler': 'Body ist kein JSON-Objekt'})
+                try:
+                    code, d = motor.schreibweg(u.path, body)
+                except Exception as e:
+                    motor.fehl('HTTP POST %s: %s' % (u.path, e))
+                    return self._antwort(500, {'fehler': str(e)[:200]})
+                return self._antwort(code, dict(d, schnittstelle=SCHNITTSTELLE, version=VERSION, um=jetzt_iso(motor.uhr())))
+
+            do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _nein
+
+        ThreadingHTTPServer.allow_reuse_address = True
+        self.server = ThreadingHTTPServer((self.bind, self.port), H)
+        self.server.daemon_threads = True
+        th = threading.Thread(target=self.server.serve_forever, name='http', daemon=True)
+        th.start()
+        return self.server.server_address[1]
+
+    def mitschnitt_start(self):
+        """MOTOR_V2: der Mitschnitt laeuft in einem eigenen Faden; ohne Schalter in motor.json oder bei Fehlern beim Laden: kein Mitschnitt."""
+        if not self.cfg.get('mitschnitt'):
+            return False
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import mitschnitt as ms
+            self.mitschnitt = ms.Mitschnitt(self.home, grenze_mb=float(self.cfg.get('mitschnitt_grenze_mb', ms.GRENZE_MB)), fehl=self.fehl)
+            self.mitschnitt.start()
+            return True
+        except Exception as e:
+            self.fehl('Mitschnitt startet nicht: %s' % e)
+            self.mitschnitt = None
+            return False
+
+    def dienst(self):
+        os.makedirs(self.lauf, exist_ok=True)
+        self.start_pruefen()
+        alt = {}
+        for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            try:
+                alt[s] = signal.signal(s, lambda nr, f: self.stop.set())
+            except ValueError:
+                pass      # nicht im Hauptfaden (Selbsttest): der Aufrufer setzt self.stop
+        self.http_start()
+        self.mitschnitt_start()
+        self.zustand_schreiben()
+        rc = 0
+        while not self.stop.is_set():
+            try:
+                self.runde()
+                self.runden_fehler = 0
+            except Exception as e:
+                self.runden_fehler += 1
+                self.fehl('Runde: %s' % traceback.format_exc(limit=3).strip().splitlines()[-1])
+                if self.runden_fehler >= RUNDEN_FEHLER_MAX:
+                    rc = 1
+                    break
+            warte = 60 - (self.uhr() % 60) + 2
+            self.stop.wait(warte)
+        self.normalzustand('Stopp' if rc == 0 else 'Absturz')
+        if self.mitschnitt is not None:
+            try:
+                self.mitschnitt.stopp()
+            except Exception as e:
+                self.fehl('Mitschnitt-Stopp: %s' % e)
+        if self.server:
+            self.server.shutdown()
+        self.stop.set()
+        self.zustand_schreiben({'laeuft': rc != 0, 'status': 'FEHLER' if rc else 'GESTOPPT',
+                                'grund': 'beendet nach %d Fehlern in Folge' % self.runden_fehler if rc else 'Dienst gestoppt'})
+        for s, h in alt.items():
+            signal.signal(s, h)
+        return rc
+
+
+# ---------------------------------------------------------------- Werkzeug-Aufrufe
+def plan_lesen(home, jetzt):
+    """PLAN_ANZEIGE_V1: -> dict fuer /api/v1/plan (ohne schnittstelle/version). Liest nur die Datei von zeitstrahl.py."""
+    pfad = os.path.join(home, PLAN_ANZEIGE)
+    try:
+        with open(pfad, encoding='ascii') as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return {'ok': False, 'grund': 'noch kein Plan f\u00fcr die Anzeige (zeitstrahl.py schreibt ihn alle 15 min)'}
+    except (OSError, ValueError) as e:
+        return {'ok': False, 'grund': 'Plan der Anzeige nicht lesbar (%s)' % type(e).__name__}
+    if not isinstance(d, dict) or d.get('fassung') != PLAN_FASSUNG:
+        return {'ok': False, 'grund': 'Plan der Anzeige in unbekannter Form'}
+    if d.get('ok') is not True:
+        return {'ok': False, 'grund': str(d.get('grund') or 'Plan der Anzeige nicht ok')[:300]}
+    try:
+        alter = jetzt - dt.datetime.fromisoformat(str(d.get('geschrieben'))).timestamp()
+    except (TypeError, ValueError):
+        return {'ok': False, 'grund': 'Plan der Anzeige ohne Zeitstempel'}
+    if alter > PLAN_ALTER_MAX_S:
+        return {'ok': False, 'grund': 'Plan der Anzeige veraltet (geschrieben %s)' % d.get('geschrieben')}
+    if not isinstance(d.get('reihen'), list):
+        return {'ok': False, 'grund': 'Plan der Anzeige ohne Reihen'}
+    return {k: v for k, v in d.items() if k not in ('schnittstelle', 'version')}
+
+
+# WAECHTER_KANAL_V1 (MOTOR_V6, 01.12.2026, Bauplan S8 Teil 1, Buendel e3312d): die Datei schreibt motor/waechter.py (WAECHTER_V1) je Takt --
+#   je Regel des Waechters Befund und Vergleich mit dem YAML-Waechter, Zahlen. Der Motor liest sie nur und reicht sie mit alter_s durch.
+WAECHTER_DATEI = os.path.join('motor', 'lauf', 'waechter.json')
+WAECHTER_FASSUNG = 'WAECHTER_V1'
+WAECHTER_ALTER_MAX_S = 900          # 3 x Takt 5 min
+WAECHTER_MAX_BYTES = 2 * 1024 * 1024
+
+
+def waechter_lesen(home, jetzt):
+    """WAECHTER_KANAL_V1: -> dict fuer /api/v1/waechter (ohne schnittstelle/version/um der Datei). Liest nur die Datei von waechter.py."""
+    pfad = os.path.join(home, WAECHTER_DATEI)
+    try:
+        if os.path.getsize(pfad) > WAECHTER_MAX_BYTES:
+            return {'ok': False, 'grund': 'Datei des W\u00e4chters zu gro\u00df'}
+        with open(pfad, encoding='ascii') as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return {'ok': False, 'grund': 'noch kein Lauf des W\u00e4chters (Takt alle 5 min)'}
+    except (OSError, ValueError) as e:
+        return {'ok': False, 'grund': 'Datei des W\u00e4chters nicht lesbar (%s)' % type(e).__name__}
+    if not isinstance(d, dict) or d.get('fassung') != WAECHTER_FASSUNG:
+        return {'ok': False, 'grund': 'Datei des W\u00e4chters in unbekannter Form'}
+    try:
+        alter = jetzt - dt.datetime.fromisoformat(str(d.get('gerechnet_um'))).timestamp()
+    except (TypeError, ValueError):
+        return {'ok': False, 'grund': 'Datei des W\u00e4chters ohne Zeitstempel'}
+    if alter > WAECHTER_ALTER_MAX_S:
+        return {'ok': False, 'grund': 'W\u00e4chter steht (zuletzt gerechnet %s)' % d.get('gerechnet_um'), 'alter_s': int(alter), 'gerechnet_um': d.get('gerechnet_um')}
+    aus = {k: v for k, v in d.items() if k not in ('schnittstelle', 'version', 'um')}
+    aus['alter_s'] = int(alter)
+    return aus
+
+
+def http_lies(url, zeit=5):
+    with urllib.request.urlopen(url, timeout=zeit) as r:
+        return r.status, json.loads(r.read().decode('utf-8'))
+
+
+def pruefe(home):
+    m = Motor(home, laut=True)
+    try:
+        text = m.crontab_lesen()
+    except Exception as e:
+        print('CRONTAB FEHL: %s' % e)
+        print('PRUEFE FEHL')
+        return 1
+    if m.fuehrt_cfg:   # FUEHRT_V1: die Takte stehen in der Datei, die Crontab muss leer sein
+        n = crontab_jobs(text)
+        print('BETRIEB fuehrt . Crontab %d Takt-Zeilen (SOLL 0) . Takt-Liste %s' % (n, m.takte_pfad))
+        try:
+            text = m.takte_lesen()
+        except Exception as e:
+            print('TAKT-LISTE FEHL: %s' % e)
+            print('PRUEFE FEHL')
+            return 1
+        if n:
+            print('PRUEFE FEHL: Crontab hat Zeilen')
+            return 1
+    takte, fehler = takte_aus_crontab(text, home)
+    print('CRONTAB %d Zeilen, %d Takte, md5 %s' % (len(text.splitlines()), len(takte), md5_text(text)[:8]))
+    for f in fehler:
+        print('  ' + f)
+    jetzt = time.time()
+    st = journal_starts(jetzt - 600, jetzt)
+    if st is None:
+        print('QUELLE journal: nicht lesbar')
+    else:
+        bek = {norm(t['befehl']) for t in takte}
+        print('QUELLE journal: %d Starts in 10 min, davon %d aus dieser Crontab' % (len(st), sum(1 for s in st if norm(s[2]) in bek)))
+    sl = m._syslog_live(jetzt - 600)
+    print('QUELLE syslog: %s' % ('keine Datei' if sl is None else '%d Starts in 10 min' % len(sl)))
+    for t in takte:
+        b = ', '.join('%s %s' % (x['art'], x['pfad'].replace(home, '~')) for x in t['belege']) or 'keine Datei'
+        n = naechster(t, dt.datetime.now())
+        print('  %s %-17s %-28s naechster %s . Beleg: %s' % (t['id'], t['plan'], t['kurz'][:28], n.strftime('%d.%m. %H:%M') if n else '-', b))
+    ok = bool(takte) and not fehler
+    print('PRUEFE %s' % ('OK' if ok else 'FEHL'))
+    return 0 if ok else 1
+
+
+def gesund(home, warte):
+    cfg = Motor(home).cfg
+    url = 'http://127.0.0.1:%d/api/v1/zustand' % int(cfg.get('port', PORT_VORGABE))
+    ende = time.time() + warte
+    i = 0
+    while True:
+        i += 1
+        try:
+            code, d = http_lies(url)
+            hs = d.get('herzschlag_alter_s')
+            print('--- Versuch %d: HTTP %d . status %s . betrieb %s . scharf %s . Herzschlag %s s . Takte %s' % (
+                i, code, d.get('status'), d.get('betrieb'), d.get('scharf'), hs, (d.get('crontab') or {}).get('zeilen')))
+            if code == 200 and d.get('schnittstelle') == SCHNITTSTELLE and d.get('scharf') is False and hs is not None and hs < 180 \
+                    and d.get('status') in ('OK', 'WARNUNG'):
+                print('GESUND ok %s' % d.get('version'))
+                return 0
+        except Exception as e:
+            print('--- Versuch %d: %s' % (i, e))
+        if time.time() >= ende:
+            print('GESUND FEHL')
+            return 1
+        time.sleep(3)
+
+
+def nachlauf(home):
+    rc = gesund(home, 0)
+    if rc:
+        print('NACHLAUF FEHL: Motor antwortet nicht')
+        return 1
+    cfg = Motor(home).cfg
+    _c, d = http_lies('http://127.0.0.1:%d/api/v1/zustand' % int(cfg.get('port', PORT_VORGABE)))
+    ll = d.get('leselauf') or {}
+    print('Betrieb %s . Status %s (%s) . heute: gleich %s . fehlt %s . extra %s . ohne_beleg %s . Quelle %s' % (
+        d.get('betrieb'), d.get('status'), d.get('grund'), ll.get('gleich'), ll.get('fehlt'), ll.get('extra'), ll.get('ohne_beleg'), ll.get('quelle')))
+    if Motor(home).fuehrt_cfg:   # FUEHRT_V1: der Motor fuehrt, hat gestartet, und keine Warnung
+        f = d.get('fuehrt') or {}
+        print('fuehrt: gestartet seit Start %s . Crontab-Zeilen %s . laufen %s . haengt %s . zu spaet %s . gescheitert %s . rc nicht 0: %s' % (
+            f.get('gestartet_seit_start'), f.get('crontab_zeilen'), f.get('laufen'), f.get('haengt'), f.get('zu_spaet_heute'),
+            f.get('gescheitert_heute'), f.get('rc_nicht_0')))
+        ok = d.get('betrieb') == 'fuehrt' and d.get('status') == 'OK' and (f.get('gestartet_seit_start') or 0) > 0 and ll.get('quelle') == 'motor'
+        print('NACHLAUF %s' % ('OK' if ok else 'FEHL: der Motor fuehrt nicht ohne Warnung'))
+        return 0 if ok else 1
+    ok = (ll.get('gleich') or 0) > 0
+    print('NACHLAUF %s' % ('OK' if ok else 'FEHL: noch kein Urteil gleich'))
+    return 0 if ok else 1
+
+
+def mitschnitt_pruefen(home, warte):
+    cfg = Motor(home).cfg
+    url = 'http://127.0.0.1:%d/api/v1/mitschnitt' % int(cfg.get('port', PORT_VORGABE))
+    ende = time.time() + warte
+    i = 0
+    while True:
+        i += 1
+        try:
+            _c, d = http_lies(url)
+            rs = d.get('reihen') or []
+            print('--- Versuch %d: aktiv %s . %s . Reihen %d . fehlt %d . Platz %s B . Fehler %s' % (
+                i, d.get('aktiv'), d.get('verbindung'), len(rs), len(d.get('fehlt') or []), d.get('platz_b'), (d.get('fehler') or {}).get('text')))
+            if d.get('aktiv') and str(d.get('verbindung', '')).startswith('verbunden') and rs:
+                for r in rs:
+                    print('   %-40s %-34s %-4s Punkte heute %5s . letzter Wert %s %s . Alter %s s' % (
+                        r.get('rolle'), r.get('entity_id'), r.get('takt'), r.get('punkte_heute'), r.get('letzter_wert'), r.get('letzte_einheit') or '',
+                        r.get('alter_s')))
+                for f in d.get('fehlt') or []:
+                    print('   fehlt: %s' % f)
+                null = [r.get('entity_id') for r in rs if not r.get('letzter_um')]
+                print('   ohne Punkt seit dem Start: %d%s' % (len(null), (' (' + ', '.join(null) + ') -- gibt es die Entity in HA?') if null else ''))
+                print('MITSCHNITT OK %d Reihen' % len(rs))
+                return 0
+        except Exception as e:
+            print('--- Versuch %d: %s' % (i, e))
+        if time.time() >= ende:
+            print('MITSCHNITT FEHL')
+            return 1
+        time.sleep(5)
+
+
+def bilanz(home, tage, heute=None):
+    o = os.path.join(home, 'motor', 'lauf', 'leselauf')
+    heute = heute or time.strftime('%Y%m%d')
+    namen = sorted(f for f in (os.listdir(o) if os.path.isdir(o) else []) if re.match(r'^T_\d{8}\.json$', f) and f[2:10] < heute)
+    namen = namen[-tage:]
+    anders = 0
+    for f in namen:
+        with open(os.path.join(o, f), encoding='utf-8') as fh:
+            z = json.load(fh)
+        a = z.get('fehlt', 0) + z.get('extra', 0)
+        anders += a
+        print('%s gleich %d . fehlt %d . extra %d . ohne_beleg %d' % (f[2:10], z.get('gleich', 0), z.get('fehlt', 0), z.get('extra', 0), z.get('ohne_beleg', 0)))
+        for jid, j in sorted(z.get('je_takt', {}).items()):
+            if j.get('fehlt') or j.get('extra') or j.get('ohne_beleg'):
+                print('   %s %-28s gleich %d fehlt %d extra %d ohne_beleg %d' % (jid, j.get('kurz'), j['gleich'], j['fehlt'], j['extra'], j['ohne_beleg']))
+    if len(namen) < tage:
+        print('BILANZ ZU WENIG: %d volle Tage von %d' % (len(namen), tage))
+        return 1
+    print('BILANZ %s' % ('GLEICH' if anders == 0 else 'ANDERS (%d)' % anders))
+    return 0 if anders == 0 else 1
+
+
+# ---------------------------------------------------------------- FUEHRT_V1: die Crontab abloesen (einmal, aus dem Buendel)
+def _lauf_live(cmd, eingabe=None):
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=120, input=eingabe)
+    return r.returncode, (r.stdout or '') + (r.stderr or '')
+
+
+def uebernehmen(home, name, lauf=None, uhr=time.time, schlaf=time.sleep, dropin=DROPIN, zustand=None, warte_s=200):
+    """Crontab sichern (~/motor/crontab_vor_NAME.txt) -> Takt-Liste ~/motor/takte.txt, systemd-Drop-in (KillMode=process, Restart=always),
+    Dienst neu (startet jetzt nichts: die Crontab hat noch Zeilen), Crontab leeren (in Sekunde 5..40 einer Minute: cron hat die Minute
+    schon gestartet, der Motor startet ab der naechsten), warten bis der Motor fuehrt. Ein zweiter Aufruf nach Erfolg tut nichts
+    ausser pruefen. -> rc 0 / 1; letzte Zeile UEBERNEHMEN OK / FEHL."""
+    lauf = lauf or _lauf_live
+    ort = os.path.join(home, 'motor')
+    if not re.match(r'^[a-z0-9_]{2,40}$', name or ''):
+        print('UEBERNEHMEN FEHL: Name %r' % name)
+        return 1
+    cfg = Motor(home).cfg
+    if str(cfg.get('betrieb')) != 'fuehrt':
+        print('UEBERNEHMEN FEHL: motor.json traegt nicht "betrieb": "fuehrt"')
+        return 1
+    tk = os.path.join(ort, str(cfg.get('takte_datei', 'takte.txt')))
+    sich = os.path.join(ort, 'crontab_vor_%s.txt' % name)
+
+    def crontab():
+        rc, o = lauf(['crontab', '-l'])
+        if rc != 0 and 'no crontab for' in o:
+            return ''
+        if rc != 0:
+            raise RuntimeError('crontab -l rc %s: %s' % (rc, o.strip()[:200]))
+        return o
+
+    def schreibe(p, text):
+        with open(p + '.neu', 'w', encoding='utf-8') as f:
+            f.write(text)
+        os.replace(p + '.neu', p)
+
+    try:
+        text = crontab()
+        n = crontab_jobs(text)
+        if n:
+            if os.path.isfile(sich) and open(sich, encoding='utf-8').read() != text:
+                print('UEBERNEHMEN FEHL: %s gibt es schon mit anderem Inhalt -- nicht ueberschrieben' % sich)
+                return 1
+            if not os.path.isfile(sich):
+                schreibe(sich, text)
+            schreibe(tk, text)
+            print('1) Crontab gesichert: %s (%d Takte, md5 %s), Takt-Liste %s gleich' % (sich, n, md5_text(text)[:8], tk))
+        else:
+            try:
+                tt = open(tk, encoding='utf-8').read()
+            except OSError:
+                tt = ''
+            if not crontab_jobs(tt):
+                print('UEBERNEHMEN FEHL: Crontab leer und keine Takt-Liste -- nichts zu uebernehmen')
+                return 1
+            print('1) Crontab schon leer, Takt-Liste da (%d Takte) -- nur pruefen' % crontab_jobs(tt))
+        alt = open(dropin, encoding='utf-8').read() if os.path.isfile(dropin) else None
+        if alt != DROPIN_TEXT:
+            os.makedirs(os.path.dirname(dropin), exist_ok=True)
+            schreibe(dropin, DROPIN_TEXT)
+            for c in (['systemctl', 'daemon-reload'], ['systemctl', 'restart', 'motor']):
+                rc, o = lauf(c)
+                if rc != 0:
+                    print('UEBERNEHMEN FEHL: %s rc %s: %s' % (' '.join(c), rc, o.strip()[:200]))
+                    return 1
+            print('2) Drop-in %s, Dienst neu gestartet' % dropin)
+        else:
+            rc, o = lauf(['systemctl', 'restart', 'motor'])
+            if rc != 0:
+                print('UEBERNEHMEN FEHL: systemctl restart motor rc %s: %s' % (rc, o.strip()[:200]))
+                return 1
+            print('2) Drop-in steht schon, Dienst neu gestartet')
+        if n:
+            for _ in range(130):    # Sekunde 5..40 einer Minute abwarten
+                sek = uhr() % 60
+                if 5 <= sek <= 40:
+                    break
+                schlaf(0.5)
+            leer = os.path.join(ort, 'crontab_leer.txt')
+            schreibe(leer, LEER_TEXT)
+            rc, o = lauf(['crontab', leer])
+            if rc != 0:
+                print('UEBERNEHMEN FEHL: crontab %s rc %s: %s' % (leer, rc, o.strip()[:200]))
+                return 1
+            os.makedirs(os.path.join(ort, 'lauf'), exist_ok=True)
+            schreibe(os.path.join(ort, 'lauf', LEER_MARKE), '%.3f\n' % uhr())   # ab hier startet cron keine Minute mehr
+            n2 = crontab_jobs(crontab())
+            if n2:
+                print('UEBERNEHMEN FEHL: Crontab hat nach dem Leeren noch %d Zeilen' % n2)
+                return 1
+            print('3) Crontab geleert um %s (Sekunde %d)' % (jetzt_iso(uhr()), int(uhr() % 60)))
+        zustand = zustand or (lambda: http_lies('http://127.0.0.1:%d/api/v1/zustand' % int(cfg.get('port', PORT_VORGABE)))[1])
+        ende = uhr() + warte_s
+        d = {}
+        while True:
+            try:
+                d = zustand()
+                ll = d.get('leselauf') or {}
+                gs = (d.get('fuehrt') or {}).get('gestartet_seit_start') or 0
+                if d.get('version') == VERSION and d.get('betrieb') == 'fuehrt' and ll.get('quelle') == 'motor' and gs > 0:
+                    print('4) Motor fuehrt: %s (gestartet seit dem Neustart %s)' % (d.get('grund'), gs))
+                    print('UEBERNEHMEN OK')
+                    return 0
+            except Exception as e:
+                d = {'fehler': str(e)[:200]}
+            if uhr() >= ende:
+                break
+            schlaf(3)
+        print('UEBERNEHMEN FEHL: Motor fuehrt nicht nach %d s (%s)' % (warte_s, {k: d.get(k) for k in ('version', 'betrieb', 'status', 'grund', 'fehler')}))
+        return 1
+    except Exception as e:
+        print('UEBERNEHMEN FEHL: %s' % e)
+        return 1
+
+
+# ---------------------------------------------------------------- Selbsttest
+CRONTAB_TEST = """# Kommentar
+MAILTO=""
+*/5 * * * * /root/wp/bin/python /root/poll_guard.py >> /root/poll_guard.log 2>&1; echo $? > ~/puls/poll_guard
+0-59/15 * * * *  ~/wp/bin/python ~/byd_manager.py --scharf --cron >> ~/byd_manager/cron.log 2>&1
+7-14,22-29,37-44,52-59 * * * * . ~/.wp_env && ~/wp/bin/python -B ~/takt/takt.py --abweichung >> ~/takt/cron.log 2>&1
+27,47 * * * * . ~/.wp_env && ~/wp/bin/python -u -B ~/kaelte_voraus.py --apply > /dev/null 2>> ~/kaelte_voraus.log
+40 2 * * * nice -n 10 /root/wp/bin/python -B /root/lernen.py --nacht --cron >> /root/lernen/cron.log 2>&1; echo $? > ~/puls/lernen
+* * * * * flock -w 55 ~/takt/ecoflow.lock ~/wp/bin/python ~/ecoflow_ost_manager.py --scharf --cron --live >> ~/ecoflow_ost_manager/cron.log 2>&1; echo $? > ~/puls/ecoflow_live
+0 3 1 * 1 /bin/true
+@reboot /bin/echo hallo
+@daily /usr/bin/ohne_beleg
+5/20 1 * * * /bin/schritt
+"""
+
+
+def selbsttest():
+    ok = []
+
+    def ck(b, t):
+        ok.append(bool(b))
+        print('  %s %s' % ('ok  ' if b else 'FEHL', t))
+
+    tmp = tempfile.mkdtemp(prefix='motor_selbsttest_')
+    try:
+        home = os.path.join(tmp, 'home')
+        os.makedirs(os.path.join(home, 'motor'))
+        # 1 Felder
+        ck(feld('*/15', 0) == {0, 15, 30, 45} and feld('0-59/15', 0) == {0, 15, 30, 45}, 'Feld */15 und 0-59/15')
+        ck(feld('7-14,22-29', 0) == set(range(7, 15)) | set(range(22, 30)), 'Feld Liste aus Bereichen')
+        ck(feld('5/20', 0) == {5, 25, 45}, 'Feld a/n = a-max/n (vixie)')
+        ck(feld('7', 4) == {0} and feld('mon-fri', 4) == {1, 2, 3, 4, 5} and feld('jan,dec', 3) == {1, 12}, 'Wochentag 7 = 0, Namen')
+        for falsch in ('60', '*/0', '5-3', 'x'):
+            try:
+                feld(falsch, 0)
+                ck(False, 'Feld %r muss werfen' % falsch)
+            except ValueError:
+                ck(True, 'Feld %r wirft' % falsch)
+        # 2 Zeilen
+        takte, fehl = takte_aus_crontab(CRONTAB_TEST + 'kaputt zeile\n', home)
+        ck(len(takte) == 10 and len(fehl) == 1 and 'Zeile 13' in fehl[0], 'Crontab: 10 Takte, Kommentar/Umgebung uebersprungen, kaputte Zeile kostet nur sich (%d, %s)' % (len(takte), fehl))
+        k = {t['kurz']: t for t in takte}
+        ck(set(k) >= {'poll_guard', 'byd_manager', 'takt --abweichung', 'kaelte_voraus', 'lernen --nacht', 'ecoflow_ost_manager --live'}, 'kurz: %s' % sorted(k))
+        pg = k['poll_guard']['belege']
+        ck(pg == [{'art': 'puls', 'pfad': os.path.join(home, 'puls/poll_guard')}, {'art': 'log', 'pfad': '/root/poll_guard.log'}], 'Belege poll_guard: Puls zuerst, Log, ~ aufgeloest')
+        ck(k['kaelte_voraus']['belege'] == [{'art': 'log', 'pfad': os.path.join(home, 'kaelte_voraus.log')}], 'Belege kaelte_voraus: /dev/null nie, 2>> ja')
+        ck(k['byd_manager']['befehl'].startswith('~/wp/bin/python') and k['byd_manager']['plan'] == '0-59/15 * * * *', 'Befehl ohne fuehrende Leerzeichen, Plan')
+        ck(k['/bin/echo']['nie'] and naechster(k['/bin/echo'], dt.datetime(2026, 11, 24)) is None, '@reboot: nie im Plan')
+        # 3 trifft / naechster
+        d = dt.datetime
+        ab = k['takt --abweichung']
+        ck(trifft(ab, d(2026, 11, 24, 10, 7)) and not trifft(ab, d(2026, 11, 24, 10, 15)), 'trifft Liste')
+        tr = [t for t in takte if t['befehl'] == '/bin/true'][0]
+        ck(trifft(tr, d(2026, 12, 1, 3, 0)) and trifft(tr, d(2026, 11, 30, 3, 0)) and not trifft(tr, d(2026, 11, 29, 3, 0)),
+           'Tag im Monat ODER Wochentag, wenn beide gesetzt (1.12. Di, 30.11. Mo, nicht 29.11. So)')
+        ln = k['lernen --nacht']
+        ck(naechster(ln, d(2026, 11, 24, 2, 40)) == d(2026, 11, 25, 2, 40) and naechster(ln, d(2026, 11, 24, 2, 39)) == d(2026, 11, 24, 2, 40), 'naechster: strikt danach')
+        dl = [t for t in takte if t['plan'] == '@daily'][0]
+        ck(naechster(dl, d(2026, 11, 24, 5)) == d(2026, 11, 25, 0, 0) and dl['belege'] == [], '@daily, ohne Beleg')
+        # 4 Motor mit Journal-Attrappe, Uhr-Attrappe
+        uhr = [time.mktime(d(2026, 11, 24, 10, 6, 30).timetuple())]
+        journal = []
+        mt = {}
+        m = Motor(home, crontab=lambda: CRONTAB_TEST, journal=lambda seit, bis=None: [x for x in journal if x[0] >= seit],
+                  syslog=lambda seit: None, uhr=lambda: uhr[0], mtime=lambda p: mt.get(p), port=0, bind='127.0.0.1')
+        m.start_pruefen()
+        ck(m.neustart is None and os.path.isfile(os.path.join(home, 'motor/lauf/ereignisse.log')), 'erster Start: kein Neustart, Normalzustand protokolliert')
+        m.runde()
+        ck(m.offen == {} and m.quelle is None, 'erste Runde: laufende Minute nicht erwartet; Journal lesbar, aber leer -> noch keine Quelle')
+        t0 = time.mktime(d(2026, 11, 24, 10, 7).timetuple())
+        bef = {t['kurz']: t['befehl'] for t in takte}
+        # 10:07 erwartet: abweichung, ecoflow --live; cron startet abweichung und ecoflow, dazu byd (extra) und fremd
+        journal += [(t0 + 0.4, 'root', bef['takt --abweichung']), (t0 + 0.5, 'root', '  ' + bef['ecoflow_ost_manager --live'] + ' '),
+                    (t0 + 0.6, 'root', bef['byd_manager']), (t0 + 0.7, 'root', '/usr/sbin/fremd')]
+        uhr[0] = t0 + 30
+        m.runde()
+        ck(sorted(t['id'] for t in m.offen.get(int(t0), [])) == sorted([k['takt --abweichung']['id'], k['ecoflow_ost_manager --live']['id']]), 'wuerde starten 10:07: abweichung + ecoflow live')
+        ck(not m.urteile, 'vor T+150 s kein Urteil')
+        # 10:08 cron startet nur abweichung (ecoflow live fehlt)
+        journal += [(t0 + 60.3, 'root', bef['takt --abweichung'])]
+        uhr[0] = t0 + 60 + 160
+        aus = m.runde()
+        u7 = [u for u in aus if u['t'] == jetzt_iso(t0)]
+        ck(sorted((u['kurz'], u['urteil']) for u in u7) == [('byd_manager', 'extra'), ('ecoflow_ost_manager --live', 'gleich'), ('takt --abweichung', 'gleich')],
+           '10:07: zwei gleich (Leerraum egal), byd extra, fremder Start nicht gezaehlt: %s' % sorted((u['kurz'], u['urteil']) for u in u7))
+        u8 = [u for u in aus if u['t'] == jetzt_iso(t0 + 60)]
+        ck(sorted((u['kurz'], u['urteil']) for u in u8) == [('ecoflow_ost_manager --live', 'fehlt'), ('takt --abweichung', 'gleich')], '10:08: ecoflow live fehlt')
+        ck(m.extra_fremd == 1, 'fremder Befehl nur gezaehlt')
+        z = m.zustand()
+        ck(z['status'] == 'WARNUNG' and z['leselauf']['gleich'] == 3 and z['leselauf']['fehlt'] == 1 and z['leselauf']['extra'] == 1 and z['scharf'] is False,
+           'Zustand WARNUNG, Zaehler 3/1/1, scharf false')
+        lz = open(os.path.join(home, 'motor/lauf/leselauf/L_20261124.jsonl')).read().splitlines()
+        ck(len(lz) == 5 and all(json.loads(x)['wuerde'] in ('starten', None) for x in lz), 'Leselauf-Datei: 5 Zeilen "wuerde starten" mit Urteil')
+        tj = json.load(open(os.path.join(home, 'motor/lauf/leselauf/T_20261124.json')))
+        ck(tj['je_takt'][k['ecoflow_ost_manager --live']['id']]['fehlt'] == 1, 'Tagesbilanz je Takt')
+        ck(json.load(open(os.path.join(home, 'motor/lauf/takte.json')))['crontab_md5'] == md5_text(CRONTAB_TEST), 'Takt-Liste als Datei mit md5 der Crontab')
+        # 5 HTTP
+        port = m.http_start()
+        base = 'http://127.0.0.1:%d' % port
+        c, g = http_lies(base + '/api/v1/gesund')
+        ck(c == 200 and g['ok'] and g['schnittstelle'] == 1, 'GET /gesund')
+        c, zz = http_lies(base + '/api/v1/zustand')
+        ck(c == 200 and zz['leselauf']['fehlt'] == 1 and zz['betrieb'] == 'leselauf', 'GET /zustand')
+        c, tt = http_lies(base + '/api/v1/takte')
+        ck(c == 200 and len(tt['takte']) == 10 and all('_m' not in t for t in tt['takte']), 'GET /takte ohne interne Felder')
+        c, ll = http_lies(base + '/api/v1/laeufe?n=3')
+        ck(c == 200 and len(ll['laeufe']) == 3, 'GET /laeufe?n=3')
+        c, al = http_lies(base + '/api/v1/alter')
+        ck(c == 200 and al['je_takt'][k['takt --abweichung']['id']]['letzter_lauf_um'] is not None, 'GET /alter')
+        # PLAN_ANZEIGE_V1: /api/v1/plan liefert die Datei von zeitstrahl.py aus; fehlt, kaputt, nicht ok, alt -> ok false mit Grund
+        c, pl = http_lies(base + '/api/v1/plan')
+        ck(c == 200 and pl['schnittstelle'] == 1 and pl['ok'] is False and 'noch kein Plan' in pl['grund'], 'GET /plan ohne Datei -> ok false, Grund')
+        os.makedirs(os.path.join(home, 'zeitstrahl'), exist_ok=True)
+        pp = os.path.join(home, PLAN_ANZEIGE)
+        def pl_datei(**k_):
+            d_ = dict({'schnittstelle': 1, 'fassung': PLAN_FASSUNG, 'ok': True, 'um': '2026-11-24T10:06+01:00', 'geschrieben': jetzt_iso(m.uhr() - 60),
+                       'reihen': [{'name': 'pv', 'einheit': 'kW', 'art': 'flaeche', 'punkte': [[1, 2.0]]}], 'absicht': []}, **k_)
+            with open(pp, 'w') as f_:
+                json.dump(d_, f_)
+        pl_datei()
+        c, pl = http_lies(base + '/api/v1/plan')
+        ck(c == 200 and pl['ok'] is True and pl['schnittstelle'] == 1 and pl['um'] == '2026-11-24T10:06+01:00' and pl['reihen'][0]['punkte'] == [[1, 2.0]],
+           'GET /plan -> die Datei mit Schnittstelle 1, um = Plan-Stand')
+        pl_datei(geschrieben=jetzt_iso(m.uhr() - PLAN_ALTER_MAX_S - 60))
+        ck(http_lies(base + '/api/v1/plan')[1]['ok'] is False, 'GET /plan: Datei aelter als 2 h -> ok false')
+        pl_datei(ok=False, grund='Zeitstrahl: FEHLER x')
+        ck(http_lies(base + '/api/v1/plan')[1]['grund'] == 'Zeitstrahl: FEHLER x', 'GET /plan: Datei sagt ok false -> ihr Grund')
+        pl_datei(fassung='X')
+        ck(http_lies(base + '/api/v1/plan')[1]['ok'] is False, 'GET /plan: fremde Fassung -> ok false')
+        with open(pp, 'w') as f_:
+            f_.write('{kaputt')
+        ck('nicht lesbar' in http_lies(base + '/api/v1/plan')[1]['grund'], 'GET /plan: kaputte Datei -> nicht lesbar')
+        pl_datei(reihen=None)
+        ck(http_lies(base + '/api/v1/plan')[1]['ok'] is False, 'GET /plan: ohne Reihen -> ok false')
+        os.unlink(pp)
+        # WAECHTER_KANAL_V1: /api/v1/waechter liefert die Datei von waechter.py aus; fehlt, kaputt, fremd, alt, zu gross -> ok false mit Grund
+        c, wa = http_lies(base + '/api/v1/waechter')
+        ck(c == 200 and wa['schnittstelle'] == 1 and wa['version'] == VERSION and wa['ok'] is False and 'noch kein Lauf' in wa['grund'], 'GET /waechter ohne Datei -> ok false, Grund')
+        wp_ = os.path.join(home, WAECHTER_DATEI)
+
+        def wa_datei(**k_):
+            d_ = dict({'fassung': WAECHTER_FASSUNG, 'ok': True, 'grund': None, 'gerechnet_um': jetzt_iso(m.uhr() - 120), 'version': 'X', 'um': 'Y',
+                       'zahlen': {'regeln': 67, 'anders': 0}, 'regeln': {'sg_ready': {'befund': 'nein', 'vergleich': 'gleich'}}}, **k_)
+            with open(wp_, 'w') as f_:
+                json.dump(d_, f_)
+        wa_datei()
+        c, wa = http_lies(base + '/api/v1/waechter')
+        ck(c == 200 and wa['ok'] is True and wa['alter_s'] == 120 and wa['zahlen']['regeln'] == 67 and wa['regeln']['sg_ready']['vergleich'] == 'gleich'
+           and wa['version'] == VERSION and wa['um'] == jetzt_iso(m.uhr()) and wa['fassung'] == WAECHTER_FASSUNG, 'GET /waechter -> die Datei mit alter_s, version/um des Motors')
+        wa_datei(gerechnet_um=jetzt_iso(m.uhr() - WAECHTER_ALTER_MAX_S - 60))
+        wa = http_lies(base + '/api/v1/waechter')[1]
+        ck(wa['ok'] is False and 'steht' in wa['grund'] and wa['alter_s'] == WAECHTER_ALTER_MAX_S + 60 and 'regeln' not in wa, 'GET /waechter: Datei aelter als 15 min -> ok false, Alter, ohne Inhalt')
+        wa_datei(gerechnet_um=jetzt_iso(m.uhr() - WAECHTER_ALTER_MAX_S))
+        ck(http_lies(base + '/api/v1/waechter')[1]['ok'] is True, 'GET /waechter: genau 15 min -> noch ok')
+        wa_datei(ok=False, grund='HA nicht lesbar (OSError)')
+        wa = http_lies(base + '/api/v1/waechter')[1]
+        ck(wa['ok'] is False and wa['grund'] == 'HA nicht lesbar (OSError)', 'GET /waechter: Datei sagt ok false -> ihr Grund')
+        wa_datei(fassung='WAECHTER_V0')
+        ck('unbekannter Form' in http_lies(base + '/api/v1/waechter')[1]['grund'], 'GET /waechter: fremde Fassung -> ok false')
+        wa_datei(gerechnet_um='gestern')
+        ck('ohne Zeitstempel' in http_lies(base + '/api/v1/waechter')[1]['grund'], 'GET /waechter: ohne echten Zeitstempel -> ok false')
+        with open(wp_, 'w') as f_:
+            f_.write('{kaputt')
+        ck('nicht lesbar' in http_lies(base + '/api/v1/waechter')[1]['grund'], 'GET /waechter: kaputte Datei -> nicht lesbar')
+        with open(wp_, 'w') as f_:
+            f_.write(' ' * (WAECHTER_MAX_BYTES + 1))
+        ck('zu gro' in http_lies(base + '/api/v1/waechter')[1]['grund'], 'GET /waechter: Datei ueber 2 MiB -> ok false')
+        try:
+            urllib.request.urlopen(urllib.request.Request(base + '/api/v1/waechter', data=b'{}', method='POST'), timeout=5)
+            ck(False, 'POST /waechter -> 404')
+        except urllib.error.HTTPError as e:
+            ck(e.code == 404, 'POST /waechter -> %d (kein Schreibpfad)' % e.code)
+        os.unlink(wp_)
+        for pfad, soll in (('/api/v1/nix', 404), ('/api/v1/laeufe?n=x', 400)):
+            try:
+                http_lies(base + pfad)
+                ck(False, '%s -> %d' % (pfad, soll))
+            except urllib.error.HTTPError as e:
+                ck(e.code == soll, '%s -> %d' % (pfad, e.code))
+        try:
+            urllib.request.urlopen(urllib.request.Request(base + '/api/v1/zustand', data=b'{}', method='POST'), timeout=5)
+            ck(False, 'POST auf einen GET-Pfad -> 404')
+        except urllib.error.HTTPError as e:
+            ck(e.code == 404, 'POST auf einen GET-Pfad -> %d (SCHREIBWEG_V1: nur drei POST-Pfade)' % e.code)
+        try:   # SCHREIBWEG_V1: andere Methoden bleiben 405
+            urllib.request.urlopen(urllib.request.Request(base + '/api/v1/zustand', data=b'{}', method='PUT'), timeout=5)
+            ck(False, 'PUT -> 405')
+        except urllib.error.HTTPError as e:
+            ck(e.code == 405, 'PUT -> %d' % e.code)
+        # LAN-Pruefung
+        class F:
+            pass
+        h = m.server.RequestHandlerClass.__new__(m.server.RequestHandlerClass)
+        erg = []
+        # BEREINIGT_V1: Beispiel-Adressen (RFC 5737) gelten fuer Python als privat wie ein LAN; oeffentlich bleibt der DNS von Google
+        for adr in ('8.8.8.8', '192.0.2.13', '127.0.0.1', '::ffff:8.8.8.8', '198.51.100.3', '2001:4860:4860::8888'):
+            h.client_address = (adr, 1)
+            erg.append(h._lan())
+        ck(erg == [False, True, True, False, True, False], 'nur LAN: %s' % erg)
+        m.server.shutdown()
+        # 6 Datei-Quelle (ohne Journal)
+        home2 = os.path.join(tmp, 'home2')
+        os.makedirs(os.path.join(home2, 'motor'))
+        uhr2 = [time.mktime(d(2026, 11, 24, 2, 39, 10).timetuple())]
+        m2 = Motor(home2, crontab=lambda: CRONTAB_TEST, journal=lambda s, b=None: None, syslog=lambda s: None, uhr=lambda: uhr2[0],
+                   mtime=lambda p: mt.get(p), port=0, bind='127.0.0.1')
+        m2.runde()
+        ta = time.mktime(d(2026, 11, 24, 2, 40).timetuple())
+        uhr2[0] = ta + 20
+        m2.runde()
+        pl = os.path.join(home2, 'puls/poll_guard')
+        mt[pl] = ta + 3                     # poll_guard 02:40 laeuft
+        mt[os.path.join(home2, 'puls/lernen')] = ta + 1500   # lernen braucht 25 min
+        mt[os.path.join(home2, 'puls/ecoflow_live')] = ta + 4000   # Puls weit hinter dem Fenster -> zaehlt nicht
+        uhr2[0] = ta + 5 * 60 + 63
+        aus2 = m2.runde()
+        pgu = [u for u in aus2 if u['kurz'] == 'poll_guard']
+        ck(len(pgu) == 1 and pgu[0]['urteil'] == 'gleich' and pgu[0]['quelle'] == 'puls' and m2.quelle == 'dateien', 'ohne Journal: poll_guard 02:40 gleich ueber Puls')
+        ecs = [u for u in aus2 if u['kurz'] == 'ecoflow_ost_manager --live']
+        ck(ecs and all(u['urteil'] == 'fehlt' for u in ecs), 'ecoflow live: Puls nur hinter dem Fenster -> fehlt (%d)' % len(ecs))
+        ab2 = [u for u in aus2 if u['kurz'] == 'takt --abweichung']
+        ck(not ab2 or all(u['urteil'] == 'ohne_beleg' for u in ab2), 'nur Log, still -> ohne_beleg, nie fehlt')
+        ck(not [u for u in aus2 if u['kurz'] == 'lernen --nacht'], 'lernen: Fenster bis zum naechsten Start (1 h) noch offen')
+        uhr2[0] = ta + 3600 + 63
+        aus3 = m2.runde()
+        lu = [u for u in aus3 if u['kurz'] == 'lernen --nacht']
+        ck(len(lu) == 1 and lu[0]['urteil'] == 'gleich', 'lernen 02:40 gleich ueber Puls nach 25 min')
+        # 7 Neustart nach Absturz / nach Stopp
+        m2.zustand_schreiben()           # laeuft true, pid = dieser Prozess -> fremde pid simulieren
+        zp = os.path.join(home2, 'motor/lauf/zustand.json')
+        zd = json.load(open(zp))
+        zd['pid'] = 999999999
+        json.dump(zd, open(zp, 'w'))
+        m3 = Motor(home2, crontab=lambda: CRONTAB_TEST, journal=lambda s, b=None: None, syslog=lambda s: None, uhr=lambda: uhr2[0], port=0, bind='127.0.0.1')
+        m3.start_pruefen()
+        ck(m3.neustart and m3.neustart['grund'] == 'nach Absturz' and m3.fehler, 'laeuft=true ohne Prozess -> Neustart nach Absturz, Fehler vermerkt')
+        m3.runde()
+        ck(m3.zustand()['status'] in ('WARNUNG',) , 'Absturz in der letzten Stunde -> WARNUNG (%s)' % m3.zustand()['status'])
+        zd['laeuft'] = False
+        json.dump(zd, open(zp, 'w'))
+        m4 = Motor(home2, crontab=lambda: CRONTAB_TEST, journal=lambda s, b=None: None, syslog=lambda s: None, uhr=lambda: uhr2[0], port=0, bind='127.0.0.1')
+        m4.start_pruefen()
+        ck(m4.neustart['grund'] == 'nach Stopp' and not m4.fehler, 'sauber gestoppt -> nach Stopp, kein Fehler')
+        zd['pid'] = os.getpid() + 0
+        zd['laeuft'] = True
+        json.dump(zd, open(zp, 'w'))
+        m5 = Motor(home2, crontab=lambda: CRONTAB_TEST, uhr=lambda: uhr2[0], port=0, bind='127.0.0.1')
+        try:
+            m5.start_pruefen()
+            ck(True, 'eigene pid zaehlt nicht als fremder Motor')
+        except RuntimeError:
+            ck(False, 'eigene pid zaehlt nicht als fremder Motor')
+        zd['pid'] = 1      # pid 1 lebt immer, ist aber kein Motor -> wiederverwendete pid, Start erlaubt
+        json.dump(zd, open(zp, 'w'))
+        try:
+            Motor(home2, crontab=lambda: CRONTAB_TEST, uhr=lambda: uhr2[0], port=0, bind='127.0.0.1').start_pruefen()
+            ck(True, 'lebende pid ohne motor.py --dienst -> Start erlaubt')
+        except RuntimeError:
+            ck(False, 'lebende pid ohne motor.py --dienst -> Start erlaubt')
+        schein = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)', os.path.join(tmp, 'motor.py'), '--dienst'])
+        try:
+            zd['pid'] = schein.pid
+            json.dump(zd, open(zp, 'w'))
+            Motor(home2, crontab=lambda: CRONTAB_TEST, uhr=lambda: uhr2[0], port=0, bind='127.0.0.1').start_pruefen()
+            ck(False, 'lebender motor.py --dienst -> Start verweigert')
+        except RuntimeError as e:
+            ck('anderer Motor' in str(e), 'lebender motor.py --dienst -> Start verweigert')
+        finally:
+            schein.kill()
+            schein.wait()
+        # 8 Crontab unlesbar -> FEHLER, alte Takte bleiben
+        def kaputt():
+            raise RuntimeError('no crontab for root')
+        m2.crontab_lesen = kaputt
+        m2.runde()
+        z2 = m2.zustand()
+        ck(z2['status'] == 'FEHLER' and 'Crontab unlesbar' in z2['grund'] and len(m2.takte) == 10, 'Crontab unlesbar -> FEHLER, Takte bleiben')
+        # 9 Herzschlag alt -> FEHLER
+        m4.herzschlag = uhr2[0] - 400
+        ck(m4.zustand()['status'] == 'FEHLER', 'Herzschlag > 180 s -> FEHLER')
+        # 10 syslog-Zeilen
+        sl = syslog_starts('2026-11-24T10:07:01.123456+01:00 influxdb CRON[123]: (root) CMD (/bin/x --a)\n'
+                           'Nov 24 10:07:01 influxdb CRON[124]: (root) CMD (/bin/y)\nNov 24 10:07:01 influxdb other: nix\n', 2026)
+        ck(len(sl) == 2 and sl[0][2] == '/bin/x --a' and sl[1][2] == '/bin/y' and abs(sl[0][0] - sl[1][0] - 0.123456) < 1e-3, 'syslog ISO und klassisch')
+        # 11 Journal-JSON
+        class R:
+            returncode = 0
+            stdout = '\n'.join([json.dumps({'MESSAGE': '(root) CMD (/bin/a)', '__REALTIME_TIMESTAMP': '1763975221000000'}),
+                                json.dumps({'MESSAGE': list(b'(root) CMD (/bin/b)'), '__REALTIME_TIMESTAMP': '1763975222000000'}),
+                                json.dumps({'MESSAGE': 'pam_unix(cron:session): session opened', '__REALTIME_TIMESTAMP': '1763975223000000'}), 'kein json'])
+        js = journal_starts(0, lauf=lambda *a, **kw: R())
+        ck([x[2] for x in js] == ['/bin/a', '/bin/b'] and js[0][0] == 1763975221.0, 'journal: Text und Bytes, Rauschen ignoriert')
+        class R2:
+            returncode = 1
+            stdout = ''
+        ck(journal_starts(0, lauf=lambda *a, **kw: R2()) is None and journal_starts(0, lauf=lambda *a, **kw: (_ for _ in ()).throw(OSError('x'))) is None, 'journal fehlt -> None')
+        # 12 Aufraeumen: Vortag gzip, alt weg
+        o = os.path.join(home, 'motor/lauf/leselauf')
+        open(os.path.join(o, 'L_20261001.jsonl'), 'w').write('{}\n')
+        open(os.path.join(o, 'T_20261001.json'), 'w').write('{}')
+        m.tag = None
+        m.aufraeumen(time.mktime(d(2026, 11, 25, 0, 5).timetuple()))
+        da = sorted(os.listdir(o))
+        ck('L_20261124.jsonl.gz' in da and 'L_20261124.jsonl' not in da and 'L_20261001.jsonl' not in da and 'T_20261001.json' not in da and 'T_20261124.json' in da,
+           'Aufraeumen: Vortag gepackt, > 30 Tage weg: %s' % da)
+        # 13 Bilanz
+        for tag, f_ in (('20261121', 0), ('20261122', 0), ('20261123', 2)):
+            json.dump({'gleich': 100, 'fehlt': f_, 'extra': 0, 'ohne_beleg': 3, 'je_takt': {}}, open(os.path.join(o, 'T_%s.json' % tag), 'w'))
+        import io
+        import contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rb = bilanz(home, 3, heute='20261124')
+        ck(rb == 1 and 'BILANZ ANDERS (2)' in buf.getvalue(), 'Bilanz: ein Tag mit fehlt -> ANDERS')
+        # 13b Nachbesserungen Zweitpruefer e1612a
+        # (1) Neustart mitten am Tag fuehrt die Tagesbilanz weiter
+        m9 = Motor(home, crontab=lambda: CRONTAB_TEST, journal=lambda s, b=None: None, syslog=lambda s: None,
+                   uhr=lambda: time.mktime(d(2026, 11, 24, 12, 0).timetuple()), port=0, bind='127.0.0.1')
+        m9.start_pruefen()
+        ck(m9.zaehl.get('20261124', {}).get('fehlt') == 1 and m9.zaehl['20261124']['gleich'] == 3, 'Neustart: Tagesbilanz aus T_<tag>.json weitergefuehrt')
+        # (2) Urteil fuer einen schon gepackten Tag haengt an das gz an
+        m9.urteile_schreiben([m9._urteil(time.mktime(d(2026, 11, 24, 23, 59).timetuple()), takte[0], 'gleich', 'journal', 1.0)])
+        gzp = os.path.join(o, 'L_20261124.jsonl.gz')
+        ck(not os.path.exists(os.path.join(o, 'L_20261124.jsonl')) and gzip.open(gzp).read().count(b'\n') == 6, 'spaetes Urteil: an das gz angehaengt (6 Zeilen)')
+        open(os.path.join(o, 'L_20261124.jsonl'), 'w').write('{"x": 1}\n')
+        m9.tag = None
+        m9.aufraeumen(time.mktime(d(2026, 11, 25, 0, 5).timetuple()))
+        ck(gzip.open(gzp).read().count(b'\n') == 7, 'Packen haengt an, ueberschreibt nie (7 Zeilen)')
+        # (4) Minutenjob ohne Journal: der Puls wird ueberschrieben, bevor das Fenster zu ist -> gemerkte Schreibzeiten, jede nur einmal
+        hm = os.path.join(tmp, 'hm')
+        os.makedirs(os.path.join(hm, 'motor'))
+        ec_zeile = [z for z in CRONTAB_TEST.splitlines() if '--live' in z][0] + '\n'
+        um = [time.mktime(d(2026, 11, 24, 3, 0, 30).timetuple())]
+        mtm = {}
+        mm = Motor(hm, crontab=lambda: ec_zeile, journal=lambda s_, b=None: None, syslog=lambda s_: None, uhr=lambda: um[0], mtime=lambda p_: mtm.get(p_),
+                   port=0, bind='127.0.0.1')
+        mm.runde()
+        pz = os.path.join(hm, 'puls/ecoflow_live')
+        t3 = time.mktime(d(2026, 11, 24, 3, 0).timetuple())
+        laeufe_m = {1, 2, 3, 5, 6}    # 03:04 laeuft nicht, ab 03:07 keiner mehr
+        urt = []
+        for k_ in range(1, 9):
+            if k_ - 1 in laeufe_m:
+                mtm[pz] = t3 + (k_ - 1) * 60 + 1     # der Lauf der Vorminute schrieb seinen Puls nach 1 s
+            um[0] = t3 + k_ * 60 + 2
+            urt += [(u['t'][11:16], u['urteil']) for u in mm.runde()]
+        bis6 = [x for x in urt if x[0] <= '03:06']
+        ck(sorted(bis6) == [('03:01', 'gleich'), ('03:02', 'gleich'), ('03:03', 'gleich'), ('03:04', 'gleich'), ('03:05', 'gleich'), ('03:06', 'fehlt')],
+           'Minutenjob ohne Journal: 5 Laeufe fuer 6 Erwartungen -> genau ein fehlt (%s)' % sorted(bis6))
+        # (3) gewaehlte Quelle einmal unlesbar -> warten, erst nach 10 Runden Dateien
+        hj = os.path.join(tmp, 'hj')
+        os.makedirs(os.path.join(hj, 'motor'))
+        uj = [time.mktime(d(2026, 11, 24, 10, 0, 30).timetuple())]
+        jq = [[(uj[0] + 40, 'root', bef['takt --abweichung'])]]
+        mj = Motor(hj, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: jq[0], syslog=lambda s_: None, uhr=lambda: uj[0], port=0, bind='127.0.0.1')
+        mj.runde()
+        uj[0] += 60
+        mj.runde()
+        jq[0] = None
+        uj[0] += 60
+        mj.runde()
+        q1 = mj.quelle
+        for _ in range(10):
+            uj[0] += 60
+            mj.runde()
+        ck(q1 == 'journal' and mj.quelle == 'dateien' and any('unlesbar' in f['text'] for f in mj.fehler), 'Journal einmal unlesbar -> bleibt, nach 10 Runden Dateien')
+        # (5) syslog liefert jede Zeile nur einmal: Starts nach "bis" bleiben im Puffer
+        hs = os.path.join(tmp, 'hs')
+        os.makedirs(os.path.join(hs, 'motor'))
+        us = [time.mktime(d(2026, 11, 24, 10, 6, 30).timetuple())]
+        neu_zeilen = []
+
+        def sl_einmal(seit):
+            x = list(neu_zeilen)
+            del neu_zeilen[:]
+            return x
+        msl = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: None, syslog=sl_einmal, uhr=lambda: us[0], port=0, bind='127.0.0.1')
+        msl.runde()
+        t7 = time.mktime(d(2026, 11, 24, 10, 7).timetuple())
+        neu_zeilen += [(t7 + 0.3, 'root', bef['takt --abweichung']), (t7 + 0.4, 'root', bef['ecoflow_ost_manager --live'])]
+        us[0] = t7 + 20
+        msl.runde()
+        neu_zeilen += [(t7 + 60.3, 'root', bef['takt --abweichung']), (t7 + 60.4, 'root', bef['ecoflow_ost_manager --live'])]
+        us[0] = t7 + 60 + 20
+        msl.runde()
+        us[0] = t7 + 60 + 160
+        a_sl = msl.runde()
+        ck(msl.quelle == 'syslog' and sorted(u['urteil'] for u in a_sl) == ['gleich'] * 4, 'syslog: einmal gelieferte Starts gepuffert, 4 x gleich (%s)' % [u['urteil'] for u in a_sl])
+        # (6) Plan einer Zeile aendert sich vor dem Urteil: die Erwartung bleibt, kein extra
+        ct = [CRONTAB_TEST]
+        hc = os.path.join(tmp, 'hc')
+        os.makedirs(os.path.join(hc, 'motor'))
+        uc = [time.mktime(d(2026, 11, 24, 10, 4, 30).timetuple())]
+        jc = []
+        mc = Motor(hc, crontab=lambda: ct[0], journal=lambda s_, b=None: list(jc), syslog=lambda s_: None, uhr=lambda: uc[0], port=0, bind='127.0.0.1')
+        mc.runde()
+        t5 = time.mktime(d(2026, 11, 24, 10, 5).timetuple())
+        pgb = bef['poll_guard']
+        jc.append((t5 + 0.5, 'root', pgb))
+        uc[0] = t5 + 20
+        mc.runde()
+        ct[0] = CRONTAB_TEST.replace('*/5 * * * * /root/wp/bin/python /root/poll_guard.py', '*/10 * * * * /root/wp/bin/python /root/poll_guard.py')
+        uc[0] = t5 + 200
+        a_c = [u for u in mc.runde() if u['kurz'] == 'poll_guard']
+        ck([u['urteil'] for u in a_c] == ['gleich'], 'Plan geaendert vor dem Urteil: Erwartung bleibt, gleich statt extra (%s)' % [u['urteil'] for u in a_c])
+        # 14 Dienst: SIGTERM -> Normalzustand, laeuft false, rc 0
+        home3 = os.path.join(tmp, 'home3')
+        os.makedirs(os.path.join(home3, 'motor'))
+        json.dump({'port': 0, 'bind': '127.0.0.1'}, open(os.path.join(home3, 'motor/motor.json'), 'w'))
+        m6 = Motor(home3, crontab=lambda: CRONTAB_TEST, journal=lambda s, b=None: [], syslog=lambda s: None)
+        ck(m6.port == 0 and m6.bind == '127.0.0.1', 'motor.json: port und bind')
+        th = threading.Thread(target=lambda: setattr(m6, 'rc', m6.dienst()))
+        th.start()
+        for _ in range(50):
+            if m6.herzschlag:
+                break
+            time.sleep(0.1)
+        m6.stop.set()
+        th.join(10)
+        zf = json.load(open(os.path.join(home3, 'motor/lauf/zustand.json')))
+        ev = open(os.path.join(home3, 'motor/lauf/ereignisse.log')).read()
+        ck(not th.is_alive() and m6.rc == 0 and zf['laeuft'] is False and zf['status'] == 'GESTOPPT' and 'Stopp: Normalzustand' in ev,
+           'Stopp: Normalzustand, laeuft false, GESTOPPT, rc 0')
+        # 15 Runde mit Ausnahme: fuenf in Folge -> rc 1
+        home4 = os.path.join(tmp, 'home4')
+        os.makedirs(os.path.join(home4, 'motor'))
+        json.dump({'port': 0, 'bind': '127.0.0.1'}, open(os.path.join(home4, 'motor/motor.json'), 'w'))
+        m7 = Motor(home4, crontab=lambda: CRONTAB_TEST, journal=lambda s, b=None: [], syslog=lambda s: None)
+        m7.runde = lambda: (_ for _ in ()).throw(ValueError('kaputt'))
+        runden7 = []
+        m7.stop.wait = lambda s: (runden7.append(1), m7.stop.set() if len(runden7) > 20 else None)
+        rc7 = m7.dienst()
+        zf7 = json.load(open(os.path.join(home4, 'motor/lauf/zustand.json')))
+        ck(rc7 == 1 and len(runden7) == 4 and zf7['laeuft'] is True and zf7['status'] == 'FEHLER' and len(m7.fehler) >= 5, 'fuenf Runden mit Ausnahme -> rc 1, laeuft bleibt true (= Absturz beim naechsten Start)')
+        # 16 MOTOR_V2: Mitschnitt -- Selbsttest des Moduls, Start nur mit Schalter, ein kaputtes Modul kostet nur den Mitschnitt
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import mitschnitt as ms
+        ms.selbsttest(ck, tmp)
+        home5 = os.path.join(tmp, 'home5')
+        os.makedirs(os.path.join(home5, 'motor'))
+        m8 = Motor(home5, crontab=lambda: CRONTAB_TEST, journal=lambda s, b=None: [], syslog=lambda s: None, port=0, bind='127.0.0.1')
+        ck(m8.mitschnitt_start() is False and m8.mitschnitt is None and m8.zustand()['mitschnitt'] == {'aktiv': False}, 'ohne Schalter kein Mitschnitt')
+        m8.cfg['mitschnitt'] = True
+        alt_ms = ms.Mitschnitt
+        ms.Mitschnitt = lambda *a, **kw: (_ for _ in ()).throw(ImportError('kaputt'))
+        try:
+            ck(m8.mitschnitt_start() is False and m8.mitschnitt is None and any('Mitschnitt startet nicht' in f['text'] for f in m8.fehler),
+               'kaputter Mitschnitt: Motor laeuft weiter, Fehler vermerkt')
+        finally:
+            ms.Mitschnitt = alt_ms
+        m8.mitschnitt = ms.Mitschnitt(home5, anlage=ms._Anlage([], {'haus.grundlast_kw': 'sensor.l'}, {}), uhr=time.time, zugang=lambda: ('http://x', 'k'))
+        m8.mitschnitt.getrennt_seit = time.time() - 700
+        m8.herzschlag = time.time()
+        m8.crontab['md5'] = 'x'
+        zs = m8.zustand()
+        ck(zs['status'] == 'WARNUNG' and 'ohne Verbindung' in zs['grund'] and zs['mitschnitt']['aktiv'] is True, 'Mitschnitt > 10 min getrennt -> WARNUNG im Motor')
+        selbsttest_fuehrt(ck, tmp, d)
+        selbsttest_schreibweg(ck, tmp)   # SCHREIBWEG_V1
+        selbsttest_staende(ck, tmp)   # SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1
+        selbsttest_gen24_felder(ck, tmp)   # GEN24_FELDER_V1
+    except Exception:
+        ck(False, 'Ausnahme im Selbsttest: %s' % traceback.format_exc(limit=4).strip().replace(chr(10), ' | ')[-600:])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    n = sum(ok)
+    print('SELBSTTEST %d ok / %d FEHL' % (n, len(ok) - n))
+    return 0 if all(ok) else 1
+
+
+def selbsttest_fuehrt(ck, tmp, d):
+    """17 FUEHRT_V1 -- der Motor startet die Takte (Attrappen fuer Start, Crontab, Uhr; ein echter Start mit /bin/sh)."""
+    hf = os.path.join(tmp, 'hf')
+    os.makedirs(os.path.join(hf, 'motor'))
+    json.dump({'port': 0, 'bind': '127.0.0.1', 'betrieb': 'fuehrt'}, open(os.path.join(hf, 'motor/motor.json'), 'w'))
+    open(os.path.join(hf, 'motor/takte.txt'), 'w').write(CRONTAB_TEST)
+
+    class P:                       # Attrappe eines Prozesses
+        def __init__(self, t):
+            self.t, self.rc = t, None
+
+        def poll(self):
+            return self.rc
+    gest = []
+
+    def starter(t, home):
+        p = P(t)
+        gest.append(p)
+        return p
+    ct = ['']
+    uf = [time.mktime(d(2026, 11, 29, 10, 6, 30).timetuple())]
+    mf = Motor(hf, crontab=lambda: ct[0], journal=lambda s_, b=None: [], syslog=lambda s_: None, uhr=lambda: uf[0], port=0, bind='127.0.0.1',
+               starter=starter)
+    mf.start_pruefen()
+    mf.runde()
+    ck(mf.betrieb == 'fuehrt' and len(mf.takte) == 10 and not gest and mf.crontab['quelle'] == 'motor/takte.txt',
+       'fuehrt: Takte aus ~/motor/takte.txt, Crontab leer, laufende Minute nicht gestartet (%s, %d)' % (mf.betrieb, len(gest)))
+    t7 = time.mktime(d(2026, 11, 29, 10, 7).timetuple())
+    uf[0] = t7 + 2
+    a7 = mf.runde()
+    k7 = sorted(p.t['kurz'] for p in gest)
+    ck(k7 == ['ecoflow_ost_manager --live', 'takt --abweichung'] and sorted(u['urteil'] for u in a7) == ['gleich', 'gleich'] and all(u['quelle'] == 'motor' for u in a7),
+       '10:07 gestartet: abweichung + ecoflow live, Urteil gleich, Quelle motor (%s)' % k7)
+    z = mf.zustand()
+    ck(z['betrieb'] == 'fuehrt' and z['status'] == 'OK' and z['leselauf']['quelle'] == 'motor' and z['leselauf']['gleich'] == 2 and z['scharf'] is False
+       and z['fuehrt']['laufen'] == 2 and z['fuehrt']['crontab_zeilen'] == 0, 'Zustand fuehrt OK, 2 laufen, scharf false (%s)' % z['grund'])
+    # 10:08: ecoflow live laeuft noch -> ausgelassen; abweichung fertig -> neu gestartet
+    for p in gest:
+        if p.t['kurz'] == 'takt --abweichung':
+            p.rc = 0
+    uf[0] = t7 + 62
+    a8 = mf.runde()
+    u8 = sorted((u['kurz'], u['urteil'], u['quelle']) for u in a8)
+    ck(u8 == [('ecoflow_ost_manager --live', 'fehlt', 'motor: laeuft noch'), ('takt --abweichung', 'gleich', 'motor')],
+       '10:08: laeuft noch -> ausgelassen (fehlt), fertiger Takt startet wieder (%s)' % u8)
+    ck(mf.zustand()['status'] == 'OK', 'einmal ausgelassen: noch keine Warnung')
+    for k_ in (2, 3):
+        for p in gest:
+            if p.t['kurz'] == 'takt --abweichung':
+                p.rc = 0
+        uf[0] = t7 + k_ * 60 + 2
+        mf.runde()
+    z = mf.zustand()
+    ck(z['status'] == 'WARNUNG' and 'ecoflow_ost_manager --live' in z['grund'] and z['fuehrt']['haengt'] == ['ecoflow_ost_manager --live'],
+       'dreimal in Folge laeuft noch -> WARNUNG haengt (%s)' % z['grund'])
+    for p in gest:
+        p.rc = 0 if p.t['kurz'] != 'ecoflow_ost_manager --live' else 3
+    uf[0] = t7 + 4 * 60 + 2
+    mf.runde()
+    z = mf.zustand()
+    ck(z['status'] == 'OK' and not z['fuehrt']['haengt'] and z['fuehrt']['rc_nicht_0'] == ['ecoflow_ost_manager --live rc 3'],
+       'wieder gestartet -> Warnung weg; rc nicht 0 nur angezeigt (%s)' % z['fuehrt']['rc_nicht_0'])
+    # Runde kommt spaet: Minute > 120 s alt wird nicht mehr gestartet
+    n0 = len(gest)
+    for p in gest:
+        p.rc = 0
+    uf[0] = t7 + 7 * 60 + 30         # 10:14:30, letzte Runde 10:11:02 -> 10:12 (150 s alt) zu spaet, 10:13, 10:14 starten
+    a_s = mf.runde()
+    sp = sorted((u['t'][11:16], u['quelle']) for u in a_s if u['kurz'] == 'ecoflow_ost_manager --live')
+    ck(sp == [('10:12', 'motor: zu spaet'), ('10:13', 'motor'), ('10:14', 'motor: laeuft noch')] and mf.zustand()['status'] == 'WARNUNG',
+       'Runde spaet: 10:12 (150 s) nicht mehr gestartet, 10:13 ja, 10:14 laeuft der von 10:13 noch, WARNUNG (%s)' % sp)
+    # Crontab hat wieder Zeilen -> der Motor startet nichts, vergleicht wie im Leselauf
+    ct[0] = CRONTAB_TEST
+    n1 = len(gest)
+    for p in gest:
+        p.rc = 0
+    uf[0] = t7 + 8 * 60 + 2
+    mf.runde()
+    z = mf.zustand()
+    ck(len(gest) == n1 and mf.betrieb == 'leselauf' and z['status'] == 'WARNUNG' and 'Crontab hat 10 Zeilen' in z['grund'] and z['betrieb'] == 'leselauf'
+       and mf.offen, 'Crontab mit Zeilen -> nichts gestartet, Leselauf mit Erwartungen, WARNUNG (%s)' % z['grund'])
+    ct[0] = '# nur Kommentar\nMAILTO=""\n'
+    uf[0] = t7 + 9 * 60 + 2
+    mf.runde()
+    ck(len(gest) == n1 and mf.betrieb == 'fuehrt' and mf.fuehrt_ab == uf[0], 'Crontab wieder leer (nur Kommentar und Umgebung) -> der Motor fuehrt; die laufende Minute gehoert cron')
+    for p in gest:
+        p.rc = 0
+    uf[0] = t7 + 9 * 60 + 32
+    uf[0] = t7 + 9 * 60 + 62
+    mf.runde()
+    ck(len(gest) > n1, '... ab der naechsten Minute startet der Motor wieder')
+    # Crontab unlesbar: der letzte Stand gilt; nie gelesen -> nichts starten, FEHLER
+    def kaputt():
+        raise RuntimeError('crontab: kaputt')
+    mf.crontab_lesen = kaputt
+    for p in gest:
+        p.rc = 0
+    n2 = len(gest)
+    uf[0] = t7 + 11 * 60 + 2
+    mf.runde()
+    ck(len(gest) > n2 and mf.betrieb == 'fuehrt' and mf.cron_fehler, 'Crontab einmal unlesbar: der letzte Stand (leer) gilt, der Motor startet weiter')
+    hn = os.path.join(tmp, 'hn')
+    os.makedirs(os.path.join(hn, 'motor'))
+    json.dump({'port': 0, 'bind': '127.0.0.1', 'betrieb': 'fuehrt'}, open(os.path.join(hn, 'motor/motor.json'), 'w'))
+    open(os.path.join(hn, 'motor/takte.txt'), 'w').write(CRONTAB_TEST)
+    gn = []
+    un = [time.mktime(d(2026, 11, 29, 10, 6, 30).timetuple())]
+    mn = Motor(hn, crontab=kaputt, uhr=lambda: un[0], journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+               starter=lambda t, h: gn.append(t) or P(t))
+    mn.runde()
+    un[0] = t7 + 2
+    mn.runde()
+    zn = mn.zustand()
+    ck(not gn and mn.betrieb == 'leselauf' and zn['status'] == 'FEHLER' and 'startet nichts' in zn['grund'], 'Crontab nie gelesen -> nichts gestartet, FEHLER (%s)' % zn['grund'])
+    # Takt-Liste unlesbar -> FEHLER, nichts gestartet
+    mn.crontab_lesen = lambda: ''
+    mn.takte_lesen = lambda: (_ for _ in ()).throw(OSError('weg'))
+    un[0] = t7 + 62
+    mn.runde()
+    ck(not gn and mn.zustand()['status'] == 'FEHLER' and mn.betrieb == 'leselauf', 'Takt-Liste unlesbar -> FEHLER, nichts gestartet')
+    # ohne fuehrt in motor.json: wie V2 (Crontab fuehrt, Leselauf), auch bei leerer Crontab
+    hl = os.path.join(tmp, 'hl')
+    os.makedirs(os.path.join(hl, 'motor'))
+    gl = []
+    ul = [t7 - 28]
+    ml = Motor(hl, crontab=lambda: '', uhr=lambda: ul[0], journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+               starter=lambda t, h: gl.append(t) or P(t))
+    ml.runde()
+    ul[0] = t7 + 62
+    ml.runde()
+    ck(not gl and ml.betrieb == 'leselauf' and 'fuehrt' not in ml.zustand(), 'ohne "betrieb": "fuehrt" startet der Motor nie (wie V2)')
+    # % und Umgebungszeilen wie cron
+    ck(prozent('echo a\\%b%zeile1%zeile2') == ('echo a%b', 'zeile1\nzeile2\n') and prozent('/bin/x --y') == ('/bin/x --y', None), '%% wie cron')
+    tz, _f = takte_aus_crontab('A=1\n* * * * * /bin/a\nB="zwei"\n* * * * * /bin/b\n', hf)
+    ck(tz[0]['env'] == {'A': '1'} and tz[1]['env'] == {'A': '1', 'B': 'zwei'} and crontab_jobs('A=1\n# x\n\n') == 0 and crontab_jobs('kaputt\n') == 1,
+       'Umgebungszeilen gelten fuer die Zeilen danach; Zaehlen ohne Kommentar/Umgebung, kaputte Zeile zaehlt')
+    loc = os.path.join(tmp, 'locale')
+    open(loc, 'w').write('# x\nLANG="de_DE.UTF-8"\nFOO=bar\n')
+    os.environ['MOTOR_PROBE_UMGEBUNG'] = 'aus dem Motor'
+    try:
+        ev = cron_umgebung(hf, {'B': 'zwei'}, dateien=(loc,))
+    finally:
+        del os.environ['MOTOR_PROBE_UMGEBUNG']
+    ck(ev.get('LANG') == 'de_DE.UTF-8' and 'FOO' not in ev and ev['HOME'] == hf and ev['SHELL'] == '/bin/sh' and ev['PATH'] == '/usr/bin:/bin' and ev['B'] == 'zwei'
+       and 'MOTOR_PROBE_UMGEBUNG' not in ev, 'Umgebung wie cron: HOME, SHELL, PATH, Sprache, Zeilen der Liste; nichts aus dem Motor')
+    # echter Start: /bin/sh im Heimordner, Umgebung, Eingabe, eigene Sitzung, Ausgabe verworfen
+    aus = os.path.join(tmp, 'aus.txt')
+    p = starte_takt({'befehl': 'pwd > %s; echo "$HOME $SHELL $PATH $X" >> %s; cat >> %s; ps -o sid= -p $$ >> %s; echo laut%%eingabe' % (aus, aus, aus, aus),
+                     'env': {'X': 'x1'}}, hf)
+    rc = p.wait(20)
+    zl = open(aus).read().split('\n')
+    ck(rc == 0 and zl[0] == hf and zl[1] == '%s /bin/sh /usr/bin:/bin x1' % hf and zl[2] == 'eingabe' and int(zl[3].strip() or 0) == p.pid,
+       'echter Start: Heimordner, Umgebung, Eingabe nach %%, eigene Sitzung (%s)' % zl[:4])
+    # uebernehmen mit Attrappen: sichern, Drop-in, neu starten, leeren in Sekunde 5..40, warten bis fuehrt
+    hu = os.path.join(tmp, 'hu')
+    os.makedirs(os.path.join(hu, 'motor'))
+    json.dump({'port': 0, 'bind': '127.0.0.1', 'betrieb': 'fuehrt'}, open(os.path.join(hu, 'motor/motor.json'), 'w'))
+    st = {'ct': CRONTAB_TEST, 'cmds': []}
+
+    def lauf(cmd, eingabe=None):
+        st['cmds'].append(' '.join(cmd))
+        if cmd == ['crontab', '-l']:
+            return (0, st['ct']) if st['ct'] is not None else (1, 'no crontab for root')
+        if cmd[0] == 'crontab':
+            st['ct'] = open(cmd[1]).read()
+            st['um'] = uu[0]
+            return 0, ''
+        return 0, ''
+    uu = [time.mktime(d(2026, 11, 29, 10, 6, 52).timetuple())]
+
+    def schlaf(x):
+        uu[0] += x
+    zs = [{'version': VERSION, 'betrieb': 'leselauf', 'leselauf': {'quelle': 'journal', 'gleich': 0}}]
+
+    def zust():
+        if st['ct'] is not None and crontab_jobs(st['ct']) == 0 and uu[0] > st.get('um', 1e18) + 70:
+            return {'version': VERSION, 'betrieb': 'fuehrt', 'grund': 'x', 'leselauf': {'quelle': 'motor', 'gleich': 4}, 'fuehrt': {'gestartet_seit_start': 4}}
+        return zs[0]
+    di = os.path.join(tmp, 'dropin', 'fuehrt.conf')
+    import io
+    import contextlib
+    b1 = io.StringIO()
+    with contextlib.redirect_stdout(b1):
+        r1 = uebernehmen(hu, 'e2912b', lauf=lauf, uhr=lambda: uu[0], schlaf=schlaf, dropin=di, zustand=zust)
+    sek = int(st.get('um', 0) % 60)
+    ck(r1 == 0 and 'UEBERNEHMEN OK' in b1.getvalue() and open(os.path.join(hu, 'motor/crontab_vor_e2912b.txt')).read() == CRONTAB_TEST
+       and open(os.path.join(hu, 'motor/takte.txt')).read() == CRONTAB_TEST and open(di).read() == DROPIN_TEXT and crontab_jobs(st['ct']) == 0
+       and 5 <= sek <= 40 and st['cmds'].index('systemctl restart motor') < st['cmds'].index('crontab %s' % os.path.join(hu, 'motor/crontab_leer.txt')),
+       'uebernehmen: gesichert, Takt-Liste = Crontab, Drop-in, Neustart vor dem Leeren, geleert in Sekunde %d, Motor fuehrt' % sek)
+    b2 = io.StringIO()
+    with contextlib.redirect_stdout(b2):
+        r2 = uebernehmen(hu, 'e2912b', lauf=lauf, uhr=lambda: uu[0], schlaf=schlaf, dropin=di, zustand=zust)
+    ck(r2 == 0 and 'nur pruefen' in b2.getvalue() and open(os.path.join(hu, 'motor/crontab_vor_e2912b.txt')).read() == CRONTAB_TEST,
+       'uebernehmen zweimal: nur pruefen, die Sicherung bleibt die echte Crontab')
+    st['ct'] = CRONTAB_TEST.replace('*/5 * * * * /root', '*/10 * * * * /root')
+    b3 = io.StringIO()
+    with contextlib.redirect_stdout(b3):
+        r3 = uebernehmen(hu, 'e2912b', lauf=lauf, uhr=lambda: uu[0], schlaf=schlaf, dropin=di, zustand=zust)
+    ck(r3 == 1 and 'anderem Inhalt' in b3.getvalue(), 'uebernehmen: Sicherung mit anderem Inhalt wird nie ueberschrieben')
+    json.dump({'port': 0, 'betrieb': 'leselauf'}, open(os.path.join(hu, 'motor/motor.json'), 'w'))
+    b4 = io.StringIO()
+    with contextlib.redirect_stdout(b4):
+        r4 = uebernehmen(hu, 'e2912b', lauf=lauf, uhr=lambda: uu[0], schlaf=schlaf, dropin=di, zustand=zust)
+    ck(r4 == 1 and 'nicht "betrieb": "fuehrt"' in b4.getvalue(), 'uebernehmen ohne fuehrt in motor.json: verweigert')
+    json.dump({'port': 0, 'betrieb': 'fuehrt'}, open(os.path.join(hu, 'motor/motor.json'), 'w'))
+    st['ct'] = CRONTAB_TEST
+    hz = os.path.join(tmp, 'hz')
+    os.makedirs(os.path.join(hz, 'motor'))
+    json.dump({'port': 0, 'betrieb': 'fuehrt'}, open(os.path.join(hz, 'motor/motor.json'), 'w'))
+    b5 = io.StringIO()
+    with contextlib.redirect_stdout(b5):
+        r5 = uebernehmen(hz, 'e2912b', lauf=lauf, uhr=lambda: uu[0], schlaf=schlaf, dropin=os.path.join(tmp, 'd5.conf'), zustand=lambda: zs[0], warte_s=20)
+    ck(r5 == 1 and 'fuehrt nicht nach 20 s' in b5.getvalue(), 'uebernehmen: Motor fuehrt nicht -> FEHL (der Rueckbau von ein stellt die Crontab her)')
+    ck(os.path.isfile(os.path.join(hz, 'motor/lauf', LEER_MARKE)) and abs(float(open(os.path.join(hz, 'motor/lauf', LEER_MARKE)).read()) - st['um']) < 1,
+       'uebernehmen: Marke mit dem Augenblick des Leerens')
+    selbsttest_wechsel(ck, tmp, d, P)
+
+
+def selbsttest_wechsel(ck, tmp, d, P):
+    """17b (Zweitpruefer e2912b): Wechsel cron -> Motor ohne Doppelstart, Zeitumstellung wie vixie-cron, gescheiterter Start, Zaehler seit Start."""
+    def neu(name, ct, uhr, starter, takte=CRONTAB_TEST):
+        h = os.path.join(tmp, name)
+        os.makedirs(os.path.join(h, 'motor/lauf'))
+        json.dump({'port': 0, 'bind': '127.0.0.1', 'betrieb': 'fuehrt'}, open(os.path.join(h, 'motor/motor.json'), 'w'))
+        open(os.path.join(h, 'motor/takte.txt'), 'w').write(takte)
+        return h, Motor(h, crontab=lambda: ct[0], journal=lambda s_, b=None: [], syslog=lambda s_: None, uhr=lambda: uhr[0], port=0, bind='127.0.0.1',
+                        starter=starter)
+    # (a) mit Marke: geleert 10:06:05, Runde 10:06:06 -> 10:06 gehoert cron, 10:07 startet der Motor
+    g = []
+    ct, u = [CRONTAB_TEST], [time.mktime(d(2026, 11, 29, 10, 5, 2).timetuple())]
+    h, m = neu('hw1', ct, u, lambda t, hm: g.append((u[0], t['kurz'])) or P(t))
+    m.runde()
+    t6 = time.mktime(d(2026, 11, 29, 10, 6).timetuple())
+    ct[0] = '# leer\n'
+    open(os.path.join(h, 'motor/lauf', LEER_MARKE), 'w').write('%.3f\n' % (t6 + 5))
+    u[0] = t6 + 6
+    m.runde()
+    n6 = len(g)
+    u[0] = t6 + 62
+    m.runde()
+    ck(n6 == 0 and len(g) > 0 and all(x[0] >= t6 + 62 for x in g) and m.fuehrt_ab == t6 + 5,
+       'Wechsel mit Marke: die Minute des Leerens startet der Motor nicht (cron hatte sie), die naechste schon (%d, %d)' % (n6, len(g)))
+    # (b) ohne Marke, Runde 75 s spaet: weder 10:06 noch 10:07 doppelt
+    g2 = []
+    ct2, u2 = [CRONTAB_TEST], [time.mktime(d(2026, 11, 29, 10, 5, 2).timetuple())]
+    h2, m2 = neu('hw2', ct2, u2, lambda t, hm: g2.append(t['kurz']) or P(t))
+    m2.runde()
+    ct2[0] = ''
+    u2[0] = t6 + 60 + 15          # 10:07:15, die Runde von 10:06:02 fiel aus
+    m2.runde()
+    ck(not g2 and m2.betrieb == 'fuehrt' and m2.fuehrt_ab == u2[0], 'Wechsel ohne Marke, Runde spaet: 10:06 und 10:07 startet der Motor nicht (gehoeren cron)')
+    u2[0] = t6 + 120 + 2
+    m2.runde()
+    ck(g2 and 'takt --abweichung' in g2, '... 10:08 startet der Motor (%s)' % sorted(set(g2)))
+    # (c) Zeitumstellung: feste Takte einmal je Wanduhr-Minute, uebersprungene im Fruehjahr sofort; * folgt der echten Zeit
+    def dst(name, a, b):
+        gs = []
+        tk = '40 2 * * * /bin/fest\n*/30 * * * * /bin/stern\n'
+        ct3, u3 = [''], [a]
+        h3, m3 = neu(name, ct3, u3, lambda t, hm: gs.append((time.strftime('%H:%M %Z', time.localtime(u3[0])), t['kurz'])) or P(t), takte=tk)
+        for p_ in m3.prozesse.values():
+            pass
+        m3.runde()
+        while u3[0] < b:
+            u3[0] += 60
+            for ps in m3.prozesse.values():
+                for p_, _t in ps:
+                    p_.rc = 0
+            m3.runde()
+        return gs
+    alt_tz = os.environ.get('TZ')
+    os.environ['TZ'] = 'Europe/Berlin'
+    time.tzset()
+    try:
+        fr = dst('hd1', time.mktime((2027, 3, 28, 1, 0, 2, 0, 0, -1)), time.mktime((2027, 3, 28, 4, 1, 2, 0, 0, -1)))
+        he = dst('hd2', time.mktime((2027, 10, 31, 1, 0, 2, 0, 0, -1)), time.mktime((2027, 10, 31, 4, 1, 2, 0, 0, -1)))
+    finally:
+        if alt_tz is None:
+            del os.environ['TZ']
+        else:
+            os.environ['TZ'] = alt_tz
+        time.tzset()
+    ffest = [x for x in fr if x[1] == '/bin/fest']
+    hfest = [x for x in he if x[1] == '/bin/fest']
+    hstern = [x for x in he if x[1] == '/bin/stern']
+    ck(len(ffest) == 1 and ffest[0][0].startswith('03:00') and len(hfest) == 1 and len(hstern) == 8,
+       'Zeitumstellung: fest 02:40 im Fruehjahr einmal um 03:00 %s, im Herbst einmal %s; */30 im Herbst nach echter Zeit 8 Starts (%d)' % (ffest, hfest, len(hstern)))
+    # (d) gescheiterter Start -> WARNUNG; Zaehler seit Start statt Tageszahl
+    u4 = [time.mktime(d(2026, 11, 29, 10, 6, 30).timetuple())]
+    h4, m4 = neu('hsf', [''], u4, lambda t, hm: (_ for _ in ()).throw(OSError('kein sh')))
+    m4.zaehl['20261129'] = {'gleich': 2500, 'fehlt': 0, 'extra': 0, 'ohne_beleg': 0, 'je_takt': {}, 'abweichungen': []}
+    m4.runde()
+    z4 = m4.zustand()
+    ck(z4['status'] == 'OK' and z4['leselauf']['gleich'] == 2500 and z4['fuehrt']['gestartet_seit_start'] == 0,
+       'nach Neustart: Tageszahl aus der Datei, gestartet seit Start 0 (das prueft die Abnahme)')
+    u4[0] = time.mktime(d(2026, 11, 29, 10, 7, 2).timetuple())
+    m4.runde()
+    z4 = m4.zustand()
+    ck(z4['status'] == 'WARNUNG' and 'gescheitert' in z4['grund'] and z4['fuehrt']['gescheitert_heute'] == 2, 'Start scheitert -> WARNUNG (%s)' % z4['grund'])
+
+
+class _AnlageAttrappe:   # SCHREIBWEG_V1: basis.anlage fuer den Selbsttest
+    def __init__(s, o):
+        s.o = o
+        s.K = {'stellwege': {'hausakku': {'test': ['eigen', 'evcc'], 'adapter': 'hausakku'}, 'ladeziel': {'test': ['eigen'], 'adapter': 'hausakku'},
+                             'd2': {'test': ['eigen'], 'adapter': 'd2'},
+                             'auto': {'test': []}, 'sg_ready': {'test': []}, 'heizkurve': {'test': []}, 'heizkurve_ng': {}}}
+        s.N, s.steller, s.geladen = {}, {'hausakku': 'eigen', 'ladeziel': 'eigen', 'd2': 'eigen', 'auto': 'evcc', 'sg_ready': 'eigen',
+                                          'heizkurve': 'eigen', 'heizkurve_ng': 'niemand'}, 0
+
+    def ordner(s):
+        return s.o
+
+    def neu_laden(s):
+        s.geladen += 1
+
+    def katalog(s):
+        return s.K
+
+    def nicht_scharf(s):
+        if s.N is None:
+            raise ValueError('anlage: nicht_scharf kaputt')
+        return dict(s.N)
+
+    def stellweg(s, n):
+        return {'name': n, 'platz': n, 'steller': s.steller[n], 'normal': {'wort': 'frei', 'zusatz': {}}, 'schutz': []}
+
+    E = {'d2.modus': 'select.d2_modus', 'd2.last_w': 'number.d2_abgabe', 'd2.ladegrenze': 'number.d2_ladegrenze'}   # SELBSTTEST_GERAETE_V1
+
+    def ent(s, rolle):
+        return s.E[rolle]
+
+
+class _TreiberAttrappe:   # SCHREIBWEG_V1: basis.treiber.stellweg_holen fuer den Selbsttest
+    @staticmethod
+    def stellweg_holen(name, gereicht=None, anlage_mod=None):
+        return anlage_mod.stellweg(name), 'Steller'
+
+
+def selbsttest_schreibweg(ck, tmp):
+    """18 SCHREIBWEG_V1 -- drei POST-Pfade mit Schluessel (zur Laufzeit erzeugt), Not-Aus, scharf je Stellweg, Absturz-Regel, Zustand schutz"""
+    import http.client
+    import secrets
+    hs = os.path.join(tmp, 'hs_schutz')
+    ort = os.path.join(hs, 'motor')
+    os.makedirs(ort)
+    json.dump({'port': 0, 'bind': '127.0.0.1'}, open(os.path.join(ort, 'motor.json'), 'w'))
+    A = _AnlageAttrappe(os.path.join(hs, 'anlage'))
+    m = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+              basis=(A, _TreiberAttrappe))
+    port = m.http_start()
+    antworten = []
+
+    def post(pfad, body=None, kopf=None, roh=None, ohne_cl=False):
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+        b = roh if roh is not None else json.dumps(body if body is not None else {}).encode()
+        c.putrequest('POST', pfad)
+        if kopf is not None:
+            c.putheader(SCHLUESSEL_KOPF, kopf)
+        if not ohne_cl:
+            c.putheader('Content-Length', str(len(b)))
+        c.endheaders()
+        try:
+            if not ohne_cl:
+                c.send(b)
+            r = c.getresponse()
+            txt = r.read().decode('utf-8')
+            antworten.append(txt)
+            return r.status, json.loads(txt)
+        finally:
+            c.close()
+    sp = os.path.join(ort, SCHLUESSEL_DATEI)
+    S = secrets.token_hex(32)
+    st, a_ = post('/api/v1/not_aus', {'von': 'Nutzer'}, kopf=S)
+    ck(st == 503 and a_.get('fehler') == 'kein Schluessel am Motor', 'POST ohne Schluessel-Datei -> 503 (%s)' % st)
+    with open(sp, 'w') as f:
+        f.write('kurz\n')
+    ck(post('/api/v1/not_aus', {'von': 'Nutzer'}, kopf='kurz')[0] == 503, 'Schluessel-Datei in falscher Form -> 503')
+    with open(sp, 'w') as f:
+        f.write(S + '\n')
+    os.chmod(sp, 0o600)
+    st, a_ = post('/api/v1/not_aus', {'von': 'Nutzer'}, kopf=secrets.token_hex(32))
+    ck(st == 401 and a_ == {'fehler': 'Schluessel falsch'}, 'falscher Schluessel -> 401, sagt nicht was falsch ist')
+    ck(post('/api/v1/not_aus', {'von': 'Nutzer'})[0] == 401, 'ohne Kopf -> 401')
+    ck(post('/api/v1/not_aus', {'von': 'Nutzer'}, kopf=S[:63])[0] == 401 and post('/api/v1/not_aus', {'von': 'Nutzer'}, kopf=S + 'x')[0] == 401
+       and post('/api/v1/not_aus', {'von': 'Nutzer'}, kopf=S.upper())[0] == 401, 'Kopf zu kurz / zu lang / anders geschrieben -> 401')
+    ck(post('/api/v1/nix', {'von': 'x'}, kopf=S)[0] == 404 and post('/api/v1/zustand', {'von': 'x'}, kopf=S)[0] == 404
+       and post('/api/v1/not_aus?x=1', {'von': 'x'}, kopf=S)[0] == 404, 'andere POST-Pfade (auch mit Anfrage) -> 404')
+    st, a_ = post('/api/v1/not_aus', roh=b'{"von": "' + b'x' * 5000 + b'"}', kopf=S)
+    ck(st == 413, 'Body ueber 4096 Byte -> 413 (%s)' % st)
+    ck(post('/api/v1/not_aus', roh=b'', kopf=S, ohne_cl=True)[0] == 411, 'ohne Content-Length -> 411')
+    ck(post('/api/v1/not_aus', roh=b'[1]', kopf=S)[0] == 400 and post('/api/v1/not_aus', roh=b'{kaputt', kopf=S)[0] == 400,
+       'Body kein JSON-Objekt -> 400')
+    ck(post('/api/v1/not_aus', {'von': ''}, kopf=S)[0] == 400 and post('/api/v1/not_aus', {'von': 'x' * 61}, kopf=S)[0] == 400
+       and post('/api/v1/not_aus', {}, kopf=S)[0] == 400, 'von leer / ueber 60 Zeichen / fehlt -> 400')
+    ck(not os.path.exists(os.path.join(ort, NOT_AUS_DATEI)), 'bis hier keine Not-Aus-Datei')
+    H = m.server.RequestHandlerClass
+    alt_lan = H._lan
+    H._lan = lambda self_: False
+    try:
+        ck(post('/api/v1/not_aus', {'von': 'x'}, kopf=S)[0] == 403, 'POST nicht aus dem LAN -> 403')
+    finally:
+        H._lan = alt_lan
+    # Not-Aus an / aus, idempotent
+    st, a_ = post('/api/v1/not_aus', {'von': 'Nutzer'}, kopf=S)
+    na = json.load(open(os.path.join(ort, NOT_AUS_DATEI)))
+    ck(st == 200 and a_['ok'] is True and a_['not_aus']['von'] == 'Nutzer' and na['fassung'] == NOT_AUS_FASSUNG and na['von'] == 'Nutzer'
+       and schutz_hhmm(na['seit']) and (os.stat(os.path.join(ort, NOT_AUS_DATEI)).st_mode & 0o777) == 0o644, 'Not-Aus an: Datei NOT_AUS_V1, 644, Antwort ok')
+    seit = na['seit']
+    time.sleep(1.1)
+    st, a_ = post('/api/v1/not_aus', {'von': 'Jemand'}, kopf=S)
+    ck(st == 200 and json.load(open(os.path.join(ort, NOT_AUS_DATEI)))['seit'] == seit and a_['not_aus']['von'] == 'Nutzer', 'Not-Aus zweimal: seit und von bleiben')
+    z = m.zustand()
+    ck(z['schutz']['not_aus']['seit'] == seit and z['status'] == z['status'] and 'schutz' in z, 'Zustand schutz.not_aus')
+    st, a_ = post('/api/v1/not_aus_aufheben', {'von': 'Admin'}, kopf=S)
+    ck(st == 200 and a_['not_aus'] is None and not os.path.exists(os.path.join(ort, NOT_AUS_DATEI)), 'Not-Aus aufheben: Datei weg')
+    ck(post('/api/v1/not_aus_aufheben', {'von': 'Admin'}, kopf=S)[0] == 200, 'aufheben zweimal: 200')
+    with open(os.path.join(ort, NOT_AUS_DATEI), 'w') as f:
+        f.write('{kaputt')
+    ck(m.schutz()['not_aus'] == {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar'}, 'kaputte Not-Aus-Datei: aktiv, unlesbar')
+    st, a_ = post('/api/v1/not_aus', {'von': 'Nutzer'}, kopf=S)
+    ck(st == 200 and a_['not_aus']['seit'] is not None, 'Not-Aus ueber eine kaputte Datei: neu geschrieben')
+    post('/api/v1/not_aus_aufheben', {'von': 'Admin'}, kopf=S)
+    # scharf aus / an
+    scp = os.path.join(ort, SCHARF_DATEI)
+    ck(post('/api/v1/scharf', {'stellweg': 'sg_ready', 'scharf': False, 'von': 'A'}, kopf=S)[0] == 400
+       and post('/api/v1/scharf', {'stellweg': 'gibt_es', 'scharf': False, 'von': 'A'}, kopf=S)[0] == 400
+       and post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': 'nein', 'von': 'A'}, kopf=S)[0] == 400, 'Stellweg ohne Test / unbekannt / scharf kein bool -> 400')
+    st, a_ = post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': False, 'von': 'Admin'}, kopf=S)
+    sd = json.load(open(scp))
+    ck(st == 200 and sd['fassung'] == SCHARF_FASSUNG and sd['stellwege']['hausakku']['scharf'] is False and sd['stellwege']['hausakku']['von'] == 'Admin'
+       and list(sd['stellwege']) == ['hausakku'], 'scharf aus geht immer (ohne Test): Eintrag in scharf.json')
+    s1 = sd['stellwege']['hausakku']['seit']
+    time.sleep(1.1)
+    post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': False, 'von': 'Anderer'}, kopf=S)
+    ck(json.load(open(scp))['stellwege']['hausakku']['seit'] == s1, 'aus zweimal: seit bleibt')
+    st, a_ = post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': True, 'von': 'Admin'}, kopf=S)
+    ck(st == 409 and a_['ok'] is False and 'Hausakku' in a_['grund'] and 'Test' in a_['grund'] and 'hausakku' in json.load(open(scp))['stellwege'],
+       'an ohne Test -> 409 mit Klartext, Eintrag bleibt (%s)' % a_.get('grund'))
+    tdir = os.path.join(hs, 'einrichtung', 'stellweg_test')
+    os.makedirs(tdir)
+    tp = os.path.join(tdir, '20261201_100000_hausakku_bericht.json')
+
+    def test_datei(alter_s, **k):
+        B = dict({'fassung': TEST_FASSUNG, 'stellweg': 'hausakku', 'steller': 'eigen', 'ergebnis': 'bestanden', 'geprueft_am': '2026-12-01T10:00:00+01:00'}, **k)
+        json.dump(B, open(tp, 'w'))
+        os.utime(tp, (time.time() - alter_s, time.time() - alter_s))
+    for text, alter, k in (('31 Tage alt', 31 * 86400, {}), ('steller anders (evcc)', 60, {'steller': 'evcc'}), ('ergebnis OK statt bestanden', 60, {'ergebnis': 'OK'}),
+                           ('fremde Fassung', 60, {'fassung': 'STELLWEG_TEST_V0'}), ('anderer Stellweg', 60, {'stellweg': 'd2'}), ('mtime 10 min in der Zukunft', -600, {})):
+        test_datei(alter, **k)
+        ck(post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': True, 'von': 'Admin'}, kopf=S)[0] == 409, 'an mit Test %s -> 409' % text)
+    test_datei(29 * 86400)
+    zs = m.zustand()['schutz']['stellwege']['hausakku']
+    ck(zs['scharf'] is False and zs['an_moeglich'] is True and zs['an_grund'] == '' and zs['test']['bestanden_am'] == '2026-12-01T10:00:00+01:00' and zs['test']['gilt_bis'],
+       'Zustand: aus, an moeglich, Test 29 Tage alt gilt')
+    A.N = {'hausakku': 'zweiter Schreiber'}
+    st, a_ = post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': True, 'von': 'Admin'}, kopf=S)
+    ck(st == 409 and 'zweiter Schreiber' in a_['grund'], 'an, aber nicht_scharf im Standort -> 409 (%s)' % a_.get('grund'))
+    A.N = None
+    ck(post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': True, 'von': 'Admin'}, kopf=S)[0] == 409, 'an, nicht_scharf unlesbar -> 409')
+    A.N = {}
+    st, a_ = post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': True, 'von': 'Admin'}, kopf=S)
+    ck(st == 200 and json.load(open(scp))['stellwege'] == {}, 'an mit Test (29 Tage): Eintrag weg (%s)' % a_)
+    ck(post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': True, 'von': 'Admin'}, kopf=S)[0] == 200, 'an zweimal: 200')
+    A.steller['hausakku'] = 'evcc'
+    post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': False, 'von': 'Admin'}, kopf=S)
+    ck(post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': True, 'von': 'Admin'}, kopf=S)[0] == 409, 'heutiger Steller evcc, Test fuer eigen -> 409')
+    A.steller['hausakku'] = 'eigen'
+    with open(scp, 'w') as f:
+        f.write('{kaputt')
+    zk = m.schutz()['stellwege']
+    ck(all(zk[n]['scharf'] is False and zk[n]['grund'] == 'scharf-Datei unlesbar' for n in ('hausakku', 'ladeziel', 'd2')), 'kaputte scharf-Datei: alle aus im Zustand')
+    st, a_ = post('/api/v1/scharf', {'stellweg': 'ladeziel', 'scharf': True, 'von': 'Admin'}, kopf=S)
+    sd = json.load(open(scp))['stellwege']
+    ck(st == 409 and sorted(sd) == ['d2', 'hausakku', 'ladeziel'] and all(e['scharf'] is False for e in sd.values()),
+       'an ueber eine kaputte Datei (ladeziel ohne Test): neu geschrieben, alle aus, 409')
+    st, a_ = post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': True, 'von': 'Admin'}, kopf=S)
+    sd = json.load(open(scp))['stellwege']
+    ck(st == 200 and sorted(sd) == ['d2', 'ladeziel'], 'danach hausakku an (Test da): die anderen bleiben aus')
+    os.remove(scp)
+    # Zustand schutz: Form, Kanal, nicht_im_not_aus
+    os.makedirs(os.path.join(hs, 'treiber', 'hausakku'))
+    json.dump({'status': 'OK: x', 'stand': '2026-12-01T10:01:00+01:00', 'betrieb': 'scharf'}, open(os.path.join(hs, 'treiber', 'hausakku', 'kanal.json'), 'w'))
+    os.makedirs(os.path.join(hs, 'verteiler'))
+    json.dump({'stellwege': {'hausakku': {}, 'sg_ready': {}, 'heizkurve': {}, 'd2': {}}}, open(os.path.join(hs, 'verteiler', 'absicht.json'), 'w'))
+    zs = m.zustand()['schutz']
+    ck(set(zs) == {'not_aus', 'schluessel', 'stellwege', 'nicht_im_not_aus', 'selbsttest'} and zs['schluessel'] is True and list(zs['stellwege']) == ['hausakku', 'ladeziel', 'd2']
+       and set(zs['stellwege']['d2']) == {'scharf', 'seit', 'von', 'grund', 'kanal', 'test', 'an_moeglich', 'an_grund', 'marker', 'freigabe', 'sperre_wirkt'}
+       and zs['stellwege']['hausakku']['kanal'] == {'status': 'OK: x', 'stand': '2026-12-01T10:01:00+01:00', 'betrieb': 'scharf'}
+       and zs['stellwege']['ladeziel']['kanal'] == {'status': None, 'stand': None, 'betrieb': None} and zs['nicht_im_not_aus'] == ['sg_ready', 'heizkurve'],
+       'Zustand schutz: Form, Kanal, nicht_im_not_aus aus Katalog und Absicht (%s)' % zs.get('nicht_im_not_aus'))
+    zw = {n_: (z_['marker'], z_['freigabe'], z_['sperre_wirkt']) for n_, z_ in zs['stellwege'].items()}
+    ck(zw == {'hausakku': (False, False, False), 'ladeziel': (False, True, False), 'd2': (False, False, False)},
+       'Zustand: ohne Marker -- sperre_wirkt false; Ladeziel ohne eigene Freigabe (%s)' % zw)
+    for p_ in ('treiber/hausakku/SCHARF_OK', 'byd_manager/SCHARF_OK', 'ecoflow_ost_manager/SCHARF_OK'):
+        os.makedirs(os.path.dirname(os.path.join(hs, p_)), exist_ok=True)
+        open(os.path.join(hs, p_), 'w').close()
+    zw = {n_: (z_['marker'], z_['freigabe'], z_['sperre_wirkt']) for n_, z_ in m.schutz()['stellwege'].items()}
+    ck(zw == {'hausakku': (True, True, True), 'ladeziel': (False, True, False), 'd2': (False, True, False)},
+       'Zustand: Hausakku mit Marker wirkt; Balkonakku mit Freigabe, ohne Marker wirkt nicht (%s)' % zw)
+    os.symlink(os.path.join(ort, 'gibt_es_nicht.json'), os.path.join(ort, NOT_AUS_DATEI))
+    ck(m.schutz()['not_aus'] == {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar'}, 'Not-Aus-Datei toter Symlink: aktiv, unlesbar')
+    os.remove(os.path.join(ort, NOT_AUS_DATEI))
+    os.symlink(os.path.join(ort, 'gibt_es_nicht.json'), os.path.join(ort, SCHARF_DATEI))
+    ck(scharf_lesen(ort) is None, 'scharf-Datei toter Symlink: alle aus')
+    os.remove(os.path.join(ort, SCHARF_DATEI))
+    os.remove(os.path.join(hs, 'verteiler', 'absicht.json'))
+    nn = m.schutz()['nicht_im_not_aus']
+    ck(nn == ['auto', 'sg_ready', 'heizkurve'], 'ohne Absicht: die Stellwege ohne Test mit einem Steller hier (%s)' % nn)
+    # ohne basis: leere Liste, Fehler im Zustand, kein Absturz
+    m2 = Motor(os.path.join(tmp, 'hs_ohne'), crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1')
+    z2 = m2.zustand()
+    ck(z2['schutz']['stellwege'] == {} and 'basis' in z2['schutz']['fehler'] and z2['schutz']['nicht_im_not_aus'] == list(NICHT_IM_NOT_AUS_FEST)
+       and z2['status'] in ('OK', 'FEHLER') and sum(1 for f_ in m2.fehler if 'basis' in f_['text']) == 1, 'ohne basis: leere Liste, schutz.fehler, ein Eintrag in fehler')
+    m2.zustand()
+    ck(sum(1 for f_ in m2.fehler if 'basis' in f_['text']) == 1, 'ohne basis: der Fehler steht nur einmal in fehler')
+    # Absturz-Regel und Rueckweg (c)
+    m.server.shutdown()
+    post_alt = json.dumps({'fassung': SCHARF_FASSUNG, 'stellwege': {'d2': {'scharf': False, 'seit': '2026-12-01T09:00:00+01:00', 'von': 'Admin', 'grund': 'von Hand aus'}}})
+    with open(scp, 'w') as f:
+        f.write(post_alt)
+    zp = os.path.join(ort, 'lauf', 'zustand.json')
+    os.makedirs(os.path.dirname(zp), exist_ok=True)
+    json.dump({'pid': 999999999, 'laeuft': False}, open(zp, 'w'))
+    m3 = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1', basis=(A, _TreiberAttrappe))
+    m3.start_pruefen()
+    ck(m3.neustart['grund'] == 'nach Stopp' and open(scp).read() == post_alt, 'sauberer Stopp und Start: scharf.json unveraendert')
+    json.dump({'pid': 999999999, 'laeuft': True}, open(zp, 'w'))
+    m4 = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1', basis=(A, _TreiberAttrappe))
+    m4.start_pruefen()
+    sd = json.load(open(scp))['stellwege']
+    ck(m4.neustart['grund'] == 'nach Absturz' and sorted(sd) == ['d2', 'hausakku', 'ladeziel'] and sd['hausakku']['grund'].startswith('Motor nach Absturz neu gestartet (')
+       and sd['hausakku']['von'] == 'Motor' and sd['ladeziel']['grund'] == sd['hausakku']['grund'] and sd['d2']['grund'] == 'von Hand aus',
+       'Absturz: scharfe Stellwege aus mit Grund Motor nach Absturz, ein von Hand ausgeschalteter bleibt wie er ist')
+    m4.herzschlag = m4.uhr()
+    m4.crontab['md5'] = 'x'
+    z4 = m4.zustand()
+    ck(z4['status'] == 'WARNUNG' and z4['grund'].startswith('Motor nach Absturz neu gestartet (') and 'Hausakku, Ladeziel' in z4['grund'],
+       'Absturz: WARNUNG mit diesem Grund (%s)' % z4['grund'])
+    m4.neustart['t'] -= 3700
+    ck(m4.zustand()['status'] != 'WARNUNG' or 'Absturz' not in m4.zustand()['grund'], 'nach 1 h keine Absturz-WARNUNG mehr')
+    port4 = m4.http_start()
+    port = port4
+    ck(m4.zustand()['schutz']['stellwege']['ladeziel']['an_moeglich'] is True, 'Zustand: ladeziel nach dem Absturz an moeglich (ohne Test, Rueckweg c)')
+    st, a_ = post('/api/v1/scharf', {'stellweg': 'ladeziel', 'scharf': True, 'von': 'Admin'}, kopf=S)
+    ck(st == 200 and 'ladeziel' not in json.load(open(scp))['stellwege'], 'Rueckweg (c): ladeziel ohne Test wieder an')
+    st, a_ = post('/api/v1/scharf', {'stellweg': 'd2', 'scharf': True, 'von': 'Admin'}, kopf=S)
+    ck(st == 409, 'd2 (von Hand aus, ohne Test) bleibt aus -> 409')
+    A.N = {'ladeziel': 'x'}
+    post('/api/v1/scharf', {'stellweg': 'ladeziel', 'scharf': False, 'von': 'Admin'}, kopf=S)
+    m4.server.shutdown()
+    json.dump({'pid': 999999999, 'laeuft': True}, open(zp, 'w'))
+    with open(scp, 'w') as f:
+        f.write(json.dumps({'fassung': SCHARF_FASSUNG, 'stellwege': {'hausakku': {'scharf': False, 'seit': '2026-12-01T09:00:00+01:00', 'von': 'Motor',
+                                                                                  'grund': 'Motor nach Absturz neu gestartet (09:00)'}}}))
+    m5 = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1', basis=(A, _TreiberAttrappe))
+    m5.start_pruefen()
+    port = m5.http_start()
+    ck(post('/api/v1/scharf', {'stellweg': 'ladeziel', 'scharf': True, 'von': 'Admin'}, kopf=S)[0] == 409, 'Rueckweg (c) nur ohne nicht_scharf (ladeziel steht darin) -> 409')
+    A.N = {}
+    m5.server.shutdown()
+    # nie der Schluessel
+    ev = open(os.path.join(ort, 'lauf', 'ereignisse.log'), encoding='utf-8').read()
+    alles = ev + ''.join(antworten) + json.dumps(m5.zustand()) + open(zp).read()
+    ck(S not in alles and S[:16] not in alles and 'SCHUTZ: not_aus an (von Nutzer)' in ev and 'SCHUTZ: scharf hausakku aus (von Admin)' in ev
+       and 'SCHUTZ: scharf ladeziel an (von Admin)' in ev and 'SCHUTZ: not_aus aus (von Admin)' in ev,
+       'ereignisse.log: je Aenderung eine Zeile SCHUTZ; der Schluessel steht nie in Log, Antwort oder Zustand')
+    ck(not [f_ for f_ in os.listdir(ort) if f_.endswith('.neu')], 'keine Reste vom atomaren Schreiben')
+
+
+def staende_lernen(home, m=None):   # SELBSTTEST_GERAETE_V1
+    """--staende-lernen: misst je Stellweg mit Test (wie der Selbsttest) und schreibt die Werte nach ~/motor/staende.json; nicht Gemessenes bleibt,
+    wie es war. Letzte Zeile 'STAENDE OK (n von m gelernt)' rc 0, wenn nichts an einem Lesefehler scheiterte (NICHT EINGERICHTET zaehlt nicht),
+    sonst 'STAENDE FEHL ...' rc 1."""
+    m = m or Motor(home, laut=True)
+    ST = m._st_mod()
+    erg = m.selbsttest_geraete(lernen=True)
+    if erg.get('fehler'):
+        print('STAENDE FEHL %s' % erg['fehler'])
+        return 1
+    g = ST.lesen(m.ort) or {}
+    n_ok, schlecht = 0, []
+    for n, e in sorted(erg['stellwege'].items()):
+        if e['status'] == 'GEMESSEN':
+            g[n] = dict(e['merkmale'])
+            n_ok += 1
+            print('LERNEN %s: %s' % (n, ' . '.join('%s=%s' % (k, v) for k, v in sorted(e['merkmale'].items()))))
+        else:
+            print('LERNEN %s: %s (%s)' % (n, e['status'], e['grund']))
+            if e['status'] != 'NICHT EINGERICHTET' and 'nicht gebaut' not in e['grund']:
+                schlecht.append(n)
+    os.makedirs(m.ort, exist_ok=True)
+    ST.schreiben(m.ort, g, jetzt_iso(m.uhr()))
+    if schlecht:
+        print('STAENDE FEHL (%d von %d gelernt; nicht lesbar: %s)' % (n_ok, len(erg['stellwege']), ', '.join(schlecht)))
+        return 1
+    print('STAENDE OK (%d von %d gelernt)' % (n_ok, len(erg['stellwege'])))
+    return 0
+
+
+def gen24_felder(home, pfad, m=None):   # SELBSTTEST_GERAETE_V1: zum Messen des Firmware-Felds (lesend, unter ~/gen24.lock)
+    m = m or Motor(home)
+    ST = m._st_mod()
+    if m._basis_holen() is None and m.st_gen24 is None:
+        print('GEN24-FELDER FEHL %s' % m.basis_fehler)
+        return 1
+    try:
+        j = (m.st_gen24 or m._st_gen24_live)(pfad)
+    except Exception as e:
+        print('GEN24-FELDER FEHL %s: %s' % (type(e).__name__, str(e)[:160]))
+        return 1
+    k = ST.kandidaten(j)
+    for p, v in k:
+        print('FELD %s = %s' % (p, str(v)[:80]))
+    print('GEN24-FELDER %d Kandidaten in %s (eintragen: motor.json "gen24_version": {"pfad": "%s", "feld": "<FELD>"})' % (len(k), pfad, pfad))
+    return 0
+
+
+class _HaAttrappe:   # SELBSTTEST_GERAETE_V1: HA-Leser fuer den Selbsttest
+    def __init__(s):
+        s.tot, s.version, s.platform, s.einheit, s.optionen, s.zst = False, '1.2.3', 'ecoflow_cloud', 'W', ['Prioritize power storage', 'Prioritize power supply', 'X'], 'an'
+        s.fehlt, s.reg_weg, s.man_weg = set(), False, False   # Nachbesserung: Lesefehler einzeln (Entity fehlt, Registry/Manifest nicht gefunden)
+
+    def _t(s):
+        if s.tot:
+            raise OSError('HA antwortet nicht')
+
+    def zustand(s, eid):
+        s._t()
+        if eid in s.fehlt:
+            return None
+        if eid == 'select.d2_modus':
+            return {'state': s.zst, 'attributes': {'options': list(s.optionen)} if s.optionen is not None else {}}
+        return {'state': '800', 'attributes': {'unit_of_measurement': s.einheit if eid == 'number.d2_abgabe' else '%'}}
+
+    def registry(s, eid):
+        s._t()
+        return None if s.reg_weg else {'platform': s.platform, 'entity_id': eid}
+
+    def manifest(s, d):
+        s._t()
+        return None if s.man_weg else {'domain': d, 'version': s.version}
+
+    def zu(s):
+        pass
+
+
+FELDER_TEST = {'batteries': ['BAT_M0_SOC_MAX', 'BAT_M0_SOC_MIN', 'BAT_M0_SOC_MODE', 'HYB_BACKUP_RESERVED', 'HYB_EM_MODE', 'HYB_EVU_CHARGEFROMGRID'],
+               'timeofuse': ['timeofuse[]', 'timeofuse[].Active', 'timeofuse[].Power', 'timeofuse[].ScheduleType', 'timeofuse[].TimeTable',
+                             'timeofuse[].TimeTable.End', 'timeofuse[].TimeTable.Start', 'timeofuse[].Weekdays', 'timeofuse[].Weekdays.Mon']}   # GEN24_FELDER_V1
+FELDER_TEST_M = {'gen24.felder.batteries': FELDER_TEST['batteries'], 'gen24.felder.timeofuse': FELDER_TEST['timeofuse']}   # GEN24_FELDER_V1
+
+
+def _felder_datei(ort, t, teile=None, roh=None, um=None):   # GEN24_FELDER_V1: die Datei, wie gen24_config_poll.py V3 sie schreibt
+    p = os.path.join(ort, 'lauf', 'gen24_felder.json')
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    if roh is not None:
+        open(p, 'w').write(roh)
+        return p
+    tl = FELDER_TEST if teile is None else teile
+    json.dump({'fassung': 'GEN24_FELDER_V1', 'um': jetzt_iso(t) if um is None else um, 'von': 'GEN24_CONFIG_POLL_V3',
+               'pfade': {k: (v if isinstance(v, dict) else {'pfad': '/api/config/' + k, 'http': 200, 'felder': list(v)}) for k, v in tl.items()}},
+              open(p, 'w'))
+    return p
+
+
+def selbsttest_gen24_felder(ck, tmp):   # GEN24_FELDER_V1
+    """GEN24_FELDER_V1 -- adapter hausakku ueber die Feldnamen-Datei von gen24_config_poll.py: lernen, gleich, Werte anders (Felder gleich), Feld
+    dazu, Feld weg, uebernehmen, Datei alt/fehlt/kaputt/Zukunft/ohne Zone/Fassung, Teil nicht gelesen, leere Liste, Grund kurz, schutz gezaehlt,
+    ohne gen24_version nie eine Anfrage am Gen24"""
+    import io
+    import contextlib
+    hs = os.path.join(tmp, 'hs_felder')
+    ort = os.path.join(hs, 'motor')
+    os.makedirs(ort)
+    json.dump({'port': 0, 'bind': '127.0.0.1'}, open(os.path.join(ort, 'motor.json'), 'w'))
+    with open(os.path.join(hs, 'ecoflow_ost_manager.py'), 'w') as f:
+        f.write("MODES = {'laden': 'Prioritize power storage', 'entladen': 'Prioritize power supply'}\nFAILSAFE = 'Prioritize power storage'\n")
+    A = _AnlageAttrappe(os.path.join(hs, 'anlage'))
+    H = _HaAttrappe()
+    G = {'fragen': 0}
+
+    def gen24(pfad):
+        G['fragen'] += 1
+        raise OSError('Gen24 darf hier nie gefragt werden')
+    uhr = [time.time()]
+    m = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+              basis=(A, _TreiberAttrappe), st_ha=H, st_gen24=gen24, uhr=lambda: uhr[0])
+    ST = m._st_mod()
+    scp = os.path.join(ort, SCHARF_DATEI)
+    fp = _felder_datei(ort, uhr[0])
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = staende_lernen(hs, m)
+    gl = ST.lesen(ort)
+    ck(rc == 0 and gl['hausakku'] == gl['ladeziel'] == FELDER_TEST_M and 'LERNEN hausakku: gen24.felder.batteries=' in buf.getvalue(),
+       'Felder: --staende-lernen nimmt die Namenslisten aus der Datei (%s)' % buf.getvalue().strip()[-50:].replace(chr(10), ' '))
+
+    def lage():   # -> (status hausakku, status ladeziel, grund hausakku, Stellwege in scharf.json oder None); raeumt scharf.json weg
+        e_ = m.selbsttest_geraete()
+        sd = json.load(open(scp))['stellwege'] if os.path.exists(scp) else None
+        if sd is not None:
+            os.remove(scp)
+        return e_['stellwege']['hausakku']['status'], e_['stellwege']['ladeziel']['status'], e_['stellwege']['hausakku']['grund'], sd
+
+    def setze(n, **kw):   # gelernter Stand je Stellweg
+        g_ = ST.lesen(ort)
+        g_[n] = dict(FELDER_TEST_M, **kw)
+        ST.schreiben(ort, g_, jetzt_iso(uhr[0]))
+    r = lage()
+    ck(r[:2] == ('OK', 'OK') and r[3] is None, 'Felder: gleich -> OK, nichts aus (%s)' % (r[:3],))
+    uhr[0] += 3600
+    _felder_datei(ort, uhr[0], teile={'batteries': list(reversed(FELDER_TEST['batteries'])), 'timeofuse': FELDER_TEST['timeofuse']})
+    r = lage()
+    ck(r[:2] == ('OK', 'OK') and r[3] is None, 'Felder: neue Datei eine Stunde spaeter, andere Reihenfolge (Werte geaendert, Felder gleich) -> OK')
+    _felder_datei(ort, uhr[0], teile=dict(FELDER_TEST, batteries=FELDER_TEST['batteries'] + ['HYB_NEU_X']))
+    r = lage()
+    ck(r[0] == r[1] == 'UNBEKANNT' and r[2] == 'Selbsttest: gen24.felder.batteries dazu: HYB_NEU_X (unbekannt)' and r[3] is not None
+       and r[3]['hausakku']['grund'] == r[2] and r[3]['ladeziel']['von'] == 'Motor' and 'd2' not in r[3],
+       'Felder: ein Feld dazu -> Hausakku und Ladeziel aus, der Grund nennt das Feld (%s)' % r[2])
+    _felder_datei(ort, uhr[0], teile=dict(FELDER_TEST, timeofuse=[x for x in FELDER_TEST['timeofuse'] if x != 'timeofuse[].Power']))
+    r = lage()
+    ck(r[0] == r[1] == 'UNBEKANNT' and r[2] == 'Selbsttest: gen24.felder.timeofuse weg: timeofuse[].Power (unbekannt)' and r[3] is not None,
+       'Felder: ein Feld weg -> aus (%s)' % r[2])
+    _felder_datei(ort, uhr[0], teile={'batteries': FELDER_TEST['batteries'][1:] + ['BAT_NEU'], 'timeofuse': FELDER_TEST['timeofuse']})
+    r = lage()
+    ck(r[0] == 'UNBEKANNT' and r[2] == 'Selbsttest: gen24.felder.batteries dazu: BAT_NEU; weg: BAT_M0_SOC_MAX (unbekannt)', 'Felder: umbenannt -> dazu und weg (%s)' % r[2])
+    _felder_datei(ort, uhr[0], teile=dict(FELDER_TEST, batteries=FELDER_TEST['batteries'] + ['HYB_NEUES_FELD_%02d' % i for i in range(30)]))
+    r = lage()
+    ck(r[0] == 'UNBEKANNT' and len(r[2]) <= 160 and r[2].endswith(' +28 (unbekannt)') and r[3]['hausakku']['grund'] == r[2],
+       'Felder: 30 dazu -> Grund hoechstens 160 Zeichen, die uebrigen gezaehlt (%d: %s)' % (len(r[2]), r[2][-40:]))
+    m.selbsttest_geraete()   # wieder UNBEKANNT mit 30 dazu; an nach einem Test: die gemessenen Listen gelten
+    m._staende_uebernehmen('hausakku', 'Admin')
+    if os.path.exists(scp):
+        os.remove(scp)
+    ck(len(ST.lesen(ort)['hausakku']['gen24.felder.batteries']) == 36 and lage()[0] == 'OK',
+       'Felder: uebernehmen nach dem An -> die neue Liste in staende.json, danach OK')
+    setze('hausakku')
+    _felder_datei(ort, uhr[0] - 27 * 3600)
+    r = lage()
+    ck(r[0] == r[1] == 'NICHT PRUEFBAR' and '27 h alt' in r[2] and r[3] is None, 'Felder: Datei 27 h alt -> nicht pruefbar, nichts aus (%s)' % r[2])
+    _felder_datei(ort, uhr[0] - 25 * 3600)
+    ck(lage()[:2] == ('OK', 'OK'), 'Felder: Datei 25 h alt -> noch OK (Grenze 26 h)')
+    for text, kw, soll in (('Datei kaputt', dict(roh='{'), 'Datei unlesbar'),
+                           ('falsche Fassung', dict(roh=json.dumps({'fassung': 'X', 'um': jetzt_iso(uhr[0]), 'pfade': {}})), 'Fassung'),
+                           ('Zeitstempel in der Zukunft', dict(um=jetzt_iso(uhr[0] + 3600)), 'Zukunft'),
+                           ('Zeitstempel ohne Zone', dict(um='2026-12-01T06:20:00'), 'Zeitstempel'),
+                           ('Zeitfenster nicht gelesen', dict(teile=dict(FELDER_TEST, timeofuse={'http': 500, 'fehler': 'HTTP 500'})), 'timeofuse nicht gelesen (HTTP 500)'),
+                           ('Fehler mit alter Liste', dict(teile=dict(FELDER_TEST, timeofuse={'fehler': 'ConnectionError', 'felder': FELDER_TEST['timeofuse']})), 'nicht gelesen'),
+                           ('Teil ohne Felder', dict(teile=dict(FELDER_TEST, batteries={'http': 200, 'felder': []})), 'batteries nicht gelesen (ohne Felder)'),
+                           ('Teil fehlt', dict(teile={'batteries': FELDER_TEST['batteries']}), 'timeofuse fehlt'),
+                           ('Datei fehlt', None, 'Datei fehlt')):
+        if kw is None:
+            os.remove(fp)
+        else:
+            _felder_datei(ort, uhr[0], **kw)
+        r = lage()
+        ck(r[0] == r[1] == 'NICHT PRUEFBAR' and soll in r[2] and r[3] is None, 'Felder: %s -> nicht pruefbar, nichts aus (%s)' % (text, r[2]))
+    _felder_datei(ort, uhr[0], teile=dict(FELDER_TEST, timeofuse=['timeofuse[leer]']))
+    ck(lage()[:2] == ('OK', 'OK'), 'Felder: Zeitfenster-Liste heute leer -> OK (die Elementnamen sind nicht sichtbar)')
+    _felder_datei(ort, uhr[0], teile={'batteries': FELDER_TEST['batteries'] + ['HYB_NEU_X'], 'timeofuse': ['timeofuse[leer]']})
+    r = lage()
+    ck(r[0] == 'UNBEKANNT' and 'dazu: HYB_NEU_X' in r[2], 'Felder: Liste leer und ein Feld dazu -> die leere Liste verdeckt nur ihre Elemente (%s)' % r[2])
+    setze('hausakku', **{'gen24.felder.timeofuse': ['timeofuse[leer]']})
+    _felder_datei(ort, uhr[0])
+    ck(lage()[:2] == ('OK', 'OK'), 'Felder: gelernt mit leerer Liste, heute voll -> OK')
+    setze('hausakku')
+    ck(ST.felder_diff(['a', 'l[]', 'l[].x', 'l[].t[leer]'], ['a', 'l[]', 'l[].y', 'l[].t[]', 'l[].t[].z']) == (['l[].y'], ['l[].x'])
+       and ST.felder_diff(['a'], ['a', 'b[leer]']) == (['b[]'], []), 'Felder: felder_diff verschachtelt (leere innere Liste, [leer] = [])')
+    m.selbsttest_geraete()
+    sm = m.schutz()['selbsttest']['stellwege']['hausakku']['merkmale']
+    ck(sm == {'gen24.felder.batteries': '6 Felder', 'gen24.felder.timeofuse': '9 Felder'} and m.st_ergebnis['stellwege']['hausakku']['merkmale'] == FELDER_TEST_M
+       and m.schutz()['selbsttest']['stellwege']['d2']['merkmale']['integration'] == 'ecoflow_cloud',
+       'Felder: schutz.selbsttest zaehlt die Namen (%s), das Ergebnis traegt die Listen' % sm)
+    m.cfg = dict(m.cfg, gen24_version={'pfad': 7})
+    r = lage()
+    ck(r[0] == 'NICHT PRUEFBAR' and 'gen24_version unlesbar' in r[2] and r[3] is None, 'Felder: gen24_version-Eintrag kaputt -> nicht pruefbar (verdeckt nichts still) (%s)' % r[2])
+    m.cfg = dict(m.cfg, gen24_version=None)
+    ck(G['fragen'] == 0, 'Felder: ohne gen24_version nie eine Anfrage am Gen24 (%d)' % G['fragen'])
+    alt_mh = ST.messen_hausakku   # der Motor behandelt NICHT EINGERICHTET weiter still (heute wirft es kein Adapter -- gestellt)
+    ST.messen_hausakku = lambda *a_: (_ for _ in ()).throw(ST.NichtEingerichtet('gestellt: nicht eingerichtet'))
+    try:
+        m.st_folge = {}
+        for i in range(3):
+            r = lage()
+    finally:
+        ST.messen_hausakku = alt_mh
+    ck(r[0] == 'NICHT EINGERICHTET' and r[2] == 'gestellt: nicht eingerichtet' and r[3] is None and m.st_folge.get('hausakku') == 0 and m._st_warnung() == '',
+       'Felder: eine Messung NICHT EINGERICHTET (dreimal) -> still: kein Abschalten, keine WARNUNG (%s)' % (r[:3],))
+
+
+def selbsttest_staende(ck, tmp):
+    """19 SELBSTTEST_GERAETE_V1 und LERNZUSTAND_V1 -- Lernen, OK, Version gefaelscht, Feld umbenannt, Optionsliste ohne Wort, nicht pruefbar
+    (kein Abschalten, dreimal WARNUNG), wieder an nur mit juengerem Test (Werte uebernommen), Takt, /api/v1/lernen"""
+    import http.client
+    import io
+    import contextlib
+    hs = os.path.join(tmp, 'hs_staende')
+    ort = os.path.join(hs, 'motor')
+    os.makedirs(ort)
+    _felder_datei(ort, time.time())   # GEN24_FELDER_V1: die Feldnamen-Datei von gen24_config_poll (gut, frisch)
+    json.dump({'port': 0, 'bind': '127.0.0.1', 'gen24_version': {'pfad': '/components/readable', 'feld': 'Body.Data.0.attributes.sw'}},
+              open(os.path.join(ort, 'motor.json'), 'w'))
+    with open(os.path.join(hs, 'ecoflow_ost_manager.py'), 'w') as f:
+        f.write("MODES = {'laden': 'Prioritize power storage', 'entladen': 'Prioritize power supply'}\nFAILSAFE = 'Prioritize power storage'\n"
+                "VERT_AUFTRAG = {'supply': 'Prioritize power supply', 'storage': 'Prioritize power storage'}\nANDERES = {'x': 'nicht gebraucht'}\n")
+    A = _AnlageAttrappe(os.path.join(hs, 'anlage'))
+    H = _HaAttrappe()
+    G = {'fw': '1.30.7-1', 'tot': False, 'fragen': 0}
+
+    def gen24(pfad):
+        G['fragen'] += 1
+        if G['tot']:
+            raise OSError('Gen24 antwortet nicht')
+        return {'Body': {'Data': {'0': {'attributes': {'sw': G['fw']} if G['fw'] is not None else {'sw_neu': '2.0'}}}}}
+    uhr = [time.time()]
+    m = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+              basis=(A, _TreiberAttrappe), st_ha=H, st_gen24=gen24, uhr=lambda: uhr[0])
+    scp = os.path.join(ort, SCHARF_DATEI)
+    ST = m._st_mod()
+    ck(ST.manager_woerter(os.path.join(hs, 'ecoflow_ost_manager.py')) == ['Prioritize power storage', 'Prioritize power supply'],
+       'Options-Woerter aus dem Manager (MODES, VERT_AUFTRAG, FAILSAFE; Schluessel und andere Namen nicht)')
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = staende_lernen(hs, m)
+    gl = ST.lesen(ort)
+    ck(rc == 0 and buf.getvalue().strip().splitlines()[-1] == 'STAENDE OK (3 von 3 gelernt)' and gl['d2'] == {
+        'integration': 'ecoflow_cloud', 'integration_version': '1.2.3', 'modus.optionen': 'alle Woerter da',
+        'abgabe.einheit': 'W', 'ladegrenze.einheit': '%'} and gl['hausakku'] == gl['ladeziel'] == dict(FELDER_TEST_M, **{'gen24.firmware': '1.30.7-1'})   # GEN24_FELDER_V1
+       and 'LERNEN d2: abgabe.einheit=W' in buf.getvalue() and G['fragen'] == 1, '--staende-lernen: staende.json mit den Werten, Ausgabe nennt sie, Gen24 einmal gefragt (%s)' % buf.getvalue().strip()[-60:].replace(chr(10), ' '))
+    e = m.selbsttest_geraete()
+    ck(all(e['stellwege'][n]['status'] == 'OK' for n in ('hausakku', 'ladeziel', 'd2')) and not os.path.exists(scp) and m._st_warnung() == '',
+       'Selbsttest: alles bekannt -> OK, nichts aus, keine WARNUNG')
+    ck(m.schutz()['selbsttest']['stellwege']['d2']['status'] == 'OK' and m.schutz()['selbsttest']['um'] == e['um'], 'Zustand schutz.selbsttest')
+    H.version = '1.2.4'
+    e = m.selbsttest_geraete()
+    sd = json.load(open(scp))['stellwege']
+    ck(e['stellwege']['d2']['status'] == 'UNBEKANNT' and sd['d2']['grund'] == 'Selbsttest: integration_version 1.2.3 -> 1.2.4 (unbekannt)'
+       and sd['d2']['von'] == 'Motor' and 'hausakku' not in sd and e['stellwege']['hausakku']['status'] == 'OK',
+       'Version gefaelscht -> d2 aus mit Grund, die anderen bleiben (%s)' % sd.get('d2', {}).get('grund'))
+    m.herzschlag, m.crontab['md5'] = uhr[0], 'x'
+    z = m.zustand()
+    ck(z['status'] == 'WARNUNG' and z['grund'].startswith('Balkonakku nach einem Update im Grundzustand: Selbsttest: integration_version'), 'WARNUNG (%s)' % z['grund'])
+    G['fw'] = None
+    e = m.selbsttest_geraete()
+    sd = json.load(open(scp))['stellwege']
+    ck(e['stellwege']['hausakku']['status'] == 'UNBEKANNT' and sd['hausakku']['grund'] == 'Selbsttest: gen24.firmware 1.30.7-1 -> fehlt (unbekannt)'
+       and sd['ladeziel']['grund'] == sd['hausakku']['grund'], 'Feld umbenannt -> Hausakku und Ladeziel aus')
+    os.remove(scp)
+    G['fw'] = '1.30.7-1'
+    H.version, H.optionen = '1.2.3', ['Prioritize power storage']
+    e = m.selbsttest_geraete()
+    ck(e['stellwege']['d2']['status'] == 'UNBEKANNT' and json.load(open(scp))['stellwege']['d2']['grund'] ==
+       'Selbsttest: modus.optionen alle Woerter da -> fehlt: Prioritize power supply (unbekannt)', 'Optionsliste ohne ein gebrauchtes Wort -> aus')
+    os.remove(scp)
+    H.optionen = ['Prioritize power storage', 'Prioritize power supply']
+    H.einheit = 'kW'
+    ck(m.selbsttest_geraete()['stellwege']['d2']['status'] == 'UNBEKANNT', 'Einheit W -> kW -> unbekannt')
+    os.remove(scp)
+    H.einheit = 'W'
+    m.st_folge = {}
+    H.tot, G['tot'] = True, True
+    for i in range(3):
+        e = m.selbsttest_geraete()
+    ck(all(e['stellwege'][n]['status'] == 'NICHT PRUEFBAR' for n in ('hausakku', 'ladeziel', 'd2')) and not os.path.exists(scp)
+       and m.st_folge == {'hausakku': 3, 'ladeziel': 3, 'd2': 3} and 'in Folge nicht pr' in m._st_warnung(),
+       'nicht pruefbar (HA und Gen24 tot) -> nie aus; dreimal in Folge -> WARNUNG (%s)' % m._st_warnung()[:60])
+    H.tot, G['tot'] = False, False
+    H.zst = 'unavailable'
+    ck(m.selbsttest_geraete()['stellwege']['d2']['status'] == 'NICHT PRUEFBAR' and not os.path.exists(scp), 'Stellglied unavailable -> nicht pruefbar')
+    H.zst = 'an'
+    lagen_np = []   # Nachbesserung (Zweitpruefer e3212c): jeder Lesefehler ist NICHT PRUEFBAR, nie UNBEKANNT
+    for text, an_, aus_ in (('Entity fehlt in diesem Lauf', lambda: H.fehlt.add('number.d2_abgabe'), lambda: H.fehlt.clear()),
+                            ('Registry kennt die Entity nicht', lambda: setattr(H, 'reg_weg', True), lambda: setattr(H, 'reg_weg', False)),
+                            ('manifest/get ohne Antwort', lambda: setattr(H, 'man_weg', True), lambda: setattr(H, 'man_weg', False)),
+                            ('Betriebsart ohne Optionsliste', lambda: setattr(H, 'optionen', None), lambda: setattr(H, 'optionen', ['Prioritize power storage', 'Prioritize power supply'])),
+                            ('Rolle am Standort nicht lesbar', lambda: A.E.pop('d2.last_w'), lambda: A.E.update({'d2.last_w': 'number.d2_abgabe'}))):
+        an_()
+        try:
+            e = m.selbsttest_geraete()
+        finally:
+            aus_()
+        lagen_np.append((text, e['stellwege']['d2']['status'], os.path.exists(scp)))
+    ck(all(x[1] == 'NICHT PRUEFBAR' and not x[2] for x in lagen_np), 'Lesefehler (Entity fehlt, Registry, Manifest, ohne Optionsliste, Rolle) -> nicht pruefbar, nie aus %s'
+       % [x for x in lagen_np if x[1] != 'NICHT PRUEFBAR' or x[2]])
+    ck(m.selbsttest_geraete()['stellwege']['d2']['status'] == 'OK', 'danach wieder OK')
+    H.zst = 'an'
+    m.cfg = dict(m.cfg, gen24_version=None)
+    g_ = ST.lesen(ort)   # GEN24_FELDER_V1: ohne Eintrag gelernt = nur die Feldnamen (vorher: NICHT EINGERICHTET)
+    g_['hausakku'] = g_['ladeziel'] = dict(FELDER_TEST_M)   # GEN24_FELDER_V1
+    ST.schreiben(ort, g_, jetzt_iso(uhr[0]))   # GEN24_FELDER_V1
+    fr0 = G['fragen']   # GEN24_FELDER_V1
+    e = m.selbsttest_geraete()
+    for i in range(3):
+        e = m.selbsttest_geraete()
+    ck(e['stellwege']['hausakku']['status'] == 'OK' and e['stellwege']['hausakku']['merkmale'] == FELDER_TEST_M and G['fragen'] == fr0   # GEN24_FELDER_V1
+       and m.st_folge['d2'] == 0 and m.st_folge['hausakku'] == 0 and m._st_warnung() == '' and not os.path.exists(scp)
+       and m.schutz()['selbsttest']['stellwege']['ladeziel']['status'] == 'OK',   # GEN24_FELDER_V1
+       'ohne gen24_version (dreimal): nur die Feldnamen aus der Datei -> OK, keine Anfrage am Gen24, kein Abschalten, keine WARNUNG (GEN24_FELDER_V1)')
+    g_['hausakku'] = g_['ladeziel'] = dict(FELDER_TEST_M, **{'gen24.firmware': '1.30.7-1'})   # GEN24_FELDER_V1
+    ST.schreiben(ort, g_, jetzt_iso(uhr[0]))   # GEN24_FELDER_V1
+    m.cfg = dict(m.cfg, gen24_version={'pfad': '/components/readable', 'feld': 'Body.Data.0.attributes.sw'})
+    A.steller['hausakku'] = 'evcc'
+    ck('evcc' in m.selbsttest_geraete()['stellwege']['hausakku']['grund'], 'Steller evcc -> nicht pruefbar (nicht gebaut)')
+    A.steller['hausakku'] = 'eigen'
+    json.dump({'fassung': SCHARF_FASSUNG, 'stellwege': {'d2': {'scharf': False, 'seit': jetzt_iso(uhr[0]), 'von': 'Admin', 'grund': 'von Hand aus'}}}, open(scp, 'w'))
+    H.version = '9.9'
+    m.selbsttest_geraete()
+    ck(json.load(open(scp))['stellwege']['d2']['grund'] == 'von Hand aus', 'ein von Hand ausgeschalteter Stellweg behaelt seinen Eintrag')
+    os.remove(scp)
+    # wieder an: nur mit einem Test, der juenger ist als das Abschalten; dann gelten die neuen Werte
+    uhr[0] = time.time()
+    m.selbsttest_geraete()
+    seit = json.load(open(scp))['stellwege']['d2']['seit']
+    with open(os.path.join(ort, SCHLUESSEL_DATEI), 'w') as f:
+        import secrets
+        S = secrets.token_hex(32)
+        f.write(S + '\n')
+    port = m.http_start()
+
+    def post(body):
+        c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+        b = json.dumps(body).encode()
+        c.request('POST', '/api/v1/scharf', body=b, headers={SCHLUESSEL_KOPF: S, 'Content-Length': str(len(b))})
+        r = c.getresponse()
+        a = json.loads(r.read().decode())
+        c.close()
+        return r.status, a
+    tdir = os.path.join(hs, 'einrichtung', 'stellweg_test')
+    os.makedirs(tdir)
+    tp = os.path.join(tdir, 't_d2.json')
+    json.dump({'fassung': TEST_FASSUNG, 'stellweg': 'd2', 'steller': 'eigen', 'ergebnis': 'bestanden'}, open(tp, 'w'))
+    st_alt = dt.datetime.fromisoformat(seit).timestamp() - 60
+    os.utime(tp, (st_alt, st_alt))
+    s1, a1 = post({'stellweg': 'd2', 'scharf': True, 'von': 'Admin'})
+    ck(s1 == 409 and 'nach dem Update' in a1.get('grund', ''), 'an mit einem Test, der aelter ist als das Abschalten -> 409 (%s)' % a1.get('grund', '')[:60])
+    st_neu = dt.datetime.fromisoformat(seit).timestamp() + 5
+    os.utime(tp, (st_neu, st_neu))
+    s2, a2 = post({'stellweg': 'd2', 'scharf': True, 'von': 'Admin'})
+    ev = open(os.path.join(ort, 'lauf', 'ereignisse.log')).read()
+    ck(s2 == 200 and 'd2' not in json.load(open(scp))['stellwege'] and ST.lesen(ort)['d2']['integration_version'] == '9.9'
+       and 'SCHUTZ: staende d2 uebernommen (' in ev and ST.lesen(ort)['hausakku'] == dict(FELDER_TEST_M, **{'gen24.firmware': '1.30.7-1'}),   # GEN24_FELDER_V1
+       'an mit juengerem Test -> an, die neuen Werte in staende.json, eine Zeile im Log')
+    ck(m.selbsttest_geraete()['stellwege']['d2']['status'] == 'OK', 'danach: Selbsttest OK mit den neuen Werten')
+    m.server.shutdown()
+    # Takt: 5 min nach dem Start, dann 03:17
+    m2 = Motor(hs, crontab=lambda: CRONTAB_TEST, port=0, bind='127.0.0.1', basis=(A, _TreiberAttrappe), st_ha=H, st_gen24=gen24, uhr=lambda: uhr[0])
+    m2.gestartet = uhr[0]
+    m2._selbsttest_takt(uhr[0] + 299)
+    ck(m2.st_faden is None, 'Takt: vor 5 min kein Selbsttest')
+    m2._selbsttest_takt(uhr[0] + 301)
+    m2.st_faden.join(20)
+    lt = time.localtime(m2.st_naechster)
+    ck(m2.st_ergebnis is not None and (lt.tm_hour, lt.tm_min) == SELBST_UHR and 0 < m2.st_naechster - (uhr[0] + 301) <= 86400 + 3600,
+       'Takt: nach 5 min der erste (eigener Faden), der naechste um 03:17')
+    m3 = Motor(hs, crontab=lambda: CRONTAB_TEST, port=0, bind='127.0.0.1', basis=(A, _TreiberAttrappe), st_ha=H, st_gen24=gen24)
+    m3.cfg['selbsttest_geraete'] = False
+    m3._selbsttest_takt(m3.gestartet + 9999)
+    ck(m3.st_faden is None, 'motor.json selbsttest_geraete false -> kein Selbsttest')
+    # LERNZUSTAND_V1
+    hl = os.path.join(tmp, 'hs_lernen')
+    os.makedirs(os.path.join(hl, 'modell'))
+    os.makedirs(os.path.join(hl, 'lernen'))
+    ll = lernen_lesen(hl)
+    ck(ll['status'] == 'FEHLER' and 'modell/parameter.json fehlt' in ll['grund'] and 'lernen/status.txt fehlt' in ll['grund'] and ll['lerner'] == [],
+       'Lernen: Dateien fehlen -> FEHLER mit Grund')
+    json.dump({'stand': '2026-12-01T09:25:02+01:00', 'parameter': {
+        'entlade_faktor': {'status': 'OK', 'n': 14, 'text': 'Entladefaktor 0.85'},
+        'haus_kw_k': {'status': 'ZU WENIG: 3 gueltige Faelle (mind. 5)', 'n': 3, 'quelle': 'Tagesbilanz', 'text': 'Hauskreis'},
+        'puffer_morgen': {'status': 'OK (nicht gewertet: x)', 'n': 14}, 'aus_x': {'status': 'AUS: Sommer'}, 'kaputt_x': {'status': 'FEHLER: y'}, 'leer': 5}},
+        open(os.path.join(hl, 'modell', 'parameter.json'), 'w'))
+    open(os.path.join(hl, 'lernen', 'status.txt'), 'w').write('alt\n2026-12-01T02:40:02+01:00 LERNEN_V6 OK . tabelle OK\n\n')
+    ll = lernen_lesen(hl)
+    L = {x_['name']: x_ for x_ in ll['lerner']}
+    ck(ll['status'] == 'OK' and ll['lauf'] == '2026-12-01T02:40:02+01:00 LERNEN_V6 OK . tabelle OK' and L['entlade_faktor']['status'] == 'OK'
+       and (L['haus_kw_k']['status'], L['haus_kw_k']['n'], L['haus_kw_k']['n_min'], L['haus_kw_k']['quelle']) == ('LERNT', 3, 5, 'Tagesbilanz')
+       and L['puffer_morgen']['status'] == 'OK' and L['aus_x']['status'] == 'AUS' and L['kaputt_x']['status'] == 'FEHLER' and L['leer']['status'] == 'FEHLER'
+       and L['entlade_faktor']['stand'] == '2026-12-01T09:25:02+01:00', 'Lernen: OK, LERNT 3 von 5, AUS, FEHLER, letzte Zeile des Lernlaufs')
+    m4 = Motor(hl, crontab=lambda: CRONTAB_TEST, port=0, bind='127.0.0.1')
+    p4 = m4.http_start()
+    c, d = http_lies('http://127.0.0.1:%d/api/v1/lernen' % p4)
+    m4.server.shutdown()
+    ck(c == 200 and d['schnittstelle'] == 1 and d['version'] == VERSION and len(d['lerner']) == 6, 'GET /api/v1/lernen')
+
+
+def main(argv=None):
+    a = argparse.ArgumentParser(description='Motor (Leselauf / fuehrt)')
+    g = a.add_mutually_exclusive_group(required=True)
+    for x in ('--dienst', '--pruefe', '--gesund', '--mitschnitt', '--nachlauf', '--bilanz', '--selbsttest'):
+        g.add_argument(x, action='store_true')
+    g.add_argument('--uebernehmen', metavar='NAME')
+    g.add_argument('--staende-lernen', action='store_true')   # SELBSTTEST_GERAETE_V1
+    g.add_argument('--gen24-felder', nargs='?', const='/components/readable', metavar='PFAD')   # SELBSTTEST_GERAETE_V1
+    a.add_argument('--warte', type=int, default=0)
+    a.add_argument('--tage', type=int, default=3)
+    o = a.parse_args(argv)
+    home = os.path.expanduser('~')
+    if o.selbsttest:
+        return selbsttest()
+    if o.pruefe:
+        return pruefe(home)
+    if o.gesund:
+        return gesund(home, o.warte)
+    if o.mitschnitt:
+        return mitschnitt_pruefen(home, o.warte)
+    if o.nachlauf:
+        return nachlauf(home)
+    if o.bilanz:
+        return bilanz(home, o.tage)
+    if o.uebernehmen:
+        return uebernehmen(home, o.uebernehmen)
+    if o.staende_lernen:   # SELBSTTEST_GERAETE_V1
+        return staende_lernen(home)
+    if o.gen24_felder:   # SELBSTTEST_GERAETE_V1
+        return gen24_felder(home, o.gen24_felder)
+    return Motor(home).dienst()
+
+
+if __name__ == '__main__':
+    sys.exit(main())

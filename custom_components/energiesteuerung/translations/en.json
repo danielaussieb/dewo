@@ -1,0 +1,107 @@
+{
+  "title": "Energiesteuerung",
+  "config": {
+    "flow_title": "Energiesteuerung ({adresse})",
+    "step": {
+      "stufe1": {
+        "title": "What is there?",
+        "description": "{rekonf}The common things first: five questions. Where nothing was found, \u201cNein\u201d is preset; you decide the rest ({offen}). Under a yes, only what is needed is asked next.\n\nGoal (confirm only): {ziele}"
+      },
+      "stufe2": {
+        "title": "More detail",
+        "description": "Only about what you answered with yes ({offen})."
+      },
+      "strom": {
+        "title": "Power",
+        "description": "Assign values ({nr} of {n}) \u2013 grid and PV. {sicher} Preselected is the best suggestion; you may type another entity.\n\n{pruefen}"
+      },
+      "speicher": {
+        "title": "Storage",
+        "description": "Assign values ({nr} of {n}) \u2013 batteries. {sicher} Preselected is the best suggestion; you may type another entity.\n\n{pruefen}"
+      },
+      "auto": {
+        "title": "Car",
+        "description": "Assign values ({nr} of {n}) \u2013 car at the wallbox. {sicher} Preselected is the best suggestion; you may type another entity.\n\n{pruefen}"
+      },
+      "waerme_waermepumpe": {
+        "title": "Heat: Heat pump",
+        "description": "Assign values ({nr} of {n}) \u2013 Heat pump. {sicher} Preselected is the best suggestion; you may type another entity.\n\n{pruefen}"
+      },
+      "waerme_puffer": {
+        "title": "Heat: Buffer tank",
+        "description": "Assign values ({nr} of {n}) \u2013 Buffer tank. {sicher} Preselected is the best suggestion; you may type another entity.\n\n{pruefen}"
+      },
+      "waerme_warmwasser": {
+        "title": "Heat: Hot water",
+        "description": "Assign values ({nr} of {n}) \u2013 Hot water. {sicher} Preselected is the best suggestion; you may type another entity.\n\n{pruefen}"
+      },
+      "waerme_heizstab": {
+        "title": "Heat: Immersion heater",
+        "description": "Assign values ({nr} of {n}) \u2013 Immersion heater. {sicher} Preselected is the best suggestion; you may type another entity.\n\n{pruefen}"
+      },
+      "waerme_holzkessel": {
+        "title": "Heat: Wood boiler",
+        "description": "Assign values ({nr} of {n}) \u2013 Wood boiler. {sicher} Preselected is the best suggestion; you may type another entity.\n\n{pruefen}"
+      },
+      "waerme_solarthermie": {
+        "title": "Heat: Solar thermal",
+        "description": "Assign values ({nr} of {n}) \u2013 Solar thermal. {sicher} Preselected is the best suggestion; you may type another entity.\n\n{pruefen}"
+      },
+      "waerme_haus": {
+        "title": "Heat: Heating circuit house",
+        "description": "Assign values ({nr} of {n}) \u2013 Heating circuit house. {sicher} Preselected is the best suggestion; you may type another entity.\n\n{pruefen}"
+      },
+      "waerme_nebengebaeude": {
+        "title": "Heat: Heating circuit outbuilding",
+        "description": "Assign values ({nr} of {n}) \u2013 Heating circuit outbuilding. {sicher} Preselected is the best suggestion; you may type another entity.\n\n{pruefen}"
+      },
+      "geraete": {
+        "title": "Devices",
+        "description": "Assign values ({nr} of {n}) \u2013 which devices have their own power measurement? {anzahl} measurements found, {vorschlag} suggested. \u201cSchaltbar\u201d is only a note for later (nothing is switched)."
+      },
+      "umgebung": {
+        "title": "Surroundings",
+        "description": "Assign values ({nr} of {n}) \u2013 outside and boiler-room temperatures. {sicher} An empty field means: not there.\n\n{pruefen}"
+      },
+      "steuerung": {
+        "title": "Control",
+        "description": "Assign values ({nr} of {n}) \u2013 what the control uses to set devices (what you answered yes on the page before, heating curve, SG-Ready contact). {sicher} The best suggestion is preselected; you can type another entity.\n\n{pruefen}"
+      },
+      "tarif": {
+        "title": "Power: price and consumption",
+        "description": "Numbers the control cannot measure. An empty field means: not given. The brackets show what is possible.\n\n{angaben}"
+      },
+      "abschluss": {
+        "title": "Finish",
+        "description": "{zusammenfassung}\n\n{pruefung}\n\n{hinweise}\n\n{vorzeichen}\n\n\u201cSubmit\u201d saves the draft; it is taken over in a separate step."
+      },
+      "hassio_confirm": {
+        "title": "Energiesteuerung found",
+        "description": "The app Energiesteuerung Motor is running at {adresse}. Set it up as Energiesteuerung? Afterwards the page Strom + W\u00e4rme shows its values."
+      }
+    },
+    "error": {
+      "offen": "Please answer every question.",
+      "ziel": "Please confirm the goal.",
+      "unbekannt": "This entity does not exist in Home Assistant.",
+      "schaltbar": "Only a device selected above can be switchable.",
+      "vorzeichen": "Please choose Umkehren or So lassen for each hint.",
+      "keine_leistung": "Only power measurements in watts fit here (sensor with unit W).",
+      "schon_rolle": "This measurement is already assigned to a value on an earlier page.",
+      "schon_geraet": "This measurement is already chosen as a device.",
+      "steller": "This choice does not fit your other answers (for example when the wallbox is not controlled). Please choose another one.",
+      "bereich": "The number is outside the range shown in brackets at the field.",
+      "nur_eines": "Please enter only one of the two consumption values."
+    },
+    "abort": {
+      "keine_zustaende": "Home Assistant reports no state at all.",
+      "rechenfehler": "The setup could not compute: {fehler}",
+      "schreibfehler": "The draft could not be written: {fehler}",
+      "single_instance_allowed": "Already set up. To run the setup again, choose \u201cReconfigure\u201d on the entry.",
+      "discovery_kaputt": "The app sent an incomplete message ({grund}). Restart the app; if it stays, check its log.",
+      "already_configured": "The Energiesteuerung is already set up.",
+      "already_in_progress": "The setup is already running.",
+      "entwurf_geschrieben": "Draft saved ({dinge} parts of the house). Nothing changes in the control yet \u2013 it is only taken over in a separate step that you start explicitly."
+    }
+  }
+}

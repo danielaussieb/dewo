@@ -1,0 +1,804 @@
+// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V9 01.12.2026 e3212c: rote Zeile "Motor antwortet nicht seit ..." aus binary_sensor Motor schweigt,
+// Abschnitt "Lernen" ueber energiesteuerung/lernen, Grundzustand nach einem Update; PANEL_V8 01.12.2026 e3212a SCHUTZ_V1, e3212b ANHALTEN_V1: angezeigt heisst der Not-Aus "Akku-Steuerung
+// anhalten", der Normalzustand "Grundzustand" (Nutzer 01.12. 12:39; WS-Typen und Entity-IDs unveraendert); Zeile Schutz unter der Statuszeile -- Not-Aus fuer alle, aufheben und
+// "nach Plan" an/aus nur Admin, ueber die drei Kommandos energiesteuerung/not_aus | not_aus_aufheben | scharf_setzen; die Schutz-Entities sind keine
+// Kacheln; PANEL_V7 27.11.2026 e2712f NEUE_FASSUNG_V1: neue Teile -> die Browser-Seite laedt sich einmal neu; PANEL_V6, 26.11.2026 e2612a: als Karte (data-karte, karte.js) kein eigenes Menue-Symbol;
+// V5 e2512c; V4 e2412a; V3 e2212a; V2 e1912b S6/S7 lesend; V1 GESICHT_V1 e1712a)
+// V5 KOMPAKT_V1 (Nutzer 26.11. 16:55: "oben verlieren wir viel zu viel mit ok usw"): die Motor-Zeile steht klein neben dem Titel; ihr Grund
+// nur, wenn der Motor nicht OK sagt (sonst als title); keine Ueberschrift "Anlage" mehr.
+// V4 DETAIL_V1: das Anlagenbild bekommt die Standort-Daten der Fenster (a.detail) und den Ort von detail.js vor dem Modell.
+// V3 ANORDNUNG_V1: das Anlagenbild bekommt die gespeicherte Anordnung aus energiesteuerung/anzeige (a.anordnung) vor dem Modell.
+// Rahmen: Statuszeile (Motor), Anlagenbild (anlagenbild.js), Zeitstrahl mit Absicht (zeitstrahl.js), unten die Motor-Kacheln.
+// Baut sein DOM EINMAL; danach nur Texte und Attribute (Diff). Liest hass.states/hass.entities und zwei lesende
+// WebSocket-Kommandos der Integration (energiesteuerung/anzeige, energiesteuerung/plan); fragt den Motor nie direkt,
+// ruft keinen Dienst. Teile laden mit eigenem Cache-Bust (md5-8 aus der Panel-Konfiguration); fehlt ein Teil oder
+// scheitert er, steht an seiner Stelle ein Satz -- die Seite bleibt. Reines ASCII: Umlaute als \u-Escapes.
+
+const DOMAIN_VORGABE = "energiesteuerung";
+const TITEL = "Strom + W\u00e4rme";
+const PLAN_TAKT_MS = 300000;
+const WORT = { unavailable: "nicht verf\u00fcgbar", unknown: "unbekannt", an: "an", aus: "aus" };
+const FARBE = {
+  OK: "var(--success-color, #2e7d32)",
+  WARNUNG: "var(--warning-color, #ef6c00)",
+  FEHLER: "var(--error-color, #c62828)",
+  unavailable: "var(--error-color, #c62828)",
+};
+const REIHE = ["heartbeat", "scharf", "laeufe_gleich", "laeufe_fehlt", "laeufe_extra", "laeufe_ohne_beleg"];
+// SCHUTZ_V1: die Schutz-Entities (Not-Aus, Knopf, <Name> nach Plan) stehen in der Zeile Schutz, nie als Kachel. Scheitert ein Befehl, steht der Grund
+// SCHUTZ_FEHLER_MS lang in der Zeile; schweigt der Motor, sagt die Zeile das (nie still).
+const SCHUTZ_FOLGE = ["hausakku", "ladeziel", "d2"];
+const OHNE_NOT_AUS = { sg_ready: "W\u00e4rmepumpe", heizkurve: "Heizkurve", heizkurve_ng: "Heizkurve Nebengeb\u00e4ude" };
+const SCHUTZ_FEHLER_MS = 120000;
+function istSchutz(s) { return s === "not_aus" || s === "not_aus_knopf" || s === "schweigt" || s.indexOf("nach_plan_") === 0; }   // e3212c: schweigt
+const LERNER_NAME = { entlade_faktor: "Hausakku: Entladefaktor", satt_ruecklauf_c: "Puffer satt: R\u00fccklauf", satt_unten_c: "Puffer satt: unten",
+  satt_puffer_kwh: "Puffer satt: Inhalt", platz_faktor: "Platz im Puffer", k_steh_kwh_h_k: "Hauskreis: Verlust im Stillstand",
+  hk_haus_nacht_kwh_h: "Hauskreis nachts", haushalt: "Haushalt: Ger\u00e4te", profile: "Ger\u00e4te-Profile", haushalt_abw_kwh: "Haushalt nachts gegen Plan",
+  guetegrad: "W\u00e4rmepumpe: G\u00fctegrad", ng_kreis_kwh_h: "Nebengeb\u00e4ude-Kreis nachts", puffer_morgen: "Puffer am Morgen",
+  haus_kw_k: "Haus: W\u00e4rme je Grad", raum_tau_h: "Haus: Zeitkonstante", last_nachlauf: "Nachlauf hoher Last", buchung: "Buchungen hoher Last",
+  urlaub: "Urlaub" };   // LERNZUSTAND_V1: unbekannter Schluessel = der Schluessel selbst
+function lernText(l) {
+  const n = Number.isInteger(l.n) ? l.n : null, m = Number.isInteger(l.n_min) ? l.n_min : null;
+  if (l.status === "OK") return "gelernt" + (n !== null ? " (" + n + (n === 1 ? " Fall)" : " F\u00e4lle)") : "");
+  if (l.status === "LERNT") return "lernt noch" + (n !== null && m !== null ? ": " + n + " von " + m + " F\u00e4llen" : "");
+  if (l.status === "AUS") return "aus";
+  return "Fehler" + (l.text ? ": " + String(l.text).substring(0, 80) : "");
+}
+function aufzaehlung(l) { return l.length < 2 ? (l[0] || "") : l.slice(0, -1).join(", ") + " und " + l[l.length - 1]; }
+
+function zweistellig(n) { return n < 10 ? "0" + n : "" + n; }
+function uhrzeit(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "?";
+  const hm = zweistellig(d.getHours()) + ":" + zweistellig(d.getMinutes());
+  if (d.toDateString() === new Date().toDateString()) return hm;
+  return zweistellig(d.getDate()) + "." + zweistellig(d.getMonth() + 1) + ". " + hm;
+}
+function alterText(sekunden) {
+  if (!isFinite(sekunden)) return "?";
+  const s = Math.max(0, Math.round(sekunden));
+  if (s < 90) return s + " s";
+  const m = Math.round(s / 60);
+  if (m < 90) return m + " min";
+  const h = Math.round(m / 6) / 10;
+  if (h < 36) return ("" + h).replace(".", ",") + " h";
+  return Math.round(h / 24) + " d";
+}
+// NEUE_FASSUNG_V1 (Nutzer 27.11. 20:31/20:47, BEREINIGT_V1: nach jedem Buendel war Strg+F5 noetig): die Seite laedt ihre Teile einmal je Browser-Seite;
+// meldet HA danach andere Teile (Integration neu geladen oder HA neu gestartet -- HA reicht die Seiten-Info nach, auch an die Karte), laedt sich
+// die Browser-Seite einmal neu. Je Fassung hoechstens einmal (sessionStorage); ohne Speicher gar nicht (keine Schleife).
+const FASSUNG_SCHLUESSEL = "energiesteuerung_fassung";
+function fassungSig(panel) {
+  const c = (panel && panel.config) || {};
+  const t = c.teile || {};
+  const pc = c._panel_custom || {};
+  return Object.keys(t).sort().map((k) => k + "=" + t[k]).join(",") + "|" + (typeof pc.module_url === "string" ? pc.module_url : "");
+}
+function fassungNeuLaden(sig) {
+  try {
+    if (window.sessionStorage.getItem(FASSUNG_SCHLUESSEL) === sig) return false;
+    window.sessionStorage.setItem(FASSUNG_SCHLUESSEL, sig);
+  } catch (e) { return false; }
+  if (typeof window.__energiesteuerungNeuLaden === "function") window.__energiesteuerungNeuLaden(sig);   // nur das Pruefgeruest
+  else window.location.reload();
+  return true;
+}
+function sekundenSeit(iso) { return (Date.now() - new Date(iso).getTime()) / 1000; }
+
+class EnergiesteuerungPanel extends HTMLElement {
+  constructor() {
+    super();
+    this._hass = null;
+    this._narrow = false;
+    this._panel = null;
+    this._uhr = null;
+    this._planUhr = null;
+    this._gebaut = false;
+    this._kacheln = {};
+    this._teile = {};
+    this._anzeige = null;
+    this._plan = null;
+    this._geladen = false;
+    this._letzteStates = null;
+    this._schutzFehler = "";   // SCHUTZ_V1
+    this._schutzFehlerUm = 0;
+    this._schutzLaeuft = false;
+    this._dlgArt = null;
+    this.attachShadow({ mode: "open" });
+    this._aufSicht = () => { if (document.visibilityState === "visible") this._planHolen(); };
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._bauen();
+    this._laden();
+    if (hass && hass.states !== this._letzteStates) { this._letzteStates = hass.states; this._zeichnen(); }
+    for (const n of Object.keys(this._teile)) this._teilSetzen(n, "hass", hass);
+  }
+  get hass() { return this._hass; }
+  set narrow(wert) {
+    this._narrow = !!wert;
+    this._zeichnen();
+    for (const n of Object.keys(this._teile)) this._teilSetzen(n, "narrow", this._narrow);
+  }
+  get narrow() { return this._narrow; }
+  set panel(wert) {
+    this._panel = wert;
+    const sig = fassungSig(wert);   // NEUE_FASSUNG_V1
+    if (this._fassung === undefined) this._fassung = sig;
+    else if (sig !== this._fassung) {
+      this._fassungOffen = sig;   // nie mitten im Anordnen (der Entwurf ginge verloren; Zweitpruefer e2712f): nachgeholt alle 10 s
+      if (this._fassungNachholen()) return;
+    }
+    this._laden();
+  }
+  _fassungNachholen() {
+    const sig = this._fassungOffen;
+    if (!sig) return false;
+    const b = this._teile && this._teile.bild;
+    if (b && b._bearbeiten) return false;
+    this._fassungOffen = null;
+    return fassungNeuLaden(sig);
+  }
+  get panel() { return this._panel; }
+
+  connectedCallback() {
+    this._uhr = window.setInterval(() => { this._zeichnen(); this._fassungNachholen(); }, 10000);   // NEUE_FASSUNG_V1: nach dem Anordnen nachholen
+    this._planUhr = window.setInterval(() => { if (document.visibilityState === "visible") this._planHolen(); }, PLAN_TAKT_MS);
+    document.addEventListener("visibilitychange", this._aufSicht);
+    this._bauen();
+    this._zeichnen();
+  }
+  disconnectedCallback() {
+    window.clearInterval(this._uhr);
+    window.clearInterval(this._planUhr);
+    document.removeEventListener("visibilitychange", this._aufSicht);
+    this._uhr = null;
+    this._planUhr = null;
+  }
+
+  // Ein Teil (Bild, Zeitstrahl) kippt nie den Rahmen: wirft sein Setter, steht an seiner Stelle ein Satz (Zweitpruefer e1912b Nr. 1).
+  _teilSetzen(name, feld, wert) {
+    const el = this._teile[name];
+    if (!el) return;
+    try {
+      el[feld] = wert;
+    } catch (e) {
+      this._teile[name] = null;
+      const satz = this._el("div", "satz", "Teil gestoppt: " + ((e && e.message) || e));
+      satz.setAttribute("data-rolle", "satz-" + name);
+      if (el.parentNode) el.replaceWith(satz);
+      this._platz[name].satz = satz;
+    }
+  }
+
+  _cfg() { return (this._panel && this._panel.config) || {}; }
+  _domain() { return this._cfg().domain || DOMAIN_VORGABE; }
+
+  _el(tag, klasse, text) {
+    const el = document.createElement(tag);
+    if (klasse) el.className = klasse;
+    if (text !== undefined && text !== null) el.textContent = text;
+    return el;
+  }
+
+  // Einmal: Gerippe der Seite. Danach nur Texte/Attribute.
+  _bauen() {
+    if (this._gebaut || !this.shadowRoot) return;
+    const seite = this._el("div", "seite");
+    const kopf = this._el("div", "kopf");
+    this._menue = this._el("button", "menue", "\u2630");
+    this._menue.setAttribute("aria-label", "Men\u00fc");
+    this._menue.addEventListener("click", () => {
+      this.dispatchEvent(new Event("hass-toggle-menu", { bubbles: true, composed: true }));
+    });
+    this._kopf = kopf;
+    kopf.appendChild(this._el("h1", "", TITEL));
+    seite.appendChild(kopf);
+    this._zeile = this._el("div", "status");
+    this._zeile.setAttribute("data-rolle", "statuszeile");
+    this._zWer = this._el("span", "wer", "");
+    this._zWort = this._el("span", "wort", "");
+    this._zGrund = this._el("span", "grund", "");
+    this._zAlter = this._el("span", "alter", "");
+    this._zeile.append(this._zWer, this._zWort, this._zGrund, this._zAlter);
+    kopf.appendChild(this._zeile);   // KOMPAKT_V1: neben dem Titel
+    this._schutzBauen(kopf);   // SCHUTZ_V1; PANEL_V9: baut den Block Steuerung (im Kopf nichts)
+    this._platz = {};
+    for (const [name, titel] of [["bild", "Anlage"], ["zeit", "Verlauf und Plan"]]) {
+      const box = this._el("section", "teil teil-" + name);
+      box.setAttribute("data-teil", name);
+      if (name !== "bild") box.appendChild(this._el("h2", "", titel));   // KOMPAKT_V1: das Bild ohne Ueberschrift
+      const satz = this._el("div", "satz", "l\u00e4dt \u2026");
+      satz.setAttribute("data-rolle", "satz-" + name);
+      box.appendChild(satz);
+      seite.appendChild(box);
+      this._platz[name] = { box, satz };
+    }
+    this._stand = this._el("div", "stand", "");
+    this._stand.setAttribute("data-rolle", "standort-stand");
+    this._platz.bild.box.appendChild(this._stand);
+    const motor = this._el("section", "teil motorteil");
+    motor.appendChild(this._el("h2", "", "Motor"));
+    this._raster = this._el("div", "raster");
+    motor.appendChild(this._raster);
+    motor.appendChild(this._steuer);   // PANEL_V9: der Block Steuerung unten nach den Motor-Kacheln
+    seite.appendChild(motor);
+    const lern = this._el("section", "teil lernteil");   // LERNZUSTAND_V1 (e3212c)
+    lern.setAttribute("data-rolle", "lernen");
+    lern.appendChild(this._el("h2", "", "Lernen"));
+    this._lernListe = this._el("div", "lernliste", "l\u00e4dt \u2026");
+    lern.appendChild(this._lernListe);
+    seite.appendChild(lern);
+    this._seite = seite;
+    this.shadowRoot.replaceChildren(this._stil(), seite);
+    this._gebaut = true;
+  }
+
+  // Einmal je Seite: Teile laden, Anzeige-Modell holen, Plan holen.
+  _laden() {
+    if (this._geladen || !this._hass || !this._hass.callWS || !this._panel || !this._gebaut) return;
+    this._geladen = true;
+    const cfg = this._cfg();
+    const teile = cfg.teile || {};
+    const basis = cfg.static || "/energiesteuerung_static";
+    const plan = [["bild", "anlagenbild.js", "energiesteuerung-anlagenbild"], ["zeit", "zeitstrahl.js", "energiesteuerung-zeitstrahl"]];
+    const geholt = this._anzeigeHolen();
+    for (const [name, datei, element] of plan) {
+      const v = teile[datei];
+      if (!v) { this._satz(name, "Dieser Teil fehlt in dieser Fassung."); continue; }
+      import(basis + "/" + datei + "?v=" + v)
+        .then(() => geholt)
+        .then((a) => this._teilEinsetzen(name, element, a))
+        .catch((e) => this._satz(name, "Teil nicht geladen: " + ((e && e.message) || e)));
+    }
+    this._planHolen();
+  }
+
+  _anzeigeHolen() {
+    return this._hass.callWS({ type: this._domain() + "/anzeige" })
+      .catch((e) => ({ ok: false, grund: "Anzeige-Modell nicht lesbar (" + ((e && e.message) || e) + ")" }));
+  }
+
+  _teilEinsetzen(name, element, a) {
+    if (this._teile[name]) return;
+    if (!a || !a.ok) { this._satz(name, "Kein Anlagenmodell: " + ((a && a.grund) || "unbekannt")); this._wartet = true; return; }
+    this._anzeige = a;
+    const klasse = customElements.get(element);
+    let el = null;
+    try {
+      el = document.createElement(element);
+      if (!klasse || !(el instanceof klasse)) throw new Error("Element " + element + " nicht bereit");
+      el.narrow = this._narrow;
+      if (name === "bild") {   // ANORDNUNG_V1: vor dem Modell, sonst zeichnet das Bild erst im Raster
+        el.anordnung = a.anordnung || null;
+        if (a.anordnung_grund) el.anordnungGrund = a.anordnung_grund;
+        // DETAIL_V1 (PANEL_V4): Standort-Daten der Fenster und wo detail.js liegt -- vor dem Modell (Zusatzkacheln entstehen beim Bauen)
+        const cfg = this._cfg();
+        el.detailQuelle = { detail: a.detail || null, grund: a.detail_grund || "", basis: cfg.static || "/energiesteuerung_static",
+          js: (cfg.teile || {})["detail.js"] || null };
+      }
+      el.anzeige = a.anzeige;
+      if (name === "zeit") el.plan = this._plan;
+      el.hass = this._hass;
+    } catch (e) {
+      this._satz(name, "Teil nicht geladen: " + ((e && e.message) || e));
+      return;
+    }
+    this._teile[name] = el;
+    this._platz[name].satz.replaceWith(el);
+    this._zeichnen();
+  }
+
+  // Ein voruebergehender Fehler beim Anzeige-Modell (Eintrag laedt neu, Verbindung weg) heilt beim naechsten Takt (Zweitpruefer Nr. 4).
+  _nachholen() {
+    if (!this._wartet || !this._hass || !this._hass.callWS) return;
+    this._wartet = false;
+    const teile = this._cfg().teile || {};
+    this._anzeigeHolen().then((a) => {
+      if (teile["anlagenbild.js"] && customElements.get("energiesteuerung-anlagenbild")) this._teilEinsetzen("bild", "energiesteuerung-anlagenbild", a);
+      if (teile["zeitstrahl.js"] && customElements.get("energiesteuerung-zeitstrahl")) this._teilEinsetzen("zeit", "energiesteuerung-zeitstrahl", a);
+    });
+  }
+
+  _planHolen() {
+    this._nachholen();
+    if (!this._hass || !this._hass.callWS) return;
+    this._hass.callWS({ type: this._domain() + "/plan" })
+      .then((p) => p, (e) => ({ ok: false, grund: "Plan nicht lesbar (" + ((e && e.message) || e) + ")" }))
+      .then((p) => {
+        this._plan = p;
+        this._teilSetzen("zeit", "plan", p);
+      });
+    this._lernenHolen();   // LERNZUSTAND_V1: im selben Takt wie der Plan
+  }
+
+
+  // ---- LERNZUSTAND_V1 (e3212c, B6): ein Abschnitt "Lernen" unter dem Motor -- je Lerner eine Zeile, Klartext-Namen aus LERNER_NAME ----------------
+  _lernenHolen() {
+    if (!this._hass || !this._hass.callWS || !this._lernListe) return;
+    this._hass.callWS({ type: this._domain() + "/lernen" })
+      .then((p) => p, (e) => ({ ok: false, grund: "Lernzustand nicht lesbar (" + ((e && e.message) || e) + ")" }))
+      .then((p) => this._lernenZeichnen(p));
+  }
+
+  _lernenZeichnen(p) {
+    const zeilen = [];
+    if (!p || !p.ok) {
+      const z = this._el("div", "lern-zeile lern-fehler", "Lernzustand: " + ((p && p.grund) || "unbekannt"));
+      z.setAttribute("data-rolle", "lernen-fehler");
+      zeilen.push(z);
+    } else {
+      for (const l of p.lerner || []) {
+        const z = this._el("div", "lern-zeile");
+        z.setAttribute("data-lerner", String(l.name || ""));
+        z.setAttribute("data-lstatus", String(l.status || ""));   // nicht data-status: das traegt die Statuszeile
+        z.append(this._el("span", "lern-name", LERNER_NAME[l.name] || String(l.name || "?")), this._el("span", "lern-wert", lernText(l)));
+        if (l.text) z.title = String(l.text);
+        zeilen.push(z);
+      }
+      if (p.status && p.status !== "OK" && p.grund) zeilen.push(this._el("div", "lern-zeile lern-fehler", "Hinweis: " + p.grund));
+    }
+    this._lernListe.replaceChildren(...zeilen);
+  }
+
+  _satz(name, text) {
+    const p = this._platz && this._platz[name];
+    if (p && p.satz && p.satz.parentNode) p.satz.textContent = text;   // nicht isConnected: HA setzt hass vor dem Einhaengen
+  }
+
+  _eigene() {
+    const hass = this._hass;
+    if (!hass || !hass.entities || !hass.states) return [];
+    const domain = this._domain();
+    const liste = [];
+    for (const id of Object.keys(hass.entities)) {
+      const e = hass.entities[id];
+      if (!e || e.platform !== domain) continue;
+      const st = hass.states[id];
+      if (!st) continue;
+      liste.push({ id: id, schluessel: e.translation_key || "", st: st });
+    }
+    return liste;
+  }
+
+  _name(st) {
+    let n = (st.attributes && st.attributes.friendly_name) || st.entity_id;
+    if (n.indexOf("Motor ") === 0) n = n.substring(6);
+    return n;
+  }
+
+  _wert(st) {
+    if (st.state === "unavailable") return WORT.unavailable;
+    if (st.state === "unknown") return WORT.unknown;
+    if (st.entity_id.indexOf("binary_sensor.") === 0) return st.state === "on" ? WORT.an : WORT.aus;
+    const einheit = st.attributes && st.attributes.unit_of_measurement;
+    let text = st.state;
+    const zahl = Number(st.state);
+    if (st.state !== "" && isFinite(zahl) && !Number.isInteger(zahl)) text = ("" + Math.round(zahl)).replace(".", ",");
+    return einheit ? text + " " + einheit : text;
+  }
+
+  _zahl(k) {
+    const st = k.st;
+    if (k.schluessel === "heartbeat" && st.state !== "unavailable" && st.state !== "unknown") return alterText(sekundenSeit(st.state));
+    return this._wert(st);
+  }
+
+  _setze(el, text) { if (el.textContent !== text) el.textContent = text; }
+
+  _zeichnen() {
+    if (!this._gebaut) return;
+    const menue = this._narrow && !this.hasAttribute("data-karte");   // PANEL_V6: im Dashboard hat die Kopfleiste das Menue
+    if (menue && !this._menue.isConnected) this._kopf.insertBefore(this._menue, this._kopf.firstChild);
+    if (!menue && this._menue.isConnected) this._menue.remove();
+    const eigene = this._eigene();
+    const status = eigene.find((x) => x.schluessel === "status");
+    const herz = eigene.find((x) => x.schluessel === "heartbeat");
+    let farbe = FARBE.unavailable;
+    let datenStatus = "";
+    if (!status) {
+      this._setze(this._zWer, "");
+      this._setze(this._zWort, "keine Daten");
+      this._setze(this._zGrund, "Motor nicht eingerichtet (Adresse fehlt).");
+      this._zeile.title = "";
+      this._setze(this._zAlter, "");
+    } else if (status.st.state === "unavailable") {
+      this._setze(this._zWer, "Motor");
+      this._setze(this._zWort, WORT.unavailable);
+      this._setze(this._zGrund, "Motor antwortet nicht seit " + uhrzeit(status.st.last_changed));
+      this._zeile.title = "";
+      this._setze(this._zAlter, "");
+      datenStatus = "unavailable";
+    } else {
+      const wort = status.st.state === "unknown" ? WORT.unknown : status.st.state;
+      this._setze(this._zWer, "Motor");
+      this._setze(this._zWort, wort);
+      const grund = (status.st.attributes && status.st.attributes.grund) || "";
+      this._setze(this._zGrund, wort === "OK" ? "" : grund);   // KOMPAKT_V1: der Grund steht nur, wenn etwas nicht OK ist
+      if (this._zeile.title !== grund) this._zeile.title = grund;
+      this._setze(this._zAlter, herz && herz.st.state !== "unavailable" && herz.st.state !== "unknown"
+        ? "Heartbeat vor " + alterText(sekundenSeit(herz.st.state)) : "");
+      farbe = FARBE[wort] || FARBE.unavailable;
+      datenStatus = wort;
+    }
+    for (const sp of [this._zWer, this._zGrund, this._zAlter]) sp.style.display = sp.textContent ? "" : "none";
+    if (this._zeile.style.borderLeftColor !== farbe) this._zeile.style.borderLeftColor = farbe;
+    if (datenStatus) this._zeile.setAttribute("data-status", datenStatus); else this._zeile.removeAttribute("data-status");
+    this._schutzZeichnen(eigene);   // SCHUTZ_V1
+
+    if (this._anzeige && this._anzeige.datei_um) {
+      this._setze(this._stand, "Anlagenmodell vom " + uhrzeit(new Date(this._anzeige.datei_um * 1000).toISOString()) +
+        " (Standort " + String((this._anzeige.anzeige || {}).standort_md5 || "?").substring(0, 8) + ")");
+    }
+
+    const kacheln = eigene.filter((x) => x.schluessel !== "status" && !istSchutz(x.schluessel)).sort((a, b) => {
+      const ia = REIHE.indexOf(a.schluessel), ib = REIHE.indexOf(b.schluessel);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+    const da = {};
+    for (const k of kacheln) {
+      da[k.id] = true;
+      let z = this._kacheln[k.id];
+      if (!z) {
+        const kachel = this._el("div", "kachel");
+        kachel.setAttribute("data-entity", k.id);
+        z = { kachel, zahl: this._el("div", "zahl", ""), name: this._el("div", "wortname", ""), alter: this._el("div", "alter", "") };
+        kachel.append(z.zahl, z.name, z.alter);
+        kachel.addEventListener("click", () => {
+          const ev = new Event("hass-more-info", { bubbles: true, composed: true });
+          ev.detail = { entityId: k.id };
+          this.dispatchEvent(ev);
+        });
+        this._kacheln[k.id] = z;
+        this._raster.appendChild(kachel);
+      }
+      this._setze(z.zahl, this._zahl(k));
+      this._setze(z.name, this._name(k.st));
+      this._setze(z.alter, "seit " + uhrzeit(k.st.last_changed) + " (" + alterText(sekundenSeit(k.st.last_changed)) + ")");
+    }
+    for (const id of Object.keys(this._kacheln)) {
+      if (!da[id]) { this._kacheln[id].kachel.remove(); delete this._kacheln[id]; }
+    }
+    kacheln.forEach((k, i) => {
+      const el = this._kacheln[k.id].kachel;
+      if (this._raster.children[i] !== el) this._raster.insertBefore(el, this._raster.children[i] || null);
+    });
+  }
+
+  // ---- SCHUTZ_V1 (PANEL_V8), Anordnung PANEL_V9 (e3212c, Nutzer 01.12. 13:22/13:23: "nein bitte ganz unten iwo hin -- nicht in die kopfzeile"):
+  // im Kopf steht in KEINER Lage etwas vom Schutz. Alles steht unten im Block "Steuerung" im Abschnitt Motor (nach den Kacheln): die Zeile fuer den
+  // Sonderfall (angehalten rot mit Admin "wieder an", Motor schweigt rot, ein Akku nicht nach Plan oder nach einem Update unbekannt orange, ein
+  // gescheiterter Befehl orange; im Normalfall unsichtbar), darunter der Knopf und je Akku "nach Plan" (Admin antippbar).
+  _schutzBauen(kopf) {
+    const z = this._el("div", "schutz");
+    z.setAttribute("data-rolle", "schutz");
+    this._sText = this._el("span", "s-text", "");
+    this._sText.setAttribute("data-rolle", "schutz-text");
+    this._sWege = this._el("span", "s-wege", "");
+    this._sAuf = this._el("button", "s-knopf", "Akku-Steuerung wieder an");
+    this._sAuf.setAttribute("data-rolle", "not-aus-aufheben");
+    this._sAuf.addEventListener("click", () => this._schutzSenden({ type: this._domain() + "/not_aus_aufheben" }, "Akku-Steuerung nicht wieder angeschaltet"));
+    this._sFehler = this._el("span", "s-fehler", "");
+    this._sFehler.setAttribute("data-rolle", "schutz-fehler");
+    z.append(this._sText, this._sWege, this._sAuf, this._sFehler);
+    z.style.display = "none";
+    z.setAttribute("data-zustand", "normal");
+    this._schutz = z;
+    const b = this._el("div", "steuerung");   // der Block unten im Abschnitt Motor (in _bauen vor die Kacheln gesetzt)
+    b.setAttribute("data-rolle", "steuerung");
+    b.style.display = "none";
+    b.appendChild(z);   // die Sonderfall-Zeile steht im Block, nie im Kopf
+    b.appendChild(this._el("span", "st-titel", "Steuerung"));
+    this._sKnopf = this._el("button", "s-knopf notaus", "Akku-Steuerung anhalten");
+    this._sKnopf.setAttribute("data-rolle", "not-aus");
+    this._sKnopf.addEventListener("click", () => this._dialogNotAus());
+    this._bText = this._el("span", "s-text", "");
+    this._bText.setAttribute("data-rolle", "steuerung-text");
+    this._bWege = this._el("span", "s-wege", "");
+    b.append(this._sKnopf, this._bText, this._bWege);
+    this._steuer = b;
+    this._dlg = this._el("div", "dialog-grund");
+    this._dlg.setAttribute("data-rolle", "schutz-dialog");
+    this._dlg.style.display = "none";
+    this._dlg.addEventListener("click", (ev) => { if (ev.target === this._dlg) this._dialogZu(); });
+  }
+
+  _wege(eigene) {
+    return eigene.filter((x) => x.schluessel.indexOf("nach_plan_") === 0).map((x) => {
+      const n = x.schluessel.substring(10);
+      const fn = (x.st.attributes && x.st.attributes.friendly_name) || n;
+      // Nachbesserung: sperre_wirkt false = Not-Aus/Abschalten erreicht diesen Akku nicht (Freigabe fehlt) -- nie still "im Normalzustand"
+      return { id: x.id, st: x.st, name: n, wort: fn.replace(/ nach Plan$/, ""), wirkt: !(x.st.attributes && x.st.attributes.sperre_wirkt === false) };
+    }).sort((a, b) => {
+      const ia = SCHUTZ_FOLGE.indexOf(a.name), ib = SCHUTZ_FOLGE.indexOf(b.name);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || (a.name < b.name ? -1 : 1);
+    });
+  }
+
+  _wegText(w, notAus) {
+    const s = w.st.state;
+    if (notAus && !w.wirkt) return w.wort + ": Anhalten wirkt hier nicht (Freigabe fehlt)";
+    if (s === "on") return w.wort + ": nach Plan";
+    if (s === "off" && !w.wirkt) return w.wort + ": Abschalten wirkt hier nicht (Freigabe fehlt)";
+    if (s === "off" && String((w.st.attributes && w.st.attributes.grund) || "").indexOf("Selbsttest:") === 0)   // SELBSTTEST_GERAETE_V1 (e3212c, B5)
+      return w.wort + ": Grundzustand nach einem Update, bis ein Test besteht";
+    if (s === "off") return w.wort + ": Grundzustand seit " + uhrzeit((w.st.attributes && w.st.attributes.seit) || w.st.last_changed);
+    return w.wort + ": " + (s === "unavailable" ? WORT.unavailable : WORT.unknown);
+  }
+
+  // die kurze Zeile im Kopf fuer einen Akku im Sonderfall
+  _kopfText(w) {
+    const a = w.st.attributes || {};
+    if (w.st.state === "off" && String(a.grund || "").indexOf("Selbsttest:") === 0) return w.wort + " im Grundzustand nach einem Update, bis ein Test besteht";
+    if (w.st.state === "off" && !w.wirkt) return w.wort + ": Abschalten wirkt hier nicht (Freigabe fehlt)";
+    if (w.st.state === "off") return w.wort + " im Grundzustand seit " + uhrzeit(a.seit || w.st.last_changed);
+    return w.wort + ": nach einem Update unbekannt";
+  }
+
+  _worte(box, liste, knopf, notAus, schl) {
+    const sig = liste.length ? schl + (knopf ? "|a|" : "|n|") + liste.map((w) => w.id).join(",") : "";
+    if (box._sig !== sig) {
+      box._sig = sig;
+      const neu = [];
+      for (const w of liste) {
+        const el = this._el(knopf ? "button" : "span", "s-wort", "");
+        el.setAttribute("data-rolle", "nach-plan");
+        el.setAttribute("data-stellweg", w.name);
+        if (knopf) el.addEventListener("click", () => this._dialogNachPlan());
+        neu.push(el);
+      }
+      box.replaceChildren(...neu);
+    }
+    liste.forEach((w, i) => {
+      const el = box.children[i];
+      if (!el) return;
+      this._setze(el, this._wegText(w, notAus));
+      const an = (notAus || w.st.state === "off") && !w.wirkt ? "nicht" : (w.st.state === "on" ? "an" : (w.st.state === "off" ? "aus" : "?"));
+      if (el.getAttribute("data-an") !== an) el.setAttribute("data-an", an);
+    });
+    box.style.display = liste.length ? "" : "none";
+  }
+
+  _schutzZeichnen(eigene) {
+    if (!this._schutz) return;
+    const na = eigene.find((x) => x.schluessel === "not_aus");
+    const wege = this._wege(eigene);
+    if (!na && !wege.length) { this._schutz.style.display = "none"; this._steuer.style.display = "none"; return; }
+    const admin = !!(this._hass && this._hass.user && this._hass.user.is_admin);
+    const sw = eigene.find((x) => x.schluessel === "schweigt");   // SCHUTZ_AUSSEN_V1 (e3212c): der Motor schweigt >= 18 min -- rote Zeile mit dem Text der Integration
+    const schweigt = !!(sw && sw.st.state === "on");
+    const tot = schweigt || !na || na.st.state === "unavailable" || na.st.state === "unknown";
+    const aktiv = !tot && na.st.state === "on";
+    const zustand = schweigt ? "schweigt" : (tot ? "tot" : (aktiv ? "aktiv" : "aus"));
+    const f = this._schutzFehler && Date.now() - this._schutzFehlerUm < SCHUTZ_FEHLER_MS ? this._schutzFehler : "";
+    const ab = zustand === "aus" ? wege.filter((w) => w.st.state === "off" || (w.st.attributes && w.st.attributes.selbsttest_status === "UNBEKANNT")) : [];
+    const kopf = schweigt ? "schweigt" : (aktiv ? "aktiv" : (ab.length ? "abweichung" : (f ? "fehler" : "")));   // "" = Normalfall: oben nichts
+    if (this._schutz.getAttribute("data-zustand") !== (kopf || "normal")) this._schutz.setAttribute("data-zustand", kopf || "normal");
+    this._schutz.style.display = kopf ? "" : "none";
+    this._sAuf.style.display = aktiv && admin ? "" : "none";
+    this._sKnopf.disabled = !!this._schutzLaeuft;
+    this._sAuf.disabled = !!this._schutzLaeuft;
+    if (schweigt) {
+      this._setze(this._sText, String((sw.st.attributes && sw.st.attributes.text) || "") || ("Motor antwortet nicht seit " + uhrzeit((sw.st.attributes && sw.st.attributes.seit) || sw.st.last_changed)));
+    } else if (aktiv) {
+      const a = na.st.attributes || {};
+      const ohne = [];
+      for (const n of (Array.isArray(a.nicht_im_not_aus) ? a.nicht_im_not_aus : ["sg_ready", "heizkurve"])) {
+        const w = OHNE_NOT_AUS[n] || n;
+        if (ohne.indexOf(w) < 0) ohne.push(w);
+      }
+      const namen = wege.length ? wege.filter((w) => w.wirkt).map((w) => w.wort) : ["die Akkus"];   // nur die Akkus, an denen er wirkt
+      this._setze(this._sText, "Akku-Steuerung angehalten seit " + uhrzeit(a.seit || na.st.last_changed) + (a.von ? " (von " + a.von + ")" : "") + " \u2013 " +
+        (namen.length ? aufzaehlung(namen) + " im Grundzustand" : "an keinem Akku wirksam") +
+        (ohne.length ? "; " + aufzaehlung(ohne) + (ohne.length > 1 ? " folgen" : " folgt") + " weiter dem Plan" : ""));
+    } else if (ab.length) {
+      this._setze(this._sText, ab.map((w) => this._kopfText(w)).join("; "));
+    } else {
+      this._setze(this._sText, "");
+    }
+    this._sText.style.display = this._sText.textContent ? "" : "none";
+    this._worte(this._sWege, aktiv ? wege.filter((w) => !w.wirkt) : [], false, true, "kopf");   // angehalten: oben die Akkus, an denen es NICHT wirkt
+    this._setze(this._sFehler, f);
+    this._sFehler.style.display = f ? "" : "none";
+    // Block "Steuerung" unten im Abschnitt Motor
+    this._steuer.style.display = "";
+    if (this._steuer.getAttribute("data-zustand") !== zustand) this._steuer.setAttribute("data-zustand", zustand);
+    this._sKnopf.style.display = zustand === "aus" ? "" : "none";
+    const bt = tot ? "Anhalten gerade nicht m\u00f6glich: " + (na && na.st.state === "unknown" && !schweigt ? "der Motor meldet keinen Schutz-Zustand" : "der Motor antwortet nicht") +
+      (na ? " (seit " + uhrzeit(na.st.last_changed) + ")" : "") : (aktiv ? "Akku-Steuerung angehalten" : "");
+    this._setze(this._bText, bt);
+    this._bText.style.display = bt ? "" : "none";
+    this._worte(this._bWege, zustand === "aus" ? wege : [], admin && zustand === "aus", false, "block");
+    if (this._dlgArt === "nach-plan") this._dialogNachPlanFuellen();
+  }
+
+  _schutzFehlerSetzen(text) {
+    this._schutzFehler = text;
+    this._schutzFehlerUm = Date.now();
+  }
+
+  // die drei schreibenden Kommandos der Integration; ein Nein ({ok: false, grund}) oder ein Fehler steht in der Zeile
+  _schutzSenden(msg, vorsatz) {
+    if (!this._hass || !this._hass.callWS || this._schutzLaeuft) return Promise.resolve(null);
+    this._schutzLaeuft = true;
+    this._schutzFehlerSetzen("");
+    this._zeichnen();
+    return this._hass.callWS(msg).then((r) => {
+      if (r && r.ok === false) this._schutzFehlerSetzen(vorsatz + ": " + (r.grund || "abgelehnt"));
+      return r;
+    }, (e) => {
+      this._schutzFehlerSetzen(vorsatz + ": " + ((e && (e.message || e.code)) || e));
+      return null;
+    }).then((r) => {
+      this._schutzLaeuft = false;
+      this._zeichnen();
+      return r;
+    });
+  }
+
+  _dialogOeffnen(art) {
+    this._dlgArt = art;
+    const box = this._el("div", "dialog");
+    box.setAttribute("data-art", art);
+    this._dlg.replaceChildren(box);
+    if (!this._dlg.isConnected && this._seite) this._seite.appendChild(this._dlg);
+    this._dlg.style.display = "";
+    return box;
+  }
+
+  _dialogZu() {
+    this._dlgArt = null;
+    this._dlg.style.display = "none";
+    this._dlg.replaceChildren();
+  }
+
+  _dialogNotAus() {
+    const box = this._dialogOeffnen("not-aus");
+    box.appendChild(this._el("div", "d-titel", "Akku-Steuerung anhalten"));
+    box.appendChild(this._el("div", "d-text", "Akku-Steuerung anhalten? Hausakku, Ladeziel und Balkonakku gehen in den Grundzustand; W\u00e4rmepumpe und Heizkurve folgen weiter dem Plan."));
+    const leiste = this._el("div", "d-leiste");
+    const nein = this._el("button", "s-knopf", "Abbrechen");
+    nein.setAttribute("data-rolle", "abbrechen");
+    nein.addEventListener("click", () => this._dialogZu());
+    const ja = this._el("button", "s-knopf notaus", "Anhalten");
+    ja.setAttribute("data-rolle", "bestaetigen");
+    ja.addEventListener("click", () => {
+      this._dialogZu();
+      this._schutzSenden({ type: this._domain() + "/not_aus" }, "Akku-Steuerung nicht angehalten");
+    });
+    leiste.append(nein, ja);
+    box.appendChild(leiste);
+  }
+
+  _dialogNachPlan() {
+    const box = this._dialogOeffnen("nach-plan");
+    box.appendChild(this._el("div", "d-titel", "Akkus nach Plan"));
+    box.appendChild(this._el("div", "d-text", "Aus hei\u00dft: der Akku steht im Grundzustand, der Plan wird nur angezeigt."));
+    this._dlgListe = this._el("div", "d-liste");
+    box.appendChild(this._dlgListe);
+    this._dlgFehler = this._el("div", "s-fehler", "");
+    this._dlgFehler.setAttribute("data-rolle", "dialog-fehler");
+    box.appendChild(this._dlgFehler);
+    const leiste = this._el("div", "d-leiste");
+    const zu = this._el("button", "s-knopf", "Schlie\u00dfen");
+    zu.setAttribute("data-rolle", "schliessen");
+    zu.addEventListener("click", () => this._dialogZu());
+    leiste.append(zu);
+    box.appendChild(leiste);
+    this._dlgSig = null;
+    this._dialogNachPlanFuellen();
+  }
+
+  _dialogNachPlanFuellen() {
+    if (!this._dlgListe) return;
+    const wege = this._wege(this._eigene());
+    const sig = wege.map((w) => w.id + "=" + w.st.state + "|" + ((w.st.attributes || {}).an_moeglich) + "|" + ((w.st.attributes || {}).an_grund || "")).join(",") +
+      "#" + (this._schutzLaeuft ? 1 : 0);
+    if (sig === this._dlgSig) {
+      this._setze(this._dlgFehler, this._schutzFehler || "");
+      return;
+    }
+    this._dlgSig = sig;
+    const zeilen = [];
+    for (const w of wege) {
+      const a = w.st.attributes || {};
+      const z = this._el("div", "d-zeile");
+      z.setAttribute("data-stellweg", w.name);
+      z.appendChild(this._el("span", "d-wort", this._wegText(w)));
+      const an = w.st.state === "on";
+      const k = this._el("button", "s-knopf", an ? "nach Plan aus" : "nach Plan an");
+      k.setAttribute("data-rolle", an ? "nach-plan-aus" : "nach-plan-an");
+      k.disabled = !!this._schutzLaeuft || w.st.state === "unavailable" || w.st.state === "unknown";
+      k.addEventListener("click", () => this._schutzSenden({ type: this._domain() + "/scharf_setzen", stellweg: w.name, scharf: !an },
+        w.wort + (an ? ": nicht in den Grundzustand gestellt" : ": nicht nach Plan gestellt")));
+      z.appendChild(k);
+      if (!an && a.an_moeglich === false && a.an_grund) {
+        const g = this._el("div", "d-grund", a.an_grund);
+        g.setAttribute("data-rolle", "an-grund");
+        z.appendChild(g);
+      }
+      zeilen.push(z);
+    }
+    this._dlgListe.replaceChildren(...zeilen);
+    this._setze(this._dlgFehler, this._schutzFehler || "");
+  }
+
+  _stil() {
+    const s = document.createElement("style");
+    s.textContent = `
+      :host { display: block; min-height: 100%; background: var(--primary-background-color);
+        color: var(--primary-text-color); font-family: var(--ha-font-family-body, Roboto, sans-serif); }
+      .seite { padding: 10px 16px 16px; max-width: 1200px; margin: 0 auto; box-sizing: border-box; }
+      .kopf { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 6px; }
+      .kopf h1 { font-size: 20px; font-weight: 400; margin: 0; }
+      .menue { font-size: 22px; background: none; border: none; color: inherit; cursor: pointer; padding: 4px 8px; }
+      .status { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; padding: 3px 10px;
+        background: var(--card-background-color, #fff); border-radius: 14px;
+        border-left: 5px solid; box-shadow: var(--ha-card-box-shadow, none); }
+      .status .wer { font-size: 13px; color: var(--secondary-text-color); }
+      .status .wort { font-size: 14px; font-weight: 600; }
+      .status .grund { font-size: 13px; }
+      .status .alter { font-size: 12px; color: var(--secondary-text-color); }
+      .status:not([data-status="OK"]) { padding: 6px 12px; }
+      .status:not([data-status="OK"]) .wort { font-size: 18px; }
+      .teil { margin-bottom: 14px; }
+      .teil h2 { font-size: 16px; font-weight: 500; margin: 0 0 8px; color: var(--secondary-text-color); }
+      .satz { padding: 12px 16px; background: var(--card-background-color, #fff); border-radius: 12px;
+        border: 1px dashed var(--divider-color, rgba(0,0,0,.2)); font-size: 15px; }
+      .stand { font-size: 12px; color: var(--secondary-text-color); margin-top: 4px; }
+      .raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+      .kachel { background: var(--card-background-color, #fff); border-radius: var(--ha-card-border-radius, 12px);
+        padding: 12px; cursor: pointer; box-shadow: var(--ha-card-box-shadow, none);
+        border: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
+      .kachel .zahl { font-size: 22px; font-weight: 500; }
+      .kachel .wortname { font-size: 14px; margin-top: 4px; }
+      .kachel .alter { font-size: 12px; color: var(--secondary-text-color); margin-top: 4px; }
+      .lernliste { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 2px 18px; background: var(--card-background-color, #fff);
+        border-radius: 12px; padding: 8px 12px; border: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
+      .lern-zeile { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 3px 0; }
+      .lern-zeile[data-lstatus="LERNT"] .lern-wert { color: var(--warning-color, #ef6c00); }
+      .lern-zeile[data-lstatus="FEHLER"] .lern-wert, .lern-fehler { color: var(--error-color, #c62828); }
+      .lern-wert { color: var(--secondary-text-color); white-space: nowrap; }
+      .schutz[data-zustand="abweichung"], .schutz[data-zustand="fehler"] { background: var(--card-background-color, #fff); border-left: 5px solid var(--warning-color, #ef6c00);
+        border-radius: 12px; padding: 5px 12px; font-size: 14px; }
+      .schutz[data-zustand="abweichung"] .s-text { color: var(--warning-color, #ef6c00); font-weight: 600; }
+      .steuerung { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; margin: 12px 0 0; }
+      .steuerung .st-titel { color: var(--secondary-text-color); }
+      .steuerung[data-zustand="tot"] > .s-text, .steuerung[data-zustand="schweigt"] > .s-text { color: var(--error-color, #c62828); }   /* nur die Zeile des Blocks, nicht die rote Sonderfall-Zeile */
+      .schutz[data-zustand="schweigt"] { background: var(--error-color, #c62828); color: #fff; border-radius: 12px; padding: 6px 12px; font-size: 15px; font-weight: 500; }
+      .schutz { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; }
+      .schutz[data-zustand="aktiv"] { background: var(--error-color, #c62828); color: #fff; border-radius: 12px; padding: 6px 12px;
+        font-size: 15px; font-weight: 500; }
+      .schutz[data-zustand="tot"] .s-text { color: var(--error-color, #c62828); }
+      .s-wege { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+      .s-knopf { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 14px; cursor: pointer;
+        border: 1px solid var(--divider-color, rgba(0,0,0,.25)); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+      .s-knopf:disabled { opacity: .5; cursor: default; }
+      .s-knopf.notaus { border: 2px solid var(--error-color, #c62828); color: var(--error-color, #c62828); font-weight: 600; }
+      .schutz[data-zustand="aktiv"] .s-knopf { background: #fff; color: var(--error-color, #c62828); border-color: #fff; font-weight: 600; }
+      .s-wort { color: var(--secondary-text-color); font: inherit; }
+      button.s-wort { background: none; border: none; padding: 0; cursor: pointer; text-decoration: underline dotted; }
+      .s-wort[data-an="aus"] { color: var(--warning-color, #ef6c00); }
+      .s-wort[data-an="nicht"] { color: var(--error-color, #c62828); font-weight: 600; }
+      .schutz[data-zustand="aktiv"] .s-wort { color: #fff; font-weight: 600; text-decoration: underline; }
+      .s-fehler { color: var(--error-color, #c62828); font-weight: 500; }
+      .schutz[data-zustand="aktiv"] .s-fehler { color: #fff; text-decoration: underline; }
+      .dialog-grund { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; z-index: 10; }
+      .dialog { background: var(--card-background-color, #fff); color: var(--primary-text-color); border-radius: 14px; padding: 16px 18px;
+        width: calc(100% - 40px); max-width: 440px; box-sizing: border-box; box-shadow: 0 8px 28px rgba(0,0,0,.35); }
+      .d-titel { font-size: 18px; font-weight: 500; margin-bottom: 8px; }
+      .d-text { font-size: 15px; margin-bottom: 12px; }
+      .d-zeile { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 0;
+        border-top: 1px solid var(--divider-color, rgba(0,0,0,.12)); }
+      .d-grund { flex-basis: 100%; font-size: 13px; color: var(--secondary-text-color); }
+      .d-leiste { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+      .dialog .s-knopf { font-size: 15px; padding: 6px 16px; }
+    `;
+    return s;
+  }
+}
+
+if (!customElements.get("energiesteuerung-panel")) {
+  customElements.define("energiesteuerung-panel", EnergiesteuerungPanel);
+}

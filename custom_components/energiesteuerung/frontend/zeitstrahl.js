@@ -1,0 +1,1009 @@
+// ZEITSTRAHL_V1 (+ ableitungen) (24.11.2026, Bau-Helfer Z) -- Energiesteuerung: Zeitstrahl (Messung + Plan auf EINER Achse) und Absicht je Stellweg.
+// Custom Element <energiesteuerung-zeitstrahl>: Vanilla-JS, eigenes SVG, keine Fremd-Bibliothek, keine ha-*-Elemente.
+// Eigenschaften (setzt die Rahmen-Seite): anzeige (ANZEIGE_V1, einmal) . hass (bei jeder Zustandsaenderung) . narrow . plan (PLAN_V1 | null).
+// Achse -24 h .. jetzt .. +48 h; je Reihe EIN <path> (Messung links, Plan rechts unter einem hellen Schleier).
+// Welche Entity: nur ueber anzeige (Rolle = Katalog-Schluessel der Rolle; Listen werden summiert); was der Standort nicht hat, faellt weg.
+// Verlauf: recorder/statistics_during_period (5 min); Entities ohne Statistik ueber history/history_during_period. Abruf beim ersten
+// Mal, dann alle 5 min, nie bei verborgener Seite; dazwischen haengt hass.states die juengsten Werte an (nur der betroffene Pfad).
+// Liest nur: callWS ausschliesslich fuer recorder/* und history/*; keine Regler, kein Schreiben.
+// Reines ASCII: Umlaute als \u-Escapes.
+
+const ZS_VERSION = "ZEITSTRAHL_V1";
+const SLOT = 300000;                 // 5 min, Raster der Statistik
+const VOR_MS = 24 * 3600000;
+const NACH_MS = 48 * 3600000;
+const ABRUF_ALLE = 300000;           // Verlauf alle 5 min neu
+const NEU_NACH_FEHLER = 60000;       // nach einem Fehler schon nach 1 min wieder versuchen
+const LUECKE = 20 * 60000;           // Messluecke > 20 min: Linie bricht ab
+const LIVE_MAX = 120;
+const PLAN_NULL = "kein Plan geliefert";
+
+// Reihen wie der heutige Zeitstrahl (zeitstrahl.py ZEITSTRAHL_V8). rollen = Alternativen; jede Alternative = Liste von
+// Rollen-Schluesseln, deren Entities summiert werden ('-' davor: abziehen). Die erste Alternative, die der Standort ganz hat, gilt.
+// spur: strom | preis | akku | puffer | band | intern (nur fuer Haus gerechnet) | null (nur im Werte-Fenster).
+const REIHEN = [
+  { name: "pv", titel: "PV", spur: "strom", art: "flaeche", ziel: "kW", rollen: [["pv.w"], ["pv.ac_w"]] },
+  { name: "haus", titel: "Haus", spur: "strom", art: "linie", ziel: "kW", abgeleitet: "haus" },
+  { name: "geraete", titel: "Ger\u00e4te", spur: "strom", art: "linie", ziel: "kW", verbraucher: true },
+  { name: "wp", titel: "W\u00e4rmepumpe", spur: "strom", art: "linie", ziel: "kW", betrag: true, rollen: [["wp.el_w"]] },
+  { name: "auto", titel: "Auto", spur: "strom", art: "linie", ziel: "kW", rollen: [["auto.w"]] },
+  { name: "netz", titel: "Netzbezug", spur: "strom", art: "linie", ziel: "kW", nurPositiv: true, rollen: [["netz.w"]] },
+  { name: "akku", titel: "Akku", spur: "akku", art: "linie", ziel: "%", rollen: [["akku.soc"]] },
+  { name: "puffer", titel: "Puffer", spur: "puffer", art: "linie", ziel: null,
+    rollen: [["puffer.inhalt_kwh"], ["puffer.mitte_c"], ["puffer.oben_c"], ["puffer.unten_c"]] },
+  { name: "preis", titel: "Strompreis", spur: "preis", art: "stufe", ziel: "ct", rollen: [["preis.jetzt_eur_kwh"]] },
+  { name: "wp_laeuft", titel: "WP l\u00e4uft", kurz: "WP", spur: "band", art: "band", rollen: [["wp.verdichter"]] },
+  { name: "wp_frei", titel: "WP frei", spur: "band", art: "band", rollen: [["wp.sg4"]] },
+  { name: "solar", titel: "Solar", spur: "band", art: "band", rollen: [["solar.pumpe_an"], ["solar.pumpe"]] },
+  { name: "holz", titel: "Holz", spur: "band", art: "band", rollen: [["holz.brennt"]] },
+  { name: "hk_haus", titel: "Heizkreis Haus", kurz: "HK Haus", spur: "band", art: "band", rollen: [["hk.pumpe"]] },
+  { name: "hk_ng", titel: "Heizkreis NG", kurz: "HK NG", spur: "band", art: "band", rollen: [["ng.pumpe"]] },
+  { name: "aussen", titel: "Au\u00dfen", spur: null, art: "linie", ziel: null, rollen: [["aussen.kessel_c"]] },
+  { name: "_akku", titel: "Akku-Leistung", spur: "intern", ziel: "kW", rollen: [["akku.w_evcc"], ["akku.entlade_w", "-akku.lade_w"]] },
+  { name: "_heizstab", titel: "Heizstab", spur: "intern", ziel: "kW", rollen: [["heizstab.w"]] },
+];
+const FARBE = {
+  pv: "#eab308", haus: "#1c7ed6", geraete: "#e64980", wp: "#e8820c", auto: "#7048e8", netz: "#e03131", akku: "#2f9e44",
+  puffer: "#c2410c", preis: "#5c6b7a", wp_laeuft: "#e8820c", wp_frei: "#f4b26a", solar: "#d4a106", holz: "#8a5a2b",
+  hk_haus: "#4f6d8a", hk_ng: "#8fa6bd", aussen: "#4f6d8a", extra: "#868e96",
+};
+const AN = { on: 1, ein: 1, an: 1, "true": 1, laeuft: 1, "l\u00e4uft": 1, open: 1, heat: 1 };
+const AUS = { off: 0, aus: 0, "false": 0, steht: 0, closed: 0, idle: 0 };
+const TAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+
+function zweistellig(n) { return n < 10 ? "0" + n : "" + n; }
+function hm(ms) { const d = new Date(ms); return zweistellig(d.getHours()) + ":" + zweistellig(d.getMinutes()); }
+function zeitText(ms) {
+  if (!isFinite(ms)) return "?";
+  const d = new Date(ms), j = new Date(Date.now());
+  return d.toDateString() === j.toDateString() ? hm(ms) : zweistellig(d.getDate()) + "." + zweistellig(d.getMonth() + 1) + ". " + hm(ms);
+}
+function isoMs(x) {
+  if (typeof x === "number") return x < 1e11 ? x * 1000 : x;
+  const t = Date.parse(x);
+  return isFinite(t) ? t : NaN;
+}
+function zahlAus(s) {
+  if (s === null || s === undefined) return NaN;
+  if (typeof s === "number") return isFinite(s) ? s : NaN;
+  if (typeof s === "boolean") return s ? 1 : 0;
+  const t = String(s).trim().toLowerCase();
+  if (t in AN) return 1;
+  if (t in AUS) return 0;
+  if (t === "") return NaN;
+  const n = Number(t.replace(",", "."));
+  return isFinite(n) ? n : NaN;
+}
+// Faktor von einer Einheit in die Ziel-Einheit der Reihe; NaN = nicht umrechenbar.
+function faktor(von, ziel) {
+  const v = von === null || von === undefined ? "" : String(von).trim();
+  if (!ziel) return 1;
+  if (ziel === "kW") return v === "W" ? 0.001 : v === "kW" ? 1 : v === "MW" ? 1000 : NaN;
+  if (ziel === "ct") return v === "EUR/kWh" || v === "\u20ac/kWh" ? 100 : v === "ct/kWh" || v === "ct" ? 1 : NaN;
+  if (ziel === "%") return v === "%" || v === "" ? 1 : NaN;
+  return v === ziel ? 1 : NaN;
+}
+function zahlText(v, stellen) {
+  if (!isFinite(v)) return "\u2013";
+  const s = stellen === undefined ? (Math.abs(v) >= 10 ? 0 : 1) : stellen;
+  return v.toFixed(s).replace(".", ",");
+}
+function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
+function schritt(spanne) {
+  for (const s of [0.5, 1, 2, 4, 5, 10, 20, 50, 100]) if (spanne / s <= 5) return s;
+  return 200;
+}
+
+class EnergiesteuerungZeitstrahl extends HTMLElement {
+  constructor() {
+    super();
+    this._hass = null;
+    this._anzeige = null;
+    this._plan = null;
+    this._narrow = false;
+    this._reihen = [];         // aufgeloeste Reihen (aus anzeige)
+    this._roh = {};            // entity_id -> Float64Array je 5-min-Slot (Rohwert in der Einheit der Entity)
+    this._quelleId = {};       // entity_id -> statistik | verlauf | leer
+    this._T0 = NaN;            // Beginn des Slot-Rasters (ms)
+    this._jetzt = NaN;         // Zeitpunkt des letzten Abrufs (Ende der Messung)
+    this._standMs = NaN;       // letzter erfolgreicher Abruf
+    this._fehler = null;       // {grund, um}
+    this._holt = false;
+    this._naechster = 0;       // fruehester Zeitpunkt des naechsten Abrufs
+    this._abrufe = 0;
+    this._alt = {};            // entity_id -> zuletzt gesehenes State-Objekt (fuer den Live-Diff)
+    this._geo = null;          // Geometrie des letzten Bildes
+    this._breite = 0;
+    this._dialog = null;
+    this._takt = null;
+    this._ro = null;
+    this._sichtbar = () => { if (!document.hidden) this._pruefeAbruf(); };
+    this.attachShadow({ mode: "open" });
+    this._bauen();
+  }
+
+  // ---- Eigenschaften ----
+  set anzeige(a) { this._anzeige = a || null; this._aufloesen(); this._planEinhaengen(); this._pruefeAbruf(); this._zeichnen(); }
+  get anzeige() { return this._anzeige; }
+  set hass(h) {
+    const erstes = !this._hass;
+    this._hass = h || null;
+    if (erstes) this._zeichnen();
+    this._live();
+    this._pruefeAbruf();
+  }
+  get hass() { return this._hass; }
+  set narrow(n) { const v = !!n; if (v !== this._narrow) { this._narrow = v; this._zeichnen(); } }
+  get narrow() { return this._narrow; }
+  set plan(p) {   // nur bei geaendertem Inhalt neu zeichnen (Zweitpruefer e1912b Nr. 2)
+    const neu = p === undefined ? null : p;
+    let k = null;
+    try { k = JSON.stringify(neu); } catch (e) { k = null; }
+    if (k !== null && k === this._planKey) return;
+    this._planKey = k;
+    this._plan = neu; this._planEinhaengen(); this._zeichnen();
+  }
+  get plan() { return this._plan; }
+
+  connectedCallback() {
+    this._takt = window.setInterval(() => { if (!document.hidden) { this._pruefeAbruf(); if (this._elStand) this._kopfZeichnen(); } }, 30000);   // Alter laeuft mit der Uhr
+    document.addEventListener("visibilitychange", this._sichtbar);
+    if (window.ResizeObserver && !this._ro) {
+      this._ro = new ResizeObserver(() => {
+        const b = Math.round(this.clientWidth || 0);
+        if (b && Math.abs(b - this._breite) > 16) this._zeichnen();
+      });
+      this._ro.observe(this);
+    }
+    this._pruefeAbruf();
+    this._zeichnen();
+  }
+  disconnectedCallback() {
+    if (this._takt) window.clearInterval(this._takt);
+    this._takt = null;
+    document.removeEventListener("visibilitychange", this._sichtbar);
+    if (this._ro) { this._ro.disconnect(); this._ro = null; }
+  }
+
+  // Fuer Pruefungen: was das Element zeichnet (ohne DOM zu lesen).
+  reihen() {
+    return this._reihen.filter((r) => r.def.spur !== "intern").map((r) => ({
+      name: r.def.name, titel: r.def.titel, spur: r.def.spur, einheit: r.einheit, haupt: r.haupt, quelle: this._quelle(r),
+      nurPlan: !r.terme && !r.abgeleitet, mess: r.mess ? Array.from(r.mess) : [], live: r.live.slice(),
+      plan: r.plan ? r.plan.punkte.slice() : [], eigen: !!(r.plan && r.plan.eigen),
+    }));
+  }
+  get abrufe() { return this._abrufe; }
+  fehlende() { return (this._alleDefs || []).filter((r) => r.fehlt && r.def.spur !== "intern").map((r) => r.def.name); }
+  raster() { return { T0: this._T0, jetzt: this._jetzt, slot: SLOT, version: ZS_VERSION }; }
+
+  // ---- Grundgeruest (einmal) ----
+  _bauen() {
+    const root = this.shadowRoot;
+    const stil = document.createElement("style");
+    stil.textContent = `
+      :host { display: block; color: var(--primary-text-color); font-family: var(--ha-font-family-body, Roboto, sans-serif); }
+      .karte { background: var(--card-background-color, #fff); border-radius: var(--ha-card-border-radius, 12px);
+        border: 1px solid var(--divider-color, rgba(0,0,0,.12)); box-shadow: var(--ha-card-box-shadow, none);
+        padding: 12px; box-sizing: border-box; max-width: 100%; overflow: hidden; }
+      .kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+      .kopf h2 { font-size: 18px; font-weight: 500; margin: 0; }
+      .stand { font-size: 13px; color: var(--secondary-text-color); }
+      .alt { color: var(--error-color, #c62828); font-weight: 600; }
+      .fehler { font-size: 14px; color: var(--error-color, #c62828); margin-top: 4px; }
+      .fehler:empty { display: none; }
+      .legende { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 8px 0 4px; }
+      .chip { font: inherit; font-size: 13px; color: inherit; background: none; border: 1px solid var(--divider-color, rgba(0,0,0,.12));
+        border-radius: 12px; padding: 2px 8px; cursor: pointer; }
+      .chip[disabled] { cursor: default; opacity: .8; }
+      .chip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+      .bild { width: 100%; }
+      .bild svg { display: block; width: 100%; height: auto; touch-action: manipulation; }
+      svg .t { fill: var(--secondary-text-color, #7a8794); font-size: 11px; }
+      svg .tl { fill: var(--primary-text-color, #2b3440); font-size: 12px; font-weight: 600; paint-order: stroke;
+        stroke: var(--card-background-color, #fff); stroke-width: 3px; stroke-linejoin: round; }
+      svg .tb { fill: var(--secondary-text-color, #7a8794); font-size: 10px; }
+      svg .tp { fill: var(--primary-text-color, #2b3440); font-size: 13px; }
+      svg .tpb { fill: var(--primary-text-color, #2b3440); font-size: 13px; font-weight: 700; }
+      svg .gitter { stroke: var(--divider-color, #e4ebf2); fill: none; }
+      svg .tag { stroke: var(--secondary-text-color, #b9c2cc); stroke-opacity: .45; fill: none; }
+      svg .jetzt { stroke: var(--primary-text-color, #2b3440); stroke-width: 1.5; }
+      svg .schleier { fill: var(--card-background-color, #fff); fill-opacity: .42; pointer-events: none; }
+      svg .zukunft { fill: var(--secondary-background-color, #eef1f5); fill-opacity: .55; }
+      svg path.r { pointer-events: visibleStroke; cursor: pointer; }
+      svg path.r.band { pointer-events: visibleFill; }
+      .absicht { margin-top: 10px; border-top: 1px solid var(--divider-color, rgba(0,0,0,.12)); padding-top: 8px; }
+      .absicht h3 { font-size: 15px; font-weight: 500; margin: 0 0 6px; }
+      .absicht h3 span { font-weight: 400; font-size: 13px; color: var(--secondary-text-color); margin-left: 8px; }
+      .az { display: grid; grid-template-columns: minmax(120px, 1.2fr) minmax(90px, .8fr) 110px minmax(100px, .9fr) minmax(150px, 2fr);
+        gap: 2px 10px; padding: 5px 0; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,.06)); font-size: 14px; }
+      .az > span { overflow-wrap: anywhere; }
+      .az .wort { font-weight: 600; }
+      .az .scharf { color: var(--success-color, #2e7d32); }
+      .az .nicht { color: var(--secondary-text-color); }
+      .az .klein { font-size: 13px; color: var(--secondary-text-color); }
+      .schmal .az { grid-template-columns: 1fr auto; }
+      .schmal .az .grund, .schmal .az .zeit { grid-column: 1 / -1; }
+      .satz { font-size: 14px; color: var(--secondary-text-color); }
+      dialog { border: 1px solid var(--divider-color, #ccc); border-radius: 12px; padding: 12px 14px; max-width: min(92vw, 420px);
+        background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+      dialog table { border-collapse: collapse; font-size: 14px; width: 100%; }
+      dialog td { padding: 3px 6px; }
+      dialog td.w { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      dialog button { font: inherit; font-size: 13px; }
+    `;
+    const karte = document.createElement("div");
+    karte.className = "karte";
+    const kopf = document.createElement("div");
+    kopf.className = "kopf";
+    const h2 = document.createElement("h2");
+    h2.textContent = "Zeitstrahl";
+    this._elStand = document.createElement("span");
+    this._elStand.className = "stand";
+    this._elStand.setAttribute("data-rolle", "verlauf-stand");
+    this._elPlanStand = document.createElement("span");
+    this._elPlanStand.className = "stand";
+    this._elPlanStand.setAttribute("data-rolle", "plan-stand");
+    kopf.append(h2, this._elStand, this._elPlanStand);
+    this._elFehler = document.createElement("div");
+    this._elFehler.className = "fehler";
+    this._elFehler.setAttribute("data-rolle", "fehler");
+    this._elLegende = document.createElement("div");
+    this._elLegende.className = "legende";
+    this._elLegende.addEventListener("click", (e) => {
+      const b = e.target.closest ? e.target.closest("button[data-reihe]") : null;
+      if (b && b.getAttribute("data-haupt")) this._mehrInfo(b.getAttribute("data-haupt"));
+    });
+    this._elBild = document.createElement("div");
+    this._elBild.className = "bild";
+    this._elBild.addEventListener("click", (e) => this._antippen(e));
+    this._elAbsicht = document.createElement("div");
+    this._elAbsicht.className = "absicht";
+    this._elAbsicht.setAttribute("data-rolle", "absicht");
+    karte.append(kopf, this._elFehler, this._elLegende, this._elBild, this._elAbsicht);
+    this._karte = karte;
+    root.append(stil, karte);
+  }
+
+  // ---- Rollen -> Entities (nur aus anzeige) ----
+  _aufloesen() {
+    const idx = {}, verbr = [], einh = {};
+    const dinge = (this._anzeige && Array.isArray(this._anzeige.dinge)) ? this._anzeige.dinge : [];
+    for (const d of dinge) {
+      const ro = (d && d.rollen) || {};
+      for (const feld of Object.keys(ro)) {
+        const r = ro[feld];
+        if (!r || typeof r !== "object") continue;
+        const ids = Array.isArray(r.entity_ids) ? r.entity_ids.filter((s) => typeof s === "string" && s)
+          : (typeof r.entity_id === "string" && r.entity_id ? [r.entity_id] : []);
+        if (!ids.length) continue;
+        for (const id of ids) if (r.einheit && !einh[id]) einh[id] = r.einheit;
+        if (typeof r.schluessel === "string" && r.schluessel) {
+          const e = idx[r.schluessel] || (idx[r.schluessel] = { ids: [], einheit: r.einheit || null });
+          for (const id of ids) if (e.ids.indexOf(id) < 0) e.ids.push(id);
+        }
+        if (d.art === "verbraucher" && feld === "w") for (const id of ids) if (!verbr.some((v) => v.id === id)) verbr.push({ id: id });
+      }
+    }
+    // ANZEIGE_V1 ableitungen (Katalog-Gruppe ableitung, feste HA-Vorlagen des Standorts): {schluessel: {entity_id, einheit}}
+    const abl = (this._anzeige && this._anzeige.ableitungen && typeof this._anzeige.ableitungen === "object") ? this._anzeige.ableitungen : {};
+    for (const k of Object.keys(abl)) {
+      const r = abl[k];
+      if (!r || typeof r.entity_id !== "string" || !r.entity_id || idx[k]) continue;
+      idx[k] = { ids: [r.entity_id], einheit: r.einheit || null };
+      if (r.einheit && !einh[r.entity_id]) einh[r.entity_id] = r.einheit;
+    }
+    this._einheitId = einh;
+    const liste = [];
+    for (const def of REIHEN) {
+      let terme = null, einheit = null;
+      if (def.verbraucher) {
+        if (verbr.length) terme = verbr.map((v) => ({ id: v.id, vz: 1 }));
+      } else if (def.rollen) {
+        for (const a of def.rollen) {
+          const t = [];
+          let ok = true, e1 = null;
+          for (const k of a) {
+            const neg = k.charAt(0) === "-";
+            const e = idx[neg ? k.slice(1) : k];
+            if (!e || !e.ids.length) { ok = false; break; }
+            if (!neg && !e1) e1 = e.einheit;
+            for (const id of e.ids) t.push({ id: id, vz: neg ? -1 : 1 });
+          }
+          if (ok && t.length) { terme = t; einheit = e1; break; }
+        }
+      }
+      if (!terme && !def.abgeleitet) { liste.push({ def: def, terme: null, fehlt: true }); continue; }
+      const r = { def: def, terme: terme, abgeleitet: def.abgeleitet || null, live: [], mess: null, plan: null, pfad: null, fehlt: false };
+      r.einheit = def.ziel || einheit || "";
+      r.haupt = terme ? (terme.find((t) => t.vz > 0) || terme[0]).id : null;
+      liste.push(r);
+    }
+    // Haus braucht PV und Netz; fehlt eins, faellt Haus weg.
+    const hat = (n) => liste.some((r) => r.def.name === n && r.terme);
+    for (const r of liste) if (r.def.abgeleitet === "haus" && !(hat("pv") && hat("netz"))) r.fehlt = true;
+    this._alleDefs = liste;
+    this._reihen = liste.filter((r) => !r.fehlt);
+    this._rechnen();
+  }
+
+  _ids() {
+    const s = [];
+    for (const r of this._reihen) if (r.terme) for (const t of r.terme) if (s.indexOf(t.id) < 0) s.push(t.id);
+    return s;
+  }
+
+  _quelle(r) {
+    if (r.abgeleitet) return "abgeleitet";
+    if (!r.terme) return "plan";
+    const q = r.terme.map((t) => this._quelleId[t.id] || "");
+    if (q.every((x) => x === "statistik")) return "statistik";
+    if (q.every((x) => x === "verlauf")) return "verlauf";
+    if (q.every((x) => x === "")) return "";
+    return "gemischt";
+  }
+
+  _faktorId(id, ziel) {
+    let e = this._einheitId && this._einheitId[id];
+    if (!e && this._hass && this._hass.states && this._hass.states[id]) {
+      const a = this._hass.states[id].attributes;
+      e = a && a.unit_of_measurement;
+    }
+    return faktor(e, ziel);
+  }
+
+  // Wert einer Reihe aus Rohwerten (get(id) -> Zahl in der Einheit der Entity)
+  _kombi(r, get) {
+    if (!r.terme) return NaN;
+    let s = 0, n = 0;
+    for (const t of r.terme) {
+      let v = get(t.id);
+      const f = this._faktorId(t.id, r.def.ziel);
+      if (!isFinite(v) || !isFinite(f)) continue;
+      if (r.def.betrag) v = Math.abs(v);
+      s += t.vz * f * v;
+      n++;
+    }
+    return n ? s : NaN;
+  }
+  _haus(wert) {
+    const pv = wert("pv"), netz = wert("netz");
+    if (!isFinite(pv) || !isFinite(netz)) return NaN;
+    const z = (n) => { const v = wert(n); return isFinite(v) ? v : 0; };
+    return Math.max(0, pv + netz + z("_akku") - z("wp") - z("geraete") - z("auto") - z("_heizstab"));
+  }
+
+  // Rohwerte -> Reihen (Messung)
+  _rechnen() {
+    if (!isFinite(this._T0)) return;
+    const n = Math.max(0, Math.ceil((this._jetzt - this._T0) / SLOT));
+    const nach = {};
+    for (const r of this._reihen) {
+      if (!r.terme) { r.mess = null; continue; }
+      const m = new Float64Array(n).fill(NaN);
+      for (let i = 0; i < n; i++) m[i] = this._kombi(r, (id) => { const a = this._roh[id]; return a && i < a.length ? a[i] : NaN; });
+      r.mess = m;
+      nach[r.def.name] = r;
+    }
+    for (const r of this._reihen) {
+      if (r.abgeleitet !== "haus") continue;
+      const m = new Float64Array(n).fill(NaN);
+      for (let i = 0; i < n; i++) m[i] = this._haus((nm) => (nach[nm] && nach[nm].mess ? nach[nm].mess[i] : NaN));
+      r.mess = m;
+    }
+  }
+
+  // ---- Plan ----
+  _planOk() { return !!(this._plan && this._plan.ok === true); }
+  _planGrund() {
+    if (!this._plan) return PLAN_NULL;
+    if (this._plan.ok === true) return "";
+    return (this._plan.grund && String(this._plan.grund)) || "Plan nicht lesbar";
+  }
+  _planEinhaengen() {
+    for (const r of this._reihen) r.plan = null;
+    this._reihen = this._reihen.filter((r) => !r.nurPlan);
+    if (!this._planOk() || !Array.isArray(this._plan.reihen)) return;
+    for (const pr of this._plan.reihen) {
+      if (!pr || typeof pr.name !== "string" || !Array.isArray(pr.punkte)) continue;
+      const pk = pr.punkte.filter((p) => Array.isArray(p) && p.length > 1 && isFinite(Number(p[0])))
+        .map((p) => [Number(p[0]) * 1000, zahlAus(p[1])]).sort((a, b) => a[0] - b[0]);
+      let r = this._reihen.find((x) => x.def.name === pr.name && x.def.spur !== "intern");
+      if (!r) {
+        // Reihe, die der Standort nicht misst: Plan allein (bekannte Reihe oder neue Plan-Reihe)
+        const def0 = REIHEN.find((d) => d.name === pr.name && d.spur !== "intern");
+        const ein = pr.einheit || "";
+        const spur = def0 ? def0.spur : (isFinite(faktor(ein, "kW")) ? "strom" : ein === "%" ? "akku" : "extra");
+        const def = def0 || { name: pr.name, titel: pr.name, spur: spur, art: "linie", ziel: spur === "strom" ? "kW" : (ein === "%" ? "%" : ein) };
+        r = { def: def, terme: null, abgeleitet: null, live: [], mess: null, plan: null, pfad: null, nurPlan: true,
+          einheit: def.ziel || ein, haupt: null };
+        if (def.spur === null) continue;
+        this._reihen.push(r);
+      }
+      const f = faktor(pr.einheit, r.def.ziel || r.einheit);
+      const eigen = !isFinite(f) && !(r.def.art === "band");
+      const ff = isFinite(f) ? f : 1;
+      r.plan = {
+        art: r.def.art === "band" ? "band" : (pr.art === "stufe" || pr.art === "flaeche" ? pr.art : "linie"),
+        einheit: pr.einheit || "", eigen: eigen, punkte: pk.map((p) => [p[0], p[1] * ff]),
+      };
+    }
+  }
+
+  // ---- Abruf ----
+  _pruefeAbruf() {
+    if (!this._hass || !this._anzeige || this._holt || !this.isConnected) return;
+    if (document.hidden) return;
+    if (Date.now() < this._naechster) return;
+    this._abrufen();
+  }
+
+  async _abrufen() {
+    const hass = this._hass;
+    if (!hass || typeof hass.callWS !== "function") return;
+    this._holt = true;
+    this._abrufe++;
+    const jetzt = Date.now();
+    const T0 = Math.floor((jetzt - VOR_MS) / SLOT) * SLOT;
+    const n = Math.max(1, Math.ceil((jetzt - T0) / SLOT));
+    const ids = this._ids();
+    const st = (hass && hass.states) || {};
+    const mitStat = ids.filter((id) => id.indexOf("sensor.") === 0 &&
+      !(st[id] && st[id].attributes && st[id].attributes.state_class === undefined && st[id].attributes.unit_of_measurement === undefined));
+    const start = new Date(T0).toISOString(), ende = new Date(jetzt).toISOString();
+    const roh = {}, quelle = {};
+    try {
+      let stat = {};
+      if (mitStat.length) {
+        stat = await hass.callWS({ type: "recorder/statistics_during_period", start_time: start, end_time: ende,
+          statistic_ids: mitStat, period: "5minute", types: ["mean", "state"], units: {} }) || {};
+      }
+      for (const id of mitStat) {
+        const liste = stat[id];
+        if (!Array.isArray(liste) || !liste.length) continue;
+        const a = new Float64Array(n).fill(NaN);
+        for (const e of liste) {
+          const t = isoMs(e.start);
+          const i = Math.round((t - T0) / SLOT);
+          if (i < 0 || i >= n) continue;
+          const v = e.mean !== undefined && e.mean !== null ? Number(e.mean) : Number(e.state);
+          if (isFinite(v)) a[i] = v;
+        }
+        roh[id] = a;
+        quelle[id] = "statistik";
+      }
+      const ohne = ids.filter((id) => !roh[id]);
+      if (ohne.length) {
+        const hist = await hass.callWS({ type: "history/history_during_period", start_time: start, end_time: ende,
+          entity_ids: ohne, minimal_response: true, no_attributes: true, significant_changes_only: false }) || {};
+        for (const id of ohne) {
+          const liste = hist[id];
+          if (!Array.isArray(liste) || !liste.length) { quelle[id] = "leer"; continue; }
+          roh[id] = this._gewichtet(liste, T0, n, jetzt);
+          quelle[id] = "verlauf";
+        }
+      }
+      this._roh = roh;
+      this._quelleId = quelle;
+      this._T0 = T0;
+      this._jetzt = jetzt;
+      this._standMs = jetzt;
+      this._fehler = null;
+      for (const r of this._reihen) r.live = [];
+      this._naechster = jetzt + ABRUF_ALLE;
+      this._rechnen();
+    } catch (e) {
+      const g = (e && (e.message || e.code)) || String(e);
+      this._fehler = { grund: String(g), um: Date.now() };
+      this._naechster = Date.now() + NEU_NACH_FEHLER;
+    } finally {
+      this._holt = false;
+    }
+    this._zeichnen();
+  }
+
+  // Zustandswechsel -> zeitgewichtetes Mittel je Slot (an/aus wird zum Anteil 0..1)
+  _gewichtet(liste, T0, n, jetzt) {
+    const p = [];
+    for (const e of liste) {
+      if (!e || typeof e !== "object") continue;
+      const t = e.lu !== undefined ? e.lu * 1000 : (e.lc !== undefined ? e.lc * 1000 :
+        isoMs(e.last_updated !== undefined ? e.last_updated : e.last_changed));
+      const v = zahlAus(e.s !== undefined ? e.s : e.state);
+      if (isFinite(t)) p.push([t, v]);
+    }
+    p.sort((a, b) => a[0] - b[0]);
+    const a = new Float64Array(n).fill(NaN);
+    for (let i = 0; i < n; i++) {
+      const s0 = T0 + i * SLOT, s1 = Math.min(s0 + SLOT, jetzt);
+      if (s1 <= s0) continue;
+      let sum = 0, dauer = 0;
+      for (let k = 0; k < p.length; k++) {
+        const a0 = Math.max(p[k][0], s0), a1 = Math.min(k + 1 < p.length ? p[k + 1][0] : jetzt, s1);
+        if (a1 <= a0 || !isFinite(p[k][1])) continue;
+        sum += p[k][1] * (a1 - a0);
+        dauer += a1 - a0;
+      }
+      if (dauer > 0) a[i] = sum / dauer;
+    }
+    return a;
+  }
+
+  // ---- Live aus hass.states: nur die Pfade, deren Entities sich geaendert haben ----
+  _live() {
+    const h = this._hass;
+    if (!h || !h.states || !isFinite(this._T0) || !this._geo) { this._merkeAlt(); return; }
+    const jetzt = Date.now();
+    const neu = (id) => h.states[id] !== this._alt[id];
+    const geaendert = new Set();
+    const wert = {};
+    for (const r of this._reihen) {
+      if (!r.terme) continue;
+      const v = this._kombi(r, (id) => (h.states[id] ? zahlAus(h.states[id].state) : NaN));
+      wert[r.def.name] = v;
+      if (r.terme.some((t) => neu(t.id))) geaendert.add(r);
+    }
+    for (const r of this._reihen) {
+      if (r.abgeleitet !== "haus") continue;
+      const komp = ["pv", "netz", "_akku", "wp", "geraete", "auto", "_heizstab"];
+      if (this._reihen.some((x) => geaendert.has(x) && komp.indexOf(x.def.name) >= 0)) {
+        wert.haus = this._haus((nm) => wert[nm]);
+        geaendert.add(r);
+      }
+    }
+    let gezeichnet = false;
+    for (const r of geaendert) {
+      const v = wert[r.def.name];
+      const l = r.live;
+      if (l.length && jetzt - l[l.length - 1][0] < 30000) l[l.length - 1] = [jetzt, v];
+      else l.push([jetzt, v]);
+      if (l.length > LIVE_MAX) l.splice(0, l.length - LIVE_MAX);
+      if (r.pfad) { r.pfad.setAttribute("d", this._d(r)); gezeichnet = true; }
+    }
+    if (gezeichnet && this._elJetzt) {
+      const x = this._x(jetzt).toFixed(1);
+      this._elJetzt.setAttribute("x1", x);
+      this._elJetzt.setAttribute("x2", x);
+    }
+    this._merkeAlt();
+  }
+  _merkeAlt() {
+    const h = this._hass;
+    if (!h || !h.states) return;
+    for (const id of this._ids()) this._alt[id] = h.states[id];
+  }
+
+  // ---- Zeichnen ----
+  _x(t) {
+    const g = this._geo;
+    const c = Math.max(g.T0, Math.min(g.T1, t));
+    return g.L + (c - g.T0) / (g.T1 - g.T0) * (g.W - g.L - g.R);
+  }
+
+  // Segmente einer Reihe: [a, b, v] (Messung je Slot, Live, Plan)
+  _segMess(r) {
+    const s = [];
+    if (r.mess) for (let i = 0; i < r.mess.length; i++) s.push([this._T0 + i * SLOT, this._T0 + (i + 1) * SLOT, r.mess[i]]);
+    const l = r.live;
+    for (let k = 0; k < l.length; k++) {
+      const a = Math.max(l[k][0], s.length ? s[s.length - 1][1] : l[k][0]);
+      const b = k + 1 < l.length ? l[k + 1][0] : Math.max(a + 1, Date.now());
+      if (b > a) s.push([a, b, l[k][1]]);
+    }
+    return s;
+  }
+  _segPlan(r) {
+    const p = r.plan ? r.plan.punkte : [];
+    const s = [];
+    let schrittMs = 900000;
+    if (p.length > 1) schrittMs = p[1][0] - p[0][0];
+    for (let k = 0; k < p.length; k++) s.push([p[k][0], k + 1 < p.length ? p[k + 1][0] : p[k][0] + schrittMs, p[k][1]]);
+    return s;
+  }
+  _anzeigeWert(r, v) { return r.def.nurPositiv && isFinite(v) ? Math.max(0, v) : v; }
+
+  _dTeil(r, seg, art, y, y0) {
+    const g = this._geo;
+    let d = "";
+    const fx = (t) => this._x(t).toFixed(1);
+    const fy = (v) => y(v).toFixed(1);
+    if (art === "band") {
+      let st = null;
+      for (let k = 0; k <= seg.length; k++) {
+        const an = k < seg.length && isFinite(seg[k][2]) && seg[k][2] > 0;
+        if (an && st === null) st = seg[k][0];
+        const weiter = an && k + 1 < seg.length && seg[k + 1][0] - seg[k][1] < LUECKE;
+        if (st !== null && (!an || !weiter)) {
+          const e = an ? seg[k][1] : seg[k - 1][1];
+          const xa = this._x(st), xb = Math.max(xa + 1.2, this._x(e));
+          d += "M" + xa.toFixed(1) + "," + y0[0] + "H" + xb.toFixed(1) + "V" + y0[1] + "H" + xa.toFixed(1) + "Z";
+          st = null;
+        }
+      }
+      return d;
+    }
+    let lauf = [];
+    const zu = () => {
+      if (!lauf.length) return;
+      if (art === "flaeche") {
+        d += "M" + lauf[0][0] + "," + fy(0);
+        for (const p of lauf) d += "L" + p[0] + "," + p[1];
+        d += "L" + lauf[lauf.length - 1][0] + "," + fy(0) + "Z";
+      } else {
+        d += "M" + lauf[0][0] + "," + lauf[0][1];
+        for (let k = 1; k < lauf.length; k++) d += "L" + lauf[k][0] + "," + lauf[k][1];
+      }
+      lauf = [];
+    };
+    let vorEnde = NaN;
+    for (const s of seg) {
+      const v = this._anzeigeWert(r, s[2]);
+      if (!isFinite(v) || s[1] <= g.T0 || s[0] >= g.T1) { zu(); vorEnde = NaN; continue; }
+      if (isFinite(vorEnde) && s[0] - vorEnde > LUECKE) zu();
+      if (art === "stufe" || art === "flaeche") {
+        lauf.push([fx(s[0]), fy(v)]);
+        lauf.push([fx(s[1]), fy(v)]);
+      } else {
+        lauf.push([fx((s[0] + s[1]) / 2), fy(v)]);
+      }
+      vorEnde = s[1];
+    }
+    zu();
+    return d;
+  }
+
+  _d(r) {
+    const sp = this._geo.spuren[r.def.spur === "extra" ? "x_" + r.def.name : r.def.spur];
+    if (!sp) return "";
+    const y = sp.y, yb = r.band || null;
+    let d = "";
+    if (r.mess || r.live.length) d += this._dTeil(r, this._segMess(r), r.def.art === "band" ? "band" : r.def.art, y, yb);
+    if (r.plan) {
+      const yp = r.plan.eigen && sp.yPlan ? sp.yPlan : y;
+      d += this._dTeil(r, this._segPlan(r), r.plan.art, yp, yb);
+    }
+    return d;
+  }
+
+  // eigen = false: Messung, Live und Plan in derselben Einheit; eigen = true: nur ein Plan in fremder Einheit (eigene Skala)
+  _werteVon(r, eigen) {
+    const v = [];
+    const nimm = (x) => { const w = this._anzeigeWert(r, x); if (isFinite(w)) v.push(w); };
+    if (!eigen) {
+      if (r.mess) for (const x of r.mess) nimm(x);
+      for (const l of r.live) nimm(l[1]);
+    }
+    if (r.plan && !!r.plan.eigen === !!eigen) for (const p of r.plan.punkte) nimm(p[1]);
+    return v;
+  }
+
+  _zeichnen() {
+    if (!this.shadowRoot) return;
+    const schmal = this._narrow || (this.clientWidth > 0 && this.clientWidth < 600);
+    this._karte.classList.toggle("schmal", schmal);
+    this._kopfZeichnen();
+    this._absichtZeichnen(schmal);
+    if (!this._anzeige) {
+      this._elLegende.replaceChildren();
+      this._elBild.replaceChildren(this._satz("Zeitstrahl: keine Anzeige-Daten (anzeige fehlt)"));
+      this._geo = null;
+      return;
+    }
+    if (!isFinite(this._T0)) {
+      this._legendeZeichnen();
+      this._elBild.replaceChildren(this._satz(this._fehler ? "kein Verlauf" : "Verlauf wird geladen \u2026"));
+      this._geo = null;
+      return;
+    }
+    this._legendeZeichnen();
+    try {
+      this._bildZeichnen(schmal);
+    } catch (e) {
+      this._geo = null;
+      this._elBild.replaceChildren(this._satz("Zeitstrahl nicht zeichenbar: " + ((e && e.message) || e)));
+    }
+  }
+
+  _satz(t) { const d = document.createElement("div"); d.className = "satz"; d.textContent = t; return d; }
+
+  _kopfZeichnen() {
+    let s = isFinite(this._standMs) ? "Verlauf Stand " + zeitText(this._standMs) : "Verlauf noch nicht geladen";
+    this._elStand.textContent = s;
+    const alt = isFinite(this._standMs) ? Math.round((Date.now() - this._standMs) / 60000) : 0;
+    if (alt > 15) {
+      const b = document.createElement("span");
+      b.className = "alt";
+      b.textContent = " (" + alt + " min alt)";
+      this._elStand.appendChild(b);
+    }
+    if (this._planOk()) {
+      const um = isoMs(this._plan.um);
+      this._elPlanStand.textContent = "Plan Stand " + zeitText(um);
+      const pa = Math.round((Date.now() - um) / 60000);
+      if (isFinite(pa) && pa > 45) {
+        const b = document.createElement("span");
+        b.className = "alt";
+        b.textContent = " (" + (pa < 120 ? pa + " min" : Math.round(pa / 60) + " h") + " alt)";
+        this._elPlanStand.appendChild(b);
+      }
+    } else {
+      this._elPlanStand.textContent = "Plan: " + this._planGrund();
+    }
+    this._elFehler.textContent = this._fehler ? "Verlauf nicht lesbar: " + this._fehler.grund + " (" + hm(this._fehler.um) + ")" : "";
+  }
+
+  _legendeZeichnen() {
+    const knoepfe = [];
+    for (const r of this._reihen) {
+      if (r.def.spur === "intern" || r.def.spur === null) continue;
+      const b = document.createElement("button");
+      b.className = "chip";
+      b.setAttribute("data-reihe", r.def.name);
+      if (r.haupt) b.setAttribute("data-haupt", r.haupt); else b.disabled = true;
+      const i = document.createElement("i");
+      i.style.background = FARBE[r.def.name] || FARBE.extra;
+      b.append(i, document.createTextNode(r.def.titel + (r.nurPlan ? " (Plan)" : "")));
+      knoepfe.push(b);
+    }
+    this._elLegende.replaceChildren(...knoepfe);
+  }
+
+  _bildZeichnen(schmal) {
+    const W = Math.max(300, Math.round(this.clientWidth || (schmal ? 380 : 1000)) - 26);
+    this._breite = Math.round(this.clientWidth || 0);
+    const L = schmal ? 46 : 54, R = 8;
+    const jetzt = this._jetzt;
+    const g = { W: W, L: L, R: R, T0: jetzt - VOR_MS, T1: jetzt + NACH_MS, spuren: {} };
+    this._geo = g;
+    const sicht = this._reihen.filter((r) => r.def.spur && r.def.spur !== "intern");
+    const hatSpur = (s) => sicht.some((r) => r.def.spur === s);
+    const extras = sicht.filter((r) => r.def.spur === "extra");
+    const baender = sicht.filter((r) => r.def.spur === "band");
+    const plan = [];
+    let y = 8;
+    const spur = (name, h, lu) => { y += lu; g.spuren[name] = { y0: y, y1: y + h }; y += h; };
+    if (hatSpur("preis")) spur("preis", 26, 4);
+    if (hatSpur("strom")) spur("strom", schmal ? 140 : 180, 14);
+    if (hatSpur("akku")) spur("akku", schmal ? 62 : 74, 14);
+    if (hatSpur("puffer")) spur("puffer", schmal ? 58 : 70, 14);
+    for (const r of extras) { spur("x_" + r.def.name, 46, 14); g.spuren["x_" + r.def.name].eine = r; }
+    if (baender.length) spur("band", baender.length * 10, 12);
+    const unten = y;
+    const H = y + (schmal ? 30 : 32);
+    // Skalen
+    let svg = "";
+    const lin = (lo, hi, y0, y1) => { const sp = hi - lo || 1; return (v) => y1 - (Math.max(lo, Math.min(hi, v)) - lo) / sp * (y1 - y0); };
+    const sammeln = (filter, eigen) => { const v = []; for (const r of sicht) if (filter(r)) for (const w of this._werteVon(r, eigen)) v.push(w); return v; };
+    const achse = [];
+    const text = (x, yy, t, kl, anker) => achse.push('<text x="' + (+x).toFixed(1) + '" y="' + (+yy).toFixed(1) + '" class="' + (kl || "t") + '"' +
+      (anker ? ' text-anchor="' + anker + '"' : "") + ">" + esc(t) + "</text>");
+    let gitter = "";
+    const hlinie = (yy) => { gitter += "M" + L + "," + yy.toFixed(1) + "H" + (W - R); };
+    if (g.spuren.strom) {
+      const sp = g.spuren.strom;
+      const v = sammeln((r) => r.def.spur === "strom", false);
+      const vmax = Math.max(1, ...v) * 1.08;
+      sp.y = lin(0, vmax, sp.y0, sp.y1);
+      const st = schritt(vmax);
+      for (let k = st; k < vmax; k += st) { hlinie(sp.y(k)); text(L - 5, sp.y(k) + 4, zahlText(k, k % 1 ? 1 : 0), "t", "end"); }
+      hlinie(sp.y1);
+      text(L - 5, sp.y1 + 4, "0", "t", "end");
+      text(L + 6, sp.y0 + 12, "Strom kW", "tl");
+      const ev = sammeln((r) => r.def.spur === "strom", true);
+      if (ev.length) sp.yPlan = lin(Math.min(0, ...ev), Math.max(...ev) || 1, sp.y0, sp.y1);
+    }
+    if (g.spuren.akku) {
+      const sp = g.spuren.akku;
+      sp.y = lin(0, 100, sp.y0, sp.y1);
+      for (const k of [0, 50, 100]) { hlinie(sp.y(k)); text(L - 5, sp.y(k) + 4, "" + k, "t", "end"); }
+      text(L + 6, sp.y0 + 12, "Akku %", "tl");
+      const ev = sammeln((r) => r.def.spur === "akku", true);
+      if (ev.length) sp.yPlan = lin(Math.min(...ev), Math.max(...ev) + 1e-9, sp.y0, sp.y1);
+    }
+    const freieSkala = (name, filter, titel) => {
+      const sp = g.spuren[name];
+      if (!sp) return;
+      const v = sammeln(filter, false);
+      let lo = v.length ? Math.min(...v) : 0, hi = v.length ? Math.max(...v) : 1;
+      const pad = Math.max(0.5, (hi - lo) * 0.1);
+      lo -= pad; hi += pad;
+      sp.y = lin(lo, hi, sp.y0, sp.y1);
+      hlinie(sp.y1);
+      text(L - 5, sp.y0 + 9, zahlText(hi, hi - lo < 5 ? 1 : 0), "t", "end");
+      text(L - 5, sp.y1 + 3, zahlText(lo, hi - lo < 5 ? 1 : 0), "t", "end");
+      text(L + 6, sp.y0 + 12, titel, "tl");
+      const ev = sammeln(filter, true);
+      if (ev.length) {
+        const a = Math.min(...ev), b = Math.max(...ev), p2 = Math.max(0.5, (b - a) * 0.1);
+        sp.yPlan = lin(a - p2, b + p2, sp.y0, sp.y1);
+        const er = sicht.find((r) => filter(r) && r.plan && r.plan.eigen);
+        text(W - R - 4, sp.y0 + 12, "Plan in " + (er.plan.einheit || "?") + ": " + zahlText(a - p2, 0) + "\u2013" + zahlText(b + p2, 0), "t", "end");
+      }
+    };
+    const pr = sicht.find((r) => r.def.spur === "puffer");
+    freieSkala("puffer", (r) => r.def.spur === "puffer", "Puffer" + (pr && pr.einheit ? " " + pr.einheit : ""));
+    freieSkala("preis", (r) => r.def.spur === "preis", "Preis ct");
+    for (const r of extras) freieSkala("x_" + r.def.name, (x) => x === r, r.def.titel + (r.einheit ? " " + r.einheit : ""));
+    if (g.spuren.band) {
+      const sp = g.spuren.band;
+      sp.y = () => sp.y0;
+      baender.forEach((r, k) => {
+        const yy = sp.y0 + k * 10;
+        r.band = [yy + 1, yy + 8];
+        text(L - 4, yy + 8, r.def.kurz || r.def.titel, "tb", "end");
+      });
+    }
+    // Zeitraster: Stunden (6 h bzw. 12 h) und Mitternacht
+    let tage = "";
+    const stufe = schmal ? 12 : 6;
+    for (let t = Math.ceil(g.T0 / 3600000) * 3600000; t <= g.T1; t += 3600000) {
+      const d = new Date(t);
+      if (d.getMinutes() !== 0) continue;
+      const xx = this._x(t).toFixed(1);
+      if (d.getHours() === 0) {
+        tage += "M" + xx + ",8V" + (unten + 4);
+        const name = d.toDateString() === new Date(jetzt).toDateString() ? "heute" :
+          (d.toDateString() === new Date(jetzt + 86400000).toDateString() ? "morgen" : TAG[d.getDay()] + " " + d.getDate() + "." + (d.getMonth() + 1) + ".");
+        text(+xx + 3, unten + (schmal ? 26 : 28), name, "tl");
+      } else if (d.getHours() % stufe === 0) {
+        gitter += "M" + xx + "," + (g.spuren.strom ? g.spuren.strom.y0 : 8) + "V" + unten;
+        text(xx, unten + 13, zweistellig(d.getHours()), "t", "middle");
+      }
+    }
+    // Zukunft hinterlegen
+    const xj = this._x(jetzt);
+    svg += '<rect class="zukunft" x="' + xj.toFixed(1) + '" y="4" width="' + (W - R - xj).toFixed(1) + '" height="' + (unten - 2) + '"/>';
+    svg += '<path class="gitter" d="' + gitter + '"/><path class="tag" d="' + tage + '"/>';
+    // Reihen: je Reihe EIN Pfad
+    const ordnung = ["pv", "haus", "geraete", "wp", "auto", "netz"];
+    sicht.sort((a, b) => {
+      const ia = ordnung.indexOf(a.def.name), ib = ordnung.indexOf(b.def.name);
+      return (ia < 0 ? 50 : ia) - (ib < 0 ? 50 : ib);
+    });
+    for (const r of sicht) {
+      const f = FARBE[r.def.name] || FARBE.extra;
+      const art = r.def.art;
+      let attr;
+      if (art === "band") attr = 'class="r band" fill="' + f + '" stroke="none"';
+      else if (art === "flaeche") attr = 'class="r" fill="' + f + '" fill-opacity=".28" stroke="' + f + '" stroke-width="1.6"';
+      else attr = 'class="r" fill="none" stroke="' + f + '" stroke-width="' + (r.def.spur === "strom" ? 1.8 : 2.2) + '" stroke-linejoin="round"';
+      if (r.plan && r.plan.art === "flaeche" && art !== "flaeche" && art !== "band") attr = attr.replace('fill="none"', 'fill="' + f + '" fill-opacity=".2"');
+      plan.push('<path data-reihe="' + esc(r.def.name) + '"' + (r.haupt ? ' data-haupt="' + esc(r.haupt) + '"' : "") + " " + attr + ' d="' + this._d(r) + '"/>');
+    }
+    svg += plan.join("");
+    // Plan heller: Schleier ueber der Zukunft; ohne Plan der Satz in Klartext
+    svg += '<rect class="schleier" x="' + xj.toFixed(1) + '" y="4" width="' + (W - R - xj).toFixed(1) + '" height="' + (unten - 2) + '"/>';
+    if (!this._planOk()) {
+      const sp = g.spuren.strom || g.spuren.akku || { y0: 20, y1: 60 };
+      const mitte = (xj + W - R) / 2, breite = W - R - xj - 12;
+      const zeilen = this._umbrechen(this._planGrund(), Math.max(12, Math.floor(breite / 7.2)));
+      let yy = (sp.y0 + sp.y1) / 2 - (zeilen.length * 16) / 2;
+      text(mitte, yy, "Plan", "tpb", "middle");
+      for (const z of zeilen) { yy += 16; text(mitte, yy, z, "tp", "middle"); }
+    } else {
+      text(xj + 6, (g.spuren.strom || g.spuren.akku || { y0: 12 }).y0 + 12, "Plan", "tl");
+    }
+    svg += achse.join("");
+    svg += '<line class="jetzt" x1="' + xj.toFixed(1) + '" x2="' + xj.toFixed(1) + '" y1="4" y2="' + (unten + 2) + '"/>';
+    svg += '<text class="tl" x="' + (xj - 4).toFixed(1) + '" y="' + ((g.spuren.strom || { y0: 14 }).y0 - 2) + '" text-anchor="end">jetzt</text>';
+    this._elBild.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Zeitstrahl">' + svg + "</svg>";
+    this._svg = this._elBild.firstChild;
+    this._elJetzt = this._svg.querySelector("line.jetzt");
+    for (const r of this._reihen) r.pfad = null;
+    for (const p of this._svg.querySelectorAll("path[data-reihe]")) {
+      const r = this._reihen.find((x) => x.def.name === p.getAttribute("data-reihe"));
+      if (r) r.pfad = p;
+    }
+  }
+
+  _umbrechen(t, max) {
+    const w = String(t).split(/\s+/), z = [];
+    let a = "";
+    for (const x of w) { if (a && (a + " " + x).length > max) { z.push(a); a = x; } else a = a ? a + " " + x : x; }
+    if (a) z.push(a);
+    return z;
+  }
+
+  // ---- Absicht je Stellweg (lesend) ----
+  _absichtZeichnen(schmal) {
+    const k = [];
+    const h3 = document.createElement("h3");
+    h3.textContent = "Absicht je Stellweg";
+    if (this._planOk()) {
+      const s = document.createElement("span");
+      s.textContent = "Stand " + zeitText(isoMs(this._plan.um));
+      h3.appendChild(s);
+    }
+    k.push(h3);
+    if (!this._planOk()) {
+      k.push(this._satz(this._planGrund()));
+    } else {
+      const liste = Array.isArray(this._plan.absicht) ? this._plan.absicht : [];
+      if (!liste.length) k.push(this._satz("keine Absicht im Plan"));
+      for (const a of liste) {
+        if (!a || typeof a !== "object") continue;
+        const z = document.createElement("div");
+        z.className = "az";
+        z.setAttribute("data-stellweg", String(a.stellweg || ""));
+        const sp = (kl, t) => { const e = document.createElement("span"); e.className = kl; e.textContent = t; z.appendChild(e); };
+        sp("name", a.anzeige || a.stellweg || "?");
+        sp("wort", a.wort || "\u2013");
+        sp(a.scharf === true ? "scharf" : "nicht", a.scharf === true ? "scharf" : "nicht scharf");
+        const ab = isoMs(a.ab), bis = isoMs(a.bis);
+        const zeit = (isFinite(ab) ? "ab " + zeitText(ab) : "") + (isFinite(bis) ? (isFinite(ab) ? " " : "") + "bis " + zeitText(bis) : "");
+        sp("zeit klein", (zeit || "ohne Zeitraum") + " \u00b7 Test: " + (a.test ? a.test : "keiner"));
+        sp("grund", a.grund || "");
+        k.push(z);
+      }
+    }
+    void schmal;
+    this._elAbsicht.replaceChildren(...k);
+  }
+
+  // ---- Antippen ----
+  _mehrInfo(id) {
+    this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: id } }));
+  }
+
+  _antippen(e) {
+    if (!this._geo || !this._svg) return;
+    const p = e.target && e.target.closest ? e.target.closest("path[data-reihe]") : null;
+    if (p && p.getAttribute("data-haupt")) { this._mehrInfo(p.getAttribute("data-haupt")); return; }
+    const box = this._svg.getBoundingClientRect();
+    if (!box.width) return;
+    const xs = (e.clientX - box.left) / box.width * this._geo.W;
+    const g = this._geo;
+    const t = g.T0 + (xs - g.L) / (g.W - g.L - g.R) * (g.T1 - g.T0);
+    if (t < g.T0 || t > g.T1) return;
+    this._dialogOeffnen(t);
+  }
+
+  _wertBei(r, t) {
+    if (t <= this._jetzt + 1) {
+      if (r.mess) { const i = Math.floor((t - this._T0) / SLOT); if (i >= 0 && i < r.mess.length) return { v: r.mess[i], plan: false }; }
+    }
+    if (t > this._jetzt && r.live.length) {
+      let v = NaN;
+      for (const l of r.live) if (l[0] <= t) v = l[1];
+      if (isFinite(v) && t <= Date.now()) return { v: v, plan: false };
+    }
+    if (r.plan) {
+      let v = NaN;
+      for (const pp of r.plan.punkte) if (pp[0] <= t) v = pp[1]; else break;
+      return { v: v, plan: true };
+    }
+    return { v: NaN, plan: false };
+  }
+
+  _dialogOeffnen(t) {
+    if (!this._dialog) {
+      this._dialog = document.createElement("dialog");
+      this._dialog.addEventListener("click", (e) => {
+        const b = e.target.closest ? e.target.closest("button") : null;
+        if (e.target === this._dialog || (b && b.getAttribute("data-zu") !== null)) { this._dialog.close(); return; }
+        if (b && b.getAttribute("data-haupt")) { this._dialog.close(); this._mehrInfo(b.getAttribute("data-haupt")); }
+      });
+      this._karte.appendChild(this._dialog);
+    }
+    const d = new Date(t);
+    const zukunft = t > Date.now();
+    let h = "<b>" + TAG[d.getDay()] + " " + hm(t) + "</b> \u00b7 " + (zukunft ? "Plan" : "gemessen") + "<table>";
+    for (const r of this._reihen) {
+      if (r.def.spur === "intern") continue;
+      const w = this._wertBei(r, t);
+      if (!isFinite(w.v) && !r.haupt) continue;
+      let wt;
+      if (r.def.art === "band") wt = isFinite(w.v) ? (w.v > 0 ? "an" : "aus") : "\u2013";
+      else wt = zahlText(this._anzeigeWert(r, w.v)) + (isFinite(w.v) && r.einheit ? " " + (w.plan && r.plan && r.plan.eigen ? r.plan.einheit : r.einheit) : "");
+      h += "<tr><td>" + esc(r.def.titel) + '</td><td class="w">' + esc(wt) + "</td><td>" +
+        (r.haupt ? '<button data-haupt="' + esc(r.haupt) + '">Verlauf</button>' : "") + "</td></tr>";
+    }
+    h += '</table><div style="text-align:right;margin-top:8px"><button data-zu="1">Schlie\u00dfen</button></div>';
+    this._dialog.innerHTML = h;
+    if (typeof this._dialog.showModal === "function") this._dialog.showModal(); else this._dialog.setAttribute("open", "");
+  }
+}
+
+if (!customElements.get("energiesteuerung-zeitstrahl")) {
+  customElements.define("energiesteuerung-zeitstrahl", EnergiesteuerungZeitstrahl);
+}

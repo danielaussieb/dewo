@@ -1,0 +1,971 @@
+# -*- coding: ascii -*-
+"""Gesicht der Energiesteuerung (GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+
+V10 REKONF_V1 (e3312b; Auftrag 01.12.: Zahnrad Stufe 2 "Aendern ..."): ein Kommando NUR fuer Admins, energiesteuerung/aendern_vormerken {rolle} -- prueft
+die Rolle am Katalog der Integration (rekonf.rolle_gueltig), merkt sie fuer den naechsten Neu-konfigurieren-Flow DIESES Nutzers im Speicher vor
+(hass.data, rekonf.merken, laeuft nach rekonf.VORMERK_S = 10 min ab, wird vom Flow verbraucht) und antwortet mit der Kennung des Eintrags (fuer den
+Weg der Seite auf die Integrationsseite). Schreibt keine Datei, keinen Zustand, ruft keinen Dienst und nicht den Motor. Ohne geladenen Eintrag ok False.
+
+V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c, B4/B6): schweigt der Motor AUSSEN_N_MIN (18) Minuten, stellt die Integration genau einmal je Ausfall
+die Akku-Stellwege mit HA-Stellgliedern (Referenzstandort: Balkonakku) auf den Normalzustand des Katalogs -- die einzige Stelle mit HA-Diensten ist
+aussen_stellen() (nur select.select_option und number.set_value, nur Entities der Rollen aus anzeige.json); binary_sensor Motor schweigt
+(kein CoordinatorEntity). Dazu das LESENDE Kommando energiesteuerung/lernen (GET /api/v1/lernen) und je Stellweg der Selbsttest des Motors
+(schutz.selbsttest) als Attribut.
+
+V8 SCHUTZ_V1 (e3212a; Nutzer 24.11.: Not-Aus darf jeder im Haus, aufheben und "nach Plan" an/aus nur Admin; Nutzer 01.12.: "nach Plan" aus =
+Normalzustand): der EINE Schreibweg an den Motor ist motor_senden() -- POST an genau einen der drei Pfade SCHUTZ_PFADE (/api/v1/not_aus,
+/api/v1/not_aus_aufheben, /api/v1/scharf), Kopf X-Motor-Schluessel mit dem Inhalt von /config/energiesteuerung/.motor_schluessel (im Executor
+gelesen, Form 64 hex; die Datei legt das Buendel an, nie die Integration), Timeout ZEIT_S; gerufen nur aus schutz_befehl(), danach holt der
+Koordinator den Zustand neu. Fehlt der Schluessel, scheitert jeder Befehl mit HomeAssistantError 'Schluessel fehlt'. Der Schluessel steht nie im
+Code, im Log oder in einer Antwort. Drei WS-Kommandos: energiesteuerung/not_aus (jeder angemeldete Nutzer; von = sein Name),
+energiesteuerung/not_aus_aufheben und energiesteuerung/scharf_setzen {stellweg, scharf} (beide require_admin; ein Nein des Motors (409) kommt als
+{ok: false, grund} zurueck, kein Fehler). Entities aus zustand.schutz (alle CoordinatorEntity: Motor tot -> nicht verfuegbar; ein Motor ohne schutz
+ebenso): button Not-Aus (button.energiesteuerung_not_aus, jeder; wie not_aus, von = Nutzer des Drucks, sonst 'Knopf'), binary_sensor Not-Aus und je
+Stellweg mit Test im Katalog der Integration (anlage/katalog.json) '<Name> nach Plan' (an = der Motor stellt ihn nach Plan). Kein Schalter, kein
+Dienst. Was vor V8 unten steht ('kein POST'), gilt fuer alles ausser motor_senden().
+
+V7 KARTE_V1 (e2612a, Nutzer 26.11. 19:16 "ja mach A"): frontend/karte.js wird als Modul fuer jede Seite von HA angemeldet
+(frontend.add_extra_js_url, beim Entladen wieder ab) -- die Dashboard-Karte custom:energiesteuerung-karte setzt die Seite Strom + Waerme
+als erste Ansicht des Hauptdashboards ein (dieselbe Seite, kein zweiter Code). Sonst unveraendert.
+
+V6 DETAIL_V1 (Nutzer 25.11. 17:30: das alte Dashboard 1:1 in die neue Seite, Popups und Kacheln wie jetzt): energiesteuerung/anzeige liefert
+dazu die Standort-Daten der Fenster /config/energiesteuerung/detail.json (DETAIL_V1, von detail_bilden.py aus dem alten Dashboard; fehlt
+sie: None, kaputt: None und ein Grund) und die md5-8 von frontend/detail.js in teile. Neues LESENDES Kommando ohne Admin-Pflicht:
+energiesteuerung/detail_texte {fenster} -> die Jinja-Texte DIESES Fensters aus detail.json, gerendert mit HAs Vorlagen (wie eine
+Markdown-Karte; nie eine Vorlage vom Aufrufer, nur die aus der Datei), je hoechstens DETAIL_TEXT_MAX Zeichen; eine Vorlage, die wirft,
+liefert None. Schreibt nichts, ruft keinen Dienst.
+
+V5 GRUPPE_V1 (Nutzer 25.11. 13:18: Zusatzakku und Zusatz-PV auf Wunsch mit Hauptakku und Haupt-PV zusammenlegen, nur Anzeige): die Anordnung
+traegt je Ausrichtung neben kacheln ein Feld gruppen (Liste von Listen der Ding-Kennungen, je 2 bis 50, jede Kennung hoechstens einmal);
+eine Datei ohne gruppen bleibt gueltig. anordnung.json wird 0644 geschrieben wie ihre Nachbarn (Chronik NACHRUECKEN 25.11. Abschnitt 2: 0600 sperrte
+einen Leser als hassio aus). Was das Gesicht schreibt, bleibt diese eine Datei.
+
+V4 ANORDNUNG_V1 (Nutzer 25.11. 11:08: Anordnung in HA, fuer alle Geraete): energiesteuerung/anzeige liefert dazu die gespeicherte
+Anordnung des Anlagenbilds (/config/energiesteuerung/anordnung.json, je Ausrichtung quer/hoch die Rechtecke der Kacheln; fehlt sie oder
+ist sie kaputt: None und ein Grund). EIN schreibendes Kommando, nur fuer Admins: energiesteuerung/anordnung_speichern -- prueft die Form
+(anordnung_pruefen) und schreibt genau diese eine Datei atomar (eigene Temp-Datei im selben Ordner, dann ersetzt; zwei Speicherungen zugleich
+warten aufeinander); die vorige Fassung bleibt als Kopie anordnung.vorher.json, anordnung.json fehlt nie. Sonst schreibt das Gesicht nichts: kein Dienst, kein Zustand, kein POST an den Motor.
+
+Liest den Motor (Schnittstelle 1, nur GET /api/v1/zustand alle 30 s) und gibt den Entities des Eintrags und der Seite 'Strom + Waerme'
+in der Seitenleiste ihre Werte. Adresse des Motors: entry.data['adresse'] (Eintrag aus der Discovery der App, S5), sonst
+/config/energiesteuerung/motor.json ({"adresse": "http://host:port"}, Referenzstandort). Fehlt beides, legt der Eintrag nichts an (wie V14).
+Ist sie kaputt, stehen alle Entities auf 'nicht verfuegbar' und der Grund im Log.
+Motor tot (Verbindung abgelehnt, Zeitablauf 10 s, HTTP != 200, falsche Schnittstelle) oder Heartbeat aelter als 180 s -> UpdateFailed
+-> alle Entities 'nicht verfuegbar' mit dem Zeitpunkt des Ausfalls (last_changed). Schreibt nichts: kein Dienst, keine Datei, kein POST.
+V3 (S6/S7 lesend): die Seite traegt das Anlagenbild (frontend/anlagenbild.js) und den Zeitstrahl (frontend/zeitstrahl.js), je mit
+eigenem Cache-Bust (md5-8 der Datei in der Panel-Konfiguration). Zwei LESENDE WebSocket-Kommandos ohne Admin-Pflicht (Bau-Auftrag T2):
+energiesteuerung/anzeige -> das Anzeige-Modell /config/energiesteuerung/anzeige.json (ANZEIGE_V1, Rolle -> Entity aus dem Standort,
+vom Buendel geliefert und beim Einspielen gegen den Standort geprueft); energiesteuerung/plan -> GET /api/v1/plan des Motors (heute 404:
+'kommt mit dem naechsten Motor-Stand'). Kein Handler ruft einen Dienst, schreibt eine Datei oder einen Zustand. Der Prototyp (V2) ist weg.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import os
+import re
+import shutil
+import tempfile
+import time
+from datetime import timedelta
+from typing import Any
+
+import aiohttp
+from yarl import URL
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpdateCoordinator, UpdateFailed
+
+from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
+
+VERSION = 'GESICHT_V10'   # V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+DOMAIN = 'energiesteuerung'
+LOGGER = logging.getLogger(__package__)
+
+DATEI = ('energiesteuerung', 'motor.json')      # unter /config
+SCHNITTSTELLE = 1
+PFAD_ZUSTAND = '/api/v1/zustand'
+ABFRAGE_S = 30
+ZEIT_S = 10
+HERZ_GRENZE_S = 180                               # SCHNITTSTELLE.md Abschnitt 2: Motor tot ab herzschlag_alter_s > 180
+SCHLUESSEL_DATEI = ('energiesteuerung', '.motor_schluessel')   # SCHUTZ_V1: unter /config, Modus 600; legt das Buendel an, nie die Integration
+SCHLUESSEL_KOPF = 'X-Motor-Schluessel'
+SCHLUESSEL_FORM = re.compile(r'[0-9a-fA-F]{64}')
+PFAD_NOT_AUS = '/api/v1/not_aus'                  # SCHUTZ_V1: die drei Schreib-Pfade des Motors (SCHREIBWEG_V1), sonst keiner
+PFAD_NOT_AUS_AUFHEBEN = '/api/v1/not_aus_aufheben'
+PFAD_SCHARF = '/api/v1/scharf'
+SCHUTZ_PFADE = (PFAD_NOT_AUS, PFAD_NOT_AUS_AUFHEBEN, PFAD_SCHARF)
+SCHUTZ_NAMEN = {'hausakku': 'Hausakku', 'ladeziel': 'Ladeziel', 'd2': 'Balkonakku'}   # Anzeige je Stellweg (Wortliste REGELN 11.83)
+KATALOG_DATEI = os.path.join(os.path.dirname(__file__), 'anlage', 'katalog.json')
+VON_MAX = 60
+
+PANEL_PFAD = 'strom-waerme'                       # gemessen frei 24.11. 08:36 (get_panels, lovelace/dashboards/list)
+PANEL_TITEL = 'Strom + W\u00e4rme'
+PANEL_ICON = 'mdi:home-lightning-bolt-outline'
+PANEL_ELEMENT = 'energiesteuerung-panel'
+STATIC_URL = '/energiesteuerung_static'
+PANEL_DATEI = 'panel.js'
+KARTE_DATEI = 'karte.js'   # KARTE_V1: die Seite als Dashboard-Karte (Startseite des Hauptdashboards, Nutzer 26.11. 19:16) [BEREINIGT_V1]
+_KARTE = DOMAIN + '_karte_url'
+ORDNER_JS = os.path.join(os.path.dirname(__file__), 'frontend')
+PLATTFORMEN = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.BUTTON]   # SCHUTZ_V1: dazu der Knopf Not-Aus
+_STATIC = DOMAIN + '_static_md5'
+BILD_DATEI = 'anlagenbild.js'
+ZEIT_DATEI = 'zeitstrahl.js'
+ANZEIGE_DATEI = ('energiesteuerung', 'anzeige.json')   # unter /config, nie im statischen Pfad (H2 9.6)
+PFAD_PLAN = '/api/v1/plan'
+PFAD_LERNEN = '/api/v1/lernen'   # LERNZUSTAND_V1 (e3212c)
+PLAN_FEHLT = 'kommt mit dem n\u00e4chsten Motor-Stand'
+_WS = DOMAIN + '_ws_angemeldet'
+ANORDNUNG_DATEI = ('energiesteuerung', 'anordnung.json')   # unter /config; das EINE, was das Gesicht schreibt (ANORDNUNG_V1)
+ANORDNUNG_VORHER = 'anordnung.vorher.json'
+DETAIL_DATEI = ('energiesteuerung', 'detail.json')   # DETAIL_V1: Standort-Daten der Fenster (nur gelesen)
+DETAIL_JS = 'detail.js'
+DETAIL_VERSION = 'DETAIL_V1'
+DETAIL_MAX_BYTES = 2 * 1024 * 1024
+DETAIL_TEXT_MAX = 20000
+ANORDNUNG_VERSION = 'ANORDNUNG_V1'
+ANORDNUNG_ARTEN = ('quer', 'hoch')
+ANORDNUNG_MAX_BYTES = 65536
+ANORDNUNG_MAX_KACHELN = 200
+ANORDNUNG_GRUPPEN_MAX = 50       # GRUPPE_V1: dieselben Grenzen wie gruppenPruefen im Bild
+ANORDNUNG_TEILE_MAX = 50
+_SPEICHER_SPERRE = asyncio.Lock()   # zwei Admin-Geraete speichern zugleich -> nacheinander (Zweitpruefer e2212a)
+
+
+def adresse_lesen(pfad: str) -> tuple[str | None, str | None, bool]:
+    """motor.json -> (adresse, fehler, da). Ohne Datei (None, None, False); kaputt (None, Grund, True)."""
+    if not os.path.isfile(pfad):
+        return None, None, False
+    try:
+        with open(pfad, encoding='utf-8') as f:
+            d = json.load(f)
+    except (OSError, ValueError) as x:
+        return None, 'motor.json unlesbar (%s)' % type(x).__name__, True
+    return adresse_pruefen(d.get('adresse') if isinstance(d, dict) else None)
+
+
+def adresse_pruefen(roh: Any) -> tuple[str | None, str | None, bool]:
+    """V3: eine Adresse (aus motor.json oder entry.data) -> (adresse, fehler, True)."""
+    if not isinstance(roh, str) or not roh.strip():
+        return None, 'motor.json ohne adresse', True
+    text = roh.strip().rstrip('/')
+    try:
+        u = URL(text)
+    except ValueError:
+        return None, 'motor.json: Adresse ungueltig', True
+    if u.scheme not in ('http', 'https') or not u.host or u.path not in ('', '/') or u.query_string:
+        return None, 'motor.json: Adresse ungueltig (erwartet http://host:port)', True
+    return text, None, True
+
+
+async def motor_holen(session: aiohttp.ClientSession, adresse: str, pfad: str) -> dict[str, Any]:
+    """GET adresse+pfad -> JSON-Objekt der Schnittstelle 1, sonst UpdateFailed mit Grund."""
+    url = adresse + pfad
+    try:
+        async with asyncio.timeout(ZEIT_S):
+            async with session.get(url, allow_redirects=False) as r:
+                if r.status != 200:
+                    raise UpdateFailed('Motor antwortet nicht: HTTP %s' % r.status)
+                try:
+                    d = await r.json(content_type=None)
+                except ValueError as x:
+                    raise UpdateFailed('Motor antwortet nicht: kein JSON') from x
+    except TimeoutError as x:
+        raise UpdateFailed('Motor antwortet nicht: keine Antwort binnen %d s' % ZEIT_S) from x
+    except aiohttp.ClientError as x:
+        raise UpdateFailed('Motor antwortet nicht: %s' % type(x).__name__) from x
+    if not isinstance(d, dict) or d.get('schnittstelle') != SCHNITTSTELLE:
+        raise UpdateFailed('Motor antwortet nicht: Schnittstelle %r statt %d' % (d.get('schnittstelle') if isinstance(d, dict) else None, SCHNITTSTELLE))
+    return d
+
+
+class MotorKoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Holt /api/v1/zustand; jede Art von 'Motor tot' ist UpdateFailed (alle Entities nicht verfuegbar)."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, adresse: str | None, fehler: str | None) -> None:
+        super().__init__(hass, LOGGER, config_entry=entry, name=DOMAIN, update_interval=timedelta(seconds=ABFRAGE_S))
+        self.adresse = adresse
+        self.fehler = fehler
+        self._session = async_get_clientsession(hass)
+        self.aussen: Any = None   # SCHUTZ_AUSSEN_V1
+        self.stellwege: list[str] = []   # SCHUTZ_V1: Stellwege mit Test aus dem Katalog der Integration (die Entities entstehen auch bei stillem Motor)
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        if self.fehler or not self.adresse:
+            raise UpdateFailed(self.fehler or 'motor.json ohne adresse')
+        d = await motor_holen(self._session, self.adresse, PFAD_ZUSTAND)
+        a = d.get('herzschlag_alter_s')
+        if isinstance(a, bool) or not isinstance(a, (int, float)) or not 0 <= a <= HERZ_GRENZE_S:   # NaN und negativ gelten als tot (Zweitpruefer 5)
+            raise UpdateFailed('Motor-Heartbeat zu alt oder fehlt: %r (Grenze %d s)' % (a, HERZ_GRENZE_S))
+        return d
+
+
+class MotorEntity(CoordinatorEntity[MotorKoordinator]):
+    """Basis jeder Entity des Gesichts: nur lesend, unique_id motor_<schluessel>, entity_id <plattform>.energiesteuerung_motor_<schluessel>."""
+
+    _attr_has_entity_name = False
+
+    def __init__(self, k: MotorKoordinator, plattform: str, schluessel: str, name: str) -> None:
+        super().__init__(k)
+        self._attr_unique_id = 'motor_' + schluessel
+        self._attr_translation_key = schluessel      # stabiler Schluessel fuer die Seite (hass.entities[..].translation_key)
+        self._attr_name = name
+        self.entity_id = '%s.energiesteuerung_motor_%s' % (plattform, schluessel)
+
+    def _feld(self, *pfad: str) -> Any:
+        d: Any = self.coordinator.data or {}
+        for p in pfad:
+            d = d.get(p) if isinstance(d, dict) else None
+        return d
+
+
+class SchutzEntity(MotorEntity):
+    """SCHUTZ_V1: Basis der Schutz-Entities -- verfuegbar nur, wenn der Motor antwortet (CoordinatorEntity) UND sein Zustand das Feld schutz traegt
+    (ein Motor vor SCHREIBWEG_V1 hat keins: dann nicht verfuegbar, nie ein still erfundenes 'aus')."""
+
+    def _schutz(self) -> dict[str, Any] | None:
+        s = self._feld('schutz')
+        return s if isinstance(s, dict) else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._schutz() is not None
+
+
+def koordinator(hass: HomeAssistant, entry: ConfigEntry) -> MotorKoordinator:
+    return hass.data[DOMAIN][entry.entry_id]
+
+
+def schluessel_lesen(pfad: str) -> str | None:
+    """SCHUTZ_V1: .motor_schluessel -> die 64 Hex-Zeichen oder None (fehlt, unlesbar, falsche Form). Nie geloggt, nie zurueckgegeben an eine Seite."""
+    try:
+        with open(pfad, encoding='utf-8') as f:
+            s = f.read(200).strip()
+    except (OSError, ValueError):
+        return None
+    return s if SCHLUESSEL_FORM.fullmatch(s) else None
+
+
+def katalog_lesen(pfad: str = KATALOG_DATEI) -> dict[str, Any]:
+    """REKONF_V1: der Katalog der Integration (anlage/katalog.json) -> dict; unlesbar -> {}. Liest nur."""
+    try:
+        with open(pfad, encoding='utf-8') as f:
+            k = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return k if isinstance(k, dict) else {}
+
+
+def katalog_stellwege(pfad: str = KATALOG_DATEI) -> list[str]:
+    """SCHUTZ_V1: die Stellwege mit Test aus dem Katalog der Integration, in seiner Reihenfolge; unlesbar -> []."""
+    try:
+        with open(pfad, encoding='utf-8') as f:
+            k = json.load(f)
+    except (OSError, ValueError):
+        return []
+    sw = k.get('stellwege') if isinstance(k, dict) else None
+    if not isinstance(sw, dict):
+        return []
+    return [n for n, v in sw.items() if isinstance(v, dict) and isinstance(v.get('test'), list) and v['test']]
+
+
+async def motor_senden(session: aiohttp.ClientSession, adresse: str, pfad: str, body: dict[str, Any], schluessel: str) -> dict[str, Any]:
+    """SCHUTZ_V1: der EINE Schreibweg an den Motor. POST adresse+pfad (nur die drei Schreib-Pfade) mit JSON body und dem Schluessel im Kopf, Timeout ZEIT_S.
+    200 -> die Antwort des Motors; 409 -> {'ok': False, 'grund': ...} (der Motor sagt nein, Klartext fuer alle im Haus); sonst HomeAssistantError."""
+    from homeassistant.exceptions import HomeAssistantError
+    if pfad not in SCHUTZ_PFADE:
+        raise HomeAssistantError('unbekannter Befehl')
+    try:
+        async with asyncio.timeout(ZEIT_S):
+            async with session.post(adresse + pfad, json=body, headers={SCHLUESSEL_KOPF: schluessel}, allow_redirects=False) as r:
+                status = r.status
+                try:
+                    d = await r.json(content_type=None)
+                except ValueError:
+                    d = None
+    except TimeoutError as x:
+        raise HomeAssistantError('Motor antwortet nicht (keine Antwort binnen %d s)' % ZEIT_S) from x
+    except aiohttp.ClientError as x:
+        raise HomeAssistantError('Motor antwortet nicht (%s)' % type(x).__name__) from x
+    if status == 409 and isinstance(d, dict):
+        return {'ok': False, 'grund': str(d.get('grund') or 'vom Motor abgelehnt')[:300]}
+    if status == 200 and isinstance(d, dict):
+        if d.get('ok') is False:
+            return {'ok': False, 'grund': str(d.get('grund') or 'vom Motor abgelehnt')[:300]}
+        return dict(d, ok=True)
+    wort = {401: 'Schl\u00fcssel falsch', 503: 'kein Schl\u00fcssel am Motor', 404: 'Befehl unbekannt (Motor zu alt?)',
+            405: 'Befehl unbekannt (Motor zu alt?)', 413: 'Anfrage zu gro\u00df'}.get(status)
+    fehler = str(d.get('fehler') or '')[:160] if isinstance(d, dict) else ''
+    raise HomeAssistantError('Motor lehnt ab: %s' % (wort or ('HTTP %s%s' % (status, (' ' + fehler) if fehler else ''))))
+
+
+async def schutz_befehl(hass: HomeAssistant, pfad: str, body: dict[str, Any]) -> dict[str, Any]:
+    """SCHUTZ_V1: Schluessel lesen (Executor), motor_senden, danach den Zustand neu holen (auch nach einem Fehler). Fehler -> HomeAssistantError."""
+    from homeassistant.exceptions import HomeAssistantError
+    k = _geladen(hass)
+    if k is None or not k.adresse:
+        raise HomeAssistantError('Motor nicht eingerichtet')
+    s = await hass.async_add_executor_job(schluessel_lesen, hass.config.path(*SCHLUESSEL_DATEI))
+    if s is None:
+        raise HomeAssistantError('Schl\u00fcssel fehlt')
+    try:
+        return await motor_senden(async_get_clientsession(hass), k.adresse, pfad, body, s)
+    finally:
+        await k.async_request_refresh()
+
+
+async def nutzer_name(hass: HomeAssistant, user_id: str | None) -> str:
+    """SCHUTZ_V1: von = Name des Nutzers (hass.auth), sonst 'Knopf' (Automation, Sprache)."""
+    if user_id:
+        u = await hass.auth.async_get_user(user_id)
+        if u is not None and u.name:
+            return u.name[:VON_MAX]
+    return 'Knopf'
+
+
+def _md5_8(pfad: str) -> str:
+    with open(pfad, 'rb') as f:
+        return hashlib.md5(f.read()).hexdigest()[:8]
+
+
+async def _seite(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Seitenleiste 'Strom + Waerme' (auch ohne Admin); der statische Pfad einmal je HA-Lauf (aiohttp meldet Routen nicht ab)."""
+    from homeassistant.components import frontend, panel_custom
+    from homeassistant.components.http import StaticPathConfig
+    if 'frontend' not in hass.config.components or getattr(hass, 'http', None) is None:
+        LOGGER.error('Gesicht: Seite %s nicht angelegt -- frontend/http nicht geladen', PANEL_PFAD)
+        return
+    if _STATIC not in hass.data:
+        await hass.http.async_register_static_paths([StaticPathConfig(STATIC_URL, ORDNER_JS, cache_headers=False)])
+        hass.data[_STATIC] = '0'   # Marke sofort: die Route gibt es ab hier (Zweitpruefer 2)
+    v_panel = await hass.async_add_executor_job(_md5_8, os.path.join(ORDNER_JS, PANEL_DATEI))   # V3: je _seite neu (Zweitpruefer e1912b Nr. 5)
+    teile = await hass.async_add_executor_job(_teile_md5)
+    if frontend.async_panel_exists(hass, PANEL_PFAD):
+        LOGGER.error('Gesicht: Seitenleisten-Pfad /%s ist schon belegt -- Seite nicht angelegt', PANEL_PFAD)
+        return
+    await panel_custom.async_register_panel(
+        hass, frontend_url_path=PANEL_PFAD, webcomponent_name=PANEL_ELEMENT, sidebar_title=PANEL_TITEL, sidebar_icon=PANEL_ICON,
+        module_url='%s/%s?v=%s' % (STATIC_URL, PANEL_DATEI, v_panel), require_admin=False,
+        config={'domain': DOMAIN, 'version': VERSION, 'static': STATIC_URL, 'teile': teile})
+    entry.async_on_unload(lambda: frontend.async_remove_panel(hass, PANEL_PFAD, warn_if_unknown=False))
+    # KARTE_V1: karte.js laedt jede Seite von HA mit (wie ein Lovelace-Modul); fehlt die Datei, keine Karte (das Dashboard zeigt "unbekannter Typ")
+    pk = os.path.join(ORDNER_JS, KARTE_DATEI)
+    if await hass.async_add_executor_job(os.path.isfile, pk):
+        url = '%s/%s?v=%s' % (STATIC_URL, KARTE_DATEI, await hass.async_add_executor_job(_md5_8, pk))
+        alt = hass.data.get(_KARTE)
+        if alt and alt != url:
+            frontend.remove_extra_js_url(hass, alt)
+        if alt != url:
+            frontend.add_extra_js_url(hass, url)
+            hass.data[_KARTE] = url
+
+        def _karte_weg() -> None:
+            u = hass.data.pop(_KARTE, None)
+            if u:
+                try:
+                    frontend.remove_extra_js_url(hass, u)
+                except KeyError:
+                    pass
+        entry.async_on_unload(_karte_weg)
+    else:
+        LOGGER.error('Gesicht: %s fehlt -- keine Dashboard-Karte', KARTE_DATEI)
+
+
+def _teile_md5() -> dict[str, str | None]:
+    """md5-8 je Teil der Seite (Cache-Bust); fehlt ein Teil, None -- die Seite zeigt dann an seiner Stelle einen Satz."""
+    out: dict[str, str | None] = {}
+    for n in (BILD_DATEI, ZEIT_DATEI, DETAIL_JS):
+        p = os.path.join(ORDNER_JS, n)
+        out[n] = _md5_8(p) if os.path.isfile(p) else None
+    return out
+
+
+def anzeige_lesen(pfad: str) -> dict[str, Any]:
+    """anzeige.json -> {'ok': True, 'anzeige': ..., 'quelle': 'kopie', 'datei_um': ...} oder {'ok': False, 'grund': ...}. Liest nur."""
+    if not os.path.isfile(pfad):
+        return {'ok': False, 'grund': 'Anzeige-Modell fehlt (%s)' % os.path.basename(pfad)}
+    try:
+        with open(pfad, encoding='utf-8') as f:
+            d = json.load(f)
+        um = os.path.getmtime(pfad)
+    except (OSError, ValueError) as x:
+        return {'ok': False, 'grund': 'Anzeige-Modell unlesbar (%s)' % type(x).__name__}
+    if not isinstance(d, dict) or d.get('version') != 'ANZEIGE_V1' or not isinstance(d.get('dinge'), list):
+        return {'ok': False, 'grund': 'Anzeige-Modell in falscher Form'}
+    return {'ok': True, 'anzeige': d, 'quelle': 'kopie', 'datei_um': um}
+
+
+def detail_lesen(pfad: str) -> tuple[dict | None, str]:
+    """DETAIL_V1: detail.json -> (Daten, '') oder (None, Grund); fehlt sie: (None, ''). Liest nur."""
+    if not os.path.isfile(pfad):
+        return None, ''
+    try:
+        if os.path.getsize(pfad) > DETAIL_MAX_BYTES:
+            return None, 'Fenster-Daten zu gro\u00df'
+        with open(pfad, encoding='utf-8') as f:
+            d = json.load(f)
+    except (OSError, ValueError, RecursionError) as x:   # RecursionError: tief verschachteltes JSON (Zweitpruefer e2412a)
+        return None, 'Fenster-Daten unlesbar (%s)' % type(x).__name__
+    if not isinstance(d, dict) or d.get('version') != DETAIL_VERSION or not isinstance(d.get('fenster'), dict):
+        return None, 'Fenster-Daten in falscher Form'
+    m = d.get('modul')
+    if m is not None and not (isinstance(m, str) and len(m) == 12 and all(c in '0123456789abcdef' for c in m)):
+        return None, 'Fenster-Daten: Kennung des Moduls falsch'
+    return d, ''
+
+
+def detail_vorlagen(fenster: Any) -> dict[str, str]:
+    """Die Jinja-Texte eines Fensters (Bloecke, darin wenn/felder, Unterfenster): {id: vorlage}."""
+    out: dict[str, str] = {}
+
+    def lauf(n: Any) -> None:
+        if isinstance(n, dict):
+            if n.get('art') == 'text' and n.get('jinja') and isinstance(n.get('id'), str) and isinstance(n.get('vorlage'), str):
+                out[n['id']] = n['vorlage']
+            for v in n.values():
+                lauf(v)
+        elif isinstance(n, list):
+            for v in n:
+                lauf(v)
+    lauf(fenster)
+    return out
+
+
+def _zahl(x: Any) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and abs(x) != float('inf')
+
+
+def gruppen_pruefen(g: Any) -> str:
+    """GRUPPE_V1: '' = gut. Liste von Listen der Ding-Kennungen (je 2 bis ANORDNUNG_TEILE_MAX), jede Kennung hoechstens einmal."""
+    if not isinstance(g, list) or len(g) > ANORDNUNG_GRUPPEN_MAX:
+        return 'Gruppen: keine Liste'
+    schon = set()
+    for t in g:
+        if not isinstance(t, list) or not 2 <= len(t) <= ANORDNUNG_TEILE_MAX:
+            return 'Gruppen: eine Gruppe braucht 2 bis %d Teile' % ANORDNUNG_TEILE_MAX
+        for i in t:
+            if not isinstance(i, str) or not 1 <= len(i) <= 80:
+                return 'Gruppen: Name eines Teils unbrauchbar'
+            if i in schon:
+                return 'Gruppen: %s steht zweimal' % i[:40]
+            schon.add(i)
+    return ''
+
+
+def anordnung_pruefen(d: Any) -> str:
+    """'' = gut, sonst der Grund. Form: {'version': ANORDNUNG_V1, 'quer'|'hoch': {'kacheln': {id: [x, y, w, h]}, 'gruppen': [[id, ...], ...]}};
+    x und w Anteil der Breite; gruppen frei (GRUPPE_V1)."""
+    if not isinstance(d, dict):
+        return 'keine Anordnung'
+    if d.get('version') != ANORDNUNG_VERSION:
+        return 'Version %s statt %s' % (str(d.get('version'))[:40], ANORDNUNG_VERSION)
+    fremd = [k for k in d if k not in ('version', 'um') + ANORDNUNG_ARTEN]
+    if fremd:
+        return 'unbekannter Schluessel %s' % str(fremd[0])[:40]
+    if 'um' in d and not isinstance(d['um'], str):
+        return 'um ist kein Text'
+    for art in ANORDNUNG_ARTEN:
+        if art not in d or d[art] is None:
+            continue
+        f = d[art]
+        if not isinstance(f, dict) or 'kacheln' not in f or not set(f) <= {'kacheln', 'gruppen'} or not isinstance(f['kacheln'], dict):
+            return '%s: Form falsch' % art
+        k = f['kacheln']
+        if not 1 <= len(k) <= ANORDNUNG_MAX_KACHELN:
+            return '%s: %d Kacheln' % (art, len(k))
+        for i, r in k.items():
+            if not isinstance(i, str) or not 1 <= len(i) <= 80:
+                return '%s: Name einer Kachel unbrauchbar' % art
+            if not isinstance(r, list) or len(r) != 4 or not all(_zahl(v) for v in r):
+                return '%s: %s ist kein Rechteck' % (art, i[:40])
+            x, y, w, h = r
+            if not (0 <= x <= 1 and 0 < w <= 1 and x + w <= 1.001 and 0 <= y <= 20000 and 4 <= h <= 2000):
+                return '%s: %s ausserhalb des Bildes' % (art, i[:40])
+        if 'gruppen' in f:
+            g = gruppen_pruefen(f['gruppen'])
+            if g:
+                return '%s: %s' % (art, g)
+    if len(json.dumps(d)) > ANORDNUNG_MAX_BYTES:
+        return 'zu gross'
+    return ''
+
+
+def anordnung_lesen(pfad: str) -> tuple[dict | None, str]:
+    """anordnung.json -> (Anordnung, '') oder (None, Grund); fehlt sie: (None, '')."""
+    if not os.path.isfile(pfad):
+        return None, ''
+    try:
+        with open(pfad, encoding='utf-8') as f:
+            d = json.load(f)
+    except (OSError, ValueError) as x:
+        return None, 'Anordnung unlesbar (%s)' % type(x).__name__
+    g = anordnung_pruefen(d)
+    return (None, 'Anordnung unbrauchbar (%s)' % g) if g else (d, '')
+
+
+def anordnung_schreiben(pfad: str, d: dict) -> str:
+    """Schreibt genau diese eine Datei atomar; die vorige Fassung bleibt als Kopie anordnung.vorher.json; keine Temp-Datei bleibt. -> Zeitpunkt (ISO)."""
+    from datetime import datetime, timezone
+    ordner = os.path.dirname(pfad)
+    os.makedirs(ordner, exist_ok=True)
+    um = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    inhalt = json.dumps(dict(d, um=um), ensure_ascii=True, indent=1, sort_keys=True) + '\n'
+    fd, tmp = tempfile.mkstemp(prefix='.anordnung.', suffix='.tmp', dir=ordner)
+    try:
+        with os.fdopen(fd, 'w', encoding='ascii') as f:
+            f.write(inhalt)
+        os.chmod(tmp, 0o644)   # lesbar wie die Nachbarn im Ordner (die Temp-Datei entsteht 0600)
+        if os.path.isfile(pfad):
+            shutil.copyfile(pfad, os.path.join(ordner, ANORDNUNG_VORHER))
+        os.replace(tmp, pfad)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return um
+
+
+def _geladen(hass: HomeAssistant) -> MotorKoordinator | None:
+    for k in (hass.data.get(DOMAIN) or {}).values():
+        if isinstance(k, MotorKoordinator):
+            return k
+    return None
+
+
+async def plan_holen(hass: HomeAssistant) -> dict[str, Any]:
+    """GET /api/v1/plan des Motors -> {'ok': True, ...} oder {'ok': False, 'grund': ...}; 404 = kommt mit dem naechsten Motor-Stand."""
+    k = _geladen(hass)
+    if k is None or not k.adresse:
+        return {'ok': False, 'grund': 'Motor nicht eingerichtet'}
+    try:
+        async with asyncio.timeout(ZEIT_S):
+            async with async_get_clientsession(hass).get(k.adresse + PFAD_PLAN, allow_redirects=False) as r:
+                if r.status == 404:
+                    return {'ok': False, 'grund': PLAN_FEHLT}
+                if r.status != 200:
+                    return {'ok': False, 'grund': 'Motor antwortet nicht: HTTP %s' % r.status}
+                d = await r.json(content_type=None)
+    except TimeoutError:
+        return {'ok': False, 'grund': 'Motor antwortet nicht: keine Antwort binnen %d s' % ZEIT_S}
+    except (aiohttp.ClientError, ValueError) as x:
+        return {'ok': False, 'grund': 'Motor antwortet nicht: %s' % type(x).__name__}
+    if not isinstance(d, dict) or d.get('schnittstelle') != SCHNITTSTELLE:
+        return {'ok': False, 'grund': 'Motor antwortet nicht: Plan in falscher Form'}
+    if d.get('ok') is False:   # der Motor sagt selbst, dass er keinen Plan hat (Zweitpruefer e1912b Nr. 8)
+        return {'ok': False, 'grund': str(d.get('grund') or 'Motor ohne Plan')[:300]}
+    return dict(d, ok=True)
+
+
+async def lernen_holen(hass: HomeAssistant) -> dict[str, Any]:
+    """LERNZUSTAND_V1 (e3212c, B6): GET /api/v1/lernen des Motors -> {'ok': True, lerner, ...} oder {'ok': False, 'grund'}; 404 = Motor zu alt. Liest nur."""
+    k = _geladen(hass)
+    if k is None or not k.adresse:
+        return {'ok': False, 'grund': 'Motor nicht eingerichtet'}
+    try:
+        async with asyncio.timeout(ZEIT_S):
+            async with async_get_clientsession(hass).get(k.adresse + PFAD_LERNEN, allow_redirects=False) as r:
+                if r.status == 404:
+                    return {'ok': False, 'grund': PLAN_FEHLT}
+                if r.status != 200:
+                    return {'ok': False, 'grund': 'Motor antwortet nicht: HTTP %s' % r.status}
+                d = await r.json(content_type=None)
+    except TimeoutError:
+        return {'ok': False, 'grund': 'Motor antwortet nicht: keine Antwort binnen %d s' % ZEIT_S}
+    except (aiohttp.ClientError, ValueError) as x:
+        return {'ok': False, 'grund': 'Motor antwortet nicht: %s' % type(x).__name__}
+    if not isinstance(d, dict) or d.get('schnittstelle') != SCHNITTSTELLE or not isinstance(d.get('lerner'), list):
+        return {'ok': False, 'grund': 'Motor antwortet nicht: Lernzustand in falscher Form'}
+    return dict(d, ok=True)
+
+
+# ---- SCHUTZ_AUSSEN_V1 (e3212c, B4; Nutzer 01.12. 12:40 "den rest des schutzpakets") -------------------------------------------------------------
+# Stirbt der Motor, laeuft kein Manager mehr. Die Gen24-Fenster verfallen mit ihrem Totmann, das Ladeziel bleibt (harmlos); die Delta 2 behielte
+# den letzten Auftrag ("liefern" bis zur Entladegrenze). Schweigt der Motor AUSSEN_N_MIN lang, stellt die Integration GENAU EINMAL je Ausfall jeden
+# Akku-Stellweg mit Test, dessen Stellglieder HA-Entities sind (AUSSEN_ROLLEN; am Referenzstandort d2), auf den Normalzustand des Katalogs -- die Entity-IDs aus
+# /config/energiesteuerung/anzeige.json (Rolle -> Entity des Standorts), nie geraten. Kommt der Motor zurueck, wird nichts zurueckgenommen (der
+# Manager stellt im naechsten Lauf selbst). Kein CoordinatorEntity: der Waechter beobachtet den Koordinator.
+# Grenze (Zweitpruefer e3212c Nr. 4, bewusst): "Motor schweigt" heisst HTTP von HAOS aus tot oder Herzschlag > 180 s -- laufen die Manager trotzdem
+# (Crontab als Rueckfall bei gestopptem Motor), schreibt die Integration einmal den Grundzustand, den der Manager im naechsten Lauf ueberschreibt.
+# Die Abgabeleistung wird nur gestellt, wenn die Betriebsart danach zurueckgelesen das Optionswort (speichern) ist -- sonst nichts (Zweitpruefer SOLL).
+AUSSEN_N_MIN = 18   # laengster Akku-Takt 15 min (Manager-Laeufe) + drei Herzschlaege a 1 min: danach laeuft sicher kein Manager mehr (zwei Schreiber nie)
+AUSSEN_TAKT_S = 30
+AUSSEN_ROLLEN = {'d2': (('d2.modus', 'select', 'select_option', 'option'), ('d2.last_w', 'number', 'set_value', 'value'))}   # adapter -> Stellglieder
+AUSSEN_WORT = {'d2': {'halten': 'Prioritize power storage'}}   # Katalog-Wort -> Optionswort; = ecoflow_ost_manager.MODES['halten'] (integration_gate pint es)
+AUSSEN_WORT_TEXT = {'halten': 'speichern'}
+AUSSEN_DIENSTE = (('select', 'select_option'), ('number', 'set_value'))   # die EINZIGEN Dienste, die die Integration ruft (REGELN_SPERREN E, Ausnahme)
+ANZEIGE_ROLLEN = ('energiesteuerung', 'anzeige.json')
+
+
+def aussen_ziele(anzeige_pfad: str, katalog_pfad: str = KATALOG_DATEI) -> tuple[list[dict[str, Any]], list[str]]:
+    """SCHUTZ_AUSSEN_V1: -> (Ziele [{stellweg, rolle, entity, domain, dienst, feld, soll, wort, fehler}], Stellwege mit Test ohne HA-Stellglied). Liest nur."""
+    try:
+        with open(katalog_pfad, encoding='utf-8') as f:
+            sw = json.load(f).get('stellwege')
+        if not isinstance(sw, dict):
+            raise ValueError('ohne stellwege')
+    except (OSError, ValueError, AttributeError):
+        return [{'stellweg': '?', 'rolle': None, 'entity': None, 'soll': None, 'fehler': 'Katalog unlesbar'}], []
+    rollen: dict[str, str] | None = {}
+    try:
+        with open(anzeige_pfad, encoding='utf-8') as f:
+            anz = json.load(f)
+        for ding in anz.get('dinge') or []:
+            for r in ((ding or {}).get('rollen') or {}).values():
+                if isinstance(r, dict) and isinstance(r.get('schluessel'), str) and isinstance(r.get('entity_id'), str):
+                    rollen[r['schluessel']] = r['entity_id']
+    except (OSError, ValueError, AttributeError, TypeError):
+        rollen = None
+    ziele: list[dict[str, Any]] = []
+    ohne: list[str] = []
+    for n, v in sw.items():
+        if not (isinstance(v, dict) and isinstance(v.get('test'), list) and v['test']):
+            continue
+        ad = v.get('adapter')
+        if ad not in AUSSEN_ROLLEN:
+            ohne.append(n)
+            continue
+        normal = v.get('normal') if isinstance(v.get('normal'), dict) else {}
+        wort = AUSSEN_WORT.get(ad, {}).get(normal.get('wort'))
+        leist = (normal.get('zusatz') or {}).get('entladeleistung_w') if isinstance(normal.get('zusatz'), dict) else None
+        if isinstance(leist, bool) or not isinstance(leist, (int, float)) or not 0 <= leist <= 10000:
+            leist = None
+        for rolle, dom, dienst, feld in AUSSEN_ROLLEN[ad]:
+            soll = wort if dom == 'select' else leist
+            eid = (rollen or {}).get(rolle)
+            fehler = ''
+            if rollen is None:
+                fehler = 'Anlagenmodell unlesbar'
+            elif not eid:
+                fehler = 'kein Ger\u00e4t f\u00fcr %s im Anlagenmodell' % rolle
+            elif eid.split('.')[0] != dom:
+                fehler = '%s passt nicht zu %s' % (eid[:60], rolle)
+            elif soll is None:
+                fehler = 'Grundzustand im Katalog unbrauchbar'
+            ziele.append({'stellweg': n, 'rolle': rolle, 'entity': eid, 'domain': dom, 'dienst': dienst, 'feld': feld, 'soll': soll,
+                          'wort': AUSSEN_WORT_TEXT.get(normal.get('wort'), normal.get('wort')), 'fehler': fehler})
+    return ziele, ohne
+
+
+async def aussen_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """SCHUTZ_AUSSEN_V1: die EINE Stelle, an der die Integration HA-Dienste ruft -- nur die zwei erlaubten Dienste, nur fuer Entities aus aussen_ziele(); danach
+    zuruecklesen (bis 10 s). -> [{entity, soll, ist, ok}]"""
+    out: list[dict[str, Any]] = []
+    modus_schlecht: dict[str, str] = {}   # stellweg -> Grund: scheitert die Betriebsart, wird die Leistung dieses Stellwegs nicht gestellt
+    letzt: tuple[dict[str, Any], dict[str, Any]] | None = None
+    for z in ziele:
+        if letzt is not None and letzt[0].get('domain') == 'select' and not letzt[1]['ok']:
+            modus_schlecht[letzt[0]['stellweg']] = str(letzt[1]['ist'])[:80]
+        e: dict[str, Any] = {'entity': z.get('entity'), 'soll': z.get('soll'), 'ist': None, 'ok': False}
+        out.append(e)
+        letzt = (z, e)
+        if z.get('domain') != 'select' and z.get('stellweg') in modus_schlecht:
+            e['ist'] = 'nicht gestellt, weil die Betriebsart nicht steht (%s)' % modus_schlecht[z['stellweg']]
+            continue
+        if z.get('fehler'):
+            e['ist'] = z['fehler']
+            continue
+        if (z['domain'], z['dienst']) not in AUSSEN_DIENSTE or str(z['entity']).split('.')[0] != z['domain']:
+            e['ist'] = 'Dienst nicht erlaubt'
+            continue
+        st = hass.states.get(z['entity'])
+        if st is None or st.state in ('unavailable', 'unknown'):
+            e['ist'] = 'nicht erreichbar'
+            continue
+        if z['domain'] == 'select' and z['soll'] not in (st.attributes.get('options') or []):
+            e['ist'] = 'Betriebsart fehlt in der Auswahl'
+            continue
+        try:
+            async with asyncio.timeout(ZEIT_S):
+                await hass.services.async_call(z['domain'], z['dienst'], {'entity_id': z['entity'], z['feld']: z['soll']}, blocking=True)
+        except Exception as x:   # noqa: BLE001  -- jeder Fehler steht im Ergebnis, nie still
+            e['ist'] = 'nicht gestellt (%s)' % type(x).__name__
+            continue
+        for _ in range(10):
+            st = hass.states.get(z['entity'])
+            e['ist'] = st.state if st is not None else None
+            e['ok'] = _gleich(e['ist'], z['soll'])
+            if e['ok']:
+                break
+            await asyncio.sleep(1)
+    return out
+
+
+def _gleich(ist: Any, soll: Any) -> bool:
+    if isinstance(soll, (int, float)) and not isinstance(soll, bool):
+        try:
+            return abs(float(ist) - float(soll)) < 0.5
+        except (TypeError, ValueError):
+            return False
+    return ist == soll
+
+
+def _aufzaehlung(l: list[str]) -> str:
+    return l[0] if len(l) == 1 else ', '.join(l[:-1]) + ' und ' + l[-1]
+
+
+class AussenWaechter:
+    """SCHUTZ_AUSSEN_V1: zaehlt, seit wann der Motor nicht antwortet (seit dem letzten erfolgreichen Abruf; nach einem HA-Start erst ab dem ersten
+    Fehlversuch), und stellt ab AUSSEN_N_MIN genau einmal je Ausfall (aussen_stellen). Eine kaputte Adresse zaehlt nie (der Motor kann leben)."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, k: MotorKoordinator) -> None:
+        self.hass, self.entry, self.k = hass, entry, k
+        self.ausfall: tuple[float, Any] | None = None   # (monotonic, utc)
+        self.letzt_ok: tuple[float, Any] | None = None
+        self.an = False
+        self.erledigt = False
+        self.gestellt: list[dict[str, Any]] = []
+        self.text = ''
+        self.hoerer: list[Any] = []
+        self._minuten = 0
+
+    def start(self) -> None:
+        from homeassistant.helpers.event import async_track_time_interval
+        self.entry.async_on_unload(self.k.async_add_listener(self._neu))
+        self.entry.async_on_unload(async_track_time_interval(self.hass, self._takt, timedelta(seconds=AUSSEN_TAKT_S)))
+        self._neu()
+
+    def _jetzt(self) -> tuple[float, Any]:
+        from homeassistant.util import dt as dt_util
+        return time.monotonic(), dt_util.utcnow()
+
+    def _neu(self) -> None:
+        if self.k.fehler or not self.k.adresse:
+            return
+        if self.k.last_update_success and self.k.data is not None:
+            weg = self.ausfall is not None or self.an
+            self.ausfall, self.an, self.erledigt, self.gestellt, self.text, self._minuten = None, False, False, [], '', 0
+            self.letzt_ok = self._jetzt()
+            if weg:
+                self._melden()
+            return
+        if self.ausfall is None:
+            self.ausfall = self.letzt_ok or self._jetzt()
+            self._minuten = -1   # der Sensor zeigt seit/minuten ab dem ersten Fehlversuch
+        self._pruefen()
+
+    async def _takt(self, _jetzt: Any = None) -> None:
+        self._pruefen()
+
+    def minuten(self) -> int:
+        return int((time.monotonic() - self.ausfall[0]) // 60) if self.ausfall else 0
+
+    def _pruefen(self) -> None:
+        if self.ausfall is None:
+            return
+        m = self.minuten()
+        if not self.erledigt and m >= AUSSEN_N_MIN:
+            self.erledigt = True
+            self.an = True
+            self.hass.async_create_task(self._stellen())
+        if m != self._minuten:   # je Minute einmal geschrieben (seit, minuten), auch vor N
+            self._minuten = m
+            self._melden()
+
+    async def _stellen(self) -> None:
+        from homeassistant.util import dt as dt_util
+        ziele, ohne = await self.hass.async_add_executor_job(aussen_ziele, self.hass.config.path(*ANZEIGE_ROLLEN))
+        self.gestellt = await aussen_stellen(self.hass, ziele)
+        teile = []
+        for n in dict.fromkeys(z['stellweg'] for z in ziele):
+            ez = [e for z, e in zip(ziele, self.gestellt) if z['stellweg'] == n]
+            name = SCHUTZ_NAMEN.get(n, n)
+            wort = next((z['wort'] for z in ziele if z['stellweg'] == n and z.get('wort')), 'Grundzustand')
+            schlecht = [e for e in ez if not e['ok']]
+            mz = [e for z, e in zip(ziele, self.gestellt) if z['stellweg'] == n and z.get('domain') == 'select' and not e['ok']]
+            teile.append('%s auf %s gestellt' % (name, wort) if not schlecht else ('%s nicht gestellt: %s' % (name, (lambda i: i if i.startswith('Betriebsart') else 'Betriebsart ' + i)(str(mz[0]['ist'])[:80])) if mz
+                         else '%s nicht gestellt (%s)' % (name, str(schlecht[0]['ist'])[:80])))
+        if ohne:
+            teile.append('%s %s von selbst' % (_aufzaehlung([SCHUTZ_NAMEN.get(n, n) for n in ohne]), 'verfallen' if len(ohne) > 1 else 'verf\u00e4llt'))
+        seit = dt_util.as_local(self.ausfall[1]).strftime('%H:%M') if self.ausfall else '?'
+        self.text = 'Motor antwortet nicht seit %s -- %s' % (seit, '; '.join(teile) if teile else 'nichts zu stellen')
+        LOGGER.info('Gesicht: %s', self.text)
+        self._melden()
+
+    def _melden(self) -> None:
+        for h in list(self.hoerer):
+            h()
+
+    def attribute(self) -> dict[str, Any]:
+        return {'seit': self.ausfall[1].isoformat() if self.ausfall else None, 'minuten': self.minuten(), 'grenze_min': AUSSEN_N_MIN,
+                'gestellt': [dict(e) for e in self.gestellt], 'text': self.text}
+
+
+def _ws_anmelden(hass: HomeAssistant) -> None:
+    """Drei lesende Kommandos (V6: detail_texte), das schreibende fuer die Anordnung (nur Admin) und die drei des Schutzes (V8: not_aus fuer jeden,
+    not_aus_aufheben und scharf_setzen nur Admin), einmal je HA-Lauf (lassen sich nicht abmelden; ohne Eintrag ok False bzw. ein Fehler mit Text)."""
+    from homeassistant.components import websocket_api
+    import voluptuous as vol
+    if hass.data.get(_WS):
+        return
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/anzeige'})
+    @websocket_api.async_response
+    async def ws_anzeige(hass, connection, msg) -> None:
+        if _geladen(hass) is None:
+            connection.send_result(msg['id'], {'ok': False, 'grund': 'Eintrag nicht geladen'})
+            return
+        res = await hass.async_add_executor_job(anzeige_lesen, hass.config.path(*ANZEIGE_DATEI))
+        if res.get('ok'):   # ANORDNUNG_V1: die gespeicherte Anordnung des Bildes kommt mit (None = Standard)
+            res['anordnung'], res['anordnung_grund'] = await hass.async_add_executor_job(anordnung_lesen, hass.config.path(*ANORDNUNG_DATEI))
+            res['detail'], res['detail_grund'] = await hass.async_add_executor_job(detail_lesen, hass.config.path(*DETAIL_DATEI))   # DETAIL_V1
+        connection.send_result(msg['id'], res)
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/plan'})
+    @websocket_api.async_response
+    async def ws_plan(hass, connection, msg) -> None:
+        connection.send_result(msg['id'], await plan_holen(hass))
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/lernen'})
+    @websocket_api.async_response
+    async def ws_lernen(hass, connection, msg) -> None:   # LERNZUSTAND_V1: lesend, ohne Admin
+        connection.send_result(msg['id'], await lernen_holen(hass))
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/detail_texte', vol.Required('fenster'): str})
+    @websocket_api.async_response
+    async def ws_detail_texte(hass, connection, msg) -> None:   # DETAIL_V1: lesend, ohne Admin; nur Vorlagen aus detail.json
+        from homeassistant.exceptions import TemplateError
+        from homeassistant.helpers.template import Template
+        if _geladen(hass) is None:
+            connection.send_result(msg['id'], {'ok': False, 'grund': 'Eintrag nicht geladen'})
+            return
+        d, grund = await hass.async_add_executor_job(detail_lesen, hass.config.path(*DETAIL_DATEI))
+        f = (d or {}).get('fenster', {}).get(msg['fenster']) if d else None
+        if not isinstance(f, dict):
+            connection.send_result(msg['id'], {'ok': False, 'grund': grund or 'kein solches Fenster'})
+            return
+        texte: dict[str, str | None] = {}
+        for tid, vorlage in detail_vorlagen(f).items():
+            try:
+                texte[tid] = str(Template(vorlage, hass).async_render(parse_result=False))[:DETAIL_TEXT_MAX]
+            except (TemplateError, TypeError, ValueError, KeyError, AttributeError, ZeroDivisionError) as x:
+                LOGGER.debug('Gesicht: Text %s nicht gerendert -- %s', tid, type(x).__name__)
+                texte[tid] = None
+        connection.send_result(msg['id'], {'ok': True, 'texte': texte})
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/anordnung_speichern', vol.Required('anordnung'): dict})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_anordnung_speichern(hass, connection, msg) -> None:   # ANORDNUNG_V1: das einzige schreibende Kommando, nur Admin
+        if _geladen(hass) is None:
+            connection.send_result(msg['id'], {'ok': False, 'grund': 'Eintrag nicht geladen'})
+            return
+        d = msg['anordnung']
+        grund = anordnung_pruefen(d)
+        if grund:
+            connection.send_result(msg['id'], {'ok': False, 'grund': grund})
+            return
+        try:
+            async with _SPEICHER_SPERRE:
+                um = await hass.async_add_executor_job(anordnung_schreiben, hass.config.path(*ANORDNUNG_DATEI), d)
+        except OSError as x:
+            LOGGER.error('Gesicht: Anordnung nicht gespeichert -- %s', type(x).__name__)
+            connection.send_result(msg['id'], {'ok': False, 'grund': 'nicht gespeichert (%s)' % type(x).__name__})
+            return
+        connection.send_result(msg['id'], {'ok': True, 'um': um})
+
+    async def _schutz(connection, msg, pfad: str, body: dict[str, Any]) -> None:   # SCHUTZ_V1: Fehler kommen als Text an die Seite, nie still
+        from homeassistant.exceptions import HomeAssistantError
+        try:
+            res = await schutz_befehl(hass, pfad, body)
+        except HomeAssistantError as x:
+            connection.send_error(msg['id'], 'motor', str(x))
+            return
+        connection.send_result(msg['id'], res)
+
+    def _von(connection) -> str:
+        u = getattr(connection, 'user', None)
+        return (u.name or 'Knopf')[:VON_MAX] if u is not None else 'Knopf'
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/not_aus'})
+    @websocket_api.async_response
+    async def ws_not_aus(hass, connection, msg) -> None:   # SCHUTZ_V1: jeder angemeldete Nutzer (Entscheidung 24.11.)
+        await _schutz(connection, msg, PFAD_NOT_AUS, {'von': _von(connection)})
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/not_aus_aufheben'})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_not_aus_aufheben(hass, connection, msg) -> None:   # SCHUTZ_V1: nur Admin
+        await _schutz(connection, msg, PFAD_NOT_AUS_AUFHEBEN, {'von': _von(connection)})
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/scharf_setzen', vol.Required('stellweg'): str, vol.Required('scharf'): bool})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_scharf_setzen(hass, connection, msg) -> None:   # SCHUTZ_V1: nur Admin; ein Nein des Motors (409) ist ein Ergebnis {ok: false, grund}
+        k = _geladen(hass)
+        if k is None or msg['stellweg'] not in k.stellwege:
+            connection.send_result(msg['id'], {'ok': False, 'grund': 'unbekannt: %s' % msg['stellweg'][:40]})
+            return
+        await _schutz(connection, msg, PFAD_SCHARF, {'stellweg': msg['stellweg'], 'scharf': msg['scharf'], 'von': _von(connection)})
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/aendern_vormerken', vol.Required('rolle'): str})
+    @websocket_api.require_admin
+    @websocket_api.async_response
+    async def ws_aendern_vormerken(hass, connection, msg) -> None:   # REKONF_V1: nur Admin; merkt die Rolle im Speicher vor, sonst nichts
+        eintraege = hass.config_entries.async_entries(DOMAIN)
+        if _geladen(hass) is None or not eintraege:
+            connection.send_result(msg['id'], {'ok': False, 'grund': 'Eintrag nicht geladen'})
+            return
+        kat = await hass.async_add_executor_job(katalog_lesen)
+        ok, grund = _rekonf.rolle_gueltig(kat, msg['rolle'])
+        if not ok:
+            connection.send_result(msg['id'], {'ok': False, 'grund': grund})
+            return
+        if not _rekonf.merken(hass.data.setdefault(_rekonf.VORMERK, {}), connection.user.id, msg['rolle'], time.monotonic()):
+            connection.send_result(msg['id'], {'ok': False, 'grund': 'nicht vorgemerkt'})
+            return
+        connection.send_result(msg['id'], {'ok': True, 'eintrag': eintraege[0].entry_id, 'gilt_s': _rekonf.VORMERK_S})
+
+    websocket_api.async_register_command(hass, ws_anzeige)
+    websocket_api.async_register_command(hass, ws_plan)
+    websocket_api.async_register_command(hass, ws_lernen)
+    websocket_api.async_register_command(hass, ws_detail_texte)
+    websocket_api.async_register_command(hass, ws_anordnung_speichern)
+    websocket_api.async_register_command(hass, ws_not_aus)
+    websocket_api.async_register_command(hass, ws_not_aus_aufheben)
+    websocket_api.async_register_command(hass, ws_scharf_setzen)
+    websocket_api.async_register_command(hass, ws_aendern_vormerken)   # REKONF_V1
+    hass.data[_WS] = True   # erst nach dem Anmelden (Zweitpruefer e1912b Nr. 9)
+
+
+async def einrichten(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Aus async_setup_entry: ohne motor.json nichts; sonst Koordinator, Entities, Seite."""
+    pfad = hass.config.path(*DATEI)
+    if isinstance(entry.data.get('adresse'), str):   # V3: Eintrag aus der Discovery der App
+        adresse, fehler, da = adresse_pruefen(entry.data['adresse'])
+        fehler = fehler.replace('motor.json', 'Adresse aus der App', 1) if fehler else None
+    else:
+        adresse, fehler, da = await hass.async_add_executor_job(adresse_lesen, pfad)
+    if not da:
+        LOGGER.debug('Gesicht aus: %s fehlt', pfad)
+        return
+    if fehler:
+        LOGGER.error('Gesicht: %s (%s) -- alle Entities nicht verfuegbar', fehler, pfad)
+    k = MotorKoordinator(hass, entry, adresse, fehler)
+    k.stellwege = await hass.async_add_executor_job(katalog_stellwege)   # SCHUTZ_V1
+    if not k.stellwege:
+        LOGGER.error('Gesicht: Katalog ohne Stellweg mit Test (%s) -- nur der Not-Aus entsteht', KATALOG_DATEI)
+    await k.async_refresh()   # kein first_refresh: ist der Motor beim Start weg, entstehen die Entities trotzdem (nicht verfuegbar)
+    hass.data.setdefault(DOMAIN, {})[entry.entry_id] = k
+    k.aussen = AussenWaechter(hass, entry, k)   # SCHUTZ_AUSSEN_V1: vor den Entities (der binary_sensor liest ihn)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATTFORMEN)
+    k.aussen.start()   # SCHUTZ_AUSSEN_V1: zaehlt ab dem ersten Fehlversuch
+    try:   # eine kaputte Seite kostet nie die Entities oder den Eintrag (Zweitpruefer 1: sonst SETUP_ERROR, Koordinator steht, Werte frieren ein)
+        _ws_anmelden(hass)
+        await _seite(hass, entry)
+    except Exception as x:   # noqa: BLE001
+        LOGGER.error('Gesicht: Seite %s nicht angelegt -- %s: %s', PANEL_PFAD, type(x).__name__, x)
+
+
+async def entladen(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Aus async_unload_entry: die Seite geht ueber async_on_unload mit."""
+    if entry.entry_id not in hass.data.get(DOMAIN, {}):
+        return True
+    ok = await hass.config_entries.async_unload_platforms(entry, PLATTFORMEN)
+    if ok:
+        hass.data[DOMAIN].pop(entry.entry_id, None)
+    return ok

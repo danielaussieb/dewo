@@ -1,0 +1,5 @@
+#!/bin/sh
+# DEWO_V1 (APP_START_V2): in der App gibt es keine Crontab und keinen cron-Dienst. Der Motor fragt `crontab -l`; diese Datei steht in
+# seinem PATH vorn und antwortet wie cron, wenn es keine Crontab gibt. Der Motor liest dann 0 Takte (Leselauf) und meldet keinen Fehler.
+echo "no crontab for ${LOGNAME:-${USER:-root}}" >&2
+exit 1

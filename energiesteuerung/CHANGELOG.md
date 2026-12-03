@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.2.0
+
+- Der heutige Motor (Leselauf, Plan-Anzeige, Schutz mit &bdquo;nicht scharf&ldquo; je Stellweg) &ndash; dieselben Dateien wie in
+  der Referenzanlage.
+- Was es in der App nicht gibt (Zeitplan des Rechners, Systemprotokoll, Ger&auml;te-Selbsttest), meldet der Motor als
+  &bdquo;nicht da&ldquo; statt als Fehler.
+- Der Katalog kommt mit der App und wird bei jedem Start aktuell gehalten; mit dem Schalter &bdquo;pruefstandort&ldquo; auch der
+  Pr&uuml;fstandort.
+- Der Zugang zu Home Assistant ist nicht mehr Teil der Sicherung der App.
+
+## 0.1.0
+
+- Stufe 1: der Motor im Leselauf als App, Discovery an die Integration, Start nur mit einem Pr&uuml;fstandort aus Attrappen.

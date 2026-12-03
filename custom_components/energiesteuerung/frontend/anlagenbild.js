@@ -1,0 +1,3504 @@
+// ANLAGENBILD_V8 (01.12.2026, Buendel e3312b, REKONF_V1; Auftrag 01.12.: Zahnrad Stufe 2): AENDERN_V1 -- im Zahnrad-Fenster steht bei jeder
+//   Zeile einer Rolle (nicht bei den Gliedern einer Liste, nicht bei den gerechneten Werten) ein Knopf "\u00c4ndern \u2026", nur fuer Admins
+//   und nur, solange das Zahnrad an ist. Er merkt die Rolle fuer den naechsten Neu-konfigurieren-Flow dieses Admins vor (AENDERN_TYP =
+//   energiesteuerung/aendern_vormerken: nur Admin, nur im Speicher, 10 min, kein Motor, keine Datei) und fuehrt auf die Seite der Integration
+//   (der Eintrag hervorgehoben); dort "Neu konfigurieren" -- der Dialog geht nach Stufe 1 und 2 direkt zur Seite dieser Rolle, Ergebnis ist
+//   nur ein Entwurf. Sagt der Eintrag nein, steht sein Grund im Knopf. Sonst unveraendert.
+// ANLAGENBILD_V7 (27.11.2026, Optik B, Nutzer 27.11. 09:49 "so hochwertig und sauber wie vorher", "Felder entweder riesig oder zu klein"):
+// e3112a (01.12.2026, Nutzer 30.11./01.12.: "warmwasserspeicher zeigt fuehler oben nicht", "der uebergang von blau auf rot sieht grau aus",
+//   "wenn ich die pv kacheln zusammenschiebe verliere ich informationen statt sie gerafft auf der karte zu haben", Zahnrad Stufe 1):
+//   WW_OBEN_V1 -- der Warmwasserspeicher zeigt die Fuehler oben/Mitte/unten wie der Puffer; der Fuehler ohne Hoehe (Feld c, Referenzstandort: am
+//   Holzkessel, tot seit Juli) steht fuer oben und nur noch, wenn der Standort kein oben_c hat (Ersatz). TANK_VERLAUF_V1 -- Verlauf im
+//   Tank laeuft ueber die Temperaturskala (Zwischenstufen aus der Temperatur, gleichmaessig zwischen zwei Fuehlern angenommen) statt
+//   die Farben direkt zu mischen (Orange + Blau gemischt = Grau); die Stufen sitzen auf der Hoehe der Fuehler-Marken. GRUPPE_RAFFEN_V1 --
+//   eine Gruppe von Quellen (PV + Zusatz-PV) zeigt die Teile in einer Zeile und darunter je Teil seine eigenen Zeilen in einer Zeile
+//   (Erzeugung, noch, morgen -- nie summiert: die PV-Prognose enthaelt am Referenzstandort die Fassaden schon). QUELLEN_V1 -- im Fenster einer Kachel zeigt ein Admin mit
+//   dem Zahnrad je Wert Rolle, Entity und ob sie liefert (nur lesen; aendern kommt mit der Einrichtung am Eintrag).
+// NETTO_V1 (30.11.2026, Buendel e3012a; Nutzer 30.11. "ecoflow zeigt wieder entlaedt beim laden"): ein Speicher mit dem Feld netto_w
+//   (Leistung der Batterie mit Vorzeichen, > 0 gibt ab, < 0 laedt -- so zaehlt der EcoFlow-Sensor) wird so gelesen; lade_w/entlade_w bleiben Betraege.
+//   ZUSATZ_PV_V1: die Kachel Zusatz-PV zeigt mit der Rolle w die Leistung jetzt und die Erzeugung heute (wie PV); ohne w die Prognose wie vorher.
+// HOCH_RASTER_V1 (29.11.2026, Optik B Schritt 4; Vergleich: altes Handy-Bild 420 x 1976, dash2/zonen_mobil.py): Hochformat ohne eigene Anordnung
+//   wie das alte Handy-Bild -- Schiene links, die Strom-Kacheln in EINER Spalte rechts davon in voller Breite (Zahl und Wort links, Zeilen rechts),
+//   16 px Abstand (= NACHRUECK_PX: das Anordnen verschiebt nichts); die Waerme zweispaltig, Puffer und Warmwasser ueber beide Spalten und quer
+//   liegend (Bild links, Text rechts) ab 320 px Breite, schmaler untereinander wie am Desktop. Quer unveraendert.
+// GESTALT_V1 -- die Gestaltungswerte des alten Bildes an EINER Stelle (const GESTALT, gemessen im alten Bild-JS, Herkunft je Wert dort);
+// ALTMASS_V1 -- die Zeilen des alten Bildes behalten Groesse und Staerke ihrer Schrift (quer 1:1, das alte Bild zeichnete im Massstab 1);
+// NIE_ABSCHNEIDEN_V1 -- in der Anzeige wird kein Text abgeschnitten: er bricht um, die Kachel waechst (KOMPAKT_V1 stellt die Hoehe);
+// FLUSS_STIL_V1 -- Fluesse wie im alten Bild: Strichbreite, Strich und Luecke wachsen mit der Leistung (flowStyle);
+// REIHEN_V1 -- beim Zusammenruecken bleiben Reihen (gleiche Oberkante) Reihen: ein Streifen unter ungleich langen Spalten bleibt gerade.
+// KPI_STUECK_V1 -- die KPI-Kacheln (bisher eine feste Leiste unter dem Bild) sind Stuecke des Bildes: im Raster eine Reihe unter der Waerme,
+//   frei verschieb- und groessenveraenderbar wie jede Kachel (Kennung #kpi<n>), Linien, Griff, Automatisch, Zusammenruecken (Nutzer 27.11. 17:38). [BEREINIGT_V1]
+// ZUSAMMENRUECKEN_V1 -- im Bearbeiten-Modus rueckt nach jeder Aenderung alles nach oben zusammen (keine Luft, die man aufblaehen kann).
+// AUTOMATISCH_V1 -- Knopf "Automatisch" (statt "Groesse an Inhalt"): thematisch wie der Standard, jede Kachel so gross wie ihr Inhalt, dicht.
+// BEARBEITEN_GERAFFT_V1 -- "Anordnen" startet in der Ansicht der Anzeige (gerafft: jede Kachel so hoch wie ihr Inhalt, nichts abgeschnitten);
+//   der Entwurf ist das, was zu sehen ist (ersetzt KOMPAKT_V1 "im Bearbeiten-Modus exakt das Gespeicherte"; Nutzer 27.11. 17:22 Bild).
+// EINRASTEN_V1 -- im Bearbeiten-Modus beim Ziehen und beim Groesse-Aendern (Griff unten rechts): Hilfslinien an Kanten und Mitten der anderen
+//   Stuecke, an Bildrand und Bildmitte, und gleiche Abstaende zu Nachbarn; naeher als EINRAST_PX rastet ein. Alt haelt die Linien aus (dann wie
+//   vorher nur das 8-px-Raster). Groesse-Aendern: Breite nie unter den Inhalt (nichts schneidet ab), Hoehe folgt dem Inhalt (der Tank und die
+//   senkrechte Schiene lassen sich auch in der Hoehe ziehen). Alles nur im Entwurf; gespeichert wird weiter nur ueber "Speichern".
+// GROESSE_AN_INHALT_V1 -- im Bearbeiten-Modus Knopf "Groesse an Inhalt" (alle Stuecke) bzw. Doppelklick auf ein Stueck: Breite und Hoehe
+// aus dem Inhalt, was darunter steht rueckt nach; nur der Entwurf aendert sich, gespeichert wird erst mit "Speichern".
+// ZUSATZ_BILD_V1 (e2712c) -- Zusatzkacheln tragen ein Sinnbild, wenn detail.json es nennt (zusatz.bild: zisterne, zirkulation, wasserhahn,
+// heizkoerper); ein unbekannter Name bleibt ohne Bild. ZUSATZ_PEGEL_V1: nennt detail.json zusatz.pegel (Entity in %), steht unter der Zahl
+// ein Fuellstand-Balken. GESEHEN_KLICK_V1: "\u2713 gesehen" in der Statuszeile startet mit einem Klick das Skript aus detail.json (aktion).
+// SINNBILD_KASTEN_V1: jedes Sinnbild steht in einem farbigen Kasten (32 px, hoch 28 px), wie der WP-Kasten des
+// alten Bildes (Nutzer 27.11. 13:20 "die symbole ... praesenter je kachel").
+// KOMPAKT_PACKEN_V1 -- der Knopf rueckt danach alles nach oben zusammen (keine Luecken); KOMPAKT_RASTER_V1 -- ohne gespeicherte Anordnung
+// (Standard) ist jede Kachel so hoch wie ihr Inhalt und der Puffer so hoch wie der alte (300 px), nicht die ganze Spalte.
+// ANLAGENBILD_V6 (25.11.2026 abends) ALTTEXT_V1 -- Teil 2 des alten Dashboards (Nutzer 25.11. 17:30: "dass wirklich die Dinge so uebernommen
+// werden, wie sie jetzt sind"): die gerechneten Texte der Kacheln des alten Bildes ("guenstig ab", "Platz fuer die WP", "reicht bis", Grund der WP,
+// Statuszeile, Wetter, KPI-Leiste ...). Quelle ist das alte Bild-JS selbst (/local/wp_schema.js?v=<Kennung>, window.WP_SCHEMA[kennung], als Datei
+// geladen wie dewo_detail.js): es zeichnet je Lauf ein SVG, die Seite nimmt nur seine <text>-Elemente (Text, Farbe, Staerke -- nie Markup) und
+// ordnet sie ueber die Regionen aus detail.json (bild.quer/bild.hoch: Rechteck -> Kachel, 'kopf' oder 'kpi:<n>') den Kacheln zu. Unter Zahl + Wort
+// einer Kachel stehen dann die alten Zeilen statt der eigenen Unterzeilen (Gleiches wie Zahl/Wort faellt weg); oben die alte Statuszeile und das
+// Wetter, unter dem Bild die KPI-Leiste. Handy = die Texte des alten Handy-Bildes. Hoechstens alle 3 s und mit der Uhr (30 s) neu; wirft das
+// alte JS, steht eine Zeile da und die Kacheln zeigen ihre eigenen Unterzeilen. Ohne bild in detail.json: alles wie V5.
+// ANLAGENBILD_V5 (25.11.2026; V4 e2312a, V3 e2212a, V2 e2012a/e2112a, V1 24.11.2026 e1912b) -- Anlagenbild der Seite "Strom + Waerme": Strom und Waerme in EINEM Bild.
+// V5 DETAIL_V1 (Nutzer 25.11. 17:30: das alte Dashboard 1:1, Popups und Kacheln wie jetzt): die Rahmen-Seite setzt detailQuelle
+// ({detail, grund, basis, js} aus energiesteuerung/anzeige). Je Fenster der Standort-Daten detail.json zeigt das Fenster der Kachel zuerst
+// den Inhalt des alten Popups (frontend/detail.js, DetailAnsicht), darunter wie bisher "Alle Werte". Ein Fenster '+name' ist eine
+// Zusatzkachel nur dieses Standorts (Trinkwasser, Zisterne, Zirkulation, Bad-Heizkoerper unten; Waechter, Planung, Einschalten, Waerme
+// aus Sonne als Marke oben); ihre Zahl kommt aus dem Hauptwert der Standort-Daten, gerechnet mit der Vorlage des alten Dashboards
+// (/local/dewo_detail.js, window.DEWO_DETAIL[kennung], als Datei geladen). Ohne detail.json: alles wie V4.
+// V4 (Nutzer 25.11. 13:18: "zwischenfuegen und der Rest rueckt nach", "Zusatzakku und Zusatz-PV auf Wunsch mit Hauptakku und Haupt-PV mergen"):
+// NACHRUECKEN_V1 -- im Bearbeiten-Modus auf einen belegten Platz ablegen (Ziehen oder Pfeiltaste): jedes Stueck, das dem abgelegten naeher
+// kommt als 4 px, rueckt unter es (16 px Abstand, aufs Raster), kettenweise, bis nichts mehr ueberlappt. Nur senkrecht, je Ausrichtung;
+// eine Luecke bleibt stehen (kein Hochrutschen). Ersetzt "zurueck an den alten Platz".
+// GRUPPE_V1 -- im Bearbeiten-Modus ein Stueck mitten auf ein Stueck gleicher Art ziehen (Art des Katalogs: Stromspeicher, Quelle mit
+// Leistung in einer Richtung; nie aus dem Namen) -> eine Kachel; "trennen" auf der Kachel loest sie wieder. Nur Anzeige: Plan, Lieferplan
+// und Stellwege bleiben getrennt. Kachel: Leistung = Summe (nie eine halbe Summe), Wort = das schlechteste der Teile, sonst aus der Summe,
+// Alter = das aelteste, darunter je Teil seine eigene Zahl; Antippen zeigt die Teile (ein Teil antippen = sein Fenster); ein Strang zur
+// Schiene. Kein Ladestand der Gruppe: die Kapazitaeten stehen nicht im Anzeige-Modell (erst nach BILANZ GLEICH). Gespeichert je Ausrichtung
+// als gruppen (Liste von Listen der Ding-Kennungen) neben kacheln; die Gruppe steht am Rechteck ihres ersten Teils. Fehlt ein Teil am
+// Standort oder passt seine Art nicht mehr, bleibt der Rest eine Gruppe, wenn es noch zwei sind, sonst steht er einzeln.
+// V3 ANORDNUNG_V1 (Nutzer 25.11. 11:08: "verschiebbar", Anordnung in HA fuer alle Geraete): ein Admin schaltet mit "Anordnen" den
+// Bearbeiten-Modus ein, zieht Kacheln, Marken und die Schiene (Maus oder Finger; oder antippen und Pfeiltasten, Umschalt = 4 Schritte),
+// die Wege legen sich neu; "Speichern" schickt die Anordnung der Ausrichtung (quer/hoch je fuer sich) an energiesteuerung/anordnung_speichern
+// (nur Admin, schreibt nur /config/energiesteuerung/anordnung.json), "Standard" nimmt sie fuer diese Ausrichtung zurueck, "Abbrechen" verwirft.
+// Gespeichert: je Kachel [x, y, Breite, Hoehe] -- x und Breite als Anteil der Bildbreite (passt sich an), y und Hoehe in px. Eine Kachel,
+// die in der Anordnung fehlt (neues Ding), steht unten; ein Name ohne Kachel bleibt unbeachtet. Ohne Anordnung: das Raster wie V2.
+// V2: Prinzipbild wie das bisherige Dashboard -- oben die Strom-Schiene (Hausnetz) mit den Strom-Kacheln darunter, darunter die Waerme:
+// links die Erzeuger, in der Mitte der Puffer als Speicherbild (Temperaturverlauf, Fuehler), daneben Heizstab und Warmwasser, rechts die
+// Gebaeude. Fluesse laufen rechtwinklig um die Kacheln herum (Wegsuche auf einem Gitter aus den Kachel-Kanten; jede Anordnung geht).
+// SCHIENE_FLUSS_V1 (25.11.2026, e2112a, Nutzer 10:35: der Stromverlauf soll im Ganzen erkennbar sein, nicht nur als Stich am Geraet): auf der
+// Schiene laeuft der Strom sichtbar von den Quellen zu den Abnehmern -- je Abschnitt zwischen zwei Anschluessen Richtung, Tempo und die Farbe
+// der Quelle, die dort den groessten Anteil hat (Anteile werden entlang der Schiene mitgefuehrt; die Abnahme wird auf die Einspeisung skaliert).
+// Antippen einer Kachel = eigenes Fenster: Zahl + Wort, Verlauf der letzten 24 h, alle Werte des Dings (Zeile antippen = HA-Detaildialog).
+// Custom Element <energiesteuerung-anlagenbild>. Die Rahmen-Seite (panel.js) legt es einmal an und setzt:
+//   anzeige  (einmal, ANZEIGE_V1 aus anzeige_bilden.py) -- erst dann wird gezeichnet,
+//   hass     (bei jeder Zustandsaenderung ein neues Objekt; verfolgt wird per Referenzvergleich je Entity),
+//   narrow   (bool; nur Startwert -- umgeschaltet wird per ResizeObserver auf die eigene Breite).
+// Regeln: Vanilla-JS, keine Fremd-Bibliothek, keine ha-*-Elemente. DOM einmal bauen, danach nur textContent/setAttribute an den
+// betroffenen Knoten (keine HTML-Zeichenketten, kein Code aus Text). Fluesse: SVG-Pfade, wandernde Punkte nur per CSS
+// (stroke-dasharray + Animation von stroke-dashoffset), pausiert bei unsichtbarem Element, document.hidden und prefers-reduced-motion.
+// Liest: hass.states und callWS fuer recorder/* und history/* (Verlauf im Fenster). Schreibt nur ueber energiesteuerung/anordnung_speichern
+// (ANORDNUNG_V1, nur mit "Speichern" eines Admins). Ein Dienst: script.turn_on fuer das eine Skript aus detail.json (GESEHEN_KLICK_V1).
+// Fehlerkanal: wirft nie in den Rahmen; ein kaputtes anzeige -> eine Zeile Klartext im Element.
+// Reines ASCII: Umlaute und Sonderzeichen als \u-Escapes.
+
+const VERSION = "ANLAGENBILD_V8";
+const ANORDNUNG_VERSION = "ANORDNUNG_V1";
+const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
+const AENDERN_TYP = "energiesteuerung/aendern_vormerken";   // AENDERN_V1 (REKONF_V1): nur Admin, merkt die Rolle vor, schreibt nichts
+const AENDERN_SEITE = "/config/integrations/integration/energiesteuerung?config_entry=";   // AENDERN_V1: dort "Neu konfigurieren"
+const AENDERN_WORT = "\u00c4ndern \u2026";
+const RASTER_PX = 8;               // Kacheln rasten beim Loslassen auf dieses Raster ein
+const ABSTAND_MIN_PX = 4;          // naeher als so darf eine Kachel einer anderen nicht kommen (sonst rueckt die andere nach, NACHRUECKEN_V1)
+const NACHRUECK_PX = 16;           // NACHRUECKEN_V1: ein verdraengtes Stueck steht so weit unter dem, das es verdraengt (aufs Raster gerundet)
+const TANK_OBEN_PX = 30;           // TANK_VERLAUF_V1: Innenabstand oben/unten des Tank-Koerpers (die Fuehler-Marken sitzen dazwischen gleich verteilt)
+const TANK_UNTEN_PX = 10;
+const TANK_STUFEN = 8;            // TANK_VERLAUF_V1: Zwischenstufen je Fuehler-Paar
+const GRUPPE_INNEN = 0.25;         // GRUPPE_V1: zusammenlegen nur, wenn der Zeiger so weit (Anteil je Seite) innerhalb des Ziels losgelassen wird
+const GRUPPEN_MAX = 50, GRUPPE_TEILE_MAX = 50;   // GRUPPE_V1: dieselben Grenzen wie gesicht.py gruppen_pruefen
+const UHR_MS = 30000;              // Alter-Angaben laufen mit dieser Uhr weiter (ohne Neuzeichnen)
+const HOCH_UNTER_PX = 760;         // eigene Breite darunter: Hochformat (Handy)
+const QUER_JE_STROM_PX = 134;      // ... oder wenn die Strom-Kacheln nebeneinander schmaler wuerden als etwa 118 px
+const SCHWELLE_W = 25;             // Fluss sichtbar ab |Leistung| > 25 W (altes Bild: BUS_SICHTBAR_W)
+const SCHWELLE_AKKU_FLUSS_W = 50;  // Akku-Stich wie im alten Bild erst ueber 50 W (passt zum Wort 'Ruhe')
+const SCHWELLE_NETZ_BEZUG_W = 50;  // Netzbezug zaehlt erst ueber 50 W (altes Bild: BUS_NETZ_W, Netz-Kachel 'kein Bezug')
+const SCHWELLE_WORT_AKKU_W = 50;   // Akku-Wort 'l\u00e4dt'/'entl\u00e4dt' erst ueber 50 W (altes Bild: akkuLage)
+const SCHWELLE_WORT_GERAET_W = 20; // Heizstab/Geraete 'aus' bis 20 W (altes Bild: Heizstab- und Bad-Strang)
+const ABGAS_BRENNT_C = 80;         // Rueckfall: Holzkessel 'brennt' ab dieser Abgastemperatur, nur ohne Rolle 'brennt'
+// Rolle 'brennt' (Ableitung holz.brennt des Standorts, HA-Vorlage) geht vor der Schwelle (Hauptsitzung 24.11.)
+// ---- ALTTEXT_V1: Texte des alten Bildes ----
+const ALT_TAKT_MS = 3000;
+const RAFF_MIN_PX = 40;   // KOMPAKT_V1: so niedrig wird eine Kachel hoechstens
+const EINRAST_PX = 6;     // EINRASTEN_V1: so nah rastet eine Kante, Mitte oder ein gleicher Abstand ein (Auftrag Optik B "z. B. 6 px"; gewaehlt, nicht gemessen)
+const EINRAST_NAH_PX = 160;   // EINRASTEN_V1: Kanten zaehlen nur von Stuecken, die quer hoechstens so weit weg sind (Zweitpruefer e2712d)
+const NACHBAR_MAX_PX = 64;    // EINRASTEN_V1: Abstaende bis hierhin gelten als Abstand zwischen Nachbarn (weiter weg ist kein Nachbar; Bild 27.11.: 143 px zog weg)
+const ALT_FARBE = { "#2b3440": "var(--primary-text-color, #2b3440)", "#7a8794": "var(--secondary-text-color, #7a8794)",
+  "#b9c2cc": "var(--disabled-text-color, #9aa5b1)", "#ffffff": "var(--primary-text-color, #2b3440)", "white": "var(--primary-text-color, #2b3440)" };
+function altFarbe(f) {
+  const k = String(f || "").toLowerCase();
+  if (ALT_FARBE[k]) return ALT_FARBE[k];
+  return /^(#[0-9a-f]{3,8}|rgba?\([0-9., ]{5,40}\))$/.test(k) ? k : "";
+}
+// <text>-Elemente des alten SVG: nur Attribute und Text (Entitaeten zurueck), nie Markup
+function altTexte(svg) {
+  const out = [];
+  const re = /<text\b([^>]*)>([^<]*)<\/text>/g;
+  let m;
+  while ((m = re.exec(String(svg))) && out.length < 3000) {
+    const a = {};
+    const ra = /([a-z-]+)="([^"]*)"/g;
+    let q;
+    if (m[1].length > 400) continue;   // ein <text> traegt wenige Attribute (Regex sonst quadratisch, Zweitpruefer e2512b)
+    while ((q = ra.exec(m[1]))) a[q[1]] = q[2];
+    const t = m[2].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, "&")
+      .replace(/\s+/g, " ").trim();
+    const x = Number(a.x), y = Number(a.y);
+    if (!t || !isFinite(x) || !isFinite(y)) continue;
+    out.push({ x: x, y: y, s: Number(a["font-size"]) || 12, w: Number(a["font-weight"]) || 400, f: a.fill || "", t: t });
+  }
+  return out;
+}
+const ALT_RE = new Map();
+function altRe(q) {
+  if (!ALT_RE.has(q)) { let r = null; try { r = new RegExp(q); } catch (e) { r = null; } ALT_RE.set(q, r); }
+  return ALT_RE.get(q);
+}
+// Texte -> {ziel: [Zeile, ...]}, Zeile = [{t, s, w, f}, ...] links nach rechts (gleiche Hoehe +-4)
+function altZeilen(texte, regionen) {
+  const roh = {};
+  const namen = Object.keys(regionen || {});
+  for (const t of texte) {
+    for (const n of namen) {
+      const g = regionen[n];
+      const r = g && Array.isArray(g.r) ? g.r : null;
+      if (!r || t.x < r[0] - 2 || t.x > r[0] + r[2] + 2 || t.y < r[1] - 2 || t.y > r[1] + r[3] + 2) continue;
+      if (g.label && t.t.toLowerCase() === String(g.label).toLowerCase()) break;
+      if ((g.ohne || []).some((q) => { const re = altRe(q); return re && re.test(t.t); })) break;
+      const z = typeof g.zu === "string" ? g.zu : "";
+      if (z) (roh[z] = roh[z] || []).push(t);
+      break;
+    }
+  }
+  const out = {};
+  for (const z of Object.keys(roh)) {
+    const l = roh[z].slice().sort((a, b) => a.y - b.y || a.x - b.x);
+    const zeilen = [];
+    for (const t of l) {
+      const letzte = zeilen[zeilen.length - 1];
+      // eine Zeile nur aus Stuecken gleicher Schriftgroesse (die grosse Zahl steht fuer sich; Zweitpruefer e2512b: PV "0 W" in "West 0,00")
+      if (letzte && Math.abs(letzte.y - t.y) <= 4 && letzte.e[0].s === t.s) letzte.e.push(t);
+      else zeilen.push({ y: t.y, e: [t] });
+    }
+    // eine im alten Bild umbrochene Angabe ("guenstig ab 3" / "Uhr"): zwei Zeilen mit je einem Stueck, gleicher Spalte, Farbe, Staerke und
+    // Groesse, hoechstens 14 Einheiten auseinander -> eine Zeile
+    const zus = [];
+    for (const r of zeilen) {
+      const v = zus[zus.length - 1];
+      const a = v && v.e.length === 1 ? v.e[0] : null, b = r.e.length === 1 ? r.e[0] : null;
+      if (a && b && !v.zus && Math.abs(a.x - b.x) < 1 && a.f === b.f && a.w === b.w && a.s === b.s && r.y - v.y <= 14) {
+        v.e = [Object.assign({}, a, { t: a.t + " " + b.t })];
+        v.zus = true;   // hoechstens einmal (keine Kette ueber drei Zeilen)
+      } else zus.push({ y: r.y, e: r.e.slice() });
+    }
+    out[z] = zus.map((r) => r.e.sort((a, b) => a.x - b.x));
+  }
+  return out;
+}
+function altNorm(t) { return String(t || "").replace(/[\s\u00a0]+/g, " ").trim().toLowerCase(); }
+function altSpan(e) {
+  const sp = el("span", "a-e" + (e.s >= 17 ? " gross" : "") + (e.w >= 700 ? " fett" : ""), e.t);
+  const f = altFarbe(e.f);
+  if (f) sp.style.color = f;
+  // ALTMASS_V1: Schriftgroesse und -staerke wie im alten Bild (quer Massstab 1; Grenzen gegen kaputte Attribute)
+  if (isFinite(e.s) && e.s >= 8 && e.s <= 40) sp.style.setProperty("--es-s", r1(e.s) + "px");
+  if (isFinite(e.w) && e.w >= 100 && e.w <= 900) sp.style.fontWeight = String(Math.round(e.w / 100) * 100);
+  return sp;
+}
+function altZeileEl(z) {
+  const d = el("div", "a-z");
+  for (const e of z) d.appendChild(altSpan(e));
+  return d;
+}
+
+function holzBrennt(v) { return v.hat("brennt") ? v.s("brennt") === "on" : v.n("abgas_c") >= ABGAS_BRENNT_C; }
+const FLUSS_REF_W = 10000;         // Leistung fuer die schnellste Animation
+const KURVE_H = 24;                // Verlauf im Fenster: Stunden zurueck
+const KURVE_SLOT_MS = 300000;      // 5 min
+
+const WORT = {
+  unavailable: "nicht verf\u00fcgbar",
+  unknown: "unbekannt",
+  fehlt: "nicht verf\u00fcgbar",
+  uneinheitlich: "nicht summierbar",
+};
+// QUELLEN_V1: eine Zeile "Rolle \u2192 Entity \u00b7 liefert | tot | fehlt in HA"
+const QUELLE_WORT = { ok: "liefert", unavailable: "tot (nicht verf\u00fcgbar)", unknown: "tot (unbekannt)", fehlt: "fehlt in HA", uneinheitlich: "nicht summierbar" };
+function quelleText(schluessel, eid, st) {
+  return (schluessel ? schluessel + " \u2192 " : "") + (eid || "?") + " \u00b7 " + (QUELLE_WORT[st] || st);
+}
+const ROH_WORT = { on: "an", off: "aus", Ein: "an", Aus: "aus", true: "ja", false: "nein", online: "erreichbar", offline: "nicht erreichbar" };
+const AUTO_MODUS = { off: "Aus", smart: "Smart", now: "Schnell", pv: "PV", minpv: "Min+PV" };
+
+// ---- EINE Platz-Quelle: [bereich, platz] in fester Reihenfolge je Bereich. Der Bereich sagt, wo im Bild ein Ding steht:
+// kopf (kleine Marken oben), strom (an der Schiene), quellen (Waerme-Erzeuger links), speicher (Puffer), mitte (Heizstab, Warmwasser),
+// gebaeude (rechts). '#haus' ist die Kachel fuer den Hausverbrauch mit den gemessenen Geraeten.
+const BEREICHE = ["kopf", "strom", "quellen", "speicher", "mitte", "gebaeude"];
+const PLATZ_QUELLE = [
+  ["kopf", "aussen"], ["kopf", "heizraum"],
+  ["strom", "netz"], ["strom", "pv"], ["strom", "pv_zusatzakku"], ["strom", "hausakku"], ["strom", "zusatzakku"], ["strom", "auto"], ["strom", "#haus"],
+  ["quellen", "holzkessel"], ["quellen", "waermepumpe"], ["quellen", "solarthermie"],
+  ["speicher", "puffer"],
+  ["mitte", "heizstab"], ["mitte", "warmwasser"],
+  ["gebaeude", "haus"], ["gebaeude", "nebengebaeude"],
+];
+// Ableitungen des Standorts, die eine Kachel als Rolle bekommt: Katalog-Schluessel -> [Ding, Feld]
+const ABLEITUNG_ZU = { "puffer.inhalt_kwh": ["puffer", "inhalt_kwh"], "haus.ac_bus_w": ["#haus", "w"] };
+
+// Bereich eines Dings: zuerst nach Platz, sonst nach Klasse/Seite (unbekannte Plaetze hinten in ihrem Bereich)
+function bereichFuer(d) {
+  for (const q of PLATZ_QUELLE) if (q[1] === d.platz) return q[0];
+  if (d.klasse === "umgebung") return "kopf";
+  if ((d.klasse === "quelle" || d.klasse === "speicher") && d.seite === "strom") return "strom";
+  if (d.klasse === "speicher") return "speicher";
+  if (d.klasse === "gebaeude") return "gebaeude";
+  if (d.klasse === "wandler" && d.seite === "beide") return "quellen";
+  return d.seite === "strom" ? "strom" : "quellen";
+}
+function rangFuer(schluessel) {
+  for (let i = 0; i < PLATZ_QUELLE.length; i++) if (PLATZ_QUELLE[i][1] === schluessel) return i;
+  return 1000;
+}
+// Tabelle: je Ansicht {bereich, folge} -- nur was es gibt, ohne Luecke. Beide Ausrichtungen lesen dieselbe Tabelle.
+function tabelle(ansichten) {
+  const je = {};
+  for (const a of ansichten) (je[a.bereich] = je[a.bereich] || []).push(a);
+  const tab = {};
+  for (const z of Object.keys(je)) {
+    je[z].sort((a, b) => a.rang - b.rang || a.folge - b.folge);
+    je[z].forEach((a, i) => { tab[a.id] = { bereich: z, folge: i, anzahl: je[z].length }; });
+  }
+  return tab;
+}
+
+// ---- Anordnung (ANORDNUNG_V1): '' = gut, sonst der Grund -- dieselben Grenzen wie gesicht.py anordnung_pruefen ----
+function anordnungPruefen(d) {
+  if (!d || typeof d !== "object" || Array.isArray(d)) return "keine Anordnung";
+  if (d.version !== ANORDNUNG_VERSION) return "Version " + String(d.version) + " statt " + ANORDNUNG_VERSION;
+  for (const k of Object.keys(d)) if (["version", "um", "quer", "hoch"].indexOf(k) < 0) return "unbekannter Schl\u00fcssel " + k;
+  if (d.um !== undefined && typeof d.um !== "string") return "um ist kein Text";
+  for (const art of ["quer", "hoch"]) {
+    const f = d[art];
+    if (f === undefined || f === null) continue;
+    if (typeof f !== "object" || Array.isArray(f) || Object.keys(f).some((k) => k !== "kacheln" && k !== "gruppen") || !f.kacheln || typeof f.kacheln !== "object" || Array.isArray(f.kacheln)) return art + ": Form falsch";
+    const ids = Object.keys(f.kacheln);
+    if (ids.length < 1 || ids.length > 200) return art + ": " + ids.length + " Kacheln";
+    for (const i of ids) {
+      const r = f.kacheln[i];
+      if (i.length < 1 || i.length > 80) return art + ": Name einer Kachel unbrauchbar";
+      if (!Array.isArray(r) || r.length !== 4 || !r.every((v) => typeof v === "number" && isFinite(v))) return art + ": " + i + " ist kein Rechteck";
+      const x = r[0], y = r[1], w = r[2], h = r[3];
+      if (!(x >= 0 && x <= 1 && w > 0 && w <= 1 && x + w <= 1.001 && y >= 0 && y <= 20000 && h >= 4 && h <= 2000)) return art + ": " + i + " au\u00dferhalb des Bildes";
+    }
+    if (f.gruppen !== undefined) { const g = gruppenPruefen(f.gruppen); if (g) return art + ": " + g; }
+  }
+  return "";
+}
+// GRUPPE_V1: Form der Gruppen einer Ausrichtung (Liste von Listen der Ding-Kennungen, jede Kennung hoechstens einmal)
+function gruppenPruefen(g) {
+  if (!Array.isArray(g) || g.length > GRUPPEN_MAX) return "Gruppen: keine Liste";
+  const schon = new Set();
+  for (const t of g) {
+    if (!Array.isArray(t) || t.length < 2 || t.length > GRUPPE_TEILE_MAX) return "Gruppen: eine Gruppe braucht 2 bis " + GRUPPE_TEILE_MAX + " Teile";
+    for (const i of t) {
+      if (typeof i !== "string" || i.length < 1 || i.length > 80) return "Gruppen: Name eines Teils unbrauchbar";
+      if (schon.has(i)) return "Gruppen: " + i + " steht zweimal";
+      schon.add(i);
+    }
+  }
+  return "";
+}
+// NACHRUECKEN_V1: R = [{l, t, w, h}], fest = Indizes, die stehen bleiben (das Abgelegte). Was einem festen oder schon verschobenen Stueck
+// naeher kommt als ABSTAND_MIN_PX, rueckt unter es (NACHRUECK_PX, aufs Raster), kettenweise; nur t aendert sich, nichts rutscht hoch;
+// von oben nach unten abgearbeitet, so bleibt die Reihenfolge zweier Stuecke, die an dieselbe Stelle ruecken wuerden.
+// -> true, oder false, wenn ein Stueck unter 20000 px fiele (dann nichts uebernehmen).
+// REIHEN_V1 (Zweitpruefer e2812a MUSS): reihen (aus reihenBilden) -- rueckt ein Glied einer Reihe, rueckt die ganze Reihe auf dieselbe Oberkante;
+// Glieder derselben Reihe schieben einander nie.
+function nachruecken(R, fest, reihen) {
+  const m = ABSTAND_MIN_PX;
+  const nah = (a, b) => a.l < b.l + b.w + m && b.l < a.l + a.w + m && a.t < b.t + b.h + m && b.t < a.t + a.h + m;
+  const zu = new Map();
+  if (reihen) for (const r of reihen) if (r.m.length > 1) for (const i of r.m) zu.set(i, r.m);
+  const istFest = new Set(fest);
+  const arbeit = fest.slice();
+  const folge = R.map((_, i) => i).sort((a, b) => R[a].t - R[b].t || R[a].l - R[b].l);   // von oben nach unten: die Reihenfolge bleibt
+  for (let n = 0; arbeit.length; n++) {
+    if (n > 20000) return false;
+    const qi = arbeit.shift();
+    const q = R[qi], qr = zu.get(qi);
+    for (const i of folge) {
+      if (istFest.has(i) || i === qi || (qr && qr.indexOf(i) >= 0) || !nah(q, R[i])) continue;
+      R[i].t = Math.ceil((q.t + q.h + NACHRUECK_PX) / RASTER_PX) * RASTER_PX;
+      if (R[i].t + R[i].h > 20000) return false;
+      arbeit.push(i);
+      const ri = zu.get(i);
+      if (ri) for (const j of ri) if (j !== i && !istFest.has(j) && R[j].t < R[i].t) { R[j].t = R[i].t; arbeit.push(j); }
+    }
+  }
+  return true;
+}
+// REIHEN_V1: nach einem Nachruecken, das die Reihen nicht kannte (Groesse an Inhalt), jede Reihe wieder auf die Oberkante ihres tiefsten Glieds
+function reihenAngleichen(R, reihen) {
+  for (const r of reihen) {
+    if (r.m.length < 2) continue;
+    const T = Math.max(...r.m.map((i) => R[i].t));
+    for (const i of r.m) if (R[i].t < T) { R[i].t = T; if (!nachruecken(R, [i], reihen)) return false; }
+  }
+  return true;
+}
+// GROESSE_AN_INHALT_V1: nur von den geaenderten Stuecken aus -- kommt ein Stueck einem geaenderten oder schon gerueckten Stueck darueber
+// (Oberkante kleiner) naeher als ABSTAND_MIN_PX, rueckt es mit NACHRUECK_PX Abstand darunter (aufs Raster); bis nichts mehr rueckt (Fixpunkt,
+// Zweitpruefer e2712a). Nur senkrecht, die Reihenfolge bleibt, eine Luecke bleibt stehen; Paare, die vorher schon eng standen, bleiben.
+// Ein festes Stueck (senkrechte Schiene) rueckt nie allein: kommt ihm ein Stueck von oben zu nah, rueckt es mit allem, was nicht ueber ihm
+// begann, um denselben Betrag nach unten -- der untere Teil bleibt in sich gleich, nichts rutscht neben der Schiene darunter.
+function inhaltNachruecken(R, aktiv, fest) {
+  const m = ABSTAND_MIN_PX;
+  const nah = (a, b) => a.l < b.l + b.w + m && b.l < a.l + a.w + m && a.t < b.t + b.h + m && b.t < a.t + a.h + m;
+  const t0 = R.map((r) => r.t);
+  const akt = new Set(aktiv);
+  const unter = (a) => Math.ceil((a.t + a.h + NACHRUECK_PX) / RASTER_PX) * RASTER_PX;
+  for (let runde = 0; runde < 2000; runde++) {
+    let bewegt = false;
+    for (const i of akt) {
+      const a = R[i];
+      for (let f = 0; f < R.length; f++) {   // zuerst die festen: Block mit allem darunter
+        if (f === i || !(fest && fest[f]) || t0[f] <= t0[i] || !nah(a, R[f])) continue;
+        const d = unter(a) - R[f].t;
+        if (d <= 0) continue;
+        for (let j = 0; j < R.length; j++) if (t0[j] >= t0[f]) { R[j].t += d; if (R[j].t + R[j].h > 20000) return false; akt.add(j); }
+        bewegt = true;
+      }
+      for (let j = 0; j < R.length; j++) {
+        if (j === i || (fest && fest[j]) || t0[j] <= t0[i] || !nah(a, R[j])) continue;
+        const t = unter(a);
+        if (t > R[j].t) {
+          R[j].t = t;
+          if (R[j].t + R[j].h > 20000) return false;
+          akt.add(j); bewegt = true;
+        }
+      }
+    }
+    if (!bewegt) return true;
+  }
+  return false;
+}
+// KOMPAKT_PACKEN_V1: von oben nach unten (nach Oberkante) -- jedes Stueck steht so hoch wie moeglich: NACHRUECK_PX unter dem tiefsten schon
+// gestellten Stueck, das waagrecht mit ihm ueberlappt (die Schiene gilt als bildbreit), unter der waagrechten Schiene SCHIENE_LUFT_PX (Platz fuer die
+// Anschluesse), sonst ganz oben. So bleibt die Reihenfolge je Spalte, und es entsteht keine Ueberlappung.
+const SCHIENE_LUFT_PX = 28;   // wie die gespeicherte Anordnung 25.11. (Schiene 47 + 12, Kacheln ab 87)
+// REIHEN_V1 (Nutzer 28.11. 17:30: "man kann keinen streifen mit den kpi kacheln drunter bauen, weil's dann immer oben ran rutscht"): Stuecke mit
+// gleicher Oberkante bilden eine Reihe und ruecken gemeinsam -- beim Zusammenruecken steht die Reihe unter dem tiefsten Stueck darueber, das mit
+// irgendeinem ihrer Glieder waagrecht ueberlappt; in der Anzeige (Raffen) verschiebt sich die Reihe um das Groesste ihrer Glieder. Gleich heisst
+// genau gleich (bis REIHE_TOL_PX = Rundung): das Einrasten (6 px) und das Raster (8 px) bringen ein Stueck genau auf die Oberkante, und gepackte
+// Reihen bleiben beim naechsten Packen dieselben. Waagrecht ueberlappende Stuecke sind nie eine Reihe; die Schiene steht immer allein.
+const REIHE_TOL_PX = 0.5;
+function reihenBilden(R, istSchiene) {
+  const folge = R.map((_, i) => i).sort((a, b) => R[a].t - R[b].t || R[a].l - R[b].l);
+  const reihen = [];
+  for (const i of folge) {
+    const r = reihen.length ? reihen[reihen.length - 1] : null;
+    const p = R[i];
+    if (r && !r.schiene && !istSchiene[i] && p.t - R[r.m[0]].t <= REIHE_TOL_PX && r.m.every((j) => !(R[j].l < p.l + p.w && p.l < R[j].l + R[j].w))) r.m.push(i);
+    else reihen.push({ m: [i], schiene: !!istSchiene[i] });
+  }
+  // nur Nachbarn (Zweitpruefer e2812a): steht zwischen zwei Gliedern ein fremdes Stueck quer ueber ihrer Oberkante (z. B. der Puffer zwischen
+  // Holzkessel und Heizstab), ist es keine Reihe mehr -- zufaellig gleiche Oberkanten in fremden Spalten koppeln nicht
+  const out = [];
+  for (const g of reihen) {
+    if (g.m.length < 2) { out.push(g); continue; }
+    const T = R[g.m[0]].t;
+    const m = g.m.slice().sort((a, b) => R[a].l - R[b].l);
+    let cur = [m[0]];
+    for (let k = 1; k < m.length; k++) {
+      const lo = R[m[k - 1]].l + R[m[k - 1]].w, hi = R[m[k]].l;
+      const sperrt = R.some((c, ci) => g.m.indexOf(ci) < 0 && !istSchiene[ci] && c.t < T - REIHE_TOL_PX && c.t + c.h > T + REIHE_TOL_PX && c.l < hi && lo < c.l + c.w);
+      if (sperrt) { out.push({ m: cur, schiene: false }); cur = [m[k]]; } else cur.push(m[k]);
+    }
+    out.push({ m: cur, schiene: false });
+  }
+  return out;
+}
+function inhaltPacken(R, istSchiene) {
+  const reihen = reihenBilden(R, istSchiene);
+  const fertig = [];
+  for (const r of reihen) {
+    let t = 0;
+    for (const j of fertig) {
+      const q = R[j];
+      for (const i of r.m) {
+        const p = R[i];
+        // waagrecht ohne Toleranz (eng nebeneinander bleibt nebeneinander); die waagrechte Schiene gilt als bildbreit (Zweitpruefer e2712b)
+        if (!istSchiene[j] && !istSchiene[i] && !(q.l < p.l + p.w && p.l < q.l + q.w)) continue;
+        t = Math.max(t, q.t + q.h + (istSchiene[j] ? SCHIENE_LUFT_PX : NACHRUECK_PX));
+      }
+    }
+    const T = Math.ceil(t / RASTER_PX) * RASTER_PX;
+    for (const i of r.m) { R[i].t = T; if (T + R[i].h > 20000) return false; }
+    for (const i of r.m) fertig.push(i);
+  }
+  return true;
+}
+// ---- EINRASTEN_V1: reine Rechnung (ohne Seite), je Achse gleich ----
+// Ein Rechteck je Achse: p = Lage, n = Laenge auf der Achse, q/m = Lage/Laenge quer dazu. X: p=l n=w q=t m=h; Y: p=t n=h q=l m=w.
+function achsRe(r, x) { return x ? { p: r.l, n: r.w, q: r.t, m: r.h } : { p: r.t, n: r.h, q: r.l, m: r.w }; }
+function quer(a, b) { return a.q < b.q + b.m && b.q < a.q + a.m; }
+// Ziele einer Achse aus den anderen Stuecken: Anfang, Mitte, Ende (mit ihrer Spanne quer dazu; a = null: ueber das ganze Bild) und die
+// Abstaende zwischen direkten Nachbarn (quer ueberlappend, nichts dazwischen), dazu der Standardabstand ohne Paar
+function einrastAchsZiele(R, x, laenge) {
+  const A = R.map((r) => achsRe(r, x));
+  const kanten = x ? [{ v: 0, a: null, b: null }, { v: laenge / 2, a: null, b: null }, { v: laenge, a: null, b: null }] : [{ v: 0, a: null, b: null }];
+  for (const a of A) [a.p, a.p + a.n / 2, a.p + a.n].forEach((v, k) => kanten.push({ v: v, a: a.q, b: a.q + a.m, oben: k === 0 }));
+  const abst = [{ g: GESTALT.abstand_px, a: null, b: null }];
+  for (const a of A) {
+    let nb = null;
+    for (const b of A) if (b !== a && quer(a, b) && b.p >= a.p + a.n && (!nb || b.p < nb.p)) nb = b;
+    if (nb) { const g = nb.p - (a.p + a.n); if (g > 0 && g <= NACHBAR_MAX_PX) abst.push({ g: g, a: a, b: nb }); }
+  }
+  return { A: A, kanten: kanten, abst: abst };
+}
+function einrastZiele(R, W, H) { return { X: einrastAchsZiele(R, true, W), Y: einrastAchsZiele(R, false, H), W: W, H: H }; }
+// naechster Nachbar vor (Ende <= Anfang + tol) bzw. hinter (Anfang >= Ende - tol) dem Rechteck s, quer ueberlappend
+function nachbarVor(s, Z, tol) { let v = null; for (const a of Z.A) if (quer(s, a) && a.p + a.n <= s.p + tol && a.p < s.p && (!v || a.p + a.n > v.p + v.n)) v = a; return v; }
+function nachbarHinter(s, Z, tol) { let h = null; for (const a of Z.A) if (quer(s, a) && a.p >= s.p + s.n - tol && a.p + a.n > s.p + s.n && (!h || a.p < h.p)) h = a; return h; }
+// beste Verschiebung d einer Achse (|d| <= tol) oder null. enden = Versatz der eigenen Kanten zu s.p; mitAnfang: Abstand nach vorn zaehlt
+// (beim Ziehen), sonst nur das Ende (beim Groesse-Aendern bleibt der Anfang). Kanten gehen vor: ein gleicher Abstand zaehlt nur, wenn keine
+// Kante in Reichweite ist (sonst stuende das Stueck 1-2 px neben der Kante, die man sieht)
+// Kante eines Stuecks in der Naehe (quer hoechstens EINRAST_NAH_PX entfernt) oder Bildrand/-mitte
+function kanteNah(s, z) { return z.a === null || Math.max(0, z.a - (s.q + s.m), s.q - z.b) <= EINRAST_NAH_PX; }
+// buendig (Abstand 0 bis unter ABSTAND_MIN_PX) an einem quer ueberlappenden Stueck: beim Loslassen ruecke der Nachbar weg -- kein Ziel.
+// nurEnde (Griff): nur die bewegte Kante zaehlt; an der festen Kante aendert sich nichts (Zweitpruefer e2712d)
+function stoesst(s, Z, nurEnde) {
+  for (const a of Z.A) {
+    if (!quer(s, a)) continue;
+    const g1 = a.p - (s.p + s.n), g2 = s.p - (a.p + a.n);
+    if ((g1 > -0.5 && g1 < ABSTAND_MIN_PX) || (!nurEnde && g2 > -0.5 && g2 < ABSTAND_MIN_PX)) return true;
+  }
+  return false;
+}
+function einrastAchse(s, Z, enden, mitAnfang, tol) {
+  let best = null;
+  const nimm = (d) => {
+    if (Math.abs(d) > tol || (best !== null && Math.abs(d) >= Math.abs(best) - 1e-9)) return;
+    if (stoesst(mitAnfang ? { p: s.p + d, n: s.n, q: s.q, m: s.m } : { p: s.p, n: s.n + d, q: s.q, m: s.m }, Z, !mitAnfang)) return;
+    best = d;
+  };
+  for (const o of enden) for (const z of Z.kanten) if (kanteNah(s, z)) nimm(z.v - (s.p + o));
+  if (best !== null) return best;
+  const v = mitAnfang ? nachbarVor(s, Z, tol) : null, h = nachbarHinter(s, Z, tol);
+  for (const a of Z.abst) {
+    if (v) nimm(v.p + v.n + a.g - s.p);
+    if (h) nimm(h.p - a.g - (s.p + s.n));
+  }
+  return best;
+}
+// was nach dem Einrasten passt, als Linien: Kanten (senkrecht "v" bei x, waagrecht "w" bei y, mit Spanne) und gleiche Abstaende ("ab")
+function einrastLinien(r, Z, ziehen) {
+  const out = [];
+  const eps = 0.5;
+  for (const x of [true, false]) {
+    const S = x ? Z.X : Z.Y, s = achsRe(r, x), voll = x ? Z.H : Z.W;
+    const enden = ziehen ? [0, s.n / 2, s.n] : [s.n];
+    const gesehen = new Map();
+    for (const o of enden) for (const z of S.kanten) {
+      if (Math.abs(z.v - (s.p + o)) >= eps || !kanteNah(s, z)) continue;
+      const a0 = z.a === null ? 0 : Math.min(z.a, s.q), a1 = z.a === null ? voll : Math.max(z.b, s.q + s.m);
+      const k = Math.round(z.v * 2);
+      const g = gesehen.get(k);
+      if (g) { g.a0 = Math.min(g.a0, a0); g.a1 = Math.max(g.a1, a1); } else { const l = { art: x ? "v" : "w", v: z.v, a0: a0, a1: a1 }; gesehen.set(k, l); out.push(l); }
+    }
+    // gleiche Abstaende: der eigene Abstand zu einem Nachbarn, der als Abstand zwischen anderen Nachbarn (oder als Standard) vorkommt
+    const eig = [];
+    const v = ziehen ? nachbarVor(s, S, eps) : null, h = nachbarHinter(s, S, eps);
+    if (v) eig.push({ g: s.p - (v.p + v.n), von: v.p + v.n, q: Math.max(s.q, v.q) / 2 + Math.min(s.q + s.m, v.q + v.m) / 2 });
+    if (h) eig.push({ g: h.p - (s.p + s.n), von: s.p + s.n, q: Math.max(s.q, h.q) / 2 + Math.min(s.q + s.m, h.q + h.m) / 2 });
+    for (const e of eig) {
+      if (e.g <= 0) continue;
+      const paare = S.abst.filter((a) => Math.abs(a.g - e.g) < eps);
+      if (!paare.length) continue;
+      out.push({ art: "ab", x: x, von: e.von, bis: e.von + e.g, q: e.q, g: e.g });
+      for (const a of paare.slice(0, 6)) if (a.a) out.push({ art: "ab", x: x, von: a.a.p + a.a.n, bis: a.b.p, q: Math.max(a.a.q, a.b.q) / 2 + Math.min(a.a.q + a.a.m, a.b.q + a.b.m) / 2, g: a.g });
+    }
+  }
+  return out;
+}
+function r4(x) { return Math.round(x * 10000) / 10000; }
+
+// ---- Zahlen und Woerter ----
+function zk(x, n) { return x.toFixed(n).replace(".", ",").replace("-", "\u2212"); }
+function fW(w) { if (!isFinite(w)) return "\u2013"; const a = Math.abs(w); return a >= 1000 ? zk(a / 1000, 1) + " kW" : Math.round(a) + " W"; }
+function fWs(w) { return (isFinite(w) && Math.round(w) < 0 ? "\u2212" : "") + fW(w); }
+function fC(t, n) { if (!isFinite(t)) return "\u2013"; return (n ? zk(t, n) : zk(Math.round(t), 0)) + " \u00b0C"; }
+function fGrad(t) { return isFinite(t) ? zk(Math.round(t), 0) + "\u00b0" : "\u2013"; }
+function kwhT(v) { return !isFinite(v) ? "\u2013" : (Math.abs(v) < 10 ? zk(v, 1) : zk(Math.round(v), 0)); }
+function fPct(v) { return isFinite(v) ? zk(Math.round(v), 0) + " %" : "\u2013"; }
+function fDauer(s) {
+  if (!isFinite(s)) return "\u2013";
+  const m = Math.round(s / 60);
+  return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
+}
+function fCt(n, einheit) {
+  if (!isFinite(n)) return "\u2013";
+  const ct = einheit === "EUR/kWh" || (einheit !== "ct/kWh" && n < 2) ? n * 100 : n;
+  return zk(ct, 1) + " ct";
+}
+// Wert mit Einheit fuer Fenster und Unterzeilen (Vorzeichen bleibt)
+function fEinheit(w) {
+  if (w.st !== "ok") return WORT[w.st] || w.st;
+  if (!isFinite(w.n)) return ROH_WORT[w.s] !== undefined ? ROH_WORT[w.s] : w.s;
+  const e = w.einheit || "";
+  if (e === "W") return fWs(w.n);
+  if (e === "kW") return zk(w.n, 1) + " kW";
+  if (e === "kWh") return kwhT(w.n) + " kWh";
+  if (e === "Wh") return zk(Math.round(w.n), 0) + " Wh";
+  if (e === "\u00b0C") return fC(w.n, 1);
+  if (e === "%") return fPct(w.n);
+  if (e === "EUR/kWh" || e === "ct/kWh") return fCt(w.n, e) + "/kWh";
+  if (e === "s") return fDauer(w.n);
+  const r = Math.round(w.n * 100) / 100;
+  return zk(r, Number.isInteger(r) ? 0 : 2) + (e ? " " + e : "");
+}
+function alterT(iso) {
+  const ms = Date.parse(iso || "");
+  if (!isFinite(ms)) return "ohne Zeitstempel";
+  const a = (Date.now() - ms) / 60000;
+  if (a < 1) return "gerade eben";
+  if (a < 120) return "vor " + Math.round(a) + " min";
+  if (a < 48 * 60) return "vor " + Math.round(a / 60) + " h";
+  return "vor " + Math.round(a / 1440) + " Tagen";
+}
+function tempFarbe(t) {   // Temperaturfarbe wie im alten Bild (heiss = orange, Rot nur Alarm)
+  const stops = [[18, [24, 100, 171]], [27, [34, 139, 230]], [34, [32, 201, 151]], [40, [250, 214, 30]], [50, [245, 159, 0]], [60, [236, 118, 14]], [70, [214, 92, 8]], [85, [158, 64, 14]]];
+  if (!isFinite(t)) return "#9aa5b1";
+  if (t <= 18) return "rgb(" + stops[0][1].join(",") + ")";
+  if (t >= 85) return "rgb(" + stops[stops.length - 1][1].join(",") + ")";
+  for (let i = 0; i < stops.length - 1; i++) {
+    const t0 = stops[i][0], c0 = stops[i][1], t1 = stops[i + 1][0], c1 = stops[i + 1][1];
+    if (t >= t0 && t <= t1) { const f = (t - t0) / (t1 - t0); return "rgb(" + c0.map((v, k) => Math.round(v + f * (c1[k] - v))).join(",") + ")"; }
+  }
+  return "#9aa5b1";
+}
+
+// TANK_VERLAUF_V1: Temperaturen der Fuehler (oben nach unten, NaN = tot) -> CSS-Verlauf. Stufe i sitzt auf der Mitte der i-ten Marke
+// (justify-content: space-around bei gleich hohen Marken); zwischen zwei lesbaren Fuehlern TANK_STUFEN Zwischenstufen aus der
+// Temperaturskala, nie gemischte Farben. Ein toter Fuehler steht grau ohne Zwischenstufen.
+function tankVerlauf(temps) {
+  const n = temps.length;
+  if (!n) return "#9aa5b1";
+  if (n === 1) return tempFarbe(temps[0]);
+  const pos = (f) => "calc(" + TANK_OBEN_PX + "px + " + (f / n).toFixed(4) + " * (100% - " + (TANK_OBEN_PX + TANK_UNTEN_PX) + "px))";
+  const st = [];
+  for (let i = 0; i < n; i++) {
+    st.push(tempFarbe(temps[i]) + " " + pos(i + 0.5));
+    if (i < n - 1 && isFinite(temps[i]) && isFinite(temps[i + 1])) {
+      for (let j = 1; j < TANK_STUFEN; j++) {
+        const a = j / TANK_STUFEN;
+        st.push(tempFarbe(temps[i] + (temps[i + 1] - temps[i]) * a) + " " + pos(i + 0.5 + a));
+      }
+    }
+  }
+  return "linear-gradient(180deg, " + st.join(", ") + ")";
+}
+
+// ---- Sinnbilder (24 x 24, nur Linien) ----
+const SINNBILD = {
+  netz: ["M12 3 7 21M12 3l5 18M8.6 15h6.8M9.9 10h4.2M5 7.5h14"],
+  pv: ["M12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z", "M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"],
+  akku: ["M7 5.5h10v15.5H7z", "M10 3h4v2.5h-4z", "M9.5 17.5h5M9.5 14.5h5"],
+  auto: ["M4 16v-3l2-5h12l2 5v3z", "M5.2 13h13.6M6.5 16v2.3M17.5 16v2.3"],
+  haus: ["M4 11l8-7 8 7", "M6 9.5V20h12V9.5", "M10 20v-6h4v6"],
+  wp: ["M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 12c0-3.6 1.6-5.4 3.6-5.4 0 2.7-1 4.5-3.6 5.4zM12 12c3.6 0 5.4 1.6 5.4 3.6-2.7 0-4.5-1-5.4-3.6zM12 12c0 3.6-1.6 5.4-3.6 5.4 0-2.7 1-4.5 3.6-5.4zM12 12c-3.6 0-5.4-1.6-5.4-3.6 2.7 0 4.5 1 5.4 3.6z"],
+  flamme: ["M12 3c1 4 5.2 5.2 5.2 10.2a5.2 5.2 0 0 1-10.4 0c0-2 1-3.2 2-4.2 0 2 1 3 2 3 0-3-1-5 1.2-9z"],
+  solar: ["M4 8.5l13.5-3 2.5 10-13.5 3z", "M8.6 7.5l2.4 10M13.2 6.5l2.4 10M5.2 13.3l13.6-3"],
+  blitz: ["M13 2 5 14h6l-1 8 8-12h-6z"],
+  tropfen: ["M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11z"],
+  geb: ["M4 20V9l8-5 8 5v11z", "M9 20v-5h6v5M8 11h2M14 11h2"],
+  // ZUSATZ_BILD_V1 (e2712c): Sinnbilder fuer Zusatzkacheln (Name aus detail.json zusatz.bild)
+  zisterne: ["M5 6.5c0-1.4 3.1-2.5 7-2.5s7 1.1 7 2.5v11c0 1.4-3.1 2.5-7 2.5s-7-1.1-7-2.5z", "M5 6.5c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5",
+    "M7.5 13.5c1.5-1 3-1 4.5 0s3 1 4.5 0"],
+  zirkulation: ["M19 12a7 7 0 0 1-12 4.9", "M5 12a7 7 0 0 1 12-4.9", "M17 3.5v3.6h-3.6", "M7 20.5v-3.6h3.6"],
+  wasserhahn: ["M4 9h8a3 3 0 0 1 3 3v2", "M4 7v4", "M8 9V6.5M6 6.5h4", "M13.5 18.4c0 .9.7 1.6 1.5 1.6s1.5-.7 1.5-1.6c0-.9-1.5-2.6-1.5-2.6s-1.5 1.7-1.5 2.6z"],
+  heizkoerper: ["M5 6v13M9.5 6v13M14 6v13M18.5 6v13", "M3.5 9h17M3.5 16h17"],
+};
+
+// NETTO_V1: Ladeleistung eines Speichers in W (> 0 laedt) aus netto_w (Vorzeichen: > 0 gibt ab) oder lade_w - entlade_w (Betraege).
+function ladeW(v) {
+  if (v.hat("netto_w")) return -v.n("netto_w");
+  return v.n("lade_w") - (v.hat("entlade_w") ? v.n("entlade_w") : 0);
+}
+function zusatzPvLiest(v) { return v.hat("w"); }   // Rolle da = Messung zeigen (tot -> "nicht verfuegbar" wie ueberall)   // ZUSATZ_PV_V1
+// ---- Kacheln je Platz: kurz (Name), haupt (Rolle der Zahl), zahl, was (kleines Wort an der Zahl), wort (Zustand), unter (bis 3 Zeilen),
+// bild (Sinnbild), zf (Farbe der Zahl), kurve (Rollen fuer den Verlauf im Fenster), form ('tank' = Speicherbild, 'klein' = flache Kachel)
+// v.n(f) Zahl oder NaN, v.s(f) Rohwort oder null, v.hat(f) Rolle am Standort, v.t(f, fmt) formatiert / 'nicht verfuegbar' / null.
+const KACHEL = {
+  netz: { kurz: "Netz", haupt: "w", streifen: "#868e96", bild: "netz", kurve: ["w"],
+    zahl: (v) => { const p = v.n("w"); return Math.abs(p) > SCHWELLE_NETZ_BEZUG_W ? fW(p) : Math.round(Math.max(0, p)) + " W"; },
+    wort: (v) => { const p = v.n("w"); return p > SCHWELLE_NETZ_BEZUG_W ? "Bezug" : p < -SCHWELLE_NETZ_BEZUG_W ? "Einspeisung" : "kein Bezug"; },
+    ton: (v) => { const p = v.n("w"); return p > SCHWELLE_NETZ_BEZUG_W ? "rot" : p < -SCHWELLE_NETZ_BEZUG_W ? "gruen" : ""; },
+    unter: [(v) => v.t("preis_jetzt", (w) => "Preis " + fCt(w.n, w.einheit), "Preis")] },
+  pv: { kurz: "PV", haupt: "w", ersatz: "ac_w", streifen: "#eab308", bild: "pv", kurve: ["#haupt"],
+    zahl: (v) => fW(v.n(v.hf)),
+    wort: (v) => (Math.round(v.n(v.hf) / 10) === 0 ? "aus" : "liefert"),
+    ton: (v) => (Math.round(v.n(v.hf) / 10) === 0 ? "" : "gelb"),
+    unter: [(v) => v.t("heute_kwh", (w) => kwhT(w.n) + " kWh erzeugt", "heute"),
+            (v) => v.t("prognose_rest_kwh", (w) => "noch ~" + kwhT(w.n) + " kWh", "noch"),
+            (v) => v.t("prognose_morgen_kwh", (w) => "morgen ~" + zk(Math.round(w.n), 0) + " kWh", "morgen")] },
+  pv_zusatzakku: { kurz: "Zusatz-PV", haupt: "w", ersatz: "prognose_rest_kwh", streifen: "#eab308", bild: "pv", kurve: ["w"],
+    zahl: (v) => (zusatzPvLiest(v) ? fW(v.n("w")) : kwhT(v.n("prognose_rest_kwh")) + " kWh"),
+    wort: (v) => (!zusatzPvLiest(v) ? "heute noch" : Math.round(v.n("w") / 10) === 0 ? "aus" : "liefert"),
+    ton: (v) => (zusatzPvLiest(v) && Math.round(v.n("w") / 10) !== 0 ? "gelb" : ""),
+    unter: [(v) => v.t("heute_kwh", (w) => kwhT(w.n) + " kWh erzeugt", "heute"),
+            (v) => (zusatzPvLiest(v) ? v.t("prognose_rest_kwh", (w) => "noch ~" + kwhT(w.n) + " kWh", "noch") : null),
+            (v) => v.t("prognose_morgen_kwh", (w) => "morgen ~" + kwhT(w.n) + " kWh", "morgen")] },
+  hausakku: { kurz: "Akku", haupt: "soc", streifen: "#2f9e44", bild: "akku", zf: "#2f9e44", kurve: ["soc"],
+    zahl: (v) => fPct(v.n("soc")),
+    wort: (v) => akkuWort(ladeW(v)),
+    ton: (v) => akkuTon(ladeW(v)),
+    unter: [] },
+  zusatzakku: { kurz: "Zusatzakku", haupt: "soc", streifen: "#2f9e44", bild: "akku", zf: "#2f9e44", kurve: ["soc"],
+    zahl: (v) => fPct(v.n("soc")),
+    wort: (v) => (v.s("erreichbar") === "offline" ? "nicht erreichbar" : akkuWort(ladeW(v))),
+    ton: (v) => akkuTon(ladeW(v)),
+    unter: [(v) => v.t("ladegrenze", (w) => "Ladeziel " + fPct(w.n), "Ladeziel"),
+            (v) => v.t("entladegrenze", (w) => "Untergrenze " + fPct(w.n), "Untergrenze")] },
+  auto: { kurz: "Auto", haupt: "lade_kw", streifen: "#7048e8", bild: "auto", kurve: ["lade_kw"],
+    zahl: (v) => zk(Math.max(0, v.n("lade_kw")), 1) + " kW",
+    wort: (v) => {
+      const vb = v.s("verbunden");
+      if (v.hat("verbunden") && vb !== "on" && vb !== "off") return "nicht erreichbar";
+      if (vb === "off") return "kein Auto";
+      if (v.s("laedt") === "on" && v.n("lade_kw") > 0.05) return "l\u00e4dt";
+      if (v.s("betriebsart") === "off") return "Laden aus";
+      return "wartet";
+    },
+    ton: (v) => (v.s("laedt") === "on" && v.n("lade_kw") > 0.05 ? "violett" : ""),
+    unter: [(v) => (v.s("betriebsart") === null ? v.t("betriebsart", () => "", "Modus") : (AUTO_MODUS[v.s("betriebsart")] || v.s("betriebsart"))),
+            (v) => (v.s("verbunden") === "on" ? v.t("rest_kwh", (w) => "noch " + kwhT(w.n) + " kWh", "Rest") : null),
+            (v) => (v.s("verbunden") === "on" ? v.t("rest_dauer", (w) => "fertig in " + fDauer(w.n), "Restdauer") : null)] },
+  waermepumpe: { kurz: "W\u00e4rmepumpe", haupt: "el_phasen_w", ersatz: "el_w", was: "Strom", streifen: "#e8820c", bild: "wp", kurve: ["#haupt"],
+    zahl: (v) => fW(v.n(v.hf)),
+    wort: (v) => (wpLaeuft(v) ? "l\u00e4uft" : "steht"),
+    ton: (v) => (wpLaeuft(v) ? "gruen" : ""),
+    unter: [(v) => v.t("speicher_c", (w) => "Puffer (WP-F\u00fchler) " + fC(w.n), "Puffer (WP-F\u00fchler)"),
+            (v) => v.t("ruecklauf_c", (w) => "R\u00fccklauf " + fC(w.n), "R\u00fccklauf"),
+            (v) => v.t("freigabe", (w) => "Freigabe " + (ROH_WORT[w.s] || w.s), "Freigabe")] },
+  heizstab: { kurz: "Heizstab", haupt: "el_w", streifen: "#e8820c", bild: "blitz", form: "klein", kurve: ["el_w"],
+    zahl: (v) => fW(v.n("el_w")),
+    wort: (v) => (v.n("el_w") > SCHWELLE_WORT_GERAET_W ? "heizt" : "aus"),
+    ton: (v) => (v.n("el_w") > SCHWELLE_WORT_GERAET_W ? "orange" : ""),
+    unter: [] },
+  holzkessel: { kurz: "Holzkessel", haupt: "abgas_c", was: "Abgas", streifen: "#e8820c", bild: "flamme", kurve: ["abgas_c"],
+    zahl: (v) => fC(v.n("abgas_c")),
+    wort: (v) => (holzBrennt(v) ? "brennt" : "aus"),
+    ton: (v) => (holzBrennt(v) ? "orange" : ""),
+    unter: [] },
+  solarthermie: { kurz: "Solarthermie", haupt: "kollektor_c", was: "Kollektor", streifen: "#e8820c", bild: "solar", kurve: ["kollektor_c"],
+    zahl: (v) => fC(v.n("kollektor_c")),
+    wort: (v) => (!v.hat("pumpe") ? "" : solarPumpe(v) ? "Pumpe l\u00e4uft" : v.t("pumpe", () => "Pumpe aus", "Pumpe")),
+    ton: (v) => (solarPumpe(v) ? "gruen" : ""),
+    unter: [] },
+  puffer: { kurz: "Puffer", haupt: "inhalt_kwh", ersatz: "oben_c", streifen: "temp", form: "tank", kurve: ["oben_c", "mitte_c", "unten_c"],
+    fuehler: [["oben_c", "oben"], ["mitte_c", "Mitte"], ["unten_c", "unten"]],
+    was: (hf) => (hf === "inhalt_kwh" ? "W\u00e4rme" : "oben"),
+    zahl: (v) => (v.hf === "inhalt_kwh" ? kwhT(v.n("inhalt_kwh")) + " kWh" : fC(v.n("oben_c"))),
+    wort: (v) => { const o = v.n("oben_c"), u = v.n("unten_c"); return !isFinite(o) || !isFinite(u) ? "" : o > u + 2 ? "gut geschichtet" : "durchmischt"; },
+    unter: [] },
+  warmwasser: { kurz: "Warmwasser", haupt: "unten_c", ersatz: "c", was: "unten", streifen: "temp", form: "tank", kurve: ["oben_c", "mitte_c", "unten_c", "c"],
+    fuehler: [["oben_c", "oben"], ["c", "am Kessel", "oben_c"], ["mitte_c", "Mitte"], ["unten_c", "unten"]],   // WW_OBEN_V1: c steht fuer oben, nur ohne oben_c
+    zahl: (v) => fC(v.n(v.hf)),
+    wort: () => "",
+    unter: [] },
+  haus: { kurz: "Wohnhaus", haupt: "raum_c", ersatz: "mittel_c", was: "Wohnraum", streifen: "#1c7ed6", bild: "haus", kurve: ["raum_c", "vorlauf_c"],
+    zahl: (v) => fC(v.n(v.hf), 1),
+    wort: (v) => heizkreisWort(v, true),
+    ton: (v) => (pumpeAn(v) ? "orange" : ""),
+    unter: [(v) => (v.hf === "mittel_c" ? null : v.t("mittel_c", (w) => "Mittel aller R\u00e4ume " + fC(w.n, 1), "Mittel aller R\u00e4ume")),
+            (v) => v.t("vorlauf_soll_c", (w) => "Ziel Vorlauf " + fC(w.n), "Ziel Vorlauf")] },
+  nebengebaeude: { kurz: "Nebengeb\u00e4ude", haupt: "vorlauf_soll_c", was: "Ziel Vorlauf", streifen: "#1c7ed6", bild: "geb", kurve: ["vorlauf_soll_c"],
+    zahl: (v) => fC(v.n("vorlauf_soll_c")),
+    wort: (v) => heizkreisWort(v, false),
+    ton: (v) => (pumpeAn(v) ? "orange" : ""),
+    unter: [(v) => v.t("nennheizlast_w", (w) => "Nennheizlast " + fW(w.n), "Nennheizlast")] },
+  aussen: { kurz: "au\u00dfen", haupt: "c", kurve: ["c"], zahl: (v) => fC(v.n("c"), 1) },
+  heizraum: { kurz: "Heizraum", haupt: "c", kurve: ["c"], zahl: (v) => fC(v.n("c"), 1) },
+};
+const HAUPT_VORRANG = ["w", "soc", "el_w", "el_phasen_w", "c", "oben_c", "raum_c", "unten_c", "kollektor_c", "abgas_c", "vorlauf_c", "lade_kw"];
+const KURVE_FARBEN = ["#e8820c", "#2f9e44", "#1c7ed6", "#7048e8"];
+
+function akkuWort(p) {   // p > 0 laedt
+  if (!isFinite(p)) return "";
+  return p > SCHWELLE_WORT_AKKU_W ? "l\u00e4dt " + fW(p) : p < -SCHWELLE_WORT_AKKU_W ? "entl\u00e4dt " + fW(p) : "Ruhe";
+}
+function akkuTon(p) { return !isFinite(p) ? "" : p > SCHWELLE_WORT_AKKU_W ? "gruen" : p < -SCHWELLE_WORT_AKKU_W ? "orange" : ""; }
+function wpLaeuft(v) {
+  if (v.hat("laeuft") && (v.s("laeuft") === "on" || v.s("laeuft") === "off")) return v.s("laeuft") === "on";
+  return v.n(v.hf) > SCHWELLE_W;
+}
+function solarPumpe(v) { const s = v.s("pumpe"); return s === "on" || s === "Ein" || v.n("pumpe") > 0; }
+function pumpeAn(v) { const s = v.s("pumpe"); return s === "on" || s === "Ein"; }
+function heizkreisWort(v, mitVorlauf) {
+  if (!v.hat("pumpe")) return "";
+  const s = v.s("pumpe");
+  if (s === null) return "Heizkreis " + WORT[v.st("pumpe")];
+  if (!pumpeAn(v)) return "Heizkreis aus";
+  if (mitVorlauf && isFinite(v.n("vorlauf_c"))) return "Heizkreis " + zk(Math.round(v.n("vorlauf_c")), 0) + "\u00b0";
+  return "Heizkreis an";
+}
+
+// ---- Fluss je Kante: Leistung in Richtung von -> nach (W), NaN = unbekannt; waerme: aktiv ja/nein ----
+// Strom ohne Feld: Leistung vom Ding zum Hausnetz (am Ding gemessen)
+const FLUSS_ZUM_NETZ = {
+  hausakku: (v) => -ladeW(v),
+  zusatzakku: (v) => -ladeW(v),
+  auto: (v) => -Math.max(0, v.n("lade_kw")) * 1000,
+  waermepumpe: (v) => -v.n(v.hf),
+  heizstab: (v) => -v.n("el_w"),
+};
+// Waerme: aktiv nach Quelle (bzw. beim Gebaeude nach seinem Heizkreis, wie das alte Bild: Mischer-Soll > 0,5)
+const FLUSS_WAERME = {
+  waermepumpe: (q) => wpLaeuft(q),
+  heizstab: (q) => q.n("el_w") > SCHWELLE_WORT_GERAET_W,
+  holzkessel: (q) => holzBrennt(q),
+  solarthermie: (q) => solarPumpe(q),
+};
+// ---- GRUPPE_V1: Arten des Katalogs, die sich zu einer Kachel zusammenlegen lassen. leistung(v) -> {n: W zum Hausnetz (> 0 gibt ab), lc}
+// oder null (das Teil hat keine Leistung am Standort); ein toter Wert macht n NaN und damit die Summe unbekannt (nie eine halbe Summe).
+function lcAelter(a, b) { return !a ? b : !b ? a : (Date.parse(b) < Date.parse(a) ? b : a); }
+const STOER_WORT = new Set(["nicht erreichbar", WORT.unavailable, WORT.unknown, WORT.uneinheitlich]);
+const GRUPPE_ART = {
+  stromspeicher: {
+    leistung: (v) => {
+      if (v.hat("netto_w")) return { n: v.n("netto_w"), lc: v.w("netto_w").lc };   // NETTO_V1
+      if (v.hat("lade_w")) {
+        const ew = v.hat("entlade_w");
+        return { n: (ew ? v.n("entlade_w") : 0) - v.n("lade_w"), lc: lcAelter(v.w("lade_w").lc, ew ? v.w("entlade_w").lc : null) };
+      }
+      if (v.hat("lade_kw")) return { n: -Math.max(0, v.n("lade_kw")) * 1000, lc: v.w("lade_kw").lc };
+      return null;
+    },
+    wort: (p) => (p < -SCHWELLE_WORT_AKKU_W ? "l\u00e4dt" : p > SCHWELLE_WORT_AKKU_W ? "entl\u00e4dt" : "Ruhe"),
+    ton: (p) => akkuTon(-p),
+  },
+  quelle: {
+    raffen: true,   // GRUPPE_RAFFEN_V1: Teile in einer Zeile, darunter die Summen der Erzeugung und der Prognose
+    leistung: (v) => (v.hat("w") ? { n: v.n("w"), lc: v.w("w").lc } : null),
+    wort: (p) => (Math.round(p / 10) === 0 ? "aus" : "liefert"),
+    ton: (p) => (Math.round(p / 10) === 0 ? "" : "gelb"),
+  },
+};
+// GRUPPE_RAFFEN_V1: [{name, zahl, unter}] -> drei Zeilen: die Teile kurz (Name + Zahl), dann je Teil seine eigenen Zeilen in einer Zeile
+// ("PV: 13 kWh erzeugt \u00b7 noch ~3,7 kWh \u00b7 morgen ~31 kWh"). Summiert wird nichts: ob die Prognose eines Teils die eines anderen
+// schon enthaelt (Referenzstandort: die PV-Prognose gesamt enthaelt die Fassaden), weiss das Anzeige-Modell nicht. Mehr als zwei Teile: "+n weitere".
+function gruppeRaffen(teile) {
+  let kurz = teile.map((t) => t.name + " " + t.zahl);
+  if (kurz.length > 3) kurz = kurz.slice(0, 2).concat(["+" + (kurz.length - 2) + " weitere"]);
+  const je = teile.map((t) => (t.unter.length ? t.name + ": " + t.unter.join(" \u00b7 ") : null)).filter((z) => z);
+  if (je.length > 2) je.splice(1, je.length - 1, "+" + (je.length - 1) + " weitere mit Zeilen");
+  return [kurz.join(" \u00b7 "), je[0] || null, je[1] || null];
+}
+function waermeZiel(z) {
+  if (z.hat("vorlauf_soll_c")) return z.n("vorlauf_soll_c") > 0.5;
+  if (z.hat("pumpe")) return pumpeAn(z);
+  return null;
+}
+
+// GESTALT_V1 (27.11.2026): Gestaltungswerte des alten Bildes -- gemessen im alten Bild-JS (dash2/schema_v2_template.js, Stand vor dem
+// Abbau 27.11.; im Spiegel): C (Farben), rect() (Radius 14, Rahmen 1,5 C.stroke), Filter cardShadow (dy 2, stdDeviation 4, #0b1f33 8 %),
+// card() (Streifen 5 px rx 2,5; Titel 12/700 C.sub, Sperrung 0,4, x+18 / Grundlinie y+24), Kacheltexte (Zahl 28/800 bei y+60, Akku 30,
+// Wort 13/600 bei +24, Zeilen 12 und 11 im Abstand 17, rechts buendig bei x+w-16), Handy (Titel 13/700 GROSS, Zahl 19/800, Wort 15/600,
+// Zeile 13), flowStyle (Breite 3,2..12,7, Strich 6..16, Luecke 8..14, Dauer 2,2..0,7 s), Rohr 3,5 px C.pipe, Bus C.lane, Seite C.page,
+// KPI_GAP 16, Schrift txt(). Das alte Bild stand quer im Massstab 1 (1200 Einheiten = 1200 px Karte, Breiten-Regel schema_picture.py),
+// daher gelten die Werte in px. Abweichung mit Grund: die Schiene bleibt 12 px hoch (Hoehe der gespeicherten Anordnung; alt 24).
+const GESTALT = {
+  schrift: 'Inter, "Segoe UI", Arial, sans-serif',
+  seite: "#eef1f5", karte: "#ffffff", rahmen: "#d9dfe7", rahmen_px: 1.5, radius_px: 14, schatten: "0 2px 8px rgba(11, 31, 51, .08)",
+  tinte: "#2b3440", grau: "#7a8794", blass: "#b9c2cc",
+  streifen_px: 5, streifen_r_px: 2.5, innen_links_px: 18, innen_rechts_px: 16, innen_oben_px: 10, innen_unten_px: 10,
+  titel_px: 12, titel_gewicht: 700, titel_sperrung_px: 0.4, zahl_px: 28, zahl_gewicht: 800, wort_px: 13, wort_gewicht: 600,
+  zeile_px: 12, klein_px: 11, zeilen_abstand_px: 17,
+  hoch_titel_px: 13, hoch_zahl_px: 19, hoch_wort_px: 15, hoch_zeile_px: 13,
+  hoch_tank_bild_px: 150, hoch_tank_text_px: 170,     // HOCH_RASTER_V1: Puffer und Warmwasser liegen ab 320 px Breite quer (alter Handy-Puffer 308 x 258)
+  rohr_px: 3.5, rohr: "#c9d3dd", schiene: "#e4ebf2",
+  fluss_min_px: 3.2, fluss_max_px: 12.7, strich_min: 6, strich_max: 16, luecke_min: 8, luecke_max: 14,
+  abstand_px: 16,
+  tank_min_breite_px: 190, tank_min_hoehe_px: 300,   // alter Puffer (SLOT.puffer 190 x 300)
+  inhalt_min_breite_px: 112,                          // schmalste alte Kachel (SLOT.netz 112)
+  hilfe: "#d6336c",                                   // EINRASTEN_V1: Hilfslinien (nur im Bearbeiten-Modus; hebt sich vom blauen Rahmen ab)
+};
+// FLUSS_STIL_V1: Breite, Strich, Luecke und Dauer aus dem Anteil an der Bezugsleistung (wie flowStyle des alten Bildes)
+function flussStil(frac) {
+  const f = Math.max(0, Math.min(1, frac || 0)), g = GESTALT;
+  return { b: r1(g.fluss_min_px + (g.fluss_max_px - g.fluss_min_px) * Math.sqrt(f)), s: r1(g.strich_min + (g.strich_max - g.strich_min) * f),
+    l: r1(g.luecke_min + (g.luecke_max - g.luecke_min) * f), d: (2.2 - 1.5 * Math.sqrt(f)).toFixed(1) + "s" };
+}
+const STIL = `
+:host { display: block; position: relative; color: ${GESTALT.tinte}; font-family: ${GESTALT.schrift};
+  background: ${GESTALT.seite}; border-radius: 12px; padding: 8px 0 12px; }   /* GESTALT_V1: die Flaeche des alten Bildes */
+* { box-sizing: border-box; }
+.bild { position: relative; max-width: 1180px; margin: 0 auto; padding: 2px 18px 10px; }
+.bild.hoch { max-width: 600px; padding: 6px 12px 10px; }
+.fehler { padding: 10px 12px; border-left: 6px solid var(--error-color, #c62828); background: ${GESTALT.karte}; color: ${GESTALT.tinte};
+  border-radius: 8px; font-size: 14px; margin: 4px 0; }
+.fehler:empty { display: none; }
+.oben { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; max-width: 1180px; margin: 0 auto 6px; padding: 4px 18px 0; }
+.oben .alt-kopf { flex: 1 1 0; min-width: 200px; margin: 0; }
+.werkzeug { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-left: auto; font-size: 12px; }
+.werkzeug:empty { display: none; }
+.werkzeug button { font: inherit; font-size: 12px; min-height: 28px; padding: 2px 12px; border-radius: 17px; cursor: pointer; color: inherit;
+  border: 1px solid ${GESTALT.rahmen}; background: ${GESTALT.karte}; color: ${GESTALT.tinte}; }   /* feste Flaeche: auch im dunklen HA-Thema lesbar */
+.werkzeug button.haupt { background: var(--primary-color, #03a9f4); border-color: transparent; color: var(--text-primary-color, #fff); }
+@media (pointer: coarse) { .werkzeug button { min-height: 34px; } }
+.werkzeug .w-satz { flex: 1 1 auto; color: ${GESTALT.grau}; }
+.bild.frei .kopf, .bild.frei .strom, .bild.frei .waerme, .bild.frei .sp { display: contents; }
+.bild.frei .kachel, .bild.frei .chip, .bild.frei .schiene { position: absolute; z-index: 1; margin: 0; min-height: 0; }
+.bild.bearbeiten .kachel, .bild.bearbeiten .chip, .bild.bearbeiten .schiene { cursor: grab; touch-action: none; user-select: none;
+  outline: 2px dashed var(--primary-color, #03a9f4); outline-offset: 2px; }
+.bild.bearbeiten .zieht { cursor: grabbing; opacity: .85; z-index: 3; }
+.bild.bearbeiten .ziel { box-shadow: 0 0 0 3px var(--primary-color, #03a9f4); }
+.k-trennen { display: none; position: absolute; right: 6px; top: 5px; z-index: 2; font: inherit; font-size: 11px; line-height: 16px; padding: 1px 9px;
+  border-radius: 9px; cursor: pointer; color: ${GESTALT.tinte}; border: 1px solid ${GESTALT.rahmen}; background: ${GESTALT.karte}; }
+.bild.bearbeiten .k-trennen { display: block; }
+.k-griff { display: none; position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; z-index: 2; cursor: nwse-resize; touch-action: none;
+  border-radius: 0 0 ${GESTALT.radius_px}px 0; background: linear-gradient(135deg, transparent 50%, var(--primary-color, #03a9f4) 50%); }
+.bild.bearbeiten .k-griff { display: block; }   /* EINRASTEN_V1: Groesse aendern */
+.bild.bearbeiten .schiene .k-griff { width: 12px; height: 12px; border-radius: 0 0 7px 0; cursor: ew-resize; }
+.bild.hoch.bearbeiten .schiene .k-griff { cursor: ns-resize; }
+@media (pointer: coarse) { .k-griff { width: 24px; height: 24px; } .bild.bearbeiten .chip .k-griff { width: 20px; height: 14px; }
+  .bild.bearbeiten .schiene .k-griff { width: 24px; height: 12px; } .bild.hoch.bearbeiten .schiene .k-griff { width: 12px; height: 24px; } }
+.hilfen { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 5; }
+.hilfen .hl { position: absolute; background: ${GESTALT.hilfe}; }
+.hilfen .hl.v { width: 1px; } .hilfen .hl.w { height: 1px; }
+.hilfen .ab { position: absolute; background: ${GESTALT.hilfe}; }
+.hilfen .ab.x { height: 1px; } .hilfen .ab.y { width: 1px; }
+.hilfen .ab b { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-size: 10px; line-height: 14px; font-weight: 700;
+  padding: 0 4px; border-radius: 7px; color: #fff; background: ${GESTALT.hilfe}; white-space: nowrap; }
+svg.fluesse { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 0; }
+.kopf, .strom, .waerme { position: relative; z-index: 1; }
+.kopf { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-bottom: 10px; }
+.kopf:empty { display: none; }
+.hoch .kopf { justify-content: flex-start; gap: 6px; margin-bottom: 6px; }
+.hoch .kopf .chip { gap: 4px; padding: 3px 8px; }
+.schiene { border-radius: 7px; position: relative; }
+.rohr.sch { stroke-width: 12; stroke: ${GESTALT.schiene}; }   /* GESTALT_V1: Bus-Farbe des alten Bildes, Hoehe der Anordnung */
+.fluss.sch { stroke-width: min(var(--es-fb, ${GESTALT.fluss_min_px}px), 9px); }
+.schiene span { position: absolute; left: 12px; top: -15px; font-size: 10px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase;
+  color: ${GESTALT.grau}; white-space: nowrap; }
+.quer .strom { display: grid; grid-template-columns: repeat(var(--es-n, 6), minmax(0, 1fr)); column-gap: 12px; row-gap: 28px; margin-top: 14px;
+  align-items: start; }   /* KOMPAKT_RASTER_V1: jede Kachel so hoch wie ihr Inhalt, keine gleich hohe Reihe mit Luft */
+.quer .schiene { grid-column: 1 / -1; grid-row: 1; height: 12px; }
+.quer .strom .kachel { grid-row: 2; }
+.hoch .strom { display: grid; grid-template-columns: 12px minmax(0, 1fr); column-gap: 14px; row-gap: ${NACHRUECK_PX}px; align-items: start; }
+.hoch .strom .schiene { align-self: stretch; }
+.hoch .schiene { grid-column: 1; grid-row: 1 / span var(--es-reihen, 3); width: 12px; }
+.hoch .schiene span { left: 0; top: -15px; }
+.hoch .strom { margin-top: 22px; }
+.quer .waerme { display: grid; grid-template-columns: var(--es-spalten, 1fr); justify-content: space-between; column-gap: 52px; margin-top: 44px; }
+.quer .sp { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.quer .waerme { align-items: start; }
+.bild:not(.frei).quer .sp.speicher .tank { flex: 0 0 auto; min-height: ${GESTALT.tank_min_hoehe_px}px; }   /* KOMPAKT_RASTER_V1: der Tank so hoch wie der alte Puffer, nicht die ganze Spalte */
+.hoch .waerme { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 20px; row-gap: ${NACHRUECK_PX}px; margin-top: 26px; align-items: start;
+  grid-auto-flow: row dense; }
+.hoch .sp.quellen, .hoch .sp.speicher, .hoch .sp.mitte, .hoch .sp.gebaeude { display: contents; }
+.bild:not(.frei).hoch .tank { grid-column: 1 / -1; }
+.hoch .kachel.tank { flex-flow: row wrap; padding: 0; }   /* der Tank ohne den Handy-Innenabstand der Kacheln (wie am Desktop) */   /* breit genug: Bild links, Zahlen rechts (wie der alte Puffer quer); schmal: untereinander wie am Desktop */
+.hoch .tank .t-koerper { flex: 1 1 ${GESTALT.hoch_tank_bild_px}px; min-width: 0; }   /* Hoehe: die des Textes daneben (quer) bzw. 96 px wie am Desktop (untereinander) */
+.hoch .tank .t-fuss { flex: 1 1 ${GESTALT.hoch_tank_text_px}px; min-width: 0; padding-top: 10px; }
+.hoch .tank .t-kopf { right: auto; max-width: ${GESTALT.hoch_tank_bild_px - 28}px; }
+.hoch .tank .t-fuehler { max-width: calc(100% - 12px); flex-wrap: wrap; justify-content: center; }   /* lange Pille (unbekannt am Kessel) bricht statt herauszuragen */
+.hoch .strom .kachel:not(.tank) { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  column-gap: 14px; grid-auto-flow: row dense; }   /* HOCH_RASTER_V1: Strom-Kachel in voller Breite wie das alte Handy-Bild -- links Zahl und Wort, rechts die Zeilen */
+.hoch .strom .kachel:not(.tank) > .k-kopf { grid-row: 1; grid-column: 1 / -1; }
+.hoch .strom .kachel:not(.tank) > .k-zahl { grid-row: 2; grid-column: 1; }
+.hoch .strom .kachel:not(.tank) > .k-wort { grid-row: 3; grid-column: 1; }
+.hoch .strom .kachel:not(.tank) > .k-alter { grid-row: 4 / 6; grid-column: 1; align-self: end; }
+.hoch .strom .kachel:not(.tank) > .k-unter, .hoch .strom .kachel:not(.tank) > .g-zeile { grid-column: 2; text-align: right; }
+.hoch .strom .kachel:not(.tank) > .k-alt { grid-row: 2 / 6; grid-column: 2; align-self: start; }
+.hoch .strom .k-alt .a-e:only-child { text-align: right; }
+.hoch .strom .kachel.messen:not(.tank) { grid-template-columns: auto auto; }   /* Groesse an Inhalt / Griff: die schmalste Breite ist die beider
+  Spalten ohne Umbruch (Zweitpruefer e2912a: mit minmax(0, ..) waere sie 42 px, Zeilen braechen buchstabenweise) */
+.kachel { position: relative; overflow: hidden; cursor: pointer;   /* KOMPAKT_RASTER_V1: keine Mindesthoehe -- so hoch wie der Inhalt */
+  padding: ${GESTALT.innen_oben_px}px ${GESTALT.innen_rechts_px}px ${GESTALT.innen_unten_px}px ${GESTALT.innen_links_px}px;
+  background: ${GESTALT.karte}; color: ${GESTALT.tinte}; border-radius: ${GESTALT.radius_px}px;
+  border: ${GESTALT.rahmen_px}px solid ${GESTALT.rahmen}; box-shadow: ${GESTALT.schatten};
+  display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.kachel:hover { box-shadow: 0 3px 12px rgba(11, 31, 51, .14); }
+
+.kachel:focus-visible, .chip:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); }
+.streifen { position: absolute; left: 0; top: 0; bottom: 0; width: ${GESTALT.streifen_px}px; border-radius: ${GESTALT.streifen_r_px}px;
+  background: var(--es-streifen, ${GESTALT.blass}); }
+.k-kopf { display: flex; align-items: flex-start; gap: 4px; min-height: 20px; }
+.k-name { flex: 1 1 auto; min-width: 0; font-size: ${GESTALT.titel_px}px; font-weight: ${GESTALT.titel_gewicht}; letter-spacing: ${GESTALT.titel_sperrung_px}px;
+  line-height: 18px; color: ${GESTALT.grau}; overflow-wrap: break-word; hyphens: auto; }   /* zu schmal: Trennung an der Silbe statt mitten im Wort */
+.hoch .k-name { font-size: ${GESTALT.hoch_titel_px - 1}px; letter-spacing: .3px; text-transform: uppercase; overflow-wrap: break-word; hyphens: auto; }
+.hoch .kachel { padding-left: 14px; padding-right: 12px; }   /* Handy: altes Bild x+16 bei 420 Einheiten; zwei Spalten brauchen die Breite */
+.k-bild { flex: 0 0 auto; width: 19px; height: 19px; margin-top: 2px; color: var(--es-streifen, #9aa5b1); }
+.k-bild path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.k-bild.kasten { width: 32px; height: 32px; padding: 4px; margin: -4px -6px 0 0; border-radius: 8px; border: 1.75px solid currentColor;
+  background: #f3f6fa; background: color-mix(in srgb, currentColor 12%, #ffffff); }   /* erste Zeile: Rueckfall ohne color-mix */   /* SINNBILD_KASTEN_V1 (Nutzer 27.11. 13:20 "praesenter"): wie der Piktogramm-Kasten
+  der WP im alten Bild (32 px, Radius 7, Rahmen 2 in der Farbe) */
+.k-bild.kasten path { stroke-width: 1.9; }
+.hoch .k-bild.kasten { width: 28px; height: 28px; padding: 4px; margin-right: -4px; }
+.k-kopf { container-type: inline-size; }   /* schmale Kachel: kleinerer Kasten, damit der Titel nicht mitten im Wort bricht */
+@container (max-width: 112px) { .k-bild.kasten { width: 24px; height: 24px; padding: 3px; margin: -2px -4px 0 0; border-width: 1.5px; } }
+.messen .k-kopf { container-type: normal; }   /* Groesse an Inhalt misst ohne Containment */
+.k-pegel { height: 8px; margin: 2px 0 6px; border-radius: 4px; background: #dcecfb; background: color-mix(in srgb, var(--es-streifen, #4dabf7) 18%, #ffffff); overflow: hidden; }
+.k-pegel i { display: block; height: 100%; width: 0; border-radius: 4px; background: var(--es-streifen, #4dabf7); }
+.k-pegel.ohne { opacity: .4; }   /* ZUSATZ_PEGEL_V1: wie die Balken des alten Bildes (8 px, Radius 4, Grund 18 %) */
+.k-zahl { min-height: 36px; margin-top: 2px; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.k-zahl .z { font-size: ${GESTALT.zahl_px}px; font-weight: ${GESTALT.zahl_gewicht}; line-height: 36px; white-space: normal; color: var(--es-zf, inherit); }   /* zu schmal: Einheit in die naechste Zeile statt abgeschnitten (Nutzer 27.11. 17:22) */
+.hoch .k-zahl { min-height: 26px; }
+.hoch .k-zahl .z { font-size: ${GESTALT.hoch_zahl_px}px; line-height: 26px; }
+.k-zahl .z.leer { font-size: 15px; font-weight: 600; color: ${GESTALT.grau}; }
+.k-zahl .was { font-size: ${GESTALT.zeile_px}px; color: ${GESTALT.grau}; overflow-wrap: anywhere; }
+.k-wort { min-height: 20px; font-size: ${GESTALT.wort_px}px; font-weight: ${GESTALT.wort_gewicht}; line-height: 20px; overflow-wrap: anywhere; }
+.hoch .k-wort { font-size: ${GESTALT.hoch_wort_px}px; }
+.k-unter { min-height: ${GESTALT.zeilen_abstand_px}px; font-size: ${GESTALT.zeile_px}px; line-height: ${GESTALT.zeilen_abstand_px}px; color: ${GESTALT.grau};
+  overflow-wrap: anywhere; }
+.hoch .k-unter { font-size: ${GESTALT.hoch_zeile_px}px; }
+.k-alt { display: none; }
+.mit-alt .k-alt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.mit-alt .k-unter, .mit-alt .g-zeile { display: none; }
+.mit-alt > *, .mit-alt .t-fuss > * { flex-shrink: 0; }
+.k-unter.ohne, .kachel > .k-wort.ohne { display: none; }   /* KOMPAKT_V1, seit KOMPAKT_RASTER_V1 auch im Raster: leere Zeilen tragen keine Hoehe */   /* KOMPAKT_V1: leere Unterzeilen tragen keine Hoehe */
+
+.a-z { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; font-size: ${GESTALT.zeile_px}px;
+  line-height: ${GESTALT.zeilen_abstand_px}px; color: ${GESTALT.grau}; min-width: 0; }
+.a-z .a-e { max-width: 100%; overflow-wrap: anywhere; font-size: var(--es-s, inherit); }   /* ALTMASS_V1: Groesse des alten Bildes */
+.a-z .a-e:only-child { flex: 1 1 auto; }
+.a-z .gross { font-size: var(--es-s, 15px); line-height: 1.25; }
+.a-z .fett { font-weight: 600; }
+.messen, .messen * { white-space: nowrap !important; }   /* GROESSE_AN_INHALT_V1: nur waehrend der Messung */
+.kachel .a-z .a-e, .chip .a-z .a-e { font-size: min(var(--es-s, ${GESTALT.zeile_px}px), ${GESTALT.wort_px + 2}px); }   /* in der Kachel ist die eigene Zahl die einzige grosse */
+.chip.mit-alt { flex-wrap: wrap; align-content: flex-start; }
+.chip.mit-alt .k-alt { flex-basis: 100%; }
+.alt-kopf { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; margin: 0 0 6px; }
+.alt-kopf .a-z { display: block; white-space: normal; }
+.alt-kopf:empty, .alt-kpi:empty { display: none; }
+.alt-kopf .a-z { font-size: 13px; }
+.alt-kopf .a-z[data-tipp] { cursor: pointer; }
+.alt-kopf .a-knopf { cursor: pointer; padding: 1px 10px; border-radius: 11px; border: 1.5px solid currentColor; white-space: nowrap; }
+.alt-kopf .a-knopf:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.alt-kopf .a-knopf.laeuft { opacity: .5; }   /* GESEHEN_KLICK_V1 */
+.alt-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: ${GESTALT.abstand_px}px; margin: 28px 0 0;
+  position: relative; z-index: 1; align-items: start; }   /* KPI_STUECK_V1: im Raster eine Reihe im Bild */
+.bild.frei .alt-kpi { display: contents; }
+.kachel.kpi { padding: 12px ${GESTALT.innen_rechts_px}px 12px ${GESTALT.innen_links_px}px; gap: 4px; cursor: default; }
+.kachel.kpi .a-z { white-space: normal; }
+.kachel.kpi[hidden] { display: none; }
+.kachel.kpi .gross { font-size: var(--es-s, 20px); line-height: 1.2; font-weight: 700; }
+.k-alter { margin-top: auto; padding-top: 2px; min-height: 15px; font-size: ${GESTALT.klein_px}px; line-height: 15px; color: ${GESTALT.blass}; }
+.ton-rot .z, .ton-rot .k-wort { color: var(--error-color, #e03131); }
+.ton-gruen .k-wort { color: var(--success-color, #2f9e44); }
+.ton-orange .k-wort { color: #e8820c; }
+.ton-gelb .z { color: #c99a06; }
+.ton-violett .k-wort { color: #7048e8; }
+.g-zeile { display: flex; gap: 6px; min-height: ${GESTALT.zeilen_abstand_px}px; font-size: ${GESTALT.zeile_px}px; line-height: ${GESTALT.zeilen_abstand_px}px; }
+.g-name { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; color: ${GESTALT.grau}; }
+.g-wert { flex: 0 0 auto; font-weight: 600; }
+.tank { height: auto; padding: 0; }
+.t-kopf { position: absolute; left: ${GESTALT.innen_links_px}px; right: 10px; top: 10px; z-index: 2; font-size: ${GESTALT.titel_px}px; font-weight: 800;
+  letter-spacing: .5px; text-transform: uppercase; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,.35); overflow-wrap: anywhere; }
+.t-koerper { position: relative; flex: 1 1 auto; min-height: 96px; background: var(--es-verlauf, #9aa5b1); display: flex; flex-direction: column;
+  justify-content: space-around; align-items: center; padding: ${TANK_OBEN_PX}px 8px ${TANK_UNTEN_PX}px; }
+.t-fuehler { display: flex; align-items: baseline; gap: 6px; padding: 3px 12px; border-radius: 13px; background: rgba(20, 30, 45, .42); color: #fff;
+  white-space: nowrap; }
+.t-fuehler .f-w { font-size: 15px; font-weight: 700; }
+.t-fuehler .f-n { font-size: 11px; opacity: .85; }
+.t-fuss { flex: 0 0 auto; padding: 8px ${GESTALT.innen_rechts_px}px ${GESTALT.innen_unten_px}px ${GESTALT.innen_links_px}px; display: flex; flex-direction: column;
+  background: ${GESTALT.karte}; }
+.chip { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 6px; padding: 5px 12px; border-radius: ${GESTALT.radius_px}px; cursor: pointer;
+  background: ${GESTALT.karte}; color: ${GESTALT.tinte}; border: ${GESTALT.rahmen_px}px solid ${GESTALT.rahmen}; box-shadow: ${GESTALT.schatten};
+  font-size: ${GESTALT.zeile_px}px; min-width: 0; }
+.chip .c-name { color: ${GESTALT.grau}; }
+.chip .c-wert { font-weight: 800; font-size: 14px; white-space: nowrap; }
+.chip .c-alter { color: ${GESTALT.blass}; font-size: ${GESTALT.klein_px}px; }
+.rohr { fill: none; stroke: ${GESTALT.rohr}; stroke-width: ${GESTALT.rohr_px}; stroke-linecap: round; stroke-linejoin: round; }
+.fluss { fill: none; stroke-width: var(--es-fb, ${GESTALT.fluss_min_px}px); stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: var(--es-fs, ${GESTALT.strich_min}px) var(--es-fl, ${GESTALT.luecke_min}px); opacity: .95;
+  animation: es-lauf var(--d, 1.6s) linear infinite; }   /* FLUSS_STIL_V1: wie flowStyle des alten Bildes */
+.fluss.rueck { animation-direction: reverse; }
+.fluss.aus { visibility: hidden; animation: none; }
+:host(.ruhe) .fluss { animation-play-state: paused; }
+@keyframes es-lauf { from { stroke-dashoffset: 0px; } to { stroke-dashoffset: calc(-1 * (var(--es-fs, ${GESTALT.strich_min}px) + var(--es-fl, ${GESTALT.luecke_min}px))); } }   /* mit px: ohne Einheit springt die Animation (Zweitpruefer e2712a) */
+@media (prefers-reduced-motion: reduce) { .fluss { animation: none; } }
+.f-gelb { stroke: #eab308; } .f-rot { stroke: #e03131; } .f-gruen { stroke: #2f9e44; } .f-violett { stroke: #7048e8; }
+.f-blau { stroke: #1c7ed6; } .f-orange { stroke: #e8820c; }
+dialog { border: none; border-radius: 14px; padding: 0; width: min(620px, 94vw); max-height: 88vh; overflow: hidden;
+  background: var(--card-background-color, #fff); color: var(--primary-text-color, #2b3440); }
+dialog[open] { display: flex; flex-direction: column; }
+dialog.breit { width: min(1100px, 96vw); }
+.d-detailort { padding: 6px 12px 10px; }
+dialog::backdrop { background: rgba(0,0,0,.35); }
+.d-kopf { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--divider-color, #d9dfe7); }
+.d-titel { flex: 1 1 auto; font-size: 17px; font-weight: 700; }
+.d-zu { border: none; background: none; font-size: 22px; cursor: pointer; color: inherit; width: 36px; height: 36px; border-radius: 8px; }
+.d-rumpf { flex: 1 1 auto; overflow: auto; }
+.d-stand { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; padding: 12px 14px 4px; }
+.d-stand .z { font-size: 30px; font-weight: 700; }
+.d-stand .w { font-size: 15px; font-weight: 600; }
+.d-stand .a { font-size: 12px; color: var(--secondary-text-color, #9aa5b1); }
+.d-kurve { padding: 4px 10px 6px; }
+.d-kurve svg { display: block; width: 100%; height: auto; }
+.d-kurve .achse { stroke: var(--divider-color, #d9dfe7); stroke-width: 1; }
+.d-kurve text { font-size: 11px; fill: var(--secondary-text-color, #7a8794); }
+.d-kurve .linie { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.d-satz { padding: 2px 4px 6px; font-size: 12px; color: var(--secondary-text-color, #7a8794); }
+.d-legende { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 4px 4px; font-size: 12px; color: var(--secondary-text-color, #7a8794); }
+.d-legende i { display: inline-block; width: 12px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.d-abschnitt { padding: 8px 14px 4px; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--secondary-text-color, #7a8794);
+  border-top: 1px solid var(--divider-color, #d9dfe7); }
+.d-zeile { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; width: 100%; text-align: left; padding: 8px 14px;
+  border: none; background: none; color: inherit; font: inherit; cursor: pointer; border-bottom: 1px solid var(--divider-color, #eef1f5); }
+.d-zeile:hover { background: var(--secondary-background-color, #f4f6f8); }
+.d-zeile.glied { padding-left: 30px; }
+.d-name { font-size: 13px; }
+.d-wert { font-size: 14px; font-weight: 700; text-align: right; white-space: nowrap; }
+.d-alter { grid-column: 1 / 3; font-size: 11px; color: var(--secondary-text-color, #9aa5b1); }
+.d-quelle { display: none; grid-column: 1 / 3; font-size: 11px; font-family: monospace; overflow-wrap: anywhere; color: var(--secondary-text-color, #5c6b7a); }
+.d.quellen .d-quelle { display: block; }
+.d-aendern { display: none; margin: 2px 14px 8px auto; padding: 4px 12px; border: 1px solid var(--divider-color, #c8d0d9); border-radius: 8px;
+  background: var(--card-background-color, #fff); color: var(--primary-color, #03a9f4); font: inherit; font-size: 13px; cursor: pointer; }
+.d-aendern:disabled { opacity: .6; cursor: default; }
+.d.quellen .d-aendern { display: block; }   /* AENDERN_V1: nur mit dem Zahnrad */
+.d-quellen { border: none; background: none; font-size: 18px; cursor: pointer; color: inherit; width: 36px; height: 36px; border-radius: 8px; margin-left: auto; opacity: .6; }
+.d-quellen.an { opacity: 1; background: var(--secondary-background-color, #eef1f5); }
+`;
+
+const SVGNS = "http://www.w3.org/2000/svg";
+function el(tag, klasse, text) {
+  const e = document.createElement(tag);
+  if (klasse) e.className = klasse;
+  if (text !== undefined && text !== null) e.textContent = text;
+  return e;
+}
+function svgEl(tag, attr) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k of Object.keys(attr || {})) e.setAttribute(k, attr[k]);
+  return e;
+}
+let raffAnstoss = false;   // KOMPAKT_V1: eine Zeile ist leer geworden oder gefuellt -> nach dem Update neu raffen (nicht erst im Uhr-Takt)
+function setzeText(e, t) {
+  const leer = t === null || t === undefined || t === "";
+  const s = leer ? "\u00a0" : String(t);
+  if (e.textContent !== s) e.textContent = s;
+  if (e.classList.contains("ohne") !== leer) { e.classList.toggle("ohne", leer); raffAnstoss = true; }   // KOMPAKT_V1: eine leere Unterzeile traegt in der Anordnung keine Hoehe (Zweitpruefer e2512c: eigene Klasse, "leer" hat .z schon)
+}
+function setzeAttr(e, k, w) { if (e.getAttribute(k) !== w) e.setAttribute(k, w); }
+function r1(x) { return Math.round(x * 10) / 10; }
+function zahlAus(s) {
+  if (s === "on" || s === "Ein") return 1;
+  if (s === "off" || s === "Aus") return 0;
+  if (s === null || s === undefined || String(s).trim() === "") return NaN;
+  return Number(s);
+}
+
+// ---- Wegsuche: rechtwinklig auf einem Gitter aus den Kanten und Mitten aller Kacheln, um die Kacheln herum ----
+const WEG_ABSTAND = 10;   // Gitterlinie so weit neben jeder Kachelkante
+const WEG_SPERRE = 5;     // naeher kommt kein Weg an eine fremde Kachel
+const WEG_KNICK = 34;     // ein Knick kostet so viel wie dieser Umweg (px)
+const WEG_DOPPELT = 3;    // ein schon belegtes Stueck kostet das Mehrfache seiner Laenge
+const WEG_KREUZ = 46;     // einen fremden Weg kreuzen kostet so viel wie dieser Umweg (px)
+
+function gitter(rechtecke, breite, hoehe, sperren) {
+  const xs = new Set([3, breite - 3]), ys = new Set([3, hoehe - 3]);
+  for (const q of rechtecke) {
+    for (const x of [q.l - WEG_ABSTAND, q.cx, q.r + WEG_ABSTAND]) if (x > 1 && x < breite - 1) xs.add(Math.round(x * 2) / 2);
+    for (const y of [q.t - WEG_ABSTAND, q.cy, q.b + WEG_ABSTAND]) if (y > 1 && y < hoehe - 1) ys.add(Math.round(y * 2) / 2);
+  }
+  // Gasse zwischen zwei Kacheln, die enger ist als zwei Abstaende: eine Linie in ihrer Mitte
+  for (const a of rechtecke) for (const b of rechtecke) {
+    const dx = b.l - a.r, dy = b.t - a.b;
+    if (dx > 2 * WEG_SPERRE && dx < 2 * WEG_ABSTAND + 2 * WEG_SPERRE) xs.add(Math.round((a.r + b.l)) / 2);
+    if (dy > 2 * WEG_SPERRE && dy < 2 * WEG_ABSTAND + 2 * WEG_SPERRE) ys.add(Math.round((a.b + b.t)) / 2);
+  }
+  const X = Array.from(xs).sort((a, b) => a - b), Y = Array.from(ys).sort((a, b) => a - b);
+  const nx = X.length, ny = Y.length;
+  const zu = new Uint8Array(nx * ny);
+  for (const q of rechtecke) {
+    for (let j = 0; j < ny; j++) {
+      if (Y[j] <= q.t - WEG_SPERRE || Y[j] >= q.b + WEG_SPERRE) continue;
+      for (let i = 0; i < nx; i++) if (X[i] > q.l - WEG_SPERRE && X[i] < q.r + WEG_SPERRE) zu[j * nx + i] = 1;
+    }
+  }
+  // gerade Verbindungen direkt benachbarter Kacheln: kein anderer Weg laeuft quer durch sie hindurch
+  for (const q of (sperren || [])) {
+    for (let j = 0; j < ny; j++) {
+      if (Y[j] < q.t || Y[j] > q.b) continue;
+      for (let i = 0; i < nx; i++) if (X[i] >= q.l && X[i] <= q.r) zu[j * nx + i] = 1;
+    }
+  }
+  return { X: X, Y: Y, nx: nx, ny: ny, zu: zu, belegt: new Map(), knoten: new Map() };   // belegt: Stueck -> Marken der Kanten, die dort laufen
+}
+// Anschluesse eines Rechtecks: Punkte auf seinem Rand, von denen ein Weg senkrecht nach aussen auf den ersten freien Gitterknoten geht
+function anschluesse(G, q, lang) {
+  const out = [];
+  const rand = (seite) => (lang ? Math.min(8, seite * 0.45) : Math.min(26, seite * 0.22));
+  const mitteKosten = (ab, halb) => (lang ? 0 : (Math.abs(ab) / Math.max(1, halb)) * 18);
+  const ix = rand(q.w), iy = rand(q.h);
+  for (let i = 0; i < G.nx; i++) {
+    const x = G.X[i];
+    if (x < q.l + ix || x > q.r - ix) continue;
+    let j = -1;   // nach oben
+    for (let k = G.ny - 1; k >= 0; k--) if (G.Y[k] <= q.t - WEG_SPERRE) { j = k; break; }
+    if (j >= 0 && !G.zu[j * G.nx + i] && q.t - G.Y[j] < 40) out.push({ x: x, y: q.t, i: i, j: j, dir: 3, k: (q.t - G.Y[j]) + mitteKosten(x - q.cx, q.w / 2) });
+    j = -1;       // nach unten
+    for (let k = 0; k < G.ny; k++) if (G.Y[k] >= q.b + WEG_SPERRE) { j = k; break; }
+    if (j >= 0 && !G.zu[j * G.nx + i] && G.Y[j] - q.b < 40) out.push({ x: x, y: q.b, i: i, j: j, dir: 1, k: (G.Y[j] - q.b) + mitteKosten(x - q.cx, q.w / 2) });
+  }
+  for (let j = 0; j < G.ny; j++) {
+    const y = G.Y[j];
+    if (y < q.t + iy || y > q.b - iy) continue;
+    let i = -1;   // nach links
+    for (let k = G.nx - 1; k >= 0; k--) if (G.X[k] <= q.l - WEG_SPERRE) { i = k; break; }
+    if (i >= 0 && !G.zu[j * G.nx + i] && q.l - G.X[i] < 40) out.push({ x: q.l, y: y, i: i, j: j, dir: 2, k: (q.l - G.X[i]) + mitteKosten(y - q.cy, q.h / 2) });
+    i = -1;       // nach rechts
+    for (let k = 0; k < G.nx; k++) if (G.X[k] >= q.r + WEG_SPERRE) { i = k; break; }
+    if (i >= 0 && !G.zu[j * G.nx + i] && G.X[i] - q.r < 40) out.push({ x: q.r, y: y, i: i, j: j, dir: 0, k: (G.X[i] - q.r) + mitteKosten(y - q.cy, q.h / 2) });
+  }
+  return out;
+}
+// Zwei Kacheln direkt neben- oder uebereinander (Luecke bis 30 px, genug gemeinsame Kante): gerades Stueck, ohne Suche
+function direkt(S, T) {
+  const xa = Math.max(S.l, T.l), xb = Math.min(S.r, T.r), ya = Math.max(S.t, T.t), yb = Math.min(S.b, T.b);
+  if (xb - xa >= 24) {
+    const x = (xa + xb) / 2;
+    if (T.t >= S.b && T.t - S.b <= 30) return [[x, S.b], [x, T.t]];
+    if (S.t >= T.b && S.t - T.b <= 30) return [[x, S.t], [x, T.b]];
+  }
+  if (yb - ya >= 24) {
+    const y = (ya + yb) / 2;
+    if (T.l >= S.r && T.l - S.r <= 30) return [[S.r, y], [T.l, y]];
+    if (S.l >= T.r && S.l - T.r <= 30) return [[S.l, y], [T.r, y]];
+  }
+  return null;
+}
+const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
+// Kuerzester Weg (Dijkstra ueber Knoten x Richtung) von einem Anschluss der Quelle zu einem Anschluss des Ziels; null, wenn keiner geht
+function suche(G, start, ziel, marken) {
+  // marken: [Quelle, Ziel] dieser Kante -- ein Stueck, auf dem schon eine Kante mit derselben Quelle oder demselben Ziel laeuft, ist ein
+  // gemeinsamer Strang und kostet nichts extra; jedes andere belegte Stueck kostet (Wege verschiedener Dinge laufen nicht uebereinander)
+  const fremd = (stueck) => { const b = G.belegt.get(stueck); return !!b && !(b.has(marken[0]) || b.has(marken[1])); };
+  const kreuzt = (kn) => { const b = G.knoten.get(kn); return !!b && !(b.has(marken[0]) || b.has(marken[1])); };
+  if (!start.length || !ziel.length) return null;
+  const nx = G.nx, ny = G.ny, N = nx * ny * 4;
+  const kost = new Float64Array(N).fill(Infinity);
+  const vor = new Int32Array(N).fill(-1);
+  const anf = new Int32Array(N).fill(-1);
+  const zielBei = new Map();   // Zustand, in dem ein Ziel-Anschluss erreicht ist: Knoten + Ankunftsrichtung (entgegen seiner Aussenrichtung)
+  ziel.forEach((z, n) => { const s = (z.j * nx + z.i) * 4 + ((z.dir + 2) % 4); if (!zielBei.has(s) || ziel[zielBei.get(s)].k > z.k) zielBei.set(s, n); });
+  const heap = [];
+  const rein = (s, c) => { heap.push([c, s]); let a = heap.length - 1; while (a > 0) { const p = (a - 1) >> 1; if (heap[p][0] <= heap[a][0]) break; const t = heap[p]; heap[p] = heap[a]; heap[a] = t; a = p; } };
+  const raus = () => {
+    const top = heap[0], letzt = heap.pop();
+    if (heap.length) {
+      heap[0] = letzt;
+      let a = 0;
+      for (;;) {
+        const l = 2 * a + 1, r = l + 1;
+        let m = a;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === a) break;
+        const t = heap[m]; heap[m] = heap[a]; heap[a] = t; a = m;
+      }
+    }
+    return top;
+  };
+  start.forEach((p, n) => { const s = (p.j * nx + p.i) * 4 + p.dir; if (p.k < kost[s]) { kost[s] = p.k; anf[s] = n; vor[s] = -1; rein(s, p.k); } });
+  let best = Infinity, bestS = -1, bestZ = -1;
+  while (heap.length) {
+    const e = raus();
+    const c = e[0], s = e[1];
+    if (c > kost[s]) continue;
+    if (c >= best) break;
+    if (zielBei.has(s)) { const z = ziel[zielBei.get(s)]; if (c + z.k < best) { best = c + z.k; bestS = s; bestZ = zielBei.get(s); } }
+    const dir = s & 3, kn = s >> 2, i = kn % nx, j = (kn - i) / nx;
+    for (let d = 0; d < 4; d++) {
+      if (d === ((dir + 2) & 3)) continue;
+      const i2 = i + DX[d], j2 = j + DY[d];
+      if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny || G.zu[j2 * nx + i2]) continue;
+      const len = Math.abs(G.X[i2] - G.X[i]) + Math.abs(G.Y[j2] - G.Y[j]);
+      const stueck = (d === 0 || d === 2 ? "h" : "v") + Math.min(i, i2) + ":" + Math.min(j, j2);
+      const c2 = c + len + (d !== dir ? WEG_KNICK : 0) + (fremd(stueck) ? len * WEG_DOPPELT + 6 : kreuzt(j2 * nx + i2) ? WEG_KREUZ : 0);
+      const s2 = (j2 * nx + i2) * 4 + d;
+      if (c2 < kost[s2]) { kost[s2] = c2; vor[s2] = s; anf[s2] = anf[s]; rein(s2, c2); }
+    }
+  }
+  if (bestS < 0) return null;
+  const pkt = [];
+  let s = bestS;
+  const z = ziel[bestZ];
+  pkt.push([z.x, z.y]);
+  while (s >= 0) {
+    const kn = s >> 2, i = kn % nx, j = (kn - i) / nx;
+    pkt.push([G.X[i], G.Y[j]]);
+    if (!G.knoten.has(kn)) G.knoten.set(kn, new Set());
+    G.knoten.get(kn).add(marken[0]).add(marken[1]);
+    const v = vor[s];
+    if (v >= 0) {
+      const kv = v >> 2, iv = kv % nx, jv = (kv - iv) / nx;
+      const st = (iv === i ? "v" : "h") + Math.min(i, iv) + ":" + Math.min(j, jv);
+      if (!G.belegt.has(st)) G.belegt.set(st, new Set());
+      G.belegt.get(st).add(marken[0]).add(marken[1]);
+    } else { const a = start[anf[s]]; pkt.push([a.x, a.y]); }
+    s = v;
+  }
+  pkt.reverse();
+  return pkt;
+}
+// Punktfolge -> Pfad mit runden Ecken (gerade Stuecke zusammengefasst)
+function pfad(pkt) {
+  const p = [];
+  for (const q of pkt) {
+    const n = p.length;
+    if (n && Math.abs(p[n - 1][0] - q[0]) < 0.3 && Math.abs(p[n - 1][1] - q[1]) < 0.3) continue;
+    if (n >= 2 && ((Math.abs(p[n - 2][0] - p[n - 1][0]) < 0.3 && Math.abs(p[n - 1][0] - q[0]) < 0.3) ||
+      (Math.abs(p[n - 2][1] - p[n - 1][1]) < 0.3 && Math.abs(p[n - 1][1] - q[1]) < 0.3))) p[n - 1] = q;
+    else p.push(q);
+  }
+  if (p.length < 2) return "";
+  let d = "M" + r1(p[0][0]) + " " + r1(p[0][1]);
+  for (let i = 1; i < p.length - 1; i++) {
+    const a = p[i - 1], b = p[i], c = p[i + 1];
+    const la = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]), lc = Math.abs(c[0] - b[0]) + Math.abs(c[1] - b[1]);
+    const r = Math.min(9, la / 2, lc / 2);
+    const ax = b[0] + Math.sign(a[0] - b[0]) * r, ay = b[1] + Math.sign(a[1] - b[1]) * r;
+    const cx = b[0] + Math.sign(c[0] - b[0]) * r, cy = b[1] + Math.sign(c[1] - b[1]) * r;
+    d += " L" + r1(ax) + " " + r1(ay) + " Q" + r1(b[0]) + " " + r1(b[1]) + " " + r1(cx) + " " + r1(cy);
+  }
+  const e = p[p.length - 1];
+  return d + " L" + r1(e[0]) + " " + r1(e[1]);
+}
+
+class EnergiesteuerungAnlagenbild extends HTMLElement {
+  constructor() {
+    super();
+    this._hass = null;
+    this._anzeige = null;
+    this._narrow = false;
+    this._art = null;            // 'quer' | 'hoch'
+    this._modell = null;         // geprueftes Anzeige-Modell
+    this._ansichten = new Map(); // id -> Ansicht (Kachel, Marke, Hausverbrauch)
+    this._eidZu = new Map();     // entity_id -> Set(Ansicht-id)
+    this._letzte = new Map();    // entity_id -> letztes Zustandsobjekt (Referenz)
+    this._kanten = [];
+    this._dlg = null;
+    this._uhr = null;
+    this._sichtbar = true;
+    this._ro = null;
+    this._io = null;
+    this._sichtHandler = () => this._sicher(() => this._ruhe());
+    this._rafId = 0;
+    this._kurveNr = 0;
+    this._anordnung = null;      // gespeicherte Anordnung (ANORDNUNG_V1, geprueft) oder null = Raster
+    this._anordnungGrund = "";
+    this._entwurf = null;        // im Bearbeiten-Modus: die Anordnung, die "Speichern" schicken wuerde
+    this._bearbeiten = false;
+    this._zug = null;            // laufendes Ziehen
+    this._werkzeug = null;
+    this._werkzeugSig = "";
+    this._breiteAlt = 0;
+    this._satzUhr = 0;
+    this._satz = "";
+    this._speichertGerade = false;
+    this._gruppen = [];          // GRUPPE_V1: die Gruppen der Ausrichtung, die gerade gilt ({x, rid, glieder, art, kante})
+    this._gruppenSig = "";
+    this._detailQ = null;        // DETAIL_V1: {detail, grund, basis, js} von der Rahmen-Seite
+    this._detailP = null;        // Promise der beiden Module (detail.js, dewo_detail.js)
+    this._detailMod = null;
+    this._fns = null;            // window.DEWO_DETAIL[kennung] oder null
+    this._dlgDetail = null;      // DetailAnsicht des offenen Fensters
+    this._detailGrund = "";
+    this._detailT = 0;
+    this.attachShadow({ mode: "open" });
+  }
+
+  // ---- Eigenschaften ----
+  set anzeige(a) { this._sicher(() => { this._anzeige = a; this._bauen(); }); }
+  get anzeige() { return this._anzeige; }
+  set hass(h) { this._sicher(() => { this._hass = h; if (this._modell) { raffAnstoss = false; this._aktualisieren(false); if (raffAnstoss) { raffAnstoss = false; this._raffenPruefen(); this._planeWege(); } this._werkzeugZeichnen(); this._detailTakt(); } }); }
+  // DETAIL_V1: Standort-Daten der Fenster; vor dem Modell gesetzt (die Zusatzkacheln entstehen beim Bauen)
+  set detailQuelle(q) {
+    this._sicher(() => {
+      const d = q && q.detail && typeof q.detail === "object" && q.detail.fenster && typeof q.detail.fenster === "object" ? q.detail : null;
+      this._detailQ = d ? { detail: d, basis: String(q.basis || "/energiesteuerung_static"), js: q.js ? String(q.js) : null } : null;
+      this._detailGrund = !d && q && q.grund ? String(q.grund) : "";   // kaputte detail.json: Bild wie V4 und eine Zeile
+      this._detailP = null;
+      this._altFn = null;   // ALTTEXT_V1: neu geladen mit den neuen Standort-Daten (ohne bild keins)
+      if (this._detailQ) this._detailLaden();
+      if (this._modell) this._bauen();
+    });
+  }
+  // ANORDNUNG_V1: von der Rahmen-Seite (energiesteuerung/anzeige, Feld anordnung); null oder kaputt = Raster
+  set anordnung(a) {
+    this._sicher(() => {
+      const g = a === null || a === undefined ? "" : anordnungPruefen(a);
+      this._anordnung = a && !g ? a : null;
+      this._anordnungGrund = g;
+      if (this._modell && !this._bearbeiten) this._anordnungAnwenden();
+    });
+  }
+  get anordnung() { return this._anordnung; }
+  // Grund vom Gesicht, wenn die gespeicherte Datei unbrauchbar ist (sie kommt dann als null); vor dem Modell gesetzt, im Bild als Zeile
+  set anordnungGrund(g) { this._sicher(() => { if (g) this._anordnungGrund = String(g); }); }
+  get hass() { return this._hass; }
+  set narrow(n) { this._sicher(() => { this._narrow = !!n; if (this._modell && this._art === null) this._ausrichten(this._narrow ? "hoch" : "quer"); }); }
+  get narrow() { return this._narrow; }
+
+  connectedCallback() {
+    this._sicher(() => {
+      if (!this._uhr) this._uhr = window.setInterval(() => this._sicher(() => this._uhrTick()), UHR_MS);
+      if (!this._ro && typeof ResizeObserver !== "undefined") {
+        this._ro = new ResizeObserver((e) => this._sicher(() => this._groesse(e)));
+        this._ro.observe(this);
+      }
+      if (!this._io && typeof IntersectionObserver !== "undefined") {
+        this._io = new IntersectionObserver((e) => this._sicher(() => {
+          const x = e[e.length - 1];
+          this._sichtbar = !!(x && x.isIntersecting);
+          this._ruhe();
+        }));
+        this._io.observe(this);
+      }
+      document.addEventListener("visibilitychange", this._sichtHandler);
+      this._ruhe();
+    });
+  }
+  disconnectedCallback() {
+    this._sicher(() => {
+      if (this._uhr) window.clearInterval(this._uhr);
+      this._uhr = null;
+      if (this._ro) this._ro.disconnect();
+      this._ro = null;
+      if (this._io) this._io.disconnect();
+      this._io = null;
+      document.removeEventListener("visibilitychange", this._sichtHandler);
+      this._dialogZu();   // ein offenes Fenster geht mit dem Element (sonst steht es nach dem Wieder-Einhaengen als Block im Bild)
+      if (this._satzUhr) window.clearTimeout(this._satzUhr);
+      this._satzUhr = 0;
+      if (this._rafId) cancelAnimationFrame(this._rafId);
+      this._rafId = 0;
+      if (this._altUhr) window.clearTimeout(this._altUhr);
+      this._altUhr = 0;
+      if (this._altRaf) cancelAnimationFrame(this._altRaf);
+      this._altRaf = 0;
+    });
+  }
+
+  // ---- Fehlerkanal: nie in den Rahmen werfen ----
+  _sicher(f) {
+    try { return f(); } catch (e) {
+      try {
+        const z = this.shadowRoot && this.shadowRoot.querySelector(".fehler");
+        const t = "Anlagenbild: Fehler beim Zeichnen \u2013 " + (e && e.message ? e.message : String(e));
+        if (z) setzeText(z, t); else this._zeile(t);
+        if (window.console) console.warn(VERSION, e);
+      } catch (e2) { /* nichts mehr zu tun */ }
+      return undefined;
+    }
+  }
+  _zeile(t) {
+    const root = this.shadowRoot;
+    const s = el("style", null, STIL);
+    const z = el("div", "fehler", t);
+    z.setAttribute("data-rolle", "fehler");
+    root.replaceChildren(s, z);
+  }
+  _ruhe() {
+    const ruhe = !this._sichtbar || document.hidden;
+    if (this.classList.contains("ruhe") !== ruhe) this.classList.toggle("ruhe", ruhe);
+  }
+
+  // ---- Modell pruefen ----
+  _pruefen(a) {
+    if (!a || typeof a !== "object" || Array.isArray(a)) return "kein Objekt";
+    if (a.version !== "ANZEIGE_V1") return "Version " + (a.version === undefined ? "fehlt" : String(a.version)) + " statt ANZEIGE_V1";
+    if (!Array.isArray(a.dinge)) return "Liste der Dinge fehlt";
+    if (a.kanten !== undefined && !Array.isArray(a.kanten)) return "Kanten sind keine Liste";
+    return "";
+  }
+
+  // ---- einmal bauen ----
+  _bauen() {
+    const root = this.shadowRoot;
+    this._ansichten = new Map();
+    this._eidZu = new Map();
+    this._letzte = new Map();
+    this._kanten = [];
+    this._gruppen = [];
+    this._gruppenSig = "";
+    this._art = null;
+    this._modell = null;
+    this._bearbeiten = false;
+    this._entwurf = null;
+    this._zug = null;
+    this._werkzeugSig = "";
+    this._satz = "";
+    this._breiteAlt = 0;
+    this._dialogZu();
+    const grund = this._pruefen(this._anzeige);
+    if (grund) { this._zeile("Anlagenbild: Anzeige-Modell unbrauchbar (" + grund + ")."); return; }
+    const a = this._anzeige;
+    // Ableitungen des Standorts, die eine Kachel als Rolle bekommt (nur wenn das Ding die Rolle nicht selbst hat)
+    const dazu = {};
+    const abl = a.ableitungen && typeof a.ableitungen === "object" && !Array.isArray(a.ableitungen) ? a.ableitungen : {};
+    for (const key of Object.keys(ABLEITUNG_ZU)) {
+      const r = abl[key];
+      if (r && typeof r === "object" && this._ids(r).length) (dazu[ABLEITUNG_ZU[key][0]] = dazu[ABLEITUNG_ZU[key][0]] || {})[ABLEITUNG_ZU[key][1]] = r;
+    }
+    const dinge = a.dinge.filter((d) => d && typeof d === "object" && typeof d.id === "string" && d.rollen && typeof d.rollen === "object")
+      .map((d, i) => {
+        const mehr = d.platz && dazu[d.platz] ? dazu[d.platz] : null;
+        return Object.assign({}, d, { _folge: i, rollen: mehr ? Object.assign({}, mehr, d.rollen) : d.rollen });
+      }).concat(this._zusatzDinge(a.dinge.length));
+    const ansichten = [];
+    const geraete = [];
+    for (const d of dinge) {
+      const felder = Object.keys(d.rollen).filter((f) => this._ids(d.rollen[f]).length);
+      if (!felder.length && !d._zusatz) continue;   // ohne Rolle: erscheint nicht (eine Zusatzkachel ohne Hauptwert schon: sie oeffnet ihr Fenster)
+      if (d.klasse === "verbraucher") { if (d.rollen.w && this._ids(d.rollen.w).length) geraete.push(d); continue; }
+      const bereich = bereichFuer(d);
+      ansichten.push({ id: d.id, art: bereich === "kopf" ? "chip" : "kachel", ding: d, bereich: bereich,
+        rang: rangFuer(d.platz), folge: d._folge, def: this._def(d) });
+    }
+    const hausRolle = dazu["#haus"] || null;
+    if (geraete.length || hausRolle) {
+      const ding = { id: "#haus", platz: "#haus", klasse: "verbraucher", seite: "strom", rollen: hausRolle || {} };
+      ansichten.push({ id: "#haus", art: "haus", ding: ding, geraete: geraete, bereich: "strom", rang: rangFuer("#haus"), folge: -1,
+        def: { name: hausRolle ? "Verbrauch" : "Ger\u00e4te", hf: "w", streifen: "#1c7ed6", bild: "haus", zf: "#1c7ed6", kurve: hausRolle ? ["w"] : [] } });
+    }
+    // Kanten: Enden aufloesen ('hausnetz' -> Schiene, Verbraucher -> Hausverbrauch; ohne Ansicht -> keine Kante)
+    const hat = new Map(ansichten.map((x) => [x.id, x]));
+    const istGeraet = new Set(geraete.map((d) => d.id));
+    let netzNoetig = false;
+    const gk = { von: "hausnetz", nach: "#haus", seite: "strom", geraete: [] };
+    for (const k of (a.kanten || [])) {
+      if (!k || typeof k !== "object") continue;
+      const ende = (x) => (x === "hausnetz" ? "hausnetz" : istGeraet.has(x) ? "#haus" : hat.has(x) ? x : null);
+      const von = ende(k.von), nach = ende(k.nach);
+      if (!von || !nach || von === nach) continue;
+      if (nach === "#haus" || von === "#haus") { gk.geraete.push(von === "#haus" ? k.von : k.nach); netzNoetig = true; continue; }
+      if (von === "hausnetz" || nach === "hausnetz") netzNoetig = true;
+      this._kanten.push({ von: von, nach: nach, seite: k.seite === "waerme" ? "waerme" : "strom", feld: typeof k.feld === "string" ? k.feld : null,
+        beide: !!k.beide_richtungen, rohVon: k.von, rohNach: k.nach });
+    }
+    if (hat.has("#haus") && (gk.geraete.length || (hausRolle && netzNoetig))) { this._kanten.push(Object.assign(gk, { feld: "w", beide: false })); netzNoetig = true; }
+    // GRUPPE_V1: wer an einer Strom-Kante in beide Richtungen haengt (Netzanschluss), legt sich als Quelle mit keiner Erzeugung zusammen
+    const zwei = new Set();
+    for (const k of this._kanten) if (k.beide && k.seite === "strom") { zwei.add(k.von); zwei.add(k.nach); }
+    for (const x of ansichten) x.zweiwege = zwei.has(x.id);
+    this._modell = { ansichten: ansichten, netz: netzNoetig, tab: tabelle(ansichten) };
+
+    // DOM
+    const stil = el("style", null, STIL);
+    const bild = el("div", "bild");
+    const fehler = el("div", "fehler");
+    fehler.setAttribute("data-rolle", "fehler");
+    const svg = svgEl("svg", { "class": "fluesse", "aria-hidden": "true" });
+    bild.appendChild(svg);
+    bild.appendChild(fehler);
+    const kopf = el("div", "kopf"), strom = el("div", "strom"), waerme = el("div", "waerme");
+    kopf.setAttribute("data-bereich", "kopf");
+    strom.setAttribute("data-bereich", "strom");
+    const orte = { kopf: kopf, strom: strom };
+    const spalten = {};
+    for (const b of ["quellen", "speicher", "mitte", "gebaeude"]) {
+      const sp = el("div", "sp " + b);
+      sp.setAttribute("data-bereich", b);
+      spalten[b] = sp;
+      orte[b] = sp;
+    }
+    if (netzNoetig) {
+      const l = el("div", "schiene");
+      l.setAttribute("data-rolle", "hausnetz");
+      l.appendChild(el("span", null, "Hausnetz"));
+      this._ziehbar("hausnetz", l);
+      strom.appendChild(l);
+      this._leiste = l;
+    } else this._leiste = null;
+    const sortiert = ansichten.slice().sort((x, y) => x.rang - y.rang || x.folge - y.folge);
+    for (const x of sortiert) {
+      const knoten = x.art === "chip" ? this._chipBauen(x) : x.art === "haus" ? this._hausBauen(x) : x.def.form === "tank" ? this._tankBauen(x) : this._kachelBauen(x);
+      x.knoten = knoten;
+      orte[x.bereich].appendChild(knoten);
+    }
+    const da = ["quellen", "speicher", "mitte", "gebaeude"].filter((b) => spalten[b].childNodes.length);
+    for (const b of da) waerme.appendChild(spalten[b]);
+    const breiten = { quellen: "minmax(150px, 215px)", speicher: "minmax(170px, 230px)", mitte: "minmax(150px, 205px)", gebaeude: "minmax(150px, 235px)" };
+    waerme.style.setProperty("--es-spalten", da.map((b) => breiten[b]).join(" "));
+    const nStrom = sortiert.filter((x) => x.bereich === "strom").length;
+    strom.style.setProperty("--es-n", String(Math.max(1, nStrom)));
+    strom.style.setProperty("--es-reihen", String(Math.max(1, nStrom)));   // HOCH_RASTER_V1: je Strom-Stueck eine Reihe
+    if (kopf.childNodes.length) bild.appendChild(kopf);
+    if (strom.childNodes.length) bild.appendChild(strom);
+    if (da.length) bild.appendChild(waerme);
+    // Fluss-Pfade
+    for (const k of this._kanten) {
+      const rohr = svgEl("path", { "class": "rohr" });
+      const fl = svgEl("path", { "class": "fluss aus", "data-kante": k.von + ">" + k.nach });
+      svg.appendChild(rohr);
+      svg.appendChild(fl);
+      k.rohr = rohr;
+      k.fluss = fl;
+      k.cls = "fluss aus";
+    }
+    // Schiene: das Rohr und die Abschnitte dazwischen liegen im SVG (die Abschnitte entstehen mit den Wegen)
+    this._schRohr = null;
+    this._schGruppe = null;
+    this._schSeg = [];
+    this._schKnoten = [];
+    if (this._leiste) {
+      this._schRohr = svgEl("path", { "class": "rohr sch" });
+      this._schGruppe = svgEl("g", { "data-rolle": "schiene-fluss" });
+      svg.insertBefore(this._schRohr, svg.firstChild);
+      svg.appendChild(this._schGruppe);
+    }
+    this._svg = svg;
+    this._bild = bild;
+    this._werkzeug = el("div", "werkzeug");
+    this._werkzeug.setAttribute("data-rolle", "werkzeug");
+    this._altKopf = el("div", "alt-kopf");
+    this._altKopf.setAttribute("data-rolle", "alt-kopf");
+    this._altKpi = el("div", "alt-kpi");
+    this._altKpi.setAttribute("data-rolle", "alt-kpi");
+    this._altSig = {};
+    this._altT = 0;
+    const oben = el("div", "oben");   // KOMPAKT_V1: Statuszeile, Wetter und Anordnen in einer Zeile
+    oben.append(this._altKopf, this._werkzeug);
+    bild.appendChild(this._altKpi);   // KPI_STUECK_V1: die KPI-Kacheln sind Stuecke des Bildes
+    root.replaceChildren(stil, oben, bild);
+    // verfolgte Entities
+    for (const x of ansichten) {
+      const ds = x.art === "haus" ? [x.ding].concat(x.geraete) : [x.ding];
+      for (const d of ds) for (const f of Object.keys(d.rollen)) for (const id of this._ids(d.rollen[f])) {
+        if (!this._eidZu.has(id)) this._eidZu.set(id, new Set());
+        this._eidZu.get(id).add(x.id);
+      }
+    }
+    this._querAb = Math.max(HOCH_UNTER_PX, nStrom * QUER_JE_STROM_PX);
+    const b = this.getBoundingClientRect ? this.getBoundingClientRect().width : 0;
+    this._ausrichten(b > 0 ? (b < this._querAb ? "hoch" : "quer") : (this._narrow ? "hoch" : "quer"));
+    this._aktualisieren(true);
+    this._werkzeugZeichnen();
+    if (this._anordnungGrund) setzeText(fehler, "Gespeicherte Anordnung nicht verwendet: " + this._anordnungGrund + " \u2013 das Bild steht im Standard.");
+    else if (this._detailGrund) setzeText(fehler, "Fenster-Daten nicht verwendet: " + this._detailGrund + " \u2013 die Fenster zeigen nur die Werte.");
+  }
+
+  _ids(r) {
+    if (!r || typeof r !== "object") return [];
+    if (Array.isArray(r.entity_ids)) return r.entity_ids.filter((x) => typeof x === "string" && x);
+    return typeof r.entity_id === "string" && r.entity_id ? [r.entity_id] : [];
+  }
+
+  // Kachel-Definition: fester Platz oder allgemeine Regel (erste Rolle nach Vorrang)
+  _def(d) {
+    if (d._zusatz) return { kurz: d.name, name: d.name, hf: "haupt", haupt: "haupt", streifen: "#4dabf7", kurve: [],
+      bild: typeof d._zusatz.bild === "string" && Object.prototype.hasOwnProperty.call(SINNBILD, d._zusatz.bild) ? d._zusatz.bild : "",   // ZUSATZ_BILD_V1
+      pegel: !!(d.rollen.pegel),   // ZUSATZ_PEGEL_V1: Balken fuer einen Fuellstand in % (0..100)
+      zahl: (v) => this._zusatzZahl(d, v), wort: () => "", unter: [] };
+    const k = KACHEL[d.platz];
+    const hat = (f) => !!(d.rollen[f] && this._ids(d.rollen[f]).length);
+    if (k) {
+      const hf = hat(k.haupt) ? k.haupt : (k.ersatz && hat(k.ersatz) ? k.ersatz : k.haupt);
+      return Object.assign({}, k, { hf: hf, name: k.kurz, was: typeof k.was === "function" ? k.was(hf) : k.was });
+    }
+    const felder = Object.keys(d.rollen).filter(hat);
+    const hf = HAUPT_VORRANG.find(hat) || felder[0];
+    return { kurz: d.name || d.text || d.id, name: d.name || d.text || d.id, hf: hf, haupt: hf, streifen: "#b9c2cc", kurve: ["#haupt"],
+      zahl: (v) => fEinheit(v.w(hf)), wort: () => "", unter: [] };
+  }
+
+  // ---- Werte lesen ----
+  _wert(d, feld) {
+    const r = d.rollen[feld];
+    const ids = this._ids(r);
+    const states = (this._hass && this._hass.states) || {};
+    const leer = { st: "fehlt", n: NaN, s: null, lc: null, eid: ids[0] || null, einheit: (r && r.einheit) || "" };
+    if (!ids.length) return leer;
+    const teile = ids.map((id) => {
+      const o = states[id];
+      if (!o || typeof o !== "object") return { st: "fehlt", id: id };
+      const s = o.state === undefined || o.state === null ? "" : String(o.state);
+      const st = s === "unavailable" ? "unavailable" : (s === "unknown" || s === "") ? "unknown" : "ok";
+      const n = s.trim() === "" ? NaN : Number(s);
+      const at = o.attributes || {};
+      return { st: st, id: id, s: s, n: n, lc: o.last_changed || o.last_updated || null, einheit: at.unit_of_measurement || "", name: at.friendly_name || id };
+    });
+    const einheit = (r && r.einheit) || teile[0].einheit || "";
+    let lc = null;
+    for (const t of teile) if (t.lc && (!lc || Date.parse(t.lc) > Date.parse(lc))) lc = t.lc;
+    if (!Array.isArray(r.entity_ids)) {
+      const t = teile[0];
+      return { st: t.st, n: t.st === "ok" ? t.n : NaN, s: t.st === "ok" ? t.s : null, lc: t.lc || null, eid: t.id, einheit: einheit, teile: teile };
+    }
+    // Liste: summieren; ein fehlendes Glied macht die Summe 'nicht verfuegbar' (nie eine halbe Summe)
+    const schlecht = teile.find((t) => t.st !== "ok");
+    if (schlecht) return { st: schlecht.st, n: NaN, s: null, lc: lc, eid: ids[0], einheit: einheit, teile: teile };
+    const einh = new Set(teile.map((t) => t.einheit));
+    if (teile.some((t) => !isFinite(t.n)) || einh.size > 1) return { st: "uneinheitlich", n: NaN, s: null, lc: lc, eid: ids[0], einheit: einheit, teile: teile };
+    const betrag = feld === "el_phasen_w";
+    const n = teile.reduce((a, t) => a + (betrag ? Math.abs(t.n) : t.n), 0);
+    return { st: "ok", n: n, s: String(n), lc: lc, eid: ids[0], einheit: einheit, teile: teile, summe: true };
+  }
+  _v(d, def) {
+    const self = this;
+    const cache = {};
+    const w = (f) => (cache[f] || (cache[f] = (d.rollen[f] ? self._wert(d, f) : { st: "fehlt", n: NaN, s: null, lc: null, eid: null, einheit: "", nichtDa: true })));
+    return {
+      hf: def ? def.hf : null,
+      hat: (f) => !!(d.rollen[f] && self._ids(d.rollen[f]).length),
+      w: w,
+      st: (f) => w(f).st,
+      n: (f) => { const x = w(f); return x.st === "ok" ? x.n : NaN; },
+      s: (f) => { const x = w(f); return x.st === "ok" ? x.s : null; },
+      t: (f, fmt, label) => {
+        if (!(d.rollen[f] && self._ids(d.rollen[f]).length)) return null;
+        const x = w(f);
+        if (x.st !== "ok") return (label ? label + " " : "") + (WORT[x.st] || x.st);
+        return fmt(x);
+      },
+    };
+  }
+
+  // ---- Bauen der Ansichten ----
+  _sinnbild(name) {
+    const teile = SINNBILD[name];
+    if (!teile) return null;
+    const s = svgEl("svg", { "class": "k-bild kasten", viewBox: "0 0 24 24", "aria-hidden": "true" });   // SINNBILD_KASTEN_V1: jedes Sinnbild im Kasten
+    for (const d of teile) s.appendChild(svgEl("path", { d: d }));
+    return s;
+  }
+  _antippbar(k, x) {
+    k.setAttribute("data-ding", x.id);
+    k.setAttribute("role", "button");
+    k.setAttribute("tabindex", "0");
+    k.addEventListener("click", () => this._sicher(() => { if (!this._bearbeiten) this._dialog(x); }));
+    k.addEventListener("keydown", (ev) => this._sicher(() => {
+      if (!this._bearbeiten && ev.target === k && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); this._dialog(x); }
+    }));
+    this._ziehbar(x.id, k);
+  }
+  _kachelBauen(x) {
+    const klein = x.def.form === "klein";
+    const k = el("div", "kachel" + (klein ? " klein" : ""));
+    const streifen = el("div", "streifen");
+    if (x.def.streifen && x.def.streifen !== "temp") k.style.setProperty("--es-streifen", x.def.streifen);
+    if (x.def.zf) k.style.setProperty("--es-zf", x.def.zf);
+    const kopf = el("div", "k-kopf");
+    kopf.appendChild(el("span", "k-name", x.def.name));
+    const sb = this._sinnbild(x.def.bild);
+    if (sb) kopf.appendChild(sb);
+    const zahl = el("div", "k-zahl");
+    const z = el("span", "z", "\u2013");
+    zahl.appendChild(z);
+    if (x.def.was) zahl.appendChild(el("span", "was", x.def.was));
+    const wort = el("div", "k-wort", "\u00a0");
+    let pegel = null;
+    if (x.def.pegel) { pegel = el("div", "k-pegel"); pegel.setAttribute("data-rolle", "pegel"); pegel.appendChild(el("i")); }   // ZUSATZ_PEGEL_V1
+    const unter = klein ? [] : [el("div", "k-unter", "\u00a0"), el("div", "k-unter", "\u00a0"), el("div", "k-unter", "\u00a0")];
+    const alter = el("div", "k-alter", "\u00a0");
+    k.appendChild(streifen);
+    k.appendChild(kopf);
+    k.appendChild(zahl);
+    if (pegel) k.appendChild(pegel);
+    k.appendChild(wort);
+    for (const u of unter) k.appendChild(u);
+    const alt = el("div", "k-alt");
+    alt.setAttribute("data-rolle", "alt");
+    k.appendChild(alt);
+    k.appendChild(alter);
+    x.el = { streifen: streifen, z: z, wort: wort, unter: unter, alter: alter, alt: alt, pegel: pegel };
+    x.tonAlt = "";
+    this._antippbar(k, x);
+    return k;
+  }
+  // WW_OBEN_V1: die Fuehler, die der Standort hat; ein Ersatz-Fuehler (dritter Eintrag = das Feld, fuer das er steht) nur, wenn es fehlt
+  _fuehlerPaare(x) {
+    if (!x || !x.ding) return [];
+    const hat = (f) => !!(x.ding.rollen[f] && this._ids(x.ding.rollen[f]).length);
+    return (x.def.fuehler || []).filter((p) => hat(p[0]) && !(p[2] && hat(p[2])));
+  }
+  // Speicherbild: oben der Temperaturverlauf mit den Fuehlern, unten Zahl + Wort + Alter
+  _tankBauen(x) {
+    const k = el("div", "kachel tank");
+    k.appendChild(el("div", "t-kopf", x.def.name));
+    const koerper = el("div", "t-koerper");
+    const fuehler = [];
+    for (const paar of this._fuehlerPaare(x)) {   // WW_OBEN_V1
+      const p = el("div", "t-fuehler");
+      p.setAttribute("data-fuehler", paar[0]);
+      const w = el("span", "f-w", "\u2013");
+      p.appendChild(w);
+      p.appendChild(el("span", "f-n", paar[1]));
+      koerper.appendChild(p);
+      fuehler.push({ feld: paar[0], w: w });
+    }
+    const fuss = el("div", "t-fuss");
+    const zahl = el("div", "k-zahl");
+    const z = el("span", "z", "\u2013");
+    zahl.appendChild(z);
+    if (x.def.was) zahl.appendChild(el("span", "was", x.def.was));
+    const wort = el("div", "k-wort", "\u00a0");
+    const alter = el("div", "k-alter", "\u00a0");
+    fuss.appendChild(zahl);
+    fuss.appendChild(wort);
+    const alt = el("div", "k-alt");
+    alt.setAttribute("data-rolle", "alt");
+    fuss.appendChild(alt);
+    fuss.appendChild(alter);
+    k.appendChild(koerper);
+    k.appendChild(fuss);
+    x.el = { z: z, wort: wort, unter: [], alter: alter, koerper: koerper, fuehler: fuehler, alt: alt };
+    x.tonAlt = "";
+    x.verlaufAlt = "";
+    this._antippbar(k, x);
+    return k;
+  }
+  _chipBauen(x) {
+    const c = el("div", "chip");
+    const n = el("span", "c-name", x.def.name);
+    const w = el("span", "c-wert", "\u2013");
+    const a = el("span", "c-alter", "\u00a0");
+    c.appendChild(n);
+    c.appendChild(w);
+    c.appendChild(a);
+    const alt = el("div", "k-alt");
+    alt.setAttribute("data-rolle", "alt");
+    c.appendChild(alt);
+    x.el = { z: w, alter: a, alt: alt };
+    this._antippbar(c, x);
+    return c;
+  }
+  // Hausverbrauch: Zahl aus der Ableitung des Standorts, darunter die gemessenen Geraete, die gerade laufen
+  _hausBauen(x) {
+    const k = el("div", "kachel haus");
+    k.style.setProperty("--es-streifen", x.def.streifen);
+    k.style.setProperty("--es-zf", x.def.zf);
+    const kopf = el("div", "k-kopf");
+    kopf.appendChild(el("span", "k-name", x.def.name));
+    const sb = this._sinnbild(x.def.bild);
+    if (sb) kopf.appendChild(sb);
+    const zahl = el("div", "k-zahl");
+    const z = el("span", "z", "\u2013");
+    zahl.appendChild(z);
+    const was = el("span", "was", "");
+    zahl.appendChild(was);
+    const wort = el("div", "k-wort", "\u00a0");
+    const zeilen = [];
+    for (let i = 0; i < 3; i++) {
+      const g = el("div", "g-zeile");
+      const n = el("span", "g-name", "\u00a0"), w = el("span", "g-wert", "");
+      g.appendChild(n);
+      g.appendChild(w);
+      zeilen.push({ g: g, n: n, w: w });
+    }
+    const alter = el("div", "k-alter", "\u00a0");
+    k.appendChild(el("div", "streifen"));
+    k.appendChild(kopf);
+    k.appendChild(zahl);
+    k.appendChild(wort);
+    for (const g of zeilen) k.appendChild(g.g);
+    const alt = el("div", "k-alt");
+    alt.setAttribute("data-rolle", "alt");
+    k.appendChild(alt);
+    k.appendChild(alter);
+    x.el = { z: z, was: was, wort: wort, zeilen: zeilen, alter: alter, alt: alt };
+    this._antippbar(k, x);
+    return k;
+  }
+
+  // ---- Ausrichtung (beide lesen dieselbe Tabelle) ----
+  _ausrichten(art) {
+    if (!this._modell || art === this._art) return;
+    this._art = art;
+    this._bild.classList.remove(art === "hoch" ? "quer" : "hoch");   // nur die Ausrichtung tauschen: frei und bearbeiten bleiben (Zweitpruefer e2212a)
+    this._bild.classList.add(art);
+    const tab = this._modell.tab;
+    for (const x of this._modell.ansichten) {
+      const p = tab[x.id];
+      if (!p || !x.knoten) continue;
+      if (p.bereich !== "strom") continue;
+      if (art === "hoch") {
+        x.knoten.style.gridRow = String(p.folge + 1);   // HOCH_RASTER_V1: eine Spalte rechts der Schiene, wie das alte Handy-Bild
+        x.knoten.style.gridColumn = "2";
+      } else {
+        x.knoten.style.gridRow = "";
+        x.knoten.style.gridColumn = String(p.folge + 1);
+      }
+    }
+    if (this._zug) this._zugLoesen(true);
+    this._anordnungAnwenden();
+    this._werkzeugZeichnen("");
+    if (this._altKopf) this._altTakt(true);   // ALTTEXT_V1: Handy- bzw. Desktop-Texte   // ein Satz meinte die andere Ausrichtung
+  }
+  _groesse(eintraege) {
+    if (!this._modell) return;
+    const e = eintraege[eintraege.length - 1];
+    const b = e && e.contentRect ? e.contentRect.width : 0;
+    const artVor = this._art;
+    if (b > 0) this._ausrichten(b < (this._querAb || HOCH_UNTER_PX) ? "hoch" : "quer");
+    const W = this._bild ? this._bild.clientWidth : 0;
+    if (this._art === artVor && W && W !== this._breiteAlt && this._aktiv()) this._anordnungAnwenden();   // x und Breite gehen mit der Breite
+    this._planeWege();
+  }
+
+  // ---- Anordnung (ANORDNUNG_V1) ----
+  // alles, was sich ziehen laesst: die Ansichten mit Knoten und die Schiene
+  _stuecke() {
+    const out = [];
+    for (const x of this._modell.ansichten) if (x.knoten && !x.inGruppe) out.push({ id: x.id, k: x.knoten });
+    for (const g of this._gruppen) out.push({ id: g.rid, k: g.x.knoten });   // GRUPPE_V1: die Gruppe steht am Rechteck ihres ersten Teils
+    if (this._leiste) out.push({ id: "hausnetz", k: this._leiste });
+    if (this._altKpi) for (const k of this._altKpi.children) if (!k.hidden) out.push({ id: k.getAttribute("data-ding"), k: k });   // KPI_STUECK_V1
+    return out;
+  }
+  // die Rechtecke der Ausrichtung, die gerade gilt (im Bearbeiten-Modus der Entwurf), sonst null = Raster
+  _aktiv() {
+    const q = this._bearbeiten ? this._entwurf : this._anordnung;
+    return q && q[this._art] && q[this._art].kacheln ? q[this._art].kacheln : null;
+  }
+  _anordnungAnwenden() {
+    if (!this._modell || !this._bild || !this._art) return;
+    this._gruppenAnwenden();
+    const K = this._aktiv();
+    const W = this._bild.clientWidth;
+    if (!K || !W) {
+      if (!K) {   // Raster: immer alle Inline-Masse weg (auch wenn frei schon fehlt)
+        this._bild.classList.remove("frei");
+        for (const s of this._stuecke()) for (const p of ["left", "top", "width", "height"]) s.k.style.removeProperty(p);
+        this._bild.style.removeProperty("height");
+      }
+      this._breiteAlt = 0;
+      this._planeWege();
+      return;
+    }
+    if (!this._bild.classList.contains("frei")) this._bild.classList.add("frei");
+    let unten = 0;
+    const fehlen = [];
+    for (const s of this._stuecke()) {
+      const r = K[s.id];
+      if (!r) { fehlen.push(s); continue; }
+      this._rechteck(s.k, Math.round(r[0] * W), r[1], Math.round(r[2] * W), r[3]);
+      unten = Math.max(unten, r[1] + r[3]);
+    }
+    // neue Dinge (nicht in der Anordnung): unten nebeneinander
+    let x = 0, zeile = unten + 24, zh = 0;
+    const bw = Math.round(W * (this._art === "hoch" ? 0.48 : 0.18));
+    for (const s of fehlen) {
+      const h = s.id === "hausnetz" ? 12 : 148;
+      if (x > 0 && x + bw > W) { x = 0; zeile += zh + 16; zh = 0; }
+      this._rechteck(s.k, x, zeile, bw, h);
+      x += bw + 16;
+      zh = Math.max(zh, h);
+      unten = Math.max(unten, zeile + h);
+    }
+    this._bild.style.height = Math.ceil(unten + 16) + "px";
+    // KOMPAKT_V1 (vorher ALTTEXT_V1 _altWachsen); BEARBEITEN_GERAFFT_V1: im Anordnen ebenso (beim Start, nach Breiten- oder Ausrichtungswechsel,
+    // bei neuen Zeilen) -- der Entwurf ist dann das Gezeigte; nie waehrend eines Zugs (Zweitpruefer e2712e)
+    if (!this._bearbeiten) this._raffen();
+    else if (!this._zug && this._raffen(true) && this._entwurf && this._entwurf[this._art]) {
+      this._zusammenruecken();   // ZUSAMMENRUECKEN_V1: schon beim Start dicht, nicht erst beim ersten Griff (Zweitpruefer e2712e)
+      this._entwurf[this._art] = this._entwurfMessen();
+    }
+    this._breiteAlt = W;
+    this._planeWege();
+  }
+  // ---- GRUPPE_V1 ----
+  // Art des Katalogs, unter der sich eine Kachel mit anderen zusammenlegen laesst ("" = gar nicht)
+  _gruppenArt(x) {
+    if (!x || x.art !== "kachel" || x.def.form || !x.ding || !GRUPPE_ART[x.ding.art]) return "";
+    if (x.ding.art === "quelle" && x.zweiwege) return "";   // Bezug und Einspeisung summieren sich nicht mit einer Erzeugung
+    return x.ding.art;
+  }
+  _gruppenListe() {
+    const q = this._bearbeiten ? this._entwurf : this._anordnung;
+    const f = q && q[this._art];
+    return f && f.kacheln && Array.isArray(f.gruppen) ? f.gruppen : [];
+  }
+  // die Gruppen der Ausrichtung, die gerade gilt, aufbauen (nur wenn sie sich geaendert haben); die Teile stehen solange verborgen
+  _gruppenAnwenden() {
+    const soll = [];
+    const vergeben = new Set();
+    for (const liste of this._gruppenListe()) {
+      const gl = [];
+      for (const id of liste) { const x = this._ansicht(id); if (x && !vergeben.has(id) && this._gruppenArt(x) && gl.indexOf(x) < 0) gl.push(x); }
+      const art = gl.length ? this._gruppenArt(gl[0]) : "";
+      const passt = gl.filter((x) => this._gruppenArt(x) === art);
+      if (passt.length < 2) continue;   // eine Gruppe mit einem Ding ist keine
+      for (const x of passt) vergeben.add(x.id);
+      soll.push(passt);
+    }
+    const sig = soll.map((g) => g.map((x) => x.id).join(",")).join("|");
+    if (sig === this._gruppenSig) return;
+    for (const g of this._gruppen) {
+      g.x.knoten.remove();
+      if (g.kante) { g.kante.rohr.remove(); g.kante.fluss.remove(); }
+      if (this._dlgStand && this._dlgStand.x === g.x) this._dialogZu();
+    }
+    this._kanten = this._kanten.filter((k) => !k.gruppe);
+    for (const k of this._kanten) if (k.inGruppe) { k.inGruppe = false; k.fluss.removeAttribute("data-in-gruppe"); }
+    for (const x of this._modell.ansichten) if (x.inGruppe) { x.inGruppe = null; x.knoten.style.removeProperty("display"); }
+    this._gruppen = soll.map((gl) => this._gruppeBauen(gl));
+    this._gruppenSig = sig;
+    for (const g of this._gruppen) this._zeichneAnsicht(g.x);
+    this._fluesse(null);
+  }
+  _gruppeBauen(gl) {
+    const art = this._gruppenArt(gl[0]);
+    const id = "@" + gl[0].id;
+    const def = { name: gl.map((m) => m.def.name).join(" + "), streifen: gl[0].def.streifen, zf: gl[0].def.zf, bild: gl[0].def.bild, kurve: [] };
+    const x = { id: id, art: "gruppe", gruppenArt: art, glieder: gl, def: def, ding: null };
+    const g = { x: x, rid: gl[0].id, glieder: gl, art: art, kante: null };
+    const k = el("div", "kachel gruppe");
+    if (def.streifen && def.streifen !== "temp") k.style.setProperty("--es-streifen", def.streifen);
+    if (def.zf) k.style.setProperty("--es-zf", def.zf);
+    k.setAttribute("data-gruppe", gl.map((m) => m.id).join(","));
+    const streifen = el("div", "streifen");
+    const kopf = el("div", "k-kopf");
+    kopf.appendChild(el("span", "k-name", def.name));
+    const sb = this._sinnbild(def.bild);
+    if (sb) kopf.appendChild(sb);
+    const zahl = el("div", "k-zahl");
+    const z = el("span", "z", "\u2013"), was = el("span", "was", "");
+    zahl.appendChild(z);
+    zahl.appendChild(was);
+    const wort = el("div", "k-wort", "\u00a0");
+    const unter = [el("div", "k-unter", "\u00a0"), el("div", "k-unter", "\u00a0"), el("div", "k-unter", "\u00a0")];
+    const alter = el("div", "k-alter", "\u00a0");
+    const tr = el("button", "k-trennen", "trennen");
+    tr.type = "button";
+    tr.setAttribute("data-rolle", "gruppe-trennen");
+    tr.addEventListener("pointerdown", (ev) => ev.stopPropagation());   // kein Zug von der Taste aus
+    tr.addEventListener("click", (ev) => this._sicher(() => { ev.stopPropagation(); this._trennen(g); }));
+    k.appendChild(streifen);
+    k.appendChild(kopf);
+    k.appendChild(zahl);
+    k.appendChild(wort);
+    for (const u of unter) k.appendChild(u);
+    k.appendChild(alter);
+    k.appendChild(tr);
+    x.el = { streifen: streifen, z: z, was: was, wort: wort, unter: unter, alter: alter };
+    x.tonAlt = "";
+    x.knoten = k;
+    this._antippbar(k, x);
+    gl[0].knoten.parentNode.insertBefore(k, gl[0].knoten);
+    for (const m of gl) { m.inGruppe = g; m.knoten.style.display = "none"; }
+    // die Stiche der Teile laufen als ein Strang von der Gruppe zur Schiene; jede Kante eines Teils ist solange verborgen
+    const ids = new Set(gl.map((m) => m.id));
+    const teile = [];
+    for (const kt of this._kanten) {
+      if (kt.gruppe || !(ids.has(kt.von) || ids.has(kt.nach))) continue;
+      kt.inGruppe = true;
+      kt.anSchiene = null;
+      kt.fluss.setAttribute("data-in-gruppe", id);
+      if (kt.seite === "strom" && (kt.von === "hausnetz" || kt.nach === "hausnetz")) teile.push(kt);
+    }
+    if (teile.length) {
+      const vor = this._schGruppe && this._schGruppe.parentNode === this._svg ? this._schGruppe : null;
+      const rohr = svgEl("path", { "class": "rohr" }), fl = svgEl("path", { "class": "fluss aus", "data-kante": id + ">hausnetz" });
+      this._svg.insertBefore(rohr, vor);
+      this._svg.insertBefore(fl, vor);
+      g.kante = { von: id, nach: "hausnetz", seite: "strom", feld: null, beide: teile.some((t) => t.beide), gruppe: g, teile: teile,
+        rohr: rohr, fluss: fl, cls: "fluss aus" };
+      this._kanten.push(g.kante);
+    }
+    return g;
+  }
+  // was laesst sich mit diesem Stueck zusammenlegen: {ids, art, rid} oder null (Marke, Speicherbild, Schiene, Netz, Art ohne Summe)
+  _stueckInfo(k) {
+    for (const g of this._gruppen) if (g.x.knoten === k) return { ids: g.glieder.map((m) => m.id), art: g.art, rid: g.rid };
+    for (const x of this._modell.ansichten) if (x.knoten === k && !x.inGruppe) { const a = this._gruppenArt(x); return a ? { ids: [x.id], art: a, rid: x.id } : null; }
+    return null;
+  }
+  // Zeiger mitten auf einem Stueck derselben Art -> dessen Info, sonst null
+  _gruppenZiel(z, cx, cy) {
+    if (!z || !z.info || !isFinite(cx) || !isFinite(cy)) return null;
+    for (const s of this._stuecke()) {
+      if (s.k === z.k) continue;
+      const info = this._stueckInfo(s.k);
+      if (!info || info.art !== z.info.art) continue;
+      const r = s.k.getBoundingClientRect();
+      const ix = r.width * GRUPPE_INNEN, iy = r.height * GRUPPE_INNEN;
+      if (cx > r.left + ix && cx < r.right - ix && cy > r.top + iy && cy < r.bottom - iy) return Object.assign({ k: s.k }, info);
+    }
+    return null;
+  }
+  _zusammenlegen(ziel, quelle) {
+    if (!this._bearbeiten || !ziel || !quelle || ziel.art !== quelle.art) return;
+    const ids = ziel.ids.concat(quelle.ids.filter((i) => ziel.ids.indexOf(i) < 0));
+    const gruppen = this._gruppen.map((g) => g.glieder.map((m) => m.id)).filter((g) => !g.some((i) => ids.indexOf(i) >= 0));
+    gruppen.push(ids);
+    this._entwurf[this._art] = { kacheln: this._messen(), gruppen: gruppen };
+    this._anordnungAnwenden();
+    const g = this._gruppen.find((h) => h.rid === ids[0]);
+    this._entwurfNachziehen(g ? "Zusammengelegt: " + g.x.def.name + " \u2013 \u201etrennen\u201c auf der Kachel l\u00f6st sie wieder" : "");
+  }
+  // eine Gruppe loesen: das erste Teil an ihrem Platz, die anderen darunter; was dort steht, rueckt nach
+  _trennen(g) {
+    if (!this._bearbeiten || this._speichertGerade || this._zug || this._gruppen.indexOf(g) < 0) return;
+    const k = g.x.knoten;
+    const l = parseFloat(k.style.left) || 0, t0 = parseFloat(k.style.top) || 0, w = k.offsetWidth, h = k.offsetHeight;
+    const rest = this._gruppen.filter((x) => x !== g).map((x) => x.glieder.map((m) => m.id));
+    const kacheln = this._messen();
+    this._entwurf[this._art] = rest.length ? { kacheln: kacheln, gruppen: rest } : { kacheln: kacheln };
+    this._anordnungAnwenden();
+    const liste = [];
+    let t = t0;
+    g.glieder.forEach((m, i) => {
+      if (i > 0) t = Math.ceil((t + h + NACHRUECK_PX) / RASTER_PX) * RASTER_PX;
+      m.knoten.style.width = Math.round(w) + "px";
+      m.knoten.style.height = Math.round(h) + "px";
+      liste.push({ k: m.knoten, l: l, t: t, w: w, h: h });
+    });
+    const ok = this._platzieren(liste);
+    this._entwurfNachziehen(ok ? "Getrennt: " + g.x.def.name : "Getrennt \u2013 unten ist kein Platz mehr, die Teile stehen am Ende des Bildes");
+  }
+  // NACHRUECKEN_V1: Stuecke an ihren Ort (im Bild gehalten); was sie beruehrt, rueckt nach unten. Eine Liste zaehlt als ein Block.
+  _platzieren(liste) {
+    const W = this._bild.clientWidth;
+    const neu = new Map();
+    for (const e of liste) {
+      const w = e.w !== undefined ? e.w : e.k.offsetWidth, h = e.h !== undefined ? e.h : e.k.offsetHeight;
+      neu.set(e.k, { l: Math.max(0, Math.min(W - w, e.l)), t: Math.max(0, Math.min(20000 - h, e.t)), w: w, h: h });
+    }
+    const andere = this._stuecke().filter((s) => !neu.has(s.k));
+    const R = andere.map((s) => ({ l: parseFloat(s.k.style.left) || 0, t: parseFloat(s.k.style.top) || 0, w: s.k.offsetWidth, h: s.k.offsetHeight }));
+    const reihen = this._packtAktiv() ? reihenBilden(R, andere.map((s) => s.id === "hausnetz")) : null;   // REIHEN_V1: Reihen ruecken gemeinsam
+    let bl = Infinity, bt = Infinity, br = -Infinity, bb = -Infinity;
+    for (const q of neu.values()) { bl = Math.min(bl, q.l); bt = Math.min(bt, q.t); br = Math.max(br, q.l + q.w); bb = Math.max(bb, q.t + q.h); }
+    R.push({ l: bl, t: bt, w: br - bl, h: bb - bt });
+    if (!nachruecken(R, [R.length - 1], reihen)) return false;
+    for (const [k, q] of neu) { k.style.left = Math.round(q.l) + "px"; k.style.top = Math.round(q.t) + "px"; }
+    andere.forEach((s, i) => { const t = Math.round(R[i].t) + "px"; if (s.k.style.top !== t) s.k.style.top = t; });
+    this._hoeheNachziehen();
+    this._planeWege();
+    return true;
+  }
+  // was "Speichern" fuer die Ausrichtung schickt: die Rechtecke, wie sie stehen, und die Gruppen, die gerade gelten
+  _entwurfMessen() {
+    const k = this._messen();
+    const g = this._gruppen.map((x) => x.glieder.map((m) => m.id));
+    return g.length ? { kacheln: k, gruppen: g } : { kacheln: k };
+  }
+  _rechteck(k, l, t, w, h) {
+    k.style.left = Math.round(l) + "px";
+    k.style.top = Math.round(t) + "px";
+    k.style.width = Math.round(w) + "px";
+    k.style.height = Math.round(h) + "px";
+  }
+  // Rechtecke wie sie gerade stehen (Raster oder frei) -> {id: [x, y, Breite, Hoehe]}
+  _messen() {
+    const b = this._bild.getBoundingClientRect();
+    const W = this._bild.clientWidth || b.width || 1;
+    const alt = this._aktiv() || {};
+    const out = {};
+    for (const s of this._stuecke()) {
+      const r = s.k.getBoundingClientRect();
+      if (!r.width || !r.height) { if (alt[s.id]) out[s.id] = alt[s.id]; continue; }   // gerade unsichtbar: der alte Wert bleibt
+      const x = Math.min(1, Math.max(0, r4((r.left - b.left) / W)));
+      const w = Math.max(0.0001, Math.min(r4(r.width / W), r4(1 - x)));
+      out[s.id] = [x, Math.max(0, Math.round(r.top - b.top)), w, Math.max(4, Math.min(2000, Math.round(r.height)))];
+    }
+    // KPI_STUECK_V1: eine KPI, die (noch) kein Stueck ist (Texte noch nicht da oder gerade leer), behaelt ihren Platz (Zweitpruefer e2712f)
+    for (const id of Object.keys(alt)) if (id.indexOf("#kpi") === 0 && !(id in out)) out[id] = alt[id];
+    return out;
+  }
+  _hoeheNachziehen() {
+    let unten = 0;
+    for (const s of this._stuecke()) unten = Math.max(unten, (parseFloat(s.k.style.top) || 0) + s.k.offsetHeight);
+    this._bild.style.height = Math.ceil(unten + 16) + "px";
+  }
+  // im Bearbeiten-Modus: steht die Ausrichtung im Raster, wird sie erst frei (gemessen wie sie steht)
+  _freiSicher() {
+    if (!this._entwurf[this._art]) { this._entwurf[this._art] = { kacheln: this._messen() }; this._anordnungAnwenden(); }
+  }
+  _istAdmin() {   // QUELLEN_V1
+    const u = this._hass && this._hass.user;
+    return !!(u && u.is_admin);
+  }
+  _darfAnordnen() {
+    const u = this._hass && this._hass.user;
+    return !!(u && u.is_admin && this._hass.callWS);
+  }
+  _werkzeugZeichnen(satz) {
+    const w = this._werkzeug;
+    if (!w || !this._modell) return;
+    if (satz !== undefined) this._satz = satz;
+    const knoepfe = this._bearbeiten ? [["speichern", "Speichern", true], ["automatisch", "Automatisch", false], ["standard", "Standard", false],
+      ["abbrechen", "Abbrechen", false]]
+      : this._darfAnordnen() ? [["anordnen", "Anordnen", false]] : [];
+    const text = this._satz || (this._bearbeiten ? "Kacheln ziehen (oder antippen und Pfeiltasten), Doppelklick = Gr\u00f6\u00dfe an Inhalt \u00b7 " + (this._art === "hoch" ? "Hochformat" : "Querformat") +
+      " \u00b7 gilt nach dem Speichern auf allen Ger\u00e4ten" : "");
+    const sig = text + "|" + knoepfe.map((k) => k[0]).join(",");
+    if (sig === this._werkzeugSig) return;
+    this._werkzeugSig = sig;
+    const kinder = [];
+    if (text) { const s = el("span", "w-satz", text); s.setAttribute("data-rolle", "anordnung-satz"); kinder.push(s); }
+    for (const k of knoepfe) {
+      const b = el("button", k[2] ? "haupt" : null, k[1]);
+      b.type = "button";
+      b.setAttribute("data-rolle", "anordnung-" + k[0]);
+      b.addEventListener("click", () => this._sicher(() => this._knopf(k[0])));
+      kinder.push(b);
+    }
+    w.replaceChildren(...kinder);
+  }
+  _satzKurz(t) {   // ein Satz nach dem Speichern verschwindet von selbst
+    this._werkzeugZeichnen(t);
+    if (this._satzUhr) window.clearTimeout(this._satzUhr);
+    this._satzUhr = window.setTimeout(() => this._sicher(() => { this._satzUhr = 0; if (!this._bearbeiten) this._werkzeugZeichnen(""); }), 8000);
+  }
+  _knopf(was) {
+    if (was === "anordnen") {
+      if (this._bearbeiten || !this._darfAnordnen()) return;
+      this._dialogZu();
+      this._entwurf = { version: ANORDNUNG_VERSION };
+      for (const art of ["quer", "hoch"]) if (this._anordnung && this._anordnung[art]) this._entwurf[art] = JSON.parse(JSON.stringify(this._anordnung[art]));
+      this._bearbeiten = true;
+      this._bild.classList.add("bearbeiten");
+      this._anordnungAnwenden();   // BEARBEITEN_GERAFFT_V1: rafft wie die Anzeige, der Entwurf ist das Gezeigte
+      if (this._leiste) this._leiste.setAttribute("tabindex", "0");
+      this._freiSicher();
+      this._werkzeugZeichnen("");
+    } else if (was === "abbrechen") {
+      this._bearbeitenEnde("");
+    } else if (was === "standard") {
+      if (!this._bearbeiten || this._speichertGerade) return;
+      if (this._zug) this._zugLoesen(true);   // ein halber Zug zaehlt nicht (sonst schiebt sein Ende das Raster; Zweitpruefer e2312a)
+      this._entwurf[this._art] = null;
+      this._anordnungAnwenden();
+      this._werkzeugZeichnen("Standard f\u00fcr das " + (this._art === "hoch" ? "Hochformat" : "Querformat") + " \u2013 gilt nach dem Speichern auf allen Ger\u00e4ten");
+    } else if (was === "speichern") {
+      this._speichern();
+    } else if (was === "automatisch") {
+      this._automatisch();
+    }
+  }
+  // ---- AUTOMATISCH_V1 (Nutzer 27.11. 17:40: "groesse an inhalt ... eher automatisch optimieren ... thematisch und platztechnisch") ----
+  // Knopf "Automatisch": das Bild thematisch neu (die Ordnung des Standards: Marken oben, Strom an der Schiene, Quellen links, Speicher Mitte,
+  // Verbraucher rechts), jedes Stueck so gross wie sein Inhalt, alles dicht zusammengerueckt; Gruppen bleiben. Nur im Entwurf -- gilt erst nach
+  // "Speichern", "Abbrechen" holt die alte Anordnung zurueck.
+  _automatisch() {
+    if (!this._bearbeiten || this._speichertGerade || this._zug) return;
+    const alt = this._entwurf[this._art];
+    const gruppen = alt && Array.isArray(alt.gruppen) ? alt.gruppen.map((g) => g.slice()) : [];
+    this._entwurf[this._art] = null;
+    this._anordnungAnwenden();   // die Ordnung des Standards (Raster)
+    this._freiSicher();          // gemessen wie es steht -> frei
+    if (gruppen.length) { this._entwurf[this._art].gruppen = gruppen; this._anordnungAnwenden(); }
+    // Hochformat: das Raster steht schon so hoch wie der Inhalt in zwei Spalten an der senkrechten Schiene -- Breiten aendern wuerde es nur
+    // verlaengern (gemessen 412 px: 1562 -> 1648 px); dort bleibt es beim Raster
+    if (this._art === "hoch") { this._hoeheNachziehen(); this._planeWege(); this._anInhaltSatz(); return; }
+    this._anInhalt(null, true);   // Groesse an Inhalt fuer alle, zusammenruecken
+  }
+  _anInhaltSatz() {
+    this._entwurfNachziehen("Automatisch angeordnet \u2013 nach Themen, jede Kachel so gro\u00df wie ihr Inhalt; gilt erst nach dem Speichern, \u201eAbbrechen\u201c holt die alte zur\u00fcck");
+  }
+  // ---- GROESSE_AN_INHALT_V1 ----
+  // Groesse, die ein Stueck fuer seinen Inhalt braucht. Breite: so breit wie jetzt, aber nie breiter als der Inhalt in einer Zeile je Angabe
+  // (max-content: "riesig") und nie so schmal, dass eine einzelne Angabe umbricht (min-content ohne Umbruch in den Angaben: "zu klein");
+  // dazu zwischen der schmalsten alten Kachel und der Bildbreite, aufs Raster gerundet. Hoehe = Inhalt bei dieser Breite; der Tank
+  // (Puffer, Warmwasser) nie kleiner als der alte Puffer.
+  // Passt die Breite schon (zwischen beiden Grenzen), bleibt sie genau; sonst die naechste Grenze, aufs Raster gerundet. platz = hoechste Breite
+  // bis zum waagrechten Nachbarn bzw. Bildrand (die Kachel waechst nie in einen Nachbarn und verschiebt sich nie seitlich).
+  _inhaltMass(k, platz) {
+    const alt = [k.style.width, k.style.height];
+    const tank = k.classList.contains("tank"), chip = k.classList.contains("chip");
+    const jetzt = Math.round(k.getBoundingClientRect().width);
+    try {
+      k.style.height = "auto";
+      k.classList.add("messen");   // ohne Containment des Kopfs (SINNBILD_KASTEN_V1) und ohne Umbruch in den Angaben; max-content bleibt gleich
+      k.style.width = "max-content";
+      const hi = Math.ceil(k.getBoundingClientRect().width);
+      k.style.width = "min-content";
+      const lo = Math.ceil(k.getBoundingClientRect().width);
+      k.classList.remove("messen");
+      const min = chip ? 40 : tank ? GESTALT.tank_min_breite_px : GESTALT.inhalt_min_breite_px;
+      let w = jetzt;
+      if (jetzt > Math.max(hi, lo, min) + 1) w = Math.ceil(Math.max(hi, lo, min) / RASTER_PX) * RASTER_PX;   // "riesig"
+      else if (jetzt < Math.max(lo, min) - 1) w = Math.ceil(Math.max(lo, min) / RASTER_PX) * RASTER_PX;      // "zu klein"
+      w = Math.max(1, Math.min(w, Math.floor(platz)));
+      k.style.width = w + "px";
+      let h = Math.ceil(k.getBoundingClientRect().height);
+      if (tank) h = Math.max(h, GESTALT.tank_min_hoehe_px);
+      return { w: w, h: Math.max(chip ? 12 : RAFF_MIN_PX, h) };
+    } finally {
+      k.classList.remove("messen");
+      k.style.width = alt[0];
+      k.style.height = alt[1];
+    }
+  }
+  // ein Stueck (k) oder alle (null) an ihren Inhalt anpassen; was darunter steht und nun zu nah kommt, rueckt nach (Reihenfolge bleibt)
+  _anInhalt(nur, auto) {
+    if (!this._bearbeiten || this._speichertGerade || this._zug) return;
+    this._freiSicher();
+    const W = this._bild.clientWidth || 1;
+    const st = this._stuecke();
+    const R = st.map((s) => ({ l: parseFloat(s.k.style.left) || 0, t: parseFloat(s.k.style.top) || 0, w: s.k.offsetWidth, h: s.k.offsetHeight }));
+    // die Schiene ist kein Inhalt; senkrecht (Hochformat) steht sie fest, waagrecht rueckt sie wie jedes Stueck nach unten
+    const fest = st.map((s, i) => s.id === "hausnetz" && R[i].h > R[i].w);
+    const reihen0 = !fest.some(Boolean) && this._packtAktiv() ? reihenBilden(R.map((r) => Object.assign({}, r)), st.map((s) => s.id === "hausnetz")) : null;   // REIHEN_V1
+    const neu = [], geaendert = new Set();
+    st.forEach((s, i) => {
+      if (s.id === "hausnetz" || (nur && s.k !== nur)) return;
+      const r = R[i];
+      let platz = W - r.l;   // bis zum naechsten Stueck rechts daneben (senkrecht ueberlappend), dessen Abstand bleibt, hoechstens 16 px
+      R.forEach((q, j) => {
+        if (j === i || q.l < r.l + r.w - 1 || q.t >= r.t + r.h || r.t >= q.t + q.h) return;
+        platz = Math.min(platz, q.l - r.l - Math.min(Math.max(0, q.l - r.l - r.w), GESTALT.abstand_px));
+      });
+      const m = this._inhaltMass(s.k, Math.max(r.w, platz));
+      if (Math.abs(m.w - r.w) > 1 || Math.abs(m.h - r.h) > 1) { neu.push(s.id); geaendert.add(i); }
+      r.w = m.w; r.h = m.h;
+    });
+    if (!inhaltNachruecken(R, geaendert, fest)) { this._werkzeugZeichnen("Gr\u00f6\u00dfe an Inhalt: kein Platz"); return; }
+    if (reihen0 && !reihenAngleichen(R, reihen0)) { this._werkzeugZeichnen("Gr\u00f6\u00dfe an Inhalt: kein Platz"); return; }   // REIHEN_V1
+    // KOMPAKT_PACKEN_V1 (Nutzer 27.11. 11:52 "kompakt ohne sinnlose Freiraeume"): der Knopf (alle Stuecke) rueckt danach alles nach oben
+    // zusammen -- Luecken schliessen sich, die Reihenfolge von oben nach unten bleibt; nicht beim Doppelklick und nicht mit senkrechter Schiene
+    let gepackt = 0;
+    if (!nur && !fest.some(Boolean)) {
+      const t1 = R.map((r) => r.t);
+      if (!inhaltPacken(R, st.map((s) => s.id === "hausnetz"))) { this._werkzeugZeichnen("Gr\u00f6\u00dfe an Inhalt: kein Platz"); return; }
+      gepackt = R.filter((r, i) => Math.abs(r.t - t1[i]) > 1).length;
+    }
+    st.forEach((s, i) => this._rechteck(s.k, R[i].l, R[i].t, R[i].w, R[i].h));
+    this._hoeheNachziehen();
+    this._planeWege();
+    if (auto) { this._anInhaltSatz(); return; }
+    this._entwurfNachziehen(neu.length || gepackt ? "Gr\u00f6\u00dfe an Inhalt: " + neu.length + (neu.length === 1 ? " St\u00fcck" : " St\u00fccke") +
+      " angepasst" + (gepackt ? ", " + gepackt + " zusammenger\u00fcckt" : "") + " \u2013 gilt erst nach dem Speichern" : "Gr\u00f6\u00dfe an Inhalt: alles passt schon");
+  }
+  _bearbeitenEnde(satz) {
+    if (this._zug) this._zugLoesen(true);
+    this._bearbeiten = false;
+    this._entwurf = null;
+    this._bild.classList.remove("bearbeiten");
+    if (this._leiste) this._leiste.removeAttribute("tabindex");
+    this._anordnungAnwenden();
+    if (satz) this._satzKurz(satz); else this._werkzeugZeichnen("");
+  }
+  _speichern() {
+    if (!this._bearbeiten || this._speichertGerade) return;
+    if (this._zug) this._zugLoesen(true);   // ein halber Zug zaehlt nicht
+    if (this._entwurf[this._art]) this._entwurf[this._art] = this._entwurfMessen();
+    const d = { version: ANORDNUNG_VERSION };
+    for (const art of ["quer", "hoch"]) if (this._entwurf[art]) d[art] = this._entwurf[art];
+    const g = anordnungPruefen(d);
+    if (g) { this._werkzeugZeichnen("Nicht gespeichert: " + g); return; }
+    if (!this._darfAnordnen()) { this._werkzeugZeichnen("Nicht gespeichert: nur f\u00fcr Admins"); return; }
+    this._speichertGerade = true;
+    this._werkzeugZeichnen("speichert \u2026");
+    this._hass.callWS({ type: SPEICHERN_TYP, anordnung: d }).then((r) => this._sicher(() => {
+      this._speichertGerade = false;
+      if (!r || !r.ok) { this._werkzeugZeichnen("Nicht gespeichert: " + ((r && r.grund) || "keine Antwort")); return; }
+      this._anordnung = Object.assign({}, d, { um: r.um });
+      this._anordnungGrund = "";
+      this._bearbeitenEnde("Gespeichert \u2013 gilt auf allen Ger\u00e4ten");
+    }), (e) => this._sicher(() => {
+      this._speichertGerade = false;
+      this._werkzeugZeichnen("Nicht gespeichert: " + ((e && (e.message || e.code)) || e));
+    }));
+  }
+  // ---- Ziehen (Maus, Finger) und Pfeiltasten ----
+  _ziehbar(id, k) {
+    k.addEventListener("pointerdown", (ev) => this._sicher(() => this._zugStart(id, k, ev)));
+    k.addEventListener("pointermove", (ev) => this._sicher(() => this._zugLauf(ev)));
+    k.addEventListener("pointerup", (ev) => this._sicher(() => this._zugEnde(ev, false)));
+    k.addEventListener("pointercancel", (ev) => this._sicher(() => this._zugEnde(ev, true)));
+    k.addEventListener("lostpointercapture", (ev) => this._sicher(() => this._zugEnde(ev, true)));   // Zug ohne pointerup
+    k.addEventListener("keydown", (ev) => this._sicher(() => this._taste(k, ev)));
+    k.addEventListener("dblclick", (ev) => this._sicher(() => { if (this._bearbeiten && id !== "hausnetz") { ev.preventDefault(); this._anInhalt(k); } }));   // GROESSE_AN_INHALT_V1
+    const g = el("i", "k-griff");   // EINRASTEN_V1: Griff unten rechts (nur im Bearbeiten-Modus sichtbar)
+    g.setAttribute("data-rolle", "groesse");
+    g.setAttribute("aria-hidden", "true");
+    g.addEventListener("pointerdown", (ev) => this._sicher(() => { ev.stopPropagation(); this._zugStart(id, k, ev, "groesse"); }));
+    g.addEventListener("dblclick", (ev) => ev.stopPropagation());   // Doppelklick auf den Griff ist nicht "Groesse an Inhalt"
+    k.appendChild(g);
+  }
+  _zugStart(id, k, ev, art) {
+    if (!this._bearbeiten || this._speichertGerade || (ev.button !== undefined && ev.button > 0) || this._zug) return;
+    ev.preventDefault();
+    this._freiSicher();
+    const z = { k: k, x0: ev.clientX, y0: ev.clientY, l0: parseFloat(k.style.left) || 0, t0: parseFloat(k.style.top) || 0, pid: ev.pointerId, bewegt: false,
+      info: this._stueckInfo(k), ziel: null, art: art === "groesse" ? "groesse" : "lage", ex: false, ey: false,
+      w0: k.offsetWidth, h0: k.offsetHeight, sw: k.style.width, sh: k.style.height };
+    if (z.art === "groesse") this._griffGrenzen(z, id);
+    // EINRASTEN_V1: die Ziele aus den anderen Stuecken einmal je Zug (sie bewegen sich waehrend des Zugs nicht)
+    const R = this._stuecke().filter((s) => s.k !== k && s.k.offsetWidth > 0 && s.k.offsetHeight > 0)
+      .map((s) => ({ l: parseFloat(s.k.style.left) || 0, t: parseFloat(s.k.style.top) || 0, w: s.k.offsetWidth, h: s.k.offsetHeight }));
+    z.ziele = einrastZiele(R, this._bild.clientWidth, this._bild.clientHeight);
+    this._zug = z;
+    try { k.setPointerCapture(ev.pointerId); } catch (e) { /* ohne Capture geht es auch */ }
+    k.classList.add("zieht");
+  }
+  // EINRASTEN_V1: was der Griff aendern darf -- Breite nie unter den Inhalt einer Zeile je Angabe (wie "zu klein" bei Groesse an Inhalt) und nie
+  // naeher als 16 px (bzw. den Abstand von jetzt) an den rechten Nachbarn oder ueber den Bildrand; Hoehe nur beim Tank (nie unter Inhalt und alten Puffer) und bei der senkrechten Schiene
+  _griffGrenzen(z, id) {
+    const k = z.k, W = this._bild.clientWidth;
+    const schiene = id === "hausnetz", senkrecht = schiene && z.h0 > z.w0, tank = k.classList.contains("tank");
+    z.mitW = !senkrecht;
+    z.mitH = senkrecht || tank;
+    z.autoH = !schiene && !tank;
+    z.tank = tank;
+    let platz = W - z.l0;
+    for (const s of this._stuecke()) {
+      if (s.k === k || !s.k.offsetWidth) continue;
+      const l = parseFloat(s.k.style.left) || 0, t = parseFloat(s.k.style.top) || 0;
+      if (l < z.l0 + z.w0 - 1 || t >= z.t0 + z.h0 || z.t0 >= t + s.k.offsetHeight) continue;
+      platz = Math.min(platz, l - z.l0 - Math.min(Math.max(0, l - z.l0 - z.w0), GESTALT.abstand_px));   // dessen Abstand bleibt, hoechstens 16 px
+    }
+    z.wMax = Math.max(z.w0, Math.floor(platz));
+    if (schiene) { z.wMin = senkrecht ? z.w0 : 40; z.hMin = senkrecht ? 40 : z.h0; return; }
+    const alt = [k.style.width, k.style.height];
+    try {
+      k.style.height = "auto";
+      k.classList.add("messen");
+      k.style.width = "min-content";
+      const lo = Math.ceil(k.getBoundingClientRect().width);
+      k.classList.remove("messen");
+      k.style.width = alt[0];
+      const chip = k.classList.contains("chip");
+      z.wMin = Math.min(z.wMax, Math.max(lo, chip ? 40 : tank ? GESTALT.tank_min_breite_px : GESTALT.inhalt_min_breite_px));
+      z.hMin = tank ? Math.max(GESTALT.tank_min_hoehe_px, Math.ceil(k.getBoundingClientRect().height)) : 0;
+    } finally {
+      k.classList.remove("messen");
+      k.style.width = alt[0];
+      k.style.height = alt[1];
+    }
+  }
+  // EINRASTEN_V1: Rechteck r (l, t, w, h) an Kanten, Mitten und gleiche Abstaende ziehen und die Linien zeigen; ohne (Alt) nur zeigen, dass nichts gilt
+  _einrasten(z, r, aus) {
+    z.ex = false; z.ey = false;
+    if (aus || !z.ziele) { this._hilfenZeichnen([]); return r; }
+    const Z = z.ziele, ziehen = z.art === "lage";
+    if (ziehen || z.mitW) {
+      const d = einrastAchse(achsRe(r, true), Z.X, ziehen ? [0, r.w / 2, r.w] : [r.w], ziehen, EINRAST_PX);
+      if (d !== null && (ziehen || (r.w + d >= z.wMin && r.w + d <= z.wMax))) { if (ziehen) r.l += d; else r.w += d; z.ex = true; }
+    }
+    // REIHEN_V1: beim Ziehen zaehlt die Oberkante (sie bestimmt die Reihe) -- mit Packen nur eigene Oberkante an fremde Oberkante (alles andere
+    // ueberschriebe das Packen; Zweitpruefer e2812a)
+    const packt = ziehen && this._packtAktiv();
+    const ZY = packt ? { A: Z.Y.A, kanten: Z.Y.kanten.filter((k) => k.oben), abst: [] } : Z.Y;
+    if (ziehen || z.mitH) {
+      const d = einrastAchse(achsRe(r, false), ZY, packt ? [0] : ziehen ? [0, r.h / 2, r.h] : [r.h], ziehen, EINRAST_PX);
+      if (d !== null && (ziehen ? r.t + d >= 0 : r.h + d >= z.hMin)) { if (ziehen) r.t += d; else r.h += d; z.ey = true; }
+    }
+    const lin = einrastLinien(r, packt ? { X: Z.X, Y: ZY, W: Z.W, H: Z.H } : Z, ziehen);
+    this._hilfenZeichnen(lin);
+    return r;
+  }
+  _hilfenZeichnen(lin) {
+    let h = this._hilfen;
+    if (!lin.length) { if (h) h.replaceChildren(); return; }
+    if (!h || h.parentNode !== this._bild) { h = this._hilfen = el("div", "hilfen"); h.setAttribute("data-rolle", "hilfen"); this._bild.appendChild(h); }
+    const px = (v) => Math.round(v) + "px";
+    const neu = [];
+    for (const l of lin) {
+      const e = el("div", l.art === "ab" ? "ab " + (l.x ? "x" : "y") : "hl " + l.art);
+      if (l.art === "v") { e.style.left = px(l.v); e.style.top = px(l.a0); e.style.height = px(l.a1 - l.a0); }
+      else if (l.art === "w") { e.style.top = px(l.v); e.style.left = px(l.a0); e.style.width = px(l.a1 - l.a0); }
+      else {
+        if (l.x) { e.style.left = px(l.von); e.style.width = px(l.bis - l.von); e.style.top = px(l.q); }
+        else { e.style.top = px(l.von); e.style.height = px(l.bis - l.von); e.style.left = px(l.q); }
+        e.appendChild(el("b", null, String(Math.round(l.g))));
+      }
+      neu.push(e);
+    }
+    h.replaceChildren(...neu);
+  }
+  _zugLauf(ev) {
+    const z = this._zug;
+    if (!z || ev.pointerId !== z.pid) return;
+    const dx = ev.clientX - z.x0, dy = ev.clientY - z.y0;
+    if (!z.bewegt && Math.abs(dx) + Math.abs(dy) < 4) return;
+    z.bewegt = true;
+    if (z.art === "groesse") { this._griffLauf(z, dx, dy, ev.altKey); return; }
+    const W = this._bild.clientWidth, w = z.k.offsetWidth, h = z.k.offsetHeight;
+    const r = this._einrasten(z, { l: Math.max(0, Math.min(W - w, z.l0 + dx)), t: Math.max(0, z.t0 + dy), w: w, h: h }, ev.altKey);
+    this._setzeOrt(z.k, r.l, r.t);
+    const ziel = this._gruppenZiel(z, ev.clientX, ev.clientY);   // GRUPPE_V1: das Ziel zeigt, dass hier zusammengelegt wuerde
+    const zielK = ziel ? ziel.k : null;
+    if (zielK !== z.ziel) { if (z.ziel) z.ziel.classList.remove("ziel"); if (zielK) zielK.classList.add("ziel"); z.ziel = zielK; }
+  }
+  _zugEnde(ev, abbruch) {
+    const z = this._zug;
+    if (!z || ev.pointerId !== z.pid) return;
+    if (abbruch || !z.bewegt) { this._zugLoesen(true); return; }
+    if (z.art === "groesse") { this._griffEnde(z); return; }   // EINRASTEN_V1: ein Griff-Zug legt nie zusammen (Zweitpruefer e2712d MUSS)
+    const ziel = this._gruppenZiel(z, ev.clientX, ev.clientY);
+    if (ziel) { const q = z.info; this._zugLoesen(true); this._zusammenlegen(ziel, q); return; }   // GRUPPE_V1
+    // EINRASTEN_V1: eingerastet bleibt es genau an der Linie, sonst (und mit Alt) aufs Raster
+    const lj = parseFloat(z.k.style.left) || 0, tj = parseFloat(z.k.style.top) || 0;
+    const l = z.ex ? lj : Math.round(lj / RASTER_PX) * RASTER_PX;
+    const t = z.ey ? tj : Math.round(tj / RASTER_PX) * RASTER_PX;
+    this._zugLoesen(false);
+    if (this._platzieren([{ k: z.k, l: l, t: t }])) this._entwurfNachziehen("");   // NACHRUECKEN_V1
+    else { this._setzeOrt(z.k, z.l0, z.t0); this._entwurfNachziehen("Dort ist kein Platz mehr \u2013 zur\u00fcck an den alten Platz"); }
+  }
+  _zugLoesen(zurueck) {
+    const z = this._zug;
+    this._zug = null;
+    if (!z) return;
+    this._hilfenZeichnen([]);
+    z.k.classList.remove("zieht");
+    if (z.ziel) z.ziel.classList.remove("ziel");
+    try { z.k.releasePointerCapture(z.pid); } catch (e) { /* schon frei */ }
+    if (zurueck && z.art === "groesse") { z.k.style.width = z.sw; z.k.style.height = z.sh; }
+    if (zurueck) this._setzeOrt(z.k, z.l0, z.t0);
+    if (this._nachZug) {   // KPI_STUECK_V1: was waehrend des Zugs auftauchte oder verschwand, nach dem Zug neu stellen (Zweitpruefer e2712f)
+      this._nachZug = false;
+      requestAnimationFrame(() => this._sicher(() => { if (!this._zug) this._anordnungAnwenden(); else this._nachZug = true; }));
+    }
+  }
+  // EINRASTEN_V1: Groesse aendern -- die rechte (und beim Tank/der senkrechten Schiene die untere) Kante folgt dem Zeiger
+  _griffLauf(z, dx, dy, aus) {
+    const w = z.mitW ? Math.max(z.wMin, Math.min(z.wMax, z.w0 + dx)) : z.w0;
+    const h = z.mitH ? Math.max(z.hMin, z.h0 + dy) : z.h0;
+    const r = this._einrasten(z, { l: z.l0, t: z.t0, w: w, h: h }, aus);
+    z.k.style.width = Math.round(r.w) + "px";
+    if (z.mitH) z.k.style.height = Math.round(r.h) + "px";
+    else if (z.autoH) z.k.style.height = "auto";   // die Hoehe folgt dem Inhalt (wie in der Anzeige)
+    this._hoeheNachziehen();
+    this._planeWege();
+  }
+  _griffEnde(z) {
+    const k = z.k, l = z.l0, t = z.t0;
+    let w = parseFloat(k.style.width) || z.w0, h = parseFloat(k.style.height) || z.h0;
+    if (z.mitW && !z.ex) {   // nicht eingerastet: die rechte Kante aufs Raster, ohne die Grenzen zu verlassen
+      w = Math.round((l + w) / RASTER_PX) * RASTER_PX - l;
+      if (w < z.wMin) w += RASTER_PX;
+      if (w > z.wMax) w -= RASTER_PX;
+      w = Math.max(z.wMin, Math.min(z.wMax, w));
+    }
+    if (z.mitH && !z.ey) { h = Math.round((t + h) / RASTER_PX) * RASTER_PX - t; if (h < z.hMin) h += RASTER_PX; h = Math.max(z.hMin, h); }
+    this._zugLoesen(false);
+    k.style.width = Math.round(w) + "px";
+    if (z.autoH || z.tank) {   // Hoehe: was der Inhalt bei dieser Breite braucht (der Tank nie weniger als gezogen)
+      k.style.height = "auto";
+      const need = Math.ceil(k.getBoundingClientRect().height);
+      h = z.autoH ? Math.max(k.classList.contains("chip") ? 12 : RAFF_MIN_PX, need) : Math.max(h, need);
+    }
+    k.style.height = Math.round(h) + "px";
+    if (this._platzieren([{ k: k, l: l, t: t, w: Math.round(w), h: Math.round(h) }])) this._entwurfNachziehen("");
+    else { k.style.width = z.sw; k.style.height = z.sh; this._setzeOrt(k, l, t); this._entwurfNachziehen("Dort ist kein Platz mehr \u2013 Gr\u00f6\u00dfe wie vorher"); }
+  }
+  _taste(k, ev) {
+    if (!this._bearbeiten || this._speichertGerade || this._zug || ev.target !== k) return;   // nicht waehrend eines Zugs (Zweitpruefer e2312a)
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[ev.key];
+    if (!d) return;
+    ev.preventDefault();
+    this._freiSicher();
+    const n = (ev.shiftKey ? 4 : 1) * RASTER_PX;
+    const l = (parseFloat(k.style.left) || 0) + d[0] * n;
+    let t = (parseFloat(k.style.top) || 0) + d[1] * n;
+    if (d[1] && this._packtAktiv()) {   // ZUSAMMENRUECKEN_V1: hoch/runter tauscht den Platz mit dem Stueck darueber/darunter (Zweitpruefer e2712e)
+      const kt = parseFloat(k.style.top) || 0, kl = parseFloat(k.style.left) || 0, kw = k.offsetWidth;
+      let nb = null;
+      for (const x of this._stuecke()) {
+        if (x.k === k || !x.k.offsetWidth) continue;
+        const q = { l: parseFloat(x.k.style.left) || 0, t: parseFloat(x.k.style.top) || 0, w: x.k.offsetWidth };
+        if (x.id !== "hausnetz" && !(q.l < kl + kw && kl < q.l + q.w)) continue;   // die waagrechte Schiene gilt als bildbreit
+        if (d[1] < 0 ? q.t < kt && (!nb || q.t > nb.t) : q.t > kt && (!nb || q.t < nb.t)) nb = q;
+      }
+      if (!nb) { this._werkzeugZeichnen(d[1] < 0 ? "Steht schon ganz oben" : "Steht schon ganz unten"); return; }
+      t = d[1] < 0 ? nb.t - 1 : nb.t + 1;
+    }
+    if (this._platzieren([{ k: k, l: l, t: t }])) this._entwurfNachziehen("");   // NACHRUECKEN_V1: was dort steht, rueckt nach unten
+    else this._werkzeugZeichnen("Dort ist kein Platz mehr");
+  }
+  // Ort setzen, im Bild gehalten (links/rechts/oben); die Wege folgen im naechsten Bild
+  _setzeOrt(k, l, t) {
+    const W = this._bild.clientWidth;
+    k.style.left = Math.round(Math.max(0, Math.min(W - k.offsetWidth, l))) + "px";
+    k.style.top = Math.round(Math.max(0, Math.min(20000 - k.offsetHeight, t))) + "px";
+    this._hoeheNachziehen();
+    this._planeWege();
+  }
+  _entwurfNachziehen(satz) {
+    this._zusammenruecken();   // ZUSAMMENRUECKEN_V1
+    this._entwurf[this._art] = this._entwurfMessen();
+    this._breiteAlt = this._bild.clientWidth;
+    this._werkzeugZeichnen(satz);
+  }
+  // ZUSAMMENRUECKEN_V1 (Nutzer 27.11. 17:48: "beim manuellen anordnen ... gleich nachrueckt, sonst kann man das beliebig aufblaehen"): nach jedem
+  // Ziehen, Groesse-Aendern, jeder Pfeiltaste und jedem Zusammenlegen/Trennen rueckt alles nach oben zusammen (KOMPAKT_PACKEN_V1: die Reihenfolge
+  // von oben nach unten bleibt, 16 px Abstand, unter der waagrechten Schiene 28 px). Nicht mit senkrechter Schiene (Hochformat: sie steht fest).
+  // _ohneZusammenruecken: nur das Pruefgeruest (aeltere Proben messen die Lage vor dem Zusammenruecken); die Seite setzt es nie.
+  _packtAktiv() {
+    if (!this._bearbeiten || this._ohneZusammenruecken === true || !this._bild || !this._bild.classList.contains("frei")) return false;
+    return !(this._leiste && this._leiste.offsetHeight > this._leiste.offsetWidth);   // senkrechte Schiene: sie steht fest, nichts wird gepackt
+  }
+  _zusammenruecken() {
+    if (!this._packtAktiv()) return;
+    const st = this._stuecke();
+    const R = st.map((s) => ({ l: parseFloat(s.k.style.left) || 0, t: parseFloat(s.k.style.top) || 0, w: s.k.offsetWidth, h: s.k.offsetHeight }));
+    if (!inhaltPacken(R, st.map((s) => s.id === "hausnetz"))) return;
+    st.forEach((s, i) => { const t = Math.round(R[i].t) + "px"; if (s.k.style.top !== t) s.k.style.top = t; });
+    this._hoeheNachziehen();
+    this._planeWege();
+  }
+  _planeWege() {
+    if (this._rafId) return;
+    this._rafId = requestAnimationFrame(() => { this._rafId = 0; this._sicher(() => this._wege()); });
+  }
+
+  // ---- Werte zeichnen (nur betroffene Ansichten) ----
+  _aktualisieren(alle) {
+    const states = (this._hass && this._hass.states) || {};
+    const betroffen = new Set();
+    for (const [eid, ids] of this._eidZu) {
+      const o = states[eid];
+      if (alle || o !== this._letzte.get(eid)) {
+        this._letzte.set(eid, o);
+        for (const i of ids) betroffen.add(i);
+      }
+    }
+    if (alle) for (const x of this._modell.ansichten) betroffen.add(x.id);   // DETAIL_V1: auch Ansichten ohne Entity (Zusatzkachel ohne Hauptwert)
+    if (!betroffen.size) { this._altTakt(false); return; }
+    for (const x of this._modell.ansichten) if (betroffen.has(x.id)) this._zeichneAnsicht(x);
+    for (const g of this._gruppen) if (g.glieder.some((m) => betroffen.has(m.id))) this._zeichneAnsicht(g.x);
+    this._fluesse(alle ? null : betroffen);
+    if (this._dlg) this._dialogWerte();
+    this._altTakt(false);
+  }
+  // Stand einer Ansicht als Texte -- dieselbe Quelle fuer Kachel und Fenster
+  _stand(x) {
+    if (x.art === "gruppe") return this._gruppeStand(x);
+    if (x.art === "haus") {
+      const laufen = [];
+      let lc = null, summe = 0, gemessen = false;
+      for (const d of x.geraete) {
+        const w = this._wert(d, "w");
+        if (w.lc && (!lc || Date.parse(w.lc) > Date.parse(lc))) lc = w.lc;
+        if (w.st === "ok" && isFinite(w.n)) { gemessen = true; summe += Math.max(0, w.n); if (w.n > SCHWELLE_WORT_GERAET_W) laufen.push({ name: d.name || d.text || d.id, n: w.n }); }
+      }
+      laufen.sort((a, b) => b.n - a.n);
+      const hatRolle = !!(x.ding.rollen.w && this._ids(x.ding.rollen.w).length);
+      const hw = hatRolle ? this._wert(x.ding, "w") : { st: gemessen ? "ok" : "fehlt", n: summe, lc: lc };
+      const wort = !x.geraete.length ? "" : laufen.length === 0 ? "kein Ger\u00e4t l\u00e4uft" : laufen.length === 1 ? "1 Ger\u00e4t l\u00e4uft" : laufen.length + " Ger\u00e4te laufen";
+      return { st: hw.st, zahl: hw.st === "ok" ? fWs(hw.n) : (WORT[hw.st] || hw.st), was: hatRolle ? "" : "gemessene Ger\u00e4te", wort: wort, laufen: laufen,
+        lc: hatRolle ? hw.lc : lc, p: hw.st === "ok" ? hw.n : NaN };
+    }
+    if (x.ding && x.ding._zusatz && !x.ding._zusatz.haupt) return { st: "ok", zahl: "\u00f6ffnen \u203a", wort: "", lc: null, v: null, ton: "", ohneAlter: true };
+    const def = x.def, v = this._v(x.ding, def);
+    const hw = v.w(def.hf);
+    const ok = hw.st === "ok";
+    return { st: hw.st, zahl: ok ? def.zahl(v) : (WORT[hw.st] || hw.st), wort: ok && def.wort ? def.wort(v) : "", lc: hw.lc, v: v,
+      ton: def.ton ? def.ton(v) : "" };
+  }
+  // GRUPPE_V1: Leistung = Summe der Teile mit Leistung (ein toter Wert -> nicht verfuegbar), Wort = das schlechteste Teil, sonst aus der
+  // Summe; Alter = das aelteste; je Teil eine Zeile mit seiner eigenen Zahl. Kein Ladestand (Kapazitaeten nicht im Modell).
+  _gruppeStand(x) {
+    const ga = GRUPPE_ART[x.gruppenArt];
+    let p = 0, mitP = 0, lc = null, schlecht = "", fehlt = false;
+    const ohne = [], zeilen = [], teile = [];
+    for (const m of x.glieder) {
+      const s = this._stand(m);
+      const vm = s.v || this._v(m.ding, m.def);
+      teile.push({ name: m.def.name, zahl: s.zahl, unter: (m.def.unter || []).map((f) => f(vm)).filter((z) => z) });
+      const l = ga.leistung(s.v || this._v(m.ding, m.def));
+      if (l === null) ohne.push(m.def.name);
+      else { mitP++; p += l.n; lc = lcAelter(lc, l.lc); }
+      lc = lcAelter(lc, s.lc);
+      if (s.st === "fehlt") fehlt = true;
+      if (!schlecht) schlecht = s.st !== "ok" ? m.def.name + " " + (WORT[s.st] || s.st) : STOER_WORT.has(s.wort) ? m.def.name + " " + s.wort
+        : l !== null && !isFinite(l.n) ? m.def.name + " Leistung " + WORT.unavailable : "";
+      zeilen.push(m.def.name + " " + s.zahl);
+    }
+    if (zeilen.length > 3) zeilen.splice(2, zeilen.length - 2, "+" + (zeilen.length - 2) + " weitere");
+    const unter = ga.raffen ? gruppeRaffen(teile) : zeilen;   // GRUPPE_RAFFEN_V1
+    const ok = mitP > 0 && isFinite(p);
+    const st = !mitP ? "fehlt" : ok ? "ok" : "unavailable";
+    return { st: st, zahl: ok ? fW(p) : (WORT[st] || st), was: ohne.length ? "ohne " + ohne.join(", ") : "zusammen",
+      wort: schlecht || (ok ? ga.wort(p) : ""), ton: schlecht ? "rot" : ok ? ga.ton(p) : "", lc: lc, p: ok ? p : NaN, unter: unter, fehlt: fehlt };
+  }
+  _zeichneAnsicht(x) {
+    if (x.art === "gruppe") { this._zeichneGruppe(x); return; }
+    const s = this._stand(x);
+    x.lc = s.lc;
+    setzeText(x.el.z, s.zahl);
+    const leer = s.st !== "ok";
+    if (x.el.z.classList.contains("leer") !== leer) x.el.z.classList.toggle("leer", leer);
+    setzeText(x.el.alter, s.st === "fehlt" ? "Wert fehlt" : s.ohneAlter ? "" : alterT(s.lc));
+    if (x.art === "chip") return;
+    setzeText(x.el.wort, s.wort);   // ohne Hauptwert kein Wort (nie ein falsches 'kein Bezug')
+    if (x.art === "haus") {
+      setzeText(x.el.was, s.was);
+      for (let i = 0; i < x.el.zeilen.length; i++) {
+        const g = s.laufen[i], zl = x.el.zeilen[i];
+        const rest = i === x.el.zeilen.length - 1 && s.laufen.length > x.el.zeilen.length;
+        setzeText(zl.n, rest ? "+" + (s.laufen.length - i) + " weitere" : g ? g.name : null);
+        const wt = rest || !g ? "" : fW(g.n);
+        if (zl.w.textContent !== wt) zl.w.textContent = wt;
+      }
+      return;
+    }
+    const def = x.def, v = s.v;
+    if (x.el.pegel) {   // ZUSATZ_PEGEL_V1: Breite = Fuellstand (auf 0..100 geklemmt); ohne gueltigen Wert blass und leer (nie eine erfundene 0)
+      const p = v ? v.n("pegel") : NaN, ok = isFinite(p);
+      const b = ok ? r1(Math.max(0, Math.min(100, p))) + "%" : "0%";
+      if (x.el.pegel.firstChild.style.width !== b) x.el.pegel.firstChild.style.width = b;
+      if (x.el.pegel.classList.contains("ohne") === ok) x.el.pegel.classList.toggle("ohne", !ok);
+      const st = v ? v.st("pegel") : "fehlt";
+      setzeAttr(x.el.pegel, "title", ok ? "F\u00fcllstand " + zk(p, 0) + " %" : "F\u00fcllstand " + (WORT[st] || "ohne Wert"));
+    }
+    const un = def.unter || [];
+    for (let i = 0; i < x.el.unter.length; i++) setzeText(x.el.unter[i], un[i] ? un[i](v) : null);
+    if (s.ton !== x.tonAlt) {
+      if (x.tonAlt) x.knoten.classList.remove("ton-" + x.tonAlt);
+      if (s.ton) x.knoten.classList.add("ton-" + s.ton);
+      x.tonAlt = s.ton;
+    }
+    if (def.form === "tank") {
+      const temps = [];
+      for (const f of x.el.fuehler) {
+        const w = v.w(f.feld);
+        setzeText(f.w, w.st === "ok" ? fGrad(w.n) : (WORT[w.st] || w.st));
+        temps.push(w.st === "ok" ? w.n : NaN);
+      }
+      const verlauf = tankVerlauf(temps);   // TANK_VERLAUF_V1
+      if (verlauf !== x.verlaufAlt) { x.el.koerper.style.setProperty("--es-verlauf", verlauf); x.verlaufAlt = verlauf; }
+    } else if (def.streifen === "temp") {
+      const f = tempFarbe(v.n(def.hf));
+      if (x.knoten.style.getPropertyValue("--es-streifen") !== f) x.knoten.style.setProperty("--es-streifen", f);
+    }
+  }
+  _zeichneGruppe(x) {
+    const s = this._stand(x);
+    x.lc = s.lc;
+    setzeText(x.el.z, s.zahl);
+    const leer = s.st !== "ok";
+    if (x.el.z.classList.contains("leer") !== leer) x.el.z.classList.toggle("leer", leer);
+    setzeText(x.el.was, s.was);
+    setzeText(x.el.wort, s.wort);
+    setzeText(x.el.alter, s.fehlt ? "Wert fehlt" : alterT(s.lc));
+    for (let i = 0; i < x.el.unter.length; i++) setzeText(x.el.unter[i], s.unter[i] || null);
+    if (s.ton !== x.tonAlt) {
+      if (x.tonAlt) x.knoten.classList.remove("ton-" + x.tonAlt);
+      if (s.ton) x.knoten.classList.add("ton-" + s.ton);
+      x.tonAlt = s.ton;
+    }
+  }
+  _uhrTick() {
+    if (!this._modell) return;
+    for (const g of this._gruppen) { const s = this._stand(g.x); setzeText(g.x.el.alter, s.fehlt ? "Wert fehlt" : alterT(s.lc)); }
+    for (const x of this._modell.ansichten) {
+      if (!x.el || !x.el.alter) continue;
+      const s = this._stand(x);
+      setzeText(x.el.alter, s.st === "fehlt" ? "Wert fehlt" : s.ohneAlter ? "" : alterT(s.lc));
+    }
+    if (this._dlg) this._dialogWerte();
+    this._altTakt(true);   // ALTTEXT_V1: "vor x min" im alten Bild laeuft mit der Uhr
+    this._raffenPruefen();   // KOMPAKT_V1
+  }
+
+  // ---- ALTTEXT_V1: die Texte des alten Bildes in die Kacheln ----
+  _altTakt(jetzt) {
+    if (!this._altFn || !this._modell || !this._altKopf) return;
+    const t = Date.now(), rest = ALT_TAKT_MS - (t - this._altT);
+    if (!jetzt && rest > 0) {
+      if (!this._altUhr) this._altUhr = window.setTimeout(() => { this._altUhr = 0; this._sicher(() => this._altTakt(true)); }, rest);
+      return;
+    }
+    this._altT = t;
+    const b = this._detailQ && this._detailQ.detail.bild;
+    const art = this._art === "hoch" ? "hoch" : "quer";
+    let zeilen;
+    try {
+      const h = this._hass || {};
+      const svg = this._altFn.call({}, h.states || {}, undefined, h.user, h, art === "hoch" ? { mobil: true } : {}, null, {});
+      zeilen = altZeilen(altTexte(svg), b[art]);
+      this._altFehler = "";
+    } catch (e) {
+      zeilen = {};
+      this._altFehler = "Texte des alten Bildes nicht lesbar (" + String((e && e.message) || e).slice(0, 80) + ")";
+    }
+    if (this._altFehler) zeilen["kopf:fehler"] = [[{ x: 0, y: 0, t: this._altFehler, s: 12, w: 700, f: "#e03131" }]];
+    const ziele = new Set(Object.keys(zeilen).concat(Object.keys(this._altSig)));
+    for (const z of ziele) this._altSetzen(z, zeilen[z] || []);
+  }
+  // KOPF_TIPP_V1 (e2612a): Entity zum Antippen einer Kopfzeile aus detail.json (bild.<art>.<region>.tipp), nur eine gueltige Kennung
+  _kopfTipp(ziel) {
+    const b = this._detailQ && this._detailQ.detail && this._detailQ.detail.bild;
+    const r = b && b[this._art === "hoch" ? "hoch" : "quer"];
+    for (const k of Object.keys(r || {})) {
+      const g = r[k];
+      if (g && g.zu === ziel && typeof g.tipp === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(g.tipp)) return g.tipp;
+    }
+    return "";
+  }
+  // GESEHEN_KLICK_V1 (e2712c, Nutzer 27.11. 13:36 "die meldung oben 'gesehen' kann ich gar nicht abhaken"; Entscheidung 13:4x: 1 Klick, direkt):
+  // ein Stueck der Statuszeile mit genau dem Text aus detail.json (bild.<art>.<region>.aktion {text, script}) startet beim Antippen dieses
+  // eine Skript -- wie die Klickflaeche des alten Bildes. Die einzige Stelle, an der die Seite einen Dienst ruft (nur script.turn_on, nur eine
+  // Kennung script.*, nur aus detail.json; kein Admin noetig wie im alten Dashboard).
+  _kopfAktion(ziel) {
+    const b = this._detailQ && this._detailQ.detail && this._detailQ.detail.bild;
+    const r = b && b[this._art === "hoch" ? "hoch" : "quer"];
+    for (const k of Object.keys(r || {})) {
+      const g = r[k], a = g && g.zu === ziel ? g.aktion : null;
+      if (a && typeof a.text === "string" && a.text && typeof a.script === "string" && /^script\.[a-z0-9_]+$/.test(a.script)) return a;
+    }
+    return null;
+  }
+  _skriptStarten(eid, sp) {
+    if (!/^script\.[a-z0-9_]+$/.test(eid) || !this._hass || typeof this._hass.callService !== "function") return;
+    if (sp.classList.contains("laeuft")) return;   // ein Klick genuegt (Zweitpruefer e2712c: kein zweiter Aufruf, solange er laeuft)
+    sp.classList.add("laeuft");
+    const fehler = (e) => this._sicher(() => {
+      sp.classList.remove("laeuft");
+      const z = this.shadowRoot && this.shadowRoot.querySelector(".fehler");   // Fehlerkanal: die Zeile ueber dem Bild, nie das Bild ersetzen
+      const t = "Abhaken ging nicht: " + String((e && (e.message || e.code)) || e).slice(0, 120);
+      if (z) setzeText(z, t);
+    });
+    let p;
+    try { p = this._hass.callService("script", "turn_on", { entity_id: eid }); } catch (e) { fehler(e); return; }
+    Promise.resolve(p).then(() => this._sicher(() => {
+      setzeText(sp, "\u2713 abgehakt");   // sichtbar bis das alte Bild-JS den Hinweis wegfiltert (naechstes Neuzeichnen ersetzt das Stueck)
+      window.setTimeout(() => sp.classList.remove("laeuft"), 8000);
+    }), fehler);
+  }
+  _altSetzen(ziel, zeilen) {
+    if (ziel === "kopf:status" || ziel === "kopf:wetter" || ziel === "kopf:fehler") {
+      // je Teil EINE Zeile: die Stuecke nach Spalte (40 px) und Hoehe, mit " \u00b7 " getrennt (Wetter: heute, dann morgen)
+      const e = [].concat(...zeilen).sort((a, b) => Math.round(a.x / 40) - Math.round(b.x / 40) || a.y - b.y);
+      const tipp = this._kopfTipp(ziel);
+      const aktion = this._kopfAktion(ziel);   // GESEHEN_KLICK_V1
+      const sig = JSON.stringify(e) + "|" + tipp + "|" + (aktion ? aktion.text + aktion.script : "");
+      if (this._altSig[ziel] === sig) return;
+      this._altSig[ziel] = sig;
+      let d = this._altKopf.querySelector('[data-kopf="' + ziel.slice(5) + '"]');
+      if (!e.length) { if (d) d.remove(); return; }
+      if (!d) {
+        d = el("div", "a-z");
+        d.setAttribute("data-kopf", ziel.slice(5));
+        if (ziel === "kopf:wetter") this._altKopf.appendChild(d); else this._altKopf.insertBefore(d, this._altKopf.firstChild);
+        // KOPF_TIPP_V1: antippen oeffnet die Entity des Standorts (wie im alten Bild die Wettervorhersage)
+        const auf = (ev) => { const t = d.getAttribute("data-tipp"); if (!t) return; if (ev.preventDefault) ev.preventDefault(); this._sicher(() => this._mehrInfo(t)); };
+        d.addEventListener("click", auf);
+        d.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") auf(ev); });
+      }
+      if ((d.getAttribute("data-tipp") || "") !== tipp) {
+        if (tipp) { d.setAttribute("data-tipp", tipp); d.setAttribute("role", "button"); d.setAttribute("tabindex", "0"); }
+        else { d.removeAttribute("data-tipp"); d.removeAttribute("role"); d.removeAttribute("tabindex"); }
+      }
+      const kinder = [];
+      e.forEach((x, i) => {
+        if (i) kinder.push(document.createTextNode(" \u00b7 "));
+        const sp = altSpan(x);
+        if (aktion && x.t === aktion.text) {   // GESEHEN_KLICK_V1: dieses Stueck ist ein Knopf (das Antippen der Zeile oeffnet es nicht)
+          sp.classList.add("a-knopf");
+          sp.setAttribute("role", "button");
+          sp.setAttribute("tabindex", "0");
+          sp.setAttribute("data-rolle", "kopf-aktion");
+          const los = (ev) => { if (ev.stopPropagation) ev.stopPropagation(); if (ev.preventDefault) ev.preventDefault(); this._sicher(() => this._skriptStarten(aktion.script, sp)); };
+          sp.addEventListener("click", los);
+          sp.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") los(ev); });
+        }
+        kinder.push(sp);
+      });
+      d.replaceChildren(...kinder);
+      return;
+    }
+    const kp = /^kpi:(\d)$/.exec(ziel);
+    if (kp) {
+      const n = Number(kp[1]);
+      const sig = JSON.stringify(zeilen);
+      if (this._altSig[ziel] === sig) return;
+      this._altSig[ziel] = sig;
+      let neu = false;
+      while (this._altKpi.childNodes.length <= n) {   // KPI_STUECK_V1: eine Kachel des Bildes (ziehbar, Griff), keine eigene Antippen-Flaeche
+        const i = this._altKpi.childNodes.length;
+        const k = el("div", "kachel kpi");
+        k.setAttribute("data-kpi", String(i));
+        k.setAttribute("data-ding", "#kpi" + i);
+        k.setAttribute("tabindex", "0");   // Pfeiltasten im Anordnen (Zweitpruefer e2712f KANN)
+        this._ziehbar("#kpi" + i, k);
+        this._altKpi.appendChild(k);
+        neu = true;
+      }
+      const k = this._altKpi.childNodes[n];
+      const warVerborgen = k.hidden;
+      k.replaceChildren(...zeilen.map(altZeileEl), ...Array.from(k.querySelectorAll(":scope > .k-griff")));
+      k.hidden = !zeilen.length;   // ohne Zeilen kein leerer Rahmen (Zweitpruefer e2512b)
+      if ((neu || warVerborgen !== k.hidden) && !this._altRaf) {   // neues oder auftauchendes Stueck: neu stellen (frei: fehlende Stuecke unten)
+        this._altRaf = requestAnimationFrame(() => { this._altRaf = 0; this._sicher(() => { if (!this._zug) this._anordnungAnwenden(); else this._nachZug = true; }); });
+      }
+      return;
+    }
+    const x = this._ansicht(ziel);
+    if (!x || !x.el || !x.el.alt) return;
+    // Gleiches wie Zahl und Wort der Kachel faellt weg
+    const eigen = [x.el.z, x.el.wort].concat(x.el.z && x.el.z.parentNode ? Array.from(x.el.z.parentNode.childNodes) : []);
+    const doppelt = new Set(eigen.map((k) => altNorm(k && k.textContent)).filter((q) => q));
+    const l = zeilen.map((r) => r.filter((e) => !doppelt.has(altNorm(e.t)))).filter((r) => r.length);
+    const sig = JSON.stringify(l);
+    if (this._altSig[ziel] === sig) return;
+    this._altSig[ziel] = sig;
+    const vorher = x.el.alt.childNodes.length;
+    x.el.alt.replaceChildren(...l.map(altZeileEl));
+    const mit = l.length > 0;
+    if (x.knoten && x.knoten.classList.contains("mit-alt") !== mit) x.knoten.classList.toggle("mit-alt", mit);
+    if (vorher !== l.length && !this._altRaf) {   // mehr oder weniger Zeilen: Kacheln neu stellen (frei: raffen und nachruecken)
+      this._altRaf = requestAnimationFrame(() => { this._altRaf = 0; this._sicher(() => { if (!this._zug) this._anordnungAnwenden(); }); });
+    }
+  }
+  // KOMPAKT_V1 (26.11., Nutzer 16:55: "aufm ersten blick seh ich viel zu wenig, das muss also insgesamt gerafft und kompakter werden aber
+  // natuerlich sichtbar und aussagekraeftig"): in der gespeicherten Anordnung steht jede Kachel und Marke so hoch wie ihr Inhalt (kleiner
+  // oder groesser als gespeichert; der Tank nur groesser, das Hausnetz bleibt), alles darunter rueckt um genau das Gewonnene bzw. Fehlende nach --
+  // jeder Abstand der Anordnung bleibt. Nur Anzeige, nichts wird gespeichert; im Bearbeiten-Modus nicht (dort steht, was gespeichert wird).
+  // Ersetzt ALTTEXT_V1 _altWachsen (nur wachsen).
+  // Hoehe des Inhalts je Stueck (Hoehe "auto" schlaegt die feste Hoehe der Kachel im Stil; einmal schreiben, einmal lesen)
+  _bedarf(st) {
+    const h = st.map((s) => s.k.style.height);
+    st.forEach((s) => { if (s.id !== "hausnetz") s.k.style.height = "auto"; });
+    const n = st.map((s) => (s.id === "hausnetz" ? null : Math.max(s.k.classList.contains("chip") ? 0 : RAFF_MIN_PX, Math.ceil(s.k.getBoundingClientRect().height))));
+    st.forEach((s, i) => { s.k.style.height = h[i]; });
+    return n;
+  }
+  _raffen(auchBearbeiten) {
+    if ((this._bearbeiten && !auchBearbeiten) || !this._bild.classList.contains("frei")) return false;
+    const st = this._stuecke();
+    const R = st.map((s) => ({ l: parseFloat(s.k.style.left) || 0, t: parseFloat(s.k.style.top) || 0, w: parseFloat(s.k.style.width) || 0,
+      h: parseFloat(s.k.style.height) || 0 }));
+    const n = this._bedarf(st);
+    this._raffSig = n.join(",");
+    // der Tank (Puffer, Warmwasser) ist ein Bild: er waechst, wenn sein Inhalt mehr braucht, wird aber nie kleiner als gespeichert
+    const H = R.map((r, i) => (n[i] === null ? r.h : st[i].k.classList.contains("tank") ? Math.max(r.h, n[i]) : n[i]));
+    // Verschiebung je Stueck: das Groesste aus (Verschiebung + Hoehenaenderung) der Stuecke, die waagrecht ueberlappen und ganz darueber stehen
+    const ord = R.map((r, i) => i).sort((a, b) => R[a].t - R[b].t || R[a].l - R[b].l);
+    const d = R.map(() => 0);
+    // REIHEN_V1: je Reihe (gleiche Oberkante) dieselbe Verschiebung -- das Groesste ihrer Glieder; eine Reihe bleibt gerade
+    for (const r of reihenBilden(R, st.map((s) => s.id === "hausnetz"))) {
+      let dr = null;   // auch nach oben (Inhalt darueber kleiner geworden)
+      for (const i of r.m) {
+        let v = null;
+        for (const j of ord) {
+          if (j === i) continue;
+          const a = R[j], b = R[i];
+          if (a.t + a.h > b.t + 4 || a.t >= b.t) continue;                 // nicht darueber
+          if (a.l + a.w <= b.l + 4 || b.l + b.w <= a.l + 4) continue;       // waagrecht ohne Ueberlappung
+          const w = d[j] + (H[j] - a.h);
+          if (v === null || w > v) v = w;
+        }
+        const vi = v === null ? 0 : v;
+        dr = dr === null ? vi : Math.max(dr, vi);
+      }
+      for (const i of r.m) d[i] = dr;
+    }
+    let unten = 0;
+    st.forEach((s, i) => { this._rechteck(s.k, R[i].l, R[i].t + d[i], R[i].w, H[i]); unten = Math.max(unten, R[i].t + d[i] + H[i]); });
+    this._bild.style.height = Math.ceil(unten + 16) + "px";
+    return true;
+  }
+  // mit der Uhr (30 s): hat sich ein Inhalt in der Hoehe geaendert, neu stellen
+  _raffenPruefen() {
+    if (this._zug || this._speichertGerade || !this._bild || !this._bild.classList.contains("frei") || !this._modell || !this._bild.clientWidth) return;
+    const n = this._bedarf(this._stuecke()).join(",");
+    if (n !== this._raffSig) this._anordnungAnwenden();
+  }
+
+  // ---- Fluesse: Zustand ----
+  _ansicht(id) { return this._modell.ansichten.find((x) => x.id === id) || null; }
+  _flussZustand(k) {
+    // liefert {p (W, von->nach), farbe}
+    if (k.gruppe) {   // GRUPPE_V1: die Summe der Stiche der Teile (Richtung Teil -> Schiene); ein unbekannter Teil macht sie unbekannt
+      let p = 0, akku = false, farbe = "", best = -1;
+      for (const t of k.teile) {
+        const zt = this._flussZustand(t);
+        const pt = t.nach === "hausnetz" ? zt.p : -zt.p;
+        p += pt;
+        akku = akku || !!zt.akku;
+        if (isFinite(pt) && Math.abs(pt) > best) { best = Math.abs(pt); farbe = zt.farbe; }
+      }
+      return { p: p, farbe: farbe || "blau", akku: akku };
+    }
+    if (k.nach === "#haus") {
+      const x = this._ansicht("#haus");
+      return { p: x ? this._stand(x).p : NaN, farbe: "blau" };
+    }
+    if (k.seite === "waerme") {
+      const q = this._ansicht(k.von), z = this._ansicht(k.nach);
+      if (!q || !z || !q.ding || !z.ding) return { p: NaN, farbe: "orange" };
+      const vq = this._v(q.ding, q.def), vz = this._v(z.ding, z.def);
+      let aktiv = null;
+      if (FLUSS_WAERME[q.ding.platz]) aktiv = FLUSS_WAERME[q.ding.platz](vq);
+      else if (z.ding.klasse === "gebaeude") aktiv = waermeZiel(vz);
+      let strich = null;   // zum Gebaeude: Farbe nach der Vorlauftemperatur (wie das alte Bild)
+      if (z.ding.klasse === "gebaeude") { const tv = isFinite(vz.n("vorlauf_c")) ? vz.n("vorlauf_c") : vz.n("vorlauf_soll_c"); if (isFinite(tv)) strich = tempFarbe(tv); }
+      return { p: aktiv === null ? NaN : aktiv ? 1500 : 0, farbe: "orange", nennwert: true, strich: strich };
+    }
+    const dingEnde = k.von === "hausnetz" ? k.nach : k.von;
+    const x = this._ansicht(dingEnde);
+    if (!x || !x.ding) return { p: NaN, farbe: "blau" };
+    const v = this._v(x.ding, x.def);
+    const platz = x.ding.platz;
+    let p;   // Richtung von -> nach
+    if (k.feld) p = v.n(k.feld);
+    else if (FLUSS_ZUM_NETZ[platz]) { const zn = FLUSS_ZUM_NETZ[platz](v); p = k.von === "hausnetz" ? -zn : zn; }
+    else p = NaN;
+    let farbe = "blau";
+    if (platz === "netz") farbe = p > 0 ? "rot" : "gruen";
+    else if (platz === "pv" || platz === "pv_zusatzakku") farbe = "gelb";
+    else if (platz === "hausakku" || platz === "zusatzakku") farbe = "gruen";
+    else if (platz === "auto") farbe = "violett";
+    return { p: p, farbe: farbe, netz: platz === "netz", akku: platz === "hausakku" || platz === "zusatzakku" };
+  }
+  _fluesse(betroffen) {
+    for (const k of this._kanten) {
+      if (betroffen && !betroffen.has(k.von) && !betroffen.has(k.nach) && !(k.gruppe && k.gruppe.glieder.some((m) => betroffen.has(m.id)))) {
+        // Waerme-Kanten haengen an beiden Enden; Strom an seinem Ding -- beides ist von/nach
+        continue;
+      }
+      const z = this._flussZustand(k);
+      let richtung = "aus";
+      if (isFinite(z.p)) {
+        if (z.netz) richtung = z.p > SCHWELLE_NETZ_BEZUG_W ? "vor" : z.p < -SCHWELLE_W ? "rueck" : "aus";
+        else if (z.nennwert) richtung = z.p > 0 ? "vor" : "aus";
+        else { const sw = z.akku ? SCHWELLE_AKKU_FLUSS_W : SCHWELLE_W; richtung = z.p > sw ? "vor" : z.p < -sw ? (k.beide ? "rueck" : "aus") : "aus"; }
+      }
+      const cls = "fluss f-" + z.farbe + (richtung === "aus" ? " aus" : richtung === "rueck" ? " rueck" : "");
+      if (cls !== k.cls) { k.fluss.setAttribute("class", cls); k.cls = cls; }
+      // fuer die Schiene: Leistung, die diese Kante in die Schiene speist (> 0) oder ihr entnimmt (< 0); 0, wenn ihr Stich nicht laeuft
+      k.rein = richtung === "aus" || k.seite !== "strom" ? 0 : (k.nach === "hausnetz" ? z.p : k.von === "hausnetz" ? -z.p : 0);
+      k.farbe = z.farbe;
+      const strich = z.strich || "";
+      if (strich !== (k.strich || "")) { k.fluss.style.stroke = strich; k.strich = strich; }
+      if (richtung !== "aus") {
+        const frac = z.nennwert ? 0.15 : Math.min(Math.abs(z.p), FLUSS_REF_W) / FLUSS_REF_W;
+        const fs = flussStil(frac), d = fs.d;   // FLUSS_STIL_V1
+        if (k.dauer !== d) { k.fluss.style.setProperty("--d", d); k.dauer = d; }
+        const sig = fs.b + "/" + fs.s + "/" + fs.l;
+        if (k.stil !== sig) { k.fluss.style.setProperty("--es-fb", fs.b + "px"); k.fluss.style.setProperty("--es-fs", fs.s + "px"); k.fluss.style.setProperty("--es-fl", fs.l + "px"); k.stil = sig; }
+      }
+    }
+    this._schieneFluss();
+  }
+  // Strom auf der Schiene: je Abschnitt die Leistung, die ueber ihn laeuft, ihre Richtung und die Quelle mit dem groessten Anteil
+  _schieneFluss() {
+    const K = this._schKnoten || [], S = this._schSeg || [];
+    if (!K.length || !S.length) return;
+    const p = K.map((kn) => kn.kanten.reduce((a, k) => a + (isFinite(k.rein) ? k.rein : 0), 0));
+    let ein = 0, ab = 0;
+    for (const v of p) { if (v > 0) ein += v; else ab -= v; }
+    // Messungen gehen nie genau auf: die groessere Seite wird auf die kleinere skaliert, damit an den Enden nichts uebrig bleibt
+    const fe = ein > 0 && ab > 0 ? Math.min(1, ab / ein) : 0, fa = ein > 0 && ab > 0 ? Math.min(1, ein / ab) : 0;
+    const q = p.map((v) => (v > 0 ? v * fe : v * fa));
+    const F = [];   // F[i]: Leistung von Knoten i nach i+1 (> 0) bzw. zurueck (< 0)
+    let lauf = 0;
+    for (let i = 0; i < K.length - 1; i++) { lauf += q[i]; F.push(lauf); }
+    const memo = {};
+    const anteile = (m) => { let s = 0; for (const f of Object.keys(m)) s += m[f]; const o = {}; if (s > 0) for (const f of Object.keys(m)) o[f] = m[f] / s; return o; };
+    const mixKnoten = (i) => {
+      if (memo[i]) return memo[i];
+      const m = {};
+      const dazu = (o, w) => { for (const f of Object.keys(o)) m[f] = (m[f] || 0) + o[f] * w; };
+      for (const k of K[i].kanten) if (k.rein > 0) m[k.farbe] = (m[k.farbe] || 0) + k.rein * fe;
+      if (i > 0 && F[i - 1] > 0) dazu(anteile(mixKnoten(i - 1)), F[i - 1]);
+      if (i < K.length - 1 && F[i] < 0) dazu(anteile(mixKnoten(i + 1)), -F[i]);
+      memo[i] = m;
+      return m;
+    };
+    const staerkste = (m) => { let farbe = null, best = 0; for (const c of Object.keys(m)) if (m[c] > best) { best = m[c]; farbe = c; } return farbe; };
+    // ein Stich, der aus der Schiene nimmt, traegt die Farbe dessen, was an seinem Anschluss ankommt (PV-Strom bleibt gelb bis ins Geraet)
+    for (let i = 0; i < K.length; i++) {
+      for (const k of K[i].kanten) {
+        if (!(k.rein < 0) || !k.fluss) continue;
+        const farbe = staerkste(mixKnoten(i)) || k.farbe;
+        const cls = k.cls.replace(/f-[a-z]+/, "f-" + farbe);
+        if (cls !== k.cls) { k.fluss.setAttribute("class", cls); k.cls = cls; }
+      }
+    }
+    for (let i = 0; i < S.length; i++) {
+      const f = F[i], s = S[i];
+      let cls = "fluss sch aus";
+      if (isFinite(f) && Math.abs(f) > SCHWELLE_W) {
+        const farbe = staerkste(mixKnoten(f > 0 ? i : i + 1)) || "blau";
+        cls = "fluss sch f-" + farbe + (f < 0 ? " rueck" : "");
+        const fs = flussStil(Math.min(Math.abs(f), FLUSS_REF_W) / FLUSS_REF_W), d = fs.d;   // FLUSS_STIL_V1
+        if (s.dauer !== d) { s.el.style.setProperty("--d", d); s.dauer = d; }
+        const sig = fs.b + "/" + fs.s + "/" + fs.l;
+        if (s.stil !== sig) { s.el.style.setProperty("--es-fb", fs.b + "px"); s.el.style.setProperty("--es-fs", fs.s + "px"); s.el.style.setProperty("--es-fl", fs.l + "px"); s.stil = sig; }
+      }
+      if (cls !== s.cls) { s.el.setAttribute("class", cls); s.cls = cls; }
+    }
+  }
+
+  // ---- Fluesse: Wege (nach dem Layout, neu bei Groessenwechsel) ----
+  _wege() {
+    if (!this._modell || !this._bild) return;
+    const basis = this._bild.getBoundingClientRect();
+    if (!basis.width) return;
+    const rect = (e) => {
+      const r = e.getBoundingClientRect();
+      if (!r.width && !r.height) return null;
+      const l = r.left - basis.left, t = r.top - basis.top;
+      return { l: l, t: t, r: l + r.width, b: t + r.height, w: r.width, h: r.height, cx: l + r.width / 2, cy: t + r.height / 2 };
+    };
+    const R = new Map();
+    for (const x of this._modell.ansichten) if (x.knoten) { const q = rect(x.knoten); if (q) R.set(x.id, q); }
+    for (const g of this._gruppen) { const q = rect(g.x.knoten); if (q) R.set(g.x.id, q); }
+    if (this._leiste) { const q = rect(this._leiste); if (q) R.set("hausnetz", q); }
+    if (this._altKpi) for (const k of this._altKpi.children) if (!k.hidden) { const q = rect(k); if (q) R.set(k.getAttribute("data-ding"), q); }   // KPI_STUECK_V1: Wege meiden sie
+    const nahe = new Map(), sperren = [];
+    for (const k of this._kanten) {
+      const S = R.get(k.von), T = R.get(k.nach);
+      const n = S && T ? direkt(S, T) : null;
+      if (!n) continue;
+      nahe.set(k, n);
+      sperren.push({ l: Math.min(n[0][0], n[1][0]) - WEG_SPERRE, r: Math.max(n[0][0], n[1][0]) + WEG_SPERRE,
+        t: Math.min(n[0][1], n[1][1]) - WEG_SPERRE, b: Math.max(n[0][1], n[1][1]) + WEG_SPERRE });
+    }
+    const G = gitter(Array.from(R.values()), basis.width, basis.height, sperren);
+    const ports = new Map();
+    const port = (id) => { if (!ports.has(id)) ports.set(id, R.has(id) ? anschluesse(G, R.get(id), id === "hausnetz") : []); return ports.get(id); };
+    const abstand = (k) => { const a = R.get(k.von), b = R.get(k.nach); return a && b ? Math.abs(a.cx - b.cx) + Math.abs(a.cy - b.cy) : 1e9; };
+    const folge = this._kanten.slice().sort((a, b) => (a.seite === b.seite ? abstand(a) - abstand(b) : a.seite === "strom" ? -1 : 1));
+    for (const k of folge) {
+      let d = "";
+      const S = R.get(k.von), T = R.get(k.nach);
+      if (S && T) {
+        const pkt = nahe.get(k) || suche(G, port(k.von), port(k.nach), ["von:" + k.seite + ":" + k.von, "nach:" + k.seite + ":" + k.nach]);
+        if (pkt) d = pfad(pkt);
+        else {   // kein Weg auf dem Gitter (Kacheln stossen aneinander): gerade Verbindung der naechsten Kanten
+          const x = Math.max(Math.min(S.cx, T.r), T.l), y = Math.max(Math.min(S.cy, T.b), T.t);
+          const x0 = Math.max(Math.min(x, S.r), S.l), y0 = Math.max(Math.min(y, S.b), S.t);
+          d = "M" + r1(x0) + " " + r1(y0) + " L" + r1(x) + " " + r1(y);
+        }
+      }
+      setzeAttr(k.rohr, "d", d || "M0 0");
+      setzeAttr(k.fluss, "d", d || "M0 0");
+      const z = d ? d.match(/-?\d+(\.\d+)?/g).map(Number) : null;   // Anschluss an der Schiene: Anfang bzw. Ende des Wegs
+      k.anSchiene = !z ? null : k.von === "hausnetz" ? [z[0], z[1]] : k.nach === "hausnetz" ? [z[z.length - 2], z[z.length - 1]] : null;
+    }
+    this._schieneWege(R.get("hausnetz"));
+  }
+  // Schiene: Rohr und je ein Abschnitt zwischen zwei benachbarten Anschluessen (waagrecht am Desktop, senkrecht am Handy)
+  _schieneWege(Q) {
+    if (!this._schRohr || !this._schGruppe) return;
+    this._schSeg = [];
+    this._schKnoten = [];
+    this._schGruppe.replaceChildren();
+    if (!Q) { setzeAttr(this._schRohr, "d", "M0 0"); return; }
+    const quer = Q.w >= Q.h;
+    const rand = (quer ? Q.h : Q.w) / 2;
+    const a0 = (quer ? Q.l : Q.t) + rand, a1 = (quer ? Q.r : Q.b) - rand;
+    const pt = (c) => (quer ? r1(c) + " " + r1(Q.cy) : r1(Q.cx) + " " + r1(c));
+    setzeAttr(this._schRohr, "d", "M" + pt(a0) + " L" + pt(a1));
+    const nach = new Map();
+    for (const k of this._kanten) {
+      if (!k.anSchiene) continue;
+      const c = Math.round(Math.max(a0, Math.min(a1, quer ? k.anSchiene[0] : k.anSchiene[1])));
+      if (!nach.has(c)) nach.set(c, []);
+      nach.get(c).push(k);
+    }
+    const cs = Array.from(nach.keys()).sort((x, y) => x - y);
+    this._schKnoten = cs.map((c) => ({ c: c, kanten: nach.get(c) }));
+    for (let i = 0; i < cs.length - 1; i++) {
+      const e = svgEl("path", { "class": "fluss sch aus", "data-schiene": String(i), d: "M" + pt(cs[i]) + " L" + pt(cs[i + 1]) });
+      this._schGruppe.appendChild(e);
+      this._schSeg.push({ el: e, cls: "fluss sch aus", dauer: null });
+    }
+    this._schieneFluss();
+  }
+
+  // ---- Antippen ----
+  _mehrInfo(entityId) {
+    this.dispatchEvent(new CustomEvent("hass-more-info", { bubbles: true, composed: true, detail: { entityId: entityId } }));
+  }
+
+  // ---- DETAIL_V1: Standort-Daten der Fenster ----
+  _detailLaden() {
+    if (this._detailP) return this._detailP;
+    const q = this._detailQ;
+    if (!q) return Promise.resolve(null);
+    const mp = q.js ? import(q.basis + "/detail.js?v=" + q.js) : Promise.reject(new Error("detail.js fehlt in dieser Fassung"));
+    const k = q.detail.modul;
+    const fp = typeof k === "string" && /^[0-9a-f]{12}$/.test(k)
+      ? import("/local/dewo_detail.js?v=" + k).then(() => (window.DEWO_DETAIL && window.DEWO_DETAIL[k]) || null).catch(() => null)
+      : Promise.resolve(null);
+    // ALTTEXT_V1: das alte Bild-JS (nur ein Dateiname, Kennung 12 hex)
+    const b = q.detail.bild;
+    const bp = b && typeof b === "object" && typeof b.modul === "string" && /^[0-9a-f]{12}$/.test(b.modul) && b.datei === "wp_schema.js"
+      && b.quer && b.hoch ? import("/local/wp_schema.js?v=" + b.modul).then(() => (window.WP_SCHEMA && window.WP_SCHEMA[b.modul]) || null).catch(() => null)
+      : Promise.resolve(null);
+    bp.then((f) => { this._altFn = typeof f === "function" ? f : null; this._sicher(() => { if (this._altFn) this._altTakt(true); }); });
+    this._detailP = Promise.all([mp, fp]).then((r) => {
+      this._detailMod = r[0];
+      this._fns = r[1];
+      this._sicher(() => { if (this._modell) this._aktualisieren(true); });
+      return r;
+    });
+    this._detailP.catch(() => null);
+    return this._detailP;
+  }
+  _zusatzDinge(n0) {
+    const q = this._detailQ;
+    if (!q) return [];
+    const out = [];
+    let i = 0;
+    for (const id of Object.keys(q.detail.fenster)) {
+      const f = q.detail.fenster[id];
+      if (id.charAt(0) !== "+" || !f || typeof f !== "object" || !f.zusatz || typeof f.zusatz !== "object") continue;
+      const z = f.zusatz;
+      const rollen = typeof z.haupt === "string" && z.haupt ? { haupt: { entity_id: z.haupt, anzeige: String(z.kurz || f.titel || id) } } : {};
+      if (typeof z.pegel === "string" && /^[a-z_]+\.[a-z0-9_]+$/.test(z.pegel)) rollen.pegel = { entity_id: z.pegel, anzeige: "F\u00fcllstand" };   // ZUSATZ_PEGEL_V1
+      out.push({ id: id, platz: id, name: String(z.kurz || f.titel || id), text: String(f.titel || ""), klasse: z.seite === "kopf" ? "umgebung" : "gebaeude",
+        seite: "beide", rollen: rollen, _zusatz: z, _folge: n0 + (i++) });
+    }
+    return out;
+  }
+  _zusatzZahl(d, v) {
+    const z = d._zusatz;
+    const f = z.haupt_text && this._fns ? this._fns[z.haupt_text.fn] : null;
+    if (typeof f === "function") {
+      try {
+        const h = this._hass || {};
+        const st = h.states || {};
+        const r = f(st, st[z.haupt], h.user, h, {}, null, {});
+        if (r !== null && r !== undefined && String(r).indexOf("<") < 0) return String(r);
+      } catch (e) { /* Vorlage wirft: die Zahl wie ohne Vorlage */ }
+    }
+    return fEinheit(v.w("haupt"));
+  }
+  _detailTakt() {
+    if (!this._dlgDetail || Date.now() - this._detailT < 1000) return;
+    this._detailT = Date.now();
+    this._dlgDetail.aktualisieren();
+  }
+  async _detailZeigen(dlg, ort, id, fd) {
+    const satz = (t) => { const s = el("div", "d-satz", t); s.setAttribute("data-rolle", "detail-satz"); ort.replaceChildren(s); };
+    try {
+      const r = await this._detailLaden();
+      if (this._dlg !== dlg) return;
+      const m = r && r[0];
+      if (!m || typeof m.DetailAnsicht !== "function") { satz("Inhalt nicht geladen."); return; }
+      const domain = "energiesteuerung";
+      const ansicht = new m.DetailAnsicht(fd, {
+        hass: () => this._hass,
+        fns: this._fns,
+        mehrInfo: (eid) => this._sicher(() => { this._dialogZu(); this._mehrInfo(eid); }),
+        texte: () => this._hass.callWS({ type: domain + "/detail_texte", fenster: id }).then((a) => (a && a.ok ? a.texte : {})),
+      });
+      const stil = el("style", null, m.STIL || "");
+      ort.replaceChildren(stil, ansicht.knoten);
+      if (!this._fns && fd && JSON.stringify(fd).indexOf("\"fn\"") >= 0) ort.insertBefore(el("div", "d-satz", "Vorlagen des Standorts fehlen (dewo_detail.js) \u2013 gerechnete Texte bleiben leer."), ansicht.knoten);
+      this._dlgDetail = ansicht;
+      ansicht.aktualisieren();
+      ansicht.texteLaden();
+      ansicht.diagrammeLaden();
+    } catch (e) {
+      if (this._dlg === dlg) satz("Inhalt nicht lesbar (" + String((e && (e.message || e.code)) || e) + ").");
+    }
+  }
+
+  // ---- Fenster einer Kachel: Zahl + Wort + Alter, Verlauf 24 h, alle Werte (erst beim Oeffnen gebaut, beim Schliessen entfernt) ----
+  _dialog(x) {
+    this._dialogZu();
+    const dlg = el("dialog", "d");
+    dlg.setAttribute("data-rolle", "dialog");
+    dlg.setAttribute("data-fenster", x.id);
+    const kopf = el("div", "d-kopf");
+    kopf.appendChild(el("span", "d-titel", x.def.name));
+    if (x.art !== "gruppe" && this._istAdmin()) {   // QUELLEN_V1: Zahnrad = Rolle, Entity und ob sie liefert (nur lesen)
+      const q = el("button", "d-quellen", "\u2699");
+      q.type = "button";
+      q.setAttribute("data-rolle", "quellen");
+      q.setAttribute("aria-label", "Quellen zeigen");
+      q.title = "Woher die Werte kommen (Rolle, Entity, liefert sie?)";
+      q.addEventListener("click", () => this._sicher(() => { dlg.classList.toggle("quellen"); q.classList.toggle("an", dlg.classList.contains("quellen")); }));
+      kopf.appendChild(q);
+    }
+    const zu = el("button", "d-zu", "\u00d7");
+    zu.setAttribute("autofocus", "");   // QUELLEN_V1: der Startfokus bleibt auf Schliessen (nicht auf dem Zahnrad)
+    zu.setAttribute("aria-label", "Schlie\u00dfen");
+    kopf.appendChild(zu);
+    const rumpf = el("div", "d-rumpf");
+    const stand = el("div", "d-stand");
+    const sz = el("span", "z", "\u2013"), sw = el("span", "w", ""), sa = el("span", "a", "");
+    stand.appendChild(sz);
+    stand.appendChild(sw);
+    stand.appendChild(sa);
+    rumpf.appendChild(stand);
+    // DETAIL_V1: der Inhalt des alten Popups zuerst
+    const fd = this._detailQ ? this._detailQ.detail.fenster[x.id] : null;
+    let detailOrt = null;
+    if (fd && typeof fd === "object") {
+      dlg.classList.add("breit");
+      detailOrt = el("div", "d-detailort");
+      detailOrt.setAttribute("data-rolle", "detailort");
+      detailOrt.appendChild(el("div", "d-satz", "Inhalt l\u00e4dt \u2026"));
+      rumpf.appendChild(detailOrt);
+    }
+    // Verlauf
+    const reihen = this._kurvenReihen(x);
+    let kurve = null;
+    if (reihen.length) {
+      kurve = el("div", "d-kurve");
+      kurve.setAttribute("data-rolle", "kurve");
+      kurve.appendChild(el("div", "d-satz", "Verlauf l\u00e4dt \u2026"));
+      rumpf.appendChild(kurve);
+    }
+    // Werte
+    const dinge = x.art === "gruppe" ? [] : x.art === "haus" ? [x.ding].concat(x.geraete) : [x.ding];
+    this._dlgZeilen = [];
+    rumpf.appendChild(el("div", "d-abschnitt", x.art === "gruppe" ? "Teile \u2013 nur in der Anzeige zusammen, gesteuert wird jedes f\u00fcr sich"
+      : x.art === "haus" && x.geraete.length ? "Gemessene Ger\u00e4te und Werte" : "Alle Werte"));
+    if (x.art === "gruppe") for (const m of x.glieder) this._dlgZeilen.push(this._teilZeile(rumpf, m));   // GRUPPE_V1: ein Teil antippen = sein Fenster
+    for (const d of dinge) {
+      const felder = Object.keys(d.rollen).filter((f) => this._ids(d.rollen[f]).length);
+      felder.sort((a, b) => (a === x.def.hf ? -1 : b === x.def.hf ? 1 : 0));
+      for (const f of felder) {
+        const r = d.rollen[f];
+        const ids = this._ids(r);
+        const name = d === x.ding ? (r.anzeige || r.schluessel || f) : (d.name || d.text || d.id);
+        const liste2 = Array.isArray(r.entity_ids);
+        this._dlgZeilen.push(this._dlgZeile(rumpf, name + (liste2 ? " (zusammen)" : ""), ids[0], d, f, -1, false));
+        if (liste2) ids.forEach((id, i) => this._dlgZeilen.push(this._dlgZeile(rumpf, null, id, d, f, i, true)));
+      }
+    }
+    dlg.appendChild(kopf);
+    dlg.appendChild(rumpf);
+    zu.addEventListener("click", () => this._sicher(() => this._dialogZu()));
+    dlg.addEventListener("click", (ev) => this._sicher(() => { if (ev.target === dlg) this._dialogZu(); }));
+    dlg.addEventListener("close", () => this._sicher(() => { dlg.remove(); if (this._dlg === dlg) { this._dlg = null; this._dlgZeilen = []; this._dlgStand = null; if (this._dlgDetail) this._dlgDetail.zu = true; this._dlgDetail = null; } }));
+    this._bild.appendChild(dlg);
+    this._dlg = dlg;
+    this._dlgStand = { x: x, z: sz, w: sw, a: sa };
+    this._dialogWerte();
+    if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
+    if (kurve) this._kurveLaden(dlg, kurve, reihen);
+    if (detailOrt) this._detailZeigen(dlg, detailOrt, x.id, fd);
+  }
+  _dialogZu() {   // schliessen und sofort entfernen (das close-Ereignis kommt spaeter und findet nichts mehr)
+    const dlg = this._dlg;
+    if (this._dlgDetail) this._dlgDetail.zu = true;   // laufende Diagramm-Abfragen hoeren auf
+    this._dlgDetail = null;
+    if (!dlg) return;
+    this._dlg = null;
+    this._dlgZeilen = [];
+    this._dlgStand = null;
+    this._kurveNr++;
+    try { if (dlg.open) dlg.close(); } catch (e) { /* schon zu */ }
+    dlg.remove();
+  }
+  _teilZeile(liste, m) {
+    const b = el("button", "d-zeile");
+    b.setAttribute("type", "button");
+    b.setAttribute("data-teil", m.id);
+    const n = el("span", "d-name", m.def.name), w = el("span", "d-wert", "\u2013"), a = el("span", "d-alter", "\u00a0");
+    b.appendChild(n);
+    b.appendChild(w);
+    b.appendChild(a);
+    liste.appendChild(b);
+    b.addEventListener("click", () => this._sicher(() => this._dialog(m)));
+    return { teil: m, n: n, w: w, a: a };
+  }
+  _dlgZeile(liste, name, eid, d, f, glied, istGlied) {
+    const b = el("button", "d-zeile" + (istGlied ? " glied" : ""));
+    b.setAttribute("type", "button");
+    if (eid) b.setAttribute("data-entity", eid);
+    const n = el("span", "d-name", name || "\u2013");
+    const w = el("span", "d-wert", "\u2013");
+    const a = el("span", "d-alter", "\u00a0");
+    const q = el("span", "d-quelle", "");   // QUELLEN_V1: nur mit dem Zahnrad sichtbar
+    b.appendChild(n);
+    b.appendChild(w);
+    b.appendChild(a);
+    b.appendChild(q);
+    liste.appendChild(b);
+    const rs = !istGlied && d && d.rollen && d.rollen[f] ? d.rollen[f].schluessel : null;
+    if (rs && typeof rs === "string" && !ABLEITUNG_ZU[rs] && this._istAdmin()) {   // AENDERN_V1: je Rolle ein Knopf, nur Admin, sichtbar nur mit dem Zahnrad
+      const k = el("button", "d-aendern", AENDERN_WORT);
+      k.type = "button";
+      k.setAttribute("data-rolle", "aendern");
+      k.setAttribute("data-schluessel", rs);
+      k.addEventListener("click", () => this._sicher(() => this._aendern(rs, k)));
+      liste.appendChild(k);
+    }
+    b.addEventListener("click", () => this._sicher(() => {
+      if (!eid) return;
+      this._dialogZu();
+      this._mehrInfo(eid);
+    }));
+    return { d: d, f: f, glied: glied, n: n, w: w, a: a, q: q, eid: eid, istGlied: istGlied };
+  }
+  _aendern(schluessel, knopf) {   // AENDERN_V1 (REKONF_V1): Rolle vormerken (nur Admin), dann zur Seite der Integration -- dort "Neu konfigurieren"
+    if (!this._istAdmin() || !this._hass || typeof this._hass.callWS !== "function" || knopf.disabled) return;
+    knopf.disabled = true;
+    setzeText(knopf, "\u00d6ffnet \u2026");
+    const nein = (t) => { knopf.disabled = false; setzeText(knopf, "Geht nicht: " + String(t || "ohne Grund").slice(0, 120)); };
+    this._hass.callWS({ type: AENDERN_TYP, rolle: schluessel }).then((r) => this._sicher(() => {
+      if (!r || r.ok !== true || typeof r.eintrag !== "string" || !/^[0-9A-Za-z]{1,64}$/.test(r.eintrag)) { nein(r && r.grund); return; }
+      this._dialogZu();
+      window.history.pushState(null, "", AENDERN_SEITE + encodeURIComponent(r.eintrag));
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+    }), (e) => this._sicher(() => nein((e && (e.message || e.code)) || e)));
+  }
+  _dialogWerte() {
+    const ds = this._dlgStand;
+    if (ds) {
+      const s = this._stand(ds.x);
+      setzeText(ds.z, s.zahl);
+      setzeText(ds.w, s.wort);
+      setzeText(ds.a, s.st === "fehlt" ? "Wert fehlt" : s.ohneAlter ? "" : alterT(s.lc));
+    }
+    for (const z of this._dlgZeilen || []) {
+      if (z.teil) { const s = this._stand(z.teil); setzeText(z.w, s.zahl + (s.wort ? " \u00b7 " + s.wort : "")); setzeText(z.a, s.st === "fehlt" ? "Wert fehlt" : alterT(s.lc)); continue; }
+      const w = this._wert(z.d, z.f);
+      if (z.glied >= 0) {
+        const t = w.teile && w.teile[z.glied];
+        if (!t) continue;
+        setzeText(z.n, t.name || t.id);
+        setzeText(z.w, fEinheit({ st: t.st, n: t.n, s: t.s, einheit: t.einheit || z.d.rollen[z.f].einheit || "" }));
+        setzeText(z.a, t.st === "fehlt" ? "Wert fehlt" : alterT(t.lc));
+        setzeText(z.q, quelleText(null, t.id, t.st));
+      } else {
+        setzeText(z.w, fEinheit(w));
+        setzeText(z.a, w.st === "fehlt" ? "Wert fehlt" : alterT(w.lc));
+        const r = z.d.rollen[z.f] || {};
+        setzeText(z.q, Array.isArray(r.entity_ids) ? quelleText(r.schluessel || z.f, r.entity_ids.length + " Entities zusammen", w.st) : quelleText(r.schluessel || z.f, z.eid, w.st));
+      }
+    }
+  }
+
+  // ---- Verlauf im Fenster: 24 h aus recorder/statistics (5 min), ohne Statistik aus history ----
+  _kurvenReihen(x) {
+    const out = [];
+    const felder = (x.def.kurve || []).map((f) => (f === "#haupt" ? x.def.hf : f));
+    const gezeigt = new Set(this._fuehlerPaare(x).map((p) => p[0]));   // WW_OBEN_V1
+    const ersatz = new Set((x.def.fuehler || []).filter((p) => p[2]).map((p) => p[0]));
+    for (const f of felder) {
+      if (ersatz.has(f) && !gezeigt.has(f)) continue;
+      const r = x.ding.rollen[f];
+      const ids = this._ids(r);
+      if (!ids.length) continue;
+      const fu = (x.def.fuehler || []).find((p) => p[0] === f);
+      out.push({ feld: f, ids: ids, betrag: f === "el_phasen_w", einheit: (r && r.einheit) || this._wert(x.ding, f).einheit || "", name: fu ? fu[1] : (felder.length > 1 ? (r.anzeige || f) : "") });
+    }
+    return out;
+  }
+  async _kurveLaden(dlg, kasten, reihen) {
+    const nr = ++this._kurveNr;
+    const satz = (t) => { const s = el("div", "d-satz", t); s.setAttribute("data-rolle", "kurve-satz"); kasten.replaceChildren(s); };
+    try {
+      const hass = this._hass;
+      if (!hass || typeof hass.callWS !== "function") { satz("Verlauf nicht lesbar (keine Verbindung)."); return; }
+      const jetzt = Date.now();
+      const T0 = Math.floor((jetzt - KURVE_H * 3600000) / KURVE_SLOT_MS) * KURVE_SLOT_MS;
+      const n = Math.max(1, Math.ceil((jetzt - T0) / KURVE_SLOT_MS));
+      const ids = Array.from(new Set([].concat.apply([], reihen.map((r) => r.ids))));
+      const start = new Date(T0).toISOString(), ende = new Date(jetzt).toISOString();
+      const roh = {};
+      const mitStat = ids.filter((id) => id.indexOf("sensor.") === 0);
+      if (mitStat.length) {
+        const stat = await hass.callWS({ type: "recorder/statistics_during_period", start_time: start, end_time: ende,
+          statistic_ids: mitStat, period: "5minute", types: ["mean", "state"], units: {} }) || {};
+        for (const id of mitStat) {
+          const liste = stat[id];
+          if (!Array.isArray(liste) || !liste.length) continue;
+          const a = new Float64Array(n).fill(NaN);
+          for (const e of liste) {
+            const t = typeof e.start === "number" ? e.start : Date.parse(e.start);
+            const i = Math.round((t - T0) / KURVE_SLOT_MS);
+            if (i < 0 || i >= n) continue;
+            const v = e.mean !== undefined && e.mean !== null ? Number(e.mean) : Number(e.state);
+            if (isFinite(v)) a[i] = v;
+          }
+          roh[id] = a;
+        }
+      }
+      const ohne = ids.filter((id) => !roh[id]);
+      if (ohne.length) {
+        const hist = await hass.callWS({ type: "history/history_during_period", start_time: start, end_time: ende,
+          entity_ids: ohne, minimal_response: true, no_attributes: true, significant_changes_only: false }) || {};
+        for (const id of ohne) {
+          const liste = hist[id];
+          if (!Array.isArray(liste) || !liste.length) continue;
+          const p = [];
+          for (const e of liste) {
+            if (!e || typeof e !== "object") continue;
+            const t = e.lu !== undefined ? e.lu * 1000 : (e.lc !== undefined ? e.lc * 1000 : Date.parse(e.last_updated !== undefined ? e.last_updated : e.last_changed));
+            if (isFinite(t)) p.push([t, zahlAus(e.s !== undefined ? e.s : e.state)]);
+          }
+          p.sort((a, b) => a[0] - b[0]);
+          const a = new Float64Array(n).fill(NaN);
+          let q = 0, letzter = NaN;
+          for (let i = 0; i < n; i++) {   // letzter bekannter Wert am Ende des Abschnitts
+            const bis = T0 + (i + 1) * KURVE_SLOT_MS;
+            while (q < p.length && p[q][0] <= bis) { letzter = p[q][1]; q++; }
+            a[i] = letzter;
+          }
+          roh[id] = a;
+        }
+      }
+      if (nr !== this._kurveNr || this._dlg !== dlg) return;   // Fenster ist inzwischen zu oder ein anderes
+      const linien = [];
+      for (const r of reihen) {
+        if (r.ids.some((id) => !roh[id])) continue;
+        const a = new Float64Array(n).fill(NaN);
+        for (let i = 0; i < n; i++) {
+          let s = 0;
+          for (const id of r.ids) s += r.betrag ? Math.abs(roh[id][i]) : roh[id][i];
+          a[i] = s;
+        }
+        if (a.some((v) => isFinite(v))) linien.push({ r: r, a: a });
+      }
+      if (!linien.length) { satz("F\u00fcr die letzten " + KURVE_H + " h ist kein Verlauf gespeichert."); return; }
+      const breite = Math.round(kasten.getBoundingClientRect().width) - 20;
+      kasten.replaceChildren.apply(kasten, this._kurveZeichnen(linien, n, reihen.length - linien.length, breite > 200 ? breite : 600));
+    } catch (e) {
+      if (nr === this._kurveNr && this._dlg === dlg) satz("Verlauf nicht lesbar (" + String((e && (e.message || e.code)) || e) + ").");
+    }
+  }
+  _kurveZeichnen(linien, n, fehlen, W) {
+    const H = 190, L = 52, Rr = 10, O = 10, U = 22;
+    let lo = Infinity, hi = -Infinity;
+    for (const l of linien) for (const v of l.a) if (isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    const einheit = linien[0].r.einheit;
+    if (einheit === "W" || einheit === "kW" || einheit === "%") lo = Math.min(lo, 0);
+    if (hi - lo < 1e-9) { hi = lo + 1; }
+    const rand = (hi - lo) * 0.06;
+    hi += rand;
+    if (!(lo === 0 && (einheit === "W" || einheit === "kW" || einheit === "%"))) lo -= rand;
+    const xf = (i) => L + ((i + 0.5) / n) * (W - L - Rr), yf = (v) => O + (1 - (v - lo) / (hi - lo)) * (H - O - U);
+    const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, role: "img", "aria-label": "Verlauf der letzten " + KURVE_H + " Stunden" });
+    const fmt = (v) => fEinheit({ st: "ok", n: v, s: String(v), einheit: einheit });
+    for (const v of [lo, (lo + hi) / 2, hi]) {
+      svg.appendChild(svgEl("line", { "class": "achse", x1: L, x2: W - Rr, y1: r1(yf(v)), y2: r1(yf(v)) }));
+      const t = svgEl("text", { x: L - 5, y: r1(yf(v) + 4), "text-anchor": "end" });
+      t.textContent = fmt(v);
+      svg.appendChild(t);
+    }
+    const marken = [[0, "vor " + KURVE_H + " h", "start"], [0.5, "vor " + (KURVE_H / 2) + " h", "middle"], [1, "jetzt", "end"]];
+    for (const m of marken) {
+      const t = svgEl("text", { x: r1(L + m[0] * (W - L - Rr)), y: H - 6, "text-anchor": m[2] });
+      t.textContent = m[1];
+      svg.appendChild(t);
+    }
+    const legende = el("div", "d-legende");
+    linien.forEach((l, k) => {
+      let d = "", offen = false;
+      for (let i = 0; i < n; i++) {
+        const v = l.a[i];
+        if (!isFinite(v)) { offen = false; continue; }
+        d += (offen ? " L" : " M") + r1(xf(i)) + " " + r1(yf(v));
+        offen = true;
+      }
+      const c = KURVE_FARBEN[k % KURVE_FARBEN.length];
+      const p = svgEl("path", { "class": "linie", d: d.trim(), "data-reihe": l.r.feld });
+      p.style.stroke = c;
+      svg.appendChild(p);
+      if (l.r.name) { const e = el("span", null, l.r.name); const i = el("i"); i.style.background = c; e.prepend(i); legende.appendChild(e); }
+    });
+    const out = [svg];
+    if (legende.childNodes.length) out.push(legende);
+    if (fehlen > 0) out.push(el("div", "d-satz", fehlen === 1 ? "F\u00fcr einen Wert ist kein Verlauf gespeichert." : "F\u00fcr " + fehlen + " Werte ist kein Verlauf gespeichert."));
+    return out;
+  }
+}
+
+if (!customElements.get("energiesteuerung-anlagenbild")) {
+  customElements.define("energiesteuerung-anlagenbild", EnergiesteuerungAnlagenbild);
+}

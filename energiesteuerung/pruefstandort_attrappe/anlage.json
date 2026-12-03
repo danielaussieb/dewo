@@ -1,0 +1,75 @@
+{
+ "bausteine": {
+  "auto": false,
+  "d2": false,
+  "hausakku": false,
+  "netzladen": false
+ },
+ "dinge": [
+  {
+   "art": "quelle",
+   "id": "pruef_netz",
+   "kennwerte": {},
+   "platz": "netz",
+   "rollen": {
+    "preis_jetzt": "sensor.pruef_netz_preis_jetzt",
+    "preise": "sensor.pruef_netz_preise",
+    "w": "sensor.pruef_netz_w"
+   },
+   "text": "Hausanschluss mit Stromtarif (Attrappe)"
+  },
+  {
+   "art": "quelle",
+   "id": "pruef_pv",
+   "kennwerte": {},
+   "platz": "pv",
+   "rollen": {
+    "ac_w": [
+     "sensor.pruef_pv_ac_w_1",
+     "sensor.pruef_pv_ac_w_2"
+    ],
+    "heute_kwh": "sensor.pruef_pv_heute_kwh",
+    "prognose_heute_je_dach_kwh": [
+     "sensor.pruef_pv_prognose_heute_je_dach_kwh_1",
+     "sensor.pruef_pv_prognose_heute_je_dach_kwh_2"
+    ],
+    "prognose_heute_kwh": "sensor.pruef_pv_prognose_heute_kwh",
+    "prognose_morgen_je_dach_kwh": [
+     "sensor.pruef_pv_prognose_morgen_je_dach_kwh_1",
+     "sensor.pruef_pv_prognose_morgen_je_dach_kwh_2"
+    ],
+    "prognose_morgen_kwh": "sensor.pruef_pv_prognose_morgen_kwh",
+    "prognose_rest_kwh": "sensor.pruef_pv_prognose_rest_kwh",
+    "w": "sensor.pruef_pv_w",
+    "zaehler_tag": [
+     "sensor.pruef_pv_zaehler_tag_1",
+     "sensor.pruef_pv_zaehler_tag_2"
+    ]
+   },
+   "text": "PV-Anlage mit ihrer Prognose (Attrappe)"
+  },
+  {
+   "art": "verbraucher",
+   "id": "pruef_waschmaschine",
+   "kennwerte": {
+    "name": "Waschmaschine"
+   },
+   "platz": "waschmaschine",
+   "rollen": {
+    "w": "sensor.pruef_waschmaschine_w"
+   },
+   "text": "Waschmaschine (Attrappe)"
+  }
+ ],
+ "nicht_scharf": {
+  "auto": "Pruefstandort aus Attrappen (Testinstanz, kein Haus): niemand schreibt",
+  "d2": "Pruefstandort aus Attrappen (Testinstanz, kein Haus): niemand schreibt",
+  "hausakku": "Pruefstandort aus Attrappen (Testinstanz, kein Haus): niemand schreibt",
+  "heizkurve": "Pruefstandort aus Attrappen (Testinstanz, kein Haus): niemand schreibt",
+  "heizkurve_ng": "Pruefstandort aus Attrappen (Testinstanz, kein Haus): niemand schreibt",
+  "ladeziel": "Pruefstandort aus Attrappen (Testinstanz, kein Haus): niemand schreibt",
+  "sg_ready": "Pruefstandort aus Attrappen (Testinstanz, kein Haus): niemand schreibt"
+ },
+ "standort": "Pruefstandort (Attrappen, kein Haus)",
+ "version": "ANLAGE_V9"
+}
