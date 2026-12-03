@@ -1,9 +1,10 @@
-# App "DEWO Energiesteuerung" (APP_V2, DEWO_V1; vorher APP_V1 Stufe 1). Kein `image`: das Geraet baut aus dem Dockerfile.
+# App "DEWO Energiesteuerung" (APP_V3, S9 Teil 1a, Buendel e3412d, 03.12.2026; vorher APP_V2 DEWO_V1, APP_V1 Stufe 1). Kein `image`: das Geraet
+# baut aus dem Dockerfile. V3: Konfigurationsordner der App (addon_config, nur lesend) fuer den eigenen Standort; Option discovery.
 # Konfigurationsordner nur lesend (Zweitpruefer e3312c SOLL-1): die App liest dort, sie schreibt nichts.
 name: "DEWO Energiesteuerung"
-version: "0.2.0"
+version: "0.3.0"
 slug: "energiesteuerung"
-description: "Der Motor der Energiesteuerung als App: liest, zeigt den Plan, stellt in dieser Fassung nichts"
+description: "Der Motor der Energiesteuerung als App: liest und zeichnet auf, stellt nichts"
 url: "https://github.com/danielaussieb/dewo"
 arch:
   - aarch64
@@ -18,12 +19,16 @@ discovery:
 map:
   - type: homeassistant_config
     read_only: true
+  - type: addon_config
+    read_only: true
 backup_exclude:
   - "*.wp_env"
 options:
   pruefstandort: false
+  discovery: true
 schema:
   pruefstandort: bool
+  discovery: bool
   lan_probe: "str?"
 # Watchdog nur als Angebot (Standard aus), siehe DOCS.md:
 # watchdog: "http://[HOST]:[PORT:8770]/api/v1/gesund"

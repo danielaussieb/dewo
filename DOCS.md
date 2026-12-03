@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.2.0
+Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.3.0
 (App) mit der Integration aus demselben Repository.
 
 ## Installation
@@ -14,17 +14,22 @@ Voraussetzung: Home Assistant OS mit Home Assistant 2026.11 oder neuer, ein Ger&
 3. **Integration installieren:** den Ordner `custom_components/energiesteuerung` aus dem Repository nach
    `/config/custom_components/` kopieren &ndash; oder in HACS das Repository mit derselben Adresse als &bdquo;Integration&ldquo;
    eintragen und installieren. Danach Home Assistant neu starten.
-4. **App starten:** in dieser Fassung zuerst in den Einstellungen der App den Schalter &bdquo;pruefstandort&ldquo; einschalten
-   (siehe unten), dann starten.
+4. **App starten:** in den Einstellungen der App entweder den Schalter &bdquo;pruefstandort&ldquo; einschalten (Attrappen zum
+   Ausprobieren) oder deinen Standort als `anlage.json` in den Konfigurationsordner der App legen (siehe unten), dann starten.
 5. **Best&auml;tigen:** Home Assistant meldet unter Einstellungen &rarr; Ger&auml;te &amp; Dienste &bdquo;Energiesteuerung
    gefunden&ldquo;. Best&auml;tigen &ndash; danach steht die Seite &bdquo;Strom + W&auml;rme&ldquo; in der Seitenleiste.
 
 ## Was diese Fassung tut und was nicht
 
-- Der Motor l&auml;uft als **Leselauf**: er liest, zeigt und stellt **kein** Ger&auml;t. &bdquo;Scharf&ldquo; ist immer aus.
-- Die App startet nur mit einem **Pr&uuml;fstandort aus Attrappen** (Schalter &bdquo;pruefstandort&ldquo;). Sie verweigert den Start
-  (Protokoll &bdquo;VERWEIGERT&ldquo;), wenn der Standort kein solcher Pr&uuml;fstandort ist, wenn ein Stellweg nicht als &bdquo;nicht
-  scharf&ldquo; eingetragen ist, oder wenn eine Freigabe-Markierung oder ein Stellweg-Test in den Daten der App liegt.
+- Die App **liest und zeichnet auf, stellt nichts**: der Motor l&auml;uft als **Leselauf**, er schreibt an kein Ger&auml;t und
+  nicht an Home Assistant. &bdquo;Scharf&ldquo; ist immer aus. Einen Plan rechnet diese Fassung noch nicht.
+- Standort: entweder der **Pr&uuml;fstandort aus Attrappen** (Schalter &bdquo;pruefstandort&ldquo;) oder **dein eigener Standort**
+  als Datei `anlage.json` im Konfigurationsordner der App (unter Home Assistant OS `/addon_configs/<Kennung der App>/`). Ein
+  eigener Standort startet nur im Leselauf, ohne Ger&auml;teadresse (der Eintrag `adressen` leer, keine IP und keine URL in der
+  Datei) und ohne Ger&auml;te-Selbsttest &ndash; der Motor fragt dann kein Ger&auml;t direkt, nur Home Assistant.
+- Die App verweigert den Start (Protokoll &bdquo;VERWEIGERT&ldquo;), wenn das nicht gilt, wenn ein Stellweg nicht als &bdquo;nicht
+  scharf&ldquo; eingetragen ist, oder wenn eine Freigabe-Markierung, ein Stellweg-Test oder ein Schl&uuml;ssel des Schreibwegs in den
+  Daten der App liegt.
 - Was es in der App nicht gibt (Zeitplan des Rechners, Systemprotokoll, Ger&auml;te-Selbsttest), meldet der Motor als
   &bdquo;nicht da&ldquo; &ndash; nicht als Fehler.
 
@@ -59,7 +64,10 @@ Home Assistant neu starten.
 
 ## Optionen der App
 
-- `pruefstandort` (Standard: aus): die App nutzt ihren Pr&uuml;fstandort aus Attrappen. In dieser Fassung n&ouml;tig.
+- `pruefstandort` (Standard: aus): die App nutzt ihren Pr&uuml;fstandort aus Attrappen. Aus: der Standort aus dem
+  Konfigurationsordner der App.
+- `discovery` (Standard: an): die App meldet sich bei der Integration (Home Assistant zeigt &bdquo;Energiesteuerung gefunden&ldquo;).
+  Aus, wenn die Integration schon mit einem anderen Motor verbunden ist und so bleiben soll.
 - `lan_probe` (frei lassen): `host:port` (mehrere mit Komma) f&uuml;r eine Messung beim Start &ndash; je Ziel ein
   Verbindungsaufbau ins Heimnetz, es wird nichts gesendet.
 

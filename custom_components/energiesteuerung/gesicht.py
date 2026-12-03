@@ -1,5 +1,12 @@
 # -*- coding: ascii -*-
-"""Gesicht der Energiesteuerung (GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+"""Gesicht der Energiesteuerung (GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+
+V11 WP_ANHALTEN_V1 (e3412c; Nutzer 03.12. ~10:35 "so wie vorgeschlagen": "Waermepumpe anhalten" fuer alle, "wieder nach Plan" nur Admin): KEIN neues
+Kommando und KEIN neuer Pfad -- die zwei bestehenden Kommandos energiesteuerung/not_aus (jeder) und not_aus_aufheben (require_admin) nehmen ein Feld
+bereich: "akku" (Vorgabe, der Body an den Motor wie V10) | "wp" (Body {von, bereich: wp, rolle: Admin|Nutzer} bzw. {von, bereich: wp}). Der Motor
+(MOTOR_V8) legt dann ~/motor/wp_anhalten.json an bzw. nimmt sie weg; der Verteiler (V134) plant die Waermepumpe aus. Dazu button.energiesteuerung_wp_anhalten
+(Knopf "W\u00e4rmepumpe anhalten", jeder; derselbe Weg) und binary_sensor.energiesteuerung_motor_wp_angehalten ("W\u00e4rmepumpe angehalten": seit, von,
+rolle, grund, kaputt aus zustand.schutz.wp_angehalten; ein Motor ohne das Feld: nicht verfuegbar). Akku-Steuerung unveraendert.
 
 V10 REKONF_V1 (e3312b; Auftrag 01.12.: Zahnrad Stufe 2 "Aendern ..."): ein Kommando NUR fuer Admins, energiesteuerung/aendern_vormerken {rolle} -- prueft
 die Rolle am Katalog der Integration (rekonf.rolle_gueltig), merkt sie fuer den naechsten Neu-konfigurieren-Flow DIESES Nutzers im Speicher vor
@@ -83,7 +90,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V10'   # V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V11'   # V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 LOGGER = logging.getLogger(__package__)
 
@@ -101,6 +108,7 @@ PFAD_NOT_AUS_AUFHEBEN = '/api/v1/not_aus_aufheben'
 PFAD_SCHARF = '/api/v1/scharf'
 SCHUTZ_PFADE = (PFAD_NOT_AUS, PFAD_NOT_AUS_AUFHEBEN, PFAD_SCHARF)
 SCHUTZ_NAMEN = {'hausakku': 'Hausakku', 'ladeziel': 'Ladeziel', 'd2': 'Balkonakku'}   # Anzeige je Stellweg (Wortliste REGELN 11.83)
+BEREICHE = ('akku', 'wp')   # WP_ANHALTEN_V1: Feld bereich der zwei Not-Aus-Kommandos (Vorgabe akku = wie V10)
 KATALOG_DATEI = os.path.join(os.path.dirname(__file__), 'anlage', 'katalog.json')
 VON_MAX = 60
 
@@ -318,6 +326,38 @@ async def schutz_befehl(hass: HomeAssistant, pfad: str, body: dict[str, Any]) ->
         return await motor_senden(async_get_clientsession(hass), k.adresse, pfad, body, s)
     finally:
         await k.async_request_refresh()
+
+
+def wp_body(von: str, rolle: str | None = None) -> dict[str, Any]:
+    """WP_ANHALTEN_V1: der Body an den Motor fuer bereich wp -- anhalten mit Rolle (Admin|Nutzer), wieder nach Plan ohne"""
+    b: dict[str, Any] = {'von': von, 'bereich': 'wp'}
+    if rolle is not None:
+        b['rolle'] = 'Admin' if rolle == 'Admin' else 'Nutzer'
+    return b
+
+
+WP_UNBEKANNT = 'Der Motor kennt das Anhalten der W\u00e4rmepumpe nicht (Motor zu alt?) -- nichts gesendet'
+
+
+async def wp_bekannt(hass: HomeAssistant) -> bool:
+    """WP_ANHALTEN_V1: kennt der Motor die WP-Sperre? Vor jedem Senden neu gefragt (Nachpruefung KANN-1: nie ein alter Zustand): nur wenn die Abfrage
+    gelang und der Zustand schutz.wp_angehalten traegt (MOTOR_V8). Ein Motor davor (z. B. im Rueckweg-Fenster: Motor schon V7, HA noch V20) ignoriert das
+    Feld bereich und wuerde den AKKU anhalten bzw. dessen Not-Aus aufheben -- dann nichts senden; scheitert die Abfrage, ebenso nichts."""
+    k = _geladen(hass)
+    if k is None:
+        return False
+    await k.async_refresh()
+    s = k.data.get('schutz') if k.last_update_success and isinstance(k.data, dict) else None
+    return isinstance(s, dict) and 'wp_angehalten' in s
+
+
+async def nutzer_rolle(hass: HomeAssistant, user_id: str | None) -> str:
+    """WP_ANHALTEN_V1: 'Admin', wenn der Nutzer Admin ist; sonst (auch ohne Nutzer: Automation, Sprache) 'Nutzer'."""
+    if user_id:
+        u = await hass.auth.async_get_user(user_id)
+        if u is not None and u.is_admin:
+            return 'Admin'
+    return 'Nutzer'
 
 
 async def nutzer_name(hass: HomeAssistant, user_id: str | None) -> str:
@@ -881,15 +921,31 @@ def _ws_anmelden(hass: HomeAssistant) -> None:
         u = getattr(connection, 'user', None)
         return (u.name or 'Knopf')[:VON_MAX] if u is not None else 'Knopf'
 
-    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/not_aus'})
+    def _rolle(connection) -> str:   # WP_ANHALTEN_V1
+        u = getattr(connection, 'user', None)
+        return 'Admin' if u is not None and u.is_admin else 'Nutzer'
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/not_aus', vol.Optional('bereich', default='akku'): vol.In(BEREICHE)})
     @websocket_api.async_response
-    async def ws_not_aus(hass, connection, msg) -> None:   # SCHUTZ_V1: jeder angemeldete Nutzer (Entscheidung 24.11.)
+    async def ws_not_aus(hass, connection, msg) -> None:   # SCHUTZ_V1: jeder angemeldete Nutzer (Entscheidung 24.11.); WP_ANHALTEN_V1: bereich wp ebenso
+        if msg['bereich'] == 'wp':   # WP_ANHALTEN_V1
+            if not await wp_bekannt(hass):   # ein Motor ohne WP-Sperre hielte sonst den Akku an
+                connection.send_result(msg['id'], {'ok': False, 'grund': WP_UNBEKANNT})
+                return
+            await _schutz(connection, msg, PFAD_NOT_AUS, wp_body(_von(connection), _rolle(connection)))
+            return
         await _schutz(connection, msg, PFAD_NOT_AUS, {'von': _von(connection)})
 
-    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/not_aus_aufheben'})
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/not_aus_aufheben', vol.Optional('bereich', default='akku'): vol.In(BEREICHE)})
     @websocket_api.require_admin
     @websocket_api.async_response
-    async def ws_not_aus_aufheben(hass, connection, msg) -> None:   # SCHUTZ_V1: nur Admin
+    async def ws_not_aus_aufheben(hass, connection, msg) -> None:   # SCHUTZ_V1: nur Admin; WP_ANHALTEN_V1: bereich wp ebenso nur Admin
+        if msg['bereich'] == 'wp':   # WP_ANHALTEN_V1
+            if not await wp_bekannt(hass):   # ein Motor ohne WP-Sperre hoebe sonst den Akku-Not-Aus auf
+                connection.send_result(msg['id'], {'ok': False, 'grund': WP_UNBEKANNT})
+                return
+            await _schutz(connection, msg, PFAD_NOT_AUS_AUFHEBEN, wp_body(_von(connection)))
+            return
         await _schutz(connection, msg, PFAD_NOT_AUS_AUFHEBEN, {'von': _von(connection)})
 
     @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/scharf_setzen', vol.Required('stellweg'): str, vol.Required('scharf'): bool})

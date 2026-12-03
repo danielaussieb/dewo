@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (App)
+
+- App: liest und zeichnet auf, stellt nichts. Neben dem Pr&uuml;fstandort aus Attrappen startet sie mit einem eigenen Standort
+  aus ihrem Konfigurationsordner &ndash; nur im Leselauf, ohne Ger&auml;teadresse und ohne Ger&auml;te-Selbsttest.
+- App: Option `discovery` (Standard an); aus = die App meldet sich nicht bei der Integration.
+- App: der W&auml;chter des Motors l&auml;uft lesend mit, wenn der Standort seine Tabelle mitbringt.
+
 ## 0.2.0 (App) . 1.4.0 (Integration)
 
 - Erste Fassung im &ouml;ffentlichen Repository: App und Integration an einem Ort, Name &bdquo;DEWO Energiesteuerung&ldquo;.

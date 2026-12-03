@@ -1,5 +1,12 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V7 (01.12.2026, Nacht-Auftrag 6, Buendel e3312e, GEN24_FELDER_V1): der Selbsttest prueft am Hausakku/Ladeziel (adapter
+"""motor.py -- MOTOR_V8 (03.12.2026, Buendel e3412c, WP_ANHALTEN_V1; Nutzer 03.12. ~10:35 "so wie vorgeschlagen"): die Waermepumpe anhalten. Die zwei
+bestehenden POST-Pfade /api/v1/not_aus und /api/v1/not_aus_aufheben nehmen ein Feld "bereich": "akku" | "wp" (ohne Feld = akku wie MOTOR_V7; kein
+vierter Pfad, /api/v1/scharf nur akku). bereich wp legt ~/motor/wp_anhalten.json an (WP_ANHALTEN_V1 {fassung, seit, von, rolle}; rolle Admin|Nutzer
+Pflicht) bzw. entfernt sie; eine EIGENE Datei neben not_aus.json (die Akku-Leser kennen nur NOT_AUS_V1). Lesen wie basis.treiber.wp_anhalten_lesen:
+fehlt = die WP folgt dem Plan, kaputt = angehalten (fail-safe). Zustand schutz.wp_angehalten (null | {seit, von, rolle, grund, kaputt}). Wirkung:
+der Verteiler V134 plant die WP aus (Freigabe aus); Akkus und Heizkurve unberuehrt. Kein Eingriff nach einem Absturz (die Datei bleibt, wie sie
+ist). SCHUTZ-Zeile in ereignisse.log: "not_aus wp an|aus (von X[, Rolle])". Schnittstelle Abschnitt 7.
+Davor MOTOR_V7 (01.12.2026, Nacht-Auftrag 6, Buendel e3312e, GEN24_FELDER_V1): der Selbsttest prueft am Hausakku/Ladeziel (adapter
 hausakku) die Feldnamen-Menge (nie Werte) der zwei Gen24-Schreib-Schnittstellen /api/config/batteries und /api/config/timeofuse -- gelesen aus
 ~/motor/lauf/gen24_felder.json (gen24_config_poll.py V3 schreibt sie taeglich 06:20 in seiner Sitzung unter ~/gen24.lock; der Motor fragt den Gen24
 dafuer nie). Datei fehlt/unlesbar/aelter als 26 h/ein Teil nicht gelesen: NICHT PRUEFBAR; ein Name dazu oder weg: UNBEKANNT (Grund nennt die
@@ -89,7 +96,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V7'   # GEN24_FELDER_V1 (V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V8'   # WP_ANHALTEN_V1 (V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -99,6 +106,9 @@ PLAN_ALTER_MAX_S = 7200
 # SCHREIBWEG_V1 (MOTOR_V4, 01.12.2026, S4B): Not-Aus und "scharf" je Stellweg -- Dateien unter ~/motor (Leser basis/treiber.py, platte.py)
 NOT_AUS_DATEI, NOT_AUS_FASSUNG = 'not_aus.json', 'NOT_AUS_V1'
 SCHARF_DATEI, SCHARF_FASSUNG = 'scharf.json', 'SCHARF_V1'
+WP_DATEI, WP_FASSUNG = 'wp_anhalten.json', 'WP_ANHALTEN_V1'   # WP_ANHALTEN_V1 (MOTOR_V8): Leser basis/treiber.py wp_anhalten_lesen (Verteiler), platte.py
+WP_ROLLEN = ('Admin', 'Nutzer')   # WP_ANHALTEN_V1: wie basis.treiber WP_ROLLEN
+BEREICHE = ('akku', 'wp')   # WP_ANHALTEN_V1: Feld bereich der zwei Not-Aus-Pfade (ohne Feld: akku)
 SCHLUESSEL_DATEI = '.schluessel'           # 64 Hex-Zeichen + Zeilenende, Modus 600; nie im Code, nie im Log, nie in einer Antwort
 SCHLUESSEL_FORM = re.compile(r'^[0-9a-f]{64}\n?$')
 SCHLUESSEL_KOPF = 'X-Motor-Schluessel'
@@ -528,6 +538,18 @@ def not_aus_lesen(ort):   # SCHREIBWEG_V1
     if isinstance(n, dict) and n.get('fassung') == NOT_AUS_FASSUNG and hm and von:
         return {'seit': n['seit'], 'von': von, 'grund': 'Not-Aus seit %s (von %s)' % (hm, von)}
     return {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar'}
+
+
+def wp_lesen(ort):   # WP_ANHALTEN_V1
+    """-> None (keine Datei: die WP folgt dem Plan) | {seit, von, rolle, grund, kaputt} -- wie basis.treiber.wp_anhalten_lesen (sperre_gate W)"""
+    n, g = _schutz_json(os.path.join(ort, WP_DATEI))
+    if g == 'fehlt':
+        return None
+    hm = schutz_hhmm(n.get('seit')) if isinstance(n, dict) else None
+    von = _von_text(n.get('von')) if isinstance(n, dict) else None
+    if isinstance(n, dict) and n.get('fassung') == WP_FASSUNG and hm and von and n.get('rolle') in WP_ROLLEN:
+        return {'seit': n['seit'], 'von': von, 'rolle': n['rolle'], 'grund': 'Waermepumpe angehalten (seit %s, von %s)' % (hm, n['rolle']), 'kaputt': False}
+    return {'seit': None, 'von': None, 'rolle': None, 'grund': 'Waermepumpe angehalten (Datei unlesbar)', 'kaputt': True}
 
 
 def scharf_lesen(ort):   # SCHREIBWEG_V1
@@ -1229,6 +1251,10 @@ class Motor:
             d['schutz'] = self.schutz()
         except Exception as e:
             d['schutz'] = {'not_aus': None, 'schluessel': False, 'stellwege': {}, 'nicht_im_not_aus': [], 'fehler': 'Schutz nicht lesbar: %s' % str(e)[:200]}
+            try:   # WP_ANHALTEN_V1: die WP-Sperre auch dann (eigene Datei, eigener Leser)
+                d['schutz']['wp_angehalten'] = wp_lesen(self.ort)
+            except Exception:
+                pass
         return d
 
     # -- Schutz (SCHREIBWEG_V1)
@@ -1336,6 +1362,7 @@ class Motor:
         sws = scharf_lesen(self.ort)
         d = {'not_aus': na, 'schluessel': schluessel_lesen(self.ort) is not None, 'stellwege': {},
              'nicht_im_not_aus': self._nicht_im_not_aus(ohne, fehler)}
+        d['wp_angehalten'] = wp_lesen(self.ort)   # WP_ANHALTEN_V1
         r = self.st_ergebnis or {}   # SELBSTTEST_GERAETE_V1
         d['selbsttest'] = {'um': r.get('um'), 'stellwege': {n_: {'status': e_.get('status'), 'merkmale': {k_: ('%d Felder' % len(v_) if isinstance(v_, list) else v_) for k_, v_ in e_['merkmale'].items()} if isinstance(e_.get('merkmale'), dict) else e_.get('merkmale'), 'grund': e_.get('grund')}   # GEN24_FELDER_V1: Namensliste gezaehlt
                                                              for n_, e_ in (r.get('stellwege') or {}).items()}}
@@ -1420,6 +1447,11 @@ class Motor:
         von = _von_text(body.get('von'))
         if von is None or len(body.get('von')) > VON_MAX:
             return 400, {'ok': False, 'fehler': 'von fehlt oder ist l\u00e4nger als %d Zeichen' % VON_MAX}
+        bereich = body.get('bereich', 'akku')   # WP_ANHALTEN_V1: ohne Feld akku wie MOTOR_V7
+        if bereich not in BEREICHE or (bereich == 'wp' and pfad == '/api/v1/scharf'):
+            return 400, {'ok': False, 'fehler': 'bereich unbekannt (akku oder wp; scharf nur akku)'}
+        if bereich == 'wp':
+            return self._wp_schreiben(pfad, von, body.get('rolle'))
         if pfad == '/api/v1/scharf':
             name, wert = body.get('stellweg'), body.get('scharf')
             if not isinstance(name, str) or not isinstance(wert, bool):
@@ -1476,6 +1508,37 @@ class Motor:
                 self._schutz_log('scharf-Datei neu geschrieben, alle aus (war unlesbar; von %s)' % von)
             self._schutz_log('scharf %s %s (von %s)' % (name, 'an' if wert else 'aus', von))
             return 200, {'ok': True, 'stellweg': name, 'scharf': wert}
+        finally:
+            os.close(fd)
+
+    def _wp_schreiben(self, pfad, von, rolle):   # WP_ANHALTEN_V1
+        """bereich wp der zwei Not-Aus-Pfade -> (code, Antwort). anhalten: Rolle Pflicht; liegt die Datei schon lesbar, bleiben seit/von/rolle (wie der
+        Not-Aus); eine kaputte wird neu geschrieben. wieder nach Plan: Datei weg (auch wenn keine da war). Unter motor.lock, atomar, eine SCHUTZ-Zeile."""
+        if pfad == '/api/v1/not_aus' and rolle not in WP_ROLLEN:
+            return 400, {'ok': False, 'fehler': 'rolle fehlt (Admin oder Nutzer)'}
+        fd = self._schutz_sperre()
+        if fd is None:
+            return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
+        try:
+            p = os.path.join(self.ort, WP_DATEI)
+            if pfad == '/api/v1/not_aus':
+                w = wp_lesen(self.ort)
+                if w is not None and not w['kaputt']:
+                    return 200, {'ok': True, 'bereich': 'wp', 'wp_angehalten': w}
+                if os.path.isdir(p) and not os.path.islink(p):   # kaputt als Ordner: weg, dann neu (os.replace ersetzt keinen Ordner)
+                    shutil.rmtree(p)
+                elif os.path.islink(p):   # ein Symlink (auch ein toter) ist kaputt: weg, dann eine echte Datei
+                    os.remove(p)
+                schutz_atomar(p, {'fassung': WP_FASSUNG, 'seit': jetzt_iso(self.uhr()), 'von': von, 'rolle': rolle})
+                self._schutz_log('not_aus wp an (von %s, %s)%s' % (von, rolle, '' if w is None else '; die alte Datei war unlesbar'))
+                return 200, {'ok': True, 'bereich': 'wp', 'wp_angehalten': wp_lesen(self.ort)}
+            if os.path.isdir(p) and not os.path.islink(p):
+                shutil.rmtree(p)
+                self._schutz_log('not_aus wp aus (von %s)' % von)
+            elif os.path.lexists(p):
+                os.remove(p)
+                self._schutz_log('not_aus wp aus (von %s)' % von)
+            return 200, {'ok': True, 'bereich': 'wp', 'wp_angehalten': None}
         finally:
             os.close(fd)
 
@@ -3147,6 +3210,7 @@ def selbsttest_schreibweg(ck, tmp):
     st, a_ = post('/api/v1/not_aus', {'von': 'Nutzer'}, kopf=S)
     ck(st == 200 and a_['not_aus']['seit'] is not None, 'Not-Aus ueber eine kaputte Datei: neu geschrieben')
     post('/api/v1/not_aus_aufheben', {'von': 'Admin'}, kopf=S)
+    selbsttest_wp(ck, m, ort, post, S)   # WP_ANHALTEN_V1
     # scharf aus / an
     scp = os.path.join(ort, SCHARF_DATEI)
     ck(post('/api/v1/scharf', {'stellweg': 'sg_ready', 'scharf': False, 'von': 'A'}, kopf=S)[0] == 400
@@ -3210,7 +3274,7 @@ def selbsttest_schreibweg(ck, tmp):
     os.makedirs(os.path.join(hs, 'verteiler'))
     json.dump({'stellwege': {'hausakku': {}, 'sg_ready': {}, 'heizkurve': {}, 'd2': {}}}, open(os.path.join(hs, 'verteiler', 'absicht.json'), 'w'))
     zs = m.zustand()['schutz']
-    ck(set(zs) == {'not_aus', 'schluessel', 'stellwege', 'nicht_im_not_aus', 'selbsttest'} and zs['schluessel'] is True and list(zs['stellwege']) == ['hausakku', 'ladeziel', 'd2']
+    ck(set(zs) == {'not_aus', 'schluessel', 'stellwege', 'nicht_im_not_aus', 'selbsttest', 'wp_angehalten'} and zs['wp_angehalten'] is None and zs['schluessel'] is True and list(zs['stellwege']) == ['hausakku', 'ladeziel', 'd2']
        and set(zs['stellwege']['d2']) == {'scharf', 'seit', 'von', 'grund', 'kanal', 'test', 'an_moeglich', 'an_grund', 'marker', 'freigabe', 'sperre_wirkt'}
        and zs['stellwege']['hausakku']['kanal'] == {'status': 'OK: x', 'stand': '2026-12-01T10:01:00+01:00', 'betrieb': 'scharf'}
        and zs['stellwege']['ladeziel']['kanal'] == {'status': None, 'stand': None, 'betrieb': None} and zs['nicht_im_not_aus'] == ['sg_ready', 'heizkurve'],
@@ -3292,6 +3356,60 @@ def selbsttest_schreibweg(ck, tmp):
        and 'SCHUTZ: scharf ladeziel an (von Admin)' in ev and 'SCHUTZ: not_aus aus (von Admin)' in ev,
        'ereignisse.log: je Aenderung eine Zeile SCHUTZ; der Schluessel steht nie in Log, Antwort oder Zustand')
     ck(not [f_ for f_ in os.listdir(ort) if f_.endswith('.neu')], 'keine Reste vom atomaren Schreiben')
+
+
+def selbsttest_wp(ck, m, ort, post, S):   # WP_ANHALTEN_V1
+    """bereich wp an den zwei Not-Aus-Pfaden: Rolle Pflicht, Datei WP_ANHALTEN_V1, idempotent, kaputt = angehalten und wird neu geschrieben,
+    der Akku-Not-Aus bleibt unberuehrt (und umgekehrt), scharf nimmt kein wp, ein unbekannter Bereich ist 400"""
+    wp = os.path.join(ort, WP_DATEI)
+    na = os.path.join(ort, NOT_AUS_DATEI)
+    ck(m.schutz()['wp_angehalten'] is None, 'WP: ohne Datei -> schutz.wp_angehalten null')
+    ck(post('/api/v1/not_aus', {'von': 'Nutzer', 'bereich': 'wp'}, kopf=S)[0] == 400 and post('/api/v1/not_aus', {'von': 'Nutzer', 'bereich': 'wp', 'rolle': 'Gast'}, kopf=S)[0] == 400
+       and not os.path.exists(wp), 'WP anhalten ohne Rolle / mit unbekannter Rolle -> 400, keine Datei')
+    ck(post('/api/v1/not_aus', {'von': 'Nutzer', 'bereich': 'heizstab'}, kopf=S)[0] == 400 and post('/api/v1/not_aus', {'von': 'Nutzer', 'bereich': None}, kopf=S)[0] == 400
+       and post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': False, 'von': 'A', 'bereich': 'wp'}, kopf=S)[0] == 400
+       and not os.path.exists(wp) and not os.path.exists(na) and not os.path.exists(os.path.join(ort, SCHARF_DATEI)),
+       'bereich unbekannt / null / wp an /scharf -> 400, nichts geschrieben')
+    st, a_ = post('/api/v1/not_aus', {'von': 'Jo', 'bereich': 'wp', 'rolle': 'Nutzer'}, kopf=S)
+    d = json.load(open(wp))
+    ck(st == 200 and a_['ok'] is True and a_['bereich'] == 'wp' and a_['wp_angehalten']['rolle'] == 'Nutzer' and a_['wp_angehalten']['kaputt'] is False
+       and d['fassung'] == WP_FASSUNG and d['von'] == 'Jo' and d['rolle'] == 'Nutzer' and schutz_hhmm(d['seit']) and (os.stat(wp).st_mode & 0o777) == 0o644
+       and not os.path.exists(na), 'WP anhalten: Datei WP_ANHALTEN_V1, 644, Antwort ok; kein Akku-Not-Aus')
+    seit = d['seit']
+    time.sleep(1.1)
+    st, a_ = post('/api/v1/not_aus', {'von': 'Ka', 'bereich': 'wp', 'rolle': 'Admin'}, kopf=S)
+    ck(st == 200 and json.load(open(wp)) == d and a_['wp_angehalten']['von'] == 'Jo', 'WP anhalten zweimal: seit, von und Rolle bleiben')
+    zs = m.zustand()['schutz']
+    ck(zs['wp_angehalten'] == {'seit': seit, 'von': 'Jo', 'rolle': 'Nutzer', 'grund': 'Waermepumpe angehalten (seit %s, von Nutzer)' % schutz_hhmm(seit), 'kaputt': False}
+       and zs['not_aus'] is None, 'Zustand schutz.wp_angehalten (seit, von, rolle, grund), Akku-Not-Aus null')
+    st, a_ = post('/api/v1/not_aus', {'von': 'Nutzer'}, kopf=S)
+    ck(st == 200 and os.path.exists(na) and json.load(open(wp)) == d, 'Akku-Not-Aus ohne bereich: nur not_aus.json, die WP-Datei bleibt')
+    st, a_ = post('/api/v1/not_aus_aufheben', {'von': 'Admin', 'bereich': 'wp'}, kopf=S)
+    ck(st == 200 and a_['wp_angehalten'] is None and not os.path.exists(wp) and os.path.exists(na), 'WP wieder nach Plan: nur die WP-Datei weg, der Akku-Not-Aus bleibt')
+    ck(post('/api/v1/not_aus_aufheben', {'von': 'Admin', 'bereich': 'wp'}, kopf=S)[0] == 200, 'WP wieder nach Plan zweimal: 200')
+    st, a_ = post('/api/v1/not_aus_aufheben', {'von': 'Admin', 'bereich': 'akku'}, kopf=S)
+    ck(st == 200 and not os.path.exists(na), 'bereich akku ausdruecklich = ohne Feld')
+    for text, inhalt in (('kaputt', '{x'), ('fremde Fassung', json.dumps({'fassung': NOT_AUS_FASSUNG, 'seit': seit, 'von': 'x', 'rolle': 'Admin'})),
+                         ('ohne Rolle', json.dumps({'fassung': WP_FASSUNG, 'seit': seit, 'von': 'x'}))):
+        with open(wp, 'w') as f:
+            f.write(inhalt)
+        ck(m.schutz()['wp_angehalten'] == {'seit': None, 'von': None, 'rolle': None, 'grund': 'Waermepumpe angehalten (Datei unlesbar)', 'kaputt': True},
+           'WP-Datei %s: angehalten, kaputt' % text)
+    st, a_ = post('/api/v1/not_aus', {'von': 'Jo', 'bereich': 'wp', 'rolle': 'Admin'}, kopf=S)
+    ck(st == 200 and a_['wp_angehalten']['kaputt'] is False and a_['wp_angehalten']['rolle'] == 'Admin', 'WP anhalten ueber eine kaputte Datei: neu geschrieben')
+    os.remove(wp)
+    os.makedirs(wp)
+    ck(m.schutz()['wp_angehalten']['kaputt'] is True, 'WP-Datei ist ein Ordner: angehalten, kaputt')
+    st, a_ = post('/api/v1/not_aus', {'von': 'Jo', 'bereich': 'wp', 'rolle': 'Nutzer'}, kopf=S)
+    ck(st == 200 and os.path.isfile(wp) and a_['wp_angehalten']['kaputt'] is False, 'WP anhalten ueber einen Ordner: Ordner weg, Datei neu')
+    os.remove(wp)
+    os.symlink(os.path.join(ort, 'gibt_es_nicht.json'), wp)
+    ck(m.schutz()['wp_angehalten']['kaputt'] is True, 'WP-Datei toter Symlink: angehalten, kaputt')
+    st, a_ = post('/api/v1/not_aus_aufheben', {'von': 'Admin', 'bereich': 'wp'}, kopf=S)
+    ck(st == 200 and not os.path.lexists(wp) and m.schutz()['wp_angehalten'] is None, 'WP wieder nach Plan nimmt auch einen toten Symlink weg')
+    ev = open(os.path.join(ort, 'lauf', 'ereignisse.log'), encoding='utf-8').read()
+    ck('SCHUTZ: not_aus wp an (von Jo, Nutzer)' in ev and 'SCHUTZ: not_aus wp aus (von Admin)' in ev and 'SCHUTZ: not_aus wp an (von Jo, Admin); die alte Datei war unlesbar' in ev,
+       'ereignisse.log: WP an/aus je eine SCHUTZ-Zeile')
 
 
 def staende_lernen(home, m=None):   # SELBSTTEST_GERAETE_V1

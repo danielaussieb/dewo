@@ -1,6 +1,7 @@
 # Schnittstelle Motor V1 (MOTOR_SCHNITTSTELLE_V1, 23./24.11.2026, Bauplan S1; Abschnitt 6 seit MOTOR_V3 29.11.2026, FUEHRT_V1;
 # Abschnitt 7 und Feld schutz seit MOTOR_V4 01.12.2026, SCHREIBWEG_V1; Abschnitte 8 und 9 seit MOTOR_V5 01.12.2026, e3212c;
-# Abschnitt 10 seit MOTOR_V6 01.12.2026, e3312d, WAECHTER_KANAL_V1)
+# Abschnitt 10 seit MOTOR_V6 01.12.2026, e3312d, WAECHTER_KANAL_V1; schutz.wp_angehalten und Feld bereich (Abschnitt 7) seit MOTOR_V8
+# 03.12.2026, e3412c, WP_ANHALTEN_V1)
 
 Der Motor ist EIN Prozess auf LXC 107 (`~/motor/motor.py --dienst`, systemd-Dienst `motor.service`). Er liest, plant spaeter und
 stellt spaeter; in S1 (Leselauf) startet er nichts und schreibt an kein Geraet und nicht an HA. Seit MOTOR_V3 (Betrieb `fuehrt`)
@@ -55,6 +56,8 @@ schutz         (MOTOR_V4, SCHREIBWEG_V1) {not_aus, schluessel, stellwege, nicht_
                  nicht_im_not_aus: die Stellwege der Absicht ohne Treiber (Katalog ohne Test; am Referenzstandort sg_ready, heizkurve) [BEREINIGT_V1]
                  fehler: nur wenn basis/Katalog nicht lesbar ist (dann stellwege leer)
                  selbsttest: (MOTOR_V5) {um, stellwege: {name: {status OK|UNBEKANNT|NICHT PRUEFBAR|NICHT EINGERICHTET, merkmale, grund}}} -- Abschnitt 8
+                 wp_angehalten: (MOTOR_V8, WP_ANHALTEN_V1) null | {seit, von, rolle, grund, kaputt} -- ~/motor/wp_anhalten.json (Abschnitt 7);
+                             kaputt true: seit/von/rolle null, grund "Waermepumpe angehalten (Datei unlesbar)" -- angehalten (fail-safe)
 ```
 
 Status: FEHLER = die Hauptschleife steht oder die Crontab ist unlesbar; WARNUNG = Abweichung heute (`fehlt` > 0 oder `extra` > 0),
@@ -131,7 +134,9 @@ Pflicht. Antworten tragen `schnittstelle`, `version`, `um`. HAOS haelt denselben
 | Pfad | Body | Wirkung |
 |---|---|---|
 | `/api/v1/not_aus` | `{"von": str}` | legt `~/motor/not_aus.json` an (liegt sie schon lesbar: `seit` und `von` bleiben); 200 `{ok: true, not_aus: {seit, von, grund}}` |
+| `/api/v1/not_aus` | `{"von": str, "bereich": "wp", "rolle": "Admin"\|"Nutzer"}` | (MOTOR_V8) legt `~/motor/wp_anhalten.json` an (liegt sie schon lesbar: `seit`, `von`, `rolle` bleiben; eine kaputte wird neu geschrieben); 200 `{ok: true, bereich: "wp", wp_angehalten: {...}}`; ohne/andere Rolle 400 |
 | `/api/v1/not_aus_aufheben` | `{"von": str}` | entfernt sie; 200 `{ok: true, not_aus: null}` (auch wenn keine da war) |
+| `/api/v1/not_aus_aufheben` | `{"von": str, "bereich": "wp"}` | (MOTOR_V8) entfernt `~/motor/wp_anhalten.json` (auch einen Symlink oder Ordner); 200 `{ok: true, bereich: "wp", wp_angehalten: null}` |
 | `/api/v1/scharf` | `{"stellweg": name, "scharf": bool, "von": str}` | name muss ein Stellweg des Katalogs mit Test sein (sonst 400). `false` geht immer (Eintrag). `true` nur, wenn der Stellweg nicht in `nicht_scharf` des Standorts steht UND (ein bestandener Stellweg-Test des heutigen Stellers, mtime -300 s .. 30 Tage, liegt ODER der Eintrag ist die Sicherheitspause `Motor nach Absturz ...`) -- dann wird der Eintrag entfernt; sonst **409** `{ok: false, grund}` (Klartext). 200 `{ok: true, stellweg, scharf}` |
 
 Dateien (Eigentuemer motor.py; Leser basis/treiber.py SPERRE_V1 und platte.py; atomar, Modus 644, unter `~/motor/motor.lock`):
@@ -144,7 +149,15 @@ Dateien (Eigentuemer motor.py; Leser basis/treiber.py SPERRE_V1 und platte.py; a
   Stellwege mit Test aus).
 - Wirkung: Not-Aus bzw. aus = der Manager stellt seinen Normalzustand (Hausakku frei, Ladeziel bleibt, Delta 2 speichern 800 W); die Absicht wird
   angezeigt, nicht befolgt. Waermepumpe und Heizkurve (ohne Treiber) folgen weiter dem Plan.
-- Jede Aenderung eine Zeile in `~/motor/lauf/ereignisse.log`: `<iso> SCHUTZ: not_aus an|aus (von X)` bzw. `scharf <name> an|aus (von X)`.
+- Jede Aenderung eine Zeile in `~/motor/lauf/ereignisse.log`: `<iso> SCHUTZ: not_aus an|aus (von X)` bzw. `scharf <name> an|aus (von X)`
+  bzw. (MOTOR_V8) `not_aus wp an (von X, Rolle)` / `not_aus wp aus (von X)`.
+- Feld `bereich` (MOTOR_V8, WP_ANHALTEN_V1): nur an den zwei Not-Aus-Pfaden, `"akku"` (= ohne Feld, wie MOTOR_V7) oder `"wp"`; jeder andere Wert und
+  `bereich` an `/api/v1/scharf` (ausser `"akku"`): **400**. Es bleibt bei drei Pfaden.
+- `~/motor/wp_anhalten.json` `{"fassung": "WP_ANHALTEN_V1", "seit": iso, "von": str, "rolle": "Admin"|"Nutzer"}` -- eine EIGENE Datei (die Akku-Leser
+  pruefen in not_aus.json die Fassung NOT_AUS_V1). Liegt sie, ist die Waermepumpe angehalten: der Verteiler (V134) plant sie aus (Freigabe aus,
+  Status 'W\u00e4rmepumpe angehalten (seit HH:MM, von Rolle)'); fehlt sie: wie vor e3412c; kaputt, fremde Fassung, Symlink, Ordner, ohne Rolle =
+  angehalten (fail-safe). Leser basis/treiber.py wp_anhalten_lesen (Verteiler, platte.py) und motor.py wp_lesen (gleicher Vertrag, sperre_gate W).
+  Akkus, Heizkurve und der Akku-Not-Aus bleiben davon unberuehrt; nach einem Absturz aendert der Motor an ihr nichts.
 - Neustart nach Absturz (`neustart.grund` "nach Absturz"): jeder Stellweg mit Test, der scharf ist, wird aus mit grund
   `Motor nach Absturz neu gestartet (HH:MM)`, von `Motor`; WARNUNG 1 h. Ein Admin schaltet ihn mit POST /scharf true wieder an (ohne neuen Test).
   Sauberer Stopp und Start aendern nichts.

@@ -1,3 +1,11 @@
+// ZEITSTRAHL_V2 (03.12.2026, Buendel e3412f, Nutzer 03.12. 13:02; Rueckweg: ein --zurueck e3412f):
+//   AKKU_HALTEN_ANZEIGE_V1 -- die Akku-Spur zeigt wie das alte Bild, wo der Akku h\u00e4lt: schraffiert aus plan.akku_halten (zeitstrahl.py V10:
+//   gemessen = die Codes des byd_manager-Protokolls je Viertel, P/H grau, K lila; dicht = gesperrt, licht = begrenzt; '?' nie; Plan = die
+//   Entlade-Grenze der n\u00e4chsten Viertel, heller), dazu die B\u00e4nder grau bis zur Untergrenze und hellgr\u00fcn freier Akku (Reihe untergrenze:
+//   gemessen akku.floor_wp, Plan aus der Datei) und die Legende des alten Bildes. Fehlt das Feld (alte Datei/alter Motor): wie V1.
+//   PV_OHNE_ZUSATZAKKU_V1 -- die gemessene PV ohne die Abgabe des Zusatzakkus: nur mit Rolle d2.batterie_w UND einem Ding am Platz
+//   pv_zusatzakku (dessen Wechselrichter speist die Abgabe in die PV-Summe); PV = max(0, PV - Abgabe), Abgabe = max(0, d2.batterie_w);
+//   das Abgezogene z\u00e4hlt in der internen Akku-Leistung mit (Haus unver\u00e4ndert). Tot -> keine Korrektur. Der Plan ist nicht betroffen.
 // ZEITSTRAHL_V1 (+ ableitungen) (24.11.2026, Bau-Helfer Z) -- Energiesteuerung: Zeitstrahl (Messung + Plan auf EINER Achse) und Absicht je Stellweg.
 // Custom Element <energiesteuerung-zeitstrahl>: Vanilla-JS, eigenes SVG, keine Fremd-Bibliothek, keine ha-*-Elemente.
 // Eigenschaften (setzt die Rahmen-Seite): anzeige (ANZEIGE_V1, einmal) . hass (bei jeder Zustandsaenderung) . narrow . plan (PLAN_V1 | null).
@@ -8,7 +16,7 @@
 // Liest nur: callWS ausschliesslich fuer recorder/* und history/*; keine Regler, kein Schreiben.
 // Reines ASCII: Umlaute als \u-Escapes.
 
-const ZS_VERSION = "ZEITSTRAHL_V1";
+const ZS_VERSION = "ZEITSTRAHL_V2";
 const SLOT = 300000;                 // 5 min, Raster der Statistik
 const VOR_MS = 24 * 3600000;
 const NACH_MS = 48 * 3600000;
@@ -41,7 +49,18 @@ const REIHEN = [
   { name: "aussen", titel: "Au\u00dfen", spur: null, art: "linie", ziel: null, rollen: [["aussen.kessel_c"]] },
   { name: "_akku", titel: "Akku-Leistung", spur: "intern", ziel: "kW", rollen: [["akku.w_evcc"], ["akku.entlade_w", "-akku.lade_w"]] },
   { name: "_heizstab", titel: "Heizstab", spur: "intern", ziel: "kW", rollen: [["heizstab.w"]] },
+  { name: "untergrenze", titel: "Akku-Untergrenze", spur: "akku", art: "grenze", ziel: "%", rollen: [["akku.floor_wp"]] },   // AKKU_HALTEN_ANZEIGE_V1
+  { name: "_zusatz", titel: "Zusatzakku-Abgabe", spur: "intern", ziel: "kW", rollen: [["d2.batterie_w"]] },   // PV_OHNE_ZUSATZAKKU_V1 (> 0 gibt ab)
 ];
+const HALTEN_FASSUNG = "AKKU_HALTEN_ANZEIGE_V1";   // AKKU_HALTEN_ANZEIGE_V1: Feld akku_halten der Plan-Datei (zeitstrahl.py V10)
+const ZUSATZ_PLATZ = "pv_zusatzakku";               // PV_OHNE_ZUSATZAKKU_V1: Katalog-Platz "PV am Zusatzakku"
+// PV_OHNE_ZUSATZAKKU_V1: (pv, akku, abgabe) in kW -> [pv, akku]; Abgabe tot oder <= 0: unver\u00e4ndert; sonst PV = max(0, pv - Abgabe), das
+// Abgezogene z\u00e4hlt zur Akku-Leistung (pv + akku bleibt gleich).
+function ohneAbgabe(pv, akku, abg) {
+  if (!isFinite(abg) || abg <= 0 || !isFinite(pv)) return [pv, akku];
+  const neu = Math.max(0, pv - abg);
+  return [neu, (isFinite(akku) ? akku : 0) + (pv - neu)];
+}
 const FARBE = {
   pv: "#eab308", haus: "#1c7ed6", geraete: "#e64980", wp: "#e8820c", auto: "#7048e8", netz: "#e03131", akku: "#2f9e44",
   puffer: "#c2410c", preis: "#5c6b7a", wp_laeuft: "#e8820c", wp_frei: "#f4b26a", solar: "#d4a106", holz: "#8a5a2b",
@@ -203,6 +222,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       svg .tl { fill: var(--primary-text-color, #2b3440); font-size: 12px; font-weight: 600; paint-order: stroke;
         stroke: var(--card-background-color, #fff); stroke-width: 3px; stroke-linejoin: round; }
       svg .tb { fill: var(--secondary-text-color, #7a8794); font-size: 10px; }
+      svg .tk { fill: var(--secondary-text-color, #7a8794); font-size: 11px; paint-order: stroke;
+        stroke: var(--card-background-color, #fff); stroke-width: 3px; stroke-opacity: .85; stroke-linejoin: round; }
       svg .tp { fill: var(--primary-text-color, #2b3440); font-size: 13px; }
       svg .tpb { fill: var(--primary-text-color, #2b3440); font-size: 13px; font-weight: 700; }
       svg .gitter { stroke: var(--divider-color, #e4ebf2); fill: none; }
@@ -319,6 +340,9 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       r.haupt = terme ? (terme.find((t) => t.vz > 0) || terme[0]).id : null;
       liste.push(r);
     }
+    // PV_OHNE_ZUSATZAKKU_V1: die Korrektur nur mit einem Ding am Platz pv_zusatzakku UND der Rolle d2.batterie_w; sonst wird sie nicht gelesen.
+    this._zusatzAn = dinge.some((d) => d && d.platz === ZUSATZ_PLATZ) && liste.some((r) => r.def.name === "_zusatz" && r.terme);
+    for (const r of liste) if (r.def.name === "_zusatz" && !this._zusatzAn) r.fehlt = true;
     // Haus braucht PV und Netz; fehlt eins, faellt Haus weg.
     const hat = (n) => liste.some((r) => r.def.name === n && r.terme);
     for (const r of liste) if (r.def.abgeleitet === "haus" && !(hat("pv") && hat("netz"))) r.fehlt = true;
@@ -384,6 +408,12 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       for (let i = 0; i < n; i++) m[i] = this._kombi(r, (id) => { const a = this._roh[id]; return a && i < a.length ? a[i] : NaN; });
       r.mess = m;
       nach[r.def.name] = r;
+    }
+    if (this._zusatzAn && nach.pv && nach._zusatz) {   // PV_OHNE_ZUSATZAKKU_V1: Abgabe des Zusatzakkus aus der PV in die Akku-Leistung
+      const pv = nach.pv.mess, zu = nach._zusatz.mess;
+      if (!nach._akku) nach._akku = { mess: new Float64Array(n).fill(NaN) };
+      const ak = nach._akku.mess;
+      for (let i = 0; i < n; i++) { const k = ohneAbgabe(pv[i], ak[i], zu[i]); if (k[0] !== pv[i]) { pv[i] = k[0]; ak[i] = k[1]; } }
     }
     for (const r of this._reihen) {
       if (r.abgeleitet !== "haus") continue;
@@ -543,9 +573,15 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       wert[r.def.name] = v;
       if (r.terme.some((t) => neu(t.id))) geaendert.add(r);
     }
+    const pvR = this._reihen.find((x) => x.def.name === "pv");
+    if (this._zusatzAn && pvR && "_zusatz" in wert) {   // PV_OHNE_ZUSATZAKKU_V1: live wie in der Messung
+      const k = ohneAbgabe(wert.pv, wert._akku, wert._zusatz);
+      wert.pv = k[0]; wert._akku = k[1];
+      if (this._reihen.some((x) => x.def.name === "_zusatz" && geaendert.has(x))) geaendert.add(pvR);
+    }
     for (const r of this._reihen) {
       if (r.abgeleitet !== "haus") continue;
-      const komp = ["pv", "netz", "_akku", "wp", "geraete", "auto", "_heizstab"];
+      const komp = ["pv", "netz", "_akku", "wp", "geraete", "auto", "_heizstab", "_zusatz"];
       if (this._reihen.some((x) => geaendert.has(x) && komp.indexOf(x.def.name) >= 0)) {
         wert.haus = this._haus((nm) => wert[nm]);
         geaendert.add(r);
@@ -735,7 +771,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   _legendeZeichnen() {
     const knoepfe = [];
     for (const r of this._reihen) {
-      if (r.def.spur === "intern" || r.def.spur === null) continue;
+      if (r.def.spur === "intern" || r.def.spur === null || r.def.art === "grenze") continue;   // AKKU_HALTEN_ANZEIGE_V1: Untergrenze steht als Band
       const b = document.createElement("button");
       b.className = "chip";
       b.setAttribute("data-reihe", r.def.name);
@@ -854,6 +890,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const xj = this._x(jetzt);
     svg += '<rect class="zukunft" x="' + xj.toFixed(1) + '" y="4" width="' + (W - R - xj).toFixed(1) + '" height="' + (unten - 2) + '"/>';
     svg += '<path class="gitter" d="' + gitter + '"/><path class="tag" d="' + tage + '"/>';
+    svg += this._akkuUnten(g, schmal);   // AKKU_HALTEN_ANZEIGE_V1: B\u00e4nder und Schraffur unter der Akku-Linie
     // Reihen: je Reihe EIN Pfad
     const ordnung = ["pv", "haus", "geraete", "wp", "auto", "netz"];
     sicht.sort((a, b) => {
@@ -863,6 +900,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     for (const r of sicht) {
       const f = FARBE[r.def.name] || FARBE.extra;
       const art = r.def.art;
+      if (art === "grenze") continue;   // AKKU_HALTEN_ANZEIGE_V1: als Band in _akkuUnten
       let attr;
       if (art === "band") attr = 'class="r band" fill="' + f + '" stroke="none"';
       else if (art === "flaeche") attr = 'class="r" fill="' + f + '" fill-opacity=".28" stroke="' + f + '" stroke-width="1.6"';
@@ -894,6 +932,97 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const r = this._reihen.find((x) => x.def.name === p.getAttribute("data-reihe"));
       if (r) r.pfad = p;
     }
+  }
+
+  // ---- AKKU_HALTEN_ANZEIGE_V1: Akku-Spur wie das alte Bild (dash2/zeitstrahl_karte.js V7) ----
+  // Feld akku_halten der Plan-Datei, nur in bekannter Form; sonst null (die Seite zeichnet dann wie V1).
+  _halten() {
+    if (!this._planOk()) return null;
+    const h = this._plan.akku_halten;
+    if (!h || typeof h !== "object" || h.fassung !== HALTEN_FASSUNG || typeof h.gemessen !== "string") return null;
+    const sch = Number(h.schritt), ab = Number(h.ab);
+    if (!(sch > 0) || typeof h.ab !== "number" || !isFinite(ab)) return null;
+    return { sch: sch * 1000, ab: ab * 1000, codes: h.gemessen, w: Array.isArray(h.gemessen_w) ? h.gemessen_w : [],
+      plan: Array.isArray(h.plan) ? h.plan : [], status: typeof h.status === "string" ? h.status : "" };
+  }
+  // Viertel, in denen der Akku h\u00e4lt: [{a, b, g (P|K|H), w (W), plan}] -- gemessen aus den Codes ('?' und '-' nie), Plan aus der Grenze,
+  // wo das Protokoll f\u00fcr das Viertel nichts wei\u00df.
+  haltViertel() {
+    const h = this._halten();
+    if (!h) return [];
+    const out = [], bekannt = {};
+    for (let k = 0; k < h.codes.length; k++) {
+      const c = h.codes.charAt(k), t = h.ab + k * h.sch;
+      if (c !== "?") bekannt[t] = 1;
+      if ("PKH".indexOf(c) < 0) continue;
+      const w = Number(h.w[k]);
+      out.push({ a: t, b: t + h.sch, g: c, w: isFinite(w) ? w : 0, plan: false });
+    }
+    for (const p of h.plan) {
+      if (!Array.isArray(p) || p.length < 2) continue;
+      const t = Number(p[0]) * 1000, w = Number(p[1]);
+      if (!isFinite(t) || !isFinite(w) || bekannt[t]) continue;
+      out.push({ a: t, b: t + h.sch, g: "P", w: w, plan: true });
+    }
+    return out;
+  }
+  _akkuUnten(g, schmal) {
+    const sp = g.spuren.akku;
+    if (!sp) return "";
+    let s = '<defs><pattern id="zsP" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.2" height="6" fill="#7a8794" opacity=".5"/></pattern>' +
+      '<pattern id="zsK" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2.2" height="6" fill="#7048e8" opacity=".45"/></pattern></defs>';
+    // Schraffur: dicht = gesperrt, licht = begrenzt; Plan heller
+    const hz = { P: 0, K: 0, H: 0 };
+    let hs = "";
+    for (const v of this.haltViertel()) {
+      if (v.b <= g.T0 || v.a >= g.T1) continue;
+      hz[v.g]++;
+      const op = (v.w > 0 ? 0.45 : 1) * (v.plan ? 0.6 : 1);
+      const xa = this._x(v.a), xb = this._x(v.b);
+      hs += '<rect class="halt" data-halt="' + v.g + (v.plan ? "p" : "") + '" x="' + xa.toFixed(1) + '" y="' + sp.y0.toFixed(1) + '" width="' + (xb - xa + 0.4).toFixed(1) +
+        '" height="' + (sp.y1 - sp.y0).toFixed(1) + '" fill="url(#' + (v.g === "K" ? "zsK" : "zsP") + ')"' + (op < 1 ? ' opacity="' + op.toFixed(2) + '"' : "") + "/>";
+    }
+    // B\u00e4nder: grau von 0 bis zur Untergrenze, hellgr\u00fcn von der Untergrenze bis zum Ladestand (gemessen je Slot, Plan je Punkt)
+    const ug = this._reihen.find((r) => r.def.name === "untergrenze"), ak = this._reihen.find((r) => r.def.name === "akku");
+    let grau = "", gruen = "";
+    if (ug && ak) {
+      const seg = [];
+      if (ug.mess && ak.mess) for (let i = 0; i < Math.min(ug.mess.length, ak.mess.length); i++) seg.push([this._T0 + i * SLOT, this._T0 + (i + 1) * SLOT, ak.mess[i], ug.mess[i]]);
+      if (ug.plan && ak.plan) {
+        const up = {};
+        for (const p of ug.plan.punkte) up[p[0]] = p[1];
+        const pk = ak.plan.punkte;
+        for (let k = 0; k < pk.length; k++) {
+          const t1 = k + 1 < pk.length ? pk[k + 1][0] : pk[k][0] + 900000;
+          if (pk[k][0] in up) seg.push([pk[k][0], t1, pk[k][1], up[pk[k][0]]]);
+        }
+      }
+      for (const q of seg) {
+        if (!isFinite(q[3]) || q[1] <= g.T0 || q[0] >= g.T1) continue;
+        const xa = this._x(q[0]).toFixed(1), xb = this._x(q[1]).toFixed(1), yr = sp.y(q[3]).toFixed(1), y0 = sp.y(0).toFixed(1);
+        grau += "M" + xa + "," + y0 + "H" + xb + "V" + yr + "H" + xa + "Z";
+        if (isFinite(q[2]) && q[2] > q[3]) gruen += "M" + xa + "," + yr + "H" + xb + "V" + sp.y(q[2]).toFixed(1) + "H" + xa + "Z";
+      }
+    }
+    if (hs) s += '<g class="halten" pointer-events="none">' + hs + "</g>";
+    if (grau) s += '<path class="unter" pointer-events="none" fill="#b9c2cc" fill-opacity=".3" d="' + grau + '"/>';
+    if (gruen) s += '<path class="frei" pointer-events="none" fill="#2f9e44" fill-opacity=".22" d="' + gruen + '"/>';
+    // Legende im Wortlaut des alten Bildes (Breite entscheidet die Fassung)
+    const h = this._halten();
+    const hl = hz.P + hz.H ? (hz.K ? "schraffiert: Akku h\u00e4lt (grau: Strom sp\u00e4ter teurer \u00b7 lila: nicht ins Auto)" : "schraffiert: Akku h\u00e4lt, Strom sp\u00e4ter teurer")
+      : (hz.K ? "lila schraffiert: Akku h\u00e4lt, nicht ins Auto" : "");
+    const hk = hz.P + hz.H ? "schraffiert h\u00e4lt" : (hz.K ? "lila schraffiert h\u00e4lt (Auto)" : "");
+    const akF = h && h.status && h.status.indexOf("OK") !== 0 ? " \u00b7 Akku-Protokoll: " + h.status.split(":")[0] : "";
+    const band = !!grau;
+    const lang = band ? (schmal ? "hellgr\u00fcn freier Akku \u00b7 grau Untergrenze" : "hellgr\u00fcn freier Akku (f\u00fcr die WP) \u00b7 grau bis zur Untergrenze (f\u00fcrs Haus)") : "";
+    const mittel = band ? "hellgr\u00fcn freier Akku \u00b7 grau Untergrenze" : "", kurz = band ? "freier Akku \u00b7 Untergrenze" : "";
+    const zus = (a, b) => [a, b].filter(Boolean).join(" \u00b7 ");
+    const kap = [zus(lang, hl) + akF, zus(mittel, hk) + akF, zus(kurz, hk) + akF];
+    const breite = g.W - g.R - g.L - 12;
+    const tw = (t) => { let w = 0; for (const c of t) w += " .,:;!|il\u00b7'()".indexOf(c) >= 0 ? 0.3 : ("mwMW%".indexOf(c) >= 0 ? 0.86 : (c >= "A" && c <= "Z" ? 0.66 : 0.56)); return w * 11; };
+    const z = kap.find((k) => k && tw(k) < breite) || kap[2];
+    if (z) s += '<text class="tk" data-rolle="akku-legende" x="' + (g.L + 6).toFixed(1) + '" y="' + (sp.y1 - 4).toFixed(1) + '">' + esc(z) + "</text>";
+    return s;
   }
 
   _umbrechen(t, max) {

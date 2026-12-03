@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""Gesicht (GESICHT_V1; V8 SCHUTZ_V1 e3212a): 'Motor stellt Geraete' -- an nur bei scharf == true (im Leselauf immer aus). Nur lesend.
+"""Gesicht (GESICHT_V1; V8 SCHUTZ_V1 e3212a; V11 WP_ANHALTEN_V1 e3412c: "W\u00e4rmepumpe angehalten" aus zustand.schutz.wp_angehalten): 'Motor stellt Geraete' -- an nur bei scharf == true (im Leselauf immer aus). Nur lesend.
 SCHUTZ_V1: 'Not-Aus' (an = aktiv; seit, von, grund, nicht_im_not_aus) und je Stellweg mit Test '<Name> nach Plan' (an = der Motor stellt ihn nach
 Plan; aus = Normalzustand) -- aus zustand.schutz, nur lesend; geschaltet wird ueber den Knopf bzw. die Kommandos der Seite (gesicht.py)."""
 from __future__ import annotations
@@ -15,7 +15,7 @@ PARALLEL_UPDATES = 0
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     k = koordinator(hass, entry)
-    async_add_entities([MotorScharf(k), NotAus(k)] + [NachPlan(k, n) for n in k.stellwege] + [MotorSchweigt(k)])
+    async_add_entities([MotorScharf(k), NotAus(k)] + [NachPlan(k, n) for n in k.stellwege] + [MotorSchweigt(k), WpAngehalten(k)])   # WP_ANHALTEN_V1: + WpAngehalten
 
 
 class MotorScharf(MotorEntity, BinarySensorEntity):
@@ -53,6 +53,32 @@ class NotAus(SchutzEntity, BinarySensorEntity):
         ni = s.get('nicht_im_not_aus')
         return {'seit': n.get('seit'), 'von': n.get('von'), 'grund': n.get('grund'),
                 'nicht_im_not_aus': [x for x in ni if isinstance(x, str)] if isinstance(ni, list) else None}
+
+
+class WpAngehalten(SchutzEntity, BinarySensorEntity):
+    """WP_ANHALTEN_V1 (GESICHT_V11): an = die Waermepumpe ist angehalten (schutz.wp_angehalten ein Objekt, auch kaputt: fail-safe angehalten); null = aus;
+    ein Motor ohne das Feld (vor MOTOR_V8): nicht verfuegbar, nie ein still erfundenes 'aus'."""
+
+    _attr_icon = 'mdi:heat-pump-outline'
+
+    def __init__(self, k: MotorKoordinator) -> None:
+        super().__init__(k, 'binary_sensor', 'wp_angehalten', 'W\u00e4rmepumpe angehalten')
+
+    @property
+    def available(self) -> bool:
+        return super().available and 'wp_angehalten' in (self._schutz() or {})
+
+    @property
+    def is_on(self) -> bool | None:
+        w = (self._schutz() or {}).get('wp_angehalten')
+        return True if isinstance(w, dict) else (False if w is None else None)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        w = (self._schutz() or {}).get('wp_angehalten')
+        w = w if isinstance(w, dict) else {}
+        return {'seit': w.get('seit'), 'von': w.get('von'), 'rolle': w.get('rolle'), 'grund': w.get('grund'),
+                'kaputt': w.get('kaputt') if isinstance(w.get('kaputt'), bool) else None}
 
 
 class NachPlan(SchutzEntity, BinarySensorEntity):

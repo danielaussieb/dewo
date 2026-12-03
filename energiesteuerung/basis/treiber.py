@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""basis.treiber -- TREIBER_RAHMEN_V3 (SPERRE_V1, 01.12.2026, S4B); vorher TREIBER_RAHMEN_V2 (EW2 par. 2, T2; Sitzung EW1-4, 14.11.2026; V2 nach dem Gegner: Handpause je Stellweg,
+"""basis.treiber -- TREIBER_RAHMEN_V4 (WP_ANHALTEN_V1, 03.12.2026, Buendel e3412c; Rueckweg ein --zurueck e3412c); davor TREIBER_RAHMEN_V3 (SPERRE_V1, 01.12.2026, S4B); vorher TREIBER_RAHMEN_V2 (EW2 par. 2, T2; Sitzung EW1-4, 14.11.2026; V2 nach dem Gegner: Handpause je Stellweg,
 Stellweg-Zusaetze, fehlender Stellweg, plan_status, Heilung, Marker vor jedem Schreiben): der Rahmen, den jeder Geraete-Treiber nutzt.
 
 Er liest die Absicht (ABSICHT_V1, ~/verteiler/absicht.json), kennt je Stellweg Steller, Normalzustand, Schutzregeln und hand_pause_s
@@ -32,6 +32,13 @@ HH:MM (von X)' bzw. 'Not-Aus (Datei unlesbar)'); danach die Pruefungen von V2 un
 kommt eine TIEFE KOPIE zurueck, in der jeder betroffene Stellweg der Absicht den Status 'NICHT SCHARF: aus seit HH:MM (von X)' bzw. 'NICHT SCHARF:
 <grund>' traegt (Zeilen bleiben) -- jeder Leser stellt dann seinen Normalzustand (seit EW8). Ohne die zwei Dateien ist die Rueckgabe dasselbe
 Objekt wie in V2. Die Woerter NOT_AUS_TEXT und NICHT_SCHARF_TEXT liest platte.py im Kanal der Manager.
+WP_ANHALTEN_V1 (TREIBER_RAHMEN_V4, 03.12.2026, Buendel e3412c, Nutzer 03.12. ~10:35 'so wie vorgeschlagen'): die Waermepumpe anhalten. wp_anhalten_lesen(home=None)
+liest ~/motor/wp_anhalten.json (WP_ANHALTEN_V1 {fassung, seit, von, rolle Admin|Nutzer}; Eigentuemer motor.py, eine EIGENE Datei neben not_aus.json:
+die Akku-Leser pruefen dort die Fassung NOT_AUS_V1 -- ein Bereich in derselben Datei hiesse fuer jeden alten Leser 'kaputt = Akku-Not-Aus') ->
+None (Datei fehlt: wie vor e3412c) | {'seit', 'von', 'rolle', 'grund', 'kaputt'}; kaputt, fremde Fassung, Symlink, zu gross, ohne seit/von oder
+mit einer anderen Rolle = angehalten mit kaputt True (fail-safe: WP aus). Wirft nie. Leser: der Verteiler (V134 WP_ANHALTEN_V1: plant die WP aus),
+platte.py (Zeuge: nur eine kaputte Datei ist ein Befund), motor.py (eigener Leser, gleicher Vertrag; sperre_gate W). absicht_lesen und
+sperre_lesen bleiben, wie sie sind: die Akku-Stellwege sieht die WP-Sperre nicht.
 Wirft nie aus lauf()/beenden(). Nur Standardbibliothek, Python >= 3.9.
 Selbsttest (ohne Geraet, ohne Netz, schreibt nur in einen Temp-Ordner): python3 -B ~/basis/treiber.py --selbsttest
 """
@@ -47,7 +54,7 @@ import sys
 import tempfile
 import time
 
-FASSUNG = 'TREIBER_RAHMEN_V3'   # SPERRE_V1 (V2: ohne Schutz des Motors)
+FASSUNG = 'TREIBER_RAHMEN_V4'   # WP_ANHALTEN_V1 (V3: ohne WP-Sperre; V2: ohne Schutz des Motors)
 ABSICHT_FASSUNG = 'ABSICHT_V1'
 FRISCH_MIN = 30.0          # ABSICHT_V1: Frische-Regel der Leser
 ZUKUNFT_MIN = 5.0          # ein Stand mehr als 5 min in der Zukunft ist kein echter Zeitstempel -> gilt nicht
@@ -63,6 +70,10 @@ NOT_AUS_FASSUNG = 'NOT_AUS_V1'         # SPERRE_V1: ~/motor/not_aus.json (Eigent
 SCHARF_FASSUNG = 'SCHARF_V1'           # SPERRE_V1: ~/motor/scharf.json (Eigentuemer motor.py)
 MOTOR_ORDNER_ENV = 'TREIBER_MOTOR_ORDNER'   # SPERRE_V1: ersetzt ~/motor (nur Selbsttest und Gates, nur ohne home)
 SPERRE_MAX_BYTES = 64 * 1024           # SPERRE_V1: groesser = kaputt (fail-safe)
+WP_DATEI = 'wp_anhalten.json'          # WP_ANHALTEN_V1: ~/motor/wp_anhalten.json (Eigentuemer motor.py)
+WP_FASSUNG = 'WP_ANHALTEN_V1'          # WP_ANHALTEN_V1
+WP_ROLLEN = ('Admin', 'Nutzer')        # WP_ANHALTEN_V1: wer angehalten hat, als Rolle (der Verteiler nennt sie im Status)
+WP_TEXT = 'Waermepumpe angehalten'     # WP_ANHALTEN_V1: Anfang jedes Grunds
 
 
 def ordner_std():
@@ -217,6 +228,24 @@ def sperre_anwenden(a, sp):   # SPERRE_V1
         if isinstance(k['stellwege'][n], dict):
             k['stellwege'][n]['status'] = '%s: %s' % (NICHT_SCHARF_TEXT, sp.get('alle_aus') or sp['aus'][n])
     return k
+
+
+def wp_anhalten_lesen(home=None):   # WP_ANHALTEN_V1
+    """-> None (keine Datei: die WP folgt dem Plan wie vor e3412c) | {'seit', 'von', 'rolle', 'grund', 'kaputt'}. Liegt die Datei, ist die WP angehalten;
+    ist sie unlesbar (kaputt, fremde Fassung, Symlink, zu gross, seit ohne Zone, von leer, Rolle unbekannt), auch -- kaputt True, seit/von/rolle None,
+    grund 'Waermepumpe angehalten (Datei unlesbar)' (fail-safe: WP aus). Den Ordner ersetzt wie bei sperre_lesen nur ohne home die Umgebung
+    TREIBER_MOTOR_ORDNER. Wirft nie."""
+    try:
+        n, g = _sperre_json(os.path.join(motor_ordner(home), WP_DATEI))
+        if g == 'fehlt':
+            return None
+        hm = _sperre_hhmm(n.get('seit')) if isinstance(n, dict) else None
+        von = _sperre_von(n.get('von')) if isinstance(n, dict) else None
+        if isinstance(n, dict) and n.get('fassung') == WP_FASSUNG and hm and von and n.get('rolle') in WP_ROLLEN:
+            return {'seit': n['seit'], 'von': von, 'rolle': n['rolle'], 'grund': '%s (seit %s, von %s)' % (WP_TEXT, hm, n['rolle']), 'kaputt': False}
+    except Exception:
+        pass
+    return {'seit': None, 'von': None, 'rolle': None, 'grund': '%s (Datei unlesbar)' % WP_TEXT, 'kaputt': True}
 
 
 # ---------------- Absicht ----------------
@@ -1061,6 +1090,7 @@ def selbsttest():
         chk('Wort-Regel', [wort_regel_hausakku(z) for z in ({'ladeleistung_w': 1, 'entladen_max_w': 0}, {'entladen_max_w': 0}, {'laden_max_w': 0}, {})]
             == ['laden', 'halten', 'nicht_laden', 'frei'])
         _selbsttest_sperre(chk, tmp, t0, ap, neu)   # SPERRE_V1
+        _selbsttest_wp(chk, tmp, t0, ap)   # WP_ANHALTEN_V1
     finally:
         if env_alt is None:   # SPERRE_V1
             os.environ.pop(MOTOR_ORDNER_ENV, None)
@@ -1185,6 +1215,66 @@ def _selbsttest_sperre(chk, tmp, t0, ap, neu):   # SPERRE_V1
         and motor_ordner() == mo)
     weg()
     chk('nach dem Entfernen: wieder wie V2', absicht_lesen(ap, t0) == (datei, 'Absicht frisch (0 min)'))
+
+
+def _selbsttest_wp(chk, tmp, t0, ap):   # WP_ANHALTEN_V1
+    """fehlt = None, gut (Admin/Nutzer), jede Art kaputt = angehalten (kaputt True), home schlaegt die Umgebung, Akku-Leser unberuehrt"""
+    mo = os.path.join(tmp, 'motor_wp')
+    os.makedirs(mo)
+    os.environ[MOTOR_ORDNER_ENV] = mo
+    p = os.path.join(mo, WP_DATEI)
+    seit = '2026-12-03T10:35:00+01:00'
+
+    def roh(text):
+        weg()
+        with open(p, 'w', encoding='utf-8') as f:
+            f.write(text)
+
+    def weg():
+        if os.path.islink(p) or os.path.isfile(p):
+            os.remove(p)
+        elif os.path.isdir(p):
+            shutil.rmtree(p)
+    atomar(ap, {'fassung': ABSICHT_FASSUNG, 'verteiler': 'VERTEILER_V134', 'stand': iso(t0), 'status': 'OK', 'plan_status': 'OK',
+                'stellwege': {'hausakku': {'platz': 'hausakku', 'status': 'OK', 'zeilen': []}}})
+    datei = json_lesen(ap)[0]
+    chk('WP: ohne Datei -> None', wp_anhalten_lesen() is None)
+    kap = {'seit': None, 'von': None, 'rolle': None, 'grund': 'Waermepumpe angehalten (Datei unlesbar)', 'kaputt': True}
+    for rolle in WP_ROLLEN:
+        roh(json.dumps({'fassung': WP_FASSUNG, 'seit': seit, 'von': '  Jo   Jo ', 'rolle': rolle}))
+        chk('WP: gut (%s) -> angehalten mit seit, von, Rolle im Grund' % rolle, wp_anhalten_lesen() == {'seit': seit, 'von': 'Jo Jo', 'rolle': rolle,
+            'grund': 'Waermepumpe angehalten (seit 10:35, von %s)' % rolle, 'kaputt': False})
+    chk('WP angehalten: absicht_lesen und sperre_lesen unberuehrt', absicht_lesen(ap, t0) == (datei, 'Absicht frisch (0 min)')
+        and sperre_lesen() == {'not_aus': None, 'aus': {}, 'alle_aus': None, 'eintraege': {}})
+    for text, inhalt in (('kaputt', '{kaputt'), ('leer', ''), ('Liste', '[]'), ('fremde Fassung', json.dumps({'fassung': 'WP_ANHALTEN_V0', 'seit': seit, 'von': 'x', 'rolle': 'Admin'})),
+                         ('Not-Aus-Fassung', json.dumps({'fassung': NOT_AUS_FASSUNG, 'seit': seit, 'von': 'x', 'rolle': 'Admin'})),
+                         ('ohne seit', json.dumps({'fassung': WP_FASSUNG, 'von': 'x', 'rolle': 'Admin'})),
+                         ('seit ohne Zone', json.dumps({'fassung': WP_FASSUNG, 'seit': '2026-12-03T10:35', 'von': 'x', 'rolle': 'Admin'})),
+                         ('von leer', json.dumps({'fassung': WP_FASSUNG, 'seit': seit, 'von': ' ', 'rolle': 'Admin'})),
+                         ('ohne Rolle', json.dumps({'fassung': WP_FASSUNG, 'seit': seit, 'von': 'x'})),
+                         ('Rolle unbekannt', json.dumps({'fassung': WP_FASSUNG, 'seit': seit, 'von': 'x', 'rolle': 'Gast'})),
+                         ('zu gross', json.dumps({'fassung': WP_FASSUNG, 'seit': seit, 'von': 'x', 'rolle': 'Admin', 'x': 'y' * SPERRE_MAX_BYTES}))):
+        roh(inhalt)
+        chk('WP-Datei %s -> angehalten, kaputt' % text, wp_anhalten_lesen() == kap)
+    weg()
+    os.makedirs(p)
+    chk('WP-Datei ist ein Ordner -> angehalten, kaputt', wp_anhalten_lesen() == kap)
+    weg()
+    os.symlink(os.path.join(mo, 'gibt_es_nicht.json'), p)
+    chk('WP-Datei toter Symlink -> angehalten, kaputt', wp_anhalten_lesen() == kap)
+    os.remove(p)
+    q = os.path.join(mo, 'echt.json')
+    with open(q, 'w') as f:
+        f.write(json.dumps({'fassung': WP_FASSUNG, 'seit': seit, 'von': 'x', 'rolle': 'Admin'}))
+    os.symlink(q, p)
+    chk('WP-Datei Symlink auf eine gute Datei -> angehalten, kaputt', wp_anhalten_lesen() == kap)
+    os.remove(p); os.remove(q)
+    h2 = os.path.join(tmp, 'heim_wp')
+    os.makedirs(os.path.join(h2, 'motor'))
+    roh(json.dumps({'fassung': WP_FASSUNG, 'seit': seit, 'von': 'x', 'rolle': 'Nutzer'}))
+    chk('WP: home gereicht -> dessen motor-Ordner (leer), nicht die Umgebung', wp_anhalten_lesen(h2) is None and wp_anhalten_lesen()['rolle'] == 'Nutzer')
+    weg()
+    chk('WP: nach dem Entfernen wieder None', wp_anhalten_lesen() is None)
 
 
 if __name__ == '__main__':

@@ -1,4 +1,6 @@
-// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V9 01.12.2026 e3212c: rote Zeile "Motor antwortet nicht seit ..." aus binary_sensor Motor schweigt,
+// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V10 03.12.2026 e3412c WP_ANHALTEN_V1: im Block "Steuerung" direkt unter der Akku-Steuerung die Waermepumpe --
+// Knopf "Waermepumpe anhalten" (jeder, mit Rueckfrage) und angehalten die rote Zeile mit Admin "Waermepumpe wieder nach Plan", ueber dieselben zwei Kommandos
+// energiesteuerung/not_aus | not_aus_aufheben mit bereich "wp"; nichts davon im Kopf (Nutzer 01.12.); PANEL_V9 01.12.2026 e3212c: rote Zeile "Motor antwortet nicht seit ..." aus binary_sensor Motor schweigt,
 // Abschnitt "Lernen" ueber energiesteuerung/lernen, Grundzustand nach einem Update; PANEL_V8 01.12.2026 e3212a SCHUTZ_V1, e3212b ANHALTEN_V1: angezeigt heisst der Not-Aus "Akku-Steuerung
 // anhalten", der Normalzustand "Grundzustand" (Nutzer 01.12. 12:39; WS-Typen und Entity-IDs unveraendert); Zeile Schutz unter der Statuszeile -- Not-Aus fuer alle, aufheben und
 // "nach Plan" an/aus nur Admin, ueber die drei Kommandos energiesteuerung/not_aus | not_aus_aufheben | scharf_setzen; die Schutz-Entities sind keine
@@ -30,7 +32,7 @@ const REIHE = ["heartbeat", "scharf", "laeufe_gleich", "laeufe_fehlt", "laeufe_e
 const SCHUTZ_FOLGE = ["hausakku", "ladeziel", "d2"];
 const OHNE_NOT_AUS = { sg_ready: "W\u00e4rmepumpe", heizkurve: "Heizkurve", heizkurve_ng: "Heizkurve Nebengeb\u00e4ude" };
 const SCHUTZ_FEHLER_MS = 120000;
-function istSchutz(s) { return s === "not_aus" || s === "not_aus_knopf" || s === "schweigt" || s.indexOf("nach_plan_") === 0; }   // e3212c: schweigt
+function istSchutz(s) { return s === "not_aus" || s === "not_aus_knopf" || s === "schweigt" || s === "wp_angehalten" || s === "wp_anhalten_knopf" || s.indexOf("nach_plan_") === 0; }   // e3212c: schweigt; e3412c: die Waermepumpe
 const LERNER_NAME = { entlade_faktor: "Hausakku: Entladefaktor", satt_ruecklauf_c: "Puffer satt: R\u00fccklauf", satt_unten_c: "Puffer satt: unten",
   satt_puffer_kwh: "Puffer satt: Inhalt", platz_faktor: "Platz im Puffer", k_steh_kwh_h_k: "Hauskreis: Verlust im Stillstand",
   hk_haus_nacht_kwh_h: "Hauskreis nachts", haushalt: "Haushalt: Ger\u00e4te", profile: "Ger\u00e4te-Profile", haushalt_abw_kwh: "Haushalt nachts gegen Plan",
@@ -497,6 +499,22 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._bText.setAttribute("data-rolle", "steuerung-text");
     this._bWege = this._el("span", "s-wege", "");
     b.append(this._sKnopf, this._bText, this._bWege);
+    // WP_ANHALTEN_V1 (PANEL_V10, e3412c): die Waermepumpe, direkt unter der Akku-Steuerung und genau wie sie (anhalten jeder, wieder nach Plan nur Admin)
+    const w = this._el("div", "wp-steuerung");
+    w.setAttribute("data-rolle", "wp-steuerung");
+    w.setAttribute("data-zustand", "aus");
+    this._wKnopf = this._el("button", "s-knopf notaus", "W\u00e4rmepumpe anhalten");
+    this._wKnopf.setAttribute("data-rolle", "wp-anhalten");
+    this._wKnopf.addEventListener("click", () => this._dialogWp());
+    this._wText = this._el("span", "s-text", "");
+    this._wText.setAttribute("data-rolle", "wp-text");
+    this._wAuf = this._el("button", "s-knopf", "W\u00e4rmepumpe wieder nach Plan");
+    this._wAuf.setAttribute("data-rolle", "wp-wieder");
+    this._wAuf.addEventListener("click", () => this._schutzSenden({ type: this._domain() + "/not_aus_aufheben", bereich: "wp" }, "W\u00e4rmepumpe nicht wieder nach Plan"));
+    w.append(this._wKnopf, this._wText, this._wAuf);
+    w.style.display = "none";
+    b.appendChild(w);
+    this._wp = w;
     this._steuer = b;
     this._dlg = this._el("div", "dialog-grund");
     this._dlg.setAttribute("data-rolle", "schutz-dialog");
@@ -584,7 +602,9 @@ class EnergiesteuerungPanel extends HTMLElement {
     } else if (aktiv) {
       const a = na.st.attributes || {};
       const ohne = [];
+      const wpH = eigene.find((x) => x.schluessel === "wp_angehalten");   // WP_ANHALTEN_V1: ist die Waermepumpe selbst angehalten, folgt sie nicht dem Plan
       for (const n of (Array.isArray(a.nicht_im_not_aus) ? a.nicht_im_not_aus : ["sg_ready", "heizkurve"])) {
+        if (n === "sg_ready" && wpH && wpH.st.state === "on") continue;
         const w = OHNE_NOT_AUS[n] || n;
         if (ohne.indexOf(w) < 0) ohne.push(w);
       }
@@ -610,7 +630,34 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._setze(this._bText, bt);
     this._bText.style.display = bt ? "" : "none";
     this._worte(this._bWege, zustand === "aus" ? wege : [], admin && zustand === "aus", false, "block");
+    this._wpZeichnen(eigene, admin, schweigt);   // WP_ANHALTEN_V1
     if (this._dlgArt === "nach-plan") this._dialogNachPlanFuellen();
+  }
+
+  // WP_ANHALTEN_V1 (PANEL_V10): die Zeile der Waermepumpe im Block "Steuerung" -- normal nur der Knopf; angehalten rot mit seit/von und (Admin) "wieder nach
+  // Plan"; Motor tot oder ohne Zustand der Waermepumpe: der Grund statt des Knopfs (nie still)
+  _wpZeichnen(eigene, admin, schweigt) {
+    if (!this._wp) return;
+    const wp = eigene.find((x) => x.schluessel === "wp_angehalten");
+    if (!wp) { this._wp.style.display = "none"; return; }
+    this._wp.style.display = "";
+    const s = wp.st.state, a = wp.st.attributes || {};
+    const tot = schweigt || s === "unavailable" || s === "unknown";
+    const an = !tot && s === "on";
+    const z = tot ? "tot" : (an ? "aktiv" : "aus");
+    if (this._wp.getAttribute("data-zustand") !== z) this._wp.setAttribute("data-zustand", z);
+    this._wKnopf.style.display = z === "aus" ? "" : "none";
+    this._wAuf.style.display = an && admin ? "" : "none";
+    this._wKnopf.disabled = !!this._schutzLaeuft;
+    this._wAuf.disabled = !!this._schutzLaeuft;
+    let t = "";
+    if (an && a.kaputt === true) t = "W\u00e4rmepumpe angehalten (Sperre unlesbar) \u2013 sie startet nicht, bis ein Admin sie wieder nach Plan schaltet";
+    else if (an) t = "W\u00e4rmepumpe angehalten seit " + uhrzeit(a.seit || wp.st.last_changed) + (a.von ? " (von " + a.von + ")" : "") +
+      " \u2013 sie startet nicht aus dem Plan; Akkus und Heizkurve folgen weiter dem Plan";
+    else if (tot) t = "W\u00e4rmepumpe anhalten gerade nicht m\u00f6glich: " + (s === "unavailable" && !schweigt ? "der Motor meldet keinen Zustand der W\u00e4rmepumpe" : "der Motor antwortet nicht") +
+      " (seit " + uhrzeit(wp.st.last_changed) + ")";
+    this._setze(this._wText, t);
+    this._wText.style.display = t ? "" : "none";
   }
 
   _schutzFehlerSetzen(text) {
@@ -666,6 +713,24 @@ class EnergiesteuerungPanel extends HTMLElement {
     ja.addEventListener("click", () => {
       this._dialogZu();
       this._schutzSenden({ type: this._domain() + "/not_aus" }, "Akku-Steuerung nicht angehalten");
+    });
+    leiste.append(nein, ja);
+    box.appendChild(leiste);
+  }
+
+  _dialogWp() {   // WP_ANHALTEN_V1
+    const box = this._dialogOeffnen("wp-anhalten");
+    box.appendChild(this._el("div", "d-titel", "W\u00e4rmepumpe anhalten"));
+    box.appendChild(this._el("div", "d-text", "W\u00e4rmepumpe anhalten? Sie startet nicht mehr aus dem Plan; l\u00e4uft sie gerade, endet der Lauf nach den \u00fcblichen Regeln (nie k\u00fcrzer als die Mindestlaufzeit). Akkus und Heizkurve folgen weiter dem Plan."));
+    const leiste = this._el("div", "d-leiste");
+    const nein = this._el("button", "s-knopf", "Abbrechen");
+    nein.setAttribute("data-rolle", "abbrechen");
+    nein.addEventListener("click", () => this._dialogZu());
+    const ja = this._el("button", "s-knopf notaus", "Anhalten");
+    ja.setAttribute("data-rolle", "bestaetigen");
+    ja.addEventListener("click", () => {
+      this._dialogZu();
+      this._schutzSenden({ type: this._domain() + "/not_aus", bereich: "wp" }, "W\u00e4rmepumpe nicht angehalten");
     });
     leiste.append(nein, ja);
     box.appendChild(leiste);
@@ -765,6 +830,10 @@ class EnergiesteuerungPanel extends HTMLElement {
       .schutz[data-zustand="abweichung"] .s-text { color: var(--warning-color, #ef6c00); font-weight: 600; }
       .steuerung { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; margin: 12px 0 0; }
       .steuerung .st-titel { color: var(--secondary-text-color); }
+      .wp-steuerung { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }   /* WP_ANHALTEN_V1: eine eigene Zeile unter der Akku-Steuerung */
+      .wp-steuerung[data-zustand="aktiv"] { background: var(--error-color, #c62828); color: #fff; border-radius: 12px; padding: 6px 12px; font-size: 15px; font-weight: 500; }
+      .wp-steuerung[data-zustand="aktiv"] .s-knopf { background: #fff; color: var(--error-color, #c62828); border-color: #fff; font-weight: 600; }
+      .wp-steuerung[data-zustand="tot"] .s-text { color: var(--error-color, #c62828); }
       .steuerung[data-zustand="tot"] > .s-text, .steuerung[data-zustand="schweigt"] > .s-text { color: var(--error-color, #c62828); }   /* nur die Zeile des Blocks, nicht die rote Sonderfall-Zeile */
       .schutz[data-zustand="schweigt"] { background: var(--error-color, #c62828); color: #fff; border-radius: 12px; padding: 6px 12px; font-size: 15px; font-weight: 500; }
       .schutz { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 13px; }

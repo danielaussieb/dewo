@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""Energiesteuerung (INTEGRATION_V19, 01.12.2026, Buendel e3312b REKONF_V1 + DIAGNOSE_V1; V18 e3212c SCHUTZ_AUSSEN_V1; V17 e3212a SCHUTZ_V1; V15 24.11.2026, Bauplan S3 Gesicht 1, Buendel e1712a): eine Integration fuer Einrichtung und Gesicht.
+"""Energiesteuerung (INTEGRATION_V20, 03.12.2026, Buendel e3412c WP_ANHALTEN_V1 (Knopf und Sensor der Waermepumpe, Feld bereich an den zwei Not-Aus-Kommandos); V19 01.12.2026, Buendel e3312b REKONF_V1 + DIAGNOSE_V1; V18 e3212c SCHUTZ_AUSSEN_V1; V17 e3212a SCHUTZ_V1; V15 24.11.2026, Bauplan S3 Gesicht 1, Buendel e1712a): eine Integration fuer Einrichtung und Gesicht.
 
 Einrichtung (config_flow.py, unveraendert INTEGRATION_V14): der Dialog schreibt nur einen Entwurf nach /config/energiesteuerung/.
 Gesicht (gesicht.py, GESICHT_V1): liegt /config/energiesteuerung/motor.json mit der Adresse des Motors, liest der Eintrag den Motor

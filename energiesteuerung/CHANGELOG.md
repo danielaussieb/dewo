@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0
+
+- Liest und zeichnet auf, stellt nichts. Neben dem Pr&uuml;fstandort aus Attrappen startet die App mit einem eigenen Standort
+  aus ihrem Konfigurationsordner (`anlage.json`) &ndash; nur im Leselauf, ohne Ger&auml;teadresse, ohne Ger&auml;te-Selbsttest, jeder
+  Stellweg &bdquo;nicht scharf&ldquo;, ohne Schl&uuml;ssel des Schreibwegs.
+- Option `discovery` (Standard an): aus = die App meldet sich nicht bei der Integration.
+- Der W&auml;chter des Motors l&auml;uft lesend mit (Minuten 1-59/5), wenn der Standort seine Tabelle `waechter_namen.json`
+  mitbringt.
+
 ## 0.2.0
 
 - Der heutige Motor (Leselauf, Plan-Anzeige, Schutz mit &bdquo;nicht scharf&ldquo; je Stellweg) &ndash; dieselben Dateien wie in

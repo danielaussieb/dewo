@@ -11,7 +11,7 @@ Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
 - **die Integration** (Ordner `custom_components/energiesteuerung`): das Gesicht in Home Assistant &ndash; die Seite
   &bdquo;Strom + W&auml;rme&ldquo; in der Seitenleiste, die Einrichtung und die Anzeigen.
 
-## Was du erwarten kannst
+## Was die fertige Steuerung verspricht
 
 - **Installieren, sehen und Plan sofort:** nach der Einrichtung zeigt die Seite &bdquo;Strom + W&auml;rme&ldquo; deine Anlage
   und den Plan.
@@ -20,8 +20,10 @@ Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
 - **Die ersten Wochen lernt es:** wie dein Haus W&auml;rme braucht und wie viel Strom das Dach bringt, lernt die
   Steuerung aus deinen eigenen Werten. Am Anfang sind Plan und Prognose deshalb grob.
 
-**Stand dieser Fassung (0.2.0): ein Leselauf zum Ausprobieren.** Die App startet nur mit einem Pr&uuml;fstandort aus
-Attrappen, liest, zeigt und stellt nichts. Das Stellen kommt erst mit einer sp&auml;teren Fassung.
+**Stand dieser Fassung (0.3.0): die App liest und zeichnet auf, stellt nichts.** Sie startet mit einem Pr&uuml;fstandort
+aus Attrappen oder mit deinem eigenen Standort &ndash; den nur im Leselauf: ohne Ger&auml;teadresse, ohne Ger&auml;te-Selbsttest,
+jeder Stellweg &bdquo;nicht scharf&ldquo;. Sie liest die Werte aus Home Assistant, zeichnet sie auf und zeigt ihren Zustand; einen Plan
+rechnet diese Fassung noch nicht, und gestellt wird nichts. Planen und Stellen kommen erst mit sp&auml;teren Fassungen.
 
 ## Installation kurz
 
