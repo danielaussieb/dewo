@@ -1,6 +1,34 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""lesetor.py -- LESETOR_V1 (03.12.2026, Buendel e3512d, Baustufe S9 Teil 1b 'Plan in der App im Schatten').
+"""lesetor.py -- LESETOR_V2 (04.12.2026, Buendel e3612a, S9 Stufe 2 'Zulieferer im Schatten'; Rueckweg ein --zurueck e3612a).
+V2 = V1 + OVERLAY_V1: hat ein Skript dieses Tors fuer <eid> einen gueltigen Zustand abgelegt (POST /api/states/<eid>), liefert das Tor ab dann
+fuer GENAU diese eid den abgelegten Zustand statt des HA-Zustands -- bei GET /api/states/<eid> (ohne Anfrage an HA) und im Listen-GET
+/api/states (dort ersetzt; kennt HA die eid nicht, hinten angehaengt; alle anderen Eintraege byte-gleich von HA). Form wie HA (State.as_dict):
+entity_id, state (str, <= 255 Zeichen), attributes, last_changed (nur neu, wenn sich state aendert oder force_update), last_reported (jeder POST),
+last_updated (neu, wenn sich state oder attributes aendern), context {id, parent_id, user_id}; Zeiten UTC. Ein Koerper, der kein gueltiger Zustand
+ist (kaputt, ohne state, zu gross, state > 255 Zeichen oder Liste/Objekt, NaN, nicht als UTF-8 darstellbar), kommt nie ins Overlay (Antwort
+wie V1 -- ausser NaN/Ueberlauf: 400, siehe Nacharbeit --, Grund in der Auskunft unter overlay.letzte_abweisung; ein frueherer Overlay-Stand der eid bleibt, wie HA bei einem abgelehnten POST).
+Das Overlay ueberlebt einen Neustart des Tors (aus <ablage>/<eid>.json, nur Saetze mit gueltigem Overlay-Teil; echtes Alter bleibt sichtbar).
+/api/template und /api/history sehen das Overlay NICHT (das rendert bzw. liefert HA). Abschaltbar: --kein-overlay = Verhalten von V1 (keine
+Wiederherstellung, Ablage-Saetze ohne Overlay-Teil, GET = HA). Auskunft: /lesetor/zustand.overlay {an, fassung, zaehler, letzte_abweisung,
+eids{eid: {alter_s, md5, geliefert, last_changed, last_updated, verfall_s, verfall_ab, verfallen}}} (md5 ueber die ausgelieferten Bytes).
+VERFALL_V1 (Nacharbeit e3612a, 04.12.): traegt der POST den Kopf X-Lesetor-Verfall-S: <Sekunden> (1..9999999; 0 = aus, wie HA expire_after),
+liefert das Overlay ab <Zeit des POST> + S die Form, die HA einem abgelaufenen MQTT-Sensor gibt (mqtt/sensor.py _value_is_expired ->
+available False -> helpers/entity.py: state 'unavailable', attributes nur VERFALL_BLEIBT, Zeitregeln wie ein HA-Schreiben zum Ablaufzeitpunkt);
+jeder neue POST stellt den Ablauf neu (wie jede MQTT-Nachricht). Ohne Kopf kein Verfall. Unbrauchbarer Kopf: 400, nichts abgelegt (Grund).
+Ueberlebt den Neustart wie das Overlay (Satz-Teil 'verfall'). Bei --kein-overlay wird der Kopf nicht beachtet (V1).
+WS_LESEN_V1 (Nacharbeit e3612a, 04.12.): GET /api/websocket mit Upgrade am Tor-Port = WebSocket wie HA, oben ueber <ziel>/api/websocket
+(wie der Motor der App). Das Tor meldet sich oben mit dem echten Zugang an (vor dem 101; scheitert das: 502/504, kein WebSocket), gibt dem
+Skript auth_required und auth_ok von HA weiter (der Zugang des Skripts wird nicht benutzt, geht nie nach oben) und reicht je Nachricht NUR
+Befehle der Freigabeliste WS_LESEN durch (kanonisch neu serialisiert, nur das eine Ergebnis mit derselben id zurueck); jeder andere Befehl
+(auch jedes subscribe_*): Ergebnis success false, code 'unauthorized', nichts oben, gezaehlt als Sperre. Antwort mit dem Zugang: Fehler-
+ergebnis (Spiegel). Nur Standardbibliothek (RFC 6455 im Tor, ohne Erweiterungen). Auskunft: /lesetor/zustand.ws.
+Nacharbeit nach Zweitpruefung (04.12., Kennung bleibt; --kein-overlay = V1 ausser der Spiegel-Pruefung in (2)): mit Overlay (1) POST mit NaN/Infinity/
+-Infinity oder Zahl ausserhalb float (1e999), auch in attributes -> 400 'Invalid JSON specified.' wie HA, nichts abgelegt; (4) unbrauchbarer
+Kopf X-Lesetor-Verfall-S (nicht genau einmal 0..9999999 ganze Sekunden) -> 400, nichts abgelegt. (2) Wiederherstellung prueft den Zugang
+auch nach dem Dekodieren (\\uXXXX, verschachtelt) -> Satz verworfen, FEHLER-Zeile und letzter_fehler; /lesetor/ablage/<eid> mit Spiegel-
+Pruefung (502, auch ohne Overlay). (3) Wiederherstellung liest nur regulaere Dateien (lstat vor dem Oeffnen, O_NONBLOCK|O_NOFOLLOW); FIFO u. a.: verworfen, gemeldet.
+--- V1 (03.12.2026, Buendel e3512d, Baustufe S9 Teil 1b 'Plan in der App im Schatten'):
 
 Die eine Stelle, ueber die Planungs-Skripte im Schatten Home Assistant erreichen: ein eigener PROZESS zwischen Skript und HA mit harter
 Schreibsperre (kein Schalter lockert sie). Nur dieser Prozess kennt den echten Zugang (Umgebungsvariable LESETOR_TOKEN, nach dem Lesen aus
@@ -11,20 +39,22 @@ Regeln am Tor (der Pfad wird roh geprueft, nie dekodiert; '..', '//', '#', '\\',
      . POST /api/template (Koerper <= 64 kB). Antwort von HA unveraendert (Status, Content-Type, Koerper; auch 404); der Authorization-Kopf
      des Skripts wird verworfen und durch den echten ersetzt; weitergereicht werden nur Content-Type und Accept.
   2. abgelegt (Schreibversuch, NICHT weitergereicht): POST /api/states/<eid> mit JSON {state, attributes} -> Speicher und <ablage>/<eid>.json
-     (atomar), Antwort 200 im Format von HA. Ein GET derselben Entity liefert weiter HA, nie die Ablage.
+     (atomar), Antwort 200 im Format von HA. V1/--kein-overlay: ein GET derselben Entity liefert weiter HA; V2: das Overlay (siehe oben).
   3. gesperrt: alles andere -> 403 {"message": "Leselauf: gesperrt"}, gezaehlt, Methode und Pfad (ohne Query) als letzte Sperre.
 Auskunft (GET /lesetor/zustand, /lesetor/ablage/<eid>, /lesetor/datei/<NAME>) am Tor und am Auskunfts-Lauscher; der Auskunfts-Lauscher reicht
 NICHTS an HA durch (jede andere Anfrage dort: 404, gezaehlt).
 
 Aufruf:
   LESETOR_TOKEN=... python3 -B lesetor.py --dienst --ziel URL --ablage DIR [--port 8771] [--port-auskunft 8772] [--bind-auskunft 0.0.0.0]
-                                          [--datei NAME=PFAD_ODER_GLOB ...] [--zeitlimit 55]
+                                          [--datei NAME=PFAD_ODER_GLOB ...] [--zeitlimit 55] [--kein-overlay]
   python3 -B lesetor.py --selbsttest          (ohne Netz nach aussen: Attrappe von HA im selben Prozess auf Loopback)
-Nur Standardbibliothek, Python >= 3.8. Rueckweg: ein --zurueck e3512d.
+Nur Standardbibliothek, Python >= 3.8. Rueckweg: ein --zurueck e3612a (V1: ein --zurueck e3512d).
 """
 import argparse
+import base64
 import datetime as dt
 import glob
+import hashlib
 import http.client
 import http.server
 import io
@@ -40,7 +70,24 @@ import threading
 import time
 import urllib.parse
 
-FASSUNG = 'LESETOR_V1'
+FASSUNG = 'LESETOR_V2'
+OVERLAY_FASSUNG = 'OVERLAY_V1'
+MAX_STATE = 255                        # Zeichen, wie HA (MAX_LENGTH_STATE_STATE; laenger -> HA 400 'Invalid state specified.')
+HA_FELDER = ('entity_id', 'state', 'attributes', 'last_changed', 'last_reported', 'last_updated', 'context')   # Reihenfolge wie HA State.as_dict
+_CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
+VERFALL_FASSUNG = 'VERFALL_V1'
+VERFALL_KOPF = 'X-Lesetor-Verfall-S'
+RE_VERFALL = re.compile(r'^[0-9]{1,7}$')
+# Attribute, die HA einem nicht verfuegbaren Zustand laesst (helpers/entity.py __async_calculate_state, HA 2026.12: capability_attributes
+# -- sensor: state_class bzw. options; group_entities -- und die festen EntityStateAttribute ausser latitude/longitude/restored, die eine
+# Entitaet ohne Ort und ohne Wiederherstellung nicht setzt); state_attributes (sensor: last_reset) und extra_state_attributes fallen weg.
+VERFALL_BLEIBT = ('state_class', 'options', 'group_entities', 'unit_of_measurement', 'assumed_state', 'attribution', 'device_class',
+                  'entity_picture', 'icon', 'friendly_name', 'supported_features')
+WS_FASSUNG = 'WS_LESEN_V1'
+WS_LESEN = ('energy/solar_forecast', 'recorder/statistics_during_period')   # lesend; gemessen in zeitreihe.py (ws_call), 04.12.2026
+WS_GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
+MAX_WS = 16 * 1024 * 1024              # je WebSocket-Nachricht
+WS_FREMD_MAX = 200                     # Nachrichten oben ohne passende id, bevor das Tor die Sitzung beendet
 TOR_HOST = '127.0.0.1'                 # fest Loopback, nicht einstellbar
 GESPERRT_TEXT = 'Leselauf: gesperrt'
 SPIEGEL_TEXT = 'Lesetor: Antwort von Home Assistant verworfen (Inhalt unzulaessig)'
@@ -71,6 +118,291 @@ LESEN_FEST = {'/api/', '/api/config', '/api/states'}
 
 def jetzt_iso():
     return dt.datetime.now().astimezone().isoformat(timespec='seconds')
+
+
+def iso_utc(ts):
+    """Zeitpunkt wie HA ihn zeigt: UTC, isoformat (Mikrosekunden, wenn nicht 0), '+00:00'."""
+    return dt.datetime.fromtimestamp(ts, dt.timezone.utc).isoformat()
+
+
+def ulid(ts):
+    """Kontext-id wie HA (ulid_at_time): 26 Zeichen Crockford-Base32 aus 48 bit Millisekunden + 80 bit Zufall."""
+    n = (int(ts * 1000) & ((1 << 48) - 1)) << 80 | int.from_bytes(os.urandom(10), 'big')
+    return ''.join(_CROCKFORD[(n >> (5 * i)) & 31] for i in range(25, -1, -1))
+
+
+def ha_bytes(ov):
+    """Zustand -> Bytes wie HA (orjson: kompakt, UTF-8 ohne Escapes, Reihenfolge HA_FELDER). Wirft ValueError (NaN, Surrogat)."""
+    return json.dumps(ov, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode('utf-8')
+
+
+class NichtEndlich(ValueError):
+    """POST-Koerper mit NaN/Infinity/-Infinity (JSON-Erweiterung) oder einer Zahl ausserhalb float (1e999 -> inf): kein Zustand (HA: 400)."""
+
+
+def _json_konstante(x):
+    raise NichtEndlich('JSON-Erweiterung %s' % x)
+
+
+def _json_float(s):
+    f = float(s)
+    if f != f or f in (float('inf'), float('-inf')):
+        raise NichtEndlich('Zahl ausserhalb float')
+    return f
+
+
+def json_endlich(text):
+    """json.loads wie HA (orjson): NaN/Infinity/-Infinity und Ueberlauf-Zahlen werfen NichtEndlich (an jeder Stelle, auch verschachtelt)."""
+    return json.loads(text, parse_constant=_json_konstante, parse_float=_json_float)
+
+
+def traegt(x, nadel):
+    """-> True, wenn eine Zeichenkette in x (Schluessel oder Wert, beliebig verschachtelt; nach dem JSON-Dekodieren) nadel enthaelt."""
+    stapel = [x]
+    while stapel:
+        y = stapel.pop()
+        if isinstance(y, str):
+            if nadel in y:
+                return True
+        elif isinstance(y, dict):
+            stapel.extend(y.keys())
+            stapel.extend(y.values())
+        elif isinstance(y, (list, tuple)):
+            stapel.extend(y)
+    return False
+
+
+class _Laut(ValueError):
+    """Ablage-Satz beim Neustart verworfen, und das darf nie still sein (Zugang im Satz, keine regulaere Datei): FEHLER-Zeile + letzter_fehler."""
+
+
+def overlay_bilden(eid, d, alt, ts):
+    """OVERLAY_V1: Koerper eines POST (dict, von V1 schon angenommen) -> (Zustand wie HA, bytes) oder wirft ValueError(Grund).
+    alt = bisheriger Overlay-Zustand der eid oder None. Zeitregeln wie HA (core.States.async_set_internal)."""
+    st = d.get('state')
+    if st is None:
+        raise ValueError('kein state')
+    if isinstance(st, (dict, list)):
+        raise ValueError('state ist Liste/Objekt')
+    if not isinstance(st, (str, int, float)):
+        raise ValueError('state unbrauchbar')
+    st = str(st)                                       # HA: str(new_state); True -> 'True', 1.5 -> '1.5'
+    if len(st) > MAX_STATE:
+        raise ValueError('state laenger %d Zeichen' % MAX_STATE)
+    at = d.get('attributes') or {}
+    if not isinstance(at, dict):
+        raise ValueError('attributes kein Objekt')
+    kraft = bool(d.get('force_update', False))
+    jetzt = iso_utc(ts)
+    gleich_st = alt is not None and alt['state'] == st and not kraft
+    gleich_at = alt is not None and alt['attributes'] == at
+    if gleich_st and gleich_at:                        # HA: nur last_reported neu, Kontext bleibt
+        ov = dict(alt)
+        ov['last_reported'] = jetzt
+    else:
+        ov = {'entity_id': eid, 'state': st, 'attributes': at, 'last_changed': alt['last_changed'] if gleich_st else jetzt,
+              'last_reported': jetzt, 'last_updated': jetzt, 'context': {'id': ulid(ts), 'parent_id': None, 'user_id': None}}
+    ov = {k: ov[k] for k in HA_FELDER}
+    try:
+        b = ha_bytes(ov)
+    except (ValueError, UnicodeError):
+        raise ValueError('nicht als JSON/UTF-8 darstellbar (NaN, Surrogat)')
+    return ov, b
+
+
+def overlay_satz_pruefen(eid, ov):
+    """Overlay-Teil eines Ablage-Satzes (Wiederherstellung) -> (Zustand in HA-Reihenfolge, bytes, ts last_reported) oder wirft ValueError."""
+    if not isinstance(ov, dict) or set(ov) != set(HA_FELDER):
+        raise ValueError('Felder')
+    if ov['entity_id'] != eid or not isinstance(ov['state'], str) or len(ov['state']) > MAX_STATE or not isinstance(ov['attributes'], dict):
+        raise ValueError('entity_id/state/attributes')
+    ts = {}
+    for k in ('last_changed', 'last_reported', 'last_updated'):
+        v = ov[k]
+        if not isinstance(v, str) or not v.endswith('+00:00'):
+            raise ValueError(k)
+        ts[k] = dt.datetime.fromisoformat(v).timestamp()
+    c = ov['context']
+    if not isinstance(c, dict) or set(c) != {'id', 'parent_id', 'user_id'} or not isinstance(c['id'], str) or not c['id']:
+        raise ValueError('context')
+    ov = {k: ov[k] for k in HA_FELDER}
+    ov['context'] = {'id': c['id'], 'parent_id': c['parent_id'], 'user_id': c['user_id']}
+    try:
+        b = ha_bytes(ov)
+    except (ValueError, UnicodeError):
+        raise ValueError('nicht darstellbar')
+    return ov, b, ts['last_reported']
+
+
+def verfall_bilden(eid, ov, sek, ts):
+    """VERFALL_V1: Zustand nach Ablauf (POST-Zeit ts + sek), wie HA ihn zum Ablaufzeitpunkt schreibt (state unavailable, nur VERFALL_BLEIBT
+    der Attribute, Zeitregeln wie overlay_bilden gegen den bisherigen Zustand ov). -> ({s, ab, zustand}, ab_ts, bytes)"""
+    ab = ts + sek
+    x, b = overlay_bilden(eid, {'state': 'unavailable', 'attributes': {k: ov['attributes'][k] for k in VERFALL_BLEIBT if k in ov['attributes']}}, ov, ab)
+    return {'s': sek, 'ab': iso_utc(ab), 'zustand': x}, ab, b
+
+
+def verfall_satz_pruefen(eid, vf):
+    """Verfall-Teil eines Ablage-Satzes (Wiederherstellung) -> (Teil, ab_ts, bytes) oder wirft ValueError."""
+    if not isinstance(vf, dict) or set(vf) != {'s', 'ab', 'zustand'}:
+        raise ValueError('Verfall: Felder')
+    if type(vf['s']) is not int or not 0 < vf['s'] <= 9999999 or not isinstance(vf['ab'], str) or not vf['ab'].endswith('+00:00'):
+        raise ValueError('Verfall: s/ab')
+    x, b, ts = overlay_satz_pruefen(eid, vf['zustand'])
+    if x['state'] != 'unavailable' or abs(dt.datetime.fromisoformat(vf['ab']).timestamp() - ts) > 0.001:
+        raise ValueError('Verfall: Zustand')
+    return {'s': vf['s'], 'ab': vf['ab'], 'zustand': x}, ts, b
+
+
+# ====================================================== WebSocket (WS_LESEN_V1, RFC 6455, nur Standardbibliothek, keine Erweiterungen)
+class WsFehler(Exception):
+    """Protokollfehler oder Ende der Gegenseite."""
+
+
+def ws_accept(schluessel):
+    return base64.b64encode(hashlib.sha1((schluessel + WS_GUID).encode('ascii')).digest()).decode('ascii')
+
+
+def _ws_maske(daten, m):
+    n = len(daten)
+    if not n:
+        return daten
+    return (int.from_bytes(daten, 'big') ^ int.from_bytes((m * (n // 4 + 1))[:n], 'big')).to_bytes(n, 'big')
+
+
+def ws_senden(sock, daten, op=1, client=False):
+    """Ein Rahmen (FIN). client=True: maskiert (Client -> Server), sonst unmaskiert."""
+    n = len(daten)
+    mb = 0x80 if client else 0
+    k = bytes([0x80 | op])
+    if n < 126:
+        k += bytes([mb | n])
+    elif n < 65536:
+        k += bytes([mb | 126]) + n.to_bytes(2, 'big')
+    else:
+        k += bytes([mb | 127]) + n.to_bytes(8, 'big')
+    if client:
+        m = os.urandom(4)
+        k += m
+        daten = _ws_maske(daten, m)
+    sock.sendall(k + daten)
+
+
+def _ws_genau(sock, n):
+    teile, rest = [], n
+    while rest:
+        x = sock.recv(min(rest, 1 << 20))
+        if not x:
+            raise WsFehler('Verbindung zu')
+        teile.append(x)
+        rest -= len(x)
+    return b''.join(teile)
+
+
+def ws_lesen(sock, client=False, grenze=MAX_WS):
+    """-> (op, bytes) einer ganzen Nachricht (Fragmente zusammengesetzt); Ping wird beantwortet, Pong uebergangen; Close -> (8, Koerper).
+    client=True: die Gegenseite ist ein Server (Rahmen unmaskiert), sonst muss jeder Rahmen maskiert sein. Wirft WsFehler/OSError."""
+    teile, op0, summe = [], None, 0
+    while True:
+        b0, b1 = _ws_genau(sock, 2)
+        fin, rsv, op, mask, n = b0 & 0x80, b0 & 0x70, b0 & 0x0F, b1 & 0x80, b1 & 0x7F
+        if rsv:
+            raise WsFehler('RSV gesetzt (Erweiterung)')
+        if bool(mask) == client:
+            raise WsFehler('Maskierung falsch')
+        if n == 126:
+            n = int.from_bytes(_ws_genau(sock, 2), 'big')
+        elif n == 127:
+            n = int.from_bytes(_ws_genau(sock, 8), 'big')
+        if n > grenze or summe + n > grenze:
+            raise WsFehler('Nachricht groesser %d B' % grenze)
+        m = _ws_genau(sock, 4) if mask else None
+        d = _ws_genau(sock, n)
+        if m:
+            d = _ws_maske(d, m)
+        if op >= 8:
+            if not fin or n > 125 or op not in (8, 9, 10):
+                raise WsFehler('Steuerrahmen unzulaessig')
+            if op == 8:
+                return 8, d
+            if op == 9:
+                ws_senden(sock, d, 10, client)
+            continue
+        if op == 0:
+            if op0 is None:
+                raise WsFehler('Fortsetzung ohne Anfang')
+        elif op in (1, 2):
+            if op0 is not None:
+                raise WsFehler('neue Nachricht mitten im Fragment')
+            op0 = op
+        else:
+            raise WsFehler('Opcode unbekannt')
+        teile.append(d)
+        summe += n
+        if fin:
+            return op0, b''.join(teile)
+
+
+class WsOben:
+    """Client-Seite des Tors zu HA: Handschlag, Anmeldung mit dem echten Zugang, dann JSON-Nachrichten. Wirft OSError/WsFehler/ValueError."""
+
+    def __init__(self, u, praefix, token, zeitlimit):
+        port = u.port or (443 if u.scheme == 'https' else 80)
+        s = socket.create_connection((u.hostname, port), timeout=zeitlimit)
+        try:
+            if u.scheme == 'https':
+                s = ssl.create_default_context().wrap_socket(s, server_hostname=u.hostname)
+            key = base64.b64encode(os.urandom(16)).decode('ascii')
+            host = u.hostname + ('' if u.port is None else ':%d' % u.port)
+            s.sendall(('GET %s/api/websocket HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\n'
+                       'Sec-WebSocket-Version: 13\r\n\r\n' % (praefix, host, key)).encode('ascii'))
+            kopf = b''
+            while b'\r\n\r\n' not in kopf:
+                x = s.recv(1)                  # byteweise bis zum Kopfende: nichts vom ersten Rahmen verschlucken
+                if not x or len(kopf) > 16384:
+                    raise WsFehler('Handschlag oben ohne Antwort')
+                kopf += x
+            zeilen = kopf.decode('latin-1').split('\r\n')
+            w0 = zeilen[0].split()
+            if len(w0) < 2 or w0[1] != '101':
+                raise WsFehler('Handschlag oben: Status %s' % sauber(w0[1] if len(w0) > 1 else '?', 10))
+            h = {z.partition(':')[0].strip().lower(): z.partition(':')[2].strip() for z in zeilen[1:] if ':' in z}
+            if h.get('sec-websocket-accept') != ws_accept(key):
+                raise WsFehler('Handschlag oben: Accept falsch')
+            if h.get('sec-websocket-extensions'):
+                raise WsFehler('Handschlag oben: Erweiterung nicht angeboten')
+            self.s = s
+            self.auth_required = self.lesen_roh()
+            if json.loads(self.auth_required.decode('utf-8')).get('type') != 'auth_required':
+                raise WsFehler('oben kein auth_required')
+            self.senden({'type': 'auth', 'access_token': token})
+            self.auth_ok = self.lesen_roh()
+            if json.loads(self.auth_ok.decode('utf-8')).get('type') != 'auth_ok':
+                raise WsFehler('Anmeldung oben abgelehnt')
+        except BaseException:
+            s.close()
+            raise
+
+    def senden(self, obj):
+        ws_senden(self.s, json.dumps(obj).encode('utf-8'), 1, True)
+
+    def lesen_roh(self):
+        op, d = ws_lesen(self.s, client=True)
+        if op == 8:
+            raise WsFehler('oben geschlossen')
+        if op != 1:
+            raise WsFehler('oben kein Text')
+        return d
+
+    def zu(self):
+        try:
+            ws_senden(self.s, b'\x03\xe8', 8, True)
+        except OSError:
+            pass
+        try:
+            self.s.close()
+        except OSError:
+            pass
 
 
 def sauber(s, n=200):
@@ -230,7 +562,8 @@ class _AuskunftServer(_Server):
 class Tor:
     """Das Tor im Prozess: zwei Lauscher (Tor fest auf Loopback, Auskunft einstellbar). log: Funktion fuer eine Zeile (Vorgabe stdout)."""
 
-    def __init__(self, ziel, token, ablage, port=8771, port_auskunft=8772, bind_auskunft='0.0.0.0', dateien=None, zeitlimit=55, log=None):
+    def __init__(self, ziel, token, ablage, port=8771, port_auskunft=8772, bind_auskunft='0.0.0.0', dateien=None, zeitlimit=55, log=None,
+                 overlay=True):
         u = urllib.parse.urlsplit(ziel)
         try:
             u.port                                     # wirft bei ':abc' oder ausserhalb 0..65535
@@ -268,6 +601,17 @@ class Tor:
         self.ablage = {}
         self._ablage_b = {}
         self.max_eids, self.max_summe = MAX_ABLAGE_EIDS, MAX_ABLAGE_SUMME   # Grenzen der Ablage (der Selbsttest setzt kleinere)
+        # OVERLAY_V1: nur eids, die dieses Tor selbst abgelegt hat; je eid Zustand (HA-Form), ausgelieferte Bytes, Zeit des letzten POST
+        self.overlay_an = bool(overlay)
+        self.overlay = {}
+        self._ov_b = {}
+        self._ov_ts = {}
+        self._ov_geliefert = {}
+        self.ov_zaehler = {'einzeln': 0, 'liste': 0, 'uebernommen': 0, 'nicht_uebernommen': 0, 'wiederhergestellt': 0, 'nicht_wiederhergestellt': 0}
+        self.ov_letzte_abweisung = None
+        self._ov_vf = {}                     # VERFALL_V1: eid -> (Satz-Teil {s, ab, zustand}, ab_ts, ausgelieferte Bytes nach Ablauf)
+        self.ws = {'fassung': WS_FASSUNG, 'erlaubt': list(WS_LESEN), 'sitzungen': 0, 'befehle': 0, 'gesperrt': 0, 'fehler': 0, 'letzter': None}
+        self._schreib = threading.Lock()     # ein POST nach dem anderen (last_changed haengt am vorigen Stand)
         self._port_wunsch = (port, port_auskunft, bind_auskunft)
         self._server = []
         self._threads = []
@@ -288,6 +632,17 @@ class Tor:
             self.letzter_fehler = {'zeit': jetzt_iso(), 'methode': sauber(methode, 20), 'pfad': ohne_query(pfad), 'grund': sauber(grund, 160)}
         self.log('%s FEHLER %s %s %s' % (jetzt_iso(), sauber(methode, 20), ohne_query(pfad), sauber(grund, 160)))
 
+    def ws_sperre(self, typ):
+        """WS-Befehl ausserhalb der Freigabeliste: Sperre wie am Tor (gezaehlt, eine Log-Zeile), dazu ws.gesperrt."""
+        with self.lock:
+            self.ws['gesperrt'] += 1
+        self.sperre('WS', '/api/websocket ' + sauber(typ, 80).replace('?', '_'))
+
+    def ws_fehler(self, grund):
+        with self.lock:
+            self.ws['fehler'] += 1
+        self.fehler('WS', '/api/websocket', grund)
+
     def abweisung(self, server):
         """Verbindung an der Obergrenze sofort geschlossen: gezaehlt; eine Log-Zeile hoechstens je ABWEISUNG_LOG_S (kein Log-Sturm)."""
         jetzt = time.monotonic()
@@ -301,10 +656,154 @@ class Tor:
             jetzt_iso(), 'Auskunft' if isinstance(server, _AuskunftServer) else 'Tor', server.grenze, n))
 
     def zustand(self):
+        jetzt = time.time()
         with self.lock:
+            eids = {}
+            for e in sorted(self.overlay)[:MAX_ABLAGE_EIDS]:
+                w, wb = self._wirksam(e, jetzt)
+                vf = self._ov_vf.get(e)
+                eids[e] = {'alter_s': max(0, int(jetzt - self._ov_ts[e])), 'md5': hashlib.md5(wb).hexdigest(), 'geliefert': self._ov_geliefert.get(e, 0),
+                           'last_changed': w['last_changed'], 'last_updated': w['last_updated'], 'verfall_s': vf[0]['s'] if vf else None,
+                           'verfall_ab': vf[0]['ab'] if vf else None, 'verfallen': bool(vf) and jetzt >= vf[1]}
+            ov = {'an': self.overlay_an, 'fassung': OVERLAY_FASSUNG, 'verfall': VERFALL_FASSUNG, 'zaehler': dict(self.ov_zaehler),
+                  'letzte_abweisung': self.ov_letzte_abweisung, 'eids': eids}
             return {'fassung': FASSUNG, 'seit': self.seit, 'ziel_host': self.ziel_host, 'zaehler': dict(self.zaehler),
                     'letzte_sperre': self.letzte_sperre, 'letzte_ablage': self.letzte_ablage, 'letzter_fehler': self.letzter_fehler,
-                    'ablage': sorted(self.ablage)[:MAX_ABLAGE_EIDS], 'dateien': sorted(self.dateien)}
+                    'ablage': sorted(self.ablage)[:MAX_ABLAGE_EIDS], 'dateien': sorted(self.dateien), 'overlay': ov,
+                    'ws': dict(self.ws, erlaubt=list(WS_LESEN))}
+
+    def _wirksam(self, eid, jetzt):
+        """(unter self.lock) -> (Zustand, Bytes), die jetzt gelten: nach Ablauf des Verfalls die Form von HA fuer einen abgelaufenen Sensor."""
+        vf = self._ov_vf.get(eid)
+        if vf is not None and jetzt >= vf[1]:
+            return vf[0]['zustand'], vf[2]
+        return self.overlay[eid], self._ov_b[eid]
+
+    # -------------------------------------------------- Overlay (OVERLAY_V1)
+    def overlay_nicht(self, eid, grund):
+        """Ein POST kommt nicht ins Overlay: gezaehlt, Grund in der Auskunft, eine Log-Zeile (ohne Inhalt). Bei --kein-overlay: nichts."""
+        if not self.overlay_an:
+            return
+        with self.lock:
+            self.ov_zaehler['nicht_uebernommen'] += 1
+            self.ov_letzte_abweisung = {'zeit': jetzt_iso(), 'eid': sauber(eid, MAX_EID), 'grund': sauber(grund, 160)}
+        self.log('%s OVERLAY NICHT %s: %s' % (jetzt_iso(), sauber(eid, MAX_EID), sauber(grund, 160)))
+
+    def overlay_holen(self, eid):
+        """-> ausgelieferte Bytes des Overlay-Zustands der eid (und gezaehlt) oder None (die eid hat kein Overlay / Overlay aus)."""
+        if not self.overlay_an:
+            return None
+        with self.lock:
+            b = self._wirksam(eid, time.time())[1] if eid in self.overlay else None
+            if b is not None:
+                self.ov_zaehler['einzeln'] += 1
+                self._ov_geliefert[eid] = self._ov_geliefert.get(eid, 0) + 1
+            return b
+
+    def liste_mischen(self, b):
+        """Listen-Antwort von HA (bytes) -> bytes mit Overlay: Eintraege der Overlay-eids ersetzt, fehlende hinten angehaengt (nach eid),
+        alle anderen Eintraege byte-gleich. Ohne Overlay-eids: b unveraendert. Wirft ValueError, wenn die Liste nicht zu lesen ist."""
+        jetzt = time.time()
+        with self.lock:
+            ov = {e: self._wirksam(e, jetzt)[1] for e in self.overlay}
+        if not self.overlay_an or not ov:
+            return b, 0
+        s = b.decode('utf-8')                          # strikt: kein UTF-8 -> ValueError
+        dec = json.JSONDecoder()
+        ws = ' \t\r\n'
+
+        def weiter_ws(i):
+            while i < len(s) and s[i] in ws:
+                i += 1
+            return i
+        i = weiter_ws(0)
+        if i >= len(s) or s[i] != '[':
+            raise ValueError('keine Liste')
+        i = weiter_ws(i + 1)
+        eintraege = []                                 # (anfang, ende, eid) je Eintrag im Text
+        if i < len(s) and s[i] == ']':
+            zu = i
+        else:
+            while True:
+                obj, j = dec.raw_decode(s, i)          # wirft JSONDecodeError (ValueError)
+                if not isinstance(obj, dict) or not isinstance(obj.get('entity_id'), str):
+                    raise ValueError('Eintrag ohne entity_id')
+                eintraege.append((i, j, obj['entity_id']))
+                i = weiter_ws(j)
+                if i < len(s) and s[i] == ',':
+                    i = weiter_ws(i + 1)
+                    continue
+                if i < len(s) and s[i] == ']':
+                    zu = i
+                    break
+                raise ValueError('Liste kaputt')
+        if s[zu + 1:].strip(ws):
+            raise ValueError('Daten nach der Liste')
+        teile, pos, gesehen = [], 0, set()
+        for a, e_, e in eintraege:
+            if e in ov:
+                teile += [s[pos:a], ov[e].decode('utf-8')]
+                pos = e_
+                gesehen.add(e)
+        teile.append(s[pos:zu])
+        neu = [ov[e].decode('utf-8') for e in sorted(ov) if e not in gesehen]
+        if neu:
+            teile.append((',' if eintraege else '') + ','.join(neu))
+        teile.append(s[zu:])
+        return ''.join(teile).encode('utf-8'), len(gesehen) + len(neu)
+
+    def wiederherstellen(self):
+        """Beim Start (nur mit Overlay): Ablage-Saetze <eid>.json mit gueltigem Overlay-Teil zurueck in Ablage und Overlay (Grenzen wie POST)."""
+        if not self.overlay_an:
+            return
+        try:
+            namen = sorted(os.listdir(self.ablage_dir))
+        except OSError:
+            namen = []
+        for f in namen:
+            if not f.endswith('.json'):
+                continue
+            eid = f[:-5]
+            try:
+                if not (0 < len(eid) <= MAX_EID and RE_EID.match(eid)):
+                    raise ValueError('Name')
+                p = os.path.join(self.ablage_dir, f)
+                st0 = os.lstat(p)                      # Nacharbeit: vor dem Oeffnen -- eine FIFO o. ae. liesse den Start sonst ewig haengen
+                if not stat.S_ISREG(st0.st_mode):
+                    raise _Laut('keine regulaere Datei (Typ %o)' % stat.S_IFMT(st0.st_mode))
+                fd = os.open(p, os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_NOFOLLOW', 0))
+                with os.fdopen(fd, 'rb') as h:
+                    st = os.fstat(h.fileno())
+                    if not stat.S_ISREG(st.st_mode) or (st.st_dev, st.st_ino) != (st0.st_dev, st0.st_ino):
+                        raise _Laut('keine regulaere Datei (beim Oeffnen getauscht)')
+                    if st.st_size > 2 * MAX_ABLAGE + 65536:
+                        raise ValueError('keine Datei oder zu gross')
+                    roh = h.read(2 * MAX_ABLAGE + 65537)
+                if self.spiegelt(roh):
+                    raise _Laut('Inhalt unzulaessig')
+                rec = json.loads(roh.decode('ascii'))
+                if traegt(rec, self._tok):             # Nacharbeit: der Zugang auch als \uXXXX-Escape (nach dem Dekodieren, verschachtelt)
+                    raise _Laut('Inhalt unzulaessig (nach dem Dekodieren)')
+                if not isinstance(rec, dict) or rec.get('eid') != eid or 'overlay' not in rec:
+                    raise ValueError('kein Satz mit Overlay')
+                ov, b, ts = overlay_satz_pruefen(eid, rec['overlay'])
+                vf = verfall_satz_pruefen(eid, rec['verfall']) if 'verfall' in rec else None
+                groesse = len(json.dumps({'state': rec.get('state'), 'attributes': rec.get('attributes')}).encode('utf-8'))
+                with self.lock:
+                    if len(self.ablage) >= self.max_eids or sum(self._ablage_b.values()) + groesse > self.max_summe:
+                        raise ValueError('Ablage voll')
+                    self.ablage[eid] = rec
+                    self._ablage_b[eid] = groesse
+                    self.overlay[eid], self._ov_b[eid], self._ov_ts[eid] = ov, b, ts
+                    if vf is not None:
+                        self._ov_vf[eid] = vf
+                    self.ov_zaehler['wiederhergestellt'] += 1
+            except Exception as e:
+                with self.lock:
+                    self.ov_zaehler['nicht_wiederhergestellt'] += 1
+                self.log('%s OVERLAY NICHT WIEDERHERGESTELLT %s: %s' % (jetzt_iso(), sauber(f, 120), sauber(str(e) if isinstance(e, ValueError) else type(e).__name__, 80)))
+                if isinstance(e, _Laut):
+                    self.fehler('START', '/ablage/' + sauber(f, 120), 'Ablage-Satz verworfen: %s' % e)
 
     def spiegelt(self, *teile):
         """Enthaelt etwas, das nach unten ginge, den echten Zugang (auch ohne 'Bearer ')?"""
@@ -353,12 +852,43 @@ class Tor:
             c.close()
 
     # -------------------------------------------------- Ablage
-    def ablegen(self, eid, daten, groesse, von):
+    def ablegen(self, eid, daten, groesse, von, verfall=None):
         """-> (code, rec|text). Grenzen: MAX_ABLAGE_EIDS verschiedene eids, MAX_ABLAGE_SUMME Bytes (je eid der letzte Stand).
-        Erst die Datei (atomar), dann der Speicher; scheitert die Datei: 500, keine Reste."""
+        Erst die Datei (atomar), dann der Speicher; scheitert die Datei: 500, keine Reste.
+        OVERLAY_V1 (nur mit Overlay): der Satz traegt zusaetzlich 'overlay' = Zustand wie HA (neu, oder bei ungueltigem Koerper der bisherige).
+        VERFALL_V1: verfall = Wert des Kopfes X-Lesetor-Verfall-S oder None; Satz-Teil 'verfall' {s, ab, zustand} (bei ungueltig: der bisherige)."""
+        with self._schreib:
+            return self._ablegen(eid, daten, groesse, von, verfall)
+
+    def _ablegen(self, eid, daten, groesse, von, verfall=None):
         rec = {'eid': eid, 'state': daten.get('state'), 'attributes': daten.get('attributes') or {}, 'zeit': jetzt_iso()}
         if von:
             rec['von'] = von
+        ov = ovb = grund = vf = None
+        if self.overlay_an:
+            ts = time.time()
+            with self.lock:
+                alt = self.overlay.get(eid)
+                alt_vf = self._ov_vf.get(eid)
+                alt_w = self._wirksam(eid, ts)[0] if alt is not None else None
+            try:
+                sek = None
+                if verfall is not None:
+                    if not RE_VERFALL.match(verfall.strip()):
+                        raise ValueError('Kopf %s unbrauchbar' % VERFALL_KOPF)
+                    sek = int(verfall.strip()) or None          # 0 = kein Verfall (wie HA expire_after 0)
+                ov, ovb = overlay_bilden(eid, daten, alt_w, ts)   # gegen den jetzt geltenden Zustand (nach Ablauf: unavailable)
+                rec['overlay'] = ov
+                if sek:
+                    vf = verfall_bilden(eid, ov, sek, ts)
+                    rec['verfall'] = vf[0]
+            except ValueError as e:
+                ov = ovb = vf = None
+                grund = str(e)
+                if alt is not None:
+                    rec['overlay'] = alt
+                    if alt_vf is not None:
+                        rec['verfall'] = alt_vf[0]
         with self.lock:
             neu = eid not in self.ablage
             summe = sum(self._ablage_b.values()) - self._ablage_b.get(eid, 0) + groesse
@@ -368,12 +898,13 @@ class Tor:
                 voll = False
         if voll:
             self.fehler('POST', '/api/states/' + eid, 'Ablage voll')
+            self.overlay_nicht(eid, 'Ablage voll')
             return 507, ABLAGE_VOLL_TEXT
         pf = os.path.join(self.ablage_dir, eid + '.json')
         tmp = os.path.join(self.ablage_dir, '.%s.%d.neu' % (eid, threading.get_ident()))
         try:
             with open(tmp, 'w', encoding='ascii') as f:
-                json.dump(rec, f, ensure_ascii=True, sort_keys=True)
+                json.dump(rec, f, ensure_ascii=True, sort_keys=not self.overlay_an)   # mit Overlay: Reihenfolge der Attribute bleibt (Bytes wie HA)
                 f.write('\n')
                 f.flush()
                 os.fsync(f.fileno())
@@ -384,12 +915,22 @@ class Tor:
             except OSError:
                 pass
             self.fehler('POST', '/api/states/' + eid, 'Ablage-Datei: %s' % type(e).__name__)
+            self.overlay_nicht(eid, 'Ablage-Datei nicht schreibbar')
             return 500, 'Lesetor: Ablage nicht schreibbar'
         with self.lock:
             self.ablage[eid] = rec
             self._ablage_b[eid] = groesse
             self.zaehler['abgelegt'] += 1
             self.letzte_ablage = {'zeit': rec['zeit'], 'eid': eid}
+            if ov is not None:
+                self.overlay[eid], self._ov_b[eid], self._ov_ts[eid] = ov, ovb, ts
+                if vf is not None:
+                    self._ov_vf[eid] = vf
+                else:
+                    self._ov_vf.pop(eid, None)
+                self.ov_zaehler['uebernommen'] += 1
+        if grund is not None:
+            self.overlay_nicht(eid, grund)
         return 200, rec
 
     # -------------------------------------------------- Dateien
@@ -419,6 +960,7 @@ class Tor:
     def start(self):
         port, port_a, bind_a = self._port_wunsch
         tor = self
+        self.wiederherstellen()
 
         class H(_Handler):
             pass
@@ -557,6 +1099,8 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return self._antwort(400, {'message': 'Lesetor: Anfrage abgewiesen'})
         art, pfad, query, eid = regel(m, roh)
         upg = self.headers.get('Upgrade') or 'upgrade' in (self.headers.get('Connection') or '').lower()
+        if upg and not self.auskunft_nur and m == 'GET' and roh == '/api/websocket' and self.headers.get('Transfer-Encoding') is None:
+            return self._ws()                          # WS_LESEN_V1: nur dieser eine Pfad, nur am Tor-Port
         if upg or self.headers.get('Transfer-Encoding') is not None:
             art = 'gesperrt'
         if art == 'auskunft':
@@ -567,20 +1111,36 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             b, f = self._koerper(MAX_ABLAGE)
             if f:
                 tor.fehler(m, pfad, f[1])
+                tor.overlay_nicht(eid, f[1])
                 return self._antwort(f[0], {'message': f[1]})
-            try:
-                d = json.loads(b.decode('utf-8'))
+            try:   # Nacharbeit: mit Overlay wie HA (orjson) ohne NaN/Infinity/Ueberlauf; --kein-overlay = V1 (json.loads)
+                d = json_endlich(b.decode('utf-8')) if tor.overlay_an else json.loads(b.decode('utf-8'))
                 if not isinstance(d, dict) or d.get('state') is None or not isinstance(d.get('attributes', {}), (dict, type(None))):
                     raise ValueError('kein {state, attributes}')
             except Exception as e:
                 tor.fehler(m, pfad, 'JSON: %s' % type(e).__name__)
+                tor.overlay_nicht(eid, 'kein gueltiger Zustand (JSON: %s)' % ('NaN/Infinity oder Zahl ausserhalb float' if isinstance(e, NichtEndlich)
+                                                                               else type(e).__name__))
                 return self._antwort(400, {'message': 'Invalid JSON specified.'})
-            code, rec = tor.ablegen(eid, d, len(b), von_ermitteln(self.client_address, self.server.server_address))
+            vk = self.headers.get_all(VERFALL_KOPF) or []
+            if tor.overlay_an and vk and (len(vk) != 1 or not RE_VERFALL.match(vk[0].strip())):   # Nacharbeit: nie still 200 mit altem Overlay
+                g_ = 'Kopf %s unbrauchbar (genau einmal, ganze Sekunden 0..9999999)' % VERFALL_KOPF
+                tor.fehler(m, pfad, g_)
+                tor.overlay_nicht(eid, g_)
+                return self._antwort(400, {'message': 'Lesetor: ' + g_})
+            code, rec = tor.ablegen(eid, d, len(b), von_ermitteln(self.client_address, self.server.server_address), self.headers.get(VERFALL_KOPF))
             if code != 200:
                 return self._antwort(code, {'message': rec})
             return self._antwort(200, {'entity_id': eid, 'state': str(rec['state']), 'attributes': rec['attributes'],
                                        'last_changed': rec['zeit'], 'last_updated': rec['zeit'], 'context': {'id': 'lesetor'}})
-        # lesen
+        # lesen -- OVERLAY_V1: GET /api/states/<eid> einer eid, die dieses Tor abgelegt hat: der abgelegte Zustand, nichts an HA
+        if m == 'GET' and eid is not None:
+            ob = tor.overlay_holen(eid)
+            if ob is not None:
+                if tor.spiegelt(ob):
+                    tor.fehler(m, pfad, 'Overlay verworfen (Inhalt unzulaessig)')
+                    return self._antwort(502, {'message': SPIEGEL_TEXT})
+                return self._antwort(200, ob, 'application/json')
         body = None
         if m == 'POST':
             body, f = self._koerper(MAX_TEMPLATE)
@@ -600,7 +1160,109 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             return self._antwort(502, {'message': 'Lesetor: Home Assistant nicht erreichbar oder Antwort unbrauchbar (%s)' % type(e).__name__})
         with tor.lock:
             tor.zaehler['gelesen'] += 1
+        if m == 'GET' and pfad == '/api/states' and st == 200 and tor.overlay_an:
+            try:
+                b2, n_ov = tor.liste_mischen(b)
+                if len(b2) > MAX_ANTWORT:
+                    raise ValueError('Liste mit Overlay groesser %d B' % MAX_ANTWORT)
+            except (ValueError, UnicodeError) as e:   # ohne Overlay ausliefern hiesse: still die Werte von HA statt der abgelegten
+                tor.fehler(m, pfad, 'Liste nicht mit dem Overlay zusammenfuehrbar: %s' % type(e).__name__)
+                return self._antwort(502, {'message': 'Lesetor: Liste von Home Assistant nicht mit dem Overlay zusammenfuehrbar'})
+            if n_ov:
+                if tor.spiegelt(b2):
+                    tor.fehler(m, pfad, 'Overlay verworfen (Inhalt unzulaessig)')
+                    return self._antwort(502, {'message': SPIEGEL_TEXT})
+                with tor.lock:
+                    tor.ov_zaehler['liste'] += 1
+                b = b2
         return self._antwort(st, b, ct)
+
+    def _ws(self):
+        """WS_LESEN_V1: WebSocket wie HA gegenueber dem Skript; oben eine eigene Sitzung mit dem echten Zugang; nur Befehle aus WS_LESEN."""
+        tor, h = self.tor, self.headers
+        key = (h.get('Sec-WebSocket-Key') or '').strip()
+        try:
+            key_ok = len(base64.b64decode(key, validate=True)) == 16
+        except Exception:
+            key_ok = False
+        if ((h.get('Upgrade') or '').strip().lower() != 'websocket' or 'upgrade' not in [t.strip().lower() for t in (h.get('Connection') or '').split(',')]
+                or (h.get('Sec-WebSocket-Version') or '').strip() != '13' or not key_ok or (h.get('Content-Length') or '0').strip() != '0'):
+            return self._gesperrt('/api/websocket')
+        try:
+            oben = WsOben(tor._u, tor._prefix, tor._tok, tor.zeitlimit)
+        except (socket.timeout, TimeoutError):
+            tor.ws_fehler('Zeitablauf %s s' % tor.zeitlimit)
+            return self._antwort(504, {'message': 'Lesetor: Home Assistant antwortet nicht (WebSocket, Zeitablauf)'})
+        except Exception as e:
+            tor.ws_fehler('oben nicht erreichbar oder abgelehnt: %s' % type(e).__name__)
+            return self._antwort(502, {'message': 'Lesetor: WebSocket von Home Assistant nicht erreichbar oder abgelehnt (%s)' % type(e).__name__})
+        sock = self.connection
+        self.close_connection = True
+        try:
+            if tor.spiegelt(oben.auth_required, oben.auth_ok):
+                tor.ws_fehler('Anmeldung verworfen (Inhalt unzulaessig)')
+                return self._antwort(502, {'message': SPIEGEL_TEXT})
+            self.wfile.write(('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n'
+                              % ws_accept(key)).encode('ascii'))
+            self.wfile.flush()
+            with tor.lock:
+                tor.ws['sitzungen'] += 1
+            ws_senden(sock, oben.auth_required)
+            op, d = ws_lesen(sock)
+            try:
+                a = json.loads(d.decode('utf-8')) if op == 1 else None
+            except ValueError:
+                a = None
+            if not isinstance(a, dict) or a.get('type') != 'auth':
+                ws_senden(sock, json.dumps({'type': 'auth_invalid', 'message': 'Lesetor: zuerst auth'}).encode('ascii'))
+                return
+            ws_senden(sock, oben.auth_ok)              # der Zugang des Skripts wird nicht benutzt und geht nie nach oben
+            while True:
+                op, d = ws_lesen(sock)
+                if op == 8:
+                    ws_senden(sock, b'\x03\xe8', 8)
+                    return
+                if op != 1:
+                    raise WsFehler('Nachricht kein Text')
+                try:
+                    msg = json.loads(d.decode('utf-8'))
+                except ValueError:
+                    msg = None
+                if not isinstance(msg, dict) or type(msg.get('id')) is not int:
+                    tor.ws_sperre('<ohne id>')
+                    ws_senden(sock, json.dumps({'type': 'result', 'success': False, 'error': {'code': 'invalid_format',
+                                                                                              'message': 'Lesetor: Nachricht ohne id'}}).encode('ascii'))
+                    return
+                typ = msg.get('type')
+                if not isinstance(typ, str) or typ not in WS_LESEN:
+                    tor.ws_sperre(typ)
+                    ws_senden(sock, json.dumps({'id': msg['id'], 'type': 'result', 'success': False,
+                                                'error': {'code': 'unauthorized', 'message': GESPERRT_TEXT}}).encode('ascii'))
+                    continue
+                oben.senden(msg)                       # kanonisch neu serialisiert (doppelte Schluessel: es gilt der gepruefte)
+                for _i in range(WS_FREMD_MAX):
+                    r_ = oben.lesen_roh()
+                    try:
+                        rj = json.loads(r_.decode('utf-8'))
+                    except ValueError:
+                        rj = None
+                    if isinstance(rj, dict) and rj.get('id') == msg['id'] and rj.get('type') == 'result':
+                        break
+                else:
+                    raise WsFehler('oben keine Antwort mit dieser id')
+                if tor.spiegelt(r_):
+                    tor.ws_fehler('Antwort verworfen (Inhalt unzulaessig)')
+                    r_ = json.dumps({'id': msg['id'], 'type': 'result', 'success': False,
+                                     'error': {'code': 'lesetor', 'message': SPIEGEL_TEXT}}).encode('ascii')
+                else:
+                    with tor.lock:
+                        tor.ws['befehle'] += 1
+                        tor.ws['letzter'] = {'zeit': jetzt_iso(), 'typ': typ}
+                ws_senden(sock, r_)
+        except (WsFehler, OSError, ValueError) as e:
+            tor.ws_fehler('Sitzung beendet: %s' % (str(e) if isinstance(e, WsFehler) else type(e).__name__))
+        finally:
+            oben.zu()
 
     def _auskunft(self, pfad):
         tor = self.tor
@@ -612,7 +1274,11 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 rec = tor.ablage.get(eid) if RE_EID.match(eid) else None
             if rec is None:
                 return self._antwort(404, {'message': 'nicht abgelegt'})
-            return self._antwort(200, rec)
+            b = json.dumps(rec, ensure_ascii=True, sort_keys=True).encode('ascii')   # dieselben Bytes wie V1
+            if tor.spiegelt(b) or traegt(rec, tor._tok):     # Nacharbeit: Spiegel-Pruefung wie an den anderen Ausgaengen
+                tor.fehler('GET', pfad, 'Ablage-Satz verworfen (Inhalt unzulaessig)')
+                return self._antwort(502, {'message': SPIEGEL_TEXT})
+            return self._antwort(200, b)
         if pfad.startswith('/lesetor/datei/'):
             name = pfad[len('/lesetor/datei/'):]
             st, p = tor.datei(name) if RE_NAME.match(name) else (404, None)
@@ -658,14 +1324,17 @@ def dienst(a):
             return 2
         dat[k] = v
     try:
-        tor = Tor(a.ziel, tok, a.ablage, a.port, a.port_auskunft, a.bind_auskunft, dat, a.zeitlimit).start()
+        tor = Tor(a.ziel, tok, a.ablage, a.port, a.port_auskunft, a.bind_auskunft, dat, a.zeitlimit, overlay=not a.kein_overlay).start()
     except Exception as e:
         print('LESETOR FEHLER: Start: %s' % sauber('%s: %s' % (type(e).__name__, e)), flush=True)
         return 2
     ende = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: ende.set())
     signal.signal(signal.SIGINT, lambda *_: ende.set())
-    print('%s bereit: tor %s:%d . auskunft %s:%d . ziel %s' % (FASSUNG, TOR_HOST, tor.port, tor.bind_auskunft, tor.port_auskunft, tor.ziel_host), flush=True)
+    print('%s bereit: tor %s:%d . auskunft %s:%d . ziel %s . overlay %s' % (
+        FASSUNG, TOR_HOST, tor.port, tor.bind_auskunft, tor.port_auskunft, tor.ziel_host,
+        ('an (%d wiederhergestellt, %d nicht)' % (tor.ov_zaehler['wiederhergestellt'], tor.ov_zaehler['nicht_wiederhergestellt'])) if tor.overlay_an else 'aus'),
+        flush=True)
     while not ende.wait(1.0):
         pass
     tor.stop()
@@ -721,6 +1390,8 @@ class _Attrappe:
 
     def __init__(self):
         self.log = []
+        self.liste, self.liste_status = None, 200
+        self.ws_log, self.ws_zugang = [], None      # V2 WS_LESEN_V1: was die WS-Seite der Attrappe sah; der Zugang, den sie annimmt
         at = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -739,6 +1410,8 @@ class _Attrappe:
                 b = self.rfile.read(n) if n else b''
                 at.log.append({'m': self.command, 'p': self.path, 'k': {k.lower(): v for k, v in self.headers.items()}, 'b': b})
                 p = self.path[len('/core'):] if self.path.startswith('/core/') else self.path   # Praefix-Probe (--ziel .../core)
+                if p == '/api/websocket' and (self.headers.get('Upgrade') or '').lower() == 'websocket':
+                    return self._ws_ha()
                 ct = 'application/json'
                 auth = self.headers.get('Authorization') or ''
                 roh = {'/api/states/sensor.pruef_kurz': b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"a": 1}',
@@ -762,6 +1435,8 @@ class _Attrappe:
                     st, out = 200, {'message': 'API running.'}
                 elif p == '/api/config':
                     st, out = 200, {'version': 'pruef', 'time_zone': 'UTC'}
+                elif p == '/api/states' and at.liste is not None:    # V2: Listen-Antwort vom Selbsttest gesetzt (roh, Status)
+                    st, out = at.liste_status, at.liste
                 elif p == '/api/states':
                     st, out = 200, [{'entity_id': 'sensor.pruef_da', 'state': '1'}]
                 elif p == '/api/states/sensor.pruef_da':
@@ -786,6 +1461,49 @@ class _Attrappe:
                 self.send_header('Content-Length', str(len(out)))
                 self.end_headers()
                 self.wfile.write(out)
+            def _ws_ha(self):
+                """WS wie HA: auth_required, auth (nur at.ws_zugang), auth_ok; je Befehl vor dem Ergebnis eine fremde Nachricht und ein Ping,
+                das Ergebnis in zwei Fragmenten (prueft Filter, Pong und Zusammensetzen im Tor)."""
+                self.wfile.write(('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n'
+                                  % ws_accept(self.headers.get('Sec-WebSocket-Key', ''))).encode('ascii'))
+                self.wfile.flush()
+                self.close_connection = True
+                s_ = self.connection
+                at.ws_log.append(('verbunden', self.path, sorted(k.lower() for k in self.headers.keys())))
+                try:
+                    ws_senden(s_, b'{"type": "auth_required", "ha_version": "pruef"}')
+                    op, d = ws_lesen(s_)
+                    a = json.loads(d)
+                    at.ws_log.append(('auth', a))
+                    if a.get('access_token') != at.ws_zugang:
+                        ws_senden(s_, b'{"type": "auth_invalid", "message": "Invalid access token or password"}')
+                        return
+                    ws_senden(s_, b'{"type": "auth_ok", "ha_version": "pruef"}')
+                    while True:
+                        op, d = ws_lesen(s_)
+                        if op == 8:
+                            ws_senden(s_, b'\x03\xe8', 8)
+                            return
+                        m = json.loads(d)
+                        at.ws_log.append(('befehl', m, d))
+                        typ = m.get('type')
+                        if typ == 'energy/solar_forecast':
+                            res = {'pruef_eintrag': {'wh_hours': {'2026-12-04T10:00:00+00:00': 100.0, '2026-12-04T11:00:00+00:00': 250.5}}}
+                        elif typ == 'recorder/statistics_during_period':
+                            res = {i: [{'start': 1764842400000, 'end': 1764846000000, 'mean': 512.5}] for i in m.get('statistic_ids') or []}
+                            if 'sensor.pruef_spiegel' in res:
+                                res['echo'] = at.ws_zugang
+                        else:
+                            res = {'attrappe': 'haette ausgefuehrt'}
+                        ws_senden(s_, json.dumps({'id': 9999, 'type': 'event', 'event': {'a': 1}}).encode())
+                        ws_senden(s_, b'p', 9)
+                        out = json.dumps({'id': m.get('id'), 'type': 'result', 'success': True, 'result': res}).encode()
+                        h1, h2 = out[:len(out) // 2], out[len(out) // 2:]
+                        s_.sendall(bytes([0x01, len(h1)]) + h1 if len(h1) < 126 else bytes([0x01, 126]) + len(h1).to_bytes(2, 'big') + h1)
+                        s_.sendall(bytes([0x80, len(h2)]) + h2 if len(h2) < 126 else bytes([0x80, 126]) + len(h2).to_bytes(2, 'big') + h2)
+                except (WsFehler, OSError, ValueError):
+                    pass
+
         self.s = _Server(('127.0.0.1', 0), H)
         self.port = self.s.server_address[1]
         threading.Thread(target=self.s.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True).start()
@@ -819,7 +1537,7 @@ def selbsttest():
         tor = Tor('http://127.0.0.1:%d/' % at.port, echt, os.path.join(td, 'ablage'), 0, 0, '127.0.0.1',
                   {'plan': os.path.join(td, 'd', 'plan_*.json'), 'kette': os.path.join(td, 'd', 'kette.json'),
                    'gross': os.path.join(td, 'd', 'gross.txt'), 'fehlt': os.path.join(td, 'd', 'nix.json')},
-                  zeitlimit=2, log=logz.append).start()
+                  zeitlimit=2, log=logz.append, overlay=False).start()   # V2: die ganze V1-Reihe laeuft mit --kein-overlay = Verhalten V1
         P, PA = tor.port, tor.port_auskunft
 
         def q(m, p, body=None, kopf=None, port=None):
@@ -885,6 +1603,8 @@ def selbsttest():
         if os.path.isdir('/proc/net'):
             ck('Ablage: von = dieses Skript (ueber /proc ermittelt)', rec.get('von') == os.path.basename(sys.argv[0]))
         ck('Ablage: keine Reste .neu', not [f for f in os.listdir(os.path.join(td, 'ablage')) if f.endswith('.neu')])
+        ck('V2 ohne Overlay: Ablage-Satz in der Form von V1 (Schluessel eid, state, attributes, zeit, von?)',
+           set(rec) <= {'eid', 'state', 'attributes', 'zeit', 'von'} and 'overlay' not in rec, sorted(rec))
         sieh = neu()
         st, h, b = q('GET', '/api/states/sensor.pruef_x')
         ck('GET nach Ablage: Wahrheit von HA (404), nie die Ablage', st == 404 and len(sieh()) == 1)
@@ -1204,11 +1924,589 @@ def selbsttest():
                 ck('Zugang mit %d Zeichen abgewiesen' % len(kurz_), False)
             except ValueError as e_:
                 ck('Zugang mit %d Zeichen abgewiesen (fester Text ohne den Wert)' % len(kurz_), str(e_) == 'LESETOR_TOKEN kuerzer als %d Zeichen' % MIN_TOKEN)
+        # ================= V2 OVERLAY_V1 (e3612a): je Weg, Zeitregeln wie HA, Liste, kaputte Koerper, Grenzen, Spiegel, Neustart, aus = V1
+        def ov_q(t_, m, p, body=None, kopf=None):
+            r = _anfrage(t_.port, m, p, body, kopf)
+            antworten.append(r)
+            return r
+
+        def ov_get(t_, eid_):
+            return json.loads(ov_q(t_, 'GET', '/api/states/' + eid_)[2])
+
+        def zeit_ok(s_, t0_, t1_):
+            try:
+                return s_.endswith('+00:00') and t0_ - 1 <= dt.datetime.fromisoformat(s_).timestamp() <= t1_ + 1
+            except Exception:
+                return False
+        ck('V2 Vorgabe: Overlay an (Tor ohne Angabe); das Haupttor dieses Selbsttests laeuft ohne',
+           Tor('http://127.0.0.1:1', echt, os.path.join(td, 'a9')).overlay_an is True and tor.overlay_an is False)
+        z_ = tor.zustand()['overlay']
+        ck('V2 aus: Auskunft overlay.an false, keine eids, nichts gezaehlt', z_['an'] is False and z_['eids'] == {} and not any(z_['zaehler'].values()))
+        ab6 = os.path.join(td, 'ablage6')
+        tor6 = Tor('http://127.0.0.1:%d' % at.port, echt, ab6, 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append).start()
+        try:
+            umlaut = 'pr' + chr(252) + 'f'
+            body6 = json.dumps({'state': 'an', 'attributes': {'a': 1, 'n': umlaut}}).encode()
+            t0_ = time.time()
+            sieh = neu()
+            r_on = ov_q(tor6, 'POST', '/api/states/sensor.pruef_ov', body6)
+            r_off = q('POST', '/api/states/sensor.pruef_ov', body6)
+            t1_ = time.time()
+            j_on, j_off = json.loads(r_on[2]), json.loads(r_off[2])
+            for j_ in (j_on, j_off):
+                j_['last_changed'] = j_['last_updated'] = '<ZEIT>'
+            ck('V2 POST-Antwort mit Overlay = ohne (Status, Content-Type, Inhalt bis auf Zeit), nichts an HA', r_on[0] == r_off[0] == 200
+               and r_on[1].get('content-type') == r_off[1].get('content-type') and j_on == j_off and sieh() == [])
+            sieh = neu()
+            st, h, b = ov_q(tor6, 'GET', '/api/states/sensor.pruef_ov')
+            j = json.loads(b) if st == 200 else {}
+            ck('V2 GET Overlay-eid: 200 application/json, NICHTS an HA', st == 200 and h.get('content-type') == 'application/json' and sieh() == [],
+               (st, h.get('content-type')))
+            ck('V2 GET Overlay-eid: Form wie HA (Felder und Reihenfolge, context)', list(j) == list(HA_FELDER)
+               and list(j.get('context', {})) == ['id', 'parent_id', 'user_id'], list(j))
+            ck('V2 GET Overlay-eid: state/attributes = POST', j.get('entity_id') == 'sensor.pruef_ov' and j.get('state') == 'an'
+               and j.get('attributes') == {'a': 1, 'n': umlaut})
+            ck('V2 GET Overlay-eid: Zeiten UTC = Zeit des POST, alle drei gleich', zeit_ok(j.get('last_updated', ''), t0_, t1_)
+               and j['last_changed'] == j['last_updated'] == j['last_reported'])
+            ck('V2 GET Overlay-eid: context wie HA (ULID 26 Zeichen, parent_id/user_id null)', re.match(r'^[0-9A-HJKMNP-TV-Z]{26}$',
+               j.get('context', {}).get('id') or '') is not None and j['context']['parent_id'] is None and j['context']['user_id'] is None)
+            ck('V2 GET Overlay-eid: Bytes wie HA (kompakt, UTF-8 ohne Escape)', b == ha_bytes(j) and umlaut.encode('utf-8') in b and b', ' not in b)
+            z6 = tor6.zustand()['overlay']
+            e6 = z6['eids'].get('sensor.pruef_ov') or {}
+            ck('V2 Auskunft: Alter, md5 der ausgelieferten Bytes, geliefert, Zaehler', z6['an'] is True and z6['fassung'] == OVERLAY_FASSUNG
+               and e6.get('md5') == hashlib.md5(b).hexdigest() and 0 <= e6.get('alter_s', -1) <= 5 and e6.get('geliefert') == 1
+               and z6['zaehler']['uebernommen'] == 1 and z6['zaehler']['einzeln'] == 1, z6)
+            st, h, b_ = _anfrage(tor6.port_auskunft, 'GET', '/lesetor/zustand')
+            antworten.append((st, h, b_))
+            ck('V2 Auskunft ueber den Lauscher (8772): overlay.eids mit md5', st == 200
+               and json.loads(b_)['overlay']['eids']['sensor.pruef_ov']['md5'] == hashlib.md5(b).hexdigest())
+            rec6 = json.load(open(os.path.join(ab6, 'sensor.pruef_ov.json')))
+            ck('V2 Ablage-Satz: Felder von V1 + overlay (= ausgelieferter Zustand)', rec6.get('state') == 'an' and rec6.get('overlay') == j
+               and set(rec6) - {'overlay'} <= {'eid', 'state', 'attributes', 'zeit', 'von'})
+            # -- Zeitregeln wie HA (core.States.async_set_internal)
+            time.sleep(0.02)
+            ov_q(tor6, 'POST', '/api/states/sensor.pruef_ov', body6)
+            j2 = ov_get(tor6, 'sensor.pruef_ov')
+            ck('V2 gleicher state + gleiche attributes: nur last_reported neu (last_changed, last_updated, context bleiben)',
+               j2['last_changed'] == j['last_changed'] and j2['last_updated'] == j['last_updated'] and j2['context'] == j['context']
+               and j2['last_reported'] > j['last_reported'])
+            time.sleep(0.02)
+            ov_q(tor6, 'POST', '/api/states/sensor.pruef_ov', json.dumps({'state': 'an', 'attributes': {'a': 2}}).encode())
+            j3 = ov_get(tor6, 'sensor.pruef_ov')
+            ck('V2 gleicher state, andere attributes: last_changed bleibt, last_updated neu, context neu', j3['last_changed'] == j['last_changed']
+               and j3['last_updated'] > j['last_updated'] and j3['last_updated'] == j3['last_reported'] and j3['context']['id'] != j['context']['id']
+               and j3['attributes'] == {'a': 2})
+            time.sleep(0.02)
+            ov_q(tor6, 'POST', '/api/states/sensor.pruef_ov', json.dumps({'state': 'aus', 'attributes': {'a': 2}}).encode())
+            j4 = ov_get(tor6, 'sensor.pruef_ov')
+            ck('V2 anderer state: last_changed = last_updated = last_reported = neu', j4['last_changed'] == j4['last_updated'] == j4['last_reported']
+               and j4['last_changed'] > j3['last_changed'])
+            time.sleep(0.02)
+            ov_q(tor6, 'POST', '/api/states/sensor.pruef_ov', json.dumps({'state': 'aus', 'attributes': {'a': 2}, 'force_update': True}).encode())
+            j5 = ov_get(tor6, 'sensor.pruef_ov')
+            ck('V2 force_update bei gleichem state: last_changed neu wie HA', j5['last_changed'] > j4['last_changed'] and j5['last_changed'] == j5['last_updated'])
+            ov_q(tor6, 'POST', '/api/states/sensor.pruef_zahl', b'{"state": 21.5}')
+            ov_q(tor6, 'POST', '/api/states/sensor.pruef_bool', b'{"state": true, "attributes": null}')
+            ov_q(tor6, 'POST', '/api/states/sensor.pruef_lang', json.dumps({'state': 'x' * MAX_STATE}).encode())
+            ck('V2 state als str wie HA (21.5 -> "21.5", true -> "True"), attributes null -> {}, %d Zeichen angenommen' % MAX_STATE,
+               ov_get(tor6, 'sensor.pruef_zahl')['state'] == '21.5' and ov_get(tor6, 'sensor.pruef_bool')['state'] == 'True'
+               and ov_get(tor6, 'sensor.pruef_bool')['attributes'] == {} and ov_get(tor6, 'sensor.pruef_lang')['state'] == 'x' * MAX_STATE)
+            # -- fremde eid, Vorlage, Verlauf: nie Overlay
+            for p_, soll_ in (('/api/states/sensor.pruef_da', 200), ('/api/states/sensor.pruef_fehlt', 404)):
+                sieh = neu()
+                r6 = ov_q(tor6, 'GET', p_)
+                r0 = q('GET', p_)
+                L = sieh()
+                ck('V2 fremde eid %s: von HA, Antwort = Tor ohne Overlay (Status, Content-Type, Koerper)' % p_[12:], len(L) == 2 and r6[0] == r0[0] == soll_
+                   and r6[1].get('content-type') == r0[1].get('content-type') and r6[2] == r0[2])
+            sieh = neu()
+            tb_ = json.dumps({'template': "{{ states('sensor.pruef_ov') }}"}).encode()
+            r6 = ov_q(tor6, 'POST', '/api/template', tb_, {'Content-Type': 'application/json'})
+            L = sieh()
+            ck('V2 /api/template mit Overlay-eid: an HA durchgereicht, unveraendert', r6[0] == 200 and r6[2] == ('R%d' % len(tb_)).encode()
+               and len(L) == 1 and L[0]['b'] == tb_)
+            sieh = neu()
+            r6 = ov_q(tor6, 'GET', '/api/history/period?filter_entity_id=sensor.pruef_ov')
+            ck('V2 Verlauf einer Overlay-eid: von HA (das Overlay hat keinen Verlauf)', r6[0] == 200 and len(sieh()) == 1)
+            # -- Liste
+            sieh = neu()
+            st, h, b = ov_q(tor6, 'GET', '/api/states')
+            L = sieh()
+            ha_ = json.dumps([{'entity_id': 'sensor.pruef_da', 'state': '1'}]).encode()
+            erw = ha_[:-1] + b',' + b','.join(tor6._ov_b[e_] for e_ in sorted(tor6.overlay)) + b']'
+            ck('V2 Liste, HA kennt die Overlay-eids nicht: HA-Eintrag byte-gleich, Overlay hinten (nach eid), 1 Anfrage oben', st == 200 and len(L) == 1
+               and b == erw and h.get('content-type') == 'application/json', b[:120])
+            ov_q(tor6, 'POST', '/api/states/sensor.pruef_da', b'{"state": "ov"}')
+            da_ = ov_q(tor6, 'GET', '/api/states/sensor.pruef_da')[2]
+            vor_ = b'{"entity_id":"sensor.pruef_vor","state":"1.50","attributes":{"t":"' + chr(228).encode('utf-8') + b'","f":1e5}}'
+            nach_ = b'{"entity_id":"sensor.pruef_nach","state":"x","attributes":{}}'
+            at.liste = b'[' + vor_ + b' , {"entity_id": "sensor.pruef_da", "state": "1"},\n' + nach_ + b']'
+            sieh = neu()
+            st, h, b = ov_q(tor6, 'GET', '/api/states')
+            erw = (b'[' + vor_ + b' , ' + da_ + b',\n' + nach_ + b',' + b','.join(tor6._ov_b[e_] for e_ in sorted(tor6.overlay) if e_ != 'sensor.pruef_da')
+                   + b']')
+            ck('V2 Liste, HA kennt eine Overlay-eid: an ihrer Stelle ersetzt, andere byte-gleich (Leerraum, UTF-8, 1e5), Rest angehaengt',
+               st == 200 and b == erw and len(sieh()) == 1, b[:160])
+            jl = json.loads(b) if st == 200 else []
+            ck('V2 Liste: jede eid genau einmal', [x_['entity_id'] for x_ in jl].count('sensor.pruef_da') == 1 and len(jl) == 2 + len(tor6.overlay)
+               and len({x_['entity_id'] for x_ in jl}) == len(jl))
+            at.liste = b'[]'
+            st, h, b = ov_q(tor6, 'GET', '/api/states')
+            ck('V2 Liste leer von HA: nur die Overlay-Eintraege', st == 200 and b == b'[' + b','.join(tor6._ov_b[e_] for e_ in sorted(tor6.overlay)) + b']')
+            at.liste = b' [ ] \n'
+            st, h, b = ov_q(tor6, 'GET', '/api/states')
+            ck('V2 Liste leer mit Leerraum: gueltiges JSON mit allen Overlay-Eintraegen', st == 200 and len(json.loads(b)) == len(tor6.overlay))
+            r0 = q('GET', '/api/states')
+            ck('V2 Tor ohne Overlay: Liste byte-gleich von HA (obwohl es eids abgelegt hat)', r0[0] == 200 and r0[2] == b' [ ] \n' and 'sensor.pruef_ov' in tor.ablage)
+            ck('V2 Zaehler: liste und einzeln gezaehlt, gelesen nur fuer Anfragen oben', tor6.ov_zaehler['liste'] == 4 and tor6.ov_zaehler['einzeln'] >= 10)
+            at.liste, at.liste_status = b'{"message": "kaputt"}', 500
+            st, h, b = ov_q(tor6, 'GET', '/api/states')
+            ck('V2 Liste mit HA-Status 500: unveraendert durchgereicht', st == 500 and b == b'{"message": "kaputt"}')
+            at.liste_status = 200
+            for roh_l, was in ((b'{"a": 1}', 'Objekt statt Liste'), (b'[{"entity_id": "sensor.x"', 'abgeschnitten'), (b'[{"state": "1"}]', 'ohne entity_id'),
+                               (b'[1, 2]', 'Zahlen'), (b'[] x', 'Daten danach'), (b'[{"entity_id": "\xff"}]', 'kein UTF-8'), (b'', 'leer')):
+                at.liste = roh_l
+                f0 = tor6.zaehler['fehler']
+                st, h, b = ov_q(tor6, 'GET', '/api/states')
+                r0 = q('GET', '/api/states')
+                ck('V2 Liste unlesbar (%s): mit Overlay 502 + gezaehlt (nie still die HA-Werte), ohne Overlay unveraendert' % was,
+                   st == 502 and tor6.zaehler['fehler'] == f0 + 1 and r0[0] == 200 and r0[2] == roh_l, (st, r0[0]))
+            at.liste = None
+            # -- kaputte Koerper: nie ins Overlay, Antwort wie V1 (Tor ohne Overlay), Grund in der Auskunft
+            sur = b'{"state": "' + b'\\' + b'ud800"}'
+            for body_, was, soll_ in ((b'{kaputt', 'kaputtes JSON', 400), (b'{"attributes": {}}', 'ohne state', 400), (b'[1]', 'Liste', 400),
+                                      (b'{"state": "1", "attributes": [1]}', 'attributes Liste', 400), (b'{"state": [1]}', 'state Liste', 200),
+                                      (b'{"state": {"a": 1}}', 'state Objekt', 200), (json.dumps({'state': 'x' * (MAX_STATE + 1)}).encode(), 'state 256 Zeichen', 200),
+                                      (sur, 'Surrogat', 200), (None, 'ohne Content-Length', 411)):
+                n0 = tor6.ov_zaehler['nicht_uebernommen']
+                sieh = neu()
+                r6 = ov_q(tor6, 'POST', '/api/states/sensor.pruef_k', body_, {'Content-Type': 'application/json'})
+                r0 = q('POST', '/api/states/sensor.pruef_k', body_, {'Content-Type': 'application/json'})
+                la_ = tor6.zustand()['overlay']['letzte_abweisung'] or {}
+                r6g = ov_q(tor6, 'GET', '/api/states/sensor.pruef_k')
+                L = sieh()
+                ck('V2 Koerper %s: Antwort %d wie ohne Overlay, nicht im Overlay, Grund in der Auskunft, GET = HA' % (was, soll_), r6[0] == r0[0] == soll_
+                   and 'sensor.pruef_k' not in tor6.overlay and tor6.ov_zaehler['nicht_uebernommen'] == n0 + 1 and la_.get('eid') == 'sensor.pruef_k'
+                   and bool(la_.get('grund')) and r6g[0] == 404 and len(L) == 1, (r6[0], r0[0], la_))
+            # -- Nacharbeit (1): NaN/Infinity/-Infinity/Ueberlauf in state oder attributes (auch verschachtelt): mit Overlay 400 wie HA, nichts
+            #    abgelegt (weder Overlay noch Ablage-Datei); ohne Overlay Verhalten V1 (200 + Ablage)
+            for body_, was in ((b'{"state": NaN}', 'state NaN'), (b'{"state": Infinity}', 'state Infinity'), (b'{"state": -Infinity}', 'state -Infinity'),
+                               (b'{"state": 1e999}', 'state 1e999'), (b'{"state": -1e999}', 'state -1e999'),
+                               (b'{"state": "1", "attributes": {"x": NaN}}', 'Attribut NaN'),
+                               (b'{"state": "1", "attributes": {"a": [{"b": 1e999}]}}', 'Attribut 1e999 verschachtelt'),
+                               (b'{"state": "1", "attributes": {"x": -Infinity}}', 'Attribut -Infinity')):
+                n0, f0 = tor6.ov_zaehler['nicht_uebernommen'], tor6.zaehler['fehler']
+                r6 = ov_q(tor6, 'POST', '/api/states/sensor.pruef_nan', body_, {'Content-Type': 'application/json'})
+                r0 = q('POST', '/api/states/sensor.pruef_nan', body_, {'Content-Type': 'application/json'})
+                la_ = tor6.zustand()['overlay']['letzte_abweisung'] or {}
+                ck('Nacharbeit Koerper %s: mit Overlay 400 Invalid JSON wie HA, nichts abgelegt, Grund; ohne Overlay 200 wie V1' % was,
+                   r6[0] == 400 and json.loads(r6[2]) == {'message': 'Invalid JSON specified.'} and 'sensor.pruef_nan' not in tor6.overlay
+                   and 'sensor.pruef_nan' not in tor6.ablage and not os.path.exists(os.path.join(ab6, 'sensor.pruef_nan.json'))
+                   and tor6.ov_zaehler['nicht_uebernommen'] == n0 + 1 and tor6.zaehler['fehler'] == f0 + 1 and 'NaN/Infinity' in la_.get('grund', '')
+                   and r0[0] == 200, (r6[0], r0[0], la_))
+            r6 = ov_q(tor6, 'POST', '/api/states/sensor.pruef_fl', b'{"state": 1.5, "attributes": {"f": 2.25e3, "g": [1e-300, -0.0]}}')
+            ck('Nacharbeit Gegenprobe: endliche Zahlen (auch 2.25e3, 1e-300, -0.0) bleiben gueltig', r6[0] == 200
+               and ov_get(tor6, 'sensor.pruef_fl')['state'] == '1.5' and ov_get(tor6, 'sensor.pruef_fl')['attributes'] == {'f': 2250.0, 'g': [1e-300, -0.0]})
+            n0 = tor6.ov_zaehler['nicht_uebernommen']
+            st, h, b = _roh(tor6.port, ('POST /api/states/sensor.pruef_k HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n'
+                                        % (MAX_ABLAGE + 10)).encode() + b'{"state": "' + b'a' * 70000)
+            ck('V2 Koerper > 2 MB: 413, nicht im Overlay, gezaehlt', st == 413 and 'sensor.pruef_k' not in tor6.overlay and tor6.ov_zaehler['nicht_uebernommen'] == n0 + 1)
+            ov_q(tor6, 'POST', '/api/states/sensor.pruef_k2', b'{"state": "gut"}')
+            m0 = tor6.zustand()['overlay']['eids']['sensor.pruef_k2']['md5']
+            r_ = ov_q(tor6, 'POST', '/api/states/sensor.pruef_k2', b'{"state": [1]}')
+            rk = json.load(open(os.path.join(ab6, 'sensor.pruef_k2.json')))
+            ck('V2 ungueltiger Koerper nach gueltigem: der bisherige Overlay-Stand bleibt (wie HA), Ablage wie V1 neu', r_[0] == 200
+               and ov_get(tor6, 'sensor.pruef_k2')['state'] == 'gut' and tor6.zustand()['overlay']['eids']['sensor.pruef_k2']['md5'] == m0
+               and rk['overlay']['state'] == 'gut' and rk['state'] == [1])
+            ck('V2 Log: OVERLAY NICHT mit eid und Grund, ohne Inhalt', any(' OVERLAY NICHT sensor.pruef_k: ' in z for z in logz)
+               and not any('OVERLAY' in z and ('aaaa' in z or 'xxxx' in z) for z in logz))
+            # -- Neustart: das Overlay kommt aus der Ablage zurueck (dieselben Bytes), ohne Overlay nicht
+            vorher = dict(tor6._ov_b)
+            md5_v = {e_: v_['md5'] for e_, v_ in tor6.zustand()['overlay']['eids'].items()}
+            ohne_ov = sorted(f for f in os.listdir(ab6) if f.endswith('.json') and 'overlay' not in json.load(open(os.path.join(ab6, f))))
+        finally:
+            tor6.stop()
+        tor6b = Tor('http://127.0.0.1:%d' % at.port, echt, ab6, 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append).start()
+        try:
+            sieh = neu()
+            nachher = {e_: ov_q(tor6b, 'GET', '/api/states/' + e_)[2] for e_ in vorher}
+            ck('V2 Neustart: jede Overlay-eid mit denselben Bytes (Zeiten, context), nichts an HA', nachher == vorher and sieh() == [] and len(vorher) >= 6)
+            z_ = tor6b.zustand()
+            ck('V2 Neustart: wiederhergestellt = Overlay-eids, Saetze ohne Overlay-Teil nicht (%d)' % len(ohne_ov),
+               z_['overlay']['zaehler']['wiederhergestellt'] == len(vorher) and z_['overlay']['zaehler']['nicht_wiederhergestellt'] == len(ohne_ov) >= 1
+               and sorted(z_['ablage']) == sorted(vorher) and {e_: v_['md5'] for e_, v_ in z_['overlay']['eids'].items()} == md5_v)
+        finally:
+            tor6b.stop()
+        ab6x = os.path.join(td, 'ablage6x')
+        shutil.copytree(ab6, ab6x)
+        r_ov = json.load(open(os.path.join(ab6x, 'sensor.pruef_ov.json')))
+        def satz_(e_, **ov_):
+            return dict(r_ov, eid=e_, overlay=dict(r_ov['overlay'], entity_id=e_, **ov_))
+        feld_ = satz_('sensor.pruef_feld')
+        del feld_['overlay']['context']
+        kaputt_ = {'sensor.pruef_fremd': dict(r_ov), 'sensor.pruef_feld': feld_, 'sensor.pruef_zeit': satz_('sensor.pruef_zeit', last_changed='2026-12-04T08:00:00+01:00'),
+                   'sensor.pruef_tok': satz_('sensor.pruef_tok', state=echt), 'Sensor.Gross': satz_('Sensor.Gross'),
+                   'sensor.pruef_eid2': dict(satz_('sensor.pruef_eid2'), eid='sensor.pruef_ov')}
+        ck('V2 Gegenprobe: ein richtig gebauter fremder Satz wird wiederhergestellt (die 7 Abweisungen haben ihren Grund)',
+           overlay_satz_pruefen('sensor.pruef_gut', satz_('sensor.pruef_gut')['overlay'])[0]['entity_id'] == 'sensor.pruef_gut')
+        for e_, r_ in kaputt_.items():
+            with open(os.path.join(ab6x, e_ + '.json'), 'w') as f_:
+                json.dump(r_, f_)
+        os.symlink(os.path.join(ab6, 'sensor.pruef_ov.json'), os.path.join(ab6x, 'sensor.pruef_link.json'))
+        open(os.path.join(ab6x, '.sensor.pruef_ov.1.neu'), 'w').write('{}')
+        tor6x = Tor('http://127.0.0.1:%d' % at.port, echt, ab6x, 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append).start()
+        try:
+            zz_ = tor6x.zustand()['overlay']['zaehler']
+            ck('V2 Neustart: falsche eid (Datei/Satz), Felder fehlen, Zeit nicht UTC, Zugang im Satz, Name, Symlink -> nicht wiederhergestellt (7)',
+               sorted(tor6x.overlay) == sorted(vorher) and zz_['wiederhergestellt'] == len(vorher) and zz_['nicht_wiederhergestellt'] == len(ohne_ov) + 7, zz_)
+            ck('V2 Neustart: Log ohne Inhalt der Saetze', not any(echt in z for z in logz))
+        finally:
+            tor6x.stop()
+        tor6y = Tor('http://127.0.0.1:%d' % at.port, echt, ab6, 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append)
+        tor6y.max_eids = 2
+        tor6y.start()
+        try:
+            ck('V2 Neustart: Ablage-Grenze gilt auch beim Wiederherstellen (2 eids)', len(tor6y.overlay) == 2 and len(tor6y.ablage) == 2
+               and tor6y.ov_zaehler['wiederhergestellt'] == 2)
+        finally:
+            tor6y.stop()
+        # -- Nacharbeit (2) und (3): Zugang als \uXXXX-Escape (state, verschachteltes Attribut, Schluessel) und Nicht-Regulaerdateien (FIFO, Ordner)
+        #    -> nicht wiederhergestellt, FEHLER-Zeile + letzter_fehler; der Start haengt nicht (FIFO ohne Schreiber)
+        ab6e = os.path.join(td, 'ablage6e')
+        os.makedirs(ab6e)
+        shutil.copy(os.path.join(ab6, 'sensor.pruef_ov.json'), ab6e)
+
+        def esc_(s_, n_=None):
+            return ''.join('\\u%04x' % ord(c_) for c_ in s_[:n_]) + (s_[n_:] if n_ else '')
+        for e_, r_, n_ in (('sensor.pruef_tesc', satz_('sensor.pruef_tesc', state=echt), None),
+                           ('sensor.pruef_tatt', satz_('sensor.pruef_tatt', attributes={'a': [{'b': 'vor ' + echt}]}), 1),
+                           ('sensor.pruef_tkey', satz_('sensor.pruef_tkey', attributes={echt: 1}), 2)):
+            t_ = json.dumps(r_, ensure_ascii=True)
+            with open(os.path.join(ab6e, e_ + '.json'), 'w') as f_:
+                f_.write(t_.replace(echt, esc_(echt, n_)))
+        os.mkfifo(os.path.join(ab6e, 'sensor.pruef_fifo.json'))
+        os.mkdir(os.path.join(ab6e, 'sensor.pruef_dir.json'))
+        ck('Nacharbeit Grundlage: die Escape-Saetze tragen den Zugang nicht roh, dekodiert schon',
+           not any(echt.encode() in open(os.path.join(ab6e, e_ + '.json'), 'rb').read() for e_ in ('sensor.pruef_tesc', 'sensor.pruef_tatt', 'sensor.pruef_tkey'))
+           and all(echt in json.dumps(json.load(open(os.path.join(ab6e, e_ + '.json'))), ensure_ascii=False)
+                   for e_ in ('sensor.pruef_tesc', 'sensor.pruef_tatt', 'sensor.pruef_tkey')))
+        tor6e = Tor('http://127.0.0.1:%d' % at.port, echt, ab6e, 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append)
+        th_ = threading.Thread(target=tor6e.start, daemon=True)
+        th_.start()
+        th_.join(10)
+        haengt_ = th_.is_alive()
+        if haengt_:                                    # alte Fassung: os.open auf der FIFO blockiert -- Schreiber oeffnen, damit es weitergeht
+            try:
+                os.close(os.open(os.path.join(ab6e, 'sensor.pruef_fifo.json'), os.O_WRONLY | os.O_NONBLOCK))
+            except OSError:
+                pass
+            th_.join(10)
+        try:
+            ck('Nacharbeit Neustart: FIFO als <eid>.json -> Start haengt nicht (< 10 s)', not haengt_)
+            z_ = tor6e.zustand()
+            ck('Nacharbeit Neustart: Zugang als Escape (state, Attribut verschachtelt, Schluessel), FIFO, Ordner -> nicht wiederhergestellt (5), '
+               'je eine FEHLER-Zeile, letzter_fehler', sorted(tor6e.overlay) == ['sensor.pruef_ov'] and z_['overlay']['zaehler']['nicht_wiederhergestellt'] == 5
+               and z_['zaehler']['fehler'] == 5 and 'verworfen' in (z_['letzter_fehler'] or {}).get('grund', '')
+               and all(any(' FEHLER START /ablage/sensor.pruef_%s.json ' % k_ in z for z in logz) for k_ in ('tesc', 'tatt', 'tkey', 'fifo', 'dir')),
+               (sorted(tor6e.overlay), z_['overlay']['zaehler'], z_['zaehler']['fehler']))
+            sieh = neu()
+            r_ = ov_q(tor6e, 'GET', '/api/states/sensor.pruef_tesc')
+            ck('Nacharbeit Neustart: GET der verworfenen eid geht an HA, Zugang nie unten', r_[0] == 404 and len(sieh()) == 1 and echt.encode() not in r_[2])
+            ck('Nacharbeit Neustart: Zugang in keinem Log', not any(echt in z for z in logz))
+        finally:
+            if tor6e._server:
+                tor6e.stop()
+        tor6z = Tor('http://127.0.0.1:%d' % at.port, echt, ab6, 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append, overlay=False).start()
+        try:
+            sieh = neu()
+            st, h, b = ov_q(tor6z, 'GET', '/api/states/sensor.pruef_ov')
+            ck('V2 Neustart ohne Overlay: nichts wiederhergestellt (wie V1), GET = HA', st == 404 and len(sieh()) == 1 and tor6z.zustand()['ablage'] == []
+               and tor6z.zustand()['overlay']['eids'] == {})
+            ov_q(tor6z, 'POST', '/api/states/sensor.pruef_ov', b'{"state": "neu"}')
+            ck('V2 ohne Overlay: neuer Ablage-Satz ohne Overlay-Teil (Form V1)', 'overlay' not in json.load(open(os.path.join(ab6, 'sensor.pruef_ov.json'))))
+        finally:
+            tor6z.stop()
+        # -- Grenzen der Ablage gelten fuer das Overlay
+        tor7 = Tor('http://127.0.0.1:%d' % at.port, echt, os.path.join(td, 'ablage7'), 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append).start()
+        try:
+            tor7.max_eids, tor7.max_summe = 2, 4000
+            r_ = [ov_q(tor7, 'POST', '/api/states/sensor.pruef_g%d' % i, b'{"state": "1"}')[0] for i in range(3)]
+            sieh = neu()
+            st, h, b = ov_q(tor7, 'GET', '/api/states/sensor.pruef_g2')
+            ck('V2 Grenze eids: 3. eid 507, nicht im Overlay, GET = HA, Grund Ablage voll', r_ == [200, 200, 507] and sorted(tor7.overlay) == ['sensor.pruef_g0', 'sensor.pruef_g1']
+               and st == 404 and len(sieh()) == 1 and (tor7.ov_letzte_abweisung or {}).get('grund') == 'Ablage voll')
+            gross = json.dumps({'state': '2', 'attributes': {'p': 'a' * 5000}}).encode()
+            st = ov_q(tor7, 'POST', '/api/states/sensor.pruef_g0', gross)[0]
+            ck('V2 Grenze Summe: 507, der bisherige Overlay-Stand bleibt', st == 507 and ov_get(tor7, 'sensor.pruef_g0')['state'] == '1')
+        finally:
+            tor7.stop()
+        # -- Spiegel-Pruefung auch fuer Overlay-Antworten (ein Skript, das den Zugang kennte, bekaeme ihn nie zurueck)
+        tor8 = Tor('http://127.0.0.1:%d' % at.port, echt, os.path.join(td, 'ablage8'), 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append).start()
+        try:
+            _anfrage(tor8.port, 'POST', '/api/states/sensor.pruef_sp', json.dumps({'state': '1', 'attributes': {'x': echt}}).encode())
+            f0 = tor8.zaehler['fehler']
+            r1 = ov_q(tor8, 'GET', '/api/states/sensor.pruef_sp')
+            r2 = ov_q(tor8, 'GET', '/api/states')
+            ck('V2 Spiegel: Overlay mit dem Zugang -> GET einzeln und Liste 502 fester Text, gezaehlt', r1[0] == r2[0] == 502
+               and json.loads(r1[2]).get('message') == SPIEGEL_TEXT and tor8.zaehler['fehler'] == f0 + 2)
+            # Nacharbeit (2): /lesetor/ablage/<eid> mit derselben Spiegel-Pruefung (Auskunfts-Lauscher und Tor-Port; auch ohne Overlay = V1-Tor)
+            _anfrage(P, 'POST', '/api/states/sensor.pruef_spv1', json.dumps({'state': '1', 'attributes': {'x': [echt]}}).encode())
+            f0, f0v = tor8.zaehler['fehler'], tor.zaehler['fehler']
+            r3 = [_anfrage(t_.port_auskunft if a_ else t_.port, 'GET', '/lesetor/ablage/' + e_) for t_, e_ in ((tor8, 'sensor.pruef_sp'), (tor, 'sensor.pruef_spv1'))
+                  for a_ in (True, False)]
+            antworten.extend(r3)
+            ck('Nacharbeit Spiegel: /lesetor/ablage/<eid> mit dem Zugang -> 502 fester Text, gezaehlt (Overlay-Tor und Tor ohne Overlay, je Port)',
+               [x[0] for x in r3] == [502] * 4 and all(json.loads(x[2]).get('message') == SPIEGEL_TEXT for x in r3)
+               and tor8.zaehler['fehler'] == f0 + 2 and tor.zaehler['fehler'] == f0v + 2, [x[0] for x in r3])
+        finally:
+            tor8.stop()
+        tor8b = Tor('http://127.0.0.1:%d' % at.port, echt, os.path.join(td, 'ablage8'), 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append).start()
+        try:
+            ck('V2 Spiegel: ein Satz mit dem Zugang wird beim Neustart nicht wiederhergestellt', tor8b.overlay == {} and tor8b.ov_zaehler['nicht_wiederhergestellt'] == 1)
+        finally:
+            tor8b.stop()
+        # ================= V2 Nacharbeit WS_LESEN_V1: WebSocket nur fuer die Freigabeliste, Zugang nur oben, Spiegel
+        at.ws_zugang = echt
+        tor9 = Tor('http://127.0.0.1:%d/core' % at.port, echt, os.path.join(td, 'ablage9'), 0, 0, '127.0.0.1', zeitlimit=3, log=logz.append).start()
+        u9 = urllib.parse.urlsplit('http://127.0.0.1:%d' % tor9.port)
+        ws_unten = []
+
+        def ws_get(c_):
+            r_ = c_.lesen_roh()
+            ws_unten.append(r_)
+            antworten.append((0, {}, r_))
+            return json.loads(r_)
+        try:
+            n0 = len(at.ws_log)
+            c = WsOben(u9, '', 'PLATZHALTER-ws-skript-' + 'p' * 16, 5)
+            ws_unten += [c.auth_required, c.auth_ok]
+            L = at.ws_log[n0:]
+            ck('WS Handschlag: Skript bekommt auth_required/auth_ok von HA (ha_version), oben /core/api/websocket',
+               json.loads(c.auth_required).get('ha_version') == 'pruef' and json.loads(c.auth_ok).get('type') == 'auth_ok'
+               and L and L[0][0] == 'verbunden' and L[0][1] == '/core/api/websocket')
+            ck('WS oben: Anmeldung mit dem echten Zugang, nie dem des Skripts; Handschlag oben ohne Authorization und ohne Kopf des Skripts',
+               len(L) >= 2 and L[1][1] == {'type': 'auth', 'access_token': echt} and 'PLATZHALTER' not in json.dumps([x[1] for x in at.ws_log])
+               and set(L[0][2]) == {'host', 'upgrade', 'connection', 'sec-websocket-key', 'sec-websocket-version'}, L[:2])
+            n0 = len(at.ws_log)
+            c.senden({'id': 1, 'type': 'energy/solar_forecast'})
+            r1 = ws_get(c)
+            c.senden({'id': 2, 'type': 'recorder/statistics_during_period', 'statistic_ids': ['sensor.pruef_da'], 'period': 'hour', 'start_time': 'x'})
+            r2 = ws_get(c)
+            L = [x for x in at.ws_log[n0:] if x[0] == 'befehl']
+            ck('WS freigegeben: energy/solar_forecast und recorder/statistics_during_period durch (Ergebnis mit derselben id, trotz fremder '
+               'Nachricht, Ping und Fragmenten oben)', r1.get('id') == 1 and r1.get('success') is True and 'pruef_eintrag' in r1.get('result', {})
+               and r2.get('id') == 2 and r2.get('result', {}).get('sensor.pruef_da', [{}])[0].get('mean') == 512.5 and len(L) == 2, (r1, r2))
+            ck('WS oben: Befehl unveraendert im Inhalt (id, type, Parameter)', L and L[1][1] == {'id': 2, 'type': 'recorder/statistics_during_period',
+               'statistic_ids': ['sensor.pruef_da'], 'period': 'hour', 'start_time': 'x'})
+            g0, n0 = tor9.zaehler['gesperrt'], len(at.ws_log)
+            verboten = ['call_service', 'subscribe_events', 'subscribe_trigger', 'subscribe_entities', 'config/entity_registry/update', 'auth',
+                        'ping', 'execute_script', 'fire_event', 'energy/solar_forecastx', 'ENERGY/solar_forecast', 'recorder/import_statistics',
+                        'render_template', 'get_states']
+            gut = 0
+            for i_, typ_ in enumerate(verboten, start=10):
+                c.senden({'id': i_, 'type': typ_, 'domain': 'light', 'service': 'turn_on'})
+                r_ = ws_get(c)
+                gut += r_.get('id') == i_ and r_.get('success') is False and r_.get('error', {}).get('code') == 'unauthorized'
+            c.senden({'id': 40, 'type': None})
+            r_ = ws_get(c)
+            gut += r_.get('success') is False
+            ws_senden(c.s, b'{"id": 41, "type": "energy/solar_forecast", "type": "call_service"}', 1, True)
+            r_ = ws_get(c)
+            gut += r_.get('id') == 41 and r_.get('success') is False
+            ck('WS gesperrt: %d Befehle ausserhalb der Liste (subscribe_*, Dienste, Schreiben, Vorlage, doppelter Schluessel) -> unauthorized, '
+               'nichts oben, je gezaehlt' % (len(verboten) + 2), gut == len(verboten) + 2 and len(at.ws_log) == n0
+               and tor9.zaehler['gesperrt'] == g0 + len(verboten) + 2 and tor9.zustand()['ws']['gesperrt'] == len(verboten) + 2, (gut, len(at.ws_log) - n0))
+            ck('WS gesperrt: eine Log-Zeile je Sperre mit dem Befehlstyp', any(z.endswith(' SPERRE WS /api/websocket call_service') for z in logz))
+            f0 = tor9.zaehler['fehler']
+            c.senden({'id': 50, 'type': 'recorder/statistics_during_period', 'statistic_ids': ['sensor.pruef_spiegel']})
+            r_ = ws_get(c)
+            ck('WS Spiegel: Antwort von HA mit dem Zugang -> Fehlerergebnis mit festem Text, gezaehlt, Zugang nicht unten',
+               r_.get('id') == 50 and r_.get('success') is False and r_.get('error', {}).get('message') == SPIEGEL_TEXT and tor9.zaehler['fehler'] == f0 + 1
+               and echt.encode() not in ws_unten[-1])
+            ws_senden(c.s, b'x', 9, True)
+            p_ = _ws_genau(c.s, 2)
+            _ws_genau(c.s, p_[1] & 0x7F)
+            ck('WS Ping des Skripts -> Pong', p_[0] == 0x8A)
+            roh_ = json.dumps({'id': 51, 'type': 'energy/solar_forecast'}).encode()
+            m_ = os.urandom(4)
+            c.s.sendall(bytes([0x01, 0x80 | 10]) + m_ + _ws_maske(roh_[:10], m_))
+            c.s.sendall(bytes([0x80, 0x80 | (len(roh_) - 10)]) + m_ + _ws_maske(roh_[10:], m_))
+            r_ = ws_get(c)
+            ck('WS Nachricht des Skripts in zwei Fragmenten: zusammengesetzt, durch', r_.get('id') == 51 and r_.get('success') is True)
+            z9 = tor9.zustand()['ws']
+            ck('WS Auskunft: Fassung, Liste, Sitzungen, Befehle, gesperrt', z9['fassung'] == WS_FASSUNG and z9['erlaubt'] == list(WS_LESEN)
+               and z9['sitzungen'] == 1 and z9['befehle'] == 3 and z9['letzter']['typ'] == 'energy/solar_forecast', z9)
+            c.senden({'type': 'energy/solar_forecast'})
+            r_ = ws_get(c)
+            try:
+                ende_ = ws_lesen(c.s, client=True)[0]
+            except (WsFehler, OSError):
+                ende_ = 'zu'
+            ck('WS Nachricht ohne id: Fehler, Sitzung endet', r_.get('success') is False and r_.get('error', {}).get('code') == 'invalid_format' and ende_ in (8, 'zu'))
+            c.zu()
+            # Fehlverhalten des Skripts beendet nur seine Sitzung
+            for was_, rahmen_ in (('unmaskiert', bytes([0x81, 2]) + b'{}'), ('binaer', bytes([0x82, 0x82]) + b'\x00\x00\x00\x00{}'),
+                                  ('RSV gesetzt', bytes([0xC1, 0x82]) + b'\x00\x00\x00\x00{}')):
+                c2 = WsOben(u9, '', 'PLATZHALTER-ws-skript-' + 'p' * 16, 5)
+                f0 = tor9.ws['fehler']
+                c2.s.sendall(rahmen_)
+                try:
+                    zu_ = c2.s.recv(10) == b''
+                except OSError:
+                    zu_ = True
+                time.sleep(0.1)
+                ck('WS Rahmen %s vom Skript: Sitzung beendet, gezaehlt' % was_, zu_ and tor9.ws['fehler'] == f0 + 1)
+                c2.zu()
+            # Handschlag-Fehler: nichts oben
+            n0 = len(at.ws_log)
+            k_ = base64.b64encode(os.urandom(16)).decode()
+            for was_, anf_ in (('ohne Key', 'GET /api/websocket HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\n\r\n'),
+                               ('Version 8', 'GET /api/websocket HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\n'
+                                'Sec-WebSocket-Version: 8\r\n\r\n' % k_),
+                               ('Upgrade h2c', 'GET /api/websocket HTTP/1.1\r\nHost: x\r\nUpgrade: h2c\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\n'
+                                'Sec-WebSocket-Version: 13\r\n\r\n' % k_),
+                               ('mit Query', 'GET /api/websocket?x=1 HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\n'
+                                'Sec-WebSocket-Version: 13\r\n\r\n' % k_),
+                               ('POST', 'POST /api/websocket HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\n'
+                                'Sec-WebSocket-Version: 13\r\nContent-Length: 0\r\n\r\n' % k_),
+                               ('anderer Pfad', 'GET /api/websocketx HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\n'
+                                'Sec-WebSocket-Version: 13\r\n\r\n' % k_),
+                               ('ohne Upgrade', 'GET /api/websocket HTTP/1.1\r\nHost: x\r\nSec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n' % k_)):
+                st, h, b = _roh(tor9.port, anf_.encode())
+                ck('WS Handschlag %s: 403, kein WebSocket, nichts oben' % was_, st == 403 and len(at.ws_log) == n0, st)
+            st, h, b = _roh(tor9.port_auskunft, ('GET /api/websocket HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\n'
+                                                 'Sec-WebSocket-Version: 13\r\n\r\n' % k_).encode())
+            ck('WS am Auskunfts-Lauscher: 404, nichts oben', st == 404 and len(at.ws_log) == n0)
+            at.ws_zugang = 'anders-' + 'z' * 30
+            f0 = tor9.ws['fehler']
+            st, h, b = _roh(tor9.port, ('GET /api/websocket HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\n'
+                                        'Sec-WebSocket-Version: 13\r\n\r\n' % k_).encode())
+            ck('WS oben Anmeldung abgelehnt: 502 vor dem Handschlag (kein 101), gezaehlt', st == 502 and tor9.ws['fehler'] == f0 + 1 and b'101' not in b[:20])
+            at.ws_zugang = echt
+        finally:
+            tor9.stop()
+        tor9b = Tor('http://127.0.0.1:%d/core' % tport, echt, os.path.join(td, 'ablage9b'), 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append).start()
+        try:
+            st, h, b = _roh(tor9b.port, ('GET /api/websocket HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: %s\r\n'
+                                         'Sec-WebSocket-Version: 13\r\n\r\n' % base64.b64encode(os.urandom(16)).decode()).encode())
+            ck('WS HA tot: 502, gezaehlt', st == 502 and tor9b.ws['fehler'] == 1)
+        finally:
+            tor9b.stop()
+        ck('WS: der Zugang in keiner Nachricht an das Skript (%d)' % len(ws_unten), len(ws_unten) >= 20 and not any(echt.encode() in x for x in ws_unten))
+
+        # ================= V2 Nacharbeit VERFALL_V1: Kopf X-Lesetor-Verfall-S, Form wie HA bei abgelaufenem MQTT-Sensor
+        ab10 = os.path.join(td, 'ablage10')
+        tor10 = Tor('http://127.0.0.1:%d' % at.port, echt, ab10, 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append).start()
+        attr10 = {'x': 1, 'friendly_name': 'F', 'icon': 'mdi:x', 'unit_of_measurement': 'kW', 'device_class': 'power', 'state_class': 'measurement',
+                  'last_reset': None, 'stand': 's'}
+        body10 = json.dumps({'state': '21.5', 'attributes': attr10}).encode()
+        try:
+            def vpost(eid_, body_, s_=None):
+                return ov_q(tor10, 'POST', '/api/states/' + eid_, body_, {VERFALL_KOPF: s_} if s_ is not None else None)
+            vpost('sensor.pruef_vf', body10, '1')
+            j0 = ov_get(tor10, 'sensor.pruef_vf')
+            e0 = tor10.zustand()['overlay']['eids']['sensor.pruef_vf']
+            ck('Verfall vor Ablauf: Zustand wie abgelegt, Auskunft verfall_s 1, nicht verfallen', j0['state'] == '21.5' and j0['attributes'] == attr10
+               and e0['verfall_s'] == 1 and e0['verfallen'] is False)
+            t_post = dt.datetime.fromisoformat(j0['last_reported']).timestamp()
+            time.sleep(max(0.0, t_post + 1.05 - time.time()))
+            sieh = neu()
+            st, h, b = ov_q(tor10, 'GET', '/api/states/sensor.pruef_vf')
+            j1 = json.loads(b)
+            ck('Verfall nach Ablauf: state unavailable, nichts an HA', st == 200 and j1['state'] == 'unavailable' and sieh() == [])
+            ck('Verfall: Attribute wie HA (nur state_class, unit, device_class, icon, friendly_name in dieser Reihenfolge; x, stand, last_reset weg)',
+               list(j1['attributes'].items()) == [('state_class', 'measurement'), ('unit_of_measurement', 'kW'), ('device_class', 'power'), ('icon', 'mdi:x'),
+                                                  ('friendly_name', 'F')], j1['attributes'])
+            ck('Verfall: Zeiten = POST + 1 s (alle drei), context neu, Form wie HA', j1['last_changed'] == j1['last_updated'] == j1['last_reported']
+               == iso_utc(t_post + 1) and j1['context']['id'] != j0['context']['id'] and list(j1) == list(HA_FELDER) and b == ha_bytes(j1))
+            e1 = tor10.zustand()['overlay']['eids']['sensor.pruef_vf']
+            st, h, bl = ov_q(tor10, 'GET', '/api/states')
+            ck('Verfall: Liste und Auskunft zeigen die verfallene Form (md5 = ausgelieferte Bytes, verfallen)', b in bl
+               and e1['md5'] == hashlib.md5(b).hexdigest() and e1['verfallen'] is True and e1['verfall_ab'] == iso_utc(t_post + 1))
+            vpost('sensor.pruef_vf', body10, '100')
+            j2 = ov_get(tor10, 'sensor.pruef_vf')
+            ck('Verfall: neuer POST nach Ablauf mit altem Wert -> state zurueck, last_changed neu (Wechsel von unavailable, wie HA)',
+               j2['state'] == '21.5' and j2['attributes'] == attr10 and j2['last_changed'] == j2['last_reported'] and j2['last_changed'] > j1['last_changed'])
+            vpost('sensor.pruef_vf2', body10, '2')
+            time.sleep(1.2)
+            vpost('sensor.pruef_vf2', body10, '2')
+            t2 = dt.datetime.fromisoformat(ov_get(tor10, 'sensor.pruef_vf2')['last_reported']).timestamp()
+            time.sleep(1.2)
+            j3 = ov_get(tor10, 'sensor.pruef_vf2')
+            ck('Verfall: jeder POST stellt den Ablauf neu (wie jede MQTT-Nachricht)', j3['state'] == '21.5'
+               and tor10.zustand()['overlay']['eids']['sensor.pruef_vf2']['verfall_ab'] == iso_utc(t2 + 2))
+            vpost('sensor.pruef_vf3', body10, '1')
+            vpost('sensor.pruef_vf3', body10)
+            vpost('sensor.pruef_vf4', body10, '0')
+            vpost('sensor.pruef_vf5', b'{"state": "unavailable", "attributes": {"friendly_name": "G", "x": 2}}', '1')
+            j5a = ov_get(tor10, 'sensor.pruef_vf5')
+            time.sleep(1.2)
+            j5 = ov_get(tor10, 'sensor.pruef_vf5')
+            ck('Verfall: ohne Kopf und mit 0 kein Verfall', ov_get(tor10, 'sensor.pruef_vf3')['state'] == '21.5' and ov_get(tor10, 'sensor.pruef_vf4')['state'] == '21.5'
+               and tor10.zustand()['overlay']['eids']['sensor.pruef_vf3']['verfall_s'] is None)
+            ck('Verfall eines schon unavailable abgelegten Zustands: last_changed bleibt, Attribute gekuerzt (wie HA)', j5['state'] == 'unavailable'
+               and j5['last_changed'] == j5a['last_changed'] and j5['attributes'] == {'friendly_name': 'G'} and j5['last_updated'] > j5a['last_updated'])
+            # Nacharbeit (4): unbrauchbarer Kopf -> 400 mit klarer Meldung, nichts abgelegt (weder Overlay noch Ablage), auch wenn die eid schon
+            #   ein Overlay hat (vorher: 200 und still der alte Stand)
+            vpost('sensor.pruef_vfa', body10, '5')
+            m_vfa = tor10.zustand()['overlay']['eids']['sensor.pruef_vfa']['md5']
+            d_vfa = open(os.path.join(ab10, 'sensor.pruef_vfa.json'), 'rb').read()
+            for kopf_ in ('abc', '-1', '1.5', '12345678', ' ', '', '1e3', '+5', '0x10', '5 5'):
+                for e_ in ('sensor.pruef_vfk', 'sensor.pruef_vfa'):
+                    n0, f0 = tor10.ov_zaehler['nicht_uebernommen'], tor10.zaehler['fehler']
+                    r_ = vpost(e_, json.dumps({'state': 'neu', 'attributes': {}}).encode(), kopf_)
+                    la_ = tor10.zustand()['overlay']['letzte_abweisung'] or {}
+                    ck('Nacharbeit Verfall-Kopf %r an %s: 400 mit Meldung, nichts abgelegt, Overlay/Ablage-Datei unveraendert, Grund' % (kopf_, e_[13:]),
+                       r_[0] == 400 and VERFALL_KOPF in json.loads(r_[2]).get('message', '') and 'sensor.pruef_vfk' not in tor10.overlay
+                       and 'sensor.pruef_vfk' not in tor10.ablage and not os.path.exists(os.path.join(ab10, 'sensor.pruef_vfk.json'))
+                       and tor10.zustand()['overlay']['eids']['sensor.pruef_vfa']['md5'] == m_vfa
+                       and open(os.path.join(ab10, 'sensor.pruef_vfa.json'), 'rb').read() == d_vfa
+                       and tor10.ov_zaehler['nicht_uebernommen'] == n0 + 1 and tor10.zaehler['fehler'] == f0 + 1 and VERFALL_KOPF in la_.get('grund', ''),
+                       (r_[0], r_[2][:80], la_))
+            st, h, b = _roh(tor10.port, ('POST /api/states/sensor.pruef_vfk HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\n%s: 5\r\n%s: 5\r\n'
+                                         'Content-Length: 15\r\n\r\n{"state": "d2"}' % (VERFALL_KOPF, VERFALL_KOPF)).encode())
+            ck('Nacharbeit Verfall-Kopf doppelt: 400, nichts abgelegt', st == 400 and 'sensor.pruef_vfk' not in tor10.ablage, st)
+            r_ = vpost('sensor.pruef_vfg', body10, '9999999')
+            ck('Nacharbeit Verfall-Kopf 9999999 (Obergrenze) bleibt gueltig', r_[0] == 200
+               and tor10.zustand()['overlay']['eids']['sensor.pruef_vfg']['verfall_s'] == 9999999)
+            vor_vf = {e_: ov_q(tor10, 'GET', '/api/states/' + e_)[2] for e_ in ('sensor.pruef_vf', 'sensor.pruef_vf5')}
+            rec_ = json.load(open(os.path.join(ab10, 'sensor.pruef_vf5.json')))
+            ck('Verfall: Ablage-Satz traegt verfall {s, ab, zustand}', set(rec_.get('verfall', {})) == {'s', 'ab', 'zustand'} and rec_['verfall']['s'] == 1)
+        finally:
+            tor10.stop()
+        kaputt_vf = json.load(open(os.path.join(ab10, 'sensor.pruef_vf5.json')))
+        kaputt_vf['eid'] = kaputt_vf['overlay']['entity_id'] = kaputt_vf['verfall']['zustand']['entity_id'] = 'sensor.pruef_vfx'
+        kaputt_vf['verfall']['zustand']['state'] = 'an'
+        with open(os.path.join(ab10, 'sensor.pruef_vfx.json'), 'w') as f_:
+            json.dump(kaputt_vf, f_)
+        tor10b = Tor('http://127.0.0.1:%d' % at.port, echt, ab10, 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append).start()
+        try:
+            nach_vf = {e_: ov_q(tor10b, 'GET', '/api/states/' + e_)[2] for e_ in vor_vf}
+            e_ = tor10b.zustand()['overlay']['eids']
+            ck('Verfall nach Neustart: verfallene Form byte-gleich, laufender Verfall (100 s) mit demselben Ablauf, noch nicht verfallen',
+               nach_vf == vor_vf and e_['sensor.pruef_vf']['verfall_s'] == 100 and e_['sensor.pruef_vf']['verfallen'] is False
+               and e_['sensor.pruef_vf5']['verfallen'] is True, ([k_ for k_ in vor_vf if nach_vf.get(k_) != vor_vf[k_]], [z for z in logz if 'WIEDERHERGESTELLT' in z][-3:],
+                                                                 {k_: e_.get(k_) for k_ in vor_vf}))
+            ck('Verfall nach Neustart: Satz mit unbrauchbarem Verfall-Teil nicht wiederhergestellt', 'sensor.pruef_vfx' not in tor10b.overlay)
+        finally:
+            tor10b.stop()
+        tor10c = Tor('http://127.0.0.1:%d' % at.port, echt, os.path.join(td, 'ablage10c'), 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append,
+                     overlay=False).start()
+        try:
+            ov_q(tor10c, 'POST', '/api/states/sensor.pruef_vf', body10, {VERFALL_KOPF: '1'})
+            ck('Nacharbeit Verfall-Kopf unbrauchbar ohne Overlay: 200 und abgelegt wie V1 (Kopf ohne Wirkung)',
+               ov_q(tor10c, 'POST', '/api/states/sensor.pruef_vfk', body10, {VERFALL_KOPF: 'abc'})[0] == 200 and 'sensor.pruef_vfk' in tor10c.ablage)
+            ck('Verfall ohne Overlay: Kopf ohne Wirkung, Ablage-Satz wie V1', set(json.load(open(os.path.join(td, 'ablage10c', 'sensor.pruef_vf.json'))))
+               <= {'eid', 'state', 'attributes', 'zeit', 'von'})
+        finally:
+            tor10c.stop()
         # -- gesamt: oben kam nie etwas anderes an als GET und POST .../api/template
         ck('Attrappe gesamt (%d Anfragen): nur GET und POST /api/template' % len(at.log),
            all(x['m'] == 'GET' or (x['m'] == 'POST' and x['p'] in ('/api/template', '/core/api/template')) for x in at.log))
-        ck('Attrappe gesamt: nie das Platzhalter-Token, immer der echte Zugang', all(x['k'].get('authorization') == 'Bearer ' + echt
-                                                                                       and 'PLATZHALTER' not in json.dumps(x['k']) for x in at.log))
+        wsh = [x for x in at.log if x['p'].endswith('/api/websocket')]
+        ck('Attrappe gesamt: nie das Platzhalter-Token, immer der echte Zugang (REST im Kopf; WS-Handschlag ohne Kopf, Zugang nur in auth: %d)' % len(wsh),
+           all(x['k'].get('authorization') == 'Bearer ' + echt and 'PLATZHALTER' not in json.dumps(x['k']) for x in at.log if x not in wsh)
+           and len(wsh) >= 5 and all('authorization' not in x['k'] for x in wsh))
         st, h, b = q('GET', '/lesetor/zustand')
         antworten.append((st, h, b))
         tor.stop()
@@ -1264,6 +2562,12 @@ def selbsttest():
                 ck('Dienst: sperrt', st == 403)
                 st, h, b = _anfrage(int(m_.group(2)), 'GET', '/lesetor/zustand')
                 ck('Dienst: Auskunft ohne Token', st == 200 and echt.encode() not in b)
+                ck('V2 Dienst: Overlay ist Vorgabe (Startzeile, Auskunft)', z1.rstrip().endswith(' . overlay an (0 wiederhergestellt, 0 nicht)')
+                   and json.loads(b)['overlay']['an'] is True, z1[-60:])
+                sieh = neu()
+                _anfrage(int(m_.group(1)), 'POST', '/api/states/sensor.pruef_dienst', b'{"state": "d"}')
+                st, h, b = _anfrage(int(m_.group(1)), 'GET', '/api/states/sensor.pruef_dienst')
+                ck('V2 Dienst: GET nach POST = Overlay, nichts an HA', st == 200 and json.loads(b).get('state') == 'd' and sieh() == [])
             t0 = time.time()
             p.send_signal(signal.SIGTERM)
             rest = p.communicate(timeout=10)[0]
@@ -1272,6 +2576,22 @@ def selbsttest():
         finally:
             if p.poll() is None:
                 p.kill()
+        for zusatz_, soll_z, soll_g in (([], ' . overlay an (1 wiederhergestellt, 0 nicht)', 0), (['--kein-overlay'], ' . overlay aus', 1)):
+            p = subprocess.Popen([sys.executable, '-B', me, '--dienst', '--ziel', 'http://127.0.0.1:%d' % at.port, '--ablage', os.path.join(td, 'a5'),
+                                  '--port', '0', '--port-auskunft', '0', '--bind-auskunft', '127.0.0.1'] + zusatz_,
+                                 env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            try:
+                z1 = p.stdout.readline()
+                m_ = re.search(r'tor 127\.0\.0\.1:(\d+) \. auskunft 127\.0\.0\.1:(\d+)', z1)
+                sieh = neu()
+                st = _anfrage(int(m_.group(1)), 'GET', '/api/states/sensor.pruef_dienst')[0] if m_ else 0
+                ck('V2 Dienst neu gestartet %s: Startzeile "%s", GET an HA: %d' % (' '.join(zusatz_) or '(Vorgabe)', soll_z.strip(), soll_g),
+                   z1.rstrip().endswith(soll_z) and len(sieh()) == soll_g and st == (200 if soll_g == 0 else 404), (z1[-60:], st))
+                p.send_signal(signal.SIGTERM)
+                p.communicate(timeout=10)
+            finally:
+                if p.poll() is None:
+                    p.kill()
     finally:
         at.stop()
         shutil.rmtree(td, ignore_errors=True)
@@ -1280,7 +2600,7 @@ def selbsttest():
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='LESETOR_V1: lesender Zugang zu Home Assistant mit harter Schreibsperre')
+    ap = argparse.ArgumentParser(description='LESETOR_V2: lesender Zugang zu Home Assistant mit harter Schreibsperre und Overlay der Ablage')
     ap.add_argument('--dienst', action='store_true')
     ap.add_argument('--selbsttest', action='store_true')
     ap.add_argument('--ziel')
@@ -1290,6 +2610,7 @@ def main(argv=None):
     ap.add_argument('--bind-auskunft', default='0.0.0.0')
     ap.add_argument('--datei', action='append')
     ap.add_argument('--zeitlimit', type=float, default=55.0)
+    ap.add_argument('--kein-overlay', action='store_true', help='OVERLAY_V1 aus: Verhalten wie LESETOR_V1 (Vorgabe: Overlay an)')
     a = ap.parse_args(argv)
     if a.selbsttest:
         return selbsttest()

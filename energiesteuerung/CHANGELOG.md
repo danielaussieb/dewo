@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.5.0
+
+- Liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts. Neu im Schatten: auch die 48-Stunden-Reihe
+  (PV, Hausverbrauch, Preise je Stunde) und der W&auml;rmeplan werden in der App gerechnet, in derselben Reihenfolge wie auf dem
+  eigenen Rechner (48-h-Reihe, W&auml;rmeplan, Plan, Anzeige) &ndash; der Planer der App rechnet dann mit diesen eigenen Ergebnissen. Sie
+  gehen nur in die Ablage des Lesetors, nie an Home Assistant. Weiter vom eigenen Rechner kommen: der Code, Prognosemodell und Lerner,
+  Strompreise, Grundlast, K&auml;lte-Vorschau und die Ger&auml;te-Angaben.
+- Liefert der eigene Rechner die zwei neuen Teile noch nicht, rechnet die App wie 0.4.0 und sagt es im Status. Ein Teil, der
+  scheitert oder zu lange braucht, h&auml;lt die n&auml;chsten nicht auf (der Plan rechnet dann mit dem letzten Stand).
+- Optionen unver&auml;ndert.
+
 ## 0.4.0
 
 - Liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts. Neue Option `stuetze_von` (Standard leer = aus):

@@ -1,14 +1,21 @@
 # DEWO Energiesteuerung &ndash; App
 
-## Was die App tut (Fassung 0.4.0)
+## Was die App tut (Fassung 0.5.0)
 
 - Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
   nicht an Home Assistant; &bdquo;scharf&ldquo; ist immer aus.
 - **Schatten** (nur mit der Option `stuetze_von`, nur am eigenen Standort): der Planer rechnet alle 15 Minuten den Plan noch einmal,
-  zum Vergleich mit dem Plan des eigenen Rechners. Seinen Code und seine Eingangsdateien holt die App vom Motor dieses Rechners (nur
+  zum Vergleich mit dem Plan des eigenen Rechners. Seit 0.5.0 rechnet die App dabei auch die **48-Stunden-Reihe** (PV, Hausverbrauch,
+  Preise je Stunde) und den **W&auml;rmeplan** selbst, eine Minute nach dem Rechner und in derselben Reihenfolge (48-h-Reihe,
+  W&auml;rmeplan, Plan, Anzeige); der Planer der App rechnet mit diesen eigenen Ergebnissen. Weiter **vom Rechner** kommen: Prognosemodell
+  und Lerner, Strompreise, Grundlast, K&auml;lte-Vorschau und die Ger&auml;te-Angaben (die App liest sie wie bisher aus Home Assistant).
+  Liefert der Rechner die zwei neuen Teile noch nicht, rechnet die App wie 0.4.0 und sagt es im Status (`kette_status.json`, Feld
+  `zulieferer`). Scheitert ein Teil oder braucht er zu lange, laufen die n&auml;chsten trotzdem (mit dem letzten Stand); der Status
+  nennt je Teil Ergebnis, Dauer und Grund. Seinen Code und seine Eingangsdateien holt die App vom Motor dieses Rechners (nur
   lesend, nur im Heimnetz) und pr&uuml;ft jede Datei selbst (Pfad, Gr&ouml;&szlig;e, Pr&uuml;fsumme); fehlt eine oder stimmt eine nicht,
   rechnet der Planer nicht. Home Assistant erreicht er nur &uuml;ber das **Lesetor**, einen eigenen Prozess der App: lesen ja, jeder
-  Schreibversuch wird in den Daten der App abgelegt und nicht weitergegeben; der Zugang der App wird dem Planer auf keinem &uuml;blichen
+  Schreibversuch wird in den Daten der App abgelegt und nicht weitergegeben (auch die Ergebnisse der 48-h-Reihe und des W&auml;rmeplans
+  landen nur dort); der Zugang der App wird dem Planer auf keinem &uuml;blichen
   Weg gegeben. Der Schatten schreibt nichts an Home Assistant und stellt kein Ger&auml;t.
   Die Grenze dieser Zusage: der Planer-Code kommt von deinem eigenen Rechner und l&auml;uft mit den Rechten der App. Gegen jeden &uuml;blichen Weg (Versehen, alter Code, falsche Einstellung) ist das Schreiben gesperrt; Code, der es darauf anlegt, k&ouml;nnte den Zugang der App trotzdem lesen. Darum `stuetze_von` nur auf den eigenen Rechner im eigenen Netz zeigen lassen.
 - Meldet sich bei der Integration &bdquo;Energiesteuerung&ldquo; (Option `discovery`, Standard an). Home Assistant zeigt dann &bdquo;Energiesteuerung gefunden&ldquo;;

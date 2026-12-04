@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.4.0
+Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.5.0
 (App) mit der Integration aus demselben Repository.
 
 ## Installation
@@ -26,7 +26,10 @@ Voraussetzung: Home Assistant OS mit Home Assistant 2026.11 oder neuer, ein Ger&
 - **Der Schatten** (Option `stuetze_von`, Standard leer = aus): wer die Steuerung schon auf einem eigenen Rechner im Heimnetz betreibt,
   kann den Planer in der App mitrechnen lassen. Die App holt dann den Planer-Code und seine Eingangsdateien vom Motor dieses Rechners
   (nur lesend, nur im Heimnetz), rechnet alle 15 Minuten denselben Plan noch einmal und legt ihn in ihren eigenen Daten ab &ndash; zum
-  Vergleich mit dem Plan des Rechners. Der Planer erreicht Home Assistant nur &uuml;ber ein **Lesetor**: lesen ja, jeder Schreibversuch
+  Vergleich mit dem Plan des Rechners. Seit App 0.5.0 rechnet sie dabei auch die 48-Stunden-Reihe (PV, Hausverbrauch, Preise je
+  Stunde) und den W&auml;rmeplan selbst; Prognosemodell und Lerner, Strompreise, Grundlast, K&auml;lte-Vorschau und Ger&auml;te-Angaben
+  kommen weiter vom Rechner (die App liest sie aus Home Assistant). Liefert der Rechner die zwei neuen Teile noch nicht, rechnet die
+  App wie 0.4.0 und sagt es im Status. Der Planer erreicht Home Assistant nur &uuml;ber ein **Lesetor**: lesen ja, jeder Schreibversuch
   wird abgelegt statt weitergegeben; der Zugang der App wird ihm auf keinem &uuml;blichen Weg gegeben. Der Schatten schreibt nichts an
   Home Assistant und stellt kein Ger&auml;t. Am Pr&uuml;fstandort l&auml;uft er nie.
   Die Grenze dieser Zusage: der Planer-Code kommt von deinem eigenen Rechner und l&auml;uft mit den Rechten der App. Gegen jeden &uuml;blichen Weg (Versehen, alter Code, falsche Einstellung) ist das Schreiben gesperrt; Code, der es darauf anlegt, k&ouml;nnte den Zugang der App trotzdem lesen. Darum `stuetze_von` nur auf den eigenen Rechner im eigenen Netz zeigen lassen.

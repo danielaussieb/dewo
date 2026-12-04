@@ -1,7 +1,26 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V4, 03.12.2026, Bauplan S9 Teil 1b "Planer in der App im Schatten", Buendel
-e3512f; vorher APP_START_V3 e3412d, APP_START_V2 DEWO_V1 01.12.2026, APP_START_V1 Stufe 1). Rueckweg: ein --zurueck e3512f (Vorlage) bzw. in der App
-die Option stuetze_von leeren (Schatten aus) oder App 0.3.0 aus dem Teil-Backup.
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V5, 04.12.2026, Baustufe S9 Stufe 2 "Zulieferer im Schatten", Buendel
+e3612c; vorher APP_START_V4 e3512f, APP_START_V3 e3412d, APP_START_V2 DEWO_V1 01.12.2026, APP_START_V1 Stufe 1). Rueckweg: ein --zurueck e3612c
+(Vorlage) bzw. in der App die Option stuetze_von leeren (Schatten aus) oder App 0.4.0 aus dem Teil-Backup.
+Neu in V5:
+  KETTE_SCHATTEN_V2  im Schatten rechnen dazu die zwei Zulieferer des Planers in der App: je Viertel in der Reihenfolge der Kette des Rechners
+                     (takt.py) zeitreihe.py --cron (Zeitlimit 40 s), waermefelder.py -u --publish --kette (25 s), verteiler.py --apply --cron
+                     (90 s), zeitstrahl.py --apply --cron (60 s). Fenster je Viertel (Minute % 15, ab..bis): zeitreihe 7..8, waermefelder 7..9,
+                     verteiler 7..9, zeitstrahl 9..10 -- die Kette beginnt wie in V4 eine Minute nach der des Rechners (:06). Ein gescheiterter
+                     Schritt haelt die folgenden nicht auf (der Verteiler rechnet dann mit dem letzten Stand), steht aber im Status (rc, dauer_s,
+                     fehler); ist das Fenster eines Schritts vorbei, weil der davor ueberzog, steht er mit "Fenster verpasst" im Status, nie
+                     nachgeholt. Umgebung der Skripte dazu ES_SCHATTEN=1 (die Zulieferer schreiben dann ueber das Lesetor statt ueber MQTT).
+                     Fehlerweg: liefert die Stuetze zeitreihe.py ODER waermefelder.py nicht (Rechner noch auf stuetze_bilden V1), laufen beide
+                     nicht -- die App rechnet wie V4 (nur Verteiler und Zeitstrahl, 48-h-Reihe und Waermeplan vom Rechner) und sagt es im
+                     Status (zulieferer.an false, grund) und einmal im Protokoll; kein Abbruch. Status KETTE_SCHATTEN_V2 mit zyklus
+                     {begonnen, fertig} (Zaehler der Ketten-Durchgaenge). Ohne Option und am Pruefstandort: wie V4.
+  ABLAGE_WEG_V2      (Nacharbeit e3612c) das Lesetor (LESETOR_V2) liefert eine Ablage als Zustand (Overlay) und liest sie beim Start wieder ein.
+                     In JEDEM Lauf im Fehlerweg (Zulieferer aus, auch nach einem Wechsel an -> aus und beim App-Start) gilt das Tor, nicht eine
+                     Liste: die eids der Rollen aus.zeitreihe_plan_48h/aus.waermeplan_48h (basis.anlage.ent im Kettenheim, wie die Zulieferer;
+                     nicht bestimmbar -> kein Lauf), dazu gueltige Namen aus /data/kette_zulieferer_ablage.json (je Zulieferer-Schritt gemerkt).
+                     Liegt eine Ablage-Datei davon oder zeigt die Auskunft eine im Overlay: Dateien entfernen, Tor neu, Auskunft fragen -- erst
+                     ohne diese eids im Overlay "GET liefert wieder den Zustand von Home Assistant" und Liste weg, sonst kein Lauf (Status, Liste
+                     bleibt, naechster Lauf erneut). Unlesbare/fremde Liste: ignoriert, Hinweis in zulieferer.hinweis.
 Neu in V4:
   KETTE_SCHATTEN_V1  der Planer (verteiler.py, zeitstrahl.py) rechnet im Schatten mit -- NUR am eigenen Standort (nie am Pruefstandort, auch nicht
                      mit gesetzter Option) und nur mit der Option stuetze_von (host:port des Motors auf dem Rechner des Standorts, im eigenen Netz;
@@ -57,7 +76,7 @@ Aufrufe:  start.py                       der Dienst (CMD der App)
 Umgebung (nur fuer Proben ausserhalb der App): ES_DATA (/data), ES_APP (Ordner dieser Datei), ES_SUPERVISOR (http://supervisor),
 ES_PY (Interpreter des Motors, Vorgabe dieser), ES_WARTE_GESUND (60), ES_KONFIG (/config, der Konfigurationsordner der App);
 V4: ES_TOR_PORT (8771), ES_AUSKUNFT_PORT (8772), ES_AUSKUNFT_BIND (0.0.0.0), ES_KETTE_SOFORT (1 = ein Lauf gleich nach dem Start),
-ES_KETTE_TAKT_S (Sekunden zwischen erzwungenen Laeufen statt der Minuten 7/9), ES_KETTE_ZEIT_S (Zeitlimit beider Schritte); nur Proben.
+ES_KETTE_TAKT_S (Sekunden zwischen erzwungenen Laeufen statt der Minuten 7/9), ES_KETTE_ZEIT_S (Zeitlimit aller Schritte); nur Proben.
 """
 import hashlib
 import ipaddress
@@ -77,7 +96,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V4'   # S9 Teil 1b (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V5'   # S9 Stufe 2 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -477,10 +496,21 @@ LT_ABLAGE = os.path.join(DATA, 'lesetor', 'ablage')
 TOR_PORT = int(os.environ.get('ES_TOR_PORT') or 8771)
 AUSKUNFT_PORT = int(os.environ.get('ES_AUSKUNFT_PORT') or 8772)
 AUSKUNFT_BIND = os.environ.get('ES_AUSKUNFT_BIND') or '0.0.0.0'
-KETTE_SCHRITTE = (('verteiler', 7, 90, 'verteiler/cron.log'), ('zeitstrahl', 9, 60, 'zeitstrahl.log'))   # Minute % 15, Zeitlimit s (wie takt.py), Log
-_ZEIT_PROBE = float(os.environ.get('ES_KETTE_ZEIT_S') or 0)   # nur Proben: ein kuerzeres Zeitlimit fuer beide Schritte
+# KETTE_SCHATTEN_V2: (Name, Fenster ab, bis (Minute % 15, bis ausschliesslich), Zeitlimit s, Log, Modus des Logs, Optionen des Interpreters, Argumente)
+# -- Reihenfolge, Zeitlimits, Argumente und Log-Modus wie takt.py schritte() (zeitreihe, waermefelder, verteiler); zeitstrahl wie V4.
+KETTE_SCHRITTE = (('zeitreihe', 7, 8, 40, 'zeitreihe/cron.log', 'a', (), ('--cron',)),
+                  ('waermefelder', 7, 9, 25, 'waermefelder.log', 'w', ('-u',), ('--publish', '--kette')),
+                  ('verteiler', 7, 9, 90, 'verteiler/cron.log', 'a', (), ('--apply', '--cron')),
+                  ('zeitstrahl', 9, 10, 60, 'zeitstrahl.log', 'a', (), ('--apply', '--cron')))
+ZULIEFERER = ('zeitreihe', 'waermefelder')   # KETTE_SCHATTEN_V2: laufen nur, wenn die Stuetze BEIDE als code liefert
+KETTE_ZL_ABLAGE = os.path.join(DATA, 'kette_zulieferer_ablage.json')   # ABLAGE_WEG_V1: eids, die die Zulieferer im Lesetor abgelegt haben
+EID_ABLAGE = re.compile(r'^[a-z_]+\.[a-z0-9_]+\Z')
+ROLLEN_ZULIEFERER = ('aus.zeitreihe_plan_48h', 'aus.waermeplan_48h')   # ABLAGE_WEG_V2: die Rollen, unter denen die Zulieferer ablegen (schatten_rest)
+_ROLLEN_CODE = 'import json, sys\nfrom basis import anlage\nprint(json.dumps([anlage.ent(k) for k in sys.argv[1:]]))\n'
+
+_ZEIT_PROBE = float(os.environ.get('ES_KETTE_ZEIT_S') or 0)   # nur Proben: ein kuerzeres Zeitlimit fuer alle Schritte
 if _ZEIT_PROBE > 0:
-    KETTE_SCHRITTE = tuple((n_, m_, _ZEIT_PROBE, l_) for n_, m_, _z, l_ in KETTE_SCHRITTE)
+    KETTE_SCHRITTE = tuple(s_[:3] + (_ZEIT_PROBE,) + s_[4:] for s_ in KETTE_SCHRITTE)
 STUETZE_ZEIT_S = 15
 STUETZE_ABRUF_S = float(os.environ.get('ES_STUETZE_ABRUF_S') or 30)      # FRIST_V1: Gesamtfrist je Abruf (ES_: nur Proben)
 STUETZE_ABGLEICH_S = float(os.environ.get('ES_STUETZE_ABGLEICH_S') or 120)   # FRIST_V1: Gesamtfrist je Abgleich
@@ -899,7 +929,7 @@ def stuetze_abgleichen(host, port):
     return {'von': '%s:%d' % (host, port), 'adresse': ip, 'stand': d.get('stand'), 'code_md5': code_md5(L), 'n_code': len(code),
             'n_wert': sum(1 for e in L if e['art'] == 'wert'), 'n_marke': sum(1 for e in L if e['art'] == 'marke'),
             'n_saat': sum(1 for e in L if e['art'] == 'saat'), 'geholt': geholt, 'geloescht': weg, 'ausgelassen': len(aus),
-            'fehler': None}
+            'fehler': None, 'zulieferer_fehlen': [n + '.py' for n in ZULIEFERER if not any(e['pfad'] == n + '.py' for e in code)]}   # KETTE_SCHATTEN_V2
 
 
 def heim_pruefen():
@@ -960,11 +990,40 @@ def plan_eigen(vorher, rc):
     return {'plan_datei': neu[-1], 'plan_md5': hashlib.md5(b).hexdigest()}
 
 
+def ablage_stand():
+    """ABLAGE_WEG_V1: {Dateiname: (Groesse, mtime_ns)} der regulaeren <eid>.json in der Ablage des Lesetors"""
+    out = {}
+    try:
+        for x in os.listdir(LT_ABLAGE):
+            p = os.path.join(LT_ABLAGE, x)
+            if x.endswith('.json') and not x.startswith('.') and EID_ABLAGE.match(x[:-5]) and os.path.isfile(p) and not os.path.islink(p):
+                s_ = os.stat(p)
+                out[x] = (s_.st_size, s_.st_mtime_ns)
+    except OSError:
+        pass
+    return out
+
+
+def zl_ablage_merken(vorher):
+    """ABLAGE_WEG_V1: nach einem Zulieferer-Schritt die eids, deren Ablage er neu schrieb, in /data/kette_zulieferer_ablage.json (Vereinigung)"""
+    neu = {x[:-5] for x, w in ablage_stand().items() if vorher.get(x) != w}
+    if not neu:
+        return
+    try:
+        alt = json.load(open(KETTE_ZL_ABLAGE, encoding='ascii'))
+        alt = {x for x in alt if isinstance(x, str) and EID_ABLAGE.match(x)} if isinstance(alt, list) else set()
+    except (OSError, ValueError):
+        alt = set()
+    if not neu <= alt:
+        _atomar_json(KETTE_ZL_ABLAGE, sorted(alt | neu))
+
+
 def skript_umgebung(tz):
     """Umgebung der Planungs-Skripte -- neu gebaut, nichts aus der Umgebung der App (kein SUPERVISOR_TOKEN, HASSIO_TOKEN, MQTT_*, TIBBER_TOKEN, EVCC_URL)."""
     env = {'HOME': KETTE, 'PATH': pfad_ohne_influx(), 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'PYTHONPATH': KETTE,
            'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONNOUSERSITE': '1', 'HASS_URL': 'http://127.0.0.1:%d' % TOR_PORT, 'HASS_TOKEN': 'lesetor',
-           'ANLAGE_DIR': os.path.join(DATA, 'anlage'), 'LOGNAME': 'root', 'USER': 'root'}
+           'ANLAGE_DIR': os.path.join(DATA, 'anlage'), 'LOGNAME': 'root', 'USER': 'root',
+           'ES_SCHATTEN': '1'}   # KETTE_SCHATTEN_V2: die Zulieferer schreiben im Schatten ueber das Lesetor statt ueber MQTT (nur hier gesetzt)
     if tz:
         env['TZ'] = tz
     return env
@@ -998,6 +1057,10 @@ class Schatten:
         self.schritte = {}
         self.tz, self.tz_quelle = None, None
         self.letzt_log = {}
+        self.zuliefer = {'an': None, 'grund': 'noch kein Abgleich'}   # KETTE_SCHATTEN_V2
+        self.rollen_cache = None                                       # ABLAGE_WEG_V2: eids der Zulieferer-Rollen
+        self.zl_hinweis = None                                         # ABLAGE_WEG_V2: letzter Hinweis zur Liste (bleibt im Fehlerweg sichtbar)
+        self.zyklus = {'begonnen': 0, 'fertig': 0}                    # KETTE_SCHATTEN_V2: Ketten-Durchgaenge (int)
 
     def melde(self, schluessel, text, immer=False):
         if immer or self.letzt_log.get(schluessel) != text:
@@ -1086,8 +1149,9 @@ class Schatten:
     def status_schreiben(self):
         """-> True, wenn der Status geschrieben ist (S3: sonst kein Lauf; Reste raeumt der naechste Abgleich)."""
         z = self.tor_zustand() or self.tor_zuletzt or {}
-        d = {'fassung': 'KETTE_SCHATTEN_V1', 'stand': jetzt_iso(), 'app': VERSION, 'stuetze': dict(self.stuetze),
-             'schritte': [self.schritte[n] for n, _m, _z, _l in KETTE_SCHRITTE if n in self.schritte],
+        d = {'fassung': 'KETTE_SCHATTEN_V2', 'stand': jetzt_iso(), 'app': VERSION, 'stuetze': dict(self.stuetze),
+             'schritte': [self.schritte[s_[0]] for s_ in KETTE_SCHRITTE if s_[0] in self.schritte],
+             'zulieferer': dict(self.zuliefer), 'zyklus': dict(self.zyklus),
              'lesetor': dict((z.get('zaehler') or {}), lebt=self.tor_zustand() is not None, fassung=z.get('fassung')),
              'tz': {'wert': self.tz, 'quelle': self.tz_quelle}, 'plan_datei': self.plan['plan_datei'], 'plan_md5': self.plan['plan_md5']}
         d['lesetor'] = {k_: (int(v_) if isinstance(v_, int) and not isinstance(v_, bool) else v_) for k_, v_ in d['lesetor'].items()}
@@ -1105,11 +1169,13 @@ class Schatten:
             return False
 
     # ---- ein Lauf
-    def skript(self, name, zeit, logrel):
+    def skript(self, name, zeit, logrel, modus='a', py_opt=(), argumente=('--apply', '--cron')):
+        """ein Skript des Kettenheims mit Zeitlimit (Prozessgruppe). KETTE_SCHATTEN_V2: Log-Modus, Interpreter-Optionen und Argumente je
+        Schritt (wie takt.py); ein ueberschriebenes Log ('w') eines Laufs mit rc != 0 bleibt als <log>.fehler bzw. <log>.timeout liegen."""
         p = os.path.join(KETTE, *logrel.split('/'))
         os.makedirs(os.path.dirname(p), exist_ok=True)
         try:
-            if os.path.getsize(p) > LOG_MAX_B:
+            if modus == 'a' and os.path.getsize(p) > LOG_MAX_B:
                 with open(p, 'rb') as f:
                     f.seek(-LOG_REST_B, 2)
                     rest = f.read()
@@ -1118,12 +1184,13 @@ class Schatten:
         except OSError:
             pass
         t0 = time.time()
-        with open(p, 'a', encoding='utf-8') as f:
+        with open(p, modus, encoding='utf-8') as f:
             with self.sperre:
                 if self.stopp.is_set():
                     return 'gestoppt', 0.0
-                self.kind = subprocess.Popen([PY, '-B', os.path.join(KETTE, name + '.py'), '--apply', '--cron'], env=skript_umgebung(self.tz),
-                                             cwd=KETTE, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+                self.kind = subprocess.Popen([PY, '-B'] + list(py_opt) + [os.path.join(KETTE, name + '.py')] + list(argumente),
+                                             env=skript_umgebung(self.tz), cwd=KETTE, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                             start_new_session=True)
             try:
                 rc = self.kind.wait(timeout=zeit)
             except subprocess.TimeoutExpired:
@@ -1132,6 +1199,11 @@ class Schatten:
             finally:
                 with self.sperre:
                     self.kind = None
+        if modus == 'w' and rc != 0:
+            try:
+                shutil.copyfile(p, p + ('.fehler' if isinstance(rc, int) else '.timeout'))
+            except OSError:
+                pass
         return rc, round(time.time() - t0, 1)
 
     def beende_kind(self):
@@ -1151,8 +1223,11 @@ class Schatten:
                 pass
             k.wait()
 
-    def lauf(self, name, zeit, logrel):
-        """Abgleich der Stuetze, Tor, Heim pruefen, dann das Skript. Nie zwei Laeufe zugleich (ein Faden). Ein Fehler -> kein Lauf, Status mit Grund."""
+    def lauf(self, schritt):
+        """Abgleich der Stuetze, Tor, Heim pruefen, dann das Skript. Nie zwei Laeufe zugleich (ein Faden). Ein Fehler -> kein Lauf, Status mit Grund.
+        KETTE_SCHATTEN_V2: schritt = ein Eintrag von KETTE_SCHRITTE; ein Zulieferer laeuft nur, wenn die Stuetze beide liefert (sonst: kein
+        Eintrag in schritte, zulieferer.an false mit Grund -- die App rechnet wie V4)."""
+        name, _ab, _bis, zeit, logrel, modus, py_opt, argumente = schritt
         ende = None
         if name == 'verteiler':
             self.plan = {'plan_datei': None, 'plan_md5': None}   # S1: plan_datei/plan_md5 gelten nur fuer einen Plan DIESES Verteiler-Schritts
@@ -1176,19 +1251,46 @@ class Schatten:
             alt = self.stuetze.get('code_md5')
             self.stuetze = info
             if alt != info['code_md5']:
+                self.rollen_cache = None   # ABLAGE_WEG_V2: basis kann aus der Stuetze kommen -- die eids neu bestimmen
                 self.melde('code', 'SCHATTEN Code der Stuetze %s: %d code-, %d wert-, %d saat-Dateien, code_md5 %s' % (
                     'geholt' if alt is None else 'neu', info['n_code'], info['n_wert'], info['n_saat'], info['code_md5']), immer=True)
             self.melde('stuetze', 'SCHATTEN Stuetze ok')
+            fehlen = info.get('zulieferer_fehlen') or []   # KETTE_SCHATTEN_V2: Fehlerweg der Zulieferer
+            if fehlen:
+                self.zuliefer = {'an': False, 'grund': 'Stuetze ohne %s (Rechner noch auf stuetze_bilden V1) -- 48-h-Reihe und Waermeplan kommen weiter '
+                                                         'vom Rechner, die App rechnet wie 0.4.0 (Verteiler, Zeitstrahl)' % ' und '.join(fehlen)}
+                self.melde('zuliefer', 'SCHATTEN Zulieferer aus: %s' % self.zuliefer['grund'])
+                hw_ = self.zl_ablage_raeumen()   # ABLAGE_WEG_V2: in JEDEM Lauf im Fehlerweg -- die Wahrheit ist das Tor, nicht die Liste
+                if hw_:
+                    self.zl_hinweis = '%s (%s)' % (hw_, jetzt_iso())
+                if self.zl_hinweis:
+                    self.zuliefer['hinweis'] = self.zl_hinweis
+            else:
+                self.zuliefer, self.zl_hinweis = {'an': True, 'grund': None}, None
+                self.melde('zuliefer', 'SCHATTEN Zulieferer an: %s rechnen im Schatten mit (Ablage ueber das Lesetor, nie MQTT)'
+                           % ' und '.join(n + '.py' for n in ZULIEFERER))
+            if name in ZULIEFERER and fehlen:
+                for z_ in ZULIEFERER:
+                    self.schritte.pop(z_, None)   # kein alter Stand eines Zulieferers im Status, der nicht mehr laeuft
+                self.status_schreiben()
+                return
             if self.tor_wache() is None:
                 raise SchattenFehler(self.tor_startfehler or 'Lesetor lebt nicht -- kein Lauf ohne Tor')
             mb = heim_pruefen()
             self.stuetze['heim_mb'] = mb
             vorher = plaene_jetzt() if name == 'verteiler' else None
-            rc, dauer = self.skript(name, zeit, logrel)
+            ab_vorher = ablage_stand() if name in ZULIEFERER else None
+            try:
+                rc, dauer = self.skript(name, zeit, logrel, modus, py_opt, argumente)
+            finally:
+                if ab_vorher is not None:
+                    zl_ablage_merken(ab_vorher)   # ABLAGE_WEG_V1: auch nach rc != 0 oder Zeitlimit (ein Teil kann abgelegt sein)
             ende = jetzt_iso()
             zg = None
             if not isinstance(rc, int):   # Zeitlimit: rc bleibt eine Zahl oder null (Pflicht-Zahlen des Vergleichs), der Grund steht in fehler
                 zg, rc = 'Zeitlimit %d s ueberschritten -- beendet, nicht nachgeholt' % zeit, None
+            elif rc != 0:   # KETTE_SCHATTEN_V2: Grund je Schritt (nie Inhalt des Logs)
+                zg = 'rc %d -- Protokoll im Kettenheim %s' % (rc, logrel)
             self.schritte[name] = {'name': name, 'rc': rc, 'dauer_s': dauer, 'ende': ende, 'fehler': zg}
             if name == 'verteiler':   # PLAN_EIGEN_V1
                 self.plan = plan_eigen(vorher, rc)
@@ -1204,8 +1306,131 @@ class Schatten:
             self.melde('lauf_' + name, 'SCHATTEN kein Lauf %s: %s' % (name, g))
         self.status_schreiben()
 
+    def tor_neu(self):
+        """ABLAGE_WEG_V1: Lesetor beenden und sofort neu starten (es liest seine Overlays beim Start aus der Ablage). -> Zustand oder None"""
+        t_ = self.tor
+        if t_ is not None and t_.poll() is None:
+            t_.terminate()
+            try:
+                t_.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                t_.kill()
+                t_.wait()
+        self.tor, self.tor_start, self.tor_pause = None, 0.0, TOR_NEUSTART_S
+        return self.tor_wache()
+
+    def rollen_eids(self):
+        """ABLAGE_WEG_V2: die eids der Zulieferer-Rollen, gebildet wie die Zulieferer selbst (basis.anlage.ent im Kettenheim, Standort der App).
+        Nicht bestimmbar -> SchattenFehler (nie still: sonst laese der Verteiler womoeglich eine alte Ablage)."""
+        if self.rollen_cache is None:
+            L = None
+            try:
+                r = subprocess.run([PY, '-B', '-c', _ROLLEN_CODE] + list(ROLLEN_ZULIEFERER), env=skript_umgebung(self.tz), cwd=KETTE,
+                                   capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+                L = json.loads((r.stdout.strip().splitlines() or [''])[-1]) if r.returncode == 0 else None
+            except Exception:   # noqa: BLE001
+                L = None
+            if not (isinstance(L, list) and len(L) == len(ROLLEN_ZULIEFERER) and all(isinstance(e, str) and EID_ABLAGE.match(e) for e in L)):
+                raise SchattenFehler('eids der Zulieferer-Rollen nicht bestimmbar (basis.anlage im Kettenheim) -- kein Lauf, eine alte Ablage koennte gelten')
+            self.rollen_cache = L
+        return list(self.rollen_cache)
+
+    @staticmethod
+    def ov_eids(z):
+        return set(((z or {}).get('overlay') or {}).get('eids') or {}) if isinstance((z or {}).get('overlay'), dict) else set()
+
+    def zl_ablage_raeumen(self):
+        """ABLAGE_WEG_V2 (Nacharbeit e3612c): die Zulieferer laufen nicht (mehr). Die Wahrheit ist das Tor: liegt eine Ablage-Datei einer
+        Zulieferer-eid (Rollen-eids, dazu gueltige Namen aus /data/kette_zulieferer_ablage.json) oder zeigt die Auskunft eine davon im Overlay,
+        werden die Dateien entfernt, das Tor neu gestartet und die Auskunft gefragt: nur wenn keine dieser eids mehr im Overlay ist, Protokoll
+        "GET liefert wieder ..." und die Liste geloescht; sonst SchattenFehler (kein Lauf, Liste bleibt, der naechste Lauf versucht es erneut).
+        Eine unlesbare oder fremde Liste wird nicht still leer: sie wird ignoriert, der Grund kommt als Hinweis in den Status. -> Hinweis oder None"""
+        eids = set(self.rollen_eids())
+        hinweis = None
+        if os.path.lexists(KETTE_ZL_ABLAGE):
+            try:
+                L = json.load(open(KETTE_ZL_ABLAGE, encoding='ascii'))
+                if not isinstance(L, list):
+                    raise ValueError('keine Liste')
+                gut = {x for x in L if isinstance(x, str) and EID_ABLAGE.match(x)}
+                if len(gut) != len(L):
+                    hinweis = 'Liste der Ablagen: %d ungueltige Namen ignoriert -- die Rollen-eids werden trotzdem geraeumt' % (len(L) - len(gut))
+                eids |= gut
+            except (OSError, ValueError, UnicodeDecodeError) as x:
+                hinweis = 'Liste der Ablagen unlesbar (%s) -- ignoriert, die Rollen-eids werden trotzdem geraeumt' % type(x).__name__
+        dateien = sorted(e for e in eids if os.path.lexists(os.path.join(LT_ABLAGE, e + '.json')))
+        if not dateien and not (self.ov_eids(self.tor_zustand()) & eids):
+            if os.path.lexists(KETTE_ZL_ABLAGE):
+                try:
+                    os.remove(KETTE_ZL_ABLAGE)
+                except OSError:
+                    pass
+            return hinweis
+        for e in dateien:
+            try:
+                os.remove(os.path.join(LT_ABLAGE, e + '.json'))
+            except OSError as x:
+                raise SchattenFehler('Ablage der Zulieferer nicht entfernt (%s) -- kein Lauf mit alter Ablage' % type(x).__name__)
+        z = self.tor_neu()
+        if z is None:
+            raise SchattenFehler(self.tor_startfehler or 'Lesetor nach dem Entfernen der Ablagen nicht wieder da -- kein Lauf ohne Tor')
+        rest = self.ov_eids(z) & eids
+        if rest:
+            raise SchattenFehler('Lesetor zeigt nach dem Neustart noch %d Ablage(n) der Zulieferer im Overlay -- kein Lauf, naechster Versuch im '
+                                 'naechsten Lauf' % len(rest))
+        try:
+            os.remove(KETTE_ZL_ABLAGE)
+        except OSError:
+            pass
+        log('SCHATTEN Zulieferer aus: %d Ablagen der Zulieferer entfernt, Lesetor neu gestartet, Auskunft ohne sie -- GET liefert wieder den '
+            'Zustand von Home Assistant' % len(dateien))
+        return hinweis
+
+    def zyklus_zaehlen(self, wie):
+        """KETTE_SCHATTEN_V2: Zaehler der Ketten-Durchgaenge im Status (begonnen vor dem ersten Schritt, fertig nach dem letzten)."""
+        self.zyklus[wie] += 1
+        self.status_schreiben()
+
+    def verpasst(self, schritt):
+        """KETTE_SCHATTEN_V2: das Fenster dieses Schritts ist vorbei, weil der davor ueberzog -- im Status, im Protokoll, nie nachgeholt."""
+        name, ab, bis = schritt[:3]
+        self.schritte[name] = {'name': name, 'rc': None, 'dauer_s': 0.0, 'ende': None,
+                               'fehler': 'Fenster verpasst (Minute %d bis %d des Viertels; der Schritt davor ueberzog) -- nicht nachgeholt' % (ab, bis - 1)}
+        self.melde('lauf_' + name, 'SCHATTEN kein Lauf %s: %s' % (name, self.schritte[name]['fehler']), immer=True)
+        self.status_schreiben()
+
+    def viertel_takt(self, letzte):
+        """KETTE_SCHATTEN_V2: ein Durchgang ueber die Fenster je Viertel (Minute % 15 in [ab, bis), je Schritt hoechstens einmal je Viertel).
+        Nach jedem Lauf zaehlt die Uhr neu: ueberzieht ein Schritt, beginnt der naechste sofort, solange sein Fenster offen ist; ist es
+        vorbei (oder schon das naechste Viertel), steht er als verpasst im Status."""
+        def lage():
+            lt = time.localtime()
+            return lt.tm_min % 15, (lt.tm_year, lt.tm_yday, lt.tm_hour, lt.tm_min // 15)
+        qm, qk = lage()
+        for i, s_ in enumerate(KETTE_SCHRITTE):
+            if self.stopp.is_set():
+                return
+            name, ab, bis = s_[:3]
+            if letzte.get(name) == qk or not ab <= qm < bis:
+                continue
+            if not any(letzte.get(t_[0]) == qk for t_ in KETTE_SCHRITTE):
+                self.zyklus_zaehlen('begonnen')   # der erste Schritt dieses Viertels
+            letzte[name] = qk
+            self.lauf(s_)
+            qm2, qk2 = lage()
+            for t_ in KETTE_SCHRITTE[i + 1:]:
+                if letzte.get(t_[0]) != qk and (qk2 != qk or qm2 >= t_[2]):
+                    letzte[t_[0]] = qk
+                    self.verpasst(t_)
+            if letzte.get(KETTE_SCHRITTE[-1][0]) == qk:
+                self.zyklus_zaehlen('fertig')   # der letzte Schritt dieses Viertels lief oder ist verpasst
+            if qk2 != qk:
+                return   # ein neues Viertel: der naechste Durchgang beginnt vorn
+            qm = qm2
+
     def takt(self):
-        """Faden: Tor starten, dann zu den Minuten 7/9 (je Viertel) bzw. im Proben-Takt; das Tor wird alle 5 s bewacht."""
+        """Faden: Tor starten, dann je Viertel die Fenster der Kette (KETTE_SCHATTEN_V2) bzw. im Proben-Takt alle Schritte nacheinander;
+        das Tor wird alle 5 s bewacht."""
         try:
             os.makedirs(KETTE, exist_ok=True)
             self.tor_starten()
@@ -1222,17 +1447,16 @@ class Schatten:
             letzte, naechster = {}, time.time() + takt_s
             while not self.stopp.is_set():
                 if sofort or (takt_s and time.time() >= naechster):
-                    sofort, naechster = False, time.time() + takt_s
-                    for name, _m, zeit, lg in KETTE_SCHRITTE:
+                    sofort = False
+                    self.zyklus_zaehlen('begonnen')
+                    for s_ in KETTE_SCHRITTE:
                         if not self.stopp.is_set():
-                            self.lauf(name, zeit, lg)
+                            self.lauf(s_)
+                    if not self.stopp.is_set():
+                        self.zyklus_zaehlen('fertig')
+                    naechster = time.time() + takt_s
                 elif not takt_s:
-                    jetzt = time.time()
-                    m = int(jetzt // 60)
-                    for name, minute, zeit, lg in KETTE_SCHRITTE:
-                        if time.localtime(jetzt).tm_min % 15 == minute and letzte.get(name) != m:
-                            letzte[name] = m
-                            self.lauf(name, zeit, lg)   # ueberzieht ein Lauf, wird nichts nachgeholt (die Minute ist dann vorbei)
+                    self.viertel_takt(letzte)
                 self.tor_wache()
                 self.stopp.wait(2 if takt_s else 5)
         except Exception as x:   # noqa: BLE001

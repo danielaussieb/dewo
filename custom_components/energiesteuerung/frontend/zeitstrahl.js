@@ -1,3 +1,15 @@
+// ZEITSTRAHL_V3 (04.12.2026, Buendel e3612f, Nutzer 04.12. 12:38 "mehrere dinge am zeitstrahl diagramm, die schlechter sind als am alten";
+//   Rueckweg: ein --zurueck e3612f):
+//   PREIS_FARBE_V1 -- die Preis-Spur faerbt wie das alte Bild (dash2/zeitstrahl_karte.js V7 ZS_STREIFEN_V1): je Preisstufe ein Band von
+//   gruen (billig) nach rot (teuer) nach dem Rang im gezeigten Fenster (Messung und Plan gemeinsam, je Viertel ein Wert; Ties gemittelt;
+//   dieselbe Farbformel ampel()); die Stufenlinie mit ct-Skala liegt darueber; die Plan-Seite liegt wie bisher unter dem hellen Schleier.
+//   NETZ_UNTEN_V1 -- die Strom-Spur hat einen Bereich unter der Nulllinie: Netzbezug (positiv = Bezug) wird nach unten gezeichnet (rote
+//   Flaeche, Messung und Plan), EINE Skala fuer die ganze Spur (Pixel je kW oben = unten), Nulllinie deutlich, unten eine runde Marke, wenn
+//   Platz ist. Hoehe unten = groesster Bezug im Fenster auf dieser Skala, mindestens 20 px (schmal 16), hoechstens 45 % der Spur; reicht das
+//   nicht, wird die ganze Spur gestaucht. Einspeisung wie bisher nicht gezeigt; Werte nennen den Bezug positiv.
+//   MAUS_WERTE_V1 -- mit Maus (pointerType mouse): Ueberfahren zeigt eine senkrechte Linie und einen schwebenden Kasten mit Zeit,
+//   gemessen/Plan und den Werten aller Reihen (dieselben Zeilen wie der Dialog, ohne Knoepfe), folgt dem Zeiger, bleibt in der Karte;
+//   Verlassen nimmt ihn weg. Kein Neuzeichnen des Bildes, nur Linie und Kasten verschieben (requestAnimationFrame). Antippen/Klick wie V2.
 // ZEITSTRAHL_V2 (03.12.2026, Buendel e3412f, Nutzer 03.12. 13:02; Rueckweg: ein --zurueck e3412f):
 //   AKKU_HALTEN_ANZEIGE_V1 -- die Akku-Spur zeigt wie das alte Bild, wo der Akku h\u00e4lt: schraffiert aus plan.akku_halten (zeitstrahl.py V10:
 //   gemessen = die Codes des byd_manager-Protokolls je Viertel, P/H grau, K lila; dicht = gesperrt, licht = begrenzt; '?' nie; Plan = die
@@ -16,7 +28,7 @@
 // Liest nur: callWS ausschliesslich fuer recorder/* und history/*; keine Regler, kein Schreiben.
 // Reines ASCII: Umlaute als \u-Escapes.
 
-const ZS_VERSION = "ZEITSTRAHL_V2";
+const ZS_VERSION = "ZEITSTRAHL_V3";
 const SLOT = 300000;                 // 5 min, Raster der Statistik
 const VOR_MS = 24 * 3600000;
 const NACH_MS = 48 * 3600000;
@@ -35,7 +47,7 @@ const REIHEN = [
   { name: "geraete", titel: "Ger\u00e4te", spur: "strom", art: "linie", ziel: "kW", verbraucher: true },
   { name: "wp", titel: "W\u00e4rmepumpe", spur: "strom", art: "linie", ziel: "kW", betrag: true, rollen: [["wp.el_w"]] },
   { name: "auto", titel: "Auto", spur: "strom", art: "linie", ziel: "kW", rollen: [["auto.w"]] },
-  { name: "netz", titel: "Netzbezug", spur: "strom", art: "linie", ziel: "kW", nurPositiv: true, rollen: [["netz.w"]] },
+  { name: "netz", titel: "Netzbezug", spur: "strom", art: "flaeche", ziel: "kW", nurPositiv: true, unten: true, rollen: [["netz.w"]] },   // NETZ_UNTEN_V1
   { name: "akku", titel: "Akku", spur: "akku", art: "linie", ziel: "%", rollen: [["akku.soc"]] },
   { name: "puffer", titel: "Puffer", spur: "puffer", art: "linie", ziel: null,
     rollen: [["puffer.inhalt_kwh"], ["puffer.mitte_c"], ["puffer.oben_c"], ["puffer.unten_c"]] },
@@ -70,6 +82,25 @@ const AN = { on: 1, ein: 1, an: 1, "true": 1, laeuft: 1, "l\u00e4uft": 1, open: 
 const AUS = { off: 0, aus: 0, "false": 0, steht: 0, closed: 0, idle: 0 };
 const TAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
+// PREIS_FARBE_V1: Farbformel des alten Bildes (dash2/zeitstrahl_karte.js V7 ampel): HSL gruen 120 -> rot 0 als rgb; u = Rang 0 (billig) .. 1 (teuer)
+function ampel(u) {
+  const h = 120 * (1 - u) / 60, l = 0.46 + 0.06 * (1 - Math.abs(2 * u - 1)), c = (1 - Math.abs(2 * l - 1)) * 0.62;
+  const xx = c * (1 - Math.abs(h % 2 - 1)), m = l - c / 2, f = h < 1 ? [c, xx, 0] : [xx, c, 0];
+  return "rgb(" + f.map((v) => Math.round((v + m) * 255)).join(",") + ")";
+}
+// PREIS_FARBE_V1: Rang eines Werts in der sortierten Liste wie das alte Bild -- gleiche Werte gemittelt, 0 = billigster, 1 = teuerster;
+// weniger als 2 Werte oder alle gleich: 0,5 (Mitte).
+function rangIn(so) {
+  const n = so.length;
+  return (v) => {
+    if (n < 2 || !(so[n - 1] > so[0])) return 0.5;
+    let lo = 0, hi = n;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (so[m] < v) lo = m + 1; else hi = m; }
+    let k = lo;
+    while (k < n && so[k] === v) k++;
+    return Math.max(0, Math.min(1, ((lo + k - 1) / 2) / (n - 1)));
+  };
+}
 function zweistellig(n) { return n < 10 ? "0" + n : "" + n; }
 function hm(ms) { const d = new Date(ms); return zweistellig(d.getHours()) + ":" + zweistellig(d.getMinutes()); }
 function zeitText(ms) {
@@ -204,7 +235,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       :host { display: block; color: var(--primary-text-color); font-family: var(--ha-font-family-body, Roboto, sans-serif); }
       .karte { background: var(--card-background-color, #fff); border-radius: var(--ha-card-border-radius, 12px);
         border: 1px solid var(--divider-color, rgba(0,0,0,.12)); box-shadow: var(--ha-card-box-shadow, none);
-        padding: 12px; box-sizing: border-box; max-width: 100%; overflow: hidden; }
+        padding: 12px; box-sizing: border-box; max-width: 100%; overflow: hidden; position: relative; }
       .kopf { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
       .kopf h2 { font-size: 18px; font-weight: 500; margin: 0; }
       .stand { font-size: 13px; color: var(--secondary-text-color); }
@@ -246,6 +277,15 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .schmal .az { grid-template-columns: 1fr auto; }
       .schmal .az .grund, .schmal .az .zeit { grid-column: 1 / -1; }
       .satz { font-size: 14px; color: var(--secondary-text-color); }
+      .mauskasten { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; background: var(--card-background-color, #fff);
+        color: var(--primary-text-color); border: 1px solid var(--divider-color, #ccc); border-radius: 8px; padding: 6px 8px; font-size: 13px;
+        box-shadow: 0 2px 8px rgba(0,0,0,.18); white-space: nowrap; }
+      .mauskasten[hidden] { display: none; }
+      .mauskasten table { border-collapse: collapse; margin-top: 3px; }
+      .mauskasten td { padding: 1px 8px 1px 0; }
+      .mauskasten td.w { text-align: right; font-variant-numeric: tabular-nums; padding-right: 0; }
+      svg line.mauslinie { stroke: var(--primary-text-color, #2b3440); stroke-opacity: .55; stroke-width: 1; stroke-dasharray: 3 3; pointer-events: none; }
+      svg .null { stroke: var(--primary-text-color, #2b3440); stroke-opacity: .6; stroke-width: 1.3; }
       dialog { border: 1px solid var(--divider-color, #ccc); border-radius: 12px; padding: 12px 14px; max-width: min(92vw, 420px);
         background: var(--card-background-color, #fff); color: var(--primary-text-color); }
       dialog table { border-collapse: collapse; font-size: 14px; width: 100%; }
@@ -278,10 +318,24 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._elBild = document.createElement("div");
     this._elBild.className = "bild";
     this._elBild.addEventListener("click", (e) => this._antippen(e));
+    // MAUS_WERTE_V1: nur Maus (Touch und Stift bleiben beim Antippen); je Bildschirmbild hoechstens eine Verschiebung, nie ein Neuzeichnen
+    this._maus = null;
+    this._mausRaf = 0;
+    this._mausSchl = null;
+    this._elBild.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse") return;
+      this._maus = { x: e.clientX, y: e.clientY };
+      if (!this._mausRaf) this._mausRaf = window.requestAnimationFrame(() => { this._mausRaf = 0; this._mausZeigen(); });
+    });
+    this._elBild.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") this._mausWeg(true); });
+    this._elMaus = document.createElement("div");
+    this._elMaus.className = "mauskasten";
+    this._elMaus.setAttribute("data-rolle", "maus-werte");
+    this._elMaus.hidden = true;
     this._elAbsicht = document.createElement("div");
     this._elAbsicht.className = "absicht";
     this._elAbsicht.setAttribute("data-rolle", "absicht");
-    karte.append(kopf, this._elFehler, this._elLegende, this._elBild, this._elAbsicht);
+    karte.append(kopf, this._elFehler, this._elLegende, this._elBild, this._elAbsicht, this._elMaus);
     this._karte = karte;
     root.append(stil, karte);
   }
@@ -454,7 +508,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const eigen = !isFinite(f) && !(r.def.art === "band");
       const ff = isFinite(f) ? f : 1;
       r.plan = {
-        art: r.def.art === "band" ? "band" : (pr.art === "stufe" || pr.art === "flaeche" ? pr.art : "linie"),
+        art: r.def.art === "band" ? "band" : (r.def.unten && !eigen ? "flaeche" : (pr.art === "stufe" || pr.art === "flaeche" ? pr.art : "linie")),   // NETZ_UNTEN_V1: Plan wie Messung
         einheit: pr.einheit || "", eigen: eigen, punkte: pk.map((p) => [p[0], p[1] * ff]),
       };
     }
@@ -691,7 +745,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   _d(r) {
     const sp = this._geo.spuren[r.def.spur === "extra" ? "x_" + r.def.name : r.def.spur];
     if (!sp) return "";
-    const y = sp.y, yb = r.band || null;
+    const y = r.def.unten && sp.yUnten ? sp.yUnten : sp.y, yb = r.band || null;   // NETZ_UNTEN_V1: Bezug unter der Nulllinie
     let d = "";
     if (r.mess || r.live.length) d += this._dTeil(r, this._segMess(r), r.def.art === "band" ? "band" : r.def.art, y, yb);
     if (r.plan) {
@@ -777,7 +831,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       b.setAttribute("data-reihe", r.def.name);
       if (r.haupt) b.setAttribute("data-haupt", r.haupt); else b.disabled = true;
       const i = document.createElement("i");
-      i.style.background = FARBE[r.def.name] || FARBE.extra;
+      i.style.background = r.def.name === "preis" ? "linear-gradient(90deg, " + ampel(0) + ", " + ampel(0.5) + ", " + ampel(1) + ")" : (FARBE[r.def.name] || FARBE.extra);   // PREIS_FARBE_V1
       b.append(i, document.createTextNode(r.def.titel + (r.nurPlan ? " (Plan)" : "")));
       knoepfe.push(b);
     }
@@ -799,15 +853,34 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     let y = 8;
     const spur = (name, h, lu) => { y += lu; g.spuren[name] = { y0: y, y1: y + h }; y += h; };
     if (hatSpur("preis")) spur("preis", 26, 4);
-    if (hatSpur("strom")) spur("strom", schmal ? 140 : 180, 14);
+    // NETZ_UNTEN_V1: EINE Skala fuer die ganze Strom-Spur (Pixel je kW oben = unten). Der Bereich unter 0 ist so hoch, wie der groesste
+    // Bezug im Fenster (Messung, Live, Plan) auf dieser Skala braucht, mindestens 20 px (schmal 16), hoechstens 45 % der Spurhoehe; reicht das
+    // nicht, wird die ganze Spur gemeinsam gestaucht (oben bleibt die Hoehe, zeigt dann mehr kW). Keine Bezugsspitze wird abgeschnitten.
+    const oben = schmal ? 140 : 180;
+    let vmax = 1, bmax = 0, unterH = 0, kpx = 0;
+    if (hatSpur("strom")) {
+      for (const r of sicht) if (r.def.spur === "strom" && !r.def.unten) for (const w of this._werteVon(r, false)) if (w > vmax) vmax = w;
+      vmax *= 1.08;
+      kpx = oben / vmax;   // Pixel je kW
+      const nz = sicht.find((r) => r.def.spur === "strom" && r.def.unten);
+      if (nz) {
+        for (const w of this._werteVon(nz, false)) if (w > bmax) bmax = w;
+        bmax *= 1.08;
+        const umax = oben * 0.45 / 0.55;   // unten hoechstens 45 % der Spur (oben + unten)
+        if (bmax * kpx > umax) kpx = umax / bmax;   // gemeinsam stauchen, nie nur unten
+        unterH = Math.max(schmal ? 16 : 20, bmax * kpx);
+      }
+      spur("strom", oben + unterH, 14);
+    }
     if (hatSpur("akku")) spur("akku", schmal ? 62 : 74, 14);
     if (hatSpur("puffer")) spur("puffer", schmal ? 58 : 70, 14);
     for (const r of extras) { spur("x_" + r.def.name, 46, 14); g.spuren["x_" + r.def.name].eine = r; }
     if (baender.length) spur("band", baender.length * 10, 12);
     const unten = y;
+    g.unten = unten;   // MAUS_WERTE_V1: Laenge der Maus-Linie
     const H = y + (schmal ? 30 : 32);
     // Skalen
-    let svg = "";
+    let svg = "", nullLinie = "";   // NETZ_UNTEN_V1: Nulllinie ueber den Flaechen
     const lin = (lo, hi, y0, y1) => { const sp = hi - lo || 1; return (v) => y1 - (Math.max(lo, Math.min(hi, v)) - lo) / sp * (y1 - y0); };
     const sammeln = (filter, eigen) => { const v = []; for (const r of sicht) if (filter(r)) for (const w of this._werteVon(r, eigen)) v.push(w); return v; };
     const achse = [];
@@ -817,16 +890,27 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const hlinie = (yy) => { gitter += "M" + L + "," + yy.toFixed(1) + "H" + (W - R); };
     if (g.spuren.strom) {
       const sp = g.spuren.strom;
-      const v = sammeln((r) => r.def.spur === "strom", false);
-      const vmax = Math.max(1, ...v) * 1.08;
-      sp.y = lin(0, vmax, sp.y0, sp.y1);
-      const st = schritt(vmax);
-      for (let k = st; k < vmax; k += st) { hlinie(sp.y(k)); text(L - 5, sp.y(k) + 4, zahlText(k, k % 1 ? 1 : 0), "t", "end"); }
-      hlinie(sp.y1);
-      text(L - 5, sp.y1 + 4, "0", "t", "end");
+      const z0 = sp.y1 - unterH;   // NETZ_UNTEN_V1: Nulllinie
+      sp.z0 = z0;
+      sp.kpx = kpx;
+      const vo = oben / kpx;   // kW am oberen Rand (= vmax; groesser, wenn gestaucht)
+      sp.y = lin(0, vo, sp.y0, z0);
+      const st = schritt(vo);
+      for (let k = st; k < vo; k += st) { hlinie(sp.y(k)); text(L - 5, sp.y(k) + 4, zahlText(k, k % 1 ? 1 : 0), "t", "end"); }
+      text(L - 5, z0 + 4, "0", "t", "end");
       text(L + 6, sp.y0 + 12, "Strom kW", "tl");
+      if (unterH) {   // NETZ_UNTEN_V1: Bezug nach unten auf DERSELBEN Skala (positiv = Bezug, beschriftet mit Minus)
+        const vu = unterH / kpx;   // kW am unteren Rand
+        sp.yUnten = (v) => z0 + Math.max(0, Math.min(vu, v)) * kpx;
+        let su = 0;   // runde Marke: die kleinste, die 12 px Abstand zur Null hat und noch hineinpasst; sonst keine
+        for (const m of [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]) if (!su && m * kpx >= 12 && m <= vu + 1e-9) su = m;
+        if (su) for (let k = su; k <= vu + 1e-9; k += su) { hlinie(sp.yUnten(k)); text(L - 5, sp.yUnten(k) + 4, "-" + zahlText(k, k % 1 ? 1 : 0), "t", "end"); }
+        hlinie(sp.y1);
+        text(L + 6, sp.y1 - 4, su ? "Netzbezug kW" : "Netzbezug", "tk");
+        nullLinie = '<line class="null" x1="' + L + '" x2="' + (W - R) + '" y1="' + z0.toFixed(1) + '" y2="' + z0.toFixed(1) + '"/>';
+      } else hlinie(sp.y1);
       const ev = sammeln((r) => r.def.spur === "strom", true);
-      if (ev.length) sp.yPlan = lin(Math.min(0, ...ev), Math.max(...ev) || 1, sp.y0, sp.y1);
+      if (ev.length) sp.yPlan = lin(Math.min(0, ...ev), Math.max(...ev) || 1, sp.y0, z0);
     }
     if (g.spuren.akku) {
       const sp = g.spuren.akku;
@@ -889,6 +973,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     // Zukunft hinterlegen
     const xj = this._x(jetzt);
     svg += '<rect class="zukunft" x="' + xj.toFixed(1) + '" y="4" width="' + (W - R - xj).toFixed(1) + '" height="' + (unten - 2) + '"/>';
+    svg += this._preisFarbe(g);   // PREIS_FARBE_V1: Baender unter Gitter und Stufenlinie
     svg += '<path class="gitter" d="' + gitter + '"/><path class="tag" d="' + tage + '"/>';
     svg += this._akkuUnten(g, schmal);   // AKKU_HALTEN_ANZEIGE_V1: B\u00e4nder und Schraffur unter der Akku-Linie
     // Reihen: je Reihe EIN Pfad
@@ -909,6 +994,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       plan.push('<path data-reihe="' + esc(r.def.name) + '"' + (r.haupt ? ' data-haupt="' + esc(r.haupt) + '"' : "") + " " + attr + ' d="' + this._d(r) + '"/>');
     }
     svg += plan.join("");
+    svg += nullLinie;
     // Plan heller: Schleier ueber der Zukunft; ohne Plan der Satz in Klartext
     svg += '<rect class="schleier" x="' + xj.toFixed(1) + '" y="4" width="' + (W - R - xj).toFixed(1) + '" height="' + (unten - 2) + '"/>';
     if (!this._planOk()) {
@@ -932,6 +1018,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const r = this._reihen.find((x) => x.def.name === p.getAttribute("data-reihe"));
       if (r) r.pfad = p;
     }
+    this._mausSchl = null;   // MAUS_WERTE_V1: neues Bild -- steht die Maus darueber, zeigt der Kasten die neuen Werte
+    if (this._maus && this._elMaus && !this._elMaus.hidden && !this._mausRaf) this._mausRaf = window.requestAnimationFrame(() => { this._mausRaf = 0; this._mausZeigen(); });
   }
 
   // ---- AKKU_HALTEN_ANZEIGE_V1: Akku-Spur wie das alte Bild (dash2/zeitstrahl_karte.js V7) ----
@@ -1025,6 +1113,43 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     return s;
   }
 
+  // ---- PREIS_FARBE_V1: Baender der Preis-Spur gruen (billig) -> rot (teuer), Rang im gezeigten Fenster (Messung und Plan gemeinsam) ----
+  _preisFarbe(g) {
+    const sp = g.spuren.preis;
+    const r = this._reihen.find((x) => x.def.name === "preis" && x.def.spur === "preis");
+    if (!sp || !r) return "";
+    const seg = [];   // [a, b, ct, plan]
+    for (const q of this._segMess(r)) if (isFinite(q[2])) seg.push([q[0], q[1], q[2], false]);
+    if (r.plan && !r.plan.eigen) {   // Plan erst hinter der Messung (keine Doppelung um jetzt)
+      const ende = seg.length ? seg[seg.length - 1][1] : -Infinity;
+      for (const q of this._segPlan(r)) { const a = Math.max(q[0], ende); if (isFinite(q[2]) && q[1] > a) seg.push([a, q[1], q[2], true]); }
+    }
+    const im = seg.filter((q) => q[1] > g.T0 && q[0] < g.T1);
+    if (!im.length) return "";
+    // je Viertel ein Wert (wie R.ct im alten Bild): Messung = Mittel der Slots im Viertel, Plan = sein Wert je ueberdecktem Viertel
+    const vt = {};
+    for (const q of im) for (let t = Math.max(q[0], g.T0); t < Math.min(q[1], g.T1); t = (Math.floor(t / 900000) + 1) * 900000) {
+      const k = Math.floor(t / 900000);
+      (vt[k] = vt[k] || []).push(q[2]);
+    }
+    const rang = rangIn(Object.keys(vt).map((k) => vt[k].reduce((a, b) => a + b, 0) / vt[k].length).sort((a, b) => a - b));
+    let s = "", lauf = null;
+    const aus = () => {
+      if (!lauf) return;
+      const xa = this._x(lauf[0]), xb = this._x(lauf[1]);
+      s += '<rect class="pf" data-rang="' + lauf[3].toFixed(3) + '"' + (lauf[4] ? ' data-plan="1"' : "") + ' x="' + xa.toFixed(1) + '" y="' + sp.y0.toFixed(1) +
+        '" width="' + (xb - xa + 0.4).toFixed(1) + '" height="' + (sp.y1 - sp.y0).toFixed(1) + '" fill="' + lauf[2] + '"/>';
+      lauf = null;
+    };
+    for (const q of im) {
+      const u = rang(q[2]), f = ampel(u);
+      if (lauf && lauf[2] === f && lauf[4] === q[3] && q[0] - lauf[1] < 1000) lauf[1] = q[1];
+      else { aus(); lauf = [q[0], q[1], f, u, q[3]]; }
+    }
+    aus();
+    return '<g class="preisfarbe" pointer-events="none" opacity=".55">' + s + "</g>";
+  }
+
   _umbrechen(t, max) {
     const w = String(t).split(/\s+/), z = [];
     let a = "";
@@ -1104,6 +1229,69 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     return { v: NaN, plan: false };
   }
 
+  // MAUS_WERTE_V1: Kopf und Zeilen des Werte-Fensters -- der Dialog (mit Knoepfen "Verlauf") und der Maus-Kasten (ohne) zeigen dieselbe Tabelle
+  _werteKopf(t) {
+    const d = new Date(t);
+    const zukunft = t > Date.now();
+    return "<b>" + TAG[d.getDay()] + " " + hm(t) + "</b> \u00b7 " + (zukunft ? "Plan" : "gemessen");
+  }
+  _werteZeilen(t, knoepfe) {
+    let h = "";
+    for (const r of this._reihen) {
+      if (r.def.spur === "intern") continue;
+      const w = this._wertBei(r, t);
+      if (!isFinite(w.v) && !r.haupt) continue;
+      let wt;
+      if (r.def.art === "band") wt = isFinite(w.v) ? (w.v > 0 ? "an" : "aus") : "\u2013";
+      else wt = zahlText(this._anzeigeWert(r, w.v)) + (isFinite(w.v) && r.einheit ? " " + (w.plan && r.plan && r.plan.eigen ? r.plan.einheit : r.einheit) : "");
+      h += "<tr><td>" + esc(r.def.titel) + '</td><td class="w">' + esc(wt) + "</td>" + (knoepfe ? "<td>" +
+        (r.haupt ? '<button data-haupt="' + esc(r.haupt) + '">Verlauf</button>' : "") + "</td>" : "") + "</tr>";
+    }
+    return h;
+  }
+
+  // MAUS_WERTE_V1: Linie und Kasten an die letzte Zeigerlage (einmal je Bildschirmbild); ausserhalb der Zeitachse weg
+  _mausZeigen() {
+    const m = this._maus, g = this._geo;
+    if (!m || !g || !this._svg || !this._svg.isConnected) { this._mausWeg(false); return; }
+    const box = this._svg.getBoundingClientRect();
+    if (!box.width) return;
+    const xs = (m.x - box.left) / box.width * g.W;
+    if (xs < g.L || xs > g.W - g.R) { this._mausWeg(false); return; }
+    const t = g.T0 + (xs - g.L) / (g.W - g.L - g.R) * (g.T1 - g.T0);
+    let li = this._svg.querySelector("line.mauslinie");
+    if (!li) {
+      li = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      li.setAttribute("class", "mauslinie");
+      li.setAttribute("y1", "4");
+      li.setAttribute("y2", String((g.unten || 0) + 2));
+      this._svg.appendChild(li);
+    }
+    li.setAttribute("x1", xs.toFixed(1));
+    li.setAttribute("x2", xs.toFixed(1));
+    li.style.display = "";
+    const k = this._werteKopf(t) + "|" + Math.floor(t / 60000);
+    if (k !== this._mausSchl) {   // Inhalt nur neu, wenn sich Minute oder gemessen/Plan aendert
+      this._mausSchl = k;
+      this._elMaus.innerHTML = this._werteKopf(t) + "<table>" + this._werteZeilen(t, false) + "</table>";
+    }
+    this._elMaus.hidden = false;
+    const kr = this._karte.getBoundingClientRect(), bw = this._elMaus.offsetWidth, bh = this._elMaus.offsetHeight;
+    let x = m.x - kr.left + 14, y = m.y - kr.top + 14;
+    if (x + bw > kr.width - 4) x = m.x - kr.left - 14 - bw;   // rechts kein Platz: links vom Zeiger
+    if (y + bh > kr.height - 4) y = m.y - kr.top - 14 - bh;   // unten kein Platz: ueber dem Zeiger
+    x = Math.max(4, Math.min(x, kr.width - bw - 4));
+    y = Math.max(4, Math.min(y, kr.height - bh - 4));
+    this._elMaus.style.transform = "translate(" + Math.round(x) + "px, " + Math.round(y) + "px)";
+  }
+  _mausWeg(ganz) {
+    if (ganz) this._maus = null;
+    if (this._elMaus) this._elMaus.hidden = true;
+    this._mausSchl = null;
+    const li = this._svg ? this._svg.querySelector("line.mauslinie") : null;
+    if (li) li.style.display = "none";
+  }
+
   _dialogOeffnen(t) {
     if (!this._dialog) {
       this._dialog = document.createElement("dialog");
@@ -1114,19 +1302,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       });
       this._karte.appendChild(this._dialog);
     }
-    const d = new Date(t);
-    const zukunft = t > Date.now();
-    let h = "<b>" + TAG[d.getDay()] + " " + hm(t) + "</b> \u00b7 " + (zukunft ? "Plan" : "gemessen") + "<table>";
-    for (const r of this._reihen) {
-      if (r.def.spur === "intern") continue;
-      const w = this._wertBei(r, t);
-      if (!isFinite(w.v) && !r.haupt) continue;
-      let wt;
-      if (r.def.art === "band") wt = isFinite(w.v) ? (w.v > 0 ? "an" : "aus") : "\u2013";
-      else wt = zahlText(this._anzeigeWert(r, w.v)) + (isFinite(w.v) && r.einheit ? " " + (w.plan && r.plan && r.plan.eigen ? r.plan.einheit : r.einheit) : "");
-      h += "<tr><td>" + esc(r.def.titel) + '</td><td class="w">' + esc(wt) + "</td><td>" +
-        (r.haupt ? '<button data-haupt="' + esc(r.haupt) + '">Verlauf</button>' : "") + "</td></tr>";
-    }
+    this._mausWeg(false);   // MAUS_WERTE_V1: der Kasten geht, wenn der Dialog kommt
+    let h = this._werteKopf(t) + "<table>" + this._werteZeilen(t, true);
     h += '</table><div style="text-align:right;margin-top:8px"><button data-zu="1">Schlie\u00dfen</button></div>';
     this._dialog.innerHTML = h;
     if (typeof this._dialog.showModal === "function") this._dialog.showModal(); else this._dialog.setAttribute("open", "");
