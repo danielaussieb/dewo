@@ -1,7 +1,7 @@
 # Schnittstelle Motor V1 (MOTOR_SCHNITTSTELLE_V1, 23./24.11.2026, Bauplan S1; Abschnitt 6 seit MOTOR_V3 29.11.2026, FUEHRT_V1;
 # Abschnitt 7 und Feld schutz seit MOTOR_V4 01.12.2026, SCHREIBWEG_V1; Abschnitte 8 und 9 seit MOTOR_V5 01.12.2026, e3212c;
 # Abschnitt 10 seit MOTOR_V6 01.12.2026, e3312d, WAECHTER_KANAL_V1; schutz.wp_angehalten und Feld bereich (Abschnitt 7) seit MOTOR_V8
-# 03.12.2026, e3412c, WP_ANHALTEN_V1)
+# 03.12.2026, e3412c, WP_ANHALTEN_V1; Abschnitt 11 und Feld stuetze seit MOTOR_V9 03.12.2026, e3512e, STUETZE_V1)
 
 Der Motor ist EIN Prozess auf LXC 107 (`~/motor/motor.py --dienst`, systemd-Dienst `motor.service`). Er liest, plant spaeter und
 stellt spaeter; in S1 (Leselauf) startet er nichts und schreibt an kein Geraet und nicht an HA. Seit MOTOR_V3 (Betrieb `fuehrt`)
@@ -28,6 +28,8 @@ startet er die Takte selbst statt cron (Abschnitt 6); an Geraete und HA schreibt
 | `/api/v1/mitschnitt` | `{um, aktiv, verbindung, reihen: [Reihe], tage, platz_b, grenze_b, aeltester_tag, fehler}` (ab S2a; vorher `aktiv: false`) |
 | `/api/v1/lernen` | Lernzustand (MOTOR_V5, Abschnitt 9) |
 | `/api/v1/waechter` | Waechter im Motor, Teil 1: Befunde je Regel und Vergleich mit dem YAML-Waechter (MOTOR_V6, Abschnitt 10) |
+| `/api/v1/stuetze` | Stuetze: Verzeichnis der Dateien der Standort-Datei (MOTOR_V9, Abschnitt 11); ohne Standort-Datei 404 |
+| `/api/v1/stuetze/datei?pfad=P` | Stuetze: eine gelistete Datei als Bytes (`application/octet-stream`, die einzige Antwort ohne JSON; Abschnitt 11) |
 
 ## 2 Zustand (`/api/v1/zustand`, gleicher Inhalt in `~/motor/lauf/zustand.json`, jede Minute neu)
 
@@ -58,6 +60,10 @@ schutz         (MOTOR_V4, SCHREIBWEG_V1) {not_aus, schluessel, stellwege, nicht_
                  selbsttest: (MOTOR_V5) {um, stellwege: {name: {status OK|UNBEKANNT|NICHT PRUEFBAR|NICHT EINGERICHTET, merkmale, grund}}} -- Abschnitt 8
                  wp_angehalten: (MOTOR_V8, WP_ANHALTEN_V1) null | {seit, von, rolle, grund, kaputt} -- ~/motor/wp_anhalten.json (Abschnitt 7);
                              kaputt true: seit/von/rolle null, grund "Waermepumpe angehalten (Datei unlesbar)" -- angehalten (fail-safe)
+stuetze        (MOTOR_V9, STUETZE_V1) {an, eintraege, dateien, verweigert, grund, gelistet_um, abrufe} -- Abschnitt 11. an: die Standort-Datei
+                 ist da und lesbar (und die letzte Auflistung war kein 503); eintraege: Zahl ihrer Eintraege (je Zustand gelesen); dateien,
+                 verweigert, gelistet_um: aus der LETZTEN Auflistung (der Zustand liest keine gelistete Datei; null vor der ersten); abrufe:
+                 Abrufe von Dateien seit dem Start; grund: null | "aus: keine Standort-Datei" | "Stuetze: <Grund des 503>". Aendert status nicht.
 ```
 
 Status: FEHLER = die Hauptschleife steht oder die Crontab ist unlesbar; WARNUNG = Abweichung heute (`fehlt` > 0 oder `extra` > 0),
@@ -222,3 +228,48 @@ n_min=y; AUS -> AUS; sonst FEHLER) und `~/lernen/status.txt` (lauf = letzte Zeil
   `gerechnet_um` aelter als 900 s: `ok: false`, `grund` "Waechter steht ...", `alter_s`, `gerechnet_um` (ohne Inhalt).
 - Nachlauf von ein: `waechter.py --nachlauf MIN` -> `NACHLAUF ANDERS a (stehend s) GLEICH g OFFEN o von n Regeln ...`, rc 0 erst nach MIN Minuten
   Laufzeit, frischer Datei (<= 12 min), ok und `anders_stehend` 0.
+
+## 11 Stuetze (STUETZE_V1, MOTOR_V9): lesend Dateien des Standorts fuer die App des Nutzers
+
+Zweck: die App des Nutzers rechnet am Referenzstandort den Plan im Schatten mit (Vertrag S9 Teil 1b). Der Code der Planungs-Skripte und ihre
+Eingangsdateien kommen zur Laufzeit von hier ("Stuetze"), nicht aus dem Repository. Der Motor ist dabei allgemein: welche Dateien, steht nur in
+der Standort-Datei; er loest pfad/glob auf und laesst durch, was die festen Verbote uebersteht. Nur GET/HEAD; es bleibt bei den drei
+Schreibpfaden von Abschnitt 7 (POST auf die Stuetze 404, andere Methoden 405).
+
+- Standort-Datei `~/motor/stuetze.json` (nie im Repository; nur `werkzeug/stuetze_bilden.py` schreibt sie, abgeleitet aus dem Code):
+  `{"fassung": "STUETZE_V1", "eintraege": [{"pfad": "<relativ zu HOME>" | "glob": "<Muster>", "art": "code|wert|saat|marke"[, "ende_zeilen": n]
+  [, "letzte": n]}]}`. `ende_zeilen` (0..100000, nicht an einer Marke): ausgeliefert werden die erste Zeile (Kopf) und die letzten n Zeilen
+  (eine Datei mit hoechstens n+1 Zeilen ganz). `letzte` (1..400, nur mit glob): von den Treffern die n nach Namen letzten. `marke`: nur die
+  Existenz (0 Byte). Andere Schluessel, beide oder keins von pfad/glob, unbekannte Art: die Datei gilt als kaputt.
+  Fehlt sie: **404** `{"fehler": "keine Stuetze"}` (an jedem anderen Standort und in der App ist der Weg aus). Kaputt / fremde Fassung / kein
+  Objekt / groesser als 256 KiB: **503** `{"fehler": "Stuetze: <Grund>"}` (nie 404, nie leer), Zustand `stuetze.grund`, einmal in `fehler`.
+- `GET /api/v1/stuetze` -> 200 `{schnittstelle, version, um, fassung "STUETZE_V1", stand (= um, Zeit der Auflistung), dateien: [{pfad, art, bytes,
+  md5, mtime}], verweigert}`. `md5`/`bytes` = des AUSGELIEFERTEN Inhalts in diesem Augenblick (bei ende_zeilen der gekuerzte), `mtime` = Aenderung
+  der Datei (ganze Sekunden, fuer die Reihenfolge von Plaenen nach mtime). Eine Datei der Liste, die es gerade nicht gibt, steht nicht in
+  `dateien` (die App loescht ihre Kopie einer wert-/marke-Datei). `verweigert`: so viele Treffer hielten die Verbote auf (nicht gelistet).
+- `GET /api/v1/stuetze/datei?pfad=<pfad>` (genau ein Parameter pfad, sonst **400**) -> 200, Koerper = Bytes, `Content-Type:
+  application/octet-stream`, `X-Stuetze-MD5` = md5 des GESENDETEN Inhalts (ein Log kann seit dem Verzeichnis gewachsen sein: dann ist er anders
+  als im Verzeichnis, die App holt neu), `Cache-Control: no-store`. Nur ein Pfad, den das Verzeichnis in diesem Augenblick listet (der Motor
+  haelt die Auflistung hoechstens 5 s fuer dieselbe Standort-Datei, Bytes gleich; die Datei selbst liest jeder Abruf neu mit allen Verboten),
+  sonst **404** `{"fehler": "nicht gelistet"}`; Standort-Datei fehlt/kaputt wie oben 404/503.
+- Feste Verbote (fail closed, im Code, nicht abschaltbar), je am genannten UND am aufgeloesten Pfad: nur regulaere Dateien unter HOME nach
+  realpath (kein Symlink hinaus, keine FIFO, kein Ordner); rennfest geoeffnet: Glied fuer Glied ab HOME mit O_NOFOLLOW (ein inzwischen gegen
+  einen Symlink getauschter Ordner scheitert), danach muss /proc/self/fd/N genau der erwartete Pfad sein -- sonst verweigert (Verzeichnis und
+  Abruf); kein absoluter Pfad, kein `.`/`..`/leerer Teil, kein `**`; keine Punkt-Datei und kein Punkt-Ordner; kein Name mit
+  `token|secret|passw|cred|schluessel|key` (Gross/klein egal); nie ein Glied, das mit `SCHARF_OK` oder `Z4_OK` beginnt (Marker der Stellwege);
+  nie `motor/not_aus.json`, `motor/scharf.json`, `motor/staende.json`, `motor/motor.json`, `motor/stuetze.json` (`motor/wp_anhalten.json` ja);
+  die Namensmuster, mit denen ein/ein.py Dateien vom Spiegel ausschliesst (`SPIEGEL_NEIN`: wp/, archiv/, influx*/, haos_out/, __pycache__/,
+  node_modules/, .log, .gz, .tgz, .pkl, .sqlite, .db, .bak*, .bak_, .vor_) -- ausser `.csv` (Logs der Manager sind Eingaenge des Plans); ein Inhalt,
+  der das Muster `GEHEIM` von ein/ein.py trifft (Schluessel, Token, private Schluessel), wird nicht ausgeliefert und nicht gelistet. Jeder
+  aufgehaltene Treffer zaehlt in `verweigert`.
+- Grenzen: 5 MB je ausgelieferter Datei, 40 MB zusammen, 400 Dateien -- darueber **503** mit Grund (nie still gekuerzt).
+- Gruende (503, Zustand `stuetze.grund`, Eintraege in `fehler`) tragen nie einen Pfad oder Dateinamen des Standorts: nur Klasse, Zahl und die
+  Nummer des Eintrags ("Stuetze: Eintrag 2: Datei groesser als 5 MB", "Stuetze: Standort-Datei unlesbar"). Eine unerwartete Ausnahme ist 503
+  "Stuetze: interner Fehler (<Art>)", nie HTTP 500. Dateinamen stehen nur im Verzeichnis selbst.
+- Arten in der App: `code` (Kettencode, bei jeder Aenderung des md5 neu geholt), `wert` (Eingang eines fremden Jobs, vor jedem Lauf frisch),
+  `saat` (eigener Zustand des Planers, nur einmal geholt), `marke` (Existenz wie wert). `code_md5` der App (KETTE_SCHATTEN_V1) und der Vergleich
+  (werkzeug/s9_vergleich.py V2) rechnen gleich: md5 ueber `'\n'.join(sorted('<pfad>:<md5>'))` aller code-Dateien des Verzeichnisses (UTF-8, ohne
+  Zeilenende am Schluss).
+- Werkzeug: `motor.py --stuetze [--warte S]` fragt den laufenden Motor (127.0.0.1) bis er DIESE Fassung meldet und die Stuetze mit Dateien und 0
+  verweigert liefert; letzte Zeile `STUETZE OK ...` / `STUETZE FEHL ...`. Rueckweg: `stuetze_bilden.py --weg` (Datei weg = Weg aus); ein Motor vor
+  MOTOR_V9 liest die Datei nicht.

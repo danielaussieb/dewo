@@ -1,10 +1,11 @@
-# App "DEWO Energiesteuerung" (APP_V3, S9 Teil 1a, Buendel e3412d, 03.12.2026; vorher APP_V2 DEWO_V1, APP_V1 Stufe 1). Kein `image`: das Geraet
-# baut aus dem Dockerfile. V3: Konfigurationsordner der App (addon_config, nur lesend) fuer den eigenen Standort; Option discovery.
+# App "DEWO Energiesteuerung" (APP_V4, S9 Teil 1b, Buendel e3512f, 03.12.2026; vorher APP_V3 e3412d, APP_V2 DEWO_V1, APP_V1 Stufe 1). Kein `image`:
+# das Geraet baut aus dem Dockerfile. V4: Option stuetze_von (leer = aus) -- der Planer rechnet im Schatten mit, die App stellt nichts; keine ports.
+# V3: Konfigurationsordner der App (addon_config, nur lesend) fuer den eigenen Standort; Option discovery.
 # Konfigurationsordner nur lesend (Zweitpruefer e3312c SOLL-1): die App liest dort, sie schreibt nichts.
 name: "DEWO Energiesteuerung"
-version: "0.3.0"
+version: "0.4.0"
 slug: "energiesteuerung"
-description: "Der Motor der Energiesteuerung als App: liest und zeichnet auf, stellt nichts"
+description: "Der Motor der Energiesteuerung als App: liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts"
 url: "https://github.com/danielaussieb/dewo"
 arch:
   - aarch64
@@ -30,5 +31,6 @@ schema:
   pruefstandort: bool
   discovery: bool
   lan_probe: "str?"
+  stuetze_von: "str?"
 # Watchdog nur als Angebot (Standard aus), siehe DOCS.md:
 # watchdog: "http://[HOST]:[PORT:8770]/api/v1/gesund"

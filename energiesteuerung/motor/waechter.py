@@ -1,5 +1,9 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V1 (01.12.2026, Bauplan S8 Teil 1, Buendel e3312d): der Waechter im Motor, lesend und parallel zum YAML.
+"""waechter.py -- WAECHTER_V2 (03.12.2026, Buendel e3512c): die Regel wp_sperre (SYSCHECK_V72 WP_ANHALTEN_V1, Schalter wp_sperre_v1) portiert --
+eine unlesbare Sperr-Datei der Waermepumpe ist ein Befund, wenn der frische LXC-Zeuge (Attribut wp_sperre, platte.py PLATTE_V11) sie meldet;
+angehalten und heil ist still. Die Dateiform bleibt WAECHTER_V1 (DATEI_FASSUNG: der Motor, die App-Probe und der Vorlauf lesen sie;
+erster_lauf und Folgen laufen weiter), die Code-Fassung steht im neuen Feld code und in der Log-Zeile. Rueckweg: ein --zurueck e3512c.
+V1 (01.12.2026, Bauplan S8 Teil 1, Buendel e3312d): der Waechter im Motor, lesend und parallel zum YAML.
 
 Die Befund-Regeln des HA-Pakets systemcheck.yaml (SYSTEMCHECK_V71) Regel fuer Regel als Python. Teil 1 meldet NICHTS, loest nichts ab
 und schreibt nichts an HA oder an Geraete: er liest alle Zustaende (GET /api/states, Zugang aus der Umgebung bzw. ~/.wp_env ueber
@@ -35,14 +39,15 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V1'
+VERSION = 'WAECHTER_V2'                      # Code-Fassung (Feld code der Datei, Log-Zeile)
+DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
 NAMEN_FASSUNG = 'WAECHTER_NAMEN_V1'
 AUSGABE = os.path.join('motor', 'lauf', 'waechter.json')   # unter dem Heimordner
 YAML_ALTER_MAX_S = 900                       # Systemcheck-Sensor aelter (Attribut stand) -> Vergleich offen (3 x YAML-Takt 5 min)
 HA_ZEIT_S = 20                               # Zeitgrenze des einen GET /api/states
 
-# ---- Schwellen und Schalter: dieselben Namen und Werte wie die variables in systemcheck.yaml (SYSTEMCHECK_V71); das Gate vergleicht ----
+# ---- Schwellen und Schalter: dieselben Namen und Werte wie die variables in systemcheck.yaml (SYSTEMCHECK_V72); das Gate vergleicht ----
 S = {
     'p_th_soll': 6.5, 'faktor_max_min': 15, 'quellen_max_std': 6, 'heartbeat_max_min': 15, 'sg4_karenz_s': 180, 'lxc_max_min': 45,
     'schatten_max_min': 60, 'dyn_max_std': 26, 'sole_max_min': 15, 'zeuge_max_min': 45, 'pv_tag_max_kwh': 200, 'luefter_max_min': 15,
@@ -52,7 +57,7 @@ S = {
     'wetter_vorrat_min_h': 6, 'influx_max_min': 30, 'sperre_v1': True, 'not_aus_max_h': 12, 'motor_schweigt_v1': True,
     'sg4_auto_off_min_s': 600, 'sg4_auto_off_max_s': 1200, 'byd_schreibfehler_max': 2, 'eco_schreibfehler_max': 2, 'puls_1min_max_min': 16,
     'puls_5min_max_min': 20, 'puls_std_max_min': 180, 'puls_tag_max_min': 1500, 'ausfall_max_min': 120, 'ha_fehler_ab': 1,
-    'ha_fehler_befund_min': 60,
+    'ha_fehler_befund_min': 60, 'wp_sperre_v1': True,
 }
 KB_MAX_MIN = 15          # Kreis-Beobachter (im YAML eine lokale Variable kb_max_min)
 PREIS_MAX_MIN = 45       # Preisregel (lokal v21max)
@@ -1142,6 +1147,19 @@ def r_motor_absturz(L):   # SYSCHECK_V70 SPERRE_V1
     return []
 
 
+@regel('wp_sperre', r'^Waermepumpe angehalten, aber die Sperre ist unlesbar')
+def r_wp_sperre(L):   # SYSCHECK_V72 WP_ANHALTEN_V1
+    """angehalten ist still (auch nach 12 h); ein Befund nur, wenn der frische LXC-Zeuge (lxc_max_min) die Sperr-Datei unlesbar meldet.
+    Zeuge alt, fehlt, Attribut fehlt oder kein Objekt: still. kaputt wie im YAML mit == (Jinja: 1 == true gilt, 'true' nicht)."""
+    p, pm = L.platte()
+    w = p.attributes.get('wp_sperre') if p is not None else None
+    if not (S['wp_sperre_v1'] and isinstance(w, dict) and w.get('kaputt') == True and pm <= S['lxc_max_min']):   # noqa: E712
+        return []
+    sz = ts(w.get('seit'), 0)
+    return ['Waermepumpe angehalten, aber die Sperre ist unlesbar (seit ' + (tsc(sz, '%H:%M') if sz > 0 else '?')
+            + ') -- sie bleibt aus, bis ein Admin sie wieder nach Plan schaltet']
+
+
 SELBST_WORT = {'integration': 'die Anbindung', 'integration_version': 'die Version der Anbindung', 'abgabe.einheit': 'die Einheit der Abgabeleistung',
                'ladegrenze.einheit': 'die Einheit der Ladegrenze', 'modus.optionen': 'die Betriebsarten', 'gen24.firmware': 'die Firmware des Wechselrichters'}
 
@@ -1537,7 +1555,7 @@ def vorher_lesen(pfad):
     try:
         with open(pfad, encoding='ascii') as f:
             d = json.load(f)
-        return d if isinstance(d, dict) and d.get('fassung') == VERSION else None
+        return d if isinstance(d, dict) and d.get('fassung') == DATEI_FASSUNG else None
     except (OSError, ValueError):
         return None
 
@@ -1549,7 +1567,7 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None):
     t0 = time.time()
     jetzt = time.time() if jetzt is None else jetzt
     vorher = vorher_lesen(pfad)
-    kopf = {'fassung': VERSION, 'gerechnet_um': dt.datetime.fromtimestamp(jetzt).astimezone().isoformat(timespec='seconds'),
+    kopf = {'fassung': DATEI_FASSUNG, 'code': VERSION, 'gerechnet_um': dt.datetime.fromtimestamp(jetzt).astimezone().isoformat(timespec='seconds'),
             'erster_lauf': (vorher or {}).get('erster_lauf') or dt.datetime.fromtimestamp(jetzt).astimezone().isoformat(timespec='seconds'),
             'laeufe': ii((vorher or {}).get('laeufe'), 0) + 1, 'meldet': False}
     fehl = []
@@ -1609,7 +1627,7 @@ def nachlauf(min_ab, home=None, jetzt=None):
     jetzt = time.time() if jetzt is None else jetzt
     d = vorher_lesen(pfad)
     if d is None:
-        print('NACHLAUF FEHL: keine Datei der Fassung %s' % VERSION)
+        print('NACHLAUF FEHL: keine Datei der Fassung %s' % DATEI_FASSUNG)
         return 1
     seit = (jetzt - ts(d.get('erster_lauf'), jetzt)) / 60
     alter = (jetzt - ts(d.get('gerechnet_um'), 0)) / 60
@@ -2072,6 +2090,21 @@ FAELLE = [
     ('selbsttest_geraete', 'anderes Merkmal', _sp(selbsttest=['x'], aus={'x': 'Selbsttest: foo 1'}), ['Nach einem Update kennt die Steuerung foo am x nicht -- x stellt']),
     ('selbsttest_geraete', 'Zeuge alt', dict(_sp(selbsttest=['d2']), **{'aus.platte_frei': {'a': {'publiziert_um': '{T-2760}', 'sperre': {'selbsttest': ['d2']}}}}), []),
     ('selbsttest_geraete', 'Text statt Liste', _sp(selbsttest='d2'), []),
+    ('wp_sperre', 'nicht angehalten', _pl(wp_sperre={'angehalten': False, 'seit': None, 'von': None, 'rolle': None, 'kaputt': False}), []),
+    ('wp_sperre', 'angehalten 13 h', _pl(wp_sperre={'angehalten': True, 'seit': '{T-46800}', 'von': 'x', 'rolle': 'Nutzer', 'kaputt': False}), []),
+    ('wp_sperre', 'kaputt', _pl(wp_sperre={'angehalten': True, 'seit': '{T-3600}', 'von': None, 'rolle': None, 'kaputt': True}),
+     ['Waermepumpe angehalten, aber die Sperre ist unlesbar (seit 10:35) -- sie bleibt aus, bis ein Admin sie wieder nach Plan schaltet']),
+    ('wp_sperre', 'kaputt ohne seit', _pl(wp_sperre={'angehalten': True, 'seit': None, 'kaputt': True}), ['Waermepumpe angehalten, aber die Sperre ist unlesbar (seit ?)']),
+    ('wp_sperre', 'kaputt seit 1 s nach 1970', _pl(wp_sperre={'angehalten': True, 'seit': '1970-01-01T00:00:01+00:00', 'kaputt': True}),
+     ['Waermepumpe angehalten, aber die Sperre ist unlesbar (seit 01:00)']),
+    ('wp_sperre', 'kaputt Zeuge 45 min', _pl(publiziert_um='{T-2700}', wp_sperre={'angehalten': True, 'seit': '{T-3600}', 'kaputt': True}),
+     ['Waermepumpe angehalten, aber die Sperre ist unlesbar (seit 10:35)']),
+    ('wp_sperre', 'kaputt Zeuge alt', _pl(publiziert_um='{T-2760}', wp_sperre={'angehalten': True, 'seit': '{T-3600}', 'kaputt': True}), []),
+    ('wp_sperre', 'kaputt Zeuge ohne Zeit', _pl(publiziert_um=DEL, wp_sperre={'angehalten': True, 'seit': '{T-3600}', 'kaputt': True}), []),
+    ('wp_sperre', 'kaputt als Text', _pl(wp_sperre={'angehalten': True, 'seit': '{T-3600}', 'kaputt': 'true'}), []),
+    ('wp_sperre', 'Attribut null', _pl(wp_sperre=None), []),
+    ('wp_sperre', 'Attribut Text', _pl(wp_sperre='kaputt'), []),
+    ('wp_sperre', 'Zeuge fehlt', {'aus.platte_frei': None}, []),
     ('lxc_zeuge', 'fehlt', {'aus.platte_frei': None}, ['LXC-Zeuge fehlt ({e:aus.platte_frei}) -- platte.py laeuft nicht']),
     ('lxc_zeuge', 'fehlt im Anlauf', {'aus.platte_frei': None, 'anlauf': {'lc': 900}}, []),
     ('lxc_zeuge', '45 min', _pl(publiziert_um='{T-2700}'), []),
@@ -2395,6 +2428,14 @@ def selbsttest():
         an = collections.Counter(f[0] for f in FAELLE if f[3] and f[3] != 'np')
         aus = collections.Counter(f[0] for f in FAELLE if not f[3])
         ck(all(an[k] > 0 for k, _, _ in REGELN), 'jede Regel hat eine Lage mit Befund (ohne: %s)' % sorted(k for k, _, _ in REGELN if not an[k]))
+        # SYSCHECK_V72: der Schalter wp_sperre_v1 aus -> die Regel schweigt auch bei kaputt und frischem Zeugen (wie das YAML)
+        S['wp_sperre_v1'] = False
+        try:
+            fw = faelle_pruefen(nur={'wp_sperre'})
+        finally:
+            S['wp_sperre_v1'] = True
+        ck(len(fw) == sum(1 for f in FAELLE if f[0] == 'wp_sperre' and f[3]) > 0 and all(x[2].endswith(', war []') for x in fw),
+           'Schalter wp_sperre_v1 aus: jede Befund-Lage der Regel wp_sperre schweigt (%d)' % len(fw))
         ck(sum(1 for k, _, _ in REGELN if aus[k] > 0) >= len(REGELN) - 12, 'fast jede Regel hat eine Lage ohne Befund neben der BASIS (%d von %d)' % (sum(1 for k, _, _ in REGELN if aus[k] > 0), len(REGELN)))
         # 4 nicht pruefbar = nicht da (nie tot)
         j = ts(SELBST_UHR)
@@ -2470,7 +2511,7 @@ def selbsttest():
         d, p = lauf(home, j, lies=lambda: Zh, namen=TAB_TEST, katalog=Katalog(KatAttrappe()))
         dd = json.load(open(p, encoding='ascii'))
         raw = open(p, 'rb').read()
-        ck(dd['ok'] and dd['fassung'] == VERSION and dd['regeln']['kreis_ng']['befund'] == 'ja' and dd['regeln']['kreis_ng']['vergleich'] == 'anders'
+        ck(dd['ok'] and dd['fassung'] == DATEI_FASSUNG == 'WAECHTER_V1' and dd['code'] == VERSION and dd['regeln']['kreis_ng']['befund'] == 'ja' and dd['regeln']['kreis_ng']['vergleich'] == 'anders'
            and dd['regeln']['kreis_ng']['anders_folge'] == 1 and dd['zahlen']['anders'] == 1 and dd['meldet'] is False and dd['laeufe'] == 1, 'Lauf: Datei mit Befund, Vergleich, Folge 1')
         ck(sum(b > 127 for b in raw) == 0 and oct(os.stat(p).st_mode & 0o777) == '0o644' and not [x for x in os.listdir(os.path.dirname(p)) if x.startswith('.waechter_')],
            'Datei: ASCII, Modus 644, kein Rest der atomaren Schreibung')

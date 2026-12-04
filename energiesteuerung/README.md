@@ -1,8 +1,9 @@
 # DEWO Energiesteuerung (App f&uuml;r Home Assistant)
 
 Der Motor der Energiesteuerung als App: ein Prozess, der liest, plant und &ndash; in einer sp&auml;teren Fassung, je Ger&auml;t
-erst nach einem bestandenen Test &ndash; stellt. Diese Fassung liest und zeichnet auf, stellt nichts: die App schreibt an kein Ger&auml;t und nicht an Home Assistant, und einen
-Plan rechnet sie noch nicht.
+erst nach einem bestandenen Test &ndash; stellt. Diese Fassung liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts: die App schreibt an kein Ger&auml;t und
+nicht an Home Assistant. Der Schatten (Option `stuetze_von`, Standard aus) rechnet den Plan eines eigenen Rechners im Heimnetz zum Vergleich
+noch einmal, nur lesend.
 
 Die App meldet sich bei der Integration &bdquo;Energiesteuerung&ldquo; aus demselben Repository (Option `discovery`, Standard an);
 Home Assistant fragt einmal nach, danach zeigt die Seite &bdquo;Strom + W&auml;rme&ldquo; ihre Werte. Einzelheiten: Reiter Dokumentation.

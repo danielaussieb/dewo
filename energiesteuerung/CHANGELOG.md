@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- Liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts. Neue Option `stuetze_von` (Standard leer = aus):
+  am eigenen Standort rechnet der Planer im Schatten mit &ndash; Code und Eingangsdateien vom Motor des eigenen Rechners (nur lesend, jede Datei mit Pr&uuml;fsumme gepr&uuml;ft), Home
+  Assistant nur &uuml;ber das Lesetor (Schreibversuche werden abgelegt, nie weitergegeben). Am Pr&uuml;fstandort nie. Der Code kommt vom
+  eigenen Rechner und l&auml;uft mit den Rechten der App (Grenzen: Dokumentation); Adresse vor jedem Abgleich gepr&uuml;ft, keine Umleitung.
+- Eine ung&uuml;ltige Angabe in `stuetze_von` schaltet nur den Schatten ab (Grund im Protokoll); die App l&auml;uft wie 0.3.0.
+- `requests` fest gepinnt; das Lesetor kommt mit der App.
+
 ## 0.3.0
 
 - Liest und zeichnet auf, stellt nichts. Neben dem Pr&uuml;fstandort aus Attrappen startet die App mit einem eigenen Standort

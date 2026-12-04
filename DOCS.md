@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.3.0
+Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.4.0
 (App) mit der Integration aus demselben Repository.
 
 ## Installation
@@ -21,8 +21,15 @@ Voraussetzung: Home Assistant OS mit Home Assistant 2026.11 oder neuer, ein Ger&
 
 ## Was diese Fassung tut und was nicht
 
-- Die App **liest und zeichnet auf, stellt nichts**: der Motor l&auml;uft als **Leselauf**, er schreibt an kein Ger&auml;t und
-  nicht an Home Assistant. &bdquo;Scharf&ldquo; ist immer aus. Einen Plan rechnet diese Fassung noch nicht.
+- Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts**: der Motor l&auml;uft als **Leselauf**, er schreibt an kein Ger&auml;t und
+  nicht an Home Assistant. &bdquo;Scharf&ldquo; ist immer aus.
+- **Der Schatten** (Option `stuetze_von`, Standard leer = aus): wer die Steuerung schon auf einem eigenen Rechner im Heimnetz betreibt,
+  kann den Planer in der App mitrechnen lassen. Die App holt dann den Planer-Code und seine Eingangsdateien vom Motor dieses Rechners
+  (nur lesend, nur im Heimnetz), rechnet alle 15 Minuten denselben Plan noch einmal und legt ihn in ihren eigenen Daten ab &ndash; zum
+  Vergleich mit dem Plan des Rechners. Der Planer erreicht Home Assistant nur &uuml;ber ein **Lesetor**: lesen ja, jeder Schreibversuch
+  wird abgelegt statt weitergegeben; der Zugang der App wird ihm auf keinem &uuml;blichen Weg gegeben. Der Schatten schreibt nichts an
+  Home Assistant und stellt kein Ger&auml;t. Am Pr&uuml;fstandort l&auml;uft er nie.
+  Die Grenze dieser Zusage: der Planer-Code kommt von deinem eigenen Rechner und l&auml;uft mit den Rechten der App. Gegen jeden &uuml;blichen Weg (Versehen, alter Code, falsche Einstellung) ist das Schreiben gesperrt; Code, der es darauf anlegt, k&ouml;nnte den Zugang der App trotzdem lesen. Darum `stuetze_von` nur auf den eigenen Rechner im eigenen Netz zeigen lassen.
 - Standort: entweder der **Pr&uuml;fstandort aus Attrappen** (Schalter &bdquo;pruefstandort&ldquo;) oder **dein eigener Standort**
   als Datei `anlage.json` im Konfigurationsordner der App (unter Home Assistant OS `/addon_configs/<Kennung der App>/`). Ein
   eigener Standort startet nur im Leselauf, ohne Ger&auml;teadresse (der Eintrag `adressen` leer, keine IP und keine URL in der
@@ -70,6 +77,12 @@ Home Assistant neu starten.
   Aus, wenn die Integration schon mit einem anderen Motor verbunden ist und so bleiben soll.
 - `lan_probe` (frei lassen): `host:port` (mehrere mit Komma) f&uuml;r eine Messung beim Start &ndash; je Ziel ein
   Verbindungsaufbau ins Heimnetz, es wird nichts gesendet.
+- `stuetze_von` (frei lassen = Schatten aus): `<rechner>:8770` &ndash; Adresse und Port des Motors auf deinem eigenen Rechner im
+  Heimnetz (eine private Adresse wie aus dem Router oder ein Name, ohne `http://` und ohne Pfad). Gilt nur am eigenen Standort. Eine
+  andere Angabe nimmt die App nicht an: dann l&auml;uft sie ohne Schatten und nennt den Grund im Protokoll. Vor jedem Abgleich pr&uuml;ft
+  die App die Adresse noch einmal (ein Name muss auf eine private Adresse im Heimnetz zeigen) und folgt keiner Umleitung.
+  **Ausschalten:** das Feld leeren und die App neu starten. Die zwei Ordner des Schattens in den Daten der App (`kette`, `lesetor`)
+  bleiben dann liegen und kommen weiter mit in die Sicherung der App.
 
 ## Watchdog (Angebot, Standard aus)
 

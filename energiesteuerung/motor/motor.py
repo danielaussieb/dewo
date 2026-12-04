@@ -1,5 +1,13 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V8 (03.12.2026, Buendel e3412c, WP_ANHALTEN_V1; Nutzer 03.12. ~10:35 "so wie vorgeschlagen"): die Waermepumpe anhalten. Die zwei
+"""motor.py -- MOTOR_V9 (03.12.2026, Buendel e3512e, STUETZE_V1; Anlass: Bauplan S9 Teil 1b "Planer in der App im Schatten"): ein lesender
+Stuetzen-Weg. GET /api/v1/stuetze listet, GET /api/v1/stuetze/datei?pfad=... liefert die Dateien, die die Standort-Datei ~/motor/stuetze.json
+nennt (STUETZE_V1; nur werkzeug/stuetze_bilden.py schreibt sie, nie im Repository) -- fuer die App des Nutzers, die den Plan im Schatten
+mitrechnet. Ohne die Datei 404 (an jedem anderen Standort und in der App ist der Weg aus); kaputt/fremd -> 503 mit Grund (Zustand stuetze).
+Fail closed: nur regulaere Dateien unter HOME nach realpath, keine Punkt-Datei/-Ordner, kein Geheim-Name, kein Marker eines Stellwegs, kein
+Geheim-Inhalt (nicht gelistet, Zaehler verweigert), Grenzen 5 MB je Datei, 40 MB Summe, 400 Dateien (darueber 503, nie still gekuerzt).
+Es bleibt bei genau drei schreibenden Pfaden. Schnittstelle Abschnitt 11. Rueckweg: ein --zurueck e3512e (Motor neu; eine liegende
+~/motor/stuetze.json liest MOTOR_V8 nicht).
+Davor MOTOR_V8 (03.12.2026, Buendel e3412c, WP_ANHALTEN_V1; Nutzer 03.12. ~10:35 "so wie vorgeschlagen"): die Waermepumpe anhalten. Die zwei
 bestehenden POST-Pfade /api/v1/not_aus und /api/v1/not_aus_aufheben nehmen ein Feld "bereich": "akku" | "wp" (ohne Feld = akku wie MOTOR_V7; kein
 vierter Pfad, /api/v1/scharf nur akku). bereich wp legt ~/motor/wp_anhalten.json an (WP_ANHALTEN_V1 {fassung, seit, von, rolle}; rolle Admin|Nutzer
 Pflicht) bzw. entfernt sie; eine EIGENE Datei neben not_aus.json (die Akku-Leser kennen nur NOT_AUS_V1). Lesen wie basis.treiber.wp_anhalten_lesen:
@@ -73,8 +81,12 @@ Aufrufe (Interpreter ~/wp/bin/python -B):
   motor.py --selbsttest        ohne Netz, ohne Crontab, ohne Uhr; letzte Zeile 'SELBSTTEST n ok / m FEHL'
   motor.py --staende-lernen    (V5) die Staende der Akku-Stellwege messen und nach ~/motor/staende.json; letzte Zeile 'STAENDE OK|FEHL ...'
   motor.py --gen24-felder [PFAD]  (V5) lesend: Kandidaten fuer das Firmware-Feld des Gen24 (Vorgabe /components/readable)
+  motor.py --stuetze [--warte S]  (V9) fragt den laufenden Motor nach /api/v1/gesund und /api/v1/stuetze (lesend);
+                               letzte Zeile 'STUETZE OK <Fassung> . n Dateien . verweigert v' oder 'STUETZE FEHL ...'
 """
 import argparse
+import glob as globmod   # STUETZE_V1
+import stat   # STUETZE_V1
 import datetime as dt
 import fcntl   # SCHREIBWEG_V1
 import gzip
@@ -96,7 +108,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V8'   # WP_ANHALTEN_V1 (V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V9'   # STUETZE_V1 (V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -752,6 +764,10 @@ class Motor:
         self.st_folge = {}         # name -> NICHT PRUEFBAR in Folge
         self.st_naechster = None   # epoch des naechsten Selbsttests
         self.st_faden = None
+        # STUETZE_V1 (MOTOR_V9): das Ergebnis der letzten Auflistung (der Zustand liest nur sie, er liest keine Dateien)
+        self.stuetze_letzt = None   # {um, code, dateien, verweigert, grund}
+        self.stuetze_zaehl = {'listen': 0, 'abrufe': 0, 'abgelehnt': 0}
+        self.stuetze_cache = None   # {t, roh, d}: die letzte Auflistung fuer Datei-Abrufe (STUETZE_CACHE_S)
 
     # -- Ablage
     def _cfg(self):
@@ -1247,6 +1263,7 @@ class Motor:
                 d['mitschnitt'] = {'aktiv': False, 'fehler': str(e)[:200]}
         else:
             d['mitschnitt'] = {'aktiv': False}
+        d['stuetze'] = self.stuetze_zustand()   # STUETZE_V1 (MOTOR_V9): wirft nie, liest keine der gelisteten Dateien
         try:   # SCHREIBWEG_V1: der Schutz, ausserhalb der Sperre gelesen; nie ein Absturz der Hauptschleife
             d['schutz'] = self.schutz()
         except Exception as e:
@@ -1256,6 +1273,77 @@ class Motor:
             except Exception:
                 pass
         return d
+
+    # -- Stuetze (STUETZE_V1, MOTOR_V9)
+    def stuetze(self, nur=None):
+        """eine Auflistung (stuetze_bilden), gemerkt fuer den Zustand; ein neuer Grund fuer 503 steht einmal in fehler (ohne Pfad).
+        nur: ein Datei-Abruf -- die Auflistung gilt STUETZE_CACHE_S lang fuer dieselbe Standort-Datei (Bytes gleich); die Datei selbst wird je
+        Abruf neu, rennfest und mit allen Verboten gelesen. -> wie stuetze_bilden (inhalt nur mit nur)."""
+        try:
+            roh = _stuetze_roh(self.home)
+        except StuetzeFehler as e:
+            roh, code, d, inhalt = None, 503, {'fehler': 'Stuetze: %s' % e}, None
+        else:
+            code = None
+        if code is None:
+            with self.lock:
+                c_ = self.stuetze_cache
+            if nur is not None and c_ and roh is not None and c_['roh'] == roh and self.uhr() - c_['t'] < STUETZE_CACHE_S:
+                code, d = 200, c_['d']
+            else:
+                code, d, _i = stuetze_bilden(self.home, None, roh=roh) if roh is not None else (404, {'fehler': 'keine Stuetze'}, None)
+                if code == 200:
+                    with self.lock:
+                        self.stuetze_cache = {'t': self.uhr(), 'roh': roh, 'd': d}
+            inhalt = None
+            if code == 200 and nur is not None and nur in d['_wo']:
+                i = d['_wo'][nur]
+                try:
+                    r = stuetze_eine(os.path.realpath(self.home), nur, d['_E'][i - 1], i)
+                except StuetzeFehler as x:
+                    code, d, r = 503, {'fehler': 'Stuetze: %s' % x}, None
+                except (OSError, ValueError, RuntimeError):
+                    r = None
+                inhalt = r[0] if r else None
+        grund = d.get('fehler') if code == 503 else None
+        with self.lock:
+            alt = self.stuetze_letzt
+            if nur is None or code != 200 or alt is None:
+                self.stuetze_letzt = {'um': jetzt_iso(self.uhr()), 'code': code, 'dateien': len(d.get('dateien') or []) if code == 200 else None,
+                                      'verweigert': d.get('verweigert') if code == 200 else None, 'grund': grund}
+            self.stuetze_zaehl['listen'] += 1
+        if grund and (alt is None or alt.get('grund') != grund):
+            self.fehl(grund)
+        return code, d, inhalt
+
+    def stuetze_sicher(self, nur=None):
+        """wie stuetze(), wirft nie: eine unerwartete Ausnahme ist 503 mit der Fehlerart (ohne Text: der koennte einen Pfad tragen)"""
+        try:
+            return self.stuetze(nur)
+        except Exception as e:   # noqa: BLE001
+            g = 'Stuetze: interner Fehler (%s)' % type(e).__name__
+            self.fehl(g)
+            return 503, {'fehler': g}, None
+
+    def stuetze_zustand(self):
+        """-> {an, eintraege, dateien, verweigert, grund, gelistet_um, abrufe}: die Standort-Datei je Aufruf (klein), Zahlen der letzten Auflistung.
+        Wirft nie."""
+        try:
+            try:
+                E, grund = stuetze_liste_lesen(self.home), None
+            except StuetzeFehler as e:
+                E, grund = None, 'Stuetze: %s' % e
+            with self.lock:
+                l_ = dict(self.stuetze_letzt or {})
+                z_ = dict(self.stuetze_zaehl)
+            if E is None and grund is None:
+                return {'an': False, 'eintraege': 0, 'dateien': 0, 'verweigert': 0, 'grund': 'aus: keine Standort-Datei', 'gelistet_um': None, 'abrufe': z_['abrufe']}
+            if grund is None and l_.get('code') == 503:
+                grund = l_.get('grund')
+            return {'an': grund is None, 'eintraege': len(E or []), 'dateien': l_.get('dateien'), 'verweigert': l_.get('verweigert'), 'grund': grund,
+                    'gelistet_um': l_.get('um'), 'abrufe': z_['abrufe']}
+        except Exception as e:   # noqa: BLE001 -- der Zustand faellt nie an der Stuetze
+            return {'an': False, 'eintraege': 0, 'dateien': None, 'verweigert': None, 'grund': 'Stuetze: %s' % type(e).__name__, 'gelistet_um': None, 'abrufe': None}
 
     # -- Schutz (SCHREIBWEG_V1)
     def _basis_holen(self):
@@ -1862,12 +1950,43 @@ class Motor:
                         d = dict(basis, **plan_lesen(motor.home, motor.uhr()))
                     elif u.path == '/api/v1/waechter':   # WAECHTER_KANAL_V1
                         d = dict(basis, **waechter_lesen(motor.home, motor.uhr()))
+                    elif u.path == '/api/v1/stuetze':   # STUETZE_V1
+                        code, s_, _i = motor.stuetze_sicher()
+                        if code != 200:
+                            return self._antwort(code, dict(basis, fehler=s_['fehler']), kopf_nur)
+                        d = dict(basis, fassung=s_['fassung'], stand=basis['um'], dateien=s_['dateien'], verweigert=s_['verweigert'])
+                    elif u.path == '/api/v1/stuetze/datei':   # STUETZE_V1
+                        return self._stuetze_datei(u, basis, kopf_nur)
                     else:
                         return self._antwort(404, dict(basis, fehler='unbekannt: %s' % u.path), kopf_nur)
                 except Exception as e:
                     motor.fehl('HTTP %s: %s' % (u.path, e))
                     return self._antwort(500, dict(basis, fehler=str(e)[:200]), kopf_nur)
                 return self._antwort(200, d, kopf_nur)
+
+            def _stuetze_datei(self, u, basis, kopf_nur):   # STUETZE_V1: nur ein Pfad, den /api/v1/stuetze in diesem Augenblick listet
+                q = parse_qs(u.query, keep_blank_values=True)
+                pf = q.get('pfad') or []
+                if len(pf) != 1 or set(q) != {'pfad'} or not pf[0]:
+                    return self._antwort(400, dict(basis, fehler='genau ein pfad'), kopf_nur)
+                code, s_, inhalt = motor.stuetze_sicher(nur=pf[0])
+                if code != 200:
+                    return self._antwort(code, dict(basis, fehler=s_['fehler']), kopf_nur)
+                if inhalt is None:
+                    with motor.lock:
+                        motor.stuetze_zaehl['abgelehnt'] += 1
+                    return self._antwort(404, dict(basis, fehler='nicht gelistet'), kopf_nur)
+                with motor.lock:
+                    motor.stuetze_zaehl['abrufe'] += 1
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/octet-stream')
+                self.send_header('Content-Length', str(len(inhalt)))
+                self.send_header('X-Stuetze-MD5', hashlib.md5(inhalt).hexdigest())   # aus dem gesendeten Inhalt (ein Log kann seit der Liste gewachsen sein)
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                if not kopf_nur:
+                    self.wfile.write(inhalt)
+                return None
 
             def do_GET(self):
                 self._get()
@@ -2056,6 +2175,277 @@ def waechter_lesen(home, jetzt):
     return aus
 
 
+# STUETZE_V1 (MOTOR_V9, 03.12.2026, Buendel e3512e): der lesende Stuetzen-Weg. Die Liste steht in der Standort-Datei ~/motor/stuetze.json
+#   (werkzeug/stuetze_bilden.py leitet sie aus dem Code ab; hier steht kein Dateiname eines Standorts). Der Motor bleibt allgemein: er loest nur
+#   pfad/glob auf und laesst durch, was die festen Verbote unten uebersteht -- fail closed.
+STUETZE_DATEI, STUETZE_FASSUNG = 'stuetze.json', 'STUETZE_V1'
+STUETZE_ARTEN = ('code', 'wert', 'saat', 'marke')
+STUETZE_DATEI_MAX = 5 * 1024 * 1024      # je ausgelieferter Datei
+STUETZE_SUMME_MAX = 40 * 1024 * 1024     # alle zusammen
+STUETZE_N_MAX = 400                      # Dateien in der Liste
+STUETZE_LISTE_MAX = 256 * 1024           # die Standort-Datei selbst
+STUETZE_ZEILEN_MAX = 100000              # ende_zeilen
+STUETZE_LESE_MAX = 64 * 1024 * 1024      # eine Datei ohne ende_zeilen wird nur bis hier gelesen (darueber ist sie ohnehin zu gross)
+STUETZE_SCHLUESSEL = ('pfad', 'glob', 'art', 'ende_zeilen', 'letzte')
+# feste Verbote (Gross/klein egal), am genannten UND am aufgeloesten Pfad: Geheim-Namen; Marker der Stellwege (als Anfang JEDES Glieds:
+# SCHARF_OK.txt, Ordner Z4_OK/ ...); die Dateien des Schreibwegs und des Motors selbst; die Namensmuster, mit denen ein/ein.py (SPIEGEL_NEIN)
+# Dateien vom Spiegel ausschliesst -- ausser der Endung .csv (Logs der Manager sind Eingaenge des Plans); Punkt-Dateien/-Ordner eigens.
+STUETZE_NAME_NEIN = re.compile(r'token|secret|passw|cred|schluessel|key', re.I)
+STUETZE_MARKER_NEIN = ('SCHARF_OK', 'Z4_OK')
+STUETZE_FEST_NEIN = ('motor/not_aus.json', 'motor/scharf.json', 'motor/staende.json', 'motor/motor.json', 'motor/stuetze.json')
+STUETZE_SPIEGEL_NEIN = re.compile(r'(^|/)(\.[^/]*|wp|archiv|influx\w*|haos_out|__pycache__|node_modules)(/|$)|\.(log|gz|tgz|pkl|sqlite|db|bak\w*)$'
+                                  r'|\.bak_|\.vor_|token|secret|passw|cred', re.I)
+# der Inhalt: dasselbe Muster wie GEHEIM in ein/ein.py (ein Treffer bleibt draussen, gezaehlt als verweigert)
+STUETZE_GEHEIM = re.compile(r'eyJ[\w-]{10,}\.|Bearer\s+[\w.-]{10,}|(TOKEN|PASS(WORD)?|SECRET|API_?KEY)\s*[:=]\s*["\']?[\w./+=-]{6,}'
+                            r'|-----BEGIN [A-Z ]*PRIVATE KEY', re.I)
+STUETZE_CACHE_S = 5   # so lange gilt eine Auflistung fuer Datei-Abrufe (dieselbe Standort-Datei); Inhalt und Verbote prueft jeder Abruf neu
+# Datenschutz (Zweitpruefer e3512e): Gruende und Fehlertexte der Stuetze tragen nie einen Pfad oder Dateinamen -- nur Klasse, Zahl, Nummer des Eintrags.
+
+
+class StuetzeFehler(Exception):
+    """die Standort-Datei ist kaputt oder eine Grenze reisst -> 503 mit Grund (ohne Pfad; nie still gekuerzt)"""
+
+
+def stuetze_pfad_ok(rel):
+    """-> None (erlaubt) oder Grund. Nur die Form und die Namen, kein Dateisystem."""
+    if not isinstance(rel, str) or not rel or len(rel) > 400:
+        return 'Pfad leer oder zu lang'
+    if rel.startswith('/') or '\\' in rel or '\x00' in rel or '//' in rel or rel.endswith('/'):
+        return 'Pfad nicht relativ oder nicht in Form'
+    teile = rel.split('/')
+    if any(t in ('', '.', '..') for t in teile):
+        return 'Pfad mit . oder ..'
+    if any(t.startswith('.') for t in teile):
+        return 'Punkt-Datei oder Punkt-Ordner'
+    if STUETZE_NAME_NEIN.search(rel) or STUETZE_SPIEGEL_NEIN.search(rel):
+        return 'verbotener Name'
+    if any(t.upper().startswith(STUETZE_MARKER_NEIN) for t in teile):
+        return 'Marker eines Stellwegs'
+    if rel in STUETZE_FEST_NEIN:
+        return 'Datei des Schreibwegs oder des Motors'
+    return None
+
+
+def stuetze_glob_ok(muster):
+    """-> None oder Grund: ein Glob ist wie ein Pfad, dazu kein '**'."""
+    g = stuetze_pfad_ok(muster)
+    if g:
+        return g
+    if '**' in muster:
+        return 'Glob mit **'
+    return None
+
+
+def _stuetze_roh(home):
+    """-> Bytes der Standort-Datei oder None (fehlt). Wirft StuetzeFehler (ohne Pfad)."""
+    p = os.path.join(home, 'motor', STUETZE_DATEI)
+    try:
+        st = os.lstat(p)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        raise StuetzeFehler('Standort-Datei unlesbar')
+    if not stat.S_ISREG(st.st_mode):
+        raise StuetzeFehler('Standort-Datei ist keine regulaere Datei')
+    if st.st_size > STUETZE_LISTE_MAX:
+        raise StuetzeFehler('Standort-Datei groesser als %d Byte' % STUETZE_LISTE_MAX)
+    try:
+        with open(p, 'rb') as f:
+            return f.read(STUETZE_LISTE_MAX + 1)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        raise StuetzeFehler('Standort-Datei unlesbar')
+
+
+def stuetze_liste_lesen(home, roh=None):
+    """-> None (keine Datei: der Weg ist aus) oder die Liste der Eintraege. Wirft StuetzeFehler mit Grund (kaputt, fremd, kein Objekt)."""
+    roh = _stuetze_roh(home) if roh is None else roh
+    if roh is None:
+        return None
+    try:
+        d = json.loads(roh.decode('utf-8'))
+    except (ValueError, RecursionError, MemoryError):   # auch 100000-fach geschachtelt: unlesbar, nie HTTP 500
+        raise StuetzeFehler('Standort-Datei unlesbar')
+    return stuetze_liste_pruefen(d)
+
+
+def stuetze_liste_pruefen(d):
+    """der Inhalt der Standort-Datei -> die Liste der Eintraege; wirft StuetzeFehler mit Grund. Auch fuer werkzeug/stuetze_bilden.py (zeigen)."""
+    if not isinstance(d, dict):
+        raise StuetzeFehler('Standort-Datei ist kein Objekt')
+    if d.get('fassung') != STUETZE_FASSUNG:
+        raise StuetzeFehler('Standort-Datei in fremder Fassung')
+    E = d.get('eintraege')
+    if not isinstance(E, list) or len(E) > STUETZE_N_MAX:
+        raise StuetzeFehler('Standort-Datei ohne Liste eintraege (oder mehr als %d)' % STUETZE_N_MAX)
+    for i, e in enumerate(E):
+        if not isinstance(e, dict) or set(e) - set(STUETZE_SCHLUESSEL):
+            raise StuetzeFehler('Eintrag %d kein Objekt oder mit unbekanntem Schluessel' % (i + 1))
+        if ('pfad' in e) == ('glob' in e) or not isinstance(e.get('pfad', e.get('glob')), str):
+            raise StuetzeFehler('Eintrag %d braucht genau eins von pfad/glob' % (i + 1))
+        if e.get('art') not in STUETZE_ARTEN:
+            raise StuetzeFehler('Eintrag %d: Art unbekannt' % (i + 1))
+        n = e.get('ende_zeilen')
+        if n is not None and (type(n) is not int or not 0 <= n <= STUETZE_ZEILEN_MAX or e['art'] == 'marke'):
+            raise StuetzeFehler('Eintrag %d: ende_zeilen keine Zahl 0..%d (oder an einer Marke)' % (i + 1, STUETZE_ZEILEN_MAX))
+        n = e.get('letzte')
+        if n is not None and (type(n) is not int or not 1 <= n <= STUETZE_N_MAX or 'glob' not in e):
+            raise StuetzeFehler('Eintrag %d: letzte keine Zahl 1..%d (oder ohne glob)' % (i + 1, STUETZE_N_MAX))
+    return E
+
+
+def _stuetze_ende(fd, groesse, n):
+    """Kopfzeile + die letzten n Zeilen (Bytes). Liest vom Ende her in Bloecken; eine Datei mit hoechstens n+1 Zeilen kommt ganz."""
+    os.lseek(fd, 0, 0)
+    kopf = b''
+    while len(kopf) < 65536:
+        b = os.read(fd, 1)
+        if not b:
+            break
+        kopf += b
+        if b == b'\n':
+            break
+    if not kopf.endswith(b'\n'):
+        return kopf   # eine Zeile ohne Ende (oder Kopf ueber 64 KiB): nur sie
+    pos, buf = groesse, b''
+    while pos > len(kopf) and buf.count(b'\n') <= n:
+        lese = min(65536, pos - len(kopf))
+        pos -= lese
+        os.lseek(fd, pos, 0)
+        buf = os.read(fd, lese) + buf
+        if len(buf) > STUETZE_DATEI_MAX + 65536 and buf.count(b'\n') <= n:
+            raise StuetzeFehler('ende_zeilen: die letzten Zeilen sind groesser als %d MB' % (STUETZE_DATEI_MAX // 1048576))
+    z = buf.splitlines(True)
+    if pos > len(kopf) and z:
+        z = z[1:]   # die erste ist angeschnitten
+    return kopf + b''.join(z[-n:] if n else [])
+
+
+def _stuetze_oeffnen(rh, rel):
+    """-> fd der Datei rh/rel. Rennfest (Zweitpruefer e3512e MUSS-1): Glied fuer Glied hinab mit O_NOFOLLOW|O_DIRECTORY ab dem Ordner rh
+    (ein Ordner-Glied, das inzwischen ein Symlink ist, scheitert), die Datei mit O_NOFOLLOW|O_NONBLOCK (eine FIFO blockiert nie); danach muss
+    /proc/self/fd/N genau rh/rel sein. Sonst OSError (-> verweigert)."""
+    teile = rel.split('/')
+    d = os.open(rh, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for t in teile[:-1]:
+            n = os.open(t, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=d)
+            os.close(d)
+            d = n
+        fd = os.open(teile[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=d)
+    finally:
+        os.close(d)
+    try:
+        echt = os.readlink('/proc/self/fd/%d' % fd)
+    except OSError:
+        echt = None
+    if echt != rh + '/' + rel:
+        os.close(fd)
+        raise OSError('Pfad beim Oeffnen gewechselt')
+    return fd
+
+
+def _stuetze_inhalt(rh, rel, eintrag):
+    """-> (Bytes, mtime) der regulaeren Datei rh/rel (rennfest geoeffnet, fstat); Marke: leer. Wirft OSError/StuetzeFehler."""
+    fd = _stuetze_oeffnen(rh, rel)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise OSError('keine regulaere Datei')
+        if eintrag['art'] == 'marke':
+            return b'', int(st.st_mtime)
+        if eintrag.get('ende_zeilen') is not None:
+            return _stuetze_ende(fd, st.st_size, eintrag['ende_zeilen']), int(st.st_mtime)
+        if st.st_size > STUETZE_DATEI_MAX:
+            raise StuetzeFehler('Datei groesser als %d MB' % (STUETZE_DATEI_MAX // 1048576))
+        teile, n = [], 0
+        while n <= min(st.st_size + 65536, STUETZE_LESE_MAX):
+            b = os.read(fd, 1048576)
+            if not b:
+                break
+            teile.append(b)
+            n += len(b)
+        return b''.join(teile), int(st.st_mtime)
+    finally:
+        os.close(fd)
+
+
+def stuetze_eine(rh, rel, e, i):
+    """eine Datei rel (Eintrag e, Nummer i ab 1) -> (Bytes, mtime, rel_echt) oder None (verweigert); wirft StuetzeFehler (Grenze, ohne Pfad)."""
+    if stuetze_pfad_ok(rel):
+        return None
+    voll = os.path.join(rh, rel)
+    try:
+        rp = os.path.realpath(voll)
+    except (OSError, ValueError, RuntimeError):
+        return None   # im Rennen: verweigert, nie HTTP 500
+    rel2 = os.path.relpath(rp, rh).replace(os.sep, '/') if rp.startswith(rh + os.sep) else None
+    if rel2 is None or stuetze_pfad_ok(rel2):
+        return None   # Symlink aus HOME hinaus oder auf einen verbotenen Namen
+    try:
+        b, mt = _stuetze_inhalt(rh, rel2, e)
+    except (OSError, ValueError):
+        return None   # keine regulaere Datei, nicht lesbar, Glied getauscht
+    except StuetzeFehler as x:
+        raise StuetzeFehler('Eintrag %d: %s' % (i, x))
+    if e['art'] != 'marke' and STUETZE_GEHEIM.search(b.decode('utf-8', 'replace')):
+        return None   # Geheim-Inhalt: nicht ausgeliefert, nicht gelistet
+    if len(b) > STUETZE_DATEI_MAX:
+        raise StuetzeFehler('Eintrag %d: 1 Datei ueber der Groessengrenze %d MB' % (i, STUETZE_DATEI_MAX // 1048576))
+    return b, mt, rel2
+
+
+def stuetze_bilden(home, nur=None, eintraege=None, roh=None):
+    """STUETZE_V1 -> (code, d, inhalt). code 200 mit d = {fassung, dateien[{pfad, art, bytes, md5, mtime}], verweigert, eintraege, _wo},
+    404 (keine Standort-Datei), 503 (kaputt oder Grenze; d['fehler'] = Grund ohne Pfad). inhalt = Bytes der Datei nur (None, wenn nicht gelistet).
+    _wo = {pfad: Nummer des Eintrags} (intern, fuer Datei-Abrufe; nie in einer Antwort). md5/bytes = des ausgelieferten Inhalts in diesem
+    Augenblick. eintraege: statt der Standort-Datei diese Liste (werkzeug/stuetze_bilden.py zeigt damit, was der Motor liefern wuerde)."""
+    try:
+        E = stuetze_liste_lesen(home, roh) if eintraege is None else stuetze_liste_pruefen({'fassung': STUETZE_FASSUNG, 'eintraege': eintraege})
+    except StuetzeFehler as e:
+        return 503, {'fehler': 'Stuetze: %s' % e}, None
+    if E is None:
+        return 404, {'fehler': 'keine Stuetze'}, None
+    dateien, wo, verweigert, summe, inhalt = [], {}, 0, 0, None
+    try:
+        rh = os.path.realpath(home)
+        for i, e in enumerate(E, 1):
+            if 'glob' in e:
+                if stuetze_glob_ok(e['glob']):
+                    verweigert += 1
+                    continue
+                kand = sorted(os.path.relpath(p, rh).replace(os.sep, '/') for p in globmod.glob(os.path.join(rh, e['glob'])))
+                if e.get('letzte'):
+                    kand = kand[-e['letzte']:]
+            else:
+                kand = [e['pfad']]
+            for rel in kand:
+                if rel in wo:
+                    continue
+                if not stuetze_pfad_ok(rel) and not os.path.lexists(os.path.join(rh, rel)):
+                    continue   # gibt es gerade nicht: nicht gelistet (die App loescht ihre Kopie einer wert-/marke-Datei)
+                r = stuetze_eine(rh, rel, e, i)
+                if r is None:
+                    verweigert += 1
+                    continue
+                b = r[0]
+                wo[rel] = i
+                summe += len(b)
+                if len(dateien) >= STUETZE_N_MAX:
+                    raise StuetzeFehler('mehr als %d Dateien' % STUETZE_N_MAX)
+                if summe > STUETZE_SUMME_MAX:
+                    raise StuetzeFehler('zusammen mehr als %d MB' % (STUETZE_SUMME_MAX // 1048576))
+                dateien.append({'pfad': rel, 'art': e['art'], 'bytes': len(b), 'md5': hashlib.md5(b).hexdigest(), 'mtime': r[1]})
+                if nur is not None and rel == nur:
+                    inhalt = b
+    except StuetzeFehler as x:
+        return 503, {'fehler': 'Stuetze: %s' % x}, None
+    except (OSError, ValueError, RuntimeError, RecursionError) as x:   # nie HTTP 500, nie ein Pfad im Grund
+        return 503, {'fehler': 'Stuetze: Auflistung gescheitert (%s)' % type(x).__name__}, None
+    return 200, {'fassung': STUETZE_FASSUNG, 'dateien': dateien, 'verweigert': verweigert, 'eintraege': len(E), '_wo': wo, '_E': E}, inhalt
+
+
 def http_lies(url, zeit=5):
     with urllib.request.urlopen(url, timeout=zeit) as r:
         return r.status, json.loads(r.read().decode('utf-8'))
@@ -2148,6 +2538,47 @@ def nachlauf(home):
     ok = (ll.get('gleich') or 0) > 0
     print('NACHLAUF %s' % ('OK' if ok else 'FEHL: noch kein Urteil gleich'))
     return 0 if ok else 1
+
+
+def stuetze_pruefen(home, warte):
+    """STUETZE_V1: fragt den laufenden Motor (127.0.0.1) bis zu warte Sekunden, bis er DIESE Fassung meldet und /api/v1/stuetze 200 mit
+    Dateien und 0 verweigert liefert. Nur Zahlen. -> rc 0/1; letzte Zeile 'STUETZE OK ...' oder 'STUETZE FEHL ...'."""
+    base = 'http://127.0.0.1:%d/api/v1/' % int(Motor(home).cfg.get('port', PORT_VORGABE))
+    ende = time.time() + warte
+    i, letzt = 0, '-'
+    while True:
+        i += 1
+        try:
+            _c, g = http_lies(base + 'gesund')
+            if g.get('version') != VERSION:
+                letzt = 'Motor meldet %s, erwartet %s' % (g.get('version'), VERSION)
+            else:
+                try:
+                    c, d = http_lies(base + 'stuetze', zeit=30)
+                except urllib.error.HTTPError as e:
+                    c, d = e.code, {}
+                    try:
+                        d = json.loads(e.read().decode('utf-8'))
+                    except Exception:   # noqa: BLE001
+                        pass
+                if c != 200:
+                    letzt = 'GET /api/v1/stuetze HTTP %s (%s)' % (c, str(d.get('fehler'))[:120])
+                else:
+                    D = d.get('dateien') or []
+                    arten = {a: sum(1 for x in D if x.get('art') == a) for a in STUETZE_ARTEN}
+                    letzt = '%s . %d Dateien . %d Bytes . verweigert %s . %s' % (d.get('version'), len(D), sum(x.get('bytes', 0) for x in D),
+                                                                              d.get('verweigert'), ' '.join('%s %d' % (a, arten[a]) for a in STUETZE_ARTEN))
+                    if D and d.get('verweigert') == 0 and d.get('fassung') == STUETZE_FASSUNG:
+                        print('--- Versuch %d: %s' % (i, letzt))
+                        print('STUETZE OK %s' % letzt)
+                        return 0
+        except Exception as e:   # noqa: BLE001
+            letzt = '%s: %s' % (type(e).__name__, str(e)[:120])
+        print('--- Versuch %d: %s' % (i, letzt))
+        if time.time() >= ende:
+            print('STUETZE FEHL %s' % letzt)
+            return 1
+        time.sleep(3)
 
 
 def mitschnitt_pruefen(home, warte):
@@ -2778,6 +3209,7 @@ def selbsttest():
         selbsttest_schreibweg(ck, tmp)   # SCHREIBWEG_V1
         selbsttest_staende(ck, tmp)   # SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1
         selbsttest_gen24_felder(ck, tmp)   # GEN24_FELDER_V1
+        selbsttest_stuetze(ck, tmp)   # STUETZE_V1
     except Exception:
         ck(False, 'Ausnahme im Selbsttest: %s' % traceback.format_exc(limit=4).strip().replace(chr(10), ' | ')[-600:])
     finally:
@@ -3086,6 +3518,302 @@ def selbsttest_wechsel(ck, tmp, d, P):
     m4.runde()
     z4 = m4.zustand()
     ck(z4['status'] == 'WARNUNG' and 'gescheitert' in z4['grund'] and z4['fuehrt']['gescheitert_heute'] == 2, 'Start scheitert -> WARNUNG (%s)' % z4['grund'])
+
+
+def _st_roh(url, methode='GET', daten=None):   # STUETZE_V1: -> (code, Kopf-dict, Bytes); ein HTTP-Fehler ist eine Antwort
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, data=daten, method=methode), timeout=30) as r:
+            return r.status, dict(r.headers), r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, dict(e.headers), e.read()
+
+
+def selbsttest_stuetze(ck, tmp):
+    """STUETZE_V1 (MOTOR_V9): der lesende Stuetzen-Weg an einem Wegwerf-HOME -- ohne Datei 404, Verzeichnis = Abruf = Datei, jede Verbotsklasse
+    einzeln, Grenzen, ende_zeilen, letzte, kaputte Standort-Datei 503, Zustand, kein Schreibpfad"""
+    from urllib.parse import quote
+    hs = os.path.join(tmp, 'hs_stuetze')
+    draussen = os.path.join(tmp, 'draussen_stuetze')
+    os.makedirs(os.path.join(hs, 'motor'))
+    os.makedirs(draussen)
+    m = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+              basis=(_AnlageAttrappe(os.path.join(hs, 'anlage')), _TreiberAttrappe))
+    base = 'http://127.0.0.1:%d/api/v1/' % m.http_start()
+    SJ = os.path.join(hs, 'motor', STUETZE_DATEI)
+
+    def schreibe(rel, b):
+        p_ = os.path.join(hs, rel)
+        os.makedirs(os.path.dirname(p_), exist_ok=True)
+        with open(p_, 'wb') as f_:
+            f_.write(b)
+        return b
+
+    def liste(E, fassung=STUETZE_FASSUNG):
+        with open(SJ, 'w') as f_:
+            json.dump({'fassung': fassung, 'eintraege': E}, f_)
+
+    def verz():
+        c_, h_, b_ = _st_roh(base + 'stuetze')
+        return c_, json.loads(b_.decode('utf-8'))
+
+    def hole(rel):
+        return _st_roh(base + 'stuetze/datei?pfad=' + quote(rel, safe=''))
+
+    try:
+        # ohne Standort-Datei: der Weg ist aus
+        c, d = verz()
+        ck(c == 404 and d['fehler'] == 'keine Stuetze' and d['schnittstelle'] == 1, 'Stuetze ohne ~/motor/stuetze.json -> 404 keine Stuetze')
+        schreibe('a.py', b'print(1)\n')
+        ck(hole('a.py')[0] == 404, 'Stuetze ohne Standort-Datei: Abruf -> 404')
+        zs = m.zustand()['stuetze']
+        ck(zs['an'] is False and zs['eintraege'] == 0 and 'keine Standort-Datei' in zs['grund'], 'Zustand stuetze ohne Datei: an false, Grund')
+        # Verzeichnis und Abruf
+        T = {'a.py': schreibe('a.py', b'# code a\nprint(1)\n'), 'teile/v9/x1.py': schreibe('teile/v9/x1.py', b'X = 1\n'),
+             'teile/v9/x2.py': schreibe('teile/v9/x2.py', b'X = 2\n')}
+        schreibe('teile/v9/notiz.md', b'kein code\n')
+        log = b'ts,wert\n' + b''.join(b'2026-12-03T10:%02d:00,%d\n' % (i, i) for i in range(10))
+        schreibe('mgr/log.csv', log)
+        for i in range(5):
+            schreibe('v/plan_2026120%d_1006.json' % (i + 1), json.dumps({'i': i}).encode())
+        schreibe('mgr/LEISTUNG_OK', b'')
+        E0 = [{'pfad': 'a.py', 'art': 'code'}, {'glob': 'teile/v9/*.py', 'art': 'code'}, {'pfad': 'mgr/log.csv', 'art': 'wert', 'ende_zeilen': 3},
+              {'glob': 'v/plan_*.json', 'art': 'saat', 'letzte': 2}, {'pfad': 'mgr/LEISTUNG_OK', 'art': 'marke'}, {'pfad': 'gibt_es_nicht.json', 'art': 'wert'}]
+        liste(E0)
+        c, d = verz()
+        soll_log = b'ts,wert\n' + b''.join(b'2026-12-03T10:%02d:00,%d\n' % (i, i) for i in (7, 8, 9))
+        soll = dict(T, **{'mgr/log.csv': soll_log, 'v/plan_20261204_1006.json': json.dumps({'i': 3}).encode(),
+                          'v/plan_20261205_1006.json': json.dumps({'i': 4}).encode(), 'mgr/LEISTUNG_OK': b''})
+        P = {x['pfad']: x for x in d.get('dateien', [])}
+        ck(c == 200 and d['fassung'] == STUETZE_FASSUNG and d['verweigert'] == 0 and d['schnittstelle'] == 1 and set(P) == set(soll)
+           and dt.datetime.fromisoformat(d['stand']).tzinfo is not None, 'Stuetze: Verzeichnis listet genau die Dateien der Liste (%s)' % sorted(P))
+        ck(all(P[k]['bytes'] == len(v) and P[k]['md5'] == hashlib.md5(v).hexdigest() for k, v in soll.items()), 'Stuetze: bytes/md5 im Verzeichnis = Inhalt')
+        ab = {k: hole(k) for k in soll}
+        ck(all(r[0] == 200 and r[2] == soll[k] and r[1].get('X-Stuetze-MD5') == P[k]['md5'] and r[1].get('Content-Type') == 'application/octet-stream'
+               for k, r in ab.items()), 'Stuetze: Abruf = Datei byte-genau, X-Stuetze-MD5 = Verzeichnis, octet-stream')
+        ck(ab['mgr/log.csv'][2] == soll_log, 'Stuetze: ende_zeilen 3 -> Kopfzeile + die letzten 3 Zeilen')
+        ck('v/plan_20261203_1006.json' not in P and 'v/plan_20261205_1006.json' in P, 'Stuetze: letzte 2 -> die 2 nach Namen letzten')
+        ck(P['mgr/LEISTUNG_OK']['bytes'] == 0 and P['mgr/LEISTUNG_OK']['art'] == 'marke', 'Stuetze: Marke -> nur die Existenz (0 Byte)')
+        ck('gibt_es_nicht.json' not in P and 'teile/v9/notiz.md' not in P, 'Stuetze: fehlende Datei nicht gelistet, Glob nimmt nur sein Muster')
+        ck(all(isinstance(P[k]['mtime'], int) for k in P), 'Stuetze: mtime je Datei (ganze Sekunden)')
+        ck(hole('teile/v9/notiz.md')[0] == 404 and hole('v/plan_20261201_1006.json')[0] == 404, 'Stuetze: nicht gelistet (da, aber nicht in der Liste / hinter letzte) -> 404')
+        ck(_st_roh(base + 'stuetze/datei')[0] == 400 and _st_roh(base + 'stuetze/datei?pfad=a.py&pfad=a.py')[0] == 400, 'Stuetze: Abruf ohne/mit doppeltem pfad -> 400')
+        c, h, b = _st_roh(base + 'stuetze/datei?pfad=a.py', 'HEAD')
+        ck(c == 200 and b == b'' and h.get('Content-Length') == str(len(T['a.py'])), 'Stuetze: HEAD -> nur Kopf')
+        zs = m.zustand()['stuetze']
+        ck(zs['an'] is True and zs['eintraege'] == 6 and zs['dateien'] == len(soll) and zs['verweigert'] == 0 and zs['grund'] is None and zs['abrufe'] >= len(soll),
+           'Zustand stuetze: an, eintraege 6, dateien %s, verweigert 0' % zs['dateien'])
+        # waechst das Log zwischen Verzeichnis und Abruf: Kopf aus dem gesendeten Inhalt
+        with open(os.path.join(hs, 'mgr/log.csv'), 'ab') as f_:
+            f_.write(b'2026-12-03T10:10:00,10\n')
+        c, h, b = hole('mgr/log.csv')
+        ck(c == 200 and h.get('X-Stuetze-MD5') == hashlib.md5(b).hexdigest() != P['mgr/log.csv']['md5'] and b.endswith(b',10\n'),
+           'Stuetze: Log gewachsen -> X-Stuetze-MD5 aus dem gesendeten Inhalt (die App sieht md5 anders)')
+        # jede Verbotsklasse einzeln: nicht gelistet, Abruf 404, verweigert +1
+        schreibe('geheim_inhalt.json', ('{"x": "TOK' + 'EN = abcdefgh12"}').encode())
+        with open(os.path.join(draussen, 'f.py'), 'w') as f_:
+            f_.write('X = 1\n')
+        os.symlink(os.path.join(draussen, 'f.py'), os.path.join(hs, 'raus.py'))
+        schreibe('.ssh/id', b'x\n')
+        os.symlink(os.path.join(hs, '.ssh', 'id'), os.path.join(hs, 'zu_punkt.py'))
+        os.makedirs(os.path.join(hs, 'ordner.json'))
+        os.mkfifo(os.path.join(hs, 'fifo.json'))
+        for n_ in ('.wp_env', 'mein_token.json', 'schluessel.txt', 'api_key.json', 'pass' + 'wort.json', 'cred.json', 'b/SCHARF_OK', 'b/Z4_OK', 'x.log',
+                   'wp/x.py', '__pycache__/x.py', 'archiv/a.json', 'influxdb/a.json', 'a.json.bak', 'a.bak_1'):
+            schreibe(n_, b'1\n')
+        FAELLE = (('Symlink aus HOME hinaus', {'pfad': 'raus.py', 'art': 'code'}, 'raus.py'),
+                  ('Symlink auf eine Punkt-Datei in HOME', {'pfad': 'zu_punkt.py', 'art': 'code'}, 'zu_punkt.py'),
+                  ('.. im Pfad', {'pfad': 'teile/../a.py', 'art': 'code'}, 'teile/../a.py'),
+                  ('absoluter Pfad', {'pfad': os.path.join(hs, 'a.py'), 'art': 'code'}, os.path.join(hs, 'a.py')),
+                  ('Punkt-Datei .wp_env', {'pfad': '.wp_env', 'art': 'wert'}, '.wp_env'),
+                  ('Punkt-Ordner', {'pfad': '.ssh/id', 'art': 'wert'}, '.ssh/id'),
+                  ('Geheim-Name token', {'pfad': 'mein_token.json', 'art': 'wert'}, 'mein_token.json'),
+                  ('Geheim-Name schluessel', {'pfad': 'schluessel.txt', 'art': 'wert'}, 'schluessel.txt'),
+                  ('Geheim-Name key', {'pfad': 'api_key.json', 'art': 'wert'}, 'api_key.json'),
+                  ('Geheim-Name passw', {'pfad': 'pass' + 'wort.json', 'art': 'wert'}, 'pass' + 'wort.json'),
+                  ('Geheim-Name cred', {'pfad': 'cred.json', 'art': 'wert'}, 'cred.json'),
+                  ('Geheim-Inhalt', {'pfad': 'geheim_inhalt.json', 'art': 'wert'}, 'geheim_inhalt.json'),
+                  ('Marker SCHARF_OK', {'pfad': 'b/SCHARF_OK', 'art': 'marke'}, 'b/SCHARF_OK'),
+                  ('Marker Z4_OK', {'pfad': 'b/Z4_OK', 'art': 'marke'}, 'b/Z4_OK'),
+                  ('Spiegel-Muster .log', {'pfad': 'x.log', 'art': 'wert'}, 'x.log'),
+                  ('Spiegel-Muster wp/', {'pfad': 'wp/x.py', 'art': 'code'}, 'wp/x.py'),
+                  ('Spiegel-Muster __pycache__', {'pfad': '__pycache__/x.py', 'art': 'code'}, '__pycache__/x.py'),
+                  ('Spiegel-Muster archiv/', {'pfad': 'archiv/a.json', 'art': 'wert'}, 'archiv/a.json'),
+                  ('Spiegel-Muster influx', {'pfad': 'influxdb/a.json', 'art': 'wert'}, 'influxdb/a.json'),
+                  ('Spiegel-Muster .bak', {'pfad': 'a.json.bak', 'art': 'wert'}, 'a.json.bak'),
+                  ('Spiegel-Muster .bak_', {'pfad': 'a.bak_1', 'art': 'wert'}, 'a.bak_1'),
+                  ('Ordner statt Datei', {'pfad': 'ordner.json', 'art': 'wert'}, 'ordner.json'),
+                  ('FIFO statt Datei (blockiert nie)', {'pfad': 'fifo.json', 'art': 'wert'}, 'fifo.json'),
+                  ('Glob mit ..', {'glob': 'teile/../*.py', 'art': 'code'}, 'a.py'),
+                  ('Glob mit **', {'glob': '**/*.py', 'art': 'code'}, 'teile/v9/x1.py'))
+        for name, e_, rel in FAELLE:
+            liste([{'pfad': 'mgr/log.csv', 'art': 'wert'}, e_])
+            c, d = verz()
+            ck(c == 200 and [x['pfad'] for x in d['dateien']] == ['mgr/log.csv'] and d['verweigert'] == 1 and hole(rel)[0] == 404,
+               'Stuetze verboten: %s -> nicht gelistet, verweigert 1, Abruf 404' % name)
+        liste([{'pfad': 'mgr/log.csv', 'art': 'wert'}, {'glob': 'teile/v9/*.py', 'art': 'code'}])
+        ck(hole('a.py')[0] == 404, 'Stuetze: eine Datei, die es gibt, aber nicht gelistet ist -> 404')
+        # Grenzen: darueber 503 mit Grund, nie still gekuerzt
+        schreibe('gross.json', b'x' * (STUETZE_DATEI_MAX + 1))
+        liste([{'pfad': 'a.py', 'art': 'code'}, {'pfad': 'gross.json', 'art': 'wert'}])
+        c, d = verz()
+        ck(c == 503 and d['fehler'] == 'Stuetze: Eintrag 2: Datei groesser als 5 MB' and hole('a.py')[0] == 503,
+           'Stuetze: Datei ueber 5 MB -> 503 mit Grund "Eintrag 2" ohne Namen (auch der Abruf)')
+        gl = b'ts,w\n' + b'2026-12-03T10:00:00,1\n' * 300000
+        schreibe('gross_log.csv', gl)
+        liste([{'pfad': 'gross_log.csv', 'art': 'wert', 'ende_zeilen': 50}])
+        c, d = verz()
+        ck(c == 200 and len(gl) > STUETZE_DATEI_MAX and d['dateien'][0]['bytes'] == len(b'ts,w\n') + 50 * len(b'2026-12-03T10:00:00,1\n'),
+           'Stuetze: grosses Log mit ende_zeilen 50 -> Kopf + 50 Zeilen')
+        for i in range(9):
+            schreibe('summe/s%d.json' % i, b'y' * (STUETZE_DATEI_MAX - 1000))
+        liste([{'glob': 'summe/*.json', 'art': 'wert'}])
+        c, d = verz()
+        ck(c == 503 and 'zusammen mehr als' in d['fehler'], 'Stuetze: Summe ueber 40 MB -> 503')
+        shutil.rmtree(os.path.join(hs, 'summe'))
+        for i in range(STUETZE_N_MAX + 1):
+            schreibe('viele/v%03d.json' % i, b'1')
+        liste([{'glob': 'viele/*.json', 'art': 'saat'}])
+        c, d = verz()
+        ck(c == 503 and 'mehr als %d Dateien' % STUETZE_N_MAX in d['fehler'], 'Stuetze: mehr als 400 Dateien -> 503')
+        liste([{'glob': 'viele/*.json', 'art': 'saat', 'letzte': STUETZE_N_MAX}])
+        c, d = verz()
+        ck(c == 200 and len(d['dateien']) == STUETZE_N_MAX, 'Stuetze: genau 400 Dateien (letzte 400) -> 200')
+        # kaputte Standort-Datei -> 503 mit Grund, im Zustand sichtbar
+        for name, text in (('kaputt', '{kaputt'), ('fremde Fassung', json.dumps({'fassung': 'STUETZE_V0', 'eintraege': []})), ('kein Objekt', '[]'),
+                           ('ohne eintraege', json.dumps({'fassung': STUETZE_FASSUNG})),
+                           ('unbekannte Art', json.dumps({'fassung': STUETZE_FASSUNG, 'eintraege': [{'pfad': 'a.py', 'art': 'alles'}]})),
+                           ('unbekannter Schluessel', json.dumps({'fassung': STUETZE_FASSUNG, 'eintraege': [{'pfad': 'a.py', 'art': 'code', 'x': 1}]})),
+                           ('pfad und glob', json.dumps({'fassung': STUETZE_FASSUNG, 'eintraege': [{'pfad': 'a.py', 'glob': '*.py', 'art': 'code'}]})),
+                           ('ende_zeilen keine Zahl', json.dumps({'fassung': STUETZE_FASSUNG, 'eintraege': [{'pfad': 'a.py', 'art': 'code', 'ende_zeilen': '5'}]})),
+                           ('letzte ohne glob', json.dumps({'fassung': STUETZE_FASSUNG, 'eintraege': [{'pfad': 'a.py', 'art': 'code', 'letzte': 2}]}))):
+            with open(SJ, 'w') as f_:
+                f_.write(text)
+            c, d = verz()
+            zs = m.zustand()['stuetze']
+            ck(c == 503 and d['fehler'].startswith('Stuetze: ') and hole('a.py')[0] == 503 and zs['an'] is False and zs['grund'] == d['fehler'],
+               'Standort-Datei %s -> 503 mit Grund, Zustand an false mit demselben Grund' % name)
+        ck(any('Stuetze: ' in str(f_.get('text')) for f_ in m.fehler), 'Stuetze: ein 503-Grund steht in fehler')
+        os.unlink(SJ)
+        ck(verz()[0] == 404 and m.zustand()['stuetze']['an'] is False, 'Standort-Datei geloescht -> wieder 404 (Rueckweg: der Weg ist aus)')
+        # kein Schreibpfad: POST 404 (nicht in POST_PFADE), PUT/DELETE 405
+        liste(E0)
+        ck(_st_roh(base + 'stuetze', 'POST', b'{}')[0] == 404 and _st_roh(base + 'stuetze/datei?pfad=a.py', 'POST', b'{}')[0] == 404,
+           'POST /stuetze und /stuetze/datei -> 404 (es bleibt bei drei Schreibpfaden)')
+        ck(_st_roh(base + 'stuetze', 'PUT', b'{}')[0] == 405 and _st_roh(base + 'stuetze/datei?pfad=a.py', 'DELETE')[0] == 405, 'PUT/DELETE /stuetze -> 405')
+        ck(POST_PFADE == ('/api/v1/not_aus', '/api/v1/not_aus_aufheben', '/api/v1/scharf'), 'POST_PFADE unveraendert: genau drei')
+        # der Zustand liest keine gelistete Datei (nur die Standort-Datei): ein entfernter Inhalt aendert ihn nicht
+        n0 = m.zustand()['stuetze']['dateien']
+        os.unlink(os.path.join(hs, 'a.py'))
+        ck(m.zustand()['stuetze']['dateien'] == n0, 'Zustand stuetze: Zahlen der letzten Auflistung (liest keine Dateien)')
+        selbsttest_stuetze_2(ck, tmp, m, hs, draussen, base, schreibe, liste, verz, hole)
+    finally:
+        if m.server:
+            m.server.shutdown()
+
+
+def selbsttest_stuetze_2(ck, tmp, m, hs, draussen, base, schreibe, liste, verz, hole):
+    """STUETZE_V1 Nachbau (Zweitpruefer e3512e): Ordner-Tausch-Rennen, feste Verbote, keine 500, kein Pfad in Gruenden und Fehlertexten"""
+    rh = os.path.realpath(hs)
+    # deterministisch: ein Ordner-Glied ist beim Oeffnen ein Symlink (nach draussen bzw. in HOME) -> verweigert
+    os.makedirs(os.path.join(draussen, 'dd'))
+    with open(os.path.join(draussen, 'dd', 'f.py'), 'w') as f_:
+        f_.write('FREMD = 1\n')
+    os.symlink(os.path.join(draussen, 'dd'), os.path.join(hs, 'glied_raus'))
+    os.symlink(os.path.join(hs, 'teile'), os.path.join(hs, 'glied_innen'))
+    for rel_, name_ in (('glied_raus/f.py', 'nach draussen'), ('glied_innen/v9/x1.py', 'in HOME')):
+        try:
+            _stuetze_inhalt(rh, rel_, {'art': 'code'})
+            ck(False, 'Stuetze rennfest: Ordner-Glied als Symlink (%s) beim Oeffnen -> verweigert' % name_)
+        except OSError:
+            ck(True, 'Stuetze rennfest: Ordner-Glied als Symlink (%s) beim Oeffnen -> verweigert' % name_)
+    # Rennen: ein Faden tauscht 2 s lang einen echten Ordner gegen einen Symlink nach draussen; Verzeichnis und Abrufe holen nie Fremdes
+    os.makedirs(os.path.join(draussen, 'r'))
+    with open(os.path.join(draussen, 'r', 'x.json'), 'w') as f_:
+        f_.write('{"fremd": 1}')
+    ro = os.path.join(hs, 'renn')
+    os.makedirs(ro)
+    eigen = b'{"eigen": 1}'
+    with open(os.path.join(ro, 'x.json'), 'wb') as f_:
+        f_.write(eigen)
+    liste([{'pfad': 'renn/x.json', 'art': 'wert'}])
+    halt = threading.Event()
+
+    def tausch():
+        while not halt.is_set():
+            try:
+                os.rename(ro, ro + '_weg')
+                os.symlink(os.path.join(draussen, 'r'), ro)
+                time.sleep(0.0005)
+                os.unlink(ro)
+                os.rename(ro + '_weg', ro)
+            except OSError:
+                pass
+    th = threading.Thread(target=tausch, daemon=True)
+    th.start()
+    fremd_md5, fremd_ab, n_ab, n_v = 0, 0, 0, 0
+    md5_f = hashlib.md5(b'{"fremd": 1}').hexdigest()
+    ende = time.time() + 2.0
+    while time.time() < ende:
+        c_, d_, _i = stuetze_bilden(hs)
+        n_v += 1
+        fremd_md5 += sum(1 for x in (d_.get('dateien') or []) if x.get('md5') == md5_f)
+        r_ = stuetze_eine(rh, 'renn/x.json', {'art': 'wert'}, 1)
+        n_ab += 1
+        fremd_ab += 1 if (r_ and r_[0] != eigen) else 0
+    halt.set()
+    th.join(5)
+    if os.path.islink(ro):
+        os.unlink(ro)
+    if os.path.isdir(ro + '_weg'):
+        os.rename(ro + '_weg', ro)
+    ck(fremd_md5 == 0 and fremd_ab == 0 and n_v > 20, 'Stuetze Rennen 2 s (Ordner <-> Symlink nach draussen): %d Verzeichnisse, %d Abrufe, fremd 0/0 (%d/%d)'
+       % (n_v, n_ab, fremd_md5, fremd_ab))
+    # feste Verbote, auch wenn die Standort-Datei sie nennt
+    for n_ in ('b/SCHARF_OK.txt', 'SCHARF_OK_alt', 'Z4_OK/x.json', 'motor/not_aus.json', 'motor/scharf.json', 'motor/staende.json', 'motor/motor.json'):
+        schreibe(n_, b'1\n')
+    for n_ in ('b/SCHARF_OK.txt', 'SCHARF_OK_alt', 'Z4_OK/x.json', 'motor/not_aus.json', 'motor/scharf.json', 'motor/staende.json', 'motor/motor.json',
+               'motor/stuetze.json'):
+        liste([{'pfad': n_, 'art': 'wert'}])
+        c_, d_ = verz()
+        ck(c_ == 200 and d_['dateien'] == [] and d_['verweigert'] == 1, 'Stuetze festes Verbot: %s -> verweigert' % n_)
+    schreibe('motor/wp_anhalten.json', b'{}')
+    liste([{'pfad': 'motor/wp_anhalten.json', 'art': 'wert'}])
+    ck([x['pfad'] for x in verz()[1]['dateien']] == ['motor/wp_anhalten.json'], 'Stuetze: motor/wp_anhalten.json bleibt lieferbar (der Plan braucht sie)')
+    # nie HTTP 500: 100000-fach geschachteltes JSON, realpath wirft
+    with open(os.path.join(hs, 'motor', STUETZE_DATEI), 'w') as f_:
+        f_.write('[' * 100000 + ']' * 100000)
+    c_, d_ = verz()
+    ck(c_ == 503 and d_['fehler'] == 'Stuetze: Standort-Datei unlesbar' and hole('a.py')[0] == 503, 'Standort-Datei 100000-fach geschachtelt -> 503 unlesbar, kein 500')
+    liste([{'pfad': 'teile/v9/x1.py', 'art': 'code'}])
+    alt_rp = os.path.realpath
+
+    def wirft(p_, *a_, **k_):
+        if 'x1.py' in str(p_):
+            raise OSError('im Rennen')
+        return alt_rp(p_, *a_, **k_)
+    os.path.realpath = wirft
+    try:
+        c_, d_ = verz()
+        c2_ = hole('teile/v9/x1.py')[0]
+    finally:
+        os.path.realpath = alt_rp
+    ck(c_ == 200 and d_['verweigert'] == 1 and c2_ == 404, 'realpath wirft im Rennen -> verweigert, Abruf 404, kein 500')
+    # Datenschutz: ein auffaelliger Dateiname steht in keiner Antwort ausser dem Verzeichnis (und dem Abruf-Parameter)
+    nm = 'zzauffaellig_qwx'
+    schreibe(nm + '_gross.json', b'x' * (STUETZE_DATEI_MAX + 1))
+    schreibe(nm + '_geheim.json', ('{"a": "TOK' + 'EN = abcdefgh12"}').encode())
+    schreibe(nm + '.json', b'{}')
+    texte = []
+    for E_ in ([{'pfad': nm + '.json', 'art': 'wert'}, {'pfad': nm + '_gross.json', 'art': 'wert'}],
+               [{'pfad': nm + '.json', 'art': 'wert'}, {'pfad': nm + '_geheim.json', 'art': 'wert'}],
+               [{'pfad': nm + '.json', 'art': 'wert', 'ende_zeilen': 'x'}]):
+        liste(E_)
+        c_, d_ = verz()
+        texte.append(json.dumps({k: v for k, v in d_.items() if k != 'dateien'}))
+        texte.append(json.dumps(m.zustand()))
+        texte.append(json.dumps(_st_roh(base + 'stuetze/datei?pfad=' + nm + '_gross.json')[2].decode('utf-8', 'replace')))
+    ck(not any(nm in t_ for t_ in texte) and any('Eintrag 2' in t_ for t_ in texte), 'Datenschutz: kein Dateiname des Standorts in Gruenden, Zustand und fehler')
+    os.unlink(os.path.join(hs, 'motor', STUETZE_DATEI))
 
 
 class _AnlageAttrappe:   # SCHREIBWEG_V1: basis.anlage fuer den Selbsttest
@@ -3830,7 +4558,7 @@ def selbsttest_staende(ck, tmp):
 def main(argv=None):
     a = argparse.ArgumentParser(description='Motor (Leselauf / fuehrt)')
     g = a.add_mutually_exclusive_group(required=True)
-    for x in ('--dienst', '--pruefe', '--gesund', '--mitschnitt', '--nachlauf', '--bilanz', '--selbsttest'):
+    for x in ('--dienst', '--pruefe', '--gesund', '--mitschnitt', '--nachlauf', '--bilanz', '--selbsttest', '--stuetze'):
         g.add_argument(x, action='store_true')
     g.add_argument('--uebernehmen', metavar='NAME')
     g.add_argument('--staende-lernen', action='store_true')   # SELBSTTEST_GERAETE_V1
@@ -3847,6 +4575,8 @@ def main(argv=None):
         return gesund(home, o.warte)
     if o.mitschnitt:
         return mitschnitt_pruefen(home, o.warte)
+    if o.stuetze:   # STUETZE_V1
+        return stuetze_pruefen(home, o.warte)
     if o.nachlauf:
         return nachlauf(home)
     if o.bilanz:

@@ -1,9 +1,16 @@
 # DEWO Energiesteuerung &ndash; App
 
-## Was die App tut (Fassung 0.3.0)
+## Was die App tut (Fassung 0.4.0)
 
-- Die App **liest und zeichnet auf, stellt nichts**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
-  nicht an Home Assistant; &bdquo;scharf&ldquo; ist immer aus. Einen Plan rechnet diese Fassung noch nicht.
+- Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
+  nicht an Home Assistant; &bdquo;scharf&ldquo; ist immer aus.
+- **Schatten** (nur mit der Option `stuetze_von`, nur am eigenen Standort): der Planer rechnet alle 15 Minuten den Plan noch einmal,
+  zum Vergleich mit dem Plan des eigenen Rechners. Seinen Code und seine Eingangsdateien holt die App vom Motor dieses Rechners (nur
+  lesend, nur im Heimnetz) und pr&uuml;ft jede Datei selbst (Pfad, Gr&ouml;&szlig;e, Pr&uuml;fsumme); fehlt eine oder stimmt eine nicht,
+  rechnet der Planer nicht. Home Assistant erreicht er nur &uuml;ber das **Lesetor**, einen eigenen Prozess der App: lesen ja, jeder
+  Schreibversuch wird in den Daten der App abgelegt und nicht weitergegeben; der Zugang der App wird dem Planer auf keinem &uuml;blichen
+  Weg gegeben. Der Schatten schreibt nichts an Home Assistant und stellt kein Ger&auml;t.
+  Die Grenze dieser Zusage: der Planer-Code kommt von deinem eigenen Rechner und l&auml;uft mit den Rechten der App. Gegen jeden &uuml;blichen Weg (Versehen, alter Code, falsche Einstellung) ist das Schreiben gesperrt; Code, der es darauf anlegt, k&ouml;nnte den Zugang der App trotzdem lesen. Darum `stuetze_von` nur auf den eigenen Rechner im eigenen Netz zeigen lassen.
 - Meldet sich bei der Integration &bdquo;Energiesteuerung&ldquo; (Option `discovery`, Standard an). Home Assistant zeigt dann &bdquo;Energiesteuerung gefunden&ldquo;;
   nach der Best&auml;tigung legt die Integration ihren Eintrag mit der Adresse der App an. Ist die Integration schon
   eingerichtet, passiert nichts (nur ein Eintrag je Home Assistant).
@@ -18,6 +25,12 @@
 - `discovery` (Standard: an): aus = die App meldet sich nicht bei der Integration; in Home Assistant &auml;ndert sich nichts.
 - `lan_probe` (frei lassen): `host:port` (mehrere mit Komma) f&uuml;r eine Messung beim Start &ndash; je Ziel ein
   Verbindungsaufbau ins Heimnetz, es wird nichts gesendet. Ergebnis im Protokoll.
+- `stuetze_von` (frei lassen = Schatten aus): `<rechner>:8770`, der Motor auf deinem eigenen Rechner im Heimnetz &ndash; eine private
+  IPv4-Adresse (10.x, 172.16-31.x, 192.168.x) oder ein Name, Port 1-65535, ohne `http://`, ohne Pfad, ohne Zugangsdaten. Eine andere
+  Angabe nimmt die App nicht an: sie l&auml;uft dann ohne Schatten und nennt den Grund im Protokoll (&bdquo;SCHATTEN VERWEIGERT&ldquo;).
+  Am Pr&uuml;fstandort l&auml;uft der Schatten nie. Vor jedem Abgleich pr&uuml;ft die App die Adresse noch einmal (ein Name muss auf eine
+  private Adresse zeigen, nie auf die App selbst oder Home Assistant) und folgt keiner Umleitung. **Ausschalten:** das Feld leeren und die
+  App neu starten; die Ordner `kette` und `lesetor` in den Daten der App bleiben dann liegen (sie gehen mit in die Sicherung).
 
 ## Startpr&uuml;fung
 
@@ -40,6 +53,9 @@ Freigabe-Markierung, ein Stellweg-Test oder ein Schl&uuml;ssel des Schreibwegs l
   lesbar und nicht Teil der Sicherung.
 - Den Konfigurationsordner von Home Assistant sieht die App nur lesend; sie schreibt dort nichts.
 - Der Motor antwortet nur im internen Netz und nur auf lesende Anfragen; die Integration fragt ihn dort.
+- Schatten: der Planer arbeitet in einem eigenen Ordner der App-Daten (`kette`), getrennt vom Motor; sein Stand steht in
+  `kette_status.json`. Die Auskunft des Lesetors (Plan, Stand, abgelegte Schreibversuche) ist wie der Motor nur im internen Netz
+  erreichbar und nur lesend.
 
 ## Update und R&uuml;ckweg
 

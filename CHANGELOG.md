@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 (App)
+
+- App: liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts. Neue Option `stuetze_von` (Standard leer =
+  aus): am eigenen Standort rechnet der Planer im Schatten mit &ndash; Code und Eingangsdateien kommen zur Laufzeit vom Motor des eigenen Rechners im Heimnetz, Home Assistant
+  erreicht er nur &uuml;ber das Lesetor (lesen ja, Schreibversuche werden abgelegt). Am Pr&uuml;fstandort nie. Der Code kommt vom eigenen
+  Rechner und l&auml;uft mit den Rechten der App; Adresse vor jedem Abgleich gepr&uuml;ft, keine Umleitung.
+- App: das Lesetor (`basis/lesetor.py`) ist neu Teil der App; die Bibliothek `requests` ist fest auf eine Fassung gepinnt.
+
 ## 0.3.0 (App)
 
 - App: liest und zeichnet auf, stellt nichts. Neben dem Pr&uuml;fstandort aus Attrappen startet sie mit einem eigenen Standort
