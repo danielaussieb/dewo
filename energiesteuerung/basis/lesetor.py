@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""lesetor.py -- LESETOR_V2 (04.12.2026, Buendel e3612a, S9 Stufe 2 'Zulieferer im Schatten'; Rueckweg ein --zurueck e3612a).
+"""lesetor.py -- LESETOR_V3 (04.12.2026, Buendel e3712c, Vertrag S9R Abschnitt 1; Rueckweg ein --zurueck e3712c). V3 = V2 + drei Teile:
+ZUGANG_FD_V1 --zugang-fd N (Zugang aus Dateideskriptor N bis EOF, nie ueber die Umgebung; beide Wege zugleich: rc 2). NICHT_AUSLESBAR_V1 prctl
+PR_SET_DUMPABLE 0 vor dem Lesen des Zugangs (Auskunft schutz). EVCC_LESEN_V1 --evcc URL [--evcc-port 7070]: nur GET /api/state lesend an evcc.
+Nacharbeit (Zweitpruefung): --evcc-datei PFAD (URL nie in cmdline; Datei 0600 des Tors, sonst ohne evcc + Grund), Gesamtfrist je Anfrage
+(--evcc-frist, auch Kopf), unbrauchbare URL immer mit festem Text, doppeltes Content-Length am evcc-Port 400.
 V2 = V1 + OVERLAY_V1: hat ein Skript dieses Tors fuer <eid> einen gueltigen Zustand abgelegt (POST /api/states/<eid>), liefert das Tor ab dann
 fuer GENAU diese eid den abgelegten Zustand statt des HA-Zustands -- bei GET /api/states/<eid> (ohne Anfrage an HA) und im Listen-GET
 /api/states (dort ersetzt; kennt HA die eid nicht, hinten angehaengt; alle anderen Eintraege byte-gleich von HA). Form wie HA (State.as_dict):
@@ -47,8 +51,12 @@ NICHTS an HA durch (jede andere Anfrage dort: 404, gezaehlt).
 Aufruf:
   LESETOR_TOKEN=... python3 -B lesetor.py --dienst --ziel URL --ablage DIR [--port 8771] [--port-auskunft 8772] [--bind-auskunft 0.0.0.0]
                                           [--datei NAME=PFAD_ODER_GLOB ...] [--zeitlimit 55] [--kein-overlay]
+                                          [--evcc http://host[:port] | --evcc-datei PFAD] [--evcc-port 7070] [--evcc-frist 10]
+  python3 -B lesetor.py --dienst --zugang-fd N ...   (V3: Zugang aus Dateideskriptor N statt LESETOR_TOKEN)
   python3 -B lesetor.py --selbsttest          (ohne Netz nach aussen: Attrappe von HA im selben Prozess auf Loopback)
-Nur Standardbibliothek, Python >= 3.8. Rueckweg: ein --zurueck e3612a (V1: ein --zurueck e3512d).
+Nur Standardbibliothek, Python >= 3.8. Rueckweg: ein --zurueck e3712c (V2: ein --zurueck e3612a; V1: ein --zurueck e3512d).
+Schalter V3 (aus = Verhalten V2): sed -i 's/^ZUGANG_FD = True/ZUGANG_FD = False/' . 's/^NICHT_AUSLESBAR = True/NICHT_AUSLESBAR = False/'
+  . 's/^EVCC_LESEN = True/EVCC_LESEN = False/' (je in basis/lesetor.py).
 """
 import argparse
 import base64
@@ -61,6 +69,7 @@ import io
 import json
 import os
 import re
+import select
 import signal
 import socket
 import ssl
@@ -70,7 +79,20 @@ import threading
 import time
 import urllib.parse
 
-FASSUNG = 'LESETOR_V2'
+FASSUNG = 'LESETOR_V3'
+ZUGANG_FD = True                       # ZUGANG_FD_V1: --zugang-fd N (False: Option abgewiesen, rc 2 -- wie V2, das sie nicht kannte)
+NICHT_AUSLESBAR = True                 # NICHT_AUSLESBAR_V1: prctl(PR_SET_DUMPABLE, 0) im Dienst (False: wie V2)
+EVCC_LESEN = True                      # EVCC_LESEN_V1: --evcc oeffnet den lesenden evcc-Weg (False: --evcc nicht beachtet, kein Port, wie V2)
+ZUGANG_FD_S = 5                        # so lange wartet der Dienst hoechstens auf EOF am Zugangs-fd
+ZUGANG_FD_MAX = 4096                   # Bytes
+PR_SET_DUMPABLE, PR_GET_DUMPABLE = 4, 3   # linux/prctl.h
+EVCC_FASSUNG = 'EVCC_LESEN_V1'
+EVCC_PORT = 7070                       # wie AUTO_EVCC_PORT des Verteilers (vt_03): der Verteiler der App fragt http://127.0.0.1:7070/api/state
+EVCC_PFAD = '/api/state'
+EVCC_FRIST_S = 10                      # wie AUTO_EVCC_TIMEOUT_S des Verteilers
+MAX_EVCC = 2 * 1024 * 1024             # Antwort von evcc
+GLEICHZEITIG_EVCC = 8
+EVCC_GESPERRT_TEXT = 'Lesetor: evcc nur lesend (GET /api/state)'
 OVERLAY_FASSUNG = 'OVERLAY_V1'
 MAX_STATE = 255                        # Zeichen, wie HA (MAX_LENGTH_STATE_STATE; laenger -> HA 400 'Invalid state specified.')
 HA_FELDER = ('entity_id', 'state', 'attributes', 'last_changed', 'last_reported', 'last_updated', 'context')   # Reihenfolge wie HA State.as_dict
@@ -516,6 +538,132 @@ def von_ermitteln(client, server):
         return None
 
 
+# ------------------------------------------------------ V3: NICHT_AUSLESBAR_V1, ZUGANG_FD_V1, EVCC_LESEN_V1
+def _prctl(op, arg):
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    r = libc.prctl(ctypes.c_int(op), ctypes.c_ulong(arg), ctypes.c_ulong(0), ctypes.c_ulong(0), ctypes.c_ulong(0))
+    return r, ctypes.get_errno()
+
+
+def ist_auslesbar():
+    """NICHT_AUSLESBAR_V1: -> False nur, wenn der Kernel PR_GET_DUMPABLE 0 meldet; sonst True (auch wenn nicht feststellbar)."""
+    try:
+        return _prctl(PR_GET_DUMPABLE, 0)[0] != 0
+    except Exception:
+        return True
+
+
+def nicht_auslesbar():
+    """NICHT_AUSLESBAR_V1: Prozess nicht auslesbar machen (/proc/<pid>/environ, mem, ptrace nur noch root mit CAP_SYS_PTRACE).
+    -> None (gesetzt und nachgelesen) oder Grund (der Dienst laeuft trotzdem)."""
+    if not NICHT_AUSLESBAR:
+        return 'abgeschaltet (NICHT_AUSLESBAR = False)'
+    try:
+        r, e = _prctl(PR_SET_DUMPABLE, 0)
+    except Exception as x:
+        return 'prctl nicht verfuegbar (%s)' % type(x).__name__
+    if r != 0:
+        return 'prctl abgelehnt (errno %d)' % e
+    return None if ist_auslesbar() is False else 'prctl ohne Wirkung'
+
+
+def zugang_aus_fd(fd, frist=None):
+    """ZUGANG_FD_V1: Zugang aus Dateideskriptor fd bis EOF lesen (hoechstens ZUGANG_FD_MAX Bytes, hoechstens frist s), fd danach immer zu.
+    -> (zugang, None) oder (None, Grund ohne Inhalt)."""
+    frist = ZUGANG_FD_S if frist is None else frist
+    if fd < 0 or fd in (1, 2):
+        return None, 'Dateideskriptor %d unzulaessig' % fd
+    teile, n = [], 0
+    try:
+        os.fstat(fd)
+    except OSError:
+        return None, 'Dateideskriptor %d nicht offen' % fd
+    try:
+        ende = time.monotonic() + frist
+        while True:
+            rest = ende - time.monotonic()
+            if rest <= 0:
+                return None, 'kein Ende am Dateideskriptor %d in %g s' % (fd, frist)
+            if not select.select([fd], [], [], rest)[0]:
+                continue
+            x = os.read(fd, 4096)
+            if not x:
+                break
+            n += len(x)
+            if n > ZUGANG_FD_MAX:
+                return None, 'Zugang am Dateideskriptor %d laenger als %d B' % (fd, ZUGANG_FD_MAX)
+            teile.append(x)
+    except (OSError, ValueError) as x:
+        return None, 'Dateideskriptor %d nicht lesbar (%s)' % (fd, type(x).__name__)
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    try:
+        return b''.join(teile).decode('ascii').strip(), None
+    except UnicodeDecodeError:
+        return None, 'Zugang am Dateideskriptor %d nicht ASCII' % fd
+
+
+def evcc_url_pruefen(url):
+    """EVCC_LESEN_V1: --evcc -> urlsplit; nur http://host[:port] (ohne Pfad ausser '/', Zugang, Query, Fragment). ValueError ohne den Wert."""
+    if not isinstance(url, str) or not url or any(not (33 <= ord(c) <= 126) for c in url) or '?' in url or '#' in url:
+        raise ValueError('--evcc: http://host[:port] ohne Pfad, Zugang, Query, Fragment')
+    try:                                               # Nacharbeit (a): urlsplit/hostname werfen mit dem Wert im Text ('[name]') -> fester Text
+        u = urllib.parse.urlsplit(url)
+        host = u.hostname
+    except ValueError:
+        raise ValueError('--evcc: http://host[:port] ohne Pfad, Zugang, Query, Fragment')
+    try:
+        u.port
+    except ValueError:
+        raise ValueError('--evcc: Port unbrauchbar')
+    if u.scheme != 'http' or not host or u.username is not None or u.password is not None or '@' in u.netloc \
+            or u.path not in ('', '/') or u.query or u.fragment or u.port == 0:
+        raise ValueError('--evcc: http://host[:port] ohne Pfad, Zugang, Query, Fragment')
+    return u
+
+
+EVCC_DATEI_MAX = 4096                  # Bytes
+
+
+def evcc_aus_datei(pfad):
+    """Nacharbeit (c) --evcc-datei: JSON {"url": "..."} beim Start lesen -> (url, None) oder (None, Grund ohne Wert und ohne Pfad).
+    Nur eine regulaere Datei (kein Symlink), Eigentuemer = der Tor-Prozess (in der App root), Rechte genau 0600, <= 4096 B."""
+    try:
+        fd = os.open(pfad, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
+    except FileNotFoundError:
+        return None, 'evcc-datei fehlt'
+    except OSError as e:
+        return None, 'evcc-datei nicht lesbar (%s)' % type(e).__name__
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return None, 'evcc-datei keine regulaere Datei'
+        if st.st_uid != os.geteuid() or stat.S_IMODE(st.st_mode) != 0o600:
+            return None, 'evcc-datei: Eigentuemer muss der Tor-Prozess sein und Rechte 0600 (ist %04o)' % stat.S_IMODE(st.st_mode)
+        b = os.read(fd, EVCC_DATEI_MAX + 1)
+    except OSError as e:
+        return None, 'evcc-datei nicht lesbar (%s)' % type(e).__name__
+    finally:
+        os.close(fd)
+    if len(b) > EVCC_DATEI_MAX:
+        return None, 'evcc-datei groesser %d B' % EVCC_DATEI_MAX
+    try:
+        d = json.loads(b.decode('utf-8'))
+    except ValueError:
+        return None, 'evcc-datei kein JSON'
+    if not isinstance(d, dict) or not isinstance(d.get('url'), str):
+        return None, 'evcc-datei ohne {"url": "..."}'
+    try:
+        evcc_url_pruefen(d['url'])
+    except ValueError:
+        return None, 'evcc-datei: url unbrauchbar (http://host[:port] ohne Pfad, Zugang, Query, Fragment)'
+    return d['url'], None
+
+
 class _Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -559,11 +707,15 @@ class _AuskunftServer(_Server):
     grenze = GLEICHZEITIG_AUSKUNFT
 
 
+class _EvccServer(_Server):
+    grenze = GLEICHZEITIG_EVCC
+
+
 class Tor:
     """Das Tor im Prozess: zwei Lauscher (Tor fest auf Loopback, Auskunft einstellbar). log: Funktion fuer eine Zeile (Vorgabe stdout)."""
 
     def __init__(self, ziel, token, ablage, port=8771, port_auskunft=8772, bind_auskunft='0.0.0.0', dateien=None, zeitlimit=55, log=None,
-                 overlay=True):
+                 overlay=True, evcc=None, evcc_port=EVCC_PORT, zugang_weg=None, evcc_quelle=None, evcc_grund=None):
         u = urllib.parse.urlsplit(ziel)
         try:
             u.port                                     # wirft bei ':abc' oder ausserhalb 0..65535
@@ -613,6 +765,18 @@ class Tor:
         self.ws = {'fassung': WS_FASSUNG, 'erlaubt': list(WS_LESEN), 'sitzungen': 0, 'befehle': 0, 'gesperrt': 0, 'fehler': 0, 'letzter': None}
         self._schreib = threading.Lock()     # ein POST nach dem anderen (last_changed haengt am vorigen Stand)
         self._port_wunsch = (port, port_auskunft, bind_auskunft)
+        # EVCC_LESEN_V1: lesender evcc-Weg nur mit --evcc (und Schalter an); die URL steht nie in Auskunft oder Log
+        self._evcc_u = evcc_url_pruefen(evcc) if (evcc is not None and EVCC_LESEN) else None
+        if not (isinstance(evcc_port, int) and 0 <= evcc_port <= 65535):
+            raise ValueError('--evcc-port: 0..65535')
+        self._evcc_port = evcc_port
+        self.evcc_frist = EVCC_FRIST_S
+        self.evcc = {'fassung': EVCC_FASSUNG, 'an': False, 'port': None, 'anfragen': 0, 'gesperrt': 0, 'fehler': 0, 'letzter': None,
+                     'quelle': (evcc_quelle or 'argument') if self._evcc_u is not None else None,   # Nacharbeit (c): datei | argument
+                     'grund': evcc_grund if self._evcc_u is None else None}                       # warum aus (nie die URL)
+        if evcc is not None and not EVCC_LESEN:
+            self.evcc['grund'] = 'abgeschaltet (EVCC_LESEN = False)'
+        self.zugang_weg = zugang_weg          # ZUGANG_FD_V1: 'fd' | 'umgebung' (Dienst); None im Prozess (Selbsttest)
         self._server = []
         self._threads = []
 
@@ -653,7 +817,15 @@ class Tor:
                 return
             self._abw_log, n, self._abw_seit = jetzt, self._abw_seit, 0
         self.log('%s ABGEWIESEN %s: Verbindungsgrenze %d erreicht (%d seit der letzten Zeile)' % (
-            jetzt_iso(), 'Auskunft' if isinstance(server, _AuskunftServer) else 'Tor', server.grenze, n))
+            jetzt_iso(), 'Auskunft' if isinstance(server, _AuskunftServer) else ('evcc' if isinstance(server, _EvccServer) else 'Tor'), server.grenze, n))
+
+    def evcc_sperre(self, methode, pfad):
+        """EVCC_LESEN_V1: alles ausser GET /api/state am evcc-Port -- Sperre wie am Tor (zaehler.gesperrt, letzte_sperre), dazu evcc.gesperrt."""
+        with self.lock:
+            self.zaehler['gesperrt'] += 1
+            self.evcc['gesperrt'] += 1
+            self.letzte_sperre = {'zeit': jetzt_iso(), 'methode': sauber(methode, 20), 'pfad': ohne_query(pfad)}
+        self.log('%s SPERRE %s %s (evcc)' % (jetzt_iso(), sauber(methode, 20), ohne_query(pfad)))
 
     def zustand(self):
         jetzt = time.time()
@@ -670,7 +842,9 @@ class Tor:
             return {'fassung': FASSUNG, 'seit': self.seit, 'ziel_host': self.ziel_host, 'zaehler': dict(self.zaehler),
                     'letzte_sperre': self.letzte_sperre, 'letzte_ablage': self.letzte_ablage, 'letzter_fehler': self.letzter_fehler,
                     'ablage': sorted(self.ablage)[:MAX_ABLAGE_EIDS], 'dateien': sorted(self.dateien), 'overlay': ov,
-                    'ws': dict(self.ws, erlaubt=list(WS_LESEN))}
+                    'ws': dict(self.ws, erlaubt=list(WS_LESEN)),
+                    'schutz': {'dumpable': ist_auslesbar(), 'zugang_weg': self.zugang_weg},   # NICHT_AUSLESBAR_V1: jetzt nachgelesen
+                    'evcc': dict(self.evcc, letzter=dict(self.evcc['letzter']) if self.evcc['letzter'] else None)}
 
     def _wirksam(self, eid, jetzt):
         """(unter self.lock) -> (Zustand, Bytes), die jetzt gelten: nach Ablauf des Verfalls die Form von HA fuer einen abgelaufenen Sensor."""
@@ -933,6 +1107,78 @@ class Tor:
             self.overlay_nicht(eid, grund)
         return 200, rec
 
+    # -------------------------------------------------- evcc (EVCC_LESEN_V1)
+    def evcc_holen(self):
+        """GET <evcc>/api/state -> (status, bytes, None) oder (None, None, Grund). Nur feste Koepfe, nie ein Kopf, Koerper oder Query des
+        Skripts; Frist evcc_frist gesamt; hoechstens MAX_EVCC Bytes; abgeschnitten, komprimiert oder mit dem Zugang -> Grund. Gezaehlt."""
+        u, t0 = self._evcc_u, time.monotonic()
+        st = b = grund = None
+        c = http.client.HTTPConnection(u.hostname, u.port or 80, timeout=self.evcc_frist)
+        abgelaufen, waechter = threading.Event(), None
+
+        def ab():                                      # Nacharbeit (b): Gesamtfrist auch fuer Kopf und tropfende Antworten
+            abgelaufen.set()
+            try:
+                c.sock.shutdown(socket.SHUT_RDWR)
+            except Exception:
+                pass
+        try:
+            c.connect()                                # Verbinden hoechstens evcc_frist
+            rest = self.evcc_frist - (time.monotonic() - t0)
+            if rest <= 0:
+                raise socket.timeout('Frist')
+            waechter = threading.Timer(rest, ab)
+            waechter.daemon = True
+            waechter.start()
+            c.request('GET', EVCC_PFAD, headers={'Accept': 'application/json', 'Accept-Encoding': 'identity', 'Connection': 'close'})
+            r = c.getresponse()
+            cl = r.getheader('Content-Length')
+            if cl is not None and (not RE_ZAHL.match(cl.strip()) or int(cl.strip()) > MAX_EVCC):
+                raise http.client.HTTPException('Content-Length unbrauchbar oder groesser %d B' % MAX_EVCC)
+            teile, n = [], 0
+            while True:
+                if time.monotonic() - t0 > self.evcc_frist:
+                    raise socket.timeout('Frist')
+                x = r.read1(65536)
+                if not x:
+                    break
+                n += len(x)
+                if n > MAX_EVCC:
+                    raise http.client.HTTPException('Antwort groesser %d B' % MAX_EVCC)
+                teile.append(x)
+            b = b''.join(teile)
+            if cl is not None and len(b) != int(cl.strip()):
+                raise http.client.HTTPException('Antwort abgeschnitten (%d von %s B)' % (len(b), cl.strip()))
+            if r.chunked and r.chunk_left is not None:
+                raise http.client.HTTPException('Antwort abgeschnitten (chunked ohne Ende)')
+            if (r.getheader('Content-Encoding') or 'identity').strip().lower() != 'identity':
+                raise http.client.HTTPException('Antwort komprimiert')
+            if self.spiegelt(b, *(v for _k, v in r.getheaders())):
+                raise http.client.HTTPException('Antwort verworfen (Inhalt unzulaessig)')
+            st = r.status
+        except (socket.timeout, TimeoutError):
+            grund = 'Zeitablauf %g s' % self.evcc_frist
+        except http.client.HTTPException as e:
+            grund = sauber(str(e), 120) if str(e) and type(e) is http.client.HTTPException else 'Antwort unbrauchbar: %s' % type(e).__name__
+        except OSError as e:
+            grund = 'nicht erreichbar: %s' % type(e).__name__
+        finally:
+            if waechter is not None:
+                waechter.cancel()
+            c.close()
+        if abgelaufen.is_set() or (grund is None and time.monotonic() - t0 > self.evcc_frist):
+            grund, st, b = 'Zeitablauf %g s' % self.evcc_frist, None, None
+        ms = int((time.monotonic() - t0) * 1000)
+        with self.lock:
+            self.evcc['anfragen'] += 1
+            self.evcc['letzter'] = {'zeit': jetzt_iso(), 'status': 502 if grund else st, 'ms': ms, 'grund': grund}
+            if grund:
+                self.evcc['fehler'] += 1
+        if grund:
+            self.log('%s FEHLER EVCC GET %s %s' % (jetzt_iso(), EVCC_PFAD, grund))
+            return None, None, grund
+        return st, b, None
+
     # -------------------------------------------------- Dateien
     def datei(self, name):
         """-> (status, pfad|None). Nur freigegebene Namen; Glob: nach Dateiname die letzte regulaere Datei (kein Symlink, kein Hardlink)
@@ -977,6 +1223,19 @@ class Tor:
             raise
         s1.bei_abweisung = s2.bei_abweisung = self.abweisung
         self._server = [s1, s2]
+        if self._evcc_u is not None:                       # EVCC_LESEN_V1: ohne --evcc kein Port
+            class E(_EvccHandler):
+                pass
+            E.tor, E.auskunft_nur, E.timeout = tor, True, VERBINDUNG_AUSKUNFT_S
+            try:
+                s3 = _EvccServer((TOR_HOST, self._evcc_port), E)
+            except Exception:
+                s1.server_close()
+                s2.server_close()
+                raise
+            s3.bei_abweisung = self.abweisung
+            self._server.append(s3)
+            self.evcc['an'], self.evcc['port'] = True, s3.server_address[1]
         self.port = s1.server_address[1]
         self.port_auskunft = s2.server_address[1]
         self.bind_auskunft = bind_a
@@ -1302,6 +1561,61 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         return self._antwort(404, {'message': 'unbekannt'})
 
 
+class _EvccHandler(_Handler):
+    """EVCC_LESEN_V1: Lauscher 127.0.0.1:<evcc-port>. Durch geht nur GET /api/state (Query egal, nie weitergegeben) als eigener GET an evcc;
+    alles andere (Methode, Pfad, Upgrade, Transfer-Encoding, Koerper, kaputter Kopf, HTTP/0.9) -> 403, nichts oben, Sperre."""
+
+    def send_error(self, code, message=None, explain=None):
+        try:
+            if self.tor is not None:
+                self.tor.evcc_sperre(getattr(self, 'command', None) or '-', '<anfrage abgewiesen %s>' % code)
+        except Exception:
+            pass
+        self.close_connection = True
+        try:
+            body = json.dumps({'message': 'Lesetor: Anfrage abgewiesen'}).encode('ascii')
+            self.request_version = 'HTTP/1.0'
+            self.send_response(code)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Connection', 'close')
+            self.end_headers()
+            self.wfile.write(body)
+        except Exception:
+            pass
+
+    def _alle(self):
+        try:
+            return self._alle_innen()
+        except Exception as e:
+            try:
+                with self.tor.lock:
+                    self.tor.evcc['fehler'] += 1
+                self.tor.log('%s FEHLER EVCC %s <intern> interner Fehler: %s' % (jetzt_iso(), sauber(self.command, 20), type(e).__name__))
+                self._antwort(500, {'message': INTERN_TEXT})
+            except Exception:
+                pass
+
+    def _alle_innen(self):
+        tor, m = self.tor, self.command
+        w = (self.requestline or '').split()
+        if len(w) != 3:
+            self.request_version = 'HTTP/1.0'
+        roh = w[1] if len(w) == 3 else '<HTTP/0.9>'
+        upg = self.headers.get('Upgrade') or 'upgrade' in (self.headers.get('Connection') or '').lower()
+        if len(self.headers.get_all('Content-Length') or []) > 1:   # Nacharbeit (KANN): doppelte Laenge -> 400, Sperre
+            tor.evcc_sperre(m, roh)
+            return self._antwort(400, {'message': 'Lesetor: Anfrage abgewiesen'})
+        if (len(w) != 3 or m != 'GET' or roh.split('?', 1)[0] != EVCC_PFAD or kopf_kaputt(self.headers) or upg
+                or self.headers.get('Transfer-Encoding') is not None or (self.headers.get('Content-Length') or '0').strip() != '0'):
+            tor.evcc_sperre(m, roh)
+            return self._antwort(403, {'message': EVCC_GESPERRT_TEXT})
+        st, b, grund = tor.evcc_holen()
+        if grund is not None:
+            return self._antwort(502, {'message': 'Lesetor: evcc nicht erreichbar oder Antwort unbrauchbar (%s)' % grund})
+        return self._antwort(st, b, 'application/json')
+
+
 # ====================================================== Dienst
 def token_aus_umgebung():
     """LESETOR_TOKEN lesen und aus os.environ entfernen (Kindprozesse erben es nicht)."""
@@ -1309,7 +1623,33 @@ def token_aus_umgebung():
 
 
 def dienst(a):
-    tok = token_aus_umgebung()
+    schutz_grund = nicht_auslesbar()                   # NICHT_AUSLESBAR_V1: zuerst, vor dem Lesen des Zugangs
+    if schutz_grund is not None and NICHT_AUSLESBAR:
+        print('%s LESETOR WARNUNG: Prozess bleibt auslesbar (PR_SET_DUMPABLE: %s) -- Dienst laeuft weiter' % (jetzt_iso(), schutz_grund), flush=True)
+    weg = 'umgebung'
+    if a.zugang_fd is not None:                        # ZUGANG_FD_V1
+        if not ZUGANG_FD:
+            print('LESETOR FEHLER: --zugang-fd abgeschaltet (ZUGANG_FD = False) -- Dienst startet nicht', flush=True)
+            return 2
+        if 'LESETOR_TOKEN' in os.environ:
+            os.environ.pop('LESETOR_TOKEN', None)
+            if a.zugang_fd >= 3 or a.zugang_fd == 0:
+                try:
+                    os.close(a.zugang_fd)
+                except OSError:
+                    pass
+            print('LESETOR FEHLER: Zugang doppelt (Umgebung LESETOR_TOKEN und --zugang-fd) -- Dienst startet nicht', flush=True)
+            return 2
+        tok, g_ = zugang_aus_fd(a.zugang_fd)
+        if g_ is not None:
+            print('LESETOR FEHLER: --zugang-fd: %s -- Dienst startet nicht' % g_, flush=True)
+            return 2
+        if not tok:
+            print('LESETOR FEHLER: --zugang-fd: Zugang leer -- Dienst startet nicht', flush=True)
+            return 2
+        weg = 'fd'
+    else:
+        tok = token_aus_umgebung()
     if not tok:
         print('LESETOR FEHLER: Umgebungsvariable LESETOR_TOKEN fehlt -- Dienst startet nicht', flush=True)
         return 2
@@ -1323,16 +1663,35 @@ def dienst(a):
             print('LESETOR FEHLER: --datei NAME=PFAD erwartet', flush=True)
             return 2
         dat[k] = v
+    evcc, quelle, e_grund = a.evcc, 'argument', None
+    if a.evcc_datei is not None:                       # Nacharbeit (c): die URL nie im Aufruf (/proc/<pid>/cmdline), nur im Speicher
+        if a.evcc is not None:
+            print('LESETOR FEHLER: --evcc und --evcc-datei zugleich -- Dienst startet nicht', flush=True)
+            return 2
+        quelle = 'datei'
+        if not EVCC_LESEN:
+            e_grund = 'abgeschaltet (EVCC_LESEN = False)'
+        else:
+            evcc, e_grund = evcc_aus_datei(a.evcc_datei)
+            if e_grund is not None:
+                print('%s LESETOR WARNUNG: evcc aus: %s' % (jetzt_iso(), e_grund), flush=True)
+    if not (0.5 <= a.evcc_frist <= 60):
+        print('LESETOR FEHLER: --evcc-frist 0.5..60 s -- Dienst startet nicht', flush=True)
+        return 2
     try:
-        tor = Tor(a.ziel, tok, a.ablage, a.port, a.port_auskunft, a.bind_auskunft, dat, a.zeitlimit, overlay=not a.kein_overlay).start()
+        tor = Tor(a.ziel, tok, a.ablage, a.port, a.port_auskunft, a.bind_auskunft, dat, a.zeitlimit, overlay=not a.kein_overlay,
+                  evcc=evcc, evcc_port=a.evcc_port, zugang_weg=weg, evcc_quelle=quelle, evcc_grund=e_grund)
+        tor.evcc_frist = a.evcc_frist
+        tor.start()
     except Exception as e:
         print('LESETOR FEHLER: Start: %s' % sauber('%s: %s' % (type(e).__name__, e)), flush=True)
         return 2
     ende = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: ende.set())
     signal.signal(signal.SIGINT, lambda *_: ende.set())
-    print('%s bereit: tor %s:%d . auskunft %s:%d . ziel %s . overlay %s' % (
+    print('%s bereit: tor %s:%d . auskunft %s:%d . ziel %s%s . overlay %s' % (
         FASSUNG, TOR_HOST, tor.port, tor.bind_auskunft, tor.port_auskunft, tor.ziel_host,
+        (' . evcc %s:%d' % (TOR_HOST, tor.evcc['port'])) if tor.evcc['an'] else '',
         ('an (%d wiederhergestellt, %d nicht)' % (tor.ov_zaehler['wiederhergestellt'], tor.ov_zaehler['nicht_wiederhergestellt'])) if tor.overlay_an else 'aus'),
         flush=True)
     while not ende.wait(1.0):
@@ -1513,6 +1872,83 @@ class _Attrappe:
         self.s.server_close()
 
 
+class _EvccAttrappe:
+    """V3 EVCC_LESEN_V1: evcc-Attrappe; protokolliert JEDE Anfrage; Antwort nach self.modus (ok, 500, gross, genau, langsam, tropf, gzip,
+    kurz, chunk, spiegel)."""
+    KOERPER = b'{"result": {"loadpoints": [{"title": "Hof", "connected": true, "mode": "pv", "chargePower": 0}],\n "siteTitle": "pruef"}}'
+
+    def __init__(self, spiegel=b''):
+        self.log, self.modus = [], 'ok'
+        at = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.0'
+
+            def log_message(self, *a):
+                pass
+
+            def __getattr__(self, name):
+                if name.startswith('do_'):
+                    return self._alle
+                raise AttributeError(name)
+
+            def _alle(self):
+                n = int(self.headers.get('Content-Length') or 0)
+                at.log.append({'m': self.command, 'p': self.path, 'k': {k.lower(): v for k, v in self.headers.items()}, 'b': self.rfile.read(n) if n else b''})
+                md, w = at.modus, self.wfile.write
+                self.close_connection = True
+                if md == 'langsam':
+                    time.sleep(1.5)
+                if md == 'kopftropf':           # Nacharbeit (b): schon der Kopf tropft (1 B je 0,2 s)
+                    for c in b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}':
+                        self.wfile.flush()
+                        time.sleep(0.2)
+                        w(bytes([c]))
+                    return
+                if md == 'kaputt':
+                    return w(b'XYZ kaputt\r\n\r\n')
+                if md == 'tropf':
+                    w(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 20\r\n\r\n')
+                    for c in b'{"a": 1234567890123}'[:12]:
+                        self.wfile.flush()
+                        time.sleep(0.2)
+                        w(bytes([c]))
+                    return
+                if md == 'kurz':
+                    return w(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{"a": 1}')
+                if md == 'chunk':
+                    return w(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n{"a"\r\n4\r\n: 1}\r\n0\r\n\r\n')
+                if md == 'grossoffen':          # ohne Content-Length, Ende = Verbindungsende: nur die Zaehlung beim Lesen greift
+                    w(b'HTTP/1.0 200 OK\r\nContent-Type: application/json\r\n\r\n')
+                    for _i in range(MAX_EVCC // 65536 + 1):
+                        w(b'x' * 65536)
+                    return
+                if md == 'gzip':
+                    return w(b'HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Encoding: gzip\r\nContent-Length: 4\r\n\r\nabcd')
+                st, ct, out = 200, 'application/json; charset=utf-8', at.KOERPER
+                if md == '500':
+                    st, ct, out = 500, 'text/plain', b'evcc: interner Fehler'
+                elif md == 'gross':
+                    out = b'"' + b'x' * (MAX_EVCC - 1) + b'"'
+                elif md == 'genau':
+                    out = b'"' + b'x' * (MAX_EVCC - 2) + b'"'
+                elif md == 'spiegel':
+                    out = b'{"echo": "' + spiegel + b'"}'
+                self.send_response(st)
+                self.send_header('Content-Type', ct)
+                self.send_header('Content-Length', str(len(out)))
+                self.end_headers()
+                w(out)
+
+        self.s = _Server(('127.0.0.1', 0), H)
+        self.port = self.s.server_address[1]
+        threading.Thread(target=self.s.serve_forever, kwargs={'poll_interval': 0.1}, daemon=True).start()
+
+    def stop(self):
+        self.s.shutdown()
+        self.s.server_close()
+
+
 def selbsttest():
     import shutil
     import subprocess
@@ -1533,6 +1969,7 @@ def selbsttest():
     logz = []
     antworten = []
     at = _Attrappe()
+    ev = _EvccAttrappe(echt.encode('ascii'))
     try:
         tor = Tor('http://127.0.0.1:%d/' % at.port, echt, os.path.join(td, 'ablage'), 0, 0, '127.0.0.1',
                   {'plan': os.path.join(td, 'd', 'plan_*.json'), 'kette': os.path.join(td, 'd', 'kette.json'),
@@ -2511,6 +2948,147 @@ def selbsttest():
         antworten.append((st, h, b))
         tor.stop()
 
+        # ---- V3 EVCC_LESEN_V1 im Prozess (evcc-Attrappe; Frist 0,5 s statt 10)
+        tor_e = Tor('http://127.0.0.1:%d/' % at.port, echt, os.path.join(td, 'ablage_e'), 0, 0, '127.0.0.1', zeitlimit=2, log=logz.append,
+                    evcc='http://127.0.0.1:%d' % ev.port, evcc_port=0).start()
+        try:
+            tor_e.evcc_frist = 0.5
+            PE = tor_e.evcc['port']
+            ck('V3 evcc: dritter Lauscher nur auf 127.0.0.1, Auskunft an/port', len(tor_e._server) == 3 and tor_e._server[2].server_address[0] == '127.0.0.1'
+               and tor_e.zustand()['evcc']['an'] is True and tor_e.zustand()['evcc']['port'] == PE and PE not in (tor_e.port, tor_e.port_auskunft))
+
+            def qe(m, p, body=None, kopf=None, modus='ok'):
+                ev.modus = modus
+                n_ = len(ev.log)
+                r = _anfrage(PE, m, p, body, kopf)
+                antworten.append(r)
+                return r, ev.log[n_:]
+            (st, h, b), L = qe('GET', '/api/state')
+            ck('V3 evcc GET /api/state: 200, Koerper byte-gleich, Content-Type application/json', st == 200 and b == _EvccAttrappe.KOERPER
+               and h.get('content-type') == 'application/json', (st, h.get('content-type')))
+            ck('V3 evcc oben: genau 1 GET /api/state, nur feste Koepfe (kein Authorization, kein Platzhalter), kein Koerper', len(L) == 1
+               and L[0]['m'] == 'GET' and L[0]['p'] == '/api/state' and set(L[0]['k']) <= {'host', 'accept', 'accept-encoding', 'connection'}
+               and 'PLATZHALTER' not in json.dumps(L[0]['k']) and echt not in json.dumps(L[0]['k']) and L[0]['b'] == b'', L[:1])
+            (st, h, b), L = qe('GET', '/api/state?jq=x&a=1', kopf={'X-Eigen': 'k', 'Accept': 'text/html', 'Cookie': 'c=1'})
+            ck('V3 evcc GET mit Query und eigenen Koepfen: durch, oben ohne Query und ohne die Koepfe', st == 200 and len(L) == 1 and L[0]['p'] == '/api/state'
+               and 'x-eigen' not in L[0]['k'] and 'cookie' not in L[0]['k'] and L[0]['k'].get('accept') == 'application/json', L[:1])
+            (st, h, b), L = qe('GET', '/api/state', modus='500')
+            ck('V3 evcc 500 von oben: Status und Koerper unveraendert', st == 500 and b == b'evcc: interner Fehler' and len(L) == 1)
+            (st, h, b), L = qe('GET', '/api/state', modus='chunk')
+            ck('V3 evcc chunked: zusammengesetzt', st == 200 and b == b'{"a": 1}')
+            (st, h, b), L = qe('GET', '/api/state', modus='genau')
+            ck('V3 evcc Antwort genau 2 MB: durch', st == 200 and len(b) == MAX_EVCC)
+            z0 = tor_e.zustand()['evcc']
+            for md_, wort_ in (('gross', 'groesser'), ('grossoffen', 'groesser'), ('gzip', 'komprimiert'), ('kurz', 'abgeschnitten'), ('langsam', 'Zeitablauf'),
+                               ('tropf', 'Zeitablauf'), ('spiegel', 'verworfen'), ('kopftropf', 'Zeitablauf'), ('kaputt', 'unbrauchbar')):
+                t_ = time.time()
+                (st, h, b), L = qe('GET', '/api/state', modus=md_)
+                ck('V3 evcc %s: 502 mit Grund (%s), %.1f s, ohne evcc-Host:Port' % (md_, wort_, time.time() - t_), st == 502 and wort_.encode() in b
+                   and echt.encode() not in b and (':%d' % ev.port).encode() not in b and len(L) == 1 and time.time() - t_ < 1.4, (st, b[:120]))
+            z1 = tor_e.zustand()['evcc']
+            ck('V3 evcc Auskunft: anfragen/fehler gezaehlt, letzter {zeit, status 502, ms, grund}', z1['anfragen'] - z0['anfragen'] == 9
+               and z1['fehler'] - z0['fehler'] == 9 and z1['letzter']['status'] == 502 and isinstance(z1['letzter']['ms'], int)
+               and 'unbrauchbar' in z1['letzter']['grund'] and z0['fehler'] == 0 and z0['anfragen'] == 5, (z0, z1))
+            gs0, gg0 = tor_e.zustand()['zaehler']['gesperrt'], z1['gesperrt']
+            sperr = [('POST', '/api/state', b'{}', None), ('POST', '/api/state', None, None), ('PUT', '/api/state', b'{}', None),
+                     ('PUT', '/api/state', None, None), ('DELETE', '/api/state', None, None),
+                     ('HEAD', '/api/state', None, None), ('PATCH', '/api/state', b'{}', None), ('OPTIONS', '/api/state', None, None),
+                     ('CONNECT', '127.0.0.1:1', None, None), ('get', '/api/state', None, None), ('GET', '/api/state/', None, None),
+                     ('GET', '/api/state/x', None, None), ('GET', '/api/statex', None, None), ('GET', '/API/state', None, None),
+                     ('GET', '//api/state', None, None), ('GET', '/api/state#x', None, None), ('GET', 'http://127.0.0.1/api/state', None, None),
+                     ('GET', '/api/../api/state', None, None), ('GET', '/api/%73tate', None, None), ('GET', '/api/', None, None),
+                     ('GET', '/', None, None), ('GET', '/api/loadpoints/1/mode/now', None, None), ('POST', '/api/loadpoints/1/mode/now', b'', None),
+                     ('GET', '/lesetor/zustand', None, None), ('GET', '/api/websocket', None, {'Upgrade': 'websocket', 'Connection': 'Upgrade'}),
+                     ('GET', '/api/state', None, {'Upgrade': 'websocket', 'Connection': 'Upgrade'}),
+                     ('GET', '/api/state', None, {'Transfer-Encoding': 'chunked'}), ('GET', '/api/state', b'abcde', None)]
+            erg = []
+            for m_, p_, b_, k_ in sperr:
+                (st, h, b), L = qe(m_, p_, b_, k_)
+                erg.append((m_, p_, st, len(L)))
+            ck('V3 evcc gesperrt: %d Anfragen (andere Methoden, Pfade, Upgrade, Transfer-Encoding, Koerper) -> 403, oben nichts' % len(sperr),
+               all(x[2] == 403 and x[3] == 0 for x in erg), [x for x in erg if x[2] != 403 or x[3]][:3])
+            n_ = len(ev.log)
+            (st, h, b), L = qe('GET', '/api/state', kopf={'X-A': 'a\r\n b'})
+            st9, h9, b9 = _roh(PE, b'GET /api/state\r\n\r\n')
+            st8 = _roh(PE, b'GET /api/state HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\nContent-Length: 5\r\n\r\nabcde')[0]
+            ck('V3 evcc kaputter Kopf, HTTP/0.9: 403; doppeltes Content-Length: 400; oben nichts', st == 403 and st9 == 403 and st8 == 400
+               and len(ev.log) == n_, (st, st9, st8))
+            z2 = tor_e.zustand()
+            ck('V3 evcc Sperren gezaehlt: evcc.gesperrt und zaehler.gesperrt je +%d, letzte_sperre ohne Query' % (len(sperr) + 3),
+               z2['evcc']['gesperrt'] - gg0 == len(sperr) + 3 and z2['zaehler']['gesperrt'] - gs0 == len(sperr) + 3, (z2['evcc'], z2['zaehler']))
+            ck('V3 evcc Log: je Sperre eine Zeile "(evcc)", je Fehler "FEHLER EVCC"', sum(1 for z in logz if z.endswith(' (evcc)')) == len(sperr) + 3
+               and sum(1 for z in logz if ' FEHLER EVCC GET /api/state ' in z) == 9)
+            st, h, b = _anfrage(tor_e.port, 'GET', '/api/state')
+            ck('V3 evcc: am Tor-Port bleibt /api/state gesperrt (Regel wie V2)', st == 403)
+            ev.modus = 'ok'
+            ezu = json.dumps(tor_e.zustand())
+            ck('V3 evcc: die URL nie in Auskunft oder Log', (':%d' % ev.port) not in ezu and not any((':%d' % ev.port) in z for z in logz))
+            ck('V3 schutz im Prozess: dumpable true (hier nicht gesetzt), zugang_weg null', tor_e.zustand()['schutz'] == {'dumpable': True, 'zugang_weg': None},
+               tor_e.zustand()['schutz'])
+        finally:
+            tor_e.stop()
+        try:
+            _anfrage(PE, 'GET', '/api/state')
+            zu_ = False
+        except OSError:
+            zu_ = True
+        ck('V3 evcc: nach stop ist der Port zu', zu_)
+        # ohne --evcc: kein Port; Schalter EVCC_LESEN aus: --evcc nicht beachtet
+        tor_o = Tor('http://127.0.0.1:%d/' % at.port, echt, os.path.join(td, 'ablage_o'), 0, 0, '127.0.0.1', log=logz.append).start()
+        ck('V3 ohne --evcc: zwei Lauscher, evcc an false, port null', len(tor_o._server) == 2 and tor_o.zustand()['evcc'] ==
+           {'fassung': 'EVCC_LESEN_V1', 'an': False, 'port': None, 'anfragen': 0, 'gesperrt': 0, 'fehler': 0, 'letzter': None, 'quelle': None,
+            'grund': None})
+        tor_o.stop()
+        # Nacharbeit (d): evcc weg -- 502, der Host:Port nie in Antwort, Auskunft, Log
+        weg_ = socket.socket()
+        weg_.bind(('127.0.0.1', 0))
+        wp_ = weg_.getsockname()[1]
+        weg_.close()
+        tor_o = Tor('http://127.0.0.1:%d/' % at.port, echt, os.path.join(td, 'ablage_o'), 0, 0, '127.0.0.1', log=logz.append,
+                    evcc='http://127.0.0.1:%d' % wp_, evcc_port=0).start()
+        try:
+            st, h, b = _anfrage(tor_o.evcc['port'], 'GET', '/api/state')
+            zw_ = json.dumps(tor_o.zustand())
+        finally:
+            tor_o.stop()
+        ck('V3 evcc weg: 502 "nicht erreichbar", Host:Port nie in Antwort, Auskunft, Log', st == 502 and b'nicht erreichbar' in b
+           and (':%d' % wp_).encode() not in b and (':%d' % wp_) not in zw_ and not any((':%d' % wp_) in z for z in logz)
+           and json.loads(zw_)['evcc']['quelle'] == 'argument', (st, b[:100]))
+        globals()['EVCC_LESEN'] = False
+        try:
+            tor_o = Tor('http://127.0.0.1:%d/' % at.port, echt, os.path.join(td, 'ablage_o'), 0, 0, '127.0.0.1', log=logz.append,
+                        evcc='http://127.0.0.1:%d' % ev.port, evcc_port=0).start()
+            ck('V3 Schalter EVCC_LESEN = False: --evcc nicht beachtet, zwei Lauscher', len(tor_o._server) == 2 and tor_o.evcc['an'] is False)
+            tor_o.stop()
+        finally:
+            globals()['EVCC_LESEN'] = True
+        T1, T2 = '--evcc: http://host[:port] ohne Pfad, Zugang, Query, Fragment', '--evcc: Port unbrauchbar'
+        schlecht = ['http://[name]:1', 'http://[zz]', 'http://[::1', 'http://[::1]x:1', 'https://h', 'http://h/pfad', 'http://h:7070/api', 'http://u:p@h', 'http://u@h', 'http://h?x', 'http://h:7070/?', 'http://h#f',
+                    'http://h:abc', 'http://h:0', 'http://h:70000', 'ftp://h', 'http://', 'h:7070', '', 'http://h :1', 'http://h/\u00e4', 'http:///x']
+        erg = []
+        for u_ in schlecht:
+            try:
+                evcc_url_pruefen(u_)
+                erg.append((u_, 'angenommen'))
+            except ValueError as e_:
+                if str(e_) not in (T1, T2):
+                    erg.append((u_, str(e_)))
+        ck('V3 --evcc: %d unbrauchbare URLs abgewiesen, fester Text ohne den Wert' % len(schlecht), not erg, erg[:3])
+        gut = []
+        for u_ in ('http://h', 'http://h:7070', 'http://h:7070/', 'http://192.0.2.1:7070', 'http://[::1]:7070'):
+            try:
+                evcc_url_pruefen(u_)
+                gut.append(u_)
+            except ValueError:
+                pass
+        ck('V3 --evcc: 5 brauchbare URLs angenommen', len(gut) == 5, gut)
+        for p_ in (-1, 65536):
+            try:
+                Tor('http://127.0.0.1:1/', echt, os.path.join(td, 'ablage_o'), 0, 0, '127.0.0.1', evcc='http://h', evcc_port=p_)
+                ck('V3 --evcc-port %d abgewiesen' % p_, False)
+            except ValueError:
+                ck('V3 --evcc-port %d abgewiesen' % p_, True)
+
         # ---- Token nirgends
         alles = b''.join(r[2] + json.dumps(r[1]).encode() for r in antworten)
         ck('Token in keiner Antwort (%d Antworten)' % len(antworten), echt.encode() not in alles and len(antworten) > 80)
@@ -2592,15 +3170,214 @@ def selbsttest():
             finally:
                 if p.poll() is None:
                     p.kill()
+        # ---- V3 Dienst: ZUGANG_FD_V1, NICHT_AUSLESBAR_V1, EVCC_LESEN_V1 am Prozess
+        env_ohne = {k: v for k, v in env.items() if k != 'LESETOR_TOKEN'}
+        basis_ = [sys.executable, '-B', me, '--dienst', '--ziel', 'http://127.0.0.1:%d' % at.port, '--port', '0', '--port-auskunft', '0',
+                  '--bind-auskunft', '127.0.0.1']
+
+        fd_ino = [None]
+
+        def fd_start(daten, zusatz=(), env_=None, schliessen=True, ablage='a9'):
+            r_fd, w_fd = os.pipe()
+            fd_ino[0] = os.fstat(r_fd).st_ino
+            p_ = subprocess.Popen(basis_ + ['--ablage', os.path.join(td, ablage), '--zugang-fd', str(r_fd)] + list(zusatz), env=env_ or env_ohne,
+                                  pass_fds=(r_fd,), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            os.close(r_fd)
+            if daten:
+                os.write(w_fd, daten)
+            if schliessen:
+                os.close(w_fd)
+                w_fd = None
+            return p_, w_fd
+
+        def environ_von(pid):
+            try:
+                with open('/proc/%d/environ' % pid, 'rb') as f:
+                    return f.read()
+            except OSError as e_:
+                return type(e_).__name__.encode()
+
+        def lauf_v3(p_, name, weg, evcc_port=None):
+            """laufender Dienst: Startzeile, liest mit echtem Zugang, Auskunft schutz; -> (startzeile, auskunft, environ, rest)"""
+            z1_ = p_.stdout.readline()
+            m_ = re.search(r'tor 127\.0\.0\.1:(\d+) \. auskunft 127\.0\.0\.1:(\d+)', z1_)
+            zu_, env_b = {}, b''
+            if m_:
+                sieh = neu()
+                st, h, b = _anfrage(int(m_.group(1)), 'GET', '/api/config')
+                L = sieh()
+                ck('V3 Dienst %s: liest mit dem echten Zugang' % name, st == 200 and len(L) == 1 and L[0]['k'].get('authorization') == 'Bearer ' + echt)
+                zu_ = json.loads(_anfrage(int(m_.group(2)), 'GET', '/lesetor/zustand')[2])
+                env_b = environ_von(p_.pid)
+                ck('V3 Dienst %s: Auskunft schutz {dumpable false, zugang_weg %s}' % (name, weg), zu_.get('schutz') == {'dumpable': False, 'zugang_weg': weg},
+                   zu_.get('schutz'))
+            else:
+                ck('V3 Dienst %s: Startzeile' % name, False, z1_[-120:])
+            p_.send_signal(signal.SIGTERM)
+            rest_ = p_.communicate(timeout=10)[0]
+            ck('V3 Dienst %s: SIGTERM rc 0, der Zugang nie in der Ausgabe' % name, p_.returncode == 0 and echt not in z1_ + rest_ and 'Traceback' not in rest_)
+            return z1_, zu_, env_b, rest_
+
+        p, _w = fd_start(echt.encode('ascii') + b'\n')
+        try:
+            z1, zf, envf, _r = lauf_v3(p, 'ueber --zugang-fd', 'fd')
+        finally:
+            if p.poll() is None:
+                p.kill()
+        ck('V3 ZUGANG_FD: Startzeile wie V2 (ohne evcc), /proc/<pid>/environ ohne den Zugang', z1.startswith('LESETOR_V3 bereit: tor 127.0.0.1:')
+           and ' . evcc ' not in z1 and z1.rstrip().endswith(' . overlay an (0 wiederhergestellt, 0 nicht)') and len(envf) > 0 and echt.encode() not in envf
+           and b'LESETOR_TOKEN' not in envf, z1[-80:])
+        p = subprocess.Popen(basis_ + ['--ablage', os.path.join(td, 'a9')], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        try:
+            _z, zu, envu, _r = lauf_v3(p, 'ueber die Umgebung', 'umgebung')
+        finally:
+            if p.poll() is None:
+                p.kill()
+        ck('V3 Gegenprobe: ueber die Umgebung steht der Zugang in /proc/<pid>/environ (Kernel-Kopie; darum fd)', echt.encode() in envu)
+
+        def fd_fehl(name, daten, zusatz=(), env_=None, schliessen=True, wort='', grenze=10):
+            t_ = time.time()
+            p_, w_ = fd_start(daten, zusatz, env_, schliessen)
+            try:
+                out_ = p_.communicate(timeout=grenze)[0]
+                rc_ = p_.returncode
+            except subprocess.TimeoutExpired:
+                p_.kill()
+                out_, rc_ = p_.communicate()[0] + ' (laeuft)', 0
+            finally:
+                if w_ is not None:
+                    os.close(w_)
+            z_ = out_.strip().splitlines()
+            ck('V3 ZUGANG_FD %s: rc 2, eine Zeile (%s), ohne den Zugang, %.1f s' % (name, wort, time.time() - t_), rc_ == 2 and len(z_) == 1
+               and wort in z_[0] and echt not in out_ and 'Traceback' not in out_, out_[-160:])
+        fd_fehl('doppelt (Umgebung und fd)', echt.encode(), env_=env, wort='doppelt')
+        fd_fehl('zu kurz', b'kurz', wort=str(MIN_TOKEN))
+        fd_fehl('leer', b'', wort='leer')
+        fd_fehl('zu lang', b'x' * (ZUGANG_FD_MAX + 1), wort='laenger')
+        fd_fehl('nicht ASCII', echt.encode() + b'\xc3\xa4', wort='ASCII')
+        fd_fehl('Schreibende bleibt offen', echt.encode(), schliessen=False, wort='kein Ende', grenze=ZUGANG_FD_S + 8)
+        for n_, wort_ in ((1, 'unzulaessig'), (2, 'unzulaessig'), (987, 'nicht offen'), (-3, 'unzulaessig')):
+            r = subprocess.run(basis_ + ['--ablage', os.path.join(td, 'a9'), '--zugang-fd', str(n_)], env=env_ohne, capture_output=True, text=True,
+                               timeout=10)
+            aus_ = (r.stdout + r.stderr).strip().splitlines()
+            ck('V3 ZUGANG_FD --zugang-fd %d: rc 2, eine Zeile (%s)' % (n_, wort_), r.returncode == 2 and len(aus_) == 1 and wort_ in aus_[0], aus_[:2])
+        # EVCC_LESEN_V1 am Prozess
+        ev.modus = 'ok'
+        p, _w = fd_start(echt.encode(), ['--evcc', 'http://127.0.0.1:%d' % ev.port, '--evcc-port', '0'])
+        try:
+            z1 = p.stdout.readline()
+            m_ = re.search(r'tor 127\.0\.0\.1:(\d+) \. auskunft 127\.0\.0\.1:(\d+) \. ziel \S+ \. evcc 127\.0\.0\.1:(\d+) \. overlay an \(', z1)
+            ck('V3 Dienst --evcc: Startzeile nennt den evcc-Port (ohne URL)', m_ is not None and (':%d' % ev.port) not in z1, z1[-120:])
+            fds_ = []
+            for f_ in os.listdir('/proc/%d/fd' % p.pid):
+                try:
+                    fds_.append(os.readlink('/proc/%d/fd/%s' % (p.pid, f_)))
+                except OSError:
+                    pass
+            ck('V3 ZUGANG_FD: der Zugangs-fd ist nach dem Lesen zu (/proc/<pid>/fd ohne die Pipe)', len(fds_) > 3 and 'pipe:[%d]' % fd_ino[0] not in fds_,
+               fds_)
+            if m_:
+                n_ = len(ev.log)
+                st, h, b = _anfrage(int(m_.group(3)), 'GET', '/api/state')
+                ck('V3 Dienst --evcc: GET /api/state = evcc, oben 1 GET', st == 200 and b == _EvccAttrappe.KOERPER and len(ev.log) == n_ + 1)
+                st2 = _anfrage(int(m_.group(3)), 'POST', '/api/state', b'{}')[0]
+                zu = json.loads(_anfrage(int(m_.group(2)), 'GET', '/lesetor/zustand')[2])
+                e_ = zu.get('evcc') or {}
+                ck('V3 Dienst --evcc: POST 403; Auskunft evcc an, port, anfragen 1, gesperrt 1, fehler 0, letzter status 200; ohne URL', st2 == 403
+                   and e_.get('an') is True and e_.get('port') == int(m_.group(3)) and e_.get('anfragen') == 1 and e_.get('gesperrt') == 1
+                   and e_.get('fehler') == 0 and (e_.get('letzter') or {}).get('status') == 200 and (':%d' % ev.port) not in json.dumps(zu), e_)
+            p.send_signal(signal.SIGTERM)
+            rest = p.communicate(timeout=10)[0]
+            ck('V3 Dienst --evcc: SIGTERM rc 0, URL nicht in der Ausgabe', p.returncode == 0 and (':%d' % ev.port) not in rest, rest[-120:])
+        finally:
+            if p.poll() is None:
+                p.kill()
+        for u_ in ('http://nutzer:wort@127.0.0.1:1', 'http://127.0.0.1:1/api/wort', 'https://127.0.0.1:1'):
+            r = subprocess.run(basis_ + ['--ablage', os.path.join(td, 'a9'), '--evcc', u_], env=env, capture_output=True, text=True, timeout=10)
+            aus_ = (r.stdout + r.stderr).strip().splitlines()
+            ck('V3 Dienst --evcc unbrauchbar: rc 2, eine Zeile ohne den Wert', r.returncode == 2 and len(aus_) == 1 and 'wort' not in aus_[0]
+               and '127.0.0.1:1' not in aus_[0], aus_[:2])
+        # Nacharbeit (c) --evcc-datei: URL nie in cmdline; Datei 0600 des Tors, sonst ohne evcc mit Grund; beide zugleich rc 2
+        ed_ = os.path.join(td, 'evcc.json')
+
+        def ed_schreiben(inhalt, modus):
+            with open(ed_, 'w') as f_:
+                f_.write(inhalt)
+            os.chmod(ed_, modus)
+        for name_, inhalt_, modus_, soll_an, wort_ in (
+                ('gut', json.dumps({'url': 'http://127.0.0.1:%d' % ev.port}), 0o600, True, None),
+                ('0644', json.dumps({'url': 'http://127.0.0.1:%d' % ev.port}), 0o644, False, '0600'),
+                ('0640', json.dumps({'url': 'http://127.0.0.1:%d' % ev.port}), 0o640, False, '0600'),
+                ('kein JSON', 'http://127.0.0.1:%d' % ev.port, 0o600, False, 'kein JSON'),
+                ('url unbrauchbar', json.dumps({'url': 'http://[name]:%d' % ev.port}), 0o600, False, 'url unbrauchbar'),
+                ('ohne url', json.dumps({'adresse': 'http://127.0.0.1:%d' % ev.port}), 0o600, False, 'ohne'),
+                ('fehlt', None, None, False, 'fehlt')):
+            if inhalt_ is None:
+                if os.path.exists(ed_):
+                    os.remove(ed_)
+            else:
+                ed_schreiben(inhalt_, modus_)
+            p, _w = fd_start(echt.encode(), ['--evcc-datei', ed_, '--evcc-port', '0'])
+            try:
+                z1 = p.stdout.readline()
+                if 'bereit' not in z1:
+                    z1 += p.stdout.readline()
+                m_ = re.search(r'tor 127\.0\.0\.1:(\d+) \. auskunft 127\.0\.0\.1:(\d+)', z1)
+                zu = json.loads(_anfrage(int(m_.group(2)), 'GET', '/lesetor/zustand')[2]) if m_ else {}
+                e_ = zu.get('evcc') or {}
+                cmdl = open('/proc/%d/cmdline' % p.pid, 'rb').read()
+                st_ = _anfrage(e_['port'], 'GET', '/api/state')[0] if e_.get('port') else 0
+                p.send_signal(signal.SIGTERM)
+                rest = p.communicate(timeout=10)[0]
+            finally:
+                if p.poll() is None:
+                    p.kill()
+            alles_ = z1 + rest + json.dumps(zu)
+            ok_ = (e_.get('an') is soll_an and (':%d' % ev.port) not in alles_ and ('%d' % ev.port).encode() not in cmdl and p.returncode == 0
+                   and ed_ not in alles_)
+            if soll_an:
+                ok_ = ok_ and e_.get('quelle') == 'datei' and e_.get('grund') is None and st_ == 200
+            else:
+                ok_ = ok_ and wort_ in (e_.get('grund') or '') and e_.get('port') is None and ' LESETOR WARNUNG: evcc aus: ' in z1
+            ck('V3 --evcc-datei %s: evcc %s, URL weder in cmdline noch Ausgabe/Auskunft%s' % (name_, 'an' if soll_an else 'aus', '' if soll_an else
+               ', Grund (%s)' % wort_), ok_, (e_, z1[-120:]))
+        ed_schreiben(json.dumps({'url': 'http://127.0.0.1:%d' % ev.port}), 0o600)
+        for zusatz_, wort_ in ((['--evcc-datei', ed_, '--evcc', 'http://127.0.0.1:%d' % ev.port], 'zugleich'), (['--evcc-frist', '0.1'], 'frist')):
+            try:
+                r = subprocess.run(basis_ + ['--ablage', os.path.join(td, 'a9')] + zusatz_, env=env, capture_output=True, text=True, timeout=10)
+                rc_, aus_ = r.returncode, (r.stdout + r.stderr).strip().splitlines()
+            except subprocess.TimeoutExpired:
+                rc_, aus_ = 0, ['laeuft (startet trotzdem)']
+            ck('V3 Dienst %s: rc 2, eine Zeile ohne den Wert' % ' '.join(zusatz_[::2]), rc_ == 2 and len(aus_) == 1 and wort_ in aus_[0]
+               and (':%d' % ev.port) not in aus_[0], aus_[:2])
+        s_ = socket.socket()
+        s_.bind(('127.0.0.1', 0))
+        frei = s_.getsockname()[1]
+        s_.close()
+        p, _w = fd_start(echt.encode(), ['--evcc-port', str(frei)])
+        try:
+            z1 = p.stdout.readline()
+            try:
+                socket.create_connection(('127.0.0.1', frei), timeout=2).close()
+                offen_ = True
+            except OSError:
+                offen_ = False
+            ck('V3 Dienst ohne --evcc (mit --evcc-port): der Port ist zu, Startzeile ohne evcc', 'bereit' in z1 and ' . evcc ' not in z1 and not offen_)
+            p.send_signal(signal.SIGTERM)
+            p.communicate(timeout=10)
+        finally:
+            if p.poll() is None:
+                p.kill()
     finally:
         at.stop()
+        ev.stop()
         shutil.rmtree(td, ignore_errors=True)
     print('SELBSTTEST %d ok / %d FEHL' % (ok[0], len(fehl)), flush=True)
     return 0 if not fehl else 1
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description='LESETOR_V2: lesender Zugang zu Home Assistant mit harter Schreibsperre und Overlay der Ablage')
+    ap = argparse.ArgumentParser(description='LESETOR_V3: lesender Zugang zu Home Assistant mit harter Schreibsperre und Overlay der Ablage')
     ap.add_argument('--dienst', action='store_true')
     ap.add_argument('--selbsttest', action='store_true')
     ap.add_argument('--ziel')
@@ -2611,6 +3388,11 @@ def main(argv=None):
     ap.add_argument('--datei', action='append')
     ap.add_argument('--zeitlimit', type=float, default=55.0)
     ap.add_argument('--kein-overlay', action='store_true', help='OVERLAY_V1 aus: Verhalten wie LESETOR_V1 (Vorgabe: Overlay an)')
+    ap.add_argument('--zugang-fd', type=int, help='ZUGANG_FD_V1: Zugang aus diesem Dateideskriptor bis EOF (statt LESETOR_TOKEN)')
+    ap.add_argument('--evcc', help='EVCC_LESEN_V1: http://host[:port] -- lesender Weg GET /api/state auf 127.0.0.1:<--evcc-port>')
+    ap.add_argument('--evcc-port', type=int, default=EVCC_PORT)
+    ap.add_argument('--evcc-datei', help='Nacharbeit: JSON {"url": "http://host[:port]"} (0600, Eigentuemer = Tor) statt --evcc; unbrauchbar -> ohne evcc')
+    ap.add_argument('--evcc-frist', type=float, default=float(EVCC_FRIST_S), help='Gesamtfrist je evcc-Anfrage in s (0.5..60, Vorgabe 10)')
     a = ap.parse_args(argv)
     if a.selbsttest:
         return selbsttest()

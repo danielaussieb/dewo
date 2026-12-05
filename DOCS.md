@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.5.0
+Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.6.0
 (App) mit der Integration aus demselben Repository.
 
 ## Installation
@@ -32,7 +32,12 @@ Voraussetzung: Home Assistant OS mit Home Assistant 2026.11 oder neuer, ein Ger&
   App wie 0.4.0 und sagt es im Status. Der Planer erreicht Home Assistant nur &uuml;ber ein **Lesetor**: lesen ja, jeder Schreibversuch
   wird abgelegt statt weitergegeben; der Zugang der App wird ihm auf keinem &uuml;blichen Weg gegeben. Der Schatten schreibt nichts an
   Home Assistant und stellt kein Ger&auml;t. Am Pr&uuml;fstandort l&auml;uft er nie.
-  Die Grenze dieser Zusage: der Planer-Code kommt von deinem eigenen Rechner und l&auml;uft mit den Rechten der App. Gegen jeden &uuml;blichen Weg (Versehen, alter Code, falsche Einstellung) ist das Schreiben gesperrt; Code, der es darauf anlegt, k&ouml;nnte den Zugang der App trotzdem lesen. Darum `stuetze_von` nur auf den eigenen Rechner im eigenen Netz zeigen lassen.
+  Seit 0.6.0 l&auml;uft der Planer-Code unter einem **eigenen Nutzer ohne Rechte** (`kette`): er kann den Zugang der App nicht lesen
+  (die App pr&uuml;ft das bei jedem Start des Lesetors selbst &ndash; gelingt die Probe nicht, rechnet der Schatten nicht) und schreibt
+  nur in seinen eigenen Ordner; das Lesetor bekommt den Zugang &uuml;ber eine Pipe, nicht &uuml;ber die Umgebung.
+  Die Grenze dieser Zusage: der Planer-Code kommt von deinem eigenen Rechner und kann ins Heimnetz verbinden. Darum `stuetze_von` nur auf den eigenen Rechner im eigenen Netz zeigen lassen.
+  Seit App 0.6.0 liest der Planer auch **evcc** &uuml;ber das Lesetor (nur lesend), wenn im Konfigurationsordner der App eine
+  Datei `evcc.json` (Rechte 0600) mit `{"url": "http://<evcc>:7070"}` liegt; ohne sie l&auml;uft alles andere, der Status nennt den Grund.
 - Standort: entweder der **Pr&uuml;fstandort aus Attrappen** (Schalter &bdquo;pruefstandort&ldquo;) oder **dein eigener Standort**
   als Datei `anlage.json` im Konfigurationsordner der App (unter Home Assistant OS `/addon_configs/<Kennung der App>/`). Ein
   eigener Standort startet nur im Leselauf, ohne Ger&auml;teadresse (der Eintrag `adressen` leer, keine IP und keine URL in der

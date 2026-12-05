@@ -1,8 +1,10 @@
-# DEWO Energiesteuerung -- App (APP_V4, S9 Teil 1b, e3512f; vorher APP_V2 DEWO_V1). Das Geraet baut dieses Abbild selbst aus dieser Datei (kein
-# vorgebautes Image). requests gepinnt (der Planer im Schatten importiert es); basis/ traegt das Lesetor (basis/lesetor.py).
+# DEWO Energiesteuerung -- App (APP_V6, S9-Rest, e3712d; vorher APP_V4 e3512f, APP_V2 DEWO_V1). Das Geraet baut dieses Abbild selbst aus dieser
+# Datei (kein vorgebautes Image). requests gepinnt (der Planer im Schatten importiert es); basis/ traegt das Lesetor (basis/lesetor.py).
+# V6 KETTE_NUTZER_V1: Nutzer kette ohne Login und ohne Heim -- unter ihm laufen die Planungs-Skripte (start.py bleibt root).
 FROM python:3.11-alpine
 RUN apk add --no-cache tzdata \
-    && pip install --no-cache-dir websocket-client==1.9.2 requests==2.34.2
+    && pip install --no-cache-dir websocket-client==1.9.2 requests==2.34.2 \
+    && adduser -D -H -s /sbin/nologin -u 1000 kette
 COPY start.py /app/start.py
 COPY motor /app/motor
 COPY basis /app/basis

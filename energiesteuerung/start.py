@@ -1,7 +1,11 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V5, 04.12.2026, Baustufe S9 Stufe 2 "Zulieferer im Schatten", Buendel
-e3612c; vorher APP_START_V4 e3512f, APP_START_V3 e3412d, APP_START_V2 DEWO_V1 01.12.2026, APP_START_V1 Stufe 1). Rueckweg: ein --zurueck e3612c
-(Vorlage) bzw. in der App die Option stuetze_von leeren (Schatten aus) oder App 0.4.0 aus dem Teil-Backup.
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V6, 04.12.2026, S9-Rest, Buendel e3712d; vorher APP_START_V5 e3612c,
+APP_START_V4 e3512f, APP_START_V3 e3412d, APP_START_V2 DEWO_V1 01.12.2026, APP_START_V1 Stufe 1). Rueckweg: ein --zurueck e3712d (Vorlage),
+je Teil ein Schalter unten (KETTE_NUTZER, ZUGANG_FD, EVCC_APP), Schatten aus: Option stuetze_von leeren; App 0.5.0 aus dem Teil-Backup.
+Neu in V6 (Vertrag S9R Abschnitt 2): KETTE_NUTZER_V1 Skripte unter dem Nutzer kette (Probe beim Start, sonst kein Schatten; Kettenheim gehoert ihm,
+  root liest und schreibt dort nur ueber HEIM_FD_V1); ZUGANG_FD_V1 das Lesetor (V3) bekommt den Zugang ueber eine Pipe; EVCC_APP_V2 evcc.json im
+  Konfigurationsordner -> Tor mit --evcc-datei (EVCC_DATEI_V1, 0600 root; der Verteiler liest evcc unter 127.0.0.1:7070 wie auf dem Rechner).
+  HA_CONFIG_WEG_V1: kein Konfigurationsordner von HA mehr (Map und MESSUNG B4 weg); NUTZER_RESTE_V1: nach jedem Schritt alle Prozesse des Nutzers beendet.
 Neu in V5:
   KETTE_SCHATTEN_V2  im Schatten rechnen dazu die zwei Zulieferer des Planers in der App: je Viertel in der Reihenfolge der Kette des Rechners
                      (takt.py) zeitreihe.py --cron (Zeitlimit 40 s), waermefelder.py -u --publish --kette (25 s), verteiler.py --apply --cron
@@ -62,7 +66,7 @@ passt nur die Umgebung an, nie den Motor:
   Was es in der App nicht gibt (Crontab, Journal, systemd, das Fuehren der Takte, der Geraete-Selbsttest) meldet der Motor als "nicht da",
   nicht als Fehler: Leselauf, 0 Takte, Quelle Dateien, selbsttest_geraete false in der Vorgabe.
 Reihenfolge: Optionen -> Standort (/data/anlage: Katalog der App immer aktuell; mit Option pruefstandort der Pruefstandort der App) ->
-T4-Pruefung VOR dem Motorstart (sonst VERWEIGERT, rc 1) -> Umgebung -> Messungen B3/B4 (nur lesen) -> Motor -> nach dem ersten
+T4-Pruefung VOR dem Motorstart (sonst VERWEIGERT, rc 1) -> Umgebung -> Messung B3 (nur lesen) -> Motor -> nach dem ersten
 Lebenszeichen Discovery an den Supervisor -> Zustand des Motors bei jeder Aenderung ins Protokoll. SIGTERM/SIGINT gehen an den Motor;
 er hat 50 s fuer seinen sauberen Stopp.
 
@@ -77,16 +81,19 @@ Umgebung (nur fuer Proben ausserhalb der App): ES_DATA (/data), ES_APP (Ordner d
 ES_PY (Interpreter des Motors, Vorgabe dieser), ES_WARTE_GESUND (60), ES_KONFIG (/config, der Konfigurationsordner der App);
 V4: ES_TOR_PORT (8771), ES_AUSKUNFT_PORT (8772), ES_AUSKUNFT_BIND (0.0.0.0), ES_KETTE_SOFORT (1 = ein Lauf gleich nach dem Start),
 ES_KETTE_TAKT_S (Sekunden zwischen erzwungenen Laeufen statt der Minuten 7/9), ES_KETTE_ZEIT_S (Zeitlimit aller Schritte); nur Proben.
+V6: ES_KETTE_NUTZER (kette; Proben: nobody, '-' = wie 0.5.0), ES_EVCC_PORT (7070); nur Proben.
 """
 import hashlib
 import ipaddress
 import datetime
 import json
 import os
+import pwd
 import re
 import shutil
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import threading
@@ -96,7 +103,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V5'   # S9 Stufe 2 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V6'   # S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -393,20 +400,6 @@ def messung_b3(ziele):
             log('MESSUNG B3 Ziel %d TCP-Connect ins LAN: %s' % (i + 1, type(x).__name__))
 
 
-def messung_b4():
-    """B4: ist homeassistant_config gemappt? Nur lesen (Liste, os.access) -- nichts geschrieben."""
-    for p in ('/homeassistant', '/config'):
-        if os.path.isdir(p):
-            try:
-                n = len(os.listdir(p))
-            except OSError as x:
-                n = type(x).__name__
-            log('MESSUNG B4 %s da . Eintraege %s . configuration.yaml %s . beschreibbar laut os.access %s' % (
-                p, n, 'ja' if os.path.isfile(os.path.join(p, 'configuration.yaml')) else 'nein', 'ja' if os.access(p, os.W_OK) else 'nein'))
-        else:
-            log('MESSUNG B4 %s fehlt' % p)
-
-
 def http_json(url, daten=None, tk=None, zeit=10):
     kopf = {'Content-Type': 'application/json'}
     if tk:
@@ -543,6 +536,284 @@ class _KeinUmweg(urllib.request.HTTPRedirectHandler):
 
 
 _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}), _KeinUmweg)   # nie ueber einen Proxy, nie einer Umleitung nach
+
+# ---------------------------------------------------------------- V6 (Vertrag S9R Abschnitt 2)
+KETTE_NUTZER = True   # KETTE_NUTZER_V1: Planungs-Skripte unter dem Nutzer kette. Rueckweg: sed -i 's/^KETTE_NUTZER = True/KETTE_NUTZER = False/' start.py
+ZUGANG_FD = True      # ZUGANG_FD_V1: Zugang des Lesetors ueber eine Pipe. Rueckweg: sed -i 's/^ZUGANG_FD = True/ZUGANG_FD = False/' start.py
+EVCC_APP = True       # EVCC_APP_V2: evcc.json -> Lesetor --evcc. Rueckweg: sed -i 's/^EVCC_APP = True/EVCC_APP = False/' start.py
+NUTZER_NAME = os.environ.get('ES_KETTE_NUTZER') or 'kette'   # Dockerfile: adduser -D -H -s /sbin/nologin -u 1000 kette (ES_: nur Proben)
+EVCC_PORT = int(os.environ.get('ES_EVCC_PORT') or 7070)       # der Verteiler fragt evcc unter dem Host aus HASS_URL, Port 7070 (vt_03)
+EVCC_DATEI = os.path.join(DATA, 'lesetor', 'evcc.json')       # EVCC_DATEI_V1: die URL fuer das Tor (0600 root), ausserhalb des Kettenheims
+EVCC_URL = re.compile(r'^http://([A-Za-z0-9.-]{1,253})(?::([0-9]{1,5}))?\Z')
+_O_HEIM = os.O_NOFOLLOW | os.O_CLOEXEC | getattr(os, 'O_NONBLOCK', 0)
+_PROBE_CODE = ('import json, sys\nout = {}\na = sys.argv[1:]\nfor i in range(0, len(a) - 1, 2):\n    n, p = a[i], a[i + 1]\n    try:\n'
+               '        b = open(p, "rb").read(1 << 16)\n        out[n] = ("evcc-URL" if b"\\x00--evcc\\x00" in b"\\x00" + b else "ohne evcc-URL") if n == "cmdline_tor" else "lesbar"\n'
+               '    except Exception as x:\n        out[n] = type(x).__name__\nprint(json.dumps(out))\n')
+
+
+def nutzer_bestimmen():
+    """KETTE_NUTZER_V1 -> (ids (uid, gid) oder None, Status {name, uid, probe}, Sperrgrund oder None). Nur als root wechseln die Skripte den
+    Nutzer; nicht root (Pruefstand, Proben): wie 0.5.0."""
+    if os.geteuid() != 0:
+        return None, {'name': None, 'uid': os.geteuid(), 'probe': 'nicht root -- wie 0.5.0'}, None
+    if NUTZER_NAME == '-':
+        return None, {'name': None, 'uid': 0, 'probe': 'aus (nur Proben: ES_KETTE_NUTZER=-) -- wie 0.5.0'}, None
+    m_ = re.fullmatch(r'([1-9][0-9]{2,8}):([1-9][0-9]{2,8})', NUTZER_NAME)   # nur Proben: eine eigene uid:gid je Probe (parallel laufende Proben
+    if m_:                                                                  # beenden so nie die Prozesse der anderen, NUTZER_RESTE_V1)
+        return (int(m_.group(1)), int(m_.group(2))), {'name': NUTZER_NAME, 'uid': int(m_.group(1)), 'probe': 'noch nicht (nach dem Start des Lesetors)',
+                                                      'befund': None, 'reste_beendet': 0}, None
+    try:
+        pw = pwd.getpwnam(NUTZER_NAME)
+    except KeyError:
+        g = 'Nutzer %s fehlt im Abbild (Dockerfile adduser) -- der Schatten laeuft nicht' % NUTZER_NAME
+        return None, {'name': NUTZER_NAME, 'uid': None, 'probe': g}, g
+    if pw.pw_uid == 0 or pw.pw_gid == 0:   # Nacharbeit e3712d: nie ein Nutzer mit uid/gid 0 (NUTZER_RESTE_V1 beendete sonst alles)
+        g = 'Nutzer %s hat uid oder gid 0 -- der Schatten laeuft nicht' % NUTZER_NAME
+        return None, {'name': NUTZER_NAME, 'uid': pw.pw_uid, 'probe': g}, g
+    return (pw.pw_uid, pw.pw_gid), {'name': NUTZER_NAME, 'uid': pw.pw_uid, 'probe': 'noch nicht (nach dem Start des Lesetors)', 'befund': None,
+                                    'reste_beendet': 0}, None
+
+
+def _prozesse_von(uid):
+    """NUTZER_RESTE_V1: pids aller Prozesse mit dieser uid (eine der vier uids in /proc/<pid>/status), ohne Zombies"""
+    out = []
+    for x in os.listdir('/proc'):
+        if not x.isdigit():
+            continue
+        try:
+            with open('/proc/%s/status' % x) as f:
+                st_ = dict(z.split(':', 1) for z in f.read().splitlines() if ':' in z)
+        except (OSError, ValueError):
+            continue
+        if st_.get('State', '').strip().startswith('Z'):
+            continue
+        if uid in [int(v) for v in st_.get('Uid', '').split()[:4] if v.isdigit()]:
+            out.append(int(x))
+    return out
+
+
+def nutzer_reste_beenden(uid, gid=None):
+    """NUTZER_RESTE_V1: alle Prozesse des Nutzers beenden -- ein Skript kann sich mit setsid aus der Prozessgruppe loesen (Daemon, Port des Tors)
+    oder als Gabel-Kette jedem /proc-Durchgang entkommen. Darum zuerst ein Kind, das selbst zu diesem Nutzer wird und kill(-1, SIGKILL) ruft
+    (trifft genau alle Prozesse dieser uid ausser sich selbst, kein PID-Wiederverwendungsfenster) -- nur wenn getresuid() danach (u, u, u) ist,
+    u != 0 und u != uid dieses Prozesses, sonst _exit(2) ohne kill. Danach Durchgaenge durch /proc als Nachsehen. -> (beendet, uebrig)"""
+    eigen = os.getuid()
+    if uid == 0 or uid == eigen:   # nie root und nie der eigene Nutzer (beendete die App selbst); nutzer_bestimmen sperrt uid 0 schon
+        return 0, 0
+    gid = uid if gid is None else gid
+    vorher = set(_prozesse_von(uid))
+    pid = os.fork()
+    if pid == 0:   # Kind: nur Systemaufrufe, dann _exit
+        try:
+            os.setgroups([])
+            os.setresgid(gid, gid, gid)
+            os.setresuid(uid, uid, uid)
+            if os.getresuid() != (uid, uid, uid) or uid == 0 or uid == eigen:
+                os._exit(2)
+            os.kill(-1, signal.SIGKILL)
+        except BaseException:   # noqa: BLE001
+            os._exit(3)
+        os._exit(0)
+    ende = time.time() + 5
+    while True:
+        try:
+            if os.waitpid(pid, os.WNOHANG)[0]:
+                break
+        except ChildProcessError:
+            break
+        if time.time() > ende:
+            try:
+                os.kill(pid, signal.SIGKILL)
+                os.waitpid(pid, 0)
+            except OSError:
+                pass
+            break
+        time.sleep(0.02)
+    weg, rest = set(), []
+    for _r in range(5):   # Nachsehen
+        rest = _prozesse_von(uid)
+        if not rest:
+            break
+        for p_ in rest:
+            try:
+                os.kill(p_, signal.SIGKILL)
+                weg.add(p_)
+            except OSError:
+                pass
+        time.sleep(0.1)
+    return len(vorher | weg), len(rest)
+
+
+def nutzer_kw(ids):
+    """Popen-Argumente fuer einen Prozess unter dem Nutzer (ohne Zusatzgruppen); ids None -> {} (wie 0.5.0)"""
+    return {'user': ids[0], 'group': ids[1], 'extra_groups': [], 'umask': 0o022} if ids else {}
+
+
+def nutzer_probe(ids, tor_pid):
+    """KETTE_NUTZER_V1: als der Nutzer die Wege zum echten Zugang versuchen -- /proc/1/environ, /proc/<start.py>/environ (wenn nicht PID 1),
+    /proc/<Tor>/environ, /data/.wp_env; EVCC_DATEI_V1: die evcc-Datei des Tors (wenn da), die Kommandozeile des Tors (nie --evcc URL).
+    -> (Grund oder None, Befund oder None). Grund: der Schatten laeuft nicht. Befund (laeuft weiter, wird gemeldet): evcc.json im
+    Konfigurationsordner der App ist fuer den Nutzer lesbar (read_only gemountet -- die App kann die Rechte dort nicht aendern)."""
+    ziele = [('proc_1', '/proc/1/environ')]
+    if os.getpid() != 1:
+        ziele.append(('proc_app', '/proc/%d/environ' % os.getpid()))
+    ziele += [('proc_tor', '/proc/%d/environ' % tor_pid), ('wp_env', os.path.join(DATA, '.wp_env'))]
+    if os.path.lexists(EVCC_DATEI):
+        ziele.append(('evcc_datei', EVCC_DATEI))
+    alle = ziele + [('cmdline_tor', '/proc/%d/cmdline' % tor_pid)]
+    if os.path.lexists(os.path.join(KONFIG, 'evcc.json')):
+        alle.append(('evcc_konfig', os.path.join(KONFIG, 'evcc.json')))
+    try:
+        r = subprocess.run([PY, '-I', '-B', '-c', _PROBE_CODE] + [x for z in alle for x in z], cwd='/', env={'PATH': pfad_ohne_influx(), 'LANG': 'C.UTF-8'},
+                           capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL, **nutzer_kw(ids))
+        d = json.loads((r.stdout.strip().splitlines() or ['{}'])[-1])
+        d = d if isinstance(d, dict) else {}
+    except Exception as x:   # noqa: BLE001
+        return 'Probe als %s nicht ausfuehrbar (%s)' % (NUTZER_NAME, type(x).__name__), None
+    offen = [n for n, _p in ziele if d.get(n) != 'PermissionError']
+    if d.get('cmdline_tor') != 'ohne evcc-URL':
+        offen.append('cmdline_tor')
+    befund = None
+    if 'evcc_konfig' in d and d['evcc_konfig'] != 'PermissionError':
+        befund = 'evcc.json im Konfigurationsordner ist fuer %s lesbar (%s) -- Rechte dort 0600 setzen (Block der App, Schritt 4)' % (
+            NUTZER_NAME, str(d['evcc_konfig'])[:20])
+    if offen:
+        return 'Probe als %s: %s nicht verschlossen (%s)' % (NUTZER_NAME, ', '.join(offen), ', '.join(str(d.get(n, '-'))[:40] for n in offen)), befund
+    return None, befund
+
+
+def evcc_datei(u):
+    """EVCC_DATEI_V1: die URL fuer das Tor als eigene Datei 0600 (Eigentuemer start.py, also root) ausserhalb des Kettenheims -- nie auf der
+    Kommandozeile (/proc/<Tor>/cmdline ist fuer jeden lesbar). u None -> Datei weg. Atomar (O_EXCL|O_NOFOLLOW, os.replace)."""
+    if u is None:
+        if os.path.lexists(EVCC_DATEI):
+            os.remove(EVCC_DATEI)
+        return
+    os.makedirs(os.path.dirname(EVCC_DATEI), exist_ok=True)
+    t_ = EVCC_DATEI + '.neu'
+    if os.path.lexists(t_):
+        os.remove(t_)
+    fd = os.open(t_, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd, 'w', encoding='ascii') as f:
+        os.fchmod(f.fileno(), 0o600)
+        f.write(json.dumps({'url': u}) + '\n')
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(t_, EVCC_DATEI)
+
+
+def evcc_lage():
+    """EVCC_APP_V2: KONFIG/evcc.json = {"url": "http://host[:port]"} -> (url oder None, Grund oder None). Nie ein Wert im Grund."""
+    p = os.path.join(KONFIG, 'evcc.json')
+    if not os.path.isfile(p):
+        return None, 'evcc.json fehlt im Konfigurationsordner der App -- Lesetor ohne --evcc'
+    try:
+        with open(p, encoding='utf-8') as f:
+            d = json.loads(f.read(4096))
+    except (OSError, ValueError, UnicodeDecodeError) as x:
+        return None, 'evcc.json unlesbar (%s) -- Lesetor ohne --evcc' % type(x).__name__
+    u = d.get('url') if isinstance(d, dict) else None
+    m = EVCC_URL.match(u) if isinstance(u, str) else None
+    h = m.group(1) if m else ''
+    try:
+        ip_ = ipaddress.IPv4Address(h)
+    except ValueError:
+        ip_ = None
+    if not m or (ip_ is None and (not HOST_NAME.match(h) or re.fullmatch(r'[0-9.]+', h))) or (m.group(2) and not 1 <= int(m.group(2)) <= 65535):
+        return None, 'evcc.json ungueltig (erwartet {"url": "http://host[:port]"} ohne Pfad und Zugangsdaten) -- Lesetor ohne --evcc'
+    return u, None
+
+
+def _heim_ordner_fd(rel_ordner, anlegen=False):
+    """HEIM_FD_V1 (KETTE_NUTZER_V1): fd des Ordners rel_ordner im Kettenheim, Glied fuer Glied per dir_fd mit O_NOFOLLOW -- root folgt im
+    Kettenheim (es gehoert dem Nutzer) nie einem Verweis. anlegen: fehlende Ordner 0755. Wirft OSError oder SchattenFehler."""
+    dfd = os.open(KETTE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    try:
+        for t in [x for x in rel_ordner.split('/') if x]:
+            if t in ('.', '..'):
+                raise SchattenFehler('Pfad mit ..')
+            if anlegen:
+                try:
+                    os.mkdir(t, 0o755, dir_fd=dfd)
+                except FileExistsError:
+                    pass
+            n = os.open(t, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dfd)
+            os.close(dfd)
+            dfd = n
+        return dfd
+    except BaseException:
+        os.close(dfd)
+        raise
+
+
+def _heim_datei_fd(rel, flags=os.O_RDONLY, anlegen=False):
+    """HEIM_FD_V1: Datei rel im Kettenheim oeffnen, ohne einem Verweis zu folgen (auch nicht im letzten Glied); nur eine regulaere Datei mit
+    genau einem Namen (st_nlink 1 -- kein harter Verweis auf eine Datei ausserhalb). Nie O_TRUNC hier: kuerzen erst nach der Pruefung. -> fd"""
+    d_, _s, name = rel.rpartition('/')
+    dfd = _heim_ordner_fd(d_, anlegen)
+    try:
+        fd = os.open(name, flags | _O_HEIM, 0o644, dir_fd=dfd)
+    finally:
+        os.close(dfd)
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+        os.close(fd)
+        raise SchattenFehler('keine einfache Datei im Kettenheim (%s)' % rel[:80])
+    os.set_blocking(fd, True)
+    return fd
+
+
+def _heim_lesen(rel):
+    fd = _heim_datei_fd(rel)
+    with os.fdopen(fd, 'rb') as f:
+        return f.read()
+
+
+def _heim_weg(rel):
+    """HEIM_FD_V1: einen Namen im Kettenheim entfernen, der keine einfache Datei ist (Verweis, harter Verweis) -- unlink folgt nie. -> bool"""
+    d_, _s, name = rel.rpartition('/')
+    try:
+        dfd = _heim_ordner_fd(d_)
+    except (OSError, SchattenFehler):
+        return False
+    try:
+        st = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+        if stat.S_ISDIR(st.st_mode):
+            return False
+        os.unlink(name, dir_fd=dfd)
+        return True
+    except OSError:
+        return False
+    finally:
+        os.close(dfd)
+
+
+def heim_dem_nutzer(ids):
+    """KETTE_NUTZER_V1: nach jedem Abgleich gehoert das Kettenheim (mit TMPDIR tmp/) dem Nutzer -- fwalk mit dir_fd, chown ohne Verweis zu folgen.
+    Eine Datei mit mehreren Namen (harter Verweis) -> SchattenFehler (root gaebe sonst eine fremde Datei her)."""
+    uid, gid = ids
+    os.close(_heim_ordner_fd('tmp', anlegen=True))
+    st = os.stat(KETTE, follow_symlinks=False)
+    if (st.st_uid, st.st_gid) != (uid, gid):
+        os.chown(KETTE, uid, gid, follow_symlinks=False)
+    for _w, ds, fs, dfd in os.fwalk(KETTE):
+        for n in ds + fs:
+            try:
+                s_ = os.stat(n, dir_fd=dfd, follow_symlinks=False)
+            except FileNotFoundError:
+                continue
+            if stat.S_ISREG(s_.st_mode) and s_.st_nlink != 1:
+                raise SchattenFehler('Kettenheim: Datei mit mehreren Namen (harter Verweis) -- kein Lauf')
+            if (s_.st_uid, s_.st_gid) != (uid, gid):
+                os.chown(n, uid, gid, dir_fd=dfd, follow_symlinks=False)
+
+
+def data_verschliessen():
+    """KETTE_NUTZER_V1: /data fuer den Nutzer nicht lesbar (0711: nur durchgehen -- ins Kettenheim und zum Standort /data/anlage)"""
+    m = stat.S_IMODE(os.stat(DATA).st_mode)
+    neu = (m & 0o700) | 0o011
+    if m != neu:
+        os.chmod(DATA, neu)
 
 
 def jetzt_iso():
@@ -702,8 +973,7 @@ def _sicher_ordner(rel_ordner, basis_echt):
                 raise SchattenFehler('Verweis im Pfad unter dem Kettenheim')
         if os.path.lexists(d) and not os.path.isdir(d):
             raise SchattenFehler('Datei statt Ordner im Pfad unter dem Kettenheim')
-        if not os.path.isdir(d):
-            os.mkdir(d, 0o755)
+    os.close(_heim_ordner_fd(rel_ordner, anlegen=True))   # HEIM_FD_V1: anlegen per dir_fd, nie ueber einen Verweis
     if not (os.path.realpath(d) + '/').startswith(os.path.realpath(KETTE) + '/'):
         raise SchattenFehler('Pfad fuehrt aus dem Kettenheim')
     return d
@@ -718,41 +988,55 @@ def _ziel(rel):
 
 def _md5_lokal(rel):
     try:
-        z = _ziel(rel)
-    except SchattenFehler:
-        return None
-    if not os.path.isfile(z):
+        _ziel(rel)
+        fd = _heim_datei_fd(rel)   # HEIM_FD_V1: nie ueber einen Verweis
+    except (OSError, SchattenFehler):
         return None
     h = hashlib.md5()
-    with open(z, 'rb') as f:
+    with os.fdopen(fd, 'rb') as f:
         for blk in iter(lambda: f.read(65536), b''):
             h.update(blk)
     return h.hexdigest()
 
 
 def _schreiben(rel, b, basis_echt, mtime=None):
-    d = _sicher_ordner(os.path.dirname(rel), basis_echt)
-    z = _ziel(rel)
-    tmp = os.path.join(d, '.%s.stuetze_neu' % os.path.basename(rel))
-    with open(tmp, 'wb') as f:
-        f.write(b)
-        f.flush()
-        os.fsync(f.fileno())
-    os.chmod(tmp, 0o644)
-    if mtime is not None:   # mtime aus dem Verzeichnis: zeitstrahl waehlt den juengsten Plan nach mtime (Abholzeit waere falsch)
-        os.utime(tmp, (mtime, mtime))
-    os.replace(tmp, z)
+    _sicher_ordner(os.path.dirname(rel), basis_echt)
+    _ziel(rel)
+    dfd = _heim_ordner_fd(os.path.dirname(rel))   # HEIM_FD_V1: Ordner per dir_fd, Temp-Datei O_EXCL|O_NOFOLLOW, Tausch im selben Ordner
+    try:
+        tmp = '.%s.stuetze_neu' % os.path.basename(rel)
+        try:
+            os.unlink(tmp, dir_fd=dfd)
+        except FileNotFoundError:
+            pass
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644, dir_fd=dfd)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(b)
+            f.flush()
+            os.fsync(f.fileno())
+            os.fchmod(f.fileno(), 0o644)
+            if mtime is not None:   # mtime aus dem Verzeichnis: zeitstrahl waehlt den juengsten Plan nach mtime (Abholzeit waere falsch)
+                os.utime(f.fileno(), (mtime, mtime))
+        os.replace(tmp, os.path.basename(rel), src_dir_fd=dfd, dst_dir_fd=dfd)
+    finally:
+        os.close(dfd)
 
 
 def _loeschen(rel):
     try:
-        z = _ziel(rel)
-    except SchattenFehler:
+        _ziel(rel)
+        dfd = _heim_ordner_fd(os.path.dirname(rel))   # HEIM_FD_V1
+    except (OSError, SchattenFehler):
         return False
-    if os.path.isfile(z):
-        os.remove(z)
+    try:
+        if not stat.S_ISREG(os.stat(os.path.basename(rel), dir_fd=dfd, follow_symlinks=False).st_mode):
+            return False
+        os.unlink(os.path.basename(rel), dir_fd=dfd)
         return True
-    return False
+    except FileNotFoundError:
+        return False
+    finally:
+        os.close(dfd)
 
 
 def verweise_heim(basis_echt):
@@ -803,10 +1087,14 @@ def reste_raeumen():
     for p in (KETTE_STATUS, KETTE_STAND, KETTE_SAAT, KETTE_PLAN):
         if os.path.isfile(p + '.neu') and not os.path.islink(p + '.neu'):
             os.remove(p + '.neu')
-    for w, _d, fs in os.walk(KETTE):
+    for _w, _d, fs, dfd in os.fwalk(KETTE):   # HEIM_FD_V1: fwalk mit dir_fd, unlink folgt nie
         for f in fs:
-            if f.startswith('.') and f.endswith('.stuetze_neu') and os.path.isfile(os.path.join(w, f)):
-                os.remove(os.path.join(w, f))
+            if f.startswith('.') and f.endswith('.stuetze_neu'):
+                try:
+                    if stat.S_IFMT(os.stat(f, dir_fd=dfd, follow_symlinks=False).st_mode) in (stat.S_IFREG, stat.S_IFLNK):
+                        os.unlink(f, dir_fd=dfd)
+                except FileNotFoundError:
+                    pass
 
 
 def stuetze_abgleichen(host, port):
@@ -981,7 +1269,10 @@ def plan_eigen(vorher, rc):
     neu = sorted(n for n, w in plaene_jetzt().items() if vorher.get(n) != w and n not in saat)
     if not neu:
         return {'plan_datei': None, 'plan_md5': None}
-    b = open(os.path.join(KETTE, 'verteiler', neu[-1]), 'rb').read()
+    try:
+        b = _heim_lesen('verteiler/' + neu[-1])   # HEIM_FD_V1: nie ueber einen Verweis (root kopierte sonst eine fremde Datei in die Auskunft)
+    except (OSError, SchattenFehler):
+        return {'plan_datei': None, 'plan_md5': None}
     with open(KETTE_PLAN + '.neu', 'wb') as f:
         f.write(b)
         f.flush()
@@ -1018,14 +1309,17 @@ def zl_ablage_merken(vorher):
         _atomar_json(KETTE_ZL_ABLAGE, sorted(alt | neu))
 
 
-def skript_umgebung(tz):
-    """Umgebung der Planungs-Skripte -- neu gebaut, nichts aus der Umgebung der App (kein SUPERVISOR_TOKEN, HASSIO_TOKEN, MQTT_*, TIBBER_TOKEN, EVCC_URL)."""
+def skript_umgebung(tz, ids=None):
+    """Umgebung der Planungs-Skripte -- neu gebaut, nichts aus der Umgebung der App (kein SUPERVISOR_TOKEN, HASSIO_TOKEN, MQTT_*, TIBBER_TOKEN, EVCC_URL).
+    KETTE_NUTZER_V1 (ids): LOGNAME/USER = der Nutzer, TMPDIR im Kettenheim."""
     env = {'HOME': KETTE, 'PATH': pfad_ohne_influx(), 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'PYTHONPATH': KETTE,
            'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONNOUSERSITE': '1', 'HASS_URL': 'http://127.0.0.1:%d' % TOR_PORT, 'HASS_TOKEN': 'lesetor',
            'ANLAGE_DIR': os.path.join(DATA, 'anlage'), 'LOGNAME': 'root', 'USER': 'root',
            'ES_SCHATTEN': '1'}   # KETTE_SCHATTEN_V2: die Zulieferer schreiben im Schatten ueber das Lesetor statt ueber MQTT (nur hier gesetzt)
     if tz:
         env['TZ'] = tz
+    if ids:
+        env.update(LOGNAME=NUTZER_NAME, USER=NUTZER_NAME, TMPDIR=os.path.join(KETTE, 'tmp'))
     return env
 
 
@@ -1061,6 +1355,9 @@ class Schatten:
         self.rollen_cache = None                                       # ABLAGE_WEG_V2: eids der Zulieferer-Rollen
         self.zl_hinweis = None                                         # ABLAGE_WEG_V2: letzter Hinweis zur Liste (bleibt im Fehlerweg sichtbar)
         self.zyklus = {'begonnen': 0, 'fertig': 0}                    # KETTE_SCHATTEN_V2: Ketten-Durchgaenge (int)
+        self.ids, self.nutzer, self.gesperrt = (nutzer_bestimmen() if KETTE_NUTZER else (None, None, None))   # KETTE_NUTZER_V1
+        self.probe_pid = None
+        self.evcc = None                                               # EVCC_APP_V2: {an, grund} beim letzten Start des Tors
 
     def melde(self, schluessel, text, immer=False):
         if immer or self.letzt_log.get(schluessel) != text:
@@ -1078,8 +1375,41 @@ class Schatten:
                '--datei', 'verteiler_plan=' + KETTE_PLAN,   # PLAN_EIGEN_V1: nur ein Plan, den die App selbst gerechnet hat
                '--datei', 'plan_anzeige=' + os.path.join(KETTE, 'zeitstrahl', 'plan_anzeige.json'),
                '--datei', 'kette_status=' + KETTE_STATUS]
-        self.tor = subprocess.Popen(cmd, env=env, cwd=os.path.join(DATA, 'lesetor'), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                    stdin=subprocess.DEVNULL, text=True, errors='replace')
+        if EVCC_APP:   # EVCC_APP_V2: nur mit gueltiger evcc.json oeffnet das Tor den lesenden evcc-Weg (127.0.0.1:EVCC_PORT)
+            u_, g_ = evcc_lage()
+            try:   # EVCC_DATEI_V1: die URL geht als Datei 0600 ans Tor, nie auf die Kommandozeile
+                evcc_datei(u_)
+            except OSError as x:
+                u_, g_ = None, 'evcc-Datei des Lesetors nicht geschrieben (%s) -- Lesetor ohne evcc' % type(x).__name__
+            self.evcc = {'an': u_ is not None, 'grund': g_}
+            if u_:
+                cmd += ['--evcc-datei', EVCC_DATEI, '--evcc-port', str(EVCC_PORT)]
+            self.melde('evcc', 'SCHATTEN evcc an: der Verteiler liest evcc ueber das Lesetor (127.0.0.1:%d, nur GET /api/state)' % EVCC_PORT if u_
+                       else 'SCHATTEN evcc aus: %s' % g_)
+        r_ = w_ = None
+        if ZUGANG_FD:   # ZUGANG_FD_V1: der Zugang geht ueber eine Pipe, nie ueber die Umgebung (die Kernel-Kopie in /proc/<pid>/environ bleibt leer)
+            del env['LESETOR_TOKEN']
+            r_, w_ = os.pipe()
+            cmd += ['--zugang-fd', str(r_)]
+        try:
+            self.tor = subprocess.Popen(cmd, env=env, cwd=os.path.join(DATA, 'lesetor'), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                        stdin=subprocess.DEVNULL, text=True, errors='replace', pass_fds=(r_,) if r_ is not None else ())
+        except BaseException:
+            if w_ is not None:
+                os.close(w_)
+            raise
+        finally:
+            if r_ is not None:
+                os.close(r_)
+        if w_ is not None:
+            try:
+                b_ = self.tk.encode('utf-8')
+                while b_:
+                    b_ = b_[os.write(w_, b_):]
+            except OSError:
+                pass   # das Tor ist schon weg (rc 2): die Tor-Wache meldet es
+            finally:
+                os.close(w_)
         self.tor_start = time.time()
 
         def weiterreichen(p):
@@ -1102,8 +1432,9 @@ class Schatten:
             return None
 
     def tor_wache(self):
-        """stirbt das Tor, wird es neu gestartet (hoechstens alle TOR_NEUSTART_S); -> Zustand oder None"""
-        if self.stopp.is_set():
+        """stirbt das Tor, wird es neu gestartet (hoechstens alle TOR_NEUSTART_S); -> Zustand oder None. KETTE_NUTZER_V1: nach jedem neuen
+        Tor-Prozess die Probe als der Nutzer; scheitert sie, ist der Schatten gesperrt (kein Tor, kein Lauf)."""
+        if self.stopp.is_set() or self.gesperrt:
             return None
         if self.tor is not None and self.tor.poll() is not None:
             if self.tor.returncode == 2:   # Startfehler (Ziel, Zugang, Port belegt): Neustart erst nach wachsender Pause (10, 30, 90 ... 600 s)
@@ -1125,7 +1456,37 @@ class Schatten:
         if z:
             self.tor_zuletzt = z
             self.tor_startfehler, self.tor_pause = None, TOR_NEUSTART_S
+            if self.ids and self.tor is not None and self.probe_pid != self.tor.pid:   # KETTE_NUTZER_V1
+                self.nutzer_pruefen()
+                if self.gesperrt:
+                    return None
         return z
+
+    def nutzer_pruefen(self):
+        """KETTE_NUTZER_V1: die Probe als der Nutzer gegen DIESEN Tor-Prozess. Gut -> probe 'ok' (Protokoll einmal); sonst Grund, gesperrt, eine
+        Protokoll-Zeile, das Tor wird beendet -- der Schatten laeuft nicht (fail closed)."""
+        t_ = self.tor
+        g, bef = nutzer_probe(self.ids, t_.pid)
+        if t_.poll() is not None:
+            return   # das Tor ging waehrend der Probe: der naechste Start prueft erneut
+        self.probe_pid = t_.pid
+        self.nutzer['befund'] = bef   # EVCC_DATEI_V1: lesbare evcc.json im Konfigurationsordner -- gemeldet, nicht still hingenommen
+        if bef:
+            self.melde('nutzer_befund', 'SCHATTEN BEFUND Nutzer: %s' % bef)
+        if g is None:
+            self.nutzer['probe'] = 'ok'
+            self.melde('nutzer', 'SCHATTEN Nutzer %s (uid %d): die Skripte laufen ohne Rechte -- Probe ok (Umgebung von PID 1, App und Lesetor, '
+                                 '.wp_env verschlossen)' % (NUTZER_NAME, self.ids[0]))
+            return
+        self.nutzer['probe'] = g
+        self.gesperrt = g
+        log('SCHATTEN NUTZER-PROBE FEHL: %s -- der Schatten laeuft nicht (fail closed)' % g)
+        t_.terminate()
+        try:
+            t_.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            t_.kill()
+            t_.wait()
 
     # ---- Zeitzone
     def zeitzone(self):
@@ -1157,6 +1518,15 @@ class Schatten:
         d['lesetor'] = {k_: (int(v_) if isinstance(v_, int) and not isinstance(v_, bool) else v_) for k_, v_ in d['lesetor'].items()}
         if self.tor_startfehler:
             d['lesetor']['startfehler'] = self.tor_startfehler
+        if EVCC_APP:   # EVCC_APP_V2: was die App dem Tor gab (an, Grund) und was das Tor meldet (ohne URL)
+            ev_ = dict(self.evcc or {'an': None, 'grund': 'Lesetor noch nicht gestartet'})
+            te_ = z.get('evcc') if isinstance(z.get('evcc'), dict) else None
+            ev_['tor'] = {k_: te_.get(k_) for k_ in ('fassung', 'an', 'port', 'anfragen', 'gesperrt', 'fehler', 'letzter')} if te_ else None
+            d['lesetor']['evcc'] = ev_
+        if ZUGANG_FD:   # ZUGANG_FD_V1 / NICHT_AUSLESBAR_V1 (Tor V3): schutz {dumpable, zugang_weg} aus der Auskunft
+            d['lesetor']['schutz'] = z.get('schutz') if isinstance(z.get('schutz'), dict) else None
+        if self.nutzer is not None:   # KETTE_NUTZER_V1
+            d['nutzer'] = dict(self.nutzer)
         try:
             if os.path.isfile(KETTE_STATUS + '.neu') and not os.path.islink(KETTE_STATUS + '.neu'):
                 os.remove(KETTE_STATUS + '.neu')   # Rest eines abgebrochenen Schreibens
@@ -1172,25 +1542,34 @@ class Schatten:
     def skript(self, name, zeit, logrel, modus='a', py_opt=(), argumente=('--apply', '--cron')):
         """ein Skript des Kettenheims mit Zeitlimit (Prozessgruppe). KETTE_SCHATTEN_V2: Log-Modus, Interpreter-Optionen und Argumente je
         Schritt (wie takt.py); ein ueberschriebenes Log ('w') eines Laufs mit rc != 0 bleibt als <log>.fehler bzw. <log>.timeout liegen."""
-        p = os.path.join(KETTE, *logrel.split('/'))
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        try:
-            if modus == 'a' and os.path.getsize(p) > LOG_MAX_B:
-                with open(p, 'rb') as f:
+        try:   # HEIM_FD_V1: das Log liegt im Kettenheim des Nutzers -- root oeffnet es nie ueber einen Verweis
+            fd = _heim_datei_fd(logrel, os.O_RDWR, anlegen=True)
+            with os.fdopen(fd, 'r+b') as f:
+                if modus == 'a' and os.fstat(f.fileno()).st_size > LOG_MAX_B:
                     f.seek(-LOG_REST_B, 2)
                     rest = f.read()
-                with open(p, 'wb') as f:
+                    f.seek(0)
+                    f.truncate()
                     f.write(rest)
-        except OSError:
+        except (OSError, SchattenFehler):
             pass
+        try:
+            fd = _heim_datei_fd(logrel, os.O_WRONLY | os.O_CREAT | (os.O_APPEND if modus == 'a' else 0), anlegen=True)
+        except (OSError, SchattenFehler):   # ein Verweis oder harter Verweis an der Stelle des Logs: weg (unlink folgt nie), neu
+            _heim_weg(logrel)
+            fd = _heim_datei_fd(logrel, os.O_WRONLY | os.O_CREAT | (os.O_APPEND if modus == 'a' else 0), anlegen=True)
+        if modus == 'w':
+            os.ftruncate(fd, 0)
+        if self.ids:
+            os.fchown(fd, self.ids[0], self.ids[1])
         t0 = time.time()
-        with open(p, modus, encoding='utf-8') as f:
+        with os.fdopen(fd, modus, encoding='utf-8') as f:
             with self.sperre:
                 if self.stopp.is_set():
                     return 'gestoppt', 0.0
                 self.kind = subprocess.Popen([PY, '-B'] + list(py_opt) + [os.path.join(KETTE, name + '.py')] + list(argumente),
-                                             env=skript_umgebung(self.tz), cwd=KETTE, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                             start_new_session=True)
+                                             env=skript_umgebung(self.tz, self.ids), cwd=KETTE, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                             start_new_session=True, **nutzer_kw(self.ids))   # KETTE_NUTZER_V1
             try:
                 rc = self.kind.wait(timeout=zeit)
             except subprocess.TimeoutExpired:
@@ -1199,12 +1578,36 @@ class Schatten:
             finally:
                 with self.sperre:
                     self.kind = None
+        self.reste_beenden(name)   # NUTZER_RESTE_V1
         if modus == 'w' and rc != 0:
-            try:
-                shutil.copyfile(p, p + ('.fehler' if isinstance(rc, int) else '.timeout'))
-            except OSError:
+            try:   # HEIM_FD_V1: Quelle und Ziel nie ueber einen Verweis
+                b_ = _heim_lesen(logrel)
+                z_ = logrel + ('.fehler' if isinstance(rc, int) else '.timeout')
+                try:
+                    fz = _heim_datei_fd(z_, os.O_WRONLY | os.O_CREAT)
+                except (OSError, SchattenFehler):
+                    _heim_weg(z_)
+                    fz = _heim_datei_fd(z_, os.O_WRONLY | os.O_CREAT)
+                with os.fdopen(fz, 'wb') as f:
+                    f.truncate()
+                    f.write(b_)
+                    if self.ids:
+                        os.fchown(f.fileno(), self.ids[0], self.ids[1])
+            except (OSError, SchattenFehler):
                 pass
         return rc, round(time.time() - t0, 1)
+
+    def reste_beenden(self, wo):
+        """NUTZER_RESTE_V1: nach jedem Schritt (und dem Rollen-Aufruf) alle Prozesse des Nutzers beenden; gezaehlt in nutzer.reste_beendet,
+        Protokoll bei jedem Fund (das ist nie der Normalfall). Bleibt einer uebrig: gesperrt (fail closed)."""
+        if not self.ids:
+            return
+        n, uebrig = nutzer_reste_beenden(self.ids[0], self.ids[1])
+        if n or uebrig:
+            self.nutzer['reste_beendet'] = int(self.nutzer.get('reste_beendet') or 0) + n
+            log('SCHATTEN Nutzer: %d Prozess(e) nach %s beendet (hinterlassen)%s' % (n, wo, '' if not uebrig else ' -- %d bleiben, Schatten gesperrt' % uebrig))
+            if uebrig:
+                self.gesperrt = 'Prozesse des Nutzers lassen sich nicht beenden (%d) -- der Schatten laeuft nicht' % uebrig
 
     def beende_kind(self):
         k = self.kind
@@ -1232,6 +1635,8 @@ class Schatten:
         if name == 'verteiler':
             self.plan = {'plan_datei': None, 'plan_md5': None}   # S1: plan_datei/plan_md5 gelten nur fuer einen Plan DIESES Verteiler-Schritts
         try:
+            if self.gesperrt:   # KETTE_NUTZER_V1: fail closed
+                raise SchattenFehler(self.gesperrt)
             if not self.status_schreiben():   # S3: ohne schreibbaren Status nie ein Lauf (der alte Status sagte sonst rc 0)
                 raise SchattenFehler('Status nicht schreibbar (Platte voll?) -- kein Lauf')
             try:
@@ -1246,6 +1651,11 @@ class Schatten:
                 g_ = str(x)[:200] if isinstance(x, SchattenFehler) else 'Abgleich: %s: %s' % (type(x).__name__, str(x)[:160])
                 self.stuetze = dict(self.stuetze, fehler=g_)
                 raise SchattenFehler(g_)
+            if self.ids:   # KETTE_NUTZER_V1: nach jedem Abgleich gehoert das Kettenheim dem Nutzer
+                try:
+                    heim_dem_nutzer(self.ids)
+                except OSError as x:
+                    raise SchattenFehler('Kettenheim nicht dem Nutzer uebergeben (%s) -- kein Lauf' % type(x).__name__)
             if info.get('geloescht'):
                 log('SCHATTEN Stuetze: %d Dateien geloescht (das Verzeichnis nennt sie nicht mehr)' % info['geloescht'])
             alt = self.stuetze.get('code_md5')
@@ -1325,8 +1735,9 @@ class Schatten:
         if self.rollen_cache is None:
             L = None
             try:
-                r = subprocess.run([PY, '-B', '-c', _ROLLEN_CODE] + list(ROLLEN_ZULIEFERER), env=skript_umgebung(self.tz), cwd=KETTE,
-                                   capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+                r = subprocess.run([PY, '-B', '-c', _ROLLEN_CODE] + list(ROLLEN_ZULIEFERER), env=skript_umgebung(self.tz, self.ids), cwd=KETTE,
+                                   capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL, **nutzer_kw(self.ids))   # KETTE_NUTZER_V1: Code des Kettenheims nie als root
+                self.reste_beenden('dem Rollen-Aufruf')   # NUTZER_RESTE_V1
                 L = json.loads((r.stdout.strip().splitlines() or [''])[-1]) if r.returncode == 0 else None
             except Exception:   # noqa: BLE001
                 L = None
@@ -1433,6 +1844,15 @@ class Schatten:
         das Tor wird alle 5 s bewacht."""
         try:
             os.makedirs(KETTE, exist_ok=True)
+            if self.nutzer is not None:   # KETTE_NUTZER_V1
+                if self.gesperrt:
+                    log('SCHATTEN NUTZER %s' % self.gesperrt)
+                    self.status_schreiben()
+                    return
+                if self.ids:
+                    data_verschliessen()
+                else:
+                    log('SCHATTEN Nutzer: %s' % self.nutzer['probe'])
             self.tor_starten()
             for _i in range(50):
                 if self.tor_zustand() is not None or self.stopp.is_set():
@@ -1445,7 +1865,7 @@ class Schatten:
             sofort = os.environ.get('ES_KETTE_SOFORT') == '1'
             takt_s = float(os.environ.get('ES_KETTE_TAKT_S') or 0)
             letzte, naechster = {}, time.time() + takt_s
-            while not self.stopp.is_set():
+            while not self.stopp.is_set() and not self.gesperrt:
                 if sofort or (takt_s and time.time() >= naechster):
                     sofort = False
                     self.zyklus_zaehlen('begonnen')
@@ -1459,6 +1879,8 @@ class Schatten:
                     self.viertel_takt(letzte)
                 self.tor_wache()
                 self.stopp.wait(2 if takt_s else 5)
+            if self.gesperrt:
+                self.status_schreiben()
         except Exception as x:   # noqa: BLE001
             log('SCHATTEN Faden beendet: %s' % type(x).__name__)
 
@@ -1526,7 +1948,6 @@ def dienst():
     port = motor_json()
     log('Crontab: in der App keine (der Motor liest im Leselauf 0 Takte); Journal und systemd: nicht da')
     messung_b3(str(o.get('lan_probe') or '').strip())
-    messung_b4()
     kind = subprocess.Popen([PY, '-B', os.path.join(APP, 'motor', 'motor.py'), '--dienst'], env=motor_umgebung(ad), cwd=DATA)
     log('Motor gestartet (pid %d, Port %d)' % (kind.pid, port))
     stopp = threading.Event()

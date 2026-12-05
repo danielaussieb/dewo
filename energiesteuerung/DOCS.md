@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; App
 
-## Was die App tut (Fassung 0.5.0)
+## Was die App tut (Fassung 0.6.0)
 
 - Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
   nicht an Home Assistant; &bdquo;scharf&ldquo; ist immer aus.
@@ -17,7 +17,13 @@
   Schreibversuch wird in den Daten der App abgelegt und nicht weitergegeben (auch die Ergebnisse der 48-h-Reihe und des W&auml;rmeplans
   landen nur dort); der Zugang der App wird dem Planer auf keinem &uuml;blichen
   Weg gegeben. Der Schatten schreibt nichts an Home Assistant und stellt kein Ger&auml;t.
-  Die Grenze dieser Zusage: der Planer-Code kommt von deinem eigenen Rechner und l&auml;uft mit den Rechten der App. Gegen jeden &uuml;blichen Weg (Versehen, alter Code, falsche Einstellung) ist das Schreiben gesperrt; Code, der es darauf anlegt, k&ouml;nnte den Zugang der App trotzdem lesen. Darum `stuetze_von` nur auf den eigenen Rechner im eigenen Netz zeigen lassen.
+  Seit 0.6.0 l&auml;uft der Planer-Code unter einem **eigenen Nutzer ohne Rechte** (`kette`): er kann den Zugang der App nicht lesen
+  (die App pr&uuml;ft das bei jedem Start des Lesetors selbst &ndash; gelingt die Probe nicht, rechnet der Schatten nicht) und schreibt
+  nur in seinen eigenen Ordner; das Lesetor bekommt den Zugang &uuml;ber eine Pipe, nicht &uuml;ber die Umgebung.
+  Die Grenze dieser Zusage: der Planer-Code kommt von deinem eigenen Rechner und kann ins Heimnetz verbinden. Darum `stuetze_von` nur auf den eigenen Rechner im eigenen Netz zeigen lassen.
+  **evcc** (Ladepunkt des Autos): liegt im Konfigurationsordner der App eine Datei `evcc.json` (Rechte 0600) mit `{"url": "http://<evcc>:7070"}`,
+  liest der Planer evcc &uuml;ber das Lesetor (nur `GET /api/state`, alles andere gesperrt) &ndash; wie auf dem eigenen Rechner. Fehlt
+  sie oder ist sie ung&uuml;ltig, l&auml;uft alles andere, und der Status nennt den Grund (`kette_status.json`, Feld `lesetor.evcc`).
 - Meldet sich bei der Integration &bdquo;Energiesteuerung&ldquo; (Option `discovery`, Standard an). Home Assistant zeigt dann &bdquo;Energiesteuerung gefunden&ldquo;;
   nach der Best&auml;tigung legt die Integration ihren Eintrag mit der Adresse der App an. Ist die Integration schon
   eingerichtet, passiert nichts (nur ein Eintrag je Home Assistant).
@@ -54,11 +60,12 @@ Freigabe-Markierung, ein Stellweg-Test oder ein Schl&uuml;ssel des Schreibwegs l
 
 - Der Datenordner der App ist die Wahrheit und kommt mit in die Sicherung der App: Standort, Einstellungen des Motors,
   Laufprotokoll, Mitschnitt der Messwerte (h&ouml;chstens 300 MB, h&ouml;chstens 60 Tage; &auml;ltere Tage gehen zuerst).
-- Der Konfigurationsordner der App (`/addon_configs/<Kennung der App>/`) h&auml;lt den eigenen Standort; die App liest ihn nur.
+- Der Konfigurationsordner der App (`/addon_configs/<Kennung der App>/`) h&auml;lt den eigenen Standort (dazu optional `evcc.json`);
+  die App liest ihn nur.
 - Der Katalog (welche Ger&auml;te und Rollen es gibt) geh&ouml;rt zur App und wird bei jedem Start aktuell gehalten.
 - Der Zugang zu Home Assistant (&uuml;ber den Supervisor) wird bei jedem Start neu geschrieben, ist nur f&uuml;r die App
   lesbar und nicht Teil der Sicherung.
-- Den Konfigurationsordner von Home Assistant sieht die App nur lesend; sie schreibt dort nichts.
+- Den Konfigurationsordner von Home Assistant sieht die App seit 0.6.0 nicht mehr (vorher nur lesend f&uuml;r eine Messung).
 - Der Motor antwortet nur im internen Netz und nur auf lesende Anfragen; die Integration fragt ihn dort.
 - Schatten: der Planer arbeitet in einem eigenen Ordner der App-Daten (`kette`), getrennt vom Motor; sein Stand steht in
   `kette_status.json`. Die Auskunft des Lesetors (Plan, Stand, abgelegte Schreibversuche) ist wie der Motor nur im internen Netz

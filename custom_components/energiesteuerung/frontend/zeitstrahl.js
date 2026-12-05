@@ -1,3 +1,6 @@
+// ZEITSTRAHL_V4 (04.12.2026, Buendel e3712b, Nutzer 04.12. 15:00 "jaa leere koennen raus"; Rueckweg: ein --zurueck e3712b): ZEILEN_MIT_WERT_V1 Kasten
+//   und Dialog nur Zeilen mit Wert; ZEIT_GLEICH_V1 eine Zeit-Regel (Slot/Viertel, EINE Jetzt-Grenze je Abfrage, Lage aus pointerup) fuer beide;
+//   LIVE_SPITZE_V1 Live-Wert ueber der Skala der Strom-Spur: EIN neues Bild, Skala waechst bis zum naechsten Abruf. Schalter unten (const ... = true).
 // ZEITSTRAHL_V3 (04.12.2026, Buendel e3612f, Nutzer 04.12. 12:38 "mehrere dinge am zeitstrahl diagramm, die schlechter sind als am alten";
 //   Rueckweg: ein --zurueck e3612f):
 //   PREIS_FARBE_V1 -- die Preis-Spur faerbt wie das alte Bild (dash2/zeitstrahl_karte.js V7 ZS_STREIFEN_V1): je Preisstufe ein Band von
@@ -28,7 +31,11 @@
 // Liest nur: callWS ausschliesslich fuer recorder/* und history/*; keine Regler, kein Schreiben.
 // Reines ASCII: Umlaute als \u-Escapes.
 
-const ZS_VERSION = "ZEITSTRAHL_V3";
+const ZS_VERSION = "ZEITSTRAHL_V4";
+const ZEILEN_MIT_WERT = true;      // ZEILEN_MIT_WERT_V1 (aus = V3: Zeilen mit Verlauf-Knopf auch ohne Wert)
+const ZEIT_GLEICH = true;          // ZEIT_GLEICH_V1 (aus = V3: Zeit aus der Zeigerlage, Klick in ganzen Pixeln)
+const LIVE_SPITZE = true;          // LIVE_SPITZE_V1 (aus = V3: Live-Wert ueber der Skala bis zum naechsten Bild abgeschnitten)
+const VIERTEL = 900000;
 const SLOT = 300000;                 // 5 min, Raster der Statistik
 const VOR_MS = 24 * 3600000;
 const NACH_MS = 48 * 3600000;
@@ -318,6 +325,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._elBild = document.createElement("div");
     this._elBild.className = "bild";
     this._elBild.addEventListener("click", (e) => this._antippen(e));
+    this._zeiger = null;   // ZEIT_GLEICH_V1: click traegt ganze Pixel (Chrome), pointerup die gebrochene Lage wie pointermove
+    this._elBild.addEventListener("pointerup", (e) => { if (ZEIT_GLEICH) this._zeiger = { x: e.clientX, y: e.clientY }; });
     // MAUS_WERTE_V1: nur Maus (Touch und Stift bleiben beim Antippen); je Bildschirmbild hoechstens eine Verschiebung, nie ein Neuzeichnen
     this._maus = null;
     this._mausRaf = 0;
@@ -574,6 +583,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       this._standMs = jetzt;
       this._fehler = null;
       for (const r of this._reihen) r.live = [];
+      this._spitze = null;   // LIVE_SPITZE_V1: regulaeres Neuzeichnen -- die Skala folgt wieder den Daten
       this._naechster = jetzt + ABRUF_ALLE;
       this._rechnen();
     } catch (e) {
@@ -642,14 +652,25 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       }
     }
     let gezeichnet = false;
+    const sp = LIVE_SPITZE ? this._geo.spuren.strom : null;
+    if (sp) for (const r of geaendert) {   // LIVE_SPITZE_V1: ein Wert ueber der Skala der Strom-Spur -> EIN neues Bild, die Skala merkt sich die Spitze
+      const v = this._anzeigeWert(r, wert[r.def.name]);
+      if (r.def.spur === "strom" && r.pfad && v > (r.def.unten ? sp.vu : sp.vo)) {
+        this._neuBild = true;
+        const s = this._spitze || (this._spitze = { oben: 0, unten: 0 });
+        if (r.def.unten) s.unten = Math.max(s.unten, v); else s.oben = Math.max(s.oben, v);
+      }
+    }
     for (const r of geaendert) {
       const v = wert[r.def.name];
       const l = r.live;
       if (l.length && jetzt - l[l.length - 1][0] < 30000) l[l.length - 1] = [jetzt, v];
       else l.push([jetzt, v]);
       if (l.length > LIVE_MAX) l.splice(0, l.length - LIVE_MAX);
+      if (this._neuBild) continue;
       if (r.pfad) { r.pfad.setAttribute("d", this._d(r)); gezeichnet = true; }
     }
+    if (this._neuBild) { this._neuBild = false; this._merkeAlt(); this._zeichnen(); return; }
     if (gezeichnet && this._elJetzt) {
       const x = this._x(jetzt).toFixed(1);
       this._elJetzt.setAttribute("x1", x);
@@ -860,11 +881,13 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     let vmax = 1, bmax = 0, unterH = 0, kpx = 0;
     if (hatSpur("strom")) {
       for (const r of sicht) if (r.def.spur === "strom" && !r.def.unten) for (const w of this._werteVon(r, false)) if (w > vmax) vmax = w;
+      if (LIVE_SPITZE && this._spitze) vmax = Math.max(vmax, this._spitze.oben);   // LIVE_SPITZE_V1: die Skala waechst nur bis zum naechsten Abruf
       vmax *= 1.08;
       kpx = oben / vmax;   // Pixel je kW
       const nz = sicht.find((r) => r.def.spur === "strom" && r.def.unten);
       if (nz) {
         for (const w of this._werteVon(nz, false)) if (w > bmax) bmax = w;
+        if (LIVE_SPITZE && this._spitze) bmax = Math.max(bmax, this._spitze.unten);
         bmax *= 1.08;
         const umax = oben * 0.45 / 0.55;   // unten hoechstens 45 % der Spur (oben + unten)
         if (bmax * kpx > umax) kpx = umax / bmax;   // gemeinsam stauchen, nie nur unten
@@ -894,6 +917,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       sp.z0 = z0;
       sp.kpx = kpx;
       const vo = oben / kpx;   // kW am oberen Rand (= vmax; groesser, wenn gestaucht)
+      sp.vo = vo;   // LIVE_SPITZE_V1
+      sp.vu = 0;
       sp.y = lin(0, vo, sp.y0, z0);
       const st = schritt(vo);
       for (let k = st; k < vo; k += st) { hlinie(sp.y(k)); text(L - 5, sp.y(k) + 4, zahlText(k, k % 1 ? 1 : 0), "t", "end"); }
@@ -901,6 +926,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       text(L + 6, sp.y0 + 12, "Strom kW", "tl");
       if (unterH) {   // NETZ_UNTEN_V1: Bezug nach unten auf DERSELBEN Skala (positiv = Bezug, beschriftet mit Minus)
         const vu = unterH / kpx;   // kW am unteren Rand
+        sp.vu = vu;   // LIVE_SPITZE_V1
         sp.yUnten = (v) => z0 + Math.max(0, Math.min(vu, v)) * kpx;
         let su = 0;   // runde Marke: die kleinste, die 12 px Abstand zur Null hat und noch hineinpasst; sonst keine
         for (const m of [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50]) if (!su && m * kpx >= 12 && m <= vu + 1e-9) su = m;
@@ -1205,21 +1231,25 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (p && p.getAttribute("data-haupt")) { this._mehrInfo(p.getAttribute("data-haupt")); return; }
     const box = this._svg.getBoundingClientRect();
     if (!box.width) return;
-    const xs = (e.clientX - box.left) / box.width * this._geo.W;
+    const z = this._zeiger;
+    this._zeiger = null;
+    const cx = z && Math.abs(z.x - e.clientX) <= 1 && Math.abs(z.y - e.clientY) <= 1 ? z.x : e.clientX;   // ZEIT_GLEICH_V1
+    const xs = (cx - box.left) / box.width * this._geo.W;
     const g = this._geo;
     const t = g.T0 + (xs - g.L) / (g.W - g.L - g.R) * (g.T1 - g.T0);
     if (t < g.T0 || t > g.T1) return;
-    this._dialogOeffnen(t);
+    const nun = ZEIT_GLEICH ? Date.now() : undefined;   // ZEIT_GLEICH_V1: EINE Jetzt-Grenze fuer Zeit, Kopf und Werte dieser Abfrage
+    this._dialogOeffnen(this._werteZeit(t, nun), nun);
   }
 
-  _wertBei(r, t) {
+  _wertBei(r, t, nun) {
     if (t <= this._jetzt + 1) {
       if (r.mess) { const i = Math.floor((t - this._T0) / SLOT); if (i >= 0 && i < r.mess.length) return { v: r.mess[i], plan: false }; }
     }
     if (t > this._jetzt && r.live.length) {
       let v = NaN;
       for (const l of r.live) if (l[0] <= t) v = l[1];
-      if (isFinite(v) && t <= Date.now()) return { v: v, plan: false };
+      if (isFinite(v) && t <= (nun === undefined ? Date.now() : nun)) return { v: v, plan: false };
     }
     if (r.plan) {
       let v = NaN;
@@ -1229,18 +1259,30 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     return { v: NaN, plan: false };
   }
 
+  // ZEIT_GLEICH_V1: EINE Zeit fuer Kasten und Dialog -- der Beginn dessen, woran die Werte haengen: Messung der 5-min-Slot, Live die Minute,
+  // Plan das Viertel (nie vor jetzt, damit "Plan" bleibt, was es war). nun = die EINE Jetzt-Grenze der Abfrage (auch fuer Kopf und Werte).
+  // Aus: die Zeit der Zeigerlage wie V3.
+  _werteZeit(t, nun) {
+    if (!ZEIT_GLEICH || !isFinite(t)) return t;
+    const j = this._jetzt;
+    if (isFinite(this._T0) && t <= j + 1) return this._T0 + Math.max(0, Math.floor((t - this._T0) / SLOT)) * SLOT;
+    const ab = Math.floor(j) + 2;
+    if (t <= nun) return Math.min(t, Math.max(ab, Math.floor(t / 60000) * 60000));
+    return Math.max(Math.floor(nun) + 1, Math.floor(t / VIERTEL) * VIERTEL);
+  }
+
   // MAUS_WERTE_V1: Kopf und Zeilen des Werte-Fensters -- der Dialog (mit Knoepfen "Verlauf") und der Maus-Kasten (ohne) zeigen dieselbe Tabelle
-  _werteKopf(t) {
+  _werteKopf(t, nun) {
     const d = new Date(t);
-    const zukunft = t > Date.now();
+    const zukunft = t > (nun === undefined ? Date.now() : nun);
     return "<b>" + TAG[d.getDay()] + " " + hm(t) + "</b> \u00b7 " + (zukunft ? "Plan" : "gemessen");
   }
-  _werteZeilen(t, knoepfe) {
+  _werteZeilen(t, knoepfe, nun) {
     let h = "";
     for (const r of this._reihen) {
       if (r.def.spur === "intern") continue;
-      const w = this._wertBei(r, t);
-      if (!isFinite(w.v) && !r.haupt) continue;
+      const w = this._wertBei(r, t, nun);
+      if (!isFinite(w.v) && (ZEILEN_MIT_WERT || !r.haupt)) continue;   // ZEILEN_MIT_WERT_V1: ohne Wert keine Zeile, Kasten wie Dialog
       let wt;
       if (r.def.art === "band") wt = isFinite(w.v) ? (w.v > 0 ? "an" : "aus") : "\u2013";
       else wt = zahlText(this._anzeigeWert(r, w.v)) + (isFinite(w.v) && r.einheit ? " " + (w.plan && r.plan && r.plan.eigen ? r.plan.einheit : r.einheit) : "");
@@ -1258,7 +1300,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (!box.width) return;
     const xs = (m.x - box.left) / box.width * g.W;
     if (xs < g.L || xs > g.W - g.R) { this._mausWeg(false); return; }
-    const t = g.T0 + (xs - g.L) / (g.W - g.L - g.R) * (g.T1 - g.T0);
+    const nun = ZEIT_GLEICH ? Date.now() : undefined;   // ZEIT_GLEICH_V1: EINE Jetzt-Grenze je Abfrage, dieselbe Regel wie der Dialog
+    const t = this._werteZeit(g.T0 + (xs - g.L) / (g.W - g.L - g.R) * (g.T1 - g.T0), nun);
     let li = this._svg.querySelector("line.mauslinie");
     if (!li) {
       li = document.createElementNS("http://www.w3.org/2000/svg", "line");
@@ -1270,10 +1313,10 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     li.setAttribute("x1", xs.toFixed(1));
     li.setAttribute("x2", xs.toFixed(1));
     li.style.display = "";
-    const k = this._werteKopf(t) + "|" + Math.floor(t / 60000);
+    const k = this._werteKopf(t, nun) + "|" + Math.floor(t / 60000);
     if (k !== this._mausSchl) {   // Inhalt nur neu, wenn sich Minute oder gemessen/Plan aendert
       this._mausSchl = k;
-      this._elMaus.innerHTML = this._werteKopf(t) + "<table>" + this._werteZeilen(t, false) + "</table>";
+      this._elMaus.innerHTML = this._werteKopf(t, nun) + "<table>" + this._werteZeilen(t, false, nun) + "</table>";
     }
     this._elMaus.hidden = false;
     const kr = this._karte.getBoundingClientRect(), bw = this._elMaus.offsetWidth, bh = this._elMaus.offsetHeight;
@@ -1292,7 +1335,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (li) li.style.display = "none";
   }
 
-  _dialogOeffnen(t) {
+  _dialogOeffnen(t, nun) {
     if (!this._dialog) {
       this._dialog = document.createElement("dialog");
       this._dialog.addEventListener("click", (e) => {
@@ -1303,7 +1346,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       this._karte.appendChild(this._dialog);
     }
     this._mausWeg(false);   // MAUS_WERTE_V1: der Kasten geht, wenn der Dialog kommt
-    let h = this._werteKopf(t) + "<table>" + this._werteZeilen(t, true);
+    let h = this._werteKopf(t, nun) + "<table>" + this._werteZeilen(t, true, nun);
     h += '</table><div style="text-align:right;margin-top:8px"><button data-zu="1">Schlie\u00dfen</button></div>';
     this._dialog.innerHTML = h;
     if (typeof this._dialog.showModal === "function") this._dialog.showModal(); else this._dialog.setAttribute("open", "");

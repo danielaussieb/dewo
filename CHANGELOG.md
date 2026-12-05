@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 (App)
+
+- App: liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts. Der Planer-Code l&auml;uft unter einem eigenen
+  Nutzer ohne Rechte (er kann den Zugang der App nicht lesen; die App pr&uuml;ft es selbst, sonst kein Schatten); das Lesetor bekommt den
+  Zugang &uuml;ber eine Pipe; evcc liest der Planer &uuml;ber das Lesetor, wenn `evcc.json` im Konfigurationsordner der App liegt.
+
 ## 0.5.0 (App)
 
 - App: liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts. Neu im Schatten: auch die 48-Stunden-Reihe

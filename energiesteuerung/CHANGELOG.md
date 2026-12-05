@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- Liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts. Neu: der Planer-Code l&auml;uft unter einem
+  eigenen Nutzer ohne Rechte (`kette`) &ndash; er kann den Zugang der App nicht lesen (Probe bei jedem Start des Lesetors; scheitert sie,
+  rechnet der Schatten nicht) und schreibt nur in seinen eigenen Ordner. Das Lesetor bekommt den Zugang &uuml;ber eine Pipe.
+- Den Konfigurationsordner von Home Assistant sieht die App nicht mehr (er war nur f&uuml;r eine Messung von Stufe 1 gemappt).
+- Neu: evcc &uuml;ber das Lesetor (nur lesend), wenn `evcc.json` im Konfigurationsordner der App liegt; sonst wie 0.5.0 mit Grund im Status.
+- Optionen unver&auml;ndert.
+
 ## 0.5.0
 
 - Liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts. Neu im Schatten: auch die 48-Stunden-Reihe
