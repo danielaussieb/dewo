@@ -1,8 +1,8 @@
 # DEWO Energiesteuerung &ndash; App
 
-## Was die App tut (Fassung 0.6.0)
+## Was die App tut (Fassung 0.7.0)
 
-- Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
+- Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; den Zusatzakku stellt sie nur, wenn er hier eingerichtet ist und der eigene Rechner ihn nicht stellt**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
   nicht an Home Assistant; &bdquo;scharf&ldquo; ist immer aus.
 - **Schatten** (nur mit der Option `stuetze_von`, nur am eigenen Standort): der Planer rechnet alle 15 Minuten den Plan noch einmal,
   zum Vergleich mit dem Plan des eigenen Rechners. Seit 0.5.0 rechnet die App dabei auch die **48-Stunden-Reihe** (PV, Hausverbrauch,
@@ -29,6 +29,11 @@
   eingerichtet, passiert nichts (nur ein Eintrag je Home Assistant).
 - Was es in der App nicht gibt &ndash; den Zeitplan des Rechners, das Systemprotokoll, den Ger&auml;te-Selbsttest &ndash;
   meldet der Motor als &bdquo;nicht da&ldquo;, nicht als Fehler.
+
+- **Zusatzakku stellen** (neu in 0.7.0): ist der Zusatzakku in der App eingerichtet, stellt sie ihn selbst &ndash; vor jedem Lauf
+  pr&uuml;ft sie frisch: eingerichtet, Steller &bdquo;eigen&ldquo;, Schl&uuml;ssel des Motors da, &bdquo;nach Plan&ldquo; auf der Seite und der eigene
+  Rechner (`stuetze_von`) stellt ihn nicht (keine Antwort z&auml;hlt wie &bdquo;stellt&ldquo;). Geschrieben wird nur &uuml;ber das Schreibtor.
+  Den Stand je Stellweg liefert die App unter `:8772/lesetor/datei/stellwege`.
 
 ## Optionen
 

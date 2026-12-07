@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.0
+
+- Neu: den Zusatzakku kann die App selbst stellen &ndash; nur wenn er hier eingerichtet ist (Einrichtung: nicht mehr &bdquo;nicht scharf&ldquo;,
+  Steller &bdquo;eigen&ldquo;), der Motor der App seinen Schl&uuml;ssel hat (damit &bdquo;Akku-Steuerung anhalten&ldquo; auf der Seite wirkt), die
+  Seite ihn &bdquo;nach Plan&ldquo; l&auml;sst und &ndash; mit `stuetze_von` &ndash; der eigene Rechner sagt, dass er ihn nicht stellt. Das wird vor
+  jedem Lauf frisch gepr&uuml;ft; fehlt etwas, stellt die App nichts. Geschrieben wird nur &uuml;ber das Schreibtor (eigener Prozess, nur die
+  Stellglieder des Zusatzakkus). Den Zustand meldet der Manager &uuml;ber den Broker der Mosquitto-App (`services: mqtt`).
+- Optionen unver&auml;ndert. Ohne Einrichtung verh&auml;lt sich die App wie 0.6.0.
+
 ## 0.6.0
 
 - Liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts. Neu: der Planer-Code l&auml;uft unter einem

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 (App)
+
+- App: den Zusatzakku kann sie selbst stellen &ndash; nur wenn er in ihr eingerichtet ist (Steller &bdquo;eigen&ldquo;), der Motor der App
+  seinen Schl&uuml;ssel hat, die Seite ihn &bdquo;nach Plan&ldquo; l&auml;sst und der eigene Rechner sagt, dass er ihn nicht stellt (vor jedem Lauf
+  frisch gepr&uuml;ft). Geschrieben wird nur &uuml;ber das Schreibtor; den Zustand meldet der Manager &uuml;ber den Broker der Mosquitto-App.
+
 ## 0.6.0 (App)
 
 - App: liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts. Der Planer-Code l&auml;uft unter einem eigenen

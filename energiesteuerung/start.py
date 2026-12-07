@@ -1,7 +1,26 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V6, 04.12.2026, S9-Rest, Buendel e3712d; vorher APP_START_V5 e3612c,
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V7, 07.12.2026, RESTPLAN P3 A3, Buendel e4412d; vorher APP_START_V6
+04.12.2026, S9-Rest, Buendel e3712d; vorher APP_START_V5 e3612c,
 APP_START_V4 e3512f, APP_START_V3 e3412d, APP_START_V2 DEWO_V1 01.12.2026, APP_START_V1 Stufe 1). Rueckweg: ein --zurueck e3712d (Vorlage),
 je Teil ein Schalter unten (KETTE_NUTZER, ZUGANG_FD, EVCC_APP), Schatten aus: Option stuetze_von leeren; App 0.5.0 aus dem Teil-Backup.
+Neu in V7 (STELLEN_V1, Rueckweg: Schalter STELLEN unten auf False, oder ein --zurueck e4412d; Vertrag der Nacht 06./07.12. Abschnitte 1, 2, 5):
+  Der Zusatzakku (Stellweg d2) kann in der App gestellt werden -- je Lauf frisch, nur wenn ALLE gelten: (a) d2 nicht in nicht_scharf des
+  App-Standorts, (b) Steller eigen (basis.anlage.stellweg), (c) der Motor der App hat seinen Schluessel (sonst wirkt der Not-Aus der Seite nicht)
+  und laut ~/motor/not_aus.json und scharf.json ist d2 nach Plan (gelesen wie basis.treiber.sperre_lesen), (d) nur mit stuetze_von: der Motor
+  des Rechners sagt frisch GET /api/v1/marker (MARKER_V1) d2 ohne Hindernis (Marker, Freigabe, laufender Stellweg-Test) -- alles andere zaehlt
+  wie ein Marker (fail-safe). Dazu: Lesetor lebt, die Stuetze lieferte ecoflow_ost_manager.py, das Schreibtor lebt. Dann legt die App die
+  abgeleiteten Freigaben im Kettenheim an (ABGELEITET), schreibt die scharf-Datei des Schreibtors (bis hoechstens SCHARF_BIS_S voraus) und
+  laesst ecoflow_ost_manager.py wie die Takte des Rechners laufen: --scharf --cron zu den Minuten 1-59/15, --scharf --cron --live jede Minute
+  (Sekunde 5; eine Sperre fuer Kette und Manager -- nie zwei Skripte des Nutzers zugleich, nie Live und 15-min zugleich; wartet hoechstens
+  MANAGER_WARTE_S, sonst faellt diese Minute aus und steht im Status). Umgebung des Managers: HASS_URL = Lesetor, SCHREIB_URL = Schreibtor
+  (Dienste nur dort, ecoflow_ost_manager v3.23 SCHREIB_URL_V1), MQTT_* aus dem Supervisor (services: mqtt) NUR fuer diesen Lauf. Fehlt eines:
+  Freigaben und scharf-Datei weg VOR jedem Lauf, kein Manager-Lauf. Auskunft /data/stellwege.json (APP_STELLWEGE_V1) ueber das Lesetor
+  (GET :8772/lesetor/datei/stellwege). Der Motor bekommt MOTOR_STELLER_HOME=/data/kette (MARKER_V1 der App sieht die abgeleiteten Freigaben).
+  APP_T4_V5: am eigenen Standort darf d2 in nicht_scharf fehlen, wenn sein Steller eigen ist; dann ist auch der Schluessel des Motors erlaubt;
+  Marker zaehlen nur, wenn sie nicht genau die abgeleiteten Freigaben im Kettenheim sind (die raeumt die App beim Start und Ende weg).
+  ZP_V1 (Zweitpruefer e4412d): (c) und (d) noch einmal unmittelbar vor dem Start des Managers (Fenster je Lauf in der Auskunft, fenster_s); die
+  scharf-Datei liegt nur, solange der Manager laeuft; eine ausgefallene Minute raeumt; in der Minute des 15-min-Laufs laeuft Live danach ohne
+  --cron (kein 40-s-Schlaf); dienst() raeumt Reste eines Absturzes vor T4 (immer); eine kaputte scharf.json oder Not-Aus-Datei ist ein Fehler, keine Sperre.
 Neu in V6 (Vertrag S9R Abschnitt 2): KETTE_NUTZER_V1 Skripte unter dem Nutzer kette (Probe beim Start, sonst kein Schatten; Kettenheim gehoert ihm,
   root liest und schreibt dort nur ueber HEIM_FD_V1); ZUGANG_FD_V1 das Lesetor (V3) bekommt den Zugang ueber eine Pipe; EVCC_APP_V2 evcc.json im
   Konfigurationsordner -> Tor mit --evcc-datei (EVCC_DATEI_V1, 0600 root; der Verteiler liest evcc unter 127.0.0.1:7070 wie auf dem Rechner).
@@ -103,7 +122,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V6'   # S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V7'   # STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -236,26 +255,51 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
             g.append('%d URLs im Text von anlage.json (eigener Standort: keine Geraeteadresse)' % text.count('://'))
     SW = sorted((k.get('stellwege') or {}) if isinstance(k, dict) else {})
     NS = d.get('nicht_scharf')
+    eingerichtet = STELLEN and art == 'eigen' and t4_eingerichtet(d, k)   # APP_T4_V5: d2 darf in der App stellen (Steller eigen)
     if not isinstance(NS, dict):
         g.append('nicht_scharf fehlt (jeder Stellweg muss nicht scharf sein)')
     else:
-        offen = [s for s in SW if not (isinstance(NS.get(s), str) and NS[s].strip())]
+        offen = [s for s in SW if not (isinstance(NS.get(s), str) and NS[s].strip()) and not (eingerichtet and s == STELLWEG_APP)]
         if offen:
             g.append('nicht_scharf: %d von %d Stellwegen ohne Eintrag mit Grund (%s)' % (len(offen), len(SW), ', '.join(offen)))
     if not SW:
         g.append('Katalog ohne stellwege')
     marker, tests = 0, 0
     for w, dirs, files in os.walk(data_dir):
-        marker += sum(1 for f in files + dirs if f == 'SCHARF_OK')   # Zweitpruefer e3412d KANN-3: auch als Ordner/Verweis (motor.py: os.path.exists)
+        marker += sum(1 for f in files + dirs if f == 'SCHARF_OK'   # Zweitpruefer e3412d KANN-3: auch als Ordner/Verweis (motor.py: os.path.exists)
+                      and not (STELLEN and f in files and abgeleitet_rel(os.path.join(w, f), os.path.join(data_dir, 'kette'))))   # APP_T4_V5: nur fremde Marker
         if os.path.basename(w) == 'stellweg_test' and (files or dirs):
             tests += 1
     if marker:
         g.append('%d Marker-Dateien SCHARF_OK unter %s' % (marker, data_dir))
     if tests:
         g.append('Stellweg-Test unter %s vorhanden' % data_dir)
-    if os.path.lexists(os.path.join(data_dir, 'motor', '.schluessel')):   # APP_T4_V3: ohne Schluessel antwortet jeder POST des Motors 503
+    if os.path.lexists(os.path.join(data_dir, 'motor', '.schluessel')) and not eingerichtet:   # APP_T4_V3; V5: erlaubt, wenn d2 in der App stellen darf
         g.append('Schluessel des Schreibwegs unter %s/motor vorhanden' % data_dir)
     return art, g
+
+
+def abgeleitet_rel(pfad, kette):
+    """APP_T4_V5 / STELLEN_V1: ist pfad genau eine der abgeleiteten Freigaben im Kettenheim kette (eine einfache Datei, kein Verweis)?"""
+    try:
+        rel = os.path.relpath(pfad, kette).replace(os.sep, '/')
+        return rel in ABGELEITET and stat.S_ISREG(os.lstat(pfad).st_mode)
+    except (OSError, ValueError):
+        return False
+
+
+def t4_eingerichtet(d, k):
+    """APP_T4_V5: d2 ist im Standort-Text als Stellweg der App eingerichtet -- nicht in nicht_scharf und Steller eigen (Eintrag stellwege.d2,
+    sonst die Vorgabe des Katalogs). Die Laufzeit prueft es noch einmal mit basis.anlage.stellweg (STELLEN_V1 (b))."""
+    try:
+        ns = d.get('nicht_scharf')
+        if isinstance(ns, dict) and STELLWEG_APP in ns:
+            return False
+        sw = d.get('stellwege') if isinstance(d.get('stellwege'), dict) else {}
+        st_ = sw[STELLWEG_APP] if STELLWEG_APP in sw else ((k.get('stellwege') or {}).get(STELLWEG_APP) or {}).get('vorgabe')
+        return st_ == 'eigen'
+    except (AttributeError, TypeError):
+        return False
 
 
 def t4_pruefen(anlage_dir, data_dir, cfg=None):
@@ -426,7 +470,7 @@ def discovery(tk, port, version):
 
 def motor_umgebung(ad):
     """DEWO_V1: die Umgebung des Motors -- HOME=/data, Code der App im PYTHONPATH, ohne_cron/ vorn im PATH, kein Token in der Umgebung."""
-    env = dict(os.environ, HOME=DATA, ANLAGE_DIR=ad, PYTHONPATH=APP, PYTHONDONTWRITEBYTECODE='1',
+    env = dict(os.environ, HOME=DATA, ANLAGE_DIR=ad, PYTHONPATH=APP, PYTHONDONTWRITEBYTECODE='1', MOTOR_STELLER_HOME=KETTE,   # STELLEN_V1 (MARKER_V1)
                PATH=os.path.join(APP, OHNE_CRON) + os.pathsep + (os.environ.get('PATH') or '/usr/local/bin:/usr/bin:/bin'))
     for k in ('SUPERVISOR_TOKEN', 'HASSIO_TOKEN', 'HASS_URL', 'HASS_TOKEN'):   # der Motor liest den Zugang nur aus ~/.wp_env der App (basis/zugang.py: die
         env.pop(k, None)                                     # Umgebung gewinnt -- ein HASS_* von aussen haette Vorrang vor der Datei)
@@ -546,6 +590,24 @@ EVCC_PORT = int(os.environ.get('ES_EVCC_PORT') or 7070)       # der Verteiler fr
 EVCC_DATEI = os.path.join(DATA, 'lesetor', 'evcc.json')       # EVCC_DATEI_V1: die URL fuer das Tor (0600 root), ausserhalb des Kettenheims
 EVCC_URL = re.compile(r'^http://([A-Za-z0-9.-]{1,253})(?::([0-9]{1,5}))?\Z')
 _O_HEIM = os.O_NOFOLLOW | os.O_CLOEXEC | getattr(os, 'O_NONBLOCK', 0)
+STELLEN = True   # STELLEN_V1 (APP_START_V7): der Zusatzakku kann in der App gestellt werden. Rueckweg: sed -i 's/^STELLEN = True/STELLEN = False/' start.py
+STELLWEG_APP = 'd2'                                     # STELLEN_V1: der eine Stellweg, den die App stellen kann (das Schreibtor kennt nur seine Glieder)
+MANAGER_APP = 'ecoflow_ost_manager'                     # STELLEN_V1: sein Manager (Code der Stuetze, Kettenheim)
+ABGELEITET = ('treiber/d2/SCHARF_OK', 'ecoflow_ost_manager/SCHARF_OK', 'ecoflow_ost_manager/VERTEILER_OK',   # STELLEN_V1: die Freigaben, die
+              'ecoflow_ost_manager/LADEGRENZE_OK', 'ecoflow_ost_manager/LIVE_OK')   # der Manager liest (LEISTUNG_OK ist eine Marke der Stuetze)
+SCHREIBTOR_PORT = int(os.environ.get('ES_SCHREIBTOR_PORT') or 8773)
+SCHREIBTOR_DIR = os.path.join(DATA, 'schreibtor')        # STELLEN_V1: root 0700 -- scharf-Datei und Fehlerkanal des Tors, nie im Kettenheim
+SCHREIBTOR_SCHARF = os.path.join(SCHREIBTOR_DIR, 'scharf.json')
+STELLWEGE_DATEI = os.path.join(DATA, 'stellwege.json')  # STELLEN_V1: Auskunft APP_STELLWEGE_V1 (Lesetor --datei stellwege)
+SCHARF_BIS_S = 120.0                                    # STELLEN_V1: bis der scharf-Datei (<= schreibtor.BIS_MAX_S 1800); jeder Lauf erneuert sie
+MARKER_ZEIT_S = 5.0                                     # STELLEN_V1: Zeitlimit der Auskunft (d)
+MANAGER_ZEIT_S = 55                                     # STELLEN_V1: wie flock -w 55 auf dem Rechner
+MANAGER_WARTE_S = float(os.environ.get('ES_MANAGER_WARTE_S') or 50)   # STELLEN_V1: so lange wartet ein Manager-Lauf auf die Sperre (ES_: nur Proben)
+MANAGER_SEKUNDE = 5                                     # STELLEN_V1: der Manager laeuft in Sekunde 5 der Minute (der Motor rechnet bei 0..2)
+MANAGER_ARGUMENTE = {'cron': ('--scharf', '--cron'), 'live': ('--scharf', '--cron', '--live'),   # STELLEN_V1: = ~/motor/takte.txt des Rechners
+                     'live_nach_cron': ('--scharf', '--live')}   # ZP_V1 (SOLL-3): in der Minute des 15-min-Laufs laeuft Live gleich danach -- ohne --cron
+# schlaeft der Manager nicht 40 s (TAKT_V1 wartet dort nur auf den 15-min-Lauf, den die App schon nacheinander faehrt); einziger Unterschied: Ausgabe ins Log
+MQTT_NEU_S = 600                                        # STELLEN_V1: der Zugang des Brokers wird hoechstens alle 10 min neu gefragt
 _PROBE_CODE = ('import json, sys\nout = {}\na = sys.argv[1:]\nfor i in range(0, len(a) - 1, 2):\n    n, p = a[i], a[i + 1]\n    try:\n'
                '        b = open(p, "rb").read(1 << 16)\n        out[n] = ("evcc-URL" if b"\\x00--evcc\\x00" in b"\\x00" + b else "ohne evcc-URL") if n == "cmdline_tor" else "lesbar"\n'
                '    except Exception as x:\n        out[n] = type(x).__name__\nprint(json.dumps(out))\n')
@@ -1225,7 +1287,7 @@ def heim_pruefen():
     n = 0
     for w, dirs, files in os.walk(KETTE):
         for x in files + dirs:
-            if x in ('SCHARF_OK', 'Z4_OK', 'stellweg_test'):
+            if x in ('SCHARF_OK', 'Z4_OK', 'stellweg_test') and not (STELLEN and x in files and abgeleitet_rel(os.path.join(w, x), KETTE)):   # STELLEN_V1
                 raise SchattenFehler('Marker oder Stellweg-Test im Kettenheim (%s)' % x)
         for f in files:
             try:
@@ -1358,6 +1420,11 @@ class Schatten:
         self.ids, self.nutzer, self.gesperrt = (nutzer_bestimmen() if KETTE_NUTZER else (None, None, None))   # KETTE_NUTZER_V1
         self.probe_pid = None
         self.evcc = None                                               # EVCC_APP_V2: {an, grund} beim letzten Start des Tors
+        self.kette_sperre = threading.RLock()                          # STELLEN_V1: ein Skript des Nutzers zugleich (Kette ODER Manager)
+        self.st = {'lage': None, 'manager': None, 'ausgelassen': 0, 'mqtt': None, 'schreibtor': None}   # STELLEN_V1
+        self.st_tor = None                                             # STELLEN_V1: Prozess des Schreibtors
+        self.st_tor_start, self.st_tor_pause = 0.0, TOR_NEUSTART_S
+        self.mqtt_cache = (0.0, None, None)                            # STELLEN_V1: (Zeit, env, Grund)
 
     def melde(self, schluessel, text, immer=False):
         if immer or self.letzt_log.get(schluessel) != text:
@@ -1375,6 +1442,8 @@ class Schatten:
                '--datei', 'verteiler_plan=' + KETTE_PLAN,   # PLAN_EIGEN_V1: nur ein Plan, den die App selbst gerechnet hat
                '--datei', 'plan_anzeige=' + os.path.join(KETTE, 'zeitstrahl', 'plan_anzeige.json'),
                '--datei', 'kette_status=' + KETTE_STATUS]
+        if STELLEN:   # STELLEN_V1: Auskunft je Stellweg (APP_STELLWEGE_V1) fuer den Waechter des Rechners
+            cmd += ['--datei', 'stellwege=' + STELLWEGE_DATEI]
         if EVCC_APP:   # EVCC_APP_V2: nur mit gueltiger evcc.json oeffnet das Tor den lesenden evcc-Weg (127.0.0.1:EVCC_PORT)
             u_, g_ = evcc_lage()
             try:   # EVCC_DATEI_V1: die URL geht als Datei 0600 ans Tor, nie auf die Kommandozeile
@@ -1457,7 +1526,8 @@ class Schatten:
             self.tor_zuletzt = z
             self.tor_startfehler, self.tor_pause = None, TOR_NEUSTART_S
             if self.ids and self.tor is not None and self.probe_pid != self.tor.pid:   # KETTE_NUTZER_V1
-                self.nutzer_pruefen()
+                with self.kette_sperre:   # STELLEN_V1: die Probe laeuft als der Nutzer (danach Reste beendet)
+                    self.nutzer_pruefen()
                 if self.gesperrt:
                     return None
         return z
@@ -1539,7 +1609,7 @@ class Schatten:
             return False
 
     # ---- ein Lauf
-    def skript(self, name, zeit, logrel, modus='a', py_opt=(), argumente=('--apply', '--cron')):
+    def skript(self, name, zeit, logrel, modus='a', py_opt=(), argumente=('--apply', '--cron'), env=None):
         """ein Skript des Kettenheims mit Zeitlimit (Prozessgruppe). KETTE_SCHATTEN_V2: Log-Modus, Interpreter-Optionen und Argumente je
         Schritt (wie takt.py); ein ueberschriebenes Log ('w') eines Laufs mit rc != 0 bleibt als <log>.fehler bzw. <log>.timeout liegen."""
         try:   # HEIM_FD_V1: das Log liegt im Kettenheim des Nutzers -- root oeffnet es nie ueber einen Verweis
@@ -1568,7 +1638,7 @@ class Schatten:
                 if self.stopp.is_set():
                     return 'gestoppt', 0.0
                 self.kind = subprocess.Popen([PY, '-B'] + list(py_opt) + [os.path.join(KETTE, name + '.py')] + list(argumente),
-                                             env=skript_umgebung(self.tz, self.ids), cwd=KETTE, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                             env=env if env is not None else skript_umgebung(self.tz, self.ids), cwd=KETTE, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                              start_new_session=True, **nutzer_kw(self.ids))   # KETTE_NUTZER_V1
             try:
                 rc = self.kind.wait(timeout=zeit)
@@ -1627,6 +1697,11 @@ class Schatten:
             k.wait()
 
     def lauf(self, schritt):
+        """STELLEN_V1: jeder Ketten-Lauf haelt die Sperre (der Manager laeuft nie zugleich; NUTZER_RESTE_V1 beendete ihn sonst)."""
+        with self.kette_sperre:
+            return self._lauf(schritt)
+
+    def _lauf(self, schritt):
         """Abgleich der Stuetze, Tor, Heim pruefen, dann das Skript. Nie zwei Laeufe zugleich (ein Faden). Ein Fehler -> kein Lauf, Status mit Grund.
         KETTE_SCHATTEN_V2: schritt = ein Eintrag von KETTE_SCHRITTE; ein Zulieferer laeuft nur, wenn die Stuetze beide liefert (sonst: kein
         Eintrag in schritte, zulieferer.an false mit Grund -- die App rechnet wie V4)."""
@@ -1862,6 +1937,9 @@ class Schatten:
             log('SCHATTEN Zeitzone der Skripte %s (%s)' % (self.tz or '-', self.tz_quelle))
             self.tor_wache()
             self.status_schreiben()
+            if STELLEN:   # STELLEN_V1: eigener Faden, gleiche Sperre wie die Kette
+                self.stellen_raeumen('App-Start')
+                threading.Thread(target=self.stellen_takt, name='steller', daemon=True).start()
             sofort = os.environ.get('ES_KETTE_SOFORT') == '1'
             takt_s = float(os.environ.get('ES_KETTE_TAKT_S') or 0)
             letzte, naechster = {}, time.time() + takt_s
@@ -1888,7 +1966,7 @@ class Schatten:
         """aus dem Signal-Handler (blockiert nicht): laufendes Skript (Prozessgruppe) und Tor bekommen SIGTERM."""
         with self.sperre:
             k = self.kind
-        for p_, gruppe in ((k, True), (self.tor, False)):
+        for p_, gruppe in ((k, True), (self.tor, False), (self.st_tor, False)):   # STELLEN_V1: das Schreibtor mit
             if p_ is not None and p_.poll() is None:
                 try:
                     if gruppe:
@@ -1904,6 +1982,9 @@ class Schatten:
         with self.sperre:
             pass   # ein Start, der gerade laeuft, sieht danach stopp und startet nichts mehr
         self.beende_kind()
+        if STELLEN:   # STELLEN_V1: nie scharf zuruecklassen
+            self.stellen_raeumen('App-Ende')
+            self.st_tor_stoppen()
         t = self.tor
         if t is not None and t.poll() is None:
             t.terminate()
@@ -1912,6 +1993,378 @@ class Schatten:
             except subprocess.TimeoutExpired:
                 t.kill()
                 t.wait()
+
+
+    # ---- STELLEN_V1 (APP_START_V7): der Zusatzakku in der App -- je Lauf frisch (a)-(d), sonst nichts scharf
+    def stellen_takt(self):
+        """STELLEN_V1: Faden -- jede Minute in Sekunde MANAGER_SEKUNDE ein Lauf --live, zu den Minuten 1-59/15 davor der 15-min-Lauf."""
+        letzte = None
+        try:
+            while not self.stopp.is_set() and not self.gesperrt:
+                lt = time.localtime()
+                k_ = (lt.tm_year, lt.tm_yday, lt.tm_hour, lt.tm_min)
+                if k_ != letzte and lt.tm_sec >= MANAGER_SEKUNDE:
+                    letzte = k_
+                    for art in (('cron', 'live_nach_cron') if lt.tm_min % 15 == 1 else ('live',)):   # ZP_V1 (SOLL-3)
+                        if not self.stopp.is_set():
+                            self.stellen_lauf(art)
+                self.stopp.wait(0.5)
+        except Exception as x:   # noqa: BLE001
+            log('STELLEN Faden beendet: %s' % type(x).__name__)
+        finally:
+            self.stellen_raeumen('Faden beendet')
+
+    def stellen_lage(self):
+        """STELLEN_V1: (a)-(d) und die Wege (Code, Lesetor, Schreibtor) -> {eingerichtet, scharf, grund, rechner, teile}. Wirft nie."""
+        L = {'eingerichtet': False, 'scharf': False, 'gesperrt': False, 'grund': None, 'rechner': None, 'teile': {}}
+        try:
+            ok_, g_ = lage_eingerichtet(os.path.join(DATA, 'anlage'))
+            L['teile']['ab'] = g_ or 'ok'
+            if not ok_:
+                L['grund'] = g_
+                self.st_tor_stoppen()
+                return L
+            L['eingerichtet'] = True
+            gruende = []
+            ok_, g_, L['gesperrt'] = lage_motor(DATA)   # gesperrt: Not-Aus bzw. "nicht nach Plan" (Nutzer-Sperre, kein Fehler -- platte meldet nichts)
+            L['teile']['c'] = g_ or 'ok'
+            if not ok_:
+                gruende.append(g_)
+            ok_, info = lage_rechner(self.host, self.port)
+            L['rechner'] = info
+            L['teile']['d'] = info.get('grund') or 'ok'
+            if not ok_:
+                gruende.append('Rechner: %s' % info.get('grund'))
+            try:
+                c_ok = stat.S_ISREG(os.lstat(os.path.join(KETTE, MANAGER_APP + '.py')).st_mode) and not self.stuetze.get('fehler')
+            except OSError:
+                c_ok = False
+            if not c_ok:
+                gruende.append('Stuetze ohne %s.py oder Abgleich mit Fehler' % MANAGER_APP)
+            if self.tor_zustand() is None:
+                gruende.append('Lesetor lebt nicht')
+            if not self.st_tor_wache():
+                gruende.append('Schreibtor lebt nicht')
+            L['scharf'] = not gruende
+            L['grund'] = '; '.join(gruende)[:300] if gruende else None
+        except Exception as x:   # noqa: BLE001 -- fail-safe: nicht scharf
+            L['scharf'], L['grund'] = False, 'Lage nicht bestimmbar (%s)' % type(x).__name__
+        return L
+
+    def stellen_raeumen(self, warum):
+        """STELLEN_V1: alle abgeleiteten Freigaben und die scharf-Datei weg -> Liste der Namen, die bleiben (sollte leer sein). Wirft nie."""
+        bleibt = stellen_reste_raeumen()
+        if bleibt:
+            self.melde('stellen_raeumen', 'STELLEN nicht weggeraeumt (%s): %s' % (warum, ', '.join(bleibt)), immer=True)
+        return bleibt
+
+    def stellen_freigaben_an(self):
+        """STELLEN_V1: die abgeleiteten Freigaben im Kettenheim (einfache Dateien, root legt an; das Heim gehoert danach wieder dem Nutzer)."""
+        for rel in ABGELEITET:
+            fd = _heim_datei_fd(rel, os.O_WRONLY | os.O_CREAT, anlegen=True)
+            os.close(fd)
+        if self.ids:
+            heim_dem_nutzer(self.ids)   # der Manager schreibt seinen Kanal in treiber/d2 (eben als root angelegt)
+
+    def stellen_mqtt(self):
+        """STELLEN_V1 (N4 Variante 1): Zugang des Brokers vom Supervisor (services: mqtt) -> (env oder {}, Grund oder None); hoechstens alle MQTT_NEU_S."""
+        t_, env_, g_ = self.mqtt_cache
+        if env_ is None and g_ is None or time.time() - t_ > MQTT_NEU_S:
+            env_, g_ = mqtt_zugang(self.tk)
+            self.mqtt_cache = (time.time(), env_, g_)
+        return dict(env_ or {}), g_
+
+    def stellen_lauf(self, art):
+        """STELLEN_V1: ein Lauf des Managers (art cron|live) -- nur unter der Sperre, nur wenn die frische Lage scharf ist."""
+        if not self.kette_sperre.acquire(timeout=MANAGER_WARTE_S):
+            self.st['ausgelassen'] += 1
+            self.st['manager'] = {'letzt': jetzt_iso(), 'art': art, 'rc': None, 'dauer_s': 0.0,
+                                  'fehler': 'ausgelassen: die Kette lief laenger als %d s' % MANAGER_WARTE_S}
+            self.stellen_raeumen('Minute ausgelassen')   # ZP_V1 (SOLL-1): kein Lauf -> kein offenes Tor, keine Freigabe
+            self.stellen_auskunft()
+            return
+        try:
+            L = self.stellen_lage()
+            self.st['lage'] = L
+            if not L['scharf']:
+                bleibt = self.stellen_raeumen(L['grund'] or 'nicht scharf')
+                if bleibt:
+                    L['grund'] = '%s; nicht weggeraeumt: %s' % (L['grund'], ', '.join(bleibt))
+                self.melde('stellen', 'STELLEN d2 nicht scharf: %s' % (L['grund'] or '-'))
+                return
+            env = skript_umgebung(self.tz, self.ids)
+            env.pop('ES_SCHATTEN', None)   # der Manager stellt -- kein Schatten
+            env['SCHREIB_URL'] = 'http://127.0.0.1:%d' % SCHREIBTOR_PORT
+            menv, mg = self.stellen_mqtt()   # ZP_V1 (SOLL-3): vor der letzten Pruefung (bis 5 s am Supervisor)
+            env.update(menv)   # NUR dieser Lauf bekommt MQTT_* (Sperre K: nie die Zulieferer)
+            self.st['mqtt'] = {'an': bool(menv), 'grund': mg}
+            ok_c, g_c, sp_c = lage_motor(DATA)   # ZP_V1 (SOLL-3): (c) und (d) unmittelbar vor dem Start (das Schreibtor laeuft schon)
+            ok_d, info_d = lage_rechner(self.host, self.port) if ok_c else (False, L.get('rechner'))
+            t_pruef = time.time()
+            if not (ok_c and ok_d):
+                L['scharf'], L['gesperrt'] = False, bool(sp_c) and not ok_c
+                L['grund'] = 'letzte Pruefung vor dem Start: %s' % (g_c if not ok_c else 'Rechner: %s' % (info_d or {}).get('grund'))
+                if ok_c:
+                    L['rechner'] = info_d
+                self.stellen_raeumen(L['grund'])
+                self.melde('stellen', 'STELLEN d2 nicht scharf: %s' % L['grund'])
+                return
+            try:
+                self.stellen_freigaben_an()
+                scharf_datei_schreiben('Lauf %s' % art)
+            except Exception as x:   # noqa: BLE001
+                L['scharf'], L['grund'] = False, 'Freigaben nicht angelegt (%s)' % type(x).__name__
+                self.stellen_raeumen(L['grund'])
+                return
+            self.melde('stellen', 'STELLEN d2 scharf: der Manager stellt aus der App (Schreibtor 127.0.0.1:%d)' % SCHREIBTOR_PORT)
+            fenster = round(time.time() - t_pruef, 3)   # ZP_V1: Zeit von der letzten Pruefung bis zum Start (gemessen je Lauf, in der Auskunft)
+            try:
+                rc, dauer = self.skript(MANAGER_APP, MANAGER_ZEIT_S, MANAGER_APP + '/cron.log', 'a', (), MANAGER_ARGUMENTE[art], env=env)
+            finally:
+                scharf_datei_weg()   # ZP_V1 (SOLL-2): das Schreibtor ist nur offen, solange der Manager laeuft
+            self.st['manager'] = {'letzt': jetzt_iso(), 'art': art, 'rc': rc if isinstance(rc, int) else None, 'dauer_s': dauer, 'fenster_s': fenster,
+                                  'fehler': None if rc == 0 else ('gestoppt' if rc == 'gestoppt' else 'Zeitlimit %d s' % MANAGER_ZEIT_S if not isinstance(rc, int) else 'rc %s' % rc)}
+        except Exception as x:   # noqa: BLE001 -- nie in den Dienst hinein; fail-safe
+            self.stellen_raeumen('Fehler %s' % type(x).__name__)
+            self.st['manager'] = {'letzt': jetzt_iso(), 'art': art, 'rc': None, 'dauer_s': 0.0, 'fehler': '%s: %s' % (type(x).__name__, str(x)[:120])}
+        finally:
+            self.kette_sperre.release()
+            self.stellen_auskunft()
+
+    def stellen_auskunft(self):
+        """STELLEN_V1: /data/stellwege.json (APP_STELLWEGE_V1) atomar. Wirft nie."""
+        try:
+            L = self.st.get('lage') or {}
+            try:
+                k_ = json.loads(_heim_lesen('treiber/d2/kanal.json')[:65536].decode('utf-8'))
+            except Exception:   # noqa: BLE001
+                k_ = None
+            try:
+                with open(os.path.join(SCHREIBTOR_DIR, 'schreibtor_zustand.json'), encoding='utf-8') as f:
+                    t_ = json.loads(f.read(65536))
+            except Exception:   # noqa: BLE001
+                t_ = None
+            m_ = self.st.get('manager')
+            d = {'fassung': 'APP_STELLWEGE_V1', 'stand': jetzt_iso(), 'version': VERSION,
+                 'stellwege': {STELLWEG_APP: {'eingerichtet': bool(L.get('eingerichtet')), 'scharf': bool(L.get('scharf')),
+                                              'gesperrt': bool(L.get('gesperrt')) and not L.get('scharf'), 'grund': L.get('grund'),
+                                              'rechner': L.get('rechner'), 'kanal': k_ if isinstance(k_, dict) else None,
+                                              'manager': dict(m_, ausgelassen=self.st['ausgelassen'], mqtt=self.st.get('mqtt')) if m_ else None,
+                                              'schreibtor': t_ if isinstance(t_, dict) else None}}}
+            _atomar_json(STELLWEGE_DATEI, d)
+        except Exception as x:   # noqa: BLE001
+            self.melde('stellen_auskunft', 'STELLEN Auskunft nicht geschrieben (%s)' % type(x).__name__)
+
+    # ---- Schreibtor (basis/schreibtor.py, eigener Prozess, Zugang ueber eine Pipe wie das Lesetor)
+    def st_tor_zustand(self):
+        if self.st_tor is None or self.st_tor.poll() is not None:
+            return None
+        try:
+            with _OHNE_PROXY.open('http://127.0.0.1:%d/schreibtor/zustand' % SCHREIBTOR_PORT, timeout=5) as r:
+                d = json.loads(r.read().decode('utf-8'))
+            return d if isinstance(d, dict) and str(d.get('version', '')).startswith('SCHREIBTOR') else None
+        except Exception:   # noqa: BLE001
+            return None
+
+    def st_tor_starten(self):
+        os.makedirs(SCHREIBTOR_DIR, mode=0o700, exist_ok=True)
+        os.chmod(SCHREIBTOR_DIR, 0o700)
+        env = {'PATH': pfad_ohne_influx(), 'HOME': SCHREIBTOR_DIR, 'PYTHONDONTWRITEBYTECODE': '1', 'LANG': 'C.UTF-8', 'PYTHONPATH': APP}
+        if self.tz:
+            env['TZ'] = self.tz
+        r_, w_ = os.pipe()
+        cmd = [PY, '-B', os.path.join(APP, 'basis', 'schreibtor.py'), '--dienst', '--ziel', SUP + '/core', '--zugang-fd', str(r_),
+               '--anlage', os.path.join(DATA, 'anlage'), '--scharf-datei', SCHREIBTOR_SCHARF, '--kanal', SCHREIBTOR_DIR, '--port', str(SCHREIBTOR_PORT)]
+        try:
+            self.st_tor = subprocess.Popen(cmd, env=env, cwd=SCHREIBTOR_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                           text=True, errors='replace', pass_fds=(r_,))
+        except BaseException:
+            os.close(w_)
+            raise
+        finally:
+            os.close(r_)
+        try:
+            b_ = self.tk.encode('utf-8')
+            while b_:
+                b_ = b_[os.write(w_, b_):]
+        except OSError:
+            pass
+        finally:
+            os.close(w_)
+        self.st_tor_start = time.time()
+
+        def weiterreichen(p):
+            for z in p.stdout:
+                z = z.rstrip('\n')
+                if z:
+                    log('SCHREIBTOR %s' % z[:300])
+        threading.Thread(target=weiterreichen, args=(self.st_tor,), name='schreibtor_log', daemon=True).start()
+
+    def st_tor_wache(self):
+        """-> True, wenn das Schreibtor lebt und antwortet; startet es (Pause waechst bei Startfehlern wie beim Lesetor)."""
+        if self.stopp.is_set():
+            return False
+        if self.st_tor is not None and self.st_tor.poll() is not None:
+            self.st_tor_pause = min(self.st_tor_pause * 3, TOR_PAUSE_MAX_S) if self.st_tor.returncode == 2 else TOR_NEUSTART_S
+            self.melde('schreibtor', 'STELLEN Schreibtor beendet (rc %s) -- Neustart in %d s' % (self.st_tor.returncode, self.st_tor_pause))
+            self.st_tor = None
+        if self.st_tor is None and time.time() - self.st_tor_start >= self.st_tor_pause:
+            self.st_tor_starten()
+            for _i in range(50):
+                if self.st_tor_zustand() is not None or self.st_tor.poll() is not None or self.stopp.is_set():
+                    break
+                time.sleep(0.2)
+        z = self.st_tor_zustand()
+        if z is not None:
+            self.st_tor_pause = TOR_NEUSTART_S
+        return z is not None
+
+    def st_tor_stoppen(self):
+        t = self.st_tor
+        self.st_tor = None
+        self.st_tor_start, self.st_tor_pause = 0.0, TOR_NEUSTART_S   # gewollt gestoppt: der naechste Bedarf startet sofort (keine Pause)
+        if t is not None and t.poll() is None:
+            t.terminate()
+            try:
+                t.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                t.kill()
+                t.wait()
+
+
+# ---------------------------------------------------------------- STELLEN_V1: Lage (a)-(d), scharf-Datei, MQTT (Module, fuer die Proben einzeln)
+def lage_eingerichtet(ad):
+    """(a) d2 nicht in nicht_scharf des App-Standorts, (b) Steller eigen (basis.anlage.stellweg) -> (bool, Grund oder None)."""
+    try:
+        d = json.load(open(os.path.join(ad, 'anlage.json'), encoding='utf-8'))
+        ns = d.get('nicht_scharf') if isinstance(d, dict) else None
+        if not isinstance(d, dict) or not isinstance(ns, dict):
+            return False, 'Standort ohne nicht_scharf'
+        if STELLWEG_APP in ns:
+            return False, 'd2 ist in der App nicht scharf eingerichtet (nicht_scharf)'
+        os.environ['ANLAGE_DIR'] = ad
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        from basis import anlage as a_
+        a_.neu_laden()
+        st_ = a_.stellweg(STELLWEG_APP).get('steller')
+        if st_ != 'eigen':
+            return False, 'Steller von d2 ist %s, nicht eigen' % str(st_)[:20]
+        return True, None
+    except Exception as x:   # noqa: BLE001
+        return False, 'Standort nicht lesbar (%s)' % type(x).__name__
+
+
+def lage_motor(data):
+    """(c) Schluessel des App-Motors liegt; kein Not-Aus; scharf.json laesst d2 nach Plan (basis.treiber.sperre_lesen, kaputt = aus).
+    -> (ok, Grund oder None, gesperrt): gesperrt nur bei Not-Aus oder "nicht nach Plan" (Nutzer-Sperre); ein fehlender Schluessel ist keine Sperre."""
+    try:
+        if not stat.S_ISREG(os.lstat(os.path.join(data, 'motor', '.schluessel')).st_mode):
+            return False, 'Schluessel des Motors ist keine Datei', False
+    except OSError:
+        return False, 'kein Schluessel des Motors der App (ohne ihn wirkt der Not-Aus der Seite nicht)', False
+    try:
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        from basis import treiber as t_
+        sp = t_.sperre_lesen(home=data)
+    except Exception as x:   # noqa: BLE001
+        return False, 'Sperre nicht lesbar (%s)' % type(x).__name__, False
+    if sp.get('not_aus'):   # ZP_V1: eine kaputte Not-Aus-Datei (seit None) ist ein Fehler, keine Nutzer-Sperre
+        return False, 'Akku-Steuerung angehalten (%s)' % ('Not-Aus' if sp['not_aus'].get('seit') else str(sp['not_aus'].get('grund') or 'Not-Aus')[:60]), bool(sp['not_aus'].get('seit'))
+    if sp.get('alle_aus'):   # kaputte oder fremde scharf.json: alle aus (fail-safe), ein Fehler -- keine Nutzer-Sperre
+        return False, 'nicht nach Plan: %s' % str(sp['alle_aus'])[:80], False
+    if STELLWEG_APP in (sp.get('aus') or {}):
+        return False, 'd2 nicht nach Plan (Seite)', True
+    return True, None, False
+
+
+def lage_rechner(host, port):
+    """(d) MARKER_V1 des Rechners, frisch -> (ok, {hindernis, grund, um}). ok nur bei 200, Schnittstelle 1, fassung MARKER_V1 und
+    stellwege.d2.hindernis is False; alles andere zaehlt wie ein Marker (fail-safe)."""
+    info = {'hindernis': None, 'grund': None, 'um': None}
+    try:
+        with _OHNE_PROXY.open('http://%s:%d/api/v1/marker' % (host, port), timeout=MARKER_ZEIT_S) as r:
+            if r.status != 200:
+                raise ValueError('HTTP %s' % r.status)
+            d = json.loads(r.read(262144).decode('utf-8'))
+        if not isinstance(d, dict) or d.get('schnittstelle') != 1 or d.get('fassung') != 'MARKER_V1':
+            raise ValueError('keine Auskunft MARKER_V1')
+        e = (d.get('stellwege') or {}).get(STELLWEG_APP) if isinstance(d.get('stellwege'), dict) else None
+        if not isinstance(e, dict) or not isinstance(e.get('hindernis'), bool):
+            raise ValueError('d2 fehlt in der Auskunft')
+        info['um'] = d.get('um') if isinstance(d.get('um'), str) else None
+        info['hindernis'] = e['hindernis']
+        if e['hindernis'] is not False:
+            info['grund'] = 'Hindernis: %s' % ''.join(c for c in str(e.get('grund') or 'Marker da') if c.isprintable())[:120]
+            return False, info
+        return True, info
+    except urllib.error.HTTPError as x:
+        info['grund'] = 'Auskunft unbekannt (HTTP %s) -- zaehlt wie ein Marker' % x.code
+    except Exception as x:   # noqa: BLE001
+        info['grund'] = 'Auskunft unbekannt (%s) -- zaehlt wie ein Marker' % (str(x)[:80] if isinstance(x, ValueError) else type(x).__name__)
+    return False, info
+
+
+def scharf_datei_weg():
+    """ZP_V1 (SOLL-2): die scharf-Datei des Schreibtors weg -> True, wenn sie nicht (mehr) da ist. Wirft nie."""
+    try:
+        os.unlink(SCHREIBTOR_SCHARF)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    return not os.path.lexists(SCHREIBTOR_SCHARF)
+
+
+def stellen_reste_raeumen():
+    """STELLEN_V1 / ZP_V1 (KANN-1): scharf-Datei und alle abgeleiteten Freigaben im Kettenheim weg (auch Verweise; unlink folgt nie) -> Liste der
+    Namen, die bleiben. Unabhaengig von STELLEN und vom Schatten -- dienst() ruft sie VOR T4 (Reste eines Absturzes zaehlen sonst als Marker). Wirft nie."""
+    bleibt = [] if scharf_datei_weg() else ['schreibtor/scharf.json']
+    if not os.path.isdir(KETTE) or os.path.islink(KETTE):
+        return bleibt
+    for rel in ABGELEITET:
+        try:
+            _heim_weg(rel)
+        except Exception:   # noqa: BLE001
+            pass
+        try:
+            os.lstat(os.path.join(KETTE, rel))
+            bleibt.append(rel)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            bleibt.append(rel)
+    return bleibt
+
+
+def scharf_datei_schreiben(grund):
+    """STELLEN_V1: scharf-Datei des Schreibtors (Fassung 1), bis = jetzt + SCHARF_BIS_S (<= 1800), atomar, 0600 root."""
+    os.makedirs(SCHREIBTOR_DIR, mode=0o700, exist_ok=True)
+    bis = time.time() + min(SCHARF_BIS_S, 1800.0)
+    d = {'fassung': 1, 'stellwege': {STELLWEG_APP: {'scharf': True, 'bis': bis, 'grund': grund}}}
+    fd = os.open(SCHREIBTOR_SCHARF + '.neu', os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w', encoding='ascii') as f:
+        f.write(json.dumps(d, ensure_ascii=True) + '\n')
+    os.replace(SCHREIBTOR_SCHARF + '.neu', SCHREIBTOR_SCHARF)
+
+
+def mqtt_zugang(tk):
+    """STELLEN_V1 (N4 Variante 1): GET <supervisor>/services/mqtt (config.yaml services: mqtt:want) -> (env MQTT_* oder None, Grund oder None).
+    Ohne Broker, mit TLS oder ohne Antwort: (None, Grund) -- der Manager laeuft dann ohne MQTT (sein Sensor fehlt, der Waechter liest den Kanal)."""
+    try:
+        rq = urllib.request.Request(SUP + '/services/mqtt', headers={'Authorization': 'Bearer ' + tk})
+        with _OHNE_PROXY.open(rq, timeout=5) as r:
+            d = json.loads(r.read(65536).decode('utf-8'))
+        m = d.get('data') if isinstance(d, dict) else None
+        if not isinstance(m, dict) or not m.get('host') or not m.get('username'):
+            return None, 'MQTT: der Supervisor nennt keinen Broker'
+        if m.get('ssl'):
+            return None, 'MQTT: Broker nur mit TLS -- der Manager meldet ohne MQTT'
+        return {'MQTT_HOST': str(m['host']), 'MQTT_PORT': str(int(m.get('port') or 1883)), 'MQTT_USER': str(m['username']),
+                'MQTT_PASS': str(m.get('password') or '')}, None
+    except Exception as x:   # noqa: BLE001
+        return None, 'MQTT: keine Antwort des Supervisors (%s)' % type(x).__name__
 
 
 # ---------------------------------------------------------------- Dienst
@@ -1923,6 +2376,9 @@ def dienst():
     if grund:
         log('VERWEIGERT: %s' % grund)
         return 1
+    rest_ = stellen_reste_raeumen()   # ZP_V1 (KANN-1): Reste eines Absturzes (abgeleitete Freigaben, scharf-Datei) vor T4 weg -- immer, ohne Schatten auch
+    if rest_:
+        log('STELLEN Reste nicht weggeraeumt: %s' % ', '.join(rest_))
     art, g = t4_lage(ad, DATA)
     if g:
         for x in g:

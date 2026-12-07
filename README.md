@@ -20,13 +20,13 @@ Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
 - **Die ersten Wochen lernt es:** wie dein Haus W&auml;rme braucht und wie viel Strom das Dach bringt, lernt die
   Steuerung aus deinen eigenen Werten. Am Anfang sind Plan und Prognose deshalb grob.
 
-**Stand dieser Fassung (0.6.0): die App liest und zeichnet auf, der Planer rechnet im Schatten mit, die App stellt nichts.** Sie startet mit einem Pr&uuml;fstandort
+**Stand dieser Fassung (0.7.0): die App liest und zeichnet auf, der Planer rechnet im Schatten mit; den Zusatzakku stellt sie nur, wenn er hier eingerichtet ist und der eigene Rechner ihn nicht stellt.** Sie startet mit einem Pr&uuml;fstandort
 aus Attrappen oder mit deinem eigenen Standort &ndash; den nur im Leselauf: ohne Ger&auml;teadresse, ohne Ger&auml;te-Selbsttest,
 jeder Stellweg &bdquo;nicht scharf&ldquo;. Sie liest die Werte aus Home Assistant, zeichnet sie auf und zeigt ihren Zustand. Neu ist der
 **Schatten**: wer die Steuerung schon auf einem eigenen Rechner betreibt, kann den Planer in der App mitrechnen lassen (Option
 `stuetze_von`) &ndash; er rechnet denselben Plan noch einmal zum Vergleich, seit 0.5.0 samt 48-Stunden-Reihe und W&auml;rmeplan, seit 0.6.0 unter einem eigenen Nutzer ohne Rechte, schreibt nichts an Home Assistant und stellt kein Ger&auml;t.
 Ohne die Option ist er aus. Sein Code kommt von deinem eigenen Rechner und l&auml;uft unter einem eigenen Nutzer ohne Rechte (er kann den
-Zugang der App nicht lesen, aber ins Heimnetz verbinden; Einzelheiten und Grenzen: DOCS.md). Stellen kommt erst mit sp&auml;teren Fassungen.
+Zugang der App nicht lesen, aber ins Heimnetz verbinden; Einzelheiten und Grenzen: DOCS.md). Weitere Stellwege kommen mit sp&auml;teren Fassungen.
 
 ## Installation kurz
 

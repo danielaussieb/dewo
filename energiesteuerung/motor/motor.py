@@ -1,5 +1,10 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V9 (03.12.2026, Buendel e3512e, STUETZE_V1; Anlass: Bauplan S9 Teil 1b "Planer in der App im Schatten"): ein lesender
+"""motor.py -- MOTOR_V10 (07.12.2026, Buendel e4412a, MARKER_V1; Anlass: RESTPLAN P3 A2 "Delta 2 zieht in die App", Auskunft (d)): ein lesender
+Pfad GET /api/v1/marker meldet je Stellweg (hausakku, ladeziel, d2) frisch, ob der Treiber-Marker <SH>/treiber/<s>/SCHARF_OK, die Freigabe des
+Managers (FREIGABE) und ein gueltiger Stellweg-Test <SH>/treiber/<s>/test.json liegen (mit Zeitstempel) -- <SH> = Steller-Heim = Umgebung
+MOTOR_STELLER_HOME, sonst HOME. Die App stellt einen Stellweg nur, wenn der Motor des Rechners hier hindernis false sagt (alles andere wie "da").
+Dazu zustand.schutz.stellwege[n].stellt_hier = Marker und Freigabe (Integration: nur der Motor des Stellers stellt aussen). Kein schreibender Pfad.
+Vorher MOTOR_V9 (03.12.2026, Buendel e3512e, STUETZE_V1; Anlass: Bauplan S9 Teil 1b "Planer in der App im Schatten"): ein lesender
 Stuetzen-Weg. GET /api/v1/stuetze listet, GET /api/v1/stuetze/datei?pfad=... liefert die Dateien, die die Standort-Datei ~/motor/stuetze.json
 nennt (STUETZE_V1; nur werkzeug/stuetze_bilden.py schreibt sie, nie im Repository) -- fuer die App des Nutzers, die den Plan im Schatten
 mitrechnet. Ohne die Datei 404 (an jedem anderen Standort und in der App ist der Weg aus); kaputt/fremd -> 503 mit Grund (Zustand stuetze).
@@ -108,7 +113,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V9'   # STUETZE_V1 (V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V10'   # MARKER_V1 (V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -140,6 +145,92 @@ SELBST_DATEI = 'selbsttest.json'   # SELBSTTEST_GERAETE_V1: ~/motor/lauf/, das l
 LERN_RE = re.compile(r'ZU WENIG: ([0-9]+) g\S* F\S+ \(mind\. ([0-9]+)\)')   # LERNZUSTAND_V1: 'ZU WENIG: 3 gueltige Faelle (mind. 5)'
 FREIGABE = {'hausakku': 'byd_manager/SCHARF_OK', 'ladeziel': '', 'd2': 'ecoflow_ost_manager/SCHARF_OK'}   # wie platte.py TREIBER (aufruf; '' = keine eigene)
 SCHNITTSTELLE = 1
+MARKER_FASSUNG = 'MARKER_V1'   # MARKER_V1 (MOTOR_V10, e4412a): GET /api/v1/marker
+MARKER_TEST_MAX_S = 15 * 60    # MARKER_V1: wie ecoflow_ost_manager.TEST_SPERRE_MAX_MIN -- so weit darf bis einer gueltigen test.json voraus liegen
+MARKER_UMGEBUNG = 'MOTOR_STELLER_HOME'   # MARKER_V1: das Heim der Manager (App: das Kettenheim); ohne -- HOME des Motors (Rechner)
+
+
+def steller_heim(home):   # MARKER_V1
+    """MARKER_V1: wo die Manager ihre Marker, Freigaben, Kanaele und Test-Dateien haben (Umgebung MOTOR_STELLER_HOME, sonst HOME des Motors)."""
+    h = os.environ.get(MARKER_UMGEBUNG) or ''   # MARKER_V1
+    return h if os.path.isabs(h) else home   # MARKER_V1: nur ein absoluter Pfad gilt
+
+
+def _marker_seit(p):   # MARKER_V1: mtime als ISO (lstat: ein Verweis zaehlt selbst)
+    try:   # MARKER_V1
+        return jetzt_iso(os.lstat(p).st_mtime)   # MARKER_V1
+    except OSError:   # MARKER_V1
+        return None   # MARKER_V1
+
+
+def marker_test(pfad, stellweg, jetzt):   # MARKER_V1
+    """MARKER_V1: test.json nach den Regeln von ecoflow_ost_manager.test_sperre -> {liegt, gilt, bis, grund}. Wirft nie."""
+    t = {'liegt': os.path.lexists(pfad), 'gilt': False, 'bis': None, 'grund': None}   # MARKER_V1
+    if not t['liegt']:   # MARKER_V1
+        return t   # MARKER_V1
+    try:   # MARKER_V1
+        with open(pfad, 'rb') as f:   # MARKER_V1
+            b = f.read(SCHUTZ_MAX_BYTES + 1)   # MARKER_V1
+        if len(b) > SCHUTZ_MAX_BYTES:   # MARKER_V1
+            raise ValueError('zu gross')   # MARKER_V1
+        o = json.loads(b.decode('utf-8'))   # MARKER_V1
+        if not isinstance(o, dict):   # MARKER_V1
+            t['grund'] = 'kein Objekt'; return t   # MARKER_V1
+        if o.get('fassung') != TEST_FASSUNG:   # MARKER_V1
+            t['grund'] = 'fremde Fassung'; return t   # MARKER_V1
+        if o.get('stellweg') != stellweg:   # MARKER_V1
+            t['grund'] = 'falscher Stellweg'; return t   # MARKER_V1
+        if not isinstance(o.get('bis'), str):   # MARKER_V1
+            t['grund'] = 'bis fehlt oder ist kein Text'; return t   # MARKER_V1
+        bis = dt.datetime.fromisoformat(o['bis'])   # MARKER_V1
+        if bis.tzinfo is None or bis.utcoffset() is None:   # MARKER_V1
+            t['grund'] = 'bis ohne Zeitzone'; return t   # MARKER_V1
+        t['bis'] = bis.astimezone().isoformat(timespec='seconds')   # MARKER_V1
+        rest = bis.timestamp() - jetzt   # MARKER_V1
+        if rest <= 0:   # MARKER_V1
+            t['grund'] = 'abgelaufen'; return t   # MARKER_V1
+        if rest > MARKER_TEST_MAX_S:   # MARKER_V1
+            t['grund'] = 'mehr als %d min voraus' % (MARKER_TEST_MAX_S // 60); return t   # MARKER_V1
+        t['gilt'], t['grund'] = True, 'Stellweg-Test laeuft bis %s' % t['bis'][11:16]   # MARKER_V1
+    except Exception as e:   # MARKER_V1
+        t['gilt'], t['grund'] = False, 'unlesbar (%s)' % type(e).__name__   # MARKER_V1
+    return t   # MARKER_V1
+
+
+def marker_lesen(sh, jetzt):   # MARKER_V1
+    """MARKER_V1: -> {fassung, stellwege: {s: {marker, marker_seit, freigabe, freigabe_seit, test, hindernis, grund}}} fuer die Stellwege
+    aus FREIGABE, gelesen unter dem Steller-Heim sh. Wirft nie; ein Fehler je Stellweg -> hindernis true ('nicht lesbar')."""
+    out = {}   # MARKER_V1
+    for s in sorted(FREIGABE):   # MARKER_V1
+        try:   # MARKER_V1
+            pm = os.path.join(sh, 'treiber', s, 'SCHARF_OK')   # MARKER_V1
+            e = {'marker': os.path.lexists(pm), 'marker_seit': None, 'freigabe': None, 'freigabe_seit': None}   # MARKER_V1
+            if e['marker']:   # MARKER_V1
+                e['marker_seit'] = _marker_seit(pm)   # MARKER_V1
+            if FREIGABE[s]:   # MARKER_V1
+                pf = os.path.join(sh, FREIGABE[s])   # MARKER_V1
+                e['freigabe'] = os.path.lexists(pf)   # MARKER_V1
+                if e['freigabe']:   # MARKER_V1
+                    e['freigabe_seit'] = _marker_seit(pf)   # MARKER_V1
+            e['test'] = marker_test(os.path.join(sh, 'treiber', s, 'test.json'), s, jetzt)   # MARKER_V1
+            g = []   # MARKER_V1
+            if e['marker']:   # MARKER_V1
+                g.append('Marker da (treiber/%s/SCHARF_OK)' % s)   # MARKER_V1
+            if e['freigabe'] is True:   # MARKER_V1
+                g.append('Freigabe da (%s)' % FREIGABE[s])   # MARKER_V1
+            tt = e['test']   # MARKER_V1
+            if tt['gilt']:   # MARKER_V1
+                g.append(tt['grund'])   # MARKER_V1
+            elif tt['liegt'] and str(tt['grund'] or '').startswith('unlesbar'):   # MARKER_V1
+                g.append('Test-Datei %s' % tt['grund'])   # MARKER_V1
+            e['hindernis'] = bool(g)   # MARKER_V1
+            e['grund'] = '; '.join(g) if g else 'kein Marker, keine Freigabe, kein Stellweg-Test'   # MARKER_V1
+        except Exception as x:   # MARKER_V1
+            e = {'marker': None, 'marker_seit': None, 'freigabe': None, 'freigabe_seit': None,   # MARKER_V1
+                 'test': {'liegt': None, 'gilt': None, 'bis': None, 'grund': None}, 'hindernis': True,   # MARKER_V1
+                 'grund': 'nicht lesbar: %s' % str(x)[:100]}   # MARKER_V1
+        out[s] = e   # MARKER_V1
+    return {'fassung': MARKER_FASSUNG, 'stellwege': out}   # MARKER_V1
 PORT_VORGABE = 8770
 FENSTER_JOURNAL_S = 90          # ein Start um T steht spaetestens T+60 s im Journal; geurteilt wird bei T+60+90 s
 FENSTER_DATEI_MAX_S = 3600      # Datei-Beleg: Fenster bis zum naechsten Start, hoechstens 1 h (+ 60 s)
@@ -701,6 +792,7 @@ class Motor:
     def __init__(self, home, crontab=None, journal=None, syslog=None, uhr=None, mtime=None, port=None, bind=None, laut=False,
                  takte_lesen=None, starter=None, basis=None, st_ha=None, st_gen24=None):
         self.home = home
+        self.steller_home = steller_heim(home)   # MARKER_V1: Marker, Freigaben, Kanaele der Manager
         self.ort = os.path.join(home, 'motor')
         self.lauf = os.path.join(self.ort, 'lauf')
         self.cfg = self._cfg()
@@ -1471,12 +1563,12 @@ class Motor:
                 st = sw_.get('steller') if sw_ else None
             except Exception:
                 pass
-            mk = os.path.exists(os.path.join(self.home, 'treiber', n, 'SCHARF_OK'))   # Nachbesserung: ohne Treiber-Marker liest der Manager den alten Weg
-            fg = n in FREIGABE and (FREIGABE[n] == '' or os.path.exists(os.path.join(self.home, FREIGABE[n])))
+            mk = os.path.exists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK'))   # Nachbesserung: ohne Treiber-Marker liest der Manager den alten Weg; MARKER_V1: Steller-Heim
+            fg = n in FREIGABE and (FREIGABE[n] == '' or os.path.exists(os.path.join(self.steller_home, FREIGABE[n])))   # MARKER_V1: Steller-Heim
             d['stellwege'][n] = {'scharf': an, 'seit': None if an else e.get('seit'), 'von': None if an else e.get('von'),
-                                 'grund': None if an else e.get('grund'), 'kanal': kanal_kurz(self.home, n),
+                                 'grund': None if an else e.get('grund'), 'kanal': kanal_kurz(self.steller_home, n),   # MARKER_V1: Steller-Heim
                                  'test': test_bestanden(self.home, n, st, self.uhr()), 'an_moeglich': ok_, 'an_grund': ag,
-                                 'marker': mk, 'freigabe': fg, 'sperre_wirkt': mk}
+                                 'marker': mk, 'freigabe': fg, 'sperre_wirkt': mk, 'stellt_hier': bool(mk and fg)}   # MARKER_V1: stellt_hier
         return d
 
     def _schutz_sperre(self):
@@ -1948,6 +2040,8 @@ class Motor:
                         d = dict(basis, **lernen_lesen(motor.home))
                     elif u.path == '/api/v1/plan':   # PLAN_ANZEIGE_V1
                         d = dict(basis, **plan_lesen(motor.home, motor.uhr()))
+                    elif u.path == '/api/v1/marker':   # MARKER_V1: Auskunft (d), liest nur, frisch je Anfrage
+                        d = dict(basis, **marker_lesen(motor.steller_home, motor.uhr()))   # MARKER_V1
                     elif u.path == '/api/v1/waechter':   # WAECHTER_KANAL_V1
                         d = dict(basis, **waechter_lesen(motor.home, motor.uhr()))
                     elif u.path == '/api/v1/stuetze':   # STUETZE_V1
@@ -3210,6 +3304,7 @@ def selbsttest():
         selbsttest_staende(ck, tmp)   # SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1
         selbsttest_gen24_felder(ck, tmp)   # GEN24_FELDER_V1
         selbsttest_stuetze(ck, tmp)   # STUETZE_V1
+        selbsttest_marker(ck, tmp)   # MARKER_V1
     except Exception:
         ck(False, 'Ausnahme im Selbsttest: %s' % traceback.format_exc(limit=4).strip().replace(chr(10), ' | ')[-600:])
     finally:
@@ -3854,6 +3949,81 @@ class _TreiberAttrappe:   # SCHREIBWEG_V1: basis.treiber.stellweg_holen fuer den
         return anlage_mod.stellweg(name), 'Steller'
 
 
+def selbsttest_marker(ck, tmp):   # MARKER_V1
+    """MARKER_V1: GET /api/v1/marker -- da/weg, Freigabe, test.json gueltig/abgelaufen/zu weit/unlesbar/fremd, Verweis, Steller-Heim aus der Umgebung."""
+    hm = os.path.join(tmp, 'mk_home')   # MARKER_V1
+    sh = os.path.join(tmp, 'mk_kette')   # MARKER_V1
+    os.makedirs(os.path.join(hm, 'motor'))   # MARKER_V1
+    j = 1764900000.0   # MARKER_V1: feste Uhr
+    alt = os.environ.get(MARKER_UMGEBUNG)   # MARKER_V1
+    try:   # MARKER_V1
+        os.environ[MARKER_UMGEBUNG] = 'relativ/pfad'   # MARKER_V1
+        ck(steller_heim(hm) == hm, 'MARKER_V1 Umgebung relativ -> HOME')   # MARKER_V1
+        os.environ[MARKER_UMGEBUNG] = sh   # MARKER_V1
+        ck(steller_heim(hm) == sh, 'MARKER_V1 Umgebung absolut -> Steller-Heim')   # MARKER_V1
+        m = Motor(hm, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, uhr=lambda: j, port=0, bind='127.0.0.1')   # MARKER_V1
+        ck(m.steller_home == sh, 'MARKER_V1 Motor nimmt das Steller-Heim aus MOTOR_STELLER_HOME')   # MARKER_V1
+        p = m.http_start()   # MARKER_V1
+        try:   # MARKER_V1
+            def hole():   # MARKER_V1
+                c_, d_ = http_lies('http://127.0.0.1:%d/api/v1/marker' % p)   # MARKER_V1
+                return c_, d_   # MARKER_V1
+            c, d = hole()   # MARKER_V1
+            S = d.get('stellwege') or {}   # MARKER_V1
+            ck(c == 200 and d['schnittstelle'] == 1 and d['version'] == VERSION and d['fassung'] == 'MARKER_V1' and sorted(S) == ['d2', 'hausakku', 'ladeziel']
+               and all(S[n_]['hindernis'] is False and S[n_]['marker'] is False for n_ in S) and S['ladeziel']['freigabe'] is None
+               and S['d2']['freigabe'] is False and S['d2']['test'] == {'liegt': False, 'gilt': False, 'bis': None, 'grund': None},
+               'MARKER_V1 leer: 200, drei Stellwege, kein Hindernis, Ladeziel ohne eigene Freigabe (%s)' % S.get('d2'))   # MARKER_V1
+            pm = os.path.join(sh, 'treiber', 'd2', 'SCHARF_OK')   # MARKER_V1
+            os.makedirs(os.path.dirname(pm)); open(pm, 'w').close()   # MARKER_V1
+            os.utime(pm, (j - 60, j - 60))   # MARKER_V1
+            S = hole()[1]['stellwege']   # MARKER_V1
+            ck(S['d2']['marker'] is True and S['d2']['hindernis'] is True and S['d2']['marker_seit'] == jetzt_iso(j - 60) and 'Marker da' in S['d2']['grund']
+               and S['hausakku']['hindernis'] is False, 'MARKER_V1 Marker da -> da, mit Zeit, Hindernis (%s)' % S['d2']['grund'])   # MARKER_V1
+            os.remove(pm)   # MARKER_V1
+            ck(hole()[1]['stellwege']['d2']['hindernis'] is False, 'MARKER_V1 Marker weg -> weg')   # MARKER_V1
+            os.symlink(os.path.join(sh, 'gibt_es_nicht'), pm)   # MARKER_V1
+            ck(hole()[1]['stellwege']['d2']['marker'] is True, 'MARKER_V1 toter Verweis als Marker zaehlt (lexists)')   # MARKER_V1
+            os.remove(pm)   # MARKER_V1
+            pf = os.path.join(sh, 'ecoflow_ost_manager', 'SCHARF_OK')   # MARKER_V1
+            os.makedirs(pf)   # MARKER_V1: auch als Ordner
+            S = hole()[1]['stellwege']   # MARKER_V1
+            ck(S['d2']['freigabe'] is True and S['d2']['hindernis'] is True and 'Freigabe da' in S['d2']['grund'], 'MARKER_V1 Freigabe (Ordner) da -> Hindernis')   # MARKER_V1
+            os.rmdir(pf)   # MARKER_V1
+            pt = os.path.join(sh, 'treiber', 'd2', 'test.json')   # MARKER_V1
+            def leg(o, roh=None):   # MARKER_V1
+                with open(pt, 'w') as f_:   # MARKER_V1
+                    f_.write(roh if roh is not None else json.dumps(o))   # MARKER_V1
+            def t(min_, **k):   # MARKER_V1
+                o = {'fassung': TEST_FASSUNG, 'stellweg': 'd2', 'bis': dt.datetime.fromtimestamp(j + min_ * 60, dt.timezone.utc).isoformat()}   # MARKER_V1
+                o.update(k); return o   # MARKER_V1
+            leg(t(10)); T = hole()[1]['stellwege']['d2']   # MARKER_V1
+            ck(T['test']['liegt'] and T['test']['gilt'] and T['hindernis'] and T['test']['grund'].startswith('Stellweg-Test laeuft bis'), 'MARKER_V1 test.json gueltig (10 min) -> Hindernis (%s)' % T['test'])   # MARKER_V1
+            leg(t(15)); ck(hole()[1]['stellwege']['d2']['test']['gilt'] is True, 'MARKER_V1 test.json genau 15 min voraus -> gilt')   # MARKER_V1
+            leg(t(16)); T = hole()[1]['stellwege']['d2']   # MARKER_V1
+            ck(T['test']['liegt'] and not T['test']['gilt'] and not T['hindernis'] and 'voraus' in T['test']['grund'], 'MARKER_V1 test.json 16 min voraus -> gilt nicht, kein Hindernis')   # MARKER_V1
+            leg(t(-1)); T = hole()[1]['stellwege']['d2']   # MARKER_V1
+            ck(not T['test']['gilt'] and not T['hindernis'] and T['test']['grund'] == 'abgelaufen', 'MARKER_V1 test.json abgelaufen -> kein Hindernis')   # MARKER_V1
+            leg(t(5, stellweg='hausakku')); ck(hole()[1]['stellwege']['d2']['test']['grund'] == 'falscher Stellweg', 'MARKER_V1 test.json falscher Stellweg')   # MARKER_V1
+            leg(t(5, fassung='X')); ck(hole()[1]['stellwege']['d2']['hindernis'] is False, 'MARKER_V1 test.json fremde Fassung -> kein Hindernis')   # MARKER_V1
+            leg(t(5, bis='2026-12-07T10:00:00')); ck(hole()[1]['stellwege']['d2']['test']['grund'] == 'bis ohne Zeitzone', 'MARKER_V1 bis ohne Zone')   # MARKER_V1
+            leg(None, '{kaputt'); T = hole()[1]['stellwege']['d2']   # MARKER_V1
+            ck(T['test']['liegt'] and T['hindernis'] and T['test']['grund'].startswith('unlesbar'), 'MARKER_V1 test.json unlesbar -> Hindernis (wie da)')   # MARKER_V1
+            os.remove(pt)   # MARKER_V1
+            os.makedirs(os.path.join(sh, 'treiber', 'hausakku', 'test.json'))   # MARKER_V1: Ordner statt Datei
+            T = hole()[1]['stellwege']['hausakku']   # MARKER_V1
+            ck(T['hindernis'] is True and T['test']['grund'].startswith('unlesbar'), 'MARKER_V1 test.json als Ordner -> unlesbar, Hindernis, kein 500')   # MARKER_V1
+            ck(hole()[1]['stellwege']['d2']['hindernis'] is False, 'MARKER_V1 d2 danach wieder frei')   # MARKER_V1
+            ck(not os.path.exists(os.path.join(hm, 'treiber')), 'MARKER_V1 liest nur das Steller-Heim, legt nichts an')   # MARKER_V1
+        finally:   # MARKER_V1
+            m.server.shutdown()   # MARKER_V1
+    finally:   # MARKER_V1
+        if alt is None:   # MARKER_V1
+            os.environ.pop(MARKER_UMGEBUNG, None)   # MARKER_V1
+        else:   # MARKER_V1
+            os.environ[MARKER_UMGEBUNG] = alt   # MARKER_V1
+
+
 def selbsttest_schreibweg(ck, tmp):
     """18 SCHREIBWEG_V1 -- drei POST-Pfade mit Schluessel (zur Laufzeit erzeugt), Not-Aus, scharf je Stellweg, Absturz-Regel, Zustand schutz"""
     import http.client
@@ -4003,7 +4173,7 @@ def selbsttest_schreibweg(ck, tmp):
     json.dump({'stellwege': {'hausakku': {}, 'sg_ready': {}, 'heizkurve': {}, 'd2': {}}}, open(os.path.join(hs, 'verteiler', 'absicht.json'), 'w'))
     zs = m.zustand()['schutz']
     ck(set(zs) == {'not_aus', 'schluessel', 'stellwege', 'nicht_im_not_aus', 'selbsttest', 'wp_angehalten'} and zs['wp_angehalten'] is None and zs['schluessel'] is True and list(zs['stellwege']) == ['hausakku', 'ladeziel', 'd2']
-       and set(zs['stellwege']['d2']) == {'scharf', 'seit', 'von', 'grund', 'kanal', 'test', 'an_moeglich', 'an_grund', 'marker', 'freigabe', 'sperre_wirkt'}
+       and set(zs['stellwege']['d2']) == {'scharf', 'seit', 'von', 'grund', 'kanal', 'test', 'an_moeglich', 'an_grund', 'marker', 'freigabe', 'sperre_wirkt', 'stellt_hier'}
        and zs['stellwege']['hausakku']['kanal'] == {'status': 'OK: x', 'stand': '2026-12-01T10:01:00+01:00', 'betrieb': 'scharf'}
        and zs['stellwege']['ladeziel']['kanal'] == {'status': None, 'stand': None, 'betrieb': None} and zs['nicht_im_not_aus'] == ['sg_ready', 'heizkurve'],
        'Zustand schutz: Form, Kanal, nicht_im_not_aus aus Katalog und Absicht (%s)' % zs.get('nicht_im_not_aus'))
@@ -4016,6 +4186,17 @@ def selbsttest_schreibweg(ck, tmp):
     zw = {n_: (z_['marker'], z_['freigabe'], z_['sperre_wirkt']) for n_, z_ in m.schutz()['stellwege'].items()}
     ck(zw == {'hausakku': (True, True, True), 'ladeziel': (False, True, False), 'd2': (False, True, False)},
        'Zustand: Hausakku mit Marker wirkt; Balkonakku mit Freigabe, ohne Marker wirkt nicht (%s)' % zw)
+    zh = {n_: z_['stellt_hier'] for n_, z_ in m.schutz()['stellwege'].items()}   # MARKER_V1
+    ck(zh == {'hausakku': True, 'ladeziel': False, 'd2': False}, 'MARKER_V1 stellt_hier: Hausakku (Marker+Freigabe) ja, Balkonakku nur Freigabe nein (%s)' % zh)   # MARKER_V1
+    sh_ = os.path.join(tmp, 'steller_heim_x')   # MARKER_V1: ein anderes Steller-Heim (App: Kettenheim) -- dort liegt nichts
+    m.steller_home = sh_   # MARKER_V1
+    zh = {n_: (z_['marker'], z_['stellt_hier']) for n_, z_ in m.schutz()['stellwege'].items()}   # MARKER_V1
+    ck(zh == {'hausakku': (False, False), 'ladeziel': (False, False), 'd2': (False, False)}, 'MARKER_V1 Steller-Heim leer: kein Marker, stellt nirgends (%s)' % zh)   # MARKER_V1
+    for p_ in ('treiber/d2/SCHARF_OK', 'ecoflow_ost_manager/SCHARF_OK'):   # MARKER_V1
+        os.makedirs(os.path.dirname(os.path.join(sh_, p_)), exist_ok=True); open(os.path.join(sh_, p_), 'w').close()   # MARKER_V1
+    zh = {n_: z_['stellt_hier'] for n_, z_ in m.schutz()['stellwege'].items()}   # MARKER_V1
+    ck(zh == {'hausakku': False, 'ladeziel': False, 'd2': True}, 'MARKER_V1 Steller-Heim mit d2-Marker und -Freigabe: d2 stellt hier (%s)' % zh)   # MARKER_V1
+    m.steller_home = hs   # MARKER_V1
     os.symlink(os.path.join(ort, 'gibt_es_nicht.json'), os.path.join(ort, NOT_AUS_DATEI))
     ck(m.schutz()['not_aus'] == {'seit': None, 'von': None, 'grund': 'Not-Aus-Datei unlesbar'}, 'Not-Aus-Datei toter Symlink: aktiv, unlesbar')
     os.remove(os.path.join(ort, NOT_AUS_DATEI))

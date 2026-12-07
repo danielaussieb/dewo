@@ -1,5 +1,11 @@
 # -*- coding: ascii -*-
-"""Gesicht der Energiesteuerung (GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+"""Gesicht der Energiesteuerung (GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+
+V12 STELLER_AUSSEN_V1 (e4412c, RESTPLAN P3 A2: der Stellweg kann in der App statt auf dem Rechner gestellt werden): der AussenWaechter eines Eintrags
+stellt einen Stellweg nach AUSSEN_N_MIN Motor-Schweigen nur, wenn der LETZTE gute Zustand SEINES Motors (k.data; bleibt bei UpdateFailed stehen)
+schutz.stellwege[n].stellt_hier == True sagte (MOTOR_V10: Treiber-Marker und Freigabe des Managers liegen bei ihm) -- sonst stellt ein anderer
+Motor (oder keiner), und die Integration waere ein zweiter Schreiber. Motor vor MOTOR_V10 (das Feld gibt es dort nicht): wie V11. Kein guter Zustand
+seit dem HA-Start (k.data None): nichts gestellt, der Text sagt es. Je Eintrag ein Motor (single_config_entry): der Eintrag beobachtet nur seinen.
 
 V11 WP_ANHALTEN_V1 (e3412c; Nutzer 03.12. ~10:35 "so wie vorgeschlagen": "Waermepumpe anhalten" fuer alle, "wieder nach Plan" nur Admin): KEIN neues
 Kommando und KEIN neuer Pfad -- die zwei bestehenden Kommandos energiesteuerung/not_aus (jeder) und not_aus_aufheben (require_admin) nehmen ein Feld
@@ -90,7 +96,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V11'   # V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V12'   # V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 LOGGER = logging.getLogger(__package__)
 
@@ -202,12 +208,14 @@ class MotorKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.fehler = fehler
         self._session = async_get_clientsession(hass)
         self.aussen: Any = None   # SCHUTZ_AUSSEN_V1
+        self.juengst: dict[str, Any] | None = None   # STELLER_AUSSEN_V1 (Nachbesserung ZP): die juengste lesbare Antwort, auch eine wegen des Herzschlags verworfene
         self.stellwege: list[str] = []   # SCHUTZ_V1: Stellwege mit Test aus dem Katalog der Integration (die Entities entstehen auch bei stillem Motor)
 
     async def _async_update_data(self) -> dict[str, Any]:
         if self.fehler or not self.adresse:
             raise UpdateFailed(self.fehler or 'motor.json ohne adresse')
         d = await motor_holen(self._session, self.adresse, PFAD_ZUSTAND)
+        self.juengst = d   # STELLER_AUSSEN_V1: vor der Herzschlag-Pruefung -- eine verworfene Antwort sagt trotzdem, wer stellt
         a = d.get('herzschlag_alter_s')
         if isinstance(a, bool) or not isinstance(a, (int, float)) or not 0 <= a <= HERZ_GRENZE_S:   # NaN und negativ gelten als tot (Zweitpruefer 5)
             raise UpdateFailed('Motor-Heartbeat zu alt oder fehlt: %r (Grenze %d s)' % (a, HERZ_GRENZE_S))
@@ -639,6 +647,29 @@ AUSSEN_WORT = {'d2': {'halten': 'Prioritize power storage'}}   # Katalog-Wort ->
 AUSSEN_WORT_TEXT = {'halten': 'speichern'}
 AUSSEN_DIENSTE = (('select', 'select_option'), ('number', 'set_value'))   # die EINZIGEN Dienste, die die Integration ruft (REGELN_SPERREN E, Ausnahme)
 ANZEIGE_ROLLEN = ('energiesteuerung', 'anzeige.json')
+STELLER_AB_V = 10   # STELLER_AUSSEN_V1: ab MOTOR_V10 traegt zustand.schutz.stellwege[n] das Feld stellt_hier (VERTRAG e4412a)
+STELLER_UNBEKANNT = 'Stand des Motors seit dem Start von Home Assistant unbekannt'   # STELLER_AUSSEN_V1
+STELLER_FREMD = 'stellt ein anderer Motor'   # STELLER_AUSSEN_V1 (Nachbesserung ZP: kein doppeltes 'nicht gestellt')
+STELLER_SCHUTZ = 'der Schutz des Motors war zuletzt nicht lesbar'   # STELLER_AUSSEN_V1 (Nachbesserung ZP)
+
+
+def aussen_steller(d: Any, n: str) -> tuple[bool | None, str]:
+    """STELLER_AUSSEN_V1: stellt der Motor mit dem Zustand d den Stellweg n? -> (True, '') ja; (False, Grund) nein -- nichts stellen;
+    (None, '') Motor vor MOTOR_V10 (ohne stellt_hier): wie V11. d None (kein guter Abruf seit dem HA-Start): nein. Liest nur, wirft nie.
+    Nachbesserung ZP: ein vorhandenes stellt_hier entscheidet immer (nur True stellt), gleich was die Fassung sagt; die Fassung zaehlt nur ohne das Feld."""
+    if not isinstance(d, dict):
+        return False, STELLER_UNBEKANNT
+    s = d.get('schutz')
+    sw = s.get('stellwege') if isinstance(s, dict) else None
+    e = sw.get(n) if isinstance(sw, dict) else None
+    if isinstance(e, dict) and 'stellt_hier' in e:
+        return (True, '') if e['stellt_hier'] is True else (False, STELLER_FREMD)
+    m = re.match(r'MOTOR_V(\d{1,6})(?!\d)', str(d.get('version') or ''))
+    if m is None or int(m.group(1)) < STELLER_AB_V:
+        return None, ''
+    if not isinstance(s, dict) or s.get('fehler') or not sw:
+        return False, STELLER_SCHUTZ
+    return False, STELLER_FREMD
 
 
 def aussen_ziele(anzeige_pfad: str, katalog_pfad: str = KATALOG_DATEI) -> tuple[list[dict[str, Any]], list[str]]:
@@ -809,9 +840,21 @@ class AussenWaechter:
     async def _stellen(self) -> None:
         from homeassistant.util import dt as dt_util
         ziele, ohne = await self.hass.async_add_executor_job(aussen_ziele, self.hass.config.path(*ANZEIGE_ROLLEN))
+        nicht: dict[str, str] = {}   # STELLER_AUSSEN_V1: Stellwege, die dieser Motor zuletzt nicht selbst stellte -> nie ein Dienst
+        for n in dict.fromkeys(z['stellweg'] for z in ziele if not z.get('fehler')):   # Ziele mit fehler bleiben: ihr Grund steht im Text
+            ja, grund = aussen_steller(self.k.data, n)
+            if ja is not False and self.k.juengst is not None and self.k.juengst is not self.k.data:   # False gewinnt: die juengste Aussage zaehlt mit
+                ja2, grund2 = aussen_steller(self.k.juengst, n)
+                if ja2 is False:
+                    ja, grund = ja2, grund2
+            if ja is False:
+                nicht[n] = grund
+        ziele = [z for z in ziele if z['stellweg'] not in nicht or z.get('fehler')]
         self.gestellt = await aussen_stellen(self.hass, ziele)
         teile = []
         for n in dict.fromkeys(z['stellweg'] for z in ziele):
+            if n in nicht:   # STELLER_AUSSEN_V1: sein Satz kommt unten (gestellt wurde an ihm nichts)
+                continue
             ez = [e for z, e in zip(ziele, self.gestellt) if z['stellweg'] == n]
             name = SCHUTZ_NAMEN.get(n, n)
             wort = next((z['wort'] for z in ziele if z['stellweg'] == n and z.get('wort')), 'Grundzustand')
@@ -819,6 +862,8 @@ class AussenWaechter:
             mz = [e for z, e in zip(ziele, self.gestellt) if z['stellweg'] == n and z.get('domain') == 'select' and not e['ok']]
             teile.append('%s auf %s gestellt' % (name, wort) if not schlecht else ('%s nicht gestellt: %s' % (name, (lambda i: i if i.startswith('Betriebsart') else 'Betriebsart ' + i)(str(mz[0]['ist'])[:80])) if mz
                          else '%s nicht gestellt (%s)' % (name, str(schlecht[0]['ist'])[:80])))
+        for n, grund in nicht.items():   # STELLER_AUSSEN_V1
+            teile.append('%s nicht gestellt: %s' % (SCHUTZ_NAMEN.get(n, n), grund))
         if ohne:
             teile.append('%s %s von selbst' % (_aufzaehlung([SCHUTZ_NAMEN.get(n, n) for n in ohne]), 'verfallen' if len(ohne) > 1 else 'verf\u00e4llt'))
         seit = dt_util.as_local(self.ausfall[1]).strftime('%H:%M') if self.ausfall else '?'

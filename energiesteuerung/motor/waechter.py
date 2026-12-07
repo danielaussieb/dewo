@@ -1,5 +1,12 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V2 (03.12.2026, Buendel e3512c): die Regel wp_sperre (SYSCHECK_V72 WP_ANHALTEN_V1, Schalter wp_sperre_v1) portiert --
+"""waechter.py -- WAECHTER_V3 (06.12.2026, Bauplan S8 Teil 2a, Buendel e4112a): der ganze Waechter lesend im Motor -- dazu die Gruppe B
+(sieben Regeln mit Vortakt bzw. Merker: Auto-Deckel- und BYD-Rueckfall mit EINE_URSACHE_V2/SPERRE_V1, Kanal der Treiber V68, evcc-Hut V66 mit
+HALTEN, Luefter folgt nicht V32, WP zieht Netz V48, WP Kurzlauf V37/V46), C (ISG-Entry: Zustand des Config-Entry ueber POST /api/template, die
+Kennung aus der Standort-Tabelle), die Reife (befund_merk/befund_reif/befund_neu wie SYSCHECK_V43/V61) und alle Hinweise. Der Vortakt ist der
+eigene vorige Lauf (Feld stand der Datei), nie der YAML-Sensor -- ausser letzter_start (HA-Start), den liest V3 aus dem YAML-Sensor, solange es
+ihn gibt (Teil 2b: der Motor erkennt den HA-Start selbst). Verglichen wird je Regel (Befunde), je Hinweis und die Reife (jede neu gereifte
+Meldung des YAML hat binnen 12 min eine gleiche im Motor und umgekehrt). Meldet weiter NICHTS. Rueckweg: ein --zurueck e4112a.
+V2 (03.12.2026, Buendel e3512c): die Regel wp_sperre (SYSCHECK_V72 WP_ANHALTEN_V1, Schalter wp_sperre_v1) portiert --
 eine unlesbare Sperr-Datei der Waermepumpe ist ein Befund, wenn der frische LXC-Zeuge (Attribut wp_sperre, platte.py PLATTE_V11) sie meldet;
 angehalten und heil ist still. Die Dateiform bleibt WAECHTER_V1 (DATEI_FASSUNG: der Motor, die App-Probe und der Vorlauf lesen sie;
 erster_lauf und Folgen laufen weiter), die Code-Fassung steht im neuen Feld code und in der Log-Zeile. Rueckweg: ein --zurueck e3512c.
@@ -39,7 +46,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V2'                      # Code-Fassung (Feld code der Datei, Log-Zeile)
+VERSION = 'WAECHTER_V3'                      # Code-Fassung (Feld code der Datei, Log-Zeile)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
 NAMEN_FASSUNG = 'WAECHTER_NAMEN_V1'
@@ -58,6 +65,9 @@ S = {
     'sg4_auto_off_min_s': 600, 'sg4_auto_off_max_s': 1200, 'byd_schreibfehler_max': 2, 'eco_schreibfehler_max': 2, 'puls_1min_max_min': 16,
     'puls_5min_max_min': 20, 'puls_std_max_min': 180, 'puls_tag_max_min': 1500, 'ausfall_max_min': 120, 'ha_fehler_ab': 1,
     'ha_fehler_befund_min': 60, 'wp_sperre_v1': True,
+    # WAECHTER_V3: Gruppe B und Reife (dieselben Namen wie die variables)
+    'luefter_folge_min': 15, 'kurzlauf_min': 30, 'kurzlauf_start_s': 600, 'reif_min': 15, 'halte_min': 10, 'melde_anlauf_min': 30,
+    'evcc_max_min': 15, 'treiber_plan_max_min': 20, 'eine_ursache_v2': True, 'netz_nachlauf_min': 30,
 }
 KB_MAX_MIN = 15          # Kreis-Beobachter (im YAML eine lokale Variable kb_max_min)
 PREIS_MAX_MIN = 45       # Preisregel (lokal v21max)
@@ -159,6 +169,11 @@ def js(x):
     return str(x)
 
 
+def iso(t):
+    """now().isoformat() zur Uhr t (Ortszeit mit Versatz)"""
+    return dt.datetime.fromtimestamp(t, dt.timezone.utc).astimezone().isoformat()
+
+
 def obj(eid):
     return eid.split('.')[1]
 
@@ -210,13 +225,30 @@ REF_RE = re.compile(r'^([a-z0-9_]+(?:\.[a-z0-9_]+)?)(?:\[([0-9]+)\])?$')
 
 
 class Lage:
-    def __init__(self, zustaende, jetzt, namen=None, katalog=None):
+    def __init__(self, zustaende, jetzt, namen=None, katalog=None, vorher=None, extra=None):
         self.Z = zustaende if isinstance(zustaende, dict) else {}
         self.jetzt = float(jetzt)
         self.tab = namen if isinstance(namen, dict) else {}
         self.kat = katalog
+        self.vorher = vorher if isinstance(vorher, dict) else {}   # WAECHTER_V3: Vortakt (Feld stand des vorigen Laufs; Attribute des YAML-Sensors)
+        self.extra = extra if isinstance(extra, dict) else {}       # WAECHTER_V3: was nicht in /api/states steht (isg_entry: {ne, txt})
+        self.bisher = []                                            # WAECHTER_V3: Befund-Texte dieses Takts bis zur laufenden Regel (V68)
+        self.riegel = None                                          # WAECHTER_V3 RIEGEL_YAML_V1: befunde/befund_reif fuer V69/V68/V66; None = L.vorher
         self._c = {}
         self._zc = {}
+
+    def riegel_liste(self, k):
+        """RIEGEL_YAML_V1: Vortakt der Halte-Riegel (V69 BYD/Auto-Deckel, V68 'kommt nicht an', V66 evcc) -- in der Parallelphase aus dem
+        YAML-Sensor, damit eine Minute Versatz nicht verschieden einrastet; sonst (Selbsttest, Gate, Teil 2b) der eigene Vortakt"""
+        if isinstance(self.riegel, dict):
+            x = self.riegel.get(k)
+            return list(x) if ist_liste(x) else []
+        return self.vorher_liste(k)
+
+    def vorher_liste(self, k):
+        """Vortakt-Attribut als Liste (Jinja: iterable, nicht string, nicht mapping), sonst []"""
+        x = self.vorher.get(k)
+        return list(x) if ist_liste(x) else []
 
     # -- Namen --
     def n(self, ref):
@@ -328,10 +360,14 @@ class Lage:
         if 'u70' not in self._c:
             p, pm = self.platte()
             s = p.attributes.get('sperre') if p is not None else None
-            r = {'ok': False, 'na': 0, 'absturz': [], 's': s, 'pm': pm, 'p': p}
+            r = {'ok': False, 'na': 0, 'absturz': [], 's': s, 'pm': pm, 'p': p, 'ha': False, 'gesperrt': []}
             if S['sperre_v1'] and isinstance(s, dict) and pm <= S['lxc_max_min']:
                 r['ok'] = True
                 r['na'] = ts(s.get('not_aus_seit'), 0) if isinstance(s.get('not_aus_seit'), str) else 0
+                a = s.get('aus')
+                r['gesperrt'] = list(a) if isinstance(a, dict) else []          # WAECHTER_V3 (Gruppe B): (u70a | list) if mapping
+                nl = s.get('nachlauf')
+                r['ha'] = r['na'] > 0 or 'hausakku' in r['gesperrt'] or ('hausakku' in nl if ist_liste(nl) else False)
                 b = s.get('absturz')
                 r['absturz'] = [x for x in b if isinstance(x, str)] if ist_liste(b) else []
             self._c['u70'] = r
@@ -347,6 +383,38 @@ def regel(schluessel, *muster):
         REGELN.append((schluessel, f, muster))
         return f
     return deko
+
+
+@regel('isg_entry', r'^WP-Anbindung: ISG-Entry ')
+def r_isg_entry(L):   # WP-LESESEITE (MASTER 55), Gruppe C seit WAECHTER_V3: config_entry_attr(<Kennung>, 'state') rechnet HA (POST /api/template)
+    L.n('isg_entry')   # Kennung des Config-Entry aus der Standort-Tabelle; fehlt sie: nicht pruefbar
+    e = L.extra.get('isg_entry')
+    if not (isinstance(e, dict) and isinstance(e.get('ne'), bool) and isinstance(e.get('txt'), str)):
+        raise NichtDa('Zustand des Config-Entry nicht gelesen')
+    return [e['txt']] if e['ne'] else []
+
+
+def ce_vorlage(kennung):
+    """WAECHTER_V3: die Vorlage, mit der HA den Zweig der ISG-Anbindung genau wie das YAML rechnet (Kennung aus der Tabelle, nie im Code)"""
+    k = json.dumps(str(kennung))
+    return ("{% set x = config_entry_attr(" + k + ", 'state') %}{{ {'ne': (x != 'loaded'), "
+            "'txt': ('WP-Anbindung: ISG-Entry ' ~ (x if x is not none else 'FEHLT'))} | to_json }}")
+
+
+def ce_aus_text(s):
+    """Antwort von POST /api/template -> {ne, txt}; sonst None"""
+    try:
+        d = json.loads(s)
+    except (TypeError, ValueError):
+        return None
+    if isinstance(d, dict) and isinstance(d.get('ne'), bool) and isinstance(d.get('txt'), str):
+        return {'ne': d['ne'], 'txt': d['txt'][:220]}
+    return None
+
+
+def ce_lage(zustand):
+    """Selbsttest/Gate: der Zustand des Entry (Text oder None) -> {ne, txt} wie die Vorlage (StrEnum: Vergleich und Text wie der Wert)"""
+    return {'ne': zustand != 'loaded', 'txt': 'WP-Anbindung: ISG-Entry ' + ('FEHLT' if zustand is None else js(zustand))}
 
 
 @regel('sg_ready', r'^WP-Leseseite tot: ')
@@ -890,6 +958,32 @@ def r_auto_deckel(L):   # SYSCHECK_V26 (ohne den Rueckfall-Zweig: Gruppe B)
     return []
 
 
+def _u69(L):
+    """SYSCHECK_V69 EINE_URSACHE_V2: (Minuten seit dem Lauf des Verteilers oder 9999, BYD-Rueckfall im Vortakt, Auto-Deckel-Rueckfall im Vortakt)"""
+    if 'u69' not in L._c:
+        v = L.z(L.n('aus.verteiler'))
+        vb = [js(a) for a in L.riegel_liste('befunde')]
+        L._c['u69'] = (L.min_seit(v.last_updated) if v is not None else 9999, any(a.startswith('BYD-Manager im R') for a in vb),
+                       any(a.startswith('Auto-Deckel scharf, aber im R') for a in vb))
+    return L._c['u69']
+
+
+@regel('auto_deckel_rueckfall', r'^Auto-Deckel scharf, aber im R')
+def r_auto_deckel_rueckfall(L):   # SYSCHECK_V26 Rueckfall-Zweig + V69 EINE_URSACHE_V2 + V70 SPERRE_V1 (Gruppe B seit WAECHTER_V3)
+    m = L.z(L.n('aus.byd_manager_modus'))
+    if m is None or m.state in TOT or m.attributes.get('auto_deckel_betrieb') != 'scharf-rueckfall':
+        return []
+    a = L.z(L.n_opt('anlauf'))
+    if not ((a is None or (L.jetzt - ts(a.last_changed, 0)) / 60 > 20) and not L.u55kein()):
+        return []
+    if L.u70()['ha']:
+        return []
+    vm, _, ad = _u69(L)
+    if not (not S['eine_ursache_v2'] or vm <= S['treiber_plan_max_min'] or ad):
+        return []
+    return ['Auto-Deckel scharf, aber im Rueckfall (' + js(m.attributes.get('auto_deckel_grund')) + ') -- beim Laden sperrt F1']
+
+
 @regel('auto_freigabe', r'^Freigabe fuers Auto: ')
 def r_auto_freigabe(L):   # SYSCHECK_V26/V41
     a = L.a(L.n('aus.verteiler'), 'auto_frei')
@@ -940,6 +1034,43 @@ def r_ohmpilot(L):   # SYSCHECK_V28
     return []
 
 
+def v32_soll(L):
+    """SYSCHECK_V33: Spiegel von luefter_automat.yaml (LUEFTER_AUTOMAT_V4, soll) -- 'an' oder 'aus'"""
+    if 'v32' not in L._c:
+        p, t = L.z(L.n('luefter_politik')), L.z(L.n('luefter_tor'))
+        k, k3 = L.z(L.n('luefter_kreisfolge')), L.z(L.n('luefter_ueberschuss'))
+        u = p.attributes.get('urteil') if p is not None else None
+        sp = t.attributes.get('sperre') if t is not None else None
+        uk = k.attributes.get('urteil') if k is not None else None
+        u3 = k3.attributes.get('urteil') if k3 is not None else None
+        alter = [9999 if o is None else (L.jetzt - ts(o.last_updated, 0)) / 60 for o in (p, t, k, k3)]
+        g1 = isinstance(u, str) and u.split('|')[0].strip() == 'an'
+        g2 = isinstance(uk, str) and uk.split('|')[0].strip() == 'an' and alter[2] <= S['luefter_max_min']
+        g3 = isinstance(u3, str) and u3.split('|')[0].strip() == 'an' and alter[3] <= S['luefter_max_min']
+        L._c['v32'] = 'an' if (L.s(L.n('luefter_automatik')) == 'on' and (g1 or g2 or g3) and sp is not None and js(sp).lower() == 'false'
+                               and alter[0] <= S['luefter_max_min'] and alter[1] <= S['luefter_max_min']) else 'aus'
+    return L._c['v32']
+
+
+def luefter_soll_seit(L):
+    """Merker des Waechters (Attribut luefter_soll_seit): seit wann v32_soll an ist, sonst '-' -- gerechnet NACH den Befunden (wie das Attribut)"""
+    alt = L.vorher.get('luefter_soll_seit')
+    return ((alt if ts(alt, 0) > 0 else iso(L.jetzt)) if v32_soll(L) == 'an' else '-')
+
+
+@regel('luefter_folge', r'^Luefter folgt der Politik nicht')
+def r_luefter_folge(L):   # SYSCHECK_V32 (1), Gruppe B seit WAECHTER_V3 (Merker luefter_soll_seit aus dem Vortakt)
+    x = L.z(L.n('luefter_aktor'))
+    xs = x.state if x is not None else 'fehlt'
+    xm = L.min_seit(x.last_changed) if x is not None else 0
+    st = ts(L.vorher.get('luefter_soll_seit'), 0)
+    if v32_soll(L) == 'an' and st > 0 and xs == 'off':
+        m = ii((L.jetzt - st) / 60)
+        if m > S['luefter_folge_min'] and xm > S['luefter_folge_min']:
+            return ['Luefter folgt der Politik nicht: Soll an seit ' + js(m) + ' min, Aktor aus seit ' + js(xm) + ' min -- der Automat schaltet nicht (Falle 33)']
+    return []
+
+
 @regel('platte', r'^Platte knapp: ')
 def r_platte(L):   # SYSCHECK_V32 (2)
     out = []
@@ -972,6 +1103,30 @@ def r_wp_haengt(L):   # SYSCHECK_V36
     if m > S['haenger_min']:
         return ['WP-Sitzung haengt: SG4 an seit ' + tsc(t1, '%H:%M') + ', Verdichter aus seit ' + tsc(t2, '%H:%M') + ' -- ' + js(m) + ' min unveraendert (Grenze ' + js(S['haenger_min']) + '); der Stopp greift nicht -- SG4 von Hand aus, Lauf-Protokoll lesen']
     return []
+
+
+@regel('wp_kurzlauf', r'^WP Kurzlauf')
+def r_wp_kurzlauf(L):   # SYSCHECK_V37 + V46 SITZUNG_KURZ_V1, Gruppe B seit WAECHTER_V3 (letzter_start = HA-Start)
+    v37 = L.z(L.n('wp_letzter_verdichterlauf'))
+    v37d = fl(v37.state, 9999) if (v37 is not None and v37.state not in TOT) else 9999
+    v37a = ts(v37.attributes.get('start'), 0) if v37 is not None else 0
+    v37e = ts(v37.attributes.get('ende'), 0) if v37 is not None else 0
+    v37h = ts(L.vorher.get('letzter_start'), 0)
+    v46 = L.z(L.n('wp_letzte_sitzung'))
+    v46d = fl(v46.state, 9999) if (v46 is not None and v46.state not in TOT) else 9999
+    v46a = ts(v46.attributes.get('start'), 0) if v46 is not None else 0
+    v46e = ts(v46.attributes.get('ende'), 0) if v46 is not None else 0
+    k = v46d < S['kurzlauf_min'] and v46a > v37h + S['kurzlauf_start_s']
+    o = v37 is not None and v37.attributes.get('sg4_an') == False and v37a > v46e + 60   # noqa: E712 (wie Jinja: == false)
+    ko = o and v37d < S['kurzlauf_min'] and v37a > v37h + S['kurzlauf_start_s']
+    out = []
+    if k and (L.jetzt - v46e) / 60 <= S['takt_frisch_min']:
+        out.append('WP Kurzlauf: Sitzung ' + js(rnd(v46d, 1)) + ' min (' + tsc(v46a, '%H:%M') + '-' + tsc(v46e, '%H:%M') + ', Grenze ' + js(S['kurzlauf_min'])
+                   + ' min) -- Startlage im Lauf-Protokoll lesen')
+    if ko and (L.jetzt - v37e) / 60 <= S['takt_frisch_min']:
+        out.append('WP Kurzlauf ohne SG4: Verdichter ' + js(rnd(v37d, 1)) + ' min (' + tsc(v37a, '%H:%M') + '-' + tsc(v37e, '%H:%M') + ', Grenze '
+                   + js(S['kurzlauf_min']) + ' min) -- die WPM lief von sich aus')
+    return out
 
 
 @regel('sole', r'^Sole-Fuehler ')
@@ -1007,6 +1162,33 @@ def r_netz_waechter(L):   # SYSCHECK_V43 (der Teil ohne Merker; 'WP zieht Netz' 
     if n is None or n.state not in ('on', 'off'):
         return ['WP-Netzbezug-Waechter fehlt oder unlesbar (' + e + ': ' + (n.state if n is not None else 'fehlt') + ') -- Netzstrom der WP bliebe still']
     return []
+
+
+def netz_ok_zuletzt(L):
+    """SYSCHECK_V48 NETZ_WP_V1 + V49: wann zuletzt BEIDE Schluessel standen (Holz aus bis bzw. Urlaub bis aktiv UND frischer Plan mit
+    wp_freigabe_netz 'ja' fuer dieses oder das naechste Viertel) -- jetzt, sonst der Merker des Vortakts, sonst ''"""
+    if 'v48' not in L._c:
+        j = L.jetzt
+        hab = fl(L.a(L.n('regler.holz_aus_bis'), 'timestamp'), 0)
+        v = L.z(L.n('aus.verteiler'))
+        vf = v is not None and (j - ts(v.attributes.get('stand'), 0)) / 60 <= 30 and js(v.attributes.get('status')).startswith('OK')
+        uab = fl(L.a(L.n('regler.urlaub_bis'), 'timestamp'), 0)
+        uba = fl(L.a(L.n('regler.urlaub_ab'), 'timestamp'), 9999999999)
+        ok = (((hab > j and hab <= j + 31 * 86400) or (uab > j and uab <= j + 31 * 86400 and uba < uab and j >= uba - fl(L.s(L.n('regler.urlaub_auslauf_h')), 6) * 3600))
+              and vf and (v.attributes.get('wp_freigabe_netz') == 'ja' or v.attributes.get('wp_freigabe_netz_naechste') == 'ja'))
+        alt = L.vorher.get('netz_ok_zuletzt')
+        L._c['v48'] = iso(j) if ok else (alt if (isinstance(alt, str) and ts(alt, 0) > 0) else '')
+    return L._c['v48']
+
+
+@regel('wp_zieht_netz', r'^WP zieht Netz: ')
+def r_wp_zieht_netz(L):   # SYSCHECK_V43 + V48 NETZ_WP_V1, Gruppe B seit WAECHTER_V3 (Merker netz_ok_zuletzt)
+    frei = (L.jetzt - ts(netz_ok_zuletzt(L), 0)) / 60 <= S['netz_nachlauf_min']
+    n = L.z(L.n('wp_netzbezug_dauer'))
+    if n is None or n.state != 'on' or frei:
+        return []   # fehlt/unlesbar meldet netz_waechter (Gruppe A)
+    return ['WP zieht Netz: ' + L.s(L.n('wp_netzbezug_leistung')) + ' W, ueber 300 W seit ' + tsc(ts(n.last_changed, 0) - 600, '%H:%M')
+            + ' -- harte Regel verletzt, der Stopp greift nicht']
 
 
 @regel('holz_aus', r'^Holz aus: ')
@@ -1125,6 +1307,22 @@ def r_kein_plan(L):   # SYSCHECK_V43 Verteiler + V55 EINE_URSACHE_V1
         if alt:
             return ['Kein Plan: ' + wtxt + ', dazu meldet der Verteiler ' + vs[:120] + folge]
         return ['Kein Plan: ' + vs[:120] + folge]
+    return []
+
+
+@regel('byd_rueckfall', r'^BYD-Manager im R')
+def r_byd_rueckfall(L):   # SYSCHECK_V43 + V69 EINE_URSACHE_V2 + V70 SPERRE_V1, Gruppe B seit WAECHTER_V3; setzt u69still fuer V68
+    L._c['u69still'] = False
+    m = L.z(L.n('aus.byd_manager_modus'))
+    if not (m is not None and m.state not in TOT and js(m.attributes.get('verteiler_betrieb')).startswith('scharf-rueckfall')
+            and L.anlauf_min() > S['anlauf_min'] and not L.u55kein()):
+        return []
+    if L.u70()['ha']:
+        return []
+    vm, byd, _ = _u69(L)
+    if not S['eine_ursache_v2'] or vm <= S['treiber_plan_max_min'] or byd:
+        return ['BYD-Manager im Rueckfall: ' + js(m.attributes.get('verteiler_grund'))[:100] + ' -- Drossel und Entlade-Grenze ohne Plan']
+    L._c['u69still'] = True
     return []
 
 
@@ -1290,6 +1488,81 @@ def r_rollen(L):   # SYSCHECK_V62 ROLLEN_V1
     return ['Rollen: ' + js(p.attributes.get('rollen_status'))[:100] + ' -- welche, steht nicht im Zeugen (platte.py)']
 
 
+NACH_V68 = ('evcc_hut', 'ausfall', 'ecoflow_schreibt', 'ha_fehler', 'lastprofil', 'motor_schweigt')   # im YAML hinter V68: nicht in ns.b, wenn V68 rechnet
+
+
+@regel('treiber_kanal', r'^Vorgabe aus dem Plan: ', r'^Die Vorgabe aus dem Plan kommt nicht an', r'^.*: ob die Vorgabe aus dem Plan befolgt wird',
+       r'^.* folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: ', r'^.* stellt nach Sicherheitsregeln: ')
+def r_treiber_kanal(L):   # SYSCHECK_V68 TREIBER_KANAL_V1 + V69 + V70, Gruppe B seit WAECHTER_V3 (Vortakt, Folge-Unterdrueckung)
+    p, pm = L.platte()
+    st = js(p.attributes.get('treiber_status')) if p is not None else ''
+    tl = p.attributes.get('treiber_befunde') if p is not None else None
+    if not (pm <= S['lxc_max_min'] and L.anlauf_min() > S['anlauf_min'] and st.startswith('BEFUND')):
+        return []
+    if not (ist_liste(tl) and len(tl) > 0):
+        return ['Vorgabe aus dem Plan: ' + st[:100] + ' -- welches Geraet ihr nicht folgt, steht nicht im Zeugen (platte.py)']
+    v = L.z(L.n('aus.verteiler'))
+    vm = L.min_seit(v.last_updated) if v is not None else 9999
+    vt = ts(v.last_updated, 0) if v is not None else 0
+    zt = ts(p.attributes.get('publiziert_um'), 0)
+    da = any(js(a).startswith('Die Vorgabe aus dem Plan kommt nicht an') for a in L.riegel_liste('befunde'))
+    u70 = L.u70()
+    out = []
+    for x in tl:
+        if not (isinstance(x, dict) and isinstance(x.get('text'), str) and len(x.get('text')) > 0):
+            out.append('Vorgabe aus dem Plan: ein Eintrag des Zeugen ist nicht lesbar -- ob die Geraete ihr folgen, ist unklar (platte.py PLATTE_V8)')
+            continue
+        still = x.get('art') == 'plan' and (L.u55kein() or vm > S['treiber_plan_max_min'] or (vt > zt and not da))
+        fo = x.get('folge')
+        if ist_liste(fo):
+            for n in fo:
+                if isinstance(n, str) and len(n) > 3 and any(js(b).startswith(n + ' ') or js(b).startswith(n + ':') for b in L.bisher + out):
+                    still = True
+            if L._c.get('u69still') and 'BYD-Manager im Rueckfall' in fo:
+                still = True
+        if u70['ok'] and x.get('art') in ('rueckfall', 'plan', 'ohne_ziel') and (u70['na'] > 0 or len([w for w in js(x.get('stellweg')).split('+') if w not in u70['gesperrt']]) == 0):
+            still = True
+        if not still:
+            out.append(js(x.get('text'))[:220])
+    return out
+
+
+EVCC_AUTOMATIK = {'battery': 'den Hausakku automatisch', 'full': 'den Hausakku und die Wallbox automatisch'}
+EVCC_MODUS = {'normal': 'auf frei', 'hold': 'auf halten', 'charge': 'auf laden', 'holdcharge': 'auf halten und laden', 'discharge': 'auf entladen'}
+
+
+@regel('evcc_hut', r'^evcc kann den Hausakku mitsteuern')
+def r_evcc_hut(L):   # SYSCHECK_V66 EIN_HUT_V1, Gruppe B seit WAECHTER_V3 (HALTEN aus befund_reif des Vortakts)
+    p, pm = L.platte()
+    h = p.attributes.get('evcc_hut') if p is not None else None
+    if not (pm <= S['lxc_max_min'] and isinstance(h, dict) and not js(h.get('status')).startswith('AUS')):
+        return []
+    if js(h.get('status')) == 'OK' and (L.jetzt - ts(h.get('stand'), 0)) / 60 <= S['evcc_max_min']:
+        if not h.get('steuerbar') == True:   # noqa: E712 (wie Jinja: == true)
+            return []
+        g = []
+        a, o = h.get('automatik'), h.get('optimizer')
+        if a is not None and js(a).lower() not in ('off', 'false', '0', '', 'none'):
+            g.append(('der evcc-Optimierer steuert ' + EVCC_AUTOMATIK.get(js(a).lower(), 'automatisch (Stufe unbekannt)')) if o == True   # noqa: E712
+                     else 'die Automatik des evcc-Optimierers ist eingestellt, der Optimierer selbst ist aus')
+        elif a is None and o == True:   # noqa: E712
+            g.append('der evcc-Optimierer ist an (ob er automatisch steuert, sagt evcc nicht)')
+        if h.get('netzlade_grenze') is not None:
+            g.append('evcc laedt den Hausakku aus dem Netz, sobald der Strom billig genug ist')
+        if h.get('entladesperre') == True:   # noqa: E712
+            g.append('evcc sperrt das Entladen des Hausakkus beim schnellen oder geplanten Laden des Autos')
+        me = h.get('modus_extern')
+        if me is not None and js(me).lower() not in ('', 'unknown', 'none'):
+            g.append('ein anderes Programm stellt den Hausakku ueber evcc ' + EVCC_MODUS.get(js(me).lower(), '(Modus unbekannt)'))
+        if h.get('netz_entladen') == True or h.get('netz_entlade_grenze') is not None:   # noqa: E712
+            g.append('evcc darf den Hausakku ins Netz entladen')
+        return ['evcc kann den Hausakku mitsteuern, dann steuern zwei am selben Akku -- ' + ', '.join(g) + ' -- in evcc abschalten oder bewusst so lassen'] if g else []
+    r = L.riegel.get('befund_reif') if isinstance(L.riegel, dict) else L.vorher.get('befund_reif')
+    if not isinstance(r, (list, tuple, dict)):
+        return []
+    return [js(a) for a in L.riegel_liste('befunde') if js(a).startswith('evcc kann den Hausakku mitsteuern') and js(a)[:40] in r]
+
+
 @regel('ausfall', r'^Ausfall: ')
 def r_ausfall(L):   # SYSCHECK_V45 (2), V63
     oh, oz = L.u63()
@@ -1370,18 +1643,578 @@ def r_motor_schweigt(L):   # SYSCHECK_V71 SCHUTZ_AUSSEN_V1 -- der Text; der Filt
 
 V71_FILTER = re.compile(r'^(Kein Plan: |LXC |Waermeplan still|Waermeplan ohne Zeitstempel|Deckel-Zeuge seit |Die Vorgabe aus dem Plan kommt nicht an|Vorgabe aus dem Plan: )|.*: ob die Vorgabe aus dem Plan befolgt wird')
 
-# ---- nicht portiert (Gruppe B: braucht einen Merker im Motor; C: bleibt bei HA) -- ihre YAML-Texte werden nur zugeordnet und gezaehlt ----
-NICHT_PORTIERT = [
-    ('auto_deckel_rueckfall', 'B', 'Vortakt-Befunde (V69 HALTEN) und Not-Aus-Nachlauf', (r'^Auto-Deckel scharf, aber im R',)),
-    ('byd_rueckfall', 'B', 'Vortakt-Befunde (V69 HALTEN)', (r'^BYD-Manager im R',)),
-    ('treiber_kanal', 'B', 'Vortakt-Befunde (V68 HALTEN) und Folge-Unterdrueckung', (r'^Vorgabe aus dem Plan: ', r'^Die Vorgabe aus dem Plan kommt nicht an', r'^.*: ob die Vorgabe aus dem Plan befolgt wird',
-                                                                                   r'^.* folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: ', r'^.* stellt nach Sicherheitsregeln: ')),
-    ('evcc_hut', 'B', 'HALTEN aus befund_reif (V66)', (r'^evcc kann den Hausakku mitsteuern',)),
-    ('luefter_folge', 'B', 'Merker luefter_soll_seit (V32)', (r'^Luefter folgt der Politik nicht',)),
-    ('wp_zieht_netz', 'B', 'Merker netz_ok_zuletzt (V48)', (r'^WP zieht Netz: ',)),
-    ('wp_kurzlauf', 'B', 'Merker letzter_start = HA-Start (V37/V46)', (r'^WP Kurzlauf',)),
-    ('isg_entry', 'C', 'Zustand des Config-Entry steht nicht in /api/states', (r'^WP-Anbindung: ISG-Entry ',)),
-]
+# ---- nicht portiert: seit WAECHTER_V3 nichts mehr (B und C sind Regeln oben). Die Liste bleibt fuer zuordnen() und fuer Lesende der Datei. ----
+NICHT_PORTIERT = []
+
+# ---- Hinweise (WAECHTER_V3): wie die Regeln, eigene Liste in YAML-Reihenfolge; im Anlauf schweigen alle (SYSCHECK_V39) ----
+HINWEISE = []
+
+
+def hinweis(schluessel, *muster):
+    def deko(f):
+        HINWEISE.append((schluessel, f, muster))
+        return f
+    return deko
+
+# ---- HINWEISE TEIL ----
+
+
+# ---- HINWEISE (Teil, WAECHTER_V3 S8 Teil 2a): die Variable hinweise des YAML (SYSTEMCHECK_V72, Zeilen 'ns.h') Regel fuer Regel ----
+# Schnittstelle (steht in waechter.py): HINWEISE = [], hinweis(schluessel, *muster) wie regel(); rechne_hinweise(L) macht Fehlerfang und
+# die Anlauf-Sperre (SYSCHECK_V39: v39am > anlauf_min, sonst keine Hinweise). Reihenfolge der Dekoratoren = Folge im YAML.
+# Vortakt: nur h_kurzlauf braucht ihn -- L.vorher.get('letzter_start') (Attribut letzter_start des Systemcheck-Sensors). Befunde des Takts: keiner.
+# Neue Namen der Standort-Tabelle: netz_saldo, heizkreis_zeuge, urlaub_hand (Werte in namen_neu.json, nie im Code), neuer Text-Baustein
+# eta_schieber_klammer; dazu die Schluessel der Gruppe B wp_letzter_verdichterlauf, wp_letzte_sitzung. Muster: Platzhalter wie REGELN, dazu
+# <H:REF> = der ganze Text des Attributs hinweis von REF (der Kern schreibt ihn frei) -- aufgeloest von muster_h_aufloesen().
+# Was in BASIS fehlt, damit die gesunde Lage still ist: BASIS_H, eingemischt mit basis_mit_h(BASIS) (DEL nimmt ein Attribut weg).
+
+S_NEU = {'wetter_hinweis_h': 12, 'voraus_max_min': 60, 'modell_max_std': 26, 'kurzlauf_min': 30, 'kurzlauf_start_s': 600, 'evcc_max_min': 15,
+         'evcc_karenz_min': 45, 'zeuge_unknown_min': 35}
+
+
+def _vorher(L, k):
+    v = getattr(L, 'vorher', None)
+    return v.get(k) if isinstance(v, dict) else None
+
+
+def _ist_liste_jinja(x):
+    """Jinja: x is iterable and x is not string (Mapping zaehlt als iterierbar)"""
+    return isinstance(x, (list, tuple, dict))
+
+
+def _heute_um(L, hhmm):
+    h = dt.datetime.fromtimestamp(L.jetzt).astimezone()
+    return h.replace(hour=int(hhmm[:2]), minute=int(hhmm[3:5]), second=0, microsecond=0).timestamp()
+
+
+@hinweis('h_ww_fuehler', r'^Warmwasser-Fuehler \(Ohmpilot\) laenger als 60 min unlesbar')
+def h_ww_fuehler(L):   # SYSCHECK_V58 EINGANG_LETZT_V1
+    e = L.a(L.n('aus.verteiler'), 'eingang_ersatz')
+    if not L.u55kein() and isinstance(e, str) and 'WW-Fuehler unlesbar' in e:
+        return ['Warmwasser-Fuehler (Ohmpilot) laenger als 60 min unlesbar -- der Plan nimmt das Warmwasser als voll an (Heizstab nur fuer den Abfluss)']
+    return []
+
+
+@hinweis('h_wetter', r'^Wetterdienst seit ')
+def h_wetter(L):   # SYSCHECK_V55 WETTER_SPEICHER_V1
+    e = L.n('aus.waermeplan_48h')
+    s = L.a(e, 'wetter_stand')
+    if L.a(e, 'wetter_quelle') == 'Speicher' and s is not None and ts(s, 0) > 0 and (L.jetzt - ts(s, 0)) / 3600 >= S['wetter_hinweis_h']:
+        r = ts(L.a(e, 'wetter_reicht_bis'), 0)
+        return ['Wetterdienst seit ' + tsc(ts(s, 0), '%d.%m. %H:%M') + ' nicht erreichbar -- der Waermeplan rechnet mit der gespeicherten Vorhersage'
+                + ((', Vorrat bis ' + tsc(r, '%d.%m. %H:%M')) if r > 0 else '')]
+    return []
+
+
+@hinweis('h_wp_manager_aktiv', r'^<o:wp_manager_aktiv> ist ')
+def h_wp_manager_aktiv(L):
+    e = L.n('wp_manager_aktiv')
+    w = L.s(e)
+    return [obj(e) + ' ist ' + w + ' (Handpolitik)'] if w != 'on' else []
+
+
+@hinweis('h_prognose_quelle', r'^Prognose-Quelle (heute|morgen): ')
+def h_prognose_quelle(L):
+    out = []
+    for p, ref in (('heute', 'pv.prognose_rest_kwh'), ('morgen', 'pv.prognose_morgen_kwh')):
+        q = L.a(L.n(ref), 'quelle')
+        if q != 'open-meteo':
+            out.append('Prognose-Quelle ' + p + ': ' + js(q))
+    return out
+
+
+@hinweis('h_wp_aufnahme', r'^<o:wp.aufnahme_w> geschaetzt: ')
+def h_wp_aufnahme(L):
+    e = L.n('wp.aufnahme_w')
+    q = L.a(e, 'quelle')
+    if q is not None and js(q).strip() == 'geschaetzt':
+        return [obj(e) + ' geschaetzt: 3EM liefert nicht, Grundlast rechnet 1800 W']
+    return []
+
+
+@hinweis('h_aussen_quellen', r'^nur \S+ von 2 Aussenfuehlern ETA/ISG \(seit ')
+def h_aussen_quellen(L):
+    o = L.z(L.n('aussen_quellen'))
+    if o is not None and o.state not in TOT and 1 <= ii(o.state, -1) < 2:
+        return ['nur ' + o.state + ' von 2 Aussenfuehlern ETA/ISG (seit ' + js(L.min_seit(o.last_changed)) + ' min)']
+    return []
+
+
+@hinweis('h_tagesbedarf', r'^Tagesbedarf-Schatten: noch kein Lauf')
+def h_tagesbedarf(L):
+    o = L.z(L.n('tagesbedarf_dyn'))
+    if o is not None and o.attributes.get('stand') is None:
+        return ['Tagesbedarf-Schatten: noch kein Lauf (erster Trigger 00:00:30) -- kommt dieser Hinweis nach dem 03.09. wieder, sind die Attribute verloren']
+    return []
+
+
+@hinweis('h_text_leck', r'^Anzeige: Fachwort im Verteiler-Text ')
+def h_text_leck(L):
+    t = L.a(L.n('aus.verteiler'), 'text_leck')
+    return ['Anzeige: Fachwort im Verteiler-Text (' + t + ')'] if (isinstance(t, str) and len(t) > 0) else []
+
+
+@hinweis('h_3em', r'^3EM unlesbar: ')
+def h_3em(L):
+    e = L.n('wp.leistung_gemessen_w')
+    w = L.s(e)
+    if w in TOT:
+        return ['3EM unlesbar: ' + obj(e) + ' = ' + w + ' (Shelly-Ausfall, Div. 146; die Dauer steht ab jetzt im Verlauf dieses Hinweises)']
+    return []
+
+
+@hinweis('h_kosten_zeuge', r'^Kosten-Zeuge: ')
+def h_kosten_zeuge(L):   # SYSCHECK_V15
+    k = L.a(L.n('netz_saldo'), 'status')
+    if k is None:
+        return ['Kosten-Zeuge: kein status -- Sensor tot oder Paket weg']
+    if k != 'OK':
+        return ['Kosten-Zeuge: ' + js(k)]
+    return []
+
+
+@hinweis('h_deckel_pausen', r'^deckel_politik heute \S+x pausiert')
+def h_deckel_pausen(L):   # SYSCHECK_V15 (123)
+    n = ii(L.s(L.n('aus.deckel_pausen_heute')), 0)
+    return ['deckel_politik heute ' + js(n) + 'x pausiert (Handverstellung oder Adoption -- seit 04.09. ist 0 der SOLL-Wert)'] if n > 0 else []
+
+
+@hinweis('h_kaelte_voraus', r'^Kaelte-Voraus')
+def h_kaelte_voraus(L):   # SYSCHECK_V25
+    kv = L.z(L.n('aus.kaelte_voraus'))
+    if kv is None:
+        return ['Kaelte-Voraus: Entity fehlt -- der Messkanal fuer Div. 207 sammelt nicht']
+    out = []
+    m = L.min_seit(kv.last_updated)
+    if m > S['voraus_max_min']:
+        out.append('Kaelte-Voraus still seit ' + js(m) + ' min (Grenze ' + js(S['voraus_max_min']) + ') -- Cron */20 laeuft nicht')
+    if js(kv.attributes.get('betrieb')) != 'ok':
+        out.append('Kaelte-Voraus: betrieb = ' + js(kv.attributes.get('betrieb')))
+    if js(kv.attributes.get('fehler')) not in ('', 'None'):
+        out.append('Kaelte-Voraus meldet: ' + js(kv.attributes.get('fehler')))
+    v = kv.attributes.get('version')
+    if v is None or 'KAELTE_VORAUS_V' not in js(v):
+        out.append('Kaelte-Voraus: fremde Version ' + js(v) + ' (FAMILIE, 7.7)')
+    return out
+
+
+@hinweis('h_luefter_kreisfolge', r'^Luefter Kreisfolge: Entity fehlt')
+def h_luefter_kreisfolge(L):
+    return ['Luefter Kreisfolge: Entity fehlt -- Grund 2 ist nicht da (zurueckgebaut oder Paket weg); Grund 1 traegt weiter'] if L.z(L.n('luefter_kreisfolge')) is None else []
+
+
+@hinweis('h_luefter_ueberschuss', r'^Luefter Ueberschuss: Entity fehlt')
+def h_luefter_ueberschuss(L):
+    return ['Luefter Ueberschuss: Entity fehlt -- Grund 3 ist nicht da (zurueckgebaut oder Paket weg); Grund 1 und 2 tragen weiter'] if L.z(L.n('luefter_ueberschuss')) is None else []
+
+
+@hinweis('h_auto_deckel', r'^Auto-Deckel im Schatten ', r'^evcc-Quelle tot ')
+def h_auto_deckel(L):   # SYSCHECK_V26
+    m = L.z(L.n('aus.byd_manager_modus'))
+    if m is None or m.state in TOT:
+        return []
+    out = []
+    if m.attributes.get('auto_deckel_betrieb') == 'schatten':
+        out.append('Auto-Deckel im Schatten (~/byd_manager/AUTO_DECKEL_OK fehlt) -- beim Laden sperrt F1 wie frueher')
+    if m.attributes.get('evcc_tot') == True:   # noqa: E712 (wie Jinja: == true)
+        out.append('evcc-Quelle tot (hof_charging / charge_power) -- der Manager rechnet, als lade ein Auto (Div. 191)')
+    return out
+
+
+@hinweis('h_regler_schatten', r'^Regler-Grenze im Schatten ')
+def h_regler_schatten(L):   # SYSCHECK_V27
+    m = L.z(L.n('aus.byd_manager_modus'))
+    if m is not None and m.state not in TOT and m.attributes.get('regler_betrieb') == 'schatten':
+        return ['Regler-Grenze im Schatten (~/byd_manager/ENTLADE_OK fehlt) -- der Akku entlaedt ungeregelt wie bisher']
+    return []
+
+
+@hinweis('h_verteiler', r'^Verteiler: fremde Version ', r'^Verteiler-Abweichungszaehler: ')
+def h_verteiler(L):   # SYSCHECK_V29
+    v = L.z(L.n('aus.verteiler'))
+    if v is None:
+        return []
+    out = []
+    x = v.attributes.get('version')
+    if x is None or 'VERTEILER_V' not in js(x):
+        out.append('Verteiler: fremde Version ' + js(x) + ' (FAMILIE, 7.7)')
+    a = v.attributes.get('abw_status')
+    if a is not None and not js(a).startswith('OK'):
+        out.append('Verteiler-Abweichungszaehler: ' + js(a)[:160])
+    return out
+
+
+@hinweis('h_anlauf_fehlt', r'^Anlauf-Marker fehlt ')
+def h_anlauf_fehlt(L):   # SYSCHECK_V30
+    e = L.n('anlauf')
+    if L.z(e) is None:
+        return ['Anlauf-Marker fehlt (' + e + ') -- nach jedem Reload meldet die Tor-Sperre einen Takt lang FEHLER (Div. 240)']
+    return []
+
+
+@hinweis('h_verteiler_geraete', r'^Verteiler-Geraete: ')
+def h_verteiler_geraete(L):   # SYSCHECK_V30
+    v = L.z(L.n('aus.verteiler'))
+    g = v.attributes.get('geraete_status') if v is not None else None
+    return ['Verteiler-Geraete: ' + js(g)[:160]] if (g is not None and not js(g).startswith('OK')) else []
+
+
+@hinweis('h_lauf_protokoll', r'^Lauf-Protokoll')
+def h_lauf_protokoll(L):   # SYSCHECK_V31 (1)
+    o = L.z(L.n('aus.wp_letzter_lauf'))
+    if o is None:
+        return ['Lauf-Protokoll: Sensor fehlt -- Cron 9-59/15 laeuft nicht (oder HA-Neustart vor weniger als 15 min)']
+    out = []
+    t = ts(o.attributes.get('stand'), 0)
+    if t == 0:
+        out.append('Lauf-Protokoll: kein Zeitstempel (' + js(o.state)[:60] + ')')
+    else:
+        m = ii((L.jetzt - t) / 60)
+        if m > S['lxc_max_min']:
+            out.append('Lauf-Protokoll still seit ' + js(m) + ' min (Grenze ' + js(S['lxc_max_min']) + ') -- Cron 9-59/15 laeuft nicht')
+    s = js(o.attributes.get('status'))
+    if not s.startswith('OK'):
+        out.append('Lauf-Protokoll: status ' + s[:160])
+    return out
+
+
+@hinweis('h_wortliste', r'^Wortliste: klartext = ')
+def h_wortliste(L):   # SYSCHECK_V31 (2)
+    v = L.z(L.n('aus.verteiler'))
+    if v is not None and not L.u55kein():
+        k = js(v.attributes.get('klartext'))
+        if not k.startswith('KLARTEXT_V'):
+            return ['Wortliste: klartext = ' + k[:60] + ' -- ~/klartext.py fehlt, die Anzeige zeigt Rohtext']
+    return []
+
+
+def _platte_label(L, ref):
+    for x in L.liste('platte'):
+        if ist_liste(x) and len(x) == 2 and x[1] == ref:
+            return js(x[0])
+    raise NichtDa('Platte %s steht nicht in der Liste platte' % ref)
+
+
+@hinweis('h_platte', r'^Platte <L:platte>: ')
+def h_platte(L):   # SYSCHECK_V32
+    out = []
+    e = L.n('host_disk_free')
+    o = L.z(e)
+    if o is None or o.state in TOT:
+        out.append('Platte ' + _platte_label(L, 'host_disk_free') + ': ' + e + ' ist ' + (o.state if o is not None else 'nicht aktiv') + ' -- in HA unter Entitaeten aktivieren')
+    p = L.z(L.n('aus.platte_frei'))
+    if p is not None:
+        s = js(p.attributes.get('status'))
+        if not s.startswith('OK'):
+            out.append('Platte ' + _platte_label(L, 'aus.platte_frei') + ': status ' + s[:120])
+    return out
+
+
+@hinweis('h_delta2_leer', r'^Delta 2 leer und offline seit ')
+def h_delta2_leer(L):   # SYSCHECK_V34
+    es = L.n('d2.status')
+    o = L.z(es)
+    if L.s(es).lower() not in ('online', 'on') and fl(L.s(L.n('d2.soc')), 100) <= S['d2_leer_pct'] and o is not None:
+        return ['Delta 2 leer und offline seit ' + tsc(ts(o.last_changed, 0), '%H:%M') + ' -- schlaeft, bis die Balkon-PV sie weckt']
+    return []
+
+
+@hinweis('h_starts', r'^Starts-Zaehler unlesbar: ', r'^WP heute \S+ Verdichterstarts ')
+def h_starts(L):   # SYSCHECK_V35 (1), V65
+    e = L.z(L.n('starts_echt'))
+    ok = e is not None and e.attributes.get('tag') == L.heute() and isnum(e.state)
+    eh = L.n('starts_heute')
+    s = e.state if ok else L.s(eh)
+    if s in TOT:
+        return ['Starts-Zaehler unlesbar: ' + eh + ' = ' + s + ' -- der Takt-Befund ist blind']
+    c = L.z(L.n('wp.verdichter'))
+    cm = L.min_seit(c.last_changed) if c is not None else 9999
+    if ii(s, 0) > S['takt_max_starts'] and cm > S['takt_frisch_min']:
+        return ['WP heute ' + js(ii(s, 0)) + ' Verdichterstarts (Grenze ' + js(S['takt_max_starts']) + ')']
+    return []
+
+
+@hinweis('h_kern', r'^Kern', '<H:aus.modell>')
+def h_kern(L):   # SYSCHECK_V35 (2), V16
+    e = L.n('aus.modell')
+    mo = L.z(e)
+    an = L.z(L.n_opt('anlauf'))
+    ah = ii((L.jetzt - ts(an.last_changed, 0)) / 3600) if an is not None else 9999
+    if mo is None:
+        return ['Kern: ' + e + ' fehlt seit dem Neustart vor ' + js(ah) + ' h -- modell.py (Cron 25 9) laeuft nicht'] if ah > S['modell_max_std'] else []
+    out = []
+    t = ts(mo.attributes.get('stand'), 0)
+    if t == 0:
+        out.append('Kern: ' + e + ' ohne Zeitstempel')
+    elif (L.jetzt - t) / 3600 > S['modell_max_std']:
+        out.append('Kern still seit ' + js(ii((L.jetzt - t) / 3600)) + ' h (Grenze ' + js(S['modell_max_std']) + ') -- modell.py (Cron 25 9) laeuft nicht')
+    if not js(mo.state).startswith('OK'):
+        h = mo.attributes.get('hinweis')
+        if isinstance(h, str):
+            if len(h) > 0:
+                out.append(h)
+        else:
+            out.append('Kern: ' + js(mo.state)[:90] + ' -- ' + js(mo.attributes.get('nacht_text') or '-')[:160])
+    v = mo.attributes.get('version')
+    if v is None or 'MODELL_V' not in js(v):
+        out.append('Kern: fremde Version ' + js(v) + ' (FAMILIE, 7.7)')
+    return out
+
+
+@hinweis('h_verteiler_akku', r'^Verteiler-Akku im Rueckfall: ')
+def h_verteiler_akku(L):   # SYSCHECK_V35 (3)
+    v = L.z(L.n('aus.verteiler'))
+    if v is not None and not L.u55kein():
+        q = js(v.attributes.get('entlade_quelle'))
+        if not q.startswith('OK'):
+            return ['Verteiler-Akku im Rueckfall: ' + q[:160]]
+    return []
+
+
+@hinweis('h_kurzlauf', r'^Kurzlauf-Quelle fehlt: ', r'^WP heute Kurzlauf')
+def h_kurzlauf(L):   # SYSCHECK_V37 / V46 nach dem Befund-Fenster
+    e37 = L.n('wp_letzter_verdichterlauf')
+    v37 = L.z(e37)
+    if v37 is None:
+        return ['Kurzlauf-Quelle fehlt: ' + e37 + ' -- der Kurzlauf-Befund ist blind']
+    d37 = fl(v37.state, 9999) if v37.state not in TOT else 9999
+    a37, e37t = ts(v37.attributes.get('start'), 0), ts(v37.attributes.get('ende'), 0)
+    h = ts(_vorher(L, 'letzter_start'), 0)
+    v46 = L.z(L.n('wp_letzte_sitzung'))
+    d46 = fl(v46.state, 9999) if (v46 is not None and v46.state not in TOT) else 9999
+    a46 = ts(v46.attributes.get('start'), 0) if v46 is not None else 0
+    e46 = ts(v46.attributes.get('ende'), 0) if v46 is not None else 0
+    k46 = d46 < S['kurzlauf_min'] and a46 > h + S['kurzlauf_start_s']
+    o46 = v37.attributes.get('sg4_an') == False and a37 > e46 + 60   # noqa: E712 (wie Jinja: == false)
+    ko46 = o46 and d37 < S['kurzlauf_min'] and a37 > h + S['kurzlauf_start_s']
+    heute = tsc(L.jetzt, '%Y-%m-%d')
+    out = []
+    if k46 and (L.jetzt - e46) / 60 > S['takt_frisch_min'] and tsc(e46, '%Y-%m-%d') == heute:
+        out.append('WP heute Kurzlauf: Sitzung ' + js(rnd(d46, 1)) + ' min um ' + tsc(a46, '%H:%M') + ' (Grenze ' + js(S['kurzlauf_min']) + ' min)')
+    if ko46 and (L.jetzt - e37t) / 60 > S['takt_frisch_min'] and tsc(e37t, '%Y-%m-%d') == heute:
+        out.append('WP heute Kurzlauf ohne SG4: Verdichter ' + js(rnd(d37, 1)) + ' min um ' + tsc(a37, '%H:%M') + ' (Grenze ' + js(S['kurzlauf_min']) + ' min)')
+    return out
+
+
+@hinweis('h_cron_puls', r'^Cron \S+: ')
+def h_cron_puls(L):   # SYSCHECK_V45 HINWEIS (1)
+    p, pm = L.platte()
+    pu = p.attributes.get('puls') if p is not None else None
+    if not (pm <= S['lxc_max_min'] and isinstance(pu, dict) and js(p.attributes.get('puls_status')).startswith('OK')):
+        return []
+    out = []
+    for j, _kl in L.liste('puls_jobs'):
+        j = js(j)
+        x = pu.get(j)
+        if x is None:
+            out.append('Cron ' + j + ': noch kein Lebenszeichen (~/puls/' + j + ' fehlt)')
+        elif not _ist_liste_jinja(x) or len(x) != 2:
+            out.append('Cron ' + j + ': Puls unlesbar (' + js(x)[:40] + ')')
+        elif isinstance(x, dict):
+            continue   # Jinja: x[0]/x[1] eines Objekts mit zwei Schluesseln sind undefiniert -- kein Text
+        else:
+            if isinstance(x[0], (int, float)) and x[0] < 0:
+                out.append('Cron ' + j + ': Puls-Zeit ' + js(ii(rnd(0 - x[0], 0))) + ' min in der Zukunft (Uhr?) -- Alter nicht pruefbar')
+            if isinstance(x[1], (int, float)) and x[1] != 0:
+                out.append('Cron ' + j + ': letzter Lauf rc=' + js(x[1]) + ' (Log des Jobs lesen)')
+            elif x[1] in ('leer', 'kaputt', 'unlesbar'):
+                out.append('Cron ' + j + ': Puls-Datei ' + js(x[1]))
+    return out
+
+
+@hinweis('h_zeuge_fehler', r'^Freigaben nicht pruefbar: ', r'^Rollen nicht pruefbar: ', r'^Ob die Geraete der Vorgabe aus dem Plan folgen, ist nicht pruefbar: ')
+def h_zeuge_fehler(L):   # SYSCHECK_V57, V62, V68
+    p, pm = L.platte()
+    if pm > S['lxc_max_min']:
+        return []
+    out = []
+    for a, t, v in (('freigaben_status', 'Freigaben nicht pruefbar: ', 'PLATTE_V4'), ('rollen_status', 'Rollen nicht pruefbar: ', 'PLATTE_V6'),
+                    ('treiber_status', 'Ob die Geraete der Vorgabe aus dem Plan folgen, ist nicht pruefbar: ', 'PLATTE_V8')):
+        s = js(p.attributes.get(a))
+        if s.startswith('FEHLER'):
+            out.append(t + s[:120] + ' (platte.py ' + v + ')')
+    return out
+
+
+@hinweis('h_evcc', r'^Ob evcc den Hausakku mitsteuert, ist nicht pruefbar', r'^evcc (nicht lesbar|antwortet unvollstaendig)')
+def h_evcc(L):   # SYSCHECK_V66 EIN_HUT_V1 (Hinweis)
+    p, pm = L.platte()
+    h = p.attributes.get('evcc_hut') if p is not None else None
+    if not (pm <= S['lxc_max_min'] and isinstance(h, dict) and not js(h.get('status')).startswith('AUS')):
+        return []
+    st = js(h.get('status'))
+    t = ts(h.get('stand'), 0)
+    pu = ts(p.attributes.get('publiziert_um'), 0)
+    m = ii((pu - t) / 60) if t > 0 else None
+    if st.startswith('FEHLER'):
+        return ['Ob evcc den Hausakku mitsteuert, ist nicht pruefbar: der Standort sagt nicht, ob es hier ein Auto gibt (platte.py)']
+    if m is None:
+        return ['evcc nicht lesbar, Zeitpunkt der letzten Lesung unbekannt -- ob evcc den Hausakku mitsteuert, ist nicht geprueft']
+    if st.startswith('UNVOLLSTAENDIG'):
+        if m > S['evcc_karenz_min']:
+            return ['evcc antwortet unvollstaendig seit ' + js(m) + ' min: es sagt nicht, ob es den Hausakku steuern kann oder ob seine Automatik laeuft (neue evcc-Fassung?) -- ob evcc den Hausakku mitsteuert, ist nicht geprueft']
+        return []
+    if (st != 'OK' or m > S['evcc_max_min']) and m > S['evcc_karenz_min']:
+        return ['evcc nicht lesbar seit ' + js(m) + ' min (Grenze ' + js(S['evcc_karenz_min']) + ') -- ob evcc den Hausakku mitsteuert, ist nicht geprueft']
+    return []
+
+
+@hinweis('h_ecoflow_erreichbar', r'^EcoFlow beim Schreiben nicht erreichbar: ')
+def h_ecoflow_erreichbar(L):   # SYSCHECK_V45 HINWEIS (2)
+    e = L.z(L.n('ecoflow_ziel_modus'))
+    if e is None:
+        e = L.z(L.n('ecoflow_modus_alt'))
+    if e is None or e.state in TOT or e.attributes.get('schreibfehler_folge') is None:
+        return []
+    n = ii(e.attributes.get('schreibfehler_folge'), 0)
+    letzt = js(e.attributes.get('schreibfehler_letzter'))
+    d2h = L.s(L.n_opt('d2.status')).lower() not in ('online', 'on') and fl(L.s(L.n_opt('d2.soc')), 100) <= S['d2_leer_pct']
+    if n >= S['eco_schreibfehler_max'] and 'unavailable' in letzt.lower() and not d2h:
+        return ['EcoFlow beim Schreiben nicht erreichbar: ' + js(n) + ' scharfe Laeufe in Folge (seit ' + js(e.attributes.get('schreibfehler_seit'))[11:16] + '): '
+                + letzt[:100] + ' -- haelt der Ausfall ueber ' + js(S['ausfall_max_min']) + ' min, kommt der Befund Ausfall']
+    return []
+
+
+@hinweis('h_ha_fehler', r'^HA-Fehler-Zaehler der Steuerung fehlt ', r'^HA-Fehler steuernder Logger heute: ')
+def h_ha_fehler(L):   # SYSCHECK_V45 HINWEIS (3), V56
+    e = L.n('ha_fehler')
+    f = L.z(e)
+    if f is None:
+        return ['HA-Fehler-Zaehler der Steuerung fehlt (' + e + ', HA_FEHLER_STEUERUNG_V1)']
+    if f.attributes.get('tag') == L.heute() and ii(f.state, 0) >= S['ha_fehler_ab']:
+        l = js(f.attributes.get('letzter'))
+        t = _heute_um(L, l) if re.match('([01][0-9]|2[0-3]):[0-5][0-9] ', l) else 0
+        if not (t > 0 and t <= L.jetzt + 60 and (L.jetzt - t) / 60 <= S['ha_fehler_befund_min']):
+            return ['HA-Fehler steuernder Logger heute: ' + js(ii(f.state, 0)) + ' -- zuletzt ' + js(f.attributes.get('letzter'))[:140]]
+    return []
+
+
+@hinweis('h_holz_aus', r'^Holz aus bis ')
+def h_holz_aus(L):   # SYSCHECK_V48 NETZ_WP_V1 (Hinweis)
+    h = fl(L.a(L.n('regler.holz_aus_bis'), 'timestamp'), 0)
+    j = L.jetzt
+    if h > j + 31 * 86400:
+        return ['Holz aus bis ' + tsc(h, '%d.%m.%Y %H:%M') + ' liegt mehr als 31 Tage voraus -- gilt nicht, Datum pruefen']
+    if h > j:
+        w = L.a(L.n('aus.verteiler'), 'wp_netz')
+        if isinstance(w, dict) and w.get('aktiv'):
+            return ['Holz aus bis ' + tsc(h, '%d.%m. %H:%M') + ' -- die WP heizt notfalls aus dem Netz (heute ' + js(fl(w.get('kwh_heute'), 0)) + ' kWh)']
+        if not L.u55kein():
+            return ['Holz aus bis ' + tsc(h, '%d.%m. %H:%M') + ' gesetzt, aber der Plan rechnet ohne (Verteiler ohne wp_netz) -- die WP heizt nicht aus dem Netz']
+    return []
+
+
+@hinweis('h_urlaub', r'^Urlaub (bis|ab) ', r'^Urlaub: das Haus ist nicht abgesenkt')
+def h_urlaub(L):   # SYSCHECK_V49 URLAUB_V1, V52 ESTRICH_URLAUB_V1 (Hinweis)
+    j = L.jetzt
+    u = fl(L.a(L.n('regler.urlaub_bis'), 'timestamp'), 0)
+    if u > j + 31 * 86400:
+        return ['Urlaub bis ' + tsc(u, '%d.%m.%Y %H:%M') + ' liegt mehr als 31 Tage voraus -- gilt nicht, Datum pruefen']
+    if not u > j:
+        return []
+    out = []
+    ea = L.n('regler.urlaub_ab')
+    a = L.a(L.n('aus.verteiler'), 'urlaub')
+    ba = fl(L.a(ea, 'timestamp'), 9999999999)
+    bg = ba - fl(L.s(L.n('regler.urlaub_auslauf_h')), 6) * 3600
+    if L.a(ea, 'timestamp') is None:
+        out.append('Urlaub ab unlesbar -- der Urlaub gilt nicht (kein Absenken, kein Netz)')
+    elif ba >= u:
+        out.append('Urlaub ab ' + tsc(ba, '%d.%m. %H:%M') + ' liegt nicht vor Urlaub bis ' + tsc(u, '%d.%m. %H:%M') + ' -- gilt nicht, Daten pruefen')
+    elif j < bg:
+        out.append('Urlaub ab ' + tsc(ba, '%d.%m. %H:%M') + ' bis ' + tsc(u, '%d.%m. %H:%M') + ' -- normal bis ' + tsc(bg, '%d.%m. %H:%M') + ', dann abgesenkt')
+    elif isinstance(a, dict) and a.get('aktiv'):
+        b = ts(a.get('vorheizen_ab'), 0)
+        out.append('Urlaub bis ' + tsc(u, '%d.%m. %H:%M') + ((' -- Haus abgesenkt, Vorheizen ab ' + tsc(b, '%d.%m. %H:%M')) if b > j else ' -- Vorheizen laeuft'))
+    elif not L.u55kein():
+        out.append('Urlaub bis ' + tsc(u, '%d.%m. %H:%M') + ' gesetzt, aber der Plan rechnet ohne (Verteiler ohne urlaub) -- kein Absenken im Plan, kein Notheizen')
+    s = L.z(L.n('hk.schieber_stellwert'))
+    k = L.z(L.n('regler.urlaub_abgesenkt'))
+    if (k is not None and k.state == 'on' and L.s(L.n('urlaub_hand')) != 'on' and (j - ts(k.last_changed, j)) / 60 > 10 and s is not None
+            and fl(s.state, -100) > -100
+            and not (L.s(L.n('regler.estrich_an')) == 'on' and fl(s.state, -100) == fl(L.s(L.n('regler.estrich_ziel')), -999))):
+        out.append('Urlaub: das Haus ist nicht abgesenkt (Schieber ' + s.state + ' %) -- Stepper oder ETA pruefen')
+    return out
+
+
+@hinweis('h_eta_schieber', r'^ETA-Schieber Haus (fehlt|unlesbar)')
+def h_eta_schieber(L):   # SYSCHECK_V52 WUNSCH_ETA_V1 (Hinweis)
+    e = L.n('hk.schieber_stellwert')
+    o = L.z(e)
+    if o is None:
+        return ['ETA-Schieber Haus fehlt ' + L.text('eta_schieber_klammer', '(' + e + ')') + ' -- der Haus-Wunsch kommt nicht an']
+    if not isnum(o.state) and (L.jetzt - ts(o.last_changed, L.jetzt)) / 60 > S['quelle_eta_max_min']:
+        return ['ETA-Schieber Haus unlesbar (' + o.state + ') seit ' + tsc(ts(o.last_changed, 0), '%H:%M') + ' -- der Haus-Wunsch kommt nicht an']
+    return []
+
+
+@hinweis('h_heizkreis', r'^Heizkreis-Zeuge (fehlt|unlesbar) ', r'^Haus-Heizkreis bekommt zu wenig seit ')
+def h_heizkreis(L):   # SYSCHECK_V53 HEIZKREIS_ZU_WENIG_V1, V54 ZEUGE_ANLAUF_V1
+    e = L.n('heizkreis_zeuge')
+    z = L.z(e)
+    if z is None:
+        return ['Heizkreis-Zeuge fehlt (' + e + ', gebaeude.yaml V3) -- ob das Haus sein Vorlauf-Soll bekommt, sieht niemand']
+    if z.state in TOT and (z.state != 'unknown' or (L.jetzt - ts(z.last_changed, 0)) / 60 > S['zeuge_unknown_min']):   # wie das YAML: ohne | int (Zweitpruefer)
+        return ['Heizkreis-Zeuge unlesbar (' + z.state + ' seit ' + tsc(ts(z.last_changed, 0), '%H:%M') + ') -- ob das Haus sein Vorlauf-Soll bekommt, sieht niemand']
+    if z.state == 'on':
+        so, vi, po = L.s(L.n('hk.mischer_soll_c')), L.s(L.n('hk.vorlauf_c')), L.s(L.n('puffer.oben_c'))
+        r = fl(L.s(L.n('regler.holz_reserve_k')), 4)
+        if not (isnum(so) and isnum(vi) and isnum(po)):
+            u = 'Ursache unklar (Soll, Vorlauf oder Puffer oben unlesbar)'
+        else:
+            u = 'der Puffer reicht nicht' if fl(po) < fl(so) + r else 'der Puffer reicht, Mischer oder Pumpe pruefen'
+        return ['Haus-Heizkreis bekommt zu wenig seit ' + tsc(ts(z.last_changed, 0) - 1800, '%H:%M') + ': Vorlauf ' + (js(rnd(fl(vi, 0), 1)) if isnum(vi) else '-')
+                + ' statt ' + (js(rnd(fl(so, 0), 1)) if isnum(so) else '-') + ' C, Puffer oben ' + (po if isnum(po) else '-') + ' C -- ' + u]
+    return []
+
+
+@hinweis('h_verteiler_rueckfall', r'^Verteiler: (Heizkurve im Rueckfall|Aufheizen gesperrt) -- ', r'^Stellschrauben im Rueckfall -- ')
+def h_verteiler_rueckfall(L):   # SYSCHECK_V53 (Fehlerkanaele des Verteilers V88)
+    v = L.z(L.n('aus.verteiler'))
+    if v is None:
+        return []
+    out = []
+    k, a, st = v.attributes.get('kurve'), v.attributes.get('aufheiz'), v.attributes.get('stellschrauben')
+    if isinstance(k, str) and k.startswith('RUECKFALL'):
+        out.append('Verteiler: Heizkurve im Rueckfall -- ' + k[:120])
+    if isinstance(a, str) and ('unlesbar' in a or 'nicht gelesen' in a or 'unbekannt' in a or 'FEHLER' in a):
+        out.append('Verteiler: Aufheizen gesperrt -- ' + a[:110])
+    if isinstance(st, str) and st.startswith('RUECKFALL'):
+        out.append('Stellschrauben im Rueckfall -- ' + st[:120])
+    return out
+
+
+@hinweis('h_lastprofil', r'^Lastprofil der Planung noch aus der Angabe des Standorts: ')
+def h_lastprofil(L):   # SYSCHECK_V67 LAST_QUELLE_V1 (Hinweis)
+    e = L.n('aus.zeitreihe_plan_48h')
+    pu, q = L.a(e, 'publiziert_um'), L.a(e, 'last_quelle')
+    if q is not None and pu is not None and (L.jetzt - ts(pu, 0)) / 60 <= S['lxc_max_min'] and js(q).startswith('ZU WENIG'):
+        return ['Lastprofil der Planung noch aus der Angabe des Standorts: ' + js(q)[10:160]]
+    return []
+
+
+def muster_h_aufloesen(ms, L):
+    """wie muster_aufloesen, dazu <H:REF>: der ganze Text des Attributs hinweis von REF (fehlt er: das Muster faellt weg)"""
+    rest = []
+    out = []
+    for m in ms:
+        x = re.fullmatch(r'<H:([a-z0-9_.]+)>', m)
+        if x is None:
+            rest.append(m)
+            continue
+        try:
+            t = L.a(L.n(x.group(1)), 'hinweis')
+        except NichtDa:
+            continue
+        if isinstance(t, str) and t:
+            out.append(re.compile(re.escape(rueck(t)) + '$'))
+    return muster_aufloesen(rest, L) + out
+
+
+
+S.update(S_NEU)
+
+
 
 
 def muster_aufloesen(ms, L):
@@ -1412,6 +2245,7 @@ def muster_aufloesen(ms, L):
 def rechne(L):
     """-> {schluessel: {'texte': [...], 'np': None|Grund}} fuer alle Regeln der Gruppe A, mit dem Filter V71 am Ende"""
     erg = {}
+    L.bisher = []
     for k, f, _ in REGELN:
         try:
             erg[k] = {'texte': [js(t) for t in f(L)], 'np': None}
@@ -1419,11 +2253,97 @@ def rechne(L):
             erg[k] = {'texte': [], 'np': 'nicht da: %s' % e}
         except Exception as e:
             erg[k] = {'texte': [], 'np': 'Fehler: %s: %s' % (type(e).__name__, str(e)[:120])}
+        if k not in NACH_V68:
+            L.bisher += erg[k]['texte']   # WAECHTER_V3: was im YAML vor V68 in ns.b steht
     if erg.get('motor_schweigt', {}).get('texte'):
         for k, r in erg.items():
             if k != 'motor_schweigt':
                 r['texte'] = [t for t in r['texte'] if not V71_FILTER.match(t)]
     return erg
+
+
+def rechne_hinweise(L, befunde=None):
+    """WAECHTER_V3 -> {schluessel: {'texte', 'np'}} fuer alle Hinweise; im Anlauf (anlauf_min) alle leer wie SYSCHECK_V39"""
+    L.befunde_jetzt = list(befunde or [])
+    still = L.anlauf_min() <= S['anlauf_min']
+    erg = {}
+    for k, f, _ in HINWEISE:
+        if still:
+            erg[k] = {'texte': [], 'np': None}
+            continue
+        try:
+            erg[k] = {'texte': [js(t) for t in f(L)], 'np': None}
+        except NichtDa as e:
+            erg[k] = {'texte': [], 'np': 'nicht da: %s' % e}
+        except Exception as e:
+            erg[k] = {'texte': [], 'np': 'Fehler: %s: %s' % (type(e).__name__, str(e)[:120])}
+    return erg
+
+
+def liste_befunde(erg):
+    """die Befunde des Takts als eine Liste (ASCII) wie die Variable befunde: der Text des stummen Motors vorn (V71), dann je Regel"""
+    m = (erg.get('motor_schweigt') or {}).get('texte') or []
+    return list(m) + [t for k, f, _ in REGELN if k != 'motor_schweigt' for t in erg[k]['texte']]
+
+
+def merk_schluessel(t):
+    """SYSCHECK_V43/V62: Text ohne Ziffern (40 Zeichen); 'Rolle ...' bis zum ersten ': ' (60 Zeichen)"""
+    t = js(t)
+    return t.split(': ')[0][:60] if t.startswith('Rolle ') else re.sub('[0-9]+', '#', t)[:40]
+
+
+def reife(L, befunde):
+    """SYSCHECK_V43 + V61 REIF_STEHT_V1 -> (befund_merk, befund_reif, befund_neu); Vortakt aus L.vorher"""
+    j, jiso = L.jetzt, iso(L.jetzt)
+    alt = [[js(a[0]), a[1], a[2], js(a[3])] for a in L.vorher_liste('befund_merk') if ist_liste(a) and len(a) == 4]
+    merk, ks = [], []
+    for t in befunde:
+        k = merk_schluessel(t)
+        if k in ks:
+            continue
+        ks.append(k)
+        p = None
+        for a in alt:
+            if a[0] == k:
+                p = a
+        merk.append([k, p[1] if p is not None else jiso, jiso, js(t)[:220]])
+    for a in alt:
+        if a[0] not in ks and (j - ts(a[2], 0)) / 60 <= S['halte_min']:
+            merk.append(list(a))
+    an = L.z(L.n_opt('anlauf'))
+    anm = (j - ts(an.last_changed, 0)) / 60 if an is not None else 9999
+    ar = L.vorher.get('befund_reif')
+    ar = list(ar) if ist_liste(ar) else []
+    reif = [a[0] for a in merk if (anm > S['melde_anlauf_min'] and (j - ts(a[1], 0)) / 60 >= S['reif_min'] and (len(befunde) > 0 or a[0] in ar))
+            or (anm <= S['melde_anlauf_min'] and a[0] in ar)]
+    neu = [a[3] for a in merk if a[0] in reif and a[0] not in ar]
+    return merk, reif, neu
+
+
+def stand_rechnen(L, erg, herb):
+    """WAECHTER_V3: der Zustand dieses Takts -- das, was im YAML die Attribute des Sensors sind (Liste wie dort, ASCII; Wortliste erst am Ausgang)"""
+    bef = liste_befunde(erg)
+    fehler = []
+    try:
+        merk, reif, neu = reife(L, bef)
+    except Exception as e:   # ein kaputter Vortakt kostet die Reife dieses Takts, nie den Lauf (der Vortakt bleibt, nichts neu)
+        merk, reif, neu = L.vorher_liste('befund_merk'), L.vorher_liste('befund_reif'), []
+        fehler.append('Reife: %s: %s' % (type(e).__name__, str(e)[:80]))
+    hin = [t for k, f, _ in HINWEISE for t in herb[k]['texte']]
+    try:
+        lss = luefter_soll_seit(L)
+    except Exception as e:
+        lss = L.vorher.get('luefter_soll_seit')
+        if not isinstance(e, NichtDa):
+            fehler.append('luefter_soll_seit: %s' % type(e).__name__)
+    try:
+        noz = netz_ok_zuletzt(L)
+    except Exception as e:
+        noz = L.vorher.get('netz_ok_zuletzt')
+        if not isinstance(e, NichtDa):
+            fehler.append('netz_ok_zuletzt: %s' % type(e).__name__)
+    return {'befunde': bef, 'hinweise': hin, 'befund_merk': merk, 'befund_reif': reif, 'befund_neu': neu, 'luefter_soll_seit': lss,
+            'netz_ok_zuletzt': noz, 'letzter_start': L.vorher.get('letzter_start') or 'unbekannt', 'isg_entry': L.extra.get('isg_entry'), 'fehler': fehler}
 
 
 def zuordnen(yaml_texte, L):
@@ -1443,8 +2363,46 @@ def zuordnen(yaml_texte, L):
     return zu, ohne, mehr
 
 
-def vergleich(erg, yaml_texte, L, vorher=None):
-    """-> Ergebnis-Dict (ohne Kopf): je Regel befund/texte/yaml/vergleich/anders_folge, nicht portierte, Zahlen"""
+GRUPPE = {'auto_deckel_rueckfall': 'B', 'byd_rueckfall': 'B', 'treiber_kanal': 'B', 'evcc_hut': 'B', 'luefter_folge': 'B', 'wp_zieht_netz': 'B',
+          'wp_kurzlauf': 'B', 'isg_entry': 'C'}
+
+
+def zuordnen_h(yaml_texte, L):
+    """YAML-Hinweise -> ({schluessel: [texte]}, ohne_regel[], mehrdeutig[])"""
+    alle = [(k, muster_h_aufloesen(ms, L)) for k, _, ms in HINWEISE]
+    zu = collections.OrderedDict((k, []) for k, _ in alle)
+    ohne, mehr = [], []
+    for y in yaml_texte:
+        u = rueck(js(y))
+        t = [k for k, ms in alle if any(m.match(u) for m in ms)]
+        if not t:
+            ohne.append(js(y))
+            continue
+        if len(t) > 1:
+            mehr.append(js(y))
+        zu[t[0]].append(js(y))
+    return zu, ohne, mehr
+
+
+def _eintrag(k, gruppe, r, ya, lesbar, vr, z):
+    py = [worte(t) for t in r['texte']]
+    if r['np']:
+        bef, vg = 'nicht_pruefbar', 'offen'
+    else:
+        bef = 'ja' if py else 'nein'
+        vg = ('gleich' if collections.Counter(map(norm, py)) == collections.Counter(map(norm, ya)) else 'anders') if lesbar else 'offen'
+    alt = vr.get(k) if isinstance(vr.get(k), dict) else {}
+    af = (ii(alt.get('anders_folge'), 0) + 1) if vg == 'anders' else 0
+    z[bef] += 1
+    z[vg] += 1
+    if af >= 2:
+        z['anders_stehend'] += 1
+    return {'gruppe': gruppe, 'befund': bef, 'grund': r['np'], 'texte': py, 'yaml': ya, 'vergleich': vg, 'anders_folge': af}
+
+
+def vergleich(erg, yaml_texte, L, vorher=None, herb=None, yaml_hin=None, reife_v=None):
+    """-> Ergebnis-Dict (ohne Kopf): je Regel und je Hinweis befund/texte/yaml/vergleich/anders_folge, die Reife als Eintrag 'reife',
+    YAML-Texte ohne Regel als Eintrag 'ohne_regel' (anders, solange es welche gibt), Zahlen"""
     lesbar = yaml_texte is not None
     zu, ohne, mehr = zuordnen(yaml_texte or [], L)
     vr = (vorher or {}).get('regeln') if isinstance(vorher, dict) else None
@@ -1452,28 +2410,78 @@ def vergleich(erg, yaml_texte, L, vorher=None):
     regeln = collections.OrderedDict()
     z = collections.Counter()
     for k, _, _ in REGELN:
-        r = erg[k]
-        py = [worte(t) for t in r['texte']]
-        ya = zu.get(k, [])
-        if r['np']:
-            bef, vg = 'nicht_pruefbar', 'offen'
-        else:
-            bef = 'ja' if py else 'nein'
-            vg = ('gleich' if collections.Counter(map(norm, py)) == collections.Counter(map(norm, ya)) else 'anders') if lesbar else 'offen'
-        alt = vr.get(k) if isinstance(vr.get(k), dict) else {}
+        regeln[k] = _eintrag(k, GRUPPE.get(k, 'A'), erg[k], zu.get(k, []), lesbar, vr, z)
+    ohne_h, mehr_h = [], []
+    if herb is not None:
+        lesbar_h = yaml_hin is not None
+        zh, ohne_h, mehr_h = zuordnen_h(yaml_hin or [], L)
+        for k, _, _ in HINWEISE:
+            regeln[k] = _eintrag(k, 'H', herb[k], zh.get(k, []), lesbar_h, vr, z)
+    if reife_v is not None:
+        alt = vr.get('reife') if isinstance(vr.get('reife'), dict) else {}
+        af = (ii(alt.get('anders_folge'), 0) + 1) if reife_v['vergleich'] == 'anders' else 0
+        regeln['reife'] = dict(reife_v, anders_folge=max(af, 2) if reife_v['vergleich'] == 'anders' else 0)   # eine verpasste/zusaetzliche Meldung steht immer
+        z[reife_v['vergleich']] += 1
+        if reife_v['vergleich'] == 'anders':
+            z['anders_stehend'] += 1
+    if herb is not None:   # WAECHTER_V3: ein YAML-Text ohne Regel ist eine Luecke -- anders, ab dem zweiten Lauf in Folge stehend
+        oo = ohne + ohne_h
+        vg = ('anders' if oo else 'gleich') if (lesbar and yaml_hin is not None) else 'offen'
+        alt = vr.get('ohne_regel') if isinstance(vr.get('ohne_regel'), dict) else {}
         af = (ii(alt.get('anders_folge'), 0) + 1) if vg == 'anders' else 0
-        regeln[k] = {'gruppe': 'A', 'befund': bef, 'grund': r['np'], 'texte': py, 'yaml': ya, 'vergleich': vg, 'anders_folge': af}
-        z[bef] += 1
+        regeln['ohne_regel'] = {'gruppe': 'Z', 'befund': 'ja' if oo else 'nein', 'grund': None, 'texte': [], 'yaml': oo, 'vergleich': vg, 'anders_folge': af}
         z[vg] += 1
         if af >= 2:
             z['anders_stehend'] += 1
     np_ = collections.OrderedDict()
     for k, g, grund, _ in NICHT_PORTIERT:
         np_[k] = {'gruppe': g, 'grund': grund, 'yaml': zu.get(k, [])}
-    zahlen = {'regeln': len(REGELN), 'befund': z['ja'], 'ohne_befund': z['nein'], 'nicht_pruefbar': z['nicht_pruefbar'], 'gleich': z['gleich'],
-              'anders': z['anders'], 'anders_stehend': z['anders_stehend'], 'offen': z['offen'], 'nicht_portiert': len(NICHT_PORTIERT),
-              'yaml_befunde': len(yaml_texte or []), 'yaml_ohne_regel': len(ohne), 'yaml_mehrdeutig': len(mehr)}
-    return {'regeln': regeln, 'nicht_portiert': np_, 'yaml_ohne_regel': ohne, 'yaml_mehrdeutig': mehr, 'zahlen': zahlen}
+    zahlen = {'regeln': len(REGELN), 'hinweise': len(HINWEISE) if herb is not None else 0, 'befund': z['ja'], 'ohne_befund': z['nein'],
+              'nicht_pruefbar': z['nicht_pruefbar'], 'gleich': z['gleich'], 'anders': z['anders'], 'anders_stehend': z['anders_stehend'], 'offen': z['offen'],
+              'nicht_portiert': len(NICHT_PORTIERT), 'yaml_befunde': len(yaml_texte or []), 'yaml_hinweise': len(yaml_hin or []),
+              'yaml_ohne_regel': len(ohne) + len(ohne_h), 'yaml_mehrdeutig': len(mehr) + len(mehr_h)}
+    return {'regeln': regeln, 'nicht_portiert': np_, 'yaml_ohne_regel': ohne + ohne_h, 'yaml_mehrdeutig': mehr + mehr_h, 'zahlen': zahlen}
+
+
+REIFE_FENSTER_S = 720    # eine neu gereifte Meldung hat ihr Gegenstueck binnen 12 min (Takte 5 min, eine Minute versetzt, Reife je Takt)
+REIFE_URTEIL_S = 1200    # ohne Gegenstueck nach 20 min: anders (eine Meldung zu viel oder zu wenig)
+REIFE_HALTE_S = 3600     # so lange bleiben Meldungen im Protokoll
+
+
+def reife_vergleich(L, neu, yaml_neu, yaml_stand, vorher):
+    """WAECHTER_V3: die Meldungen (befund_neu) des Motors gegen die des YAML-Sensors. Protokoll im Feld reife_log der Datei.
+    -> (Eintrag fuer regeln['reife'], neues Protokoll)"""
+    j = L.jetzt
+    a = (vorher or {}).get('reife_log') if isinstance(vorher, dict) else None
+    log = {'motor': [], 'yaml': [], 'yaml_stand': None}
+    if isinstance(a, dict):
+        for k in ('motor', 'yaml'):
+            log[k] = [[fl(x[0], 0), js(x[1]), bool(x[2]), bool(x[3])] for x in (a.get(k) if ist_liste(a.get(k)) else [])
+                      if ist_liste(x) and len(x) == 4 and j - fl(x[0], 0) <= REIFE_HALTE_S]
+        log['yaml_stand'] = a.get('yaml_stand')
+    for t in neu:
+        log['motor'].append([j, norm(worte(t)), False, False])
+    if yaml_neu is not None and yaml_stand != log['yaml_stand']:
+        for t in yaml_neu:
+            log['yaml'].append([ts(yaml_stand, j), norm(js(t)), False, False])
+        log['yaml_stand'] = yaml_stand
+    for m in log['motor']:
+        if m[2]:
+            continue
+        for y in log['yaml']:
+            if not y[2] and y[1] == m[1] and abs(fl(y[0], 0) - fl(m[0], 0)) <= REIFE_FENSTER_S:
+                m[2] = y[2] = True
+                break
+    ohne = []
+    for x in log['motor'] + log['yaml']:
+        if not x[2] and not x[3] and j - fl(x[0], 0) > REIFE_URTEIL_S:
+            x[3] = True
+            ohne.append(('Motor: ' if x in log['motor'] else 'YAML: ') + x[1])
+    steht = [x for x in log['motor'] + log['yaml'] if x[3] and not x[2]]   # geurteilt ohne Gegenstueck: anders, solange es im Protokoll steht
+    vg = 'anders' if (ohne or steht) else ('offen' if yaml_neu is None else 'gleich')
+    e = {'gruppe': 'R', 'befund': 'ja' if neu else 'nein', 'grund': None, 'texte': [worte(t) for t in neu], 'yaml': list(yaml_neu or []),
+         'vergleich': vg, 'ohne_gegenstueck': ohne}
+    return e, log
 
 
 def yaml_lesen(L):
@@ -1494,6 +2502,40 @@ def yaml_lesen(L):
     k['lesbar'] = True
     k['grund'] = None
     return [js(x) for x in b], k
+
+
+YAML_STAND_FELDER = ('befunde', 'befund_merk', 'befund_reif', 'luefter_soll_seit', 'netz_ok_zuletzt')
+
+
+def yaml_attr(L):
+    """WAECHTER_V3: die Attribute des YAML-Sensors, die V3 braucht -> dict (leer, wenn der Sensor fehlt). Texte unveraendert (Wortliste)."""
+    o = L.z(L.n_opt('systemcheck'))
+    if o is None:
+        return {}
+    a = o.attributes
+    return {k: a.get(k) for k in ('befunde', 'hinweise', 'befund_neu', 'befund_merk', 'befund_reif', 'luefter_soll_seit', 'netz_ok_zuletzt', 'letzter_start', 'stand')}
+
+
+def code_nr(c):
+    m = re.match(r'^WAECHTER_V([0-9]+)$', str(c or ''))
+    return int(m.group(1)) if m else 0
+
+
+def vortakt(vorher, ya, lesbar=True):
+    """WAECHTER_V3: Vortakt = Feld stand des vorigen eigenen Laufs (Code V3+); beim ersten V3-Lauf Saat aus dem YAML-Sensor (sonst reiften
+    stehende Befunde 15 min spaeter neu und meldeten doppelt). letzter_start (HA-Start) aus dem YAML-Sensor, solange es ihn gibt."""
+    st = (vorher or {}).get('stand') if isinstance(vorher, dict) else None
+    if isinstance(st, dict) and code_nr((vorher or {}).get('code')) >= 3 and not ((vorher or {}).get('saat') == 'leer' and lesbar):   # 'leer' wird nachgesaet
+        v = dict(st)
+        v['saat'] = False
+    elif lesbar:
+        v = {k: ([rueck(js(x)) for x in ya.get(k)] if (k == 'befunde' and ist_liste(ya.get(k))) else ya.get(k)) for k in YAML_STAND_FELDER}
+        v['saat'] = True
+    else:
+        v = {'saat': 'leer'}   # YAML-Sensor alt oder unlesbar: keine Saat aus alten Werten
+    if isinstance(ya.get('letzter_start'), str):
+        v['letzter_start'] = ya.get('letzter_start')
+    return v
 
 
 # ---- Laufzeit ----
@@ -1560,8 +2602,24 @@ def vorher_lesen(pfad):
         return None
 
 
-def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None):
-    """ein Takt -> (Ergebnis-Dict, Pfad). lies/namen/katalog fuer den Selbsttest; live: HA, Tabelle, basis.anlage."""
+def ce_lesen(L, ce):
+    """WAECHTER_V3: Zustand der ISG-Anbindung (Config-Entry) -> {ne, txt} oder None; ce(text) rendert eine Vorlage in HA (live: POST /api/template)"""
+    k = L.n_opt('isg_entry')
+    if k is None:
+        return None
+    try:
+        return ce_aus_text((ce or ha_vorlage)(ce_vorlage(k)))
+    except Exception:
+        return None
+
+
+def ha_vorlage(text):
+    from basis import ha, zugang
+    return ha.HA(*zugang.ha_zugang(), timeout=HA_ZEIT_S).vorlage(text)
+
+
+def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None):
+    """ein Takt -> (Ergebnis-Dict, Pfad). lies/namen/katalog/ce fuer den Selbsttest; live: HA, Tabelle, basis.anlage."""
     home = home or heim()
     pfad = os.path.join(home, AUSGABE)
     t0 = time.time()
@@ -1585,13 +2643,30 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None):
             raise ValueError('keine Zustaende')
     except Exception as e:
         d = dict(kopf, ok=False, grund='HA nicht lesbar (%s)' % type(e).__name__, hinweise=fehl, dauer_s=round(time.time() - t0, 2))
+        if isinstance(vorher, dict) and code_nr(vorher.get('code')) >= 3:   # WAECHTER_V3: Stand und Protokoll bleiben (sonst Saat, Merker neu)
+            for k in ('stand', 'reife_log', 'regeln'):
+                if k in vorher:
+                    d[k] = vorher[k]
         schreibe_atomar(pfad, d)
         return d, pfad
-    L = Lage(Z, jetzt, namen, katalog)
+    L0 = Lage(Z, jetzt, namen, katalog)
+    ya = yaml_attr(L0)
+    y_lesbar = yaml_lesen(L0)[0] is not None
+    L = Lage(Z, jetzt, namen, katalog, vorher=vortakt(vorher, ya, y_lesbar), extra={'isg_entry': ce_lesen(L0, ce)})
+    if y_lesbar:   # RIEGEL_YAML_V1: Parallelphase -- die Halte-Riegel rasten wie im YAML
+        L.riegel = {'befunde': [rueck(js(x)) for x in ya.get('befunde')] if ist_liste(ya.get('befunde')) else [], 'befund_reif': ya.get('befund_reif')}
     erg = rechne(L)
+    herb = rechne_hinweise(L, liste_befunde(erg))
+    stand = stand_rechnen(L, erg, herb)
     yt, yk = yaml_lesen(L)
-    v = vergleich(erg, yt, L, vorher)
-    d = dict(kopf, ok=True, grund=None, hinweise=fehl, yaml=yk, zustaende=len(Z), **v)
+    yh = [js(x) for x in ya.get('hinweise')] if (yt is not None and ist_liste(ya.get('hinweise'))) else None
+    yn = [js(x) for x in ya.get('befund_neu')] if (yt is not None and ist_liste(ya.get('befund_neu'))) else None
+    try:
+        rv, rlog = reife_vergleich(L, stand['befund_neu'], yn, ya.get('stand'), vorher)
+    except Exception as e:   # kein Abbruch des Laufs (Zweitpruefer): Protokoll neu, Urteil offen
+        rv, rlog = {'gruppe': 'R', 'befund': 'nein', 'grund': 'Fehler: %s' % type(e).__name__, 'texte': [], 'yaml': [], 'vergleich': 'offen', 'ohne_gegenstueck': []}, None
+    v = vergleich(erg, yt, L, vorher, herb, yh, rv)
+    d = dict(kopf, ok=True, grund=None, hinweise=fehl, yaml=yk, zustaende=len(Z), saat=L.vorher.get('saat'), stand=stand, reife_log=rlog, **v)
     d['dauer_s'] = round(time.time() - t0, 2)
     schreibe_atomar(pfad, d)
     return d, pfad
@@ -1601,9 +2676,9 @@ def zeile(d):
     if not d.get('ok'):
         return 'WAECHTER %s FEHL %s' % (VERSION, d.get('grund'))
     z = d['zahlen']
-    return ('WAECHTER %s %s regeln %d befund %d nicht_pruefbar %d gleich %d anders %d (stehend %d) offen %d . yaml %d ohne_regel %d mehrdeutig %d . %.1f s'
-            % (VERSION, d['gerechnet_um'][11:19], z['regeln'], z['befund'], z['nicht_pruefbar'], z['gleich'], z['anders'], z['anders_stehend'], z['offen'],
-               z['yaml_befunde'], z['yaml_ohne_regel'], z['yaml_mehrdeutig'], d.get('dauer_s') or 0))
+    return ('WAECHTER %s %s regeln %d hinweise %d befund %d nicht_pruefbar %d gleich %d anders %d (stehend %d) offen %d . yaml %d+%d ohne_regel %d mehrdeutig %d . %.1f s'
+            % (VERSION, d['gerechnet_um'][11:19], z['regeln'], z.get('hinweise', 0), z['befund'], z['nicht_pruefbar'], z['gleich'], z['anders'], z['anders_stehend'],
+               z['offen'], z['yaml_befunde'], z.get('yaml_hinweise', 0), z['yaml_ohne_regel'], z['yaml_mehrdeutig'], d.get('dauer_s') or 0))
 
 
 def auszug_zustaende(aus):
@@ -1632,8 +2707,8 @@ def nachlauf(min_ab, home=None, jetzt=None):
     seit = (jetzt - ts(d.get('erster_lauf'), jetzt)) / 60
     alter = (jetzt - ts(d.get('gerechnet_um'), 0)) / 60
     z = d.get('zahlen') or {}
-    print('NACHLAUF ANDERS %s (stehend %s) GLEICH %s OFFEN %s von %s Regeln . seit %.0f min, Datei %.0f min alt, ok %s'
-          % (z.get('anders'), z.get('anders_stehend'), z.get('gleich'), z.get('offen'), z.get('regeln'), seit, alter, d.get('ok')))
+    print('NACHLAUF ANDERS %s (stehend %s) GLEICH %s OFFEN %s von %s Regeln . seit %.0f min, Datei %.0f min alt, ok %s . code %s'
+          % (z.get('anders'), z.get('anders_stehend'), z.get('gleich'), z.get('offen'), z.get('regeln'), seit, alter, d.get('ok'), d.get('code')))
     if not d.get('ok') or alter > 12:
         return 1
     if seit < min_ab:
@@ -1736,6 +2811,9 @@ BASIS = {
                                          'sperre': {'not_aus_seit': None, 'aus': {}, 'absturz': [], 'selbsttest': []}}},
     'starts_echt': {'s': '1', 'a': {'tag': '{D}'}}, 'starts_heute': {'s': '1'},
     'wp_manager_aktiv': {'s': 'on'}, 'wp_netzbezug_dauer': {'s': 'off'}, 'isg_soll_abweichung': {'s': 'off', 'a': {'abweichung': ''}},
+    'wp_netzbezug_leistung': {'s': '0'}, 'luefter_automatik': {'s': 'on'},   # WAECHTER_V3 (Gruppe B)
+    'wp_letzter_verdichterlauf': {'s': '150.0', 'a': {'start': '{T-20000}', 'ende': '{T-11000}', 'sg4_an': True}},
+    'wp_letzte_sitzung': {'s': '170.0', 'a': {'start': '{T-20600}', 'ende': '{T-10400}'}},
     'regler.holz_aus_bis': {'s': 'x', 'a': {'timestamp': 0}}, 'regler.urlaub_bis': {'s': 'x', 'a': {'timestamp': 0}}, 'regler.urlaub_ab': {'s': 'x', 'a': {'timestamp': 0}},
     'regler.urlaub_auslauf_h': {'s': '6'}, 'regler.urlaub_notgrenze_c': {'s': '14'}, 'regler.urlaub_vorheizen': {'s': 'off'}, 'regler.urlaub_vorheizen_bis': {'s': ''},
     'haus.eg_c': {'s': '20.0'}, 'ng_temp_werkstatt': {'s': '15'}, 'ng_temp_garage': {'s': '15'}, 'ng_temp_raum3': {'s': '15'},
@@ -2207,6 +3285,434 @@ FAELLE = [
     ('waermeplan', 'Folge des Motors', {'motor_schweigt': {'s': 'on'}, 'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-3660}'}}}, []),
 ]
 
+def _bm(**a):
+    return {'aus.byd_manager_modus': {'a': a}}
+
+
+def _mit(*ds):
+    r = {}
+    for d in ds:
+        for k, v in d.items():
+            if k in r and isinstance(v, dict) and isinstance(r[k], dict) and 'a' in v and 'a' in r[k]:
+                r[k] = dict(r[k], **{kk: vv for kk, vv in v.items() if kk != 'a'}, a=dict(r[k]['a'], **v['a']))
+            else:
+                r[k] = v
+    return r
+
+
+ADR = _bm(auto_deckel_betrieb='scharf-rueckfall', auto_deckel_grund='evcc tot')
+BYR = _bm(verteiler_betrieb='scharf-rueckfall', verteiler_grund='Plan alt')
+T_AB = 'Hausakku folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: z'
+EV = {'status': 'OK', 'stand': '{T-60}', 'steuerbar': True}
+EVT = 'evcc kann den Hausakku mitsteuern, dann steuern zwei am selben Akku -- '
+LF = {'luefter_politik': {'a': {'urteil': 'an | Bedarf'}}, 'luefter_aktor': {'s': 'off', 'lc': 1200}, '_vorher': {'luefter_soll_seit': '{T-1200}'}}
+NZ = {'wp_netzbezug_dauer': {'s': 'on', 'lc': 900}, 'wp_netzbezug_leistung': {'s': '800'}}
+KS = {'wp_letzte_sitzung': {'s': '12.3', 'a': {'start': '{T-2000}', 'ende': '{T-1262}'}}}
+KO = {'wp_letzter_verdichterlauf': {'s': '8.5', 'a': {'start': '{T-1500}', 'ende': '{T-990}', 'sg4_an': False}}}
+
+FAELLE += [   # WAECHTER_V3: Gruppe B (Vortakt/Merker in _vorher) und C (_ce)
+    ('isg_entry', 'geladen', {'_ce': 'loaded'}, []),
+    ('isg_entry', 'Fehler beim Einrichten', {'_ce': 'setup_error'}, ['WP-Anbindung: ISG-Entry setup_error']),
+    ('isg_entry', 'Entry fehlt', {'_ce': '-'}, ['WP-Anbindung: ISG-Entry FEHLT']),
+    ('isg_entry', 'nicht gelesen', {'_ce': '?'}, 'np'),
+    ('auto_deckel_rueckfall', 'scharf', {}, []),
+    ('auto_deckel_rueckfall', 'Rueckfall bei frischem Plan', ADR, ['Auto-Deckel scharf, aber im Rueckfall (evcc tot) -- beim Laden sperrt F1']),
+    ('auto_deckel_rueckfall', 'ohne Grund', _bm(auto_deckel_betrieb='scharf-rueckfall'), ['Auto-Deckel scharf, aber im Rueckfall (None)']),
+    ('auto_deckel_rueckfall', 'Anlauf 20 min', _mit(ADR, {'anlauf': {'lc': 1200}}), []),
+    ('auto_deckel_rueckfall', 'Anlauf 21 min', _mit(ADR, {'anlauf': {'lc': 1260}}), ['Auto-Deckel scharf, aber im Rueckfall']),
+    ('auto_deckel_rueckfall', 'ohne Anlauf-Marker', _mit(ADR, {'anlauf': None}), ['Auto-Deckel scharf, aber im Rueckfall']),
+    ('auto_deckel_rueckfall', 'Plan 20 min alt', _mit(ADR, {'aus.verteiler': {'lu': 1200}}), ['Auto-Deckel scharf, aber im Rueckfall']),
+    ('auto_deckel_rueckfall', 'Plan 21 min alt, neu', _mit(ADR, {'aus.verteiler': {'lu': 1260}}), []),
+    ('auto_deckel_rueckfall', 'Plan 21 min alt, stand schon', _mit(ADR, {'aus.verteiler': {'lu': 1260}, '_vorher': {'befunde': ['Auto-Deckel scharf, aber im Rueckfall (x) -- y']}}),
+     ['Auto-Deckel scharf, aber im Rueckfall']),
+    ('auto_deckel_rueckfall', 'kein Plan', _mit(ADR, {'aus.verteiler': {'lu': 2760}}), []),
+    ('auto_deckel_rueckfall', 'Hausakku gesperrt', _mit(ADR, _sp(aus={'hausakku': 'aus'})), []),
+    ('auto_deckel_rueckfall', 'Nachlauf Hausakku', _mit(ADR, _sp(nachlauf=['hausakku'])), []),
+    ('auto_deckel_rueckfall', 'Not-Aus', _mit(ADR, _sp(not_aus_seit='{T-600}')), []),
+    ('auto_deckel_rueckfall', 'nur Balkonakku gesperrt', _mit(ADR, _sp(aus={'d2': 'aus'})), ['Auto-Deckel scharf, aber im Rueckfall']),
+    ('byd_rueckfall', 'Rueckfall bei frischem Plan', BYR, ['BYD-Manager im Rueckfall: Plan alt -- Drossel und Entlade-Grenze ohne Plan']),
+    ('byd_rueckfall', 'Anlauf 15 min', _mit(BYR, {'anlauf': {'lc': 900}}), []),
+    ('byd_rueckfall', 'Anlauf 16 min', _mit(BYR, {'anlauf': {'lc': 960}}), ['BYD-Manager im Rueckfall: Plan alt']),
+    ('byd_rueckfall', 'Plan 21 min alt, neu', _mit(BYR, {'aus.verteiler': {'lu': 1260}}), []),
+    ('byd_rueckfall', 'Plan 21 min alt, stand schon', _mit(BYR, {'aus.verteiler': {'lu': 1260}, '_vorher': {'befunde': ['BYD-Manager im R' + 'ueckfall: q']}}),
+     ['BYD-Manager im Rueckfall: Plan alt']),
+    ('byd_rueckfall', 'kein Plan', _mit(BYR, {'aus.verteiler': {'lu': 2760}}), []),
+    ('byd_rueckfall', 'Hausakku gesperrt', _mit(BYR, _sp(aus={'hausakku': 'aus'})), []),
+    ('byd_rueckfall', 'Grund lang', _bm(verteiler_betrieb='scharf-rueckfall-x', verteiler_grund='g' * 150), ['BYD-Manager im Rueckfall: ' + 'g' * 100 + ' -- Drossel']),
+    ('byd_rueckfall', 'Manager tot', {'aus.byd_manager_modus': {'s': 'unavailable', 'a': {'verteiler_betrieb': 'scharf-rueckfall'}}}, []),
+    ('treiber_kanal', 'Zeuge OK', _pl(treiber_status='OK'), []),
+    ('treiber_kanal', 'BEFUND ohne Liste', _pl(treiber_status='BEFUND: x'), ['Vorgabe aus dem Plan: BEFUND: x -- welches Geraet ihr nicht folgt']),
+    ('treiber_kanal', 'ein Eintrag', _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'abweichung', 'text': T_AB}]), [T_AB]),
+    ('treiber_kanal', 'Eintrag unlesbar', _pl(treiber_status='BEFUND', treiber_befunde=[5]), ['Vorgabe aus dem Plan: ein Eintrag des Zeugen ist nicht lesbar']),
+    ('treiber_kanal', 'Eintrag ohne Text', _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'abweichung', 'text': ''}]), ['Vorgabe aus dem Plan: ein Eintrag des Zeugen ist nicht lesbar']),
+    ('treiber_kanal', 'leere Liste', _pl(treiber_status='BEFUND: y', treiber_befunde=[]), ['Vorgabe aus dem Plan: BEFUND: y']),
+    ('treiber_kanal', 'Plan juenger als der Zeuge', _pl(treiber_status='BEFUND', publiziert_um='{T-600}', treiber_befunde=[{'art': 'plan', 'text': 'Die Vorgabe aus dem Plan kommt nicht an: h'}]), []),
+    ('treiber_kanal', 'Plan juenger, stand schon', _mit(_pl(treiber_status='BEFUND', publiziert_um='{T-600}', treiber_befunde=[{'art': 'plan', 'text': 'Die Vorgabe aus dem Plan kommt nicht an: h'}]),
+                                                         {'_vorher': {'befunde': ['Die Vorgabe aus dem Plan kommt nicht an: alt']}}), ['Die Vorgabe aus dem Plan kommt nicht an: h']),
+    ('treiber_kanal', 'Plan 21 min alt', _mit(_pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'plan', 'text': 'Die Vorgabe aus dem Plan kommt nicht an: h'}]),
+                                              {'aus.verteiler': {'lu': 1260}}), []),
+    ('treiber_kanal', 'Folge eines Befunds', _mit(BYR, _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'rueckfall', 'text': 'Hausakku stellt nach Sicherheitsregeln: r', 'folge': ['BYD-Manager im Rueckfall']}])), []),
+    ('treiber_kanal', 'Folge eines still gesetzten', _mit(BYR, {'aus.verteiler': {'lu': 1260}}, _pl(treiber_status='BEFUND', publiziert_um='{T-60}',
+                                                          treiber_befunde=[{'art': 'rueckfall', 'text': 'Hausakku stellt nach Sicherheitsregeln: r', 'folge': ['BYD-Manager im Rueckfall']}])), []),
+    ('treiber_kanal', 'Folge, die nicht steht', _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'rueckfall', 'text': 'Hausakku stellt nach Sicherheitsregeln: r', 'folge': ['BYD-Manager im Rueckfall']}]),
+     ['Hausakku stellt nach Sicherheitsregeln: r']),
+    ('treiber_kanal', 'Folge im eigenen Kanal', _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'abweichung', 'text': 'Ladeziel folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: a'},
+                                                                                            {'art': 'rueckfall', 'text': 'Balkonakku stellt nach Sicherheitsregeln: b', 'folge': ['Ladeziel folgt']}]),
+     ['Ladeziel folgt der Vorgabe aus dem Plan nicht']),
+    ('treiber_kanal', 'Stellweg gesperrt', _mit(_sp(aus={'hausakku': 'aus'}), _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'rueckfall', 'stellweg': 'hausakku', 'text': 'Hausakku stellt nach Sicherheitsregeln: r'}])), []),
+    ('treiber_kanal', 'zwei Stellwege, einer gesperrt', _mit(_sp(aus={'hausakku': 'aus'}), _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'rueckfall', 'stellweg': 'hausakku+d2', 'text': 'Hausakku stellt nach Sicherheitsregeln: r'}])),
+     ['Hausakku stellt nach Sicherheitsregeln: r']),
+    ('treiber_kanal', 'Not-Aus', _mit(_sp(not_aus_seit='{T-600}'), _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'ohne_ziel', 'stellweg': 'd2', 'text': 'Balkonakku stellt nach Sicherheitsregeln: n'}])), []),
+    ('treiber_kanal', 'Abweichung trotz Not-Aus', _mit(_sp(not_aus_seit='{T-600}'), _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'abweichung', 'stellweg': 'd2', 'text': 'Balkonakku folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: n'}])),
+     ['Balkonakku folgt der Vorgabe']),
+    ('treiber_kanal', 'Anlauf', _mit({'anlauf': {'lc': 600}}, _pl(treiber_status='BEFUND: x')), []),
+    ('treiber_kanal', 'Zeuge alt', _pl(treiber_status='BEFUND: x', publiziert_um='{T-2760}'), []),
+    ('evcc_hut', 'nicht steuerbar', _pl(evcc_hut=dict(EV, steuerbar=False, automatik='battery', optimizer=True)), []),
+    ('evcc_hut', 'Optimierer steuert', _pl(evcc_hut=dict(EV, automatik='battery', optimizer=True)), [EVT + 'der evcc-Optimierer steuert den Hausakku automatisch -- in evcc']),
+    ('evcc_hut', 'Automatik ohne Optimierer', _pl(evcc_hut=dict(EV, automatik='full', optimizer=False)), [EVT + 'die Automatik des evcc-Optimierers ist eingestellt']),
+    ('evcc_hut', 'Automatik unbekannt', _pl(evcc_hut=dict(EV, automatik='x', optimizer=True)), [EVT + 'der evcc-Optimierer steuert automatisch (Stufe unbekannt)']),
+    ('evcc_hut', 'Optimierer an, Automatik fehlt', _pl(evcc_hut=dict(EV, optimizer=True)), [EVT + 'der evcc-Optimierer ist an']),
+    ('evcc_hut', 'Automatik off', _pl(evcc_hut=dict(EV, automatik='off', optimizer=True)), []),
+    ('evcc_hut', 'fuenf Gruende', _pl(evcc_hut=dict(EV, netzlade_grenze=0.2, entladesperre=True, modus_extern='hold', netz_entladen=True)),
+     [EVT + 'evcc laedt den Hausakku aus dem Netz, sobald der Strom billig genug ist, evcc sperrt das Entladen des Hausakkus beim schnellen oder geplanten Laden des Autos, '
+      'ein anderes Programm stellt den Hausakku ueber evcc auf halten, evcc darf den Hausakku ins Netz entladen -- in evcc']),
+    ('evcc_hut', 'Modus unbekannt', _pl(evcc_hut=dict(EV, modus_extern='Laber')), [EVT + 'ein anderes Programm stellt den Hausakku ueber evcc (Modus unbekannt)']),
+    ('evcc_hut', 'Modus leer', _pl(evcc_hut=dict(EV, modus_extern='unknown')), []),
+    ('evcc_hut', 'Baustein aus', _pl(evcc_hut={'status': 'AUS: kein Auto'}), []),
+    ('evcc_hut', 'Lesung 16 min alt, ohne Vortakt', _pl(evcc_hut=dict(EV, stand='{T-960}', automatik='battery', optimizer=True)), []),
+    ('evcc_hut', 'Lesung 15 min alt', _pl(evcc_hut=dict(EV, stand='{T-900}', automatik='battery', optimizer=True)), [EVT]),
+    ('evcc_hut', 'HALTEN: stand und war reif', _mit(_pl(evcc_hut={'status': 'FEHLER: evcc weg'}),
+                                                   {'_vorher': {'befunde': [EVT + 'alt -- in evcc abschalten oder bewusst so lassen'], 'befund_reif': [EVT[:40]]}}), [EVT + 'alt']),
+    ('evcc_hut', 'HALTEN: stand, aber nicht reif', _mit(_pl(evcc_hut={'status': 'FEHLER: evcc weg'}), {'_vorher': {'befunde': [EVT + 'alt'], 'befund_reif': []}}), []),
+    ('evcc_hut', 'Zeuge alt', _pl(evcc_hut=dict(EV, automatik='battery', optimizer=True), publiziert_um='{T-2760}'), []),
+    ('luefter_folge', 'Soll an, Aktor aus 20 min', LF, ['Luefter folgt der Politik nicht: Soll an seit 20 min, Aktor aus seit 20 min']),
+    ('luefter_folge', 'Aktor aus 15 min', _mit(LF, {'luefter_aktor': {'s': 'off', 'lc': 900}}), []),
+    ('luefter_folge', 'Aktor und Soll 16 min', _mit(LF, {'luefter_aktor': {'s': 'off', 'lc': 960}, '_vorher': {'luefter_soll_seit': '{T-960}'}}), ['Luefter folgt der Politik nicht: Soll an seit 16 min']),
+    ('luefter_folge', 'Soll seit 15 min', _mit(LF, {'_vorher': {'luefter_soll_seit': '{T-900}'}}), []),
+    ('luefter_folge', 'ohne Merker', _mit(LF, {'_vorher': {}}), []),
+    ('luefter_folge', 'Automatik aus', _mit(LF, {'luefter_automatik': {'s': 'off'}}), []),
+    ('luefter_folge', 'Tor sperrt', _mit(LF, {'luefter_tor': {'a': {'sperre': 'true'}}}), []),
+    ('luefter_folge', 'Aktor an', _mit(LF, {'luefter_aktor': {'s': 'on', 'lc': 1200}}), []),
+    ('luefter_folge', 'Grund 2 Kreisfolge', _mit(LF, {'luefter_politik': {'a': {'urteil': 'aus | nein'}}, 'luefter_kreisfolge': {'a': {'urteil': 'an|k'}}}), ['Luefter folgt der Politik nicht']),
+    ('luefter_folge', 'Grund 3 alt', _mit(LF, {'luefter_politik': {'a': {'urteil': 'aus'}}, 'luefter_ueberschuss': {'lu': 960, 'a': {'urteil': 'an'}}}), []),
+    ('luefter_folge', 'Politik eingefroren', _mit(LF, {'luefter_politik': {'lu': 960}}), []),
+    ('luefter_folge', 'Grund 3 Ueberschuss', _mit(LF, {'luefter_politik': {'a': {'urteil': 'aus'}}, 'luefter_ueberschuss': {'a': {'urteil': 'an'}}}), ['Luefter folgt der Politik nicht']),
+    ('luefter_folge', 'ohne Grund 3', _mit(LF, {'luefter_ueberschuss': None}), ['Luefter folgt der Politik nicht']),
+    ('luefter_folge', 'ohne Tor', _mit(LF, {'luefter_tor': None}), []),
+    ('wp_zieht_netz', 'Netzbezug 15 min', NZ, ['WP zieht Netz: 800 W, ueber 300 W seit ']),
+    ('wp_zieht_netz', 'aus', _mit(NZ, {'wp_netzbezug_dauer': {'s': 'off'}}), []),
+    ('wp_zieht_netz', 'Holz aus und Plan ja', _mit(NZ, {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}, 'aus.verteiler': {'a': {'wp_freigabe_netz': 'ja'}}}), []),
+    ('wp_zieht_netz', 'Holz aus, naechstes Viertel ja', _mit(NZ, {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}, 'aus.verteiler': {'a': {'wp_freigabe_netz_naechste': 'ja'}}}), []),
+    ('wp_zieht_netz', 'Holz aus, Plan nein', _mit(NZ, {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}, 'aus.verteiler': {'a': {'wp_freigabe_netz': 'nein'}}}), ['WP zieht Netz']),
+    ('wp_zieht_netz', 'Plan ja ohne Holz aus', _mit(NZ, {'aus.verteiler': {'a': {'wp_freigabe_netz': 'ja'}}}), ['WP zieht Netz']),
+    ('wp_zieht_netz', 'Holz aus 32 Tage voraus', _mit(NZ, {'regler.holz_aus_bis': {'a': {'timestamp': '{E+2764800}'}}, 'aus.verteiler': {'a': {'wp_freigabe_netz': 'ja'}}}), ['WP zieht Netz']),
+    ('wp_zieht_netz', 'Urlaub und Plan ja', _mit(NZ, U_AN, {'aus.verteiler': {'a': {'wp_freigabe_netz': 'ja'}}}), []),
+    ('wp_zieht_netz', 'Plan alt', _mit(NZ, {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}, 'aus.verteiler': {'a': {'wp_freigabe_netz': 'ja', 'stand': '{T-1860}'}}}), ['WP zieht Netz']),
+    ('wp_zieht_netz', 'Merker vor 30 min', _mit(NZ, {'_vorher': {'netz_ok_zuletzt': '{T-1800}'}}), []),
+    ('wp_zieht_netz', 'Merker vor 31 min', _mit(NZ, {'_vorher': {'netz_ok_zuletzt': '{T-1860}'}}), ['WP zieht Netz']),
+    ('wp_kurzlauf', 'kurze Sitzung frisch', KS, ['WP Kurzlauf: Sitzung 12.3 min (']),
+    ('wp_kurzlauf', 'kurze Sitzung vor 61 min', _mit(KS, {'wp_letzte_sitzung': {'a': {'ende': '{T-3660}'}}}), []),
+    ('wp_kurzlauf', 'Sitzung 30 min', _mit(KS, {'wp_letzte_sitzung': {'s': '30.0'}}), []),
+    ('wp_kurzlauf', 'Start kurz nach HA-Start', _mit(KS, {'_vorher': {'letzter_start': '{T-2300}'}}), []),
+    ('wp_kurzlauf', 'Start 11 min nach HA-Start', _mit(KS, {'_vorher': {'letzter_start': '{T-2700}'}}), ['WP Kurzlauf: Sitzung']),
+    ('wp_kurzlauf', 'Start genau 600 s nach HA-Start', _mit(KS, {'_vorher': {'letzter_start': '{T-2600}'}}), []),
+    ('wp_kurzlauf', 'Start 601 s nach HA-Start', _mit(KS, {'_vorher': {'letzter_start': '{T-2601}'}}), ['WP Kurzlauf: Sitzung']),
+    ('wp_kurzlauf', 'Sitzung unlesbar', _mit(KS, {'wp_letzte_sitzung': {'s': 'unknown'}}), []),
+    ('wp_kurzlauf', 'ohne SG4', KO, ['WP Kurzlauf ohne SG4: Verdichter 8.5 min (']),
+    ('wp_kurzlauf', 'ohne SG4, aber SG4 an', _mit(KO, {'wp_letzter_verdichterlauf': {'a': {'sg4_an': True}}}), []),
+    ('wp_kurzlauf', 'ohne SG4 in der Sitzung', _mit(KO, {'wp_letzte_sitzung': {'a': {'ende': '{T-1460}'}}}), []),
+    ('wp_kurzlauf', 'beides', _mit(KS, {'wp_letzter_verdichterlauf': {'s': '8.5', 'a': {'start': '{T-1100}', 'ende': '{T-590}', 'sg4_an': False}}}),
+     ['WP Kurzlauf: Sitzung', 'WP Kurzlauf ohne SG4']),
+]
+
+BYR_T = 'BYD-Manager im Rueckfall: Plan alt -- Drossel und Entlade-Grenze ohne Plan'
+K_BYR = merk_schluessel(BYR_T)
+T_AB2 = 'Hausakku folgt der Vorgabe aus dem Plan nicht, obwohl freigegeben: '
+ROL = _pl(rollen_status='BEFUND: 1', rollen_befunde=['pv.w: tot (unavailable)'])
+
+# WAECHTER_V3: Reife (befund_merk/befund_reif/befund_neu) -- (Fall, Aenderungen mit Vortakt, Erwartung (Merker, reif, neu)); das Gate vergleicht dazu je Lage mit dem YAML
+FAELLE_R = [
+    ('kein Befund', {}, (0, 0, 0)),
+    ('neu, ohne Vortakt', BYR, (1, 0, 0)),
+    ('steht 15 min', _mit(BYR, {'_vorher': {'befund_merk': [[K_BYR, '{T-900}', '{T-300}', BYR_T]]}}), (1, 1, 1)),
+    ('steht 14 min', _mit(BYR, {'_vorher': {'befund_merk': [[K_BYR, '{T-840}', '{T-300}', BYR_T]]}}), (1, 0, 0)),
+    ('schon reif', _mit(BYR, {'_vorher': {'befund_merk': [[K_BYR, '{T-3600}', '{T-300}', BYR_T]], 'befund_reif': [K_BYR]}}), (1, 1, 0)),
+    ('Anlauf 30 min, nicht reif', _mit(BYR, {'anlauf': {'lc': 1800}, '_vorher': {'befund_merk': [[K_BYR, '{T-3600}', '{T-300}', BYR_T]]}}), (1, 0, 0)),
+    ('Anlauf 30 min, war reif', _mit(BYR, {'anlauf': {'lc': 1800}, '_vorher': {'befund_merk': [[K_BYR, '{T-3600}', '{T-300}', BYR_T]], 'befund_reif': [K_BYR]}}), (1, 1, 0)),
+    ('Anlauf 31 min', _mit(BYR, {'anlauf': {'lc': 1860}, '_vorher': {'befund_merk': [[K_BYR, '{T-3600}', '{T-300}', BYR_T]]}}), (1, 1, 1)),
+    ('weg seit 10 min, ohne Befund', {'_vorher': {'befund_merk': [[K_BYR, '{T-3600}', '{T-600}', BYR_T]]}}, (1, 0, 0)),
+    ('weg seit 10 min, war reif', {'_vorher': {'befund_merk': [[K_BYR, '{T-3600}', '{T-600}', BYR_T]], 'befund_reif': [K_BYR]}}, (1, 1, 0)),
+    ('weg seit 11 min', {'_vorher': {'befund_merk': [[K_BYR, '{T-3600}', '{T-660}', BYR_T]], 'befund_reif': [K_BYR]}}, (0, 0, 0)),
+    ('gehalten neben einem anderen', _mit(ROL, {'_vorher': {'befund_merk': [[K_BYR, '{T-1200}', '{T-300}', BYR_T]]}}), (2, 1, 1)),
+    ('Rolle: Schluessel bis zum Doppelpunkt', _mit(ROL, {'_vorher': {'befund_merk': [['Rolle pv.w', '{T-1200}', '{T-300}', 'Rolle pv.w: alt']]}}), (1, 1, 1)),
+    ('zwei Texte, ein Schluessel', _pl(treiber_status='BEFUND', treiber_befunde=[{'art': 'abweichung', 'text': T_AB2 + '1'}, {'art': 'abweichung', 'text': T_AB2 + '2'}]), (1, 0, 0)),
+    ('kaputter Vortakt', _mit(BYR, {'_vorher': {'befund_merk': [[K_BYR, '{T-900}'], 'x', 5], 'befund_reif': 'kaputt'}}), (1, 0, 0)),
+]
+
+# BASIS-Ergaenzung: so ist die gesunde Lage auch fuer die Hinweise still (puls: je Job der Test-Tabelle ein frisches Lebenszeichen;
+# mit echten Namen im Gate fehlen sie dort -- YAML und Python melden dann beide 'noch kein Lebenszeichen', der Vergleich bleibt gleich)
+BASIS_H = {
+    'pv.prognose_rest_kwh': {'a': {'quelle': 'open-meteo'}}, 'pv.prognose_morgen_kwh': {'a': {'quelle': 'open-meteo'}},
+    'wp.leistung_gemessen_w': {'s': '500'}, 'netz_saldo': {'s': '12.5', 'a': {'status': 'OK'}},
+    'aus.kaelte_voraus': {'s': '1.5', 'lu': 300, 'a': {'betrieb': 'ok', 'fehler': '', 'version': 'KAELTE_VORAUS_V3'}},
+    'aus.verteiler': {'a': {'version': 'VERTEILER_V136', 'klartext': 'KLARTEXT_V2', 'entlade_quelle': 'OK: gemessen'}},
+    'aus.wp_letzter_lauf': {'s': 'OK', 'a': {'stand': '{T-300}', 'status': 'OK'}},
+    'aus.platte_frei': {'a': {'status': 'OK', 'puls': {'j1': [1, 0], 'j5': [1, 0], 'js': [1, 0], 'jt': [1, 0]}}},
+    'aus.modell': {'s': 'OK', 'a': {'stand': '{T-7200}', 'version': 'MODELL_V35'}},
+    'heizkreis_zeuge': {'s': 'off', 'lc': 3600},
+}
+
+
+def basis_mit_h(b):
+    """BASIS + BASIS_H (s/lc/lu ersetzen, Attribute je Schluessel; '{DEL}' nimmt eines weg)"""
+    n = {k: dict(v, a=dict(v.get('a') or {})) for k, v in b.items()}
+    for ref, x in BASIS_H.items():
+        z = n.setdefault(ref, {'a': {}})
+        for k in ('s', 'lc', 'lu'):
+            if k in x:
+                z[k] = x[k]
+        for k, v in (x.get('a') or {}).items():
+            if v == '{DEL}':
+                z['a'].pop(k, None)
+            else:
+                z['a'][k] = v
+    return n
+
+
+def _ve(**a):
+    return {'aus.verteiler': {'a': a}}
+
+
+def _pz(**a):
+    return {'aus.platte_frei': {'a': a}}
+
+
+def _jobs(t):
+    return [j for j, _ in t['listen']['puls_jobs']]
+
+
+def _puls_alle(t, **sonder):
+    p = {j: [1, 0] for j in _jobs(t)}
+    p.update(sonder)
+    return p
+
+
+_KZ = {'wp_letzte_sitzung': {'s': '20.0', 'a': {'start': '{T-5200}', 'ende': '{T-4000}'}}}   # 20-min-Sitzung 10:08-10:28, 67 min her
+_KO = {'wp_letzter_verdichterlauf': {'s': '12.5', 'a': {'start': '{T-4800}', 'ende': '{T-4050}', 'sg4_an': False}},
+       'wp_letzte_sitzung': {'s': '220.0', 'a': {'start': '{T-90600}', 'ende': '{T-77400}'}}}
+
+# (Hinweis, Fall, Aenderungen, Erwartung) -- wie FAELLE; '_vorher' traegt den Vortakt (Attribute des Systemcheck-Sensors)
+FAELLE_H = [
+    ('h_ww_fuehler', 'WW unlesbar', _ve(eingang_ersatz='WW-Fuehler unlesbar seit 70 min'), ['Warmwasser-Fuehler (Ohmpilot) laenger als 60 min unlesbar']),
+    ('h_ww_fuehler', 'ohne Plan still', {'aus.verteiler': {'lu': 2760, 'a': {'eingang_ersatz': 'WW-Fuehler unlesbar'}}}, []),
+    ('h_ww_fuehler', 'anderer Ersatz', _ve(eingang_ersatz='Puffer kalt'), []),
+    ('h_wetter', '12 h Speicher', {'aus.waermeplan_48h': {'a': {'wetter_quelle': 'Speicher', 'wetter_stand': '{T-43200}', 'wetter_reicht_bis': '{T+86400}'}}},
+     ['Wetterdienst seit 09.11. 23:35 nicht erreichbar -- der Waermeplan rechnet mit der gespeicherten Vorhersage, Vorrat bis 11.11. 11:35']),
+    ('h_wetter', '11.9 h', {'aus.waermeplan_48h': {'a': {'wetter_quelle': 'Speicher', 'wetter_stand': '{T-42840}'}}}, []),
+    ('h_wetter', 'ohne Vorrat', {'aus.waermeplan_48h': {'a': {'wetter_quelle': 'Speicher', 'wetter_stand': '{T-50000}'}}},
+     ['Wetterdienst seit 09.11. 21:41 nicht erreichbar -- der Waermeplan rechnet mit der gespeicherten Vorhersage']),
+    ('h_wp_manager_aktiv', 'aus', {'wp_manager_aktiv': {'s': 'off'}}, ['{o:wp_manager_aktiv} ist off (Handpolitik)']),
+    ('h_wp_manager_aktiv', 'an', {'wp_manager_aktiv': {'s': 'on', 'lc': 60}}, []),
+    ('h_wp_manager_aktiv', 'fehlt', {'wp_manager_aktiv': None}, ['{o:wp_manager_aktiv} ist unknown (Handpolitik)']),
+    ('h_prognose_quelle', 'heute Speicher', {'pv.prognose_rest_kwh': {'a': {'quelle': 'speicher'}}}, ['Prognose-Quelle heute: speicher']),
+    ('h_prognose_quelle', 'beide ohne', {'pv.prognose_rest_kwh': {'a': {'quelle': DEL}}, 'pv.prognose_morgen_kwh': None},
+     ['Prognose-Quelle heute: None', 'Prognose-Quelle morgen: None']),
+    ('h_prognose_quelle', 'morgen open-meteo', {'pv.prognose_morgen_kwh': {'s': '0', 'a': {'quelle': 'open-meteo'}}}, []),
+    ('h_wp_aufnahme', 'geschaetzt', {'wp.aufnahme_w': {'a': {'quelle': ' geschaetzt '}}}, ['{o:wp.aufnahme_w} geschaetzt: 3EM liefert nicht']),
+    ('h_wp_aufnahme', 'gemessen', {'wp.aufnahme_w': {'a': {'quelle': 'geschaetzt?'}}}, []),
+    ('h_aussen_quellen', 'eine', {'aussen_quellen': {'s': '1', 'lc': 600}}, ['nur 1 von 2 Aussenfuehlern ETA/ISG (seit 10 min)']),
+    ('h_aussen_quellen', 'eins komma fuenf', {'aussen_quellen': {'s': '1.5'}}, ['nur 1.5 von 2 Aussenfuehlern']),
+    ('h_aussen_quellen', 'keine (Befund, kein Hinweis)', {'aussen_quellen': {'s': '0'}}, []),
+    ('h_aussen_quellen', 'tot', {'aussen_quellen': {'s': 'unknown'}}, []),
+    ('h_tagesbedarf', 'ohne stand', {'tagesbedarf_dyn': {'a': {'stand': DEL}}}, ['Tagesbedarf-Schatten: noch kein Lauf']),
+    ('h_text_leck', 'Fachwort', _ve(text_leck='Z4b'), ['Anzeige: Fachwort im Verteiler-Text (Z4b)']),
+    ('h_text_leck', 'leer', _ve(text_leck=''), []),
+    ('h_3em', 'unavailable', {'wp.leistung_gemessen_w': {'s': 'unavailable'}}, ['3EM unlesbar: {o:wp.leistung_gemessen_w} = unavailable']),
+    ('h_3em', 'Null gilt', {'wp.leistung_gemessen_w': {'s': '0'}}, []),
+    ('h_kosten_zeuge', 'ohne status', {'netz_saldo': {'a': {'status': DEL}}}, ['Kosten-Zeuge: kein status']),
+    ('h_kosten_zeuge', 'FEHLER', {'netz_saldo': {'a': {'status': 'FEHLER: Tibber tot'}}}, ['Kosten-Zeuge: FEHLER: Tibber tot']),
+    ('h_kosten_zeuge', 'OK', {'netz_saldo': {'s': '-3.1', 'a': {'status': 'OK'}}}, []),
+    ('h_deckel_pausen', 'zweimal', {'aus.deckel_pausen_heute': {'s': '2.0'}}, ['deckel_politik heute 2x pausiert']),
+    ('h_deckel_pausen', 'null', {'aus.deckel_pausen_heute': {'s': '0'}}, []),
+    ('h_kaelte_voraus', 'fehlt', {'aus.kaelte_voraus': None}, ['Kaelte-Voraus: Entity fehlt']),
+    ('h_kaelte_voraus', '60 min', {'aus.kaelte_voraus': {'lu': 3600}}, []),
+    ('h_kaelte_voraus', '61 min', {'aus.kaelte_voraus': {'lu': 3660}}, ['Kaelte-Voraus still seit 61 min (Grenze 60)']),
+    ('h_kaelte_voraus', 'alles faul', {'aus.kaelte_voraus': {'a': {'betrieb': DEL, 'fehler': 'Open-Meteo tot', 'version': 'X_V1'}}},
+     ['Kaelte-Voraus: betrieb = None', 'Kaelte-Voraus meldet: Open-Meteo tot', 'Kaelte-Voraus: fremde Version X_V1']),
+    ('h_kaelte_voraus', 'fehler None', {'aus.kaelte_voraus': {'a': {'fehler': None}}}, []),
+    ('h_luefter_kreisfolge', 'fehlt', {'luefter_kreisfolge': None}, ['Luefter Kreisfolge: Entity fehlt']),
+    ('h_luefter_ueberschuss', 'fehlt', {'luefter_ueberschuss': None}, ['Luefter Ueberschuss: Entity fehlt']),
+    ('h_auto_deckel', 'Schatten und evcc tot', {'aus.byd_manager_modus': {'a': {'auto_deckel_betrieb': 'schatten', 'evcc_tot': True}}},
+     ['Auto-Deckel im Schatten', 'evcc-Quelle tot']),
+    ('h_auto_deckel', 'Manager tot', {'aus.byd_manager_modus': {'s': 'unavailable', 'a': {'auto_deckel_betrieb': 'schatten'}}}, []),
+    ('h_regler_schatten', 'Schatten', {'aus.byd_manager_modus': {'a': {'regler_betrieb': 'schatten'}}}, ['Regler-Grenze im Schatten']),
+    ('h_regler_schatten', 'scharf-frei', {'aus.byd_manager_modus': {'a': {'regler_betrieb': 'scharf-frei'}}}, []),
+    ('h_verteiler', 'fremde Version', _ve(version='X9'), ['Verteiler: fremde Version X9 (FAMILIE, 7.7)']),
+    ('h_verteiler', 'ohne Version, abw', _ve(version=DEL, abw_status='3 Abweichungen'), ['Verteiler: fremde Version None', 'Verteiler-Abweichungszaehler: 3 Abweichungen']),
+    ('h_verteiler', 'abw OK', _ve(abw_status='OK: 0'), []),
+    ('h_anlauf_fehlt', 'fehlt', {'anlauf': None}, ['Anlauf-Marker fehlt ({e:anlauf})']),
+    ('h_verteiler_geraete', 'AUSFALL', _ve(geraete_status='AUSFALL: Sauna'), ['Verteiler-Geraete: AUSFALL: Sauna']),
+    ('h_verteiler_geraete', 'OK', _ve(geraete_status='OK: 2 Geraete'), []),
+    ('h_lauf_protokoll', 'fehlt', {'aus.wp_letzter_lauf': None}, ['Lauf-Protokoll: Sensor fehlt']),
+    ('h_lauf_protokoll', 'ohne stand, status FEHLER', {'aus.wp_letzter_lauf': {'s': 'FEHLER', 'a': {'stand': DEL, 'status': 'FEHLER: x'}}},
+     ['Lauf-Protokoll: kein Zeitstempel (FEHLER)', 'Lauf-Protokoll: status FEHLER: x']),
+    ('h_lauf_protokoll', '45 min', {'aus.wp_letzter_lauf': {'a': {'stand': '{T-2700}'}}}, []),
+    ('h_lauf_protokoll', '46 min', {'aus.wp_letzter_lauf': {'a': {'stand': '{T-2760}'}}}, ['Lauf-Protokoll still seit 46 min (Grenze 45)']),
+    ('h_wortliste', 'FEHLT', _ve(klartext='FEHLT'), ['Wortliste: klartext = FEHLT']),
+    ('h_wortliste', 'ohne Plan still', {'aus.verteiler': {'a': {'klartext': 'FEHLT', 'status': 'AUSFALL'}}}, []),
+    ('h_platte', 'HAOS aus', {'host_disk_free': {'s': 'unavailable'}}, ['Platte {l:platte:0}: {e:host_disk_free} ist unavailable']),
+    ('h_platte', 'HAOS fehlt', {'host_disk_free': None}, ['Platte {l:platte:0}: {e:host_disk_free} ist nicht aktiv']),
+    ('h_platte', 'LXC status', _pz(status='FEHLER: df'), ['Platte {l:platte:1}: status FEHLER: df']),
+    ('h_platte', 'wenig frei (Befund, kein Hinweis)', {'host_disk_free': {'s': '0.5'}, 'aus.platte_frei': {'a': {'status': 'OK: df'}}}, []),
+    ('h_delta2_leer', 'leer offline', {'d2.status': {'s': 'offline', 'lc': 3600}, 'd2.soc': {'s': '20'}}, ['Delta 2 leer und offline seit 10:35']),
+    ('h_delta2_leer', '21 %', {'d2.status': {'s': 'offline'}, 'd2.soc': {'s': '21'}}, []),
+    ('h_delta2_leer', 'Ladung unlesbar', {'d2.status': {'s': 'offline'}, 'd2.soc': {'s': 'unknown'}}, []),
+    ('h_starts', 'unlesbar', {'starts_echt': {'a': {'tag': '{D-1}'}}, 'starts_heute': {'s': 'unavailable'}}, ['Starts-Zaehler unlesbar: {e:starts_heute} = unavailable']),
+    ('h_starts', '4 Starts, 61 min', {'starts_echt': {'s': '4'}, 'wp.verdichter': {'lc': 3660}}, ['WP heute 4 Verdichterstarts (Grenze 3)']),
+    ('h_starts', '4 Starts, 60 min', {'starts_echt': {'s': '4'}, 'wp.verdichter': {'lc': 3600}}, []),
+    ('h_starts', '3 Starts', {'starts_echt': {'s': '3'}, 'wp.verdichter': {'lc': 9000}}, []),
+    ('h_kern', 'fehlt, Neustart 27 h', {'aus.modell': None, 'anlauf': {'lc': 97200}}, ['Kern: {e:aus.modell} fehlt seit dem Neustart vor 27 h']),
+    ('h_kern', 'fehlt, Neustart 26 h', {'aus.modell': None, 'anlauf': {'lc': 93600}}, []),
+    ('h_kern', 'ohne stand', {'aus.modell': {'a': {'stand': DEL}}}, ['Kern: {e:aus.modell} ohne Zeitstempel']),
+    ('h_kern', 'still 27 h', {'aus.modell': {'a': {'stand': '{T-97200}'}}}, ['Kern still seit 27 h (Grenze 26)']),
+    ('h_kern', 'PRUEFEN mit hinweis', {'aus.modell': {'s': 'PRUEFEN', 'a': {'hinweis': 'Nachtbilanz 30 % daneben -- pruefen'}}}, ['Nachtbilanz 30 % daneben']),
+    ('h_kern', 'PRUEFEN leerer hinweis', {'aus.modell': {'s': 'PRUEFEN', 'a': {'hinweis': ''}}}, []),
+    ('h_kern', 'FEHLER ohne hinweis', {'aus.modell': {'s': 'FEHLER: x', 'a': {'nacht_text': 'Influx'}}}, ['Kern: FEHLER: x -- Influx']),
+    ('h_kern', 'FEHLER ohne Text, fremd', {'aus.modell': {'s': 'FEHLER', 'a': {'version': 'X'}}}, ['Kern: FEHLER -- -', 'Kern: fremde Version X']),
+    ('h_verteiler_akku', 'Rueckfall', _ve(entlade_quelle='RUECKFALL 0,9'), ['Verteiler-Akku im Rueckfall: RUECKFALL 0,9']),
+    ('h_verteiler_akku', 'ohne Plan still', {'aus.verteiler': {'a': {'entlade_quelle': 'X', 'status': 'FEHLER'}}}, []),
+    ('h_kurzlauf', 'Quelle fehlt', {'wp_letzter_verdichterlauf': None}, ['Kurzlauf-Quelle fehlt: {e:wp_letzter_verdichterlauf}']),
+    ('h_kurzlauf', 'Sitzung 20 min, 67 min her', _KZ, ['WP heute Kurzlauf: Sitzung 20.0 min um 10:08 (Grenze 30 min)']),
+    ('h_kurzlauf', 'Sitzung 20 min, 50 min her (Befund)', {'wp_letzte_sitzung': {'s': '20.0', 'a': {'start': '{T-4200}', 'ende': '{T-3000}'}}}, []),
+    ('h_kurzlauf', 'Sitzung 30 min', {'wp_letzte_sitzung': {'s': '30.0', 'a': {'start': '{T-5800}', 'ende': '{T-4000}'}}}, []),
+    ('h_kurzlauf', 'Sitzung gestern', {'wp_letzte_sitzung': {'s': '20.0', 'a': {'start': '{T-48000}', 'ende': '{T-46800}'}}}, []),
+    ('h_kurzlauf', 'nach HA-Start', dict(_KZ, _vorher={'letzter_start': '{T-5700}'}), []),
+    ('h_kurzlauf', 'HA-Start lange her', dict(_KZ, _vorher={'letzter_start': '{T-5900}'}), ['WP heute Kurzlauf: Sitzung 20.0 min']),
+    ('h_kurzlauf', 'ohne SG4', _KO, ['WP heute Kurzlauf ohne SG4: Verdichter 12.5 min um 10:15 (Grenze 30 min)']),
+    ('h_kurzlauf', 'ohne SG4, war an', {'wp_letzter_verdichterlauf': dict(_KO['wp_letzter_verdichterlauf'], a=dict(_KO['wp_letzter_verdichterlauf']['a'], sg4_an=True))}, []),
+    ('h_kurzlauf', 'Quelle tot', {'wp_letzter_verdichterlauf': {'s': 'unknown'}}, []),
+    ('h_cron_puls', 'alle da', lambda t: _pz(puls=_puls_alle(t)), []),
+    ('h_cron_puls', 'einer fehlt', lambda t: _pz(puls={j: [1, 0] for j in _jobs(t)[1:]}), ['Cron {j:1min}: noch kein Lebenszeichen (~/puls/{j:1min} fehlt)']),
+    ('h_cron_puls', 'Faelle', lambda t: _pz(puls=_puls_alle(t, **{_jobs(t)[0]: [-3.6, 0], _jobs(t)[1]: [1, 2], _jobs(t)[2]: [1, 'kaputt'], _jobs(t)[3]: 'x'})),
+     ['Cron {j:1min}: Puls-Zeit 4 min in der Zukunft', 'Cron {j:5min}: letzter Lauf rc=2', 'Cron {j:std}: Puls-Datei kaputt', 'Cron {j:tag}: Puls unlesbar (x)']),
+    ('h_cron_puls', 'drei Werte, Objekt', lambda t: _pz(puls=_puls_alle(t, **{_jobs(t)[0]: [1, 0, 1], _jobs(t)[1]: {'a': 1, 'b': 2}})), ['Cron {j:1min}: Puls unlesbar ([1, 0, 1])']),
+    ('h_cron_puls', 'Status FEHLER', lambda t: _pz(puls={}, puls_status='FEHLER'), []),
+    ('h_cron_puls', 'Zeuge alt', lambda t: _pz(puls={}, publiziert_um='{T-2760}'), []),
+    ('h_zeuge_fehler', 'drei FEHLER', _pz(freigaben_status='FEHLER: a', rollen_status='FEHLER: b', treiber_status='FEHLER: c'),
+     ['Freigaben nicht pruefbar: FEHLER: a (platte.py PLATTE_V4)', 'Rollen nicht pruefbar: FEHLER: b', 'Ob die Geraete der Vorgabe aus dem Plan folgen, ist nicht pruefbar: FEHLER: c']),
+    ('h_zeuge_fehler', 'Zeuge alt', _pz(freigaben_status='FEHLER: a', publiziert_um='{T-2760}'), []),
+    ('h_evcc', 'FEHLER', _pz(evcc_hut={'status': 'FEHLER: x', 'stand': '{T-60}'}), ['Ob evcc den Hausakku mitsteuert, ist nicht pruefbar']),
+    ('h_evcc', 'nie gelesen', _pz(evcc_hut={'status': 'NICHT LESBAR', 'stand': None}), ['evcc nicht lesbar, Zeitpunkt der letzten Lesung unbekannt']),
+    ('h_evcc', 'unvollstaendig 46', _pz(evcc_hut={'status': 'UNVOLLSTAENDIG', 'stand': '{T-2880}'}), ['evcc antwortet unvollstaendig seit 46 min']),
+    ('h_evcc', 'unvollstaendig 45', _pz(evcc_hut={'status': 'UNVOLLSTAENDIG', 'stand': '{T-2820}'}), []),
+    ('h_evcc', 'alt 46', _pz(evcc_hut={'status': 'OK', 'stand': '{T-2880}'}), ['evcc nicht lesbar seit 46 min (Grenze 45)']),
+    ('h_evcc', 'nicht lesbar 45', _pz(evcc_hut={'status': 'NICHT LESBAR', 'stand': '{T-2820}'}), []),
+    ('h_evcc', 'AUS', _pz(evcc_hut={'status': 'AUS: kein Auto', 'stand': None}), []),
+    ('h_evcc', 'frisch OK', _pz(evcc_hut={'status': 'OK', 'stand': '{T-120}'}), []),
+    ('h_ecoflow_erreichbar', 'unavailable 2x', {'ecoflow_ziel_modus': {'a': {'schreibfehler_folge': 2, 'schreibfehler_letzter': 'Modus unavailable', 'schreibfehler_seit': '2026-11-10T10:05:00'}}},
+     ['EcoFlow beim Schreiben nicht erreichbar: 2 scharfe Laeufe in Folge (seit 10:05): Modus unavailable -- haelt der Ausfall ueber 120 min']),
+    ('h_ecoflow_erreichbar', 'unavailable 1x', {'ecoflow_ziel_modus': {'a': {'schreibfehler_folge': 1, 'schreibfehler_letzter': 'unavailable'}}}, []),
+    ('h_ecoflow_erreichbar', 'Delta leer', {'ecoflow_ziel_modus': {'a': {'schreibfehler_folge': 3, 'schreibfehler_letzter': 'unavailable'}},
+                                            'd2.status': {'s': 'offline'}, 'd2.soc': {'s': '5'}}, []),
+    ('h_ecoflow_erreichbar', 'alter Sensor', {'ecoflow_ziel_modus': None, 'ecoflow_modus_alt': {'s': 'ok', 'a': {'schreibfehler_folge': 2, 'schreibfehler_letzter': 'UNAVAILABLE x'}}},
+     ['EcoFlow beim Schreiben nicht erreichbar: 2 scharfe']),
+    ('h_ha_fehler', 'fehlt', {'ha_fehler': None}, ['HA-Fehler-Zaehler der Steuerung fehlt ({e:ha_fehler}, HA_FEHLER_STEUERUNG_V1)']),
+    ('h_ha_fehler', 'im Fenster (Befund)', {'ha_fehler': {'s': '1', 'a': {'letzter': '{H-1800} Logger x: kaputt'}}}, []),
+    ('h_ha_fehler', 'nach dem Fenster', {'ha_fehler': {'s': '2', 'a': {'letzter': '{H-3720} Logger x: kaputt'}}}, ['HA-Fehler steuernder Logger heute: 2 -- zuletzt ']),
+    ('h_ha_fehler', 'ohne Uhrzeit', {'ha_fehler': {'s': '1', 'a': {'letzter': 'kaputt'}}}, ['HA-Fehler steuernder Logger heute: 1 -- zuletzt kaputt']),
+    ('h_ha_fehler', 'gestern', {'ha_fehler': {'s': '5', 'a': {'tag': '{D-1}', 'letzter': 'x'}}}, []),
+    ('h_holz_aus', '32 Tage', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+2764800}'}}}, ['Holz aus bis 12.12.2026 11:35 liegt mehr als 31 Tage voraus']),
+    ('h_holz_aus', 'aktiv', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': True, 'kwh_heute': 3.25}}}},
+     ['Holz aus bis 11.11. 11:35 -- die WP heizt notfalls aus dem Netz (heute 3.25 kWh)']),
+    ('h_holz_aus', 'aktiv ohne kWh', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}, 'aus.verteiler': {'a': {'wp_netz': {'aktiv': True}}}},
+     ['Holz aus bis 11.11. 11:35 -- die WP heizt notfalls aus dem Netz (heute 0 kWh)']),
+    ('h_holz_aus', 'Plan ohne', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}}, ['Holz aus bis 11.11. 11:35 gesetzt, aber der Plan rechnet ohne']),
+    ('h_holz_aus', 'Plan ohne, kein Plan', {'regler.holz_aus_bis': {'a': {'timestamp': '{E+86400}'}}, 'aus.verteiler': {'lu': 2760}}, []),
+    ('h_holz_aus', 'vorbei', {'regler.holz_aus_bis': {'a': {'timestamp': '{E-60}'}}}, []),
+    ('h_urlaub', '32 Tage', {'regler.urlaub_bis': {'a': {'timestamp': '{E+2764800}'}}}, ['Urlaub bis 12.12.2026 11:35 liegt mehr als 31 Tage voraus']),
+    ('h_urlaub', 'ab unlesbar', {'regler.urlaub_bis': {'a': {'timestamp': '{E+86400}'}}, 'regler.urlaub_ab': {'a': {'timestamp': DEL}}}, ['Urlaub ab unlesbar']),
+    ('h_urlaub', 'ab nach bis', {'regler.urlaub_bis': {'a': {'timestamp': '{E+86400}'}}, 'regler.urlaub_ab': {'a': {'timestamp': '{E+90000}'}}},
+     ['Urlaub ab 11.11. 12:35 liegt nicht vor Urlaub bis 11.11. 11:35']),
+    ('h_urlaub', 'vor dem Absenken', {'regler.urlaub_bis': {'a': {'timestamp': '{E+864000}'}}, 'regler.urlaub_ab': {'a': {'timestamp': '{E+86400}'}}},
+     ['Urlaub ab 11.11. 11:35 bis 20.11. 11:35 -- normal bis 11.11. 05:35, dann abgesenkt']),
+    ('h_urlaub', 'aktiv, Vorheizen spaeter', _u(**{'aus.verteiler': {'a': {'urlaub': {'aktiv': True, 'vorheizen_ab': '{T+43200}'}}}}),
+     ['Urlaub bis 11.11. 11:35 -- Haus abgesenkt, Vorheizen ab 10.11. 23:35']),
+    ('h_urlaub', 'aktiv, Vorheizen laeuft', _u(**{'aus.verteiler': {'a': {'urlaub': {'aktiv': True, 'vorheizen_ab': '{T-60}'}}}}),
+     ['Urlaub bis 11.11. 11:35 -- Vorheizen laeuft']),
+    ('h_urlaub', 'Plan ohne', U_AN, ['Urlaub bis 11.11. 11:35 gesetzt, aber der Plan rechnet ohne']),
+    ('h_urlaub', 'nicht abgesenkt', _u(**{'aus.verteiler': {'a': {'urlaub': {'aktiv': True, 'vorheizen_ab': '{T-60}'}}}, 'regler.urlaub_abgesenkt': {'s': 'on', 'lc': 660},
+                                        'hk.schieber_stellwert': {'s': '0'}, 'urlaub_hand': {'s': 'off'}}),
+     ['Urlaub bis 11.11. 11:35 -- Vorheizen laeuft', 'Urlaub: das Haus ist nicht abgesenkt (Schieber 0 %)']),
+    ('h_urlaub', 'abgesenkt 10 min', _u(**{'aus.verteiler': {'a': {'urlaub': {'aktiv': True, 'vorheizen_ab': '{T-60}'}}}, 'regler.urlaub_abgesenkt': {'s': 'on', 'lc': 600}}),
+     ['Urlaub bis 11.11. 11:35 -- Vorheizen laeuft']),
+    ('h_urlaub', 'abgesenkt, unten', _u(**{'aus.verteiler': {'a': {'urlaub': {'aktiv': True, 'vorheizen_ab': '{T-60}'}}}, 'regler.urlaub_abgesenkt': {'s': 'on', 'lc': 660},
+                                         'hk.schieber_stellwert': {'s': '-100'}}), ['Urlaub bis 11.11. 11:35 -- Vorheizen laeuft']),
+    ('h_urlaub', 'abgesenkt, Hand', _u(**{'aus.verteiler': {'a': {'urlaub': {'aktiv': True, 'vorheizen_ab': '{T-60}'}}}, 'regler.urlaub_abgesenkt': {'s': 'on', 'lc': 660},
+                                        'urlaub_hand': {'s': 'on'}}), ['Urlaub bis 11.11. 11:35 -- Vorheizen laeuft']),
+    ('h_urlaub', 'abgesenkt, Estrich', _u(**{'aus.verteiler': {'a': {'urlaub': {'aktiv': True, 'vorheizen_ab': '{T-60}'}}}, 'regler.urlaub_abgesenkt': {'s': 'on', 'lc': 660},
+                                           'hk.schieber_stellwert': {'s': '20'}, 'regler.estrich_an': {'s': 'on'}, 'regler.estrich_ziel': {'s': '20.0'}}),
+     ['Urlaub bis 11.11. 11:35 -- Vorheizen laeuft']),
+    ('h_urlaub', 'vorbei', {'regler.urlaub_bis': {'a': {'timestamp': '{E-60}'}}, 'regler.urlaub_ab': {'a': {'timestamp': '{E-86400}'}}}, []),
+    ('h_eta_schieber', 'fehlt', {'hk.schieber_stellwert': None}, ['ETA-Schieber Haus fehlt {t:eta_schieber_klammer} -- der Haus-Wunsch kommt nicht an']),
+    ('h_eta_schieber', 'unlesbar 61 min', {'hk.schieber_stellwert': {'s': 'unavailable', 'lc': 3660}}, ['ETA-Schieber Haus unlesbar (unavailable) seit 10:34']),
+    ('h_eta_schieber', 'unlesbar 60 min', {'hk.schieber_stellwert': {'s': 'unavailable', 'lc': 3600}}, []),
+    ('h_heizkreis', 'fehlt', {'heizkreis_zeuge': None}, ['Heizkreis-Zeuge fehlt ({e:heizkreis_zeuge}, gebaeude.yaml V3)']),
+    ('h_heizkreis', 'unavailable', {'heizkreis_zeuge': {'s': 'unavailable', 'lc': 60}}, ['Heizkreis-Zeuge unlesbar (unavailable seit 11:34)']),
+    ('h_heizkreis', 'unknown 35 min', {'heizkreis_zeuge': {'s': 'unknown', 'lc': 2100}}, []),
+    ('h_heizkreis', 'unknown 36 min', {'heizkreis_zeuge': {'s': 'unknown', 'lc': 2160}}, ['Heizkreis-Zeuge unlesbar (unknown seit 10:59)']),
+    ('h_heizkreis', 'unknown 35,5 min', {'heizkreis_zeuge': {'s': 'unknown', 'lc': 2130}}, ['Heizkreis-Zeuge unlesbar (unknown seit ']),
+    ('h_heizkreis', 'zu wenig, Puffer reicht nicht', {'heizkreis_zeuge': {'s': 'on', 'lc': 600}, 'hk.mischer_soll_c': {'s': '35.04'}, 'hk.vorlauf_c': {'s': '31.26'},
+                                                      'puffer.oben_c': {'s': '38.5'}},
+     ['Haus-Heizkreis bekommt zu wenig seit 10:55: Vorlauf 31.3 statt 35.0 C, Puffer oben 38.5 C -- der Puffer reicht nicht']),
+    ('h_heizkreis', 'zu wenig, Reserve 2', {'heizkreis_zeuge': {'s': 'on', 'lc': 600}, 'hk.mischer_soll_c': {'s': '35'}, 'hk.vorlauf_c': {'s': '31'},
+                                            'puffer.oben_c': {'s': '38.5'}, 'regler.holz_reserve_k': {'s': '2'}},
+     ['Haus-Heizkreis bekommt zu wenig seit 10:55: Vorlauf 31.0 statt 35.0 C, Puffer oben 38.5 C -- der Puffer reicht, Mischer oder Pumpe pruefen']),
+    ('h_heizkreis', 'zu wenig, unklar', {'heizkreis_zeuge': {'s': 'on', 'lc': 600}, 'hk.mischer_soll_c': {'s': '35'}},
+     ['Haus-Heizkreis bekommt zu wenig seit 10:55: Vorlauf - statt 35.0 C, Puffer oben - C -- Ursache unklar']),
+    ('h_verteiler_rueckfall', 'alle drei', _ve(kurve='RUECKFALL Code', aufheiz='Wunsch nicht gelesen', stellschrauben='RUECKFALL Datei'),
+     ['Verteiler: Heizkurve im Rueckfall -- RUECKFALL Code', 'Verteiler: Aufheizen gesperrt -- Wunsch nicht gelesen', 'Stellschrauben im Rueckfall -- RUECKFALL Datei']),
+    ('h_verteiler_rueckfall', 'gute Werte', _ve(kurve='OK', aufheiz='aus: kein Bedarf', stellschrauben='OK'), []),
+    ('h_lastprofil', 'ZU WENIG', {'aus.zeitreihe_plan_48h': {'a': {'last_quelle': 'ZU WENIG: Startprofil 3 kWh/Tag'}}},
+     ['Lastprofil der Planung noch aus der Angabe des Standorts: Startprofil 3 kWh/Tag']),
+    ('h_lastprofil', 'Plan alt', {'aus.zeitreihe_plan_48h': {'a': {'last_quelle': 'ZU WENIG: x', 'publiziert_um': '{T-2760}'}}}, []),
+]
+
+
+def faelle_h_pruefen(nur=None, tab=None, kat=None, laut=False):
+    """Selbsttest der Hinweise: BASIS still (Hinweise), dann jede Lage aus FAELLE_H -> [(hinweis, fall, grund)]"""
+    tab = tab or TAB_TEST
+    kat = kat or Katalog(KatAttrappe())
+    j = ts(SELBST_UHR)
+    fehl = []
+
+    def lage(mods):
+        m = mods(tab) if callable(mods) else mods
+        L = Lage(baue_zustaende(fall_spec({k: v for k, v in m.items() if not k.startswith('_')}, tab), j, tab, kat), j, tab, kat)
+        L.vorher = _wert(m.get('_vorher') or {}, j)
+        return L
+    eh = rechne_hinweise(lage({}))
+    laut_ = [k for k, r in eh.items() if r['texte'] or r['np']]
+    if laut_:
+        fehl.append(('*', 'BASIS still (Hinweise)', 'schlagen an: %s' % ', '.join('%s %s' % (k, (eh[k]['np'] or eh[k]['texte'][0])[:60]) for k in laut_)))
+    for h, name, mods, erw in FAELLE_H:
+        if nur is not None and h not in nur:
+            continue
+        L = lage(mods)
+        r = rechne_hinweise(L)[h]
+        if r['np']:
+            ok, grund = False, 'nicht pruefbar: %s' % r['np']
+        else:
+            ew = [erwartung_text(e, L, tab) for e in erw]
+            ok = len(ew) == len(r['texte']) and all(t.startswith(e) for t, e in zip(r['texte'], ew))
+            grund = 'erwartet %r, war %r' % (ew, r['texte'])
+        if not ok:
+            fehl.append((h, name, grund[:400]))
+        if laut:
+            print('  %s %s: %s' % ('ok  ' if ok else 'FEHL', h, name))
+    return fehl
+
+
+
 TAB_TEST = {   # Standort-Tabelle des Selbsttests (kuenstliche Namen; das Gate nimmt die echte)
     'fassung': NAMEN_FASSUNG,
     'listen': {'pv_zaehler': [['Dach A', 'pv.zaehler_tag[0]', True], ['Dach B', 'pv.zaehler_tag[1]', False], ['Dach C', 'pv.zaehler_tag[2]', True], ['Summe', 'pv.heute_kwh', False]],
@@ -2223,8 +3729,16 @@ _TAB_NAMEN = ('automation_wp_steuerung', 'automation_wp_heartbeat', 'pv_rest_rea
               'luefter_kreisfolge', 'luefter_ueberschuss', 'luefter_aktor', 'luefter_automat', 'luefter_kreis_max', 'anlauf', 'systemcheck', 'kreis_ng',
               'kreis_haus', 'haus_mittel', 'haus_min', 'haus_max', 'host_disk_free', 'starts_echt', 'starts_heute', 'wp_netzbezug_dauer',
               'isg_soll_abweichung', 'wp_manager_aktiv', 'ha_fehler', 'motor_schweigt', 'kpi_holz', 'kpi_waerme_signal', 'kpi_morgen', 'kpi_autarkie',
-              'kpi_solar', 'ng_temp_werkstatt', 'ng_temp_garage', 'ng_temp_raum3')
-TAB_TEST['namen'] = dict({k: 'sensor' + '.t_' + k for k in _TAB_NAMEN}, eta_praefix='sensor' + '.t_eta_', isg_praefix='sensor' + '.t_isg_')
+              'kpi_solar', 'ng_temp_werkstatt', 'ng_temp_garage', 'ng_temp_raum3', 'wp_netzbezug_leistung', 'luefter_automatik', 'wp_letzter_verdichterlauf',
+              'wp_letzte_sitzung')
+TAB_TEST['namen'] = dict({k: 'sensor' + '.t_' + k for k in _TAB_NAMEN}, eta_praefix='sensor' + '.t_eta_', isg_praefix='sensor' + '.t_isg_',
+                         isg_entry='KENNUNG' + '0TEST')
+TAB_TEST_H = ('netz_saldo', 'heizkreis_zeuge', 'urlaub_hand')   # kuenstliche Namen wie _TAB_NAMEN
+TAB_TEST_TEXTE_H = {'eta_schieber_klammer': '(Klammer E)'}
+TAB_TEST['namen'].update({k: 'sensor' + '.t_' + k for k in TAB_TEST_H})
+TAB_TEST['texte'].update(TAB_TEST_TEXTE_H)
+BASIS = basis_mit_h(BASIS)
+
 
 
 class KatAttrappe:
@@ -2288,6 +3802,9 @@ def fall_spec(mods, tab):
     m = mods(tab) if callable(mods) else mods
     spec = {k: dict(v, a=dict(v.get('a') or {})) for k, v in BASIS.items()}
     for ref, x in m.items():
+        if ref.startswith('_'):
+            spec[ref] = x
+            continue
         if x is None:
             spec.pop(ref, None)
             continue
@@ -2311,6 +3828,8 @@ def baue_zustaende(spec, j, tab, kat):
     L0 = Lage({}, j, tab, kat)
     Z = {}
     for ref, sp in spec.items():
+        if ref.startswith('_'):
+            continue
         try:
             if '+' in ref:
                 p, x = ref.split('+', 1)
@@ -2325,6 +3844,14 @@ def baue_zustaende(spec, j, tab, kat):
                   'last_changed': dt.datetime.fromtimestamp(j - lc, dt.timezone.utc).isoformat(),
                   'last_updated': dt.datetime.fromtimestamp(j - lu, dt.timezone.utc).isoformat()}
     return Z
+
+
+def fall_lage(mods, tab, kat, j):
+    """WAECHTER_V3: Lage eines Falls mit Vortakt (_vorher) und Config-Entry (_ce, Vorgabe 'loaded')"""
+    sp = fall_spec(mods, tab)
+    ce = sp.get('_ce', 'loaded')
+    ex = {'isg_entry': None if ce == '?' else ce_lage(None if ce == '-' else ce)}
+    return Lage(baue_zustaende(sp, j, tab, kat), j, tab, kat, vorher=_wert(sp.get('_vorher') or {}, j), extra=ex)
 
 
 def erwartung_text(e, L, tab):
@@ -2354,7 +3881,7 @@ def faelle_pruefen(nur=None, tab=None, kat=None, laut=False):
     kat = kat or Katalog(KatAttrappe())
     j = ts(SELBST_UHR)
     fehl = []
-    L = Lage(baue_zustaende(fall_spec({}, tab), j, tab, kat), j, tab, kat)
+    L = fall_lage({}, tab, kat, j)
     erg = rechne(L)
     laut_ = [k for k, r in erg.items() if r['texte'] or r['np']]
     if laut_:
@@ -2362,7 +3889,7 @@ def faelle_pruefen(nur=None, tab=None, kat=None, laut=False):
     for regel_, name, mods, erw in FAELLE:
         if nur is not None and regel_ not in nur:
             continue
-        L = Lage(baue_zustaende(fall_spec(mods, tab), j, tab, kat), j, tab, kat)
+        L = fall_lage(mods, tab, kat, j)
         r = rechne(L)[regel_]
         if erw == 'np':
             ok = r['np'] is not None
@@ -2377,6 +3904,14 @@ def faelle_pruefen(nur=None, tab=None, kat=None, laut=False):
             fehl.append((regel_, name, grund[:400]))
         if laut:
             print('  %s %s: %s' % ('ok  ' if ok else 'FEHL', regel_, name))
+    if nur is None or any(k.startswith('h_') for k in nur):   # WAECHTER_V3: die Hinweis-Lagen (fuer die Mutanten des Gates)
+        fehl += faelle_h_pruefen(nur=None if nur is None else {k for k in nur if k.startswith('h_')}, tab=tab, kat=kat)
+    if nur is None or 'reife' in nur:   # WAECHTER_V3: die Reife-Lagen (Merker, reif, neu)
+        for name, mods, erw in FAELLE_R:
+            L = fall_lage(mods, tab, kat, j)
+            m_, r_, n_ = reife(L, liste_befunde(rechne(L)))
+            if (len(m_), len(r_), len(n_)) != erw:
+                fehl.append(('reife', name, 'erwartet %s, war %s' % (erw, (len(m_), len(r_), len(n_)))))
     return fehl
 
 
@@ -2437,6 +3972,15 @@ def selbsttest():
         ck(len(fw) == sum(1 for f in FAELLE if f[0] == 'wp_sperre' and f[3]) > 0 and all(x[2].endswith(', war []') for x in fw),
            'Schalter wp_sperre_v1 aus: jede Befund-Lage der Regel wp_sperre schweigt (%d)' % len(fw))
         ck(sum(1 for k, _, _ in REGELN if aus[k] > 0) >= len(REGELN) - 12, 'fast jede Regel hat eine Lage ohne Befund neben der BASIS (%d von %d)' % (sum(1 for k, _, _ in REGELN if aus[k] > 0), len(REGELN)))
+        fh = faelle_h_pruefen()
+        ck(not fh, 'Hinweise: %d Lagen, %d Fehlschlaege%s' % (len(FAELLE_H) + 1, len(fh), ''.join('\n      %s / %s: %s' % x for x in fh[:12])))
+        hk = set(k for k, _, _ in HINWEISE)
+        ck(set(f[0] for f in FAELLE_H) == hk, 'jeder Hinweis hat Faelle (ohne: %s)' % sorted(hk - set(f[0] for f in FAELLE_H)))
+        ck(all(any(f[0] == k and f[3] for f in FAELLE_H) and any(f[0] == k and not f[3] for f in FAELLE_H) for k in hk if k not in ('h_luefter_kreisfolge', 'h_luefter_ueberschuss', 'h_anlauf_fehlt', 'h_tagesbedarf')),
+           'jeder Hinweis hat eine Lage an und eine still (ausser den vier Fehlt-Hinweisen: still ist die BASIS)')
+        L0 = Lage(baue_zustaende(fall_spec({'wp_manager_aktiv': {'s': 'off'}, 'anlauf': {'lc': 900}}, TAB_TEST), ts(SELBST_UHR), TAB_TEST, Katalog(KatAttrappe())),
+                  ts(SELBST_UHR), TAB_TEST, Katalog(KatAttrappe()))
+        ck(not any(r['texte'] for r in rechne_hinweise(L0).values()), 'Anlauf 15 min: keine Hinweise (SYSCHECK_V39)')
         # 4 nicht pruefbar = nicht da (nie tot)
         j = ts(SELBST_UHR)
         tab2 = json.loads(json.dumps(TAB_TEST))
@@ -2463,17 +4007,71 @@ def selbsttest():
             ck(e5['boom']['np'].startswith('Fehler: ZeroDivisionError') and 'sg_ready' in e5, 'ein Fehler in einer Regel kostet nur diese Regel')
         finally:
             REGELN.pop()
+        # 4b Reife (WAECHTER_V3)
+        rf = []
+        for name, mods, (nm, nr, nn) in FAELLE_R:
+            Lr = fall_lage(mods, TAB_TEST, Katalog(KatAttrappe()), j)
+            er = rechne(Lr)
+            m_, r_, n_ = reife(Lr, liste_befunde(er))
+            if (len(m_), len(r_), len(n_)) != (nm, nr, nn):
+                rf.append('%s: %s statt %s' % (name, (len(m_), len(r_), len(n_)), (nm, nr, nn)))
+        ck(not rf, 'Reife: %d Lagen (Merker, reif, neu) wie erwartet%s' % (len(FAELLE_R), ''.join('\n      ' + x for x in rf)))
+        Lr = fall_lage(_mit(BYR, {'_vorher': {'befund_merk': [[K_BYR, '{T-900}', '{T-300}', 'alter Text']]}}), TAB_TEST, Katalog(KatAttrappe()), j)
+        m_, r_, n_ = reife(Lr, liste_befunde(rechne(Lr)))
+        ck(m_[0][1] == _wert('{T-900}', j) and ts(m_[0][2]) == j and n_ == [BYR_T], 'Reife: seit bleibt, zuletzt jetzt, gemeldet wird der Text wie gerade gesehen')
+        ck(liste_befunde({'motor_schweigt': {'texte': ['M']}, **{k: {'texte': ['x'] if k == 'platte' else []} for k, _, _ in REGELN if k != 'motor_schweigt'}}) == ['M', 'x'],
+           'Liste der Befunde: der Text des stummen Motors vorn')
+        # 4c Reife-Vergleich mit dem YAML (Meldungen)
+        Lq = Lage({}, j, TAB_TEST, None)
+        e1, g1 = reife_vergleich(Lq, ['A 1'], None, None, None)
+        e2, g2 = reife_vergleich(Lage({}, j + 300, TAB_TEST, None), [], ['A 2'], '2026-11-10T11:39:00+01:00', {'reife_log': g1})
+        e3, g3 = reife_vergleich(Lage({}, j + 1500, TAB_TEST, None), [], [], '2026-11-10T11:59:00+01:00', {'reife_log': g2})
+        ck(e1['vergleich'] == 'offen' and e2['vergleich'] == 'gleich' and e3['vergleich'] == 'gleich' and g2['motor'][0][2] and g2['yaml'][0][2], 'Reife-Vergleich: Meldung im Motor, 4 min spaeter im YAML -> gepaart, gleich')
+        f1, h1 = reife_vergleich(Lq, ['B 1'], [], '2026-11-10T11:35:00+01:00', None)
+        f2, h2 = reife_vergleich(Lage({}, j + 1260, TAB_TEST, None), [], [], '2026-11-10T11:55:00+01:00', {'reife_log': h1})
+        f3, h3 = reife_vergleich(Lage({}, j + 1560, TAB_TEST, None), [], [], '2026-11-10T12:00:00+01:00', {'reife_log': h2})
+        f4, h4 = reife_vergleich(Lage({}, j + 3660, TAB_TEST, None), [], [], '2026-11-10T12:35:00+01:00', {'reife_log': h3})
+        ck(f2['vergleich'] == 'anders' and f2['ohne_gegenstueck'] == ['Motor: B #'] and f3['vergleich'] == 'anders' and f3['ohne_gegenstueck'] == []
+           and f4['vergleich'] == 'gleich', 'Reife-Vergleich: Meldung nur im Motor -> nach 20 min anders, steht bis 60 min im Protokoll, dann gleich')
+        Lr2 = fall_lage(_mit(BYR, {'_vorher': {'befunde': []}}), TAB_TEST, Katalog(KatAttrappe()), j)
+        Lr2.riegel = {'befunde': ['BYD-Manager im R' + _UE + 'ckfall: q'], 'befund_reif': []}
+        Lr2.Z = baue_zustaende(fall_spec(_mit(BYR, {'aus.verteiler': {'lu': 1260}}), TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe()))
+        Lr2._zc = {}
+        ck(rechne(Lr2)['byd_rueckfall']['texte'] and code_nr('WAECHTER_V10') == 10 and code_nr('x') == 0 and vortakt({}, {'befunde': ['a']}, False) == {'saat': 'leer'}
+           and vortakt({'code': 'WAECHTER_V3', 'saat': 'leer', 'stand': {'befunde': []}}, {'befunde': ['a']}, True)['saat'] is True,
+           'Riegel aus dem YAML-Vortakt (Parallelphase); Fassung als Zahl; keine Saat aus einem alten YAML-Sensor')
+        k1, l1 = reife_vergleich(Lq, [], ['C 1'], '2026-11-10T11:35:00+01:00', None)
+        k2, l2 = reife_vergleich(Lage({}, j + 300, TAB_TEST, None), [], ['C 1'], '2026-11-10T11:35:00+01:00', {'reife_log': l1})
+        k3, l3 = reife_vergleich(Lage({}, j + 600, TAB_TEST, None), ['C 9'], [], '2026-11-10T11:44:00+01:00', {'reife_log': l2})
+        ck(len(l2['yaml']) == 1 and k3['vergleich'] == 'gleich' and l3['motor'][0][2], 'Reife-Vergleich: derselbe YAML-Stand zaehlt einmal; Motor 10 min spaeter -> gepaart')
+        k4, l4 = reife_vergleich(Lage({}, j + 900, TAB_TEST, None), ['D 1'], [], '2026-11-10T11:49:00+01:00', {'reife_log': {'motor': [[j - 4000, 'X', False, False], 'kaputt'], 'yaml': 7}})
+        ck(len(l4['motor']) == 1 and l4['yaml'] == [], 'Reife-Vergleich: altes und kaputtes Protokoll faellt weg')
+        # 4d Vortakt: eigener Stand ab V3, sonst Saat aus dem YAML; letzter_start aus dem YAML
+        ya = {'befunde': ['BYD-Manager im R' + _UE + 'ckfall: x'], 'befund_merk': [['k', 'a', 'b', 'c']], 'befund_reif': ['k'], 'luefter_soll_seit': '-',
+              'netz_ok_zuletzt': '', 'letzter_start': '2026-11-10T08:00:00+01:00'}
+        v1 = vortakt({'code': 'WAECHTER_V2', 'stand': {'befunde': ['eigen']}}, ya)
+        v2 = vortakt({'code': 'WAECHTER_V3', 'stand': {'befunde': ['eigen'], 'letzter_start': 'alt'}}, ya)
+        v3 = vortakt({'code': 'WAECHTER_V3', 'stand': {'befunde': ['eigen'], 'letzter_start': 'alt'}}, {})
+        ck(v1['saat'] and v1['befunde'] == ['BYD-Manager im Rueckfall: x'] and v1['befund_reif'] == ['k'] and v1['letzter_start'] == ya['letzter_start']
+           and not v2['saat'] and v2['befunde'] == ['eigen'] and v2['letzter_start'] == ya['letzter_start'] and v3['letzter_start'] == 'alt',
+           'Vortakt: Saat aus dem YAML vor V3, danach der eigene Stand; letzter_start aus dem YAML, solange es ihn gibt')
+        # 4e Config-Entry: Vorlage und Antwort
+        ck('KENNUNG' in ce_vorlage('KENNUNG') and 'config_entry_attr' in ce_vorlage('K') and ce_aus_text('{"ne": true, "txt": "WP-Anbindung: ISG-Entry not_loaded"}') == {'ne': True, 'txt': 'WP-Anbindung: ISG-Entry not_loaded'}
+           and ce_aus_text('kaputt') is None and ce_aus_text('{"ne": 1, "txt": "x"}') is None and ce_lage('loaded') == {'ne': False, 'txt': 'WP-Anbindung: ISG-Entry loaded'},
+           'Config-Entry: Vorlage mit Kennung, Antwort streng gelesen')
         # 5 Zuordnung und Vergleich
-        L = Lage(baue_zustaende(fall_spec({'kreis_haus': None, 'kreis_ng': {'s': 'unavailable'}, 'luefter_politik': {'lu': 960}}, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe())),
-                 j, TAB_TEST, Katalog(KatAttrappe()))
+        L = fall_lage({'kreis_haus': None, 'kreis_ng': {'s': 'unavailable'}, 'luefter_politik': {'lu': 960}}, TAB_TEST, Katalog(KatAttrappe()), j)
         e6 = rechne(L)
         alle_py = [worte(t) for r in e6.values() for t in r['texte']]
         ck(len(alle_py) == 3, 'Vergleichslage: drei Befunde (%d)' % len(alle_py))
-        ya = [re.sub('16 min', '17 min', t) for t in alle_py] + ['BYD-Manager im R' + _UE + 'ckfall: x', 'WP-Anbindung: ISG-Entry FEHLT', 'etwas ganz anderes']
+        ya = [re.sub('16 min', '17 min', t) for t in alle_py] + ['etwas ganz anderes']
         v = vergleich(e6, ya, L)
         z = v['zahlen']
-        ck(z['gleich'] == len(REGELN) and z['anders'] == 0 and z['yaml_ohne_regel'] == 1 and z['yaml_mehrdeutig'] == 0 and v['nicht_portiert']['byd_rueckfall']['yaml']
-           and v['nicht_portiert']['isg_entry']['yaml'], 'Vergleich: Ziffern egal, Wortliste, nicht portierte zugeordnet, fremder Text ohne Regel (%s)' % z)
+        ck(z['gleich'] == len(REGELN) and z['anders'] == 0 and z['yaml_ohne_regel'] == 1 and z['yaml_mehrdeutig'] == 0 and not v['nicht_portiert'],
+           'Vergleich: Ziffern egal, Wortliste, fremder Text ohne Regel (%s)' % z)
+        vb = vergleich(e6, ya[:-1] + ['BYD-Manager im R' + _UE + 'ckfall: x'], L)
+        ck(vb['regeln']['byd_rueckfall']['vergleich'] == 'anders' and vb['regeln']['byd_rueckfall']['gruppe'] == 'B' and vb['regeln']['isg_entry']['gruppe'] == 'C',
+           'Vergleich V3: ein Befund der Gruppe B nur im YAML -> anders an seiner Regel, Gruppen B/C benannt')
         v2 = vergleich(e6, ya[1:], L, vorher={'regeln': {k: {'anders_folge': 1} for k, _, _ in REGELN}})
         ka = [k for k, r in v2['regeln'].items() if r['vergleich'] == 'anders']
         ck(len(ka) == 1 and v2['regeln'][ka[0]]['anders_folge'] == 2 and v2['zahlen']['anders_stehend'] == 1 and v2['regeln']['sg_ready']['anders_folge'] == 0,
@@ -2523,6 +4121,28 @@ def selbsttest():
         Zh[sy]['attributes']['befunde'] = [worte(t) for t in d2_['regeln']['kreis_ng']['texte']]
         lauf(home, j + 600, lies=lambda: Zh, namen=TAB_TEST, katalog=Katalog(KatAttrappe()))
         ck(nachlauf(5, home, j + 660) == 0 and nachlauf(30, home, j + 660) == 1, 'Nachlauf: gleich -> rc 0 erst nach MIN Minuten')
+        # WAECHTER_V3: Saat beim ersten V3-Lauf, danach der eigene Stand; Config-Entry ueber die Vorlage; Hinweise und Reife in der Datei
+        home3 = os.path.join(tmp, 'home3')
+        os.makedirs(os.path.join(home3, 'motor', 'lauf'))
+        json.dump({'fassung': DATEI_FASSUNG, 'code': 'WAECHTER_V2', 'erster_lauf': '2026-11-01T00:00:00+01:00', 'laeufe': 9}, open(os.path.join(home3, AUSGABE), 'w'))
+        Zs = baue_zustaende(fall_spec(BYR, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe()))
+        Zs[sy] = {'state': '1', 'last_changed': '2026-11-10T10:00:00+00:00', 'last_updated': '2026-11-10T10:34:00+00:00',
+                  'attributes': {'befunde': [worte(BYR_T), 'WP-Anbindung: ISG-Entry not_loaded'], 'hinweise': [], 'befund_neu': [], 'befund_merk': [[K_BYR, '2026-11-10T10:00:00+01:00', '2026-11-10T11:30:00+01:00', BYR_T]],
+                                 'befund_reif': [K_BYR], 'letzter_start': '2026-11-10T08:00:00+01:00', 'stand': dt.datetime.fromtimestamp(j - 60).astimezone().isoformat(),
+                                 'version': 'SYSTEMCHECK_V72'}}
+        gesehen_ce = []
+        d5, p5 = lauf(home3, j, lies=lambda: Zs, namen=TAB_TEST, katalog=Katalog(KatAttrappe()),
+                      ce=lambda t: gesehen_ce.append(t) or '{"ne": true, "txt": "WP-Anbindung: ISG-Entry not_loaded"}')
+        st5 = d5['stand']
+        ck(d5['saat'] is True and d5['laeufe'] == 10 and st5['befund_reif'] == [K_BYR] and st5['befund_neu'] == [] and 'WP-Anbindung: ISG-Entry not_loaded' in st5['befunde']
+           and st5['letzter_start'] == '2026-11-10T08:00:00+01:00' and 'KENNUNG0TEST' in gesehen_ce[0] and d5['regeln']['reife']['vergleich'] == 'gleich'
+           and d5['regeln']['byd_rueckfall']['vergleich'] == 'gleich' and d5['zahlen']['hinweise'] == len(HINWEISE),
+           'Lauf V3: Saat aus dem YAML (reif bleibt reif, keine zweite Meldung), Config-Entry ueber die Vorlage mit der Kennung der Tabelle')
+        Zs[sy]['attributes']['befund_reif'] = []
+        d6, _ = lauf(home3, j + 300, lies=lambda: Zs, namen=TAB_TEST, katalog=Katalog(KatAttrappe()), ce=lambda t: 'kaputt')
+        ck(d6['saat'] is False and d6['stand']['befund_reif'] == [K_BYR] and d6['regeln']['isg_entry']['befund'] == 'nicht_pruefbar' and d6['stand']['isg_entry'] is None,
+           'Lauf V3: danach der eigene Stand (nicht der YAML-Sensor); Config-Entry unlesbar -> nicht pruefbar')
+        ck(nachlauf(0, home3, j + 360) == 0 and 'stand' in json.load(open(p5)) and 'reife_log' in json.load(open(p5)), 'Lauf V3: Nachlauf gleich, Datei mit stand und reife_log')
 
         # der echte Leseweg: basis.zugang (Umgebung) + basis.ha gegen eine HA-Attrappe auf 127.0.0.1; das Token entsteht hier und geht nirgends hin
         import secrets
