@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; App
 
-## Was die App tut (Fassung 0.7.0)
+## Was die App tut (Fassung 0.7.1)
 
 - Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; den Zusatzakku stellt sie nur, wenn er hier eingerichtet ist und der eigene Rechner ihn nicht stellt**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
   nicht an Home Assistant; &bdquo;scharf&ldquo; ist immer aus.

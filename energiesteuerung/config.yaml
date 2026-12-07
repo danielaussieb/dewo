@@ -5,7 +5,7 @@
 # V3: Konfigurationsordner der App (addon_config, nur lesend) fuer den eigenen Standort; Option discovery.
 # Konfigurationsordner nur lesend (Zweitpruefer e3312c SOLL-1): die App liest dort, sie schreibt nichts.
 name: "DEWO Energiesteuerung"
-version: "0.7.0"
+version: "0.7.1"
 slug: "energiesteuerung"
 description: "Der Motor der Energiesteuerung als App: liest und zeichnet auf, der Planer rechnet im Schatten mit; den Zusatzakku stellt sie nur, wenn er hier eingerichtet ist und der eigene Rechner ihn nicht stellt"
 url: "https://github.com/danielaussieb/dewo"

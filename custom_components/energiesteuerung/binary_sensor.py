@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""Gesicht (GESICHT_V1; V8 SCHUTZ_V1 e3212a; V11 WP_ANHALTEN_V1 e3412c: "W\u00e4rmepumpe angehalten" aus zustand.schutz.wp_angehalten): 'Motor stellt Geraete' -- an nur bei scharf == true (im Leselauf immer aus). Nur lesend.
+"""Gesicht (GESICHT_V1; V13 STELLER_MOTOR_V1 e4512b: Motor schweigt auch, wenn ein Steller-Motor schweigt; V8 SCHUTZ_V1 e3212a; V11 WP_ANHALTEN_V1 e3412c: "W\u00e4rmepumpe angehalten" aus zustand.schutz.wp_angehalten): 'Motor stellt Geraete' -- an nur bei scharf == true (im Leselauf immer aus). Nur lesend.
 SCHUTZ_V1: 'Not-Aus' (an = aktiv; seit, von, grund, nicht_im_not_aus) und je Stellweg mit Test '<Name> nach Plan' (an = der Motor stellt ihn nach
 Plan; aus = Normalzustand) -- aus zustand.schutz, nur lesend; geschaltet wird ueber den Knopf bzw. die Kommandos der Seite (gesicht.py)."""
 from __future__ import annotations
@@ -141,7 +141,7 @@ class MotorSchweigt(BinarySensorEntity):
 
     @property
     def is_on(self) -> bool:
-        return bool(self._w.an)
+        return self._w.schweigt()   # STELLER_MOTOR_V1 (e4512b): auch ein schweigender Steller-Motor; ohne steller = bool(an) wie vorher
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 (App)
+
+- App: der Schl&uuml;ssel ihres Motors kommt aus ihrem Konfigurationsordner und gilt nur, wenn der Zusatzakku in ihr eingerichtet ist.
+
 ## 0.7.0 (App)
 
 - App: den Zusatzakku kann sie selbst stellen &ndash; nur wenn er in ihr eingerichtet ist (Steller &bdquo;eigen&ldquo;), der Motor der App

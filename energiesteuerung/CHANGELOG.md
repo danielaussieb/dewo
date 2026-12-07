@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Der Schl&uuml;ssel des Motors der App kommt aus dem Konfigurationsordner der App (`.motor_schluessel`, dorthin legt ihn das Werkzeug des
+  eigenen Rechners) &ndash; die App gibt ihn ihrem Motor nur, wenn der Zusatzakku in ihr eingerichtet ist, sonst nicht. Ohne Einrichtung wie 0.7.0.
+
 ## 0.7.0
 
 - Neu: den Zusatzakku kann die App selbst stellen &ndash; nur wenn er hier eingerichtet ist (Einrichtung: nicht mehr &bdquo;nicht scharf&ldquo;,

@@ -1,5 +1,14 @@
 # -*- coding: ascii -*-
-"""Gesicht der Energiesteuerung (GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+"""Gesicht der Energiesteuerung (GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+
+V13 STELLER_MOTOR_V1 (e4512b, RESTPLAN P3 C: der Balkonakku zieht in die App, der Eintrag bleibt am Rechner): motor.json darf zusaetzlich
+{"steller": {"<stellweg>": "http://host:port"}} tragen -- je Stellweg der Motor, der ihn stellen kann (am Referenzstandort d2 -> Motor der App).
+Fuer jede solche Adresse laeuft ein zweiter Koordinator (GET /api/v1/zustand, sonst nichts) mit eigenem AussenWaechter, der nur seine Stellwege
+kennt und wie V12 nur stellt, was dieser Motor zuletzt selbst stellte (stellt_hier); sein Text steht im Attribut steller des Sensors "Motor
+schweigt". Not-Aus und "wieder nach Plan" des Akkus (bereich akku) gehen an den Hauptmotor UND an jeden Steller-Motor, "nach Plan / nicht nach
+Plan" eines Stellwegs an den Hauptmotor und an dessen Steller-Motor -- dieselben drei Pfade, derselbe Schluessel, kein neues Kommando. Scheitert
+einer, kommt ein Fehler mit dem Namen des Motors an die Seite (nie still), auch wenn der andere ausgefuehrt hat. WP (bereich wp) nur Hauptmotor.
+Ohne steller (oder kaputt: Fehler im Log, keine Steller-Motoren) wie V12. Kein zweiter Eintrag, keine neue Entity.
 
 V12 STELLER_AUSSEN_V1 (e4412c, RESTPLAN P3 A2: der Stellweg kann in der App statt auf dem Rechner gestellt werden): der AussenWaechter eines Eintrags
 stellt einen Stellweg nach AUSSEN_N_MIN Motor-Schweigen nur, wenn der LETZTE gute Zustand SEINES Motors (k.data; bleibt bei UpdateFailed stehen)
@@ -96,7 +105,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V12'   # V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V13'   # V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 LOGGER = logging.getLogger(__package__)
 
@@ -164,16 +173,71 @@ def adresse_lesen(pfad: str) -> tuple[str | None, str | None, bool]:
     return adresse_pruefen(d.get('adresse') if isinstance(d, dict) else None)
 
 
+STELLER_WER = 'Motor f\u00fcr %s'   # STELLER_MOTOR_V1: Name eines Steller-Motors in Texten (Stellweg-Namen aus SCHUTZ_NAMEN)
+STELLER_MAX = 8
+STELLER_KAPUTT = 'Steller-Motor f\u00fcr %s ung\u00fcltig: %s'   # Nachbesserung ZP 1/2: Text an Seite und Sensor
+
+
+def adresse_norm(a: str) -> str:
+    """STELLER_MOTOR_V1 (Nachbesserung ZP 4): eine gepruefte Adresse -> Vergleichsform scheme://host:port (Host klein, Punkt am Ende weg, Port ausgeschrieben)."""
+    try:
+        u = URL(a)
+        return '%s://%s:%s' % (u.scheme, (u.host or '').lower().rstrip('.'), u.port)
+    except (ValueError, TypeError):
+        return a
+
+
+def steller_lesen(pfad: str, haupt: str | None) -> tuple[dict[str, list[str]], list[tuple[str, str]]]:
+    """STELLER_MOTOR_V1: motor.json -> ({adresse: [stellwege]}, [(stellweg, Fehlertext)]). Ohne Feld steller ({}, []) = wie V12.
+    Nachbesserung ZP 1/2: ein kaputter Eintrag ist nie still -- er steht als Fehler (Stellweg oder '*', Text fuer die Seite) und verwirft nicht
+    die gueltigen; Adressen werden normalisiert verglichen (nie der Hauptmotor). Stellwege nur aus SCHUTZ_NAMEN."""
+    try:
+        with open(pfad, encoding='utf-8') as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return {}, []   # adresse_lesen meldet die kaputte Datei schon
+    st = d.get('steller') if isinstance(d, dict) else None
+    if st is None:
+        return {}, []
+    if not isinstance(st, dict):
+        return {}, [('*', STELLER_KAPUTT % ('alle', 'steller ist kein Objekt'))]
+    if len(st) > STELLER_MAX:
+        return {}, [('*', STELLER_KAPUTT % ('alle', 'mehr als %d Eintr\u00e4ge' % STELLER_MAX))]
+    hn = adresse_norm(haupt) if haupt else None
+    aus: dict[str, list[str]] = {}
+    norm: dict[str, str] = {}
+    fehler: list[tuple[str, str]] = []
+    for n, roh in st.items():
+        if n not in SCHUTZ_NAMEN:
+            fehler.append(('*', STELLER_KAPUTT % (str(n)[:20], 'unbekannter Stellweg')))
+            continue
+        a, f_, _ = adresse_pruefen(roh)
+        if f_:
+            fehler.append((n, STELLER_KAPUTT % (SCHUTZ_NAMEN[n], f_.replace('motor.json: ', '').replace('motor.json ', ''))))
+            continue
+        an = adresse_norm(a)
+        if hn is not None and an == hn:
+            fehler.append((n, STELLER_KAPUTT % (SCHUTZ_NAMEN[n], 'das ist der Hauptmotor')))
+            continue
+        aus.setdefault(norm.setdefault(an, a), []).append(n)
+    return aus, fehler
+
+
 def adresse_pruefen(roh: Any) -> tuple[str | None, str | None, bool]:
-    """V3: eine Adresse (aus motor.json oder entry.data) -> (adresse, fehler, True)."""
+    """V3: eine Adresse (aus motor.json oder entry.data) -> (adresse, fehler, True). V13 (Nachbesserung ZP 5): ohne Zugangsdaten, Fragment, Anfrage,
+    Leerzeichen und mit Port 1..65535 -- die Adresse bekommt den Schluessel im Kopf."""
     if not isinstance(roh, str) or not roh.strip():
         return None, 'motor.json ohne adresse', True
     text = roh.strip().rstrip('/')
+    if re.search(r'[\s?#@]', text):
+        return None, 'motor.json: Adresse ungueltig (erwartet http://host:port)', True
     try:
         u = URL(text)
+        port = u.port
     except ValueError:
         return None, 'motor.json: Adresse ungueltig', True
-    if u.scheme not in ('http', 'https') or not u.host or u.path not in ('', '/') or u.query_string:
+    if (u.scheme not in ('http', 'https') or not u.host or u.path not in ('', '/') or u.query_string or u.user or u.password or u.fragment
+            or not isinstance(port, int) or not 0 < port <= 65535):
         return None, 'motor.json: Adresse ungueltig (erwartet http://host:port)', True
     return text, None, True
 
@@ -210,6 +274,9 @@ class MotorKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.aussen: Any = None   # SCHUTZ_AUSSEN_V1
         self.juengst: dict[str, Any] | None = None   # STELLER_AUSSEN_V1 (Nachbesserung ZP): die juengste lesbare Antwort, auch eine wegen des Herzschlags verworfene
         self.stellwege: list[str] = []   # SCHUTZ_V1: Stellwege mit Test aus dem Katalog der Integration (die Entities entstehen auch bei stillem Motor)
+        self.steller: list[tuple[str, MotorKoordinator]] = []   # STELLER_MOTOR_V1: (Name, Koordinator) je Steller-Motor; nur am Hauptmotor
+        self.steller_wege: list[str] = []   # STELLER_MOTOR_V1: an einem Steller-Motor die Stellwege, fuer die er Steller ist
+        self.steller_fehler: list[tuple[str, str]] = []   # Nachbesserung ZP 1/2: kaputte steller-Eintraege (Stellweg oder '*', Text) -- nie still
 
     async def _async_update_data(self) -> dict[str, Any]:
         if self.fehler or not self.adresse:
@@ -330,10 +397,64 @@ async def schutz_befehl(hass: HomeAssistant, pfad: str, body: dict[str, Any]) ->
     s = await hass.async_add_executor_job(schluessel_lesen, hass.config.path(*SCHLUESSEL_DATEI))
     if s is None:
         raise HomeAssistantError('Schl\u00fcssel fehlt')
-    try:
-        return await motor_senden(async_get_clientsession(hass), k.adresse, pfad, body, s)
-    finally:
-        await k.async_request_refresh()
+    weitere = steller_ziele(k, pfad, body)   # STELLER_MOTOR_V1
+    kaputt = steller_kaputt(k, pfad, body)   # Nachbesserung ZP 1/2
+    if not weitere and not kaputt:   # ohne Steller-Motor: genau V12
+        try:
+            return await motor_senden(async_get_clientsession(hass), k.adresse, pfad, body, s)
+        finally:
+            await k.async_request_refresh()
+    return await schutz_an_alle(hass, [('Motor', k)] + weitere, pfad, body, s, kaputt)
+
+
+def steller_betrifft(pfad: str, body: dict[str, Any], wege: list[str]) -> bool:
+    """STELLER_MOTOR_V1: betrifft der Befehl einen Steller dieser Stellwege? Akku-Not-Aus und sein Aufheben immer, nach Plan nur den Stellweg, WP nie."""
+    if pfad in (PFAD_NOT_AUS, PFAD_NOT_AUS_AUFHEBEN):
+        return body.get('bereich', 'akku') == 'akku'
+    return pfad == PFAD_SCHARF and body.get('stellweg') in wege
+
+
+def steller_ziele(k: MotorKoordinator, pfad: str, body: dict[str, Any]) -> list[tuple[str, MotorKoordinator]]:
+    """STELLER_MOTOR_V1: an welche Steller-Motoren geht der Befehl ausser an den Hauptmotor? Ohne Steller-Motoren []."""
+    return [(name, k2) for name, k2 in k.steller if steller_betrifft(pfad, body, k2.steller_wege)]
+
+
+def steller_kaputt(k: MotorKoordinator, pfad: str, body: dict[str, Any]) -> list[str]:
+    """Nachbesserung ZP 1/2: die Fehlertexte kaputter steller-Eintraege, die dieser Befehl betrifft ('*' = jeder Stellweg)."""
+    return [t for n, t in k.steller_fehler if steller_betrifft(pfad, body, list(SCHUTZ_NAMEN) if n == '*' else [n])]
+
+
+async def schutz_an_alle(hass: HomeAssistant, ziele: list[tuple[str, MotorKoordinator]], pfad: str, body: dict[str, Any], s: str,
+                         kaputt: list[str]) -> dict[str, Any]:
+    """STELLER_MOTOR_V1: derselbe Befehl an mehrere Motoren, gleichzeitig, je mit Zeitlimit (Nachbesserung ZP 6); jede Ausnahme je Motor wird
+    ein Fehler mit Namen (ZP 7). Ein Fehler -> HomeAssistantError mit allen Namen, auch wenn andere ausfuehrten; ein Nein (409) oder ein kaputter
+    steller-Eintrag -> {ok: False, grund}; sonst die Antwort des Hauptmotors."""
+    from homeassistant.exceptions import HomeAssistantError
+    sitzung = async_get_clientsession(hass)
+
+    async def einer(name: str, kk: MotorKoordinator) -> tuple[str, dict[str, Any] | None, str | None]:
+        try:
+            async with asyncio.timeout(ZEIT_S + 2):
+                return name, await motor_senden(sitzung, kk.adresse, pfad, body, s), None
+        except HomeAssistantError as x:
+            return name, None, str(x)
+        except Exception as x:   # noqa: BLE001  -- jeder Fehler steht mit Namen im Ergebnis, nie still
+            return name, None, 'Fehler (%s)' % type(x).__name__
+    erg = await asyncio.gather(*(einer(name, kk) for name, kk in ziele))
+    for _name, kk in ziele:
+        try:
+            await kk.async_request_refresh()
+        except Exception:   # noqa: BLE001
+            pass
+    fehler = ['%s: %s' % (n, f) for n, _r, f in erg if f]
+    antworten = [(n, r) for n, r, f in erg if not f and r is not None]
+    if fehler:
+        ok = [n for n, r in antworten if r.get('ok')]
+        raise HomeAssistantError('; '.join(fehler + kaputt) + ((' -- ausgef\u00fchrt: ' + ', '.join(ok)) if ok else ''))
+    nein = ['%s: %s' % (n, r.get('grund')) for n, r in antworten if not r.get('ok')]
+    if nein or kaputt:
+        return {'ok': False, 'grund': '; '.join(nein + kaputt)[:300]}
+    return antworten[0][1]
 
 
 def wp_body(von: str, rolle: str | None = None) -> dict[str, Any]:
@@ -783,15 +904,18 @@ class AussenWaechter:
     """SCHUTZ_AUSSEN_V1: zaehlt, seit wann der Motor nicht antwortet (seit dem letzten erfolgreichen Abruf; nach einem HA-Start erst ab dem ersten
     Fehlversuch), und stellt ab AUSSEN_N_MIN genau einmal je Ausfall (aussen_stellen). Eine kaputte Adresse zaehlt nie (der Motor kann leben)."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, k: MotorKoordinator) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, k: MotorKoordinator, nur: list[str] | None = None,
+                 hoerer: list[Any] | None = None, name: str = '') -> None:
         self.hass, self.entry, self.k = hass, entry, k
+        self.nur = nur   # STELLER_MOTOR_V1: am Steller-Motor nur seine Stellwege (None = alle, Hauptmotor)
+        self.name = name
         self.ausfall: tuple[float, Any] | None = None   # (monotonic, utc)
         self.letzt_ok: tuple[float, Any] | None = None
         self.an = False
         self.erledigt = False
         self.gestellt: list[dict[str, Any]] = []
         self.text = ''
-        self.hoerer: list[Any] = []
+        self.hoerer: list[Any] = hoerer if hoerer is not None else []   # STELLER_MOTOR_V1: ein Steller-Waechter meldet ueber den Sensor des Hauptmotors
         self._minuten = 0
 
     def start(self) -> None:
@@ -840,6 +964,8 @@ class AussenWaechter:
     async def _stellen(self) -> None:
         from homeassistant.util import dt as dt_util
         ziele, ohne = await self.hass.async_add_executor_job(aussen_ziele, self.hass.config.path(*ANZEIGE_ROLLEN))
+        if self.nur is not None:   # STELLER_MOTOR_V1: nur die Stellwege dieses Steller-Motors; das Verfallen meldet der Hauptmotor
+            ziele, ohne = [z for z in ziele if z['stellweg'] in self.nur], []
         nicht: dict[str, str] = {}   # STELLER_AUSSEN_V1: Stellwege, die dieser Motor zuletzt nicht selbst stellte -> nie ein Dienst
         for n in dict.fromkeys(z['stellweg'] for z in ziele if not z.get('fehler')):   # Ziele mit fehler bleiben: ihr Grund steht im Text
             ja, grund = aussen_steller(self.k.data, n)
@@ -847,6 +973,10 @@ class AussenWaechter:
                 ja2, grund2 = aussen_steller(self.k.juengst, n)
                 if ja2 is False:
                     ja, grund = ja2, grund2
+            if self.nur is None:   # Nachbesserung ZP 3: stellt ein lebender Steller-Motor n, stellt der Hauptmotor-Waechter n nie
+                for name2, k2 in self.k.steller:
+                    if n in k2.steller_wege and k2.last_update_success and aussen_steller(k2.data, n)[0] is True:
+                        ja, grund = False, 'stellt der %s' % name2
             if ja is False:
                 nicht[n] = grund
         ziele = [z for z in ziele if z['stellweg'] not in nicht or z.get('fehler')]
@@ -867,7 +997,7 @@ class AussenWaechter:
         if ohne:
             teile.append('%s %s von selbst' % (_aufzaehlung([SCHUTZ_NAMEN.get(n, n) for n in ohne]), 'verfallen' if len(ohne) > 1 else 'verf\u00e4llt'))
         seit = dt_util.as_local(self.ausfall[1]).strftime('%H:%M') if self.ausfall else '?'
-        self.text = 'Motor antwortet nicht seit %s -- %s' % (seit, '; '.join(teile) if teile else 'nichts zu stellen')
+        self.text = '%s antwortet nicht seit %s -- %s' % (self.name or 'Motor', seit, '; '.join(teile) if teile else 'nichts zu stellen')
         LOGGER.info('Gesicht: %s', self.text)
         self._melden()
 
@@ -875,9 +1005,18 @@ class AussenWaechter:
         for h in list(self.hoerer):
             h()
 
+    def schweigt(self) -> bool:
+        """STELLER_MOTOR_V1: der Sensor "Motor schweigt" ist an, wenn der Hauptmotor ODER ein Steller-Motor ueber AUSSEN_N_MIN schweigt (ohne Steller = an)."""
+        return bool(self.an) or any(bool(k2.aussen.an) for _n, k2 in self.k.steller if k2.aussen is not None)
+
     def attribute(self) -> dict[str, Any]:
-        return {'seit': self.ausfall[1].isoformat() if self.ausfall else None, 'minuten': self.minuten(), 'grenze_min': AUSSEN_N_MIN,
-                'gestellt': [dict(e) for e in self.gestellt], 'text': self.text}
+        a = {'seit': self.ausfall[1].isoformat() if self.ausfall else None, 'minuten': self.minuten(), 'grenze_min': AUSSEN_N_MIN,
+             'gestellt': [dict(e) for e in self.gestellt], 'text': self.text}
+        if self.k.steller:   # STELLER_MOTOR_V1: ohne Steller-Motoren das Attribut nicht (wie V12)
+            a['steller'] = [dict(k2.aussen.attribute(), name=n) for n, k2 in self.k.steller if k2.aussen is not None]
+        if self.k.steller_fehler:   # Nachbesserung ZP 1/2: kaputte steller-Eintraege am Sensor
+            a['steller_fehler'] = [t for _n, t in self.k.steller_fehler]
+        return a
 
 
 def _ws_anmelden(hass: HomeAssistant) -> None:
@@ -1053,8 +1192,26 @@ async def einrichten(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await k.async_refresh()   # kein first_refresh: ist der Motor beim Start weg, entstehen die Entities trotzdem (nicht verfuegbar)
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = k
     k.aussen = AussenWaechter(hass, entry, k)   # SCHUTZ_AUSSEN_V1: vor den Entities (der binary_sensor liest ihn)
+    weitere, sfehler = await hass.async_add_executor_job(steller_lesen, pfad, adresse)   # STELLER_MOTOR_V1
+    if weitere and (isinstance(entry.data.get('adresse'), str) or fehler):   # Nachbesserung ZP 8: dann kein Steller-Motor, aber laut
+        grund = 'gilt nur am Eintrag aus motor.json' if isinstance(entry.data.get('adresse'), str) else 'Adresse des Hauptmotors ung\u00fcltig'
+        sfehler = sfehler + [(n, STELLER_KAPUTT % (SCHUTZ_NAMEN.get(n, n), grund)) for wege in weitere.values() for n in wege]
+        weitere = {}
+    k.steller_fehler = sfehler
+    for t in sfehler:
+        LOGGER.error('Gesicht: %s', t)
+    if weitere:
+        for a2, wege in weitere.items():
+            k2 = MotorKoordinator(hass, entry, a2, None)
+            k2.steller_wege = wege
+            name = STELLER_WER % _aufzaehlung([SCHUTZ_NAMEN.get(n, n) for n in wege])
+            await k2.async_refresh()
+            k2.aussen = AussenWaechter(hass, entry, k2, nur=wege, hoerer=k.aussen.hoerer, name=name)
+            k.steller.append((name, k2))
     await hass.config_entries.async_forward_entry_setups(entry, PLATTFORMEN)
     k.aussen.start()   # SCHUTZ_AUSSEN_V1: zaehlt ab dem ersten Fehlversuch
+    for _n, k2 in k.steller:   # STELLER_MOTOR_V1
+        k2.aussen.start()
     try:   # eine kaputte Seite kostet nie die Entities oder den Eintrag (Zweitpruefer 1: sonst SETUP_ERROR, Koordinator steht, Werte frieren ein)
         _ws_anmelden(hass)
         await _seite(hass, entry)

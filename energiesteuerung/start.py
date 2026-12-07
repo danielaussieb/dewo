@@ -60,6 +60,13 @@ Neu in V4:
                      bis 600 s), Grund in lesetor.startfehler. Motor und Skripte ohne SUPERVISOR_TOKEN und HASSIO_TOKEN (der Supervisor setzt beide).
   APP_T4_V4          dazu: stuetze_von nur host:port (Host privates IPv4-Netz RFC 1918 oder Name ohne Schema/Pfad/Zugang; Port 1-65535) --
                      sonst verweigert NUR der Schatten (die App laeuft wie 0.3.0 und meldet den Grund im Protokoll und im Status).
+Neu in V8 (e4512a, RESTPLAN P3 C):
+  SCHLUESSEL_APP_V1  der Schluessel des App-Motors (/data/motor/.schluessel) ist abgeleitet wie die Freigaben: bei jedem Start vor T4 kopiert
+                     die App /config/.motor_schluessel (Konfigurationsordner, nur lesend; dorthin legt ihn schluessel_anlegen.py --app, derselbe
+                     Schluessel wie Rechner-Motor und Integration) nach /data/motor/.schluessel (0600, atomar) -- nur wenn d2 in der App eingerichtet
+                     ist (APP_T4_V5); sonst ist /data/motor/.schluessel weg. Form 64 Hex + Zeilenende, sonst kein Schluessel. Nie ausgegeben.
+                     Rueckweg: schluessel_anlegen.py --app-weg <Kennung> auf dem Rechner und die App neu starten (ZP K8; der Schalter
+                     SCHLUESSEL_APP gilt nur im Quelltext, eine gebaute App aendert man nicht von Hand).
 Neu in V3 (e3412d):
   EIGEN_STANDORT_V1  ohne Option pruefstandort nimmt die App den Standort aus ihrem Konfigurationsordner (map addon_config, in der App /config,
                      nur lesend): /config/anlage.json -> /data/anlage/anlage.json bei jedem Start (atomar); /config/waechter_namen.json ->
@@ -122,7 +129,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V7'   # STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V8'   # SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -591,6 +598,8 @@ EVCC_DATEI = os.path.join(DATA, 'lesetor', 'evcc.json')       # EVCC_DATEI_V1: d
 EVCC_URL = re.compile(r'^http://([A-Za-z0-9.-]{1,253})(?::([0-9]{1,5}))?\Z')
 _O_HEIM = os.O_NOFOLLOW | os.O_CLOEXEC | getattr(os, 'O_NONBLOCK', 0)
 STELLEN = True   # STELLEN_V1 (APP_START_V7): der Zusatzakku kann in der App gestellt werden. Rueckweg: sed -i 's/^STELLEN = True/STELLEN = False/' start.py
+SCHLUESSEL_APP = True   # SCHLUESSEL_APP_V1 (APP_START_V8). Rueckweg: sed -i 's/^SCHLUESSEL_APP = True/SCHLUESSEL_APP = False/' start.py
+SCHLUESSEL_FORM = re.compile(rb'^[0-9a-f]{64}\n\Z')   # SCHLUESSEL_APP_V1: wie schluessel_anlegen.py FORM
 STELLWEG_APP = 'd2'                                     # STELLEN_V1: der eine Stellweg, den die App stellen kann (das Schreibtor kennt nur seine Glieder)
 MANAGER_APP = 'ecoflow_ost_manager'                     # STELLEN_V1: sein Manager (Code der Stuetze, Kettenheim)
 ABGELEITET = ('treiber/d2/SCHARF_OK', 'ecoflow_ost_manager/SCHARF_OK', 'ecoflow_ost_manager/VERTEILER_OK',   # STELLEN_V1: die Freigaben, die
@@ -2338,6 +2347,66 @@ def stellen_reste_raeumen():
     return bleibt
 
 
+def schluessel_ableiten(ad, data=None, konfig=None):
+    """SCHLUESSEL_APP_V1: data/motor/.schluessel = konfig/.motor_schluessel, genau wenn d2 in der App eingerichtet ist (APP_T4_V5 am Standort ad);
+    sonst weg. -> Klartext fuers Protokoll (nie der Inhalt). Wirft nie; im Zweifel kein Schluessel (dann stellt die App nicht, (c))."""
+    data, konfig = data or DATA, konfig or KONFIG
+    z = os.path.join(data, 'motor', '.schluessel')
+
+    def weg(grund):
+        try:
+            if os.path.lexists(z):
+                if os.path.isdir(z) and not os.path.islink(z):
+                    return 'Schluessel des Motors: %s -- dort liegt ein Ordner (bleibt; T4 entscheidet)' % grund
+                os.unlink(z)
+                return 'Schluessel des Motors entfernt: %s' % grund
+        except OSError as x:
+            return 'Schluessel des Motors nicht entfernt (%s): %s' % (type(x).__name__, grund)
+        return 'kein Schluessel des Motors: %s' % grund
+    try:
+        if not (STELLEN and SCHLUESSEL_APP):
+            return weg('Schalter aus')
+        try:
+            d = json.load(open(os.path.join(ad, 'anlage.json'), encoding='utf-8'))
+            k = json.load(open(os.path.join(ad, 'katalog.json'), encoding='utf-8'))
+        except (OSError, ValueError) as x:
+            return weg('Standort nicht lesbar (%s)' % type(x).__name__)
+        if not (isinstance(d, dict) and isinstance(k, dict) and isinstance(d.get('nicht_scharf'), dict) and t4_art(d) == 'eigen'
+                and t4_eingerichtet(d, k)):   # ZP K2: ohne nicht_scharf-Objekt verweigert T4 ohnehin -- dann auch kein Schluessel
+            return weg('d2 ist in der App nicht eingerichtet')
+        q = os.path.join(konfig, '.motor_schluessel')
+        try:
+            if not stat.S_ISREG(os.lstat(q).st_mode):
+                return weg('im Konfigurationsordner keine Datei .motor_schluessel')
+            with open(q, 'rb') as f:
+                b = f.read(200)
+        except OSError:
+            return weg('im Konfigurationsordner kein .motor_schluessel (schluessel_anlegen.py --app)')
+        if not SCHLUESSEL_FORM.match(b):
+            return weg('.motor_schluessel im Konfigurationsordner in falscher Form')
+        try:
+            with open(z, 'rb') as f:
+                if f.read(200) == b and stat.S_IMODE(os.lstat(z).st_mode) == 0o600 and stat.S_ISREG(os.lstat(z).st_mode):
+                    return 'Schluessel des Motors: liegt (d2 eingerichtet)'
+        except OSError:
+            pass
+        os.makedirs(os.path.dirname(z), exist_ok=True)
+        if os.path.islink(z):
+            os.unlink(z)
+        try:
+            os.unlink(z + '.neu')   # ZP K3: eine alte .neu (fremder Modus) nie weiterverwenden
+        except FileNotFoundError:
+            pass
+        fd = os.open(z + '.neu', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        os.fchmod(fd, 0o600)   # ZP K3: Modus vor dem Schreiben
+        with os.fdopen(fd, 'wb') as f:
+            f.write(b)
+        os.replace(z + '.neu', z)
+        return 'Schluessel des Motors gelegt (d2 eingerichtet; derselbe wie Rechner und Integration)'
+    except Exception as x:   # noqa: BLE001
+        return weg('Fehler beim Ableiten (%s)' % type(x).__name__)
+
+
 def scharf_datei_schreiben(grund):
     """STELLEN_V1: scharf-Datei des Schreibtors (Fassung 1), bis = jetzt + SCHARF_BIS_S (<= 1800), atomar, 0600 root."""
     os.makedirs(SCHREIBTOR_DIR, mode=0o700, exist_ok=True)
@@ -2379,6 +2448,7 @@ def dienst():
     rest_ = stellen_reste_raeumen()   # ZP_V1 (KANN-1): Reste eines Absturzes (abgeleitete Freigaben, scharf-Datei) vor T4 weg -- immer, ohne Schatten auch
     if rest_:
         log('STELLEN Reste nicht weggeraeumt: %s' % ', '.join(rest_))
+    log(schluessel_ableiten(ad))   # SCHLUESSEL_APP_V1: vor T4 (T4 V5 laesst ihn nur bei eingerichtetem d2 gelten)
     art, g = t4_lage(ad, DATA)
     if g:
         for x in g:
