@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.7.2
+Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.8.1
 (App) mit der Integration aus demselben Repository.
 
 ## Installation
@@ -21,7 +21,7 @@ Voraussetzung: Home Assistant OS mit Home Assistant 2026.11 oder neuer, ein Ger&
 
 ## Was diese Fassung tut und was nicht
 
-- Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; den Zusatzakku stellt sie nur, wenn er hier eingerichtet ist und der eigene Rechner ihn nicht stellt**: der Motor l&auml;uft als **Leselauf**, er schreibt an kein Ger&auml;t und
+- Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; Zusatzakku, Hausakku und Ladeziel stellt sie nur, wenn sie hier eingerichtet sind und der eigene Rechner sie nicht stellt**: der Motor l&auml;uft als **Leselauf**, er schreibt an kein Ger&auml;t und
   nicht an Home Assistant. &bdquo;Scharf&ldquo; ist immer aus.
 - **Der Schatten** (Option `stuetze_von`, Standard leer = aus): wer die Steuerung schon auf einem eigenen Rechner im Heimnetz betreibt,
   kann den Planer in der App mitrechnen lassen. Die App holt dann den Planer-Code und seine Eingangsdateien vom Motor dieses Rechners

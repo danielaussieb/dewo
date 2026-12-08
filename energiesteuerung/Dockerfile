@@ -1,9 +1,10 @@
 # DEWO Energiesteuerung -- App (APP_V6, S9-Rest, e3712d; vorher APP_V4 e3512f, APP_V2 DEWO_V1). Das Geraet baut dieses Abbild selbst aus dieser
 # Datei (kein vorgebautes Image). requests gepinnt (der Planer im Schatten importiert es); basis/ traegt das Lesetor (basis/lesetor.py).
+# V9 (e4812d): flock aus util-linux (busybox-flock kennt -w nicht; deckel_manager und die Polls der Gen24-Gruppe brauchen es).
 # V7 (e4412d): paho-mqtt gepinnt (der Manager des Zusatzakkus meldet seinen Zustand ueber den Broker der Mosquitto-App).
 # V6 KETTE_NUTZER_V1: Nutzer kette ohne Login und ohne Heim -- unter ihm laufen die Planungs-Skripte (start.py bleibt root).
 FROM python:3.11-alpine
-RUN apk add --no-cache tzdata \
+RUN apk add --no-cache tzdata flock \
     && pip install --no-cache-dir websocket-client==1.9.2 requests==2.34.2 paho-mqtt==2.1.0 \
     && adduser -D -H -s /sbin/nologin -u 1000 kette
 COPY start.py /app/start.py

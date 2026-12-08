@@ -5,8 +5,11 @@ Fehler werden NICHT umverpackt: ein HTTP-Fehler kommt als urllib.error.HTTPError
 bzw. socket.timeout -- so bleiben Fehlertexte der Jobs beim Umzug gleich. Einzige Ausnahme: zustand() gibt bei 404 None.
 Koerper werden mit json.dumps(daten) (Standard-Trenner, ASCII) gesendet -- byte-gleich zu den bisherigen Jobs.
 Zeitstempel in Abfragen sind immer gequotet ('+' wird sonst zum Leerzeichen, REGELN_TECHNIK §11.22).
+SCHREIB_URL_HA_V1 (07.12.2026, Buendel e4812d, RESTPLAN P4-A2): steht in der Umgebung SCHREIB_URL (nur in der App: das Schreibtor), geht ein
+Dienst-Aufruf (POST /api/services/...) dorthin -- gelesen wird weiter ueber die eigene Adresse (das Lesetor). Ohne SCHREIB_URL (Rechner) wie bisher.
 """
 import json
+import os
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -21,9 +24,16 @@ class HA:
     def __repr__(self):
         return 'HA(%s)' % self.url          # nie das Token
 
+    def _ziel(self, pfad, daten):
+        """SCHREIB_URL_HA_V1: Dienst-Aufrufe an SCHREIB_URL (Umgebung, wenn gesetzt), alles andere an die eigene Adresse."""
+        s = str(os.environ.get('SCHREIB_URL') or '').strip().rstrip('/')
+        if s and daten is not None and str(pfad).startswith('/api/services/'):
+            return s + pfad
+        return self.url + pfad
+
     def anfrage(self, pfad, daten=None, methode=None, timeout=None):
         """-> Antworttext (utf-8, Fehler ersetzt). daten=None -> GET, sonst POST mit JSON."""
-        r = urllib.request.Request(self.url + pfad, method=methode)
+        r = urllib.request.Request(self._ziel(pfad, daten), method=methode)
         r.add_header('Authorization', 'Bearer ' + self._tok)
         if daten is not None:
             r.add_header('Content-Type', 'application/json')
@@ -35,7 +45,7 @@ class HA:
         """-> (HTTP-Status, Antworttext) -- ein HTTP-Fehler (>= 400) kommt als Status zurueck statt als Ausnahme
         (fuer Jobs, die den Status ausgeben, wie bisher requests' status_code); Netzfehler bleiben Ausnahmen."""
         try:
-            r = urllib.request.Request(self.url + pfad, method=methode)
+            r = urllib.request.Request(self._ziel(pfad, daten), method=methode)
             r.add_header('Authorization', 'Bearer ' + self._tok)
             if daten is not None:
                 r.add_header('Content-Type', 'application/json')

@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.8.1
+
+- Die Auskunft der App (Port 8772, nur lesen: Plan, Stand je Stellweg, Zustand des Lesetors) kann ins Heimnetz freigegeben werden
+  &ndash; Einstellungen der App, Abschnitt Netzwerk. Vorgabe: aus (nur im internen Netz von Home Assistant). Einschalten nur, wenn ein
+  eigener Rechner der Steuerung sie lesen muss. Sonst wie 0.8.0.
+
+## 0.8.0
+
+- Neu: **Hausakku und Ladeziel** (am Wechselrichter) kann die App selbst stellen &ndash; nur wenn sie hier eingerichtet sind (nicht mehr
+  &bdquo;nicht scharf&ldquo;, Steller &bdquo;eigen&ldquo;), der Motor der App seinen Schl&uuml;ssel hat, die Seite sie &bdquo;nach Plan&ldquo; l&auml;sst
+  und &ndash; mit `stuetze_von` &ndash; der eigene Rechner keinen von beiden stellt (kein Marker, kein Stellweg-Test, keiner seiner Takte
+  startet ein Skript dieser Gruppe). Das wird vor jedem Lauf frisch gepr&uuml;ft; fehlt etwas, stellt die App nichts.
+- Den Wechselrichter erreicht nur das Schreibtor: es allein kennt dessen Passwort (aus `gen24.json` im Konfigurationsordner, Rechte 0600,
+  &uuml;ber eine Pipe) und l&auml;sst nur die Felder und Zeitfenster durch, die die Werkzeuge schreiben. Ohne `gen24.json` ist die Gruppe nicht stellbar.
+- Beim ersten scharfen Lauf &uuml;bernimmt die App einmal die Zust&auml;nde dieser Gruppe vom eigenen Rechner (Sicherung des Ger&auml;testands,
+  Politik, letzte Schritte); ohne die Sicherung stellt sie den Hausakku nie.
+- Das Abbild bringt `flock` mit (das Ladeziel braucht `flock -w`).
+- Ohne Einrichtung verh&auml;lt sich die App wie 0.7.2.
+
 ## 0.7.2
 
 - Der Schl&uuml;ssel des Motors der App geht nicht mehr mit in die Sicherung der App &ndash; die App legt ihn bei jedem Start aus ihrem

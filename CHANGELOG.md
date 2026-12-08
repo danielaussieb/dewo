@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.1 (App) . 1.7.2 (Integration)
+
+- App: ihre Auskunft (Port 8772, nur lesen) l&auml;sst sich ins Heimnetz freigeben (Netzwerk-Einstellung der App, Vorgabe aus).
+- Integration: der Zeitstrahl auf der Seite neu &ndash; feste Ablese-Leiste &uuml;ber dem Bild, Verbrauch gestapelt, Netzbezug unten,
+  der Anteil, der den Akku l&auml;dt, schraffiert, Puffer in Prozent.
+
+## 0.8.0 (App) . 1.7.1 (Integration)
+
+- App: Hausakku und Ladeziel (am Wechselrichter) kann sie selbst stellen, wenn sie hier eingerichtet sind und der eigene Rechner sie nicht
+  stellt; den Wechselrichter erreicht nur ihr Schreibtor (Zugang `gen24.json` im Konfigurationsordner, Rechte 0600).
+
 ## 0.7.2 (App) . 1.7.1 (Integration)
 
 - App: der Schl&uuml;ssel ihres Motors geht nicht mehr mit in ihre Sicherung (sie legt ihn bei jedem Start neu an).

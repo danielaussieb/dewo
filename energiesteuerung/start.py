@@ -1,8 +1,26 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V7, 07.12.2026, RESTPLAN P3 A3, Buendel e4412d; vorher APP_START_V6
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V9, 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d; vorher APP_START_V8
+e4512a, APP_START_V7, 07.12.2026, RESTPLAN P3 A3, Buendel e4412d; vorher APP_START_V6
 04.12.2026, S9-Rest, Buendel e3712d; vorher APP_START_V5 e3612c,
 APP_START_V4 e3512f, APP_START_V3 e3412d, APP_START_V2 DEWO_V1 01.12.2026, APP_START_V1 Stufe 1). Rueckweg: ein --zurueck e3712d (Vorlage),
 je Teil ein Schalter unten (KETTE_NUTZER, ZUGANG_FD, EVCC_APP), Schatten aus: Option stuetze_von leeren; App 0.5.0 aus dem Teil-Backup.
+Neu in V9 (GRUPPE_GEN24_V1, Rueckweg: Schalter GRUPPE unten auf False, oder ein --zurueck e4812d; Auftrag BAU_2026-12-43 N3, Schnitt Chronik P4 F1-F5):
+  Die Gen24-Gruppe (die eingerichteten Stellwege mit Adapter hausakku, die das Schreibtor kennt: hausakku, ladeziel) kann in der App gestellt
+  werden -- je Lauf frisch, je Stellweg (a) nicht in nicht_scharf, (b) Steller eigen, (c) Motor der App nach Plan fuer ihn (Schluessel, kein
+  Not-Aus), (d) nur mit stuetze_von: der Rechner stellt KEINEN Stellweg der Gruppe -- MARKER_V1 hausakku UND ladeziel ohne Hindernis UND keiner
+  seiner Takte (GET /api/v1/takte) startet ein Skript der Gruppe (deckel_manager stellt ohne Marke, Chronik P4 F1); alles andere zaehlt wie ein
+  Marker. Dazu: Gen24-Zugang aus dem Konfigurationsordner (gen24.json {"host", "user", "passwort"}, Sperre H; fehlt er oder ist er fuer den
+  Nutzer kette lesbar: die Gruppe ist nicht stellbar, mit Grund), Lesetor, Schreibtor mit Ziel /gen24 (Passwort nur ueber eine Pipe, --gen24-fd),
+  der Code der Gruppe aus der Stuetze, flock mit -w im Abbild (deckel_manager), die Zustaende einmal uebernommen (GRUPPE_ZUSTAENDE ueber die
+  Stuetze beim ersten scharfen Lauf, /data/gruppe_uebernahme.json; byd_manager laeuft nie ohne byd_manager/gen24_original.json -- Save-once).
+  Takte wie ~/motor/takte.txt des Rechners (GRUPPE_JOBS, Faden des Stellers, nach d2): byd_manager --scharf --cron zu den Minuten 0-59/15 und
+  nach dem Verteiler der App-Kette, deckel_manager --cron */5, 06:15 byd_fronius_poll, 06:20 gen24_config_poll, 06:25 gen24_backup_set --read
+  (die Polls unter flock -w 120 ~/gen24.lock wie dort), auto_wecker --cron jede Minute; eine ~/gen24.lock im Kettenheim fuer alle, und alle
+  Skripte des Nutzers laufen ohnehin nacheinander (Sperre der App). Umgebung: HASS_URL = Lesetor, SCHREIB_URL und GEN24_TOR = Schreibtor
+  (basis/ha.py SCHREIB_URL_HA_V1, basis/gen24.py GEN24_TOR_V1), MQTT_* nur fuer die Manager. Abgeleitete Freigaben je Stellweg (GRUPPE_ABGELEITET,
+  Chronik P4 F3) liegen nur, solange der Stellweg scharf ist; die scharf-Datei des Schreibtors nur waehrend eines Laufs und nur mit den scharfen
+  Stellwegen. Auskunft stellwege (APP_STELLWEGE_V1) traegt hausakku und ladeziel, dazu 'gruppe'. Am Referenzstandort stellt 0.8.0 nichts, solange der
+  Rechner einen Marker der Gruppe hat oder einen ihrer Takte fuehrt ((d)).
 Neu in V7 (STELLEN_V1, Rueckweg: Schalter STELLEN unten auf False, oder ein --zurueck e4412d; Vertrag der Nacht 06./07.12. Abschnitte 1, 2, 5):
   Der Zusatzakku (Stellweg d2) kann in der App gestellt werden -- je Lauf frisch, nur wenn ALLE gelten: (a) d2 nicht in nicht_scharf des
   App-Standorts, (b) Steller eigen (basis.anlage.stellweg), (c) der Motor der App hat seinen Schluessel (sonst wirkt der Not-Aus der Seite nicht)
@@ -129,7 +147,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V8'   # SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V9'   # GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -263,10 +281,11 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
     SW = sorted((k.get('stellwege') or {}) if isinstance(k, dict) else {})
     NS = d.get('nicht_scharf')
     eingerichtet = STELLEN and art == 'eigen' and t4_eingerichtet(d, k)   # APP_T4_V5: d2 darf in der App stellen (Steller eigen)
+    g_ein = t4_gruppe(d, k) if (STELLEN and GRUPPE and art == 'eigen') else []   # GRUPPE_GEN24_V1: eingerichtete Stellwege der Gruppe
     if not isinstance(NS, dict):
         g.append('nicht_scharf fehlt (jeder Stellweg muss nicht scharf sein)')
     else:
-        offen = [s for s in SW if not (isinstance(NS.get(s), str) and NS[s].strip()) and not (eingerichtet and s == STELLWEG_APP)]
+        offen = [s for s in SW if not (isinstance(NS.get(s), str) and NS[s].strip()) and s not in g_ein and not (eingerichtet and s == STELLWEG_APP)]
         if offen:
             g.append('nicht_scharf: %d von %d Stellwegen ohne Eintrag mit Grund (%s)' % (len(offen), len(SW), ', '.join(offen)))
     if not SW:
@@ -281,7 +300,7 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
         g.append('%d Marker-Dateien SCHARF_OK unter %s' % (marker, data_dir))
     if tests:
         g.append('Stellweg-Test unter %s vorhanden' % data_dir)
-    if os.path.lexists(os.path.join(data_dir, 'motor', '.schluessel')) and not eingerichtet:   # APP_T4_V3; V5: erlaubt, wenn d2 in der App stellen darf
+    if os.path.lexists(os.path.join(data_dir, 'motor', '.schluessel')) and not (eingerichtet or g_ein):   # APP_T4_V3; V5/GRUPPE_GEN24_V1: erlaubt, wenn d2 oder die Gruppe in der App stellen darf
         g.append('Schluessel des Schreibwegs unter %s/motor vorhanden' % data_dir)
     return art, g
 
@@ -290,7 +309,7 @@ def abgeleitet_rel(pfad, kette):
     """APP_T4_V5 / STELLEN_V1: ist pfad genau eine der abgeleiteten Freigaben im Kettenheim kette (eine einfache Datei, kein Verweis)?"""
     try:
         rel = os.path.relpath(pfad, kette).replace(os.sep, '/')
-        return rel in ABGELEITET and stat.S_ISREG(os.lstat(pfad).st_mode)
+        return rel in ABGELEITET_ALLE and stat.S_ISREG(os.lstat(pfad).st_mode)   # GRUPPE_GEN24_V1: auch die der Gruppe
     except (OSError, ValueError):
         return False
 
@@ -307,6 +326,26 @@ def t4_eingerichtet(d, k):
         return st_ == 'eigen'
     except (AttributeError, TypeError):
         return False
+
+
+def t4_gruppe(d, k):
+    """GRUPPE_GEN24_V1: -> Liste der Stellwege der Gruppe, die im Standort-Text eingerichtet sind -- Adapter GRUPPE_ADAPTER im Katalog, vom Schreibtor
+    gekannt (GRUPPE_KENNT), nicht in nicht_scharf, Steller eigen (Eintrag stellwege.<s>, sonst die Vorgabe des Katalogs). Die Laufzeit prueft es je
+    Lauf noch einmal mit basis.anlage.stellweg."""
+    out = []
+    try:
+        ns = d.get('nicht_scharf')
+        sw = d.get('stellwege') if isinstance(d.get('stellwege'), dict) else {}
+        for s_, e_ in sorted((k.get('stellwege') or {}).items()):
+            if s_ not in GRUPPE_KENNT or not isinstance(e_, dict) or e_.get('adapter') != GRUPPE_ADAPTER:
+                continue
+            if isinstance(ns, dict) and s_ in ns:
+                continue
+            if (sw[s_] if s_ in sw else e_.get('vorgabe')) == 'eigen':
+                out.append(s_)
+    except (AttributeError, TypeError):
+        return []
+    return out
 
 
 def t4_pruefen(anlage_dir, data_dir, cfg=None):
@@ -622,6 +661,35 @@ _PROBE_CODE = ('import json, sys\nout = {}\na = sys.argv[1:]\nfor i in range(0, 
                '    except Exception as x:\n        out[n] = type(x).__name__\nprint(json.dumps(out))\n')
 
 
+GRUPPE = True   # GRUPPE_GEN24_V1 (APP_START_V9): die Gen24-Gruppe kann in der App gestellt werden. Rueckweg: sed -i 's/^GRUPPE = True/GRUPPE = False/' start.py
+GRUPPE_ADAPTER = 'hausakku'                              # GRUPPE_GEN24_V1: Gruppe = die eingerichteten Stellwege mit diesem Adapter (Katalog) ...
+GRUPPE_KENNT = ('hausakku', 'ladeziel')                  # ... soweit das Schreibtor ihre Felder kennt (schreibtor.GEN24_FELDER); jeder andere stellt nie
+GRUPPE_ABGELEITET = {'hausakku': ('treiber/hausakku/SCHARF_OK', 'byd_manager/SCHARF_OK', 'byd_manager/VIERTEL_OK', 'byd_manager/AUTO_DECKEL_OK',
+                                  'byd_manager/ENTLADE_OK', 'byd_manager/HAUS5_OK', 'byd_manager/VERTEILER_OK', 'byd_manager/NETZLADEN_OK'),
+                     'ladeziel': ('treiber/ladeziel/SCHARF_OK', 'deckel_politik/Z4_OK')}   # GRUPPE_GEN24_V1: Marker und Teil-Freigaben (Chronik P4 F3)
+ABGELEITET_ALLE = ABGELEITET + (tuple(r for s_ in GRUPPE_KENNT for r in GRUPPE_ABGELEITET[s_]) if GRUPPE else ())
+# GRUPPE_GEN24_V1: Lauf -> (Skript, braucht ('gruppe' = einer der Gruppe scharf), Argumente, Zeitlimit s, Log, flock vor dem Interpreter, MQTT)
+GRUPPE_JOBS = {'byd': ('byd_manager', ('hausakku',), ('--scharf', '--cron'), 180, 'byd_manager/cron.log', False, True),
+               'deckel': ('deckel_manager', ('ladeziel',), ('--cron',), 170, 'deckel_manager/cron.log', False, True),
+               'wecker': ('auto_wecker', ('hausakku',), ('--cron',), 250, 'auto_wecker/cron.log', False, True),
+               'poll_byd': ('byd_fronius_poll', 'gruppe', ('--apply',), 150, 'byd_poll.log', True, False),
+               'poll_config': ('gen24_config_poll', 'gruppe', ('--apply',), 150, 'gen24_poll.log', True, False),
+               'poll_backup': ('gen24_backup_set', 'gruppe', ('--read',), 150, 'deckel_manager/backup_read.log', True, False)}
+GRUPPE_CODE = ('byd_manager.py', 'deckel_manager.py', 'auto_wecker.py', 'gen24_soc_set.py', 'gen24_backup_set.py', 'gen24_config_poll.py',
+               'byd_fronius_poll.py', 'basis/gen24.py')   # GRUPPE_GEN24_V1: ohne diese Dateien aus der Stuetze stellt die Gruppe nicht
+GRUPPE_SKRIPT_RE = re.compile(r'(?:^|[/\s])(?:byd_manager|deckel_manager|auto_wecker|gen24_soc_set|gen24_backup_set|gen24_config_poll|byd_fronius_poll)\.py\b')
+GRUPPE_ZUSTAENDE = ('deckel_politik/state.json', 'deckel_manager/state.json', 'byd_manager/gen24_original.json', 'byd_manager/tou_letzt.json',
+                    'byd_manager/schreibfehler.json')   # GRUPPE_GEN24_V1: einmal ueber die Stuetze beim ersten scharfen Lauf (Chronik P4 F2)
+GRUPPE_UEBERNAHME = os.path.join(DATA, 'gruppe_uebernahme.json')   # GRUPPE_GEN24_V1: ausserhalb des Kettenheims (nie von dort ueberschreibbar)
+GRUPPE_ORIGINAL = 'byd_manager/gen24_original.json'      # GRUPPE_GEN24_V1: Save-once -- byd_manager laeuft nie ohne sie (er legte sie sonst frisch an)
+GEN24_KONFIG = 'gen24.json'                              # GRUPPE_GEN24_V1: im Konfigurationsordner der App (0600), wie evcc.json
+GEN24_USER = re.compile(r'^[A-Za-z0-9_.-]{1,40}\Z')
+GEN24_HOST = re.compile(r'^([A-Za-z0-9.-]{1,200})(?::([0-9]{1,5}))?\Z')   # ZP S5: wie schreibtor._GEN24_HOST (200), sonst Tor rc 2
+GRUPPE_BIS_PLUS_S = 30                                   # GRUPPE_GEN24_V1: scharf-Datei bis = Zeitlimit des Laufs + 30 s (<= 1800)
+TAKTE_ZEIT_S = 5.0                                       # GRUPPE_GEN24_V1: Zeitlimit GET /api/v1/takte des Rechners
+_GEN24_PROBE = [None]                                    # GRUPPE_GEN24_V1: Ergebnis der Probe als Nutzer an gen24.json (PermissionError = verschlossen)
+
+
 def nutzer_bestimmen():
     """KETTE_NUTZER_V1 -> (ids (uid, gid) oder None, Status {name, uid, probe}, Sperrgrund oder None). Nur als root wechseln die Skripte den
     Nutzer; nicht root (Pruefstand, Proben): wie 0.5.0."""
@@ -734,6 +802,9 @@ def nutzer_probe(ids, tor_pid):
     alle = ziele + [('cmdline_tor', '/proc/%d/cmdline' % tor_pid)]
     if os.path.lexists(os.path.join(KONFIG, 'evcc.json')):
         alle.append(('evcc_konfig', os.path.join(KONFIG, 'evcc.json')))
+    _GEN24_PROBE[0] = None   # GRUPPE_GEN24_V1: jede Probe neu
+    if GRUPPE and os.path.lexists(os.path.join(KONFIG, GEN24_KONFIG)):
+        alle.append(('gen24_konfig', os.path.join(KONFIG, GEN24_KONFIG)))
     try:
         r = subprocess.run([PY, '-I', '-B', '-c', _PROBE_CODE] + [x for z in alle for x in z], cwd='/', env={'PATH': pfad_ohne_influx(), 'LANG': 'C.UTF-8'},
                            capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL, **nutzer_kw(ids))
@@ -742,6 +813,8 @@ def nutzer_probe(ids, tor_pid):
     except Exception as x:   # noqa: BLE001
         return 'Probe als %s nicht ausfuehrbar (%s)' % (NUTZER_NAME, type(x).__name__), None
     offen = [n for n, _p in ziele if d.get(n) != 'PermissionError']
+    if 'gen24_konfig' in d:   # GRUPPE_GEN24_V1: nur PermissionError ist verschlossen; alles andere sperrt die Gruppe (gruppe_lage)
+        _GEN24_PROBE[0] = str(d['gen24_konfig'])[:40]
     if d.get('cmdline_tor') != 'ohne evcc-URL':
         offen.append('cmdline_tor')
     befund = None
@@ -1434,6 +1507,10 @@ class Schatten:
         self.st_tor = None                                             # STELLEN_V1: Prozess des Schreibtors
         self.st_tor_start, self.st_tor_pause = 0.0, TOR_NEUSTART_S
         self.mqtt_cache = (0.0, None, None)                            # STELLEN_V1: (Zeit, env, Grund)
+        self.gr = {'lage': None, 'laeufe': {}, 'ausgelassen': 0, 'uebernahme': None}   # GRUPPE_GEN24_V1
+        self.gen24 = {'an': False, 'grund': 'Schreibtor noch nicht gestartet'}   # GRUPPE_GEN24_V1: Gen24-Ziel des Schreibtors beim letzten Start
+        self.flock_ok = None                                           # GRUPPE_GEN24_V1: flock -w im Abbild (einmal gemessen)
+        self.stellt = False                                            # ZP S2: ein stellender Lauf haelt gerade die scharf-Datei
 
     def melde(self, schluessel, text, immer=False):
         if immer or self.letzt_log.get(schluessel) != text:
@@ -1618,7 +1695,7 @@ class Schatten:
             return False
 
     # ---- ein Lauf
-    def skript(self, name, zeit, logrel, modus='a', py_opt=(), argumente=('--apply', '--cron'), env=None):
+    def skript(self, name, zeit, logrel, modus='a', py_opt=(), argumente=('--apply', '--cron'), env=None, vor=()):
         """ein Skript des Kettenheims mit Zeitlimit (Prozessgruppe). KETTE_SCHATTEN_V2: Log-Modus, Interpreter-Optionen und Argumente je
         Schritt (wie takt.py); ein ueberschriebenes Log ('w') eines Laufs mit rc != 0 bleibt als <log>.fehler bzw. <log>.timeout liegen."""
         try:   # HEIM_FD_V1: das Log liegt im Kettenheim des Nutzers -- root oeffnet es nie ueber einen Verweis
@@ -1646,7 +1723,7 @@ class Schatten:
             with self.sperre:
                 if self.stopp.is_set():
                     return 'gestoppt', 0.0
-                self.kind = subprocess.Popen([PY, '-B'] + list(py_opt) + [os.path.join(KETTE, name + '.py')] + list(argumente),
+                self.kind = subprocess.Popen(list(vor) + [PY, '-B'] + list(py_opt) + [os.path.join(KETTE, name + '.py')] + list(argumente),   # GRUPPE_GEN24_V1: vor = flock
                                              env=env if env is not None else skript_umgebung(self.tz, self.ids), cwd=KETTE, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                              start_new_session=True, **nutzer_kw(self.ids))   # KETTE_NUTZER_V1
             try:
@@ -1708,7 +1785,10 @@ class Schatten:
     def lauf(self, schritt):
         """STELLEN_V1: jeder Ketten-Lauf haelt die Sperre (der Manager laeuft nie zugleich; NUTZER_RESTE_V1 beendete ihn sonst)."""
         with self.kette_sperre:
-            return self._lauf(schritt)
+            r_ = self._lauf(schritt)
+            if GRUPPE and schritt[0] == 'verteiler' and not self.stopp.is_set():   # GRUPPE_GEN24_V1: byd nach der Kette (takt.py: nach dem Verteiler,
+                self.gruppe_lauf('byd', 'nach der Kette')                           # auch bei rc != 0)
+            return r_
 
     def _lauf(self, schritt):
         """Abgleich der Stuetze, Tor, Heim pruefen, dann das Skript. Nie zwei Laeufe zugleich (ein Faden). Ein Fehler -> kein Lauf, Status mit Grund.
@@ -1947,7 +2027,7 @@ class Schatten:
             self.tor_wache()
             self.status_schreiben()
             if STELLEN:   # STELLEN_V1: eigener Faden, gleiche Sperre wie die Kette
-                self.stellen_raeumen('App-Start')
+                self.stellen_raeumen('App-Start', alle=True)
                 threading.Thread(target=self.stellen_takt, name='steller', daemon=True).start()
             sofort = os.environ.get('ES_KETTE_SOFORT') == '1'
             takt_s = float(os.environ.get('ES_KETTE_TAKT_S') or 0)
@@ -1992,7 +2072,7 @@ class Schatten:
             pass   # ein Start, der gerade laeuft, sieht danach stopp und startet nichts mehr
         self.beende_kind()
         if STELLEN:   # STELLEN_V1: nie scharf zuruecklassen
-            self.stellen_raeumen('App-Ende')
+            self.stellen_raeumen('App-Ende', alle=True)
             self.st_tor_stoppen()
         t = self.tor
         if t is not None and t.poll() is None:
@@ -2017,11 +2097,13 @@ class Schatten:
                     for art in (('cron', 'live_nach_cron') if lt.tm_min % 15 == 1 else ('live',)):   # ZP_V1 (SOLL-3)
                         if not self.stopp.is_set():
                             self.stellen_lauf(art)
+                    if GRUPPE:   # GRUPPE_GEN24_V1: die Takte der Gruppe in dieser Minute, nach d2
+                        self.gruppe_minute(lt)
                 self.stopp.wait(0.5)
         except Exception as x:   # noqa: BLE001
             log('STELLEN Faden beendet: %s' % type(x).__name__)
         finally:
-            self.stellen_raeumen('Faden beendet')
+            self.stellen_raeumen('Faden beendet', alle=True)
 
     def stellen_lage(self):
         """STELLEN_V1: (a)-(d) und die Wege (Code, Lesetor, Schreibtor) -> {eingerichtet, scharf, grund, rechner, teile}. Wirft nie."""
@@ -2031,7 +2113,8 @@ class Schatten:
             L['teile']['ab'] = g_ or 'ok'
             if not ok_:
                 L['grund'] = g_
-                self.st_tor_stoppen()
+                if not self.gruppe_braucht_tor():   # GRUPPE_GEN24_V1: das Tor gehoert dann auch der Gruppe
+                    self.st_tor_stoppen()
                 return L
             L['eingerichtet'] = True
             gruende = []
@@ -2060,9 +2143,10 @@ class Schatten:
             L['scharf'], L['grund'] = False, 'Lage nicht bestimmbar (%s)' % type(x).__name__
         return L
 
-    def stellen_raeumen(self, warum):
-        """STELLEN_V1: alle abgeleiteten Freigaben und die scharf-Datei weg -> Liste der Namen, die bleiben (sollte leer sein). Wirft nie."""
-        bleibt = stellen_reste_raeumen()
+    def stellen_raeumen(self, warum, alle=False, scharf=True):
+        """STELLEN_V1: alle abgeleiteten Freigaben und die scharf-Datei weg -> Liste der Namen, die bleiben (sollte leer sein). Wirft nie.
+        GRUPPE_GEN24_V1: der d2-Weg raeumt nur die Freigaben von d2 (alle=False); Start, Ende und ein beendeter Faden raeumen alle."""
+        bleibt = stellen_reste_raeumen(None if alle else ABGELEITET, scharf=scharf)
         if bleibt:
             self.melde('stellen_raeumen', 'STELLEN nicht weggeraeumt (%s): %s' % (warum, ', '.join(bleibt)), immer=True)
         return bleibt
@@ -2089,7 +2173,7 @@ class Schatten:
             self.st['ausgelassen'] += 1
             self.st['manager'] = {'letzt': jetzt_iso(), 'art': art, 'rc': None, 'dauer_s': 0.0,
                                   'fehler': 'ausgelassen: die Kette lief laenger als %d s' % MANAGER_WARTE_S}
-            self.stellen_raeumen('Minute ausgelassen')   # ZP_V1 (SOLL-1): kein Lauf -> kein offenes Tor, keine Freigabe
+            self.stellen_raeumen('Minute ausgelassen', scharf=not self.stellt)   # ZP_V1 (SOLL-1): kein Lauf -> kein offenes Tor; ZP S2 (e4812d): nie die eines laufenden
             self.stellen_auskunft()
             return
         try:
@@ -2128,8 +2212,10 @@ class Schatten:
             self.melde('stellen', 'STELLEN d2 scharf: der Manager stellt aus der App (Schreibtor 127.0.0.1:%d)' % SCHREIBTOR_PORT)
             fenster = round(time.time() - t_pruef, 3)   # ZP_V1: Zeit von der letzten Pruefung bis zum Start (gemessen je Lauf, in der Auskunft)
             try:
+                self.stellt = True   # ZP S2
                 rc, dauer = self.skript(MANAGER_APP, MANAGER_ZEIT_S, MANAGER_APP + '/cron.log', 'a', (), MANAGER_ARGUMENTE[art], env=env)
             finally:
+                self.stellt = False
                 scharf_datei_weg()   # ZP_V1 (SOLL-2): das Schreibtor ist nur offen, solange der Manager laeuft
             self.st['manager'] = {'letzt': jetzt_iso(), 'art': art, 'rc': rc if isinstance(rc, int) else None, 'dauer_s': dauer, 'fenster_s': fenster,
                                   'fehler': None if rc == 0 else ('gestoppt' if rc == 'gestoppt' else 'Zeitlimit %d s' % MANAGER_ZEIT_S if not isinstance(rc, int) else 'rc %s' % rc)}
@@ -2160,9 +2246,297 @@ class Schatten:
                                               'rechner': L.get('rechner'), 'kanal': k_ if isinstance(k_, dict) else None,
                                               'manager': dict(m_, ausgelassen=self.st['ausgelassen'], mqtt=self.st.get('mqtt')) if m_ else None,
                                               'schreibtor': t_ if isinstance(t_, dict) else None}}}
+            if GRUPPE:   # GRUPPE_GEN24_V1: je Stellweg der Gruppe wie d2, dazu 'gruppe'
+                self.gruppe_auskunft(d, t_)
             _atomar_json(STELLWEGE_DATEI, d)
         except Exception as x:   # noqa: BLE001
             self.melde('stellen_auskunft', 'STELLEN Auskunft nicht geschrieben (%s)' % type(x).__name__)
+
+    # ---- GRUPPE_GEN24_V1 (APP_START_V9): die Gen24-Gruppe in der App -- je Lauf frisch (a)-(d) je Stellweg, sonst nichts scharf
+    def gruppe_braucht_tor(self):
+        """GRUPPE_GEN24_V1: ist am eigenen Standort ein Stellweg der Gruppe eingerichtet (dann bleibt das Schreibtor an)? Wirft nie."""
+        if not GRUPPE:
+            return False
+        try:
+            ad = os.path.join(DATA, 'anlage')
+            d = json.load(open(os.path.join(ad, 'anlage.json'), encoding='utf-8'))
+            k = json.load(open(os.path.join(ad, 'katalog.json'), encoding='utf-8'))
+            return isinstance(d, dict) and isinstance(k, dict) and t4_art(d) == 'eigen' and bool(t4_gruppe(d, k))
+        except Exception:   # noqa: BLE001
+            return False
+
+    def gen24_verschlossen(self):
+        """GRUPPE_GEN24_V1: -> Grund oder None. Die Skripte laufen unter dem Nutzer, und die Probe als er fand gen24.json verschlossen."""
+        if not self.ids:
+            return 'die Skripte laufen nicht unter eigenem Nutzer -- das Gen24-Passwort waere fuer sie lesbar'
+        if _GEN24_PROBE[0] != 'PermissionError':
+            return 'gen24.json im Konfigurationsordner ist fuer %s nicht verschlossen (%s) -- Rechte dort 0600 setzen, App neu starten' % (
+                NUTZER_NAME, _GEN24_PROBE[0] or 'nicht geprueft')
+        return None
+
+    def flock_pruefen(self):
+        """GRUPPE_GEN24_V1: flock(1) mit -w im Abbild (busybox kennt -w nicht; deckel_manager und die Polls brauchen es). Einmal gemessen."""
+        if self.flock_ok is None:
+            self.flock_ok = flock_probe()
+        return self.flock_ok
+
+    def gruppe_lage(self):
+        """GRUPPE_GEN24_V1: (a)-(d) je Stellweg der Gruppe und die gemeinsamen Wege -> {stellwege: {s: {eingerichtet, scharf, gesperrt, grund}},
+        rechner, grund}. Ohne eingerichteten Stellweg keine Netzanfrage. Wirft nie."""
+        G = {'stellwege': {s_: {'eingerichtet': False, 'scharf': False, 'gesperrt': False, 'grund': None} for s_ in GRUPPE_KENNT},
+             'rechner': None, 'grund': None, 'um': jetzt_iso()}
+        try:
+            ad = os.path.join(DATA, 'anlage')
+            for s_ in GRUPPE_KENNT:
+                ok_, g_ = lage_eingerichtet_sw(ad, s_)
+                G['stellwege'][s_].update(eingerichtet=ok_, grund=g_)
+            ein = [s_ for s_ in GRUPPE_KENNT if G['stellwege'][s_]['eingerichtet']]
+            if not ein:
+                G['grund'] = 'kein Stellweg der Gruppe in der App eingerichtet'
+                return G
+            gemeinsam = []
+            g_ = self.gen24_verschlossen()
+            if g_:
+                gemeinsam.append(g_)
+            ok_r, info_r = lage_rechner_gruppe(self.host, self.port)   # (d) fuer die ganze Gruppe
+            G['rechner'] = info_r
+            if not ok_r:
+                gemeinsam.append('Rechner: %s' % info_r.get('grund'))
+            fehlt = gruppe_code_fehlt()
+            if fehlt or self.stuetze.get('fehler'):
+                gemeinsam.append('Stuetze ohne Code der Gruppe (%s) oder Abgleich mit Fehler' % (', '.join(fehlt[:3]) or '-'))
+            if self.tor_zustand() is None:
+                gemeinsam.append('Lesetor lebt nicht')
+            if not self.st_tor_wache():
+                gemeinsam.append('Schreibtor lebt nicht')
+            elif not self.gen24.get('an'):
+                gemeinsam.append('Schreibtor ohne Gen24-Ziel: %s' % self.gen24.get('grund'))
+            for s_ in ein:
+                gr_ = list(gemeinsam)
+                ok_c, g_c, sp_ = lage_motor_sw(DATA, s_)
+                if not ok_c:
+                    gr_.append(g_c)
+                if s_ == 'ladeziel' and not self.flock_pruefen():
+                    gr_.append('flock ohne -w im Abbild (deckel_manager braucht flock -w)')
+                if s_ == 'hausakku' and uebernahme_fertig() and not original_da():   # Save-once: nach der Uebernahme nie ohne die Sicherung
+                    gr_.append('keine Sicherung %s im Kettenheim (Save-once)' % GRUPPE_ORIGINAL)
+                G['stellwege'][s_].update(scharf=not gr_, gesperrt=bool(sp_) and not ok_c, grund='; '.join(gr_)[:300] if gr_ else None)
+        except Exception as x:   # noqa: BLE001 -- fail-safe: nicht scharf
+            for s_ in GRUPPE_KENNT:
+                G['stellwege'][s_].update(scharf=False, grund='Lage nicht bestimmbar (%s)' % type(x).__name__)
+        return G
+
+    def gruppe_freigaben(self, scharf, anlegen=True):
+        """GRUPPE_GEN24_V1: die abgeleiteten Freigaben jedes scharfen Stellwegs der Gruppe an (nur mit anlegen), die aller anderen weg -> Namen, die
+        nicht weg gingen."""
+        bleibt = []
+        for s_ in GRUPPE_KENNT:
+            for rel in GRUPPE_ABGELEITET[s_]:
+                if s_ in scharf:
+                    if not anlegen:
+                        continue
+                    os.close(_heim_datei_fd(rel, os.O_WRONLY | os.O_CREAT, anlegen=True))
+                else:
+                    bleibt += [x for x in stellen_reste_raeumen((rel,)) if x != 'schreibtor/scharf.json']
+        if scharf and anlegen and self.ids:
+            heim_dem_nutzer(self.ids)
+        return bleibt
+
+    def gruppe_uebernahme(self):
+        """GRUPPE_GEN24_V1: die Zustaende der Gruppe (GRUPPE_ZUSTAENDE) EINMAL aus der Stuetze ins Kettenheim, beim ersten scharfen Lauf; danach
+        nie wieder (GRUPPE_UEBERNAHME, ausserhalb des Kettenheims). -> None (erledigt) oder Grund (dann kein Lauf). Wirft nie."""
+        try:
+            with open(GRUPPE_UEBERNAHME, encoding='ascii') as f:
+                u_ = json.loads(f.read(65536))
+            if isinstance(u_, dict) and u_.get('fassung') == 'GRUPPE_UEBERNAHME_V1' and u_.get('fertig') is True:
+                return None
+            return 'gruppe_uebernahme.json fremd -- keine zweite Uebernahme, kein Lauf'
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError, UnicodeDecodeError) as x:
+            return 'gruppe_uebernahme.json unlesbar (%s) -- keine zweite Uebernahme, kein Lauf' % type(x).__name__
+        try:
+            frist = time.time() + STUETZE_ABGLEICH_S
+            ip = adresse_pruefen(self.host)
+            basis_url = 'http://%s:%d/api/v1/stuetze' % (_env_json('ES_VERBINDE').get(ip, ip), self.port)
+            _st, _k, b = _hole(basis_url, STUETZE_LISTE_MAX, frist)
+            d = json.loads(b.decode('utf-8'))
+            if not isinstance(d, dict) or d.get('schnittstelle') != 1 or d.get('fassung') != 'STUETZE_V1' or not isinstance(d.get('dateien'), list):
+                return 'Uebernahme: Stuetze nicht STUETZE_V1 -- kein Lauf'
+            E = {e['pfad']: e for e in d['dateien'] if isinstance(e, dict) and isinstance(e.get('pfad'), str)}
+            fehlen = [r for r in GRUPPE_ZUSTAENDE if r not in E]
+            if fehlen:
+                return 'Uebernahme: die Stuetze nennt %s nicht (stuetze_bilden V4 auf dem Rechner) -- kein Lauf' % ', '.join(fehlen)
+            basis_echt = any(p_.startswith('basis/') and e_.get('art') == 'code' for p_, e_ in E.items())
+            md5s = {}
+            for rel in GRUPPE_ZUSTAENDE:
+                e = E[rel]
+                n = e.get('bytes')
+                if pfad_pruefen(rel) or isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= STUETZE_DATEI_MAX \
+                        or not isinstance(e.get('md5'), str) or not re.fullmatch(r'[0-9a-f]{32}', e['md5']):
+                    return 'Uebernahme: Eintrag %s unzulaessig -- kein Lauf' % rel
+                _st, kopf, b = _hole(basis_url + '/datei?' + urllib.parse.urlencode({'pfad': rel}), STUETZE_DATEI_MAX, frist)
+                m = hashlib.md5(b).hexdigest()
+                if m != e['md5'] or len(b) != n or kopf.get('x-stuetze-md5', m) != m:
+                    return 'Uebernahme: md5 oder Groesse von %s falsch -- kein Lauf' % rel
+                mt = e.get('mtime')
+                _schreiben(rel, b, basis_echt, mt if isinstance(mt, (int, float)) and not isinstance(mt, bool) and 0 <= mt < 4102444800 else None)
+                md5s[rel] = m
+            if self.ids:
+                heim_dem_nutzer(self.ids)
+            _atomar_json(GRUPPE_UEBERNAHME, {'fassung': 'GRUPPE_UEBERNAHME_V1', 'fertig': True, 'um': jetzt_iso(), 'von': '%s:%d' % (self.host, self.port),
+                                             'dateien': md5s})
+            self.melde('gruppe_uebernahme', 'STELLEN Gruppe: %d Zustaende einmal vom Rechner uebernommen (%s)' % (len(md5s), ', '.join(sorted(md5s))), immer=True)
+            return None
+        except urllib.error.HTTPError as x:
+            return 'Uebernahme: Stuetze HTTP %s -- kein Lauf' % x.code
+        except Exception as x:   # noqa: BLE001
+            return 'Uebernahme gescheitert (%s) -- kein Lauf' % (str(x)[:120] if isinstance(x, SchattenFehler) else type(x).__name__)
+
+    def gruppe_minute(self, lt):
+        """GRUPPE_GEN24_V1: die Laeufe der Gruppe, die in dieser Minute faellig sind (gruppe_faellig); ohne eingerichteten Stellweg eine Lage je Minute."""
+        if not self.gruppe_braucht_tor():   # ZP S5: ohne eingerichtete Gruppe nie auf die Sperre warten -- eine Lage ohne Netz, Reste nur, wenn frei
+            self.gr['lage'] = self.gruppe_lage()
+            if self.kette_sperre.acquire(blocking=False):
+                try:
+                    self.gruppe_freigaben([], anlegen=False)
+                finally:
+                    self.kette_sperre.release()
+            self.stellen_auskunft()
+            return
+        for job in gruppe_faellig(lt):
+            if self.stopp.is_set():
+                return
+            self.gruppe_lauf(job, 'Takt %02d:%02d' % (lt.tm_hour, lt.tm_min))
+            if not any(e_.get('eingerichtet') for e_ in (((self.gr.get('lage') or {}).get('stellwege')) or {}).values()):
+                return
+
+    def gruppe_lauf(self, job, warum='Takt'):
+        """GRUPPE_GEN24_V1: ein Lauf der Gruppe (GRUPPE_JOBS) -- nur unter der Sperre, nur wenn die frische Lage die noetigen Stellwege scharf nennt."""
+        skript, braucht, argumente, zeit, logrel, mit_flock, mit_mqtt = GRUPPE_JOBS[job]
+        rec = {'letzt': jetzt_iso(), 'warum': warum, 'rc': None, 'dauer_s': 0.0, 'fehler': None, 'stellwege': []}
+        if not self.kette_sperre.acquire(timeout=MANAGER_WARTE_S):
+            self.gr['ausgelassen'] += 1
+            rec['fehler'] = 'ausgelassen: ein anderes Skript lief laenger als %d s' % MANAGER_WARTE_S
+            self.gr['laeufe'][job] = rec
+            if not self.stellt:   # ZP S2: nie die scharf-Datei eines laufenden Laufs (byd nach der Kette laeuft im Ketten-Faden)
+                scharf_datei_weg()
+            self.stellen_auskunft()
+            return
+        try:
+            G = self.gruppe_lage()
+            self.gr['lage'] = G
+            scharf = [s_ for s_ in GRUPPE_KENNT if G['stellwege'][s_]['scharf']]
+            self.gruppe_freigaben(scharf, anlegen=False)   # wer nicht scharf ist, verliert seine Freigaben sofort (angelegt wird erst vor dem Start)
+            ein = [s_ for s_ in GRUPPE_KENNT if G['stellwege'][s_]['eingerichtet']]
+            if not ein:
+                rec['fehler'] = 'nicht scharf: %s' % G.get('grund')
+                return
+            noetig = scharf if braucht == 'gruppe' else list(braucht)
+            if not noetig or not all(s_ in scharf for s_ in noetig):
+                rec['fehler'] = 'nicht scharf: %s' % '; '.join('%s: %s' % (s_, G['stellwege'][s_]['grund'] or 'nicht eingerichtet')
+                                                              for s_ in (noetig or ein) if s_ not in scharf)[:300]
+                self.melde('gruppe_' + job, 'STELLEN Gruppe %s nicht scharf: %s' % (job, rec['fehler']))
+                return
+            g_ = self.gruppe_uebernahme()
+            self.gr['uebernahme'] = g_ or 'fertig'
+            if g_:
+                self.gruppe_freigaben([])
+                for s_ in noetig:   # ZP S1: die Auskunft sagt es je Stellweg, nicht nur im Lauf
+                    G['stellwege'][s_].update(scharf=False, grund=g_[:300])
+                rec['fehler'] = g_
+                self.melde('gruppe_' + job, 'STELLEN Gruppe %s: %s' % (job, g_))
+                return
+            if 'hausakku' in noetig:   # Save-once: byd_manager legte die Sicherung sonst frisch an (dann waere der gestellte Stand das Original)
+                if not original_da():
+                    self.gruppe_freigaben([])
+                    rec['fehler'] = 'keine Sicherung %s im Kettenheim (Save-once) -- kein Lauf' % GRUPPE_ORIGINAL
+                    G['stellwege']['hausakku'].update(scharf=False, grund=rec['fehler'])   # ZP S1
+                    return
+            if mit_flock and not self.flock_pruefen():
+                rec['fehler'] = 'flock ohne -w im Abbild -- kein Lauf'
+                return
+            env = skript_umgebung(self.tz, self.ids)
+            env.pop('ES_SCHATTEN', None)   # die Gruppe stellt -- kein Schatten
+            env['SCHREIB_URL'] = 'http://127.0.0.1:%d' % SCHREIBTOR_PORT   # basis/ha.py SCHREIB_URL_HA_V1: Dienste nur ueber das Schreibtor
+            env['GEN24_TOR'] = 'http://127.0.0.1:%d' % SCHREIBTOR_PORT     # basis/gen24.py GEN24_TOR_V1: der Gen24 nur ueber das Schreibtor
+            if mit_mqtt:
+                menv, mg = self.stellen_mqtt()
+                env.update(menv)   # GRUPPE_GEN24_V1: MQTT_* nur fuer die Manager (Sperre K: nie die Zulieferer)
+                rec['mqtt'] = {'an': bool(menv), 'grund': mg}
+            gr_ = []   # (c) und (d) unmittelbar vor dem Start (wie ZP_V1 bei d2)
+            for s_ in noetig:
+                ok_c, g_c, _sp = lage_motor_sw(DATA, s_)
+                if not ok_c:
+                    gr_.append(g_c)
+            if not gr_:
+                ok_d, info_d = lage_rechner_gruppe(self.host, self.port)
+                if not ok_d:
+                    gr_.append('Rechner: %s' % info_d.get('grund'))
+            t_pruef = time.time()
+            if gr_:
+                for s_ in noetig:
+                    G['stellwege'][s_].update(scharf=False, grund=('letzte Pruefung vor dem Start: %s' % '; '.join(gr_))[:300])
+                self.gruppe_freigaben([])
+                rec['fehler'] = 'letzte Pruefung vor dem Start: %s' % '; '.join(gr_)[:200]
+                return
+            try:
+                self.gruppe_freigaben(scharf)
+                scharf_datei_schreiben('Gruppe %s' % job, stellwege=noetig, bis_s=zeit + GRUPPE_BIS_PLUS_S)
+            except Exception as x:   # noqa: BLE001
+                self.gruppe_freigaben([])
+                scharf_datei_weg()
+                rec['fehler'] = 'Freigaben nicht angelegt (%s)' % type(x).__name__
+                return
+            rec['stellwege'] = list(noetig)
+            rec['fenster_s'] = round(time.time() - t_pruef, 3)
+            self.melde('gruppe_scharf', 'STELLEN Gruppe scharf (%s): die App stellt den Gen24 ueber das Schreibtor' % ', '.join(scharf))
+            vor = ['flock', '-w', '120', os.path.join(KETTE, 'gen24.lock')] if mit_flock else []
+            try:
+                self.stellt = True   # ZP S2
+                rc, dauer = self.skript(skript, zeit, logrel, 'a', (), argumente, env=env, vor=vor)
+            finally:
+                self.stellt = False
+                scharf_datei_weg()   # das Schreibtor ist nur offen, solange das Skript laeuft
+            rec.update(rc=rc if isinstance(rc, int) else None, dauer_s=dauer,
+                       fehler=None if rc == 0 else ('gestoppt' if rc == 'gestoppt' else 'Zeitlimit %d s' % zeit if not isinstance(rc, int) else 'rc %s' % rc))
+        except Exception as x:   # noqa: BLE001 -- nie in den Dienst hinein; fail-safe
+            scharf_datei_weg()
+            try:
+                self.gruppe_freigaben([])
+            except Exception:   # noqa: BLE001
+                stellen_reste_raeumen(tuple(r for s_ in GRUPPE_KENNT for r in GRUPPE_ABGELEITET[s_]))
+            rec['fehler'] = '%s: %s' % (type(x).__name__, str(x)[:120])
+        finally:
+            self.gr['laeufe'][job] = rec
+            self.kette_sperre.release()
+            self.stellen_auskunft()
+
+    def gruppe_auskunft(self, d, t_):
+        """GRUPPE_GEN24_V1: die Stellwege der Gruppe in der Auskunft APP_STELLWEGE_V1 (Felder wie d2) und 'gruppe'. Nie ein Passwort."""
+        G = self.gr.get('lage') or {}
+        R = (G.get('rechner') or {})
+        for s_, jobs in (('hausakku', ('byd', 'wecker')), ('ladeziel', ('deckel',))):
+            E = (G.get('stellwege') or {}).get(s_) or {}
+            try:
+                k_ = json.loads(_heim_lesen('treiber/%s/kanal.json' % s_)[:65536].decode('utf-8'))
+            except Exception:   # noqa: BLE001
+                k_ = None
+            m_ = [dict(self.gr['laeufe'][j_], lauf=j_) for j_ in jobs if j_ in self.gr['laeufe']]
+            d['stellwege'][s_] = {'eingerichtet': bool(E.get('eingerichtet')), 'scharf': bool(E.get('scharf')),
+                                  'gesperrt': bool(E.get('gesperrt')) and not E.get('scharf'), 'grund': E.get('grund'),
+                                  'rechner': (R.get('stellwege') or {}).get(s_), 'kanal': k_ if isinstance(k_, dict) else None,
+                                  'manager': dict(max(m_, key=lambda x: x.get('letzt') or ''), ausgelassen=self.gr['ausgelassen']) if m_ else None,
+                                  'schreibtor': t_ if isinstance(t_, dict) else None}
+        try:
+            with open(GRUPPE_UEBERNAHME, encoding='ascii') as f:
+                u_ = json.loads(f.read(65536))
+            u_ = {'fertig': u_.get('fertig') is True, 'um': u_.get('um'), 'dateien': sorted(u_.get('dateien') or {})} if isinstance(u_, dict) else None
+        except Exception:   # noqa: BLE001
+            u_ = None
+        d['gruppe'] = {'fassung': 'GRUPPE_GEN24_V1', 'stellwege': list(GRUPPE_KENNT), 'gen24': dict(self.gen24), 'rechner': {'takte': R.get('takte'),
+                       'grund': R.get('grund'), 'um': R.get('um')} if R else None, 'uebernahme': u_, 'uebernahme_grund': self.gr.get('uebernahme'),
+                       'laeufe': self.gr['laeufe'], 'ausgelassen': self.gr['ausgelassen'], 'flock': self.flock_ok, 'lage_um': G.get('um')}
 
     # ---- Schreibtor (basis/schreibtor.py, eigener Prozess, Zugang ueber eine Pipe wie das Lesetor)
     def st_tor_zustand(self):
@@ -2184,14 +2558,23 @@ class Schatten:
         r_, w_ = os.pipe()
         cmd = [PY, '-B', os.path.join(APP, 'basis', 'schreibtor.py'), '--dienst', '--ziel', SUP + '/core', '--zugang-fd', str(r_),
                '--anlage', os.path.join(DATA, 'anlage'), '--scharf-datei', SCHREIBTOR_SCHARF, '--kanal', SCHREIBTOR_DIR, '--port', str(SCHREIBTOR_PORT)]
+        g24, g24_grund = gen24_lage() if GRUPPE else (None, 'Schalter GRUPPE aus')   # GRUPPE_GEN24_V1: Zugang bei jedem Start des Tors frisch
+        gr_, gw_ = (os.pipe() if g24 else (None, None))
+        if g24:   # das Passwort nur ueber eine zweite Pipe (--gen24-fd), nie Umgebung, Argument, Datei oder Log
+            cmd += ['--gen24-host', g24['host'], '--gen24-user', g24['user'], '--gen24-fd', str(gr_)]
+        self.gen24 = {'an': bool(g24), 'grund': g24_grund}
         try:
             self.st_tor = subprocess.Popen(cmd, env=env, cwd=SCHREIBTOR_DIR, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                           text=True, errors='replace', pass_fds=(r_,))
+                                           text=True, errors='replace', pass_fds=(r_,) + ((gr_,) if gr_ is not None else ()))
         except BaseException:
             os.close(w_)
+            if gw_ is not None:
+                os.close(gw_)
             raise
         finally:
             os.close(r_)
+            if gr_ is not None:
+                os.close(gr_)
         try:
             b_ = self.tk.encode('utf-8')
             while b_:
@@ -2200,6 +2583,18 @@ class Schatten:
             pass
         finally:
             os.close(w_)
+        if gw_ is not None:   # GRUPPE_GEN24_V1
+            try:
+                b_ = g24.pop('passwort').encode('ascii')
+                while b_:
+                    b_ = b_[os.write(gw_, b_):]
+            except OSError:
+                pass
+            finally:
+                os.close(gw_)
+            self.melde('gen24', 'STELLEN Schreibtor mit Gen24-Ziel (Zugang aus %s, Passwort ueber eine Pipe)' % GEN24_KONFIG)
+        else:
+            self.melde('gen24', 'STELLEN Schreibtor ohne Gen24-Ziel: %s' % g24_grund)
         self.st_tor_start = time.time()
 
         def weiterreichen(p):
@@ -2326,13 +2721,13 @@ def scharf_datei_weg():
     return not os.path.lexists(SCHREIBTOR_SCHARF)
 
 
-def stellen_reste_raeumen():
+def stellen_reste_raeumen(rels=None, scharf=True):
     """STELLEN_V1 / ZP_V1 (KANN-1): scharf-Datei und alle abgeleiteten Freigaben im Kettenheim weg (auch Verweise; unlink folgt nie) -> Liste der
     Namen, die bleiben. Unabhaengig von STELLEN und vom Schatten -- dienst() ruft sie VOR T4 (Reste eines Absturzes zaehlen sonst als Marker). Wirft nie."""
-    bleibt = [] if scharf_datei_weg() else ['schreibtor/scharf.json']
+    bleibt = [] if (not scharf or scharf_datei_weg()) else ['schreibtor/scharf.json']   # ZP S2: scharf=False laesst sie dem laufenden Lauf
     if not os.path.isdir(KETTE) or os.path.islink(KETTE):
         return bleibt
-    for rel in ABGELEITET:
+    for rel in (ABGELEITET_ALLE if rels is None else rels):   # GRUPPE_GEN24_V1: ohne rels auch die der Gruppe
         try:
             _heim_weg(rel)
         except Exception:   # noqa: BLE001
@@ -2372,7 +2767,7 @@ def schluessel_ableiten(ad, data=None, konfig=None):
         except (OSError, ValueError) as x:
             return weg('Standort nicht lesbar (%s)' % type(x).__name__)
         if not (isinstance(d, dict) and isinstance(k, dict) and isinstance(d.get('nicht_scharf'), dict) and t4_art(d) == 'eigen'
-                and t4_eingerichtet(d, k)):   # ZP K2: ohne nicht_scharf-Objekt verweigert T4 ohnehin -- dann auch kein Schluessel
+                and (t4_eingerichtet(d, k) or (GRUPPE and t4_gruppe(d, k)))):   # ZP K2; GRUPPE_GEN24_V1: auch fuer die Gruppe: ohne nicht_scharf-Objekt verweigert T4 ohnehin -- dann auch kein Schluessel
             return weg('d2 ist in der App nicht eingerichtet')
         q = os.path.join(konfig, '.motor_schluessel')
         try:
@@ -2407,15 +2802,222 @@ def schluessel_ableiten(ad, data=None, konfig=None):
         return weg('Fehler beim Ableiten (%s)' % type(x).__name__)
 
 
-def scharf_datei_schreiben(grund):
-    """STELLEN_V1: scharf-Datei des Schreibtors (Fassung 1), bis = jetzt + SCHARF_BIS_S (<= 1800), atomar, 0600 root."""
+def scharf_datei_schreiben(grund, stellwege=None, bis_s=None):
+    """STELLEN_V1: scharf-Datei des Schreibtors (Fassung 1), bis = jetzt + SCHARF_BIS_S (<= 1800), atomar, 0600 root.
+    GRUPPE_GEN24_V1: stellwege (Vorgabe d2) und bis_s (Zeitlimit des Laufs + Rand, <= 1800)."""
     os.makedirs(SCHREIBTOR_DIR, mode=0o700, exist_ok=True)
     bis = time.time() + min(SCHARF_BIS_S, 1800.0)
-    d = {'fassung': 1, 'stellwege': {STELLWEG_APP: {'scharf': True, 'bis': bis, 'grund': grund}}}
+    if bis_s is not None:   # GRUPPE_GEN24_V1
+        bis = time.time() + min(float(bis_s), 1800.0)
+    d = {'fassung': 1, 'stellwege': {s_: {'scharf': True, 'bis': bis, 'grund': grund} for s_ in (stellwege or (STELLWEG_APP,))}}
     fd = os.open(SCHREIBTOR_SCHARF + '.neu', os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, 'w', encoding='ascii') as f:
         f.write(json.dumps(d, ensure_ascii=True) + '\n')
     os.replace(SCHREIBTOR_SCHARF + '.neu', SCHREIBTOR_SCHARF)
+
+
+# ---------------------------------------------------------------- GRUPPE_GEN24_V1: Lage, Takte, Zugang (Module, fuer die Proben einzeln)
+def gruppe_faellig(lt):
+    """GRUPPE_GEN24_V1: die Laeufe der Gruppe in dieser Minute, wie ~/motor/takte.txt des Rechners (Reihenfolge: byd, deckel, Polls, Wecker)."""
+    m_, h_ = lt.tm_min, lt.tm_hour
+    jobs = []
+    if m_ % 15 == 0:
+        jobs.append('byd')        # 0-59/15 byd_manager --scharf --cron
+    if m_ % 5 == 0:
+        jobs.append('deckel')     # */5 deckel_manager --cron
+    if h_ == 6 and m_ in (15, 20, 25):
+        jobs.append({15: 'poll_byd', 20: 'poll_config', 25: 'poll_backup'}[m_])   # 06:15 / 06:20 / 06:25
+    jobs.append('wecker')         # * * * * * auto_wecker --cron (er selbst laesst die Minute 0 je Viertel aus)
+    return jobs
+
+
+def gen24_lage():
+    """GRUPPE_GEN24_V1: KONFIG/gen24.json = {"host": "HOST[:PORT]", "user": "customer", "passwort": "..."} (0600) -> (dict oder None, Grund oder None).
+    Host: privates IPv4 (RFC 1918) oder ein Name, ohne Schema, Pfad oder Zugang (Sperre H: die Adresse nie im Code); das Passwort ASCII 33..126
+    (so nimmt es das Schreibtor, --gen24-fd). Nie ein Wert im Grund."""
+    p = os.path.join(KONFIG, GEN24_KONFIG)
+    try:
+        st_ = os.lstat(p)
+    except FileNotFoundError:
+        return None, '%s fehlt im Konfigurationsordner der App -- die Gruppe ist nicht stellbar' % GEN24_KONFIG
+    except OSError as x:
+        return None, '%s nicht lesbar (%s) -- die Gruppe ist nicht stellbar' % (GEN24_KONFIG, type(x).__name__)
+    if not stat.S_ISREG(st_.st_mode):
+        return None, '%s ist keine Datei (Verweis?) -- die Gruppe ist nicht stellbar' % GEN24_KONFIG
+    if st_.st_mode & 0o077:
+        return None, '%s ist fuer andere lesbar -- Rechte 0600 setzen; die Gruppe ist nicht stellbar' % GEN24_KONFIG
+    try:
+        with open(p, encoding='utf-8') as f:
+            d = json.loads(f.read(4096))
+    except (OSError, ValueError, UnicodeDecodeError) as x:
+        return None, '%s unlesbar (%s) -- die Gruppe ist nicht stellbar' % (GEN24_KONFIG, type(x).__name__)
+    if not isinstance(d, dict) or set(d) - {'host', 'user', 'passwort'}:
+        return None, '%s ungueltig (erwartet {"host", "user", "passwort"}) -- die Gruppe ist nicht stellbar' % GEN24_KONFIG
+    h, u, pw = d.get('host'), d.get('user', 'customer'), d.get('passwort')
+    m = GEN24_HOST.match(h) if isinstance(h, str) else None
+    ok_h = False
+    if m and (not m.group(2) or 1 <= int(m.group(2)) <= 65535):
+        try:
+            ip_ = ipaddress.IPv4Address(m.group(1))
+        except ValueError:
+            ip_ = None
+        if ip_ is not None:
+            ok_h = any(ip_ in n_ for n_ in PRIVAT) or (os.environ.get('ES_GEN24_LOOPBACK') == '1' and ip_.is_loopback)   # ES_: nur Proben
+        else:
+            ok_h = bool(HOST_NAME.match(m.group(1))) and not re.fullmatch(r'[0-9.]+', m.group(1))
+    if not ok_h:
+        return None, '%s: host ungueltig (privates IPv4 oder Name, ohne Schema und Pfad) -- die Gruppe ist nicht stellbar' % GEN24_KONFIG
+    if not isinstance(u, str) or not GEN24_USER.match(u):
+        return None, '%s: user ungueltig -- die Gruppe ist nicht stellbar' % GEN24_KONFIG
+    if not isinstance(pw, str) or not 1 <= len(pw) <= 200 or any(not 33 <= ord(c) <= 126 for c in pw):
+        return None, ('%s: passwort fehlt oder hat Zeichen ausserhalb ASCII 33..126 (das Schreibtor nimmt es so nicht) -- die Gruppe ist nicht '
+                      'stellbar' % GEN24_KONFIG)
+    return {'host': h, 'user': u, 'passwort': pw}, None
+
+
+def lage_eingerichtet_sw(ad, sw):
+    """GRUPPE_GEN24_V1: (a) sw nicht in nicht_scharf, (b) Steller eigen (basis.anlage.stellweg), dazu Adapter GRUPPE_ADAPTER im Katalog und vom
+    Schreibtor gekannt -> (bool, Grund oder None)."""
+    try:
+        if sw not in GRUPPE_KENNT:
+            return False, '%s kennt das Schreibtor nicht' % sw
+        d = json.load(open(os.path.join(ad, 'anlage.json'), encoding='utf-8'))
+        k = json.load(open(os.path.join(ad, 'katalog.json'), encoding='utf-8'))
+        ns = d.get('nicht_scharf') if isinstance(d, dict) else None
+        if not isinstance(d, dict) or not isinstance(ns, dict):
+            return False, 'Standort ohne nicht_scharf'
+        if t4_art(d) != 'eigen':
+            return False, 'kein eigener Standort'
+        if ((k.get('stellwege') or {}).get(sw) or {}).get('adapter') != GRUPPE_ADAPTER:
+            return False, '%s hat im Katalog nicht den Adapter %s' % (sw, GRUPPE_ADAPTER)
+        if sw in ns:
+            return False, '%s ist in der App nicht scharf eingerichtet (nicht_scharf)' % sw
+        os.environ['ANLAGE_DIR'] = ad
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        from basis import anlage as a_
+        a_.neu_laden()
+        st_ = a_.stellweg(sw).get('steller')
+        if st_ != 'eigen':
+            return False, 'Steller von %s ist %s, nicht eigen' % (sw, str(st_)[:20])
+        return True, None
+    except Exception as x:   # noqa: BLE001
+        return False, 'Standort nicht lesbar (%s)' % type(x).__name__
+
+
+def lage_motor_sw(data, sw):
+    """GRUPPE_GEN24_V1: (c) fuer den Stellweg sw -> (ok, Grund oder None, gesperrt). Schluessel, Not-Aus und kaputte Dateien genau wie bei d2
+    (lage_motor); nur "nicht nach Plan" gilt je Stellweg."""
+    ok_, g_, sp_ = lage_motor(data)
+    if not ok_ and g_ != '%s nicht nach Plan (Seite)' % STELLWEG_APP:
+        return ok_, g_, sp_
+    try:
+        from basis import treiber as t_
+        aus_ = t_.sperre_lesen(home=data).get('aus') or {}
+    except Exception as x:   # noqa: BLE001
+        return False, 'Sperre nicht lesbar (%s)' % type(x).__name__, False
+    if sw in aus_:
+        return False, '%s nicht nach Plan (Seite)' % sw, True
+    return True, None, False
+
+
+def lage_rechner_gruppe(host, port, gruppe=GRUPPE_KENNT):
+    """GRUPPE_GEN24_V1 (d) fuer die Gruppe, frisch: MARKER_V1 jedes Stellwegs der Gruppe ohne Hindernis UND GET /api/v1/takte ohne einen Takt, der
+    ein Skript der Gruppe startet (deckel_manager stellt ohne Marke). -> (ok, {stellwege, takte, grund, um}). Alles Unbekannte zaehlt wie ein Marker."""
+    info = {'stellwege': {}, 'takte': None, 'grund': None, 'um': None}
+    gr = []
+    try:
+        with _OHNE_PROXY.open('http://%s:%d/api/v1/marker' % (host, port), timeout=MARKER_ZEIT_S) as r:
+            if r.status != 200:
+                raise ValueError('HTTP %s' % r.status)
+            d = json.loads(r.read(262144).decode('utf-8'))
+        if not isinstance(d, dict) or d.get('schnittstelle') != 1 or d.get('fassung') != 'MARKER_V1' or not isinstance(d.get('stellwege'), dict):
+            raise ValueError('keine Auskunft MARKER_V1')
+        info['um'] = d.get('um') if isinstance(d.get('um'), str) else None
+        for s_ in gruppe:
+            e = d['stellwege'].get(s_)
+            if not isinstance(e, dict) or not isinstance(e.get('hindernis'), bool):
+                info['stellwege'][s_] = {'hindernis': None, 'grund': 'fehlt in der Auskunft'}
+                gr.append('%s fehlt in der Auskunft -- zaehlt wie ein Marker' % s_)
+                continue
+            g_ = ''.join(c for c in str(e.get('grund') or 'Marker da') if c.isprintable())[:120]
+            info['stellwege'][s_] = {'hindernis': e['hindernis'], 'grund': g_}
+            if e['hindernis'] is not False:
+                gr.append('%s: Hindernis: %s' % (s_, g_))
+    except urllib.error.HTTPError as x:
+        gr.append('Auskunft unbekannt (HTTP %s) -- zaehlt wie ein Marker' % x.code)
+    except Exception as x:   # noqa: BLE001
+        gr.append('Auskunft unbekannt (%s) -- zaehlt wie ein Marker' % (str(x)[:80] if isinstance(x, ValueError) else type(x).__name__))
+    try:
+        with _OHNE_PROXY.open('http://%s:%d/api/v1/takte' % (host, port), timeout=TAKTE_ZEIT_S) as r:
+            if r.status != 200:
+                raise ValueError('HTTP %s' % r.status)
+            t = json.loads(r.read(1048576).decode('utf-8'))
+        if not isinstance(t, dict) or t.get('schnittstelle') != 1 or not isinstance(t.get('takte'), list) \
+                or not all(isinstance(x_, dict) and isinstance(x_.get('befehl'), str) for x_ in t['takte']):
+            raise ValueError('keine Takt-Auskunft')
+        c_ = t.get('crontab') if isinstance(t.get('crontab'), dict) else {}
+        if not isinstance(c_.get('gelesen_um'), str) or not isinstance(c_.get('md5'), str):   # ZP M1: frisch gestarteter Motor -- takte [] ungelesen
+            raise ValueError('Takte noch nicht gelesen')
+        with _OHNE_PROXY.open('http://%s:%d/api/v1/zustand' % (host, port), timeout=TAKTE_ZEIT_S) as r:
+            if r.status != 200:
+                raise ValueError('Zustand HTTP %s' % r.status)
+            z = json.loads(r.read(1048576).decode('utf-8'))
+        zc = z.get('crontab') if isinstance(z, dict) and isinstance(z.get('crontab'), dict) else {}
+        zf = z.get('fuehrt') if isinstance(z, dict) and isinstance(z.get('fuehrt'), dict) else {}
+        if not (zc.get('quelle') == 'crontab -l' or (z.get('betrieb') == 'fuehrt' and zf.get('crontab_zeilen') == 0 and not zf.get('crontab_fehler'))):
+            raise ValueError('cron koennte Takte starten, die die Liste nicht nennt')   # ZP M1: Crontab wieder mit Zeilen (Rueckweg) -> Liste = takte.txt
+        n_ = sum(1 for x_ in t['takte'] if GRUPPE_SKRIPT_RE.search(x_['befehl']))
+        info['takte'] = {'gesamt': len(t['takte']), 'gruppe': n_, 'quelle': str(zc.get('quelle'))[:40]}
+        if n_:
+            gr.append('der Rechner fuehrt %d Takt(e) der Gruppe' % n_)
+    except urllib.error.HTTPError as x:
+        gr.append('Takte unbekannt (HTTP %s) -- zaehlt wie ein Takt der Gruppe' % x.code)
+    except Exception as x:   # noqa: BLE001
+        gr.append('Takte unbekannt (%s) -- zaehlt wie ein Takt der Gruppe' % (str(x)[:80] if isinstance(x, ValueError) else type(x).__name__))
+    info['grund'] = '; '.join(gr)[:300] if gr else None
+    return not gr, info
+
+
+def uebernahme_fertig():
+    """GRUPPE_GEN24_V1: hat die App die Zustaende der Gruppe schon uebernommen (GRUPPE_UEBERNAHME fertig)?"""
+    try:
+        with open(GRUPPE_UEBERNAHME, encoding='ascii') as f:
+            u_ = json.loads(f.read(65536))
+        return isinstance(u_, dict) and u_.get('fassung') == 'GRUPPE_UEBERNAHME_V1' and u_.get('fertig') is True
+    except (OSError, ValueError, UnicodeDecodeError):
+        return False
+
+
+def original_da():
+    """GRUPPE_GEN24_V1: liegt die Sicherung des Hausakkus (Save-once) als einfache Datei im Kettenheim?"""
+    try:
+        return stat.S_ISREG(os.lstat(os.path.join(KETTE, *GRUPPE_ORIGINAL.split('/'))).st_mode)
+    except OSError:
+        return False
+
+
+def gruppe_code_fehlt():
+    """GRUPPE_GEN24_V1: -> die Dateien von GRUPPE_CODE, die nicht als einfache Datei im Kettenheim liegen."""
+    out = []
+    for rel in GRUPPE_CODE:
+        try:
+            if not stat.S_ISREG(os.lstat(os.path.join(KETTE, *rel.split('/'))).st_mode):
+                out.append(rel)
+        except OSError:
+            out.append(rel)
+    return out
+
+
+def flock_probe():
+    """GRUPPE_GEN24_V1: kann flock(1) im Abbild -w (util-linux; busybox nicht)? -> bool. Wirft nie."""
+    try:
+        os.makedirs(SCHREIBTOR_DIR, mode=0o700, exist_ok=True)
+        r = subprocess.run(['flock', '-w', '1', os.path.join(SCHREIBTOR_DIR, 'flock_probe.lock'), 'true'], capture_output=True, timeout=10,
+                           stdin=subprocess.DEVNULL, env={'PATH': pfad_ohne_influx(), 'LANG': 'C.UTF-8'})
+        return r.returncode == 0
+    except Exception:   # noqa: BLE001
+        return False
 
 
 def mqtt_zugang(tk):

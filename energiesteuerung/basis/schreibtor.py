@@ -33,6 +33,29 @@ Aufruf:
   python3 -B schreibtor.py --dienst --ziel URL --zugang-fd N --anlage DIR --scharf-datei PFAD --kanal DIR [--port 8773]
   python3 -B schreibtor.py --selbsttest      (HA-Attrappe im selben Prozess auf Loopback, Zugang ueber eine Pipe)
 Nur Standardbibliothek, Python >= 3.8.
+
+SCHREIBTOR_V2 (07.12.2026, Buendel e4812b, RESTPLAN P4-A1, Auftrag BAU_2026-12-43 N2, Chronik SESSION_2026-12-42_P4 F5): ein zweites Ziel
+/gen24/<pfad> fuer die Gen24-Gruppe (Stellwege hausakku und ladeziel). Abgelegt: nichts startet es mit diesem Ziel (start.py kommt mit P4-A2).
+  G1. Das Tor allein kennt das Gen24-Passwort: --gen24-fd N (Pipe bis EOF wie der HA-Zugang, nie Umgebung, Argument, Datei, Log oder Antwort),
+      dazu --gen24-host HOST[:PORT] (ohne http://) und --gen24-user (Vorgabe customer). Es meldet sich selbst per Digest an (basis.gen24.Gen24,
+      dieselbe Sitzung fuer alle Anfragen, eine Anfrage zugleich); die Skripte sprechen ohne Passwort mit http://127.0.0.1:<port>/gen24
+      (basis.gen24 GEN24_TOR_V1). Ohne --gen24-host/--gen24-fd: jede /gen24-Anfrage 403 'Gen24-Ziel nicht eingerichtet'.
+  G2. Erlaubt lesend (immer, ohne Koerper): GET /gen24 + /api/commands/Login, /api/commands/Logout, /api/config/batteries,
+      /api/config/timeofuse, /components/readable. Alles andere unter /gen24 -> 403 (auch HEAD, PUT, DELETE, andere Pfade).
+  G3. POST /gen24/api/config/batteries: ein Objekt (1..GEN24_FELDER_MAX Felder) nur aus GEN24_FELDER, je Feld Typ und Bereich wie die Werkzeuge
+      (gen24_soc_set: BAT_M0_SOC_MODE nur 'manual', BAT_M0_SOC_MIN 0..60, BAT_M0_SOC_MAX 20..100 ganzzahlig; gen24_backup_set:
+      HYB_BACKUP_RESERVED, HYB_BACKUP_CRITICALSOC 5..95 ganzzahlig -- Stellweg ladeziel; byd_manager --restore: HYB_EM_MODE 0..2,
+      HYB_EM_POWER -20000..20000 ganzzahlig, HYB_EVU_CHARGEFROMGRID bool -- Stellweg hausakku, Liste erweitert, Grund: der Rueckweg des
+      Hausakkus schreibt diese drei). Jeder Stellweg, dem ein Feld gehoert, muss scharf sein; sonst 403.
+  G4. POST /gen24/api/config/timeofuse: genau {"timeofuse": [...]} mit 0..TOU_MAX Eintraegen, je genau Active (bool), Power (ganzzahlig
+      0..TOU_POWER_MAX W), ScheduleType (CHARGE_MIN, CHARGE_MAX, DISCHARGE_MAX -- nie DISCHARGE_MIN), TimeTable {Start, End} (HH:MM, 00:00..23:59),
+      Weekdays (genau Mon..Sun, je bool) -- das Format von byd_manager (_fenster, nur_daten); nur bei scharfem hausakku.
+  G5. Die Antwort des Gen24 geht mit Status und Koerper (hoechstens 1 MB, Content-Type application/json) zurueck, nie seine Kopfzeilen (keine
+      Herausforderung); enthaelt sie das Passwort, 502. Gen24 nicht erreichbar -> 502, gezaehlt. Kanal wie V1 (Felder im Grund).
+  G6. STELLGLIEDER (HA-Seite) bekommt die Gruppe: ladeziel = die Slider *_ziel und die Zeugen des Deckels; gen24 (GRUPPEN: scharf, sobald
+      hausakku ODER ladeziel scharf ist) = die Spiegel der Grenzen und die Ausgaben der Polls (gen24_config_poll, gen24_backup_set --read,
+      byd_fronius_poll), weil sie unter beiden Stellwegen geschrieben werden; input_text.set_value value ist ein Text (wie deckel_zeuge.py schreibt).
+Rueckweg: ein --zurueck e4812b (V1 zurueck).
 """
 import argparse
 import datetime
@@ -53,12 +76,50 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 'SCHREIBTOR_V1'
+VERSION = 'SCHREIBTOR_V2'
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
                        ('d2.last_w', 'number', 'set_value', 'value'),
-                       ('d2.ladegrenze', 'number', 'set_value', 'value'))}
+                       ('d2.ladegrenze', 'number', 'set_value', 'value')),
+                'ladeziel': (('regler.gen24_soc_min_ziel', 'input_number', 'set_value', 'value'),   # SCHREIBTOR_V2: die Slider des Deckels
+                             ('regler.gen24_soc_max_ziel', 'input_number', 'set_value', 'value'),
+                             ('regler.gen24_backup_reserve_ziel', 'input_number', 'set_value', 'value'),
+                             ('aus.deckel_pausen_heute', 'input_number', 'set_value', 'value'),   # die Zeugen des Deckels (deckel_zeuge.py)
+                             ('aus.deckel_rc1_heute', 'input_number', 'set_value', 'value'),
+                             ('aus.deckel_rc2_heute', 'input_number', 'set_value', 'value'),
+                             ('aus.deckel_zeuge', 'input_text', 'set_value', 'value')),   # input_text.set_value traegt value (Text), wie deckel_zeuge.py schreibt
+                'gen24': (('regler.gen24_soc_min', 'input_number', 'set_value', 'value'),   # SCHREIBTOR_V2: Spiegel und Poll-Ausgaben der Gruppe
+                          ('regler.gen24_soc_max', 'input_number', 'set_value', 'value'),
+                          ('regler.gen24_backup_reserve', 'input_number', 'set_value', 'value'),
+                          ('regler.gen24_backup_warn', 'input_number', 'set_value', 'value'),
+                          ('regler.byd_soh', 'input_number', 'set_value', 'value'),
+                          ('regler.byd_kapazitaet_ist', 'input_number', 'set_value', 'value'),
+                          ('regler.byd_kapazitaet_nutzbar', 'input_number', 'set_value', 'value'),
+                          ('regler.byd_wirkungsgrad', 'input_number', 'set_value', 'value'))}
+GRUPPEN = {'gen24': ('hausakku', 'ladeziel')}   # SCHREIBTOR_V2: ein Glied der Gruppe ist erlaubt, sobald einer dieser Stellwege scharf ist
+SCHARF_NAMEN = ('d2', 'hausakku', 'ladeziel')   # SCHREIBTOR_V2: die Stellwege der scharf-Datei, die das Tor kennt (Auskunft)
+GEN24_PRAEFIX = '/gen24'
+GEN24_LESEN = ('/api/commands/Login', '/api/commands/Logout', '/api/config/batteries', '/api/config/timeofuse', '/components/readable')
+GEN24_SCHREIBEN = ('/api/config/batteries', '/api/config/timeofuse')
+GEN24_FELDER = {'BAT_M0_SOC_MODE': ('ladeziel', 'wort', ('manual',)),   # SCHREIBTOR_V2: Feld -> (Stellweg, Art, Bereich)
+                'BAT_M0_SOC_MIN': ('ladeziel', 'ganz', (0, 60)),
+                'BAT_M0_SOC_MAX': ('ladeziel', 'ganz', (20, 100)),
+                'HYB_BACKUP_RESERVED': ('ladeziel', 'ganz', (5, 95)),
+                'HYB_BACKUP_CRITICALSOC': ('ladeziel', 'ganz', (5, 95)),
+                'HYB_EM_MODE': ('hausakku', 'ganz', (0, 2)),
+                'HYB_EM_POWER': ('hausakku', 'ganz', (-20000, 20000)),
+                'HYB_EVU_CHARGEFROMGRID': ('hausakku', 'bool', None)}
+GEN24_FELDER_MAX = 8
+TOU_MAX = 8
+TOU_POWER_MAX = 20000
+TOU_TYPEN = ('CHARGE_MIN', 'CHARGE_MAX', 'DISCHARGE_MAX')   # ZP S3: DISCHARGE_MIN schreibt kein Werkzeug und keine Sicherung (Zwangsentladung) -- nicht erlaubt
+TOU_TAGE = ('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')
+FRIST_GEN24 = 15.0
+GEN24_ANTWORT_MAX = 1 << 20
+_CL = re.compile(r'[0-9]{1,7}')   # ZP S2: Content-Length nur ASCII-Ziffern (isdigit liess z. B. hochgestellte durch -> 500)
+_HHMM = re.compile(r'^([01][0-9]|2[0-3]):[0-5][0-9]$')
+_GEN24_HOST = re.compile(r'^[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?(/[a-z0-9_]{1,40})?$')   # Host[:Port] des Gen24, Pfad nur fuer die Attrappe
 KOERPER_MAX = 4096
 SCHARF_MAX = 65536
 FRIST_HA = 15.0
@@ -155,6 +216,13 @@ def regel(methode, roh):
         return 'gesperrt', None, None, 'Pfad mit unerlaubten Zeichen'
     if methode == 'GET' and roh == '/schreibtor/zustand':
         return 'auskunft', None, None, None
+    if roh == GEN24_PRAEFIX or roh.startswith(GEN24_PRAEFIX + '/'):   # SCHREIBTOR_V2: Ziel /gen24 (G2-G4)
+        rest = roh[len(GEN24_PRAEFIX):]
+        if methode == 'GET' and rest in GEN24_LESEN:
+            return 'gen24_lesen', None, rest, None
+        if methode == 'POST' and rest in GEN24_SCHREIBEN:
+            return 'gen24_schreiben', None, rest, None
+        return 'gesperrt', None, None, 'Gen24: Methode oder Pfad nicht erlaubt'
     m = _DIENST.match(roh)
     if methode == 'POST' and m:
         return 'dienst', m.group(1), m.group(2), None
@@ -176,11 +244,15 @@ def koerper_lesen(b):
     return d, None
 
 
-def wert_pruefen(feld, v):
-    """-> None (passt) oder Grund."""
+def wert_pruefen(feld, v, domain=None):
+    """-> None (passt) oder Grund. SCHREIBTOR_V2: input_text.set_value value ist ein Text (domain)."""
     if feld == 'option':
         if not isinstance(v, str) or not 1 <= len(v) <= OPTION_MAX or any(not (32 <= ord(c) <= 126) for c in v):
             return 'option: Text 1..%d druckbares ASCII' % OPTION_MAX
+        return None
+    if domain == 'input_text':   # SCHREIBTOR_V2: input_text.set_value value (Zeuge des Deckels), 0..255 Zeichen wie input_text, ohne Steuerzeichen
+        if not isinstance(v, str) or len(v) > 255 or any(ord(c) < 32 or ord(c) == 127 for c in v):
+            return 'value (input_text): Text 0..255 Zeichen ohne Steuerzeichen'
         return None
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)) or not WERT_MIN <= float(v) <= WERT_MAX:
         return 'value: endliche Zahl %g..%g' % (WERT_MIN, WERT_MAX)
@@ -228,6 +300,118 @@ def scharf_lage(pfad, stellweg, jetzt=None):
     return True, 'scharf bis %s' % jetzt_iso(bis)
 
 
+def scharf_glied(pfad, sw, jetzt=None):
+    """SCHREIBTOR_V2: Stellweg oder Gruppe (GRUPPEN) -> (True, Text) | (False, Grund); eine Gruppe ist scharf, sobald einer ihrer Stellwege es ist."""
+    if sw not in GRUPPEN:
+        return scharf_lage(pfad, sw, jetzt)
+    gruende = []
+    for s_ in GRUPPEN[sw]:
+        ok, txt = scharf_lage(pfad, s_, jetzt)
+        if ok:
+            return True, '%s (Gruppe %s) %s' % (s_, sw, txt)
+        gruende.append(txt)
+    return False, 'Gruppe %s nicht scharf: %s' % (sw, '; '.join(gruende))
+
+
+def _ganz(v, lo, hi):
+    """ganzzahlig lo..hi (int oder float mit ganzem Wert); bool nein; Riesenzahl, NaN, inf nein (ZP S2: nie eine Ausnahme)."""
+    try:
+        return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)) and float(v) == int(v) and lo <= v <= hi
+    except (OverflowError, ValueError):
+        return False
+
+
+def gen24_batterien_pruefen(d):
+    """SCHREIBTOR_V2 G3: -> (Menge der Stellwege, None) | (None, Grund)."""
+    if not 1 <= len(d) <= GEN24_FELDER_MAX:
+        return None, 'batteries: 1..%d Felder' % GEN24_FELDER_MAX
+    sws = set()
+    for k, v in d.items():
+        f = GEN24_FELDER.get(k)
+        if f is None:
+            return None, 'batteries: Feld %s nicht erlaubt' % str(k)[:60]
+        sw, art, ber = f
+        if art == 'wort' and not (isinstance(v, str) and v in ber):
+            return None, 'batteries: %s nur %s' % (k, '/'.join(ber))
+        if art == 'ganz' and not _ganz(v, ber[0], ber[1]):
+            return None, 'batteries: %s ganzzahlig %d..%d' % (k, ber[0], ber[1])
+        if art == 'bool' and not isinstance(v, bool):
+            return None, 'batteries: %s nur true/false' % k
+        sws.add(sw)
+    if 'BAT_M0_SOC_MIN' in d and 'BAT_M0_SOC_MAX' in d and not d['BAT_M0_SOC_MIN'] < d['BAT_M0_SOC_MAX']:   # ZP S5: wie gen24_soc_set (min < max)
+        return None, 'batteries: BAT_M0_SOC_MIN nicht unter BAT_M0_SOC_MAX'
+    for k in d:   # ZP S1: ganzzahlige Felder gehen als int weiter (wie die Werkzeuge senden), nie 80.0
+        if GEN24_FELDER[k][1] == 'ganz':
+            d[k] = int(d[k])
+    return sws, None
+
+
+def gen24_tou_pruefen(d):
+    """SCHREIBTOR_V2 G4: -> None (passt) | Grund. Format wie byd_manager _fenster/nur_daten."""
+    if set(d) != {'timeofuse'} or not isinstance(d['timeofuse'], list):
+        return 'timeofuse: genau {"timeofuse": [...]}'
+    li = d['timeofuse']
+    if len(li) > TOU_MAX:
+        return 'timeofuse: hoechstens %d Eintraege' % TOU_MAX
+    for i, e in enumerate(li):
+        if not isinstance(e, dict) or set(e) != {'Active', 'Power', 'ScheduleType', 'TimeTable', 'Weekdays'}:
+            return 'timeofuse[%d]: genau Active, Power, ScheduleType, TimeTable, Weekdays' % i
+        if not isinstance(e['Active'], bool):
+            return 'timeofuse[%d]: Active nur true/false' % i
+        if not _ganz(e['Power'], 0, TOU_POWER_MAX):
+            return 'timeofuse[%d]: Power ganzzahlig 0..%d' % (i, TOU_POWER_MAX)
+        if e['ScheduleType'] not in TOU_TYPEN:
+            return 'timeofuse[%d]: ScheduleType nur %s' % (i, '/'.join(TOU_TYPEN))
+        tt = e['TimeTable']
+        if not isinstance(tt, dict) or set(tt) != {'Start', 'End'} or not all(isinstance(tt[x], str) and _HHMM.fullmatch(tt[x]) for x in ('Start', 'End')):
+            return 'timeofuse[%d]: TimeTable genau Start und End als HH:MM' % i
+        wd = e['Weekdays']
+        if not isinstance(wd, dict) or set(wd) != set(TOU_TAGE) or not all(isinstance(wd[x], bool) for x in TOU_TAGE):
+            return 'timeofuse[%d]: Weekdays genau Mon..Sun je true/false' % i
+    return None
+
+
+class _Antwort(object):
+    """SCHREIBTOR_V2: Antwort-Objekt fuer basis.gen24.Gen24 (status_code, headers.get, content, text, json) aus der Standardbibliothek."""
+
+    def __init__(self, status, kopf, inhalt):
+        self.status_code, self.headers, self.content = status, kopf, inhalt
+
+    @property
+    def text(self):
+        return self.content.decode('utf-8', 'replace')
+
+    def json(self):
+        return json.loads(self.text)
+
+
+class _OhneUmleitung(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **k):
+        return None
+
+
+class StdSitzung(object):
+    """SCHREIBTOR_V2: eine Sitzung wie requests.Session fuer basis.gen24.Gen24 -- Cookies bleiben, kein Proxy, keine Umleitung."""
+
+    def __init__(self):
+        import http.cookiejar
+        self._op = urllib.request.build_opener(urllib.request.ProxyHandler({}), _OhneUmleitung(),
+                                               urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def request(self, methode, url, timeout=FRIST_GEN24, data=None, headers=None):
+        b = data.encode('utf-8') if isinstance(data, str) else data
+        rq = urllib.request.Request(url, data=b, method=methode, headers=dict(headers or {}))
+        try:
+            with self._op.open(rq, timeout=timeout) as r:
+                return _Antwort(r.status, r.headers, r.read(GEN24_ANTWORT_MAX + 1))
+        except urllib.error.HTTPError as e:
+            try:
+                b = e.read(GEN24_ANTWORT_MAX + 1)
+            except Exception:
+                b = b''
+            return _Antwort(e.code, e.headers, b)
+
+
 def glieder_aufloesen(anlage_dir):
     """-> {stellweg: [{rolle, domain, dienst, feld, entity_id|None, grund|None}]} ueber basis.anlage (Ordner anlage_dir)."""
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -261,8 +445,17 @@ def glieder_aufloesen(anlage_dir):
 
 # ------------------------------------------------------ Tor
 class Tor(object):
-    def __init__(self, ziel, zugang, anlage_dir, scharf_datei, kanal_dir, port=PORT):
+    def __init__(self, ziel, zugang, anlage_dir, scharf_datei, kanal_dir, port=PORT, gen24_host=None, gen24_pw=None, gen24_user='customer'):
         self.ziel, self._zugang = ziel_pruefen(ziel), zugang
+        self.g24, self._g24_pw, self.g24_lock = None, gen24_pw, threading.Lock()   # SCHREIBTOR_V2 G1
+        if gen24_host is not None or gen24_pw is not None:
+            if not isinstance(gen24_host, str) or not _GEN24_HOST.match(gen24_host) or not gen24_pw:
+                raise ValueError('--gen24-host HOST[:PORT] ohne http:// und --gen24-fd zusammen')
+            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            from basis import gen24 as _g24
+            if _g24.ist_tor(gen24_host):
+                raise ValueError('--gen24-host: das Tor selbst ist kein Gen24')
+            self.g24 = _g24.Gen24(gen24_host, gen24_user, gen24_pw, timeout=FRIST_GEN24, sitzung=StdSitzung())
         self.anlage_dir, self.scharf_datei, self.kanal_dir = anlage_dir, scharf_datei, kanal_dir
         self.lock = threading.Lock()
         self.zaehler = {'durch': 0, 'gesperrt': 0, 'fehler': 0}
@@ -304,12 +497,13 @@ class Tor(object):
 
     def zustand(self):
         sch = {}
-        for sw in STELLGLIEDER:
+        for sw in SCHARF_NAMEN:   # SCHREIBTOR_V2: alle Stellwege, die das Tor kennt (d2, hausakku, ladeziel)
             ok, txt = scharf_lage(self.scharf_datei, sw)
             sch[sw] = {'scharf': ok, 'grund': txt}
         return {'version': VERSION, 'start': self.start, 'stand': jetzt_iso(), 'pid': os.getpid(), 'port': self.port,
                 'zaehler': dict(self.zaehler), 'letzte_sperre': self.letzte_sperre, 'letzter_fehler': self.letzter_fehler,
-                'glieder': self.glieder_frisch(), 'scharf': sch}
+                'glieder': self.glieder_frisch(), 'scharf': sch,
+                'gen24': {'eingerichtet': self.g24 is not None, 'host': self.g24.host if self.g24 is not None else None}}   # SCHREIBTOR_V2
 
     def zustand_schreiben(self):
         p = os.path.join(self.kanal_dir, 'schreibtor_zustand.json')
@@ -352,6 +546,18 @@ class Tor(object):
             return e.code, b
 
 
+    def gen24_weiter(self, methode, pfad, daten=None):
+        """SCHREIBTOR_V2 G5: -> (status, bytes) vom Gen24 ueber die eigene Digest-Sitzung; eine Anfrage zugleich. Wirft bei Netzfehler."""
+        with self.g24_lock:
+            r = self.g24.anfrage(methode, pfad, daten)
+        b = r.content if isinstance(r.content, bytes) else b''
+        if len(b) > GEN24_ANTWORT_MAX:
+            raise ValueError('Antwort groesser %d B' % GEN24_ANTWORT_MAX)
+        if self._g24_pw and self._g24_pw.encode('utf-8') in b:
+            raise ValueError('Antwort enthielt den Zugang')
+        return r.status_code, b
+
+
 class Anfrage(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
     server_version = 'Schreibtor'
@@ -390,8 +596,10 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
                 return self._antwort(200, tor.zustand())
             if art == 'gesperrt':
                 return self._sperre(pfad_k, grund)
+            if art in ('gen24_lesen', 'gen24_schreiben'):   # SCHREIBTOR_V2
+                return self._gen24(tor, art, pfad_k, dienst)
             cl = self.headers.get_all('Content-Length') or []
-            if len(cl) != 1 or not cl[0].strip().isdigit():
+            if len(cl) != 1 or not _CL.fullmatch(cl[0].strip()):
                 return self._sperre(pfad_k, 'Content-Length fehlt oder mehrfach', 400)
             n = int(cl[0].strip())
             if not 1 <= n <= KOERPER_MAX:
@@ -407,10 +615,10 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
                 return self._sperre(pfad_k, 'kein Stellglied fuer %s/%s mit dieser Entity' % (dom, dienst), eid=eid)
             if set(d) != {'entity_id', g['feld']}:
                 return self._sperre(pfad_k, 'Felder: genau entity_id und %s' % g['feld'], eid=eid)
-            wg = wert_pruefen(g['feld'], d[g['feld']])
+            wg = wert_pruefen(g['feld'], d[g['feld']], g['domain'])
             if wg:
                 return self._sperre(pfad_k, wg, eid=eid)
-            ok, txt = scharf_lage(tor.scharf_datei, sw)
+            ok, txt = scharf_glied(tor.scharf_datei, sw)   # SCHREIBTOR_V2: Stellweg oder Gruppe
             if not ok:
                 return self._sperre(pfad_k, txt, eid=eid)
             try:
@@ -426,6 +634,53 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
                 self._antwort(500, {'message': 'Schreibtor: interner Fehler'})
             except Exception:
                 pass
+
+    def _gen24(self, tor, art, pfad_k, rest):
+        """SCHREIBTOR_V2 G2-G5: ein Gen24-Pfad (rest ohne /gen24); Kopfzeilen des Skripts (auch Authorization) gehen nie weiter."""
+        if tor.g24 is None:
+            return self._sperre(pfad_k, 'Gen24-Ziel nicht eingerichtet')
+        daten, felder = None, ''
+        cl = self.headers.get_all('Content-Length') or []
+        if art == 'gen24_lesen':
+            if any(c.strip() not in ('', '0') for c in cl):
+                return self._sperre(pfad_k, 'Gen24 lesend: ohne Koerper')
+            txt = 'gen24 lesend'
+        else:
+            if len(cl) != 1 or not _CL.fullmatch(cl[0].strip()):
+                return self._sperre(pfad_k, 'Content-Length fehlt oder mehrfach', 400)
+            n = int(cl[0].strip())
+            if not 1 <= n <= KOERPER_MAX:
+                return self._sperre(pfad_k, 'Koerper leer oder groesser %d B' % KOERPER_MAX, 413)
+            daten, f = koerper_lesen(self.rfile.read(n))
+            if f:
+                return self._sperre(pfad_k, f[1], f[0])
+            if rest == '/api/config/batteries':
+                sws, g_ = gen24_batterien_pruefen(daten)
+                if g_:
+                    return self._sperre(pfad_k, g_)
+                felder = ' Felder ' + ','.join(sorted(daten))
+            elif rest == '/api/config/timeofuse':
+                g_ = gen24_tou_pruefen(daten)
+                if g_:
+                    return self._sperre(pfad_k, g_)
+                sws = {'hausakku'}
+                felder = ' %d Fenster' % len(daten['timeofuse'])
+            else:   # zweite Wand hinter regel(): nur die zwei Schreibpfade
+                return self._sperre(pfad_k, 'Gen24: Pfad nicht erlaubt')
+            txts = []
+            for sw in sorted(sws):
+                ok, t_ = scharf_lage(tor.scharf_datei, sw)
+                if not ok:
+                    return self._sperre(pfad_k, t_ + felder)
+                txts.append('%s %s' % (sw, t_))
+            txt = '; '.join(txts) + felder
+        try:
+            st, b = tor.gen24_weiter(self.command, rest, daten)
+        except Exception as x:
+            tor.kanal(self.command, pfad_k, None, 'fehler', 'Gen24 nicht erreichbar oder Antwort verworfen (%s)' % type(x).__name__)
+            return self._antwort(502, {'message': 'Schreibtor: Gen24 nicht erreichbar'})
+        tor.kanal(self.command, pfad_k, None, 'durch', txt, st)
+        return self._antwort(st, roh=b)
 
     do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS = _alle
 
@@ -446,8 +701,14 @@ def dienst(a):
         if not getattr(a, k):
             print('FEHLER %s: --%s fehlt' % (VERSION, k.replace('_', '-')))
             return 2
+    g24pw = None
+    if a.gen24_fd is not None:   # SCHREIBTOR_V2 G1: das Gen24-Passwort nur aus einer Pipe
+        g24pw, g = zugang_aus_fd(a.gen24_fd)
+        if g:
+            print('FEHLER %s: Gen24: %s' % (VERSION, g))
+            return 2
     try:
-        tor = Tor(a.ziel, z, a.anlage, a.scharf_datei, a.kanal, a.port)
+        tor = Tor(a.ziel, z, a.anlage, a.scharf_datei, a.kanal, a.port, gen24_host=a.gen24_host, gen24_pw=g24pw, gen24_user=a.gen24_user)
     except Exception as x:
         print('FEHLER %s: %s: %s' % (VERSION, type(x).__name__, str(x)[:200]))
         return 2
@@ -670,6 +931,11 @@ def selbsttest():
             regel('POST', x)[3] == 'Pfad mit unerlaubten Zeichen' for x in ('/api/services/a/../b', '/api/services/a/b?x=1', '/api/services/a%2Fb/c',
                                                                          '/api/services/a/b#x', '/api/services/a\\b/c', '/api/services/a//b')))
         ck('ziel: Zugang in der URL abgewiesen', _wirft(lambda: ziel_pruefen('http://a:b@h:1')) and _wirft(lambda: ziel_pruefen('ftp://h')) and ziel_pruefen('http://supervisor/core/') == 'http://supervisor/core')
+        if tor is not None:
+            tor.server.shutdown()
+            tor.server.server_close()
+            tor = None
+        selbsttest_gen24(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # SCHREIBTOR_V2
     except Exception as x:
         import traceback
         traceback.print_exc()
@@ -683,6 +949,232 @@ def selbsttest():
         shutil.rmtree(td, ignore_errors=True)
     print('SELBSTTEST %s: %d ok / %d FEHL' % (VERSION, ok[0], fehl[0]))
     return 0 if fehl[0] == 0 else 1
+
+
+def selbsttest_gen24(ck, td, ha_url, zug, ha_log):
+    """SCHREIBTOR_V2: Ziel /gen24 gegen die Gen24-Attrappe des Pruefstands (basis/pruefstand.py gen24_fremd: Digest mit HA1 MD5 und Antwort
+    SHA256 bzw. MD5, nonce, qop auth, writeSuccess -- wie die Werkzeuge sie seit Juli am echten Gen24 sprechen), Gruppe auf der HA-Seite,
+    basis.gen24 GEN24_TOR_V1 als Kunde."""
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from basis import pruefstand as PS
+    from basis import gen24 as G
+    an = os.path.join(td, 'anlage_g')
+    os.makedirs(an)
+    eids = {'regler.gen24_soc_max': 'input_number.p_soc_max', 'regler.gen24_soc_max_ziel': 'input_number.p_soc_max_ziel', 'aus.deckel_zeuge': 'input_text.p_zeuge'}
+    kat = {'version': 1, 'eintraege': dict((r, {'gruppe': 'eigen', 'eid': e, 'text': r}) for r, e in eids.items())}   # wie der Katalog: eigene Regler/Ausgaben mit eid; regler.byd_soh fehlt (kommt mit V33)
+    json.dump(kat, open(os.path.join(an, 'katalog.json'), 'w'))
+    json.dump({'version': 1, 'zuordnung': {}}, open(os.path.join(an, 'anlage.json'), 'w'))
+    sf = os.path.join(td, 'scharf_g.json')
+
+    def scharf(*sws):
+        json.dump({'fassung': 1, 'stellwege': dict((x, {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'}) for x in sws)}, open(sf, 'w'))
+    scharf()
+    w0 = PS.gen24_welt(readable={'Body': {'Data': {'BYD_Storage_1': {'channels': {'X': 1}}}}})
+    att = PS.HAAttrappe({'fremd': {'/wr': PS.gen24_fremd(w0, praefix='/wr')}}).start()
+    tore = []
+    try:
+        W = att.welt['fremd']['/wr'].w
+        wr = '127.0.0.1:%d/wr' % att.port
+        t0 = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_g0'), 0)
+        t1 = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_g1'), 0, gen24_host=wr, gen24_pw=PS.GEN24_PW)
+        t2 = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_g2'), 0, gen24_host=wr, gen24_pw='falsch-' + PS.GEN24_PW)
+        t3 = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_g3'), 0, gen24_host='127.0.0.1:%d' % _freier_port(), gen24_pw=PS.GEN24_PW)
+        tore = [t0, t1, t2, t3]
+        for t in tore:
+            threading.Thread(target=t.server.serve_forever, daemon=True).start()
+
+        def roh(t, m, pfad, d=None, kopf='', roh_b=None):
+            b = roh_b if roh_b is not None else (b'' if d is None else json.dumps(d).encode())
+            cl = 'Content-Length: %d\r\n' % len(b) if (b or m == 'POST') else ''
+            return _roh(t.port, ('%s %s HTTP/1.1\r\nHost: x\r\n%s%s\r\n' % (m, pfad, cl, kopf)).encode() + b)
+
+        def koerper(a):
+            try:
+                return json.loads(a.split(b'\r\n\r\n', 1)[1].decode())
+            except Exception:
+                return None
+
+        def am_wr(f):
+            n0 = len(W['log'])
+            a = f()
+            return a, W['log'][n0:]
+        a, lg = am_wr(lambda: roh(t0, 'GET', '/gen24/api/config/batteries'))
+        ck('gen24: ohne --gen24-host -> 403 nicht eingerichtet, nie am Gen24', _status(a) == 403 and not lg and b'nicht eingerichtet' in a, a[:160])
+        ck('gen24: Pruef-Gen24 verlangt Digest (ohne Kopf 401)', PS.gen24_fremd(PS.gen24_welt(), praefix='/wr')('GET', '/wr/api/config/batteries', '', b'', {})[0] == 401)
+        a, lg = am_wr(lambda: roh(t1, 'GET', '/gen24/api/commands/Login'))
+        ck('gen24: Login -- das Tor meldet sich selbst per Digest an (erst 401, dann mit Kopf 200)', _status(a) == 200 and [x['status'] for x in lg] == [401, 200]
+           and [x['auth'] for x in lg] == [False, True], (a[:120], lg))
+        a, lg = am_wr(lambda: roh(t1, 'GET', '/gen24/api/config/batteries', kopf='Authorization: Digest username="x", response="y"\r\n'))
+        ck('gen24: batteries lesend, Antwort des Gen24 zurueck; der Kopf des Skripts geht nie weiter', _status(a) == 200 and koerper(a) == W['bat']
+           and lg and lg[0]['auth'] is False, (a[:160], lg[:1]))
+        a, lg = am_wr(lambda: roh(t1, 'GET', '/gen24/api/config/timeofuse'))
+        ck('gen24: timeofuse lesend', _status(a) == 200 and koerper(a) == {'timeofuse': []}, a[:160])
+        a, lg = am_wr(lambda: roh(t1, 'GET', '/gen24/components/readable'))
+        ck('gen24: components/readable lesend', _status(a) == 200 and koerper(a) == W['readable'], a[:160])
+        a, lg = am_wr(lambda: roh(t1, 'GET', '/gen24/api/commands/Logout'))
+        ck('gen24: Logout lesend', _status(a) == 200, a[:160])
+        a, lg = am_wr(lambda: roh(t2, 'GET', '/gen24/api/config/batteries'))
+        ck('gen24: falsches Passwort -> 401 des Gen24 zurueck, aber ohne Herausforderung', _status(a) == 401 and b'WWW-Authenticate' not in a
+           and b'nonce' not in a, a[:200])
+        for name, m, pfad, soll in (('anderer Pfad', 'GET', '/gen24/api/config/powerunit', 403), ('POST Login', 'POST', '/gen24/api/commands/Login', 403),
+                                    ('DELETE timeofuse', 'DELETE', '/gen24/api/config/timeofuse', 403), ('nur /gen24', 'GET', '/gen24', 403),
+                                    ('Query', 'GET', '/gen24/api/config/batteries?x=1', 403), ('Doppel-Schraegstrich', 'GET', '/gen24//api/config/batteries', 403),
+                                    ('Punkt-Punkt', 'GET', '/gen24/api/../api/config/batteries', 403), ('HEAD', 'HEAD', '/gen24/api/config/batteries', 403),
+                                    ('POST readable', 'POST', '/gen24/components/readable', 403), ('Prefix-Trick', 'GET', '/gen24x/api/config/batteries', 403)):
+            a, lg = am_wr(lambda: roh(t1, m, pfad, roh_b=b'' if m != 'POST' else b'{}'))
+            ck('gen24: %s -> %d, nie am Gen24' % (name, soll), _status(a) == soll and not lg, (a[:120], lg))
+        ck('gen24: regel -- nur die fuenf Lese- und zwei Schreibpfade (erste Wand)', [regel(m_, p_)[0] for m_, p_ in (
+            ('GET', '/gen24/api/config/batteries'), ('GET', '/gen24/components/readable'), ('POST', '/gen24/api/config/timeofuse'),
+            ('POST', '/gen24/api/commands/Login'), ('POST', '/gen24/api/commands/Logout'), ('GET', '/gen24/api/config/powerunit'),
+            ('PUT', '/gen24/api/config/batteries'), ('GET', '/gen24/api/config'))] == ['gen24_lesen', 'gen24_lesen', 'gen24_schreiben'] + ['gesperrt'] * 5)
+        a, lg = am_wr(lambda: roh(t1, 'GET', '/gen24/api/config/batteries', roh_b=b'{"x":1}'))
+        ck('gen24: GET mit Koerper -> 403, nie am Gen24', _status(a) == 403 and not lg, a[:120])
+        bat0 = dict(W['bat'])
+        ok_d = {'BAT_M0_SOC_MODE': 'manual', 'BAT_M0_SOC_MAX': 80}
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/batteries', ok_d))
+        ck('gen24: POST batteries ohne scharfes Ladeziel -> 403, nie am Gen24', _status(a) == 403 and not lg and W['bat'] == bat0 and b'nicht' in a, a[:160])
+        scharf('hausakku')
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/batteries', ok_d))
+        ck('gen24: POST batteries nur mit scharfem Hausakku -> 403 (die Felder gehoeren dem Ladeziel)', _status(a) == 403 and not lg, a[:160])
+        scharf('ladeziel')
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/batteries', ok_d))
+        ck('gen24: POST batteries mit scharfem Ladeziel -> durch, writeSuccess, Gen24 gestellt', _status(a) == 200 and koerper(a) == {'writeSuccess': ['BAT_M0_SOC_MODE', 'BAT_M0_SOC_MAX']}
+           and W['bat']['BAT_M0_SOC_MAX'] == 80 and any(x['m'] == 'POST' and json.loads(x['koerper']) == ok_d and x['status'] == 200 for x in lg), (a[:200], lg))
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/batteries', {'HYB_BACKUP_RESERVED': 30, 'HYB_BACKUP_CRITICALSOC': 5}))
+        ck('gen24: Reserve und Warnschwelle (gen24_backup_set) mit Ladeziel -> durch', _status(a) == 200 and W['bat']['HYB_BACKUP_RESERVED'] == 30, a[:160])
+        falsch = [('Feld ausserhalb der Liste', {'BAT_M0_SOC_MAX': 80, 'HYB_EM_MODEX': 1}), ('unbekanntes Feld allein', {'BAT_M1_SOC_MAX': 80}),
+                  ('leer', {}), ('MODE auto', {'BAT_M0_SOC_MODE': 'auto'}), ('MAX 101', {'BAT_M0_SOC_MAX': 101}), ('MAX 19', {'BAT_M0_SOC_MAX': 19}),
+                  ('MIN 61', {'BAT_M0_SOC_MIN': 61}), ('MIN -1', {'BAT_M0_SOC_MIN': -1}), ('MAX 80.5', {'BAT_M0_SOC_MAX': 80.5}),
+                  ('MAX true', {'BAT_M0_SOC_MAX': True}), ('MAX als Text', {'BAT_M0_SOC_MAX': '80'}), ('Reserve 4', {'HYB_BACKUP_RESERVED': 4}),
+                  ('Reserve 96', {'HYB_BACKUP_RESERVED': 96}), ('Warnung 96', {'HYB_BACKUP_CRITICALSOC': 96}), ('Warnung 4', {'HYB_BACKUP_CRITICALSOC': 4}),
+                  ('MIN 60 und MAX 20 (min nicht unter max)', {'BAT_M0_SOC_MIN': 60, 'BAT_M0_SOC_MAX': 20}), ('MIN = MAX', {'BAT_M0_SOC_MIN': 50, 'BAT_M0_SOC_MAX': 50}),
+                  ('Riesenzahl', {'BAT_M0_SOC_MAX': 10 ** 400}),
+                  ('EM-Feld nur mit Ladeziel scharf', {'HYB_EM_MODE': 0}), ('gemischt Ladeziel + Hausakku-Feld', {'BAT_M0_SOC_MAX': 80, 'HYB_EVU_CHARGEFROMGRID': True}),
+                  ('zu viele Felder', dict(('BAT_M0_SOC_MAX', 80) for _ in range(1)), )]
+        falsch = falsch[:-1]
+        for name, d in falsch:
+            a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/batteries', d))
+            ck('gen24: batteries %s -> 403, nie am Gen24' % name, _status(a) == 403 and not lg, (a[:160], lg))
+        for name, b in (('kein JSON', b'{BAT'), ('NaN', b'{"BAT_M0_SOC_MAX": NaN}'), ('Liste', b'[1]')):
+            a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/batteries', roh_b=b))
+            ck('gen24: batteries %s -> 400/403, nie am Gen24' % name, _status(a) in (400, 403) and not lg, a[:120])
+        scharf('ladeziel', 'hausakku')
+        em = {'HYB_EM_MODE': 0, 'HYB_EM_POWER': -20000, 'HYB_EVU_CHARGEFROMGRID': True}
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/batteries', em))
+        ck('gen24: EM-Felder des Rueckwegs (byd_manager --restore) mit scharfem Hausakku -> durch', _status(a) == 200 and W['bat']['HYB_EM_POWER'] == -20000, a[:160])
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/batteries', {'HYB_EM_MODE': 3}))
+        ck('gen24: HYB_EM_MODE 3 -> 403', _status(a) == 403 and not lg, a[:120])
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/batteries', {'BAT_M0_SOC_MIN': 10.0, 'BAT_M0_SOC_MAX': 80.0}))
+        ck('gen24: ganzzahlige Gleitkommawerte gehen als int an den Gen24 (wie die Werkzeuge)', _status(a) == 200
+           and [x['koerper'] for x in lg if x['m'] == 'POST' and x['auth']] == ['{"BAT_M0_SOC_MIN": 10, "BAT_M0_SOC_MAX": 80}'], (a[:120], lg))
+        a, lg = am_wr(lambda: _roh(t1.port, 'POST /gen24/api/config/batteries HTTP/1.1\r\nHost: x\r\nContent-Length: \u00b2\r\n\r\n{}'.encode('latin-1')))
+        ck('gen24: Content-Length mit Nicht-Ziffer -> 400, kein interner Fehler, nie am Gen24', _status(a) == 400 and not lg, a[:120])
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/batteries', {'HYB_EM_POWER': 20001}))
+        ck('gen24: HYB_EM_POWER 20001 -> 403', _status(a) == 403 and not lg, a[:120])
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/batteries', {'HYB_EVU_CHARGEFROMGRID': 1}))
+        ck('gen24: HYB_EVU_CHARGEFROMGRID 1 statt true -> 403', _status(a) == 403 and not lg, a[:120])
+        heute = {'Mon': False, 'Tue': True, 'Wed': False, 'Thu': False, 'Fri': False, 'Sat': False, 'Sun': False}
+        fe = {'Active': True, 'Power': 3200, 'ScheduleType': 'CHARGE_MIN', 'TimeTable': {'Start': '18:00', 'End': '18:15'}, 'Weekdays': heute}
+        scharf('ladeziel')
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/timeofuse', {'timeofuse': [fe]}))
+        ck('gen24: timeofuse ohne scharfen Hausakku -> 403, nie am Gen24', _status(a) == 403 and not lg and W['tou'] == [], a[:160])
+        scharf('hausakku')
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/timeofuse', {'timeofuse': [fe, dict(fe, ScheduleType='DISCHARGE_MAX', Power=0)]}))
+        ck('gen24: timeofuse (Format byd_manager) mit scharfem Hausakku -> durch, Gen24 traegt die Liste', _status(a) == 200 and koerper(a) == {'writeSuccess': ['timeofuse']}
+           and W['tou'] == [fe, dict(fe, ScheduleType='DISCHARGE_MAX', Power=0)], a[:160])
+        a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/timeofuse', {'timeofuse': []}))
+        ck('gen24: leere timeofuse-Liste (Fenster weg) -> durch', _status(a) == 200 and W['tou'] == [], a[:160])
+        tou_falsch = [('Power 20001', [dict(fe, Power=20001)]), ('Power -1', [dict(fe, Power=-1)]), ('Power 1.5', [dict(fe, Power=1.5)]),
+                      ('Power true', [dict(fe, Power=True)]), ('ScheduleType fremd', [dict(fe, ScheduleType='CHARGE_ALL')]),
+                      ('DISCHARGE_MIN (Zwangsentladung)', [dict(fe, ScheduleType='DISCHARGE_MIN')]), ('Start mit Zeilenende', [dict(fe, TimeTable={'Start': '12:00\n', 'End': '23:59'})]),
+                      ('Start 24:00', [dict(fe, TimeTable={'Start': '24:00', 'End': '23:59'})]), ('Start 7:00', [dict(fe, TimeTable={'Start': '7:00', 'End': '23:59'})]),
+                      ('TimeTable mit Zusatz', [dict(fe, TimeTable={'Start': '07:00', 'End': '23:59', 'X': 1})]),
+                      ('Weekdays ohne Sun', [dict(fe, Weekdays=dict((k, v) for k, v in heute.items() if k != 'Sun'))]),
+                      ('Weekdays 1 statt true', [dict(fe, Weekdays=dict(heute, Mon=1))]), ('Active als Text', [dict(fe, Active='true')]),
+                      ('Zusatzschluessel', [dict(fe, _meta=1)]), ('Eintrag ohne Power', [dict((k, v) for k, v in fe.items() if k != 'Power')]),
+                      ('zu viele Eintraege', [fe] * (TOU_MAX + 1)), ('kein Eintrag-Objekt', [1])]
+        for name, li in tou_falsch:
+            a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/timeofuse', {'timeofuse': li}))
+            ck('gen24: timeofuse %s -> 403, nie am Gen24' % name, _status(a) == 403 and not lg, (a[:160], lg))
+        for name, d in (('Liste nicht unter timeofuse', {'tou': [fe]}), ('Zusatz oben', {'timeofuse': [fe], 'x': 1}), ('keine Liste', {'timeofuse': fe})):
+            a, lg = am_wr(lambda: roh(t1, 'POST', '/gen24/api/config/timeofuse', d))
+            ck('gen24: timeofuse %s -> 403, nie am Gen24' % name, _status(a) == 403 and not lg, a[:120])
+        f0 = t3.zaehler['fehler']
+        a = roh(t3, 'GET', '/gen24/api/config/batteries')
+        ck('gen24: Gen24 nicht erreichbar -> 502, fehler gezaehlt', _status(a) == 502 and t3.zaehler['fehler'] == f0 + 1, a[:120])
+        W['readable'] = {'leck': PS.GEN24_PW}
+        a = roh(t1, 'GET', '/gen24/components/readable')
+        ck('gen24: Antwort mit dem Passwort -> 502, nie zum Skript', _status(a) == 502 and PS.GEN24_PW.encode() not in a, a[:120])
+        # HA-Seite: Gruppe und Ladeziel
+        n0 = len(ha_log)
+        scharf('hausakku')
+        def post_ha(eid, feld, v, dienst_='input_number/set_value'):
+            return roh(t1, 'POST', '/api/services/' + dienst_, {'entity_id': eid, feld: v})
+        a1 = post_ha('input_number.p_soc_max', 'value', 80)
+        a2 = post_ha('input_number.p_soc_max_ziel', 'value', 80)
+        ck('HA-Gruppe gen24: Spiegel mit scharfem Hausakku erlaubt, Slider des Ladeziels nicht', _status(a1) == 200 and _status(a2) == 403 and len(ha_log) == n0 + 1, (a1[:100], a2[:100]))
+        scharf('ladeziel')
+        a3 = post_ha('input_number.p_soc_max', 'value', 80)
+        a4 = post_ha('input_number.p_soc_max_ziel', 'value', 80)
+        a5 = post_ha('input_text.p_zeuge', 'value', 'rc0 3x', 'input_text/set_value')
+        a6 = post_ha('input_text.p_zeuge', 'value', 'a\nb', 'input_text/set_value')
+        a7 = post_ha('input_text.p_zeuge', 'text', 'x', 'input_text/set_value')
+        ck('HA: mit scharfem Ladeziel Spiegel, Slider und Zeuge (Text) erlaubt; Steuerzeichen oder falsches Feld nicht', [_status(x) for x in (a3, a4, a5, a6, a7)] == [200, 200, 200, 403, 403]
+           and json.loads(ha_log[-1]['koerper']) == {'entity_id': 'input_text.p_zeuge', 'value': 'rc0 3x'} and post_ha('input_number.p_soc_max', 'value', 'x')[9:12] == b'403', [_status(x) for x in (a3, a4, a5, a6, a7)])
+        scharf()
+        a8 = post_ha('input_number.p_soc_max', 'value', 80)
+        ck('HA-Gruppe: ohne scharfen Stellweg -> 403', _status(a8) == 403, a8[:120])
+        scharf('d2')
+        a9 = post_ha('input_number.p_soc_max', 'value', 80)
+        ck('HA-Gruppe gen24: nur d2 scharf -> 403 (d2 gehoert nicht zur Gruppe)', _status(a9) == 403, a9[:120])
+        scharf()
+        gl = dict((g['rolle'], g) for g in t1.glieder['gen24'])
+        ck('HA-Gruppe: Rolle ohne Zuordnung am Standort sperrt nur ihr Glied (regler.byd_soh)', gl['regler.byd_soh']['entity_id'] is None and 'nicht aufloesbar' in (gl['regler.byd_soh']['grund'] or ''))
+        zs = koerper(roh(t1, 'GET', '/schreibtor/zustand'))
+        ck('Auskunft: gen24 eingerichtet, scharf je d2/hausakku/ladeziel', zs['gen24'] == {'eingerichtet': True, 'host': wr} and sorted(zs['scharf']) == ['d2', 'hausakku', 'ladeziel']
+           and koerper(roh(t0, 'GET', '/schreibtor/zustand'))['gen24']['eingerichtet'] is False, zs.get('gen24'))
+        alles = ''
+        for t in tore:
+            for n_ in ('schreibtor.jsonl', 'schreibtor_zustand.json'):
+                try:
+                    alles += open(os.path.join(t.kanal_dir, n_)).read()
+                except OSError:
+                    pass
+        alles += json.dumps(zs) + repr(t1.g24)
+        ck('gen24: Passwort nie in Kanal, Zustand, Auskunft, repr', PS.GEN24_PW not in alles and 'falsch-' not in alles)
+        kl = [json.loads(x) for x in open(os.path.join(t1.kanal_dir, 'schreibtor.jsonl')).read().splitlines()]
+        ck('gen24: Kanal nennt Pfad, Entscheidung und bei POST die Felder', any(x['pfad'] == '/gen24/api/config/batteries' and x['entscheidung'] == 'durch'
+           and 'Felder BAT_M0_SOC_MAX,BAT_M0_SOC_MODE' in x['grund'] and x['ha_status'] == 200 for x in kl), kl[-3:])
+        for name, k in (('ohne Passwort', {'gen24_host': wr}), ('Host mit http://', {'gen24_host': 'http://' + wr, 'gen24_pw': 'p'}),
+                        ('das Tor selbst als Gen24', {'gen24_host': '127.0.0.1:8773/gen24', 'gen24_pw': 'p'})):
+            ck('gen24: Einrichtung %s -> abgewiesen' % name, _wirft(lambda: Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_gx'), 0, **k)))
+        # Kunde: basis.gen24 GEN24_TOR_V1 ueber das Tor
+        scharf('ladeziel')
+        env = {'GEN24_TOR': 'http://127.0.0.1:%d' % t1.port, 'GEN24_HOST': '192.0.2.9', 'GEN24_PASSWORD': 'nie-gesendet'}
+        kunde = G.aus_umgebung(env)
+        kunde.s = StdSitzung()
+        ck('GEN24_TOR: Host = Tor, vor GEN24_HOST; die Marke statt des Passworts; als Tor erkannt', kunde.host == '127.0.0.1:%d/gen24' % t1.port
+           and kunde._pw == G.TOR_MARKE and kunde.tor is True, (kunde.host, kunde.tor))
+        r_ = kunde.anfrage('GET', '/api/config/batteries')
+        r2_ = kunde.anfrage('POST', '/api/config/batteries', {'BAT_M0_SOC_MODE': 'manual', 'BAT_M0_SOC_MAX': 90})
+        ck('GEN24_TOR: der Kunde liest und stellt ueber das Tor ohne eigene Anmeldung', r_.status_code == 200 and r_.json()['BAT_M0_SOC_MAX'] == 80
+           and r2_.status_code == 200 and W['bat']['BAT_M0_SOC_MAX'] == 90, (r_.status_code, r2_.status_code))
+        ck('GEN24_TOR: aus_umgebung ohne Passwort ok; ungueltige Adresse laut', G.aus_umgebung({'GEN24_TOR': 'http://127.0.0.1:9'})._pw == G.TOR_MARKE
+           and all(_wirft_k(lambda v=v: G.tor_host({'GEN24_TOR': v})) for v in ('http://192.0.2.1:8773', 'https://127.0.0.1:8773', 'http://127.0.0.1:0',
+                                                                                   'http://127.0.0.1:8773/', 'http://127.0.0.1')))
+    finally:
+        for t in tore:
+            t.server.shutdown()
+            t.server.server_close()
+        att.stop()
+
+
+def _wirft_k(f):
+    try:
+        f()
+        return False
+    except KeyError:
+        return True
 
 
 def _fd_zu(fd):
@@ -719,6 +1211,9 @@ def main(argv=None):
     ap.add_argument('--scharf-datei')
     ap.add_argument('--kanal')
     ap.add_argument('--port', type=int, default=PORT)
+    ap.add_argument('--gen24-host')            # SCHREIBTOR_V2: HOST[:PORT] des Gen24 (ohne http://)
+    ap.add_argument('--gen24-fd', type=int)    # SCHREIBTOR_V2: Gen24-Passwort aus diesem Dateideskriptor (Pipe bis EOF)
+    ap.add_argument('--gen24-user', default='customer')
     a = ap.parse_args(argv)
     if a.selbsttest:
         return selbsttest()

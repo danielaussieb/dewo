@@ -1,8 +1,8 @@
 # DEWO Energiesteuerung &ndash; App
 
-## Was die App tut (Fassung 0.7.2)
+## Was die App tut (Fassung 0.8.1)
 
-- Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; den Zusatzakku stellt sie nur, wenn er hier eingerichtet ist und der eigene Rechner ihn nicht stellt**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
+- Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; Zusatzakku, Hausakku und Ladeziel stellt sie nur, wenn sie hier eingerichtet sind und der eigene Rechner sie nicht stellt**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
   nicht an Home Assistant; &bdquo;scharf&ldquo; ist immer aus.
 - **Schatten** (nur mit der Option `stuetze_von`, nur am eigenen Standort): der Planer rechnet alle 15 Minuten den Plan noch einmal,
   zum Vergleich mit dem Plan des eigenen Rechners. Seit 0.5.0 rechnet die App dabei auch die **48-Stunden-Reihe** (PV, Hausverbrauch,
@@ -34,6 +34,18 @@
   pr&uuml;ft sie frisch: eingerichtet, Steller &bdquo;eigen&ldquo;, Schl&uuml;ssel des Motors da, &bdquo;nach Plan&ldquo; auf der Seite und der eigene
   Rechner (`stuetze_von`) stellt ihn nicht (keine Antwort z&auml;hlt wie &bdquo;stellt&ldquo;). Geschrieben wird nur &uuml;ber das Schreibtor.
   Den Stand je Stellweg liefert die App unter `:8772/lesetor/datei/stellwege`.
+- **Auskunft im Heimnetz** (neu in 0.8.1): Port 8772 (nur lesen) ist nach der Installation nur im internen Netz von Home Assistant
+  erreichbar. Liest ein eigener Rechner der Steuerung die App (Schatten, &Uuml;bergabe eines Stellwegs), in den Einstellungen der App
+  unter Netzwerk bei 8772/tcp den Port 8772 eintragen; leer = wieder nur intern. Durch diesen Port geht nichts an Home Assistant und
+  kein Zugang &ndash; er liefert nur die Auskunft: Plan, Stand je Stellweg, Zustand des Lesetors und die Zust&auml;nde, die der Planer im
+  Schatten abgelegt hat. Docker bindet ihn auf allen Netzen von Home Assistant OS (auch VPN).
+- **Hausakku und Ladeziel stellen** (neu in 0.8.0): dieselben Pr&uuml;fungen je Stellweg; dazu stellt der eigene Rechner keinen von beiden
+  (kein Marker, kein Stellweg-Test, keiner seiner Takte startet ein Skript dieser Gruppe). Den Wechselrichter erreicht nur das Schreibtor:
+  es allein kennt dessen Passwort &ndash; aus einer Datei `gen24.json` im Konfigurationsordner der App (Rechte 0600) mit
+  `{"host": "<Adresse im Heimnetz>", "user": "customer", "passwort": "..."}`, die App reicht es ihm &uuml;ber eine Pipe; fehlt die Datei, ist
+  sie f&uuml;r andere lesbar oder ung&uuml;ltig, ist die Gruppe nicht stellbar (Grund in der Auskunft). Das Tor l&auml;sst nur die Felder und
+  Zeitfenster durch, die die Werkzeuge schreiben, und nur, solange der Stellweg scharf ist. Beim ersten scharfen Lauf &uuml;bernimmt die App
+  einmal die Zust&auml;nde dieser Gruppe vom eigenen Rechner; ohne die Sicherung des Ger&auml;testands stellt sie den Hausakku nie.
 
 ## Optionen
 
@@ -65,7 +77,7 @@ Freigabe-Markierung, ein Stellweg-Test oder ein Schl&uuml;ssel des Schreibwegs l
 
 - Der Datenordner der App ist die Wahrheit und kommt mit in die Sicherung der App: Standort, Einstellungen des Motors,
   Laufprotokoll, Mitschnitt der Messwerte (h&ouml;chstens 300 MB, h&ouml;chstens 60 Tage; &auml;ltere Tage gehen zuerst).
-- Der Konfigurationsordner der App (`/addon_configs/<Kennung der App>/`) h&auml;lt den eigenen Standort (dazu optional `evcc.json`);
+- Der Konfigurationsordner der App (`/addon_configs/<Kennung der App>/`) h&auml;lt den eigenen Standort (dazu optional `evcc.json` und `gen24.json`);
   die App liest ihn nur.
 - Der Katalog (welche Ger&auml;te und Rollen es gibt) geh&ouml;rt zur App und wird bei jedem Start aktuell gehalten.
 - Der Zugang zu Home Assistant (&uuml;ber den Supervisor) wird bei jedem Start neu geschrieben, ist nur f&uuml;r die App
