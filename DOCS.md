@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.7.1
+Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.7.2
 (App) mit der Integration aus demselben Repository.
 
 ## Installation
@@ -64,6 +64,16 @@ sie dann nicht mehr. Der einzige R&uuml;ckweg auf eine fr&uuml;here Fassung ist 
 Update**: Einstellungen &rarr; System &rarr; Sicherungen &rarr; die Sicherung w&auml;hlen &rarr; wiederherstellen. Das stellt
 App-Fassung und Daten gemeinsam zur&uuml;ck. Die Integration danach auf den passenden Stand zur&uuml;ckkopieren und
 Home Assistant neu starten.
+
+## Hilfe holen
+
+- L&auml;uft etwas nicht wie erwartet: Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung&ldquo; &rarr;
+  das Men&uuml; am Eintrag (drei Punkte) &rarr; **Diagnose herunterladen**. Die Datei enth&auml;lt die Fassungen, den Zustand von
+  Motor und Integration und je Rolle nur &bdquo;liefert&ldquo;, &bdquo;tot&ldquo; oder &bdquo;fehlt&ldquo; &ndash; keine Ger&auml;tenamen, keine
+  Adressen, keine Messwerte deines Haushalts.
+- Diese Datei mit einer kurzen Beschreibung (was du erwartet hast, was passiert ist, ungef&auml;hre Uhrzeit) als Issue in diesem
+  Repository einstellen oder dem schicken, der dir die Energiesteuerung eingerichtet hat.
+- Zeigt die Seite &bdquo;Strom + W&auml;rme&ldquo; im Block &bdquo;Steuerung&ldquo; eine rote oder orange Zeile, ihren Text mitschicken.
 
 ## Datenschutz: welche Daten wo bleiben
 

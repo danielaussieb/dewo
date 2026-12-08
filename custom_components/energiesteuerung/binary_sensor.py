@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""Gesicht (GESICHT_V1; V13 STELLER_MOTOR_V1 e4512b: Motor schweigt auch, wenn ein Steller-Motor schweigt; V8 SCHUTZ_V1 e3212a; V11 WP_ANHALTEN_V1 e3412c: "W\u00e4rmepumpe angehalten" aus zustand.schutz.wp_angehalten): 'Motor stellt Geraete' -- an nur bei scharf == true (im Leselauf immer aus). Nur lesend.
+"""Gesicht (GESICHT_V1; V14 STELLER_STAND_V1 e4712a: Motor schweigt traegt steller_stand -- den Schutz-Stand je Steller-Motor; V13 STELLER_MOTOR_V1 e4512b: Motor schweigt auch, wenn ein Steller-Motor schweigt; V8 SCHUTZ_V1 e3212a; V11 WP_ANHALTEN_V1 e3412c: "W\u00e4rmepumpe angehalten" aus zustand.schutz.wp_angehalten): 'Motor stellt Geraete' -- an nur bei scharf == true (im Leselauf immer aus). Nur lesend.
 SCHUTZ_V1: 'Not-Aus' (an = aktiv; seit, von, grund, nicht_im_not_aus) und je Stellweg mit Test '<Name> nach Plan' (an = der Motor stellt ihn nach
 Plan; aus = Normalzustand) -- aus zustand.schutz, nur lesend; geschaltet wird ueber den Knopf bzw. die Kommandos der Seite (gesicht.py)."""
 from __future__ import annotations
@@ -8,7 +8,7 @@ from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 
-from .gesicht import SCHUTZ_NAMEN, MotorEntity, MotorKoordinator, SchutzEntity, koordinator
+from .gesicht import SCHUTZ_NAMEN, MotorEntity, MotorKoordinator, SchutzEntity, koordinator, steller_stand
 
 PARALLEL_UPDATES = 0
 
@@ -138,6 +138,8 @@ class MotorSchweigt(BinarySensorEntity):
     async def async_added_to_hass(self) -> None:
         self._w.hoerer.append(self.async_write_ha_state)
         self.async_on_remove(lambda: self._w.hoerer.remove(self.async_write_ha_state) if self.async_write_ha_state in self._w.hoerer else None)
+        for _n, k2 in self._w.k.steller:   # STELLER_STAND_V1 (GESICHT_V14): neu schreiben, sobald ein Steller-Motor neu abgefragt ist
+            self.async_on_remove(k2.async_add_listener(self.async_write_ha_state))
 
     @property
     def is_on(self) -> bool:
@@ -145,4 +147,19 @@ class MotorSchweigt(BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return self._w.attribute()
+        a = self._w.attribute()
+        if self._w.k.steller:   # STELLER_STAND_V1: Schutz-Stand je Steller-Motor (dieser Sensor ist immer verfuegbar); ohne Steller nicht (wie V13)
+            a['steller_stand'] = [self._stand_seit(e) for e in steller_stand(self._w.k)]
+        return a
+
+    def _stand_seit(self, e: dict[str, Any]) -> dict[str, Any]:
+        """STELLER_STAND_V1: stand_seit = seit wann der Stand dieses Steller-Motors unveraendert gilt (das Alter fuer die Seite; aendert sich nur mit
+        dem Stand, nie je Abruf)."""
+        from homeassistant.util import dt as dt_util
+        merk = self.__dict__.setdefault('_stand_merk', {})
+        sig = repr(sorted(e.items()))
+        alt = merk.get(e.get('name'))
+        if alt is None or alt[0] != sig:
+            alt = (sig, dt_util.utcnow().isoformat())
+            merk[e.get('name')] = alt
+        return dict(e, stand_seit=alt[1])

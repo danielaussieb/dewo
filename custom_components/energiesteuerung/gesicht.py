@@ -1,5 +1,11 @@
 # -*- coding: ascii -*-
-"""Gesicht der Energiesteuerung (GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+"""Gesicht der Energiesteuerung (GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+
+V14 STELLER_STAND_V1 (e4712a, Auftrag BAU_2026-12-42 Abschnitt 1, offen aus e4512b): der Sensor "Motor schweigt" (immer verfuegbar, auch bei
+stillem Hauptmotor) traegt zusaetzlich das Attribut steller_stand -- je Steller-Motor dessen Schutz-Stand aus dem letzten guten Abruf seines Koordinators (steller_stand(): erreichbar,
+stumm_seit, not_aus, seit, von, je Stellweg nach_plan und seit; der Sensor setzt stand_seit = seit wann dieser Stand unveraendert gilt); der Sensor schreibt neu, sobald ein Steller-Motor
+neu abgefragt ist. Die Seite zeigt daraus den Stand je Motor, solange er gilt (statt nur 120 s eines Fehlertexts). Nur lesend; ohne steller kein
+Attribut (wie V13). Kein neues Kommando, keine neue Entity.
 
 V13 STELLER_MOTOR_V1 (e4512b, RESTPLAN P3 C: der Balkonakku zieht in die App, der Eintrag bleibt am Rechner): motor.json darf zusaetzlich
 {"steller": {"<stellweg>": "http://host:port"}} tragen -- je Stellweg der Motor, der ihn stellen kann (am Referenzstandort d2 -> Motor der App).
@@ -105,7 +111,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V13'   # V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V14'   # V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 LOGGER = logging.getLogger(__package__)
 
@@ -176,6 +182,41 @@ def adresse_lesen(pfad: str) -> tuple[str | None, str | None, bool]:
 STELLER_WER = 'Motor f\u00fcr %s'   # STELLER_MOTOR_V1: Name eines Steller-Motors in Texten (Stellweg-Namen aus SCHUTZ_NAMEN)
 STELLER_MAX = 8
 STELLER_KAPUTT = 'Steller-Motor f\u00fcr %s ung\u00fcltig: %s'   # Nachbesserung ZP 1/2: Text an Seite und Sensor
+
+
+
+def steller_stand(k: Any) -> list[dict[str, Any]]:
+    """STELLER_STAND_V1 (GESICHT_V14): je Steller-Motor von k (Hauptmotor) der Schutz-Stand seiner Stellwege aus dem letzten GUTEN Abruf seines
+    Koordinators -- nie geraten: antwortet er nicht, ist erreichbar False und not_aus/nach_plan None (unbekannt); stumm_seit = seit wann (Waechter).
+    Bewusst ohne den Zeitstempel jedes Abrufs (sonst schriebe der Sensor bei jedem Abruf neu): das Alter des Stands setzt der Sensor als stand_seit
+    (seit wann dieser Stand unveraendert gilt). Wirft nie."""
+    aus: list[dict[str, Any]] = []
+    for name, k2 in getattr(k, 'steller', None) or []:
+        try:
+            d = k2.data if k2.last_update_success and isinstance(k2.data, dict) else None
+            s = d.get('schutz') if isinstance(d, dict) and isinstance(d.get('schutz'), dict) else None
+            w2 = getattr(k2, 'aussen', None)
+            au = getattr(w2, 'ausfall', None) if w2 is not None else None
+            e: dict[str, Any] = {'name': name, 'erreichbar': d is not None, 'stumm_seit': None,
+                                 'not_aus': None, 'seit': None, 'von': None, 'wege': []}
+            if d is None:
+                e['stumm_seit'] = au[1].isoformat() if au and hasattr(au[1], 'isoformat') else None
+            if s is not None:
+                n = s.get('not_aus')
+                e['not_aus'] = True if isinstance(n, dict) else (False if n is None and 'not_aus' in s else None)
+                if isinstance(n, dict):
+                    e['seit'], e['von'] = n.get('seit'), n.get('von')
+            sw = s.get('stellwege') if s is not None and isinstance(s.get('stellwege'), dict) else {}
+            for w in list(getattr(k2, 'steller_wege', None) or []):
+                x = sw.get(w) if isinstance(sw.get(w), dict) else {}
+                v = x.get('scharf')
+                e['wege'].append({'stellweg': w, 'wort': SCHUTZ_NAMEN.get(w, w), 'nach_plan': v if isinstance(v, bool) else None,
+                                  'seit': x.get('seit') if isinstance(x.get('seit'), str) else None})
+            aus.append(e)
+        except Exception as x:   # noqa: BLE001 -- ein kaputter Eintrag kostet nie den Sensor; er steht als unbekannt da
+            aus.append({'name': str(name), 'erreichbar': False, 'stumm_seit': None, 'not_aus': None, 'seit': None,
+                        'von': None, 'wege': [], 'fehler': type(x).__name__})
+    return aus
 
 
 def adresse_norm(a: str) -> str:

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.2
+
+- Der Schl&uuml;ssel des Motors der App geht nicht mehr mit in die Sicherung der App &ndash; die App legt ihn bei jedem Start aus ihrem
+  Konfigurationsordner neu an (wie 0.7.1). Sonst wie 0.7.1.
+
 ## 0.7.1
 
 - Der Schl&uuml;ssel des Motors der App kommt aus dem Konfigurationsordner der App (`.motor_schluessel`, dorthin legt ihn das Werkzeug des

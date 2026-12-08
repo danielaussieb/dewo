@@ -1,5 +1,13 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V3 (06.12.2026, Bauplan S8 Teil 2a, Buendel e4112a): der ganze Waechter lesend im Motor -- dazu die Gruppe B
+"""waechter.py -- WAECHTER_V4 (06.12.2026, Bauplan S8 Teil 2b "Waechter meldet", Buendel e4112c): der Motor schreibt den Systemcheck-Sensor selbst
+(POST /api/states, Name aus der Standort-Tabelle) -- Zustand = Zahl der Befunde, dieselben Attribute wie der YAML-Sensor SYSTEMCHECK_V72
+(befunde/hinweise/befund_neu in der Wortliste, ampel, text, stand, die Anzeige-Zeilen, die Merker) plus quelle motor; version
+SYSTEMCHECK_V73. Gemeldet wird weiter ueber systemcheck_melder.yaml (befund_neu, Entwarnung, TOT) -- derselbe Meldeweg, eine Ursache, ein
+Push. Der Sensor-Block des YAML ist im selben Buendel weg (nie zwei Schreiber). HA-Start: fehlt dem Sensor das Attribut quelle motor
+(ein REST-Zustand ueberlebt keinen HA-Neustart), gilt letzter_start = last_changed des Anlauf-Markers. Vergleich: ohne YAML offen.
+Schreiben nur mit der Freigabe ~/motor/waechter_meldet.json (MELDE_MARKER_V1; die App startet denselben Code
+ohne sie und rechnet nur) und nie, solange der YAML-Sensor frisch rechnet. Rueckweg: ein --zurueck e4112c (YAML zurueck, Template-Reload).
+V3 (06.12.2026, Bauplan S8 Teil 2a, Buendel e4112a): der ganze Waechter lesend im Motor -- dazu die Gruppe B
 (sieben Regeln mit Vortakt bzw. Merker: Auto-Deckel- und BYD-Rueckfall mit EINE_URSACHE_V2/SPERRE_V1, Kanal der Treiber V68, evcc-Hut V66 mit
 HALTEN, Luefter folgt nicht V32, WP zieht Netz V48, WP Kurzlauf V37/V46), C (ISG-Entry: Zustand des Config-Entry ueber POST /api/template, die
 Kennung aus der Standort-Tabelle), die Reife (befund_merk/befund_reif/befund_neu wie SYSCHECK_V43/V61) und alle Hinweise. Der Vortakt ist der
@@ -46,7 +54,8 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V3'                      # Code-Fassung (Feld code der Datei, Log-Zeile)
+VERSION = 'WAECHTER_V4'                      # Code-Fassung (Feld code der Datei, Log-Zeile)
+SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
 NAMEN_FASSUNG = 'WAECHTER_NAMEN_V1'
@@ -2538,6 +2547,108 @@ def vortakt(vorher, ya, lesbar=True):
     return v
 
 
+def vortakt_v4(vorher, L0):
+    """V4: Vortakt = eigener Stand; letzter_start: steht der eigene Sensor noch (quelle motor), sein Wert -- sonst ist HA neu gestartet:
+    last_changed des Anlauf-Markers (HA-Start oder Template-Reload), ohne Marker jetzt"""
+    st = (vorher or {}).get('stand') if isinstance(vorher, dict) else None
+    o = L0.z(L0.n_opt('systemcheck'))
+    if not (isinstance(st, dict) and code_nr((vorher or {}).get('code')) >= 3) and o is not None and o.attributes.get('quelle') == 'motor':
+        v = vortakt(None, {k: o.attributes.get(k) for k in YAML_STAND_FELDER}, True)   # Standdatei fehlt: Saat aus dem eigenen Sensor
+    else:
+        v = vortakt(vorher, {})
+    if not (isinstance(vorher, dict) and vorher.get('je_geschrieben') is True) and isinstance(st, dict) and ts(st.get('letzter_start'), 0) > 0:
+        v['letzter_start'] = st['letzter_start']   # noch nie geschrieben (Wechsel V3 -> V4): der HA-Start aus dem Stand, nicht der Reload des Einspielens
+    elif ha_neu_gestartet(L0):
+        an = L0.z(L0.n_opt('anlauf'))
+        v['letzter_start'] = iso(ts(an.last_changed, L0.jetzt)) if an is not None else iso(L0.jetzt)
+    else:
+        ls = L0.a(L0.n('systemcheck'), 'letzter_start')
+        v['letzter_start'] = ls if isinstance(ls, str) else v.get('letzter_start')
+    return v
+
+
+# ---- WAECHTER_V4: der Sensor ----
+def _st(L, ref):
+    """states(<Name>) ueber Tabelle/Katalog; nicht da -> 'unknown' wie states() einer fehlenden Entity"""
+    e = L.n_opt(ref)
+    return L.s(e) if e is not None else 'unknown'
+
+
+def sensor_attrs(L, stand):
+    """-> (Zustand, Attribute) wie der YAML-Sensor (SYSTEMCHECK_V72, Attribute Zeile fuer Zeile); Texte am Ausgang in der Wortliste"""
+    bef, hin = stand['befunde'], stand['hinweise']
+    nb, nh = len(bef), len(hin)
+    o = L.z(L.n_opt('ha_letzter_fehler'))
+    f = o.state if o is not None else 'unknown'
+    if f in TOT:
+        lf = '-'
+    else:
+        m = ii((L.jetzt - ts(o.last_changed, 0)) / 60)
+        lf = f + (' (vor ' + js(rnd(m / 60, 1)) + ' h)' if m >= 120 else ' (vor ' + js(m) + ' min)')
+    pl = L.liste('platte') if (L.tab.get('listen') or {}).get('platte') else [['HAOS', 'host_disk_free'], ['LXC 107', 'aus.platte_frei']]
+    a = {
+        'befunde': [worte(t) for t in bef],
+        'hinweise': [worte(t) for t in hin],
+        'n_hinweise': nh,
+        'ampel': 'rot' if nb > 0 else ('gelb' if nh > 0 else 'gruen'),
+        'text': 'OK' if nb == 0 and nh == 0 else (((js(nb) + ' Befund' + ('e' if nb != 1 else '')) if nb > 0 else '') + (' ' + chr(183) + ' ' if nb > 0 and nh > 0 else '')
+                                                    + ((js(nh) + ' Hinweis' + ('e' if nh != 1 else '')) if nh > 0 else '')),
+        'stand': iso(L.jetzt),
+        'letzter_ha_fehler': lf,
+        'stopp_zaehler': _st(L, 'zaehler.wp_stopp_hart') + ' / ' + _st(L, 'zaehler.wp_stopp_weich') + ' / ' + _st(L, 'counter_stopp_heartbeat'),
+        'floor': 'Reserve ' + _st(L, 'regler.wp_akku_reserve') + ' % (Hand, F3) / Floor WP ' + _st(L, 'akku.floor_wp') + ' %',
+        'delta2': obj(L.n_opt('d2.status') or 'd2.status') + ' ' + _st(L, 'd2.status') + ' / Ladung ' + _st(L, 'd2.soc') + ' % / Modus ' + _st(L, 'd2.modus'),
+        'letzter_start': stand.get('letzter_start') or 'unbekannt',
+        'luefter_soll_seit': stand.get('luefter_soll_seit') if stand.get('luefter_soll_seit') is not None else '-',
+        'platte': pl[0][0] + ' ' + _st(L, pl[0][1]) + ' GB / ' + pl[1][0] + ' ' + _st(L, pl[1][1]) + ' GB frei',
+        'befund_merk': stand['befund_merk'],
+        'befund_reif': stand['befund_reif'],
+        'netz_ok_zuletzt': stand.get('netz_ok_zuletzt') if stand.get('netz_ok_zuletzt') is not None else '',
+        'befund_neu': [worte(t) for t in stand['befund_neu']],
+        'version': SENSOR_FASSUNG,
+        'quelle': 'motor',
+        'icon': 'mdi:shield-alert' if nb > 0 else ('mdi:shield-half-full' if nh > 0 else 'mdi:shield-check'),
+        'friendly_name': 'Systemcheck',
+    }
+    return js(nb), a
+
+
+def ha_neu_gestartet(L):
+    """V4: ein REST-Zustand ueberlebt keinen HA-Neustart -- fehlt dem Sensor quelle motor, ist HA neu gestartet (oder der erste V4-Lauf)"""
+    o = L.z(L.n_opt('systemcheck'))
+    return o is None or o.attributes.get('quelle') != 'motor'
+
+
+def yaml_lebt(L0):
+    """V4: der YAML-Sensor rechnet noch (frischer stand, version des YAML, nicht quelle motor) -- dann schreibt der Motor nicht"""
+    o = L0.z(L0.n_opt('systemcheck'))
+    if o is None or o.attributes.get('quelle') == 'motor':
+        return False
+    st = ts(o.attributes.get('stand'), 0)
+    return st > 0 and L0.jetzt - st <= YAML_ALTER_MAX_S
+
+
+MELDE_DATEI = 'waechter_meldet.json'      # V4 MELDE_MARKER_V1: neben diesem Skript (live ~/motor/); nur mit ihr schreibt der Motor den Sensor
+MELDE_FASSUNG = 'WAECHTER_MELDET_V1'
+
+
+def meldet_frei(pfad=None):
+    """V4: Freigabe zum Schreiben -- die Datei MELDE_DATEI neben dem Skript mit fassung WAECHTER_MELDET_V1 und meldet true. Die App startet
+    denselben Code ohne diese Datei (er rechnet dort nur); so schreiben nie zwei Waechter denselben Sensor."""
+    p = pfad or os.path.join(os.path.dirname(os.path.abspath(__file__)), MELDE_DATEI)
+    try:
+        with open(p, encoding='utf-8') as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return isinstance(d, dict) and d.get('fassung') == MELDE_FASSUNG and d.get('meldet') is True
+
+
+def ha_setzen(eid, zustand, attrs):
+    from basis import ha, zugang
+    return ha.HA(*zugang.ha_zugang(), timeout=HA_ZEIT_S).setze(eid, zustand, attrs)
+
+
 # ---- Laufzeit ----
 def heim():
     return os.path.expanduser('~')
@@ -2618,7 +2729,7 @@ def ha_vorlage(text):
     return ha.HA(*zugang.ha_zugang(), timeout=HA_ZEIT_S).vorlage(text)
 
 
-def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None):
+def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, setze=None, frei=None):
     """ein Takt -> (Ergebnis-Dict, Pfad). lies/namen/katalog/ce fuer den Selbsttest; live: HA, Tabelle, basis.anlage."""
     home = home or heim()
     pfad = os.path.join(home, AUSGABE)
@@ -2627,7 +2738,8 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None):
     vorher = vorher_lesen(pfad)
     kopf = {'fassung': DATEI_FASSUNG, 'code': VERSION, 'gerechnet_um': dt.datetime.fromtimestamp(jetzt).astimezone().isoformat(timespec='seconds'),
             'erster_lauf': (vorher or {}).get('erster_lauf') or dt.datetime.fromtimestamp(jetzt).astimezone().isoformat(timespec='seconds'),
-            'laeufe': ii((vorher or {}).get('laeufe'), 0) + 1, 'meldet': False}
+            'laeufe': ii((vorher or {}).get('laeufe'), 0) + 1, 'meldet': False,
+            'je_geschrieben': (vorher or {}).get('je_geschrieben') is True}   # V4: bleibt true ab dem ersten geschriebenen Sensor (Wechsel V3 -> V4)
     fehl = []
     if namen is None:
         namen, nf = namen_lesen()
@@ -2650,23 +2762,31 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None):
         schreibe_atomar(pfad, d)
         return d, pfad
     L0 = Lage(Z, jetzt, namen, katalog)
-    ya = yaml_attr(L0)
-    y_lesbar = yaml_lesen(L0)[0] is not None
-    L = Lage(Z, jetzt, namen, katalog, vorher=vortakt(vorher, ya, y_lesbar), extra={'isg_entry': ce_lesen(L0, ce)})
-    if y_lesbar:   # RIEGEL_YAML_V1: Parallelphase -- die Halte-Riegel rasten wie im YAML
-        L.riegel = {'befunde': [rueck(js(x)) for x in ya.get('befunde')] if ist_liste(ya.get('befunde')) else [], 'befund_reif': ya.get('befund_reif')}
+    L = Lage(Z, jetzt, namen, katalog, vorher=vortakt_v4(vorher, L0), extra={'isg_entry': ce_lesen(L0, ce)})
     erg = rechne(L)
     herb = rechne_hinweise(L, liste_befunde(erg))
     stand = stand_rechnen(L, erg, herb)
-    yt, yk = yaml_lesen(L)
-    yh = [js(x) for x in ya.get('hinweise')] if (yt is not None and ist_liste(ya.get('hinweise'))) else None
-    yn = [js(x) for x in ya.get('befund_neu')] if (yt is not None and ist_liste(ya.get('befund_neu'))) else None
+    v = vergleich(erg, None, L, vorher, herb, None, None)   # V4: kein YAML mehr zum Vergleich (der Sensor ist der eigene)
+    pub = {'ok': False, 'grund': None}
     try:
-        rv, rlog = reife_vergleich(L, stand['befund_neu'], yn, ya.get('stand'), vorher)
-    except Exception as e:   # kein Abbruch des Laufs (Zweitpruefer): Protokoll neu, Urteil offen
-        rv, rlog = {'gruppe': 'R', 'befund': 'nein', 'grund': 'Fehler: %s' % type(e).__name__, 'texte': [], 'yaml': [], 'vergleich': 'offen', 'ohne_gegenstueck': []}, None
-    v = vergleich(erg, yt, L, vorher, herb, yh, rv)
-    d = dict(kopf, ok=True, grund=None, hinweise=fehl, yaml=yk, zustaende=len(Z), saat=L.vorher.get('saat'), stand=stand, reife_log=rlog, **v)
+        eid = L.n('systemcheck')
+        if not (meldet_frei() if frei is None else frei):
+            pub['grund'] = 'nicht freigegeben (%s fehlt) -- rechnet nur' % MELDE_DATEI
+        elif yaml_lebt(L0):   # nie zwei Schreiber: steht der Sensor noch aus dem YAML (frisch, ohne quelle motor), schreibt der Motor nicht
+            pub['grund'] = 'YAML-Sensor lebt noch -- nicht geschrieben'
+        else:
+            zst, at = sensor_attrs(L, stand)
+            (setze or ha_setzen)(eid, zst, at)
+            pub['ok'] = True
+    except Exception as e:
+        pub['grund'] = '%s: %s' % (type(e).__name__, str(e)[:120])
+    if not pub['ok'] and pub['grund'] and not pub['grund'].startswith(('nicht freigegeben', 'YAML-Sensor lebt')):
+        stand['befund_reif'] = L.vorher_liste('befund_reif')   # MELDUNG_NACH_V1: nicht geschrieben -> nichts gilt als gemeldet, der naechste Takt meldet es
+        stand['befund_neu'] = []
+    d = dict(kopf, ok=True, grund=None, hinweise=fehl, yaml={'lesbar': False, 'grund': 'V4: der Sensor ist der eigene'}, zustaende=len(Z),
+             saat=L.vorher.get('saat'), stand=stand, gesendet=pub, **v)
+    d['meldet'] = pub['ok']
+    d['je_geschrieben'] = d['je_geschrieben'] or pub['ok']
     d['dauer_s'] = round(time.time() - t0, 2)
     schreibe_atomar(pfad, d)
     return d, pfad
@@ -4101,48 +4221,86 @@ def selbsttest():
         ck(yaml_lesen(Lage(Z, j, TAB_TEST, None))[0] is None, 'YAML aelter als 15 min -> nicht vergleichbar')
         Z[sy]['attributes']['befunde'] = 'kaputt'
         ck(yaml_lesen(Lage(Z, j, TAB_TEST, None))[0] is None and yaml_lesen(Lage({}, j, TAB_TEST, None))[1]['grund'] == 'sensor nicht da', 'YAML ohne Liste bzw. ohne Sensor -> nicht vergleichbar')
-        # 7 ein Lauf mit HA-Attrappe: Datei, Folge, HA tot
+        # 7 (WAECHTER_V4) ein Lauf mit HA-Attrappe: der Motor schreibt den Sensor; nie neben einem lebenden YAML-Sensor; HA-Start; Meldung einmal
         home = os.path.join(tmp, 'home')
-        Zh = baue_zustaende(fall_spec({'kreis_ng': {'s': 'unavailable'}}, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe()))
-        Zh[sy] = {'state': '1', 'last_changed': '2026-11-10T10:34:00+00:00', 'last_updated': '2026-11-10T10:34:00+00:00',
-                  'attributes': {'befunde': [], 'stand': dt.datetime.fromtimestamp(j - 60).astimezone().isoformat(), 'version': 'SYSTEMCHECK_V71'}}
-        d, p = lauf(home, j, lies=lambda: Zh, namen=TAB_TEST, katalog=Katalog(KatAttrappe()))
+        Zh = baue_zustaende(fall_spec(BYR, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe()))
+        Zh[sy] = {'state': '0', 'last_changed': '2026-11-10T10:34:00+00:00', 'last_updated': '2026-11-10T10:34:00+00:00',
+                  'attributes': {'befunde': [], 'stand': dt.datetime.fromtimestamp(j - 60).astimezone().isoformat(), 'version': 'SYSTEMCHECK_V72'}}
+        gesetzt = []
+
+        def setze_(eid, zst, at):
+            gesetzt.append((eid, zst, json.loads(json.dumps(at))))
+        ce_ok = lambda t: '{"ne": false, "txt": "WP-Anbindung: ISG-Entry loaded"}'
+        d, p = lauf(home, j, lies=lambda: Zh, namen=TAB_TEST, katalog=Katalog(KatAttrappe()), ce=ce_ok, setze=setze_, frei=True)
+        ck(d['ok'] and not gesetzt and d['meldet'] is False and 'lebt noch' in d['gesendet']['grund'], 'V4: frischer YAML-Sensor -> der Motor schreibt nicht (nie zwei Schreiber)')
+        del Zh[sy]
+        an_lc = Zh[TAB_TEST['namen']['anlauf']]['last_changed']
+        d, p = lauf(home, j + 300, lies=lambda: Zh, namen=TAB_TEST, katalog=Katalog(KatAttrappe()), ce=ce_ok, setze=setze_, frei=True)
         dd = json.load(open(p, encoding='ascii'))
         raw = open(p, 'rb').read()
-        ck(dd['ok'] and dd['fassung'] == DATEI_FASSUNG == 'WAECHTER_V1' and dd['code'] == VERSION and dd['regeln']['kreis_ng']['befund'] == 'ja' and dd['regeln']['kreis_ng']['vergleich'] == 'anders'
-           and dd['regeln']['kreis_ng']['anders_folge'] == 1 and dd['zahlen']['anders'] == 1 and dd['meldet'] is False and dd['laeufe'] == 1, 'Lauf: Datei mit Befund, Vergleich, Folge 1')
-        ck(sum(b > 127 for b in raw) == 0 and oct(os.stat(p).st_mode & 0o777) == '0o644' and not [x for x in os.listdir(os.path.dirname(p)) if x.startswith('.waechter_')],
-           'Datei: ASCII, Modus 644, kein Rest der atomaren Schreibung')
-        d2_, _ = lauf(home, j + 300, lies=lambda: Zh, namen=TAB_TEST, katalog=Katalog(KatAttrappe()))
-        ck(d2_['regeln']['kreis_ng']['anders_folge'] == 2 and d2_['zahlen']['anders_stehend'] == 1 and d2_['laeufe'] == 2 and d2_['erster_lauf'] == dd['erster_lauf'],
-           'zweiter Lauf: Folge 2, erster Lauf bleibt')
-        rc = nachlauf(5, home, j + 300 + 60)
-        ck(rc == 1, 'Nachlauf: stehend anders -> rc 1')
-        Zh[sy]['attributes']['befunde'] = [worte(t) for t in d2_['regeln']['kreis_ng']['texte']]
-        lauf(home, j + 600, lies=lambda: Zh, namen=TAB_TEST, katalog=Katalog(KatAttrappe()))
-        ck(nachlauf(5, home, j + 660) == 0 and nachlauf(30, home, j + 660) == 1, 'Nachlauf: gleich -> rc 0 erst nach MIN Minuten')
-        # WAECHTER_V3: Saat beim ersten V3-Lauf, danach der eigene Stand; Config-Entry ueber die Vorlage; Hinweise und Reife in der Datei
-        home3 = os.path.join(tmp, 'home3')
-        os.makedirs(os.path.join(home3, 'motor', 'lauf'))
-        json.dump({'fassung': DATEI_FASSUNG, 'code': 'WAECHTER_V2', 'erster_lauf': '2026-11-01T00:00:00+01:00', 'laeufe': 9}, open(os.path.join(home3, AUSGABE), 'w'))
-        Zs = baue_zustaende(fall_spec(BYR, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe()))
-        Zs[sy] = {'state': '1', 'last_changed': '2026-11-10T10:00:00+00:00', 'last_updated': '2026-11-10T10:34:00+00:00',
-                  'attributes': {'befunde': [worte(BYR_T), 'WP-Anbindung: ISG-Entry not_loaded'], 'hinweise': [], 'befund_neu': [], 'befund_merk': [[K_BYR, '2026-11-10T10:00:00+01:00', '2026-11-10T11:30:00+01:00', BYR_T]],
-                                 'befund_reif': [K_BYR], 'letzter_start': '2026-11-10T08:00:00+01:00', 'stand': dt.datetime.fromtimestamp(j - 60).astimezone().isoformat(),
-                                 'version': 'SYSTEMCHECK_V72'}}
-        gesehen_ce = []
-        d5, p5 = lauf(home3, j, lies=lambda: Zs, namen=TAB_TEST, katalog=Katalog(KatAttrappe()),
-                      ce=lambda t: gesehen_ce.append(t) or '{"ne": true, "txt": "WP-Anbindung: ISG-Entry not_loaded"}')
-        st5 = d5['stand']
-        ck(d5['saat'] is True and d5['laeufe'] == 10 and st5['befund_reif'] == [K_BYR] and st5['befund_neu'] == [] and 'WP-Anbindung: ISG-Entry not_loaded' in st5['befunde']
-           and st5['letzter_start'] == '2026-11-10T08:00:00+01:00' and 'KENNUNG0TEST' in gesehen_ce[0] and d5['regeln']['reife']['vergleich'] == 'gleich'
-           and d5['regeln']['byd_rueckfall']['vergleich'] == 'gleich' and d5['zahlen']['hinweise'] == len(HINWEISE),
-           'Lauf V3: Saat aus dem YAML (reif bleibt reif, keine zweite Meldung), Config-Entry ueber die Vorlage mit der Kennung der Tabelle')
-        Zs[sy]['attributes']['befund_reif'] = []
-        d6, _ = lauf(home3, j + 300, lies=lambda: Zs, namen=TAB_TEST, katalog=Katalog(KatAttrappe()), ce=lambda t: 'kaputt')
-        ck(d6['saat'] is False and d6['stand']['befund_reif'] == [K_BYR] and d6['regeln']['isg_entry']['befund'] == 'nicht_pruefbar' and d6['stand']['isg_entry'] is None,
-           'Lauf V3: danach der eigene Stand (nicht der YAML-Sensor); Config-Entry unlesbar -> nicht pruefbar')
-        ck(nachlauf(0, home3, j + 360) == 0 and 'stand' in json.load(open(p5)) and 'reife_log' in json.load(open(p5)), 'Lauf V3: Nachlauf gleich, Datei mit stand und reife_log')
+        e0, z0, a0 = gesetzt[-1]
+        ck(d['meldet'] is True and e0 == sy and z0 == '1' and a0['befunde'] == [worte(BYR_T)] and a0['quelle'] == 'motor' and a0['version'] == SENSOR_FASSUNG
+           and a0['ampel'] == 'rot' and a0['text'] == '1 Befund' and a0['befund_neu'] == [] and ts(a0['letzter_start']) == ts(an_lc) and a0['icon'] == 'mdi:shield-alert'
+           and a0['n_hinweise'] == 0 and a0['platte'].startswith('P1 ') and a0['delta2'].startswith(obj(Katalog(KatAttrappe()).ent('d2.status')) + ' '),
+           'V4: Sensor geschrieben -- Zahl, Wortliste, quelle motor, version, ampel, text; HA-Start = Anlauf-Marker')
+        ck(sum(b > 127 for b in raw) == 0 and oct(os.stat(p).st_mode & 0o777) == '0o644' and not [x for x in os.listdir(os.path.dirname(p)) if x.startswith('.waechter_')]
+           and dd['code'] == VERSION and dd['meldet'] is True, 'Datei: ASCII, Modus 644, kein Rest der atomaren Schreibung, meldet')
+        Zh[sy] = {'state': z0, 'last_changed': '2026-11-10T10:40:00+00:00', 'last_updated': '2026-11-10T10:40:00+00:00', 'attributes': dict(a0, letzter_start='2026-11-10T07:00:00+01:00')}
+        neu = []
+        for k in range(1, 6):
+            d, p = lauf(home, j + 300 + 300 * k, lies=lambda: Zh, namen=TAB_TEST, katalog=Katalog(KatAttrappe()), ce=ce_ok, setze=setze_, frei=True)
+            neu.append(sum(1 for t in gesetzt[-1][2]['befund_neu'] if t == worte(BYR_T)))
+            Zh[sy]['attributes'] = dict(gesetzt[-1][2])
+        ck(neu == [0, 1, 0, 0, 0] and gesetzt[-1][2]['letzter_start'] == '2026-11-10T07:00:00+01:00' and d['saat'] is False,
+           'V4: der Befund reift nach 15 min und wird genau einmal gemeldet (%s); letzter_start bleibt, solange der eigene Sensor steht' % neu)
+        x0 = len(gesetzt)
+        # MELDUNG_NACH_V1 (Zweitpruefer e4112c): scheitert der POST im Reife-Takt, meldet der naechste Takt
+        home9 = os.path.join(tmp, 'home9')
+        Z9 = baue_zustaende(fall_spec(BYR, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe()))
+        g9 = []
+        n9 = []
+        for k in range(6):
+            kaputt = (k == 3)
+
+            def s9(eid, zst, at, kaputt=kaputt):
+                if kaputt:
+                    raise OSError('weg')
+                g9.append(at)
+                Z9[sy] = {'state': zst, 'last_changed': '2026-11-10T10:40:00+00:00', 'last_updated': '2026-11-10T10:40:00+00:00', 'attributes': dict(at)}
+            d9, _ = lauf(home9, j + 300 * k, lies=lambda: Z9, namen=TAB_TEST, katalog=Katalog(KatAttrappe()), ce=ce_ok, setze=s9, frei=True)
+            n9.append(None if kaputt else sum(1 for t in g9[-1]['befund_neu'] if t == worte(BYR_T)))
+        ck(n9 == [0, 0, 0, None, 1, 0], 'V4: POST im Reife-Takt gescheitert -> der naechste Takt meldet (%s)' % n9)
+        os.remove(os.path.join(home9, AUSGABE))
+        d9, _ = lauf(home9, j + 2100, lies=lambda: Z9, namen=TAB_TEST, katalog=Katalog(KatAttrappe()), ce=ce_ok, setze=s9, frei=True)
+        ck(d9['saat'] is True and K_BYR in d9['stand']['befund_reif'] and BYR_T not in d9['stand']['befund_neu'], 'V4: Standdatei weg -> Saat aus dem eigenen Sensor, keine zweite Meldung')
+        v3 = {'code': 'WAECHTER_V3', 'meldet': False, 'stand': {'befunde': [], 'letzter_start': '2026-11-10T06:00:00+01:00'}}
+        ck(vortakt_v4(v3, Lage({}, j, TAB_TEST, None))['letzter_start'] == '2026-11-10T06:00:00+01:00',
+           'V4: beim Wechsel bleibt der HA-Start aus dem V3-Stand (nicht der Reload)')
+        v4n = {'code': 'WAECHTER_V4', 'meldet': False, 'je_geschrieben': True, 'stand': {'befunde': [], 'letzter_start': '2026-11-10T06:00:00+01:00'}}
+        Za = baue_zustaende(fall_spec({'anlauf': {'lc': 600}}, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe()))
+        ck(ts(vortakt_v4(v4n, Lage(Za, j, TAB_TEST, Katalog(KatAttrappe())))['letzter_start']) == j - 600,
+           'V4: HA-Neustart nach einem Lauf mit meldet false -> letzter_start = Anlauf-Marker (Zweitpruefer)')
+
+        def setze_kaputt(eid, zst, at):
+            raise OSError('HA weg')
+        d, p = lauf(home, j + 2400, lies=lambda: Zh, namen=TAB_TEST, katalog=Katalog(KatAttrappe()), ce=ce_ok, setze=setze_kaputt, frei=True)
+        ck(d['ok'] and d['meldet'] is False and d['gesendet']['grund'].startswith('OSError') and len(gesetzt) == x0 and json.load(open(p))['stand']['befund_reif'],
+           'V4: Schreiben scheitert -> Datei steht, meldet false (der Melder sieht den alten stand und meldet TOT nach 25 min)')
+        ck(nachlauf(0, home, j + 2460) == 0, 'Nachlauf V4: rc 0 (Vergleich offen, nichts stehend anders)')
+        x1 = len(gesetzt)
+        dq, _ = lauf(os.path.join(tmp, 'home_app'), j, lies=lambda: Zh, namen=TAB_TEST, katalog=Katalog(KatAttrappe()), ce=ce_ok, setze=setze_,
+                     frei=meldet_frei(os.path.join(tmp, 'app_ohne_freigabe.json')))
+        mp = os.path.join(tmp, 'm.json')
+        json.dump({'fassung': MELDE_FASSUNG, 'meldet': True}, open(mp, 'w'))
+        m_ok = meldet_frei(mp)
+        json.dump({'fassung': MELDE_FASSUNG, 'meldet': 'ja'}, open(mp, 'w'))
+        ck(len(gesetzt) == x1 and dq['meldet'] is False and 'nicht freigegeben' in dq['gesendet']['grund'] and m_ok and not meldet_frei(mp)
+           and not meldet_frei(os.path.join(tmp, 'fehlt.json')), 'V4: ohne Freigabe-Datei (wie in der App) rechnet er nur; Freigabe streng gelesen')
+        Zh2 = baue_zustaende(fall_spec({}, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe()))
+        Lx = Lage(Zh2, j, TAB_TEST, Katalog(KatAttrappe()))
+        zs, at = sensor_attrs(Lx, {'befunde': ['a', 'b'], 'hinweise': ['h'], 'befund_merk': [], 'befund_reif': [], 'befund_neu': [], 'letzter_start': None})
+        ck(zs == '2' and at['text'] == '2 Befunde ' + chr(183) + ' 1 Hinweis' and at['ampel'] == 'rot' and at['luefter_soll_seit'] == '-' and at['netz_ok_zuletzt'] == ''
+           and at['letzter_start'] == 'unbekannt', 'V4: Text und Vorgaben wie das YAML')
 
         # der echte Leseweg: basis.zugang (Umgebung) + basis.ha gegen eine HA-Attrappe auf 127.0.0.1; das Token entsteht hier und geht nirgends hin
         import secrets

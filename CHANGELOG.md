@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.2 (App) . 1.7.1 (Integration)
+
+- App: der Schl&uuml;ssel ihres Motors geht nicht mehr mit in ihre Sicherung (sie legt ihn bei jedem Start neu an).
+- Integration: die Seite zeigt im Block &bdquo;Steuerung&ldquo; den Stand jedes Motors, der einen Akku stellt (angehalten, nach Plan oder
+  Grundzustand, mit dem Alter des Stands) &ndash; solange er gilt; weicht er vom Hauptmotor ab, sagt es die Zeile dar&uuml;ber.
+
 ## 0.7.1 (App)
 
 - App: der Schl&uuml;ssel ihres Motors kommt aus ihrem Konfigurationsordner und gilt nur, wenn der Zusatzakku in ihr eingerichtet ist.

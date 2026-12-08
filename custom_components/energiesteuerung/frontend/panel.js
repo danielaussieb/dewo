@@ -1,4 +1,6 @@
-// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V10 03.12.2026 e3412c WP_ANHALTEN_V1: im Block "Steuerung" direkt unter der Akku-Steuerung die Waermepumpe --
+// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V11 07.12.2026 e4712a STELLER_STAND_V1: im Block "Steuerung" je Steller-Motor eine Zeile mit seinem
+// Stand (angehalten seit/von, je Akku nach Plan oder Grundzustand, Stand seit), aus dem Attribut steller_stand des Sensors Motor schweigt (GESICHT_V14);
+// weicht ein Steller-Motor vom Hauptmotor ab, sagt es die Sonderfall-Zeile, solange es gilt; PANEL_V10 03.12.2026 e3412c WP_ANHALTEN_V1: im Block "Steuerung" direkt unter der Akku-Steuerung die Waermepumpe --
 // Knopf "Waermepumpe anhalten" (jeder, mit Rueckfrage) und angehalten die rote Zeile mit Admin "Waermepumpe wieder nach Plan", ueber dieselben zwei Kommandos
 // energiesteuerung/not_aus | not_aus_aufheben mit bereich "wp"; nichts davon im Kopf (Nutzer 01.12.); PANEL_V9 01.12.2026 e3212c: rote Zeile "Motor antwortet nicht seit ..." aus binary_sensor Motor schweigt,
 // Abschnitt "Lernen" ueber energiesteuerung/lernen, Grundzustand nach einem Update; PANEL_V8 01.12.2026 e3212a SCHUTZ_V1, e3212b ANHALTEN_V1: angezeigt heisst der Not-Aus "Akku-Steuerung
@@ -48,6 +50,29 @@ function lernText(l) {
 }
 function aufzaehlung(l) { return l.length < 2 ? (l[0] || "") : l.slice(0, -1).join(", ") + " und " + l[l.length - 1]; }
 
+// STELLER_STAND_V1 (PANEL_V11, e4712a): ein Eintrag von steller_stand -> die Zeile im Block "Steuerung" (immer, mit dem Alter des Stands) bzw. der
+// Satz fuer die Sonderfall-Zeile ("" = nichts Besonderes). Antwortet ein Steller-Motor nicht, steht das nur im Block (rot wird es mit Motor schweigt).
+function stellerZeile(s) {
+  if (!s || typeof s !== "object") return "";
+  const wer = String(s.name || "Motor");
+  const alt = s.stand_seit ? " (Stand seit " + uhrzeit(s.stand_seit) + ")" : "";
+  if (s.erreichbar !== true) return wer + ": antwortet nicht" + (s.stumm_seit ? " seit " + uhrzeit(s.stumm_seit) : "") + " \u2013 Stand unbekannt";
+  if (s.not_aus === true) return wer + ": Akku-Steuerung angehalten seit " + uhrzeit(s.seit) + (s.von ? " (von " + s.von + ")" : "") + alt;
+  if (s.not_aus !== false) return wer + ": meldet keinen Schutz-Zustand" + alt;
+  const w = (Array.isArray(s.wege) ? s.wege : []).map((x) => String(x.wort || x.stellweg) + (x.nach_plan === true ? " nach Plan" :
+    (x.nach_plan === false ? " im Grundzustand" + (x.seit ? " seit " + uhrzeit(x.seit) : "") : " unbekannt")));
+  return wer + ": " + (w.length ? aufzaehlung(w) : "kein Akku") + alt;
+}
+function stellerAbweichung(s, hauptAktiv, hauptAus) {
+  if (!s || typeof s !== "object" || s.erreichbar !== true) return "";
+  const wer = String(s.name || "Motor");
+  if (s.not_aus === true) return hauptAktiv ? "" : wer + ": Akku-Steuerung angehalten seit " + uhrzeit(s.seit) + (s.von ? " (von " + s.von + ")" : "");
+  if (s.not_aus !== false) return wer + " meldet keinen Schutz-Zustand";
+  if (hauptAktiv) return wer + ": Akku-Steuerung nicht angehalten";
+  const w = (Array.isArray(s.wege) ? s.wege : []).filter((x) => x.nach_plan !== true && !(x.nach_plan === false && (hauptAus || []).indexOf(x.stellweg) >= 0))
+    .map((x) => String(x.wort || x.stellweg) + (x.nach_plan === false ? " im Grundzustand" + (x.seit ? " seit " + uhrzeit(x.seit) : "") : " unbekannt"));
+  return w.length ? wer + ": " + aufzaehlung(w) : "";
+}
 function zweistellig(n) { return n < 10 ? "0" + n : "" + n; }
 function uhrzeit(iso) {
   const d = new Date(iso);
@@ -498,7 +523,10 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._bText = this._el("span", "s-text", "");
     this._bText.setAttribute("data-rolle", "steuerung-text");
     this._bWege = this._el("span", "s-wege", "");
-    b.append(this._sKnopf, this._bText, this._bWege);
+    this._bSteller = this._el("div", "s-steller", "");   // STELLER_STAND_V1: je Steller-Motor eine Zeile
+    this._bSteller.setAttribute("data-rolle", "steller-stand");
+    this._bSteller.style.display = "none";
+    b.append(this._sKnopf, this._bText, this._bWege, this._bSteller);
     // WP_ANHALTEN_V1 (PANEL_V10, e3412c): die Waermepumpe, direkt unter der Akku-Steuerung und genau wie sie (anhalten jeder, wieder nach Plan nur Admin)
     const w = this._el("div", "wp-steuerung");
     w.setAttribute("data-rolle", "wp-steuerung");
@@ -591,7 +619,9 @@ class EnergiesteuerungPanel extends HTMLElement {
     const zustand = schweigt ? "schweigt" : (tot ? "tot" : (aktiv ? "aktiv" : "aus"));
     const f = this._schutzFehler && Date.now() - this._schutzFehlerUm < SCHUTZ_FEHLER_MS ? this._schutzFehler : "";
     const ab = zustand === "aus" ? wege.filter((w) => w.st.state === "off" || (w.st.attributes && w.st.attributes.selbsttest_status === "UNBEKANNT")) : [];
-    const kopf = schweigt ? "schweigt" : (aktiv ? "aktiv" : (ab.length ? "abweichung" : (f ? "fehler" : "")));   // "" = Normalfall: oben nichts
+    const stl = sw && sw.st.attributes && Array.isArray(sw.st.attributes.steller_stand) ? sw.st.attributes.steller_stand : [];   // STELLER_STAND_V1
+    const stAb = schweigt || tot ? [] : stl.map((s) => stellerAbweichung(s, aktiv, wege.filter((w) => w.st.state === "off").map((w) => w.name))).filter((x) => x);
+    const kopf = schweigt ? "schweigt" : (aktiv ? "aktiv" : (ab.length || stAb.length ? "abweichung" : (f ? "fehler" : "")));   // "" = Normalfall: oben nichts
     if (this._schutz.getAttribute("data-zustand") !== (kopf || "normal")) this._schutz.setAttribute("data-zustand", kopf || "normal");
     this._schutz.style.display = kopf ? "" : "none";
     this._sAuf.style.display = aktiv && admin ? "" : "none";
@@ -611,9 +641,10 @@ class EnergiesteuerungPanel extends HTMLElement {
       const namen = wege.length ? wege.filter((w) => w.wirkt).map((w) => w.wort) : ["die Akkus"];   // nur die Akkus, an denen er wirkt
       this._setze(this._sText, "Akku-Steuerung angehalten seit " + uhrzeit(a.seit || na.st.last_changed) + (a.von ? " (von " + a.von + ")" : "") + " \u2013 " +
         (namen.length ? aufzaehlung(namen) + " im Grundzustand" : "an keinem Akku wirksam") +
-        (ohne.length ? "; " + aufzaehlung(ohne) + (ohne.length > 1 ? " folgen" : " folgt") + " weiter dem Plan" : ""));
-    } else if (ab.length) {
-      this._setze(this._sText, ab.map((w) => this._kopfText(w)).join("; "));
+        (ohne.length ? "; " + aufzaehlung(ohne) + (ohne.length > 1 ? " folgen" : " folgt") + " weiter dem Plan" : "") +
+        (stAb.length ? "; " + stAb.join("; ") : ""));   // STELLER_STAND_V1: ein Steller-Motor, der nicht mit angehalten ist
+    } else if (ab.length || stAb.length) {
+      this._setze(this._sText, ab.map((w) => this._kopfText(w)).concat(stAb).join("; "));
     } else {
       this._setze(this._sText, "");
     }
@@ -630,8 +661,23 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._setze(this._bText, bt);
     this._bText.style.display = bt ? "" : "none";
     this._worte(this._bWege, zustand === "aus" ? wege : [], admin && zustand === "aus", false, "block");
+    this._stellerZeichnen(stl);   // STELLER_STAND_V1
     this._wpZeichnen(eigene, admin, schweigt);   // WP_ANHALTEN_V1
     if (this._dlgArt === "nach-plan") this._dialogNachPlanFuellen();
+  }
+
+  // STELLER_STAND_V1 (PANEL_V11): je Steller-Motor eine Zeile im Block "Steuerung" -- solange der Sensor sie traegt, nie nur kurz
+  _stellerZeichnen(stl) {
+    if (!this._bSteller) return;
+    const zeilen = stl.map((s) => stellerZeile(s)).filter((x) => x);
+    while (this._bSteller.children.length > zeilen.length) this._bSteller.removeChild(this._bSteller.lastChild);
+    while (this._bSteller.children.length < zeilen.length) {
+      const el = this._el("div", "s-steller-zeile", "");
+      el.setAttribute("data-rolle", "steller-zeile");
+      this._bSteller.appendChild(el);
+    }
+    zeilen.forEach((z, i) => this._setze(this._bSteller.children[i], z));
+    this._bSteller.style.display = zeilen.length ? "" : "none";
   }
 
   // WP_ANHALTEN_V1 (PANEL_V10): die Zeile der Waermepumpe im Block "Steuerung" -- normal nur der Knopf; angehalten rot mit seit/von und (Admin) "wieder nach
@@ -841,6 +887,7 @@ class EnergiesteuerungPanel extends HTMLElement {
         font-size: 15px; font-weight: 500; }
       .schutz[data-zustand="tot"] .s-text { color: var(--error-color, #c62828); }
       .s-wege { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+      .s-steller { flex-basis: 100%; font-size: 13px; color: var(--secondary-text-color, #555); }   /* STELLER_STAND_V1 */
       .s-knopf { font: inherit; font-size: 13px; padding: 3px 12px; border-radius: 14px; cursor: pointer;
         border: 1px solid var(--divider-color, rgba(0,0,0,.25)); background: var(--card-background-color, #fff); color: var(--primary-text-color); }
       .s-knopf:disabled { opacity: .5; cursor: default; }

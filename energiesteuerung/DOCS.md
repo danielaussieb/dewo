@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; App
 
-## Was die App tut (Fassung 0.7.1)
+## Was die App tut (Fassung 0.7.2)
 
 - Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; den Zusatzakku stellt sie nur, wenn er hier eingerichtet ist und der eigene Rechner ihn nicht stellt**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
   nicht an Home Assistant; &bdquo;scharf&ldquo; ist immer aus.
@@ -70,6 +70,7 @@ Freigabe-Markierung, ein Stellweg-Test oder ein Schl&uuml;ssel des Schreibwegs l
 - Der Katalog (welche Ger&auml;te und Rollen es gibt) geh&ouml;rt zur App und wird bei jedem Start aktuell gehalten.
 - Der Zugang zu Home Assistant (&uuml;ber den Supervisor) wird bei jedem Start neu geschrieben, ist nur f&uuml;r die App
   lesbar und nicht Teil der Sicherung.
+- Der Schl&uuml;ssel des Motors der App (seit 0.7.2) ebenso: nicht Teil der Sicherung, bei jedem Start aus dem Konfigurationsordner neu.
 - Den Konfigurationsordner von Home Assistant sieht die App seit 0.6.0 nicht mehr (vorher nur lesend f&uuml;r eine Messung).
 - Der Motor antwortet nur im internen Netz und nur auf lesende Anfragen; die Integration fragt ihn dort.
 - Schatten: der Planer arbeitet in einem eigenen Ordner der App-Daten (`kette`), getrennt vom Motor; sein Stand steht in
