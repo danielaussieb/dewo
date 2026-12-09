@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; App
 
-## Was die App tut (Fassung 0.8.1)
+## Was die App tut (Fassung 0.9.0)
 
 - Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; Zusatzakku, Hausakku und Ladeziel stellt sie nur, wenn sie hier eingerichtet sind und der eigene Rechner sie nicht stellt**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
   nicht an Home Assistant; &bdquo;scharf&ldquo; ist immer aus.
@@ -34,6 +34,24 @@
   pr&uuml;ft sie frisch: eingerichtet, Steller &bdquo;eigen&ldquo;, Schl&uuml;ssel des Motors da, &bdquo;nach Plan&ldquo; auf der Seite und der eigene
   Rechner (`stuetze_von`) stellt ihn nicht (keine Antwort z&auml;hlt wie &bdquo;stellt&ldquo;). Geschrieben wird nur &uuml;ber das Schreibtor.
   Den Stand je Stellweg liefert die App unter `:8772/lesetor/datei/stellwege`.
+- **Lerner im Schatten** (neu in 0.9.0, nur mit `stuetze_von`): Modell, Lernen und Grundlast des eigenen Rechners rechnen in der App
+  mit &ndash; in einem eigenen Ordner, ohne zu stellen und ohne etwas an Home Assistant zu melden. Das Modell l&auml;uft t&auml;glich 09:41, das
+  Lernen 02:56, die Grundlast jede Minute &ndash; immer erst nach den Stellern und mit begrenzter Zeit: ein Tageslauf endet vor dem n&auml;chsten
+  Viertel, die Grundlast vor dem Ende ihrer Minute, sonst f&auml;llt sie in dieser Minute aus. Dauert ein Tageslauf
+  l&auml;nger als eine Minute, setzen die Minutenl&auml;ufe (Zusatzakku, Wecker, Probe der Anmeldung) so lange aus, h&ouml;chstens drei Minuten;
+  die Takte alle 5 und 15 Minuten fallen dadurch nicht aus. In den Minuten des Planers l&auml;uft die Grundlast nicht. Der Ordner der Lerner hat eine eigene
+  Gr&ouml;&szlig;engrenze (400 MB); wird sie &uuml;berschritten, ruhen nur die Lerner. Modell und Lernen brauchen einmal das Paket `kern_paket.tar` im Konfigurationsordner der App
+  (das Werkzeug des eigenen Rechners baut und legt es ab; &auml;lter als 36 Stunden wird es abgelehnt). Stand und Ergebnis:
+  `:8772/lesetor/datei/kern_status`, `kern_parameter`, `kern_lernen`, `kern_grundlast`.
+- **Zur&uuml;cksetzen** (neu in 0.9.0): eine Datei `ruecksetzen.json` im Konfigurationsordner der App mit
+  `{"fassung": "RUECKSETZEN_V1", "kennung": "<frei, je Auftrag neu>", "was": ["kern_paket"]}` (oder `"gruppe_uebernahme"`, oder beide)
+  wird beim n&auml;chsten Start der App einmal ausgef&uuml;hrt; dieselbe Kennung wirkt kein zweites Mal. `kern_paket` entfernt den Ordner der
+  Lerner samt eingelesenem Paket (ein neues Paket wird beim selben Start eingelesen). `gruppe_uebernahme` erlaubt eine neue einmalige
+  &Uuml;bernahme der Zust&auml;nde von Hausakku und Ladeziel &ndash; nur, wenn der eigene Rechner beide gerade selbst stellt; sonst lehnt die
+  App ab und sagt warum. Das Ergebnis steht in der Auskunft (`kern_status`, `stellwege`).
+- **Anmeldung am Wechselrichter** (neu in 0.9.0): ist `gen24.json` eingerichtet, meldet sich die App alle 15 Minuten lesend am
+  Wechselrichter an und nennt das Ergebnis in der Auskunft `stellwege` (`gruppe.anmeldeprobe`). Nach einer Ablehnung versucht sie es erst
+  nach einem Neustart wieder. Laden des Hausakkus aus dem Netz gibt die App nur frei, wenn der Standort `"bausteine": {"netzladen": true}` erkl&auml;rt.
 - **Auskunft im Heimnetz** (neu in 0.8.1): Port 8772 (nur lesen) ist nach der Installation nur im internen Netz von Home Assistant
   erreichbar. Liest ein eigener Rechner der Steuerung die App (Schatten, &Uuml;bergabe eines Stellwegs), in den Einstellungen der App
   unter Netzwerk bei 8772/tcp den Port 8772 eintragen; leer = wieder nur intern. Durch diesen Port geht nichts an Home Assistant und

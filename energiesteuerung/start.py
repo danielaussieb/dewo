@@ -1,9 +1,52 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V9, 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d; vorher APP_START_V8
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V10, 08.12.2026 Nacht, RESTPLAN P5 N3/N5, Buendel e5312b; vorher APP_START_V9 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d,
+APP_START_V8
 e4512a, APP_START_V7, 07.12.2026, RESTPLAN P3 A3, Buendel e4412d; vorher APP_START_V6
 04.12.2026, S9-Rest, Buendel e3712d; vorher APP_START_V5 e3612c,
 APP_START_V4 e3512f, APP_START_V3 e3412d, APP_START_V2 DEWO_V1 01.12.2026, APP_START_V1 Stufe 1). Rueckweg: ein --zurueck e3712d (Vorlage),
 je Teil ein Schalter unten (KETTE_NUTZER, ZUGANG_FD, EVCC_APP), Schatten aus: Option stuetze_von leeren; App 0.5.0 aus dem Teil-Backup.
+Neu in V10 (Auftrag BAU_2026-12-46 N3 und N5; Rueckweg: ein --zurueck e5312b, oder je Teil der Schalter KERN unten auf False):
+  KERN_SCHATTEN_V1   Der Kern -- modell.py, lernen.py, grundlast.py -- rechnet in der App im Schatten, mit eigenem Heim: /data/kette/kern ist das
+                     HOME der drei Skripte (Kernheim; nie aus der Stuetze, NIE_OBEN). Der Code kommt ueber die Stuetze ins Kettenheim (KERN_CODE,
+                     stuetze_bilden V6); was der Kern unter ~ schreibt (modell/parameter.json, modell/lernen.json, lernen/*.csv,
+                     grundlast/schatten.json, Logs), liegt im Kernheim -- der Planer liest weiter die Werte des Rechners aus der Stuetze. Lesende
+                     Verweise im Kernheim: verteiler, verteiler.py, wp_laeufe, basis -> Kettenheim, anlage -> Standort der App; nach jedem Tageslauf
+                     prueft die App, dass sich ausserhalb des Kernheims keine Datei geaendert hat (sonst: Kern gesperrt bis zum Neustart, mit Grund).
+                     Umgebung wie die Kette (HASS_URL = Lesetor, ES_SCHATTEN=1), kein MQTT_*, kein SCHREIB_URL: der Kern stellt und veroeffentlicht
+                     nichts. modell.py POSTet seinen Sensor ans Lesetor -- die Ablage waere ein Overlay fuer eine Entity, die der Rechner schreibt
+                     (Sperre K): nach jedem Tageslauf werden die neuen Ablage-Dateien entfernt und das Lesetor neu gestartet, noch unter der Sperre;
+                     scheitert das, laeuft auch die Kette nicht, bis es gelingt (Merker /data/kern_ablage.json). grundlast.py (V6) schreibt im
+                     Schatten nur ~/grundlast/schatten.json.
+                     Mitschnitt des Kerns (~/motor/lauf/mitschnitt im Kernheim): je Tag der App ein Verweis auf ihren Mitschnitt (/data/motor/lauf/
+                     mitschnitt/<Tag>, den die App dabei nie aendert), dazu die Vorfuellung aus dem Kern-Paket.
+                     Kern-Paket: <Konfigurationsordner>/kern_paket.tar (KERN_PAKET_V1, auf dem Rechner mit werkzeug/kern_paket.py --bauen gebaut:
+                     MANIFEST.json, mitschnitt/<JJJJMMTT>/<entity_id>.jsonl.gz, saat/modell/*, saat/lernen/*). Die App liest es EINMAL beim Start
+                     (erst ganz pruefen, dann schreiben; nie ein Auspacken auf die Platte): die Saat ins leere Kernheim, Mitschnitt-Tage nur, wenn
+                     sie abgeschlossen, hoechstens 60 Tage alt und kein eigener Tag der App sind. Vermerk /data/kern_paket.json
+                     (KERN_PAKET_VERMERK_V1 {kennung, erzeugt_um, eingelesen_um, fertig, mitschnitt, saat, uebersprungen}). Ohne eingelesenes Paket
+                     laufen modell und lernen nicht (Grund im Status); grundlast braucht es nicht.
+                     Takte (KERN_JOBS, Faden des Stellers, nach d2 und der Gruppe, unter der einen Sperre): modell.py --cron 09:41, lernen.py
+                     --nacht --cron 02:56 (je 16 min nach dem Rechner, ausserhalb der Fenster der Kette; einmal je Tag, bis 30 min nachgeholt;
+                     Zeitlimit 300 s), grundlast.py --cron jede Minute (Zeitlimit 40 s; haelt ein anderes Skript die Sperre, faellt die Minute aus).
+                     Der Kern laeuft nur, wenn der letzte Abgleich der Stuetze ohne Fehler war, KERN_CODE im Kettenheim liegt und das Lesetor lebt.
+                     Auskunft ueber das Lesetor (:8772/lesetor/datei/<Name>): kern_status (KERN_STATUS_V1: heim, gesperrt, paket, laeufe, laeuft,
+                     kopien, takte, ruecksetzen), kern_parameter, kern_lernen, kern_grundlast (Kopien der Ergebnisse nach /data/<Name>.json).
+                     Ohne Option stuetze_von, am Pruefstandort und mit STELLEN = False: kein Kern, alles wie V9. ES_KERN_SOFORT=1 (nur Proben).
+                     TOR_EIN_FADEN_V1: das Lesetor wird nur noch unter der einen Sperre verwaltet (die Wache des Ketten-Fadens laesst eine Runde
+                     aus, solange ein Skript laeuft) -- der Faden des Stellers startet es nach einem Tageslauf des Kerns neu.
+  RUECKSETZEN_V1     Kein Einmal-Vermerk ohne Ruecksetzweg: <Konfigurationsordner>/ruecksetzen.json {"fassung": "RUECKSETZEN_V1", "kennung":
+                     "<1..40 Zeichen A-Za-z0-9_->", "was": ["kern_paket", "gruppe_uebernahme"]} wird beim Start des Schattens je kennung EINMAL
+                     ausgefuehrt (erledigt: /data/ruecksetzen_erledigt.json; fuer einen zweiten Auftrag eine neue kennung). kern_paket: Kernheim,
+                     Vermerk, Kopien weg -- derselbe Start liest ein vorhandenes Paket neu. gruppe_uebernahme: /data/gruppe_uebernahme.json weg, aber
+                     nur, wenn der Rechner die Gruppe nachweislich haelt (Marker oder Takt der Gruppe dort); sonst verweigert mit Grund. Ergebnis in
+                     kern_status.ruecksetzen und stellwege.gruppe.ruecksetzen.
+  ANMELDEPROBE_V1    Solange das Schreibtor ein Gen24-Ziel hat: zur Minute % 15 == 13 eine lesende Anmeldung am Wechselrichter ueber das Schreibtor
+                     (GET /gen24/api/commands/Login, dort immer erlaubt), Ergebnis stellwege.gruppe.anmeldeprobe {um, ok, status, grund}. Nach
+                     einer Ablehnung (401) keine weitere Probe bis zum Neustart des Schreibtors.
+  NETZLADEN_BEDINGT_V1  byd_manager/NETZLADEN_OK wird nur noch abgeleitet, wenn der Standort der App den Baustein netzladen mit true erklaert
+                     (anlage.json "bausteine"; wie basis.anlage.hat); sonst liegt die Freigabe nie. Auskunft stellwege.gruppe.netzladen.
+  LAEUFT_V1          stellwege.gruppe.laeuft nennt den Lauf der Gruppe, der gerade laeuft {lauf, skript, seit, zeitlimit_s, stellwege} (sonst null);
+                     die Auskunft wird dafuer unmittelbar vor dem Start des Skripts geschrieben.
 Neu in V9 (GRUPPE_GEN24_V1, Rueckweg: Schalter GRUPPE unten auf False, oder ein --zurueck e4812d; Auftrag BAU_2026-12-43 N3, Schnitt Chronik P4 F1-F5):
   Die Gen24-Gruppe (die eingerichteten Stellwege mit Adapter hausakku, die das Schreibtor kennt: hausakku, ladeziel) kann in der App gestellt
   werden -- je Lauf frisch, je Stellweg (a) nicht in nicht_scharf, (b) Steller eigen, (c) Motor der App nach Plan fuer ihn (Schluessel, kein
@@ -147,7 +190,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V9'   # GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V10'   # KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -608,7 +651,7 @@ LOG_MAX_B, LOG_REST_B = 1024 * 1024, 256 * 1024
 ARTEN = ('code', 'wert', 'saat', 'marke')
 NIE_TEIL = {'SCHARF_OK', 'Z4_OK', '__pycache__'}   # Marker: T4 zaehlt sie unter /data (Start-Hindernis der App) -- die Stuetze liefert keine
 AUSLASSEN_TEIL = {'stellweg_test'}   # Berichte der Stellweg-Tests: T4 verweigert den Start, wenn unter /data einer liegt -> nie abgelegt, nur gezaehlt
-NIE_OBEN = {'anlage', 'kette_status.json'}   # anlage/ = Verweis auf den Standort der App (/data/anlage) -- nie aus der Stuetze
+NIE_OBEN = {'anlage', 'kette_status.json', 'kern'}   # anlage/ = Verweis auf den Standort der App (/data/anlage) -- nie aus der Stuetze
 NIE_WORT_S = re.compile(r'token|secret|passw|cred|schluessel|key', re.I)   # wie die Verbote des Motors (STUETZE_V1)
 # wortgleich aus motor/motor.py STUETZE_V1 (MOTOR_V9): Marker als ANFANG jedes Glieds, feste Dateien, Spiegel-Muster
 STUETZE_MARKER_NEIN = ('SCHARF_OK', 'Z4_OK')
@@ -688,6 +731,437 @@ GEN24_HOST = re.compile(r'^([A-Za-z0-9.-]{1,200})(?::([0-9]{1,5}))?\Z')   # ZP S
 GRUPPE_BIS_PLUS_S = 30                                   # GRUPPE_GEN24_V1: scharf-Datei bis = Zeitlimit des Laufs + 30 s (<= 1800)
 TAKTE_ZEIT_S = 5.0                                       # GRUPPE_GEN24_V1: Zeitlimit GET /api/v1/takte des Rechners
 _GEN24_PROBE = [None]                                    # GRUPPE_GEN24_V1: Ergebnis der Probe als Nutzer an gen24.json (PermissionError = verschlossen)
+
+
+# ---------------------------------------------------------------- V10 KERN_SCHATTEN_V1 (Auftrag BAU_2026-12-46 N3 und N5)
+KERN = True   # KERN_SCHATTEN_V1 (APP_START_V10): modell, lernen, grundlast rechnen in der App im Schatten. Rueckweg: sed -i 's/^KERN = True/KERN = False/' start.py
+KERN_REL = 'kern'                                        # Kernheim = Unterordner des Kettenheims, HOME der drei Skripte; nie aus der Stuetze (NIE_OBEN)
+KERN_CODE = ('modell.py', 'lernen.py', 'grundlast.py', 'basis/reihen.py')   # ohne diese Dateien aus der Stuetze (stuetze_bilden V6) laeuft der Kern nicht
+# Lauf -> (Skript, Argumente wie ~/motor/takte.txt des Rechners, Zeitlimit s, Log, (Stunde, Minute) oder None = jede Minute). Der Rechner rechnet
+# modell 09:25 und lernen 02:40; die App je 16 min spaeter und ausserhalb der Fenster der Kette (Minute % 15 = 11).
+KERN_JOBS = {'modell': ('modell', ('--cron',), 300, 'kern/modell/cron.log', (9, 41)),
+             'lernen': ('lernen', ('--nacht', '--cron'), 300, 'kern/lernen/cron.log', (2, 56)),
+             'grundlast': ('grundlast', ('--cron',), 40, 'kern/grundlast/cron.log', None)}
+KERN_FENSTER_MIN = 30                                    # so lange nach der Soll-Minute wird ein Tageslauf noch nachgeholt (einmal je Tag)
+# ZEITBUDGET_V1 (Nacharbeit Zweitpruefer, MUSS 1 und 2): der Kern laeuft im Faden des Stellers unter der einen Sperre -- er darf dem Steller keine
+# Takt-Minute nehmen. grundlast endet mit Reserve vor Sekunde KERN_GL_ENDE_S IHRER Minute (sonst faellt sie aus, nie der Steller); ein Tageslauf
+# startet nur in Minute % 15 == KERN_SLOT bis Sekunde KERN_START_BIS_S und endet KERN_SLOT_ENDE_S vor dem naechsten Viertel: nach der Kette
+# (Minute 7 bis 9), vor byd (% 15 == 0) und d2-cron (% 15 == 1); in die Minuten 12 bis 14 fallen nur Minutenlaeufe. Im schlechtesten Fall
+# fehlen dem Zusatzakku drei Minuten-Laeufe (--live), dem Wecker drei Minuten und die Anmeldeprobe der Minute 13, zweimal am Tag; laeuft der
+# Kern unter 50 s, fehlt nichts. Die Reserve von 60 s traegt die Nacharbeit (SIGTERM-Gnade, Reste beenden, ein Neustart des Lesetors): die Takte
+# alle 5 und 15 Minuten fallen dadurch nicht aus -- haengt das Lesetor beim Neustart, kann byd zur Minute 0 sich verspaeten.
+# grundlast laeuft nicht in den Minuten der Kette (% 15 in 7..9): die Sperre gehoert dort dem Planer.
+KERN_SLOT, KERN_START_BIS_S, KERN_SLOT_ENDE_S, KERN_GNADE_S = 11, 25, 60, 10
+KERN_GL_ENDE_S, KERN_GL_MIN_S = 50, 8
+KERN_MAX_MB = 400                                        # KERN_GRENZE_V1: das Kernheim zaehlt NICHT zur Grenze des Kettenheims (sonst stoppte ein grosses Paket die Kette); eigene Grenze -> nur der Kern ruht
+KERN_MB = [0.0]                                          # zuletzt gemessene Groesse des Kernheims (heim_pruefen, je Lauf der Kette)
+KERN_WARTE_S = 20.0                                      # so lange wartet ein Tageslauf auf die Sperre (sonst der naechste Slot im Fenster); grundlast wartet nie
+KERN_ORDNER = ('tmp', 'modell', 'lernen', 'grundlast', 'motor/lauf/mitschnitt')
+KERN_VERWEISE = (('verteiler', '../verteiler'), ('verteiler.py', '../verteiler.py'), ('wp_laeufe', '../wp_laeufe'), ('basis', '../basis'),
+                 ('anlage', os.path.join(DATA, 'anlage')))   # nur lesend gebraucht; ob der Kern dort schreibt, prueft kern_aussen nach jedem Tageslauf
+KERN_MS = KERN_REL + '/motor/lauf/mitschnitt'            # Mitschnitt des Kerns: je eigenem Tag ein Verweis auf den Mitschnitt der App, dazu die Vorfuellung
+MS_APP = os.path.join(DATA, 'motor', 'lauf', 'mitschnitt')
+MS_TAGE = 60                                             # wie motor/mitschnitt.py: aeltere Tage fallen
+KERN_PAKET = 'kern_paket.tar'                            # im Konfigurationsordner der App (werkzeug/kern_paket.py --bauen auf dem Rechner)
+KERN_VERMERK = os.path.join(DATA, 'kern_paket.json')     # KERN_PAKET_VERMERK_V1, ausserhalb des Kettenheims; Ruecksetzweg: ruecksetzen.json
+KERN_STATUS = os.path.join(DATA, 'kern_status.json')     # Auskunft kern_status (KERN_STATUS_V1)
+KERN_MERKER = os.path.join(DATA, 'kern_ablage.json')     # Stand der Ablage des Lesetors vor einem Tageslauf (Rest nach einem Absturz)
+KERN_KOPIEN = (('kern_parameter', 'kern/modell/parameter.json'), ('kern_lernen', 'kern/modell/lernen.json'),
+               ('kern_grundlast', 'kern/grundlast/schatten.json'))   # Auskunft-Name -> Datei im Kernheim (Kopie nach /data/<Name>.json)
+KERN_KOPIE_MAX = 2 * 1024 * 1024
+PAKET_FASSUNG = 'KERN_PAKET_V1'                          # dieselben Regeln wie werkzeug/kern_paket.py (manifest_pruefen, paket_lesen)
+PAKET_GLIED_MAX, PAKET_SUMME_MAX, PAKET_N_MAX, PAKET_MANIFEST_MAX, PAKET_ALT_MAX_S = 8 * 1048576, 200 * 1048576, 4000, 2 * 1048576, 36 * 3600
+PAKET_PFAD_M = re.compile(r'mitschnitt/(20[0-9]{6})/([a-z_]+\.[a-z0-9_]+)\.jsonl\.gz\Z')
+PAKET_PFAD_S = re.compile(r'saat/(modell|lernen)/([a-z0-9_]{1,60}\.(?:csv|json|txt))\Z')
+TAG_RE = re.compile(r'20[0-9]{6}\Z')
+RUECKSETZEN = 'ruecksetzen.json'                         # RUECKSETZEN_V1 im Konfigurationsordner: {"fassung", "kennung", "was": [...]}
+RUECKSETZEN_ERLEDIGT = os.path.join(DATA, 'ruecksetzen_erledigt.json')   # je kennung einmal (der Konfigurationsordner ist nur lesbar)
+RUECKSETZEN_WAS = ('kern_paket', 'gruppe_uebernahme')
+RUECKSETZEN_KENNUNG = re.compile(r'^[A-Za-z0-9_-]{1,40}\Z')
+NETZLADEN_REL = 'byd_manager/NETZLADEN_OK'               # NETZLADEN_BEDINGT_V1: nur mit dem Baustein netzladen des Standorts abgeleitet
+PROBE_MINUTE, PROBE_ZEIT_S = 13, 20.0                    # ANMELDEPROBE_V1: Minute % 15 (kein Takt der Gruppe ausser dem Wecker), Zeitlimit
+
+
+def kern_budget(job, lt):
+    """ZEITBUDGET_V1 (rein): Zeitlimit in s fuer einen Lauf, der JETZT (lt = echte Ortszeit) startet -- oder None: jetzt nicht starten.
+    grundlast: Rest der Minute bis KERN_GL_ENDE_S abzueglich KERN_GNADE_S (SIGTERM-Gnade, Aufraeumen), hoechstens das Zeitlimit des Jobs.
+    Tageslauf: nur im Slot; Rest des Viertels abzueglich Warten auf die Sperre, Reserve und Gnade."""
+    grenze = KERN_JOBS[job][2]
+    if KERN_JOBS[job][4] is None:
+        if lt.tm_min % 15 in (7, 8, 9):   # Fenster der Kette: kein Lauf, der dem Planer die Sperre zwischen zwei Schritten nimmt
+            return None
+        z = min(grenze, KERN_GL_ENDE_S - KERN_GNADE_S - lt.tm_sec)
+        return int(z) if z >= KERN_GL_MIN_S else None
+    if lt.tm_min % 15 != KERN_SLOT or lt.tm_sec > KERN_START_BIS_S:
+        return None
+    z = min(grenze, (15 - KERN_SLOT) * 60 - lt.tm_sec - KERN_WARTE_S - KERN_SLOT_ENDE_S - KERN_GNADE_S)
+    return int(z) if z >= 60 else None
+
+
+def kern_mb():
+    """KERN_GRENZE_V1: Groesse des Kernheims in MB (echte Dateien; Verweise zaehlen nicht). Wirft nie."""
+    n = 0
+    try:
+        for w, _d, files in os.walk(os.path.join(KETTE, KERN_REL)):
+            for f in files:
+                try:
+                    n += os.lstat(os.path.join(w, f)).st_size
+                except OSError:
+                    pass
+    except OSError:
+        pass
+    return round(n / 1048576.0, 1)
+
+
+def netzladen_grund(ad=None):
+    """NETZLADEN_BEDINGT_V1: None, wenn der Standort der App den Baustein netzladen mit true erklaert -- sonst der Grund in einem Satz (Datei fehlt,
+    unlesbar, Baustein fehlt oder nicht true). Wirft nie."""
+    p = os.path.join(ad or os.path.join(DATA, 'anlage'), 'anlage.json')
+    try:
+        with open(p, encoding='utf-8') as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return 'Standort der App fehlt (anlage.json)'
+    except (OSError, ValueError) as x:
+        return 'Standort der App nicht lesbar (%s)' % type(x).__name__
+    b = d.get('bausteine') if isinstance(d, dict) else None
+    if not isinstance(b, dict) or 'netzladen' not in b:
+        return 'der Standort der App nennt den Baustein netzladen nicht'
+    return None if b['netzladen'] is True else 'der Standort der App erklaert den Baustein netzladen nicht mit true'
+
+
+def netzladen_erklaert(ad=None):
+    """NETZLADEN_BEDINGT_V1: erklaert der Standort der App den Baustein netzladen mit true (wie basis.anlage.hat: nur ein echtes true)? Wirft nie."""
+    return netzladen_grund(ad) is None
+
+
+def kern_manifest_pruefen(M, jetzt=None):
+    """KERN_PAKET_V1: das Manifest eines Pakets -> {pfad: (bytes, md5)}; wirft SchattenFehler. Wie werkzeug/kern_paket.py manifest_pruefen."""
+    if not isinstance(M, dict) or M.get('fassung') != PAKET_FASSUNG:
+        raise SchattenFehler('Manifest nicht %s' % PAKET_FASSUNG)
+    D = M.get('dateien')
+    if not isinstance(D, list) or not D or len(D) > PAKET_N_MAX:
+        raise SchattenFehler('Manifest ohne Liste dateien (oder mehr als %d)' % PAKET_N_MAX)
+    es = M.get('erzeugt_s')
+    if isinstance(es, bool) or not isinstance(es, int):
+        raise SchattenFehler('Manifest ohne erzeugt_s')
+    jetzt = time.time() if jetzt is None else jetzt
+    if es - jetzt > 600:
+        raise SchattenFehler('Paket aus der Zukunft (Uhr?)')
+    if jetzt - es > PAKET_ALT_MAX_S:
+        raise SchattenFehler('Paket aelter als %d h -- neu packen' % (PAKET_ALT_MAX_S // 3600))
+    out, summe, teile = {}, 0, []
+    for i, d in enumerate(D, 1):
+        if not isinstance(d, dict) or set(d) != {'pfad', 'bytes', 'md5'}:
+            raise SchattenFehler('Manifest: Eintrag %d kein {pfad, bytes, md5}' % i)
+        p, n, m = d['pfad'], d['bytes'], d['md5']
+        if not isinstance(p, str) or not (PAKET_PFAD_M.match(p) or PAKET_PFAD_S.match(p)):
+            raise SchattenFehler('Manifest: Pfad von Eintrag %d nicht in der erlaubten Form' % i)
+        if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= PAKET_GLIED_MAX:
+            raise SchattenFehler('Manifest: Groesse von Eintrag %d unzulaessig' % i)
+        if not isinstance(m, str) or not re.fullmatch(r'[0-9a-f]{32}', m):
+            raise SchattenFehler('Manifest: md5 von Eintrag %d unzulaessig' % i)
+        if p in out:
+            raise SchattenFehler('Manifest: Pfad doppelt (Eintrag %d)' % i)
+        out[p] = (n, m)
+        summe += n
+        teile.append('%s:%s' % (p, m))
+    if summe > PAKET_SUMME_MAX:
+        raise SchattenFehler('Manifest: zusammen mehr als %d MB' % (PAKET_SUMME_MAX // 1048576))
+    if M.get('kennung') != hashlib.md5('\n'.join(sorted(teile)).encode('utf-8')).hexdigest()[:12]:
+        raise SchattenFehler('Manifest: kennung passt nicht zu den Dateien')
+    return out
+
+
+def kern_paket_lesen(pfad, jetzt=None, je_glied=None):
+    """KERN_PAKET_V1: ein Paket lesen -- Manifest zuerst, dann jedes Glied in Form, Groesse und md5 gegen das Manifest; nichts fehlt, nichts ist
+    mehr. Nie ein Auspacken auf die Platte (kein extract): je_glied(pfad, bytes) je geprueftem Glied. -> Manifest. Wirft SchattenFehler."""
+    import tarfile
+    try:
+        fd = os.open(pfad, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError as x:
+        raise SchattenFehler('Paket nicht lesbar (%s)' % type(x).__name__)
+    with os.fdopen(fd, 'rb') as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_size > PAKET_SUMME_MAX + 8 * 1048576:
+            raise SchattenFehler('Paket keine einfache Datei oder zu gross')
+        try:
+            with tarfile.open(fileobj=f, mode='r:') as tf:
+                erst = tf.next()
+                if erst is None or erst.name != 'MANIFEST.json' or not erst.isreg() or erst.size > PAKET_MANIFEST_MAX:
+                    raise SchattenFehler('erstes Glied ist nicht MANIFEST.json')
+                try:
+                    M = json.loads(tf.extractfile(erst).read(PAKET_MANIFEST_MAX + 1).decode('ascii'))
+                except (ValueError, UnicodeDecodeError):
+                    raise SchattenFehler('MANIFEST.json kein JSON')
+                soll = kern_manifest_pruefen(M, jetzt)
+                gesehen = set()
+                while True:
+                    ti = tf.next()
+                    if ti is None:
+                        break
+                    if not ti.isreg() or ti.name not in soll or ti.name in gesehen:
+                        raise SchattenFehler('Glied nicht im Manifest, doppelt oder keine einfache Datei')
+                    n, m = soll[ti.name]
+                    if ti.size != n:
+                        raise SchattenFehler('Groesse eines Glieds passt nicht zum Manifest')
+                    b = tf.extractfile(ti).read(n + 1)
+                    if len(b) != n or hashlib.md5(b).hexdigest() != m:
+                        raise SchattenFehler('md5 eines Glieds passt nicht zum Manifest')
+                    gesehen.add(ti.name)
+                    if je_glied is not None:
+                        je_glied(ti.name, b)
+                if gesehen != set(soll):
+                    raise SchattenFehler('%d Glieder des Manifests fehlen im Paket' % (len(soll) - len(gesehen)))
+        except tarfile.TarError as x:
+            raise SchattenFehler('Paket kaputt (%s)' % type(x).__name__)
+    return M
+
+
+def kern_vermerk_lesen():
+    """-> (Vermerk|None, Grund|None): None, None = kein Vermerk; ein fremder oder unlesbarer Vermerk ist ein Grund (nie still ein zweites Einlesen)."""
+    try:
+        with open(KERN_VERMERK, encoding='ascii') as f:
+            v = json.loads(f.read(4 * 1048576))
+    except FileNotFoundError:
+        return None, None
+    except (OSError, ValueError, UnicodeDecodeError) as x:
+        return None, 'kern_paket.json unlesbar (%s) -- kein Einlesen; Ruecksetzweg: ruecksetzen.json mit kern_paket' % type(x).__name__
+    if not isinstance(v, dict) or v.get('fassung') != 'KERN_PAKET_VERMERK_V1' or not isinstance(v.get('fertig'), bool):
+        return None, 'kern_paket.json fremd -- kein Einlesen; Ruecksetzweg: ruecksetzen.json mit kern_paket'
+    return v, None
+
+
+def kern_saat_da():
+    """liegt im Kernheim schon Zustand der Lerner (irgendeine Datei in kern/modell oder kern/lernen ausser den Logs)?"""
+    for o in ('modell', 'lernen'):
+        try:
+            dfd = _heim_ordner_fd(KERN_REL + '/' + o)
+        except (OSError, SchattenFehler):
+            continue
+        try:
+            if any(not x.startswith('cron.log') for x in os.listdir(dfd)):
+                return True
+        finally:
+            os.close(dfd)
+    return False
+
+
+def kern_leeren():
+    """das Kernheim samt Vorfuellung entfernen (rmtree folgt keinem Verweis); die Logs gehen mit."""
+    k = os.path.join(KETTE, KERN_REL)
+    if os.path.islink(k) or os.path.isfile(k):
+        os.unlink(k)
+    elif os.path.isdir(k):
+        shutil.rmtree(k)
+
+
+def kern_heim(ids):
+    """KERN_SCHATTEN_V1: das Kernheim anlegen -- Ordner (KERN_ORDNER) und die lesenden Verweise ins Kettenheim (KERN_VERWEISE), alles per dir_fd
+    ohne einem Verweis zu folgen; danach gehoert es dem Nutzer. -> None oder Grund. Wirft nie."""
+    try:
+        for o in KERN_ORDNER:
+            os.close(_heim_ordner_fd(KERN_REL + '/' + o, anlegen=True))
+        dfd = _heim_ordner_fd(KERN_REL)
+        try:
+            for name, ziel in KERN_VERWEISE:
+                try:
+                    st = os.stat(name, dir_fd=dfd, follow_symlinks=False)
+                except FileNotFoundError:
+                    st = None
+                if st is not None and stat.S_ISLNK(st.st_mode) and os.readlink(name, dir_fd=dfd) == ziel:
+                    continue
+                if st is not None:
+                    if stat.S_ISDIR(st.st_mode):
+                        return 'Kernheim: %s ist ein Ordner statt eines Verweises -- kein Lauf' % name
+                    os.unlink(name, dir_fd=dfd)
+                os.symlink(ziel, name, dir_fd=dfd)
+        finally:
+            os.close(dfd)
+        if ids:
+            heim_dem_nutzer(ids)
+        return None
+    except (OSError, SchattenFehler) as x:
+        return 'Kernheim nicht angelegt (%s) -- kein Lauf' % (str(x)[:120] if isinstance(x, SchattenFehler) else type(x).__name__)
+
+
+def ms_tage_app():
+    """die Tage (JJJJMMTT), die der Mitschnitt der App selbst hat (echte Ordner)"""
+    out = set()
+    try:
+        for x in os.listdir(MS_APP):
+            if TAG_RE.match(x) and stat.S_ISDIR(os.lstat(os.path.join(MS_APP, x)).st_mode):
+                out.add(x)
+    except OSError:
+        pass
+    return out
+
+
+def kern_mitschnitt(ids, jetzt=None):
+    """KERN_SCHATTEN_V1: der Mitschnitt, den der Kern liest (kern/motor/lauf/mitschnitt) -- je Tag der App ein Verweis auf ihren Ordner (die App
+    schreibt dort nie), Verweise ohne Ziel weg, vorgefuellte Tage aelter als MS_TAGE weg (wie der Motor). Der Mitschnitt der App selbst wird nie
+    angefasst. -> {eigen, vorgefuellt}. Wirft OSError/SchattenFehler."""
+    eigen = ms_tage_app()
+    alt = time.strftime('%Y%m%d', time.localtime((time.time() if jetzt is None else jetzt) - MS_TAGE * 86400))
+    dfd = _heim_ordner_fd(KERN_MS, anlegen=True)
+    try:
+        da, vor = set(), 0
+        for x in sorted(os.listdir(dfd)):
+            st = os.stat(x, dir_fd=dfd, follow_symlinks=False)
+            if stat.S_ISLNK(st.st_mode):
+                if x in eigen and os.readlink(x, dir_fd=dfd) == os.path.join(MS_APP, x):
+                    da.add(x)
+                else:
+                    os.unlink(x, dir_fd=dfd)
+            elif stat.S_ISDIR(st.st_mode) and TAG_RE.match(x):
+                if x < alt:
+                    tfd = os.open(x, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=dfd)
+                    try:
+                        for y in os.listdir(tfd):
+                            os.unlink(y, dir_fd=tfd)
+                    finally:
+                        os.close(tfd)
+                    os.rmdir(x, dir_fd=dfd)
+                else:
+                    da.add(x)
+                    vor += 1
+        for x in sorted(eigen - da):
+            os.symlink(os.path.join(MS_APP, x), x, dir_fd=dfd)
+            if ids:
+                os.chown(x, ids[0], ids[1], dir_fd=dfd, follow_symlinks=False)
+    finally:
+        os.close(dfd)
+    return {'eigen': len(eigen), 'vorgefuellt': vor}
+
+
+def kern_mitschnitt_lesbar(ids):
+    """darf der Nutzer den Mitschnitt der App lesen (o+x auf dem Weg, o+rx am Ordner)? -> None oder Grund; ohne Nutzer (Proben als root) None."""
+    if not ids:
+        return None
+    try:
+        for p, bits in ((DATA, 0o001), (os.path.join(DATA, 'motor'), 0o001), (os.path.join(DATA, 'motor', 'lauf'), 0o001), (MS_APP, 0o005)):
+            if stat.S_IMODE(os.stat(p).st_mode) & bits != bits:
+                return 'Mitschnitt der App fuer den Nutzer nicht lesbar (Rechte von %s) -- kein Lauf' % os.path.relpath(p, DATA)
+    except OSError as x:
+        return 'Mitschnitt der App nicht da (%s) -- kein Lauf' % type(x).__name__
+    return None
+
+
+def kern_einlesen(ids, jetzt=None):
+    """KERN_SCHATTEN_V1: das Kern-Paket (KONFIG/kern_paket.tar) EINMAL einlesen -- die Saat der Lerner ins leere Kernheim, den Mitschnitt des
+    Rechners als Vorfuellung in den Mitschnitt des Kerns (nur abgeschlossene Tage der letzten MS_TAGE Tage, fuer die die App keinen eigenen Ordner
+    hat). Vermerk KERN_VERMERK (vor dem Schreiben mit fertig false; ein abgebrochenes Einlesen wird beim naechsten Start verworfen und
+    wiederholt). Ruecksetzweg: ruecksetzen.json mit kern_paket. -> {fertig, grund, kennung, ...}. Wirft nie."""
+    v, g = kern_vermerk_lesen()
+    if g:
+        return {'fertig': False, 'grund': g}
+    if v is not None and v['fertig']:
+        return {'fertig': True, 'grund': None, 'kennung': v.get('kennung'), 'erzeugt_um': v.get('erzeugt_um'), 'eingelesen_um': v.get('eingelesen_um'),
+                'n_mitschnitt': len(v.get('mitschnitt') or {}), 'n_saat': len(v.get('saat') or {}), 'uebersprungen': v.get('uebersprungen')}
+    p = os.path.join(KONFIG, KERN_PAKET)
+    if not os.path.lexists(p):
+        return {'fertig': False, 'grund': ('Einlesen abgebrochen und ' if v is not None else '') + 'kein Kern-Paket (%s im Konfigurationsordner der App) -- '
+                'modell und lernen laufen nicht' % KERN_PAKET}
+    try:
+        jetzt = time.time() if jetzt is None else jetzt
+        M = kern_paket_lesen(p, jetzt)   # erster Durchgang: nur pruefen -- von einem kaputten Paket kommt nichts auf die Platte
+        summe = sum(int(d_.get('bytes') or 0) for d_ in (M.get('dateien') or []) if isinstance(d_, dict)) / 1048576.0
+        if kern_mb() + summe > KERN_MAX_MB:   # KERN_GRENZE_V1
+            raise SchattenFehler('Kern-Paket zu gross: %.0f MB zum Kernheim von %.0f MB, Grenze %d MB (kern_paket.py --bauen --tage N)' % (summe, kern_mb(), KERN_MAX_MB))
+        if v is not None:
+            kern_leeren()                # Rest eines abgebrochenen Einlesens
+        elif kern_saat_da():
+            raise SchattenFehler('Kernheim nicht leer, aber kein Vermerk -- erst zuruecksetzen (ruecksetzen.json mit kern_paket)')
+        g = kern_heim(None)
+        if g:
+            raise SchattenFehler(g)
+        heute = time.strftime('%Y%m%d', time.localtime(jetzt))
+        alt = time.strftime('%Y%m%d', time.localtime(jetzt - MS_TAGE * 86400))
+        eigen = ms_tage_app()
+        ms, saat, ueb = {}, {}, {'eigener_tag': 0, 'nicht_abgeschlossen': 0, 'zu_alt': 0}
+        kopf = {'fassung': 'KERN_PAKET_VERMERK_V1', 'kennung': M.get('kennung'), 'erzeugt_um': str(M.get('erzeugt_um'))[:40], 'eingelesen_um': jetzt_iso()}
+        _atomar_json(KERN_VERMERK, dict(kopf, fertig=False))
+
+        def glied(name, b):
+            m = PAKET_PFAD_M.match(name)
+            if m:
+                tag = m.group(1)
+                w = 'nicht_abgeschlossen' if tag >= heute else 'zu_alt' if tag < alt else 'eigener_tag' if tag in eigen else None
+                if w:
+                    ueb[w] += 1
+                    return
+                rel = '%s/%s/%s.jsonl.gz' % (KERN_MS, tag, m.group(2))
+                ms[rel] = hashlib.md5(b).hexdigest()
+            else:
+                s = PAKET_PFAD_S.match(name)
+                rel = '%s/%s/%s' % (KERN_REL, s.group(1), s.group(2))
+                saat[rel] = hashlib.md5(b).hexdigest()
+            _schreiben(rel, b, True)
+        kern_paket_lesen(p, jetzt, glied)
+        if ids:
+            heim_dem_nutzer(ids)
+        _atomar_json(KERN_VERMERK, dict(kopf, fertig=True, mitschnitt=ms, saat=saat, uebersprungen=ueb))
+        return {'fertig': True, 'grund': None, 'kennung': kopf['kennung'], 'erzeugt_um': kopf['erzeugt_um'], 'eingelesen_um': kopf['eingelesen_um'],
+                'n_mitschnitt': len(ms), 'n_saat': len(saat), 'uebersprungen': ueb, 'neu': True}
+    except Exception as x:   # noqa: BLE001 -- nie in den Dienst hinein
+        return {'fertig': False, 'grund': 'Kern-Paket nicht eingelesen: %s -- modell und lernen laufen nicht' % (
+            str(x)[:160] if isinstance(x, SchattenFehler) else type(x).__name__)}
+
+
+def kern_aussen():
+    """{rel: (Groesse, mtime_ns)} aller Dateien des Kettenheims AUSSERHALB des Kernheims (ohne tmp/ und Logs) -- der Kern darf dort nichts aendern"""
+    out = {}
+    for w, ds, fs, dfd in os.fwalk(KETTE):
+        if w == KETTE:
+            ds[:] = [d for d in ds if d not in (KERN_REL, 'tmp')]
+        for f in fs:
+            if f.endswith(('.log', '.fehler', '.timeout')):
+                continue
+            try:
+                s_ = os.stat(f, dir_fd=dfd, follow_symlinks=False)
+                out[os.path.relpath(os.path.join(w, f), KETTE)] = (s_.st_size, s_.st_mtime_ns)
+            except OSError:
+                pass
+    return out
+
+
+def ruecksetzen_lesen():
+    """RUECKSETZEN_V1: KONFIG/ruecksetzen.json -> (Auftrag|None, Grund|None). Form: {"fassung": "RUECKSETZEN_V1", "kennung": "<1..40 Zeichen
+    A-Za-z0-9_->", "was": ["kern_paket" und/oder "gruppe_uebernahme"]} -- genau diese Schluessel."""
+    try:
+        fd = os.open(os.path.join(KONFIG, RUECKSETZEN), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | getattr(os, 'O_NONBLOCK', 0))
+    except FileNotFoundError:
+        return None, None
+    except OSError as x:
+        return None, 'ruecksetzen.json nicht lesbar (%s)' % type(x).__name__
+    with os.fdopen(fd, 'rb') as f:
+        if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+            return None, 'ruecksetzen.json ist keine einfache Datei'
+        b = f.read(4097)
+    try:
+        d = json.loads(b.decode('ascii'))
+    except (ValueError, UnicodeDecodeError):
+        return None, 'ruecksetzen.json kein JSON (ASCII, hoechstens 4096 B)'
+    w = d.get('was') if isinstance(d, dict) else None
+    if not isinstance(d, dict) or set(d) != {'fassung', 'kennung', 'was'} or d['fassung'] != 'RUECKSETZEN_V1' or not isinstance(d['kennung'], str) \
+            or not RUECKSETZEN_KENNUNG.match(d['kennung']) or not isinstance(w, list) or not w or len(set(map(str, w))) != len(w) \
+            or not all(x in RUECKSETZEN_WAS for x in w):
+        return None, 'ruecksetzen.json ungueltig (erwartet {"fassung": "RUECKSETZEN_V1", "kennung": "...", "was": [%s]})' % ', '.join(
+            '"%s"' % x for x in RUECKSETZEN_WAS)
+    return d, None
+
+
+def ruecksetzen_erledigt():
+    """-> {kennung: {um, ergebnis}} der erledigten Auftraege; None, wenn die Datei da, aber unlesbar oder fremd ist (dann kein Ruecksetzen)."""
+    try:
+        with open(RUECKSETZEN_ERLEDIGT, encoding='ascii') as f:
+            d = json.loads(f.read(1048576))
+        e = d.get('erledigt') if isinstance(d, dict) and d.get('fassung') == 'RUECKSETZEN_ERLEDIGT_V1' else None
+        return {k: v for k, v in e.items() if isinstance(v, dict)} if isinstance(e, dict) else None
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, UnicodeDecodeError):
+        return None
 
 
 def nutzer_bestimmen():
@@ -1365,17 +1839,25 @@ def stuetze_abgleichen(host, port):
 
 
 def heim_pruefen():
-    """vor jedem Lauf: kein Marker, kein Stellweg-Test im Kettenheim (T4 zaehlt sie unter /data), Groesse unter HEIM_MAX_MB. -> MB"""
-    n = 0
+    """vor jedem Lauf: kein Marker, kein Stellweg-Test im Kettenheim (T4 zaehlt sie unter /data), Groesse unter HEIM_MAX_MB -- OHNE das Kernheim
+    (KERN_GRENZE_V1: dessen Groesse steht danach in KERN_MB, seine eigene Grenze KERN_MAX_MB haelt nur den Kern an). -> MB"""
+    n, nk = 0, 0
+    kw = os.path.join(KETTE, KERN_REL)
     for w, dirs, files in os.walk(KETTE):
+        im_kern = w == kw or w.startswith(kw + os.sep)   # KERN_GRENZE_V1: Marker gelten auch dort, die Groesse zaehlt getrennt
         for x in files + dirs:
             if x in ('SCHARF_OK', 'Z4_OK', 'stellweg_test') and not (STELLEN and x in files and abgeleitet_rel(os.path.join(w, x), KETTE)):   # STELLEN_V1
                 raise SchattenFehler('Marker oder Stellweg-Test im Kettenheim (%s)' % x)
         for f in files:
             try:
-                n += os.lstat(os.path.join(w, f)).st_size
+                g_ = os.lstat(os.path.join(w, f)).st_size
             except OSError:
-                pass
+                continue
+            if im_kern:
+                nk += g_
+            else:
+                n += g_
+    KERN_MB[0] = round(nk / 1048576.0, 1)
     mb = round(n / 1048576.0, 1)
     if mb > HEIM_MAX_MB:
         raise SchattenFehler('Kettenheim %.0f MB > %d MB' % (mb, HEIM_MAX_MB))
@@ -1507,7 +1989,13 @@ class Schatten:
         self.st_tor = None                                             # STELLEN_V1: Prozess des Schreibtors
         self.st_tor_start, self.st_tor_pause = 0.0, TOR_NEUSTART_S
         self.mqtt_cache = (0.0, None, None)                            # STELLEN_V1: (Zeit, env, Grund)
-        self.gr = {'lage': None, 'laeufe': {}, 'ausgelassen': 0, 'uebernahme': None}   # GRUPPE_GEN24_V1
+        self.gr = {'lage': None, 'laeufe': {}, 'ausgelassen': 0, 'uebernahme': None, 'laeuft': None}   # GRUPPE_GEN24_V1; laeuft: LAEUFT_V1 (V10)
+        self.kern = {'heim': None, 'paket': None, 'laeufe': {}, 'ausgelassen': 0, 'tag': {}, 'gesperrt': None, 'laeuft': None,   # KERN_SCHATTEN_V1
+                     'mitschnitt': None, 'kopien': None}
+        self.kern_sofort = os.environ.get('ES_KERN_SOFORT') == '1'    # nur Proben: modell und lernen gleich nach dem ersten Abgleich
+        self.kern_bild = (None, 0.0)
+        self.rs = None                                                 # RUECKSETZEN_V1: Ergebnis des Auftrags beim Start
+        self.gen24_probe, self.probe_halt = None, None                 # ANMELDEPROBE_V1
         self.gen24 = {'an': False, 'grund': 'Schreibtor noch nicht gestartet'}   # GRUPPE_GEN24_V1: Gen24-Ziel des Schreibtors beim letzten Start
         self.flock_ok = None                                           # GRUPPE_GEN24_V1: flock -w im Abbild (einmal gemessen)
         self.stellt = False                                            # ZP S2: ein stellender Lauf haelt gerade die scharf-Datei
@@ -1530,6 +2018,10 @@ class Schatten:
                '--datei', 'kette_status=' + KETTE_STATUS]
         if STELLEN:   # STELLEN_V1: Auskunft je Stellweg (APP_STELLWEGE_V1) fuer den Waechter des Rechners
             cmd += ['--datei', 'stellwege=' + STELLWEGE_DATEI]
+        if KERN:   # KERN_SCHATTEN_V1: Status und Ergebnisse des Kerns (Kopien ausserhalb des Kettenheims)
+            cmd += ['--datei', 'kern_status=' + KERN_STATUS]
+            for n_, _r in KERN_KOPIEN:
+                cmd += ['--datei', '%s=%s' % (n_, os.path.join(DATA, n_ + '.json'))]
         if EVCC_APP:   # EVCC_APP_V2: nur mit gueltiger evcc.json oeffnet das Tor den lesenden evcc-Weg (127.0.0.1:EVCC_PORT)
             u_, g_ = evcc_lage()
             try:   # EVCC_DATEI_V1: die URL geht als Datei 0600 ans Tor, nie auf die Kommandozeile
@@ -1801,6 +2293,8 @@ class Schatten:
         try:
             if self.gesperrt:   # KETTE_NUTZER_V1: fail closed
                 raise SchattenFehler(self.gesperrt)
+            if KERN:   # KERN_SCHATTEN_V1: nie ein Lauf der Kette mit einer Ablage des Kerns (Rest eines Absturzes)
+                self.kern_ablage_pflicht()
             if not self.status_schreiben():   # S3: ohne schreibbaren Status nie ein Lauf (der alte Status sagte sonst rc 0)
                 raise SchattenFehler('Status nicht schreibbar (Platte voll?) -- kein Lauf')
             try:
@@ -2017,6 +2511,9 @@ class Schatten:
                     data_verschliessen()
                 else:
                     log('SCHATTEN Nutzer: %s' % self.nutzer['probe'])
+            self.ruecksetzen()   # RUECKSETZEN_V1: vor allem anderen (kein Skript laeuft, kein Tor)
+            if KERN:
+                self.kern_start()
             self.tor_starten()
             for _i in range(50):
                 if self.tor_zustand() is not None or self.stopp.is_set():
@@ -2044,12 +2541,24 @@ class Schatten:
                     naechster = time.time() + takt_s
                 elif not takt_s:
                     self.viertel_takt(letzte)
-                self.tor_wache()
+                self.tor_wache_frei()   # TOR_EIN_FADEN_V1
                 self.stopp.wait(2 if takt_s else 5)
             if self.gesperrt:
                 self.status_schreiben()
         except Exception as x:   # noqa: BLE001
             log('SCHATTEN Faden beendet: %s' % type(x).__name__)
+
+    def tor_wache_frei(self):
+        """TOR_EIN_FADEN_V1 (V10): die Wache des Lesetors nur, wenn gerade kein Skript laeuft (Sperre frei) -- seit KERN_SCHATTEN_V1 startet auch
+        der Faden des Stellers das Lesetor neu (kern_ablage_raeumen, unter der Sperre); ohne diese Regel starteten zwei Faeden zugleich ein Tor
+        (das zweite scheitert am Port, das erste bliebe verwaist). -> True, wenn die Wache lief."""
+        if not self.kette_sperre.acquire(blocking=False):
+            return False
+        try:
+            self.tor_wache()
+        finally:
+            self.kette_sperre.release()
+        return True
 
     def signalisieren(self):
         """aus dem Signal-Handler (blockiert nicht): laufendes Skript (Prozessgruppe) und Tor bekommen SIGTERM."""
@@ -2099,6 +2608,9 @@ class Schatten:
                             self.stellen_lauf(art)
                     if GRUPPE:   # GRUPPE_GEN24_V1: die Takte der Gruppe in dieser Minute, nach d2
                         self.gruppe_minute(lt)
+                        self.gen24_anmeldeprobe(lt)   # ANMELDEPROBE_V1
+                    if KERN and not self.stopp.is_set():   # KERN_SCHATTEN_V1: nach den Stellern
+                        self.kern_minute(lt)
                 self.stopp.wait(0.5)
         except Exception as x:   # noqa: BLE001
             log('STELLEN Faden beendet: %s' % type(x).__name__)
@@ -2332,7 +2844,7 @@ class Schatten:
         bleibt = []
         for s_ in GRUPPE_KENNT:
             for rel in GRUPPE_ABGELEITET[s_]:
-                if s_ in scharf:
+                if s_ in scharf and not (rel == NETZLADEN_REL and not netzladen_erklaert()):   # NETZLADEN_BEDINGT_V1: sonst weg wie nicht scharf
                     if not anlegen:
                         continue
                     os.close(_heim_datei_fd(rel, os.O_WRONLY | os.O_CREAT, anlegen=True))
@@ -2494,9 +3006,12 @@ class Schatten:
             vor = ['flock', '-w', '120', os.path.join(KETTE, 'gen24.lock')] if mit_flock else []
             try:
                 self.stellt = True   # ZP S2
+                self.gr['laeuft'] = {'lauf': job, 'skript': skript, 'seit': jetzt_iso(), 'zeitlimit_s': zeit, 'stellwege': list(noetig)}   # LAEUFT_V1
+                self.stellen_auskunft()
                 rc, dauer = self.skript(skript, zeit, logrel, 'a', (), argumente, env=env, vor=vor)
             finally:
                 self.stellt = False
+                self.gr['laeuft'] = None
                 scharf_datei_weg()   # das Schreibtor ist nur offen, solange das Skript laeuft
             rec.update(rc=rc if isinstance(rc, int) else None, dauer_s=dauer,
                        fehler=None if rc == 0 else ('gestoppt' if rc == 'gestoppt' else 'Zeitlimit %d s' % zeit if not isinstance(rc, int) else 'rc %s' % rc))
@@ -2536,7 +3051,346 @@ class Schatten:
             u_ = None
         d['gruppe'] = {'fassung': 'GRUPPE_GEN24_V1', 'stellwege': list(GRUPPE_KENNT), 'gen24': dict(self.gen24), 'rechner': {'takte': R.get('takte'),
                        'grund': R.get('grund'), 'um': R.get('um')} if R else None, 'uebernahme': u_, 'uebernahme_grund': self.gr.get('uebernahme'),
-                       'laeufe': self.gr['laeufe'], 'ausgelassen': self.gr['ausgelassen'], 'flock': self.flock_ok, 'lage_um': G.get('um')}
+                       'laeufe': self.gr['laeufe'], 'ausgelassen': self.gr['ausgelassen'], 'flock': self.flock_ok, 'lage_um': G.get('um'),
+                       'laeuft': self.gr.get('laeuft'),   # LAEUFT_V1: der Lauf der Gruppe, der gerade laeuft (sonst null)
+                       'anmeldeprobe': self.gen24_probe,   # ANMELDEPROBE_V1
+                       'netzladen': {'abgeleitet': netzladen_grund() is None, 'grund': netzladen_grund(), 'regel': 'Baustein netzladen im Standort der App ist true'},   # NETZLADEN_BEDINGT_V1
+                       'ruecksetzen': self.rs}   # RUECKSETZEN_V1
+
+    # ---- KERN_SCHATTEN_V1 (APP_START_V10): modell, lernen, grundlast im Schatten -- eigenes Heim, kein MQTT, kein Schreibtor, HA nur ueber das Lesetor
+    def kern_start(self):
+        """beim Start des Schattens, vor dem Lesetor (kein Skript laeuft): Kernheim anlegen, das Kern-Paket einmal einlesen. Wirft nie."""
+        try:
+            self.kern['heim'] = kern_heim(self.ids)
+            if self.kern['heim']:
+                self.melde('kern_heim', 'KERN %s' % self.kern['heim'], immer=True)
+            else:
+                P = kern_einlesen(self.ids)
+                self.kern['paket'] = P
+                self.melde('kern_paket', 'KERN Paket %s' % ('%s: kennung %s, %d Mitschnitt-Dateien vorgefuellt, %d Saat-Dateien' % (
+                    'eingelesen' if P.get('neu') else 'schon eingelesen', P.get('kennung'), P.get('n_mitschnitt') or 0, P.get('n_saat') or 0)
+                    if P['fertig'] else P['grund']), immer=True)
+        except Exception as x:   # noqa: BLE001
+            self.kern['heim'] = 'Kern-Start gescheitert (%s) -- kein Lauf' % type(x).__name__
+            log('KERN %s' % self.kern['heim'])
+        self.kern_auskunft()
+
+    def kern_umgebung(self):
+        """Umgebung der Kern-Skripte: wie die der Kette (Lesetor, ES_SCHATTEN=1, kein MQTT_*, kein SCHREIB_URL), aber HOME und TMPDIR im Kernheim --
+        was der Kern unter ~ schreibt, liegt nie dort, wo der Planer liest."""
+        env = skript_umgebung(self.tz, self.ids)
+        k = os.path.join(KETTE, KERN_REL)
+        env.update(HOME=k, TMPDIR=os.path.join(k, 'tmp'))
+        return env
+
+    def kern_lage(self, job):
+        """-> None (der Lauf darf starten) oder der Grund, warum nicht. Frisch je Lauf."""
+        if self.gesperrt:
+            return self.gesperrt
+        if self.kern.get('gesperrt'):
+            return self.kern['gesperrt']
+        if self.kern.get('heim'):
+            self.kern['heim'] = kern_heim(self.ids)
+            if self.kern['heim']:
+                return self.kern['heim']
+        if KERN_MB[0] > KERN_MAX_MB:   # KERN_GRENZE_V1: nur der Kern ruht, die Kette laeuft weiter
+            return 'Kernheim %.0f MB > %d MB -- der Kern laeuft nicht (ruecksetzen.json mit kern_paket raeumt es)' % (KERN_MB[0], KERN_MAX_MB)
+        if self.stuetze.get('stand') is None or self.stuetze.get('fehler'):
+            return 'Stuetze: %s -- der Kern laeuft erst nach einem Abgleich ohne Fehler' % (self.stuetze.get('fehler') or 'noch kein Abgleich')
+        fehlt = []
+        for rel in KERN_CODE:
+            try:
+                os.close(_heim_datei_fd(rel))
+            except (OSError, SchattenFehler):
+                fehlt.append(rel)
+        if fehlt:
+            return 'die Stuetze liefert %s nicht (stuetze_bilden V6 auf dem Rechner) -- der Kern laeuft nicht' % ', '.join(fehlt)
+        if self.tor_zustand() is None:
+            return 'Lesetor antwortet nicht -- kein Lauf'
+        if job != 'grundlast':
+            P = self.kern.get('paket') or {}
+            if not P.get('fertig'):
+                return P.get('grund') or 'Kern-Paket nicht eingelesen -- modell und lernen laufen nicht'
+            g = kern_mitschnitt_lesbar(self.ids)
+            if g:
+                return g
+        return None
+
+    def kern_ablage_raeumen(self):
+        """Der Kern legt am Lesetor ab (modell.py POSTet seinen Sensor). Eine Ablage waere ein Overlay fuer eine Entity, die der Rechner schreibt
+        (Sperre K) -- und waermefelder laese sie. Darum nach JEDEM Tageslauf unter der Sperre: jede Ablage-Datei, die seit dem Merker neu oder
+        anders ist, weg; Lesetor neu; die Auskunft darf keine davon mehr im Overlay zeigen. Der Merker (KERN_MERKER) bleibt bis dahin liegen --
+        nach einem Absturz raeumt der naechste Lauf (auch jeder Lauf der Kette, vor seinem Start). -> Zahl der entfernten; wirft SchattenFehler."""
+        try:
+            with open(KERN_MERKER, encoding='ascii') as f:
+                v = json.loads(f.read(4 * 1048576))
+            vorher = {k: tuple(w) for k, w in v['ablage'].items()}
+        except FileNotFoundError:
+            return 0
+        except Exception:   # noqa: BLE001 -- ein kaputter Merker: alles in der Ablage gilt als neu? Nein: dann liefe die Kette ohne ihre Zulieferer-Ablagen.
+            raise SchattenFehler('Merker der Kern-Ablage unlesbar -- kein Lauf, bis %s entfernt oder lesbar ist' % os.path.basename(KERN_MERKER))
+        neu = sorted(x for x, w in ablage_stand().items() if vorher.get(x) != w)
+        eids = {x[:-5] for x in neu}
+        for x in neu:
+            try:
+                os.remove(os.path.join(LT_ABLAGE, x))
+            except OSError as e_:
+                raise SchattenFehler('Ablage des Kerns nicht entfernt (%s) -- kein Lauf mit ihr' % type(e_).__name__)
+        if neu:
+            z = self.tor_neu()
+            if z is None:
+                raise SchattenFehler(self.tor_startfehler or 'Lesetor nach dem Entfernen der Kern-Ablage nicht wieder da -- kein Lauf ohne Tor')
+            if self.ov_eids(z) & eids:
+                raise SchattenFehler('Lesetor zeigt nach dem Neustart noch eine Ablage des Kerns im Overlay -- kein Lauf')
+        os.remove(KERN_MERKER)
+        return len(neu)
+
+    def kern_ablage_pflicht(self):
+        """vor jedem Lauf der Kette: liegt noch ein Merker (Absturz mitten in einem Tageslauf des Kerns), erst raeumen; wirft SchattenFehler."""
+        if os.path.lexists(KERN_MERKER):
+            n = self.kern_ablage_raeumen()
+            log('KERN Rest eines abgebrochenen Laufs: %d Ablage(n) des Kerns entfernt' % n)
+
+    def kern_kopien(self):
+        """die Ergebnisse des Kerns als Kopie nach /data/<Name>.json (Auskunft des Lesetors) -- gelesen ohne einem Verweis zu folgen, nur JSON-Objekte
+        bis KERN_KOPIE_MAX. -> {Name: {bytes, md5} | None}"""
+        out = {}
+        for name, rel in KERN_KOPIEN:
+            ziel = os.path.join(DATA, name + '.json')
+            try:
+                fd = _heim_datei_fd(rel)
+                with os.fdopen(fd, 'rb') as f:
+                    b = f.read(KERN_KOPIE_MAX + 1)
+                if len(b) > KERN_KOPIE_MAX or not isinstance(json.loads(b.decode('utf-8')), dict):
+                    raise ValueError('kein JSON-Objekt')
+                m_ = hashlib.md5(b).hexdigest()
+                if (self.kern.get('kopien') or {}).get(name) != {'bytes': len(b), 'md5': m_} or not os.path.isfile(ziel):   # nur bei neuem Inhalt schreiben
+                    with open(ziel + '.neu', 'wb') as f:
+                        f.write(b)
+                    os.replace(ziel + '.neu', ziel)
+                out[name] = {'bytes': len(b), 'md5': m_}
+            except Exception:   # noqa: BLE001 -- fehlt die Quelle (noch kein Lauf) oder ist sie kaputt: keine alte Kopie als Wahrheit
+                try:
+                    os.remove(ziel)
+                except OSError:
+                    pass
+                out[name] = None
+        return out
+
+    def kern_auskunft(self):
+        """/data/kern_status.json (KERN_STATUS_V1) atomar. Wirft nie."""
+        try:
+            K = self.kern
+            _atomar_json(KERN_STATUS, {'fassung': 'KERN_STATUS_V1', 'stand': jetzt_iso(), 'app': VERSION, 'an': bool(KERN), 'heim': K.get('heim'),
+                                       'gesperrt': K.get('gesperrt'), 'paket': K.get('paket'), 'mitschnitt': K.get('mitschnitt'),
+                                       'laeufe': K['laeufe'], 'laeuft': K.get('laeuft'), 'ausgelassen': K['ausgelassen'], 'kopien': K.get('kopien'),
+                                       'takte': {j: ('%02d:%02d' % KERN_JOBS[j][4] if KERN_JOBS[j][4] else 'jede Minute') for j in sorted(KERN_JOBS)},
+                                       'ruecksetzen': self.rs})
+        except Exception as x:   # noqa: BLE001
+            self.melde('kern_auskunft', 'KERN Auskunft nicht geschrieben (%s)' % type(x).__name__)
+
+    def kern_lauf(self, job, warum='Takt', zeit=None):
+        """ein Lauf des Kerns unter der einen Sperre (nie neben einem Skript der Kette oder einem Steller). -> True, wenn das Skript gestartet ist.
+        zeit (ZEITBUDGET_V1): das Zeitlimit dieses Laufs aus kern_budget -- nie mehr als das Zeitlimit des Jobs; None nur aus Proben."""
+        skript, argumente, zeit_job, logrel, um = KERN_JOBS[job]
+        zeit = zeit_job if zeit is None else max(1, min(zeit_job, int(zeit)))
+        rec = {'letzt': jetzt_iso(), 'warum': warum, 'rc': None, 'dauer_s': 0.0, 'fehler': None}
+        if not (self.kette_sperre.acquire(timeout=KERN_WARTE_S) if um else self.kette_sperre.acquire(blocking=False)):
+            self.kern['ausgelassen'] += 1
+            if um:   # grundlast: eine ausgelassene Minute ist nur gezaehlt (der letzte Lauf bleibt stehen)
+                self.kern['laeufe'][job] = dict(rec, fehler='ausgelassen: ein anderes Skript haelt die Sperre -- naechste Minute')
+                self.kern_auskunft()
+            return False
+        gestartet = False
+        try:
+            g = self.kern_lage(job)
+            if g:
+                rec['fehler'] = g[:300]
+                self.melde('kern_' + job, 'KERN %s laeuft nicht: %s' % (job, g))
+                return False
+            aussen = None
+            if um:   # Tageslauf: Mitschnitt-Verweise, Merker der Ablage, Stand ausserhalb des Kernheims
+                self.kern_ablage_raeumen()
+                self.kern['mitschnitt'] = kern_mitschnitt(self.ids)
+                _atomar_json(KERN_MERKER, {'fassung': 'KERN_ABLAGE_V1', 'um': jetzt_iso(), 'lauf': job, 'ablage': ablage_stand()})
+                aussen = kern_aussen()
+            vor_abl = None if um else ablage_stand()
+            self.kern['laeuft'] = {'lauf': job, 'seit': rec['letzt'], 'zeitlimit_s': zeit}
+            if um:
+                self.kern_auskunft()
+            gestartet = True
+            try:
+                rc, dauer = self.skript(skript, zeit, logrel, 'a', (), argumente, env=self.kern_umgebung())
+            finally:
+                self.kern['laeuft'] = None
+            rec.update(rc=rc if isinstance(rc, int) else None, dauer_s=dauer,
+                       fehler=None if rc == 0 else ('gestoppt' if rc == 'gestoppt' else 'Zeitlimit %d s' % zeit if not isinstance(rc, int) else 'rc %s' % rc))
+            if um:
+                rec['ablage_entfernt'] = self.kern_ablage_raeumen()
+                nachher = kern_aussen()
+                anders = sorted(k for k in set(aussen) | set(nachher) if aussen.get(k) != nachher.get(k))
+                if anders:
+                    self.kern['gesperrt'] = ('Lauf %s aenderte %d Datei(en) ausserhalb des Kernheims (%s) -- der Kern laeuft nicht mehr, bis die App '
+                                             'neu startet' % (job, len(anders), ', '.join(anders[:3])))[:300]
+                    rec['fehler'] = self.kern['gesperrt']
+                    log('KERN %s' % self.kern['gesperrt'])
+            elif ablage_stand() != vor_abl:   # grundlast legt im Schatten nie ab (SCHATTEN_DATEI_V1) -- tut es das doch: Kern aus, Ablage weg
+                _atomar_json(KERN_MERKER, {'fassung': 'KERN_ABLAGE_V1', 'um': jetzt_iso(), 'lauf': job, 'ablage': vor_abl})
+                rec['ablage_entfernt'] = self.kern_ablage_raeumen()
+                self.kern['gesperrt'] = 'grundlast legte am Lesetor ab (grundlast.py aelter als V6?) -- der Kern laeuft nicht mehr, bis die App neu startet'
+                rec['fehler'] = self.kern['gesperrt']
+                log('KERN %s' % self.kern['gesperrt'])
+            self.kern['kopien'] = self.kern_kopien()
+            self.melde('kern_' + job, 'KERN %s: %s' % (job, 'rc 0' if rc == 0 else rec['fehler']))
+        except Exception as x:   # noqa: BLE001 -- nie in den Dienst hinein
+            rec['fehler'] = (str(x)[:200] if isinstance(x, SchattenFehler) else '%s: %s' % (type(x).__name__, str(x)[:120]))
+            self.melde('kern_' + job, 'KERN %s: %s' % (job, rec['fehler']))
+        finally:
+            self.kern['laeufe'][job] = rec
+            self.kette_sperre.release()
+            bild = (rec['rc'], rec['fehler'])
+            if um or bild != self.kern_bild[0] or time.time() - self.kern_bild[1] >= 300:   # grundlast: Status bei Aenderung, sonst alle 5 min
+                if not um:
+                    self.kern_bild = (bild, time.time())
+                self.kern_auskunft()
+        return gestartet
+
+    def kern_minute(self, lt, nun=None):
+        """KERN_SCHATTEN_V1: im Faden des Stellers, nach d2 und der Gruppe -- grundlast jede Minute; modell und lernen einmal je Tag ab ihrer
+        Minute (nachgeholt im naechsten Slot bis KERN_FENSTER_MIN danach). ZEITBUDGET_V1: lt ist die Minute des Stellers, nun die ECHTE Uhr jetzt
+        (d2 und die Gruppe liefen davor; None = time.localtime()) -- jeder Lauf bekommt sein Zeitlimit aus kern_budget(nun) oder faellt aus;
+        ist die Minute des Stellers schon vorbei, laeuft nichts. Nach einem gestarteten Tageslauf in dieser Minute keine grundlast."""
+        nun = time.localtime() if nun is None else nun
+        if (nun.tm_hour, nun.tm_min) != (lt.tm_hour, lt.tm_min):
+            self.kern['ausgelassen'] += 1
+            return
+        tag, jetzt = time.strftime('%Y%m%d', lt), lt.tm_hour * 60 + lt.tm_min
+        tageslauf = False
+        for job in ('modell', 'lernen'):
+            ab = KERN_JOBS[job][4][0] * 60 + KERN_JOBS[job][4][1]
+            if (self.kern_sofort or ab <= jetzt < ab + KERN_FENSTER_MIN) and self.kern['tag'].get(job) != tag and not self.stopp.is_set() and not tageslauf:
+                z = KERN_JOBS[job][2] if self.kern_sofort else kern_budget(job, nun)   # ES_KERN_SOFORT (nur Proben): ohne Slot
+                if z is None:
+                    continue
+                tageslauf = True   # ob gestartet oder nicht: in dieser Minute kein zweiter Tageslauf und keine grundlast mehr (die Zeit ist verplant)
+                if self.kern_lauf(job, 'Takt %02d:%02d' % (lt.tm_hour, lt.tm_min), zeit=z):
+                    self.kern['tag'][job] = tag
+        if self.kern_sofort and all(self.kern['tag'].get(j_) == tag for j_ in ('modell', 'lernen')):
+            self.kern_sofort = False   # ES_KERN_SOFORT (nur Proben): bis beide einmal gestartet sind
+        if tageslauf or self.stopp.is_set():
+            return
+        z = kern_budget('grundlast', nun)
+        if z is None:
+            self.kern['ausgelassen'] += 1   # die Minute ist zu weit fortgeschritten (d2 oder die Gruppe liefen lange): grundlast faellt aus, nie der Steller
+            return
+        self.kern_lauf('grundlast', 'Takt %02d:%02d' % (lt.tm_hour, lt.tm_min), zeit=z)
+
+    # ---- RUECKSETZEN_V1 (Lehre P4: kein Einmal-Vermerk ohne Ruecksetzweg)
+    def ruecksetzen(self):
+        """beim Start des Schattens, vor allem anderen: ein Auftrag KONFIG/ruecksetzen.json wird je kennung EINMAL ausgefuehrt (erledigte Kennungen
+        in /data/ruecksetzen_erledigt.json; der Konfigurationsordner ist nur lesbar). Ergebnis in self.rs (Auskunft kern_status und stellwege)."""
+        try:
+            a, g = ruecksetzen_lesen()
+            if g:
+                self.rs = {'stand': 'ungueltig', 'grund': g}
+                log('RUECKSETZEN %s' % g)
+                return
+            if a is None:
+                return
+            E = ruecksetzen_erledigt()
+            if E is None:
+                self.rs = {'stand': 'verweigert', 'kennung': a['kennung'], 'grund': 'ruecksetzen_erledigt.json unlesbar -- nichts zurueckgesetzt'}
+                log('RUECKSETZEN %s' % self.rs['grund'])
+                return
+            if a['kennung'] in E:
+                halb = any(str(v_).startswith('begonnen') for v_ in (E[a['kennung']].get('ergebnis') or {}).values())
+                self.rs = dict(E[a['kennung']], stand='abgebrochen' if halb else 'schon erledigt', kennung=a['kennung'])   # abgebrochen: neue kennung
+                return
+            # VERMERK_ZUERST_V1 (Nacharbeit Zweitpruefer): erst der Vermerk 'begonnen' -- laesst er sich nicht schreiben (/data voll), geschieht NICHTS
+            # (die Ausnahme unten); so wirkt ein liegengebliebener Auftrag nie bei jedem Start neu.
+            E[a['kennung']] = {'um': jetzt_iso(), 'ergebnis': {w: 'begonnen -- nicht zu Ende gefuehrt (neue kennung fuer einen neuen Versuch)' for w in a['was']}}
+            for k in sorted(E, key=lambda k_: str(E[k_].get('um')))[:-20]:
+                if k != a['kennung']:
+                    del E[k]
+            _atomar_json(RUECKSETZEN_ERLEDIGT, {'fassung': 'RUECKSETZEN_ERLEDIGT_V1', 'erledigt': E})
+            erg = {w: (self.rs_kern() if w == 'kern_paket' else self.rs_gruppe()) for w in a['was']}
+            E[a['kennung']] = {'um': jetzt_iso(), 'ergebnis': erg}
+            try:
+                _atomar_json(RUECKSETZEN_ERLEDIGT, {'fassung': 'RUECKSETZEN_ERLEDIGT_V1', 'erledigt': E})
+            except OSError:
+                pass   # die Handlung ist geschehen, der Vermerk 'begonnen' steht: kein zweites Mal
+            self.rs = dict(E[a['kennung']], stand='ausgefuehrt', kennung=a['kennung'])
+            for w in sorted(erg):
+                log('RUECKSETZEN %s (kennung %s): %s' % (w, a['kennung'], erg[w]))
+        except Exception as x:   # noqa: BLE001
+            self.rs = {'stand': 'fehler', 'grund': 'Ruecksetzen gescheitert (%s)' % type(x).__name__}
+            log('RUECKSETZEN %s' % self.rs['grund'])
+
+    def rs_kern(self):
+        """das Einlesen des Kern-Pakets ungeschehen machen: Kernheim (Saat, Vorfuellung, Ergebnisse, Logs), Vermerk und Auskunft-Kopien weg. Der
+        Mitschnitt der App wurde nie angefasst. Derselbe Start liest danach ein vorhandenes Paket neu."""
+        try:
+            for p_ in [KERN_VERMERK, KERN_VERMERK + '.neu', KERN_STATUS] + [os.path.join(DATA, n_ + '.json') for n_, _r in KERN_KOPIEN]:
+                if os.path.lexists(p_):   # erst der Vermerk: ein Absturz danach laesst 'nicht leer, kein Vermerk' (klarer Fehler), nie 'fertig' mit leerem Heim
+                    os.remove(p_)
+            kern_leeren()
+            return 'zurueckgesetzt: Kernheim, Vermerk und Kopien entfernt -- ein Kern-Paket im Konfigurationsordner wird neu eingelesen'
+        except OSError as x:
+            return 'gescheitert (%s)' % type(x).__name__
+
+    def rs_gruppe(self):
+        """den Vermerk der einmaligen Uebernahme der Gruppe entfernen -- nur, wenn der Rechner die Gruppe nachweislich haelt (ein Marker oder ein Takt
+        der Gruppe dort): dann stellt die App nichts der Gruppe und ihre Zustaende sind nicht die gueltigen. Sonst verweigert (die Zustaende der
+        App gelten; eine zweite Uebernahme ueberschriebe sie, auch die Sicherung des Hausakkus)."""
+        if not GRUPPE:
+            return 'verweigert: die Gruppe ist in dieser App aus'
+        if not os.path.lexists(GRUPPE_UEBERNAHME):
+            return 'nichts zu tun: kein Vermerk'
+        try:
+            _ok, info = lage_rechner_gruppe(self.host, self.port)
+            haelt = any(e_.get('hindernis') is True for e_ in info['stellwege'].values()) or ((info.get('takte') or {}).get('gruppe') or 0) > 0
+            if not haelt:
+                return ('verweigert: der Rechner haelt die Gruppe nicht nachweislich (%s) -- die Zustaende der App gelten' % (
+                    info.get('grund') or 'kein Marker, kein Takt der Gruppe'))[:300]
+            os.remove(GRUPPE_UEBERNAHME)
+            return 'zurueckgesetzt: Vermerk entfernt -- beim naechsten scharfen Lauf uebernimmt die App die Zustaende der Gruppe neu vom Rechner'
+        except Exception as x:   # noqa: BLE001
+            return 'gescheitert (%s)' % type(x).__name__
+
+    # ---- ANMELDEPROBE_V1 (N5): lesende Anmeldung am Wechselrichter ueber das Schreibtor (GET /gen24/api/commands/Login ist dort immer erlaubt)
+    def gen24_anmeldeprobe(self, lt):
+        """Zur Minute % 15 == PROBE_MINUTE, solange die Gruppe eingerichtet ist und das Schreibtor ein Gen24-Ziel hat: eine Anmeldung, lesend.
+        Ergebnis in der Auskunft (gruppe.anmeldeprobe {um, ok, status, grund}). Nach einer Ablehnung (401) keine weitere Probe bis zum Neustart
+        des Schreibtors (kein Aussperren am Geraet durch wiederholte Fehlversuche). Wirft nie."""
+        try:
+            if lt.tm_min % 15 != PROBE_MINUTE or not self.gen24.get('an') or self.probe_halt == self.st_tor_start:
+                return
+            if not self.kette_sperre.acquire(blocking=False):
+                return
+            try:
+                if self.st_tor_zustand() is None:   # nie selbst starten: ohne eingerichteten Stellweg haelt stellen_lage das Tor aus
+                    self.gen24_probe = {'um': jetzt_iso(), 'ok': False, 'status': None, 'grund': 'Schreibtor laeuft nicht'}
+                    return
+                try:
+                    with _OHNE_PROXY.open('http://127.0.0.1:%d/gen24/api/commands/Login' % SCHREIBTOR_PORT, timeout=PROBE_ZEIT_S) as r:
+                        r.read(65536)
+                        st_ = r.status
+                except urllib.error.HTTPError as x:
+                    st_ = x.code
+                ok = st_ == 200
+                self.gen24_probe = {'um': jetzt_iso(), 'ok': ok, 'status': st_, 'grund': None if ok else (
+                    'Anmeldung abgelehnt (401) -- Zugang in gen24.json pruefen; keine weitere Probe bis zum Neustart des Schreibtors' if st_ == 401
+                    else 'Gen24-Ziel nicht eingerichtet (403)' if st_ == 403 else 'HTTP %s' % st_)}
+                if st_ == 401:
+                    self.probe_halt = self.st_tor_start
+            except Exception as x:   # noqa: BLE001
+                self.gen24_probe = {'um': jetzt_iso(), 'ok': False, 'status': None, 'grund': 'nicht erreichbar (%s)' % type(x).__name__}
+            finally:
+                self.kette_sperre.release()
+            self.melde('gen24_probe', 'STELLEN Gruppe Anmeldeprobe am Wechselrichter: %s' % ('gelungen' if self.gen24_probe['ok'] else self.gen24_probe['grund']))
+            self.stellen_auskunft()
+        except Exception:   # noqa: BLE001
+            pass
 
     # ---- Schreibtor (basis/schreibtor.py, eigener Prozess, Zugang ueber eine Pipe wie das Lesetor)
     def st_tor_zustand(self):

@@ -20,7 +20,7 @@ Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
 - **Die ersten Wochen lernt es:** wie dein Haus W&auml;rme braucht und wie viel Strom das Dach bringt, lernt die
   Steuerung aus deinen eigenen Werten. Am Anfang sind Plan und Prognose deshalb grob.
 
-**Stand dieser Fassung (0.8.1): die App liest und zeichnet auf, der Planer rechnet im Schatten mit; Zusatzakku, Hausakku und Ladeziel stellt sie nur, wenn sie hier eingerichtet sind und der eigene Rechner sie nicht stellt.** Sie startet mit einem Pr&uuml;fstandort
+**Stand dieser Fassung (0.9.0): die App liest und zeichnet auf, der Planer rechnet im Schatten mit; Zusatzakku, Hausakku und Ladeziel stellt sie nur, wenn sie hier eingerichtet sind und der eigene Rechner sie nicht stellt.** Sie startet mit einem Pr&uuml;fstandort
 aus Attrappen oder mit deinem eigenen Standort &ndash; den nur im Leselauf: ohne Ger&auml;teadresse, ohne Ger&auml;te-Selbsttest,
 jeder Stellweg &bdquo;nicht scharf&ldquo;. Sie liest die Werte aus Home Assistant, zeichnet sie auf und zeigt ihren Zustand. Neu ist der
 **Schatten**: wer die Steuerung schon auf einem eigenen Rechner betreibt, kann den Planer in der App mitrechnen lassen (Option

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0 (App) . 1.7.2 (Integration)
+
+- App: die Lerner der Steuerung (Modell, Lernen, Grundlast) rechnen mit `stuetze_von` im Schatten mit; ihr Stand steht in der Auskunft.
+  Einmalige &Uuml;bernahmen lassen sich &uuml;ber `ruecksetzen.json` im Konfigurationsordner zur&uuml;cksetzen. Die Auskunft nennt die
+  Anmeldung am Wechselrichter und den laufenden Lauf.
+- Integration: unver&auml;ndert.
+
 ## 0.8.1 (App) . 1.7.2 (Integration)
 
 - App: ihre Auskunft (Port 8772, nur lesen) l&auml;sst sich ins Heimnetz freigeben (Netzwerk-Einstellung der App, Vorgabe aus).

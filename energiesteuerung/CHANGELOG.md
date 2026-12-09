@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.9.0
+
+- Neu, nur mit `stuetze_von` (eigener Rechner): die **Lerner** der Steuerung &ndash; Modell, Lernen, Grundlast &ndash; rechnen in der App
+  **im Schatten** mit. Sie stellen und ver&ouml;ffentlichen nichts; ihr Ergebnis liegt in einem eigenen Ordner der App und ist &uuml;ber die
+  Auskunft lesbar (`kern_status`, `kern_parameter`, `kern_lernen`, `kern_grundlast`). Der Planer der App rechnet weiter mit den Werten des Rechners.
+  Die Lerner laufen nach den Stellern und mit begrenzter Zeit. Dauert ein Tageslauf l&auml;nger als eine Minute, setzen die Minutenl&auml;ufe
+  (Zusatzakku, Wecker, Probe der Anmeldung) so lange aus &ndash; h&ouml;chstens drei Minuten, zweimal am Tag; die Takte alle 5 und 15 Minuten
+  fallen dadurch nicht aus.
+- Die Lerner lesen den Mitschnitt der App. Damit sie nicht bei null anfangen, liest die App **einmal** ein Paket des eigenen Rechners aus
+  ihrem Konfigurationsordner (`kern_paket.tar`: dessen Mitschnitt der letzten Wochen und der Stand der Lerner). Der Mitschnitt der App
+  selbst wird dabei nicht ver&auml;ndert.
+- Neu: **Zur&uuml;cksetzen** einmaliger &Uuml;bernahmen &uuml;ber eine Datei `ruecksetzen.json` im Konfigurationsordner (siehe Dokumentation) &ndash;
+  f&uuml;r das Paket der Lerner und f&uuml;r die &Uuml;bernahme der Zust&auml;nde von Hausakku und Ladeziel.
+- Die Auskunft nennt jetzt: ob die Anmeldung am Wechselrichter gelingt (lesende Probe alle 15 Minuten), welcher Lauf f&uuml;r Hausakku
+  und Ladeziel gerade l&auml;uft, und ob das Laden aus dem Netz freigegeben ist.
+- Laden des Hausakkus aus dem Netz gibt die App nur noch frei, wenn der Standort es erkl&auml;rt (`"bausteine": {"netzladen": true}`).
+- Ohne `stuetze_von` und am Pr&uuml;fstandort verh&auml;lt sich die App wie 0.8.1.
+
 ## 0.8.1
 
 - Die Auskunft der App (Port 8772, nur lesen: Plan, Stand je Stellweg, Zustand des Lesetors) kann ins Heimnetz freigegeben werden
