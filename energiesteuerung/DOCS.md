@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; App
 
-## Was die App tut (Fassung 0.9.0)
+## Was die App tut (Fassung 0.10.0)
 
 - Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; Zusatzakku, Hausakku und Ladeziel stellt sie nur, wenn sie hier eingerichtet sind und der eigene Rechner sie nicht stellt**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
   nicht an Home Assistant; &bdquo;scharf&ldquo; ist immer aus.
@@ -49,6 +49,14 @@
   Lerner samt eingelesenem Paket (ein neues Paket wird beim selben Start eingelesen). `gruppe_uebernahme` erlaubt eine neue einmalige
   &Uuml;bernahme der Zust&auml;nde von Hausakku und Ladeziel &ndash; nur, wenn der eigene Rechner beide gerade selbst stellt; sonst lehnt die
   App ab und sagt warum. Das Ergebnis steht in der Auskunft (`kern_status`, `stellwege`).
+- **Laufende Hilfsprogramme schreiben** (neu in 0.10.0, nur mit `stuetze_von`): K&auml;lte-Vorschau, Tibber-Preise, Poll-W&auml;chter,
+  Deckel-Zeuge, WP-L&auml;ufe und der Zeitstrahl k&ouml;nnen ihre Werte aus der App nach Home Assistant schreiben &ndash; je Programm nur, wenn es
+  in der Datei `schreiber.json` im Konfigurationsordner der App eingeschaltet ist (`{"fassung": "SCHREIBER_V1", "an": ["kaelte_voraus", "tibber"]}`;
+  fehlt die Datei oder ist sie falsch geformt, ist nichts an) und der eigene Rechner dieses Programm nicht mehr selbst startet. Nie schreiben
+  zwei: solange der Rechner einen Takt daf&uuml;r f&uuml;hrt oder seine Takte nicht lesbar sind, l&auml;uft es in der App nicht. Die Tibber-Preise
+  brauchen dazu `tibber.json` im Konfigurationsordner (`{"token": "..."}`, Rechte 0600); der Zugang geht nur an diesen einen Lauf. Den Stand
+  je Programm (an, schreibt, Hindernisse, letzter Lauf) nennt `:8772/lesetor/datei/schreiber`. **Ausschalten:** das Programm aus `schreiber.json`
+  nehmen (oder die Datei l&ouml;schen) und die App neu starten.
 - **Anmeldung am Wechselrichter** (neu in 0.9.0): ist `gen24.json` eingerichtet, meldet sich die App alle 15 Minuten lesend am
   Wechselrichter an und nennt das Ergebnis in der Auskunft `stellwege` (`gruppe.anmeldeprobe`). Nach einer Ablehnung versucht sie es erst
   nach einem Neustart wieder. Laden des Hausakkus aus dem Netz gibt die App nur frei, wenn der Standort `"bausteine": {"netzladen": true}` erkl&auml;rt.

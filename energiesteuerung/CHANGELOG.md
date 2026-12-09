@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0
+
+- Neu, nur mit `stuetze_von` (eigener Rechner): die **Hilfsprogramme**, die heute der Rechner startet &ndash; K&auml;lte-Vorschau, Tibber-Preise,
+  Poll-W&auml;chter, Deckel-Zeuge, WP-L&auml;ufe, Zeitstrahl &ndash; k&ouml;nnen aus der App nach Home Assistant schreiben. Je Programm schaltet
+  `schreiber.json` im Konfigurationsordner es ein (Vorgabe: nichts an); es l&auml;uft nur, wenn der eigene Rechner es nicht mehr startet, und
+  nur mit begrenzter Zeit nach den Stellern. Die Tibber-Preise brauchen `tibber.json` (Rechte 0600). Stand in der Auskunft `schreiber`.
+- Ohne `schreiber.json`, ohne `stuetze_von` und am Pr&uuml;fstandort verh&auml;lt sich die App wie 0.9.0.
+
 ## 0.9.0
 
 - Neu, nur mit `stuetze_von` (eigener Rechner): die **Lerner** der Steuerung &ndash; Modell, Lernen, Grundlast &ndash; rechnen in der App

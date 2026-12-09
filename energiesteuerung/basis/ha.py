@@ -7,6 +7,8 @@ Koerper werden mit json.dumps(daten) (Standard-Trenner, ASCII) gesendet -- byte-
 Zeitstempel in Abfragen sind immer gequotet ('+' wird sonst zum Leerzeichen, REGELN_TECHNIK §11.22).
 SCHREIB_URL_HA_V1 (07.12.2026, Buendel e4812d, RESTPLAN P4-A2): steht in der Umgebung SCHREIB_URL (nur in der App: das Schreibtor), geht ein
 Dienst-Aufruf (POST /api/services/...) dorthin -- gelesen wird weiter ueber die eigene Adresse (das Lesetor). Ohne SCHREIB_URL (Rechner) wie bisher.
+ZUSTAND_URL_V1 (09.12.2026, Buendel e5412a, Auftrag BAU_2026-12-47 A1): steht in der Umgebung ZUSTAND_URL (nur in der App, nur in einem Lauf, dessen
+Schreiber frei ist: das Schreibtor), geht ein POST /api/states/<eid> dorthin. Ohne ZUSTAND_URL wie bisher. Rueckweg: ein --zurueck e5412a.
 """
 import json
 import os
@@ -25,10 +27,14 @@ class HA:
         return 'HA(%s)' % self.url          # nie das Token
 
     def _ziel(self, pfad, daten):
-        """SCHREIB_URL_HA_V1: Dienst-Aufrufe an SCHREIB_URL (Umgebung, wenn gesetzt), alles andere an die eigene Adresse."""
+        """SCHREIB_URL_HA_V1: Dienst-Aufrufe an SCHREIB_URL (Umgebung, wenn gesetzt), alles andere an die eigene Adresse.
+        ZUSTAND_URL_V1: ein POST /api/states/<eid> an ZUSTAND_URL (Umgebung, wenn gesetzt)."""
         s = str(os.environ.get('SCHREIB_URL') or '').strip().rstrip('/')
         if s and daten is not None and str(pfad).startswith('/api/services/'):
             return s + pfad
+        z = str(os.environ.get('ZUSTAND_URL') or '').strip().rstrip('/')   # ZUSTAND_URL_V1
+        if z and daten is not None and str(pfad).startswith('/api/states/'):   # ZUSTAND_URL_V1
+            return z + pfad   # ZUSTAND_URL_V1
         return self.url + pfad
 
     def anfrage(self, pfad, daten=None, methode=None, timeout=None):

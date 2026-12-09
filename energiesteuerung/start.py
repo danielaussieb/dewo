@@ -1,10 +1,49 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V10, 08.12.2026 Nacht, RESTPLAN P5 N3/N5, Buendel e5312b; vorher APP_START_V9 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d,
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V11, 09.12.2026, Buendel e5412c, Vertrag SCHNITT_47; vorher APP_START_V10, 08.12.2026 Nacht, RESTPLAN P5 N3/N5, Buendel e5312b; vorher APP_START_V9 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d,
 APP_START_V8
 e4512a, APP_START_V7, 07.12.2026, RESTPLAN P3 A3, Buendel e4412d; vorher APP_START_V6
 04.12.2026, S9-Rest, Buendel e3712d; vorher APP_START_V5 e3612c,
 APP_START_V4 e3512f, APP_START_V3 e3412d, APP_START_V2 DEWO_V1 01.12.2026, APP_START_V1 Stufe 1). Rueckweg: ein --zurueck e3712d (Vorlage),
 je Teil ein Schalter unten (KETTE_NUTZER, ZUGANG_FD, EVCC_APP), Schatten aus: Option stuetze_von leeren; App 0.5.0 aus dem Teil-Backup.
+Neu in V11 (09.12.2026, Buendel e5412c, Auftrag BAU_2026-12-47 A2, Vertrag SCHNITT_47 Abschnitte 1, 3, 3a-3c; Rueckweg: ein --zurueck e5412c,
+oder Schalter LESER unten auf False -- dann wie V10):
+  LESER_V1           Die App faehrt die Laeufe der Leser (LESER_JOBS, Faden des Stellers nach d2, Gruppe und Anmeldeprobe, VOR dem Kern, unter der
+                     einen Sperre): kaelte_voraus.py --apply (Minute 27 und 47, 40 s), tibber_peak_poll.py --apply (Minute 4, 40 s), poll_guard.py
+                     (Minute % 5 == 1, 30 s), deckel_zeuge.py --apply (Minute % 15 == 12, 20 s), wp_laeufe.py --apply --cron (Minute % 15 == 13,
+                     40 s); zeitstrahl bleibt Schritt der Kette. Schalter: <Konfigurationsordner>/schreiber.json {"fassung": "SCHREIBER_V1", "an":
+                     [...]} (fehlt oder falsche Form: nichts an). Ein Lauf startet nur, wenn frisch alle gelten: (a) Schalter an, (b) Lesetor und
+                     Schreibtor leben, (c) das Skript liegt im Kettenheim, (d) nur mit stuetze_von: der Motor des Rechners fuehrt keinen Takt fuer
+                     das Skript (GET /api/v1/takte und /api/v1/zustand wie lage_rechner_gruppe; unbekannt zaehlt wie ein Takt; eine Abfrage je
+                     Minute fuer alle). Sonst laeuft der Job nicht (kein Schatten). Vor dem Lauf schreibt die App die Schreiber-Datei des Schreibtors
+                     (/data/schreibtor/schreiber.json, --schreiber-datei) NUR fuer diesen Schreiber (bis = jetzt + Zeitlimit + 30 s); nach dem Lauf,
+                     beim Start, bei Stopp und bei jedem Abbruch ist sie weg. Umgebung: wie die Kette ohne ES_SCHATTEN, dazu ZUSTAND_URL und
+                     SCHREIB_URL = Schreibtor, ES_IN_APP=1; nur tibber TIBBER_TOKEN aus <Konfigurationsordner>/tibber.json ({"token"}, 0600, fuer den
+                     Nutzer verschlossen; nie auf die Platte, in ein Log oder eine Auskunft); kein MQTT_*. deckel_zeuge schreibt an Stellglieder
+                     des Stellwegs ladeziel: nur, wenn das Ladeziel in der App scharf ist, mit dessen scharf-Datei (wie gruppe_lauf). Ist zeitstrahl
+                     frei, laeuft NUR dieser Schritt der Kette schreibend (sonst im Schatten). Zeitbudget wie der Kern: ein Lauf endet vor Sekunde 50
+                     seiner Minute (Zeitlimit = min(Limit, Rest), unter 10 s Rest faellt er aus, gezaehlt) und wird binnen 3 Minuten nachgeholt
+                     (ausser poll_guard). Vor dem ersten Lauf eines frei gewordenen Schreibers werden Ablagen des Lesetors fuer seine eids entfernt
+                     (Lesetor neu). Das Schreibtor laeuft auch ohne eingerichteten Stellweg, solange ein Schreiber an ist. Auskunft /data/schreiber.json
+                     (APP_SCHREIBER_V1, Lesetor-Datei schreiber): je Schreiber an, schreibt, hindernisse (schalter, lesetor, schreibtor, code, zugang,
+                     rechner_takt, rechner_unbekannt, stuetze, gesperrt), grund, seit, rechner, lauf, ausgelassen, ziele, tor; dazu rollen (app,
+                     rechner, niemand); beim Start, nach jedem Lauf, bei jeder Aenderung und mindestens alle 5 Minuten.
+  ANTRITT_V1         Wird ein Schreiber frei, laeuft er in der naechsten Minute mit Budget sofort (warum 'Antritt'); ohne rc 0 wird der Antritt
+                     wiederholt (warum 'Antritt 2' ... 'Antritt 6'), fruehestens 2 Minuten nach dem letzten Versuch, hoechstens 6 Versuche je
+                     Freiwerden, nie in den Minuten der Kette; ein Lauf mit rc 0 (auch im Takt) beendet ihn. Auskunft je Schreiber
+                     antritt {versuche, fertig}.
+  Nacharbeit Zweitpruefer e5412c (SOLL 1-6):
+  FRISCH_VOR_START_V1  unmittelbar vor jedem Leser-Lauf und vor dem schreibenden Schritt zeitstrahl die Takte des Rechners frisch (der Merkwert
+                     von 60 s gilt nur fuer Auskunft und Antritt-Erkennung).
+  BUDGET_VOR_START_V1  das Budget wird nach der Vorbereitung mit frischer Uhr neu gerechnet, abzueglich 5 s Gnade (LESER_GNADE_S); vor JEDEM Job
+                     der Minute wird geprueft, ob die Minute des Stellers noch laeuft -- sonst laeuft kein weiterer Leser.
+  KERN_SLOT_FREI_V1  in Minute % 15 == KERN_SLOT kein Antritt und kein Nachholen; ein Takt dort endet vor KERN_START_BIS_S (der Kern kann starten).
+  TOR_FASSUNG_V1     --schreiber-datei nur, wenn basis/schreibtor.py VERSION = 'SCHREIBTOR_V3' oder hoeher traegt; sonst startet das Tor wie in
+                     V10 und jeder Schreiber hat das Hindernis schreibtor ("Schreibtor im Abbild aelter als V3").
+  SCHALTER_LEER_V1   ist nichts an, setzt leser_minute nur das Hindernis schalter -- ohne Anfrage an Lesetor, Schreibtor oder Rechner.
+  (Probe-Luecken: eigene Lagen fuer das Fenster der Kette und die frische Lage in leser_lauf.)
+  NACHHOLEN_V1       Ersatz fuer rest_wiederkehr.py: je freiem Schreiber mit Zustands-Zielen einmal je Minute GET /api/states/<erste eid> ueber das
+                     Lesetor; 404 und /api/config state RUNNING -> Lauf im naechsten freien Slot (warum 'Nachholen'), hoechstens einmal je 5 Minuten.
+                     Ohne Option stuetze_von laeuft kein Schatten und damit kein Leser (der Code kommt aus der Stuetze); (d) entfaellt nur in der Lage.
 Neu in V10 (Auftrag BAU_2026-12-46 N3 und N5; Rueckweg: ein --zurueck e5312b, oder je Teil der Schalter KERN unten auf False):
   KERN_SCHATTEN_V1   Der Kern -- modell.py, lernen.py, grundlast.py -- rechnet in der App im Schatten, mit eigenem Heim: /data/kette/kern ist das
                      HOME der drei Skripte (Kernheim; nie aus der Stuetze, NIE_OBEN). Der Code kommt ueber die Stuetze ins Kettenheim (KERN_CODE,
@@ -190,7 +229,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V10'   # KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V11'   # LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -633,6 +672,8 @@ KETTE_ZL_ABLAGE = os.path.join(DATA, 'kette_zulieferer_ablage.json')   # ABLAGE_
 EID_ABLAGE = re.compile(r'^[a-z_]+\.[a-z0-9_]+\Z')
 ROLLEN_ZULIEFERER = ('aus.zeitreihe_plan_48h', 'aus.waermeplan_48h')   # ABLAGE_WEG_V2: die Rollen, unter denen die Zulieferer ablegen (schatten_rest)
 _ROLLEN_CODE = 'import json, sys\nfrom basis import anlage\nprint(json.dumps([anlage.ent(k) for k in sys.argv[1:]]))\n'
+_LESER_ROLLEN_CODE = ('import json, sys\nfrom basis import anlage\nout = {}\nfor k in sys.argv[1:]:\n    try:\n        out[k] = anlage.ent(k)\n'
+                      '    except Exception:\n        out[k] = None\nprint(json.dumps(out))\n')   # LESER_V1: eine Rolle, die am Standort fehlt, ist None
 
 _ZEIT_PROBE = float(os.environ.get('ES_KETTE_ZEIT_S') or 0)   # nur Proben: ein kuerzeres Zeitlimit fuer alle Schritte
 if _ZEIT_PROBE > 0:
@@ -780,6 +821,197 @@ RUECKSETZEN_WAS = ('kern_paket', 'gruppe_uebernahme')
 RUECKSETZEN_KENNUNG = re.compile(r'^[A-Za-z0-9_-]{1,40}\Z')
 NETZLADEN_REL = 'byd_manager/NETZLADEN_OK'               # NETZLADEN_BEDINGT_V1: nur mit dem Baustein netzladen des Standorts abgeleitet
 PROBE_MINUTE, PROBE_ZEIT_S = 13, 20.0                    # ANMELDEPROBE_V1: Minute % 15 (kein Takt der Gruppe ausser dem Wecker), Zeitlimit
+
+
+# ---------------------------------------------------------------- V11 LESER_V1 (Auftrag BAU_2026-12-47 A2, Vertrag SCHNITT_47 Abschnitte 1, 3, 3a-3c)
+LESER = True   # LESER_V1 (APP_START_V11): die Laeufe der Leser in der App. Rueckweg: sed -i 's/^LESER = True/LESER = False/' start.py
+SCHREIBER_KONFIG = 'schreiber.json'                      # LESER_V1: Schalter im Konfigurationsordner {"fassung": "SCHREIBER_V1", "an": [...]}
+SCHREIBER_FASSUNG = 'SCHREIBER_V1'
+SCHREIBER_NAMEN = ('kaelte_voraus', 'tibber', 'poll_guard', 'deckel_zeuge', 'wp_laeufe', 'zeitstrahl')   # LESER_V1: SCHNITT_47 3c, Reihenfolge der Laeufe
+TIBBER_KONFIG = 'tibber.json'                            # LESER_V1: {"token": "..."} (0600 root) -- nur als TIBBER_TOKEN in die Umgebung des Tibber-Laufs
+TIBBER_TOKEN_FORM = re.compile(r'^[!#-\[\]-~]{20,200}\Z')   # LESER_V1 (3c): ASCII 33..126 ohne Anfuehrungszeichen (34) und Backslash (92)
+KONFIG_DATEI_MAX = 4096
+SCHREIBTOR_SCHREIBER = os.path.join(SCHREIBTOR_DIR, 'schreiber.json')   # LESER_V1: Schreiber-Datei des Schreibtors (--schreiber-datei), nur waehrend eines Laufs
+SCHREIBER_STATUS = os.path.join(DATA, 'schreiber.json')  # LESER_V1: Auskunft APP_SCHREIBER_V1 (Lesetor --datei schreiber)
+# TAKT_WORT_V1 (Zweitpruefer e5412d SOLL 4): EINE Wort-Regel fuer 'dieser Takt startet dieses Skript' -- woertlich wie rest_wiederkehr.py und
+# werkzeug/leser_uebergabe.py auf dem Rechner: davor Zeilenanfang oder / Leerraum ' ", danach Zeilenende oder Leerraum ; & | ) < > ' "
+TAKT_WORT = r"""(?:^|[/\s'"])%s(?=$|[\s;&|)<>'"])"""
+# LESER_V1: Schreiber -> (Skript, Argumente wie ~/motor/takte.txt des Rechners, Zeitlimit s, Log, Regex auf das Feld befehl der Takte des Rechners)
+LESER_JOBS = {'kaelte_voraus': ('kaelte_voraus', ('--apply',), 40, 'kaelte_voraus.log', re.compile(TAKT_WORT % r'kaelte_voraus\.py')),
+              'tibber': ('tibber_peak_poll', ('--apply',), 40, 'tibber_peak_poll.log', re.compile(TAKT_WORT % r'tibber_peak_poll\.py')),
+              'poll_guard': ('poll_guard', (), 30, 'poll_guard.log', re.compile(TAKT_WORT % r'poll_guard\.py')),
+              'deckel_zeuge': ('deckel_zeuge', ('--apply',), 20, 'deckel_zeuge.log', re.compile(TAKT_WORT % r'deckel_zeuge\.py')),
+              'wp_laeufe': ('wp_laeufe', ('--apply', '--cron'), 40, 'wp_laeufe/cron.log', re.compile(TAKT_WORT % r'wp_laeufe\.py'))}
+LESER_ZEITSTRAHL_RE = re.compile(TAKT_WORT % r'zeitstrahl\.py')   # LESER_V1: zeitstrahl ist Schritt der Kette, kein eigener Job (3a)
+# LESER_V1: Ziele je Schreiber (wie schreibtor.ZUSTAENDE und LESER_DIENSTE, am Code gemessen); 'z' = Zustand (POST /api/states), 'd' = Dienst
+LESER_ZIELE = {'kaelte_voraus': (('rolle', 'aus.kaelte_voraus', 'z'),),
+               'tibber': (('rolle', 'preis.tibber', 'z'), ('eid', 'input_number.tibber_rest_max_ct', 'd'), ('eid', 'input_number.tibber_rest_max_stunde', 'd'),
+                          ('eid', 'input_number.tibber_min12_ct', 'd'), ('eid', 'input_number.tibber_min12_stunde', 'd')),
+               'poll_guard': (), 'deckel_zeuge': (),   # poll_guard: reload_config_entry (Regel D); deckel_zeuge: Stellglieder des Stellwegs ladeziel
+               'wp_laeufe': (('rolle', 'aus.wp_letzter_lauf', 'z'),),
+               'zeitstrahl': (('rolle', 'aus.zeitstrahl', 'z'),)}
+LESER_LADEZIEL = 'ladeziel'                              # LESER_V1: deckel_zeuge schreibt an Stellglieder dieses Stellwegs (scharf-Datei wie gruppe_lauf)
+LESER_ENDE_S, LESER_MIN_S = 50, 10                       # LESER_V1 (3a): ein Lauf endet vor Sekunde 50 seiner Minute; unter 10 s Rest faellt er aus
+LESER_GNADE_S = 5                                        # BUDGET_VOR_START_V1: SIGTERM-Gnade von beende_kind (5 s) geht vom Budget ab
+_TOR_FASSUNG = re.compile(r"^VERSION = 'SCHREIBTOR_V([0-9]+)'", re.M)   # TOR_FASSUNG_V1
+LESER_NACHHOLEN_MIN = 3                                  # LESER_V1 (3a): ein ausgefallener Lauf wird in den naechsten 3 Minuten nachgeholt (ausser poll_guard)
+LESER_BIS_PLUS_S = 30                                    # LESER_V1: Schreiber-Datei bis = jetzt + Zeitlimit + 30 s
+LESER_TAKTE_MERKEN_S = 60.0                              # LESER_V1 (d): hoechstens eine Abfrage der Takte des Rechners je Minute fuer alle Schreiber
+NACHHOLEN_ABSTAND_S = 300.0                              # NACHHOLEN_V1: hoechstens einmal je 5 Minuten je Schreiber
+LESER_AUSKUNFT_S = 300.0                                 # LESER_V1: die Auskunft mindestens alle 5 Minuten
+ANTRITT_MAX, ANTRITT_ABSTAND_S = 6, 120.0               # ANTRITT_V1 (Nacharbeit): ohne rc 0 wiederholt, fruehestens 2 min nach dem letzten Versuch, hoechstens 6 je Freiwerden
+_TIBBER_PROBE = [None]                                   # LESER_V1: Ergebnis der Probe als Nutzer an tibber.json (PermissionError = verschlossen)
+
+
+def leser_faellig(lt):
+    """LESER_V1 (3a, rein): die Schreiber, deren Takt in dieser Minute liegt (Reihenfolge wie LESER_JOBS)."""
+    m_ = lt.tm_min
+    out = []
+    if m_ in (27, 47):
+        out.append('kaelte_voraus')
+    if m_ == 4:
+        out.append('tibber')
+    if m_ % 5 == 1:
+        out.append('poll_guard')
+    if m_ % 15 == 12:
+        out.append('deckel_zeuge')
+    if m_ % 15 == 13:
+        out.append('wp_laeufe')
+    return out
+
+
+def leser_budget(name, lt):
+    """LESER_V1 (3a, rein, wie kern_budget): Zeitlimit in s fuer einen Lauf, der JETZT (lt) startet -- min(Limit, Rest bis Sekunde 50 abzueglich
+    der Gnade fuer beende_kind) -- oder None (der Rest reicht nicht: der Lauf faellt aus, nie nimmt ein Leser dem Steller eine Minute).
+    KERN_SLOT_FREI_V1: in der Minute des Kern-Tageslaufs (Minute % 15 == KERN_SLOT) endet ein Leser so, dass der Kern bis KERN_START_BIS_S starten kann."""
+    ende = KERN_START_BIS_S if (KERN and lt.tm_min % 15 == KERN_SLOT) else LESER_ENDE_S   # KERN_SLOT_FREI_V1
+    z = min(LESER_JOBS[name][2], ende - lt.tm_sec - LESER_GNADE_S)   # BUDGET_VOR_START_V1: Gnade wie KERN_GNADE_S beim Kern
+    return int(z) if z >= LESER_MIN_S else None
+
+
+def schalter_lesen(konfig=None):
+    """LESER_V1 (3c): KONFIG/schreiber.json -> (datei da, Liste der Namen an, Grund oder None). Jede Abweichung von der Form: nichts an."""
+    p = os.path.join(konfig or KONFIG, SCHREIBER_KONFIG)
+    try:
+        st_ = os.lstat(p)
+    except FileNotFoundError:
+        return False, [], None
+    except OSError as x:
+        return True, [], '%s nicht lesbar (%s) -- nichts an' % (SCHREIBER_KONFIG, type(x).__name__)
+    if not stat.S_ISREG(st_.st_mode) or st_.st_size > KONFIG_DATEI_MAX:
+        return True, [], '%s ist keine Datei bis %d Bytes -- nichts an' % (SCHREIBER_KONFIG, KONFIG_DATEI_MAX)
+    try:
+        with open(p, encoding='ascii') as f:
+            d = json.loads(f.read(KONFIG_DATEI_MAX + 1))
+    except (OSError, ValueError, UnicodeDecodeError) as x:
+        return True, [], '%s unlesbar (%s) -- nichts an' % (SCHREIBER_KONFIG, type(x).__name__)
+    if not isinstance(d, dict) or set(d) != {'fassung', 'an'}:
+        return True, [], '%s: erwartet genau {"fassung", "an"} -- nichts an' % SCHREIBER_KONFIG
+    if d.get('fassung') != SCHREIBER_FASSUNG:
+        return True, [], '%s: Fassung nicht %s -- nichts an' % (SCHREIBER_KONFIG, SCHREIBER_FASSUNG)
+    an = d.get('an')
+    if not isinstance(an, list) or not all(isinstance(n_, str) for n_ in an):
+        return True, [], '%s: "an" ist keine Liste von Namen -- nichts an' % SCHREIBER_KONFIG
+    fremd = [n_ for n_ in an if n_ not in SCHREIBER_NAMEN]
+    if fremd:
+        return True, [], ('%s: unbekannter Name %s -- nichts an' % (SCHREIBER_KONFIG, ''.join(c for c in fremd[0] if c.isalnum() or c == '_')[:40]))
+    if len(set(an)) != len(an):
+        return True, [], '%s: ein Name doppelt -- nichts an' % SCHREIBER_KONFIG
+    return True, [n_ for n_ in SCHREIBER_NAMEN if n_ in an], None
+
+
+def tibber_lage(konfig=None):
+    """LESER_V1 (3c, wie gen24_lage): KONFIG/tibber.json = {"token": "..."} -> (token oder None, Grund oder None). Regulaere Datei bis 4096 Bytes,
+    fuer Gruppe und andere nicht lesbar (Modus & 0o077 == 0), genau ein Schluessel token, 20..200 Zeichen ASCII 33..126 ohne " und \\.
+    Nie ein Wert im Grund."""
+    p = os.path.join(konfig or KONFIG, TIBBER_KONFIG)
+    try:
+        st_ = os.lstat(p)
+    except FileNotFoundError:
+        return None, '%s fehlt im Konfigurationsordner der App -- tibber schreibt nicht' % TIBBER_KONFIG
+    except OSError as x:
+        return None, '%s nicht lesbar (%s) -- tibber schreibt nicht' % (TIBBER_KONFIG, type(x).__name__)
+    if not stat.S_ISREG(st_.st_mode) or st_.st_size > KONFIG_DATEI_MAX:
+        return None, '%s ist keine Datei bis %d Bytes (Verweis?) -- tibber schreibt nicht' % (TIBBER_KONFIG, KONFIG_DATEI_MAX)
+    if st_.st_mode & 0o077:
+        return None, '%s ist fuer andere lesbar -- Rechte 0600 setzen; tibber schreibt nicht' % TIBBER_KONFIG
+    try:
+        with open(p, encoding='ascii') as f:
+            d = json.loads(f.read(KONFIG_DATEI_MAX + 1))
+    except (OSError, ValueError, UnicodeDecodeError) as x:
+        return None, '%s unlesbar (%s) -- tibber schreibt nicht' % (TIBBER_KONFIG, type(x).__name__)
+    if not isinstance(d, dict) or set(d) != {'token'} or not isinstance(d['token'], str) or not TIBBER_TOKEN_FORM.match(d['token']):
+        return None, '%s ungueltig (erwartet genau {"token": 20..200 Zeichen ASCII ohne Anfuehrungszeichen und Backslash}) -- tibber schreibt nicht' % TIBBER_KONFIG
+    return d['token'], None
+
+
+def lage_rechner_leser(host, port):
+    """LESER_V1 (d), frisch: GET /api/v1/takte und /api/v1/zustand wie lage_rechner_gruppe (ohne Marker) -> (gelesen, {takte: {Schreiber: n},
+    gesamt, quelle, grund, um}). Nicht gelesen = alles Unbekannte zaehlt wie ein Takt (hindernis rechner_unbekannt)."""
+    info = {'takte': None, 'gesamt': None, 'quelle': None, 'grund': None, 'um': jetzt_iso()}
+    try:
+        with _OHNE_PROXY.open('http://%s:%d/api/v1/takte' % (host, port), timeout=TAKTE_ZEIT_S) as r:
+            if r.status != 200:
+                raise ValueError('HTTP %s' % r.status)
+            t = json.loads(r.read(1048576).decode('utf-8'))
+        if not isinstance(t, dict) or t.get('schnittstelle') != 1 or not isinstance(t.get('takte'), list) \
+                or not all(isinstance(x_, dict) and isinstance(x_.get('befehl'), str) for x_ in t['takte']):
+            raise ValueError('keine Takt-Auskunft')
+        c_ = t.get('crontab') if isinstance(t.get('crontab'), dict) else {}
+        if not isinstance(c_.get('gelesen_um'), str) or not isinstance(c_.get('md5'), str):
+            raise ValueError('Takte noch nicht gelesen')
+        with _OHNE_PROXY.open('http://%s:%d/api/v1/zustand' % (host, port), timeout=TAKTE_ZEIT_S) as r:
+            if r.status != 200:
+                raise ValueError('Zustand HTTP %s' % r.status)
+            z = json.loads(r.read(1048576).decode('utf-8'))
+        zc = z.get('crontab') if isinstance(z, dict) and isinstance(z.get('crontab'), dict) else {}
+        zf = z.get('fuehrt') if isinstance(z, dict) and isinstance(z.get('fuehrt'), dict) else {}
+        if not (zc.get('quelle') == 'crontab -l' or (z.get('betrieb') == 'fuehrt' and zf.get('crontab_zeilen') == 0 and not zf.get('crontab_fehler'))):
+            raise ValueError('cron koennte Takte starten, die die Liste nicht nennt')
+        info['takte'] = {n_: sum(1 for x_ in t['takte'] if LESER_JOBS[n_][4].search(x_['befehl'])) for n_ in LESER_JOBS}
+        info['takte']['zeitstrahl'] = sum(1 for x_ in t['takte'] if LESER_ZEITSTRAHL_RE.search(x_['befehl']))
+        info['gesamt'], info['quelle'] = len(t['takte']), str(zc.get('quelle'))[:40]
+        return True, info
+    except urllib.error.HTTPError as x:
+        info['grund'] = 'Takte des Rechners unbekannt (HTTP %s) -- zaehlt wie ein Takt' % x.code
+    except Exception as x:   # noqa: BLE001
+        info['grund'] = 'Takte des Rechners unbekannt (%s) -- zaehlt wie ein Takt' % (str(x)[:80] if isinstance(x, ValueError) else type(x).__name__)
+    return False, info
+
+
+def tor_fassung_ok():
+    """TOR_FASSUNG_V1: traegt basis/schreibtor.py im Abbild VERSION = 'SCHREIBTOR_V3' oder hoeher (--schreiber-datei, ZUSTAND_V1)? Wirft nie."""
+    try:
+        with open(os.path.join(APP, 'basis', 'schreibtor.py'), encoding='ascii', errors='replace') as f:
+            m = _TOR_FASSUNG.search(f.read(1 << 20))
+        return m is not None and int(m.group(1)) >= 3
+    except OSError:
+        return False
+
+
+def schreiber_datei_schreiben(name, bis_s):
+    """LESER_V1: die Schreiber-Datei des Schreibtors NUR fuer diesen Schreiber (Fassung 1, bis = jetzt + bis_s, <= 1800), atomar, 0600 root."""
+    os.makedirs(SCHREIBTOR_DIR, mode=0o700, exist_ok=True)
+    d = {'fassung': 1, 'schreiber': {name: {'an': True, 'bis': time.time() + min(float(bis_s), 1800.0), 'grund': 'Lauf der App'}}}
+    try:
+        os.unlink(SCHREIBTOR_SCHREIBER + '.neu')
+    except FileNotFoundError:
+        pass
+    fd = os.open(SCHREIBTOR_SCHREIBER + '.neu', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'w', encoding='ascii') as f:
+        f.write(json.dumps(d, ensure_ascii=True) + '\n')
+    os.replace(SCHREIBTOR_SCHREIBER + '.neu', SCHREIBTOR_SCHREIBER)
+
+
+def schreiber_datei_weg():
+    """LESER_V1: die Schreiber-Datei des Schreibtors weg -> True, wenn sie nicht (mehr) da ist. Wirft nie."""
+    try:
+        os.unlink(SCHREIBTOR_SCHREIBER)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        return False
+    return not os.path.lexists(SCHREIBTOR_SCHREIBER)
 
 
 def kern_budget(job, lt):
@@ -1279,6 +1511,9 @@ def nutzer_probe(ids, tor_pid):
     _GEN24_PROBE[0] = None   # GRUPPE_GEN24_V1: jede Probe neu
     if GRUPPE and os.path.lexists(os.path.join(KONFIG, GEN24_KONFIG)):
         alle.append(('gen24_konfig', os.path.join(KONFIG, GEN24_KONFIG)))
+    _TIBBER_PROBE[0] = None   # LESER_V1: tibber.json wie gen24.json -- nur PermissionError ist verschlossen
+    if LESER and os.path.lexists(os.path.join(KONFIG, TIBBER_KONFIG)):
+        alle.append(('tibber_konfig', os.path.join(KONFIG, TIBBER_KONFIG)))
     try:
         r = subprocess.run([PY, '-I', '-B', '-c', _PROBE_CODE] + [x for z in alle for x in z], cwd='/', env={'PATH': pfad_ohne_influx(), 'LANG': 'C.UTF-8'},
                            capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL, **nutzer_kw(ids))
@@ -1289,6 +1524,8 @@ def nutzer_probe(ids, tor_pid):
     offen = [n for n, _p in ziele if d.get(n) != 'PermissionError']
     if 'gen24_konfig' in d:   # GRUPPE_GEN24_V1: nur PermissionError ist verschlossen; alles andere sperrt die Gruppe (gruppe_lage)
         _GEN24_PROBE[0] = str(d['gen24_konfig'])[:40]
+    if 'tibber_konfig' in d:   # LESER_V1
+        _TIBBER_PROBE[0] = str(d['tibber_konfig'])[:40]
     if d.get('cmdline_tor') != 'ohne evcc-URL':
         offen.append('cmdline_tor')
     befund = None
@@ -1999,6 +2236,14 @@ class Schatten:
         self.gen24 = {'an': False, 'grund': 'Schreibtor noch nicht gestartet'}   # GRUPPE_GEN24_V1: Gen24-Ziel des Schreibtors beim letzten Start
         self.flock_ok = None                                           # GRUPPE_GEN24_V1: flock -w im Abbild (einmal gemessen)
         self.stellt = False                                            # ZP S2: ein stellender Lauf haelt gerade die scharf-Datei
+        self.le = {n_: {'seit': None, 'lauf': None, 'ausgelassen': 0, 'antritt': False, 'raeumen': False, 'offen': None, 'nachholen_um': 0.0,
+                        'hindernisse': ['schalter'], 'grund': None, 'erfolg': False} for n_ in SCHREIBER_NAMEN}   # LESER_V1 je Schreiber
+        self.le_schalter = (False, [], None)                          # LESER_V1: (datei da, an, Grund) beim letzten Blick
+        self.le_rechner = (0.0, False, None)                          # LESER_V1 (d): (Zeit, gelesen, info) -- hoechstens eine Abfrage je Minute
+        self.le_eids = (None, None)                                   # LESER_V1: (code_md5, {Ziel: entity_id}) der Rollen-Ziele
+        self.le_auskunft_um = 0.0                                      # LESER_V1: letzte Auskunft
+        self.le_nachholen_minute = None                               # NACHHOLEN_V1: einmal je Minute fragen
+        self.le_uhr = time.localtime                                  # LESER_V1: Uhr des Zeitbudgets (Proben setzen eine eigene)
 
     def melde(self, schluessel, text, immer=False):
         if immer or self.letzt_log.get(schluessel) != text:
@@ -2022,6 +2267,8 @@ class Schatten:
             cmd += ['--datei', 'kern_status=' + KERN_STATUS]
             for n_, _r in KERN_KOPIEN:
                 cmd += ['--datei', '%s=%s' % (n_, os.path.join(DATA, n_ + '.json'))]
+        if STELLEN and LESER:   # LESER_V1: Auskunft APP_SCHREIBER_V1
+            cmd += ['--datei', 'schreiber=' + SCHREIBER_STATUS]
         if EVCC_APP:   # EVCC_APP_V2: nur mit gueltiger evcc.json oeffnet das Tor den lesenden evcc-Weg (127.0.0.1:EVCC_PORT)
             u_, g_ = evcc_lage()
             try:   # EVCC_DATEI_V1: die URL geht als Datei 0600 ans Tor, nie auf die Kommandozeile
@@ -2348,11 +2595,16 @@ class Schatten:
             self.stuetze['heim_mb'] = mb
             vorher = plaene_jetzt() if name == 'verteiler' else None
             ab_vorher = ablage_stand() if name in ZULIEFERER else None
+            le_env = self.leser_zeitstrahl_env(zeit) if (STELLEN and LESER and name == 'zeitstrahl') else None   # LESER_V1 (3a): frei -> dieser Schritt schreibt
             try:
-                rc, dauer = self.skript(name, zeit, logrel, modus, py_opt, argumente)
+                rc, dauer = self.skript(name, zeit, logrel, modus, py_opt, argumente, env=le_env)
             finally:
+                if le_env is not None:
+                    schreiber_datei_weg()   # LESER_V1: die Schreiber-Datei nur fuer die Dauer des Schritts
                 if ab_vorher is not None:
                     zl_ablage_merken(ab_vorher)   # ABLAGE_WEG_V1: auch nach rc != 0 oder Zeitlimit (ein Teil kann abgelegt sein)
+            if le_env is not None:   # LESER_V1: der Lauf steht auch in der Auskunft der Schreiber
+                self.leser_vermerk('zeitstrahl', 'Kette', rc, dauer, zeit)
             ende = jetzt_iso()
             zg = None
             if not isinstance(rc, int):   # Zeitlimit: rc bleibt eine Zahl oder null (Pflicht-Zahlen des Vergleichs), der Grund steht in fehler
@@ -2525,6 +2777,8 @@ class Schatten:
             self.status_schreiben()
             if STELLEN:   # STELLEN_V1: eigener Faden, gleiche Sperre wie die Kette
                 self.stellen_raeumen('App-Start', alle=True)
+                if LESER:   # LESER_V1: die Auskunft gleich beim Start (stellen_raeumen nahm eine alte Schreiber-Datei schon weg)
+                    self.leser_auskunft()
                 threading.Thread(target=self.stellen_takt, name='steller', daemon=True).start()
             sofort = os.environ.get('ES_KETTE_SOFORT') == '1'
             takt_s = float(os.environ.get('ES_KETTE_TAKT_S') or 0)
@@ -2609,6 +2863,8 @@ class Schatten:
                     if GRUPPE:   # GRUPPE_GEN24_V1: die Takte der Gruppe in dieser Minute, nach d2
                         self.gruppe_minute(lt)
                         self.gen24_anmeldeprobe(lt)   # ANMELDEPROBE_V1
+                    if LESER and not self.stopp.is_set():   # LESER_V1 (3a): nach d2, Gruppe und Anmeldeprobe, VOR dem Kern
+                        self.leser_minute(lt)
                     if KERN and not self.stopp.is_set():   # KERN_SCHATTEN_V1: nach den Stellern
                         self.kern_minute(lt)
                 self.stopp.wait(0.5)
@@ -2625,7 +2881,7 @@ class Schatten:
             L['teile']['ab'] = g_ or 'ok'
             if not ok_:
                 L['grund'] = g_
-                if not self.gruppe_braucht_tor():   # GRUPPE_GEN24_V1: das Tor gehoert dann auch der Gruppe
+                if not self.gruppe_braucht_tor() and not self.leser_braucht_tor():   # GRUPPE_GEN24_V1: das Tor gehoert dann auch der Gruppe; LESER_V1: und den Schreibern
                     self.st_tor_stoppen()
                 return L
             L['eingerichtet'] = True
@@ -3285,6 +3541,381 @@ class Schatten:
             return
         self.kern_lauf('grundlast', 'Takt %02d:%02d' % (lt.tm_hour, lt.tm_min), zeit=z)
 
+    # ---- LESER_V1 (APP_START_V11): die Laeufe der Leser -- je Lauf frisch (a)-(d), Schreiber-Datei nur waehrend des Laufs und nur fuer ihn
+    def leser_braucht_tor(self):
+        """LESER_V1: ist ein Schreiber an (dann bleibt das Schreibtor an, auch ohne eingerichteten Stellweg)? Wirft nie."""
+        if not LESER:
+            return False
+        try:
+            return bool(schalter_lesen()[1])
+        except Exception:   # noqa: BLE001
+            return False
+
+    def leser_rechner(self):
+        """LESER_V1 (d): die Takte des Rechners -- hoechstens eine Abfrage je LESER_TAKTE_MERKEN_S fuer alle Schreiber -> (gelesen, info)."""
+        t_, ok_, info_ = self.le_rechner
+        if info_ is None or not 0 <= time.time() - t_ < LESER_TAKTE_MERKEN_S:
+            ok_, info_ = lage_rechner_leser(self.host, self.port)
+            self.le_rechner = (time.time(), ok_, info_)
+        return ok_, info_
+
+    def leser_ziel_eids(self):
+        """LESER_V1: {Ziel: entity_id oder None} -- Rollen ueber basis.anlage im Kettenheim (wie rollen_eids, als der Nutzer), feste Namen direkt;
+        einmal je Code der Stuetze. Nicht bestimmbar -> SchattenFehler (kein Lauf: eine alte Ablage koennte den echten Zustand verdecken)."""
+        cm = self.stuetze.get('code_md5')
+        if self.le_eids[1] is None or self.le_eids[0] != cm:
+            rollen = sorted({z_[1] for n_ in SCHREIBER_NAMEN for z_ in LESER_ZIELE[n_] if z_[0] == 'rolle'})
+            try:
+                r = subprocess.run([PY, '-B', '-c', _LESER_ROLLEN_CODE] + rollen, env=skript_umgebung(self.tz, self.ids), cwd=KETTE, capture_output=True,
+                                   text=True, timeout=30, stdin=subprocess.DEVNULL, **nutzer_kw(self.ids))
+                self.reste_beenden('dem Rollen-Aufruf der Leser')
+                m = json.loads((r.stdout.strip().splitlines() or [''])[-1]) if r.returncode == 0 else None
+            except Exception:   # noqa: BLE001
+                m = None
+            if not (isinstance(m, dict) and set(m) == set(rollen) and all(v_ is None or (isinstance(v_, str) and EID_ABLAGE.match(v_)) for v_ in m.values())):
+                raise SchattenFehler('eids der Schreiber nicht bestimmbar (basis.anlage im Kettenheim) -- kein Lauf, eine alte Ablage koennte gelten')
+            m.update({z_[1]: z_[1] for n_ in SCHREIBER_NAMEN for z_ in LESER_ZIELE[n_] if z_[0] == 'eid'})
+            self.le_eids = (cm, m)
+        return dict(self.le_eids[1])
+
+    def leser_lage(self, name, an=None):
+        """LESER_V1 (3, 3a, 3b): (a)-(d) fuer einen Schreiber -> (hindernisse, gruende). schreibt == (hindernisse == []). Wirft nie."""
+        h, g = [], []
+
+        def nein(wort, grund):
+            if wort not in h:
+                h.append(wort)
+            g.append(str(grund)[:160])
+        try:
+            an = self.le_schalter[1] if an is None else an
+            if self.gesperrt or self.stopp.is_set():
+                nein('gesperrt', self.gesperrt or 'die App stoppt')
+            try:
+                with open(os.path.join(DATA, 'anlage', 'anlage.json'), encoding='utf-8') as f:
+                    if t4_art(json.loads(f.read())) != 'eigen':
+                        nein('gesperrt', 'Pruefstandort: dort schreibt nie ein Schreiber')
+            except (OSError, ValueError) as x:
+                nein('gesperrt', 'Standort der App nicht lesbar (%s)' % type(x).__name__)
+            if name not in an:
+                nein('schalter', self.le_schalter[2] or 'nicht an in %s' % SCHREIBER_KONFIG)
+            if self.stuetze.get('stand') is None or self.stuetze.get('fehler'):
+                nein('stuetze', 'Stuetze: %s' % (self.stuetze.get('fehler') or 'noch kein Abgleich'))
+            skript = 'zeitstrahl' if name == 'zeitstrahl' else LESER_JOBS[name][0]
+            try:
+                os.close(_heim_datei_fd(skript + '.py'))
+            except (OSError, SchattenFehler):
+                nein('code', '%s.py fehlt im Kettenheim (Stuetze)' % skript)
+            if self.tor_zustand() is None:
+                nein('lesetor', 'Lesetor antwortet nicht')
+            if not tor_fassung_ok():   # TOR_FASSUNG_V1: das Tor kennt --schreiber-datei nicht -- es laeuft fuer die Steller wie in V10
+                nein('schreibtor', 'Schreibtor im Abbild aelter als V3')
+            if not (self.st_tor_wache() if name in an else self.st_tor_zustand() is not None):   # nur ein Schreiber, der an ist, startet das Schreibtor
+                nein('schreibtor', 'Schreibtor lebt nicht')
+            elif name != 'deckel_zeuge' and not isinstance((self.st_tor_zustand() or {}).get('schreiber'), dict):
+                nein('schreibtor', 'Schreibtor ohne Schreiber (ZUSTAND_V1, schreibtor.py V3)')
+            if name == 'deckel_zeuge':   # LESER_V1: schreibt an Stellglieder des Ladeziels -- nur, wenn es in der App scharf ist
+                e_ = ((self.gr.get('lage') or {}).get('stellwege') or {}).get(LESER_LADEZIEL) or {}
+                if not e_.get('scharf'):
+                    nein('schreibtor', 'Ladeziel in der App nicht scharf (%s)' % (e_.get('grund') or 'keine Lage'))
+            if name == 'tibber':
+                tok_, gz_ = tibber_lage()
+                if tok_ is None:
+                    nein('zugang', gz_)
+                elif self.ids and _TIBBER_PROBE[0] != 'PermissionError':   # wie gen24_verschlossen
+                    nein('zugang', '%s ist fuer %s nicht verschlossen (%s)' % (TIBBER_KONFIG, NUTZER_NAME, _TIBBER_PROBE[0] or 'nicht geprueft'))
+                tok_ = None
+            if self.host is not None and (name in an or self.le_rechner[2] is not None):   # (d) nur mit stuetze_von
+                ok_r, info_r = self.leser_rechner() if name in an else self.le_rechner[1:]
+                if not ok_r:
+                    nein('rechner_unbekannt', info_r.get('grund'))
+                elif (info_r.get('takte') or {}).get(name):
+                    nein('rechner_takt', 'der Rechner fuehrt %d Takt(e) fuer %s.py' % (info_r['takte'][name], skript))
+            elif self.host is not None:
+                nein('rechner_unbekannt', 'Takte des Rechners noch nicht gefragt')
+        except Exception as x:   # noqa: BLE001 -- fail-safe: nicht frei
+            nein('gesperrt', 'Lage nicht bestimmbar (%s)' % type(x).__name__)
+        return h, g
+
+    def leser_stand(self, name, h, g):
+        """LESER_V1 / ANTRITT_V1: Hindernisse merken; wird ein Schreiber frei, beginnt 'seit', der Antritt und das Raeumen der Ablage."""
+        E = self.le[name]
+        E['hindernisse'], E['grund'] = list(h), ('; '.join(g)[:300] or None)
+        if h:
+            E.update(seit=None, antritt=False, offen=None, nachholen_jetzt=False)
+        elif E['seit'] is None:
+            E.update(seit=jetzt_iso(), antritt=True, raeumen=True, erfolg=False, antritt_n=0, antritt_um=0.0)   # ANTRITT_V1: Versuche je Freiwerden
+
+    @staticmethod
+    def antritt_faellig(E):
+        """ANTRITT_V1 (Nacharbeit): frei geworden, noch kein Lauf mit rc 0, weniger als ANTRITT_MAX Versuche, der letzte mindestens ANTRITT_ABSTAND_S her."""
+        return bool(E.get('antritt')) and int(E.get('antritt_n') or 0) < ANTRITT_MAX and not 0 <= time.time() - float(E.get('antritt_um') or 0.0) < ANTRITT_ABSTAND_S
+
+    def leser_umgebung(self, name, token=None):
+        """LESER_V1 (Abschnitt 1): wie die Kette, aber ohne ES_SCHATTEN; ZUSTAND_URL und SCHREIB_URL = Schreibtor, ES_IN_APP=1; nur tibber TIBBER_TOKEN.
+        Kein MQTT_*."""
+        env = skript_umgebung(self.tz, self.ids)
+        env.pop('ES_SCHATTEN', None)
+        tor_ = 'http://127.0.0.1:%d' % SCHREIBTOR_PORT
+        env.update(ZUSTAND_URL=tor_, SCHREIB_URL=tor_, ES_IN_APP='1')   # Vertrag: ES_IN_APP (ES_APP ist der Ordner der App)
+        if name == 'tibber' and token:
+            env['TIBBER_TOKEN'] = token
+        return env
+
+    def leser_ablage_raeumen(self, name):
+        """LESER_V1 (3a): vor dem ersten Lauf eines frei gewordenen Schreibers die Ablage-Dateien des Lesetors fuer seine eids weg (ein altes Overlay
+        verdeckte den echten Zustand), Lesetor neu, die Auskunft darf keine mehr zeigen. Wie zl_ablage_raeumen; wirft SchattenFehler."""
+        m = self.leser_ziel_eids()
+        eids = {m[z_[1]] for z_ in LESER_ZIELE[name] if m.get(z_[1])}
+        dateien = sorted(e for e in eids if os.path.lexists(os.path.join(LT_ABLAGE, e + '.json')))
+        if dateien or (self.ov_eids(self.tor_zustand()) & eids):
+            for e in dateien:
+                try:
+                    os.remove(os.path.join(LT_ABLAGE, e + '.json'))
+                except OSError as x:
+                    raise SchattenFehler('Ablage von %s nicht entfernt (%s) -- kein Lauf' % (name, type(x).__name__))
+            z = self.tor_neu()
+            if z is None:
+                raise SchattenFehler(self.tor_startfehler or 'Lesetor nach dem Entfernen der Ablage nicht wieder da -- kein Lauf')
+            if self.ov_eids(z) & eids:
+                raise SchattenFehler('Lesetor zeigt nach dem Neustart noch eine Ablage von %s -- kein Lauf' % name)
+            log('LESER %s frei: %d Ablage(n) des Lesetors entfernt, Lesetor neu gestartet' % (name, len(dateien)))
+        self.le[name]['raeumen'] = False
+
+    def leser_vermerk(self, name, warum, rc, dauer, zeit, rec=None):
+        """LESER_V1: ein Lauf in die Auskunft; rc 0 beendet den Antritt (ANTRITT_V1)."""
+        rec = rec or {'letzt': jetzt_iso(), 'warum': warum}
+        rec.update(rc=rc if isinstance(rc, int) else None, dauer_s=dauer,
+                   fehler=None if rc == 0 else ('gestoppt' if rc == 'gestoppt' else 'Zeitlimit %d s' % zeit if not isinstance(rc, int) else 'rc %s' % rc))
+        E = self.le[name]
+        E['lauf'] = rec
+        if rc == 0:
+            E.update(erfolg=True, antritt=False)
+        self.melde('leser_' + name, 'LESER %s: %s' % (name, 'rc 0' if rc == 0 else rec['fehler']))
+
+    def leser_lauf(self, name, warum, zeit):
+        """LESER_V1: ein Lauf eines Schreibers unter der einen Sperre (nie neben einem anderen Skript), nur wenn die frische Lage frei ist.
+        -> True, wenn das Skript gestartet ist."""
+        skript, argumente, zeit_job, logrel, _re = LESER_JOBS[name]
+        zeit = max(1, min(zeit_job, int(zeit)))
+        E = self.le[name]
+        rec = {'letzt': jetzt_iso(), 'warum': warum, 'rc': None, 'dauer_s': 0.0, 'fehler': None}
+        if not self.kette_sperre.acquire(blocking=False):
+            E['ausgelassen'] += 1
+            E['lauf'] = dict(rec, fehler='ausgelassen: ein anderes Skript haelt die Sperre')
+            if name != 'poll_guard' and warum.startswith('Takt') and not E.get('offen'):
+                E['offen'] = (warum, time.time() + LESER_NACHHOLEN_MIN * 60)
+            self.leser_auskunft()
+            return False
+        gestartet, stellt = False, False
+        try:
+            self.le_rechner = (0.0, False, None)   # FRISCH_VOR_START_V1: die Takte des Rechners frisch, nie der Merkwert
+            h, g = self.leser_lage(name)   # frisch, unmittelbar vor dem Start
+            tok = None
+            if not h and name == 'deckel_zeuge':   # das Ladeziel frisch (wie gruppe_lauf)
+                G = self.gruppe_lage()
+                self.gr['lage'] = G
+                if not G['stellwege'][LESER_LADEZIEL]['scharf']:
+                    h, g = ['schreibtor'], ['Ladeziel in der App nicht scharf (%s)' % (G['stellwege'][LESER_LADEZIEL]['grund'] or '-')]
+            if not h and name == 'tibber':
+                tok, gz_ = tibber_lage()
+                if tok is None:
+                    h, g = ['zugang'], [gz_]
+            self.leser_stand(name, h, g)
+            if h:
+                E['lauf'] = dict(rec, fehler=('nicht frei: %s' % E['grund'])[:300])
+                return False
+            if E['raeumen']:
+                self.leser_ablage_raeumen(name)
+            z2 = leser_budget(name, self.le_uhr())   # BUDGET_VOR_START_V1: nach der Vorbereitung neu, mit frischer Uhr
+            if z2 is None:
+                E['ausgelassen'] += 1
+                E['lauf'] = dict(rec, fehler='ausgelassen: nach der Vorbereitung reicht die Minute nicht mehr (Zeitbudget bis Sekunde %d)' % LESER_ENDE_S)
+                if name != 'poll_guard' and warum.startswith('Takt') and not E.get('offen'):
+                    E['offen'] = (warum, time.time() + LESER_NACHHOLEN_MIN * 60)
+                return False
+            zeit = min(zeit, z2)
+            env = self.leser_umgebung(name, tok)
+            tok = None
+            schreiber_datei_schreiben(name, zeit + LESER_BIS_PLUS_S)
+            if name == 'deckel_zeuge':
+                scharf_datei_schreiben('Leser deckel_zeuge', stellwege=[LESER_LADEZIEL], bis_s=zeit + LESER_BIS_PLUS_S)
+                self.stellt = stellt = True   # ZP S2: kein anderer Weg raeumt die scharf-Datei eines laufenden Laufs
+            gestartet = True
+            E['offen'], E['nachholen_jetzt'] = None, False   # ANTRITT_V1: der Antritt endet erst mit rc 0 (leser_vermerk) oder nach ANTRITT_MAX Versuchen
+            if warum.startswith('Antritt'):
+                E['antritt_n'], E['antritt_um'] = int(E.get('antritt_n') or 0) + 1, time.time()
+                if E['antritt_n'] >= ANTRITT_MAX:
+                    E['antritt'] = False   # danach gilt nur noch sein Takt
+            try:
+                rc, dauer = self.skript(skript, zeit, logrel, 'a', (), argumente, env=env)
+            finally:
+                schreiber_datei_weg()
+                if stellt:
+                    self.stellt = False
+                    scharf_datei_weg()
+            self.leser_vermerk(name, warum, rc, dauer, zeit, rec)
+        except Exception as x:   # noqa: BLE001 -- nie in den Dienst hinein; fail-safe
+            schreiber_datei_weg()
+            if stellt:
+                self.stellt = False
+                scharf_datei_weg()
+            E['lauf'] = dict(rec, fehler=(str(x)[:200] if isinstance(x, SchattenFehler) else '%s: %s' % (type(x).__name__, str(x)[:120])))
+            self.melde('leser_' + name, 'LESER %s: %s' % (name, E['lauf']['fehler']))
+        finally:
+            self.kette_sperre.release()
+            self.leser_auskunft()
+        return gestartet
+
+    def leser_nachholen(self):
+        """NACHHOLEN_V1 (Ersatz fuer rest_wiederkehr.py): je freiem Schreiber mit Zustands-Zielen einmal je Minute GET /api/states/<erste eid> ueber
+        das Lesetor; 404 und HA meldet unter /api/config state RUNNING -> der Job laeuft im naechsten freien Slot, hoechstens einmal je 5 Minuten."""
+        def hole(pfad):
+            rq = urllib.request.Request('http://127.0.0.1:%d%s' % (TOR_PORT, pfad), headers={'Authorization': 'Bearer lesetor'})
+            try:
+                with _OHNE_PROXY.open(rq, timeout=5) as r:
+                    return r.status, json.loads(r.read(1048576).decode('utf-8') or 'null')
+            except urllib.error.HTTPError as x:
+                return x.code, None
+        for n_ in LESER_JOBS:
+            E = self.le[n_]
+            z_ = [z for z in LESER_ZIELE[n_] if z[2] == 'z']
+            if E['hindernisse'] or not z_ or E.get('nachholen_jetzt') or 0 <= time.time() - E['nachholen_um'] < NACHHOLEN_ABSTAND_S:
+                continue
+            try:
+                eid = self.leser_ziel_eids().get(z_[0][1])
+                if not eid:
+                    continue
+                st_, _d = hole('/api/states/' + eid)
+                if st_ != 404:
+                    continue
+                st2, c_ = hole('/api/config')
+                if st2 == 200 and isinstance(c_, dict) and c_.get('state') == 'RUNNING':
+                    E['nachholen_jetzt'], E['nachholen_um'] = True, time.time()
+                    self.melde('leser_nachholen_' + n_, 'LESER %s: %s fehlt in Home Assistant (404, HA laeuft) -- Lauf im naechsten Slot' % (n_, eid), immer=True)
+            except Exception:   # noqa: BLE001
+                continue
+
+    def leser_minute(self, lt, nun=None):
+        """LESER_V1 (3a): im Faden des Stellers nach d2, Gruppe und Anmeldeprobe, vor dem Kern. Schalter frisch, Lage je Schreiber, NACHHOLEN_V1,
+        dann die faelligen Laeufe (Takt, Nachholen eines ausgefallenen Takts binnen 3 Minuten, Antritt, Nachholen nach 404) mit Zeitbudget."""
+        try:
+            nun = time.localtime() if nun is None else nun
+            self.le_schalter = schalter_lesen()
+            an = self.le_schalter[1]
+            if not self.kette_sperre.acquire(blocking=False):   # die Lage startet ggf. das Schreibtor -- nur unter der einen Sperre (wie TOR_EIN_FADEN_V1)
+                for n_ in leser_faellig(lt):
+                    E = self.le[n_]
+                    if not E['hindernisse']:
+                        E['ausgelassen'] += 1
+                        E['lauf'] = {'letzt': jetzt_iso(), 'warum': 'Takt', 'rc': None, 'dauer_s': 0.0, 'fehler': 'ausgelassen: ein anderes Skript haelt die Sperre'}
+                        if n_ != 'poll_guard' and not E.get('offen'):
+                            E['offen'] = ('Takt %02d:%02d' % (lt.tm_hour, lt.tm_min), time.time() + LESER_NACHHOLEN_MIN * 60)
+                return
+            try:
+                self._leser_minute(lt, nun, an)
+            finally:
+                self.kette_sperre.release()
+        except Exception as x:   # noqa: BLE001
+            self.melde('leser', 'LESER Minute: %s' % type(x).__name__)
+
+    def _leser_minute(self, lt, nun, an):
+        """LESER_V1: der Teil von leser_minute unter der Sperre."""
+        bild = []
+        for n_ in SCHREIBER_NAMEN:
+            if not an:   # SCHALTER_LEER_V1: nichts an -- nur das Hindernis schalter, keine Anfrage an Lesetor, Schreibtor oder Rechner
+                h, g = ['schalter'], [self.le_schalter[2] or 'nicht an in %s' % SCHREIBER_KONFIG]
+            else:
+                h, g = self.leser_lage(n_, an)
+            self.leser_stand(n_, h, g)
+            bild.append((n_, tuple(h)))
+        if an:
+            mk_ = (lt.tm_year, lt.tm_yday, lt.tm_hour, lt.tm_min)
+            if self.le_nachholen_minute != mk_:
+                self.le_nachholen_minute = mk_
+                self.leser_nachholen()
+        faellig = leser_faellig(lt)
+        vorbei = (nun.tm_hour, nun.tm_min) != (lt.tm_hour, lt.tm_min)
+        for n_ in LESER_JOBS:
+            E = self.le[n_]
+            if E.get('offen') and time.time() > E['offen'][1]:
+                E['offen'] = None
+            if E['hindernisse'] or self.stopp.is_set():
+                continue
+            warum = ('Takt %02d:%02d' % (lt.tm_hour, lt.tm_min) if n_ in faellig else 'Nachholen %s' % E['offen'][0] if E.get('offen')
+                     else ('Antritt' if not E.get('antritt_n') else 'Antritt %d' % (E['antritt_n'] + 1)) if self.antritt_faellig(E)
+                     else 'Nachholen' if E.get('nachholen_jetzt') else None)
+            if warum is None:
+                continue
+            if not warum.startswith('Takt') and lt.tm_min % 15 in (7, 8, 9, KERN_SLOT):   # Fenster der Kette und KERN_SLOT_FREI_V1: nur Takte
+                continue
+            uhr = self.le_uhr()   # die ECHTE Uhr vor jedem Lauf (Proben: le_uhr)
+            vorbei = vorbei or (uhr.tm_hour, uhr.tm_min) != (lt.tm_hour, lt.tm_min)   # BUDGET_VOR_START_V1: vor JEDEM Job; vorbei bleibt vorbei
+            z = None if vorbei else leser_budget(n_, uhr)
+            if z is None:   # ZEITBUDGET: faellt aus, gezaehlt, Grund im Status; ein Takt wird binnen 3 Minuten nachgeholt (ausser poll_guard)
+                E['ausgelassen'] += 1
+                E['lauf'] = {'letzt': jetzt_iso(), 'warum': warum, 'rc': None, 'dauer_s': 0.0,
+                             'fehler': 'ausgelassen: die Minute reicht nicht (Zeitbudget bis Sekunde %d)' % LESER_ENDE_S}
+                if n_ != 'poll_guard' and warum.startswith('Takt') and not E.get('offen'):
+                    E['offen'] = (warum, time.time() + LESER_NACHHOLEN_MIN * 60)
+                continue
+            self.leser_lauf(n_, warum, z)
+        if bild != getattr(self, '_le_bild', None) or not 0 <= time.time() - self.le_auskunft_um < LESER_AUSKUNFT_S:
+            self._le_bild = bild
+            self.leser_auskunft()
+
+    def leser_zeitstrahl_env(self, zeit):
+        """LESER_V1 (3a): ist der Schreiber zeitstrahl frei, bekommt NUR dieser Schritt der Kette die schreibende Umgebung und die Schreiber-Datei
+        (fuer die Dauer des Schritts) -> env oder None (wie bisher im Schatten). Wirft nie."""
+        E = self.le['zeitstrahl']
+        try:
+            self.le_schalter = schalter_lesen()
+            if 'zeitstrahl' not in self.le_schalter[1]:   # SCHALTER_LEER_V1: nicht an -- keine Anfrage
+                self.leser_stand('zeitstrahl', ['schalter'], [self.le_schalter[2] or 'nicht an in %s' % SCHREIBER_KONFIG])
+                return None
+            self.le_rechner = (0.0, False, None)   # FRISCH_VOR_START_V1: auch vor dem schreibenden Kettenschritt
+            h, g = self.leser_lage('zeitstrahl')
+            self.leser_stand('zeitstrahl', h, g)
+            if h:
+                return None
+            if E['raeumen']:
+                self.leser_ablage_raeumen('zeitstrahl')
+            schreiber_datei_schreiben('zeitstrahl', zeit + LESER_BIS_PLUS_S)
+            return self.leser_umgebung('zeitstrahl')
+        except Exception as x:   # noqa: BLE001
+            schreiber_datei_weg()
+            E['lauf'] = {'letzt': jetzt_iso(), 'warum': 'Kette', 'rc': None, 'dauer_s': 0.0,
+                         'fehler': ('%s -- der Schritt lief im Schatten' % (str(x)[:160] if isinstance(x, SchattenFehler) else type(x).__name__))[:300]}
+            return None
+
+    def leser_auskunft(self):
+        """LESER_V1 (3a, 3b): /data/schreiber.json (APP_SCHREIBER_V1) atomar. Nie ein Zugang. Wirft nie."""
+        try:
+            da, an, sg = self.le_schalter
+            _t, ok_r, info_r = self.le_rechner
+            try:
+                with open(os.path.join(SCHREIBTOR_DIR, 'schreibtor_zustand.json'), encoding='utf-8') as f:
+                    tz_ = json.loads(f.read(1048576)).get('schreiber')
+            except Exception:   # noqa: BLE001
+                tz_ = None
+            S, R = {}, {}
+            for n_ in SCHREIBER_NAMEN:
+                E = self.le[n_]
+                nt = ((info_r or {}).get('takte') or {}).get(n_) if ok_r else None
+                zl = [z_[1] for z_ in LESER_ZIELE[n_]]
+                t_ = (tz_ or {}).get(n_) if isinstance(tz_, dict) else None
+                zz = (t_ or {}).get('zaehler') if isinstance(t_, dict) else None
+                S[n_] = {'an': n_ in an, 'schreibt': not E['hindernisse'], 'hindernisse': list(E['hindernisse']), 'grund': E['grund'], 'seit': E['seit'],
+                         'rechner': {'takte': nt, 'um': (info_r or {}).get('um') if info_r else None}, 'lauf': E['lauf'], 'ausgelassen': E['ausgelassen'],
+                         'ziele': zl, 'tor': {k_: zz.get(k_) for k_ in ('durch', 'gesperrt', 'fehler', 'letzter_durch')} if isinstance(zz, dict) else None,
+                         'antritt': {'versuche': int(E.get('antritt_n') or 0), 'fertig': bool(E.get('erfolg'))}}   # ANTRITT_V1
+                for z_ in zl:
+                    R[z_] = 'rechner' if nt else ('app' if not E['hindernisse'] else 'niemand')
+            _atomar_json(SCHREIBER_STATUS, {'fassung': 'APP_SCHREIBER_V1', 'stand': jetzt_iso(), 'version': VERSION,
+                                            'schalter': {'datei': bool(da), 'an': list(an), 'grund': sg}, 'schreiber': S, 'rollen': R})
+            self.le_auskunft_um = time.time()
+        except Exception as x:   # noqa: BLE001
+            self.melde('leser_auskunft', 'LESER Auskunft nicht geschrieben (%s)' % type(x).__name__)
+
     # ---- RUECKSETZEN_V1 (Lehre P4: kein Einmal-Vermerk ohne Ruecksetzweg)
     def ruecksetzen(self):
         """beim Start des Schattens, vor allem anderen: ein Auftrag KONFIG/ruecksetzen.json wird je kennung EINMAL ausgefuehrt (erledigte Kennungen
@@ -3412,6 +4043,8 @@ class Schatten:
         r_, w_ = os.pipe()
         cmd = [PY, '-B', os.path.join(APP, 'basis', 'schreibtor.py'), '--dienst', '--ziel', SUP + '/core', '--zugang-fd', str(r_),
                '--anlage', os.path.join(DATA, 'anlage'), '--scharf-datei', SCHREIBTOR_SCHARF, '--kanal', SCHREIBTOR_DIR, '--port', str(SCHREIBTOR_PORT)]
+        if LESER and tor_fassung_ok():   # LESER_V1: Schreibtor V3 (ZUSTAND_V1) liest die Schreiber-Datei je Anfrage frisch; TOR_FASSUNG_V1: ein aelteres Tor startet wie in V10
+            cmd += ['--schreiber-datei', SCHREIBTOR_SCHREIBER]
         g24, g24_grund = gen24_lage() if GRUPPE else (None, 'Schalter GRUPPE aus')   # GRUPPE_GEN24_V1: Zugang bei jedem Start des Tors frisch
         gr_, gw_ = (os.pipe() if g24 else (None, None))
         if g24:   # das Passwort nur ueber eine zweite Pipe (--gen24-fd), nie Umgebung, Argument, Datei oder Log
@@ -3579,6 +4212,8 @@ def stellen_reste_raeumen(rels=None, scharf=True):
     """STELLEN_V1 / ZP_V1 (KANN-1): scharf-Datei und alle abgeleiteten Freigaben im Kettenheim weg (auch Verweise; unlink folgt nie) -> Liste der
     Namen, die bleiben. Unabhaengig von STELLEN und vom Schatten -- dienst() ruft sie VOR T4 (Reste eines Absturzes zaehlen sonst als Marker). Wirft nie."""
     bleibt = [] if (not scharf or scharf_datei_weg()) else ['schreibtor/scharf.json']   # ZP S2: scharf=False laesst sie dem laufenden Lauf
+    if LESER and rels is None and scharf and not schreiber_datei_weg():   # LESER_V1: Start, Stopp, Faden beendet, dienst() vor T4 -- nie eine Schreiber-Datei zurueck
+        bleibt.append('schreibtor/schreiber.json')
     if not os.path.isdir(KETTE) or os.path.islink(KETTE):
         return bleibt
     for rel in (ABGELEITET_ALLE if rels is None else rels):   # GRUPPE_GEN24_V1: ohne rels auch die der Gruppe

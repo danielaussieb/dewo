@@ -31,6 +31,7 @@ zaehler {durch, gesperrt, fehler}, letzte_sperre, letzter_fehler, glieder je Ste
 
 Aufruf:
   python3 -B schreibtor.py --dienst --ziel URL --zugang-fd N --anlage DIR --scharf-datei PFAD --kanal DIR [--port 8773]
+      [--gen24-host HOST[:PORT] --gen24-fd N] [--schreiber-datei PFAD]   (SCHREIBTOR_V2, ZUSTAND_V1)
   python3 -B schreibtor.py --selbsttest      (HA-Attrappe im selben Prozess auf Loopback, Zugang ueber eine Pipe)
 Nur Standardbibliothek, Python >= 3.8.
 
@@ -56,6 +57,28 @@ SCHREIBTOR_V2 (07.12.2026, Buendel e4812b, RESTPLAN P4-A1, Auftrag BAU_2026-12-4
       hausakku ODER ladeziel scharf ist) = die Spiegel der Grenzen und die Ausgaben der Polls (gen24_config_poll, gen24_backup_set --read,
       byd_fronius_poll), weil sie unter beiden Stellwegen geschrieben werden; input_text.set_value value ist ein Text (wie deckel_zeuge.py schreibt).
 Rueckweg: ein --zurueck e4812b (V1 zurueck).
+
+SCHREIBTOR_V3 (09.12.2026, Buendel e5412a, Auftrag BAU_2026-12-47, Vertrag SCHNITT_47 Abschnitt 2): ZUSTAND_V1 -- der Schreibweg fuer Zustaende
+und die Dienste der Leser. Abgelegt: nichts startet es mit --schreiber-datei (start.py V11 kommt im selben Paket). Rueckweg: ein --zurueck e5412a.
+  Z0. --schreiber-datei PFAD wird JE ANFRAGE frisch gelesen (JSON {"fassung": 1, "schreiber": {"<name>": {"an": true, "bis": <epoch s>,
+      "grund": "..."}}}), fail-closed wie die scharf-Datei (fehlt, unlesbar, kein Verweis, keine regulaere Datei, falsche Fassung, an nicht
+      genau true, bis fehlt/abgelaufen/mehr als BIS_MAX_S voraus -> 403 mit Grund). Ohne --schreiber-datei: jede Zustands-Anfrage 403
+      'Schreiber nicht eingerichtet'; jede andere Anfrage wie V2 (auch die Dienste der Leser: dann kein Stellglied -> 403 wie V2).
+  Z1. Regel Z: POST /api/states/<eid>, eid nur [a-z_]+.[a-z0-9_]+; Content-Length 1..ZUSTAND_MAX (sonst 413); Koerper ein JSON-Objekt mit
+      GENAU state (Text 0..ZUSTAND_TEXT_MAX Zeichen oder endliche Zahl, kein bool) und attributes (Objekt, kein Schluessel laenger als
+      ATTR_SCHLUESSEL_MAX); kein JSON, NaN/Infinity -> 400, sonst 403. Die eid muss in ZUSTAENDE einem Schreiber gehoeren, der laut
+      Schreiber-Datei gerade an ist. Weiter: POST <ziel>/api/states/<eid> mit dem echten Zugang, Koerper kanonisch neu, das Tor setzt
+      attributes['herkunft'] = 'app' (ueberschreibt ein mitgebrachtes). Status und Koerper von HA zurueck.
+  Z2. ZUSTAENDE je Schreiber: ('rolle', <Katalog-Schluessel>) ueber basis.anlage.ent im Ordner --anlage (wie STELLGLIEDER, neu gelesen bei
+      Aenderung von anlage.json/katalog.json) oder ('eid', <fester Name einer Entity, die unser Werkzeug selbst anlegt>). Gehoert eine eid
+      zwei Schreibern (Zustaende und schreibende Dienste der Leser zusammen), sperrt das Tor beide Schreiber ganz (Grund in der Auskunft).
+      Eine Rolle, die sich nicht aufloesen laesst, sperrt nur ihr Ziel.
+  Z3. Regel D: LESER_DIENSTE je Schreiber -- POST /api/services/<domain>/<dienst>, Koerper GENAU {"entity_id"} plus das Wertfeld (falls
+      eins genannt); value endliche Zahl LESER_WERT_MIN..LESER_WERT_MAX (kein bool). Nur, wenn der Schreiber an ist. Ein Stellglied geht vor
+      (V2 unveraendert).
+  Z4. Auskunft GET /schreibtor/zustand zusaetzlich 'schreiber': je Name an, grund, ziele [{rolle|eid, entity_id|grund (, dienst)}],
+      zaehler {durch, gesperrt, fehler, letzter_durch {zeit, entity_id, ha_status}}. Kanalzeilen eines Schreibers tragen 'schreiber'
+      (Zeilen ohne Schreiber wie V2).
 """
 import argparse
 import datetime
@@ -76,7 +99,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 'SCHREIBTOR_V2'
+VERSION = 'SCHREIBTOR_V3'   # ZUSTAND_V1
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
@@ -132,6 +155,30 @@ ZUGANG_FD_S = 10.0
 PR_SET_DUMPABLE, PR_GET_DUMPABLE = 4, 3
 GESPERRT = 'Schreibtor: gesperrt'
 _DIENST = re.compile(r'^/api/services/([a-z_]{1,40})/([a-z_]{1,40})$')
+# ZUSTAND_V1: Schreiber -> Ziele; gemessen am Code (POST /api/states der Skripte), nie geraten. waechter: schreibt den Namen 'systemcheck' aus
+# seiner Standort-Tabelle (motor/waechter_namen.json), weder Rolle noch fester Name -> hier kein Ziel (der Schreiber bleibt bekannt, ohne Ziel).
+ZUSTAENDE = {'kaelte_voraus': (('rolle', 'aus.kaelte_voraus'),),
+             'zeitstrahl': (('rolle', 'aus.zeitstrahl'),),
+             'wp_laeufe': (('rolle', 'aus.wp_letzter_lauf'),),
+             'tibber': (('rolle', 'preis.tibber'),),   # ROLLE_PREISE_V1: tibber_peak_poll.py schreibt die Entity der Rolle (kein fester Name im Repository)
+             'verteiler': (('rolle', 'aus.verteiler'), ('rolle', 'aus.verteiler_woche'), ('rolle', 'aus.absicht')),   # erst mit Paket 2 an
+             'modell': (('rolle', 'aus.modell'),),   # erst mit Paket 2 an
+             'waechter': ()}   # erst mit Paket 2 an
+# ZUSTAND_V1 Regel D: Schreiber -> ((art, schluessel, domain, dienst, wertfeld|None), ...); Koerper genau entity_id (+ wertfeld)
+LESER_DIENSTE = {'tibber': (('eid', 'input_number.tibber_rest_max_ct', 'input_number', 'set_value', 'value'),
+                            ('eid', 'input_number.tibber_rest_max_stunde', 'input_number', 'set_value', 'value'),
+                            ('eid', 'input_number.tibber_min12_ct', 'input_number', 'set_value', 'value'),
+                            ('eid', 'input_number.tibber_min12_stunde', 'input_number', 'set_value', 'value')),
+                 'poll_guard': (('rolle', 'puffer.oben_c', 'homeassistant', 'reload_config_entry', None),)}
+ZUSTAND_MAX = 1 << 20                     # ZUSTAND_V1: Koerper eines Zustands hoechstens 1 MiB
+ZUSTAND_DOMAIN = 'sensor'                 # ZUSTAND_SENSOR_V1 (Zweitpruefer e5412a SOLL 1): ein Zustands-Ziel ist immer ein sensor.* -- eine Rolle der
+                                          # Tabelle, die (verbogener Katalog) auf ein Stellglied oder einen Helfer zeigt, sperrt nur ihr Ziel
+ZUSTAND_TEXT_MAX = 255                    # ZUSTAND_V1: state als Text hoechstens 255 Zeichen (Grenze von HA)
+ATTR_SCHLUESSEL_MAX = 100                 # ZUSTAND_V1: kein Schluessel in attributes laenger
+LESER_WERT_MIN, LESER_WERT_MAX = -1.0, 10000.0   # ZUSTAND_V1 Regel D: value der Leser-Dienste
+SCHREIBER_DATEI_MAX = 65536               # ZUSTAND_V1
+_ZUSTAND = re.compile(r'^/api/states/([a-z_]+\.[a-z0-9_]+)$')   # ZUSTAND_V1
+_EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')                       # ZUSTAND_V1
 
 
 def jetzt_iso(t=None):
@@ -226,6 +273,9 @@ def regel(methode, roh):
     m = _DIENST.match(roh)
     if methode == 'POST' and m:
         return 'dienst', m.group(1), m.group(2), None
+    mz = _ZUSTAND.match(roh)   # ZUSTAND_V1 Regel Z: nur POST /api/states/<eid>
+    if methode == 'POST' and mz:
+        return 'zustand', None, mz.group(1), None
     return 'gesperrt', None, None, 'Methode oder Pfad nicht erlaubt'
 
 
@@ -311,6 +361,135 @@ def scharf_glied(pfad, sw, jetzt=None):
             return True, '%s (Gruppe %s) %s' % (s_, sw, txt)
         gruende.append(txt)
     return False, 'Gruppe %s nicht scharf: %s' % (sw, '; '.join(gruende))
+
+
+def schreiber_lage(datei, name, jetzt=None):
+    """ZUSTAND_V1 Z0: -> (True, Text) nur, wenn die Schreiber-Datei den Schreiber jetzt an nennt; sonst (False, Grund). Fail-closed, je Anfrage
+    frisch gelesen (Vorlage: scharf_lage)."""
+    if datei is None:
+        return False, 'Schreiber nicht eingerichtet'
+    t_jetzt = time.time() if jetzt is None else jetzt
+    try:
+        sfd = os.open(datei, os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+    except FileNotFoundError:
+        return False, 'Schreiber-Datei fehlt'
+    except OSError as x:
+        return False, 'Schreiber-Datei nicht lesbar (%s)' % type(x).__name__
+    try:
+        import stat as _st
+        if not _st.S_ISREG(os.fstat(sfd).st_mode):
+            return False, 'Schreiber-Datei ist keine regulaere Datei'
+        roh_b = os.read(sfd, SCHREIBER_DATEI_MAX + 1)
+    except OSError as x:
+        return False, 'Schreiber-Datei nicht lesbar (%s)' % type(x).__name__
+    finally:
+        os.close(sfd)
+    if len(roh_b) > SCHREIBER_DATEI_MAX:
+        return False, 'Schreiber-Datei zu gross'
+    try:
+        sd = json.loads(roh_b.decode('utf-8'), parse_constant=_kein_nan)
+    except (ValueError, UnicodeDecodeError):
+        return False, 'Schreiber-Datei kaputt'
+    if not isinstance(sd, dict) or sd.get('fassung') != 1 or not isinstance(sd.get('schreiber'), dict):
+        return False, 'Schreiber-Datei: kein Objekt mit fassung 1 und schreiber'
+    se = sd['schreiber'].get(name)
+    if not isinstance(se, dict):
+        return False, 'Schreiber %s nicht in der Schreiber-Datei' % name
+    if se.get('an') is not True:
+        return False, 'Schreiber %s nicht an' % name
+    s_bis = se.get('bis')
+    if isinstance(s_bis, bool) or not isinstance(s_bis, (int, float)) or not math.isfinite(float(s_bis)):
+        return False, 'Schreiber %s: bis fehlt oder keine Zahl' % name
+    if s_bis <= t_jetzt:
+        return False, 'Schreiber %s: abgelaufen (%s)' % (name, jetzt_iso(s_bis))
+    if s_bis > t_jetzt + BIS_MAX_S:
+        return False, 'Schreiber %s: bis mehr als %d s voraus' % (name, BIS_MAX_S)
+    return True, 'an bis %s' % jetzt_iso(s_bis)
+
+
+def zustand_pruefen(d):
+    """ZUSTAND_V1 Z1: Koerper (dict) -> (kanonischer Koerper mit herkunft app, None) | (None, Grund)."""
+    if set(d) != {'state', 'attributes'}:
+        return None, 'Felder: genau state und attributes'
+    st = d['state']
+    if isinstance(st, str):
+        if len(st) > ZUSTAND_TEXT_MAX:
+            return None, 'state: Text hoechstens %d Zeichen' % ZUSTAND_TEXT_MAX
+    else:
+        try:
+            zahl_ok = not isinstance(st, bool) and isinstance(st, (int, float)) and math.isfinite(float(st))
+        except (OverflowError, ValueError):
+            zahl_ok = False
+        if not zahl_ok:
+            return None, 'state: Text oder endliche Zahl'
+    at = d['attributes']
+    if not isinstance(at, dict):
+        return None, 'attributes: kein Objekt'
+    for k in at:
+        if len(k) > ATTR_SCHLUESSEL_MAX:
+            return None, 'attributes: Schluessel laenger als %d Zeichen' % ATTR_SCHLUESSEL_MAX
+    at = dict(at)
+    at['herkunft'] = 'app'   # ZUSTAND_V1: das Tor stempelt die Herkunft (ueberschreibt ein mitgebrachtes)
+    return {'state': st, 'attributes': at}, None
+
+
+def leser_wert_pruefen(v):
+    """ZUSTAND_V1 Z3: value eines Leser-Dienstes -> None (passt) oder Grund."""
+    try:
+        if not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)) and LESER_WERT_MIN <= float(v) <= LESER_WERT_MAX:
+            return None
+    except (OverflowError, ValueError):
+        pass
+    return 'value: endliche Zahl %g..%g' % (LESER_WERT_MIN, LESER_WERT_MAX)
+
+
+def ziele_aufloesen(anlage_dir):
+    """ZUSTAND_V1 Z2: -> {schreiber: {'ziele': [ziel], 'gesperrt': Grund|None}} ueber basis.anlage (Ordner anlage_dir), wie glieder_aufloesen.
+    ziel = {rolle|eid, entity_id|None, grund|None} (+ dienst, domain, feld bei Leser-Diensten). Doppelte eid ueber zwei Schreiber -> beide gesperrt."""
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    alt = os.environ.get('ANLAGE_DIR')
+    os.environ['ANLAGE_DIR'] = anlage_dir
+    out = {}
+    try:
+        from basis import anlage as A
+        A.neu_laden()
+
+        def aufloesen(art, schl, dom=None):
+            z = {art: schl, 'entity_id': None, 'grund': None}
+            try:
+                eid = A.ent(schl) if art == 'rolle' else schl
+                if not isinstance(eid, str) or not _EID.match(eid):
+                    z['grund'] = '%s %s: keine gueltige Entity' % (art, schl)
+                elif dom is not None and not eid.startswith(dom + '.'):
+                    z['grund'] = '%s %s: Entity passt nicht zur Domain %s' % (art, schl, dom)
+                else:
+                    z['entity_id'] = eid
+            except Exception as x:
+                z['grund'] = 'Rolle %s nicht aufloesbar (%s: %s)' % (schl, type(x).__name__, str(x)[:120])
+            return z
+        for name in sorted(set(ZUSTAENDE) | set(LESER_DIENSTE)):
+            zl = [aufloesen(art, schl, ZUSTAND_DOMAIN) for art, schl in ZUSTAENDE.get(name, ())]   # ZUSTAND_SENSOR_V1 (Zweitpruefer e5412a SOLL 1)
+            for art, schl, dom, dienst_, feld in LESER_DIENSTE.get(name, ()):
+                z = aufloesen(art, schl, dom if dom != 'homeassistant' else None)   # homeassistant.* gilt fuer jede Domain
+                z.update({'dienst': '%s/%s' % (dom, dienst_), 'domain': dom, 'feld': feld})
+                zl.append(z)
+            out[name] = {'ziele': zl, 'gesperrt': None}
+        A.neu_laden()
+    finally:
+        if alt is None:
+            os.environ.pop('ANLAGE_DIR', None)
+        else:
+            os.environ['ANLAGE_DIR'] = alt
+    besitzer = {}
+    for name, e in out.items():   # schreibend: Zustaende und Leser-Dienste mit Wertfeld (ein Neuladen schreibt keine Entity)
+        for z in e['ziele']:
+            if z['entity_id'] is not None and ('dienst' not in z or z['feld'] is not None):
+                besitzer.setdefault(z['entity_id'], set()).add(name)
+    for eid, namen in sorted(besitzer.items()):
+        if len(namen) > 1:
+            for name in namen:
+                out[name]['gesperrt'] = 'Entity %s gehoert %d Schreibern (%s) -- alle gesperrt' % (eid, len(namen), ', '.join(sorted(namen)))
+    return out
 
 
 def _ganz(v, lo, hi):
@@ -445,7 +624,8 @@ def glieder_aufloesen(anlage_dir):
 
 # ------------------------------------------------------ Tor
 class Tor(object):
-    def __init__(self, ziel, zugang, anlage_dir, scharf_datei, kanal_dir, port=PORT, gen24_host=None, gen24_pw=None, gen24_user='customer'):
+    def __init__(self, ziel, zugang, anlage_dir, scharf_datei, kanal_dir, port=PORT, gen24_host=None, gen24_pw=None, gen24_user='customer',
+                 schreiber_datei=None):
         self.ziel, self._zugang = ziel_pruefen(ziel), zugang
         self.g24, self._g24_pw, self.g24_lock = None, gen24_pw, threading.Lock()   # SCHREIBTOR_V2 G1
         if gen24_host is not None or gen24_pw is not None:
@@ -457,6 +637,9 @@ class Tor(object):
                 raise ValueError('--gen24-host: das Tor selbst ist kein Gen24')
             self.g24 = _g24.Gen24(gen24_host, gen24_user, gen24_pw, timeout=FRIST_GEN24, sitzung=StdSitzung())
         self.anlage_dir, self.scharf_datei, self.kanal_dir = anlage_dir, scharf_datei, kanal_dir
+        self.schreiber_datei = schreiber_datei   # ZUSTAND_V1 Z0: None -> jede Zustands-Anfrage 403
+        self.ziele = {}   # ZUSTAND_V1 Z2
+        self.s_zaehler = dict((n, {'durch': 0, 'gesperrt': 0, 'fehler': 0, 'letzter_durch': None}) for n in sorted(set(ZUSTAENDE) | set(LESER_DIENSTE)))   # ZUSTAND_V1 Z4
         self.lock = threading.Lock()
         self.zaehler = {'durch': 0, 'gesperrt': 0, 'fehler': 0}
         self.letzte_sperre = self.letzter_fehler = None
@@ -485,6 +668,7 @@ class Tor(object):
         s = self._anlage_stand()
         if s != self._stand:
             self.glieder = glieder_aufloesen(self.anlage_dir)
+            self.ziele = ziele_aufloesen(self.anlage_dir)   # ZUSTAND_V1 Z2: derselbe Weg, dieselbe Neu-Lese-Marke
             self._stand = s
         return self.glieder
 
@@ -495,6 +679,36 @@ class Tor(object):
                     return sw, g
         return None, None
 
+    def schreiber_ziel(self, eid, dienst_=None):
+        """ZUSTAND_V1: -> (name, ziel) des Schreibers, dem eid gehoert (dienst_ None: ZUSTAENDE, sonst 'domain/dienst' der Leser-Dienste)."""
+        self.glieder_frisch()
+        for name, e in sorted(self.ziele.items()):
+            for z in e['ziele']:
+                if z['entity_id'] is not None and z['entity_id'] == eid and z.get('dienst') == dienst_:
+                    return name, z
+        return None, None
+
+    def schreiber_auskunft(self):
+        """ZUSTAND_V1 Z4: je Schreiber an, grund, ziele, zaehler (an frisch aus der Schreiber-Datei)."""
+        self.glieder_frisch()
+        out = {}
+        for name in sorted(self.s_zaehler):
+            e = self.ziele.get(name) or {'ziele': [], 'gesperrt': 'nicht aufgeloest'}
+            ok, txt = schreiber_lage(self.schreiber_datei, name)
+            if e['gesperrt']:
+                ok, txt = False, e['gesperrt']
+            zl = []
+            for z in e['ziele']:
+                a = dict((k, z[k]) for k in ('rolle', 'eid', 'dienst') if k in z)
+                if z['entity_id'] is not None:
+                    a['entity_id'] = z['entity_id']
+                else:
+                    a['grund'] = z['grund']
+                zl.append(a)
+            zz = dict(self.s_zaehler[name])   # ohne self.lock: zustand_schreiben laeuft schon unter ihm (wie zaehler)
+            out[name] = {'an': ok, 'grund': txt, 'ziele': zl, 'zaehler': zz}
+        return out
+
     def zustand(self):
         sch = {}
         for sw in SCHARF_NAMEN:   # SCHREIBTOR_V2: alle Stellwege, die das Tor kennt (d2, hausakku, ladeziel)
@@ -503,7 +717,8 @@ class Tor(object):
         return {'version': VERSION, 'start': self.start, 'stand': jetzt_iso(), 'pid': os.getpid(), 'port': self.port,
                 'zaehler': dict(self.zaehler), 'letzte_sperre': self.letzte_sperre, 'letzter_fehler': self.letzter_fehler,
                 'glieder': self.glieder_frisch(), 'scharf': sch,
-                'gen24': {'eingerichtet': self.g24 is not None, 'host': self.g24.host if self.g24 is not None else None}}   # SCHREIBTOR_V2
+                'gen24': {'eingerichtet': self.g24 is not None, 'host': self.g24.host if self.g24 is not None else None},   # SCHREIBTOR_V2
+                'schreiber': self.schreiber_auskunft()}   # ZUSTAND_V1 Z4
 
     def zustand_schreiben(self):
         p = os.path.join(self.kanal_dir, 'schreibtor_zustand.json')
@@ -512,11 +727,18 @@ class Tor(object):
             json.dump(self.zustand(), f, ensure_ascii=True, indent=1)
         os.replace(t, p)
 
-    def kanal(self, methode, pfad, eid, entscheidung, grund, ha_status=None):
+    def kanal(self, methode, pfad, eid, entscheidung, grund, ha_status=None, schreiber=None):
         z = {'zeit': jetzt_iso(), 'methode': methode, 'pfad': pfad, 'entity_id': eid, 'entscheidung': entscheidung, 'grund': grund,
              'ha_status': ha_status}
+        if schreiber is not None:   # ZUSTAND_V1 Z4: Zeilen eines Schreibers tragen ihn (Zeilen ohne Schreiber wie V2)
+            z['schreiber'] = schreiber
         with self.lock:
             self.zaehler[entscheidung] += 1
+            sz = self.s_zaehler.get(schreiber)   # ZUSTAND_V1 Z4: Zaehler je Schreiber
+            if sz is not None:
+                sz[entscheidung] += 1
+                if entscheidung == 'durch':
+                    sz['letzter_durch'] = {'zeit': z['zeit'], 'entity_id': eid, 'ha_status': ha_status}
             if entscheidung == 'gesperrt':
                 self.letzte_sperre = {'zeit': z['zeit'], 'methode': methode, 'pfad': pfad, 'grund': grund}
             elif entscheidung == 'fehler' or (ha_status is not None and ha_status >= 400):
@@ -576,8 +798,8 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
         self.wfile.write(b)
         self.close_connection = True
 
-    def _sperre(self, pfad, grund, status=403, eid=None):
-        self.server.tor.kanal(self.command, pfad, eid, 'gesperrt', grund)
+    def _sperre(self, pfad, grund, status=403, eid=None, schreiber=None):
+        self.server.tor.kanal(self.command, pfad, eid, 'gesperrt', grund, schreiber=schreiber)
         return self._antwort(status, {'message': GESPERRT, 'grund': grund})
 
     def _alle(self):
@@ -598,6 +820,8 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
                 return self._sperre(pfad_k, grund)
             if art in ('gen24_lesen', 'gen24_schreiben'):   # SCHREIBTOR_V2
                 return self._gen24(tor, art, pfad_k, dienst)
+            if art == 'zustand':   # ZUSTAND_V1 Regel Z
+                return self._zustand(tor, pfad_k, dienst)
             cl = self.headers.get_all('Content-Length') or []
             if len(cl) != 1 or not _CL.fullmatch(cl[0].strip()):
                 return self._sperre(pfad_k, 'Content-Length fehlt oder mehrfach', 400)
@@ -611,6 +835,10 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             if not isinstance(eid, str):
                 return self._sperre(pfad_k, 'entity_id kein einzelner Text')
             sw, g = tor.glied_zu(dom, dienst, eid)
+            if g is None and tor.schreiber_datei is not None:   # ZUSTAND_V1 Regel D: ein Dienst eines Lesers (ohne Schreiber-Datei wie V2)
+                name, lz = tor.schreiber_ziel(eid, '%s/%s' % (dom, dienst))
+                if lz is not None:
+                    return self._leser(tor, pfad_k, d, eid, name, lz)
             if g is None:
                 return self._sperre(pfad_k, 'kein Stellglied fuer %s/%s mit dieser Entity' % (dom, dienst), eid=eid)
             if set(d) != {'entity_id', g['feld']}:
@@ -634,6 +862,64 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
                 self._antwort(500, {'message': 'Schreibtor: interner Fehler'})
             except Exception:
                 pass
+
+    def _schreiber_frei(self, tor, name):
+        """ZUSTAND_V1: -> (True, Text) | (False, Grund): Schreiber nicht doppelt belegt und laut Schreiber-Datei an."""
+        e = tor.ziele.get(name) or {}
+        if e.get('gesperrt'):
+            return False, e['gesperrt']
+        return schreiber_lage(tor.schreiber_datei, name)
+
+    def _weiter_schreiber(self, tor, pfad_k, eid, name, koerper, txt):
+        """ZUSTAND_V1: weiter an HA mit dem echten Zugang, Kanal mit Schreiber; Status und Koerper von HA zurueck."""
+        try:
+            st, b = tor.weiter(pfad_k, koerper)
+        except Exception as x:
+            tor.kanal(self.command, pfad_k, eid, 'fehler', 'HA nicht erreichbar (%s)' % type(x).__name__, schreiber=name)
+            return self._antwort(502, {'message': 'Schreibtor: HA nicht erreichbar'})
+        tor.kanal(self.command, pfad_k, eid, 'durch', '%s %s' % (name, txt), st, schreiber=name)
+        return self._antwort(st, roh=b)
+
+    def _zustand(self, tor, pfad_k, eid):
+        """ZUSTAND_V1 Regel Z: POST /api/states/<eid> (eid schon nach _ZUSTAND geprueft)."""
+        if tor.schreiber_datei is None:
+            return self._sperre(pfad_k, 'Schreiber nicht eingerichtet', eid=eid)
+        name, z = tor.schreiber_ziel(eid)   # zuerst, damit jede Sperre beim Schreiber gezaehlt wird (None: keiner)
+        cl = self.headers.get_all('Content-Length') or []
+        if len(cl) != 1 or not _CL.fullmatch(cl[0].strip()):
+            return self._sperre(pfad_k, 'Content-Length fehlt oder mehrfach', 400, eid=eid, schreiber=name)
+        n = int(cl[0].strip())
+        if not 1 <= n <= ZUSTAND_MAX:
+            return self._sperre(pfad_k, 'Koerper leer oder groesser %d B' % ZUSTAND_MAX, 413, eid=eid, schreiber=name)
+        d, f = koerper_lesen(self.rfile.read(n))
+        if f:
+            return self._sperre(pfad_k, f[1], f[0], eid=eid, schreiber=name)
+        k, g_ = zustand_pruefen(d)
+        if g_:
+            return self._sperre(pfad_k, g_, eid=eid, schreiber=name)
+        if z is None:
+            return self._sperre(pfad_k, 'kein Schreiber fuer diese Entity', eid=eid)
+        ok, txt = self._schreiber_frei(tor, name)
+        if not ok:
+            return self._sperre(pfad_k, txt, eid=eid, schreiber=name)
+        return self._weiter_schreiber(tor, pfad_k, eid, name, k, txt)
+
+    def _leser(self, tor, pfad_k, d, eid, name, lz):
+        """ZUSTAND_V1 Regel D: ein Dienst eines Lesers; Koerper genau entity_id (+ Wertfeld)."""
+        soll = {'entity_id'} | ({lz['feld']} if lz['feld'] else set())
+        if set(d) != soll:
+            return self._sperre(pfad_k, 'Felder: genau %s' % ' und '.join(sorted(soll)), eid=eid, schreiber=name)
+        if lz['feld']:
+            wg = leser_wert_pruefen(d[lz['feld']])
+            if wg:
+                return self._sperre(pfad_k, wg, eid=eid, schreiber=name)
+        ok, txt = self._schreiber_frei(tor, name)
+        if not ok:
+            return self._sperre(pfad_k, txt, eid=eid, schreiber=name)
+        k = {'entity_id': eid}
+        if lz['feld']:
+            k[lz['feld']] = d[lz['feld']]
+        return self._weiter_schreiber(tor, pfad_k, eid, name, k, txt)
 
     def _gen24(self, tor, art, pfad_k, rest):
         """SCHREIBTOR_V2 G2-G5: ein Gen24-Pfad (rest ohne /gen24); Kopfzeilen des Skripts (auch Authorization) gehen nie weiter."""
@@ -708,7 +994,8 @@ def dienst(a):
             print('FEHLER %s: Gen24: %s' % (VERSION, g))
             return 2
     try:
-        tor = Tor(a.ziel, z, a.anlage, a.scharf_datei, a.kanal, a.port, gen24_host=a.gen24_host, gen24_pw=g24pw, gen24_user=a.gen24_user)
+        tor = Tor(a.ziel, z, a.anlage, a.scharf_datei, a.kanal, a.port, gen24_host=a.gen24_host, gen24_pw=g24pw, gen24_user=a.gen24_user,
+                  schreiber_datei=a.schreiber_datei)   # ZUSTAND_V1
     except Exception as x:
         print('FEHLER %s: %s: %s' % (VERSION, type(x).__name__, str(x)[:200]))
         return 2
@@ -936,6 +1223,7 @@ def selbsttest():
             tor.server.server_close()
             tor = None
         selbsttest_gen24(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # SCHREIBTOR_V2
+        selbsttest_zustand(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log, ha_art)   # ZUSTAND_V1
     except Exception as x:
         import traceback
         traceback.print_exc()
@@ -1169,6 +1457,297 @@ def selbsttest_gen24(ck, td, ha_url, zug, ha_log):
         att.stop()
 
 
+def selbsttest_zustand(ck, td, ha_url, zug, ha_log, ha_art):
+    """ZUSTAND_V1: Regel Z (Zustaende), Schreiber-Datei (Z0), Tabelle ZUSTAENDE (Rollen, doppelte eid), Regel D (Dienste der Leser), Auskunft
+    und Kanal -- gegen die HA-Attrappe des Selbsttests."""
+    an = os.path.join(td, 'anlage_z')
+    os.makedirs(an)
+    eigen = {'aus.kaelte_voraus': 'sensor.p_kaelte', 'aus.zeitstrahl': 'sensor.p_zeitstrahl', 'aus.wp_letzter_lauf': 'sensor.p_lauf',
+             'aus.verteiler': 'sensor.p_vt', 'aus.verteiler_woche': 'sensor.p_vt_woche', 'aus.absicht': 'sensor.p_absicht', 'aus.modell': 'sensor.p_modell',
+             'preis.tibber': 'sensor.p_tibber'}
+
+    def katalog(**ueber):
+        e = dict(eigen, **ueber)
+        kat = {'version': 1, 'eintraege': dict((r, {'gruppe': 'eigen', 'eid': x, 'text': r}) for r, x in e.items() if x is not None)}
+        kat['eintraege']['puffer.oben_c'] = {'gruppe': 'rolle', 'domain': ['sensor'], 'text': 'Puffer oben'}
+        json.dump(kat, open(os.path.join(an, 'katalog.json'), 'w'))
+        st_ = os.stat(os.path.join(an, 'katalog.json'))
+        katalog.n += 1
+        os.utime(os.path.join(an, 'katalog.json'), ns=(st_.st_atime_ns, st_.st_mtime_ns + katalog.n * 10 ** 9))
+    katalog.n = 0
+    katalog()
+    json.dump({'version': 1, 'zuordnung': {'puffer.oben_c': 'sensor.p_puffer_oben'}}, open(os.path.join(an, 'anlage.json'), 'w'))
+    sf = os.path.join(td, 'scharf_z.json')
+    json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+    wf = os.path.join(td, 'schreiber_z.json')
+
+    def schreiber(*namen, **k):
+        e = {'an': True, 'bis': time.time() + 600, 'grund': 'Test'}
+        e.update(k)
+        json.dump({'fassung': 1, 'schreiber': dict((n_, dict(e)) for n_ in namen)}, open(wf, 'w'))
+    schreiber()
+    t0 = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_z0'), 0)                       # ohne --schreiber-datei
+    t1 = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_z1'), 0, schreiber_datei=wf)
+    tore = [t0, t1]
+    try:
+        for t in tore:
+            threading.Thread(target=t.server.serve_forever, daemon=True).start()
+
+        def roh(t, m, pfad, d=None, roh_b=None, kopf='', cl=None):
+            b = roh_b if roh_b is not None else (b'' if d is None else json.dumps(d).encode())
+            c_ = 'Content-Length: %d\r\n' % (len(b) if cl is None else cl)
+            return _roh(t.port, ('%s %s HTTP/1.1\r\nHost: x\r\n%s%s\r\n' % (m, pfad, c_, kopf)).encode() + b)
+
+        def bei_ha(f):
+            n0 = len(ha_log)
+            a = f()
+            return a, ha_log[n0:]
+
+        def koerper(a):
+            try:
+                return json.loads(a.split(b'\r\n\r\n', 1)[1].decode())
+            except Exception:
+                return None
+        gut = {'state': 1.5, 'attributes': {'a': 1, 'herkunft': 'rechner'}}
+        # Z0 ohne Schreiber-Datei
+        a, lg = bei_ha(lambda: roh(t0, 'POST', '/api/states/sensor.p_kaelte', gut))
+        ck('zustand: ohne --schreiber-datei -> 403 Schreiber nicht eingerichtet, nie bei HA', _status(a) == 403 and not lg and b'nicht eingerichtet' in a, a[:160])
+        a, lg = bei_ha(lambda: roh(t0, 'POST', '/api/states/sensor.p_kaelte', roh_b=b'{}', cl=ZUSTAND_MAX + 1))
+        ck('zustand: ohne --schreiber-datei auch ein zu grosser Koerper -> 403 nicht eingerichtet (erste Wand vor dem Lesen)', _status(a) == 403 and not lg
+           and b'nicht eingerichtet' in a, a[:160])
+        a, lg = bei_ha(lambda: roh(t0, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.tibber_rest_max_ct', 'value': 3}))
+        ck('leser: ohne --schreiber-datei Dienst wie V2 (kein Stellglied) -> 403, nie bei HA', _status(a) == 403 and not lg and b'kein Stellglied' in a, a[:160])
+        ck('Auskunft ohne Schreiber-Datei: alle Schreiber aus, Grund nicht eingerichtet', all(v['an'] is False and v['grund'] == 'Schreiber nicht eingerichtet'
+           for v in koerper(roh(t0, 'GET', '/schreibtor/zustand'))['schreiber'].values()))
+        # Z1 durch
+        schreiber('kaelte_voraus')
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut))
+        ck('zustand: Schreiber an -> bei HA mit echtem Zugang, Pfad /api/states/<eid>, Antwort zurueck', _status(a) == 200 and len(lg) == 1
+           and lg[0]['pfad'] == '/api/states/sensor.p_kaelte' and lg[0]['auth'] == 'Bearer ' + zug and lg[0]['ct'] == 'application/json' and b'attrappe' in a, (a[:160], lg))
+        ck('zustand: Koerper kanonisch, herkunft app ueberschreibt das mitgebrachte', lg and json.loads(lg[0]['koerper']) == {'state': 1.5, 'attributes': {'a': 1, 'herkunft': 'app'}}
+           and lg[0]['koerper'] == json.dumps({'state': 1.5, 'attributes': {'a': 1, 'herkunft': 'app'}}).encode(), lg[:1])
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', {'state': 'x' * ZUSTAND_TEXT_MAX, 'attributes': {'k' * ATTR_SCHLUESSEL_MAX: '\u00e4'}}))
+        ck('zustand: state 255 Zeichen, Schluessel 100 Zeichen, Nicht-ASCII-Wert -> durch (ASCII-kodiert weiter)', _status(a) == 200 and len(lg) == 1
+           and json.loads(lg[0]['koerper'])['attributes']['k' * ATTR_SCHLUESSEL_MAX] == '\u00e4' and b'\\u00e4' in lg[0]['koerper'], a[:160])
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', {'state': '', 'attributes': {}}))
+        ck('zustand: leerer state und leere attributes -> durch, herkunft gesetzt', _status(a) == 200 and lg and json.loads(lg[0]['koerper']) == {'state': '', 'attributes': {'herkunft': 'app'}}, a[:160])
+        gross = {'state': 1, 'attributes': {'reihe': list(range(30000))}}
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', gross))
+        ck('zustand: Koerper ueber %d B (KOERPER_MAX der Dienste) bis ZUSTAND_MAX -> durch' % KOERPER_MAX, _status(a) == 200 and len(lg) == 1
+           and KOERPER_MAX < len(json.dumps(gross)) <= ZUSTAND_MAX, (a[:120], len(json.dumps(gross))))
+        falsch = [('Zusatzschluessel', {'state': 1, 'attributes': {}, 'x': 1}), ('attributes fehlt', {'state': 1}), ('state fehlt', {'attributes': {}}),
+                  ('attributes als Liste', {'state': 1, 'attributes': [1]}), ('attributes als Text', {'state': 1, 'attributes': 'a'}),
+                  ('state bool', {'state': True, 'attributes': {}}), ('state None', {'state': None, 'attributes': {}}), ('state Liste', {'state': [1], 'attributes': {}}),
+                  ('state 256 Zeichen', {'state': 'x' * (ZUSTAND_TEXT_MAX + 1), 'attributes': {}}), ('state Riesenzahl', {'state': 10 ** 400, 'attributes': {}}),
+                  ('Schluessel 101 Zeichen', {'state': 1, 'attributes': {'k' * (ATTR_SCHLUESSEL_MAX + 1): 1}}), ('Objekt leer', {})]
+        for name, d in falsch:
+            a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', d))
+            ck('zustand: %s -> 403, nie bei HA' % name, _status(a) == 403 and not lg, a[:160])
+        for name, b, soll in (('kein JSON', b'{state', 400), ('NaN', b'{"state": NaN, "attributes": {}}', 400), ('Infinity in attributes', b'{"state": 1, "attributes": {"x": Infinity}}', 400),
+                              ('Liste', b'[1]', 403)):
+            a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', roh_b=b))
+            ck('zustand: %s -> %d, nie bei HA' % (name, soll), _status(a) == soll and not lg, a[:160])
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', roh_b=b'{}', cl=ZUSTAND_MAX + 1))
+        ck('zustand: Content-Length ueber ZUSTAND_MAX -> 413, nie bei HA', _status(a) == 413 and not lg, a[:160])
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', roh_b=b''))
+        ck('zustand: Koerper leer -> 413, nie bei HA', _status(a) == 413 and not lg, a[:160])
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut, kopf='Transfer-Encoding: chunked\r\n'))
+        ck('zustand: Transfer-Encoding -> 403, nie bei HA', _status(a) == 403 and not lg, a[:160])
+        for name, m, pfad in (('GET', 'GET', '/api/states/sensor.p_kaelte'), ('PUT', 'PUT', '/api/states/sensor.p_kaelte'), ('DELETE', 'DELETE', '/api/states/sensor.p_kaelte'),
+                              ('Grossbuchstaben', 'POST', '/api/states/Sensor.p_kaelte'), ('ohne Punkt', 'POST', '/api/states/sensor'),
+                              ('Unterpfad', 'POST', '/api/states/sensor.p_kaelte/x'), ('Query', 'POST', '/api/states/sensor.p_kaelte?x=1'),
+                              ('Prozent', 'POST', '/api/states/sensor.p%5Fkaelte'), ('Punkt-Punkt', 'POST', '/api/states/../states/sensor.p_kaelte'),
+                              ('Doppel-Schraegstrich', 'POST', '/api/states//sensor.p_kaelte'), ('Sammelpfad', 'POST', '/api/states'),
+                              ('Bindestrich', 'POST', '/api/states/sensor.p-kaelte'), ('zwei Punkte', 'POST', '/api/states/sensor.p.kaelte')):
+            a, lg = bei_ha(lambda: roh(t1, m, pfad, gut))
+            ck('zustand: %s -> 403, nie bei HA' % name, _status(a) == 403 and not lg, a[:160])
+        ck('regel: POST /api/states/<eid> ist zustand, GET nicht, Muster [a-z_]+.[a-z0-9_]+', regel('POST', '/api/states/sensor.a_1') == ('zustand', None, 'sensor.a_1', None)
+           and regel('GET', '/api/states/sensor.a')[0] == 'gesperrt' and regel('POST', '/api/states/sensor.A')[0] == 'gesperrt' and regel('POST', '/api/states/1x.a')[0] == 'gesperrt')
+        # Tabelle: fremde und unbekannte eid
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_zeitstrahl', gut))
+        ck('zustand: eid eines anderen Schreibers (zeitstrahl aus) -> 403, nie bei HA', _status(a) == 403 and not lg and b'zeitstrahl' in a, a[:160])
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.fremd', gut))
+        ck('zustand: eid in keiner Tabelle -> 403, nie bei HA', _status(a) == 403 and not lg and b'kein Schreiber' in a, a[:160])
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_tibber', gut))
+        ck('zustand: Rolle preis.tibber (tibber) ohne Schreiber an -> 403', _status(a) == 403 and not lg, a[:160])
+        schreiber('tibber')
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_tibber', gut))
+        ck('zustand: Rolle preis.tibber (tibber) mit Schreiber an -> durch; Schreiber-Datei je Anfrage frisch', _status(a) == 200 and len(lg) == 1, a[:160])
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut))
+        ck('zustand: kaelte_voraus jetzt aus (nur tibber an) -> 403', _status(a) == 403 and not lg, a[:160])
+        schreiber('zeitstrahl', 'wp_laeufe', 'verteiler', 'modell')
+        st_ = [_status(roh(t1, 'POST', '/api/states/' + e_, gut)) for e_ in ('sensor.p_zeitstrahl', 'sensor.p_lauf', 'sensor.p_vt', 'sensor.p_vt_woche', 'sensor.p_absicht', 'sensor.p_modell')]
+        ck('zustand: alle Ziele der Tabelle ueber ihre Rollen (zeitstrahl, wp_laeufe, verteiler 3, modell) -> durch', st_ == [200] * 6, st_)
+        # Z0 fail-closed
+        for name, vor in (('fehlt', lambda: os.remove(wf)), ('an false', lambda: schreiber('kaelte_voraus', an=False)),
+                          ('an als Text "true"', lambda: schreiber('kaelte_voraus', an='true')), ('an 1', lambda: schreiber('kaelte_voraus', an=1)),
+                          ('abgelaufen', lambda: schreiber('kaelte_voraus', bis=time.time() - 1)),
+                          ('bis zu weit voraus', lambda: schreiber('kaelte_voraus', bis=time.time() + BIS_MAX_S + 60)), ('bis fehlt', lambda: schreiber('kaelte_voraus', bis=None)),
+                          ('bis als Text', lambda: schreiber('kaelte_voraus', bis=str(time.time() + 60))), ('kaputt', lambda: open(wf, 'w').write('{"fassung": 1, "schrei')),
+                          ('falsche Fassung', lambda: json.dump({'fassung': 2, 'schreiber': {'kaelte_voraus': {'an': True, 'bis': time.time() + 60}}}, open(wf, 'w'))),
+                          ('schreiber keine Abbildung', lambda: json.dump({'fassung': 1, 'schreiber': ['kaelte_voraus']}, open(wf, 'w'))),
+                          ('zu gross', lambda: open(wf, 'w').write(json.dumps({'fassung': 1, 'schreiber': {'kaelte_voraus': {'an': True, 'bis': time.time() + 60}}}) + ' ' * SCHREIBER_DATEI_MAX)),
+                          ('nur die scharf-Datei nennt ihn', lambda: (schreiber(), json.dump({'fassung': 1, 'stellwege': {'kaelte_voraus': {'scharf': True, 'bis': time.time() + 60}}}, open(sf, 'w'))))):
+            vor()
+            a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut))
+            ck('Schreiber-Datei %s -> 403, nie bei HA' % name, _status(a) == 403 and not lg, a[:160])
+        os.remove(wf)
+        os.mkdir(wf)
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut))
+        ck('Schreiber-Datei ist ein Ordner -> 403 (keine regulaere Datei), nie bei HA', _status(a) == 403 and not lg and b'regulaere' in a, a[:160])
+        os.rmdir(wf)
+        json.dump({'fassung': 1, 'schreiber': {'kaelte_voraus': {'an': True, 'bis': time.time() + 60}}}, open(os.path.join(td, 'woanders_z.json'), 'w'))
+        os.symlink(os.path.join(td, 'woanders_z.json'), wf)
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut))
+        ck('Schreiber-Datei als Verweis -> 403, nie bei HA', _status(a) == 403 and not lg, a[:160])
+        os.remove(wf)
+        schreiber('kaelte_voraus')
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut))
+        ck('Schreiber-Datei wieder gut: frisch gelesen, durch', _status(a) == 200 and len(lg) == 1, a[:160])
+        ck('schreiber_lage: ohne Datei-Pfad nicht eingerichtet; an genau true; Grenze BIS_MAX_S', schreiber_lage(None, 'x') == (False, 'Schreiber nicht eingerichtet')
+           and schreiber_lage(wf, 'kaelte_voraus')[0] is True and schreiber_lage(wf, 'tibber')[0] is False)
+        # HA-Fehler
+        ha_art[0] = '500'
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut))
+        ha_art[0] = 'ok'
+        ck('zustand: HA antwortet 500 -> 500 durchgereicht', _status(a) == 500 and len(lg) == 1 and b'kaputt' in a, a[:160])
+        f0 = t1.s_zaehler['kaelte_voraus']['fehler']
+        ziel_alt = t1.ziel
+        t1.ziel = 'http://%s:%d' % (HOST, _freier_port())
+        a = roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut)
+        t1.ziel = ziel_alt
+        ck('zustand: HA weg -> 502, fehler je Schreiber gezaehlt', _status(a) == 502 and t1.s_zaehler['kaelte_voraus']['fehler'] == f0 + 1, a[:160])
+        # Regel D: Dienste der Leser
+        schreiber('tibber')
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.tibber_rest_max_ct', 'value': 31.7}))
+        ck('leser tibber: set_value an rest_max_ct -> durch, Koerper genau entity_id und value', _status(a) == 200 and len(lg) == 1 and lg[0]['pfad'] == '/api/services/input_number/set_value'
+           and json.loads(lg[0]['koerper']) == {'entity_id': 'input_number.tibber_rest_max_ct', 'value': 31.7} and lg[0]['auth'] == 'Bearer ' + zug, (a[:160], lg))
+        st_ = [_status(roh(t1, 'POST', '/api/services/input_number/set_value', {'entity_id': e_, 'value': v_})) for e_, v_ in (
+            ('input_number.tibber_rest_max_stunde', 17), ('input_number.tibber_min12_ct', -1), ('input_number.tibber_min12_stunde', 10000))]
+        ck('leser tibber: die drei anderen Helfer, Grenzen -1 und 10000 -> durch', st_ == [200] * 3, st_)
+        for name, d in (('value -1.5', {'entity_id': 'input_number.tibber_min12_ct', 'value': -1.5}), ('value 10001', {'entity_id': 'input_number.tibber_min12_ct', 'value': 10001}),
+                        ('value bool', {'entity_id': 'input_number.tibber_min12_ct', 'value': True}), ('value Text', {'entity_id': 'input_number.tibber_min12_ct', 'value': '3'}),
+                        ('value Riesenzahl', {'entity_id': 'input_number.tibber_min12_ct', 'value': 10 ** 400}),
+                        ('value fehlt', {'entity_id': 'input_number.tibber_min12_ct'}), ('Zusatzfeld', {'entity_id': 'input_number.tibber_min12_ct', 'value': 1, 'x': 1}),
+                        ('fremder Helfer', {'entity_id': 'input_number.tibber_andere', 'value': 1}), ('Liste', {'entity_id': ['input_number.tibber_min12_ct'], 'value': 1})):
+            a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/set_value', d))
+            ck('leser tibber: %s -> 403, nie bei HA' % name, _status(a) == 403 and not lg, a[:160])
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/increment', {'entity_id': 'input_number.tibber_min12_ct'}))
+        ck('leser tibber: anderer Dienst (increment) -> 403, nie bei HA', _status(a) == 403 and not lg, a[:160])
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/homeassistant/reload_config_entry', {'entity_id': 'sensor.p_puffer_oben'}))
+        ck('leser poll_guard: Neuladen ohne poll_guard an (nur tibber) -> 403, nie bei HA', _status(a) == 403 and not lg, a[:160])
+        schreiber('poll_guard')
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/homeassistant/reload_config_entry', {'entity_id': 'sensor.p_puffer_oben'}))
+        ck('leser poll_guard: reload_config_entry genau {entity_id der Rolle puffer.oben_c} -> durch', _status(a) == 200 and len(lg) == 1
+           and lg[0]['pfad'] == '/api/services/homeassistant/reload_config_entry' and json.loads(lg[0]['koerper']) == {'entity_id': 'sensor.p_puffer_oben'}, (a[:160], lg))
+        for name, pfad, d in (('mit value', '/api/services/homeassistant/reload_config_entry', {'entity_id': 'sensor.p_puffer_oben', 'value': 1}),
+                              ('andere Entity', '/api/services/homeassistant/reload_config_entry', {'entity_id': 'sensor.p_kaelte'}),
+                              ('mit entry_id', '/api/services/homeassistant/reload_config_entry', {'entity_id': 'sensor.p_puffer_oben', 'entry_id': 'x'}),
+                              ('anderer Dienst', '/api/services/homeassistant/restart', {'entity_id': 'sensor.p_puffer_oben'}),
+                              ('tibber-Helfer bei poll_guard an', '/api/services/input_number/set_value', {'entity_id': 'input_number.tibber_min12_ct', 'value': 1})):
+            a, lg = bei_ha(lambda: roh(t1, 'POST', pfad, d))
+            ck('leser poll_guard: %s -> 403, nie bei HA' % name, _status(a) == 403 and not lg, a[:160])
+        # Tabelle: Rolle fehlt, doppelte eid, neu gelesen
+        schreiber('kaelte_voraus', 'zeitstrahl', 'tibber', 'wp_laeufe')
+        katalog(**{'aus.zeitstrahl': None})
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_zeitstrahl', gut))
+        zs = koerper(roh(t1, 'GET', '/schreibtor/zustand'))['schreiber']
+        ck('Tabelle: Rolle ohne Eintrag sperrt nur ihr Ziel (Grund in der Auskunft), Katalog neu gelesen', _status(a) == 403 and not lg
+           and 'nicht aufloesbar' in zs['zeitstrahl']['ziele'][0].get('grund', '') and 'entity_id' not in zs['zeitstrahl']['ziele'][0]
+           and _status(roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut)) == 200, zs.get('zeitstrahl'))
+        katalog(**{'aus.zeitstrahl': 'sensor.p_kaelte'})
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut))
+        zs = koerper(roh(t1, 'GET', '/schreibtor/zustand'))['schreiber']
+        ck('Tabelle: eine eid bei zwei Schreibern sperrt beide (Grund in der Auskunft), nie bei HA', _status(a) == 403 and not lg and b'Schreibern' in a
+           and zs['kaelte_voraus']['an'] is False and zs['zeitstrahl']['an'] is False and 'zwei' not in zs['kaelte_voraus']['grund']
+           and 'kaelte_voraus, zeitstrahl' in zs['kaelte_voraus']['grund'] and 'kaelte_voraus, zeitstrahl' in zs['zeitstrahl']['grund'], (a[:160], zs.get('kaelte_voraus')))
+        ck('Tabelle: andere Schreiber bleiben offen, wenn zwei gesperrt sind', _status(roh(t1, 'POST', '/api/states/sensor.p_lauf', gut)) == 200
+           and _status(roh(t1, 'POST', '/api/states/sensor.p_tibber', gut)) == 200)
+        katalog(**{'aus.wp_letzter_lauf': 'input_number.tibber_min12_ct'})
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.tibber_min12_ct', 'value': 1}))
+        zs = koerper(roh(t1, 'GET', '/schreibtor/zustand'))['schreiber']
+        ck('ZUSTAND_SENSOR_V1: Zustands-Rolle auf einen Helfer gebogen -> nur ihr Ziel gesperrt (Grund Domain), der Leser-Dienst und tibber bleiben offen',
+           _status(a) == 200 and len(lg) == 1 and 'Domain sensor' in (zs['wp_laeufe']['ziele'][0].get('grund') or '') and 'entity_id' not in zs['wp_laeufe']['ziele'][0]
+           and _status(roh(t1, 'POST', '/api/states/sensor.p_tibber', gut)) == 200, (a[:160], zs.get('wp_laeufe')))
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/input_number.tibber_min12_ct', gut))
+        ck('ZUSTAND_SENSOR_V1: POST /api/states an den Helfer selbst (wp_laeufe an) -> 403, nie bei HA', _status(a) == 403 and not lg, a[:160])
+        katalog(**{'aus.wp_letzter_lauf': 'select.p_modus'})
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/states/select.p_modus', gut))
+        ck('ZUSTAND_SENSOR_V1: Zustands-Rolle auf select.* gebogen -> 403, nie bei HA', _status(a) == 403 and not lg, a[:160])
+        # STELLGLIED_VOR_LESER_V1 (Zweitpruefer e5412a SOLL 2): ein Stellglied, das zugleich Ziel eines Leser-Dienstes ist, braucht weiter scharf
+        t1.glieder_frisch()   # der Katalog ist gelesen; bis zum naechsten katalog() bleibt t1.glieder stehen
+        g0 = t1.glieder
+        try:
+            t1.glieder = dict(g0, **{sorted(STELLGLIEDER)[0]: [{'rolle': 'probe.helfer', 'domain': 'input_number', 'dienst': 'set_value', 'feld': 'value',
+                                                               'entity_id': 'input_number.tibber_min12_ct', 'grund': None}]})
+            schreiber('tibber')
+            a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_number/set_value', {'entity_id': 'input_number.tibber_min12_ct', 'value': 1}))
+            ck('STELLGLIED_VOR_LESER_V1: Leser-eid zugleich Stellglied eines nicht scharfen Stellwegs -> 403 (scharf-Pruefung), nie bei HA',
+               _status(a) == 403 and not lg and b'scharf' in a, a[:200])
+        finally:
+            t1.glieder = g0
+        katalog(**{'aus.modell': 'sensor.p_puffer_oben'})
+        schreiber('modell', 'poll_guard')
+        ck('Tabelle: das Neuladen einer Entity ist kein Schreiben (poll_guard und ein Zustand derselben eid sperren sich nicht)',
+           _status(roh(t1, 'POST', '/api/states/sensor.p_puffer_oben', gut)) == 200
+           and _status(roh(t1, 'POST', '/api/services/homeassistant/reload_config_entry', {'entity_id': 'sensor.p_puffer_oben'})) == 200)
+        LESER_DIENSTE['_probe'] = (('rolle', 'aus.modell', 'input_number', 'set_value', 'value'),)
+        try:
+            zp = ziele_aufloesen(an)['_probe']['ziele'][0]
+        finally:
+            del LESER_DIENSTE['_probe']
+        ck('Tabelle: Leser-Dienst an einer Rolle, deren Entity nicht zur Domain passt -> Ziel gesperrt', zp['entity_id'] is None and 'Domain' in (zp['grund'] or ''), zp)
+        katalog()
+        schreiber('kaelte_voraus')
+        ck('Tabelle: Katalog wieder gut -> neu gelesen, durch', _status(roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut)) == 200)
+        # V2 neben V3: Stellglieder unveraendert, auch mit Schreiber-Datei
+        json.dump({'version': 1, 'eintraege': dict(json.load(open(os.path.join(an, 'katalog.json')))['eintraege'], **{'aus.deckel_zeuge': {'gruppe': 'eigen', 'eid': 'input_text.p_zeuge_z', 'text': 'z'}})},
+                  open(os.path.join(an, 'katalog.json'), 'w'))
+        katalog.n += 1
+        st_k = os.stat(os.path.join(an, 'katalog.json'))
+        os.utime(os.path.join(an, 'katalog.json'), ns=(st_k.st_atime_ns, st_k.st_mtime_ns + 50 * 10 ** 9))
+        json.dump({'fassung': 1, 'stellwege': {'ladeziel': {'scharf': True, 'bis': time.time() + 600}}}, open(sf, 'w'))
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_text/set_value', {'entity_id': 'input_text.p_zeuge_z', 'value': 'rc0'}))
+        ck('V2 bleibt: Stellglied (deckel_zeuge, ladeziel scharf) mit Schreiber-Datei wie V2 durch, Kanalzeile ohne schreiber', _status(a) == 200 and len(lg) == 1
+           and 'schreiber' not in json.loads(open(os.path.join(t1.kanal_dir, 'schreibtor.jsonl')).read().splitlines()[-1]), a[:160])
+        json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+        a, lg = bei_ha(lambda: roh(t1, 'POST', '/api/services/input_text/set_value', {'entity_id': 'input_text.p_zeuge_z', 'value': 'rc0'}))
+        ck('V2 bleibt: Stellglied ohne scharfen Stellweg -> 403 (die Schreiber-Datei oeffnet kein Stellglied)', _status(a) == 403 and not lg, a[:160])
+        # Auskunft und Kanal
+        zs = koerper(roh(t1, 'GET', '/schreibtor/zustand'))
+        sch = zs['schreiber']
+        ck('Auskunft: schreiber je Name (alle aus ZUSTAENDE und LESER_DIENSTE) mit an, grund, ziele, zaehler', sorted(sch) == sorted(set(ZUSTAENDE) | set(LESER_DIENSTE))
+           and all(set(v) == {'an', 'grund', 'ziele', 'zaehler'} for v in sch.values()) and sch['kaelte_voraus']['an'] is True and sch['tibber']['an'] is False, sorted(sch))
+        ck('Auskunft: ziele mit rolle/eid und entity_id, Leser-Dienste mit dienst', sch['kaelte_voraus']['ziele'] == [{'rolle': 'aus.kaelte_voraus', 'entity_id': 'sensor.p_kaelte'}]
+           and sch['tibber']['ziele'][0] == {'rolle': 'preis.tibber', 'entity_id': 'sensor.p_tibber'}
+           and sch['poll_guard']['ziele'] == [{'rolle': 'puffer.oben_c', 'dienst': 'homeassistant/reload_config_entry', 'entity_id': 'sensor.p_puffer_oben'}]
+           and sch['waechter']['ziele'] == [], (sch['kaelte_voraus']['ziele'], sch['poll_guard']['ziele']))
+        lz = sch['kaelte_voraus']['zaehler']
+        ck('Auskunft: Zaehler je Schreiber mit letzter_durch (zeit, entity_id, ha_status)', lz['durch'] >= 4 and lz['gesperrt'] >= 20 and lz['fehler'] >= 1
+           and set(lz['letzter_durch']) == {'zeit', 'entity_id', 'ha_status'} and lz['letzter_durch']['entity_id'] == 'sensor.p_kaelte' and lz['letzter_durch']['ha_status'] == 200
+           and re.match(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$', lz['letzter_durch']['zeit']), lz)
+        ck('Auskunft: Zustandsdatei traegt die Schreiber', json.load(open(os.path.join(t1.kanal_dir, 'schreibtor_zustand.json'))).get('schreiber', {}).get('kaelte_voraus', {}).get('zaehler') == lz)
+        kl = [json.loads(x) for x in open(os.path.join(t1.kanal_dir, 'schreibtor.jsonl')).read().splitlines()]
+        ck('Kanal: je Anfrage eine Zeile (Zeitstempel mit Offset)', len(kl) == sum(t1.zaehler.values()) and all(
+            re.match(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$', x['zeit']) for x in kl), (len(kl), t1.zaehler))
+        ck('Kanal: Zeilen eines Schreibers tragen schreiber (durch, gesperrt, fehler)', {x['entscheidung'] for x in kl if x.get('schreiber') == 'kaelte_voraus'} == {'durch', 'gesperrt', 'fehler'}
+           and any(x.get('schreiber') == 'tibber' and x['pfad'] == '/api/services/input_number/set_value' and x['entscheidung'] == 'durch' for x in kl))
+        alles = ''
+        for t in tore:
+            for n_ in ('schreibtor.jsonl', 'schreibtor_zustand.json'):
+                alles += open(os.path.join(t.kanal_dir, n_)).read()
+        alles += json.dumps(zs)
+        ck('zustand: Zugang nie in Kanal, Zustandsdatei, Auskunft', zug not in alles)
+        ha_art[0] = '500'
+        a = roh(t1, 'POST', '/api/states/sensor.p_kaelte', gut)
+        ha_art[0] = 'ok'
+        ck('zustand: Zugang nie in einer Antwort (auch HA 500)', zug.encode() not in a and zug.encode() not in roh(t1, 'POST', '/api/states/sensor.fremd', gut))
+    finally:
+        for t in tore:
+            t.server.shutdown()
+            t.server.server_close()
+
+
 def _wirft_k(f):
     try:
         f()
@@ -1214,6 +1793,7 @@ def main(argv=None):
     ap.add_argument('--gen24-host')            # SCHREIBTOR_V2: HOST[:PORT] des Gen24 (ohne http://)
     ap.add_argument('--gen24-fd', type=int)    # SCHREIBTOR_V2: Gen24-Passwort aus diesem Dateideskriptor (Pipe bis EOF)
     ap.add_argument('--gen24-user', default='customer')
+    ap.add_argument('--schreiber-datei')       # ZUSTAND_V1: je Anfrage frisch gelesen; ohne: jede Zustands-Anfrage 403
     a = ap.parse_args(argv)
     if a.selbsttest:
         return selbsttest()

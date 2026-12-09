@@ -98,12 +98,18 @@ def influx_zugang(text=None, pfad=INFLUX_CFG):
     return b['url'].rstrip('/'), b['token'], b['org']
 
 
+def in_der_app():
+    """MASCHINE_APP_V1 (09.12.2026, Buendel e5412a, Auftrag BAU_2026-12-47 A2): True nur mit ES_IN_APP=1 in der Umgebung -- die App setzt es
+    fuer Laeufe, die sie selbst fuehrt (start.py); auf dem Rechner ist es nie gesetzt. Rueckweg: ein --zurueck e5412a."""
+    return os.environ.get('ES_IN_APP') == '1'
+
+
 def maschine(name=MASCHINE):
-    """-> (True, '') auf der genannten Maschine, sonst (False, gefundener Name)."""
+    """-> (True, '') auf der genannten Maschine, sonst (False, gefundener Name). MASCHINE_APP_V1: in der App (ES_IN_APP=1) gilt die Maschine."""
     h = socket.gethostname()
-    return (h == name, h)
+    return (h == name or in_der_app(), h)
 
 
 def wp_env_da(pfad=WP_ENV):
-    """Maschinen-Zeuge nach REGELN §11.46: die Datei ~/.wp_env existiert."""
-    return os.path.exists(os.path.expanduser(pfad))
+    """Maschinen-Zeuge nach REGELN §11.46: die Datei ~/.wp_env existiert. MASCHINE_APP_V1: in der App (ES_IN_APP=1) gilt der Zeuge."""
+    return in_der_app() or os.path.exists(os.path.expanduser(pfad))
