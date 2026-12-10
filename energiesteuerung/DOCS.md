@@ -64,6 +64,8 @@
   f&uuml;hrt dann auch den Ereignis-Lauf des Planers (Last oder W&auml;rmepumpe weichen vom Plan ab: neuer Plan sofort) und holt Plan und Modell
   nach einem Neustart von Home Assistant nach. Dateien, die die App dann selbst fortschreibt, holt sie nicht mehr vom Rechner. Stand in der
   Auskunft `schreiber` (Feld `melden`).
+- **W&auml;chter meldet** (neu in 0.12.0, nur mit `stuetze_von`): der Name `waechter` in `schreiber.json` &ndash; der W&auml;chter des Motors
+  schreibt den Systemcheck aus der App (&uuml;ber denselben Schreibweg), sobald der eigene Rechner ihn nicht mehr startet; sonst rechnet er nur.
 - **Anmeldung am Wechselrichter** (neu in 0.9.0): ist `gen24.json` eingerichtet, meldet sich die App alle 15 Minuten lesend am
   Wechselrichter an und nennt das Ergebnis in der Auskunft `stellwege` (`gruppe.anmeldeprobe`). Nach einer Ablehnung versucht sie es erst
   nach einem Neustart wieder. Laden des Hausakkus aus dem Netz gibt die App nur frei, wenn der Standort `"bausteine": {"netzladen": true}` erkl&auml;rt.

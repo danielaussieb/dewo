@@ -1,10 +1,32 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V12, 10.12.2026, App 0.11.0, Vertrag SCHNITT_48; vorher APP_START_V11, 09.12.2026, Buendel e5412c, Vertrag SCHNITT_47; vorher APP_START_V10, 08.12.2026 Nacht, RESTPLAN P5 N3/N5, Buendel e5312b; vorher APP_START_V9 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d,
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V13, 10.12.2026, App 0.12.0, Vertrag SCHNITT_49 Abschnitt 1; vorher APP_START_V12, 10.12.2026, App 0.11.0, Vertrag SCHNITT_48; vorher APP_START_V11, 09.12.2026, Buendel e5412c, Vertrag SCHNITT_47; vorher APP_START_V10, 08.12.2026 Nacht, RESTPLAN P5 N3/N5, Buendel e5312b; vorher APP_START_V9 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d,
 APP_START_V8
 e4512a, APP_START_V7, 07.12.2026, RESTPLAN P3 A3, Buendel e4412d; vorher APP_START_V6
 04.12.2026, S9-Rest, Buendel e3712d; vorher APP_START_V5 e3612c,
 APP_START_V4 e3512f, APP_START_V3 e3412d, APP_START_V2 DEWO_V1 01.12.2026, APP_START_V1 Stufe 1). Rueckweg: ein --zurueck e3712d (Vorlage),
 je Teil ein Schalter unten (KETTE_NUTZER, ZUGANG_FD, EVCC_APP), Schatten aus: Option stuetze_von leeren; App 0.5.0 aus dem Teil-Backup.
+Neu in V13 (10.12.2026, App 0.12.0, Paket 3 Teil 3a, Vertrag SCHNITT_49 Abschnitt 1, Uebergabe U-W; Rueckweg: ein --zurueck e5612a, oder Schalter
+WAECHTER_MELDET unten auf False -- dann wie V12, der Waechter rechnet nur):
+  WAECHTER_MELDET_APP_V1  Schreiber 'waechter' (neunter Name in schreiber.json): der Waechter des Motors (motor/waechter.py V4, Takt wie V3 zu den
+                     Minuten 1-59/5, Zeitgrenze 240 s, eigener Faden) schreibt den Systemcheck-Sensor aus der App, sobald er frei ist -- dieselbe
+                     Antritts-Regel wie die Leser, frisch vor JEDEM Lauf: Schalter an, Pruefstandort nie, motor/waechter.py der App kennt den
+                     Marker (WAECHTER_V4), Ziel namen.systemcheck in /data/motor/waechter_namen.json (Fassung WAECHTER_NAMEN_V1; sonst Hindernis
+                     gesperrt), das Schreibtor (ab V4, --waechter-namen) lebt und kennt genau dieses Ziel, nur mit stuetze_von: der Motor des Rechners
+                     fuehrt keinen Takt, der waechter.py startet (WAECHTER_TAKT_RE; waechter_tag.py zaehlt nicht; unbekannt zaehlt wie ein Takt).
+                     Weder Stuetze noch Kettenheim noch Lesetor: der Waechter laeuft mit dem Code der App und liest HA selbst. Frei -> vor dem Lauf
+                     der Eintrag 'waechter' in der Schreiber-Datei des Schreibtors (bis = jetzt + 240 + 30 s), dann der Marker
+                     /data/motor/waechter_meldet.json (atomar, WAECHTER_MELDET_V2, meldet true) und ZUSTAND_URL = Schreibtor NUR in der Umgebung dieses
+                     Laufs; nach dem Lauf beide weg. Nicht frei -> Marker weg (auch ein Verweis; ein Ordner gilt nie als Marker), keine ZUSTAND_URL;
+                     laesst sich ein gueltiger Marker nicht entfernen, faellt der Lauf aus (nie zwei Schreiber). Beim Start des Fadens ist der
+                     Marker weg. Die Schreiber-Datei kennt dafuer zwei Teile: den Lauf unter der einen Sperre (wie V11, hoechstens einer) und den
+                     Waechter (eigener Faden) -- jeder Teil traegt und entfernt nur seinen Eintrag. Auskunft schreiber: waechter wie jeder Schreiber,
+                     lauf {letzt, warum, rc, dauer_s, fehler, meldet, gesendet (aus /data/motor/lauf/waechter.json)} nach JEDEM Lauf, auch lesend.
+                     Fehler werfen nie aus dem Faden des Waechters.
+  MARKER_APP_V2      (Zweitpruefer 3a SOLL 1) der Marker der App hat die Fassung WAECHTER_MELDET_V2, und jeder Lauf des Waechters der App hat
+                     ES_IN_APP=1 in der Umgebung: motor/waechter.py ab V5 (MELDE_MARKER_V2, im selben Paket) schreibt in der App nur mit Marker
+                     V2 UND ZUSTAND_URL -- ein aelterer Waechter (V4, App 0.11.0 nach einem Rueckweg) ehrt einen liegengebliebenen Marker der App
+                     nie, und der der App schreibt nie am Schreibtor vorbei. Als gueltig (zu entfernen) zaehlt jeder Marker V1 oder V2. Bei
+                     SIGTERM/SIGINT/SIGHUP ist der Marker ZUERST weg (weiter(), vor dem Warten auf den Motor), am Ende von dienst() noch einmal.
 Neu in V12 (10.12.2026, App 0.11.0, Auftrag BAU_2026-12-48 P2-1/P2-2, Vertrag SCHNITT_48; Rueckweg: Schalter MELDEN unten auf False -- dann wie V11):
   KETTE_MELDET_V1    Schreiber 'verteiler' (die Kette: zeitreihe, waermefelder, verteiler) und 'modell' (der Kern: modell, lernen, grundlast) in
                      schreiber.json. Frei (frisch vor jedem Lauf, wie LESER_V1; Regel d: kein Takt des Rechners startet takt.py, zeitreihe.py,
@@ -245,7 +267,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V12'   # MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V13'   # WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -651,17 +673,74 @@ def waechter_lauf(env):
     return rc, (z[-1][:200] if z else '-')
 
 
-def waechter_takt(stopp, env, kind):
-    """einmal beim Start, dann zu den Minuten WAECHTER_VERSATZ, +WAECHTER_TAKT_MIN, ... (1-59/5); ins Protokoll nur der erste Lauf und Fehler."""
+def waechter_vorbereiten(s):
+    """WAECHTER_MELDET_APP_V1: vor JEDEM Lauf. s = der Schatten (oder None). -> (Zusatz der Umgebung oder None = kein Lauf, meldet, Grund).
+    Frei: Eintrag 'waechter' in der Schreiber-Datei bis Lauf-Ende, Marker, ZUSTAND_URL = Schreibtor. Nicht frei: Eintrag und Marker weg, keine
+    ZUSTAND_URL; liegt danach noch ein gueltiger Marker, kein Lauf (nie zwei Schreiber). Wirft nie."""
+    meldet, grund = False, 'ohne Schatten (Option stuetze_von leer oder Schatten aus) meldet der Waechter nie'
+    try:
+        if not WAECHTER_MELDET:
+            grund = 'WAECHTER_MELDET aus (start.py) -- der Waechter rechnet nur'
+        elif s is not None:
+            meldet, grund = s.waechter_frei()
+        if meldet:
+            if not schreiber_neben(WAECHTER, WAECHTER_ZEIT_S + LESER_BIS_PLUS_S):
+                raise OSError('Schreiber-Datei')
+            waechter_marker_setzen()
+            if not waechter_marker_gilt((WAECHTER_MARKER_FASSUNG,)):
+                raise OSError('Marker gilt nicht')
+            return {'ZUSTAND_URL': 'http://127.0.0.1:%d' % SCHREIBTOR_PORT}, True, None
+    except Exception as x:   # noqa: BLE001 -- fail-safe: dann rechnet der Lauf nur
+        meldet, grund = False, 'Marker oder Schreiber-Datei nicht geschrieben (%s: %s) -- der Lauf rechnet nur' % (type(x).__name__, str(x)[:60])
+    schreiber_neben(WAECHTER, None)
+    if not waechter_marker_weg():
+        return None, False, '%s laesst sich nicht entfernen -- kein Lauf (nie zwei Schreiber); %s' % (WAECHTER_MARKER, grund)
+    return {}, False, grund
+
+
+def waechter_ein_lauf(env, s, warum, erster):
+    """WAECHTER_MELDET_APP_V1: ein Lauf des Waechters mit Vorbereitung, Lauf, Aufraeumen (Eintrag und Marker weg) und Vermerk. Wirft nie."""
+    try:
+        zusatz, meldet, grund = waechter_vorbereiten(s)
+        if zusatz is None:
+            log('WAECHTER kein Lauf: %s' % grund)
+            if s is not None:
+                s.waechter_vermerk(warum, None, 0.0, False, grund)
+            return
+        env_ = dict(env)
+        env_.pop('ZUSTAND_URL', None)   # nie aus der Umgebung der App geerbt: ZUSTAND_URL nur in einem Lauf, der meldet
+        env_['ES_IN_APP'] = '1'   # MARKER_APP_V2: waechter.py ab V5 schreibt in der App nur mit Marker V2 und ZUSTAND_URL
+        env_.update(zusatz)
+        t0 = time.time()
+        try:
+            rc, z = waechter_lauf(env_)
+        finally:
+            if meldet:
+                schreiber_neben(WAECHTER, None)
+                waechter_marker_weg()
+        if erster or rc != 0 or ' FEHL' in z or meldet != _WAECHTER_ZULETZT[0]:
+            log('WAECHTER rc %s . %s . %s' % (rc, z, 'meldet aus der App' if meldet else 'rechnet nur (%s)' % (grund or '-')[:160]))
+        _WAECHTER_ZULETZT[0] = meldet
+        if s is not None:
+            s.waechter_vermerk(warum, rc, time.time() - t0, meldet, grund)
+    except Exception as x:   # noqa: BLE001 -- nie aus dem Faden
+        log('WAECHTER Lauf gescheitert (%s)' % type(x).__name__)
+
+
+_WAECHTER_ZULETZT = [None]   # WAECHTER_MELDET_APP_V1: meldete der letzte Lauf? (ins Protokoll nur bei einem Wechsel)
+
+
+def waechter_takt(stopp, env, kind, sch=None):
+    """einmal beim Start, dann zu den Minuten WAECHTER_VERSATZ, +WAECHTER_TAKT_MIN, ... (1-59/5); ins Protokoll nur der erste Lauf und Fehler.
+    V13 WAECHTER_MELDET_APP_V1: sch = Liste mit dem Schatten (wird nach dem Start des Fadens gefuellt); vor jedem Lauf waechter_vorbereiten."""
     erster, letzte = True, None
+    waechter_marker_weg()   # V13: nie ein Marker aus einem frueheren Lauf (Absturz, Rueckweg)
     while not stopp.is_set() and kind.poll() is None:
         jetzt = time.time()
         m = int(jetzt // 60)
         if erster or (time.localtime(jetzt).tm_min % WAECHTER_TAKT_MIN == WAECHTER_VERSATZ and m != letzte):
             letzte = m
-            rc, z = waechter_lauf(env)
-            if erster or rc != 0 or ' FEHL' in z:
-                log('WAECHTER rc %s . %s' % (rc, z))
+            waechter_ein_lauf(env, sch[0] if sch else None, 'Start' if erster else 'Takt', erster)
             erster = False
         stopp.wait(5)
 
@@ -843,7 +922,7 @@ PROBE_MINUTE, PROBE_ZEIT_S = 13, 20.0                    # ANMELDEPROBE_V1: Minu
 LESER = True   # LESER_V1 (APP_START_V11): die Laeufe der Leser in der App. Rueckweg: sed -i 's/^LESER = True/LESER = False/' start.py
 SCHREIBER_KONFIG = 'schreiber.json'                      # LESER_V1: Schalter im Konfigurationsordner {"fassung": "SCHREIBER_V1", "an": [...]}
 SCHREIBER_FASSUNG = 'SCHREIBER_V1'
-SCHREIBER_NAMEN = ('kaelte_voraus', 'tibber', 'poll_guard', 'deckel_zeuge', 'wp_laeufe', 'zeitstrahl', 'verteiler', 'modell')   # LESER_V1: SCHNITT_47 3c; V12: + verteiler (die Kette), modell (der Kern), SCHNITT_48
+SCHREIBER_NAMEN = ('kaelte_voraus', 'tibber', 'poll_guard', 'deckel_zeuge', 'wp_laeufe', 'zeitstrahl', 'verteiler', 'modell', 'waechter')   # LESER_V1: SCHNITT_47 3c; V12: + verteiler (die Kette), modell (der Kern), SCHNITT_48; V13: + waechter, SCHNITT_49
 TIBBER_KONFIG = 'tibber.json'                            # LESER_V1: {"token": "..."} (0600 root) -- nur als TIBBER_TOKEN in die Umgebung des Tibber-Laufs
 TIBBER_TOKEN_FORM = re.compile(r'^[!#-\[\]-~]{20,200}\Z')   # LESER_V1 (3c): ASCII 33..126 ohne Anfuehrungszeichen (34) und Backslash (92)
 KONFIG_DATEI_MAX = 4096
@@ -870,7 +949,8 @@ LESER_ZIELE = {'kaelte_voraus': (('rolle', 'aus.kaelte_voraus', 'z'),),
                'verteiler': (('rolle', 'aus.verteiler', 'z'), ('rolle', 'aus.verteiler_woche', 'z'), ('rolle', 'aus.absicht', 'z'),
                              ('rolle', 'aus.zeitreihe_plan_48h', 'm'), ('rolle', 'aus.waermeplan_48h', 'm')),
                'modell': (('rolle', 'aus.modell', 'z'), ('rolle', 'haus.grundlast_kw', 'm'), ('rolle', 'aus.hausverbrauch_bus', 'm'),
-                          ('rolle', 'aus.wp_aufnahme', 'm'))}
+                          ('rolle', 'aus.wp_aufnahme', 'm')),
+               'waechter': (('wnamen', 'systemcheck', 'z'),)}   # WAECHTER_MELDET_APP_V1 (V13): Art 'wnamen' -- namen.<Schluessel> der Standort-Tabelle des Waechters
 LESER_LADEZIEL = 'ladeziel'                              # LESER_V1: deckel_zeuge schreibt an Stellglieder dieses Stellwegs (scharf-Datei wie gruppe_lauf)
 LESER_ENDE_S, LESER_MIN_S = 50, 10                       # LESER_V1 (3a): ein Lauf endet vor Sekunde 50 seiner Minute; unter 10 s Rest faellt er aus
 LESER_GNADE_S = 5                                        # BUDGET_VOR_START_V1: SIGTERM-Gnade von beende_kind (5 s) geht vom Budget ab
@@ -918,6 +998,19 @@ ABW_MINUTEN, ABW_SEKUNDE, ABW_ZEIT_S = (10, 11, 12, 13), 50, 8
 ABW_AUFTRAG = 'takt/kette_auftrag.json'                  # schreibt takt.py (Nutzer), liest und entfernt die App
 ABW_STATUS = 'takt/kette_status.txt'                     # schreibt die App im Format von takt.py kette() (nachholen() liest ihn)
 ABW_AUFTRAG_MAX = 4096
+
+# ---------------------------------------------------------------- V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, Vertrag SCHNITT_49 Abschnitt 1, Uebergabe U-W)
+WAECHTER_MELDET = True   # Rueckweg: sed -i 's/^WAECHTER_MELDET = True/WAECHTER_MELDET = False/' start.py (der Waechter rechnet dann wieder nur, wie V12)
+WAECHTER = 'waechter'                                    # Name des Schreibers in schreiber.json
+WAECHTER_TAKT_RE = re.compile(TAKT_WORT % r'waechter\.py')   # Regel d: ein Takt des Rechners startet motor/waechter.py (waechter_tag.py zaehlt nicht)
+WAECHTER_MARKER = os.path.join(DATA, 'motor', 'waechter_meldet.json')   # MELDE_MARKER_V1 von motor/waechter.py V4: neben dem Verweis /data/motor/waechter.py
+WAECHTER_MARKER_FASSUNG = 'WAECHTER_MELDET_V2'   # MARKER_APP_V2: nur die App schreibt V2 (der Rechner hat V1)
+WAECHTER_MARKER_GILT = ('WAECHTER_MELDET_V1', 'WAECHTER_MELDET_V2')   # jede Fassung, die irgendein Waechter ehrt -- weg heisst: keine davon
+WAECHTER_NAMEN = os.path.join(DATA, 'motor', 'waechter_namen.json')   # EIGEN_STANDORT_V1: die Standort-Tabelle des Waechters (Ziel namen.systemcheck)
+WAECHTER_NAMEN_FASSUNG = 'WAECHTER_NAMEN_V1'
+WAECHTER_CODE_KENNUNG = "MELDE_FASSUNG_APP = 'WAECHTER_MELDET_V2'"   # MARKER_APP_V2: motor/waechter.py ab V5 (MELDE_MARKER_V2) kennt den Marker der App
+WAECHTER_LAUF_JSON = os.path.join(DATA, 'motor', 'lauf', 'waechter.json')   # Ergebnis des Laufs (Feld gesendet {ok, grund}: hat er den Sensor geschrieben?)
+TOR_WNAMEN_AB = 4                                        # schreibtor.py ab V4 (WNAMEN_V1) kennt das Ziel 'wnamen' (--waechter-namen)
 
 
 def leser_faellig(lt):
@@ -1034,6 +1127,7 @@ def lage_rechner_leser(host, port):
         info['takte']['zeitstrahl'] = sum(1 for x_ in t['takte'] if LESER_ZEITSTRAHL_RE.search(x_['befehl']))
         for n_, re_ in MELDE_TAKT_RE.items():   # KETTE_MELDET_V1 / KERN_MELDET_V1 (V12): die Kette und der Kern
             info['takte'][n_] = sum(1 for x_ in t['takte'] if re_.search(x_['befehl']))
+        info['takte'][WAECHTER] = sum(1 for x_ in t['takte'] if WAECHTER_TAKT_RE.search(x_['befehl']))   # WAECHTER_MELDET_APP_V1 (V13)
         info['gesamt'], info['quelle'] = len(t['takte']), str(zc.get('quelle'))[:40]
         return True, info
     except urllib.error.HTTPError as x:
@@ -1087,10 +1181,22 @@ def eigen_setzen(name, an):
         log('EIGEN %s nicht gesetzt (%s)' % (name, type(x).__name__))
 
 
-def schreiber_datei_schreiben(name, bis_s):
-    """LESER_V1: die Schreiber-Datei des Schreibtors NUR fuer diesen Schreiber (Fassung 1, bis = jetzt + bis_s, <= 1800), atomar, 0600 root."""
+_SCHREIBER_SPERRE = threading.Lock()                     # WAECHTER_MELDET_APP_V1: die Schreiber-Datei hat zwei Teile (zwei Faeden)
+_SCHREIBER_HAUPT = {}                                    # ... der Lauf unter der einen Sperre der App (hoechstens einer, wie V11)
+_SCHREIBER_NEBEN = {}                                    # ... der Waechter (eigener Faden, nie unter der Sperre der App)
+
+
+def _schreiber_datei_bilden():
+    """WAECHTER_MELDET_APP_V1, unter _SCHREIBER_SPERRE: die Schreiber-Datei genau aus den zwei Teilen (atomar, 0600 root) -- beide leer: weg.
+    -> True, wenn sie danach dem Stand entspricht; wirft OSError beim Schreiben."""
+    d = {'fassung': 1, 'schreiber': dict(_SCHREIBER_HAUPT, **_SCHREIBER_NEBEN)}
+    if not d['schreiber']:
+        try:
+            os.unlink(SCHREIBTOR_SCHREIBER)
+        except FileNotFoundError:
+            pass
+        return not os.path.lexists(SCHREIBTOR_SCHREIBER)
     os.makedirs(SCHREIBTOR_DIR, mode=0o700, exist_ok=True)
-    d = {'fassung': 1, 'schreiber': {name: {'an': True, 'bis': time.time() + min(float(bis_s), 1800.0), 'grund': 'Lauf der App'}}}
     try:
         os.unlink(SCHREIBTOR_SCHREIBER + '.neu')
     except FileNotFoundError:
@@ -1099,10 +1205,11 @@ def schreiber_datei_schreiben(name, bis_s):
     with os.fdopen(fd, 'w', encoding='ascii') as f:
         f.write(json.dumps(d, ensure_ascii=True) + '\n')
     os.replace(SCHREIBTOR_SCHREIBER + '.neu', SCHREIBTOR_SCHREIBER)
+    return True
 
 
-def schreiber_datei_weg():
-    """LESER_V1: die Schreiber-Datei des Schreibtors weg -> True, wenn sie nicht (mehr) da ist. Wirft nie."""
+def _schreiber_notweg():
+    """unter _SCHREIBER_SPERRE: scheitert das Bilden, ist die Datei ganz weg (fail-closed: dann schreibt keiner) -> True, wenn sie nicht da ist."""
     try:
         os.unlink(SCHREIBTOR_SCHREIBER)
     except FileNotFoundError:
@@ -1110,6 +1217,130 @@ def schreiber_datei_weg():
     except OSError:
         return False
     return not os.path.lexists(SCHREIBTOR_SCHREIBER)
+
+
+def schreiber_datei_schreiben(name, bis_s):
+    """LESER_V1: die Schreiber-Datei des Schreibtors NUR fuer diesen Schreiber (Fassung 1, bis = jetzt + bis_s, <= 1800), atomar, 0600 root.
+    V13: der Teil des Laufs unter der einen Sperre -- ein laufender Waechter (Teil NEBEN) behaelt seinen Eintrag."""
+    os.makedirs(SCHREIBTOR_DIR, mode=0o700, exist_ok=True)
+    d = {'fassung': 1, 'schreiber': {name: {'an': True, 'bis': time.time() + min(float(bis_s), 1800.0), 'grund': 'Lauf der App'}}}
+    with _SCHREIBER_SPERRE:
+        _SCHREIBER_HAUPT.clear()
+        _SCHREIBER_HAUPT.update(d['schreiber'])
+        try:
+            _schreiber_datei_bilden()
+        except BaseException:
+            _SCHREIBER_HAUPT.clear()
+            _schreiber_notweg()
+            raise
+
+
+def schreiber_datei_weg():
+    """LESER_V1: die Schreiber-Datei des Schreibtors weg -> True, wenn sie nicht (mehr) da ist. Wirft nie.
+    V13: weg ist der Teil des Laufs unter der einen Sperre; ein laufender Waechter behaelt seinen Eintrag (True, wenn nur er noch drin steht)."""
+    with _SCHREIBER_SPERRE:
+        _SCHREIBER_HAUPT.clear()
+        try:
+            return _schreiber_datei_bilden()
+        except Exception:   # noqa: BLE001
+            _SCHREIBER_NEBEN.clear()
+            return _schreiber_notweg()
+
+
+def schreiber_neben(name, bis_s=None):
+    """WAECHTER_MELDET_APP_V1: den Eintrag des Waechters (Teil NEBEN) setzen (bis = jetzt + bis_s, <= 1800) oder entfernen (bis_s None).
+    -> True, wenn die Datei danach dem Stand entspricht. Scheitert das Schreiben, ist die Datei ganz weg (fail-closed). Wirft nie."""
+    with _SCHREIBER_SPERRE:
+        if bis_s is None:
+            _SCHREIBER_NEBEN.pop(name, None)
+        else:
+            _SCHREIBER_NEBEN[name] = {'an': True, 'bis': time.time() + min(float(bis_s), 1800.0), 'grund': 'Lauf der App (Waechter)'}
+        try:
+            return _schreiber_datei_bilden()
+        except Exception:   # noqa: BLE001
+            _SCHREIBER_NEBEN.pop(name, None)
+            _SCHREIBER_HAUPT.clear()
+            _schreiber_notweg()
+            return False
+
+
+def tor_fassung():
+    """WAECHTER_MELDET_APP_V1: Nummer der Fassung von basis/schreibtor.py im Abbild (VERSION = 'SCHREIBTOR_V<n>') oder 0. Wirft nie."""
+    try:
+        with open(os.path.join(APP, 'basis', 'schreibtor.py'), encoding='ascii', errors='replace') as f:
+            m = _TOR_FASSUNG.search(f.read(1 << 20))
+        return int(m.group(1)) if m is not None else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def waechter_ziel(schl='systemcheck'):
+    """WAECHTER_MELDET_APP_V1: namen.<schl> der Standort-Tabelle des Waechters (/data/motor/waechter_namen.json, WAECHTER_NAMEN_V1; wie
+    motor/waechter.py Lage.n) -> (entity_id, None) oder (None, Grund). Nur ein sensor.* (wie das Schreibtor, ZUSTAND_SENSOR_V1). Wirft nie."""
+    try:
+        with open(WAECHTER_NAMEN, encoding='utf-8') as f:
+            d = json.loads(f.read(1 << 20))
+    except FileNotFoundError:
+        return None, 'Standort-Tabelle des Waechters fehlt (waechter_namen.json im Konfigurationsordner der App)'
+    except (OSError, ValueError, UnicodeDecodeError) as x:
+        return None, 'Standort-Tabelle des Waechters unlesbar (%s)' % type(x).__name__
+    if not isinstance(d, dict) or d.get('fassung') != WAECHTER_NAMEN_FASSUNG or not isinstance(d.get('namen'), dict):
+        return None, 'Standort-Tabelle des Waechters nicht in der Fassung %s' % WAECHTER_NAMEN_FASSUNG
+    e = d['namen'].get(schl)
+    if not isinstance(e, str) or not EID_ABLAGE.match(e) or not e.startswith('sensor.'):
+        return None, 'Standort-Tabelle des Waechters ohne namen.%s (ein sensor.*)' % schl
+    return e, None
+
+
+def waechter_marker_gilt(fassungen=WAECHTER_MARKER_GILT):
+    """WAECHTER_MELDET_APP_V1: gilt der Marker fuer motor/waechter.py (dieselbe Regel wie dessen meldet_frei: lesbar, Objekt, Fassung, meldet
+    genau true -- einem Verweis folgt er)? MARKER_APP_V2: Vorgabe jede Fassung, die ein Waechter ehrt (V1 oder V2). Wirft nie."""
+    try:
+        with open(WAECHTER_MARKER, encoding='utf-8') as f:
+            d = json.loads(f.read(65536))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return False
+    return isinstance(d, dict) and d.get('fassung') in fassungen and d.get('meldet') is True
+
+
+def waechter_marker_setzen():
+    """WAECHTER_MELDET_APP_V1: den Marker atomar anlegen (ersetzt auch einen Verweis, nie sein Ziel). Wirft bei einem Fehler."""
+    os.makedirs(os.path.dirname(WAECHTER_MARKER), exist_ok=True)
+    neu = WAECHTER_MARKER + '.neu'
+    try:
+        os.unlink(neu)
+    except FileNotFoundError:
+        pass
+    fd = os.open(neu, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    with os.fdopen(fd, 'w', encoding='ascii') as f:
+        f.write(json.dumps({'fassung': WAECHTER_MARKER_FASSUNG, 'meldet': True, 'hinweis': 'gesetzt von start.py %s nur fuer einen Lauf, in dem der '
+                                                                                      'Schreiber waechter der App frei ist' % VERSION}, ensure_ascii=True) + '\n')
+    os.replace(neu, WAECHTER_MARKER)
+
+
+def waechter_marker_weg():
+    """WAECHTER_MELDET_APP_V1: den Marker entfernen (ein Verweis: nur der Verweis; ein leerer Ordner: weg) -> True, wenn danach kein gueltiger
+    Marker liegt (ein Ordner oder eine kaputte Datei gelten nie). Wirft nie."""
+    try:
+        if os.path.isdir(WAECHTER_MARKER) and not os.path.islink(WAECHTER_MARKER):
+            os.rmdir(WAECHTER_MARKER)
+        else:
+            os.unlink(WAECHTER_MARKER)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass
+    return not waechter_marker_gilt()
+
+
+def waechter_gesendet():
+    """WAECHTER_MELDET_APP_V1: Feld gesendet {ok, grund} des letzten Laufs aus /data/motor/lauf/waechter.json (oder None). Wirft nie."""
+    try:
+        with open(WAECHTER_LAUF_JSON, encoding='utf-8') as f:
+            g_ = json.loads(f.read(8 << 20)).get('gesendet')
+        return {'ok': g_.get('ok') is True, 'grund': (str(g_.get('grund'))[:160] if g_.get('grund') is not None else None)} if isinstance(g_, dict) else None
+    except Exception:   # noqa: BLE001
+        return None
 
 
 def kern_budget(job, lt):
@@ -2350,6 +2581,7 @@ class Schatten:
         self.le_auskunft_um = 0.0                                      # LESER_V1: letzte Auskunft
         self.le_nachholen_minute = None                               # NACHHOLEN_V1: einmal je Minute fragen
         self.le_uhr = time.localtime                                  # LESER_V1: Uhr des Zeitbudgets (Proben setzen eine eigene)
+        self.le_auskunft_sperre = threading.Lock()                    # WAECHTER_MELDET_APP_V1: die Auskunft schreiber schreiben zwei Faeden
         self.abw = {'minute': None, 'ausgelassen': 0, 'ausgeloest': 0, 'lauf': None, 'letzt_auftrag': None}   # ABWEICHUNG_APP_V1 (V12)
         self.kz = None                                                # ABWEICHUNG_APP_V1: (Start iso, t0, [Schritte]) des laufenden Viertel-Durchgangs
 
@@ -3736,10 +3968,13 @@ class Schatten:
                 raise SchattenFehler('eids der Schreiber nicht bestimmbar (basis.anlage im Kettenheim) -- kein Lauf, eine alte Ablage koennte gelten')
             m.update({z_[1]: z_[1] for n_ in SCHREIBER_NAMEN for z_ in LESER_ZIELE[n_] if z_[0] == 'eid'})
             self.le_eids = (cm, m)
-        return dict(self.le_eids[1])
+        m2 = dict(self.le_eids[1])
+        m2.update({z_[1]: waechter_ziel(z_[1])[0] for n_ in SCHREIBER_NAMEN for z_ in LESER_ZIELE[n_] if z_[0] == 'wnamen'})   # V13: frisch aus der Tabelle
+        return m2
 
-    def leser_lage(self, name, an=None):
-        """LESER_V1 (3, 3a, 3b): (a)-(d) fuer einen Schreiber -> (hindernisse, gruende). schreibt == (hindernisse == []). Wirft nie."""
+    def leser_lage(self, name, an=None, wache=True):
+        """LESER_V1 (3, 3a, 3b): (a)-(d) fuer einen Schreiber -> (hindernisse, gruende). schreibt == (hindernisse == []). Wirft nie.
+        V13: wache False -- das Schreibtor nur fragen, nie starten (der Faden des Waechters; gestartet wird nur unter der einen Sperre)."""
         h, g = [], []
 
         def nein(wort, grund):
@@ -3758,6 +3993,9 @@ class Schatten:
                 nein('gesperrt', 'Standort der App nicht lesbar (%s)' % type(x).__name__)
             if name not in an:
                 nein('schalter', self.le_schalter[2] or 'nicht an in %s' % SCHREIBER_KONFIG)
+            if name == WAECHTER:   # WAECHTER_MELDET_APP_V1 (V13): eigener Weg -- Code der App, Ziel aus der Standort-Tabelle; weder Stuetze noch Kettenheim noch Lesetor
+                self.waechter_lage(an, nein, wache)
+                return h, g
             if self.stuetze.get('stand') is None or self.stuetze.get('fehler'):
                 nein('stuetze', 'Stuetze: %s' % (self.stuetze.get('fehler') or 'noch kein Abgleich'))
             skript = MELDE_SKRIPT[name] if name in MELDE_SKRIPT else LESER_JOBS[name][0]   # V12: zeitstrahl, verteiler, modell sind keine LESER_JOBS
@@ -4297,7 +4535,79 @@ class Schatten:
                 self.melde('kern_ueber', 'KERN Kettenheim nicht dem Nutzer (%s)' % type(x).__name__)
         return n
 
+    # ---- WAECHTER_MELDET_APP_V1 (V13, SCHNITT_49 Abschnitt 1): der Waechter meldet aus der App
+    def waechter_lage(self, an, nein, wache=True):
+        """WAECHTER_MELDET_APP_V1: (a)-(d) des Schreibers waechter (aus leser_lage) -- nein(wort, grund) je Hindernis. Wirft (leser_lage: gesperrt)."""
+        if not WAECHTER_MELDET:   # Rueckweg-Schalter
+            nein('gesperrt', 'WAECHTER_MELDET aus (start.py) -- der Waechter rechnet nur')
+        try:
+            with open(os.path.join(APP, 'motor', 'waechter.py'), encoding='utf-8', errors='replace') as f:
+                kennt = WAECHTER_CODE_KENNUNG in f.read(8 << 20)
+        except OSError:
+            kennt = False
+        if not kennt:
+            nein('code', 'motor/waechter.py der App kennt den Marker waechter_meldet.json nicht (vor WAECHTER_V4)')
+        eid, gz = waechter_ziel()
+        if eid is None:
+            nein('gesperrt', gz)
+        if tor_fassung() < TOR_WNAMEN_AB:
+            nein('schreibtor', 'Schreibtor im Abbild aelter als V4 (kennt das Ziel des Waechters nicht)')
+        elif not (self.st_tor_wache() if (WAECHTER in an and wache) else self.st_tor_zustand() is not None):
+            nein('schreibtor', 'Schreibtor lebt nicht')
+        elif eid is not None:
+            w_ = ((self.st_tor_zustand() or {}).get('schreiber') or {}).get(WAECHTER)
+            zl = [z_.get('entity_id') for z_ in ((w_ or {}).get('ziele') or []) if isinstance(z_, dict)]
+            if zl != [eid]:
+                nein('schreibtor', 'Schreibtor kennt das Ziel %s des Waechters nicht (%s)' % (eid, str((w_ or {}).get('ziele'))[:120]))
+        if self.host is not None and (WAECHTER in an or self.le_rechner[2] is not None):   # (d) wie die Leser
+            ok_r, info_r = self.leser_rechner() if WAECHTER in an else self.le_rechner[1:]
+            nt = (info_r.get('takte') or {}).get(WAECHTER) if ok_r else None
+            if not ok_r:
+                nein('rechner_unbekannt', info_r.get('grund'))
+            elif not isinstance(nt, int):
+                nein('rechner_unbekannt', 'Takte des Rechners ohne Zahl fuer waechter.py -- zaehlt wie ein Takt')
+            elif nt:
+                nein('rechner_takt', 'der Rechner fuehrt %d Takt(e) fuer motor/waechter.py' % nt)
+        elif self.host is not None:
+            nein('rechner_unbekannt', 'Takte des Rechners noch nicht gefragt')
+
+    def waechter_frei(self):
+        """WAECHTER_MELDET_APP_V1: frische Lage unmittelbar vor einem Lauf des Waechters, aus seinem eigenen Faden (FRISCH_VOR_START_V1): Schalter
+        frisch, Takte des Rechners frisch, das Schreibtor nur gefragt (nie gestartet). -> (frei, Grund). Wirft nie."""
+        try:
+            sch_ = schalter_lesen()
+            if WAECHTER not in sch_[1]:   # SCHALTER_LEER_V1: nicht an -- keine Anfrage
+                g_ = sch_[2] or 'nicht an in %s' % SCHREIBER_KONFIG
+                self.leser_stand(WAECHTER, ['schalter'], [g_])
+                return False, g_
+            if self.host is not None:
+                self.le_rechner = (time.time(),) + tuple(lage_rechner_leser(self.host, self.port))   # FRISCH_VOR_START_V1
+            h, g = self.leser_lage(WAECHTER, sch_[1], wache=False)
+            self.leser_stand(WAECHTER, h, g)
+            return (not h), ('; '.join(g)[:300] or None)
+        except Exception as x:   # noqa: BLE001
+            return False, 'Lage nicht bestimmbar (%s)' % type(x).__name__
+
+    def waechter_vermerk(self, warum, rc, dauer, meldet, grund):
+        """WAECHTER_MELDET_APP_V1: ein Lauf (auch ein rechnender) in die Auskunft: lauf {letzt, warum, rc, dauer_s, fehler, meldet, gesendet}. Wirft nie."""
+        try:
+            rec = {'letzt': jetzt_iso(), 'warum': warum, 'meldet': bool(meldet), 'grund': (grund or None) if not meldet else None,
+                   'gesendet': waechter_gesendet() if rc is not None else None}
+            if rc is None:   # kein Lauf (der Marker liess sich nicht entfernen)
+                rec.update(rc=None, dauer_s=0.0, fehler=str(grund)[:300])
+                self.le[WAECHTER]['lauf'] = rec
+            else:
+                self.leser_vermerk(WAECHTER, warum, rc, round(float(dauer), 1), WAECHTER_ZEIT_S, rec)
+            self.leser_auskunft()
+        except Exception as x:   # noqa: BLE001
+            self.melde('waechter_vermerk', 'WAECHTER Vermerk nicht geschrieben (%s)' % type(x).__name__)
+
     def leser_auskunft(self):
+        """LESER_V1: die Auskunft schreiber; V13 unter einer eigenen Sperre (auch der Faden des Waechters schreibt sie). Wirft nie."""
+        with self.le_auskunft_sperre:
+            self._leser_auskunft()
+
+    def _leser_auskunft(self):
         """LESER_V1 (3a, 3b): /data/schreiber.json (APP_SCHREIBER_V1) atomar. Nie ein Zugang. Wirft nie."""
         try:
             da, an, sg = self.le_schalter
@@ -4458,6 +4768,8 @@ class Schatten:
                '--anlage', os.path.join(DATA, 'anlage'), '--scharf-datei', SCHREIBTOR_SCHARF, '--kanal', SCHREIBTOR_DIR, '--port', str(SCHREIBTOR_PORT)]
         if LESER and tor_fassung_ok():   # LESER_V1: Schreibtor V3 (ZUSTAND_V1) liest die Schreiber-Datei je Anfrage frisch; TOR_FASSUNG_V1: ein aelteres Tor startet wie in V10
             cmd += ['--schreiber-datei', SCHREIBTOR_SCHREIBER]
+            if WAECHTER_MELDET and tor_fassung() >= TOR_WNAMEN_AB:   # WAECHTER_MELDET_APP_V1: das Tor (V4, WNAMEN_V1) kennt das Ziel des Waechters
+                cmd += ['--waechter-namen', WAECHTER_NAMEN]
         g24, g24_grund = gen24_lage() if GRUPPE else (None, 'Schalter GRUPPE aus')   # GRUPPE_GEN24_V1: Zugang bei jedem Start des Tors frisch
         gr_, gw_ = (os.pipe() if g24 else (None, None))
         if g24:   # das Passwort nur ueber eine zweite Pipe (--gen24-fd), nie Umgebung, Argument, Datei oder Log
@@ -4984,9 +5296,12 @@ def dienst():
     sch = []   # KETTE_SCHATTEN_V1: der Schatten (falls an) -- bekommt das Signal mit
 
     def weiter(nr, _f):
-        if not stopp.is_set():
-            log('Signal %d -> Motor stoppt' % nr)
+        erst = not stopp.is_set()   # Nachpruefung 3a KANN A: stopp zuerst -- ein Fehler in log() unten laesst ihn nie ungesetzt
         stopp.set()
+        if os.path.lexists(WAECHTER_MARKER):   # MARKER_APP_V2 (Zweitpruefer 3a SOLL 1b): der Marker zuerst weg, vor jedem Warten
+            log('WAECHTER Marker beim Stopp %s' % ('entfernt' if waechter_marker_weg() else 'NICHT entfernbar'))
+        if erst:
+            log('Signal %d -> Motor stoppt' % nr)
         try:
             kind.send_signal(signal.SIGTERM)
         except OSError:
@@ -5034,7 +5349,9 @@ def dienst():
     if art == 'eigen' and os.path.isfile(os.path.join(DATA, 'motor', 'waechter_namen.json')):   # WAECHTER_TAKT_V1
         waechter_verweis()
         log('Waechter des Motors laeuft lesend zu den Minuten %d-59/%d (Standort-Tabelle da)' % (WAECHTER_VERSATZ, WAECHTER_TAKT_MIN))
-        threading.Thread(target=waechter_takt, args=(stopp, motor_umgebung(ad), kind), name='waechter', daemon=True).start()
+        if WAECHTER_MELDET:   # WAECHTER_MELDET_APP_V1 (V13)
+            log('Waechter des Motors meldet aus der App, sobald sein Schreiber frei ist (schreiber.json: waechter, kein Takt des Rechners) -- sonst rechnet er nur')
+        threading.Thread(target=waechter_takt, args=(stopp, motor_umgebung(ad), kind, sch), name='waechter', daemon=True).start()
     elif art == 'eigen':
         log('Waechter des Motors: nicht da (keine Standort-Tabelle waechter_namen.json im Konfigurationsordner der App)')
     an, sh, sp, satz = schatten_lage(o, art)   # KETTE_SCHATTEN_V1 / APP_T4_V4
@@ -5064,6 +5381,8 @@ def dienst():
     for s_ in sch:
         s_.ende()
         log('SCHATTEN beendet (Lesetor und laufende Skripte gestoppt)')
+    schreiber_neben(WAECHTER, None)   # WAECHTER_MELDET_APP_V1: nie ein Eintrag oder Marker des Waechters zurueck
+    waechter_marker_weg()
     if not nach_signal:
         stopp.clear()
     return 0 if stopp.is_set() and rc in (0, -signal.SIGTERM) else (rc if rc and rc > 0 else 1)

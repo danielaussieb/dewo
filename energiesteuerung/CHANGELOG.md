@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.0
+
+- Neu, nur mit `stuetze_von` (eigener Rechner): der **W&auml;chter** des Motors (Systemcheck) kann aus der App melden &ndash; der Name
+  `waechter` in `schreiber.json`. Die App meldet erst, wenn der eigene Rechner den W&auml;chter nicht mehr startet; der Sensor geht &uuml;ber den
+  Schreibweg der App. Sonst rechnet der W&auml;chter in der App weiter nur mit.
+- Der W&auml;chter der App schreibt nur mit der Freigabe der App und nur &uuml;ber deren Schreibweg; beim Stoppen der App ist diese
+  Freigabe zuerst weg (eine &auml;ltere App-Fassung nach einem R&uuml;ckweg ehrt sie nie).
+- Ohne den neuen Namen in `schreiber.json` verh&auml;lt sich die App wie 0.11.0.
+
 ## 0.11.0
 
 - Neu, nur mit `stuetze_von` (eigener Rechner): der **Planer** und die **Lerner** k&ouml;nnen aus der App melden &ndash; die Namen `verteiler`

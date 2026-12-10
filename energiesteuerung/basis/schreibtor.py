@@ -31,7 +31,7 @@ zaehler {durch, gesperrt, fehler}, letzte_sperre, letzter_fehler, glieder je Ste
 
 Aufruf:
   python3 -B schreibtor.py --dienst --ziel URL --zugang-fd N --anlage DIR --scharf-datei PFAD --kanal DIR [--port 8773]
-      [--gen24-host HOST[:PORT] --gen24-fd N] [--schreiber-datei PFAD]   (SCHREIBTOR_V2, ZUSTAND_V1)
+      [--gen24-host HOST[:PORT] --gen24-fd N] [--schreiber-datei PFAD] [--waechter-namen PFAD]   (SCHREIBTOR_V2, ZUSTAND_V1, WNAMEN_V1)
   python3 -B schreibtor.py --selbsttest      (HA-Attrappe im selben Prozess auf Loopback, Zugang ueber eine Pipe)
 Nur Standardbibliothek, Python >= 3.8.
 
@@ -79,6 +79,14 @@ und die Dienste der Leser. Abgelegt: nichts startet es mit --schreiber-datei (st
   Z4. Auskunft GET /schreibtor/zustand zusaetzlich 'schreiber': je Name an, grund, ziele [{rolle|eid, entity_id|grund (, dienst)}],
       zaehler {durch, gesperrt, fehler, letzter_durch {zeit, entity_id, ha_status}}. Kanalzeilen eines Schreibers tragen 'schreiber'
       (Zeilen ohne Schreiber wie V2).
+
+SCHREIBTOR_V4 (10.12.2026, App 0.12.0, Vertrag SCHNITT_49 Abschnitt 1 "Waechter meldet aus der App"; Rueckweg: ein --zurueck e5612a): WNAMEN_V1 --
+das Ziel des Waechters. motor/waechter.py schreibt den Namen 'systemcheck' seiner Standort-Tabelle (motor/waechter_namen.json, namen.systemcheck;
+weder Rolle noch fester Name). ZUSTAENDE['waechter'] = (('wnamen', 'systemcheck'),): aufgeloest aus der Datei --waechter-namen PFAD (Fassung
+WAECHTER_NAMEN_V1, namen.<schluessel> ein String; wie motor/waechter.py Lage.n), neu gelesen, sobald sie sich aendert (wie anlage.json/katalog.json),
+nie einem Verweis folgend; Ziel nur ein sensor.* (ZUSTAND_SENSOR_V1). Ohne --waechter-namen, ohne Datei, fremde Fassung oder ohne den Namen: das Ziel
+hat einen Grund statt einer Entity (gesperrt wie eine Rolle, die sich nicht aufloesen laesst) -- jede Anfrage an die eid 403 wie in V3. Nennt die
+Tabelle eine Entity, die schon Ziel eines anderen Schreibers ist (auch eines Leser-Dienstes ohne Wertfeld), ist der Schreiber gesperrt. Sonst wie V3.
 """
 import argparse
 import datetime
@@ -99,7 +107,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 'SCHREIBTOR_V3'   # ZUSTAND_V1
+VERSION = 'SCHREIBTOR_V4'   # WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
@@ -156,14 +164,14 @@ PR_SET_DUMPABLE, PR_GET_DUMPABLE = 4, 3
 GESPERRT = 'Schreibtor: gesperrt'
 _DIENST = re.compile(r'^/api/services/([a-z_]{1,40})/([a-z_]{1,40})$')
 # ZUSTAND_V1: Schreiber -> Ziele; gemessen am Code (POST /api/states der Skripte), nie geraten. waechter: schreibt den Namen 'systemcheck' aus
-# seiner Standort-Tabelle (motor/waechter_namen.json), weder Rolle noch fester Name -> hier kein Ziel (der Schreiber bleibt bekannt, ohne Ziel).
+# seiner Standort-Tabelle (motor/waechter_namen.json), weder Rolle noch fester Name -> V4 WNAMEN_V1: Art 'wnamen' (Datei --waechter-namen).
 ZUSTAENDE = {'kaelte_voraus': (('rolle', 'aus.kaelte_voraus'),),
              'zeitstrahl': (('rolle', 'aus.zeitstrahl'),),
              'wp_laeufe': (('rolle', 'aus.wp_letzter_lauf'),),
              'tibber': (('rolle', 'preis.tibber'),),   # ROLLE_PREISE_V1: tibber_peak_poll.py schreibt die Entity der Rolle (kein fester Name im Repository)
              'verteiler': (('rolle', 'aus.verteiler'), ('rolle', 'aus.verteiler_woche'), ('rolle', 'aus.absicht')),   # erst mit Paket 2 an
              'modell': (('rolle', 'aus.modell'),),   # erst mit Paket 2 an
-             'waechter': ()}   # erst mit Paket 2 an
+             'waechter': (('wnamen', 'systemcheck'),)}   # WNAMEN_V1 (V4): namen.systemcheck der Standort-Tabelle des Waechters
 # ZUSTAND_V1 Regel D: Schreiber -> ((art, schluessel, domain, dienst, wertfeld|None), ...); Koerper genau entity_id (+ wertfeld)
 LESER_DIENSTE = {'tibber': (('eid', 'input_number.tibber_rest_max_ct', 'input_number', 'set_value', 'value'),
                             ('eid', 'input_number.tibber_rest_max_stunde', 'input_number', 'set_value', 'value'),
@@ -178,6 +186,8 @@ ATTR_SCHLUESSEL_MAX = 100                 # ZUSTAND_V1: kein Schluessel in attri
 LESER_WERT_MIN, LESER_WERT_MAX = -1.0, 10000.0   # ZUSTAND_V1 Regel D: value der Leser-Dienste
 SCHREIBER_DATEI_MAX = 65536               # ZUSTAND_V1
 _ZUSTAND = re.compile(r'^/api/states/([a-z_]+\.[a-z0-9_]+)$')   # ZUSTAND_V1
+WNAMEN_FASSUNG = 'WAECHTER_NAMEN_V1'      # WNAMEN_V1 (V4): Fassung der Standort-Tabelle des Waechters (wie motor/waechter.py NAMEN_FASSUNG)
+WNAMEN_MAX = 1 << 20                      # WNAMEN_V1: groesste Tabelle, die das Tor liest
 _EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')                       # ZUSTAND_V1
 
 
@@ -443,9 +453,46 @@ def leser_wert_pruefen(v):
     return 'value: endliche Zahl %g..%g' % (LESER_WERT_MIN, LESER_WERT_MAX)
 
 
-def ziele_aufloesen(anlage_dir):
+def wnamen_eid(pfad, schl):
+    """WNAMEN_V1 (V4): namen.<schl> aus der Standort-Tabelle des Waechters -> (entity_id, None) | (None, Grund). Folgt keinem Verweis. Wirft nie."""
+    if not pfad:
+        return None, 'Standort-Tabelle des Waechters nicht eingerichtet (--waechter-namen fehlt)'
+    try:
+        fd = os.open(pfad, os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+    except FileNotFoundError:
+        return None, 'Standort-Tabelle des Waechters fehlt'
+    except OSError as x:
+        return None, 'Standort-Tabelle des Waechters nicht lesbar (%s)' % type(x).__name__
+    try:
+        import stat as _st
+        if not _st.S_ISREG(os.fstat(fd).st_mode):
+            return None, 'Standort-Tabelle des Waechters ist keine regulaere Datei'
+        b, roh_b = b'', b'x'
+        while roh_b and len(b) <= WNAMEN_MAX:
+            roh_b = os.read(fd, WNAMEN_MAX + 1 - len(b))
+            b += roh_b
+    except OSError as x:
+        return None, 'Standort-Tabelle des Waechters nicht lesbar (%s)' % type(x).__name__
+    finally:
+        os.close(fd)
+    if len(b) > WNAMEN_MAX:
+        return None, 'Standort-Tabelle des Waechters zu gross'
+    try:
+        d = json.loads(b.decode('utf-8'), parse_constant=_kein_nan)
+    except (ValueError, UnicodeDecodeError):
+        return None, 'Standort-Tabelle des Waechters kaputt'
+    if not isinstance(d, dict) or d.get('fassung') != WNAMEN_FASSUNG or not isinstance(d.get('namen'), dict):
+        return None, 'Standort-Tabelle des Waechters: nicht Fassung %s mit namen' % WNAMEN_FASSUNG
+    e = d['namen'].get(schl)
+    if not isinstance(e, str) or not e:
+        return None, 'namen.%s steht nicht in der Standort-Tabelle des Waechters' % schl
+    return e, None
+
+
+def ziele_aufloesen(anlage_dir, wnamen=None):
     """ZUSTAND_V1 Z2: -> {schreiber: {'ziele': [ziel], 'gesperrt': Grund|None}} ueber basis.anlage (Ordner anlage_dir), wie glieder_aufloesen.
-    ziel = {rolle|eid, entity_id|None, grund|None} (+ dienst, domain, feld bei Leser-Diensten). Doppelte eid ueber zwei Schreiber -> beide gesperrt."""
+    ziel = {rolle|eid|wnamen, entity_id|None, grund|None} (+ dienst, domain, feld bei Leser-Diensten). Doppelte eid ueber zwei Schreiber -> beide
+    gesperrt. WNAMEN_V1 (V4): Art 'wnamen' aus der Standort-Tabelle des Waechters (Pfad wnamen)."""
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     alt = os.environ.get('ANLAGE_DIR')
     os.environ['ANLAGE_DIR'] = anlage_dir
@@ -457,7 +504,13 @@ def ziele_aufloesen(anlage_dir):
         def aufloesen(art, schl, dom=None):
             z = {art: schl, 'entity_id': None, 'grund': None}
             try:
-                eid = A.ent(schl) if art == 'rolle' else schl
+                if art == 'wnamen':   # WNAMEN_V1 (V4)
+                    eid, gw_ = wnamen_eid(wnamen, schl)
+                    if eid is None:
+                        z['grund'] = 'wnamen %s: %s' % (schl, gw_)
+                        return z
+                else:
+                    eid = A.ent(schl) if art == 'rolle' else schl
                 if not isinstance(eid, str) or not _EID.match(eid):
                     z['grund'] = '%s %s: keine gueltige Entity' % (art, schl)
                 elif dom is not None and not eid.startswith(dom + '.'):
@@ -489,6 +542,12 @@ def ziele_aufloesen(anlage_dir):
         if len(namen) > 1:
             for name in namen:
                 out[name]['gesperrt'] = 'Entity %s gehoert %d Schreibern (%s) -- alle gesperrt' % (eid, len(namen), ', '.join(sorted(namen)))
+    for name, e in sorted(out.items()):   # WNAMEN_V1 (Zweitpruefer 3a KANN 3): ein Ziel aus der Tabelle ist nie eine Entity eines anderen Schreibers --
+        for z in e['ziele']:              # auch nicht das Ziel eines Leser-Dienstes ohne Wertfeld (Reload); sonst ist dieser Schreiber gesperrt
+            if 'wnamen' in z and z['entity_id'] is not None:
+                andere = sorted(n_ for n_, e_ in out.items() if n_ != name and any(y['entity_id'] == z['entity_id'] for y in e_['ziele']))
+                if andere and not e['gesperrt']:
+                    e['gesperrt'] = 'wnamen %s: Entity %s ist schon Ziel von %s -- gesperrt' % (z['wnamen'], z['entity_id'], ', '.join(andere))
     return out
 
 
@@ -625,8 +684,9 @@ def glieder_aufloesen(anlage_dir):
 # ------------------------------------------------------ Tor
 class Tor(object):
     def __init__(self, ziel, zugang, anlage_dir, scharf_datei, kanal_dir, port=PORT, gen24_host=None, gen24_pw=None, gen24_user='customer',
-                 schreiber_datei=None):
+                 schreiber_datei=None, waechter_namen=None):
         self.ziel, self._zugang = ziel_pruefen(ziel), zugang
+        self.waechter_namen = waechter_namen   # WNAMEN_V1 (V4): Standort-Tabelle des Waechters (None: das Ziel des Waechters hat nur einen Grund)
         self.g24, self._g24_pw, self.g24_lock = None, gen24_pw, threading.Lock()   # SCHREIBTOR_V2 G1
         if gen24_host is not None or gen24_pw is not None:
             if not isinstance(gen24_host, str) or not _GEN24_HOST.match(gen24_host) or not gen24_pw:
@@ -662,13 +722,19 @@ class Tor(object):
                 st.append((s.st_mtime_ns, s.st_size, s.st_ino))
             except OSError:
                 st.append(None)
+        if self.waechter_namen:   # WNAMEN_V1 (V4): auch die Standort-Tabelle des Waechters (lstat: ein Verweis zaehlt als Aenderung, gelesen wird er nie)
+            try:
+                s = os.lstat(self.waechter_namen)
+                st.append((s.st_mtime_ns, s.st_size, s.st_ino, s.st_mode))
+            except OSError:
+                st.append(None)
         return tuple(st)
 
     def glieder_frisch(self):
         s = self._anlage_stand()
         if s != self._stand:
             self.glieder = glieder_aufloesen(self.anlage_dir)
-            self.ziele = ziele_aufloesen(self.anlage_dir)   # ZUSTAND_V1 Z2: derselbe Weg, dieselbe Neu-Lese-Marke
+            self.ziele = ziele_aufloesen(self.anlage_dir, self.waechter_namen)   # ZUSTAND_V1 Z2: derselbe Weg, dieselbe Neu-Lese-Marke; WNAMEN_V1 (V4)
             self._stand = s
         return self.glieder
 
@@ -699,7 +765,7 @@ class Tor(object):
                 ok, txt = False, e['gesperrt']
             zl = []
             for z in e['ziele']:
-                a = dict((k, z[k]) for k in ('rolle', 'eid', 'dienst') if k in z)
+                a = dict((k, z[k]) for k in ('rolle', 'eid', 'wnamen', 'dienst') if k in z)   # WNAMEN_V1 (V4)
                 if z['entity_id'] is not None:
                     a['entity_id'] = z['entity_id']
                 else:
@@ -995,7 +1061,7 @@ def dienst(a):
             return 2
     try:
         tor = Tor(a.ziel, z, a.anlage, a.scharf_datei, a.kanal, a.port, gen24_host=a.gen24_host, gen24_pw=g24pw, gen24_user=a.gen24_user,
-                  schreiber_datei=a.schreiber_datei)   # ZUSTAND_V1
+                  schreiber_datei=a.schreiber_datei, waechter_namen=a.waechter_namen)   # ZUSTAND_V1; WNAMEN_V1 (V4)
     except Exception as x:
         print('FEHLER %s: %s: %s' % (VERSION, type(x).__name__, str(x)[:200]))
         return 2
@@ -1224,6 +1290,7 @@ def selbsttest():
             tor = None
         selbsttest_gen24(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # SCHREIBTOR_V2
         selbsttest_zustand(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log, ha_art)   # ZUSTAND_V1
+        selbsttest_wnamen(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # WNAMEN_V1 (V4)
     except Exception as x:
         import traceback
         traceback.print_exc()
@@ -1721,7 +1788,8 @@ def selbsttest_zustand(ck, td, ha_url, zug, ha_log, ha_art):
         ck('Auskunft: ziele mit rolle/eid und entity_id, Leser-Dienste mit dienst', sch['kaelte_voraus']['ziele'] == [{'rolle': 'aus.kaelte_voraus', 'entity_id': 'sensor.p_kaelte'}]
            and sch['tibber']['ziele'][0] == {'rolle': 'preis.tibber', 'entity_id': 'sensor.p_tibber'}
            and sch['poll_guard']['ziele'] == [{'rolle': 'puffer.oben_c', 'dienst': 'homeassistant/reload_config_entry', 'entity_id': 'sensor.p_puffer_oben'}]
-           and sch['waechter']['ziele'] == [], (sch['kaelte_voraus']['ziele'], sch['poll_guard']['ziele']))
+           and sch['waechter']['ziele'] == [{'wnamen': 'systemcheck', 'grund': 'wnamen systemcheck: Standort-Tabelle des Waechters nicht eingerichtet (--waechter-namen fehlt)'}],
+           (sch['kaelte_voraus']['ziele'], sch['poll_guard']['ziele'], sch['waechter']['ziele']))
         lz = sch['kaelte_voraus']['zaehler']
         ck('Auskunft: Zaehler je Schreiber mit letzter_durch (zeit, entity_id, ha_status)', lz['durch'] >= 4 and lz['gesperrt'] >= 20 and lz['fehler'] >= 1
            and set(lz['letzter_durch']) == {'zeit', 'entity_id', 'ha_status'} and lz['letzter_durch']['entity_id'] == 'sensor.p_kaelte' and lz['letzter_durch']['ha_status'] == 200
@@ -1746,6 +1814,113 @@ def selbsttest_zustand(ck, td, ha_url, zug, ha_log, ha_art):
         for t in tore:
             t.server.shutdown()
             t.server.server_close()
+
+
+def selbsttest_wnamen(ck, td, ha_url, zug, ha_log):
+    """WNAMEN_V1 (V4): das Ziel des Waechters aus der Standort-Tabelle (--waechter-namen) -- durch nur mit Tabelle, Name und Schreiber an; jede
+    Abweichung (keine Datei, Verweis, Ordner, fremde Fassung, ohne den Namen, kein sensor.*, kaputt) 403 und nie bei HA; neu gelesen bei Aenderung."""
+    an = os.path.join(td, 'anlage_w')
+    os.makedirs(an)
+    json.dump({'version': 1, 'eintraege': {'aus.kaelte_voraus': {'gruppe': 'eigen', 'eid': 'sensor.w_kaelte', 'text': 'k'},
+                                           'puffer.oben_c': {'gruppe': 'rolle', 'domain': ['sensor'], 'text': 'Puffer oben'}}}, open(os.path.join(an, 'katalog.json'), 'w'))
+    json.dump({'version': 1, 'zuordnung': {'puffer.oben_c': 'sensor.w_puffer'}}, open(os.path.join(an, 'anlage.json'), 'w'))
+    sf, wf, nf = os.path.join(td, 'scharf_w.json'), os.path.join(td, 'schreiber_w.json'), os.path.join(td, 'wn', 'waechter_namen.json')
+    os.makedirs(os.path.dirname(nf))
+    json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+    stufe = [0]
+
+    def tabelle(d=None, roh_b=None):
+        if os.path.islink(nf) or os.path.isfile(nf):
+            os.unlink(nf)
+        elif os.path.isdir(nf):
+            os.rmdir(nf)
+        if d is not None or roh_b is not None:
+            open(nf, 'wb').write(roh_b if roh_b is not None else json.dumps(d).encode())
+            stufe[0] += 1
+            st_ = os.stat(nf)
+            os.utime(nf, ns=(st_.st_atime_ns, st_.st_mtime_ns + stufe[0] * 10 ** 9))
+
+    def schreiber(*namen):
+        json.dump({'fassung': 1, 'schreiber': dict((n_, {'an': True, 'bis': time.time() + 600}) for n_ in namen)}, open(wf, 'w'))
+    GUT = {'fassung': 'WAECHTER_NAMEN_V1', 'namen': {'systemcheck': 'sensor.w_systemcheck', 'a': 'sensor.w_a'}, 'listen': {}}
+    tabelle(GUT)
+    t = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_w'), 0, schreiber_datei=wf, waechter_namen=nf)
+    tn = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_wn'), 0, schreiber_datei=wf)   # ohne --waechter-namen
+    try:
+        for t_ in (t, tn):
+            threading.Thread(target=t_.server.serve_forever, daemon=True).start()
+        k = {'state': 'ok', 'attributes': {'quelle': 'motor', 'herkunft': 'rechner'}}
+
+        def post(t_, eid='sensor.w_systemcheck'):
+            n0 = len(ha_log)
+            b = json.dumps(k).encode()
+            a = _roh(t_.port, ('POST /api/states/%s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n' % (eid, len(b))).encode() + b)
+            return _status(a), ha_log[n0:], a
+
+        def ziel(t_):
+            a = _roh(t_.port, b'GET /schreibtor/zustand HTTP/1.1\r\nHost: x\r\n\r\n')
+            return json.loads(a.split(b'\r\n\r\n', 1)[1].decode())['schreiber']['waechter']
+        schreiber('waechter')
+        st, lg, a = post(t)
+        ck('wnamen: Tabelle mit systemcheck, Schreiber waechter an -> durch, bei HA mit herkunft app (quelle motor bleibt)', st == 200 and len(lg) == 1
+           and lg[0]['pfad'] == '/api/states/sensor.w_systemcheck' and json.loads(lg[0]['koerper'])['attributes'] == {'quelle': 'motor', 'herkunft': 'app'}, (st, lg))
+        w_ = ziel(t)
+        ck('wnamen: Auskunft waechter an, Ziel {wnamen: systemcheck, entity_id}', w_['an'] is True and w_['ziele'] == [{'wnamen': 'systemcheck', 'entity_id': 'sensor.w_systemcheck'}], w_)
+        st, lg, a = post(tn)
+        ck('wnamen: Tor ohne --waechter-namen -> 403 kein Schreiber, nie bei HA', st == 403 and not lg and b'kein Schreiber' in a, (st, a[-120:]))
+        ck('wnamen: Auskunft ohne --waechter-namen nennt den Grund', 'nicht eingerichtet' in (ziel(tn)['ziele'][0].get('grund') or ''), ziel(tn))
+        schreiber('kaelte_voraus')
+        st, lg, a = post(t)
+        ck('wnamen: ein anderer Schreiber an -> 403, nie bei HA', st == 403 and not lg, st)
+        schreiber('waechter')
+        for name, d_, roh_, gw_ in (('ohne den Namen systemcheck', {'fassung': 'WAECHTER_NAMEN_V1', 'namen': {'a': 'sensor.w_a'}}, None, 'steht nicht in'),
+                                    ('fremde Fassung', dict(GUT, fassung='WAECHTER_NAMEN_V2'), None, 'nicht Fassung'),
+                                    ('namen kein Objekt', dict(GUT, namen=['sensor.w_systemcheck']), None, 'nicht Fassung'),
+                                    ('Name leer', dict(GUT, namen={'systemcheck': ''}), None, 'steht nicht in'),
+                                    ('Name kein sensor', dict(GUT, namen={'systemcheck': 'input_text.w_systemcheck'}), None, 'passt nicht zur Domain'),
+                                    ('Name keine Entity', dict(GUT, namen={'systemcheck': 'sensor.W-X'}), None, 'keine gueltige Entity'),
+                                    ('kaputt', None, b'{kaputt', 'kaputt'),
+                                    ('NaN', None, b'{"fassung": "WAECHTER_NAMEN_V1", "namen": {"systemcheck": NaN}}', 'kaputt')):
+            tabelle(d_, roh_)
+            st, lg, a = post(t)
+            ck('wnamen: Tabelle %s -> 403, nie bei HA, Grund in der Auskunft (%s)' % (name, gw_), st == 403 and not lg and ziel(t)['ziele'][0].get('entity_id') is None
+               and gw_ in (ziel(t)['ziele'][0].get('grund') or ''), (st, ziel(t)['ziele']))
+        tabelle(dict(GUT, namen={'systemcheck': 'sensor.w_anders'}))
+        st, lg, a = post(t, 'sensor.w_anders')
+        st2, lg2, _a = post(t)
+        ck('wnamen: Tabelle geaendert -> neu gelesen (der neue Name durch, der alte 403)', st == 200 and len(lg) == 1 and st2 == 403 and not lg2, (st, st2))
+        tabelle()
+        st, lg, a = post(t, 'sensor.w_anders')
+        ck('wnamen: Tabelle fehlt -> 403, nie bei HA', st == 403 and not lg and 'fehlt' in (ziel(t)['ziele'][0].get('grund') or ''), ziel(t)['ziele'])
+        echt = os.path.join(td, 'wn', 'echt.json')
+        json.dump(GUT, open(echt, 'w'))
+        os.symlink(echt, nf)
+        st, lg, a = post(t)
+        ck('wnamen: Tabelle ist ein Verweis -> nie gefolgt, 403', st == 403 and not lg, (st, ziel(t)['ziele']))
+        os.unlink(nf)
+        os.mkdir(nf)
+        st, lg, a = post(t)
+        ck('wnamen: Tabelle ist ein Ordner -> 403 (keine regulaere Datei)', st == 403 and not lg and 'keine regulaere Datei' in (ziel(t)['ziele'][0].get('grund') or ''),
+           (st, ziel(t)['ziele']))
+        tabelle(None, b'{"fassung": "WAECHTER_NAMEN_V1", "namen": {"systemcheck": "sensor.w_systemcheck"}, "x": "' + b'y' * WNAMEN_MAX + b'"}')
+        st, lg, a = post(t)
+        ck('wnamen: Tabelle groesser als WNAMEN_MAX -> 403', st == 403 and not lg and 'zu gross' in (ziel(t)['ziele'][0].get('grund') or ''), ziel(t)['ziele'])
+        tabelle(dict(GUT, namen={'systemcheck': 'sensor.w_kaelte'}))
+        st, lg, a = post(t, 'sensor.w_kaelte')
+        ck('wnamen: systemcheck = eid eines anderen Schreibers -> beide gesperrt, 403', st == 403 and not lg and 'gehoert 2 Schreibern' in (ziel(t)['grund'] or ''), ziel(t))
+        tabelle(dict(GUT, namen={'systemcheck': 'sensor.w_puffer'}))
+        st, lg, a = post(t, 'sensor.w_puffer')
+        ck('wnamen: systemcheck = Ziel des Reload-Dienstes von poll_guard (ohne Wertfeld) -> waechter gesperrt, 403, nie bei HA', st == 403 and not lg
+           and 'schon Ziel von poll_guard' in (ziel(t)['grund'] or ''), (st, ziel(t)))
+        tabelle(GUT)
+        st, lg, a = post(t)
+        ck('wnamen: Tabelle wieder gut -> durch', st == 200 and len(lg) == 1, st)
+        ck('wnamen: Zugang nie in Kanal oder Auskunft', zug not in open(os.path.join(t.kanal_dir, 'schreibtor.jsonl')).read()
+           and zug not in open(os.path.join(t.kanal_dir, 'schreibtor_zustand.json')).read())
+    finally:
+        for t_ in (t, tn):
+            t_.server.shutdown()
+            t_.server.server_close()
 
 
 def _wirft_k(f):
@@ -1794,6 +1969,7 @@ def main(argv=None):
     ap.add_argument('--gen24-fd', type=int)    # SCHREIBTOR_V2: Gen24-Passwort aus diesem Dateideskriptor (Pipe bis EOF)
     ap.add_argument('--gen24-user', default='customer')
     ap.add_argument('--schreiber-datei')       # ZUSTAND_V1: je Anfrage frisch gelesen; ohne: jede Zustands-Anfrage 403
+    ap.add_argument('--waechter-namen')        # WNAMEN_V1 (V4): Standort-Tabelle des Waechters (Ziel 'wnamen'); ohne: das Ziel des Waechters hat nur einen Grund
     a = ap.parse_args(argv)
     if a.selbsttest:
         return selbsttest()

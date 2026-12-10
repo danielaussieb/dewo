@@ -1,5 +1,10 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V4 (06.12.2026, Bauplan S8 Teil 2b "Waechter meldet", Buendel e4112c): der Motor schreibt den Systemcheck-Sensor selbst
+"""waechter.py -- WAECHTER_V5 (10.12.2026, App 0.12.0, Paket 3 Teil 3a, SCHNITT_49 Abschnitt 1, Zweitpruefer SOLL 1; Rueckweg: ein --zurueck e5612a):
+MELDE_MARKER_V2 -- in der App (Umgebung ES_IN_APP=1) schreibt der Waechter NUR mit dem Marker der App (waechter_meldet.json Fassung
+WAECHTER_MELDET_V2, meldet true) UND gesetzter ZUSTAND_URL (der Weg ueber das Schreibtor der App); ohne ES_IN_APP (der Rechner) wie V4 nur mit
+WAECHTER_MELDET_V1. So ehrt ein aelterer Waechter (V4, App 0.11.0 nach einem Rueckweg) nie einen liegengebliebenen Marker der App, und der
+Waechter der App schreibt nie am Schreibtor vorbei. Sonst wie V4.
+V4 (06.12.2026, Bauplan S8 Teil 2b "Waechter meldet", Buendel e4112c): der Motor schreibt den Systemcheck-Sensor selbst
 (POST /api/states, Name aus der Standort-Tabelle) -- Zustand = Zahl der Befunde, dieselben Attribute wie der YAML-Sensor SYSTEMCHECK_V72
 (befunde/hinweise/befund_neu in der Wortliste, ampel, text, stand, die Anzeige-Zeilen, die Merker) plus quelle motor; version
 SYSTEMCHECK_V73. Gemeldet wird weiter ueber systemcheck_melder.yaml (befund_neu, Entwarnung, TOT) -- derselbe Meldeweg, eine Ursache, ein
@@ -54,7 +59,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V4'                      # Code-Fassung (Feld code der Datei, Log-Zeile)
+VERSION = 'WAECHTER_V5'                      # Code-Fassung (Feld code der Datei, Log-Zeile)
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -2630,18 +2635,24 @@ def yaml_lebt(L0):
 
 MELDE_DATEI = 'waechter_meldet.json'      # V4 MELDE_MARKER_V1: neben diesem Skript (live ~/motor/); nur mit ihr schreibt der Motor den Sensor
 MELDE_FASSUNG = 'WAECHTER_MELDET_V1'
+MELDE_FASSUNG_APP = 'WAECHTER_MELDET_V2'  # V5 MELDE_MARKER_V2: der Marker der App (start.py ab APP_START_V13 schreibt nur ihn)
 
 
-def meldet_frei(pfad=None):
+def meldet_frei(pfad=None, env=None):
     """V4: Freigabe zum Schreiben -- die Datei MELDE_DATEI neben dem Skript mit fassung WAECHTER_MELDET_V1 und meldet true. Die App startet
-    denselben Code ohne diese Datei (er rechnet dort nur); so schreiben nie zwei Waechter denselben Sensor."""
+    denselben Code ohne diese Datei (er rechnet dort nur); so schreiben nie zwei Waechter denselben Sensor.
+    V5 MELDE_MARKER_V2: in der App (env ES_IN_APP=1) nur Fassung WAECHTER_MELDET_V2 UND eine gesetzte ZUSTAND_URL; sonst nur V1."""
+    env = os.environ if env is None else env
+    in_app = env.get('ES_IN_APP') == '1'
+    if in_app and not str(env.get('ZUSTAND_URL') or '').strip():
+        return False   # V5: in der App nie am Schreibtor vorbei
     p = pfad or os.path.join(os.path.dirname(os.path.abspath(__file__)), MELDE_DATEI)
     try:
         with open(p, encoding='utf-8') as f:
             d = json.load(f)
     except (OSError, ValueError):
         return False
-    return isinstance(d, dict) and d.get('fassung') == MELDE_FASSUNG and d.get('meldet') is True
+    return isinstance(d, dict) and d.get('fassung') == (MELDE_FASSUNG_APP if in_app else MELDE_FASSUNG) and d.get('meldet') is True
 
 
 def ha_setzen(eid, zustand, attrs):
@@ -4296,6 +4307,25 @@ def selbsttest():
         json.dump({'fassung': MELDE_FASSUNG, 'meldet': 'ja'}, open(mp, 'w'))
         ck(len(gesetzt) == x1 and dq['meldet'] is False and 'nicht freigegeben' in dq['gesendet']['grund'] and m_ok and not meldet_frei(mp)
            and not meldet_frei(os.path.join(tmp, 'fehlt.json')), 'V4: ohne Freigabe-Datei (wie in der App) rechnet er nur; Freigabe streng gelesen')
+        # V5 MELDE_MARKER_V2: die vier Faelle (App V1, App V2 ohne ZUSTAND_URL, App V2 mit, Rechner V2) und der Rechner wie V4
+        m1, m2 = os.path.join(tmp, 'm1.json'), os.path.join(tmp, 'm2.json')
+        json.dump({'fassung': MELDE_FASSUNG, 'meldet': True}, open(m1, 'w'))
+        json.dump({'fassung': MELDE_FASSUNG_APP, 'meldet': True}, open(m2, 'w'))
+        app_mit, app_ohne, app_leer, rechner = {'ES_IN_APP': '1', 'ZUSTAND_URL': 'http://127.0.0.1:8773'}, {'ES_IN_APP': '1'}, {'ES_IN_APP': '1', 'ZUSTAND_URL': ' '}, {}
+        ck(not meldet_frei(m1, app_mit), 'V5: App mit Marker V1 (liegengeblieben, Fassung eines Rechners) -> rechnet nur')
+        ck(not meldet_frei(m2, app_ohne) and not meldet_frei(m2, app_leer), 'V5: App mit Marker V2, aber ohne ZUSTAND_URL (auch leer) -> rechnet nur (nie am Schreibtor vorbei)')
+        ck(meldet_frei(m2, app_mit), 'V5: App mit Marker V2 und ZUSTAND_URL -> schreibt')
+        ck(not meldet_frei(m2, rechner) and not meldet_frei(m2, {'ES_IN_APP': '0', 'ZUSTAND_URL': 'http://x'}), 'V5: Rechner (ohne ES_IN_APP=1) mit Marker V2 -> rechnet nur')
+        ck(meldet_frei(m1, rechner) and meldet_frei(m1, {'ZUSTAND_URL': 'http://x'}), 'V5: Rechner mit Marker V1 -> schreibt wie V4 (ZUSTAND_URL egal)')
+        json.dump({'fassung': MELDE_FASSUNG_APP, 'meldet': 'ja'}, open(m2, 'w'))
+        ck(not meldet_frei(m2, app_mit), 'V5: Marker V2 mit meldet nicht genau true -> rechnet nur')
+        os.environ['ES_IN_APP'], os.environ['ZUSTAND_URL'] = '1', 'http://127.0.0.1:8773'
+        try:
+            json.dump({'fassung': MELDE_FASSUNG_APP, 'meldet': True}, open(m2, 'w'))
+            ck(meldet_frei(m2) and not meldet_frei(m1), 'V5: ohne env liest meldet_frei die Umgebung des Prozesses (wie im Takt)')
+        finally:
+            os.environ.pop('ES_IN_APP', None)
+            os.environ.pop('ZUSTAND_URL', None)
         Zh2 = baue_zustaende(fall_spec({}, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe()))
         Lx = Lage(Zh2, j, TAB_TEST, Katalog(KatAttrappe()))
         zs, at = sensor_attrs(Lx, {'befunde': ['a', 'b'], 'hinweise': ['h'], 'befund_merk': [], 'befund_reif': [], 'befund_neu': [], 'letzter_start': None})
