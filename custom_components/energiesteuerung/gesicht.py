@@ -1,5 +1,12 @@
 # -*- coding: ascii -*-
-"""Gesicht der Energiesteuerung (GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+"""Gesicht der Energiesteuerung (GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+
+V15 PLAN_MOTOR_V1 (e5512b, SCHNITT_48 Abschnitt 4, Paket 2: Kette und Kern ziehen in die App; Rueckweg ein --zurueck e5512b): motor.json darf
+zusaetzlich {"plan": "http://host:port"} tragen -- der Motor, dessen Plan (GET /api/v1/plan) und Lernzustand (GET /api/v1/lernen) die Seite zeigt
+(am Referenzstandort nach der Uebergabe U2 der Motor der App, der beide aus dem Kettenheim liest, MOTOR_V11). Geprueft wie steller (adresse_pruefen);
+gelesen JE ABFRAGE (plan_ziel im Executor), so dass das Buendel U2 und sein Rueckweg ohne Neustart von Home Assistant wirken. Ohne Feld, ohne Datei
+oder am Eintrag aus der App (entry.data adresse): der Hauptmotor wie V14. Feld kaputt oder motor.json unlesbar: ok false mit Grund an die Seite
+(nie still der Hauptmotor). Nur die zwei lesenden Kommandos plan und lernen; Zustand, Schutz-Befehle und Diagnose bleiben am Hauptmotor.
 
 V14 STELLER_STAND_V1 (e4712a, Auftrag BAU_2026-12-42 Abschnitt 1, offen aus e4512b): der Sensor "Motor schweigt" (immer verfuegbar, auch bei
 stillem Hauptmotor) traegt zusaetzlich das Attribut steller_stand -- je Steller-Motor dessen Schutz-Stand aus dem letzten guten Abruf seines Koordinators (steller_stand(): erreichbar,
@@ -111,7 +118,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V14'   # V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V15'   # V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 LOGGER = logging.getLogger(__package__)
 
@@ -182,6 +189,8 @@ def adresse_lesen(pfad: str) -> tuple[str | None, str | None, bool]:
 STELLER_WER = 'Motor f\u00fcr %s'   # STELLER_MOTOR_V1: Name eines Steller-Motors in Texten (Stellweg-Namen aus SCHUTZ_NAMEN)
 STELLER_MAX = 8
 STELLER_KAPUTT = 'Steller-Motor f\u00fcr %s ung\u00fcltig: %s'   # Nachbesserung ZP 1/2: Text an Seite und Sensor
+PLAN_FELD = 'plan'   # PLAN_MOTOR_V1 (GESICHT_V15): motor.json -- der Motor fuer Plan und Lernzustand der Seite
+PLAN_KAPUTT = 'Plan-Motor ung\u00fcltig: %s'   # PLAN_MOTOR_V1: Text an die Seite (nie still der Hauptmotor)
 
 
 
@@ -217,6 +226,29 @@ def steller_stand(k: Any) -> list[dict[str, Any]]:
             aus.append({'name': str(name), 'erreichbar': False, 'stumm_seit': None, 'not_aus': None, 'seit': None,
                         'von': None, 'wege': [], 'fehler': type(x).__name__})
     return aus
+
+
+def plan_ziel(pfad: str | None, haupt: str | None) -> tuple[str | None, str | None]:
+    """PLAN_MOTOR_V1 (GESICHT_V15): die Adresse fuer GET /api/v1/plan und /api/v1/lernen -> (adresse, None) oder (None, Grund fuer die Seite).
+    pfad = motor.json des Eintrags (None am Eintrag aus der App). Ohne pfad, ohne Datei oder ohne Feld plan: der Hauptmotor haupt (wie V14).
+    Feld plan geprueft wie steller (adresse_pruefen); kaputt oder Datei unlesbar: kein Ziel, Grund (nie still der Hauptmotor). Liest nur, wirft nie;
+    je Abfrage im Executor gerufen (das Buendel U2 und sein Rueckweg wirken ohne Neustart)."""
+    if not pfad:
+        return haupt, None
+    try:
+        with open(pfad, encoding='utf-8') as f:
+            d = json.load(f)
+    except FileNotFoundError:
+        return haupt, None
+    except (OSError, ValueError) as x:
+        return None, PLAN_KAPUTT % ('motor.json unlesbar (%s)' % type(x).__name__)
+    roh = d.get(PLAN_FELD) if isinstance(d, dict) else None
+    if roh is None:
+        return haupt, None
+    a, f_, _ = adresse_pruefen(roh)
+    if f_ or not a:
+        return None, PLAN_KAPUTT % (f_ or 'ohne Adresse').replace('motor.json: ', '').replace('motor.json ', '')
+    return a, None
 
 
 def adresse_norm(a: str) -> str:
@@ -318,6 +350,7 @@ class MotorKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.steller: list[tuple[str, MotorKoordinator]] = []   # STELLER_MOTOR_V1: (Name, Koordinator) je Steller-Motor; nur am Hauptmotor
         self.steller_wege: list[str] = []   # STELLER_MOTOR_V1: an einem Steller-Motor die Stellwege, fuer die er Steller ist
         self.steller_fehler: list[tuple[str, str]] = []   # Nachbesserung ZP 1/2: kaputte steller-Eintraege (Stellweg oder '*', Text) -- nie still
+        self.plan_datei: str | None = None   # PLAN_MOTOR_V1: motor.json des Eintrags (Feld plan je Abfrage gelesen); None am Eintrag aus der App
 
     async def _async_update_data(self) -> dict[str, Any]:
         if self.fehler or not self.adresse:
@@ -748,13 +781,17 @@ def _geladen(hass: HomeAssistant) -> MotorKoordinator | None:
 
 
 async def plan_holen(hass: HomeAssistant) -> dict[str, Any]:
-    """GET /api/v1/plan des Motors -> {'ok': True, ...} oder {'ok': False, 'grund': ...}; 404 = kommt mit dem naechsten Motor-Stand."""
+    """GET /api/v1/plan des Motors -> {'ok': True, ...} oder {'ok': False, 'grund': ...}; 404 = kommt mit dem naechsten Motor-Stand.
+    PLAN_MOTOR_V1 (V15): der Motor aus motor.json plan, sonst der Hauptmotor (plan_ziel)."""
     k = _geladen(hass)
     if k is None or not k.adresse:
         return {'ok': False, 'grund': 'Motor nicht eingerichtet'}
+    ziel, grund = await hass.async_add_executor_job(plan_ziel, k.plan_datei, k.adresse)   # PLAN_MOTOR_V1
+    if grund or not ziel:   # PLAN_MOTOR_V1: Feld kaputt -> Grund an die Seite, nie still der Hauptmotor
+        return {'ok': False, 'grund': grund or 'Motor nicht eingerichtet'}
     try:
         async with asyncio.timeout(ZEIT_S):
-            async with async_get_clientsession(hass).get(k.adresse + PFAD_PLAN, allow_redirects=False) as r:
+            async with async_get_clientsession(hass).get(ziel + PFAD_PLAN, allow_redirects=False) as r:   # PLAN_MOTOR_V1
                 if r.status == 404:
                     return {'ok': False, 'grund': PLAN_FEHLT}
                 if r.status != 200:
@@ -772,13 +809,17 @@ async def plan_holen(hass: HomeAssistant) -> dict[str, Any]:
 
 
 async def lernen_holen(hass: HomeAssistant) -> dict[str, Any]:
-    """LERNZUSTAND_V1 (e3212c, B6): GET /api/v1/lernen des Motors -> {'ok': True, lerner, ...} oder {'ok': False, 'grund'}; 404 = Motor zu alt. Liest nur."""
+    """LERNZUSTAND_V1 (e3212c, B6): GET /api/v1/lernen des Motors -> {'ok': True, lerner, ...} oder {'ok': False, 'grund'}; 404 = Motor zu alt. Liest nur.
+    PLAN_MOTOR_V1 (V15): der Motor aus motor.json plan, sonst der Hauptmotor (plan_ziel)."""
     k = _geladen(hass)
     if k is None or not k.adresse:
         return {'ok': False, 'grund': 'Motor nicht eingerichtet'}
+    ziel, grund = await hass.async_add_executor_job(plan_ziel, k.plan_datei, k.adresse)   # PLAN_MOTOR_V1
+    if grund or not ziel:   # PLAN_MOTOR_V1: Feld kaputt -> Grund an die Seite, nie still der Hauptmotor
+        return {'ok': False, 'grund': grund or 'Motor nicht eingerichtet'}
     try:
         async with asyncio.timeout(ZEIT_S):
-            async with async_get_clientsession(hass).get(k.adresse + PFAD_LERNEN, allow_redirects=False) as r:
+            async with async_get_clientsession(hass).get(ziel + PFAD_LERNEN, allow_redirects=False) as r:   # PLAN_MOTOR_V1
                 if r.status == 404:
                     return {'ok': False, 'grund': PLAN_FEHLT}
                 if r.status != 200:
@@ -1227,6 +1268,7 @@ async def einrichten(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if fehler:
         LOGGER.error('Gesicht: %s (%s) -- alle Entities nicht verfuegbar', fehler, pfad)
     k = MotorKoordinator(hass, entry, adresse, fehler)
+    k.plan_datei = None if isinstance(entry.data.get('adresse'), str) else pfad   # PLAN_MOTOR_V1: plan nur am Eintrag aus motor.json (wie steller)
     k.stellwege = await hass.async_add_executor_job(katalog_stellwege)   # SCHUTZ_V1
     if not k.stellwege:
         LOGGER.error('Gesicht: Katalog ohne Stellweg mit Test (%s) -- nur der Not-Aus entsteht', KATALOG_DATEI)

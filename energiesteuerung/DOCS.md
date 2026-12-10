@@ -57,6 +57,13 @@
   brauchen dazu `tibber.json` im Konfigurationsordner (`{"token": "..."}`, Rechte 0600); der Zugang geht nur an diesen einen Lauf. Den Stand
   je Programm (an, schreibt, Hindernisse, letzter Lauf) nennt `:8772/lesetor/datei/schreiber`. **Ausschalten:** das Programm aus `schreiber.json`
   nehmen (oder die Datei l&ouml;schen) und die App neu starten.
+- **Planer und Lerner melden** (neu in 0.11.0, nur mit `stuetze_von`): zwei weitere Namen in `schreiber.json` &ndash; `verteiler` (der Planer:
+  48-Stunden-Reihe, W&auml;rmeplan, Plan und Absicht) und `modell` (die Lerner: Modell, Lernen, Grundlast). Wie bei den Hilfsprogrammen
+  meldet die App erst, wenn der eigene Rechner keinen dieser Programme mehr startet; die Reihen und die Grundlast gehen &uuml;ber den Broker
+  der Mosquitto-App (ohne ihn meldet keiner der beiden), Plan und Modell &uuml;ber denselben Schreibweg wie die Hilfsprogramme. Die App
+  f&uuml;hrt dann auch den Ereignis-Lauf des Planers (Last oder W&auml;rmepumpe weichen vom Plan ab: neuer Plan sofort) und holt Plan und Modell
+  nach einem Neustart von Home Assistant nach. Dateien, die die App dann selbst fortschreibt, holt sie nicht mehr vom Rechner. Stand in der
+  Auskunft `schreiber` (Feld `melden`).
 - **Anmeldung am Wechselrichter** (neu in 0.9.0): ist `gen24.json` eingerichtet, meldet sich die App alle 15 Minuten lesend am
   Wechselrichter an und nennt das Ergebnis in der Auskunft `stellwege` (`gruppe.anmeldeprobe`). Nach einer Ablehnung versucht sie es erst
   nach einem Neustart wieder. Laden des Hausakkus aus dem Netz gibt die App nur frei, wenn der Standort `"bausteine": {"netzladen": true}` erkl&auml;rt.

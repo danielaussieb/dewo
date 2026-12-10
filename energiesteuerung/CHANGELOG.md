@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0
+
+- Neu, nur mit `stuetze_von` (eigener Rechner): der **Planer** und die **Lerner** k&ouml;nnen aus der App melden &ndash; die Namen `verteiler`
+  und `modell` in `schreiber.json`. Die App meldet erst, wenn der eigene Rechner diese Programme nicht mehr startet; die 48-Stunden-Reihe,
+  der W&auml;rmeplan und die Grundlast gehen &uuml;ber den Broker der Mosquitto-App, Plan, Absicht und Modell &uuml;ber den Schreibweg der App.
+- Die App f&uuml;hrt dann auch den **Ereignis-Lauf** des Planers (neuer Plan, wenn Last oder W&auml;rmepumpe vom Plan abweichen) und holt Plan
+  und Modell nach einem Neustart von Home Assistant nach.
+- Der Motor der App liefert Plan und Lernzustand aus dem Ordner des Planers (f&uuml;r die Anzeige in Home Assistant).
+- &bdquo;W&auml;rmepumpe anhalten&ldquo; am Motor der App gilt auch f&uuml;r den Planer der App (wie das Anhalten am eigenen Rechner).
+- In der Minute der Lerner enden die Hilfsprogramme zwei Sekunden fr&uuml;her.
+- Ohne die neuen Namen in `schreiber.json` verh&auml;lt sich die App wie 0.10.0.
+
 ## 0.10.0
 
 - Neu, nur mit `stuetze_von` (eigener Rechner): die **Hilfsprogramme**, die heute der Rechner startet &ndash; K&auml;lte-Vorschau, Tibber-Preise,

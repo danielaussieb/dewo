@@ -1,5 +1,10 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V10 (07.12.2026, Buendel e4412a, MARKER_V1; Anlass: RESTPLAN P3 A2 "Delta 2 zieht in die App", Auskunft (d)): ein lesender
+"""motor.py -- MOTOR_V11 (09.12.2026, Buendel e5512b, PLAN_STELLER_HEIM_V1; Anlass: SCHNITT_48 Abschnitt 4, Paket 2 -- Kette und Kern ziehen in
+die App): GET /api/v1/plan und GET /api/v1/lernen lesen ihre Dateien (~/zeitstrahl/plan_anzeige.json, ~/modell/parameter.json, ~/lernen/status.txt)
+im Steller-Heim motor.steller_home (Umgebung MOTOR_STELLER_HOME, sonst HOME) statt im HOME des Motors. Auf dem Rechner ist das dasselbe Heim
+(ohne die Umgebung steller_home == HOME, Antworten Byte fuer Byte wie V10); in der App ist es das Kettenheim (Plan und Lernzustand, die die App
+selbst rechnet). Kein neuer Pfad, kein schreibender Pfad. Rueckweg: ein --zurueck e5512b (Motor neu).
+Vorher MOTOR_V10 (07.12.2026, Buendel e4412a, MARKER_V1; Anlass: RESTPLAN P3 A2 "Delta 2 zieht in die App", Auskunft (d)): ein lesender
 Pfad GET /api/v1/marker meldet je Stellweg (hausakku, ladeziel, d2) frisch, ob der Treiber-Marker <SH>/treiber/<s>/SCHARF_OK, die Freigabe des
 Managers (FREIGABE) und ein gueltiger Stellweg-Test <SH>/treiber/<s>/test.json liegen (mit Zeitstempel) -- <SH> = Steller-Heim = Umgebung
 MOTOR_STELLER_HOME, sonst HOME. Die App stellt einen Stellweg nur, wenn der Motor des Rechners hier hindernis false sagt (alles andere wie "da").
@@ -113,7 +118,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V10'   # MARKER_V1 (V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V11'   # PLAN_STELLER_HEIM_V1 (V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -2037,9 +2042,9 @@ class Motor:
                     elif u.path == '/api/v1/mitschnitt':
                         d = dict(basis, **(motor.mitschnitt.zustand() if motor.mitschnitt is not None else {'aktiv': False}))
                     elif u.path == '/api/v1/lernen':   # LERNZUSTAND_V1
-                        d = dict(basis, **lernen_lesen(motor.home))
+                        d = dict(basis, **lernen_lesen(motor.steller_home))   # PLAN_STELLER_HEIM_V1: Steller-Heim (Rechner: = HOME; App: Kettenheim)
                     elif u.path == '/api/v1/plan':   # PLAN_ANZEIGE_V1
-                        d = dict(basis, **plan_lesen(motor.home, motor.uhr()))
+                        d = dict(basis, **plan_lesen(motor.steller_home, motor.uhr()))   # PLAN_STELLER_HEIM_V1: Steller-Heim (Rechner: = HOME; App: Kettenheim)
                     elif u.path == '/api/v1/marker':   # MARKER_V1: Auskunft (d), liest nur, frisch je Anfrage
                         d = dict(basis, **marker_lesen(motor.steller_home, motor.uhr()))   # MARKER_V1
                     elif u.path == '/api/v1/waechter':   # WAECHTER_KANAL_V1
@@ -4015,6 +4020,7 @@ def selbsttest_marker(ck, tmp):   # MARKER_V1
             ck(T['hindernis'] is True and T['test']['grund'].startswith('unlesbar'), 'MARKER_V1 test.json als Ordner -> unlesbar, Hindernis, kein 500')   # MARKER_V1
             ck(hole()[1]['stellwege']['d2']['hindernis'] is False, 'MARKER_V1 d2 danach wieder frei')   # MARKER_V1
             ck(not os.path.exists(os.path.join(hm, 'treiber')), 'MARKER_V1 liest nur das Steller-Heim, legt nichts an')   # MARKER_V1
+            selbsttest_plan_heim(ck, m, p, hm, sh, j)   # PLAN_STELLER_HEIM_V1
         finally:   # MARKER_V1
             m.server.shutdown()   # MARKER_V1
     finally:   # MARKER_V1
@@ -4022,6 +4028,51 @@ def selbsttest_marker(ck, tmp):   # MARKER_V1
             os.environ.pop(MARKER_UMGEBUNG, None)   # MARKER_V1
         else:   # MARKER_V1
             os.environ[MARKER_UMGEBUNG] = alt   # MARKER_V1
+
+
+def selbsttest_plan_heim(ck, m, port, hm, sh, j):   # PLAN_STELLER_HEIM_V1
+    """PLAN_STELLER_HEIM_V1 (MOTOR_V11): /api/v1/plan und /api/v1/lernen lesen im Steller-Heim (App: Kettenheim), nie im HOME des Motors; mit
+    steller_home == HOME (Rechner) dieselben Antworten wie V10. m laeuft mit HOME hm und Steller-Heim sh, feste Uhr j."""
+    def hole(pfad):   # PLAN_STELLER_HEIM_V1
+        return http_lies('http://127.0.0.1:%d%s' % (port, pfad))   # PLAN_STELLER_HEIM_V1
+
+    def plan_leg(wurzel, um):   # PLAN_STELLER_HEIM_V1: eine gueltige Plan-Datei mit Kennung um
+        os.makedirs(os.path.join(wurzel, 'zeitstrahl'), exist_ok=True)   # PLAN_STELLER_HEIM_V1
+        with open(os.path.join(wurzel, PLAN_ANZEIGE), 'w') as f_:   # PLAN_STELLER_HEIM_V1
+            json.dump({'schnittstelle': 1, 'fassung': PLAN_FASSUNG, 'ok': True, 'um': um, 'geschrieben': jetzt_iso(j - 60),
+                       'reihen': [{'name': 'pv', 'einheit': 'kW', 'art': 'flaeche', 'punkte': [[1, 2.0]]}], 'absicht': []}, f_)   # PLAN_STELLER_HEIM_V1
+
+    def lernen_leg(wurzel, name, lauf):   # PLAN_STELLER_HEIM_V1: Lernzustand mit einem Lerner name und letzter Zeile lauf
+        os.makedirs(os.path.join(wurzel, 'modell'), exist_ok=True)   # PLAN_STELLER_HEIM_V1
+        os.makedirs(os.path.join(wurzel, 'lernen'), exist_ok=True)   # PLAN_STELLER_HEIM_V1
+        with open(os.path.join(wurzel, 'modell', 'parameter.json'), 'w') as f_:   # PLAN_STELLER_HEIM_V1
+            json.dump({'stand': '2026-12-09T09:41:02+01:00', 'parameter': {name: {'status': 'OK', 'n': 3, 'text': name}}}, f_)   # PLAN_STELLER_HEIM_V1
+        with open(os.path.join(wurzel, 'lernen', 'status.txt'), 'w') as f_:   # PLAN_STELLER_HEIM_V1
+            f_.write(lauf + '\n')   # PLAN_STELLER_HEIM_V1
+    plan_leg(hm, 'HOME')   # PLAN_STELLER_HEIM_V1
+    lernen_leg(hm, 'lerner_home', 'LAUF HOME')   # PLAN_STELLER_HEIM_V1
+    c, pl = hole('/api/v1/plan')   # PLAN_STELLER_HEIM_V1
+    ck(c == 200 and pl['ok'] is False and 'noch kein Plan' in pl['grund'], 'PLAN_STELLER_HEIM_V1 Plan nur im HOME des Motors -> im Steller-Heim keiner (ok false, Grund)')   # PLAN_STELLER_HEIM_V1
+    c, ln = hole('/api/v1/lernen')   # PLAN_STELLER_HEIM_V1
+    ck(c == 200 and ln['status'] == 'FEHLER' and ln['lerner'] == [] and 'fehlt' in ln['grund'], 'PLAN_STELLER_HEIM_V1 Lernzustand nur im HOME -> im Steller-Heim fehlt er (FEHLER, Grund)')   # PLAN_STELLER_HEIM_V1
+    plan_leg(sh, 'KETTE')   # PLAN_STELLER_HEIM_V1
+    lernen_leg(sh, 'lerner_kette', 'LAUF KETTE')   # PLAN_STELLER_HEIM_V1
+    c, pl = hole('/api/v1/plan')   # PLAN_STELLER_HEIM_V1
+    ck(c == 200 and pl['ok'] is True and pl['um'] == 'KETTE' and pl['schnittstelle'] == 1 and pl['version'] == VERSION, 'PLAN_STELLER_HEIM_V1 GET /plan liest den Plan des Steller-Heims')   # PLAN_STELLER_HEIM_V1
+    c, ln = hole('/api/v1/lernen')   # PLAN_STELLER_HEIM_V1
+    ck(c == 200 and ln['status'] == 'OK' and ln['lauf'] == 'LAUF KETTE' and [x_['name'] for x_ in ln['lerner']] == ['lerner_kette'],
+       'PLAN_STELLER_HEIM_V1 GET /lernen liest den Lernzustand des Steller-Heims')   # PLAN_STELLER_HEIM_V1
+    alt = m.steller_home   # PLAN_STELLER_HEIM_V1
+    m.steller_home = hm   # PLAN_STELLER_HEIM_V1: Rechner -- ohne Umgebung ist das Steller-Heim das HOME
+    try:   # PLAN_STELLER_HEIM_V1
+        c, pl = hole('/api/v1/plan')   # PLAN_STELLER_HEIM_V1
+        c2, ln = hole('/api/v1/lernen')   # PLAN_STELLER_HEIM_V1
+        ck(c == 200 and c2 == 200 and pl['ok'] is True and pl['um'] == 'HOME' and ln['lauf'] == 'LAUF HOME' and [x_['name'] for x_ in ln['lerner']] == ['lerner_home'],
+           'PLAN_STELLER_HEIM_V1 Steller-Heim = HOME (Rechner): Plan und Lernzustand aus dem HOME wie V10')   # PLAN_STELLER_HEIM_V1
+        ck(pl == dict({'schnittstelle': SCHNITTSTELLE, 'version': VERSION}, **plan_lesen(hm, j)) and ln == dict({'schnittstelle': SCHNITTSTELLE, 'version': VERSION, 'um': ln.get('um')}, **lernen_lesen(hm)),
+           'PLAN_STELLER_HEIM_V1 Steller-Heim = HOME: Antworten = plan_lesen(HOME) bzw. lernen_lesen(HOME), dieselben Funktionen wie V10')   # PLAN_STELLER_HEIM_V1
+    finally:   # PLAN_STELLER_HEIM_V1
+        m.steller_home = alt   # PLAN_STELLER_HEIM_V1
 
 
 def selbsttest_schreibweg(ck, tmp):

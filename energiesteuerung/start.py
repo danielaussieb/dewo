@@ -1,10 +1,26 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V11, 09.12.2026, Buendel e5412c, Vertrag SCHNITT_47; vorher APP_START_V10, 08.12.2026 Nacht, RESTPLAN P5 N3/N5, Buendel e5312b; vorher APP_START_V9 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d,
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V12, 10.12.2026, App 0.11.0, Vertrag SCHNITT_48; vorher APP_START_V11, 09.12.2026, Buendel e5412c, Vertrag SCHNITT_47; vorher APP_START_V10, 08.12.2026 Nacht, RESTPLAN P5 N3/N5, Buendel e5312b; vorher APP_START_V9 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d,
 APP_START_V8
 e4512a, APP_START_V7, 07.12.2026, RESTPLAN P3 A3, Buendel e4412d; vorher APP_START_V6
 04.12.2026, S9-Rest, Buendel e3712d; vorher APP_START_V5 e3612c,
 APP_START_V4 e3512f, APP_START_V3 e3412d, APP_START_V2 DEWO_V1 01.12.2026, APP_START_V1 Stufe 1). Rueckweg: ein --zurueck e3712d (Vorlage),
 je Teil ein Schalter unten (KETTE_NUTZER, ZUGANG_FD, EVCC_APP), Schatten aus: Option stuetze_von leeren; App 0.5.0 aus dem Teil-Backup.
+Neu in V12 (10.12.2026, App 0.11.0, Auftrag BAU_2026-12-48 P2-1/P2-2, Vertrag SCHNITT_48; Rueckweg: Schalter MELDEN unten auf False -- dann wie V11):
+  KETTE_MELDET_V1    Schreiber 'verteiler' (die Kette: zeitreihe, waermefelder, verteiler) und 'modell' (der Kern: modell, lernen, grundlast) in
+                     schreiber.json. Frei (frisch vor jedem Lauf, wie LESER_V1; Regel d: kein Takt des Rechners startet takt.py, zeitreihe.py,
+                     waermefelder.py, verteiler.py bzw. modell.py, lernen.py, grundlast.py; dazu Hindernis zugang ohne Broker) -> der Schritt
+                     meldet: Umgebung der Kette (ES_SCHATTEN=1 bleibt) + ES_MELDET=1, ES_IN_APP=1, ZUSTAND_URL/SCHREIB_URL = Schreibtor; die
+                     Zulieferer dazu MQTT_* vom Supervisor; der verteiler mit der Schreiber-Datei 'verteiler' fuer die Dauer des Schritts.
+  KERN_MELDET_V1     Ist 'modell' frei: modell meldet ueber das Schreibtor (Schreiber-Datei 'modell'), grundlast ueber MQTT (Lage der Minute),
+                     lernen rechnet wie im Schatten; nach modell und lernen mit rc 0 gehen ihre Dateien aus dem Kernheim ins Kettenheim.
+  EIGEN_V1           /data/kette_eigen.json: Dateien, die die App selbst fortschreibt (EIGEN_DATEIEN) -- die Stuetze holt sie nie und loescht sie
+                     nie. Eingetragen beim Freiwerden des Schreibers, ausgetragen, wenn der Rechner den Takt wieder fuehrt.
+  ABWEICHUNG_APP_V1  Minute % 15 in 10..13 ab Sekunde 50: takt.py --abweichung (8 s, liest nur) entscheidet wie auf dem Rechner und legt einen
+                     Auftrag ab; die App faehrt dann die ganze Kette. ~/takt/kette_status.txt im Format von takt.py nach jeder Kette (Nachholen).
+                     NACHHOLEN_V1 auch fuer verteiler, zeitstrahl (ganze Kette) und modell (naechster Kern-Slot).
+  WP_BRUECKE_V1      'WP anhalten' des Motors der App (/data/motor/wp_anhalten.json) gilt fuer den Planer der App: vor jedem Abgleich ins Kettenheim
+                     (eigen, die Stuetze ueberschreibt sie nicht); ohne sie verwaltet die Stuetze die Datei wie bisher (Regel ODER).
+  RAND_KERN_V1       SOLL Nachpruefer e5412c: in der Kern-Minute endet ein Leser 2 s vor dem spaetesten Kern-Start; die Meldung nennt diese Sekunde.
 Neu in V11 (09.12.2026, Buendel e5412c, Auftrag BAU_2026-12-47 A2, Vertrag SCHNITT_47 Abschnitte 1, 3, 3a-3c; Rueckweg: ein --zurueck e5412c,
 oder Schalter LESER unten auf False -- dann wie V10):
   LESER_V1           Die App faehrt die Laeufe der Leser (LESER_JOBS, Faden des Stellers nach d2, Gruppe und Anmeldeprobe, VOR dem Kern, unter der
@@ -229,7 +245,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V11'   # LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V12'   # MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -827,7 +843,7 @@ PROBE_MINUTE, PROBE_ZEIT_S = 13, 20.0                    # ANMELDEPROBE_V1: Minu
 LESER = True   # LESER_V1 (APP_START_V11): die Laeufe der Leser in der App. Rueckweg: sed -i 's/^LESER = True/LESER = False/' start.py
 SCHREIBER_KONFIG = 'schreiber.json'                      # LESER_V1: Schalter im Konfigurationsordner {"fassung": "SCHREIBER_V1", "an": [...]}
 SCHREIBER_FASSUNG = 'SCHREIBER_V1'
-SCHREIBER_NAMEN = ('kaelte_voraus', 'tibber', 'poll_guard', 'deckel_zeuge', 'wp_laeufe', 'zeitstrahl')   # LESER_V1: SCHNITT_47 3c, Reihenfolge der Laeufe
+SCHREIBER_NAMEN = ('kaelte_voraus', 'tibber', 'poll_guard', 'deckel_zeuge', 'wp_laeufe', 'zeitstrahl', 'verteiler', 'modell')   # LESER_V1: SCHNITT_47 3c; V12: + verteiler (die Kette), modell (der Kern), SCHNITT_48
 TIBBER_KONFIG = 'tibber.json'                            # LESER_V1: {"token": "..."} (0600 root) -- nur als TIBBER_TOKEN in die Umgebung des Tibber-Laufs
 TIBBER_TOKEN_FORM = re.compile(r'^[!#-\[\]-~]{20,200}\Z')   # LESER_V1 (3c): ASCII 33..126 ohne Anfuehrungszeichen (34) und Backslash (92)
 KONFIG_DATEI_MAX = 4096
@@ -849,7 +865,12 @@ LESER_ZIELE = {'kaelte_voraus': (('rolle', 'aus.kaelte_voraus', 'z'),),
                           ('eid', 'input_number.tibber_min12_ct', 'd'), ('eid', 'input_number.tibber_min12_stunde', 'd')),
                'poll_guard': (), 'deckel_zeuge': (),   # poll_guard: reload_config_entry (Regel D); deckel_zeuge: Stellglieder des Stellwegs ladeziel
                'wp_laeufe': (('rolle', 'aus.wp_letzter_lauf', 'z'),),
-               'zeitstrahl': (('rolle', 'aus.zeitstrahl', 'z'),)}
+               'zeitstrahl': (('rolle', 'aus.zeitstrahl', 'z'),),
+               # KETTE_MELDET_V1 / KERN_MELDET_V1 (V12, SCHNITT_48): 'z' ueber das Schreibtor, 'm' ueber MQTT (die Zulieferer und grundlast melden per Discovery)
+               'verteiler': (('rolle', 'aus.verteiler', 'z'), ('rolle', 'aus.verteiler_woche', 'z'), ('rolle', 'aus.absicht', 'z'),
+                             ('rolle', 'aus.zeitreihe_plan_48h', 'm'), ('rolle', 'aus.waermeplan_48h', 'm')),
+               'modell': (('rolle', 'aus.modell', 'z'), ('rolle', 'haus.grundlast_kw', 'm'), ('rolle', 'aus.hausverbrauch_bus', 'm'),
+                          ('rolle', 'aus.wp_aufnahme', 'm'))}
 LESER_LADEZIEL = 'ladeziel'                              # LESER_V1: deckel_zeuge schreibt an Stellglieder dieses Stellwegs (scharf-Datei wie gruppe_lauf)
 LESER_ENDE_S, LESER_MIN_S = 50, 10                       # LESER_V1 (3a): ein Lauf endet vor Sekunde 50 seiner Minute; unter 10 s Rest faellt er aus
 LESER_GNADE_S = 5                                        # BUDGET_VOR_START_V1: SIGTERM-Gnade von beende_kind (5 s) geht vom Budget ab
@@ -861,6 +882,42 @@ NACHHOLEN_ABSTAND_S = 300.0                              # NACHHOLEN_V1: hoechst
 LESER_AUSKUNFT_S = 300.0                                 # LESER_V1: die Auskunft mindestens alle 5 Minuten
 ANTRITT_MAX, ANTRITT_ABSTAND_S = 6, 120.0               # ANTRITT_V1 (Nacharbeit): ohne rc 0 wiederholt, fruehestens 2 min nach dem letzten Versuch, hoechstens 6 je Freiwerden
 _TIBBER_PROBE = [None]                                   # LESER_V1: Ergebnis der Probe als Nutzer an tibber.json (PermissionError = verschlossen)
+
+# ---------------------------------------------------------------- V12 MELDEN_APP_V1 (Auftrag BAU_2026-12-48 P2-1/P2-2, Vertrag SCHNITT_48 Abschnitte 1, 5)
+# Die Kette (zeitreihe, waermefelder, verteiler; zeitstrahl wie V11) und der Kern (modell, lernen, grundlast) MELDEN aus der App, sobald ihr Schreiber
+# frei ist (wie die Leser: Schalter in schreiber.json, der Motor des Rechners fuehrt keinen ihrer Takte -- frisch vor jedem Lauf). Sie rechnen dabei
+# weiter mit ihren Schatten-Weichen (ES_SCHATTEN=1: Preise aus HA, Prognose aus den Plan-Dateien, kein ~/.wp_env); ES_MELDET=1 schaltet nur den
+# Ausgabeweg: MQTT (Zulieferer, grundlast; Zugang vom Supervisor wie die Manager) bzw. POST ueber das Schreibtor (verteiler, modell).
+MELDEN = True   # Rueckweg: sed -i 's/^MELDEN = True/MELDEN = False/' start.py (die Kette und der Kern rechnen dann wieder nur im Schatten, wie V11)
+# KETTE_MELDET_V1: Schreiber -> Skript fuer die Pruefung (c) des Codes und Regex auf das Feld befehl der Takte des Rechners (Regel d): die Kette
+# meldet nur, wenn KEIN Takt des Rechners takt.py oder eines ihrer Skripte startet; der Kern nur, wenn keiner modell, lernen oder grundlast startet.
+MELDE_SKRIPT = {'zeitstrahl': 'zeitstrahl', 'verteiler': 'verteiler', 'modell': 'modell'}
+MELDE_TAKT_RE = {'verteiler': re.compile(TAKT_WORT % r'(?:takt|zeitreihe|waermefelder|verteiler)\.py'),
+                 'modell': re.compile(TAKT_WORT % r'(?:modell|lernen|grundlast)\.py')}
+MELDE_MQTT = ('verteiler', 'modell')                     # brauchen den Broker (Hindernis zugang ohne ihn)
+# EIGEN_V1: Dateien, die die App selbst fortschreibt, sobald ihr Schreiber frei ist -- die Stuetze holt sie dann nie und loescht sie nie (sonst
+# ueberschriebe der alte Stand des Rechners den eigenen). Eingetragen beim Freiwerden, ausgetragen nur, wenn der Rechner den Takt wieder fuehrt.
+KETTE_EIGEN = os.path.join(DATA, 'kette_eigen.json')    # ausserhalb des Kettenheims: {rel: Schreiber}
+EIGEN_DATEIEN = {'verteiler': ('zeitreihe/lastprofil.json', 'waermefelder_eta.json'),
+                 'modell': ('modell/parameter.json', 'modell/lernen.json', 'modell/buchung.csv', 'modell/urlaub.csv', 'verbraucher_gelernt.json'),
+                 'wp_laeufe': ('wp_laeufe/laeufe.csv', 'wp_laeufe/energie.csv')}
+KERN_ANZEIGE = ('lernen/status.txt',)                    # KERN_MELDET_V1: liest der Motor der App fuer /api/v1/lernen (Steller-Heim) -- nach jedem lernen mit rc 0
+                                                         # ins Kettenheim, auch im Schatten (nur Anzeige; kein Planer liest sie)
+MOTOR_WP = os.path.join(DATA, 'motor', 'wp_anhalten.json')   # WP_BRUECKE_V1: die Sperre, die der Motor der App schreibt (HOME=/data)
+WP_BRUECKE_REL = 'motor/wp_anhalten.json'                # ... und wo der Planer sie liest (Kettenheim)
+WP_BRUECKE_MERKER = os.path.join(DATA, 'wp_bruecke.json')   # md5 der zuletzt gebrachten Kopie (ausserhalb des Kettenheims)
+WP_BRUECKE_MAX = 65536
+KERN_UEBERGABE_MAX = 5 * 1024 * 1024                     # KERN_MELDET_V1: groesste Datei, die aus dem Kernheim ins Kettenheim geht (wie STUETZE_DATEI_MAX)
+GL_LAGE_S = 60.0                                         # KERN_MELDET_V1 (Zweitpruefer SOLL 3, Nachpruefung SOLL 2): grundlast meldet nur, wenn die Lage UND die Takte
+                                                         # des Rechners darin hoechstens so alt sind (eine Lage dieser Minute)
+GL_TAKTE_S = 75.0                                        # ... die Takte des Rechners: gemerkt bis LESER_TAKTE_MERKEN_S (60 s) + Rand (sonst fiele jede zweite Minute aus)
+# ABWEICHUNG_APP_V1: der Ereignis-Lauf des Rechners (takt.py --abweichung) in der App -- dieselbe Entscheidung (takt.py V2.8 APP_AUFTRAG_V1 legt nur
+# einen Auftrag ab), die App faehrt danach die Kette. Minute % 15 in 10..13 (nach der Kette 7..9; endet vor dem naechsten Viertel), ab Sekunde 50
+# (die Steller laufen in Sekunde 0..50), hoechstens einmal je Minute, nie wartend auf die Sperre.
+ABW_MINUTEN, ABW_SEKUNDE, ABW_ZEIT_S = (10, 11, 12, 13), 50, 8
+ABW_AUFTRAG = 'takt/kette_auftrag.json'                  # schreibt takt.py (Nutzer), liest und entfernt die App
+ABW_STATUS = 'takt/kette_status.txt'                     # schreibt die App im Format von takt.py kette() (nachholen() liest ihn)
+ABW_AUFTRAG_MAX = 4096
 
 
 def leser_faellig(lt):
@@ -880,12 +937,17 @@ def leser_faellig(lt):
     return out
 
 
+def leser_ende(lt):
+    """KERN_SLOT_FREI_V1 (V12 mit RAND_KERN_V1, SOLL Nachpruefer e5412c): Sekunde, vor der ein Leser in dieser Minute endet -- in der Minute des
+    Kern-Tageslaufs (Minute % 15 == KERN_SLOT) KERN_START_BIS_S - 2 (zwei Sekunden Rand zum spaetesten Start des Kerns), sonst LESER_ENDE_S."""
+    return (KERN_START_BIS_S - 2) if (KERN and lt.tm_min % 15 == KERN_SLOT) else LESER_ENDE_S
+
+
 def leser_budget(name, lt):
     """LESER_V1 (3a, rein, wie kern_budget): Zeitlimit in s fuer einen Lauf, der JETZT (lt) startet -- min(Limit, Rest bis Sekunde 50 abzueglich
     der Gnade fuer beende_kind) -- oder None (der Rest reicht nicht: der Lauf faellt aus, nie nimmt ein Leser dem Steller eine Minute).
     KERN_SLOT_FREI_V1: in der Minute des Kern-Tageslaufs (Minute % 15 == KERN_SLOT) endet ein Leser so, dass der Kern bis KERN_START_BIS_S starten kann."""
-    ende = KERN_START_BIS_S if (KERN and lt.tm_min % 15 == KERN_SLOT) else LESER_ENDE_S   # KERN_SLOT_FREI_V1
-    z = min(LESER_JOBS[name][2], ende - lt.tm_sec - LESER_GNADE_S)   # BUDGET_VOR_START_V1: Gnade wie KERN_GNADE_S beim Kern
+    z = min(LESER_JOBS[name][2], leser_ende(lt) - lt.tm_sec - LESER_GNADE_S)   # BUDGET_VOR_START_V1: Gnade wie KERN_GNADE_S beim Kern
     return int(z) if z >= LESER_MIN_S else None
 
 
@@ -970,6 +1032,8 @@ def lage_rechner_leser(host, port):
             raise ValueError('cron koennte Takte starten, die die Liste nicht nennt')
         info['takte'] = {n_: sum(1 for x_ in t['takte'] if LESER_JOBS[n_][4].search(x_['befehl'])) for n_ in LESER_JOBS}
         info['takte']['zeitstrahl'] = sum(1 for x_ in t['takte'] if LESER_ZEITSTRAHL_RE.search(x_['befehl']))
+        for n_, re_ in MELDE_TAKT_RE.items():   # KETTE_MELDET_V1 / KERN_MELDET_V1 (V12): die Kette und der Kern
+            info['takte'][n_] = sum(1 for x_ in t['takte'] if re_.search(x_['befehl']))
         info['gesamt'], info['quelle'] = len(t['takte']), str(zc.get('quelle'))[:40]
         return True, info
     except urllib.error.HTTPError as x:
@@ -987,6 +1051,40 @@ def tor_fassung_ok():
         return m is not None and int(m.group(1)) >= 3
     except OSError:
         return False
+
+
+def eigen_lesen():
+    """EIGEN_V1: /data/kette_eigen.json -> {rel: Schreiber}. Fehlt sie: {}. Unlesbar oder fremd: {} und ein Grund (die Stuetze liefert dann wieder alles --
+    der alte Stand des Rechners statt des eigenen: schlechter, nie gefaehrlich; der Grund steht im Protokoll). -> (dict, Grund oder None). Wirft nie."""
+    try:
+        with open(KETTE_EIGEN, encoding='ascii') as f:
+            d = json.loads(f.read(65536))
+    except FileNotFoundError:
+        return {}, None
+    except (OSError, ValueError, UnicodeDecodeError) as x:
+        return {}, '%s unlesbar (%s)' % (os.path.basename(KETTE_EIGEN), type(x).__name__)
+    erlaubt = {r_: n_ for n_, L_ in EIGEN_DATEIEN.items() for r_ in L_}
+    if not isinstance(d, dict) or any(erlaubt.get(k_) != v_ for k_, v_ in d.items()):
+        return {}, '%s in fremder Form' % os.path.basename(KETTE_EIGEN)
+    return dict(d), None
+
+
+def eigen_setzen(name, an):
+    """EIGEN_V1: die Dateien des Schreibers name ein- (an) oder austragen; schreibt nur bei einer Aenderung (atomar). Wirft nie."""
+    try:
+        d, g_ = eigen_lesen()
+        neu = dict(d)
+        for r_ in EIGEN_DATEIEN[name]:
+            if an:
+                neu[r_] = name
+            else:
+                neu.pop(r_, None)
+        if neu != d or g_:
+            _atomar_json(KETTE_EIGEN, neu)
+            log('EIGEN %s: %d Datei(en) %s%s' % (name, len(EIGEN_DATEIEN[name]), 'eigen -- die Stuetze holt sie nicht mehr' if an else
+                                                'wieder vom Rechner (er fuehrt den Takt)', (' (vorher %s)' % g_) if g_ else ''))
+    except Exception as x:   # noqa: BLE001
+        log('EIGEN %s nicht gesetzt (%s)' % (name, type(x).__name__))
 
 
 def schreiber_datei_schreiben(name, bis_s):
@@ -1952,13 +2050,16 @@ def reste_raeumen():
                     pass
 
 
-def stuetze_abgleichen(host, port):
+def stuetze_abgleichen(host, port, eigen=None):
     """Verzeichnis holen, jede Angabe selbst pruefen, Dateien je Art abgleichen (atomar je Datei). -> Info fuer den Status.
     Wirft SchattenFehler(Grund): dann kein Lauf.
     BUCHFUEHRUNG_V1 (MUSS 2): /data/kette_stuetze.json 'geliefert' traegt JEDE Datei, die die Stuetze je geliefert hat -- ergaenzt (atomar) BEVOR
     die Datei geschrieben wird, ein Eintrag geht nur mit dem Loeschen der Datei weg. Jeder Abgleich loescht zuerst, was das aktuelle Verzeichnis
     nicht mehr nennt (code, wert, marke) -- auch nach einem gescheiterten oder per SIGKILL abgebrochenen Abgleich. saat: geholt, solange
-    'saat_fertig' fehlt; das setzt erst der erste VOLLSTAENDIG erfolgreiche Abgleich."""
+    'saat_fertig' fehlt; das setzt erst der erste VOLLSTAENDIG erfolgreiche Abgleich.
+    EIGEN_V1 (V12): eigen = Pfade, die die App selbst fortschreibt -- eine wert-Datei darunter wird nie geholt und nie geloescht (fehlt sie im
+    Verzeichnis, geht nur ihr Eintrag aus 'geliefert')."""
+    eigen = frozenset(eigen or ())
     frist = time.time() + STUETZE_ABGLEICH_S
     ip = adresse_pruefen(host)
     ziel = _env_json('ES_VERBINDE').get(ip, ip)   # nur Proben: die gepruefte Adresse auf eine Attrappe abbilden
@@ -2018,7 +2119,9 @@ def stuetze_abgleichen(host, port):
     weg = 0
     for rel in sorted(G):   # BUCHFUEHRUNG_V1: zuerst loeschen, was nicht mehr genannt ist (nie ein Eintrag ohne Loeschen verloren)
         if G[rel] in ('code', 'wert', 'marke') and rel not in jetzt_da:
-            if isinstance(rel, str) and '..' not in rel.split('/') and not rel.startswith('/'):
+            if G[rel] == 'wert' and rel in eigen:   # EIGEN_V1: die App schreibt sie selbst fort -- nie loeschen
+                pass
+            elif isinstance(rel, str) and '..' not in rel.split('/') and not rel.startswith('/'):
                 weg += 1 if _loeschen(rel) else 0
             del G[rel]
             _atomar_json(KETTE_STAND, stand)
@@ -2040,6 +2143,8 @@ def stuetze_abgleichen(host, port):
             continue
         if art == 'saat' and (saat_fertig or _md5_lokal(rel) is not None):
             continue   # eigener Zustand des Planers: nur bis zum ersten vollstaendigen Abgleich geholt, danach schreibt die App ihn fort
+        if art == 'wert' and rel in eigen:
+            continue   # EIGEN_V1: die App schreibt diese Datei selbst fort -- der Stand des Rechners ueberschreibt sie nie
         if art in ('code', 'wert') and _md5_lokal(rel) == e['md5']:
             buchen(rel, art)
             continue
@@ -2070,6 +2175,7 @@ def stuetze_abgleichen(host, port):
     stand.update(fassung='KETTE_STAND_V2', saat_fertig=True)
     _atomar_json(KETTE_STAND, stand)
     return {'von': '%s:%d' % (host, port), 'adresse': ip, 'stand': d.get('stand'), 'code_md5': code_md5(L), 'n_code': len(code),
+            'n_eigen': sum(1 for e in L if e['art'] == 'wert' and e['pfad'] in eigen),   # EIGEN_V1
             'n_wert': sum(1 for e in L if e['art'] == 'wert'), 'n_marke': sum(1 for e in L if e['art'] == 'marke'),
             'n_saat': sum(1 for e in L if e['art'] == 'saat'), 'geholt': geholt, 'geloescht': weg, 'ausgelassen': len(aus),
             'fehler': None, 'zulieferer_fehlen': [n + '.py' for n in ZULIEFERER if not any(e['pfad'] == n + '.py' for e in code)]}   # KETTE_SCHATTEN_V2
@@ -2244,6 +2350,8 @@ class Schatten:
         self.le_auskunft_um = 0.0                                      # LESER_V1: letzte Auskunft
         self.le_nachholen_minute = None                               # NACHHOLEN_V1: einmal je Minute fragen
         self.le_uhr = time.localtime                                  # LESER_V1: Uhr des Zeitbudgets (Proben setzen eine eigene)
+        self.abw = {'minute': None, 'ausgelassen': 0, 'ausgeloest': 0, 'lauf': None, 'letzt_auftrag': None}   # ABWEICHUNG_APP_V1 (V12)
+        self.kz = None                                                # ABWEICHUNG_APP_V1: (Start iso, t0, [Schritte]) des laufenden Viertel-Durchgangs
 
     def melde(self, schluessel, text, immer=False):
         if immer or self.letzt_log.get(schluessel) != text:
@@ -2545,13 +2653,18 @@ class Schatten:
             if not self.status_schreiben():   # S3: ohne schreibbaren Status nie ein Lauf (der alte Status sagte sonst rc 0)
                 raise SchattenFehler('Status nicht schreibbar (Platte voll?) -- kein Lauf')
             try:
+                eig_, eg_ = eigen_lesen() if MELDEN else ({}, None)   # EIGEN_V1 (V12); MELDEN aus: die Stuetze liefert wieder alles
+                if eg_:
+                    self.melde('eigen', 'EIGEN %s -- die Stuetze liefert wieder alles' % eg_)
+                if MELDEN:   # WP_BRUECKE_V1: die WP-Sperre des Motors der App gilt im Kettenheim (vor dem Abgleich; sie geht der Stuetze vor)
+                    eig_ = dict(eig_, **{r_: 'wp_bruecke' for r_ in self.wp_bruecke()})
                 try:
-                    info = stuetze_abgleichen(self.host, self.port)
+                    info = stuetze_abgleichen(self.host, self.port, eig_)
                 except SchattenFehler as x:   # ein Log kann seit dem Verzeichnis gewachsen sein (X-Stuetze-MD5 anders): einmal neu, dann gilt der Fehler
                     if 'md5 oder Groesse falsch' not in str(x) or self.stopp.is_set():
                         raise
                     time.sleep(1)
-                    info = stuetze_abgleichen(self.host, self.port)
+                    info = stuetze_abgleichen(self.host, self.port, eig_)
             except Exception as x:   # noqa: BLE001 -- K: jeder Fehler des Abgleichs (auch ohne Praefix, auch OSError) steht in stuetze.fehler
                 g_ = str(x)[:200] if isinstance(x, SchattenFehler) else 'Abgleich: %s: %s' % (type(x).__name__, str(x)[:160])
                 self.stuetze = dict(self.stuetze, fehler=g_)
@@ -2596,6 +2709,9 @@ class Schatten:
             vorher = plaene_jetzt() if name == 'verteiler' else None
             ab_vorher = ablage_stand() if name in ZULIEFERER else None
             le_env = self.leser_zeitstrahl_env(zeit) if (STELLEN and LESER and name == 'zeitstrahl') else None   # LESER_V1 (3a): frei -> dieser Schritt schreibt
+            km_ = STELLEN and LESER and MELDEN and name in ('zeitreihe', 'waermefelder', 'verteiler')
+            if km_:   # KETTE_MELDET_V1 (V12): frei -> dieser Schritt meldet (MQTT bzw. Schreibtor), sonst wie bisher im Schatten
+                le_env = self.kette_meldet_env(name, zeit)
             try:
                 rc, dauer = self.skript(name, zeit, logrel, modus, py_opt, argumente, env=le_env)
             finally:
@@ -2603,15 +2719,17 @@ class Schatten:
                     schreiber_datei_weg()   # LESER_V1: die Schreiber-Datei nur fuer die Dauer des Schritts
                 if ab_vorher is not None:
                     zl_ablage_merken(ab_vorher)   # ABLAGE_WEG_V1: auch nach rc != 0 oder Zeitlimit (ein Teil kann abgelegt sein)
-            if le_env is not None:   # LESER_V1: der Lauf steht auch in der Auskunft der Schreiber
-                self.leser_vermerk('zeitstrahl', 'Kette', rc, dauer, zeit)
+            if le_env is not None and name in ('zeitstrahl', 'verteiler'):   # LESER_V1: der Lauf steht auch in der Auskunft der Schreiber (V12: verteiler)
+                self.leser_vermerk(name, 'Kette', rc, dauer, zeit)
+            elif le_env is not None:   # KETTE_MELDET_V1: ein Zulieferer meldete -- im Status des Schritts sichtbar
+                self.melde('melde_' + name, 'KETTE %s meldet (MQTT): rc %s' % (name, rc))
             ende = jetzt_iso()
             zg = None
             if not isinstance(rc, int):   # Zeitlimit: rc bleibt eine Zahl oder null (Pflicht-Zahlen des Vergleichs), der Grund steht in fehler
                 zg, rc = 'Zeitlimit %d s ueberschritten -- beendet, nicht nachgeholt' % zeit, None
             elif rc != 0:   # KETTE_SCHATTEN_V2: Grund je Schritt (nie Inhalt des Logs)
                 zg = 'rc %d -- Protokoll im Kettenheim %s' % (rc, logrel)
-            self.schritte[name] = {'name': name, 'rc': rc, 'dauer_s': dauer, 'ende': ende, 'fehler': zg}
+            self.schritte[name] = {'name': name, 'rc': rc, 'dauer_s': dauer, 'ende': ende, 'fehler': zg, 'meldet': le_env is not None}   # V12: meldet
             if name == 'verteiler':   # PLAN_EIGEN_V1
                 self.plan = plan_eigen(vorher, rc)
                 self.schritte[name].update(self.plan)
@@ -2736,15 +2854,24 @@ class Schatten:
                 continue
             if not any(letzte.get(t_[0]) == qk for t_ in KETTE_SCHRITTE):
                 self.zyklus_zaehlen('begonnen')   # der erste Schritt dieses Viertels
+                self.kz = (datetime.datetime.now().astimezone().isoformat(timespec='seconds'), time.time(), [])   # ABWEICHUNG_APP_V1
             letzte[name] = qk
             self.lauf(s_)
+            if self.kz is not None:
+                self.kz[2].append(name)
             qm2, qk2 = lage()
             for t_ in KETTE_SCHRITTE[i + 1:]:
                 if letzte.get(t_[0]) != qk and (qk2 != qk or qm2 >= t_[2]):
                     letzte[t_[0]] = qk
                     self.verpasst(t_)
+                    if self.kz is not None:
+                        self.kz[2].append(t_[0])
             if letzte.get(KETTE_SCHRITTE[-1][0]) == qk:
                 self.zyklus_zaehlen('fertig')   # der letzte Schritt dieses Viertels lief oder ist verpasst
+                if self.kz is not None and MELDEN:   # ABWEICHUNG_APP_V1: wie takt.py kette() -- nur wenn der verteiler meldet
+                    with self.kette_sperre:
+                        self.kette_status_schreiben(self.kz[0], self.kz[2], time.time() - self.kz[1])
+                self.kz = None
             if qk2 != qk:
                 return   # ein neues Viertel: der naechste Durchgang beginnt vorn
             qm = qm2
@@ -2795,6 +2922,8 @@ class Schatten:
                     naechster = time.time() + takt_s
                 elif not takt_s:
                     self.viertel_takt(letzte)
+                    if MELDEN and STELLEN and LESER and not self.stopp.is_set():   # ABWEICHUNG_APP_V1 / NACHHOLEN_V1 (V12)
+                        self.abweichung_takt()
                 self.tor_wache_frei()   # TOR_EIN_FADEN_V1
                 self.stopp.wait(2 if takt_s else 5)
             if self.gesperrt:
@@ -3471,14 +3600,35 @@ class Schatten:
                 _atomar_json(KERN_MERKER, {'fassung': 'KERN_ABLAGE_V1', 'um': jetzt_iso(), 'lauf': job, 'ablage': ablage_stand()})
                 aussen = kern_aussen()
             vor_abl = None if um else ablage_stand()
+            env, meldet = self.kern_umgebung(), False
+            if MELDEN and STELLEN and LESER:   # KERN_MELDET_V1 (V12): der Kern meldet, wenn der Schreiber modell frei ist
+                if job == 'grundlast':   # jede Minute: die Lage dieser Minute (leser_minute lief eben davor; Takte des Rechners hoechstens 60 s alt)
+                    frei = (not self.le['modell']['hindernisse'] and 0 <= time.time() - float(self.le['modell'].get('lage_um') or 0.0) < GL_LAGE_S
+                            and (self.host is None or 0 <= time.time() - float(self.le_rechner[0] or 0.0) < GL_TAKTE_S))
+                else:   # Tageslauf: frisch unmittelbar vor dem Start (FRISCH_VOR_START_V1)
+                    frei = self.melde_frei('modell', warum)
+                if frei and job in ('modell', 'grundlast'):   # lernen schreibt nichts nach HA -- es rechnet wie im Schatten, seine Dateien gehen mit
+                    env2 = self.meldet_umgebung(env, job == 'grundlast')
+                    if env2 is None:
+                        rec['fehler'] = 'MQTT: kein Zugang vom Supervisor -- %s rechnet im Schatten' % job
+                    else:
+                        env, meldet = env2, True
+                rec['meldet'] = meldet
+                frei_kern = frei
+            else:
+                frei_kern = False
             self.kern['laeuft'] = {'lauf': job, 'seit': rec['letzt'], 'zeitlimit_s': zeit}
             if um:
                 self.kern_auskunft()
             gestartet = True
+            if meldet and job == 'modell':
+                schreiber_datei_schreiben('modell', zeit + LESER_BIS_PLUS_S)   # nur fuer die Dauer des Laufs und nur fuer modell
             try:
-                rc, dauer = self.skript(skript, zeit, logrel, 'a', (), argumente, env=self.kern_umgebung())
+                rc, dauer = self.skript(skript, zeit, logrel, 'a', (), argumente, env=env)
             finally:
                 self.kern['laeuft'] = None
+                if meldet and job == 'modell':
+                    schreiber_datei_weg()
             rec.update(rc=rc if isinstance(rc, int) else None, dauer_s=dauer,
                        fehler=None if rc == 0 else ('gestoppt' if rc == 'gestoppt' else 'Zeitlimit %d s' % zeit if not isinstance(rc, int) else 'rc %s' % rc))
             if um:
@@ -3497,6 +3647,12 @@ class Schatten:
                 rec['fehler'] = self.kern['gesperrt']
                 log('KERN %s' % self.kern['gesperrt'])
             self.kern['kopien'] = self.kern_kopien()
+            if rc == 0 and um and frei_kern:   # KERN_MELDET_V1: die Ergebnisse von modell und lernen dorthin, wo der Planer liest
+                rec['uebergeben'] = self.kern_uebergeben(job)
+            if rc == 0 and job == 'lernen' and MELDEN:   # KERN_ANZEIGE: der Lernzustand fuer die Anzeige (Motor der App), auch im Schatten
+                self.kern_uebergeben(job, KERN_ANZEIGE)
+            if job == 'modell' and meldet:   # der Lauf steht auch in der Auskunft der Schreiber
+                self.leser_vermerk('modell', warum, rc, dauer, zeit)
             self.melde('kern_' + job, 'KERN %s: %s' % (job, 'rc 0' if rc == 0 else rec['fehler']))
         except Exception as x:   # noqa: BLE001 -- nie in den Dienst hinein
             rec['fehler'] = (str(x)[:200] if isinstance(x, SchattenFehler) else '%s: %s' % (type(x).__name__, str(x)[:120]))
@@ -3524,12 +3680,16 @@ class Schatten:
         tageslauf = False
         for job in ('modell', 'lernen'):
             ab = KERN_JOBS[job][4][0] * 60 + KERN_JOBS[job][4][1]
-            if (self.kern_sofort or ab <= jetzt < ab + KERN_FENSTER_MIN) and self.kern['tag'].get(job) != tag and not self.stopp.is_set() and not tageslauf:
+            nh_ = (MELDEN and job == 'modell' and bool(self.le['modell'].get('nachholen_jetzt')) and not self.le['modell']['hindernisse'])   # NACHHOLEN_V1 (V12)
+            if (self.kern_sofort or nh_ or ab <= jetzt < ab + KERN_FENSTER_MIN) and (nh_ or self.kern['tag'].get(job) != tag) and not self.stopp.is_set() \
+                    and not tageslauf:
                 z = KERN_JOBS[job][2] if self.kern_sofort else kern_budget(job, nun)   # ES_KERN_SOFORT (nur Proben): ohne Slot
                 if z is None:
                     continue
                 tageslauf = True   # ob gestartet oder nicht: in dieser Minute kein zweiter Tageslauf und keine grundlast mehr (die Zeit ist verplant)
-                if self.kern_lauf(job, 'Takt %02d:%02d' % (lt.tm_hour, lt.tm_min), zeit=z):
+                if nh_:
+                    self.le['modell']['nachholen_jetzt'] = False   # einmal (NACHHOLEN_ABSTAND_S gilt in leser_nachholen)
+                if self.kern_lauf(job, ('Nachholen' if nh_ else 'Takt %02d:%02d' % (lt.tm_hour, lt.tm_min)), zeit=z) and not nh_:
                     self.kern['tag'][job] = tag
         if self.kern_sofort and all(self.kern['tag'].get(j_) == tag for j_ in ('modell', 'lernen')):
             self.kern_sofort = False   # ES_KERN_SOFORT (nur Proben): bis beide einmal gestartet sind
@@ -3600,7 +3760,32 @@ class Schatten:
                 nein('schalter', self.le_schalter[2] or 'nicht an in %s' % SCHREIBER_KONFIG)
             if self.stuetze.get('stand') is None or self.stuetze.get('fehler'):
                 nein('stuetze', 'Stuetze: %s' % (self.stuetze.get('fehler') or 'noch kein Abgleich'))
-            skript = 'zeitstrahl' if name == 'zeitstrahl' else LESER_JOBS[name][0]
+            skript = MELDE_SKRIPT[name] if name in MELDE_SKRIPT else LESER_JOBS[name][0]   # V12: zeitstrahl, verteiler, modell sind keine LESER_JOBS
+            if name in MELDE_TAKT_RE and not MELDEN:   # MELDEN_APP_V1: Rueckweg-Schalter -- Kette und Kern nur im Schatten
+                nein('gesperrt', 'MELDEN aus (start.py) -- %s rechnet nur im Schatten' % name)
+            if name in MELDE_MQTT:   # MELDEN_APP_V1: die Zulieferer und grundlast melden ueber den Broker -- ohne ihn meldet keiner (nie ein halber Weg)
+                if not self.stellen_mqtt()[0]:
+                    nein('zugang', self.stellen_mqtt()[1] or 'MQTT: kein Zugang vom Supervisor')
+            if name == 'verteiler':   # Zweitpruefer SOLL 6: ohne die Zulieferer meldete der Planer ohne 48-h-Reihe und Waermeplan
+                for z_ in ZULIEFERER:
+                    try:
+                        os.close(_heim_datei_fd(z_ + '.py'))
+                    except (OSError, SchattenFehler):
+                        nein('code', '%s.py fehlt im Kettenheim (Stuetze)' % z_)
+            if name == 'modell' and KERN:   # Zweitpruefer SOLL 7: was den Kern dauerhaft anhaelt, haelt auch sein Melden an
+                for rel_ in KERN_CODE:
+                    try:
+                        os.close(_heim_datei_fd(rel_))
+                    except (OSError, SchattenFehler):
+                        nein('code', '%s fehlt im Kettenheim (Stuetze) -- der Kern laeuft nicht' % rel_)
+                if not (self.kern.get('paket') or {}).get('fertig'):
+                    nein('gesperrt', 'Kern-Paket nicht eingelesen -- modell und lernen laufen nicht')
+                if KERN_MB[0] > KERN_MAX_MB:
+                    nein('gesperrt', 'Kernheim %.0f MB > %d MB' % (KERN_MB[0], KERN_MAX_MB))
+            if name == 'modell' and not KERN:
+                nein('gesperrt', 'KERN aus (start.py) -- kein Kern, der melden koennte')
+            elif name == 'modell' and (self.kern.get('heim') or self.kern.get('gesperrt')):   # KERN_MELDET_V1: ein gesperrter Kern meldet nie
+                nein('gesperrt', 'Kern: %s' % (self.kern.get('gesperrt') or self.kern.get('heim')))
             try:
                 os.close(_heim_datei_fd(skript + '.py'))
             except (OSError, SchattenFehler):
@@ -3640,6 +3825,9 @@ class Schatten:
         """LESER_V1 / ANTRITT_V1: Hindernisse merken; wird ein Schreiber frei, beginnt 'seit', der Antritt und das Raeumen der Ablage."""
         E = self.le[name]
         E['hindernisse'], E['grund'] = list(h), ('; '.join(g)[:300] or None)
+        E['lage_um'] = time.time()   # V12 (Zweitpruefer SOLL 3): wann diese Lage galt -- grundlast meldet nur mit einer Lage dieser Minute
+        if MELDEN and name in EIGEN_DATEIEN and (not h or 'rechner_takt' in h):   # SOLL 5: EIGEN nur mit MELDEN   # EIGEN_V1: frei -> eigen; der Rechner fuehrt den Takt wieder -> nicht mehr
+            eigen_setzen(name, not h)
         if h:
             E.update(seit=None, antritt=False, offen=None, nachholen_jetzt=False)
         elif E['seit'] is None:
@@ -3726,10 +3914,11 @@ class Schatten:
                 return False
             if E['raeumen']:
                 self.leser_ablage_raeumen(name)
-            z2 = leser_budget(name, self.le_uhr())   # BUDGET_VOR_START_V1: nach der Vorbereitung neu, mit frischer Uhr
+            u2_ = self.le_uhr()
+            z2 = leser_budget(name, u2_)   # BUDGET_VOR_START_V1: nach der Vorbereitung neu, mit frischer Uhr
             if z2 is None:
                 E['ausgelassen'] += 1
-                E['lauf'] = dict(rec, fehler='ausgelassen: nach der Vorbereitung reicht die Minute nicht mehr (Zeitbudget bis Sekunde %d)' % LESER_ENDE_S)
+                E['lauf'] = dict(rec, fehler='ausgelassen: nach der Vorbereitung reicht die Minute nicht mehr (Zeitbudget bis Sekunde %d)' % leser_ende(u2_))   # RAND_KERN_V1
                 if name != 'poll_guard' and warum.startswith('Takt') and not E.get('offen'):
                     E['offen'] = (warum, time.time() + LESER_NACHHOLEN_MIN * 60)
                 return False
@@ -3776,7 +3965,7 @@ class Schatten:
                     return r.status, json.loads(r.read(1048576).decode('utf-8') or 'null')
             except urllib.error.HTTPError as x:
                 return x.code, None
-        for n_ in LESER_JOBS:
+        for n_ in tuple(LESER_JOBS) + (('zeitstrahl', 'verteiler', 'modell') if MELDEN else ()):   # V12: die Kette (abweichung_takt) und der Kern (kern_minute)
             E = self.le[n_]
             z_ = [z for z in LESER_ZIELE[n_] if z[2] == 'z']
             if E['hindernisse'] or not z_ or E.get('nachholen_jetzt') or 0 <= time.time() - E['nachholen_um'] < NACHHOLEN_ABSTAND_S:
@@ -3821,6 +4010,13 @@ class Schatten:
     def _leser_minute(self, lt, nun, an):
         """LESER_V1: der Teil von leser_minute unter der Sperre."""
         bild = []
+        if not an and MELDEN and self.host is not None:   # Zweitpruefer SOLL 8: nichts an, aber eigene Dateien -- fuehrt der Rechner den Takt wieder, austragen
+            eig_ = eigen_lesen()[0]
+            if eig_:
+                ok_r, info_r = self.leser_rechner()
+                for n_ in sorted(set(eig_.values())):
+                    if ok_r and (info_r.get('takte') or {}).get(n_):
+                        eigen_setzen(n_, False)
         for n_ in SCHREIBER_NAMEN:
             if not an:   # SCHALTER_LEER_V1: nichts an -- nur das Hindernis schalter, keine Anfrage an Lesetor, Schreibtor oder Rechner
                 h, g = ['schalter'], [self.le_schalter[2] or 'nicht an in %s' % SCHREIBER_KONFIG]
@@ -3854,7 +4050,7 @@ class Schatten:
             if z is None:   # ZEITBUDGET: faellt aus, gezaehlt, Grund im Status; ein Takt wird binnen 3 Minuten nachgeholt (ausser poll_guard)
                 E['ausgelassen'] += 1
                 E['lauf'] = {'letzt': jetzt_iso(), 'warum': warum, 'rc': None, 'dauer_s': 0.0,
-                             'fehler': 'ausgelassen: die Minute reicht nicht (Zeitbudget bis Sekunde %d)' % LESER_ENDE_S}
+                             'fehler': 'ausgelassen: die Minute reicht nicht (Zeitbudget bis Sekunde %d)' % leser_ende(uhr)}   # RAND_KERN_V1
                 if n_ != 'poll_guard' and warum.startswith('Takt') and not E.get('offen'):
                     E['offen'] = (warum, time.time() + LESER_NACHHOLEN_MIN * 60)
                 continue
@@ -3887,6 +4083,220 @@ class Schatten:
                          'fehler': ('%s -- der Schritt lief im Schatten' % (str(x)[:160] if isinstance(x, SchattenFehler) else type(x).__name__))[:300]}
             return None
 
+    # ---- MELDEN_APP_V1 (V12, SCHNITT_48): die Kette und der Kern melden
+    def meldet_umgebung(self, env, mqtt):
+        """MELDEN_APP_V1 (SCHNITT_48 Abschnitt 1): env (Umgebung der Kette oder des Kerns, mit ES_SCHATTEN=1) + ES_MELDET=1, ES_IN_APP=1, ZUSTAND_URL,
+        SCHREIB_URL; mqtt: dazu MQTT_* vom Supervisor. -> env oder None (kein Zugang zum Broker: dann meldet der Lauf nicht)."""
+        if env.get('ES_SCHATTEN') != '1':
+            return None   # ES_MELDET gilt nur zusammen mit ES_SCHATTEN (Vertrag) -- nie ein Lauf ohne die Weichen der App
+        tor_ = 'http://127.0.0.1:%d' % SCHREIBTOR_PORT
+        env = dict(env, ES_MELDET='1', ES_IN_APP='1', ZUSTAND_URL=tor_, SCHREIB_URL=tor_)
+        if mqtt:
+            menv, _g = self.stellen_mqtt()
+            if not menv:
+                return None
+            env.update(menv)   # MQTT_* NUR fuer diesen Lauf (wie die Manager)
+        return env
+
+    def melde_frei(self, name, warum):
+        """KETTE_MELDET_V1 / KERN_MELDET_V1: frische Lage (a)-(d) des Schreibers name unmittelbar vor einem meldenden Lauf (FRISCH_VOR_START_V1)
+        -> True, wenn er frei ist; beim ersten Lauf nach dem Freiwerden wird die Ablage des Lesetors fuer seine Ziele geraeumt. Wirft nie."""
+        E = self.le[name]
+        try:
+            self.le_schalter = schalter_lesen()
+            if name not in self.le_schalter[1]:   # SCHALTER_LEER_V1: nicht an -- keine Anfrage
+                self.leser_stand(name, ['schalter'], [self.le_schalter[2] or 'nicht an in %s' % SCHREIBER_KONFIG])
+                return False
+            self.le_rechner = (0.0, False, None)   # FRISCH_VOR_START_V1
+            h, g = self.leser_lage(name)
+            self.leser_stand(name, h, g)
+            if h:
+                return False
+            if E['raeumen']:
+                self.leser_ablage_raeumen(name)
+            return True
+        except Exception as x:   # noqa: BLE001 -- fail-safe: dann im Schatten
+            E['lauf'] = {'letzt': jetzt_iso(), 'warum': warum, 'rc': None, 'dauer_s': 0.0,
+                         'fehler': ('%s -- der Lauf rechnet im Schatten' % (str(x)[:160] if isinstance(x, SchattenFehler) else type(x).__name__))[:300]}
+            return False
+
+    def kette_meldet_env(self, name, zeit):
+        """KETTE_MELDET_V1: ist der Schreiber verteiler frei, bekommt dieser Schritt der Kette die meldende Umgebung (zeitreihe, waermefelder mit
+        MQTT; der verteiler mit der Schreiber-Datei 'verteiler' fuer die Dauer des Schritts) -> env oder None (wie bisher im Schatten). Wirft nie."""
+        try:
+            if not self.melde_frei('verteiler', 'Kette'):
+                return None
+            env = self.meldet_umgebung(skript_umgebung(self.tz, self.ids), name in ZULIEFERER)
+            if env is None:
+                self.leser_stand('verteiler', ['zugang'], ['MQTT: kein Zugang vom Supervisor'])
+                return None
+            if name == 'verteiler':
+                schreiber_datei_schreiben('verteiler', zeit + LESER_BIS_PLUS_S)
+            return env
+        except Exception as x:   # noqa: BLE001
+            schreiber_datei_weg()
+            self.le['verteiler']['lauf'] = {'letzt': jetzt_iso(), 'warum': 'Kette', 'rc': None, 'dauer_s': 0.0,
+                                            'fehler': ('%s -- der Schritt lief im Schatten' % type(x).__name__)[:300]}
+            return None
+
+    def wp_bruecke(self):
+        """WP_BRUECKE_V1 (V12): 'WP anhalten' der Seite geht an den Hauptmotor. Ist das der Motor der App, liegt die Sperre unter /data/motor; der
+        Planer der App liest sie aber im Kettenheim (~/motor/wp_anhalten.json, bis U4 von der Stuetze = vom Rechner). Regel ODER: liegt die Datei
+        des App-Motors, steht genau sie im Kettenheim (eigen -- die Stuetze ueberschreibt sie nicht); liegt sie nicht, verwaltet die Stuetze die Datei
+        wie bisher, und eine frueher hierher gebrachte Kopie geht weg (nur, wenn sie noch unveraendert ist). -> Menge der eigenen Pfade. Wirft nie
+        nach aussen; ein Fehler steht im Protokoll und die Stuetze bleibt zustaendig."""
+        try:
+            try:
+                st_ = os.lstat(MOTOR_WP)
+            except FileNotFoundError:
+                st_ = None
+            if st_ is not None and stat.S_ISREG(st_.st_mode) and st_.st_size <= WP_BRUECKE_MAX:
+                with open(MOTOR_WP, 'rb') as f:
+                    b = f.read(WP_BRUECKE_MAX + 1)
+                m_ = hashlib.md5(b).hexdigest()
+                if _md5_lokal(WP_BRUECKE_REL) != m_:
+                    _schreiben(WP_BRUECKE_REL, b, False)
+                    self.melde('wp_bruecke', 'WP_BRUECKE Sperre des Motors der App im Kettenheim (md5 %s)' % m_[:8], immer=True)
+                _atomar_json(WP_BRUECKE_MERKER, {'fassung': 'WP_BRUECKE_V1', 'md5': m_})
+                return {WP_BRUECKE_REL}
+            if st_ is not None:
+                self.melde('wp_bruecke', 'WP_BRUECKE %s ist keine Datei bis %d Bytes -- nicht uebernommen' % (MOTOR_WP, WP_BRUECKE_MAX))
+            if os.path.lexists(WP_BRUECKE_MERKER):
+                try:
+                    m0 = json.load(open(WP_BRUECKE_MERKER, encoding='ascii')).get('md5')
+                except (OSError, ValueError, AttributeError):
+                    m0 = None
+                if m0 and _md5_lokal(WP_BRUECKE_REL) == m0:
+                    _loeschen(WP_BRUECKE_REL)
+                    self.melde('wp_bruecke', 'WP_BRUECKE Sperre des Motors der App aufgehoben -- die Kopie im Kettenheim ist weg', immer=True)
+                os.remove(WP_BRUECKE_MERKER)
+        except Exception as x:   # noqa: BLE001
+            self.melde('wp_bruecke', 'WP_BRUECKE nicht moeglich (%s)' % type(x).__name__)
+        return set()
+
+    def kette_status_schreiben(self, start, namen, dauer):
+        """ABWEICHUNG_APP_V1: ~/takt/kette_status.txt im Format von takt.py kette() ('<iso> OK|FEHLER <n_ok>/<n> <dauer> s[ . <name> rc=<rc>]...'),
+        damit takt.py nachholen() einen gescheiterten Lauf der Kette sieht wie auf dem Rechner. Nur wenn der verteiler meldet. Wirft nie."""
+        try:
+            if self.le['verteiler']['hindernisse']:
+                return
+            ok_, fehl = 0, []
+            namen = [n_ for n_ in namen if n_ != 'zeitstrahl']   # Zweitpruefer SOLL 4: wie takt.py kette() -- zeitstrahl ist dort kein Schritt
+            for n_ in namen:
+                r_ = (self.schritte.get(n_) or {}).get('rc')
+                if r_ == 0:
+                    ok_ += 1
+                else:
+                    fehl.append('%s rc=%s' % (n_, r_ if isinstance(r_, int) else 'TIMEOUT'))
+            t_ = '%s %s %d/%d %.1f s%s\n' % (start, 'OK' if not fehl else 'FEHLER', ok_, len(namen), dauer, (' . ' + ' . '.join(fehl)) if fehl else '')
+            _schreiben(ABW_STATUS, t_.encode('ascii', 'replace'), False)
+            if self.ids:
+                heim_dem_nutzer(self.ids)
+        except Exception as x:   # noqa: BLE001
+            self.melde('abw_status', 'ABWEICHUNG Status der Kette nicht geschrieben (%s)' % type(x).__name__)
+
+    def kette_ganz(self, warum):
+        """ABWEICHUNG_APP_V1 / NACHHOLEN_V1: die ganze Kette sofort (zeitreihe, waermefelder, verteiler -- danach byd wie nach jedem Verteiler --,
+        zeitstrahl), unter der Sperre, ausserhalb der Fenster des Viertels; Status im Format von takt.py. Der Aufrufer haelt die Sperre."""
+        start = datetime.datetime.now().astimezone().isoformat(timespec='seconds')
+        t0 = time.time()
+        self.melde('kette_ganz', 'KETTE %s: die ganze Kette jetzt' % warum, immer=True)
+        self.zyklus_zaehlen('begonnen')
+        namen = []
+        for s_ in KETTE_SCHRITTE:
+            if self.stopp.is_set():
+                break
+            self.lauf(s_)
+            namen.append(s_[0])
+        if not self.stopp.is_set():
+            self.zyklus_zaehlen('fertig')
+        self.kette_status_schreiben(start, namen, time.time() - t0)
+
+    def abweichung_takt(self):
+        """ABWEICHUNG_APP_V1: im Faden der Kette nach dem Durchgang des Viertels. Minute % 15 in ABW_MINUTEN ab Sekunde ABW_SEKUNDE, hoechstens
+        einmal je Minute, nur ohne Wartezeit auf die Sperre und nur, wenn der verteiler (frisch) meldet: takt.py --abweichung entscheidet (Nachholen,
+        Last, Ereignis); liegt danach ein frischer Auftrag (KETTE_AUFTRAG_V1), faehrt die App die ganze Kette. NACHHOLEN_V1: fehlt aus.verteiler
+        oder aus.zeitstrahl in HA (404, HA laeuft), dieselbe Kette sofort (hoechstens einmal je 5 Minuten, nie in den Fenstern 7..9). Wirft nie."""
+        try:
+            lt = time.localtime()
+            qm, mk = lt.tm_min % 15, (lt.tm_year, lt.tm_yday, lt.tm_hour, lt.tm_min)
+            nh = [n_ for n_ in ('verteiler', 'zeitstrahl') if self.le[n_].get('nachholen_jetzt') and not self.le[n_]['hindernisse']]
+            abw = qm in ABW_MINUTEN and lt.tm_sec >= ABW_SEKUNDE and self.abw.get('minute') != mk and not self.le['verteiler']['hindernisse']
+            nh_ok = bool(nh) and qm not in (7, 8, 9)   # NACHHOLEN_V1: nie in den Fenstern der Kette (dort laeuft sie ohnehin)
+            if not (abw or nh_ok):
+                return
+            if not self.kette_sperre.acquire(blocking=False):
+                if abw:
+                    self.abw['minute'] = mk
+                    self.abw['ausgelassen'] += 1
+                return
+            try:
+                if nh_ok:   # Nachholen geht vor (die ganze Kette); die Abweichung fragt fruehestens in der naechsten Minute
+                    self.abw['minute'] = mk
+                    for n_ in nh:
+                        self.le[n_]['nachholen_jetzt'] = False
+                    if 'verteiler' in nh or self.melde_frei('verteiler', 'Nachholen'):
+                        self.kette_ganz('Nachholen (%s fehlt in Home Assistant)' % ' und '.join(nh))
+                    else:   # nur zeitstrahl meldet: nur sein Schritt
+                        self.lauf(KETTE_SCHRITTE[-1])
+                    return
+                self.abw['minute'] = mk
+                if not self.melde_frei('verteiler', 'Abweichung'):
+                    return
+                _heim_weg(ABW_AUFTRAG)   # ein alter Auftrag (oder ein Verweis an seiner Stelle) gilt nie -- unlink folgt nie
+                env = dict(skript_umgebung(self.tz, self.ids), ES_IN_APP='1')   # takt.py liest nur (HA ueber das Lesetor); kein Zugang zum Schreibtor
+                t0 = time.time()
+                rc, dauer = self.skript('takt/takt', ABW_ZEIT_S, 'takt/cron.log', 'a', (), ('--abweichung',), env=env)
+                self.abw['lauf'] = {'letzt': jetzt_iso(), 'rc': rc if isinstance(rc, int) else None, 'dauer_s': dauer,
+                                    'fehler': None if rc == 0 else ('Zeitlimit %d s' % ABW_ZEIT_S if not isinstance(rc, int) else 'rc %s' % rc)}
+                A = None
+                try:
+                    with os.fdopen(_heim_datei_fd(ABW_AUFTRAG), 'rb') as f_:
+                        b_ = f_.read(ABW_AUFTRAG_MAX + 1)   # Zweitpruefer KANN 12: begrenzt lesen
+                    _heim_weg(ABW_AUFTRAG)
+                    A = json.loads(b_.decode('ascii')) if len(b_) <= ABW_AUFTRAG_MAX else None
+                except (OSError, SchattenFehler, ValueError, UnicodeDecodeError):
+                    A = None
+                if rc == 0 and isinstance(A, dict) and A.get('fassung') == 'KETTE_AUFTRAG_V1' and A.get('art') in ('abweichung', 'nachholen'):
+                    try:
+                        um = datetime.datetime.fromisoformat(str(A.get('um'))).timestamp()
+                    except (TypeError, ValueError):
+                        um = None
+                    if um is not None and t0 - 5 <= um <= time.time() + 5:   # nur ein Auftrag DIESES Laufs
+                        g_ = ''.join(c for c in str(A.get('grund') or '') if 32 <= ord(c) < 127)[:120]
+                        self.abw['ausgeloest'] += 1
+                        self.abw['letzt_auftrag'] = {'um': A.get('um'), 'art': A['art'], 'grund': g_}
+                        self.kette_ganz('%s: %s' % ('Abweichung' if A['art'] == 'abweichung' else 'Nachholen (takt.py)', g_))
+            finally:
+                self.kette_sperre.release()
+        except Exception as x:   # noqa: BLE001 -- nie in den Faden hinein
+            self.melde('abweichung', 'ABWEICHUNG %s' % type(x).__name__)
+
+    def kern_uebergeben(self, job, rels=None):
+        """KERN_MELDET_V1: nach einem Lauf rc 0, wenn der Kern meldet -- die Ergebnisse des Kerns (EIGEN_DATEIEN['modell']) aus dem Kernheim ins
+        Kettenheim, wo der Planer liest (gelesen ohne einem Verweis zu folgen, nur bei neuem Inhalt geschrieben). -> Zahl der kopierten. Wirft nie."""
+        n = 0
+        for rel in (EIGEN_DATEIEN['modell'] if rels is None else rels):
+            try:
+                fd = _heim_datei_fd(KERN_REL + '/' + rel)
+                with os.fdopen(fd, 'rb') as f:
+                    b = f.read(KERN_UEBERGABE_MAX + 1)
+                if len(b) > KERN_UEBERGABE_MAX:
+                    raise ValueError('zu gross')
+                if _md5_lokal(rel) != hashlib.md5(b).hexdigest():
+                    _schreiben(rel, b, False)
+                    n += 1
+            except FileNotFoundError:
+                continue   # noch kein Ergebnis dieses Laufs (z. B. buchung.csv) -- der Stand im Kettenheim bleibt
+            except Exception as x:   # noqa: BLE001
+                self.melde('kern_ueber_' + rel, 'KERN %s: %s nicht ins Kettenheim (%s)' % (job, rel, type(x).__name__))
+        if n and self.ids:
+            try:
+                heim_dem_nutzer(self.ids)
+            except (OSError, SchattenFehler) as x:
+                self.melde('kern_ueber', 'KERN Kettenheim nicht dem Nutzer (%s)' % type(x).__name__)
+        return n
+
     def leser_auskunft(self):
         """LESER_V1 (3a, 3b): /data/schreiber.json (APP_SCHREIBER_V1) atomar. Nie ein Zugang. Wirft nie."""
         try:
@@ -3910,8 +4320,11 @@ class Schatten:
                          'antritt': {'versuche': int(E.get('antritt_n') or 0), 'fertig': bool(E.get('erfolg'))}}   # ANTRITT_V1
                 for z_ in zl:
                     R[z_] = 'rechner' if nt else ('app' if not E['hindernisse'] else 'niemand')
+            eig_, eg_ = eigen_lesen()
             _atomar_json(SCHREIBER_STATUS, {'fassung': 'APP_SCHREIBER_V1', 'stand': jetzt_iso(), 'version': VERSION,
-                                            'schalter': {'datei': bool(da), 'an': list(an), 'grund': sg}, 'schreiber': S, 'rollen': R})
+                                            'schalter': {'datei': bool(da), 'an': list(an), 'grund': sg}, 'schreiber': S, 'rollen': R,
+                                            'melden': {'an': bool(MELDEN), 'abweichung': dict(self.abw),   # V12 MELDEN_APP_V1, ABWEICHUNG_APP_V1, EIGEN_V1
+                                                       'eigen': sorted(eig_), 'eigen_grund': eg_}})
             self.le_auskunft_um = time.time()
         except Exception as x:   # noqa: BLE001
             self.melde('leser_auskunft', 'LESER Auskunft nicht geschrieben (%s)' % type(x).__name__)
