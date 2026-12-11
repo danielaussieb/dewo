@@ -1,0 +1,1335 @@
+# vt_03_ausgabe_z3_z4_z5 -- Teil des Verteilers v64 (TEILER_V1, UMBAU_PLAN S5). Laeuft im Namensraum von ~/verteiler.py (exec in dessen globals),
+# in der Reihenfolge der Liste _VT_TEILE dort. Nicht einzeln importieren; Schalter stehen in ~/verteiler.py.
+
+# ---------------- Regelpruefer (die harten Regeln, nach dem Lauf) ----------------
+def pruefe(E, out):
+    R = out['R']; v = []
+    pfl = set(out.get('pflicht') or ()); nb = out.get('netz_bis')   # NETZ_WP_V1: Netz bei laufender WP nur im Pflicht-Viertel vor der Frist, der Akku haelt dort
+    if pfl and nb is None: v.append('Pflicht-Viertel ohne aktives Datum (Holz aus bis)')
+    for i in range(N):
+        if R['wp_an'][i] and R['netz'][i] > 1e-6 and i not in pfl: v.append('Netz %.2f kWh bei WP an um %s' % (R['netz'][i], iso(out['q'][i])))
+        if i in pfl and R['wp_an'][i] and R['akku_aus'][i] > 1e-9: v.append('Akku entlaedt %.2f kWh im Pflicht-Viertel um %s' % (R['akku_aus'][i], iso(out['q'][i])))
+        if i in pfl and nb is not None and out['q'][i] + dt.timedelta(minutes=15) > nb: v.append('Pflicht-Viertel nach der Frist um %s' % iso(out['q'][i]))
+        if i in pfl and out.get('_netz_sperre') and out['_netz_sperre'][0] <= i < out['_netz_sperre'][1]: v.append('Pflicht-Viertel vor dem Absenken (Urlaub ab) um %s' % iso(out['q'][i]))   # URLAUB_V1
+        _fh = out.get('floor_haus_kwh', out['floor_kwh'])   # V19: der Haushalt bis zur harten Grenze, die WP nie unter ihre Untergrenze
+        if R['soc'][i] < _fh - 1e-6 and R['akku_aus'][i] > 0: v.append('SoC %.2f unter Floor %.2f um %s' % (R['soc'][i], _fh, iso(out['q'][i])))
+        _wf = (out.get('wp_floor_q') or [out['floor_kwh']] * N)[i]   # V30: jetzt die Live-, spaeter die statische Untergrenze
+        if R['wp_akku'][i] > 1e-9 and R['soc'][i] < _wf - 1e-6: v.append('WP aus dem Akku unter der WP-Untergrenze %.2f (SoC %.2f) um %s' % (_wf, R['soc'][i], iso(out['q'][i])))
+        if R['soc'][i] > out['deckel_kwh'] + 1e-6: v.append('SoC %.2f ueber Deckel %.2f um %s' % (R['soc'][i], out['deckel_kwh'], iso(out['q'][i])))
+        if R['wp_an'][i] and R['puffer'][i] > out['decke'] + 5.0: v.append('WP an bei Puffer %.1f > Decke %.1f um %s' % (R['puffer'][i], out['decke'], iso(out['q'][i])))
+    return v
+
+# ---------------- Tageszahlen + Gruende ----------------
+def tageszahlen(out):
+    q = out['q']; R = out['R']; tage = {}
+    for i, t in enumerate(q):
+        d = t.date().isoformat(); z = tage.setdefault(d, {k: 0.0 for k in ('pv', 'haushalt', 'netz', 'akku_ein', 'wp_el', 'wp_th', 'ohm', 'export', 'holz', 'solar', 'bedarf')})
+        for k in z: z[k] += R[k][i]
+    for d, z in tage.items():
+        for k in z: z[k] = round(z[k], 2)
+        z['netz_eur'] = round(sum(R['netz'][i] * out['preis'][i] / 100.0 for i, t in enumerate(q) if t.date().isoformat() == d), 2)
+        if out.get('pv_roh_q') is not None:   # PV_FAKTOR_V1: pv = die realistische Plan-PV, pv_roh = 'laut Prognose' (Popup)
+            z['pv_roh'] = round(sum(out['pv_roh_q'][i] for i, t in enumerate(q) if t.date().isoformat() == d), 2)
+    return tage
+
+SIGNAL_TEXT = {0: 'Sommer \u2013 keine W\u00e4rme n\u00f6tig', 1: 'Heizsaison, gedeckt \u2013 nur Komfort',
+               2: 'Vorladen sinnvoll \u2013 Holz in 48 h absehbar', 3: 'Akut \u2013 Holz heute n\u00f6tig'}
+
+def plan_spiegel(E, out):
+    """PLAN_SPIEGEL_V1 (Betreiber 13.10.: "sowas konstant ueberall aus gleicher quelle ... nicht irgendwo neu gerechnet"):
+    -> {'grundlast_plan', 'waerme_morgen', 'waerme_signal'} aus dem Plan. Wirft nie; Fehler -> plan_spiegel_status.
+    grundlast_plan: der Haushalt, mit dem der Plan rechnet (Kern-Lastprofil + erwartete Geraete, ohne WP/Heizstab/Bad/Auto).
+    waerme_morgen: Bedarf, WP-, Solar-, Holz-Waerme des Plans fuer morgen; Puffer um 00:00 ueber der Kreis-Untergrenze.
+    waerme_signal: 0 kein Heizbedarf . 1 gedeckt . 2 Holz im Horizont (48 h) . 3 Holz heute -- aus dem Holz-Plan."""
+    try:
+        q = out['q']; R = out['R']; j = out['jetzt']; tz = tageszahlen(out)
+        morgen = (j + dt.timedelta(days=1)).date().isoformat()
+        h24 = sum(R['haushalt'][:96])
+        gl = {'mittel24_w': int(round(h24 * 1000.0 / 24.0)), 'jetzt_w': int(round(R['haushalt'][0] / DT_H * 1000.0)), 'h24_kwh': round(h24, 2),
+              'morgen_kwh': (tz.get(morgen) or {}).get('haushalt'), 'quelle': 'Plan: Kern-Lastprofil + erwartete Ger\u00e4te'}
+        i0 = next((i for i, t in enumerate(q) if t.date().isoformat() == morgen), None)
+        zm = tz.get(morgen) or {}
+        wm = {'bedarf_kwh': zm.get('bedarf'), 'wp_kwh': zm.get('wp_th'), 'solar_kwh': zm.get('solar'), 'holz_kwh': zm.get('holz'),
+              'puffer_kwh': round(max(0.0, R['puffer'][i0] - out['kmin_q'][i0]), 1) if i0 is not None else None,
+              'puffer_roh_kwh': round(R['puffer'][i0], 1) if i0 is not None else None}
+        heiz = (not E.get('sommer_block')) and (E.get('bedarf_heute', 0) > 0 or sum(E.get('wf_bedarf') or []) > 0)
+        holz_heute = bool(out.get('holz_ab')) and out['holz_ab'].date() == j.date()
+        st_ = 0 if not heiz else (3 if holz_heute else (2 if (out.get('holz_kwh') or 0) > 0.05 else 1))
+        # WP_PEL_V1 (13.10.2026): P_el der WP beim ISG-Fuehler jetzt, aus derselben Kennlinie wie der Plan (wp_pel_kw)
+        pel = int(round(wp_pel_kw(float(E['isg_unten_c'])) * 1000.0)) if E.get('isg_unten_c') is not None else None
+        return {'grundlast_plan': gl, 'waerme_morgen': wm, 'waerme_signal': {'stufe': st_, 'text': SIGNAL_TEXT[st_],
+                'holz_kwh_48h': round(out.get('holz_kwh') or 0.0, 1)}, 'wp_p_el_w': pel, 'plan_spiegel_status': 'OK'}
+    except Exception as e:
+        return {'plan_spiegel_status': ('FEHLER: %s' % e)[:160]}
+
+def gruende(E, out):
+    R = out['R']; q = out['q']; g = {}
+    i = 0
+    if R['wp_an'][0]:
+        ende = next((q[j] for j in range(1, N) if not R['wp_an'][j]), None)
+        g['wp'] = 'laeuft: %s -- bis %s' % (R['grund_wp'][0], ende.strftime('%H:%M') if ende else 'Horizontende')
+    else:
+        g['wp'] = 'steht: %s' % R['grund_wp'][0]
+        if out['start_um']: g['wp'] += ' -- naechster Lauf ab %s' % out['start_um'].strftime('%d.%m. %H:%M')
+    if R['akku_ein'][0] > 0: g['akku'] = 'laedt %.1f kW (bis %s)' % (R['akku_ein'][0] / DT_H, 'Floor' if R['soc'][0] <= out['floor_kwh'] + 0.05 else 'Deckel %.0f %%' % E['deckel_pct'])
+    elif R['akku_aus'][0] > 0: g['akku'] = 'entlaedt %.1f kW fuer %s' % (R['akku_aus'][0] / DT_H, 'WP (Tier 2)' if R['wp_an'][0] else ('Haushalt und Auto' if (out.get('auto0') or [0.0, 0.0, 0.0])[1] > 1e-9 else 'Haushalt'))   # V15
+    else: g['akku'] = 'haelt %.1f kWh (Floor %.1f, Deckel %.1f)' % (R['soc'][0], out['floor_kwh'], out['deckel_kwh'])
+    g['warmwasser'] = ('Ohmpilot nimmt %.1f kW' % (R['ohm'][0] / DT_H)) if R['ohm'][0] > 0 else ('WW %.0f C >= %.0f: Ohmpilot aus' % (E['ww_c'], P['ohm_grenze_c']) if E['ww_c'] >= P['ohm_grenze_c'] else 'kein Rest-Export fuer den Ohmpilot')
+    if E.get('ww_ersatz'): g['warmwasser'] = 'WW-Fuehler unlesbar: WW voll angenommen'   # EINGANG_LETZT_V1: nicht 'WW 52 C' behaupten
+    if out['holz_ab']:
+        g['holz'] = 'noetig ab %s, ~%.0f kWh bis Horizontende' % (out['holz_ab'].strftime('%d.%m. %H:%M'), out['holz_kwh'])
+        if (out.get('holz_haus_kwh') or 0.0) > 0.05:   # HOLZ_BRUTTO_V1 (Schalter aus: der Text wie V70)
+            g['holz'] += ' (%.0f in den Puffer, %.0f fuers Haus)' % (out['holz_kwh'] - out['holz_haus_kwh'], out['holz_haus_kwh'])
+    else:
+        _hg = out.get('holz_grenze') or {}; _lo = _hg.get('min_kwh', P['kreis_min_kwh']); _hi = _hg.get('max_kwh', P['kreis_min_kwh'])   # HOLZ_D_V1
+        g['holz'] = 'nicht noetig bis %s (Puffer bleibt ueber der Holz-Grenze %s kWh)' % (q[-1].strftime('%d.%m. %H:%M'), ('%.0f' % _lo) if _hi - _lo < 0.5 else '%.0f-%.0f' % (_lo, _hi))
+    exp48 = sum(R['export']); g['export'] = '%.1f kWh geplant -- PV ohne Platz' % exp48 if exp48 > 0.05 else 'kein Export geplant'
+    g['netz'] = '%.1f kWh geplant, %.2f EUR' % (sum(R['netz']), sum(R['netz'][i] * out['preis'][i] / 100.0 for i in range(N)))
+    return g
+
+def platz_zahlen(out):
+    """Platz ohne PV: Decke - Puffer am Ende des letzten PV-Viertels je Tag. PV ohne Platz: Export je Tag."""
+    q = out['q']; R = out['R']; z = {}
+    for i, t in enumerate(q):
+        d = t.date().isoformat(); e = z.setdefault(d, {'platz_ohne_pv': None, 'pv_ohne_platz': 0.0, 'letztes_pv': None})
+        e['pv_ohne_platz'] += R['export'][i]
+        if R['pv'][i] > 0.01: e['letztes_pv'] = i
+    for d, e in z.items():
+        if e['letztes_pv'] is not None: e['platz_ohne_pv'] = round(max(0.0, out['decke'] - R['puffer'][e['letztes_pv']]), 1)
+        e['pv_ohne_platz'] = round(e['pv_ohne_platz'], 1); e.pop('letztes_pv')
+        if (e['platz_ohne_pv'] or 0) > 2 and e['pv_ohne_platz'] > 2:
+            e['hinweis'] = 'Platz UND Export am selben Tag: eine Regel bremst (Startschranke unten %.0f C / Startrahmen %.0f kWh / Mindestpause)' % (out['schranke'], out['start'])
+    return z
+
+# ---------------- Ausgabe ----------------
+def stunden(out, key):
+    """Viertel -> Stunden (Summe) fuer den Sensor (48 Werte, kleine Attribute)."""
+    R = out['R']; q = out['q']; acc = {}; order = []
+    for i, t in enumerate(q):
+        h = t.replace(minute=0)
+        if h not in acc: acc[h] = 0.0; order.append(h)
+        acc[h] += R[key][i]
+    return [round(acc[h], 3) for h in order], [iso(h) for h in order]
+
+# ---------------- V6 (23.09.2026): Z3 -- die WP-Freigabe aus dem Plan ----------------
+# Betreiber 23.09.: "naja aber wir koennens doch bauen" -- der Verteiler bekommt die START-Seite der WP; die Stopp-Seite bleibt
+# unberuehrt (stop_netz 100 W, stop_soc, stop_hart, blind, stop_ziel, Heartbeat Zweig C, 30 min Mindestlaufzeit, 7 min Entprellung).
+# wp_freigabe: der Plan will die WP im LAUFENDEN Viertel (an/aus). wp_schwelle_w: der PV-Anteil, den der Plan dafuer annimmt,
+# minus die Akku-Bruecke (400 W, nur mit >= 2 kWh ueber dem Floor) -- so startet die WP nur, wenn die Wirklichkeit den Plan
+# traegt: morgens zu optimistische PV (Div. 242) haelt den Start zurueck statt ihn aus dem Akku zu bezahlen. Das Template
+# nimmt das nur, solange der Verteiler frisch ist (<= 30 min, status OK); sonst gilt die alte Regel.
+def z3_felder(E, out):
+    """-> dict der Z3-Attribute. Wirft nicht bei fehlenden Planfeldern -- dann Freigabe aus (fail-safe = alte Regel im Template)."""
+    try:
+        R = out['R']; q = out['q']
+        an = bool(R['wp_an'][0])
+        d = {'wp_freigabe': 'an' if an else 'aus', 'wp_freigabe_grund': str(R['grund_wp'][0]),   # KLARTEXT_VOLL_V1
+             'wp_freigabe_viertel': iso(q[0]), 'wp_freigabe_bis': None, 'wp_schwelle_w': None, 'wp_schwelle_grund': None}
+        if an:
+            ende = next((q[j] for j in range(1, N) if not R['wp_an'][j]), None)
+            d['wp_freigabe_bis'] = iso(ende) if ende else None
+            pv_w = (R['wp_el'][0] - R['wp_akku'][0] - (R.get('wp_netz') or [0.0])[0]) / DT_H * 1000.0   # NETZ_WP_V1: im Pflicht-Viertel nur der PV-Anteil
+            luft = kap_plan(E) * E['soc_pct'] / 100.0 - (max(out['floor_kwh'], (R.get('floor_eff') or [0.0] * N)[0]) if AKKU_VOR_WP else out['floor_kwh'])   # V20; AKKU_VOR_WP_V1: die Bruecke nur ueber dem Bedarf fuer Abend und Nacht
+            br = P['z3_bruecke_w'] if luft >= P['z3_bruecke_min_kwh'] else 0.0
+            d['wp_schwelle_w'] = int(round(max(0.0, pv_w - br)))
+            d['wp_schwelle_grund'] = 'Plan-PV fuer die WP %.0f W - Akku-Br\u00fccke %.0f W (Akku %.1f kWh ueber der Untergrenze)' % (pv_w, br, luft)   # KLARTEXT_VOLL_V1
+        # GRENZ_FREIGABE_V1 (fest seit V101) (09.10.2026, Betreiber: "kann der plan nicht puenktlich zur viertelstunde"): der Plan laeuft
+        # 6 min nach der Grenze; die Freigabe fuer das NAECHSTE Viertel kennt er schon -- die Vorlagen nehmen sie ab ihrem Anfang
+        # (wp_freigabe_naechste_ab), die Steuerung startet dann zur Grenze statt ~13 min spaeter (09.10.: Plan 09:15, Start 09:28).
+        an1 = bool(R['wp_an'][1])
+        d['wp_freigabe_naechste'] = 'an' if an1 else 'aus'; d['wp_freigabe_naechste_ab'] = iso(q[1]); d['wp_schwelle_naechste_w'] = None
+        if an1:
+            pv1 = (R['wp_el'][1] - R['wp_akku'][1] - (R.get('wp_netz') or [0.0, 0.0])[1]) / DT_H * 1000.0   # NETZ_WP_V1
+            s1 = R['soc'][0] if 'soc' in R else kap_plan(E) * E['soc_pct'] / 100.0
+            br1 = P['z3_bruecke_w'] if s1 - (max(out['floor_kwh'], (R.get('floor_eff') or [0.0] * N)[1]) if AKKU_VOR_WP else out['floor_kwh']) >= P['z3_bruecke_min_kwh'] else 0.0   # AKKU_VOR_WP_V1
+            d['wp_schwelle_naechste_w'] = int(round(max(0.0, pv1 - br1)))
+        if NETZ_WP and out.get('wp_netz') is not None:   # NETZ_WP_V1: der zweite Schluessel fuer Start- und Stop-Bedingung ('ja' nur im Pflicht-Viertel mit WP an)
+            pf = set(out.get('pflicht') or ())
+            d['wp_freigabe_netz'] = 'ja' if (0 in pf and an) else 'nein'
+            d['wp_freigabe_netz_naechste'] = 'ja' if (1 in pf and bool(R['wp_an'][1])) else 'nein'
+        if AKKU_VOR_WP:   # AKKU_VOR_WP_V2 (V90, Betreiber 03.11. 11:47 'dann a'): 'ja', wenn der Plan die WP aus hat, weil der Akku zuerst fuer Abend und
+            # Nacht laedt (Schritt 2c nahm die PV, die fuer die WP gereicht haette) -- die Stop-Vorlage in HA stoppt damit auch eine laufende WP
+            # (nach Mindestlaufzeit, nur ohne Einspeisung). Laufendes und naechstes Viertel (GRENZSTOPP-Uhr). Schalter aus: keine Felder = V89.
+            for _k, _n in ((0, 'wp_stopp_akku'), (1, 'wp_stopp_akku_naechste')):
+                d[_n] = 'ja' if (not R['wp_an'][_k] and str(R['grund_wp'][_k]).endswith(AVW_ZUSATZ)) else 'nein'
+        return d
+    except Exception as e:
+        return {'wp_freigabe': 'aus', 'wp_freigabe_grund': ('FEHLER: %s' % e)[:120], 'wp_freigabe_viertel': None,
+                'wp_freigabe_bis': None, 'wp_schwelle_w': None, 'wp_schwelle_grund': None}
+
+
+# ---------------- V7 (23.09.2026): Z4-Schatten -- der Deckel aus dem Plan ----------------
+# Betreiber 23.09.: das Ladeziel springt fast taeglich 70 <-> 80 -- "oder ist jetzt mit unserem verteiler kuenftig iwas besser",
+# "wuerdest du bis dahin z4 bauen?". Der Verteiler rechnet seinen Plan fuer jeden Deckel 70/80/90/100 und waehlt den KLEINSTEN,
+# bei dem ein hoeherer weniger als Z4_NETZ_KWH Netz spart (dieselbe 0,2-kWh-Grenze wie deckel_politik 'netz > 0,2 -> 100').
+# PV vorsichtig (x Z4_PV_FAKTOR = pv_guete_p25 wie zeitreihe VIERTEL_V2): der Deckel schuetzt gegen zu WENIG PV.
+# Anders als deckel_politik kennt der Plan die WP (Tier 2 aus dem Akku). SCHATTEN: stellt nichts; jeder Lauf mit --apply
+# schreibt Wunsch und Ist nach z4_deckel.csv -- der Zeuge fuer das Scharfschalten (zwei Tage, Abweichungen begruendet).
+# Wirft nie (z4_status). Gesetzt, nicht gemessen: 0,2 kWh und 0,83 -- Rueckweg je eine Zeile.
+Z4_STUFEN = (70, 80, 90, 100)
+Z4_NETZ_KWH = 0.2
+Z4_PV_FAKTOR = 0.83
+Z4_KOPF = ['ts', 'ist', 'wunsch', 'netz_70', 'netz_80', 'netz_90', 'netz_100']
+# V35 MORGEN_LEER_V1 (Betreiber 01.10.: "so rechnen dass der akku ... am naechsten frueh nur noch 5% also leer ist haben koennte"):
+# Unter 100 zu bleiben lohnt nur, wenn der Folgetag den Akku ohnehin wieder fuellt. Faellt die Probe "aus der harten Grenze
+# mit PV x Z4_PV_FAKTOR bis Ende Folgetag wieder voll?" durch, ist das Ladeziel 100 -- dann deckt der volle Akku auch, was
+# unangemeldet entnommen wird. Gefuellt wird mit dem Plan bei Ladeziel 100 (PV - Haushalt - WP - Auto je Viertel, Laden x eta,
+# hoechstens die Ladeleistung). Zurueck unter 100 erst mit Z4_MORGEN_LUFT_KWH Ueberlauf (kein Flattern). Rueckweg eine Zeile.
+Z4_MORGEN_LUFT_KWH = 2.0
+# V56 Z4_HOLZ_V1 (Betreiber 12.10.: "ob mit bedacht und mit berechnet wird ... dass die wp laengere laufzeit bekaeme ... den soc genau
+# dafuer hoeher zu ziehen - aber halt nur dann wenns iwie fuer den naechsten tag sinn macht"; Ziel im Winter: Gaenge in den
+# Heizraum sparen, eigene PV im Haus statt Export, Akku fuer Abend und Morgen zuerst). Die Kennlinie zaehlte nur Netz; der Plan
+# je Ladeziel kennt aber auch das Holz (Tier 2 aus dem Akku, wenn der Puffer vor dem naechsten Tier-1-Fenster sonst unter die
+# Holz-Grenze faellt). Jetzt: das kleinste Ladeziel, bei dem ein hoeheres weder > Z4_NETZ_KWH Netz noch > Z4_HOLZ_KWH Holz in
+# 48 h spart. Holz nur, wo der Akku die WP traegt -- der Haushalt behaelt seinen Vorrang im Plan (Untergrenze). Gesetzt, nicht
+# gemessen: 5 kWh Holz (~2 kWh Akku ueber die WP). Rueckweg sed -i 's/^Z4_HOLZ = True/Z4_HOLZ = False/' ~/verteiler.py
+Z4_HOLZ_KWH = 5.0
+# Z4_VERSICHERUNG_V1 (15.10.2026, Betreiber 17:15 "ja B finde ich gut"): die Kennlinie fragt nur den vorsichtigen Tag (PV x Band p25). Eine hoehere
+# Stufe ist eine Versicherung gegen den schlechten Tag: sie kostet sicher (die zusaetzlich gespeicherte Menge verdraengt meist spaetere PV,
+# die dann eingespeist wird: Verlust x Einspeisung + Verschleiss je kWh) und spart Netz, wenn die PV nur das p10 bringt. Gewaehlt wird die
+# Stufe ab dem bisherigen Wunsch mit dem kleinsten Erwartungswert: Z4_P10_GEWICHT x Netz-EUR(p10) + Kosten der Mehrladung. Die Tage von
+# morgen an rechnen roh x Z4_P10_FAKTOR, der Rest von heute roh x Band (der gemessene Tag steckt seit PV_HEUTE_V1 schon in roh).
+# Gesetzt: p10 0,66 = PROG_UNRUHE_V1 (Ist/Prognose 06:00, 71 Tage bis 01.10.); Gewicht 0,15 = die Tage unter p25 (25 %) mit der
+# p10-Tiefe gerechnet, abgeschlagen, weil p10 ihre Mitte nicht trifft. Widerlegt, wenn das Ladeziel im Winter an Tagen ohne Netz im Plan
+# regelmaessig ueber dem Ist-Bedarf liegt (Nachtbilanz: Akku morgens > 30 % bei Ladeziel 100) -- dann Gewicht kleiner.
+# Rueckweg sed -i 's/^Z4_VERSICHERUNG = True/Z4_VERSICHERUNG = False/' ~/verteiler.py
+Z4_P10_FAKTOR = 0.66
+Z4_P10_GEWICHT = 0.15
+# Z4_WAERME_V1 (21.10.2026, Betreiber 17:11 "ob es so effizient ist statt lieber zusaetzlich in den akku fuer die wp den ueberschuss in ohmpilot
+# zu stecken?", 17:12 "nicht den cut nach oben bei 70 ... sondern auf 80 ... das noch intelligenter effizienter machen?", 18:06 "dann darfst du
+# gerne bauen"): Netz, Holz und der schlechte Tag sahen nicht, dass eine hoehere Stufe der WP am Abend Waerme aus dem Akku gibt, die sonst der
+# Heizstab (1 kWh Waerme je kWh) oder die Einspeisung bekommt (21.10. 15:20-17:10: Ladeziel 70, 2,5 kWh in den Heizstab, die WP ab 17:00 aus
+# dem Akku). Je Stufe ueber dem Wunsch auf denselben vorsichtigen Plaenen der Unterschied im Wert, gerechnet wie bewerte(): Netz-EUR,
+# Einspeisung, Verschleiss je kWh aus dem Akku, Startkosten, Holz und Defizit mit dem Waermewert, der Gang je Ladung, der Heizstab mit dem
+# Waermewert (Warmwasser, das sonst der Puffer heizt) und der Puffer am Horizontende mit waerme_ende_eur (Weitsicht, nie unter 0,08: des Betreibers
+# Winterziel 'eigene PV im Haus statt Export'); der Akku-Endstand zaehlt nicht (REGELN_BAU 11.124). Zweitpruefung 21.10.: auf den Plaenen
+# 21.10. nachts landet die Mehrwaerme ganz im Puffer am Horizontende (die Ladung kommt ohnehin) -- der Gewinn ist dann dieser Endwert (100 gegen
+# 70 um 02:36: +0,36 EUR bei 0,08 statt +1,40 EUR mit dem vollen Waermewert; Kippunkt ~0,056). Gewaehlt die kleinste Stufe, die bis auf
+# Z4_WAERME_TOL_EUR so viel bringt wie die beste, wenn die beste mindestens Z4_WAERME_MIN_EUR bringt. Eine feste Reserve am Morgen gibt es
+# nicht (Rueckblick 30.09.-20.10.: die Nacht nach einer Stufe 70/80 brauchte 0,0 kWh Netz bei leerem Akku).
+# Gesetzt: 0,10 / 0,05 EUR. Widerlegt: der Akku steht morgens nach einer Stufe aus Z4_WAERME ueber ~20 %, weil die WP den Mehrinhalt nicht nahm
+# (Nachtbilanz, ~/werkzeug/akku_blick.py) -> Z4_WAERME_MIN_EUR hoeher bzw. Schalter aus.
+# Rueckweg sed -i 's/^Z4_WAERME = True/Z4_WAERME = False/' ~/verteiler_teile/v138/vt_03_ausgabe_z3_z4_z5.py
+Z4_WAERME = True
+Z4_WAERME_MIN_EUR = 0.10
+Z4_WAERME_TOL_EUR = 0.05
+
+
+def z4_stufe_werte(E, o):
+    """Z4_WAERME_V1 -> die Posten einer Stufe im vorsichtigen Plan wie bewerte(): Netz-EUR, Einspeisung, aus dem Akku, Starts, Holz, Ladungen,
+    Defizit, Puffer am Horizontende, Heizstab; dazu die WP-Waerme (nur fuer die Anzeige). Rein, wirft bei fehlender Reihe."""
+    R = o['R']; pr = o['preis']; n = len(R['netz'])
+    lief = bool(E.get('sg4') and E.get('verdichter'))
+    st = sum(1 for i in range(n) if R['wp_an'][i] and not (R['wp_an'][i - 1] if i else lief))
+    return {'netz_eur': sum(R['netz'][i] * pr[i] / 100.0 for i in range(n)), 'exp': sum(R['export']), 'aus': sum(R['akku_aus']), 'starts': st,
+            'holz': sum(R['holz']), 'lad': len((o.get('holz_ladung') or {}).get('ladungen') or ()), 'defi': sum(R.get('defizit') or ()),
+            'pend': R['puffer'][-1], 'ohm': sum(R['ohm']), 'wth': sum(R['wp_th'])}
+
+
+def z4_waerme(E, wunsch, sw):
+    """Z4_WAERME_V1 -> (stufe, info). sw = {stufe: z4_stufe_werte}. info = {'stufe', 'eur': {s: Wert gegen den Wunsch}, 'kwh': WP-Waerme mehr,
+    'ende_kwh': davon am Horizontende noch im Puffer, 'ende_eur': waerme_ende_eur}. Wirft nicht, Fehler -> (wunsch, {'fehler'})."""
+    try:
+        b = sw[wunsch]
+        ww = float(P['waerme_wert_eur_kwh']); we = float(E.get('waerme_ende_eur', P['opt_waerme_eur_kwh']))
+        ex = float(P['einspeisung_eur']); zy = float(P['opt_zyklus_eur_kwh']); se = float(stell(E, 'wp_start_eur'))
+        ga = float(P['holz_gang_eur']) if PREIS_GETRENNT else 0.0
+        wd = ww
+
+        def wert(x):
+            return (-x['netz_eur'] + ex * x['exp'] - zy * x['aus'] - se * x['starts'] - ww * x['holz'] - ga * x['lad'] - wd * x['defi']
+                    + we * x['pend'] + ww * x['ohm'])
+        v0 = wert(b); eur, kwh = {}, {}
+        for s_ in Z4_STUFEN:
+            if s_ <= wunsch:
+                continue
+            x = sw[s_]
+            eur[s_] = round(wert(x) - v0, 3)
+            kwh[s_] = (round(x['wth'] - b['wth'], 1), round(x['pend'] - b['pend'], 1))
+        st = wunsch
+        if eur and max(eur.values()) >= Z4_WAERME_MIN_EUR:
+            best = max(eur.values())
+            st = min(s_ for s_ in eur if eur[s_] >= best - Z4_WAERME_TOL_EUR)
+        k_ = kwh.get(st, (0.0, 0.0))
+        return st, {'stufe': st, 'eur': {str(k2): v for k2, v in eur.items()}, 'kwh': k_[0], 'ende_kwh': k_[1], 'ende_eur': round(we, 3)}
+    except Exception as e_:
+        return wunsch, {'fehler': ('FEHLER: %s' % e_)[:100]}
+
+def z4_versicherung(E, jetzt, wunsch, ein, fz, planer=None):
+    """Z4_VERSICHERUNG_V1 -> (stufe, info). ein = {stufe: Summe akku_ein im vorsichtigen Plan}. Rechnet je Stufe einen Plan mit PV p10 ab
+    morgen (heute roh x fz). info = {'eur10': {stufe: EUR}, 'kosten': {stufe: EUR}, 'stufe': s}. Wirft nicht, Fehler -> (wunsch, {'fehler'})"""
+    try:
+        plane_ = planer or plane
+        tag = jetzt.astimezone(TZ).date()
+        roh = E.get('plan_pv_w_roh') or E['plan_pv_w']
+        pv = [w * (fz if z.astimezone(TZ).date() == tag else Z4_P10_FAKTOR) for w, z in zip(roh, E['plan_zeiten'])]
+        ez = {'plan_pv_w': pv, 'plan_pv_w_roh': pv}
+        je_kwh = float(P['einspeisung_eur']) * (1.0 - float(E['eta'])) + float(P['opt_zyklus_eur_kwh'])
+        eur10, kosten = {}, {}
+        for s_ in Z4_STUFEN:
+            if s_ < wunsch:
+                continue
+            o = plane_(dict(E, deckel_pct=float(s_), **ez), jetzt)
+            eur10[s_] = round(sum(o['R']['netz'][i] * o['preis'][i] / 100.0 for i in range(len(o['R']['netz']))), 3)
+            kosten[s_] = round(max(0.0, ein[s_] - ein[wunsch]) * je_kwh, 3)
+        best = min(eur10, key=lambda s_: (round(Z4_P10_GEWICHT * eur10[s_] + kosten[s_], 4), s_))
+        return best, {'stufe': best, 'eur10': {str(k_): v for k_, v in eur10.items()}, 'kosten': {str(k_): v for k_, v in kosten.items()}}
+    except Exception as e_:
+        return wunsch, {'fehler': ('FEHLER: %s' % e_)[:100]}
+
+
+def z4_morgen(o, E, ist, jetzt):
+    """-> dict voll/max_kwh/ziel_kwh/ueber_kwh/hart_pct/n. Wirft bei unvollstaendigem Folgetag."""
+    R = o['R']; q = o['q']; kap = kap_plan(E); eta = E['eta']
+    hart = E.get('haus_floor_pct') or P['haus_floor_hw_pct']
+    ziel = kap * (100.0 - hart) / 100.0
+    p_ = P['akku_p_max_kw'] * DT_H; e_ = P['akku_entlade_max_kw'] * DT_H
+    morgen = (jetzt.astimezone(TZ) + dt.timedelta(days=1)).date()
+    x = 0.0; mx = 0.0; ueber = 0.0; n = 0
+    for j in range(len(q)):
+        if q[j].astimezone(TZ).date() != morgen:
+            continue
+        n += 1
+        d = R['pv'][j] - R['haushalt'][j] - R['wp_el'][j] - R['auto'][j]
+        if d < 0:
+            x = max(0.0, x + max(d, -e_))
+        else:
+            x += min(d, p_) * eta
+            if x > ziel:
+                ueber += x - ziel; x = ziel
+        mx = max(mx, x)
+    if n < 90:
+        raise ValueError('Folgetag nur %d Viertel im Plan' % n)
+    luft = Z4_MORGEN_LUFT_KWH if ist >= 100 else 0.0
+    return {'voll': bool(mx >= ziel - 1e-6 and ueber >= luft), 'max_kwh': round(mx, 1), 'ziel_kwh': round(ziel, 1),
+            'ueber_kwh': round(ueber, 1), 'hart_pct': hart, 'n': n}
+
+
+def z4_pv_faktor(E):
+    """PV_FAKTOR_V1: -> (faktor, text) fuer das Ladeziel: roh x Band p25 (input_number.pv_guete_p25, gelesen in lese_z4b; gueltig 0,5..1,2
+    wie Marge und Reserve), hoechstens 1,0 und nie ueber dem 7-Tage-Faktor (die pessimistische PV liegt nie ueber der Plan-PV).
+    Band unlesbar -> 0,83 wie bis V38. Wirft nie."""
+    b = (E.get('z4b_in') or {}).get('band')
+    try:
+        fp = float((E.get('pv_faktor') or {}).get('wert', 1.0))
+    except (TypeError, ValueError):
+        fp = 1.0
+    try:
+        bf = float(b)
+        if not 0.5 <= bf <= 1.2:
+            raise ValueError
+        fz, t = min(1.0, bf), 'Band p25 %.2f' % bf
+    except (TypeError, ValueError):
+        fz, t = Z4_PV_FAKTOR, 'Band unlesbar: %s' % b
+    if fp < fz:
+        fz, t = fp, t + ', 7-Tage-Faktor %.2f kleiner' % fp
+    return fz, t[:60]
+
+
+def z4_deckel(E, jetzt, outdir, schreiben):
+    """-> (Attribute, Kurztext). Rechnet auf Kopien von E; E bleibt unveraendert."""
+    a = {'z4_status': 'OK', 'deckel_wunsch': None, 'deckel_ist': None, 'deckel_kennlinie': None, 'deckel_grund': None}
+    try:
+        ist = int(round(E['deckel_pct']))
+        fz, fz_t = z4_pv_faktor(E)   # PV_FAKTOR_V1: die pessimistische PV = ROH x Band p25 (nicht Plan-PV x Band); Tier 2 rechnet darin wie bisher
+        pv = [w * fz for w in (E.get('plan_pv_w_roh') or E['plan_pv_w'])]
+        ez = {'plan_pv_w': pv, 'plan_pv_w_roh': pv}
+        k = {}; hz = {}; o100 = None; ein = {}; sw = {}
+        for s in Z4_STUFEN:
+            o = plane(dict(E, deckel_pct=float(s), **ez), jetzt)
+            k[s] = round(sum(o['R']['netz']), 2)
+            hz[s] = round(sum(o['R']['holz']), 2)   # V56 Z4_HOLZ_V1
+            ein[s] = sum(o['R']['akku_ein'])   # Z4_VERSICHERUNG_V1: was die Stufe im vorsichtigen Plan mehr laedt
+            if Z4_WAERME:   # Z4_WAERME_V1: ein Fehler hier laesst Kennlinie, Holz und Versicherung stehen (z4_waerme meldet ihn)
+                try:
+                    sw[s] = z4_stufe_werte(E, o)
+                except Exception:
+                    pass
+            if s == 100:
+                o100 = o
+        stufe_k = next(s for s in Z4_STUFEN if k[s] <= k[100] + Z4_NETZ_KWH)
+        grund = 'Netz 48 h bei PV x %.2f: %s -> %d (hoeher spart < %.1f kWh)' % (   # Form bleibt (klartext.schoen liest sie)
+            fz, ' . '.join('%d: %.1f' % (s, k[s]) for s in Z4_STUFEN), stufe_k, Z4_NETZ_KWH)
+        try:   # V35 MORGEN_LEER_V1: ein Fehler hier laesst die Kennlinie gelten (wie V34), sichtbar in deckel_morgen
+            mg = z4_morgen(o100, E, ist, jetzt)
+        except Exception as e_:
+            mg = {'fehler': ('FEHLER: %s' % e_)[:120]}
+        mg['stufe_kennlinie'] = stufe_k
+        wunsch = stufe_k
+        stufe_h = next(s for s in Z4_STUFEN if hz[s] <= hz[100] + Z4_HOLZ_KWH) if Z4_HOLZ else Z4_STUFEN[0]   # V56 Z4_HOLZ_V1
+        mg['stufe_holz'] = stufe_h
+        if stufe_h > wunsch:
+            wunsch = stufe_h
+            grund = ('Ladeziel %d %%: spart %.0f kWh Holz in 48 h -- der Akku traegt die WP am Abend '
+                     '-- nach Netzbezug allein waeren %d %% genug' % (stufe_h, hz[stufe_k] - hz[stufe_h], stufe_k))
+        if Z4_VERSICHERUNG and wunsch < 100:   # Z4_VERSICHERUNG_V1: der schlechte Tag (PV p10) als Erwartungswert
+            _sv, _vi = z4_versicherung(E, jetzt, wunsch, ein, fz)
+            mg['versicherung'] = _vi
+            if _sv > wunsch:
+                grund = ('Ladeziel %d %%: Absicherung gegen einen schwachen Sonnentag (Netz dann %.2f statt %.2f EUR, kostet sonst %.2f EUR) '
+                         '-- nach Netzbezug allein waeren %d %% genug' % (_sv, _vi['eur10'][str(_sv)], _vi['eur10'][str(wunsch)],
+                                                                         _vi['kosten'][str(_sv)], stufe_k))
+                wunsch = _sv
+        if Z4_WAERME and wunsch < 100:   # Z4_WAERME_V1: Waerme am Abend aus dem Akku statt Heizstab und Einspeisung
+            _sw, _wi = z4_waerme(E, wunsch, sw)
+            mg['waerme'] = _wi
+            if _sw > wunsch:
+                grund = ('Ladeziel %d %%: die WP bekommt am Abend Waerme aus dem Akku statt Heizstab und Einspeisung (%.1f kWh mehr WP-Waerme in 48 h, '
+                         'davon %.1f noch im Puffer, %.2f EUR) -- nach Netzbezug allein waeren %d %% genug' % (
+                             _sw, _wi['kwh'], _wi['ende_kwh'], _wi['eur'][str(_sw)], stufe_k))
+                wunsch = _sw
+        if Z4_MORGEN_LEER and mg.get('voll') is False:
+            wunsch = 100
+            if stufe_k < 100:
+                grund = ('Ladeziel 100 %%: der Akku wird morgen aus %.0f %% nicht wieder voll (PV x %.2f fuellt %.1f von %.1f kWh) '
+                         '-- nach Netzbezug allein waeren %d %% genug' % (mg['hart_pct'], fz, mg['max_kwh'], mg['ziel_kwh'], stufe_k))
+        a.update({'deckel_wunsch': wunsch, 'deckel_ist': ist, 'deckel_kennlinie': {str(s): k[s] for s in Z4_STUFEN},
+                  'deckel_holz': {str(s): hz[s] for s in Z4_STUFEN},   # V56 Z4_HOLZ_V1
+                  'deckel_grund': grund, 'deckel_morgen': mg})
+        a['deckel_pv'] = {'faktor': round(fz, 3), 'quelle': fz_t}   # PV_FAKTOR_V1: woher der Faktor der vorsichtigen PV kommt
+        if schreiben:
+            pf = os.path.join(outdir, 'z4_deckel.csv')
+            neu = not os.path.exists(pf)
+            with open(pf, 'a', newline='') as fh:
+                w = csv.writer(fh)
+                if neu: w.writerow(Z4_KOPF)
+                w.writerow([iso(jetzt), ist, wunsch] + [k[s] for s in Z4_STUFEN])
+        return a, 'Deckel Wunsch %d / ist %d%s' % (wunsch, ist, '' if wunsch == ist else ' -- ABWEICHUNG')
+    except Exception as e:
+        a['z4_status'] = ('FEHLER: %s' % e)[:200]
+        return a, a['z4_status']
+
+
+
+# ---------------- V15 (25.09.2026): Z5 -- Auto und Delta 2 im Plan ----------------
+# Spezifikation Par. 7 Z5: das Auto bleibt des Betreibers Modus in evcc; der Verteiler sieht es, rechnet den Akku-Anteil (die Grenze
+# kommt aus AUTO_FREI_V1, eine Wahrheit) und nennt die guenstigen Ladefenster. Die Delta 2 bekommt einen Auftrag aus dem Plan --
+# im SCHATTEN gegen den Stand am Geraet (drei Tage, dann des Betreibers Freigabe). Gemessen 25.09. (Sammelrunde z5_0925): in 15 Tagen
+# EINE Ladung zu Hause (20.09., 7,9 kWh, Modus now); die Delta 2 hat in 4 Tagen nie geliefert (BYD deckte). Beides wirft nie.
+Z5_D2_KAP_KWH = 1.024     # Delta 2 Nennkapazitaet 1024 Wh (Datenblatt; STAND 1.1 "~1 kWh"), gesetzt, nicht gemessen
+Z5_PV_MIN_KWH = 0.25      # ein PV-Fenster fuers Auto: mindestens 1 kW Export je Viertel
+# V59 D2_DAEMPF_V1 + D2_SPITZE_V1 (Betreiber 12.10. abends: "er kann nur 600 W ... waere es klug, dass er dann schon vorher gedaempft, also
+# geringer als der aktuelle Hausverbrauch mitschiebt, damit der BYD trotzdem noch fuer kleine Peaklasten wie Pumpe oder Toaster zur
+# Verfuegung steht ... dass er das voraussichtlich nicht mit 600 W tun muesste, weil die Grundlast selten so hoch ist, sonst schieben
+# wirs bloss wieder anteilig in den BYD"). Der PowerStream Ost speist im Liefer-Modus genau die Liefer-Leistung (Rolle d2.last_w)
+# (0..800 W, Stufe 100; gemessen 12.10. 21:40: 800 W, rated 800). DAEMPF: je Viertel die Leistung, die das Haus braucht -- im Netz-Viertel
+# min(Netz, Haushalt), sonst Z5_D2_DAEMPF x Haushalt --, abgerundet auf 100 W: sie speist nie mehr als die Last, nichts laeuft ueber den
+# BYD im Kreis. SPITZE: faellt der Hausakku vor der Sonne naeher als Z5_D2_SPITZE_KWH an seine harte Grenze, liefert die Delta 2 die
+# fehlende Menge gedaempft in den Vierteln direkt davor (so spaet wie moeglich: ein neuer Plan kann es noch zuruecknehmen). Gesetzt,
+# nicht gemessen: 1 kWh (Spitzen + Planfehler der Nacht, F3 gemessen bis 0,86 kWh), Daempfung 0,8.
+# Rueckwege: sed -i 's/^D2_SPITZE = True/D2_SPITZE = False/' ~/verteiler.py (nur Netz-Viertel) . sed -i 's/^D2_DAEMPF = True/D2_DAEMPF = False/' ~/verteiler.py (Viertel x volle Leistung wie V58)
+Z5_D2_STUFE_W = 100.0          # Stufe der Liefer-Leistung (Rolle d2.last_w, gemessen 12.10.)
+Z5_D2_MAX_W = 800.0            # max des number (gemessen 12.10.; Nennleistung des PowerStream 800)
+Z5_D2_DAEMPF = 0.8             # Anteil am geplanten Haushalt im Reserve-Viertel (gesetzt)
+Z5_D2_SPITZE_KWH = 1.0         # so viel soll der Hausakku vor der Sonne ueber der harten Grenze behalten (gesetzt)
+Z5_D2_LEISTUNG_OK = os.path.join(HOME, 'ecoflow_ost_manager', 'LEISTUNG_OK')   # DIE Marke: stellt der Manager die Leistung nicht, plant der
+# Verteiler wie V58 (sonst liefen die Reserve-Viertel mit den alten 800 W und schoeben ueber den BYD im Kreis)
+Z5_D2_BALKON_E = ('d2.pv_rest_kwh', 'd2.pv_morgen_kwh')   # Open-Meteo Ost (gemessen 11.10. 21:41: 0,0 / 2,81 kWh); V106: Rollen, aufgeloest erst beim Lesen (ohne Delta 2 nie)
+Z5_D2_BALKON_FAKTOR = 0.5     # D2_BALKON_V1: die Ost-Prognose zaehlt halb (gesetzt, vorsichtig; die Delta 2 lud 10.10. 0,95 kWh aus dem Balkon)
+Z5_D2_MIN_OHNE_SONNE = 30.0   # V19 D2_REGISTER_V1: ohne Sonne danach haelt die Delta 2 so viel (der Sommerwert bis 25.09.; Betreiber: "sonst siehts anders aus")
+Z5_D2_RUHE_PCT = 70.0         # V21 D2_LADEGRENZE_V1: Ladegrenze ohne Bedarf (Betreiber 26.09.: "70 %")
+Z5_D2_VOLL_PCT = 100.0        # V21: bei Bedarf voll
+Z5_D2_BEDARF_KWH = 0.2        # V21: Netz im Plan ab dem die Delta 2 hilft -- dieselbe Schwelle wie Z4 (Z4_NETZ_KWH)
+# V67 D2_STANDBY_V1 (17.10.2026, Betreiber 16.10.: "... weil sie im standby ja sowieso recht viel bis morgen verliert"): der Vorrat der
+# Delta 2 sinkt beim Warten um eine feste Leistung (PowerStream-Eigenverbrauch, 04.10. gemessen 7 W), nicht um einen Anteil.
+# Messstelle: ~/ecoflow_ost_manager/log.csv 25.09.-16.10., Ladestand 20:00-07:00 ohne Lieferung, 18 Naechte: 50-80 % Median 7,4 W
+# (n 15, 6,5-11,2), ueber 80 % 12,6 W (n 3, 31 Stufen; ob die Anzeige oben schneller faellt, ist offen); leer verliert sie nichts.
+# Wer wartet, liefert im Viertel H nur noch frei - Ruheverlust(jetzt -> H): die Delta 2 waehlt das letzte Liefer-Viertel H so, dass
+# die Netz-Viertel bis H nach dem Verlust den groessten Wert (Preis x kWh) bekommen, bei Gleichstand das fruehere. Widerlegt, wenn
+# die Nacht-Abfaelle im Winter deutlich ueber 0,1 kWh liegen (dann die Konstanten nachfuehren) oder die Delta 2 vor einem teureren
+# Netz-Viertel leer ist, das der Plan mit V66 bedient haette und das den Verlust aufgewogen haette.
+Z5_D2_STANDBY_W = 7.4         # W bei Ladestand bis 80 %
+Z5_D2_STANDBY_HOCH_W = 12.6   # W darueber
+Z5_D2_STANDBY_HOCH_PCT = 80.0
+Z5_D2_VORSCHAU_H = 36.0       # V21: so weit schaut die Ladegrenze voraus (der naechste Abend nach dem naechsten PV-Fenster)
+Z5_D2_PV_MIN_KWH = 0.1        # V21: ein Viertel mit PV >= 0,4 kW zaehlt als PV-Fenster (dann laedt auch der Balkon)
+# D2_PERSPEKTIVE_V1 (20.11.2026, V132, Buendel e0712d; Div. 352, Entscheidung 4 der Chronik EW7; Betreiber 19.11.: "darf leer gefahren werden, aber mit
+# Perspektive, dass sie nicht dauerhaft leer steht"): unter der Reserve R (Regler regler.d2_reserve_pct, % der Anzeige, 10..60, Vorgabe 30 =
+# Z5_D2_MIN_OHNE_SONNE) liefert das Ding am Platz zusatzakku nur, wenn ein Viertel (Z5_D2_PERSPEKTIVE_FAKTOR) der Prognose SEINER PV im Fenster bis zum
+# naechsten Abend (Z5_D2_ABEND_H Uhr) es wieder ueber R bringt: Bedarf = (R - Geraete-Untergrenze) x Kapazitaet + Ruheverlust bei R bis zu diesem Abend
+# (d2_standby_kwh). Fenster: ab Z5_D2_FENSTER_H Uhr heute Rest + morgen (der naechste Abend ist morgen), davor nur heute Rest (der Abend ist heute).
+# Gemessen: nach 0 Uhr zaehlte 'heute Rest + morgen' schon den uebernaechsten Tag -- 16.11. 23:51 -> 00:06 0,35 -> 0,58 kWh, 19.11. 0,41 -> 0,70 kWh --
+# und gab beide Male (01:06 bzw. 00:06/00:51) die Lieferung bis leer frei (D2_BALKON_V1, halbe Prognose >= 0,307 kWh). Die Hauseinspeisung zaehlt nicht
+# mehr (die Delta 2 laedt nur aus ihrer PV, nie aus dem Haus). Faktor 0,25: Ertrag / Prognose (Vortag 20 Uhr) ueber 25 Tage, unteres Viertel ~0,25.
+# Regler unlesbar, nicht im Katalog oder ausserhalb 10..60 -> 30, der Grund in delta2_status ('OK . Reserve 30 % (Vorgabe: ...)'); Prognose unlesbar
+# -> keine Perspektive (sie haelt R). Ein Speicher ohne Platz rechnet wie V131. Nach HA geht delta2.perspektive {reserve_pct, reserve_quelle, balkon_kwh,
+# fenster, bis, bedarf_kwh, faktor, ok[, grund]}. Rueckrechnung 10.-20.11. (1001 Mitschnitte, Prototyp): gesperrt 15./16. und 18./19.11. (3 Liefer-Laeufe,
+# ~0,2 kWh, ~0,08 EUR), zu Unrecht 0 (Folgetage max 2 %). Widerlegt, wenn sie an Folgetagen mit Ertrag >= Bedarf oefter gehalten wurde, weil 0,25 x
+# Prognose darunter lag. Rueckweg: sed -i 's/^D2_PERSPEKTIVE = True/D2_PERSPEKTIVE = False/' ~/verteiler_teile/v138/vt_03_ausgabe_z3_z4_z5.py
+D2_PERSPEKTIVE = True
+Z5_D2_PERSPEKTIVE_FAKTOR = 0.25   # D2_PERSPEKTIVE_V1 (Entscheidung 4)
+Z5_D2_RESERVE_MIN, Z5_D2_RESERVE_MAX = 10.0, 60.0   # D2_PERSPEKTIVE_V1: der Bereich des Reglers (HAOS ecoflow_ost.yaml)
+Z5_D2_ABEND_H = 18                # D2_PERSPEKTIVE_V1: 'der naechste Abend' (auch das Ende des Ruheverlusts)
+Z5_D2_FENSTER_H = 12              # D2_PERSPEKTIVE_V1: ab dieser Stunde ist der naechste Abend morgen
+Z5_D2_RESERVE_E = 'regler.d2_reserve_pct'   # D2_PERSPEKTIVE_V1: Rolle, aufgeloest erst beim Lesen (Katalog V28)
+LIEFERPLAN_FELDER_PERSP = ('balkon_teile', 'reserve_pct', 'reserve_quelle')   # D2_PERSPEKTIVE_V1: dazu im Eintrag des Platz-Dings (nur mit Schalter)
+# D2_GRUND_STATUS_V1 (21.11.2026, V133, Buendel e0812a; Fund des Zweitpruefers e0712d): liefert die Prognose der eigenen PV keine Perspektive, weil sie
+# tot, unlesbar oder ohne Teile ist (d2_perspektive: 'grund'), haelt die Delta 2 die Reserve R -- der Grund stand nur in delta2.perspektive.grund,
+# delta2_status blieb 'OK'. Jetzt nennt delta2_status denselben Grund in der EINEN Form der Regler-Vorgabe (d2_status_text):
+#   'OK \u00b7 Reserve <R> % (Vorgabe: <Grund Regler>)' | '... (Perspektive: <Grund Prognose>)' | '... (Vorgabe: <...>; Perspektive: <...>)'
+# Der Status BEGINNT WEITER MIT 'OK': der EcoFlow-Manager (basis.plan.status_ok: startswith 'OK'), der Treiber (basis.treiber ^OK\b ueber die Absicht,
+# Stellweg d2 status) und die Karte (schema_picture: roter Punkt nur ohne 'OK' am Anfang) nehmen den Plan weiter; der Waechter liest nur 'AUS: kein
+# Zusatzakku'. Hoechstens 200 Zeichen wie jeder Teil-Status, die Klammer bleibt zu (der Grund der Prognose wird gekuerzt, nicht das Ende). Eine
+# lesbare Prognose, die nur zu klein ist (ok False ohne grund), ist Betrieb und steht nicht im Status. Schalter aus: der Status wie V132.
+# Rueckweg: sed -i 's/^D2_GRUND_STATUS = True/D2_GRUND_STATUS = False/' ~/verteiler_teile/v138/vt_03_ausgabe_z3_z4_z5.py
+D2_GRUND_STATUS = True
+# D2_SPITZE_GRUND_V1 (21.11.2026, V133, Buendel e0812a; Fund des unabhaengigen Pruefers an V132): die Reserve R geht vor die Spitzen-Reserve fuer den
+# Hausakku (D2_SPITZE_V1) -- Entscheidung der Hauptsitzung, Div. 352: die Delta 2 soll nicht leer schlafen. V132 liess delta2.spitze.status dabei still
+# auf 'ok' (Replay 1001 Mitschnitte: in 43 Laeufen lieferte sie vorher fuer die Spitze, mit R 0 kWh). Jetzt: ist die Spitze faellig (dem Hausakku fehlt
+# etwas zu Z5_D2_SPITZE_KWH), bleibt nach den Spitzen-Vierteln etwas offen, und haelt R (ohne Perspektive, R ueber der Geraete-Untergrenze) Energie
+# zurueck, dann sagt spitze.status 'gehalten: Reserve R x % (keine Perspektive), Spitze offen y kWh' und spitze.gehalten_kwh nennt, wie viel davon in der
+# Reserve liegt. Gerechnet wird nichts anders. [Widerlegt, wenn der Hausakku in einer echten Nacht an die harte Grenze geht, waehrend die Delta 2 ueber
+# R steht -- dann braucht die Spitze Vorrang vor R.]
+# Rueckweg: sed -i 's/^D2_SPITZE_GRUND = True/D2_SPITZE_GRUND = False/' ~/verteiler_teile/v138/vt_03_ausgabe_z3_z4_z5.py
+D2_SPITZE_GRUND = True
+Z5_MODUS = {'off': 'Aus', 'now': 'Schnell', 'minpv': 'Min+PV', 'pv': 'PV', 'smart': 'Smart'}
+# V29 AUTO_LADUNG_V1 -- die Ladung ueber den Horizont (Rang b: Auto vor WP, Betreiber 29.09.)
+AUTO_EVCC_PORT = 7070         # evcc-Add-on auf dem HA-Host (gemessen 29.09. L1: /api/state ueber den Host aus HASS_URL)
+AUTO_EVCC_TIMEOUT_S = 10
+AUTO_U_V = 230.0              # evcc rechnet die Leistung als Strom x Phasen x 230 V
+AUTO_PLAUS_LO, AUTO_PLAUS_HI = 0.8, 1.25   # Restenergie evcc / ((Ziel - SoC) x Kapazitaet); evcc rechnet ~10 % Ladeverlust ein
+AUTO_MODI_PV = ('smart', 'pv', 'minpv')    # evcc 0.316: 'smart' = frueher 'pv'; 'Immer laden' (alwaysCharge) = frueher 'minpv'
+AUTO_PMAX_KW = 25.0           # Schranke fuer Mindest- und Hoechstleistung (wie die Ladeleistung in lese_z5)
+Z5_KOPF = ['ts', 'ladestand', 'untergrenze', 'frei_kwh', 'auftrag', 'ist', 'empfehlung', 'gleich', 'grund']
+# SPEICHER_FUEHRUNG_V1 (V113, 12.11.2026, Block U4b-1): der Zusatzakku ist ein Eintrag von E['speicher'] mit fuehrung 'lieferplan' (Kopf:
+# vt_01 SPEICHER_SUMME_V1). lese_z5 haengt die Eintraege an, z5_felder rechnet sie ueber lieferplaene() -- E['z5_in'] traegt kein 'd2' mehr.
+#   am Platz zusatzakku  genau EIN Ding, gelesen wie V112 ueber die Rollen des Bausteins d2 (dieselben Fragen, dieselbe Reihenfolge); seine
+#                        Kennwerte sind die Code-Werte Z5_D2_* (Kennwerte am Ding oder ein zweites Ding dort: AUSFALL, nie still)
+#   ohne Platz           Kennwert fuehrung 'lieferplan': Rolle soc + Kennwerte LIEFERPLAN_KENNWERTE (lese_lieferplan_ding). Pflicht sind
+#                        kap_kwh und entlade_kw -- kein Rueckfall auf die Werte des Platz-Dings; Vorgabe (neutral, benannt): entladegrenze_pct 0,
+#                        ruheverlust_w 0, stufe_w 0 (stufenlos). Er haelt nichts ueber seine Entladegrenze hinaus zurueck, hat keine eigene
+#                        PV-Prognose und keinen Stellweg (modus None): gerechnet, nicht gestellt -- der Ausgang kennt nur den Platz (Block U2).
+# Tot ist nicht fehlend: ein Speicher, der da ist und nicht lesbar, bleibt als Eintrag mit 'fehler' in der Liste und bekommt keinen
+# Lieferplan. Der Fehlerkanal des Platz-Dings ist delta2_status wie V112 (AUSFALL; der Plan steht); der eines Speichers ohne Platz ist
+# E['speicher_ausfall'] -> main haengt ihn an den Status. 'AUS: kein Zusatzakku' sagt delta2_status nur ohne den Baustein d2.
+# Ein Rechenfehler im Lieferplan: am Platz FEHLER in delta2_status wie V112, ohne Platz das Attribut lieferplan_fehler (nur dann vorhanden).
+# Die Ladegrenze (70 / 100 %) ist ein Stellweg des Dings am Platz: ein Speicher ohne Stellweg bekommt keine.
+# Die eine Regel ueber die Liste (lieferplaene): in der Reihenfolge der Liste; jeder Speicher rechnet gegen das Netz des Haushalts, das
+# die Speicher vor ihm noch nicht bedienen (belegt); die Spitzen-Reserve fuer den Hausakku (D2_SPITZE) liefert nur einer, und ohne
+# Hausspeicher keiner. Ein Speicher (Referenzstandort) rechnet Zeile fuer Zeile wie V112. Ergebnis je Eintrag: E['lieferplaene'] (nicht nach HA);
+# nach HA geht wie bisher nur delta2 = der Lieferplan des Dings am Platz. Kein Schalter; Rueckweg: ein --zurueck e1211a.
+LIEFERPLAN_KENNWERTE = ('fuehrung', 'kap_kwh', 'entlade_kw', 'entladegrenze_pct', 'ruheverlust_w', 'stufe_w')   # eines Speichers ohne Platz mit Lieferplan
+LIEFERPLAN_FELDER = ('soc', 'min', 'p_w', 'p_max', 'leistung_scharf', 'modus', 'status', 'empfehlung', 'balkon_kwh', 'balkon_status')   # eines Eintrags mit fuehrung lieferplan (neben id, platz, fuehrung; ohne Platz dazu kennwerte)
+LAST_LIVE = ('laedt', 'kw', 'modus', 'angesteckt')   # LAST_V1 (V114): was lese_z5 vom Auto liest = E['z5_in']['auto'] (diese Reihenfolge)
+LAST_FELDER = LAST_LIVE + ('kwh0', 'ladung')   # LAST_V1 (V114): eines Eintrags mit fuehrung last (neben id, platz, fuehrung); ladung = die Antwort von evcc (lese_auto_ladung); tot: nur fehler
+
+
+def lese_balkon(ha, teile=None):
+    """D2_BALKON_V1: Balkon-PV Ost bis morgen Abend (heute Rest + morgen, kWh) -> (kWh oder None, Status). Wirft nie.
+    D2_PERSPEKTIVE_V1: teile = ein Woerterbuch, in das die beiden gelesenen Werte kommen ({rest, morgen}, nur wenn beide gelten)."""
+    try:
+        w = [f(ha.state(ent(r_))['state'], ent(r_).split('.')[-1]) for r_ in Z5_D2_BALKON_E]
+        if not all(0.0 <= x <= 20.0 for x in w):
+            raise RuntimeError('ausserhalb 0..20 kWh: %s' % w)
+        if teile is not None:   # D2_PERSPEKTIVE_V1: dieselben Fragen, die Teile fuer das Fenster bis zum naechsten Abend
+            teile.update(rest=w[0], morgen=w[1])
+        return round(sum(w), 3), 'OK'
+    except Exception as e:
+        return None, ('AUSFALL: %s' % e)[:120]
+
+
+def lese_d2_reserve(ha):
+    """D2_PERSPEKTIVE_V1: der Regler der Reserve -> (Wert, 'HA') oder (None, Grund). Wirft nie; die Vorgabe setzt d2_reserve()."""
+    try:
+        eid = ent(Z5_D2_RESERVE_E)
+    except Exception as e:
+        return None, ('Regler fehlt im Katalog (%s)' % type(e).__name__)[:80]
+    try:
+        v = f(ha.state(eid)['state'], eid.split('.')[-1])
+    except Exception as e:
+        return None, ('Regler unlesbar: %s' % e)[:80]
+    if not (Z5_D2_RESERVE_MIN <= v <= Z5_D2_RESERVE_MAX):
+        return None, 'Regler %g %% ausserhalb %g..%g' % (v, Z5_D2_RESERVE_MIN, Z5_D2_RESERVE_MAX)
+    return v, 'HA'
+
+
+def d2_reserve(d2):
+    """D2_PERSPEKTIVE_V1: -> (R in %, 'HA' oder Grund). Rein. Es gilt nur ein gelesener Wert im Bereich; sonst die Vorgabe Z5_D2_MIN_OHNE_SONNE
+    mit Grund -- nie 0, nie still."""
+    r_, q_ = d2.get('reserve_pct'), d2.get('reserve_quelle')
+    if q_ == 'HA' and isinstance(r_, (int, float)) and not isinstance(r_, bool) and Z5_D2_RESERVE_MIN <= r_ <= Z5_D2_RESERVE_MAX:
+        return float(r_), 'HA'
+    return Z5_D2_MIN_OHNE_SONNE, (str(q_) if q_ and q_ != 'HA' else 'Regler nicht gelesen')[:80]
+
+
+def d2_perspektive(d2, jetzt, K):
+    """D2_PERSPEKTIVE_V1: -> {reserve_pct, reserve_quelle, balkon_kwh, fenster, bis, bedarf_kwh, faktor, ok[, grund]}. Rein; ohne lesbare Teile
+    der Prognose ok False mit Grund (sie haelt R)."""
+    r_, q_ = d2_reserve(d2)
+    morgen_ = jetzt.hour >= Z5_D2_FENSTER_H
+    abend_ = jetzt.replace(hour=Z5_D2_ABEND_H, minute=0, second=0, microsecond=0) + dt.timedelta(days=1 if morgen_ else 0)
+    h_ = max(0.0, (abend_ - jetzt).total_seconds() / 3600.0)
+    bt_ = d2.get('balkon_teile'); kwh_ = None; grund_ = None
+    try:
+        w_ = [bt_['rest'], bt_['morgen']]
+        if not all(isinstance(x_, (int, float)) and not isinstance(x_, bool) and 0.0 <= x_ <= 20.0 for x_ in w_):
+            raise ValueError(w_)
+        kwh_ = w_[0] + (w_[1] if morgen_ else 0.0)
+    except Exception:
+        st_ = str(d2.get('balkon_status') or '')
+        grund_ = ('Prognose der eigenen PV unlesbar: %s' % (st_ if st_ and st_ != 'OK' else 'keine Teile (heute Rest, morgen)'))[:100]
+    bedarf_ = max(0.0, r_ - d2['min']) / 100.0 * K['kap_kwh'] + d2_standby_kwh(r_, h_, K)
+    p_ = {'reserve_pct': r_, 'reserve_quelle': q_, 'balkon_kwh': None if kwh_ is None else round(kwh_, 3), 'fenster': 'heute Rest + morgen' if morgen_ else 'heute Rest',
+          'bis': iso(abend_), 'bedarf_kwh': round(bedarf_, 3), 'faktor': Z5_D2_PERSPEKTIVE_FAKTOR,
+          'ok': kwh_ is not None and kwh_ * Z5_D2_PERSPEKTIVE_FAKTOR >= bedarf_ - 1e-9}
+    if grund_:
+        p_['grund'] = grund_
+    return p_
+
+
+def d2_status_text(pp, status):
+    """D2_GRUND_STATUS_V1 (V133): der Fehlerkanal der Reserve in delta2_status. pp = delta2.perspektive, status = der bisherige Status. Rein, wirft nie.
+    Nur ein Status, der genau 'OK' ist, wird ergaenzt (AUS / AUSFALL / FEHLER bleiben, wie sie sind): Regler nicht aus HA -> 'Vorgabe: <Grund>' (wie
+    V132), Prognose der eigenen PV ohne Perspektive mit Grund -> 'Perspektive: <Grund>' -- eine Form, beginnt mit 'OK', hoechstens 200 Zeichen."""
+    try:
+        if not isinstance(pp, dict) or str(status) != 'OK':
+            return status
+        t_ = []
+        if pp.get('reserve_quelle') != 'HA':
+            t_.append('Vorgabe: %s' % pp.get('reserve_quelle'))
+        kopf_ = 'OK \u00b7 Reserve %g %% (' % pp['reserve_pct']
+        if D2_GRUND_STATUS and pp.get('grund'):   # D2_GRUND_STATUS_V1
+            t_.append('Perspektive: %s' % pp['grund'])
+        if not t_:
+            return status
+        return (kopf_ + '; '.join(t_))[:199] + ')'   # hoechstens 200, die Klammer bleibt zu (gekuerzt wird hinten: der Grund der Prognose)
+    except Exception as e_:   # der Plan steht; der Kanal nennt den eigenen Fehler und beginnt mit OK
+        return ('OK \u00b7 Reserve (Status unlesbar: %s)' % type(e_).__name__)[:200]
+
+
+def lese_z5(ha, E):
+    """V15: Auto (evcc) und Delta 2 lesen -> E['z5_in'], E['auto_kwh0']. Wirft NIE: fehlt etwas, rechnet der Plan ohne Auto
+    (wie V14) und der Grund steht im Status (AUSFALL). V106 ANLAGE_BAUSTEINE_V1: ohne den Baustein auto bzw. d2 wird nichts gelesen,
+    der Status sagt 'AUS: ...' (kein Fehler, das Teil gibt es hier nicht).
+    SPEICHER_FUEHRUNG_V1 (V113): der Zusatzakku wird ein Eintrag von E['speicher'] (fuehrung lieferplan) statt z['d2']; ein toter bleibt
+    als Eintrag mit 'fehler' in der Liste. Danach die Speicher ohne Platz mit Lieferplan (je eine Frage: soc)."""
+    z = {'auto_status': 'OK', 'delta2_status': 'OK', 'auto': None}
+    if not isinstance(E.get('speicher'), list):   # ein Aufruf ohne lese_eingaenge davor (Selbsttest): die Liste beginnt hier
+        E['speicher'] = []
+    _zd = None
+    _ad = None; last_ = []   # LAST_V1 (V114): das Auto als Eintrag der Liste, angehaengt am Ende (grenzen, lieferplan, last)
+    E['auto_kwh0'] = 0.0
+    tot = ('unavailable', 'unknown', 'None', '')
+    try:
+        if not hat('auto'):
+            raise _OhneBaustein('AUS: kein Auto an diesem Standort (Baustein auto)')
+        _ad = last_platz_ding()   # LAST_V1 (V114): am Standort gefragt, keine Frage an HA
+        ch = ha.state(ent('auto.laedt'))['state']
+        kw = ha.state(ent('auto.w'))['state']
+        mo = ha.state(ent('auto.modus'))['state']
+        co = ha.state(ent('auto.verbunden'))['state']
+        if ch in tot or kw in tot:
+            raise RuntimeError('evcc meldet charging=%s, Leistung=%s' % (ch, kw))
+        kw_f = f(kw, 'evcc_hof_charge_power')
+        if not 0.0 <= kw_f <= 25.0:
+            raise RuntimeError('Ladeleistung %s kW ausserhalb 0..25' % kw)
+        laedt = ch == 'on' and kw_f > 0.05
+        last_.append(last_eintrag_platz(_ad, {'laedt': laedt, 'kw': round(kw_f, 2), 'modus': str(mo), 'angesteckt': co == 'on'}, kw_f * DT_H if laedt else 0.0))
+    except _OhneBaustein as e:
+        z['auto_status'] = str(e)
+    except Exception as e:
+        z['auto_status'] = ('AUSFALL: %s -- Plan ohne Auto' % e)[:200]
+        last_.append({'id': (_ad or {}).get('id') or 'auto', 'platz': 'auto', 'fuehrung': 'last', 'fehler': z['auto_status']})   # LAST_V1 (V114): tot ist nicht fehlend
+    try:
+        if not hat('d2'):
+            raise _OhneBaustein('AUS: kein Zusatzakku an diesem Standort (Baustein d2)')
+        _zd = lieferplan_platz_ding()   # SPEICHER_FUEHRUNG_V1 (V113): am Standort gefragt, keine Frage an HA
+        d2 = {'soc': f(ha.state(ent('d2.soc'))['state'], 'meins_main_battery_level'),
+              'min': f(ha.state(ent('d2.min_pct'))['state'], 'ostfassade_min_discharge_level'),
+              'p_w': f(ha.state(ent('d2.last_w'))['state'], 'ostfassade_custom_load_power_settings'),
+              'p_max': lese_d2_pmax(ha),   # V59 D2_DAEMPF_V1: die Grenze, nicht der gerade gestellte Wert
+              'leistung_scharf': os.path.exists(Z5_D2_LEISTUNG_OK),   # V59: erst mit der Marke des Managers
+              'modus': ha.state(ent('d2.modus'))['state'],
+              'status': ha.state(ent('d2.status'))['state'],
+              'empfehlung': ha.state(ent('aus.ecoflow_empfehlung'))['state']}
+        if not (0.0 <= d2['soc'] <= 100.0 and 0.0 <= d2['min'] <= 100.0):
+            raise RuntimeError('Ladestand %s / Untergrenze %s ausserhalb 0..100' % (d2['soc'], d2['min']))
+        _bt = {} if D2_PERSPEKTIVE else None   # D2_PERSPEKTIVE_V1
+        d2['balkon_kwh'], d2['balkon_status'] = lese_balkon(ha, _bt)   # D2_BALKON_V1, wirft nie
+        if D2_PERSPEKTIVE:   # D2_PERSPEKTIVE_V1: die Teile der Prognose und die Reserve (eine Frage mehr, nach den bisherigen; wirft nie)
+            d2['balkon_teile'] = _bt or None
+            d2['reserve_pct'], d2['reserve_quelle'] = lese_d2_reserve(ha)
+        E['speicher'].append(lieferplan_eintrag_platz(_zd, d2))
+    except _OhneBaustein as e:
+        z['delta2_status'] = str(e)
+    except Exception as e:
+        z['delta2_status'] = ('AUSFALL: %s' % e)[:200]
+        E['speicher'].append({'id': (_zd or {}).get('id') or 'zusatzakku', 'platz': 'zusatzakku', 'fuehrung': 'lieferplan', 'fehler': z['delta2_status']})   # tot ist nicht fehlend
+    aus_ = []
+    try:
+        frei_ = lieferplan_dinge_frei()
+    except Exception as e:   # fehlerhafte dinge: lese_eingaenge hat davor schon abgebrochen; hier nur, damit lese_z5 nie wirft
+        frei_ = []; aus_.append(('Zusatzakku ohne Platz AUSFALL: %s' % e)[:120])
+    for d_ in frei_:
+        try:
+            E['speicher'].append(lese_lieferplan_ding(ha, d_))
+        except Exception as e:
+            E['speicher'].append({'id': d_.get('id'), 'platz': None, 'fuehrung': 'lieferplan', 'fehler': ('AUSFALL: %s' % e)[:200]})
+            aus_.append('Zusatzakku %s AUSFALL' % d_.get('id'))
+    try:   # LAST_V1 (V114): ein Auto ohne Platz hat keinen Leser (seine Rollen gehoeren zum Platz auto) -- ein Fehler des Standorts mit seiner id
+        for d_ in last_dinge_frei():
+            last_.append({'id': d_.get('id'), 'platz': None, 'fuehrung': 'last', 'fehler': 'AUSFALL: Auto %s ohne Platz -- ein Auto liest der Verteiler nur am Platz auto' % d_.get('id')})
+    except Exception as e:   # fehlerhafte dinge: lese_eingaenge hat davor schon abgebrochen; hier nur, damit lese_z5 nie wirft
+        aus_.append(('Auto ohne Platz AUSFALL: %s' % e)[:120])
+    E['speicher'].extend(last_)
+    if aus_:
+        E['speicher_ausfall'] = ' . '.join(aus_)[:160]   # der Fehlerkanal der Speicher ohne Platz: main haengt ihn an den Status
+    last_felder(E, z)   # LAST_V1 (V114): die Felder des Kerns aus der Liste
+    E['z5_in'] = z
+    return z
+
+
+def last_eintraege(E):
+    """LAST_V1 (V114): -> die Eintraege von E['speicher'] mit fuehrung last (die Autos), in der Reihenfolge der Liste."""
+    return [e for e in (E.get('speicher') or []) if isinstance(e, dict) and e.get('fuehrung') == 'last']
+
+
+def last_mehr_text(L):
+    """LAST_V1 (V114): der Text fuer ab 2 Autos: Zahl und ids."""
+    return '%d Autos (%s): ein Auto je Standort' % (len(L), ', '.join(str(e.get('id')) for e in L))
+
+
+def last_felder(E, z):
+    """LAST_V1 (V114): die eine Regel ueber die Eintraege mit fuehrung last -> die Felder, mit denen der unveraenderte Kern rechnet:
+    z['auto'] (LAST_LIVE), z['auto_status'] und E['auto_kwh0'] (E['auto_ladung'] setzt lese_auto_ladung nach derselben Regel).
+    0 Autos: kein Auto, der Status bleibt, wie er gelesen wurde (AUS ohne Baustein) . 1 ohne Fehler: seine Felder, unveraendert zugewiesen
+    . 1 mit Fehler (tot): sein Fehler ist der Status, Plan ohne Auto . ab 2: AUSFALL mit den ids, Plan ohne Auto -- eine Summe zweier
+    Ladepunkte kennt der Kern nicht (widerlegt: ein Standort mit zwei Autos an zwei Ladepunkten; dann je Auto ein Profil im Kern). Wirft nie."""
+    L = last_eintraege(E)
+    z['auto'] = None; E['auto_kwh0'] = 0.0
+    if not L:
+        return
+    if len(L) >= 2:
+        z['auto_status'] = ('AUSFALL: %s -- Plan ohne Auto' % last_mehr_text(L))[:200]; return
+    e = L[0]
+    if e.get('fehler'):
+        z['auto_status'] = str(e['fehler'])[:200]; return
+    z['auto_status'] = 'OK'; z['auto'] = {k_: e[k_] for k_ in LAST_LIVE}; E['auto_kwh0'] = e['kwh0']
+
+
+def last_platz_ding():
+    """LAST_V1 (V114): -> das Ding am Platz auto oder None. ValueError bei mehr als einem Ding dort (die Rollen des Platzes gibt es einmal)
+    und bei Kennwerten am Platz-Ding, auch fuehrung (am Platz entscheidet der Platz; sie wuerden still ueberlesen) -- wie am Platz zusatzakku."""
+    am = [d_ for d_ in _VT_ANLAGE.dinge('stromspeicher') if d_['platz'] == 'auto']
+    if len(am) > 1:
+        raise ValueError('Speicher %s: %d Dinge am Platz auto: genau eines; ein weiteres Auto hat noch keinen Leser' % (', '.join(str(d_['id']) for d_ in am), len(am)))
+    if am and am[0].get('kennwerte'):
+        raise ValueError('Speicher %s am Platz auto liest ueber die Rollen des Platzes; Kennwerte gelten dort nicht (%s)' % (am[0]['id'], ', '.join(sorted(str(k_) for k_ in am[0]['kennwerte']))))
+    return am[0] if am else None
+
+
+def last_dinge_frei():
+    """LAST_V1 (V114): -> die Dinge der Art stromspeicher OHNE Platz mit Kennwert fuehrung 'last', in der Reihenfolge des Standorts."""
+    return [d_ for d_ in _VT_ANLAGE.dinge('stromspeicher') if d_['platz'] is None and speicher_fuehrung(d_) == 'last']
+
+
+def last_eintrag_platz(d, live, kwh0):
+    """LAST_V1 (V114): der Eintrag des Dings am Platz auto = id, platz, fuehrung + die gelesenen Felder (LAST_LIVE, dieselben Objekte) + kwh0
+    (die Energie des laufenden Viertels). d None (Baustein an, kein Ding am Platz): id 'auto'."""
+    e = {'id': (d or {}).get('id') or 'auto', 'platz': 'auto', 'fuehrung': 'last'}
+    e.update(live); e['kwh0'] = kwh0
+    return e
+
+
+class _OhneBaustein(Exception):
+    """V106 ANLAGE_BAUSTEINE_V1: das Teil gibt es an diesem Standort nicht (kein Fehler)."""
+
+
+def lieferplan_platz_ding():
+    """SPEICHER_FUEHRUNG_V1 (V113): -> das Ding am Platz zusatzakku oder None. ValueError bei mehr als einem Ding dort (die Rollen des
+    Platzes gibt es einmal) und bei Kennwerten am Platz-Ding (sie wuerden still ueberlesen: seine Kennwerte sind die Code-Werte Z5_D2_*)."""
+    am = [d_ for d_ in _VT_ANLAGE.dinge('stromspeicher') if d_['platz'] == 'zusatzakku']
+    if len(am) > 1:
+        raise ValueError('Speicher %s: %d Dinge am Platz zusatzakku: genau eines; weitere Zusatzakkus tragen platz null und Kennwerte (fuehrung lieferplan)' % (', '.join(str(d_['id']) for d_ in am), len(am)))
+    if am and am[0].get('kennwerte'):
+        raise ValueError('Speicher %s am Platz zusatzakku rechnet mit den Werten des Platzes; Kennwerte gelten nur fuer Speicher ohne Platz (%s)' % (am[0]['id'], ', '.join(sorted(str(k_) for k_ in am[0]['kennwerte']))))
+    return am[0] if am else None
+
+
+def lieferplan_dinge_frei():
+    """SPEICHER_FUEHRUNG_V1 (V113): -> die Dinge der Art stromspeicher OHNE Platz mit Kennwert fuehrung 'lieferplan', in der Reihenfolge
+    des Standorts. Wirft wie speicher_fuehrung (ValueError) und dinge()."""
+    return [d_ for d_ in _VT_ANLAGE.dinge('stromspeicher') if d_['platz'] is None and speicher_fuehrung(d_) == 'lieferplan']
+
+
+def lieferplan_eintrag_platz(d, d2):
+    """SPEICHER_FUEHRUNG_V1 (V113): der Eintrag des Dings am Platz zusatzakku = die eben gelesenen Felder (dieselben Objekte, nichts
+    gerechnet) mit id, platz, fuehrung. d None (der Baustein d2 ist an, aber am Platz steht kein Ding): id 'zusatzakku'."""
+    e = {'id': (d or {}).get('id') or 'zusatzakku', 'platz': 'zusatzakku', 'fuehrung': 'lieferplan'}
+    e.update(d2)
+    return e
+
+
+def lieferplan_kennwerte_ding(d):
+    """SPEICHER_FUEHRUNG_V1 (V113): die Kennwerte eines Speichers ohne Platz mit Lieferplan -> {kap_kwh, entlade_kw, entladegrenze_pct,
+    ruheverlust_w, stufe_w} als float. ValueError mit Ding-id und Kennwert bei: unbekanntem Namen (auch ein Kennwert, der nur fuer
+    Hausspeicher gilt), fehlendem Pflicht-Kennwert, Nicht-Zahl (auch bool, None, Text), NaN/inf, Wert ausserhalb."""
+    did = d.get('id'); kw = d.get('kennwerte')
+    if not isinstance(kw, dict):
+        raise ValueError('Speicher %s: kennwerte %s statt {name: wert}' % (did, type(kw).__name__))
+    fremd = sorted(str(k_) for k_ in kw if k_ not in LIEFERPLAN_KENNWERTE)
+    if fremd:
+        raise ValueError('Speicher %s: unbekannter Kennwert %s (erlaubt mit Lieferplan: %s)' % (did, ', '.join(fremd), ', '.join(LIEFERPLAN_KENNWERTE)))
+    def zahl(name, vorgabe, ok, soll):
+        if name not in kw:
+            if vorgabe is None:
+                raise ValueError('Speicher %s: Kennwert %s fehlt (Pflicht, %s)' % (did, name, soll))
+            return vorgabe
+        w = kw[name]
+        if isinstance(w, bool) or not isinstance(w, (int, float)) or math.isnan(w) or math.isinf(w) or not ok(w):
+            raise ValueError('Speicher %s: Kennwert %s = %r -- erwartet %s' % (did, name, w, soll))
+        return float(w)
+    return {'kap_kwh': zahl('kap_kwh', None, lambda w: w > 0, 'eine Zahl > 0'),
+            'entlade_kw': zahl('entlade_kw', None, lambda w: w > 0, 'eine Zahl > 0'),
+            'entladegrenze_pct': zahl('entladegrenze_pct', 0.0, lambda w: 0 <= w < 100, '0 <= x < 100'),
+            'ruheverlust_w': zahl('ruheverlust_w', 0.0, lambda w: w >= 0, 'eine Zahl >= 0'),
+            'stufe_w': zahl('stufe_w', 0.0, lambda w: w >= 0, 'eine Zahl >= 0')}
+
+
+def lese_lieferplan_ding(ha, d):
+    """SPEICHER_FUEHRUNG_V1 (V113): ein Speicher OHNE Platz mit Lieferplan -> sein Eintrag fuer E['speicher']. Ladezustand ueber die Rolle
+    soc des Dings (eine Frage an HA, ohne stillen Ersatz), alles andere aus den Kennwerten. Wirft mit der Ding-id im Text (ValueError:
+    Kennwerte; RuntimeError: Rolle fehlt, Entity tot oder unlesbar, Wert ausserhalb 0..100) -- lese_z5 macht daraus einen Eintrag mit
+    'fehler' (kein Lieferplan, AUSFALL im Status), nie einen fehlenden Speicher. Die Leistung, die er liefern kann, ist entlade_kw; ohne
+    Stellweg gilt er als erreichbar, sobald sein Ladezustand lesbar ist."""
+    did = d.get('id'); kw = lieferplan_kennwerte_ding(d)
+    eid = (d.get('rollen') or {}).get('soc')
+    if not isinstance(eid, str) or not eid:
+        raise RuntimeError('Speicher %s: Rolle soc fehlt (Ladezustand)' % did)
+    try:
+        soc = f(ha.state(eid)['state'], 'Ladezustand')
+    except Exception as e_s:
+        raise RuntimeError(('Speicher %s: Ladezustand unlesbar (%s)' % (did, e_s))[:200])
+    if not (0.0 <= soc <= 100.0):
+        raise RuntimeError('Speicher %s: Ladezustand %.1f ausserhalb 0..100' % (did, soc))
+    p_w = kw['entlade_kw'] * 1000.0
+    return {'id': did, 'platz': None, 'fuehrung': 'lieferplan', 'soc': soc, 'min': kw['entladegrenze_pct'], 'p_w': p_w, 'p_max': p_w, 'leistung_scharf': True,
+            'modus': None, 'status': 'online', 'empfehlung': None, 'balkon_kwh': None, 'balkon_status': 'AUS: Speicher ohne Platz (keine eigene Prognose)',
+            'kennwerte': {'kap_kwh': kw['kap_kwh'], 'stufe_w': kw['stufe_w'], 'ruhe_w': kw['ruheverlust_w'], 'ruhe_hoch_w': kw['ruheverlust_w'], 'ruhe_hoch_pct': 100.0,
+                          'halten_pct': kw['entladegrenze_pct']}}
+
+
+def lieferplan_kennwerte(e):
+    """SPEICHER_FUEHRUNG_V1 (V113): die Kennwerte, mit denen z5_delta2 diesen Eintrag rechnet -> {kap_kwh, stufe_w, ruhe_w, ruhe_hoch_w,
+    ruhe_hoch_pct, halten_pct}. Das Ding am Platz zusatzakku rechnet mit den Code-Werten Z5_D2_* (je Aufruf gelesen); ebenso ein
+    Woerterbuch ohne den Schluessel platz -- das ist die Form des Bausteins d2 vor V113 (Selbsttest, Uebersetzer der Gates), die es nur
+    fuer dieses Ding gab. Ein Eintrag ohne Platz rechnet mit SEINEN Kennwerten (KeyError, wenn sie fehlen -- nie die des Platz-Dings).
+    LAST_V1 (V114): Kennwerte und Stellweg gibt es nur fuer einen Eintrag mit Lieferplan -- jede andere Fuehrung wirft (ValueError)."""
+    if e.get('fuehrung', 'lieferplan') != 'lieferplan':
+        raise ValueError('Speicher %s: fuehrung %r hat keinen Lieferplan' % (e.get('id'), e.get('fuehrung')))
+    if e.get('platz', 'zusatzakku') == 'zusatzakku':
+        return {'kap_kwh': Z5_D2_KAP_KWH, 'stufe_w': Z5_D2_STUFE_W, 'ruhe_w': Z5_D2_STANDBY_W, 'ruhe_hoch_w': Z5_D2_STANDBY_HOCH_W, 'ruhe_hoch_pct': Z5_D2_STANDBY_HOCH_PCT,
+                'halten_pct': Z5_D2_MIN_OHNE_SONNE}
+    return e['kennwerte']
+
+
+def lieferplaene(E, out, jetzt):
+    """SPEICHER_FUEHRUNG_V1 (V113): die eine Regel ueber die Speicher mit Lieferplan -> [(Eintrag, Plan | None, Text | None, Fehler | None)]
+    in der Reihenfolge von E['speicher']. Jeder rechnet gegen das Netz des Haushalts, das die Speicher vor ihm noch nicht bedienen; die
+    Spitzen-Reserve fuer den Hausakku liefert nur einer (der erste, der Viertel dafuer plant), ohne Hausspeicher keiner. Ein Eintrag mit
+    'fehler' (tot) bekommt keinen Plan; ein Rechenfehler trifft nur seinen Eintrag ('FEHLER: ...'). Wirft nie."""
+    erg = []; belegt = {}; vergeben = False
+    haus = 'hausakku' not in (E.get('dinge_null') or ())
+    for e in (E.get('speicher') or []):
+        if not isinstance(e, dict) or e.get('fuehrung') != 'lieferplan':
+            continue
+        if e.get('fehler'):
+            erg.append((e, None, None, str(e['fehler']))); continue
+        try:
+            lf = {}
+            p_, t_ = z5_delta2(out, jetzt, e, belegt=(dict(belegt) if belegt else None), liefert=lf, spitze=(haus and not vergeben), hausspeicher=haus)
+            for i_, x_ in lf.items():
+                belegt[i_] = belegt.get(i_, 0.0) + x_
+            vergeben = vergeben or bool((p_.get('spitze') or {}).get('viertel'))
+            erg.append((e, p_, t_, None))
+        except Exception as x:
+            erg.append((e, None, None, ('FEHLER: %s' % x)[:200]))
+    return erg
+
+
+def _auto_zahl(x):
+    try:
+        v = float(x)
+        return None if math.isnan(v) else v
+    except (TypeError, ValueError):
+        return None
+
+
+def auto_ladepunkt_titel():
+    """LADEPUNKT_ROLLE_V1 (A7, 10.12.2026): der Ladepunkt aus der Rolle auto.laedt statt eines festen Titels des Referenzstandorts -- die
+    evcc-Integration benennt sie binary_sensor.evcc_<titel>_charging; -> <titel> (klein) oder None (Rolle fehlt, andere Form: dann der erste
+    Ladepunkt wie bisher). Wirft nie."""
+    import re as _re
+    try:
+        oid = str(_VT_ANLAGE.ent('auto.laedt')).split('.', 1)[-1]
+    except Exception:
+        return None
+    m_ = _re.match(r'^evcc_(.+)_charging$', oid)
+    return m_.group(1) if m_ else None
+
+
+def _ladepunkt_slug(t):   # LADEPUNKT_ROLLE_V1: Titel wie ihn die evcc-Integration in die object_id schreibt (klein, Sonderzeichen -> _)
+    import re as _re
+    return _re.sub(r'[^a-z0-9]+', '_', str(t or '').lower()).strip('_')
+
+
+def auto_ladung_lesen(j, titel=False):
+    """V29: evcc /api/state -> dict mit status ('OK: ...' | 'RUECKFALL: ...'), rest_kwh, Leistung, Modus, Plan. Rechnet nur. Wirft nie.
+    LADEPUNKT_ROLLE_V1: titel (Vorgabe: aus der Rolle auto.laedt, auto_ladepunkt_titel) waehlt den Ladepunkt, sonst der erste."""
+    A = {'status': 'RUECKFALL: nicht gelesen', 'angesteckt': False, 'rest_kwh': 0.0}
+    try:
+        j = j.get('result', j) if isinstance(j, dict) else {}
+        lps = j.get('loadpoints') or []
+        t_ = auto_ladepunkt_titel() if titel is False else titel   # LADEPUNKT_ROLLE_V1
+        lp = next((l for l in lps if isinstance(l, dict) and t_ and _ladepunkt_slug(l.get('title')) == t_), lps[0] if lps else None)   # LADEPUNKT_ROLLE_V1
+        if not isinstance(lp, dict):
+            A['status'] = 'RUECKFALL: evcc ohne Ladepunkt -- nur das laufende Viertel'
+            return A
+        modus = str(lp.get('mode') or '').lower()
+        ph = _auto_zahl(lp.get('phasesActive')) or _auto_zahl(lp.get('phasesConfigured')) or 3.0
+        i_min = _auto_zahl(lp.get('effectiveMinCurrent')) or _auto_zahl(lp.get('minCurrent'))
+        i_max = _auto_zahl(lp.get('effectiveMaxCurrent')) or _auto_zahl(lp.get('maxCurrent'))
+        A.update({'angesteckt': bool(lp.get('connected')), 'laedt': bool(lp.get('charging')), 'modus': modus,
+                  'fahrzeug': str(lp.get('vehicleName') or ''), 'soc': _auto_zahl(lp.get('vehicleSoc')),
+                  'ziel': _auto_zahl(lp.get('effectiveLimitSoc')), 'preisgrenze': _auto_zahl(lp.get('smartCostLimit')),
+                  'immer': str(lp.get('alwaysCharge') or 'off').lower() not in ('off', 'false', '0', ''),
+                  'prio_soc': _auto_zahl(j.get('prioritySoc')),
+                  'p_min_kw': round(i_min * ph * AUTO_U_V / 1000.0, 2) if i_min else None,
+                  'p_max_kw': round(i_max * ph * AUTO_U_V / 1000.0, 2) if i_max else None, 'plan_von': None, 'plan_bis': None})
+        vs = j.get('vehicles') or {}
+        if isinstance(vs, list):
+            vs = {str(v_.get('name')): v_ for v_ in vs if isinstance(v_, dict)}
+        v = vs.get(A['fahrzeug']) if A['fahrzeug'] else None
+        A['kap_kwh'] = _auto_zahl((v or {}).get('capacity')); A['titel'] = (v or {}).get('title')
+        # AUTO_FZG_LIMIT_V1 (05.10.2026): das Limit, das beim (naechsten) Anstecken gilt -- angesteckt das des Fahrzeugs, sonst das des
+        # EINEN konfigurierten Fahrzeugs; bei mehreren ohne Auto keins. limitSoc 0 = kein Fahrzeug-Limit -> None (die Kachel zeigt dann keins)
+        _vf = v if isinstance(v, dict) else (list(vs.values())[0] if isinstance(vs, dict) and len(vs) == 1 and isinstance(list(vs.values())[0], dict) else None)
+        _fl = _auto_zahl((_vf or {}).get('limitSoc'))
+        A['fzg_limit'] = int(round(_fl)) if (_fl is not None and 0 < _fl <= 100) else None
+        A['fzg_titel'] = str((_vf or {}).get('title') or '')[:40] or None
+        if not A['angesteckt']:
+            A['status'] = 'OK: nicht angesteckt'
+            return A
+        if modus == 'off':
+            A['status'] = 'OK: angesteckt, Modus Aus'
+            return A
+        if modus not in AUTO_MODI_PV and modus != 'now':
+            A['status'] = 'RUECKFALL: Modus %s unbekannt -- nur das laufende Viertel' % modus[:20]
+            return A
+        if not (A['p_min_kw'] and A['p_max_kw'] and 1.0 <= A['p_min_kw'] <= A['p_max_kw'] <= AUTO_PMAX_KW):
+            A['status'] = 'RUECKFALL: Ladeleistung unklar (min %s, max %s kW) -- nur das laufende Viertel' % (A['p_min_kw'], A['p_max_kw'])
+            return A
+        if not A['fahrzeug'] or not A['kap_kwh'] or A['kap_kwh'] <= 0:
+            A['status'] = 'RUECKFALL: Fahrzeug unbekannt (%s) -- nur das laufende Viertel' % (A['fahrzeug'] or 'kein Name')
+            return A
+        soc, ziel = A['soc'], A['ziel']
+        if soc is None or soc <= 0 or ziel is None or not 0 < ziel <= 100:
+            A['status'] = 'RUECKFALL: SoC %s / Ziel %s unbekannt -- nur das laufende Viertel' % (soc, ziel)
+            return A
+        if soc >= ziel:
+            A['status'] = 'OK: Ziel erreicht (SoC %.0f %% >= %.0f %%)' % (soc, ziel)
+            return A
+        ref = (ziel - soc) / 100.0 * A['kap_kwh']
+        r = _auto_zahl(lp.get('chargeRemainingEnergy'))
+        if r is None or r <= 0:
+            A['status'] = 'RUECKFALL: evcc nennt keine Restenergie (SoC %.0f -> %.0f %%, %.1f kWh gerechnet) -- nur das laufende Viertel' % (soc, ziel, ref)
+            return A
+        rest = next((x for x in (r, r / 1000.0) if AUTO_PLAUS_LO <= x / ref <= AUTO_PLAUS_HI), None)
+        if rest is None:
+            A['status'] = 'RUECKFALL: Restenergie %s unplausibel gegen %.1f kWh ((Ziel - SoC) x %.0f kWh) -- nur das laufende Viertel' % (r, ref, A['kap_kwh'])
+            return A
+        A['rest_kwh'] = round(rest, 2)
+        if lp.get('planActive') or lp.get('planProjectedStart'):
+            try:
+                A['plan_von'] = parse_iso(lp['planProjectedStart']); A['plan_bis'] = parse_iso(lp['planProjectedEnd'])
+                if A['plan_bis'] <= A['plan_von']:
+                    A['plan_von'] = A['plan_bis'] = None
+            except Exception:
+                A['plan_von'] = A['plan_bis'] = None
+        A['status'] = 'OK: %.1f kWh bis %.0f %% (SoC %.0f %%, Modus %s)' % (rest, ziel, soc, modus)
+        return A
+    except Exception as e:
+        A['status'] = ('RUECKFALL: evcc-Antwort unlesbar (%s) -- nur das laufende Viertel' % e)[:160]
+        return A
+
+
+def lese_auto_ladung(ha, E):
+    """V29: evcc direkt lesen -> E['auto_ladung']. Wirft nie; ohne evcc wie V28 (Status RUECKFALL, nur das laufende Viertel).
+    LAST_V1 (V114): nach der Regel ueber die Liste (last_felder) -- ab 2 Autos wird evcc nicht gefragt (RUECKFALL mit den ids); sonst haengt
+    die Antwort am Eintrag des Autos (ladung) und E['auto_ladung'] ist sie (ohne Eintrag, z. B. ohne lese_z5 davor: nur E)."""
+    L = last_eintraege(E)
+    if AUTO_LADUNG and len(L) >= 2:
+        E['auto_ladung'] = {'status': ('RUECKFALL: %s -- nur das laufende Viertel' % last_mehr_text(L))[:160], 'angesteckt': False, 'rest_kwh': 0.0}
+        return E['auto_ladung']
+    A = auto_ladung_evcc(ha)
+    if L:
+        L[0]['ladung'] = A
+    E['auto_ladung'] = A
+    return A
+
+
+def auto_ladung_evcc(ha):
+    """V29 (LAST_V1, V114: aus lese_auto_ladung, Zeile fuer Zeile): evcc direkt lesen -> dict wie auto_ladung_lesen. Wirft nie."""
+    if not AUTO_LADUNG:
+        return {'status': 'AUS (AUTO_LADUNG = False): wie V28, nur das laufende Viertel', 'angesteckt': False, 'rest_kwh': 0.0}
+    try:
+        if not hat('auto'):   # V106 ANLAGE_BAUSTEINE_V1: kein Auto -> evcc nicht fragen
+            return {'status': 'AUS: kein Auto an diesem Standort (Baustein auto)', 'angesteckt': False, 'rest_kwh': 0.0}
+    except Exception as e:
+        return {'status': ('RUECKFALL: Baustein auto unlesbar (%s) -- nur das laufende Viertel' % e)[:160], 'angesteckt': False, 'rest_kwh': 0.0}
+    try:
+        import re as _re
+        url = _re.sub(r':[0-9]+/?$', ':%d' % AUTO_EVCC_PORT, ha.url) + '/api/state'
+        x = ha.r.get(url, timeout=AUTO_EVCC_TIMEOUT_S)
+        if x.status_code != 200:
+            raise RuntimeError('HTTP %s' % x.status_code)
+        return auto_ladung_lesen(x.json())
+    except Exception as e:
+        return {'status': ('RUECKFALL: evcc nicht lesbar (%s) -- nur das laufende Viertel' % e)[:160], 'angesteckt': False, 'rest_kwh': 0.0}
+
+
+def auto_ladung_text(E, out, jetzt):
+    """V29: -> (dict fuer auto.ladung, Anzeigetext) -- oder (None, '') ohne gueltige Ladung."""
+    A = E.get('auto_ladung') or {}; inf = out.get('auto_info') or {}; R = out['R']; q = out['q']
+    if not str(A.get('status', '')).startswith('OK') or not A.get('angesteckt'):
+        return None, ''
+    rest = float(inf.get('rest_kwh') or 0.0)
+    if rest <= 1e-6:
+        return {'status': A['status']}, A['status'][4:]
+    pv_, ak_, nz_ = sum(R['auto_pv']), sum(R['auto_akku']), sum(R['auto_netz'])
+    idx = [i for i in range(N) if R['auto'][i] > 1e-9]
+    offen = max(0.0, rest - sum(R['auto']))
+    fertig = (q[idx[-1]] + dt.timedelta(minutes=15)) if idx and offen <= 0.05 else None
+    d = {'kwh': round(rest, 1), 'ziel': A.get('ziel'), 'soc': A.get('soc'), 'pv': round(pv_, 1), 'akku': round(ak_, 1), 'netz': round(nz_, 1),
+         'fertig': iso(fertig) if fertig else None, 'offen': round(offen, 1)}
+    t = 'Ladung ~%s kWh bis %s %% (jetzt %s %%) \u00b7 im Plan ~%s aus PV, ~%s Akku, ~%s Netz' % (
+        _k(rest, 0), _k(A['ziel'], 0), _k(A['soc'], 0), _k(pv_, 0), _k(ak_, 0), _k(nz_, 0))
+    if nz_ > 0.05:
+        jn = [i for i in range(N) if R['auto_netz'][i] > 1e-6]
+        t += ' (%s\u2013%s)' % (ger_zeit(q[jn[0]], jetzt), (q[jn[-1]] + dt.timedelta(minutes=15)).strftime('%H:%M'))
+    t += (' \u00b7 fertig ~%s' % ger_zeit(fertig, jetzt)) if fertig else (' \u00b7 in 48 h offen ~%s kWh' % _k(offen, 0))
+    return d, t
+
+
+def z5_auto(E, out, jetzt, au):
+    """-> (dict, Anzeigetext). PV-Fenster = erster Block >= 1 kW Export in 24 h; billigste volle Netzstunde in 24 h."""
+    R = out['R']; q = out['q']; pr = out['preis']; n24 = min(N, 96)
+    pvf = None; i = 0
+    while i < N:   # V16: ganzer Horizont
+        if R['export'][i] >= Z5_PV_MIN_KWH:
+            j = i
+            while j < N and R['export'][j] >= Z5_PV_MIN_KWH:
+                j += 1
+            pvf = {'von': iso(q[i]), 'bis': iso(q[j - 1] + dt.timedelta(minutes=15)), 'kwh': round(sum(R['export'][i:j]), 1)}
+            break
+        i += 1
+    best = None
+    for i in range(0, n24 - 3):
+        if q[i].minute != 0:
+            continue
+        m = sum(pr[i:i + 4]) / 4.0
+        if best is None or m < best[1]:
+            best = (i, m)
+    bst = {'von': iso(q[best[0]]), 'ct': round(best[1], 1)} if best else None
+    frei = E.get('auto_frei_kwh')
+    modus = Z5_MODUS.get(str(au['modus']).lower(), str(au['modus']))
+    d = dict(au, pv_fenster=pvf, billig_stunde=bst, akku_frei_kwh=(round(frei, 2) if frei is not None else None))
+    lt_d, lt_t = auto_ladung_text(E, out, jetzt)   # V29 AUTO_LADUNG_V1
+    if lt_d is not None:
+        d['ladung'] = lt_d
+    if au['laedt'] and lt_t:
+        s_ = out.get('auto0') or [0.0, 0.0, 0.0]
+        d.update({'aus_pv_kw': round(s_[0] / DT_H, 2), 'aus_akku_kw': round(s_[1] / DT_H, 2), 'aus_netz_kw': round(s_[2] / DT_H, 2)})
+        return d, 'l\u00e4dt %s kW (Modus %s) \u00b7 %s' % (_k(au['kw']), modus, lt_t)
+    if (au['angesteckt'] or (E.get('auto_ladung') or {}).get('angesteckt')) and lt_t:   # evcc direkt ist frischer als die HA-Integration
+        return d, 'angesteckt (Modus %s) \u00b7 %s' % (modus, lt_t)
+    if au['laedt']:
+        s_ = out.get('auto0') or [0.0, 0.0, 0.0]
+        d.update({'aus_pv_kw': round(s_[0] / DT_H, 2), 'aus_akku_kw': round(s_[1] / DT_H, 2), 'aus_netz_kw': round(s_[2] / DT_H, 2)})
+        txt = 'l\u00e4dt %s kW (Modus %s) \u00b7 jetzt aus PV-\u00dcberschuss %s, Akku %s, Netz %s kW' % (
+            _k(au['kw']), modus, _k(d['aus_pv_kw']), _k(d['aus_akku_kw']), _k(d['aus_netz_kw']))
+        txt += (' \u00b7 der Akku darf f\u00fcrs Auto noch %s kWh geben' % _k(frei)) if frei is not None else ' \u00b7 Akku-Anteil unbekannt (Freigabe fuers Auto)'
+        return d, txt
+    teile = []
+    if pvf:
+        teile.append('%s\u2013%s (~%s kWh PV, die sonst eingespeist w\u00fcrde)' % (ger_zeit(parse_iso(pvf['von']), jetzt), parse_iso(pvf['bis']).strftime('%H:%M'), _k(pvf['kwh'], 0)))
+    else:
+        teile.append('in 48 h keine Einspeisung \u00fcber 1 kW')
+    if bst:
+        teile.append('billigste Netzstunde %s (%s ct)' % (ger_zeit(parse_iso(bst['von']), jetzt), _k(bst['ct'])))
+    txt = ('angesteckt, l\u00e4dt nicht (Modus %s)' % modus) if au['angesteckt'] else 'nicht angesteckt'
+    _st = str((E.get('auto_ladung') or {}).get('status', ''))
+    if au['angesteckt'] and _st.startswith('RUECKFALL'):   # V29: warum die Ladung nicht im Plan steht
+        txt += ' \u00b7 Ladung nicht im Plan: ' + _st[11:].split(' -- ')[0][:70]
+    return d, txt + ' \u00b7 g\u00fcnstig laden: ' + ' \u00b7 '.join(teile)
+
+
+def lese_d2_pmax(ha):
+    """V59 D2_DAEMPF_V1: max der Liefer-Leistung (Rolle d2.last_w, Attribut), sonst Z5_D2_MAX_W. Wirft nie."""
+    try:
+        w_ = float((ha.state(ent('d2.last_w')).get('attributes') or {}).get('max'))
+        return w_ if 100.0 <= w_ <= 2000.0 else Z5_D2_MAX_W
+    except Exception:
+        return Z5_D2_MAX_W
+
+def d2_leistung(kwh_viertel, p_max, stufe=None):
+    """V59 D2_DAEMPF_V1: kWh je Viertel -> W in 100-W-Stufen, abgerundet, hoechstens p_max (0 = lohnt nicht). Rein.
+    SPEICHER_FUEHRUNG_V1 (V113): stufe = die Stufe dieses Speichers in W (None: Z5_D2_STUFE_W, das Ding am Platz; 0: stufenlos)."""
+    stufe = Z5_D2_STUFE_W if stufe is None else stufe
+    w_ = max(0.0, kwh_viertel) / DT_H * 1000.0
+    if stufe <= 0:
+        return max(0.0, min(p_max, w_))
+    return max(0.0, min(p_max, math.floor(w_ / stufe + 1e-9) * stufe))
+
+def d2_standby_kwh(soc_pct, h, K=None):
+    """D2_STANDBY_V1: kWh, die die Delta 2 in h Stunden ohne Lieferung verliert, ab Ladestand soc_pct (ueber 80 % die hohe Rate,
+    bis sie 80 % erreicht; nie mehr als drin ist). Rein.
+    SPEICHER_FUEHRUNG_V1 (V113): K = die Kennwerte dieses Speichers (lieferplan_kennwerte; None: die des Dings am Platz); ohne
+    Ruheverlust (0 W) verliert er nichts."""
+    K = lieferplan_kennwerte({}) if K is None else K
+    if h <= 0 or soc_pct <= 0:
+        return 0.0
+    e_hoch = max(0.0, soc_pct - K['ruhe_hoch_pct']) / 100.0 * K['kap_kwh']
+    h_hoch = min(h, e_hoch / (K['ruhe_hoch_w'] / 1000.0)) if K['ruhe_hoch_w'] > 0 else 0.0
+    v_ = h_hoch * K['ruhe_hoch_w'] / 1000.0 + (h - h_hoch) * K['ruhe_w'] / 1000.0
+    return min(v_, soc_pct / 100.0 * K['kap_kwh'])
+
+# V98 D2_NAECHSTES_V1 (05.11.2026, Review 05.10. K-12, Chronik R09_BYD_FREIGABEN Par. 4): der 15-min-Lauf des EcoFlow-Managers um :01
+# las den Plan von :51 und stellte bis zur Kette um :06 den Auftrag des abgelaufenen Viertels ein (~5 min je Wechsel liefern/speichern,
+# grob <= 2 EUR/Winter, Vorzeichen eindeutig). Jetzt traegt delta2 auch das naechste Viertel: 'naechstes' = {t, auftrag, leistung_w}
+# (leistung_w nur bei liefern) -- dieselbe Regel wie fuer das laufende Viertel (liefern genau in den Vierteln von zug, offline speichern).
+# Der Manager v3.11 nimmt es, wenn t sein laufendes Viertel ist; sonst wie bisher 'auftrag'. Nur ein Viertel, weil der Plan hoechstens
+# 30 min gilt und die Kette alle 15 min rechnet; sensor.verteiler steht an der Recorder-Grenze (gemessen 05.11.: 200 Plaene 14,7-15,6 kB).
+# Fest seit V102 (SCHALTER_ABBAU_V2 (V102), abgenommen 08.11. 15:46: EcoFlow liefern ab Viertel 15:45). Widerlegt, wenn der Manager um :01 auf ein Viertel schaltet, das der Plan um :06 anders sieht, oefter
+# als selten (live.csv/log.csv: Wechsel um :01 und Gegenwechsel um :06).
+
+def d2_naechstes(q, zug, lw_d, online):
+    """V98 D2_NAECHSTES_V1: -> {'t', 'auftrag'[, 'leistung_w']} fuer das Viertel nach dem laufenden (Index 1) oder None. Rein."""
+    if len(q) < 2:
+        return None
+    if online and 1 in zug:
+        return {'t': iso(q[1]), 'auftrag': 'supply', 'leistung_w': lw_d.get(1)}
+    return {'t': iso(q[1]), 'auftrag': 'storage'}
+
+
+def z5_delta2(out, jetzt, d2, belegt=None, liefert=None, spitze=True, hausspeicher=True):
+    """-> (dict, Anzeigetext). Die freie Ladung (Ladestand - Untergrenze) geht in die Viertel mit Netzbezug und hoechstem Preis,
+    bis der Haushalt wieder PV-Ueberschuss hat (dann laedt auch der Balkon). Liefern, wenn das laufende Viertel dabei ist.
+    SPEICHER_FUEHRUNG_V1 (V113): d2 = ein Eintrag von E['speicher'] mit fuehrung lieferplan; seine Kennwerte aus lieferplan_kennwerte().
+    belegt {Viertel: kWh} = was die Speicher vor ihm in der Liste schon liefern (er rechnet gegen den Rest des Netzes); liefert = ein
+    Woerterbuch, in das seine eigenen Mengen je Viertel kommen; spitze False = die Spitzen-Reserve liefert ein anderer oder es gibt
+    keinen Hausspeicher; hausspeicher False = ohne Hausspeicher (nur der Text). Ohne die vier Argumente wie V112."""
+    R = out['R']; q = out['q']; pr = out['preis']
+    K = lieferplan_kennwerte(d2)
+    nh = (lambda i: netz_haus(R, i)) if not belegt else (lambda i: max(0.0, netz_haus(R, i) - belegt.get(i, 0.0)))   # das Netz des Haushalts, das noch kein Speicher davor bedient
+    chunk = max(0.0, d2['p_w']) / 1000.0 * DT_H
+    ende = next((i for i in range(N) if R['pv'][i] > R['haushalt'][i] and netz_haus(R, i) <= 1e-6), N)   # auch ein Auto am Netz zaehlt
+    ende_pv = ende   # VOLL_HORIZONT_V1: fuer den Text (PV-Ueberschuss jetzt)
+    if VOLL_HORIZONT:   # VOLL_HORIZONT_V1: wie der Hausakku -- ihr Vorrat zaehlt bis der Hausakku voll ist (danach speist das Haus ein und der
+        # Balkon laedt sie umsonst), nicht bis zum ersten PV-Ueberschuss (10.10.: sie gab 13:30-14:15 zu 17,2 ct ab, abends 37 ct)
+        fl_ = out.get('floor_haus_kwh', out['floor_kwh'])
+        ende = _z4b_voll_ende([max(0.0, s_ - fl_) for s_ in R['soc']], max(0.0, out['deckel_kwh'] - fl_), [R['export'][i] + R['ohm'][i] for i in range(N)])
+    # V19 D2_REGISTER_V1: bis zur Geraete-Untergrenze nur, wenn danach die Sonne kommt -- der Plan exportiert nach dem Defizit
+    # noch >= eine Delta-2-Fuellung (der BYD ist dann voll, der Balkon laedt die Delta 2 wieder); sonst haelt sie 30 %.
+    sonne = ende < N and sum(R['export'][ende:]) >= K['kap_kwh']
+    sonne_q = 'Hauseinspeisung' if sonne else '-'
+    # D2_BALKON_V1 (11.10.2026, OFFEN Par. 3): die Delta 2 laedt aus IHREM Balkon, auch wenn das Haus nichts einspeist (10.10.: morgens
+    # 0,95 kWh geladen, abends bei 37 ct trotzdem 30 % gehalten). Reicht die halbe Ost-Prognose bis morgen Abend, um die 30 % wieder
+    # zu fuellen, gilt das als Sonne danach.
+    _bk = d2.get('balkon_kwh')
+    _bedarf = max(0.0, K['halten_pct'] - d2['min']) / 100.0 * K['kap_kwh']
+    if not sonne and _bk is not None and _bk * Z5_D2_BALKON_FAKTOR >= _bedarf:
+        sonne, sonne_q = True, 'Balkon %.1f kWh' % _bk
+    unter = d2['min'] if sonne else max(d2['min'], K['halten_pct'])
+    _persp = d2_perspektive(d2, jetzt, K) if (D2_PERSPEKTIVE and d2.get('platz', 'zusatzakku') == 'zusatzakku') else None   # D2_PERSPEKTIVE_V1
+    if _persp is not None:   # D2_PERSPEKTIVE_V1: unter R nur mit der eigenen PV bis zum naechsten Abend; die Hauseinspeisung zaehlt nicht
+        sonne = _persp['ok']; sonne_q = ('Balkon %.1f kWh' % _persp['balkon_kwh']) if sonne else '-'
+        unter = d2['min'] if sonne else max(d2['min'], _persp['reserve_pct'])
+    frei = max(0.0, (d2['soc'] - unter) / 100.0 * K['kap_kwh'])
+    kand = sorted((i for i in range(ende) if nh(i) > 1e-6), key=lambda i: (-pr[i], i))
+    p_max = float(d2.get('p_max') or d2.get('p_w') or 0.0)
+    daempf = D2_DAEMPF and d2.get('leistung_scharf', True)   # V59: ohne LEISTUNG_OK wie V58
+
+    def fuellen(rest, kand_, min_e=0.0):   # V59-Schleife unveraendert (V67: als Funktion, damit D2_STANDBY sie je letztem Viertel rechnen kann)
+        zug = []; lw_d = {}; e_d = {}   # V59: Leistung (W) und Menge (kWh) je geplantem Viertel
+        for i in kand_:
+            if rest <= 1e-6:
+                break
+            if daempf:   # V59 D2_DAEMPF_V1: nie mehr als das Netz bzw. der Haushalt des Viertels
+                lw = d2_leistung(min(nh(i), R['haushalt'][i]), p_max, K['stufe_w'])
+                if lw <= 0:
+                    continue
+                e_ = min(rest, lw / 1000.0 * DT_H)
+            else:
+                if chunk <= 0:
+                    break
+                e_ = min(rest, chunk, nh(i)); lw = p_max if daempf is False and D2_DAEMPF is False else d2['p_w']   # V59: im Rueckweg D2_DAEMPF = False die Grenze (800), nie ein haengender Wert
+            if e_ < min_e - 1e-12:   # V67: ein Rest unter einer Leistungsstufe je Viertel ist kein Liefer-Viertel (der Manager liefert das ganze Viertel)
+                continue
+            rest -= e_; zug.append(i); lw_d[i] = lw; e_d[i] = e_
+        return rest, zug, lw_d, e_d
+    sb_ = None
+    if D2_STANDBY and kand:   # V67 D2_STANDBY_V1: je moeglichem letzten Liefer-Viertel H der Wert nach dem Ruheverlust bis H
+        for H in sorted(set(kand)):
+            e_h = max(0.0, frei - d2_standby_kwh(d2['soc'], (H + 0.5) * DT_H, K))
+            f_ = fuellen(e_h, [i for i in kand if i <= H], K['stufe_w'] / 1000.0 * DT_H if daempf else 0.0)
+            w_ = sum(pr[i] * f_[3][i] for i in f_[1])
+            if sb_ is None or w_ > sb_[0] + 1e-9:
+                sb_ = (w_, H, e_h, f_)
+        rest, zug, lw_d, e_d = sb_[3]
+    else:
+        rest, zug, lw_d, e_d = fuellen(frei, kand)
+    online = str(d2['status']).lower() in ('online', 'on')
+    sp = ({'status': 'aus (D2_SPITZE = False)'} if not D2_SPITZE else {'status': 'wartet: der Manager stellt die Leistung nicht (LEISTUNG_OK fehlt)'}
+          if not (D2_SPITZE and daempf) else {'status': 'ok', 'ziel_kwh': Z5_D2_SPITZE_KWH})
+    if not spitze:   # SPEICHER_FUEHRUNG_V1 (V113): die Spitzen-Reserve gilt dem Hausakku und wird einmal geliefert
+        sp = {'status': 'aus: kein Hausspeicher' if not hausspeicher else 'aus: ein Speicher davor in der Liste liefert die Spitze'}
+    if D2_SPITZE and daempf and online and spitze:   # V59 D2_SPITZE_V1: dem Hausakku vor der Sonne Z5_D2_SPITZE_KWH fuer Spitzen lassen
+        fl_s = out.get('floor_haus_kwh', out['floor_kwh'])
+        if ende_pv > 0:
+            i_min = min(range(ende_pv), key=lambda i: (R['soc'][i] - fl_s, -i))
+            m_min = R['soc'][i_min] - fl_s
+            need = min(rest, Z5_D2_SPITZE_KWH - m_min)
+            sp.update({'marge_kwh': round(m_min, 2), 'um': iso(q[i_min]), 'fehlt_kwh': round(max(0.0, Z5_D2_SPITZE_KWH - m_min), 2)})
+            j = i_min; sv = []
+            while need > 0.01 and j >= 0:
+                if j not in lw_d and netz_haus(R, j) <= 1e-6:
+                    lw = d2_leistung(Z5_D2_DAEMPF * R['haushalt'][j], p_max, K['stufe_w'])
+                    if lw > 0:
+                        e_ = min(need, lw / 1000.0 * DT_H); need -= e_; rest -= e_
+                        zug.append(j); lw_d[j] = lw; e_d[j] = e_; sv.append(j)
+                j -= 1
+            sp.update({'viertel': len(sv), 'kwh': round(sum(e_d[j_] for j_ in sv), 3), 'ab': iso(q[min(sv)]) if sv else None})
+            if D2_SPITZE_GRUND and _persp is not None:   # D2_SPITZE_GRUND_V1 (V133): haelt R etwas zurueck (nur ohne Perspektive und ueber der Geraete-Untergrenze ist unter > min), sagt es die Spitze
+                offen_ = Z5_D2_SPITZE_KWH - m_min - sum(e_d[j_] for j_ in sv)
+                geh_ = min(offen_, max(0.0, (d2['soc'] - d2['min']) / 100.0 * K['kap_kwh'] - frei))
+                if geh_ > 0.01:
+                    sp['status'] = 'gehalten: Reserve R %g %% (keine Perspektive), Spitze offen %.2f kWh' % (_persp['reserve_pct'], offen_)
+                    sp['gehalten_kwh'] = round(geh_, 3)
+        else:
+            sp.update({'marge_kwh': None, 'um': None, 'viertel': 0, 'kwh': 0.0, 'ab': None, 'grund': 'PV-\u00dcberschuss jetzt'})
+    if not online:
+        auftrag, txt = 'storage', 'Ger\u00e4t offline \u2013 speichert'
+    elif 0 in zug and 0 not in kand:   # V59 D2_SPITZE_V1
+        auftrag = 'supply'
+        txt = 'liefert ~%d W ins Haus, damit der Hausakku bis zur Sonne %s kWh f\u00fcr Spitzen beh\u00e4lt \u00b7 %s kWh frei' % (lw_d[0], _k(Z5_D2_SPITZE_KWH, 1), _k(frei, 2))
+    elif 0 in zug:
+        auftrag = 'supply'
+        txt = 'liefert ins Haus: jetzt ist eines der Viertel mit Netzbezug und h\u00f6chstem Preis (%s ct) \u00b7 %s kWh frei' % (_k(pr[0]), _k(frei, 2))
+        if daempf:
+            txt += ' \u00b7 ~%d W' % lw_d[0]
+    elif not kand and sp.get('viertel'):   # V59 D2_SPITZE_V1: spaeter, kurz vor dem Tiefstand des Hausakkus
+        auftrag = 'storage'
+        txt = 'speichert, liefert ab %s ~%d W, damit der Hausakku bis zur Sonne %s kWh f\u00fcr Spitzen beh\u00e4lt \u00b7 %s kWh frei' % (
+            ger_zeit(q[min(i_ for i_ in zug)], jetzt), lw_d[min(i_ for i_ in zug)], _k(Z5_D2_SPITZE_KWH, 1), _k(frei, 2))
+    elif not kand:
+        auftrag = 'storage'
+        if VOLL_HORIZONT and hausspeicher:   # VOLL_HORIZONT_V1: das Segment endet, wenn der Hausakku voll ist (V113: ohne Hausspeicher am ersten Ueberschuss -- der Text darunter)
+            wo = ', PV-\u00dcberschuss' if ende_pv == 0 else ((' bis der Hausakku voll ist (%s)' % ger_zeit(q[ende], jetzt)) if ende < N else ' in 48 h')
+        else:
+            wo = ', PV-\u00dcberschuss' if ende == 0 else ((' bis zum PV-\u00dcberschuss %s' % ger_zeit(q[ende], jetzt)) if ende < N else '')
+        txt = 'speichert: kein Netzbezug geplant%s \u00b7 %s kWh frei (Ladestand %s %%, Untergrenze %s %%)' % (wo, _k(frei, 2), _k(d2['soc'], 0), _k(unter, 0))
+    elif frei <= 1e-6:
+        auftrag, txt = 'storage', 'speichert: leer bis zur Untergrenze (%s %%%s)' % (_k(unter, 0), '' if sonne else ', ohne Sonne danach')
+    elif sb_ is not None and not zug:   # V67 D2_STANDBY_V1 (Zweitpruefer 17.10.): nach dem Ruheverlust bleibt keine volle Leistungsstufe
+        auftrag, txt = 'storage', 'speichert: %s kWh frei, bis zum Netz-Viertel bleibt keine volle Leistungsstufe' % _k(frei, 2)
+    else:
+        auftrag = 'storage'
+        txt = 'speichert f\u00fcr %s (%s ct) \u00b7 %s kWh frei' % (ger_zeit(q[zug[0]], jetzt), _k(pr[zug[0]]), _k(frei, 2))
+        if sb_ is not None:   # V67 D2_STANDBY_V1: Ruheverlust bis zum letzten Liefer-Viertel
+            _sbz = d2_standby_kwh(d2['soc'], (max(zug) + 0.5) * DT_H, K)
+            if _sbz >= 0.005:
+                txt += ', bis %s ~%s kWh Eigenverbrauch' % (ger_zeit(q[max(zug)], jetzt), _k(_sbz, 2))
+    ohne_stellweg = d2.get('platz', 'zusatzakku') != 'zusatzakku'   # SPEICHER_FUEHRUNG_V1 (V113): nur das Ding am Platz hat einen Stellweg (Betriebsart, Ladegrenze) -- gefragt am Platz wie lieferplan_kennwerte, nie am Wert von modus (Nachpruefung e1211a)
+    if ohne_stellweg:   # nichts zu vergleichen (Block U2)
+        ist = None; gleich = True
+    else:
+        ist_t = str(d2['modus']).lower()
+        ist = 'supply' if 'supply' in ist_t else ('storage' if 'storage' in ist_t else '?')
+        gleich = auftrag == ist
+        if not gleich:
+            txt += ' \u00b7 Ger\u00e4t steht auf %s' % {'supply': 'liefern', 'storage': 'speichern'}.get(ist, ist_t[:30])
+    if ohne_stellweg:   # SPEICHER_FUEHRUNG_V1 (V113): die Ladegrenze ist ein Stellweg des Dings am Platz (seine 70 / 100 %) -- ohne Stellweg keine
+        lg, lg_kwh = None, 0.0
+    else:
+        try:   # V21 D2_LADEGRENZE_V1 -- ein Fehler hier nimmt dem Auftrag nichts
+            lg, lg_kwh, lg_txt = d2_ladegrenze(R, q, jetzt)
+        except Exception as e_:
+            lg, lg_kwh, lg_txt = None, 0.0, 'Ladegrenze nicht gerechnet (%s)' % str(e_)[:40]
+        txt += ' \u00b7 ' + lg_txt
+    if auftrag == 'supply':   # V19: bis wohin sie gibt
+        txt += ' bis %s %%%s' % (_k(unter, 0), ' (danach kommt Sonne)' if sonne else ' (ohne Sonne danach)')
+    if liefert is not None:   # SPEICHER_FUEHRUNG_V1 (V113): fuer den naechsten Speicher der Liste
+        liefert.update(e_d)
+    return {'auftrag': auftrag, 'ist': ist, 'gleich': gleich, 'frei_kwh': round(frei, 3), 'ladestand': d2['soc'],
+            'untergrenze': unter, 'untergrenze_geraet': d2['min'], 'sonne_danach': sonne, 'sonne_quelle': sonne_q, 'empfehlung': d2['empfehlung'],
+            'viertel': [iso(q[i]) for i in zug[:8]], 'ladegrenze': lg, 'ladegrenze_bedarf_kwh': round(lg_kwh, 2),
+            'leistung_w': lw_d.get(0), 'leistung_naechste_w': lw_d[min(zug)] if zug else None,   # V59 D2_DAEMPF_V1 (Leser: ecoflow_ost_manager v3.8)
+            'plan_kwh': (round(sum(e_d.values()) + d2_standby_kwh(d2['soc'], (max(zug) + 0.5) * DT_H, K), 3) if sb_ is not None and zug else round(sum(e_d.values()), 3)),   # V67: was der Plan in der Delta 2 braucht (Lieferung + Ruheverlust bis zum letzten Liefer-Viertel; Leser: Live-Budget des Managers)
+            'spitze': sp, **({'perspektive': _persp} if _persp is not None else {}),   # D2_PERSPEKTIVE_V1
+            'naechstes': d2_naechstes(q, zug, lw_d, online),   # V98 D2_NAECHSTES_V1 (Leser: ecoflow_ost_manager v3.11)
+            **({'standby_kwh': round(d2_standby_kwh(d2['soc'], (max(zug) + 0.5) * DT_H, K) if zug else 0.0, 3), 'standby_bis': iso(q[max(zug)]) if zug else None,
+                'liefer_kwh': round(sum(e_d.values()), 3)} if sb_ is not None else {})}, txt   # V67 D2_STANDBY_V1
+
+
+def d2_ladegrenze(R, q, jetzt):
+    """V21 D2_LADEGRENZE_V1: -> (70|100, Netz-kWh, Text). 100, wenn der Plan NACH dem naechsten PV-Fenster und binnen
+    Z5_D2_VORSCHAU_H Netzbezug >= Z5_D2_BEDARF_KWH hat -- dann kann der Balkon sie noch fuellen. Netz vor dem PV-Fenster
+    zaehlt nicht (dafuer ist es zu spaet). Kein PV-Fenster im Horizont -> Ruhe."""
+    bis = min(N, int(round(Z5_D2_VORSCHAU_H / DT_H)))
+    i_pv = next((i for i in range(bis) if R['pv'][i] >= Z5_D2_PV_MIN_KWH), None)
+    if i_pv is None:
+        return Z5_D2_RUHE_PCT, 0.0, 'l\u00e4dt bis %d %% (kein PV-Fenster in %d h)' % (Z5_D2_RUHE_PCT, Z5_D2_VORSCHAU_H)
+    netz = sum(netz_haus(R, i) for i in range(i_pv, bis))
+    if netz >= Z5_D2_BEDARF_KWH:
+        i_n = next(i for i in range(i_pv, bis) if netz_haus(R, i) > 1e-6)
+        return Z5_D2_VOLL_PCT, netz, 'l\u00e4dt bis %d %% (Netz %s kWh ab %s)' % (Z5_D2_VOLL_PCT, _k(netz, 1), ger_zeit(q[i_n], jetzt))
+    return Z5_D2_RUHE_PCT, netz, 'l\u00e4dt bis %d %% (kein Bedarf)' % Z5_D2_RUHE_PCT
+
+
+def z5_felder(E, out, jetzt, outdir, schreiben):
+    """V15: -> (Attribute mit '_grund' {auto, delta2}, Kurztext). Wirft nie; schreibt z5_delta2.csv nur mit --apply.
+    SPEICHER_FUEHRUNG_V1 (V113): der Zusatzakku kommt aus E['speicher'] (lieferplaene); delta2 = der Lieferplan des Dings am Platz
+    zusatzakku, die Ergebnisse aller Speicher mit Lieferplan stehen in E['lieferplaene'] (nicht nach HA)."""
+    z = E.get('z5_in') or {'auto_status': 'AUSFALL: nicht gelesen', 'delta2_status': 'AUSFALL: nicht gelesen', 'auto': None}
+    a = {'auto_status': z['auto_status'], 'auto': None, 'delta2_status': z['delta2_status'], 'delta2': None,
+         'auto_ladung': str((E.get('auto_ladung') or {}).get('status', 'nicht gelesen'))[:120],   # V29
+         'auto_fzg_limit': (E.get('auto_ladung') or {}).get('fzg_limit'), 'auto_fzg': (E.get('auto_ladung') or {}).get('fzg_titel')}   # AUTO_FZG_LIMIT_V1
+    g = {}
+    try:
+        if z.get('auto') is None:
+            g['auto'] = 'kein Auto' if str(z.get('auto_status', '')).startswith('AUS:') else 'evcc nicht lesbar \u2013 das Auto fehlt im Plan'
+        else:
+            a['auto'], g['auto'] = z5_auto(E, out, jetzt, z['auto'])
+    except Exception as e:
+        a['auto_status'] = ('FEHLER: %s' % e)[:200]; g['auto'] = 'Rechenfehler \u2013 siehe auto_status'
+    try:
+        lp_ = lieferplaene(E, out, jetzt)
+        E['lieferplaene'] = [{'id': e_.get('id'), 'platz': e_.get('platz'), 'plan': p_, 'text': t_, 'fehler': f_} for e_, p_, t_, f_ in lp_]
+        fr_ = ['Zusatzakku %s: %s' % (e_.get('id'), str(f_)[8:]) for e_, p_, t_, f_ in lp_ if e_.get('platz') != 'zusatzakku' and str(f_).startswith('FEHLER')]
+        if fr_:   # ein Rechenfehler im Lieferplan eines Speichers ohne Platz: sein Kanal (das Attribut gibt es nur dann)
+            a['lieferplan_fehler'] = ('FEHLER: ' + ' . '.join(fr_))[:200]
+        am_ = [x_ for x_ in lp_ if x_[0].get('platz') == 'zusatzakku']
+        if not am_ or (am_[0][1] is None and not str(am_[0][3]).startswith('FEHLER')):   # kein Ding am Platz oder es ist tot (AUSFALL steht in delta2_status)
+            g['delta2'] = 'kein Zusatzakku' if str(z.get('delta2_status', '')).startswith('AUS:') else 'Delta 2 nicht lesbar \u2013 kein Auftrag'
+        elif am_[0][1] is None:   # Rechenfehler in seinem Lieferplan
+            a['delta2_status'] = am_[0][3]; g['delta2'] = 'Rechenfehler \u2013 siehe delta2_status'
+        else:
+            a['delta2'], g['delta2'] = am_[0][1], am_[0][2]
+            _pp = a['delta2'].get('perspektive') if isinstance(a['delta2'], dict) else None   # D2_PERSPEKTIVE_V1: der Fehlerkanal der Reserve
+            a['delta2_status'] = d2_status_text(_pp, a['delta2_status'])   # D2_GRUND_STATUS_V1 (V133): Vorgabe und/oder Perspektive, eine Form
+            if schreiben:
+                pf = os.path.join(outdir, 'z5_delta2.csv'); neu = not os.path.exists(pf)
+                with open(pf, 'a', newline='') as fh:
+                    w = csv.writer(fh)
+                    if neu: w.writerow(Z5_KOPF)
+                    d_ = a['delta2']
+                    w.writerow([iso(jetzt), d_['ladestand'], d_['untergrenze'], d_['frei_kwh'], d_['auftrag'], d_['ist'], d_['empfehlung'],
+                                int(d_['gleich']), g['delta2'][:120]])
+    except Exception as e:
+        a['delta2_status'] = ('FEHLER: %s' % e)[:200]; g['delta2'] = 'Rechenfehler \u2013 siehe delta2_status'
+    a['_grund'] = g
+    kurz = 'Auto %s . Delta 2 %s' % ('laedt' if (z.get('auto') or {}).get('laedt') else '-',
+                                     (a['delta2'] or {}).get('auftrag', '-') + ('' if (a['delta2'] or {}).get('gleich', True) else ' (Geraet anders)'))
+    return a, kurz
+

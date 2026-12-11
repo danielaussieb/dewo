@@ -1,0 +1,1505 @@
+#!/usr/bin/env python
+# zeitreihe.py - DER STUNDEN-KERN (Schicht 2) + Baseline-Simulator (Schicht 3, Baseline).
+# Plan: claude/ENERGIE_ORCHESTRIERUNG_PLAN.md (P1) + claude/AMPEL_V4_STUNDEN_KONZEPT.md
+# Probe-verifiziert 20.07.: Tibber 24+24 Slots / LTS grundlast 167 h/Woche / Deckel 80 eingerastet.
+#
+# Baut die kanonische 48h-Tabelle  PV(h) x Last(h) x Preis(h) x WP(h) x Batterie-Constraints
+# und simuliert sie vorwaerts. Ergebnisse: Datei + Log IMMER, MQTT-Sensoren wenn Creds da.
+#
+# PV(h)-Quelle, dreistufig (Auto-Detect, wird geloggt):
+#   1. HA-WS energy/solar_forecast (die Kurve des Energie-Dashboards, wh je Stunde)
+#   2. evcc REST /api/tariff/solar (wenn EVCC_URL in ~/.wp_env)
+#   3. Formfallback: Rest-/Morgen-kWh sonnenstandsgeformt verteilt (grob, wird markiert)
+#
+# Aufruf:   ~/wp/bin/python ~/zeitreihe.py            (einmal, mit Ausgabe)
+#           ~/wp/bin/python ~/zeitreihe.py --cron     (still, fuer Cron */15)
+#           ~/wp/bin/python ~/zeitreihe.py --selftest (synthetischer Rechen-Check, kein HA)
+#           --profil-neu   Lastprofil neu rechnen (sonst 1x/Tag automatisch)
+#           --no-mqtt      MQTT auch bei vorhandenen Creds ueberspringen
+# Cron:     */15 * * * *  ~/wp/bin/python ~/zeitreihe.py --cron >> ~/zeitreihe/cron.log 2>&1
+# ~/.wp_env: HASS_URL HASS_TOKEN TIBBER_TOKEN  [MQTT_USER MQTT_PASS MQTT_HOST] [EVCC_URL]
+#
+# REINE ANZEIGE/PLANUNG - schaltet nichts (Schicht-4-Exekutoren bleiben souveraen).
+# ROLLEN_ZR_V1 (10.11.2026, e1011a, OPTIMIEREN 4 Schritt 3 = Zielbild E1): die Entities ueber Rollen aus ~/anlage (Katalog V7 der Nacht);
+#   fehlt eine Rolle am Standort, fragt der Kern eine Entity, die es nicht gibt (wie ein toter Sensor: der Vorgabewert der Stelle,
+#   in MUST der Abbruch). sun.sun bleibt fest: HAs eigene Sonnen-Entity, an jedem Standort gleich benannt, kein Geraet. Rechnung gleich.
+# ZR_DING_V1 (12.11.2026, Block U8a Zulieferer): ein Standort ohne Ding am Platz hausakku hat keinen Hausakku -- Groesse null statt Abbruch.
+#   MUST fragt dann weder Ladezustand noch Floor des Hausakkus (bis hier: ABBRUCH, kein Plan, nach 45 min stand die ganze Kette); die
+#   Simulation rechnet mit Kapazitaet 0 (soc 0, floor 0, deckel 100, eta 1: nichts geht hinein, nichts heraus). Ein unlesbarer Standort
+#   oder einer, an dem pruefe() etwas meldet, ist nie 'ohne Hausakku' (MUST wie vorher, tot ist nicht fehlend). Die Felder, die der
+#   Verteiler liest (zeiten, pv_w, last_w, preis, guete, tage, profil_kw, publiziert_um), haengen nicht am Akku. Referenzstandort: Rechnung gleich.
+#   Speicher ohne Platz rechnet die Simulation nicht mit (nur Anzeige; der Verteiler rechnet sie selbst). Rueckweg: ein --zurueck.
+# KALTSTART_ZR_V1 (14.11.2026, EW3 par. 3 T3): ein NEUER Standort (hier lag nie ein gemessenes Lastprofil, ~/zeitreihe/lastprofil.json fehlt)
+#   mit weniger als PROFIL_MIN_ZEILEN = 100 Stunden Langzeitstatistik (bis hier ABBRUCH, kein Plan) rechnet das Lastprofil aus der ANGABE DES
+#   STANDORTS: Kennwert grundlast_w (W) oder jahresverbrauch_kwh (kWh im Jahr -> kWh x 1000 / 8760 W) am Ding am Platz netz (anlage.json).
+#   Je Schluessel (Wochenende, Stunde) mit n gemessenen Stunden gilt Anteil gemessen = n / (n + STARTPROFIL_N0), der Rest ist die Angabe;
+#   ab 100 Zeilen gemessen, Schluessel ohne Messung dann die Angabe statt 450 W (nur mit Angabe; ohne Angabe wie vorher). War das Profil
+#   hier schon einmal gemessen, ist die Lastquelle tot oder tragen die Zeilen keinen Wert: FEHLER, rc 1, kein Plan wie vorher (tot ist nie
+#   'fehlt'). Ohne gueltige Angabe ebenso. Status: Attribut last_quelle des Plan-Sensors ('OK: gemessen' | 'OK: gemessen, k von 48 ...' |
+#   'ZU WENIG: Startprofil ...') und je Kaltstart-Lauf eine Zeile HINWEIS im Fehlerkanal (cron.log). Rueckweg: ein --zurueck.
+# PREIS_FEST_ZR_V1 (23.11.2026, EW3 T1 "Preis ohne Tibber", Verteiler V125 PREIS_FEST_V1): ein Standort OHNE die Rolle preis.tibber und MIT dem Kennwert
+#   bezug_ct_kwh am Ding am Platz netz (Katalog V22, basis.anlage.kennwert) rechnet die Preisreihe mit diesem festen Tarif (ct -> EUR/kWh, jede Stunde und
+#   jedes Viertel des Horizonts gleich), ohne die Tibber-API zu fragen und ohne Fehlerzeile; preis_quelle 'FESTER TARIF x ct/kWh (Angabe des Standorts)'.
+#   Mit der Rolle (Referenzstandort) oder ohne Kennwert wie bisher (Tibber direkt, sonst 'FALLBACK 0.30' mit Fehlerzeile); ein kaputter Kennwert oder ein unlesbarer
+#   Standort ebenso, der Grund steht in der Fehlerzeile. Die Leser der Reihe (byd_manager, ecoflow_ost_manager, Verteiler) bleiben. Rueckweg: ein --zurueck.
+# MUST_BEFUND_ZR_V1 (23.11.2026, EW3 T1, Nachbesserung Zweitpruefer B2): ein Standort, an dem pruefe() etwas meldet, gilt nie als 'ohne Hausakku' (ZR_DING_V1)
+#   und bricht am MUST ab -- seit ANLAGE_V15 auch bei einem Kennwert-Befund am Platz netz (ausserhalb, keine Zahl, unbekannter Name). Der Abbruch nennt
+#   jetzt die Zahl der Befunde und den ersten ('-- der Standort meldet n Befund(e) (pruefe), zuerst: ...'). Ohne Befund (Referenzstandort) zeichengleich wie bisher.
+# OHNE_VORLAGE_ZR_V1 (23.11.2026, EW3 T2 "Prognose-Summen und Vorlagen-Reste aus den Rollen"): eine Referenzstandort-Vorlage (Katalog-Gruppe ableitung) fehlt
+#   nur, wenn der Standort sie nennt (anlage.json ohne_vorlage) UND Home Assistant sie nicht kennt (nicht in /api/states, das HTTP 404 des Verteilers,
+#   FEHLT_STANDORT_V1). Dann: akku.floor_effektiv faellt aus MUST (bis hier ABBRUCH, kein Plan) und der Floor ist die Hardware-Grenze 5 % (derselbe
+#   Ersatz wie der Verteiler, P['haus_floor_hw_pct']); akku.deckel_effektiv -> 100 % (kein Deckel); bad.ueberschuss_frei_mittel_w -> 0 W (kein
+#   Jetzt-Ueberschuss, nur Anzeige 'frei bis'); Floor und Deckel nur mit Hausakku (ohne ihn gilt die Groesse null von ZR_DING_V1). Prognose-Summen: ist die Summen-Rolle (pv.prognose_morgen_kwh, pv.prognose_heute_kwh) am Standort
+#   NICHT zugeordnet, aber die Listen-Rolle je Dach, gilt die Summe der Liste (ein toter Eintrag = tot wie eine tote Summe: der Vorgabewert der
+#   Stelle wie bisher). pv.prognose_rest_kwh hat keine Liste: wie bisher. Jeder Ersatz steht im Status: Attribut ohne_vorlage im Plan und im
+#   Plan-Sensor (nur wenn es einen gibt; Referenzstandort ohne Eintrag zeichengleich). Tot (Entity da, Wert unavailable) ist nie 'fehlt': wie bisher.
+#   Rueckweg: ein --zurueck e0112b.
+# PROGNOSE_REST_ZR_V1 (28.11.2026, Buendel e0312c, Katalog V25: pv.prognose_rest_kwh ist Pflicht nur ohne Stundenprognose): zeitreihe.py liest den Rest
+#   nur im Formfallback (Stufe 3 von pv_serie) -- also nur, wenn es KEINE Stundenprognose gibt; einen Ersatz aus der Stundenprognose gibt es hier darum
+#   nie (der Verteiler rechnet ihn, PROGNOSE_REST_V1). Ohne Rolle am PV-Ding bleibt der Rest dort 0 wie bisher (PV heute ab jetzt 0: die vorsichtige Seite),
+#   der Status sagt es jetzt (ohne_vorlage 'PV-Prognose Rest heute 0 (keine Rolle, keine Stundenprognose)'). Rolle da (Referenzstandort): zeichengleich.
+#   Rueckweg: ein --zurueck e0312c.
+# FLOOR_KENNWERT_ZR_V1 (16.11.2026, Buendel e0412a, basis/anlage.py ANLAGE_V18, Katalog V26): fehlt akku.floor_effektiv erklaert (OHNE_VORLAGE_ZR_V1), ist der
+#   Floor nicht mehr die Hardware-Grenze 5 %, sondern basis.anlage.floor_ohne_vorlage() -- derselbe Wert wie Verteiler und byd_manager: der Kennwert floor_pct
+#   am Hausakku, ohne ihn 15 %. Status 'Floor x % (Angabe des Standorts | Vorgabe)'. Vorlage da oder tot (Referenzstandort): unveraendert. Rueckweg: ein --zurueck e0412a.
+# SCHATTEN_REST_V1 (04.12.2026, Buendel e3612b, Vertrag S9 Stufe 2 'Zulieferer im Schatten'): mit der Umgebung ES_SCHATTEN=1 (setzt nur die App, auf dem
+#   Rechner nie) kein MQTT -- weder Import noch Verbindung --, sondern ~/schatten_rest.py als Client: dieselben Nachrichten, beim disconnect je Sensor
+#   POST /api/states/<eid> an HASS_URL (das Lesetor der App) mit genau dem Zustand und den Attributen, die HA aus ihnen bildet. Ohne ES_SCHATTEN
+#   zeichengleich (Gleich-Gate ein/claude/zulieferer_schatten_gleich.py). Rueckweg: ein --zurueck e3612b.
+#   Nacharbeit (Zweitpruefung): im Schatten endet eine gescheiterte Ablage (Tor weg, HTTP 500, SchattenFehler) mit rc 1 statt 0.
+# SCHATTEN_PREIS_V1 (04.12.2026, e3612b, Entscheid der Hauptsitzung: die App bekommt keinen Tibber-Zugang): im Schatten holt _hole die Preise nicht
+#   per GraphQL, sondern aus dem HA-Sensor der Rolle preis.tibber (den auch der Verteiler liest; aus /api/states dieses Laufs, ueber das Tor) --
+#   schatten_rest.preise_aus_ha baut daraus dieselbe Liste (Zeit, EUR/kWh). Fehlt er, ist er alt oder leer: Fallback 0,30 wie ohne Tibber, der Grund
+#   steht in preis_quelle und in der Fehlerzeile. Ohne ES_SCHATTEN: GraphQL zeichengleich.
+# MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (setzt nur die App, wenn sie die Kette selbst
+#   meldet) geht der MQTT-Block den echten Weg per paho statt in die Ablage des Lesetors; Zugang nur aus der Umgebung (MQTT_HOST und MQTT_USER -- fehlt
+#   einer: keine Vorgabe-Adresse, FEHLER-Zeile, rc 1); ein gescheitertes Senden ist rc 1 wie die Ablage im Schatten. Preise bleiben SCHATTEN_PREIS_V1.
+#   Ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) zeichengleich (Gleich-Gate ein/claude/melden_gleich.py). Rueckweg: ein --zurueck e5512a.
+
+import os, sys, json, math, csv, glob, datetime as dt
+import requests
+from basis import anlage as basis_anlage   # ROLLEN_ZR_V1 (nur B)
+def _rolle(schluessel):   # ROLLEN_ZR_V1 (nur B): Schluessel -> entity_id aus ~/anlage; Rolle fehlt am Standort -> eine Entity, die es nicht gibt (Lesen scheitert wie bei einem toten Sensor)
+    try:   # ROLLEN_ZR_V1 (nur B)
+        return basis_anlage.ent(schluessel)   # ROLLEN_ZR_V1 (nur B)
+    except basis_anlage.RolleFehlt:   # ROLLEN_ZR_V1 (nur B)
+        return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_ZR_V1 (nur B)
+
+_SCHATTEN = os.environ.get('ES_SCHATTEN') == '1'   # SCHATTEN_REST_V1: nur die App setzt es
+def meldet(umg=None):   # MELDEN_APP_V1: meldet die App selbst? Nur ES_SCHATTEN=1 UND ES_MELDET=1 (genau '1'); ES_MELDET allein gilt nicht
+    u = os.environ if umg is None else umg   # MELDEN_APP_V1
+    return u.get('ES_SCHATTEN') == '1' and u.get('ES_MELDET') == '1'   # MELDEN_APP_V1
+def melden_fehlt(umg=None):   # MELDEN_APP_V1: '' wenn MQTT_HOST und MQTT_USER in der Umgebung stehen, sonst der Grund (nie eine Vorgabe-Adresse)
+    u = os.environ if umg is None else umg   # MELDEN_APP_V1
+    f = [k for k in ('MQTT_HOST', 'MQTT_USER') if not str(u.get(k) or '').strip()]   # MELDEN_APP_V1
+    return ('MELDEN_APP_V1: ES_MELDET ohne %s in der Umgebung -- keine Vorgabe-Adresse, nichts gesendet' % ' und '.join(f)) if f else ''   # MELDEN_APP_V1
+_MELDET = meldet()   # MELDEN_APP_V1: die App meldet (MQTT per paho statt Ablage beim Tor)
+HOME = os.path.expanduser('~')
+DIR = os.path.join(HOME, 'zeitreihe')
+os.makedirs(DIR, exist_ok=True)
+# --- G15_MAXCHARGE_V1 (28.07.2026) ---
+# Gen24-Ladeleistung, GEMESSEN in Block 1 (MASTER 14.1), zwei unabhaengige Quellen:
+#   Fronius Solar.net hoechstes 1-h-Mittel 8001,66 W | evcc 15-min-Mittel 8001,97 W
+#   -> harte Grenze 8000 W.
+# Vorher stand hier ein num()-Default von 6000 W hinter
+# number.batcontrol_inverter_0_max_pv_charge_rate. batcontrol ist seit dem Cutover
+# 24.07. abgeschaltet, alle drei Entities liefern HTTP 404 - der Default war also der
+# wirksame Wert, ohne dass es irgendwo sichtbar wurde (L78, Falle 9).
+# NICHT auf den Drossel-Sensor des byd_manager zeigen: Ringschluss, der Simulator
+# wuerde seine eigene Entscheidung von vor 15 min ueber 48 h fortschreiben.
+MAX_CHARGE_W = 8000.0
+PS_LIMIT_W = -1.0      # Peak-Shaving AUS. War live bereits so (batcontrol tot) - der
+                       # Zweig in simuliere() wird bei < 0 nie betreten. Jetzt sichtbar aus.
+PS_BIS_STUNDE = 15
+# --- /G15_MAXCHARGE_V1 ---
+CRON = '--cron' in sys.argv
+def say(s=''):
+    if not CRON:
+        print(s)
+
+# --- CRONFEHLER_V1 (30.07.2026) ---
+# Die Funktion say ist im --cron-Modus STILL. Am 30.07. blieben deshalb sechs
+# gescheiterte MQTT-Publishes 90 Minuten lang unsichtbar: kein Alarm, keine
+# Logzeile, und auf der Front standen plausible Zahlen von 17:00 Uhr.
+# Chronik Paragraph 7.2, L156.
+# Die Funktion fehler schreibt IMMER auf stderr - der Cron leitet mit 2>&1 nach
+# ~/zeitreihe/cron.log um, ein Handlauf sieht es direkt im Terminal.
+# Bewusst OHNE Klammern im Kommentartext: sonst zaehlen die Kontrollzahlen des
+# Patchers ihre eigene Erklaerung mit (L143).
+# Der Lauf-Kopf datiert jede Zeile dazwischen: cron.log hatte 1926 Zeilen und
+# KEINE EINZIGE mit Uhrzeit, damit war der Zeitpunkt eines Fehlers nicht belegbar.
+def _uhr():
+    return dt.datetime.now().astimezone().isoformat(timespec='seconds')
+def fehler(s=''):
+    sys.stderr.write('%s FEHLER %s\n' % (_uhr(), s))
+    sys.stderr.flush()
+sys.stderr.write('%s ==== zeitreihe.py Lauf (%s) ====\n'
+                 % (_uhr(), 'cron' if CRON else 'hand'))
+sys.stderr.flush()
+# --- /CRONFEHLER_V1 ---
+
+def creds():
+    d = dict(os.environ)
+    fp = HOME + '/.wp_env'
+    if os.path.exists(fp):
+        for raw in open(fp, encoding='utf-8', errors='replace'):
+            line = raw.strip().lstrip(chr(0xFEFF))
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            if line.startswith('export '):
+                line = line[7:]
+            k, v = line.split('=', 1)
+            d.setdefault(k.strip(), v.strip().strip('"').strip("'").rstrip('\r'))
+    return d
+
+E = creds()
+LOKAL = dt.datetime.now().astimezone().tzinfo
+UTC = dt.timezone.utc
+HORIZONT = 48
+# --- M12_UTC_V1 (06.10.2026, Review M-12 Rest 2): jede Zeit traegt den Versatz IHRES Augenblicks in Europe/Berlin.
+#     Bis hier trug jede Zeit den festen Versatz des Laufs: nach der Zeitumstellung stand jede Stunde eine Stunde daneben --
+#     Lastprofil, Tage, Wochentag, Ausgabe. Feste Versaetze je Zeit rechnen weiter in echter Zeit, Schluessel bleiben eindeutig.
+#     Fehlt die Zonendatenbank, rechnet ort wie vorher mit dem Versatz des Laufs, und cron.log sagt es.
+try:
+    from zoneinfo import ZoneInfo
+    BERLIN = ZoneInfo('Europe/Berlin')
+except Exception as _zex:
+    BERLIN = None
+    fehler('M12_UTC_V1: Zone Europe/Berlin fehlt -- fester Versatz des Laufs wie vorher: %s' % _zex)
+def ort(t):
+    if BERLIN is None:
+        return t.astimezone(LOKAL)
+    t = t.astimezone(BERLIN)
+    return t.replace(tzinfo=dt.timezone(t.utcoffset()))
+def zeiten_ab(t0, n, schritt_min=60):
+    return [ort(t0 + dt.timedelta(minutes=schritt_min * i)) for i in range(n)]
+# --- /M12_UTC_V1 ---
+
+# ============================================================================
+# Simulator-Kern (pure Funktion -> selftestbar ohne HA)
+# ============================================================================
+def simuliere(reihe, batt, dt_h=1.0):
+    """reihe: Liste Dicts {t, pv_w, last_w, wp_w, preis}. batt: soc/floor/deckel/kap/eta/
+    verfuegbar/max_charge_w/ps_limit_w/ps_bis_stunde. Ergaenzt die Reihe in-place und
+    liefert Kennzahlen. Pool P = nutzbare kWh OBERHALB Floor (AC-Sicht, entladen x faktor).
+    KERN_FAKTOR_V1 (30.09.2026): der Pool rechnet mit dem Entladefaktor des Kerns (batt['faktor'], wie der
+    Verteiler: kap_plan = kap x faktor); ohne 'faktor' wie bisher mit eta. Laden bleibt x eta."""
+    kap, eta = batt['kap'], batt['eta']
+    fk = batt.get('faktor', eta)
+    p_max = max(0.0, (batt['deckel'] - batt['floor'])) / 100.0 * kap * fk
+    P = max(0.0, min(batt['soc'] - batt['floor'], batt['deckel'] - batt['floor'])) / 100.0 * kap * fk
+    grid = 0.0; kosten = 0.0; p_min = P; engpass = None; voll_um = None
+    for r in reihe:
+        net_kwh = (r['pv_w'] - r['last_w'] - r['wp_w']) / 1000.0 * dt_h   # VIERTEL_V1: Schritt in h
+        if net_kwh >= 0:
+            cap_w = batt['max_charge_w']
+            if batt['ps_limit_w'] >= 0 and r['t'].hour < batt['ps_bis_stunde']:
+                cap_w = min(cap_w, batt['ps_limit_w'])
+            lade = min(net_kwh, cap_w / 1000.0 * dt_h)
+            frei = p_max - P
+            gespeichert = min(lade * eta, frei)
+            P += gespeichert
+            r['export_kwh'] = round(net_kwh - (gespeichert / eta if eta > 0 else 0), 3)
+            r['grid_kwh'] = 0.0
+            if voll_um is None and P >= p_max - 1e-6 and p_max > 0:
+                voll_um = r['t']
+        else:
+            bedarf = -net_kwh
+            aus_batt = min(bedarf, P) if batt['verfuegbar'] else 0.0
+            P -= aus_batt
+            r['grid_kwh'] = round(bedarf - aus_batt, 3)
+            r['export_kwh'] = 0.0
+            grid += r['grid_kwh']
+            kosten += r['grid_kwh'] * r['preis']
+        r['pool_kwh'] = round(P, 2)
+        if P < p_min:
+            p_min = P; engpass = r['t']
+    return {'budget_kwh': round(p_min, 2), 'engpass': engpass, 'grid_kwh': round(grid, 2),
+            'kosten_eur': round(kosten, 2), 'voll_um': voll_um, 'pool_max': round(p_max, 2)}
+
+# --- VIERTEL_V1 (21.09.2026, MASTER Div. 216): Tibber rechnet in Vierteln ab. ---
+def preis_raster(roh):
+    """roh: Liste (t, preis), t zeitzonenbewusst -> (stunde, viertel, schritt_min).
+    stunde = Mittel der Viertel je voller Stunde (gemessen 21.09.: der Tibber-Stundenwert
+    IST dieses Mittel, max 0,01 ct). Liefert die API Stunden, traegt jedes Viertel den
+    Stundenwert. Zeitpunkte ausserhalb des 15-min-Rasters werden verworfen, nicht geraten."""
+    roh = sorted(roh)
+    schritt = min(((b[0] - a[0]).total_seconds() / 60.0 for a, b in zip(roh, roh[1:])), default=60.0)
+    je_h = {}
+    for t, p in roh:
+        if t.minute % 15 or t.second or t.microsecond:
+            continue
+        je_h.setdefault(t.replace(minute=0), []).append((t, p))
+    stunde, viertel = {}, {}
+    for th, lst in je_h.items():
+        stunde[th] = sum(p for _, p in lst) / len(lst)
+        if schritt >= 60.0:
+            for k in range(4):
+                viertel[th + dt.timedelta(minutes=15 * k)] = lst[0][1]
+        else:
+            for t, p in lst:
+                viertel[t] = p
+    return stunde, viertel, schritt
+# --- /VIERTEL_V1 ---
+
+# ============================================================================
+# BUDGET v2 (21.07., Beschluss Betreiber): Familien-Budget per RE-SIMULATION ab jetzt.
+# Export-Stunden gratis, Voll-Ladung waescht weg - beides folgt aus der Physik der
+# Simulation, keine Sonderregeln. Annahme: Zusatzlast laeuft in 2-kW-Bloecken ab jetzt.
+# ============================================================================
+def _resim(reihe, batt, extra_w, stunden_n):
+    """Frische Kopie der Basis-Reihe mit Zusatzlast in den ersten stunden_n Stunden."""
+    kopie = [{'t': r['t'], 'pv_w': r['pv_w'],
+              'last_w': r['last_w'] + (extra_w if i < stunden_n else 0.0),
+              'wp_w': r['wp_w'], 'preis': r['preis']} for i, r in enumerate(reihe)]
+    return simuliere(kopie, dict(batt))
+
+def budget_ab_jetzt(reihe, batt, basis_grid, zusatz_w=2000.0, max_kwh=40.0):
+    """Groesstes Zusatz-Paket [kWh] ab JETZT (zusatz_w-Bloecke), das KEINEN
+    zusaetzlichen Netzbezug im Horizont erzeugt. Binaersuche, 14 Iterationen."""
+    lo, hi = 0.0, max_kwh
+    for _ in range(14):
+        mitte = (lo + hi) / 2.0
+        n = max(1, int(round(mitte / (zusatz_w / 1000.0))))
+        if _resim(reihe, batt, zusatz_w, n)['grid_kwh'] <= basis_grid + 1e-6:
+            lo = mitte
+        else:
+            hi = mitte
+    return round(lo, 1)
+
+def geraet_check(reihe, batt, basis_grid, kwh, watt):
+    """EIN Geraet (kwh bei watt, Start JETZT) exakt pruefen: Re-Simulation statt
+    Schwellwert. gratis = die Export-Stunden des Laufs decken es praktisch allein."""
+    n = max(1, int(round(kwh / (watt / 1000.0))))
+    if _resim(reihe, batt, watt, n)['grid_kwh'] > basis_grid + 1e-6:
+        return 'heute nicht - morgen wieder Sonne'
+    exp = sum(r.get('export_kwh', 0.0) for r in reihe[:n])
+    return 'jetzt gratis (Ueberschuss)' if exp >= kwh * 0.9 else 'ok - laeuft ueber die Batterie'
+
+def tage_aus_pv(pv_wh, jetzt, quelle, profil, tage_max=8):
+    """SAUNA_WOCHE_V1: -> (tage {'JJJJ-MM-TT': [24 x kW]}, status, profil_kw {'werktag'|'wochenende': [24 x kW]}). Wirft nie.
+    pv_wh: {Stunde (zeitzonenbewusst, lokal): Wh}. Nur ab heute 00:00, hoechstens tage_max Tage; der Formfallback zaehlt nicht."""
+    tage, status = {}, 'OK'
+    try:
+        h0 = jetzt.replace(hour=0, minute=0, second=0, microsecond=0)
+        if str(quelle).startswith('FALLBACK'):
+            status = 'AUS: PV-Quelle %s' % quelle
+        else:
+            for t in sorted(pv_wh):
+                if t.date() < h0.date() or (t.date() - h0.date()).days >= tage_max:   # M12_UTC_V1: der Tag der Ortszeit
+                    continue
+                tage.setdefault(t.strftime('%Y-%m-%d'), [0.0] * 24)[t.hour] = round(pv_wh[t] / 1000.0, 2)
+            if not tage:
+                status = 'AUS: keine PV-Stunden ab heute (%s)' % quelle
+    except Exception as ex:
+        tage, status = {}, ('FEHLER: %s' % ex)[:120]
+    try:
+        pk = {'werktag': [round(profil.get((False, h), 450.0) / 1000.0, 3) for h in range(24)],
+              'wochenende': [round(profil.get((True, h), 450.0) / 1000.0, 3) for h in range(24)]}
+    except Exception as ex:
+        pk, status = None, ('FEHLER profil: %s' % ex)[:120]
+    return tage, status, pk
+
+# --- LERN_BUCHUNG_V1 (11.10.2026, Betreiber: "Angemeldetes raus" aus dem Lernen) ---
+# Die Stunden einer angemeldeten hohen Last zaehlen nicht ins Lastprofil: der Plan rechnet sie aus der Anmeldung (zusatz_last des
+# Verteilers), im Profil zaehlten sie doppelt. Die Fenster haelt der Kern dauerhaft in ~/modell/buchung.csv (LERN_BUCHUNG_V1,
+# MODELL_V14; der Recorder haelt den Schalter-Verlauf nur ~15 Tage). Fehlt die Datei oder ist sie unlesbar: Profil wie vorher,
+# der Grund steht in PROFIL_META. Nicht Angemeldetes bleibt drin (Median je Stunde).
+# LERN_BUCHUNG_V1 fest seit SCHALTER_FEST_ZR_V1 (06.12.2026, Aufraeumen 3; Rueckweg ein --zurueck)
+BUCHUNG_DATEI = os.path.join(HOME, 'modell', 'buchung.csv')
+PROFIL_VERSION = 'URLAUB_LERN_V1'   # vorher LERN_BUCHUNG_V1
+BUCHUNG_MIN_S = 900   # eine Stunde faellt weg, wenn sie mindestens 15 min mit einem Fenster ueberlappt
+
+def buchung_lesen(pfad=None):
+    """-> ([(an_epoch, aus_epoch)], signatur, hinweis). Wirft nie."""
+    p = pfad or BUCHUNG_DATEI
+    try:
+        if not os.path.exists(p):
+            return [], 'keine', 'ohne Buchungs-Reihe'
+        roh = open(p, 'rb').read()
+        import hashlib
+        sig = hashlib.md5(roh).hexdigest()[:12]
+        fw = []
+        for r in csv.DictReader(roh.decode('utf-8').splitlines()):
+            try:
+                a = dt.datetime.fromisoformat(r['an']).timestamp(); b = dt.datetime.fromisoformat(r['aus']).timestamp()
+            except Exception:
+                continue
+            if b > a:
+                fw.append((a, b))
+        return sorted(fw), sig, ''
+    except Exception as e:
+        return [], 'fehler', ('Buchungen unlesbar: %s' % e)[:80]
+
+def stunde_gebucht(t0, fenster, min_s=BUCHUNG_MIN_S):
+    """True, wenn die Stunde [t0, t0 + 1 h) (epoch) mindestens min_s Sekunden mit einem Fenster ueberlappt. Rein."""
+    return any(min(t0 + 3600, b) - max(t0, a) >= min_s for a, b in fenster)
+# --- /LERN_BUCHUNG_V1 ---
+
+# --- URLAUB_LERN_V1 (28.10.2026, Betreiber 26.10.: "ob ... nach dem urlaub das bekannte strom und waermeprofil weiterlaeuft und
+# nicht schon veraltet ... ist") ---
+# Die Stunden eines Urlaubs (Absenkbeginn bis Ankunft + 12 h; der Kern fuehrt ~/modell/urlaub.csv, MODELL_V24) zaehlen nicht ins
+# Lastprofil -- der Plan rechnet den Urlaub selbst (Verteiler URLAUB_HAUS_V1), danach soll das Profil der Alltag sein. Bleiben
+# fuer eine (Wochenende, Stunde) weniger als URLAUB_MIN_WERTE Werte, gilt fuer sie der Median mit den Urlaubsstunden (ein langer
+# Urlaub leert das Profil nie). Widerlegt, wenn der Haushalt nach einer Rueckkehr tagelang unter dem Plan liegt.
+# URLAUB_LERN_V1 fest seit SCHALTER_FEST_ZR_V1 (06.12.2026, Aufraeumen 3; Rueckweg ein --zurueck)
+URLAUB_DATEI = os.path.join(HOME, 'modell', 'urlaub.csv')
+URLAUB_NACH_S = 12 * 3600   # = Kern URLAUB['nach_h']
+URLAUB_MIN_WERTE = 3
+
+def urlaub_lesen(pfad=None):
+    """-> ([(an_epoch, ende_epoch + 12 h)], signatur, hinweis). Wirft nie."""
+    p = pfad or URLAUB_DATEI
+    try:
+        if not os.path.exists(p):
+            return [], 'keine', ''
+        roh = open(p, 'rb').read()
+        import hashlib
+        sig = hashlib.md5(roh).hexdigest()[:12]
+        fw = []
+        for r in csv.DictReader(roh.decode('utf-8').splitlines()):
+            try:
+                a = dt.datetime.fromisoformat(r['an']).timestamp(); b = dt.datetime.fromisoformat(r['ende']).timestamp() + URLAUB_NACH_S
+            except Exception:
+                continue
+            if b > a:
+                fw.append((a, b))
+        return sorted(fw), sig, ''
+    except Exception as e:
+        return [], 'fehler', ('Urlaub unlesbar: %s' % e)[:80]
+
+def profil_rechnen(werte):
+    """[(schluessel, W, urlaub)] -> (profil {schluessel: Median}, Anzahl ausgelassener Urlaubsstunden, Schluessel mit Rueckfall).
+    Ohne Urlaubsstunden = LERN_BUCHUNG_V1. Rein."""
+    alle, ohne = {}, {}
+    for k, w, u in werte:
+        alle.setdefault(k, []).append(w)
+        if not u:
+            ohne.setdefault(k, []).append(w)
+    profil = {}; rueck = []
+    for k, vals in alle.items():
+        v = ohne.get(k) or []
+        if len(v) < URLAUB_MIN_WERTE and len(v) < len(vals):
+            v = vals; rueck.append(k)
+        v = sorted(v)
+        profil[k] = round(v[len(v) // 2], 0)   # Median = robust
+    return profil, sum(1 for _k, _w, u in werte if u), sorted(rueck)
+# --- /URLAUB_LERN_V1 ---
+
+# --- KALTSTART_ZR_V1 (14.11.2026, EW3 par. 3 T3; Kopf oben) ---
+# PROFIL_MIN_ZEILEN: unter dieser Zahl Stunden Langzeitstatistik brach der Kern bis hier ab -- nur dort kann das Startprofil greifen.
+# STARTPROFIL_N0 = 3 = URLAUB_MIN_WERTE: ab drei Werten traut der Kern einem Median je Schluessel schon heute; mit drei gemessenen Stunden
+#   zaehlt die Messung halb, mit neun drei Viertel. Widerlegt, wenn ein neuer Standort in den ersten Tagen deutlich neben dem Plan liegt.
+# Merker 'schon gemessen' = PROFIL_DATEI liegt da: sie entsteht nur auf dem gemessenen Weg (der Kaltstart schreibt sie nie), liegt auf LXC
+#   (ein HA-Neustart beruehrt sie nicht) und bleibt nach Ablauf des Caches stehen (26 h ist nur die Frische, die Datei wird ueberschrieben,
+#   nie geloescht). Referenzstandort traegt sie schon. Widerlegt, wenn jemand ~/zeitreihe leert -- dann gilt der Standort wieder als neu.
+PROFIL_MIN_ZEILEN = 100
+STARTPROFIL_N0 = 3.0
+ANGABE_BEREICH = {'grundlast_w': (50.0, 5000.0), 'jahresverbrauch_kwh': (500.0, 50000.0)}
+LAST_QUELLE = 'OK: gemessen'   # das Attribut last_quelle des Plan-Sensors (Status der Lastreihe); kaltstart()/angabe_fuellen() setzen es
+
+def _angabe_gut(v, lo, hi):
+    try:
+        return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v) and v > 0 and lo <= v <= hi
+    except (OverflowError, TypeError, ValueError):
+        return False
+
+def angabe_aus_kennwerte(dinge):
+    """[Ding] -> (mittlere Last in W | None, Text). Die Angabe steht als Kennwert am Ding am Platz netz; beide Kennwerte gueltig ->
+    grundlast_w gilt (der Text nennt beide und ob sie sich widersprechen). Eine ungueltige Angabe gilt nie (auch nicht neben einer gueltigen). Rein."""
+    kw = {}
+    for d in dinge:
+        if d.get('platz') != 'netz':
+            continue
+        for k in sorted(ANGABE_BEREICH):
+            if k in (d.get('kennwerte') or {}):
+                kw.setdefault(k, []).append(d['kennwerte'][k])
+    if not kw:
+        return None, 'keine Angabe'
+    werte = {}
+    for k in sorted(kw):
+        if len(kw[k]) != 1:
+            return None, 'Angabe %s steht %d mal am Platz netz' % (k, len(kw[k]))
+        v = kw[k][0]; lo, hi = ANGABE_BEREICH[k]
+        if not _angabe_gut(v, lo, hi):
+            return None, ('Angabe unsinnig: %s = %s (Zahl von %g bis %g)' % (k, repr(v)[:20], lo, hi))[:120]
+        werte[k] = float(v)
+    jw = werte['jahresverbrauch_kwh'] * 1000.0 / 8760.0 if 'jahresverbrauch_kwh' in werte else None
+    if 'grundlast_w' in werte:
+        g = werte['grundlast_w']; t = 'grundlast_w %g W' % g
+        if jw is not None:
+            t += ' (gilt vor jahresverbrauch_kwh %g kWh im Jahr = %.0f W%s)' % (werte['jahresverbrauch_kwh'], jw,
+                                                                                ', die beiden Angaben widersprechen sich' if abs(jw - g) > 0.2 * g else '')
+        return g, t
+    return jw, 'jahresverbrauch_kwh %g kWh im Jahr = %.0f W' % (werte['jahresverbrauch_kwh'], jw)
+
+def angabe_lesen():
+    """-> (W | None, Text) aus dem Standort. Ein Standort, an dem pruefe() etwas meldet oder der unlesbar ist, hat keine Angabe. Wirft nie."""
+    try:
+        if basis_anlage.pruefe():
+            return None, 'der Standort meldet Befunde (pruefe) -- seine Angabe gilt nicht'
+        return angabe_aus_kennwerte(basis_anlage.dinge())
+    except Exception as ex:
+        return None, ('Standort unlesbar: %s' % ex)[:120]
+
+def startprofil_mischen(profil, n_je, angabe_w, n0=STARTPROFIL_N0):
+    """profil {schluessel: Median W}, n_je {schluessel: gemessene Stunden}, Angabe in W -> {schluessel: W} fuer alle 48 Schluessel:
+    Anteil gemessen = n / (n + n0), der Rest die Angabe; ohne Messung die Angabe. Rein."""
+    out = {}
+    for we in (False, True):
+        for h in range(24):
+            k = (we, h); n = n_je.get(k, 0); m = profil.get(k)
+            if m is None or n <= 0:
+                out[k] = round(angabe_w, 0)
+            else:
+                a = n / (n + n0)
+                out[k] = round(a * m + (1.0 - a) * angabe_w, 0)
+    return out
+
+def n_im_median(werte):
+    """[(schluessel, W, urlaub)] -> {schluessel: Zahl der Stunden, die profil_rechnen in den Median nimmt} (ohne Urlaub, ausser es blieben
+    weniger als URLAUB_MIN_WERTE). Rein."""
+    alle, ohne = {}, {}
+    for k, _w, u in werte:
+        alle[k] = alle.get(k, 0) + 1
+        if not u:
+            ohne[k] = ohne.get(k, 0) + 1
+    return {k: (ohne.get(k, 0) if (ohne.get(k, 0) >= URLAUB_MIN_WERTE or ohne.get(k, 0) == n) else n) for k, n in alle.items()}
+
+def _kein_profil(grund):
+    global LAST_QUELLE
+    LAST_QUELLE = 'FEHLER: kein Lastprofil: ' + grund
+    fehler('KALTSTART_ZR_V1 %s -- kein Plan' % LAST_QUELLE)
+    sys.exit(1)
+
+def kaltstart(profil, werte, rows):
+    """Weniger als PROFIL_MIN_ZEILEN Stunden Langzeitstatistik -> (profil, meta) aus der Angabe des Standorts, gleitend durch das Gemessene
+    ersetzt -- nur an einem neuen Standort mit lebender Quelle. Sonst Status im Fehlerkanal, rc 1, kein Plan (die Reihe wird nicht erfunden)."""
+    global LAST_QUELLE
+    n_zeilen = len(rows)
+    if os.path.exists(PROFIL_DATEI):
+        _kein_profil('die Langzeitstatistik hat nur %d Stunden (gemessen ab %d), das Lastprofil war hier schon gemessen (%s liegt da) -- '
+                     'Statistik oder Lastquelle weg' % (n_zeilen, PROFIL_MIN_ZEILEN, os.path.basename(PROFIL_DATEI)))
+    if st(PROFIL_QUELLE) is None:
+        _kein_profil('die Lastquelle %s ist tot (unavailable/unknown)' % PROFIL_QUELLE)
+    if rows and all(r.get('mean') is None for r in rows):
+        _kein_profil('die %d Stunden Langzeitstatistik tragen keinen Wert' % n_zeilen)
+    w, txt = angabe_lesen()
+    if w is None:
+        if txt == 'keine Angabe':
+            _kein_profil('weder Historie (%d Stunden Langzeitstatistik, gemessen ab %d) noch Angabe des Standorts (Kennwert grundlast_w oder '
+                         'jahresverbrauch_kwh am Ding am Platz netz)' % (n_zeilen, PROFIL_MIN_ZEILEN))
+        _kein_profil('zu wenig Historie (%d Stunden Langzeitstatistik, gemessen ab %d) und die Angabe des Standorts gilt nicht: %s' % (
+            n_zeilen, PROFIL_MIN_ZEILEN, txt))
+    n_je = n_im_median(werte)
+    p = startprofil_mischen(profil, n_je, w)
+    n_gem = sum(1 for k in p if n_je.get(k) and k in profil)
+    LAST_QUELLE = ('ZU WENIG: Startprofil aus der Angabe des Standorts (%s), %d von 48 Schluesseln teils gemessen (%d Stunden Langzeitstatistik, '
+                   'Anteil gemessen n / (n + %g), ab %d Stunden gemessen)' % (txt, n_gem, n_zeilen, STARTPROFIL_N0, PROFIL_MIN_ZEILEN))
+    sys.stderr.write('%s HINWEIS KALTSTART_ZR_V1 %s\n' % (_uhr(), LAST_QUELLE))
+    return p, '%s, KALTSTART_ZR_V1: %s' % (PROFIL_QUELLE, LAST_QUELLE)
+
+def angabe_fuellen(profil, meta):
+    """Gemessenes Profil: Schluessel ohne Messung bekommen die gueltige Angabe des Standorts statt 450 W. Alle 48 belegt (Referenzstandort) oder
+    keine gueltige Angabe -> unveraendert (bei 48 wird die Angabe gar nicht gelesen)."""
+    global LAST_QUELLE
+    fehlt = [(we, h) for we in (False, True) for h in range(24) if (we, h) not in profil]
+    if not fehlt:
+        return profil, meta
+    w, txt = angabe_lesen()
+    if w is None:
+        return profil, meta
+    p = dict(profil)
+    for k in fehlt:
+        p[k] = round(w, 0)
+    LAST_QUELLE = 'OK: gemessen, %d von 48 Schluesseln aus der Angabe des Standorts (%s), bis sie gemessen sind' % (len(fehlt), txt)
+    return p, '%s, KALTSTART_ZR_V1: %s' % (meta, LAST_QUELLE)
+# --- /KALTSTART_ZR_V1 ---
+
+# --- PREIS_FEST_ZR_V1 (23.11.2026, EW3 T1; Kopf oben) ---
+def tarif_fest_lesen():
+    """-> (EUR/kWh | None, Text). Der feste Tarif des Standorts: nur ohne Rolle preis.tibber und mit Kennwert bezug_ct_kwh am Platz netz. Wirft nie."""
+    try:
+        basis_anlage.ent('preis.tibber')
+        return None, 'Rolle preis.tibber zugeordnet'
+    except basis_anlage.RolleFehlt:
+        pass
+    except Exception as ex:
+        return None, ('Standort unlesbar: %s' % ex)[:120]
+    try:
+        ct = basis_anlage.kennwert('netz', 'bezug_ct_kwh')
+    except Exception as ex:
+        return None, ('Kennwert bezug_ct_kwh unbrauchbar: %s' % ex)[:160]
+    if ct is None:
+        return None, 'kein Kennwert bezug_ct_kwh am Platz netz'
+    return ct / 100.0, 'FESTER TARIF %g ct/kWh (Angabe des Standorts)' % ct
+# --- /PREIS_FEST_ZR_V1 ---
+
+# --- MUST_BEFUND_ZR_V1 (23.11.2026, EW3 T1 Nachbesserung; Kopf oben) ---
+def _must_befund():
+    """-> '' ohne Befund (der Abbruch-Text bleibt zeichengleich), sonst ' -- der Standort meldet n Befund(e) (pruefe), zuerst: ...'. Wirft nie."""
+    try:
+        _b = basis_anlage.pruefe()
+        return (' -- der Standort meldet %d Befund(e) (pruefe), zuerst: %s' % (len(_b), str(_b[0])[:160])) if _b else ''
+    except Exception as _ex:
+        return ' -- Standort unlesbar: %s' % str(_ex)[:120]
+# --- /MUST_BEFUND_ZR_V1 ---
+
+# --- OHNE_VORLAGE_ZR_V1 (23.11.2026, EW3 T2; Kopf oben) ---
+OHNE_VORLAGE = []   # die Ersatzwerte dieses Laufs (Text); Referenzstandort: leer
+_HAUS_FLOOR_HW_PCT = 5.0   # derselbe Ersatz wie der Verteiler ohne die Vorlage (vt_01 P['haus_floor_hw_pct'], Gen24 SOC_MIN 5, Notstrom 5)
+
+
+def vorlage_fehlt_hier(schluessel, S_):
+    """True nur, wenn der Standort die Vorlage nennt (ohne_vorlage) UND HA sie nicht kennt (S_ = /api/states). Wirft nie (kaputt -> False)."""
+    try:
+        return basis_anlage.ent(schluessel) not in S_ and schluessel in basis_anlage.ohne_vorlage()
+    except Exception:
+        return False
+
+
+def vorlage_zahl(schluessel, vorgabe, ersatz, text, gilt=True):
+    """Die Vorlage wie bisher (num mit dem Vorgabewert der Stelle); nur wenn sie erklaert fehlt (und gilt: ohne Hausakku gelten Floor und Deckel
+    nicht, die Groesse null von ZR_DING_V1 ersetzt sie), der Ersatz -- und der Text in OHNE_VORLAGE."""
+    if gilt and vorlage_fehlt_hier(schluessel, S):
+        OHNE_VORLAGE.append(text)
+        return ersatz
+    return num(_rolle(schluessel), vorgabe)
+
+
+def prognose_summe(summe, liste, vorgabe, merken=True):
+    """Die Summen-Rolle wie bisher; ist sie NICHT zugeordnet und die Listen-Rolle je Dach schon: die Summe der Liste (ein toter Eintrag -> vorgabe,
+    wie eine tote Summe). -> Zahl."""
+    try:
+        basis_anlage.ent(summe)
+        return num(_rolle(summe), vorgabe)
+    except basis_anlage.RolleFehlt:
+        pass
+    except Exception:
+        return num(_rolle(summe), vorgabe)
+    try:
+        L = basis_anlage.liste(liste)
+    except Exception:
+        return num(_rolle(summe), vorgabe)
+    w = [num(e_, None) for e_ in L]
+    if not L or any(x is None for x in w):
+        return vorgabe
+    if merken:
+        OHNE_VORLAGE.append('%s = Summe der %d Werte je Dach' % (summe, len(L)))
+    return sum(w)
+
+def _rest_ohne_rolle():   # PROGNOSE_REST_ZR_V1: True nur, wenn am PV-Ding die Rolle pv.prognose_rest_kwh nicht zugeordnet ist (ohne PV-Ding nie; wirft nie; kaputt -> False)
+    try:
+        basis_anlage.ent('pv.prognose_rest_kwh')
+        return False
+    except basis_anlage.RolleFehlt:
+        try:
+            return basis_anlage.hat_platz('pv')
+        except Exception:
+            return False
+    except Exception:
+        return False
+# --- /OHNE_VORLAGE_ZR_V1 ---
+
+def selftest():
+    t0 = dt.datetime(2026, 7, 20, 6, 0, tzinfo=LOKAL)
+    reihe = []
+    for i in range(HORIZONT):
+        t = t0 + dt.timedelta(hours=i)
+        pv = max(0.0, math.sin((t.hour - 5) / 16.0 * math.pi)) * 8000 if 5 <= t.hour <= 21 else 0.0
+        reihe.append({'t': t, 'pv_w': pv, 'last_w': 400.0, 'wp_w': 0.0, 'preis': 0.25})
+    batt = {'soc': 50.0, 'floor': 15.0, 'deckel': 80.0, 'kap': 19.68, 'eta': 0.864,
+            'verfuegbar': True, 'max_charge_w': MAX_CHARGE_W, 'ps_limit_w': PS_LIMIT_W, 'ps_bis_stunde': PS_BIS_STUNDE}
+    k = simuliere(reihe, batt)
+    ok = True
+    def chk(name, cond):
+        nonlocal ok
+        print('  [%s] %s' % ('ok' if cond else 'FEHLER', name)); ok = ok and cond
+    print('== SELFTEST ==')
+    from basis.publish import mqtt_ziele as _mz   # MQTT_HOST_AUS_HASS_V1
+    _mzr = _mz(open(os.path.abspath(__file__), encoding='utf-8').read())
+    chk('MQTT_HOST_AUS_HASS_V1: die Verbindung zum Broker ueber mqtt_host %s' % (_mzr,), _mzr == (1, []))
+    chk('Budget > 0', k['budget_kwh'] > 0)
+    chk('Pool nie ueber Deckel', all(r['pool_kwh'] <= k['pool_max'] + 1e-6 for r in reihe))
+    chk('kein Netz am Sonnentag', k['grid_kwh'] < 3.0)
+    # --- G15_PSPROBE_V1 (28.07.2026) ---
+    # Diese Probe hing an der Haupt-Attrappe. Seit G15 traegt die den LIVE-Fall
+    # (ps_limit_w = -1), in dem der Peak-Shaving-Zweig nie betreten wird - die Probe
+    # bewachte also einen toten Codepfad und meldete dabei 'ok'. Sie bekommt jetzt eine
+    # eigene Attrappe, damit sie prueft, was sie zu pruefen behauptet.
+    b_ps = dict(batt, ps_limit_w=500.0)
+    r_ps = [dict(r) for r in reihe]
+    k_ps = simuliere(r_ps, b_ps)
+    chk('PS-Zweig (eigene Attrappe): voll erst nach Peak-Shaving-Ende moeglich',
+        k_ps['voll_um'] is None or k_ps['voll_um'].hour >= 12)
+    # Und der LIVE-Fall bekommt zum ersten Mal eine eigene Probe: die Ladedrossel muss
+    # wirken. Mit 500 W statt MAX_CHARGE_W muss der Akku deutlich spaeter voll werden -
+    # sonst ist cap_w in simuliere() wirkungslos oder invertiert.
+    b_lo = dict(batt, max_charge_w=500.0)
+    r_lo = [dict(r) for r in reihe]
+    k_lo = simuliere(r_lo, b_lo)
+    chk('Ladedrossel wirkt: 500 W fuellt spaeter als %d W' % int(MAX_CHARGE_W),
+        k['voll_um'] is not None
+        and (k_lo['voll_um'] is None or k['voll_um'] < k_lo['voll_um']))
+    # --- /G15_PSPROBE_V1 ---
+    chk('nachts Export 0', all(r['export_kwh'] == 0 for r in reihe if r['pv_w'] == 0))
+    b2 = dict(batt, verfuegbar=False)
+    r2 = [dict(r) for r in reihe]
+    k2 = simuliere(r2, b2)
+    chk('nicht verfuegbar -> mehr Netz', k2['grid_kwh'] > k['grid_kwh'])
+    # --- SAUNA_WOCHE_V1: Tage aus der PV-Kurve
+    _pv = {t0 + dt.timedelta(hours=i): 1000.0 * (i % 24) for i in range(-30, 24 * 9)}
+    _tg, _ts, _pk = tage_aus_pv(_pv, t0, 'energy/solar_forecast', {(False, 5): 300.0, (True, 5): 700.0})
+    _k = sorted(_tg)
+    chk('Tage: ab heute, hoechstens 8, je 24 Stunden, Wert je Stunde in kW', _ts == 'OK' and len(_k) == 8 and _k[0] == t0.strftime('%Y-%m-%d')
+        and all(len(_tg[d]) == 24 for d in _k))
+    _d1 = t0 + dt.timedelta(days=1)
+    chk('Tage: Stunde 10 morgen = Wert der Kurve an dieser Stunde', _tg[_d1.strftime('%Y-%m-%d')][10] == round(_pv[_d1.replace(hour=10)] / 1000.0, 2))
+    chk('Tage: gestern fehlt', (t0 - dt.timedelta(days=1)).strftime('%Y-%m-%d') not in _tg)
+    chk('Profil: werktag/wochenende je 24, Default 0,45', _pk['werktag'][5] == 0.3 and _pk['wochenende'][5] == 0.7 and _pk['werktag'][0] == 0.45 and len(_pk['wochenende']) == 24)
+    chk('Formfallback -> AUS, keine Tage', tage_aus_pv(_pv, t0, 'FALLBACK-form (grob!)', {})[:2] == ({}, 'AUS: PV-Quelle FALLBACK-form (grob!)'))
+    chk('leer -> AUS', tage_aus_pv({}, t0, 'energy/solar_forecast', {})[1].startswith('AUS'))
+    chk('kaputt -> FEHLER, wirft nicht', tage_aus_pv({'x': 1}, t0, 'energy/solar_forecast', {})[1].startswith('FEHLER'))
+    # --- KERN_FAKTOR_V1: ohne 'faktor' rechnet der Pool mit eta (wie bisher); mit faktor skaliert nur der Pool, Laden bleibt x eta
+    r3 = [dict(r) for r in reihe]; k3 = simuliere(r3, dict(batt, faktor=batt['eta']))
+    chk('Kern-Faktor = eta -> identisch zu ohne Faktor', k3 == k and all(a_['pool_kwh'] == b_['pool_kwh'] for a_, b_ in zip(r3, reihe)))
+    r4 = [dict(r) for r in reihe]; k4 = simuliere(r4, dict(batt, faktor=0.885))
+    chk('Kern-Faktor 0,885 -> pool_max = (deckel-floor) x kap x 0,885', abs(k4['pool_max'] - round(0.65 * 19.68 * 0.885, 2)) < 0.006)
+    r5 = [dict(r) for r in reihe]; k5 = simuliere(r5, dict(batt, faktor=0.80))
+    chk('kleinerer Faktor -> Budget nie groesser', k5['budget_kwh'] <= k4['budget_kwh'] and k5['pool_max'] < k4['pool_max'])
+    # --- VIERTEL_V1: dieselbe Reihe in Vierteln trifft je Stunde exakt die Stundenreihe
+    #     (stundenkonstante Eingaenge); der Preis-Raster rechnet Viertel und Stunden richtig.
+    _rq = [{'t': r['t'] + dt.timedelta(minutes=15 * _k), 'pv_w': r['pv_w'], 'last_w': r['last_w'],
+            'wp_w': r['wp_w'], 'preis': r['preis']} for r in reihe for _k in range(4)]
+    _kq = simuliere(_rq, dict(batt), 0.25)
+    chk('Viertel == Stunde: Netz, Export, Pool je Stunde',
+        all(abs(sum(x['grid_kwh'] for x in _rq[4 * i:4 * i + 4]) - r['grid_kwh']) <= 0.003
+            and abs(sum(x['export_kwh'] for x in _rq[4 * i:4 * i + 4]) - r['export_kwh']) <= 0.003
+            and abs(_rq[4 * i + 3]['pool_kwh'] - r['pool_kwh']) <= 0.011 for i, r in enumerate(reihe)))
+    chk('Viertel == Stunde: Budget und Netz 48h', abs(_kq['budget_kwh'] - k['budget_kwh']) <= 0.011
+        and abs(_kq['grid_kwh'] - k['grid_kwh']) <= 0.05)
+    _rf = [{'t': x['t'], 'pv_w': x['pv_w'], 'last_w': x['last_w'], 'wp_w': x['wp_w'], 'preis': x['preis']}
+           for x in _rq]
+    simuliere(_rf, dict(batt))
+    chk('Gegenprobe beisst: Viertel mit Schritt 1 h weichen ab',
+        abs(sum(x['export_kwh'] for x in _rf) - sum(r['export_kwh'] for r in reihe)) > 0.05)
+    _z = dt.datetime(2026, 9, 21, 17, 0, tzinfo=LOKAL)
+    _st, _vi, _sc = preis_raster([(_z + dt.timedelta(minutes=15 * i), p) for i, p in
+                                  enumerate([0.199, 0.252, 0.333, 0.414, 0.40, 0.40, 0.40, 0.40])])
+    chk('Preis-Raster Viertel: Stunde = Mittel, Viertel einzeln',
+        _sc == 15.0 and abs(_st[_z] - 0.2995) < 1e-9 and len(_vi) == 8
+        and abs(_vi[_z + dt.timedelta(minutes=45)] - 0.414) < 1e-9)
+    _st2, _vi2, _sc2 = preis_raster([(_z, 0.30), (_z + dt.timedelta(hours=1), 0.40)])
+    chk('Preis-Raster Stunden: jedes Viertel traegt den Stundenwert',
+        _sc2 == 60.0 and len(_vi2) == 8 and _vi2[_z + dt.timedelta(minutes=30)] == 0.30)
+    _rp = [{'t': x['t'], 'pv_w': x['pv_w'] * 0.83, 'last_w': x['last_w'], 'wp_w': x['wp_w'],
+            'preis': x['preis']} for x in _rq]
+    simuliere(_rp, dict(batt), 0.25)
+    chk('VIERTEL_V2: vorsichtige PV -- Pool nie hoeher, Netz nie kleiner als mit der Prognose',
+        all(p['pool_kwh'] <= q['pool_kwh'] + 1e-9 and p['grid_kwh'] >= q['grid_kwh'] - 1e-9
+            for p, q in zip(_rp, _rq)) and any(p['pool_kwh'] < q['pool_kwh'] for p, q in zip(_rp, _rq)))
+    # --- /VIERTEL_V1
+    # --- M12_UTC_V1: die Stunden ueber die Zeitumstellung
+    if BERLIN is not None:
+        _u = dt.datetime(2026, 10, 24, 20, 0, tzinfo=UTC)
+        _s = zeiten_ab(ort(_u), 12)
+        chk('M12: 25.10. ab 22:00 -- 02 Uhr zweimal, Versatz +02 dann +01, je 1 h, 12 eindeutige Zeiten',
+            [x.hour for x in _s] == [22, 23, 0, 1, 2, 2, 3, 4, 5, 6, 7, 8] and _s[4].utcoffset() == dt.timedelta(hours=2)
+            and _s[5].utcoffset() == dt.timedelta(hours=1) and all(b_ - a_ == dt.timedelta(hours=1) for a_, b_ in zip(_s, _s[1:]))
+            and len(set(x.isoformat() for x in _s)) == 12 and _s[5].isoformat() == '2026-10-25T02:00:00+01:00')
+        _alt = [ort(_u) + dt.timedelta(hours=i) for i in range(12)]
+        chk('M12: Gegenprobe beisst -- der feste Versatz des Laufs zeigt nach der Umstellung 03 statt 02', _alt[5].hour == 3)
+        chk('M12: Schluessel aus verschiedenen Wegen treffen sich', {ort(_u + dt.timedelta(hours=5)): 7}.get(_s[5]) == 7
+            and {_s[5]: 7}.get(ort(dt.datetime.fromisoformat('2026-10-25T01:00:00+00:00'))) == 7)
+        _m = zeiten_ab(ort(dt.datetime(2027, 3, 27, 22, 0, tzinfo=UTC)), 6)
+        chk('M12: 28.03. ab 23:00 -- 02 Uhr fehlt', [x.hour for x in _m] == [23, 0, 1, 3, 4, 5])
+        _q = zeiten_ab(ort(_u), 48, 15)
+        chk('M12: Viertel ueber die Umstellung -- 48 eindeutig, je 900 s', len(set(_q)) == 48 and all((b_ - a_).total_seconds() == 900 for a_, b_ in zip(_q, _q[1:])))
+        _pv = {x: 1000.0 * (x.hour + 1) for x in zeiten_ab(ort(dt.datetime(2026, 10, 24, 22, 0, tzinfo=UTC)), 25)}
+        _tg = tage_aus_pv(_pv, ort(dt.datetime(2026, 10, 25, 9, 0, tzinfo=UTC)), 'energy/solar_forecast', {})[0]
+        chk('M12: Tage am 25.10. -- 00 Uhr gehoert dazu, 18 Uhr ist 18 Uhr Ortszeit', '2026-10-25' in _tg and _tg['2026-10-25'][18] == 19.0
+            and _tg['2026-10-25'][0] == 1.0 and _tg['2026-10-25'][23] == 24.0 and '2026-10-24' not in _tg)
+    # LERN_BUCHUNG_V1
+    import tempfile, shutil
+    _td = tempfile.mkdtemp()
+    try:
+        _p = os.path.join(_td, 'buchung.csv')
+        with open(_p, 'w', newline='') as fh:
+            fh.write('an,aus,schalter,quelle\r\n2026-10-10T09:00:12+02:00,2026-10-10T15:00:40+02:00,input_boolean.hohe_last_2,HA-Verlauf\r\n'
+                     'kaputt,2026-10-10T15:00:00+02:00,x,y\r\n')
+        _fw, _sig, _h = buchung_lesen(_p)
+        chk('Buchung: ein lesbares Fenster, die kaputte Zeile faellt weg, Signatur', len(_fw) == 1 and len(_sig) == 12 and _h == '')
+        _h9 = dt.datetime(2026, 10, 10, 9, 0, tzinfo=dt.timezone(dt.timedelta(hours=2))).timestamp()
+        _g = [stunde_gebucht(_h9 + i * 3600, _fw) for i in range(-1, 8)]
+        chk('Buchung: 09-14 Uhr gebucht, 08 und 15 Uhr nicht (15:00:40 = 40 s)', _g == [False, True, True, True, True, True, True, False, False])
+        chk('Buchung: fehlt die Datei -> keine Fenster, Hinweis', buchung_lesen(os.path.join(_td, 'nie.csv'))[0] == [] and buchung_lesen(os.path.join(_td, 'nie.csv'))[1] == 'keine')
+        with open(_p, 'wb') as fh:
+            fh.write(b'\xff\xfe\x00kaputt')
+        chk('Buchung: unlesbare Datei -> keine Fenster, Grund, kein Absturz', buchung_lesen(_p)[1] == 'fehler' and buchung_lesen(_p)[0] == [])
+        # URLAUB_LERN_V1
+        _pu = os.path.join(_td, 'urlaub.csv')
+        with open(_pu, 'w', newline='') as fh:
+            fh.write('bis,an,ende,quelle,stand\r\n2026-10-24T12:00:00+01:00,2026-10-17T04:00:00+02:00,2026-10-24T12:00:00+01:00,Saat,x\r\n'
+                     'kaputt,x,y,z,w\r\n')
+        _uf, _us, _uh = urlaub_lesen(_pu)
+        chk('Urlaub: ein Fenster bis Ankunft + 12 h (25.10. 00:00), kaputte Zeile faellt weg', len(_uf) == 1 and len(_us) == 12 and _uh == ''
+            and _uf[0][1] == dt.datetime(2026, 10, 25, 0, 0, tzinfo=dt.timezone(dt.timedelta(hours=1))).timestamp())
+        chk('Urlaub: fehlt die Datei -> keine Fenster, kein Hinweis', urlaub_lesen(os.path.join(_td, 'nie.csv'))[:2] == ([], 'keine'))
+        _K = (True, 12)
+        _w = [(_K, 600.0, False)] * 3 + [(_K, 450.0, True)] * 4 + [((False, 3), 400.0, False)]
+        _p, _nu, _r = profil_rechnen(_w)
+        chk('Urlaub: Wochenende 12 Uhr ohne Urlaubsstunden 600 statt 450, 4 h ausgelassen', _p[_K] == 600.0 and _nu == 4 and _r == [])
+        _p2, _n2, _r2 = profil_rechnen([(_K, 600.0, False)] * 2 + [(_K, 450.0, True)] * 4)
+        chk('Urlaub: nur 2 Alltagswerte -> Median mit Urlaub, Schluessel genannt', _p2[_K] == 450.0 and _r2 == [_K])
+        chk('Urlaub: ohne Urlaubsstunden = LERN_BUCHUNG_V1 (Median aller)', profil_rechnen([(_K, x, False) for x in (500.0, 700.0, 600.0)])[0] == {_K: 600.0})
+        _h = dt.datetime(2026, 10, 17, 3, 0, tzinfo=dt.timezone(dt.timedelta(hours=2))).timestamp()
+        chk('Urlaub: 17.10. 03 Uhr Alltag, 04 Uhr Urlaub; 24.10. 23 Uhr noch Urlaub, 25.10. 00 Uhr Alltag',
+            [stunde_gebucht(_h, _uf), stunde_gebucht(_h + 3600, _uf)] == [False, True]
+            and [stunde_gebucht(_uf[0][1] - 3600, _uf), stunde_gebucht(_uf[0][1], _uf)] == [True, False])
+    finally:
+        shutil.rmtree(_td, ignore_errors=True)
+    # KALTSTART_ZR_V1
+    _a = lambda kw_: angabe_aus_kennwerte([{'platz': 'netz', 'kennwerte': kw_}])
+    chk('Kaltstart: grundlast_w 600 -> 600 W', _a({'grundlast_w': 600})[0] == 600.0)
+    chk('Kaltstart: jahresverbrauch_kwh 4380 -> 500 W (kWh x 1000 / 8760)', _a({'jahresverbrauch_kwh': 4380})[0] == 500.0)
+    chk('Kaltstart: beide gueltig -> grundlast_w gilt, der Text sagt es und meldet den Widerspruch', _a({'grundlast_w': 700, 'jahresverbrauch_kwh': 4380})[0] == 700.0
+        and 'gilt vor jahresverbrauch_kwh' in _a({'grundlast_w': 700, 'jahresverbrauch_kwh': 4380})[1]
+        and 'widersprechen' in _a({'grundlast_w': 600, 'jahresverbrauch_kwh': 20000})[1] and 'widersprechen' not in _a({'grundlast_w': 500, 'jahresverbrauch_kwh': 4380})[1])
+    chk('Kaltstart: unsinnig (Bereich, Text, Wahrheitswert, 0, nan, riesig, eine von zwei) -> keine Angabe, Grund genannt',
+        all(_a(kw_)[0] is None and _a(kw_)[1].startswith('Angabe unsinnig') for kw_ in (
+            {'grundlast_w': 49}, {'grundlast_w': 5001}, {'grundlast_w': '600'}, {'grundlast_w': True}, {'grundlast_w': 0}, {'grundlast_w': 10 ** 400},
+            {'grundlast_w': float('nan')}, {'jahresverbrauch_kwh': 499}, {'jahresverbrauch_kwh': 50001}, {'grundlast_w': 600, 'jahresverbrauch_kwh': 10})))
+    chk('Kaltstart: Grenzen gelten (50 W, 5000 W, 500 kWh, 50000 kWh)', _a({'grundlast_w': 50})[0] == 50.0 and _a({'grundlast_w': 5000.0})[0] == 5000.0
+        and _a({'jahresverbrauch_kwh': 500})[0] is not None and _a({'jahresverbrauch_kwh': 50000})[0] is not None)
+    chk('Kaltstart: ohne Angabe -> keine', _a({})[:2] == (None, 'keine Angabe') and angabe_aus_kennwerte([])[0] is None)
+    chk('Kaltstart: eine Angabe an einem anderen Ding zaehlt nicht', angabe_aus_kennwerte([{'platz': None, 'kennwerte': {'grundlast_w': 600}}])[0] is None)
+    _m = startprofil_mischen({(False, 5): 900.0}, {(False, 5): 3}, 600.0)
+    chk('Kaltstart: 48 Schluessel; n 3 -> halb gemessen (750), ohne Messung die Angabe', len(_m) == 48 and _m[(False, 5)] == 750.0 and _m[(True, 5)] == 600.0)
+    chk('Kaltstart: der Anteil gemessen waechst mit n (1 -> 675, 9 -> 825)', startprofil_mischen({(False, 5): 900.0}, {(False, 5): 1}, 600.0)[(False, 5)] == 675.0
+        and startprofil_mischen({(False, 5): 900.0}, {(False, 5): 9}, 600.0)[(False, 5)] == 825.0)
+    _K5 = (False, 5)
+    chk('Kaltstart: n zaehlt die Stunden im Median (3 Alltag + 4 Urlaub -> 3; 2 Alltag + 4 Urlaub -> 6)',
+        n_im_median([(_K5, 1.0, False)] * 3 + [(_K5, 1.0, True)] * 4) == {_K5: 3} and n_im_median([(_K5, 1.0, False)] * 2 + [(_K5, 1.0, True)] * 4) == {_K5: 6})
+    # PREIS_FEST_ZR_V1
+    _e0, _k0 = basis_anlage.ent, getattr(basis_anlage, 'kennwert', None)
+    def _rf(s_):
+        raise basis_anlage.RolleFehlt('anlage: Rolle preis.tibber ist hier nicht zugeordnet')
+    def _kaputt(p_, n_):
+        raise ValueError('anlage: Kennwert bezug_ct_kwh = 0.3 -- eine Zahl von 5 bis 200 ct/kWh am Platz netz')
+    try:
+        basis_anlage.ent = _rf; basis_anlage.kennwert = lambda p_, n_: 32.5
+        _f = tarif_fest_lesen()
+        chk('fester Tarif: ohne Rolle mit Kennwert 32,5 ct -> 0,325 EUR/kWh und der Text', abs(_f[0] - 0.325) < 1e-12 and _f[1] == 'FESTER TARIF 32.5 ct/kWh (Angabe des Standorts)')
+        basis_anlage.kennwert = lambda p_, n_: None
+        chk('fester Tarif: ohne Rolle ohne Kennwert -> wie bisher (Tibber, sonst FALLBACK)', tarif_fest_lesen() == (None, 'kein Kennwert bezug_ct_kwh am Platz netz'))
+        basis_anlage.kennwert = _kaputt
+        chk('fester Tarif: kaputter Kennwert -> wie bisher, der Grund im Text', tarif_fest_lesen()[0] is None and 'unbrauchbar' in tarif_fest_lesen()[1])
+        basis_anlage.ent = lambda s_: 'sensor.test_preise'; basis_anlage.kennwert = lambda p_, n_: 32.5
+        chk('fester Tarif: mit Rolle (Referenzstandort) Tibber wie bisher, auch neben einem Kennwert', tarif_fest_lesen() == (None, 'Rolle preis.tibber zugeordnet'))
+    finally:
+        basis_anlage.ent, basis_anlage.kennwert = _e0, _k0
+    _p0 = basis_anlage.pruefe   # MUST_BEFUND_ZR_V1
+    def _wirft():
+        raise ValueError('anlage: dinge fehlerhaft')
+    try:
+        basis_anlage.pruefe = lambda: []
+        _m0 = _must_befund()
+        basis_anlage.pruefe = lambda: ['Ding t_netz: Kennwert grundlast_w = 10 -- eine Zahl von 50 bis 5000 W am Platz netz', 'zweiter']
+        _m1 = _must_befund()
+        basis_anlage.pruefe = _wirft
+        _m2 = _must_befund()
+        chk('MUST-Abbruch: ohne Befund kein Zusatz (Text zeichengleich), mit Befund Zahl und erster Befund, unlesbar der Grund -- wirft nie',
+            _m0 == '' and _m1 == ' -- der Standort meldet 2 Befund(e) (pruefe), zuerst: Ding t_netz: Kennwert grundlast_w = 10 -- eine Zahl von 50 bis 5000 W am Platz netz'
+            and _m2 == ' -- Standort unlesbar: anlage: dinge fehlerhaft')
+    finally:
+        basis_anlage.pruefe = _p0
+    try:
+        _kw = ((basis_anlage.katalog().get('plaetze') or {}).get('netz') or {}).get('kennwerte') or {}
+        chk('Katalog: die Bereiche von grundlast_w und jahresverbrauch_kwh am Platz netz = ANGABE_BEREICH (eine Wahrheit)',
+            not _kw or all(tuple(float(x) for x in _kw[k_]['bereich']) == ANGABE_BEREICH[k_] for k_ in ANGABE_BEREICH))
+    except Exception as _ex:
+        chk('Katalog lesbar fuer den Bereichs-Vergleich (%s)' % _ex, False)
+    # OHNE_VORLAGE_ZR_V1
+    global S
+    _g0 = {k_: getattr(basis_anlage, k_) for k_ in ('ent', 'liste', 'ohne_vorlage')}
+    _S0 = globals().get('S'); _n0 = globals().get('num')
+    def _num_t(e_, d_):   # wie num()/st() unten (die stehen hinter dem Selbsttest): tot/unbekannt -> der Vorgabewert
+        try:
+            v_ = S[e_]['state']
+            return float(d_ if v_ in ('unknown', 'unavailable', 'none', '') else v_)
+        except (KeyError, TypeError, ValueError):
+            return d_
+    globals()['num'] = _num_t
+    def _rf(s_):
+        raise basis_anlage.RolleFehlt('anlage: Rolle %s ist hier nicht zugeordnet' % s_)
+    try:
+        S = {'sensor.d1': {'state': '1.5'}, 'sensor.d2': {'state': '2.25'}, 'sensor.d3': {'state': 'unavailable'}, 'sensor.summe': {'state': '9'},
+             'sensor.floor_tot': {'state': 'unavailable'}}
+        basis_anlage.ent = lambda s_: {'akku.floor_effektiv': 'sensor.floor_x', 'pv.prognose_morgen_kwh': 'sensor.summe'}.get(s_, 'sensor.x')
+        basis_anlage.ohne_vorlage = lambda: ['akku.floor_effektiv']
+        del OHNE_VORLAGE[:]
+        chk('ohne Vorlage: genannt und nicht in HA -> der Ersatz 5 % und der Text', vorlage_zahl('akku.floor_effektiv', 15.0, 5.0, 'T') == 5.0 and OHNE_VORLAGE == ['T'])
+        basis_anlage.ohne_vorlage = lambda: []
+        chk('ohne Vorlage: nicht genannt -> wie bisher (Vorgabe der Stelle), kein Text', vorlage_zahl('akku.floor_effektiv', 15.0, 5.0, 'U') == 15.0 and OHNE_VORLAGE == ['T'])
+        basis_anlage.ohne_vorlage = lambda: ['akku.floor_effektiv']
+        basis_anlage.ent = lambda s_: 'sensor.floor_tot'
+        chk('ohne Vorlage: genannt, aber in HA da und tot -> wie bisher (tot ist nie fehlt)', vorlage_zahl('akku.floor_effektiv', 15.0, 5.0, 'V') == 15.0 and OHNE_VORLAGE == ['T'])
+        def _ovk():
+            raise ValueError('kaputt')
+        basis_anlage.ohne_vorlage = _ovk; basis_anlage.ent = lambda s_: 'sensor.floor_x'
+        chk('ohne Vorlage: kaputter Eintrag -> nie fehlt', not vorlage_fehlt_hier('akku.floor_effektiv', S))
+        _fo = basis_anlage.floor_ohne_vorlage()   # FLOOR_KENNWERT_ZR_V1
+        chk('ohne Vorlage: der Floor-Ersatz kommt aus basis.anlage (eine Wahrheit mit Verteiler und byd_manager; Vorgabe 15 %%) %s' % (_fo,),
+            basis_anlage.FLOOR_VORGABE_PCT == 15.0 and isinstance(_fo, tuple) and isinstance(_fo[0], float) and 5.0 <= _fo[0] <= 50.0)
+        del OHNE_VORLAGE[:]
+        basis_anlage.ent = lambda s_: 'sensor.summe'; basis_anlage.liste = lambda s_: ['sensor.d1', 'sensor.d2']
+        chk('Prognose-Summe: Summen-Rolle zugeordnet -> sie (Referenzstandort), auch neben einer Liste', prognose_summe('pv.prognose_morgen_kwh', 'pv.prognose_morgen_daecher_kwh', 0.0) == 9.0 and OHNE_VORLAGE == [])
+        basis_anlage.ent = _rf
+        chk('Prognose-Summe: ohne Summen-Rolle mit Liste -> Summe der Liste und der Text',
+            prognose_summe('pv.prognose_morgen_kwh', 'pv.prognose_morgen_daecher_kwh', 0.0) == 3.75 and OHNE_VORLAGE == ['pv.prognose_morgen_kwh = Summe der 2 Werte je Dach'])
+        basis_anlage.liste = lambda s_: ['sensor.d1', 'sensor.d3']
+        chk('Prognose-Summe: ein toter Eintrag der Liste -> die Vorgabe (tot wie eine tote Summe), kein Text',
+            prognose_summe('pv.prognose_morgen_kwh', 'pv.prognose_morgen_daecher_kwh', 0.0) == 0.0 and len(OHNE_VORLAGE) == 1)
+        basis_anlage.liste = _rf
+        chk('Prognose-Summe: weder Summe noch Liste -> wie bisher (die Vorgabe)', prognose_summe('pv.prognose_morgen_kwh', 'pv.prognose_morgen_daecher_kwh', 0.0) == 0.0 and len(OHNE_VORLAGE) == 1)
+        basis_anlage.liste = lambda s_: []
+        chk('Prognose-Summe: leere Liste -> die Vorgabe', prognose_summe('pv.prognose_morgen_kwh', 'pv.prognose_morgen_daecher_kwh', 0.0) == 0.0 and len(OHNE_VORLAGE) == 1)
+        def _ke(s_):   # PROGNOSE_REST_ZR_V1
+            raise ValueError('kaputt')
+        _hp0 = basis_anlage.hat_platz
+        try:
+            basis_anlage.hat_platz = lambda p_: True; basis_anlage.ent = _rf; _ro1 = _rest_ohne_rolle()
+            basis_anlage.hat_platz = lambda p_: False; _ro4 = _rest_ohne_rolle()
+            basis_anlage.hat_platz = lambda p_: True; basis_anlage.ent = lambda s_: 'sensor.rest'; _ro2 = _rest_ohne_rolle()
+            basis_anlage.ent = _ke; _ro3 = _rest_ohne_rolle()
+        finally:
+            basis_anlage.hat_platz = _hp0
+        chk('PROGNOSE_REST_ZR_V1: rest ohne Rolle am PV-Ding erkannt; zugeordnet, ohne PV-Ding oder kaputter Standort nicht', _ro1 is True and _ro2 is False and _ro3 is False and _ro4 is False)
+    finally:
+        for k_, v_ in _g0.items():
+            setattr(basis_anlage, k_, v_)
+        S = _S0; del OHNE_VORLAGE[:]
+        if _n0 is None:
+            globals().pop('num', None)
+        else:
+            globals()['num'] = _n0
+    # MELDEN_APP_V1 (e5512a): die Weiche und der Zugang (die Laeufe mit paho- und HTTP-Attrappe faehrt ein/claude/melden_gleich.py)
+    chk('MELDEN_APP_V1: meldet nur mit ES_SCHATTEN=1 UND ES_MELDET=1 (ES_MELDET allein, 0, ja: nicht)',
+        [meldet(u_) for u_ in ({}, {'ES_MELDET': '1'}, {'ES_SCHATTEN': '1'}, {'ES_SCHATTEN': '1', 'ES_MELDET': '1'},
+                               {'ES_SCHATTEN': '1', 'ES_MELDET': 'ja'}, {'ES_SCHATTEN': '0', 'ES_MELDET': '1'})] == [False, False, False, True, False, False])
+    chk('MELDEN_APP_V1: Zugang nur aus der Umgebung -- ohne MQTT_HOST oder MQTT_USER (auch leer) ein Grund, nie eine Vorgabe-Adresse',
+        melden_fehlt({'MQTT_HOST': 'h', 'MQTT_USER': 'u'}) == '' and 'ohne MQTT_HOST in' in melden_fehlt({'MQTT_USER': 'u'})
+        and 'ohne MQTT_USER in' in melden_fehlt({'MQTT_HOST': 'h', 'MQTT_USER': ' '}) and 'ohne MQTT_HOST und MQTT_USER in' in melden_fehlt({}))
+    _q = open(os.path.abspath(__file__), encoding='utf-8').read().split('if _SCHATTEN and not ' + '_MELDET:')
+    chk('MELDEN_APP_V1: MQTT-Block -- Ablage nur ohne ES_MELDET, sonst paho; ohne Zugang wirft er vor dem Import von paho, der Schluss gibt rc 1',
+        len(_q) == 2 and -1 < _q[1].find('raise RuntimeError(' + 'melden_fehlt())') < _q[1].find('import paho.mqtt.client') < _q[1].find('(Nacharbeit B1)')
+        and 0 < _q[1].find('sys.exit(1)', _q[1].find('(Nacharbeit B1)')) - _q[1].find('(Nacharbeit B1)') < 200)
+    print('Budget=%s kWh, Netz=%s kWh, voll um %s' % (k['budget_kwh'], k['grid_kwh'], k['voll_um']))
+    sys.exit(0 if ok else 1)
+
+if '--selftest' in sys.argv:
+    selftest()
+
+# ============================================================================
+# HA-Zugriff
+# ============================================================================
+try:
+    URL = E['HASS_URL'].rstrip('/'); TOKEN = E['HASS_TOKEN']
+except KeyError as ex:
+    raise SystemExit('ABBRUCH: %s fehlt in ~/.wp_env.' % ex)
+H = {'Authorization': 'Bearer ' + TOKEN}
+
+S = {s['entity_id']: s for s in requests.get(URL + '/api/states', headers=H, timeout=60).json()}
+def _ohne_hausakku():   # ZR_DING_V1: kein Ding am Platz hausakku -- nur an einem lesbaren Standort ohne Befund, sonst nie (MUST wie vorher)
+    try:   # ZR_DING_V1
+        return not basis_anlage.pruefe() and not basis_anlage.hat_platz('hausakku')   # ZR_DING_V1
+    except Exception:   # ZR_DING_V1
+        return False   # ZR_DING_V1
+OHNE_HAUSAKKU = _ohne_hausakku()   # ZR_DING_V1
+MUST = ([] if OHNE_HAUSAKKU else [_rolle('akku.soc'), _rolle('akku.floor_effektiv')]) + [   # ZR_DING_V1
+        _rolle('haus.grundlast_kw'), 'sun.sun']
+if not OHNE_HAUSAKKU and vorlage_fehlt_hier('akku.floor_effektiv', S):   # OHNE_VORLAGE_ZR_V1: erklaert fehlend -> nicht in MUST, der Floor ist die Hardware-Grenze (BATT)
+    MUST.remove(_rolle('akku.floor_effektiv'))
+fehl = [m for m in MUST if m not in S]
+if fehl:
+    raise SystemExit('ABBRUCH - Gegenprobe verletzt: %s%s' % (fehl, _must_befund()))   # MUST_BEFUND_ZR_V1: der Abbruch nennt den Befund des Standorts (ohne Befund zeichengleich)
+
+def st(e, default=None):
+    try:
+        v = S[e]['state']
+        return default if v in ('unknown', 'unavailable', 'none', '') else v
+    except KeyError:
+        return default
+
+def num(e, default):
+    try:
+        return float(st(e, default))
+    except (TypeError, ValueError):
+        return default
+
+def ws_call(msg):
+    import websocket
+    ws = websocket.create_connection(URL.replace('http', 'ws', 1) + '/api/websocket', timeout=30)
+    r = lambda: json.loads(ws.recv())
+    r(); ws.send(json.dumps({'type': 'auth', 'access_token': TOKEN}))
+    if r().get('type') != 'auth_ok':
+        raise RuntimeError('WS-Auth fehlgeschlagen')
+    msg = dict(msg); msg['id'] = 1
+    ws.send(json.dumps(msg))
+    res = r(); ws.close()
+    if not res.get('success', True):
+        raise RuntimeError('WS: %s' % res.get('error'))
+    return res.get('result')
+
+JETZT = ort(dt.datetime.now(UTC)).replace(minute=0, second=0, microsecond=0)   # M12_UTC_V1
+STUNDEN = zeiten_ab(JETZT, HORIZONT)
+
+# ============================================================================
+# PV(h) - dreistufig
+# ============================================================================
+def pv_serie():
+    # 1) Energy-Dashboard-Kurve (wh je Stunde, ueber alle Forecast-Eintraege summiert)
+    try:
+        res = ws_call({'type': 'energy/solar_forecast'})
+        agg = {}
+        for entry in (res or {}).values():
+            for iso, wh in (entry.get('wh_hours') or {}).items():
+                t = ort(dt.datetime.fromisoformat(iso.replace('Z', '+00:00')))   # M12_UTC_V1
+                t = t.replace(minute=0, second=0, microsecond=0)
+                agg[t] = agg.get(t, 0.0) + float(wh)
+        if agg:
+            return {t: wh for t, wh in agg.items()}, 'energy/solar_forecast'
+    except Exception as ex:
+        fehler('  PV-Quelle 1 (energy/solar_forecast): %s' % ex)
+    # 2) evcc
+    if E.get('EVCC_URL'):
+        try:
+            r = requests.get(E['EVCC_URL'].rstrip('/') + '/api/tariff/solar', timeout=15).json()
+            rates = (r.get('result') or r).get('rates') or []
+            agg = {}
+            for x in rates:
+                t = ort(dt.datetime.fromisoformat(x['start'].replace('Z', '+00:00')))   # M12_UTC_V1
+                t = t.replace(minute=0, second=0, microsecond=0)
+                w = float(x.get('value', x.get('price', 0)))
+                agg.setdefault(t, []).append(w)
+            if agg:
+                return {t: (sum(v) / len(v)) for t, v in agg.items()}, 'evcc/tariff-solar'
+        except Exception as ex:
+            fehler('  PV-Quelle 2 (evcc): %s' % ex)
+    # 3) Formfallback: Rest heute + morgen sonnenstandsgeformt
+    rest = num(_rolle('pv.prognose_rest_kwh'), 0.0)
+    if _rest_ohne_rolle():   # PROGNOSE_REST_ZR_V1: ohne Rolle und ohne Stundenprognose kein Ersatz -- Rest heute 0 wie bisher, der Status sagt es
+        OHNE_VORLAGE.append('PV-Prognose Rest heute 0 (keine Rolle, keine Stundenprognose)')
+    morgen = prognose_summe('pv.prognose_morgen_kwh', 'pv.prognose_morgen_daecher_kwh', 0.0)   # OHNE_VORLAGE_ZR_V1: ohne Summen-Rolle die Summe je Dach
+    att = S['sun.sun']['attributes']
+    setz = ort(dt.datetime.fromisoformat(att['next_setting']))   # M12_UTC_V1
+    aufg = ort(dt.datetime.fromisoformat(att['next_rising']))
+    if setz > aufg:
+        aufg2 = aufg; setz = setz if setz.date() == JETZT.date() else setz - dt.timedelta(days=1)
+    def form(t, a, s):
+        if not (a <= t < s):
+            return 0.0
+        x = (t - a).total_seconds() / max(1.0, (s - a).total_seconds())
+        return math.sin(x * math.pi) ** 1.5
+    agg = {}
+    heute_stunden = [t for t in STUNDEN if t.date() == JETZT.date() and t >= JETZT]
+    a_h = JETZT; s_h = setz if setz.date() == JETZT.date() else JETZT
+    gew = {t: form(t, a_h, s_h) for t in heute_stunden}
+    tot = sum(gew.values()) or 1.0
+    for t in heute_stunden:
+        agg[t] = rest * 1000.0 * gew[t] / tot
+    a_m = aufg if aufg.date() > JETZT.date() else aufg + dt.timedelta(days=1)
+    s_m = a_m + (s_h - a_h if s_h > a_h else dt.timedelta(hours=15))
+    morgen_stunden = [t for t in STUNDEN if t.date() == a_m.date()]
+    gew = {t: form(t, a_m, s_m) for t in morgen_stunden}
+    tot = sum(gew.values()) or 1.0
+    for t in morgen_stunden:
+        agg[t] = morgen * 1000.0 * gew[t] / tot
+    return agg, 'FALLBACK-form (grob!)'
+
+PV_WH, PV_QUELLE = pv_serie()
+
+# ============================================================================
+# Preis(h) - Tibber direkt
+# ============================================================================
+def preis_serie():
+    # VIERTEL_V1: erst die Viertel (so rechnet Tibber ab). Lehnt die API die Aufloesung ab,
+    # laeuft die bisherige Stundenabfrage - der Stundenplan ist dann derselbe wie vorher.
+    _fest, _fest_txt = tarif_fest_lesen()   # PREIS_FEST_ZR_V1: ohne Rolle preis.tibber mit Kennwert der feste Tarif -- keine Frage an Tibber, keine Fehlerzeile
+    if _fest is not None:
+        return ({_t: _fest for _t in STUNDEN}, _fest_txt, {_t + dt.timedelta(minutes=15 * _k): _fest for _t in STUNDEN for _k in range(4)}, 'FESTER TARIF')
+    def _hole(arg):
+        if _SCHATTEN:   # SCHATTEN_PREIS_V1: kein Tibber-Zugang in der App -- der Sensor aus HA (ueber das Tor), dieselbe Liste
+            import schatten_rest   # SCHATTEN_PREIS_V1
+            return schatten_rest.preise_aus_ha(arg, S.get(_rolle('preis.tibber')), _rolle('preis.tibber'), ort, BERLIN or LOKAL)   # SCHATTEN_PREIS_V1
+        else:   # SCHATTEN_PREIS_V1: der Rechner wie bisher
+            q = ('{viewer{homes{currentSubscription{priceInfo%s{'
+                 'today{total startsAt} tomorrow{total startsAt}}}}}}' % arg)
+            r = requests.post('https://api.tibber.com/v1-beta/gql', json={'query': q},
+                              headers={'Authorization': 'Bearer ' + E['TIBBER_TOKEN']}, timeout=20).json()
+            if r.get('errors') and not (r.get('data') or {}).get('viewer'):
+                raise RuntimeError('GraphQL %s' % str(r.get('errors'))[:160])
+            slots = []
+            for h_ in r['data']['viewer']['homes']:
+                pi = (h_.get('currentSubscription') or {}).get('priceInfo') or {}
+                slots = (pi.get('today') or []) + (pi.get('tomorrow') or [])
+                if slots:
+                    break
+            return [(ort(dt.datetime.fromisoformat(s_['startsAt'])), float(s_['total']))   # M12_UTC_V1
+                    for s_ in slots]
+    try:
+        aufl = 'viertel'
+        try:
+            roh = _hole('(resolution: QUARTER_HOURLY)')
+        except Exception as ex:
+            fehler('  Tibber-Viertel abgelehnt -> Stundenabfrage: %s' % ex)
+            roh, aufl = _hole(''), 'stunde (Viertel abgelehnt)'
+        out, viertel, schritt = preis_raster(roh)
+        if aufl == 'viertel' and schritt >= 60.0:
+            aufl = 'stunde (API lieferte %d-min-Slots)' % int(schritt)
+        return out, 'tibber-api (%d Slots)' % len(out), viertel, aufl
+    except Exception as ex:
+        fehler('  Tibber: %s -> Fallback 30 ct%s' % (ex, '' if _fest_txt == 'Rolle preis.tibber zugeordnet' else ' (fester Tarif: %s)' % _fest_txt))   # PREIS_FEST_ZR_V1: warum nicht der feste Tarif
+        if _SCHATTEN:   # SCHATTEN_PREIS_V1: der Grund steht im Plan (preis_quelle)
+            return {}, ('FALLBACK 0.30 (%s)' % ex)[:200], {}, 'FALLBACK'   # SCHATTEN_PREIS_V1
+        return {}, 'FALLBACK 0.30', {}, 'FALLBACK'
+
+PREIS, PREIS_QUELLE, PREIS_Q, PREIS_AUFL = preis_serie()
+PREIS_MITTEL = (sum(PREIS.values()) / len(PREIS)) if PREIS else 0.30
+
+# ============================================================================
+# Last(h) - Stundenprofil aus Langzeitstatistik (Cache 1 Tag)
+# ============================================================================
+PROFIL_DATEI = os.path.join(DIR, 'lastprofil.json')
+PROFIL_QUELLE = _rolle('haus.grundlast_kw')   # _stabil ab ~14 Tagen Historie umstellen
+
+def lastprofil():
+    fenster, b_sig, b_hinweis = buchung_lesen()   # LERN_BUCHUNG_V1: eine neue Buchung rechnet das Profil im naechsten Lauf neu
+    u_fenster, u_sig, u_hinweis = urlaub_lesen()   # URLAUB_LERN_V1: ein neues Urlaubsfenster ebenso
+    b_sig = '%s/%s' % (b_sig, u_sig)
+    if '--profil-neu' not in sys.argv and os.path.exists(PROFIL_DATEI):
+        alter = (dt.datetime.now() - dt.datetime.fromtimestamp(os.path.getmtime(PROFIL_DATEI))).total_seconds()
+        if alter < 26 * 3600:
+            with open(PROFIL_DATEI) as f:
+                d = json.load(f)
+            if d.get('version') == PROFIL_VERSION and d.get('buchung_sig') == b_sig:
+                return {tuple(json.loads(k)): v for k, v in d['profil'].items()}, d['meta'] + ' (cache)'
+    start = (dt.datetime.now(UTC) - dt.timedelta(days=21)).isoformat()
+    res = ws_call({'type': 'recorder/statistics_during_period', 'start_time': start,
+                   'period': 'hour', 'statistic_ids': [PROFIL_QUELLE]})
+    rows = (res or {}).get(PROFIL_QUELLE, [])
+    kalt = len(rows) < PROFIL_MIN_ZEILEN   # KALTSTART_ZR_V1: bis hier ABBRUCH ohne Plan; ab PROFIL_MIN_ZEILEN rechnet alles wie vorher
+    werte = []; n_gebucht = 0
+    for r in rows:
+        ts = r.get('start')
+        t = ort(dt.datetime.fromtimestamp(ts / 1000, UTC) if isinstance(ts, (int, float))
+                else dt.datetime.fromisoformat(str(ts).replace('Z', '+00:00')))   # M12_UTC_V1: Profil nach der Ortsstunde jeder Zeile
+        m = r.get('mean')
+        if m is None:
+            continue
+        if fenster and stunde_gebucht(t.timestamp(), fenster):   # LERN_BUCHUNG_V1
+            n_gebucht += 1
+            continue
+        m = min(max(float(m), 80.0), 2500.0)   # Ausreisser-Klipp (Vor-Spike-Guard-Aera)
+        werte.append(((t.weekday() >= 5, t.hour), m, bool(u_fenster) and stunde_gebucht(t.timestamp(), u_fenster)))   # URLAUB_LERN_V1
+    profil, n_urlaub, rueck = profil_rechnen(werte)
+    if kalt:   # KALTSTART_ZR_V1: Startprofil (nur neuer Standort, kein Cache: n waechst je Lauf) oder FEHLER rc 1
+        return kaltstart(profil, werte, rows)
+    meta = '%s, 21d LTS, %d Zeilen, Median je (WE,Stunde), ohne %d h angemeldeter Last%s' % (
+        PROFIL_QUELLE, len(rows), n_gebucht, (' (%s)' % b_hinweis) if b_hinweis else '')
+    if u_fenster or u_hinweis:
+        meta += ', ohne %d h Urlaub%s%s' % (n_urlaub, (' (%d Stunden mit Urlaub, zu wenig Alltag)' % len(rueck)) if rueck else '',
+                                             (' (%s)' % u_hinweis) if u_hinweis else '')
+    with open(PROFIL_DATEI, 'w') as f:
+        json.dump({'meta': meta, 'version': PROFIL_VERSION, 'buchung_sig': b_sig, 'profil': {json.dumps(list(k)): v for k, v in profil.items()}}, f)
+    return profil, meta
+
+PROFIL, PROFIL_META = lastprofil()
+PROFIL, PROFIL_META = angabe_fuellen(PROFIL, PROFIL_META)   # KALTSTART_ZR_V1: Schluessel ohne Messung -> die Angabe statt 450 W (nur mit Angabe)
+def last_w(t):
+    return PROFIL.get((t.weekday() >= 5, t.hour), 450.0)
+
+# ============================================================================
+# WP(h) - Sommer 0; Winter-Hook (Ziel-Laufstunden ins Mittagsfenster) folgt im Herbst
+# ============================================================================
+def wp_w(t):
+    return 0.0   # TODO Herbst: wp_ziel_laufstunden x P_el in Sonnenfenster verteilen
+
+# ============================================================================
+# Batterie-Constraints (geteiltes Modell + batcontrol)
+# ============================================================================
+_FLOOR_OV = basis_anlage.floor_ohne_vorlage()   # FLOOR_KENNWERT_ZR_V1: (Wert, Quelle), wirft nie -- gilt nur, wenn die Vorlage erklaert fehlt (vorlage_zahl)
+BATT = {
+    'soc': num(_rolle('akku.soc'), 50.0),
+    'floor': vorlage_zahl('akku.floor_effektiv', 15.0, _FLOOR_OV[0], 'Floor %g %% (%s)' % _FLOOR_OV, not OHNE_HAUSAKKU),   # OHNE_VORLAGE_ZR_V1; FLOOR_KENNWERT_ZR_V1: der Ersatz aus basis.anlage (vorher _HAUS_FLOOR_HW_PCT 5 %)
+    'deckel': vorlage_zahl('akku.deckel_effektiv', 100.0, 100.0, 'Deckel 100 % (kein Deckel)', not OHNE_HAUSAKKU),   # OHNE_VORLAGE_ZR_V1
+    'kap': num(_rolle('regler.byd_kapazitaet_nutzbar'), 19.68),
+    'eta': num(_rolle('regler.byd_wirkungsgrad'), 86.4) / 100.0,
+    'verfuegbar': True,   # KERN_FAKTOR_V1: binary_sensor.batterie_verfuegbar stand seit BATTERIE_MODELL_V3 fest auf an (batcontrol weg); Feld bleibt fuer Log und simuliere()
+    'max_charge_w': MAX_CHARGE_W,
+    'ps_limit_w': PS_LIMIT_W,
+    'ps_bis_stunde': PS_BIS_STUNDE,
+}
+if OHNE_HAUSAKKU:   # ZR_DING_V1: Groesse null -- Kapazitaet 0, die Simulation reicht PV und Last durch
+    BATT.update(soc=0.0, floor=0.0, deckel=100.0, kap=0.0, eta=1.0)   # ZR_DING_V1
+try:   # KERN_FAKTOR_V1: derselbe Faktor wie im Verteiler (kap_plan); fehlt das Modul, rechnet der Pool wie vorher mit eta
+    from kern_faktor import lese_entlade_faktor as _lef
+    BATT['faktor'], BATT['faktor_quelle'] = _lef(BATT['eta'])
+except Exception as _kf_ex:
+    BATT['faktor'], BATT['faktor_quelle'] = BATT['eta'], 'Rueckfall eta: kern_faktor nicht ladbar (%s)' % str(_kf_ex)[:60]
+    fehler('  KERN_FAKTOR: %s' % BATT['faktor_quelle'])
+
+# ============================================================================
+# Tabelle bauen + simulieren
+# ============================================================================
+REIHE = []
+for t in STUNDEN:
+    REIHE.append({'t': t,
+                  'pv_w': round(PV_WH.get(t, 0.0), 0),
+                  'last_w': last_w(t),
+                  'wp_w': wp_w(t),
+                  'preis': PREIS.get(t, PREIS_MITTEL)})
+K = simuliere(REIHE, BATT)
+
+# --- VIERTEL_V1 (21.09.2026, MASTER Div. 216): der Plan im Abrechnungsraster, SCHATTEN.
+#     Dieselbe simuliere() mit dt_h 0,25 auf 192 Vierteln; PV und Last stundenkonstant,
+#     Preise echte Viertel. Invariante: die Stundensumme trifft die Stundenreihe exakt,
+#     viertel_status traegt sie. Liest noch niemand; Ausfall -> AUSFALL im Status, der
+#     Stundenplan laeuft unveraendert weiter.
+VQ_REIHE, VQ_STATUS, VQ_KOSTEN, VQ_BAND = [], 'AUS', None, None   # VIERTEL_V2: + VQ_BAND
+try:
+    _vq = []
+    for _i in range(HORIZONT * 4):
+        _t = ort(JETZT + dt.timedelta(minutes=15 * _i))   # M12_UTC_V1
+        _th = _t.replace(minute=0, second=0, microsecond=0)
+        _p = PREIS_Q.get(_t)
+        _vq.append({'t': _t, 'pv_w': round(PV_WH.get(_th, 0.0), 0), 'last_w': last_w(_t),
+                    'wp_w': wp_w(_t), 'preis': _p if _p is not None else PREIS.get(_th, PREIS_MITTEL),
+                    'echt': _p is not None})
+    simuliere(_vq, BATT, 0.25)
+    _abw = []
+    for _h, _r in enumerate(REIHE):
+        _q4 = _vq[4 * _h:4 * _h + 4]
+        if (abs(sum(_x['grid_kwh'] for _x in _q4) - _r['grid_kwh']) > 0.003
+                or abs(sum(_x['export_kwh'] for _x in _q4) - _r['export_kwh']) > 0.003
+                or abs(_q4[-1]['pool_kwh'] - _r['pool_kwh']) > 0.011):
+            _abw.append(_r['t'].strftime('%d.%H'))
+    # --- VIERTEL_V2: die AUSGABE beginnt am laufenden Viertel (der Lauf steht auf der
+    #     Viertelgrenze, der Ladestand ist der von jetzt), zweimal gerechnet: mit der
+    #     PV-Prognose und mit der vorsichtigen PV (x pv_guete_p25, das Band, das byd_manager
+    #     und floor_politik schon nutzen). Die Invariante oben bleibt auf der Stundenachse.
+    _jq = ort(dt.datetime.now(UTC)).replace(second=0, microsecond=0)   # M12_UTC_V1
+    _jq = _jq.replace(minute=_jq.minute - _jq.minute % 15)
+    _vo = []
+    for _i in range(HORIZONT * 4):
+        _t = ort(_jq + dt.timedelta(minutes=15 * _i))   # M12_UTC_V1
+        _th = _t.replace(minute=0, second=0, microsecond=0)
+        _p = PREIS_Q.get(_t)
+        _vo.append({'t': _t, 'pv_w': round(PV_WH.get(_th, 0.0), 0), 'last_w': last_w(_t),
+                    'wp_w': wp_w(_t), 'preis': _p if _p is not None else PREIS.get(_th, PREIS_MITTEL),
+                    'echt': _p is not None})
+    simuliere(_vo, BATT, 0.25)
+    VQ_BAND = num(_rolle('regler.pv_guete_p25'), None)
+    _vp = None
+    if VQ_BAND is not None and 0.5 <= VQ_BAND <= 1.2:
+        _vp = [dict(_x, pv_w=_x['pv_w'] * VQ_BAND) for _x in _vo]
+        simuliere(_vp, BATT, 0.25)
+    VQ_KOSTEN = round(sum(_x['grid_kwh'] * _x['preis'] for _x in _vo), 2)
+    VQ_STATUS = ('OK %d/%d Viertel mit Preis (%s) . p25 %s' % (
+        sum(1 for _x in _vo if _x['echt']), len(_vo), PREIS_AUFL,
+        ('%.2f' % VQ_BAND) if _vp else 'FEHLT')
+        if not _abw else 'ABWEICHUNG Stunde %s' % ','.join(_abw[:6]))
+    VQ_REIHE = [{'t': _x['t'].isoformat(), 'pv_w': _x['pv_w'], 'last_w': _x['last_w'],
+                 'preis': _x['preis'], 'pool_kwh': _x['pool_kwh'], 'grid_kwh': _x['grid_kwh'],
+                 'export_kwh': _x['export_kwh'],
+                 'pool_p25': _vp[_n]['pool_kwh'] if _vp else None,
+                 'grid_p25': _vp[_n]['grid_kwh'] if _vp else None} for _n, _x in enumerate(_vo)]
+    say('Viertel (Schatten, %s): %s . Netzkosten 48h %.2f EUR (Stundenrechnung %.2f)'
+        % (PREIS_AUFL, VQ_STATUS, VQ_KOSTEN, K['kosten_eur']))
+    if _abw:
+        fehler('VIERTEL_V1: %s' % VQ_STATUS)
+except Exception as _vex:
+    VQ_REIHE, VQ_STATUS, VQ_KOSTEN = [], 'AUSFALL: %s' % _vex, None
+    fehler('VIERTEL_V1 ausgefallen (Stundenplan laeuft unveraendert weiter): %s' % _vex)
+# --- /VIERTEL_V1 ---
+
+# --- BLOCK3_PREIS_V1 (30.07.2026): Preisschilder, OHNE Rueckwirkung auf die Bilanz.
+# Laeuft NACH simuliere(). Faellt es aus, laeuft der Plan unveraendert weiter -
+# aber der Ausfall steht als preis_status im Sensor, er ist nicht still.
+try:
+    from preisschild import preisfelder
+    PF = preisfelder(REIHE, BATT,
+                     preis_bis=(max(PREIS).isoformat() if PREIS else None),
+                     preis_quelle=PREIS_QUELLE,
+                     guete=num(_rolle('regler.pv_guete_p25'), None))   # GUETE_QUELLE_V1
+    for _i, _r in enumerate(REIHE):
+        _r['preis_wp'] = PF['preis_wp'][_i]
+except Exception as _pex:
+    PF = {'preis_wp': [], 'preis_tier1': None, 'guete': None, 'preis_bis': None,
+          'preis_quelle': PREIS_QUELLE, 'preis_status': 'AUSFALL: %s' % _pex}
+    say('Preisschild fehlgeschlagen (Plan laeuft unveraendert weiter): %s' % _pex)
+
+# Jetzt-Dimension (Dimension A): geglaetteter Ueberschuss + "frei bis"
+JETZT_FREI_W = vorlage_zahl('bad.ueberschuss_frei_mittel_w', 0.0, 0.0, 'kein Jetzt-Ueberschuss (0 W)')   # OHNE_VORLAGE_ZR_V1
+if OHNE_VORLAGE:   # OHNE_VORLAGE_ZR_V1: jeder Ersatz steht im Status
+    say('ohne Vorlage: %s' % '; '.join(OHNE_VORLAGE))
+SCHWELLE_W = 500.0
+FREI_BIS = None
+if JETZT_FREI_W > SCHWELLE_W:
+    for r in REIHE:
+        if r['pv_w'] - r['last_w'] - r['wp_w'] < SCHWELLE_W:
+            FREI_BIS = r['t']; break
+
+GERAETE = {'Kochen': (0.8, 2000.0), 'Spueler': (0.9, 1800.0), 'Waschgang': (1.0, 2000.0),
+           'Kuchen': (1.2, 2500.0), 'Trockner': (2.0, 2500.0), 'Sauna': (8.0, 7000.0)}
+# BUDGET v2: Re-Simulation ab jetzt (s. Helfer oben). Alte Kennzahl bleibt als
+# engpass_min_kwh sichtbar (tiefster Punkt der 48h-Kurve, nur noch Anzeige).
+K['engpass_min_kwh'] = K['budget_kwh']
+# --- KENNLINIE_V1 (08.09.2026, Div. 158): Engpass E(s) und Netzbezug N(s) je Deckel-Kandidat,
+#     kontrafaktisch auf KOPIEN der Reihe (simuliere() schreibt pool/grid/export in die Zeilen).
+#     SCHATTEN: deckel_politik.py liest die Felder noch nicht. Ausfall -> kennlinie_status.
+KENNLINIE_STUFEN = (70, 80, 90, 100)
+try:
+    _klE, _klN = {}, {}
+    for _s in KENNLINIE_STUFEN:
+        _kb = dict(BATT); _kb['deckel'] = float(_s)
+        _kr = [dict(_r) for _r in REIHE]
+        _klE[_s] = simuliere(_kr, _kb)['budget_kwh']
+        _klN[_s] = round(sum((_r.get('grid_kwh') or 0.0) for _r in _kr[:48]), 3)
+    _kn0 = round(sum((_r.get('grid_kwh') or 0.0) for _r in REIHE[:48]), 3)
+    _kst = 'OK'
+    if any(_klE[_a] > _klE[_b] for _a, _b in zip(KENNLINIE_STUFEN, KENNLINIE_STUFEN[1:])):
+        _kst = 'WARNUNG: E(s) nicht monoton'
+    elif any(_klN[_a] + 0.05 < _klN[_b] for _a, _b in zip(KENNLINIE_STUFEN, KENNLINIE_STUFEN[1:])):
+        _kst = 'WARNUNG: N(s) nicht monoton'
+    elif BATT['deckel'] in _klE and (_klE[BATT['deckel']] != K['engpass_min_kwh'] or _klN[BATT['deckel']] != _kn0):
+        _kst = 'WARNUNG: Kennlinie bei Deckel %g (%s/%s) ungleich Plan (%s/%s)' % (
+            BATT['deckel'], _klE[BATT['deckel']], _klN[BATT['deckel']], K['engpass_min_kwh'], _kn0)
+    for _s in KENNLINIE_STUFEN:
+        K['engpass_%d' % _s] = _klE[_s]; K['netz_%d' % _s] = _klN[_s]
+    K['kennlinie_status'] = _kst
+    _kcsv = os.path.join(DIR, 'kennlinie.csv')
+    _kneu = not os.path.exists(_kcsv)
+    with open(_kcsv, 'a', newline='') as _kf:
+        _kw = csv.writer(_kf)
+        if _kneu:
+            _kw.writerow(['ts', 'deckel', 'soc', 'floor', 'engpass_min_kwh', 'netz_kwh']
+                         + ['engpass_%d' % _s for _s in KENNLINIE_STUFEN]
+                         + ['netz_%d' % _s for _s in KENNLINIE_STUFEN] + ['status'])
+        _kw.writerow([_uhr(), BATT['deckel'], BATT['soc'], BATT['floor'], K['engpass_min_kwh'], _kn0]
+                     + [_klE[_s] for _s in KENNLINIE_STUFEN] + [_klN[_s] for _s in KENNLINIE_STUFEN] + [_kst])
+except Exception as _kex:
+    K['kennlinie_status'] = 'AUSFALL: %s' % _kex
+    fehler('KENNLINIE_V1 ausgefallen (Plan laeuft unveraendert weiter): %s' % _kex)
+K['budget_kwh'] = budget_ab_jetzt(REIHE, BATT, K['grid_kwh'])
+ger = {n: geraet_check(REIHE, BATT, K['grid_kwh'], kwh, watt)
+       for n, (kwh, watt) in GERAETE.items()}
+
+# ============================================================================
+# Ausgabe + Logging (Plan-vs-Ist ab Tag 1)
+# ============================================================================
+fmt = lambda t: t.strftime('%a %H:%M') if t else '-'
+say('== zeitreihe %s ==' % JETZT.strftime('%d.%m. %H:%M'))
+say('PV-Quelle: %s | Preis: %s | Profil: %s' % (PV_QUELLE, PREIS_QUELLE, PROFIL_META))
+say('Batterie: SoC %.0f%% Floor %.0f Deckel %.0f verfuegbar=%s PS-Limit %s W bis %d h'
+    % (BATT['soc'], BATT['floor'], BATT['deckel'], BATT['verfuegbar'],
+       int(BATT['ps_limit_w']), BATT['ps_bis_stunde']))
+say('Pool-Faktor: %.3f (%s)' % (BATT['faktor'], BATT['faktor_quelle']))   # KERN_FAKTOR_V1
+say('JETZT frei: %.0f W%s' % (JETZT_FREI_W, (' (bis ~%s)' % fmt(FREI_BIS)) if FREI_BIS else ''))
+say('Verschiebe-Budget: %.1f kWh (Engpass %s) | Netz 48h: %.1f kWh ~ %.2f EUR | voll um %s'
+    % (K['budget_kwh'], fmt(K['engpass']), K['grid_kwh'], K['kosten_eur'], fmt(K['voll_um'])))
+say('Geraete: ' + ' | '.join('%s: %s' % (n, v) for n, v in ger.items()))
+say(); say('  %-9s %6s %6s %6s %6s %7s %7s' % ('Stunde', 'PV W', 'Last W', 'Preis', 'Pool', 'Netz', 'Export'))
+for r in REIHE[:14]:
+    say('  %-9s %6.0f %6.0f %6.3f %6.2f %7.2f %7.2f'
+        % (r['t'].strftime('%a %H:%M'), r['pv_w'], r['last_w'], r['preis'],
+           r['pool_kwh'], r['grid_kwh'], r['export_kwh']))
+
+plan = {'ts': JETZT.isoformat(), 'pv_quelle': PV_QUELLE, 'preis_quelle': PREIS_QUELLE,
+        'profil': PROFIL_META, 'batt': BATT, 'kennzahlen':
+        {k: (v.isoformat() if isinstance(v, dt.datetime) else v) for k, v in K.items()},
+        'jetzt_frei_w': JETZT_FREI_W,
+        **({'ohne_vorlage': '; '.join(OHNE_VORLAGE)} if OHNE_VORLAGE else {}),   # OHNE_VORLAGE_ZR_V1: nur mit Ersatz (Referenzstandort zeichengleich)
+        'frei_bis': FREI_BIS.isoformat() if FREI_BIS else None,
+        'preis_bis': PF['preis_bis'], 'preis_tier1': PF['preis_tier1'],
+        'guete': PF['guete'], 'preis_status': PF['preis_status'],
+        'preis_aufloesung': PREIS_AUFL, 'viertel_status': VQ_STATUS,   # VIERTEL_V1
+        'kosten_viertel_eur': VQ_KOSTEN, 'viertel': VQ_REIHE, 'viertel_band': VQ_BAND,   # VIERTEL_V2
+        'reihe': [{'t': r['t'].isoformat(), 'pv_w': r['pv_w'], 'last_w': r['last_w'],
+                   'preis': r['preis'], 'pool_kwh': r['pool_kwh'], 'grid_kwh': r['grid_kwh'],
+                   'export_kwh': r['export_kwh'],
+                   'preis_wp': r.get('preis_wp')} for r in REIHE]}
+with open(os.path.join(DIR, 'plan_%s.json' % JETZT.strftime('%Y%m%d_%H%M')), 'w') as f:
+    json.dump(plan, f)
+alte = sorted(glob.glob(os.path.join(DIR, 'plan_*.json')))
+for f_ in alte[:-400]:
+    os.remove(f_)
+
+def _prog_heute_log():   # OHNE_VORLAGE_ZR_V1: die Summe heute fuers Log -- zugeordnet wie bisher (Text), sonst die Summe je Dach
+    try:
+        basis_anlage.ent('pv.prognose_heute_kwh')
+        return st(_rolle('pv.prognose_heute_kwh'), '')
+    except basis_anlage.RolleFehlt:
+        v_ = prognose_summe('pv.prognose_heute_kwh', 'pv.prognose_heute_daecher_kwh', None, merken=False)
+        return '' if v_ is None else round(v_, 3)
+    except Exception:
+        return st(_rolle('pv.prognose_heute_kwh'), '')
+logdatei = os.path.join(DIR, 'log.csv')
+neu = not os.path.exists(logdatei)
+with open(logdatei, 'a', newline='') as f:
+    w = csv.writer(f)
+    if neu:
+        w.writerow(['ts', 'pv_quelle', 'soc', 'floor', 'deckel', 'verfuegbar', 'budget_kwh',
+                    'jetzt_frei_w', 'grid_48h_kwh', 'kosten_eur', 'pv_ist_tag_kwh', 'pv_prog_heute_kwh'])
+    w.writerow([JETZT.isoformat(), PV_QUELLE, BATT['soc'], BATT['floor'], BATT['deckel'],
+                BATT['verfuegbar'], K['budget_kwh'], round(JETZT_FREI_W, 0), K['grid_kwh'],
+                K['kosten_eur'], st(_rolle('pv.heute_kwh'), ''), _prog_heute_log()])
+
+# ============================================================================
+# MQTT (optional; Discovery wie batcontrol; expire_after macht Sensor-Tod sichtbar)
+# ============================================================================
+if (E.get('MQTT_USER') or _SCHATTEN) and '--no-mqtt' not in sys.argv:   # SCHATTEN_REST_V1: im Schatten ohne MQTT-Zugang
+    try:
+        if _SCHATTEN and not _MELDET:   # SCHATTEN_REST_V1: kein paho, keine Verbindung -- der Client legt beim disconnect beim Tor ab; MELDEN_APP_V1: nur ohne ES_MELDET
+            import schatten_rest as mqtt   # SCHATTEN_REST_V1
+            cl = mqtt.Client()   # SCHATTEN_REST_V1
+        else:   # SCHATTEN_REST_V1: der Rechner wie bisher
+            if _MELDET and melden_fehlt():   # MELDEN_APP_V1: die App meldet ohne Zugang in der Umgebung -- nie die Vorgabe-Adresse (except: rc 1)
+                raise RuntimeError(melden_fehlt())   # MELDEN_APP_V1
+            import paho.mqtt.client as mqtt
+            try:
+                cl = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+            except Exception:
+                cl = mqtt.Client()
+            cl.username_pw_set(E['MQTT_USER'], E.get('MQTT_PASS', ''))
+            from basis.publish import mqtt_host   # MQTT_HOST_AUS_HASS_V1 (A7): ohne MQTT_HOST der Host von HASS_URL, nie eine feste Adresse
+            cl.connect(mqtt_host(E), int(E.get('MQTT_PORT', '1883')), 10)   # MQTT_HOST_AUS_HASS_V1
+        cl.loop_start()
+        basis = {'state_topic': 'zeitreihe/state', 'json_attributes_topic': 'zeitreihe/attr',
+                 'expire_after': 2400, 'device': {'identifiers': ['zeitreihe'],
+                 'name': 'Zeitreihe (Stunden-Kern)', 'manufacturer': 'LXC107'}}
+        # --- K04_ZR_V1 (06.10.2026, Review K-04): die drei Sensoren Verschiebe-Budget, Jetzt frei und Netz 48h hatten keinen Leser
+        #     (Leser-Pruefung 06.10.; der einzige Verweis, drei Eintraege der Registry groessen_v1, geht mit). Leere retained
+        #     Nachrichten nehmen sie aus HA und vom Broker; jeder Lauf wiederholt das, ohne Wirkung, wenn sie schon weg sind.
+        for uid in ('verschiebe_budget', 'jetzt_frei', 'netz_48h'):
+            cl.publish('homeassistant/sensor/zeitreihe/%s/config' % uid, '', retain=True)
+        cl.publish('zeitreihe/state', '', retain=True)
+        cl.publish('zeitreihe/attr', '', retain=True)
+        # --- /K04_ZR_V1 ---
+        # PLAN48 v1: 4. Sensor - der 48h-Plan als Serien-Attribute (Dashboard-Popup 'plan').
+        # Eigene Topics (plan_state/plan), damit die Listen NICHT an den 3 Bestands-Sensoren
+        # haengen. Quelle: die von diesem Lauf geschriebene juengste plan_*.json.
+        try:
+            _zd = os.path.join(os.path.expanduser('~'), 'zeitreihe')
+            _pn = sorted(f for f in os.listdir(_zd)
+                         if f.startswith('plan_') and f.endswith('.json'))[-1]
+            with open(os.path.join(_zd, _pn)) as _pf:
+                _pl = json.load(_pf)
+            _re = (_pl.get('reihe') or [])[:48]
+            _kz = _pl.get('kennzahlen') or {}
+            _ns = sum(1 for _r in _re if (_r.get('grid_kwh') or 0) > 0.001)
+            # PLAN48 v1.1 (Reifung 21.07.): Ist-Pool + "wieder voll" (Sim-Start-Artefakt weg)
+            _bt = _pl.get('batt') or {}
+            _pool_jetzt = max(0.0, min((_bt.get('soc', 0) - _bt.get('floor', 0)),
+                                       (_bt.get('deckel', 100) - _bt.get('floor', 0)))
+                              ) / 100.0 * _bt.get('kap', 19.68) * _bt.get('faktor', _bt.get('eta', 0.864))   # KERN_FAKTOR_V1
+            _pmax = _kz.get('pool_max') or 0
+            _wv = None
+            _unter = _pool_jetzt < _pmax - 0.5
+            for _r in _re:
+                _pk = _r.get('pool_kwh')
+                if _pk is None:
+                    continue
+                if _unter and _pk >= _pmax - 0.05:
+                    _wv = _r.get('t')
+                    break
+                if _pk < _pmax - 0.5:
+                    _unter = True
+            _cfgp = dict(basis, name='Zeitreihe Plan 48h', unique_id='zeitreihe_plan_48h',
+                         state_topic='zeitreihe/plan_state', json_attributes_topic='zeitreihe/plan',
+                         unit_of_measurement='h', value_template='{{ value_json.netz_stunden }}')
+            cl.publish('homeassistant/sensor/zeitreihe/plan_48h/config', json.dumps(_cfgp), retain=True)
+            # PREISRANG_V2 (Div. 169): Lage des Sommerfensters aus PV-Kurve, Preis als Tiebreaker.
+            # Schreibt KEINE Steuergroesse - nur zwei Felder in den Plan. Leere Liste = altes Fenster.
+            _rang = []
+            _rang_tag = None
+            _rang_status = 'OK'
+            try:
+                _pst = _pl.get('preis_status')
+                _pb = _pl.get('preis_bis')
+                if _pst != 'ok':
+                    _rang_status = 'AUS: preis_status=%s' % (_pst,)
+                elif not _pb or not _re:
+                    _rang_status = 'AUS: preis_bis oder reihe leer'
+                else:
+                    _heute = (_re[0].get('t') or '')[:10]
+                    _rang_tag = _heute
+                    _kand = []
+                    for _r in _re:
+                        _tt = _r.get('t') or ''
+                        if _tt[:10] != _heute or _tt > _pb:
+                            continue
+                        if _r.get('pv_w') is None or _r.get('preis') is None:
+                            continue
+                        if float(_r['pv_w']) <= 0:
+                            continue
+                        _kand.append((-float(_r['pv_w']), float(_r['preis']), int(_tt[11:13])))
+                    if not _kand:
+                        _rang_status = 'AUS: keine Kandidatenstunde heute'
+                    else:
+                        _kand.sort()
+                        _rang = [_x[2] for _x in _kand]
+            except Exception as _rex:
+                _rang = []
+                _rang_tag = None
+                _rang_status = 'FEHLER: %s' % (_rex,)
+            # SAUNA_WOCHE_V1 (30.09.2026, Betreiber: Sauna-Wochenblick): die PV-Prognose je Tag und Stunde ueber den 48-h-Plan
+            # hinaus (so weit energy/solar_forecast reicht, hoechstens 8 Tage ab heute) und das Lastprofil je (Wochenende, Stunde).
+            # Liest der Verteiler (Sauna je Tag nach dem Plan-Ende); steuert nichts.
+            _tage, _tage_status, _profil_kw = tage_aus_pv(PV_WH, JETZT, PV_QUELLE, PROFIL)
+            cl.publish('zeitreihe/plan_state', json.dumps({'netz_stunden': _ns}), retain=True)
+            cl.publish('zeitreihe/plan', json.dumps({
+                'wp_rang': _rang,
+                'wp_rang_tag': _rang_tag,
+                'wp_rang_status': _rang_status,
+                'zeiten': [_r.get('t') for _r in _re],
+                'pv_w': [_r.get('pv_w') for _r in _re],
+                'last_w': [_r.get('last_w') for _r in _re],
+                'preis': [_r.get('preis') for _r in _re],
+                'pool_kwh': [_r.get('pool_kwh') for _r in _re],
+                'grid_kwh': [_r.get('grid_kwh') for _r in _re],
+                'export_kwh': [_r.get('export_kwh') for _r in _re],
+                'preis_wp': [_r.get('preis_wp') for _r in _re],
+                'preis_bis': _pl.get('preis_bis'),
+                'preis_tier1': _pl.get('preis_tier1'),
+                'guete': _pl.get('guete'),
+                'preis_status': _pl.get('preis_status'),
+                'preis_quelle': _pl.get('preis_quelle'),
+                'preis_aufloesung': _pl.get('preis_aufloesung'),   # VIERTEL_V1
+                'viertel_status': _pl.get('viertel_status'),
+                'kosten_viertel_eur': _pl.get('kosten_viertel_eur'),
+                'voll_um': _kz.get('voll_um'), 'engpass': _kz.get('engpass'),
+                'wieder_voll': _wv, 'pool_jetzt': round(_pool_jetzt, 2),
+                'engpass_min_kwh': _kz.get('engpass_min_kwh'),
+                'engpass_70': _kz.get('engpass_70'), 'engpass_80': _kz.get('engpass_80'),   # KENNLINIE_V1
+                'engpass_90': _kz.get('engpass_90'), 'engpass_100': _kz.get('engpass_100'),
+                'netz_70': _kz.get('netz_70'), 'netz_80': _kz.get('netz_80'),
+                'netz_90': _kz.get('netz_90'), 'netz_100': _kz.get('netz_100'),
+                'kennlinie_status': _kz.get('kennlinie_status'),
+                'budget_kwh': _kz.get('budget_kwh'), 'pool_max': _kz.get('pool_max'),
+                'frei_bis': _pl.get('frei_bis'), 'geraete': ger,
+                'tage': _tage, 'tage_status': _tage_status, 'profil_kw': _profil_kw,   # SAUNA_WOCHE_V1
+                'last_quelle': LAST_QUELLE,   # KALTSTART_ZR_V1: Status der Lastreihe, woraus sie stammt (guete bleibt die PV-Guete)
+                **({'ohne_vorlage': _pl['ohne_vorlage']} if _pl.get('ohne_vorlage') else {}),   # OHNE_VORLAGE_ZR_V1: nur mit Ersatz
+                'quelle_datei': _pn, 'lauf': JETZT.isoformat(), 'publiziert_um': _uhr()}), retain=True)
+        except Exception as _ex:
+            fehler('PLAN48-Publish fehlgeschlagen (3 Bestands-Sensoren liefen trotzdem): %s' % _ex)
+        import time as _t; _t.sleep(1)
+        cl.loop_stop(); cl.disconnect()
+        say(); say('MQTT: Plan 48h publiziert, die drei alten Sensoren entfernt (K04_ZR_V1).')
+    except Exception as ex:
+        fehler('MQTT fehlgeschlagen (Datei-Log lief trotzdem): %s' % ex)
+        if _SCHATTEN:   # SCHATTEN_REST_V1 (Nacharbeit B1): im Schatten ist die Ablage die einzige Ausgabe -- gescheitert (Tor weg, HTTP 500, SchattenFehler) = rc 1
+            sys.exit(1)   # SCHATTEN_REST_V1
+else:
+    say(); say('MQTT: keine Creds/--no-mqtt -> nur Datei-Log (~/zeitreihe/).')

@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.12.0
+Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.13.0
 (App) mit der Integration aus demselben Repository.
 
 ## Installation
@@ -23,7 +23,7 @@ Voraussetzung: Home Assistant OS mit Home Assistant 2026.11 oder neuer, ein Ger&
 
 - Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; Zusatzakku, Hausakku und Ladeziel stellt sie nur, wenn sie hier eingerichtet sind und der eigene Rechner sie nicht stellt**: der Motor l&auml;uft als **Leselauf**, er schreibt an kein Ger&auml;t und
   nicht an Home Assistant. &bdquo;Scharf&ldquo; ist immer aus.
-- **Der Schatten** (Option `stuetze_von`, Standard leer = aus): wer die Steuerung schon auf einem eigenen Rechner im Heimnetz betreibt,
+- **Der Schatten** (Option `stuetze_von`; leer hei&szlig;t seit App 0.13.0 &bdquo;Planer mit dem Code aus der App&ldquo;, ganz aus nur am Pr&uuml;fstandort): wer die Steuerung schon auf einem eigenen Rechner im Heimnetz betreibt,
   kann den Planer in der App mitrechnen lassen. Die App holt dann den Planer-Code und seine Eingangsdateien vom Motor dieses Rechners
   (nur lesend, nur im Heimnetz), rechnet alle 15 Minuten denselben Plan noch einmal und legt ihn in ihren eigenen Daten ab &ndash; zum
   Vergleich mit dem Plan des Rechners. Seit App 0.5.0 rechnet sie dabei auch die 48-Stunden-Reihe (PV, Hausverbrauch, Preise je
@@ -36,6 +36,9 @@ Voraussetzung: Home Assistant OS mit Home Assistant 2026.11 oder neuer, ein Ger&
   (die App pr&uuml;ft das bei jedem Start des Lesetors selbst &ndash; gelingt die Probe nicht, rechnet der Schatten nicht) und schreibt
   nur in seinen eigenen Ordner; das Lesetor bekommt den Zugang &uuml;ber eine Pipe, nicht &uuml;ber die Umgebung.
   Die Grenze dieser Zusage: der Planer-Code kommt von deinem eigenen Rechner und kann ins Heimnetz verbinden. Darum `stuetze_von` nur auf den eigenen Rechner im eigenen Netz zeigen lassen.
+  Seit App 0.13.0 liegt der Planer-Code in der App selbst: ohne `stuetze_von` rechnet der Planer am eigenen Standort mit ihm, ganz ohne
+  Rechner; was sonst vom Rechner k&auml;me (`eta.json`, `startwerte.json`, `verbraucher_profile.json`, `marken.json`), liegt dann im Konfigurationsordner der App
+  (Einzelheiten in der Anleitung der App).
   Seit App 0.6.0 liest der Planer auch **evcc** &uuml;ber das Lesetor (nur lesend), wenn im Konfigurationsordner der App eine
   Datei `evcc.json` (Rechte 0600) mit `{"url": "http://<evcc>:7070"}` liegt; ohne sie l&auml;uft alles andere, der Status nennt den Grund.
 - Standort: entweder der **Pr&uuml;fstandort aus Attrappen** (Schalter &bdquo;pruefstandort&ldquo;) oder **dein eigener Standort**
@@ -95,12 +98,13 @@ Home Assistant neu starten.
   Aus, wenn die Integration schon mit einem anderen Motor verbunden ist und so bleiben soll.
 - `lan_probe` (frei lassen): `host:port` (mehrere mit Komma) f&uuml;r eine Messung beim Start &ndash; je Ziel ein
   Verbindungsaufbau ins Heimnetz, es wird nichts gesendet.
-- `stuetze_von` (frei lassen = Schatten aus): `<rechner>:8770` &ndash; Adresse und Port des Motors auf deinem eigenen Rechner im
+- `stuetze_von` (frei lassen = der Planer rechnet mit dem Code aus der App; ganz aus nur am Pr&uuml;fstandort): `<rechner>:8770` &ndash; Adresse und Port des Motors auf deinem eigenen Rechner im
   Heimnetz (eine private Adresse wie aus dem Router oder ein Name, ohne `http://` und ohne Pfad). Gilt nur am eigenen Standort. Eine
   andere Angabe nimmt die App nicht an: dann l&auml;uft sie ohne Schatten und nennt den Grund im Protokoll. Vor jedem Abgleich pr&uuml;ft
   die App die Adresse noch einmal (ein Name muss auf eine private Adresse im Heimnetz zeigen) und folgt keiner Umleitung.
-  **Ausschalten:** das Feld leeren und die App neu starten. Die zwei Ordner des Schattens in den Daten der App (`kette`, `lesetor`)
-  bleiben dann liegen und kommen weiter mit in die Sicherung der App.
+  **Ausschalten:** das Feld leeren und die App neu starten &ndash; dann holt die App nichts mehr vom Rechner; ab App 0.13.0 rechnet der
+  Planer mit dem Code aus der App weiter. Die zwei Ordner des Schattens in den Daten der App (`kette`, `lesetor`)
+  bleiben liegen und kommen weiter mit in die Sicherung der App.
 
 ## Watchdog (Angebot, Standard aus)
 

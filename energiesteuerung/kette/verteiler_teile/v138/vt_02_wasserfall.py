@@ -1,0 +1,3188 @@
+# vt_02_wasserfall -- Teil des Verteilers v64 (TEILER_V1, UMBAU_PLAN S5). Laeuft im Namensraum von ~/verteiler.py (exec in dessen globals),
+# in der Reihenfolge der Liste _VT_TEILE dort. Nicht einzeln importieren; Schalter stehen in ~/verteiler.py.
+
+# ---------------- PLAN_SCHNELL_V1 (19.10.2026): Vorbereitung einmal je Lauf ----------------
+# Gemessen 19.10. (cProfile, Attrappe Sonne 13 Uhr): ~55 % jedes Versuchs gingen in die Vorbereitung (Stunden -> Viertel, Raster,
+# Epochen), die fuer alle Versuche eines optimiere()-Laufs gleich ist -- nur der WP-Wunsch aendert sich. _VB ist nur waehrend
+# optimiere() ein dict (sonst None): dieselben Eingaben -> dieselbe Liste (als Kopie), sonst rechnet alles wie vorher.
+OPT_KERNE = 0          # 0 = automatisch (Kerne der Maschine, hoechstens 4); 1 = ohne Parallel
+_VB = None
+
+def _vb_hol(key, rechne):
+    """PLAN_SCHNELL_V1: Ergebnis aus dem Vorbereitungsspeicher oder rechnen und merken (nur bei aktivem _VB)."""
+    if _VB is None:
+        return rechne()
+    if key not in _VB:
+        _VB[key] = rechne()
+    return _VB[key]
+
+def _q_epochen(q):
+    """PLAN_SCHNELL_V1: int(t.timestamp()) je Viertel (wie bisher je Stelle gerechnet)."""
+    return list(_vb_hol(('e', q[0], len(q)), lambda: tuple(int(t.timestamp()) for t in q)))
+
+# ---------------- Zeitraster ----------------
+def raster(t0):
+    if _VB is not None:   # PLAN_SCHNELL_V1
+        return list(_vb_hol(('r', t0), lambda: tuple(_raster(t0))))
+    return _raster(t0)
+
+def _raster(t0):
+    """V34 RASTER_UTC_V1 (Div. 286): N Viertel ab t0 in echten 900 s, jedes mit fester Verschiebung (Vergleich und Differenz = echte Zeit)."""
+    u0 = t0.astimezone(dt.timezone.utc); aus = []
+    for i in range(N):
+        t = (u0 + dt.timedelta(minutes=15 * i)).astimezone(TZ)
+        aus.append(t.replace(tzinfo=dt.timezone(t.utcoffset())))
+    return aus
+
+def stunde_zu_viertel(zeiten_h, werte_h, q, name, teilen=1.0):
+    if _VB is not None:   # PLAN_SCHNELL_V1: dieselben Stundenwerte auf dasselbe Raster -> dieselben Viertel (Fehler werden nie gemerkt)
+        out, fehl = _vb_hol(('s', tuple(zeiten_h), tuple(werte_h), q[0], len(q), name, teilen),
+                            lambda: (lambda o: (tuple(o[0]), o[1]))(_stunde_zu_viertel(zeiten_h, werte_h, q, name, teilen)))
+        return list(out), fehl
+    return _stunde_zu_viertel(zeiten_h, werte_h, q, name, teilen)
+
+def _stunde_zu_viertel(zeiten_h, werte_h, q, name, teilen=1.0):
+    """Ordnet jedem Viertel den Stundenwert seiner Stunde zu (Stundenmenge / 4 wenn teilen=4)."""
+    idx = {int(z.timestamp()) // 3600: w for z, w in zip(zeiten_h, werte_h)}   # V34: Stunde ueber die Epoche (Div. 286)
+    out = []
+    for t in q:
+        h = int(t.timestamp()) // 3600
+        if h not in idx:
+            # hinter dem Horizont: letzten Wert halten, aber merken
+            out.append(None)
+        else:
+            out.append(idx[h] / teilen)
+    fehl = sum(1 for v in out if v is None)
+    if fehl > N // 4:
+        raise RuntimeError('%s: %d von %d Vierteln ohne Stundenwert' % (name, fehl, N))
+    letzte = next((v for v in reversed(out) if v is not None), None)
+    if letzte is None: raise RuntimeError('%s: leer' % name)
+    return [letzte if v is None else v for v in out], fehl
+
+PREIS_KEYS = ('ct', 'preis', 'preis_ct', 'total', 'wert', 'value', 'p')
+ZEIT_KEYS = ('t', 'zeit', 'start', 'startsAt', 'starts_at', 'ts', 'von')
+
+def preis_wert(v):
+    """Ein Viertel-Eintrag kann Zahl, Text, dict oder Liste sein (gemessen 22.09.: dict). Liefert ct/kWh oder wirft mit Form."""
+    if isinstance(v, bool): raise RuntimeError('Tibber Viertel: bool')
+    if isinstance(v, (int, float)): x = float(v)
+    elif isinstance(v, str): x = float(v)
+    elif isinstance(v, dict):
+        x = None
+        for k in PREIS_KEYS:
+            if k in v and isinstance(v[k], (int, float)) and not isinstance(v[k], bool): x = float(v[k]); break
+        if x is None:
+            nums = [float(w) for w in v.values() if isinstance(w, (int, float)) and not isinstance(w, bool)]
+            if len(nums) != 1: raise RuntimeError('Tibber Viertel-Eintrag unklar, Schluessel %s' % sorted(v.keys()))
+            x = nums[0]
+    elif isinstance(v, (list, tuple)):
+        nums = [float(w) for w in v if isinstance(w, (int, float)) and not isinstance(w, bool)]
+        if len(nums) != 1: raise RuntimeError('Tibber Viertel-Eintrag als Liste unklar: %r' % (v,))
+        x = nums[0]
+    else: raise RuntimeError('Tibber Viertel-Eintrag von Typ %s' % type(v).__name__)
+    if -3.0 < x < 3.0: x *= 100.0       # EUR/kWh -> ct/kWh (DIV292_V1, 07.10.2026: auch negative Preise; 0 bleibt 0)
+    return x
+
+def preis_zeit(v):
+    if isinstance(v, dict):
+        for k in ZEIT_KEYS:
+            if k in v and isinstance(v[k], str):
+                try: return floor_q(parse_iso(v[k]))
+                except Exception: return None
+    return None
+
+def viertel_des_tags(tag):
+    """DST_PREIS_V1: die Viertel eines Kalendertags in echter Zeit ab lokaler Mitternacht -- 92, 96 oder 100 Stueck."""
+    m0 = dt.datetime(tag.year, tag.month, tag.day, tzinfo=TZ).astimezone(dt.timezone.utc)
+    t1 = tag + dt.timedelta(days=1)
+    m1 = dt.datetime(t1.year, t1.month, t1.day, tzinfo=TZ).astimezone(dt.timezone.utc)
+    aus = []
+    for i in range(int((m1 - m0).total_seconds()) // 900):
+        t = (m0 + dt.timedelta(minutes=15 * i)).astimezone(TZ)
+        aus.append(t.replace(tzinfo=dt.timezone(t.utcoffset())))
+    return aus
+
+_TIB = {}
+
+def tibber_viertel(q, heute, morgen, status, abruf=None, info=None):
+    """MERKEN_V1: dieselben Eingaben (repr aller Argumente) -> dasselbe Ergebnis aus dem Speicher (Kopien der Listen, hinweis wie gerechnet)."""
+    if _VB is not None:   # PLAN_SCHNELL_V1: die Kennung je Lauf einmal bilden (dieselben Listen-Objekte, dasselbe Raster)
+        schl = _vb_hol(('tr', q[0], len(q), id(heute), id(morgen), status, repr(abruf)), lambda: repr((q, heute, morgen, status, abruf)))
+    else:
+        schl = repr((q, heute, morgen, status, abruf))
+    if schl not in _TIB:
+        if len(_TIB) > 20:
+            _TIB.clear()
+        _i = {}
+        r = _tibber_viertel(q, heute, morgen, status, abruf, _i)   # wirft er, wird nichts gemerkt
+        _TIB[schl] = (r, _i.get('hinweis'))
+    (pr, qu), hw = _TIB[schl]
+    if info is not None and hw is not None: info['hinweis'] = hw
+    return list(pr), list(qu)
+
+def _tibber_viertel(q, heute, morgen, status, abruf=None, info=None):
+    """ct/kWh je Viertel. DST_PREIS_V1 (Review 05.10., M-01/R-13): der Tag von heute_viertel ist der Tag des Abrufs
+    (viertel_abruf des Pollers), nicht der Tag von q[0] -- um 00:06 ist das noch gestern. Jede Liste traegt die Viertel
+    ihres Kalendertags (92/96/100) in echter Zeit ab lokaler Mitternacht; ein 'HH:MM' im Eintrag muss dazu passen, sonst
+    faellt die Liste weg. Ein Eintrag mit voller Zeit (ISO) zaehlt nach seiner Zeit. Hinter dem letzten bekannten Viertel:
+    derselbe Tageszeitpunkt des juengsten bekannten Tags (markiert 'wiederholt'). info (dict) bekommt 'hinweis'."""
+    q0d = q[0].date(); hinw = []
+    tag_h = None
+    if abruf:
+        try: tag_h = parse_iso(abruf).date()
+        except Exception: tag_h = None
+    if tag_h is None:
+        tag_h = q0d; hinw.append('Tag aus der Uhr')
+    elif tag_h != q0d:
+        hinw.append('Abruf vom %s' % tag_h.strftime('%d.%m.'))
+    nach_zeit = {}
+    for tagname, arr, tag in (('heute', heute, tag_h), ('morgen', morgen, tag_h + dt.timedelta(days=1))):
+        if not isinstance(arr, list) or not arr: continue
+        zeiten = viertel_des_tags(tag)
+        voll = [preis_zeit(v) if v is not None else None for v in arr]
+        if any(v is not None and z is None for v, z in zip(arr, voll)) and len(arr) != len(zeiten):
+            hinw.append('%s %d statt %d verworfen' % (tagname, len(arr), len(zeiten))); continue
+        neu = {}; bruch = None
+        for k, v in enumerate(arr):
+            if v is None: continue
+            tz_ = voll[k]
+            if tz_ is None:
+                tz_ = zeiten[k]
+                hm = v.get('t') if isinstance(v, dict) else None
+                if isinstance(hm, str) and hm != tz_.strftime('%H:%M'):
+                    bruch = '%s Viertel %d: %s statt %s' % (tagname, k, hm, tz_.strftime('%H:%M')); break
+            neu[tz_] = preis_wert(v)
+        if bruch: hinw.append(bruch + ' verworfen'); continue
+        nach_zeit.update(neu)
+    preise = []; quelle = []
+    for t in q:
+        v = nach_zeit.get(t)
+        if v is not None:
+            tag = 'heute' if t.date() == q0d else ('morgen' if t.date() == q0d + dt.timedelta(days=1) else 'spaeter')
+        else:
+            # Wiederholung: derselbe Tageszeitpunkt aus dem juengsten bekannten Tag
+            # (28.03.: der Folgetag hat 02:xx, der bekannte nicht -> die naechste Tageszeit, bei Gleichstand der juengste Tag)
+            mt = t.hour * 60 + t.minute
+            alt = sorted(nach_zeit.items(), key=lambda zw: (abs(zw[0].hour * 60 + zw[0].minute - mt), -zw[0].timestamp()))
+            v = alt[0][1] if alt else None
+            tag = 'wiederholt'
+        if v is None: raise RuntimeError('Tibber Viertel fehlt fuer %s (status %s%s)' % (iso(t), status, (' . ' + ' . '.join(hinw)) if hinw else ''))
+        preise.append(float(v)); quelle.append(tag)
+    if info is not None: info['hinweis'] = ' . '.join(hinw)
+    return preise, quelle
+
+# ---------------- Modelle ----------------
+def wp_pel_kw(t_isg):
+    return (P['wp_pel_a_w'] + P['wp_pel_b_w_k'] * t_isg) / 1000.0
+
+def wp_cop(t_isg, guetegrad):
+    t_vor = t_isg + P['wp_vorlauf_ueber_isg_k']
+    c = guetegrad * (t_vor + 273.15) / max(1.0, t_vor - P['wp_sole_c'])
+    return max(P['wp_cop_min'], min(P['wp_cop_max'], c))
+
+# ---------------- V29 AUTO_LADUNG_V1: die Autolast je Viertel ----------------
+def auto_profil(A, q, pv_kwh, last_kwh, preis, soc0, eta, floor_haus, deckel_kwh, auto0, kap):
+    """V29: -> (fest, weich, info). fest = Last, die evcc unabhaengig vom Ueberschuss zieht (Schnell, Plan-Viertel, Preisgrenze,
+    Mindestleistung bei 'Immer laden'; Viertel 0 = die gemessene Ladeleistung wie V15); weich = PV-Ueberschuss, dem evcc im Modus
+    Smart folgt (ab der Mindestleistung; unter prioritySoc laedt zuerst der Hausakku). Der Akku laeuft grob mit (ohne WP -- die
+    steht hinter dem Auto). Ohne gueltige Ladung (Status nicht OK, nicht angesteckt, Rest 0) wie V28: fest = [auto0, 0, ...]."""
+    fest = [0.0] * N; weich = [0.0] * N
+    fest[0] = auto0
+    info = {'rest_kwh': 0.0, 'fest_kwh': round(auto0, 3), 'weich_kwh': 0.0, 'offen_kwh': 0.0, 'erstes': None, 'fertig': None}
+    A = A or {}
+    rest = float(A.get('rest_kwh') or 0.0)
+    if not str(A.get('status', '')).startswith('OK') or not A.get('angesteckt') or rest <= 1e-6:
+        return fest, weich, info
+    info['rest_kwh'] = round(rest, 2)
+    rest = max(0.0, rest - auto0)
+    pmax_q = A['p_max_kw'] * DT_H; pmin_q = A['p_min_kw'] * DT_H
+    p_akku = P['akku_p_max_kw'] * DT_H; e_akku = P['akku_entlade_max_kw'] * DT_H
+    prio = kap * float(A.get('prio_soc') or 0.0) / 100.0
+    info.update({'pmin_q': pmin_q, 'pmax_q': pmax_q, 'prio_kwh': prio})
+    grenze = A.get('preisgrenze')
+    von, bis = A.get('plan_von'), A.get('plan_bis')
+    s_ = soc0
+    for i in range(1, N):
+        if rest <= 1e-6:
+            break
+        f_ = 0.0; w_ = 0.0
+        if A.get('modus') == 'now':
+            f_ = min(pmax_q, rest)
+        elif (von is not None and bis is not None and von <= q[i] < bis) or (grenze is not None and grenze > 0 and preis[i] <= grenze * 100.0 + 1e-9):
+            f_ = min(pmax_q, rest)
+        av = pv_kwh[i] - last_kwh[i]
+        x = min(f_, max(0.0, av)); av -= x
+        if f_ - x > 1e-9:   # der Rest der festen Last aus dem Akku (grob) -- nur fuer den Vorausblick des Profils
+            s_ = max(floor_haus, s_ - min(f_ - x, e_akku))
+        if av < 0:
+            s_ = max(floor_haus, s_ + max(av, -e_akku))
+            if f_ <= 1e-9 and A.get('immer'):   # 'Immer laden': die Mindestleistung auch ohne Ueberschuss
+                f_ = min(pmin_q, rest); s_ = max(floor_haus, s_ - min(f_, e_akku))
+        elif f_ <= 1e-9:
+            b = 0.0
+            if s_ < prio:
+                b = min(av, p_akku, (prio - s_) / eta); s_ += b * eta; av -= b
+            if av >= pmin_q - 1e-9:
+                w_ = min(av, pmax_q, rest); av -= w_
+            elif A.get('immer'):
+                w_ = min(av, rest); av -= w_
+                f_ = max(0.0, min(pmin_q, rest) - w_)
+                s_ = max(floor_haus, s_ - min(f_, e_akku))
+            if av > 0 and s_ < deckel_kwh:
+                s_ = min(deckel_kwh, s_ + min(av, p_akku - b) * eta)
+        fest[i] = f_; weich[i] = w_; rest -= f_ + w_
+        if f_ + w_ > 1e-9:
+            info['erstes'] = info['erstes'] or iso(q[i])
+            if rest <= 1e-6:
+                info['fertig'] = iso(q[i] + dt.timedelta(minutes=15))
+    info['fest_kwh'] = round(sum(fest), 3); info['weich_kwh'] = round(sum(weich), 3); info['offen_kwh'] = round(max(0.0, rest), 2)
+    return fest, weich, info
+
+# ---------------- der Wasserfall ----------------
+# V30 EINE_RESERVE_V1: AUTO_FREI_V1 aus entlade_regler.py (ENTLADE_REGLER_V3), byte-gleich bis auf den Namen (in plane() heisst
+# eine lokale Menge auto_frei). Wer sie aendert, aendert beide -- oder den Regler zuerst abbauen (Satellit 2).
+def er_auto_frei(pool_kwh, pool_jetzt, pv_w, last_w, delta, cap, eta, tol=0.1, eps=0.005):
+    """Wie viel darf JETZT aus dem Akku, ohne dass das Haus deshalb SPAETER
+    auch nur eine Kilowattstunde mehr aus dem Netz zieht?
+
+      s[i]    Planverlauf ueber dem Plan-Floor, Ende der Stunde i
+      delta   Vorrat zwischen Plan-Floor und harter Grenze (Geraet/Notstrom)
+      fehl    wie weit der echte Akku UNTER dem Plan liegt; Start = x
+        + u   Stunden, in denen der Plan am Floor klebt und das Haus weiter
+              zieht -- das traegt dann der Vorrat unter dem Floor
+        - c   Stunden am Deckel: was der Plan dort NICHT mehr aufnimmt, fuellt
+              die Luecke wieder (mit eta gerechnet; laedt der Plan mit
+              kleinerem Wirkungsgrad, ist c um (eta - eta_plan) x Ueberschuss
+              zu gross -- die Probe im Patcher misst eta_plan)
+      Faellt der echte Akku unter die harte Grenze, zahlt das Netz.
+    Zulaessig ist x, solange netz(x) nicht ueber netz(0) steigt: was das Haus
+    OHNE Auto ohnehin aus dem Netz braucht, ist nicht die Schuld des Autos.
+    PREISBLIND und damit konservativ: auch eine billige Stunde wird geschuetzt.
+    Liefert (x_kwh, knapp_idx, voll_idx, netz0_kwh)."""
+    n = min(len(pool_kwh), len(pv_w), len(last_w))
+    if n == 0:
+        return 0.0, -1, -1, 0.0
+    s = [float(v) for v in pool_kwh[:n]]
+    u = [0.0] * n
+    c = [0.0] * n
+    voll = -1
+    vor = float(pool_jetzt)
+    for i in range(n):
+        net = (float(pv_w[i]) - float(last_w[i])) / 1000.0
+        if s[i] <= 0.01 and net < 0:
+            u[i] = max(0.0, -net - max(0.0, vor - s[i]))
+        if s[i] >= cap - tol:
+            if voll < 0:
+                voll = i
+            if net > 0:
+                c[i] = max(0.0, net * eta - max(0.0, s[i] - vor))
+        vor = s[i]
+
+    def netz(x):
+        fehl, summe, verlauf = x, 0.0, []
+        for i in range(n):
+            fehl = max(0.0, fehl + u[i] - c[i])
+            lvl = s[i] + delta - fehl
+            if lvl < 0.0:
+                summe += -lvl
+                fehl = s[i] + delta
+            verlauf.append(summe)
+        return summe, verlauf
+
+    vorrat = max(0.0, float(pool_jetzt) + delta)
+    n0, h0 = netz(0.0)
+    # ER_SCHNELL_V1 (16.10.2026, Div. 307): die Bisektion fragt nur 'netz(x)[0] <= n0 + eps' -- unter() beantwortet genau diese
+    # Frage ohne Verlaufsliste und bricht ab, sobald sie feststeht: (a) die Summe waechst nur, liegt sie schon ueber der Grenze,
+    # bleibt sie es; (b) hat der Zustand (fehl, summe) nach Viertel i exakt den Wert des Pfads x = 0, laeuft der Rest gleich und
+    # endet bei n0. Dieselben Ausdruecke in derselben Reihenfolge wie netz() -> dieselben Floats, dieselbe Antwort, dasselbe x.
+    grenze = n0 + eps
+    sd = [s[i] + delta for i in range(n)]
+    f0, z0 = [0.0] * n, [0.0] * n
+    fehl, summe = 0.0, 0.0
+    for i in range(n):
+        fehl = max(0.0, fehl + u[i] - c[i])
+        lvl = s[i] + delta - fehl
+        if lvl < 0.0:
+            summe += -lvl
+            fehl = s[i] + delta
+        f0[i] = fehl; z0[i] = summe
+
+    def unter(x):
+        fehl, summe = x, 0.0
+        for i in range(n):
+            fehl = max(0.0, fehl + u[i] - c[i])
+            lvl = sd[i] - fehl
+            if lvl < 0.0:
+                summe += -lvl
+                if summe > grenze:
+                    return False
+                fehl = sd[i]
+            if fehl == f0[i] and summe == z0[i]:
+                return n0 <= grenze
+        return summe <= grenze
+
+    if unter(vorrat):
+        x = vorrat
+    else:
+        a, b = 0.0, vorrat
+        for _ in range(40):
+            m = (a + b) / 2.0
+            if unter(m):
+                a = m
+            else:
+                b = m
+        x = a
+    _, hk = netz(min(vorrat, x + 0.05))
+    knapp = next((i for i in range(n) if hk[i] > h0[i] + eps), -1)
+    return x, knapp, voll, n0
+
+
+def auto_frei_eigen(E, out):
+    """V32 OHNE_REGLER_V1: AUTO_FREI_V1 wie im Entlade-Regler -- wie viel darf JETZT fuers Auto aus dem Akku, ohne dass der Haushalt
+    spaeter mehr Netz zieht; Prognose-PV (nicht das Band), der Haushalt mit Erwartung (Reihen eines Vorlaufs von plane(), ohne WP
+    und Auto), Pool ueber der statischen Untergrenze, delta bis zur harten Grenze. Wirft bei unlesbaren Eingaengen.
+    -> (kwh, Attribut-dict mit den Schluesseln des Reglers, die byd_manager auto_deckel() und die Kachel lesen)."""
+    fs = E.get('floor_static_pct'); hart = E.get('haus_floor_pct')
+    if fs is None or hart is None: raise ValueError('statische oder harte Grenze unlesbar')
+    if hart > fs + 1e-6: raise ValueError('harte Grenze %.1f ueber der statischen %.1f' % (hart, fs))
+    R = out['R']; q = out['q']; kap = kap_plan(E); eta = E['eta']
+    soc = kap * E['soc_pct'] / 100.0; fl = kap * fs / 100.0; de = kap * E['deckel_pct'] / 100.0; hk = kap * hart / 100.0
+    pool0 = max(0.0, min(soc, de) - fl); delta = max(0.0, max(0.0, min(soc, de) - hk) - pool0); cap_ = max(0.0, de - fl)
+    p_ = P['akku_p_max_kw'] * DT_H; e_ = P['akku_entlade_max_kw'] * DT_H; x_ = pool0; pool = []; pk = []; lk = []
+    for j in range(N):
+        d = R['pv'][j] - R['haushalt'][j]
+        x_ = max(0.0, x_ + max(d, -e_)) if d < 0 else min(cap_, x_ + min(d, p_) * eta)
+        pool.append(x_); pk.append(R['pv'][j] * 1000.0); lk.append(R['haushalt'][j] * 1000.0)   # Wh je Viertel (V31)
+    x, ki, vi, n0 = er_auto_frei(pool, pool0, pk, lk, delta, cap_, eta)
+    um = lambda i: (q[i] + dt.timedelta(minutes=15)).strftime('%H:%M') if 0 <= i < N else None
+    voll = ('wieder voll gegen %s' % um(vi)) if vi >= 0 else 'in 48 h nicht wieder voll'
+    if pool0 + delta < 0.05: txt = 'nichts frei \u2014 der Akku steht an der Grenze'
+    elif x >= pool0 + delta - 0.05: txt = 'alles bis %.0f %% frei \u2014 %s' % (hart, voll)
+    elif x < 0.05: txt = 'nichts frei \u2014 sonst fehlt es dem Haus gegen %s' % um(ki)
+    else: txt = 'mehr nicht, sonst fehlt es dem Haus gegen %s \u2014 %s' % (um(ki), voll)
+    return x, {'auto_version': 'AUTO_FREI_V1 (Verteiler)', 'auto_fehler': 'OK', 'auto_frei_kwh': round(x, 2), 'auto_hart_pct': hart,
+               'auto_knapp_um': um(ki), 'auto_voll_um': um(vi), 'auto_status': txt, 'stand': iso(out['jetzt']), 'soc_byd': E['soc_pct']}
+
+
+def akku_reicht(E, out):
+    """AKKU_REICHT_V1 -> dict fuer die Akku-Kachel. Ab jetzt bis zum ersten Viertel, in dem der Plan den Akku aus PV laedt
+    (sonne_um; None = nicht im Horizont): tiefster Stand in % der Plan-Kapazitaet (min_pct, min_um) und das erste Viertel,
+    in dem der Haushalt Netz braucht (netz_um, None = reicht). Wirft nie."""
+    if 'hausakku' in (E.get('dinge_null') or ()):   # SPEICHER_SUMME_V1 (V111): ohne Hausspeicher keine Reichweite (die Kapazitaet ist 0)
+        return {'status': 'OK: kein Hausakku (%s)' % DINGE_NULL_TEXT}
+    try:
+        R = out['R']; q = out['q']; kap = kap_plan(E)
+        if not kap or kap <= 0:
+            return {'status': 'FEHLER: Kapazitaet %s' % kap}
+        si = next((i for i in range(N) if R['akku_ein'][i] > 0.02 and R['pv'][i] > R['haushalt'][i]), None)
+        ende = si if si is not None else N
+        a0 = 0
+        if ende == 0:
+            # AKKU_REICHT_V2: laedt der Plan nur noch im laufenden Viertel (der Lauf um :51 rechnet ab :45, die Sonne geht), zaehlt die
+            # Entladestrecke danach -- sonst fiel die Kachel jeden Abend auf die Momentanlast (15.10. 17:00: 'reicht bis kurz nach 0')
+            e1 = next((i for i in range(N) if not (R['akku_ein'][i] > 0.02 and R['pv'][i] > R['haushalt'][i])), None)
+            if e1 is None or e1 > 1:
+                return {'status': 'OK', 'laedt': True, 'sonne_um': iso(q[0]), 'min_pct': round(E['soc_pct'], 1), 'min_um': iso(q[0]), 'netz_um': None}
+            a0 = e1
+            si = next((i for i in range(e1, N) if R['akku_ein'][i] > 0.02 and R['pv'][i] > R['haushalt'][i]), None)
+            ende = si if si is not None else N
+        k = min(range(a0, ende), key=lambda i: R['soc'][i])
+        _fh = out.get('floor_haus_kwh', out['floor_kwh'])   # HALTEN_IM_PLAN_V1: 'Netz ab' = der Akku ist leer, nicht: er haelt fuer spaeter
+        ni = next((i for i in range(a0, ende) if netz_haus(R, i) > 0.01 and (not HALTEN_IM_PLAN or R['soc'][i] - _fh < 0.05)), None)
+        return {'status': 'OK', 'laedt': False, 'sonne_um': iso(q[si]) if si is not None else None,
+                'min_pct': round(R['soc'][k] / kap * 100.0, 1), 'min_um': iso(q[k]) if k is not None else None,
+                'netz_um': iso(q[ni]) if ni is not None else None}
+    except Exception as e:
+        return {'status': ('FEHLER: %s' % e)[:120]}
+
+
+def peak_waehle(i, q, puffer_i, pv, pv25, last, auto, zufluss, kmin, decke, pel_s, th, vorher=None, mn=None):
+    """WP_PEAK_V1 -> (j, info) oder (None, grund). Kandidaten: jedes Startviertel j >= i am selben Tag. Zulaessig, wenn der Puffer
+    von i bis j ohne WP ueber kmin + PEAK_LUFT_KWH bleibt, der Lauf ab j die Decke binnen PEAK_MAX_VIERTEL erreicht (Waerme th
+    je Viertel, vorsichtig am Ziel unten gerechnet) und in jedem Viertel des Laufs plus PEAK_RESERVE_VIERTEL der p25-Ueberschuss
+    (pv25 - Haushalt - Auto) die Aufnahme pel_s traegt. Gewaehlt: das groesste MITTEL des erwarteten Ueberschusses je Viertel des
+    Laufs (PEAK_MITTEL_V1; V42: die Summe, die laengere Laeufe bevorzugte), bei Gleichstand das fruehere. zufluss[k] = Solar + Abbrand
+    - Bedarf - Steh. vorher (PEAK_MITTEL_V1): der Start des Vorplans; ist er noch ein tragender Kandidat, bleibt er, wenn er hoechstens
+    PEAK_HALTEN_KW unter dem besten liegt oder hoechstens PEAK_FEST_MIN vor q[i] beginnt."""
+    if th <= 0 or pel_s <= 0:
+        return None, 'Waerme oder Aufnahme je Viertel 0'
+    n = len(q); tag = q[i].date(); p = puffer_i; best = None; n_ok = 0; letzt = None; kand = {}
+    for j in range(i, n):
+        if q[j].date() != tag:
+            break
+        if j > i:
+            p += zufluss[j - 1]
+            if p < kmin[j - 1] + PEAK_LUFT_KWH:
+                break   # spaeter wird der Puffer nur knapper: kein spaeterer Start
+        pp = p; L = 0
+        while pp < decke and j + L < n and L < PEAK_MAX_VIERTEL:
+            pp += th + zufluss[j + L]; L += 1
+        if pp < decke:
+            continue
+        L = max(L, P['wp_min_lauf_viertel'] if mn is None else mn)   # PAAR_KERN_V1 (V117): der Kern gibt den Mindestlauf seines Paars (ohne Angabe der Code-Wert)
+        ende = j + L + PEAK_RESERVE_VIERTEL
+        if ende > n or q[ende - 1].date() != tag:
+            continue
+        if any(pv25[k] - last[k] - auto[k] < pel_s for k in range(j, ende)):
+            continue
+        n_ok += 1; letzt = j
+        sc = sum(max(0.0, pv[k] - last[k] - auto[k]) for k in range(j, j + L))
+        if PEAK_MITTEL: sc = sc / L   # PEAK_MITTEL_V1: kWh je Viertel -- jeder Start auf gleicher Grundlage
+        kand[j] = (sc, L)
+        if best is None or sc > best[1] + 1e-9:
+            best = (j, sc, L)
+    if best is None:
+        return None, 'kein Start heute traegt Lauf + %d min auf p25' % (PEAK_RESERVE_VIERTEL * 15)
+    wahl = 'neu'   # PEAK_MITTEL_V1: Haltelogik
+    jv = next((j for j in kand if q[j] == vorher), None) if (PEAK_HALTEN and vorher is not None) else None
+    if jv is not None:
+        tol = PEAK_HALTEN_KW * DT_H * (1 if PEAK_MITTEL else kand[jv][1])
+        if jv == best[0]: wahl = 'gleich'
+        elif (q[jv] - q[i]).total_seconds() <= PEAK_FEST_MIN * 60: best = (jv,) + kand[jv]; wahl = 'fest'
+        elif kand[jv][0] >= best[1] - tol - 1e-9: best = (jv,) + kand[jv]; wahl = 'gehalten'
+    mw = best[1] if PEAK_MITTEL else best[1] / best[2]
+    return best[0], {'start': q[best[0]], 'lauf_min': best[2] * 15, 'spaetestens': q[letzt], 'starts_ok': n_ok,
+                     'wahl': wahl, 'mittel_kw': round(mw / DT_H, 2)}
+
+
+def peak_vorher(outdir, jetzt):
+    """PEAK_MITTEL_V1 -> (Start oder None, Kurztext). Der Peak-Start des juengsten Plans aus einem frueheren Viertel (hoechstens
+    PEAK_VORHER_MIN alt), nur bei 'wartet' und einem Start heute nach jetzt. Wirft nie: ein Fehler heisst frei waehlen wie V42."""
+    try:
+        q0 = floor_q(jetzt)
+        kand = sorted((x for x in os.listdir(outdir) if x.startswith('plan_') and x.endswith('.json')), reverse=True)
+        for x in kand[:8]:
+            with open(os.path.join(outdir, x)) as fh:
+                d = json.load(fh)
+            st = parse_iso(d['stand'])
+            if floor_q(st) >= q0:
+                continue                          # derselbe Viertel (Dry-Run, Doppellauf) zaehlt nicht
+            if (q0 - floor_q(st)).total_seconds() > PEAK_VORHER_MIN * 60:
+                return None, 'Vorplan aelter %d min' % PEAK_VORHER_MIN
+            pk = (d.get('attr') or {}).get('wp_peak') or {}
+            if pk.get('entscheid') != 'wartet' or not pk.get('start'):
+                return None, 'Vorplan %s: %s' % (st.strftime('%H:%M'), str(pk.get('entscheid'))[:20])
+            t = parse_iso(pk['start'])
+            if t < q0 or t.date() != jetzt.date():   # PEAK_JETZT_V1: der Start im laufenden Viertel gilt -- sonst wird aus 'wartet' nie 'jetzt'
+                return None, 'Vorplan %s: Start %s vorbei' % (st.strftime('%H:%M'), t.strftime('%H:%M'))
+            return t, 'Vorplan %s: Start %s' % (st.strftime('%H:%M'), t.strftime('%H:%M'))
+        return None, 'kein Vorplan'
+    except Exception as e:
+        return None, ('FEHLER: %s' % e)[:60]
+
+
+def peak_sperre(basis):
+    """PEAK_OPT_V1 -> sortierte Viertel, in denen der Optimierer die WP nicht einschalten darf: jedes Viertel, in dem der
+    Regelplan auf die Mittagsspitze wartet, und davor derselbe Tag, solange der Regelplan dort nicht laeuft. Sonst zieht
+    der Optimierer den Lauf vor die Spitze (07.10.2026: die Solarthermie kommt dann obendrauf, mehr Puffer am Horizontende)."""
+    R = basis['R']; q = basis['q']; g = R['grund_wp']; s = set()
+    for i in range(len(g)):
+        if str(g[i]).startswith('Peak: wartet'):
+            k = i
+            while k >= 0 and k not in s and not R['wp_an'][k] and q[k].date() == q[i].date():
+                s.add(k); k -= 1
+    return sorted(s)
+
+
+# ---------------- V71 (21.10.2026): Holz ehrlich + Stellschrauben (BAU_HOLZ_NETZ 2, Betreiber 20.10. 18:16 / 18:27) ----------------
+# HOLZ_BRUTTO_V1: waehrend eines Abbrands deckt das Holz das Haus, der Puffer steigt zusaetzlich um holz_ladung_kwh_h (88 Abbraende
+#   Winter 25/26: netto 74-78 kWh in jedem Aussentemperaturband). Geplante Ladung: holz = min(Ladung + Bedarf, Platz bis zur Decke).
+#   Laufender Abbrand (abbrand_kwh des Waermeplans, netto): der Bedarf zaehlt je Viertel nur zu (1 - Anteil des Abbrands) -- so rechnet
+#   der Waermeplan selbst (fortschreibung.py: bed = bedarf x (1 - anteil)), er veroeffentlicht aber den vollen Bedarf. Holz-Reihe,
+#   holz_kwh_48h und Tage sind brutto, holz_ladung traegt netto_kwh und haus_kwh.
+#   Rueckweg: sed -i 's/^HOLZ_BRUTTO = True/HOLZ_BRUTTO = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+# PREIS_GETRENNT_V1: Holz kostet waerme_wert_eur_kwh x kWh + holz_gang_eur je geplante Ladung; die Weitsicht rechnet mit
+#   waerme_wert_eur_kwh + holz_gang_eur / 100 (eine Ladung ~100 kWh). Rueckweg: sed -i 's/^PREIS_GETRENNT = True/PREIS_GETRENNT = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+# BRUECKE_MAX_V1 (= A, Betreiber 18:27 (2)): eine Strecke unter der Holz-Grenze dauert hoechstens holz_bruecke_max_h (Regler); laenger
+#   -> Luecke ab dem Beginn der Strecke (auch einer Strecke vor dem Plan, raum.json traeg_seit), die Ladung kommt im spaetesten
+#   Nachlege-Viertel bis dahin (holz_ladung_start). Die Raumgrenze bleibt zweite Grenze (dann ebenfalls ab Streckenbeginn), TRAEG_H
+#   der Rueckfall ohne Raum. Eine Strecke, die vor der letzten Ladung begann, loest keine weitere aus (sie ist nicht mehr zu kuerzen).
+#   Rueckweg: sed -i 's/^BRUECKE_MAX = True/BRUECKE_MAX = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+# STELLSCHRAUBEN_V1: Plan und Bewertung nehmen die Regler aus HA (lese_stellschrauben, vt_01), sonst die Code-Werte aus P.
+# STOPP_PLATZ_V1: am WP-Stopp ist der Platz mindestens Decke - Dreiklang (der Dreiklang liegt nie ueber dem Inhalt). 20.10. 10:28,
+#   11:47, 14:31: der Stopp bei ISG 20,3 C setzte den Platz auf (53,7 - 20,3) x 3,6 = 120 kWh -- Plan-Puffer 41 kWh gegen 5-6 kWh im
+#   Dreiklang, die Strecke unter der Holz-Grenze (traeg_seit) begann je Stopp neu. Nur am kalten Stopp (ISG mehr als STOPP_KALT_K unter
+#   Satt; gemessen 23.09.-20.10.: Satt-Stopps unten 51,9-54,8 C, kalte 20,3-34,8 C) -- am Satt-Stopp streut der Dreiklang 151-165 kWh
+#   um die Decke, dort bleibt der Rest aus ISG (sonst sieht der Plan nach dem Satt-Stopp bis ~10 kWh Platz und startet zu frueh).
+#   Rueckweg: sed -i 's/^STOPP_PLATZ = True/STOPP_PLATZ = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+HOLZ_BRUTTO = True
+PREIS_GETRENNT = True
+BRUECKE_MAX = True
+STOPP_PLATZ = True
+STOPP_KALT_K = 10.0   # STOPP_PLATZ_V1: so weit unter Satt ist ein Stopp kalt (gesetzt; widerlegt, wenn ein Satt-Stopp so tief endet)
+# STOPP_PLATZ_V2 (22.10.2026, V74, Div. 317): V1 rechnete am kalten Stopp den Platz aus dem Dreiklang, nahm ihn aber nur, wenn er die Bilanz
+#   VERKLEINERTE (if rest < raum). 21.10. 18:21: kalter Stopp (ISG 21,4 C, Dreiklang 9,0 kWh) -> Platz aus Dreiklang 152, Bilanz 117 blieb stehen;
+#   der Plan sah den Puffer bis zum Morgen ~31 kWh zu voll (00:00 Plan 111,5, Dreiklang 79,3). Jetzt gilt am kalten Stopp der Platz aus dem
+#   Dreiklang in beide Richtungen (die Bilanz zaehlt danach von dort weiter); am Satt-Stopp wie V71 (nur verkleinern, aus ISG).
+#   Rueckweg: sed -i 's/^STOPP_PLATZ2 = True/STOPP_PLATZ2 = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+STOPP_PLATZ2 = True
+# STOPP_SETZ_V1 (31.10.2026, V86, Div. 317 (c)/(d)): nach einem kalten Stopp setzt sich der Dreiklang erst -- gemessen 22.10. 18:06 87,4 -> 71,3 kWh
+#   in 45 min, 31.10. 10:21 98,7 -> 84,4, 14:30 81,5 -> 64,5 in 25 min, 16:08 80,1 -> 61,2 in 45 min (Abfluss je ~4 kWh/h). Der Anker am ersten
+#   Lauf nach dem Stopp lag 8-14 kWh zu hoch. Jetzt folgt der Platz in jedem Lauf bis STOPP_SETZ_MIN nach dem kalten Stopp dem Dreiklang
+#   (beide Richtungen), solange die WP steht; danach zaehlt die Bilanz von dort weiter, der Abgleich ab der Sperre wie bisher.
+#   Rueckweg: sed -i 's/^STOPP_SETZ = True/STOPP_SETZ = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+STOPP_SETZ = True
+STOPP_SETZ_MIN = 60.0   # STOPP_SETZ_V1: gemessen 31.10./22.10.: nach 45-60 min noch 0,3-1,7 kWh je 15 min Fall (gesetzt; widerlegt, wenn der Dreiklang danach noch > 5 kWh mehr faellt als der Abfluss)
+# PLATZ_ANKER_V1 (31.10.2026, V86): der gemessene Platz (Stopp-Anker) bekommt den Kern-Faktor nicht (platz_wirksam, vt_01; raum.json anker_kwh).
+#   Rueckweg: sed -i 's/^PLATZ_ANKER = True/PLATZ_ANKER = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+PLATZ_ANKER = True
+# NETZ_WP_V1 (21.10.2026, V72, BAU_HOLZ_NETZ 3, Betreiber 20.10. 18:16/18:27, 21.10. 11:30): "Holz aus bis" -- der Urlaubs-/Krankheitsschalter.
+#   Im Normalbetrieb nie Netz fuer die WP. Ist input_datetime.holz_aus_bis aktiv (lese_holz_aus, holz_aus_lage), legt plane() vor der Frist
+#   keine Ladung: jede Luecke (dieselbe Regel wie BRUECKE_MAX/Raum) schliesst ein Pflicht-Block -- der billigste zusammenhaengende Block
+#   (Netz der WP x Tibber-Preis, bei Gleichstand der spaetere) mit Start vor dem Viertel, in dem die Luecke erkannt wird, ganz vor der Frist,
+#   Laenge bis zur Decke (hoechstens NETZ_WP_MAX_H, mindestens der Mindestlauf); je Luecke ein Durchgang, hoechstens NETZ_WP_MAX_BLOECKE.
+#   Im Pflicht-Viertel laeuft die WP aus PV zuerst, der Rest aus dem Netz, und der Akku haelt (Haushalt und Auto dort ebenfalls aus dem
+#   Netz; z4b_grenze 0 W, keine Drossel). Ausnahmen nur dort: Start nur bei Tag, MINLAUF_AKKU, 'Aufnahme nicht ohne Netz deckbar', pruefe.
+#   Nach der Frist wieder Holz. Datum nicht aktiv -> der Plan wie V71 (die Attribute wp_netz, wp_freigabe_netz kommen dazu).
+#   Rueckweg: sed -i 's/^NETZ_WP = True/NETZ_WP = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+NETZ_WP = True
+NETZ_WP_MAX_BLOECKE = 10
+_PLANE_MAX_DURCHGAENGE = 6 * NETZ_WP_MAX_BLOECKE   # PLANE_ENDET_V1 (V135, 03.12.2026, e3512a): Guertel der Schleife in plane() -- gemessen hoechstens 7
+#   Kern-Laeufe je plane() (Mitschnitt 23.11.-03.12., jede 8. Lage x 21 Abwandlungen Urlaub/Holz aus/Sperre/grundbedarf); ein Kern ~15 ms, 60 Durchgaenge ~1 s.
+#   Erreicht: Schluss mit dem letzten Kern-Plan, der Status nennt es (main). Widerlegt, wenn ein echter Lauf am Guertel endet.
+NETZ_WP_MAX_H = 6.0
+# URLAUB_V1 (22.10.2026, V75, BAU_URLAUB, Betreiber 22.10. 14:38-17:30): 'Urlaub bis' -- niemand zu Hause, kein Holz, das Haus abgesenkt.
+#   Ist input_datetime.urlaub_bis aktiv (lese_urlaub, urlaub_lage; nur mit NETZ_WP), gilt bis zur Ankunft der Netz-Weg von NETZ_WP_V1 mit zwei
+#   Unterschieden: (1) vor dem Vorheizen (Absenk-Viertel) loest nur die Raum-Vorschau gegen die Notgrenze (urlaub_notgrenze_c) einen Pflicht-
+#   Block aus (Notblock) -- keine Hoechstdauer der Ueberbrueckung; der Hauskreis zieht weniger (Anteil des Hauses am Bedarf x Absenk-Faktor
+#   aus (20 - Absenkung - t) / (20 - t)) und die Holz-Grenze liegt tiefer (Vorlauf - URLAUB_VL); das Haus folgt der Absenkung mit tau.
+#   (2) Ab vorheiz_ab gilt die Wohnhaus-Grenze wie sonst, das Haus steigt 1 K je URLAUB_H_JE_K; reicht die Sonne nicht, um den Puffer bis zur
+#   Ankunft an die Decke zu bringen, kommen Vorheiz-Bloecke aus dem Netz (billigster Block je kWh Puffer bei der Ankunft, ab vorheiz_ab,
+#   ganz vor der Ankunft, hoechstens URLAUB_FUELL_MAX). Holz-Ladungen erst nach der Ankunft. Datum nicht aktiv -> wie V74.
+#   V81 URLAUB_OHNE_FUELLEN_V1 (29.10.2026, Betreiber 'a'): URLAUB_FUELL_MAX 0 -- kein Fuellziel aus dem Netz; das Haus wird ab vorheiz_ab warm, Netz
+#   nur ueber den Luecken-Weg (Puffer vor der Ankunft unter der Holz-Grenze). Der Grund sagt 'Puffer bei Ankunft x kWh' (ohne '/Ziel').
+#   'Urlaub ab' (Betreiber 22.10. 19:18/19:20): vor absenk_ab = Beginn - urlaub_auslauf_h (Vorgabe 6 h) rechnet der Plan normal -- Haus normal,
+#   eine Luecke schliesst Holz (Ladung nur, wenn sie vor absenk_ab beginnt), kein Netz fuer die WP (ausser mit 'Holz aus bis'); ab absenk_ab
+#   gilt (1). Weil die Absenk-Viertel schon im Plan stehen, baut er keinen Vorrat fuer die Abwesenheit auf.
+#   Fest seit V105 (SCHALTER_ABBAU_V3, abgenommen); der Schalter URLAUB ist weg, Rueckweg nur ein --zurueck.
+
+# ---------------- URLAUB_HAUS_V1 (23.10.2026, V78, Betreiber 07:47: "weiss der plan auch, dass wenn urlaub ist nicht mit den ueblichen
+# wahrscheinlichkeiten der haushaltsgeraete zu planen braucht?") ----------------
+# Ab dem echten Beginn ('Urlaub ab'; leer oder vorbei: ab sofort -- nicht ab Beginn - Auslauf, bis dahin ist Betreiber da) bis zur Ankunft rechnet
+# der Plan den Haushalt mit der Grundlast: je Viertel hoechstens das Minimum des Kern-Profils (plan_profil_kw, Werktag und Wochenende; heute
+# 0,36-0,39 kW = Kuehlgeraete und Bereitschaft), und ohne die Reserve fuer erwartete Geraete (erwartet_last). Angemeldete Geraete (zusatz_last)
+# und der Live-Zuschlag bleiben. Profil fehlt oder unplausibel (ausser 0,05..2 kW) -> Haushalt wie sonst (V77, die sichere Seite), Grund in _urlaub_k.haus der Plan-Datei.
+# Labor 23.10. (58 Mitschnitte, 7 Tage kalt): Haushalt 29,1 -> 18,1 kWh je 48 h, WP-Waerme 72 -> 92 kWh, Netz fuer die WP 5,3 -> 0 kWh.
+# Widerlegt: im Urlaub zieht das Haus nachts messbar mehr als das Profil-Minimum (Netz bei leerem Akku) -> zurueck mit ein --zurueck (Schalter seit V105 weg).
+# Fest seit V105 (SCHALTER_ABBAU_V3, abgenommen); der Schalter URLAUB_HAUS ist weg, Rueckweg nur ein --zurueck.
+# URLAUB_HK_AUS_V1 (Div. 325, Betreiber: 'der hausbalken ist schon die ganze urlaubswoche so dass er mutmasslich
+# gleich angehen wuerde, aber nie an war'): abgesenkt (Schieber -100) lief die Hauspumpe die ganze Woche nie; der Puffer fiel nachts nur um
+# den Stehverlust (eine Nacht 21-07 Uhr 7,3 kWh in 10 h bei Steh 0,65 kWh/h; eine bis 2,9 C aussen 6,9 kWh) -- der Waermeplan
+# setzt die Pumpe ab der naechsten Stunde aber an (4,0 kWh/h), V75 zog davon nur ~30 % ab: ein Plan am Abend sah den Puffer am
+# Morgen danach bei 109,9 kWh, gemessen 137,1 (27,6 kWh Hausbedarf, der nicht floss). Jetzt: in den Absenk-Vierteln zieht der Hauskreis
+# nichts ab URLAUB_HK_AUS_AB_C (2,9 C = der kaelteste Stand der Woche in den Mitschnitten); darunter die Formel von V75 (mehr Bedarf = die sichere Seite).
+# Widerlegt: der naechste Urlaub zeigt abgesenkt mehr als ~0,3 kWh/h ueber Stehverlust + NG. Rueckweg:
+# sed -i 's/^URLAUB_HK_AUS = True/URLAUB_HK_AUS = False/' ~/verteiler_teile/v83/vt_02_wasserfall.py
+URLAUB_HK_AUS = True
+URLAUB_HK_AUS_AB_C = 2.9
+# HK_AUS_ZEIGEN_V1 (30.10.2026, Betreiber 30.10. 18:29: 'das diagramm zeigt trotzdem weiterhin dauerhaft als wuerde der haus heizkreis als naechstes
+# angehen'): die Absenk-Viertel ohne Hauskreis (URLAUB_HK_AUS_V1) als Spannen [ab, bis) im Plan-Attribut hk_aus -- nur in der Plan-Datei
+# (ger_ha_reihen nimmt es aus HA), Leser: zeitstrahl.py (ZS_HK_AUS_V1, die Haus-Leiste dort aus statt der Pumpen-Vorhersage des Waermeplans). Rechnet nichts.
+# Rueckweg: sed -i 's/^HK_AUS_ZEIGEN = True/HK_AUS_ZEIGEN = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py (kein Feld, der Zeitstrahl wie V5)
+HK_AUS_ZEIGEN = True
+
+
+def hk_aus_spannen(q, ks):
+    """HK_AUS_ZEIGEN_V1: Viertel-Indizes -> [[ab, bis), ...] als iso, zusammenhaengende Viertel als eine Spanne. Rein, wirft nie."""
+    try:
+        s = []
+        for k in sorted(int(x) for x in ks if 0 <= int(x) < len(q)):
+            if s and s[-1][1] == k:
+                s[-1][1] = k + 1
+            else:
+                s.append([k, k + 1])
+        return [[iso(q[a]), iso(q[b - 1] + dt.timedelta(minutes=15))] for a, b in s]
+    except Exception:
+        return []
+
+def urlaub_grundlast(E):
+    """URLAUB_HAUS_V1 -> (kW oder None, Text). Das Minimum des Kern-Profils; rein."""
+    prof = E.get('plan_profil_kw')
+    try:
+        w = [float(x) for v in (prof or {}).values() if isinstance(v, list) for x in v]
+    except (TypeError, ValueError):
+        w = []
+    if not w:
+        return None, 'Haus normal: kein Profil'
+    gl = min(w)
+    if not (0.05 <= gl <= 2.0):
+        return None, 'Haus normal: Profil %.2f kW' % gl
+    return gl, ''
+
+
+# RESERVE_WEIT_V1 (30.10.2026, Betreiber 30.10. 08:17/08:25: 'noch weiter als die 48h?' . 'wir bauen gleich richtig'): die Reserve des
+# Haushalts (F3, Betreiber 30.09.: 'der strom fuern haushalt muss reichen') rechnete nur bis zum Plan-Ende -- lag die naechste Aufladung
+# dahinter (Dunkelflaute), galt der Akku als frei fuer die WP, obwohl der Haushalt ihn danach braucht (30.10. 08:21:
+# frei 11,2 kWh, reserviert 0 -- dort war der Sonntag sonnig, V83 aendert diesen Fall nicht). Jetzt rechnet sie ueber das Plan-Ende weiter: PV aus der Tagesprognose (PLAN48 tage, bis 8 Tage) mal
+# demselben Band wie im Horizont, der Haushalt aus dem Profil (im Urlaub bis zur Ankunft die Grundlast), hoechstens RESERVE_WEIT_TAGE;
+# er_auto_frei zaehlt wie im Horizont nur, was nach dem naechsten Vollwerden noch fehlt (am Deckel fuellt die PV die Luecke wieder).
+# Kommt die Aufladung vor dem Plan-Ende, aendert sich nichts. Die Auto-Freigabe (auto_frei_eigen) bleibt wie V82: ihre Uhrzeit-Attribute
+# (auto_knapp_um) haben Leser in byd_manager und Kachel, die hinter dem Plan-Ende nicht geprueft sind. Schalter RESERVE_WEIT; Rueckweg:
+# sed -i 's/^RESERVE_WEIT = True/RESERVE_WEIT = False/' ~/verteiler_teile/v83/vt_02_wasserfall.py
+RESERVE_WEIT = True
+RESERVE_WEIT_TAGE = 4
+RESERVE_WEIT_SCHRITT = 4   # Viertel je Schritt hinter dem Plan-Ende (Stunden: die Tagesprognose ist stuendlich; haelt die Rechenzeit klein)
+
+_RW_MERK = {}   # RESERVE_WEIT_V1: dieselben Eingaben -> dasselbe Ergebnis (je Prozess; Zweitpruefer V1: 256 gleiche Aufrufe je Lauf)
+
+def reserve_weit(E, q_ende, k_pv, urlaub=None):
+    try:
+        _ul = (urlaub or {})
+        sch = (RESERVE_WEIT, RESERVE_WEIT_TAGE, RESERVE_WEIT_SCHRITT, True, q_ende, round(float(k_pv), 9), _ul.get('bis'), _ul.get('ab'),
+               id(E.get('plan_tage')), id(E.get('plan_profil_kw')), len(E.get('plan_tage') or ()))
+        if sch in _RW_MERK and _RW_MERK[sch][0] is E.get('plan_tage') and _RW_MERK[sch][1] is E.get('plan_profil_kw'):
+            return _RW_MERK[sch][2]
+        r = _reserve_weit(E, q_ende, k_pv, urlaub)
+        if len(_RW_MERK) > 200: _RW_MERK.clear()
+        _RW_MERK[sch] = (E.get('plan_tage'), E.get('plan_profil_kw'), r)
+        return r
+    except Exception:
+        return _reserve_weit(E, q_ende, k_pv, urlaub)
+
+def _reserve_weit(E, q_ende, k_pv, urlaub=None):
+    """RESERVE_WEIT_V1 -> (pv_kwh je Schritt, haushalt_kwh je Schritt, Text) ab dem Viertel nach q_ende; ein Schritt = RESERVE_WEIT_SCHRITT Viertel. Rein, wirft nie: Fehler oder aus ->
+    ([], [], Grund) = wie V82. k_pv: Faktor auf die Plan-PV aus tage (die Reserve: min(1, Band / PV-Faktor) = roh x min(Faktor, Band) wie im
+    Horizont; das Auto: 1,0). Die Prognose endet -> die Verlaengerung endet dort."""
+    if not RESERVE_WEIT:
+        return [], [], 'aus'
+    try:
+        tage = E.get('plan_tage'); prof = E.get('plan_profil_kw')
+        if not isinstance(tage, dict) or not isinstance(prof, dict) or any(len(prof.get(k_) or []) != 24 for k_ in ('werktag', 'wochenende')):
+            return [], [], 'RUECKFALL: ohne tage/profil_kw'
+        k_pv = float(k_pv)
+        if not 0.0 < k_pv <= 1.5:
+            return [], [], 'RUECKFALL: PV-Faktor %.2f' % k_pv
+        gl = None; u_bis = None; u_ab = None
+        if urlaub is not None and urlaub.get('bis') is not None:   # wie im Horizont (URLAUB_HAUS_V1, fest seit V105): ab dem echten Beginn
+            gl, _g = urlaub_grundlast(E); u_bis = urlaub['bis']; u_ab = urlaub.get('ab')
+        t0 = (q_ende + dt.timedelta(minutes=15)).astimezone(dt.timezone.utc)
+        pv = []; la = []; tag_ok = {}
+        for k in range(96 * RESERVE_WEIT_TAGE):   # Viertel in UTC wie AKKU_WEITSICHT_V1 (Zeitumstellung)
+            t = (t0 + dt.timedelta(minutes=15 * k)).astimezone(TZ); d = t.date()
+            if d not in tag_ok:
+                v = tage.get(d.isoformat())
+                if not v or not 23 <= len(v) <= 25:
+                    break
+                v = [float(x) for x in v]
+                if sum(v) > 400.0 or min(v) < 0.0:
+                    return [], [], 'RUECKFALL: tage unplausibel (%s)' % d
+                tag_ok[d] = (v, dt.datetime(d.year, d.month, d.day, tzinfo=TZ))
+            v, m0 = tag_ok[d]
+            hi_ = int((t.astimezone(dt.timezone.utc) - m0.astimezone(dt.timezone.utc)).total_seconds() // 3600)
+            ld = float(prof['wochenende' if d.weekday() >= 5 else 'werktag'][t.hour])
+            if not 0.0 <= ld <= 8.0:
+                return [], [], 'RUECKFALL: profil unplausibel (%.1f kW)' % ld
+            if gl is not None and t < u_bis and (u_ab is None or t >= u_ab):   # URLAUB_HAUS_V1 auch hinter dem Plan-Ende: vom Beginn bis zur Ankunft die Grundlast
+                ld = min(ld, gl)
+            pv.append(v[min(hi_, len(v) - 1)] * k_pv * DT_H); la.append(ld * DT_H)
+        m_ = RESERVE_WEIT_SCHRITT; n_ = len(pv) // m_ * m_   # zu Schritten zusammenfassen (ein angebrochener Schritt am Ende faellt weg)
+        pv = [sum(pv[i:i + m_]) for i in range(0, n_, m_)]; la = [sum(la[i:i + m_]) for i in range(0, n_, m_)]
+        if not pv:
+            return [], [], 'RUECKFALL: kein Tag nach dem Plan-Ende in tage'
+        return pv, la, 'OK'
+    except Exception as e:
+        return [], [], ('FEHLER: %s: %s' % (type(e).__name__, e))[:100]
+
+
+_HPF = {}; _HPF_SIG = {}; _HPF_ZAHL = [0, 0]   # MERKEN_V1: Ergebnisse, Kennungen der Eingaben, Treffer/gerechnet (je Prozess)
+
+
+# AKKU_VOR_WP_V1 (03.11.2026, V89, Betreiber 03.11. 09:08 'eigentlich ist kein netzbezug mein hoechstes ziel' / 09:11 'dann bau mal bitte'):
+# Tier 1 gab den PV-Ueberschuss an die WP, sobald er ihre Aufnahme deckte -- auch wenn der Akku dadurch fuer Abend, Nacht und Morgen
+# nicht voll genug wurde; das fehlende holte der Haushalt dann aus dem Netz (Plan 03.11. 08:51: WP 1,8 kWh mittags, ab 20 Uhr 4,3 kWh
+# Netz). Das war indirekt Netzstrom fuer die WP (Betreiber: Variante B). Jetzt rechnet akku_vor_wp() rueckwaerts, wie viel der Akku am Ende
+# jedes Viertels haben muss, damit der Haushalt (mit dem festen Auto) bis zur naechsten Ladung nicht ans Netz muss: PV wie Tier 2
+# (roh x Band p25, nie ueber der Plan-PV), hinter dem Plan-Ende die Verlaengerung von RESERVE_WEIT, unten die harte Grenze (floor_haus),
+# oben das Ladeziel, Entlade- und Ladegrenze je Viertel; das weiche Auto nimmt nur Ueberschuss (nie den Akku), im Pflicht-Viertel nimmt
+# die WP die PV zuerst (dort laedt die Rechnung nichts). Schritt 2c (nach dem Auto, vor der WP, nicht im Mindestlauf) laedt den Akku bis
+# dahin; erst darueber bekommt die WP den Ueberschuss (Tier 1), Tier 2 wie V88; Mindestlauf und Z3-Bruecke messen an derselben Grenze.
+# Die Steuerung startet nach dem Plan; eine laufende WP stoppt der Plan nur, wenn der Akku entlaedt (STAND 3.1) -- laeuft sie live laenger,
+# sieht der naechste Plan den echten SoC. Pflicht-Viertel (Holz
+# aus, Urlaub-Notlauf) bleiben wie V88. Rein, wirft nie: Fehler -> V88 mit Text.
+# Rueckweg: sed -i 's/^AKKU_VOR_WP = True/AKKU_VOR_WP = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+AKKU_VOR_WP = True
+AVW_ZUSATZ = ' kWh in den Akku fuer Abend und Nacht'   # AKKU_VOR_WP_V2 (V90): das Ende des Grundes, an dem Z3 'Akku zuerst' erkennt
+
+def akku_vor_wp(floor_eff, pv_kwh, pv_roh_kwh, band, last_kwh, a_fest, a_weich, rw_pv, rw_la, floor_haus, deckel_kwh, e_max, p_max, eta, pflicht):
+    """AKKU_VOR_WP_V1 -> (floor_wp je Viertel = max(floor_eff, Bedarf am Viertelende), je Viertel True wo gehoben, Text). Rein: floor_eff
+    bleibt unveraendert; Fehler oder aus -> (Kopie von floor_eff, alles False, Text)."""
+    n = len(floor_eff)
+    if not AKKU_VOR_WP:
+        return list(floor_eff), [False] * n, 'aus (AKKU_VOR_WP = False)'
+    try:
+        b = band if (band is not None and 0.5 <= band <= 1.2) else None
+        roh = pv_roh_kwh if pv_roh_kwh is not None else pv_kwh
+        req = floor_haus
+        for pv_j, la_j in reversed(list(zip(rw_pv, rw_la))):   # hinter dem Plan-Ende: Schritte zu RESERVE_WEIT_SCHRITT Vierteln
+            d = pv_j - la_j
+            if d < 0: req = min(deckel_kwh, req + min(-d, e_max * RESERVE_WEIT_SCHRITT))
+            else: req = max(floor_haus, req - min(d, p_max * RESERVE_WEIT_SCHRITT) * eta)
+        bed = [0.0] * (n + 1); bed[n] = req
+        for j in range(n - 1, -1, -1):
+            pv_j = pv_kwh[j] if b is None else min(pv_kwh[j], roh[j] * b)
+            d = pv_j - last_kwh[j] - a_fest[j]
+            if d > 0: d = max(0.0, d - a_weich[j])   # das weiche Auto nimmt nur Ueberschuss
+            if pflicht[j] and d > 0: d = 0.0           # im Pflicht-Viertel nimmt die WP die PV zuerst
+            if d < 0: bed[j] = min(deckel_kwh, bed[j + 1] + min(-d, e_max))
+            else: bed[j] = max(floor_haus, bed[j + 1] - min(d, p_max) * eta)
+        neu = list(floor_eff); hoch = [False] * n
+        for i in range(n):
+            if not pflicht[i] and bed[i + 1] > neu[i] + 1e-9:
+                neu[i] = bed[i + 1]; hoch[i] = True
+        hin = [x for x in ('' if b is not None else 'Band fehlt: Plan-PV', '' if rw_pv else 'nur bis zum Plan-Ende') if x]
+        return neu, hoch, 'OK%s: Akku fuer Abend und Nacht jetzt %.1f kWh, %d Viertel hoeher' % ((' (%s)' % ', '.join(hin)) if hin else '', bed[1] if n else 0.0, sum(hoch))
+    except Exception as ex:
+        return list(floor_eff), [False] * len(floor_eff), ('FEHLER: %s -- wie V88' % ex)[:80]
+
+# SCHICHT_START_V1 (20.11.2026, V131, Div. 351 b, Entscheidung 3 der Chronik EW7; Betreiber: die Holz-Zeit bei Schichtung frueher): der Dreiklang
+#   (je Zone holz_kwh_je_k / 3 = 1,547 kWh/K ueber holz_t_bezug_c = 23 C, eine Zone darunter zaehlt 0) zaehlt eine duenne heisse Schicht oben ueber
+#   kaltem Puffer als ganzes Drittel -- die Annahme von RAUM_DREIKLANG_V1 'der Dreiklang liegt nie ueber dem echten Inhalt' ist bei Schichtung
+#   widerlegt (18.11. 21:00 Dreiklang 53,4 kWh, echt <= ~37; der Plan 16:45 startete mit 86,1 aus der Bilanz statt ~66). Geschichtet heisst: Mitte
+#   und unten liegen zusammen hoechstens P['schicht_rest_k'] K ueber dem Bezug -- rest_k = Dreiklang / 1,547 - max(0, oben - 23), aus Dreiklang und
+#   oben (derselbe Fuehler: lese_kurve oben_c = Rolle puffer.oben_c), kein neuer Eingang. Dann zaehlt das obere Drittel mit P['schicht_faktor']:
+#   schicht_kwh = 1,547 x (Faktor x max(0, oben - 23) + max(0, rest_k)) = Dreiklang - (1 - Faktor) x 1,547 x max(0, oben - 23), und der Start ist
+#   min(Start V130, schicht_kwh) -- eine Funktion puffer_start fuer den Plan (_plane_kern) und die Traegheit (raum_fortschreiben, traeg_seit).
+#   Wirkt auch bei leerem Puffer: dort kappt sie die ungeeichte Bilanz auf ~den Dreiklang (19.11.: Bilanz 40-120 kWh ueber einem Dreiklang ~1-6).
+#   Oben unlesbar oder still (lese_kurve, KURVE_LIVE_MAX_MIN), Dreiklang passt nicht zu oben (rest_k < SCHICHT_REST_MIN_K): die Regel greift nicht,
+#   der Start wie V130, der Grund im Attribut schicht ('Schichtung ungeprueft: ...'). Greift sie, nennt das Attribut schicht den Start; sonst fehlt
+#   es (Ausgabe wie V130). Waehrend eines Abbrands greift sie nicht (Hauptsitzung 20.11.: der Kessel waermt oben zuerst -- das ist Ladung, keine
+#   Restwaerme): Merkmal ist dasselbe wie im Plan (HOLZ_BRUTTO_V1, BRUECKE_MAX_V1), abbrand_kwh des Waermeplans im laufenden Viertel > 0 (der
+#   Waermeplan setzt es aus der Abgas-Schwelle, waermefelder.py FS_ABGAS > ABGAS_AN_C); Attribut schicht 'Abbrand laeuft ...', unlesbar: ungeprueft.
+#   Rueckrechnung 1001 Mitschnitte 10.-20.11.: Holz nie spaeter (Chronik/LIESMICH).
+#   Rueckweg: sed -i 's/^SCHICHT_START = True/SCHICHT_START = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+SCHICHT_START = True
+SCHICHT_REST_MIN_K = -1.0   # SCHICHT_START_V1: rest_k darunter -> Dreiklang und oben passen nicht zusammen (10.-20.11. in 1001 Laeufen min -0,03 K)
+
+def schicht_lage(E, t0=None, abbrand=True):
+    """SCHICHT_START_V1 -> (schicht_kwh oder None, Text). None: die Regel greift nicht -- aus, kein Waermespeicher, nicht geschichtet, Abbrand
+    laeuft (Text 'Abbrand laeuft ...'), oder ungeprueft (Text 'Schichtung ungeprueft ...'). t0 = das laufende Viertel (Plan: q[0]); den Abbrand
+    prueft sie nur, wo sie sonst greifen wuerde (abbrand=False: ohne die Pruefung, fuer das Attribut). Wirft nie."""
+    if not SCHICHT_START:
+        return None, 'aus (SCHICHT_START = False)'
+    try:
+        if E.get('ohne_waermespeicher'):
+            return None, 'kein Waermespeicher'
+        kv = E.get('kurve')
+        if not isinstance(kv, dict):   # lese_kurve nicht gelaufen (HOLZ_D_V2 und AUFHEIZ_V2 aus): wie HOLZ_D_V2 ohne Kurve -- V130
+            return None, 'Puffer oben nicht gelesen (ohne Kurve)'
+        o = kv.get('oben_c')
+        if o is None:
+            return None, ('Schichtung ungeprueft: Puffer oben %s' % (kv.get('oben_c_q') or 'unlesbar'))[:100]
+        d = E.get('puffer_kwh')
+        if d is None:
+            return None, 'Schichtung ungeprueft: Dreiklang fehlt'
+        o = float(o); d = float(d); kz = P['holz_kwh_je_k'] / 3.0
+        if not (math.isfinite(o) and math.isfinite(d) and kz > 0.0):
+            raise ValueError('keine Zahl (oben %r, Dreiklang %r)' % (o, d))
+        ox = max(0.0, o - P['holz_t_bezug_c']); rest = d / kz - ox
+        if rest < SCHICHT_REST_MIN_K:
+            return None, ('Schichtung ungeprueft: Dreiklang %.1f kWh passt nicht zu oben %.1f C (Mitte und unten %.1f K)' % (d, o, rest))[:100]
+        if rest > P['schicht_rest_k']:
+            return None, 'nicht geschichtet: Mitte und unten %.1f K ueber %g C (Grenze %g K)' % (rest, P['holz_t_bezug_c'], P['schicht_rest_k'])
+        s = kz * (P['schicht_faktor'] * ox + max(0.0, rest))
+        if abbrand:   # SCHICHT_START_V1: dasselbe Merkmal wie der Plan -- abbrand_kwh des Waermeplans im laufenden Viertel > 0
+            try:
+                if t0 is None:
+                    raise ValueError('kein Viertel')
+                ab = float(stunde_zu_viertel(E['wf_zeiten'], E['wf_abbrand'], [t0], 'abbrand_kwh', teilen=4.0)[0][0])
+                if not math.isfinite(ab):
+                    raise ValueError('keine Zahl')
+            except Exception as e:
+                return None, ('Schichtung ungeprueft: Abbrand unlesbar (%s)' % e)[:100]
+            if ab > 0.0:
+                return None, ('Abbrand laeuft (%.2f kWh im Viertel laut Waermeplan): oben waermt die Ladung, Start wie V130' % ab)[:100]
+        return s, 'oben %.1f C, Mitte und unten %.1f K ueber %g C' % (o, rest, P['holz_t_bezug_c'])
+    except Exception as e:
+        return None, ('Schichtung ungeprueft: %s' % e)[:100]
+
+def puffer_start(E, decke, raum, t0):
+    """SCHICHT_START_V1: der Puffer, mit dem der Plan startet -- V130 max(Decke - Platz, Dreiklang), ohne Platz der Dreiklang; bei Schichtung
+    hoechstens schicht_kwh. Eine Formel fuer _plane_kern und raum_fortschreiben."""
+    p = max(decke - raum, E['puffer_kwh']) if raum is not None else E['puffer_kwh']
+    s, _t = schicht_lage(E, t0)
+    return min(p, s) if s is not None else p
+
+def schicht_attr(E, out):
+    """SCHICHT_START_V1: das Attribut schicht -> None (die Regel greift nicht: das Attribut fehlt, Ausgabe wie V130) oder
+    {'status': 'Schichtung: Start x statt y kWh (...)', 'schicht_kwh': x} bzw. {'status': 'Schichtung ungeprueft: ...' | 'Abbrand laeuft ...'}. Wirft nie."""
+    try:
+        s, t = schicht_lage(E, out['q'][0])
+        r0 = out.get('raum0'); p = max(out['decke'] - r0, E['puffer_kwh']) if r0 is not None else E['puffer_kwh']
+        if s is None:
+            if t.startswith('Abbrand laeuft'):   # nur, wo die Regel sonst gegriffen haette
+                s2 = schicht_lage(E, abbrand=False)[0]
+                return {'status': t} if s2 is not None and s2 < p else None
+            return {'status': t} if t.startswith('Schichtung ungeprueft') else None
+        if s >= p:
+            return None
+        return {'status': ('Schichtung: Start %.1f statt %.1f kWh (%s, oben zaehlt %g)' % (s, p, t, P['schicht_faktor']))[:140], 'schicht_kwh': round(s, 1)}
+    except Exception as e:
+        return {'status': ('Schichtung ungeprueft: %s' % e)[:100]}
+
+def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=None, netz_an=False, netz_ab=-1, netz_ib=None, urlaub=None):
+    """V8: wunsch=None -> die Regel (erste passende Viertelstunde, wie V7). wunsch = Liste 0/1 je Viertel -> der Optimierer
+    schlaegt vor, die Regeln entscheiden weiter: Decke, Startrahmen kWh, Startschranke UNTEN, Pause, Mindestlauf, kein Netz,
+    Tier 2 nur ueber dem Floor und nur, was der Haushalt bis zum naechsten Vollstand nicht braucht (Betreiber 23.09.:
+    "wp vor akku wo sicher der haushalt versorgt werden kann")."""
+    t_start = time.time()
+    jetzt = jetzt or now_tz()
+    q = raster(floor_q(jetzt))
+    pv_kwh, fehl_pv = stunde_zu_viertel(E['plan_zeiten'], [w / 1000.0 for w in E['plan_pv_w']], q, 'pv_w', teilen=4.0)
+    pv_roh_kwh = None   # PV_FAKTOR_V1: die rohe Prognose je Viertel -- Tier-2-Band (roh x min(f, Band)) und tage.pv_roh
+    if E.get('plan_pv_w_roh') is not None:
+        pv_roh_kwh, _ = stunde_zu_viertel(E['plan_zeiten'], [w / 1000.0 for w in E['plan_pv_w_roh']], q, 'pv_w_roh', teilen=4.0)
+    else:
+        pv_roh_kwh = pv_kwh
+    _pp = paar(E, 'plan'); _mn = _pp['min_lauf_viertel']   # PAAR_KERN_V1 (V117): Mindestlauf, Pause, Startrahmen, Decke und Waerme-Decke des Paars plan (vt_01 paar)
+    pth_q = _pp['pth_kw'] * DT_H   # PTH_DECKE_V1
+    last_kwh, _ = stunde_zu_viertel(E['plan_zeiten'], [w / 1000.0 for w in E['plan_last_w']], q, 'last_w', teilen=4.0)
+    _uhaus = None   # URLAUB_HAUS_V1: [ab dem echten Beginn, Ankunft) Haushalt = Grundlast, keine Geraete-Reserve
+    if urlaub is not None:
+        _uh1 = max(0, min(N, int(urlaub['iq']))); _uh0 = max(0, min(_uh1, int(urlaub.get('hq', 0))))
+        _ugl, _uglg = urlaub_grundlast(E)
+        _uhaus = {'ab_q': _uh0, 'bis_q': _uh1, 'kw': _ugl, 'grund': _uglg, 'weg_kwh': 0.0}
+        if _ugl is not None and _uh1 > _uh0:
+            _gq = _ugl * DT_H; _w0 = sum(last_kwh[_uh0:_uh1])
+            last_kwh = [min(x, _gq) if _uh0 <= k < _uh1 else x for k, x in enumerate(last_kwh)]
+            _uhaus['weg_kwh'] = _w0 - sum(last_kwh[_uh0:_uh1])
+    zus = E.get('zusatz_last') or {}   # V19 SAUNA_A_V1: angemeldete Geraete ausserhalb der Grundlast, {Viertelanfang epoch: kWh}
+    if zus:
+        _qe = _q_epochen(q); last_kwh = [x + zus.get(_qe[i], 0.0) for i, x in enumerate(last_kwh)]   # PLAN_SCHNELL_V1
+    erw = E.get('erwartet_last') or {}   # V26 HAUSHALT_V1: erwartete Geraete (Reserve), {Viertelanfang epoch: kWh}
+    erw_q = [erw.get(_e, 0.0) for _e in _q_epochen(q)]   # PLAN_SCHNELL_V1
+    if _uhaus is not None and _uhaus['kw'] is not None and erw:   # URLAUB_HAUS_V1: im Urlaub keine Reserve fuer erwartete Geraete
+        _uhaus['weg_kwh'] += sum(erw_q[_uhaus['ab_q']:_uhaus['bis_q']])
+        erw_q = [0.0 if _uhaus['ab_q'] <= k < _uhaus['bis_q'] else x for k, x in enumerate(erw_q)]
+    if erw:
+        last_kwh = [x + erw_q[i] for i, x in enumerate(last_kwh)]
+    live = E.get('live_last') or {}   # LAST_LIVE_V1: fester Zuschlag aus live_zuschlag() (einmal je Lauf)
+    live_q = [live.get(_e, 0.0) for _e in _q_epochen(q)]   # PLAN_SCHNELL_V1
+    if live:
+        last_kwh = [x + live_q[i] for i, x in enumerate(last_kwh)]
+    live_info = E.get('live_info') or {'status': E.get('live_status') or 'nicht gelesen'}
+    bedarf, fehl_wf = stunde_zu_viertel(E['wf_zeiten'], E['wf_bedarf'], q, 'waermebedarf_kwh', teilen=4.0)
+    steh, _ = stunde_zu_viertel(E['wf_zeiten'], E['wf_steh'], q, 'stehverlust_kwh', teilen=4.0)
+    solar, _ = stunde_zu_viertel(E['wf_zeiten'], E.get('wf_solar_plan') or E['wf_solar'], q, 'solar_kwh', teilen=4.0)   # SOLAR_PLAN_V1
+    abbrand, _ = stunde_zu_viertel(E['wf_zeiten'], E['wf_abbrand'], q, 'abbrand_kwh', teilen=4.0)
+    _uvq = max(0, min(N, int(urlaub['vq']))) if urlaub is not None else 0   # URLAUB_V1: die Absenk-Viertel [_uaq, _uvq) (vor dem Vorheizen); ohne Urlaub leer = wie V74
+    _uaq = max(0, min(_uvq, int(urlaub.get('aq', 0)))) if urlaub is not None else 0   # URLAUB_V1: das erste Absenk-Viertel ('Urlaub ab' - Auslauf)
+    _ugap = urlaub.get('gap') if urlaub is not None else None   # URLAUB_V1: [Holz-aus-Frist, Absenken) -- eine versorgte Strecke loest dort wieder aus (Holz)
+    _uiq = max(0, min(N, int(urlaub['iq']))) if urlaub is not None else 0   # URLAUB_V1: das erste Viertel ab der Ankunft
+    _utz = None; _utq = None; _ugr = ''
+    E['_bedarf_vor_urlaub'] = list(bedarf)   # URLAUB_ESTRICH_V1: der Bedarf ohne Absenkung -- fuer die Estrich-Pruefung im Urlaub (je plane()-Lauf neu)
+    _uruhe = set()   # URLAUB_HK_AUS_V1: die Absenk-Viertel ohne Hauskreis -- dort faellt unten langsam (rl_faktor_ruhe_viertel)
+    if urlaub is not None:   # URLAUB_V1: der Hauskreis zieht abgesenkt weniger -- Bedarf x (1 - Anteil x (1 - (20 - Absenkung - t) / (20 - t)))
+        _uvl, _urk = urlaub_absenk_k(); _utz = URLAUB_T_NORMAL_C + holz_paar(E)[2] - _urk   # HOLZ_HAUS_V1: auf der Skala der Holz-Temperatur
+        _ut, _ug = holz_t_aussen(E); _uan = E.get('wf_haus_anteil')
+        if _ut is None:
+            _ugr = 'ohne t_aussen'
+        else:
+            _utq, _ = stunde_zu_viertel(E['wf_zeiten'], _ut, q, 't_aussen', teilen=1.0)
+            if _uan is None:
+                _ugr = 'ohne Haus-Anteil'
+            else:
+                bedarf = list(bedarf)
+                for _k in range(_uaq, _uvq):
+                    _t = _utq[_k]
+                    _f = 1.0 if _t >= URLAUB_T_REF_C else max(0.0, URLAUB_T_REF_C - _urk - _t) / (URLAUB_T_REF_C - _t)
+                    if URLAUB_HK_AUS and _t >= URLAUB_HK_AUS_AB_C: _f = 0.0; _uruhe.add(_k)   # URLAUB_HK_AUS_V1 (Div. 325): abgesenkt steht die Hauspumpe
+                    bedarf[_k] = bedarf[_k] * (1.0 - _uan * (1.0 - _f))
+    E['_uruhe_q'] = frozenset(_uruhe)   # URLAUB_HK_AUS_V1: auch fuer die Netz-Bloecke (je plane()-Lauf neu)
+    bedarf_p = bedarf   # HOLZ_BRUTTO_V1: der Bedarf, den der Puffer liefert -- im laufenden Abbrand nur (1 - Anteil), das Holz deckt den Rest
+    if HOLZ_BRUTTO and any(a_ > 0 for a_ in abbrand):
+        _ak = P['holz_ladung_kwh_h'] * DT_H
+        bedarf_p = [b_ * (1.0 - min(1.0, a_ / _ak)) if a_ > 0 else b_ for b_, a_ in zip(bedarf, abbrand)]
+    kmin_q, holz_info = holz_grenzen(E, q)   # HOLZ_D_V1: Kreis-Untergrenze je Viertel
+    if urlaub is not None and _utq is not None and _uvq > _uaq:   # URLAUB_V1: abgesenkt braucht der Kreis URLAUB_VL weniger Vorlauf -- die Holz-Grenze wie bei vl/b K waermer
+        if holz_v2(E):   # HOLZ_D_V2: abgesenkt verlangt die ETA das Soll beim Urlaub-Schieber (gedaempfte Aussentemperatur wie holz_grenzen)
+            _utd = kurve_t_gedaempft(E['kurve'], _utq)
+            kmin_q = [holz_grenze2_kwh(E, _utd[k], URLAUB_SCHIEBER) if _uaq <= k < _uvq else kmin_q[k] for k in range(N)]
+        else:
+            kmin_q = [holz_grenze_kwh(_utq[k] + _uvl / P['holz_vl_b_k']) if _uaq <= k < _uvq else kmin_q[k] for k in range(N)]
+    _ti = {}; preis, preis_q = tibber_viertel(q, E['tib_heute'], E['tib_morgen'], E['tib_status'], E.get('tib_abruf'), _ti)
+    E['tib_hinweis'] = _ti.get('hinweis') or ''   # DST_PREIS_V1: je Lauf neu (plane() laeuft mehrmals auf demselben E), sichtbar in tibber_status
+
+    kap = kap_plan(E); eta = E['eta']   # V20: Plan-Kapazitaet = nutzbar x Entladefaktor
+    floor_kwh = kap * E['floor_pct'] / 100.0
+    floor_haus = kap * min(E['floor_pct'], E.get('haus_floor_pct', E['floor_pct'])) / 100.0   # V19 HAUS_FLOOR_V1: Haushalt bis zur harten Grenze
+    deckel_kwh = kap * E['deckel_pct'] / 100.0
+    # V30 EINE_RESERVE_V1: Tier 2 gegen die statische Untergrenze, PV x Band; sonst wie V29 (Grund in res_info)
+    band = (E.get('z4b_in') or {}).get('band'); fs_pct = E.get('floor_static_pct')
+    if fs_pct is None: res_grund = 'statische Untergrenze unlesbar (%s)' % E.get('floor_static_fehler', 'fehlt')
+    elif band is None or not (0.5 <= band <= 1.2): res_grund = 'Band pv_guete_p25 unlesbar oder ausserhalb 0,5..1,2 (%s)' % band
+    else: res_grund = ''
+    rechenbar = res_grund == ''   # V32: die Reserve rechnet auch bei Live-Untergrenze im Fail-safe (FLOOR_WP_V2 liest sie)
+    eine_res = rechenbar and E['floor_pct'] < 99.0   # Tier 2 neu nur mit lebender Live-Untergrenze, sonst wie V29
+    floor_static = kap * fs_pct / 100.0 if rechenbar else floor_kwh
+    wp_floor_q = [floor_kwh] + [floor_static if eine_res else floor_kwh] * (N - 1)   # die WP aus dem Akku: jetzt die Live-Untergrenze, spaeter die statische
+    # V26: je Viertel die erwartete Geraete-Energie von hier bis zum Beginn des naechsten PV-Fensters nach der kommenden Nacht;
+    # Schritt 2 laedt den Akku um sie ueber die WP-Untergrenze, bevor die WP Ueberschuss bekommt (HAUS_VOR_WP)
+    floor_eff = [min(floor_kwh, deckel_kwh)] * N   # FLOOR_DECKEL_V1 (V122): das Ladeziel des Schritts 2 ist hoechstens der Deckel -- ein Floor WP ueber dem Deckel (FAIL-SAFE 100 %) heisst 'die WP bekommt keinen Akku', nie 'Akku ueber den Deckel laden'
+    if erw:
+        sonne_q = [pv_kwh[i] > HAUS_PV_FENSTER_KWH for i in range(N)]
+        cum = [0.0]
+        for x in erw_q:
+            cum.append(cum[-1] + x)
+        nxt = N
+        for i in range(N - 1, -1, -1):
+            floor_eff[i] = min(deckel_kwh, floor_kwh + cum[nxt] - cum[i])
+            if sonne_q[i] and (i == 0 or not sonne_q[i - 1]):
+                nxt = i
+    soc = kap * E['soc_pct'] / 100.0
+    decke = _pp['decke_kwh']   # PAAR_KERN_V1 (V117): wie V116 E['stopp_kwh'], sonst P['decke_kwh_fallback']
+    start = _pp['start_kwh']
+    raum0 = E.get('raum_kwh')                                # V9: der echte Platz bis zum Ziel (None -> Dreiklang wie V8)
+    # RAUM_DREIKLANG_V1 (04.10.2026): der Platz aus der Bilanz waechst seit dem letzten 'voll' ungeeicht (Div. 252) und lief bis rmax
+    # (Puffer im Plan = Kreis-Untergrenze -> Holz-Signal bei 142 kWh im Puffer). Der Dreiklang zaehlt die kalte Schicht unten zu dick,
+    # er liegt nie ueber dem echten Inhalt -> er ist die Untergrenze; nach einem Stopp (V9) bleibt die hoehere Bilanz.
+    puffer = puffer_start(E, decke, raum0, q[0])   # SCHICHT_START_V1 (V131): wie oben, bei Schichtung hoechstens schicht_kwh
+    traeg_q0 = 0   # TRAEG_V1: Viertel, die der Puffer vor diesem Plan schon unter der Holz-Grenze lag
+    if TRAEG and E.get('traeg_seit'):
+        try:
+            traeg_q0 = max(0, int((jetzt - parse_iso(E['traeg_seit'])).total_seconds() // 900))
+        except Exception:
+            traeg_q0 = 0
+    _lad_q = [0.0] * N   # HOLZ_LADUNG_V1: je Ladungsstart holz_ladung_h Stunden mit holz_ladung_kwh_h
+    for _j in (ladungen or []):
+        for _k in range(_j, min(N, _j + int(round(P['holz_ladung_h'] / DT_H)))):
+            _lad_q[_k] += P['holz_ladung_kwh_h'] * DT_H
+    _pf = [False] * N   # NETZ_WP_V1: die Pflicht-Viertel (aus plane(); ohne aktives Datum leer)
+    for _k in (pflicht or ()):
+        if 0 <= _k < N: _pf[_k] = True
+    _pf_rest = [0] * (N + 1)   # NETZ_WP_V1: Pflicht-Viertel am Stueck ab hier (ein Start nur, wenn der Mindestlauf hineinpasst)
+    for _k in range(N - 1, -1, -1):
+        _pf_rest[_k] = _pf_rest[_k + 1] + 1 if _pf[_k] else 0
+    _bm = bool(BRUECKE_MAX and HOLZ_LADUNG); _bm_h = stell(E, 'holz_bruecke_max_h')   # BRUECKE_MAX_V1
+    _ep_ab = max(ladungen) if ladungen else -1   # BRUECKE_MAX_V1: eine Strecke, die vor der letzten Ladung begann, loest keine weitere aus
+    _nib = N if netz_ib is None else netz_ib   # NETZ_WP_V1: eine Strecke, die bis netz_ab begann, ist mit Netz-WP versorgt -- sie loest erst ab der Frist (netz_ib) wieder aus
+    _ep_vor = False; _ep_q0 = 0   # BRUECKE_MAX_V1: die Strecke vor dem Plan (raum.json traeg_seit) -- Viertel bis jetzt
+    if _bm and E.get('traeg_seit'):
+        try:
+            _n0 = max(0, int((jetzt - parse_iso(E['traeg_seit'])).total_seconds() // 900))
+            _ep_vor = _n0 > 0
+            _ep_q0 = _n0
+        except Exception:
+            _ep_vor = False; _ep_q0 = 0
+    _ht, _hg, _hoff = holz_paar(E)   # HOLZ_HAUS_V1: das Hausmittel gegen normal - 1 K (Rueckfall: EG gegen holz_raum_min_c wie V94)
+    _raum_ok = _ht is None or _ht >= _hg   # nicht lesbar -> Ueberbrueckung wie V67
+    _rv = bool(RAUM_VORSCHAU and HOLZ_LADUNG and _ht is not None); _rv_ta = None   # RAUM_VORSCHAU_V1: Raum nicht lesbar -> 6 h fest
+    _rv_g = _hg
+    _rv_gq = [urlaub['not_c'] + _hoff if _uaq <= k < _uvq else _rv_g for k in range(N)]   # URLAUB_V1: in den Absenk-Vierteln die Notgrenze (ohne Urlaub ueberall _rv_g); HOLZ_HAUS_V1: des Betreibers Notgrenze gilt am EG (Waechter V49), auf die Skala des Hausmittels verschoben wie URLAUB_T_NORMAL_C
+    _rv_tau = E.get('raum_tau_h') or P['raum_tau_h']   # RAUM_TAU_V1: Kern, sonst fest
+    if _rv:
+        try:
+            _t48, _g48 = holz_t_aussen(E)
+            if _t48 is None: raise ValueError(_g48)
+            _rv_ta, _f48 = stunde_zu_viertel(E['wf_zeiten'], _t48, q, 't_aussen', teilen=1.0)   # dieselbe Zuordnung wie holz_grenzen
+        except Exception:
+            _rv = False
+    ww = E['ww_c']
+    heizen = (not E['sommer_block']) and (E['bedarf_heute'] > 0 or sum(E['wf_bedarf']) > 0)
+    wp_an = E['sg4'] and E['verdichter']
+    lauf = 0; pause = 99
+    if wp_an and E.get('sg4_seit') is not None:   # V58 LAUF_LIVE_V1: eine laufende Sitzung zaehlt ab SG4 an
+        lauf = max(0, min(999, int((jetzt - E['sg4_seit']).total_seconds() // 900)))
+    p_max = P['akku_p_max_kw'] * DT_H; e_max = P['akku_entlade_max_kw'] * DT_H
+    opt = wunsch is not None
+    t_u = E['isg_unten_c']                                   # V8: die untere Schicht als eigene Groesse (ISG am WP-Ruecklauf)
+    stopp_u, schranke = unten_grenzen(E)                     # V23 SATT_UNTEN_V1 (Rueckfall: Ziel - 7 / Ziel - 10 K)
+    auto0 = max(0.0, float(E.get('auto_kwh0') or 0.0))            # V15 (Z5): das Auto im laufenden Viertel (kWh)
+    auto_frei = max(0.0, float(E.get('auto_frei_kwh') or 0.0))     # V15: so viel darf der Akku fuers Auto (AUTO_FREI_V1)
+    auto_split = [0.0, 0.0, 0.0]                                    # V15: aus PV, Akku, Netz im laufenden Viertel (kWh)
+    # V29 AUTO_LADUNG_V1: die Ladung ueber den Horizont -- fest vor dem Akku (Schritt 1b), weich nach Schritt 2, beide vor der WP
+    a_fest, a_weich, a_info = auto_profil(E.get('auto_ladung'), q, pv_kwh, last_kwh, preis, kap * E['soc_pct'] / 100.0, eta,
+                                          floor_haus, deckel_kwh, auto0, kap)
+    if E.get('auto_weicht'):   # Geraete-Anzeige: evcc folgt dem Ueberschuss -- ein Geraet nimmt ihn dem Auto, nicht dem Netz
+        a_weich = [0.0] * N
+    a_plan = [a_fest[k_] + a_weich[k_] for k_ in range(N)]
+    af_rest = auto_frei   # V29: auto_frei ist eine Menge fuer die ganze Ladung (AUTO_FREI_V1), keine Leistung je Viertel
+    # V29: die weiche Last verteilt der Wasserfall selbst (das Profil gibt die Menge und den Vorausblick): ab der Mindestleistung,
+    # hoechstens volle Leistung, bis die Menge geladen ist -- auch spaeter, wenn der Ueberschuss heute nicht reicht (wie evcc)
+    a_rest_w = sum(a_weich); a_pmin = a_info.get('pmin_q', 0.0); a_pmax = a_info.get('pmax_q', 0.0); a_prio = a_info.get('prio_kwh', 0.0)
+
+    _hpf_kenn = []   # MERKEN_V1: Kennung der Eingaben dieses plane()-Laufs (beim ersten Aufruf gesetzt)
+    _fx = (E.get('pv_faktor') or {}).get('wert') if pv_roh_kwh is not pv_kwh else None   # RESERVE_WEIT_V1: Plan-PV x min(1, Band/f) = roh x min(f, Band)
+    try:
+        _kw = min(1.0, band / float(_fx)) if _fx else min(1.0, band if band else 1.0)   # ohne roh: min(pv, pv x Band) wie im Horizont
+    except Exception:
+        _kw = min(1.0, band) if band else 1.0
+    _rw_pv, _rw_la, _rw_txt = reserve_weit(E, q[-1], _kw, urlaub) if rechenbar else ([], [], 'nicht rechenbar')
+    floor_wp, _avw_q, _avw_txt = akku_vor_wp(floor_eff, pv_kwh, pv_roh_kwh, band, last_kwh, a_fest, a_weich, _rw_pv, _rw_la, floor_haus, deckel_kwh, e_max, p_max, eta, _pf)
+
+    def haus_pfad_frei(j0, soc_start):
+        """V30: wie viel Akku ab soc_start frei ist, ohne dass der Haushalt ab Viertel j0 (PV x Band, mit Auto) spaeter unter die
+        statische Untergrenze muss -- AUTO_FREI_V1 mit delta 0 auf dem Pool ueber floor_static."""
+        pool0 = soc_start - floor_static
+        if pool0 <= 0 or j0 >= N:
+            return 0.0
+        # MERKEN_V1 (16.10.2026, Div. 307): dieselben Eingaben -> dasselbe Ergebnis. Die Reihen und Groessen dieses plane()-Laufs
+        # (nach ihrer Bildung oben nicht mehr veraendert) bekommen beim ersten Aufruf EINE Kennung; Schluessel = (Kennung, j0, soc_start)
+        if not _hpf_kenn:
+            sig = (floor_static, deckel_kwh, band, eta, e_max, p_max, N, tuple(pv_kwh), None if pv_roh_kwh is None else tuple(pv_roh_kwh),
+                   tuple(last_kwh), tuple(a_plan), tuple(_rw_pv), tuple(_rw_la))
+            if len(_HPF) > 200000 or len(_HPF_SIG) > 200:
+                _HPF.clear(); _HPF_SIG.clear()
+            _hpf_kenn.append(_HPF_SIG.setdefault(sig, len(_HPF_SIG)))
+        schl = (_hpf_kenn[0], j0, soc_start)
+        hit = _HPF.get(schl)
+        if hit is not None:
+            _HPF_ZAHL[0] += 1
+            return hit
+        _HPF_ZAHL[1] += 1
+        r = _HPF[schl] = _hpf_rechnen(j0, soc_start, pool0)
+        return r
+
+    def _hpf_rechnen(j0, soc_start, pool0):
+        cap_ = max(0.0, deckel_kwh - floor_static); pv_k = []; la_k = []; pool = []; x_ = pool0
+        for j in range(j0, N):
+            pv_j = pv_kwh[j] * band if pv_roh_kwh is None else min(pv_kwh[j], pv_roh_kwh[j] * band); la_j = last_kwh[j] + a_plan[j]; d = pv_j - la_j   # PV_FAKTOR_V1: roh x Band, nie ueber der Plan-PV
+            if d < 0: x_ = max(0.0, x_ + max(d, -e_max))
+            else: x_ = min(cap_, x_ + min(d, p_max) * eta)
+            pool.append(x_); pv_k.append(pv_j * 1000.0); la_k.append(la_j * 1000.0)   # V31: AUTO_FREI_V1 rechnet in W x dt_h = Wh je Viertel (wie reserve_alle_bloecke)
+        for pv_j, la_j in zip(_rw_pv, _rw_la):   # RESERVE_WEIT_V1: dieselbe Rechnung hinter dem Plan-Ende (kein Auto, keine WP), je Schritt
+            d = pv_j - la_j
+            if d < 0: x_ = max(0.0, x_ + max(d, -e_max * RESERVE_WEIT_SCHRITT))
+            else: x_ = min(cap_, x_ + min(d, p_max * RESERVE_WEIT_SCHRITT) * eta)
+            pool.append(x_); pv_k.append(pv_j * 1000.0); la_k.append(la_j * 1000.0)
+        return max(0.0, min(pool0, er_auto_frei(pool, pool0, pv_k, la_k, 0.0, cap_, eta)[0]))
+
+    def tier2_frei(i, soc_i):
+        if eine_res:
+            return haus_pfad_frei(i + 1, soc_i)
+        """Akku-Energie ueber Floor, die der Haushalt bis zum naechsten Vollstand nicht braucht (Trajektorien-Minimum).
+        V19: der Haushalt darf bis zur harten Grenze (floor_haus); frei fuer die WP ist nur, was dann noch ueber IHRER Untergrenze liegt."""
+        s_ = soc_i; m = soc_i
+        for j in range(i + 1, N):
+            d = pv_kwh[j] - last_kwh[j] - a_plan[j]   # V29: die Autolast im Vorausblick (Rang b)
+            if d < 0: s_ = max(floor_haus, s_ + max(d, -e_max))
+            else: s_ = min(deckel_kwh, s_ + min(d, p_max) * eta)
+            m = min(m, s_)
+            if s_ >= deckel_kwh - 1e-6: break
+        return max(0.0, m - floor_kwh)
+
+    def tier2_noetig(i, puffer_i, pel_i):
+        """Tier 2 nur, wenn bis zum naechsten Tier-1-Fenster die Kreis-Untergrenze faellt oder kein Fenster mehr kommt (prognose-moduliert)."""
+        p_ = puffer_i
+        for j in range(i + 1, N):
+            p_ += solar[j] + abbrand[j] - bedarf_p[j] - steh[j]
+            if pv_kwh[j] - last_kwh[j] - a_plan[j] >= pel_i:   # V29: ein PV-Fenster fuer die WP ist, was das Auto uebrig laesst
+                return (p_ < kmin_q[j]), q[j], p_
+        return True, None, p_
+
+    def minlauf_bedarf(i, s_i, pel_i, tier2_i, soc_i, a_aus_i):
+        """MINLAUF_AKKU_V1 (Div. 308): ein Start in Viertel i -- traegt der Akku die WP ueber den ganzen Mindestlauf? Die Folgeviertel
+        rechnet sie wie der Wasserfall vor der WP: Haushalt aus dem Akku bis zur harten Grenze, feste Autolast, Akku bis zur Reserve
+        (floor_eff), dann je Viertel Aufnahme minus PV-Rest gegen min(Tier 2 neu, Akku ueber der WP-Untergrenze, Entladegrenze).
+        Die Aufnahme der Folgeviertel + 5 % (unten waermer -> mehr P_el). -> (noetig, davon gedeckt) in kWh ueber den Mindestlauf."""
+        so = soc_i; bed = 0.0; ged = 0.0
+        for k in range(i, min(N, i + _mn)):
+            if k == i:
+                s_k = s_i; t2 = tier2_i; a_k = a_aus_i; pel_k = pel_i
+            else:
+                s_k = pv_kwh[k] - last_kwh[k]; a_k = 0.0; pel_k = pel_i * 1.05
+                if s_k < 0:
+                    x = min(-s_k, max(0.0, so - floor_haus), e_max); so -= x; a_k = x; s_k = 0.0
+                if a_fest[k] > 0:
+                    x = min(a_fest[k], s_k); s_k -= x; r_ = a_fest[k] - x
+                    y = min(r_, max(0.0, so - floor_kwh), max(0.0, e_max - a_k)); so -= y; a_k += y
+                if s_k > 0 and so < floor_wp[k]:   # AKKU_VOR_WP_V1: dieselbe Grenze wie Schritt 2c (aus: = floor_eff wie V88)
+                    x = min(s_k, (floor_wp[k] - so) / eta, p_max); so += x * eta; s_k -= x
+                t2 = tier2_frei(k, so)
+            rest = max(0.0, pel_k - max(0.0, s_k))
+            av = max(0.0, min(t2, so - wp_floor_q[k], e_max - a_k))
+            bed += rest; ged += min(rest, av); so -= min(rest, av)
+        return bed, ged
+
+    # WP_PEAK_V1: p25 wie haus_pfad_frei (roh x Band, nie ueber der Plan-PV); Aufnahme und Waerme am Ziel unten (vorsichtig)
+    pk_band = band if (band is not None and 0.5 <= band <= 1.2) else None
+    pk = {'status': 'aus (PEAK_AN = False)'} if not PEAK_AN else ({'status': 'aus: Band p25 unlesbar (%s)' % band} if pk_band is None else {'status': 'OK'})
+    pk['entscheid'] = 'nicht gefragt'
+    pk_vor0 = E.get('peak_vorher')   # PEAK_MITTEL_V1: der Peak-Start des Vorplans (main liest ihn; Attrappe und Vorlauf ohne)
+    if E.get('peak_vorher_info'): pk['vorher'] = E['peak_vorher_info']
+    if PEAK_AN and pk_band is not None and wunsch is None and wp_fix is None:
+        pk_pv25 = [min(pv_kwh[k], pv_roh_kwh[k] * pk_band) if pv_roh_kwh is not None else pv_kwh[k] * pk_band for k in range(N)]
+        pk_zu = [solar[k] + abbrand[k] - bedarf_p[k] - steh[k] for k in range(N)]
+        pk_pel = wp_pel_kw(stopp_u) * DT_H
+        pk_th = pk_pel * wp_cop(stopp_u, E['guetegrad'])
+        if pth_q is not None: pk_th = min(pk_th, pth_q)
+    else:
+        pk_pv25 = None
+
+    # DROSSEL_IM_PLAN_V1: Durchgang 1 wie bisher; Durchgang 2 nur, wenn Durchgang 1 in Schritt 4 laedt (sonst gleich) -- vom selben Anfangszustand
+    _start = (soc, puffer, ww, wp_an, lauf, pause, t_u, auto_split, af_rest, a_rest_w)
+    _dr = None; _R1 = None; _n_gedr = 0; _x4 = 0.0
+    for _dg in range(2):
+        pk_vor = pk_vor0   # PEAK_MITTEL_V1: jeder Durchgang beginnt beim Vorplan, danach haelt er seine eigene Wahl
+        if _dg == 1:
+            if _x4 <= 1e-9:
+                break
+            _R1 = R; _dr = DrosselPlan(E, R, kap)
+            soc, puffer, ww, wp_an, lauf, pause, t_u, auto_split, af_rest, a_rest_w = _start
+        _x4 = 0.0
+        R = {k: [0.0] * N for k in ('pv', 'haushalt', 'netz', 'akku_ein', 'akku_aus', 'wp_el', 'wp_th', 'ohm', 'export', 'holz', 'solar', 'bedarf')}
+        R['tier2'] = [0.0] * N
+        R['auto'] = [0.0] * N     # V15: Auto (kWh je Viertel); V29: ueber die ganze Ladung
+        R['auto_pv'] = [0.0] * N; R['auto_akku'] = [0.0] * N; R['auto_netz'] = [0.0] * N   # V29: woher die Autolast kommt
+        R['wp_akku'] = [0.0] * N   # V6: Akku-Anteil der WP je Viertel (Z3-Schwelle)
+        R['erwartet'] = erw_q      # V26: die Reserve je Viertel (steckt in haushalt)
+        R['live'] = live_q         # LAST_LIVE_V1: der Zuschlag aus der gemessenen Last je Viertel (steckt in haushalt)
+        R['floor_eff'] = [0.0] * N  # V26: WP-Untergrenze + Reserve bis zur naechsten Sonne (Schritt 2)
+        R['unten'] = [0.0] * N     # V8: untere Schicht am Ende des Viertels (C)
+        R['puffer'] = [0.0] * N; R['soc'] = [0.0] * N; R['wp_an'] = [0] * N; R['grund_wp'] = [''] * N
+        R['defizit'] = [0.0] * N   # UEBERBRUECKUNG_PREIS_V1: Waerme, die der Plan-Puffer nicht liefern kann (das Haus zehrt von seiner Masse)
+        if netz_an: R['wp_netz'] = [0.0] * N   # NETZ_WP_V1: der Netzanteil der WP je Viertel (nur im Pflicht-Viertel > 0)
+        holz_ab = None; holz_kwh = 0.0; decke_um = None; start_um = None
+        unter_q = traeg_q0; traeg_aus = not TRAEG; traeg_bis = None   # TRAEG_V1: je Durchgang vom Anfang; jede neue Strecke unter der Grenze traegt wieder TRAEG_H
+        _lk_start = None; _lk_n = 0; _luecke_i = None   # HOLZ_LADUNG_V1: erste Luecke >= holz_luecke_h nach der Ueberbrueckung
+        _luecke_d = None   # NETZ_WP_V1: das Viertel, in dem die Luecke erkannt wird (spaetester Start eines Pflicht-Blocks)
+        _ep_i = 0 if _ep_vor else None; _ep_n = _ep_q0; _bm_grund = None; holz_haus = 0.0   # BRUECKE_MAX_V1 / HOLZ_BRUTTO_V1: je Durchgang vom Anfang
+        _rv_t = _ht; _rv_min = _rv_t; _rv_unter = None   # RAUM_VORSCHAU_V1: je Durchgang vom gemessenen Raum (HOLZ_HAUS_V1: Hausmittel)
+        _urv_min = None; _urv_an = None   # URLAUB_V1: tiefster Raum im Absenken, Raum bei der Ankunft (Raum-Vorschau)
+
+        for i in range(N):
+            pv = pv_kwh[i]; haus = last_kwh[i]; _soc0 = soc   # DROSSEL_IM_PLAN_V1: der SoC am Viertelanfang (wie z4b_drossel)
+            s = pv - haus
+            netz = 0.0; a_ein = 0.0; a_aus = 0.0; wp_el = 0.0; wp_th = 0.0; ohm = 0.0; exp_ = 0.0
+            pfl = False   # NETZ_WP_V1: in diesem Viertel laeuft die WP als Pflicht-Lauf aus dem Netz
+            if s < 0:
+                # 1 Haushalt: Akku bis Floor, dann Netz
+                defizit = -s
+                a_aus = min(defizit, max(0.0, soc - floor_haus), e_max)   # V19: bis zur harten Grenze, nicht bis zur WP-Untergrenze
+                soc -= a_aus
+                netz = defizit - a_aus * 1.0
+                s = 0.0
+                grund = 'kein Ueberschuss'
+            else:
+                grund = ''
+            # 1b V15 (Z5): das Auto. PV-Ueberschuss zuerst, dann der Akku bis auto_frei, Rest Netz.
+            # V29: die FESTE Last der Ladung in jedem Viertel (V28: nur das laufende); auto_frei gilt fuer die ganze Ladung.
+            auto_q = a_fest[i]
+            if auto_q > 0:
+                x = min(auto_q, max(0.0, s)); s -= x; r_ = auto_q - x
+                y = min(r_, max(0.0, soc - floor_kwh), max(0.0, e_max - a_aus), af_rest) if r_ > 1e-9 else 0.0
+                soc -= y; a_aus += y; netz += r_ - y; af_rest -= y
+                R['auto'][i] = auto_q; R['auto_pv'][i] = x; R['auto_akku'][i] = y; R['auto_netz'][i] = r_ - y
+                if i == 0: auto_split = [x, y, r_ - y]
+            # 2 Akku bis Floor -- V26: plus die Reserve fuer erwartete Geraete bis zur naechsten Sonne (die WP macht Platz)
+            fe = floor_eff[i]; res_lud = False
+            if s > 0 and soc < fe:
+                grund = 'Akku unter Floor hat Vorrang' if soc < floor_kwh else 'Akku fuer die erwartete Reserve hat Vorrang'
+                x = min(s, (fe - soc) / eta, p_max); res_lud = soc + x * eta > floor_kwh + 1e-6 and fe > floor_kwh + 1e-6
+                a_ein += x; soc += x * eta; s -= x
+            # 2b V29: die WEICHE Last der Ladung -- evcc folgt dem PV-Ueberschuss ab der Mindestleistung, unter prioritySoc laedt zuerst
+            # der Hausakku. Sie steht vor der WP (Rang b, Betreiber 29.09.) -- ausser die WP laeuft schon: die stoppt der Plan nicht, evcc
+            # weicht ihr (Schritt 3b).
+            s_vor_auto = s; w_auto = 0.0; wp_lief = wp_an
+            if a_rest_w > 1e-6 and (i > 0 or auto0 <= 1e-9) and not wp_lief and s > 0:   # Viertel 0: laedt es nicht, startet evcc binnen 1 min
+                x_p = min(s, max(0.0, min(a_prio, deckel_kwh) - soc) / eta, max(0.0, p_max - a_ein)) if soc < a_prio else 0.0
+                if s - x_p >= a_pmin - 1e-9:   # nur wenn das Auto danach wirklich laedt -- sonst bleibt der Ueberschuss fuer die WP
+                    a_ein += x_p; soc += x_p * eta; s -= x_p
+                    w_auto = min(s, a_pmax, a_rest_w); s -= w_auto; a_rest_w -= w_auto
+                    R['auto'][i] += w_auto; R['auto_pv'][i] += w_auto
+            # 2c AKKU_VOR_WP_V1: vor der WP der Akku bis zum Bedarf fuer Abend und Nacht (nach dem Auto: dessen Rang bleibt wie V88)
+            fw = floor_wp[i]; s_vor2c = s; avw_fehlt = 0.0
+            if fw > fe + 1e-9 and s > 0 and soc < fw and not (wp_an and lauf < _mn):   # den Mindestlauf nimmt sie nicht (die Steuerung haelt ihn auch)
+                avw_fehlt = fw - soc
+                x = min(s, avw_fehlt / eta, max(0.0, p_max - a_ein)); a_ein += x; soc += x * eta; s -= x
+            # 3 WP bis Decke (Tier 1 + Tier 2) -- V8: Start und Stopp an der unteren Schicht
+            t_isg = t_u
+            pel = wp_pel_kw(t_isg) * DT_H
+            will = False; g = ''; tier2 = 0.0
+            if wp_fix is not None:   # V26: Anzeige-Plan -- die WP wie im Steuerplan (nur die Aufnahme muss ohne Netz gehen)
+                tier2 = max(0.0, soc - floor_kwh); R['tier2'][i] = tier2
+                will = bool(wp_fix[i]); g = 'Anzeige: WP wie im Steuerplan (%s)' % ('an' if will else 'aus')
+                pfl = will and _pf[i]   # NETZ_WP_V1: im Anzeige-Plan dieselben Pflicht-Viertel wie im Steuerplan
+            elif not heizen:
+                g = 'kein Waermebedarf (Sommer-Block/Bedarf 0)'
+            elif E.get('wp_angehalten') is not None and not (wp_an and lauf < _mn):   # WP_ANHALTEN_V1 (V134): kein Start; ein Lauf endet nach dem Mindestlauf (auch ein Pflicht-Lauf aus dem Netz: bis dahin wie ohne Sperre, danach aus; der einzige Zweig der Sperre)
+                g = E['wp_angehalten']['text'].replace(' (', ' \u00b7 ', 1).rstrip(')')   # die Kachel nimmt den Teil vor dem Mittelpunkt
+            elif puffer >= decke:
+                g = 'Puffer an der Decke'
+            elif auto_q > 0 and netz > 1e-6:
+                g = 'Auto laedt aus dem Netz (die WP startet nicht)'
+            elif wp_an and lauf >= _mn and t_u >= stopp_u:
+                g = 'Ziel unten erreicht (%.1f >= %.0f C)' % (t_u, stopp_u)
+            elif (not wp_an) and raum0 is None and puffer >= start:
+                g = 'Puffer ueber Startrahmen %.0f kWh' % start
+            elif (not wp_an) and raum0 is not None and i == 0 and E['puffer_kwh'] >= start:
+                g = 'Startrahmen live: Dreiklang %.0f >= %.0f kWh' % (E['puffer_kwh'], start)
+            elif (not wp_an) and raum0 is not None and decke - puffer < P['raum_min_kwh']:
+                g = 'Platz bis Ziel %.1f kWh < %.0f (ein Lauf lohnt nicht)' % (decke - puffer, P['raum_min_kwh'])
+            elif (not wp_an) and t_u > schranke:
+                g = 'unten %.1f C > Startschranke %.0f C (kein Platz fuer die WP)' % (t_u, schranke)
+            elif (not wp_an) and pause < _pp['min_pause_viertel']:
+                g = 'Pause < 30 min'
+            elif _pf[i] and (wp_an or _pf_rest[i] >= _mn):   # NETZ_WP_V1: Pflicht-Block (Holz aus) -- eine Regel, der Optimierer schaltet ihn nicht ab
+                will = True; pfl = True; g = ('Urlaub: Notlauf aus dem Netz (%.1f ct)' if _uaq <= i < _uvq else 'Urlaub: Vorheizen aus dem Netz (%.1f ct)' if _uvq <= i < _uiq
+                                              else 'Holz aus: Pflicht-Lauf aus dem Netz (%.1f ct)') % preis[i]   # URLAUB_V1: dieselbe Regel, eigener Text
+            elif opt and not wunsch[i] and not (wp_an and lauf < _mn):
+                g = 'Optimierer: nicht jetzt' + (' (Lauf endet)' if wp_an else '')
+            elif opt and (not wp_an) and pv < P['opt_tag_pv_kwh']:
+                g = 'Optimierer: Start nur bei Tag (die Live-Startbedingung verlangt Sonne)'
+            else:
+                tier2 = tier2_frei(i, soc); R['tier2'][i] = tier2
+                pk_j = None
+                if s >= pel and pk_pv25 is not None and not wp_an:   # WP_PEAK_V1: erst fragen, ob ein spaeterer Start sicher und besser ist
+                    pk_j, pk_x = peak_waehle(i, q, puffer, pv_kwh, pk_pv25, last_kwh, a_plan, pk_zu, kmin_q, decke, pk_pel, pk_th, vorher=pk_vor, mn=_mn)
+                    if pk_j is not None: pk_vor = q[pk_j]   # PEAK_MITTEL_V1: die spaeteren Viertel desselben Plans halten diese Wahl
+                    if i == 0:
+                        pk['entscheid'] = ('wartet' if pk_j > 0 else 'jetzt') if pk_j is not None else 'Regel: %s' % pk_x
+                        if pk_j is not None:
+                            pk.update({'start': iso(pk_x['start']), 'spaetestens': iso(pk_x['spaetestens']), 'lauf_min': pk_x['lauf_min'], 'starts_ok': pk_x['starts_ok'],
+                                       'wahl': pk_x['wahl'], 'mittel_kw': pk_x['mittel_kw']})   # PEAK_MITTEL_V1
+                if pk_j is not None and pk_j > i:
+                    g = 'Peak: wartet auf die Mittagsspitze ab %s (Lauf ~%d min, spaetestens %s)' % (
+                        pk_x['start'].strftime('%H:%M'), pk_x['lauf_min'], pk_x['spaetestens'].strftime('%H:%M'))
+                elif s >= pel:
+                    will = True; g = 'Tier 1: Ueberschuss %.2f kW >= Aufnahme %.2f kW' % (s / DT_H, pel / DT_H)
+                elif s + min(tier2, e_max) >= pel:
+                    if opt:
+                        will = True; g = 'Optimierer: Tier 2 Akku %.1f kWh frei traegt %.2f kW' % (tier2, (pel - s) / DT_H)
+                    else:
+                        noetig, t1, p_dann = tier2_noetig(i, puffer, pel)
+                        if noetig or (wp_an and lauf < _mn):
+                            will = True; g = 'Tier 2: Akku %.1f kWh frei traegt %.2f kW%s' % (tier2, (pel - s) / DT_H, '' if t1 else ' (kein Tier-1-Fenster im Horizont)')
+                        else:
+                            g = 'Tier 2 wartet auf Tier 1 ab %s (Puffer reicht bis dahin: %.0f kWh)' % (t1.strftime('%d.%m. %H:%M'), p_dann)
+                elif wp_an and lauf < _mn:
+                    will = True; g = 'Mindestlaufzeit'
+                else:
+                    g = ('kein Ueberschuss und Akku am Floor' if soc - wp_floor_q[i] < 0.01 else 'kein Ueberschuss, Tier 2 leer: der Haushalt braucht den Akku bis zum naechsten Vollstand') if tier2 < 0.01 else 'Ueberschuss %.2f + Tier 2 %.1f kWh reichen nicht fuer %.2f kW' % (s / DT_H, tier2, pel / DT_H)
+            if will and not wp_an and wp_fix is None and not pfl:   # MINLAUF_AKKU_V1: ein neuer Start nur, wenn der ganze Mindestlauf ohne Netz geht
+                ml_b, ml_f = minlauf_bedarf(i, s, pel, tier2, soc, a_aus)
+                if ml_b > ml_f + 1e-6:
+                    will = False; g = 'Mindestlauf aus dem Akku nicht gedeckt (%.2f kWh noetig, %.2f frei)' % (ml_b, ml_f)
+            if will:
+                aus_pv = min(s, pel); rest = pel - aus_pv
+                aus_akku = 0.0 if pfl else min(rest, tier2, max(0.0, soc - wp_floor_q[i]), e_max - a_aus)   # V30: jetzt Live-, spaeter statische Untergrenze; NETZ_WP_V1: im Pflicht-Viertel nie aus dem Akku
+                if rest - aus_akku > 1e-6 and not pfl:
+                    will = False; g = 'Aufnahme nicht ohne Netz deckbar'
+                else:
+                    s -= aus_pv; soc -= aus_akku; a_aus += aus_akku
+                    R['wp_akku'][i] = aus_akku   # V6
+                    if pfl:   # NETZ_WP_V1: der Rest der Aufnahme aus dem Netz; der Akku haelt -- was Haushalt und Auto in Schritt 1 aus ihm nahmen, kommt aus dem Netz
+                        netz += rest; R['wp_netz'][i] = rest
+                        if a_aus > 1e-12:
+                            soc += a_aus; netz += a_aus
+                            if R['auto_akku'][i] > 0.0:
+                                af_rest += R['auto_akku'][i]; R['auto_netz'][i] += R['auto_akku'][i]; R['auto_akku'][i] = 0.0
+                                if i == 0: auto_split = [auto_split[0], 0.0, auto_split[1] + auto_split[2]]
+                            a_aus = 0.0
+                    wp_el = pel; cop = wp_cop(t_isg, E['guetegrad']); wp_th = wp_el * cop
+                    if pth_q is not None and wp_th > pth_q:   # PTH_DECKE_V1: hoechstens die Decke des Kennfelds, P_el bleibt
+                        wp_th = pth_q
+                    if not wp_an: start_um = start_um or q[i]
+                    wp_an = True; lauf += 1; pause = 0
+            if not will:
+                if wp_an: pause = 0
+                wp_an = False; lauf = 0; pause += 1
+                if w_auto > 1e-6 and wp_fix is None and s_vor_auto >= pel and g.startswith(('kein Ueberschuss', 'Ueberschuss ', 'Tier 2 wartet', 'Aufnahme nicht')):
+                    g = 'Auto vor WP: das Auto nimmt %.1f kW PV-Ueberschuss' % (w_auto / DT_H)   # V29: ohne das Auto haette der Ueberschuss gereicht
+            # 3b V29: lief die WP schon, nimmt das Auto den Rest-Ueberschuss (dieselbe Regel wie 2b)
+            if a_rest_w > 1e-6 and (i > 0 or auto0 <= 1e-9) and wp_lief and s > 0:
+                x_p = min(s, max(0.0, min(a_prio, deckel_kwh) - soc) / eta, max(0.0, p_max - a_ein)) if soc < a_prio else 0.0
+                if s - x_p >= a_pmin - 1e-9:
+                    a_ein += x_p; soc += x_p * eta; s -= x_p
+                    w3 = min(s, a_pmax, a_rest_w); s -= w3; a_rest_w -= w3
+                    R['auto'][i] += w3; R['auto_pv'][i] += w3
+            # 4 Akku bis Deckel
+            if s > 0 and soc < deckel_kwh:
+                x = min(s, (deckel_kwh - soc) / eta, p_max - a_ein)
+                if _dr is not None and R['auto'][i] <= 1e-9 and not pfl:   # DROSSEL_IM_PLAN_V1 (NETZ_WP_V1: im Pflicht-Viertel keine Drossel): das Laden des Viertels hoechstens die Drossel (Auto laedt: keine)
+                    _kq = _dr.kappe(i, _soc0)
+                    if _kq is not None and x > _kq - a_ein:
+                        x = max(0.0, _kq - a_ein); _n_gedr += 1
+                a_ein += x; soc += x * eta; s -= x; _x4 += x
+            # 5 Ohmpilot bis 52 C
+            if s > 0 and ww < P['ohm_grenze_c']:
+                x = min(s, P['ohm_p_kw'] * DT_H); ohm = x; s -= x; ww += x / P['ww_kwh_je_k']
+            ww = max(20.0, ww - P['ww_abfluss_kwh_h'] * DT_H / P['ww_kwh_je_k'])
+            # 6 Export
+            exp_ = max(0.0, s)
+            # Waerme
+            puffer_neu = puffer + wp_th + solar[i] + abbrand[i] - bedarf_p[i] - steh[i]
+            holz = 0.0
+            if HOLZ_LADUNG:   # HOLZ_LADUNG_V1 (18.10.2026): Holz nur als ganze Ladung, gesetzt von plane(); hier nur ihr Verlauf
+                if _lad_q[i] > 0:
+                    if HOLZ_BRUTTO:   # HOLZ_BRUTTO_V1: die Ladung deckt das Haus mit (brutto), der Puffer steigt um die Ladung
+                        holz = min(_lad_q[i] + bedarf_p[i], max(0.0, decke - puffer_neu)); holz_haus += min(holz, bedarf_p[i])
+                    else:
+                        holz = min(_lad_q[i], max(0.0, decke - puffer_neu))
+                    puffer_neu += holz; holz_kwh += holz
+                    if holz_ab is None and holz > 0: holz_ab = q[i]
+                if puffer_neu < kmin_q[i]:
+                    R['defizit'][i] = max(0.0, -puffer_neu)   # UEBERBRUECKUNG_PREIS_V1
+                    puffer_neu = max(0.0, puffer_neu)
+                    if _rv:   # RAUM_VORSCHAU_V1: unter der Holz-Grenze kuehlt das Haus mit tau gegen die Aussentemperatur des Waermeplans
+                        _rv_t -= (_rv_t - _rv_ta[i]) / _rv_tau * DT_H; _rv_min = min(_rv_min, _rv_t)
+                        if _rv_t < _rv_gq[i] and _rv_unter is None: _rv_unter = q[i]   # URLAUB_V1: im Absenken die Notgrenze
+                    if _bm and abbrand[i] > 0:   # BRUECKE_MAX_V1: ein laufender Abbrand ist die Ladung -- die Strecke endet, eine neue zaehlt erst danach
+                        _ep_i = None; _ep_n = 0
+                    elif _bm and not (_uaq <= i < _uvq):   # BRUECKE_MAX_V1: die Strecke zaehlt ab ihrem Beginn (auch vor dem Plan); URLAUB_V1: nicht im Absenken
+                        if _ep_i is None: _ep_i = i; _ep_n = 0
+                        _ep_n += 1
+                        if _ep_n * DT_H > _bm_h + 1e-9 and _luecke_i is None and _ep_i > _ep_ab and (_ep_i > netz_ab or i >= _nib or (_ugap is not None and _ugap[0] <= i < _ugap[1])): _luecke_i = _ep_i; _bm_grund = 'hoechstens %g h' % _bm_h   # URLAUB_V1: _ugap
+                    if (_rv_t >= _rv_gq[i]) if _rv else ((_uaq <= i < _uvq) or ((not traeg_aus) and _raum_ok and (unter_q + 1) * DT_H <= TRAEG_H + 1e-9)):   # TRAEG_V1 / RAUM_VORSCHAU_V1; URLAUB_V1: ohne Raum kein Notblock
+                        unter_q += 1; traeg_bis = q[i]
+                    else:   # Luecke: das Haus ueberbrueckt nicht mehr
+                        if _lk_start is None: _lk_start = i
+                        _lk_n += 1
+                        if _lk_n * DT_H >= P['holz_luecke_h'] - 1e-9 and _luecke_i is None:
+                            if _uaq <= i < _uvq:   # URLAUB_V1: im Absenken nur die Notgrenze des Raums, ab dem Beginn der Strecke
+                                if _lk_start > netz_ab or i >= _nib: _luecke_i = _lk_start; _bm_grund = 'Raum'
+                            elif not _bm: _luecke_i = _lk_start
+                            elif _ep_i is not None and _ep_i > _ep_ab and (_ep_i > netz_ab or i >= _nib or (_ugap is not None and _ugap[0] <= i < _ugap[1])): _luecke_i = _ep_i; _bm_grund = 'Raum'   # BRUECKE_MAX_V1: auch die Raumgrenze ab Streckenbeginn; URLAUB_V1: _ugap
+                else:
+                    unter_q = 0; _lk_start = None; _lk_n = 0
+                    if _bm: _ep_i = None; _ep_n = 0   # BRUECKE_MAX_V1: die Strecke ist zu Ende
+                    if _rv and urlaub is not None:   # URLAUB_V1: das Haus folgt der Absenkung mit tau; ab dem Vorheizen steigt es 1 K je URLAUB_H_JE_K
+                        if _uaq <= i < _uvq: _rv_t += (_utz - _rv_t) / _rv_tau * DT_H
+                        elif i >= _uvq and _rv_t < URLAUB_T_NORMAL_C + _hoff: _rv_t = min(URLAUB_T_NORMAL_C + _hoff, _rv_t + DT_H / URLAUB_H_JE_K)
+            elif puffer_neu < kmin_q[i]:
+                if (not traeg_aus) and (unter_q + 1) * DT_H <= TRAEG_H + 1e-9:   # TRAEG_V1: das Haus ueberbrueckt, der Puffer bleibt >= 0
+                    unter_q += 1; R['defizit'][i] = max(0.0, -puffer_neu); puffer_neu = max(0.0, puffer_neu); traeg_bis = q[i]   # UEBERBRUECKUNG_PREIS_V1
+                else:
+                    holz = kmin_q[i] - puffer_neu; puffer_neu = kmin_q[i]
+                    if holz_ab is None: holz_ab = q[i]
+                    holz_kwh += holz
+            else:
+                unter_q = 0
+            if _luecke_i is not None and _luecke_d is None: _luecke_d = i   # NETZ_WP_V1: erkannt in diesem Viertel
+            if urlaub is not None and _rv:   # URLAUB_V1
+                if _uaq <= i < _uvq: _urv_min = _rv_t if _urv_min is None else min(_urv_min, _rv_t)
+                if i == _uiq - 1: _urv_an = _rv_t
+            if puffer_neu >= decke - 0.01 and decke_um is None: decke_um = q[i]
+            puffer = puffer_neu
+            # V8: untere Schicht -- die WP hebt sie, der Heizkreis-Ruecklauf zieht sie nach dem Stopp auf seine Temperatur
+            if will:
+                t_u = t_u + wp_th / P['unten_kwh_je_k']
+            elif bedarf[i] > P['rl_bedarf_min_kwh'] and t_u > P['rl_c']:
+                t_u = P['rl_c'] + (t_u - P['rl_c']) * P['rl_faktor_viertel']
+            elif i in _uruhe and t_u > P['rl_c']:   # URLAUB_HK_AUS_V1: ohne Kreis kuehlt die untere Schicht langsam aus
+                t_u = P['rl_c'] + (t_u - P['rl_c']) * P['rl_faktor_ruhe_viertel']
+            R['pv'][i] = pv; R['haushalt'][i] = haus; R['netz'][i] = netz; R['akku_ein'][i] = a_ein; R['akku_aus'][i] = a_aus
+            R['wp_el'][i] = wp_el; R['wp_th'][i] = wp_th; R['ohm'][i] = ohm; R['export'][i] = exp_; R['holz'][i] = holz
+            R['solar'][i] = solar[i]; R['bedarf'][i] = bedarf[i]; R['puffer'][i] = puffer; R['soc'][i] = soc; R['unten'][i] = t_u
+            if not will and res_lud and wp_fix is None and heizen:   # V26: warum die WP wartet -- der Ueberschuss ging in die Reserve
+                g += ' . erst %.1f kWh Reserve in den Akku (erwartete Geraete)' % (fe - floor_kwh)
+            elif not will and wp_fix is None and heizen and avw_fehlt >= 0.05 and s_vor2c + 1e-9 >= pel:   # AKKU_VOR_WP_V1: die PV haette gereicht, 2c nahm sie
+                g += (' . erst %.1f' % avw_fehlt) + AVW_ZUSATZ
+            R['wp_an'][i] = 1 if will else 0; R['grund_wp'][i] = g; R['floor_eff'][i] = max(fe, floor_wp[i])   # AKKU_VOR_WP_V1: die Untergrenze der WP (aus: = fe)
+    _vu = voll_um(R, q, deckel_kwh)   # DROSSEL_IM_PLAN_V1: wann der Plan das Ladeziel erreicht -- mit und ohne Drossel (der Zeuge fuer die Abnahme)
+    _dinfo = ({'status': 'OK', 'viertel': _n_gedr, 'voll_um': _vu, 'ohne_drossel': voll_um(_R1, q, deckel_kwh)} if _dr is not None else
+              {'status': 'OK: ohne Wirkung (der Plan laedt nicht bis zum Ladeziel)', 'viertel': 0, 'voll_um': _vu, 'ohne_drossel': _vu})
+    res_info = {'status': 'OK' if rechenbar else 'AUS: %s -- Tier 2 wie V29' % res_grund, 'frei0_kwh': None, 'reserviert0_kwh': None, 'untergrenze0_pct': None}
+    if rechenbar and not eine_res: res_info['tier2'] = 'wie V29: Live-Untergrenze im Fail-safe (%.0f %%)' % E['floor_pct']
+    if rechenbar:   # Vergleich mit dem Regler (reserviert_bindend_kwh, batterie_floor_wp): ab dem laufenden Viertel und dem SoC von jetzt
+        _s0 = kap * E['soc_pct'] / 100.0; _f0 = haus_pfad_frei(0, _s0); _r0 = max(0.0, _s0 - floor_static - _f0)
+        res_info.update({'frei0_kwh': round(_f0, 2), 'reserviert0_kwh': round(_r0, 2), 'untergrenze0_pct': round(fs_pct + _r0 / kap * 100.0, 1)})
+        if RESERVE_WEIT: res_info['weit'] = (('%s, %.0f h' % (_rw_txt, len(_rw_pv) * RESERVE_WEIT_SCHRITT * DT_H)) if _rw_txt == 'OK' else _rw_txt)[:60]   # RESERVE_WEIT_V1 (aus: kein Feld = V82)
+    if AKKU_VOR_WP: res_info['vor_wp'] = _avw_txt[:80]   # AKKU_VOR_WP_V1 (aus: kein Feld = V88)
+    out = {'q': q, 'R': R, 'preis': preis, 'preis_q': preis_q, 'floor_kwh': floor_kwh, 'floor_haus_kwh': floor_haus, 'deckel_kwh': deckel_kwh,
+           'wp_floor_q': wp_floor_q, 'wp_reserve': res_info,
+           'decke': decke, 'start': start, 'schranke': schranke, 'stopp_u': stopp_u, 'raum0': raum0, 'holz_ab': holz_ab, 'holz_kwh': holz_kwh, 'kmin_q': kmin_q, 'holz_grenze': holz_info, 'decke_um': decke_um, 'start_um': start_um,
+           'traeg': {'status': ('aus (TRAEG = False)' if not TRAEG else 'OK'), 'max_h': TRAEG_H, 'vorher_h': round(traeg_q0 * DT_H, 2),
+                     'bis': iso(traeg_bis + dt.timedelta(minutes=15)) if traeg_bis else None,   # TRAEG_V1
+                     'modell': ('Raum tau %.0f h, min %.1f C, unter %.1f ab %s' % (_rv_tau, _rv_min, _rv_g, _rv_unter.strftime('%d.%m. %H:%M') if _rv_unter else '-')) if _rv else '6 h fest'},   # RAUM_VORSCHAU_V1
+           'fehl_pv': fehl_pv, 'fehl_wf': fehl_wf, 'rechenzeit_s': round(time.time() - t_start, 3), 'jetzt': jetzt, 'auto0': auto_split, 'auto_info': a_info,
+           'auto_offen': max(0.0, float(a_info.get('rest_kwh') or 0.0) - sum(R['auto'])), 'peak': pk, 'last_live': live_info}
+    if HOLZ_LADUNG: out['_luecke_i'] = _luecke_i   # HOLZ_LADUNG_V1 (Schalter aus: out wie V67)
+    if netz_an:   # NETZ_WP_V1 (nur mit aktivem 'Holz aus bis'; sonst out wie V71)
+        out['_luecke_d'] = _luecke_d; out['_rv_unter'] = _rv_unter; out['pflicht'] = [k for k in range(N) if _pf[k]]
+        out['_zu'] = [solar[k] + abbrand[k] - bedarf_p[k] - steh[k] for k in range(N)]   # Zu- und Abfluss des Puffers je Viertel ohne WP und Holz (netz_block)
+        out['_p0'] = _start[1]   # der Puffer am Planbeginn (netz_block, Start im ersten Viertel)
+    if HOLZ_LADUNG and HOLZ_BRUTTO: out['holz_haus_kwh'] = holz_haus   # HOLZ_BRUTTO_V1 (Schalter aus: out wie V70)
+    if urlaub is not None:   # URLAUB_V1 (ohne aktives Datum: out wie V74)
+        out['_urlaub_k'] = {'aq': _uaq, 'vq': _uvq, 'iq': _uiq, 'raum': bool(_rv), 'raum_min_c': _urv_min, 'raum_an_c': _urv_an, 'grund': _ugr}
+        if _uhaus is not None:   # URLAUB_HAUS_V1: in der Plan-Datei (_urlaub_k.haus); ohne Profil rechnet der Haushalt wie V77 (fail-safe), der Grund steht dort
+            out['_urlaub_k']['haus'] = dict(_uhaus, weg_kwh=round(_uhaus['weg_kwh'], 2))
+    if _bm: out['_bruecke'] = {'max_h': _bm_h, 'vorher_h': round(_ep_q0 * DT_H, 2), 'ausloeser': _bm_grund}   # BRUECKE_MAX_V1
+    out['pv_roh_q'] = pv_roh_kwh   # PV_FAKTOR_V1: die rohe Prognose je Viertel (tage.pv_roh)
+    out['drossel_plan'] = _dinfo; out['drossel_w'] = list(_dr.w) if _dr is not None else [None] * N   # DROSSEL_IM_PLAN_V1
+    return out
+
+def holz_ladung_start(q, luecke_i, ladungen, fab=None, fbis=None, ab_min=0):
+    """HOLZ_LADUNG_V1: Start der Ladung fuer eine Luecke ab Viertel luecke_i -- das spaeteste Viertel im Nachlege-Fenster
+    bis zur Luecke (nach dem Ende der vorigen Ladung), sonst das erste im Fenster danach. None -> keins im Horizont.
+    STELLSCHRAUBEN_V1: das Fenster fab..fbis (Stunden) kommt vom Aufrufer, ohne Angabe die Code-Werte."""
+    lq = int(round(P['holz_ladung_h'] / DT_H))
+    ab = max([j + lq for j in ladungen] + [ab_min])   # NETZ_WP_V1: ab_min = erstes Viertel nach 'Holz aus bis' (sonst 0 wie V71)
+    fab = P['holz_nachlegen_ab_h'] if fab is None else fab; fbis = P['holz_nachlegen_bis_h'] if fbis is None else fbis
+    im = lambda k: fab <= q[k].astimezone(TZ).hour < fbis
+    for k in range(min(luecke_i, N - 1), ab - 1, -1):
+        if im(k): return k
+    for k in range(max(luecke_i, ab), N):
+        if im(k): return k
+    return None
+
+def netz_block(out, E, d, ib, pfl, raum=False, fort=False, ab=0, mq_q=None):
+    """NETZ_WP_V1: der Pflicht-Block fuer eine Luecke vor der Frist -> (start, laenge, reicht) oder None. d = das Viertel, in dem die Luecke
+    erkannt wird (Streckenbeginn + Hoechstdauer; bei der Raumgrenze das Viertel davor). Der Block liegt ganz vor der Frist (Viertel < ib),
+    beginnt nie in einem schon gesetzten Pflicht-Viertel und nur, wo die WP starten darf (Platz bis zur Decke >= raum_min_kwh, unten <=
+    Startschranke im Vordurchgang) -- schliesst er an einen laufenden Pflicht-Lauf an, laeuft sie weiter. Nachgerechnet wie im Wasserfall:
+    bis zum Start der Vordurchgang, danach Zu-/Abfluss ohne WP plus die WP-Waerme bei der unteren Schicht (sie steigt im Lauf, Stopp am
+    Satt-Ziel unten oder an der Decke, nach dem Stopp faellt sie zum Ruecklauf) in diesem Block und in den schon gesetzten Pflicht-Vierteln.
+    Laenge bis zum Stopp, mindestens der Mindestlauf, hoechstens NETZ_WP_MAX_H. reicht = bis d keine Strecke unter der Holz-Grenze laenger
+    als die Hoechstdauer (die Strecke vor dem Start zaehlt mit, am Planbeginn auch die Zeit davor), bei der Raumgrenze zusaetzlich der
+    Puffer in d ueber der Grenze. Wahl: unter den reichenden der billigste (EUR je kWh WP-Strom: Netz = Aufnahme minus der PV, die im
+    Vordurchgang uebrig war, x Tibber-Preis), bei Gleichstand der spaetere; reicht keiner, der mit dem kleinsten Fehlbetrag unter der
+    Grenze bis d (dann billiger, dann spaeter) -- die WP schafft es nicht allein. Faellige Luecke (d vor dem Mindestlauf) oder fort (dieselbe
+    Strecke besteht nach einem Block weiter): der frueheste Start ab Viertel ab, auch bis zur Hoechstdauer nach dem Ende der gesetzten
+    Bloecke (nach einem Satt-Stopp, sobald unten wieder unter der Startschranke ist), reicht = der Puffer kommt bis dahin wieder ueber
+    die Grenze. Rein."""
+    R = out['R']; pr = out['preis']; zu = out.get('_zu') or [0.0] * N; km = out['kmin_q']; dk = out['decke']
+    _pp = paar(E, 'plan'); mn = _pp['min_lauf_viertel']; mx = int(round(NETZ_WP_MAX_H / DT_H)); mq = int(round(stell(E, 'holz_bruecke_max_h') / DT_H)) if mq_q is None else mq_q   # URLAUB_V1: mq_q
+    su = out['stopp_u']; sr = out['schranke']; pq = _pp['pth_kw'] * DT_H; ukk = P['unten_kwh_je_k']
+    gesetzt = set(pfl); best = None
+    faellig = d < mn or fort
+    de = min(N - 1, max([d, mq] + [k + 1 + mq for k in gesetzt]) if faellig else d)   # faellig/fort: auch nach schon gesetzten Bloecken
+    p_0 = out.get('_p0', R['puffer'][0])
+    vq = int(round(((out.get('_bruecke') or {}).get('vorher_h') or 0.0) / DT_H))
+    def lauf(j, L, bis_k):   # Puffer und WP je Viertel ab j (Block [j, j+L) und die gesetzten Viertel) -> (puffer, an, aufnahme)
+        lv = R['puffer'][j - 1] if j else p_0; u = R['unten'][j - 1] if j else E['isg_unten_c']
+        an = j > 0 and (j - 1) in gesetzt and bool(R['wp_an'][j - 1]); n = mn if an else 0
+        pu = []; aw = []; ae = []
+        for k in range(j, bis_k + 1):
+            pf = j <= k < j + L or k in gesetzt
+            if pf and lv < dk and not (an and n >= mn and u >= su) and (an or (u <= sr and dk - lv >= P['raum_min_kwh'])):
+                pel = wp_pel_kw(u) * DT_H; th = min(pel * wp_cop(u, E['guetegrad']), pq)
+                lv = lv + th + zu[k]; u += th / ukk; an = True; n += 1
+            else:
+                pel = 0.0; an = False; n = 0; lv = lv + zu[k]
+                if R['bedarf'][k] > P['rl_bedarf_min_kwh'] and u > P['rl_c']:
+                    u = P['rl_c'] + (u - P['rl_c']) * P['rl_faktor_viertel']
+                elif k in E.get('_uruhe_q', ()) and u > P['rl_c']:   # URLAUB_HK_AUS_V1
+                    u = P['rl_c'] + (u - P['rl_c']) * P['rl_faktor_ruhe_viertel']
+            lv = max(0.0, lv); pu.append(lv); aw.append(an); ae.append(pel)
+        return pu, aw, ae
+    for j in range(ab, min(de, ib - mn) + 1):
+        if j in gesetzt:
+            continue
+        _, aw, _ = lauf(j, min(mx, ib - j), min(N - 1, j + mx - 1))
+        if not aw[0]:
+            continue   # die WP darf hier nicht starten
+        L = next((x for x in range(len(aw)) if not aw[x]), len(aw))
+        L = min(max(mn, L), mx)
+        if L > ib - j:
+            continue
+        pu, aw, ae = lauf(j, L, max(de, j + L - 1))
+        run = 0; k = j - 1   # die Strecke unter der Grenze, die vor dem Start schon laeuft (Vordurchgang)
+        while k >= 0 and R['puffer'][k] < km[k] - 1e-9:
+            run += 1; k -= 1
+        if k < 0: run += vq
+        fehl = sum(max(0.0, km[k] - R['puffer'][k]) for k in range(j)); mrun = run; ueber = False
+        for x, k in enumerate(range(j, de + 1)):
+            if pu[x] < km[k] - 1e-9:
+                run += 1; fehl += km[k] - pu[x]
+            else:
+                run = 0; ueber = True
+            mrun = max(mrun, run)
+        ok = ueber if faellig else (mrun <= mq and (not raum or run == 0))
+        ks = range(j, j + L); el = sum(ae[:L])
+        if el <= 1e-9:
+            continue
+        kosten = sum(max(0.0, ae[x] - (R['export'][k] + R['akku_ein'][k] + R['ohm'][k])) * pr[k] for x, k in enumerate(ks)) / 100.0
+        wert = kosten / el
+        if faellig:   # so frueh wie moeglich
+            best = (ok, 0.0, wert, j, L)
+            break
+        if best is None or (ok and not best[0]):
+            best = (ok, fehl, wert, j, L)
+        elif ok:
+            if wert <= best[2] + 1e-12:
+                best = (ok, fehl, wert, j, L)
+        elif not best[0]:
+            if fehl < best[1] - 1e-9 or (abs(fehl - best[1]) <= 1e-9 and wert <= best[2] + 1e-12):
+                best = (ok, fehl, wert, j, L)
+    return (best[3], best[4], best[0]) if best else None
+
+def netz_info(out, aktiv, bis, n_grund, nw):
+    """NETZ_WP_V1 -> Attribut wp_netz (< 300 B). Rein."""
+    if not aktiv:
+        return {'aktiv': False, 'grund': n_grund[:80]}
+    R = out['R']; q = out['q']; pr = out['preis']; pf = set(out.get('pflicht') or ())
+    wn = R.get('wp_netz') or [0.0] * N
+    ber = []
+    for k in range(N):
+        if k in pf and R['wp_an'][k]:
+            if ber and ber[-1][1] == k: ber[-1][1] = k + 1
+            else: ber.append([k, k + 1])
+    heute = q[0].astimezone(TZ).date()
+    kwh = sum(wn); eur = sum(wn[k] * pr[k] for k in range(N)) / 100.0
+    kh = sum(wn[k] for k in range(N) if q[k].astimezone(TZ).date() == heute)
+    eh = sum(wn[k] * pr[k] for k in range(N) if q[k].astimezone(TZ).date() == heute) / 100.0
+    rv = out.get('_rv_unter')
+    reicht = not nw   # dieselbe Regel wie fuer Holz: eine Luecke, die kein Block schliesst (ein kurzes Unterschreiten des Raums ist keine)
+    if nw: g = nw
+    elif ber: g = '%d %s aus dem Netz bis %s' % (len(ber), 'Block' if len(ber) == 1 else 'Bloecke', bis.strftime('%d.%m. %H:%M'))
+    else: g = 'kein Netz noetig bis %s' % bis.strftime('%d.%m. %H:%M')
+    if not nw and rv is not None and rv < bis: g += ', Raum kurz unter der Grenze ab %s' % rv.strftime('%d.%m. %H:%M')
+    d_ = {'aktiv': True, 'bis': iso(bis), 'viertel': ['%s-%s' % (q[a_].strftime('%d.%m. %H:%M'), (q[b_ - 1] + dt.timedelta(minutes=15)).strftime('%H:%M')) for a_, b_ in ber][:3],
+          'kwh_48h': round(kwh, 1), 'eur_48h': round(eur, 2), 'kwh_heute': round(kh, 1), 'eur_heute': round(eh, 2), 'reicht': reicht, 'grund': g[:80]}
+    if nw.startswith('Luecke ab '):   # fuer den Waechter (V48): ab wann die WP es nicht allein schafft; der Grund ohne die Zeit (< 300 B)
+        d_['luecke_ab'] = nw[10:22]; d_['grund'] = nw[22:].lstrip(':, ')[:80]
+    return d_
+
+def _u_lauf(out, E, gesetzt, j, L, bis_k):
+    """URLAUB_V1: Puffer und WP je Viertel ab j mit dem Block [j, j+L) und den gesetzten Pflicht-Vierteln -> (puffer, an, aufnahme).
+    Dieselbe Rechnung wie lauf() in netz_block (Vordurchgang bis j, danach Zu-/Abfluss ohne WP plus die WP-Waerme bei der unteren Schicht,
+    Stopp am Satt-Ziel unten oder an der Decke). Rein."""
+    R = out['R']; zu = out.get('_zu') or [0.0] * N; dk = out['decke']; _pp = paar(E, 'plan'); mn = _pp['min_lauf_viertel']   # PAAR_KERN_V1 (V117)
+    su = out['stopp_u']; sr = out['schranke']; pq = _pp['pth_kw'] * DT_H; ukk = P['unten_kwh_je_k']
+    lv = R['puffer'][j - 1] if j else out.get('_p0', R['puffer'][0]); u = R['unten'][j - 1] if j else E['isg_unten_c']
+    an = j > 0 and (j - 1) in gesetzt and bool(R['wp_an'][j - 1]); n = mn if an else 0
+    pu = []; aw = []; ae = []
+    for k in range(j, bis_k + 1):
+        pf = j <= k < j + L or k in gesetzt
+        if pf and lv < dk and not (an and n >= mn and u >= su) and (an or (u <= sr and dk - lv >= P['raum_min_kwh'])):
+            pel = wp_pel_kw(u) * DT_H; th = min(pel * wp_cop(u, E['guetegrad']), pq)
+            lv = lv + th + zu[k]; u += th / ukk; an = True; n += 1
+        else:
+            pel = 0.0; an = False; n = 0; lv = lv + zu[k]
+            if R['bedarf'][k] > P['rl_bedarf_min_kwh'] and u > P['rl_c']:
+                u = P['rl_c'] + (u - P['rl_c']) * P['rl_faktor_viertel']
+            elif k in E.get('_uruhe_q', ()) and u > P['rl_c']:   # URLAUB_HK_AUS_V1
+                u = P['rl_c'] + (u - P['rl_c']) * P['rl_faktor_ruhe_viertel']
+        lv = max(0.0, lv); pu.append(lv); aw.append(an); ae.append(pel)
+    return pu, aw, ae
+
+def urlaub_block(out, E, vq, iq, pfl, ziel):
+    """URLAUB_V1: der naechste Vorheiz-Block -> (start, laenge) oder None. Start ab vq (Vorheizen), ganz vor der Ankunft (Viertel < iq), nie in
+    einem schon gesetzten Pflicht-Viertel, nur wo die WP starten darf; Laenge bis zum Stopp (mindestens der Mindestlauf, hoechstens
+    NETZ_WP_MAX_H). Wahl: unter den Bloecken, nach denen der Puffer bei der Ankunft das Ziel erreicht, der billigste (Netz = Aufnahme minus die
+    PV, die im Vordurchgang uebrig war, x Tibber-Preis), bei Gleichstand der spaetere; reicht keiner, der den Puffer bei der Ankunft am
+    meisten hebt (dann billiger, dann spaeter). Ein Block, der weniger als 1 kWh hebt, zaehlt nicht. Rein."""
+    R = out['R']; pr = out['preis']; mn = paar(E, 'plan')['min_lauf_viertel']; mx = int(round(NETZ_WP_MAX_H / DT_H))   # PAAR_KERN_V1 (V117)
+    gesetzt = set(pfl); best = None
+    for j in range(max(0, vq), iq - mn + 1):
+        if j in gesetzt:
+            continue
+        _, aw, _ = _u_lauf(out, E, gesetzt, j, min(mx, iq - j), min(N - 1, j + mx - 1))
+        if not aw[0]:
+            continue
+        L = next((x for x in range(len(aw)) if not aw[x]), len(aw))
+        L = min(max(mn, L), mx)
+        if L > iq - j:
+            continue
+        pu, _, ae = _u_lauf(out, E, gesetzt, j, L, iq - 1)
+        p0, _, _ = _u_lauf(out, E, gesetzt, j, 0, iq - 1)
+        hub = pu[-1] - p0[-1]
+        if sum(ae[:L]) <= 1e-9 or hub < 1.0:
+            continue
+        kosten = sum(max(0.0, ae[x] - (R['export'][k] + R['akku_ein'][k] + R['ohm'][k])) * pr[k] for x, k in enumerate(range(j, j + L))) / 100.0
+        schl = (0, kosten, -j) if pu[-1] >= ziel - 1e-9 else (1, -hub, kosten, -j)
+        if best is None or schl < best[0]:
+            best = (schl, j, L)
+    return (best[1], best[2]) if best else None
+
+def urlaub_info(out, ul, uk, ugr, grenze_c):
+    """URLAUB_V1 -> Attribut urlaub (< 300 B). Rein."""
+    if ul is None or not ul.get('aktiv'):
+        return {'aktiv': False, 'grund': ((ul or {}).get('grund') or 'aus')[:80]}
+    R = out['R']; q = out['q']; pr = out['preis']; pf = sorted(set(out.get('pflicht') or ())); ku = out.get('_urlaub_k') or {}
+    wn = R.get('wp_netz') or [0.0] * N; vq = uk['vq']; iq = uk['iq']; aq = uk.get('aq', 0)
+    nk = [k for k in pf if aq <= k < vq and R['wp_an'][k]]
+    kwh = sum(wn[k] for k in range(min(iq, N))); eur = sum(wn[k] * pr[k] for k in range(min(iq, N))) / 100.0
+    rmin = ku.get('raum_min_c'); ran = ku.get('raum_an_c')
+    warm = None if iq >= N or ran is None else bool(ran >= grenze_c - 0.05)
+    if not ku.get('raum'): g = 'Raum nicht lesbar: kein Notblock'
+    elif ul.get('absenk_ab') is not None and q[0] + dt.timedelta(minutes=15) <= ul['absenk_ab']: g = 'normal bis %s, dann abgesenkt' % ul['absenk_ab'].strftime('%d.%m. %H:%M')
+    elif q[0] < ul['vorheiz_ab']: g = 'abgesenkt, Vorheizen ab %s' % ul['vorheiz_ab'].strftime('%d.%m. %H:%M')
+    else: g = 'Vorheizen bis %s' % ul['bis'].strftime('%d.%m. %H:%M')
+    for z in (ku.get('grund'), ugr):
+        if z: g += '; ' + z
+    d_ = {'aktiv': True, 'bis': iso(ul['bis'])}
+    if ul.get('absenk_ab') is not None and q[0] + dt.timedelta(minutes=15) <= ul['absenk_ab']: d_['absenken_ab'] = iso(ul['absenk_ab'])   # nur solange es noch kommt ('Urlaub ab')
+    d_.update({'vorheizen_ab': iso(ul['vorheiz_ab']), 'notgrenze_c': ul['notgrenze_c'],
+               'raum_min_c': round(rmin, 1) if rmin is not None else None, 'not_ab': q[nk[0]].strftime('%d.%m. %H:%M') if nk else None,
+               'netz_kwh_48h': round(kwh, 1), 'netz_eur_48h': round(eur, 2), 'warm': warm, 'grund': g[:72]})
+    _ue = len(json.dumps(d_, ensure_ascii=True)) - 295   # < 300 B (Div. 303): zur Not kuerzt der Grund
+    if _ue > 0: d_['grund'] = d_['grund'][:max(16, len(d_['grund']) - _ue)]
+    return d_
+
+def plane(E, jetzt=None, wunsch=None, wp_fix=None):
+    """HOLZ_LADUNG_V1 (18.10.2026): Holz ist ein Ereignis -- eine ganze Ladung (holz_ladung_h x holz_ladung_kwh_h, bis zur Decke),
+    nur wenn der Puffer nach der Ueberbrueckung (TRAEG_H, nur bei Wohnhaus >= holz_raum_min_c) noch holz_luecke_h unter der
+    Holz-Grenze bliebe. Je Luecke ein Durchgang mehr, hoechstens holz_ladung_max. HOLZ_LADUNG = False -> _plane_kern wie V67.
+    NETZ_WP_V1 (21.10.2026): mit aktivem 'Holz aus bis' vor der Frist keine Ladung -- jede Luecke, die vor der Frist erkannt wird, schliesst
+    ein Pflicht-Block aus dem Netz (netz_block), je Luecke ein Durchgang, hoechstens NETZ_WP_MAX_BLOECKE Versuche; besteht dieselbe Strecke
+    weiter, schliesst der naechste Block an (die WP laeuft weiter). Findet sich keiner mehr, ist die Strecke versorgt (netz_ab: sie loest vor
+    der Frist nichts mehr aus, ab der Frist kommt die Ladung) und wp_netz.reicht ist False. Eine faellige Strecke (lief schon vor dem Plan
+    zu lang) meldet der Kern immer: sie gilt mit einem reichenden Block als versorgt, am Ende prueft der Kern, ob der Puffer zurueckkommt.
+    Im Anzeige-Plan (wp_fix) gelten Pflicht-Viertel und netz_ab des Steuerplans."""
+    if not HOLZ_LADUNG:
+        return _plane_kern(E, jetzt, wunsch, wp_fix)
+    jetzt = jetzt or now_tz()
+    aktiv, bis, n_grund = holz_aus_lage(E, jetzt) if NETZ_WP else (False, None, '')
+    ul = urlaub_lage(E, jetzt); uk = None   # URLAUB_V1: 'Urlaub bis' oeffnet denselben Netz-Weg bis zur Ankunft
+    _pp = paar(E, 'plan'); _wpn = _pp['im_kern'] and ziel_netz_fuer_wp() != 'grundbedarf'; _pmn = _pp['min_lauf_viertel']   # PAAR_KERN_V1 (V117, U5c-2): der Netz-Weg gehoert zum Paar plan -- ohne Waermepumpe im Kern kein Netz-Block (kein Holz bis zur Frist bleibt)
+    _nwt = 'ohne Waermepumpe kein Netz' if not _pp['im_kern'] else 'Grundbedarf: die Waermepumpe regelt selbst, kein Netz-Block'   # NETZ_BLOCK_ZIEL_V1 (V128, E1): mit grundbedarf kein Netz-Block (ohne Puffer ist die Waermepumpe nie im Kern: ohnehin keiner)
+    _wph = E.get('wp_angehalten') is not None and wp_fix is None; _wpr = []   # WP_ANHALTEN_V1 (V134, Nachpruefung e3412c): angehalten sucht plane() keinen Netz-Block
+    if _wph:   # (die WP startet nie); laeuft sie im Mindestlauf, gelten im Rest genau die Pflicht-Viertel des Plans ohne Sperre (der Lauf endet wie ohne Sperre, nie kuerzer)
+        _wan = bool(E['sg4'] and E['verdichter']); _wl = max(0, min(999, int((jetzt - E['sg4_seit']).total_seconds() // 900))) if _wan and E.get('sg4_seit') is not None else 0
+        if aktiv and _wan and _wl < _pmn:
+            _wpr = [k for k in (plane({k_: v_ for k_, v_ in E.items() if k_ != 'wp_angehalten'}, jetzt, wunsch, wp_fix).get('pflicht') or ()) if k < _pmn - _wl]
+        _wpn = False; _nwt = 'W\u00e4rmepumpe angehalten: kein Netz-Block'
+    hab = aktiv; hbis = bis; ibh = 0; _uh = 0   # URLAUB_V1: _uh zaehlt Luecken ohne Holz vor dem Absenken; 'Holz aus bis' selbst aktiv? (seine Frist, ibh = ihr erstes Viertel danach)
+    _nz = lambda k: True   # URLAUB_V1: darf eine Luecke ab Viertel k Netz bekommen? Mit Urlaub: vor der Holz-aus-Frist oder ab dem Absenken
+    if ul is not None and ul['aktiv']:
+        if aktiv: bis = max(bis, ul['bis'])
+        else: aktiv, bis, n_grund = True, ul['bis'], ('Urlaub: ' + ul['grund'])[:80]
+        _qu = raster(floor_q(jetzt))
+        uk = {'vq': next((k for k in range(N) if _qu[k] + dt.timedelta(minutes=15) > ul['vorheiz_ab']), N),
+              'iq': next((k for k in range(N) if _qu[k] + dt.timedelta(minutes=15) > ul['bis']), N), 'not_c': ul['notgrenze_c'],
+              'bis': ul['bis'], 'ab': ul.get('ab')}   # RESERVE_WEIT_V1: Beginn und Ankunft fuer die Verlaengerung hinter dem Plan-Ende
+        uk['aq'] = 0 if ul['absenk_ab'] <= jetzt else min(uk['vq'], next((k for k in range(N) if _qu[k] >= ul['absenk_ab']), N))   # 'Urlaub ab' - Auslauf: das erste Viertel, das ganz danach liegt (sofort: 0)
+        uk['hq'] = 0 if ul.get('ab') is None else next((k for k in range(N) if _qu[k] >= ul['ab']), N)   # URLAUB_HAUS_V1: der echte Beginn (nicht - Auslauf)
+        if hab: ibh = next((k for k in range(N) if _qu[k] + dt.timedelta(minutes=15) > hbis), N)
+        _nz = lambda k, _a=uk['aq'], _h=ibh: k < _h or k >= _a
+        if ibh < uk['aq']: uk['gap'] = (ibh, uk['aq'])   # zwischen Holz-aus-Frist und Absenken: Betreiber ist da -- Holz, kein Netz
+    lad = []; grund = 'keine Luecke nach der Ueberbrueckung'
+    pfx = sorted(set(E.get('_pflicht_fix') or ())) if (aktiv and wp_fix is not None) else []
+    if _wph: pfx = _wpr   # WP_ANHALTEN_V1 (V134): nur der Rest des laufenden Mindestlaufs
+    blk = []; fen = []; nb = 0; nw = ''; ib = None   # NETZ_WP_V1: Bloecke (start, laenge); je Strecke ein Fenster [Beginn, d, erster Block]; nb zaehlt die Versuche
+    nab = E.get('_netz_ab_fix', -1) if (aktiv and wp_fix is not None) else -1   # bis hier begonnene Strecken sind versorgt (im Anzeige-Plan wie im Steuerplan)
+    if aktiv:   # das erste Viertel, das nicht ganz vor der Frist liegt (dasselbe Raster wie der Kern)
+        _qa = raster(floor_q(jetzt)); ib = next((k for k in range(N) if _qa[k] + dt.timedelta(minutes=15) > bis), N)
+    faell = []   # faellige Strecken mit reichendem Block: (Beginn, bis wann der Puffer zurueck sein soll) -- am Ende gegen den Kern geprueft
+    _pz = 0; _pend = ''   # PLANE_ENDET_V1 (V135): Durchgaenge der Schleife; _pend = der Hinweis, wenn der Guertel greift
+    while True:
+        _pz += 1
+        if _pz > _PLANE_MAX_DURCHGAENGE:   # PLANE_ENDET_V1: nie haengen -- der letzte Kern-Plan gilt, sichtbar im Status (main) und in wp_netz
+            _pend = 'Plan: Netz-/Holz-Suche nach %d Durchgaengen beendet' % _PLANE_MAX_DURCHGAENGE; nw = nw or _pend; break
+        pfl = sorted(set(pfx) | set(k for j_, L_ in blk for k in range(j_, j_ + L_)))
+        out = _plane_kern(E, jetzt, wunsch, wp_fix, list(lad), pfl if aktiv else None, aktiv, nab, ib, uk)
+        if aktiv and ib is None:   # NETZ_WP_V1: das erste Viertel, das nicht ganz vor der Frist liegt
+            ib = next((k for k in range(N) if out['q'][k] + dt.timedelta(minutes=15) > bis), N)
+        li = out.get('_luecke_i')
+        if li is None: break
+        if uk is not None:   # URLAUB_V1 (Zweitpruefung 22.10. F1/N1): Netz oder Holz, an einem Viertel entschieden; ohne Urlaub der Weg darunter wie V74
+            tx = out['q'][li].strftime('%d.%m. %H:%M'); _dk = out.get('_luecke_d'); _dk = li if _dk is None else _dk   # _dk: das Viertel, in dem die Luecke faellig wird
+            _rl = (out.get('_bruecke') or {}).get('ausloeser') == 'Raum' and out.get('_rv_unter') is not None
+            d = _dk
+            if _rl:   # Raumgrenze: vor dem Unterschreiten (wie NETZ_WP_V1)
+                ri = next((k for k in range(N) if out['q'][k] == out['_rv_unter']), d + 1)
+                d = min(d, max(0, ri - 1)) if ri > li else min(d, li)
+            _hq = (not _nz(d)) or (not _nz(_dk))   # faellig in [Holz-aus-Frist, Absenken): Betreiber ist da -- Holz, kein Netz
+            def _netz_versuch(d_):   # ein Pflicht-Block aus dem Netz fuer diese Luecke -> True, wenn gesetzt (Buchhaltung wie NETZ_WP_V1)
+                nonlocal nb, nab
+                if not _wpn:   # PAAR_KERN_V1 (U5c-2): ohne Waermepumpe kein Block und kein Versuch
+                    return False
+                _ibn = ibh if (hab and d_ < ibh < uk['aq']) else ib   # eine Holz-aus-Luecke vor [ibh, aq) schliesst vor ibh
+                w = next((f for f in fen if li <= f[1]), None)
+                _ab = max(0 if (hab and d_ < ibh) else uk['aq'], w[2] if w is not None else 0, uk['vq'] if d_ >= uk['vq'] else 0)
+                b_ = netz_block(out, E, d_, _ibn, pfl, _rl, w is not None, _ab, **({'mq_q': N} if d_ < uk['vq'] else {})) if 0 <= d_ < _ibn else None   # Notblock ohne Hoechstdauer
+                nb += 1
+                if b_ is None:
+                    return False
+                blk.append(b_[:2])
+                if w is None: fen.append([li, d_, b_[0]])
+                else: w[1] = max(w[1], d_)
+                if b_[2] and d_ < _pmn:
+                    nab = max(nab, d_, li); faell.append((li, min(N - 1, max(d_, int(round(stell(E, 'holz_bruecke_max_h') / DT_H))))))
+                return True
+            if wp_fix is None and d < ib and _nz(d):   # im Netz-Fenster faellig: vor der Holz-aus-Frist oder ab dem Absenken
+                if nb >= NETZ_WP_MAX_BLOECKE:
+                    nw = nw or 'Luecke ab %s, schon %d Versuche' % (tx, nb); break
+                if _netz_versuch(d): continue
+                if not _hq and (_wpn or max(nab, d, li) > nab):   # PLANE_ENDET_V1 (V135): ohne Netz-Weg (angehalten, grundbedarf) nur mit Fortschritt von netz_ab -- sonst
+                    # (V134: dieselbe Luecke, derselbe Kern-Plan, endlos) weiter wie ohne Netz: Holz ab der Frist bzw. die Luecke bleibt (grund), dann Schluss
+                    nab = max(nab, d, li); nw = nw or ('Luecke ab %s: %s' % (tx, _nwt) if not _wpn else 'Luecke ab %s: die WP schafft es nicht allein' % tx if any(li <= f[1] for f in fen) else 'Luecke ab %s, kein Block vor der Frist' % tx); continue   # PAAR_KERN_V1 (U5c-2)
+            j = None   # Holz: in [Holz-aus-Frist, Absenken) mit Start vor dem Absenken, sonst ab der Ankunft
+            if len(lad) < P['holz_ladung_max']:
+                j = holz_ladung_start(out['q'], li, lad, stell(E, 'holz_nachlegen_ab_h'), stell(E, 'holz_nachlegen_bis_h'), ibh if _hq else ib)
+                if j is not None and (j in lad or (_hq and j >= uk['aq'])): j = None
+            if j is not None:
+                lad.append(j); grund = ''; continue
+            if wp_fix is None and _hq and uk['aq'] <= _dk < ib and nb < NETZ_WP_MAX_BLOECKE and _netz_versuch(_dk):   # kein Holz vor dem Absenken, gefaehrlich erst darin: Notblock
+                continue
+            grund = ('Luecke ab %s, %s' % (tx, 'kein Nachlege-Fenster vor dem Absenken' if _hq else ('schon %d Ladungen im Horizont' % len(lad) if len(lad) >= P['holz_ladung_max'] else 'kein Nachlege-Fenster im Horizont')))[:80]
+            _uh += 1
+            if not _hq or _uh > 3: break
+            nab = max(nab, li, d, _dk); continue   # eine neue Strecke im Absenken bekommt trotzdem ihren Notblock; dieselbe durchgehende erst ab absenk_ab (dann aq = 0)
+        if aktiv and wp_fix is None:   # NETZ_WP_V1: eine Luecke vor der Frist schliesst ein Block aus dem Netz
+            d = out.get('_luecke_d'); d = li if d is None else d
+            if (out.get('_bruecke') or {}).get('ausloeser') == 'Raum' and out.get('_rv_unter') is not None:   # Raumgrenze: vor dem Unterschreiten
+                ri = next((k for k in range(N) if out['q'][k] == out['_rv_unter']), d + 1)
+                d = min(d, max(0, ri - 1)) if ri > li else min(d, li)   # war der Raum schon vor dieser Strecke unter der Grenze: sie darf nicht beginnen
+            if d < ib and (_wpn or max(nab, d, li) > nab):   # PLANE_ENDET_V1 (V135): ohne Netz-Weg ('Holz aus bis' + angehalten bzw. grundbedarf) nur mit Fortschritt
+                # von netz_ab -- sonst (V134: dieselbe Luecke, derselbe Kern-Plan, endlos) weiter unten wie nach der Frist: Holz bzw. die Luecke bleibt (grund)
+                tx = out['q'][li].strftime('%d.%m. %H:%M')
+                w = next((f for f in fen if li <= f[1]), None)   # dieselbe Strecke wie eine schon versorgte (Beginn vor deren d): der Block reichte nicht
+                if not _wpn:   # PAAR_KERN_V1 (U5c-2): ohne Waermepumpe im Kern kein Pflicht-Block -- die Strecke loest erst ab der Frist wieder aus (dann Holz)
+                    nab = max(nab, d, li); nw = nw or 'Luecke ab %s: %s' % (tx, _nwt); continue
+                if nb >= NETZ_WP_MAX_BLOECKE:
+                    nw = nw or 'Luecke ab %s, schon %d Versuche' % (tx, nb); break
+                b_ = netz_block(out, E, d, ib, pfl, (out.get('_bruecke') or {}).get('ausloeser') == 'Raum' and out.get('_rv_unter') is not None,
+                                w is not None, w[2] if w is not None else 0) if d >= 0 else None
+                nb += 1
+                if b_ is not None:   # der Kern rechnet nach: besteht die Strecke weiter, folgt der naechste Block im Anschluss
+                    blk.append(b_[:2])
+                    if w is None: fen.append([li, d, b_[0]])
+                    else: w[1] = max(w[1], d)
+                    if b_[2] and d < _pmn:   # faellig (die Strecke lief schon vor dem Plan zu lang): der Kern meldet sie weiter -- versorgt, Pruefung am Ende
+                        nab = max(nab, d, li); faell.append((li, min(N - 1, max(d, int(round(stell(E, 'holz_bruecke_max_h') / DT_H))))))
+                    continue
+                nab = max(nab, d, li); nw = nw or ('Luecke ab %s: die WP schafft es nicht allein' % tx if w is not None else 'Luecke ab %s, kein Block vor der Frist' % tx)   # die Strecke loest erst ab der Frist wieder aus (dann Holz)
+                continue
+        if len(lad) >= P['holz_ladung_max']:
+            grund = 'Luecke ab %s, aber schon %d Ladungen im Horizont' % (out['q'][li].strftime('%d.%m. %H:%M'), len(lad)); break
+        j = holz_ladung_start(out['q'], li, lad, stell(E, 'holz_nachlegen_ab_h'), stell(E, 'holz_nachlegen_bis_h'), ib if aktiv else 0)   # STELLSCHRAUBEN_V1; NETZ_WP_V1: nie vor der Frist
+        if j is None or j in lad:
+            grund = 'Luecke ab %s, kein Nachlege-Fenster im Horizont' % out['q'][li].strftime('%d.%m. %H:%M'); break
+        lad.append(j); grund = ''
+    for _a, _b in faell:   # NETZ_WP_V1: kommt der Puffer im Kern wirklich zurueck?
+        if not any(out['R']['puffer'][k] >= out['kmin_q'][k] - 1e-9 for k in range(_a, _b + 1)):
+            nw = nw or 'Luecke ab %s: die WP schafft es nicht allein' % out['q'][_a].strftime('%d.%m. %H:%M')
+    ugr = ''   # URLAUB_V1: Vorheizen -- der Puffer bis zur Ankunft an die Decke; zuerst Sonne (der Plan), dann Vorheiz-Bloecke aus dem Netz
+    if uk is not None and wp_fix is None:
+        if uk['iq'] >= N:
+            ugr = 'Ankunft > 48 h'
+        elif uk['iq'] >= 1:
+            for _n in range(URLAUB_FUELL_MAX + 1):
+                _ziel = out['decke'] - URLAUB_DECKE_LUFT_KWH; _pe = out['R']['puffer'][uk['iq'] - 1]
+                if _pe >= _ziel - 1e-9:
+                    break
+                _b = urlaub_block(out, E, uk['vq'], uk['iq'], pfl, _ziel) if _n < URLAUB_FUELL_MAX and _wpn else None
+                if _b is None:
+                    ugr = ('Puffer bei Ankunft %.0f/%.0f kWh' % (_pe, _ziel)) if URLAUB_FUELL_MAX > 0 else ('Puffer bei Ankunft %.0f kWh' % _pe); break   # V81: ohne Fuellziel ohne '/Ziel'
+                blk.append(_b); pfl = sorted(set(pfx) | set(k for j_, L_ in blk for k in range(j_, j_ + L_)))
+                out = _plane_kern(E, jetzt, wunsch, wp_fix, list(lad), pfl, aktiv, nab, ib, uk)
+    rc, _hg, _hz_ = holz_paar(E)   # HOLZ_HAUS_V1: raum_c/grenze_c = das Paar der Holz-Planung; quelle Haus (Hausmittel) oder EG (Rueckfall bzw. V94)
+    out['holz_ladung'] = {'ladungen': [out['q'][j].strftime('%d.%m. %H:%M') for j in lad], 'kwh': round(out['holz_kwh'], 1),
+                          'grund': (grund or '%d Ladung(en)' % len(lad))[:80],
+                          'raum_c': rc, 'grenze_c': _hg, 'ueberbrueckt': rc is None or rc >= _hg}
+    if 'holz_grenze_c' in E:
+        out['holz_ladung']['quelle'] = 'EG' if str(E.get('holz_quelle', '')).startswith('Rueckfall') else 'Haus'
+    if HOLZ_BRUTTO:   # HOLZ_BRUTTO_V1: brutto = in den Puffer + fuers Haus
+        _hh = out.get('holz_haus_kwh') or 0.0; _hn = out['holz_kwh'] - _hh
+        out['holz_ladung']['netto_kwh'] = round(_hn, 1); out['holz_ladung']['haus_kwh'] = round(_hh, 1)
+        if lad and not grund:
+            out['holz_ladung']['grund'] = ('%d Ladung%s ~%.0f kWh (%.0f in den Puffer, %.0f fuers Haus)' % (len(lad), '' if len(lad) == 1 else 'en', out['holz_kwh'], _hn, _hh))[:80]
+    if out.get('_bruecke'):   # BRUECKE_MAX_V1
+        out['holz_ladung']['bruecke_h'] = out['_bruecke']['max_h']
+    if NETZ_WP:   # NETZ_WP_V1: das Attribut wp_netz; netz_bis fuer pruefe
+        out['wp_netz'] = netz_info(out, aktiv, bis, n_grund, nw)
+        if aktiv: out['netz_bis'] = bis; out['_netz_ab'] = nab
+        if aktiv and uk is not None and ibh < uk['aq']: out['_netz_sperre'] = [ibh, uk['aq']]   # URLAUB_V1: dort kein Pflicht-Viertel (pruefe)
+    if _pend: out['_plane_endet'] = _pend   # PLANE_ENDET_V1: main haengt es an den Status
+    out['urlaub'] = urlaub_info(out, ul, uk, ugr, holz_paar(E)[1])   # URLAUB_V1: das Attribut urlaub (< 300 B; Leser: urlaub.yaml, Waechter, Anzeige); HOLZ_HAUS_V1
+    if HK_AUS_ZEIGEN:   # HK_AUS_ZEIGEN_V1: die Ruhe-Viertel des letzten Kern-Laufs (je plane()-Lauf neu, ohne Urlaub leer)
+        out['hk_aus'] = hk_aus_spannen(out['q'], E.get('_uruhe_q') or ())
+    return out
+
+# ---------------- V9 (23.09.2026): der echte Platz im Puffer -- Energiebilanz seit dem letzten "voll" ----------------
+# Gemessen 23.09.: nach dem Stopp 12:45 fiel der Dreiklang 134 -> 118 kWh in 60 min, obwohl der Waermeplan fuer diese Stunde nur
+# ~1,5 kWh Abfluss (Heizkreis + Stehverlust) rechnet. Der Ruecklauf des Haus-Kreises legt unten eine DUENNE kalte Schicht an,
+# der untere Fuehler zaehlt sie als ein Drittel des Puffers. Betreiber: "die wp laeuft dann nur wenige minuten, weils schnell wieder
+# voll ist". Deshalb fuehrt der Verteiler den Platz bis zum WPM-Ziel selbst: nach einem Stopp am Ziel ist er ~0, danach waechst
+# er um das, was Heizkreise und Stehverlust abziehen (minus Solar und Holz), und schrumpft, solange die WP laeuft. Der Plan
+# startet die WP erst, wenn mindestens raum_min_kwh Platz da ist (ein Lauf, der sich lohnt). Zustand ~/verteiler/raum.json
+# (atomar, nur mit --apply). Der Waermeplan kennt den NG-Kreis nicht (MASTER WARTET) -> der Platz ist eher zu klein: die
+# vorsichtige Richtung.
+def raum_fortschreiben(E, jetzt, pfad, schreiben):
+    _pp = paar(E, 'plan'); decke = _pp['decke_kwh']   # PAAR_KERN_V1 (V117): dieselbe Decke wie der Kern
+    kmin_j = holz_grenze_jetzt(E); rmax = decke if PLATZ_VOLL else decke - kmin_j   # HOLZ_D_V1; PLATZ_VOLL_V1: der Platz darf bis zur Decke (Puffer leer)
+    lauf = bool(E['sg4'] and E['verdichter'])
+    t_isg = E['isg_unten_c']
+    stopp_isg = unten_grenzen(E)[0]   # V23 SATT_UNTEN_V1
+    _ah = lambda k: E['wf_bedarf'][k] * (1.0 - min(1.0, max(0.0, E['wf_abbrand'][k]) / P['holz_ladung_kwh_h'])) if HOLZ_BRUTTO else E['wf_bedarf'][k]   # HOLZ_BRUTTO_V1: im Abbrand deckt das Holz das Haus
+    abfluss_h = _ah(0) + E['wf_steh'][0] - E['wf_solar'][0] - E['wf_abbrand'][0]   # PLATZ_SOLAR_V1: unten neu, wo brutto da ist
+    zufluss_h = wp_pel_kw(t_isg) * wp_cop(t_isg, E['guetegrad']) if lauf else 0.0
+    if lauf:   # PTH_DECKE_V1: dieselbe Decke wie im Plan
+        zufluss_h = min(zufluss_h, _pp['pth_kw'])
+    heute = jetzt.date().isoformat(); ab_rest = None
+    alt = None
+    if os.path.exists(pfad):
+        try:
+            alt = json.load(open(pfad))
+            if not isinstance(alt, dict) or 'raum_kwh' not in alt or 'stand' not in alt:
+                alt = None
+        except Exception:
+            alt = None
+    voll = alt.get('voll_um') if alt else None
+    stopp_um = (alt.get('stopp_um') or alt.get('voll_um')) if alt else None   # RAUM_ABGLEICH_V2: der letzte Stopp, vom Verteiler selbst erkannt
+    anker = float(alt.get('anker_kwh') or 0.0) if alt else 0.0   # PLATZ_ANKER_V1: der gemessene Teil des Platzes (0 = reine Bilanz)
+    kalt_um = alt.get('kalt_um') if alt else None   # STOPP_SETZ_V1: der letzte kalte Stopp mit Anker aus dem Dreiklang
+    dt_h = (jetzt - parse_iso(alt['stand'])).total_seconds() / 3600.0 if alt else None
+    if alt and 0 <= dt_h <= P['raum_max_luecke_h']:
+        # PLATZ_SOLAR_V1 (05.10.2026, Review Punkt 9 / M-02): solar_kwh[0] des Waermeplans ist fast immer 0 -- die Fortschreibung legt den
+        # Tagesabschlag (WW zuerst, 6 kWh) in JEDEM Lauf neu auf die ersten Planstunden (fuer den Plan gewollt konservativ, Spez 3.1).
+        # Fuer die Bilanz zaehlt der Verteiler den Abschlag selbst ab 00:00 des Kalendertags herunter (raum.json abschlag_tag/_rest):
+        # danach geht die Brutto-Solarwaerme voll gegen den Platz. Ohne brutto im Waermeplan: wie bisher (netto).
+        if E.get('wf_solar_brutto'):
+            ab_rest = float(alt.get('abschlag_rest', P['solar_abschlag_kwh_tag'])) if alt.get('abschlag_tag') == heute else P['solar_abschlag_kwh_tag']
+            sol_e = max(0.0, E['wf_solar_brutto'][0]) * max(0.0, dt_h)
+            ab_jetzt = min(sol_e, ab_rest); ab_rest -= ab_jetzt
+            sol_h = (sol_e - ab_jetzt) / dt_h if dt_h > 0 else 0.0
+            abfluss_h = _ah(0) + E['wf_steh'][0] - sol_h - E['wf_abbrand'][0]
+        raum = float(alt['raum_kwh']) + (abfluss_h - zufluss_h) * dt_h
+        quelle = 'Bilanz: %+.2f kWh/h Abfluss, %.2f kWh/h WP, %.2f h' % (abfluss_h, zufluss_h, dt_h)
+        if ab_rest is not None:
+            quelle += ' . Solar %.2f br, Abschl. %.1f' % (E['wf_solar_brutto'][0], ab_rest)
+        z_alt = float(alt.get('ziel', 50.0))   # V10: raum.json aus V9 (live 23.09. 16:07-) trug kein Ziel -- geschrieben mit 50
+        if abs(E['ziel_c'] - z_alt) > 0.05:
+            raum += (E['ziel_c'] - z_alt) * P['puffer_kwh_je_k']
+            quelle = 'Ziel %.0f -> %.0f C: Platz %+.1f kWh . ' % (z_alt, E['ziel_c'], (E['ziel_c'] - z_alt) * P['puffer_kwh_je_k']) + quelle
+        if alt.get('lauf') and not lauf:
+            stopp_um = iso(jetzt)   # RAUM_ABGLEICH_V2
+            isg_hoch = max(float(alt.get('isg', t_isg)), t_isg)
+            rest = max(0.0, stopp_isg - isg_hoch) * P['unten_kwh_je_k']; _r_isg = rest
+            if STOPP_PLATZ and isg_hoch < stopp_isg - STOPP_KALT_K: rest = max(rest, min(rmax, decke - E['puffer_kwh']))   # STOPP_PLATZ_V1: am kalten Stopp nie weniger Platz als der Dreiklang zeigt
+            _kalt = bool(STOPP_PLATZ and isg_hoch < stopp_isg - STOPP_KALT_K)
+            if rest < raum or (STOPP_PLATZ2 and rest > _r_isg + 1e-9):   # STOPP_PLATZ_V2: der Platz aus dem Dreiklang gilt am kalten Stopp auch nach oben
+                raum = rest; voll = iso(jetzt)
+                quelle = 'Stopp erkannt: ISG hoechstens %.1f C -> Platz %.1f kWh bis Ziel' % (isg_hoch, rest)
+                if rest > _r_isg + 1e-9: quelle += ' (Dreiklang %.1f kWh, aus ISG %.1f)' % (E['puffer_kwh'], _r_isg)   # STOPP_PLATZ_V1
+                _dk_anker = _kalt and rest > _r_isg + 1e-9   # der Platz kommt aus dem Dreiklang (nicht aus ISG)
+                anker = rest if _dk_anker else 0.0   # PLATZ_ANKER_V1: gemessen; aus ISG (Satt-Rest) wie V85 mit Faktor
+                kalt_um = iso(jetzt) if (_dk_anker and STOPP_SETZ) else None   # STOPP_SETZ_V1
+            else:
+                kalt_um = None   # STOPP_SETZ_V1: die Bilanz blieb (wie V85), kein Nachsetzen
+        elif lauf and t_isg >= stopp_isg:
+            raum = 0.0; voll = iso(jetzt); quelle = 'WP am Ziel (ISG %.1f >= %.1f C)' % (t_isg, stopp_isg); anker = 0.0; kalt_um = None
+        elif STOPP_SETZ and not lauf and not alt.get('lauf') and kalt_um:
+            try:
+                _m_k = (jetzt - parse_iso(kalt_um)).total_seconds() / 60.0
+            except Exception:
+                _m_k = None
+            if _m_k is not None and 0.0 < _m_k <= STOPP_SETZ_MIN:   # STOPP_SETZ_V1: der Dreiklang setzt sich -> der Anker folgt ihm
+                _r_dk = min(max(0.0, decke - E['puffer_kwh']), rmax)
+                quelle = 'Stopp kalt vor %.0f min, Dreiklang setzt sich: Platz %.1f kWh (Dreiklang %.1f kWh, Bilanz waere %.1f)' % (_m_k, _r_dk, E['puffer_kwh'], raum)
+                raum = _r_dk; anker = _r_dk
+        # RAUM_ABGLEICH_V1 (04.10.2026): die Bilanz driftet ohne Anker (Div. 252: 28.09.-04.10. bis rmax, 135 statt ~43 kWh). Sie gleitet
+        # je Lauf mit tau zum Platz aus dem Dreiklang -- beide Richtungen; nicht waehrend der WP und nicht in den ersten Stunden
+        # nach einem Stopp, da liegt der Dreiklang zu tief (V9). Kurzfristig gilt die Bilanz, langfristig die Messung.
+        h_ab = (jetzt - parse_iso(stopp_um)).total_seconds() / 3600.0 if stopp_um else None   # V2: ab dem eigenen Stopp-Stempel
+        if not lauf and not (alt.get('lauf')) and (h_ab is None or h_ab >= P['raum_abgleich_sperre_h']) and voll != iso(jetzt):
+            r_dk = min(max(0.0, decke - E['puffer_kwh']), rmax)
+            k_ab = 1.0 - math.exp(-dt_h / P['raum_abgleich_tau_h'])
+            d_ab = (r_dk - raum) * k_ab
+            raum += d_ab
+            quelle += ' . Abgleich Dreiklang %+.2f kWh (Platz dort %.0f)' % (d_ab, r_dk)
+    else:
+        seit = E.get('sg4_seit')
+        h = (jetzt - seit).total_seconds() / 3600.0 if seit else None
+        if (not lauf) and h is not None and 0 <= h <= P['raum_init_max_h']:
+            n = min(24, len(E['wf_bedarf']))
+            mittel = sum(_ah(k) + E['wf_steh'][k] - E['wf_solar'][k] - E['wf_abbrand'][k] for k in range(n)) / n
+            raum = max(0.0, mittel) * h
+            quelle = 'Neustart: %.1f h seit dem letzten Stopp x %.2f kWh/h (Waermeplan-Mittel)%s' % (h, mittel, '' if not alt else ', Luecke %.1f h' % (dt_h or -1))
+            anker = 0.0; kalt_um = None
+        else:
+            raum = max(0.0, decke - E['puffer_kwh'])
+            quelle = 'Neustart: Dreiklang (letzter Stopp unbekannt oder WP laeuft)'
+            anker = 0.0; kalt_um = None   # PLATZ_ANKER_V1: beim Neustart wie V85 (auch im Lauf ist der Dreiklang kein Anker)
+    raum = min(max(raum, 0.0), rmax)
+    # TRAEG_V1: seit wann liegt der Puffer (wie ihn der Plan startet) unter der Holz-Grenze -- die Ueberbrueckung zaehlt ab da, nicht je Lauf neu
+    p0 = puffer_start(E, decke, raum, jetzt)   # SCHICHT_START_V1 (V131): derselbe Start wie der Plan (_plane_kern)
+    traeg_seit = ((alt.get('traeg_seit') if alt else None) or iso(jetzt)) if p0 < kmin_j else None
+    # PLATZ_FAKTOR_V1: der Bilanz-Platz beim Start des Laufs -- der Leser zieht im Lauf (1 - f) x raum_start ab
+    if lauf:
+        r_st = alt.get('raum_start') if (alt and alt.get('lauf') and alt.get('raum_start') is not None) else (float(alt['raum_kwh']) if alt else raum)
+    else:
+        r_st = None
+    neu = {'version': VERSION, 'stand': jetzt.isoformat(timespec='seconds'), 'raum_kwh': round(raum, 3), 'lauf': lauf, 'isg': round(t_isg, 2),
+           'voll_um': voll, 'stopp_um': stopp_um, 'quelle': quelle[:160], 'dreiklang_kwh': E['puffer_kwh'], 'ziel': E['ziel_c'], 'status': 'OK',
+           'abschlag_tag': heute, 'abschlag_rest': round(ab_rest if ab_rest is not None else P['solar_abschlag_kwh_tag'], 3),   # PLATZ_SOLAR_V1
+           'kmin_kwh': round(kmin_j, 1),   # HOLZ_D_V1
+           'traeg_seit': traeg_seit,   # TRAEG_V1
+           'raum_start': round(float(r_st), 3) if r_st is not None else None,   # PLATZ_FAKTOR_V1
+           'anker_kwh': round(max(0.0, anker), 3) if PLATZ_ANKER else 0.0, 'kalt_um': kalt_um}   # PLATZ_ANKER_V1 (platz_wirksam klemmt), STOPP_SETZ_V1
+    if schreiben:
+        tmp = pfad + '.tmp'
+        with open(tmp, 'w') as fh:
+            json.dump(neu, fh)
+        os.replace(tmp, pfad)
+    return raum, neu
+
+# ---------------- V8 (23.09.2026): der Optimierer ----------------
+# Betreiber 23.09.: "dein optimierer vorschlag ist glaube gut, nur dass ich den sofort und scharf haben will". Die Regel oben
+# (erste passende Viertelstunde) ist der Startpunkt; der Optimierer verschiebt, verlaengert, kuerzt, verbindet, streicht oder
+# setzt WP-Bloecke und nimmt einen Zug nur, wenn (1) der Regelpruefer nichts findet und (2) die Bewertung um mindestens
+# opt_min_gewinn_eur besser wird. Damit ist das Ergebnis NIE schlechter als die Regel (gleiche Bewertung, gleiche Regeln),
+# und jede Ausnahme faellt auf die Regel zurueck (opt.status FEHLER, der Plan bleibt gueltig).
+# Bewertung (EUR ueber den Horizont, kleiner = besser): Netz x Viertelpreis - Export x Einspeisung + Akku fuer die WP x Zyklus
+# + Starts x Startkosten + Holz x Holzrang - Puffer am Ende x Waermewert - SoC am Ende x (eta x mittlerer Preis).
+# ---------------- WEITSICHT_V1 (19.10.2026): der Wert der Waerme am Horizontende aus den Tagen danach ----------------
+# Betreiber 17:42 "weitsichtiger", 18:22 "c ... mit reinnehmen". Bisher galt jede kWh im Puffer am Ende der 48 h fest 0,08 EUR, egal
+# ob danach Sonne oder Dunkelflaute kommt. Gemessen 19.10. (SUCHE2, 40 Testlagen): der Gewinn der breiteren Suche kam zu 100 % aus
+# diesem Endwert (2,28 von 2,28 EUR), bei 0,15 EUR plante sie 76 kWh Holz, nur damit der Puffer am Ende voll ist. Jetzt: die
+# Waerme am Ende ersetzt die Waerme der Folgetage. Deckt dort freie PV (Ueberschuss nach Haushalt und Akku, WP bis zu ihrer
+# Aufnahme, x COP, dazu Solarthermie im Verhaeltnis des Plans) den Bedarf zum Anteil r, ist sie r x Einspeisung/COP wert
+# (die PV haette sie ohnehin gebracht), der Rest W_HOLZ_ANTEIL x Holz (sie erspart Holz; unter Holz, damit Holz nie 'gelagert'
+# wird). Bedarf je Folgetag = die letzten 24 h des Waermeplans (Bedarf + Stehverlust). PV und Lastprofil je Stunde kommen schon
+# aus PLAN48 (tage, profil_kw; dieselbe Wahrheit wie die Sauna-Woche). Fehlt etwas -> fest opt_waerme_eur_kwh, Grund in
+# opt.weitsicht. Gesetzt, nicht gemessen: W_HOLZ_ANTEIL 0,8, W_TAGE 3. W_RICHTUNG 'hoch' (Vorgabe): der Endwert steigt vor dunklen
+# Tagen, faellt aber nie unter opt_waerme_eur_kwh -- des Betreibers Winter-Ziel 12.10. "eigene PV im Haus statt Export (Autarkie,
+# Idealismus)": bei Sonne danach waere die Waerme nur Einspeisung/COP wert, die WP liefe dann nur nach Bedarf und mehr ginge ins
+# Netz ('beide'). Widerlegt, wenn der Plan vor einer angesagten Dunkelflaute den Puffer nicht fuellt.
+# Rueckweg: sed -i 's/^WEITSICHT = True/WEITSICHT = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+WEITSICHT = True
+W_TAGE = 3
+W_HOLZ_ANTEIL = 0.8
+W_T_ISG = 35.0              # unten waehrend eines Laufs, wenn der Regelplan keinen Lauf hat
+W_RICHTUNG = 'hoch'         # 'hoch': nie unter opt_waerme_eur_kwh . 'beide': auch darunter (bis Einspeisung/COP)
+
+# ---------------- AKKU_WEITSICHT_V1 (23.10.2026, V79, Betreiber 23.10.: "c) Weitsicht fuer den Akku") ----------------
+# Bisher galt jede kWh im Akku am Horizontende eta x mittlerer Viertelpreis (~0,25 EUR), die Puffer-Waerme 0,08 EUR. Gemessen 23.10.: in 24
+# von 26 Aufschueben ('spaeter guenstiger') war der groesste Posten 'Akku in 48 h voller, dafuer Puffer leerer' -- der Optimierer hielt den
+# freien Akku voll, statt die WP aus ihm laufen zu lassen, wie die Regel (Tier 2) es will. Jetzt: die 24 h ab Horizontende werden Viertel
+# fuer Viertel nachgerechnet (PV x Z4_PV_FAKTOR minus Lastprofil, Laden x eta, Akku zwischen Floor und Deckel, ab dem Endstand des Regelplans und mit
+# 1 kWh weniger). Der Anteil r dieser kWh, der als Einspeisung herauskommt (die Sonne haette sie ohnehin gebracht), ist Einspeisung wert, der
+# Rest wie bisher eta x Mittelpreis (er erspart in der Nacht davor oder danach Netz). PV und Lastprofil je Stunde aus PLAN48 (tage,
+# profil_kw), wie WEITSICHT_V1. Fehlt etwas -> der alte Wert, Grund in opt.akku_weitsicht. Grenzen: nach dem Horizont rechnet nur der
+# Haushalt gegen die PV (WP, Heizstab, Auto, Delta 2 bleiben aussen) -- r ist eine Obergrenze, Richtung 'Akku leerer'; der PV-Abschlag
+# ist Z4_PV_FAKTOR des Ladeziels (wer ihn aendert, aendert beides).
+# Labor: pruef vergleich auf allen Mitschnitten (Zahlen in der Chronik SESSION_2026-10-23_TAG_V77_V79). Der erste Entwurf nahm den
+# Kalendertag nach dem Horizont (r ~ 1 fast immer) -- Zweitpruefer 23.10.: endet der Horizont nachts, uebersprang er Nacht und Folgetag.
+# Widerlegt: nach einem Tag mit r ~ 1 steht der Akku abends leer und das Haus zieht Netz, weil die Sonne ihn doch nicht fuellte (Prognose
+# zu hoch, trotz Z4_PV_FAKTOR) -> Abschlag (der Schalter ist seit V102 fest, zurueck nur mit ein --zurueck b0811i).
+# Fest seit V102 (SCHALTER_ABBAU_V2 (V102), V79-Woche abgenommen 30.10.).
+
+# ---------------- OPT_STANDORT_V1 (V119, 12.11.2026, Block U6) ----------------
+# Der Optimierer verschiebt jeden steuerbaren Lauf -- im Kern ist das genau einer: das Paar plan (Waermepumpe -> Puffer, paar(E, 'plan')).
+# Heizstab (ueberschuss), Holz (hand, eine Empfehlung), Solarthermie (reihe), Auto (last) und die Geraete (Empfehlung) schiebt er nicht.
+# Ohne Paar plan im Kern macht er keinen Zug (vorher 92 Bewertungen fuer Laeufe, die es nicht gibt; der Wunsch erzwingt nie einen Start).
+# Die Restwerte am Horizontende fragen den Standort: ohne Waermespeicher im Kern rechnet WEITSICHT nicht (der Plan-Puffer ist 0), ohne
+# Waermepumpe zaehlt kein WP-Strom (die freie Waerme kommt nur aus der Solarthermie und kostet nichts), ohne Erzeuger von Hand ist die Ersatzwaerme
+# die Ueberbrueckung zum Preis waerme_wert_eur_kwh (wie das Defizit in bewerte, UEBERBRUECKUNG_PREIS_V1), ohne Gang und Holz-Anteil; AKKU_WEITSICHT
+# ohne Hausspeicher 'AUS'. Ein E ohne Waermeliste (Attrappe, Mitschnitt vor V116) rechnet wie V118 (Erzeuger von Hand da). Eine zweite Waermepumpe
+# ist kein Fall dieses Blocks: der Kern rechnet genau ein Paar plan (widerlegt: eine echte Anlage mit zwei Waermepumpen -> der Kern als Liste).
+# Referenzstandort: dieselben Werte, derselbe Plan. Kein Schalter; Rueckweg: ein --zurueck (Buendel V119).
+def waerme_hand_im_kern(E):
+    """OPT_STANDORT_V1: rechnet der Kern einen Erzeuger von Hand (fuehrung hand, kern True)? Ohne Waermeliste True (wie V118)."""
+    er = E.get('waermeerzeuger')
+    return er is None or any(x_.get('fuehrung') == 'hand' and x_.get('kern') for x_ in er)
+
+def akku_weitsicht(E, basis):
+    """AKKU_WEITSICHT_V1 -> (EUR je kWh im Akku am Horizontende, info). Wirft nie: Fehler -> eta x Mittelpreis, Grund in info.
+    Grenzwert durch Nachrechnen: die 24 h ab Horizontende je Viertel (PV x Z4_PV_FAKTOR - Lastprofil, Laden x eta), einmal ab dem Akku-Endstand des
+    Regelplans, einmal mit 1 kWh weniger (beide zwischen Floor und Deckel); r = was davon in Einspeisung geht, bevor der Akku leer laeuft (Zweitpruefer 23.10.: nicht der
+    Kalendertag nach dem Horizont -- endet er nachts, kommt zuerst die Nacht)."""
+    pr = basis['preis']; alt = E['eta'] * (sum(pr) / len(pr)) / 100.0
+    try:
+        if 'hausakku' in (E.get('dinge_null') or ()):   # OPT_STANDORT_V1: ohne Hausspeicher am Standort kein Restwert (eine gemessene Kapazitaet 0 bleibt RUECKFALL)
+            return alt, {'status': 'AUS: kein Hausspeicher'}
+        tage = E.get('plan_tage'); prof = E.get('plan_profil_kw')
+        if not isinstance(tage, dict) or not isinstance(prof, dict) or any(len(prof.get(k_) or []) != 24 for k_ in ('werktag', 'wochenende')):
+            return alt, {'status': 'RUECKFALL %.3f: PLAN48 ohne tage/profil_kw' % alt}
+        kap = kap_plan(E); lo = kap * E['floor_pct'] / 100.0; hi = kap * E['deckel_pct'] / 100.0
+        if hi - lo < 1.5:
+            return alt, {'status': 'RUECKFALL %.3f: nutzbarer Akku %.1f kWh' % (alt, hi - lo)}
+        t0 = (basis['q'][-1] + dt.timedelta(minutes=15)).astimezone(dt.timezone.utc); eta = float(E['eta'])
+        sa = min(hi - 1.0, max(lo, float(basis['R']['soc'][-1]) - 1.0)); sb = sa + 1.0   # die letzte kWh unter dem Endstand (am Deckel: die darunter)
+        ex_a = ex_b = sur = 0.0; tage_ok = {}
+        for k in range(96):   # Viertel in UTC (Zweitpruefer R2: Ende auf :15/:30/:45, Zeitumstellung)
+            t = (t0 + dt.timedelta(minutes=15 * k)).astimezone(TZ); d = t.date()
+            if d not in tage_ok:
+                pv_t = tage.get(d.isoformat())
+                if not pv_t or not 23 <= len(pv_t) <= 25:
+                    return alt, {'status': 'RUECKFALL %.3f: kein Tag %s in tage' % (alt, d)}
+                if sum(float(x) for x in pv_t) > 400.0:
+                    return alt, {'status': 'RUECKFALL %.3f: tage unplausibel (%.0f kWh am Tag)' % (alt, sum(float(x) for x in pv_t))}
+                tage_ok[d] = (pv_t, dt.datetime(d.year, d.month, d.day, tzinfo=TZ))
+            pv_t, m0 = tage_ok[d]
+            hi_ = int((t.astimezone(dt.timezone.utc) - m0.astimezone(dt.timezone.utc)).total_seconds() // 3600)   # echte Stunden seit Mitternacht (23/25 am Umstelltag; gleiche tzinfo zoege Wanduhr ab)
+            ld = float(prof['wochenende' if d.weekday() >= 5 else 'werktag'][t.hour])
+            if not 0.0 <= ld <= 8.0:
+                return alt, {'status': 'RUECKFALL %.3f: profil unplausibel (%.1f kW)' % (alt, ld)}
+            n = (float(pv_t[min(hi_, len(pv_t) - 1)]) * Z4_PV_FAKTOR - ld) * 0.25
+            sur += max(0.0, n)
+            if n > 0:   # laden x eta wie der Plan; was ueber den Deckel geht, ist PV, die eingespeist wird
+                sa += n * eta; sb += n * eta
+                if sa > hi: ex_a += (sa - hi) / eta; sa = hi
+                if sb > hi: ex_b += (sb - hi) / eta; sb = hi
+            else:
+                sa += n; sb += n
+                if sa < lo: sa = lo
+                if sb < lo: sb = lo
+        r = min(1.0, max(0.0, ex_b - ex_a))
+        v = r * P['einspeisung_eur'] + (1.0 - r) * alt
+        return round(v, 4), {'status': 'OK', 'eur_kwh': round(v, 4), 'alt': round(alt, 3), 'r': round(r, 2), 'sur': round(sur, 1), 'platz': round(hi - lo, 1)}   # klein: geht mit opt nach HA
+    except Exception as e:
+        return alt, {'status': ('FEHLER: %s: %s -- %.3f' % (type(e).__name__, e, alt))[:120]}
+
+def weitsicht(E, basis):
+    """WEITSICHT_V1 -> (EUR je kWh Waerme am Horizontende, info). Wirft nie: Fehler -> P['opt_waerme_eur_kwh'], Grund in info."""
+    fest = P['opt_waerme_eur_kwh']
+    if not WEITSICHT:
+        return fest, {'status': 'aus'}
+    try:
+        if E.get('ohne_waermespeicher'):   # OPT_STANDORT_V1: ohne Waermespeicher im Kern kein Restwert (der Plan-Puffer ist 0)
+            return fest, {'status': 'AUS: kein Waermespeicher im Kern'}
+        _wp = paar(E, 'plan')['im_kern']; _hand = waerme_hand_im_kern(E)   # OPT_STANDORT_V1
+        tage = E.get('plan_tage'); prof = E.get('plan_profil_kw')
+        if not isinstance(tage, dict) or not isinstance(prof, dict):
+            return fest, {'status': 'RUECKFALL fest %.2f: PLAN48 ohne tage/profil_kw' % fest}
+        if any(len(prof.get(k_) or []) != 24 for k_ in ('werktag', 'wochenende')):
+            return fest, {'status': 'RUECKFALL fest %.2f: profil_kw nicht 24 Stunden' % fest}
+        q = basis['q']; R = basis['R']
+        d0 = (q[-1] + dt.timedelta(minutes=15)).astimezone(TZ).date()
+        liste = [d0 + dt.timedelta(days=k) for k in range(1, W_TAGE + 1)]
+        liste = [d for d in liste if 23 <= len(tage.get(d.isoformat()) or []) <= 25]   # 23/25 Stunden an den Umstelltagen
+        if not liste:
+            return fest, {'status': 'RUECKFALL fest %.2f: keine Folgetage in tage (ab %s)' % (fest, d0 + dt.timedelta(days=1))}
+        nb = len(E['wf_bedarf'])
+        need = sum(E['wf_bedarf'][max(0, nb - 24):]) + sum(E['wf_steh'][max(0, nb - 24):])
+        lauf = [R['unten'][i] for i in range(N) if R['wp_an'][i]]
+        t_isg = sum(lauf) / len(lauf) if lauf else W_T_ISG
+        cop = wp_cop(t_isg, E['guetegrad']); pel = wp_pel_kw(t_isg)
+        pv48 = sum(R['pv']); k_sol = (sum(R['solar']) / pv48) if pv48 > 1.0 else 0.0
+        kap = kap_plan(E) * max(0.0, E['deckel_pct'] - E['floor_pct']) / 100.0
+        frei = 0.0; bed = 0.0
+        for d in liste:
+            pv_h = [float(x) for x in tage[d.isoformat()]]
+            ld_h = [float(x) for x in prof['wochenende' if d.weekday() >= 5 else 'werktag']]
+            if sum(pv_h) > 400.0 or sum(ld_h) > 200.0:   # kW je Stunde: mehr als ~25 kWp x 16 h ist keine Leistung in kW
+                return fest, {'status': 'RUECKFALL fest %.2f: tage/profil unplausibel (%.0f / %.0f kWh am Tag)' % (fest, sum(pv_h), sum(ld_h))}
+            sur = [max(0.0, a - b) for a, b in zip(pv_h, ld_h)]
+            akku = min(kap, sum(max(0.0, b - a) for a, b in zip(pv_h, ld_h)))   # die Nacht des Haushalts zuerst in den Akku
+            wp_el = min(sum(min(pel, s) for s in sur), max(0.0, sum(sur) - akku)) if _wp else 0.0   # OPT_STANDORT_V1: ohne Waermepumpe kein WP-Strom
+            frei += min(need, wp_el * cop + k_sol * sum(pv_h)); bed += need
+        r = 1.0 if bed < 1.0 else min(1.0, frei / bed)
+        _ww = P['waerme_wert_eur_kwh'] + (P['holz_gang_eur'] / 100.0 if PREIS_GETRENNT else 0.0)   # PREIS_GETRENNT_V1: der Gang je ~100 kWh Ladung
+        roh = r * (P['einspeisung_eur'] / cop if _wp else 0.0) + (1.0 - r) * (W_HOLZ_ANTEIL * _ww if _hand else P['waerme_wert_eur_kwh'])   # OPT_STANDORT_V1
+        v = max(fest, roh) if W_RICHTUNG == 'hoch' else roh
+        _wi = {'status': 'OK', 'eur_kwh': round(v, 4), 'roh': round(roh, 4), 'r': round(r, 2), 'tage': len(liste),
+                             'bedarf_kwh': round(bed, 1), 'frei_kwh': round(frei, 1), 'cop': round(cop, 2)}
+        if not (_wp and _hand): _wi['ersatz'] = ('Solarthermie' if not _wp else 'Waermepumpe') + (' . Ueberbrueckung' if not _hand else ' . Hand')   # OPT_STANDORT_V1: nur, wo der Standort anders ist als Referenzstandort
+        return round(v, 4), _wi
+    except Exception as e:
+        return fest, {'status': ('FEHLER: %s: %s -- fest %.2f' % (type(e).__name__, e, fest))[:120]}
+
+# ---------------- UEBERBRUECKUNG_PREIS_V1 (20.10.2026): die Ueberbrueckung kostet wie Holz ----------------
+# Betreiber 20.10. 08:13: "die traegheit des hauses darf ja eigentlich nur zum ueberbruecken genommen werden nicht zum sparen ... sonst ist
+# der estrich ja ganz kalt". Gemessen am Plan 20.10. 08:21: Puffer den ganzen Tag 0, 12,4 kWh Export, WP 0 -- der Optimierer schob den
+# Lauf auf morgen ('spaeter guenstiger'), weil Waerme, die das Haus aus seiner Masse nimmt (Plan-Puffer bei 0 abgeschnitten), in der
+# Bewertung nichts kostete: WP-Waerme heute hatte dort keinen Wert. Jetzt kostet jede kWh dieses Defizits wie Holz (waerme_wert_eur_kwh,
+# sie muss spaeter nachgeheizt werden): WP-Waerme aus PV (Einspeisung/COP, ~0,035 EUR/kWh) ersetzt sie zuerst. Die Regeln (Holz-Zeitpunkt,
+# Ueberbrueckung, Tier 2 nur mit freiem Akku) bleiben.
+
+def bewerte(E, out):
+    R = out['R']; pr = out['preis']
+    netz = sum(R['netz'][i] * pr[i] / 100.0 for i in range(N))
+    exp_ = sum(R['export']) * P['einspeisung_eur']
+    zyk = sum(R['wp_akku']) * P['opt_zyklus_eur_kwh']
+    lief = bool(E['sg4'] and E['verdichter'])
+    starts = sum(1 for i in range(N) if R['wp_an'][i] and not (R['wp_an'][i - 1] if i else lief))
+    holz = sum(R['holz']) * P['waerme_wert_eur_kwh']
+    if PREIS_GETRENNT and out.get('holz_ladung'): holz += len(out['holz_ladung'].get('ladungen') or ()) * P['holz_gang_eur']   # PREIS_GETRENNT_V1: der Gang je Ladung
+    v_akku = E.get('akku_ende_eur', E['eta'] * (sum(pr) / len(pr)) / 100.0)   # AKKU_WEITSICHT_V1 (ohne: eta x Mittelpreis wie V78)
+    ende = R['puffer'][-1] * E.get('waerme_ende_eur', P['opt_waerme_eur_kwh']) + R['soc'][-1] * v_akku   # WEITSICHT_V1
+    auto_off = float(out.get('auto_offen') or 0.0) * (sum(pr) / len(pr)) / 100.0   # V29: offene Ladung = spaeter Netz (Mittelpreis)
+    defi = sum(R.get('defizit') or ()) * P['waerme_wert_eur_kwh']   # UEBERBRUECKUNG_PREIS_V1
+    return round(netz - exp_ + zyk + starts * stell(E, 'wp_start_eur') + holz - ende + auto_off + defi, 4), starts   # STELLSCHRAUBEN_V1: Startkosten aus dem Regler
+
+def bloecke(w):
+    b = []; i = 0
+    while i < N:
+        if w[i]:
+            j = i
+            while j < N and w[j]: j += 1
+            b.append((i, j)); i = j
+        else:
+            i += 1
+    return b
+
+def kandidaten(w, pv, mn=None):
+    c = []; bl = bloecke(w); mn = P['wp_min_lauf_viertel'] if mn is None else mn   # PAAR_KERN_V1 (V117): der Mindestlauf des Paars (ohne Angabe der Code-Wert)
+    for k, (s, e) in enumerate(bl):
+        for d in (1, 2, 4, 8):
+            if s - d >= 0:
+                x = list(w); x[s - d:s] = [1] * d; c.append(('frueher %d' % d, x))
+            if e + d <= N:
+                x = list(w); x[e:e + d] = [1] * d; c.append(('laenger %d' % d, x))
+        for d in (1, 2, 4):
+            if e - s - d >= mn:
+                x = list(w); x[s:s + d] = [0] * d; c.append(('spaeter %d' % d, x))
+                x = list(w); x[e - d:e] = [0] * d; c.append(('kuerzer %d' % d, x))
+        x = list(w); x[s:e] = [0] * (e - s); c.append(('weg', x))
+        if k + 1 < len(bl) and bl[k + 1][0] - e <= 16:
+            x = list(w); x[e:bl[k + 1][0]] = [1] * (bl[k + 1][0] - e); c.append(('verbinden', x))
+    for i in range(0, N, 2):
+        if pv[i] >= P['opt_tag_pv_kwh'] and not w[i]:
+            for L in (4, 8):
+                if i + L <= N and not any(w[max(0, i - 1):i + L + 1]):
+                    x = list(w); x[i:i + L] = [1] * L; c.append(('neu %d' % L, x))
+    return c
+
+# ---------------- V11 (23.09.2026): der Grund fuer JETZT sagt, wer entschieden hat ----------------
+# Der Optimierer verschiebt Bloecke im ganzen Horizont; im ersten Viertel stand dann "Optimierer: nicht jetzt", auch wenn die
+# Regel im selben Zustand ohnehin nicht gestartet haette (Kachel und Z3-Grund logen). Im ersten Viertel sind Regel- und
+# Optimierer-Plan im selben Zustand -> der Regel-Grund ist dort exakt. Nur der Text aendert sich, nie wp_an.
+def grund_jetzt(basis, best):
+    """-> (neuer Grund oder None). Nur wenn der Optimierer im ersten Viertel 'aus' begruendet hat."""
+    g = str(best['R']['grund_wp'][0])
+    if best['R']['wp_an'][0] or not g.startswith('Optimierer:'):
+        return None
+    gb = str(basis['R']['grund_wp'][0])
+    if basis['R']['wp_an'][0]:
+        return 'Optimierer: spaeter guenstiger (die Regel wuerde jetzt starten: %s)' % gb
+    return gb
+
+# ---------------- GRUND_POSTEN_V1 (23.10.2026, Div. 304, Betreiber 23.10. O1 c): hinter 'spaeter guenstiger' der groesste Posten ----------------
+# Betreiber 15.10.: 'spaeter guenstiger' nicht nachvollziehbar. Die Euro der Bewertung sind fast nie Netzgeld (Nacht-Audit 23.10.: 26 von 311 Laeufen),
+# also nicht die Zahl, sondern der Posten, der den Ausschlag gibt -- in Worten und in seiner Einheit (kWh, Starts), nie in Euro. Die Posten sind
+# die Summanden von bewerte() (ihre Summe = bewerte vor dem Runden); genommen der mit der groessten Ersparnis des gewaehlten Plans gegen den
+# Regelplan, ab 1 ct. Nur der Text im ersten Viertel aendert sich ('[posten menge]' vor der Klammer, klartext() macht die Worte), nie wp_an.
+# Mit MITTE waehlt ziel() ueber drei PV-Zukuenfte; die Posten zeigen dann den Plan-PV-Plan (MITTE ist aus).
+# Fest seit V101 (SCHALTER_ABBAU_V1 (V101), abgenommen 07.11.: Posten im Grund).
+GRUND_POSTEN_MIN_EUR = 0.01
+GRUND_POSTEN_GEGEN = 0.5   # ein Gegenposten steht dabei, wenn er mindestens die Haelfte der Ersparnis kostet
+
+def posten(E, out):
+    """GRUND_POSTEN_V1 -> {posten: (EUR, Menge)}: die Summanden von bewerte(), Kosten positiv; Menge in der Einheit des Postens."""
+    R = out['R']; pr = out['preis']
+    lief = bool(E['sg4'] and E['verdichter'])
+    starts = sum(1 for i in range(N) if R['wp_an'][i] and not (R['wp_an'][i - 1] if i else lief))
+    lad = len((out.get('holz_ladung') or {}).get('ladungen') or ()) if PREIS_GETRENNT and out.get('holz_ladung') else 0
+    mp = (sum(pr) / len(pr)) / 100.0
+    v_akku = E.get('akku_ende_eur', E['eta'] * mp)   # AKKU_WEITSICHT_V1: wie bewerte()
+    we = E.get('waerme_ende_eur', P['opt_waerme_eur_kwh'])
+    ao = float(out.get('auto_offen') or 0.0)
+    dfz = sum(R.get('defizit') or ())
+    return {'netz': (sum(R['netz'][i] * pr[i] / 100.0 for i in range(N)), sum(R['netz'])),
+            'export': (-sum(R['export']) * P['einspeisung_eur'], sum(R['export'])),
+            'akku_wp': (sum(R['wp_akku']) * P['opt_zyklus_eur_kwh'], sum(R['wp_akku'])),
+            'starts': (starts * stell(E, 'wp_start_eur'), starts),
+            'holz': (sum(R['holz']) * P['waerme_wert_eur_kwh'], sum(R['holz'])),
+            'ladung': (lad * P['holz_gang_eur'], lad),
+            'puffer_ende': (-R['puffer'][-1] * we, R['puffer'][-1]),
+            'akku_ende': (-R['soc'][-1] * v_akku, R['soc'][-1]),
+            'auto': (ao * mp, ao),
+            'defizit': (dfz * P['waerme_wert_eur_kwh'], dfz)}
+
+POSTEN_RICHTUNG = {'netz': -1, 'export': 1, 'akku_wp': -1, 'starts': -1, 'holz': -1, 'ladung': -1, 'puffer_ende': 1, 'akku_ende': 1, 'auto': -1, 'defizit': -1}
+
+def _posten_menge(k, m):
+    return ('%d' % round(m)) if k in ('starts', 'ladung') else ('%.1f' % m)
+
+def grund_posten(E, basis, best, g):
+    """GRUND_POSTEN_V1 -> g mit '[posten menge] ' bzw. '[posten menge|gegen menge] ' vor der Klammer, wenn g der Aufschub-Grund ist und ein
+    Posten >= 1 ct spart; sonst g. Genommen der Posten mit der groessten Ersparnis, dessen Menge sich in der guten Richtung bewegt (nur beim
+    Netz darf die Menge 0 sein: billigere Viertel); kostet ein anderer Posten mindestens die Haelfte davon, steht er als Gegenposten dabei
+    (Zweitpruefer 23.10.: 'Akku in 48 h voller' kam in 24 von 26 Faellen mit 'Puffer leerer'). Wirft nie."""
+    k0 = 'Optimierer: spaeter guenstiger ('
+    if not (isinstance(g, str) and g.startswith(k0)):
+        return g
+    try:
+        pb = posten(E, basis); po = posten(E, best)
+        sp = sorted(((pb[k][0] - po[k][0], k) for k in POSTEN_RICHTUNG), key=lambda t: (-t[0], t[1]))
+        wahl = None
+        for d, k in sp:
+            if d < GRUND_POSTEN_MIN_EUR:
+                break
+            m = POSTEN_RICHTUNG[k] * (po[k][1] - pb[k][1])
+            if m > 0.0 or k == 'netz':
+                wahl = (d, k, max(0.0, m)); break
+        if wahl is None:
+            return g
+        d, k, m = wahl
+        tag = '%s %s' % (k, _posten_menge(k, m))
+        dg, kg = min(((pb[x][0] - po[x][0], x) for x in POSTEN_RICHTUNG if x != k), key=lambda t: (t[0], t[1]))
+        if -dg >= GRUND_POSTEN_GEGEN * d:
+            mg = -POSTEN_RICHTUNG[kg] * (po[kg][1] - pb[kg][1])
+            if mg > 0.0 or kg == 'netz':   # Menge in der schlechten Richtung (sonst stimmte das Gegenwort nicht)
+                tag += '|%s %s' % (kg, _posten_menge(kg, max(0.0, mg)))
+        return 'Optimierer: spaeter guenstiger [%s] (' % tag + g[len(k0):]
+    except Exception:
+        return g
+
+# LAUF_HALTEN_V1 (19.10.2026, Betreiber 16:17: "wegen was sollte die wp jetzt stoppen?"): laeuft die WP und traegt der PV-Ueberschuss
+# sie (Regelplan: Tier 1), darf kein Zug sie in diesen Vierteln ausschalten. 16:06 hatte der Optimierer am Budget (600 Bewertungen)
+# 'spaeter 2' genommen: Pause 16:00-16:30 bei 2,6 kWh Export, Neustart 16:30 -- ein Start mehr, Ueberschuss ins Netz; 16:21 lief sie
+# wieder durch. Wer Tier 1 abschaltet, verschenkt PV bei Platz im Puffer (Ziel: Ueberschuss in Waerme) und taktet ohne technischen Grund.
+
+def lauf_halten_n(E, basis):
+    """LAUF_HALTEN_V1 -> Zahl der fuehrenden Viertel, die kein Zug abschalten darf (WP laeuft, Regelplan an mit Tier 1)."""
+    if not (E.get('sg4') and E.get('verdichter')):
+        return 0
+    R = basis['R']; n = 0
+    while n < N and R['wp_an'][n] and str(R['grund_wp'][n]).startswith('Tier 1:'):
+        n += 1
+    return n
+
+# GEDAECHTNIS_V1 (19.10.2026, Betreiber 16:45: "kompromiss ... nicht hart, sondern intelligent mit perspektive"): der Optimierer
+# merkt sich den Fahrplan des Vorplans (juengster Plan aus einem frueheren Viertel, hoechstens G_VORPLAN_MIN alt). Hat sich die
+# Lage seitdem nicht spuerbar geaendert (PV und Haushalt der naechsten 12 h, Preise, Akku und Puffer jetzt gegen die Erwartung des
+# Vorplans), wirft er ihn nur um, wenn ein neuer Plan mindestens G_SCHWELLE_RUHIG besser ist; bei geaenderter Lage gilt wie bisher
+# opt_min_gewinn_eur. Gemessen 18./19.10. (SPRUNG_V1): der Fahrplan der naechsten 12 h aenderte sich in 20-40 % der Laeufe um
+# >= 30 min, fertig gerechnet genauso oft wie am Budget -- er fing jeden Lauf beim Regelplan neu an. Harte Regeln (pruefe),
+# PEAK_OPT und LAUF_HALTEN gelten fuer den Vorplan wie fuer jeden Zug; ist der Vorplan heute schlechter als der Regelplan,
+# startet der Optimierer wie bisher beim Regelplan (nie schlechter als die Regel).
+G_VORPLAN_MIN = 30          # Vorplan hoechstens 30 min alt (zwei Kettenlaeufe)
+G_SCHWELLE_RUHIG = 0.10     # EUR: so viel besser muss ein neuer Plan bei ruhiger Lage sein
+G_HORIZONT = 48             # Viertel (12 h) fuer den Lage-Vergleich
+G_PV_REL = 0.15; G_PV_ABS = 1.0      # PV 12 h: >= 15 % und >= 1 kWh anders -> Lage geaendert
+G_HAUS_ABS = 1.0            # Haushalt 12 h: >= 1 kWh anders
+G_PREIS_CT = 1.0            # ein Viertelpreis >= 1 ct anders (neue Tibber-Preise)
+G_SOC_KWH = 1.5             # Akku jetzt >= 1,5 kWh neben der Erwartung des Vorplans
+G_PUFFER_KWH = 8.0          # Puffer jetzt >= 8 kWh neben der Erwartung des Vorplans
+
+def vorplan_lesen(outdir, jetzt):
+    """GEDAECHTNIS_V1 -> der juengste Plan aus einem frueheren Viertel (hoechstens G_VORPLAN_MIN alt) als
+    {'stand', 'zeiten' (datetime), 'reihen', 'preis'} oder None. Wirft nie."""
+    try:
+        q0 = floor_q(jetzt)
+        kand = sorted((x for x in os.listdir(outdir) if x.startswith('plan_') and x.endswith('.json')), reverse=True)
+        for x in kand[:8]:
+            with open(os.path.join(outdir, x)) as fh:
+                d = json.load(fh)
+            st = parse_iso(d['stand'])
+            if floor_q(st) >= q0:
+                continue
+            if (q0 - floor_q(st)).total_seconds() > G_VORPLAN_MIN * 60:
+                return None
+            return {'stand': st, 'zeiten': [parse_iso(t) for t in d['zeiten']], 'reihen': d['reihen'], 'preis': d.get('preis_ct'),
+                    'aufheiz': (d.get('attr') or {}).get('aufheiz')}   # AUFHEIZ_HALT_V1: was das Aufheizen im Vorplan sagte
+        return None
+    except Exception:
+        return None
+
+def gedaechtnis(E, basis):
+    """GEDAECHTNIS_V1 -> (w_alt oder None, info). w_alt = der Fahrplan des Vorplans auf die Viertel dieses Plans gelegt
+    (Viertel jenseits des Vorplans: Regelplan); info['lage'] 'ruhig' oder 'geaendert: ...', info['schwelle_eur']."""
+    vp = E.get('vorplan')
+    if not vp:
+        return None, {'status': 'kein Vorplan'}
+    q = basis['q']; R = basis['R']
+    idx = {t: k for k, t in enumerate(vp['zeiten'])}
+    if q[0] not in idx:
+        return None, {'status': 'Vorplan passt nicht'}
+    VR = vp['reihen']
+    w = [int(bool(VR['wp_an'][idx[t]])) if t in idx else int(bool(R['wp_an'][i])) for i, t in enumerate(q)]
+    gemeinsam = [(i, idx[t]) for i, t in enumerate(q[:G_HORIZONT]) if t in idx]
+    grund = []
+    spaeter = [(i, idx[t]) for i, t in enumerate(q) if i >= G_HORIZONT and t in idx]   # die Perspektive: PV danach (morgen) zaehlt auch
+    for fenster, wort in ((gemeinsam, 'PV 12 h'), (spaeter, 'PV danach')):
+        pv_n = sum(R['pv'][i] for i, _ in fenster); pv_a = sum(VR['pv'][k] for _, k in fenster)
+        if abs(pv_n - pv_a) >= G_PV_ABS and abs(pv_n - pv_a) >= G_PV_REL * max(pv_a, 0.1):
+            grund.append('%s %.1f statt %.1f kWh' % (wort, pv_n, pv_a))
+    h_n = sum(R['haushalt'][i] for i, _ in gemeinsam); h_a = sum(VR['haushalt'][k] for _, k in gemeinsam)
+    if abs(h_n - h_a) >= G_HAUS_ABS:
+        grund.append('Haushalt 12 h %.1f statt %.1f kWh' % (h_n, h_a))
+    if vp.get('preis'):
+        dp = max((abs(basis['preis'][i] - vp['preis'][k]) for i, k in [(i, idx[t]) for i, t in enumerate(q) if t in idx]), default=0.0)
+        if dp >= G_PREIS_CT:
+            grund.append('Preise neu (bis %.1f ct)' % dp)
+    k0 = idx[q[0]]
+    if abs(R['soc'][0] - VR['soc'][k0]) >= G_SOC_KWH:
+        grund.append('Akku %.1f statt %.1f kWh' % (R['soc'][0], VR['soc'][k0]))
+    if abs(R['puffer'][0] - VR['puffer'][k0]) >= G_PUFFER_KWH:
+        grund.append('Puffer %.0f statt %.0f kWh' % (R['puffer'][0], VR['puffer'][k0]))
+    lage = ('geaendert: ' + ', '.join(grund)) if grund else 'ruhig'
+    return w, {'status': 'OK', 'vorplan': vp['stand'].strftime('%H:%M'), 'lage': lage[:120],
+               'schwelle_eur': P['opt_min_gewinn_eur'] if grund else G_SCHWELLE_RUHIG}
+
+# ---------------- EINGANG_MITSCHNITT_V1 (19.10.2026): die Eingaben jedes scharfen Laufs fuer das Optimierer-Labor ----------------
+# Betreiber 17:42: "noch mehr noch intelligenter noch weitsichtiger ... stabilere effiziente ergebnisse". Jede Aenderung am Optimierer wird
+# kuenftig auf echten Lagen alt gegen neu in EUR gemessen (~/werkzeug/optlabor.py), nicht auf Attrappen. plane() rechnet nur aus E,
+# P, den Schaltern und jetzt (gelesen 19.10.: keine Datei, kein HA im Kern) -> das reicht zum Nachrechnen. Nur mit --apply; wirft nie,
+# der Status steht in opt.mitschnitt.
+MITSCHNITT_TAGE = 45   # PV_LIVE_V1 (V108): 45 statt 14 Tage (~80 MB) -- Lerner und Optimierer-Nachrechnung brauchen mehr als zwei Wochen
+
+def mitschnitt(E, jetzt, out, ordner=None):
+    """EINGANG_MITSCHNITT_V1 -> Statustext. ~/verteiler/eingang/E_<stempel>.pkl.gz (atomar), Dateien aelter als MITSCHNITT_TAGE weg."""
+    try:
+        import pickle, gzip
+        ordner = ordner or os.path.join(OUTDIR, 'eingang')
+        os.makedirs(ordner, exist_ok=True)
+        weg = []; E2 = {}
+        for k, v in E.items():
+            try:
+                pickle.dumps(v); E2[k] = v
+            except Exception:
+                weg.append(str(k))
+        schalter = {k: v for k, v in globals().items() if k.isupper() and not k.startswith('_') and isinstance(v, (bool, int, float, str))}
+        R = out.get('R') or {}
+        snap = {'mitschnitt': 'EINGANG_MITSCHNITT_V1', 'version': VERSION, 'jetzt': jetzt, 'E': E2, 'P': dict(P), 'schalter': schalter,
+                'weg': weg, 'ergebnis': {'opt': out.get('opt'), 'wp_an': [int(x) for x in (R.get('wp_an') or [])]}}
+        ziel = os.path.join(ordner, 'E_%s.pkl.gz' % jetzt.strftime('%Y%m%d_%H%M%S')); tmp = ziel + '.tmp'
+        with gzip.open(tmp, 'wb', compresslevel=6) as fh:
+            pickle.dump(snap, fh, protocol=4)
+        os.replace(tmp, ziel)
+        grenze = 'E_%s' % (jetzt - dt.timedelta(days=MITSCHNITT_TAGE)).strftime('%Y%m%d_%H%M%S'); n_weg = 0
+        for x in os.listdir(ordner):
+            if x.startswith('E_') and x.endswith('.pkl.gz') and x < grenze:
+                os.remove(os.path.join(ordner, x)); n_weg += 1
+        return ('OK %d kB%s%s' % (os.path.getsize(ziel) // 1024, (' . ohne ' + ','.join(weg)) if weg else '', (' . %d alte weg' % n_weg) if n_weg else ''))[:100]
+    except Exception as e:
+        return ('FEHLER: %s' % e)[:100]
+
+# ---------------- PLAN_SCHNELL_V1: jeden Wunsch nur einmal rechnen, Versuche auf mehrere Kerne ----------------
+# Die Kandidaten zweier Schritte ueberschneiden sich stark (ein 'neu 4' weit hinten ist in jedem Schritt derselbe Wunsch): je
+# optimiere()-Lauf wird jeder Wunsch hoechstens einmal gerechnet (gemerkt: Regelverletzung, EUR, Starts). Die neuen Wuensche eines
+# Schritts sind unabhaengig -> eigene Prozesse (fork, ohne pickle der Funktion), Reihenfolge und Auswahl wie bisher (der
+# erste mit dem kleinsten Wert gewinnt). Ein Fehler in einem Rechenprozess -> Ausnahme -> optimiere faellt auf die Regel (FEHLER).
+# ---------------- MITTE_V1 (19./20.10.2026): jeder Plan gegen drei PV-Zukuenfte ab morgen, Faktoren gelernt ----------------
+# Betreiber 18:22 "fuer D gerne die mitte": am Schnitt aller Zukuenfte optimieren. Bisher galt die PV von morgen als so sicher wie die
+# von heute -- Aufschieben war gratis (19.10., SUCHE2 'Sonne 11 Uhr': Lauf von heute Mittag auf morgen 14 Uhr, Puffer 80 -> 48 kWh,
+# heute Export). Jetzt bewertet der Optimierer jeden Wunsch als Mittel ueber drei gleich gewichtete Zukuenfte: die PV ab morgen
+# (Ortsdatum) je Tag x Faktor, heute wie der Plan (PV_HEUTE_V1 misst heute schon mit); WEITSICHT rechnet je Zukunft ihren Endwert.
+# Die Faktoren kommen nicht aus einer Konstante, sondern aus dem Lernkern (~/lernen.py, Block pv_band in ~/modell/lernen.json,
+# Betreiber 21:44 "mach das so mit 2 und 3"): je Folgetag die Klasse seiner Klarheit k = Tages-PV laut tage / Klarhimmel des Monats,
+# je Klasse die Mittel der Drittel von Ist / Plan des Vortags -- ein klarer Tag schmal, ein trueber weit. Gelesen in main
+# (pv_band_lesen -> E['pv_band'], damit der Mitschnitt es traegt); ohne gueltiges Band (Status OK, hoechstens LERN_MAX_TAGE alt,
+# plausibel) rechnet der Optimierer ohne Zukuenfte wie bisher, Grund in opt.mitte. Harte Regeln (pruefe) gelten weiter auf dem
+# Plan-PV, Plan und Anzeige bleiben der Plan-PV-Plan des gewaehlten Wunschs; nur die Rangfolge der Wuensche aendert sich.
+# Rueckweg: sed -i 's/^MITTE = True/MITTE = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+MITTE = False
+MITTE_GEWICHTE = (1.0 / 3, 1.0 / 3, 1.0 / 3)
+LERN_DATEI = os.path.join(HOME, 'modell', 'lernen.json')
+LERN_MAX_TAGE = 8
+MITTE_MITTEL_MAX = 1.0      # PV_FAKTOR_V1 gilt auch hier: im Mittel erwarten die Zukuenfte nie mehr PV als der Plan (die Form des Bands bleibt)
+MONATSMITTE = (15, 46, 74, 105, 135, 166, 196, 227, 258, 288, 319, 349)   # wie lernen.py
+_SZEN = None
+
+def lern_block(name, jetzt, pfad=None, wort=None):
+    """LERNEN_V1-Vertrag, fuer jeden Lerner derselbe: Block name aus ~/modell/lernen.json -> (Block oder None, Status). Gilt nur mit
+    Status OK und hoechstens LERN_MAX_TAGE alt; den Inhalt prueft der Leser des Blocks (pv_band_lesen). Wirft nie."""
+    w = wort or name
+    try:
+        with open(pfad or LERN_DATEI) as fh:
+            m = json.load(fh)
+        if name not in m:
+            return None, '%s fehlt in lernen.json' % w
+        b = m.get(name) or {}
+        if b.get('status') != 'OK':
+            return None, ('%s %s' % (w, b.get('status')))[:80]
+        alter = (jetzt - parse_iso(b['stand'])).total_seconds() / 86400.0
+        if alter > LERN_MAX_TAGE:
+            return None, '%s %.1f Tage alt (hoechstens %d)' % (w, alter, LERN_MAX_TAGE)
+        return b, 'OK'
+    except FileNotFoundError:
+        return None, 'kein %s (lernen.json fehlt)' % w
+    except Exception as e:
+        return None, ('FEHLER: %s: %s' % (type(e).__name__, e))[:80]
+
+def pv_band_lesen(jetzt, pfad=None):
+    """MITTE_V1: das gelernte PV-Band (LERNEN_V1, Block pv_band) -> (Block oder None, Status). Wirft nie."""
+    b, st = lern_block('pv_band', jetzt, pfad, 'Band')
+    if b is None:
+        return None, st
+    try:
+        kl = b.get('klassen') or []; gr = b.get('k_grenzen') or []
+        if not kl or len(kl) != len(gr) + 1 or any(len(k.get('faktoren') or []) != 3 for k in kl) or len(b.get('klar_kwh_monat') or []) != 12:
+            return None, 'Band unvollstaendig'
+        for k in kl:
+            f = k['faktoren']
+            if not (0.05 <= f[0] <= f[1] <= f[2] <= 3.0):
+                return None, 'Band unplausibel %s' % f
+        if any(x is None or x <= 0 for x in b['klar_kwh_monat']):
+            return None, 'Band ohne Klarhimmel'
+        return b, ('OK %s n %s (%s)' % (b.get('methode'), b.get('n'), str(b.get('stand'))[:10]))[:80]
+    except Exception as e:
+        return None, ('FEHLER: %s: %s' % (type(e).__name__, e))[:80]
+
+def band_klar(band, d):
+    """Klarhimmel am Tag d: linear zwischen den Monatsmitten des Bands (wie lernen.py klar_am)."""
+    k = band['klar_kwh_monat']; t = d.timetuple().tm_yday
+    for m in range(12):
+        a, b = MONATSMITTE[m], MONATSMITTE[(m + 1) % 12] + (365 if m == 11 else 0)
+        tt = t + (365 if (m == 11 and t < MONATSMITTE[0]) else 0)
+        if a <= tt < b:
+            return k[m] + (k[(m + 1) % 12] - k[m]) * (tt - a) / float(b - a)
+    return k[0]
+
+def band_tage(E, jetzt, band):
+    """MITTE_V1 -> {datum_iso: [f_tief, f_mitte, f_hoch]} fuer die Tage ab morgen in tage (Klasse nach k = Tages-PV / Klarhimmel)."""
+    heute = jetzt.astimezone(TZ).date().isoformat(); out = {}
+    gr = band.get('k_grenzen') or []
+    for d, v in sorted((E.get('plan_tage') or {}).items()):
+        if d <= heute or not (23 <= len(v or []) <= 25):   # 23/25 Stunden an den Umstelltagen
+            continue
+        k = sum(float(x) for x in v) / max(0.1, band_klar(band, dt.date.fromisoformat(d)))
+        gi = next((i for i, g in enumerate(gr) if k <= g), len(gr))
+        f = [float(x) for x in band['klassen'][gi]['faktoren']]; m = sum(f) / len(f)
+        out[d] = f if m <= MITTE_MITTEL_MAX else [round(x * MITTE_MITTEL_MAX / m, 4) for x in f]
+    return out
+
+def szenario_E(E, jetzt, f):
+    """MITTE_V1 -> Kopie von E mit PV x Faktor ab morgen (Ortsdatum > heute): plan_pv_w, plan_pv_w_roh, plan_tage.
+    f = Zahl (jeder Tag gleich) oder {datum_iso: Faktor} (fehlt ein Tag: 1,0)."""
+    heute = jetzt.astimezone(TZ).date(); h = heute.isoformat()
+    fd = (lambda d: f) if not isinstance(f, dict) else (lambda d: f.get(d, 1.0))
+    E2 = dict(E)
+    for k in ('plan_pv_w', 'plan_pv_w_roh'):
+        if E.get(k) is not None:
+            E2[k] = []
+            for w, z in zip(E[k], E['plan_zeiten']):
+                lz = z.astimezone(TZ).date()
+                E2[k].append(w * fd(lz.isoformat()) if lz > heute else w)
+    if isinstance(E.get('plan_tage'), dict):
+        E2['plan_tage'] = {d: ([float(x) * fd(d) for x in v] if d > h else v) for d, v in E['plan_tage'].items()}
+    return E2
+
+def mitte_vorbereiten(E, jetzt, basis):
+    """MITTE_V1: die Szenarien dieses Laufs nach _SZEN ([(Gewicht, E_s)]) -> info. Wirft nie: Fehler -> ohne Szenarien."""
+    global _SZEN
+    _SZEN = None
+    if not MITTE:
+        return {'status': 'aus'}
+    try:
+        band = E.get('pv_band')
+        if not band:
+            return {'status': ('aus: %s' % (E.get('pv_band_status') or 'kein Band'))[:80]}
+        tage = band_tage(E, jetzt, band)
+        if not tage:
+            return {'status': 'aus: keine Folgetage in tage'}
+        sz = []; ve = []
+        for s_, gw in enumerate(MITTE_GEWICHTE):
+            Es = szenario_E(E, jetzt, {d: f[s_] for d, f in tage.items()})
+            if WEITSICHT:
+                Es['waerme_ende_eur'] = weitsicht(Es, basis)[0]; ve.append(Es['waerme_ende_eur'])
+            sz.append((gw, Es))
+        _SZEN = sz
+        erste = sorted(tage)[:2]
+        return {'status': 'OK', 'band': E.get('pv_band_status'), 'tage': {d[5:]: tage[d] for d in erste}, 'ende_eur': ve}
+    except Exception as e:
+        _SZEN = None
+        return {'status': ('FEHLER: %s: %s -- ohne Szenarien' % (type(e).__name__, e))[:100]}
+
+def ziel(E, jetzt, o, wunsch):
+    """MITTE_V1: die Bewertung, nach der der Optimierer waehlt -> (EUR, Starts). Ohne Szenarien = bewerte(E, o). Mit: Mittel ueber
+    die Szenarien (derselbe Wunsch, wunsch None = die Regel); die Starts zaehlt der Plan-PV-Plan o."""
+    s_, n_ = bewerte(E, o)
+    if not _SZEN:
+        return s_, n_
+    ev = 0.0
+    for gw, Es in _SZEN:
+        ev += gw * bewerte(Es, plane(Es, jetzt, wunsch=None if wunsch is None else list(wunsch)))[0]
+    return round(ev, 4), n_
+
+_PAR = None
+
+def _wunsch_rechnen(E, jetzt, key):
+    o = plane(E, jetzt, wunsch=list(key))
+    if pruefe(E, o):
+        return (True, None, None)
+    s_, n_ = ziel(E, jetzt, o, key)   # MITTE_V1 (ohne Szenarien = bewerte)
+    return (False, s_, n_)
+
+def _arbeiter(conn):
+    """PLAN_SCHNELL_V1: Rechenprozess -- bekommt Listen von Wuenschen, schickt (verletzt, EUR, Starts) je Wunsch zurueck."""
+    try:
+        E, jetzt = _PAR
+        while True:
+            auftrag = conn.recv()
+            if auftrag is None:
+                break
+            try:
+                conn.send(('OK', [_wunsch_rechnen(E, jetzt, k) for k in auftrag]))
+            except Exception as e:
+                conn.send(('FEHLER', ('%s: %s' % (type(e).__name__, e))[:160]))
+    finally:
+        conn.close()
+
+class _Rechner:
+    """PLAN_SCHNELL_V1: k Rechenprozesse (fork) oder ohne (k <= 1). rechne(keys) -> Ergebnisse in derselben Reihenfolge."""
+    def __init__(self, E, jetzt, k):
+        global _PAR
+        self.E = E; self.jetzt = jetzt; self.k = k; self.p = []
+        if k > 1:
+            import multiprocessing as mp
+            _PAR = (E, jetzt)
+            ctx = mp.get_context('fork')
+            for _ in range(k):
+                a, b = ctx.Pipe()
+                pr = ctx.Process(target=_arbeiter, args=(b,), daemon=True); pr.start(); b.close()
+                self.p.append((pr, a))
+
+    def rechne(self, keys):
+        if not self.p or len(keys) < 2:
+            return [_wunsch_rechnen(self.E, self.jetzt, k) for k in keys]
+        teile = [keys[i::len(self.p)] for i in range(len(self.p))]
+        for (pr, a), t in zip(self.p, teile):
+            a.send(t)
+        res = []
+        for (pr, a), t in zip(self.p, teile):
+            st, r_ = a.recv()
+            if st != 'OK':
+                raise RuntimeError('Rechenprozess: %s' % r_)
+            res.append(r_)
+        out = [None] * len(keys)
+        for j, r_ in enumerate(res):
+            out[j::len(self.p)] = r_
+        return out
+
+    def zu(self):
+        for pr, a in self.p:
+            try: a.send(None)
+            except Exception: pass
+        for pr, a in self.p:
+            pr.join(2)
+            if pr.is_alive(): pr.terminate()
+            try: a.close()
+            except Exception: pass
+        self.p = []
+
+def opt_kerne():
+    """PLAN_SCHNELL_V1: Zahl der Rechenprozesse (OPT_KERNE, 0 = Kerne der Maschine, hoechstens 4)."""
+    if OPT_KERNE:
+        return max(1, int(OPT_KERNE))
+    try:
+        return max(1, min(4, len(os.sched_getaffinity(0))))
+    except Exception:
+        return max(1, min(4, os.cpu_count() or 1))
+
+# ---------------- SUCHE2_V1 (19.10.2026): breitere Suche nach dem Greedy von heute ----------------
+# Betreiber 18:22: "gerne B schon bauen zum einspielen bereit legen". Gemessen 19.10. (40 Testlagen, echter Verteiler-Code): der Greedy
+# von heute sieht nur Einzelzuege von einem Startpunkt aus; eine breitere Suche fand in 10 von 40 Lagen >= 2 ct mehr, bis 0,60 EUR
+# je 48-h-Plan. Phase 1 ist der Optimierer von heute, unveraendert; sein Ergebnis bleibt, solange nichts nachgerechnet
+# >= opt_min_gewinn_eur besser ist -> nie schlechter. Phase 2: steilster Abstieg mit mehr Zuegen (ganze Bloecke verschieben,
+# Laufzeit zwischen zwei Bloecken umschichten) von mehreren Startpunkten (Ergebnis Phase 1, Regelplan, 'Sonne', 'leer').
+# Phase 3: gestoerte Wiederholung -- vom besten Plan zwei oder drei Zufallszuege, wieder bergab; fester Startwert je Viertel
+# (Probe = Live). Dieselben Sperren wie Phase 1 (pruefe, PEAK_OPT, LAUF_HALTEN), GEDAECHTNIS entscheidet danach wie bisher.
+# Ein Fehler in Phase 2/3 -> das Ergebnis von Phase 1 (nicht die Regel), Grund in opt.suche2.status.
+# Ein: sed -i 's/^SUCHE2 = False/SUCHE2 = True/' ~/verteiler_teile/v72/vt_02_wasserfall.py (Rueckweg umgekehrt)
+SUCHE2 = False              # 20.10.: aus, bis das Labor auf echten Lagen zeigt, dass der Gewinn nicht aus dem Endwert kommt (Chronik ABEND_OPT Par. 11)
+SUCHE2_MAX_NEU = 1500       # neue Bewertungen in Phase 2/3 -- eine Zahl, damit Probe und Live gleich rechnen
+SUCHE2_MAX_NEU_MITTE = 500  # mit MITTE kostet jede Bewertung vier Plaene statt einem
+SUCHE2_MAX_S = 9.0          # Zeitbremse ab Beginn von optimiere (Sicherheit; im Normalfall endet die Zahl zuerst)
+SUCHE2_SONNE_KWH = 0.4      # Startpunkt 'Sonne': an, wo PV - Haushalt >= 0,4 kWh im Viertel (1,6 kW)
+SUCHE2_SCHIEBEN = (1, 2, 4, 8, 16)
+SUCHE2_UMSCHICHTEN = (1, 2, 4)
+SUCHE2_ILS_LEER = 40        # Phase 3 endet nach so vielen Stoessen ohne neue Bewertung (alles schon gesehen)
+
+def zuege2(w, pv, mn=None):
+    """SUCHE2_V1 -> [(Name, Wunsch)]: die Zuege von heute + ganze Bloecke verschieben + Laufzeit zwischen zwei Bloecken umschichten."""
+    c = list(kandidaten(w, pv, mn)); bl = bloecke(w); mn = P['wp_min_lauf_viertel'] if mn is None else mn   # PAAR_KERN_V1 (V117)
+    for (s, e) in bl:
+        for d in SUCHE2_SCHIEBEN:
+            if s - d >= 0:
+                x = list(w); x[s:e] = [0] * (e - s); x[s - d:e - d] = [1] * (e - s); c.append(('schieben -%d' % d, x))
+            if e + d <= N:
+                x = list(w); x[s:e] = [0] * (e - s); x[s + d:e + d] = [1] * (e - s); c.append(('schieben +%d' % d, x))
+    for a_, (s1, e1) in enumerate(bl):
+        for b_, (s2, e2) in enumerate(bl):
+            if a_ == b_:
+                continue
+            for d in SUCHE2_UMSCHICHTEN:
+                if e1 - s1 - d < mn:
+                    continue
+                x = list(w); x[e1 - d:e1] = [0] * d
+                if e2 + d <= N:
+                    y = list(x); y[e2:e2 + d] = [1] * d; c.append(('umschichten %d' % d, y))
+                if s2 - d >= 0:
+                    y = list(x); y[s2 - d:s2] = [1] * d; c.append(('umschichten %d' % d, y))
+    return c
+
+def suche2(E, jetzt, t0, basis, best, sb, nb, sp, nh, gesehen, rechner):
+    """SUCHE2_V1 -> (best, sb, nb, info). Phase 2/3 nach dem Greedy von heute. Wirft nie: Fehler -> Ergebnis von Phase 1 unveraendert,
+    Grund in info['status']. gesehen (Wunsch -> (verletzt, EUR, Starts)) ist der Speicher von Phase 1 und waechst hier weiter."""
+    import random
+    info = {'status': 'OK', 'neu': 0, 'ende': 'fertig', 'von': 'Phase 1', 'gewinn_eur': 0.0}
+    try:
+        if not SUCHE2:
+            return best, sb, nb, {'status': 'aus'}
+        if rechner is None:
+            return best, sb, nb, {'status': 'aus (ohne Rechner)'}
+        g = P['opt_min_gewinn_eur']; pv = basis['R']['pv']; zahl = [0]; ende = ['fertig']
+        budget = SUCHE2_MAX_NEU_MITTE if _SZEN else SUCHE2_MAX_NEU   # MITTE_V1
+        blk = max(8, 4 * max(1, len(rechner.p)))
+
+        def erlaubt(x):
+            if sp and any(x[k] for k in sp):   # PEAK_OPT_V1
+                return False
+            return not (nh and not all(x[k] for k in range(nh)))   # LAUF_HALTEN_V1
+
+        def leer():
+            if zahl[0] >= budget:
+                ende[0] = 'Zahl'
+            elif time.time() - t0 > SUCHE2_MAX_S:
+                ende[0] = 'Zeit'
+            return ende[0] != 'fertig'
+
+        def rechnen(keys):   # neue Wuensche in Bloecken (Reihenfolge bleibt); -> False, wenn das Budget vorher endet
+            neu = []; ns = set()
+            for k in keys:
+                if k not in gesehen and k not in ns:
+                    neu.append(k); ns.add(k)
+            for b0 in range(0, len(neu), blk):
+                if leer():
+                    return False
+                st = neu[b0:b0 + min(blk, budget - zahl[0])]
+                for k, r_ in zip(st, rechner.rechne(st)):
+                    gesehen[k] = r_
+                zahl[0] += len(st)
+            return True
+
+        def wert(k):
+            r_ = gesehen.get(k)
+            return None if (r_ is None or r_[0]) else r_[1]
+
+        def real(k):   # der Fahrplan, den die Regeln aus dem Wunsch machen (Ausgangspunkt der naechsten Zuege)
+            return list(plane(E, jetzt, wunsch=list(k))['R']['wp_an'])
+
+        def abstieg(w, s, k0):   # steilster Abstieg mit zuege2; -> (Fahrplan, EUR, Wunsch oder k0)
+            k_ = k0
+            while True:
+                kand = [tuple(x) for _, x in zuege2(w, pv, paar(E, 'plan')['min_lauf_viertel']) if erlaubt(x)]
+                ganz = rechnen(kand)
+                bester = None
+                for k in kand:
+                    v_ = wert(k)
+                    if v_ is not None and v_ <= s - g and (bester is None or v_ < bester[1]):
+                        bester = (k, v_)
+                if bester is None:
+                    return w, s, k_
+                k_, s = bester; w = real(k_)
+                if not ganz:
+                    return w, s, k_
+
+        R0 = basis['R']; starts = []
+        for nm, w0 in (('Regel', list(R0['wp_an'])),
+                       ('Sonne', [1 if R0['pv'][i] - R0['haushalt'][i] >= SUCHE2_SONNE_KWH else 0 for i in range(N)]),
+                       ('leer', [0] * N)):
+            for k in sp: w0[k] = 0
+            for k in range(nh): w0[k] = 1
+            k = tuple(w0)
+            if rechnen([k]) and wert(k) is not None:
+                starts.append((nm, real(k), wert(k), k))
+        bw, bs, bk, von = list(best['R']['wp_an']), sb, None, 'Phase 1'
+        w_, s_, k_ = abstieg(bw, bs, None)   # zuerst vom Ergebnis von Phase 1 aus
+        if k_ is not None and s_ < bs - 1e-9:
+            bw, bs, bk, von = w_, s_, k_, 'Phase 1 + Zuege'
+        for nm, w0, s0_, k0 in starts:
+            if leer():
+                break
+            w_, s_, k_ = abstieg(w0, s0_, k0)
+            if s_ < bs - 1e-9:
+                bw, bs, bk, von = w_, s_, k_, nm
+        rnd = random.Random(int(floor_q(jetzt).timestamp())); stoss = 0; ohne_neu = 0
+        while not leer() and ohne_neu < SUCHE2_ILS_LEER:   # Phase 3
+            x = list(bw)
+            for _ in range(2 + rnd.randrange(2)):
+                kand = [y for _, y in zuege2(x, pv, paar(E, 'plan')['min_lauf_viertel']) if erlaubt(y)]
+                if not kand:
+                    break
+                x = kand[rnd.randrange(len(kand))]
+            k = tuple(x); z0 = zahl[0]
+            if not rechnen([k]):
+                break
+            stoss += 1
+            if wert(k) is not None:
+                w_, s_, k_ = abstieg(real(k), wert(k), k)
+                if s_ <= bs - g:
+                    bw, bs, bk, von = w_, s_, k_, 'Stoss %d' % stoss
+            ohne_neu = 0 if zahl[0] > z0 else ohne_neu + 1
+        info.update({'neu': zahl[0], 'ende': ende[0], 'stoesse': stoss, 'rechenzeit_s': round(time.time() - t0, 2)})
+        if bk is None or bs > sb - g:
+            info['gewinn_eur'] = round(max(0.0, sb - bs), 4)
+            return best, sb, nb, info
+        o = plane(E, jetzt, wunsch=list(bk))   # nachrechnen: derselbe Wunsch -> derselbe Plan, keine Regelverletzung
+        s_n, n_n = ziel(E, jetzt, o, bk)
+        if pruefe(E, o) or abs(s_n - bs) > 1e-6:
+            info['status'] = ('FEHLER: Nachrechnung %.4f statt %.4f EUR -- Phase 1 bleibt' % (s_n, bs))[:120]
+            return best, sb, nb, info
+        info.update({'von': von, 'gewinn_eur': round(sb - s_n, 4)})
+        return o, s_n, n_n, info
+    except Exception as e:
+        info['status'] = ('FEHLER: %s: %s -- Phase 1 bleibt' % (type(e).__name__, e))[:120]
+        return best, sb, nb, info
+
+def optimiere(E, jetzt):
+    """-> out (Plan) mit out['opt'] = Bericht. Wirft nie: jede Ausnahme -> die Regel (V7-Weg) mit status FEHLER."""
+    global _VB, _SZEN
+    t0 = time.time()
+    _VB = {}   # PLAN_SCHNELL_V1
+    _SZEN = None   # MITTE_V1: je Lauf neu
+    try:
+        return _optimiere(E, jetzt, t0)
+    finally:
+        _VB = None; _SZEN = None
+
+def _optimiere(E, jetzt, t0):
+    basis = plane(E, jetzt)
+    rechner = None; schnell = {}
+    try:
+        w_ende, w_info = weitsicht(E, basis)   # WEITSICHT_V1: vor jeder Bewertung (die Rechenprozesse erben E beim Start)
+        if WEITSICHT:
+            E['waerme_ende_eur'] = w_ende
+        else:
+            E.pop('waerme_ende_eur', None)
+        a_ende, a_info = akku_weitsicht(E, basis)   # AKKU_WEITSICHT_V1: vor jeder Bewertung (die Rechenprozesse erben E)
+        if a_info.get('status') == 'OK':
+            E['akku_ende_eur'] = a_ende
+        else:
+            E.pop('akku_ende_eur', None)
+        m_info = mitte_vorbereiten(E, jetzt, basis)   # MITTE_V1: vor dem ersten Rechenprozess (fork erbt _SZEN)
+        nh = lauf_halten_n(E, basis); n_lh = 0   # LAUF_HALTEN_V1
+        s0, n0 = ziel(E, jetzt, basis, None)
+        best, sb, nb = basis, s0, n0
+        sp = peak_sperre(basis) if (PEAK_AN and PEAK_OPT) else []   # PEAK_OPT_V1: nie vor die Spitze, die die Regel gewaehlt hat
+        n_sp = 0
+        w = list(basis['R']['wp_an']); zuege = []; n_eval = 0; grund_stop = 'kein Zug bringt >= %.2f EUR' % P['opt_min_gewinn_eur']
+        _steuerbar = paar(E, 'plan')['im_kern']   # OPT_STANDORT_V1: der einzige steuerbare Lauf des Kerns ist das Paar plan (ohne ihn kein Vorplan, kein Zug)
+        if not _steuerbar:
+            grund_stop = 'kein steuerbarer Lauf (keine Waermepumpe im Kern)'
+        galt = None; w_alt, ginfo = gedaechtnis(E, basis)   # GEDAECHTNIS_V1
+        if w_alt is not None and _steuerbar:   # OPT_STANDORT_V1
+            if w_alt == list(basis['R']['wp_an']):
+                galt = (basis, s0, n0); ginfo['start'] = 'Vorplan = Regelplan'
+            elif sp and any(w_alt[k] for k in sp):
+                ginfo['start'] = 'Vorplan vor der Spitze (PEAK_OPT)'
+            elif nh and not all(w_alt[k] for k in range(nh)):
+                ginfo['start'] = 'Vorplan schaltet die laufende WP ab (LAUF_HALTEN)'
+            else:
+                o_alt = plane(E, jetzt, wunsch=w_alt); n_eval += 1
+                if pruefe(E, o_alt):
+                    ginfo['start'] = 'Vorplan verletzt heute eine Regel'
+                else:
+                    s_alt, n_alt = ziel(E, jetzt, o_alt, w_alt)
+                    if s_alt <= s0:
+                        galt = (o_alt, s_alt, n_alt); best, sb, nb = o_alt, s_alt, n_alt; w = list(o_alt['R']['wp_an']); ginfo['start'] = 'Vorplan'
+                    else:
+                        ginfo['start'] = 'Vorplan heute %.2f EUR schlechter als die Regel' % (s_alt - s0)
+            if galt is not None: ginfo['alt_eur'] = galt[1]
+        gesehen = {}   # PLAN_SCHNELL_V1: Wunsch -> (verletzt, EUR, Starts), je Lauf
+        if galt is not None and galt[0] is not basis and w_alt is not None:
+            gesehen[tuple(w_alt)] = (False, galt[1], galt[2])
+        while _steuerbar:   # OPT_STANDORT_V1
+            if rechner is None:
+                rechner = _Rechner(E, jetzt, opt_kerne()); schnell = {'kerne': max(1, len(rechner.p)), 'wiederholt': 0}
+            kand = kandidaten(w, basis['R']['pv'], paar(E, 'plan')['min_lauf_viertel'])   # PAAR_KERN_V1 (V117)
+            liste = []; neu = []; neu_s = set(); voll = False
+            for name, x in kand:
+                if sp and any(x[k] for k in sp):   # PEAK_OPT_V1
+                    n_sp += 1
+                    continue
+                if nh and not all(x[k] for k in range(nh)):   # LAUF_HALTEN_V1
+                    n_lh += 1
+                    continue
+                key = tuple(x)
+                if key in gesehen or key in neu_s:
+                    schnell['wiederholt'] += 1
+                else:
+                    if n_eval + len(neu) >= P['opt_max_bewertungen']:
+                        voll = True
+                        break
+                    neu.append(key); neu_s.add(key)
+                liste.append((name, key))
+            blk = max(8, 4 * schnell['kerne'])
+            for b0 in range(0, len(neu), blk):
+                if time.time() - t0 > P['opt_max_s']:
+                    voll = True
+                    break
+                stueck = neu[b0:b0 + blk]
+                for key, r_ in zip(stueck, rechner.rechne(stueck)):
+                    gesehen[key] = r_
+                n_eval += len(stueck)
+            bester = None
+            for name, key in liste:
+                if key not in gesehen:
+                    break
+                v_, s, n = gesehen[key]
+                if v_:
+                    continue
+                if s <= sb - P['opt_min_gewinn_eur'] and (bester is None or s < bester[1]):
+                    bester = (key, s, n, name)
+            if bester is None:
+                if voll or n_eval >= P['opt_max_bewertungen'] or time.time() - t0 > P['opt_max_s']:
+                    grund_stop = 'Budget erreicht (%d Bewertungen, %.1f s)' % (n_eval, time.time() - t0)
+                break
+            key, sb, nb, name = bester; best = plane(E, jetzt, wunsch=list(key)); zuege.append(name); w = list(best['R']['wp_an'])
+        s2info = None
+        if SUCHE2:   # SUCHE2_V1: Phase 2/3; wirft nie, ein Fehler laesst das Ergebnis von Phase 1 stehen
+            best, sb, nb, s2info = suche2(E, jetzt, t0, basis, best, sb, nb, sp, nh, gesehen, rechner)
+            if s2info.get('von', 'Phase 1') != 'Phase 1':
+                zuege.append('Suche 2: %s' % s2info['von'])
+        if galt is not None:   # GEDAECHTNIS_V1: bei ruhiger Lage bleibt der Vorplan, solange der neue nicht deutlich besser ist
+            _gd = round(galt[1] - sb, 4); ginfo['neu_besser_eur'] = _gd
+            ginfo['behalten'] = best is not galt[0] and _gd < ginfo['schwelle_eur']
+            if ginfo['behalten']:
+                best, sb, nb = galt; zuege.append('Vorplan behalten (neu nur %.2f EUR besser)' % _gd)
+        _gj = grund_jetzt(basis, best)   # V11
+        if _gj is not None: _gj = grund_posten(E, basis, best, _gj)   # GRUND_POSTEN_V1
+        best['peak'] = basis.get('peak')   # WP_PEAK_V1: die Aussage kommt aus dem Regelplan
+        if _gj is not None: best['R']['grund_wp'][0] = _gj
+        for k in sp:   # PEAK_OPT_V1: in der Wartezeit sagt der Plan, worauf er wartet (Zeitstrahl, Kachel), nicht 'Optimierer: nicht jetzt'
+            if (not best['R']['wp_an'][k]) and str(best['R']['grund_wp'][k]).startswith('Optimierer:') and str(basis['R']['grund_wp'][k]).startswith('Peak:'):
+                best['R']['grund_wp'][k] = basis['R']['grund_wp'][k]
+        best['opt'] = {'status': 'OK', 'regel_eur': s0, 'opt_eur': sb, 'gewinn_eur': round(s0 - sb, 2), 'zuege': zuege[:12],
+                       'bewertungen': n_eval, 'starts_regel': n0, 'starts_opt': nb, 'ende': grund_stop,
+                       'rechenzeit_s': round(time.time() - t0, 2), 'peak_sperre': len(sp), 'peak_verworfen': n_sp,
+                       'lauf_halten': nh, 'lauf_verworfen': n_lh, 'gedaechtnis': ginfo}
+        best['opt']['schnell'] = schnell   # PLAN_SCHNELL_V1: Kerne, gesparte Wiederholungen
+        if s2info is not None: best['opt']['suche2'] = s2info   # SUCHE2_V1
+        if WEITSICHT: best['opt']['weitsicht'] = w_info   # WEITSICHT_V1
+        best['opt']['akku_weitsicht'] = a_info   # AKKU_WEITSICHT_V1
+        if MITTE: best['opt']['mitte'] = m_info   # MITTE_V1
+        best['rechenzeit_s'] = round(time.time() - t0, 3)
+        return best
+    except Exception as e:
+        basis['opt'] = {'status': ('FEHLER: %s' % e)[:160], 'regel_eur': None, 'opt_eur': None, 'gewinn_eur': 0.0, 'zuege': [],
+                        'bewertungen': 0, 'rechenzeit_s': round(time.time() - t0, 2)}
+        return basis
+    finally:
+        if rechner is not None: rechner.zu()   # PLAN_SCHNELL_V1: Rechenprozesse beenden, auch bei Ausnahme
+
+
+
+# ---------------- ESTRICH_SPEICHER_V1 (29.10.2026, V82) ----------------
+# Der Estrich als Speicher (Betreiber 29.10.: 'b' -- auch ausserhalb vom Urlaub, 'mit perspektive, ob diese dort gespeicherte waerme nen mehrwert
+#   hat'; 18:21: laengere WP-Laufzeit vor dem Puffer-Deckel, besserer COP, weil der Puffer durch den Estrich quasi groesser wird).
+# estrich_lage(E, out) -> (an, delta, text). Rein, wirft nie. Ausloeser: der Plan sieht in den naechsten ESTRICH_VORLAUF_Q Vierteln (jetzt) Einspeisung
+#   (Fenster: der ganze Ueberschuss bis zu seinem Ende, Luecken bis 2 Viertel), davon Viertel, in denen die WP steht (satt oder an der
+#   Schranke -- zieht das Haus mehr aus dem Puffer, laeuft sie laenger), der Heizkreis hat im Fenster Bedarf, das Haus liegt unter der
+#   Obergrenze - 0,2 K. Waerme in den Estrich: ESTRICH_KW x Fensterdauer, hoechstens die Einspeisung bei stehender WP x COP. Wert: diese Waerme x exp(-dt / tau) x Preis der
+#   ersten Waerme danach, die etwas kostet -- Holz (waerme_wert_eur_kwh + holz_gang_eur / 100, wie die Weitsicht), WP aus dem Netz
+#   (Preis / COP), sonst das Horizontende (waerme_ende_eur wie der Plan); kommt vorher wieder Einspeisung bei vollem Puffer (Decke - 5 kWh), ist sie
+#   nichts wert. Dazu der COP-Posten: der Puffer bleibt um Waerme / 4,64 K kuehler, der WP-Strom des Fensters braucht ESTRICH_COP_JE_K je K
+#   weniger (der dann eingespeist wird). Kosten: Waerme / COP x Einspeisung. an, wenn Wert - Kosten >= ESTRICH_MIN_EUR.
+#   Kein 'an', wenn im Fenster Netz fuer die WP geplant ist ('Holz aus bis', 'Urlaub bis'; R['wp_netz'] gibt es nur dann).
+#   Text (< 100 Zeichen, Leser urlaub.yaml): 'an +<delta> bis HH:MM . ...' bzw. 'aus: <grund>'. Der Plan selbst rechnet ohne die Anhebung
+#   (die Bilanz fuehrt der Dreiklang nach). Im Urlaub (abgesenkt) hebt urlaub.yaml nicht an, bis der Waechter die Anhebung kennt.
+#   Rueckweg: sed -i 's/^ESTRICH = True/ESTRICH = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py (Text 'aus: ESTRICH = False', urlaub.yaml nimmt zurueck)
+ESTRICH = True
+# URLAUB_ESTRICH_V1 (31.10.2026, V85, Betreiber 31.10. 14:56 'ja A - bitte aber jetzt einbauen'): die Anhebung auch im Urlaub (abgesenkt).
+#   Gemessen in einer Urlaubswoche: Hauspumpe aus, Wohnhaus 22,4 -> 18,2 C (tau ~300-370 h), der Puffer stand fast die ganze Woche auf 126-142 kWh,
+#   die WP machte aus PV +174 kWh; das Vorheizen holte in 16 h nur 1,1 K zurueck (~80-110 kWh Speicher je K im Haus). Im Urlaub zaehlt fuer
+#   die Bedarfs-Pruefung der Bedarf ohne Absenkung (die Pumpe laeuft, sobald urlaub.yaml anhebt), und die EUR-Schwelle entfaellt: der
+#   Ueberschuss bei stehender WP wuerde sonst eingespeist, das Haus soll bei der Ankunft warm sein. Alle uebrigen Bedingungen bleiben
+#   (Einspeisung jetzt, WP steht im Fenster, Haus unter der Grenze, kein Netz fuer die WP). urlaub.yaml hebt abgesenkt auf den Wunsch vor
+#   dem Urlaub + d an und schreibt am Fensterende -100 zurueck. Rueckweg: sed -i 's/^URLAUB_ESTRICH = True/URLAUB_ESTRICH = False/'
+#   ~/verteiler_teile/v85/vt_02_wasserfall.py (im Urlaub wieder 'aus: Heizkreis ohne Bedarf', urlaub.yaml hebt dann nicht an).
+URLAUB_ESTRICH = True
+# AUFHEIZ_V1 (31.10.2026, V87, Betreiber 31.10. 20:53): liegt das Haus (raum_c) AUFHEIZ_START_K unter normal (Estrich-Obergrenze -
+#   AUFHEIZ_NORMAL_ABSTAND_K), 'an +60' -- angehoben bleibt es bis normal - AUFHEIZ_STOPP_K (die laufende Anhebung aus urlaub.yaml,
+#   E['estrich_hub'] >= 60). Nur mit Bedarf im Heizkreis, nicht abgesenkt (Urlaub), ohne Netz fuer die WP, ohne Holz/Defizit im Plan und
+#   wenn der Plan-Puffer abzueglich AUFHEIZ_KW ueber AUFHEIZ_H in jedem Viertel ueber der Holz-Grenze bleibt. Der Plan rechnet ohne die
+#   Anhebung (wie ESTRICH_SPEICHER_V1). Laeuft schon eine Anhebung +40, aendert urlaub.yaml sie bis zum Fensterende nicht.
+#   Rueckweg: sed -i 's/^AUFHEIZ = True/AUFHEIZ = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+AUFHEIZ = True
+# AUFHEIZ_V2 (01.11.2026, V88, Messung und Gruende bei AUFHEIZ2_KW in vt_01): Mehrabnahme AUFHEIZ2_KW statt AUFHEIZ_KW; die Grenze im
+#   4-h-Fenster beim angehobenen Soll (Schieber-Basis + AUFHEIZ_DELTA, HOLZ_D_V2, gedaempfte Aussentemperatur); live: Puffer oben muss
+#   das angehobene Soll + Reserve tragen -- das Soll aus dem Mischer-Soll der ETA plus 0,0725 K je fehlendem Schieber-%, ohne Live-Soll
+#   aus der Kurve; zum Anfangen AUFHEIZ2_START_K mehr. Ohne E['kurve'] oder ohne Puffer oben -> aus.
+#   Rueckweg: sed -i 's/^AUFHEIZ_V2 = True/AUFHEIZ_V2 = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py (wie V87)
+AUFHEIZ_V2 = True
+# AUFHEIZ_V3 (04.11.2026, V94, Messung und Gruende bei AUFHEIZ3_START_K in vt_01): das Haus = Mittel aller Raeume (Abluft, lese_haus_mittel),
+#   normal = der Regler input_number.haus_mittel_normal_c (wie der Waermeplan); an unter normal - 0,5 K, angehoben bis normal; das EG bleibt
+#   die Obergrenze (estrich_max_c - 0,2 K); Abluft oder Regler unlesbar -> aus. Alles nach der Raum-Pruefung bleibt V2 (Puffer oben, 5 kW, 4 h).
+#   Rueckweg: sed -i 's/^AUFHEIZ_V3 = True/AUFHEIZ_V3 = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py (dann EG gegen Estrich-Grenze - 1 K wie V93)
+AUFHEIZ_V3 = True
+# ESTRICH_WP_V1 (31.10.2026, V87): 'an +40' auch, solange die WP laeuft (jetzt oder im naechsten Viertel, bis zum Ende ihres Laufs, Luecken bis
+#   1 Viertel) -- das Haus zieht dann mehr, der Puffer bleibt kuehler, die WP macht mehr Waerme je kWh und laeuft laenger vor dem Deckel. Nur mit
+#   Bedarf, unter der Obergrenze - 0,2 K, nicht abgesenkt, ohne Netz fuer die WP. Ein 'an' aus dem Ueberschuss (V82) geht vor.
+#   Rueckweg: sed -i 's/^ESTRICH_WP = True/ESTRICH_WP = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+ESTRICH_WP = True
+# AUFHEIZ_HALT_V1 (08.11.2026, V100, Div. 341): eine laufende Anhebung haelt ueber zwei Stolpersteine, gemessen 06./07.11.:
+#   (1) Um 03:06 (Start des Hausfensters 03:00) sagt der Waermeplan fuer die laufende Stunde Bedarf 0 (02:51 und 03:21: 1,2 kWh je Viertel) --
+#       die Pruefung 'Heizkreis ohne Bedarf' ueber die ersten vier Viertel schaltete die Anhebung je 15 min ab (urlaub.yaml 03:10 aus, 03:25 an,
+#       Schieber 100 -> 40 -> 100). Jetzt: laeuft die Anhebung schon, gilt 'ohne Bedarf' erst, wenn das ganze Aufheiz-Fenster (AUFHEIZ_H) keinen
+#       Bedarf hat; zum Anfangen bleiben es die ersten vier Viertel.
+#   (2) 06.11. 07:03 und 08:02 HA-Neustart: urlaub.yaml setzte die Anhebung zurueck (Plan kurz weg), aufheiz_aktiv() las danach Hub 0 und
+#       nahm die Startgrenze normal - 0,5 (20,9 C) statt normal (21,4 C) -- um 08:04 aus bei 21,0 C. Jetzt zaehlt auch der Vorplan (juengster
+#       Plan aus einem frueheren Viertel, <= 30 min) mit 'aufheiz' = 'an ...' als laufende Anhebung.
+#   Rueckweg: sed -i 's/^AUFHEIZ_HALT = True/AUFHEIZ_HALT = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py (wie V99)
+AUFHEIZ_HALT = True
+
+def aufheiz_laeuft(E):
+    """AUFHEIZ_HALT_V1: laeuft die Anhebung? = aufheiz_aktiv(E) (Hub in HA) oder der Vorplan sagte 'an' -- dieser nur mit der Spur eines
+    Neustarts (Hub 0) und unter Basis 60 (Zweitpruefer b0811b K1: eine laufende +40 oder eine Basis ab 60 hat bewusst keine Hysterese, F7
+    b0111b). Schalter aus -> aufheiz_aktiv(E)."""
+    if aufheiz_aktiv(E):
+        return True
+    if not AUFHEIZ_HALT or not str((E.get('vorplan') or {}).get('aufheiz') or '').startswith('an'):
+        return False
+    b = E.get('estrich_basis')
+    return (abs(float(E.get('estrich_hub') or 0.0)) < 1e-6 and b is not None and b > URLAUB_SCHIEBER + 1e-6
+            and 100.0 - b > ESTRICH_DELTA + 1e-6)
+
+def aufheiz_aktiv(E):
+    """AUFHEIZ_V1: laeuft die Anhebung +60 (urlaub.yaml estrich_ziel - estrich_basis)? AUFHEIZ_V2 (Zweitpruefer b0111b F7): auch bei der Deckelung
+    auf 100 (Basis > 40 -> Hub 100 - Basis), nie die Urlaub-Anhebung (Basis -100) und nie eine +40 (Gegenpruefung F7: ab Basis 60 enden +40 und +60
+    beide bei 100 -- dort ist die Anhebung keine Aufheiz-Anhebung, das Aufheizen verliert nur seine Hysterese)."""
+    hub = float(E.get('estrich_hub') or 0.0); b = E.get('estrich_basis')
+    if AUFHEIZ_V2 and b is not None:
+        return b > URLAUB_SCHIEBER + 1e-6 and hub > ESTRICH_DELTA + 1e-6 and hub >= min(float(AUFHEIZ_DELTA), 100.0 - b) - 1e-6
+    return hub >= AUFHEIZ_DELTA - 1e-6
+
+def aufheiz_lage(E, out):
+    """AUFHEIZ_V1 -> (an, delta, text). Rein, wirft nie."""
+    try:
+        R = out['R']; q = out['q']
+        mx = E.get('estrich_max_c', ESTRICH_RAUM_MAX_C); rc = E.get('raum_c')
+        if AUFHEIZ_V3:   # AUFHEIZ_V3 (V94): Hausmittel gegen den Regler, das EG nur als Obergrenze
+            hm = E.get('haus_mittel_c'); normal = E.get('haus_normal_c')
+            if hm is None or normal is None:
+                return False, 0, ('aus: Hausmittel unlesbar (%s)' % E.get('haus_mittel_quelle', 'nicht gelesen'))[:99]
+            if rc is None:   # Zweitpruefer 04.11. M-2: ohne EG keine Obergrenze -> aus (wie V2, Estrich und estrich_wp_lage)
+                return False, 0, 'aus: EG unlesbar (Obergrenze fehlt)'
+            if rc >= mx - 0.2:
+                return False, 0, ('aus: EG %.1f C an der Grenze %.1f C' % (rc, mx))[:99]
+            aktiv = aufheiz_laeuft(E)   # AUFHEIZ_HALT_V1: auch ueber einen HA-Neustart (Vorplan)
+            grenze = normal - (AUFHEIZ3_STOPP_K if aktiv else AUFHEIZ3_START_K)
+            if hm >= grenze:
+                return False, 0, 'aus: Haus %.1f C, aufheizen unter %.1f C' % (hm, grenze)
+            rc = hm; stopp = normal - AUFHEIZ3_STOPP_K
+        else:
+            if rc is None:
+                return False, 0, 'aus: Raum nicht lesbar'
+            normal = mx - AUFHEIZ_NORMAL_ABSTAND_K
+            aktiv = aufheiz_laeuft(E)
+            grenze = normal - (AUFHEIZ_STOPP_K if aktiv else AUFHEIZ_START_K)
+            if rc >= grenze:
+                return False, 0, 'aus: Haus %.1f C, aufheizen unter %.1f C' % (rc, grenze)
+            stopp = normal - AUFHEIZ_STOPP_K
+        nq = min(N, int(round(AUFHEIZ_H / DT_H)))
+        _ur = E.get('_uruhe_q') or frozenset()
+        if any(k in _ur for k in range(nq)):
+            return False, 0, 'aus: Urlaub abgesenkt'
+        _uk = out.get('_urlaub_k') or {}
+        if AUFHEIZ_V2 and _uk and int(_uk.get('aq', 0)) < nq and int(_uk.get('vq', 0)) > 0 and int(_uk.get('vq', 0)) > int(_uk.get('aq', 0)):   # Zweitpruefer b0111b F2: auch unter 3 C
+            return False, 0, 'aus: Urlaub abgesenkt'
+        _nb = nq if (AUFHEIZ_HALT and aktiv) else 4   # AUFHEIZ_HALT_V1: laufend -> das ganze Fenster, anfangen -> die ersten vier Viertel
+        if sum(R['bedarf'][k] for k in range(min(_nb, N))) / float(min(_nb, N)) <= P['rl_bedarf_min_kwh']:
+            return False, 0, 'aus: Heizkreis ohne Bedarf'
+        wn = R.get('wp_netz') or [0.0] * N
+        km = out.get('kmin_q') or [0.0] * N; kw = AUFHEIZ_KW
+        if AUFHEIZ_V2:   # AUFHEIZ_V2: die Grenze beim angehobenen Soll, 5 kW, und live Puffer oben
+            kv = E.get('kurve')
+            if not isinstance(kv, dict):
+                return False, 0, 'aus: Heizkurve nicht gelesen'
+            ob = kv.get('oben_c')
+            if ob is None:
+                return False, 0, ('aus: Puffer oben %s' % kv.get('oben_c_q', 'unlesbar'))[:99]
+            if str(kv.get('s_quelle', 'Code')).startswith('Code'):   # Zweitpruefer b0111b F6: ohne den echten Schieber kein Aufheizen (fail-safe)
+                return False, 0, ('aus: Haus-Wunsch nicht gelesen (%s)' % kv.get('s_quelle'))[:99]
+            t, _g = holz_t_aussen(E)
+            if t is None:
+                return False, 0, ('aus: %s' % _g)[:99]
+            tq, _f = stunde_zu_viertel(E['wf_zeiten'], t, q, 't_aussen', teilen=1.0)
+            td = kurve_t_gedaempft(kv, tq); sz = min(100.0, kv['s'] + AUFHEIZ_DELTA); rk = stell(E, 'holz_reserve_soll_k')
+            if kv.get('soll_c') is not None and kv.get('s_eta') is not None and kv['soll_c'] >= 19.0:
+                sa = min(kv['vmax'], kv['soll_c'] + kv['ks'] * (sz - kv['s_eta']))   # das angehobene Soll aus dem Live-Soll der ETA
+            elif kv.get('quelle') == 'HA':
+                sa = holz_vl2_c(kv, td[0], sz)
+            else:   # Zweitpruefer b0111b F6: weder Live-Soll noch die Kurve aus HA -> kein Aufheizen (fail-safe)
+                return False, 0, 'aus: Vorlauf-Soll unbekannt (Kurve im Rueckfall, Live-Soll unlesbar)'
+            br = sa + rk + (0.0 if aktiv else AUFHEIZ2_START_K)
+            if ob < br:
+                return False, 0, ('aus: Puffer oben %.1f C, angehoben braucht der Kreis %.1f C (Soll %.1f + %g K)' % (ob, br, sa, br - sa))[:99]
+            km = [holz_grenze2_kwh(E, td[k], sz) for k in range(nq)] + list(km[nq:]); kw = AUFHEIZ2_KW
+        pu = list(R['puffer'])
+        if AUFHEIZ_V2 and E.get('puffer_kwh') is not None and pu[0] > E['puffer_kwh']:   # Zweitpruefer b0111b F5: vom gemessenen Dreiklang aus (Div. 252)
+            _d = pu[0] - float(E['puffer_kwh']); pu = [x - _d for x in pu]
+        for k in range(nq):
+            if wn[k] > 1e-6:
+                return False, 0, 'aus: Netz fuer die WP um %s' % q[k].strftime('%H:%M')
+            if R['holz'][k] > 1e-6 or R['defizit'][k] > 1e-6:
+                return False, 0, 'aus: Holz im Plan um %s' % q[k].strftime('%H:%M')
+            if pu[k] - kw * (k + 1) * DT_H < km[k]:
+                return False, 0, 'aus: Puffer reicht nicht (%s: %.0f kWh, Grenze %.0f)' % (q[k].strftime('%H:%M'), pu[k] - kw * (k + 1) * DT_H, km[k])
+        return True, AUFHEIZ_DELTA, ('an +%d bis Haus %.1f C . Aufheizen: Haus %.1f C, normal %.1f C' % (AUFHEIZ_DELTA, stopp, rc, normal))[:99]
+    except Exception as e_:
+        return False, 0, ('aus: FEHLER %s: %s' % (type(e_).__name__, e_))[:99]
+
+def estrich_wp_lage(E, out):
+    """ESTRICH_WP_V1 -> (an, delta, text). Rein, wirft nie."""
+    try:
+        R = out['R']; q = out['q']
+        mx = E.get('estrich_max_c', ESTRICH_RAUM_MAX_C); rc = E.get('raum_c')
+        if rc is None:
+            return False, 0, 'aus: Raum nicht lesbar'
+        if rc >= mx - 0.2:
+            return False, 0, 'aus: Haus %.1f C, Grenze %.1f C' % (rc, mx)
+        k0 = next((k for k in range(min(N, ESTRICH_VORLAUF_Q)) if R['wp_an'][k]), None)
+        if k0 is None:
+            return False, 0, 'aus: die WP steht'
+        ende = k0
+        while ende + 1 < N and (R['wp_an'][ende + 1] or (ende + 2 < N and R['wp_an'][ende + 2])):
+            ende += 1 if R['wp_an'][ende + 1] else 2
+        fen = range(0, ende + 1)
+        _ur = E.get('_uruhe_q') or frozenset()
+        if any(k in _ur for k in fen):
+            return False, 0, 'aus: Urlaub abgesenkt'
+        if sum(R['bedarf'][k] for k in fen) / len(fen) <= P['rl_bedarf_min_kwh']:
+            return False, 0, 'aus: Heizkreis ohne Bedarf'
+        wn = R.get('wp_netz') or [0.0] * N
+        if any(wn[k] > 1e-6 for k in fen):
+            return False, 0, 'aus: Netz fuer die WP im Fenster'
+        bis = (q[ende] + dt.timedelta(minutes=15)).strftime('%H:%M')
+        return True, ESTRICH_DELTA, ('an +%d bis %s . WP laeuft: Waerme direkt ins Haus, Puffer bleibt kuehler' % (ESTRICH_DELTA, bis))[:99]
+    except Exception as e_:
+        return False, 0, ('aus: FEHLER %s: %s' % (type(e_).__name__, e_))[:99]
+
+def estrich_lage(E, out):
+    """V87: Aufheizen (AUFHEIZ_V1) vor dem Ueberschuss (ESTRICH_SPEICHER_V1) vor dem WP-Lauf (ESTRICH_WP_V1); ohne 'an' der Text des Ueberschusses."""
+    try:
+        if not ESTRICH:
+            return False, 0, 'aus: ESTRICH = False'
+        if AUFHEIZ:
+            a = aufheiz_lage(E, out)
+            if a[0]:
+                return a
+            if AUFHEIZ_V2 and aufheiz_aktiv(E) and not a[2].startswith('aus: Haus '):   # Zweitpruefer b0111b F1: die laufende +60 endet hier (ed 0,
+                return a   # urlaub.yaml schreibt die Basis zurueck) -- ein 'an +40' liesse sie bis zu dessen Fensterende stehen; +40 kommt im naechsten Lauf
+        r = _estrich_ueberschuss(E, out)
+        if r[0] or not ESTRICH_WP:
+            return r
+        w = estrich_wp_lage(E, out)
+        return w if w[0] else r
+    except Exception as e_:
+        return False, 0, ('aus: FEHLER %s: %s' % (type(e_).__name__, e_))[:99]
+
+# BASIS_AUTO_V1 (04.11.2026, V94, Messung und Gruende bei BASIS_BAND_K in vt_01): die Schieber-Basis folgt dem Hausmittel der letzten 24 h.
+#   Attribute basis (Text, < 100 Z.) und basis_soll (ganze %, None = aus); urlaub.yaml schreibt den Wunsch, wenn basis_soll vom Wunsch abweicht.
+#   Fest seit V102 (SCHALTER_ABBAU_V2 (V102), abgenommen 05./07.11.); aus nur noch in HA: input_boolean.haus_basis_auto.
+# HOLZ_HAUS_V1 (V95): Schalter -- Holz am Hausmittel gegen 'Haus normal' - 1,0 K (holz_haus/holz_paar in vt_01). Rueckweg:
+#   sed -i 's/^HOLZ_HAUS = True/HOLZ_HAUS = False/' ~/verteiler_teile/v95/vt_02_wasserfall.py
+HOLZ_HAUS = True
+
+def basis_entscheid(an, hm24, n, spanne_h, normal, b, seit, jetzt, sperre=None):
+    """BASIS_AUTO_V1 -> (soll, text). Rein, wirft nie. soll = None (aus) oder ganze % (= b: halten, sonst der Vorschlag).
+    an: Schalter; hm24: Hausmittel der letzten 24 h (None); n, spanne_h: Proben und ihre Spanne; normal: Regler; b: die Basis jetzt;
+    seit: letzte Aenderung der Basis; sperre: Grund, warum gerade nicht (Urlaub, unlesbar)."""
+    try:
+        if not an:
+            return None, 'aus: Automatik aus (Heizkurve von Hand)'
+        if sperre:
+            return None, ('aus: %s' % sperre)[:99]
+        if b is None:
+            return None, 'aus: Schieber-Basis unlesbar'
+        bi = int(round(b))
+        if normal is None:
+            return None, 'aus: normal unlesbar'
+        if hm24 is None or n < BASIS_MITTEL_MIN_N or spanne_h < BASIS_MITTEL_MIN_H:
+            return bi, ('haelt %d %%: sammelt Hausmittel (%.1f h, %d Werte; braucht %.0f h, %d)' % (bi, spanne_h, n, BASIS_MITTEL_MIN_H, BASIS_MITTEL_MIN_N))[:99]
+        d = round(hm24 - normal, 2)   # auf 0,01 K: die Abluft loest 0,1 K auf, 21,7 - 21,4 ist sonst 0,30000000000000071
+        z = 'Mittel 24 h %.1f C, normal %.1f C' % (hm24, normal)
+        if abs(d) <= BASIS_BAND_K:
+            return bi, ('haelt %d %%: %s' % (bi, z))[:99]
+        if not (BASIS_MIN <= bi <= BASIS_MAX):   # Zweitpruefer M-3: von Hand ausserhalb -- die Klemme schoebe sonst gegen die Richtung
+            return bi, ('haelt %d %% (ausserhalb %d..%d, von Hand): %s' % (bi, BASIS_MIN, BASIS_MAX, z))[:99]
+        bis = seit + dt.timedelta(hours=BASIS_RUHE_H) if seit is not None else None
+        if bis is not None and jetzt < bis:
+            return bi, ('haelt %d %% bis %s: %s' % (bi, bis.astimezone(TZ).strftime('%d.%m. %H:%M'), z))[:99]
+        st_ = BASIS_SCHRITT   # die naechste Stufe des Rasters in Richtung normal (25 -> 30 bzw. 20, 18 -> 20 bzw. 10)
+        neu = (bi // st_) * st_ + st_ if d < 0 else -((-bi) // st_) * st_ - st_
+        neu = max(BASIS_MIN, min(BASIS_MAX, neu))
+        if neu == bi:
+            return bi, ('haelt %d %% (Grenze): %s' % (bi, z))[:99]
+        return neu, ('auf %d %% (von %d): %s' % (neu, bi, z))[:99]
+    except Exception as e_:
+        return None, ('aus: FEHLER %s: %s' % (type(e_).__name__, e_))[:99]
+
+def basis_auto(E, jetzt, outdir, schreiben, halt=None):
+    """BASIS_AUTO_V1 -> ({'basis': text, 'basis_soll': Vorschlag oder None, 'basis_von': Basis des Vorschlags oder None}, kurz). Fuehrt
+    ~/verteiler/basis.json (Proben des Hausmittels, letzte Basis und seit wann) nur mit schreiben=True. halt: Grund, in diesem Lauf nichts
+    vorzuschlagen (Anhebung beginnt, Plan nicht OK) -- dann auch keine neue Ruhe. Wirft nie; eine kaputte Datei beginnt neu (Grund im Text)."""
+    pf = os.path.join(outdir, 'basis.json'); hinweis = ''
+    U_ = dt.timezone.utc; jetzt = jetzt.astimezone(U_)   # Zweitpruefer K8: in UTC (gleiche ZoneInfo rechnet sonst mit der Wanduhr)
+    try:
+        try:
+            st = json.load(open(pf)) if os.path.exists(pf) else {}
+            pr = [(parse_iso(t).astimezone(U_), float(v)) for t, v in st.get('proben', [])]
+            b_alt = st.get('basis'); seit = parse_iso(st['seit']).astimezone(U_) if st.get('seit') else None
+        except Exception as e_:
+            pr, b_alt, seit = [], None, None; hinweis = ' (basis.json neu: %s)' % type(e_).__name__
+        hm = E.get('haus_mittel_c')
+        kv = E.get('kurve') if isinstance(E.get('kurve'), dict) else {}
+        sq = str(kv.get('s_quelle', ''))
+        if sq == 'Wunsch vor dem Urlaub':   # Zweitpruefer M-1: die gewollte Absenkung gehoert nicht ins Mittel; danach Ruhe von vorn
+            pr = []; seit = jetzt; hm = None
+        if hm is not None and (not pr or (jetzt - pr[-1][0]).total_seconds() >= BASIS_PROBE_MIN * 60 - 1):
+            pr.append((jetzt, float(hm)))
+        pr = [(t, v) for t, v in pr if jetzt - dt.timedelta(hours=BASIS_MITTEL_H) <= t <= jetzt + dt.timedelta(minutes=5)]
+        b = kv.get('s') if sq in ('Haus-Wunsch', 'Basis vor der Anhebung') else None
+        sperre = None
+        if sq == 'Wunsch vor dem Urlaub':
+            sperre = 'Urlaub abgesenkt'
+        elif E.get('haus_mittel_c') is None:
+            sperre = 'Hausmittel unlesbar'
+        if b is not None and (b_alt is None or abs(float(b) - float(b_alt)) > 0.5):
+            seit = jetzt; b_alt = float(b)   # Betreiber, die Automatik oder das Ende einer Anhebung hat die Basis geaendert
+        if seit is None:
+            seit = jetzt
+        hm24 = sum(v for _, v in pr) / len(pr) if pr else None
+        spanne = (pr[-1][0] - pr[0][0]).total_seconds() / 3600.0 if len(pr) > 1 else 0.0
+        if sq == 'Basis vor der Anhebung' and b is not None and E.get('basis_auto_an') and not sperre:
+            soll, txt = int(round(b)), ('haelt %d %%: Anhebung laeuft (Aufheizen oder Estrich)' % int(round(b)))   # waehrend einer Anhebung kein Vorschlag (urlaub.yaml schreibt dann ohnehin nicht)
+        else:
+            soll, txt = basis_entscheid(E.get('basis_auto_an'), hm24, len(pr), spanne, E.get('haus_normal_c'), b, seit, jetzt, sperre)
+        if not E.get('basis_auto_an') and E.get('basis_auto_q'):
+            txt = ('aus: %s' % E['basis_auto_q'])[:99]   # Schalter unlesbar (fehlt, HA weg): sagen, nicht 'von Hand' behaupten
+        vor = soll is not None and b is not None and soll != int(round(b))
+        if vor and halt:   # Zweitpruefer K1: ein Vorschlag, den dieser Lauf verbrennen wuerde (Anhebung beginnt, Plan nicht OK) -> halten
+            vor = False; txt = ('haelt %d %%: %s' % (int(round(b)), halt))[:99]
+        if vor:
+            seit = jetzt   # jeder Vorschlag startet die Ruhe: kommt er nicht an (ETA, Rueck-Sync), schlaegt der Plan erst nach BASIS_RUHE_H wieder vor
+        if schreiben:
+            tmp = pf + '.tmp%d' % os.getpid()
+            with open(tmp, 'w') as fh:
+                json.dump({'version': 'BASIS_AUTO_V1', 'proben': [[iso(t.astimezone(TZ)), round(v, 2)] for t, v in pr], 'basis': b_alt,
+                           'seit': iso(seit.astimezone(TZ)) if seit else None}, fh)
+            os.replace(tmp, pf)
+        # Zweitpruefer K-1: basis_soll nur bei einem Vorschlag, mit der Basis, von der er ausgeht (urlaub.yaml: nur wenn der Wunsch dort steht)
+        return {'basis': (txt + hinweis)[:99], 'basis_soll': soll if vor else None, 'basis_von': int(round(b)) if vor else None}, txt
+    except Exception as e_:
+        return {'basis': ('aus: FEHLER %s: %s' % (type(e_).__name__, e_))[:99], 'basis_soll': None, 'basis_von': None}, 'FEHLER'
+
+def _estrich_ueberschuss(E, out):
+    try:
+        if not ESTRICH:
+            return False, 0, 'aus: ESTRICH = False'
+        R = out['R']; q = out['q']; pr = out['preis']; mn = ESTRICH_EXPORT_MIN_KWH
+        wn = R.get('wp_netz') or [0.0] * N   # nur mit 'Holz aus bis' / 'Urlaub bis' im Plan (Zweitpruefer 29.10. F1)
+        mx = E.get('estrich_max_c', ESTRICH_RAUM_MAX_C); rc = E.get('raum_c')
+        if rc is None:
+            return False, 0, 'aus: Raum nicht lesbar'
+        if rc >= mx - 0.2:
+            return False, 0, 'aus: Haus %.1f C, Grenze %.1f C' % (rc, mx)
+        ueb = lambda k: R['export'][k] >= mn and not R['wp_an'][k]
+        k0 = next((k for k in range(min(N, ESTRICH_VORLAUF_Q)) if R['export'][k] >= mn), None)
+        if k0 is None:
+            return False, 0, 'aus: keine Einspeisung jetzt'
+        ende = k0   # der ganze Ueberschuss dieses Fensters (Luecken bis 2 Viertel), auch waehrend die WP laeuft
+        while True:
+            nx = next((j for j in range(ende + 1, min(N, ende + 4)) if R['export'][j] >= mn), None)
+            if nx is None:
+                break
+            ende = nx
+        fen = range(0, ende + 1)
+        _ur = E.get('_uruhe_q') or frozenset(); _bv = E.get('_bedarf_vor_urlaub')
+        im_urlaub = bool(URLAUB_ESTRICH and isinstance(_bv, list) and len(_bv) >= len(R['bedarf']) and any(k in _ur for k in fen))   # URLAUB_ESTRICH_V1
+        if not any(ueb(k) for k in fen):
+            return False, 0, 'aus: die WP nimmt den Ueberschuss bis %s' % (q[ende] + dt.timedelta(minutes=15)).strftime('%H:%M')
+        if sum((_bv[k] if (im_urlaub and k in _ur) else R['bedarf'][k]) for k in fen) / len(fen) <= P['rl_bedarf_min_kwh']:   # URLAUB_ESTRICH_V1: abgesenkt der Bedarf ohne Absenkung
+            return False, 0, 'aus: Heizkreis ohne Bedarf'
+        if any(wn[k] > 1e-6 for k in fen):
+            return False, 0, 'aus: Netz fuer die WP im Fenster'   # 'Holz aus bis': die Mehrabnahme hiesse mehr Netz (Zweitpruefer V2)
+        h = (ende + 1) * DT_H
+        e_ex = sum(R['export'][k] for k in fen if ueb(k))
+        wth = sum(R['wp_th'][k] for k in range(N)); wel = sum(R['wp_el'][k] for k in range(N))
+        cop = max(2.0, min(5.0, wth / wel)) if wel > 0.2 else 3.0
+        e_s = min(ESTRICH_KW * h, e_ex * cop)
+        tau = E.get('raum_tau_h') or P['raum_tau_h']; decke = out.get('decke') or 0.0
+        tb = None; preis_w = 0.0; wo = ''
+        for k in range(ende + 1, N):
+            if R['export'][k] >= mn and R['puffer'][k] >= decke - 5.0:
+                tb = k; preis_w = 0.0; wo = 'Puffer vorher voll'; break
+            if R['holz'][k] > 1e-6 or R['defizit'][k] > 1e-6:
+                tb = k; preis_w = P['waerme_wert_eur_kwh'] + (P['holz_gang_eur'] / 100.0 if PREIS_GETRENNT else 0.0); wo = 'Holz'; break
+            if wn[k] > 1e-6:
+                ck_ = R['wp_th'][k] / R['wp_el'][k] if R['wp_el'][k] > 1e-6 else cop
+                tb = k; preis_w = pr[k] / 100.0 / max(2.0, ck_); wo = 'Netz'; break
+        if tb is None:
+            tb = N; preis_w = E.get('waerme_ende_eur', P['opt_waerme_eur_kwh']); wo = 'Horizont'   # wie der Plan am Horizontende (WEITSICHT_V1)
+        rest = math.exp(-max(0.0, (tb - (ende + 1) / 2.0) * DT_H) / max(1.0, tau))
+        wel_f = sum(R['wp_el'][k] for k in range(ende + 1))
+        cop_eur = wel_f * ESTRICH_COP_JE_K * (e_s / ESTRICH_PUFFER_KWH_K) * P['einspeisung_eur']
+        wert = e_s * rest * preis_w + cop_eur
+        kosten = e_s / cop * P['einspeisung_eur']
+        netto = wert - kosten
+        an = netto >= ESTRICH_MIN_EUR or (im_urlaub and e_s > 0.0)   # URLAUB_ESTRICH_V1: im Urlaub ohne EUR-Schwelle
+        if an and E.get('wp_angehalten') is not None and not (decke > 0.0 and R['puffer'][k0] >= decke - 5.0):   # ESTRICH_ANGEHALTEN_V1 (V135, 03.12.2026, e3512a): angehalten nur bei vollem Puffer (Platz fuer Solar/Heizstab)
+            return False, 0, ('aus: W\u00e4rmepumpe angehalten, Puffer nicht voll (%.0f von %.0f kWh)' % (R['puffer'][k0], decke) if decke > 0.0 else 'aus: W\u00e4rmepumpe angehalten, Puffer-Decke unbekannt')[:99]   # sonst Pufferwaerme ohne Nachladen ins Haus
+        if im_urlaub and an:
+            bis = (q[ende] + dt.timedelta(minutes=15)).strftime('%H:%M')
+            return True, ESTRICH_DELTA, ('an +%d bis %s . %.1f kWh im Urlaub statt Einspeisung . %+.2f EUR' % (ESTRICH_DELTA, bis, e_s, netto))[:99]
+        bis = (q[ende] + dt.timedelta(minutes=15)).strftime('%H:%M')
+        wann = q[tb].strftime('%d.%m. %H:%M') if tb < N else '48 h'
+        txt = ('%s bis %s . %.1f kWh, %d %% bis %s (%s) . %+.2f EUR' % ('an +%d' % ESTRICH_DELTA if an else 'aus: lohnt nicht', bis, e_s, round(rest * 100), wann, wo, netto))[:99]
+        return an, (ESTRICH_DELTA if an else 0), txt
+    except Exception as e_:
+        return False, 0, ('aus: FEHLER %s: %s' % (type(e_).__name__, e_))[:99]

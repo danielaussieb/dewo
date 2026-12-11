@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0 (App)
+
+- App: der Code des Planers liegt im Paket; ohne `stuetze_von` rechnet der Planer am eigenen Standort mit ihm (ohne Rechner).
+  `eta.json`, `startwerte.json`, `verbraucher_profile.json` und `marken.json` im Konfigurationsordner ersetzen dann, was sonst vom Rechner k&auml;me.
+
 ## 0.9.0 (App) . 1.7.2 (Integration)
 
 - App: die Lerner der Steuerung (Modell, Lernen, Grundlast) rechnen mit `stuetze_von` im Schatten mit; ihr Stand steht in der Auskunft.

@@ -1,0 +1,2917 @@
+#!/usr/bin/env python
+# waermefelder.py - B2.5 Schattenbau. Rechnet die WAERMEFELDER auf der Zeitachse von
+# PLAN48 und legt sie DANEBEN. Fasst zeitreihe.py NICHT an.
+#
+#   t_aussen[]          Grad C  je Stunde   (Open-Meteo, Stunde 0 gegen Messung geprueft)
+#   ghi[]               W/m2    je Stunde   (Open-Meteo shortwave_radiation)
+#                       M12_ZEIT_V1: Mittel ueber [t, t+1) = Open-Meteo-Stempel t+1
+#   waermebedarf_kwh[]  kWh_th  je Stunde   (B2-Gerade, verteilt ueber die Temperaturdifferenz)
+#   puffer_t / ww_t     Grad C  Startzustand + nachgerechneter Bestand
+#   quelle / guete                          (welche Quelle, wie sicher)
+#
+# Aufruf auf LXC 107:   . ~/.wp_env && ~/wp/bin/python ~/waermefelder.py
+#   --selftest   prueft die Rechenlogik gegen Attrappen, fragt nichts ab
+#   --json PFAD  Ergebnis zusaetzlich als JSON ablegen
+# Ohne Flag = DRY RUN: liest, rechnet, zeigt. Publiziert NICHTS, schreibt nichts ins System.
+# ROLLEN_WF_V1 (09.11.2026, w0911, OPTIMIEREN 4 Schritt 3 = Zielbild E1): die Entities des Waermeplans ueber Rollen aus ~/anlage
+#   (Katalog V6); fehlt eine Rolle am Standort, fragt der Plan eine Entity, die es nicht gibt (HTTP 404 = toter Sensor) und nimmt seinen
+#   Rueckfall. Rechnung gleich.
+# WF_DING_V1 (13.11.2026, Block U8b Zulieferer): der Waermeplan traegt jeden Standort -- Groesse null statt Abbruch.
+#   Ohne Ding am Platz puffer hat der Plan keinen Leser (der Verteiler rechnet dort mit Groesse null): 'AUS: kein Puffer an diesem
+#   Standort', rc 0, keine Frage an HA, keine Datei, nichts publiziert (bis hier: ABBRUCH an jedem Standort ohne Puffer, in der Kette
+#   alle 15 min 'waermefelder rc=1' im Takt-Log). Ohne Ding am Platz aussen keine Abnahme der Stunde 0 (keine Messung: die Prognose
+#   gilt ungeprueft; bis hier ABBRUCH, kein Waermeplan, der Verteiler ohne Plan). Ohne Ding am Platz pv keine Frage nach der Guete
+#   (None; bis hier ABBRUCH, ha() wirft SystemExit am 'weichen' except vorbei). Ein unlesbarer Standort oder einer, an dem pruefe()
+#   etwas meldet, ist nie 'ohne' (wie vorher; tot ist nicht fehlend). Referenzstandort: alle Plaetze besetzt, Rechnung gleich. Rueckweg: ein --zurueck.
+# WF_OHNE_PUFFER_V1 (14.11.2026, EW4 par. 4 T3; Fassung nach WF_DING_V1): ohne Ding am Platz puffer, aber MIT einem Ding am Platz haus
+#   (Waermespeicher mit Heizkreis) rechnet der Plan den Waermebedarf der 48 Planstunden aus einem einfachen Modell: Verlust je Kelvin
+#   [kW/K] x (Haus-Normal - Aussentemperatur der Prognose-Stunde), nie negativ. Der Verlust je Kelvin ist eine ANGABE DES STANDORTS:
+#   Kennwert verlust_kw_k am Ding am Platz haus (eine Zahl 0,01..5 kW/K, sonst ungueltig). Der gelernte Wert des Lerners Haus
+#   (sensor.modell haus_kw_k) geht vor, wenn er gilt (HAUS_KERN an und Status OK, dieselbe Pruefung wie haus_kern_wert; heute haengt
+#   der Lerner selbst am Puffer, dann gilt die Angabe). Fehlen Angabe und Lernwert: 'AUS: kein Puffer an diesem Standort -- ohne Puffer:
+#   kein Verlust je Kelvin angegeben ...', rc 0, keine Reihe, nichts publiziert (kein Code-Wert). Haus-Normal: der Regler
+#   haus_mittel_normal_c (17..24 C), sonst HAUS_T_REF mit Grund. Ohne Ding am Platz aussen gilt die Prognose der Stunde 0 ungeprueft
+#   (wie WF_DING_V1); ein toter Aussenfuehler bricht ab (tot ist nicht fehlend), ebenso eine fehlende Prognose (ABBRUCH-Zeile, kein
+#   Traceback). Attribute wie der Waermeplan mit Puffer, soweit sie ohne Puffer Sinn haben: lauf, zeiten, t_aussen, ghi, waermebedarf_kwh,
+#   stehverlust_kwh / solar_kwh / abbrand_kwh (je 48 x 0,0: Groesse null wie dinge_null im Verteiler), quelle, bedarf_48h_kwh,
+#   bedarf_24h_kwh, bedarf_haus_48h_kwh, bedarf_quelle (nennt die Quelle des Verlusts), wetter_*, publiziert_um; OHNE puffer_t,
+#   puffer_kwh, ww_t, guete. Kein Kniff des Puffers (ETA-Pumpe, Fenster, Nachladen, NG-Kreis, Fortschreibung). Mit Puffer (Referenzstandort)
+#   wird der Zweig nie betreten. Rueckweg: ein --zurueck, oder nur die Regel: sed -i 's/^WF_OHNE_PUFFER = True/WF_OHNE_PUFFER = False/' ~/waermefelder.py
+# OHNE_VORLAGE_WF_V1 (23.11.2026, EW3 T2 "Vorlagen-Reste aus den Rollen"): die Messung der Stunde 0 liest die Referenzstandort-Vorlage aussen.ehrlich_c
+#   (sensor.wp_aussentemperatur_ehrlich: in Referenzstandort der ETA-Fuehler, ersatzweise die ISG). Fehlt sie ERKLAERT (anlage.json ohne_vorlage nennt sie UND
+#   HA antwortet HTTP 404, FEHLT_STANDORT_V1), gilt die Rolle aussen.kessel_c direkt (der Fuehler am Platz aussen, ohne Auswahl zwischen zwei
+#   Fuehlern); ist auch sie tot oder fehlt: ABBRUCH wie bisher. Nicht erklaert, tot oder unlesbar: ABBRUCH wie bisher (tot ist nie 'fehlt').
+#   Der Ersatz steht im Status: Zeile 'ohne Vorlage: ...' und Attribut ohne_vorlage (nur mit Ersatz; Referenzstandort zeichengleich). Rueckweg: ein --zurueck e0112b.
+# SCHATTEN_REST_V1 (04.12.2026, Buendel e3612b, Vertrag S9 Stufe 2 'Zulieferer im Schatten'): mit der Umgebung ES_SCHATTEN=1 (setzt nur die App, auf dem
+#   Rechner nie) publiziert --publish nicht ueber MQTT -- weder Import noch Verbindung --, sondern ueber ~/schatten_rest.py: dieselben drei Nachrichten,
+#   beim disconnect POST /api/states/<eid> an HASS_URL (das Lesetor der App) mit genau dem Zustand und den Attributen, die HA aus ihnen bildet (beide
+#   Publish-Stellen: mit und ohne Puffer; eine gescheiterte Ablage wirft wie ein toter Broker, rc 1). Riegel (Nacharbeit): eta_lesen fragt im Schatten nie
+#   die ETA -- ohne frischen Zwischenstand gilt derselbe Weg wie 'Geraet nicht erreichbar' auf dem Rechner. Ohne ES_SCHATTEN zeichengleich (Gleich-Gate ein/claude/zulieferer_schatten_gleich.py). Rueckweg: ein --zurueck e3612b.
+# MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (setzt nur die App, wenn sie die Kette selbst
+#   meldet) publizieren beide Stellen (mit und ohne Puffer) per paho statt in die Ablage des Lesetors; Zugang nur aus der Umgebung (MQTT_HOST und
+#   MQTT_USER -- fehlt einer: keine Vorgabe-Adresse, ABBRUCH, rc 1); ein gescheitertes Senden wirft wie auf dem Rechner (rc 1). Der Riegel in eta_lesen
+#   gilt nur im Schatten OHNE ES_MELDET: meldet die App, ist sie die einzige Kette und fragt die ETA selbst (der Zwischenstand ~/waermefelder_eta.json
+#   wird ihr eigener); erreicht sie das Geraet nicht, derselbe Weg wie auf dem Rechner. Ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) zeichengleich
+#   (Gleich-Gate ein/claude/melden_gleich.py). Rueckweg: ein --zurueck e5512a.
+
+import os, sys, json, datetime as dt
+_SCHATTEN = os.environ.get('ES_SCHATTEN') == '1'   # SCHATTEN_REST_V1: nur die App setzt es
+def meldet(umg=None):   # MELDEN_APP_V1: meldet die App selbst? Nur ES_SCHATTEN=1 UND ES_MELDET=1 (genau '1'); ES_MELDET allein gilt nicht
+    u = os.environ if umg is None else umg   # MELDEN_APP_V1
+    return u.get('ES_SCHATTEN') == '1' and u.get('ES_MELDET') == '1'   # MELDEN_APP_V1
+def melden_fehlt(umg=None):   # MELDEN_APP_V1: '' wenn MQTT_HOST und MQTT_USER in der Umgebung stehen, sonst der Grund (nie eine Vorgabe-Adresse)
+    u = os.environ if umg is None else umg   # MELDEN_APP_V1
+    f = [k for k in ('MQTT_HOST', 'MQTT_USER') if not str(u.get(k) or '').strip()]   # MELDEN_APP_V1
+    return ('MELDEN_APP_V1: ES_MELDET ohne %s in der Umgebung -- keine Vorgabe-Adresse, nichts gesendet' % ' und '.join(f)) if f else ''   # MELDEN_APP_V1
+_MELDET = meldet()   # MELDEN_APP_V1: die App meldet (MQTT per paho statt Ablage beim Tor)
+def melden_pruefen(umg=None):   # MELDEN_APP_V1: vor jedem paho-Weg -- meldet die App ohne Zugang in der Umgebung: ABBRUCH (rc 1), nie die Vorgabe-Adresse
+    if _MELDET and melden_fehlt(umg):   # MELDEN_APP_V1
+        raise SystemExit('ABBRUCH: ' + melden_fehlt(umg))   # MELDEN_APP_V1
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:   # ROLLEN_WF_V1 (nur B): geladen per Datei (winterprobe) liegt ~/basis sonst nicht im Suchpfad
+    sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # ROLLEN_WF_V1 (nur B)
+from basis import anlage as basis_anlage   # ROLLEN_WF_V1 (nur B)
+def _rolle(schluessel):   # ROLLEN_WF_V1 (nur B): Schluessel -> entity_id aus ~/anlage; Rolle fehlt am Standort -> eine Entity, die es nicht gibt (HTTP 404 wie ein toter Sensor)
+    try:   # ROLLEN_WF_V1 (nur B)
+        return basis_anlage.ent(schluessel)   # ROLLEN_WF_V1 (nur B)
+    except basis_anlage.RolleFehlt:   # ROLLEN_WF_V1 (nur B)
+        return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_WF_V1 (nur B)
+def _ohne(platz):   # WF_DING_V1: kein Ding an diesem Platz -- nur an einem lesbaren Standort ohne Befund von pruefe(), sonst nie (wie vorher)
+    try:   # WF_DING_V1
+        return not basis_anlage.pruefe() and not basis_anlage.hat_platz(platz)   # WF_DING_V1
+    except Exception:   # WF_DING_V1
+        return False   # WF_DING_V1
+
+ARGS = sys.argv[1:]
+HOME = os.path.expanduser('~')
+
+# ---- Festwerte, alle mit Herkunft ------------------------------------------------
+HEIZGRENZE = 16.3          # SELBSTTEST-Wert -- LIVE aus input_number.wp_heizgrenze (B2_QUELLE_V1 08.09.2026, Block hinter def zahl). Herkunft der Zahl: B2_V2 27.08.2026, Zyklus-Knick 16,25 aus der Winterbilanz, MASTER 77; vorher 15.3
+B2_A, B2_B = 111.0, 6.55   # SELBSTTEST-Werte -- LIVE aus input_number.wp_bedarf_gerade_a/_b (B2_QUELLE_V1). Bedarf = A - B*T [kWh/Tag]; Herkunft: B2_V2 27.08.2026, R2 0,72, 203 Laeufe, +-25 % je Klasse; vorher 80.7, 5.26
+KWH_JE_K = 1.547           # je Puffer-Fuehlerzone: 1333 L * 1,16 Wh/(l*K) [gemessen aus dem Helfer]
+PUFFER_BASIS = 23.0        # Grad C, ab hier zaehlt Waerme als nutzbar
+GUETE_P25 = None           # GUETE_QUELLE_V1 (02.09.2026): kein Literal mehr.
+#   Der Wert kommt im LIVE-Pfad aus input_number.pv_guete_p25 (die EINE
+#   Quelle, MASTER 13b.8). Hier None, damit --selftest nichts abfragt.
+ETA_PUFFER = [_rolle('puffer.oben_c'), _rolle('puffer.mitte_c'), _rolle('puffer.unten_c')]
+ETA_WW = _rolle('ww.eta_c')
+T_LIVE = _rolle('aussen.ehrlich_c')
+# HK_MODELL_V1 (07.10.2026, Betreiber: 'ists nicht richtig dass der verteiler selbst weiss ... wann welcher abnehmer grad laeuft'):
+#   Der Hausbedarf fliesst nur, wenn die ETA-Hauspumpe laeuft. Der ETA schaltet sie nach einer GEDAEMPFTEN Aussentemperatur
+#   (Dauerbetrieb, Heizgrenze 17): Fit 10.-28.09. tau 6 h, an unter 15,5, aus ueber 17,5 C -> 97 % der Viertel; Pruefung
+#   29.09.-07.10. (nicht in der Eichung) 92 %. Gemessen in Ruhefenstern ohne WP/Solar/Holz: Pumpe aus -> Hausentnahme 0,0 kWh/h
+#   (n 116), Pumpe an -> 1,0 kWh/h (Median, n 32). Die alte Verteilung legte den Tagesbedarf auf die kalten Nachtstunden,
+#   in denen die Pumpe im Herbst steht. Menge je Pumpenstunde = die B2-Gerade je Stunde: (A - B*t)/24 -- im Winter (Pumpe
+#   durchgehend, alle Stunden unter der Heizgrenze) ergibt das genau die alte Tagessumme.
+#   Die Prognose ist kaelter als der eigene Fuehler, auf den B2 und der ETA geeicht sind: gemessen 10.09.-07.10. (Open-Meteo-
+#   Archiv gegen ETA-Fuehler, 658 Stunden) Median +2,0 K, nachts +2,5..+3,2, mittags +0,1..+0,3 -> HK_VERSATZ je Ortsstunde.
+#   Rueckweg: HK_MODELL = False (Bedarf wie vorher).
+HK_MODELL = True
+HK_PUMPE = _rolle('hk.pumpe')
+HK_AUSSEN = _rolle('aussen.kessel_c')
+HK_TAU_H, HK_EIN_C, HK_AUS_C = 6.0, 15.5, 17.5
+HK_VERSATZ = (3.2, 3.1, 2.8, 2.8, 2.6, 2.5, 2.5, 2.4, 1.7, 1.0, 0.4, 0.1, 0.2, 0.2, 0.3, 0.3, 0.6, 0.9, 2.0, 2.6, 2.8, 2.8, 2.7, 2.8)
+# HK_FENSTER_V1 (01.11.2026, b0111a, Betreiber 31.10. 21:29 'ja wir probieren A'): die Heizzeiten der ETA (Haus-Heizkreis) im Plan.
+#   Ausserhalb der Zeitfenster laeuft der Kreis im Absenkbetrieb: Vorlauf = Kurve - 'Vorlauf Absenkung'; die ETA schaltet die Pumpe
+#   ab, wenn das unter 'Aus bei Heizkurve unter' faellt ('bei niedriger Heizkurve: Abschalten') oder die gedaempfte Aussentemperatur
+#   ueber der 'Heizgrenze fuer Absenken' liegt. Gelesen per REST von der ETA (nur GET; 30 Anfragen, ~0,2 s je Anfrage gemessen
+#   SR3110F), nur wenn der Zwischenstand aelter als HK_F_FRISCH_S ist, hoechstens HK_F_BUDGET_S und in der Kette nur bis
+#   HK_F_KETTE_ENDE_S nach dem Start des Laufs (der Takt bricht den Waermeplan nach 25 s ab, STAND 3.13); sonst der
+#   Zwischenstand ~/waermefelder_eta.json (frisch HK_F_FRISCH_S, Rueckfall bis HK_F_ALT_S); ohne beides: ohne Fenster wie bisher
+#   (die Pumpe laeuft nach der Aussentemperatur), Grund in hk_fenster. URIs gemessen SR3110F 31.10.2026 (Menue der ETA, 309 Objekte).
+#   Rueckweg: sed -i 's/^HK_FENSTER = True/HK_FENSTER = False/' ~/waermefelder.py
+HK_FENSTER = True
+# ETA_UMGEBUNG_V1 (10.12.2026, A7/U4, Code der Kette oeffentlich): die Adresse des Kessels steht nicht mehr im Code. Sie kommt aus der Umgebung
+#   ETA_URL (die App setzt sie aus eta.json im Konfigurationsordner), sonst aus ~/.wp_env (Rechner). Fehlt sie: keine Anfrage, derselbe Weg
+#   wie 'Geraet nicht erreichbar' (Zwischenstand bis HK_F_ALT_S, danach ohne Fenster). Am Referenzstandort ist es dieselbe Adresse wie vorher.
+ETA_URL = (os.environ.get('ETA_URL') or '').strip().rstrip('/')   # ETA_UMGEBUNG_V1
+HK_F_TAGE = ((1082, 1083, 1084), (1086, 1087, 1088), (1090, 1091, 1092), (1094, 1095, 1096),
+             (1098, 1099, 1100), (1102, 1103, 1104), (1106, 1107, 1108))   # Montag..Sonntag, je drei Zeitfenster
+HK_F_SLOT = '/120/10102/12113/0/%d'
+HK_F_URI = (('heizzeiten', '/120/10102/12113/0/0'), ('auto', '/120/10102/0/0/12126'), ('absenkung', '/120/10102/0/0/12107'),
+            ('aus_unter', '/120/10102/0/0/12168'), ('niedrig', '/120/10102/0/0/14052'), ('hg_absenken', '/120/10102/0/0/12097'),
+            ('p10', '/120/10102/0/0/12103'), ('p_10', '/120/10102/0/0/12104'), ('vmax', '/120/10102/0/0/12108'))
+HK_F_CACHE = os.path.expanduser('~') + '/waermefelder_eta.json'
+HK_F_FRISCH_S, HK_F_ALT_S, HK_F_BUDGET_S = 3 * 3600, 24 * 3600, 12.0
+HK_F_KETTE_ENDE_S, HK_F_MIN_S = 18.0, 3.0   # Kette: Lesen endet 18 s nach dem Start (+ <= 5 s einer laufenden Anfrage < 25 s); unter 3 s Rest nicht anfangen
+import time as _hk_time
+HK_F_T0 = _hk_time.time()                   # Start des Laufs (Import), Bezug fuer HK_F_KETTE_ENDE_S
+HK_SCHIEBER_EID = _rolle('hk.schieber_stellwert')
+HK_VL_K_JE_PCT = 1.45 / 20.0   # Schieber: 1 Stufe = 20 % = 1,45 K Vorlauf (gemessen 09.09.)
+HK_RAUM_C = 21.0               # fuer den Anteil, wenn die Pumpe abgesenkt weiterlaeuft: (Vorlauf abgesenkt - Raum) / (Vorlauf - Raum)
+HK_LEITUNG_KW = 0.5            # GEBAEUDE_V1: die Nahwaermeleitung verliert ~0,45-0,6 kW, solange die Hauspumpe laeuft -- steht sie, faellt das weg
+# HAUS_NACHLADEN_V1 (01.11.2026, b0111a, Betreiber 31.10. 20:53 'ja das geht alles gerne'): der Hausbedarf in zwei Teilen -- der Verlust
+#   (HAUS_KW_K x (20 - t) je Pumpenstunde, Regler) und das Nachladen des Hauses als Speicher. Fehlbetrag d [K] gegen normal: jetzt
+#   gemessen (Mittel aller Raeume = Abluft der Lueftung, Betreiber 31.10.: 'ja sollte so sein'; normal = Regler
+#   input_number.haus_mittel_normal_c, gesetzt aus dem Median vor dem Urlaub), dazu in Stunden, in denen die ETA absenkt, was dem Haus
+#   fehlt (Bedarf x (1 - Anteil), ohne die Leitung, wenn die Pumpe steht) / HAUS_NACH_C. Laeuft die Pumpe, kommt zusaetzlich
+#   HAUS_NACH_K x d (hoechstens HAUS_NACH_MAX_KW) -- so viel mehr gibt die Fussbodenheizung an ein kaelteres Haus ab. Gemessen 30./31.10.:
+#   Vorheiz-Nacht >= 4,6 kW aus dem Puffer bei ~3 K unter normal (der Plan rechnete 3,4; K >= 0,57). [C, K gesetzt; widerlegt, wenn die Puffer-
+#   Entnahme nach einer Absenk-Nacht oder nach dem Urlaub mehr als 30 % neben dem Plan liegt.] Regler unlesbar/nicht gesetzt oder
+#   Abluft unlesbar -> kein gemessener Fehlbetrag (die Fenster-Rechnung bleibt), Grund in hk_fenster.
+#   Rueckweg: sed -i 's/^HAUS_NACHLADEN = True/HAUS_NACHLADEN = False/' ~/waermefelder.py
+HAUS_NACHLADEN = True
+HAUS_MITTEL_EID = _rolle('haus.mittel_c')
+# ABBRAND_UHR_V1 (01.11.2026, b0111e; M0111C 01.11.: Abbrand seit 12:33, der Plan um 13:36 legte 4,9 h ab 13:00 -- Ende 17:56 statt
+#   18:33): der Kern rechnet den laufenden Abbrand ab jetzt (Bestand, Reichweite), die Leser (Verteiler stunde_zu_viertel, Zeitstrahl)
+#   legen abbrand_kwh aber auf die Uhrstunde ab Stunde 0 (PLAN48-Beginn, vor jetzt). Darum geht abbrand_kwh ab dem Beginn von Stunde 0
+#   hinaus (Rest + jetzt - Stunde 0), der Kern selbst bleibt ab jetzt; rechnet der Kern anders als Rate x Anteil, bleibt seine Reihe.
+#   Brennt der Kessel laenger als die Median-Dauer (Abgas noch ueber ABGAS_AN_C), bleibt ein Viertel Rest, statt den Abbrand zu vergessen.
+#   Rueckweg: sed -i 's/^ABBRAND_UHR = True/ABBRAND_UHR = False/' ~/waermefelder.py
+ABBRAND_UHR = True
+ABBRAND_REST_MIN_H = 0.25
+# WETTER_SPEICHER_V1 (02.11.2026, b0211w, Div. 332): Open-Meteo antwortete am 02.11. zwischen 14:21 und 16:36 sechsmal HTTP 503
+#   (ueberlastet), der Waermeplan brach jedes Mal ab, um 16:36 verwarf der Verteiler den 45 min alten Waermeplan: 15 min ohne Plan,
+#   BYD-Manager und Auto-Deckel im Rueckfall. Jetzt landet jede gute Antwort (7 Tage statt 4), die die Planstunden abdeckt, in
+#   WETTER_DATEI; scheitert Open-Meteo oder ist die frische Antwort luckenhaft, rechnet der Lauf mit der gespeicherten Antwort
+#   DERSELBEN Abfrage weiter, solange sie die 48 Planstunden abdeckt (sonst bricht auf_achse ab wie bisher) -- mit 7 Tagen rund
+#   5 Tage. Die Sonne aus dem Speicher gilt nur bis WETTER_SOLAR_MAX_H (danach Solarterm 0: keine erfundene Sonne, Spez 2.4.1),
+#   die Temperatur bis zum Ende der Abdeckung. Attribute wetter_quelle (live / Speicher), wetter_stand, wetter_alter_h,
+#   wetter_reicht_bis, wetter_solar, wetter_grund. Rueckweg: sed -i 's/^WETTER_SPEICHER = True/WETTER_SPEICHER = False/' ~/waermefelder.py
+#   (dann 4 Tage, kein Speicher, wie vorher).
+WETTER_SPEICHER = True
+WETTER_DATEI = os.path.expanduser('~') + '/waermefelder_om.json'
+WETTER_TAGE = 7
+WETTER_SOLAR_MAX_H = 24.0
+HAUS_NORMAL_EID = _rolle('regler.haus_mittel_normal_c')
+HAUS_NORMAL_MIN, HAUS_NORMAL_MAX = 17.0, 24.0   # Regler-Minimum 15 = 'nicht gesetzt'
+HAUS_NACH_C = 60.0         # kWh je K: das Haus als Ganzes (GEBAEUDE_V1: Masse 66-70; Nacht 18./19.10. ohne Pufferwaerme 0,3 K in 10 h ~ 64 kWh/K)
+HAUS_NACH_K = 0.8          # kW je K Fehlbetrag: Mehrabgabe der Fussbodenheizung an ein kaelteres Haus
+HAUS_NACH_MAX_KW = 4.0
+HAUS_NACH_TOTBAND_K = 0.3  # gemessener Fehlbetrag erst ab 0,3 K (Schwankung der Abluft)
+HAUS_MITTEL_ALT_MIN = 1440  # aelter -> nicht gewertet (last_reported, sonst last_updated; die Abluft meldet nur Aenderungen, 0,1 K, Pausen ueber 3 h gemessen)
+# NG_KREIS_V1 (13.10.2026, Betreiber: "sauber den echten bedarf aller heizkreise verlaesslich abbildet"): der Nebengebaeude-Kreis
+#   als eigener Term neben dem Hauskreis. Pumpe nach gedaempfter Aussentemperatur am eigenen Fuehler (ETA-Heizgrenze 8 C):
+#   erster Start 13.10. 03:51 bei live 6,2 C -- gedaempft mit tau 3,5 h genau 8,0 C (tau 6 h gaebe 9,3); Hysterese 1 K
+#   [Annahme, der Kern prueft sie an jeder NG-Nacht]. Waerme je Pumpenstunde = Nennheizlast des ETA-Kreises (live, 4,0 kW)
+#   x (15 - T) / (15 + 14) (Normaussentemperatur Referenzstandort -14 C), mal Kern-Faktor (modell ng_kreis_kwh_h, sobald der Kern
+#   n >= 5 NG-Naechte hat; bis dahin 1,0). KEINE Doppelzaehlung: die B2-Gerade enthaelt den NG-Kreis als Wintermittel
+#   (BEANTWORTET 05.10., Review M-13) -- der Hausteil ist B2 minus NG x Winteranteil f(T_Tag) = (9 - T_Tag) / 2 auf 0..1, am
+#   TAGESMITTEL wie die B2 selbst (sie ist gegen das Tagesmittel gefittet; stuendlich zoege eine kalte Nacht den Anteil ab, bevor
+#   die NG-Pumpe ueberhaupt anspringt). Im Frost
+#   (beide Pumpen an) bleibt die Summe = B2; dazwischen folgt sie der echten NG-Pumpe. Rueckweg: NG_KREIS = False.
+NG_KREIS = True
+NG_PUMPE = _rolle('ng.pumpe')
+NG_NENN = _rolle('ng.nennheizlast_w')
+NG_TAU_H, NG_EIN_C, NG_AUS_C = 3.5, 8.0, 9.0
+NG_NENN_KW, NG_T_REF, NG_T_NORM = 4.0, 15.0, -14.0
+NG_F_LO, NG_F_HI = 7.0, 9.0
+NG_FAKTOR_T = 5.0          # Bezugstemperatur, an der der Kern-Wert (kWh je Pumpenstunde) in einen Faktor umgerechnet wird
+# NG_AUFHEIZ_V1 (13.10.2026, Betreiber 10:53: "nebengebaeude zieht saftig weg"): nach einer Pause zieht der Kreis erst den Estrich
+#   warm. Nacht 12./13.: Puffer-Abfall vor dem NG-Start (00-03:30) 3,9 kWh/h, danach (04-09:30) 8,8 kWh/h -> NG ~4,9 kWh je
+#   Pumpenstunde bei ~5,5 C, die Nennheizlast-Gerade sagt 1,3 (x3,7; beide Zahlen tragen den Dreiklang-Fehler). Dauerhaft kann es
+#   nicht so viel sein: der Winter 25/26 lief mit NG-Kreis bei ~100 kWh/Tag (Puffer-Bilanz, B2-Herleitung), x3 gaebe ~160. Also ein
+#   Zuschlag, der mit den Pumpenstunden abklingt: Faktor 1 + (NG_AUFHEIZ_MAX - 1) x (1 - h / NG_AUFHEIZ_H), h = Pumpenstunden der
+#   letzten 72 h plus die geplanten bis zur Stunde. 80 m2 Estrich, ~8 K anheben ~ 30-60 kWh -- 24 h Abklingen bei x3 sind ~30 kWh
+#   mehr. [Annahme; widerlegt, wenn der Kern nach dem Abklingen deutlich mehr als die Gerade misst.] Rueckweg: NG_AUFHEIZ_MAX = 1.0.
+NG_AUFHEIZ_MAX, NG_AUFHEIZ_H = 3.0, 24.0
+# NG_V2 (31.10.2026, Div. 326): Pumpe und Menge des NG-Kreises aus der Messung einer Urlaubswoche
+#   Pumpe (Betreiber 14.10.: aus erst, wenn das NG-Soll unter 12 C faellt): das Soll folgt der ETA-Kurve durch 14 C bei +10 und
+#   30 C bei -10 (des Betreibers Bild 31.10., live aus den zwei ETA-Stuetzpunkten) auf der gedaempften Aussentemperatur; gemessen
+#   ueber 770 Viertel: Soll - (22 - 0,8 g) Median +0,03 K, mittlere Abweichung 0,04 K bei tau 20 h (3,5 h: 0,64 K) -> NG_TAU2_H.
+#   Die Pumpe lief die ganze Woche (gedaempft bis ~12 C); der alte Plan hatte sie 10 von 48 h (Heizgrenze 8 C).
+#   Menge: Mischer zu, solange das Soll unter dem Ruhe-Vorlauf liegt (NG-Vorlauf Median 16,6 C bei Soll 13-15 C) -> Leerlauf
+#   0,15 kWh je Pumpenstunde (Median 6 Urlaubsnaechte, Puffer-Abfall minus K_STEH; Kern 0,16). Darueber oeffnet der
+#   Mischer: + k x (Soll - Ruhe-Vorlauf), k so, dass bei -14 C die ETA-Nennheizlast herauskommt (4 kW: k 0,23 kW/K Soll).
+#   [Annahme fuer den Heizteil; widerlegt, wenn der Kern in kalten NG-Naechten > 1,5 x oder < 0,5 x dieser Gerade misst.]
+#   Die Kern-Klemme max(0,5, ...) entfaellt. Rueckweg: NG_V2 = False (alles wie NG_KREIS_V1).
+NG_V2 = True
+NG_TAU2_H = 20.0
+NG_P1_ENT = _rolle('ng.kurve_a')     # Stuetzpunkt +10 C (14)
+NG_P2_ENT = _rolle('ng.kurve_b')   # Stuetzpunkt -10 C (30)
+NG_P1_C, NG_P2_C, NG_VMAX_C = 14.0, 30.0, 45.0
+NG_SOLL_AUS_C, NG_HYST_K = 17.0, 0.5   # NG_FENSTER_V1: Festwert = ETA 'Aus bei Heizkurve unter' seit b0211n (vorher 12)
+NG_LEER_KWH, NG_V_RUHE_C = 0.15, 16.6
+# NG_FENSTER_V1 (02.11.2026, b0211n; Betreiber 21:16 '1. ja 2. ja 3. ja fenster was energetisch ideal ist', Fenster 08-18 Claude):
+#   der NG-Kreis heizt nur im Zeitfenster der ETA (Auto-Taste Ein), ausserhalb Absenken (Vorlauf - Absenkung); die ETA schaltet die
+#   Pumpe ab, wenn der (abgesenkte) Vorlauf unter 'Aus bei Heizkurve unter' faellt (17 C: nur, wenn der Mischer auch oeffnet).
+#   Gelesen im selben ETA-Lauf wie HK_FENSTER (10 Anfragen mehr, eigener Fehlerweg: faellt der NG-Teil aus, bleibt das
+#   Haus-Fenster); der Plan nimmt den Zwischenstand ~/waermefelder_eta.json (Schluessel 'ng'), liest selbst nicht. Ohne NG-Werte:
+#   Schwelle NG_SOLL_AUS_C, ohne Fenster (Pumpe nach der Kurve wie NG_V2). Gestellt wird die ETA nur mit ~/werkzeug/eta_ng.py.
+#   Rueckweg nur die Regel: sed -i 's/^NG_FENSTER = True/NG_FENSTER = False/' ~/waermefelder.py
+NG_FENSTER = True
+NG_F_URI = (('ng_auto', '/120/10101/0/0/12126'), ('ng_absenkung', '/120/10101/0/0/12107'), ('ng_aus_unter', '/120/10101/0/0/12168'))
+NG_F_SLOT = '/120/10101/12113/0/%d'
+NG_F_TAGE = (1082, 1086, 1090, 1094, 1098, 1102, 1106)   # Zeitfenster 1 Montag..Sonntag (SR3110F); 2 und 3 haelt eta_ng.py leer
+# HAUS_ETA_V1 (14.10.2026): der Hauskreis zieht je Pumpenstunde H x (20 C - t) statt B2/24. Gemessen 12.10. 21:00 -> 14.10. 08:50
+#   (Puffer 114,7 -> -5,9 kWh, WP 50 kWh aus der ISG, kein Holz, NG-Mischer zu): 170 kWh in 35,8 h = 4,8 kWh/h bei ~9 C aussen;
+#   B2/24 gab 2,1, die Kern-Rate 1,0 (milde Septembernaechte, ohne Temperatur). Startwert H = ETA-Auslegung 12,6 kW bei -14 C
+#   (des Betreibers Parametrierung, 45 W/m2 x 280 m2) = 0,371 kW/K -> bei 9 C 4,1 kWh/h. [gesetzt; die erste Heizwoche liegt wegen des
+#   Aufheizens der Gebaeudemasse eher hoch -- widerlegt, wenn die Puffer-Nacht des Kerns ueber 5 Naechte > 1,3 x oder < 0,7 x Plan zeigt]
+#   Rueckweg: sed -i 's/^HAUS_ETA = True/HAUS_ETA = False/' ~/waermefelder.py -- B2/24 und NG-Winteranteil wie bis 13.10.
+HAUS_ETA = True
+HAUS_KW_K, HAUS_T_REF = 12.6 / 34.0, 20.0
+HAUS_ETA_KW_K = HAUS_KW_K   # die Auslegung als Rueckfall, wenn der Kern noch nicht misst
+# HAUS_KERN_V1 (14.10.2026): Kern V20 misst haus_kw_k aus den Puffer-Naechten; ab Status OK (n >= 5) gilt sein Wert, 0,15..0,8.
+#   Rueckweg: sed -i 's/^HAUS_KERN = True/HAUS_KERN = False/' ~/waermefelder.py -- immer die ETA-Auslegung
+HAUS_KERN = False
+# HAUS_REGLER_V1 (31.10.2026, b3110e): der Rueckfall des Hausbedarfs ist des Betreibers Regler input_number.haus_waermeverlust_kw_k
+#   (Paket gebaeude.yaml) statt der festen ETA-Eingabe 12,6 kW / 34 K = 0,371. Startwert 0,371 (Betreiber 28.10. A: die Auslegung
+#   bleibt, bis der Kern n >= 5 misst); der Wert ist eine Betriebsentscheidung am Regler. Zum Vergleich (GEBAEUDE.md): Bauplaene
+#   2014/15 -> Huelle 0,255 kW/K, + Nahwaermeleitung ~0,5 kW = ~0,28 ab Puffer im Beharrungszustand; Winterbilanz 25/26 ~0,27
+#   gleichwertig bei 3 C; Nacht 30./31.10. (Estrich kalt) Plan 31 gegen gemessen ~33 kWh mit 0,371.
+#   Der Kern (HAUS_KERN, ab n >= 5) geht weiter vor. Regler unlesbar oder ausserhalb HAUS_REGLER_MIN..MAX (das Minimum 0,15 des
+#   Helfers = 'nicht gesetzt') -> die ETA-Auslegung mit Grund. [gesetzt; widerlegt, wenn die Kern-Tagesbilanz n >= 5 ausserhalb
+#   0,22-0,34 kW/K liegt]  Rueckweg: sed -i 's/^HAUS_REGLER = True/HAUS_REGLER = False/' ~/waermefelder.py
+HAUS_REGLER = True
+HAUS_REGLER_EID = _rolle('regler.haus_waermeverlust_kw_k')
+HAUS_REGLER_MIN, HAUS_REGLER_MAX = 0.20, 0.50
+
+
+def haus_regler_wert(state):
+    """HAUS_REGLER_V1: Zustand des Reglers -> (kW/K, Quelle). Ohne gueltigen Wert die ETA-Auslegung mit Grund. Rein, wirft nie."""
+    if not HAUS_REGLER:
+        return HAUS_ETA_KW_K, 'ETA-Auslegung (HAUS_REGLER aus)'
+    try:
+        v = float(state)
+    except (TypeError, ValueError):
+        return HAUS_ETA_KW_K, 'ETA-Auslegung (Regler: %s)' % str(state)[:30]
+    if not (HAUS_REGLER_MIN <= v <= HAUS_REGLER_MAX):
+        return HAUS_ETA_KW_K, 'ETA-Auslegung (Regler %.3f ausserhalb %.2f..%.2f)' % (v, HAUS_REGLER_MIN, HAUS_REGLER_MAX)
+    return v, 'Gebaeude-Regler %.3f' % v
+
+
+def haus_kern_wert(attrs, rueck=None):
+    """HAUS_KERN_V1: Attribute von sensor.modell -> (kW/K, Quelle). Ohne OK-Wert der Rueckfall (HAUS_REGLER_V1: rueck = (Wert,
+    Quelle) aus dem Regler; ohne rueck die ETA-Auslegung). Rein, wirft nie."""
+    rw, rq = rueck if rueck else (HAUS_ETA_KW_K, 'ETA-Auslegung')
+    if not HAUS_KERN:
+        return rw, '%s (HAUS_KERN aus)' % rq
+    try:
+        w = attrs.get('haus_kw_k'); s = str(attrs.get('haus_kw_k_status') or '')
+        if w is not None and s.startswith('OK') and 0.15 <= float(w) <= 0.8:
+            return float(w), 'Kern n %s' % attrs.get('haus_kw_k_n')
+        return rw, '%s (Kern: %s)' % (rq, s[:50] or 'kein Wert')
+    except Exception as e:
+        return rw, '%s (Kern unlesbar: %s)' % (rq, str(e)[:40])
+# FS_WP_V2 (14.10.2026): der WP-Vorschlag der Fortschreibung (zweiter Lauf mit fester COP 4,23 und 1550 W) ist gestrichen --
+#   seit FS_WP_V1 (13.10.) aus und ohne Leser; die WP plant der Verteiler mit seiner Kennlinie und dem Guetegrad.
+#   Rueckweg: die Sicherung ~/waermefelder.py.bak_20261014_vor_b1410d (mit ~/fortschreibung.py.bak_20261014_vor_b1410d).
+PLAN = _rolle('aus.zeitreihe_plan_48h')
+BESTAND_GEGEN = _rolle('puffer.inhalt_kwh')
+# SOLARTERM_V1 (28.08.2026): die Kollektorebene. 5 Junkers-Flachkollektoren,
+# 12 m2 brutto / ~11 m2 Apertur, aufgestaendert ~70 Grad Sued [Betreiber, 28.08.].
+# Open-Meteo-Konvention: azimuth 0 = SUED, -90 Ost, +90 West.
+SOLAR_TILT, SOLAR_AZIMUT = 70, 0
+# TOLERANZ_V6 (30.07.2026, gemessen mit ~/prognose_zuordnung.py, 14 Tage):
+# Diese Schranke faengt NUR groben Unsinn - falscher Standort, Einheiten-
+# fehler, kaputte Antwort. Einen Stundenversatz kann sie nicht fangen:
+# die Differenz Prognose minus Fuehler besteht fast vollstaendig aus einem
+# systematischen Offset (Median |Abw| 1,70 K = Median Offset -1,70 K), und
+# eine um 1 h verschobene Zuordnung liegt bei ~1,8 K statt ~1,7 K. Bei
+# jeder Schwelle, die den Normalbetrieb durchlaesst, kommen 96-100 % der
+# verschobenen Stunden mit durch - auch ueber Fenster von 3, 6 und 12 h.
+# Mit 2,0 K brachen 39,5 % der Cron-Laeufe ab, meist 03-07 Uhr, und zwei
+# Ausfaelle hintereinander toeten den Sensor (expire_after 2400).
+# Der Offset hat einen Tagesgang -3,0 K (06 Uhr) bis -0,6 K (16 Uhr).
+# Verdacht: Fuehler unterm Vordach, Wand strahlt nachts nach. HYPOTHESE.
+# Beschluss Betreiber 30.07.: diese Groessenordnung ist fuer den Waermeplan
+# ohne Belang und darf den Lauf nicht toeten. Divergenz 62.
+T0_TOLERANZ_K = 15.0        # Abnahme: Prognosestunde 0 gegen die Messung
+# M12_ZEIT_V1 (06.10.2026) - Review M-12, Zeitachse der Open-Meteo-Werte.
+#   STRAHLUNG_VORSTUNDE: Open-Meteo-Strahlung ist das Mittel der VORSTUNDE (Doku:
+#     "average of the preceding hour"), der Plan beschriftet den BEGINN der Stunde.
+#     An: die Stunde [t, t+1) bekommt den Wert mit Stempel t+1. temperature_2m ist ein
+#     Momentanwert ("Instant") und bleibt auf ihrem Stempel.
+#   SOMMERZEIT_TAGE: Planstunde und Open-Meteo-Wert treffen sich ueber den ABSOLUTEN
+#     Zeitpunkt, nicht ueber die Uhrzeit. Open-Meteo stempelt eine Antwort mit EINEM
+#     Offset (dem beim Abruf, utc_offset_seconds), PLAN48 jede Stunde mit ihrem echten.
+#     Ueber die Uhrzeit verrutschte an den Umstellungstagen alles hinter der Umstellung
+#     um 1 h, und im Herbst fielen die beiden 02:00-Stunden zusammen.
+#   Rueckweg: beide False = Zuordnung wie vor M12 (--selftest vergleicht das mit der
+#   eingefrorenen alten Fassung).
+STRAHLUNG_VORSTUNDE = True
+SOMMERZEIT_TAGE = True
+
+
+# ---- Rechenlogik (ohne Netz, damit pruefbar) -------------------------------------
+def tagesbedarf(t_mittel):
+    """B2-Heizgerade. Oberhalb der Heizgrenze ist der Bedarf null, nicht negativ."""
+    if t_mittel >= HEIZGRENZE:
+        return 0.0
+    return max(0.0, B2_A - B2_B * t_mittel)
+
+
+def dt_gekappt(t):
+    """Heizwirksame Temperaturdifferenz. Stunden ueber der Heizgrenze zaehlen null -
+    ein Haus gewinnt keine Waerme zurueck, wenn es draussen warm ist."""
+    return max(0.0, HEIZGRENZE - t)
+
+
+def summe_dt_tag(temperaturen_des_tages):
+    """Normierungsgroesse: Summe der gekappten dT ueber ALLE 24 Stunden des Tages.
+    ACHTUNG: NICHT 24 * (HEIZGRENZE - Tagesmittel) verwenden. Das arithmetische Tagesmittel
+    rechnet warme Stunden mit NEGATIVEM dT herein, die gekappte Stundenreihe aber nicht -
+    an einem Uebergangstag (tags ueber, nachts unter der Heizgrenze) faellt die Summe
+    dadurch zu klein aus und der Bedarf wird ueberschaetzt."""
+    return sum(dt_gekappt(t) for t in temperaturen_des_tages)
+
+
+def bedarf_stunde(t_h, t_tagesmittel, sum_dt):
+    """Stundenbedarf aus dem Tagesbedarf, verteilt ueber die heizwirksame Differenz.
+    Der Transmissionsverlust eines Hauses ist proportional zu dT - deshalb wird NICHT
+    gleichmaessig verteilt. Die Normierung kommt aus den vollen 24 Stunden des Tages,
+    auch wenn der 48-h-Horizont den Tag anschneidet."""
+    if sum_dt <= 0 or t_tagesmittel >= HEIZGRENZE:
+        return 0.0
+    return tagesbedarf(t_tagesmittel) * dt_gekappt(t_h) / sum_dt
+
+
+def bestand_kwh(temperaturen):
+    """Puffer-Waermeinhalt aus dem ETA-Dreiklang. Je Zone ab PUFFER_BASIS."""
+    return sum(max(t - PUFFER_BASIS, 0.0) * KWH_JE_K for t in temperaturen)
+
+
+def naiv(iso):
+    """PLAN48 liefert '2026-07-29T11:00:00+02:00', Open-Meteo '2026-07-29T11:00'.
+    Beide auf lokale naive Stunde bringen - sonst trifft kein Schluessel den anderen."""
+    d = dt.datetime.fromisoformat(iso)
+    if d.tzinfo is not None:
+        d = d.replace(tzinfo=None)
+    return d.replace(minute=0, second=0, microsecond=0)
+
+
+def auf_achse(achse, quelle, name, schluessel=None):
+    """Werte der Quelle auf die Stundenachse legen. KEIN stiller Fallback: fehlt eine
+    Stunde, bricht es ab und sagt welche - eine Luecke im Plan waere sonst eine Null.
+    M12_ZEIT_V1: schluessel = plan_schluessel(...) ordnet ueber den Zeitpunkt zu;
+    ohne ihn wie bisher ueber die Uhrzeit (naiv)."""
+    aus, fehlt = [], []
+    if schluessel is None:
+        schluessel = [naiv(iso) for iso in achse]
+    for k in schluessel:
+        if k in quelle:
+            aus.append(quelle[k])
+        else:
+            fehlt.append(k.strftime('%d.%m %H:%M'))
+    if fehlt:
+        raise SystemExit('ABBRUCH: %s deckt %d der %d Planstunden nicht ab.\n'
+                         '  Erste fehlende: %s' % (name, len(fehlt), len(achse), fehlt[:5]))
+    return aus
+
+
+# ---- M12_ZEIT_V1 (06.10.2026): Zeitachse der Open-Meteo-Werte ----------------------
+# Netzfrei und vor dem Selbsttest, damit --selftest genau diese Stellen rechnet. Belege:
+#  - Open-Meteo-Doku (open-meteo.com/en/docs): shortwave_radiation, direct_radiation,
+#    diffuse_radiation, global_tilted_irradiance ... "average of the preceding hour";
+#    temperature_2m "Instant"; *_instant = Strahlung zum Stempel.
+#  - Open-Meteo-Maintainer (GitHub open-meteo, Issues 488, 1545, 1764, Diskussion 1798):
+#    EIN Offset fuer die ganze Antwort, aufgeloest zum Zeitpunkt des Abrufs, keine
+#    Sommerzeit-Umstellung darin; jeder Tag der Antwort hat 24 Stunden - auch im Archiv.
+OM_VORSTUNDE = ('shortwave_radiation', 'direct_radiation', 'diffuse_radiation',
+                'direct_normal_irradiance', 'global_tilted_irradiance',
+                'terrestrial_radiation')
+STUNDE = dt.timedelta(hours=1)
+
+
+def om_versatz(antwort):
+    """Der EINE Offset, mit dem Open-Meteo diese Antwort gestempelt hat. Fehlt er: None,
+    dann bleibt die Zuordnung ueber die Uhrzeit wie vor M12 (om_felder sagt es an)."""
+    s = antwort.get('utc_offset_seconds')
+    if isinstance(s, bool) or not isinstance(s, (int, float)):
+        return None
+    return dt.timedelta(seconds=s)
+
+
+def om_schluessel(zeiten, versatz, tz):
+    """Open-Meteo-Stempel -> Schluessel im festen Rahmen der Antwort (naive Zeit = UTC +
+    versatz). Im belegten Format ist das die Identitaet. Kaeme die Antwort doch in echter
+    Ortszeit (Herbst 02:00 doppelt, Fruehjahr 02:00 fehlt), liest zoneinfo sie, die
+    Wiederholung als zweite Stunde (fold=1). Ergibt keine Lesart eine lueckenlose
+    Stundenfolge, bleibt es bei der Uhrzeit wie vor M12 - mit Hinweis, ohne Abbruch.
+    -> (schluessel, versatz); versatz None = kein Rahmen, BEIDE Seiten ueber die Uhrzeit."""
+    roh = [naiv(t) for t in zeiten]
+    if versatz is None or all(b - a == STUNDE for a, b in zip(roh, roh[1:])):
+        return roh, versatz
+    try:
+        from zoneinfo import ZoneInfo
+        zone, aus, gesehen = ZoneInfo(tz), [], set()
+        for n in roh:
+            u = n.replace(tzinfo=zone, fold=1 if n in gesehen else 0)
+            gesehen.add(n)
+            aus.append(u.astimezone(dt.timezone.utc).replace(tzinfo=None) + versatz)
+    except Exception as ex:
+        print('Hinweis M12: Ortszeit %s nicht lesbar (%s) - Zuordnung ueber die Uhrzeit.'
+              % (tz, ex))
+        return roh, None
+    if all(b - a == STUNDE for a, b in zip(aus, aus[1:])):
+        return aus, versatz
+    print('Hinweis M12: Open-Meteo-Zeitachse ist weder ein fester Offset noch Ortszeit %s'
+          ' - Zuordnung ueber die Uhrzeit wie vor M12.' % tz)
+    return roh, None
+
+
+def vorstunde_auf_beginn(reihe):
+    """Strahlung: der Open-Meteo-Wert mit Stempel t ist das Mittel ueber [t-1h, t). Der
+    Plan beschriftet den BEGINN der Stunde (fortschreibung.py Z276-277), also bekommt die
+    Stunde [t, t+1) den Wert mit Stempel t+1. Die Schluessel liegen im festen Rahmen der
+    Antwort, t+1 ist dort immer genau die naechste Stunde.
+    HORIZONTENDE: die letzte Stunde der Antwort hat keinen Nachfolger und bleibt LEER -
+    kein gehaltener Wert, keine erfundene Null; auf_achse meldet sie wie jede Luecke.
+    Der Live-Pfad erreicht sie nicht: der Plan braucht hoechstens den Stempel Tag 2
+    23:00, die Antwort (forecast_days=4, seit WETTER_SPEICHER_V1 7) reicht bis Tag 3 (6) 23:00."""
+    return {k - STUNDE: v for k, v in reihe.items()}
+
+
+def om_felder(antwort, tz, felder):
+    """Die EINE Stelle, an der Open-Meteo-Stundenwerte ihre Schluessel bekommen (Live-
+    Pfad und --winter). Temperatur bleibt auf ihrem Stempel, Strahlung (OM_VORSTUNDE)
+    wandert auf den Stundenbeginn. -> ({feld: {schluessel: wert}}, versatz)"""
+    h = antwort.get('hourly', {})
+    versatz = om_versatz(antwort) if SOMMERZEIT_TAGE else None
+    if SOMMERZEIT_TAGE and versatz is None:
+        print('Hinweis M12: utc_offset_seconds fehlt - Zuordnung ueber die Uhrzeit wie vor M12.')
+    k, versatz = om_schluessel(h.get('time', []), versatz, tz)
+    aus = {}
+    for f in felder:
+        r = {a: v for a, v in zip(k, h.get(f, [])) if v is not None}
+        aus[f] = vorstunde_auf_beginn(r) if (STRAHLUNG_VORSTUNDE and f in OM_VORSTUNDE) else r
+    return aus, versatz
+
+
+def plan_schluessel(achse, versatz, tz):
+    """Planstunde -> Schluessel im Rahmen der Open-Meteo-Antwort, ueber den ABSOLUTEN
+    Zeitpunkt. PLAN48 traegt den Offset je Stunde ('2026-10-25T02:00:00+01:00'), damit
+    sind die doppelte Herbst- und die fehlende Fruehjahrsstunde eindeutig. Eine Stunde
+    ohne Offset gilt als Ortszeit tz (Wiederholung = zweite, fold=1).
+    versatz None, oder Ortszeit nicht lesbar: wie vor M12 ueber die Uhrzeit (naiv)."""
+    if versatz is None:
+        return [naiv(x) for x in achse]
+    aus, gesehen = [], set()
+    try:
+        for iso in achse:
+            d = dt.datetime.fromisoformat(iso)
+            if d.tzinfo is None:
+                from zoneinfo import ZoneInfo
+                n = d
+                d = d.replace(tzinfo=ZoneInfo(tz), fold=1 if n in gesehen else 0)
+                gesehen.add(n)
+            u = d.astimezone(dt.timezone.utc).replace(tzinfo=None) + versatz
+            aus.append(u.replace(minute=0, second=0, microsecond=0))
+    except Exception as ex:
+        print('Hinweis M12: Planachse nicht ueber den Zeitpunkt lesbar (%s) - Zuordnung'
+              ' ueber die Uhrzeit wie vor M12.' % ex)
+        return [naiv(x) for x in achse]
+    return aus
+
+
+def bedarf_vektor(plan_k, t_aussen, T_Q, TAG_Q):
+    """Schritt 5 des Live-Laufs, Rechenweg unveraendert - nur hierher verlegt, damit
+    --selftest ihn an den Umstellungstagen rechnet. Tagesmittel UND Normierung kommen
+    aus den vollen Tagen der Open-Meteo-Antwort, nicht aus den angeschnittenen
+    Planstunden. M12_ZEIT_V1: plan_k liegt im Rahmen der Antwort; dort hat jeder volle
+    Tag 24 Stunden, auch am 25.10. und am 28.03. Die Ortstage mit 25/23 Stunden gibt es
+    nur auf der Planachse, und deren Stunden landen einzeln auf ihrem Zeitpunkt. Die
+    24-Pruefung faengt deshalb nur noch eine wirklich unvollstaendige Antwort."""
+    TAGSTUNDEN, SUM_DT = {}, {}
+    for k, v in T_Q.items():
+        d = k.strftime('%Y-%m-%d')
+        TAGSTUNDEN[d] = TAGSTUNDEN.get(d, 0) + 1
+        SUM_DT[d] = SUM_DT.get(d, 0.0) + dt_gekappt(v)
+    bedarf, tage = [], {}
+    for k, t in zip(plan_k, t_aussen):
+        d = k.strftime('%Y-%m-%d')
+        tm = TAG_Q.get(d)
+        if tm is None:
+            raise SystemExit('ABBRUCH: kein Tagesmittel fuer %s.' % d)
+        if TAGSTUNDEN.get(d, 0) != 24:
+            raise SystemExit('ABBRUCH: fuer %s liefert Open-Meteo %d statt 24 Stunden - die\n'
+                             '  Normierung des Tagesgangs waere dann falsch.'
+                             % (d, TAGSTUNDEN.get(d, 0)))
+        tage[d] = tm
+        bedarf.append(round(bedarf_stunde(t, tm, SUM_DT[d]), 3))
+    return bedarf, tage
+
+
+# ---- HK_MODELL_V1: Hausbedarf aus dem Pumpenmodell (rein, ohne Netz) ----------------
+def hk_daempfe(reihe, bis, tau_h=None):
+    """Gedaempfte Temperatur zur Zeit bis aus einer Stufenreihe [(datetime, Grad)], aufsteigend; der Wert gilt bis zum naechsten
+    Stempel. Exakte Exponential-Daempfung je Stufe. -> None ohne Werte."""
+    import math
+    tau_h = tau_h or HK_TAU_H
+    r = [(t, v) for t, v in reihe if t <= bis]
+    if not r:
+        return None
+    g = r[0][1]
+    for (t, v), nxt in zip(r, [x[0] for x in r[1:]] + [bis]):
+        h = max(0.0, (nxt - t).total_seconds() / 3600.0)
+        g = v + (g - v) * math.exp(-h / tau_h)
+    return g
+
+
+def hk_pumpe_plan(g0, an0, t_stunden, tau_h=None):
+    """Pumpe je Planstunde: Stunde 0 = der Zustand jetzt (an0), danach je Stunde daempfen und mit Hysterese schalten.
+    -> (pumpe[0/1], gedaempft[])."""
+    import math
+    tau_h = tau_h or HK_TAU_H
+    k = math.exp(-1.0 / tau_h)
+    g, an = g0, 1 if an0 else 0
+    pumpe, gl = [an], [round(g, 2)]
+    for t in t_stunden[:-1]:
+        g = t + (g - t) * k
+        if g < HK_EIN_C:
+            an = 1
+        elif g > HK_AUS_C:
+            an = 0
+        pumpe.append(an); gl.append(round(g, 2))
+    return pumpe, gl
+
+
+def haus_stunde(t):
+    """HAUS_ETA_V1: Waerme des Hauskreises je Pumpenstunde [kWh] -- H x (20 - t); ohne Schalter die B2-Gerade / 24."""
+    return HAUS_KW_K * max(0.0, HAUS_T_REF - t) if HAUS_ETA else max(0.0, B2_A - B2_B * t) / 24.0
+
+
+def hk_bedarf(t_korr, pumpe):
+    """kWh je Stunde: der Hauskreis je Stunde bei der korrigierten Temperatur, nur bei laufender Pumpe (HAUS_ETA_V1)."""
+    return [round(p * haus_stunde(t), 3) for t, p in zip(t_korr, pumpe)]
+
+
+def eta_zahl(sv):
+    """HK_FENSTER_V1: strValue der ETA ('12,0', '20', '-3,5') -> float; ValueError sonst."""
+    return float(str(sv).strip().split()[0].replace(',', '.'))
+
+
+def eta_slot(sv):
+    """HK_FENSTER_V1: Zeitfenster '05:00 - 22:00' -> (300, 1320) Minuten; '00:00 - 00:00' (leer) -> None; ValueError sonst."""
+    a, b = [x.strip() for x in str(sv).split('-')]
+    m = [int(x.split(':')[0]) * 60 + int(x.split(':')[1]) for x in (a, b)]
+    if not (0 <= m[0] <= 1440 and 0 <= m[1] <= 1440):
+        raise ValueError('Zeitfenster %r ausserhalb 00:00..24:00' % sv)
+    return None if m[1] <= m[0] else (m[0], m[1])
+
+
+def hk_fenster_absenk(achse_iso, slots):
+    """HK_FENSTER_V1: -> je Planstunde True, wenn ihre Mitte ausserhalb aller Zeitfenster ihres Wochentags liegt (Ortszeit der Achse).
+    slots: 7 Listen (Montag..Sonntag) mit (von, bis) in Minuten oder None."""
+    out = []
+    for a in achse_iso:
+        d = dt.datetime.fromisoformat(a)
+        m = d.hour * 60 + d.minute + 30
+        out.append(not any(s is not None and s[0] <= m < s[1] for s in slots[d.weekday()]))
+    return out
+
+
+def hk_fenster_anteil(g, pumpe, absenk, par, schieber_pct):
+    """HK_FENSTER_V1: Anteil des Normalbedarfs je Stunde (0..1). Normal = die Pumpe nach der Aussentemperatur (pumpe); abgesenkt:
+    Vorlauf = Kurve(g) + Schieber - Absenkung, aus unter 'Aus bei Heizkurve unter' (bei 'Abschalten') oder ueber der Heizgrenze fuer
+    Absenken, sonst (Vorlauf abgesenkt - Raum) / (Vorlauf - Raum)."""
+    sk = schieber_pct * HK_VL_K_JE_PCT; f = []
+    for gg, p, ab in zip(g, pumpe, absenk):
+        if not p or not ab:
+            f.append(1.0 if p else 0.0); continue
+        vl = min(par['vmax'], par['p10'] + (par['p_10'] - par['p10']) * (10.0 - gg) / 20.0 + sk)
+        vla = vl - par['absenkung']
+        if gg > par['hg_absenken'] or (str(par.get('niedrig')) == 'Abschalten' and vla < par['aus_unter']):
+            f.append(0.0)
+        else:
+            f.append(round(max(0.01, min(1.0, (vla - HK_RAUM_C) / max(0.1, vl - HK_RAUM_C))), 3))   # laeuft die Pumpe, zaehlt sie als an (Leitung)
+    return f
+
+
+def haus_speicher(base, pumpe, anteil, d0, c=None, k=None, emax=None, leit=None):
+    """HAUS_NACHLADEN_V1: das Haus als Speicher. base = Bedarf je Pumpenstunde [kWh], pumpe = Normalbetrieb 0/1, anteil = was die
+    ETA davon liefert (0..1), d0 = Fehlbetrag jetzt [K]. Je Stunde: fehlt etwas (Pumpe normal an, Anteil < 1), waechst d um
+    (base x (1 - Anteil) - Leitung, wenn die Pumpe steht) / c; laeuft die Pumpe (Anteil > 0), kommt min(emax, k x d) dazu und d sinkt.
+    -> (Mehr je Stunde [kWh], d je Stunde [K]). Rein."""
+    c = c or HAUS_NACH_C; k = HAUS_NACH_K if k is None else k; emax = HAUS_NACH_MAX_KW if emax is None else emax
+    leit = HK_LEITUNG_KW if leit is None else leit
+    d = max(0.0, d0); mehr, dl = [], []
+    for b, p, a in zip(base, pumpe, anteil):
+        if p and a < 1.0:
+            d += max(0.0, b * (1.0 - a) - (leit if a <= 0.0 else 0.0)) / c
+        e = 0.0
+        if a > 0.0 and d > 0.0:
+            e = min(emax, k * d, d * c)
+            d -= e / c
+        mehr.append(round(e, 3)); dl.append(round(d, 3))
+    return mehr, dl
+
+
+def haus_fehl_k(mittel_state, mittel_alter_min, normal_state):
+    """HAUS_NACHLADEN_V1: gemessener Fehlbetrag [K] -> (d0, Grund). Rein, wirft nie."""
+    try:
+        n = float(normal_state)
+    except (TypeError, ValueError):
+        return 0.0, 'normal unlesbar (%s)' % str(normal_state)[:20]
+    if not (HAUS_NORMAL_MIN <= n <= HAUS_NORMAL_MAX):
+        return 0.0, 'normal nicht gesetzt (%.1f)' % n
+    try:
+        m = float(mittel_state)
+    except (TypeError, ValueError):
+        return 0.0, 'Abluft unlesbar (%s)' % str(mittel_state)[:20]
+    if not (5.0 <= m <= 35.0):
+        return 0.0, 'Abluft %.1f C unplausibel' % m
+    if mittel_alter_min is not None and mittel_alter_min > HAUS_MITTEL_ALT_MIN:
+        return 0.0, 'Abluft %.0f min alt' % mittel_alter_min
+    d = max(0.0, n - m - HAUS_NACH_TOTBAND_K)
+    return round(d, 2), 'Haus %.1f C, normal %.1f C' % (m, n)
+
+
+def hk_fenster_text(achse_iso, anteil, pumpe):
+    """HK_FENSTER_V1: die Stunden, in denen die ETA die Pumpe abschaltet, als Spannen 'TT. HH-HH' (hoechstens drei)."""
+    sp = []; a0 = None
+    for i, (a, f, p) in enumerate(zip(achse_iso, anteil, pumpe)):
+        aus = bool(p) and f <= 0.0
+        if aus and a0 is None:
+            a0 = i
+        if (not aus or i == len(anteil) - 1) and a0 is not None:
+            e = i if not aus else i + 1
+            d0 = dt.datetime.fromisoformat(achse_iso[a0]); d1 = d0 + dt.timedelta(hours=e - a0)
+            sp.append('%s-%s' % (d0.strftime('%d. %H'), d1.strftime('%H'))); a0 = None
+    return ', '.join(sp[:3]) if sp else 'keine'
+
+
+def pumpe_plan(g0, an0, t_stunden, tau_h, ein_c, aus_c):
+    """NG_KREIS_V1: wie hk_pumpe_plan, mit eigener Zeitkonstante und Schwellen. -> (pumpe[0/1], gedaempft[])."""
+    import math
+    k = math.exp(-1.0 / tau_h)
+    g, an = g0, 1 if an0 else 0
+    pumpe, gl = [an], [round(g, 2)]
+    for t in t_stunden[:-1]:
+        g = t + (g - t) * k
+        if g < ein_c:
+            an = 1
+        elif g > aus_c:
+            an = 0
+        pumpe.append(an); gl.append(round(g, 2))
+    return pumpe, gl
+
+
+def ng_kw(t, nenn_kw=None):
+    """NG_KREIS_V1: Waerme je Pumpenstunde [kWh] bei Aussentemperatur t (Nennheizlast-Gerade, 0 ab NG_T_REF)."""
+    n = NG_NENN_KW if nenn_kw is None else nenn_kw
+    return max(0.0, n * (NG_T_REF - t) / (NG_T_REF - NG_T_NORM))
+
+
+def ng_winteranteil(t):
+    """Laufanteil des NG-Kreises, mit dem er in der B2-Gerade steckt: 1 unter NG_F_LO, 0 ueber NG_F_HI, linear dazwischen."""
+    return max(0.0, min(1.0, (NG_F_HI - t) / (NG_F_HI - NG_F_LO)))
+
+
+def ng_aufheiz(h_vorher, p_ng):
+    """NG_AUFHEIZ_V1: Faktor je Planstunde -- 1 + (MAX - 1) x (1 - h/H), h = Pumpenstunden der letzten 72 h + geplante davor."""
+    out, h = [], float(h_vorher)
+    for pn in p_ng:
+        out.append(round(1.0 + (NG_AUFHEIZ_MAX - 1.0) * max(0.0, 1.0 - h / NG_AUFHEIZ_H), 3))
+        h += pn
+    return out
+
+
+def ng_soll(t, p1=NG_P1_C, p2=NG_P2_C):
+    """NG_V2: Vorlauf-Soll der ETA-Kurve bei gedaempfter Aussentemperatur t (Gerade durch +10/p1 und -10/p2, Deckel VMAX)."""
+    return min(NG_VMAX_C, p1 + (p2 - p1) * (10.0 - t) / 20.0)
+
+
+def ng_aus_grenze(p1=NG_P1_C, p2=NG_P2_C, aus=None):
+    """NG_V2: gedaempfte Aussentemperatur, ueber der das Soll unter aus (Vorgabe NG_SOLL_AUS_C) faellt (Pumpe aus)."""
+    aus = NG_SOLL_AUS_C if aus is None else aus
+    return 10.0 - 20.0 * (aus - p1) / (p2 - p1)
+
+
+def ng_stunde_v2(g, p1=NG_P1_C, p2=NG_P2_C, nenn_kw=None, heiz_f=1.0):
+    """NG_V2: Waerme je Pumpenstunde [kWh] -- Leerlauf, dazu der Heizteil, sobald das Soll den Ruhe-Vorlauf uebersteigt."""
+    n = NG_NENN_KW if nenn_kw is None else nenn_kw
+    k = max(0.0, n - NG_LEER_KWH) / max(1.0, ng_soll(NG_T_NORM, p1, p2) - NG_V_RUHE_C)
+    return NG_LEER_KWH + heiz_f * k * max(0.0, ng_soll(g, p1, p2) - NG_V_RUHE_C)
+
+
+def ng_punkte(lies):
+    """NG_V2: die zwei Stuetzpunkte live (lies(entity) -> str); unlesbar oder unplausibel -> Festwerte mit Grund."""
+    try:
+        p1, p2 = float(lies(NG_P1_ENT)), float(lies(NG_P2_ENT))
+        if not (5.0 <= p1 < p2 <= 60.0):
+            raise ValueError('Stuetzpunkte %.1f/%.1f unplausibel' % (p1, p2))
+        return p1, p2, 'Kurve ETA %.0f/%.0f' % (p1, p2)
+    except Exception as e:
+        return NG_P1_C, NG_P2_C, 'Kurve %.0f/%.0f (Festwert: %s)' % (NG_P1_C, NG_P2_C, str(e)[:50])
+
+
+def ng_fenster_par(holen=None):
+    """NG_FENSTER_V1: Schwelle, Absenkung und Zeitfenster des NG-Kreises aus dem ETA-Zwischenstand (liest die ETA nicht selbst).
+    -> ({'aus', 'absenk', 'slots' (7 Listen fuer hk_fenster_absenk) oder None}, Text). Wirft nie."""
+    fest = {'aus': NG_SOLL_AUS_C, 'absenk': None, 'slots': None}
+    if not NG_FENSTER:
+        return fest, 'NG ohne Fenster (Schalter aus), aus unter %.0f C (Festwert)' % NG_SOLL_AUS_C
+    try:
+        holen = holen or eta_fenster_holen
+        fp, fq = holen(budget=0.0)
+        ng = (fp or {}).get('ng')
+        if not ng:
+            raise ValueError((fp or {}).get('ng_fehler') or 'keine NG-Werte (%s)' % fq)
+        aus = float(ng['ng_aus_unter'])
+        if not 5.0 <= aus <= 40.0:
+            raise ValueError('aus unter %.1f C ausserhalb 5..40' % aus)
+        if str(ng.get('ng_auto')) != 'Ein':
+            return {'aus': aus, 'absenk': None, 'slots': None}, 'NG ohne Fenster: Auto %s, aus unter %.0f C (%s)' % (ng.get('ng_auto'), aus, fq)
+        absk = float(ng['ng_absenkung'])
+        if not 0.0 <= absk <= 50.0 or len(ng['ng_slots']) != 7:
+            raise ValueError('Absenkung %.1f K oder %d Tage unplausibel' % (absk, len(ng['ng_slots'])))
+        slots = [[tuple(x)] if x else [] for x in ng['ng_slots']]
+        t0 = ' '.join('%02d:%02d-%02d:%02d' % (x[0] // 60, x[0] % 60, x[1] // 60, x[1] % 60) for x in slots[dt.datetime.now().weekday()]) or 'keins'
+        return {'aus': aus, 'absenk': absk, 'slots': slots}, 'NG-Fenster %s, Absenkung %.0f K, aus unter %.0f C (%s)' % (t0, absk, aus, fq)
+    except Exception as e:
+        return fest, 'NG ohne Fenster: %s, aus unter %.0f C (Festwert)' % (str(e)[:60], NG_SOLL_AUS_C)
+
+
+def ng_fenster_pumpe(ng_g, absenk, p1, p2, aus, absenkung):
+    """NG_FENSTER_V1: NG-Pumpe je Stunde -- im Zeitfenster an, wenn das Soll >= aus; ausserhalb, wenn Soll - Absenkung >= aus."""
+    return [1 if ng_soll(g, p1, p2) - (absenkung if ab else 0.0) >= aus else 0 for g, ab in zip(ng_g, absenk)]
+
+
+def pumpen_stunden(reihe, von, bis):
+    """Stunden mit Zustand 'Ein' zwischen von und bis aus einer Stufenreihe [(datetime, 'Ein'/'Aus')], aufsteigend."""
+    r = sorted(reihe); h = 0.0
+    for (t, z), nxt in zip(r, [x[0] for x in r[1:]] + [bis]):
+        a, b = max(t, von), min(nxt, bis)
+        if z == 'Ein' and b > a:
+            h += (b - a).total_seconds() / 3600.0
+    return h
+
+
+def hk_bedarf_v2(t_korr, p_haus, p_ng, nenn_kw=None, faktor=1.0, t_tag=None):
+    """NG_KREIS_V1: -> (gesamt, haus, ng) je Stunde [kWh]. Haus = (B2/24 - NG-Winteranteil) bei laufender Hauspumpe,
+    NG = Waerme je Pumpenstunde x Kern-Faktor bei laufender NG-Pumpe. Die Winteranteile ziehen den unskalierten Wert ab --
+    die B2 enthaelt, was sie im Winter gemessen hat. t_tag: Tagesmittel je Stunde fuer den Winteranteil (fehlt -> t)."""
+    ges, haus, ng = [], [], []
+    tt = t_tag if t_tag is not None else t_korr
+    fk = faktor if isinstance(faktor, list) else [faktor] * len(t_korr)
+    for t, td, ph, pn, faktor in zip(t_korr, tt, p_haus, p_ng, fk):
+        b2 = max(0.0, B2_A - B2_B * t) / 24.0
+        h = ph * (haus_stunde(t) if HAUS_ETA else max(0.0, b2 - ng_winteranteil(td) * ng_kw(t, nenn_kw)))   # HAUS_ETA_V1: ohne NG-Anteil (die Auslegung ist nur das Haus)
+        n = pn * ng_kw(t, nenn_kw) * faktor
+        haus.append(round(h, 3)); ng.append(round(n, 3)); ges.append(round(h + n, 3))
+    return ges, haus, ng
+
+
+def tagesmittel_je_stunde(achse_iso, t):
+    """NG_KREIS_V1: je Stunde das Mittel aller Planstunden desselben Ortstages (angeschnittene Tage: ihre Stunden im Plan)."""
+    d = [a[:10] for a in achse_iso]; m = {}
+    for k, v in zip(d, t):
+        m.setdefault(k, []).append(v)
+    return [round(sum(m[k]) / len(m[k]), 2) for k in d]
+
+
+def hk_korrigiert(achse_iso, t_aussen):
+    """Prognose -> eigener Fuehler: + HK_VERSATZ der Ortsstunde (die Achse traegt ihren Versatz im Stempel)."""
+    return [round(t + HK_VERSATZ[dt.datetime.fromisoformat(a).hour], 2) for a, t in zip(achse_iso, t_aussen)]
+
+
+# ---- Selbsttest -------------------------------------------------------------------
+def selftest():
+    global HAUS_ETA, NG_FENSTER
+    NG_FENSTER = True   # NG_FENSTER_V1: die Faelle brauchen den Schalter an (der Rueckweg-sed darf den Selbsttest nicht roeten)
+    _haus_alt = HAUS_ETA; HAUS_ETA = False   # HAUS_ETA_V1: die Altfaelle pruefen die B2-Rechnung, die neuen Faelle am Ende
+    ok = [True]
+
+    def chk(n, b):
+        print('  [%s] %s' % ('ok' if b else 'FEHLER', n))
+        ok[0] = ok[0] and b
+
+    print('== SELFTEST waermefelder (fragt nichts ab) ==')
+    chk('B2 bei 0 Grad = 111 kWh (B2_V2)', abs(tagesbedarf(0.0) - 111.0) < 1e-9)
+    chk('B2 bei -5 Grad = 143,75 kWh (B2_V2)', abs(tagesbedarf(-5.0) - 143.75) < 0.01)
+    chk('ueber der Heizgrenze ist der Bedarf 0', tagesbedarf(20.0) == 0.0)
+    chk('an der Heizgrenze ist der Bedarf 0', tagesbedarf(HEIZGRENZE) == 0.0)
+
+    def tagesreihe(temps):
+        """Hilfsgroessen wie im Hauptlauf: Mittel und Normierung aus 24 Stunden."""
+        return sum(temps) / len(temps), summe_dt_tag(temps)
+
+    # Konstruktionsprobe 1: konstante Temperatur reproduziert die Tagessumme
+    t = -5.0
+    m, s_dt = tagesreihe([t] * 24)
+    s = sum(bedarf_stunde(t, m, s_dt) for _ in range(24))
+    chk('24 h konstant -> Tagessumme', abs(s - tagesbedarf(t)) < 1e-9)
+
+    # Konstruktionsprobe 2: Tagesgang, kalte Stunden tragen mehr - Summe bleibt exakt
+    reihe = [-10.0] * 12 + [0.0] * 12
+    m, s_dt = tagesreihe(reihe)
+    werte = [bedarf_stunde(x, m, s_dt) for x in reihe]
+    chk('kalte Stunde > warme Stunde', werte[0] > werte[12])
+    chk('Tagesgang erhaelt die Summe', abs(sum(werte) - tagesbedarf(m)) < 1e-9)
+    chk('Gegenprobe: nicht gleichverteilt',
+        abs(werte[0] - tagesbedarf(m) / 24.0) > 0.1)
+
+    # DER FALL, DER DIE ERSTE FASSUNG WIDERLEGT HAT: Uebergangstag mit Stunden ueber
+    # der Heizgrenze. Mit Normierung auf 24*(Heizgrenze-Tagesmittel) kam hier eine um
+    # 23 % zu hohe Tagessumme heraus (bei Heizgrenze 15,3; bei 16,3 sind es 16 % -- B2_V2, Schwelle 1,1).
+    warm = [20.0] * 12 + [-10.0] * 12
+    m2, s_dt2 = tagesreihe(warm)
+    w2 = [bedarf_stunde(x, m2, s_dt2) for x in warm]
+    chk('warme Stunde traegt 0, nicht negativ', w2[0] == 0.0 and min(w2) >= 0.0)
+    chk('Uebergangstag: Summe bleibt die Tagessumme',
+        abs(sum(w2) - tagesbedarf(m2)) < 1e-9)
+    chk('Gegenprobe: die falsche Normierung waere hier zu gross',
+        sum(tagesbedarf(m2) / 24.0 * dt_gekappt(x) / (HEIZGRENZE - m2) for x in warm)
+        > tagesbedarf(m2) * 1.1)   # B2_V2: Faktor (Hg+10)/(2*(Hg-5)) = 1,164 bei Hg 16,3
+
+    # Sommerfall: kein Bedarf, und keine Division durch null
+    m3, s_dt3 = tagesreihe([22.0] * 24)
+    chk('Sommertag -> alles 0 ohne Division durch null',
+        all(bedarf_stunde(x, m3, s_dt3) == 0.0 for x in (18.0, 25.0)))
+
+    # Bestand
+    chk('Bestand bei 23 Grad = 0', bestand_kwh([23.0, 23.0, 23.0]) == 0.0)
+    chk('Bestand unter der Basis wird nicht negativ', bestand_kwh([10.0, 10.0, 10.0]) == 0.0)
+    b = bestand_kwh([60.6, 59.8, 51.1])
+    chk('Bestand aus echten Fuehlerwerten (~158 kWh)', 150.0 < b < 165.0)
+
+    # Zeitachse
+    chk('Offset wird abgestreift',
+        naiv('2026-07-29T11:00:00+02:00') == dt.datetime(2026, 7, 29, 11, 0))
+    chk('naive Zeit bleibt', naiv('2026-07-29T11:00') == dt.datetime(2026, 7, 29, 11, 0))
+    chk('Minuten werden auf die Stunde gelegt',
+        naiv('2026-07-29T11:37:00+02:00') == dt.datetime(2026, 7, 29, 11, 0))
+
+    achse = ['2026-07-29T11:00:00+02:00', '2026-07-29T12:00:00+02:00']
+    q = {dt.datetime(2026, 7, 29, 11, 0): 21.0, dt.datetime(2026, 7, 29, 12, 0): 22.0}
+    chk('vollstaendige Achse wird abgebildet', auf_achse(achse, q, 'test') == [21.0, 22.0])
+    grund = ''
+    try:
+        auf_achse(achse, {dt.datetime(2026, 7, 29, 11, 0): 21.0}, 'test')
+        chk('Luecke -> Abbruch', False)
+    except SystemExit as ex:
+        grund = str(ex)
+        chk('Luecke -> Abbruch', True)
+    chk('Abbruchgrund nennt die fehlende Stunde',
+        'ABBRUCH' in grund and '29.07 12:00' in grund)
+
+    selftest_m12(chk)
+    # ---- HK_MODELL_V1 ----
+    import math
+    z0 = dt.datetime(2026, 10, 7, 12, 0, tzinfo=dt.timezone.utc)
+    chk('HK: 36 h konstant 10 C -> gedaempft 10,0', abs(hk_daempfe([(z0 - dt.timedelta(hours=36), 10.0)], z0) - 10.0) < 1e-9)
+    gs = hk_daempfe([(z0 - dt.timedelta(hours=36), 20.0), (z0 - dt.timedelta(hours=6), 10.0)], z0)
+    chk('HK: Sprung 20 -> 10 C vor 6 h (tau 6 h) -> 10 + 10/e = 13,68', abs(gs - (10.0 + 10.0 * math.exp(-1.0))) < 1e-6)
+    chk('HK: keine Werte -> None', hk_daempfe([], z0) is None)
+    p1, g1 = hk_pumpe_plan(18.0, 0, [12.0] * 10)
+    soll_an = next(h for h in range(1, 10) if 12.0 + 6.0 * math.exp(-h / 6.0) < 15.5)
+    chk('HK: warm (18) und aus, dann 12 C -> an ab Stunde %d (gedaempft unter 15,5)' % soll_an, p1 == [0] * soll_an + [1] * (10 - soll_an))
+    p2, _ = hk_pumpe_plan(16.5, 1, [16.5] * 24)
+    chk('HK: Hysterese -- an bei 16,5 C bleibt an (aus erst ueber 17,5)', p2 == [1] * 24)
+    p3, _ = hk_pumpe_plan(16.5, 0, [16.5] * 24)
+    chk('HK: Hysterese -- aus bei 16,5 C bleibt aus (an erst unter 15,5)', p3 == [0] * 24)
+    chk('HK: Bedarf Pumpe aus = 0 . Pumpe an bei 13 C = (111 - 6,55*13)/24 = 1,077',
+        hk_bedarf([13.0, 13.0], [0, 1]) == [0.0, round((111.0 - 6.55 * 13.0) / 24.0, 3)])
+    tw = [-2.0 + 4.0 * math.sin(h / 24.0 * 2 * math.pi) for h in range(24)]
+    chk('HK: Winter (Pumpe durch, alle Stunden unter der Heizgrenze) -> Tagessumme = alte B2 aus dem Tagesmittel',
+        abs(sum(hk_bedarf(tw, [1] * 24)) - tagesbedarf(sum(tw) / 24.0)) < 0.02)
+    ax = ['2026-10-07T03:00:00+02:00', '2026-10-07T12:00:00+02:00']
+    chk('HK: Versatz Ortsstunde 03 -> +2,8 K, 12 -> +0,2 K', hk_korrigiert(ax, [10.0, 10.0]) == [12.8, 10.2])
+    # Fall 06./07.10.: Nacht 22-06 Uhr, Prognose 11,5-13 C; gemessen: Pumpe aus bis ~03 Uhr, dann an (ETA-Reihe 07.10.)
+    tn = [13.0, 12.6, 12.2, 12.0, 11.8, 11.6, 11.5, 11.5]
+    axn = ['2026-10-06T%02d:00:00+02:00' % h for h in (22, 23)] + ['2026-10-07T%02d:00:00+02:00' % h for h in range(6)]
+    pn, gn = hk_pumpe_plan(16.2, 0, hk_korrigiert(axn, tn))
+    bn = sum(hk_bedarf(hk_korrigiert(axn, tn), pn))
+    chk('HK: Fall 06./07.10. -- gedaempft 16,2 und aus: 22-01 Uhr aus, ab ~03 Uhr an (gemessen ab 03 Uhr), Nacht %.1f kWh statt ~7 (alt)' % bn,
+        pn[:4] == [0, 0, 0, 0] and pn[-2:] == [1, 1] and bn < 3.0)
+    # ---- NG_KREIS_V1 ----
+    chk('NG: Waerme je Pumpenstunde bei 5 C = 4 x 10/29 = 1,379 . bei 15 C = 0 . bei -14 C = 4,0',
+        abs(ng_kw(5.0) - 4.0 * 10.0 / 29.0) < 1e-9 and ng_kw(15.0) == 0.0 and abs(ng_kw(-14.0) - 4.0) < 1e-9)
+    chk('NG: Winteranteil 6 C = 1 . 8 C = 0,5 . 10 C = 0', ng_winteranteil(6.0) == 1.0 and abs(ng_winteranteil(8.0) - 0.5) < 1e-9 and ng_winteranteil(10.0) == 0.0)
+    gF, hF, nF = hk_bedarf_v2([0.0] * 24, [1] * 24, [1] * 24)
+    chk('NG: Frost 0 C, beide Pumpen an -> Summe = B2/24 je Stunde (keine Doppelzaehlung), NG-Teil 2,07 kWh/h',
+        all(abs(g - round(tagesbedarf(0.0) / 24.0, 3)) <= 0.002 for g in gF) and abs(nF[0] - round(ng_kw(0.0), 3)) < 1e-9)
+    gM, hM, nM = hk_bedarf_v2([12.0], [1], [0])
+    chk('NG: mild 12 C, NG-Pumpe aus -> Summe = B2/24 (Winteranteil 0)', abs(gM[0] - round(max(0.0, B2_A - B2_B * 12.0) / 24.0, 3)) < 1e-9 and nM == [0.0])
+    gU, hU, nU = hk_bedarf_v2([8.0], [1], [1])
+    soll_u = max(0.0, B2_A - B2_B * 8.0) / 24.0 - 0.5 * ng_kw(8.0) + ng_kw(8.0)
+    chk('NG: 8 C, beide an -> B2/24 - 0,5 x NG + NG = %.3f' % soll_u, abs(gU[0] - soll_u) < 0.002)
+    g0F, _, _ = hk_bedarf_v2([6.0], [1], [0], t_tag=[6.0])
+    chk('NG: 6 C, NG-Pumpe aus -> Summe kleiner als B2/24 (NG steckt in B2, laeuft aber nicht)', g0F[0] < max(0.0, B2_A - B2_B * 6.0) / 24.0 - 1.0)
+    gK, _, nK = hk_bedarf_v2([5.0], [1], [1], faktor=2.0)
+    chk('NG: Kern-Faktor 2 verdoppelt nur den NG-Teil', abs(nK[0] - 2 * round(ng_kw(5.0), 3)) < 0.002)
+    fA = ng_aufheiz(0.0, [1] * 30)
+    chk('NG: Aufheizen nach Pause -- Faktor 3,0 . nach 12 Pumpenstunden 2,0 . ab 24 h 1,0', fA[0] == 3.0 and fA[12] == 2.0 and fA[24] == 1.0 and fA[29] == 1.0)
+    chk('NG: Aufheizen -- 30 Pumpenstunden in den letzten 72 h -> kein Zuschlag; Pumpe aus -> Faktor bleibt stehen', ng_aufheiz(30.0, [1, 1]) == [1.0, 1.0] and ng_aufheiz(0.0, [0, 0, 1]) == [3.0, 3.0, 3.0])
+    gL, _, nL = hk_bedarf_v2([5.0, 5.0], [1, 1], [1, 1], faktor=[3.0, 1.0])
+    chk('NG: Faktor je Stunde (Liste) wirkt je Stunde', abs(nL[0] - 3 * round(ng_kw(5.0), 3)) < 0.003 and abs(nL[1] - round(ng_kw(5.0), 3)) < 0.002)
+    z1 = dt.datetime(2026, 10, 13, 12, 0, tzinfo=dt.timezone.utc)
+    rP = [(z1 - dt.timedelta(hours=80), 'Aus'), (z1 - dt.timedelta(hours=8), 'Ein'), (z1 - dt.timedelta(hours=2), 'Aus'), (z1 - dt.timedelta(hours=1), 'Ein')]
+    chk('NG: Pumpenstunden aus der Reihe (6 h + 1 h in 72 h)', abs(pumpen_stunden(rP, z1 - dt.timedelta(hours=72), z1) - 7.0) < 1e-9)
+    _src = open(os.path.abspath(__file__), encoding='utf-8').read()
+    chk('FS_WP_V2: kein zweiter Fortschreibungs-Lauf mehr (genau ein FS.lauf, kein mit_wp, kein WP-Feld in FS_ERG)',
+        _src.count('FS.' + 'lauf(') == 1 and ('mit_' + 'wp=') not in _src and ("'wp_" + "kwh_th'") not in _src)
+    chk('NG: Rueckweg-Gleichheit -- NG-Pumpe nie an und Winteranteil 0 (mild) = hk_bedarf', hk_bedarf_v2([13.0, 14.0], [1, 1], [0, 0])[0] == hk_bedarf([13.0, 14.0], [1, 1]))
+    # Nacht 12./13.10.: gemessene ETA-Temperatur 21:00..09:00, gedaempft (tau 3,5) um 21:00 12,64 C, NG-Pumpe aus; gemessen an ab 03:51
+    tN = [10.0, 9.2, 8.6, 8.0, 7.4, 6.9, 6.5, 6.1, 5.8, 5.3, 5.0, 5.0, 5.9]
+    pN, _ = pumpe_plan(12.64, 0, tN, NG_TAU_H, NG_EIN_C, NG_AUS_C)
+    an_h = (21 + pN.index(1)) % 24 if 1 in pN else None
+    chk('NG: Nacht 12./13.10. -- Pumpe an ab %s Uhr (gemessen 03:51; stuendlich gerechnet hoechstens 1 h spaeter)' % an_h, an_h in (4, 5))
+    p_hysA, _ = pumpe_plan(8.5, 1, [8.5] * 12, NG_TAU_H, NG_EIN_C, NG_AUS_C)
+    p_hysB, _ = pumpe_plan(8.5, 0, [8.5] * 12, NG_TAU_H, NG_EIN_C, NG_AUS_C)
+    chk('NG: Hysterese 8,0/9,0 -- bei 8,5 C bleibt an an und aus aus', p_hysA == [1] * 12 and p_hysB == [0] * 12)
+    gT, _, _ = hk_bedarf_v2([6.0], [1], [0], t_tag=[12.0])
+    chk('NG: Winteranteil am Tagesmittel -- kalte Stunde 6 C an einem milden Tag (12 C) zieht nichts ab', abs(gT[0] - round(max(0.0, B2_A - B2_B * 6.0) / 24.0, 3)) < 1e-9)
+    axT = ['2026-10-12T22:00:00+02:00', '2026-10-12T23:00:00+02:00', '2026-10-13T00:00:00+02:00', '2026-10-13T01:00:00+02:00']
+    chk('NG: Tagesmittel je Stunde je Ortstag', tagesmittel_je_stunde(axT, [10.0, 8.0, 6.0, 4.0]) == [9.0, 9.0, 5.0, 5.0])
+    # ---- NG_V2 (Div. 326) ----
+    chk('NG_V2: Soll 14 C bei +10, 30 C bei -10, 22 C bei 0, Deckel 45', ng_soll(10.0) == 14.0 and ng_soll(-10.0) == 30.0 and abs(ng_soll(0.0) - 22.0) < 1e-9 and ng_soll(-40.0) == 45.0)
+    _ga = ng_aus_grenze(aus=12.0)   # die gemessene Urlaubswoche lief mit 'aus unter 12' (vor b0211n)
+    chk('NG_V2: Pumpe aus ueber 12,5 C gedaempft (dort Soll 12)', abs(_ga - 12.5) < 1e-9 and abs(ng_soll(_ga) - 12.0) < 1e-9)
+    pW, _ = pumpe_plan(10.0, 1, [11.7] * 48, NG_TAU2_H, _ga - NG_HYST_K, _ga)
+    pO, _ = pumpe_plan(10.0, 1, [11.7] * 48, NG_TAU_H, NG_EIN_C, NG_AUS_C)
+    chk('NG_V2: Urlaubswoche (gedaempft 10, live 11,7 C) -> Pumpe 48 von 48 h wie gemessen; Gegenprobe alt %d h' % sum(pO), pW == [1] * 48 and sum(pO) < 5)
+    pA, _ = pumpe_plan(12.2, 1, [12.2] * 12, NG_TAU2_H, _ga - NG_HYST_K, _ga)
+    pB, _ = pumpe_plan(12.2, 0, [12.2] * 12, NG_TAU2_H, _ga - NG_HYST_K, _ga)
+    pC, _ = pumpe_plan(14.0, 1, [15.0] * 12, NG_TAU2_H, _ga - NG_HYST_K, _ga)
+    chk('NG_V2: Hysterese 12,0/12,5 -- bei 12,2 bleibt an an und aus aus; warm (14 -> 15 C) aus', pA == [1] * 12 and pB == [0] * 12 and pC[1:] == [0] * 11)
+    chk('NG_V2: Leerlauf 0,15 bei 10 C (Soll 14 unter Ruhe-Vorlauf 16,6) . -14 C = Nennheizlast 4,0', abs(ng_stunde_v2(10.0) - 0.15) < 1e-9 and abs(ng_stunde_v2(-14.0) - 4.0) < 1e-9)
+    _tm = 10.0 - 20.0 * (NG_V_RUHE_C - NG_P1_C) / (NG_P2_C - NG_P1_C)
+    chk('NG_V2: stetig am Mischer-Punkt (%.2f C), darunter steigend' % _tm, abs(ng_stunde_v2(_tm) - 0.15) < 1e-9 and ng_stunde_v2(_tm - 1.0) > 0.15 and ng_stunde_v2(0.0) > ng_stunde_v2(5.0) > 0.15)
+    chk('NG_V2: Aufheiz-Zuschlag nur auf den Heizteil', abs(ng_stunde_v2(10.0, heiz_f=3.0) - 0.15) < 1e-9 and abs(ng_stunde_v2(0.0, heiz_f=2.0) - 0.15 - 2 * (ng_stunde_v2(0.0) - 0.15)) < 1e-9)
+    chk('NG_V2: Stuetzpunkte live; unlesbar oder verdreht -> Festwert 14/30', ng_punkte(lambda e: {NG_P1_ENT: '16', NG_P2_ENT: '32'}[e])[:2] == (16.0, 32.0) and ng_punkte(lambda e: 'unavailable')[:2] == (14.0, 30.0) and ng_punkte(lambda e: {NG_P1_ENT: '30', NG_P2_ENT: '14'}[e])[:2] == (14.0, 30.0))
+    _ma = [10.9, 10.7, 10.4, 10.1, 9.8, 9.7, 10.0, 10.5, 10.8, 11.0, 11.2, 11.6, 12.0, 12.2, 12.3, 12.3, 12.2, 12.1, 11.4, 10.8, 10.2, 9.4, 8.5, 8.0, 7.5, 6.8, 6.3, 6.0, 5.8, 5.4, 5.3, 5.2, 5.6, 6.8, 8.2, 9.9, 11.1, 12.0, 12.4, 12.4, 12.3, 12.1, 11.9, 11.8, 11.7, 11.6, 11.5, 11.2, 11.0, 11.0, 10.9, 10.7, 10.6, 10.5, 10.4, 10.2, 10.2, 10.2, 10.4, 10.5, 10.6, 10.7, 10.9, 10.7, 10.6, 10.5, 10.2, 10.1, 9.9, 9.9, 9.8, 9.7, 9.7, 9.7, 9.7, 9.7, 9.6, 9.6, 9.6, 9.6, 9.8, 10.0, 10.4, 11.2]
+    _ms = [13.8, 13.8, 13.8, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.7, 13.8, 13.8, 13.8, 13.9, 13.9, 13.9, 13.9, 14.0, 14.0, 14.0, 14.0, 14.0, 14.0]
+    def _abw(tau):
+        _, gg = pumpe_plan(_ma[0], 1, _ma, tau, 0.0, 99.0)
+        return sum(abs(s - ng_soll(g)) for s, g in zip(_ms, gg[48:])) / len(_ms)
+    chk('NG_V2: Daempfung am gemessenen NG-Soll 30./31.10. -- tau %.0f h mittl. Abw. %.3f K (unter 0,1); Gegenprobe 3,5 h %.3f K' % (NG_TAU2_H, _abw(NG_TAU2_H), _abw(NG_TAU_H)), _abw(NG_TAU2_H) < 0.1 and _abw(NG_TAU_H) > 0.2)
+    _s48 = sum(pn * ng_stunde_v2(10.0) for pn in pW)
+    _alt48 = sum(pn * ng_kw(10.0) * 0.5 for pn in pO)
+    chk('NG_V2: 48 h bei 10 C -> %.1f kWh (gemessen ~7; altes Modell %.1f)' % (_s48, _alt48), abs(_s48 - 7.2) < 1e-9)
+    # ---- NG_FENSTER_V1 (b0211n) ----
+    chk('NG_FENSTER_V1: Festwert der Schwelle 17 (ETA seit b0211n), Kurve 10/37 -> aus ueber %.2f C gedaempft' % ng_aus_grenze(10.0, 37.0),
+        NG_SOLL_AUS_C == 17.0 and abs(ng_aus_grenze(10.0, 37.0) - (10.0 - 20.0 * 7.0 / 27.0)) < 1e-9 and abs(ng_aus_grenze(10.0, 37.0, 12.0) - (10.0 - 20.0 * 2.0 / 27.0)) < 1e-9)
+    _gw = [8.0, 4.0, 0.0, -5.0, -7.0, -12.0]
+    chk('NG_FENSTER_V1: im Fenster an ab Soll 17 (8 C aus, 4 C an); abgesenkt 15 K erst unter ~-6 C an',
+        ng_fenster_pumpe(_gw, [False] * 6, 10.0, 37.0, 17.0, 15.0) == [0, 1, 1, 1, 1, 1]
+        and ng_fenster_pumpe(_gw, [True] * 6, 10.0, 37.0, 17.0, 15.0) == [0, 0, 0, 0, 1, 1])
+    _ach = ['2026-11-02T07:00:00+01:00', '2026-11-02T08:00:00+01:00', '2026-11-02T17:00:00+01:00', '2026-11-02T18:00:00+01:00', '2026-11-08T12:00:00+01:00']
+    chk('NG_FENSTER_V1: Fenster 08-18 an Stunden-Mitten (07 ab, 08 und 17 im Fenster, 18 ab, Sonntag 12 im Fenster)',
+        hk_fenster_absenk(_ach, [[(480, 1080)]] * 7) == [True, False, False, True, False])
+    _cng = {'ng': {'ng_auto': 'Ein', 'ng_absenkung': 15.0, 'ng_aus_unter': 17.0, 'ng_slots': [[480, 1080]] * 7}}
+    _pa, _qa = ng_fenster_par(lambda budget=None: (_cng, 'Zwischenstand 5 min'))
+    chk('NG_FENSTER_V1: Zwischenstand Auto Ein -> 08:00-18:00, 15 K, 17 C', _pa == {'aus': 17.0, 'absenk': 15.0, 'slots': [[(480, 1080)]] * 7}
+        and '08:00-18:00' in _qa and 'Absenkung 15 K' in _qa)
+    _pb, _qb = ng_fenster_par(lambda budget=None: ({'ng': dict(_cng['ng'], ng_auto='Aus')}, 'x'))
+    _pc, _qc = ng_fenster_par(lambda budget=None: ({'slots': [], 'ng_fehler': 'ETA HTTP 503 fuer /120/10101/0/0/12126'}, 'x'))
+    _pd, _qd = ng_fenster_par(lambda budget=None: (None, 'ETA unlesbar (y), ohne Fenster'))
+    _pe5, _ = ng_fenster_par(lambda budget=None: ({'ng': dict(_cng['ng'], ng_aus_unter=99.0)}, 'x'))
+    _pf, _ = ng_fenster_par(lambda budget=None: 1 / 0)
+    chk('NG_FENSTER_V1: Auto Aus -> ohne Fenster mit gelesener Schwelle; ng_fehler, kein Zwischenstand, Schwelle 99, Fehler -> Festwert ohne Fenster',
+        _pb == {'aus': 17.0, 'absenk': None, 'slots': None} and _pc['slots'] is None and 'HTTP 503' in _qc and _pd['slots'] is None
+        and 'ohne Fenster' in _qd and _pe5 == {'aus': NG_SOLL_AUS_C, 'absenk': None, 'slots': None} and _pf['slots'] is None)
+    _ph, _ = ng_fenster_par(lambda budget=None: ({'ng': dict(_cng['ng'], ng_slots=[[480, 1080]] * 6 + [None])}, 'x'))
+    chk('NG_FENSTER_V1: ein leerer Tag (Sonntag ohne Fenster) bleibt leer, die anderen 08-18', _ph['slots'] is not None and _ph['slots'][6] == [] and _ph['slots'][0] == [(480, 1080)])
+    _ng_alt = NG_FENSTER
+    try:
+        NG_FENSTER = False
+        _pg, _qg = ng_fenster_par(lambda budget=None: (_cng, 'x'))
+    finally:
+        NG_FENSTER = _ng_alt
+    chk('NG_FENSTER_V1: Schalter aus -> ohne Fenster, Festwert (Gegenprobe zur Wirkung)', _pg['slots'] is None and 'Schalter aus' in _qg)
+    # ---- HAUS_ETA_V1 ----
+    HAUS_ETA = True
+    chk('HAUS: 9 C -> 0,371 x 11 = 4,08 kWh je Pumpenstunde . 20 C und 25 C -> 0 . -14 C -> 12,6', abs(haus_stunde(9.0) - 12.6 / 34.0 * 11.0) < 1e-9 and haus_stunde(20.0) == 0.0 and haus_stunde(25.0) == 0.0 and abs(haus_stunde(-14.0) - 12.6) < 1e-9)
+    gH, hH, nH = hk_bedarf_v2([9.0, 9.0], [1, 0], [0, 0])
+    chk('HAUS: Hauspumpe an 4,08 . aus 0 (in hk_bedarf_v2)', abs(gH[0] - round(haus_stunde(9.0), 3)) < 1e-9 and gH[1] == 0.0)
+    gN, hN, nN = hk_bedarf_v2([5.0], [1], [1])
+    chk('HAUS: NG kommt obendrauf, ohne Abzug eines Winteranteils (die Auslegung ist nur das Haus)', abs(hN[0] - round(haus_stunde(5.0), 3)) < 1e-9 and abs(gN[0] - hN[0] - nN[0]) < 1e-9 and nN[0] > 0)
+    chk('HAUS: hk_bedarf (Rueckfall ohne NG-Term) rechnet dasselbe Haus', hk_bedarf([9.0], [1]) == [round(haus_stunde(9.0), 3)])
+    # Fall 12./14.10.: 35,8 h, ETA aussen ~9,4 C im Mittel, Hauspumpe durch -> gemessen 170,6 kWh (inkl. Stehverlust ~0,2 kWh/h)
+    m_neu = haus_stunde(9.4) * 35.8 + 0.2 * 35.8
+    HAUS_ETA = False
+    m_alt = haus_stunde(9.4) * 35.8 + 0.2 * 35.8
+    chk('HAUS: Fall 12./14.10. -- neu %.0f kWh gegen gemessen 170,6 innerhalb 25 %%; Gegenprobe B2 %.0f kWh liegt ausserhalb (beisst)' % (m_neu, m_alt), abs(m_neu / 170.6 - 1.0) <= 0.25 and abs(m_alt / 170.6 - 1.0) > 0.25)
+    chk('HAUS: Schalter aus -> wieder B2/24 (Rueckweg eine Zeile)', abs(haus_stunde(9.0) - (B2_A - B2_B * 9.0) / 24.0) < 1e-9)
+    HAUS_ETA = _haus_alt
+    chk('HAUS: Schalter in der Datei an', HAUS_ETA is True)
+    # ---- HAUS_KERN_V1 ---- (14.10. b1410d: die Tests schalten selbst; der Stand in der Datei ist eine Betriebsentscheidung)
+    global HAUS_KERN
+    _kern_alt = HAUS_KERN; HAUS_KERN = True
+    chk('KERN: OK 0,42 n 6 -> 0,42 vom Kern', haus_kern_wert({'haus_kw_k': 0.42, 'haus_kw_k_status': 'OK', 'haus_kw_k_n': 6}) == (0.42, 'Kern n 6'))
+    chk('KERN: ZU WENIG / ausserhalb 0,15..0,8 / Text / fehlt -> ETA 0,371',
+        all(abs(haus_kern_wert(a_)[0] - 12.6 / 34.0) < 1e-9 and haus_kern_wert(a_)[1].startswith('ETA') for a_ in (
+            {'haus_kw_k': None, 'haus_kw_k_status': 'ZU WENIG: 2'}, {'haus_kw_k': 0.95, 'haus_kw_k_status': 'OK'}, {'haus_kw_k': 'x', 'haus_kw_k_status': 'OK'}, {})))
+    chk('KERN: Gegenprobe -- der Wert wird wirklich gelesen (0,30 != 0,371)', haus_kern_wert({'haus_kw_k': 0.30, 'haus_kw_k_status': 'OK (geklemmt)', 'haus_kw_k_n': 9})[0] == 0.30)
+    HAUS_KERN = False
+    chk('KERN: Schalter aus -> immer die ETA-Auslegung, auch bei OK-Wert (Gegenprobe zur Wirkung)',
+        haus_kern_wert({'haus_kw_k': 0.42, 'haus_kw_k_status': 'OK', 'haus_kw_k_n': 6}) == (12.6 / 34.0, 'ETA-Auslegung (HAUS_KERN aus)'))
+    HAUS_KERN = _kern_alt
+    chk('KERN: Schalter in der Datei ist ein Wahrheitswert (Stand: %s)' % HAUS_KERN, HAUS_KERN in (True, False))
+    # ---- HAUS_REGLER_V1 ---- (31.10.2026, b3110e)
+    global HAUS_REGLER
+    _rg_alt = HAUS_REGLER; HAUS_REGLER = True
+    chk('REGLER: 0.28 -> 0,28 Gebaeude-Regler', haus_regler_wert('0.28') == (0.28, 'Gebaeude-Regler 0.280'))
+    chk('REGLER: Minimum 0,15 (nicht gesetzt), 0,6, unavailable, None -> ETA 0,371 mit Grund',
+        all(abs(haus_regler_wert(v_)[0] - 12.6 / 34.0) < 1e-9 and haus_regler_wert(v_)[1].startswith('ETA-Auslegung (Regler') for v_ in ('0.15', '0.6', 'unavailable', None)))
+    chk('REGLER: Grenzen 0,20 und 0,50 gelten', haus_regler_wert('0.2')[0] == 0.2 and haus_regler_wert('0.5')[0] == 0.5)
+    _kalt2 = HAUS_KERN; HAUS_KERN = False
+    chk('REGLER: Kern aus -> der Regler-Wert gilt (Gegenprobe: ohne rueck die ETA)',
+        haus_kern_wert({}, haus_regler_wert('0.28')) == (0.28, 'Gebaeude-Regler 0.280 (HAUS_KERN aus)') and abs(haus_kern_wert({})[0] - 12.6 / 34.0) < 1e-9)
+    HAUS_KERN = True
+    chk('REGLER: Kern OK geht vor dem Regler, Kern ZU WENIG -> Regler',
+        haus_kern_wert({'haus_kw_k': 0.31, 'haus_kw_k_status': 'OK', 'haus_kw_k_n': 7}, (0.28, 'Gebaeude-Regler 0.280'))[0] == 0.31
+        and haus_kern_wert({'haus_kw_k': None, 'haus_kw_k_status': 'ZU WENIG: 2'}, (0.28, 'Gebaeude-Regler 0.280')) == (0.28, 'Gebaeude-Regler 0.280 (Kern: ZU WENIG: 2)'))
+    HAUS_KERN = _kalt2
+    HAUS_REGLER = False
+    chk('REGLER: Schalter aus -> ETA, auch bei gueltigem Regler (Gegenprobe zur Wirkung)', haus_regler_wert('0.28') == (12.6 / 34.0, 'ETA-Auslegung (HAUS_REGLER aus)'))
+    HAUS_REGLER = _rg_alt
+    chk('REGLER: Schalter in der Datei an, Bereich 0,20..0,50, Regler-Entity', HAUS_REGLER is True and (HAUS_REGLER_MIN, HAUS_REGLER_MAX) == (0.20, 0.50) and HAUS_REGLER_EID == 'input_number.haus_waermeverlust_kw_k')
+    # ---- HK_FENSTER_V1 + HAUS_NACHLADEN_V1 ---- (01.11.2026, b0111a)
+    def chk3(n, b, i=''):
+        chk(n if b else '%s -- %s' % (n, str(i)[:160]), b)
+    chk3('FENSTER: ETA-Zahlen 12,0 / 20 / -3,5 und Zeitfenster', eta_zahl('12,0') == 12.0 and eta_zahl('20') == 20.0 and eta_zahl('-3,5') == -3.5
+        and eta_slot('05:00 - 22:00') == (300, 1320) and eta_slot('00:00 - 24:00') == (0, 1440) and eta_slot('00:00 - 00:00') is None)
+    try:
+        eta_slot('25:00 - 26:00'); _bad = False
+    except ValueError:
+        _bad = True
+    chk3('FENSTER: Zeitfenster ausserhalb 00:00..24:00 -> ValueError', _bad)
+    _sl = [[(300, 1320), None, None] for _ in range(7)]
+    _ax = ['2026-11-01T%02d:00:00+01:00' % h for h in range(24)] + ['2026-11-02T%02d:00:00+01:00' % h for h in range(24)]
+    _ab = hk_fenster_absenk(_ax, _sl)
+    chk3('FENSTER: Heizen 05-22 -> abgesenkt 22-05 (Stunden 0-4, 22-23), 7 + 7 von 48', _ab[:5] == [True] * 5 and _ab[5] is False and _ab[21] is False and _ab[22] is True and sum(_ab) == 14)
+    _sl2 = [list(x) for x in _sl]; _sl2[6] = [(0, 1440), None, None]   # Sonntag 01.11. ganztags Heizen
+    _ab2 = hk_fenster_absenk(_ax, _sl2)
+    chk3('FENSTER: Wochentag zaehlt (Sonntag 00-24 Heizen, Montag 05-22) -> nur Montag abgesenkt', sum(_ab2[:24]) == 0 and sum(_ab2[24:]) == 7)
+    _par = {'p10': 26.0, 'p_10': 35.0, 'vmax': 40.0, 'absenkung': 20.0, 'aus_unter': 19.0, 'niedrig': 'Abschalten', 'hg_absenken': 12.0}
+    _fa = hk_fenster_anteil([10.0, 0.0, -10.0, -20.0], [1, 1, 1, 1], [True] * 4, _par, 10.0)
+    chk3('FENSTER: Absenkung 20 K, aus unter 19 -> Pumpe aus bei 10 / 0 / -10 C, bei -20 C laeuft sie (Kurve 40 (Deckel) - 20 = 20)', _fa[:3] == [0.0, 0.0, 0.0] and _fa[3] == 0.01, _fa)
+    _fa4 = hk_fenster_anteil([10.0, 10.0], [1, 0], [False, True], _par, 10.0)
+    chk3('FENSTER: im Zeitfenster Anteil 1, Pumpe nach Aussentemperatur aus -> 0 (auch abgesenkt)', _fa4 == [1.0, 0.0], _fa4)
+    _fa5 = hk_fenster_anteil([0.0], [1], [True], dict(_par, absenkung=4.0), 10.0)
+    chk3('FENSTER: heutige Absenkung 4 K -> Pumpe laeuft abgesenkt bei 0 C (Anteil (27,2 - 21) / (31,2 - 21) = 0,61)', abs(_fa5[0] - 0.608) < 0.01, _fa5)
+    _fa6 = hk_fenster_anteil([13.0], [1], [True], dict(_par, absenkung=4.0), 10.0)
+    chk3('FENSTER: ueber der Heizgrenze fuer Absenken (13 > 12) -> aus', _fa6 == [0.0], _fa6)
+    _fa7 = hk_fenster_anteil([0.0], [1], [True], dict(_par, niedrig='Vorlauf Min halten'), 10.0)
+    chk3('FENSTER: Vorlauf Min halten -> nicht aus (Anteil 0,01, Pumpe laeuft); Text der Spannen', _fa7 == [0.01] and hk_fenster_text(['2026-11-01T22:00:00+01:00'], [0.0], [1]) == '01. 22-23'
+        and hk_fenster_text(_ax, [0.0 if x else 1.0 for x in _ab], [1] * 48) == '01. 00-05, 01. 22-05, 02. 22-00', (_fa7, hk_fenster_text(_ax, [0.0 if x else 1.0 for x in _ab], [1] * 48)))
+    _b = [3.0] * 10; _p = [1] * 10; _a = [1.0] * 2 + [0.0] * 3 + [1.0] * 5
+    _m, _d = haus_speicher(_b, _p, _a, 0.0, c=30.0, k=0.8, emax=4.0, leit=0.5)
+    _owed = 3 * (3.0 - 0.5)
+    chk3('NACHLADEN: 3 h aus (je 3,0 - Leitung 0,5) -> Fehlbetrag 0,25 K, danach je Stunde k x d, Summe nie ueber dem Fehlbetrag', abs(_d[4] - _owed / 30.0) < 1e-3 and _m[:5] == [0.0] * 5 and _m[5] > 0 and sum(_m) <= _owed + 1e-9, (_m, _d))
+    _m2, _d2 = haus_speicher([3.0] * 48, [1] * 48, [1.0] * 48, 1.0, c=30.0, k=0.8, emax=4.0, leit=0.5)
+    chk3('NACHLADEN: 1 K gemessen, Pumpe laeuft -> 0,8 kWh in Stunde 0, in 48 h %.1f von 30 kWh' % sum(_m2), abs(_m2[0] - 0.8) < 1e-9 and 20.0 < sum(_m2) < 30.0, sum(_m2))
+    _m3, _d3 = haus_speicher([3.0] * 5, [0] * 5, [0.0] * 5, 1.0, c=30.0, k=0.8, emax=4.0, leit=0.5)
+    chk3('NACHLADEN: Pumpe nach Aussentemperatur aus -> nichts nach, Fehlbetrag bleibt', _m3 == [0.0] * 5 and _d3[-1] == 1.0)
+    _m4, _ = haus_speicher([3.0] * 5, [1] * 5, [1.0] * 5, 0.0)
+    _m6, _ = haus_speicher([3.0] * 3, [1] * 3, [1.0] * 3, 10.0, c=30.0, k=0.8, emax=4.0, leit=0.5)
+    chk3('NACHLADEN: 10 K Fehlbetrag -> hoechstens 4,0 kW je Stunde (Deckel)', _m6[0] == 4.0, _m6)
+    chk3('NACHLADEN: ohne Fehlbetrag und ohne Absenken -> 0 (= wie bisher)', _m4 == [0.0] * 5)
+    chk3('NACHLADEN: Fehlbetrag 21,5 normal / 20,0 Abluft -> 1,2 K (Totband 0,3); normal 15 (nicht gesetzt), unlesbar, Abluft alt -> 0 mit Grund',
+        haus_fehl_k('20.0', 5, '21.5')[0] == 1.2 and haus_fehl_k('20.0', 5, '15.0') == (0.0, 'normal nicht gesetzt (15.0)')
+        and haus_fehl_k('20.0', 5, 'unknown')[0] == 0.0 and haus_fehl_k('unavailable', 5, '21.5')[0] == 0.0 and haus_fehl_k('20.0', 1500, '21.5')[1].startswith('Abluft 1500')
+        and haus_fehl_k('20.0', 600, '21.5')[0] == 1.2)
+    chk3('NACHLADEN: Haus waermer als normal -> 0', haus_fehl_k('22.0', 5, '21.5')[0] == 0.0)
+    chk3('FENSTER: Budget in der Kette 18 s ab Start (2 s -> 12, 10 s -> 8, 17 s -> 1, 30 s -> 0), ausserhalb 12',
+        (hk_f_budget(2.0, True), hk_f_budget(10.0, True), hk_f_budget(17.0, True), hk_f_budget(30.0, True), hk_f_budget(50.0, False)) == (12.0, 8.0, 1.0, 0.0, 12.0)
+        and HK_F_MIN_S == 3.0, (hk_f_budget(2.0, True), hk_f_budget(10.0, True), hk_f_budget(17.0, True)))
+    chk3('FENSTER/NACHLADEN: Schalter in der Datei an, URIs Mo 1082 .. So 1106, Leitung 0,5 kW, C 60, K 0,8',
+        HK_FENSTER is True and HAUS_NACHLADEN is True and HK_F_TAGE[0][0] == 1082 and HK_F_TAGE[6][0] == 1106 and HK_LEITUNG_KW == 0.5 and HAUS_NACH_C == 60.0 and HAUS_NACH_K == 0.8)
+    global HK_F_CACHE, eta_lesen, requests, ETA_URL
+    _eta_alt = ETA_URL; ETA_URL = 'http://192.0.2.26:8080'   # ETA_UMGEBUNG_V1: Beispieladresse (RFC 5737) fuer die Attrappen
+    _ax2 = ['2026-11-01T%02d:00:00+01:00' % h for h in range(20, 24)] + ['2026-11-02T%02d:00:00+01:00' % h for h in range(0, 24)] + ['2026-11-03T%02d:00:00+01:00' % h for h in range(0, 20)]
+    _t2 = [10.0] * 48; _g2 = [10.0] * 48; _p2 = [1] * 48
+    _fp = dict(_par, heizzeiten='Ein', auto='Ein', slots=[[[300, 1320], None, None] for _ in range(7)])
+    def _lies(st):
+        def f(pfad):
+            for k, v in st.items():
+                if pfad.endswith(k):
+                    if isinstance(v, Exception):
+                        raise v
+                    return v
+            raise SystemExit('ABBRUCH: HTTP 404 fuer %s' % pfad)
+        return f
+    _jz = dt.datetime.now(dt.timezone.utc).isoformat()
+    _st = {HK_SCHIEBER_EID: {'state': '10.0'}, HAUS_MITTEL_EID: {'state': '20.0', 'last_updated': _jz}, HAUS_NORMAL_EID: {'state': '21.5'}}
+    _an, _me, _q = hk_fenster_live(_ax2, _t2, _g2, _p2, lies=_lies(_st), holen=lambda schreiben: (_fp, 'test'), ww={}, schreiben=False)
+    _haus = sum(haus_stunde(t) * a for t, a in zip(_t2, _an)) + sum(_me)
+    chk3('LIVE: Fenster 05-22 ab So 20:00 -> Pumpe aus 22-05 (14 von 48 h), Nachladen > 0, Text ohne RUECKFALL', sum(1 for a in _an if a == 0.0) == 14 and sum(_me) > 0 and 'RUECKFALL' not in ' . '.join(_q) and '05:00-22:00' in _q[0], (_q, sum(_me)))
+    chk3('LIVE: Bedarf mit Fenster %.1f kWh < ohne %.1f (Leitung steht, der Rest kommt spaeter)' % (_haus, sum(haus_stunde(t) for t in _t2)), _haus < sum(haus_stunde(t) for t in _t2))
+    _an2, _me2, _q2 = hk_fenster_live(_ax2, _t2, _g2, _p2, lies=_lies(dict(_st, **{HAUS_NORMAL_EID: SystemExit('ABBRUCH: HTTP 404')})), holen=lambda schreiben: (None, 'ETA unlesbar (x), ohne Fenster'), ww={}, schreiben=False)
+    chk3('LIVE: ETA unlesbar und Regler fehlt -> Anteil = Pumpe, Mehr 0 (= wie bisher), Gruende im Text', _an2 == [1.0] * 48 and _me2 == [0.0] * 48 and 'ETA unlesbar' in _q2[0] and 'ohne Messung' in _q2[1], _q2)
+    _an3, _me3, _q3 = hk_fenster_live(_ax2, _t2, _g2, _p2, lies=_lies(_st), holen=lambda schreiben: (dict(_fp, heizzeiten='Aus'), 'test'), ww={}, schreiben=False)
+    chk3('LIVE: Heizzeiten Aus bei Auto Ein (nachts, ein Zustand) -> Fenster gilt (HK_F_AUTO_V1)', sum(1 for a in _an3 if a == 0.0) == 14 and _q3[0].startswith('Fenster'), _q3)
+    _an3b, _me3b, _q3b = hk_fenster_live(_ax2, _t2, _g2, _p2, lies=_lies(_st), holen=lambda schreiben: (dict(_fp, auto='Aus'), 'test'), ww={}, schreiben=False)
+    chk3('LIVE: Auto Aus (Dauer-Heizen) -> ohne Fenster', _an3b == [1.0] * 48 and _q3b[0].startswith('ohne Fenster'), _q3b)
+    _an4, _me4, _q4 = hk_fenster_live(_ax2, _t2, _g2, _p2, lies=_lies(_st), holen=lambda schreiben: ({'heizzeiten': 'Ein', 'auto': 'Ein', 'slots': []}, 'kaputt'), ww={}, schreiben=False)
+    chk3('LIVE: kaputter Zwischenstand -> RUECKFALL, Anteil = Pumpe, Mehr 0', _an4 == [1.0] * 48 and _me4 == [0.0] * 48 and _q4[-1].startswith('RUECKFALL'), _q4)
+    _alt10h = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=30)).isoformat()
+    _an9, _me9, _q9 = hk_fenster_live(_ax2, _t2, _g2, _p2, lies=_lies(dict(_st, **{HAUS_MITTEL_EID: {'state': '20.0', 'last_updated': _alt10h, 'last_reported': _jz}})),
+                                      holen=lambda schreiben: (_fp, 'test'), ww={}, schreiben=False)
+    chk3('LIVE: Abluft 30 h ohne Aenderung, last_reported frisch -> Fehlbetrag 1,2 K gezaehlt', 'jetzt 1.20 K' in _q9[-1], _q9)
+    _an5, _me5, _q5 = hk_fenster_live(_ax2, _t2, _g2, _p2, lies=_lies(_st), holen=lambda schreiben: (dict(_fp, slots=[[[0, 1440], None, None] for _ in range(7)]), 'heute'), ww={}, schreiben=False)
+    _me5b, _ = haus_speicher([haus_stunde(t) for t in _t2], _p2, [1.0] * 48, 1.2)
+    chk3('LIVE: heutige ETA (00-24 Heizen) -> keine Absenkung; Nachladen nur aus dem gemessenen Fehlbetrag 1,2 K', _an5 == [1.0] * 48 and _me5 == _me5b, (_q5, sum(_me5)))
+    _alt_c, _alt_l = HK_F_CACHE, eta_lesen
+    import tempfile as _tf, time as _tm
+    _td = _tf.mkdtemp(); HK_F_CACHE = _td + '/eta.json'
+    try:
+        eta_lesen = lambda budget_s=None: {'stand': 'neu'}
+        _r1 = eta_fenster_holen(schreiben=False)
+        chk3('CACHE: ohne Zwischenstand, ETA lesbar, ohne Schreiben -> gelesen, keine Datei', _r1[0] == {'stand': 'neu'} and _r1[1].startswith('ETA gelesen') and not os.path.exists(HK_F_CACHE), _r1)
+        _r2 = eta_fenster_holen(schreiben=True)
+        chk3('CACHE: mit Schreiben -> Datei angelegt', _r2[0] == {'stand': 'neu'} and json.load(open(HK_F_CACHE)) == {'stand': 'neu'}, _r2)
+        eta_lesen = lambda budget_s=None: {'stand': 'NOCHMAL'}
+        _r3 = eta_fenster_holen(schreiben=True)
+        chk3('CACHE: frisch -> Zwischenstand, ETA nicht gefragt', _r3[0] == {'stand': 'neu'} and _r3[1].startswith('Zwischenstand'), _r3)
+        def _wirf(budget_s=None): raise RuntimeError('ETA zu langsam')
+        eta_lesen = _wirf
+        _r4 = eta_fenster_holen(schreiben=True, jetzt=_tm.time() + 5 * 3600)
+        chk3('CACHE: 5 h alt, ETA unlesbar -> alter Zwischenstand mit Grund', _r4[0] == {'stand': 'neu'} and 'Zwischenstand 5 h' in _r4[1], _r4)
+        _r5 = eta_fenster_holen(schreiben=True, jetzt=_tm.time() + 30 * 3600)
+        chk3('CACHE: 30 h alt, ETA unlesbar -> ohne Fenster', _r5[0] is None and 'ohne Fenster' in _r5[1], _r5)
+        eta_lesen = lambda budget_s=None: {'stand': 'LANGSAM', 'b': budget_s}
+        _r6 = eta_fenster_holen(schreiben=True, jetzt=_tm.time() + 5 * 3600, budget=1.0)
+        chk3('CACHE: 5 h alt, in der Kette nur 1 s Rest -> ETA nicht gefragt, alter Zwischenstand', _r6[0] == {'stand': 'neu'} and 'keine Zeit' in _r6[1], _r6)
+        _r7 = eta_fenster_holen(schreiben=False, jetzt=_tm.time() + 5 * 3600, budget=7.5)
+        chk3('CACHE: 5 h alt, 7,5 s Rest -> ETA mit diesem Budget gelesen', _r7[0] == {'stand': 'LANGSAM', 'b': 7.5}, _r7)
+    finally:
+        HK_F_CACHE, eta_lesen = _alt_c, _alt_l
+        for _f in os.listdir(_td):
+            os.remove(os.path.join(_td, _f))
+        os.rmdir(_td)
+    _req_alt = requests
+    try:
+        _xml = {'/120/10102/12113/0/0': 'Ein', '/120/10102/0/0/12126': 'Ein', '/120/10102/0/0/12107': '20', '/120/10102/0/0/12168': '19',
+                '/120/10102/0/0/14052': 'Abschalten', '/120/10102/0/0/12097': '12,0', '/120/10102/0/0/12103': '26', '/120/10102/0/0/12104': '35', '/120/10102/0/0/12108': '40'}
+        class _Rx:
+            def __init__(s, sv, code=200):
+                s.status_code = code
+                s.content = ('<?xml version="1.0"?><eta version="1.0" xmlns="http://www.eta.co.at/rest/v1"><value uri="x" strValue="%s" unit="" decPlaces="0" scaleFactor="10" advTextOffset="0">0</value></eta>' % sv).encode()
+        def _g(u, timeout=None):
+            k = u.split('/user/var', 1)[1]
+            if k in _xml:
+                return _Rx(_xml[k])
+            n = int(k.rsplit('/', 1)[1])
+            return _Rx('05:00 - 22:00' if (n - 1082) % 4 == 0 else '00:00 - 00:00')
+        requests = type('RQ', (), {'get': staticmethod(_g)})
+        _pe = eta_lesen()
+        chk3('ETA-XML: Werte und 7 x 3 Zeitfenster gelesen (Namensraum, Komma)', _pe['absenkung'] == 20.0 and _pe['hg_absenken'] == 12.0 and _pe['niedrig'] == 'Abschalten'
+             and _pe['slots'][0] == [(300, 1320), None, None] and _pe['slots'][6] == [(300, 1320), None, None] and len(_pe['slots']) == 7, _pe)
+        requests = type('RQ', (), {'get': staticmethod(lambda u, timeout=None: _Rx('x', 503))})
+        try:
+            eta_lesen(); _w = 'wirft nicht'
+        except RuntimeError as _e:
+            _w = str(_e)
+        chk3('ETA-XML: HTTP 503 -> RuntimeError mit Grund', _w.startswith('ETA HTTP 503'), _w)
+        _xml.update({'/120/10101/0/0/12126': 'Ein', '/120/10101/0/0/12107': '15', '/120/10101/0/0/12168': '17'})
+        def _gng(u, timeout=None):
+            if '/120/10101/12113/0/' in u:
+                return _Rx('08:00 - 18:00')
+            return _g(u, timeout)
+        requests = type('RQ', (), {'get': staticmethod(_gng)})
+        _pe = eta_lesen()
+        chk3('NG_FENSTER_V1: ETA-XML NG-Teil (Auto Ein, 15 K, 17 C, 7 x 08:00-18:00), Haus unveraendert',
+             _pe.get('ng') == {'ng_auto': 'Ein', 'ng_absenkung': 15.0, 'ng_aus_unter': 17.0, 'ng_slots': [(480, 1080)] * 7}
+             and _pe['absenkung'] == 20.0 and 'ng_fehler' not in _pe, _pe)
+        requests = type('RQ', (), {'get': staticmethod(lambda u, timeout=None: _Rx('x', 503) if '/120/10101/' in u else _gng(u, timeout))})
+        _pe = eta_lesen()
+        chk3('NG_FENSTER_V1: NG-Teil HTTP 503 -> Haus-Werte bleiben, ng_fehler mit Grund', 'ng' not in _pe and str(_pe.get('ng_fehler')).startswith('ETA HTTP 503')
+             and _pe['absenkung'] == 20.0 and len(_pe['slots']) == 7, _pe)
+    finally:
+        requests = _req_alt
+    # ---- b1510c: ABGAS_QUOTE_V1 und KETTE_OM_V1 -- die zwei Funktionen stehen hinter dem Netzteil; der Test greift sie
+    #      aus der eigenen Datei (ast) und laesst sie mit Attrappen laufen (fragt nichts ab)
+    import ast as _ast
+    _q = open(os.path.abspath(__file__), encoding='utf-8').read()
+    _fn = {n.name: n for n in _ast.parse(_q).body if isinstance(n, _ast.FunctionDef) and n.name in ('om_get', '_fs_abbrand_rest_h', 'abbrand_uhr')}
+    chk('b1510c/b0111e: om_get, _fs_abbrand_rest_h, abbrand_uhr in der Datei', len(_fn) == 3)
+    if len(_fn) == 3:
+        class _R:
+            def __init__(s, c): s.status_code, s.text = c, 'x'
+        for _arg, _soll in ((['--publish', '--kette'], ((3, 5), 3)), (['--publish'], (60, 60))):
+            _log = {'to': [], 'sl': []}
+
+            def _get(u, timeout=None, _l=_log):
+                _l['to'].append(timeout); return _R(503 if len(_l['to']) == 1 else 200)
+
+            class _Zeit:
+                @staticmethod
+                def sleep(s, _l=_log): _l['sl'].append(s)
+            _ns = {'ARGS': _arg, 'requests': type('M', (), {'get': staticmethod(_get)}), '__builtins__': __builtins__}
+            exec(compile(_ast.Module(body=[_fn['om_get']], type_ignores=[]), 'om_get', 'exec'), _ns)
+            _alt = sys.modules.get('time'); sys.modules['time'] = _Zeit
+            try:
+                _r = _ns['om_get']('http://om', 'OM-Test')
+            finally:
+                sys.modules['time'] = _alt
+            chk('KETTE_OM_V1 %s: je Versuch %s s, Pause %s s, zweiter Versuch OK' % (' '.join(_arg), _soll[0], _soll[1]),
+                _r.status_code == 200 and _log['to'] == [_soll[0], _soll[0]] and _log['sl'] == [_soll[1]])
+        _pf = []
+
+        def _ha(pfad):
+            _pf.append(pfad)
+            if '+' in pfad:
+                raise RuntimeError('HTTP 400 (HA liest + als Leerzeichen)')
+            _j = dt.datetime.now(dt.timezone.utc)
+            return [[{'state': '40', 'last_changed': (_j - dt.timedelta(hours=2)).isoformat()},
+                     {'state': '150', 'last_changed': (_j - dt.timedelta(hours=1)).isoformat()}]]
+        _fs = type('FS', (), {'ABBRAND_DAUER_H': 4.0, 'ABGAS_AN_C': 80.0})
+        _ns = {'ha': _ha, 'FS': _fs, 'FS_ABGAS': 'sensor.abgas', 'dt': dt, '__builtins__': __builtins__, 'ABBRAND_UHR': True, 'ABBRAND_REST_MIN_H': 0.25}
+        exec(compile(_ast.Module(body=[_fn['_fs_abbrand_rest_h']], type_ignores=[]), 'abbrand', 'exec'), _ns)
+        try:
+            _rest = _ns['_fs_abbrand_rest_h']()
+        except Exception as _ex:
+            _rest = 'wirft %s' % _ex
+        chk('ABGAS_QUOTE_V1: Abfrage ohne +, Zeiten gequotet (%%2B), Abbrand seit 2 h -> Rest 2 h (%s)' % _rest,
+            len(_pf) == 1 and '+' not in _pf[0] and _pf[0].count('%2B') == 2 and isinstance(_rest, float) and abs(_rest - 2.0) < 0.01)
+        # ABBRAND_UHR_V1 (b0111e): Boden ein Viertel, solange der Kessel laenger brennt als die Median-Dauer
+        for _seit, _uhr, _soll, _nm in ((4.5, True, 0.25, 'seit 4,5 h (Dauer 4) -> Rest 0,25 h'), (None, True, 0.25, 'im ganzen Fenster heiss -> Rest 0,25 h'),
+                                        (4.5, False, 0.0, 'Schalter aus: seit 4,5 h -> 0'), (None, False, 0.0, 'Schalter aus: im ganzen Fenster heiss -> 0'),
+                                        (3.9, True, 0.25, 'seit 3,9 h (Dauer 4) -> Rest 0,1 h, Boden 0,25 h'), (1.0, True, 3.0, 'seit 1 h (Dauer 4) -> Rest 3 h')):
+            def _ha2(pfad, _s=_seit):
+                _j = dt.datetime.now(dt.timezone.utc)
+                if _s is None:
+                    return [[{'state': '150', 'last_changed': (_j - dt.timedelta(hours=7)).isoformat()}, {'state': '160', 'last_changed': (_j - dt.timedelta(hours=1)).isoformat()}]]
+                return [[{'state': '40', 'last_changed': (_j - dt.timedelta(hours=_s)).isoformat()}, {'state': '150', 'last_changed': (_j - dt.timedelta(hours=_s - 0.1)).isoformat()}]]
+            _ns2 = dict(_ns, ha=_ha2, ABBRAND_UHR=_uhr)
+            exec(compile(_ast.Module(body=[_fn['_fs_abbrand_rest_h']], type_ignores=[]), 'abbrand', 'exec'), _ns2)
+            _r2 = _ns2['_fs_abbrand_rest_h']()
+            chk('ABBRAND_UHR_V1: %s (%.3f)' % (_nm, _r2), abs(_r2 - _soll) < 0.01)
+        _nsu = {'dt': dt, '__builtins__': __builtins__, 'ABBRAND_UHR': True}
+        exec(compile(_ast.Module(body=[_fn['abbrand_uhr']], type_ignores=[]), 'abbrand_uhr', 'exec'), _nsu)
+        _au = _nsu['abbrand_uhr']
+        _j0 = dt.datetime(2026, 11, 1, 12, 36, tzinfo=dt.timezone.utc)
+        _ach = [(dt.datetime(2026, 11, 1, 12, 0, tzinfo=dt.timezone.utc) + dt.timedelta(hours=k)).astimezone(dt.timezone(dt.timedelta(hours=1))).isoformat() for k in range(48)]
+        _kern = [12.7 * max(0.0, min(1.0, 4.932 - k)) for k in range(48)]
+        _r, _v = _au(_kern, True, 4.932, _ach, 12.7, jetzt=_j0)
+        chk('ABBRAND_UHR_V1: Rest 4,932 h ab 13:36, Stunde 0 = 13:00 -> fuenf volle Stunden + 0,532 (Versatz 0,6 h)',
+            _v == 0.6 and _r[:5] == [12.7] * 5 and abs(_r[5] - 6.756) < 0.002 and _r[6:] == [0.0] * 42 and abs(sum(_r) - 12.7 * 5.532) < 0.01)
+        chk('ABBRAND_UHR_V1: Summe ab jetzt bleibt der Kern (Uhr-Reihe minus vergangene 0,6 h von Stunde 0)', abs(sum(_r) - 0.6 * 12.7 - sum(_kern)) < 0.01)
+        _r, _v = _au(_kern, False, 4.932, _ach, 12.7, jetzt=_j0)
+        chk('ABBRAND_UHR_V1: brennt nicht -> Kern-Reihe', _v is None and _r == [round(x, 3) for x in _kern])
+        _r, _v = _au(_kern, True, 4.932, [x[:19] for x in _ach], 12.7, jetzt=_j0)
+        chk('ABBRAND_UHR_V1: Achse ohne Offset -> Kern-Reihe', _v is None and _r == [round(x, 3) for x in _kern])
+        _kd = list(_kern); _kd[2] = 5.0
+        _r, _v = _au(_kd, True, 4.932, _ach, 12.7, jetzt=_j0)
+        chk('ABBRAND_UHR_V1: Kern rechnet anders (Deckel) -> Kern-Reihe', _v is None and _r == [round(x, 3) for x in _kd])
+        _r, _v = _au(_kern, True, 4.932, _ach, 12.7, jetzt=dt.datetime(2026, 11, 1, 11, 50, tzinfo=dt.timezone.utc))
+        chk('ABBRAND_UHR_V1: jetzt vor Stunde 0 -> Versatz 0, Kern-Reihe', _v == 0.0 and _r == [round(x, 3) for x in _kern])
+        _nsu['ABBRAND_UHR'] = False
+        _r, _v = _au(_kern, True, 4.932, _ach, 12.7, jetzt=_j0)
+        chk('ABBRAND_UHR_V1: Schalter aus -> Kern-Reihe', _v is None and _r == [round(x, 3) for x in _kern])
+        chk('ABBRAND_UHR_V1: abbrand_kwh im Plan kommt aus abbrand_uhr (genau ein Aufruf, Ausgabe _ab_uhr)',
+            _q.count("'abbrand" + "_kwh': _ab_uhr,") == 1 and _q.count('abbrand_uhr(' + 'fs_ohne[') == 1 and _q.count("'abbrand" + "_kwh': [round(") == 0)
+    # ---- b0211w: WETTER_SPEICHER_V1 -- om_mit_speicher, wetter_merken, wetter_reicht_bis aus der eigenen Datei, mit Attrappen (fragt nichts ab, schreibt nur in ein Temp-Verzeichnis)
+    import ast as _ast2, tempfile as _tf, shutil as _sh
+    _q2 = open(os.path.abspath(__file__), encoding='utf-8').read()
+    _fw = [n for n in _ast2.parse(_q2).body if isinstance(n, _ast2.FunctionDef) and n.name in ('om_mit_speicher', 'wetter_merken', 'wetter_reicht_bis')]
+    chk('WETTER_SPEICHER_V1: om_mit_speicher, wetter_merken, wetter_reicht_bis in der Datei', len(_fw) == 3)
+    chk('WETTER_SPEICHER_V1: der Hauptlauf holt ueber om_mit_speicher (Abruf + Rueckgriff), nicht mehr direkt ueber om_get; Proben nur ohne --publish',
+        _q2.count('= om_mit_speicher(' + 'OM, holen=_om_holen)') == 2 and _q2.count("om = om_get(" + "OM, 'Open-Meteo')") == 0
+        and _q2.count("raise SystemExit('ABBRUCH: --ohne-om nur ohne " + "--publish.')") == 1 and _q2.count("raise SystemExit('ABBRUCH: --om-luecke nur ohne " + "--publish.')") == 1)
+    _i_for = _q2.find('    for _ow in (1, ' + '2):'); _i_mk = _q2.find("WETTER_INFO['wetter_grund'] = wetter_merken(" + 'OM, omj, ')
+    chk('WETTER_SPEICHER_V1: gespeichert wird genau einmal, erst nach der Auswertung (Abdeckung, Stunde 0, Tagesmittel)',
+        _q2.count('= wetter_merken(' + 'OM, omj, ') == 1 and 0 < _i_for < _i_mk and _q2.find("ghi = auf_achse(achse, G_Q", _i_for) < _i_mk and 0 < _q2.find("bedarf, tage = bedarf_vektor(PLAN_K", _i_for) < _i_mk)
+    chk('WETTER_SPEICHER_V1: forecast_days aus WETTER_TAGE (7), 4 nur mit Schalter aus',
+        _q2.count("'&timezone=%s&forecast_days=" + "%d'") == 1 and _q2.count("'&timezone=%s&forecast_days=" + "4'") == 0 and WETTER_TAGE == 7)
+    chk('WETTER_SPEICHER_V1: keine alte Sonne -- Solarterm aus ab WETTER_SOLAR_MAX_H (24 h)',
+        _q2.count("WETTER_INFO.get('wetter_alter_h', 0.0) > WETTER_" + "SOLAR_MAX_H:") == 1 and WETTER_SOLAR_MAX_H == 24.0)
+    chk('WETTER_SPEICHER_V1: die Attribute gehen in ERGEBNIS', _q2.count('ERGEBNIS.update(' + 'WETTER_INFO)') == 1)
+    if len(_fw) == 3:
+        _dir = _tf.mkdtemp(prefix='wf_om_')
+        _dat = os.path.join(_dir, 'om.json')
+        _tz1 = dt.timezone(dt.timedelta(hours=1))
+        _j0 = dt.datetime(2026, 11, 2, 15, 51, tzinfo=_tz1)
+        _ant = {'utc_offset_seconds': 3600, 'hourly': {'time': ['2026-11-02T00:00', '2026-11-08T23:00'], 'temperature_2m': [5.0, 6.0]}}
+
+        class _R2:
+            def __init__(s, j): s._j = j
+            def json(s):
+                if isinstance(s._j, Exception):
+                    raise s._j
+                return s._j
+
+        def _gut(u, was): return _R2(_ant)
+
+        def _weg(u, was): raise SystemExit('ABBRUCH: Open-Meteo nach zwei Versuchen nicht nutzbar.')
+
+        def _ns(an=True):
+            _n = {'dt': dt, 'json': json, 'os': os, 'om_get': None, 'WETTER_SPEICHER': an, 'WETTER_DATEI': _dat, '__builtins__': __builtins__}
+            exec(compile(_ast2.Module(body=_fw, type_ignores=[]), 'wetter', 'exec'), _n)
+            return _n
+        _n1 = _ns(); _f, _mk = _n1['om_mit_speicher'], _n1['wetter_merken']
+
+        def _abbruch(fn, *a, **k):
+            try:
+                fn(*a, **k)
+                return 'kein Abbruch'
+            except SystemExit as _e:
+                return 'SystemExit: ' + str(_e)
+            except Exception as _e:
+                return 'Absturz %s' % type(_e).__name__
+        try:
+            _a, _ab, _i = _f('http://om/7', holen=_gut, datei=_dat, jetzt=_j0)
+            chk('WETTER_SPEICHER_V1: live -> Antwort, Abruf naiv, reicht bis Ende - 48 h (%s), schreibt selbst nichts' % _i['wetter_reicht_bis'],
+                _a == _ant and _ab == dt.datetime(2026, 11, 2, 15, 51) and _i['wetter_quelle'] == 'live'
+                and _i['wetter_reicht_bis'] == '2026-11-06T23:00+01:00' and not os.path.exists(_dat))
+            _g = _mk('http://om/7', _ant, _i['wetter_stand'], datei=_dat)
+            _s = json.load(open(_dat)) if os.path.exists(_dat) else {}
+            chk('WETTER_SPEICHER_V1: wetter_merken speichert Abfrage, Antwort, Abruf atomar (keine Temp-Datei)',
+                _g == '' and _s.get('url') == 'http://om/7' and _s.get('antwort') == _ant and _s.get('abruf') == '2026-11-02T15:51+01:00'
+                and os.listdir(_dir) == ['om.json'])
+            _j1 = _j0 + dt.timedelta(hours=26, minutes=30)
+            _r = _f('http://om/7', holen=_weg, datei=_dat, jetzt=_j1) if os.path.exists(_dat) else (None, None, {})
+            chk('WETTER_SPEICHER_V1: 503 -> gespeicherte Antwort, Abruf 15:51, 26,5 h alt, Grund steht drin',
+                _r[0] == _ant and _r[1] == _j0.astimezone().replace(tzinfo=None) and _r[2].get('wetter_quelle') == 'Speicher'
+                and _r[2].get('wetter_alter_h') == 26.5 and _r[2].get('wetter_stand') == '2026-11-02T15:51+01:00' and 'zwei Versuchen' in _r[2].get('wetter_grund', ''))
+            for _h, _nm in ((lambda u, w: _R2(ValueError('kein JSON')), 'HTTP 200 mit kaputtem JSON'), (lambda u, w: _R2({'hourly': {}}), 'Antwort ohne Zeitachse')):
+                _x = _abbruch(_f, 'http://om/7', holen=_h, datei=_dat, jetzt=_j1)
+                _r = _f('http://om/7', holen=_h, datei=_dat, jetzt=_j1) if _x == 'kein Abbruch' else (None, None, {})
+                chk('WETTER_SPEICHER_V1: %s -> gespeicherte Antwort' % _nm, _r[2].get('wetter_quelle') == 'Speicher' and _r[0] == _ant)
+            for _u, _d, _nm, _w in (('http://om/ANDERS', _dat, 'fremde Abfrage', 'anderen Abfrage'), ('http://om/7', os.path.join(_dir, 'fehlt.json'), 'kein Speicher', 'kein Wetter-Speicher')):
+                _x = _abbruch(_f, _u, holen=_weg, datei=_d, jetzt=_j1)
+                chk('WETTER_SPEICHER_V1: %s -> ABBRUCH mit beiden Gruenden (%s)' % (_nm, _x[12:80]), _x.startswith('SystemExit: ABBRUCH: Open-Meteo') and _w in _x)
+            _kd = os.path.join(_dir, 'kaputt.json')
+            for _inh, _nm in (('null', 'null'), ('[1, 2]', 'Liste'), ('{"url": "http://om/7", "antwort": %s}' % json.dumps(_ant), 'ohne abruf'),
+                              ('{"url": "http://om/7", "abruf": "2026-11-02T15:51", "antwort": %s}' % json.dumps(_ant), 'abruf ohne Zeitzone'),
+                              ('{"url": "http://om/7", "abruf": "gestern", "antwort": %s}' % json.dumps(_ant), 'abruf unlesbar'),
+                              ('{"url": "http://om/7", "abruf": "2026-11-09T00:00+01:00", "antwort": %s}' % json.dumps(_ant), 'abruf in der Zukunft'),
+                              ('{"url": "http://om/7", "abruf": "2026-11-02T15:51+01:00", "antwort": {"hourly": {}}}', 'Antwort ohne Zeitachse'),
+                              ('{"url": "http://om/7"', 'abgeschnitten')):
+                open(_kd, 'w').write(_inh)
+                _x = _abbruch(_f, 'http://om/7', holen=_weg, datei=_kd, jetzt=_j1)
+                chk('WETTER_SPEICHER_V1: Speicher %s -> ABBRUCH-Zeile, kein Absturz (%s)' % (_nm, _x[-50:]), _x.startswith('SystemExit: ABBRUCH: Open-Meteo') and 'Wetter-Speicher' in _x)
+            _n0 = _ns(an=False)
+            _x = _abbruch(_n0['om_mit_speicher'], 'http://om/7', holen=_weg, datei=_dat, jetzt=_j1)
+            _m0 = os.path.getmtime(_dat)
+            _g0 = _n0['wetter_merken']('http://om/7', {'x': 1}, '2026-11-03T18:21+01:00', datei=_dat)
+            chk('WETTER_SPEICHER_V1: Schalter aus -> Abbruch wie bisher, wetter_merken schreibt nichts',
+                _x == 'SystemExit: ABBRUCH: Open-Meteo nach zwei Versuchen nicht nutzbar.' and _g0 == '' and os.path.getmtime(_dat) == _m0
+                and json.load(open(_dat)).get('antwort') == _ant)
+            _g = _mk('http://om/7', _ant, '2026-11-03T18:21+01:00', datei=os.path.join(_dir, 'gibtsnicht', 'om.json'))
+            chk('WETTER_SPEICHER_V1: Speichern scheitert -> Grund zurueck, keine Temp-Datei', _g.startswith('Speichern fehlgeschlagen') and not os.path.exists(os.path.join(_dir, 'gibtsnicht')))
+            chk('WETTER_SPEICHER_V1: reicht_bis ohne Versatz oder Zeitachse -> None', _n1['wetter_reicht_bis']({'hourly': {'time': ['2026-11-02T00:00']}}) is None and _n1['wetter_reicht_bis']({}) is None)
+        except Exception as _e:
+            chk('WETTER_SPEICHER_V1: Selbsttest ohne Absturz (%s: %s)' % (type(_e).__name__, _e), False)
+        finally:
+            _sh.rmtree(_dir, ignore_errors=True)
+    # WF_OHNE_PUFFER_V1 (14.11.2026): der Zweig ohne Puffer -- reine Rechnung (die Laeufe prueft ein/claude/wf_ohne_puffer.py)
+    chk('WF_OHNE_PUFFER_V1: Reihe = Verlust x (Normal - t), nie negativ', ohne_puffer_reihe([10.0, 25.0, -3.0], 0.25, 21.4) == [2.85, 0.0, 6.1])
+    _bf0 = basis_anlage.pruefe   # BEFUND_WF_V1: der Abbruch-Zusatz ohne und mit Befund (pruefe gestellt, danach zurueck)
+    try:
+        basis_anlage.pruefe = lambda: []; _bf1 = _wf_befund()
+        basis_anlage.pruefe = lambda: ['Ding haus: Kennwert verlust_kw_k = 371 -- eine Zahl von 0.01 bis 5 kW/K am Platz haus', 'zweiter']; _bf2 = _wf_befund()
+    finally:
+        basis_anlage.pruefe = _bf0
+    chk('BEFUND_WF_V1: ohne Befund kein Zusatz (zeichengleich), mit Befund Zahl und erster Befund', _bf1 == '' and _bf2 == ' -- der Standort meldet 2 Befund(e) (pruefe), zuerst: Ding haus: Kennwert verlust_kw_k = 371 -- eine Zahl von 0.01 bis 5 kW/K am Platz haus')
+    try:
+        ohne_puffer_reihe([5.0, None], 0.25, 21.4); _op_l = False
+    except ValueError:
+        _op_l = True
+    chk('WF_OHNE_PUFFER_V1: eine fehlende Stunde ist nie 0 (keine Reihe)', _op_l)
+    _op_h = {'id': 't_haus', 'art': 'waermespeicher', 'platz': 'haus', 'kennwerte': {VERLUST_KENNWERT: 0.25}}
+    chk('WF_OHNE_PUFFER_V1: Angabe des Standorts am Ding am Platz haus', verlust_angabe([_op_h])[0] == 0.25 and 'Angabe des Standorts' in verlust_angabe([_op_h])[1])
+    chk('WF_OHNE_PUFFER_V1: ohne Kennwert, W/K statt kW/K oder Text keine Zahl (kein Code-Wert)',
+        all(verlust_angabe([dict(_op_h, kennwerte=k_)])[0] is None for k_ in ({}, {VERLUST_KENNWERT: 371}, {VERLUST_KENNWERT: '0.25'})))
+    # MELDEN_APP_V1 (e5512a): Weiche, Zugang, Riegel und die zwei Publish-Stellen (die Laeufe mit paho- und HTTP-Attrappe faehrt ein/claude/melden_gleich.py)
+    global _SCHATTEN, _MELDET, creds
+    chk('MELDEN_APP_V1: meldet nur mit ES_SCHATTEN=1 UND ES_MELDET=1 (ES_MELDET allein, 0, ja: nicht)',
+        [meldet(u_) for u_ in ({}, {'ES_MELDET': '1'}, {'ES_SCHATTEN': '1'}, {'ES_SCHATTEN': '1', 'ES_MELDET': '1'},
+                               {'ES_SCHATTEN': '1', 'ES_MELDET': 'ja'}, {'ES_SCHATTEN': '0', 'ES_MELDET': '1'})] == [False, False, False, True, False, False])
+    chk('MELDEN_APP_V1: Zugang nur aus der Umgebung -- ohne MQTT_HOST oder MQTT_USER (auch leer) ein Grund, nie eine Vorgabe-Adresse',
+        melden_fehlt({'MQTT_HOST': 'h', 'MQTT_USER': 'u'}) == '' and 'ohne MQTT_HOST in' in melden_fehlt({'MQTT_USER': 'u'})
+        and 'ohne MQTT_USER in' in melden_fehlt({'MQTT_HOST': 'h', 'MQTT_USER': ' '}) and 'ohne MQTT_HOST und MQTT_USER in' in melden_fehlt({}))
+    _m0 = (_SCHATTEN, _MELDET, requests); _gefragt = []; _er = {}; _zp = []
+    class _Rq:
+        @staticmethod
+        def get(u_, timeout=None):
+            _gefragt.append(u_)
+            raise RuntimeError('ETA-Attrappe: nicht erreichbar')
+    try:
+        requests = _Rq
+        for _s, _m in ((True, False), (True, True), (False, False)):
+            _SCHATTEN, _MELDET = _s, _m; del _gefragt[:]
+            try:
+                eta_lesen(5.0); _er[(_s, _m)] = ('ohne Fehler', len(_gefragt))
+            except Exception as _e:
+                _er[(_s, _m)] = (str(_e), len(_gefragt))
+        for _m, _u in ((False, {}), (True, {'MQTT_HOST': 'h', 'MQTT_USER': 'u'}), (True, {'MQTT_USER': 'u'})):
+            _MELDET = _m
+            try:
+                melden_pruefen(_u); _zp.append('weiter')
+            except SystemExit as _x:
+                _zp.append(str(_x.code)[:40])
+        _c0 = creds   # ETA_UMGEBUNG_V1: ohne Adresse keine Anfrage; die Adresse aus ~/.wp_env, wenn die Umgebung keine traegt
+        try:
+            _SCHATTEN, _MELDET = False, False; ETA_URL = ''; creds = lambda: {}; del _gefragt[:]
+            try:
+                eta_lesen(5.0); _eo = 'ohne Fehler'
+            except Exception as _e:
+                _eo = str(_e)
+            _eo = (_eo, len(_gefragt)); creds = lambda: {'ETA_URL': ' http://192.0.2.27:80/ '}; del _gefragt[:]
+            try:
+                eta_lesen(5.0)
+            except Exception:
+                pass
+            _ew = list(_gefragt)
+        finally:
+            creds, ETA_URL = _c0, _eta_alt
+    finally:
+        _SCHATTEN, _MELDET, requests = _m0
+    chk('ETA_UMGEBUNG_V1: ohne ETA_URL (Umgebung und ~/.wp_env) keine Anfrage, Grund im Text; aus ~/.wp_env die Adresse ohne Leerraum und /',
+        _eo == ('ETA: ohne ETA_URL (Umgebung oder ~/.wp_env) keine Adresse des Kessels', 0) and len(_ew) == 1 and _ew[0].startswith('http://192.0.2.27:80/user/var/'))
+    chk('ETA_UMGEBUNG_V1: keine feste Adresse des Kessels im Code', 'ETA_URL = (os.environ.get(' in open(os.path.abspath(__file__), encoding='utf-8').read())
+    import ast as _ast   # ETA_UMGEBUNG_V1: der Ausdruck der Modulzeile ETA_URL mit einer Attrappen-Umgebung
+    _q = open(os.path.abspath(__file__), encoding='utf-8').read()
+    _ez = [s_.value for s_ in _ast.parse(_q).body if isinstance(s_, _ast.Assign) and any(isinstance(z_, _ast.Name) and z_.id == 'ETA_URL' for z_ in s_.targets)]
+    def _eta_aus(env_):
+        class _Os: environ = env_
+        return eval(compile(_ast.Expression(_ez[0]), 'ETA_URL', 'eval'), {'os': _Os})
+    chk('ETA_UMGEBUNG_V1: Umgebung ETA_URL ohne Leerraum und / am Ende; fehlt sie, leer', len(_ez) == 1
+        and _eta_aus({'ETA_URL': ' http://192.0.2.28:8080/ '}) == 'http://192.0.2.28:8080' and _eta_aus({}) == '' and _eta_aus({'ETA_URL': ''}) == '')
+    from basis.publish import mqtt_ziele as _mz   # MQTT_HOST_AUS_HASS_V1
+    chk('MQTT_HOST_AUS_HASS_V1: beide Verbindungen zum Broker ueber mqtt_host %s' % (_mz(_q),), _mz(_q) == (2, []))
+    chk('MELDEN_APP_V1: Riegel in eta_lesen nur im Schatten ohne ES_MELDET (keine Anfrage); meldet die App, fragt sie die ETA wie der Rechner %s' % _er,
+        _er[(True, False)] == ('Schatten: keine Anfrage an die ETA', 0) and _er[(True, True)] == _er[(False, False)] == ('ETA-Attrappe: nicht erreichbar', 1))
+    chk('MELDEN_APP_V1: vor paho -- ohne ES_MELDET und mit Zugang weiter, meldend ohne MQTT_HOST ABBRUCH (rc 1) %s' % _zp,
+        _zp == ['weiter', 'weiter', 'ABBRUCH: MELDEN_APP_V1: ES_MELDET ohne M'])
+    _q = open(os.path.abspath(__file__), encoding='utf-8').read(); _g = 'melden_pruefen()   # MELDEN_APP_V1: meldet die App ohne Zugang -- ABBRUCH, nie die Vorgabe-Adresse'
+    chk('MELDEN_APP_V1: beide Publish-Stellen -- Ablage nur ohne ES_MELDET, vor jedem Import von paho die Pruefung des Zugangs',
+        _q.count('if _SCHATTEN and not ' + '_MELDET:   # SCHATTEN_REST_V1: kein paho') == 2
+        and all(_q.count(_i + _g + chr(10) + _i + 'import paho.mqtt.client as mqtt' + chr(10)) == 1 for _i in (' ' * 8, ' ' * 12)))
+    print('SELFTEST %s' % ('BESTANDEN' if ok[0] else 'FEHLGESCHLAGEN'))
+    sys.exit(0 if ok[0] else 1)
+
+
+def selftest_m12(chk):
+    """M12_ZEIT_V1: Zeitachse. Attrappen im BELEGTEN Open-Meteo-Format (EIN Offset fuer
+    die ganze Antwort, 24 h je Tag) und - fuer die Robustheit - in echter Ortszeit. Jeder
+    Wert verraet seinen UTC-Zeitpunkt: eine verrutschte Zuordnung faellt als falscher
+    Wert auf. Prueft beide Flag-Stellungen, egal wie sie oben in der Datei stehen."""
+    global STRAHLUNG_VORSTUNDE, SOMMERZEIT_TAGE
+    vorher = (STRAHLUNG_VORSTUNDE, SOMMERZEIT_TAGE)
+    print('  -- M12_ZEIT_V1 (in der Datei: STRAHLUNG_VORSTUNDE=%s, SOMMERZEIT_TAGE=%s)'
+          % vorher)
+    try:
+        from zoneinfo import ZoneInfo
+        BER = ZoneInfo('Europe/Berlin')
+    except Exception as ex:
+        chk('M12 zoneinfo Europe/Berlin lesbar (%s)' % ex, False)
+        return
+    utc, TZN = dt.timezone.utc, 'Europe/Berlin'
+    FELDER = ('temperature_2m', 'shortwave_radiation', 'global_tilted_irradiance')
+    U0 = dt.datetime(2026, 1, 1, tzinfo=utc)
+
+    def T(u):      # eindeutig ueber 500 h, immer unter der Heizgrenze
+        return round(-5.0 + 0.01 * (int((u - U0).total_seconds()) // 3600 % 500), 2)
+
+    def G(u):      # eindeutig
+        return 1000.0 + int((u - U0).total_seconds()) // 3600
+
+    def om(us, stempel, versatz_h):
+        zeiten, tage = [stempel(u) for u in us], {}
+        for z, u in zip(zeiten, us):
+            tage.setdefault(z[:10], []).append(T(u))
+        return {'utc_offset_seconds': versatz_h * 3600,
+                'hourly': {'time': zeiten, 'temperature_2m': [T(u) for u in us],
+                           'shortwave_radiation': [G(u) for u in us],
+                           'global_tilted_irradiance': [G(u) + 5000.0 for u in us]},
+                'daily': {'time': sorted(tage),
+                          'temperature_2m_mean': [sum(tage[d]) / len(tage[d])
+                                                  for d in sorted(tage)]}}
+
+    def fest(tag, vh, n=96):
+        """Belegtes Format: ab 00:00 im Offset des Abrufs, lueckenlos, 24 h je Tag."""
+        v = dt.timedelta(hours=vh)
+        a = dt.datetime.strptime(tag, '%Y-%m-%d').replace(tzinfo=utc) - v
+        return om([a + i * STUNDE for i in range(n)],
+                  lambda u: (u + v).strftime('%Y-%m-%dT%H:%M'), vh)
+
+    def ortszeit(tag, vh, tage=4):
+        """Gegenannahme: echte Ortszeit, Herbst 02:00 doppelt, Fruehjahr 02:00 fehlt."""
+        a = dt.datetime.strptime(tag, '%Y-%m-%d').replace(tzinfo=BER).astimezone(utc)
+        e = (dt.datetime.strptime(tag, '%Y-%m-%d')
+             + dt.timedelta(days=tage)).replace(tzinfo=BER).astimezone(utc)
+        return om([a + i * STUNDE for i in range(int((e - a).total_seconds()) // 3600)],
+                  lambda u: u.astimezone(BER).strftime('%Y-%m-%dT%H:%M'), vh)
+
+    def plan(start, n=48):
+        """PLAN48-Achse wie '2026-10-25T02:00:00+01:00': echter Offset je Stunde."""
+        us = [start + i * STUNDE for i in range(n)]
+        return [u.astimezone(BER).isoformat() for u in us], us
+
+    def kette(antwort, achse):
+        """Der Live-Weg: om_felder -> plan_schluessel -> auf_achse -> bedarf_vektor."""
+        q, v = om_felder(antwort, TZN, FELDER)
+        pk = plan_schluessel(achse, v, TZN)
+        w = [auf_achse(achse, q[f], f, pk) for f in FELDER]
+        tq = dict(zip(antwort['daily']['time'], antwort['daily']['temperature_2m_mean']))
+        return w + list(bedarf_vektor(pk, w[0], q['temperature_2m'], tq))
+
+    def kette_alt(antwort, achse):
+        """ORAKEL: die Fassung vor M12, eingefroren (alte Z104-116, 301-304, 727-774)."""
+        hh, w = antwort.get('hourly', {}), []
+        for f in FELDER:
+            q = {naiv(t): v for t, v in zip(hh.get('time', []), hh.get(f, []))
+                 if v is not None}
+            fehlt = [naiv(i).strftime('%d.%m %H:%M') for i in achse if naiv(i) not in q]
+            if fehlt:
+                raise SystemExit('ABBRUCH: %s deckt %d der %d Planstunden nicht ab.\n'
+                                 '  Erste fehlende: %s'
+                                 % (f, len(fehlt), len(achse), fehlt[:5]))
+            w.append([q[naiv(i)] for i in achse])
+        TQ = {naiv(t): v for t, v in zip(hh.get('time', []), hh.get('temperature_2m', []))
+              if v is not None}
+        tq = dict(zip(antwort['daily']['time'], antwort['daily']['temperature_2m_mean']))
+        std, sdt, bed, tage = {}, {}, [], {}
+        for k, v in TQ.items():
+            d = k.strftime('%Y-%m-%d')
+            std[d] = std.get(d, 0) + 1
+            sdt[d] = sdt.get(d, 0.0) + dt_gekappt(v)
+        for iso, t in zip(achse, w[0]):
+            d = naiv(iso).strftime('%Y-%m-%d')
+            if tq.get(d) is None:
+                raise SystemExit('ABBRUCH: kein Tagesmittel fuer %s.' % d)
+            if std.get(d, 0) != 24:
+                raise SystemExit('ABBRUCH: fuer %s liefert Open-Meteo %d statt 24 Stunden - '
+                                 'die\n  Normierung des Tagesgangs waere dann falsch.'
+                                 % (d, std.get(d, 0)))
+            tage[d] = tq[d]
+            bed.append(round(bedarf_stunde(t, tq[d], sdt[d]), 3))
+        return w + [bed, tage]
+
+    def lauf(f, antwort, achse):
+        try:
+            return ('ok', f(antwort, achse))
+        except SystemExit as ex:
+            return ('ABBRUCH', str(ex))
+
+    try:
+        STRAHLUNG_VORSTUNDE = SOMMERZEIT_TAGE = True
+        # (1) Normaltag 06.10.2026 mit dem Review-Beleg: Stempel 11-16 Uhr = 371/457/502/
+        #     495/441/351 W/m2, Sonnenmittag 12:54 MESZ.
+        a1 = fest('2026-10-06', 2)
+        beleg = {11: 371.0, 12: 457.0, 13: 502.0, 14: 495.0, 15: 441.0, 16: 351.0}
+        for i, z in enumerate(a1['hourly']['time']):
+            if z[:10] == '2026-10-06':
+                a1['hourly']['shortwave_radiation'][i] = beleg.get(int(z[11:13]), 0.0)
+        p1, u1 = plan(dt.datetime(2026, 10, 6, 6, tzinfo=utc))          # ab 08:00 MESZ
+        r1 = kette(a1, p1)
+        h1 = dict((iso[11:13], i) for i, iso in enumerate(p1) if iso[:10] == '2026-10-06')
+        chk('M12 Strahlung: Stunde 12-13 traegt den Wert mit Stempel 13:00 (502 W/m2)',
+            r1[1][h1['12']] == 502.0)
+        chk('M12 Strahlung: 10..15 Uhr = 371/457/502/495/441/351, Maximum in 12-13 '
+            '(Sonnenmittag 12:54)', [r1[1][h1[h]] for h in ('10', '11', '12', '13', '14', '15')]
+            == [371.0, 457.0, 502.0, 495.0, 441.0, 351.0])
+        chk('M12 Temperatur bleibt auf ihrem Stempel: 12:00 -> Stempel 12:00',
+            r1[0][h1['12']] == T(u1[h1['12']]))
+        chk('M12 GTI wandert wie GHI: 12:00 -> Stempel 13:00',
+            r1[2][h1['12']] == G(u1[h1['12']] + STUNDE) + 5000.0)
+        alt1 = kette_alt(a1, p1)
+        chk('M12 Normaltag: Temperatur und Bedarf gleich, Strahlung genau 1 h frueher',
+            r1[0] == alt1[0] and r1[3] == alt1[3] and r1[1][:-1] == alt1[1][1:]
+            and r1[2][:-1] == alt1[2][1:])
+
+        # (2) Horizontende: die letzte Stunde der Antwort hat keinen Nachfolger
+        s1 = om_felder(a1, TZN, FELDER)[0]
+        letzte = naiv(a1['hourly']['time'][-1])
+        chk('M12 Horizontende: letzte Stunde bei der Strahlung leer, Temperatur da',
+            letzte not in s1['shortwave_radiation']
+            and letzte not in s1['global_tilted_irradiance'] and letzte in s1['temperature_2m'])
+        p_rand = plan(dt.datetime(2026, 10, 7, 22, tzinfo=utc))[0]     # bis 09.10. 23:00
+        r_rand = lauf(kette, a1, p_rand)
+        chk('M12 Horizontende: auf_achse meldet die Stunde, statt einen Wert zu halten',
+            r_rand[0] == 'ABBRUCH' and 'shortwave_radiation deckt 1 der 48' in r_rand[1]
+            and '09.10 23:00' in r_rand[1])
+
+        # (3) Umstellungstage im belegten Format (Abruf vor der Umstellung)
+        faelle, TAGE = [], (
+            ('Herbst 25.10.2026', '2026-10-24', 2, dt.datetime(2026, 10, 24, 18, tzinfo=utc),
+             '2026-10-25', 25),
+            ('Fruehjahr 28.03.2027', '2027-03-27', 1, dt.datetime(2027, 3, 27, 19, tzinfo=utc),
+             '2027-03-28', 23))
+        for name, tag, vh, start, lokal, n_lokal in TAGE:
+            a = fest(tag, vh)
+            p, us = plan(start)
+            faelle.append((name + ' fest', a, p))
+            r = lauf(kette, a, p)
+            ok_ = r[0] == 'ok'
+            ta, gh, gt, be, tg = r[1] if ok_ else ([], [], [], [], {})
+            idx = [i for i, iso in enumerate(p) if iso[:10] == lokal]
+            chk('M12 %s: %d Ortsstunden, kein Abbruch, keine ueberschrieben' % (name, n_lokal),
+                ok_ and len(idx) == n_lokal and len(be) == 48
+                and len(set(ta[i] for i in idx)) == n_lokal)
+            chk('M12 %s: jede Planstunde traegt den Wert ihres Zeitpunkts' % name,
+                ok_ and ta == [T(u) for u in us] and gh == [G(u + STUNDE) for u in us]
+                and gt == [G(u + STUNDE) + 5000.0 for u in us])
+            rahmen = [(u + dt.timedelta(hours=vh)).strftime('%Y-%m-%d') for u in us]
+            s = sum(b for b, d in zip(be, rahmen) if d == lokal)
+            chk('M12 %s: Tagessumme = Tagesbedarf, jede Stunde genau einmal' % name,
+                ok_ and abs(s - tagesbedarf(tg.get(lokal, 99.0))) < 0.02)
+            ralt = lauf(kette_alt, a, p)
+            chk('M12 %s: Orakel (vor M12) zeigt den Befund - kein Abbruch, Stunden verrutscht'
+                % name, ralt[0] == 'ok' and ralt[1][0] != [T(u) for u in us])
+        p_h = faelle[0][2]
+        chk('M12 Planachse ohne Offset: Ortszeit, die zweite 02:00 ist die zweite (fold=1)',
+            plan_schluessel([x[:19] for x in p_h], dt.timedelta(hours=2), TZN)
+            == plan_schluessel(p_h, dt.timedelta(hours=2), TZN))
+
+        # (4) Robustheit: kaeme Open-Meteo doch in echter Ortszeit (Herbst 02:00 doppelt,
+        #     Fruehjahr 02:00 fehlt) - zoneinfo liest es, nichts kollabiert, kein Abbruch.
+        for name, tag, vh, start, lokal, n_lokal in TAGE:
+            a = ortszeit(tag, vh)
+            p, us = plan(start)
+            faelle.append((name + ' Ortszeit', a, p))
+            n_tag = sum(1 for z in a['hourly']['time'] if z[:10] == lokal)
+            r = lauf(kette, a, p)
+            chk('M12 Ortszeit-Format %s: %d Stempel am Tag, kein Abbruch, jede Stunde richtig'
+                % (name, n_lokal), n_tag == n_lokal and r[0] == 'ok'
+                and r[1][0] == [T(u) for u in us] and r[1][1] == [G(u + STUNDE) for u in us])
+        ralt = lauf(kette_alt, faelle[-1][1], faelle[-1][2])
+        chk('M12 Orakel: vor M12 bricht der 28.03. im Ortszeit-Format ab (Befund 4)',
+            ralt[0] == 'ABBRUCH' and '23 statt 24' in ralt[1])
+        # Weder fester Offset noch Ortszeit (Luecke ohne Umstellung): kein Rahmen, BEIDE
+        # Seiten ueber die Uhrzeit wie vor M12 - Hinweis statt Abbruch, nichts gemischt.
+        ax = fest('2026-10-24', 2)
+        for f in ('time',) + FELDER:
+            del ax['hourly'][f][90:92]          # 27.10. 18-19 Uhr, ausserhalb des Plans
+        rx, rx_alt = lauf(kette, ax, p_h), lauf(kette_alt, ax, p_h)
+        chk('M12 unbekannte Zeitachse (Herbst): kein Rahmen, Temperatur und Bedarf wie vor M12',
+            om_felder(ax, TZN, FELDER)[1] is None and rx[0] == 'ok'
+            and rx[1][0] == rx_alt[1][0] and rx[1][3] == rx_alt[1][3])
+
+        # (5) Flags aus = Fassung vor M12, auf denselben Attrappen (der Rueckweg)
+        STRAHLUNG_VORSTUNDE = SOMMERZEIT_TAGE = False
+        for name, a, p in [('Normaltag', a1, p1), ('Horizontende', a1, p_rand)] + faelle:
+            chk('M12 Flags aus = Fassung vor M12: %s' % name,
+                lauf(kette, a, p) == lauf(kette_alt, a, p))
+    finally:
+        STRAHLUNG_VORSTUNDE, SOMMERZEIT_TAGE = vorher
+
+
+
+# ---- Ab hier Netz ------------------------------------------------------------------
+import requests
+
+
+def creds():
+    d = dict(os.environ)
+    fp = HOME + '/.wp_env'
+    if os.path.exists(fp):
+        for raw in open(fp, encoding='utf-8', errors='replace'):
+            line = raw.strip().lstrip(chr(0xFEFF))
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            if line.startswith('export '):
+                line = line[7:]
+            k, v = line.split('=', 1)
+            d.setdefault(k.strip(), v.strip().strip('"').strip("'").rstrip('\r'))
+    return d
+
+
+def ha(pfad):
+    r = requests.get(URL + pfad, headers=H, timeout=30)
+    if r.status_code != 200:
+        raise SystemExit('ABBRUCH: HTTP %s fuer %s' % (r.status_code, pfad))
+    return r.json()
+
+
+def hk_f_budget(vergangen_s, kette):
+    """HK_FENSTER_V1: Zeit fuer das Lesen der ETA [s]. In der Kette bis HK_F_KETTE_ENDE_S nach dem Start des Laufs, hoechstens
+    HK_F_BUDGET_S; ausserhalb der Kette HK_F_BUDGET_S. Rein."""
+    if not kette:
+        return HK_F_BUDGET_S
+    return round(max(0.0, min(HK_F_BUDGET_S, HK_F_KETTE_ENDE_S - vergangen_s)), 2)
+
+
+def eta_lesen(budget_s=None):
+    """HK_FENSTER_V1: Heizzeiten und Absenk-Werte des Haus-Heizkreises per REST (nur GET). -> dict; wirft bei Fehler/Zeit."""
+    import time as _t, xml.etree.ElementTree as _ET
+    if _SCHATTEN and not _MELDET:   # SCHATTEN_REST_V1 (Nacharbeit B3, Riegel): im Schatten nie eine Anfrage an das Geraet -- ohne frischen Zwischenstand (wert vom Rechner); MELDEN_APP_V1: nur ohne ES_MELDET -- meldet die App, fragt sie die ETA selbst
+        raise RuntimeError('Schatten: keine Anfrage an die ETA')   # SCHATTEN_REST_V1: derselbe Weg wie 'Geraet nicht erreichbar', der Grund steht im Text
+    eta_url = ETA_URL or str(creds().get('ETA_URL') or '').strip().rstrip('/')   # ETA_UMGEBUNG_V1: Umgebung, sonst ~/.wp_env
+    if not eta_url:   # ETA_UMGEBUNG_V1: ohne Adresse keine Anfrage -- der Weg wie 'Geraet nicht erreichbar', der Grund steht im Text
+        raise RuntimeError('ETA: ohne ETA_URL (Umgebung oder ~/.wp_env) keine Adresse des Kessels')   # ETA_UMGEBUNG_V1
+    budget_s = HK_F_BUDGET_S if budget_s is None else budget_s
+    t0 = _t.time(); to = (2, 3) if '--kette' in ARGS else (5, 10)
+    def sv(uri):
+        if _t.time() - t0 > budget_s:
+            raise RuntimeError('ETA zu langsam (> %.0f s)' % budget_s)
+        r = requests.get(eta_url + '/user/var' + uri, timeout=to)   # ETA_UMGEBUNG_V1
+        if r.status_code != 200:
+            raise RuntimeError('ETA HTTP %s fuer %s' % (r.status_code, uri))
+        x = _ET.fromstring(r.content)
+        for e in x.iter():
+            if e.tag.split('}')[-1] == 'value':
+                return e.get('strValue')
+        raise RuntimeError('ETA ohne Wert fuer %s' % uri)
+    par = {}
+    for k, u in HK_F_URI:
+        v = sv(u)
+        par[k] = v if k in ('heizzeiten', 'auto', 'niedrig') else eta_zahl(v)
+    par['slots'] = [[eta_slot(sv(HK_F_SLOT % n)) for n in tag] for tag in HK_F_TAGE]
+    if NG_FENSTER:   # NG_FENSTER_V1: eigener Fehlerweg, das Haus-Fenster bleibt
+        try:
+            if _t.time() - t0 > budget_s - HK_F_MIN_S:
+                raise RuntimeError('keine Zeit fuer den NG-Teil (%.1f s von %.0f s verbraucht)' % (_t.time() - t0, budget_s))
+            ng = {}
+            for k, u in NG_F_URI:
+                v = sv(u)
+                ng[k] = v if k == 'ng_auto' else eta_zahl(v)
+            ng['ng_slots'] = [eta_slot(sv(NG_F_SLOT % n)) for n in NG_F_TAGE]
+            par['ng'] = ng
+        except Exception as e:
+            par['ng_fehler'] = str(e)[:80]
+    par['stand'] = dt.datetime.now().astimezone().isoformat(timespec='seconds')
+    par['dauer_s'] = round(_t.time() - t0, 1)
+    return par
+
+
+def eta_fenster_holen(schreiben=False, jetzt=None, budget=None):
+    """HK_FENSTER_V1: frischer Zwischenstand, sonst ETA lesen (bei schreiben: Zwischenstand sichern), sonst alter Zwischenstand
+    bis HK_F_ALT_S. -> (par oder None, Grund)."""
+    import time as _t
+    budget = hk_f_budget(_t.time() - HK_F_T0, '--kette' in ARGS) if budget is None else budget
+    jetzt = jetzt or _t.time()
+    alt = None
+    try:
+        alt = json.load(open(HK_F_CACHE))
+        a_s = jetzt - os.path.getmtime(HK_F_CACHE)
+        if a_s <= HK_F_FRISCH_S:
+            return alt, 'Zwischenstand %.0f min' % (a_s / 60.0)
+    except Exception:
+        alt = None; a_s = None
+    try:
+        if budget < HK_F_MIN_S:
+            raise RuntimeError('keine Zeit im Lauf (%.1f s Rest)' % budget)
+        par = eta_lesen(budget)
+        if schreiben:
+            tmp = HK_F_CACHE + '.tmp'
+            with open(tmp, 'w') as f:
+                json.dump(par, f)
+            os.replace(tmp, HK_F_CACHE)
+        return par, 'ETA gelesen (%.1f s)' % float(par.get('dauer_s', -1.0))
+    except Exception as e:
+        if alt is not None and a_s is not None and a_s <= HK_F_ALT_S:
+            return alt, 'ETA unlesbar (%s), Zwischenstand %.0f h' % (str(e)[:40], a_s / 3600.0)
+        return None, 'ETA unlesbar (%s), ohne Fenster' % str(e)[:60]
+
+
+def hk_fenster_live(achse, t_korr, hk_g, hk_pumpe, lies=None, holen=None, ww=None, schreiben=None):
+    """HK_FENSTER_V1 + HAUS_NACHLADEN_V1 im Lauf: was die ETA im Absenkbetrieb liefert und was das Haus danach nachholt.
+    -> (Anteil je Stunde 0..1, Mehr je Stunde [kWh], Texte). Wirft nie: jeder Fehler -> Anteil = Pumpe, Mehr 0, 'RUECKFALL ...'."""
+    lies = lies or ha; holen = holen or eta_fenster_holen
+    anteil = [1.0 if p else 0.0 for p in hk_pumpe]; mehr = [0.0] * len(hk_pumpe); q = []
+    if not (HK_FENSTER or HAUS_NACHLADEN):
+        return anteil, mehr, ['aus']
+    try:
+        ww = _was_waere() if ww is None else ww
+        if HK_FENSTER:
+            fp, fpq = holen(schreiben=('--publish' in ARGS) if schreiben is None else schreiben)
+            if ww.get('fenster'):
+                fp = dict(fp or {}, **ww['fenster']); fpq = 'WAS-WAERE ' + ww['fenster_txt']
+            if fp and str(fp.get('auto')) == 'Ein':   # HK_F_AUTO_V1 02.11.: 'Heizzeiten' ist ein Zustand (Ein im Zeitfenster, Aus ausserhalb, M0211A) -- es entscheidet die Auto-Taste
+                try:
+                    sp = float(lies('/api/states/' + HK_SCHIEBER_EID)['state'])
+                except (Exception, SystemExit):
+                    sp = 0.0
+                anteil = hk_fenster_anteil(hk_g, hk_pumpe, hk_fenster_absenk(achse, fp['slots']), fp, sp)
+                heute = fp['slots'][dt.datetime.fromisoformat(achse[0]).weekday()] or []
+                q.append('Fenster %s: Absenkung %.0f K, aus unter %.0f C, Pumpe aus %s (%s)' % (
+                    ' '.join('%02d:%02d-%02d:%02d' % (x[0] // 60, x[0] % 60, x[1] // 60, x[1] % 60) for x in heute if x) or 'keins',
+                    fp['absenkung'], fp['aus_unter'], hk_fenster_text(achse, anteil, hk_pumpe), fpq))
+            elif fp:
+                q.append('ohne Fenster: Heizzeiten %s, Auto %s (%s)' % (fp.get('heizzeiten'), fp.get('auto'), fpq))
+            else:
+                q.append(fpq)
+        d0, dq = 0.0, 'Nachladen aus'
+        if HAUS_NACHLADEN:
+            try:
+                ms = lies('/api/states/' + HAUS_MITTEL_EID)
+                _lu = ms.get('last_reported') or ms.get('last_updated')
+                ma = ((dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(_lu.replace('Z', '+00:00'))).total_seconds() / 60.0
+                      if _lu else None)
+                ns_ = ww.get('normal') if ww.get('normal') is not None else lies('/api/states/' + HAUS_NORMAL_EID).get('state')
+                d0, dq = haus_fehl_k(ms.get('state'), ma, ns_)
+            except (Exception, SystemExit) as e:
+                d0, dq = 0.0, 'ohne Messung: %s' % str(e)[:40]
+        mehr, _d = haus_speicher([haus_stunde(t) for t in t_korr], hk_pumpe, anteil, d0)
+        q.append('Nachladen %.1f kWh in 48 h (jetzt %.2f K: %s)' % (sum(mehr), d0, dq))
+    except (Exception, SystemExit) as e:
+        anteil = [1.0 if p else 0.0 for p in hk_pumpe]; mehr = [0.0] * len(hk_pumpe)
+        q.append('RUECKFALL ohne Fenster/Nachladen: %s' % str(e)[:80])
+    return anteil, mehr, q
+
+
+OHNE_VORLAGE = []   # OHNE_VORLAGE_WF_V1: die Ersatzwerte dieses Laufs (Text); Referenzstandort: leer
+
+
+def aussen_ist():   # OHNE_VORLAGE_WF_V1
+    """Die gemessene Aussentemperatur der Stunde 0: die Vorlage aussen.ehrlich_c; fehlt sie erklaert (ohne_vorlage UND HTTP 404), die Rolle
+    aussen.kessel_c direkt. Sonst der ABBRUCH von zahl() wie bisher."""
+    try:
+        return zahl(T_LIVE)
+    except SystemExit as e:
+        try:
+            erklaert = 'HTTP 404' in str(e) and 'aussen.ehrlich_c' in basis_anlage.ohne_vorlage()
+        except Exception:
+            erklaert = False
+        if not erklaert:
+            raise
+    v = zahl(HK_AUSSEN)
+    if 'Aussentemperatur aus der Rolle aussen.kessel_c' not in OHNE_VORLAGE:   # N3 (Zweitpruefer e0112b): die Wetter-Wiederholung ruft aussen_ist() ein zweites Mal
+        OHNE_VORLAGE.append('Aussentemperatur aus der Rolle aussen.kessel_c')
+    print('ohne Vorlage: Aussentemperatur aus der Rolle aussen.kessel_c (%s)' % HK_AUSSEN)
+    return v
+
+
+def zahl(eid):
+    s = ha('/api/states/' + eid)['state']
+    if s in ('unknown', 'unavailable', 'none', ''):
+        raise SystemExit('ABBRUCH: %s steht auf "%s" - kein Ersatzwert wird geraten.' % (eid, s))
+    return float(s)
+
+
+# --- B2_QUELLE_V1 (08.09.2026): die Heizgerade kommt in JEDEM Modulpfad (Cron, Dry-Run, --winter)
+#     aus den drei Helfern; die Festwerte oben tragen nur noch den --selftest, der nichts abfragt.
+#     Unlesbar oder ausserhalb des Geltungsbereichs -> ABBRUCH ohne Publish (die Bauform dieser
+#     Datei, wie beim PLAN48-Alter): kein Literal im Ausfall (Falle 19). Den Helfer selbst
+#     meldet der Waechter (V16). Steht hier, weil der --winter-Zweig (Z330 ff.) die Gerade
+#     VOR der Guete-Quelle aufruft -- gemessen am Syntaxbaum, patch_b2q.py.
+def _b2_helfer(eid, lo, hi):
+    try:
+        v = float(ha('/api/states/' + eid)['state'])
+    except (SystemExit, Exception) as e:
+        raise SystemExit('ABBRUCH: B2-Schraube %s nicht lesbar (%s). Nichts publiziert.' % (eid, e))
+    if not (lo <= v <= hi):
+        raise SystemExit('ABBRUCH: B2-Schraube %s = %s ausserhalb %s..%s. Nichts publiziert.' % (eid, v, lo, hi))
+    return v
+def om_get(u, was='Open-Meteo'):
+    """OM_RETRY_V5: DIE EINE Abrufstelle fuer Open-Meteo. Zwei Versuche mit
+    60 s Abstand, jeder Fehlschlag nennt seinen Grund, danach harter Abbruch.
+
+    Vorher gab es ZWEI Abrufe mit zwei eigenen Abbruechen: hier in om_holen
+    (nur --winter, Aufrufer Zeile 316) und auf Modulebene (der LIVE-Pfad).
+    MODUS_V4 hat den Retry in die falsche der beiden gebaut - byte-exakt
+    gegriffen, aber ohne zu pruefen, wer sie aufruft. Divergenz 61."""
+    import time as _zeit
+    # KETTE_OM_V1 (15.10.2026, b1510c, Div. 297): in der Kette (takt.py, Zeitgrenze 25 s) je Versuch 3 s Verbindung + 5 s
+    #   Lesen und 3 s Pause: 2 x 8 + 3 = 19 s, dazu der ganze uebrige Lauf (M1 f: Median 0,4 s, p95 1,2 s) < 25 s. Mit 60/60 s
+    #   kam jeder Open-Meteo-Fehler als TIMEOUT an (13./14.10. drei Mal), der Plan blieb 15 min alt.
+    #   Ausserhalb der Kette (Handlauf, --winter) unveraendert 60/60 s (OM_RETRY_V5).
+    _to, _pause = ((3, 5), 3) if '--kette' in ARGS else (60, 60)
+    for _versuch in (1, 2):
+        try:
+            r = requests.get(u, timeout=_to)
+        except Exception as ex:
+            print('  %s Versuch %d: nicht erreichbar (%s)' % (was, _versuch, ex))
+        else:
+            if r.status_code == 200:
+                if _versuch > 1:
+                    print('  %s Versuch %d: OK' % (was, _versuch))
+                return r
+            print('  %s Versuch %d: HTTP %s %s'
+                  % (was, _versuch, r.status_code, r.text[:120]))
+        if _versuch == 1:
+            print('  ... %d s warten, dann ein zweiter Versuch (Divergenz 61)' % _pause)
+            _zeit.sleep(_pause)
+    raise SystemExit('ABBRUCH: %s nach zwei Versuchen nicht nutzbar.' % was)
+
+
+def wetter_reicht_bis(j):
+    """WETTER_SPEICHER_V1: bis zu welchem Laufbeginn deckt diese Antwort die 48 Planstunden (die Strahlung braucht den Stempel
+    t+48, M12_ZEIT_V1) -> ISO mit Versatz, None ohne Zeitachse oder Versatz."""
+    try:
+        _z = (j.get('hourly') or {}).get('time') or []
+        _v = dt.timezone(dt.timedelta(seconds=int(j.get('utc_offset_seconds'))))
+        return (dt.datetime.fromisoformat(_z[-1]).replace(tzinfo=_v) - dt.timedelta(hours=48)).isoformat(timespec='minutes')
+    except (TypeError, ValueError, IndexError, AttributeError):
+        return None
+
+
+def om_mit_speicher(u, holen=None, datei=None, jetzt=None):
+    """WETTER_SPEICHER_V1: Open-Meteo ueber om_get. Scheitert der Abruf (SystemExit aus om_get, kaputtes JSON, keine
+    Zeitachse), gilt die gespeicherte Antwort -- nur fuer genau dieselbe Abfrage (u). Kein, fremder oder kaputter Speicher
+    -> SystemExit mit beiden Gruenden. Schreibt nichts (das macht wetter_merken, wenn die Antwort die Planstunden deckt).
+    -> (antwort, abruf naiv in Ortszeit, info-dict fuer den Sensor)."""
+    holen = holen or om_get
+    datei = datei or WETTER_DATEI
+    jetzt = jetzt or dt.datetime.now().astimezone()
+    try:
+        j = holen(u, 'Open-Meteo').json()
+        if not isinstance(j, dict) or not (j.get('hourly') or {}).get('time'):
+            raise ValueError('Antwort ohne hourly.time')
+    except (Exception, SystemExit) as ex:
+        grund = str(ex).strip()[:160]
+        if not WETTER_SPEICHER:
+            raise
+        try:
+            with open(datei) as f:
+                s = json.load(f)
+        except (OSError, ValueError) as ex2:
+            raise SystemExit('%s -- kein Wetter-Speicher (%s)' % (grund, str(ex2)[:80]))
+        try:
+            if not isinstance(s, dict):
+                raise ValueError('kein Objekt')
+            if s.get('url') != u:
+                raise SystemExit('%s -- der Wetter-Speicher gehoert zu einer anderen Abfrage' % grund)
+            a = s.get('antwort')
+            ab = dt.datetime.fromisoformat(s['abruf'])
+            if not isinstance(a, dict) or not (a.get('hourly') or {}).get('time') or ab.tzinfo is None:
+                raise ValueError('Antwort oder Abrufzeit unbrauchbar')
+            alter_h = (jetzt - ab).total_seconds() / 3600.0
+            if alter_h < -0.1:
+                raise ValueError('Abrufzeit %s liegt in der Zukunft' % s['abruf'])
+        except SystemExit:
+            raise
+        except Exception as ex3:
+            raise SystemExit('%s -- der Wetter-Speicher ist kaputt (%s: %s)' % (grund, type(ex3).__name__, str(ex3)[:80]))
+        print('WETTER_SPEICHER_V1: Open-Meteo nicht nutzbar -- rechne mit der gespeicherten Vorhersage von %s (%.1f h alt)'
+              % (ab.strftime('%d.%m. %H:%M'), alter_h))
+        return a, ab.astimezone().replace(tzinfo=None), {
+            'wetter_quelle': 'Speicher', 'wetter_stand': ab.isoformat(timespec='minutes'), 'wetter_alter_h': round(max(alter_h, 0.0), 1),
+            'wetter_reicht_bis': wetter_reicht_bis(a), 'wetter_solar': 'ja', 'wetter_grund': grund}
+    return j, jetzt.replace(tzinfo=None), {'wetter_quelle': 'live', 'wetter_stand': jetzt.isoformat(timespec='minutes'), 'wetter_alter_h': 0.0,
+                                           'wetter_reicht_bis': wetter_reicht_bis(j), 'wetter_solar': 'ja', 'wetter_grund': ''}
+
+
+def wetter_merken(u, j, stand, datei=None):
+    """WETTER_SPEICHER_V1: eine Antwort, die die Planstunden abgedeckt hat, atomar speichern (Temp-Datei je Prozess).
+    -> '' oder der Grund, warum es nicht ging (der Lauf rechnet trotzdem weiter)."""
+    datei = datei or WETTER_DATEI
+    if not WETTER_SPEICHER:
+        return ''
+    tmp = '%s.%d.tmp' % (datei, os.getpid())
+    try:
+        with open(tmp, 'w') as f:
+            json.dump({'version': 'WETTER_SPEICHER_V1', 'url': u, 'abruf': stand, 'antwort': j}, f)
+        os.replace(tmp, datei)
+        return ''
+    except (OSError, TypeError, ValueError) as ex:
+        print('WETTER_SPEICHER_V1: Speichern fehlgeschlagen (%s) -- der Lauf rechnet live weiter' % ex)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return 'Speichern fehlgeschlagen: %s' % str(ex)[:80]
+
+
+def om_holen(basis, lat, lon, tz, extra):
+    u = ('%s?latitude=%.4f&longitude=%.4f&hourly=temperature_2m,shortwave_radiation'
+         '&daily=temperature_2m_mean&timezone=%s&%s'
+         % (basis, lat, lon, tz.replace('/', '%2F'), extra))
+    # OM_RETRY_V5: der Retry lebt jetzt in om_get - eine Stelle, nicht zwei.
+    r = om_get(u, 'Open-Meteo Archiv')
+    j = r.json()
+    d = j.get('daily', {})
+    # M12_ZEIT_V1: dieselbe Stelle wie im Live-Pfad (om_felder). Das Archiv stempelt
+    # ebenfalls mit EINEM Offset - dem beim Abruf, nicht dem des Fensters: ein Januar-
+    # fenster, im Sommer abgefragt, kommt in UTC+2. Der Versatz geht als viertes Feld
+    # mit hinaus, damit die Influx-Reihen in denselben Rahmen kommen.
+    q, versatz = om_felder(j, tz, ('temperature_2m', 'shortwave_radiation'))
+    return (q['temperature_2m'], q['shortwave_radiation'],
+            {a: b for a, b in zip(d.get('time', []), d.get('temperature_2m_mean', []))
+             if b is not None},
+            versatz)
+
+
+def tagesnormierung(T_Q):
+    """Je Kalendertag: Stundenzahl und Summe der gekappten dT ueber ALLE 24 Stunden."""
+    std, sdt = {}, {}
+    for k, v in T_Q.items():
+        d = k.strftime('%Y-%m-%d')
+        std[d] = std.get(d, 0) + 1
+        sdt[d] = sdt.get(d, 0.0) + dt_gekappt(v)
+    return std, sdt
+
+
+def bedarfstabelle(T_Q):
+    """{datetime: Grad C} -> {tag: (mittel, summe, nacht_kwh_h, mittag_kwh_h)}.
+    Das Tagesmittel wird aus den 24 Stundenwerten DERSELBEN Quelle gebildet - nur so
+    sind zwei Temperaturquellen ueberhaupt vergleichbar. Unvollstaendige Tage fallen raus."""
+    std, sdt = tagesnormierung(T_Q)
+    aus = {}
+    for d in sorted(std):
+        if std[d] != 24:
+            continue
+        temps = {k.hour: v for k, v in T_Q.items() if k.strftime('%Y-%m-%d') == d}
+        tm = sum(temps.values()) / 24.0
+        w = {h: bedarf_stunde(t, tm, sdt[d]) for h, t in temps.items()}
+        aus[d] = (tm, sum(w.values()),
+                  sum(w[h] for h in range(0, 7)) / 7.0,
+                  sum(w[h] for h in range(11, 16)) / 5.0)
+    return aus
+
+
+def _fs_iso(t):
+    return t.isoformat(timespec='minutes') if t is not None else None
+
+
+def _fs_abbrand_rest_h():
+    """Wie lange brennt der Kessel schon? Aus der History, nicht geraten.
+    Nur der LAUFENDE Abbrand wird fortgeschrieben, und nie laenger als die
+    Median-Dauer. REST-History immer MIT end_time (L38)."""
+    jetzt = dt.datetime.now(dt.timezone.utc)
+    start = jetzt - dt.timedelta(hours=FS.ABBRAND_DAUER_H * 2.0)
+    # ABGAS_QUOTE_V1 (15.10.2026, b1510c, Div. 299): beide Zeiten gequotet wie Z. 1421/1477 -- unquotiert liest HA das '+'
+    #   in '+00:00' als Leerzeichen und antwortet 400 (M1 d 15.10.: unquotiert 400 / 0 Punkte, gequotet 200 / 40 Punkte);
+    #   bis hierher war der Abbrand im Plan deshalb immer 0.
+    import urllib.parse as _upa
+    reihe = ha('/api/history/period/%s?filter_entity_id=%s&end_time=%s'
+               % (_upa.quote(start.isoformat()), FS_ABGAS, _upa.quote(jetzt.isoformat())))
+    pkte = reihe[0] if reihe else []
+    letzte_kalt = None
+    for p_ in pkte:
+        try:
+            v = float(p_['state'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if v < FS.ABGAS_AN_C:
+            letzte_kalt = p_.get('last_changed') or p_.get('last_updated')
+    boden = ABBRAND_REST_MIN_H if ABBRAND_UHR else 0.0   # ABBRAND_UHR_V1: brennt er laenger als die Median-Dauer, bleibt ein Viertel
+    if not letzte_kalt:
+        return boden        # brennt laenger als das Fenster
+    kalt = dt.datetime.fromisoformat(str(letzte_kalt).replace('Z', '+00:00'))
+    gelaufen = (jetzt - kalt).total_seconds() / 3600.0
+    return max(boden, FS.ABBRAND_DAUER_H - gelaufen)
+
+
+def abbrand_uhr(kern, brennt, rest_h, achse, kwh_h, jetzt=None):
+    """ABBRAND_UHR_V1: abbrand_kwh fuer die Leser auf der Uhr -- Stunde k = [achse[k], achse[k] + 1 h). Die Kern-Reihe (ab jetzt) bleibt,
+    wenn der Schalter aus ist, nichts brennt, die Achse keinen Offset traegt oder der Kern anders rechnet als Rate x Anteil.
+    -> (Reihe, Versatz in h oder None)."""
+    k0 = [round(x, 3) for x in kern]
+    if not (ABBRAND_UHR and brennt and rest_h > 0 and achse):
+        return k0, None
+    erw = [round(kwh_h * max(0.0, min(1.0, rest_h - k)), 3) for k in range(len(kern))]
+    if any(abs(a - b) > 0.01 for a, b in zip(k0, erw)):
+        return k0, None
+    try:
+        h0 = dt.datetime.fromisoformat(str(achse[0]))
+    except ValueError:
+        return k0, None
+    if h0.tzinfo is None:
+        return k0, None
+    v = max(0.0, ((jetzt or dt.datetime.now(dt.timezone.utc)) - h0).total_seconds() / 3600.0)
+    return [round(kwh_h * max(0.0, min(1.0, rest_h + v - k)), 3) for k in range(len(kern))], round(v, 3)
+
+
+def vorbereiten():
+    """S7 (17.10.2026): Zugang, B2-Gerade, Kopfzeile -- was vor der Rechnung laeuft; auch fuer ~/werkzeug/winterprobe.py."""
+    global B2_A, B2_B, E, H, HEIZGRENZE, TOK, URL, ex
+
+
+    E = creds()
+    try:
+        URL = E['HASS_URL'].rstrip('/')
+        TOK = E['HASS_TOKEN']
+    except KeyError as ex:
+        raise SystemExit('ABBRUCH: %s fehlt in ~/.wp_env.' % ex)
+    H = {'Authorization': 'Bearer ' + TOK}
+    if '--selftest' not in ARGS:
+        B2_A = _b2_helfer(_rolle('regler.wp_bedarf_gerade_a'), 50.0, 200.0)
+        B2_B = _b2_helfer(_rolle('regler.wp_bedarf_gerade_b'), 2.0, 12.0)
+        HEIZGRENZE = _b2_helfer(_rolle('regler.wp_heizgrenze'), 10.0, 20.0)
+        print('B2-Gerade = %.2f - %.3f * t, Heizgrenze %.1f  [aus input_number.wp_bedarf_gerade_a/_b, wp_heizgrenze]'
+              % (B2_A, B2_B, HEIZGRENZE))
+
+
+    # MODUS_V4: die Kopfzeile MUSS den Modus pruefen. Bis zum 30.07. druckte sie in
+    # jedem Lauf "DRY RUN, publiziert nichts" - auch bei --publish, also in jedem
+    # Cron-Lauf. Am 29.07. wurde daraus die falsche Erklaerung "das war ein
+    # Handstart"; richtig war ein Cron-Lauf, der an Open-Meteo 503 scheiterte.
+    print('== waermefelder (%s)  %s =='
+          % ('PUBLISH - schreibt den eigenen MQTT-Sensor' if '--publish' in ARGS
+             else 'DRY RUN, publiziert nichts',
+             dt.datetime.now().strftime('%d.%m.%Y %H:%M')))
+
+
+def _was_waere():
+    """HK_FENSTER_V1/HAUS_NACHLADEN_V1: --was-waere 'FENSTER=05:00-22:00,ABSENKUNG=20,NORMAL=21.3' -- nur im Trockenlauf
+    (mit --publish ABBRUCH). -> dict mit fenster (Teil-Parameter), fenster_txt, normal."""
+    if '--was-waere' not in ARGS:
+        return {}
+    if '--publish' in ARGS:
+        raise SystemExit('ABBRUCH: --was-waere nur ohne --publish.')
+    spec = dict(x.split('=', 1) for x in ARGS[ARGS.index('--was-waere') + 1].split(',') if '=' in x)
+    out = {'fenster_txt': ARGS[ARGS.index('--was-waere') + 1]}
+    f = {}
+    if 'FENSTER' in spec:
+        sl = eta_slot(spec['FENSTER'].replace('-', ' - ', 1))
+        f['slots'] = [[sl, None, None] for _ in range(7)]; f['heizzeiten'] = 'Ein'; f['auto'] = 'Ein'
+    if 'ABSENKUNG' in spec:
+        f['absenkung'] = float(spec['ABSENKUNG'])
+    if f:
+        out['fenster'] = f
+    if 'NORMAL' in spec:
+        out['normal'] = float(spec['NORMAL'])
+    if 'KWK' in spec:
+        out['kwk'] = float(spec['KWK'])
+    return out
+
+
+# ---- WF_OHNE_PUFFER_V1 (14.11.2026): der Waermeplan ohne Puffer, mit Gebaeude (Kopf oben) ----------------------------------------
+WF_OHNE_PUFFER = True
+VERLUST_KENNWERT = 'verlust_kw_k'                  # Kennwert am Ding am Platz haus [kW/K], eine Angabe des Standorts
+VERLUST_MIN_KW_K, VERLUST_MAX_KW_K = 0.01, 5.0     # ausserhalb: ungueltig (ein Einheitenfehler W/K statt kW/K faellt auf)
+
+
+def ohne_puffer_mit_haus():
+    """WF_OHNE_PUFFER_V1: ein Ding am Platz haus? Gerufen nur, wenn _ohne('puffer') schon gilt (lesbarer Standort ohne Befund). Wirft nie."""
+    try:
+        return bool(WF_OHNE_PUFFER and basis_anlage.hat_platz('haus'))
+    except Exception:
+        return False
+
+
+def verlust_angabe(speicher):
+    """WF_OHNE_PUFFER_V1: die Waermespeicher des Standorts (dinge('waermespeicher')) -> (kW/K oder None, Text). Rein, wirft nie."""
+    try:
+        d = [x for x in speicher if x.get('platz') == 'haus']
+        if len(d) != 1:
+            return None, 'am Platz haus %d Dinge statt eines' % len(d)
+        kw = d[0].get('kennwerte') or {}
+        if VERLUST_KENNWERT not in kw:
+            return None, 'kein Verlust je Kelvin angegeben (Kennwert %s am Ding %s am Platz haus fehlt)' % (VERLUST_KENNWERT, d[0].get('id'))
+        v = kw[VERLUST_KENNWERT]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or not (VERLUST_MIN_KW_K <= v <= VERLUST_MAX_KW_K):
+            return None, 'Verlust je Kelvin ungueltig (Kennwert %s am Ding %s = %r, erwartet eine Zahl %.2f..%.1f kW/K)' % (
+                VERLUST_KENNWERT, d[0].get('id'), v, VERLUST_MIN_KW_K, VERLUST_MAX_KW_K)
+        return float(v), 'Angabe des Standorts (Kennwert %s am Ding %s)' % (VERLUST_KENNWERT, d[0].get('id'))
+    except Exception as e:
+        return None, 'Angabe unlesbar (%s: %s)' % (type(e).__name__, str(e)[:60])
+
+
+def ohne_puffer_reihe(t_aussen, kw_k, normal_c):
+    """WF_OHNE_PUFFER_V1: kWh je Stunde = kw_k x max(0, normal_c - t). Ein fehlender Wert ist nie 0: ValueError. Rein."""
+    r = []
+    for i, t in enumerate(t_aussen):
+        if isinstance(t, bool) or not isinstance(t, (int, float)) or t != t or abs(t) == float('inf'):
+            raise ValueError('Aussentemperatur der Stunde %d fehlt (%r)' % (i, t))
+        r.append(round(kw_k * max(0.0, normal_c - t), 3))
+    return r
+
+
+def ohne_puffer_lauf():
+    """WF_OHNE_PUFFER_V1: der Waermeplan ohne Puffer, mit Gebaeude -- Angabe/Lernwert, Prognose, Reihe, --json, --publish.
+    Ohne Verlust je Kelvin: AUS (rc 0, nichts publiziert). Fehlende Prognose, toter Fuehler, alter Plan: ABBRUCH wie der Plan mit Puffer."""
+    global E, ERGEBNIS, H, TOK, URL
+    kw_k, kq = verlust_angabe(basis_anlage.dinge('waermespeicher'))
+    lq = 'der Lernwert gilt nicht (HAUS_KERN aus)'
+    if HAUS_KERN:   # der gelernte Wert geht vor, wenn er gilt (dieselbe Pruefung wie mit Puffer)
+        _zugang()
+        try:
+            _kl, _ql = haus_kern_wert(ha('/api/states/' + _rolle('aus.modell')).get('attributes') or {}, (kw_k, kq))
+        except (Exception, SystemExit) as _e:
+            _kl, _ql = kw_k, '%s (Lerner unlesbar: %s)' % (kq, str(_e)[:40])
+        if _ql.startswith('Kern n'):
+            kw_k, kq = _kl, 'gelernt (Lerner Haus, %s)' % _ql
+        else:
+            lq = 'Lerner Haus: %s' % _ql[len(kq):].strip(' ()')[:60]
+    if kw_k is None:
+        print('AUS: kein Puffer an diesem Standort -- ohne Puffer: %s und kein gelernter Wert (%s) -- kein Waermeplan, keine erfundene Reihe, '
+              'nichts publiziert' % (kq, lq))
+        return
+    if not HAUS_KERN:
+        _zugang()
+    print('== waermefelder ohne Puffer (%s)  %s ==' % ('PUBLISH - schreibt den eigenen MQTT-Sensor' if '--publish' in ARGS else 'DRY RUN, publiziert nichts',
+                                                    dt.datetime.now().strftime('%d.%m.%Y %H:%M')))
+    plan = ha('/api/states/' + PLAN)['attributes']
+    achse = plan.get('zeiten') or []
+    if len(achse) != 48:
+        raise SystemExit('ABBRUCH: PLAN48 liefert %d Zeitpunkte statt 48.' % len(achse))
+    cfg = ha('/api/config')
+    lat, lon, tz = cfg.get('latitude'), cfg.get('longitude'), cfg.get('time_zone', 'Europe/Berlin')
+    if lat is None or lon is None:
+        raise SystemExit('ABBRUCH: /api/config liefert keine Koordinaten.')
+    u = ('https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f'
+         '&hourly=temperature_2m,shortwave_radiation,global_tilted_irradiance'
+         '&daily=temperature_2m_mean&tilt=%d&azimuth=%d&timezone=%s&forecast_days=%d'   # dieselbe Abfrage wie mit Puffer (eine Zeile: der Selbsttest zaehlt die des Hauptlaufs)
+         % (lat, lon, SOLAR_TILT, SOLAR_AZIMUT, tz.replace('/', '%2F'), WETTER_TAGE if WETTER_SPEICHER else 4))
+    try:
+        omj, _abruf, wi = om_mit_speicher(u)
+    except SystemExit as _ex:
+        raise SystemExit('ABBRUCH: ohne Puffer: keine Aussentemperatur-Prognose (%s) -- keine Reihe, nichts publiziert.' % str(_ex).strip()[:200])
+    for _ow in (1, 2):   # wie mit Puffer: besteht die frische Antwort Abdeckung oder Stunde 0 nicht, einmal mit dem Speicher
+        try:
+            _om, _vs = om_felder(omj, tz, ('temperature_2m', 'shortwave_radiation', 'global_tilted_irradiance'))
+            _pk = plan_schluessel(achse, _vs, tz)
+            t_aussen = auf_achse(achse, _om['temperature_2m'], 'Open-Meteo temperature_2m', _pk)
+            ghi = auf_achse(achse, _om['shortwave_radiation'], 'Open-Meteo shortwave_radiation', _pk)
+            ohne_aussen = _ohne('aussen')   # wie WF_DING_V1: ohne Ding am Platz aussen gilt die Prognose der Stunde 0 ungeprueft
+            if ohne_aussen:
+                print('Abnahme Stunde 0: ohne Aussenfuehler an diesem Standort (kein Ding am Platz aussen) -- die Prognose gilt ungeprueft')
+            t_ist = t_aussen[0] if ohne_aussen else aussen_ist()   # WF_OHNE_PUFFER_V1: tot ist nicht fehlend (ABBRUCH); OHNE_VORLAGE_WF_V1
+            abw = abs(t_aussen[0] - t_ist)
+            print('Abnahme Stunde 0: Prognose %.1f gegen Messung %.1f Grad C -> Abweichung %.1f K' % (t_aussen[0], t_ist, abw))
+            if abw > T0_TOLERANZ_K:
+                raise SystemExit('ABBRUCH: Abweichung %.1f K ueber der Toleranz von %.1f K.' % (abw, T0_TOLERANZ_K))
+            break
+        except SystemExit as _ex:
+            if _ow == 2 or not WETTER_SPEICHER or wi.get('wetter_quelle') != 'live':
+                raise
+            print('WETTER_SPEICHER_V1: die frische Antwort ist unbrauchbar (%s) -- nehme die gespeicherte' % str(_ex).strip()[:120])
+
+            def _holen(u_, was, _g=str(_ex).strip()[:160]):
+                raise SystemExit(_g)
+            omj, _abruf, wi = om_mit_speicher(u, holen=_holen)
+    if wi.get('wetter_quelle') == 'live':
+        wi['wetter_grund'] = wetter_merken(u, omj, wi['wetter_stand'])
+    try:
+        normal = float(ha('/api/states/' + HAUS_NORMAL_EID)['state'])
+        if not (HAUS_NORMAL_MIN <= normal <= HAUS_NORMAL_MAX):
+            raise ValueError('%.1f ausserhalb %.0f..%.0f' % (normal, HAUS_NORMAL_MIN, HAUS_NORMAL_MAX))
+        nq = 'Regler haus_mittel_normal_c'
+    except (Exception, SystemExit) as _e:
+        normal, nq = HAUS_T_REF, 'HAUS_T_REF (Regler: %s)' % str(_e).strip()[:50]
+    try:
+        bedarf = ohne_puffer_reihe(t_aussen, kw_k, normal)
+    except ValueError as _e:
+        raise SystemExit('ABBRUCH: %s -- keine Reihe, nichts publiziert.' % _e)
+    null = [0.0] * 48
+    ERGEBNIS = {'lauf': plan.get('lauf'), 'zeiten': achse, 't_aussen': t_aussen, 'ghi': ghi, 'waermebedarf_kwh': bedarf,
+                'stehverlust_kwh': list(null), 'solar_kwh': list(null), 'abbrand_kwh': list(null), 'quelle': 'open-meteo',
+                'bedarf_48h_kwh': round(sum(bedarf), 1), 'bedarf_24h_kwh': round(sum(bedarf[:24]), 1), 'bedarf_haus_48h_kwh': round(sum(bedarf), 1),
+                'bedarf_quelle': ('WF_OHNE_PUFFER_V1: ohne Puffer, Verlust je Kelvin %.3f kW/K aus %s x (Haus-Normal %.1f C aus %s - Aussentemperatur '
+                                  'der Prognose), nie negativ' % (kw_k, kq, normal, nq))[:300]}
+    ERGEBNIS.update(wi)
+    if OHNE_VORLAGE:   # OHNE_VORLAGE_WF_V1: nur mit Ersatz
+        ERGEBNIS['ohne_vorlage'] = '; '.join(OHNE_VORLAGE)
+    ERGEBNIS['publiziert_um'] = dt.datetime.now().astimezone().isoformat(timespec='seconds')
+    print(ERGEBNIS['bedarf_quelle'])
+    print('Summe Waermebedarf ueber 48 h: %.1f kWh_th (24 h: %.1f) | groesster Stundenwert %.3f' % (sum(bedarf), sum(bedarf[:24]), max(bedarf)))
+    if '--json' in ARGS:
+        p = ARGS[ARGS.index('--json') + 1]
+        open(p, 'w').write(json.dumps(ERGEBNIS, indent=1))
+        print('JSON: %s' % p)
+    if '--publish' not in ARGS:
+        print('DRY RUN - es wurde nichts publiziert und nichts im System geaendert.')
+        return
+    alt_min = 9999   # wie mit Puffer: ein alter Plan darf keine frischen Felder vortaeuschen
+    try:
+        _l = dt.datetime.fromisoformat(plan.get('lauf'))
+        alt_min = (dt.datetime.now(_l.tzinfo) - _l).total_seconds() / 60.0
+    except (TypeError, ValueError):
+        pass
+    if alt_min > 60:
+        raise SystemExit('ABBRUCH: PLAN48 ist %.0f min alt (Grenze 60). Nichts publiziert.' % alt_min)
+    if _SCHATTEN and not _MELDET:   # SCHATTEN_REST_V1: kein paho, keine Verbindung -- der Client legt beim disconnect beim Tor ab; MELDEN_APP_V1: nur ohne ES_MELDET
+        import schatten_rest as mqtt   # SCHATTEN_REST_V1
+        cl = mqtt.Client()   # SCHATTEN_REST_V1
+        host = cl.ziel   # SCHATTEN_REST_V1: die Zeile 'PUBLISH: Broker ...' nennt das Tor
+    else:   # SCHATTEN_REST_V1: der Rechner wie bisher
+        melden_pruefen()   # MELDEN_APP_V1: meldet die App ohne Zugang -- ABBRUCH, nie die Vorgabe-Adresse
+        import paho.mqtt.client as mqtt
+        try:
+            cl = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+        except AttributeError:
+            cl = mqtt.Client()
+        if E.get('MQTT_USER'):
+            cl.username_pw_set(E['MQTT_USER'], E.get('MQTT_PASS', ''))
+        from basis.publish import mqtt_host   # MQTT_HOST_AUS_HASS_V1 (A7): ohne MQTT_HOST der Host von HASS_URL, nie eine feste Adresse
+        host = mqtt_host(E)   # MQTT_HOST_AUS_HASS_V1
+        cl.connect(host, int(E.get('MQTT_PORT', 1883)), 30)
+    cl.loop_start()
+    uid = 'waermeplan_48h'   # derselbe Sensor wie mit Puffer (Katalog aus.waermeplan_48h)
+    cfg = {'name': 'Waermeplan 48h', 'unique_id': 'waermefelder_' + uid,
+           'state_topic': 'waermefelder/state', 'json_attributes_topic': 'waermefelder/attr',
+           'unit_of_measurement': 'kWh', 'state_class': 'measurement',
+           'value_template': '{{ value_json.bedarf_48h_kwh }}', 'expire_after': 2400,
+           'device': {'identifiers': ['waermefelder'], 'name': 'Waermefelder (B2.5 Schatten)', 'manufacturer': 'LXC107'}}
+    cl.publish('homeassistant/sensor/waermefelder/%s/config' % uid, json.dumps(cfg), retain=True)
+    cl.publish('waermefelder/state', json.dumps({'bedarf_48h_kwh': ERGEBNIS['bedarf_48h_kwh']}), retain=True)
+    cl.publish('waermefelder/attr', json.dumps(ERGEBNIS), retain=True)
+    cl.loop_stop()
+    cl.disconnect()
+    print('PUBLISH: Broker %s | 3 Topics retained geschrieben | State %.1f kWh_th ueber 48 h' % (host, ERGEBNIS['bedarf_48h_kwh']))
+
+
+def _zugang():
+    """WF_OHNE_PUFFER_V1: Zugang zu HA wie vorbereiten(), ohne die Regler der B2-Gerade (die gibt es ohne Puffer nicht)."""
+    global E, H, TOK, URL
+    E = creds()
+    try:
+        URL = E['HASS_URL'].rstrip('/')
+        TOK = E['HASS_TOKEN']
+    except KeyError as ex:
+        raise SystemExit('ABBRUCH: %s fehlt in ~/.wp_env.' % ex)
+    H = {'Authorization': 'Bearer ' + TOK}
+
+
+# --- BEFUND_WF_V1 (27.11.2026, EW4 T2 Nachbesserung, Muster MUST_BEFUND_ZR_V1 aus zeitreihe.py) ---
+# Ein Standort, an dem basis.anlage.pruefe() etwas meldet (seit Katalog V24 auch ein Kennwert verlust_kw_k ausserhalb oder keine Zahl), gilt nie als
+# 'ohne Puffer' (WF_DING_V1) und laeuft in den Plan mit Puffer -- dort brach er an der ersten fehlenden Referenzstandort-Entity ab (z. B. 'B2-Schraube ... nicht
+# lesbar') statt am wahren Grund. Jetzt haengt jeder ABBRUCH des Laufs an einem solchen Standort den ersten Befund an ('-- der Standort meldet n
+# Befund(e) (pruefe), zuerst: ...'). Eine AUS-Zeile gibt es dort nicht (sie setzt einen Standort ohne Befund voraus). Ohne Befund (Referenzstandort) zeichengleich.
+# Rueckweg: ein --zurueck e0212b.
+def _wf_befund():
+    """BEFUND_WF_V1: -> '' ohne Befund (der Abbruch-Text bleibt zeichengleich), sonst ' -- der Standort meldet n Befund(e) (pruefe), zuerst: ...'. Wirft nie."""
+    try:
+        _b = basis_anlage.pruefe()
+        return (' -- der Standort meldet %d Befund(e) (pruefe), zuerst: %s' % (len(_b), str(_b[0])[:160])) if _b else ''
+    except Exception as _ex:
+        return ' -- Standort unlesbar: %s' % str(_ex)[:120]
+# --- /BEFUND_WF_V1 ---
+
+
+def main():
+    """S7 (17.10.2026): der Lauf, der bis S7 auf Modulebene stand -- Selbsttest, vorbereiten(), Plan, Fortschreibung, Ausgabe."""
+    global ERGEBNIS, FS, FS_ABGAS, FS_ERG, FS_KOLLEKTOR, GTI_Q, GUETE_P25, G_Q, HAUS_KW_K, HK_INFO, LAT, LON, OM, OM_ABRUF
+    global OM_VERSATZ, PLAN_K, TAG_Q, TZ, T_Q, UID, _an0, _aq, _bh, _bn, _bv1, _e, _ex, _fa, _fk, _fl, _fq, _g, _g0, _gn, _gti_w
+    global _h, _h72, _hkq, _hp, _jetzt, _kr, _nan0, _nenn, _nennq, _nq, _nz, _om, _pq, _pz, _r, _rp, _up, _x, abw, achse, alt_min
+    global bedarf, bedarf_alt, best, best_ist, cfg, cl, d_best, dd, ex, fs_ab_txt, fs_brennt, fs_gel, fs_gti, fs_gti_alter_min
+    global fs_ohne, fs_rest, fs_rw, fs_sol_txt, fs_solar, fs_solar_quelle, fs_tage, fs_txt, fs_zeiten, ghi, hk_g, hk_pumpe, host
+    global i, iso, lauf, mqtt, ng_g, ng_pumpe, om, omj, p, p_t, plan, t_aussen, t_ist, t_korr, tage, ww_t
+    if '--selftest' in ARGS:
+        selftest()
+    if '--eta-lesen' in ARGS:   # HK_FENSTER_V1: den Zwischenstand der ETA-Heizzeiten auffrischen (nach dem Schreiben an der ETA), ohne HA
+        _pe = eta_lesen(30.0)
+        print('ETA gelesen in %.1f s (Haus 30, NG 10 Anfragen; in der Kette hoechstens %.0f s)' % (_pe['dauer_s'], HK_F_BUDGET_S))
+        _tmp = HK_F_CACHE + '.tmp'
+        with open(_tmp, 'w') as _f:
+            json.dump(_pe, _f)
+        os.replace(_tmp, HK_F_CACHE)
+        print('ETA-LESEN OK: %s' % json.dumps(_pe, ensure_ascii=True))
+        return
+    if _ohne('puffer') and ohne_puffer_mit_haus():   # WF_OHNE_PUFFER_V1: ohne Puffer, mit Gebaeude -- Waermebedarf aus Verlust je Kelvin (sonst AUS wie unten)
+        return ohne_puffer_lauf()   # WF_OHNE_PUFFER_V1
+    if _ohne('puffer'):   # WF_DING_V1: ohne Puffer hat der Waermeplan keinen Leser -- keine Frage an HA, keine Datei, nichts publiziert, rc 0
+        print('AUS: kein Puffer an diesem Standort -- kein Waermeplan (der Verteiler rechnet ohne Puffer mit Groesse null), nichts gefragt, nichts publiziert')   # WF_DING_V1
+        return   # WF_DING_V1
+    vorbereiten()
+    # Die Winterprobe (--winter) steht seit S7 in ~/werkzeug/winterprobe.py (gleicher Aufruf dort).
+    if '--winter' in ARGS:
+        raise SystemExit('ABBRUCH: --winter steht seit S7 in ~/werkzeug/winterprobe.py: ~/wp/bin/python -B ~/werkzeug/winterprobe.py --winter START TAGE')
+
+    # 1) Zeitachse aus PLAN48 - nicht selbst erfinden
+    plan = ha('/api/states/' + PLAN)['attributes']
+    # --- GUETE_QUELLE_V1: das P25-Band aus dem Helfer, nicht aus einem Literal.
+    # WEICH, weil guete hier nur ANGEZEIGT wird (Z1021 ERGEBNIS, Z773 Konsole):
+    # unlesbar oder unplausibel -> None statt Abbruch des ganzen Laufs.
+    try:
+        if _ohne('pv'):   # WF_DING_V1: ohne PV kein Regler der Guete -- keine Frage an HA (ha() wirft SystemExit, das except unten faengt nur Exception)
+            raise ValueError('keine PV an diesem Standort')   # WF_DING_V1
+        _g = float(ha('/api/states/' + _rolle('regler.pv_guete_p25'))['state'])
+        GUETE_P25 = _g if 0.5 <= _g <= 1.2 else None
+    except Exception:
+        GUETE_P25 = None
+    print('guete = %s  [input_number.pv_guete_p25]'
+          % ('%.3f' % GUETE_P25 if GUETE_P25 is not None else 'NICHT LESBAR'))
+    achse = plan.get('zeiten') or []
+    if len(achse) != 48:
+        raise SystemExit('ABBRUCH: PLAN48 liefert %d Zeitpunkte statt 48.' % len(achse))
+    print('Achse: %s .. %s  (%d Stunden, Lauf %s)'
+          % (achse[0][:16], achse[-1][:16], len(achse), plan.get('lauf', '?')[:16]))
+
+    # 2) Standort aus HA, nicht eintippen
+    cfg = ha('/api/config')
+    LAT, LON = cfg.get('latitude'), cfg.get('longitude')
+    TZ = cfg.get('time_zone', 'Europe/Berlin')
+    if LAT is None or LON is None:
+        raise SystemExit('ABBRUCH: /api/config liefert keine Koordinaten.')
+    print('Standort aus HA: %.4f / %.4f  Zeitzone %s' % (LAT, LON, TZ))
+
+    # 3) Open-Meteo: Temperatur, Einstrahlung und das echte Tagesmittel in einem Aufruf
+    OM = ('https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f'
+          '&hourly=temperature_2m,shortwave_radiation,global_tilted_irradiance'
+          '&daily=temperature_2m_mean&tilt=%d&azimuth=%d'
+          '&timezone=%s&forecast_days=%d'
+          % (LAT, LON, SOLAR_TILT, SOLAR_AZIMUT, TZ.replace('/', '%2F'), WETTER_TAGE if WETTER_SPEICHER else 4))
+    # OM_RETRY_V5: DIES ist der Live-Pfad - hier haette der Retry von Anfang an
+    # hingehoert. om_holen() betritt der Normalbetrieb nie (nur --winter).
+    # SOLARTERM_V1: global_tilted_irradiance kommt aus DEMSELBEN Aufruf wie
+    # t_aussen und ghi - eine Groesse, ein Feld, eine Konvention (Spez 2.4.3).
+    # Gemessen am ECHTEN Endpunkt 28.08.: 96 Stundenwerte, 0 Luecken, W/m2.
+    om = None   # WETTER_SPEICHER_V1: om_mit_speicher holt (om_get); bei einem Ausfall die gespeicherte Antwort
+    _om_holen = None
+    if '--ohne-om' in ARGS:   # WETTER_SPEICHER_V1: Probe des Speicher-Wegs am echten System, nur im Trockenlauf
+        if '--publish' in ARGS:
+            raise SystemExit('ABBRUCH: --ohne-om nur ohne --publish.')
+
+        def _om_holen(u, was):
+            raise SystemExit('ABBRUCH: %s mit --ohne-om nicht gefragt (Probe).' % was)
+    omj, OM_ABRUF, WETTER_INFO = om_mit_speicher(OM, holen=_om_holen)
+    if '--om-luecke' in ARGS:   # WETTER_SPEICHER_V1: Probe -- die frische Antwort ohne Temperaturen (Luecke), nur im Trockenlauf
+        if '--publish' in ARGS:
+            raise SystemExit('ABBRUCH: --om-luecke nur ohne --publish.')
+        omj = dict(omj, hourly=dict(omj.get('hourly') or {}, temperature_2m=[None] * len((omj.get('hourly') or {}).get('time') or [])))
+    for _ow in (1, 2):   # WETTER_SPEICHER_V1: besteht die frische Antwort Abdeckung, Stunde 0 oder Tagesmittel nicht, einmal mit dem Speicher
+        try:
+            # M12_ZEIT_V1: Schluessel (Rahmen der Antwort) und Strahlungsstempel an EINER Stelle,
+            # om_felder() oben. SOLARTERM_V1 bleibt: defensiv mit .get - fehlt das Feld in der
+            # Antwort, bleibt GTI_Q leer und der Solarzweig faellt sauber auf "aus". Ein KeyError
+            # HIER wuerde den ganzen Lauf toeten, denn hier greift das except des Anbaus noch nicht.
+            _om, OM_VERSATZ = om_felder(omj, TZ, ('temperature_2m', 'shortwave_radiation',
+                                                  'global_tilted_irradiance'))
+            T_Q, G_Q, GTI_Q = (_om['temperature_2m'], _om['shortwave_radiation'],
+                               _om['global_tilted_irradiance'])
+            PLAN_K = plan_schluessel(achse, OM_VERSATZ, TZ)   # Planstunden im Rahmen der Antwort
+            dd = omj.get('daily', {})
+            TAG_Q = {d: v for d, v in zip(dd.get('time', []), dd.get('temperature_2m_mean', []))
+                     if v is not None}
+            print('Open-Meteo: %d Stundenwerte, %d Tagesmittel' % (len(T_Q), len(TAG_Q)))
+
+            t_aussen = auf_achse(achse, T_Q, 'Open-Meteo temperature_2m', PLAN_K)
+            ghi = auf_achse(achse, G_Q, 'Open-Meteo shortwave_radiation', PLAN_K)
+
+            # 4) ABNAHME 1 - die Prognose muss zur Messung passen, sonst ist die Quelle falsch
+            _oa = _ohne('aussen')   # WF_DING_V1: ohne Ding am Platz aussen keine Messung -- die Prognose der Stunde 0 gilt ungeprueft (Abweichung 0)
+            if _oa:   # WF_DING_V1
+                print('Abnahme Stunde 0: ohne Aussenfuehler an diesem Standort (kein Ding am Platz aussen) -- die Prognose gilt ungeprueft')   # WF_DING_V1
+            t_ist = t_aussen[0] if _oa else aussen_ist()   # WF_DING_V1; OHNE_VORLAGE_WF_V1
+            abw = abs(t_aussen[0] - t_ist)
+            print('Abnahme Stunde 0: Prognose %.1f gegen Messung %.1f Grad C -> Abweichung %.1f K'
+                  % (t_aussen[0], t_ist, abw))
+            if abw > T0_TOLERANZ_K:
+                raise SystemExit('ABBRUCH: Abweichung %.1f K ueber der Toleranz von %.1f K.\n'
+                                 '  Entweder stimmt der Standort nicht, die Zeitzone nicht, oder die\n'
+                                 '  Zuordnung der Stunden ist verschoben. Eine schoene Zahl waere hier\n'
+                                 '  schlimmer als keine.' % (abw, T0_TOLERANZ_K))
+
+            # 5) Waermebedarf je Stunde. Tagesmittel UND Normierung kommen aus den vollen 24
+            #    Stunden des Kalendertages, nicht aus den angeschnittenen Planstunden.
+            #    M12_ZEIT_V1: Rechnung unveraendert nach bedarf_vektor() verlegt (Selbsttest).
+            bedarf, tage = bedarf_vektor(PLAN_K, t_aussen, T_Q, TAG_Q)
+            break
+        except SystemExit as _ex:
+            if _ow == 2 or not WETTER_SPEICHER or WETTER_INFO.get('wetter_quelle') != 'live':
+                raise
+            print('WETTER_SPEICHER_V1: die frische Antwort ist unbrauchbar (%s) -- nehme die gespeicherte' % str(_ex).strip()[:120])
+
+            def _om_holen(u, was, _g=str(_ex).strip()[:160]):
+                raise SystemExit(_g)
+            omj, OM_ABRUF, WETTER_INFO = om_mit_speicher(OM, holen=_om_holen)
+    if WETTER_INFO.get('wetter_quelle') == 'live':
+        WETTER_INFO['wetter_grund'] = wetter_merken(OM, omj, WETTER_INFO['wetter_stand'])
+    # HK_MODELL_V1: Bedarf nur bei laufender ETA-Hauspumpe, Prognose auf den eigenen Fuehler. Fehler -> der alte Bedarf (oben), Grund im Sensor.
+    HK_INFO = {'bedarf_quelle': 'B2-Tagesgang (HK_MODELL aus)'}
+    if HK_MODELL:
+        try:
+            import urllib.parse as _up
+            _jetzt = dt.datetime.now(dt.timezone.utc)
+            _h = ha('/api/history/period/%s?filter_entity_id=%s&end_time=%s&minimal_response&no_attributes' % (
+                _up.quote((_jetzt - dt.timedelta(hours=36)).isoformat()), HK_AUSSEN, _up.quote(_jetzt.isoformat())))
+            _r = []
+            for _x in (_h[0] if _h else []):
+                try:
+                    _r.append((dt.datetime.fromisoformat(_x['last_changed'].replace('Z', '+00:00')), float(_x['state'])))
+                except (ValueError, KeyError, TypeError):
+                    pass
+            if len(_r) < 6:
+                raise ValueError('Aussenfuehler-History hat nur %d Werte' % len(_r))
+            _g0 = hk_daempfe(sorted(_r), _jetzt)
+            _pz = ha('/api/states/' + HK_PUMPE)['state']
+            _an0 = {'Ein': 1, 'Aus': 0}.get(_pz)
+            _pq = 'Pumpe %s' % _pz
+            if _an0 is None:
+                _an0 = 1 if _g0 < (HK_EIN_C + HK_AUS_C) / 2 else 0
+                _pq = 'Pumpe unlesbar (%s), aus gedaempft %.1f C angenommen %s' % (_pz, _g0, 'an' if _an0 else 'aus')
+            t_korr = hk_korrigiert(achse, t_aussen)
+            hk_pumpe, hk_g = hk_pumpe_plan(_g0, _an0, t_korr)
+            _hkq = 'ETA-Auslegung'
+            if HAUS_ETA:   # HAUS_KERN_V1: der gemessene Wert vor der Rechnung; HAUS_REGLER_V1: des Betreibers Regler als Rueckfall
+                _hr = (HAUS_ETA_KW_K, 'ETA-Auslegung')
+                if HAUS_REGLER:
+                    try:
+                        _hr = haus_regler_wert(ha('/api/states/' + HAUS_REGLER_EID).get('state'))
+                    except (Exception, SystemExit) as _e:
+                        _hr = (HAUS_ETA_KW_K, 'ETA-Auslegung (Regler unlesbar: %s)' % str(_e)[:40])
+                try:
+                    HAUS_KW_K, _hkq = haus_kern_wert(ha('/api/states/' + _rolle('aus.modell')).get('attributes') or {}, _hr)
+                except (Exception, SystemExit) as _e:
+                    HAUS_KW_K, _hkq = _hr[0], '%s (Kern unlesbar: %s)' % (_hr[1], str(_e)[:40])
+                if _was_waere().get('kwk'):
+                    HAUS_KW_K, _hkq = _was_waere()['kwk'], 'WAS-WAERE %.3f' % _was_waere()['kwk']
+            bedarf_alt = bedarf
+            hk_anteil, hk_mehr, _fen_q = hk_fenster_live(achse, t_korr, hk_g, hk_pumpe)   # HK_FENSTER_V1 + HAUS_NACHLADEN_V1, wirft nie
+            bedarf = [round(b + m, 3) for b, m in zip(hk_bedarf(t_korr, hk_anteil), hk_mehr)]
+            HK_INFO = {'bedarf_quelle': 'HK_MODELL_V1: %s, gedaempft %.1f C, Pumpe %d von 48 h, %s am eigenen Fuehler' % (_pq, _g0, sum(1 for f in hk_anteil if f > 0), ('Haus %.3f kW/K unter %.0f C (%s, HAUS_ETA_V1)' % (HAUS_KW_K, HAUS_T_REF, _hkq)) if HAUS_ETA else 'B2 je Stunde'),
+                       'hk_pumpe': [1 if f > 0 else 0 for f in hk_anteil], 'bedarf_alt_48h_kwh': round(sum(bedarf_alt), 1),
+                       'hk_fenster': (' . '.join(_fen_q) or 'aus')[:240], 'bedarf_nachlade_48h_kwh': round(sum(hk_mehr), 1)}
+            print('HK_FENSTER_V1/HAUS_NACHLADEN_V1: %s' % HK_INFO['hk_fenster'])
+            print('HK_MODELL_V1: %s . Bedarf 48 h %.1f kWh (alt %.1f)' % (HK_INFO['bedarf_quelle'], sum(bedarf), sum(bedarf_alt)))
+            if NG_KREIS:   # NG_KREIS_V1: eigener Fehlerweg -- faellt der NG-Term aus, bleibt der Hausbedarf von HK_MODELL_V1
+                try:
+                    _gn = hk_daempfe(sorted(_r), _jetzt, NG_TAU_H)
+                    _nz = ha('/api/states/' + NG_PUMPE)['state']
+                    _nan0 = {'Ein': 1, 'Aus': 0}.get(_nz)
+                    _nq = 'NG-Pumpe %s' % _nz
+                    if _nan0 is None:
+                        _nan0 = 1 if _gn < (NG_EIN_C + NG_AUS_C) / 2 else 0
+                        _nq = 'NG-Pumpe unlesbar (%s), aus gedaempft %.1f C angenommen %s' % (_nz, _gn, 'an' if _nan0 else 'aus')
+                    try:
+                        _nenn = float(ha('/api/states/' + NG_NENN)['state']) / 1000.0
+                        if not 1.0 <= _nenn <= 20.0:
+                            raise ValueError('Nennheizlast %.1f kW ausserhalb 1..20' % _nenn)
+                        _nennq = 'Nennheizlast ETA %.1f kW' % _nenn
+                    except Exception as _e:
+                        _nenn = NG_NENN_KW; _nennq = 'Nennheizlast %.1f kW (Festwert: %s)' % (NG_NENN_KW, str(_e)[:60])
+                    _fk, _fq = 1.0, 'Kern-Faktor 1,0 (Kern hat noch keine NG-Rate)'
+                    try:
+                        _kr = ha('/api/states/' + _rolle('aus.modell'))['attributes'].get('ng_kreis_kwh_h')
+                        if _kr is not None:
+                            _fk = max(0.5, min(3.0, float(_kr) / ng_kw(NG_FAKTOR_T, _nenn)))
+                            _fq = 'Kern-Faktor %.2f (Kern %.2f kWh je Pumpenstunde bei %.0f C)' % (_fk, float(_kr), NG_FAKTOR_T)
+                    except Exception as _e:
+                        _fq = 'Kern-Faktor 1,0 (Kern unlesbar: %s)' % str(_e)[:60]
+                    if NG_V2 and HAUS_ETA:   # NG_V2: Kurve und Daempfung der ETA, Pumpe aus unter Soll 12
+                        _p1, _p2, _pkq = ng_punkte(lambda e: ha('/api/states/' + e)['state'])
+                        try:
+                            _h2 = ha('/api/history/period/%s?filter_entity_id=%s&end_time=%s&minimal_response&no_attributes' % (
+                                _up.quote((_jetzt - dt.timedelta(hours=72)).isoformat()), HK_AUSSEN, _up.quote(_jetzt.isoformat())))
+                            _r2 = []
+                            for _x in (_h2[0] if _h2 else []):
+                                try:
+                                    _r2.append((dt.datetime.fromisoformat(_x['last_changed'].replace('Z', '+00:00')), float(_x['state'])))
+                                except (ValueError, KeyError, TypeError):
+                                    pass
+                            if len(_r2) < 6:
+                                raise ValueError('nur %d Werte' % len(_r2))
+                            _r2q = '72 h'
+                        except Exception as _e:
+                            _r2, _r2q = _r, '36 h (72 h unlesbar: %s)' % str(_e)[:40]
+                        _gn = hk_daempfe(sorted(_r2), _jetzt, NG_TAU2_H)
+                        _ngp, _ngfq = ng_fenster_par()   # NG_FENSTER_V1: Schwelle, Absenkung, Zeitfenster aus dem ETA-Zwischenstand
+                        if _nq.startswith('NG-Pumpe unlesbar'):
+                            _nan0 = 1 if _gn <= ng_aus_grenze(_p1, _p2, _ngp['aus']) else 0
+                            _nq = 'NG-Pumpe unlesbar (%s), aus gedaempft %.1f C angenommen %s' % (_nz, _gn, 'an' if _nan0 else 'aus')
+                        _ga = ng_aus_grenze(_p1, _p2, _ngp['aus'])
+                        ng_pumpe, ng_g = pumpe_plan(_gn, _nan0, t_korr, NG_TAU2_H, _ga - NG_HYST_K, _ga)
+                        if _ngp['slots'] is not None:   # NG_FENSTER_V1: im Fenster nach der Kurve, ausserhalb abgesenkt
+                            ng_pumpe = ng_fenster_pumpe(ng_g, hk_fenster_absenk(achse, _ngp['slots']), _p1, _p2, _ngp['aus'], _ngp['absenk'])
+                            if not _nq.startswith('NG-Pumpe unlesbar'):
+                                ng_pumpe[0] = _nan0   # die laufende Stunde: der gemessene Zustand
+                        HK_INFO['ng_fenster'] = _ngfq[:110]   # Attribut klein halten (Waermeplan-Sensor)
+                        print('NG_FENSTER_V1: %s . Pumpe %d von %d h' % (_ngfq, sum(ng_pumpe), len(ng_pumpe)))
+                    else:
+                        ng_pumpe, ng_g = pumpe_plan(_gn, _nan0, t_korr, NG_TAU_H, NG_EIN_C, NG_AUS_C)
+                    try:   # NG_AUFHEIZ_V1: Pumpenstunden der letzten 72 h
+                        _hp = ha('/api/history/period/%s?filter_entity_id=%s&end_time=%s&minimal_response&no_attributes' % (
+                            _up.quote((_jetzt - dt.timedelta(hours=72)).isoformat()), NG_PUMPE, _up.quote(_jetzt.isoformat())))
+                        _rp = [(dt.datetime.fromisoformat(x['last_changed'].replace('Z', '+00:00')), x['state']) for x in (_hp[0] if _hp else []) if 'last_changed' in x]
+                        if not _rp:
+                            raise ValueError('NG-Pumpe ohne History')
+                        _h72 = pumpen_stunden(_rp, _jetzt - dt.timedelta(hours=72), _jetzt)
+                        _aq = 'Aufheizen: %.1f Pumpenstunden in 72 h' % _h72
+                    except Exception as _e:
+                        _h72 = NG_AUFHEIZ_H; _aq = 'Aufheizen aus (History unlesbar: %s)' % str(_e)[:50]
+                    _fa = ng_aufheiz(_h72, ng_pumpe)
+                    _fl = [round(min(4.0, _fk * x), 3) for x in _fa]
+                    _bv1 = bedarf
+                    bedarf, _bh, _bn = hk_bedarf_v2(t_korr, hk_anteil, ng_pumpe, _nenn, _fl, tagesmittel_je_stunde(achse, t_korr))
+                    _bh = [round(h + m, 3) for h, m in zip(_bh, hk_mehr)]; bedarf = [round(b + m, 3) for b, m in zip(bedarf, hk_mehr)]   # HAUS_NACHLADEN_V1
+                    _fq = '%s . %s, Faktor jetzt %.2f' % (_fq, _aq, _fl[0])
+                    if NG_V2 and HAUS_ETA:   # NG_V2: Menge Leerlauf + Heizteil; der Aufheiz-Zuschlag wirkt nur auf den Heizteil
+                        _bn = [round(pn * ng_stunde_v2(g, _p1, _p2, _nenn, fa), 3) for pn, g, fa in zip(ng_pumpe, ng_g, _fa)]
+                        bedarf = [round(h + n, 3) for h, n in zip(_bh, _bn)]
+                        try:
+                            _krs = '%.2f' % float(_kr)
+                        except Exception:
+                            _krs = '-'
+                        _nq = '%s, aus ueber %.1f C (Daempfung aus %s)' % (_nq, _ga, _r2q)
+                        _fq = '%s . Leerlauf %.2f kWh/h, Soll jetzt %.1f C . %s . Kern %s kWh je Pumpenstunde (nur Anzeige)' % (
+                            _pkq, NG_LEER_KWH, ng_soll(_gn, _p1, _p2), _aq, _krs)
+                    HK_INFO.update({'ng_pumpe': ng_pumpe, 'bedarf_haus_48h_kwh': round(sum(_bh), 1), 'bedarf_ng_48h_kwh': round(sum(_bn), 1),
+                                    'bedarf_v1_48h_kwh': round(sum(_bv1), 1),
+                                    'ng_quelle': ('%s: %s, gedaempft %.1f C (tau %.1f h), Pumpe %d von 48 h . %s . %s'
+                                                  % ('NG_V2' if (NG_V2 and HAUS_ETA) else 'NG_KREIS_V1', _nq, _gn, NG_TAU2_H if (NG_V2 and HAUS_ETA) else NG_TAU_H, sum(ng_pumpe), _nennq, _fq))[:300]})
+                    print('NG: %s . Bedarf 48 h %.1f kWh (Haus %.1f, NG %.1f; ohne NG-Term %.1f)' % (
+                        HK_INFO['ng_quelle'], sum(bedarf), sum(_bh), sum(_bn), sum(_bv1)))
+                except (Exception, SystemExit) as _ex:
+                    HK_INFO['ng_quelle'] = ('Rueckfall ohne NG-Term: %s' % _ex)[:160]
+                    print('NG_KREIS_V1 RUECKFALL: %s' % _ex)
+        except (Exception, SystemExit) as _ex:
+            HK_INFO = {'bedarf_quelle': ('Rueckfall B2-Tagesgang: %s' % _ex)[:160]}
+            print('HK_MODELL_V1 RUECKFALL: %s' % _ex)
+
+    # 6) Startzustand Puffer und WW
+    p_t = [zahl(e) for e in ETA_PUFFER]
+    best = bestand_kwh(p_t)
+    try:
+        ww_t = zahl(ETA_WW)
+    except SystemExit as ex:
+        ww_t = None
+        print('Hinweis WW: %s' % ex)
+
+    # 7) ABNAHME 2 - nachgerechneter Bestand gegen den Helfer
+    try:
+        best_ist = zahl(BESTAND_GEGEN)
+        d_best = abs(best - best_ist)
+        print('Abnahme Bestand: nachgerechnet %.1f gegen Helfer %.1f kWh -> Differenz %.2f kWh'
+              % (best, best_ist, d_best))
+        if d_best > 1.0:
+            print('  !! ueber 1 kWh Differenz - die Rechenvorschrift oder die Fuehlerwahl')
+            print('     stimmt nicht mit dem Helfer ueberein. NICHT weiterverwenden, bis geklaert.')
+    except SystemExit as ex:
+        print('Abnahme Bestand nicht moeglich: %s' % ex)
+
+    # 8) Ausgabe
+    print()
+    print('Startzustand:  Puffer oben %.1f / mitte %.1f / unten %.1f Grad C  = %.1f kWh'
+          % (p_t[0], p_t[1], p_t[2], best))
+    print('               WW %s' % ('%.1f Grad C' % ww_t if ww_t is not None else 'nicht lesbar'))
+    print('Tagesmittel:   %s' % '  '.join('%s %.1f C -> %.0f kWh/Tag'
+                                          % (d[5:], tm, tagesbedarf(tm))
+                                          for d, tm in sorted(tage.items())))
+    print('quelle = open-meteo | guete = %s  [aus input_number.pv_guete_p25]'
+          % ('%.2f' % GUETE_P25 if GUETE_P25 is not None else 'nicht lesbar'))
+    print()
+    print('  Stunde        t_aussen   ghi   bedarf_kwh')
+    for i, iso in enumerate(achse):
+        if i % 3 and i not in (0, 47):
+            continue
+        print('  %s   %6.1f %5.0f %8.3f' % (iso[5:16], t_aussen[i], ghi[i], bedarf[i]))
+    print('  (jede dritte Stunde gezeigt - der volle Vektor steht im JSON)')
+    print()
+    print('Summe Waermebedarf ueber 48 h: %.1f kWh_th' % sum(bedarf))
+    print('Groesster Stundenwert: %.3f kWh_th | kleinster: %.3f' % (max(bedarf), min(bedarf)))
+
+    # ---------------------------------------------------------------- FORTSCHREIBUNG_V1
+    # Reichweite des Puffers ueber die Planachse. Der Rechenkern steht in
+    # ~/fortschreibung.py (43 Pruefungen, 4 beissende Gegenproben); hier stehen nur
+    # die Live-Werte, der Aufruf und die Ausgabe.
+    #
+    # GRUNDREGEL DIESES ANBAUS: er darf den Wirt nicht gefaehrden. Faellt ein
+    # Live-Wert aus, entfaellt NUR der WP-Vorschlag - nie der Bedarfsvektor, der
+    # seit dem 29.07. im Schatten laeuft. Deshalb wird jeder zahl()-Aufruf gefangen,
+    # obwohl zahl() bewusst hart abbricht: sein Abbruch ist fuer den Aufrufer
+    # gedacht, der ohne den Wert nichts kann - dieser hier kann.
+    FS_ABGAS = _rolle('kessel.abgas_c')
+    FS_KOLLEKTOR = _rolle('solar.kollektor_c')
+    FS_ERG = {}
+    FS = None
+    try:
+        if HOME not in sys.path:
+            sys.path.insert(0, HOME)
+        import fortschreibung as FS
+    except ImportError as ex:
+        print('Fortschreibung: ~/fortschreibung.py nicht importierbar (%s).' % ex)
+        print('                Die Reichweite entfaellt, alles andere rechnet weiter.')
+
+
+    if FS is not None:
+        try:
+            fs_zeiten = [naiv(x) for x in achse]
+            if not fs_zeiten or not hasattr(fs_zeiten[0], 'hour'):
+                raise ValueError('naiv() liefert kein datetime: %r' % (fs_zeiten[:1],))
+
+            # --- laufender Abbrand ------------------------------------------------
+            fs_rest = 0.0
+            fs_brennt = False
+            try:
+                fs_brennt = zahl(FS_ABGAS) > FS.ABGAS_AN_C
+                if fs_brennt:
+                    fs_rest = _fs_abbrand_rest_h()
+            except SystemExit as ex:
+                print('Fortschreibung: Abgas nicht lesbar, Abbrand = 0. %s' % ex)
+
+            # --- Solarthermie: SOLARTERM_V1, Kollektorbilanz mit Verlustschwelle --
+            # Der alte Term (Kollektor > 40 C -> 0,7 kWh in Stunde 0) ist widerlegt:
+            # gemessen sind im Hochsommer 23,4 kWh/Tag in den Puffer (MASTER 79/81).
+            # Er bleibt als Parameter im Kern, wird hier aber nicht mehr benutzt -
+            # fs_solar bleibt 0,0, den Zufluss rechnet jetzt gti.
+            #
+            # 🔴 Der GTI-Vektor wird HIER gebaut, nicht auf Modulebene neben ghi:
+            # auf_achse() bricht bei einer Luecke mit SystemExit ab (Z107-109), und
+            # auf Modulebene risse das den Wirt mit - samt Bedarfsvektor. Hier faengt
+            # ihn das except weiter unten. Der Anbau darf den Wirt nicht gefaehrden.
+            fs_solar = 0.0
+            fs_gti = None
+            fs_tage = None
+            fs_solar_quelle = 'aus'
+            fs_gti_alter_min = None
+            try:
+                if not GTI_Q:
+                    raise ValueError('global_tilted_irradiance fehlt in der Antwort')
+                if WETTER_INFO.get('wetter_quelle') == 'Speicher' and WETTER_INFO.get('wetter_alter_h', 0.0) > WETTER_SOLAR_MAX_H:
+                    WETTER_INFO['wetter_solar'] = 'aus (Speicher %.0f h alt, Grenze %.0f h)' % (WETTER_INFO.get('wetter_alter_h'), WETTER_SOLAR_MAX_H)
+                    raise ValueError('WETTER_SPEICHER_V1: Sonne aus dem Speicher ist %.0f h alt (Grenze %.0f h) -- keine alte Sonne im Plan'
+                                     % (WETTER_INFO.get('wetter_alter_h'), WETTER_SOLAR_MAX_H))
+                # M12_ZEIT_V1: GTI_Q traegt schon den Stundenbeginn (om_felder) - die
+                # Planstunde [t, t+1) bekommt das Mittel ueber genau diese Stunde.
+                _gti_w = auf_achse(achse, GTI_Q, 'Open-Meteo global_tilted_irradiance',
+                                   PLAN_K)
+                # W/m2 -> kWh/m2/h. GENAU EINE Stelle. Dieselbe Umrechnung rechnet
+                # die Eichsonde (~/sonde_solar_eich.py Z104), gegen die P und Q
+                # geeicht sind - Eichung und Laufzeit in derselben Einheit.
+                fs_gti = [x / 1000.0 for x in _gti_w]
+                # Kalendertag je Stunde: der Abschlag gilt JE TAG, und ein 48-h-Lauf
+                # deckt drei angebrochene Tage ab.
+                fs_tage = [d.toordinal() for d in fs_zeiten]
+                fs_solar_quelle = 'gti'
+                fs_gti_alter_min = round((dt.datetime.now() - OM_ABRUF).total_seconds()
+                                         / 60.0, 1)
+            except (Exception, SystemExit) as ex:
+                # KEIN Median-Ersatz, kein Rueckfall auf den alten Term: eine
+                # erfundene Sonne hebt die Reichweite in der GEFAEHRLICHEN Richtung
+                # (Spez 2.4.1 und 5). Der Term ist dann 0 - und sagt es im Statusfeld
+                # solar_quelle, nicht nur in diesem print (Divergenz 99).
+                fs_gti = None
+                fs_tage = None
+                fs_solar = 0.0
+                fs_solar_quelle = 'aus'
+                print('Fortschreibung: GTI nicht nutzbar, Solarterm = 0. %s: %s'
+                      % (type(ex).__name__, ex))
+
+            # --- der eine Lauf (FS_WP_V2: der WP-Vorschlag ist gestrichen) ---------
+            fs_ohne = FS.lauf(best, bedarf, t_aussen=t_aussen,
+                              abbrand_rest_h=fs_rest, solar_erste_stunde=fs_solar,
+                              gti_kwh=fs_gti, solar_tage=fs_tage)
+            fs_rw = FS.reichweite(fs_ohne['bestand'], fs_zeiten)
+            fs_gel = FS.letzte_gelegenheit(fs_zeiten, fs_rw['von'])
+            fs_txt = FS.holz_text(fs_rw, fs_gel)
+
+            # --- Ausgabe ----------------------------------------------------------
+            print()
+            print('Fortschreibung:  Start %.1f kWh = %.1f Grad C mittlere '
+                  'Puffertemperatur' % (best, FS.t_aus_bestand(best)))
+            print('                 Stehverlust %.1f kWh ueber 48 h  '
+                  '[Modell, 50-70 C gestuetzt, T_BEZUG %.1f]'
+                  % (sum(fs_ohne['stehverlust']), FS.T_BEZUG))
+            if fs_brennt and fs_rest > 0.0:
+                fs_ab_txt = 'laeuft, noch %.1f h' % fs_rest
+            elif fs_brennt:
+                fs_ab_txt = ('laeuft, aber Restdauer nicht ermittelbar - '
+                             'Zufluss 0, nicht geraten')
+            else:
+                fs_ab_txt = 'aus'
+            # SOLARTERM_V1: eine 0 muss deutbar sein - brutto und Abschlag stehen
+            # daneben, und die Quelle sagt, ob der Term ueberhaupt gerechnet hat.
+            if fs_solar_quelle == 'gti':
+                fs_sol_txt = ('%.1f kWh in den Puffer (brutto %.1f - Abschlag %.1f) '
+                              '[gti, %s min alt]'
+                              % (sum(fs_ohne['solar']), sum(fs_ohne['solar_brutto']),
+                                 sum(fs_ohne['solar_abschlag']), fs_gti_alter_min))
+            else:
+                fs_sol_txt = '0,0 kWh - GTI nicht nutzbar [quelle %s]' % fs_solar_quelle
+            print('                 Abbrand %s | Solar %s' % (fs_ab_txt, fs_sol_txt))
+            print('                 Reichweite ohne WP: State %d h, Band %d bis %d h'
+                  % (fs_rw['h'], fs_rw['h_frueh'], fs_rw['h_spaet']))
+            print('  %s' % fs_txt)
+
+            _ab_uhr, _ab_v = abbrand_uhr(fs_ohne['abbrand'], fs_brennt, fs_rest, achse, FS.ABBRAND_KWH_H)   # ABBRAND_UHR_V1
+            FS_ERG = {
+                'bestand_kwh': [round(x, 2) for x in fs_ohne['bestand']],
+                'stehverlust_kwh': [round(x, 3) for x in fs_ohne['stehverlust']],
+                'solar_kwh': [round(x, 3) for x in fs_ohne['solar']],
+                'abbrand_kwh': _ab_uhr,
+                'abbrand_laeuft': bool(fs_brennt),
+                'abbrand_rest_h': round(fs_rest, 2),
+                'abbrand_uhr': ('ab Stunde 0 + %.2f h' % _ab_v) if _ab_v is not None else 'wie der Kern (ab jetzt)',
+                'reichweite_h': fs_rw['h'],
+                'reichweite_offen': bool(fs_rw['offen']),
+                'reichweite_von': _fs_iso(fs_rw['von']),
+                'reichweite_bis': _fs_iso(fs_rw['bis']),
+                'letzte_gelegenheit': _fs_iso(fs_gel),
+                'holz_text': fs_txt,
+                'steh_bezug_c': FS.T_BEZUG,
+                # SOLARTERM_V1 - ohne solar_brutto_kwh ist eine 0 in solar_kwh nicht
+                # deutbar (Spez 4). solar_quelle und gti_alter_min sind der
+                # Fehlerkanal des Solarzweigs (Divergenz 99): ein STATUSFELD im
+                # Sensor, nicht ein print in ein Log, das jeder Lauf ueberschreibt.
+                # ⚠️ Das Feld heisst solar_abschlag_kwh und NICHT solar_ww_kwh: der
+                # WW-Vorrang steckt bereits implizit in P und Q, weil gegen den
+                # Puffer geeicht wurde (Spez 2.4.6). Wer es als WW-Term liest,
+                # zaehlt zweimal.
+                'solar_brutto_kwh': [round(x, 3) for x in fs_ohne['solar_brutto']],
+                'solar_abschlag_kwh': [round(x, 3) for x in fs_ohne['solar_abschlag']],
+                'solar_quelle': fs_solar_quelle,
+                'gti_alter_min': fs_gti_alter_min,
+            }
+        except (Exception, SystemExit) as ex:
+            # SystemExit MUSS mitgefangen werden: ha() und zahl() brechen so ab,
+            # und SystemExit erbt von BaseException, nicht von Exception. Ohne
+            # diesen Zusatz koennte ein HTTP-Fehler in der History-Abfrage den
+            # ganzen Cron-Lauf toeten - und mit ihm den Bedarfsvektor, der seit
+            # dem 29.07. im Schatten laeuft. Der Anbau darf den Wirt nicht
+            # gefaehrden.
+            FS_ERG = {}
+            print('Fortschreibung: FEHLGESCHLAGEN (%s: %s). Die Waermefelder sind '
+                  'davon unberuehrt.' % (type(ex).__name__, ex))
+
+
+    ERGEBNIS = {'lauf': plan.get('lauf'), 'zeiten': achse, 't_aussen': t_aussen, 'ghi': ghi,
+                'waermebedarf_kwh': bedarf, 'puffer_t': p_t, 'puffer_kwh': round(best, 2),
+                'ww_t': ww_t, 'quelle': 'open-meteo', 'guete': GUETE_P25,
+                'bedarf_48h_kwh': round(sum(bedarf), 1), 'bedarf_24h_kwh': round(sum(bedarf[:24]), 1)}   # NG_KREIS_V1: bedarf_24h_kwh = sensor.wp_bedarf_heute_kwh
+    ERGEBNIS.update(HK_INFO)   # HK_MODELL_V1: bedarf_quelle, hk_pumpe (48 x 0/1), bedarf_alt_48h_kwh
+    ERGEBNIS.update(FS_ERG)
+    if OHNE_VORLAGE:   # OHNE_VORLAGE_WF_V1: nur mit Ersatz
+        ERGEBNIS['ohne_vorlage'] = '; '.join(OHNE_VORLAGE)
+    ERGEBNIS.update(WETTER_INFO)   # WETTER_SPEICHER_V1: wetter_quelle, wetter_stand, wetter_alter_h, wetter_reicht_bis, wetter_solar, wetter_grund
+    # --- WFZEIT_V1 (30.07.2026) ---
+    # Der Sensor konnte sein eigenes Alter nicht ausweisen. Das Feld lauf stammt aus
+    # PLAN48 und ist dort auf die volle Stunde gerundet - ein 45 Minuten alter Wert
+    # sah aus wie ein frischer. Am 30.07. stand deshalb ein eingefrorener Sensor
+    # 90 Minuten unbemerkt auf der Front (Chronik Paragraph 7.2, L156), und
+    # expire_after hat den Fall nicht gefangen (Ursache offen).
+    # Die Zeile steht hinter dem update, damit sie in BEIDEN Ausgaengen landet:
+    # im MQTT-Attribut-Topic und in der JSON-Datei.
+    ERGEBNIS['publiziert_um'] = dt.datetime.now().astimezone().isoformat(timespec='seconds')
+    # --- /WFZEIT_V1 ---   # FORTSCHREIBUNG_V1 - leeres Dict, wenn sie ausfiel
+
+    if '--json' in ARGS:
+        p = ARGS[ARGS.index('--json') + 1]
+        open(p, 'w').write(json.dumps(ERGEBNIS, indent=1))
+        print('JSON: %s' % p)
+
+    # ---------------------------------------------------------------- Schattenbetrieb
+    # Publiziert einen EIGENEN Sensor. Ueberschreibt nichts, schaltet nichts, fasst
+    # zeitreihe.py nicht an. Ruckweg: leere retained Nachricht auf das Discovery-Topic.
+    if '--publish' in ARGS:
+        # Fail-safe: ein alter Plan darf keine frischen Felder vortaeuschen.
+        alt_min = 9999
+        try:
+            lauf = dt.datetime.fromisoformat(plan.get('lauf'))
+            alt_min = (dt.datetime.now(lauf.tzinfo) - lauf).total_seconds() / 60.0
+        except (TypeError, ValueError):
+            pass
+        if alt_min > 60:
+            raise SystemExit('ABBRUCH: PLAN48 ist %.0f min alt (Grenze 60). Nichts publiziert -\n'
+                             '  lieber kein Sensor als ein Sensor mit alter Zeitachse.' % alt_min)
+        print()
+        print('PUBLISH: PLAN48 ist %.0f min alt, im Rahmen.' % alt_min)
+        if _SCHATTEN and not _MELDET:   # SCHATTEN_REST_V1: kein paho, keine Verbindung -- der Client legt beim disconnect beim Tor ab; MELDEN_APP_V1: nur ohne ES_MELDET
+            import schatten_rest as mqtt   # SCHATTEN_REST_V1
+            cl = mqtt.Client()   # SCHATTEN_REST_V1
+            host = cl.ziel   # SCHATTEN_REST_V1: die Zeile 'Broker ...' nennt das Tor
+            print('  SCHATTEN_REST_V1: kein MQTT, Ablage beim Tor')   # SCHATTEN_REST_V1
+        else:   # SCHATTEN_REST_V1: der Rechner wie bisher
+            melden_pruefen()   # MELDEN_APP_V1: meldet die App ohne Zugang -- ABBRUCH, nie die Vorgabe-Adresse
+            import paho.mqtt.client as mqtt
+            try:
+                cl = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
+                print('  paho API VERSION2')
+            except AttributeError:
+                cl = mqtt.Client()
+                print('  paho Alt-API (vor 2.0)')
+            if E.get('MQTT_USER'):
+                cl.username_pw_set(E['MQTT_USER'], E.get('MQTT_PASS', ''))
+            from basis.publish import mqtt_host   # MQTT_HOST_AUS_HASS_V1 (A7): ohne MQTT_HOST der Host von HASS_URL, nie eine feste Adresse
+            host = mqtt_host(E)   # MQTT_HOST_AUS_HASS_V1
+            cl.connect(host, int(E.get('MQTT_PORT', 1883)), 30)
+        cl.loop_start()
+        UID = 'waermeplan_48h'
+        cfg = {'name': 'Waermeplan 48h', 'unique_id': 'waermefelder_' + UID,
+               'state_topic': 'waermefelder/state', 'json_attributes_topic': 'waermefelder/attr',
+               'unit_of_measurement': 'kWh', 'state_class': 'measurement',
+               'value_template': '{{ value_json.bedarf_48h_kwh }}', 'expire_after': 2400,
+               'device': {'identifiers': ['waermefelder'], 'name': 'Waermefelder (B2.5 Schatten)',
+                          'manufacturer': 'LXC107'}}
+        cl.publish('homeassistant/sensor/waermefelder/%s/config' % UID,
+                   json.dumps(cfg), retain=True)
+        cl.publish('waermefelder/state',
+                   json.dumps({'bedarf_48h_kwh': ERGEBNIS['bedarf_48h_kwh']}), retain=True)
+        cl.publish('waermefelder/attr', json.dumps(ERGEBNIS), retain=True)
+        cl.loop_stop()
+        cl.disconnect()
+        print('  Broker %s | 3 Topics retained geschrieben' % host)
+        print('  State: %.1f kWh_th ueber 48 h' % ERGEBNIS['bedarf_48h_kwh'])
+        print()
+        print('  ABNAHME - die entity_id wird GEMESSEN, nicht geraten (Falle 5):')
+        print('    Device "Waermefelder (B2.5 Schatten)" + Name "Waermeplan 48h"')
+        print('    Erwartung: sensor.waermefelder_b2_5_schatten_waermeplan_48h')
+        print('    Pruefen in den Entwicklerwerkzeugen: existiert die Entity, hat')
+        print('    waermebedarf_kwh 48 Werte, ist lauf frisch?')
+        print()
+        print('  RUECKWEG (Prosa, nicht ausfuehren, solange der Sensor gewollt ist):')
+        print('    eine LEERE retained Nachricht auf')
+        print('    homeassistant/sensor/waermefelder/%s/config' % UID)
+        print('    entfernt die Discovery, danach verschwindet die Entity aus HA.')
+    else:
+        print()
+        print('DRY RUN - es wurde nichts publiziert und nichts im System geaendert.')
+        print('  Mit --publish wird ein EIGENER Sensor angelegt (nichts ueberschrieben).')
+
+
+if __name__ == '__main__':
+    try:   # BEFUND_WF_V1: ein ABBRUCH an einem Standort mit Befund nennt den ersten Befund (ohne Befund zeichengleich)
+        main()
+    except SystemExit as _sx:   # BEFUND_WF_V1
+        if isinstance(_sx.code, str) and _sx.code.startswith('ABBRUCH'):
+            raise SystemExit(_sx.code + _wf_befund())
+        raise

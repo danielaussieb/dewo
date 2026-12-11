@@ -66,6 +66,17 @@
   Auskunft `schreiber` (Feld `melden`).
 - **W&auml;chter meldet** (neu in 0.12.0, nur mit `stuetze_von`): der Name `waechter` in `schreiber.json` &ndash; der W&auml;chter des Motors
   schreibt den Systemcheck aus der App (&uuml;ber denselben Schreibweg), sobald der eigene Rechner ihn nicht mehr startet; sonst rechnet er nur.
+- **Ohne eigenen Rechner** (neu in 0.13.0): der Code des Planers liegt in der App selbst (Ordner `kette` im Paket). Ist `stuetze_von` leer,
+  rechnet der Planer am eigenen Standort mit diesem Code &ndash; dieselben Pr&uuml;fungen wie f&uuml;r den Code vom Rechner (Pfad, Gr&ouml;&szlig;e,
+  Pr&uuml;fsumme), dieselben Schalter in `schreiber.json`; die Bedingung &bdquo;der eigene Rechner stellt es nicht&ldquo; entf&auml;llt, weil es keinen
+  Rechner gibt. Was sonst vom Rechner k&auml;me, liegt dann im Konfigurationsordner der App: `eta.json` mit `{"url": "http://<kessel>:8080"}`
+  (der W&auml;rmeplan liest damit die Heizzeiten des Holzkessels; ohne sie rechnet er ohne Fenster; gilt auch mit `stuetze_von`),
+  `verbraucher_profile.json` (die gemessenen Profile der Ger&auml;te; ohne sie bleibt der letzte Stand) und `marken.json` mit
+  `{"fassung": "MARKEN_V1", "an": ["ecoflow_ost_manager/LEISTUNG_OK"]}` (die Freigabe der Abgabeleistung des Zusatzakkus &ndash; dein Akt;
+  ohne Datei ist sie aus; ab der &Uuml;bergabe ohne Rechner nimmst du die Freigabe zur&uuml;ck, indem du `marken.json` mit leerer Liste `an` ablegst). `rechner.json` mit `{"adresse": "<rechner>:8770"}` (legt die &Uuml;bergabe an): solange sie liegt, fragt die App diesen Rechner vor jedem Stellen, ob er selbst stellt &ndash; antwortet er nicht, stellt sie nicht. Erst wenn der Rechner ganz abgegeben ist (sein Motor aus), wird die Datei entfernt. Mit und ohne `stuetze_von` gilt `startwerte.json`: die Startwerte des Haushalts (typische Abst&auml;nde und Zeiten
+  der Ger&auml;te, erste Sauna- und Urlaubsdaten; sie stehen nie im Paket) &ndash; ohne sie lernt der Haushalt von null. &bdquo;W&auml;rmepumpe anhalten&ldquo; gilt dann nur noch vom Motor der App. Eine erste &Uuml;bernahme der Zust&auml;nde
+  von Hausakku und Ladeziel gibt es ohne Rechner nicht (eine erledigte gilt weiter). Fehlt der Ordner `kette` im Paket, l&auml;uft ohne
+  `stuetze_von` kein Planer (wie 0.12.0). Stand in `kette_status.json` (Felder `stuetze.quelle` = `paket` und `eta`).
 - **Anmeldung am Wechselrichter** (neu in 0.9.0): ist `gen24.json` eingerichtet, meldet sich die App alle 15 Minuten lesend am
   Wechselrichter an und nennt das Ergebnis in der Auskunft `stellwege` (`gruppe.anmeldeprobe`). Nach einer Ablehnung versucht sie es erst
   nach einem Neustart wieder. Laden des Hausakkus aus dem Netz gibt die App nur frei, wenn der Standort `"bausteine": {"netzladen": true}` erkl&auml;rt.
@@ -90,12 +101,13 @@
 - `discovery` (Standard: an): aus = die App meldet sich nicht bei der Integration; in Home Assistant &auml;ndert sich nichts.
 - `lan_probe` (frei lassen): `host:port` (mehrere mit Komma) f&uuml;r eine Messung beim Start &ndash; je Ziel ein
   Verbindungsaufbau ins Heimnetz, es wird nichts gesendet. Ergebnis im Protokoll.
-- `stuetze_von` (frei lassen = Schatten aus): `<rechner>:8770`, der Motor auf deinem eigenen Rechner im Heimnetz &ndash; eine private
+- `stuetze_von` (frei lassen = seit 0.13.0 der Planer mit dem Code aus der App, nicht mehr &bdquo;aus&ldquo;; ganz aus nur am Pr&uuml;fstandort): `<rechner>:8770`, der Motor auf deinem eigenen Rechner im Heimnetz &ndash; eine private
   IPv4-Adresse (10.x, 172.16-31.x, 192.168.x) oder ein Name, Port 1-65535, ohne `http://`, ohne Pfad, ohne Zugangsdaten. Eine andere
   Angabe nimmt die App nicht an: sie l&auml;uft dann ohne Schatten und nennt den Grund im Protokoll (&bdquo;SCHATTEN VERWEIGERT&ldquo;).
   Am Pr&uuml;fstandort l&auml;uft der Schatten nie. Vor jedem Abgleich pr&uuml;ft die App die Adresse noch einmal (ein Name muss auf eine
   private Adresse zeigen, nie auf die App selbst oder Home Assistant) und folgt keiner Umleitung. **Ausschalten:** das Feld leeren und die
-  App neu starten; die Ordner `kette` und `lesetor` in den Daten der App bleiben dann liegen (sie gehen mit in die Sicherung).
+  App neu starten &ndash; dann holt die App nichts mehr vom Rechner; ab 0.13.0 rechnet der Planer mit dem Code aus der App weiter (siehe
+  &bdquo;Ohne eigenen Rechner&ldquo;). Die Ordner `kette` und `lesetor` in den Daten der App bleiben liegen (sie gehen mit in die Sicherung).
 
 ## Startpr&uuml;fung
 

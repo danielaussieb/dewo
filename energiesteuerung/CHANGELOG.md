@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.0
+
+- Neu: der Code des Planers liegt in der App selbst (Ordner `kette` im Paket). **Ohne** `stuetze_von` rechnet der Planer am eigenen
+  Standort mit diesem Code &ndash; Lesetor, Planer, Lerner, Hilfsprogramme, W&auml;chter und Steller laufen wie mit dem Rechner, ohne ihn.
+  Mit `stuetze_von` verh&auml;lt sich die App wie 0.12.0 (der Code kommt vom eigenen Rechner). Am Pr&uuml;fstandort rechnet der Planer nie.
+- Ohne Rechner kommen aus dem Konfigurationsordner der App: `eta.json` (Adresse des Holzkessels f&uuml;r den W&auml;rmeplan),
+  `verbraucher_profile.json` (gemessene Ger&auml;te-Profile) und `marken.json` (die Freigabe der Abgabeleistung des Zusatzakkus).
+  `eta.json` gilt auch mit `stuetze_von`.
+- Neu: `startwerte.json` im Konfigurationsordner (mit und ohne `stuetze_von`) tr&auml;gt die Startwerte des Haushalts (typische Abst&auml;nde
+  und Zeiten der Ger&auml;te, erste Sauna- und Urlaubsdaten). Ohne Datei lernt der Haushalt von null; die Auskunft der App nennt es.
+- Ohne Rechner gibt es keine erste &Uuml;bernahme der Gruppen-Zust&auml;nde vom Rechner; eine schon erledigte gilt weiter.
+
 ## 0.12.0
 
 - Neu, nur mit `stuetze_von` (eigener Rechner): der **W&auml;chter** des Motors (Systemcheck) kann aus der App melden &ndash; der Name

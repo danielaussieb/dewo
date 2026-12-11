@@ -1,0 +1,267 @@
+# ---------------- V124 (21.11.2026, EW1 T1, Plan "ein Weg"): ABSICHT_V1 -- die Absicht je Stellweg aus dem fertigen Plan ----------------
+# Betreiber 14.11. 17:37/17:44: "ein Weg fuer jeden Standort, Referenzstandort keine Sonderloesung". Die Kette heisst Plan -> Absicht -> Treiber -> Geraet.
+# Hier entsteht nur die Absicht: je Stellweg eine Reihe je Viertel (Wort, Zusaetze, ab/bis, Grund), gebildet aus den Wuenschen, die der Plan
+# heute schon ausgibt (z4b_viertel, auto_frei, deckel_wunsch, delta2, wp_freigabe*, estrich/aufheiz/basis, urlaub) -- nichts wird neu gerechnet.
+# Ausgabe: ~/verteiler/absicht.json (atomar, nur ein scharfer Lauf) und ein EIGENER Sensor (Katalog aus.absicht; sensor.verteiler steht an der
+# Recorder-Grenze). Die alten Attribute in sensor.verteiler bleiben, wie sie sind; in V124 liest KEIN Manager und keine HA-Vorlage die Absicht.
+# Ein Stellweg, an dessen Platz der Standort kein Ding hat, fehlt (kein Schluessel). Ein Fehler beim Bilden kippt den Plan nie: die Absicht
+# traegt dann status FEHLER und keine Stellwege -- ebenso bei einem Plan, dessen Status nicht mit OK beginnt (den verwerfen heute alle stellenden Leser) (ohne frische, gute Absicht gilt fuer einen spaeteren Treiber der Normalzustand).
+# Wortschatz (PLAN_EIN_WEG par. 3): Stromspeicher frei . halten . laden . nicht_laden; Waermeerzeuger frei . gesperrt (V127 ZIEL_GRUNDBEDARF_V1: mit Ziel grundbedarf frei . normal); Heizkreis normal . anheben.
+# Gate: ein/claude/absicht_rueck.py bildet aus der Absicht die heutigen Wuensche zurueck (byte-gleich an jedem Lauf des Mitschnitts).
+# Die Konstanten tragen einen Unterstrich vorn: der Eingangs-Mitschnitt (vt_02 mitschnitt) nimmt jeden GROSS geschriebenen Namen ohne Unterstrich als
+# 'schalter' auf -- so bleibt er (und sein Groessen-Text im Attribut opt.mitschnitt von sensor.verteiler) wie in V123.
+_AB_FASSUNG = 'ABSICHT_V1'
+_AB_DATEI = 'absicht.json'
+_AB_MAX_B = 8000   # die Attribute des eigenen Sensors bleiben deutlich unter der Recorder-Grenze (16384 B); darueber FEHLER statt einer gekuerzten Absicht
+_AB_PLATZ = (('hausakku', 'hausakku'), ('ladeziel', 'hausakku'), ('d2', 'zusatzakku'), ('sg_ready', 'waermepumpe'), ('heizkurve', 'haus'))   # Stellweg -> Platz im Katalog
+
+
+def _ab_plus15(t_iso):
+    """ISO-Zeit eines Viertelanfangs -> ISO-Zeit seines Endes (None bleibt None)."""
+    if not t_iso:
+        return None
+    return iso(dt.datetime.fromisoformat(t_iso) + dt.timedelta(minutes=15))
+
+
+def _ab_grund(g):
+    """Ein Plan-Grund so, wie wp_freigabe_grund nach HA geht (klartext, gekuerzt, schoen)."""
+    try:
+        return schoen(_kurz(klartext(str(g)), 160))
+    except Exception:
+        return str(g)[:160]
+
+
+def _ab_hausakku(E, out, a):
+    s = {'platz': 'hausakku', 'status': str(a.get('z4b_viertel_status')), 'zeilen': []}
+    for e in (a.get('z4b_viertel') or []):
+        z = {}
+        if e.get('grenze_w') is not None:
+            z['entladen_max_w'] = e['grenze_w']
+        if e.get('drossel_w') is not None:
+            z['laden_max_w'] = e['drossel_w']
+        if e.get('netzladen_w') is not None:
+            z['ladeleistung_w'] = e['netzladen_w']
+        wort = 'laden' if 'ladeleistung_w' in z else ('halten' if z.get('entladen_max_w') == 0 else ('nicht_laden' if z.get('laden_max_w') == 0 else 'frei'))
+        g = {'laden': e.get('drossel_grund'), 'entladen': e.get('grenze_grund')}
+        if 'netzladen_grund' in e:
+            g['netzladen'] = e['netzladen_grund']
+        s['zeilen'].append({'ab': e['t'], 'bis': _ab_plus15(e['t']), 'wort': wort, 'zusatz': z, 'grund': g})
+    af = a.get('auto_frei')   # was der Hausakku dem Auto geben darf: ein Zusatz des Stellwegs (Leser heute: byd_manager auto_deckel, EcoFlow live)
+    if isinstance(af, dict):
+        zs = {}
+        for neu, alt in (('auto_budget_kwh', 'auto_frei_kwh'), ('auto_hart_pct', 'auto_hart_pct'), ('auto_status', 'auto_fehler'), ('auto_stand', 'stand'),
+                         ('auto_soc_pct', 'soc_byd'), ('auto_version', 'auto_version')):
+            if alt in af:
+                zs[neu] = af[alt]
+        s['zusatz'] = zs
+    return s
+
+
+def _ab_ladeziel(E, out, a):
+    s = {'platz': 'hausakku', 'status': str(a.get('z4_status')), 'zeilen': []}
+    if a.get('deckel_wunsch') is not None:
+        s['zeilen'].append({'ab': iso(out['q'][0]), 'bis': None, 'wort': 'frei', 'zusatz': {'ladeziel_pct': a['deckel_wunsch']}, 'grund': a.get('deckel_grund')})
+    return s
+
+
+def _ab_d2_zeile(ab, auftrag, lw, grund):
+    if auftrag not in ('supply', 'storage'):
+        raise ValueError('Zusatzakku: Auftrag %r hat kein Wort' % (auftrag,))
+    z = {}
+    if lw is not None:
+        z['entladeleistung_w'] = lw   # beim Zusatzakku ein SOLLWERT der Abgabe (der Manager stellt genau diese Leistung), keine Obergrenze
+    return {'ab': ab, 'bis': _ab_plus15(ab), 'wort': 'frei' if auftrag == 'supply' else 'halten', 'zusatz': z, 'grund': grund}
+
+
+def _ab_d2(E, out, a):
+    s = {'platz': 'zusatzakku', 'status': str(a.get('delta2_status')), 'zeilen': []}
+    d = a.get('delta2')
+    if isinstance(d, dict):
+        s['zeilen'].append(_ab_d2_zeile(iso(out['q'][0]), d.get('auftrag'), d.get('leistung_w'), (a.get('grund') or {}).get('delta2')))
+        n_ = d.get('naechstes')
+        if isinstance(n_, dict):
+            s['zeilen'].append(_ab_d2_zeile(n_.get('t'), n_.get('auftrag'), n_.get('leistung_w'), None))
+        zs = {}
+        for neu, alt in (('ladeziel_pct', 'ladegrenze'), ('budget_kwh', 'plan_kwh'), ('frei_kwh', 'frei_kwh'), ('untergrenze_pct', 'untergrenze'), ('viertel', 'viertel')):
+            if alt in d:
+                zs[neu] = d[alt]
+        s['zusatz'] = zs
+    return s
+
+
+def _ab_wp_zusatz(a, schwelle, netz, stopp):
+    z = {}
+    if a.get(schwelle) is not None:
+        z['schwelle_w'] = a[schwelle]
+    if netz in a:
+        z['netz_erlaubt'] = a[netz] == 'ja'
+    if stopp in a:
+        z['stopp_akku_zuerst'] = a[stopp] == 'ja'
+    return z
+
+
+def _ab_wp_wort(an):
+    """ZIEL_GRUNDBEDARF_V1 (V127, 24.11.2026, EW4 T1): das Wort einer Zeile am Waermeerzeuger -- frei, wenn der Plan ihn freigibt (an einem
+    Standort mit grundbedarf: die Anhebung aus dem Ueberschuss); sonst gesperrt (Ziel nie) bzw. normal (Ziel grundbedarf: das Geraet regelt
+    selbst, nie gesperrt). Das Ziel fragt ziel_netz_fuer_wp() (vt_01) nur ohne Freigabe; ein unbekannter Wert wirft -> die Absicht traegt FEHLER."""
+    if an:
+        return 'frei'
+    return 'normal' if ziel_wirksam() == 'grundbedarf' else 'gesperrt'   # DIREKT_PAAR_V1 (V128, E2): ohne Puffer nie gesperrt
+
+
+def _ab_sg_ready(E, out, a):
+    if a.get('wp_freigabe') not in ('an', 'aus'):
+        raise ValueError('Waermepumpe: Freigabe %r hat kein Wort' % (a.get('wp_freigabe'),))
+    gr0 = a.get('wp_freigabe_grund')
+    s = {'platz': 'waermepumpe', 'status': ('%s' % gr0)[:120] if str(gr0).startswith('FEHLER') else 'OK', 'zeilen': []}
+    zs = {}
+    if a.get('schranke_c') is not None:
+        zs['startschranke_c'] = a['schranke_c']
+    r = a.get('wp_reserve')   # die Akku-Untergrenze fuer die Waermepumpe (Leser heute: die HA-Vorlage Batterie Floor WP -> Start- und Stop-Bedingung)
+    if isinstance(r, dict):
+        if 'untergrenze0_pct' in r:
+            zs['akku_untergrenze_pct'] = r['untergrenze0_pct']
+        if 'status' in r:
+            s['grund'] = {'akku_untergrenze': r['status']}
+    if zs:
+        s['zusatz'] = zs
+    z = _ab_wp_zusatz(a, 'wp_schwelle_w', 'wp_freigabe_netz', 'wp_stopp_akku')
+    if a.get('wp_freigabe_bis') is not None:
+        z['gilt_bis'] = a['wp_freigabe_bis']
+    ab0 = a.get('wp_freigabe_viertel')
+    s['zeilen'].append({'ab': ab0, 'bis': _ab_plus15(ab0), 'wort': _ab_wp_wort(a['wp_freigabe'] == 'an'), 'zusatz': z, 'grund': gr0})
+    if 'wp_freigabe_naechste' in a:   # der gute Weg von z3_felder: das naechste Viertel traegt Schwelle und Schalter, die folgenden nur Wort und Grund
+        if a['wp_freigabe_naechste'] not in ('an', 'aus'):
+            raise ValueError('Waermepumpe: Freigabe (naechstes Viertel) %r hat kein Wort' % (a['wp_freigabe_naechste'],))
+        R = out['R']; q = out['q']
+        ab1 = a.get('wp_freigabe_naechste_ab')
+        s['zeilen'].append({'ab': ab1, 'bis': _ab_plus15(ab1), 'wort': _ab_wp_wort(a['wp_freigabe_naechste'] == 'an'),
+                            'zusatz': _ab_wp_zusatz(a, 'wp_schwelle_naechste_w', 'wp_freigabe_netz_naechste', 'wp_stopp_akku_naechste'), 'grund': _ab_grund(R['grund_wp'][1])})
+        for k in range(2, Z4B_VIERTEL_N):
+            s['zeilen'].append({'ab': iso(q[k]), 'bis': _ab_plus15(iso(q[k])), 'wort': _ab_wp_wort(R['wp_an'][k]), 'zusatz': {}, 'grund': _ab_grund(R['grund_wp'][k])})
+    if isinstance(out.get('anhebung'), dict):   # DIREKT_PAAR_V1 (V128, E6): die Anhebung ohne Puffer -- nur die Absicht
+        _ab_anhebung(s, out)
+    return s
+
+
+def _ab_anhebung(s, out):
+    """DIREKT_PAAR_V1 (V128, E6): die Anhebung der Waermepumpe ohne Puffer in die Zeilen des Stellwegs sg_ready -- ein Viertel mit Anhebung traegt
+    frei (Zusatz anhebung, netz_erlaubt nein: nur aus dem Ueberschuss), sonst bleibt die Zeile. Nur die Absicht; der Plan bleibt, wie er ist."""
+    an = out['anhebung']['viertel']; q = out['q']
+    for z in s['zeilen']:
+        try:
+            k = q.index(dt.datetime.fromisoformat(str(z.get('ab'))))
+        except ValueError:
+            continue
+        if an[k] and z.get('wort') != 'frei':
+            z['wort'] = 'frei'; z['zusatz'] = dict(z.get('zusatz') or {}, anhebung=True, netz_erlaubt=False)
+            z['grund'] = 'Anhebung aus dem Ueberschuss (vorsichtig gerechnet)'
+
+
+def _ab_stufe(e):
+    """Die Stufe der Anhebung so, wie urlaub.yaml sie aus dem Text 'an +NN ...' liest (0..60)."""
+    try:
+        n = int(e[4:].split(' ')[0])
+    except (ValueError, IndexError):
+        n = 0
+    return min(max(n, 0), 60)
+
+
+def _ab_heizkurve(E, out, a):
+    s = {'platz': 'haus', 'status': 'OK', 'zeilen': []}
+    zs = {}
+    for k in ('basis_soll', 'basis_von'):
+        if a.get(k) is not None:
+            zs[k] = a[k]
+    u = a.get('urlaub')
+    if isinstance(u, dict) and u.get('aktiv'):
+        if 'bis' in u:
+            zs['urlaub_bis'] = u['bis']
+        if 'vorheizen_ab' in u:
+            zs['vorheizen_ab'] = u['vorheizen_ab']
+    if zs:
+        s['zusatz'] = zs
+    g = {}
+    for neu, alt in (('aufheizen', 'aufheiz'), ('basis', 'basis')):
+        if alt in a:
+            g[neu] = a[alt]
+    if g:
+        s['grund'] = g
+    e = a.get('estrich')
+    if isinstance(e, str):
+        an = e.startswith('an +')
+        ab0 = iso(out['q'][0])
+        s['zeilen'].append({'ab': ab0, 'bis': _ab_plus15(ab0), 'wort': 'anheben' if an else 'normal', 'zusatz': {'stufe': _ab_stufe(e)} if an else {}, 'grund': e})
+    return s
+
+
+_AB_BAUER = {'hausakku': _ab_hausakku, 'ladeziel': _ab_ladeziel, 'd2': _ab_d2, 'sg_ready': _ab_sg_ready, 'heizkurve': _ab_heizkurve}
+
+
+def absicht_bilden(E, out, a):
+    """ABSICHT_V1: -> {fassung, verteiler, stand, status, plan_status, stellwege}. a = die Attribute NACH schoen_attrs (dieselben Texte, die nach HA
+    gehen). Rechnet nichts neu, aendert E, out und a nicht. Wirft nie: ein Fehler -> status 'FEHLER: ...' und stellwege {}."""
+    ab = {'fassung': _AB_FASSUNG, 'verteiler': VERSION, 'stand': None, 'status': 'OK', 'plan_status': None, 'stellwege': {}}
+    try:
+        ab['stand'] = a.get('stand') or iso(now_tz()); ab['plan_status'] = a.get('status')
+        if not str(ab['plan_status']).startswith('OK'):   # ein Plan, den heute jeder stellende Leser verwirft, traegt keine Absicht
+            ab['status'] = 'FEHLER: Plan nicht OK'
+            return ab
+        sw = {}
+        for name, platz in _AB_PLATZ:
+            if hat_platz(platz):   # ohne Ding am Platz kein Stellweg
+                sw[name] = _AB_BAUER[name](E, out, a)
+        txt_ = json.dumps(sw, ensure_ascii=False)
+        n = len(json.dumps(dict(ab, stellwege={}), ensure_ascii=False).encode('utf-8')) + len(txt_.encode('utf-8'))
+        if n > _AB_MAX_B:
+            raise ValueError('%d B ueber der Grenze %d' % (n, _AB_MAX_B))
+        ab['stellwege'] = json.loads(txt_)   # eine eigene Kopie: die Absicht teilt kein Objekt mit den Attributen des Plans
+    except Exception as e_:
+        ab['status'] = ('FEHLER: %s: %s' % (type(e_).__name__, e_))[:200]; ab['stellwege'] = {}
+        if not ab.get('stand'):
+            try:
+                ab['stand'] = iso(now_tz())
+            except Exception:
+                pass
+    return ab
+
+
+def absicht_kurz(ab):
+    """Eine Zeile fuers Terminal (ASCII): Status und je Stellweg die Woerter seiner Zeilen. Wirft nie."""
+    try:
+        sw = ab.get('stellwege') or {}
+        t = ' . '.join('%s %s' % (n, '/'.join(str(z.get('wort')) for z in (s.get('zeilen') or [])) or '-') for n, s in sw.items())
+        return ('ABSICHT %s . %d B . %s' % (ab.get('status'), len(json.dumps(ab, ensure_ascii=False).encode('utf-8')), t or 'keine Stellwege')).encode('ascii', 'replace').decode()[:300]
+    except Exception as e_:
+        return 'ABSICHT nicht zeigbar (%s)' % type(e_).__name__
+
+
+def absicht_ausgeben(ha, ab, outdir):
+    """Nur ein scharfer Lauf: die Absicht als Datei (atomar) und als eigener Sensor (Entity aus dem Katalog, erst hier aufgeloest; Zustand = Zahl
+    der Zeilen, bei FEHLER unavailable; Attribute = die Absicht). -> eine Zeile; enthaelt 'FEHLER', wenn Datei oder Sensor nicht gingen. Wirft nie."""
+    teile = []
+    try:
+        st_ = str(ab.get('status'))
+        if st_ == 'FEHLER: Plan nicht OK':
+            teile.append('keine Absicht: Plan nicht OK')
+        elif st_ != 'OK':   # ein Fehler beim Bilden gehoert in den Fehlerkanal des Laufs (main druckt die Zeile nach stderr -> cron.log)
+            teile.append(('Bilden %s' % st_)[:160])
+    except Exception:
+        pass
+    try:
+        pf = os.path.join(outdir, _AB_DATEI)
+        with open(pf + '.neu', 'w', encoding='utf-8') as fh:
+            json.dump(ab, fh, ensure_ascii=True, sort_keys=True); fh.write('\n'); fh.flush(); os.fsync(fh.fileno())
+        os.replace(pf + '.neu', pf)
+        teile.append('%s %d B' % (_AB_DATEI, os.path.getsize(pf)))
+    except Exception as e_:
+        teile.append(('Datei FEHLER %s: %s' % (type(e_).__name__, e_))[:120])
+    try:
+        eid = ent('aus.absicht')
+        gut = str(ab.get('status')) == 'OK'
+        zahl = sum(len(s.get('zeilen') or []) for s in (ab.get('stellwege') or {}).values())
+        rc = ha.post_state(eid, zahl if gut else 'unavailable', dict(ab, friendly_name='Absicht (Verteiler)', icon='mdi:directions-fork'))
+        teile.append('%s HTTP %s' % (eid, rc))
+    except Exception as e_:
+        teile.append(('Sensor FEHLER %s: %s' % (type(e_).__name__, e_))[:120])
+    return ' . '.join(teile)

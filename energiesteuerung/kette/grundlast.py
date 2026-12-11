@@ -1,0 +1,648 @@
+#!/usr/bin/env python3
+# -*- coding: ascii -*-
+"""grundlast.py -- GRUNDLAST_V7 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a MELDEN_APP_V1: mit ES_SCHATTEN=1 UND ES_MELDET=1 -- die App meldet selbst -- sendet --cron per MQTT wie V5 (Zugang nur aus der Umgebung: ohne MQTT_HOST oder MQTT_USER rc 1, nie die Vorgabe-Adresse) UND schreibt dieselbe Datei ~/grundlast/schatten.json wie V6 (rc 1, wenn eines scheitert); ohne ES_MELDET wie V6; Rueckweg: ein --zurueck e5512a; V6 08.12.2026, Buendel e5312a, RESTPLAN P5 N3 SCHATTEN_DATEI_V1: im Schatten der App -- Umgebung ES_SCHATTEN=1, nur dort gesetzt -- sendet --cron nichts per MQTT und schreibt das Ergebnis atomar nach ~/grundlast/schatten.json (GRUNDLAST_SCHATTEN_V1); ohne die Umgebung derselbe Weg wie V5; Rueckweg: ein --zurueck e5312a; V5 18.11.2026, Buendel e0512a DAEMMERUNG_V2: Schwelle 10 statt 5 Grad; V4 15.11.2026, Buendel e0312a DAEMMERUNG_V1: stiller Wechselrichter in der Daemmerung; V3 14.11.2026, Block N3: steuerbare Verbraucher; V2 Block N2 weiche Vorlagen; V1 13.11.2026, Block U8c-1 Zulieferer): die Grundlast des Hauses aus den Rollen
+des Standorts, als eigener Sensor -- V2 dazu Hausverbrauch am AC-Bus und Stromaufnahme der Waermepumpe aus denselben Rollen und derselben Abfrage.
+
+Warum: jeder Standort braucht die Grundlast (48-h-Reihe: Lastprofil und MUST; Verteiler: Last jetzt; Kern und Lernkern: Verlauf), aber die
+Vorlage in HA (der Grundlast-Sensor der Vorlage, Pakete energie.yaml + hausverbrauch_ac.yaml) nennt die Wechselrichter, den Netzzaehler und
+die Abzuege des ersten Standorts mit Namen. Dieses Skript rechnet die Groesse nach ihrem Wortlaut aus den Rollen (basis.anlage) -- des Referenzstandorts Vorlage
+zieht zusaetzlich die Bad-Heizkoerper ab, liest das Netz ueber evcc und haelt Spitzen; den Unterschied misst U8c-2 -- und meldet sie per MQTT
+als sensor.grundlast_rechner (Katalog aus.grundlast; state_class measurement -- HA fuehrt die Langzeitstatistik). Kein Leser ist
+umgestellt (das ist U8c-2): die 48-h-Reihe braucht 100 Stunden Statistik ihrer Quelle, also laeuft der Sensor erst neben der Vorlage.
+
+Rechnung (rechne(), ohne HA):
+  AC-Bus   = Netz (netz.w, > 0 Bezug) + Summe der Wechselrichter-Ausgaenge (Listen-Rolle pv.ac_w)          Weg 'Knoten'
+             ohne pv.ac_w: Netz + PV (pv.w) + Hausakku entlaedt (akku.entlade_w) - laedt (akku.lade_w)    Weg 'A'
+             (jede fehlende Rolle -- kein Ding -- ist Groesse null)
+  Abzuege  = die steuerbaren Lasten: eine Liste je Phase (wp.el_w) als Summe der Betraege (das Vorzeichen eines Phasenwandlers ist seine
+             Einbaurichtung -- gemessen 13.11.: des Referenzstandorts 3EM-Phasen zeigen im Lauf negativ, Abnahme e2111a; wie die Vorlage shelly3em_wp.yaml),
+             eine einzelne Leistung auf 0 geklemmt (Rauschen um 0; wie die Vorlage beim Auto): Waermepumpe (wp.el_w), Heizstab (heizstab.w), Auto (auto.w, kW), jedes Ding der Art
+             verbraucher mit Kennwert ausser_grundlast oder (V3) steuerbar und Rolle w -- steuerbar: eine Last, die der Plan bzw. ein eigener Regler
+             schaltet und die nicht zur Grundlast gehoert (Referenzstandort: die Bad-Heizkoerper als PV-Ueberlauf). Nur grundlast.py liest steuerbar; der
+             Verteiler kennt fuer ausser_grundlast die Abende eines Geraets mit Namen (Sauna) und verlangt dafuer name -- darum ein eigener Kennwert
+  Grundlast = max(0, AC-Bus - Abzuege), in W, ganzzahlig
+V2 (rechne_bus, rechne_wp; kein Leser umgestellt -- Umschalten wie U8c-2 ueber die eid im Katalog, nach Messung):
+  Hausverbrauch Bus = max(0, AC-Bus), Status wie die Grundlast ohne die Abzuege (NACHT bleibt sichtbar)   -> sensor.grundlast_hausverbrauch_bus (aus.hausverbrauch_bus)
+                      (des Referenzstandorts Vorlage haus.ac_bus_w rechnet dieselbe Summe mit dem Netz ueber evcc statt Smart Meter)
+  WP Aufnahme       = Summe der Betraege der Phasen (wp.el_w), wie die Vorlage wp.aufnahme_w           -> sensor.grundlast_wp_aufnahme (aus.wp_aufnahme)
+                      Phasen unlesbar oder keine: Verdichter (wp.verdichter) aus -> 0 (AUSFALL bei toten Phasen), an -> keine Zahl (AUSFALL;
+                      die Vorlage schaetzt 1800 W -- hier keine Schaetzung: ein Kennwert an der Waermepumpe braucht eine Verteiler-Fassung,
+                      eine feste Zahl gilt nur fuer Referenzstandort), unlesbar -> keine Zahl (FEHLER); ohne Ding am Platz waermepumpe 0 mit Status AUS
+Tot ist nicht fehlend:
+  Netz unlesbar                         -> keine Zahl (Sensor online, Zustand unknown), Status FEHLER
+  Wechselrichter unlesbar, Sonne unter dem Horizont (sun.sun)   -> 0 (nachts melden reine PV-Wechselrichter nichts), Status 'NACHT: n ... still'
+                                        (nie OK: ein Hybrid mit Akku liefert auch nachts -- still ist dann zu niedrig, darum sichtbar)
+  V4 DAEMMERUNG_V1: Wechselrichter unlesbar, Sonne ueber dem Horizont, Sonnenhoehe (Attribut elevation von sun.sun) lesbar und unter
+                                        DAEMMERUNG_GRAD -> 0, Status 'DAEMMERUNG: n von m ... still bei Sonnenhoehe x Grad, als 0' (nie OK);
+                                        teile wr_daemmerung_still und sonne_grad (wr_nachts_still bleibt die Nacht). Gemessen 15.11. (G1511):
+                                        ein reiner PV-Wechselrichter meldet morgens bis ~18 min nach Sonnenaufgang (~2,0 Grad) und abends ab
+                                        3-9 min vor Sonnenuntergang (~0,9 bis 0,2 Grad) nichts -- laenger als expire_after. Schwelle 5 Grad
+                                        (3 Grad ueber der hoechsten gemessenen Hoehe; Herleitung LIESMICH, Buendel e0312a) -- V5 DAEMMERUNG_V2:
+                                        10 Grad (widerlegt 16./17.11.: still bis 5,4 bzw. 7,7 Grad; LIESMICH Nr. 80, Buendel e0512a)
+  Wechselrichter unlesbar bei Tag (Sonnenhoehe unlesbar oder ab der Schwelle), oder sun.sun unlesbar -> keine Zahl, Status FEHLER
+                                        (der Text nennt die Sonnenhoehe)
+  ein Abzug unlesbar                    -> 0 (die Grundlast wird zu hoch = weniger Freigabe fuer die WP, wie die Vorlage), Status AUSFALL
+  Standort unlesbar oder pruefe() meldet etwas -> keine Zahl, Status FEHLER (nie mit einem halben Standort rechnen)
+Aufruf:
+  grundlast.py --cron              jede Minute (Crontab): lesen, rechnen, senden; Ausgabe nur bei Fehler (rc 1: HA oder MQTT nicht erreichbar)
+  grundlast.py --dry               lesen und rechnen, nichts senden; eine Zeile GRUNDLAST ... und der Vergleich mit haus.grundlast_kw
+                                   (V4: dazu eine Zeile SONNE mit Zustand und Hoehe von sun.sun und der Schwelle)
+  grundlast.py --zustaende DATEI [--json AUS]   rechnen aus einem Zustands-Auszug ({entity_id: {state, ...}}), ohne HA und MQTT
+  grundlast.py --selftest
+Fehlerkanal: Attribute status und stand (echter Zeitstempel) am Sensor -- er bleibt online, ohne Zahl ist sein Zustand unknown (Attribute sichtbar);
+jeder Wechsel des Status eine Zeile in ~/grundlast/status.log; Puls ~/puls/grundlast (rc 1 nur, wenn HA oder MQTT nicht erreichbar oder ein Lauf
+noch laeuft -- flock -n in der Crontab), expire_after 300 s. Ohne Zahl kein Alarm: der Sensor hat bis U8c-2 keinen Leser.
+Rueckweg: ein --zurueck (entfernt die Crontab-Zeile; der Sensor wird nach 5 min unavailable)."""
+import datetime as dt
+import json
+import os
+import re
+import sys
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+if HIER not in sys.path:
+    sys.path.append(HIER)
+from basis import anlage as basis_anlage   # noqa: E402
+
+VERSION = 'GRUNDLAST_V7'   # MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
+# DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
+# Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
+# 5 Grad = 3 Grad Abstand (Nov./Dez. ~25 min). Widerlegt, wenn status.log bei Tag 'FEHLER: Wechselrichter ... Sonnenhoehe' zwischen 5 und
+# ~8 Grad zeigt (Schwelle zu tief) -- ein Wechselrichter, der ab 5 Grad still ist, bleibt FEHLER.
+# DAEMMERUNG_V2 (V5, 18.11.2026, Buendel e0512a): widerlegt am 16.11. 08:12 (Symo, Sueddach 40 Grad, still bis hoechstens 5,4 Grad) und 17.11. 15:04
+# (Galvo, Nord, Flachdach 5 Grad, 2 min still bei 7,7 Grad) -- R1811G an ~/grundlast/status.log, Hoehen nachgerechnet. 10 Grad = 2,3 Grad ueber dem
+# hoechsten gemessenen Fall (Dez. mittags hoechstens 14,8 Grad). Widerlegt, wenn status.log 'FEHLER: Wechselrichter ... (Sonnenhoehe x Grad' mit x ab 10
+# an einem trueben Tag zeigt (am ehesten der Nord-Galvo). Rueckweg: ein --zurueck e0512a.
+DAEMMERUNG_GRAD = 10.0   # DAEMMERUNG_V2 (V5; V4: 5.0)
+TOT = ('unknown', 'unavailable', 'none', '', None)
+UID = 'grundlast_rechner'
+T_STATE, T_ATTR, T_VERF = 'grundlast/state', 'grundlast/attr', 'grundlast/verfuegbar'
+CONFIG_TOPIC = 'homeassistant/sensor/grundlast/rechner/config'
+CONFIG = {'name': 'Rechner', 'unique_id': UID, 'state_topic': T_STATE, 'json_attributes_topic': T_ATTR, 'availability_topic': T_VERF,
+          'unit_of_measurement': 'W', 'device_class': 'power', 'state_class': 'measurement', 'expire_after': 300,
+          'device': {'identifiers': ['grundlast_rechner'], 'name': 'Grundlast', 'manufacturer': 'LXC107'}}
+# V2: zwei weitere Sensoren am selben Geraet (Verfuegbarkeit gemeinsam): Hausverbrauch am AC-Bus, WP-Aufnahme
+BUS = {'uid': 'grundlast_hausverbrauch_bus', 'name': 'Hausverbrauch Bus', 'state': 'grundlast/bus/state', 'attr': 'grundlast/bus/attr',
+       'config': 'homeassistant/sensor/grundlast/bus/config'}
+WPA = {'uid': 'grundlast_wp_aufnahme', 'name': 'WP Aufnahme', 'state': 'grundlast/wp/state', 'attr': 'grundlast/wp/attr',
+       'config': 'homeassistant/sensor/grundlast/wp/config'}
+
+
+def _config(d):
+    return dict(CONFIG, name=d['name'], unique_id=d['uid'], state_topic=d['state'], json_attributes_topic=d['attr'])
+
+
+def _zahl(z):
+    """Zustand -> float oder None (tot/unlesbar)."""
+    if not isinstance(z, dict) or z.get('state') in TOT:
+        return None
+    try:
+        return float(z.get('state'))
+    except (TypeError, ValueError):
+        return None
+
+
+def _hoehe(z):
+    """V4 DAEMMERUNG_V1: Zustand von sun.sun -> Sonnenhoehe in Grad (Attribut elevation, eine Zahl von -90 bis 90) oder None (unlesbar:
+    fehlt, Text, Wahrheitswert, NaN, ausserhalb). Wirft nie."""
+    a = z.get('attributes') if isinstance(z, dict) else None
+    v = a.get('elevation') if isinstance(a, dict) else None
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return None
+    return float(v) if -90.0 <= v <= 90.0 else None
+
+
+def _bei_hoehe(h):
+    """V4: der Zusatz zu 'FEHLER: Wechselrichter ... unlesbar bei Tag' -- die Sonnenhoehe, an der der Fehler gilt."""
+    return ' (Sonnenhoehe unlesbar)' if h is None else ' (Sonnenhoehe %.1f Grad, Schwelle %g Grad)' % (h, DAEMMERUNG_GRAD)
+
+
+def _still_text(t):
+    """V4 DAEMMERUNG_V1: der Status-Teil der stillen Wechselrichter aus den teile -- NACHT (wr_nachts_still) oder DAEMMERUNG
+    (wr_daemmerung_still, sonne_grad); None, wenn keiner still ist. Ein Text fuer Grundlast und Bus."""
+    if t.get('wr_nachts_still'):
+        return 'NACHT: %d von %d Wechselrichtern still, als 0' % (t['wr_nachts_still'], t['wr_n'])
+    if t.get('wr_daemmerung_still'):
+        return 'DAEMMERUNG: %d von %d Wechselrichtern still bei Sonnenhoehe %.1f Grad, als 0' % (t['wr_daemmerung_still'], t['wr_n'], t['sonne_grad'])
+    return None
+
+
+def standort_lesen():
+    """-> dict mit den Entities, die die Rechnung braucht (je Rolle: entity_id, Liste oder None = kein Ding), oder wirft (ValueError mit Grund).
+    Ein Standort, an dem pruefe() etwas meldet, ist ein Fehler -- nie ein Standort ohne Dinge."""
+    p = basis_anlage.pruefe()
+    if p:
+        raise ValueError('Standort mit Befund: %s' % '; '.join(str(x) for x in p[:2]))
+
+    def ein(k):
+        try:
+            return basis_anlage.ent(k)
+        except basis_anlage.RolleFehlt:
+            return None
+
+    def li(k):
+        try:
+            return basis_anlage.liste(k) or None
+        except basis_anlage.RolleFehlt:
+            return None
+    def platz(p):   # V2: ein Katalog ohne diesen Platz kippt nie die Grundlast -- rechne_wp meldet ihn (Zweitpruefer e2211b)
+        try:
+            return basis_anlage.hat_platz(p)
+        except KeyError:
+            return 'unbekannt'
+    ab = [('wp.el_w', li('wp.el_w'), 1.0)] + [(k, ein(k), f) for k, f in (('heizstab.w', 1.0), ('auto.w', 1000.0))]
+    for d in basis_anlage.dinge('verbraucher'):
+        if (d['kennwerte'].get('ausser_grundlast') is True or d['kennwerte'].get('steuerbar') is True) and isinstance(d['rollen'].get('w'), str):   # V3: steuerbar
+            ab.append(('verbraucher %s' % d['id'], d['rollen']['w'], 1.0))
+    return {'netz': ein('netz.w'), 'ac': li('pv.ac_w'), 'pv': ein('pv.w'), 'akku_aus': ein('akku.entlade_w'), 'akku_ein': ein('akku.lade_w'),
+            'abzug': [x for x in ab if x[1]], 'sonne': 'sun.sun',
+            'wp_ding': platz('waermepumpe'), 'wp_phasen': li('wp.el_w'), 'wp_laeuft': ein('wp.verdichter')}   # V2
+
+
+def rechne(S, Z):
+    """S = standort_lesen(), Z = {entity_id: zustand} -> dict (w: int oder None, weg, status, teile). Wirft nie."""
+    try:
+        teile = {}
+        netz = _zahl(Z.get(S['netz'])) if S['netz'] else None
+        if netz is None:
+            return {'w': None, 'weg': None, 'status': 'FEHLER: Netz unlesbar (%s)' % (S['netz'] or 'keine Rolle netz.w'), 'teile': {}}
+        teile['netz_w'] = round(netz)
+        nachts = None; hoehe = None
+        if S['ac']:
+            weg = 'Knoten'; summe = 0.0; still = 0; daemmer = 0
+            for e in S['ac']:
+                v = _zahl(Z.get(e))
+                if v is None:
+                    if nachts is None:
+                        s = (Z.get(S['sonne']) or {}).get('state')
+                        nachts = {'below_horizon': True, 'above_horizon': False}.get(s)
+                        if nachts is False:   # DAEMMERUNG_V1: die Hoehe zaehlt nur bei Sonne ueber dem Horizont (nachts wie V3)
+                            hoehe = _hoehe(Z.get(S['sonne']))
+                            if hoehe is not None:
+                                teile['sonne_grad'] = hoehe
+                    if nachts is False and hoehe is not None and hoehe < DAEMMERUNG_GRAD:   # DAEMMERUNG_V1: Daemmerung -> 0, nie OK
+                        daemmer += 1; v = 0.0
+                    elif nachts is not True:
+                        return {'w': None, 'weg': weg, 'status': 'FEHLER: Wechselrichter %s unlesbar %s' % (e, ('bei Tag' + _bei_hoehe(hoehe)) if nachts is False else '(Sonnenstand unlesbar)'), 'teile': teile}
+                    else:
+                        still += 1; v = 0.0
+                summe += v
+            teile['wr_w'] = round(summe); teile['wr_n'] = len(S['ac']); teile['wr_nachts_still'] = still
+            if daemmer:   # DAEMMERUNG_V1: nur mit stillen Wechselrichtern -- am Tag sind die teile wie V3
+                teile['wr_daemmerung_still'] = daemmer
+            bus = netz + summe
+        else:
+            weg = 'A'; bus = netz
+            for k, sg in (('pv', 1.0), ('akku_aus', 1.0), ('akku_ein', -1.0)):
+                if S[k]:
+                    v = _zahl(Z.get(S[k]))
+                    if v is None:
+                        return {'w': None, 'weg': weg, 'status': 'FEHLER: %s unlesbar (%s)' % (k, S[k]), 'teile': teile}
+                    teile[k + '_w'] = round(v); bus += sg * v
+        teile['bus_w'] = round(bus)
+        abz = 0.0; aus = []
+        for name, e, f in S['abzug']:   # e: eine Entity oder eine Liste (Summe, z. B. je Phase); ein toter Eintrag macht den ganzen Abzug unlesbar
+            vs = [_zahl(Z.get(x)) for x in (e if isinstance(e, list) else [e])]
+            if any(v is None for v in vs):
+                aus.append(name); continue
+            abz += (sum(abs(v) for v in vs) if isinstance(e, list) else max(0.0, vs[0])) * f   # Phasen: Betrag (Einbaurichtung); einzeln: geklemmt
+        teile['abzug_w'] = round(abz)
+        w = int(round(max(0.0, bus - abz)))
+        st = []
+        if aus:
+            st.append('AUSFALL: %s unlesbar, als 0 gerechnet (Grundlast zu hoch)' % ', '.join(aus))
+        if bus < 0:   # V3 SPITZE_V1: ein negativer Knoten (PV-Rampe: Netz und Wechselrichter nicht gleichzeitig gelesen) -- der Sensor haelt seinen
+            st.append('SPITZE: Knoten %d W negativ, letzter Wert gilt' % round(bus))   # letzten Wert wie die Vorlage (nachrichten sendet keinen Zustand)
+        if _still_text(teile):   # NACHT wie V3; V4 DAEMMERUNG_V1: DAEMMERUNG
+            st.append(_still_text(teile))
+        st = ' . '.join(st) or 'OK'
+        return {'w': w, 'weg': weg, 'status': st, 'teile': teile}
+    except Exception as x:
+        return {'w': None, 'weg': None, 'status': ('FEHLER: %s: %s' % (type(x).__name__, x))[:160], 'teile': {}}
+
+
+def rechne_bus(r):
+    """V2: Hausverbrauch am AC-Bus aus der Rechnung der Grundlast (teile bus_w): max(0, bus_w) in W; ohne bus_w keine Zahl mit dem Status der
+    Grundlast (Netz oder Wechselrichter unlesbar). Die Abzuege beruehren den Bus nicht; NACHT (V4: und DAEMMERUNG) bleibt im Status. Wirft nie."""
+    t = r.get('teile') or {}
+    if not isinstance(t.get('bus_w'), (int, float)):
+        return {'w': None, 'status': str(r.get('status') or 'FEHLER')[:160], 'quelle': r.get('weg')}
+    st = _still_text(t) or 'OK'   # V4 DAEMMERUNG_V1: NACHT oder DAEMMERUNG wie die Grundlast
+    if t['bus_w'] < 0:   # Zweitpruefer e2211b: ein negativer Knoten (PV-Rampe, Auszug nicht gleichzeitig) ist nie OK
+        st = 'SPITZE: Bus negativ (%d W), als 0' % t['bus_w'] + ('' if st == 'OK' else ' . ' + st)
+    return {'w': int(max(0, t['bus_w'])), 'status': st, 'quelle': r.get('weg')}
+
+
+def rechne_wp(S, Z):
+    """V2: Stromaufnahme der Waermepumpe in W -> {w, status, quelle}. Kaskade (Kopf der Datei): Phasen (Summe der Betraege) . Verdichter aus -> 0 .
+    Verdichter an -> keine Zahl (keine Schaetzung) . unlesbar -> keine Zahl. Ohne Ding am Platz waermepumpe: 0, Status AUS. Wirft nie."""
+    try:
+        if S.get('wp_ding') == 'unbekannt':
+            return {'w': None, 'status': 'FEHLER: Platz waermepumpe nicht im Katalog', 'quelle': None}
+        if not S.get('wp_ding'):
+            return {'w': 0, 'status': 'AUS: keine Waermepumpe an diesem Standort', 'quelle': 'kein Ding'}
+        ph = S.get('wp_phasen') or []
+        vs = [_zahl(Z.get(e)) for e in ph]
+        if ph and all(v is not None for v in vs):
+            return {'w': int(round(sum(abs(v) for v in vs))), 'status': 'OK', 'quelle': 'phasen'}
+        warum = 'Phasen unlesbar' if ph else 'ohne Phasen-Messung'
+        k = (Z.get(S['wp_laeuft']) or {}).get('state') if S.get('wp_laeuft') else None
+        if k == 'off':
+            return {'w': 0, 'status': ('AUSFALL: %s, Verdichter aus, als 0' % warum) if ph else 'OK: ohne Phasen-Messung, Verdichter aus', 'quelle': 'aus'}
+        if k == 'on':
+            return {'w': None, 'status': 'AUSFALL: %s, Verdichter an (keine Schaetzung)' % warum, 'quelle': None}
+        return {'w': None, 'status': 'FEHLER: %s, Verdichter %s' % (warum, 'unlesbar' if S.get('wp_laeuft') else 'ohne Rolle wp.verdichter'), 'quelle': None}
+    except Exception as x:
+        return {'w': None, 'status': ('FEHLER: %s: %s' % (type(x).__name__, x))[:160], 'quelle': None}
+
+
+def ergebnis(Z):
+    """Standort lesen und rechnen -> dict mit version und stand; V2 dazu bus und wp."""
+    try:
+        Z = basis_anlage.umkehren_zustaende(Z)   # UMKEHREN_V1 (ANLAGE_V8): umgekehrte Messwandler des Standorts -- hier, wo die Werte hereinkommen
+        S = standort_lesen()
+        r = rechne(S, Z)
+        r['bus'] = rechne_bus(r)
+        r['wp'] = rechne_wp(S, Z)
+    except Exception as x:
+        r = {'w': None, 'weg': None, 'status': ('FEHLER: Standort unlesbar: %s' % x)[:160], 'teile': {}}
+        r['bus'] = {'w': None, 'status': r['status']}
+        r['wp'] = {'w': None, 'status': r['status'], 'quelle': None}
+    r['version'] = VERSION
+    r['stand'] = dt.datetime.now().astimezone().isoformat(timespec='seconds')
+    return r
+
+
+def zeile(r):
+    return 'GRUNDLAST %s . Weg %s . %s' % ('%d W' % r['w'] if r['w'] is not None else 'ohne Zahl', r['weg'] or '-', r['status'])
+
+
+def zeile2(r):
+    """V2: die zwei weiteren Sensoren in einer Zeile."""
+    z = lambda x: ('%d W' % x['w'] if x.get('w') is not None else 'ohne Zahl') + ' . ' + str(x.get('status'))
+    return 'BUS %s . WP_AUFNAHME %s' % (z(r.get('bus') or {}), z(r.get('wp') or {}))
+
+
+def nachrichten(r):
+    """-> [(topic, text, retain)] fuer basis.publish.mqtt_senden: Discovery, Verfuegbarkeit (immer online -- offline verbirgt die Attribute),
+    Zustand (ohne Zahl 'None' = unknown in HA), Attribute."""
+    m = [(CONFIG_TOPIC, json.dumps(CONFIG), True), (T_VERF, 'online', True), (T_STATE, str(r['w']) if r['w'] is not None else 'None', True)]
+    if 'SPITZE' in str(r.get('status') or ''):   # V3: der Zustand bleibt (retained, expire_after 300 s: eine Spitze ueber 5 min macht den Sensor unavailable)
+        m = m[:2]
+    m.append((T_ATTR, json.dumps({k: r[k] for k in ('status', 'weg', 'teile', 'stand', 'version')}), True))
+    for d, x in ((BUS, r.get('bus')), (WPA, r.get('wp'))):   # V2
+        if not isinstance(x, dict):
+            continue
+        m += [(d['config'], json.dumps(_config(d)), True), (d['state'], str(x['w']) if x.get('w') is not None else 'None', True),
+              (d['attr'], json.dumps({'status': x.get('status'), 'quelle': x.get('quelle'), 'stand': r.get('stand'), 'version': r.get('version')}), True)]
+    return m
+
+
+def statuslog(r, ordner=None):
+    """jeder Wechsel des Status (und von Zahl zu keiner Zahl) eine Zeile in ~/grundlast/status.log; wirft nie."""
+    try:
+        d = ordner or os.path.join(os.path.expanduser('~'), 'grundlast')
+        os.makedirs(d, exist_ok=True)
+        k = '%s|%s|%s' % (''.join(c for c in re.sub(r'-(?=\d)', '', str(r['status'])) if not c.isdigit()), r['w'] is None, (r.get('wp') or {}).get('status'))   # V3: ohne Ziffern (SPITZE nennt Watt); V4 DAEMMERUNG_V1: ohne Vorzeichen (die Sonnenhoehe geht durch 0)
+        lp = os.path.join(d, 'letzt.txt')
+        alt = open(lp).read() if os.path.exists(lp) else None
+        if k != alt:
+            with open(os.path.join(d, 'status.log'), 'a') as f:
+                f.write('%s %s . %s\n' % (r['stand'], zeile(r), zeile2(r)))
+            open(lp, 'w').write(k)
+    except Exception:
+        pass
+
+
+def schatten_ablegen(r, ordner=None):
+    """SCHATTEN_DATEI_V1: das Ergebnis dieses Laufs als Datei ~/grundlast/schatten.json (atomar; die App liefert sie in ihrer Auskunft aus, der
+    Rechner vergleicht). Kein Netz. -> rc 0, bei einem Schreibfehler rc 1 mit einer Zeile."""
+    try:
+        d = ordner or os.path.join(os.path.expanduser('~'), 'grundlast')
+        os.makedirs(d, exist_ok=True)
+        aus = {'fassung': SCHATTEN_FASSUNG, 'version': r.get('version'), 'stand': r.get('stand'), 'w': r.get('w'), 'status': r.get('status'),
+               'weg': r.get('weg'), 'bus': {k: (r.get('bus') or {}).get(k) for k in ('w', 'status')},
+               'wp': {k: (r.get('wp') or {}).get(k) for k in ('w', 'status')}}
+        tmp = os.path.join(d, 'schatten.json.neu')
+        with open(tmp, 'w', encoding='ascii') as f:
+            f.write(json.dumps(aus, ensure_ascii=True, sort_keys=True) + '\n')
+        os.replace(tmp, os.path.join(d, 'schatten.json'))
+        return 0
+    except Exception as x:
+        print('%s %s ABBRUCH: Schatten-Datei (%s: %s)' % (VERSION, r.get('stand'), type(x).__name__, str(x)[:120]))
+        return 1
+
+
+def meldet(umg=None):
+    """MELDEN_APP_V1 (V7): meldet die App selbst? Nur ES_SCHATTEN=1 UND ES_MELDET=1 (genau '1'); ES_MELDET allein gilt nicht. Gelesen je Aufruf."""
+    u = os.environ if umg is None else umg
+    return u.get('ES_SCHATTEN') == '1' and u.get('ES_MELDET') == '1'
+
+
+def melden_fehlt(umg=None):
+    """MELDEN_APP_V1 (V7): '' wenn MQTT_HOST und MQTT_USER in der Umgebung stehen (nicht aus ~/.wp_env), sonst der Grund -- nie eine Vorgabe-Adresse."""
+    u = os.environ if umg is None else umg
+    f = [k for k in ('MQTT_HOST', 'MQTT_USER') if not str(u.get(k) or '').strip()]
+    return ('MELDEN_APP_V1: ES_MELDET ohne %s in der Umgebung -- keine Vorgabe-Adresse, nichts gesendet' % ' und '.join(f)) if f else ''
+
+
+def live_lesen():
+    """-> (HA, Zustaende der gebrauchten Entities). Einzelabfragen (zustand: 404 -> None = tot)."""
+    from basis import ha as basis_ha, zugang
+    C = basis_ha.HA(*zugang.ha_zugang(env=zugang.umgebung()), timeout=5)
+    try:
+        S = standort_lesen()
+    except Exception:
+        return C, {}
+    eids = [S['netz'], S['pv'], S['akku_aus'], S['akku_ein'], S['sonne'], S['wp_laeuft']] + list(S['ac'] or []) + list(S['wp_phasen'] or []) + [x for _, e, _ in S['abzug'] for x in (e if isinstance(e, list) else [e])]
+    Z = {}
+    for e in eids:
+        if e and e not in Z:
+            Z[e] = C.zustand(e)
+    return C, Z
+
+
+def selbsttest():
+    ok = [0, 0]
+
+    def ck(c, t):
+        ok[0 if c else 1] += 1
+        if not c:
+            print('  [FEHL] %s' % t)
+    st = lambda v: {'state': v}
+    S = {'netz': 'n', 'ac': ['a1', 'a2'], 'pv': 'p', 'akku_aus': 'ka', 'akku_ein': 'ke', 'abzug': [('wp.el_w', ['wp1', 'wp2'], 1.0), ('heizstab.w', 'hs', 1.0), ('auto.w', 'au', 1000.0)], 'sonne': 's'}
+    Z = {'n': st('800'), 'a1': st('1200'), 'a2': st('300'), 'p': st('9999'), 'ka': st('9999'), 'ke': st('9999'), 'wp1': st('1000'), 'wp2': st('500'), 'hs': st('200'), 'au': st('0.1'),
+         's': st('above_horizon')}
+    r = rechne(S, Z)
+    ck(r['w'] == 800 + 1500 - 1500 - 200 - 100 and r['weg'] == 'Knoten' and r['status'] == 'OK', 'Knoten: Netz + WR - Abzuege %s' % r)
+    r = rechne(dict(S, ac=None), Z)
+    ck(r['w'] == int(800 + 9999 + 9999 - 9999 - 1800) and r['weg'] == 'A', 'Weg A ohne Wechselrichter-Liste %s' % r)
+    r = rechne(dict(S, ac=None, pv=None, akku_aus=None, akku_ein=None, abzug=[]), Z)
+    ck(r['w'] == 800 and r['status'] == 'OK', 'nur Netz (Groesse null fuer alles andere) %s' % r)
+    r = rechne(S, dict(Z, n=st('unavailable')))
+    ck(r['w'] is None and r['status'].startswith('FEHLER: Netz'), 'Netz tot -> keine Zahl %s' % r)
+    r = rechne(S, dict(Z, a2=st('unavailable'), s=st('below_horizon')))
+    ck(r['w'] == 800 + 1200 - 1800 and r['teile']['wr_nachts_still'] == 1 and r['status'] == 'NACHT: 1 von 2 Wechselrichtern still, als 0', 'WR still bei Nacht -> 0, Status NACHT %s' % r)
+    r = rechne(S, dict(Z, a2=st('unavailable')))
+    ck(r['w'] is None and 'bei Tag' in r['status'], 'WR tot bei Tag -> keine Zahl %s' % r)
+    r = rechne(S, {k: v for k, v in dict(Z, a2=st('unavailable')).items() if k != 's'})
+    ck(r['w'] is None and 'Sonnenstand' in r['status'], 'WR tot, Sonne unlesbar -> keine Zahl %s' % r)
+    r = rechne(S, dict(Z, wp1=st('-1000'), wp2=st('500')))
+    ck(r['w'] == 500 and r['status'] == 'OK', 'WP-Phasen gemischt (Einbaurichtung) -> Betrag je Phase, Grundlast gleich %s' % r)
+    r = rechne(S, dict(Z, hs=st('-30')))
+    ck(r['w'] == 700 and r['status'] == 'OK', 'Heizstab -30 W (Rauschen) -> 0, nicht +30 %s' % r)
+    r = rechne(S, dict(Z, wp2=st('unknown')))
+    ck(r['w'] == 800 + 1500 - 300 and r['status'].startswith('AUSFALL: wp.el_w'), 'Abzug tot -> 0, AUSFALL %s' % r)
+    r = rechne(S, dict(Z, n=st('-5000')))
+    ck(r['w'] == 0, 'nie unter 0 %s' % r)
+    r = rechne(dict(S, ac=None), dict(Z, p=st('x')))
+    ck(r['w'] is None and r['status'].startswith('FEHLER: pv'), 'Weg A: PV tot -> keine Zahl %s' % r)
+    r = rechne({}, Z)
+    ck(r['w'] is None and r['status'].startswith('FEHLER'), 'kaputter Standort wirft nicht %s' % r)
+    m = nachrichten(dict(rechne(S, Z), stand='x', version=VERSION))
+    ck([t for t, _, _ in m] == [CONFIG_TOPIC, T_VERF, T_STATE, T_ATTR] and m[1][1] == 'online' and m[2][1] == '500', 'Nachrichten mit Zahl %s' % m[1:3])
+    m = nachrichten(dict(rechne(S, dict(Z, n=st('unavailable'))), stand='x', version=VERSION))
+    ck([t for t, _, _ in m] == [CONFIG_TOPIC, T_VERF, T_STATE, T_ATTR] and m[1][1] == 'online' and m[2][1] == 'None', 'Nachrichten ohne Zahl: online, Zustand None')
+    # V2: Bus und WP-Aufnahme
+    SW = dict(S, wp_ding=True, wp_phasen=['wp1', 'wp2'], wp_laeuft='vd')
+    r = rechne(S, Z)
+    ck(rechne_bus(r) == {'w': 800 + 1500, 'status': 'OK', 'quelle': 'Knoten'}, 'Bus = Netz + WR %s' % rechne_bus(r))
+    ck(rechne_bus(rechne(S, dict(Z, n=st('-5000'))))['w'] == 0 and rechne_bus(rechne(S, dict(Z, n=st('-5000'))))['status'].startswith('SPITZE'), 'Bus nie unter 0, Status SPITZE')
+    ck(rechne_wp(dict(SW, wp_ding='unbekannt'), Z)['w'] is None and rechne_wp(dict(SW, wp_ding='unbekannt'), Z)['status'].startswith('FEHLER: Platz'), 'Katalog ohne Platz waermepumpe -> FEHLER nur an der WP')
+    ck(rechne_bus(rechne(S, dict(Z, n=st('x'))))['w'] is None and rechne_bus(rechne(S, dict(Z, n=st('x'))))['status'].startswith('FEHLER: Netz'), 'Bus: Netz tot -> keine Zahl')
+    rb = rechne_bus(rechne(S, dict(Z, a2=st('unavailable'), s=st('below_horizon'))))
+    ck(rb['w'] == 2000 and rb['status'].startswith('NACHT'), 'Bus: WR still bei Nacht -> 0, Status NACHT %s' % rb)
+    ck(rechne_bus(rechne(S, dict(Z, wp2=st('unknown'))))['status'] == 'OK', 'Bus: ein toter Abzug beruehrt den Bus nicht')
+    ck(rechne_bus(rechne(dict(S, ac=None), Z))['w'] == int(800 + 9999 + 9999 - 9999), 'Bus Weg A')
+    ck(rechne_wp(SW, dict(Z, wp1=st('-1000'), wp2=st('500'))) == {'w': 1500, 'status': 'OK', 'quelle': 'phasen'}, 'WP: Summe der Betraege')
+    ck(rechne_wp(SW, dict(Z, wp2=st('x'), vd=st('off')))['w'] == 0 and rechne_wp(SW, dict(Z, wp2=st('x'), vd=st('off')))['status'].startswith('AUSFALL'), 'WP: Phase tot, Verdichter aus -> 0, AUSFALL')
+    ck(rechne_wp(SW, dict(Z, wp2=st('x'), vd=st('on')))['w'] is None, 'WP: Phase tot, Verdichter an -> keine Zahl (keine Schaetzung)')
+    ck(rechne_wp(SW, dict(Z, wp2=st('x'), vd=st('unavailable')))['status'].startswith('FEHLER'), 'WP: Phase und Verdichter tot -> FEHLER')
+    ck(rechne_wp(dict(SW, wp_phasen=None), dict(Z, vd=st('off'))) == {'w': 0, 'status': 'OK: ohne Phasen-Messung, Verdichter aus', 'quelle': 'aus'}, 'WP ohne Phasen, aus -> 0')
+    ck(rechne_wp(dict(SW, wp_ding=False), Z)['w'] == 0 and rechne_wp(dict(SW, wp_ding=False), Z)['status'].startswith('AUS:'), 'ohne WP-Ding 0, AUS')
+    ck(rechne_wp(dict(SW, wp_laeuft=None, wp_phasen=None), Z)['status'].startswith('FEHLER'), 'WP ohne Phasen und ohne Verdichter -> FEHLER')
+    r2 = dict(rechne(S, Z), stand='x', version=VERSION, bus=rechne_bus(rechne(S, Z)), wp=rechne_wp(SW, dict(Z, wp2=st('x'), vd=st('on'))))
+    m = nachrichten(r2); T = [t for t, _, _ in m]
+    ck(json.loads(dict((t, p) for t, p, _ in m)[BUS['attr']])['quelle'] == 'Knoten', 'Bus-Attribute nennen den Weg')
+    alt_ = {n_: getattr(basis_anlage, n_) for n_ in ('pruefe', 'ent', 'liste', 'dinge', 'hat_platz')}
+    try:   # ein Katalog ohne den Platz waermepumpe: standort_lesen wirft nicht (die Grundlast rechnet), rechne_wp meldet FEHLER
+        def _fehlt(*_a):
+            raise basis_anlage.RolleFehlt('x')
+        def _kein_platz(_p):
+            raise KeyError(_p)
+        basis_anlage.pruefe = lambda: []; basis_anlage.ent = _fehlt; basis_anlage.liste = lambda k: []; basis_anlage.dinge = lambda art=None: []; basis_anlage.hat_platz = _kein_platz
+        S0 = standort_lesen()
+        ck(S0['wp_ding'] == 'unbekannt' and rechne_wp(S0, {})['status'].startswith('FEHLER: Platz'), 'Platz waermepumpe nicht im Katalog: Grundlast liest weiter, WP FEHLER')
+    except Exception as x:
+        ck(False, 'Platz waermepumpe nicht im Katalog wirft %s' % x)
+    finally:
+        for n_, f_ in alt_.items():
+            setattr(basis_anlage, n_, f_)
+    ck(T == [CONFIG_TOPIC, T_VERF, T_STATE, T_ATTR, BUS['config'], BUS['state'], BUS['attr'], WPA['config'], WPA['state'], WPA['attr']], 'V2 Nachrichten: drei Sensoren %s' % T)
+    ck(dict((t, p) for t, p, _ in m)[BUS['state']] == '2300' and dict((t, p) for t, p, _ in m)[WPA['state']] == 'None', 'V2 Zustaende Bus 2300, WP ohne Zahl')
+    cb = json.loads(dict((t, p) for t, p, _ in m)[BUS['config']]); cw = json.loads(dict((t, p) for t, p, _ in m)[WPA['config']])
+    ck(cb['unique_id'] != cw['unique_id'] != CONFIG['unique_id'] and cb['availability_topic'] == T_VERF and cw['state_class'] == 'measurement' and cb['device'] == CONFIG['device'],
+       'V2 Discovery: eigene unique_id, gemeinsame Verfuegbarkeit und Geraet')
+    import tempfile
+    td = tempfile.mkdtemp(); a1 = dict(rechne(S, Z), stand='t1'); a2 = dict(a1, stand='t2'); a3 = dict(rechne(S, dict(Z, n=st('x'))), stand='t3')
+    for x in (a1, a2, a3, a3):
+        statuslog(x, td)
+    z = open(os.path.join(td, 'status.log')).read().splitlines()
+    ck(all('BUS' in x and 'WP_AUFNAHME' in x for x in z), 'Status-Log mit Bus und WP %s' % z[:1])
+    td3 = tempfile.mkdtemp()
+    for nn in ('-5000', '-4000', '-3000'):
+        statuslog(dict(rechne(S, dict(Z, n=st(nn))), stand='t', version=VERSION, bus={}, wp={}), td3)
+    ck(len(open(os.path.join(td3, 'status.log')).read().splitlines()) == 1, 'V3: drei Minuten SPITZE mit anderer Wattzahl = eine Zeile')
+    ck(len(z) == 2 and z[0].startswith('t1 GRUNDLAST 500 W') and z[1].startswith('t3 GRUNDLAST ohne Zahl'), 'Status-Log nur bei Wechsel %s' % z)
+    ck(CONFIG['state_class'] == 'measurement' and CONFIG['unit_of_measurement'] == 'W' and CONFIG['expire_after'] == 300, 'Discovery: Statistik, W, Ablauf')
+    rs = rechne(S, dict(Z, n=st('-5000')))
+    ck(rs['w'] == 0 and rs['status'].startswith('SPITZE') and T_STATE not in [t for t, _p, _r in nachrichten(dict(rs, stand='x', version=VERSION))],
+       'V3 Spitze: Status SPITZE, kein Zustand gesendet (letzter Wert gilt) %s' % rs['status'])
+    ck(T_ATTR in [t for t, _p, _r in nachrichten(dict(rs, stand='x', version=VERSION))], 'V3 Spitze: Attribute gehen raus')
+    alt3 = basis_anlage.dinge
+    alt_ = {n_: getattr(basis_anlage, n_) for n_ in ('pruefe', 'ent', 'liste', 'hat_platz')}
+    try:   # V3: steuerbar zieht ab wie ausser_grundlast; ein Verbraucher ohne beides nicht; steuerbar nur als True
+        def _fehlt3(*_a):
+            raise basis_anlage.RolleFehlt('x')
+        basis_anlage.pruefe = lambda: []; basis_anlage.ent = _fehlt3; basis_anlage.liste = lambda k: []; basis_anlage.hat_platz = lambda p: False
+        basis_anlage.dinge = lambda art=None: [{'id': 'bad', 'rollen': {'w': 'b1'}, 'kennwerte': {'steuerbar': True}}, {'id': 'lu', 'rollen': {'w': 'b2'}, 'kennwerte': {}},
+                                               {'id': 'x', 'rollen': {'w': 'b3'}, 'kennwerte': {'steuerbar': 'ja'}}]
+        S3 = standort_lesen()
+        ck([n_ for n_, _e, _f in S3['abzug']] == ['verbraucher bad'], 'V3: steuerbar zieht ab, ohne Kennwert und steuerbar=ja nicht %s' % S3['abzug'])
+    except Exception as x:
+        ck(False, 'V3 steuerbar wirft %s' % x)
+    finally:
+        basis_anlage.dinge = alt3
+        for n_, f_ in alt_.items():
+            setattr(basis_anlage, n_, f_)
+    # V4 DAEMMERUNG_V1
+    so = lambda zst, h: {'state': zst, 'attributes': ({} if h == 'fehlt' else {'elevation': h})}
+    r = rechne(S, dict(Z, a2=st('unavailable'), s=so('above_horizon', 2.0)))
+    ck(r['w'] == 800 + 1200 - 1800 and r['teile'].get('wr_daemmerung_still') == 1 and r['teile']['wr_nachts_still'] == 0 and r['teile'].get('sonne_grad') == 2.0
+       and r['status'] == 'DAEMMERUNG: 1 von 2 Wechselrichtern still bei Sonnenhoehe 2.0 Grad, als 0', 'V4 WR still bei 2 Grad -> 0, Status DAEMMERUNG %s' % r)
+    rb = rechne_bus(r)
+    ck(rb['w'] == 2000 and rb['status'].startswith('DAEMMERUNG: 1 von 2'), 'V4 Bus in der Daemmerung -> Zahl, Status DAEMMERUNG %s' % rb)
+    r = rechne(S, dict(Z, a1=st('unknown'), a2=st('unavailable'), s=so('above_horizon', -0.5)))
+    ck(r['w'] == 0 and r['status'].startswith('DAEMMERUNG: 2 von 2') and 'Sonnenhoehe -0.5 Grad' in r['status'], 'V4 beide still knapp nach dem Aufgang (-0,5 Grad) %s' % r)
+    for h_ in (4.9, 7.7, 9.9):   # DAEMMERUNG_V2 (V5): 7,7 Grad gemessen 17.11. (Galvo), 9,9 knapp unter der Schwelle
+        r = rechne(S, dict(Z, a2=st('unavailable'), s=so('above_horizon', h_)))
+        ck(r['w'] == 200 and r['status'].startswith('DAEMMERUNG'), 'V5 %s Grad -> Daemmerung %s' % (h_, r))
+    for h_ in (DAEMMERUNG_GRAD, 10.1, 30.0, 30):   # DAEMMERUNG_V2 (V5): 10.1 statt 5.1
+        r = rechne(S, dict(Z, a2=st('unavailable'), s=so('above_horizon', h_)))
+        ck(r['w'] is None and r['status'].startswith('FEHLER: Wechselrichter a2 unlesbar bei Tag (Sonnenhoehe') and 'Schwelle 10 Grad' in r['status']
+           and 'wr_daemmerung_still' not in r['teile'], 'V4 still bei %s Grad -> keine Zahl, FEHLER %s' % (h_, r))
+    for h_ in ('fehlt', None, '2.0', True, float('nan'), 91.0, -91.0, [2.0]):
+        r = rechne(S, dict(Z, a2=st('unavailable'), s=so('above_horizon', h_)))
+        ck(r['w'] is None and r['status'].endswith('bei Tag (Sonnenhoehe unlesbar)') and 'sonne_grad' not in r['teile'], 'V4 Hoehe unlesbar (%r) -> keine Zahl, FEHLER %s' % (h_, r))
+    r = rechne(S, dict(Z, a2=st('unavailable'), s=so('below_horizon', 2.0)))
+    ck(r['w'] == 200 and r['status'] == 'NACHT: 1 von 2 Wechselrichtern still, als 0' and 'sonne_grad' not in r['teile'] and 'wr_daemmerung_still' not in r['teile'],
+       'V4 Nacht wie V3, auch mit Hoehe %s' % r)
+    r = rechne(S, dict(Z, s=so('above_horizon', 2.0)))
+    ck(r['status'] == 'OK' and sorted(r['teile']) == ['abzug_w', 'bus_w', 'netz_w', 'wr_n', 'wr_nachts_still', 'wr_w'], 'V4 alle lesbar: teile wie V3 %s' % sorted(r['teile']))
+    r = rechne(S, dict(Z, a2=st('unavailable'), s=so('above_horizon', 2.0), wp2=st('x')))
+    ck(r['w'] == 200 + 1500 and r['status'].startswith('AUSFALL: wp.el_w') and r['status'].endswith('DAEMMERUNG: 1 von 2 Wechselrichtern still bei Sonnenhoehe 2.0 Grad, als 0'),
+       'V4 Daemmerung neben AUSFALL %s' % r['status'])
+    m = nachrichten(dict(rechne(S, dict(Z, a2=st('unavailable'), s=so('above_horizon', 2.0))), stand='x', version=VERSION))
+    ck(dict((t, p) for t, p, _ in m).get(T_STATE) == '200', 'V4 Daemmerung sendet die Zahl')
+    td4 = tempfile.mkdtemp()
+    for h_ in (-0.6, -0.04, 0.4, 1.9):
+        statuslog(dict(rechne(S, dict(Z, a2=st('unavailable'), s=so('above_horizon', h_))), stand='t', version=VERSION, bus={}, wp={}), td4)
+    statuslog(dict(rechne(S, dict(Z, s=so('above_horizon', 5.5))), stand='t', version=VERSION, bus={}, wp={}), td4)
+    ck(len(open(os.path.join(td4, 'status.log')).read().splitlines()) == 2, 'V4: Daemmerung durch 0 Grad = eine Zeile, dann OK eine')
+    # V6 SCHATTEN_DATEI_V1: im Schatten (ES_SCHATTEN=1) schreibt --cron die Datei und sendet nie; ohne die Umgebung der MQTT-Weg wie V5
+    td6 = tempfile.mkdtemp()
+    r6 = dict(rechne(S, Z), stand='2026-12-08T10:00:00+01:00', version=VERSION, bus={'w': 123, 'status': 'OK', 'x': 1}, wp={'w': None, 'status': 'FEHLER: y', 'quelle': 'q'})
+    ck(schatten_ablegen(r6, td6) == 0 and sorted(os.listdir(td6)) == ['schatten.json'], 'V6 Schatten: genau eine Datei schatten.json, kein Rest')
+    d6 = json.load(open(os.path.join(td6, 'schatten.json')))
+    ck(d6 == {'fassung': 'GRUNDLAST_SCHATTEN_V1', 'version': VERSION, 'stand': r6['stand'], 'w': r6['w'], 'status': r6['status'], 'weg': r6.get('weg'),
+              'bus': {'w': 123, 'status': 'OK'}, 'wp': {'w': None, 'status': 'FEHLER: y'}}, 'V6 Schatten: Inhalt = Zahl, Status, Stand, Bus und WP (ohne teile) %s' % d6)
+    ck(schatten_ablegen(r6, os.path.join(td6, 'schatten.json', 'x')) == 1, 'V6 Schatten: Ordner nicht anlegbar -> rc 1 (nie still)')
+    g_ = globals(); alt6 = {k: g_[k] for k in ('live_lesen', 'statuslog', 'ergebnis', 'schatten_ablegen')}; env6 = os.environ.get('ES_SCHATTEN')
+    import basis.publish as _pub6
+    pub6 = _pub6.mqtt_senden; ruf6 = []
+    try:
+        g_['live_lesen'] = lambda: (None, {}); g_['statuslog'] = lambda r: None; g_['ergebnis'] = lambda Z_: r6
+        g_['schatten_ablegen'] = lambda r: (ruf6.append('datei'), 0)[1]
+        _pub6.mqtt_senden = lambda env, n_, warte_s=1.0: ruf6.append('mqtt')
+        os.environ['ES_SCHATTEN'] = '1'
+        ck(main(['--cron']) == 0 and ruf6 == ['datei'], 'V6 Schatten: --cron mit ES_SCHATTEN=1 -> nur die Datei, kein MQTT %s' % ruf6)
+        del ruf6[:]
+        for w_ in ('0', '', 'ja'):
+            os.environ['ES_SCHATTEN'] = w_
+            main(['--cron'])
+        os.environ.pop('ES_SCHATTEN')
+        main(['--cron'])
+        ck(ruf6 == ['mqtt'] * 4, 'V6: ohne ES_SCHATTEN=1 (fehlt, 0, leer, ja) der MQTT-Weg wie V5, nie die Datei %s' % ruf6)
+    finally:
+        g_.update(alt6); _pub6.mqtt_senden = pub6
+        if env6 is None:
+            os.environ.pop('ES_SCHATTEN', None)
+        else:
+            os.environ['ES_SCHATTEN'] = env6
+    # V7 MELDEN_APP_V1 (e5512a): meldet die App (ES_SCHATTEN=1 und ES_MELDET=1), schreibt --cron die Datei UND sendet wie V5; ohne Zugang in der Umgebung
+    #   rc 1 ohne zu senden; ES_MELDET ohne ES_SCHATTEN wie V5 (die Laeufe mit paho-Attrappe faehrt ein/claude/melden_gleich.py)
+    alt7 = {k: g_[k] for k in ('live_lesen', 'statuslog', 'ergebnis', 'schatten_ablegen')}
+    env7 = {k: os.environ.get(k) for k in ('ES_SCHATTEN', 'ES_MELDET', 'MQTT_HOST', 'MQTT_USER')}
+    ruf7 = []; st7 = {'datei': 0, 'mqtt': None}
+
+    def _senden7(env, n_, warte_s=1.0):
+        ruf7.append(('mqtt', env.get('MQTT_HOST'), len(n_)))
+        if st7['mqtt']:
+            raise OSError(st7['mqtt'])
+        return len(n_)
+
+    def lauf7(**u_):
+        del ruf7[:]
+        for k_ in env7:
+            os.environ.pop(k_, None)
+        os.environ.update(u_)
+        return main(['--cron']), list(ruf7)
+    m7 = ('mqtt', 'h7', len(nachrichten(r6))); z7 = {'MQTT_HOST': 'h7', 'MQTT_USER': 'u7'}
+    try:
+        g_['live_lesen'] = lambda: (None, {}); g_['statuslog'] = lambda r: None; g_['ergebnis'] = lambda Z_: r6
+        g_['schatten_ablegen'] = lambda r: (ruf7.append('datei'), st7['datei'])[1]
+        _pub6.mqtt_senden = _senden7
+        ck(lauf7(ES_SCHATTEN='1', ES_MELDET='1', **z7) == (0, ['datei', m7]), 'V7 meldet: die Datei UND MQTT an den Broker aus der Umgebung')
+        ck(all(lauf7(ES_SCHATTEN='1', ES_MELDET=w_, **z7) == (0, ['datei']) for w_ in ('0', '', 'ja')) and lauf7(ES_SCHATTEN='1', **z7) == (0, ['datei']),
+           'V7: im Schatten ohne ES_MELDET=1 (fehlt, 0, leer, ja) wie V6 -- nur die Datei, kein MQTT')
+        ck(lauf7(ES_MELDET='1', **z7) == (0, [m7]), 'V7: ES_MELDET ohne ES_SCHATTEN wie V5 -- nur MQTT, keine Datei')
+        ck(lauf7(ES_SCHATTEN='1', ES_MELDET='1', MQTT_USER='u7') == (1, ['datei']), 'V7 meldet ohne MQTT_HOST: rc 1, nichts gesendet (keine Vorgabe-Adresse), die Datei steht')
+        ck(lauf7(ES_SCHATTEN='1', ES_MELDET='1', MQTT_HOST='h7', MQTT_USER=' ') == (1, ['datei']), 'V7 meldet ohne MQTT_USER (leer): rc 1, nichts gesendet')
+        st7['mqtt'] = 'Broker weg'
+        ck(lauf7(ES_SCHATTEN='1', ES_MELDET='1', **z7) == (1, ['datei', m7]), 'V7 meldet, Senden scheitert: rc 1')
+        st7['mqtt'] = None; st7['datei'] = 1
+        ck(lauf7(ES_SCHATTEN='1', ES_MELDET='1', **z7) == (1, ['datei', m7]), 'V7 meldet, die Datei scheitert: trotzdem gesendet, rc 1')
+    finally:
+        g_.update(alt7); _pub6.mqtt_senden = pub6
+        for k_, v_ in env7.items():
+            if v_ is None:
+                os.environ.pop(k_, None)
+            else:
+                os.environ[k_] = v_
+    import shutil
+    for d_ in (td, td3, td4, td6):   # V4: die Wegwerf-Ordner des Selbsttests gehen wieder weg
+        shutil.rmtree(d_, ignore_errors=True)
+    print('SELBSTTEST %s %d ok / %d FEHL' % (VERSION, ok[0], ok[1]))
+    return 0 if not ok[1] else 1
+
+
+def main(a):
+    if '--selftest' in a:
+        return selbsttest()
+    if '--zustaende' in a:
+        Z = json.load(open(a[a.index('--zustaende') + 1], encoding='utf-8'))
+        r = ergebnis(Z)
+        print(zeile(r))
+        print(zeile2(r))
+        if '--json' in a:
+            json.dump(r, open(a[a.index('--json') + 1], 'w'))
+        return 0
+    if '--dry' in a or '--cron' in a:
+        try:
+            C, Z = live_lesen()
+        except Exception as x:
+            print('%s ABBRUCH: HA nicht lesbar (%s: %s)' % (VERSION, type(x).__name__, str(x)[:120]))
+            return 1
+        r = ergebnis(Z)
+        if '--dry' in a:
+            print(zeile(r))
+            print(zeile2(r))
+            sz = Z.get('sun.sun') or {}; h = _hoehe(sz)   # V4 DAEMMERUNG_V1: Zustand und Hoehe, wie rechne() sie liest
+            print('SONNE %s . Hoehe %s . Schwelle %g Grad' % (sz.get('state'), ('%.1f Grad' % h) if h is not None else 'unlesbar', DAEMMERUNG_GRAD))
+            for k, x in (('haus.ac_bus_w', r['bus']), ('wp.aufnahme_w', r['wp'])):   # V2: gegen die Vorlagen
+                try:
+                    v = C.zustand(basis_anlage.ent(k))
+                    print('VERGLEICH %s %s W (Vorlage) . Differenz %s W' % (k, (v or {}).get('state'),
+                          ('%+d' % (x['w'] - round(float(v['state'])))) if x.get('w') is not None and _zahl(v) is not None else '-'))
+                except Exception as y:
+                    print('VERGLEICH %s unlesbar (%s)' % (k, str(y)[:80]))
+            try:
+                v = C.zustand(basis_anlage.ent('haus.grundlast_kw'))
+                print('VERGLEICH haus.grundlast_kw %s W (Vorlage) . Differenz %s W' % (
+                    (v or {}).get('state'), ('%+d' % (r['w'] - round(float(v['state'])))) if r['w'] is not None and _zahl(v) is not None else '-'))
+            except Exception as x:
+                print('VERGLEICH haus.grundlast_kw unlesbar (%s)' % str(x)[:80])
+            return 0
+        statuslog(r)
+        if os.environ.get('ES_SCHATTEN') == '1' and not meldet():   # SCHATTEN_DATEI_V1: der Kern im Schatten der App -- nie MQTT, nie ein POST (der Sensor gehoert dem Rechner); MELDEN_APP_V1: nur ohne ES_MELDET
+            return schatten_ablegen(r)
+        rc_m = 0   # MELDEN_APP_V1
+        if meldet():   # MELDEN_APP_V1: die App meldet -- die Datei wie V6 (Auskunft kern_grundlast der App) UND der MQTT-Weg wie V5
+            rc_m = schatten_ablegen(r)   # MELDEN_APP_V1
+            if melden_fehlt():   # MELDEN_APP_V1: kein Zugang in der Umgebung -- nie die Vorgabe-Adresse, nichts gesendet
+                print('%s %s ABBRUCH: %s' % (VERSION, r['stand'], melden_fehlt()))   # MELDEN_APP_V1
+                return 1   # MELDEN_APP_V1
+        try:
+            from basis import publish, zugang
+            publish.mqtt_senden(zugang.umgebung(), nachrichten(r))
+        except Exception as x:
+            print('%s %s ABBRUCH: MQTT (%s: %s)' % (VERSION, r['stand'], type(x).__name__, str(x)[:120]))
+            return 1
+        return rc_m   # MELDEN_APP_V1: ohne ES_MELDET 0 wie V5; meldet die App, zaehlt die Datei mit
+    print(__doc__)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

@@ -1,10 +1,33 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V13, 10.12.2026, App 0.12.0, Vertrag SCHNITT_49 Abschnitt 1; vorher APP_START_V12, 10.12.2026, App 0.11.0, Vertrag SCHNITT_48; vorher APP_START_V11, 09.12.2026, Buendel e5412c, Vertrag SCHNITT_47; vorher APP_START_V10, 08.12.2026 Nacht, RESTPLAN P5 N3/N5, Buendel e5312b; vorher APP_START_V9 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d,
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V14, 10.12.2026, App 0.13.0, Auftrag A7/U4; vorher APP_START_V13, 10.12.2026, App 0.12.0, Vertrag SCHNITT_49 Abschnitt 1; vorher APP_START_V12, 10.12.2026, App 0.11.0, Vertrag SCHNITT_48; vorher APP_START_V11, 09.12.2026, Buendel e5412c, Vertrag SCHNITT_47; vorher APP_START_V10, 08.12.2026 Nacht, RESTPLAN P5 N3/N5, Buendel e5312b; vorher APP_START_V9 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d,
 APP_START_V8
 e4512a, APP_START_V7, 07.12.2026, RESTPLAN P3 A3, Buendel e4412d; vorher APP_START_V6
 04.12.2026, S9-Rest, Buendel e3712d; vorher APP_START_V5 e3612c,
 APP_START_V4 e3512f, APP_START_V3 e3412d, APP_START_V2 DEWO_V1 01.12.2026, APP_START_V1 Stufe 1). Rueckweg: ein --zurueck e3712d (Vorlage),
-je Teil ein Schalter unten (KETTE_NUTZER, ZUGANG_FD, EVCC_APP), Schatten aus: Option stuetze_von leeren; App 0.5.0 aus dem Teil-Backup.
+je Teil ein Schalter unten (KETTE_NUTZER, ZUGANG_FD, EVCC_APP), Schatten aus: ab V14 heisst eine leere Option stuetze_von 'eigener Code' (KETTE_EIGEN_CODE_V1)
+-- ganz aus nur mit dem Schalter KETTE_EIGEN_CODE = False (dann leere Option = kein Schatten wie bis V13) oder am Pruefstandort; App 0.5.0 aus dem Teil-Backup.
+Neu in V14 (10.12.2026, App 0.13.0, Auftrag A7/U4, Entscheidung des Betreibers 10.12.: Weg C -- der Code der Kette ist Teil des oeffentlichen Pakets;
+Rueckweg: ein --zurueck e5812b, oder Schalter KETTE_EIGEN_CODE unten auf False -- dann ohne stuetze_von kein Schatten, wie V13):
+  KETTE_EIGEN_CODE_V1 Ohne Option stuetze_von rechnet der Planer am eigenen Standort (nie am Pruefstandort) mit dem Code der Kette aus dem eigenen
+                     Paket (/app/kette, die code-Eintraege der Stuetze, dewo_baum V4) statt "ohne Schatten": eigen_abgleichen() legt ihn ins
+                     Kettenheim wie der Abgleich der Stuetze (dieselben Pfad-Regeln, BUCHFUEHRUNG_V1, atomar je Datei). Lesetor, Kette, Kern,
+                     Leser, Waechter und Steller laufen damit. Mit stuetze_von wie V13 (der Code kommt vom Rechner). Ohne kette/ im Paket: aus.
+  EIGEN_QUELLE_V1    Was ohne Stuetze nicht mehr vom Rechner kommt: verbraucher_profile.json aus dem Konfigurationsordner (gemessene Datei des
+                     Standorts; fehlt sie dort, bleibt der Stand im Kettenheim), die Marke ecoflow_ost_manager/LEISTUNG_OK nur, wenn
+                     <Konfigurationsordner>/marken.json {"fassung": "MARKEN_V1", "an": [...]} sie nennt (sonst weg -- des Betreibers Akt),
+                     motor/wp_anhalten.json nur noch ueber die Bruecke vom Motor der App (WP_BRUECKE_V1; die Kopie des Rechners geht weg).
+                     Jeder andere Wert der Stuetze bleibt als eigener Stand der App liegen (die eigenen Schreiber fuehren ihn fort, EIGEN_V1).
+  ETA_KONFIG_V1      <Konfigurationsordner>/eta.json {"url": "http://host[:port]"} -> ETA_URL nur in der Umgebung von waermefelder (mit und
+                     ohne stuetze_von; ab A7 steht die Adresse des Kessels nicht mehr im Code). Fehlt sie: der Kessel ist nicht lesbar (Weg wie
+                     'Geraet nicht erreichbar'). Nie ausgegeben; der Status traegt nur an/Grund.
+  OHNE_RECHNER_V1    Ohne stuetze_von gibt es keinen Rechner: die Pruefung (d) "der Rechner stellt nicht" der Steller (d2, Gruppe) gilt als
+                     erfuellt (wie schon bei Lesern, Kette, Kern und Waechter); eine erste Uebernahme der Gruppen-Zustaende vom Rechner gibt es
+                     dann nicht (verweigert mit Grund), eine schon erledigte gilt weiter. Dass der Rechner nichts mehr stellt, sichert die
+                     Vorbedingung der Uebergabe U4 und danach U5 (Takte des Rechners aus).
+  OHNE_RECHNER_V3    (Zweitpruefer) Die Laufzeitsperre bleibt bis U5: ohne stuetze_von fragt die App den Rechner aus rechner.json im
+                     Konfigurationsordner (C2 ohne-stuetze legt sie ab) weiter wie V13 nach Marker und Takten; Ablehnung, Timeout, gemischte
+                     Antworten und eine kaputte rechner.json zaehlen wie ein Marker. Frei ohne Rechner nur ohne rechner.json -- die entfernt
+                     erst U5 (e5812d) nach dem Stopp seines Motors; der Rueckweg von U5 legt sie zuerst zurueck. Grund in der Auskunft.
 Neu in V13 (10.12.2026, App 0.12.0, Paket 3 Teil 3a, Vertrag SCHNITT_49 Abschnitt 1, Uebergabe U-W; Rueckweg: ein --zurueck e5612a, oder Schalter
 WAECHTER_MELDET unten auf False -- dann wie V12, der Waechter rechnet nur):
   WAECHTER_MELDET_APP_V1  Schreiber 'waechter' (neunter Name in schreiber.json): der Waechter des Motors (motor/waechter.py V4, Takt wie V3 zu den
@@ -267,7 +290,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V13'   # WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V14'   # KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -998,6 +1021,22 @@ ABW_MINUTEN, ABW_SEKUNDE, ABW_ZEIT_S = (10, 11, 12, 13), 50, 8
 ABW_AUFTRAG = 'takt/kette_auftrag.json'                  # schreibt takt.py (Nutzer), liest und entfernt die App
 ABW_STATUS = 'takt/kette_status.txt'                     # schreibt die App im Format von takt.py kette() (nachholen() liest ihn)
 ABW_AUFTRAG_MAX = 4096
+
+# ---------------------------------------------------------------- V14 KETTE_EIGEN_CODE_V1 (A7/U4: der Code der Kette im eigenen Paket)
+KETTE_EIGEN_CODE = True   # Rueckweg: sed -i 's/^KETTE_EIGEN_CODE = True/KETTE_EIGEN_CODE = False/' start.py (ohne stuetze_von dann kein Schatten, wie V13)
+APP_KETTE = os.path.join(APP, 'kette')                  # der Code der Kette im Abbild (Dockerfile V10: COPY kette /app/kette)
+PAKET_QUELLE = 'paket'                                  # stuetze.von / stuetze.quelle im Status, wenn der Code aus dem Paket kommt
+KONFIG_WERTE = {'verbraucher_profile.json': 'verbraucher_profile.json'}   # EIGEN_QUELLE_V1: Kettenheim <- Konfigurationsordner (nur ohne Stuetze)
+KONFIG_IMMER = {'modell/startwerte.json': 'startwerte.json'}   # STARTWERTE_KONFIG_V1: Kettenheim <- Konfigurationsordner, mit UND ohne Stuetze (die Startwerte
+#   des Haushalts, modell STARTWERTE_STANDORT_V1; nie im Paket, nie von der Stuetze). Fehlt sie: modell lernt ohne Startwerte, der Status nennt es.
+# KONFIG_RAEUMEN_V1 (A7, Zweitpruefer MUSS 1): zurueck zur Stuetze (Rueckweg U4) raeumt stuetze_abgleichen, was der Konfigurationsordner
+#   gab (stand['konfig']): eine Marke aus marken.json geht, wenn die Stuetze sie nicht nennt; nennt sie sie, gehoert sie ab dann der Stuetze.
+KONFIG_WERT_MAX = 1024 * 1024
+MARKEN_DATEI = 'marken.json'                            # EIGEN_QUELLE_V1: {"fassung": "MARKEN_V1", "an": [...]} im Konfigurationsordner
+MARKEN_FASSUNG = 'MARKEN_V1'
+MARKEN_ERLAUBT = ('ecoflow_ost_manager/LEISTUNG_OK',)   # EIGEN_QUELLE_V1: nur diese Marken setzt der Konfigurationsordner (des Betreibers Akt)
+ETA_DATEI = 'eta.json'                                  # ETA_KONFIG_V1: {"url": "http://host[:port]"} -> ETA_URL fuer waermefelder
+ETA_SCHRITTE = ('waermefelder',)                        # ETA_KONFIG_V1: nur diese Skripte bekommen ETA_URL
 
 # ---------------------------------------------------------------- V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, Vertrag SCHNITT_49 Abschnitt 1, Uebergabe U-W)
 WAECHTER_MELDET = True   # Rueckweg: sed -i 's/^WAECHTER_MELDET = True/WAECHTER_MELDET = False/' start.py (der Waechter rechnet dann wieder nur, wie V12)
@@ -2035,7 +2074,11 @@ def schatten_lage(o, art):
     """-> (an, host, port, Satz). Der Schatten laeuft NUR am eigenen Standort mit gueltiger Option; sonst ist die App wie 0.3.0."""
     roh = str(o.get('stuetze_von') or '').strip()
     if not roh:
-        return False, None, None, 'aus (Option stuetze_von leer)'
+        if not KETTE_EIGEN_CODE or o.get('pruefstandort') is True or art != 'eigen':   # KETTE_EIGEN_CODE_V1: der Pruefstandort rechnet nie
+            return False, None, None, 'aus (Option stuetze_von leer)'
+        if not os.path.isfile(os.path.join(APP_KETTE, 'verteiler.py')) or os.path.islink(APP_KETTE):   # KETTE_EIGEN_CODE_V1
+            return False, None, None, 'aus: Option stuetze_von leer und kein Code der Kette im Paket (kette/ fehlt)'
+        return True, None, None, 'an: eigener Code der Kette aus dem Paket (Option stuetze_von leer, KETTE_EIGEN_CODE_V1)'
     if o.get('pruefstandort') is True or art != 'eigen':
         return False, None, None, 'aus: am Pruefstandort rechnet der Planer nie (Option stuetze_von wird nicht beachtet)'
     h, p, g = stuetze_von_pruefen(roh)
@@ -2356,6 +2399,18 @@ def stuetze_abgleichen(host, port, eigen=None):
                 weg += 1 if _loeschen(rel) else 0
             del G[rel]
             _atomar_json(KETTE_STAND, stand)
+    Q = stand.get('konfig') if isinstance(stand.get('konfig'), dict) else {}   # KONFIG_RAEUMEN_V1: was der Konfigurationsordner ohne Stuetze gab
+    marken_jetzt = {e['pfad'] for e in L if e['art'] == 'marke'}
+    for rel in sorted(Q):
+        if rel in KONFIG_IMMER:
+            continue   # STARTWERTE_KONFIG_V1: bleibt Sache des Konfigurationsordners
+        if rel in MARKEN_ERLAUBT:
+            if rel in marken_jetzt:
+                G[rel] = 'marke'   # die Stuetze nennt sie: ab jetzt ihre -- zieht der Rechner sie zurueck, geht sie
+            elif isinstance(rel, str) and '..' not in rel.split('/') and not rel.startswith('/'):
+                weg += 1 if _loeschen(rel) else 0   # die Stuetze nennt sie nicht: die Freigabe aus marken.json gilt nicht mehr
+        del Q[rel]
+        _atomar_json(KETTE_STAND, stand)
     basis_echt = any(e['pfad'].startswith('basis/') for e in code)
     verweise_heim(basis_echt)
     geholt = 0
@@ -2409,7 +2464,191 @@ def stuetze_abgleichen(host, port, eigen=None):
             'n_eigen': sum(1 for e in L if e['art'] == 'wert' and e['pfad'] in eigen),   # EIGEN_V1
             'n_wert': sum(1 for e in L if e['art'] == 'wert'), 'n_marke': sum(1 for e in L if e['art'] == 'marke'),
             'n_saat': sum(1 for e in L if e['art'] == 'saat'), 'geholt': geholt, 'geloescht': weg, 'ausgelassen': len(aus),
-            'fehler': None, 'zulieferer_fehlen': [n + '.py' for n in ZULIEFERER if not any(e['pfad'] == n + '.py' for e in code)]}   # KETTE_SCHATTEN_V2
+            'fehler': None, 'quelle': 'stuetze',   # KETTE_EIGEN_CODE_V1: woher der Code kam
+            'zulieferer_fehlen': [n + '.py' for n in ZULIEFERER if not any(e['pfad'] == n + '.py' for e in code)]}   # KETTE_SCHATTEN_V2
+
+
+def paket_verzeichnis():
+    """KETTE_EIGEN_CODE_V1: der Code der Kette im Paket (APP_KETTE) in der Form des Verzeichnisses der Stuetze (nur art code) -> Liste. Je Pfad
+    dieselben Pruefungen wie bei der Stuetze (pfad_pruefen), nur .py, nur einfache Dateien bis STUETZE_DATEI_MAX, kein Verweis; verteiler.py und
+    zeitstrahl.py muessen da sein. Wirft SchattenFehler."""
+    if os.path.islink(APP_KETTE) or not os.path.isdir(APP_KETTE):
+        raise SchattenFehler('Paket ohne Code der Kette (kette/ fehlt im Abbild)')
+    L, summe = [], 0
+    for w, dirs, files in os.walk(APP_KETTE):
+        dirs[:] = sorted(d_ for d_ in dirs if d_ != '__pycache__')
+        if any(os.path.islink(os.path.join(w, d_)) for d_ in dirs):
+            raise SchattenFehler('Paket: Verweis im Code der Kette')
+        for f in sorted(files):
+            p = os.path.join(w, f)
+            rel = os.path.relpath(p, APP_KETTE).replace(os.sep, '/')
+            g = pfad_pruefen(rel) or (None if f.endswith('.py') else 'kein Python')
+            if g:
+                raise SchattenFehler('Paket: %s (%s)' % (g, rel[:80]))
+            st_ = os.lstat(p)
+            if not stat.S_ISREG(st_.st_mode) or st_.st_size > STUETZE_DATEI_MAX:
+                raise SchattenFehler('Paket: %s ist keine einfache Datei bis %d MB' % (rel[:80], STUETZE_DATEI_MAX // 1048576))
+            with open(p, 'rb') as fh:
+                b = fh.read(STUETZE_DATEI_MAX + 1)
+            summe += len(b)
+            L.append({'pfad': rel, 'art': 'code', 'bytes': len(b), 'md5': hashlib.md5(b).hexdigest()})
+    if len(L) > STUETZE_N_MAX or summe > STUETZE_SUMME_MAX:
+        raise SchattenFehler('Paket: mehr als %d Dateien oder %d MB im Code der Kette' % (STUETZE_N_MAX, STUETZE_SUMME_MAX // 1048576))
+    for name in ('verteiler.py', 'zeitstrahl.py'):
+        if not any(e['pfad'] == name for e in L):
+            raise SchattenFehler('Paket: code ohne %s' % name)
+    return L
+
+
+def konfig_quellen(namen=None):
+    """EIGEN_QUELLE_V1 (nur ohne Stuetze): -> ({rel im Kettenheim: bytes}, [Hinweise]) aus dem Konfigurationsordner: KONFIG_WERTE (gueltiges
+    JSON-Objekt, einfache Datei bis KONFIG_WERT_MAX) und die Marken aus marken.json (Fassung MARKEN_V1; nur MARKEN_ERLAUBT, leer). Unbrauchbar ->
+    nicht genommen, ein Hinweis ohne Wert. Wirft nie."""
+    q, h = {}, []
+    for rel, name in sorted((dict(KONFIG_WERTE, **KONFIG_IMMER) if namen is None else namen).items()):   # STARTWERTE_KONFIG_V1: namen = nur diese, ohne Marken
+        p = os.path.join(KONFIG, name)
+        if not os.path.lexists(p):
+            continue
+        try:
+            if os.path.islink(p) or not os.path.isfile(p) or os.path.getsize(p) > KONFIG_WERT_MAX:
+                raise OSError('keine einfache Datei bis %d kB' % (KONFIG_WERT_MAX // 1024))
+            with open(p, 'rb') as f:
+                b = f.read(KONFIG_WERT_MAX + 1)
+            if not isinstance(json.loads(b.decode('utf-8')), dict):
+                raise ValueError('kein JSON-Objekt')
+            q[rel] = b
+        except (OSError, ValueError, UnicodeDecodeError) as x:
+            h.append('%s im Konfigurationsordner unbrauchbar (%s) -- der Stand im Kettenheim bleibt' % (name, type(x).__name__))
+    if namen is not None:   # STARTWERTE_KONFIG_V1
+        return q, h
+    p = os.path.join(KONFIG, MARKEN_DATEI)
+    if os.path.lexists(p):
+        try:
+            with open(p, encoding='utf-8') as f:
+                d = json.loads(f.read(4096))
+            an = d.get('an') if isinstance(d, dict) and d.get('fassung') == MARKEN_FASSUNG else None
+            if not isinstance(an, list) or not all(isinstance(x_, str) for x_ in an):
+                raise ValueError('nicht MARKEN_V1')
+            n_fremd = sum(1 for x_ in an if x_ not in MARKEN_ERLAUBT)
+            if n_fremd:
+                h.append('marken.json nennt %d unbekannte Marke(n) -- nicht gesetzt' % n_fremd)
+            for x_ in an:
+                if x_ in MARKEN_ERLAUBT:
+                    q[x_] = b''
+        except (OSError, ValueError, UnicodeDecodeError) as x:
+            h.append('marken.json unbrauchbar (%s) -- keine Marke' % type(x).__name__)
+    return q, h
+
+
+def eigen_abgleichen(eigen=None):
+    """KETTE_EIGEN_CODE_V1: der Abgleich ohne Stuetze. Code aus dem Paket, Werte und Marken aus dem Konfigurationsordner (EIGEN_QUELLE_V1),
+    Buchfuehrung wie stuetze_abgleichen (BUCHFUEHRUNG_V1: gebucht, bevor geschrieben). Was die Stuetze frueher geliefert hat ('geliefert'): code,
+    den das Paket nicht nennt -> weg; die WP-Sperre motor/wp_anhalten.json -> weg, ausser die Bruecke fuehrt sie (eigen); Marken -> weg, ausser
+    marken.json nennt sie; jeder andere Wert bleibt als eigener Stand liegen (sein Eintrag geht). Eine Marke aus marken.json, die die Datei nicht
+    mehr nennt -> weg. saat: nichts. -> Info wie stuetze_abgleichen (von 'paket'). Wirft SchattenFehler."""
+    eigen = frozenset(eigen or ())
+    L = paket_verzeichnis()   # zuerst: ein Fehler des Pakets laesst das Kettenheim unberuehrt
+    reste_raeumen()
+    quellen, hinweise = konfig_quellen()
+    stand = _stand_lesen()
+    G = stand['geliefert']
+    Q = stand.get('konfig') if isinstance(stand.get('konfig'), dict) else {}
+    stand['konfig'] = Q
+    jetzt_da = {e['pfad'] for e in L}
+    weg = 0
+    for rel in sorted(G):
+        art = G[rel]
+        if art == 'code' and rel in jetzt_da:
+            continue
+        if art == 'code' or (art == 'wert' and rel == WP_BRUECKE_REL and rel not in eigen) or (art == 'marke' and rel not in quellen):
+            if isinstance(rel, str) and '..' not in rel.split('/') and not rel.startswith('/'):
+                weg += 1 if _loeschen(rel) else 0
+        del G[rel]   # ein Wert bleibt als eigener Stand liegen -- nur sein Eintrag geht (die Stuetze fuehrt ihn nicht mehr)
+        _atomar_json(KETTE_STAND, stand)
+    for rel in sorted(Q):
+        if rel not in quellen:
+            if rel in MARKEN_ERLAUBT:
+                weg += 1 if _loeschen(rel) else 0
+            del Q[rel]
+            _atomar_json(KETTE_STAND, stand)
+    basis_echt = any(e['pfad'].startswith('basis/') for e in L)
+    verweise_heim(basis_echt)
+    geholt = 0
+    for e in L:
+        rel = e['pfad']
+        if _md5_lokal(rel) != e['md5']:
+            with open(os.path.join(APP_KETTE, *rel.split('/')), 'rb') as fh:
+                b = fh.read(STUETZE_DATEI_MAX + 1)
+            if hashlib.md5(b).hexdigest() != e['md5']:
+                raise SchattenFehler('Paket: %s hat sich beim Lesen geaendert' % rel[:80])
+            G[rel] = 'code'
+            _atomar_json(KETTE_STAND, stand)
+            _schreiben(rel, b, basis_echt)
+            geholt += 1
+        elif G.get(rel) != 'code':
+            G[rel] = 'code'
+            _atomar_json(KETTE_STAND, stand)
+    for rel, b in sorted(quellen.items()):
+        m = hashlib.md5(b).hexdigest()
+        if Q.get(rel) != m:
+            Q[rel] = m
+            _atomar_json(KETTE_STAND, stand)
+        if _md5_lokal(rel) != m:
+            _schreiben(rel, b, basis_echt)
+            geholt += 1
+    falsch = [e['pfad'] for e in L if _md5_lokal(e['pfad']) != e['md5']]
+    if falsch:
+        raise SchattenFehler('Code unvollstaendig: %d von %d code-Dateien ohne richtige md5' % (len(falsch), len(L)))
+    stand.update(fassung='KETTE_STAND_V2', saat_fertig=True, quelle=PAKET_QUELLE)
+    _atomar_json(KETTE_STAND, stand)
+    return {'von': PAKET_QUELLE, 'adresse': None, 'stand': VERSION, 'code_md5': code_md5(L), 'n_code': len(L),
+            'n_eigen': len(eigen), 'n_wert': sum(1 for r_ in quellen if r_ not in MARKEN_ERLAUBT), 'n_marke': sum(1 for r_ in quellen if r_ in MARKEN_ERLAUBT),
+            'n_saat': 0, 'geholt': geholt, 'geloescht': weg, 'ausgelassen': 0, 'fehler': None, 'quelle': PAKET_QUELLE,
+            'konfig': sorted(quellen), 'hinweise': hinweise,
+            'zulieferer_fehlen': [n + '.py' for n in ZULIEFERER if not any(e['pfad'] == n + '.py' for e in L)]}
+
+
+def startwerte_abgleichen():
+    """STARTWERTE_KONFIG_V1 (mit Stuetze; ohne Stuetze macht es eigen_abgleichen): KONFIG_IMMER aus dem Konfigurationsordner ins Kettenheim, wenn
+    die md5 anders ist. -> ([Hinweise], geholt). Fehlt die Datei im Konfigurationsordner: die im Kettenheim bleibt. Wirft SchattenFehler."""
+    q, h = konfig_quellen(KONFIG_IMMER)
+    geholt = 0
+    for rel, b in sorted(q.items()):
+        if _md5_lokal(rel) != hashlib.md5(b).hexdigest():
+            _schreiben(rel, b, False)
+            geholt += 1
+    return h, geholt
+
+
+def startwerte_lage():
+    """STARTWERTE_KONFIG_V1: -> {'an': Startwerte im Kettenheim, 'grund': None oder Text ohne Wert}."""
+    rel = next(iter(KONFIG_IMMER))
+    if _md5_lokal(rel) is not None:
+        return {'an': True, 'grund': None}
+    return {'an': False, 'grund': '%s fehlt im Konfigurationsordner der App -- modell lernt ohne Startwerte des Standorts' % KONFIG_IMMER[rel]}
+
+
+def eta_lage():
+    """ETA_KONFIG_V1: KONFIG/eta.json = {"url": "http://host[:port]"} -> (url oder None, Grund oder None). Pruefung wie evcc_lage; nie ein
+    Wert im Grund."""
+    p = os.path.join(KONFIG, ETA_DATEI)
+    if not os.path.isfile(p):
+        return None, 'eta.json fehlt im Konfigurationsordner der App -- waermefelder liest den Kessel nicht'
+    try:
+        with open(p, encoding='utf-8') as f:
+            d = json.loads(f.read(4096))
+    except (OSError, ValueError, UnicodeDecodeError) as x:
+        return None, 'eta.json unlesbar (%s) -- waermefelder liest den Kessel nicht' % type(x).__name__
+    u = d.get('url') if isinstance(d, dict) else None
+    m = EVCC_URL.match(u) if isinstance(u, str) else None
+    h = m.group(1) if m else ''
+    try:
+        ip_ = ipaddress.IPv4Address(h)
+    except ValueError:
+        ip_ = None
+    if not m or (ip_ is None and (not HOST_NAME.match(h) or re.fullmatch(r'[0-9.]+', h))) or (m.group(2) and not 1 <= int(m.group(2)) <= 65535):
+        return None, 'eta.json ungueltig (erwartet {"url": "http://host[:port]"} ohne Pfad und Zugangsdaten) -- waermefelder liest den Kessel nicht'
+    return u, None
 
 
 def heim_pruefen():
@@ -2547,7 +2786,10 @@ class Schatten:
         self.plan = {'plan_datei': None, 'plan_md5': None}
         self.kind = None
         self.sperre = threading.Lock()
-        self.stuetze = {'von': '%s:%d' % (host, port), 'stand': None, 'code_md5': None, 'n_code': 0, 'n_wert': 0, 'n_saat': 0, 'fehler': 'noch kein Abgleich'}
+        self.stuetze = {'von': ('%s:%d' % (host, port)) if host is not None else PAKET_QUELLE,   # KETTE_EIGEN_CODE_V1: ohne stuetze_von der Code aus dem Paket
+                        'stand': None, 'code_md5': None, 'n_code': 0, 'n_wert': 0, 'n_saat': 0, 'fehler': 'noch kein Abgleich'}
+        self.eta = {'an': None, 'grund': 'noch kein Lauf von waermefelder'}   # ETA_KONFIG_V1
+        self.startwerte = {'an': None, 'grund': 'noch kein Abgleich'}   # STARTWERTE_KONFIG_V1
         self.schritte = {}
         self.tz, self.tz_quelle = None, None
         self.letzt_log = {}
@@ -2749,7 +2991,8 @@ class Schatten:
              'schritte': [self.schritte[s_[0]] for s_ in KETTE_SCHRITTE if s_[0] in self.schritte],
              'zulieferer': dict(self.zuliefer), 'zyklus': dict(self.zyklus),
              'lesetor': dict((z.get('zaehler') or {}), lebt=self.tor_zustand() is not None, fassung=z.get('fassung')),
-             'tz': {'wert': self.tz, 'quelle': self.tz_quelle}, 'plan_datei': self.plan['plan_datei'], 'plan_md5': self.plan['plan_md5']}
+             'tz': {'wert': self.tz, 'quelle': self.tz_quelle}, 'plan_datei': self.plan['plan_datei'], 'plan_md5': self.plan['plan_md5'],
+             'eta': dict(self.eta), 'startwerte': dict(self.startwerte)}   # ETA_KONFIG_V1: nur an/Grund, nie die Adresse; STARTWERTE_KONFIG_V1 ebenso
         d['lesetor'] = {k_: (int(v_) if isinstance(v_, int) and not isinstance(v_, bool) else v_) for k_, v_ in d['lesetor'].items()}
         if self.tor_startfehler:
             d['lesetor']['startfehler'] = self.tor_startfehler
@@ -2797,13 +3040,21 @@ class Schatten:
             os.ftruncate(fd, 0)
         if self.ids:
             os.fchown(fd, self.ids[0], self.ids[1])
+        env_ = dict(env) if env is not None else skript_umgebung(self.tz, self.ids)
+        if name in ETA_SCHRITTE:   # ETA_KONFIG_V1: die Adresse des Kessels nur fuer waermefelder, nie im Protokoll
+            eta_, g_eta = eta_lage()
+            self.eta = {'an': eta_ is not None, 'grund': g_eta}
+            if eta_:
+                env_['ETA_URL'] = eta_
+            else:
+                env_.pop('ETA_URL', None)
         t0 = time.time()
         with os.fdopen(fd, modus, encoding='utf-8') as f:
             with self.sperre:
                 if self.stopp.is_set():
                     return 'gestoppt', 0.0
                 self.kind = subprocess.Popen(list(vor) + [PY, '-B'] + list(py_opt) + [os.path.join(KETTE, name + '.py')] + list(argumente),   # GRUPPE_GEN24_V1: vor = flock
-                                             env=env if env is not None else skript_umgebung(self.tz, self.ids), cwd=KETTE, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                             env=env_, cwd=KETTE, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
                                              start_new_session=True, **nutzer_kw(self.ids))   # KETTE_NUTZER_V1
             try:
                 rc = self.kind.wait(timeout=zeit)
@@ -2891,12 +3142,16 @@ class Schatten:
                 if MELDEN:   # WP_BRUECKE_V1: die WP-Sperre des Motors der App gilt im Kettenheim (vor dem Abgleich; sie geht der Stuetze vor)
                     eig_ = dict(eig_, **{r_: 'wp_bruecke' for r_ in self.wp_bruecke()})
                 try:
-                    info = stuetze_abgleichen(self.host, self.port, eig_)
+                    info = stuetze_abgleichen(self.host, self.port, eig_) if self.host is not None else eigen_abgleichen(eig_)   # KETTE_EIGEN_CODE_V1
                 except SchattenFehler as x:   # ein Log kann seit dem Verzeichnis gewachsen sein (X-Stuetze-MD5 anders): einmal neu, dann gilt der Fehler
-                    if 'md5 oder Groesse falsch' not in str(x) or self.stopp.is_set():
+                    if 'md5 oder Groesse falsch' not in str(x) or self.stopp.is_set() or self.host is None:
                         raise
                     time.sleep(1)
                     info = stuetze_abgleichen(self.host, self.port, eig_)
+                if self.host is not None:   # STARTWERTE_KONFIG_V1: die Startwerte kommen nie von der Stuetze, sondern aus dem Konfigurationsordner
+                    h_sw, _n_sw = startwerte_abgleichen()
+                    info = dict(info, hinweise=list(info.get('hinweise') or []) + h_sw)
+                self.startwerte = startwerte_lage()
             except Exception as x:   # noqa: BLE001 -- K: jeder Fehler des Abgleichs (auch ohne Praefix, auch OSError) steht in stuetze.fehler
                 g_ = str(x)[:200] if isinstance(x, SchattenFehler) else 'Abgleich: %s: %s' % (type(x).__name__, str(x)[:160])
                 self.stuetze = dict(self.stuetze, fehler=g_)
@@ -2912,9 +3167,12 @@ class Schatten:
             self.stuetze = info
             if alt != info['code_md5']:
                 self.rollen_cache = None   # ABLAGE_WEG_V2: basis kann aus der Stuetze kommen -- die eids neu bestimmen
-                self.melde('code', 'SCHATTEN Code der Stuetze %s: %d code-, %d wert-, %d saat-Dateien, code_md5 %s' % (
-                    'geholt' if alt is None else 'neu', info['n_code'], info['n_wert'], info['n_saat'], info['code_md5']), immer=True)
-            self.melde('stuetze', 'SCHATTEN Stuetze ok')
+                self.melde('code', 'SCHATTEN Code %s %s: %d code-, %d wert-, %d saat-Dateien, code_md5 %s' % (
+                    'der Stuetze' if self.host is not None else 'aus dem Paket', 'geholt' if alt is None else 'neu', info['n_code'], info['n_wert'], info['n_saat'], info['code_md5']), immer=True)
+            self.melde('stuetze', 'SCHATTEN Stuetze ok' if self.host is not None else 'SCHATTEN Paket ok (eigener Code, Werte aus dem Konfigurationsordner: %s)' % (
+                ', '.join(info.get('konfig') or []) or 'keine'))   # KETTE_EIGEN_CODE_V1
+            if info.get('hinweise'):   # EIGEN_QUELLE_V1: unbrauchbare Dateien im Konfigurationsordner -- sichtbar, nie still
+                self.melde('konfig', 'SCHATTEN Konfigurationsordner: %s' % '; '.join(info['hinweise'])[:300])
             fehlen = info.get('zulieferer_fehlen') or []   # KETTE_SCHATTEN_V2: Fehlerweg der Zulieferer
             if fehlen:
                 self.zuliefer = {'an': False, 'grund': 'Stuetze ohne %s (Rechner noch auf stuetze_bilden V1) -- 48-h-Reihe und Waermeplan kommen weiter '
@@ -3484,6 +3742,8 @@ class Schatten:
             pass
         except (OSError, ValueError, UnicodeDecodeError) as x:
             return 'gruppe_uebernahme.json unlesbar (%s) -- keine zweite Uebernahme, kein Lauf' % type(x).__name__
+        if self.host is None:   # OHNE_RECHNER_V1: ohne Rechner keine erste Uebernahme (fail-safe: kein scharfer Lauf der Gruppe)
+            return 'Uebernahme: ohne Rechner (Option stuetze_von leer) keine Zustaende der Gruppe -- einmal mit stuetze_von uebernehmen; kein Lauf'
         try:
             frist = time.time() + STUETZE_ABGLEICH_S
             ip = adresse_pruefen(self.host)
@@ -4700,6 +4960,8 @@ class Schatten:
             return 'verweigert: die Gruppe ist in dieser App aus'
         if not os.path.lexists(GRUPPE_UEBERNAHME):
             return 'nichts zu tun: kein Vermerk'
+        if self.host is None:   # OHNE_RECHNER_V1
+            return 'verweigert: ohne Rechner (Option stuetze_von leer) gibt es keine Zustaende zum neu Uebernehmen -- die Zustaende der App gelten'
         try:
             _ok, info = lage_rechner_gruppe(self.host, self.port)
             haelt = any(e_.get('hindernis') is True for e_ in info['stellwege'].values()) or ((info.get('takte') or {}).get('gruppe') or 0) > 0
@@ -4895,7 +5157,42 @@ def lage_motor(data):
     return True, None, False
 
 
+RECHNER_DATEI = 'rechner.json'   # OHNE_RECHNER_V2: {"adresse": "host:port"} des Rechners, der bis U4 die Stuetze war (C2 ohne-stuetze legt sie ab)
+
+
+def rechner_adresse():
+    """OHNE_RECHNER_V2: KONFIG/rechner.json -> (host, port), None (keine Datei: an diesem Standort kein Rechner) oder 'kaputt'. Wirft nie."""
+    p = os.path.join(KONFIG, RECHNER_DATEI)
+    if not os.path.lexists(p):
+        return None
+    try:
+        with open(p, encoding='utf-8') as f:
+            d = json.loads(f.read(4096))
+        m = re.fullmatch(r'([A-Za-z0-9.-]{1,253}):([0-9]{1,5})', str(d.get('adresse') if isinstance(d, dict) else ''))
+        if not m or not 1 <= int(m.group(2)) <= 65535:
+            return 'kaputt'
+        return m.group(1), int(m.group(2))
+    except (OSError, ValueError, UnicodeDecodeError):
+        return 'kaputt'
+
+
 def lage_rechner(host, port):
+    """(d) mit stuetze_von wie V13 (_lage_rechner_echt). OHNE_RECHNER_V3 (Zweitpruefer MUSS 1/2): ohne stuetze_von (U4 erklaert) fragt die App den
+    Rechner aus rechner.json wie V13 -- jede Ablehnung, jeder Timeout, eine kaputte Datei zaehlt wie ein Marker. Frei ohne ihn nur, wenn keine
+    rechner.json liegt: die nimmt erst der Akt U5 (e5812d, nach dem Stopp seines Motors) weg -- mit Grund in der Auskunft."""
+    if host is not None:
+        return _lage_rechner_echt(host, port)
+    info = {'hindernis': None, 'grund': None, 'um': jetzt_iso(), 'ohne_rechner': True}
+    ra = rechner_adresse()
+    if ra is None:
+        return True, dict(info, hindernis=False, grund='OHNE_RECHNER_V3: kein Rechner (keine rechner.json -- nach U5 oder Standort ohne Rechner) -- (d) gilt als erfuellt')
+    if ra == 'kaputt':
+        return False, dict(info, grund='rechner.json unbrauchbar -- zaehlt wie ein Marker')
+    ok, inf = _lage_rechner_echt(*ra)   # OHNE_RECHNER_V3: jede Ablehnung, jeder Timeout zaehlt wie ein Marker (Motor-Neustart, Firewall, neue Adresse)
+    return ok, dict(inf, rechner_aus_datei=True)
+
+
+def _lage_rechner_echt(host, port):
     """(d) MARKER_V1 des Rechners, frisch -> (ok, {hindernis, grund, um}). ok nur bei 200, Schnittstelle 1, fassung MARKER_V1 und
     stellwege.d2.hindernis is False; alles andere zaehlt wie ein Marker (fail-safe)."""
     info = {'hindernis': None, 'grund': None, 'um': None}
@@ -5136,8 +5433,26 @@ def lage_motor_sw(data, sw):
 
 
 def lage_rechner_gruppe(host, port, gruppe=GRUPPE_KENNT):
+    """(d) der Gruppe mit stuetze_von wie V13; OHNE_RECHNER_V3 wie lage_rechner: ohne stuetze_von der Rechner aus rechner.json wie V13, frei nur ohne
+    rechner.json (U5) -- mit Grund."""
+    if host is not None:
+        return _lage_rechner_gruppe_echt(host, port, gruppe)
+    frei = {s_: {'hindernis': False, 'grund': 'ohne Rechner'} for s_ in gruppe}
+    info = {'stellwege': {}, 'takte': None, 'grund': None, 'um': jetzt_iso(), 'ohne_rechner': True}
+    ra = rechner_adresse()
+    if ra is None:
+        return True, dict(info, stellwege=frei, takte={'gesamt': 0, 'gruppe': 0, 'quelle': 'ohne Rechner'},
+                          grund='OHNE_RECHNER_V3: kein Rechner (keine rechner.json -- nach U5 oder Standort ohne Rechner) -- (d) gilt als erfuellt')
+    if ra == 'kaputt':
+        return False, dict(info, grund='rechner.json unbrauchbar -- zaehlt wie ein Marker')
+    ok, inf = _lage_rechner_gruppe_echt(ra[0], ra[1], gruppe)   # OHNE_RECHNER_V3: nie frei ohne Antwort
+    return ok, dict(inf, rechner_aus_datei=True)
+
+
+def _lage_rechner_gruppe_echt(host, port, gruppe=GRUPPE_KENNT):
     """GRUPPE_GEN24_V1 (d) fuer die Gruppe, frisch: MARKER_V1 jedes Stellwegs der Gruppe ohne Hindernis UND GET /api/v1/takte ohne einen Takt, der
-    ein Skript der Gruppe startet (deckel_manager stellt ohne Marke). -> (ok, {stellwege, takte, grund, um}). Alles Unbekannte zaehlt wie ein Marker."""
+    ein Skript der Gruppe startet (deckel_manager stellt ohne Marke). -> (ok, {stellwege, takte, grund, um}). Alles Unbekannte zaehlt wie ein Marker.
+"""
     info = {'stellwege': {}, 'takte': None, 'grund': None, 'um': None}
     gr = []
     try:
