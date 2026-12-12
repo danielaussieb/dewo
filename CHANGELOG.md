@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.14.0 (App) . 1.8.0 (Integration)
+
+- App: vorbereitet ist der Selbsttest f&uuml;r einen Hausakku, den evcc stellt (gepr&uuml;fte Fassungen 0.319.0, 0.320.0); er bleibt aus, bis der
+  Ger&auml;te-Selbsttest in der App einen Weg zur&uuml;ck nach einem Abschalten hat.
+- Integration: die Einrichtung kennt einen Stellweg f&uuml;r ein einzelnes Ger&auml;t (Schalter, Zahl, Auswahl) &ndash; nur f&uuml;r Entities, die kein
+  anderer Stellweg stellt; er bleibt &bdquo;nicht scharf&ldquo; bis zum bestandenen Test und stellt in dieser Fassung noch nichts.
+
 ## 0.13.0 (App)
 
 - App: der Code des Planers liegt im Paket; ohne `stuetze_von` rechnet der Planer am eigenen Standort mit ihm (ohne Rechner).

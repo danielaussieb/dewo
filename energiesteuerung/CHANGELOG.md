@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.14.0
+
+- Vorbereitet: Selbsttest f&uuml;r einen Hausakku, den evcc stellt (Fassung von evcc, steuerbare Batterie-Modi und gebrauchte Felder gegen
+  gepr&uuml;fte St&auml;nde 0.319.0 und 0.320.0 bzw. den Stand nach dem letzten bestandenen Stellweg-Test; Unbekanntes: Stellweg auf
+  &bdquo;nur Empfehlung&ldquo;). Er wirkt, sobald der Ger&auml;te-Selbsttest in der App freigegeben ist &ndash; dazu fehlt noch der Weg zur&uuml;ck nach
+  einem Abschalten (Stellweg-Test in der App). In dieser Fassung bleibt er aus, wie in 0.13.0.
+- Die Einrichtung kennt einen Stellweg f&uuml;r ein einzelnes Ger&auml;t (Schalter, Zahl oder Auswahl). Sie bietet ihn nur f&uuml;r
+  Entities an, die kein anderer Stellweg stellt; er bleibt &bdquo;nicht scharf&ldquo;, bis ein Stellweg-Test besteht. In dieser Fassung
+  stellt er noch nichts (kein Takt) &ndash; Grundlage f&uuml;r fremde Standorte.
+
 ## 0.13.0
 
 - Neu: der Code des Planers liegt in der App selbst (Ordner `kette` im Paket). **Ohne** `stuetze_von` rechnet der Planer am eigenen

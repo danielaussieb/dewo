@@ -188,7 +188,20 @@ Dateien (Eigentuemer motor.py; Leser basis/treiber.py SPERRE_V1 und platte.py; a
     (GET am Gen24 ohne Anmeldung, unter `~/gen24.lock`; ein kaputter Eintrag: NICHT PRUEFBAR; wer den Eintrag entfernt, lernt neu).
     Gemessen 01.12.: unter `/components/readable` traegt der Wechselrichter keine Version -- am Referenzstandort kein Eintrag. `motor.py --gen24-felder
     [PFAD]` zeigt dort Kandidaten fuer ein Firmware-Feld (lesend; hat mit der Feldnamen-Datei nichts zu tun).
-  - Steller evcc: nicht gebaut (NICHT PRUEFBAR).
+  - Steller evcc (EVCC_STAND_V1, MOTOR_V12, e5912b; geht dem Adapter vor): GET `/api/state` der evcc an `EVCC_URL` (Umgebung vor `~/.wp_env`;
+    URL-Regel, Anfrage, Modusliste und ABBILD aus `basis/treiber_evcc.py`). Merkmale `evcc.version`, `evcc.modi` (gemeinsame Modi der steuerbaren
+    Batterien), `evcc.modi.gebraucht` ("alle Modi da" oder "fehlt: <wort> (<kandidaten>)"), `evcc.felder` (welche von batteryMode, battery,
+    interval, optimizer, optimizerAutomatic, batteryDischargeControl, version da sind), `evcc.batterie`. Fassung weder in der festen Liste
+    `staende.EVCC_GEPRUEFT` (am Pruefstand `ein/claude/treiber_demo.py` bestanden) noch gleich dem gelernten Stand: UNBEKANNT, Grund
+    `Selbsttest: evcc <fassung> nicht geprueft`; ein Feld fehlt, ein Wort ohne Modus: UNBEKANNT; beim gelernten Stand jede Abweichung. Eine
+    Fassung der Liste braucht keinen gelernten Stand. `batteryModeExternal` zaehlt nie (fehlt nach jedem evcc-Start, gemessen 11.12.).
+    Keine Adresse, nicht erreichbar, HTTP != 200, kein JSON, keine steuerbare Batterie: NICHT PRUEFBAR. VOLLSTAENDIG_V1: fehlt version, battery
+    (mit Geraeten), batteryMode oder interval, ist die Antwort unvollstaendig (evcc startet) -> NICHT PRUEFBAR, auch bei unbekannter Fassung. `schutz.selbsttest`
+    zeigt die evcc-Listen als Text.
+  - GERAETE_APP_V1 (MOTOR_V12): `motor.json "selbsttest_nur_gelernte": true` (setzt die App ab APP_START_V15 zusammen mit selbsttest_geraete, wenn im
+    Konfigurationsordner eine staende.json liegt): ein Stellweg ohne gelernten Stand, d2 ohne `ecoflow_ost_manager.py` im Steller-Heim und ein
+    Gen24-Stellweg ohne `~/motor/lauf/gen24_felder.json` sind NICHT EINGERICHTET (still) statt NICHT PRUEFBAR. Die Woerter des Managers liest der
+    Motor im Steller-Heim (Rechner: HOME; App: Kettenheim, nie einem Verweis folgend).
 - `~/motor/staende.json` (STAENDE_V1) `{"fassung": "STAENDE_V1", "um", "stellwege": {name: {merkmal: wert}}}` -- angelegt mit `motor.py --staende-lernen`
   (letzte Zeile `STAENDE OK (n von m gelernt)`, NICHT EINGERICHTETE Merkmale zaehlen nicht als Fehler). Ein Wert darf eine Namensliste sein
   (GEN24_FELDER_V1); `schutz.selbsttest` zeigt sie als `"<n> Felder"`, `selbsttest.json` und staende.json tragen die ganze Liste.

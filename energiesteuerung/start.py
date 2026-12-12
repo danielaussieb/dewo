@@ -1,5 +1,19 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V14, 10.12.2026, App 0.13.0, Auftrag A7/U4; vorher APP_START_V13, 10.12.2026, App 0.12.0, Vertrag SCHNITT_49 Abschnitt 1; vorher APP_START_V12, 10.12.2026, App 0.11.0, Vertrag SCHNITT_48; vorher APP_START_V11, 09.12.2026, Buendel e5412c, Vertrag SCHNITT_47; vorher APP_START_V10, 08.12.2026 Nacht, RESTPLAN P5 N3/N5, Buendel e5312b; vorher APP_START_V9 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d,
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V15, 11.12.2026, App 0.14.0, Paket 5 Q2, EVCC_MOTOR_V1: die evcc-Adresse aus
+evcc.json -- dieselbe Quelle und Pruefung wie das Lesetor (evcc_lage) -- geht als EVCC_URL an den Motor der App (motor/motor.py MOTOR_V12 EVCC_STAND_V1
+liest sie fuer den Selbsttest der Geraete, Steller evcc); ohne gueltige evcc.json kein EVCC_URL, und eines aus der Umgebung der App faellt immer weg
+(keine zweite Quelle); der Waechter bekommt es nie. Schalter EVCC_MOTOR. Dazu GERAETE_APP_V1 (Schalter GERAETE_APP): liegt im Konfigurationsordner
+eine staende.json (Fassung STAENDE_V1, gelernte Staende), faehrt der Motor der App am EIGENEN Standort den Geraete-Selbsttest (motor.json
+selbsttest_geraete und selbsttest_nur_gelernte true, gesetzt vor T4; die Datei geht EINMAL nach /data/motor/staende.json, eine dort liegende -- auch
+eine vom Motor nach einem bestandenen Stellweg-Test gelernte -- wird nie ueberschrieben); ohne Datei, am Pruefstandort oder mit Schalter aus: beide
+false wie V14 (T4 verlangt das dann wie bisher). Nach jedem Lauf gen24_config_poll der Gruppe legt die App ~/motor/lauf/gen24_felder.json des
+Kettenheims (HEIM_FD_V1, nie einem Verweis folgend) nach /data/motor/lauf/, wo der Motor liest; laeuft der Poll nicht (Gruppe nicht scharf), nimmt
+sie die Kopie weg (der Motor schweigt dann: nur gelernte, an diesem Standort gelesene Teile). Auskunft kette_status.geraete {an, grund, selbsttest}.
+GERAETE_AUS_V1 (Zweitpruefung 2, Entscheidung der Hauptsitzung): in 0.14.0 steht der Schalter GERAETE_APP auf False -- eine Schutzfunktion, die
+Stellwege abschalten kann, wird erst scharf, wenn es einen gebauten Weg zurueck gibt (Stellweg-Test in der App, der lernt). Mit False ruft die App
+geraete_app() und felder_ablegen() nie, schreibt nichts Neues nach /data/motor (motor.json nur wie V14 aus der Vorgabe), und T4 verlangt
+selbsttest_geraete false wie V14 -- 0.13.0 startet danach am selben /data;
+vorher APP_START_V14, 10.12.2026, App 0.13.0, Auftrag A7/U4; vorher APP_START_V13, 10.12.2026, App 0.12.0, Vertrag SCHNITT_49 Abschnitt 1; vorher APP_START_V12, 10.12.2026, App 0.11.0, Vertrag SCHNITT_48; vorher APP_START_V11, 09.12.2026, Buendel e5412c, Vertrag SCHNITT_47; vorher APP_START_V10, 08.12.2026 Nacht, RESTPLAN P5 N3/N5, Buendel e5312b; vorher APP_START_V9 07.12.2026 Nacht, RESTPLAN P4-A2, Buendel e4812d,
 APP_START_V8
 e4512a, APP_START_V7, 07.12.2026, RESTPLAN P3 A3, Buendel e4412d; vorher APP_START_V6
 04.12.2026, S9-Rest, Buendel e3712d; vorher APP_START_V5 e3612c,
@@ -290,7 +304,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V14'   # KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V15'   # EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -359,6 +373,103 @@ def motor_cfg_wirksam(data_dir):
     return dict(v, **d)
 
 
+def staende_lage():
+    """GERAETE_APP_V1: KONFIG/staende.json -> (Bytes oder None, Grund). Gueltig: einfache Datei (kein Verweis), hoechstens STAENDE_MAX Bytes,
+    JSON-Objekt mit fassung STAENDE_V1 und mindestens einem Stellweg. Der Grund nennt nur Stellweg-Namen und Zahlen."""
+    p = os.path.join(KONFIG, STAENDE_KONFIG)
+    if not os.path.lexists(p):
+        return None, 'staende.json fehlt im Konfigurationsordner -- Geraete-Selbsttest aus'
+    try:
+        fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        with os.fdopen(fd, 'rb') as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                return None, 'staende.json keine einfache Datei -- Geraete-Selbsttest aus'
+            b = f.read(STAENDE_MAX + 1)
+        if len(b) > STAENDE_MAX:
+            return None, 'staende.json groesser %d B -- Geraete-Selbsttest aus' % STAENDE_MAX
+        d = json.loads(b.decode('utf-8'))
+    except (OSError, ValueError, UnicodeDecodeError) as x:
+        return None, 'staende.json unlesbar (%s) -- Geraete-Selbsttest aus' % type(x).__name__
+    sw = d.get('stellwege') if isinstance(d, dict) else None
+    if not isinstance(d, dict) or d.get('fassung') != 'STAENDE_V1' or not isinstance(sw, dict) or not sw or not all(isinstance(v, dict) for v in sw.values()):
+        return None, 'staende.json ohne Fassung STAENDE_V1 oder ohne Stellwege -- Geraete-Selbsttest aus'
+    return b, 'staende.json mit %d Stellwegen (%s)' % (len(sw), ', '.join(sorted(str(k)[:20] for k in sw)[:6]))
+
+
+def geraete_app(ad):
+    """GERAETE_APP_V1: vor T4. Eigener Standort + gueltige staende.json -> /data/motor/motor.json "selbsttest_geraete" und "selbsttest_nur_gelernte"
+    true, staende.json EINMAL nach /data/motor (O_EXCL: eine liegende -- auch eine gelernte -- bleibt); sonst beide false (wie V14). -> Logzeile"""
+    try:
+        d = json.load(open(os.path.join(ad, 'anlage.json'), encoding='utf-8'))
+        art = t4_art(d) if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        art = None
+    if not GERAETE_APP:
+        b, g = None, 'Schalter GERAETE_APP aus'
+    elif art != 'eigen':
+        b, g = None, 'Pruefstandort: nie' if art == 'pruefstandort' else 'Standort nicht lesbar'
+    else:
+        b, g = staende_lage()
+    an = b is not None
+    z = os.path.join(DATA, 'motor', 'motor.json')
+    try:
+        m = json.load(open(z, encoding='utf-8'))
+        m = m if isinstance(m, dict) else {}
+    except (OSError, ValueError):
+        m = {}
+    if m.get('selbsttest_geraete') is not an or m.get('selbsttest_nur_gelernte') is not an:
+        m['selbsttest_geraete'], m['selbsttest_nur_gelernte'] = an, an
+        os.makedirs(os.path.dirname(z), exist_ok=True)
+        with open(z + '.neu', 'w', encoding='ascii') as f:
+            f.write(json.dumps(m, ensure_ascii=True, indent=1, sort_keys=True) + '\n')
+        os.replace(z + '.neu', z)
+    abgelegt = ''
+    if an:
+        try:
+            fd = os.open(STAENDE_MOTOR, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+            with os.fdopen(fd, 'wb') as f:
+                f.write(b)
+                f.flush()
+                os.fsync(f.fileno())
+            abgelegt = '; einmal nach /data/motor/staende.json abgelegt (md5 %s)' % hashlib.md5(b).hexdigest()[:8]
+        except FileExistsError:
+            abgelegt = '; /data/motor/staende.json liegt schon (gelernt oder frueher abgelegt) -- nicht ueberschrieben'
+    GERAETE_LAGE.update(an=an, grund=g + abgelegt)
+    return 'GERAETE %s: %s%s' % ('an' if an else 'aus', g, abgelegt)
+
+
+def felder_ablegen(lief):
+    """GERAETE_APP_V1: nach einem Lauf gen24_config_poll (lief True) die Feldnamen-Datei des Kettenheims nach /data/motor/lauf (atomar, HEIM_FD_V1);
+    lief False (Gruppe nicht scharf, kein Poll) -> die Kopie weg. -> Text (nie ein Inhalt)"""
+    if not lief:
+        if os.path.lexists(FELDER_MOTOR):
+            os.remove(FELDER_MOTOR)
+            return 'Gen24-Felder: kein Poll -- Kopie des Motors weg'
+        return ''
+    try:
+        b = _heim_lesen(FELDER_REL)[:STAENDE_MAX + 1]
+        if len(b) > STAENDE_MAX or not isinstance(json.loads(b.decode('utf-8')), dict):
+            raise ValueError('zu gross oder kein Objekt')
+    except Exception as x:   # noqa: BLE001 -- fehlt/Verweis/kaputt: die alte Kopie bleibt (der Motor sieht ihr Alter)
+        return 'Gen24-Felder: nicht uebernommen (%s)' % type(x).__name__
+    os.makedirs(os.path.dirname(FELDER_MOTOR), exist_ok=True)
+    with open(FELDER_MOTOR + '.neu', 'wb') as f:
+        f.write(b)
+    os.replace(FELDER_MOTOR + '.neu', FELDER_MOTOR)
+    return 'Gen24-Felder: fuer den Selbsttest des Motors uebernommen'
+
+
+def geraete_auskunft():
+    """GERAETE_APP_V1: {an, grund, selbsttest: {um, stellwege: {name: status}}} -- das Ergebnis des Motors, nur Status und Zeit"""
+    try:
+        with open(SELBST_MOTOR, encoding='utf-8') as f:
+            e = json.loads(f.read(262144))
+        st = {'um': e.get('um'), 'stellwege': {str(n)[:20]: (v or {}).get('status') for n, v in (e.get('stellwege') or {}).items()}}
+    except Exception:   # noqa: BLE001
+        st = None
+    return dict(GERAETE_LAGE, selbsttest=st)
+
+
 def t4_art(d):
     """APP_T4_V3: 'pruefstandort' (Attrappen) oder 'eigen' (der Standort eines Hauses)."""
     return 'pruefstandort' if str((d or {}).get('standort') or '').startswith('Pruefstandort') else 'eigen'
@@ -408,8 +519,11 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
     c = motor_cfg_wirksam(data_dir) if cfg is None else cfg   # APP_T4_V3 (Zweitpruefer e3412d KANN-4): Leselauf und kein Geraete-Selbsttest fuer BEIDE Arten
     if str(c.get('betrieb', 'leselauf')) != 'leselauf':
         g.append('nur im Leselauf: motor.json "betrieb" ist nicht leselauf')
-    if c.get('selbsttest_geraete') is not False:
+    geraete_ok = GERAETE_APP and art == 'eigen' and staende_lage()[0] is not None   # GERAETE_APP_V1: nur am eigenen Standort mit staende.json
+    if c.get('selbsttest_geraete') is not False and not geraete_ok:
         g.append('nur ohne Geraete-Selbsttest: motor.json "selbsttest_geraete" ist nicht false')
+    elif c.get('selbsttest_geraete') is not False and c.get('selbsttest_nur_gelernte') is not True:   # GERAETE_APP_V1: in der App nie ungelernte Teile
+        g.append('Geraete-Selbsttest nur mit motor.json "selbsttest_nur_gelernte" true')
     if art != 'pruefstandort':   # APP_T4_V3: eigener Standort -- dazu ohne Geraeteadresse, Mitschnitt begrenzt
         if c.get('mitschnitt'):
             gr = c.get('mitschnitt_grenze_mb', GRENZE_MB_MAX)
@@ -657,12 +771,18 @@ def discovery(tk, port, version):
         log('DISCOVERY fehlgeschlagen: %s' % type(x).__name__)
 
 
-def motor_umgebung(ad):
-    """DEWO_V1: die Umgebung des Motors -- HOME=/data, Code der App im PYTHONPATH, ohne_cron/ vorn im PATH, kein Token in der Umgebung."""
+def motor_umgebung(ad, evcc=False):
+    """DEWO_V1: die Umgebung des Motors -- HOME=/data, Code der App im PYTHONPATH, ohne_cron/ vorn im PATH, kein Token in der Umgebung.
+    EVCC_MOTOR_V1: evcc=True (nur der Motor selbst, nie der Waechter) -> EVCC_URL aus evcc.json (evcc_lage, wie das Lesetor), sonst keines."""
     env = dict(os.environ, HOME=DATA, ANLAGE_DIR=ad, PYTHONPATH=APP, PYTHONDONTWRITEBYTECODE='1', MOTOR_STELLER_HOME=KETTE,   # STELLEN_V1 (MARKER_V1)
                PATH=os.path.join(APP, OHNE_CRON) + os.pathsep + (os.environ.get('PATH') or '/usr/local/bin:/usr/bin:/bin'))
     for k in ('SUPERVISOR_TOKEN', 'HASSIO_TOKEN', 'HASS_URL', 'HASS_TOKEN'):   # der Motor liest den Zugang nur aus ~/.wp_env der App (basis/zugang.py: die
         env.pop(k, None)                                     # Umgebung gewinnt -- ein HASS_* von aussen haette Vorrang vor der Datei)
+    if EVCC_MOTOR:   # EVCC_MOTOR_V1: eine Quelle -- ein EVCC_URL aus der Umgebung der App faellt weg (der Motor liest die Umgebung vor ~/.wp_env)
+        env.pop('EVCC_URL', None)
+        u_ = evcc_lage()[0] if evcc else None
+        if u_:
+            env['EVCC_URL'] = u_
     return env
 
 
@@ -833,6 +953,15 @@ _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}), _Kein
 KETTE_NUTZER = True   # KETTE_NUTZER_V1: Planungs-Skripte unter dem Nutzer kette. Rueckweg: sed -i 's/^KETTE_NUTZER = True/KETTE_NUTZER = False/' start.py
 ZUGANG_FD = True      # ZUGANG_FD_V1: Zugang des Lesetors ueber eine Pipe. Rueckweg: sed -i 's/^ZUGANG_FD = True/ZUGANG_FD = False/' start.py
 EVCC_APP = True       # EVCC_APP_V2: evcc.json -> Lesetor --evcc. Rueckweg: sed -i 's/^EVCC_APP = True/EVCC_APP = False/' start.py
+EVCC_MOTOR = True     # EVCC_MOTOR_V1: evcc.json -> EVCC_URL des Motors. Rueckweg: sed -i 's/^EVCC_MOTOR = True/EVCC_MOTOR = False/' start.py
+GERAETE_APP = False   # GERAETE_APP_V1, GERAETE_AUS_V1: in 0.14.0 aus (kein Weg zurueck nach einem Abschalten in der App); an erst mit Stellweg-Test in der App
+STAENDE_KONFIG = 'staende.json'                                # GERAETE_APP_V1: im Konfigurationsordner (vom Betreiber oder BLOCK_C2 einmal abgelegt)
+STAENDE_MOTOR = os.path.join(DATA, 'motor', 'staende.json')    # GERAETE_APP_V1: hier liest und lernt der Motor der App (HOME=/data)
+STAENDE_MAX = 262144                                           # GERAETE_APP_V1: Bytes
+FELDER_REL = 'motor/lauf/gen24_felder.json'                    # GERAETE_APP_V1: schreibt gen24_config_poll im Kettenheim (HOME des Nutzers)
+FELDER_MOTOR = os.path.join(DATA, 'motor', 'lauf', 'gen24_felder.json')   # GERAETE_APP_V1: dort liest der Motor
+SELBST_MOTOR = os.path.join(DATA, 'motor', 'lauf', 'selbsttest.json')     # GERAETE_APP_V1: Ergebnis des Motors (nur gelesen)
+GERAETE_LAGE = {'an': None, 'grund': 'noch nicht bestimmt'}   # GERAETE_APP_V1: Entscheidung beim Start (Auskunft)
 NUTZER_NAME = os.environ.get('ES_KETTE_NUTZER') or 'kette'   # Dockerfile: adduser -D -H -s /sbin/nologin -u 1000 kette (ES_: nur Proben)
 EVCC_PORT = int(os.environ.get('ES_EVCC_PORT') or 7070)       # der Verteiler fragt evcc unter dem Host aus HASS_URL, Port 7070 (vt_03)
 EVCC_DATEI = os.path.join(DATA, 'lesetor', 'evcc.json')       # EVCC_DATEI_V1: die URL fuer das Tor (0600 root), ausserhalb des Kettenheims
@@ -3001,6 +3130,8 @@ class Schatten:
             te_ = z.get('evcc') if isinstance(z.get('evcc'), dict) else None
             ev_['tor'] = {k_: te_.get(k_) for k_ in ('fassung', 'an', 'port', 'anfragen', 'gesperrt', 'fehler', 'letzter')} if te_ else None
             d['lesetor']['evcc'] = ev_
+        if GERAETE_APP:   # GERAETE_APP_V1: an/Grund des Starts und das letzte Ergebnis des Motors (nur Status je Stellweg)
+            d['geraete'] = geraete_auskunft()
         if ZUGANG_FD:   # ZUGANG_FD_V1 / NICHT_AUSLESBAR_V1 (Tor V3): schutz {dumpable, zugang_weg} aus der Auskunft
             d['lesetor']['schutz'] = z.get('schutz') if isinstance(z.get('schutz'), dict) else None
         if self.nutzer is not None:   # KETTE_NUTZER_V1
@@ -3901,6 +4032,13 @@ class Schatten:
             rec['fehler'] = '%s: %s' % (type(x).__name__, str(x)[:120])
         finally:
             self.gr['laeufe'][job] = rec
+            if GERAETE_APP and job == 'poll_config':   # GERAETE_APP_V1: die Feldnamen fuer den Selbsttest des Motors (oder die Kopie weg)
+                try:
+                    t_ = felder_ablegen(rec.get('rc') == 0 and bool(rec.get('stellwege')))
+                    if t_:
+                        self.melde('geraete_felder', 'GERAETE ' + t_)
+                except Exception as x:   # noqa: BLE001
+                    self.melde('geraete_felder', 'GERAETE Gen24-Felder: %s' % type(x).__name__)
             self.kette_sperre.release()
             self.stellen_auskunft()
 
@@ -5580,6 +5718,8 @@ def dienst():
     if rest_:
         log('STELLEN Reste nicht weggeraeumt: %s' % ', '.join(rest_))
     log(schluessel_ableiten(ad))   # SCHLUESSEL_APP_V1: vor T4 (T4 V5 laesst ihn nur bei eingerichtetem d2 gelten)
+    if GERAETE_APP:   # GERAETE_APP_V1: vor T4 (T4 laesst den Selbsttest nur am eigenen Standort mit staende.json gelten)
+        log(geraete_app(ad))
     art, g = t4_lage(ad, DATA)
     if g:
         for x in g:
@@ -5589,8 +5729,8 @@ def dienst():
                                                        if art == 'eigen' else 'der Standort ist nicht lesbar'))
         return 1
     if art == 'eigen':
-        log('T4 OK: eigener Standort im Leselauf -- liest und zeichnet auf, stellt nichts; ohne Geraeteadresse, ohne Geraete-Selbsttest, '
-            'jeder Stellweg nicht scharf, kein Marker, kein Stellweg-Test, kein Schluessel')
+        log('T4 OK: eigener Standort im Leselauf -- liest und zeichnet auf, stellt nichts; ohne Geraeteadresse, %s, '
+            'jeder Stellweg nicht scharf, kein Marker, kein Stellweg-Test, kein Schluessel' % ('mit Geraete-Selbsttest (staende.json)' if GERAETE_LAGE.get('an') else 'ohne Geraete-Selbsttest'))
     else:
         log('T4 OK: Pruefstandort aus Attrappen, jeder Stellweg nicht scharf, kein Marker, kein Stellweg-Test')
     n, erster = pruefe_basis(ad)
@@ -5605,8 +5745,11 @@ def dienst():
     port = motor_json()
     log('Crontab: in der App keine (der Motor liest im Leselauf 0 Takte); Journal und systemd: nicht da')
     messung_b3(str(o.get('lan_probe') or '').strip())
-    kind = subprocess.Popen([PY, '-B', os.path.join(APP, 'motor', 'motor.py'), '--dienst'], env=motor_umgebung(ad), cwd=DATA)
+    m_env = motor_umgebung(ad, evcc=True)   # EVCC_MOTOR_V1
+    kind = subprocess.Popen([PY, '-B', os.path.join(APP, 'motor', 'motor.py'), '--dienst'], env=m_env, cwd=DATA)
     log('Motor gestartet (pid %d, Port %d)' % (kind.pid, port))
+    if EVCC_MOTOR:   # EVCC_MOTOR_V1: nie die Adresse im Log
+        log('Motor: evcc-Adresse aus evcc.json (EVCC_URL, Selbsttest Steller evcc)' if 'EVCC_URL' in m_env else 'Motor: ohne evcc-Adresse (%s)' % evcc_lage()[1])
     stopp = threading.Event()
     sch = []   # KETTE_SCHATTEN_V1: der Schatten (falls an) -- bekommt das Signal mit
 

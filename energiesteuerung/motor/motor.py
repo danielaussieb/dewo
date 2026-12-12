@@ -1,5 +1,15 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V11 (09.12.2026, Buendel e5512b, PLAN_STELLER_HEIM_V1; Anlass: SCHNITT_48 Abschnitt 4, Paket 2 -- Kette und Kern ziehen in
+"""motor.py -- MOTOR_V12 (11.12.2026, Buendel e5912b, EVCC_STAND_V1; Anlass: BAUPLAN par. 4 Nr. 5 / Paket 5 Q2): der Selbsttest der Geraete
+prueft jetzt auch Akku-Stellwege mit Steller evcc (motor/staende.py STAENDE_V3): GET /api/state der evcc (Adresse EVCC_URL aus der Umgebung,
+sonst ~/.wp_env; URL-Regel, Anfrage, Modusliste und ABBILD aus basis/treiber_evcc.py), Fassung gegen die feste Liste gepruefter Staende und
+den gelernten Stand, Felder und Modi. Unbekannte Fassung ohne gelernten Stand, Feld fehlt, Modus fehlt -> UNBEKANNT -> der Stellweg geht aus
+(bestehende Mechanik; wieder an nur mit juengerem Stellweg-Test, dann gilt der gemessene Stand). evcc nicht erreichbar, keine Adresse, evcc
+startet -> NICHT PRUEFBAR (nie aus, dreimal WARNUNG). Andere Steller unveraendert. Dazu GERAETE_APP_V1 (fuer den Motor der App, APP_START_V15):
+motor.json "selbsttest_nur_gelernte" true -> ein Stellweg ohne gelernten Stand, ein d2 ohne ecoflow_ost_manager.py und ein Gen24-Stellweg ohne
+Feldnamen-Datei sind NICHT EINGERICHTET (still: an diesem Standort nicht gelesen), nie NICHT PRUEFBAR; die Woerter des Managers liest der Motor im
+Steller-Heim (MOTOR_STELLER_HOME; auf dem Rechner = HOME, also wie V11; dort nie einem Verweis folgend). Ohne den Schluessel wie V11.
+Rueckweg: ein --zurueck e5912b (Motor neu).
+Vorher MOTOR_V11 (09.12.2026, Buendel e5512b, PLAN_STELLER_HEIM_V1; Anlass: SCHNITT_48 Abschnitt 4, Paket 2 -- Kette und Kern ziehen in
 die App): GET /api/v1/plan und GET /api/v1/lernen lesen ihre Dateien (~/zeitstrahl/plan_anzeige.json, ~/modell/parameter.json, ~/lernen/status.txt)
 im Steller-Heim motor.steller_home (Umgebung MOTOR_STELLER_HOME, sonst HOME) statt im HOME des Motors. Auf dem Rechner ist das dasselbe Heim
 (ohne die Umgebung steller_home == HOME, Antworten Byte fuer Byte wie V10); in der App ist es das Kettenheim (Plan und Lernzustand, die die App
@@ -118,7 +128,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V11'   # PLAN_STELLER_HEIM_V1 (V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V12'   # EVCC_STAND_V1, GERAETE_APP_V1 (V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -795,7 +805,7 @@ def kanal_kurz(home, name):   # SCHREIBWEG_V1: was der Treiber zuletzt sagte (~/
 # ---------------------------------------------------------------- der Motor
 class Motor:
     def __init__(self, home, crontab=None, journal=None, syslog=None, uhr=None, mtime=None, port=None, bind=None, laut=False,
-                 takte_lesen=None, starter=None, basis=None, st_ha=None, st_gen24=None):
+                 takte_lesen=None, starter=None, basis=None, st_ha=None, st_gen24=None, st_evcc=None):
         self.home = home
         self.steller_home = steller_heim(home)   # MARKER_V1: Marker, Freigaben, Kanaele der Manager
         self.ort = os.path.join(home, 'motor')
@@ -857,6 +867,7 @@ class Motor:
         # SELBSTTEST_GERAETE_V1
         self.st_ha = st_ha         # HA-Leser (Attrappe im Selbsttest) oder None: live staende.HaLeser
         self.st_gen24 = st_gen24   # hole(pfad) -> JSON (Attrappe) oder None: live GET am Gen24 unter ~/gen24.lock
+        self.st_evcc = st_evcc     # EVCC_STAND_V1: hole() -> /api/state (Attrappe) oder None: live GET an EVCC_URL (basis/treiber_evcc.py)
         self.st_ergebnis = None    # das letzte Ergebnis {um, stellwege: {name: {status, merkmale, grund}}}
         self.st_folge = {}         # name -> NICHT PRUEFBAR in Folge
         self.st_naechster = None   # epoch des naechsten Selbsttests
@@ -1549,7 +1560,7 @@ class Motor:
              'nicht_im_not_aus': self._nicht_im_not_aus(ohne, fehler)}
         d['wp_angehalten'] = wp_lesen(self.ort)   # WP_ANHALTEN_V1
         r = self.st_ergebnis or {}   # SELBSTTEST_GERAETE_V1
-        d['selbsttest'] = {'um': r.get('um'), 'stellwege': {n_: {'status': e_.get('status'), 'merkmale': {k_: ('%d Felder' % len(v_) if isinstance(v_, list) else v_) for k_, v_ in e_['merkmale'].items()} if isinstance(e_.get('merkmale'), dict) else e_.get('merkmale'), 'grund': e_.get('grund')}   # GEN24_FELDER_V1: Namensliste gezaehlt
+        d['selbsttest'] = {'um': r.get('um'), 'stellwege': {n_: {'status': e_.get('status'), 'merkmale': {k_: (', '.join(str(x_) for x_ in v_) if k_.startswith('evcc.') and isinstance(v_, list) else ('%d Felder' % len(v_) if isinstance(v_, list) else v_)) for k_, v_ in e_['merkmale'].items()} if isinstance(e_.get('merkmale'), dict) else e_.get('merkmale'), 'grund': e_.get('grund')}   # GEN24_FELDER_V1: Namensliste gezaehlt
                                                              for n_, e_ in (r.get('stellwege') or {}).items()}}
         if fehler:
             d['fehler'] = fehler
@@ -1777,6 +1788,38 @@ class Motor:
         finally:
             fh.close()
 
+    def _st_manager(self):   # GERAETE_APP_V1: der Manager, dessen Woerter der Selbsttest sucht -- im Steller-Heim (Rechner: HOME)
+        return os.path.join(self.steller_home, 'ecoflow_ost_manager.py')
+
+    def _st_evcc_te(self):   # EVCC_STAND_V1: der Treiber ist die eine Wahrheit fuer URL-Regel, Anfrage, Modusliste und ABBILD
+        w = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # der Ordner ueber motor/ (Rechner: HOME; App: PYTHONPATH)
+        sys.path.append(w) if w not in sys.path else None
+        from basis import treiber_evcc as te_
+        return te_
+
+    def _st_evcc_live(self):   # EVCC_STAND_V1
+        """GET <EVCC_URL>/api/state (Umgebung vor ~/.wp_env, wie zeitreihe.py; die Regel fuer die Adresse ist die von treiber_evcc.EvccGeraet)
+        -> dict. Keine/unbrauchbare Adresse, Netz, HTTP != 200, kein JSON: NichtPruefbar (der Grund nennt nie die Adresse)."""
+        ST, te_ = self._st_mod(), self._st_evcc_te()
+        from basis import zugang as z_
+        u = str(z_.umgebung(pfad=os.path.join(self.home, '.wp_env')).get('EVCC_URL') or '').strip()
+        if not u:
+            raise ST.NichtPruefbar('evcc-Adresse fehlt (EVCC_URL in der Umgebung oder ~/.wp_env)')
+        try:
+            g = te_.EvccGeraet(u)
+        except ValueError:
+            raise ST.NichtPruefbar('evcc-Adresse unbrauchbar (EVCC_URL: http://host[:port] ohne Pfad und Zugang)')
+        try:
+            c, x = te_.http_std('GET', g.url + '/api/state', te_.HTTP_TIMEOUT_S)
+        except Exception as e:
+            raise ST.NichtPruefbar('evcc nicht erreichbar (%s)' % type(e).__name__)
+        if c != 200:
+            raise ST.NichtPruefbar('evcc /api/state HTTP %s' % c)
+        try:
+            return json.loads(x)
+        except ValueError:
+            raise ST.NichtPruefbar('evcc /api/state kein JSON')
+
     def selbsttest_geraete(self, jetzt=None, lernen=False):
         """misst je Stellweg mit Test die Staende (motor/staende.py) und vergleicht sie mit staende.json; UNBEKANNT -> aus. lernen: nur messen.
         -> {um, stellwege: {name: {status, merkmale, grund[, abweichung]}}[, fehler]}"""
@@ -1805,10 +1848,15 @@ class Motor:
                 raise w_
             return w_
 
+        nur_gel = self.cfg.get('selbsttest_nur_gelernte') is True and not lernen   # GERAETE_APP_V1
+
         def d2():
+            mp = self._st_manager()   # GERAETE_APP_V1: im Steller-Heim (Rechner: HOME)
+            if self.steller_home != self.home and os.path.islink(mp):
+                raise ST.NichtPruefbar('ecoflow_ost_manager.py im Steller-Heim ist ein Verweis -- nicht gelesen')
             h = self.st_ha or self._st_ha_live()
             try:
-                return ST.messen_d2(h, a_.ent, ST.manager_woerter(os.path.join(self.home, 'ecoflow_ost_manager.py')))
+                return ST.messen_d2(h, a_.ent, ST.manager_woerter(mp))
             finally:
                 if self.st_ha is None:
                     h.zu()
@@ -1817,8 +1865,33 @@ class Motor:
             try:
                 sw, _g = t_.stellweg_holen(n, None, a_)
                 adapter = (KS.get(n) or {}).get('adapter')
-                if (sw or {}).get('steller') == 'evcc':
-                    raise ST.NichtPruefbar('Steller evcc: Pruefung nicht gebaut')
+                if (sw or {}).get('steller') == 'evcc':   # EVCC_STAND_V1 (V11: immer NICHT PRUEFBAR 'nicht gebaut')
+                    te_ = self._st_evcc_te()
+                    gem = einmal('evcc', lambda: ST.messen_evcc((self.st_evcc or self._st_evcc_live)(), te_.modes_aus, te_.ABBILD))
+                    e['merkmale'] = dict(gem)
+                    if lernen:   # lernt nur einen vollstaendigen Stand: Batterie steuerbar, Felder und Modi da (sonst NICHT PRUEFBAR)
+                        ab, gr = ST.evcc_urteil(gem, None, (gem.get(ST.EVCC_PRE + 'version'),))
+                        if ab:
+                            raise ST.NichtPruefbar('nicht lernbar: %s' % gr[len(ST.GRUND_ANFANG):].strip())
+                        e['status'] = 'GEMESSEN'
+                    else:
+                        ab, gr = ST.evcc_urteil(gem, (gelernt or {}).get(n))
+                        if ab:
+                            e['status'], e['grund'], e['abweichung'] = 'UNBEKANNT', gr[:200], [list(a) for a in ab]
+                            self._selbsttest_aus(n, gr[:200])   # (eigene Zeile: die Stelle des Adapter-Wegs steht genau einmal da)
+                        else:
+                            e['status'] = 'OK'
+                    erg['stellwege'][n] = e
+                    if not lernen:
+                        self.st_folge[n] = 0
+                    continue
+                if nur_gel:   # GERAETE_APP_V1: nur gelernte und an diesem Standort gelesene Teile -- der Rest schweigt
+                    if gelernt is None or n not in gelernt:
+                        raise ST.NichtEingerichtet('nicht gelernt -- an diesem Standort nicht geprueft (selbsttest_nur_gelernte)')
+                    if adapter == 'd2' and not os.path.isfile(self._st_manager()):
+                        raise ST.NichtEingerichtet('ecoflow_ost_manager.py laeuft an diesem Standort nicht')
+                    if adapter == 'hausakku' and not os.path.lexists(self._pfad(ST.FELDER_DATEI)):
+                        raise ST.NichtEingerichtet('Gen24-Felder: gen24_config_poll laeuft an diesem Standort nicht')
                 if adapter == 'd2':
                     gem = einmal('d2', d2)
                 elif adapter == 'hausakku':
@@ -3307,6 +3380,8 @@ def selbsttest():
         selbsttest_fuehrt(ck, tmp, d)
         selbsttest_schreibweg(ck, tmp)   # SCHREIBWEG_V1
         selbsttest_staende(ck, tmp)   # SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1
+        selbsttest_evcc_stand(ck, tmp)   # EVCC_STAND_V1
+        selbsttest_geraete_app(ck, tmp)   # GERAETE_APP_V1
         selbsttest_gen24_felder(ck, tmp)   # GEN24_FELDER_V1
         selbsttest_stuetze(ck, tmp)   # STUETZE_V1
         selbsttest_marker(ck, tmp)   # MARKER_V1
@@ -4593,6 +4668,288 @@ def selbsttest_gen24_felder(ck, tmp):   # GEN24_FELDER_V1
        'Felder: eine Messung NICHT EINGERICHTET (dreimal) -> still: kein Abschalten, keine WARNUNG (%s)' % (r[:3],))
 
 
+def _evcc_motor(tmp, name, ST=None):   # EVCC_STAND_V1: Motor mit Attrappen; hausakku mit Steller evcc, ladeziel eigen (Gen24-Felder gut)
+    hs = os.path.join(tmp, name)
+    ort = os.path.join(hs, 'motor')
+    os.makedirs(ort)
+    _felder_datei(ort, time.time())
+    json.dump({'port': 0, 'bind': '127.0.0.1'}, open(os.path.join(ort, 'motor.json'), 'w'))
+    with open(os.path.join(hs, 'ecoflow_ost_manager.py'), 'w') as f:
+        f.write("MODES = {'laden': 'Prioritize power storage', 'entladen': 'Prioritize power supply'}\nFAILSAFE = 'Prioritize power storage'\n")
+    A = _AnlageAttrappe(os.path.join(hs, 'anlage'))
+    A.steller['hausakku'] = 'evcc'
+    EV = {'st': None, 'tot': False, 'fragen': 0}
+
+    def evcc():
+        EV['fragen'] += 1
+        if EV['tot']:
+            raise OSError('evcc antwortet nicht')
+        return json.loads(json.dumps(EV['st']))
+    uhr = [time.time()]
+    m = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+              basis=(A, _TreiberAttrappe), st_ha=_HaAttrappe(), st_gen24=lambda p_: {}, st_evcc=evcc, uhr=lambda: uhr[0])
+    if ST is not None:
+        m._st_mod = lambda: ST
+    return m, A, EV, uhr, ort
+
+
+def _evcc_lagen(tmp, name, ST=None, mut=None):   # EVCC_STAND_V1: die Proben (i)-(iv) am Motor bis 'aus' -> [(probe, ok)]
+    m, A, EV, uhr, ort = _evcc_motor(tmp, name, ST)
+    if mut is not None:
+        mut(m)
+    S = m._st_mod()
+    scp = os.path.join(ort, SCHARF_DATEI)
+    aus = lambda: (scharf_lesen(ort) or {}).get('hausakku', {}).get('scharf') is False
+    sw_ = lambda k: (scharf_lesen(ort) or {}).get('hausakku', {}).get(k)   # wirft nie: ein Mutant soll an der Probe rot werden
+
+    def weg():
+        if os.path.exists(scp):
+            os.remove(scp)
+    r = []
+
+    def lauf(st, lernen=False):
+        EV['st'] = st
+        e = m.selbsttest_geraete(lernen=lernen)
+        return e['stellwege']['hausakku'], e['stellwege']['ladeziel']['status']
+    e, lz = lauf(S.evcc_attrappe())
+    r.append(('(i) gepruefte Fassung nach dem Start -> OK ohne gelernten Stand, nichts aus; Ladeziel (eigen) wie bisher (nicht gelernt)',
+              e['status'] == 'OK' and not os.path.exists(scp) and lz == 'NICHT PRUEFBAR' and e['merkmale'].get('evcc.version') == '0.319.0'))
+    e, lz = lauf(S.evcc_attrappe('0.320.0', modi=S.MODI_0320))
+    r.append(('(i) gepruefte Fassung 0.320.0 (halten = holddischarge) -> OK ohne gelernten Stand, nichts aus', e['status'] == 'OK' and not os.path.exists(scp)))
+    e, lz = lauf(S.evcc_attrappe('0.321.0'))
+    r.append(('(ii) 0.321.0 ohne gelernten Stand -> UNBEKANNT, Stellweg aus mit Grund, Ladeziel nicht', e['status'] == 'UNBEKANNT' and aus()
+              and sw_('grund') == 'Selbsttest: evcc 0.321.0 nicht geprueft' and 'ladeziel' not in (scharf_lesen(ort) or {})))
+    m.herzschlag, m.crontab['md5'] = uhr[0], 'x'
+    z = m.zustand()
+    r.append(('(ii) WARNUNG nennt den Grund', z['status'] == 'WARNUNG' and 'evcc 0.321.0 nicht geprueft' in z['grund']))
+    weg()
+    e, _lz = lauf(S.evcc_attrappe(modi=('normal', 'charge')))
+    r.append(('(iii) Modus hold fehlt -> UNBEKANNT, aus', e['status'] == 'UNBEKANNT' and aus() and 'Modus fehlt: halten' in e['grund']))
+    weg()
+    e, _lz = lauf(S.evcc_attrappe(ohne=('optimizer',)))
+    r.append(('(iii) Feld optimizer fehlt -> UNBEKANNT, aus', e['status'] == 'UNBEKANNT' and aus() and 'Feld fehlt: optimizer' in e['grund']))
+    weg()
+    m.st_folge = {}
+    EV['tot'] = True
+    for _i in range(3):
+        e, _lz = lauf(S.evcc_attrappe())
+    EV['tot'] = False
+    r.append(('evcc nicht erreichbar (dreimal) -> NICHT PRUEFBAR, nie aus, WARNUNG', e['status'] == 'NICHT PRUEFBAR' and not os.path.exists(scp)
+              and m.st_folge.get('hausakku') == 3 and 'in Folge nicht pr' in m._st_warnung()))
+    e, _lz = lauf(S.evcc_attrappe(batterie=False))
+    r.append(('evcc startet (keine Batterie in /api/state), Fassung bekannt -> NICHT PRUEFBAR, nicht aus', e['status'] == 'NICHT PRUEFBAR'
+              and not os.path.exists(scp) and m.st_folge.get('hausakku') == 4))
+    e, _lz = lauf({})
+    e2_, _lz = lauf(S.evcc_attrappe('0.321.0', ohne=('batteryMode', 'interval')))
+    r.append(('VOLLSTAENDIG_V1 leere Antwort und 0.321.0 ohne batteryMode/interval (evcc startet): NICHT PRUEFBAR, nicht aus', e['status'] == 'NICHT PRUEFBAR'
+              and e2_['status'] == 'NICHT PRUEFBAR' and 'unvollstaendig' in e2_['grund'] and not os.path.exists(scp)))
+    e, _lz = lauf(S.evcc_attrappe())
+    r.append(('danach OK, Folge 0', e['status'] == 'OK' and m.st_folge.get('hausakku') == 0))
+    # (iv) aus wegen 0.321.0, Stellweg-Test (Steller evcc) juenger als das Abschalten -> an, Stand gelernt -> OK
+    e, _lz = lauf(S.evcc_attrappe('0.321.0'))
+    seit = sw_('seit') or jetzt_iso(uhr[0])
+    tdir = os.path.join(m.home, 'einrichtung', 'stellweg_test')
+    os.makedirs(tdir, exist_ok=True)
+    tp = os.path.join(tdir, 't_hausakku.json')
+    json.dump({'fassung': TEST_FASSUNG, 'stellweg': 'hausakku', 'steller': 'evcc', 'ergebnis': 'bestanden'}, open(tp, 'w'))
+    t_ = dt.datetime.fromisoformat(seit).timestamp() + 5
+    os.utime(tp, (t_, t_))
+    ok_, g_ = m.an_pruefen('hausakku', (scharf_lesen(ort) or {}).get('hausakku'))
+    m._staende_uebernehmen('hausakku', 'Admin') if ok_ else None
+    gl = (S.lesen(ort) or {}).get('hausakku') or {}
+    weg()
+    e, _lz = lauf(S.evcc_attrappe('0.321.0'))
+    r.append(('(iv) nach bestandenem Test (juenger als das Abschalten) gelernt -> 0.321.0 OK', ok_ and gl.get('evcc.version') == '0.321.0'
+              and e['status'] == 'OK' and not os.path.exists(scp)))
+    e, _lz = lauf(S.evcc_attrappe('0.321.0', ext='unknown'))
+    e2, _lz = lauf(S.evcc_attrappe('0.321.0'))
+    r.append(('(iv) gelernt: mit und ohne batteryModeExternal (Neustart) OK', e['status'] == e2['status'] == 'OK' and not os.path.exists(scp)))
+    e, _lz = lauf(S.evcc_attrappe('0.321.0', modi=('normal', 'hold')))
+    r.append(('(iv) gelernt, Modusliste anders -> UNBEKANNT', e['status'] == 'UNBEKANNT' and aus()))
+    weg()
+    e, _lz = lauf(S.evcc_attrappe('0.321.1'))
+    r.append(('(iv) gelernt 0.321.0, heute 0.321.1 -> UNBEKANNT', e['status'] == 'UNBEKANNT' and e['grund'] == 'Selbsttest: evcc 0.321.1 nicht geprueft'))
+    weg()
+    return r
+
+
+def selbsttest_evcc_stand(ck, tmp):   # EVCC_STAND_V1
+    """EVCC_STAND_V1 -- (i) gepruefte Fassung OK, (ii) 0.321.0 ohne gelernten Stand -> UNBEKANNT -> aus, (iii) Modus/Feld fehlt -> UNBEKANNT,
+    (iv) nach bestandenem Test gelernt -> OK; nicht erreichbar/evcc startet -> NICHT PRUEFBAR; Lernen; der Live-Leser an einem Wegwerf-Server
+    (127.0.0.1); Mutanten von staende.py (Vergleich aus, Liste leer, Modus-Pruefung aus, ...) muessen rot werden."""
+    import http.server
+    import threading as th_
+    import io
+    import contextlib
+    for t_, b_ in _evcc_lagen(tmp, 'ev_echt'):
+        ck(b_, 'evcc: %s' % t_)
+    # Lernen (--staende-lernen): 0.321.0 vollstaendig -> gelernt; ohne Batterie -> nicht lernbar
+    m, A, EV, uhr, ort = _evcc_motor(tmp, 'ev_lernen')
+    S = m._st_mod()
+    EV['st'] = S.evcc_attrappe('0.321.0')
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = staende_lernen(m.home, m)
+    gl = (S.lesen(ort) or {}).get('hausakku') or {}
+    ck(rc == 0 and gl.get('evcc.version') == '0.321.0' and gl.get('evcc.modi') == ['charge', 'hold', 'holdcharge', 'normal']
+       and 'LERNEN hausakku: evcc.' in buf.getvalue(), 'evcc: --staende-lernen lernt den Stand (%s)' % buf.getvalue().strip()[-60:].replace(chr(10), ' '))
+    EV['st'] = S.evcc_attrappe('0.321.0', batterie=False)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = staende_lernen(m.home, m)
+    ck(rc == 1 and 'LERNEN hausakku: NICHT PRUEFBAR' in buf.getvalue() and (S.lesen(ort) or {}).get('hausakku', {}).get('evcc.version') == '0.321.0',
+       'evcc: --staende-lernen ohne Batterie -> nicht lernbar, der alte Stand bleibt')
+    sch = m.schutz()['selbsttest']['stellwege']
+    m.selbsttest_geraete()
+    sch = m.schutz()['selbsttest']['stellwege']['hausakku']
+    ck(sch['merkmale'].get('evcc.modi') is None and sch['status'] == 'NICHT PRUEFBAR', 'evcc: schutz.selbsttest zeigt den Lauf (%s)' % sch.get('grund'))
+    EV['st'] = S.evcc_attrappe()
+    m.selbsttest_geraete()
+    sch = m.schutz()['selbsttest']['stellwege']['hausakku']
+    ck(sch['status'] == 'OK' and sch['merkmale'].get('evcc.modi') == 'charge, hold, holdcharge, normal', 'evcc: schutz.selbsttest zeigt die Modi als Text (%s)' % sch['merkmale'].get('evcc.modi'))
+    # Live-Leser: EVCC_URL (Umgebung vor ~/.wp_env), Anfrage wie treiber_evcc, an einem Wegwerf-Server auf 127.0.0.1
+    ANT = {'code': 200, 'body': json.dumps(S.evcc_attrappe()).encode()}
+
+    class H_(http.server.BaseHTTPRequestHandler):
+        def do_GET(s):
+            s.send_response(ANT['code'] if s.path == '/api/state' else 404)
+            s.send_header('Content-Type', 'application/json')
+            s.end_headers()
+            s.wfile.write(ANT['body'] if s.path == '/api/state' else b'{}')
+
+        def log_message(s, *a):
+            pass
+    srv = http.server.HTTPServer(('127.0.0.1', 0), H_)
+    th_.Thread(target=srv.serve_forever, daemon=True).start()
+    ml, A2, _EV, _u, ort2 = _evcc_motor(tmp, 'ev_live')
+    ml.st_evcc = None
+    alt = os.environ.pop('EVCC_URL', None)
+    wpe = os.path.join(ml.home, '.wp_env')
+    try:
+        lagen = []
+        for text, inhalt, code, body, soll, im_grund in (
+                ('Adresse aus ~/.wp_env', 'EVCC_URL=http://127.0.0.1:%d\n' % srv.server_address[1], 200, None, 'OK', ''),
+                ('keine Adresse', 'HASS_URL=http://192.0.2.1:8123\n', 200, None, 'NICHT PRUEFBAR', 'evcc-Adresse fehlt'),
+                ('Adresse mit Pfad', 'EVCC_URL=http://127.0.0.1:%d/api\n' % srv.server_address[1], 200, None, 'NICHT PRUEFBAR', 'evcc-Adresse unbrauchbar'),
+                ('HTTP 500', 'EVCC_URL=http://127.0.0.1:%d\n' % srv.server_address[1], 500, None, 'NICHT PRUEFBAR', 'HTTP 500'),
+                ('kein JSON', 'EVCC_URL=http://127.0.0.1:%d\n' % srv.server_address[1], 200, b'<html>', 'NICHT PRUEFBAR', 'kein JSON'),
+                ('nicht erreichbar', 'EVCC_URL=http://127.0.0.1:1\n', 200, None, 'NICHT PRUEFBAR', 'evcc nicht erreichbar'),
+                ('0.321.0 live', 'EVCC_URL=http://127.0.0.1:%d\n' % srv.server_address[1], 200, json.dumps(S.evcc_attrappe('0.321.0')).encode(), 'UNBEKANNT', 'evcc 0.321.0 nicht geprueft')):
+            with open(wpe, 'w') as f:
+                f.write(inhalt)
+            ANT['code'], ANT['body'] = code, body if body is not None else json.dumps(S.evcc_attrappe()).encode()
+            e = ml.selbsttest_geraete()['stellwege']['hausakku']
+            lagen.append((text, e['status'] == soll and im_grund in e['grund'] and '127.0.0.1' not in e['grund'], e['status'], e['grund'][:50]))
+        ck(all(x[1] for x in lagen), 'evcc: Live-Leser an %d Lagen (Adresse, Pfad, HTTP, JSON, Netz, Fassung), der Grund nennt nie die Adresse %s'
+           % (len(lagen), [x for x in lagen if not x[1]][:2]))
+        os.environ['EVCC_URL'] = 'http://127.0.0.1:%d' % srv.server_address[1]
+        with open(wpe, 'w') as f:
+            f.write('EVCC_URL=http://127.0.0.1:1\n')
+        ANT['code'], ANT['body'] = 200, json.dumps(S.evcc_attrappe()).encode()
+        ck(ml.selbsttest_geraete()['stellwege']['hausakku']['status'] == 'OK', 'evcc: EVCC_URL der Umgebung geht vor ~/.wp_env')
+    finally:
+        os.environ.pop('EVCC_URL', None)
+        os.environ.update({'EVCC_URL': alt} if alt is not None else {})
+        srv.shutdown()
+    # Mutanten: die Schutzpruefung ausgeschaltet -> mindestens eine Probe am Motor rot
+    rot = []
+    for name, _a, _n in S.MUTANTEN:
+        try:
+            r_ = [t_ for t_, b_ in _evcc_lagen(tmp, 'ev_mut_%d' % len(rot), S.mutant_laden(name)) if not b_]
+        except Exception as x_:
+            r_ = ['wirft %s' % type(x_).__name__]
+        rot.append((name, r_[0][:60] if r_ else None))
+    for name, mu in (('UNBEKANNT schaltet nicht ab', lambda m_: setattr(m_, '_selbsttest_aus', lambda *a_: None)),
+                     ('Steller evcc nicht erkannt (Adapter-Weg)', lambda m_: setattr(m_, '_st_evcc_te', lambda: (_ for _ in ()).throw(ImportError('aus'))))):
+        try:
+            r_ = [t_ for t_, b_ in _evcc_lagen(tmp, 'ev_mut_%d' % len(rot), None, mu) if not b_]
+        except Exception as x_:
+            r_ = ['wirft %s' % type(x_).__name__]
+        rot.append((name, r_[0][:60] if r_ else None))
+    ck(all(x[1] for x in rot) and len(rot) == len(S.MUTANTEN) + 2, 'evcc: Mutanten am Motor %d rot / %d %s' % (sum(1 for x in rot if x[1]), len(rot), rot))
+    # Referenzstandort: kein Stellweg mit Steller evcc -> keine Anfrage an evcc
+    m3, A3, EV3, _u3, _o3 = _evcc_motor(tmp, 'ev_ref')
+    A3.steller['hausakku'] = 'eigen'
+    m3.selbsttest_geraete()
+    ck(EV3['fragen'] == 0, 'evcc: ohne Steller evcc fragt der Selbsttest evcc nie')
+
+
+def _geraete_app_lagen(tmp, name, mut=None):   # GERAETE_APP_V1: der Motor der App (selbsttest_nur_gelernte, eigenes Steller-Heim) -> [(probe, ok)]
+    hs = os.path.join(tmp, name)
+    sh = os.path.join(tmp, name + '_kette')
+    ort = os.path.join(hs, 'motor')
+    os.makedirs(ort)
+    os.makedirs(sh)
+    json.dump({'port': 0, 'bind': '127.0.0.1', 'selbsttest_geraete': True, 'selbsttest_nur_gelernte': True}, open(os.path.join(ort, 'motor.json'), 'w'))
+    W = "MODES = {'laden': 'Prioritize power storage', 'entladen': 'Prioritize power supply'}\nFAILSAFE = 'Prioritize power storage'\n"
+    A = _AnlageAttrappe(os.path.join(hs, 'anlage'))
+    H = _HaAttrappe()
+    H.optionen = ['Prioritize power storage', 'Prioritize power supply']
+    uhr = [time.time()]
+    m = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+              basis=(A, _TreiberAttrappe), st_ha=H, st_gen24=lambda p_: {}, uhr=lambda: uhr[0])
+    m.steller_home = sh
+    if mut is not None:
+        mut(m)
+    ST = m._st_mod()
+    r = []
+
+    def lauf():
+        e = m.selbsttest_geraete()
+        return {n_: e['stellwege'][n_]['status'] for n_ in ('d2', 'hausakku', 'ladeziel')}, e
+    m.st_folge = {}
+    for _i in range(3):
+        st0, _e = lauf()
+    r.append(('ohne staende.json: alle NICHT EINGERICHTET, dreimal ohne WARNUNG, nichts aus', set(st0.values()) == {'NICHT EINGERICHTET'}
+              and m._st_warnung() == '' and not os.path.exists(os.path.join(ort, SCHARF_DATEI))))
+    ST.schreiben(ort, {'d2': {'integration': 'ecoflow_cloud', 'integration_version': '1.2.3', 'modus.optionen': 'alle Woerter da',
+                              'abgabe.einheit': 'W', 'ladegrenze.einheit': '%'}, 'hausakku': dict(FELDER_TEST_M), 'ladeziel': dict(FELDER_TEST_M)}, jetzt_iso(uhr[0]))
+    st1, e1 = lauf()
+    r.append(('gelernt, aber Manager und Feldnamen-Datei an diesem Standort nicht da: NICHT EINGERICHTET (still)', set(st1.values()) == {'NICHT EINGERICHTET'}
+              and 'ecoflow_ost_manager.py laeuft' in e1['stellwege']['d2']['grund'] and 'gen24_config_poll laeuft' in e1['stellwege']['hausakku']['grund']))
+    open(os.path.join(hs, 'ecoflow_ost_manager.py'), 'w').write(W)   # im HOME -- in der App nicht der Ort des Managers
+    st1b, _e = lauf()
+    r.append(('Manager nur im HOME (nicht im Steller-Heim): d2 bleibt NICHT EINGERICHTET', st1b['d2'] == 'NICHT EINGERICHTET'))
+    open(os.path.join(sh, 'ecoflow_ost_manager.py'), 'w').write(W)
+    _felder_datei(ort, time.time())
+    m.st_folge = {}
+    for _i in range(3):
+        st2, _e = lauf()
+    r.append(('Manager im Steller-Heim, Feldnamen da: d2, hausakku, ladeziel OK, keine WARNUNG', set(st2.values()) == {'OK'} and m._st_warnung() == ''))
+    H.version = '1.2.4'
+    st3, e3 = lauf()
+    sd = scharf_lesen(ort) or {}
+    r.append(('d2 Version anders: UNBEKANNT -> aus (Schutz wirkt in der App)', st3['d2'] == 'UNBEKANNT' and (sd.get('d2') or {}).get('scharf') is False))
+    H.version = '1.2.3'
+    if os.path.exists(os.path.join(ort, SCHARF_DATEI)):
+        os.remove(os.path.join(ort, SCHARF_DATEI))
+    _felder_datei(ort, time.time() - 27 * 3600)
+    st4, _e = lauf()
+    r.append(('Feldnamen-Datei 27 h alt (Poll laeuft nicht mehr): NICHT PRUEFBAR, nicht still', st4['hausakku'] == 'NICHT PRUEFBAR'))
+    _felder_datei(ort, time.time())
+    os.remove(os.path.join(sh, 'ecoflow_ost_manager.py'))
+    os.symlink(os.path.join(hs, 'ecoflow_ost_manager.py'), os.path.join(sh, 'ecoflow_ost_manager.py'))
+    st5, e5 = lauf()
+    r.append(('Manager im Steller-Heim ist ein Verweis: nicht gelesen (NICHT PRUEFBAR)', st5['d2'] == 'NICHT PRUEFBAR' and 'Verweis' in e5['stellwege']['d2']['grund']))
+    return r
+
+
+def selbsttest_geraete_app(ck, tmp):   # GERAETE_APP_V1
+    """GERAETE_APP_V1 -- Motor der App: nur gelernte, an diesem Standort gelesene Teile; Rechner (ohne den Schluessel) wie V11 (selbsttest_staende);
+    Mutanten (Schluessel ueberhoert, Manager aus dem HOME) muessen rot werden."""
+    for t_, b_ in _geraete_app_lagen(tmp, 'ga_echt'):
+        ck(b_, 'GERAETE_APP: %s' % t_)
+    rot = []
+    for name, mu in (('selbsttest_nur_gelernte ueberhoert', lambda m_: setattr(m_, 'cfg', dict(m_.cfg, selbsttest_nur_gelernte=False))),
+                     ('Manager aus dem HOME statt dem Steller-Heim', lambda m_: setattr(m_, '_st_manager', lambda: os.path.join(m_.home, 'ecoflow_ost_manager.py')))):
+        try:
+            r_ = [t_ for t_, b_ in _geraete_app_lagen(tmp, 'ga_mut_%d' % len(rot), mu) if not b_]
+        except Exception as x_:
+            r_ = ['wirft %s' % type(x_).__name__]
+        rot.append((name, r_[0][:60] if r_ else None))
+    ck(all(x[1] for x in rot), 'GERAETE_APP: Mutanten am Motor %d rot / %d %s' % (sum(1 for x in rot if x[1]), len(rot), rot))
+
+
 def selbsttest_staende(ck, tmp):
     """19 SELBSTTEST_GERAETE_V1 und LERNZUSTAND_V1 -- Lernen, OK, Version gefaelscht, Feld umbenannt, Optionsliste ohne Wort, nicht pruefbar
     (kein Abschalten, dreimal WARNUNG), wieder an nur mit juengerem Test (Werte uebernommen), Takt, /api/v1/lernen"""
@@ -4704,8 +5061,13 @@ def selbsttest_staende(ck, tmp):
     g_['hausakku'] = g_['ladeziel'] = dict(FELDER_TEST_M, **{'gen24.firmware': '1.30.7-1'})   # GEN24_FELDER_V1
     ST.schreiben(ort, g_, jetzt_iso(uhr[0]))   # GEN24_FELDER_V1
     m.cfg = dict(m.cfg, gen24_version={'pfad': '/components/readable', 'feld': 'Body.Data.0.attributes.sw'})
-    A.steller['hausakku'] = 'evcc'
-    ck('evcc' in m.selbsttest_geraete()['stellwege']['hausakku']['grund'], 'Steller evcc -> nicht pruefbar (nicht gebaut)')
+    A.steller['hausakku'] = 'evcc'   # EVCC_STAND_V1: ohne Adresse (keine Attrappe, kein EVCC_URL) -> nicht pruefbar, nichts aus
+    _ev_alt = os.environ.pop('EVCC_URL', None)
+    try:
+        e_ = m.selbsttest_geraete()['stellwege']['hausakku']
+    finally:
+        os.environ.update({'EVCC_URL': _ev_alt} if _ev_alt is not None else {})
+    ck(e_['status'] == 'NICHT PRUEFBAR' and 'evcc-Adresse fehlt' in e_['grund'] and not os.path.exists(scp), 'Steller evcc ohne Adresse -> nicht pruefbar (%s)' % e_['grund'][:60])
     A.steller['hausakku'] = 'eigen'
     json.dump({'fassung': SCHARF_FASSUNG, 'stellwege': {'d2': {'scharf': False, 'seit': jetzt_iso(uhr[0]), 'von': 'Admin', 'grund': 'von Hand aus'}}}, open(scp, 'w'))
     H.version = '9.9'

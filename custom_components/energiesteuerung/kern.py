@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""kern.py -- KERN_HA_V11: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py, Buendel e1812b) aus
+"""kern.py -- KERN_HA_V12: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py, Buendel e5912c) aus
 werkzeug/einrichtung.py -- nicht von Hand aendern; das Gate (integration_gate.py) vergleicht jede Funktion und Konstante am Syntaxbaum mit
 dem Original. Einzige gezaehlte Abweichung: abschluss() setzt das Wegwerf-ANLAGE_DIR in _UMG statt in os.environ (in Home Assistant wird die
 Prozess-Umgebung nie geschrieben), und _A() gibt die mitgelieferte Kopie basis/anlage.py (byte-gleich mit LXC 107), deren ordner() auf
@@ -8,7 +8,7 @@ import json, math, os, re, shutil, tempfile, threading
 
 from .basis import anlage as _anlage
 
-KERN_VERSION = 'KERN_HA_V11'
+KERN_VERSION = 'KERN_HA_V12'
 _UMG = {}
 _STANDARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anlage')
 SPERRE = threading.Lock()
@@ -25,7 +25,7 @@ def _A():
     return _anlage
 
 
-VERSION = 'EINRICHTUNG_V13'   # V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+VERSION = 'EINRICHTUNG_V14'   # V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
 TOL_W = 100.0          # Rauschen um 0 (gemessen 13.11.: Heizstab -30 W, Gen24-Ausgang -147 W als Hybrid erlaubt)
 KNOTEN_ANTEIL = 0.25   # Knoten: erst deutlich negativ ist ein Hinweis (der Auszug ist kein gleichzeitiger Augenblick)
 ANGEBOT = 10           # so viele Kandidaten bzw. Geraete stehen je Frage im Angebot (rollen_vorschlag: Rang <= 10 traegt 64 von 84)
@@ -83,6 +83,7 @@ HINWEIS = (   # EINRICHTUNG_V10 (Nacht 10 N1, Texte fuer Laien; Nutzer 14.11. 12
     (r'Angabe: kein eigener Wert in Home Assistant', 'gilt, weil es daf\u00fcr in Home Assistant keinen eigenen Wert gibt'),
     (r'Angabe: neuer Standort', 'Startwert, bis genug gemessen ist \u2013 eine der beiden Angaben zum Verbrauch gen\u00fcgt'),
     (r'Angabe: ohne Puffer', 'wird gebraucht, weil die W\u00e4rmepumpe ohne Pufferspeicher heizt'),
+    (r'Stellen: nie vorgewaehlt', 'nichts vorgew\u00e4hlt \u2013 du entscheidest, ob die Steuerung hier etwas stellt'),   # EINRICHTUNG_V14 STELLEN_FRAGE_V1
 )
 HINWEIS_SONST = 'bitte pr\u00fcfen'   # EINRICHTUNG_V10: ein Grund ohne Muster wird nie roh gezeigt (das Gate verlangt 0 davon am Referenzstandort und den 17 Standorten) [BEREINIGT_V1]
 STELLER_TEXT = {'eigen': 'Diese Steuerung', 'evcc': 'evcc', 'niemand': 'Niemand, nur messen'}   # EINRICHTUNG_V12: der Text je Steller im Dialog -- die eine Stelle; ein Steller des Katalogs ohne Text hier wird nie angeboten (nie roh gezeigt): ha_profil bekommt seine Zeile, sobald es fuer den Stellweg ein Geraeteteil gibt
@@ -110,6 +111,17 @@ ZWEITER_FRAGE = 'frage.zweiter.'
 ZWEITER_TEXT = 'Stellt an \u201e%s\u201c noch etwas anderes, z. B. eine Steuerbox des Netzbetreibers nach \u00a714a?'
 ZWEITER_HINWEIS = 'Bei Ja stellt diese Steuerung dort nichts \u2013 nie zwei, die stellen; planen und anzeigen tut sie weiter.'
 ZWEITER_GRUND = 'ein zweiter Schreiber am selben Stellglied (z. B. Steuerbox nach \u00a714a) \u2013 nie zwei Schreiber'
+STELLEN = True   # STELLEN_FRAGE_V1 (EINRICHTUNG_V14): die Frage 'stellen' auf der Geraete-Seite und der Stellweg je Geraet im Entwurf; False = beides aus (Rueckweg ohne Neubau)
+STELLEN_FRAGE = 'stellen'
+STELLEN_ART = 'entity'       # V14: die Art aus stellweg_arten des Katalogs, die die Einrichtung anbietet
+STELLEN_VOR = 'ding_'        # V14: der Vorsatz im Namen des Stellwegs (basis.anlage DING_VOR -- der Selbsttest vergleicht)
+STELLEN_STELLER = 'ha_profil'
+STELLEN_TEXT = 'davon stellen (Einstellung am selben Ger\u00e4t)'
+STELLEN_HINWEIS = 'Die Steuerung stellt hier erst nach einer bestandenen Probe am Ger\u00e4t. Ohne Plan gilt der Normalzustand.'
+STELLEN_STELLER_TEXT = 'Diese Steuerung, \u00fcber Home Assistant'
+STELLEN_ABLAUF_S = 300       # V14: Vorbelegung des Ablaufs (wie die Vorgabe des generischen Entity-Treibers; stellen_gate vergleicht)
+STELLEN_SCHALTER = (('aus', 'off', 'aus'), ('an', 'on', 'an'))   # V14: (Wort, Ziel, Text) eines Schalters; Vorbelegung des Normalzustands = das erste (aus)
+STELLEN_GRUND = 'Stellen: nie vorgewaehlt'
 
 
 def _maske(t):
@@ -252,7 +264,7 @@ def baum(antworten):
     return pl, fa, gestellt
 
 
-def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), schaltbar=(), text=None, angabe=None, vorlage_ohne=()):
+def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), schaltbar=(), text=None, angabe=None, vorlage_ohne=(), stellen=(), geraete=None):
     """EINRICHTUNG_V4: Antworten -> Standort in der Form von anlage.json (ANLAGE_V9), ohne die Marke 'entwurf' (die setzen --aus und die Integration).
     Eine Wahrheit fuer CLI (einrichten: alle Vorbelegungen) und Integration (die Antworten im Dialog). antworten = {knoten: wert}, wahl = {rolle: entity |
     [entity]}, verbraucher = [{'entity', 'platz' (ein Platz der Art verbraucher oder None), 'text'}] in Reihenfolge, schaltbar = Entities mit Schalter am
@@ -261,7 +273,12 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
     V12: antworten adapter.<name> = der Steller (steller()); ein Steller, der weder die Vorgabe noch niemand ist, wird der Eintrag stellwege {name:
     steller} bei Baustein aus. angabe = {'<platz>.<kennwert>': Zahl} -- die Antworten auf angaben() als Kennwert am Ding des Platzes (None/'' = nicht
     gesetzt; ohne Ding am Platz nichts; keine Zahl des Katalog-Bereichs -> ValueError, nie gekappt). vorlage_ohne = ohne_vorlage() -> der Eintrag
-    ohne_vorlage. Ohne eines davon traegt der Entwurf den Schluessel nicht (Referenzstandort: wie V11)."""
+    ohne_vorlage. Ohne eines davon traegt der Entwurf den Schluessel nicht (Referenzstandort: wie V11).
+    V14 STELLEN_FRAGE_V1: stellen = [{'geraet': Entity der Leistung eines gewaehlten Geraets, 'stellweg': Eintrag aus stellweg_bauen()}] -- der Stellweg
+    steht am Ding dieses Geraets (je Ding einer), dazu der Eintrag stellwege {ding_<id>: ha_profil}; ein Geraet, das nicht gewaehlt ist, oder ein
+    zweiter Stellweg am selben Ding -> ValueError (nie still weggelassen). Ohne stellen wie V13. STELLEN_SPERRE_V1: mit geraete (Geraete-Auszug) traegt ein
+    Entwurf mit Stellweg je Geraet dazu stellen_sperre (basis.anlage.stellen_sperre an den Dingen dieses Entwurfs); ohne geraete fehlt sie und pruefe() meldet
+    'nicht gegen zwei Schreiber geprueft'."""
     PL = KAT.get('plaetze') or {}
     K = KAT['eintraege']
     RJ = rollen_je_platz(KAT)
@@ -304,6 +321,12 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
         ids.add(j)
         D.append({'id': j, 'art': 'verbraucher', 'platz': None, 'text': str(v.get('text') or ''), 'rollen': {'w': v['entity']},
                   'kennwerte': {'schaltbar': True} if v['entity'] in sb else {}})
+    SWD = {}   # V14 STELLEN_FRAGE_V1: die Stellwege je Geraet
+    for q in ((stellen or ()) if STELLEN else ()):
+        d = next((d_ for d_ in D if d_['art'] == 'verbraucher' and d_['rollen'].get('w') == q.get('geraet')), None) if isinstance(q, dict) else None
+        if d is None or 'stellweg' in d or not isinstance(q.get('stellweg'), dict):
+            raise ValueError('Stellen: das Ger\u00e4t dazu ist nicht gew\u00e4hlt, tr\u00e4gt schon eine Einstellung oder die Angabe ist unvollst\u00e4ndig')
+        d['stellweg'] = json.loads(json.dumps(q['stellweg'])); SWD[STELLEN_VOR + d['id']] = STELLEN_STELLER
     da = {d['platz'] for d in D if d['platz']}
     KB = KAT.get('bausteine') or {}
     B = {}
@@ -325,6 +348,9 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
         a = ad_b[b]; s = steller(KAT, a, antworten.get('adapter.' + a))
         if s not in ('ja', 'nein', 'niemand') and not stellt_selbst(KAT, a, s) and AD[a].get('platz') in da:
             SW[a] = s
+    SW.update(SWD)   # V14
+    if SWD and geraete is not None:   # STELLEN_SPERRE_V1
+        S['stellen_sperre'] = _A().stellen_sperre(D, geraete, KAT)
     if SW:
         S['stellwege'] = SW
     for kk in sorted(angabe or {}):   # V12: die Angaben als Kennwerte
@@ -363,7 +389,7 @@ def werte_seiten(E, KAT, antworten):
     for gid, gpl in WERTE:
         if gid == GERAETE_KNOTEN:
             if antworten.get(GERAETE_KNOTEN) == 'ja':
-                S.append((gid, [f['id'] for f in E['fragen'] if f['art'] in ('verbraucher', 'schaltbar')], 0))
+                S.append((gid, [f['id'] for f in E['fragen'] if f['art'] in ('verbraucher', 'schaltbar', 'stellen')], 0))   # V14: dazu stellen
             continue
         if gid == 'umgebung':
             gpl = tuple(p for p in PL if PL[p].get('art') == 'umgebung')
@@ -702,6 +728,16 @@ def einrichten(Z, G=None, antworten=None):
         if any(a['schalter'] for a in ang):
             fragen.append({'id': 'verbraucher_schaltbar', 'stufe': 'werte', 'art': 'schaltbar', 'eltern': [GERAETE_KNOTEN, 'ja'], 'text': 'davon schaltbar (Schalter am selben Ger\u00e4t)',
                            'angebot': [a for a in ang if a['schalter']], 'vorbelegung': [], 'grund': 'nie geraten; nur ein Vermerk fuer das Uebernehmen'})
+        wahl_st = dict(rollen_wahl)   # STELLEN_SPERRE_V1: vor den Antworten des Menschen zaehlt an einem Platz mit Stellweg auch jeder angebotene Kandidat (was dort stehen KOENNTE, wird nie angeboten)
+        pl_st = A.stellweg_plaetze(KAT)
+        for f in fragen:
+            if f.get('rolle') and K[f['rolle']].get('platz') in pl_st and f.get('angebot'):
+                v0 = wahl_st.get(f['rolle'])
+                wahl_st[f['rolle']] = sorted(set(v0 if isinstance(v0, list) else ([v0] if v0 else [])) | {c['entity'] for c in f['angebot']})
+        ang_st, weg_st = stellen_angebot(KAT, Z, G, ang, wahl_st)   # V14 STELLEN_FRAGE_V1 + STELLEN_SPERRE_V1: je Einstellung ein Eintrag, nie vorbelegt, nichts hinter einem Stellweg des Katalogs
+        if ang_st:
+            fragen.append({'id': STELLEN_FRAGE, 'stufe': 'werte', 'art': 'stellen', 'eltern': [GERAETE_KNOTEN, 'ja'], 'text': STELLEN_TEXT, 'hinweis': STELLEN_HINWEIS, 'gesperrt': weg_st,
+                           'angebot': ang_st, 'vorbelegung': [], 'grund': STELLEN_GRUND})
     if antworten.get(GERAETE_KNOTEN) != 'ja':
         vbv = []
     # V12 wer stellt: das Angebot je Stellweg-Frage, gerechnet am Entwurf mit dieser Antwort (zuerst die Stellwege, die nur evcc stellen kann: an ihnen haengt,
@@ -811,6 +847,11 @@ def abschluss(Z, E, domains=None):
         json.dump(E['entwurf'], open(os.path.join(td, 'anlage.json'), 'w', encoding='utf-8'), ensure_ascii=False)
         _UMG['ANLAGE_DIR'] = td; A.neu_laden()
         p = A.pruefe(); lv = A.pruefe_live_voll(Z, domains); hw = A.pruefe_hinweise()
+        if E.get('geraete') is not None:   # STELLEN_SPERRE_V1: die Stellwege je Geraet frisch gegen den Geraete-Auszug (zwei Schreiber)
+            try:
+                p = p + [x_ for x_ in A.pruefe_stellen(E['geraete']) if x_ not in p]
+            except ValueError:   # fehlerhafte dinge: steht schon in p
+                pass
         vz = vorzeichen(A.umkehren_zustaende(Z), A.dinge(), A.katalog()) if not [x for x in p if x.startswith('Ding') or x.startswith('dinge') or x.startswith('umkehren') or x.startswith('Entwurf')] else []   # V3: nach dem Umkehren kein Hinweis mehr
         ev = evcc_erkannt(A.katalog(), Z, E['entwurf'])   # V12
     finally:
@@ -1068,7 +1109,11 @@ def abschluss_text(KAT, S, evcc=(), offen=()):
     die Angaben ohne Antwort mit dem, was dann gilt (offen = Fragen aus angaben(); von einer Gruppe genuegt eine), die Vorlagen, die es hier nicht gibt,
     der Hinweis zu evcc (evcc = evcc_erkannt()). Kein Befund, aendert den Entwurf nicht. Rein."""
     L = []
+    DS = stellen_im_entwurf(S)   # V14 STELLEN_FRAGE_V1
     for a, s in sorted((S.get('stellwege') if isinstance(S.get('stellwege'), dict) else {}).items()):
+        if a in DS:   # V14: ein Stellweg am Geraet -- sein Name ist keine Kennung des Katalogs
+            L.append('\u201e%s\u201c \u2013 %s; ohne Plan: %s' % (DS[a][0], STELLEN_STELLER_TEXT if s == STELLEN_STELLER else STELLER_TEXT.get(s, HINWEIS_SONST), str((DS[a][1].get('normal') or {}).get('text') or HINWEIS_SONST)))
+            continue
         L.append('%s \u2013 %s' % (anzeige(KAT, a), STELLER_TEXT.get(s, HINWEIS_SONST)))
     L += nicht_scharf_text(KAT, S)   # V13 NICHT_SCHARF_V1
     KW = {d['platz']: (d.get('kennwerte') or {}) for d in S.get('dinge') or [] if isinstance(d, dict) and d.get('platz')}
@@ -1164,4 +1209,140 @@ def nicht_scharf_text(KAT, S):
     if ohne:
         L.append('Noch ohne Probe am Ger\u00e4t: %s \u2013 was neu dazukommt, wird \u201enicht scharf\u201c \u00fcbernommen (geplant und angezeigt, die Steuerung stellt dort nichts).'
                  % ', '.join('\u201e%s\u201c' % stellweg_anzeige(KAT, a) for a in ohne))
+    dn = sorted('\u201e%s\u201c' % t_ for a, (t_, _b, s_) in stellen_im_entwurf(S).items() if s_ != 'niemand' and a not in NS)   # V14 STELLEN_FRAGE_V1
+    if dn:
+        L.append('Einstellung am Ger\u00e4t: %s \u2013 die Steuerung stellt dort erst nach einer bestandenen Probe am Ger\u00e4t; bis dahin plant und zeigt sie nur.' % ', '.join(dn))
     return L
+
+
+def stellen_art(KAT, eid):
+    """EINRICHTUNG_V14 STELLEN_FRAGE_V1: die Art einer stellbaren Entity nach ihrer Domain (Katalog stellweg_arten.<STELLEN_ART>.domains) ->
+    'schalter' | 'zahl' | 'auswahl' | None. Rein."""
+    SA = KAT.get('stellweg_arten') if isinstance(KAT.get('stellweg_arten'), dict) else {}
+    dm = (SA.get(STELLEN_ART) or {}).get('domains') if isinstance(SA.get(STELLEN_ART), dict) else None
+    d = str(eid).split('.', 1)[0]
+    return next((a for a, L in sorted(dm.items()) if isinstance(L, list) and d in L), None) if isinstance(dm, dict) else None
+
+
+def stellbar(KAT, Z, G):
+    """EINRICHTUNG_V14 STELLEN_FRAGE_V1: -> {entity der Leistung: [{'entity', 'art', 'text'}]} -- je gemessener Leistung (_w_sensoren) die stellbaren
+    Entities am selben Geraet (Registry), die Home Assistant kennt und die nicht versteckt sind. Ohne Geraete-Auszug nichts (nie aus einem Namen). Rein."""
+    if not STELLEN or G is None:
+        return {}
+    GE = G.get('entities') or {}
+    je = {}
+    for e, v in sorted(GE.items()):
+        g = (v or {}).get('geraet')
+        if g and not (v or {}).get('versteckt') and stellen_art(KAT, e) and isinstance(Z.get(e), dict):
+            n = ((Z[e].get('attributes') or {}).get('friendly_name'))
+            je.setdefault(g, []).append({'entity': e, 'art': stellen_art(KAT, e), 'text': n if isinstance(n, str) and n else e})
+    R = {}
+    for e, _t, _s in _w_sensoren(Z, G):
+        g = (GE.get(e) or {}).get('geraet')
+        if je.get(g):
+            R[e] = [dict(x) for x in je[g]]
+    return R
+
+
+def stellen_angebot(KAT, Z, G, ang, wahl):
+    """EINRICHTUNG_V14 STELLEN_SPERRE_V1 (Zweitpruefer e5912c SOLL 1, KANN 5): das Angebot der Frage 'stellen' -> ([{'entity', 'art', 'text', 'geraet',
+    'geraete', 'geraet_text', 'integration'[, 'geraet_id']}], {'rolle': n, 'integration': n, 'geraet': n}). Je stellbarer Entity EIN Eintrag
+    (geraete = alle Leistungen am selben Geraet, geraet = die erste). Nie im Angebot (gezaehlt im zweiten Wert): eine Entity, die schon einen Wert
+    traegt (rolle), und alles hinter einem Stellweg des Katalogs -- dieselbe Integration oder dasselbe Geraet wie eine Rolle an einem Platz mit
+    Stellweg (basis.anlage.stellen_sperre: Tatsachen aus dem Geraete-Auszug, nie ein Name); eine Entity ohne bekannte Integration zaehlt als
+    gesperrt. wahl = {rolle: entity | [entity]} (Vorbelegungen bzw. die Wahl im Dialog). Rein."""
+    weg = {'rolle': 0, 'integration': 0, 'geraet': 0}
+    st_ = stellbar(KAT, Z, G)
+    if not st_:
+        return [], weg
+    A = _A(); K = KAT['eintraege']
+    bes = {x for v in (wahl or {}).values() for x in (v if isinstance(v, list) else [v]) if x}
+    D = {}
+    for k, v in (wahl or {}).items():
+        p = (K.get(k) or {}).get('platz')
+        if isinstance(p, str) and v:
+            D.setdefault(p, {'platz': p, 'rollen': {}})['rollen'][k] = v
+    sp = A.stellen_sperre(list(D.values()), G, KAT)
+    R, raus = {}, {}
+    for a in ang:
+        for x in st_.get(a['entity'], []):
+            e = x['entity']
+            if e in R:
+                R[e]['geraete'].append(a['entity']); continue
+            if e in raus:
+                continue
+            fk = A.stellen_fakten(e, G)
+            g = 'rolle' if e in bes else A.stellen_gesperrt(sp, fk)
+            if g:
+                raus[e] = g; weg[g] += 1; continue
+            R[e] = dict(x, geraet=a['entity'], geraete=[a['entity']], geraet_text=a['text'], integration=fk['integration'])
+            if fk.get('geraet'):
+                R[e]['geraet_id'] = fk['geraet']
+    return list(R.values()), weg
+
+
+def stellen_normal(KAT, Z, eid):
+    """EINRICHTUNG_V14: was der Dialog als Normalzustand der Entity anbietet -> {'art', 'werte': [(wert, text)] | None, 'bereich': (min, max) | None,
+    'einheit', 'vor'} oder None (keine stellbare Entity). Schalter: aus/an, vorbelegt aus; Auswahl: die Optionen der Entity; Zahl: ihr Bereich. Rein."""
+    art = stellen_art(KAT, eid)
+    if art is None or not isinstance(Z.get(eid), dict):
+        return None
+    a = Z[eid].get('attributes') or {}
+    if art == 'schalter':
+        return {'art': art, 'werte': [(w, t) for w, _z, t in STELLEN_SCHALTER], 'bereich': None, 'einheit': None, 'vor': STELLEN_SCHALTER[0][0]}
+    if art == 'auswahl':
+        return {'art': art, 'werte': [(x, x) for x in a.get('options') or [] if isinstance(x, str) and x], 'bereich': None, 'einheit': None, 'vor': None}
+    z = lambda v: float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+    return {'art': art, 'werte': None, 'bereich': (z(a.get('min')), z(a.get('max'))), 'einheit': a.get('unit_of_measurement') if isinstance(a.get('unit_of_measurement'), str) else None, 'vor': None}
+
+
+def stellweg_bauen(KAT, Z, eid, normal, ablauf_s=None, fakten=None):
+    """EINRICHTUNG_V14 STELLEN_FRAGE_V1: der Eintrag stellweg des Dings (_stellweg_roh); STELLEN_SPERRE_V1: mit fakten (der Eintrag des Angebots
+    aus stellen_angebot) traegt er integration und geraet der Entity -- daran prueft basis.anlage.pruefe() 'zwei Schreiber'."""
+    r = _stellweg_roh(KAT, Z, eid, normal, ablauf_s)
+    if isinstance(fakten, dict):
+        r.update({z_: fakten[q_] for q_, z_ in (('integration', 'integration'), ('geraet_id', 'geraet')) if isinstance(fakten.get(q_), str) and fakten[q_]})
+    return r
+
+
+def _stellweg_roh(KAT, Z, eid, normal, ablauf_s=None):
+    """EINRICHTUNG_V14 STELLEN_FRAGE_V1: Entity + Normalzustand + Ablauf -> der Eintrag stellweg des Dings (Form ANLAGE_V20: art, entity, woerter, normal
+    {wort, text}, ablauf_s). ValueError mit Klartext ohne Kennung, wenn etwas nicht passt (nie gekappt, nie geraten). Rein.
+    Schalter: woerter aus/an, normal = aus oder an. Auswahl: je Option ein Wort, normal = eine Option. Zahl: woerter normal = die Zahl und wert = '$wert'
+    (das Ziel nennt spaeter eine Absicht), normal im Bereich der Entity."""
+    SA = KAT.get('stellweg_arten') if isinstance(KAT.get('stellweg_arten'), dict) else {}
+    x = SA.get(STELLEN_ART)
+    N = stellen_normal(KAT, Z, eid)
+    if not isinstance(x, dict) or N is None:
+        raise ValueError('Stellen: das ist keine Einstellung, die die Steuerung stellen kann')
+    b = x.get('ablauf_s') if isinstance(x.get('ablauf_s'), list) and len(x['ablauf_s']) == 2 else [30, 3600]
+    ab = STELLEN_ABLAUF_S if ablauf_s in (None, '') else ablauf_s
+    if isinstance(ab, bool) or not isinstance(ab, (int, float)) or not math.isfinite(ab) or not b[0] <= ab <= b[1]:
+        raise ValueError('Stellen: Ablauf nur von %s bis %s Sekunden' % (_zahl_text(b[0]), _zahl_text(b[1])))
+    ab = int(ab) if float(ab).is_integer() else float(ab)
+    if N['art'] == 'zahl':
+        if isinstance(normal, bool) or not isinstance(normal, (int, float)) or not math.isfinite(normal):
+            raise ValueError('Stellen: der Normalzustand braucht eine Zahl')
+        lo, hi = N['bereich']
+        if (lo is not None and normal < lo) or (hi is not None and normal > hi):
+            raise ValueError('Stellen: Normalzustand nur von %s bis %s' % ('-' if lo is None else _zahl_text(lo), '-' if hi is None else _zahl_text(hi)))
+        n = int(normal) if float(normal).is_integer() else float(normal)
+        return {'art': STELLEN_ART, 'entity': eid, 'woerter': {'normal': n, 'wert': '$wert'},
+                'normal': {'wort': 'normal', 'text': ('%s %s' % (_zahl_text(n), N['einheit'] or '')).strip()}, 'ablauf_s': ab}
+    T = dict(N['werte'])
+    if not isinstance(normal, str) or normal not in T:
+        raise ValueError('Stellen: der Normalzustand ist keine der Auswahlen dieser Einstellung')
+    W = {w: z for w, z, _t in STELLEN_SCHALTER} if N['art'] == 'schalter' else {w: w for w, _t in N['werte']}
+    return {'art': STELLEN_ART, 'entity': eid, 'woerter': W, 'normal': {'wort': normal, 'text': T[normal]}, 'ablauf_s': ab}
+
+
+def stellen_im_entwurf(S):
+    """EINRICHTUNG_V14: die Stellwege je Geraet im Standort/Entwurf S -> {name ding_<id>: (Text des Dings, Eintrag stellweg, Steller)} fuer jedes Ding
+    mit einem Eintrag stellweg (Steller = Eintrag stellwege, sonst niemand). Rein."""
+    SW = S.get('stellwege') if isinstance(S.get('stellwege'), dict) else {}
+    R = {}
+    for d in S.get('dinge') or []:
+        if isinstance(d, dict) and isinstance(d.get('stellweg'), dict) and isinstance(d.get('id'), str):
+            n = STELLEN_VOR + d['id']
+            R[n] = (str(d.get('text') or '').strip() or 'Ger\u00e4t', d['stellweg'], SW.get(n, 'niemand'))
+    return R

@@ -9,7 +9,7 @@ verglichen. Welcher Weg gilt, sagt der Katalog (stellwege.<n>.adapter), nie der 
   adapter hausakku  was der Gen24 ueber seine lokale Schnittstelle als Firmware meldet: GET <pfad> ohne Anmeldung (wie byd_fronius_poll), unter
                     ~/gen24.lock, das Feld aus ~/motor/motor.json "gen24_version": {"pfad": "/components/readable", "feld": "a.b.c"}. Ohne
                     Eintrag: NICHT PRUEFBAR (das Feld ist bei Claude nicht gemessen -- 'motor.py --gen24-felder' zeigt die Kandidaten live).
-  Steller evcc      nicht gebaut (am Referenzstandort nicht): NICHT PRUEFBAR. [BEREINIGT_V1]
+  Steller evcc      EVCC_STAND_V1 (STAENDE_V3), siehe unten. (V2: nicht gebaut, immer NICHT PRUEFBAR.)
 GEN24_FELDER_V1 (STAENDE_V2, 01.12.2026, Buendel e3312e): adapter hausakku prueft immer die Feldnamen-Menge (nie Werte) der zwei
 Schreib-Schnittstellen des Gen24 (/api/config/batteries, /api/config/timeofuse) aus ~/motor/lauf/gen24_felder.json -- die Datei schreibt
 gen24_config_poll.py (GEN24_CONFIG_POLL_V3, taeglich 06:20 unter ~/gen24.lock, in derselben Sitzung wie bisher); der Motor fragt den Gen24 dafuer
@@ -20,6 +20,18 @@ zusaetzlich, nur mit Eintrag in motor.json. staende.json bleibt FASSUNG STAENDE_
 Ergebnis je Stellweg: OK (alles wie gelernt) | UNBEKANNT (ein Merkmal anders, fehlt, oder ein gebrauchtes Wort fehlt in der Optionsliste) |
 NICHT PRUEFBAR (Netz/HA/Gen24 antwortet nicht, unavailable, nicht gelernt) | NICHT EINGERICHTET (ohne motor.json gen24_version: kein
 Abschalten, keine WARNUNG -- 'Gen24-Version nicht eingerichtet') -- nur UNBEKANNT schaltet ab (motor.py).
+EVCC_STAND_V1 (STAENDE_V3, 11.12.2026, Buendel e5912b, BAUPLAN par. 4 Nr. 5): fuer jeden Akku-Stellweg mit Steller evcc (Standort, nicht der Name)
+misst der Motor GET /api/state der evcc (Adresse EVCC_URL, Umgebung vor ~/.wp_env; geprueft und gelesen mit basis/treiber_evcc.py: dieselbe
+URL-Regel, dieselbe Anfrage http_std, dieselbe Modusliste modes_aus, dasselbe ABBILD). Merkmale: evcc.version, evcc.modi (gemeinsame Modi der
+steuerbaren Batterien), evcc.modi.gebraucht (je Wort des Treibers ein Kandidat aus ABBILD in der Liste), evcc.felder (welche der EVCC_FELDER da
+sind). Urteil (evcc_urteil): Fassung weder in EVCC_GEPRUEFT (die Fassungen, die der Pruefstand ein/claude/treiber_demo.py ganz bestanden hat)
+noch gleich dem gelernten Stand (staende.json, nach bestandenem Stellweg-Test) -> UNBEKANNT 'Selbsttest: evcc X nicht geprueft'; ein Feld aus
+EVCC_FELDER fehlt, ein Wort ohne Modus -> UNBEKANNT; beim gelernten Stand zaehlt dazu jede Abweichung wie bei den anderen Adaptern.
+batteryModeExternal steht NICHT in EVCC_FELDER: es fehlt nach jedem evcc-Start, bis ein externer Modus gesetzt wurde (gemessen 11.12. an 0.319.0
+und 0.320.0 --demo) -- es gilt ueber die Fassung als bekannt, nie ueber die Anwesenheit im Augenblick. Kein JSON, keine Batterie in /api/state
+(evcc startet), keine steuerbare Batterie, evcc nicht erreichbar, keine Adresse: NICHT PRUEFBAR (nie aus; dreimal WARNUNG). VOLLSTAENDIG_V1
+(Zweitpruefung 2): fehlt version, battery (mit Geraeten), batteryMode oder interval (EVCC_KERN), ist die Antwort unvollstaendig -> NICHT PRUEFBAR,
+auch bei unbekannter Fassung; UNBEKANNT nur aus einer vollstaendigen Antwort (Fassung, weiteres Feld, Modus, gelernter Stand).
 Nur Standardbibliothek; websocket (wie mitschnitt.py) nur im Live-Leser."""
 import ast
 import datetime   # GEN24_FELDER_V1
@@ -28,7 +40,7 @@ import os
 import re
 import tempfile
 
-VERSION = 'STAENDE_V2'   # GEN24_FELDER_V1 (V1: SELBSTTEST_GERAETE_V1, e3212c)
+VERSION = 'STAENDE_V3'   # EVCC_STAND_V1, VOLLSTAENDIG_V1 (V2: GEN24_FELDER_V1, e3312e; V1: SELBSTTEST_GERAETE_V1, e3212c)
 FASSUNG = 'STAENDE_V1'   # die Datei staende.json (unveraendert in V2)
 DATEI = 'staende.json'
 D2_ROLLEN = (('modus', 'd2.modus'), ('abgabe', 'd2.last_w'), ('ladegrenze', 'd2.ladegrenze'))
@@ -43,6 +55,13 @@ FELDER_MERKMAL = 'gen24.felder.'   # GEN24_FELDER_V1
 FELDER_ALTER_S = 26 * 3600   # GEN24_FELDER_V1: taeglich 06:20 gelesen, der Selbsttest 03:17 sieht sie ~21 h alt
 FELDER_ZUKUNFT_S = 600   # GEN24_FELDER_V1
 LEER = '[leer]'   # GEN24_FELDER_V1: so steht eine leere Liste in der Namensliste (eine volle: '[]')
+EVCC_GEPRUEFT = ('0.319.0', '0.320.0')   # EVCC_STAND_V1: ein/claude/treiber_demo.py TREIBER_DEMO_V4 mit TREIBER_EVCC_V4 50 ok / 0 FEHL (11.12.;
+#   0.320.0: halten heisst holddischarge, der Treiber waehlt es aus modes)
+EVCC_FELDER = ('batteryMode', 'battery', 'interval', 'optimizer', 'optimizerAutomatic', 'batteryDischargeControl', 'version')   # EVCC_STAND_V1
+EVCC_NACH_START = ('batteryModeExternal',)   # EVCC_STAND_V1: fehlt nach jedem evcc-Start -- bekannt ueber die Fassung, nie geprueft
+EVCC_KERN = ('version', 'battery', 'batteryMode', 'interval')   # VOLLSTAENDIG_V1: fehlt eines, ist die Antwort unvollstaendig (NICHT PRUEFBAR)
+MODI_GUT = 'alle Modi da'   # EVCC_STAND_V1
+EVCC_PRE = 'evcc.'   # EVCC_STAND_V1
 
 
 class NichtPruefbar(Exception):
@@ -217,6 +236,60 @@ def vergleichen(gelernt, gemessen):
     return aus
 
 
+def messen_evcc(st, modes_aus, abbild):   # EVCC_STAND_V1
+    """st = /api/state (dict), modes_aus/abbild aus basis/treiber_evcc.py -> {merkmal: wert}; kein JSON-Objekt: NICHT PRUEFBAR. Wirft sonst nie:
+    was fehlt, steht als None im Merkmal (das Urteil entscheidet)."""
+    if not isinstance(st, dict):
+        raise NichtPruefbar('evcc: /api/state ist kein JSON-Objekt')
+    bat = st.get('battery')
+    devs = bat.get('devices') if isinstance(bat, dict) else None
+    modi = None
+    if isinstance(devs, list) and devs:
+        modi, _g = modes_aus(st)
+    v = st.get('version')
+    m = {EVCC_PRE + 'version': None if v is None else str(v)[:40],
+         EVCC_PRE + 'modi': None if modi is None else sorted(modi),
+         EVCC_PRE + 'felder': sorted(f for f in EVCC_FELDER if f in st)}
+    fehlt = []
+    if modi is not None:
+        for wort, kand in abbild:
+            if not any(k in modi for k in kand):
+                fehlt.append('%s (%s)' % (wort, '|'.join(kand)))
+    m[EVCC_PRE + 'modi.gebraucht'] = None if modi is None else (MODI_GUT if not fehlt else 'fehlt: ' + ', '.join(fehlt))
+    m[EVCC_PRE + 'batterie'] = 'keine' if not (isinstance(devs, list) and devs) else ('steuerbar' if modi is not None else 'nicht steuerbar')
+    return m
+
+
+def evcc_urteil(gem, gelernt_n, geprueft=None):   # EVCC_STAND_V1
+    """-> (abweichungen [(merkmal, alt, neu)], grund) -- ([], '') = OK. VOLLSTAENDIG_V1 (Zweitpruefung 2): eine unvollstaendige Antwort (version,
+    battery mit Geraeten, batteryMode oder interval fehlt -- evcc startet) ist NICHT PRUEFBAR, nie UNBEKANNT; UNBEKANNT nur aus einer vollstaendigen
+    Antwort. Reihenfolge: Vollstaendigkeit, Fassung, steuerbare Batterie, weitere Felder, Modi, gelernter Stand."""
+    geprueft = EVCC_GEPRUEFT if geprueft is None else geprueft
+    v = gem.get(EVCC_PRE + 'version')
+    gl = gelernt_n if isinstance(gelernt_n, dict) and gelernt_n.get(EVCC_PRE + 'version') is not None else None
+    unvollstaendig = [f for f in EVCC_KERN if (f == 'battery' and gem.get(EVCC_PRE + 'batterie') == 'keine') or (f == 'version' and v is None)
+                      or (f not in ('battery', 'version') and f not in (gem.get(EVCC_PRE + 'felder') or []))]   # VOLLSTAENDIG_V1
+    if unvollstaendig:
+        raise NichtPruefbar('evcc-Antwort unvollstaendig (fehlt: %s) -- evcc startet?' % ', '.join(unvollstaendig))
+    if v not in geprueft and (gl is None or gl.get(EVCC_PRE + 'version') != v):
+        alt = gl.get(EVCC_PRE + 'version') if gl else ', '.join(geprueft) or 'keine'
+        return [(EVCC_PRE + 'version', alt, v)], '%s evcc %s nicht geprueft' % (GRUND_ANFANG, 'ohne Fassung' if v is None else v)
+    if gem.get(EVCC_PRE + 'batterie') != 'steuerbar':
+        raise NichtPruefbar('evcc %s: keine steuerbare Batterie (der Treiber stellt dann nicht)' % v)
+    fehlt = [f for f in EVCC_FELDER if f not in (gem.get(EVCC_PRE + 'felder') or [])]
+    if fehlt:
+        return [(EVCC_PRE + 'felder', list(EVCC_FELDER), gem.get(EVCC_PRE + 'felder'))], '%s evcc %s Feld fehlt: %s' % (GRUND_ANFANG, v, ', '.join(fehlt))
+    g = gem.get(EVCC_PRE + 'modi.gebraucht')
+    if g != MODI_GUT:
+        return [(EVCC_PRE + 'modi.gebraucht', MODI_GUT, g)], '%s evcc %s Modus %s (evcc nennt %s)' % (
+            GRUND_ANFANG, v, str(g), ', '.join(gem.get(EVCC_PRE + 'modi') or []) or 'keinen')
+    if v not in geprueft:
+        ab = vergleichen(gl, gem)
+        if ab:
+            return ab, grund(ab[0])
+    return [], ''
+
+
 def grund(diff):
     k, alt, neu = diff
     if isinstance(alt, list) and isinstance(neu, list):   # GEN24_FELDER_V1: welche Namen dazu/weg
@@ -321,3 +394,107 @@ class HaLeser:
                 self.ws.close()
         except Exception:
             pass
+
+
+# -- EVCC_STAND_V1: Mutanten (die Schutzpruefung ausgeschaltet) und Selbsttest der reinen Teile; der Motor prueft den Weg bis 'aus' (motor.py)
+MUTANTEN = (('Vergleich aus', "    if v not in geprueft and (gl is None or gl.get(EVCC_PRE + 'version') != v):\n", "    if False:\n"),
+            ('Liste leer', "EVCC_GEPRUEFT" " = (", "EVCC_GEPRUEFT" " = () and ("),   # getrennte Literale: die Stelle steht so nur einmal in der Datei
+            ('Modus-Pruefung aus', "    if g != MODI_GUT:\n", "    if False:\n"),
+            ('Feld-Pruefung aus', "    if fehlt:\n        return [(EVCC_PRE + 'felder'", "    if False:\n        return [(EVCC_PRE + 'felder'"),
+            ('gelernter Vergleich aus', "        ab = vergleichen(gl, gem)\n", "        ab = []\n"),
+            ('Vollstaendigkeit aus', "    if unvollstaendig:\n        raise NichtPruefbar(", "    if False:\n        raise NichtPruefbar("),
+            ('batteryModeExternal als gebrauchtes Feld', "'batteryDischargeControl', 'version'" ")   # EVCC_STAND_V1\n",
+             "'batteryDischargeControl', 'version', 'batteryModeExternal')\n"))
+
+
+def mutant_laden(name):   # EVCC_STAND_V1: -> Modul aus dieser Datei mit genau einer Ersetzung (wirft, wenn die Stelle nicht genau einmal da ist)
+    import types
+    q = open(os.path.abspath(__file__), encoding='ascii').read()
+    alt, neu = [(a, n) for x, a, n in MUTANTEN if x == name][0]
+    if q.count(alt) != 1:
+        raise ValueError('Mutant %s: Stelle %d-mal' % (name, q.count(alt)))
+    mod = types.ModuleType('staende_mutant')
+    mod.__file__ = os.path.abspath(__file__)
+    exec(compile(q.replace(alt, neu), 'staende_mutant', 'exec'), mod.__dict__)
+    return mod
+
+
+MODI_0320 = ('normal', 'holddischarge', 'charge', 'holdcharge')   # EVCC_STAND_V1: gemessen 11.12. an 0.320.0 --demo
+
+
+def evcc_attrappe(version='0.319.0', modi=('normal', 'hold', 'charge', 'holdcharge'), ext=None, ohne=(), batterie=True):   # EVCC_STAND_V1
+    """/api/state wie evcc 0.319.0 --demo nach dem Start (gemessen 11.12.: batteryModeExternal fehlt, bis ein externer Modus gesetzt wurde)"""
+    st = {'version': version, 'interval': 3, 'batteryMode': 'unknown', 'optimizer': False, 'optimizerAutomatic': 'off',
+          'batteryDischargeControl': False, 'battery': {'power': 0, 'soc': 50, 'devices': [{'controllable': True, 'modes': list(modi)}]}}
+    if ext is not None:
+        st['batteryModeExternal'] = ext
+    if not batterie:
+        st.pop('battery')
+    for f in ohne:
+        st.pop(f, None)
+    return st
+
+
+def evcc_proben(S, te_):   # EVCC_STAND_V1: -> [(probe, ok)] an Modul S (0.321.0 = eine Fassung, die keiner geprueft hat)
+    def urteil(st, gl=None):
+        try:
+            ab, g = S.evcc_urteil(S.messen_evcc(st, te_.modes_aus, te_.ABBILD), gl)
+            return ('UNBEKANNT' if ab else 'OK'), g
+        except S.NichtPruefbar as e:
+            return 'NICHT PRUEFBAR', str(e)
+        except Exception as e:   # im Motor: 'nicht lesbar' = NICHT PRUEFBAR, nie aus -- also rot, nicht wirft
+            return 'FEHLER', '%s: %s' % (type(e).__name__, str(e)[:60])
+    gl = S.messen_evcc(evcc_attrappe('0.321.0'), te_.modes_aus, te_.ABBILD)
+    return [('(i) gepruefte Fassung 0.319.0 nach dem Start (batteryModeExternal fehlt) -> OK', urteil(evcc_attrappe()) == ('OK', '')),
+            ('(i) gepruefte Fassung mit externem Modus hold -> OK', urteil(evcc_attrappe(ext='hold')) == ('OK', '')),
+            ('(i) gepruefte Fassung 0.320.0 (Modi wie 0.320.0 --demo, halten = holddischarge) -> OK',
+             urteil(evcc_attrappe('0.320.0', modi=MODI_0320)) == ('OK', '')),
+            ('(ii) 0.321.0 ohne gelernten Stand -> UNBEKANNT nicht geprueft',
+             urteil(evcc_attrappe('0.321.0')) == ('UNBEKANNT', 'Selbsttest: evcc 0.321.0 nicht geprueft')),
+            ('(ii) ohne Fassung (unvollstaendig) -> NICHT PRUEFBAR', urteil(evcc_attrappe(ohne=('version',)))[0] == 'NICHT PRUEFBAR'),
+            ('VOLLSTAENDIG_V1 leere Antwort {} -> NICHT PRUEFBAR', urteil({})[0] == 'NICHT PRUEFBAR'),
+            ('VOLLSTAENDIG_V1 ohne batteryMode / ohne interval -> NICHT PRUEFBAR', urteil(evcc_attrappe(ohne=('batteryMode',)))[0] == 'NICHT PRUEFBAR'
+             and urteil(evcc_attrappe(ohne=('interval',)))[0] == 'NICHT PRUEFBAR'),
+            ('VOLLSTAENDIG_V1 vollstaendig mit 0.321.0 -> UNBEKANNT', urteil(evcc_attrappe('0.321.0'))[0] == 'UNBEKANNT'),
+            ('(iii) Modus hold fehlt -> UNBEKANNT', urteil(evcc_attrappe(modi=('normal', 'charge'))) ==
+             ('UNBEKANNT', 'Selbsttest: evcc 0.319.0 Modus fehlt: halten (hold|holddischarge) (evcc nennt charge, normal)')),
+            ('(iii) Modus normal fehlt -> UNBEKANNT', urteil(evcc_attrappe(modi=('hold', 'charge')))[0] == 'UNBEKANNT'),
+            ('(iii) Feld optimizer fehlt -> UNBEKANNT', urteil(evcc_attrappe(ohne=('optimizer',))) ==
+             ('UNBEKANNT', 'Selbsttest: evcc 0.319.0 Feld fehlt: optimizer')),
+            ('(iv) 0.321.0 gelernt -> OK, auch nach dem Start', urteil(evcc_attrappe('0.321.0'), gl) == ('OK', '')
+             and urteil(evcc_attrappe('0.321.0', ext='unknown'), gl) == ('OK', '')),
+            ('(iv) gelernt 0.321.0, Modi anders -> UNBEKANNT', urteil(evcc_attrappe('0.321.0', modi=('normal', 'hold')), gl)[0] == 'UNBEKANNT'),
+            ('(iv) gelernt 0.321.0, heute 0.321.1 -> UNBEKANNT', urteil(evcc_attrappe('0.321.1'), gl) ==
+             ('UNBEKANNT', 'Selbsttest: evcc 0.321.1 nicht geprueft')),
+            ('Neustart: bekannte Fassung ohne Batterie -> NICHT PRUEFBAR', urteil(evcc_attrappe(batterie=False))[0] == 'NICHT PRUEFBAR'),
+            ('unbekannte Fassung ohne Batterie (unvollstaendig) -> NICHT PRUEFBAR', urteil(evcc_attrappe('0.321.0', batterie=False))[0] == 'NICHT PRUEFBAR'),
+            ('keine steuerbare Batterie -> NICHT PRUEFBAR', urteil(dict(evcc_attrappe(), battery={'devices': [{'controllable': False}]}))[0] == 'NICHT PRUEFBAR')]
+
+
+def selbsttest():   # EVCC_STAND_V1
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from basis import treiber_evcc as te_
+    ok, fehl = 0, 0
+    for t, b in evcc_proben(sys.modules[__name__], te_):
+        print('%s %s' % ('ok  ' if b else 'FEHL', t))
+        ok, fehl = ok + bool(b), fehl + (not b)
+    rot = 0
+    for name, _a, _n in MUTANTEN:
+        try:
+            r = [t for t, b in evcc_proben(mutant_laden(name), te_) if not b]
+        except Exception as e:
+            r = ['wirft %s' % type(e).__name__]
+        rot += bool(r)
+        print('%s Mutant %s -> %s' % ('ok  ' if r else 'FEHL', name, ('rot: ' + r[0][:70]) if r else 'GRUEN (die Pruefung wirkt nicht)'))
+        ok, fehl = ok + bool(r), fehl + (not r)
+    print('Mutanten %d rot / %d' % (rot, len(MUTANTEN)))
+    print('STAENDE_SELBSTTEST %d ok / %d FEHL' % (ok, fehl))
+    return 0 if not fehl else 1
+
+
+if __name__ == '__main__':
+    import sys
+    if '--selbsttest' in sys.argv:
+        sys.exit(selbsttest())
+    print(__doc__)

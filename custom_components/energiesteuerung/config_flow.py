@@ -1,5 +1,7 @@
 # -*- coding: ascii -*-
-"""Einrichtung der Energiesteuerung (DISCOVERY_V1, S5: die App "Energiesteuerung Motor" meldet sich per Supervisor-Discovery;
+"""Einrichtung der Energiesteuerung (STELLEN_FRAGE_V1, 11.12.2026, Buendel e5912c, RESTPLAN Q1, kern KERN_HA_V12 aus EINRICHTUNG_V14, Kopie ANLAGE_V20,
+Katalog V35: auf der Geraete-Seite die Frage, welche Einstellung am selben Geraet die Steuerung stellen soll (nie vorbelegt), je gewaehlter Einstellung
+die Seite stellen mit Normalzustand und Ablauf; der Entwurf traegt den Stellweg am Geraet, gestellt wird hier nichts. DISCOVERY_V1, S5: die App "Energiesteuerung Motor" meldet sich per Supervisor-Discovery;
 async_step_hassio merkt sich die Adresse http://<host>:<port> aus der Meldung, hassio_confirm fragt einmal, der Eintrag traegt
 {adresse, quelle: app, version}; mit einem Eintrag (Einrichtung oder App) passiert nichts -- single_config_entry. Der Baum unveraendert.
 INTEGRATION_V16, 24.11.2026, S4 Teil A, kern KERN_HA_V11 aus EINRICHTUNG_V13, Kopie ANLAGE_V19, Katalog V29:
@@ -55,6 +57,9 @@ from .gesicht import ANZEIGE_DATEI, anzeige_lesen   # REKONF_V1: der Standort, w
 
 GERAETE = 'Ger\u00e4te mit Leistungsmessung'
 SCHALTBAR = 'davon schaltbar (Schalter am selben Ger\u00e4t)'
+STELLEN = _kern.STELLEN_TEXT   # STELLEN_FRAGE_V1: die Beschriftung kommt aus dem Kern (eine Stelle)
+STELLEN_NORMAL = 'Normalzustand (gilt, wenn die Steuerung nichts anderes plant)'
+STELLEN_ABLAUF = 'Ablauf in Sekunden (danach geht ein gestellter Wert von selbst zur\u00fcck)'
 PFLICHT = ' (Pflicht)'
 _EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
 STUFE1_NEU = True     # STUFE1_NEU_V1 (INTEGRATION_V14): nach Stufe 1 neu rechnen -- die Steller auf Stufe 2 aus den Antworten von Stufe 1 (der Rest wie die erste Rechnung annimmt)
@@ -129,9 +134,17 @@ def rechne_steller(Z, KAT, antworten, ziele, wahl):
         return raus
 
 
+class _MitGeraeten(dict):
+    """STELLEN_SPERRE_V1: der Entwurf fuer rechne_abschluss mit dem Geraete-Auszug daran (die Signatur (Z, entwurf) bleibt)."""
+
+    def __init__(self, entwurf, geraete):
+        super().__init__(entwurf)
+        self.geraete = geraete
+
+
 def rechne_abschluss(Z, entwurf):
     with _kern.SPERRE:
-        return _kern.abschluss(Z, {'entwurf': entwurf})
+        return _kern.abschluss(Z, {'entwurf': dict(entwurf), 'geraete': getattr(entwurf, 'geraete', None)})   # STELLEN_SPERRE_V1: mit dem Geraete-Auszug (zwei Schreiber)
 
 
 _HOST = re.compile(r'^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*\Z')   # DISCOVERY_V1
@@ -169,6 +182,10 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._wahl = {}        # Rolle -> Entity | [Entity]; die sicher erkannten von Anfang an
         self._verbr = []       # gewaehlte Geraete [{'entity', 'platz', 'text'}]
         self._schalt = set()
+        self._stellen_wahl = []   # STELLEN_FRAGE_V1: die gewaehlten Einstellungen (Angebot der Frage stellen)
+        self._stellen = []        # STELLEN_FRAGE_V1: [{'geraet', 'stellweg'}] fuer kern.entwurf_bauen
+        self._st_i = 0
+        self._stellen_angebot = []   # STELLEN_SPERRE_V1: das Angebot der Geraete-Seite, wie zuletzt gezeigt
         self._seiten = []      # [(gruppe, rollen, sicher)] aus kern.werte_seiten
         self._i = 0
         self._AB = None
@@ -584,6 +601,10 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_geraete(self, user_input=None) -> ConfigFlowResult:
         Q = {f['id']: f for f in self._E['fragen']}
         qv, qs = Q.get('verbraucher') or {'angebot': [], 'vorbelegung': []}, Q.get('verbraucher_schaltbar')
+        # STELLEN_FRAGE_V1 + STELLEN_SPERRE_V1: das Angebot mit den Werten, die bis hier gewaehlt sind (nicht mit den Kandidaten des ersten Vorschlags) --
+        # nichts hinter einem Stellweg des Katalogs, je Einstellung ein Eintrag; leer = kein Feld
+        self._stellen_angebot = _kern.stellen_angebot(self._KAT, self._Z, self._G, qv['angebot'], self._wahl)[0]
+        qst = {'angebot': self._stellen_angebot} if self._stellen_angebot else None
         ang = [a['entity'] for a in qv['angebot']]
         fehler = {}
         if user_input is not None:
@@ -597,10 +618,23 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 fehler[GERAETE] = 'schon_rolle'
             elif any(x not in sel for x in sw):
                 fehler[SCHALTBAR] = 'schaltbar'
+            st = [x for x in (user_input.get(STELLEN) or []) if x] if qst else []   # STELLEN_FRAGE_V1
+            sta = {a['entity']: a for a in (qst or {}).get('angebot') or []}
+            if not fehler and st:
+                stg = {x: next((w for w in sta[x]['geraete'] if w in sel), None) for x in st if x in sta}   # STELLEN_SPERRE_V1: das erste gewaehlte Geraet, an dem die Einstellung haengt
+                if any(x not in sta or stg[x] is None for x in st):
+                    fehler[STELLEN] = 'stellen'
+                elif len(set(stg.values())) != len(st):
+                    fehler[STELLEN] = 'stellen_doppelt'
+                elif set(st) & {y for v in self._wahl.values() for y in (v if isinstance(v, list) else [v]) if y}:
+                    fehler[STELLEN] = 'stellen_rolle'
             if not fehler:
                 self._verbr = self._verbr_bauen(sel, qv)   # REKONF_V1: eine Stelle fuer Seite und Vorbelegung
                 self._geraete_vor = None
                 self._schalt = set(sw)
+                self._stellen_wahl, self._stellen, self._st_i = [dict(sta[x], geraet=stg[x]) for x in st], [], 0   # STELLEN_FRAGE_V1
+                if self._stellen_wahl:
+                    return await self.async_step_stellen()
                 self._i += 1
                 return await self._werte_weiter()
         vor = [a['entity'] for a in self._verbr] if self._verbr else list(qv['vorbelegung'])
@@ -611,12 +645,58 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         if qs:   # nie geraten: ohne Vorbelegung
             S[vol.Optional(SCHALTBAR)] = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=a['entity'], label=lab(a)) for a in qs['angebot']], multiple=True, mode=selector.SelectSelectorMode.DROPDOWN))
+        if qst:   # STELLEN_FRAGE_V1: nie geraten, ohne Vorbelegung
+            S[vol.Optional(STELLEN)] = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=a['entity'], label='%s \u00b7 %s' % (a['geraet_text'], _anzeige(self._Z, a['entity']))) for a in qst['angebot']],
+                multiple=True, mode=selector.SelectSelectorMode.DROPDOWN))
         return self.async_show_form(step_id='geraete', data_schema=vol.Schema(S), errors=fehler, description_placeholders={
             'nr': str(self._i + 1), 'n': str(len(self._seiten)), 'anzahl': str(len(ang)), 'vorschlag': str(len(qv['vorbelegung']))})
 
+    # ---------------------------------------------------------------- STELLEN_FRAGE_V1: Normalzustand und Ablauf je gewaehlter Einstellung
+    async def async_step_stellen(self, user_input=None) -> ConfigFlowResult:
+        """STELLEN_FRAGE_V1 (kern EINRICHTUNG_V14): je Einstellung, die auf der Geraete-Seite unter 'stellen' gewaehlt ist, eine Seite -- Normalzustand
+        (Schalter: aus/an, Auswahl: eine Option, Zahl: im Bereich der Einstellung) und Ablauf. Der Eintrag entsteht in kern.stellweg_bauen (eine Wahrheit
+        mit werkzeug/einrichtung.py); gestellt wird hier nichts."""
+        q = self._stellen_wahl[self._st_i]
+        eid = q['entity']
+        N = _kern.stellen_normal(self._KAT, self._Z, eid) or {'art': None, 'werte': [], 'bereich': None, 'einheit': None, 'vor': None}
+        fehler = {}
+        if user_input is not None:
+            nw = user_input.get(STELLEN_NORMAL)
+            try:
+                if N['art'] == 'zahl' and isinstance(nw, str):
+                    nw = float(nw.replace(',', '.'))
+                self._stellen.append({'geraet': q['geraet'], 'stellweg': _kern.stellweg_bauen(self._KAT, self._Z, eid, nw, user_input.get(STELLEN_ABLAUF), q)})
+            except ValueError as x:
+                fehler[STELLEN_ABLAUF if 'Ablauf' in str(x) else STELLEN_NORMAL] = 'stellen_ablauf' if 'Ablauf' in str(x) else 'stellen_normal'
+            if not fehler:
+                self._st_i += 1
+                if self._st_i < len(self._stellen_wahl):
+                    return await self.async_step_stellen()
+                self._i += 1
+                return await self._werte_weiter()
+        if N['art'] == 'zahl':
+            lo, hi = N['bereich'] or (None, None)
+            kf = {'mode': selector.NumberSelectorMode.BOX, 'step': 'any'}
+            kf.update({k: v for k, v in (('min', lo), ('max', hi), ('unit_of_measurement', N['einheit'])) if v is not None})
+            feld = selector.NumberSelector(selector.NumberSelectorConfig(**kf))
+        else:
+            feld = selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=w, label=t) for w, t in N['werte']],
+                                                                         mode=selector.SelectSelectorMode.LIST))
+        S = {(vol.Required(STELLEN_NORMAL, default=N['vor']) if N['vor'] is not None else vol.Required(STELLEN_NORMAL)): feld,
+             vol.Required(STELLEN_ABLAUF, default=_kern.STELLEN_ABLAUF_S): selector.NumberSelector(selector.NumberSelectorConfig(
+                 min=30, max=3600, step=1, unit_of_measurement='s', mode=selector.NumberSelectorMode.BOX))}
+        bereich = ''
+        if N['art'] == 'zahl' and N['bereich'] and None not in N['bereich']:
+            bereich = ' (%s bis %s%s)' % (_kern._zahl_text(N['bereich'][0]), _kern._zahl_text(N['bereich'][1]), (' ' + N['einheit']) if N['einheit'] else '')
+        return self.async_show_form(step_id='stellen', data_schema=vol.Schema(S), errors=fehler, description_placeholders={
+            'nr': str(self._st_i + 1), 'n': str(len(self._stellen_wahl)), 'geraet': str(q.get('geraet_text') or 'Ger\u00e4t'),
+            'einstellung': _anzeige(self._Z, eid), 'bereich': bereich, 'hinweis': _kern.STELLEN_HINWEIS})
+
     # ---------------------------------------------------------------- Abschluss
     def _bauen(self, umk):
-        return _kern.entwurf_bauen(self._KAT, self._antw, self._ziele, self._wahl, umk, self._verbr, self._schalt,
+        bauen = lambda *a: _kern.entwurf_bauen(*a, stellen=[q for q in self._stellen if q['geraet'] in {v['entity'] for v in self._verbr}], geraete=self._G)   # STELLEN_FRAGE_V1, STELLEN_SPERRE_V1
+        return bauen(self._KAT, self._antw, self._ziele, self._wahl, umk, self._verbr, self._schalt,
                                    'ENTWURF der Integration %s (%s) -- nicht uebernommen' % (DOMAIN, INTEGRATION_VERSION),
                                    dict(self._angabe), _kern.ohne_vorlage(self._KAT, self._E.get('fehlt') or ()))   # V13: Angaben und ohne_vorlage
 
@@ -628,7 +708,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         if self._AB is None:
             self._entwurf = self._bauen([])
             try:
-                self._AB = await self.hass.async_add_executor_job(rechne_abschluss, self._Z, self._entwurf)
+                self._AB = await self.hass.async_add_executor_job(rechne_abschluss, self._Z, _MitGeraeten(self._entwurf, self._G))
             except Exception as x:   # noqa: BLE001
                 return self.async_abort(reason='rechenfehler', description_placeholders={'fehler': '%s: %s' % (type(x).__name__, _kern._maske(x)[:200])})
             self._hinweise = []
@@ -705,5 +785,6 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         L += ['    %s = %s' % (k, json.dumps(self._wahl[k], ensure_ascii=True)) for k in geaendert if k in K]
         L.append('  umkehren: %s' % ', '.join(entwurf.get('umkehren') or []) or '-')
         L.append('  Angaben: %s' % (', '.join('%s=%s' % (k, json.dumps(w)) for k, w in sorted(self._angabe.items())) or '-'))   # V13
+        L.append('  stellen (Einstellung am Geraet): %d' % len(self._stellen))   # STELLEN_FRAGE_V1
         L.append('  stellwege: %s . ohne_vorlage: %d' % (json.dumps(entwurf.get('stellwege') or {}, sort_keys=True), len(entwurf.get('ohne_vorlage') or [])))
         return '\n'.join(L) + '\n'

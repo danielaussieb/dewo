@@ -57,7 +57,11 @@
       },
       "geraete": {
         "title": "Devices",
-        "description": "Assign values ({nr} of {n}) \u2013 which devices have their own power measurement? {anzahl} measurements found, {vorschlag} suggested. \u201cSchaltbar\u201d is only a note for later (nothing is switched)."
+        "description": "Assign values ({nr} of {n}) \u2013 which devices have their own power measurement? {anzahl} measurements found, {vorschlag} suggested. \u201cSchaltbar\u201d is only a note for later (nothing is switched). Under \u201cStellen\u201d you choose which setting on the same device the control may set later (only after a test on the device)."
+      },
+      "stellen": {
+        "title": "Control a device",
+        "description": "Setting {nr} of {n}: {geraet} \u2013 {einstellung}\n\nWhich state applies when the control plans nothing else{bereich}? And after how many seconds does a value that was set fall back to it by itself?\n\n{hinweis}"
       },
       "umgebung": {
         "title": "Surroundings",
@@ -91,7 +95,12 @@
       "schon_geraet": "This measurement is already chosen as a device.",
       "steller": "This choice does not fit your other answers (for example when the wallbox is not controlled). Please choose another one.",
       "bereich": "The number is outside the range shown in brackets at the field.",
-      "nur_eines": "Please enter only one of the two consumption values."
+      "nur_eines": "Please enter only one of the two consumption values.",
+      "stellen": "The control can only set something on a device selected above.",
+      "stellen_doppelt": "Please choose only one setting per device.",
+      "stellen_rolle": "This setting is already assigned to a value on an earlier page.",
+      "stellen_normal": "This normal state does not fit the setting.",
+      "stellen_ablauf": "The time is outside 30 to 3600 seconds."
     },
     "abort": {
       "keine_zustaende": "Home Assistant reports no state at all.",
