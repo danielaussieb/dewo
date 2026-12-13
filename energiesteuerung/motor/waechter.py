@@ -1,5 +1,15 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V6 (12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, Vertrag GERAET_V1 par. 4-6, BAU_2026-12-51 par. 4 Nr. 6):
+"""waechter.py -- WAECHTER_V7 (13.12.2026, Bau 1b Strang G, Vertrag ein/claude/WP_GERAET.md par. 4/8; Rueckweg: Schalter GERAET_FOLGE unten auf False --
+dann wie V6): zwei Ursachen mehr in der Regel geraet_zeuge (nur mit Geraeten der App, sonst wie V5):
+  'Geraetemeldung <id> (<name>): <text>'   GERAET_MELDUNG_V1 -- die Meldung des Treibers (Kanal meldung {text, um|zeit}; statt persistent_notification):
+                                   eine neue Meldung (anderes um als im Merker geraet_meldung_seit) steht GERAET_MELDUNG_MIN Minuten als Befund
+                                   (lang genug zum Reifen, gemeldet genau einmal ueber den Meldeweg), dann nicht mehr, auch wenn der Kanal sie weiter
+                                   traegt; eine Meldung, deren Zeit schon aelter ist (Neustart des Waechters ohne Stand), nie.
+  'Geraeteformel <id> <teil>: ...'  FORMEL_ZEUGE_V1 -- der stille Zeuge der WP: die Formel des Treibers (Kanal formel {start, stop, freigabe}: Bool
+                                   oder {wert|an|ergebnis: Bool, ...} oder [Bool, Teile]) gegen die Vorlagen-Sensoren aus geraet.ziel.e (zeuge_start,
+                                   zeuge_stopp, zeuge_freigabe; Zustand on/off, sonst nicht verglichen) -- Befund erst, wenn sie laenger als
+                                   GERAET_ZEUGE_MIN (15) Minuten auseinanderliegen (Merker geraet_formel_seit, wie geraet_zeuge); je Teil ein Text.
+Vorher WAECHTER_V6 (12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, Vertrag GERAET_V1 par. 4-6, BAU_2026-12-51 par. 4 Nr. 6):
 GERAET_ZEUGE_V1 -- eine Regel geraet_zeuge, NUR wenn der Standort Geraete mit Steller ha_profil traegt (basis/geraete_tabelle.py; die App stellt
 sie mit basis/treiber_geraet.py). Je solches Geraet liest der Lauf den Kanal <Steller-Heim>/treiber/<stellweg>/kanal.json (MOTOR_STELLER_HOME,
 sonst HOME; nie einem Verweis folgend) und meldet hoechstens eine Kanal-Ursache und den Zeugen, je Geraet und Ursache ein Text:
@@ -75,7 +85,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V6'                      # Code-Fassung (Feld code der Datei, Log-Zeile); V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V7'                      # Code-Fassung (Feld code der Datei, Log-Zeile); V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -1666,6 +1676,59 @@ GERAET_KANAL_MAX_S = 300   # Kanal aelter als 5 min: der Treiber (Takt 60 s) lae
 GERAET_MERKER = 'geraet_zeuge_seit'   # Feld des Stands (Vortakt): {id: iso} seit wann der Zeuge abweicht -- nur mit Geraeten im Stand
 GERAET_NIEMAND_MIN = 30   # NIEMAND_STELLT_V1: alte Regel aus und App nicht scharf laenger als eine halbe Stunde
 GERAET_NIEMAND_MERKER = 'geraet_niemand_seit'   # NIEMAND_STELLT_V1: Feld des Stands {id: iso} -- nur mit Geraeten im Stand
+GERAET_FOLGE = True        # GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1 (WAECHTER_V7). Rueckweg: sed -i 's/^GERAET_FOLGE = True/GERAET_FOLGE = False/' motor/waechter.py
+GERAET_MELDUNG_MIN = 30    # GERAET_MELDUNG_V1: so lange steht eine neue Meldung als Befund (reif_min 15 + zwei Takte + Rand)
+GERAET_MELDUNG_MERKER = 'geraet_meldung_seit'   # GERAET_MELDUNG_V1: Feld des Stands {id: {um, seit}} -- die zuletzt gesehene Meldung und seit wann
+GERAET_FORMEL_MERKER = 'geraet_formel_seit'     # FORMEL_ZEUGE_V1: Feld des Stands {id: {teil: iso}} seit wann Formel und Vorlage auseinanderliegen
+FORMEL_TEILE = (('start', ('start',), 'zeuge_start'), ('stopp', ('stop', 'stopp'), 'zeuge_stopp'), ('freigabe', ('freigabe',), 'zeuge_freigabe'))   # FORMEL_ZEUGE_V1
+
+
+def geraet_meldung_lage(g, alt, jetzt):   # GERAET_MELDUNG_V1
+    """-> (Text|None, Merker-Eintrag|None): die Meldung des Kanals, ihr Merker {um, seit}; Text nur, solange sie neu ist (GERAET_MELDUNG_MIN)."""
+    k = g.get('kanal')
+    m = k.get('meldung') if isinstance(k, dict) else None
+    if not isinstance(m, dict) or not isinstance(m.get('text'), str) or not m['text'].strip():
+        return None, None
+    um = m.get('um', m.get('zeit'))
+    ums = json.dumps(um, sort_keys=True)[:60]
+    a = alt.get(js(g.get('id'))) if isinstance(alt, dict) else None
+    if isinstance(a, dict) and a.get('um') == ums and ts(a.get('seit'), 0) > 0:
+        seit = ts(a.get('seit'), 0)
+    else:
+        t_um = um if isinstance(um, (int, float)) and not isinstance(um, bool) else ts(um, 0)
+        if t_um > 0 and jetzt - t_um > GERAET_MELDUNG_MIN * 60:
+            return None, {'um': ums, 'seit': iso(t_um)}   # schon alt (Neustart ohne Stand): nie ein Befund
+        seit = jetzt
+    eintrag = {'um': ums, 'seit': iso(seit)}
+    if jetzt - seit > GERAET_MELDUNG_MIN * 60:
+        return None, eintrag
+    return 'Geraetemeldung ' + js(g.get('id')) + ' (' + js(g.get('name')) + '): ' + ' '.join(m['text'].split())[:160], eintrag
+
+
+def formel_bool(v):   # FORMEL_ZEUGE_V1
+    """Wert eines Teils der Formel im Kanal -> True/False/None"""
+    if isinstance(v, dict):
+        v = next((v[k] for k in ('wert', 'an', 'ergebnis') if k in v), None)
+    elif isinstance(v, (list, tuple)) and v:
+        v = v[0]
+    return v if isinstance(v, bool) else None
+
+
+def formel_paare(g, L):   # FORMEL_ZEUGE_V1
+    """-> [(teil, app, vorlage)] fuer die Teile, die Kanal und Vorlage beide lesbar sagen"""
+    k = g.get('kanal')
+    f = k.get('formel') if isinstance(k, dict) else None
+    zg = g.get('zeugen') if isinstance(g.get('zeugen'), dict) else {}
+    if not isinstance(f, dict) or not zg:
+        return []
+    out = []
+    for teil, schl, ek in FORMEL_TEILE:
+        a = next((formel_bool(f[x]) for x in schl if x in f), None)
+        z = L.z(zg.get(ek)) if isinstance(zg.get(ek), str) else None
+        v = {'on': True, 'off': False}.get(z.state) if z is not None else None
+        if a is not None and v is not None:
+            out.append((teil, a, v))
+    return out
 
 
 def geraet_niemand(k, jetzt):   # NIEMAND_STELLT_V1
@@ -1702,6 +1765,17 @@ def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
                 out.append('Geraetezeuge ' + i + ': App und alte Regel uneinig seit ' + js(m) + ' min (' + nm + ')' +
                            (' -- alte Regel ' + json.dumps(z.get('alt'), sort_keys=True)[:60] + ', App ' + json.dumps(z.get('neu'), sort_keys=True)[:60]
                             if 'alt' in z or 'neu' in z else '') + ' -- Rueckweg: geraet_umschalten.py ' + i + ' ha --ausfuehren')
+        if GERAET_FOLGE:   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7)
+            mt, _me = geraet_meldung_lage(g, L.vorher.get(GERAET_MELDUNG_MERKER), L.jetzt)
+            if mt:
+                out.append(mt)
+            falt = L.vorher.get(GERAET_FORMEL_MERKER) if isinstance(L.vorher.get(GERAET_FORMEL_MERKER), dict) else {}
+            fa_ = falt.get(i) if isinstance(falt.get(i), dict) else {}
+            for teil, a, v in formel_paare(g, L):
+                seit = ts(fa_.get(teil), 0)
+                if a != v and seit > 0 and L.jetzt - seit > GERAET_ZEUGE_MIN * 60:
+                    out.append('Geraeteformel ' + i + ' ' + teil + ': App ' + ('an' if a else 'aus') + ', Vorlage ' + ('an' if v else 'aus') + ' seit ' +
+                               js(ii((L.jetzt - seit) / 60)) + ' min (' + nm + ') -- die Formel der App weicht vom stillen Zeugen ab')
         if geraet_niemand(k, L.jetzt):   # NIEMAND_STELLT_V1
             nalt = L.vorher.get(GERAET_NIEMAND_MERKER) if isinstance(L.vorher.get(GERAET_NIEMAND_MERKER), dict) else {}
             seit = ts(nalt.get(i), 0)
@@ -1723,6 +1797,34 @@ def geraet_niemand_merker(L):   # NIEMAND_STELLT_V1
     return neu
 
 
+def geraet_meldung_merker(L):   # GERAET_MELDUNG_V1
+    """der Merker des Stands: {id: {um, seit}} der zuletzt gesehenen Meldung je Geraet (neu: seit = jetzt); ohne Meldung weg"""
+    alt = L.vorher.get(GERAET_MELDUNG_MERKER) if isinstance(L.vorher.get(GERAET_MELDUNG_MERKER), dict) else {}
+    neu = {}
+    for g in L.extra.get('geraete') or []:
+        _t, e = geraet_meldung_lage(g, alt, L.jetzt)
+        if e is not None:
+            neu[js(g.get('id'))] = e
+    return neu
+
+
+def geraet_formel_merker(L):   # FORMEL_ZEUGE_V1
+    """der Merker des Stands: {id: {teil: iso}} seit wann Formel und Vorlage auseinanderliegen (Vortakt bleibt, neu = jetzt); gleich: weg"""
+    alt = L.vorher.get(GERAET_FORMEL_MERKER) if isinstance(L.vorher.get(GERAET_FORMEL_MERKER), dict) else {}
+    neu = {}
+    for g in L.extra.get('geraete') or []:
+        k = g.get('kanal')
+        t = ts(k.get('stand'), 0) if isinstance(k, dict) else 0
+        if not (0 < t and L.jetzt - t <= GERAET_KANAL_MAX_S):   # FORMEL_ZEUGE_V1: nur bei frischem Kanal
+            continue
+        i = js(g.get('id'))
+        a_ = alt.get(i) if isinstance(alt.get(i), dict) else {}
+        n_ = {teil: (a_.get(teil) if ts(a_.get(teil), 0) > 0 else iso(L.jetzt)) for teil, a, v in formel_paare(g, L) if a != v}
+        if n_:
+            neu[i] = n_
+    return neu
+
+
 def geraet_zeuge_merker(L):   # GERAET_ZEUGE_V1
     """der Merker des Stands: {id: iso} seit wann der Zeuge des Geraets abweicht (Vortakt bleibt, neu = jetzt); gleich/kein Zeuge: weg"""
     alt = L.vorher.get(GERAET_MERKER) if isinstance(L.vorher.get(GERAET_MERKER), dict) else {}
@@ -1736,7 +1838,7 @@ def geraet_zeuge_merker(L):   # GERAET_ZEUGE_V1
     return neu
 
 
-GERAET_REGEL = ('geraet_zeuge', r_geraet_zeuge, (r'^Geraetekanal ', r'^Geraetezeuge ', r'^Niemand stellt '))   # NIEMAND_STELLT_V1: dritte Ursache
+GERAET_REGEL = ('geraet_zeuge', r_geraet_zeuge, (r'^Geraetekanal ', r'^Geraetezeuge ', r'^Niemand stellt ', r'^Geraetemeldung ', r'^Geraeteformel '))   # NIEMAND_STELLT_V1: dritte Ursache; V7: Meldung, Formel
 
 
 def geraete_regel(an):   # GERAET_ZEUGE_V1
@@ -1770,6 +1872,14 @@ def geraete_lesen(katalog, home):   # GERAET_ZEUGE_V1
             continue
         k, g = GT.kanal_lesen(sh, e['stellweg']) if e.get('app') else (None, 'Standort sperrt das Geraet: %s' % (e.get('grund') or '-')[:80])
         out.append({'id': e['id'], 'name': e['name'], 'stellweg': e['stellweg'], 'kanal': k, 'kanal_grund': g})
+        if GERAET_FOLGE:   # FORMEL_ZEUGE_V1: die Vorlagen-Sensoren des stillen Zeugen aus geraet.ziel.e (nur die Schluessel zeuge_*)
+            try:
+                ze = ((A.geraet(e['id']).get('ziel') or {}).get('e') or {})
+                zg = {t_[2]: ze[t_[2]] for t_ in FORMEL_TEILE if isinstance(ze.get(t_[2]), str)}
+            except Exception:   # noqa: BLE001 -- ohne Zeugen kein Vergleich
+                zg = {}
+            if zg:
+                out[-1]['zeugen'] = zg
     return out or None
 
 
@@ -2494,6 +2604,13 @@ def stand_rechnen(L, erg, herb):
         except Exception as e:
             st_[GERAET_MERKER] = L.vorher.get(GERAET_MERKER)
             fehler.append('%s: %s' % (GERAET_MERKER, type(e).__name__))
+        if GERAET_FOLGE:   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7)
+            for mk_, fn_ in ((GERAET_MELDUNG_MERKER, geraet_meldung_merker), (GERAET_FORMEL_MERKER, geraet_formel_merker)):
+                try:
+                    st_[mk_] = fn_(L)
+                except Exception as e:
+                    st_[mk_] = L.vorher.get(mk_)
+                    fehler.append('%s: %s' % (mk_, type(e).__name__))
         try:   # NIEMAND_STELLT_V1
             st_[GERAET_NIEMAND_MERKER] = geraet_niemand_merker(L)
         except Exception as e:
@@ -3137,6 +3254,21 @@ def selbsttest_geraete(ck, tmp, j, Zh, ce_ok):   # GERAET_ZEUGE_V1 (WAECHTER_V6)
     ck(isinstance(gl, list) and [g_['id'] for g_ in gl] == ['a', 'b'] and gl[0]['kanal'] == {'status': 'OK', 'stand': I(-30)} and gl[1]['kanal'] is None
        and 'Standort sperrt' in gl[1]['kanal_grund'], 'geraete_lesen: Steller ha_profil (auch gesperrt, dann ohne Kanal), Kanal im Steller-Heim, WP (eigen) nicht (%s)' % gl)
     ck(geraete_lesen(Katalog(KatAttrappe()), tmp) is None and geraete_lesen(None, tmp) is None, 'geraete_lesen ohne lesbaren Standort: None (Regel nicht in der Liste)')
+    ck('zeugen' not in gl[0], 'FORMEL_ZEUGE_V1: basis.anlage ohne geraet() -> keine Zeugen')
+
+    class GAz(GA):   # FORMEL_ZEUGE_V1: die Zeugen aus geraet.ziel.e (nur zeuge_*)
+        def geraet(self, i):
+            bs_ = 'binary' + '_sensor.'
+            return {'ziel': {'art': 'speicher', 'e': {'zeuge_start': bs_ + 'z_s', 'zeuge_freigabe': bs_ + 'z_f', 'aktiv': 'input' + '_boolean.z_a', 'zeuge_stopp': 7}}}
+    os.environ['MOTOR_STELLER_HOME'] = sh_
+    try:
+        glz = geraete_lesen(Katalog(GAz()), os.path.join(tmp, 'home_x'))
+    finally:
+        if alt_sh is None:
+            os.environ.pop('MOTOR_STELLER_HOME', None)
+        else:
+            os.environ['MOTOR_STELLER_HOME'] = alt_sh
+    ck(glz[0].get('zeugen') == {'zeuge_start': 'binary' + '_sensor.z_s', 'zeuge_freigabe': 'binary' + '_sensor.z_f'}, 'FORMEL_ZEUGE_V1: geraete_lesen nimmt die Zeugen aus ziel.e (nur Texte unter zeuge_*) %s' % glz[0].get('zeugen'))
     hg = os.path.join(tmp, 'home_geraete')
     Zg = dict(Zh)
     kw = dict(lies=lambda: Zg, namen=TAB_TEST, katalog=Katalog(KatAttrappe()), ce=ce_ok, setze=lambda *a: None, frei=True)
@@ -3153,6 +3285,79 @@ def selbsttest_geraete(ck, tmp, j, Zh, ce_ok):   # GERAET_ZEUGE_V1 (WAECHTER_V6)
     geraete_regel(False)
 
 
+def selbsttest_folge(ck, j):   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7)
+    """die zwei Ursachen von V7: eine neue Meldung des Kanals steht GERAET_MELDUNG_MIN als Befund, dann nicht mehr (eine je neuer Zeit); der stille
+    Zeuge der WP (Formel des Kanals gegen die Vorlagen-Sensoren) erst nach 15 min; Merker im Stand."""
+    I = lambda dt_: iso(j + dt_)
+    BS = 'binary' + '_sensor.'   # die Namen zur Laufzeit gebaut (der Code traegt keinen Entity-Namen)
+    ZG = {'zeuge_start': BS + 't_start', 'zeuge_stopp': BS + 't_stopp', 'zeuge_freigabe': BS + 't_freigabe'}
+
+    def G(**kw):
+        k = {'status': 'OK', 'stand': I(-60), 'stufe': 0}
+        k.update(kw)
+        return {'id': 'waermepumpe', 'name': 'WP', 'stellweg': 'sg_ready', 'kanal': k, 'kanal_grund': None, 'zeugen': dict(ZG)}
+
+    def lage(gs, vorher=None, Z=None, jj=j):
+        return Lage(Z or {}, jj, TAB_TEST, None, vorher=vorher or {}, extra={'geraete': gs})
+    M = {'text': 'ISG hat SG-Ready 1 nach Stop nicht\nbestaetigt (Ist: 4).', 'um': I(-30)}
+    L1 = lage([G(meldung=M)])
+    t1 = r_geraet_zeuge(L1)
+    ck(t1 == ['Geraetemeldung waermepumpe (WP): ISG hat SG-Ready 1 nach Stop nicht bestaetigt (Ist: 4).'], 'Meldung: neu -> ein Befund mit dem Text (Zeilen zusammengezogen) %s' % t1)
+    m1 = geraet_meldung_merker(L1)
+    ck(m1 == {'waermepumpe': {'um': json.dumps(M['um']), 'seit': I(0)}}, 'Meldung: Merker {um, seit=jetzt} %s' % m1)
+    L2 = lage([G(meldung=M, stand=I(29 * 60 - 30))], vorher={GERAET_MELDUNG_MERKER: m1}, jj=j + 29 * 60)
+    ck(len(r_geraet_zeuge(L2)) == 1 and geraet_meldung_merker(L2) == m1, 'Meldung: dieselbe nach 29 min -> Befund steht noch (zum Reifen), Merker bleibt')
+    L3 = lage([G(meldung=M, stand=I(31 * 60 - 30))], vorher={GERAET_MELDUNG_MERKER: m1}, jj=j + 31 * 60)
+    ck(r_geraet_zeuge(L3) == [] and geraet_meldung_merker(L3) == m1, 'Meldung: dieselbe nach 31 min -> kein Befund mehr (einmal), Merker bleibt')
+    M2 = dict(M, um=I(31 * 60 - 20))
+    L4 = lage([G(meldung=M2, stand=I(31 * 60 - 30))], vorher={GERAET_MELDUNG_MERKER: m1}, jj=j + 31 * 60)
+    ck(len(r_geraet_zeuge(L4)) == 1 and geraet_meldung_merker(L4)['waermepumpe']['seit'] == iso(j + 31 * 60), 'Meldung: neue Zeit -> wieder ein Befund, Merker neu')
+    ck(r_geraet_zeuge(lage([G(meldung=dict(M, um=I(-31 * 60)))])) == [], 'Meldung: schon aelter als 30 min (Neustart ohne Stand) -> nie ein Befund')
+    ck(len(r_geraet_zeuge(lage([G(meldung={'text': 'x', 'zeit': j - 10})]))) == 1 and r_geraet_zeuge(lage([G(meldung={'text': 'x', 'zeit': j - 4000})])) == [],
+       'Meldung: Zeit als Zahl aus zeit (frisch Befund, alt nie)')
+    ck(len(r_geraet_zeuge(lage([G(meldung={'text': 'ohne Zeit'})]))) == 1, 'Meldung ohne Zeit: neu -> Befund (seit = eigener Merker)')
+    for kp_ in (None, 'Text', {'text': '  '}, {'um': I(0)}, [1]):
+        ck(r_geraet_zeuge(lage([G(meldung=kp_)])) == [] and geraet_meldung_merker(lage([G(meldung=kp_)])) == {}, 'Meldung kaputt/leer (%r) -> nichts' % (kp_,))
+    ck(r_geraet_zeuge(lage([G(meldung=M, stand=I(-400))])) == ['Geraetekanal waermepumpe alt: 6 min (WP) -- der Treiber der App laeuft nicht'], 'Meldung bei altem Kanal: nur die Kanal-Ursache')
+    ck(worte(t1[0]).startswith('Ger' + _AE + 'temeldung'), 'Meldung: Wortliste am Ausgang')
+    # FORMEL_ZEUGE_V1
+    def Z(st, sp, fg):
+        return {BS + 't_start': {'state': st}, BS + 't_stopp': {'state': sp}, BS + 't_freigabe': {'state': fg}}
+    F = {'start': [True, {'_vf': 1}], 'stop': {'wert': False, 'teile': {}}, 'freigabe': False}
+    L5 = lage([G(formel=F)], Z=Z('on', 'off', 'off'))
+    ck(r_geraet_zeuge(L5) == [] and geraet_formel_merker(L5) == {} and formel_paare(G(formel=F), L5) == [('start', True, True), ('stopp', False, False), ('freigabe', False, False)],
+       'Formel = Vorlagen -> still, kein Merker (Formen Liste, {wert}, Bool)')
+    L6 = lage([G(formel=F)], Z=Z('off', 'off', 'on'))
+    fm6 = geraet_formel_merker(L6)
+    ck(r_geraet_zeuge(L6) == [] and fm6 == {'waermepumpe': {'start': I(0), 'freigabe': I(0)}}, 'Formel weicht ab (start, freigabe): erster Takt still, Merker je Teil %s' % fm6)
+    L7 = lage([G(formel=F, stand=I(15 * 60 - 30))], vorher={GERAET_FORMEL_MERKER: fm6}, Z=Z('off', 'off', 'on'), jj=j + 15 * 60)
+    ck(r_geraet_zeuge(L7) == [] and geraet_formel_merker(L7) == fm6, 'Formel: genau 15 min -> still, Merker bleibt')
+    L8 = lage([G(formel=F, stand=iso(j + 16 * 60 - 30))], vorher={GERAET_FORMEL_MERKER: fm6}, Z=Z('off', 'off', 'on'), jj=j + 16 * 60)
+    t8 = r_geraet_zeuge(L8)
+    ck(t8 == ['Geraeteformel waermepumpe start: App an, Vorlage aus seit 16 min (WP) -- die Formel der App weicht vom stillen Zeugen ab',
+              'Geraeteformel waermepumpe freigabe: App aus, Vorlage an seit 16 min (WP) -- die Formel der App weicht vom stillen Zeugen ab'], 'Formel: 16 min -> je Teil ein Befund %s' % t8)
+    ck(len({merk_schluessel(t_) for t_ in t8}) == 2, 'Formel: je Teil ein eigener Reife-Schluessel')
+    L9 = lage([G(formel=F, stand=iso(j + 16 * 60 - 30))], vorher={GERAET_FORMEL_MERKER: fm6}, Z=Z('on', 'off', 'on'), jj=j + 16 * 60)
+    ck(len(r_geraet_zeuge(L9)) == 1 and geraet_formel_merker(L9) == {'waermepumpe': {'freigabe': I(0)}}, 'Formel: start wieder gleich -> sein Merker weg, freigabe bleibt')
+    for tag_, zz_, ff_ in (('Vorlage unavailable', Z('unavailable', 'unknown', 'off'), {'start': True, 'stop': True, 'freigabe': False}),
+                           ('Vorlage fehlt', {}, F), ('Formel fehlt', Z('off', 'on', 'on'), None), ('Formel Text', Z('off', 'on', 'on'), {'start': 'on', 'stop': 1, 'freigabe': None})):
+        g_ = G(formel=ff_) if ff_ is not None else G()
+        Lx = lage([g_], vorher={GERAET_FORMEL_MERKER: {'waermepumpe': {'start': I(-3600), 'stopp': I(-3600), 'freigabe': I(-3600)}}}, Z=zz_)
+        ck(r_geraet_zeuge(Lx) == [] and geraet_formel_merker(Lx) == {}, 'Formel: %s -> nicht verglichen, kein Befund, Merker weg' % tag_)
+    gz_ = G(formel=F)
+    del gz_['zeugen']
+    ck(formel_paare(gz_, lage([gz_], Z=Z('off', 'on', 'on'))) == [], 'Formel: Geraet ohne Zeugen (kein zeuge_* in ziel.e) -> kein Vergleich')
+    La = lage([G(formel={'start': True, 'stopp': True, 'freigabe': False}, stand=I(-400))], vorher={GERAET_FORMEL_MERKER: {'waermepumpe': {'start': I(-3600)}}}, Z=Z('off', 'off', 'off'))
+    ck([t_ for t_ in r_geraet_zeuge(La) if t_.startswith('Geraeteformel')] == [] and geraet_formel_merker(La) == {}, 'Formel bei altem Kanal: nicht verglichen (nur die Kanal-Ursache)')
+    ck(formel_paare(G(formel={'stopp': True}), lage([], Z=Z('off', 'off', 'off'))) == [('stopp', True, False)], 'Formel: Teil stopp auch als Schluessel stopp')
+    global GERAET_FOLGE
+    GERAET_FOLGE = False
+    try:
+        ck(r_geraet_zeuge(lage([G(meldung=M, formel=F, stand=I(16 * 60 - 30))], vorher={GERAET_FORMEL_MERKER: fm6}, Z=Z('off', 'off', 'on'), jj=j + 16 * 60)) == [], 'Rueckweg GERAET_FOLGE False -> wie V6')
+    finally:
+        GERAET_FOLGE = True
+
+
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
     ("            if seit > 0 and L.jetzt - seit > GERAET_ZEUGE_MIN * 60:", "            if seit > 0 and L.jetzt - seit > 0:", 'Zeuge meldet erst nach 15 min'),
     ("        if t <= 0 or L.jetzt - t > GERAET_KANAL_MAX_S:", "        if t <= 0:", 'Kanal aelter als 5 min'),
@@ -3166,7 +3371,18 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("not st.startswith('FEHLER') and 'FREMD:' not in st and k.get('betrieb') != 'scharf'", "not st.startswith('FEHLER') and k.get('betrieb') != 'scharf'", 'NIEMAND_STELLT_V1: nur mit alter Regel aus'),
     ("not st.startswith('FEHLER') and 'FREMD:' not in st and k.get('betrieb') != 'scharf'", "not st.startswith('FEHLER') and 'FREMD:' not in st", 'NIEMAND_STELLT_V1: nur ohne scharf'),
     ("    return t > 0 and jetzt - t <= GERAET_KANAL_MAX_S and not st", "    return t > 0 and not st", 'NIEMAND_STELLT_V1: nur mit frischem Kanal'),
-    ("            neu[i] = alt.get(i) if ts(alt.get(i), 0) > 0 else iso(L.jetzt)\n    return neu\n\n\ndef geraet_zeuge_merker", "            neu[i] = iso(L.jetzt)\n    return neu\n\n\ndef geraet_zeuge_merker", 'NIEMAND_STELLT_V1: Merker bleibt'),
+    ("            neu[i] = alt.get(i) if ts(alt.get(i), 0) > 0 else iso(L.jetzt)\n    return neu\n\n\ndef geraet_meldung_merker", "            neu[i] = iso(L.jetzt)\n    return neu\n\n\ndef geraet_meldung_merker", 'NIEMAND_STELLT_V1: Merker bleibt'),
+    ("    if jetzt - seit > GERAET_MELDUNG_MIN * 60:\n        return None, eintrag", "    if False:\n        return None, eintrag", 'V7: Meldung nur einmal (30 min)'),
+    ("        if t_um > 0 and jetzt - t_um > GERAET_MELDUNG_MIN * 60:", "        if False:", 'V7: alte Meldung nie'),
+    ("    if isinstance(a, dict) and a.get('um') == ums and ts(a.get('seit'), 0) > 0:", "    if isinstance(a, dict) and ts(a.get('seit'), 0) > 0:", 'V7: neue Zeit = neue Meldung'),
+    ("    um = m.get('um', m.get('zeit'))\n    ums", "    um = m.get('um')\n    ums", 'V7: Zeit auch aus zeit'),
+    ("                if a != v and seit > 0 and L.jetzt - seit > GERAET_ZEUGE_MIN * 60:", "                if a != v and seit > 0:", 'V7: Formel erst nach 15 min'),
+    ("        v = {'on': True, 'off': False}.get(z.state) if z is not None else None", "        v = z.state == 'on' if z is not None else None", 'V7: Vorlage nur on/off vergleichen'),
+    ("        n_ = {teil: (a_.get(teil) if ts(a_.get(teil), 0) > 0 else iso(L.jetzt)) for teil, a, v in formel_paare(g, L) if a != v}", "        n_ = {teil: iso(L.jetzt) for teil, a, v in formel_paare(g, L) if a != v}", 'V7: Formel-Merker bleibt'),
+    ("        if not (0 < t and L.jetzt - t <= GERAET_KANAL_MAX_S):   # FORMEL_ZEUGE_V1", "        if not (0 < t):   # FORMEL_ZEUGE_V1", 'V7: Formel nur bei frischem Kanal'),
+    ("    return v if isinstance(v, bool) else None", "    return bool(v) if v is not None else None", 'V7: Formel nur Bool'),
+    ("        a = next((formel_bool(f[x]) for x in schl if x in f), None)", "        a = formel_bool(f.get(teil))", 'V7: stop/stopp beide'),
+    ("                zg = {t_[2]: ze[t_[2]] for t_ in FORMEL_TEILE if isinstance(ze.get(t_[2]), str)}", "                zg = {t_[2]: ze.get(t_[2]) for t_ in FORMEL_TEILE}", 'V7: Zeugen nur Texte aus ziel.e'),
 ]
 
 
@@ -4694,6 +4910,7 @@ def selbsttest():
         ck(d3['ok'] is False and d3['grund'] == 'HA nicht lesbar (OSError)' and json.load(open(p))['ok'] is False, 'HA nicht lesbar -> Datei mit ok false und Grund (ohne Adresse)')
         ck(nachlauf(1, home, j + 960) == 1, 'Nachlauf: ok false -> rc 1')
         selbsttest_geraete(ck, tmp, j, Zh, ce_ok)   # GERAET_ZEUGE_V1 (WAECHTER_V6)
+        selbsttest_folge(ck, j)   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7)
         # 8 Datenschutz und Geheimnis: der Code traegt keinen Entity-Namen, keine Adresse, keinen Klarnamen
         src = open(os.path.abspath(__file__), encoding='ascii').read()
         ent = re.findall(r'\b(?:sensor|binary_sensor|switch|input_number|input_boolean|input_text|input_datetime|counter|automation|select|number|sun|button|climate)\.[a-z0-9_]+', src)

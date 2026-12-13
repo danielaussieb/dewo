@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""basis.treiber_geraet -- TREIBER_GERAET_V1 (12./13.12.2026, Bau 1 Geraetekern, Strang B, Vertrag GERAET_V1 par. 4): der EINE generische
+"""basis.treiber_geraet -- TREIBER_GERAET_V3 (V1 12./13.12.2026, Bau 1 Geraetekern, Strang B, Vertrag GERAET_V1 par. 4): der EINE generische
 Geraete-Treiber mit dem Steller ha_profil. Laeuft im unveraenderten Rahmen basis/treiber.py (Absicht, wer stellt, Dreifach-Sperre +
 nicht_scharf, Handvorrang, Faehigkeiten, Fehlerkanal) wie basis/treiber_entity.py und basis/treiber_ha.py und uebernimmt deren Mechanik:
 verlangt/bestaetigt (VERLANGT_V1), HERZSCHLAG_V1 (je gestelltem Nicht-Normal-Wert ein Ablauf, Nachsorge bei Laufluecke, Zeilen-Sperre),
@@ -49,6 +49,19 @@ Lauf: --alle (ein Prozess, alle Geraete des Standorts mit Steller ha_profil, Tak
   PROFIL_SPERRE_V1: ein Geraet mit schalten.profil (WP) stellt dieser Treiber in Bau 1 nie (STOPP), auch mit Steller ha_profil.
   ZEITBUDGET_REIHE_V1 (S5): mit --einmal das am laengsten nicht gelaufene Geraet zuerst; ein uebersprungenes bekommt einen Kanal
   'UEBERSPRUNGEN: Zeitbudget' mit echtem Stand (stellt_hier, ablauf, basis bleiben aus dem letzten Kanal).
+TREIBER_GERAET_V3 (13.12.2026, Bau 1b Strang T, Vertrag WP_GERAET par. 3/4): die Waermepumpe als Geraet. Die PROFIL_SPERRE_V1 faellt nur fuer
+  ein Geraet mit schalten.profil UND ziel.art speicher UND ziel.regel in WP_REGELN (ist_wp; sonst bleibt sie). WpTeil (teil_neu waehlt) laeuft im
+  selben Rahmen (Absicht nur Auskunft WP_ABSICHT_AUSKUNFT_V1, Steller/Marker/scharf/nicht_scharf/FREMD/Kanal); entscheide_wp (rein) ist die
+  Steuerung je Lauf (Start 7 min bzw. 30 s mit frischem Plan, Verdichter aus seit schutz.pause_min 30, Puffer < Start; Stopp hart Puffer 1 min /
+  Akku 30 s, weich Freigabe 15 bzw. 2 min nach Sonne, satt einmal je Flanke mit SATT_ZIEL; nur bei Kontakt an; Manager aus -> Zweig C sofort) und
+  der Heartbeat an Lauf-Minuten % 5 ohne laufende Folge (Totmann, A, B, C). Die Urteile Start/Stopp/Freigabe kommen aus basis/wp_regel.py
+  (Strang R, WP_GERAET par. 2; erst beim Gebrauch geladen). Das Profil (basis.anlage.profil) laeuft als Folge ueber Laeufe (g_wp.folge in der
+  Ablage: warte_s/warte_vor_s als Mindestabstand im Zeitbudget, bestaetige je Lauf bis 10 s bis zur Frist, ohne_bestaetigung, bei_fehler,
+  entity_je_grund nach dem Grund hart/weich/satt); Meldungen gehen in den Kanal (meldung), nie an persistent_notification. Uebergaenge par. 3.4:
+  FREMD vergisst Folge und Lauf; Uebernahme ohne Folge ein; fremdes an/aus ohne Handpause; Rueckzug/Not-Aus: Folge aus fuer den eigenen Lauf
+  (Karenz 5 min, sofort bei Eintrag false/Steller; nach dem Mindestlauf, Not-Aus ohne); Test-Sperre; Folge ein aelter 10 min verworfen;
+  Kontakt unlesbar -> FEHLER, die Folge wartet. Kanal dazu: folge, formel (Teile), meldung, profil, zeuge (Vorlagen-Sensoren gegen die Formel).
+  Die anderen Geraete laufen unveraendert (GeraetTeil); basis.json behaelt die Fassung TREIBER_GERAET_V2 (BASIS_FASSUNG).
 Kanal je Stellweg ~/treiber/<stellweg>/kanal.json: der Rahmen-Kanal, dazu grund, stufe, soll, ist, ablauf, stellt_hier ({entity: wert}
   unserer Nicht-Normal-Werte), basis ({entity: Basis} der Zahl, BASIS_KANAL_V1 -- wohin ein Rueckweg sie stellt), zeuge ({alt, neu, gleich, abweichend_seit} -- der stille Zeuge der alten HA-Regel, nur Auskunft).
 Aufruf:
@@ -73,7 +86,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
-FASSUNG = 'TREIBER_GERAET_V2'   # V2 (13.12.2026, Paket 7): RANG_AUSKUNFT_V1; V1 (13.12.2026, Paket 6)
+FASSUNG = 'TREIBER_GERAET_V3'   # V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
 GERAET_MAX_S = 20.0          # je Geraet hoechstens ein Bruchteil des Takts (Rahmen-Zeitgrenze, gekappt)
@@ -1168,7 +1182,7 @@ class GeraetTeil(object):
         if zz.get('basis') is None and pb and not os.path.islink(pb):   # Basis aus der Ablage nach Zustandsverlust (BASIS_ABLAGE_V1: eigene Fassung, im Bereich)
             ab, _g = rahmen.json_lesen(pb)
             lo_, hi_ = zahl_bereich(sch, self._werte.get(sch.get('entity')))
-            if (isinstance(ab, dict) and ab.get('fassung') == FASSUNG and _zahl(ab.get('basis')) is not None and lo_ is not None and hi_ is not None
+            if (isinstance(ab, dict) and ab.get('fassung') == BASIS_FASSUNG and _zahl(ab.get('basis')) is not None and lo_ is not None and hi_ is not None
                     and lo_ <= _zahl(ab['basis']) <= hi_):
                 zz['basis'] = _zahl(ab['basis'])
                 if _zahl(ab.get('geschrieben')) is not None:
@@ -1265,7 +1279,7 @@ class GeraetTeil(object):
             return
         p = os.path.join(self.ablage, BASIS_DATEI)
         if _zahl(zz.get('basis')) is not None:
-            rahmen.atomar(p, {'fassung': FASSUNG, 'basis': zz['basis'], 'geschrieben': zz.get('geschrieben')})
+            rahmen.atomar(p, {'fassung': BASIS_FASSUNG, 'basis': zz['basis'], 'geschrieben': zz.get('geschrieben')})
         elif os.path.exists(p):
             os.remove(p)
 
@@ -1531,12 +1545,923 @@ class GeraetTeil(object):
         return dict((e, _zahl(_state(self._werte, e)) if self.art() == 'zahl' else 'on') for e, _z_, _k in self._unsere_nicht_normal(zustand))
 
 
+# ---------------- Waermepumpe als Geraet (Bau 1b, Vertrag WP_GERAET par. 3/4, TREIBER_GERAET_V3) ----------------
+# Quelle der Mechanik woertlich: automations.yaml wp_manager_steuerung_2_0 (Steuerung, mode restart) und wp_manager_heartbeat_2_0 (Heartbeat,
+# /5 min, mode single). Die Urteile der drei Vorlagen (Start, Stopp, Freigabe) rechnet basis/wp_regel.py (Strang R, WP_GERAET par. 2); hier
+# stehen nur die Ausloeser und Bedingungen der Automationen (Zeiten, Puffer, Akku, Sonne, SATT_ZIEL) und das Profil als Folge ueber Laeufe.
+WP_REGELN = ('stiebel_wpm_sg4_v1',)   # PROFIL_SPERRE_V1 faellt nur fuer ein Geraet mit schalten.profil, ziel.art speicher und einer dieser Regeln
+WP_START_LANG_S = 420.0      # GRENZSTART_V1: Startbedingung an seit 7 min ...
+WP_START_KURZ_S = 30.0       # ... oder seit 30 s mit frischem Plan
+WP_PLAN_FRISCH_MIN = 30.0    # Plan frisch: sensor.verteiler stand <= 30 min, status OK..., wp_freigabe an|aus (Vorlage der Bedingung, woertlich)
+WP_PAUSE_MIN = 30.0          # Verdichter aus seit (Entscheidung 12.12.: 30 min, HA 25 min -- gewollte Abweichung); schutz.pause_min gewinnt
+WP_PUFFER_HART_S = 60.0      # stop_hart: Puffer ueber der Decke seit 1 min
+WP_AKKU_HART_S = 30.0        # stop_hart (Z124_FAILSAFE_V1): SoC|float(0) < Reserve|float(15) und Entladung|float(999) > 50 W seit 30 s
+WP_AKKU_ENTLADE_W = 50.0
+WP_SONNE_GRAD = 10.0         # stop_weich: Freigabe an und Sonne >= 10 Grad seit 15 min, Sonne < 10 Grad seit 2 min
+WP_WEICH_HOCH_S = 900.0
+WP_WEICH_TIEF_S = 120.0
+WP_SATT_S = 300.0            # SATT_STOPP_V1: Verdichter an -> aus, 5 min aus
+WP_SATT_K = 3.0              # SATT_ZIEL_V1: Ruecklauf|float(99) >= Ziel|float(0) - 3 K oder unten|float(99) >= 51,5 Grad
+WP_SATT_UNTEN_C = 51.5
+WP_HERZ_MIN = 5              # Heartbeat: Lauf-Minuten mit minute % 5 == 0
+WP_C_FREIGABE_S = 1200.0     # ZWEIGC_V1: Freigabe an seit 20 min
+WP_LUECKE_S = 180.0          # START_LUECKE_V1 (Zweitpruefer Paket 8 SOLL 4): liegt der letzte Lauf weiter zurueck, gelten die Start- und Freigabe-Merker nicht mehr
+WP_EIN_VERWERFEN_S = 600.0   # WP_GERAET par. 3.3: eine liegende Folge 'ein' aelter als 10 min wird verworfen
+WP_NACHFRAGE_S = 10.0        # bestaetige: je Lauf bis zu 10 s nachfragen
+WP_RESERVE_S = 1.0           # vom Zeitbudget des Geraets bleibt so viel fuer Zustand und Kanal
+WP_HARMLOS = ('aus', 'c', 'halten_aus')   # Folgen in die harmlose Richtung (laufen im Rueckzug weiter)
+WP_STOPPBAR = ('ein', 'halten_ein', 'totmann')   # Folgen, die ein Stopp unterbricht (mode restart); ein Start unterbricht nie
+WP_C_TITEL = '\U0001F6A8 WP Heartbeat'
+
+
+class _Alle(list):
+    """WP_ABSICHT_AUSKUNFT_V1 (WP_GERAET par. 0): die Absicht des Stellwegs sg_ready ist fuer die WP nur Auskunft -- jedes Wort und jeder
+    Zusatz wird angenommen und nie gestellt (der Plan kommt ueber sensor.verteiler in die Formel). Im Kanal steht ['*']."""
+
+    def __init__(self):
+        list.__init__(self, ['*'])
+
+    def __contains__(self, x):
+        return True
+
+
+class _FremdAbbruch(Exception):
+    pass
+
+
+def ist_wp(g):
+    """TREIBER_GERAET_V3: ein Geraet mit schalten.profil UND ziel.art speicher UND ziel.regel aus WP_REGELN (sonst bleibt die PROFIL_SPERRE_V1)"""
+    sch = g.get('schalten') if isinstance(g, dict) and isinstance(g.get('schalten'), dict) else {}
+    z = g.get('ziel') if isinstance(g, dict) and isinstance(g.get('ziel'), dict) else {}
+    return bool(sch.get('profil')) and z.get('art') == 'speicher' and z.get('regel') in WP_REGELN
+
+
+def wp_regel_holen():
+    """die Regel von Strang R (basis/wp_regel.py, WP_REGEL_V1): start_bedingung, stop_bedingung, stop_freigabe -- erst beim Gebrauch geladen"""
+    from basis import wp_regel
+    return wp_regel
+
+
+def _jfloat(v, d):   # Jinja '| float(d)' wie HA (forgiving_float_filter)
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return d
+
+
+def _jstates(W, eid):   # Jinja states(): eine fehlende Entity ist 'unknown'
+    z = _z(W, eid)
+    return 'unknown' if z is None else str(z.get('state'))
+
+
+def _jattr(W, eid, a):   # Jinja state_attr()
+    z = _z(W, eid)
+    return None if z is None else (z.get('attributes') or {}).get(a)
+
+
+def _num_ha(W, eid):   # Bedingung numeric_state: unavailable/unknown/keine Zahl -> None (die Bedingung ist dann falsch)
+    z = _z(W, eid)
+    s = None if z is None else z.get('state')
+    if s is None or s in ('unavailable', 'unknown'):
+        return None
+    try:
+        return float(s)
+    except (TypeError, ValueError):
+        return None
+
+
+def _sauber(o):
+    return json.loads(json.dumps(o, default=str))
+
+
+def wp_kontakt(g):
+    k = ((g.get('schalten') or {}).get('kontakte') or [{}])[0]
+    return k.get('entity') if isinstance(k, dict) else None
+
+
+def wp_w(g, werte, regel=None):
+    """WP_GERAET par. 1/2: ziel.w -> {schluessel: Zahl | None} wie 'states(entity) | float(none)' -- unlesbar = None, die Vorgabe der Vorlage
+    setzt die Regel (wp_regel.VORGABE). Mit der Regel: ihr loese_w (genau ihre Jinja-Semantik); sonst gleichwertig hier."""
+    zw = (g.get('ziel') or {}).get('w') or {}
+    f = getattr(regel, 'loese_w', None) if regel is not None else None
+    if f is not None:
+        return f(zw, werte)
+    r = {}
+    for k, v in zw.items():
+        if isinstance(v, dict):
+            z = _z(werte, v.get('entity')) if v.get('entity') else None
+            r[k] = _jfloat(('unknown' if z is None else z.get('state')) if v.get('entity') else v.get('vorgabe'), None)
+        elif isinstance(v, (int, float)) and not isinstance(v, bool):
+            r[k] = float(v)
+        else:
+            r[k] = None
+    return r
+
+
+def _w_ent(g, k):
+    v = ((g.get('ziel') or {}).get('w') or {}).get(k)
+    return v.get('entity') if isinstance(v, dict) else None
+
+
+def wp_plan_frisch(W, eid, t):
+    """die Vorlage der Bedingung GRENZSTART_V1 woertlich: _v is not none and ((now - as_timestamp(stand, 0)) / 60) <= 30 and
+    (status | string).startswith('OK') and wp_freigabe in ['an', 'aus']"""
+    z = _z(W, eid)
+    if z is None:
+        return False
+    a = z.get('attributes') if isinstance(z.get('attributes'), dict) else {}
+    st = _t(a.get('stand')) if isinstance(a.get('stand'), str) else (_zahl(a.get('stand')) if a.get('stand') is not None else None)
+    st = 0.0 if st is None else st
+    return (t - st) / 60.0 <= WP_PLAN_FRISCH_MIN and str(a.get('status')).startswith('OK') and a.get('wp_freigabe') in ('an', 'aus')
+
+
+def _hhmm(t):
+    return dt.datetime.fromtimestamp(t).strftime('%H:%M')
+
+
+def entscheide_wp(geraet, werte, zustand, jetzt, regel=None, harmlos=None):
+    """WP_GERAET par. 3.1/3.2 (rein, ohne HA, ohne Datei, ohne Uhr): die Steuerung als Regel je Lauf und der Heartbeat an Lauf-Minuten % 5.
+    zustand = der Treiber-Zustand (gelesen wird zustand['g_wp'], NICHT veraendert; der neue steht im Ergebnis 'zustand'). harmlos = Grund
+    (Motor-Stopp): dann kein Start, kein Totmann, kein Zweig A. -> {aktion: None | {folge, grund, totmann, unterbricht, meldung_c}, formel,
+    grund, zustand, fehler, teile, stufe}. Hoechstens eine Entscheidung je Lauf; Folge 'ein' aelter als 10 min wird verworfen."""
+    t = _epoch(jetzt)
+    g = geraet
+    zv = (zustand or {}).get('g_wp')
+    Z = _kopie(zv) if isinstance(zv, dict) else {}
+    lz = _zahl(Z.get('lauf_t'))   # START_LUECKE_V1: nach einer Luecke (App aus, Test-Sperre, HA unlesbar) beginnt die Entprellung neu -- wie HA nach einem Neustart
+    if lz is not None and t - lz > WP_LUECKE_S:
+        for k_ in ('start_an', 'start_seit', 'freigabe_seit', 'weich_hoch_seit', 'weich_tief_seit'):
+            Z.pop(k_, None)
+    Z['lauf_t'] = t
+    e = (g.get('ziel') or {}).get('e') or {}
+    K = wp_kontakt(g)
+    teile = {}
+    E = {'aktion': None, 'formel': None, 'grund': None, 'zustand': Z, 'fehler': False, 'teile': teile, 'stufe': 0}
+    st = _state(werte, K)
+    E['stufe'] = 1 if st == 'on' else 0
+    try:
+        r = regel if regel is not None else wp_regel_holen()
+        w = wp_w(g, werte, r)
+        s_an, s_t = r.start_bedingung(e, w, werte, t, bool(Z.get('start_an')))
+        p_an, p_t = r.stop_bedingung(e, w, werte, t)
+        f_an, f_t = r.stop_freigabe(e, w, werte, t, bool(p_an))
+        s_an, p_an, f_an = bool(s_an), bool(p_an), bool(f_an)
+        E['formel'] = {'start': {'an': s_an, 'teile': _sauber(s_t)}, 'stop': {'an': p_an, 'teile': _sauber(p_t)},
+                       'freigabe': {'an': f_an, 'teile': _sauber(f_t)}}
+    except Exception as x:
+        E['fehler'] = True
+        E['grund'] = 'Regel: %s -- keine Entscheidung' % rahmen.fehler_text(x, 120)
+        return E
+
+    def seit(name, bed):
+        if bed:
+            if _zahl(Z.get(name)) is None:
+                Z[name] = t
+        else:
+            Z.pop(name, None)
+
+    def lang(name, s):
+        v = _zahl(Z.get(name))
+        return v is not None and t - v >= s
+    Z['start_an'] = s_an
+    seit('start_seit', s_an)
+    seit('freigabe_seit', f_an)
+    elev = _jfloat(_jattr(werte, e.get('sonne'), 'elevation'), 0.0)
+    seit('weich_hoch_seit', f_an and elev >= WP_SONNE_GRAD)
+    seit('weich_tief_seit', f_an and elev < WP_SONNE_GRAD)
+    P, PS, PA = _num_ha(werte, e.get('puffer_kwh')), _num_ha(werte, _w_ent(g, 'puffer_stopp_kwh')), _num_ha(werte, _w_ent(g, 'puffer_start_kwh'))
+    if _w_ent(g, 'puffer_stopp_kwh') is None:
+        PS = w.get('puffer_stopp_kwh')
+    if _w_ent(g, 'puffer_start_kwh') is None:
+        PA = w.get('puffer_start_kwh')
+    ueber = P is not None and PS is not None and P > PS
+    seit('puffer_ueber_seit', ueber)
+    res = w.get('akku_reserve')
+    akku = _jfloat(_jstates(werte, e.get('soc')), 0.0) < (15.0 if res is None else res) and _jfloat(_jstates(werte, e.get('entlade_w')), 999.0) > WP_AKKU_ENTLADE_W
+    seit('akku_hart_seit', akku)
+    vd = _state(werte, e.get('verdichter'))
+    vd_lc = _t((_z(werte, e.get('verdichter')) or {}).get('last_changed'))
+    pv, plc = Z.get('vd'), _zahl(Z.get('vd_lc'))
+    if vd == 'off' and (pv == 'on' or (pv == 'off' and plc is not None and vd_lc is not None and vd_lc > plc + 0.5)):   # Flanke an -> aus
+        Z['satt'] = {'t': vd_lc if vd_lc is not None else t, 'bewertet': False}
+    elif vd != 'off' and isinstance(Z.get('satt'), dict) and not Z['satt'].get('bewertet'):
+        Z.pop('satt', None)   # wieder an (oder unlesbar) vor den 5 min: der Ausloeser 'for' bricht ab
+    Z['vd'], Z['vd_lc'] = vd, vd_lc
+    aktiv = _state(werte, e.get('aktiv'))
+    plan = wp_plan_frisch(werte, e.get('verteiler'), t)
+    pause = _zahl((g.get('schutz') or {}).get('pause_min'))
+    pause = WP_PAUSE_MIN if pause is None else pause
+    vd_aus_lang = vd == 'off' and vd_lc is not None and t - vd_lc >= pause * 60.0
+    teile.update({'kontakt': st, 'aktiv': aktiv, 'plan_frisch': plan, 'puffer': P, 'puffer_start': PA, 'puffer_stopp': PS, 'sonne': elev,
+                  'akku_hart': akku, 'verdichter': vd, 'verdichter_aus_lang': vd_aus_lang, 'pause_min': pause})
+    # --- Folge, die liegt
+    f = Z.get('folge') if isinstance(Z.get('folge'), dict) else None
+    hin = []
+    if f and f.get('art') == 'ein' and t - (_zahl(f.get('begonnen')) or t) > WP_EIN_VERWERFEN_S:
+        hin.append('Folge ein (begonnen %s) aelter als 10 min -- verworfen, Heartbeat A/B richtet es' % _hhmm(_zahl(f.get('begonnen')) or t))
+        Z.pop('folge', None)
+        f = None
+    # --- Steuerung: Stopp (nur bei Kontakt an)
+    stopp = None
+    sa = Z.get('satt') if isinstance(Z.get('satt'), dict) else None
+    satt_faellig = bool(sa) and not sa.get('bewertet') and vd == 'off' and t - (_zahl(sa.get('t')) or t) >= WP_SATT_S
+    if st == 'on':
+        if lang('puffer_ueber_seit', WP_PUFFER_HART_S):
+            stopp = ('hart', 'Stopp hart: Puffer %s kWh ueber der Decke %s seit %.0f s' % (P, PS, t - Z['puffer_ueber_seit']))
+        elif lang('akku_hart_seit', WP_AKKU_HART_S):
+            stopp = ('hart', 'Stopp hart: Akku unter der Reserve und Entladung (oder Quelle tot) seit %.0f s' % (t - Z['akku_hart_seit']))
+        elif lang('weich_hoch_seit', WP_WEICH_HOCH_S) or lang('weich_tief_seit', WP_WEICH_TIEF_S):
+            stopp = ('weich', 'Stopp weich: Freigabe an seit %.0f min (Sonne %.1f Grad)' % ((t - _zahl(Z.get('freigabe_seit') or t)) / 60.0, elev))
+        elif satt_faellig:
+            sa['bewertet'] = True
+            rl = _jfloat(_jstates(werte, e.get('ruecklauf')), 99.0)
+            zi = _jfloat(_jstates(werte, e.get('isg_ziel')), 0.0)
+            un = _jfloat(_jstates(werte, e.get('isg_unten')), 99.0)
+            teile['satt_ziel'] = {'ruecklauf': rl, 'ziel': zi, 'unten': un}
+            if rl >= zi - WP_SATT_K or un >= WP_SATT_UNTEN_C:
+                stopp = ('satt', 'Stopp satt: Verdichter 5 min aus, WPM am Ziel (Ruecklauf %.1f, Ziel %.1f, unten %.1f)' % (rl, zi, un))
+            else:
+                hin.append('satt nicht erfuellt (Ruecklauf %.1f, Ziel %.1f, unten %.1f) -- kein zweiter Versuch' % (rl, zi, un))
+    elif satt_faellig:
+        sa['bewertet'] = True
+    c_sofort = st == 'on' and aktiv == 'off'
+
+    def c_meldung():   # ZWEIGC_V1 hb_grund/hb_werte: Grund und Werte VOR dem Abschalten
+        gr = []
+        if f_an:
+            gr.append('Freigabe seit %d min' % int((t - (_zahl(Z.get('freigabe_seit')) or t)) / 60.0))
+        p_, d_ = _jfloat(_jstates(werte, e.get('puffer_kwh')), -1.0), _jfloat(_jstates(werte, _w_ent(g, 'puffer_stopp_kwh')), -1.0)
+        if d_ > 0 and p_ > d_:
+            gr.append('Puffer %.1f kWh ueber Decke %.0f' % (p_, d_))
+        if aktiv != 'on':
+            gr.append('Manager %s' % _jstates(werte, e.get('aktiv')))
+        lc_ = _t((_z(werte, K) or {}).get('last_changed'))
+        wv = 'Freigabe=%s | Puffer=%s kWh (Decke %s) | Manager=%s | ISG=%s | Relais an seit %s min' % (
+            'on' if f_an else 'off', _jstates(werte, e.get('puffer_kwh')), _jstates(werte, _w_ent(g, 'puffer_stopp_kwh')),
+            _jstates(werte, e.get('aktiv')), _jstates(werte, e.get('sg_zustand')), 'FEHLT' if lc_ is None else int((t - lc_) / 60.0))
+        return ('Zweig C hat den Stopp NACHGEHOLT (%s). Werte VOR dem Abschalten: %s. Die Regel der App hat nicht gestoppt. Parameter '
+                '(1/5/10/program) setzt Zweig B im naechsten Heartbeat zurueck.' % (' + '.join(gr) if gr else 'kein Grund mehr lesbar', wv))
+    akt, grund = None, None
+    if f:
+        if stopp and f.get('art') in WP_STOPPBAR:
+            akt = {'folge': 'aus', 'grund': stopp[0], 'unterbricht': f.get('art')}
+            grund = '%s -- unterbricht Folge %s' % (stopp[1], f.get('art'))
+        elif c_sofort and f.get('art') in WP_STOPPBAR:
+            akt = {'folge': 'c', 'grund': 'c', 'unterbricht': f.get('art'), 'meldung_c': c_meldung()}
+            grund = 'Zweig C sofort: WP Manager aus -- unterbricht Folge %s' % f.get('art')
+        else:
+            grund = 'Folge %s laeuft (Schritt %s)' % (f.get('art'), int(f.get('schritt') or 0) + 1)
+    elif stopp:
+        akt, grund = {'folge': 'aus', 'grund': stopp[0]}, stopp[1]
+    elif c_sofort:
+        akt, grund = {'folge': 'c', 'grund': 'c', 'meldung_c': c_meldung()}, 'Zweig C sofort: WP Manager aus bei laufender WP'
+    else:
+        ss = _zahl(Z.get('start_seit'))
+        s_lang = ss is not None and t - ss >= WP_START_LANG_S
+        s_kurz = ss is not None and t - ss >= WP_START_KURZ_S and plan
+        p_ok = P is not None and PA is not None and P < PA
+        teile['start'] = {'seit_s': None if ss is None else t - ss, 'lang': s_lang, 'kurz_plan': s_kurz, 'puffer_unter_start': p_ok}
+        if aktiv == 'on' and st == 'off' and (s_lang or s_kurz) and vd_aus_lang and p_ok:
+            if harmlos:
+                grund = 'Start faellig, aber %s -- nur harmlos' % harmlos
+            else:
+                akt = {'folge': 'ein', 'grund': 'start'}
+                grund = 'Start: Startbedingung seit %.0f s%s, Verdichter aus seit %.0f min, Puffer %s < %s' % (
+                    t - ss, ' (Plan frisch)' if s_kurz and not s_lang else '', (t - vd_lc) / 60.0, P, PA)
+        minute = int(t // 60)
+        if akt is None and minute % WP_HERZ_MIN == 0 and Z.get('herz') != minute:   # Heartbeat (mode single: nur ohne Folge)
+            Z['herz'] = minute
+            totmann = st == 'on' and aktiv == 'on' and f_an and not harmlos
+            fs = _zahl(Z.get('freigabe_seit'))
+            if st == 'on' and aktiv == 'on' and not f_an and P is not None and PS is not None and P < PS:
+                if harmlos:
+                    grund = 'Heartbeat A faellig, aber %s -- nur harmlos' % harmlos
+                else:
+                    akt, grund = {'folge': 'halten_ein', 'grund': 'heartbeat', 'totmann': totmann}, 'Heartbeat A: Lauf halten (Kontakt, Parameter Lauf)'
+            elif st == 'off':
+                akt, grund = {'folge': 'halten_aus', 'grund': 'heartbeat'}, 'Heartbeat B: Ruhe halten (Parameter Ruhe, ISG nicht in 4)'
+            elif st == 'on' and ((f_an and fs is not None and t - fs >= WP_C_FREIGABE_S) or ueber or aktiv == 'off'):
+                akt = {'folge': 'c', 'grund': 'c', 'totmann': totmann, 'meldung_c': c_meldung()}
+                grund = 'Heartbeat C: Stopp nachholen (die Regel hat nicht gestoppt)'
+            elif totmann:
+                akt, grund = {'folge': 'totmann', 'grund': 'heartbeat'}, 'Heartbeat: Totmann nachladen (Freigabe an)'
+            else:
+                grund = 'Heartbeat: nichts zu tun'
+        if grund is None:
+            grund = 'WP laeuft' if st == 'on' else 'Ruhe'
+            grund += ' (Start %s, Stopp %s, Freigabe %s)' % ('an' if s_an else 'aus', 'an' if p_an else 'aus', 'an' if f_an else 'aus')
+    if akt:
+        akt.setdefault('totmann', False)
+    E['aktion'] = akt
+    E['grund'] = '; '.join([grund] + hin)
+    return E
+
+
+def wp_profil_entities(p):
+    """alle Entities der Schritte des aufgeloesten Profils (entity, Liste, entity_je_grund, bestaetige, nur_wenn, ohne_bestaetigung)"""
+    E = set()
+
+    def add(x):
+        for y in (x if isinstance(x, list) else [x]):
+            if isinstance(y, str) and '.' in y:
+                E.add(y)
+
+    def schritt(s):
+        if not isinstance(s, dict):
+            return
+        add(s.get('entity'))
+        for v in (s.get('entity_je_grund') or {}).values():
+            add(v)
+        add((s.get('bestaetige') or {}).get('entity'))
+        for B in (s.get('nur_wenn') or {}).values():
+            for b in (B if isinstance(B, list) else []):
+                add((b or {}).get('entity') if isinstance(b, dict) else None)
+        for u in s.get('ohne_bestaetigung') or []:
+            schritt(u)
+    H = p.get('halten') or {}
+    for L in (p.get('ein'), p.get('aus'), H.get('ein'), H.get('aus')):
+        for s in L or []:
+            schritt(s)
+    return E
+
+
+def wp_schritte(prof, f, kontakt, zaehler_c=None):
+    """die Schritte der Folge f (art, totmann, text_c) woertlich aus dem aufgeloesten Profil; Zweig C und der Totmann sind Herzschlag und Nachsorge
+    des Treibers (nicht im Profil, Katalog 'quelle'): turn_off Kontakt, Meldung, Zaehler heartbeat bzw. turn_on Kontakt"""
+    a = f.get('art')
+    if a == 'ein':
+        L = list(prof.get('ein') or [])
+    elif a == 'aus':
+        L = list(prof.get('aus') or [])
+    elif a == 'halten_ein':
+        L = list((prof.get('halten') or {}).get('ein') or [])
+    elif a == 'halten_aus':
+        L = list((prof.get('halten') or {}).get('aus') or [])
+    elif a == 'c':
+        L = [{'dienst': 'switch.turn_off', 'entity': kontakt, 'bei_fehler': 'abbrechen', 'text': 'ZWEIGC_V1: SG4 aus (YAML 667-669)'},
+             {'dienst': 'persistent_notification.create', 'entity': None, 'wert': {'title': WP_C_TITEL, 'message': f.get('text_c') or ''},
+              'bei_fehler': 'weiter', 'text': 'Meldung (YAML 670-677)'},
+             {'dienst': 'counter.increment', 'entity': zaehler_c, 'bei_fehler': 'weiter', 'text': 'Zaehler heartbeat (YAML 678-681)'}]
+    elif a == 'totmann':
+        L = []
+    else:
+        raise ValueError('Folge %r unbekannt' % a)
+    if f.get('totmann') or a == 'totmann':   # TOTMANN_NACH_V1 (YAML 408-429): vor der Wahl A/B/C
+        L = [{'dienst': 'switch.turn_on', 'entity': kontakt, 'bei_fehler': 'abbrechen', 'text': 'TOTMANN_NACH_V1: SG4 an (Totmann nachladen)'}] + L
+    return L
+
+
+class WpTeil(GeraetTeil):
+    """TREIBER_GERAET_V3: die Waermepumpe (WP_GERAET par. 3) im selben Rahmen wie die anderen Geraete. Die Steuerung entscheidet je Lauf
+    (entscheide_wp), das Profil laeuft als Folge ueber Laeufe (Zustand g_wp.folge in der Ablage, uebersteht den Neustart). Zustand g_wp:
+    start_an, start_seit, freigabe_seit, weich_hoch_seit, weich_tief_seit, puffer_ueber_seit, akku_hart_seit, satt {t, bewertet}, vd, vd_lc,
+    herz (Minute des letzten Heartbeats), lauf {start, unser, wie}, totmann_bis, folge {art, schritt, naechst_ab, warte_bis, grund, begonnen,
+    totmann, vor, text_c}, meldung {text, zeit}."""
+    regel = None   # Ersatz der Regel (Selbsttest, Zeitreihe); sonst basis/wp_regel.py
+
+    def __init__(self, *a, **k):
+        GeraetTeil.__init__(self, *a, **k)
+        self.anlage_mod, self.profil_fest = None, None
+
+    def _reset(self):
+        GeraetTeil._reset(self)
+        self._prof, self._prot, self._bst_ist = None, [], None
+
+    # --- Hilfen ---
+    def profil(self):
+        if self._prof is None:
+            if self.profil_fest is not None:
+                p = self.profil_fest
+            else:
+                f = getattr(self.anlage_mod, 'profil', None) if self.anlage_mod is not None else None
+                if f is None:
+                    from basis import anlage as am
+                    f = am.profil
+                p = f(self.g)
+            if not isinstance(p, dict) or not isinstance(p.get('ein'), list) or not isinstance(p.get('aus'), list) or not isinstance(p.get('halten'), dict):
+                raise ValueError('Profil %s nicht aufgeloest' % (self.g.get('schalten') or {}).get('profil'))
+            self._prof = p
+        return self._prof
+
+    def kontakt(self):
+        return wp_kontakt(self.g)
+
+    def _e(self, k):
+        return ((self.g.get('ziel') or {}).get('e') or {}).get(k)
+
+    def werte_lesen(self):
+        E = set(entities_des_geraets(self.g, self.umfeld))
+        for v in ((self.g.get('ziel') or {}).get('e') or {}).values():
+            for x in (v if isinstance(v, list) else [v]):
+                if isinstance(x, str) and '.' in x:
+                    E.add(x)
+
+        E.update(wp_profil_entities(self.profil()))
+        W = {}
+        for e in sorted(E):
+            self._frist()
+            z = self.ha.zustand(e)
+            if isinstance(z, dict):
+                W[e] = z
+        return W
+
+    def _passt(self, s):
+        return self._ende is None or self.mono() + s <= self._ende - WP_RESERVE_S
+
+    # --- Schnittstelle des Rahmens ---
+    def faehigkeiten(self):
+        return {'woerter': _Alle(), 'zusaetze': _Alle(), 'auskunft': [], 'nicht_verfuegbar': []}   # WP_ABSICHT_AUSKUNFT_V1
+
+    def pruefe(self, wort, zusatz):
+        return None
+
+    def schutz(self):
+        im = lambda soll, lage: (False, 'in der Regel der WP (Formel, Mindestlauf, Totmann)')   # noqa: E731
+        return dict((n, im) for n in ('herzschlag', 'fremder_wert', 'takt_schutz', 'handvorrang_schieber', 'mindestlauf', 'mindestpause',
+                                      'totmann_schalter', 'stopp_bei_netzbezug'))
+
+    def lesen(self, zustand):
+        self._reset()
+        self._z = zustand
+        t = self._jetzt = self.uhr()
+        if te.TEST_SPERRE and self.ablage:   # TEST_SPERRE_V1: nichts schreiben, eine Folge wartet
+            gilt, text = te.test_sperre(self.name, self.ablage, dt.datetime.fromtimestamp(t, dt.timezone.utc))
+            if gilt:   # TEST_SPERRE_V1 (WP)
+                return {'ok': True, 'wort': None, 'roh': {'test': text}, 'zweiter': None, 'hand': None, 'frist_tot': None, 'stellbar': False,
+                        'grund': text, 'hinweise': []}
+        try:
+            self.profil()
+        except Exception as e:
+            return {'ok': False, 'fehler': 'Profil: %s' % rahmen.fehler_text(e, 140)}
+        try:
+            self._werte = self.werte_lesen()
+            self._fremd = self.fremd_grund()
+        except Exception as e:
+            return {'ok': False, 'fehler': 'HA: %s -- keine Entscheidung, eine Folge wartet' % rahmen.fehler_text(e, 120)}
+        self._motor = te.motor_grund(t, self.motor_ordner)   # MOTOR_STOPP_V1: dann nur harmlos
+        K = self.kontakt()
+        st = _state(self._werte, K)
+        if st not in ('on', 'off'):   # HA-Neustart / unlesbar: keine Entscheidung, die Folge wartet
+            return {'ok': False, 'fehler': 'Kontakt %s unlesbar (%s) -- keine Entscheidung, eine Folge wartet' % (K, str(st)[:20])}
+        WZ = zustand.setdefault('g_wp', {})
+        hin = []
+        if self._fremd:   # FREMD_REIN_V1: Merker vergessen, nichts schreiben, stellt_hier leer
+            for x in ('folge', 'lauf', 'totmann_bis'):
+                if WZ.pop(x, None) is not None:
+                    hin.append('FREMD: %s vergessen' % x)
+            zustand['g_fremd_zuletzt'] = t
+            self._ok = True
+            return {'ok': True, 'wort': None, 'roh': {'ist': self.ist_kurz()}, 'zweiter': None, 'hand': None, 'frist_tot': None, 'stellbar': False,
+                    'grund': self._fremd, 'hinweise': hin}
+        lc = _t((self._werte.get(K) or {}).get('last_changed'))
+        if self.uebernahme and _zahl(zustand.get('g_fremd_zuletzt')) is not None:   # Uebernahme: einmal, im ersten scharfen Lauf nach FREMD
+            if st == 'on':
+                WZ['lauf'] = {'start': lc if lc is not None else t, 'unser': True, 'wie': 'uebernommen'}
+                WZ['totmann_bis'] = t + self.ablauf_s()
+                hin.append('Uebernahme: laufende Sitzung (Kontakt an seit %s), Mindestlauf ab dort, keine Folge ein' % _hhmm(WZ['lauf']['start']))
+            else:
+                hin.append('Uebernahme: Ruhe (Kontakt aus) -- der naechste Heartbeat B setzt die Ruhe-Parameter')
+            zustand.pop('g_fremd_zuletzt', None)
+        L = WZ.get('lauf') if isinstance(WZ.get('lauf'), dict) else None
+        if st == 'on' and L is None:   # fremdes an: gilt als Lauf (Mindestlauf ab last_changed), Stopp nach den Regeln, keine Handpause
+            WZ['lauf'] = {'start': lc if lc is not None else t, 'unser': False, 'wie': 'fremd'}
+            hin.append('fremdes an: gilt als Lauf (seit %s), Stopp nach den Regeln' % _hhmm(WZ['lauf']['start']))
+        elif st == 'off' and L is not None:   # fremdes aus: gilt als Stopp; Heartbeat B setzt die Ruhe-Parameter
+            if L.get('unser'):
+                WZ['ruhe_offen'] = t   # die Ruhe-Parameter stehen noch aus (Heartbeat B bzw. im Rueckzug halten_aus)
+            WZ.pop('lauf', None)
+            WZ.pop('totmann_bis', None)
+            hin.append('Kontakt aus ohne eigene Folge (fremdes aus, z. B. Totmann des Shelly) -- gilt als Stopp')
+        self._ok = True
+        zl = (zustand.get('zuletzt') or {}).get('wort')
+        return {'ok': True, 'wort': zl, 'roh': {'ist': self.ist_kurz()}, 'zweiter': None, 'hand': None, 'frist_tot': None, 'stellbar': True,
+                'grund': None, 'hinweise': hin}
+
+    def ist_kurz(self):
+        return {'sg4': _state(self._werte, self.kontakt()), 'isg': _state(self._werte, self._e('sg_zustand')),
+                'verdichter': _state(self._werte, self._e('verdichter'))}
+
+    def entscheiden(self, soll, zustand):
+        E = entscheide_wp(self.g, self._werte, zustand, self._jetzt or self.uhr(), self.regel, self._motor)
+        zustand['g_wp'] = E['zustand']
+        self._E = E
+        return E
+
+    def abweichung(self, soll, ist, zustand):
+        E = self.entscheiden(soll, zustand)
+        if E.get('fehler'):
+            return False   # keine Entscheidung, eine Folge wartet (Status FEHLER im Kanal)
+        return bool(E.get('aktion') or E['zustand'].get('folge'))
+
+    def schreiben(self, soll, ist, zustand):
+        return self._ausfuehren(zustand, self.speichern)
+
+    def zuruecklesen(self, soll, zustand):   # das Profil bestaetigt selbst (bestaetige je Schritt)
+        return {'ok': True, 'hinweise': list(self._prot)}
+
+    # --- Folge ueber Laeufe (WP_GERAET par. 3.3) ---
+    def _ausfuehren(self, zustand, speichern):
+        WZ = zustand.setdefault('g_wp', {})
+        a = (self._E or {}).get('aktion')
+        gesendet, fehler = [], None
+        if a:
+            alt = WZ.get('folge')
+            if alt:
+                self._prot.append('Folge %s unterbrochen (%s)' % (alt.get('art'), a.get('grund')))
+            t = self.uhr()
+            WZ['folge'] = {'art': a['folge'], 'schritt': 0, 'naechst_ab': t, 'warte_bis': None, 'grund': a.get('grund'), 'begonnen': t,
+                           'totmann': bool(a.get('totmann')), 'vor': False, 'text_c': a.get('meldung_c')}
+            speichern()
+        try:
+            while isinstance(WZ.get('folge'), dict):
+                f = WZ['folge']
+                S = wp_schritte(self.profil(), f, self.kontakt(), self._e('zaehler_heartbeat'))
+                i = int(f.get('schritt') or 0)
+                if i >= len(S):
+                    self._prot.append('Folge %s fertig' % f.get('art'))
+                    if f.get('art') in ('aus', 'halten_aus'):
+                        WZ.pop('ruhe_offen', None)
+                    WZ.pop('folge', None)
+                    speichern()
+                    break
+                jetzt = self.uhr()
+                na = _zahl(f.get('naechst_ab')) or jetzt
+                if na > jetzt + 1e-9:   # warte_s / warte_vor_s: Mindestabstand; im Budget hier, sonst im naechsten Lauf
+                    if not self._passt(na - jetzt):
+                        break
+                    self.schlaf(na - jetzt)
+                    continue
+                s = S[i]
+                if f.get('warte_bis') is None:
+                    if not f.get('vor'):
+                        if not self._nur_wenn(s):
+                            self._prot.append('Schritt %d uebersprungen (nur_wenn)' % (i + 1))
+                            f['schritt'] = i + 1
+                            speichern()
+                            continue
+                        if _zahl(s.get('warte_vor_s')):
+                            f['vor'] = True
+                            f['naechst_ab'] = self.uhr() + float(s['warte_vor_s'])
+                            speichern()
+                            continue
+                    if not self._passt(0.5):
+                        break
+                    ok, txt = self._dienst_schritt(s, f, WZ, gesendet)
+                    f['vor'] = False
+                    if ok and s.get('bestaetige'):
+                        f['warte_bis'] = self.uhr() + float(s['bestaetige'].get('frist_s', 60))
+                        speichern()
+                        continue
+                else:
+                    ok = self._bestaetigen(s, f)
+                    if ok is None:
+                        break   # Frist laeuft weiter, naechster Lauf fragt wieder
+                    txt = 'bestaetigt' if ok else '%s steht auf %s statt %s nach %.0f s' % (s['bestaetige'].get('entity'), self._bst_ist,
+                                                                                         s['bestaetige'].get('wert'), float(s['bestaetige'].get('frist_s', 60)))
+                    if not ok:
+                        for u in s.get('ohne_bestaetigung') or []:
+                            ok2, txt2 = self._dienst_schritt(u, f, WZ, gesendet)
+                            self._prot.append('ohne Bestaetigung: %s' % txt2)
+                            if not ok2 and u.get('bei_fehler', 'abbrechen') != 'weiter':
+                                break
+                self._prot.append('Schritt %d: %s' % (i + 1, txt))
+                if not ok and s.get('bei_fehler', 'abbrechen') != 'weiter':
+                    fehler = 'Folge %s abgebrochen in Schritt %d: %s' % (f.get('art'), i + 1, txt)
+                    self._prot.append(fehler)
+                    WZ.pop('folge', None)
+                    speichern()
+                    break
+                f['schritt'], f['warte_bis'] = i + 1, None
+                ws = _zahl(s.get('warte_s'))
+                f['naechst_ab'] = self.uhr() + ws if ws else self.uhr()
+                speichern()
+        except _FremdAbbruch as x:   # FREMD_REIN_V1: die HA-Regel ging an -- nichts mehr schreiben
+            WZ.pop('folge', None)
+            speichern()
+            fehler = str(x)
+        except Exception as x:   # HA weg, Zeitgrenze: die Folge wartet auf den naechsten Lauf
+            self._prot.append('Folge wartet: %s' % rahmen.fehler_text(x, 100))
+            speichern()
+        r = {'ok': fehler is None, 'gesendet': gesendet}
+        if fehler:
+            r['fehler'] = fehler
+        return r
+
+    def _nur_wenn(self, s):
+        nw = s.get('nur_wenn')
+        if not isinstance(nw, dict):
+            return True
+        B = nw.get('alle') or nw.get('eine') or []
+        W = {}
+        for b in B:
+            if isinstance(b, dict) and b.get('entity'):
+                z = self.ha.zustand(b['entity'])
+                if isinstance(z, dict):
+                    W[b['entity']] = z
+        r = [bedingung(b, W, self.uhr())[0] for b in B]
+        return all(r) if 'alle' in nw else any(r)
+
+    def _bestaetigen(self, s, f):
+        """-> True (bestaetigt), False (Frist vorbei), None (je Lauf 10 s gefragt bzw. Budget: weiter im naechsten Lauf)"""
+        b = s['bestaetige']
+        wb = _zahl(f.get('warte_bis')) or self.uhr()
+        t0 = self.mono()
+        while True:
+            try:
+                v = (self.ha.zustand(b['entity']) or {}).get('state')
+            except Exception:
+                return None
+            if v is not None and (_gleich_text(v, b['wert']) or (_zahl(v) is not None and _zahl(v) == _zahl(b['wert']))):
+                return True
+            if self.uhr() >= wb:
+                self._bst_ist = v
+                return False
+            if self.mono() - t0 >= WP_NACHFRAGE_S or not self._passt(1.0):
+                return None
+            self.schlaf(max(0.05, min(1.0, wb - self.uhr())))
+
+    def _melden(self, wert, f, WZ):   # WP_GERAET par. 4/8: Meldung in den Kanal (statt persistent_notification), nie an HA
+        wert = wert if isinstance(wert, dict) else {}
+        msg = str(wert.get('message') or '')
+        while '{{' in msg and '}}' in msg.split('{{', 1)[1]:
+            vor, rest = msg.split('{{', 1)
+            innen, nach = rest.split('}}', 1)
+            x = innen.strip()
+            if x.startswith("states('") and x.endswith("')"):
+                try:
+                    z = self.ha.zustand(x[8:-2])
+                    x = 'unknown' if not isinstance(z, dict) else str(z.get('state'))
+                except Exception:
+                    x = '?'
+            msg = vor + x + nach
+        WZ['meldung'] = {'text': ('%s: %s' % (wert.get('title') or '', msg))[:600], 'zeit': rahmen.iso(dt.datetime.fromtimestamp(self.uhr(), dt.timezone.utc).astimezone()),
+                         'folge': f.get('art')}
+
+    def _dienst_schritt(self, s, f, WZ, gesendet):
+        d = s.get('dienst')
+        if not d:
+            return True, 'warten'
+        if d == 'persistent_notification.create':
+            self._melden(s.get('wert'), f, WZ)
+            return True, 'Meldung in den Kanal'
+        if s.get('entity_je_grund'):
+            ent = (s.get('entity_je_grund') or {}).get(f.get('grund'))
+            if not ent:
+                return True, '%s: kein Eintrag fuer Grund %s' % (d, f.get('grund'))
+        else:
+            ent = s.get('entity')
+        if not ent:
+            return True, '%s: keine Entity (Standort nennt sie nicht)' % d
+        dom, dn = d.split('.', 1)
+        K = self.kontakt()
+        try:
+            for e_ in (ent if isinstance(ent, list) else [ent]):
+                daten = {'entity_id': e_}
+                if 'wert' in s:
+                    daten['option' if dn == 'select_option' else 'value'] = s['wert']
+                self._frist()
+                try:
+                    self._vor_dienst()   # FREMD_HA_V1: vor JEDEM schreibenden Dienst
+                except IOError as x:
+                    raise _FremdAbbruch(str(x))
+                a_ = self.ha.dienst(dom, dn, daten)
+                gesendet.append({'dienst': d, 'daten': dict(daten), 'antwort': str(a_ or '')[:60]})
+                if e_ == K and dn == 'turn_on':
+                    if not isinstance(WZ.get('lauf'), dict):
+                        WZ['lauf'] = {'start': self.uhr(), 'unser': True, 'wie': 'gestartet'}
+                    WZ['totmann_bis'] = self.uhr() + self.ablauf_s()
+                elif e_ == K and dn == 'turn_off':
+                    WZ.pop('lauf', None)
+                    WZ.pop('totmann_bis', None)
+        except (_FremdAbbruch, TimeoutError):
+            raise
+        except Exception as x:
+            return False, '%s %s: %s' % (d, ent, rahmen.fehler_text(x, 100))
+        return True, '%s %s%s' % (d, ent, ' = %s' % s['wert'] if 'wert' in s else '')
+
+    # --- Rueckzug, Beenden, Kanal ---
+    def nachsorge(self, name, erg, d, ordner, rueckzug=False):
+        """WP_GERAET par. 3.4 Rueckzug/Not-Aus: darf der Lauf nicht (mehr) stellen (Marker weg, Test abgelaufen, scharf aus, nicht_scharf, Steller
+        nicht ha_profil) seit RUECKZUG_KARENZ_S (sofort bei Not-Aus, scharf.json-Eintrag false, Steller nicht ha_profil) und traegt der Aufruf
+        --scharf oder --rueckzug: hat die App den Lauf gestartet oder uebernommen (lauf.unser), Folge 'aus' (nach dem Mindestlauf; Not-Aus ohne);
+        ist der Kontakt schon aus (Totmann), einmal 'halten_aus' (Ruhe-Parameter); eine harmlose Folge laeuft weiter, 'ein'/'halten_ein' nie.
+        Nie bei FREMD."""
+        st_ = str(erg.get('status'))
+        sp_ = erg.get('sperre') or {}
+        darf = erg.get('betrieb') == 'scharf'
+        if self._fremd or not self._ok or not sp_:   # FREMD_REIN_V1 (WP)
+            return erg
+        zp = os.path.join(d, 'zustand.json')
+        z, _g = rahmen.json_lesen(zp)
+        z = z if isinstance(z, dict) else {}
+        t = self._jetzt or self.uhr()
+        if darf:
+            if z.pop('g_darf_nicht_seit', None) is not None:
+                rahmen.atomar(zp, z)
+            return erg
+        if _zahl(z.get('g_darf_nicht_seit')) is None:
+            z['g_darf_nicht_seit'] = t
+            rahmen.atomar(zp, z)
+        if not (sp_.get('scharf_aufruf') or rueckzug):
+            return erg
+        WZ = z.setdefault('g_wp', {})
+        gr = [x for x, b in (('Marker fehlt', not sp_.get('marker')), ('Steller ist %s' % erg.get('steller'), not sp_.get('steller_passt')),
+                             ('nicht scharf: %s' % sp_.get('nicht_scharf'), sp_.get('nicht_scharf')), ('Aufruf ohne --scharf', not sp_.get('scharf_aufruf'))) if b]
+        grund = ', '.join(gr) or 'darf nicht stellen'
+        f = WZ.get('folge') if isinstance(WZ.get('folge'), dict) else None
+        if f and f.get('art') not in WP_HARMLOS:
+            WZ.pop('folge', None)
+            erg['meldungen'].append('RUECKZUG: Folge %s verworfen' % f.get('art'))
+            rahmen.atomar(zp, z)
+            f = None
+        L = WZ.get('lauf') if isinstance(WZ.get('lauf'), dict) else {}
+        K = self.kontakt()
+        st = _state(self._werte, K)
+        if not f and not L.get('unser') and not WZ.get('ruhe_offen'):
+            return erg
+        seit = _zahl(z.get('g_darf_nicht_seit')) or t
+        sofort = getattr(self, 'motor_sofort', False) or not sp_.get('steller_passt')
+        if not sofort and t - seit < RUECKZUG_KARENZ_S:   # RUECKZUG_KARENZ_V1
+            erg['meldungen'].append('RUECKZUG wartet (%s): erst nach %.0f s ununterbrochen' % (grund, RUECKZUG_KARENZ_S))
+            if st_.startswith('OK') or st_.startswith('SCHATTEN'):
+                erg['status'] = 'RUECKZUG wartet: %s, noch %.0f s' % (grund, RUECKZUG_KARENZ_S - (t - seit))
+            return erg
+        akt_r = None   # WP_NOT_AUS_V1: der Not-Aus der Akku-Steuerung verkuerzt den Mindestlauf der WP nicht (er trifft die WP gar nicht)
+        if not f:
+            if L.get('unser') and st == 'on':
+                ml = 0.0
+                try:
+                    ml = verweis((self.g.get('schutz') or {}).get('min_lauf_min') or 0, self._werte, t) or 0.0
+                except Exception:
+                    ml = 45.0   # Vorgabe der Vorlage (wp_mindestlaufzeit)
+                if t < (_zahl(L.get('start')) or t) + ml * 60.0:
+                    erg['meldungen'].append('RUECKZUG faellig (%s), Mindestlauf haelt noch bis %s' % (grund, _hhmm((_zahl(L.get('start')) or t) + ml * 60.0)))
+                    return erg
+                akt_r = {'folge': 'aus', 'grund': 'rueckzug'}
+            elif WZ.get('ruhe_offen') and st == 'off':
+                akt_r = {'folge': 'halten_aus', 'grund': 'rueckzug'}
+            else:
+                return erg
+        sp = rahmen.Sperre(os.path.join(ordner, 'sperre_%s.lock' % rahmen._sauber_name(self.sperre_name)))
+        if not sp.nehmen():
+            erg['status'] = 'FEHLER: RUECKZUG (%s): Geraete-Sperre %s' % (grund, sp.grund)
+            return erg
+        E0 = self._E
+        self._E = {'aktion': akt_r}
+        try:
+            self.zeitgrenze(rahmen.LAUF_MAX_S)
+            r = self._ausfuehren(z, lambda: rahmen.atomar(zp, z))
+            rahmen.atomar(zp, z)
+            erg['schutz_nach'] = {'fall': 'RUECKZUG', 'grund': grund, 'gesendet': r.get('gesendet'), 'bestaetigt': r.get('ok')}
+            erg['geschrieben'] = bool(r.get('gesendet'))
+            fo = WZ.get('folge') or {}
+            erg['status'] = ('%s: %s -- %s' % ('RUECKZUG' if r.get('ok') else 'FEHLER: RUECKZUG', grund,
+                                                'Folge %s Schritt %s' % (fo.get('art'), int(fo.get('schritt') or 0) + 1) if fo else (r.get('fehler') or 'Folge fertig')))
+        except Exception as e:
+            erg['status'] = 'FEHLER: RUECKZUG (%s): %s' % (grund, rahmen.fehler_text(e, 100))
+        finally:
+            self.zeitgrenze(None)
+            sp.lassen()
+            self._E = E0
+        return erg
+
+    def beenden(self, zustand):
+        """geordnetes Beenden (nie mit --einmal): ein eigener Lauf -> Kontakt aus; die Ruhe-Parameter setzt der naechste Heartbeat B bzw. der
+        Schutz der Integration (WP_GERAET par. 6). Nie bei FREMD (der Dienst prueft die HA-Regeln)."""
+        try:
+            self._reset()
+            self._werte = self.werte_lesen()
+            WZ = zustand.setdefault('g_wp', {})
+            L = WZ.get('lauf') if isinstance(WZ.get('lauf'), dict) else {}
+            K = self.kontakt()
+            if not (L.get('unser') and _state(self._werte, K) == 'on'):
+                return {'ok': True, 'gesendet': [], 'text': 'nichts von uns gestellt'}
+            gesendet = []
+            self._dienst(K, 'off', gesendet)
+            for x in ('lauf', 'folge', 'totmann_bis'):
+                WZ.pop(x, None)
+            return {'ok': True, 'gesendet': gesendet, 'text': 'Kontakt aus; Ruhe-Parameter: Heartbeat B bzw. Integration'}
+        except Exception as e:
+            return {'ok': False, 'fehler': 'Beenden: %s' % rahmen.fehler_text(e, 100), 'gesendet': []}
+
+    def ablauf(self, zustand):   # der Totmann des Shelly (schutz.ablauf_s) nach dem letzten eigenen turn_on
+        WZ = zustand.get('g_wp') or {}
+        L = WZ.get('lauf') if isinstance(WZ.get('lauf'), dict) else {}
+        if L.get('unser') and _state(self._werte, self.kontakt()) == 'on':
+            return _zahl(WZ.get('totmann_bis'))
+        return None
+
+    def stellt_hier(self, zustand):   # {Kontakt: 'on'}, solange die App den Lauf gestartet oder uebernommen hat
+        WZ = zustand.get('g_wp') or {}
+        L = WZ.get('lauf') if isinstance(WZ.get('lauf'), dict) else {}
+        K = self.kontakt()
+        return {K: 'on'} if (not self._fremd and L.get('unser') and _state(self._werte, K) == 'on') else {}
+
+
+def zeuge_wp(g, werte, E, zustand, t):
+    """der stille Zeuge (WP_GERAET par. 0): die drei Vorlagen-Sensoren gegen die Formel der App -- nur Auskunft"""
+    e = (g.get('ziel') or {}).get('e') or {}
+    alt = {}
+    for k, s in (('start', 'zeuge_start'), ('stop', 'zeuge_stopp'), ('freigabe', 'zeuge_freigabe')):
+        v = _state(werte, e.get(s))
+        alt[k] = None if v not in ('on', 'off') else v == 'on'
+    F = (E or {}).get('formel') or {}
+    neu = dict((k, (F.get(k) or {}).get('an')) for k in ('start', 'stop', 'freigabe'))
+    gleich = None if (None in alt.values() or None in neu.values()) else alt == neu
+    zg = zustand.setdefault('g_zeuge', {})
+    if gleich is not False:
+        zg.pop('abweichend_seit', None)
+    elif not zg.get('abweichend_seit'):
+        zg['abweichend_seit'] = rahmen.iso(dt.datetime.fromtimestamp(t, dt.timezone.utc).astimezone())
+    return {'alt': alt, 'neu': neu, 'gleich': gleich, 'abweichend_seit': zg.get('abweichend_seit')}
+
+
+def _wp_soll(dev, E, WZ):
+    a = (E or {}).get('aktion') or {}
+    f = WZ.get('folge') if isinstance(WZ.get('folge'), dict) else {}
+    art = a.get('folge') or f.get('art')
+    st = _state(dev._werte, dev.kontakt())
+    if art in ('ein', 'halten_ein', 'totmann'):
+        return {'sg4': 'on'}
+    if art in ('aus', 'c'):
+        return {'sg4': 'off'}
+    return {'sg4': st}
+
+
+def kanal_fertig_wp(dev, d, erg, zl=None):
+    """Kanal der WP (WP_GERAET par. 4): wie GERAET_V1 par. 7, dazu folge, formel, meldung, profil"""
+    try:
+        z, _g = rahmen.json_lesen(os.path.join(d, 'zustand.json'))
+        z = z if isinstance(z, dict) else {}
+        E = dev._E if isinstance(dev._E, dict) and 'zustand' in dev._E else None
+        wuerde = False
+        if E is None and dev._ok:   # FREMD, Rueckzug: Auskunft 'wuerde'; die Merker laufen weiter (Beobachtung), Folge und Lauf nicht
+            E = entscheide_wp(dev.g, dev._werte, z, dev._jetzt or time.time(), dev.regel, dev._motor)
+            wuerde = True
+            z['g_wp'] = E['zustand']
+        if erg.get('geschrieben') and dev._werte:
+            for e_ in (dev.kontakt(), dev._e('sg_zustand')):
+                try:
+                    zz_ = dev.ha.zustand(e_) if e_ else None
+                    if isinstance(zz_, dict):
+                        dev._werte[e_] = zz_
+                except Exception:
+                    pass
+        WZ = z.get('g_wp') or {}
+        erg['absicht_soll'] = erg.get('soll') if isinstance(erg.get('soll'), dict) and 'wort' in (erg.get('soll') or {}) else erg.get('absicht_soll')
+        erg['ist_roh'] = erg.get('ist') if isinstance(erg.get('ist'), dict) and 'ok' in erg.get('ist') else erg.get('ist_roh')
+        a = (E or {}).get('aktion') or {}
+        akt = 'Folge %s (%s)' % (a['folge'], a.get('grund')) if a else 'nichts'
+        st0 = str(erg.get('status'))
+        if st0.startswith('STOPP: FREMD: '):
+            erg['status'] = '%s -- wuerde %s' % (st0[len('STOPP: '):].replace(' -- stellt nicht', ''), akt)
+        elif (E or {}).get('fehler') and (st0.startswith('OK') or st0.startswith('SCHATTEN')):
+            erg['status'] = 'FEHLER: %s' % E.get('grund')
+        elif st0.startswith('OK: '):
+            fo = WZ.get('folge') if isinstance(WZ.get('folge'), dict) else None
+            erg['status'] = 'OK: %s' % (('Folge %s Schritt %d (%s)' % (fo.get('art'), int(fo.get('schritt') or 0) + 1, fo.get('grund'))) if fo
+                                        else str((E or {}).get('grund'))[:160])
+        elif st0.startswith('SCHATTEN: wuerde '):
+            erg['status'] = 'SCHATTEN: wuerde %s (%s' % (akt, st0.split('(', 1)[1] if '(' in st0 else ')')
+        erg['grund'] = (E or {}).get('grund')
+        erg['stufe'] = (E or {}).get('stufe')
+        erg['soll'] = _wp_soll(dev, E, WZ) if dev._werte else None
+        erg['wuerde'] = wuerde or bool(erg.get('wuerde_schreiben'))
+        erg['teile'] = (E or {}).get('teile')
+        erg['ist'] = dev.ist_kurz() if dev._werte else None
+        x = None if dev._fremd else (dev.ablauf(z) if dev._werte else None)
+        erg['ablauf'] = None if x is None else rahmen.iso(dt.datetime.fromtimestamp(x, dt.timezone.utc).astimezone())
+        erg['stellt_hier'] = dev.stellt_hier(z) if (not dev._fremd and dev._werte) else {}
+        erg['basis'] = {}
+        fo = WZ.get('folge') if isinstance(WZ.get('folge'), dict) else None
+        erg['folge'] = None if not fo else {'art': fo.get('art'), 'schritt': int(fo.get('schritt') or 0) + 1, 'grund': fo.get('grund'),
+                                            'warte_bis': None if _zahl(fo.get('warte_bis')) is None else rahmen.iso(dt.datetime.fromtimestamp(fo['warte_bis'], dt.timezone.utc).astimezone())}
+        erg['formel'] = (E or {}).get('formel')
+        erg['meldung'] = WZ.get('meldung')
+        erg['profil'] = (dev.g.get('schalten') or {}).get('profil')
+        if dev._werte:
+            erg['zeuge'] = zeuge_wp(dev.g, dev._werte, E, z, dev._jetzt or time.time())
+            rahmen.atomar(os.path.join(d, 'zustand.json'), z)
+    except Exception as e:
+        erg.setdefault('meldungen', []).append('Kanal-Felder: %s' % rahmen.fehler_text(e, 100))
+    rahmen._kanal(d, erg)
+    return erg
+
+
+def teil_neu(ha, g, name, **k):
+    """TREIBER_GERAET_V3: die WP (ist_wp) bekommt WpTeil, jedes andere Geraet GeraetTeil (byte-gleich wie V2; ein Profil-Geraet ohne bekannte
+    Regel bleibt in der PROFIL_SPERRE_V1)"""
+    return WpTeil(ha, g, name, **k) if ist_wp(g) else GeraetTeil(ha, g, name, **k)
+
+
 # ---------------- Lauf ----------------
-def motor_scharf_grund(name):   # SPERRE_V1 + GERAETE_SCHARF_V1 (motor.py MOTOR_V13): ein Geraet ist nur mit Eintrag true an
-    """-> None (scharf.json traegt fuer name scharf true, kein Not-Aus) oder der Grund, warum der Stellweg nicht scharf ist. Wirft nie."""
+def motor_scharf_grund(name, wp=False):   # SPERRE_V1 + GERAETE_SCHARF_V1 (motor.py MOTOR_V13): ein Geraet ist nur mit Eintrag true an
+    """-> None (scharf.json traegt fuer name scharf true, kein Not-Aus) oder der Grund, warum der Stellweg nicht scharf ist. Wirft nie.
+    WP_NOT_AUS_V1 (Bau 1b): die WP (wp=True) kennt den Not-Aus der Akku-Steuerung nicht (motor NICHT_IM_NOT_AUS_FEST; heute in HA ebenso) -- sie
+    haelt der eigene Knopf 'Waermepumpe anhalten' ueber die Formel an."""
     try:
         sp = rahmen.sperre_lesen()
-        if sp.get('not_aus') is not None:
+        if sp.get('not_aus') is not None and not wp:
             return sp['not_aus'].get('grund') or 'Not-Aus'
         if sp.get('alle_aus'):
             return sp['alle_aus']
@@ -1551,10 +2476,10 @@ def motor_scharf_grund(name):   # SPERRE_V1 + GERAETE_SCHARF_V1 (motor.py MOTOR_
         return 'scharf.json nicht lesbar (%s)' % rahmen.fehler_text(e, 60)
 
 
-def motor_sofort(name):   # RUECKZUG_KARENZ_V1: Not-Aus oder scharf.json-Eintrag false (Akt des Nutzers) -> Rueckzug ohne Karenz. Wirft nie.
+def motor_sofort(name, wp=False):   # RUECKZUG_KARENZ_V1: Not-Aus oder scharf.json-Eintrag false (Akt des Nutzers) -> Rueckzug ohne Karenz. Wirft nie.
     try:
         sp = rahmen.sperre_lesen()
-        return sp.get('not_aus') is not None or name in (sp.get('aus') or {})
+        return (sp.get('not_aus') is not None and not wp) or name in (sp.get('aus') or {})   # WP_NOT_AUS_V1
     except Exception:
         return True
 
@@ -1571,9 +2496,13 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
     ap = absicht or rahmen.absicht_std()
     name = g.get('stellweg') or 'ding_%s' % g.get('id')
     d = os.path.join(ordner, rahmen._sauber_name(name))
-    dev = teil or GeraetTeil(ha, g, name)
+    dev = teil or teil_neu(ha, g, name)
+    if ist_wp(g) and not isinstance(dev, WpTeil):   # TREIBER_GERAET_V3: die WP nur mit WpTeil
+        dev = WpTeil(ha, g, name, uhr=dev.uhr, schlaf=dev.schlaf, mono=dev.mono, motor_ordner=dev.motor_ordner, max_s=dev.max_s)
     dev.g0 = g
     dev.ablage = d
+    if isinstance(dev, WpTeil):
+        dev.anlage_mod = anlage_mod
     try:
         sw = stellweg_des_geraets(name, g, anlage_mod)
     except Exception as e:
@@ -1584,8 +2513,8 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
         rahmen._kanal(d, erg)
         return erg
     dev._normal_wort = sw['normal']['wort']
-    motor_aus = motor_scharf_grund(name)   # SPERRE_V1 + GERAETE_SCHARF_V1
-    dev.motor_sofort = motor_sofort(name)   # RUECKZUG_KARENZ_V1: Not-Aus und Eintrag false wirken sofort
+    motor_aus = motor_scharf_grund(name, ist_wp(g))   # SPERRE_V1 + GERAETE_SCHARF_V1; WP_NOT_AUS_V1
+    dev.motor_sofort = motor_sofort(name, ist_wp(g))   # RUECKZUG_KARENZ_V1: Not-Aus und Eintrag false wirken sofort
     if motor_aus:
         sw['nicht_scharf'] = 'Motor: %s' % motor_aus
     a, _ga = rahmen.absicht_lesen(ap, t)
@@ -1598,6 +2527,8 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
         erg = dev.nachsorge(name, erg, d, ordner, rueckzug)
     except Exception as e:
         erg['status'] = 'FEHLER: Nachsorge: %s (Lauf: %s)' % (rahmen.fehler_text(e, 100), str(erg.get('status'))[:100])
+    if isinstance(dev, WpTeil):   # TREIBER_GERAET_V3: Kanal der WP (folge, formel, meldung)
+        return kanal_fertig_wp(dev, d, erg, zl)
     return kanal_fertig(dev, d, erg, zl)
 
 
@@ -1718,7 +2649,7 @@ def schleife(ha, namen, scharf, ordner, absicht, takt=TAKT_S, dauer=None, einmal
             R = sorted(R, key=lambda g_: _kanal_stand(ordner, g_['stellweg']))   # ZEITBUDGET_REIHE_V1 (S5): das am laengsten nicht gelaufene zuerst
             for g in R:
                 n = g['stellweg']
-                tl = teile.setdefault(n, GeraetTeil(ha, g, n, uhr=uhr, schlaf=schlaf))
+                tl = teile.get(n) or teile.setdefault(n, teil_neu(ha, g, n, uhr=uhr, schlaf=schlaf))
                 if einmal:   # EINMAL_OHNE_BEENDEN_V1: Zeitbudget des einen Laufs
                     rest = EINMAL_GESAMT_S - (uhr() - t_lauf)
                     if rest < 2.0:
@@ -1744,10 +2675,10 @@ def schleife(ha, namen, scharf, ordner, absicht, takt=TAKT_S, dauer=None, einmal
         standort_frisch()
         for g in ([] if einmal else R):   # EINMAL_OHNE_BEENDEN_V1: mit --einmal kein geordnetes Beenden
             n = g['stellweg']
-            tl = teile.get(n) or GeraetTeil(ha, g, n, uhr=uhr, schlaf=schlaf)
+            tl = teile.get(n) or teil_neu(ha, g, n, uhr=uhr, schlaf=schlaf)
             try:
                 sw = stellweg_des_geraets(n, g, anlage_mod)
-                ma = motor_scharf_grund(n)
+                ma = motor_scharf_grund(n, ist_wp(g))   # WP_NOT_AUS_V1
                 if ma:
                     sw['nicht_scharf'] = 'Motor: %s' % ma
                 d = os.path.join(ordner or rahmen.ordner_std(), rahmen._sauber_name(n))
@@ -1850,6 +2781,10 @@ class HaAttrappe(object):
             neu = 'on' if dienst == 'turn_on' else 'off'
         elif dienst == 'set_value':
             neu = str(float(daten['value']))
+        elif dienst == 'select_option':   # TREIBER_GERAET_V3 (WP-Profil)
+            neu = str(daten['option'])
+        elif dienst == 'increment':   # TREIBER_GERAET_V3 (Stopp-Zaehler)
+            neu = str(int(float(self.z[eid]['state'])) + 1)
         else:
             raise IOError('HTTP 400: Dienst %s unbekannt' % dienst)
         if eid not in self.klebt and self.z[eid]['state'] != neu:
@@ -1940,6 +2875,7 @@ def selbsttest():
         _selbsttest_regel(chk, D)
         _selbsttest_lauf(chk, D, tmp, mo)
         _selbsttest_werkzeuge(chk, D, tmp)
+        _selbsttest_wp(chk, D, tmp, mo)   # TREIBER_GERAET_V3
     except Exception:
         import traceback
         chk('Ausnahme im Selbsttest: %s' % traceback.format_exc()[-900:].replace('\n', ' | '), False)
@@ -2934,8 +3870,731 @@ def _selbsttest_werkzeuge(chk, D, tmp):
     chk('stellweg_des_geraets roh: Steller aus anlage.json', stellweg_des_geraets('ding_luefter', G[0], M)['steller'] == 'ha_profil')
 
 
+# ---------------- Selbsttest WP (TREIBER_GERAET_V3, WP_GERAET par. 3.4: jede Zeile ein Fall) ----------------
+_WPK, _WPISG, _WPVD = 'switch.test_wp_kontakt', 'sensor.test_wp_isg', 'binary_sensor.test_wp_laeuft'
+_WPST, _WPKH, _WPKW, _WPEC, _WPBA = 'number.test_wp_steigung', 'number.test_wp_komfort', 'number.test_wp_ww', 'number.test_wp_eco', 'select.test_wp_modus'
+_WPZH, _WPZW, _WPZC = 'counter.test_wp_hart', 'counter.test_wp_weich', 'counter.test_wp_hb'
+_WPFA = ['switch.test_b_oben', 'switch.test_b_unten']
+
+
+def _wp_testgeraet(D):
+    g = _geraet(D, 'waermepumpe')
+    g['ziel'] = {'art': 'speicher', 'regel': 'stiebel_wpm_sg4_v1',
+                 'e': {'aktiv': 'input_boolean.test_wp_aktiv', 'kontakt': _WPK, 'sg_zustand': _WPISG, 'verdichter': _WPVD,
+                       'puffer_kwh': 'sensor.test_wp_puffer', 'soc': 'sensor.test_wp_soc', 'entlade_w': 'sensor.test_wp_entlade', 'sonne': 'sun.test',
+                       'verteiler': 'sensor.test_wp_plan', 'ruecklauf': 'sensor.test_wp_rl', 'isg_ziel': 'sensor.test_wp_zi', 'isg_unten': 'sensor.test_wp_un',
+                       'zeuge_start': 'binary_sensor.test_wp_s', 'zeuge_stopp': 'binary_sensor.test_wp_p', 'zeuge_freigabe': 'binary_sensor.test_wp_f',
+                       'angehalten': 'binary_sensor.test_wp_angehalten', 'zaehler_heartbeat': _WPZC},
+                 'w': {'mindestlauf_min': {'entity': 'input_number.test_wp_min_lauf', 'vorgabe': 45},
+                       'puffer_start_kwh': {'entity': 'input_number.test_wp_p_start', 'vorgabe': None},
+                       'puffer_stopp_kwh': {'entity': 'input_number.test_wp_p_stopp', 'vorgabe': None},
+                       'akku_reserve': {'entity': 'input_number.test_wp_reserve', 'vorgabe': 15}}}
+    return g
+
+
+def _wp_testprofil():
+    """geraete_profile.stiebel_wpm_sg4 aufgeloest mit den Test-Entities (Werte und Reihenfolge wie der Katalog; die Zeitreihe gleich_wp_lauf.py
+    nimmt das echte Profil ueber basis.anlage.profil)"""
+    def sw(d, e, **k):
+        return dict({'dienst': d, 'entity': e}, **k)
+
+    def nw(*B, **k):
+        return {'eine' if k.get('eine') else 'alle': list(B)}
+
+    def b(e, op, w, unl, seit=None):
+        x = {'entity': e, 'op': op, 'wert': w, 'unlesbar': unl}
+        if seit:
+            x['seit_min'] = seit
+        return x
+    me4 = {'title': '\u26a0\ufe0f WP Manager', 'message': "ISG hat SG-Ready 4 nach 2 min nicht best\u00e4tigt (Ist: {{ states('%s') }}). Start abgebrochen." % _WPISG}
+    me1 = {'title': '\u26a0\ufe0f WP Manager', 'message': "ISG hat SG-Ready 1 nach Stop nicht best\u00e4tigt (Ist: {{ states('%s') }}). Bitte pr\u00fcfen \u2013 Heartbeat versucht Korrektur." % _WPISG}
+    mha = {'title': '\u26a0\ufe0f WP Heartbeat', 'message': "Switch AN, aber ISG-State ist {{ states('%s') }} statt 4." % _WPISG}
+    mhb = {'title': '\U0001F6A8 WP Heartbeat', 'message': 'ISG h\u00e4ngt in SG-State 4, obwohl Switch AUS ist! Korrekturversuch gesendet \u2013 WP k\u00f6nnte ungewollt heizen.'}
+    PN = 'persistent_notification.create'
+    hb_b = nw(b(_WPISG, '==', '4', 'falsch'), b(_WPK, '==', 'off', 'falsch', 3))
+    return {
+        'ein': [sw('switch.turn_off', list(_WPFA), nur_wenn=nw(*[b(x, '==', 'on', 'falsch') for x in _WPFA], eine=True), bei_fehler='abbrechen'),
+                sw('switch.turn_on', _WPK, bestaetige={'entity': _WPISG, 'wert': '4', 'frist_s': 120},
+                   ohne_bestaetigung=[sw(PN, None, wert=me4, bei_fehler='weiter'), sw('switch.turn_off', _WPK, bei_fehler='abbrechen')], bei_fehler='abbrechen', warte_s=5),
+                sw('number.set_value', _WPST, wert=3, bei_fehler='weiter', warte_s=5), sw('number.set_value', _WPKH, wert=30, bei_fehler='weiter', warte_s=5),
+                sw('number.set_value', _WPKW, wert=10, bei_fehler='weiter', warte_s=5), sw('number.set_value', _WPEC, wert=10, bei_fehler='weiter')],
+        'aus': [sw('switch.turn_off', _WPK, bei_fehler='abbrechen'),
+                sw('counter.increment', None, entity_je_grund={'hart': _WPZH, 'weich': _WPZW, 'satt': _WPZW}, bei_fehler='weiter'),
+                sw(None, None, bestaetige={'entity': _WPISG, 'wert': '1', 'frist_s': 120}, ohne_bestaetigung=[sw(PN, None, wert=me1, bei_fehler='weiter')],
+                   bei_fehler='weiter', warte_s=5),
+                sw('number.set_value', _WPST, wert=1, bei_fehler='weiter', warte_s=5), sw('number.set_value', _WPKH, wert=5, bei_fehler='weiter', warte_s=5),
+                sw('number.set_value', _WPKW, wert=10, bei_fehler='weiter', warte_s=5), sw('select.select_option', _WPBA, wert='program', bei_fehler='weiter', warte_s=5),
+                sw('number.set_value', _WPEC, wert=10, bei_fehler='weiter')],
+        'halten': {
+            'ein': [sw('switch.turn_on', _WPK, bei_fehler='abbrechen'),
+                    sw(PN, None, wert=mha, nur_wenn=nw(b(_WPISG, '!=', '4', 'wahr'), b(_WPK, '==', 'on', 'falsch', 3)), bei_fehler='weiter'),
+                    sw('number.set_value', _WPST, wert=3, nur_wenn=nw(b(_WPST, '!=', 3, 'wahr')), bei_fehler='weiter', warte_s=5),
+                    sw('number.set_value', _WPKH, wert=30, nur_wenn=nw(b(_WPKH, '!=', 30, 'wahr')), bei_fehler='weiter', warte_s=5),
+                    sw('number.set_value', _WPKW, wert=10, nur_wenn=nw(b(_WPKW, '!=', 10, 'wahr')), bei_fehler='weiter'),
+                    sw('number.set_value', _WPEC, wert=10, nur_wenn=nw(b(_WPEC, '!=', 10, 'wahr')), bei_fehler='weiter', warte_vor_s=5)],
+            'aus': [sw('switch.turn_off', _WPK, nur_wenn=hb_b, bei_fehler='abbrechen'), sw(PN, None, wert=mhb, nur_wenn=hb_b, bei_fehler='weiter'),
+                    sw('number.set_value', _WPST, wert=1, nur_wenn=nw(b(_WPST, '!=', 1, 'wahr')), bei_fehler='weiter', warte_s=5),
+                    sw('number.set_value', _WPKH, wert=5, nur_wenn=nw(b(_WPKH, '!=', 5, 'wahr')), bei_fehler='weiter', warte_s=5),
+                    sw('number.set_value', _WPKW, wert=10, nur_wenn=nw(b(_WPKW, '!=', 10, 'wahr')), bei_fehler='weiter', warte_s=5),
+                    sw('select.select_option', _WPBA, wert='program', nur_wenn=nw(b(_WPBA, '!=', 'program', 'wahr')), bei_fehler='weiter'),
+                    sw('number.set_value', _WPEC, wert=10, nur_wenn=nw(b(_WPEC, '!=', 10, 'wahr')), bei_fehler='weiter', warte_vor_s=5)]}}
+
+
+class _WpRegelAttrappe(object):
+    """Testattrappe der Schnittstelle von basis/wp_regel.py (WP_GERAET par. 2): die Urteile kommen aus den Zeugen-Sensoren der Testwelt;
+    angehalten an -> kein Start (die Formel)"""
+
+    def __init__(self, kaputt=False):
+        self.kaputt, self.aufrufe = kaputt, []
+
+    def start_bedingung(self, e, w, W, t, vorher_an):
+        if self.kaputt:
+            raise ValueError('Attrappe kaputt')
+        self.aufrufe.append(('start', vorher_an))
+        return _state(W, e['zeuge_start']) == 'on' and _state(W, e.get('angehalten')) != 'on', {'_vf': 'Attrappe', 'angehalten': _state(W, e.get('angehalten'))}
+
+    def stop_bedingung(self, e, w, W, t):
+        return _state(W, e['zeuge_stopp']) == 'on', {'stop_netz': False}
+
+    def stop_freigabe(self, e, w, W, t, stop_an):
+        self.aufrufe.append(('freigabe', stop_an))
+        return _state(W, e['zeuge_freigabe']) == 'on', {'stop_an': stop_an}
+
+
+class _HaWp(HaAttrappe):
+    """HA-Attrappe mit Ereignissen in der Zeit: die ISG folgt dem Kontakt (an -> '4' nach isg_ein s, aus -> '1' nach isg_aus s; None = klemmt)"""
+
+    def __init__(self, t):
+        HaAttrappe.__init__(self, t)
+        self.ereig, self.isg_ein, self.isg_aus = [], 40.0, 30.0
+
+    def plane(self, nach_s, eid, state, **attr):
+        self.ereig.append((self.t + nach_s, eid, str(state), attr or None))
+
+    def _anwenden(self):
+        for x in sorted([x for x in self.ereig if x[0] <= self.t], key=lambda y: y[0]):
+            self.ereig.remove(x)
+            alt = self.z.get(x[1])
+            if alt is None or alt['state'] != x[2] or x[3]:
+                self.z[x[1]] = {'state': x[2], 'attributes': dict(x[3] or (alt or {}).get('attributes') or {}),
+                                'lc': x[0] if (alt is None or alt['state'] != x[2]) else alt['lc'], 'lu': x[0]}
+
+    def uhr(self):
+        self._anwenden()
+        return self.t
+
+    def schlaf(self, s):
+        self.t += s
+        self._anwenden()
+
+    def bis(self, t):
+        self.t = max(self.t, t)
+        self._anwenden()
+
+    def dienst(self, domain, dienst, daten):
+        r = HaAttrappe.dienst(self, domain, dienst, daten)
+        if daten.get('entity_id') == _WPK:
+            d_ = self.isg_ein if dienst == 'turn_on' else self.isg_aus
+            if d_ is not None:
+                self.ereig = [x for x in self.ereig if x[1] != _WPISG]
+                self.plane(d_, _WPISG, '4' if dienst == 'turn_on' else '1')
+        return r
+
+
+def _selbsttest_wp(chk, D, tmp, mo):
+    G = _wp_testgeraet(D)
+    PROF = _wp_testprofil()
+    T1 = T0.timestamp() + 60.0   # 12:01 -- keine Heartbeat-Minute
+    welten = []
+
+    class Anl(object):
+        def stellweg(self, n):
+            return {'name': n, 'platz': 'waermepumpe', 'steller': 'ha_profil', 'normal': {'wort': 'normal', 'zusatz': {}, 'text': 'n'},
+                    'schutz': [{'name': 'stopp_bei_netzbezug', 'text': 'x'}, {'name': 'mindestlauf', 'text': 'x'}, {'name': 'totmann_schalter', 'text': 'x'}]}
+
+        def nicht_scharf(self):
+            return {}
+
+    def scharf(wert=True):
+        rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'sg_ready': {'scharf': wert, 'seit': rahmen.iso(T0), 'von': 'T'}}})
+
+    def motor(h, alter_s=0.0):
+        os.makedirs(os.path.join(mo, 'lauf'), exist_ok=True)
+        rahmen.atomar(os.path.join(mo, 'lauf', 'zustand.json'), {'laeuft': True, 'status': 'OK', 'um': rahmen.iso(dt.datetime.fromtimestamp(h.t - alter_s, dt.timezone.utc))})
+
+    def welt(t=None, **k):
+        scharf()
+        t = T1 if t is None else t
+        h = _HaWp(t)
+        S = h.setze
+        an = k.get('kontakt', 'off')
+        S(_WPK, an, lc=t - k.get('kontakt_seit', 7200))
+        S(_WPISG, k.get('isg', '4' if an == 'on' else '1'), lc=t - 7200)
+        S(_WPVD, k.get('vd', 'off'), lc=t - k.get('vd_seit', 7200))
+        S('input_boolean.test_wp_aktiv', k.get('aktiv', 'on'), lc=t - 7200)
+        S('sensor.test_wp_puffer', k.get('puffer', 5.0))
+        S('input_number.test_wp_p_start', 8.0)
+        S('input_number.test_wp_p_stopp', 12.0)
+        S('input_number.test_wp_reserve', 15.0)
+        S('input_number.test_wp_min_lauf', 45.0)
+        S('sensor.test_wp_soc', k.get('soc', 60.0))
+        S('sensor.test_wp_entlade', k.get('entlade', 0.0))
+        S('sun.test', 'above_horizon', elevation=k.get('sonne', 15.0))
+        S('sensor.test_wp_plan', 'OK', stand=rahmen.iso(dt.datetime.fromtimestamp(t - (60 if k.get('plan', True) else 3600), dt.timezone.utc)), status='OK', wp_freigabe='an')
+        S('sensor.test_wp_rl', k.get('rl', 40.0))
+        S('sensor.test_wp_zi', k.get('zi', 45.0))
+        S('sensor.test_wp_un', k.get('un', 45.0))
+        for e_, v_ in (('binary_sensor.test_wp_s', k.get('s', 'off')), ('binary_sensor.test_wp_p', k.get('p', 'off')), ('binary_sensor.test_wp_f', k.get('f', 'off')),
+                       ('binary_sensor.test_wp_angehalten', k.get('angehalten', 'off'))):
+            S(e_, v_, lc=t)
+        lauf_w = an == 'on' and k.get('param_lauf', True)
+        for e_, v_ in ((_WPST, 3.0 if lauf_w else 1.0), (_WPKH, 30.0 if lauf_w else 5.0), (_WPKW, 10.0), (_WPEC, 10.0)):
+            S(e_, k.get('par', {}).get(e_, v_))
+        S(_WPBA, 'program')
+        for e_ in (_WPZH, _WPZW, _WPZC):
+            S(e_, '0')
+        for e_ in _WPFA:
+            S(e_, k.get('bad', 'off'))
+        for a in G['ha_regel']:
+            S(a, 'off')
+        o = tempfile.mkdtemp(dir=tmp)
+        os.makedirs(os.path.join(o, 'sg_ready'))
+        open(os.path.join(o, 'sg_ready', rahmen.MARKER), 'w').close()
+        tl = WpTeil(h, G, 'sg_ready', uhr=h.uhr, schlaf=h.schlaf, mono=h.uhr)
+        tl.regel, tl.profil_fest = _WpRegelAttrappe(), PROF
+        welten.append(h)
+        return h, o, tl
+
+    def lauf(h, o, tl, scharf_=True, rueckzug=True, g=None):
+        motor(h)
+        return geraet_lauf(g or G, h, scharf_, o, os.path.join(o, 'keine.json'), dt.datetime.fromtimestamp(h.t, dt.timezone.utc), Anl(), [g or G], tl, rueckzug)
+
+    def minute(h, m):
+        h.bis(T1 + 60.0 * m)
+
+    def kan(o):
+        return rahmen.json_lesen(os.path.join(o, 'sg_ready', 'kanal.json'))[0] or {}
+
+    def zst(o):
+        return (rahmen.json_lesen(os.path.join(o, 'sg_ready', 'zustand.json'))[0] or {}).get('g_wp') or {}
+
+    def L(h, ab=0):
+        r = []
+        for x in h.log[ab:]:
+            dd = json.loads(x[3])
+            r.append((round(x[0] - T1, 1), '%s.%s' % (x[1], x[2]), dd.get('entity_id'), dd.get('value', dd.get('option'))))
+        return r
+
+    def dn(h, ab=0):
+        return [(x[1], x[2], x[3]) for x in L(h, ab)]
+    # --- ist_wp / PROFIL_SPERRE_V1 bleibt sonst
+    g_x = copy.deepcopy(G)
+    g_x['ziel']['regel'] = 'unbekannt_v9'
+    chk('V3 ist_wp: Profil + speicher + Regel stiebel_wpm_sg4_v1 -> WP; unbekannte Regel, ohne Regel, ohne Profil, andere Art -> nicht',
+        ist_wp(G) and not ist_wp(g_x) and not ist_wp(_geraet(D, 'waermepumpe')) and not ist_wp(dict(G, schalten=dict(G['schalten'], profil=None)))
+        and not ist_wp(dict(G, ziel=dict(G['ziel'], art='temperatur_halten'))))
+    h, o, _tl = welt(s='on')
+    hx = HaAttrappe(T1)
+    hx.z = h.z
+    e = geraet_lauf(g_x, hx, True, o, os.path.join(o, 'keine.json'), dt.datetime.fromtimestamp(T1, dt.timezone.utc), Anl(), [g_x], None, True)
+    chk('V3 PROFIL_SPERRE_V1 bleibt fuer ein Profil-Geraet mit unbekannter Regel: STOPP, nichts gesendet (%s)' % e['status'][:60], hx.log == [] and 'Profil' in e['status'])
+    chk('V3 teil_neu: WP -> WpTeil, Luefter -> GeraetTeil', isinstance(teil_neu(h, G, 'sg_ready'), WpTeil) and type(teil_neu(h, _geraet(D, 'luefter'), 'ding_luefter')) is GeraetTeil)
+    # --- Start mit frischem Plan (GRENZSTART_V1 30 s) und Folge ein ueber Laeufe
+    h, o, tl = welt(s='on')
+    e = lauf(h, o, tl)
+    chk('S1 Start: Startbedingung eben an (0 s) -> noch kein Start (%s)' % e.get('grund'), h.log == [] and e['status'].startswith('OK'))
+    minute(h, 1)
+    e = lauf(h, o, tl)
+    k = kan(o)
+    chk('S2 Start nach 60 s mit frischem Plan: Lastabwurf uebersprungen, SG4 an, wartet auf ISG 4 (%s)' % dn(h),
+        dn(h) == [('switch.turn_on', _WPK, None)] and (k.get('folge') or {}).get('art') == 'ein' and (k.get('folge') or {}).get('schritt') == 2
+        and (k.get('folge') or {}).get('warte_bis'))
+    chk('S3 Kanal: stellt_hier {Kontakt: on} (App startete), formel mit Teilen, profil, ablauf (Totmann) (%s)' % k.get('stellt_hier'),
+        k.get('stellt_hier') == {_WPK: 'on'} and (k.get('formel') or {}).get('start', {}).get('teile', {}).get('_vf') == 'Attrappe' and k.get('profil') == 'stiebel_wpm_sg4'
+        and k.get('ablauf') and k['status'].startswith('OK'))
+    minute(h, 2)
+    e = lauf(h, o, tl)
+    chk('S4 naechster Lauf: ISG 4 bestaetigt, Parameter Lauf mit je 5 s Abstand; ECO-WW passt nicht mehr ins Budget (%s)' % L(h),
+        L(h)[1:] == [(125.0, 'number.set_value', _WPST, 3), (130.0, 'number.set_value', _WPKH, 30), (135.0, 'number.set_value', _WPKW, 10)])
+    minute(h, 3)
+    e = lauf(h, o, tl)
+    chk('S5 Folge ueber Laeufe: ECO-WW im naechsten Lauf, Folge fertig (%s)' % L(h)[4:], L(h)[4:] == [(180.0, 'number.set_value', _WPEC, 10)] and not zst(o).get('folge')
+        and zst(o).get('lauf', {}).get('unser') is True)
+    chk('S6 nie persistent_notification an HA, Meldungen nur im Kanal', not any(x[1] == 'persistent_notification' for x in h.log))
+    # --- Start ohne Plan: 7 min
+    h, o, tl = welt(s='on', plan=False)
+    for m_ in range(0, 7):
+        minute(h, m_)
+        lauf(h, o, tl)
+    chk('S7 ohne frischen Plan: nach 6 min noch kein Start', h.log == [])
+    minute(h, 7)
+    lauf(h, o, tl)
+    chk('S8 ohne frischen Plan: Start nach 7 min (%s)' % dn(h), dn(h)[:1] == [('switch.turn_on', _WPK, None)])
+    # --- Mindestpause 30 min (HA 25), Puffer, Manager
+    h, o, tl = welt(s='on', vd_seit=26 * 60)
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)
+    chk('S9 Verdichter aus seit 27 min: kein Start (Mindestpause 30 min, Entscheidung 12.12.)', h.log == [])
+    minute(h, 4)
+    lauf(h, o, tl)
+    chk('S10 Verdichter aus seit 30 min: Start (%s)' % dn(h), dn(h)[:1] == [('switch.turn_on', _WPK, None)])
+    for txt, kw in (('Puffer gleich der Startschwelle', {'puffer': 8.0}), ('Puffer unlesbar', {'puffer': 'unavailable'}), ('Manager aus', {'aktiv': 'off'}),
+                    ('WP angehalten (Formel)', {'angehalten': 'on'})):
+        h, o, tl = welt(s='on', **kw)
+        lauf(h, o, tl)
+        minute(h, 1)
+        e = lauf(h, o, tl)
+        chk('S11 %s -> kein Start (%s)' % (txt, str(e.get('grund'))[:60]), h.log == [])
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    minute(h, 1)
+    motor(h, 2000.0)
+    e = geraet_lauf(G, h, True, o, os.path.join(o, 'keine.json'), dt.datetime.fromtimestamp(h.t, dt.timezone.utc), Anl(), [G], tl, True)
+    chk('S12 Motor-Stopp: nur harmlos -> kein Start (%s)' % str(e.get('grund'))[:70], h.log == [] and 'harmlos' in str(e.get('grund')))
+    G2_ = json.loads(json.dumps(G))   # S12c (Zweitpruefer Paket 8 SOLL 3): ohne schutz.pause_min gilt WP_PAUSE_MIN 30 (Entscheidung 12.12.), mit gewinnt der Wert
+    (G2_.get('schutz') or {}).pop('pause_min', None)
+    e_p = entscheide_wp(G2_, {}, {}, T1, regel=_WpRegelAttrappe())
+    G3_ = json.loads(json.dumps(G)); G3_.setdefault('schutz', {})['pause_min'] = 7
+    e_q = entscheide_wp(G3_, {}, {}, T1, regel=_WpRegelAttrappe())
+    chk('S12c Pause: ohne schutz.pause_min 30 min, mit 7 -> 7 (%s, %s)' % (e_p['teile'].get('pause_min'), e_q['teile'].get('pause_min')),
+        e_p['teile'].get('pause_min') == 30.0 and e_q['teile'].get('pause_min') == 7)
+    zs_ = G['ziel']['e']['zeuge_start']   # S12d START_LUECKE_V1: nach > 180 s ohne Lauf beginnt die Entprellung neu, sonst laeuft sie weiter
+    W_ = {zs_: {'entity_id': zs_, 'state': 'on', 'attributes': {}}}
+    for txt_, lt_, soll_ in (('Luecke 300 s', T1 - 300.0, T1), ('Lauf vor 60 s', T1 - 60.0, T1 - 600.0)):
+        e_l = entscheide_wp(G, W_, {'g_wp': {'start_an': True, 'start_seit': T1 - 600.0, 'lauf_t': lt_}}, T1, regel=_WpRegelAttrappe())
+        chk('S12d %s -> start_seit %s (%s)' % (txt_, 'neu' if soll_ == T1 else 'bleibt', e_l['zustand'].get('start_seit')), e_l['zustand'].get('start_seit') == soll_)
+    h, o, tl = welt(kontakt='on')   # S12b (Zweitpruefer Paket 8 SOLL 3): Heartbeat A bei Motor-Stopp nur harmlos (kein halten_ein, kein Totmann)
+    lauf(h, o, tl)
+    a0 = len(h.log)
+    minute(h, 4)
+    motor(h, 2000.0)
+    e = geraet_lauf(G, h, True, o, os.path.join(o, 'keine.json'), dt.datetime.fromtimestamp(h.t, dt.timezone.utc), Anl(), [G], tl, True)
+    chk('S12b Motor-Stopp an der 5-min-Marke bei laufender WP: Heartbeat A nur harmlos (%s; %s)' % (dn(h, a0), str(e.get('grund'))[:70]),
+        dn(h, a0) == [] and 'harmlos' in str(e.get('grund')) and not zst(o).get('totmann_bis'))
+    # --- Stopp hart Puffer / Akku, nur bei Kontakt an, Zaehler je Grund, Folge aus ueber Laeufe
+    h, o, tl = welt(kontakt='on', puffer=13.0)
+    lauf(h, o, tl)
+    chk('T1 Puffer ueber der Decke eben erst: kein Stopp', h.log == [])
+    minute(h, 1)
+    e = lauf(h, o, tl)
+    chk('T2 Puffer ueber der Decke seit 1 min: Stopp hart -- SG4 aus, Zaehler hart, wartet auf ISG 1 (%s)' % dn(h),
+        dn(h) == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZH, None)] and (zst(o).get('folge') or {}).get('art') == 'aus')
+    minute(h, 2)
+    lauf(h, o, tl)
+    chk('T3 Folge aus: ISG 1 bestaetigt, Parameter Ruhe in Reihenfolge des Profils (%s)' % dn(h)[2:],
+        dn(h)[2:] == [('number.set_value', _WPST, 1), ('number.set_value', _WPKH, 5), ('number.set_value', _WPKW, 10)])
+    minute(h, 3)
+    lauf(h, o, tl)
+    chk('T4 Folge aus fertig: ... Betriebsart program, ECO-WW 10; Zaehler hart 1, weich 0 (%s)' % dn(h)[4:],
+        dn(h)[5:] == [('select.select_option', _WPBA, 'program'), ('number.set_value', _WPEC, 10)] and h.z[_WPZH]['state'] == '1' and h.z[_WPZW]['state'] == '0' and not zst(o).get('folge'))
+    h, o, tl = welt(kontakt='off', puffer=13.0)
+    for m_ in range(0, 3):
+        minute(h, m_)
+        lauf(h, o, tl)
+    chk('T5 Stopp nur bei Kontakt an: Puffer hoch, Kontakt aus -> nichts', h.log == [])
+    for txt, kw, soll in (('SoC unter Reserve und Entladung', {'soc': 10.0, 'entlade': 500.0}, True), ('Entladung unlesbar (Quelle tot, Z124)', {'soc': 10.0, 'entlade': 'unavailable'}, True),
+                          ('SoC unlesbar, keine Entladung', {'soc': 'unknown', 'entlade': 0.0}, False),
+                          ('SoC unlesbar und Entladung (Quelle tot gilt als leer, Zweitpruefer Paket 8)', {'soc': 'unknown', 'entlade': 500.0}, True)):
+        h, o, tl = welt(kontakt='on', **kw)
+        lauf(h, o, tl)
+        a0 = len(h.log)
+        minute(h, 1)
+        lauf(h, o, tl)
+        chk('T6 Akku: %s -> %s (%s)' % (txt, 'Stopp hart nach 30 s' if soll else 'kein Stopp', dn(h)), a0 == 0 and (dn(h)[:2] == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZH, None)]) == soll
+            and (soll or h.log == []))
+    # --- Stopp weich Tag/Nacht
+    h, o, tl = welt(kontakt='on', f='on', sonne=15.0)
+    for m_ in range(0, 15):
+        minute(h, m_)
+        lauf(h, o, tl)
+    chk('T7 weich Tag: Freigabe an seit 14 min -> kein Stopp (nur Heartbeat-Totmann) (%s)' % sorted(set(dn(h))), all(x == ('switch.turn_on', _WPK, None) for x in dn(h)))
+    a0 = len(h.log)
+    minute(h, 15)
+    lauf(h, o, tl)
+    chk('T8 weich Tag: nach 15 min Stopp weich, Zaehler weich (%s)' % dn(h, a0), dn(h, a0)[:2] == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZW, None)])
+    h, o, tl = welt(kontakt='on', f='on', sonne=5.0)
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)
+    chk('T9 weich Nacht: nach 1 min noch nicht', h.log == [])
+    minute(h, 2)
+    lauf(h, o, tl)
+    chk('T10 weich Nacht (Sonne < 10 Grad): nach 2 min Stopp weich (%s)' % dn(h), dn(h)[:2] == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZW, None)])
+    # --- Stopp satt
+    for txt, kw, soll, spaeter in (('erfuellt (Ruecklauf = Ziel - 3)', {'rl': 42.0, 'zi': 45.0, 'un': 40.0}, True, None),
+                                   ('Fuehler unlesbar = satt', {'rl': 'unavailable', 'zi': 45.0, 'un': 40.0}, True, None),
+                                   ('nicht erfuellt, kein zweiter Versuch', {'rl': 30.0, 'zi': 45.0, 'un': 40.0}, False, 44.0)):
+        h, o, tl = welt(kontakt='on', vd='on', vd_seit=600, **kw)
+        lauf(h, o, tl)
+        h.plane(60.0, _WPVD, 'off')
+        for m_ in range(1, 6):
+            minute(h, m_)
+            lauf(h, o, tl)
+        a0 = len(h.log)
+        minute(h, 6)
+        lauf(h, o, tl)
+        st_ = [x for x in dn(h) if x[0] != 'switch.turn_on']   # 12:05 haelt Heartbeat A den Lauf (turn_on)
+        ok_ = (st_[:2] == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZW, None)]) == soll and not any(x[0] != 'switch.turn_on' for x in dn(h)[:a0])
+        if spaeter is not None:
+            h.setze('sensor.test_wp_rl', spaeter)
+            for m_ in (7, 8):
+                minute(h, m_)
+                lauf(h, o, tl)
+            ok_ = ok_ and not any(x[0] == 'switch.turn_off' for x in dn(h))
+        chk('T11 satt %s (%s)' % (txt, dn(h)), ok_)
+    # --- Stopp unterbricht die Folge ein; ein Start nie die Folge aus
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)
+    h.setze('sensor.test_wp_soc', 10.0)
+    h.setze('sensor.test_wp_entlade', 800.0)
+    minute(h, 1.5)
+    minute(h, 2)
+    lauf(h, o, tl)   # akku_hart_seit gesetzt; die Folge ein bestaetigt und stellt weiter
+    minute(h, 3)
+    lauf(h, o, tl)
+    chk('T12 Stopp hart unterbricht die laufende Folge ein (mode restart) (%s)' % dn(h),
+        ('switch.turn_off', _WPK, None) in dn(h) and ('counter.increment', _WPZH, None) in dn(h) and dn(h).index(('switch.turn_off', _WPK, None)) > 0)
+    h, o, tl = welt(kontakt='on', puffer=13.0)
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)   # Folge aus beginnt, wartet auf ISG 1
+    h.setze('sensor.test_wp_puffer', 5.0)
+    h.setze('binary_sensor.test_wp_s', 'on')
+    h.isg_aus = None
+    h.ereig = []
+    for m_ in (2, 3):
+        minute(h, m_)
+        lauf(h, o, tl)
+    chk('T13 Start unterbricht nie die Folge aus (Startbedingung an, Folge aus wartet auf ISG 1) (%s)' % dn(h)[2:], ('switch.turn_on', _WPK, None) not in dn(h)
+        and (zst(o).get('folge') or {}).get('art') == 'aus')
+    # --- ISG bestaetigt nicht: Meldung im Kanal, SG4 aus, Abbruch
+    h, o, tl = welt(s='on')
+    h.isg_ein = None
+    h.setze(_WPISG, '2')
+    lauf(h, o, tl)
+    for m_ in (1, 2, 3):
+        minute(h, m_)
+        e = lauf(h, o, tl)
+    k = kan(o)
+    chk('T14 ISG bestaetigt SG4 nicht in 120 s: SG4 aus, Folge abgebrochen, Status FEHLER, Meldung im Kanal mit Ist-Wert (%s / %s)' % (dn(h), str(k.get('meldung'))[:90]),
+        dn(h) == [('switch.turn_on', _WPK, None), ('switch.turn_off', _WPK, None)] and e['status'].startswith('FEHLER') and 'Ist: 2' in str((k.get('meldung') or {}).get('text'))
+        and not zst(o).get('folge') and L(h)[1][0] == 180.0)
+    # --- Heartbeat: Minute % 5, einmal je Minute, B/A/Totmann/C
+    h, o, tl = welt(t=T0.timestamp() + 240.0, par={_WPST: 3.0})
+    e = lauf(h, o, tl)
+    chk('H1 Heartbeat nicht an 12:04', h.log == [])
+    h.bis(T0.timestamp() + 300.0)
+    e = lauf(h, o, tl)
+    chk('H2 Heartbeat B an 12:05: Kontakt aus -> Ruhe-Parameter nur wo abweichend (Steigung 1) (%s)' % dn(h), dn(h) == [('number.set_value', _WPST, 1)])
+    h, o, tl = welt(t=T0.timestamp() + 300.0, kontakt='on', f='on')
+    lauf(h, o, tl)
+    h.schlaf(20)
+    lauf(h, o, tl)
+    chk('H3 Totmann: Kontakt an, Manager an, Freigabe an -> turn_on, einmal je Minute (%s)' % dn(h), dn(h) == [('switch.turn_on', _WPK, None)])
+    h, o, tl = welt(t=T0.timestamp() + 300.0, kontakt='on', par={_WPST: 1.0}, kontakt_seit=600)
+    h.setze(_WPISG, '2')
+    lauf(h, o, tl)
+    k = kan(o)
+    chk('H4 Heartbeat A: Freigabe aus -> SG4 an, Steigung 3; Meldung ISG nicht 4 seit 3 min im Kanal (%s)' % dn(h),
+        dn(h) == [('switch.turn_on', _WPK, None), ('number.set_value', _WPST, 3)] and 'statt 4' in str((k.get('meldung') or {}).get('text')))
+    h, o, tl = welt(t=T0.timestamp() + 270.0, kontakt='on')
+    lauf(h, o, tl)
+    h.setze('sensor.test_wp_puffer', 13.0)
+    h.bis(T0.timestamp() + 300.0)
+    lauf(h, o, tl)
+    k = kan(o)
+    chk('H5 Heartbeat C: Puffer ueber der Decke (noch keine 60 s) -> SG4 aus, Zaehler heartbeat, Meldung Zweig C im Kanal (%s)' % dn(h),
+        dn(h) == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZC, None)] and 'Zweig C' in str((k.get('meldung') or {}).get('text'))
+        and 'Puffer 13.0 kWh ueber Decke 12' in str((k.get('meldung') or {}).get('text')))
+    h, o, tl = welt(t=T0.timestamp() + 270.0, kontakt='on', f='on')
+    lauf(h, o, tl)
+    h.setze('sensor.test_wp_puffer', 13.0)
+    h.bis(T0.timestamp() + 300.0)
+    lauf(h, o, tl)
+    chk('H6 Totmann und Zweig C in einem Heartbeat (wie HA: erst turn_on, dann C) (%s)' % dn(h),
+        dn(h) == [('switch.turn_on', _WPK, None), ('switch.turn_off', _WPK, None), ('counter.increment', _WPZC, None)])
+    h, o, tl = welt(t=T0.timestamp() - 1200.0, kontakt='on', f='on', sonne=15.0)
+    for m_ in range(0, 21):   # Sonne wechselt je Minute ueber/unter 10 Grad: kein weicher Stopp, die Freigabe bleibt an
+        h.setze('sun.test', 'above_horizon', elevation=15.0 if m_ % 2 == 0 else 5.0)
+        h.bis(T0.timestamp() - 1200.0 + 60.0 * m_)
+        lauf(h, o, tl)
+    chk('H7 Heartbeat C: Freigabe an seit 20 min, die Regel hat nicht gestoppt -> Totmann, SG4 aus, Zaehler heartbeat (%s)' % sorted(set(dn(h))),
+        dn(h)[-3:] == [('switch.turn_on', _WPK, None), ('switch.turn_off', _WPK, None), ('counter.increment', _WPZC, None)]
+        and all(x == ('switch.turn_on', _WPK, None) for x in dn(h)[:-3]) and 'Freigabe seit 20 min' in str((kan(o).get('meldung') or {}).get('text')))
+    h, o, tl = welt(kontakt='on')
+    lauf(h, o, tl)
+    h.setze('input_boolean.test_wp_aktiv', 'off')
+    minute(h, 1)
+    lauf(h, o, tl)
+    chk('H8 WP Manager aus bei laufender WP: Zweig C sofort (keine 5-min-Marke) (%s)' % dn(h), dn(h) == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZC, None)])
+    # --- Uebergangstabelle par. 3.4
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)   # Folge ein liegt
+    h.setze(G['ha_regel'][1], 'on')
+    minute(h, 2)
+    e = lauf(h, o, tl)
+    k = kan(o)
+    chk('U1 FREMD (eine HA-Regel an): nichts geschrieben, Folge und Lauf vergessen, stellt_hier leer, Status FREMD wuerde (%s)' % e['status'][:70],
+        dn(h) == [('switch.turn_on', _WPK, None)] and not zst(o).get('folge') and not zst(o).get('lauf') and k.get('stellt_hier') == {}
+        and e['status'].startswith('FREMD: HA-Regel') and 'wuerde' in e['status'])
+    # U1b (Zweitpruefer Paket 8 SOLL 3): die HA-Regel geht MITTEN in der Folge an (nach dem Kontakt, vor den Parametern) -- kein weiterer Dienst
+    hb_, ob_, tb_ = welt(s='on')
+    hb_.isg_ein = 5.0
+    lauf(hb_, ob_, tb_)
+    minute(hb_, 1)
+    hb_.nach_dienst = lambda eid, neu: hb_.setze(G['ha_regel'][0], 'on') if eid == _WPK and neu == 'on' else None
+    try:
+        e1b = lauf(hb_, ob_, tb_)
+    finally:
+        hb_.nach_dienst = None
+    chk('U1b HA-Regel geht mitten in der Folge an: nach dem Kontakt kein Dienst mehr, Folge weg (%s; %s)' % (dn(hb_), str(e1b.get('status'))[:60]),
+        dn(hb_) == [('switch.turn_on', _WPK, None)] and not zst(ob_).get('folge'))
+    h.setze(_WPST, 1.0)
+    h.setze(G['ha_regel'][1], 'off')
+    h.bis(T0.timestamp() + 300.0)
+    e = lauf(h, o, tl)
+    k = kan(o)
+    chk('U2 Uebernahme (HA-Regeln aus, Kontakt an): keine Folge ein, Lauf uebernommen (Mindestlauf ab last_changed), Heartbeat A setzt Parameter (%s)' % dn(h)[1:],
+        zst(o).get('lauf', {}).get('wie') == 'uebernommen' and abs(zst(o)['lauf']['start'] - h.z[_WPK]['lc']) < 1.0 and k.get('stellt_hier') == {_WPK: 'on'}
+        and dn(h)[1:] == [('switch.turn_on', _WPK, None), ('number.set_value', _WPST, 3), ('number.set_value', _WPKH, 30)])
+    h, o, tl = welt(par={_WPKH: 30.0})
+    h.setze(G['ha_regel'][0], 'on')
+    lauf(h, o, tl)
+    h.setze(G['ha_regel'][0], 'off')
+    h.bis(T0.timestamp() + 300.0)
+    lauf(h, o, tl)
+    chk('U3 Uebernahme (Kontakt aus): Ruhe, Heartbeat B setzt die Ruhe-Parameter (%s)' % dn(h), dn(h) == [('number.set_value', _WPKH, 5)] and not zst(o).get('lauf'))
+    h, o, tl = welt()
+    lauf(h, o, tl)
+    h.setze(_WPK, 'on')
+    h.setze(_WPISG, '4')
+    minute(h, 1)
+    e = lauf(h, o, tl)
+    k = kan(o)
+    chk('U4 fremdes an: gilt als Lauf (ab last_changed), keine Handpause, stellt_hier leer (%s)' % e['status'][:50],
+        zst(o).get('lauf', {}).get('wie') == 'fremd' and not e['status'].startswith('PAUSE') and k.get('stellt_hier') == {} and h.log == [])
+    h.setze('sensor.test_wp_puffer', 13.0)
+    for m_ in (2, 3):
+        minute(h, m_)
+        lauf(h, o, tl)
+    chk('U5 fremdes an: Stopp nach den Regeln (Stopp hart) (%s)' % dn(h), dn(h)[:2] == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZH, None)])
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    for m_ in (1, 2, 3):
+        minute(h, m_)
+        lauf(h, o, tl)
+    h.setze('binary_sensor.test_wp_s', 'off')
+    h.setze(_WPK, 'off')   # Totmann des Shelly
+    minute(h, 3.5)
+    e = lauf(h, o, tl)
+    a0 = len(h.log)
+    chk('U6 fremdes aus (Shelly): gilt als Stopp, Lauf vergessen, Ruhe offen, keine Handpause (%s)' % e['status'][:50], not zst(o).get('lauf') and zst(o).get('ruhe_offen')
+        and not e['status'].startswith('PAUSE'))
+    minute(h, 4)
+    lauf(h, o, tl)
+    chk('U7 fremdes aus: Heartbeat B setzt die Ruhe-Parameter (%s)' % dn(h, a0), dn(h, a0)[:2] == [('number.set_value', _WPST, 1), ('number.set_value', _WPKH, 5)]
+        and not zst(o).get('ruhe_offen'))
+    # Rueckzug mit Karenz (Marker weg), eigener Lauf nach dem Mindestlauf
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    for m_ in (1, 2, 3):
+        minute(h, m_)
+        lauf(h, o, tl)
+    h.setze('binary_sensor.test_wp_s', 'off')
+    os.remove(os.path.join(o, 'sg_ready', rahmen.MARKER))
+    minute(h, 50)
+    a0 = len(h.log)
+    e = lauf(h, o, tl)
+    for m_ in (51, 52, 53, 54):
+        minute(h, m_)
+        lauf(h, o, tl)
+    chk('U8 Rueckzug (Marker weg): 4 min Karenz -> nichts geschrieben (%s)' % e['status'][:60], dn(h, a0) == [] and e['status'].startswith('RUECKZUG wartet'))
+    minute(h, 55)
+    e = lauf(h, o, tl)
+    chk('U9 Rueckzug nach 5 min: Folge aus (SG4 aus, ohne Stopp-Zaehler) (%s)' % dn(h, a0), dn(h, a0) == [('switch.turn_off', _WPK, None)] and e['status'].startswith('RUECKZUG')
+        and (zst(o).get('folge') or {}).get('art') == 'aus')
+    minute(h, 56)
+    lauf(h, o, tl)
+    chk('U10 Rueckzug: die Folge aus laeuft ohne scharf zu Ende (Ruhe-Parameter) (%s)' % dn(h, a0)[1:], dn(h, a0)[1:3] == [('number.set_value', _WPST, 1), ('number.set_value', _WPKH, 5)])
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)   # Folge ein liegt, wartet auf ISG 4
+    os.remove(os.path.join(o, 'sg_ready', rahmen.MARKER))
+    minute(h, 2)
+    e = lauf(h, o, tl)
+    chk('U10b darf nicht mehr stellen (Marker weg) mitten in der Folge ein: Folge verworfen, nichts weiter gesendet (%s)' % e['status'][:50],
+        dn(h) == [('switch.turn_on', _WPK, None)] and not zst(o).get('folge') and zst(o).get('lauf', {}).get('unser') is True)
+    # Rueckzug sofort (scharf.json Eintrag false), aber nach dem Mindestlauf; ohne eigenen Lauf nichts
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    for m_ in (1, 2, 3):
+        minute(h, m_)
+        lauf(h, o, tl)
+    h.setze('binary_sensor.test_wp_s', 'off')
+    minute(h, 10)
+    a0 = len(h.log)
+    scharf(False)
+    motor(h)
+    e = geraet_lauf(G, h, True, o, os.path.join(o, 'keine.json'), dt.datetime.fromtimestamp(h.t, dt.timezone.utc), Anl(), [G], tl, True)
+    chk('U11 Rueckzug sofort (Eintrag false), Mindestlauf haelt noch -> nichts (%s)' % e.get('meldungen', [])[-1:], dn(h, a0) == [])
+    h.bis(T1 + 60 * 48)
+    motor(h)
+    e = geraet_lauf(G, h, True, o, os.path.join(o, 'keine.json'), dt.datetime.fromtimestamp(h.t, dt.timezone.utc), Anl(), [G], tl, True)
+    chk('U12 Rueckzug sofort nach dem Mindestlauf: Folge aus (%s)' % dn(h, a0), dn(h, a0)[:1] == [('switch.turn_off', _WPK, None)])
+    scharf()
+    h, o, tl = welt(kontakt='on')
+    scharf(False)
+    motor(h)
+    e = geraet_lauf(G, h, True, o, os.path.join(o, 'keine.json'), dt.datetime.fromtimestamp(h.t, dt.timezone.utc), Anl(), [G], tl, True)
+    chk('U13 Rueckzug ohne eigenen Lauf (fremdes an): nichts', h.log == [])
+    scharf()
+    # Not-Aus: sofort, ohne Mindestlauf
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    for m_ in (1, 2, 3):
+        minute(h, m_)
+        lauf(h, o, tl)
+    a0 = len(h.log)
+    rahmen.atomar(os.path.join(mo, 'not_aus.json'), {'fassung': rahmen.NOT_AUS_FASSUNG, 'seit': rahmen.iso(T0), 'von': 'T'})
+    try:
+        for m_ in (4, 6, 8, 10, 12):   # ueber RUECKZUG_KARENZ_S hinaus: auch der verzoegerte Rueckzug darf nicht kommen
+            minute(h, m_)
+            e = lauf(h, o, tl)
+    finally:
+        os.remove(os.path.join(mo, 'not_aus.json'))
+    chk('U14 WP_NOT_AUS_V1: der Not-Aus der Akku-Steuerung trifft die WP nicht -- kein Stopp, kein Schreiben ausser dem Lauf (%s)' % dn(h, a0),
+        ('switch.turn_off', _WPK, None) not in dn(h, a0) and not str(e.get('status')).startswith('FEHLER')
+        and 'RUECKZUG' not in str(e.get('status')) and not any('RUECKZUG' in m for m in (e.get('meldungen') or [])))
+    h, o, tl = welt(s='on')   # U14c: Marker weg (darf nicht stellen) UND Not-Aus -- fuer die WP gilt die Karenz trotzdem
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)
+    os.remove(os.path.join(o, 'sg_ready', rahmen.MARKER))
+    rahmen.atomar(os.path.join(mo, 'not_aus.json'), {'fassung': rahmen.NOT_AUS_FASSUNG, 'seit': rahmen.iso(T0), 'von': 'T'})
+    try:
+        minute(h, 2)
+        e = lauf(h, o, tl)
+    finally:
+        os.remove(os.path.join(mo, 'not_aus.json'))
+        open(os.path.join(o, 'sg_ready', rahmen.MARKER), 'w').close()
+    chk('U14c WP_NOT_AUS_V1: Marker weg + Not-Aus -> Rueckzug wartet die Karenz ab (%s)' % e.get('status'),
+        'RUECKZUG wartet' in str(e.get('status')) or any('RUECKZUG wartet' in m for m in (e.get('meldungen') or [])))
+    # WP angehalten ueber die Formel: kein Start; Stopp ueber die Freigabe (nach dem Mindestlauf, den die Formel rechnet)
+    h, o, tl = welt(kontakt='on', angehalten='on', s='on', p='on')
+    for m_ in range(0, 3):
+        minute(h, m_)
+        lauf(h, o, tl)
+    h.setze('binary_sensor.test_wp_f', 'on')
+    for m_ in range(3, 6):
+        minute(h, m_)
+        lauf(h, o, tl)
+    chk('U15 WP angehalten: Stopp-Bedingung, ohne Freigabe kein Stopp, mit Freigabe nach 15 min (Tag) noch nicht', not any(x[0] == 'switch.turn_off' for x in dn(h)))
+    for m_ in range(6, 19):
+        minute(h, m_)
+        lauf(h, o, tl)
+    chk('U16 WP angehalten: Stopp weich ueber die Freigabe der Formel (%s)' % [x for x in dn(h) if x[0] != 'switch.turn_on'][:2],
+        ('switch.turn_off', _WPK, None) in dn(h) and ('counter.increment', _WPZW, None) in dn(h))
+    # Test-Sperre
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)   # Folge ein liegt
+    rahmen.atomar(os.path.join(o, 'sg_ready', 'test.json'), {'fassung': te.TEST_SPERRE_FASSUNG, 'stellweg': 'sg_ready', 'bis': rahmen.iso(dt.datetime.fromtimestamp(h.t + 600, dt.timezone.utc))})
+    for m_ in (2, 3):
+        minute(h, m_)
+        e = lauf(h, o, tl)
+    chk('U17 Test-Sperre: nichts geschrieben, die Folge wartet (%s)' % e['status'][:50], dn(h) == [('switch.turn_on', _WPK, None)] and (zst(o).get('folge') or {}).get('art') == 'ein')
+    # App-Neustart mitten in einer Folge; Folge ein aelter als 10 min verwerfen
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)
+    tl2 = WpTeil(h, G, 'sg_ready', uhr=h.uhr, schlaf=h.schlaf, mono=h.uhr)
+    tl2.regel, tl2.profil_fest = _WpRegelAttrappe(), PROF
+    minute(h, 2)
+    lauf(h, o, tl2)
+    chk('U18 App-Neustart mitten in der Folge ein: neue Instanz setzt fort (bestaetigt, Parameter) (%s)' % dn(h)[1:], dn(h)[1:2] == [('number.set_value', _WPST, 3)])
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)
+    z_ = rahmen.json_lesen(os.path.join(o, 'sg_ready', 'zustand.json'))[0]
+    z_['g_wp']['folge']['begonnen'] = h.t - 660
+    rahmen.atomar(os.path.join(o, 'sg_ready', 'zustand.json'), z_)
+    h.setze('binary_sensor.test_wp_s', 'off')
+    tl3 = WpTeil(h, G, 'sg_ready', uhr=h.uhr, schlaf=h.schlaf, mono=h.uhr)
+    tl3.regel, tl3.profil_fest = _WpRegelAttrappe(), PROF
+    minute(h, 2)
+    e = lauf(h, o, tl3)
+    chk('U19 Folge ein aelter als 10 min nach dem Neustart: verworfen, nichts weiter gestellt (%s)' % str(e.get('grund'))[:60],
+        dn(h) == [('switch.turn_on', _WPK, None)] and not zst(o).get('folge') and 'verworfen' in str(e.get('grund')))
+    h, o, tl = welt(kontakt='on', puffer=13.0)
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)   # Folge aus liegt
+    z_ = rahmen.json_lesen(os.path.join(o, 'sg_ready', 'zustand.json'))[0]
+    z_['g_wp']['folge']['begonnen'] = h.t - 1200
+    rahmen.atomar(os.path.join(o, 'sg_ready', 'zustand.json'), z_)
+    tl3 = WpTeil(h, G, 'sg_ready', uhr=h.uhr, schlaf=h.schlaf, mono=h.uhr)
+    tl3.regel, tl3.profil_fest = _WpRegelAttrappe(), PROF
+    minute(h, 2)
+    lauf(h, o, tl3)
+    chk('U20 eine liegende Folge aus laeuft nach dem Neustart weiter, auch alt (%s)' % dn(h)[2:3], dn(h)[2:3] == [('number.set_value', _WPST, 1)])
+    # HA-Neustart / unlesbar
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)
+    h.setze(_WPK, 'unavailable')
+    minute(h, 2)
+    e = lauf(h, o, tl)
+    chk('U21 HA-Neustart (Kontakt unavailable): FEHLER, keine Entscheidung, Folge wartet (%s)' % e['status'][:60],
+        e['status'].startswith('FEHLER') and dn(h) == [('switch.turn_on', _WPK, None)] and (zst(o).get('folge') or {}).get('art') == 'ein')
+    h.weg = True
+    minute(h, 3)
+    e = lauf(h, o, tl)
+    h.weg = False
+    chk('U22 HA nicht erreichbar: FEHLER, nichts geschrieben (%s)' % e['status'][:50], e['status'].startswith('FEHLER') and len(h.log) == 1)
+    h, o, tl = welt(s='on')
+    tl.regel = _WpRegelAttrappe(kaputt=True)
+    lauf(h, o, tl)
+    minute(h, 1)
+    e = lauf(h, o, tl)
+    chk('U23 Regel wirft: FEHLER im Kanal, nichts geschrieben (%s)' % e['status'][:60], e['status'].startswith('FEHLER: Regel') and h.log == [])
+    h, o, tl = welt(s='on')
+    e = lauf(h, o, tl, scharf_=False)
+    minute(h, 1)
+    e = lauf(h, o, tl, scharf_=False)
+    chk('U24 Schatten (ohne --scharf): nichts geschrieben, Kanal wuerde Folge ein, keine Folge im Zustand (%s)' % e['status'][:70],
+        h.log == [] and e['status'].startswith('SCHATTEN: wuerde Folge ein') and not zst(o).get('folge'))
+    chk('U25 nie persistent_notification an HA (alle Welten)', not any(x[1] == 'persistent_notification' for h_ in welten for x in h_.log))
+    h, o, tl = welt(s='on')
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)
+    chk('U27 Hysterese: zweiter Lauf ruft start_bedingung mit vorher_an True; die Freigabe bekommt stop_an', tl.regel.aufrufe.count(('start', True)) == 1
+        and ('freigabe', False) in tl.regel.aufrufe)
+    # Schreiben nur ueber die Glieder des Profils: alle gesendeten Entities stehen im Profil
+    ents = set(wp_profil_entities(PROF)) | {_WPZC}
+    chk('U28 alle Dienste der WP nur an Entities des Profils (und Zaehler heartbeat)', all(json.loads(x[3]).get('entity_id') in ents for h_ in welten for x in h_.log))
+
+
 # ---------------- Mutanten ----------------
 MUTANTEN = [
+    ("                    self._vor_dienst()   # FREMD_HA_V1: vor JEDEM schreibenden Dienst", "                    pass", 'Profilschritt ohne FREMD vor dem Dienst (U1b)'),
+    ("        except _FremdAbbruch as x:   # FREMD_REIN_V1: die HA-Regel ging an -- nichts mehr schreiben\n            WZ.pop('folge', None)", "        except _FremdAbbruch as x:   # FREMD_REIN_V1: die HA-Regel ging an -- nichts mehr schreiben\n            pass", 'FremdAbbruch laesst die Folge liegen (U1b)'),
+    ("                if harmlos:\n                    grund = 'Heartbeat A faellig", "                if False:\n                    grund = 'Heartbeat A faellig", 'Heartbeat A trotz Motor-Stopp (S12b)'),
+    ("_jfloat(_jstates(werte, e.get('soc')), 0.0) <", "_jfloat(_jstates(werte, e.get('soc')), 100.0) <", 'SoC unlesbar nicht hart (T6)'),
+    ("    if lz is not None and t - lz > WP_LUECKE_S:", "    if False:", 'START_LUECKE_V1 (S12d)'),
+    ("    pause = WP_PAUSE_MIN if pause is None else pause", "    pause = 0.0 if pause is None else pause", 'WP_PAUSE_MIN ohne schutz.pause_min (S12c)'),
+    ("        if sp.get('not_aus') is not None and not wp:", "        if sp.get('not_aus') is not None:", 'WP_NOT_AUS_V1 scharf_grund'),
+    ("        return (sp.get('not_aus') is not None and not wp) or", "        return (sp.get('not_aus') is not None) or", 'WP_NOT_AUS_V1 sofort'),
     ("'auskunft': list(GERAET_AUSKUNFT), 'nicht_verfuegbar': []}   # RANG_AUSKUNFT_V1", "'auskunft': [], 'nicht_verfuegbar': []}", 'RANG_AUSKUNFT_V1 aus'),
     ("if not gef >= P['ziel.gefaelle_min_k']:", "if not gef > P['ziel.gefaelle_min_k']:", 'L5 Gefaelle-Grenze'),
     ("noetig = hn is not None and zz['wert'] < hn and (immer or gern_frei)", "noetig = hn is not None and zz['wert'] <= hn and (immer or gern_frei)", 'L4 Ziel-Grenze'),
@@ -2982,7 +4641,7 @@ MUTANTEN = [
     ("            if not sofort and (self._jetzt or self.uhr()) - seit < RUECKZUG_KARENZ_S:", "            if False:", 'N6 Karenz'),
     ("            sofort = getattr(self, 'motor_sofort', False) or not sp_.get('steller_passt')", "            sofort = False", 'N6 sofort bei Not-Aus/Eintrag false/Steller'),
     ("            if z0.pop('g_darf_nicht_seit', None) is not None:", "            if False:", 'N6 Uhr beginnt neu'),
-    ("ab.get('fassung') == FASSUNG and _zahl(ab.get('basis')) is not None", "_zahl(ab.get('basis')) is not None", 'basis.json nur eigene Fassung'),
+    ("ab.get('fassung') == BASIS_FASSUNG and _zahl(ab.get('basis')) is not None", "_zahl(ab.get('basis')) is not None", 'basis.json nur eigene Fassung'),
     ("        darf = erg.get('betrieb') == 'scharf'\n        if not self._ok or not sp_ or self._fremd:", "        darf = True\n        if not self._ok or not sp_ or self._fremd:", 'Nachsorge nur hinter der Dreifach-Sperre'),
     ("            if st not in ('on', 'off'):   # KONTAKT_EINZELN_V1\n", "            if st not in ('on', 'off'):   # KONTAKT_EINZELN_V1\n                return False\n", 'M2 ein unlesbarer Kontakt blockiert nicht'),
     ("                if k['id'] in self._unlesbar or k['id'] in self._pausiert:   # KONTAKT_EINZELN_V1 / HAND_KONTAKT_V1", "                if k['id'] in self._unlesbar:   # KONTAKT_EINZELN_V1 / HAND_KONTAKT_V1", 'M3 Hand ruht je Kontakt'),
@@ -2994,7 +4653,6 @@ MUTANTEN = [
     ("        if (wo.get('noetig') or {}).get('ohne_plan'):\n            wort = 'frei'", "        if True:\n            wort = 'frei'", 'ohne Absicht Normalzustand (ohne_plan false)'),
     ("            if b is not None and g is not None and ist is not None and abs(ist - g) <= TOL and abs(g - b) > TOL:\n                r.append((eid, b, None))", "            if b is not None and ist is not None and abs(ist - b) > TOL:\n                r.append((eid, b, None))", 'nur eigene Werte (Zahl)'),
     ("            self._dienst(eid, ziel, gesendet)\n                if kid is not None:", "            self._dienst(eid, ziel, gesendet, True)\n                if kid is not None:", 'Beenden nie bei FREMD'),
-    ("        if sp.get('not_aus') is not None:\n            return sp['not_aus'].get('grund') or 'Not-Aus'", "        if False:\n            return sp['not_aus'].get('grund') or 'Not-Aus'", 'motor_scharf_grund Not-Aus'),
     ("        if name in (sp.get('aus') or {}):\n            return sp['aus'][name]", "        if False:\n            return sp['aus'][name]", 'motor_scharf_grund aus-Eintrag'),
     ("                    if rest < 2.0:", "                    if False:", 'Zeitbudget ueberspringen'),
     ("            R = sorted(R, key=lambda g_: _kanal_stand(ordner, g_['stellweg']))", "            R = list(R)", 'S5 Reihenfolge nach Alter (Selbsttest prueft _kanal_stand)'),
@@ -3006,6 +4664,39 @@ MUTANTEN = [
     ("if gilt:\n                return {'ok': True, 'wort': None, 'roh': {'test': text}", "if False:\n                return {'ok': True, 'wort': None, 'roh': {'test': text}", 'TEST_SPERRE'),
     ("    sw['hand_pause_s'] = hm * 60.0 if hm is not None and hm >= 0 else 0.0", "    sw['hand_pause_s'] = 0.0", 'L13 hand_min'),
     ("        for g in ([] if einmal else R):   # EINMAL_OHNE_BEENDEN_V1", "        for g in R:   # EINMAL_OHNE_BEENDEN_V1", 'EINMAL_OHNE_BEENDEN_V1 kein Beenden'),
+    # TREIBER_GERAET_V3: die WP
+    ("    return bool(sch.get('profil')) and z.get('art') == 'speicher' and z.get('regel') in WP_REGELN", "    return bool(sch.get('profil')) and z.get('art') == 'speicher'", 'V3 PROFIL_SPERRE faellt nur fuer eine bekannte Regel'),
+    ('        s_kurz = ss is not None and t - ss >= WP_START_KURZ_S and plan', '        s_kurz = ss is not None and t - ss >= WP_START_KURZ_S', 'V3 30 s nur mit frischem Plan'),
+    ('        s_lang = ss is not None and t - ss >= WP_START_LANG_S', '        s_lang = ss is not None and t - ss >= WP_START_LANG_S - 60', 'V3 Startbedingung 7 min'),
+    ("    vd_aus_lang = vd == 'off' and vd_lc is not None and t - vd_lc >= pause * 60.0", "    vd_aus_lang = vd == 'off' and vd_lc is not None and t - vd_lc >= 25 * 60.0", 'V3 Mindestpause 30 min'),
+    ('        p_ok = P is not None and PA is not None and P < PA', '        p_ok = P is not None and PA is not None and P <= PA', 'V3 Puffer unter der Startschwelle'),
+    ("        if lang('puffer_ueber_seit', WP_PUFFER_HART_S):", "        if lang('puffer_ueber_seit', 0):", 'V3 Stopp hart Puffer seit 1 min'),
+    ("_jfloat(_jstates(werte, e.get('entlade_w')), 999.0) > WP_AKKU_ENTLADE_W", "_jfloat(_jstates(werte, e.get('entlade_w')), 0.0) > WP_AKKU_ENTLADE_W", 'V3 Z124 tote Quelle stoppt'),
+    ("    seit('weich_tief_seit', f_an and elev < WP_SONNE_GRAD)", "    seit('weich_tief_seit', f_an)", 'V3 weich: 2 min nur bei Sonne < 10 Grad'),
+    ("        elif satt_faellig:\n            sa['bewertet'] = True\n            rl =", '        elif satt_faellig:\n            rl =', 'V3 satt einmal bewertet'),
+    ('            if rl >= zi - WP_SATT_K or un >= WP_SATT_UNTEN_C:', '            if rl > zi - WP_SATT_K or un >= WP_SATT_UNTEN_C:', 'V3 SATT_ZIEL Grenze'),
+    ("rl = _jfloat(_jstates(werte, e.get('ruecklauf')), 99.0)", "rl = _jfloat(_jstates(werte, e.get('ruecklauf')), 0.0)", 'V3 toter Fuehler = satt'),
+    ("        if akt is None and minute % WP_HERZ_MIN == 0 and Z.get('herz') != minute:", "        if akt is None and minute % WP_HERZ_MIN == 1 and Z.get('herz') != minute:", 'V3 Heartbeat an Minute % 5'),
+    ("        if akt is None and minute % WP_HERZ_MIN == 0 and Z.get('herz') != minute:", '        if akt is None and minute % WP_HERZ_MIN == 0:', 'V3 Heartbeat einmal je Minute'),
+    ("            totmann = st == 'on' and aktiv == 'on' and f_an and not harmlos", "            totmann = st == 'on' and aktiv == 'on' and not harmlos", 'V3 Totmann nur bei Freigabe an'),
+    ('(f_an and fs is not None and t - fs >= WP_C_FREIGABE_S)', '(f_an and fs is not None and t - fs >= 0)', 'V3 Zweig C Freigabe seit 20 min'),
+    ("    if f and f.get('art') == 'ein' and t - (_zahl(f.get('begonnen')) or t) > WP_EIN_VERWERFEN_S:", '    if False:', 'V3 Folge ein aelter 10 min verwerfen'),
+    ("            for x in ('folge', 'lauf', 'totmann_bis'):\n                if WZ.pop(x, None) is not None:", '            for x in ():\n                if WZ.pop(x, None) is not None:', 'V3 FREMD: Merker vergessen'),
+    ("        return {K: 'on'} if (not self._fremd and L.get('unser') and", "        return {K: 'on'} if (not self._fremd and", 'V3 stellt_hier nur eigener Lauf'),
+    ('            if self.uhr() >= wb:\n                self._bst_ist = v', '            if False:\n                self._bst_ist = v', 'V3 bestaetige Frist'),
+    ("                f['naechst_ab'] = self.uhr() + ws if ws else self.uhr()", "                f['naechst_ab'] = self.uhr()", 'V3 warte_s Mindestabstand'),
+    ('        if not sofort and t - seit < RUECKZUG_KARENZ_S:   # RUECKZUG_KARENZ_V1', '        if False:   # RUECKZUG_KARENZ_V1', 'V3 Rueckzug Karenz 5 min'),
+    ("                if t < (_zahl(L.get('start')) or t) + ml * 60.0:", '                if False:', 'V3 Rueckzug nach dem Mindestlauf'),
+    ("        if stopp and f.get('art') in WP_STOPPBAR:", '        if False:', 'V3 Stopp unterbricht Folge ein'),
+    ("            ent = (s.get('entity_je_grund') or {}).get(f.get('grund'))", "            ent = (s.get('entity_je_grund') or {}).get('hart')", 'V3 Zaehler je Grund'),
+    ("        if d == 'persistent_notification.create':\n            self._melden", '        if False:\n            self._melden', 'V3 Meldung in den Kanal statt HA'),
+    ("        if self.uebernahme and _zahl(zustand.get('g_fremd_zuletzt')) is not None:   # Uebernahme", '        if False:   # Uebernahme', 'V3 Uebernahme der laufenden Sitzung'),
+    ("    c_sofort = st == 'on' and aktiv == 'off'", '    c_sofort = False', 'V3 Manager aus: Zweig C sofort'),
+    ('            if gilt:   # TEST_SPERRE_V1 (WP)', '            if False:   # TEST_SPERRE_V1 (WP)', 'V3 Test-Sperre WP'),
+    ("        if st not in ('on', 'off'):   # HA-Neustart / unlesbar", '        if st is None:   # HA-Neustart / unlesbar', 'V3 Kontakt unlesbar: keine Entscheidung'),
+    ("        if f and f.get('art') not in WP_HARMLOS:\n            WZ.pop('folge', None)", "        if False:\n            WZ.pop('folge', None)", 'V3 Rueckzug verwirft Folge ein'),
+    ("            WZ['folge'] = {'art': a['folge'], 'schritt': 0,", "            WZ['folge'] = {'art': a['folge'], 'schritt': 1,", 'V3 Folge beginnt mit Schritt 1 (Lastabwurf)'),
+    ("                if not ok and s.get('bei_fehler', 'abbrechen') != 'weiter':\n                    fehler = 'Folge", "                if False:\n                    fehler = 'Folge", 'V3 bei_fehler abbrechen'),
 ]
 
 

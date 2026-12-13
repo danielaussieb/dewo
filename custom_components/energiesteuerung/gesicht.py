@@ -1,5 +1,17 @@
 # -*- coding: ascii -*-
-"""Gesicht der Energiesteuerung (GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+"""Gesicht der Energiesteuerung (GESICHT_V17 PROFIL_SCHUTZ_V1, 13.12.2026, Bau 1b; GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+
+V17 PROFIL_SCHUTZ_V1 (13.12.2026, Bau 1b Strang G, Vertrag WP_GERAET.md Abschnitt 6; manifest 1.10.0): Schutz ohne App fuer ein Geraet mit Profil
+(WP). Der Shelly-Totmann nimmt nur den Kontakt -- die Lauf-Parameter (Steigung 3, Komfort 30) blieben sonst stehen und die WPM heizte nach Kurve aus dem
+Netz. Darum fuehrt der Waechter des Hauptmotors fuer jedes Geraet des Zustands mit profil, Steller ha_profil und scharf true (MOTOR_V14: profil,
+ha_regel, platzhalter) die Folge halten.aus des Profils aus dem Katalog der Integration aus (Platzhalter mit platzhalter aufgeloest wie
+basis.anlage.profil; aus dem letzten guten Zustand), sobald der Motor AUSSEN_N_MIN (18) Minuten schweigt ODER sein Kanal aelter als
+GERAET_ALT_SCHUTZ_S (600 s) ist, und wiederholt sie alle PROFIL_TAKT_S (5 min), bis der Motor wieder spricht bzw. der Kanal frisch ist. Jeder Schritt
+nur mit seinem nur_wenn (Kontakt aus nur, wenn die ISG-Rolle 4 meldet und der Kontakt seit 3 min aus ist; die Ruhe-Parameter nur, wenn sie
+abweichen), PROFIL_ABSTAND_S (5 s) zwischen zwei Diensten, unmittelbar vor jedem Dienst gelesen: steht eine der ha_regel nicht auf off, nichts
+(die HA-Regel stellt). Nie ein, nie halten.ein, nie switch.turn_on: die dritte Stelle mit HA-Diensten profil_halten() kennt nur PROFIL_DIENSTE
+(switch.turn_off, number/input_number.set_value, select.select_option); Meldungen (persistent_notification) werden nie gerufen. Einmal je Ausfall
+eine Zeile im Log; der Stand steht am Sensor Motor schweigt im Attribut profil_schutz (je Geraet ein Satz, ohne Kennung). Ohne solche Geraete wie V16.
 
 V16 GERAETE_GESICHT_V1 (12.12.2026, Bau 1 Geraetekern, GERAET_V1 Abschnitt 5; manifest 1.9.0): (1) je Geraet des Standorts ein lesender Sensor
 sensor.energiesteuerung_geraet_<id> (sensor.py GeraetSensor, unique_id motor_geraet_<id>) aus dem Feld geraete von GET /api/v1/zustand des
@@ -135,7 +147,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V16'   # V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V17'   # V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 LOGGER = logging.getLogger(__package__)
 
@@ -1174,7 +1186,178 @@ def geraete_saetze(ziele: list[dict[str, Any]], erg: list[dict[str, Any]]) -> li
             aus.append(GERAET_T_GRUND % (name, '%g' % zahl[0]['soll']) if zahl else GERAET_T_AUS % name)
     return aus
 # ---- GERAETE_GESICHT_V1 Ende rein ----------------------------------------------------------------------------------------------------------------
+# ---- PROFIL_SCHUTZ_V1 rein (GESICHT_V17, Bau 1b, WP_GERAET Abschnitt 6) ---------------------------------------------------------------------------
+# Nur reine Funktionen (integration_gate fuehrt den Block an Lagen aus). Quelle: zustand.geraete (MOTOR_V14: profil, steller, scharf, alter_s, ha_regel,
+# platzhalter) und der Katalog der Integration (geraete_profile.<profil>.halten.aus). zst = {entity: {state, seit}} (seit = last_changed als Epoche).
+PROFIL_TAKT_S = 300     # alle 5 min halten.aus, solange der Ausloeser steht (der Heartbeat der Automation lief je 5 min)
+PROFIL_ABSTAND_S = 5    # Abstand zwischen zwei Diensten (wie die Pausen der Folge)
+PROFIL_DIENSTE = (('switch', 'turn_off'), ('number', 'set_value'), ('input_number', 'set_value'), ('select', 'select_option'))   # nie ein
+PROFIL_FELD = {'set_value': 'value', 'select_option': 'option'}
+PROFIL_MELDUNG = 'persistent_notification.'
+PROFIL_PH = re.compile(r'\$(fremd_aus|kontakt(?::[a-z0-9_]+)?|rolle:[a-z0-9_]+\.[a-z0-9_]+)')
+PROFIL_OPS = ('==', '!=', '<', '<=', '>', '>=', 'in', 'nicht_in')
+PROFIL_T_RUHE = '%s: Ruhe gehalten (%s)'
+PROFIL_T_NICHTS = '%s: schon in Ruhe'
+PROFIL_T_FREMD = '%s: nicht gestellt -- die HA-Regel ist an'
+PROFIL_T_KAPUTT = '%s: nicht gestellt -- %s'
+
+
+def profil_kandidaten(d: Any) -> dict[str, dict[str, Any]]:
+    """PROFIL_SCHUTZ_V1: zustand -> {id: eintrag} der Geraete mit profil (Text), Steller ha_profil und scharf true. Rein, wirft nie."""
+    L, _w = geraete_liste(d)
+    return {i: e for i, e in (L or {}).items() if isinstance(e.get('profil'), str) and e['profil'] and e.get('steller') == 'ha_profil' and e.get('scharf') is True}
+
+
+def profil_veraltet(d: Any) -> list[str]:
+    """PROFIL_SCHUTZ_V1: die Kandidaten, deren Kanal aelter als GERAET_ALT_SCHUTZ_S ist (der Treiber steht, der Motor lebt)."""
+    out = []
+    for i, e in profil_kandidaten(d).items():
+        a = e.get('alter_s')
+        if not isinstance(a, bool) and isinstance(a, (int, float)) and a > GERAET_ALT_SCHUTZ_S:
+            out.append(i)
+    return out
+
+
+def profil_faellig(letzt: Any, jetzt: float) -> bool:
+    """PROFIL_SCHUTZ_V1: wieder dran? (noch nie oder seit PROFIL_TAKT_S)"""
+    return letzt is None or jetzt - letzt >= PROFIL_TAKT_S
+
+
+def _profil_ph(x: Any, ph: dict[str, str], fehlt: list[str], text: bool = False) -> Any:
+    if isinstance(x, str):
+        if text:
+            return PROFIL_PH.sub(lambda m: ph.get(m.group(0), m.group(0)), x)
+        if x.startswith('$'):
+            if x not in ph:
+                fehlt.append(x)
+                return x
+            return ph[x]
+        return x
+    if isinstance(x, dict):
+        return {k: _profil_ph(v, ph, fehlt, text) for k, v in x.items()}
+    return x
+
+
+def profil_folge(katalog: Any, e: Any) -> tuple[list[dict[str, Any]] | None, str]:
+    """PROFIL_SCHUTZ_V1: Katalog der Integration und Eintrag -> (die Schritte von halten.aus, aufgeloest; None mit Grund). Ein Schritt: {domain, dienst,
+    entity, wert, bedingungen, art}. Meldungen fallen weg; ein anderer Dienst als PROFIL_DIENSTE, eine Liste als entity, ein fehlender Platzhalter ->
+    None (nichts, nie halb). Rein, wirft nie."""
+    try:
+        P = ((katalog or {}).get('geraete_profile') or {}).get(e.get('profil'))
+        L = (P.get('halten') or {}).get('aus') if isinstance(P, dict) else None
+        if not isinstance(L, list):
+            return None, 'Profil %s nicht im Katalog' % str(e.get('profil'))[:40]
+        ph = e.get('platzhalter')
+        if not isinstance(ph, dict) or not all(isinstance(k, str) and isinstance(v, str) and GERAET_ENTITY.fullmatch(v) for k, v in ph.items()):
+            return None, 'der Motor nannte die Entities nicht'
+        out: list[dict[str, Any]] = []
+        for s in L:
+            d_ = s.get('dienst') if isinstance(s, dict) else None
+            if not isinstance(d_, str) or d_.startswith(PROFIL_MELDUNG):
+                continue
+            dom, _p, dn = d_.partition('.')
+            if (dom, dn) not in PROFIL_DIENSTE:
+                return None, 'Dienst %s im Profil' % d_[:40]
+            fehlt: list[str] = []
+            ent = _profil_ph(s.get('entity'), ph, fehlt)
+            nw = s.get('nur_wenn') if isinstance(s.get('nur_wenn'), dict) else {}
+            art = 'eine' if 'eine' in nw else 'alle'
+            B = [_profil_ph(b, ph, fehlt) for b in (nw.get(art) or []) if isinstance(b, dict)]
+            if fehlt or '$fremd_aus' in json.dumps(B) or not isinstance(ent, str) or not GERAET_ENTITY.fullmatch(ent) or ent.split('.')[0] != dom:
+                return None, 'Profil nicht aufloesbar (%s)' % ', '.join(fehlt or [str(ent)[:40]])
+            feld = PROFIL_FELD.get(dn)
+            if feld and 'wert' not in s:
+                return None, 'Schritt ohne Wert'
+            out.append({'domain': dom, 'dienst': dn, 'entity': ent, 'feld': feld, 'wert': s.get('wert') if feld else None, 'bedingungen': B, 'art': art})
+        return out, ''
+    except Exception as x:   # noqa: BLE001 -- nie halb
+        return None, 'Profil unlesbar (%s)' % type(x).__name__
+
+
+def _profil_zahl(x: Any) -> float | None:
+    if isinstance(x, bool):
+        return None
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if v == v and abs(v) < 1e12 else None
+
+
+def profil_bedingung(b: dict[str, Any], zst: dict[str, Any], jetzt: float) -> bool:
+    """PROFIL_SCHUTZ_V1: eine Bedingung (GERAET_V1 Abschnitt 2.6: op, wert, seit_min, unlesbar) an zst -> wahr/falsch. Unlesbar (fehlt, unavailable,
+    unknown, seit unbekannt bei seit_min) -> das Feld unlesbar (wahr|falsch, sonst falsch). Vergleich numerisch, wenn beide Zahlen sind, sonst Text."""
+    u = b.get('unlesbar') == 'wahr'
+    z = zst.get(b.get('entity')) if isinstance(b.get('entity'), str) else None
+    st = z.get('state') if isinstance(z, dict) else None
+    if not isinstance(st, str) or st in ('unavailable', 'unknown', ''):
+        return u
+    op, w = b.get('op'), b.get('wert')
+    if op not in PROFIL_OPS:
+        return u
+    if op in ('in', 'nicht_in'):
+        L = [str(x).lower() for x in (w if isinstance(w, list) else [])]
+        r = (st.lower() in L) == (op == 'in')
+    else:
+        a, c = _profil_zahl(st), _profil_zahl(w)
+        if a is not None and c is not None:
+            r = {'==': a == c, '!=': a != c, '<': a < c, '<=': a <= c, '>': a > c, '>=': a >= c}[op]
+        elif op in ('==', '!='):
+            r = (st.lower() == str(w).lower()) == (op == '==')
+        else:
+            return u
+    if r and b.get('seit_min') is not None:
+        seit = z.get('seit')
+        if isinstance(seit, bool) or not isinstance(seit, (int, float)):
+            return u
+        r = jetzt - seit >= float(b['seit_min']) * 60
+    return r
+
+
+def profil_plan(s: dict[str, Any], zst: dict[str, Any], jetzt: float) -> tuple[dict[str, Any] | None, str]:
+    """PROFIL_SCHUTZ_V1: Schritt + Zustaende -> (daten fuer den Dienst | None, Grund). nur_wenn nicht erfuellt -> None; nie ein Dienst ausserhalb PROFIL_DIENSTE."""
+    if (s.get('domain'), s.get('dienst')) not in PROFIL_DIENSTE or str(s.get('entity')).split('.')[0] != s.get('domain'):
+        return None, 'Dienst nicht erlaubt'
+    B = s.get('bedingungen') or []
+    if B:
+        r = [profil_bedingung(b, zst, jetzt) for b in B]
+        if not (any(r) if s.get('art') == 'eine' else all(r)):
+            return None, 'nicht noetig'
+    d = {'entity_id': s['entity']}
+    if s.get('feld'):
+        d[s['feld']] = s.get('wert')
+    return d, ''
+
+
+def profil_regel_aus(ha_regel: Any, zst: dict[str, Any]) -> bool:
+    """PROFIL_SCHUTZ_V1: jede ha_regel steht auf off (eine leere Liste, eine fehlende oder unlesbare Automation: nein -- dann stellt die Integration nichts)."""
+    L = [a for a in ha_regel if isinstance(a, str)] if isinstance(ha_regel, list) else []
+    return bool(L) and len(L) == len(ha_regel) and all(isinstance(zst.get(a), dict) and zst[a].get('state') == 'off' for a in L)
+
+
+def profil_satz(name: str, erg: list[dict[str, Any]]) -> str:
+    """PROFIL_SCHUTZ_V1: Ergebnisse von profil_halten -> ein Satz ohne Kennung"""
+    if any(e.get('wie') == 'fremd' for e in erg):
+        return PROFIL_T_FREMD % name
+    f = [e for e in erg if e.get('wie') == 'fehler']
+    g = [e for e in erg if e.get('wie') == 'gestellt']
+    if f:
+        return PROFIL_T_KAPUTT % (name, str(f[0].get('ist'))[:80])
+    if g:
+        return PROFIL_T_RUHE % (name, '%d %s' % (len(g), 'Wert' if len(g) == 1 else 'Werte'))
+    return PROFIL_T_NICHTS % name
+# ---- PROFIL_SCHUTZ_V1 Ende rein ------------------------------------------------------------------------------------------------------------------
 GERAET_DIENSTE = (('switch', 'turn_off'), ('input_boolean', 'turn_off'), ('number', 'set_value'), ('input_number', 'set_value'))   # GERAETE_GESICHT_V1: die einzigen Dienste fuer Geraete
+
+
+def _katalog_lesen() -> dict[str, Any]:
+    """PROFIL_SCHUTZ_V1: der Katalog der Integration (Profile) -- {} wenn unlesbar (dann stellt der Schutz nichts, der Satz sagt es)."""
+    try:
+        with open(KATALOG_DATEI, encoding='utf-8') as f:
+            k = json.load(f)
+        return k if isinstance(k, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
 async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1219,6 +1402,52 @@ async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> l
     return out
 
 
+async def _profil_schlaf(s: float) -> None:   # PROFIL_SCHUTZ_V1: die Pause zwischen zwei Diensten (Tests setzen sie kurz)
+    await asyncio.sleep(s)
+
+
+def _profil_zst(hass: HomeAssistant, eids: list[str]) -> dict[str, Any]:
+    """PROFIL_SCHUTZ_V1: {entity: {state, seit}} frisch aus HA (seit = last_changed als Epoche)"""
+    out: dict[str, Any] = {}
+    for x in eids:
+        st = hass.states.get(x) if isinstance(x, str) else None
+        if st is not None:
+            out[x] = {'state': st.state, 'seit': st.last_changed.timestamp()}
+    return out
+
+
+async def profil_halten(hass: HomeAssistant, e: dict[str, Any], schritte: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """PROFIL_SCHUTZ_V1: die dritte Stelle mit HA-Diensten -- halten.aus eines Geraets mit Profil, Schritt fuer Schritt; vor jedem Schritt frisch gelesen:
+    eine ha_regel nicht off -> Schluss (fremd); nur_wenn nicht erfuellt -> nichts; nur PROFIL_DIENSTE, PROFIL_ABSTAND_S zwischen zwei Diensten.
+    -> [{entity, dienst, ist, wie}] mit wie gestellt | uebersprungen | fremd | fehler."""
+    out: list[dict[str, Any]] = []
+    gerufen = False
+    for s in schritte:
+        r: dict[str, Any] = {'entity': s.get('entity'), 'dienst': s.get('dienst'), 'ist': None, 'wie': 'fehler'}
+        out.append(r)
+        if gerufen:
+            await _profil_schlaf(PROFIL_ABSTAND_S)
+        zst = _profil_zst(hass, list(e.get('ha_regel') or []) + [s.get('entity')] + [b.get('entity') for b in s.get('bedingungen') or []])
+        if not profil_regel_aus(e.get('ha_regel'), zst):
+            r['wie'] = 'fremd'
+            break
+        daten, grund = profil_plan(s, zst, time.time())
+        if daten is None:
+            r['wie'], r['ist'] = ('uebersprungen', grund) if grund == 'nicht noetig' else ('fehler', grund)
+            continue
+        if (s['domain'], s['dienst']) not in PROFIL_DIENSTE or str(daten.get('entity_id')).split('.')[0] != s['domain']:
+            r['ist'] = 'Dienst nicht erlaubt'
+            continue
+        try:
+            gerufen = True
+            async with asyncio.timeout(ZEIT_S):
+                await hass.services.async_call(s['domain'], s['dienst'], daten, blocking=True)
+            r['wie'] = 'gestellt'
+        except Exception as x:   # noqa: BLE001  -- jeder Fehler steht im Ergebnis, nie still
+            r['ist'] = 'nicht gestellt (%s)' % type(x).__name__
+    return out
+
+
 class AussenWaechter:
     """SCHUTZ_AUSSEN_V1: zaehlt, seit wann der Motor nicht antwortet (seit dem letzten erfolgreichen Abruf; nach einem HA-Start erst ab dem ersten
     Fehlversuch), und stellt ab AUSSEN_N_MIN genau einmal je Ausfall (aussen_stellen). Eine kaputte Adresse zaehlt nie (der Motor kann leben)."""
@@ -1236,6 +1465,11 @@ class AussenWaechter:
         self.geraete: list[dict[str, Any]] = []   # GERAETE_GESICHT_V1: Ergebnisse von geraete_stellen (nur Hauptmotor)
         self.alt_erledigt: set[str] = set()   # GERAETE_ALT_V1: Geraete, deren zu alter Stand schon behandelt ist
         self.alt_text: dict[str, str] = {}    # GERAETE_ALT_V1: je Geraet der Satz (am Sensor des Geraets im Grund)
+        self.profil_schweigt: float | None = None   # PROFIL_SCHUTZ_V1: letzter Lauf (monotonic), solange der Motor schweigt
+        self.profil_alt: dict[str, float] = {}      # PROFIL_SCHUTZ_V1: je Geraet letzter Lauf, solange sein Kanal zu alt ist
+        self.profil_laeuft = False                  # PROFIL_SCHUTZ_V1: nie zwei Laeufe zugleich
+        self.profil_text: dict[str, str] = {}       # PROFIL_SCHUTZ_V1: je Geraet der Satz (Attribut profil_schutz)
+        self.profil_gemeldet: set[str] = set()      # PROFIL_SCHUTZ_V1: einmal je Ausfall eine Zeile im Log
         self.text = ''
         self.hoerer: list[Any] = hoerer if hoerer is not None else []   # STELLER_MOTOR_V1: ein Steller-Waechter meldet ueber den Sensor des Hauptmotors
         self._minuten = 0
@@ -1260,6 +1494,8 @@ class AussenWaechter:
             self.letzt_ok = self._jetzt()
             if self.nur is None:   # GERAETE_ALT_V1: Motor lebt, aber der Kanal eines Geraets ist zu alt (Treiber steht) -> eigene Werte zurueck
                 self._alt_pruefen()
+            if self.nur is None:   # PROFIL_SCHUTZ_V1: der Motor spricht -- Schluss mit dem Schweige-Fall; Kanal zu alt -> halten.aus je 5 min
+                self._profil_neu()
             if weg:
                 self._melden()
             return
@@ -1282,6 +1518,9 @@ class AussenWaechter:
             self.erledigt = True
             self.an = True
             self.hass.async_create_task(self._stellen())
+        if self.nur is None and m >= AUSSEN_N_MIN and profil_faellig(self.profil_schweigt, time.monotonic()):   # PROFIL_SCHUTZ_V1: je 5 min, bis der Motor spricht
+            self.profil_schweigt = time.monotonic()
+            self.hass.async_create_task(self._profil('schweigt', None))
         if m != self._minuten:   # je Minute einmal geschrieben (seit, minuten), auch vor N
             self._minuten = m
             self._melden()
@@ -1349,6 +1588,51 @@ class AussenWaechter:
             LOGGER.info('Gesicht: %s', self.alt_text[i])
         self._melden()
 
+    def _profil_neu(self) -> None:
+        """PROFIL_SCHUTZ_V1: je guter Antwort des Hauptmotors. Schweige-Fall vorbei -> vergessen; Kanal zu alt -> faellige Geraete; frisch -> vergessen."""
+        if self.profil_schweigt is not None:
+            self.profil_schweigt = None
+            self.profil_gemeldet.discard('schweigt')
+        alt = profil_veraltet(self.k.data)
+        for i in [i for i in self.profil_alt if i not in alt]:
+            self.profil_alt.pop(i, None)
+            self.profil_gemeldet.discard('alt:' + i)
+        weg = [i for i in self.profil_text if i not in alt]
+        for i in weg:
+            self.profil_text.pop(i, None)
+        if weg:   # der Satz verschwindet am Sensor, sobald der Motor wieder spricht bzw. der Kanal frisch ist
+            self._melden()
+        jetzt = time.monotonic()
+        faellig = [i for i in alt if profil_faellig(self.profil_alt.get(i), jetzt)]
+        if faellig:
+            for i in faellig:
+                self.profil_alt[i] = jetzt
+            self.hass.async_create_task(self._profil('alt', faellig))
+
+    async def _profil(self, art: str, nur: list[str] | None) -> None:
+        """PROFIL_SCHUTZ_V1: halten.aus je Kandidat (aus dem letzten guten Zustand); ein Satz je Geraet, einmal je Ausfall eine Zeile im Log."""
+        if self.profil_laeuft:
+            return
+        self.profil_laeuft = True
+        try:
+            from homeassistant.util import dt as dt_util
+            kat = await self.hass.async_add_executor_job(_katalog_lesen)
+            um = dt_util.as_local(dt_util.utcnow()).strftime('%H:%M')
+            for i, e in profil_kandidaten(self.k.data).items():
+                if nur is not None and i not in nur:
+                    continue
+                name = geraet_name(e, i)
+                schritte, grund = profil_folge(kat, e)
+                satz = PROFIL_T_KAPUTT % (name, grund) if schritte is None else profil_satz(name, await profil_halten(self.hass, e, schritte))
+                self.profil_text[i] = '%s %s: %s' % ('Motor schweigt' if art == 'schweigt' else 'Stand zu alt', um, satz)
+                schl = 'schweigt' if art == 'schweigt' else 'alt:' + i
+                if schl not in self.profil_gemeldet:
+                    self.profil_gemeldet.add(schl)
+                    LOGGER.info('Gesicht: %s', self.profil_text[i])
+        finally:
+            self.profil_laeuft = False
+        self._melden()
+
     def _melden(self) -> None:
         for h in list(self.hoerer):
             h()
@@ -1362,6 +1646,8 @@ class AussenWaechter:
              'gestellt': [dict(e) for e in self.gestellt], 'text': self.text}
         if self.geraete:   # GERAETE_GESICHT_V1: nur wenn an Geraeten etwas zu stellen war (ohne Geraete wie V15)
             a['geraete_gestellt'] = [dict(e) for e in self.geraete]
+        if self.profil_text:   # PROFIL_SCHUTZ_V1: nur wenn der Schutz eines Profil-Geraets lief (sonst wie V16)
+            a['profil_schutz'] = sorted(self.profil_text.values())
         if self.k.steller:   # STELLER_MOTOR_V1: ohne Steller-Motoren das Attribut nicht (wie V12)
             a['steller'] = [dict(k2.aussen.attribute(), name=n) for n, k2 in self.k.steller if k2.aussen is not None]
         if self.k.steller_fehler:   # Nachbesserung ZP 1/2: kaputte steller-Eintraege am Sensor

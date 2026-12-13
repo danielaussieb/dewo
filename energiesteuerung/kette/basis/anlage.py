@@ -207,10 +207,20 @@ ANLAGE_V21 (12.12.2026, Bau 1 Geraetekern, GERAET_V1, Katalog V36): Geraete -- e
   PROFIL_PLATZHALTER_V1 (13.12.2026, Katalog oeffentlich): ein Profil nennt keine Entity, sondern Platzhalter -- $kontakt[:<id>], $fremd_aus (die
                  Kontakte der Geraete, die eine ha_regel dieses Geraets in fremd_aus nennen; leer -> Schritt entfaellt), $rolle:<schluessel> (auch im
                  Text einer Meldung). profil(geraet) -> die aufgeloeste Folge; ein unaufloesbarer Platzhalter ist ein Befund des Geraets (profil() wirft).
+ANLAGE_V22 (13.12.2026, Bau 1b Strang G, Vertrag WP_GERAET.md par. 1): SPEICHER_REGEL_V1 -- ziel.art speicher mit regel. Traegt ein Geraet ziel
+                 {art: speicher, regel, e, w}, prueft pruefe(): regel bekannt (SPEICHER_REGELN, heute stiebel_wpm_sg4_v1); e ein Objekt Schluessel ->
+                 entity (geraete_w: eine Liste von Entities), jeder Pflicht-Schluessel der Regel da (aktiv, verteiler, kontakt, sg_zustand, verdichter,
+                 puffer_kwh, isg_unten, netz_w, soc, floor), ein unbekannter Schluessel ist ein Befund; e.kontakt ist ein Kontakt des Geraets (die Formel
+                 liest den Schalter, den das Profil schreibt); w (falls da) ein Objekt Schluessel -> Verweis {entity, attribut?, vorgabe: Zahl|null},
+                 unbekannter Schluessel = Befund; sonst nur fuehler/decke/platz und Schluessel mit '_' im ziel. Ohne regel: wie V21 (kein Befund).
+                 Die Entities in e liest das Geraet nur -- sie zaehlen nie als Schreiber (Ausnahme: e.zaehler_heartbeat, optional, nur counter.*, der
+                 Zaehler des Zweigs C -- das Geraet schreibt ihn, er zaehlt fuer zwei Schreiber); die aufgeloesten Entities des Profils zaehlen (V21).
+                 UMSCHALTEN_VORLAGEN_V1: geraet.umschalten_vorlagen (optional) = [{titel: Text, md5: 32 Hex klein}] -- die GUI-Vorlagen, deren Formel die
+                 App nachbildet (werkzeug/geraet_umschalten.py V4 prueft sie live vor dem Umschalten); jede andere Form ist ein Befund.
 """
 import json, math, os, re, sys, unicodedata
 
-VERSION = 'ANLAGE_V21'
+VERSION = 'ANLAGE_V22'
 _EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
 _FEST = ('eigen', 'ableitung')         # ANLAGE_V3: feste Namen aus dem Katalog, keine Zuordnung am Standort
 _TOT = ('unavailable', 'unknown')      # ANLAGE_V3: so meldet HA eine Entity ohne Wert
@@ -1173,7 +1183,7 @@ def _pruefe_stellweg_dinge():
 
 GERAET = True   # GERAET_V1 (ANLAGE_V21): False = der Standort liest keine Geraete (jedes ist ein Befund 'abgeschaltet', geraete()/geraet() werfen, stellweg('ding_<id>') eines Geraets KeyError) -- nie still; der Rueckweg des Standorts ist anlage.json ohne Geraete (ohne_geraete())
 GERAET_FASSUNG = 'GERAET_V1'
-_GERAET_SCHLUESSEL = ('fassung', 'vorlage', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz', 'zeuge', 'umschalten_sperren')   # zeuge: ZEUGE_BLOCK_V1, umschalten_sperren: UMSCHALTEN_SPERREN_V1 (Strang B, 13.12.)
+_GERAET_SCHLUESSEL = ('fassung', 'vorlage', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz', 'zeuge', 'umschalten_sperren', 'umschalten_vorlagen')   # zeuge: ZEUGE_BLOCK_V1, umschalten_sperren: UMSCHALTEN_SPERREN_V1 (Strang B, 13.12.); umschalten_vorlagen: UMSCHALTEN_VORLAGEN_V1 (V22)
 _GERAET_PFLICHT = ('fassung', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz')
 _SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige')
 _LEISTUNG_ARTEN = ('fest', 'stufen', 'stufenlos')
@@ -1187,11 +1197,22 @@ _FUEHLER_SCHLUESSEL = ('entity', 'max_alter_h', 'alter_attribut', 'soll')
 _SCHRITT_SCHLUESSEL = ('dienst', 'entity', 'entity_je_grund', 'wert', 'warte_s', 'warte_vor_s', 'bestaetige', 'ohne_bestaetigung', 'nur_wenn', 'bei_fehler', 'text')
 _DOMAINS_VORGABE = {'schalter': ['switch', 'input_boolean'], 'zahl': ['number', 'input_number']}   # ohne Stellweg-Art entity im Katalog
 _HHMM = re.compile(r'^([01][0-9]|2[0-3]):[0-5][0-9]\Z')
+_MD5 = re.compile(r'^[0-9a-f]{32}\Z')   # ANLAGE_V22 UMSCHALTEN_VORLAGEN_V1
 _DIENST = re.compile(r'^[a-z_]+\.[a-z0-9_]+\Z')
 _MELDUNG = 'persistent_notification.'   # ein Schritt, der nur meldet, schreibt keine Entity
 _HELFER_DOMAINS = ('counter', 'input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'timer')   # Helfer von HA: nie an einem Geraet (device)
 _PLATZHALTER = re.compile(r'^\$(kontakt(:[a-z0-9_]+)?|fremd_aus|rolle:[a-z0-9_]+\.[a-z0-9_]+)\Z')   # PROFIL_PLATZHALTER_V1: eine Entity des Profils, die der Standort aufloest
 _PLATZHALTER_TEXT = re.compile(r'\$(rolle:[a-z0-9_]+\.[a-z0-9_]+|kontakt(?::[a-z0-9_]+)?)')   # PROFIL_PLATZHALTER_V1: im Text einer Meldung
+# ANLAGE_V22 SPEICHER_REGEL_V1 (WP_GERAET par. 1): je bekannte Regel die Schluessel von ziel.e (Pflicht, Kann, Listen) und ziel.w; der Code kennt nur Schluessel
+SPEICHER_REGELN = {'stiebel_wpm_sg4_v1': {
+    'e_pflicht': ('aktiv', 'verteiler', 'kontakt', 'sg_zustand', 'verdichter', 'puffer_kwh', 'isg_unten', 'netz_w', 'soc', 'floor'),
+    'e_kann': ('sommer_block', 'ueber_glatt', 'ueber', 'ohm', 'holz_aus_bis', 'urlaub_bis', 'urlaub_ab', 'isg_ziel', 'ruecklauf', 'angehalten', 'lade_w',
+               'entlade_w', 'modell', 'sonne', 'zeuge_start', 'zeuge_stopp', 'zeuge_freigabe', 'zaehler_heartbeat'),
+    'e_liste': ('geraete_w',),
+    'schreibt': {'zaehler_heartbeat': ('counter', 'counter.increment')},   # Schluessel in e, die das Geraet SCHREIBT (Domain, Dienst): zaehlen fuer zwei Schreiber
+    'w': ('start_netz_hart', 'start_deadband', 'kap', 'urlaub_auslauf_h', 'puffer_ziel_temp', 'stop_netzbezug', 'mindestlauf_min', 'puffer_start_kwh',
+          'puffer_stopp_kwh', 'akku_reserve')}}
+_SPEICHER_ZIEL = ('art', 'regel', 'e', 'w', 'fuehler', 'decke', 'platz')   # GERAET_V1 par. 2.3 speicher; Schluessel mit '_' bleiben frei
 
 
 def _tief_mischen(basis, ueber):
@@ -1528,6 +1549,11 @@ def _schreib_entities(g, prof=None):
     if _eid_ok(sch.get('entity')):
         r.append((sch['entity'], 'entity', None))
     p = prof if prof is not None else (_geraete_profile().get(sch.get('profil')) if isinstance(sch.get('profil'), str) else None)
+    zi = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}   # ANLAGE_V22: Schluessel in ziel.e, die das Geraet schreibt (zaehler_heartbeat)
+    R_ = SPEICHER_REGELN.get(zi.get('regel')) if zi.get('art') == 'speicher' and isinstance(zi.get('regel'), str) else None
+    for k_, (_dom, d_) in sorted(((R_ or {}).get('schreibt') or {}).items()):
+        if isinstance(zi.get('e'), dict) and _eid_ok(zi['e'].get(k_)):
+            r.append((zi['e'][k_], 'profil', d_))
     for s in _profil_schritte(p):
         d = s.get('dienst')
         if not isinstance(d, str) or d.startswith(_MELDUNG):
@@ -1554,6 +1580,59 @@ def _zeuge_fehler(z):   # ZEUGE_BLOCK_V1 (Strang B, 13.12.2026): die Form; welch
     if sw is not None and (not isinstance(sw, dict) or any(not isinstance(sw.get(k), list) or not all(_zahl20(x) for x in sw[k]) for k in ('ein_w', 'aus_w'))):
         return True
     return False
+
+
+def _speicher_fehler(zi, wo, vl, sch):
+    """ANLAGE_V22 SPEICHER_REGEL_V1: ziel.art speicher -> Befunde. Ohne regel wie V21 (keine). sch = schalten (art schalter) fuer den Kontakt-Abgleich."""
+    if 'regel' not in zi:
+        return []
+    r = zi['regel']
+    if not isinstance(r, str) or r not in SPEICHER_REGELN:
+        return ['%s: ziel speicher regel %r unbekannt (bekannt: %s)' % (wo, r, ', '.join(sorted(SPEICHER_REGELN)))]
+    R = SPEICHER_REGELN[r]; f = []
+    fremd = sorted(str(k) for k in zi if k not in _SPEICHER_ZIEL and not str(k).startswith('_'))
+    if fremd:
+        f.append('%s: ziel speicher mit unbekannten Schluesseln %s' % (wo, ', '.join(fremd)))
+    e = zi.get('e')
+    if not isinstance(e, dict):
+        f.append('%s: ziel speicher e -- ein Objekt {schluessel: entity} (Regel %s)' % (wo, r))
+    else:
+        bekannt = R['e_pflicht'] + R['e_kann'] + R['e_liste']
+        un = sorted(str(k) for k in e if k not in bekannt)
+        if un:
+            f.append('%s: ziel speicher e mit unbekannten Schluesseln %s (Regel %s)' % (wo, ', '.join(un), r))
+        fehlt = [k for k in R['e_pflicht'] if k not in e]
+        if fehlt:
+            f.append('%s: ziel speicher e ohne Pflicht-Schluessel %s (Regel %s)' % (wo, ', '.join(fehlt), r))
+        for k in sorted(k_ for k_ in e if k_ in bekannt):
+            v = e[k]
+            if k in R['e_liste']:
+                if not isinstance(v, list) or not v or any(not (_eid_ok(x) or (vl and x is None)) for x in v) or len(set(map(str, v))) != len(v):
+                    f.append('%s: ziel speicher e.%s -- eine Liste verschiedener entity_id' % (wo, k))
+            elif not (_eid_ok(v) or (vl and v is None)):
+                f.append('%s: ziel speicher e.%s %r ist keine entity_id' % (wo, k, v))
+        for k, (dom_, _d) in sorted(R.get('schreibt', {}).items()):   # ein geschriebener Schluessel nur in seiner Domain (Zweig C zaehlt mit counter.increment)
+            if _eid_ok(e.get(k)) and e[k].split('.', 1)[0] != dom_:
+                f.append('%s: ziel speicher e.%s %s -- nur %s.* (das Geraet schreibt ihn)' % (wo, k, e[k], dom_))
+        ks = [x.get('entity') for x in (sch.get('kontakte') if isinstance(sch.get('kontakte'), list) else []) if isinstance(x, dict)]
+        if _eid_ok(e.get('kontakt')) and ks and e['kontakt'] not in ks:
+            f.append('%s: ziel speicher e.kontakt %s ist kein Kontakt des Geraets (%s)' % (wo, e['kontakt'], ', '.join(str(x) for x in ks)))
+    if 'w' in zi:
+        w = zi['w']
+        if not isinstance(w, dict):
+            f.append('%s: ziel speicher w -- ein Objekt {schluessel: Verweis}' % wo)
+        else:
+            un = sorted(str(k) for k in w if k not in R['w'])
+            if un:
+                f.append('%s: ziel speicher w mit unbekannten Schluesseln %s (Regel %s)' % (wo, ', '.join(un), r))
+            for k in sorted(k_ for k_ in w if k_ in R['w']):
+                v = w[k]
+                if not _ist_verweis(v):
+                    f.append('%s: ziel speicher w.%s -- ein Verweis {entity, vorgabe}' % (wo, k)); continue
+                f += _verweis_fehler(v, '%s: ziel speicher w.%s' % (wo, k), vl)
+                if v.get('vorgabe') is not None and not _zahl20(v['vorgabe']):
+                    f.append('%s: ziel speicher w.%s vorgabe %r -- eine Zahl oder null' % (wo, k, v['vorgabe']))
+    return f
 
 
 def _geraet_block_fehler(g, wo, vl=False, ding=None):
@@ -1598,6 +1677,10 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
         else:
             for i_, b_ in enumerate(us_):
                 f += _bedingung_fehler(b_, '%s: umschalten_sperren[%d]' % (wo, i_), vl, True)
+    uv_ = g.get('umschalten_vorlagen')   # ANLAGE_V22 UMSCHALTEN_VORLAGEN_V1: die GUI-Vorlagen, deren Formel die App nachbildet (geraet_umschalten.py V4 prueft sie live)
+    if uv_ is not None and (not isinstance(uv_, list) or any(not isinstance(x_, dict) or sorted(x_) != ['md5', 'titel'] or not isinstance(x_['titel'], str) or not x_['titel'].strip()
+                                                             or not isinstance(x_['md5'], str) or not _MD5.match(x_['md5']) for x_ in uv_)):
+        f.append('%s: umschalten_vorlagen -- null oder eine Liste von {titel: Text, md5: 32 Hex klein}' % wo)
     # 2.1 schalten
     sch = g['schalten']; ka = None; nk = 0
     if not isinstance(sch, dict):
@@ -1730,6 +1813,8 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
             f += _wert_fehler(zi['kwh'], wo + ': ziel kwh', vl, ab0=True)
         elif za == 'ueberschuss':
             f += _wert_fehler(zi['budget_kwh_tag'], wo + ': ziel budget_kwh_tag', vl, ab0=True)
+        elif za == 'speicher':   # ANLAGE_V22 SPEICHER_REGEL_V1
+            f += _speicher_fehler(zi, wo, vl, sch if ka == 'schalter' else {})
     # 2.4 woraus
     wr = g['woraus']
     if not isinstance(wr, dict) or not isinstance(wr.get('noetig'), dict) or not isinstance(wr.get('gern'), dict) or 'budget' not in wr:
@@ -4061,7 +4146,12 @@ def selftest():
                                               ('fremd_aus', k21(schutz={'fremd_aus': ['switch.x']}), 'fremd_aus'), ('Empfehlung mit Kontakt', k21(schalten={'art': 'empfehlung'}), 'empfehlung stellt nie'),
                                               ('zeuge kaputt', k21(zeuge={'art': 'x', 'entities': {'a': 'kein eid'}}), 'zeuge'),
                                               ('umschalten_sperren kein Text', k21(umschalten_sperren=[{'entity': 'input_boolean.v21_u', 'op': '==', 'wert': 'on', 'unlesbar': 'wahr'}]), 'umschalten_sperren'),
-                                              ('umschalten_sperren keine Liste', k21(umschalten_sperren={'x': 1}), 'umschalten_sperren'), ('zeuge fremder Schluessel', k21(zeuge={'art': 'x', 'entities': {'a': 'sensor.v21_z'}, 'farbe': 1}), 'zeuge')):
+                                              ('umschalten_sperren keine Liste', k21(umschalten_sperren={'x': 1}), 'umschalten_sperren'),
+                                              ('umschalten_vorlagen keine Liste', k21(umschalten_vorlagen={'titel': 'a', 'md5': 'a' * 32}), 'umschalten_vorlagen'),
+                                              ('umschalten_vorlagen md5 kurz', k21(umschalten_vorlagen=[{'titel': 'a', 'md5': 'a' * 31}]), 'umschalten_vorlagen'),
+                                              ('umschalten_vorlagen md5 gross', k21(umschalten_vorlagen=[{'titel': 'a', 'md5': 'A' * 32}]), 'umschalten_vorlagen'),
+                                              ('umschalten_vorlagen titel leer', k21(umschalten_vorlagen=[{'titel': ' ', 'md5': 'a' * 32}]), 'umschalten_vorlagen'),
+                                              ('umschalten_vorlagen fremder Schluessel', k21(umschalten_vorlagen=[{'titel': 'a', 'md5': 'a' * 32, 'x': 1}]), 'umschalten_vorlagen'), ('zeuge fremder Schluessel', k21(zeuge={'art': 'x', 'entities': {'a': 'sensor.v21_z'}, 'farbe': 1}), 'zeuge')):
                         s21(g21('v21a', b_), g21('v21h', {'vorlage': 'haushaltsgeraet_stecker'}))
                         neu_ = [x for x in pruefe() if x not in p0]
                         ck(len(neu_) >= 1 and all(x.startswith('Geraet v21a:') for x in neu_) and any(muster_ in x for x in neu_) and wg(geraet, 'v21a') == 'ValueError' and wg(geraete) == 'ValueError'
@@ -4070,6 +4160,9 @@ def selftest():
                     ck(pruefe() == p0 and geraet('v21a')['zeuge']['art'] == 'bad_manager', 'V21: zeuge im Geraet (ZEUGE_BLOCK_V1) -> gueltig, mitgeliefert %s' % pruefe()[-1:])
                     s21(g21('v21a', k21(umschalten_sperren=[{'entity': 'input_boolean.v21_u', 'op': '==', 'wert': 'on', 'unlesbar': 'wahr', 'text': 'u'}])))
                     ck(pruefe() == p0 and geraet('v21a')['umschalten_sperren'][0]['text'] == 'u', 'V21: umschalten_sperren (UMSCHALTEN_SPERREN_V1) -> gueltig %s' % pruefe()[-1:])
+                    UV_ = [{'titel': 'WP Startbedingung', 'md5': 'ecb56fcd' + '0' * 24}, {'titel': 'WP Stop Freigabe', 'md5': '0123456789abcdef' * 2}]
+                    s21(g21('v21a', k21(umschalten_vorlagen=UV_))); ck(pruefe() == p0 and geraet('v21a')['umschalten_vorlagen'] == UV_, 'V22: umschalten_vorlagen (UMSCHALTEN_VORLAGEN_V1) -> gueltig, mitgeliefert %s' % pruefe()[-1:])
+                    s21(g21('v21a', k21(umschalten_vorlagen=[]))); ck(pruefe() == p0, 'V22: umschalten_vorlagen leer -> gueltig')
                     s21(g21('v21a', k21())); ck(wg(geraet, 'v21x') == 'KeyError' and wg(stellweg, 'ding_v21x') == 'KeyError', 'V21: unbekanntes Geraet -> KeyError')
                     T21 = s21(g21('v21a', k21()), stellwege={'ding_v21x': 'ha_profil'}); ck(any('Stellweg ding_v21x: kein Ding mit stellweg' in x for x in pruefe()), 'V21: Eintrag stellwege ding_<id> ohne Geraet -> Befund wie V20')
                     # Stellweg doppelt: dasselbe Ding mit Stellweg je Ding (V20) und Geraet ohne Katalog-Stellweg
@@ -4197,6 +4290,55 @@ def selftest():
                         ohne_t_ = lambda x_: {k_: ohne_t_(v_) for k_, v_ in x_.items() if k_ != 'text'} if isinstance(x_, dict) else ([ohne_t_(v_) for v_ in x_] if isinstance(x_, list) else x_)
                         ck(all('$' not in json.dumps(ohne_t_({k_: profil(g_)[k_] for k_ in ('ein', 'aus', 'halten')})) for g_ in geraete() if (g_.get('schalten') or {}).get('profil')), 'V21: die Profile des Standorts sind ganz aufgeloest (ohne Texte)')
                         ck(ohne_geraete(SG, KK) == S0 and not any('geraet' in d_ for d_ in S0['dinge']), 'V21: ohne_geraete() nimmt Bloecke und ihre Stellweg-Eintraege')
+                        # ANLAGE_V22 SPEICHER_REGEL_V1: ziel.art speicher mit regel (WP_GERAET par. 1) -- am Geraet des Standorts, das eine Regel traegt
+                        wp_ = next((d_['id'] for d_ in SG['dinge'] if isinstance(d_.get('geraet'), dict) and isinstance(d_['geraet'].get('ziel'), dict) and 'regel' in d_['geraet']['ziel']), None)
+                        if wp_ is not None:
+                            def s22(aend_, *extra):
+                                T_ = json.loads(json.dumps(SG)); d_ = next(x_ for x_ in T_['dinge'] if x_['id'] == wp_); aend_(d_['geraet']['ziel'], d_['geraet'])
+                                T_['dinge'] += [json.loads(json.dumps(x_)) for x_ in extra]; s11(T_); return [x_ for x_ in pruefe() if x_ not in p0]
+                            ck(s22(lambda z_, g_: None) == [] and geraet(wp_)['ziel']['regel'] in SPEICHER_REGELN, 'V22: das Geraet mit Regel am Standort -> kein Befund')
+                            for tag_, aend_, muster_ in (('regel unbekannt', lambda z_, g_: z_.update(regel='gibt_es_nicht'), 'regel'),
+                                                         ('regel kein Text', lambda z_, g_: z_.update(regel=7), 'regel'),
+                                                         ('e fehlt', lambda z_, g_: z_.pop('e'), 'ziel speicher e --'),
+                                                         ('e Pflicht fehlt', lambda z_, g_: z_['e'].pop('sg_zustand'), 'ohne Pflicht-Schluessel sg_zustand'),
+                                                         ('e Pflicht floor fehlt', lambda z_, g_: z_['e'].pop('floor'), 'ohne Pflicht-Schluessel floor'),
+                                                         ('e unbekannter Schluessel', lambda z_, g_: z_['e'].update(farbe='sensor.v22_x'), 'unbekannten Schluesseln farbe'),
+                                                         ('e keine entity', lambda z_, g_: z_['e'].update(aktiv='kein eid'), 'e.aktiv'),
+                                                         ('e null am Standort', lambda z_, g_: z_['e'].update(soc=None), 'e.soc'),
+                                                         ('geraete_w kein Liste', lambda z_, g_: z_['e'].update(geraete_w='sensor.v22_x'), 'e.geraete_w'),
+                                                         ('geraete_w leer', lambda z_, g_: z_['e'].update(geraete_w=[]), 'e.geraete_w'),
+                                                         ('geraete_w doppelt', lambda z_, g_: z_['e'].update(geraete_w=['sensor.v22_x', 'sensor.v22_x']), 'e.geraete_w'),
+                                                         ('Einzel-Schluessel als Liste', lambda z_, g_: z_['e'].update(netz_w=['sensor.v22_x']), 'e.netz_w'),
+                                                         ('e.kontakt fremd', lambda z_, g_: z_['e'].update(kontakt='switch.v22_fremd'), 'kein Kontakt des Geraets'),
+                                                         ('w kein Objekt', lambda z_, g_: z_.update(w=[1]), 'ziel speicher w --'),
+                                                         ('w unbekannter Schluessel', lambda z_, g_: z_.setdefault('w', {}).update(farbe={'entity': 'input_number.v22', 'vorgabe': 1}), 'w mit unbekannten Schluesseln farbe'),
+                                                         ('w kein Verweis', lambda z_, g_: z_.setdefault('w', {}).update(akku_reserve=15), 'w.akku_reserve'),
+                                                         ('w ohne entity', lambda z_, g_: z_.setdefault('w', {}).update(akku_reserve={'entity': None, 'vorgabe': 15}), 'Verweis ohne entity'),
+                                                         ('w vorgabe Text', lambda z_, g_: z_.setdefault('w', {}).update(akku_reserve={'entity': 'input_number.v22', 'vorgabe': 'abc'}), 'vorgabe'),
+                                                         ('ziel fremder Schluessel', lambda z_, g_: z_.update(farbe=1), 'ziel speicher mit unbekannten Schluesseln farbe'),
+                                                         ('zaehler_heartbeat kein counter', lambda z_, g_: z_['e'].update(zaehler_heartbeat='input_number.v22_hb'), 'e.zaehler_heartbeat')):
+                                n_ = s22(aend_)
+                                sw_ = next(x_ for x_ in SG['dinge'] if x_['id'] == wp_)['geraet'].get('stellweg')   # WP_STELLER_V1 (Paket 8): mit Steller ha_profil macht ein
+                                zs_ = 'Stellweg %s: Steller ha_profil, aber ein Ding am Platz' % sw_                  # kaputtes Geraet den Stellweg zu zwei Stellern (gewollt)
+                                ck(len(n_) >= 1 and all(x_.startswith('Geraet %s:' % wp_) or (x_.startswith(zs_) and (SG.get('stellwege') or {}).get(sw_) == 'ha_profil') for x_ in n_)
+                                   and any(muster_ in x_ for x_ in n_) and wg(geraet, wp_) == 'ValueError',
+                                   'V22: ziel speicher kaputt (%s) -> Befund mit %r, geraet() wirft %s' % (tag_, muster_, n_[:1]))
+                            ck(s22(lambda z_, g_: (z_.pop('regel'), z_.pop('e'), z_.pop('w', None), z_.update(_bau='1b'))) == [], 'V22: ziel speicher ohne regel (Form V21, Schluessel mit _) -> kein Befund (wie V21)')
+                            ck(s22(lambda z_, g_: z_.pop('w', None)) == [], 'V22: ohne w -> kein Befund (die Vorgaben der Vorlagen gelten)')
+                            ck(s22(lambda z_, g_: z_['e'].update(zaehler_heartbeat='counter.v22_hb')) == [], 'V22: zaehler_heartbeat (counter) -> kein Befund')
+                            n_ = s22(lambda z_, g_: z_['e'].update(zaehler_heartbeat='counter.v22_hb'), g21('v22h', k21(ha_regel=['automation.v22h'], ha_regel_ids=['v22h'], schalten={'kontakte': [{'id': 'k', 'entity': 'counter.v22_hb', 'ziel': None}]})))
+                            ck(any('zwei Schreiber -- counter.v22_hb' in x_ for x_ in n_), 'V22: zaehler_heartbeat zaehlt fuer zwei Schreiber (das Geraet schreibt ihn) %s' % n_[:2])
+                            ck(s22(lambda z_, g_: [z_['e'].pop(k_) for k_ in list(z_['e']) if k_ not in SPEICHER_REGELN[z_['regel']]['e_pflicht']]) == [], 'V22: nur die Pflicht-Schluessel -> kein Befund')
+                            ck(s22(lambda z_, g_: z_.setdefault('w', {}).update(kap={'entity': 'input_number.v22', 'vorgabe': None})) == [], 'V22: w mit vorgabe null -> kein Befund')
+                            e_lies_ = (geraet(wp_)['ziel']['e'] or {}).get('aktiv') if s22(lambda z_, g_: None) == [] else None
+                            if _eid_ok(e_lies_):   # gelesen ist nicht geschrieben: ein anderes Geraet darf eine Entity aus e schalten (die Regel liest sie nur)
+                                n_ = s22(lambda z_, g_: None, g21('v22l', k21(ha_regel=['automation.v22l'], ha_regel_ids=['v22l'], schalten={'kontakte': [{'id': 'k', 'entity': e_lies_, 'ziel': None}]})))
+                                ck(not any('zwei Schreiber' in x_ and e_lies_ in x_ for x_ in n_), 'V22: eine Entity aus ziel.e zaehlt nie als Schreiber %s' % n_[:1])
+                            pr_ = profil(wp_) if s22(lambda z_, g_: None) == [] else None
+                            cz_ = sorted({v_ for s_ in (pr_ or {}).get('aus', []) for v_ in (s_.get('entity_je_grund') or {}).values()})
+                            if cz_:   # die aufgeloesten Entities des Profils zaehlen: ein Kontakt eines anderen Geraets auf einem Zaehler des Profils -> zwei Schreiber
+                                n_ = s22(lambda z_, g_: None, g21('v22z', k21(ha_regel=['automation.v22z'], ha_regel_ids=['v22z'], schalten={'kontakte': [{'id': 'k', 'entity': cz_[0], 'ziel': None}]})))
+                                ck(any(('zwei Schreiber -- %s' % cz_[0]) in x_ and 'Geraet %s' % wp_ in x_ for x_ in n_), 'V22: die aufgeloeste Entity des Profils (%s) zaehlt fuer zwei Schreiber %s' % (cz_[0], n_[:2]))
                     s11(S0)
         except Exception as x:
             ck(False, 'V11: Absturz im Selbsttest %s: %s' % (type(x).__name__, str(x)[:200]))
@@ -4242,6 +4384,22 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     ("        for e, woher, dienst in _schreib_entities(g, st['profile'].get(n)):", "        for e, woher, dienst in _schreib_entities(g):", 'zwei Schreiber mit dem aufgeloesten Profil'),
     ("        if x not in K_:\n            f.append('%s: Platzhalter $rolle:%s", "        if False:\n            f.append('%s: Platzhalter $rolle:%s", 'Platzhalter $rolle: Schluessel des Katalogs'),
     ("            if k is None or not _eid_ok(k.get('entity')):", "            if k is None:", 'Platzhalter $kontakt unaufloesbar -> Befund'),
+    ("    if not isinstance(r, str) or r not in SPEICHER_REGELN:", "    if not isinstance(r, str):", 'V22: regel bekannt'),
+    ("        fehlt = [k for k in R['e_pflicht'] if k not in e]", "        fehlt = []", 'V22: Pflicht-Schluessel in e'),
+    ("        un = sorted(str(k) for k in e if k not in bekannt)", "        un = []", 'V22: unbekannter Schluessel in e'),
+    ("            un = sorted(str(k) for k in w if k not in R['w'])", "            un = []", 'V22: unbekannter Schluessel in w'),
+    ("                if not isinstance(v, list) or not v or any(", "                if not isinstance(v, list) or any(", 'V22: geraete_w nicht leer'),
+    ("            elif not (_eid_ok(v) or (vl and v is None)):", "            elif not (_eid_ok(v) or v is None):", 'V22: e-Wert am Standort eine entity_id'),
+    ("        if _eid_ok(e.get('kontakt')) and ks and e['kontakt'] not in ks:", "        if False:", 'V22: e.kontakt ist ein Kontakt des Geraets'),
+    ("                if not _ist_verweis(v):\n", "                if False:\n", 'V22: w nur Verweise'),
+    ("                if v.get('vorgabe') is not None and not _zahl20(v['vorgabe']):", "                if False:", 'V22: w vorgabe Zahl oder null'),
+    ("    fremd = sorted(str(k) for k in zi if k not in _SPEICHER_ZIEL and not str(k).startswith('_'))", "    fremd = []", 'V22: fremde Schluessel im ziel speicher'),
+    ("            f += _speicher_fehler(zi, wo, vl, sch if ka == 'schalter' else {})", "            pass", 'V22: speicher geprueft'),
+    ("            if _eid_ok(e.get(k)) and e[k].split('.', 1)[0] != dom_:", "            if False:", 'V22: zaehler_heartbeat nur counter'),
+    ("            r.append((zi['e'][k_], 'profil', d_))", "            pass", 'V22: zaehler_heartbeat zaehlt als Schreiber'),
+    ("                                                             or not isinstance(x_['md5'], str) or not _MD5.match(x_['md5']) for x_ in uv_)):", "                                                             or not isinstance(x_['md5'], str) for x_ in uv_)):", 'V22: umschalten_vorlagen md5 32 Hex'),
+    ("or not isinstance(x_['titel'], str) or not x_['titel'].strip()", "or not isinstance(x_['titel'], str)", 'V22: umschalten_vorlagen titel nicht leer'),
+    ("    if 'regel' not in zi:\n        return []", "    if 'regel' not in zi:\n        return ['%s: regel fehlt' % wo]", 'V22: ohne regel wie V21'),
 ]
 
 

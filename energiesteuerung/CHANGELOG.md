@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.16.0
+
+- Neu: die W&auml;rmepumpe als Ger&auml;t. Start, Stopp und die Pr&uuml;fung alle 5 Minuten (bisher die Automationen &bdquo;WP Manager&ldquo; in Home
+  Assistant) rechnet der Ger&auml;te-Treiber der App; die Schrittfolge am W&auml;rmepumpen-Manager (SG-Ready, Heizkurve, Warmwasser) l&auml;uft
+  w&ouml;rtlich wie bisher. Gestellt wird erst nach bestandenem Stellweg-Test und wenn die alten Automationen aus sind.
+- Das Schreibtor l&auml;sst f&uuml;r ein Ger&auml;t mit Schrittfolge genau deren Werte durch (nie einen anderen); der Motor zeigt die laufende
+  Folge und die letzte Meldung je Ger&auml;t, der W&auml;chter meldet sie und vergleicht die Formel mit den alten Vorlagen.
+
 ## 0.15.1
 
 - Behoben: der Ger&auml;te-Treiber lehnte die Absicht des Planers ab, weil sie den Rang des Ger&auml;ts mitnennt (&bdquo;Zusatz rang kann der

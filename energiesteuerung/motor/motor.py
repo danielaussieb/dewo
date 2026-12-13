@@ -1,5 +1,13 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V13 (12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, GERAETE_ZUSTAND_V1; Vertrag ein/claude/GERAET_V1.md par. 4-6):
+"""motor.py -- MOTOR_V14 (13.12.2026, Bau 1b Strang G, Vertrag ein/claude/WP_GERAET.md par. 4; Rueckweg: Schalter GERAETE_FOLGE unten auf False --
+dann der Eintrag wie V13): GERAETE_FOLGE_V1 -- jeder Eintrag geraete.<stellweg> traegt dazu profil (Name des Profils aus dem Geraet,
+schalten.profil; null ohne Profil), folge ({art, schritt} aus dem Feld folge des Kanals; null ohne laufende Folge oder ohne Kanal) und meldung
+({text, um} aus dem Feld meldung des Kanals -- der Text der letzten Meldung des Treibers statt persistent_notification, um = ihre Zeit wie im Kanal
+(Feld um, sonst zeit); null ohne). Der Waechter (WAECHTER_V7) zeigt sie und macht aus einer neuen Meldung einen Befund. Ohne Geraete wie V12.
+PROFIL_SCHUTZ_FELDER_V1 (fuer den Schutz ohne App der Integration 1.10.0, WP_GERAET par. 6): dazu ha_regel (die Automationen des Geraets, Liste) und
+platzhalter ({Platzhalter: entity} -- jeder $kontakt[:id] und $rolle:<schluessel> des Katalog-Profils, aufgeloest wie basis.anlage.profil; {} ohne
+Profil; null, wenn einer nicht aufloesbar ist): die Integration loest damit halten.aus aus ihrem eigenen Katalog auf (sie kennt den Standort nicht).
+Vorher MOTOR_V13 (12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, GERAETE_ZUSTAND_V1; Vertrag ein/claude/GERAET_V1.md par. 4-6):
 die Geraete des Standorts (anlage.json dinge[].geraet, gelesen ueber basis/geraete_tabelle.py) im Zustand und im Schreibweg.
   - GET /api/v1/zustand traegt -- NUR wenn der Standort Geraete mit Steller ha_profil hat (sonst byte-gleich V12) -- das Feld geraete {<stellweg>: {id, name, status,
     wort, grund, stufe, steller, scharf, stellt_hier, zeuge, stand, alter_s}} aus dem Kanal ~/treiber/<stellweg>/kanal.json im Steller-Heim
@@ -146,7 +154,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V13'   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V14'   # GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -182,6 +190,8 @@ MARKER_FASSUNG = 'MARKER_V1'   # MARKER_V1 (MOTOR_V10, e4412a): GET /api/v1/mark
 MARKER_TEST_MAX_S = 15 * 60    # MARKER_V1: wie ecoflow_ost_manager.TEST_SPERRE_MAX_MIN -- so weit darf bis einer gueltigen test.json voraus liegen
 MARKER_UMGEBUNG = 'MOTOR_STELLER_HOME'   # MARKER_V1: das Heim der Manager (App: das Kettenheim); ohne -- HOME des Motors (Rechner)
 GERAETE_ZUSTAND = True   # GERAETE_ZUSTAND_V1 (MOTOR_V13). Rueckweg: sed -i 's/^GERAETE_ZUSTAND = True/GERAETE_ZUSTAND = False/' motor/motor.py
+GERAETE_FOLGE = True   # GERAETE_FOLGE_V1 (MOTOR_V14). Rueckweg: sed -i 's/^GERAETE_FOLGE = True/GERAETE_FOLGE = False/' motor/motor.py
+MELDUNG_TEXT_MAX = 500   # GERAETE_FOLGE_V1: Text einer Meldung hoechstens so lang
 GERAET_KANAL_ALT_S = 300   # GERAETE_ZUSTAND_V1: ein Kanal, der aelter ist, gilt als Fehler (der Treiber laeuft je Minute)
 GERAET_WORTE = ('l\u00e4uft', 'wartet auf Sonne', 'gesperrt', 'aus', 'Fehler')   # GERAETE_ZUSTAND_V1: die Woerter der Anzeige (GERAET_V1 par. 5)
 
@@ -221,6 +231,54 @@ def geraet_basis(e, k, heim):
             os.close(fd)
         d = json.loads(raw.decode('utf-8')) if len(raw) <= 4096 else None
         return _basis_zahl(d.get('basis')) if isinstance(d, dict) else None
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def geraet_folge(k):   # GERAETE_FOLGE_V1
+    """Kanal (dict oder None) -> {art, schritt} der laufenden Folge (Feld folge des Kanals) oder None. Wirft nie."""
+    f = k.get('folge') if isinstance(k, dict) else None
+    if not isinstance(f, dict):
+        return None
+    a, sc = f.get('art'), f.get('schritt')
+    return {'art': str(a)[:40] if isinstance(a, str) else None, 'schritt': sc if isinstance(sc, int) and not isinstance(sc, bool) else None}
+
+
+def geraet_meldung(k):   # GERAETE_FOLGE_V1
+    """Kanal -> {text, um} der letzten Meldung (Feld meldung: {text, um|zeit}) oder None. um bleibt, wie der Kanal es schreibt (Text oder Zahl). Wirft nie."""
+    m = k.get('meldung') if isinstance(k, dict) else None
+    if not isinstance(m, dict) or not isinstance(m.get('text'), str) or not m['text'].strip():
+        return None
+    um = m.get('um', m.get('zeit'))
+    um = um if isinstance(um, str) or (_basis_zahl(um) is not None) else None
+    return {'text': m['text'][:MELDUNG_TEXT_MAX], 'um': um[:40] if isinstance(um, str) else um}
+
+
+PLATZHALTER_RE = re.compile(r'\$(kontakt(?::[a-z0-9_]+)?|rolle:[a-z0-9_]+\.[a-z0-9_]+)')   # PROFIL_SCHUTZ_FELDER_V1: wie basis.anlage (ohne $fremd_aus)
+
+
+def geraet_platzhalter(A, gid, pid):   # PROFIL_SCHUTZ_FELDER_V1
+    """basis.anlage A, Geraet gid, Profil pid -> {Platzhalter: entity} fuer jeden $kontakt[:id]/$rolle:<k> im Katalog-Profil; {} ohne Profil;
+    None, wenn einer nicht aufloesbar ist (dann stellt die Integration nichts). Wirft nie."""
+    if not isinstance(pid, str) or not pid:
+        return {}
+    try:
+        P = (A.katalog().get('geraete_profile') or {}).get(pid)
+        if not isinstance(P, dict):
+            return None
+        G = A.geraet(gid)
+        K = [k for k in ((G.get('schalten') or {}).get('kontakte') or []) if isinstance(k, dict)]
+        out = {}
+        for m in sorted(set(m_.group(0) for m_ in PLATZHALTER_RE.finditer(json.dumps({k_: P.get(k_) for k_ in ('ein', 'aus', 'halten')})))):
+            if m.startswith('$kontakt'):
+                k = next((k for k in K if m == '$kontakt' or k.get('id') == m[9:]), None)
+                e = k.get('entity') if k else None
+            else:
+                e = A.ent(m[7:])
+            if not isinstance(e, str) or not re.match(r'^[a-z_]+\.[a-z0-9_]+$', e):
+                return None
+            out[m] = e
+        return out
     except Exception:   # noqa: BLE001
         return None
 
@@ -1661,6 +1719,7 @@ class Motor:
         sws = scharf_lesen(self.ort)
         jetzt = self.uhr()
         out = {}
+        A_ = (self._basis_holen() or (None,))[0] if GERAETE_FOLGE else None   # PROFIL_SCHUTZ_FELDER_V1
         for e in T['geraete']:
             sw = e.get('stellweg')
             if not sw or e.get('steller') != GT.STELLER_APP:   # nur die Geraete, die die App stellt (Steller ha_profil); die anderen stellt HA
@@ -1684,12 +1743,18 @@ class Motor:
                            'stellt_hier': dict(k['stellt_hier']) if isinstance(k, dict) and isinstance(k.get('stellt_hier'), dict) else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1
                            'zeuge': k.get('zeuge') if isinstance(k, dict) and isinstance(k.get('zeuge'), dict) else None,
                            'stand': stand, 'alter_s': alter, 'basis': geraet_basis(e, k, self.steller_home) if isinstance(k, dict) else None}   # BASIS_ZUSTAND_V1
+                if GERAETE_FOLGE:   # GERAETE_FOLGE_V1 (V14)
+                    out[sw].update(profil=e.get('profil') if isinstance(e.get('profil'), str) else None, folge=geraet_folge(k), meldung=geraet_meldung(k),
+                                   ha_regel=[a_ for a_ in (e.get('ha_regel') or []) if isinstance(a_, str)],   # PROFIL_SCHUTZ_FELDER_V1
+                                   platzhalter=geraet_platzhalter(A_, e.get('id'), e.get('profil')) if e.get('app') and A_ is not None else ({} if not e.get('profil') else None))
                 if e.get('grund') and isinstance(k, dict):
                     out[sw]['grund'] = '%s (Standort: %s)' % (out[sw]['grund'] or '-', e['grund'][:120])
             except Exception as x:
                 out[sw] = {'id': e.get('id'), 'name': e.get('name'), 'status': 'FEHLER: %s' % type(x).__name__, 'wort': GERAET_WORTE[4], 'grund': str(x)[:120],
                            'stufe': None, 'steller': e.get('steller'), 'scharf': False, 'stellt_hier': {}, 'zeuge': None, 'stand': None, 'alter_s': None,
                            'basis': None}
+                if GERAETE_FOLGE:   # GERAETE_FOLGE_V1 (V14)
+                    out[sw].update(profil=None, folge=None, meldung=None, ha_regel=[], platzhalter=None)
         return out
 
     def schutz(self):
@@ -4224,7 +4289,30 @@ def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_
         z = m.zustand()
         g = (z.get('geraete') or {}).get('ding_luefter') or {}
         ck(sorted(z.get('geraete') or {}) == ['ding_luefter'] and sorted(g) == sorted(['id', 'name', 'status', 'wort', 'grund', 'stufe', 'steller',
-           'scharf', 'stellt_hier', 'zeuge', 'stand', 'alter_s', 'basis']), 'Feld geraete je Stellweg mit den Feldern des Vertrags (%s)' % sorted(g))
+           'scharf', 'stellt_hier', 'zeuge', 'stand', 'alter_s', 'basis', 'profil', 'folge', 'meldung', 'ha_regel', 'platzhalter']), 'Feld geraete je Stellweg mit den Feldern des Vertrags (%s)' % sorted(g))
+        ck(g.get('profil') is None and g.get('folge') is None and g.get('meldung') is None and g.get('ha_regel') == ['automation.luefter'] and g.get('platzhalter') == {},
+           'GERAETE_FOLGE_V1: Luefter ohne Profil und ohne Kanal -> profil, folge, meldung null; ha_regel aus dem Geraet; platzhalter {} (ohne Profil)')
+        # PROFIL_SCHUTZ_FELDER_V1: geraet_platzhalter an einer Attrappe von basis.anlage
+        class _AP(object):
+            def katalog(s_):
+                return {'geraete_profile': {'p': {'ein': [{'entity': '$kontakt'}], 'aus': [{'entity': '$fremd_aus'}, {'bestaetige': {'entity': '$rolle:wp.sg'}}],
+                                                  'halten': {'aus': [{'entity': '$kontakt:sg4', 'wert': {'message': "{{ states('$rolle:wp.st') }}"}}]}}}}
+
+            def geraet(s_, i):
+                return {'schalten': {'kontakte': [{'id': 'x', 'entity': 'switch.m_x'}, {'id': 'sg4', 'entity': 'switch.m_sg4'}]}}
+
+            def ent(s_, k_):
+                if k_ == 'wp.fehlt':
+                    raise KeyError(k_)
+                return {'wp.sg': 'sensor.m_sg', 'wp.st': 'number.m_st'}.get(k_, 'Liste')
+        ck(geraet_platzhalter(_AP(), 'waermepumpe', 'p') == {'$kontakt': 'switch.m_x', '$kontakt:sg4': 'switch.m_sg4', '$rolle:wp.sg': 'sensor.m_sg', '$rolle:wp.st': 'number.m_st'}
+           and geraet_platzhalter(_AP(), 'waermepumpe', None) == {}, 'PROFIL_SCHUTZ_FELDER_V1: Platzhalter des Katalog-Profils aufgeloest (auch im Text), $fremd_aus nicht; ohne Profil {}')
+
+        class _AP2(_AP):
+            def katalog(s_):
+                return {'geraete_profile': {'p': {'ein': [{'entity': '$rolle:wp.fehlt'}], 'aus': [], 'halten': {}}, 'q': {'ein': [{'entity': '$rolle:wp.liste'}]}}}
+        ck(geraet_platzhalter(_AP2(), 'w', 'p') is None and geraet_platzhalter(_AP2(), 'w', 'q') is None and geraet_platzhalter(_AP2(), 'w', 'x') is None,
+           'PROFIL_SCHUTZ_FELDER_V1: nicht aufloesbar, keine einzelne Entity, Profil unbekannt -> null')
         # BASIS_ZUSTAND_V1: basis nur fuer Zahl-Geraete -- aus dem Kanal, sonst basis.json der Ablage, sonst None
         bh = os.path.join(tmp, 'heim_basis')
         bo = os.path.join(bh, 'treiber', 'heizkurve')
@@ -4283,6 +4371,24 @@ def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_
            'STELLT_HIER_ALT_V1: Kanal alt (4000 s) -- stellt_hier trotzdem aus dem letzten Kanal, mit alter_s (die Integration stellt ab 600 s zurueck)')
         kanal(stellt_hier={}, stand=jetzt_iso(j[0] - 4000))
         ck(gz()['stellt_hier'] == {}, 'STELLT_HIER_ALT_V1: Kanal sagt leer -> {}')
+        # GERAETE_FOLGE_V1 (V14): folge und meldung aus dem Kanal
+        kanal(folge={'art': 'aus', 'schritt': 3, 'warte_bis': 5, 'grund': 'hart'}, meldung={'text': 'ISG hat SG-Ready 1 nicht bestaetigt', 'um': jetzt_iso(j[0] - 40)})
+        g = gz()
+        ck(g['folge'] == {'art': 'aus', 'schritt': 3} and g['meldung'] == {'text': 'ISG hat SG-Ready 1 nicht bestaetigt', 'um': jetzt_iso(j[0] - 40)},
+           'GERAETE_FOLGE_V1: folge {art, schritt} und meldung {text, um} aus dem Kanal (%s %s)' % (g['folge'], g['meldung']))
+        kanal(folge={'art': 7, 'schritt': True}, meldung={'text': 'x' * 900, 'zeit': 1765600000})
+        g = gz()
+        ck(g['folge'] == {'art': None, 'schritt': None} and len(g['meldung']['text']) == MELDUNG_TEXT_MAX and g['meldung']['um'] == 1765600000,
+           'GERAETE_FOLGE_V1: Art kein Text/Schritt bool -> null; Text gekuerzt; Zeit aus zeit')
+        for kaputt_ in ({'folge': None, 'meldung': None}, {'folge': 'ein', 'meldung': 'Text'}, {'folge': [1], 'meldung': {'text': '  '}}, {}):
+            kanal(**kaputt_)
+            ck(gz()['folge'] is None and gz()['meldung'] is None and gz()['status'] == 'OK', 'GERAETE_FOLGE_V1: folge/meldung fehlt oder kaputt (%s) -> null, der Eintrag bleibt heil' % (kaputt_,))
+        json.dump({'standort': 'Test', 'dinge': [{'id': 'luefter', 'geraet': G_L}, {'id': 'waermepumpe', 'geraet': G_W}],
+                   'stellwege': {'ding_luefter': 'ha_profil', 'sg_ready': 'ha_profil'}}, open(os.path.join(an, 'anlage.json'), 'w'))
+        gw_ = (m.zustand().get('geraete') or {}).get('sg_ready') or {}
+        ck(gw_.get('profil') == 'p' and gw_.get('folge') is None and gw_.get('wort') == 'Fehler', 'GERAETE_FOLGE_V1: WP mit Profil p -> profil p (aus dem Geraet), ohne Kanal folge null %s' % {k_: gw_.get(k_) for k_ in ('profil', 'wort', 'grund')})
+        json.dump({'standort': 'Test', 'dinge': [{'id': 'luefter', 'geraet': G_L}, {'id': 'waermepumpe', 'geraet': G_W}],
+                   'stellwege': {'ding_luefter': 'ha_profil', 'sg_ready': 'eigen'}}, open(os.path.join(an, 'anlage.json'), 'w'))
         os.remove(os.path.join(kd, 'SCHARF_OK'))
         # Schutz und Schreibweg
         sc = m.schutz()['stellwege']
@@ -4353,6 +4459,15 @@ MUTANTEN = [   # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel ka
     ("    if not isinstance(k, dict) or alter is None or not -60 <= alter <= GERAET_KANAL_ALT_S or", "    if not isinstance(k, dict) or alter is None or", 'alter Kanal ist Fehler'),
     ("            if g_:\n                d['geraete'] = g_", "            if True:\n                d['geraete'] = g_", 'ohne Geraete kein Feld (byte-gleich V12)'),
     ("                neu = [n for n in namen if (sws.get(n) or {}).get('scharf', n not in gopt) is True]", "                neu = [n for n in namen if (sws.get(n) or {}).get('scharf', True) is True]", 'Absturz-Regel nur fuer Eintrag true'),
+    ("    a, sc = f.get('art'), f.get('schritt')\n    return {'art': str(a)[:40] if isinstance(a, str) else None, 'schritt': sc if isinstance(sc, int) and not isinstance(sc, bool) else None}",
+     "    a, sc = f.get('art'), f.get('schritt')\n    return {'art': str(a)[:40] if isinstance(a, str) else None, 'schritt': sc}", 'V14: Schritt nur ganze Zahl'),
+    ("    if not isinstance(f, dict):\n        return None\n    a, sc", "    if not f:\n        return None\n    a, sc", 'V14: folge nur ein Objekt'),
+    ("    if not isinstance(m, dict) or not isinstance(m.get('text'), str) or not m['text'].strip():", "    if not isinstance(m, dict):", 'V14: meldung nur mit Text'),
+    ("    um = m.get('um', m.get('zeit'))", "    um = m.get('um')", 'V14: Zeit der Meldung auch aus zeit'),
+    ("    return {'text': m['text'][:MELDUNG_TEXT_MAX],", "    return {'text': m['text'],", 'V14: Text gekuerzt'),
+    ("out[sw].update(profil=e.get('profil') if isinstance(e.get('profil'), str) else None, folge=", "out[sw].update(profil=None, folge=", 'V14: profil aus dem Geraet'),
+    ("            if not isinstance(e, str) or not re.match(r'^[a-z_]+\\.[a-z0-9_]+$', e):\n                return None", "            if not isinstance(e, str):\n                return None", 'V14: Platzhalter nur einzelne Entity'),
+    ("                k = next((k for k in K if m == '$kontakt' or k.get('id') == m[9:]), None)", "                k = K[0] if K else None", 'V14: $kontakt:<id> den genannten Kontakt'),
 ]
 
 

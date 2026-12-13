@@ -2,7 +2,8 @@
 # Abschnitt 7 und Feld schutz seit MOTOR_V4 01.12.2026, SCHREIBWEG_V1; Abschnitte 8 und 9 seit MOTOR_V5 01.12.2026, e3212c;
 # Abschnitt 10 seit MOTOR_V6 01.12.2026, e3312d, WAECHTER_KANAL_V1; schutz.wp_angehalten und Feld bereich (Abschnitt 7) seit MOTOR_V8
 # 03.12.2026, e3412c, WP_ANHALTEN_V1; Abschnitt 11 und Feld stuetze seit MOTOR_V9 03.12.2026, e3512e, STUETZE_V1; Abschnitt 12 und Feld
-# geraete seit MOTOR_V13 12./13.12.2026, App 0.15.0, GERAETE_ZUSTAND_V1)
+# geraete seit MOTOR_V13 12./13.12.2026, App 0.15.0, GERAETE_ZUSTAND_V1; profil, folge, meldung je Geraet seit MOTOR_V14 13.12.2026,
+# Bau 1b, GERAETE_FOLGE_V1)
 
 Der Motor ist EIN Prozess auf LXC 107 (`~/motor/motor.py --dienst`, systemd-Dienst `motor.service`). Er liest, plant spaeter und
 stellt spaeter; in S1 (Leselauf) startet er nichts und schreibt an kein Geraet und nicht an HA. Seit MOTOR_V3 (Betrieb `fuehrt`)
@@ -310,9 +311,22 @@ Standort gibt es das Feld nicht, und Zustand, Schutz und Schreibweg sind byte-gl
   Zahl -- das Feld `basis` des Kanals (`{entity: zahl}` von TREIBER_GERAET_V1, oder eine Zahl), sonst `basis` aus `~/treiber/<stellweg>/basis.json`
   (Ablage des Treibers, nie einem Verweis folgend); unbekannt, Schalter oder vom Standort gesperrtes Geraet: `null`.
   Auch `basis` gilt unabhaengig vom Alter des Kanals.
+  GERAETE_FOLGE_V1 (MOTOR_V14, Vertrag WP_GERAET.md par. 4; Schalter `GERAETE_FOLGE`): dazu `profil` (Name des Profils aus `geraet.schalten.profil`,
+  z. B. `stiebel_wpm_sg4`; `null` ohne Profil), `folge` (`{art, schritt}` aus dem Feld `folge` des Kanals -- Art `ein|aus|halten_ein|halten_aus|c`,
+  Schritt eine ganze Zahl, sonst je `null`; `null`, wenn keine Folge laeuft oder der Kanal fehlt) und `meldung` (`{text, um}` aus dem Feld `meldung`
+  des Kanals: der Text der letzten Meldung des Treibers -- statt `persistent_notification`, die nie durch das Schreibtor geht --, hoechstens 500
+  Zeichen; `um` wie der Kanal sie schreibt (Feld `um`, sonst `zeit`); `null` ohne). Der Waechter (WAECHTER_V7) macht aus jeder neuen Meldung (neue
+  Zeit) genau einen Befund.
+  PROFIL_SCHUTZ_FELDER_V1 (fuer den Schutz ohne App der Integration 1.10.0, WP_GERAET par. 6): dazu `ha_regel` (die Automationen des Geraets,
+  Liste) und `platzhalter` (`{"$kontakt": entity, "$rolle:<schluessel>": entity, ...}` -- jeder Platzhalter des Katalog-Profils ausser `$fremd_aus`,
+  aufgeloest wie `basis.anlage.profil`; `{}` ohne Profil; `null`, wenn einer nicht aufloesbar ist oder das Geraet gesperrt ist). Die Integration
+  loest damit `halten.aus` aus ihrem eigenen Katalog auf.
 - Schreibtor (RUECKZUG_V1/V2): ohne scharf nur der Rueckzug -- `turn_off` (normal aus) bzw. `set_value` auf den Normalwert; bei normal `basis`
   nur auf einen Wert, der gleich `basis.json` ist UND den das Tor selbst vor einem scharfen `set_value` gemerkt hat (7 Tage, hoechstens 20, Datei
-  im Ordner des Tors); hoechstens 3 Rueckzuege einer Zahl je Stunde und Stellglied.
+  im Ordner des Tors); hoechstens 3 Rueckzuege einer Zahl je Stunde und Stellglied. SCHREIBTOR_V6 (PROFIL_TOR_V1): ein Geraet mit Profil hat die
+  Glieder der Profil-Schritte (Dienste und Werte genau wie im Profil, `$fremd_aus` nur AUS, `persistent_notification` nie); ohne scharf
+  (RUECKZUG_PROFIL_V1) nur `turn_off`, `set_value`/`select_option` auf einen Ruhe-Wert (Werte der Folgen aus/halten.aus) und `counter.increment` an
+  den Zaehlern des Profils bzw. an `ziel.e.zaehler_heartbeat` (Zweig C), je hoechstens 3 je Stunde; nie `turn_on`, nie ein Lauf-Wert.
 - `POST /api/v1/scharf` nimmt zusaetzlich die Stellwege der Geraete mit Steller `ha_profil` an (sonst 400 wie bisher). `true` nur mit bestandenem
   Stellweg-Test des heutigen Stellers (`~/einrichtung/stellweg_test/*.json` Fassung STELLWEG_TEST_V1, steller `ha_profil`; Werkzeug
   `werkzeug/stellweg_test_ha.py`) und ohne `nicht_scharf` -- dieselbe Regel `an_pruefen` wie jeder Stellweg mit Test (409 sonst). In der App

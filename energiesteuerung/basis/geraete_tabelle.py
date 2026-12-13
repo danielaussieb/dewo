@@ -18,6 +18,19 @@ Kanal je Geraet: <heim>/treiber/<stellweg>/kanal.json (der Treiber basis/treiber
 folgt nie einem Verweis.
 
 Aufruf: python3 -B geraete_tabelle.py --selbsttest | --mutanten | --zeige ANLAGE_DIR
+
+GERAETE_TABELLE_V2 (13.12.2026, Bau 1b Strang G, Vertrag WP_GERAET.md par. 5; Rueckweg: Schalter PROFIL_GLIEDER unten auf False -- dann wie V1:
+ein Profil gibt kein Glied): PROFIL_GLIEDER_V1 -- die Glieder eines Geraets mit Profil (schalten.profil, WP) sind die Entities aller Schritte des
+Profils, aufgeloest ueber basis.anlage.profil(id) (ohne basis.anlage: kein Glied, Grund), je mit genau den Diensten und Werten der Schritte:
+  - switch.turn_on nur an einem Kontakt des Geraets, switch.turn_off am Kontakt oder an einem Kontakt eines anderen Geraets, das eine ha_regel
+    dieses Geraets in schutz.fremd_aus nennt ($fremd_aus, teil 'fremd_aus'; aus anlage.json nachgerechnet, nicht dem Profil geglaubt);
+  - number|input_number.set_value (feld value) nur die Zahlen des Profils an dieser Entity (werte), select.select_option (feld option) nur seine
+    Woerter, counter.increment (ohne Feld) nur an den Zaehlern des Profils (entity/entity_je_grund) und am Zaehler des Zweigs C
+    (geraet.ziel.e.zaehler_heartbeat, teil 'zaehler', ZAEHLER_HEARTBEAT_V1; kein counter.* -> kein Glied);
+  - persistent_notification.* gibt nie ein Glied (Meldungen gehen in den Kanal, WP_GERAET par. 8); jeder andere Dienst, eine Entity in fremder
+    Domain, ein turn_on an einer fremden Entity, ein Wert, der keine endliche Zahl bzw. kein Text ist -> das Geraet bekommt KEIN Glied (Grund).
+  - ruhe je Glied mit Wert = die Werte derselben Entity in den Folgen aus und halten.aus (der Normalwert eines Profil-Glieds, RUECKZUG_PROFIL_V1 im
+    Schreibtor). entities = die eigenen Glieder (nie zwei Schreiber), fremd_aus = die abzuwerfenden Kontakte (eigenes Feld, erlaubte Ausnahme).
 """
 import json
 import math
@@ -26,7 +39,7 @@ import re
 import stat
 import sys
 
-FASSUNG = 'GERAETE_TABELLE_V1'
+FASSUNG = 'GERAETE_TABELLE_V2'
 GERAET_FASSUNG = 'GERAET_V1'
 STELLER_APP = 'ha_profil'
 DING_VOR = 'ding_'
@@ -38,6 +51,10 @@ KANAL_MAX = 262144
 _ID = re.compile(r'^[a-z0-9_]{1,60}\Z')
 _EID = re.compile(r'^([a-z_]+)\.[a-z0-9_]{1,200}\Z')
 _AUTO = re.compile(r'^automation\.[a-z0-9_]{1,200}\Z')
+PROFIL_GLIEDER = True   # PROFIL_GLIEDER_V1 (V2). Rueckweg: sed -i 's/^PROFIL_GLIEDER = True/PROFIL_GLIEDER = False/' basis/geraete_tabelle.py
+PROFIL_DIENSTE = {'switch.turn_on': None, 'switch.turn_off': None, 'number.set_value': 'value', 'input_number.set_value': 'value',
+                  'select.select_option': 'option', 'counter.increment': None}   # PROFIL_GLIEDER_V1: Dienst -> Wertfeld; sonst kein Glied
+PROFIL_MELDUNG = 'persistent_notification.'   # PROFIL_GLIEDER_V1: nie ein Glied
 
 
 def _json_datei(pfad, grenze=DATEI_MAX):
@@ -83,8 +100,100 @@ def _zahl(v):
     return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v))
 
 
-def _glieder(g):
-    """GERAET_V1 par. 2.1 -> (glieder, grund oder None) aus dem gemischten Block (ohne Steller-Pruefung)."""
+def _profil_schritte(prof):
+    """PROFIL_GLIEDER_V1: -> [(folge, Schritt)] aller Folgen (ein, aus, halten.ein, halten.aus) samt ohne_bestaetigung."""
+    r = []
+    H = prof.get('halten') if isinstance(prof.get('halten'), dict) else {}
+    for n, L in (('ein', prof.get('ein')), ('aus', prof.get('aus')), ('halten.ein', H.get('ein')), ('halten.aus', H.get('aus'))):
+        for x in (L if isinstance(L, list) else []):
+            if isinstance(x, dict):
+                r.append((n, x))
+                r += [(n, u) for u in (x.get('ohne_bestaetigung') if isinstance(x.get('ohne_bestaetigung'), list) else []) if isinstance(u, dict)]
+    return r
+
+
+def _profil_glieder(s, prof, fremd, zaehler=()):
+    """PROFIL_GLIEDER_V1 (V2): schalten s, das aufgeloeste Profil prof, fremd = die erlaubten Kontakte anderer Geraete ($fremd_aus) -> (glieder, grund).
+    Fail-closed: was nicht genau passt, gibt dem Geraet kein Glied."""
+    if s.get('art') != 'schalter':
+        return [], 'Profil nur an schalten.art schalter'
+    ks = s.get('kontakte')
+    if not isinstance(ks, list) or not ks:
+        return [], 'schalten.kontakte fehlt'
+    kid = {}
+    for k in ks:
+        e = k.get('entity') if isinstance(k, dict) else None
+        m = _EID.match(e) if isinstance(e, str) else None
+        if not isinstance(k, dict) or not isinstance(k.get('id'), str) or not _ID.match(k['id']) or k['id'] in kid.values() or not m or m.group(1) not in SCHALTER_DOMAINS:
+            return [], 'ein Kontakt ohne gueltige id oder nicht an %s' % '/'.join(SCHALTER_DOMAINS)
+        kid[e] = k['id']
+    if not isinstance(prof, dict):
+        return [], 'Profil nicht aufgeloest'
+    je, reihe = {}, []
+    for folge, x in _profil_schritte(prof):
+        d = x.get('dienst')
+        if d is None:
+            continue
+        if not isinstance(d, str):
+            return [], 'Profil: Dienst %r' % (d,)
+        if d.startswith(PROFIL_MELDUNG):
+            continue   # nie ein Glied (WP_GERAET par. 5/8)
+        if d not in PROFIL_DIENSTE:
+            return [], 'Profil: Dienst %s gibt kein Glied' % d[:60]
+        dom, dn = d.split('.', 1)
+        feld = PROFIL_DIENSTE[d]
+        E = x.get('entity')
+        E = list(E) if isinstance(E, list) else ([] if E is None else [E])
+        if isinstance(x.get('entity_je_grund'), dict):
+            E += list(x['entity_je_grund'].values())
+        if not E:
+            return [], 'Profil: %s ohne Entity' % d
+        if feld is not None and 'wert' not in x:
+            return [], 'Profil: %s ohne wert' % d
+        if feld is None and 'wert' in x:
+            return [], 'Profil: %s mit wert' % d
+        w = x.get('wert')
+        if feld == 'value' and not _zahl(w):
+            return [], 'Profil: %s mit einem Wert, der keine endliche Zahl ist' % d
+        if feld == 'option' and (not isinstance(w, str) or not w):
+            return [], 'Profil: %s mit einem Wort, das kein Text ist' % d
+        for e in E:
+            m = _EID.match(e) if isinstance(e, str) else None
+            if not m or m.group(1) != dom:
+                return [], 'Profil: %s an %s -- Entity nicht in der Domain %s' % (d, str(e)[:80], dom)
+            teil = 'kontakt' if e in kid else None
+            if d == 'switch.turn_on' and teil is None:
+                return [], 'Profil: switch.turn_on an %s -- kein Kontakt des Geraets' % e
+            if d == 'switch.turn_off' and teil is None:
+                if e not in fremd:
+                    return [], 'Profil: switch.turn_off an %s -- weder Kontakt noch $fremd_aus' % e
+                teil = 'fremd_aus'
+            schl = (e, d)
+            if schl not in je:
+                je[schl] = {'domain': dom, 'dienst': dn, 'feld': feld, 'entity_id': e, 'bereich': None, 'kontakt': kid.get(e),
+                            'werte': [] if feld else None, 'ruhe': [] if feld else None, 'teil': teil or 'profil'}
+                reihe.append(schl)
+            g = je[schl]
+            if feld and w not in g['werte']:
+                g['werte'].append(w)
+            if feld and folge in ('aus', 'halten.aus') and w not in g['ruhe']:
+                g['ruhe'].append(w)
+    if not reihe:
+        return [], 'Profil ohne schreibenden Schritt'
+    for e in zaehler:   # ZAEHLER_HEARTBEAT_V1: der Zaehler des Zweigs C (geraet.ziel.e.zaehler_heartbeat) -- counter.increment, nur counter.*
+        m = _EID.match(e) if isinstance(e, str) else None
+        if not m or m.group(1) != 'counter':
+            return [], 'ziel.e.zaehler_heartbeat ist kein counter.*'
+        if (e, 'counter.increment') not in je:
+            je[(e, 'counter.increment')] = {'domain': 'counter', 'dienst': 'increment', 'feld': None, 'entity_id': e, 'bereich': None, 'kontakt': None,
+                                             'werte': None, 'ruhe': None, 'teil': 'zaehler'}
+            reihe.append((e, 'counter.increment'))
+    return [je[k] for k in reihe], None
+
+
+def _glieder(g, prof=None, fremd=()):
+    """GERAET_V1 par. 2.1 -> (glieder, grund oder None) aus dem gemischten Block (ohne Steller-Pruefung). V2: mit Profil die Glieder der Schritte
+    (prof = basis.anlage.profil(id), fremd = die Kontakte, die $fremd_aus sein duerfen)."""
     s = g.get('schalten')
     if not isinstance(s, dict):
         return [], 'schalten fehlt'
@@ -92,7 +201,11 @@ def _glieder(g):
     if art not in ARTEN:
         return [], 'schalten.art unbekannt'
     if s.get('profil') not in (None, ''):
-        return [], 'Profil %s: die Schrittfolge stellt die App in Bau 1 nicht (Bau 1b)' % str(s.get('profil'))[:40]
+        if not PROFIL_GLIEDER:
+            return [], 'Profil %s: die Schrittfolge stellt die App nicht (PROFIL_GLIEDER aus)' % str(s.get('profil'))[:40]
+        zi = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
+        hb = (zi.get('e') or {}).get('zaehler_heartbeat') if zi.get('art') == 'speicher' and isinstance(zi.get('e'), dict) else None
+        return _profil_glieder(s, prof, set(fremd), [hb] if hb is not None else [])
     if art == 'empfehlung':
         return [], None
     if art == 'schalter':
@@ -119,6 +232,41 @@ def _glieder(g):
     if not (isinstance(b, list) and len(b) == 2 and _zahl(b[0]) and _zahl(b[1]) and float(b[0]) < float(b[1])):
         return [], 'schalten.bereich [min, max] fehlt oder ist kaputt -- ohne Bereich kein Stellglied'
     return [{'domain': m.group(1), 'dienst': 'set_value', 'feld': 'value', 'entity_id': e, 'bereich': [float(b[0]), float(b[1])], 'kontakt': None}], None
+
+
+def _bloecke(roh, VL, anlage_mod):
+    """PROFIL_GLIEDER_V1: -> {id: Block} der Dinge mit geraet (basis.anlage.geraet, sonst die Vorlage des Katalogs gemischt). Wirft nie."""
+    B = {}
+    for x in roh:
+        i = x.get('id') if isinstance(x, dict) else None
+        if not isinstance(i, str) or not _ID.match(i) or not isinstance(x.get('geraet'), dict):
+            continue
+        G = None
+        if anlage_mod is not None and hasattr(anlage_mod, 'geraet'):
+            try:
+                G = anlage_mod.geraet(i)
+            except Exception:   # noqa: BLE001
+                G = None
+        if not isinstance(G, dict):
+            v = VL.get(x['geraet'].get('vorlage'))
+            v = v.get('vorschlag') if isinstance(v, dict) and isinstance(v.get('vorschlag'), dict) else v
+            G = mischen(v if isinstance(v, dict) else {}, x['geraet'])
+        B[i] = G
+    return B
+
+
+def _fremd_kontakte(BL, i, hr):
+    """PROFIL_GLIEDER_V1: die Kontakte der anderen Geraete, die eine ha_regel von i in schutz.fremd_aus nennen (GERAET_V1 par. 1; = $fremd_aus)."""
+    hr = {a for a in (hr or []) if isinstance(a, str)}
+    r = set()
+    for n, G in BL.items():
+        su = G.get('schutz') if n != i and isinstance(G.get('schutz'), dict) else {}
+        fa = su.get('fremd_aus') if isinstance(su.get('fremd_aus'), list) else []
+        if hr & {a for a in fa if isinstance(a, str)}:
+            for k in ((G.get('schalten') or {}).get('kontakte') or []) if isinstance(G.get('schalten'), dict) else []:
+                if isinstance(k, dict) and isinstance(k.get('entity'), str) and _EID.match(k['entity']):
+                    r.add(k['entity'])
+    return r
 
 
 def _steller_anlage(anlage_mod, sw):
@@ -151,9 +299,10 @@ def tabelle(anlage_dir, anlage_mod=None):
         VL = VL if isinstance(VL, dict) else {}
         SW = d.get('stellwege') if isinstance(d.get('stellwege'), dict) else {}
         NS = d.get('nicht_scharf') if isinstance(d.get('nicht_scharf'), dict) else {}
+        BL = _bloecke(roh, VL, anlage_mod)   # PROFIL_GLIEDER_V1: je id der Block (fuer $fremd_aus)
         for x in roh:
             e = {'id': None, 'name': None, 'stellweg': None, 'steller': None, 'nicht_scharf': None, 'ha_regel': [], 'ha_regel_ids': [], 'art': None,
-                 'glieder': [], 'entities': [], 'grund': None, 'app': False, 'normal': None}
+                 'glieder': [], 'entities': [], 'grund': None, 'app': False, 'normal': None, 'fremd_aus': [], 'profil': None}
             T['geraete'].append(e)
             i = x.get('id')
             if not isinstance(i, str) or not _ID.match(i):
@@ -194,8 +343,19 @@ def tabelle(anlage_dir, anlage_mod=None):
             s_ = G.get('schalten')
             e['art'] = s_.get('art') if isinstance(s_, dict) and s_.get('art') in ARTEN else None
             e['normal'] = normal_lesen(s_)   # RUECKZUG_V1: der Normalwert (Schreibtor: Rueckzug ohne scharf nur dorthin)
-            gl, gg = _glieder(G)
-            e['entities'] = sorted({z['entity_id'] for z in gl})
+            prof, pg = None, None
+            if isinstance(s_, dict) and s_.get('profil') not in (None, '') and PROFIL_GLIEDER:   # PROFIL_GLIEDER_V1: das aufgeloeste Profil
+                e['profil'] = str(s_.get('profil'))[:60]
+                if anlage_mod is None or not hasattr(anlage_mod, 'profil'):
+                    pg = 'Profil %s: ohne basis.anlage nicht aufloesbar -- kein Glied' % e['profil']
+                else:
+                    try:
+                        prof = anlage_mod.profil(i)
+                    except Exception as x_:   # noqa: BLE001 -- fail-closed
+                        pg = 'Profil %s: %s' % (e['profil'], str(x_)[:120])
+            gl, gg = _glieder(G, prof, _fremd_kontakte(BL, i, hr)) if pg is None else ([], pg)
+            e['entities'] = sorted({z['entity_id'] for z in gl if z.get('teil') != 'fremd_aus'})
+            e['fremd_aus'] = sorted({z['entity_id'] for z in gl if z.get('teil') == 'fremd_aus'})
             raw = SW.get(sw)
             e['steller'] = raw if isinstance(raw, str) else None
             if anlage_mod is not None:
@@ -316,6 +476,26 @@ def _geraete_fall():
     return d, k
 
 
+def _profil_fall():
+    """PROFIL_GLIEDER_V1: ein aufgeloestes Profil in der Form von basis.anlage.profil() (wie stiebel_wpm_sg4 am Referenzstandort, Namen erfunden)"""
+    m = {'dienst': 'persistent_notification.create', 'entity': None, 'wert': {'title': 't', 'message': 'm'}, 'bei_fehler': 'weiter'}
+    return {'text': 'Probe', 'ein': [
+        {'dienst': 'switch.turn_off', 'entity': ['switch.bad_oben', 'switch.bad_unten'], 'bei_fehler': 'abbrechen'},
+        {'dienst': 'switch.turn_on', 'entity': 'switch.sg4', 'bestaetige': {'entity': 'sensor.sg', 'wert': '4', 'frist_s': 120},
+         'ohne_bestaetigung': [m, {'dienst': 'switch.turn_off', 'entity': 'switch.sg4', 'bei_fehler': 'abbrechen'}], 'bei_fehler': 'abbrechen', 'warte_s': 5},
+        {'dienst': 'number.set_value', 'entity': 'number.wpm_steigung', 'wert': 3, 'bei_fehler': 'weiter'},
+        {'dienst': 'number.set_value', 'entity': 'number.wpm_komfort', 'wert': 30, 'bei_fehler': 'weiter'}],
+        'aus': [{'dienst': 'switch.turn_off', 'entity': 'switch.sg4', 'bei_fehler': 'abbrechen'},
+                {'dienst': 'counter.increment', 'entity': None, 'entity_je_grund': {'hart': 'counter.wp_hart', 'weich': 'counter.wp_weich', 'satt': 'counter.wp_weich'}},
+                {'dienst': None, 'entity': None, 'bestaetige': {'entity': 'sensor.sg', 'wert': '1', 'frist_s': 120}, 'ohne_bestaetigung': [m]},
+                {'dienst': 'number.set_value', 'entity': 'number.wpm_steigung', 'wert': 1},
+                {'dienst': 'number.set_value', 'entity': 'number.wpm_komfort', 'wert': 5},
+                {'dienst': 'select.select_option', 'entity': 'select.wpm_betriebsart', 'wert': 'program'}],
+        'halten': {'ein': [{'dienst': 'switch.turn_on', 'entity': 'switch.sg4'}, m, {'dienst': 'number.set_value', 'entity': 'number.wpm_steigung', 'wert': 3}],
+                   'aus': [{'dienst': 'switch.turn_off', 'entity': 'switch.sg4'}, m, {'dienst': 'number.set_value', 'entity': 'number.wpm_steigung', 'wert': 1},
+                           {'dienst': 'select.select_option', 'entity': 'select.wpm_betriebsart', 'wert': 'program'}]}}
+
+
 def selbsttest():
     import copy
     import shutil
@@ -393,9 +573,85 @@ def selbsttest():
         d = copy.deepcopy(d0)
         d['dinge'][3]['geraet']['schalten']['bereich'] = [5, 5]
         ck('Bereich lo == hi: kein Glied', not ge(lauf(d), 'haus')['app'])
+        # PROFIL_GLIEDER_V1 (V2): die Glieder eines Geraets mit Profil
         d = copy.deepcopy(d0)
         d['stellwege']['sg_ready'] = 'ha_profil'
-        ck('Profil (WP) mit ha_profil: kein Glied, Grund Bau 1b', not ge(lauf(d), 'waermepumpe')['app'] and 'Bau 1b' in ge(lauf(d), 'waermepumpe')['grund'])
+        ck('V2 Profil ohne basis.anlage: kein Glied, Grund', not ge(lauf(d), 'waermepumpe')['app'] and 'ohne basis.anlage' in ge(lauf(d), 'waermepumpe')['grund'])
+        d['dinge'][2]['geraet']['schutz'] = {'fremd_aus': ['automation.wp']}
+        P0 = _profil_fall()
+
+        class _AnlageP(_Anlage):
+            def __init__(self, st, prof, wirf_p=None):
+                _Anlage.__init__(self, st)
+                self.prof, self.wirf_p = prof, wirf_p
+
+            def profil(self, i):
+                if self.wirf_p:
+                    raise self.wirf_p
+                return copy.deepcopy(self.prof) if i == 'waermepumpe' else None
+        AP = dict(A0.st, sg_ready='ha_profil')
+        TP = lauf(d, A=_AnlageP(AP, P0))
+        W = ge(TP, 'waermepumpe')
+        kurz = [(g['entity_id'], g['dienst'], g['feld'], g['werte'], g['ruhe'], g['teil']) for g in W['glieder']]
+        ck('V2 Profil: WP app mit den Gliedern der Schritte (Reihenfolge der ersten Nennung, Werte und Ruhe je Entity) %s' % kurz[:3], W['app'] and W['grund'] is None and kurz == [
+            ('switch.bad_oben', 'turn_off', None, None, None, 'fremd_aus'), ('switch.bad_unten', 'turn_off', None, None, None, 'fremd_aus'),
+            ('switch.sg4', 'turn_on', None, None, None, 'kontakt'), ('switch.sg4', 'turn_off', None, None, None, 'kontakt'),
+            ('number.wpm_steigung', 'set_value', 'value', [3, 1], [1], 'profil'), ('number.wpm_komfort', 'set_value', 'value', [30, 5], [5], 'profil'),
+            ('counter.wp_hart', 'increment', None, None, None, 'profil'), ('counter.wp_weich', 'increment', None, None, None, 'profil'),
+            ('select.wpm_betriebsart', 'select_option', 'option', ['program'], ['program'], 'profil')])
+        ck('V2 Profil: Kontakt-Glieder tragen die Kontakt-id, Profil-Glieder keinen Bereich', all(g['kontakt'] == 'sg4' for g in W['glieder'] if g['teil'] == 'kontakt')
+           and all(g['bereich'] is None for g in W['glieder']) and W['profil'] == 'stiebel_wpm_sg4')
+        ck('V2 Profil: keine Meldung als Glied (persistent_notification)', not any(g['domain'] == 'persistent_notification' for g in W['glieder']))
+        ck('V2 Profil: entities ohne $fremd_aus, fremd_aus eigenes Feld; Bad bleibt app (erlaubte Ausnahme, keine zwei Schreiber)',
+           W['fremd_aus'] == ['switch.bad_oben', 'switch.bad_unten'] and 'switch.bad_oben' not in W['entities'] and 'counter.wp_hart' in W['entities'] and ge(TP, 'bad_hk')['app'])
+        ck('V2 Profil: normal des Geraets aus', W['normal'] == 'aus')
+        d_hb = copy.deepcopy(d)
+        d_hb['dinge'][4]['geraet']['ziel'] = {'art': 'speicher', 'regel': 'r', 'e': {'zaehler_heartbeat': 'counter.wp_hb'}}
+        Whb = ge(lauf(d_hb, A=_AnlageP(AP, P0)), 'waermepumpe')
+        ck('ZAEHLER_HEARTBEAT_V1: ziel.e.zaehler_heartbeat -> ein Glied counter.increment (teil zaehler) dazu', Whb['app'] and [(g['entity_id'], g['dienst'], g['teil']) for g in Whb['glieder']][-1]
+           == ('counter.wp_hb', 'increment', 'zaehler') and len(Whb['glieder']) == len(W['glieder']) + 1 and 'counter.wp_hb' in Whb['entities'])
+        d_hb['dinge'][4]['geraet']['ziel']['e']['zaehler_heartbeat'] = 'counter.wp_hart'
+        ck('ZAEHLER_HEARTBEAT_V1: derselbe Zaehler wie im Profil -> kein zweites Glied', len(ge(lauf(d_hb, A=_AnlageP(AP, P0)), 'waermepumpe')['glieder']) == len(W['glieder']))
+        d_hb['dinge'][4]['geraet']['ziel']['e']['zaehler_heartbeat'] = 'input_number.wp_hb'
+        ck('ZAEHLER_HEARTBEAT_V1: kein counter.* -> kein Glied', not ge(lauf(d_hb, A=_AnlageP(AP, P0)), 'waermepumpe')['app'])
+        TPw = lauf(d, A=_AnlageP(AP, P0, wirf_p=ValueError('Platzhalter')))
+        ck('V2 Profil: basis.anlage.profil wirft -> kein Glied, Grund', not ge(TPw, 'waermepumpe')['app'] and 'Platzhalter' in ge(TPw, 'waermepumpe')['grund'])
+        d_ohne = copy.deepcopy(d)
+        del d_ohne['dinge'][2]['geraet']['schutz']
+        ck('V2 Profil: turn_off an einem Kontakt eines Geraets ohne fremd_aus -> kein Glied', not ge(lauf(d_ohne, A=_AnlageP(AP, P0)), 'waermepumpe')['app'])
+        d_and = copy.deepcopy(d)
+        d_and['dinge'][2]['geraet']['schutz'] = {'fremd_aus': ['automation.andere']}
+        ck('V2 Profil: fremd_aus nennt eine andere Automation -> kein Glied', not ge(lauf(d_and, A=_AnlageP(AP, P0)), 'waermepumpe')['app'])
+        for tag_, aend_ in (('turn_on an $fremd_aus', lambda P: P['ein'][0].update(dienst='switch.turn_on')),
+                            ('fremder Dienst', lambda P: P['aus'].append({'dienst': 'light.turn_on', 'entity': 'light.x'})),
+                            ('script', lambda P: P['aus'].append({'dienst': 'script.turn_on', 'entity': 'script.x'})),
+                            ('set_value an select', lambda P: P['aus'].append({'dienst': 'number.set_value', 'entity': 'select.wpm_betriebsart', 'wert': 1})),
+                            ('set_value Wert Text', lambda P: P['aus'][3].update(wert='abc')),
+                            ('set_value Wert bool', lambda P: P['aus'][3].update(wert=True)),
+                            ('set_value ohne Wert', lambda P: P['aus'][3].pop('wert')),
+                            ('select Wort Zahl', lambda P: P['aus'][5].update(wert=1)),
+                            ('increment an switch', lambda P: P['aus'][1]['entity_je_grund'].update(hart='switch.x')),
+                            ('increment mit Wert', lambda P: P['aus'][1].update(wert=1)),
+                            ('turn_on an fremder Entity', lambda P: P['halten']['ein'][0].update(entity='switch.anders')),
+                            ('turn_off ohne Entity', lambda P: P['aus'][0].update(entity=None)),
+                            ('Entity kaputt', lambda P: P['aus'][3].update(entity='number.Gross'))):
+            P = copy.deepcopy(P0)
+            aend_(P)
+            Tm = lauf(d, A=_AnlageP(AP, P))
+            ck('V2 Profil kaputt (%s): kein Glied, Grund' % tag_, not ge(Tm, 'waermepumpe')['app'] and ge(Tm, 'waermepumpe')['glieder'] == [] and ge(Tm, 'waermepumpe')['grund'])
+        P = copy.deepcopy(P0)
+        P['aus'].append({'dienst': 'persistent_notification.create', 'entity': None, 'wert': {'title': 't', 'message': 'm'}})
+        ck('V2 Profil: eine weitere Meldung aendert die Glieder nicht', [g['entity_id'] for g in ge(lauf(d, A=_AnlageP(AP, P)), 'waermepumpe')['glieder']] == [g['entity_id'] for g in W['glieder']])
+        ck('V2 Profil: Steller eigen -> kein Glied (das Profil wird nicht gelesen)', not ge(lauf(d, A=_AnlageP(dict(AP, sg_ready='eigen'), P0)), 'waermepumpe')['app']
+           or d['stellwege'].get('sg_ready') != 'eigen')
+        d_e = copy.deepcopy(d)
+        d_e['stellwege']['sg_ready'] = 'eigen'
+        ck('V2 Profil: Standort sg_ready eigen -> kein Glied', not ge(lauf(d_e, A=_AnlageP(dict(AP, sg_ready='eigen'), P0)), 'waermepumpe')['app'])
+        d_z = copy.deepcopy(d)
+        d_z['dinge'][3]['geraet']['schalten']['entity'] = 'number.wpm_steigung'
+        Tz = lauf(d_z, A=_AnlageP(AP, P0))
+        ck('V2 Profil: Profil-Entity zugleich die Zahl eines anderen Geraets -> beide ohne Glied', not ge(Tz, 'waermepumpe')['app'] and not ge(Tz, 'haus')['app']
+           and 'zwei Schreiber' in ge(Tz, 'waermepumpe')['grund'])
         # zwei Schreiber
         d = copy.deepcopy(d0)
         d['dinge'][2]['geraet']['schalten']['kontakte'][1]['entity'] = 'switch.luefter'
@@ -452,7 +708,22 @@ MUTANTEN = [
     ("            if len({id(e) for e in L}) > 1:", "            if len({id(e) for e in L}) > 2:", 'dieselbe Entity an zwei Geraeten'),
     ("            if len(L) > 1:\n                for e in L:\n                    e['grund'], e['glieder'] = 'zwei Geraete", "            if len(L) > 9:\n                for e in L:\n                    e['grund'], e['glieder'] = 'zwei Geraete", 'zwei Geraete an einem Stellweg'),
     ("                if raw == STELLER_APP and st_a != STELLER_APP:", "                if False:", 'basis.anlage muss ha_profil bestaetigen'),
-    ("    if s.get('profil') not in (None, ''):", "    if False:", 'Profil gibt kein Glied'),
+    ("        if not PROFIL_GLIEDER:\n            return [], 'Profil %s", "        if True:\n            return [], 'Profil %s", 'V2: Profil gibt Glieder (Rueckweg-Schalter)'),
+    ("                    pg = 'Profil %s: ohne basis.anlage nicht aufloesbar -- kein Glied' % e['profil']", "                    pass", 'V2: ohne basis.anlage kein Profil-Glied'),
+    ("                        pg = 'Profil %s: %s' % (e['profil'], str(x_)[:120])", "                        pass", 'V2: profil() wirft -> kein Glied'),
+    ("        if d not in PROFIL_DIENSTE:", "        if False:", 'V2: nur die Dienste der Liste'),
+    ("            if not m or m.group(1) != dom:", "            if not m:", 'V2: Entity in der Domain des Dienstes'),
+    ("            if d == 'switch.turn_on' and teil is None:", "            if False:", 'V2: turn_on nur am Kontakt'),
+    ("                if e not in fremd:", "                if False:", 'V2: turn_off nur am Kontakt oder $fremd_aus'),
+    ("        if feld == 'value' and not _zahl(w):", "        if False:", 'V2: set_value nur endliche Zahlen'),
+    ("        if feld == 'option' and (not isinstance(w, str) or not w):", "        if False:", 'V2: select nur Text'),
+    ("        if feld is None and 'wert' in x:", "        if False:", 'V2: increment ohne Wert'),
+    ("        if d.startswith(PROFIL_MELDUNG):\n            continue", "        if False:\n            continue", 'V2: Meldung nie ein Glied'),
+    ("            if feld and folge in ('aus', 'halten.aus') and w not in g['ruhe']:", "            if feld and w not in g['ruhe']:", 'V2: Ruhe nur aus den Aus-Folgen'),
+    ("        if hr & {a for a in fa if isinstance(a, str)}:", "        if fa:", 'V2: $fremd_aus nur mit eigener ha_regel'),
+    ("        if not m or m.group(1) != 'counter':\n            return [], 'ziel.e.zaehler_heartbeat", "        if not m:\n            return [], 'ziel.e.zaehler_heartbeat", 'ZAEHLER_HEARTBEAT_V1: nur counter.*'),
+    ("        return _profil_glieder(s, prof, set(fremd), [hb] if hb is not None else [])", "        return _profil_glieder(s, prof, set(fremd), [])", 'ZAEHLER_HEARTBEAT_V1: der Zaehler des Zweigs C ist ein Glied'),
+    ("            e['entities'] = sorted({z['entity_id'] for z in gl if z.get('teil') != 'fremd_aus'})", "            e['entities'] = sorted({z['entity_id'] for z in gl})", 'V2: $fremd_aus nicht in entities'),
     ("                    e['grund'] = e['grund'] or 'Standort: Geraet %s: %s' % (i, str(x_)[:120])", "                    pass", 'Befund in basis.anlage.geraet sperrt das Geraet'),
     ("            if not stat.S_ISDIR(os.lstat(teil).st_mode):", "            if not os.path.isdir(teil):", 'Kanal: nie einem Ordner-Verweis folgen'),
     ("        return 'aus' if n in (None, 'aus') else None", "        return 'aus'", 'RUECKZUG_V1: Schalter-Normal nur aus'),

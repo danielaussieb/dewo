@@ -109,6 +109,18 @@ sich selbst in <--kanal>/geraete_vorher.json (Ordner des Tors, root 0700, ausser
 unmittelbar VOR einem scharfen set_value standen (GET /api/states/<eid> mit dem Zugang des Tors; hoechstens VORHER_MAX je Stellglied, nicht aelter
 als VORHER_TAGE). Ein Rueckzug auf die Basis ist nur erlaubt, wenn der Wert gleich basis.json UND einer dieser Werte ist; jeder Rueckzug einer
 Zahl hoechstens RUECKZUG_JE_STUNDE je Stunde und Stellglied. Schalter wie RUECKZUG_V1 (nur turn_off). Ohne Geraete: keine Datei, nichts anders.
+
+SCHREIBTOR_V6 (13.12.2026, Bau 1b Strang G, Vertrag WP_GERAET.md par. 5; Rueckweg: Schalter PROFIL_GLIEDER in basis/geraete_tabelle.py auf False --
+dann gibt ein Profil kein Glied, wie V5): PROFIL_TOR_V1 -- die Glieder eines Geraets mit Profil (WP) kommen aus basis/geraete_tabelle.py V2: je
+Entity und Dienst der Profil-Schritte ein Glied -- switch.turn_on/turn_off am Kontakt, switch.turn_off an $fremd_aus (Kontakte anderer Geraete, die
+das erlauben; die einzige Entity, die zwei Geraete tragen duerfen, und nur so), number|input_number.set_value (Koerper GENAU entity_id + value, value
+eine der Zahlen des Profils an dieser Entity), select.select_option (GENAU entity_id + option, option eines der Woerter des Profils), counter.increment
+(GENAU entity_id, nur die Zaehler des Profils). Scharf wie V5 (genau dieser Stellweg). Tragen zwei Geraete dasselbe Glied (turn_off an $fremd_aus und
+am eigenen Kontakt), gilt das Glied eines scharfen Stellwegs. persistent_notification.* geht nie durch (kein Glied; ausdruecklich gesperrt).
+RUECKZUG_PROFIL_V1: ohne scharf an einem Profil-Glied wie RUECKZUG_V1 turn_off (Normal aus); set_value/select_option nur auf einen Ruhe-Wert (die Werte
+der Entity in den Folgen aus/halten.aus -- der Normalwert eines Profil-Glieds; Grund: die Lauf-Parameter duerfen nach einem Rueckzug nicht stehen
+bleiben, harte Grenze kein Netzstrom fuer die WP), counter.increment an den Zaehlern des Profils und am Zaehler des Zweigs C (ziel.e.zaehler_heartbeat,
+Strang T: der Rueckzug faehrt die Folge aus samt Stopp-Zaehler), je hoechstens RUECKZUG_JE_STUNDE je Stunde und Glied; nie turn_on, nie ein Lauf-Wert.
 """
 import argparse
 import datetime
@@ -129,7 +141,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 'SCHREIBTOR_V5'   # GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
+VERSION = 'SCHREIBTOR_V6'   # PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
@@ -217,6 +229,7 @@ BASIS_MAX = 4096   # RUECKZUG_V1: Bytes der basis.json des Treibers
 VORHER_DATEI = 'geraete_vorher.json'   # RUECKZUG_V2: im Ordner des Tors (--kanal), nie im Kettenheim
 VORHER_TAGE, VORHER_MAX = 7, 20        # RUECKZUG_V2: gemerkte Vorher-Werte je Stellglied
 RUECKZUG_JE_STUNDE = 3                 # RUECKZUG_V2: Rueckzuege einer Zahl je Stunde und Stellglied
+MELDUNG_DOMAIN = 'persistent_notification'   # PROFIL_TOR_V1 (V6): Meldungen gehen nie durch das Tor (WP_GERAET par. 8)
 GERAETE_GLIEDER = True   # GERAETE_GLIEDER_V1 (V5). Rueckweg: sed -i 's/^GERAETE_GLIEDER = True/GERAETE_GLIEDER = False/' basis/schreibtor.py
 _HA_STAENDE, _HA_GET = [None], [None]   # RUECKZUG_V2: nur der Selbsttest -- Zustaende der HA-Attrappe fuer GET /api/states
 _GERAETE_ANLAGE = [None]   # GERAETE_GLIEDER_V1: nur der Selbsttest setzt hier eine Attrappe von basis.anlage (sonst das echte Modul)
@@ -724,6 +737,7 @@ def geraete_glieder(anlage_dir, anlage_mod, out):
     except Exception:   # noqa: BLE001 -- fail-closed: kein Glied eines Geraets
         return out
     belegt = {g['entity_id'] for gl in out.values() for g in gl if g.get('entity_id')}
+    belegt_tor = set(belegt)   # PROFIL_TOR_V1 (V6): die Glieder dieses Tors (STELLGLIEDER) -- auch $fremd_aus darf sie nie tragen
     eigen = set(STELLGLIEDER) | set(GRUPPEN) | set(SCHARF_NAMEN)
     for e in tab['geraete']:
         if not e.get('app') or not e.get('glieder'):
@@ -732,13 +746,19 @@ def geraete_glieder(anlage_dir, anlage_mod, out):
         grund = None
         if sw in eigen or sw in out:
             grund = 'Geraet %s: Stellweg %s gehoert schon diesem Tor -- nie zwei Schreiber' % (e['id'], sw)
-        elif any(g['entity_id'] in belegt for g in e['glieder']):
+        elif any(g['entity_id'] in belegt for g in e['glieder'] if g.get('teil') != 'fremd_aus'):
             grund = 'Geraet %s: eine Entity ist schon Stellglied -- nie zwei Schreiber' % e['id']
+        elif any(g['entity_id'] in belegt_tor for g in e['glieder'] if g.get('teil') == 'fremd_aus'):   # PROFIL_TOR_V1: $fremd_aus nur an Geraeten
+            grund = 'Geraet %s: $fremd_aus nennt ein Stellglied dieses Tors -- nie zwei Schreiber' % e['id']
         gl = []
         for g in e['glieder']:
-            gl.append({'rolle': 'geraet.%s.%s' % (e['id'], g['kontakt'] or 'wert'), 'domain': g['domain'], 'dienst': g['dienst'], 'feld': g['feld'],
+            gl.append({'rolle': 'geraet.%s.%s' % (e['id'], g['kontakt'] or g.get('teil') or 'wert'), 'domain': g['domain'], 'dienst': g['dienst'], 'feld': g['feld'],
                        'entity_id': None if grund else g['entity_id'], 'grund': grund, 'geraet': e['id'], 'bereich': g['bereich'],
                        'normal': e.get('normal')})   # RUECKZUG_V1
+            if g.get('werte') is not None or g.get('teil') is not None:   # PROFIL_TOR_V1 (V6): Werte, Ruhe-Werte und Teil eines Profil-Glieds
+                gl[-1].update(werte=g.get('werte'), ruhe=g.get('ruhe'), teil=g.get('teil'))
+        if sw not in eigen and not grund:
+            belegt |= {g['entity_id'] for g in e['glieder'] if g.get('teil') != 'fremd_aus'}
         if sw in eigen:
             continue   # nie einen Stellweg dieses Tors ueberschreiben (der Grund steht dann nur hier nicht in der Auskunft -- kein Glied)
         out[sw] = gl
@@ -762,6 +782,17 @@ def geraet_wert_pruefen(g, d):
     soll = {'entity_id'} | ({g['feld']} if g['feld'] else set())
     if set(d) != soll:
         return 'Felder: genau %s' % ' und '.join(sorted(soll))
+    if g['feld'] and g.get('werte') is not None:   # PROFIL_TOR_V1 (V6): nur die Werte des Profils an dieser Entity
+        v = d[g['feld']]
+        if g['feld'] == 'option':
+            gut = isinstance(v, str) and wert_pruefen('option', v) is None and v in g['werte']
+        else:
+            try:
+                gut = not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)) and any(
+                    _zahl_ok(w) and abs(float(v) - float(w)) <= RUECKZUG_TOL for w in g['werte'])
+            except (OverflowError, ValueError, TypeError):
+                gut = False
+        return None if gut else '%s: nur die Werte des Profils %s' % (g['feld'], g['werte'])
     if g['feld']:
         v, b = d[g['feld']], g.get('bereich')
         try:
@@ -812,6 +843,15 @@ def rueckzug_pruefen(g, d, heim, sw):
     if not RUECKZUG:
         return False, 'Rueckzug aus'
     n = g.get('normal')
+    if g.get('ruhe') is not None and g.get('feld'):   # RUECKZUG_PROFIL_V1 (V6): ein Profil-Glied mit Wert nur auf einen Ruhe-Wert
+        v = d[g['feld']]
+        if g['feld'] == 'option':
+            gut = v in g['ruhe']
+        else:
+            gut = any(_zahl_ok(w) and abs(float(v) - float(w)) <= RUECKZUG_TOL for w in g['ruhe'])
+        return (True, 'Rueckzug: Ruhe-Wert %s' % (v,)) if gut else (False, '%s ist kein Ruhe-Wert des Profils %s' % (v, g['ruhe']))
+    if g.get('dienst') == 'increment' and g.get('teil') in ('profil', 'zaehler'):   # RUECKZUG_PROFIL_V1: der Zaehler der Folge aus (Strang T)
+        return True, 'Rueckzug: Zaehler der Folge aus'
     if g.get('dienst') == 'turn_off':
         return (True, 'Rueckzug: aus') if n == 'aus' else (False, 'Normalwert des Geraets ist nicht aus')
     if g.get('dienst') != 'set_value' or not g.get('feld'):
@@ -939,11 +979,16 @@ class Tor(object):
         return self.glieder
 
     def glied_zu(self, domain, dienst, eid):
+        tr = []
         for sw, gl in self.glieder_frisch().items():
             for g in gl:
                 if g['domain'] == domain and g['dienst'] == dienst and g['entity_id'] is not None and g['entity_id'] == eid:
+                    tr.append((sw, g))
+        if len(tr) > 1 and all(g.get('geraet') is not None for _sw, g in tr):   # PROFIL_TOR_V1 (V6): $fremd_aus und eigener Kontakt -- das Glied eines scharfen Stellwegs
+            for sw, g in tr:
+                if scharf_lage(self.scharf_datei, sw)[0]:
                     return sw, g
-        return None, None
+        return tr[0] if tr else (None, None)
 
     def schreiber_ziel(self, eid, dienst_=None):
         """ZUSTAND_V1: -> (name, ziel) des Schreibers, dem eid gehoert (dienst_ None: ZUSTAENDE, sonst 'domain/dienst' der Leser-Dienste)."""
@@ -1121,6 +1166,8 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             eid = d.get('entity_id')
             if not isinstance(eid, str):
                 return self._sperre(pfad_k, 'entity_id kein einzelner Text')
+            if dom == MELDUNG_DOMAIN:   # PROFIL_TOR_V1 (V6): nie eine Meldung (der Kanal traegt sie)
+                return self._sperre(pfad_k, 'Meldungen gehen nie durch das Tor', eid=eid)
             sw, g = tor.glied_zu(dom, dienst, eid)
             if g is None and tor.schreiber_datei is not None:   # ZUSTAND_V1 Regel D: ein Dienst eines Lesers (ohne Schreiber-Datei wie V2)
                 name, lz = tor.schreiber_ziel(eid, '%s/%s' % (dom, dienst))
@@ -1160,14 +1207,14 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
         ok, txt = scharf_lage(tor.scharf_datei, sw)   # genau dieser Stellweg, nie eine Gruppe
         if not ok:   # RUECKZUG_V1: ohne scharf nur der Rueckzug auf den Normalwert
             ok_r, txt_r = rueckzug_pruefen(g, d, tor.geraete_heim, sw)
-            if ok_r and g['dienst'] == 'set_value':   # RUECKZUG_V2: eine Zahl nur auf einen Vorher-Wert des Tors, hoechstens 3 je Stunde
-                v_, j_ = float(d[g['feld']]), time.time()
+            if ok_r and g['dienst'] in ('set_value', 'select_option', 'increment'):   # RUECKZUG_V2: eine Zahl nur auf einen Vorher-Wert des Tors, hoechstens 3 je Stunde (V6: auch das Wort eines Profils)
+                v_, j_ = (float(d[g['feld']]) if g['feld'] == 'value' else 0.0), time.time()
                 ok_r, t2_ = tor.vorher(lambda V: vorher_rueckzug(V, eid, v_, j_, g.get('normal') == 'basis'))
                 txt_r = txt_r if ok_r else t2_
             if not ok_r:
                 return self._sperre(pfad_k, '%s; kein Rueckzug: %s' % (txt, txt_r), eid=eid)
             txt = txt_r
-        elif g['dienst'] == 'set_value' and RUECKZUG:   # RUECKZUG_V2: scharf -- den Wert davor merken
+        elif g['dienst'] == 'set_value' and RUECKZUG and g.get('ruhe') is None:   # RUECKZUG_V2: scharf -- den Wert davor merken (V6: nicht fuer Profil-Glieder, ihr Normal steht fest)
             c_ = tor.ha_zahl(eid)
             if c_ is not None:
                 j_ = time.time()
@@ -1559,6 +1606,7 @@ def selbsttest():
         selbsttest_zustand(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log, ha_art)   # ZUSTAND_V1
         selbsttest_wnamen(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # WNAMEN_V1 (V4)
         selbsttest_geraete(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # GERAETE_GLIEDER_V1 (V5)
+        selbsttest_profil(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # PROFIL_TOR_V1 (V6)
     except Exception as x:
         import traceback
         traceback.print_exc()
@@ -2392,11 +2440,169 @@ def selbsttest_geraete(ck, td, ha_url, zug, ha_log):
             t.server.server_close()
 
 
+class _AnlageProfil(_AnlageAttrappe):
+    """PROFIL_TOR_V1 (Selbsttest): dazu profil(id) -> das aufgeloeste Profil (basis/geraete_tabelle.py _profil_fall) fuer die WP."""
+    def profil(self, i):
+        from basis import geraete_tabelle as GT
+        if i != 'waermepumpe':
+            return None
+        P = GT._profil_fall()   # dazu ein Lauf-Wort der Betriebsart (nicht Ruhe), damit der Rueckzug eines Worts beisst
+        P['ein'].append({'dienst': 'select.select_option', 'entity': 'select.wpm_betriebsart', 'wert': 'manual', 'bei_fehler': 'weiter'})
+        return P
+
+
+def selbsttest_profil(ck, td, ha_url, zug, ha_log):
+    """PROFIL_TOR_V1 (V6): die Glieder eines Geraets mit Profil -- nur die Dienste und Werte der Schritte, $fremd_aus nur AUS, Meldungen nie,
+    scharf genau sg_ready; RUECKZUG_PROFIL_V1 ohne scharf nur turn_off und Ruhe-Werte (hoechstens 3 je Stunde), nie turn_on, nie Zaehler."""
+    an = os.path.join(td, 'anlage_profil')
+    os.makedirs(an)
+    json.dump({'version': 1, 'eintraege': {}}, open(os.path.join(an, 'katalog.json'), 'w'))
+    G_W = {'fassung': 'GERAET_V1', 'name': 'WP', 'stellweg': 'sg_ready', 'ha_regel': ['automation.p_wp'],
+           'schalten': {'art': 'schalter', 'kontakte': [{'id': 'sg4', 'entity': 'switch.sg4'}], 'normal': 'aus', 'profil': 'p'},
+           'ziel': {'art': 'speicher', 'regel': 'stiebel_wpm_sg4_v1', 'e': {'zaehler_heartbeat': 'counter.wp_hb'}}}   # ZAEHLER_HEARTBEAT_V1
+    G_B = {'fassung': 'GERAET_V1', 'name': 'Bad', 'ha_regel': ['automation.p_bad'], 'schutz': {'fremd_aus': ['automation.p_wp']},
+           'schalten': {'art': 'schalter', 'kontakte': [{'id': 'oben', 'entity': 'switch.bad_oben'}, {'id': 'unten', 'entity': 'switch.bad_unten'}], 'normal': 'aus', 'profil': None}}
+    stufe = [0]
+
+    def standort(stellwege, wp=G_W, bad=G_B):
+        json.dump({'version': 1, 'dinge': [{'id': 'waermepumpe', 'geraet': wp}, {'id': 'bad', 'geraet': bad}], 'stellwege': stellwege}, open(os.path.join(an, 'anlage.json'), 'w'))
+        stufe[0] += 1
+        st_ = os.stat(os.path.join(an, 'anlage.json'))
+        os.utime(os.path.join(an, 'anlage.json'), ns=(st_.st_atime_ns, st_.st_mtime_ns + stufe[0] * 10 ** 9))
+    SW = {'sg_ready': 'ha_profil', 'ding_bad': 'ha_profil'}
+    standort(SW)
+    sf = os.path.join(td, 'scharf_p.json')
+
+    def scharf(*sws):
+        json.dump({'fassung': 1, 'stellwege': {s_: {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'} for s_ in sws}}, open(sf, 'w'))
+    scharf('sg_ready')
+    _GERAETE_ANLAGE[0] = _AnlageProfil(an)
+    t = None
+    try:
+        t = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_p'), 0)
+        threading.Thread(target=t.server.serve_forever, daemon=True).start()
+
+        def post(pfad, d):
+            n0 = len(ha_log)
+            b = json.dumps(d).encode()
+            a = _roh(t.port, ('POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n' % (pfad, len(b))).encode() + b)
+            return _status(a), ha_log[n0:]
+
+        def letzte():
+            with open(os.path.join(td, 'kanal_p', 'schreibtor.jsonl'), encoding='ascii') as f:
+                return json.loads(f.read().strip().splitlines()[-1])
+        gl = t.glieder_frisch()
+        ck('profil: Glieder der WP am Stellweg sg_ready (9 + Zaehler des Zweigs C), Bad behaelt seine vier', len(gl.get('sg_ready') or []) == 10 and len(gl.get('ding_bad') or []) == 4
+           and all(g['entity_id'] for g in gl['sg_ready'] + gl['ding_bad']), [(g['entity_id'], g['grund']) for g in (gl.get('sg_ready') or [])][:3])
+        for name, pfad, d in (('Kontakt an', '/api/services/switch/turn_on', {'entity_id': 'switch.sg4'}),
+                              ('Kontakt aus', '/api/services/switch/turn_off', {'entity_id': 'switch.sg4'}),
+                              ('Steigung 3 (Lauf)', '/api/services/number/set_value', {'entity_id': 'number.wpm_steigung', 'value': 3}),
+                              ('Steigung 1.0 (Ruhe)', '/api/services/number/set_value', {'entity_id': 'number.wpm_steigung', 'value': 1.0}),
+                              ('Komfort 30', '/api/services/number/set_value', {'entity_id': 'number.wpm_komfort', 'value': 30}),
+                              ('Betriebsart program', '/api/services/select/select_option', {'entity_id': 'select.wpm_betriebsart', 'option': 'program'}),
+                              ('Zaehler hart', '/api/services/counter/increment', {'entity_id': 'counter.wp_hart'}),
+                              ('Zaehler weich', '/api/services/counter/increment', {'entity_id': 'counter.wp_weich'}),
+                              ('Zaehler Zweig C (ziel.e.zaehler_heartbeat)', '/api/services/counter/increment', {'entity_id': 'counter.wp_hb'})):
+            st, neu = post(pfad, d)
+            ck('profil scharf: %s -> durch, Koerper genau' % name, st == 200 and len(neu) == 1 and json.loads(neu[0]['koerper']) == d and neu[0]['pfad'] == pfad, (st, neu))
+        for name, pfad, d in (('Steigung 2 (kein Profilwert)', '/api/services/number/set_value', {'entity_id': 'number.wpm_steigung', 'value': 2}),
+                              ('Steigung 30 (Wert einer anderen Entity)', '/api/services/number/set_value', {'entity_id': 'number.wpm_steigung', 'value': 30}),
+                              ('Komfort 3', '/api/services/number/set_value', {'entity_id': 'number.wpm_komfort', 'value': 3}),
+                              ('Steigung bool', '/api/services/number/set_value', {'entity_id': 'number.wpm_steigung', 'value': True}),
+                              ('Steigung Text', '/api/services/number/set_value', {'entity_id': 'number.wpm_steigung', 'value': '3'}),
+                              ('Steigung ohne Wert', '/api/services/number/set_value', {'entity_id': 'number.wpm_steigung'}),
+                              ('Steigung per input_number', '/api/services/input_number/set_value', {'entity_id': 'number.wpm_steigung', 'value': 3}),
+                              ('Betriebsart eco', '/api/services/select/select_option', {'entity_id': 'select.wpm_betriebsart', 'option': 'eco'}),
+                              ('Betriebsart Zusatzfeld', '/api/services/select/select_option', {'entity_id': 'select.wpm_betriebsart', 'option': 'program', 'x': 1}),
+                              ('Betriebsart als value', '/api/services/select/select_option', {'entity_id': 'select.wpm_betriebsart', 'value': 'program'}),
+                              ('Zaehler mit Wert', '/api/services/counter/increment', {'entity_id': 'counter.wp_hart', 'value': 1}),
+                              ('fremder Zaehler', '/api/services/counter/increment', {'entity_id': 'counter.anders'}),
+                              ('Zaehler zuruecksetzen', '/api/services/counter/reset', {'entity_id': 'counter.wp_hart'}),
+                              ('Kontakt toggle', '/api/services/switch/toggle', {'entity_id': 'switch.sg4'}),
+                              ('Kontakt per homeassistant', '/api/services/homeassistant/turn_on', {'entity_id': 'switch.sg4'}),
+                              ('$fremd_aus AN', '/api/services/switch/turn_on', {'entity_id': 'switch.bad_oben'}),
+                              ('Meldung', '/api/services/persistent_notification/create', {'entity_id': 'switch.sg4', 'title': 't', 'message': 'm'}),
+                              ('Meldung ohne entity', '/api/services/persistent_notification/create', {'title': 't', 'message': 'm'})):
+            st, neu = post(pfad, d)
+            ck('profil scharf: %s -> 403, nie bei HA' % name, st == 403 and not neu, (st, neu))
+        st, neu = post('/api/services/persistent_notification/create', {'entity_id': 'switch.sg4', 'message': 'm'})
+        ck('profil: Meldung ausdruecklich gesperrt (Grund im Kanal)', st == 403 and letzte()['grund'] == 'Meldungen gehen nie durch das Tor', letzte())
+        st, neu = post('/api/services/select/select_option', {'entity_id': 'select.wpm_betriebsart', 'option': 'manual'})
+        ck('profil scharf: Lauf-Wort manual (Profilwert) -> durch', st == 200 and len(neu) == 1)
+        st, neu = post('/api/services/switch/turn_off', {'entity_id': 'switch.bad_oben'})
+        ck('profil: $fremd_aus AUS, nur sg_ready scharf -> durch ueber das Glied der WP (Kanal sg_ready)', st == 200 and len(neu) == 1 and letzte()['grund'].startswith('sg_ready '), letzte())
+        scharf('ding_bad')
+        st, neu = post('/api/services/switch/turn_on', {'entity_id': 'switch.bad_oben'})
+        st2, neu2 = post('/api/services/switch/turn_on', {'entity_id': 'switch.sg4'})
+        ck('profil: Bad scharf -> sein Kontakt AN durch; WP nicht scharf -> Kontakt AN 403', st == 200 and len(neu) == 1 and st2 == 403 and not neu2, (st, st2))
+        st, neu = post('/api/services/switch/turn_off', {'entity_id': 'switch.bad_unten'})
+        ck('profil: dasselbe AUS mit Bad scharf -> durch ueber das Glied des Bads', st == 200 and letzte()['grund'].startswith('ding_bad '), letzte())
+        # RUECKZUG_PROFIL_V1: nichts scharf
+        scharf()
+        for name, pfad, d, soll in (('Kontakt aus', '/api/services/switch/turn_off', {'entity_id': 'switch.sg4'}, 200),
+                                    ('Kontakt an', '/api/services/switch/turn_on', {'entity_id': 'switch.sg4'}, 403),
+                                    ('Steigung 1 (Ruhe)', '/api/services/number/set_value', {'entity_id': 'number.wpm_steigung', 'value': 1}, 200),
+                                    ('Steigung 3 (Lauf)', '/api/services/number/set_value', {'entity_id': 'number.wpm_steigung', 'value': 3}, 403),
+                                    ('Komfort 5 (Ruhe)', '/api/services/number/set_value', {'entity_id': 'number.wpm_komfort', 'value': 5}, 200),
+                                    ('Komfort 30 (Lauf)', '/api/services/number/set_value', {'entity_id': 'number.wpm_komfort', 'value': 30}, 403),
+                                    ('Betriebsart manual (Lauf)', '/api/services/select/select_option', {'entity_id': 'select.wpm_betriebsart', 'option': 'manual'}, 403),
+                                    ('Betriebsart program (Ruhe)', '/api/services/select/select_option', {'entity_id': 'select.wpm_betriebsart', 'option': 'program'}, 200),
+                                    ('Zaehler der Folge aus', '/api/services/counter/increment', {'entity_id': 'counter.wp_hart'}, 200),
+                                    ('Zaehler des Zweigs C', '/api/services/counter/increment', {'entity_id': 'counter.wp_hb'}, 200),
+                                    ('fremder Zaehler', '/api/services/counter/increment', {'entity_id': 'counter.anders'}, 403),
+                                    ('Zaehler mit Wert', '/api/services/counter/increment', {'entity_id': 'counter.wp_weich', 'value': 1}, 403),
+                                    ('$fremd_aus AUS', '/api/services/switch/turn_off', {'entity_id': 'switch.bad_oben'}, 200)):
+            st, neu = post(pfad, d)
+            ck('rueckzug profil: %s -> %d' % (name, soll), st == soll and len(neu) == (1 if soll == 200 else 0), (st, neu))
+        r_ = [post('/api/services/number/set_value', {'entity_id': 'number.wpm_steigung', 'value': 1})[0] for _ in range(3)]
+        rs_ = [post('/api/services/select/select_option', {'entity_id': 'select.wpm_betriebsart', 'option': 'program'})[0] for _ in range(3)]
+        rc_ = [post('/api/services/counter/increment', {'entity_id': 'counter.wp_hart'})[0] for _ in range(3)]
+        ck('rueckzug profil: hoechstens 3 je Stunde und Glied (Zahl 2./3. durch, 4. 403; Wort und Zaehler ebenso)', r_ == [200, 200, 403] and rs_ == [200, 200, 403]
+           and rc_ == [200, 200, 403], (r_, rs_, rc_))
+        a = _roh(t.port, b'GET /schreibtor/zustand HTTP/1.1\r\nHost: x\r\n\r\n')
+        zs = json.loads(a.split(b'\r\n\r\n', 1)[1])
+        gs_ = next((g for g in zs['glieder'].get('sg_ready') or [] if g['entity_id'] == 'number.wpm_steigung'), {})
+        ck('profil: Auskunft nennt sg_ready mit Werten und Ruhe-Werten je Glied', zs['version'] == VERSION and gs_.get('werte') == [3, 1] and gs_.get('ruhe') == [1]
+           and gs_.get('rolle') == 'geraet.waermepumpe.profil' and 'sg_ready' in zs['scharf'], gs_)
+        standort(dict(SW, sg_ready='eigen'))
+        scharf('sg_ready')
+        st, neu = post('/api/services/switch/turn_on', {'entity_id': 'switch.sg4'})
+        ck('profil: Steller eigen -> kein Glied, 403', st == 403 and not neu and 'sg_ready' not in t.glieder_frisch())
+        standort(SW, bad=dict(G_B, schutz={'fremd_aus': []}))
+        ck('profil: Bad ohne fremd_aus -> die WP hat kein Glied (turn_off an fremder Entity)', 'sg_ready' not in t.glieder_frisch() and 'ding_bad' in t.glieder_frisch())
+        standort(SW)
+        out = {'d2': [{'rolle': 'd2.last_w', 'domain': 'switch', 'dienst': 'turn_off', 'feld': None, 'entity_id': 'switch.bad_oben', 'grund': None}]}
+        geraete_glieder(an, _AnlageProfil(an), out)
+        ck('profil: $fremd_aus auf einem Stellglied dieses Tors -> alle Glieder der WP gesperrt', all(g['entity_id'] is None and 'zwei Schreiber' in g['grund'] for g in out['sg_ready']), out.get('sg_ready', [])[:1])
+        out = {}
+        geraete_glieder(an, _AnlageProfil(an), out)
+        ck('profil: WP vor dem Bad in der Reihe -- das Bad bleibt frei (fremd_aus belegt nichts)', all(g['entity_id'] for g in out['ding_bad']) and all(g['entity_id'] for g in out['sg_ready']))
+    finally:
+        _GERAETE_ANLAGE[0] = None
+        if t is not None:
+            t.server.shutdown()
+            t.server.server_close()
+
+
 MUTANTEN = [   # GERAETE_GLIEDER_V1 (V5): jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
     ("    if set(d) != soll:\n        return 'Felder: genau %s'", "    if not set(d) >= soll:\n        return 'Felder: genau %s'", 'Koerper genau entity_id (+ value)'),
     ("isinstance(b, list) and b[0] <= float(v) <= b[1]", "isinstance(b, list)", 'Wert im Bereich des Geraets'),
     ("        ok, txt = scharf_lage(tor.scharf_datei, sw)   # genau dieser Stellweg, nie eine Gruppe", "        ok, txt = True, 'x'", 'scharf genau dieser Stellweg'),
-    ("        elif any(g['entity_id'] in belegt for g in e['glieder']):", "        elif False:", 'nie zwei Schreiber: Entity schon Stellglied'),
+    ("        elif any(g['entity_id'] in belegt for g in e['glieder'] if g.get('teil') != 'fremd_aus'):", "        elif False:", 'nie zwei Schreiber: Entity schon Stellglied'),
+    ("        elif any(g['entity_id'] in belegt_tor for g in e['glieder'] if g.get('teil') == 'fremd_aus'):", "        elif False:", 'V6: $fremd_aus nie an einem Stellglied des Tors'),
+    ("            belegt |= {g['entity_id'] for g in e['glieder'] if g.get('teil') != 'fremd_aus'}", "            belegt |= {g['entity_id'] for g in e['glieder']}", 'V6: $fremd_aus belegt nichts'),
+    ("    if g['feld'] and g.get('werte') is not None:", "    if False:", 'V6: nur die Werte des Profils'),
+    ("            gut = isinstance(v, str) and wert_pruefen('option', v) is None and v in g['werte']", "            gut = isinstance(v, str)", 'V6: select nur die Woerter des Profils'),
+    ("                    _zahl_ok(w) and abs(float(v) - float(w)) <= RUECKZUG_TOL for w in g['werte'])", "                    True for w in g['werte'])", 'V6: Zahl nur die Werte des Profils'),
+    ("not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)) and any(", "isinstance(v, (int, float)) and any(", 'V6: bool ist kein Profilwert'),
+    ("    if g.get('ruhe') is not None and g.get('feld'):", "    if False:", 'V6: Rueckzug eines Profil-Glieds nur Ruhe-Werte'),
+    ("            gut = any(_zahl_ok(w) and abs(float(v) - float(w)) <= RUECKZUG_TOL for w in g['ruhe'])", "            gut = True", 'V6: Rueckzug Zahl nur Ruhe'),
+    ("            gut = v in g['ruhe']", "            gut = True", 'V6: Rueckzug Wort nur Ruhe'),
+    ("            if ok_r and g['dienst'] in ('set_value', 'select_option', 'increment'):", "            if ok_r and g['dienst'] in ('set_value', 'increment'):", 'V6: Rueckzug Wort hoechstens 3 je Stunde'),
+    ("            if ok_r and g['dienst'] in ('set_value', 'select_option', 'increment'):", "            if ok_r and g['dienst'] in ('set_value', 'select_option'):", 'V6: Rueckzug Zaehler hoechstens 3 je Stunde'),
+    ("    if g.get('dienst') == 'increment' and g.get('teil') in ('profil', 'zaehler'):", "    if False:", 'V6: Rueckzug laesst die Zaehler der Folge aus durch'),
+    ("                if scharf_lage(self.scharf_datei, sw)[0]:\n                    return sw, g", "                if False:\n                    return sw, g", 'V6: das Glied eines scharfen Stellwegs zuerst'),
+    ("            if dom == MELDUNG_DOMAIN:", "            if False:", 'V6: Meldung ausdruecklich gesperrt'),
     ("        if sw in eigen:\n            continue", "        if False:\n            continue", 'nie einen Stellweg des Tors ueberschreiben'),
     ("        if any(g.get('geraet') and g.get('entity_id') in z_e for g in gl):", "        if False:", 'nie zwei Schreiber: Ziel eines Schreibers'),
     ("            geraete_glieder(anlage_dir, _GERAETE_ANLAGE[0] or A, out)", "            pass", 'ohne Geraete-Glieder kein Durchlass (Gegenprobe der Mechanik)'),

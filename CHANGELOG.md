@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.0 (App)
+
+- App: die W&auml;rmepumpe als Ger&auml;t des Ger&auml;te-Treibers (Regel und Schrittfolge wie die Automation &bdquo;WP Manager&ldquo;), Schreibtor
+  mit den Werten der Schrittfolge, Motor und W&auml;chter mit Folge und Meldung je Ger&auml;t.
+
+## 1.10.0 (Integration)
+
+- Integration: Schutz ohne App f&uuml;r ein Ger&auml;t mit Schrittfolge (W&auml;rmepumpe): schweigt der Motor 18 Minuten oder ist der Stand des
+  Ger&auml;ts &auml;lter als 10 Minuten, h&auml;lt die Integration alle 5 Minuten die Ruhe-Werte der W&auml;rmepumpe (nur wenn sie abweichen; den
+  Kontakt aus nur, wenn die W&auml;rmepumpe noch &bdquo;4&ldquo; meldet) &ndash; nie ein, nie bei eingeschalteter alter Regel.
+
 ## 0.15.1 (App)
 
 - App: der Ger&auml;te-Treiber nimmt die Absicht des Planers mit dem Rang des Ger&auml;ts an (vorher abgelehnt); das Ende des Protokolls eines
