@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1
+
+- Behoben: der Ger&auml;te-Treiber lehnte die Absicht des Planers ab, weil sie den Rang des Ger&auml;ts mitnennt (&bdquo;Zusatz rang kann der
+  Treiber nicht&ldquo;). Der Rang ist jetzt reine Auskunft; L&uuml;fter, Bad-Heizk&ouml;rper und Heizkurve k&ouml;nnen in der App gestellt werden.
+- Scheitert ein Lauf des Planers, steht das Ende seines Protokolls (h&ouml;chstens 12 Zeilen, ohne Zeilen mit Zugangsdaten) im Log der App.
+
 ## 0.15.0
 
 - Neu: die App f&uuml;hrt den Ger&auml;te-Treiber (Bad-Heizk&ouml;rper, L&uuml;fter, Heizkurve &hellip; &ndash; jedes Ger&auml;t, das der Standort mit

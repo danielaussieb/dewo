@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.1 (App)
+
+- App: der Ger&auml;te-Treiber nimmt die Absicht des Planers mit dem Rang des Ger&auml;ts an (vorher abgelehnt); das Ende des Protokolls eines
+  gescheiterten Planer-Laufs steht im Log der App.
+
 ## 0.15.0 (App)
 
 - App: f&uuml;hrt den Ger&auml;te-Treiber (jedes Ger&auml;t mit Steller `ha_profil`, Name `geraete` in `schreiber.json`, nur ohne eigenen Rechner);

@@ -73,7 +73,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
-FASSUNG = 'TREIBER_GERAET_V1'
+FASSUNG = 'TREIBER_GERAET_V2'   # V2 (13.12.2026, Paket 7): RANG_AUSKUNFT_V1; V1 (13.12.2026, Paket 6)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
 GERAET_MAX_S = 20.0          # je Geraet hoechstens ein Bruchteil des Takts (Rahmen-Zeitgrenze, gekappt)
@@ -88,6 +88,7 @@ TOT = ('unavailable', 'unknown', 'none', '')
 WILL_WOERTER = ('frei', 'an', 'gern', 'vorladen')    # GERAET_V1 par. 2.4 reserve: der Plan will das Geraet (sg_ready: frei)
 GERAET_WOERTER = ('aus', 'frei', 'gern', 'vorladen', 'normal', 'wert', 'absenken', 'anheben')
 GERAET_ZUSAETZE = ['grund', 'kwh_plan', 'reserve_w', 'wert', 'art', 'basis', 'stufe', 'absenken', 'basis_soll', 'basis_von', 'urlaub_bis', 'vorheizen_ab']
+GERAET_AUSKUNFT = ['rang']   # RANG_AUSKUNFT_V1 (13.12.2026, Befund Paket 6 live): der Planer (V139 vt_09) schreibt geraet.rang als Stellweg-Zusatz -- nur Auskunft, nie gestellt
 ZAHL_WOERTER_NORMAL = ('normal', 'aus', 'frei', 'gern', 'vorladen')
 ZEUGE_FRISCH_MIN = 15.0
 
@@ -1031,7 +1032,7 @@ class GeraetTeil(object):
     # --- Schnittstelle des Rahmens ---
     def faehigkeiten(self):
         return {'woerter': sorted(set(GERAET_WOERTER) | {getattr(self, '_normal_wort', 'normal')}), 'zusaetze': list(GERAET_ZUSAETZE),
-                'auskunft': [], 'nicht_verfuegbar': []}
+                'auskunft': list(GERAET_AUSKUNFT), 'nicht_verfuegbar': []}   # RANG_AUSKUNFT_V1
 
     def schutz(self):
         im = lambda soll, lage: (False, 'im Geraet (Regel/Nachsorge)')   # noqa: E731
@@ -2280,6 +2281,16 @@ def _selbsttest_lauf(chk, D, tmp, mo):
     h.schlaf(60)
     e, tl = lauf(L, h, o, ap, teil=tl)
     chk('Lauf L: naechster Lauf steht, nichts gesendet', len(h.log) == 1 and e['status'].startswith('OK: steht'))
+    # RANG_AUSKUNFT_V1 (Befund Paket 6 live 13.12.): der Planer schreibt geraet.rang als Stellweg-Zusatz -- Auskunft, die Absicht gilt
+    for g_, n_, wort_, zus_, szus_ in ((L, 'ding_luefter', 'gern', {}, {'rang': 40}), (B, 'ding_bad_hk', 'vorladen', {}, {'rang': 30}),
+                                       (H, 'heizkurve', 'normal', {'absenken': None}, {'rang': 20})):
+        hr_, or_ = welt(g_, luefter_welt() if g_ is L else (bad_welt() if g_ is B else hk_welt()))
+        er_, _t_ = lauf(g_, hr_, or_, absicht(hr_, or_, {n_: (wort_, zus_, szus_)}))
+        chk('RANG_AUSKUNFT_V1: %s Wort %s mit Stellweg-Zusatz rang -> nicht abgelehnt (%s)' % (n_, wort_, er_['status'][:70]),
+            not er_['status'].startswith('ABGELEHNT') and 'kann der Treiber' not in json.dumps(er_))
+    hr_, or_ = welt(L, luefter_welt())
+    er_, _t_ = lauf(L, hr_, or_, absicht(hr_, or_, {'ding_luefter': ('gern', {'rang': 40}, None)}))
+    chk('RANG_AUSKUNFT_V1: rang als Zusatz der ZEILE bleibt abgelehnt (%s)' % er_['status'][:70], er_['status'].startswith('ABGELEHNT') and 'rang' in er_['status'])
     # fremdes Aus (Auto-Off im Shelly, L12): keine Hand -> die Regel schaltet wieder an
     h.setze(S, 'off')
     h.schlaf(60)
@@ -2925,6 +2936,7 @@ def _selbsttest_werkzeuge(chk, D, tmp):
 
 # ---------------- Mutanten ----------------
 MUTANTEN = [
+    ("'auskunft': list(GERAET_AUSKUNFT), 'nicht_verfuegbar': []}   # RANG_AUSKUNFT_V1", "'auskunft': [], 'nicht_verfuegbar': []}", 'RANG_AUSKUNFT_V1 aus'),
     ("if not gef >= P['ziel.gefaelle_min_k']:", "if not gef > P['ziel.gefaelle_min_k']:", 'L5 Gefaelle-Grenze'),
     ("noetig = hn is not None and zz['wert'] < hn and (immer or gern_frei)", "noetig = hn is not None and zz['wert'] <= hn and (immer or gern_frei)", 'L4 Ziel-Grenze'),
     ("gern_gilt = hg is not None and (not gg or gg[0] <= hg <= gg[1])", "gern_gilt = hg is not None", 'L7 gern_gueltig'),

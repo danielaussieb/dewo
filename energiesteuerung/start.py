@@ -340,7 +340,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V16'   # GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V17'   # LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -2356,6 +2356,32 @@ def _heim_lesen(rel):
         return f.read()
 
 
+LOG_ENDE_N, LOG_ENDE_B, LOG_ENDE_MAX = 12, 200, 16384   # LOG_ENDE_V1: hoechstens so viele Zeilen, je so viele Zeichen, aus dem Ende der Datei
+_LOG_ENDE_GEHEIM = re.compile(r'(?i)(token|bearer|passw|secret|kennwort|authorization|api[_-]?key|schluessel|eyJ[A-Za-z0-9_-]{16,}|://[^/\s]*:[^/\s]*@)')
+
+
+def log_ende(rel, lesen=None):
+    """LOG_ENDE_V1 (APP_START_V17): die letzten Zeilen eines Protokolls im Kettenheim fuer das Log der App (nur dorthin -- nie in Status, Auskunft
+    oder Kanal; KETTE_SCHATTEN_V2 bleibt). Zeilen mit einem Wort wie Token, Passwort, Schluessel, einem JWT oder Zugang in einer Adresse entfallen
+    ganz; Nicht-ASCII und Steuerzeichen werden ersetzt. Gelesen nur das Ende (LOG_ENDE_MAX Bytes). -> Liste (wirft nie)"""
+    try:
+        if lesen is not None:
+            roh = lesen(rel)[-LOG_ENDE_MAX:]
+        else:
+            fd = _heim_datei_fd(rel)
+            with os.fdopen(fd, 'rb') as f:
+                f.seek(max(0, os.fstat(f.fileno()).st_size - LOG_ENDE_MAX))
+                roh = f.read(LOG_ENDE_MAX)
+        roh = roh.decode('utf-8', 'replace')
+    except Exception as x:   # noqa: BLE001
+        return ['(Protokoll %s nicht lesbar: %s)' % (rel[:60], type(x).__name__)]
+    aus = []
+    for z in [z for z in roh.splitlines() if z.strip()][-LOG_ENDE_N:]:
+        z = ''.join(c if 32 <= ord(c) < 127 else '?' for c in z)
+        aus.append('(Zeile ausgelassen: moegliches Geheimnis)' if _LOG_ENDE_GEHEIM.search(z) else z[:LOG_ENDE_B])
+    return aus or ['(Protokoll %s leer)' % rel[:60]]
+
+
 def _heim_weg(rel):
     """HEIM_FD_V1: einen Namen im Kettenheim entfernen, der keine einfache Datei ist (Verweis, harter Verweis) -- unlink folgt nie. -> bool"""
     d_, _s, name = rel.rpartition('/')
@@ -3591,6 +3617,9 @@ class Schatten:
                 self.plan = plan_eigen(vorher, rc)
                 self.schritte[name].update(self.plan)
             self.melde('lauf_' + name, 'SCHATTEN %s rc %s' % (name, rc) if zg is None else 'SCHATTEN %s %s' % (name, zg), immer=False if rc == 0 else True)
+            if zg is not None and name == 'verteiler':   # LOG_ENDE_V1 (APP_START_V17, Befund Paket 6 live 10:52): das Ende des Protokolls ins Log der App
+                for z_ in log_ende(logrel):
+                    log('  %s| %s' % (name, z_))
         except SchattenFehler as x:
             g = str(x)[:200]
             self.schritte[name] = {'name': name, 'rc': None, 'dauer_s': 0.0, 'ende': None, 'fehler': g}
