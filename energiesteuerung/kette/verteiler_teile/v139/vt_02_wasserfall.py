@@ -490,21 +490,21 @@ def peak_sperre(basis):
 #   Laufender Abbrand (abbrand_kwh des Waermeplans, netto): der Bedarf zaehlt je Viertel nur zu (1 - Anteil des Abbrands) -- so rechnet
 #   der Waermeplan selbst (fortschreibung.py: bed = bedarf x (1 - anteil)), er veroeffentlicht aber den vollen Bedarf. Holz-Reihe,
 #   holz_kwh_48h und Tage sind brutto, holz_ladung traegt netto_kwh und haus_kwh.
-#   Rueckweg: sed -i 's/^HOLZ_BRUTTO = True/HOLZ_BRUTTO = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+#   Rueckweg: sed -i 's/^HOLZ_BRUTTO = True/HOLZ_BRUTTO = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 # PREIS_GETRENNT_V1: Holz kostet waerme_wert_eur_kwh x kWh + holz_gang_eur je geplante Ladung; die Weitsicht rechnet mit
-#   waerme_wert_eur_kwh + holz_gang_eur / 100 (eine Ladung ~100 kWh). Rueckweg: sed -i 's/^PREIS_GETRENNT = True/PREIS_GETRENNT = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+#   waerme_wert_eur_kwh + holz_gang_eur / 100 (eine Ladung ~100 kWh). Rueckweg: sed -i 's/^PREIS_GETRENNT = True/PREIS_GETRENNT = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 # BRUECKE_MAX_V1 (= A, Betreiber 18:27 (2)): eine Strecke unter der Holz-Grenze dauert hoechstens holz_bruecke_max_h (Regler); laenger
 #   -> Luecke ab dem Beginn der Strecke (auch einer Strecke vor dem Plan, raum.json traeg_seit), die Ladung kommt im spaetesten
 #   Nachlege-Viertel bis dahin (holz_ladung_start). Die Raumgrenze bleibt zweite Grenze (dann ebenfalls ab Streckenbeginn), TRAEG_H
 #   der Rueckfall ohne Raum. Eine Strecke, die vor der letzten Ladung begann, loest keine weitere aus (sie ist nicht mehr zu kuerzen).
-#   Rueckweg: sed -i 's/^BRUECKE_MAX = True/BRUECKE_MAX = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+#   Rueckweg: sed -i 's/^BRUECKE_MAX = True/BRUECKE_MAX = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 # STELLSCHRAUBEN_V1: Plan und Bewertung nehmen die Regler aus HA (lese_stellschrauben, vt_01), sonst die Code-Werte aus P.
 # STOPP_PLATZ_V1: am WP-Stopp ist der Platz mindestens Decke - Dreiklang (der Dreiklang liegt nie ueber dem Inhalt). 20.10. 10:28,
 #   11:47, 14:31: der Stopp bei ISG 20,3 C setzte den Platz auf (53,7 - 20,3) x 3,6 = 120 kWh -- Plan-Puffer 41 kWh gegen 5-6 kWh im
 #   Dreiklang, die Strecke unter der Holz-Grenze (traeg_seit) begann je Stopp neu. Nur am kalten Stopp (ISG mehr als STOPP_KALT_K unter
 #   Satt; gemessen 23.09.-20.10.: Satt-Stopps unten 51,9-54,8 C, kalte 20,3-34,8 C) -- am Satt-Stopp streut der Dreiklang 151-165 kWh
 #   um die Decke, dort bleibt der Rest aus ISG (sonst sieht der Plan nach dem Satt-Stopp bis ~10 kWh Platz und startet zu frueh).
-#   Rueckweg: sed -i 's/^STOPP_PLATZ = True/STOPP_PLATZ = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+#   Rueckweg: sed -i 's/^STOPP_PLATZ = True/STOPP_PLATZ = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 HOLZ_BRUTTO = True
 PREIS_GETRENNT = True
 BRUECKE_MAX = True
@@ -514,17 +514,17 @@ STOPP_KALT_K = 10.0   # STOPP_PLATZ_V1: so weit unter Satt ist ein Stopp kalt (g
 #   VERKLEINERTE (if rest < raum). 21.10. 18:21: kalter Stopp (ISG 21,4 C, Dreiklang 9,0 kWh) -> Platz aus Dreiklang 152, Bilanz 117 blieb stehen;
 #   der Plan sah den Puffer bis zum Morgen ~31 kWh zu voll (00:00 Plan 111,5, Dreiklang 79,3). Jetzt gilt am kalten Stopp der Platz aus dem
 #   Dreiklang in beide Richtungen (die Bilanz zaehlt danach von dort weiter); am Satt-Stopp wie V71 (nur verkleinern, aus ISG).
-#   Rueckweg: sed -i 's/^STOPP_PLATZ2 = True/STOPP_PLATZ2 = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+#   Rueckweg: sed -i 's/^STOPP_PLATZ2 = True/STOPP_PLATZ2 = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 STOPP_PLATZ2 = True
 # STOPP_SETZ_V1 (31.10.2026, V86, Div. 317 (c)/(d)): nach einem kalten Stopp setzt sich der Dreiklang erst -- gemessen 22.10. 18:06 87,4 -> 71,3 kWh
 #   in 45 min, 31.10. 10:21 98,7 -> 84,4, 14:30 81,5 -> 64,5 in 25 min, 16:08 80,1 -> 61,2 in 45 min (Abfluss je ~4 kWh/h). Der Anker am ersten
 #   Lauf nach dem Stopp lag 8-14 kWh zu hoch. Jetzt folgt der Platz in jedem Lauf bis STOPP_SETZ_MIN nach dem kalten Stopp dem Dreiklang
 #   (beide Richtungen), solange die WP steht; danach zaehlt die Bilanz von dort weiter, der Abgleich ab der Sperre wie bisher.
-#   Rueckweg: sed -i 's/^STOPP_SETZ = True/STOPP_SETZ = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+#   Rueckweg: sed -i 's/^STOPP_SETZ = True/STOPP_SETZ = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 STOPP_SETZ = True
 STOPP_SETZ_MIN = 60.0   # STOPP_SETZ_V1: gemessen 31.10./22.10.: nach 45-60 min noch 0,3-1,7 kWh je 15 min Fall (gesetzt; widerlegt, wenn der Dreiklang danach noch > 5 kWh mehr faellt als der Abfluss)
 # PLATZ_ANKER_V1 (31.10.2026, V86): der gemessene Platz (Stopp-Anker) bekommt den Kern-Faktor nicht (platz_wirksam, vt_01; raum.json anker_kwh).
-#   Rueckweg: sed -i 's/^PLATZ_ANKER = True/PLATZ_ANKER = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+#   Rueckweg: sed -i 's/^PLATZ_ANKER = True/PLATZ_ANKER = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 PLATZ_ANKER = True
 # NETZ_WP_V1 (21.10.2026, V72, BAU_HOLZ_NETZ 3, Betreiber 20.10. 18:16/18:27, 21.10. 11:30): "Holz aus bis" -- der Urlaubs-/Krankheitsschalter.
 #   Im Normalbetrieb nie Netz fuer die WP. Ist input_datetime.holz_aus_bis aktiv (lese_holz_aus, holz_aus_lage), legt plane() vor der Frist
@@ -534,7 +534,7 @@ PLATZ_ANKER = True
 #   Im Pflicht-Viertel laeuft die WP aus PV zuerst, der Rest aus dem Netz, und der Akku haelt (Haushalt und Auto dort ebenfalls aus dem
 #   Netz; z4b_grenze 0 W, keine Drossel). Ausnahmen nur dort: Start nur bei Tag, MINLAUF_AKKU, 'Aufnahme nicht ohne Netz deckbar', pruefe.
 #   Nach der Frist wieder Holz. Datum nicht aktiv -> der Plan wie V71 (die Attribute wp_netz, wp_freigabe_netz kommen dazu).
-#   Rueckweg: sed -i 's/^NETZ_WP = True/NETZ_WP = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+#   Rueckweg: sed -i 's/^NETZ_WP = True/NETZ_WP = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 NETZ_WP = True
 NETZ_WP_MAX_BLOECKE = 10
 _PLANE_MAX_DURCHGAENGE = 6 * NETZ_WP_MAX_BLOECKE   # PLANE_ENDET_V1 (V135, 03.12.2026, e3512a): Guertel der Schleife in plane() -- gemessen hoechstens 7
@@ -578,7 +578,7 @@ URLAUB_HK_AUS_AB_C = 2.9
 # HK_AUS_ZEIGEN_V1 (30.10.2026, Betreiber 30.10. 18:29: 'das diagramm zeigt trotzdem weiterhin dauerhaft als wuerde der haus heizkreis als naechstes
 # angehen'): die Absenk-Viertel ohne Hauskreis (URLAUB_HK_AUS_V1) als Spannen [ab, bis) im Plan-Attribut hk_aus -- nur in der Plan-Datei
 # (ger_ha_reihen nimmt es aus HA), Leser: zeitstrahl.py (ZS_HK_AUS_V1, die Haus-Leiste dort aus statt der Pumpen-Vorhersage des Waermeplans). Rechnet nichts.
-# Rueckweg: sed -i 's/^HK_AUS_ZEIGEN = True/HK_AUS_ZEIGEN = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py (kein Feld, der Zeitstrahl wie V5)
+# Rueckweg: sed -i 's/^HK_AUS_ZEIGEN = True/HK_AUS_ZEIGEN = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py (kein Feld, der Zeitstrahl wie V5)
 HK_AUS_ZEIGEN = True
 
 
@@ -699,7 +699,7 @@ _HPF = {}; _HPF_SIG = {}; _HPF_ZAHL = [0, 0]   # MERKEN_V1: Ergebnisse, Kennunge
 # Die Steuerung startet nach dem Plan; eine laufende WP stoppt der Plan nur, wenn der Akku entlaedt (STAND 3.1) -- laeuft sie live laenger,
 # sieht der naechste Plan den echten SoC. Pflicht-Viertel (Holz
 # aus, Urlaub-Notlauf) bleiben wie V88. Rein, wirft nie: Fehler -> V88 mit Text.
-# Rueckweg: sed -i 's/^AKKU_VOR_WP = True/AKKU_VOR_WP = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+# Rueckweg: sed -i 's/^AKKU_VOR_WP = True/AKKU_VOR_WP = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 AKKU_VOR_WP = True
 AVW_ZUSATZ = ' kWh in den Akku fuer Abend und Nacht'   # AKKU_VOR_WP_V2 (V90): das Ende des Grundes, an dem Z3 'Akku zuerst' erkennt
 
@@ -749,7 +749,7 @@ def akku_vor_wp(floor_eff, pv_kwh, pv_roh_kwh, band, last_kwh, a_fest, a_weich, 
 #   Restwaerme): Merkmal ist dasselbe wie im Plan (HOLZ_BRUTTO_V1, BRUECKE_MAX_V1), abbrand_kwh des Waermeplans im laufenden Viertel > 0 (der
 #   Waermeplan setzt es aus der Abgas-Schwelle, waermefelder.py FS_ABGAS > ABGAS_AN_C); Attribut schicht 'Abbrand laeuft ...', unlesbar: ungeprueft.
 #   Rueckrechnung 1001 Mitschnitte 10.-20.11.: Holz nie spaeter (Chronik/LIESMICH).
-#   Rueckweg: sed -i 's/^SCHICHT_START = True/SCHICHT_START = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+#   Rueckweg: sed -i 's/^SCHICHT_START = True/SCHICHT_START = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 SCHICHT_START = True
 SCHICHT_REST_MIN_K = -1.0   # SCHICHT_START_V1: rest_k darunter -> Dreiklang und oben passen nicht zusammen (10.-20.11. in 1001 Laeufen min -0,03 K)
 
@@ -1917,7 +1917,7 @@ def raum_fortschreiben(E, jetzt, pfad, schreiben):
 # Tagen, faellt aber nie unter opt_waerme_eur_kwh -- des Betreibers Winter-Ziel 12.10. "eigene PV im Haus statt Export (Autarkie,
 # Idealismus)": bei Sonne danach waere die Waerme nur Einspeisung/COP wert, die WP liefe dann nur nach Bedarf und mehr ginge ins
 # Netz ('beide'). Widerlegt, wenn der Plan vor einer angesagten Dunkelflaute den Puffer nicht fuellt.
-# Rueckweg: sed -i 's/^WEITSICHT = True/WEITSICHT = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+# Rueckweg: sed -i 's/^WEITSICHT = True/WEITSICHT = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 WEITSICHT = True
 W_TAGE = 3
 W_HOLZ_ANTEIL = 0.8
@@ -2326,7 +2326,7 @@ def mitschnitt(E, jetzt, out, ordner=None):
 # (pv_band_lesen -> E['pv_band'], damit der Mitschnitt es traegt); ohne gueltiges Band (Status OK, hoechstens LERN_MAX_TAGE alt,
 # plausibel) rechnet der Optimierer ohne Zukuenfte wie bisher, Grund in opt.mitte. Harte Regeln (pruefe) gelten weiter auf dem
 # Plan-PV, Plan und Anzeige bleiben der Plan-PV-Plan des gewaehlten Wunschs; nur die Rangfolge der Wuensche aendert sich.
-# Rueckweg: sed -i 's/^MITTE = True/MITTE = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+# Rueckweg: sed -i 's/^MITTE = True/MITTE = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 MITTE = False
 MITTE_GEWICHTE = (1.0 / 3, 1.0 / 3, 1.0 / 3)
 LERN_DATEI = os.path.join(HOME, 'modell', 'lernen.json')
@@ -2834,7 +2834,7 @@ def _optimiere(E, jetzt, t0):
 #   Kein 'an', wenn im Fenster Netz fuer die WP geplant ist ('Holz aus bis', 'Urlaub bis'; R['wp_netz'] gibt es nur dann).
 #   Text (< 100 Zeichen, Leser urlaub.yaml): 'an +<delta> bis HH:MM . ...' bzw. 'aus: <grund>'. Der Plan selbst rechnet ohne die Anhebung
 #   (die Bilanz fuehrt der Dreiklang nach). Im Urlaub (abgesenkt) hebt urlaub.yaml nicht an, bis der Waechter die Anhebung kennt.
-#   Rueckweg: sed -i 's/^ESTRICH = True/ESTRICH = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py (Text 'aus: ESTRICH = False', urlaub.yaml nimmt zurueck)
+#   Rueckweg: sed -i 's/^ESTRICH = True/ESTRICH = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py (Text 'aus: ESTRICH = False', urlaub.yaml nimmt zurueck)
 ESTRICH = True
 # URLAUB_ESTRICH_V1 (31.10.2026, V85, Betreiber 31.10. 14:56 'ja A - bitte aber jetzt einbauen'): die Anhebung auch im Urlaub (abgesenkt).
 #   Gemessen in einer Urlaubswoche: Hauspumpe aus, Wohnhaus 22,4 -> 18,2 C (tau ~300-370 h), der Puffer stand fast die ganze Woche auf 126-142 kWh,
@@ -2850,23 +2850,23 @@ URLAUB_ESTRICH = True
 #   E['estrich_hub'] >= 60). Nur mit Bedarf im Heizkreis, nicht abgesenkt (Urlaub), ohne Netz fuer die WP, ohne Holz/Defizit im Plan und
 #   wenn der Plan-Puffer abzueglich AUFHEIZ_KW ueber AUFHEIZ_H in jedem Viertel ueber der Holz-Grenze bleibt. Der Plan rechnet ohne die
 #   Anhebung (wie ESTRICH_SPEICHER_V1). Laeuft schon eine Anhebung +40, aendert urlaub.yaml sie bis zum Fensterende nicht.
-#   Rueckweg: sed -i 's/^AUFHEIZ = True/AUFHEIZ = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+#   Rueckweg: sed -i 's/^AUFHEIZ = True/AUFHEIZ = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 AUFHEIZ = True
 # AUFHEIZ_V2 (01.11.2026, V88, Messung und Gruende bei AUFHEIZ2_KW in vt_01): Mehrabnahme AUFHEIZ2_KW statt AUFHEIZ_KW; die Grenze im
 #   4-h-Fenster beim angehobenen Soll (Schieber-Basis + AUFHEIZ_DELTA, HOLZ_D_V2, gedaempfte Aussentemperatur); live: Puffer oben muss
 #   das angehobene Soll + Reserve tragen -- das Soll aus dem Mischer-Soll der ETA plus 0,0725 K je fehlendem Schieber-%, ohne Live-Soll
 #   aus der Kurve; zum Anfangen AUFHEIZ2_START_K mehr. Ohne E['kurve'] oder ohne Puffer oben -> aus.
-#   Rueckweg: sed -i 's/^AUFHEIZ_V2 = True/AUFHEIZ_V2 = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py (wie V87)
+#   Rueckweg: sed -i 's/^AUFHEIZ_V2 = True/AUFHEIZ_V2 = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py (wie V87)
 AUFHEIZ_V2 = True
 # AUFHEIZ_V3 (04.11.2026, V94, Messung und Gruende bei AUFHEIZ3_START_K in vt_01): das Haus = Mittel aller Raeume (Abluft, lese_haus_mittel),
 #   normal = der Regler input_number.haus_mittel_normal_c (wie der Waermeplan); an unter normal - 0,5 K, angehoben bis normal; das EG bleibt
 #   die Obergrenze (estrich_max_c - 0,2 K); Abluft oder Regler unlesbar -> aus. Alles nach der Raum-Pruefung bleibt V2 (Puffer oben, 5 kW, 4 h).
-#   Rueckweg: sed -i 's/^AUFHEIZ_V3 = True/AUFHEIZ_V3 = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py (dann EG gegen Estrich-Grenze - 1 K wie V93)
+#   Rueckweg: sed -i 's/^AUFHEIZ_V3 = True/AUFHEIZ_V3 = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py (dann EG gegen Estrich-Grenze - 1 K wie V93)
 AUFHEIZ_V3 = True
 # ESTRICH_WP_V1 (31.10.2026, V87): 'an +40' auch, solange die WP laeuft (jetzt oder im naechsten Viertel, bis zum Ende ihres Laufs, Luecken bis
 #   1 Viertel) -- das Haus zieht dann mehr, der Puffer bleibt kuehler, die WP macht mehr Waerme je kWh und laeuft laenger vor dem Deckel. Nur mit
 #   Bedarf, unter der Obergrenze - 0,2 K, nicht abgesenkt, ohne Netz fuer die WP. Ein 'an' aus dem Ueberschuss (V82) geht vor.
-#   Rueckweg: sed -i 's/^ESTRICH_WP = True/ESTRICH_WP = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py
+#   Rueckweg: sed -i 's/^ESTRICH_WP = True/ESTRICH_WP = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py
 ESTRICH_WP = True
 # AUFHEIZ_HALT_V1 (08.11.2026, V100, Div. 341): eine laufende Anhebung haelt ueber zwei Stolpersteine, gemessen 06./07.11.:
 #   (1) Um 03:06 (Start des Hausfensters 03:00) sagt der Waermeplan fuer die laufende Stunde Bedarf 0 (02:51 und 03:21: 1,2 kWh je Viertel) --
@@ -2876,7 +2876,7 @@ ESTRICH_WP = True
 #   (2) 06.11. 07:03 und 08:02 HA-Neustart: urlaub.yaml setzte die Anhebung zurueck (Plan kurz weg), aufheiz_aktiv() las danach Hub 0 und
 #       nahm die Startgrenze normal - 0,5 (20,9 C) statt normal (21,4 C) -- um 08:04 aus bei 21,0 C. Jetzt zaehlt auch der Vorplan (juengster
 #       Plan aus einem frueheren Viertel, <= 30 min) mit 'aufheiz' = 'an ...' als laufende Anhebung.
-#   Rueckweg: sed -i 's/^AUFHEIZ_HALT = True/AUFHEIZ_HALT = False/' ~/verteiler_teile/v138/vt_02_wasserfall.py (wie V99)
+#   Rueckweg: sed -i 's/^AUFHEIZ_HALT = True/AUFHEIZ_HALT = False/' ~/verteiler_teile/v139/vt_02_wasserfall.py (wie V99)
 AUFHEIZ_HALT = True
 
 def aufheiz_laeuft(E):

@@ -1,5 +1,22 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V12 (11.12.2026, Buendel e5912b, EVCC_STAND_V1; Anlass: BAUPLAN par. 4 Nr. 5 / Paket 5 Q2): der Selbsttest der Geraete
+"""motor.py -- MOTOR_V13 (12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, GERAETE_ZUSTAND_V1; Vertrag ein/claude/GERAET_V1.md par. 4-6):
+die Geraete des Standorts (anlage.json dinge[].geraet, gelesen ueber basis/geraete_tabelle.py) im Zustand und im Schreibweg.
+  - GET /api/v1/zustand traegt -- NUR wenn der Standort Geraete mit Steller ha_profil hat (sonst byte-gleich V12) -- das Feld geraete {<stellweg>: {id, name, status,
+    wort, grund, stufe, steller, scharf, stellt_hier, zeuge, stand, alter_s}} aus dem Kanal ~/treiber/<stellweg>/kanal.json im Steller-Heim
+    (MOTOR_STELLER_HOME; der Treiber basis/treiber_geraet.py schreibt ihn). wort = Wort des Kanals (laeuft . wartet auf Sonne . gesperrt . aus .
+    Fehler), sonst aus der Stufe; Kanal fehlt, kaputt, aelter als 300 s oder Status FEHLER -> Fehler. stellt_hier aus dem Kanal: dessen
+    stellt_hier ({entity: wert} unserer Nicht-Normal-Werte, TREIBER_GERAET_V1), sonst {} (wie STELLER_AUSSEN_V1: nie ein Wert, den die App nicht
+    gestellt hat). RUECKZUG_V1 (Zweitpruefung M1): auch OHNE Treiber-Marker -- faellt der Marker weg (Test abgelaufen, nicht_scharf ...), stehen
+    eigene Werte bis zum Rueckzug des Treibers noch; der Integrations-Schutz muss sie sehen. STELLT_HIER_ALT_V1 (Zweitpruefung N2): stellt_hier und
+    basis aus dem LETZTEN Kanal unabhaengig von seinem Alter (mit alter_s) -- laeuft der Treiber nicht, waehrend der Motor lebt, stellt die
+    Integration ab alter_s > 600 s zurueck; leer nur, wenn der Kanal es leer sagt, fehlt oder das Geraet vom Standort gesperrt ist.
+  - POST /api/v1/scharf nimmt die Stellwege der Geraete mit Steller ha_profil (ding_<id>, ein Katalog-Stellweg wie heizkurve) an -- an nur mit
+    bestandenem Stellweg-Test des heutigen Stellers (an_pruefen wie jeder Stellweg mit Test; Test = werkzeug/stellweg_test_ha.py). GERAETE_SCHARF_V1:
+    fuer Geraete gilt "an" nur mit Eintrag {"scharf": true} in ~/motor/scharf.json (Akt des Betreibers, GERAET_V1 par. 6) -- ohne Eintrag ist ein Geraet
+    aus (nie still an); an schreibt den Eintrag, aus schreibt false; die Absturz-Regel schaltet nur Geraete mit Eintrag true aus.
+  - schutz.stellwege zeigt die Geraete-Stellwege wie die anderen (marker = Treiber-Marker, keine eigene Freigabe: stellt_hier = marker).
+Schalter GERAETE_ZUSTAND unten (Rueckweg: False -> wie V12). Ohne Geraete am Standort: Zustand, Schutz und Schreibweg wie V12.
+Vorher MOTOR_V12 (11.12.2026, Buendel e5912b, EVCC_STAND_V1; Anlass: BAUPLAN par. 4 Nr. 5 / Paket 5 Q2): der Selbsttest der Geraete
 prueft jetzt auch Akku-Stellwege mit Steller evcc (motor/staende.py STAENDE_V3): GET /api/state der evcc (Adresse EVCC_URL aus der Umgebung,
 sonst ~/.wp_env; URL-Regel, Anfrage, Modusliste und ABBILD aus basis/treiber_evcc.py), Fassung gegen die feste Liste gepruefter Staende und
 den gelernten Stand, Felder und Modi. Unbekannte Fassung ohne gelernten Stand, Feld fehlt, Modus fehlt -> UNBEKANNT -> der Stellweg geht aus
@@ -114,6 +131,7 @@ import hashlib
 import hmac   # SCHREIBWEG_V1
 import ipaddress
 import json
+import math   # BASIS_ZUSTAND_V1
 import os
 import re
 import shutil
@@ -128,7 +146,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V12'   # EVCC_STAND_V1, GERAETE_APP_V1 (V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V13'   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -163,6 +181,59 @@ SCHNITTSTELLE = 1
 MARKER_FASSUNG = 'MARKER_V1'   # MARKER_V1 (MOTOR_V10, e4412a): GET /api/v1/marker
 MARKER_TEST_MAX_S = 15 * 60    # MARKER_V1: wie ecoflow_ost_manager.TEST_SPERRE_MAX_MIN -- so weit darf bis einer gueltigen test.json voraus liegen
 MARKER_UMGEBUNG = 'MOTOR_STELLER_HOME'   # MARKER_V1: das Heim der Manager (App: das Kettenheim); ohne -- HOME des Motors (Rechner)
+GERAETE_ZUSTAND = True   # GERAETE_ZUSTAND_V1 (MOTOR_V13). Rueckweg: sed -i 's/^GERAETE_ZUSTAND = True/GERAETE_ZUSTAND = False/' motor/motor.py
+GERAET_KANAL_ALT_S = 300   # GERAETE_ZUSTAND_V1: ein Kanal, der aelter ist, gilt als Fehler (der Treiber laeuft je Minute)
+GERAET_WORTE = ('l\u00e4uft', 'wartet auf Sonne', 'gesperrt', 'aus', 'Fehler')   # GERAETE_ZUSTAND_V1: die Woerter der Anzeige (GERAET_V1 par. 5)
+
+
+def _basis_zahl(x):
+    """BASIS_ZUSTAND_V1: endliche Zahl (kein bool) -> float, sonst None"""
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        return None
+    return float(x) if math.isfinite(float(x)) else None
+
+
+def geraet_basis(e, k, heim):
+    """BASIS_ZUSTAND_V1 (D2: Schutz 'Motor schweigt' stellt eine Zahl auf die Basis): nur Geraete der Art zahl -- Feld basis des Kanals
+    ({entity: zahl} TREIBER_GERAET_V1 BASIS_KANAL_V1, oder eine Zahl), sonst <heim>/treiber/<stellweg>/basis.json (Ablage des Treibers, nie
+    einem Verweis folgend); unbekannt -> None. Wirft nie."""
+    try:
+        if e.get('art') != 'zahl':
+            return None
+        b = k.get('basis') if isinstance(k, dict) else None
+        if isinstance(b, dict):
+            ents = e.get('entities') or []
+            b = b.get(ents[0]) if len(ents) == 1 else None
+        b = _basis_zahl(b)
+        if b is not None:
+            return b
+        teil = heim
+        for n_ in ('treiber', e['stellweg']):
+            teil = os.path.join(teil, n_)
+            if not stat.S_ISDIR(os.lstat(teil).st_mode):
+                return None
+        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                return None
+            raw = os.read(fd, 4097)
+        finally:
+            os.close(fd)
+        d = json.loads(raw.decode('utf-8')) if len(raw) <= 4096 else None
+        return _basis_zahl(d.get('basis')) if isinstance(d, dict) else None
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def geraet_wort(k, alter):   # GERAETE_ZUSTAND_V1
+    """Kanal (dict oder None) + Alter in s -> ein Wort aus GERAET_WORTE. Fehler: kein/alter Kanal oder Status FEHLER; sonst das Wort des Kanals,
+    sonst aus der Stufe (> 0 laeuft, sonst aus)."""
+    if not isinstance(k, dict) or alter is None or not -60 <= alter <= GERAET_KANAL_ALT_S or str(k.get('status') or '').startswith('FEHLER'):
+        return GERAET_WORTE[4]
+    if k.get('wort') in GERAET_WORTE:
+        return k['wort']
+    st = k.get('stufe')
+    return GERAET_WORTE[0] if isinstance(st, int) and not isinstance(st, bool) and st > 0 else GERAET_WORTE[3]
 
 
 def steller_heim(home):   # MARKER_V1
@@ -1380,6 +1451,13 @@ class Motor:
                 d['schutz']['wp_angehalten'] = wp_lesen(self.ort)
             except Exception:
                 pass
+        if GERAETE_ZUSTAND:   # GERAETE_ZUSTAND_V1: nur mit Geraeten am Standort (sonst byte-gleich V12)
+            try:
+                g_ = self.geraete_zustand()
+            except Exception as e:
+                g_ = {'_fehler': {'status': 'FEHLER: %s' % type(e).__name__, 'wort': GERAET_WORTE[4]}}
+            if g_:
+                d['geraete'] = g_
         return d
 
     # -- Stuetze (STUETZE_V1, MOTOR_V9)
@@ -1551,9 +1629,74 @@ class Motor:
                 pass
         return out
 
+    def _geraete(self):   # GERAETE_ZUSTAND_V1
+        """-> die Tabelle der Geraete (basis/geraete_tabelle.py, Standort ueber basis.anlage) oder None (Schalter aus, basis nicht ladbar). Wirft nie."""
+        if not GERAETE_ZUSTAND:
+            return None
+        b = self._basis_holen()
+        if b is None:
+            return None
+        try:
+            try:
+                from basis import geraete_tabelle as GT
+            except ImportError:
+                sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                from basis import geraete_tabelle as GT
+            return GT.tabelle(b[0].ordner(), b[0])
+        except Exception:
+            return None
+
+    def geraete_stellwege(self):   # GERAETE_ZUSTAND_V1
+        """-> die Stellwege der Geraete, die die App stellen darf (Steller ha_profil), sortiert; [] ohne Geraete."""
+        T = self._geraete()
+        return sorted({e['stellweg'] for e in (T or {}).get('geraete') or [] if e.get('app') and e.get('stellweg')})
+
+    def geraete_zustand(self):   # GERAETE_ZUSTAND_V1
+        """-> {<stellweg>: {id, name, status, wort, grund, stufe, steller, scharf, stellt_hier, zeuge, stand, alter_s}} je Geraet; {} ohne Geraete.
+        Wirft nie (ein Fehler je Geraet steht in status/grund)."""
+        T = self._geraete()
+        if not T or not T.get('geraete'):
+            return {}
+        from basis import geraete_tabelle as GT
+        sws = scharf_lesen(self.ort)
+        jetzt = self.uhr()
+        out = {}
+        for e in T['geraete']:
+            sw = e.get('stellweg')
+            if not sw or e.get('steller') != GT.STELLER_APP:   # nur die Geraete, die die App stellt (Steller ha_profil); die anderen stellt HA
+                continue
+            try:
+                k, kg = GT.kanal_lesen(self.steller_home, sw)
+                if not e.get('app'):   # Steller ha_profil, aber der Standort sperrt das Geraet (Grund): Fehler, nie ein Wort aus einem alten Kanal
+                    k, kg = None, 'gesperrt -- Standort: %s' % (e.get('grund') or 'nicht stellbar')[:160]
+                stand = k.get('stand') if isinstance(k, dict) and isinstance(k.get('stand'), str) else None
+                try:
+                    alter = round(jetzt - dt.datetime.fromisoformat(stand).timestamp(), 1) if stand else None
+                except (TypeError, ValueError):
+                    alter = None
+                st = k.get('stufe') if isinstance(k, dict) else None
+                out[sw] = {'id': e.get('id'), 'name': e.get('name'),
+                           'status': (str(k.get('status'))[:300] if k.get('status') is not None else None) if isinstance(k, dict) else 'FEHLER: Kanal %s' % kg,
+                           'wort': geraet_wort(k, alter),
+                           'grund': (str(k.get('grund'))[:300] if k.get('grund') is not None else None) if isinstance(k, dict) else (e.get('grund') or 'Kanal %s' % kg),
+                           'stufe': st if isinstance(st, int) and not isinstance(st, bool) else None, 'steller': e.get('steller'),
+                           'scharf': bool(e.get('app')) and isinstance(sws, dict) and isinstance(sws.get(sw), dict) and sws[sw].get('scharf') is True,
+                           'stellt_hier': dict(k['stellt_hier']) if isinstance(k, dict) and isinstance(k.get('stellt_hier'), dict) else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1
+                           'zeuge': k.get('zeuge') if isinstance(k, dict) and isinstance(k.get('zeuge'), dict) else None,
+                           'stand': stand, 'alter_s': alter, 'basis': geraet_basis(e, k, self.steller_home) if isinstance(k, dict) else None}   # BASIS_ZUSTAND_V1
+                if e.get('grund') and isinstance(k, dict):
+                    out[sw]['grund'] = '%s (Standort: %s)' % (out[sw]['grund'] or '-', e['grund'][:120])
+            except Exception as x:
+                out[sw] = {'id': e.get('id'), 'name': e.get('name'), 'status': 'FEHLER: %s' % type(x).__name__, 'wort': GERAET_WORTE[4], 'grund': str(x)[:120],
+                           'stufe': None, 'steller': e.get('steller'), 'scharf': False, 'stellt_hier': {}, 'zeuge': None, 'stand': None, 'alter_s': None,
+                           'basis': None}
+        return out
+
     def schutz(self):
         """das Feld schutz des Zustands (Schnittstelle Abschnitt 2). Liest nur."""
         mit, ohne, fehler = self.schutz_stellwege()
+        gs = [n_ for n_ in self.geraete_stellwege() if n_ not in mit] if not fehler else []   # GERAETE_ZUSTAND_V1: dazu die Geraete
+        gopt = set(self.geraete_stellwege()) if not fehler else set()   # GERAETE_SCHARF_V1: an nur mit Eintrag true
         na = not_aus_lesen(self.ort)
         sws = scharf_lesen(self.ort)
         d = {'not_aus': na, 'schluessel': schluessel_lesen(self.ort) is not None, 'stellwege': {},
@@ -1564,11 +1707,13 @@ class Motor:
                                                              for n_, e_ in (r.get('stellwege') or {}).items()}}
         if fehler:
             d['fehler'] = fehler
-        for n in mit:
+        for n in mit + gs:   # GERAETE_ZUSTAND_V1: + die Geraete-Stellwege ([] ohne Geraete)
             e = (sws or {}).get(n)
             if sws is None:
                 e = {'scharf': False, 'seit': None, 'von': None, 'grund': 'scharf-Datei unlesbar'}
             an = e is None or e.get('scharf') is True
+            if n in gopt and e is None:   # GERAETE_SCHARF_V1: ein Geraet ohne Eintrag ist aus
+                an, e = False, {'scharf': False, 'seit': None, 'von': None, 'grund': 'noch nie nach Plan geschaltet (Ger\u00e4t: an nur nach Test und von Hand)'}
             try:
                 ok_, ag = self.an_pruefen(n, e)
             except Exception as x_:
@@ -1581,6 +1726,8 @@ class Motor:
                 pass
             mk = os.path.exists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK'))   # Nachbesserung: ohne Treiber-Marker liest der Manager den alten Weg; MARKER_V1: Steller-Heim
             fg = n in FREIGABE and (FREIGABE[n] == '' or os.path.exists(os.path.join(self.steller_home, FREIGABE[n])))   # MARKER_V1: Steller-Heim
+            if n in gopt:   # GERAETE_ZUSTAND_V1: ein Geraet hat keine eigene Freigabe -- es stellt hier, wenn sein Treiber-Marker liegt
+                fg = True
             d['stellwege'][n] = {'scharf': an, 'seit': None if an else e.get('seit'), 'von': None if an else e.get('von'),
                                  'grund': None if an else e.get('grund'), 'kanal': kanal_kurz(self.steller_home, n),   # MARKER_V1: Steller-Heim
                                  'test': test_bestanden(self.home, n, st, self.uhr()), 'an_moeglich': ok_, 'an_grund': ag,
@@ -1612,6 +1759,8 @@ class Motor:
         try:
             mit, _o, fehler = self.schutz_stellwege()
             namen = list(SCHUTZ_ERSATZ) if fehler else mit
+            gopt = [] if fehler else self.geraete_stellwege()   # GERAETE_SCHARF_V1: Geraete nur mit Eintrag true
+            namen = namen + [n_ for n_ in gopt if n_ not in namen]
             fd = self._schutz_sperre()
             if fd is None:
                 self.fehl('Schutz: motor.lock belegt -- Absturz-Regel nicht angewandt')
@@ -1623,7 +1772,7 @@ class Motor:
                     return
                 um = jetzt_iso(self.uhr())
                 grund = '%s neu gestartet (%s)' % (ABSTURZ_GRUND, um[11:16])
-                neu = [n for n in namen if (sws.get(n) or {}).get('scharf', True) is True]
+                neu = [n for n in namen if (sws.get(n) or {}).get('scharf', n not in gopt) is True]   # GERAETE_SCHARF_V1: ohne Eintrag ist ein Geraet aus
                 if not neu:
                     return
                 for n in neu:
@@ -1655,7 +1804,8 @@ class Motor:
             mit, _o, fehler = self.schutz_stellwege()
             if fehler:
                 return 400, {'ok': False, 'fehler': 'Katalog nicht lesbar: %s' % fehler}
-            if name not in mit:
+            gopt = self.geraete_stellwege()   # GERAETE_ZUSTAND_V1: die Stellwege der Geraete mit Steller ha_profil ([] ohne Geraete)
+            if name not in mit and name not in gopt:
                 return 400, {'ok': False, 'fehler': 'unbekannt: %s ist kein Stellweg mit Test' % name[:40]}
         fd = self._schutz_sperre()
         if fd is None:
@@ -1681,6 +1831,8 @@ class Motor:
                 sws = {n: {'scharf': False, 'seit': um, 'von': 'Motor', 'grund': 'scharf-Datei war unlesbar'} for n in mit}
             e = sws.get(name)
             ist_an = e is None or e.get('scharf') is True
+            if pfad == '/api/v1/scharf' and name in gopt:   # GERAETE_SCHARF_V1: ein Geraet ist nur mit Eintrag true an
+                ist_an = isinstance(e, dict) and e.get('scharf') is True
             if wert is False:
                 if not ist_an and not neu_datei:
                     return 200, {'ok': True, 'stellweg': name, 'scharf': False}
@@ -1697,6 +1849,8 @@ class Motor:
                             self._schutz_log('scharf-Datei neu geschrieben, alle aus (war unlesbar; von %s)' % von)
                         return 409, {'ok': False, 'grund': grund}
                     sws.pop(name, None)
+                    if name in gopt:   # GERAETE_SCHARF_V1: an = Eintrag true (Akt des Betreibers)
+                        sws[name] = {'scharf': True, 'seit': um, 'von': von, 'grund': 'von Hand an'}
                     if str((e or {}).get('grund') or '').startswith(self._st_mod().GRUND_ANFANG):   # SELBSTTEST_GERAETE_V1
                         self._staende_uebernehmen(name, von)
             schutz_atomar(os.path.join(self.ort, SCHARF_DATEI), {'fassung': SCHARF_FASSUNG, 'stellwege': sws})
@@ -3385,6 +3539,7 @@ def selbsttest():
         selbsttest_gen24_felder(ck, tmp)   # GEN24_FELDER_V1
         selbsttest_stuetze(ck, tmp)   # STUETZE_V1
         selbsttest_marker(ck, tmp)   # MARKER_V1
+        selbsttest_geraete_zustand(ck, tmp)   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (MOTOR_V13)
     except Exception:
         ck(False, 'Ausnahme im Selbsttest: %s' % traceback.format_exc(limit=4).strip().replace(chr(10), ' | ')[-600:])
     finally:
@@ -4027,6 +4182,205 @@ class _TreiberAttrappe:   # SCHREIBWEG_V1: basis.treiber.stellweg_holen fuer den
     @staticmethod
     def stellweg_holen(name, gereicht=None, anlage_mod=None):
         return anlage_mod.stellweg(name), 'Steller'
+
+
+class _AnlageGeraete(_AnlageAttrappe):   # GERAETE_ZUSTAND_V1: Steller der Geraete-Stellwege aus anlage.json stellwege (wie es basis.anlage liefern soll)
+    def stellweg(s, n):
+        sw = (json.load(open(os.path.join(s.o, 'anlage.json'))).get('stellwege') or {}) if os.path.isfile(os.path.join(s.o, 'anlage.json')) else {}
+        if n in sw:
+            return {'name': n, 'platz': None, 'steller': sw[n], 'normal': {'wort': 'aus', 'zusatz': {}}, 'schutz': []}
+        if n.startswith('ding_'):
+            raise KeyError(n)
+        return _AnlageAttrappe.stellweg(s, n)
+
+
+def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1
+    """MOTOR_V13: Feld geraete im Zustand (nur mit Geraeten), Wort aus dem Kanal, stellt_hier aus dem letzten Kanal (RUECKZUG_V1 ohne Marker, STELLT_HIER_ALT_V1 jedes Alter), scharf an nur mit
+    Test und als Eintrag true (opt-in), aus schreibt false, Absturz-Regel nur fuer Eintrag true, schutz.stellwege mit den Geraeten."""
+    import http.client
+    import secrets
+    hs = os.path.join(tmp, 'hs_geraete')
+    ort, an = os.path.join(hs, 'motor'), os.path.join(hs, 'anlage')
+    os.makedirs(ort)
+    os.makedirs(an)
+    json.dump({'port': 0, 'bind': '127.0.0.1'}, open(os.path.join(ort, 'motor.json'), 'w'))
+    j = [float(int(time.time()))]   # Uhr fest ab dem Start des Falls (die Test-Dateien tragen die echte mtime)
+    A = _AnlageGeraete(an)
+    alt_env = os.environ.pop(MARKER_UMGEBUNG, None)
+    try:
+        m = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+                  basis=(A, _TreiberAttrappe), uhr=lambda: j[0])
+        m.herzschlag = j[0]
+        z0 = m.zustand()
+        ck('geraete' not in z0 and m.geraete_stellwege() == [], 'GERAETE_ZUSTAND_V1 ohne Geraete am Standort: kein Feld geraete (Zustand wie V12)')
+        mit0 = sorted(m.schutz()['stellwege'])
+        G_L = {'fassung': 'GERAET_V1', 'name': 'Luefter', 'ha_regel': ['automation.luefter'],
+               'schalten': {'art': 'schalter', 'kontakte': [{'id': 'luefter', 'entity': 'switch.m_luefter'}], 'normal': 'aus', 'profil': None}}
+        G_W = {'fassung': 'GERAET_V1', 'name': 'WP', 'stellweg': 'sg_ready', 'ha_regel': ['automation.wp'],
+               'schalten': {'art': 'schalter', 'kontakte': [{'id': 'sg4', 'entity': 'switch.m_sg4'}], 'normal': 'aus', 'profil': 'p'}}
+        json.dump({'standort': 'Test', 'dinge': [{'id': 'luefter', 'geraet': G_L}, {'id': 'waermepumpe', 'geraet': G_W}],
+                   'stellwege': {'ding_luefter': 'ha_profil', 'sg_ready': 'eigen'}}, open(os.path.join(an, 'anlage.json'), 'w'))
+        ck(m.geraete_stellwege() == ['ding_luefter'], 'Geraete-Stellwege mit Steller ha_profil: nur ding_luefter (WP eigen)')
+        z = m.zustand()
+        g = (z.get('geraete') or {}).get('ding_luefter') or {}
+        ck(sorted(z.get('geraete') or {}) == ['ding_luefter'] and sorted(g) == sorted(['id', 'name', 'status', 'wort', 'grund', 'stufe', 'steller',
+           'scharf', 'stellt_hier', 'zeuge', 'stand', 'alter_s', 'basis']), 'Feld geraete je Stellweg mit den Feldern des Vertrags (%s)' % sorted(g))
+        # BASIS_ZUSTAND_V1: basis nur fuer Zahl-Geraete -- aus dem Kanal, sonst basis.json der Ablage, sonst None
+        bh = os.path.join(tmp, 'heim_basis')
+        bo = os.path.join(bh, 'treiber', 'heizkurve')
+        os.makedirs(bo)
+        EZ = {'art': 'zahl', 'entities': ['input_number.m_hk'], 'stellweg': 'heizkurve'}
+        ck(geraet_basis(EZ, {'basis': {'input_number.m_hk': 30}}, bh) == 30.0 and geraet_basis(EZ, {'basis': 12}, bh) == 12.0,
+           'basis aus dem Kanal ({entity: zahl} bzw. Zahl)')
+        ck(geraet_basis(EZ, {'basis': {}}, bh) is None and geraet_basis(EZ, {'basis': True}, bh) is None, 'basis: Kanal leer/bool, keine Ablage -> None')
+        json.dump({'basis': 25, 'geschrieben': 60}, open(os.path.join(bo, 'basis.json'), 'w'))
+        ck(geraet_basis(EZ, {'basis': {}}, bh) == 25.0, 'basis: Kanal ohne Basis -> basis.json der Ablage (25)')
+        ck(geraet_basis(dict(EZ, art='schalter'), {'basis': {'input_number.m_hk': 30}}, bh) is None, 'basis: Schalter -> None')
+        os.remove(os.path.join(bo, 'basis.json'))
+        json.dump({'basis': 25}, open(os.path.join(bh, 'ziel.json'), 'w'))
+        os.symlink(os.path.join(bh, 'ziel.json'), os.path.join(bo, 'basis.json'))
+        ck(geraet_basis(EZ, {}, bh) is None, 'basis: basis.json als Verweis -> None')
+        ck(g.get('basis') is None, 'basis im Zustand: Schalter-Geraet -> null')
+        ck(g.get('wort') == 'Fehler' and g.get('status') == 'FEHLER: Kanal fehlt' and g.get('scharf') is False and g.get('stellt_hier') == {}
+           and g.get('steller') == 'ha_profil' and g.get('id') == 'luefter', 'ohne Kanal: Fehler, nicht scharf, stellt nicht hier')
+        kd = os.path.join(hs, 'treiber', 'ding_luefter')
+        os.makedirs(kd)
+
+        def kanal(**k_):
+            d_ = {'status': 'OK', 'stand': jetzt_iso(j[0] - 30), 'grund': 'Plan gern', 'stufe': 1}
+            d_.update(k_)
+            json.dump(d_, open(os.path.join(kd, 'kanal.json'), 'w'))
+
+        def gz():
+            return m.zustand()['geraete']['ding_luefter']
+        kanal()
+        g = gz()
+        ck(g['wort'] == 'l\u00e4uft' and g['alter_s'] == 30.0 and g['stufe'] == 1 and g['grund'] == 'Plan gern' and g['status'] == 'OK', 'Kanal frisch, Stufe 1 -> laeuft, Alter 30 s')
+        kanal(stufe=0, wort='wartet auf Sonne', zeuge={'gleich': False, 'seit': jetzt_iso(j[0] - 600)})
+        g = gz()
+        ck(g['wort'] == 'wartet auf Sonne' and g['zeuge'] == {'gleich': False, 'seit': jetzt_iso(j[0] - 600)}, 'Wort des Kanals gewinnt, Zeuge durchgereicht')
+        kanal(stufe=0)
+        ck(gz()['wort'] == 'aus', 'Stufe 0 ohne Wort -> aus')
+        kanal(wort='Quatsch')
+        ck(gz()['wort'] == 'l\u00e4uft', 'unbekanntes Wort zaehlt nicht (Stufe 1 -> laeuft)')
+        kanal(status='FEHLER: Lesetor tot')
+        ck(gz()['wort'] == 'Fehler', 'Status FEHLER -> Fehler')
+        kanal(stand=jetzt_iso(j[0] - 301))
+        ck(gz()['wort'] == 'Fehler' and gz()['alter_s'] == 301.0, 'Kanal aelter als 300 s -> Fehler')
+        SH = {'switch.m_luefter': 'on'}
+        kanal(stellt_hier=SH)
+        ck(gz()['stellt_hier'] == SH, 'RUECKZUG_V1: stellt_hier ohne Treiber-Marker, Kanal frisch: die Werte des Kanals (der Integrations-Schutz sieht sie)')
+        open(os.path.join(kd, 'SCHARF_OK'), 'w').close()
+        ck(gz()['stellt_hier'] == SH, 'stellt_hier mit Marker und frischem Kanal: die Werte des Kanals ({entity: wert})')
+        kanal()
+        ck(gz()['stellt_hier'] == {}, 'Kanal ohne stellt_hier: {}')
+        kanal(stellt_hier=True)
+        ck(gz()['stellt_hier'] == {}, 'stellt_hier kein Objekt: {}')
+        kanal(stellt_hier=[['switch.m_luefter', 'on']])
+        ck(gz()['stellt_hier'] == {}, 'stellt_hier als Liste von Paaren: {} (nur ein Objekt zaehlt)')
+        kanal(stellt_hier=SH, stand=jetzt_iso(j[0] - 4000))
+        ck(gz()['stellt_hier'] == SH and gz()['alter_s'] == 4000.0 and gz()['wort'] == 'Fehler',
+           'STELLT_HIER_ALT_V1: Kanal alt (4000 s) -- stellt_hier trotzdem aus dem letzten Kanal, mit alter_s (die Integration stellt ab 600 s zurueck)')
+        kanal(stellt_hier={}, stand=jetzt_iso(j[0] - 4000))
+        ck(gz()['stellt_hier'] == {}, 'STELLT_HIER_ALT_V1: Kanal sagt leer -> {}')
+        os.remove(os.path.join(kd, 'SCHARF_OK'))
+        # Schutz und Schreibweg
+        sc = m.schutz()['stellwege']
+        ck(sorted(sc) == sorted(mit0 + ['ding_luefter']) and sc['ding_luefter']['scharf'] is False and sc['ding_luefter']['an_moeglich'] is False,
+           'schutz.stellwege: dazu ding_luefter, ohne Eintrag aus (opt-in), ohne Test nicht an_moeglich')
+        port = m.http_start()
+
+        def post(body):
+            c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+            b = json.dumps(body).encode()
+            c.request('POST', '/api/v1/scharf', body=b, headers={SCHLUESSEL_KOPF: S, 'Content-Length': str(len(b))})
+            r = c.getresponse()
+            out = (r.status, json.loads(r.read().decode('utf-8')))
+            c.close()
+            return out
+        S = secrets.token_hex(32)
+        with open(os.path.join(ort, SCHLUESSEL_DATEI), 'w') as f:
+            f.write(S + '\n')
+        scp = os.path.join(ort, SCHARF_DATEI)
+        st, a_ = post({'stellweg': 'ding_luefter', 'scharf': True, 'von': 'Admin'})
+        ck(st == 409 and not os.path.exists(scp), 'an ohne bestandenen Test -> 409, nichts geschrieben (%s)' % st)
+        ck(post({'stellweg': 'ding_gibtsnicht', 'scharf': True, 'von': 'Admin'})[0] == 400 and post({'stellweg': 'sg_ready', 'scharf': True, 'von': 'Admin'})[0] == 400,
+           'kein Geraet bzw. Geraet ohne ha_profil (und ohne Katalog-Test) -> 400')
+        td_ = os.path.join(hs, 'einrichtung', 'stellweg_test')
+        os.makedirs(td_)
+        json.dump({'fassung': TEST_FASSUNG, 'stellweg': 'ding_luefter', 'steller': 'eigen', 'ergebnis': 'bestanden'}, open(os.path.join(td_, 'a_ding_luefter_bericht.json'), 'w'))
+        ck(post({'stellweg': 'ding_luefter', 'scharf': True, 'von': 'Admin'})[0] == 409, 'Test fuer einen anderen Steller -> 409')
+        json.dump({'fassung': TEST_FASSUNG, 'stellweg': 'ding_luefter', 'steller': 'ha_profil', 'ergebnis': 'bestanden', 'geprueft_am': jetzt_iso()},
+                  open(os.path.join(td_, 'b_ding_luefter_bericht.json'), 'w'))
+        st, a_ = post({'stellweg': 'ding_luefter', 'scharf': True, 'von': 'Admin'})
+        e_ = (json.load(open(scp)).get('stellwege') or {}).get('ding_luefter') if os.path.exists(scp) else None
+        ck(st == 200 and isinstance(e_, dict) and e_.get('scharf') is True and e_.get('von') == 'Admin', 'an mit Test -> 200, Eintrag scharf true (%s, %s)' % (st, e_))
+        ck(m.zustand()['geraete']['ding_luefter']['scharf'] is True and m.schutz()['stellwege']['ding_luefter']['scharf'] is True, 'Zustand und Schutz: scharf')
+        r2_ = post({'stellweg': 'ding_luefter', 'scharf': True, 'von': 'Admin'})
+        ck(r2_[0] == 200 and r2_[1].get('scharf') is True and json.load(open(scp))['stellwege']['ding_luefter'] == e_, 'an zweimal: 200, Eintrag unveraendert (%s)' % (r2_,))
+        m.absturz_sperren()
+        e_ = json.load(open(scp))['stellwege']
+        ck(e_['ding_luefter']['scharf'] is False and e_['ding_luefter']['von'] == 'Motor', 'Absturz-Regel: Geraet mit Eintrag true -> false')
+        ck(post({'stellweg': 'ding_luefter', 'scharf': True, 'von': 'Admin'})[0] == 200, 'nach dem Absturz wieder an (Rueckweg der eigenen Pause)')
+        st, a_ = post({'stellweg': 'ding_luefter', 'scharf': False, 'von': 'Admin'})
+        e_ = json.load(open(scp))['stellwege']['ding_luefter']
+        ck(st == 200 and e_['scharf'] is False and m.zustand()['geraete']['ding_luefter']['scharf'] is False, 'aus -> Eintrag false, Zustand nicht scharf')
+        os.remove(scp)
+        m.absturz_sperren()
+        ck('ding_luefter' not in (json.load(open(scp)).get('stellwege') or {} if os.path.exists(scp) else {}), 'Absturz-Regel: ein nie geschaltetes Geraet bekommt keinen Eintrag')
+        G_K = dict(G_L, schalten=dict(G_L['schalten'], kontakte=[{'id': 'luefter', 'entity': 'light.m_luefter'}]))
+        json.dump({'standort': 'Test', 'dinge': [{'id': 'luefter', 'geraet': G_K}, {'id': 'waermepumpe', 'geraet': G_W}],
+                   'stellwege': {'ding_luefter': 'ha_profil', 'sg_ready': 'eigen'}}, open(os.path.join(an, 'anlage.json'), 'w'))
+        kanal(stellt_hier=SH)
+        g = m.zustand()['geraete']['ding_luefter']
+        ck(g['wort'] == 'Fehler' and 'gesperrt -- Standort' in str(g['status']) and 'kein Schalter' in str(g['grund']) and g['stellt_hier'] == {} and 'ding_luefter' not in m.geraete_stellwege(),
+           'Geraet mit ha_profil, vom Standort gesperrt (Kontakt kein Schalter): Fehler mit Grund, nie das Wort des alten Kanals (%s)' % g)
+        json.dump({'standort': 'Test', 'dinge': [], 'stellwege': {}}, open(os.path.join(an, 'anlage.json'), 'w'))
+        ck('geraete' not in m.zustand() and sorted(m.schutz()['stellwege']) == mit0, 'Standort ohne Geraete: Zustand und Schutz wie V12')
+        m.server.shutdown()
+    finally:
+        if alt_env is not None:
+            os.environ[MARKER_UMGEBUNG] = alt_env
+
+
+MUTANTEN = [   # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("        if e.get('art') != 'zahl':\n            return None", "        if False:\n            return None", 'BASIS_ZUSTAND_V1: basis nur fuer Zahl-Geraete'),
+    ("        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))", "        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK)", 'BASIS_ZUSTAND_V1: basis.json nie ueber einen Verweis'),
+    ("                ist_an = isinstance(e, dict) and e.get('scharf') is True\n", "                pass\n", 'Geraet an nur mit Eintrag true (opt-in)'),
+    ("            if name not in mit and name not in gopt:", "            if name not in mit:", 'POST scharf nimmt Geraete-Stellwege an'),
+    ("                           'stellt_hier': dict(k['stellt_hier']) if isinstance(k, dict) and isinstance(k.get('stellt_hier'), dict) else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1", "                           'stellt_hier': dict(k['stellt_hier']) if alter is not None and alter <= GERAET_KANAL_ALT_S and isinstance(k, dict) and isinstance(k.get('stellt_hier'), dict) else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1", 'STELLT_HIER_ALT_V1: stellt_hier auch aus altem Kanal'),
+    ("                           'stellt_hier': dict(k['stellt_hier']) if isinstance(k, dict) and isinstance(k.get('stellt_hier'), dict) else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1", "                           'stellt_hier': dict(k['stellt_hier']) if isinstance(k, dict) and k.get('stellt_hier') is not None else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1", 'stellt_hier nur als Objekt'),
+    ("    if not isinstance(k, dict) or alter is None or not -60 <= alter <= GERAET_KANAL_ALT_S or", "    if not isinstance(k, dict) or alter is None or", 'alter Kanal ist Fehler'),
+    ("            if g_:\n                d['geraete'] = g_", "            if True:\n                d['geraete'] = g_", 'ohne Geraete kein Feld (byte-gleich V12)'),
+    ("                neu = [n for n in namen if (sws.get(n) or {}).get('scharf', n not in gopt) is True]", "                neu = [n for n in namen if (sws.get(n) or {}).get('scharf', True) is True]", 'Absturz-Regel nur fuer Eintrag true'),
+]
+
+
+def mutanten():   # MOTOR_V13
+    """je Mutant motor/ und basis/ in einen Wegwerf-Ordner (motor.py laedt basis/geraete_tabelle.py), --selbsttest muss rot sein."""
+    src = open(os.path.abspath(__file__), encoding='ascii').read()
+    kopf = src[:src.index('MUTANTEN = [')]
+    wurzel = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    rot = leben = 0
+    for alt, neu, was in MUTANTEN:
+        if kopf.count(alt) != 1:
+            print('  FEHL Mutant nicht eindeutig: %s' % was)
+            leben += 1
+            continue
+        td = tempfile.mkdtemp(prefix='mut_motor_')
+        try:
+            for o_ in ('motor', 'basis'):
+                shutil.copytree(os.path.join(wurzel, o_), os.path.join(td, o_), ignore=shutil.ignore_patterns('__pycache__', 'lauf', 'pruef', '*.json'))
+            with open(os.path.join(td, 'motor', 'motor.py'), 'w', encoding='ascii') as f:
+                f.write(src.replace(alt, neu, 1))
+            r = subprocess.run([sys.executable, '-B', os.path.join(td, 'motor', 'motor.py'), '--selbsttest'], capture_output=True, text=True, timeout=600)
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+        b = r.returncode != 0
+        print('  %s %s' % ('rot ' if b else 'LEBT', was))
+        rot, leben = rot + b, leben + (not b)
+    print('MUTANTEN %s: %d rot / %d leben' % (VERSION, rot, leben))
+    return 0 if leben == 0 else 1
 
 
 def selbsttest_marker(ck, tmp):   # MARKER_V1
@@ -5152,7 +5506,7 @@ def selbsttest_staende(ck, tmp):
 def main(argv=None):
     a = argparse.ArgumentParser(description='Motor (Leselauf / fuehrt)')
     g = a.add_mutually_exclusive_group(required=True)
-    for x in ('--dienst', '--pruefe', '--gesund', '--mitschnitt', '--nachlauf', '--bilanz', '--selbsttest', '--stuetze'):
+    for x in ('--dienst', '--pruefe', '--gesund', '--mitschnitt', '--nachlauf', '--bilanz', '--selbsttest', '--stuetze', '--mutanten'):   # --mutanten: MOTOR_V13
         g.add_argument(x, action='store_true')
     g.add_argument('--uebernehmen', metavar='NAME')
     g.add_argument('--staende-lernen', action='store_true')   # SELBSTTEST_GERAETE_V1
@@ -5163,6 +5517,8 @@ def main(argv=None):
     home = os.path.expanduser('~')
     if o.selbsttest:
         return selbsttest()
+    if o.mutanten:   # MOTOR_V13
+        return mutanten()
     if o.pruefe:
         return pruefe(home)
     if o.gesund:

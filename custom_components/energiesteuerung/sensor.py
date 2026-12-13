@@ -1,13 +1,19 @@
 # -*- coding: ascii -*-
-"""Gesicht (GESICHT_V1): Sensoren aus dem Motor -- Status, Heartbeat, Laeufe heute. Nur lesend."""
+"""Gesicht (GESICHT_V1): Sensoren aus dem Motor -- Status, Heartbeat, Laeufe heute. Nur lesend.
+GERAETE_GESICHT_V1 (GESICHT_V16, Bau 1): dazu je Geraet des Standorts sensor.energiesteuerung_geraet_<id> (GeraetSensor) aus zustand.geraete des
+Hauptmotors -- Zustand ein Wort aus GERAET_WORTE, Attribute grund, stufe, steller, scharf, stellt_hier (ja/nein: stellt die App hier etwas;
+die Kennungen bleiben im Zustand), zeuge, stand, alter_s. Neue Geraete entstehen
+beim naechsten Abruf (Hoerer am Koordinator), ohne Neustart; ein Motor ohne das Feld: keine Geraete-Sensoren, kein Fehler. Nur lesend."""
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.core import callback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .gesicht import MotorEntity, MotorKoordinator, koordinator
+from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_name, geraet_stellt, geraet_wort, geraete_liste, koordinator
 
 PARALLEL_UPDATES = 0
 # (Feld in leselauf, Schluessel, Name) -- Woerter fuer alle im Haus (REGELN 11.83), kein Fachwort
@@ -22,6 +28,22 @@ LAEUFE = (
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     k = koordinator(hass, entry)
     async_add_entities([MotorStatus(k), MotorHeartbeat(k)] + [MotorLaeufe(k, *x) for x in LAEUFE])
+    bekannt: set[str] = set()   # GERAETE_GESICHT_V1: ids mit Sensor (ein entfernter Sensor nimmt seine id wieder heraus)
+    gemeldet: set[str] = set()
+
+    @callback
+    def neue_geraete() -> None:
+        L, weg = geraete_liste(k.data)
+        for x in weg:
+            if x not in gemeldet:   # eine unbrauchbare id nie still, aber einmal je Lauf
+                gemeldet.add(x)
+                LOGGER.error('Gesicht: Ger\u00e4t unter %s ohne g\u00fcltige Kennung (a-z, 0-9, _) oder doppelt -- kein Sensor', x)
+        neu = [i for i in (L or {}) if i not in bekannt]
+        if neu:
+            bekannt.update(neu)
+            async_add_entities([GeraetSensor(k, i, bekannt) for i in neu])
+    neue_geraete()
+    entry.async_on_unload(k.async_add_listener(neue_geraete))
 
 
 class MotorStatus(MotorEntity, SensorEntity):
@@ -76,3 +98,54 @@ class MotorLaeufe(MotorEntity, SensorEntity):
     def native_value(self) -> int | None:
         w = self._feld('leselauf', self._f)
         return w if isinstance(w, int) and not isinstance(w, bool) else None
+
+
+class GeraetSensor(CoordinatorEntity[MotorKoordinator], SensorEntity):
+    """GERAETE_GESICHT_V1: ein Geraet des Standorts aus zustand.geraete des Hauptmotors (GERAET_V1 Abschnitt 5). Zustand = ein Wort aus GERAET_WORTE
+    (unbekanntes Wort oder zu alter Stand: Fehler mit Grund); Motor tot oder Geraet nicht mehr im Zustand: nicht verfuegbar. Nur lesend."""
+
+    _attr_has_entity_name = False
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = list(GERAET_WORTE)
+    _attr_icon = 'mdi:power-plug-outline'
+    _attr_translation_key = 'geraet'
+
+    def __init__(self, k: MotorKoordinator, gid: str, bekannt: set[str]) -> None:
+        super().__init__(k)
+        self._gid = gid
+        self._bekannt = bekannt
+        self._attr_unique_id = 'motor_geraet_' + gid
+        self.entity_id = 'sensor.energiesteuerung_geraet_' + gid
+
+    async def async_will_remove_from_hass(self) -> None:
+        self._bekannt.discard(self._gid)   # entfernt (Registry, Entladen): kommt das Geraet wieder, entsteht der Sensor neu
+
+    def _e(self) -> dict[str, Any] | None:
+        return (geraete_liste(self.coordinator.data)[0] or {}).get(self._gid)
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._e() is not None
+
+    @property
+    def name(self) -> str:
+        return geraet_name(self._e() or {}, self._gid)
+
+    @property
+    def native_value(self) -> str | None:
+        e = self._e()
+        return geraet_wort(e)[0] if e is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        e = self._e() or {}
+        st = e.get('stufe')
+        al = e.get('alter_s')
+        b = lambda x: x if isinstance(x, bool) else None
+        t = lambda x: x if isinstance(x, str) else None
+        w_ = getattr(self.coordinator, 'aussen', None)
+        at = (getattr(w_, 'alt_text', None) or {}).get(self._gid)   # GERAETE_ALT_V1: was der Schutz bei zu altem Stand tat
+        gr = geraet_wort(e)[1] if e else None
+        return {'grund': ('%s -- %s' % (gr, at) if gr else at) if at else gr, 'stufe': st if isinstance(st, int) and not isinstance(st, bool) else None,
+                'steller': t(e.get('steller')), 'scharf': b(e.get('scharf')), 'stellt_hier': geraet_stellt(e.get('stellt_hier')) if e else None, 'zeuge': e.get('zeuge'),
+                'stand': t(e.get('stand')), 'alter_s': al if isinstance(al, (int, float)) and not isinstance(al, bool) else None}

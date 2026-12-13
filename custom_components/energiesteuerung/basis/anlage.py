@@ -8,7 +8,7 @@ Der Rechner fragt nie nach einer Entity, sondern nach einem Schluessel aus ~/anl
   ent('puffer.oben_c') -> 'sensor.eta_...'   . anlage.json darf jeden Schluessel neu zuordnen; eine Rolle ohne Zuordnung -> RolleFehlt.
 Ein unbekannter Schluessel ist ein Programmierfehler (KeyError), nie ein stiller Rueckfall. Ordner: $ANLAGE_DIR, sonst anlage/ neben
 basis/ (live ~/anlage; ein Kandidat mit eigenem basis/ liest seinen eigenen Katalog, Zweitpruefer 09.11.). Dateien UTF-8.
-Nur Standardbibliothek. Selbsttest: python3 -B ~/basis/anlage.py --selbsttest  ->  ANLAGE_V2 SELBSTTEST: n ok / 0 FEHL
+Nur Standardbibliothek. Selbsttest: python3 -B ~/basis/anlage.py --selbsttest  ->  ANLAGE_V2 SELBSTTEST: n ok / 0 FEHL (V21: --mutanten)
 ANLAGE_V2 (09.11.2026, Zielbild E2): Bausteine -- Teile, die ein Standort haben kann oder nicht (Auto, Zusatzakku, Netzladen des Hausakkus).
   Katalog bausteine {name: {text, rollen}}; anlage.json bausteine {name: true|false}. hat('auto') -> bool; ohne Eintrag im Standort:
   ein Baustein mit Rollen gilt, wenn alle seine Rollen zugeordnet sind, einer ohne Rollen (eine Faehigkeit) gilt nicht. Ein unbekannter
@@ -182,10 +182,35 @@ ANLAGE_V20 (11.12.2026, Buendel e5912c, RESTPLAN Q1, STELLWEG_DING_V1, Katalog V
                  geschrieben von der Einrichtung). pruefe() meldet 'zwei Schreiber' (Entity ist Rolle, gesperrte Integration, gesperrtes Geraet)
                  und 'nicht gegen zwei Schreiber geprueft' (eine der Angaben fehlt); stellweg() wirft dann. pruefe_stellen(geraete) rechnet frisch.
   Kein Standort traegt heute einen solchen Eintrag: pruefe(), ent/liste/hat/stellweg/dinge unveraendert.
+ANLAGE_V21 (12.12.2026, Bau 1 Geraetekern, GERAET_V1, Katalog V36): Geraete -- ein Ding darf den Block 'geraet' tragen (Vertrag GERAET_V1.md).
+  Katalog        geraete_vorlagen {id: {text, anzeige, schalten_art, ziel_art, vorschlag}} (vorschlag = ein vollstaendiger Block, Entities null),
+                 geraete_profile {id: {text, quelle, schritt, ein, aus, halten {ein, aus}}} (Schrittfolgen, stiebel_wpm_sg4 woertlich aus der YAML).
+  Standort       dinge[].geraet {fassung, vorlage, name, stellweg, ha_regel, ha_regel_ids, rang, schalten, leistung, ziel, woraus, schutz}; die Vorlage
+                 fuellt fehlende Felder (tiefes Mischen, das Geraet gewinnt; Listen und null ersetzen). Stellweg: geraet.stellweg (ein Stellweg des
+                 Katalogs am Platz des Dings, der ha_profil kennt) oder null -> ding_<id> mit den Stellern der Stellweg-Art entity (Vorgabe niemand);
+                 wer stellt wie bei jedem Stellweg (anlage.json stellwege, nicht_scharf).
+  geraete()      -> [Block gemischt + id, stellweg, steller] je Ding mit geraet (Reihenfolge des Standorts); ValueError bei fehlerhaften dinge oder
+                 einem kaputten Geraet (nie still). geraet(id) -> dasselbe fuer ein Ding (KeyError ohne, ValueError nur bei SEINEM Befund).
+                 geraet_zu_stellweg(name) -> das Geraet am Stellweg oder None. geraete_hinweise() -> erlaubte Ausnahmen (schutz.fremd_aus), angezeigt,
+                 nie in pruefe() (pruefe() leer heisst bei acht Lesern 'Standort gut'). stellweg('ding_<id>') kennt das Geraet (ohne Feld geraet:
+                 das ist die Beschreibung des generischen Entity-Treibers); stellwege_dinge() bleibt bei den Stellwegen je Ding (V20).
+  pruefe()       (ueber _pruefe_stellweg_dinge) meldet: Vorlagen/Profile des Katalogs kaputt, je Geraet Pflichtfelder je Art (GERAET_V1 par. 2), unbekannte
+                 Vorlage/Art/Profil, Verweis ohne entity, Bedingung ohne op, Kontakt-Entity in falscher Domain, Stellweg doppelt, und ZWEI SCHREIBER:
+                 jede schreibende Entity (Kontakte, schalten.entity, Profil) gehoert hoechstens einem Geraet; zugleich Stellweg je Ding (V20) oder
+                 Rolle eines Dings ausserhalb des eigenen Stellwegs = Befund. Ausnahme nur ueber schutz.fremd_aus: ein Profil-Schritt eines anderen
+                 Geraets darf die Entity AUS schalten (*.turn_off), wenn das Geraet eine seiner ha_regel in fremd_aus nennt -> Hinweis.
+                 Der Befund 'zwei Steller' (Steller nicht eigen an einem Stellweg mit eigen und Ding am Platz) entfaellt fuer ha_profil, wenn am
+                 Stellweg ein heiles Geraet mit ha_regel steht: dessen Treiber schreibt nur, wenn jede Automation aus ist (GERAET_V1 par. 0).
+  STELLEN_SPERRE pruefe_stellen(auszug) prueft dazu jede schreibende Entity eines Geraets auf Geraete-Ebene (device) gegen die Sperre ohne den
+                 eigenen Platz; die Integrations-Ebene gilt fuer Geraete nicht (die WP-Phasenmessung sperrt sonst jede Shelly-Steckdose).
+  Ohne Geraete am Standort: jede bisherige Funktion Ergebnis fuer Ergebnis gleich (Gate ein/claude/anlage_gleich.py V13).
+  PROFIL_PLATZHALTER_V1 (13.12.2026, Katalog oeffentlich): ein Profil nennt keine Entity, sondern Platzhalter -- $kontakt[:<id>], $fremd_aus (die
+                 Kontakte der Geraete, die eine ha_regel dieses Geraets in fremd_aus nennen; leer -> Schritt entfaellt), $rolle:<schluessel> (auch im
+                 Text einer Meldung). profil(geraet) -> die aufgeloeste Folge; ein unaufloesbarer Platzhalter ist ein Befund des Geraets (profil() wirft).
 """
 import json, math, os, re, sys, unicodedata
 
-VERSION = 'ANLAGE_V20'
+VERSION = 'ANLAGE_V21'
 _EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
 _FEST = ('eigen', 'ableitung')         # ANLAGE_V3: feste Namen aus dem Katalog, keine Zuordnung am Standort
 _TOT = ('unavailable', 'unknown')      # ANLAGE_V3: so meldet HA eine Entity ohne Wert
@@ -255,7 +280,7 @@ def _schluessel_je_feld():
     return r
 
 
-_DING_SCHLUESSEL = ('id', 'art', 'platz', 'text', 'rollen', 'kennwerte', 'stellweg')   # ein verschriebener Schluessel (plaz) darf nie still 'Ding ohne Platz' werden
+_DING_SCHLUESSEL = ('id', 'art', 'platz', 'text', 'rollen', 'kennwerte', 'stellweg', 'geraet')   # ein verschriebener Schluessel (plaz) darf nie still 'Ding ohne Platz' werden; geraet: GERAET_V1 (ANLAGE_V21)
 
 
 def _dinge_lesen(s):
@@ -333,6 +358,8 @@ def _dinge_lesen(s):
         D.append({'id': n, 'art': art, 'platz': platz, 'text': str(d.get('text') or ''), 'rollen': gut, 'kennwerte': dict(kw)})
         if 'stellweg' in d:   # ANLAGE_V20 STELLWEG_DING_V1: roh -- die Form prueft _stellweg_ding_fehler (ein kaputter Stellweg nimmt dem Ding nie seine Messwerte)
             D[-1]['stellweg'] = json.loads(json.dumps(d['stellweg']))
+        if 'geraet' in d:   # ANLAGE_V21 GERAET_V1: roh -- die Form prueft _geraete_stand (ein kaputtes Geraet nimmt dem Ding nie seine Messwerte)
+            D[-1]['geraet'] = json.loads(json.dumps(d['geraet']))
     for k in sorted(doppelt):
         Z.pop(k, None)
         f.append('Rolle %s in zwei Dingen (%s) -- sie gilt in keinem' % (k, ', '.join(quelle[k])))
@@ -384,7 +411,8 @@ def dinge(art=None):
         if not (isinstance(s, dict) and isinstance(s.get('zuordnung'), dict)):
             raise ValueError('anlage: der Standort traegt weder dinge noch zuordnung')
         D = dinge_aus_zuordnung(s['zuordnung'])
-    return [dict(d, rollen=dict(d['rollen']), kennwerte=dict(d['kennwerte']), **({'stellweg': json.loads(json.dumps(d['stellweg']))} if 'stellweg' in d else {}))   # ANLAGE_V20: Kopie
+    return [dict(d, rollen=dict(d['rollen']), kennwerte=dict(d['kennwerte']), **({'stellweg': json.loads(json.dumps(d['stellweg']))} if 'stellweg' in d else {}),
+                 **({'geraet': json.loads(json.dumps(d['geraet']))} if 'geraet' in d else {}))   # ANLAGE_V20: Kopie; ANLAGE_V21: auch geraet
             for d in D if art is None or d['art'] == art]
 
 
@@ -783,6 +811,7 @@ def _nicht_scharf_fehler(N):
     KS = katalog().get('stellwege') if isinstance(katalog().get('stellwege'), dict) else {}
     f = []
     dn = {DING_VOR + d['id'] for d in _stellweg_dinge_roh()} if STELLWEG_DING else set()   # ANLAGE_V20 STELLWEG_DING_V1
+    dn |= set(_geraet_ding_namen_roh())   # ANLAGE_V21 GERAET_V1: ding_<id> eines Geraets
     for n_ in sorted(N, key=str):
         if n_ not in KS and n_ not in dn:
             f.append('nicht_scharf %s: Stellweg nicht im Katalog' % n_)
@@ -863,7 +892,7 @@ def _pruefe_stellwege():
         wo = ('Baustein %s aus' % b) if b is not None else ('kein Ding am Platz %s' % x['platz'])
         if w == 'eigen' and not lf:
             f.append('Stellweg %s: Steller eigen, aber %s -- der eigene Treiber laeuft hier nicht' % (a_, wo))
-        elif w != 'eigen' and lf and 'eigen' in x['steller']:   # auch ohne Baustein: steht das Ding am Platz, stellen Verteiler und Home Assistant
+        elif w != 'eigen' and lf and 'eigen' in x['steller'] and not (w == 'ha_profil' and _geraet_waechter(a_)):   # auch ohne Baustein: steht das Ding am Platz, stellen Verteiler und Home Assistant; ANLAGE_V21 GERAET_V1: ausser ha_profil mit einem heilen Geraet mit ha_regel am Stellweg (sein Treiber schreibt nur, wenn die HA-Regel aus ist)
             f.append('Stellweg %s: Steller %s, aber %s -- der eigene Treiber stellt dann mit (zwei Steller)' % (a_, w, ('Baustein %s an' % b) if b is not None else ('ein Ding am Platz %s' % x['platz'])))
         if w == 'evcc' and not evcc_da:
             f.append('Stellweg %s: Steller evcc, aber Baustein auto aus (kein evcc an diesem Standort)' % a_)
@@ -1033,8 +1062,9 @@ def pruefe_stellen(geraete):
     am Standort sind nicht mehr die des Auszugs. Rein. ValueError bei fehlerhaften dinge (wie dinge())."""
     D = dinge(); f = []
     S = [d for d in D if isinstance(d.get('stellweg'), dict) and isinstance(d['stellweg'].get('entity'), str)]
+    fg = _pruefe_stellen_geraete(D, geraete)   # ANLAGE_V21 GERAET_V1 (leer ohne Geraete)
     if not S:
-        return f
+        return fg
     sp = stellen_sperre(D, geraete)
     for d in S:
         b = d['stellweg']; fk = stellen_fakten(b['entity'], geraete)
@@ -1047,7 +1077,7 @@ def pruefe_stellen(geraete):
             f.append('Ding %s: stellweg integration/geraet sind nicht die der Geraeteliste' % d['id'])
     if _sperre_lesen()[0] != sp:
         f.append('stellen_sperre: nicht der Stand der Geraeteliste -- die Einrichtung neu durchlaufen')
-    return f
+    return f + fg
 
 
 def _stellweg_dinge_roh():
@@ -1068,6 +1098,10 @@ def stellwege_dinge():
 def _stellweg_ding(name):
     """ANLAGE_V20 STELLWEG_DING_V1: stellweg() fuer einen Stellweg je Ding (Form im Kopf)."""
     d = next((d_ for d_ in dinge() if 'stellweg' in d_ and DING_VOR + d_['id'] == name), None) if STELLWEG_DING else None
+    if d is not None and name in _geraet_ding_namen_roh():   # ANLAGE_V21 GERAET_V1: ein Name, zwei Stellwege -- nie still einer davon
+        raise ValueError('anlage: Stellweg %s doppelt -- das Ding traegt stellweg und ein Geraet ohne Katalog-Stellweg' % name)
+    if d is None and name in _geraet_ding_namen_roh():   # ANLAGE_V21 GERAET_V1 (mit GERAET False leer)
+        return _stellweg_geraet(name)
     if d is None:
         raise KeyError('anlage: unbekannter Stellweg %r (kein Ding mit stellweg)' % name)
     fe = _stellweg_ding_fehler(d)
@@ -1124,7 +1158,7 @@ def _pruefe_stellweg_dinge():
                 rollen.setdefault(e, '%s/%s' % (d['id'], feld))
     f += ['Ding %s: zwei Schreiber -- die Entity des Stellwegs ist zugleich die Rolle %s' % (d['id'], rollen[d['stellweg']['entity']])
           for _n, d in sorted(gut.items()) if d['stellweg']['entity'] in rollen]
-    namen = {DING_VOR + d['id'] for d in D}
+    namen = {DING_VOR + d['id'] for d in D} | set(_geraet_ding_namen_roh())   # ANLAGE_V21: auch ding_<id> eines Geraets (seinen Steller prueft _geraete_stand)
     SW = s.get('stellwege') if isinstance(s.get('stellwege'), dict) else {}
     for a_ in sorted(k for k in SW if _ding_name(k)):
         if a_ not in namen:
@@ -1133,6 +1167,973 @@ def _pruefe_stellweg_dinge():
             fe = _stellweg_fehler(a_, _stellweg_arten()[gut[a_]['stellweg']['art']], SW[a_])
             if fe:
                 f.append(fe)
+    f += _pruefe_geraete()   # ANLAGE_V21 GERAET_V1: hier eingehaengt (dieselbe Stelle wie die Stellwege je Ding; pruefe() selbst bleibt unveraendert)
+    return f
+
+
+GERAET = True   # GERAET_V1 (ANLAGE_V21): False = der Standort liest keine Geraete (jedes ist ein Befund 'abgeschaltet', geraete()/geraet() werfen, stellweg('ding_<id>') eines Geraets KeyError) -- nie still; der Rueckweg des Standorts ist anlage.json ohne Geraete (ohne_geraete())
+GERAET_FASSUNG = 'GERAET_V1'
+_GERAET_SCHLUESSEL = ('fassung', 'vorlage', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz', 'zeuge', 'umschalten_sperren')   # zeuge: ZEUGE_BLOCK_V1, umschalten_sperren: UMSCHALTEN_SPERREN_V1 (Strang B, 13.12.)
+_GERAET_PFLICHT = ('fassung', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz')
+_SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige')
+_LEISTUNG_ARTEN = ('fest', 'stufen', 'stufenlos')
+_ZIEL_PFLICHT = {'temperatur_halten': ('fuehler', 'hysterese_k'), 'waerme_verschieben': ('quelle', 'ziel', 'gefaelle_min_k', 'hoechstens'), 'sollwert': (),
+                 'einmal': ('fertig_bis', 'kwh'), 'ueberschuss': ('budget_kwh_tag',), 'speicher': ()}   # GERAET_V1 par. 2.3 (speicher: Felder mit Bau 1b)
+_OPS = ('==', '!=', '<', '<=', '>', '>=', 'in', 'nicht_in')   # GERAET_V1 par. 2.6
+_BED_SCHLUESSEL = ('entity', 'attribut', 'op', 'wert', 'seit_min', 'frisch_min', 'unlesbar', 'text')
+_VERWEIS_SCHLUESSEL = ('entity', 'attribut', 'vorgabe')
+_GRUPPE_SCHLUESSEL = ('id', 'entities', 'wahl', 'bereich', 'namen')
+_FUEHLER_SCHLUESSEL = ('entity', 'max_alter_h', 'alter_attribut', 'soll')
+_SCHRITT_SCHLUESSEL = ('dienst', 'entity', 'entity_je_grund', 'wert', 'warte_s', 'warte_vor_s', 'bestaetige', 'ohne_bestaetigung', 'nur_wenn', 'bei_fehler', 'text')
+_DOMAINS_VORGABE = {'schalter': ['switch', 'input_boolean'], 'zahl': ['number', 'input_number']}   # ohne Stellweg-Art entity im Katalog
+_HHMM = re.compile(r'^([01][0-9]|2[0-3]):[0-5][0-9]\Z')
+_DIENST = re.compile(r'^[a-z_]+\.[a-z0-9_]+\Z')
+_MELDUNG = 'persistent_notification.'   # ein Schritt, der nur meldet, schreibt keine Entity
+_HELFER_DOMAINS = ('counter', 'input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'timer')   # Helfer von HA: nie an einem Geraet (device)
+_PLATZHALTER = re.compile(r'^\$(kontakt(:[a-z0-9_]+)?|fremd_aus|rolle:[a-z0-9_]+\.[a-z0-9_]+)\Z')   # PROFIL_PLATZHALTER_V1: eine Entity des Profils, die der Standort aufloest
+_PLATZHALTER_TEXT = re.compile(r'\$(rolle:[a-z0-9_]+\.[a-z0-9_]+|kontakt(?::[a-z0-9_]+)?)')   # PROFIL_PLATZHALTER_V1: im Text einer Meldung
+
+
+def _tief_mischen(basis, ueber):
+    """GERAET_V1: die Vorlage (basis) mit dem Block des Dings (ueber) -> neues Objekt; Objekte werden gemischt, alles andere (Listen, null,
+    Zahlen, Texte) aus ueber ersetzt -- das Geraet gewinnt."""
+    if isinstance(basis, dict) and isinstance(ueber, dict):
+        r = {k: json.loads(json.dumps(v)) for k, v in basis.items()}
+        for k, v in ueber.items():
+            r[k] = _tief_mischen(basis[k], v) if k in basis else json.loads(json.dumps(v))
+        return r
+    return json.loads(json.dumps(ueber))
+
+
+def _geraete_vorlagen():
+    v = katalog().get('geraete_vorlagen')
+    return v if isinstance(v, dict) else {}
+
+
+def _geraete_profile():
+    v = katalog().get('geraete_profile')
+    return v if isinstance(v, dict) else {}
+
+
+def _domains(art):
+    """die stellbaren Domains je Schalt-Art aus der Stellweg-Art entity des Katalogs (sonst die Vorgabe)"""
+    dm = (_stellweg_arten().get('entity') or {}).get('domains') if isinstance(_stellweg_arten().get('entity'), dict) else None
+    L = dm.get(art) if isinstance(dm, dict) else None
+    return list(L) if isinstance(L, list) and L else list(_DOMAINS_VORGABE.get(art, []))
+
+
+def _eid_ok(e):
+    return isinstance(e, str) and bool(_EID.match(e))
+
+
+def _ist_verweis(v):
+    return isinstance(v, dict) and 'entity' in v
+
+
+def _verweis_fehler(v, wo, vl):
+    """Verweis {entity, attribut?, vorgabe?}; vl = Vorlage (entity null erlaubt)"""
+    if not isinstance(v, dict):
+        return ['%s: Verweis %s statt {entity, attribut, vorgabe}' % (wo, type(v).__name__)]
+    f = ['%s: Verweis mit unbekannten Schluesseln %s' % (wo, ', '.join(sorted(str(k) for k in v if k not in _VERWEIS_SCHLUESSEL)))] if any(k not in _VERWEIS_SCHLUESSEL for k in v) else []
+    e = v.get('entity')
+    if e is None and not vl:
+        f.append('%s: Verweis ohne entity' % wo)
+    elif e is not None and not _eid_ok(e):
+        f.append('%s: Verweis entity %r ist keine entity_id' % (wo, e))
+    if v.get('attribut') is not None and (not isinstance(v['attribut'], str) or not v['attribut']):
+        f.append('%s: Verweis attribut %r -- ein Text oder null' % (wo, v['attribut']))
+    return f
+
+
+def _wert_fehler(v, wo, vl, zahl=True, null=False, ab0=False):
+    """ein Wert: Zahl (bzw. Text, wenn zahl False) oder Verweis"""
+    if _ist_verweis(v):
+        return _verweis_fehler(v, wo, vl)
+    if v is None and null:
+        return []
+    if zahl and (not _zahl20(v) or (ab0 and v < 0)):
+        return ['%s: %r -- eine Zahl%s oder ein Verweis {entity, vorgabe}' % (wo, v, ' ab 0' if ab0 else '')]
+    if not zahl and not (_zahl20(v) or (isinstance(v, str) and v)):
+        return ['%s: %r -- eine Zahl, ein Text oder ein Verweis' % (wo, v)]
+    return []
+
+
+def _bedingung_fehler(b, wo, vl, text_pflicht, ph=False):
+    """GERAET_V1 par. 2.6; ph: im Profil darf die Entity ein Platzhalter sein (PROFIL_PLATZHALTER_V1)"""
+    if not isinstance(b, dict):
+        return ['%s: Bedingung %s statt {entity, op, wert, unlesbar, text}' % (wo, type(b).__name__)]
+    f = []
+    fremd = sorted(str(k) for k in b if k not in _BED_SCHLUESSEL)
+    if fremd:
+        f.append('%s: Bedingung mit unbekannten Schluesseln %s' % (wo, ', '.join(fremd)))
+    if b.get('entity') is None and not vl:
+        f.append('%s: Bedingung ohne entity' % wo)
+    elif b.get('entity') is not None and not _eid_ok(b['entity']) and not (ph and _ph_ok(b['entity'], True)):
+        f.append('%s: Bedingung entity %r ist keine entity_id' % (wo, b['entity']))
+    if 'op' not in b or b['op'] is None:
+        f.append('%s: Bedingung ohne op' % wo)
+    elif b['op'] not in _OPS:
+        f.append('%s: Bedingung op %r unbekannt (%s)' % (wo, b['op'], ' '.join(_OPS)))
+    if 'wert' not in b:
+        f.append('%s: Bedingung ohne wert' % wo)
+    elif b.get('op') in ('in', 'nicht_in'):
+        if not isinstance(b['wert'], list) or not b['wert'] or any(not (isinstance(x, str) or _zahl20(x)) for x in b['wert']):
+            f.append('%s: Bedingung op %s braucht eine Liste aus Texten/Zahlen' % (wo, b['op']))
+    elif _ist_verweis(b['wert']):
+        f += _verweis_fehler(b['wert'], wo + ' wert', vl)
+    elif not (isinstance(b['wert'], str) or _zahl20(b['wert'])):
+        f.append('%s: Bedingung wert %r -- Zahl, Text, Liste oder Verweis' % (wo, b['wert']))
+    if b.get('attribut') is not None and (not isinstance(b['attribut'], str) or not b['attribut']):
+        f.append('%s: Bedingung attribut %r' % (wo, b['attribut']))
+    for k in ('seit_min', 'frisch_min'):
+        if k in b and (not _zahl20(b[k]) or b[k] < 0):
+            f.append('%s: Bedingung %s %r -- eine Zahl ab 0' % (wo, k, b[k]))
+    if b.get('unlesbar') not in ('wahr', 'falsch'):
+        f.append('%s: Bedingung unlesbar %r -- wahr oder falsch (fail-safe)' % (wo, b.get('unlesbar')))
+    if 'text' in b or text_pflicht:
+        if not isinstance(b.get('text'), str) or not b['text'].strip():
+            f.append('%s: Bedingung ohne text (der Grund, der angezeigt wird)' % wo)
+    return f
+
+
+def _paar_fehler(b, wo):
+    if not isinstance(b, list) or len(b) != 2 or not all(_zahl20(x) for x in b) or not b[0] < b[1]:
+        return ['%s: %r statt [lo, hi] mit lo < hi' % (wo, b)]
+    return []
+
+
+def _gruppe_fehler(g, wo, vl):
+    """Fuehler-Gruppe {id, entities, wahl, bereich} (GERAET_V1 par. 2.3)"""
+    if not isinstance(g, dict):
+        return ['%s: Fuehler-Gruppe %s statt {id, entities, wahl, bereich}' % (wo, type(g).__name__)]
+    f = []
+    fremd = sorted(str(k) for k in g if k not in _GRUPPE_SCHLUESSEL)
+    if fremd:
+        f.append('%s: Fuehler-Gruppe mit unbekannten Schluesseln %s' % (wo, ', '.join(fremd)))
+    if not isinstance(g.get('id'), str) or not g['id'].strip():
+        f.append('%s: Fuehler-Gruppe ohne id' % wo)
+    E = g.get('entities')
+    if not isinstance(E, list) or not E:
+        f.append('%s: Fuehler-Gruppe ohne entities' % wo)
+        E = []
+    for i, e in enumerate(E):
+        w_ = '%s entities[%d]' % (wo, i)
+        if isinstance(e, dict):
+            fremd = sorted(str(k) for k in e if k not in _FUEHLER_SCHLUESSEL)
+            if fremd:
+                f.append('%s: unbekannte Schluessel %s' % (w_, ', '.join(fremd)))
+            if e.get('entity') is None and not vl:
+                f.append('%s: Fuehler ohne entity' % w_)
+            elif e.get('entity') is not None and not _eid_ok(e['entity']):
+                f.append('%s: %r ist keine entity_id' % (w_, e['entity']))
+            if 'max_alter_h' in e and (not _zahl20(e['max_alter_h']) or e['max_alter_h'] <= 0):
+                f.append('%s: max_alter_h %r -- eine Zahl ueber 0' % (w_, e['max_alter_h']))
+            if e.get('alter_attribut') is not None and (not isinstance(e['alter_attribut'], str) or not e['alter_attribut']):
+                f.append('%s: alter_attribut %r' % (w_, e['alter_attribut']))
+            if 'soll' in e:
+                f += _wert_fehler(e['soll'], w_ + ' soll', vl)
+        elif e is None:
+            if not vl:
+                f.append('%s: Fuehler ohne entity' % w_)
+        elif not _eid_ok(e):
+            f.append('%s: %r ist keine entity_id' % (w_, e))
+    if g.get('wahl') not in ('erster', 'min', 'max'):
+        f.append('%s: wahl %r -- erster, min oder max' % (wo, g.get('wahl')))
+    f += _paar_fehler(g.get('bereich'), wo + ' bereich')
+    if 'namen' in g and (not isinstance(g['namen'], list) or len(g['namen']) != len(E) or any(not isinstance(x, str) for x in g['namen'])):
+        f.append('%s: namen -- je Entity ein Text' % wo)
+    return f
+
+
+def _schritt_fehler(s, wo, unter=False):
+    """GERAET_V1 par. 4: Schritt eines Profils (Form: Katalog geraete_profile.<id>.schritt)"""
+    if not isinstance(s, dict):
+        return ['%s: Schritt %s statt {dienst, entity, ..., bei_fehler, text}' % (wo, type(s).__name__)]
+    f = []
+    fremd = sorted(str(k) for k in s if k not in _SCHRITT_SCHLUESSEL)
+    if fremd:
+        f.append('%s: Schritt mit unbekannten Schluesseln %s' % (wo, ', '.join(fremd)))
+    d = s.get('dienst')
+    if d is not None and (not isinstance(d, str) or not _DIENST.match(d)):
+        f.append('%s: dienst %r -- domain.dienst oder null' % (wo, d))
+    e = s.get('entity')
+    ents = e if isinstance(e, list) else ([] if e is None else [e])
+    if (isinstance(e, list) and not e) or any(not _eid_ok(x) and not _ph_ok(x, True) for x in ents):   # PROFIL_PLATZHALTER_V1
+        f.append('%s: entity %r -- eine entity_id oder ein Platzhalter, eine Liste davon oder null' % (wo, e))
+    jg = s.get('entity_je_grund')
+    if jg is not None and (not isinstance(jg, dict) or not jg or any(not isinstance(k, str) or not (_eid_ok(v) or _ph_ok(v)) for k, v in jg.items())):
+        f.append('%s: entity_je_grund -- {grund: entity_id}' % wo)
+    if isinstance(d, str) and not d.startswith(_MELDUNG) and not ents and not jg:
+        f.append('%s: dienst %s ohne entity' % (wo, d))
+    if d is None and 'bestaetige' not in s:
+        f.append('%s: ein Schritt ohne dienst wartet nur -- bestaetige fehlt' % wo)
+    for k in ('warte_s', 'warte_vor_s'):
+        if k in s and (not _zahl20(s[k]) or s[k] < 0):
+            f.append('%s: %s %r -- eine Zahl ab 0' % (wo, k, s[k]))
+    if 'bestaetige' in s:
+        b = s['bestaetige']
+        if not isinstance(b, dict) or sorted(b) != ['entity', 'frist_s', 'wert'] or not (_eid_ok(b.get('entity')) or _ph_ok(b.get('entity'))) or not _zahl20(b.get('frist_s')) or b['frist_s'] <= 0 \
+                or not (isinstance(b.get('wert'), str) or _zahl20(b.get('wert'))):
+            f.append('%s: bestaetige -- {entity, wert, frist_s > 0}' % wo)
+    if 'ohne_bestaetigung' in s:
+        if 'bestaetige' not in s or unter or not isinstance(s['ohne_bestaetigung'], list):
+            f.append('%s: ohne_bestaetigung nur als Liste an einem Schritt mit bestaetige' % wo)
+        else:
+            for i, u in enumerate(s['ohne_bestaetigung']):
+                f += _schritt_fehler(u, '%s ohne_bestaetigung[%d]' % (wo, i), unter=True)
+    if 'nur_wenn' in s:
+        nw = s['nur_wenn']
+        if not isinstance(nw, dict) or len(nw) != 1 or list(nw)[0] not in ('alle', 'eine') or not isinstance(list(nw.values())[0], list) or not list(nw.values())[0]:
+            f.append('%s: nur_wenn -- {alle|eine: [Bedingung, ...]}' % wo)
+        else:
+            for i, b in enumerate(list(nw.values())[0]):
+                f += _bedingung_fehler(b, '%s nur_wenn[%d]' % (wo, i), False, False, ph=True)
+    K_ = katalog().get('eintraege') if isinstance(katalog().get('eintraege'), dict) else {}
+    for x in sorted(set(m.group(1)[6:] for m in _PLATZHALTER_TEXT.finditer(json.dumps(s)) if m.group(1).startswith('rolle:'))):   # PROFIL_PLATZHALTER_V1
+        if x not in K_:
+            f.append('%s: Platzhalter $rolle:%s -- kein Schluessel des Katalogs' % (wo, x))
+    if s.get('bei_fehler') not in ('abbrechen', 'weiter'):
+        f.append('%s: bei_fehler %r -- abbrechen oder weiter' % (wo, s.get('bei_fehler')))
+    if not isinstance(s.get('text'), str) or not s['text'].strip():
+        f.append('%s: Schritt ohne text (Herkunft)' % wo)
+    return f
+
+
+def _profil_schritte(p):
+    """-> [Schritt, ...] aller Folgen eines Profils, auch ohne_bestaetigung (fuer die schreibenden Entities)"""
+    r = []
+    if isinstance(p, dict):
+        H = p.get('halten') if isinstance(p.get('halten'), dict) else {}
+        for L in (p.get('ein'), p.get('aus'), H.get('ein'), H.get('aus')):
+            for s in (L if isinstance(L, list) else []):
+                if isinstance(s, dict):
+                    r.append(s)
+                    r += [u for u in (s.get('ohne_bestaetigung') if isinstance(s.get('ohne_bestaetigung'), list) else []) if isinstance(u, dict)]
+    return r
+
+
+def _profil_fehler(pid, p):
+    wo = 'Profil %s' % pid
+    if not isinstance(p, dict) or not isinstance(p.get('text'), str) or not p['text'].strip():
+        return ['%s: ohne text' % wo]
+    f = []
+    H = p.get('halten')
+    if not isinstance(p.get('ein'), list) or not p['ein'] or not isinstance(p.get('aus'), list) or not p['aus'] or not isinstance(H, dict) \
+            or sorted(H) != ['aus', 'ein'] or not all(isinstance(H[k], list) for k in H):
+        return ['%s: ein, aus (nicht leer) und halten {ein, aus} -- Listen von Schritten' % wo]
+    for n, L in (('ein', p['ein']), ('aus', p['aus']), ('halten.ein', H['ein']), ('halten.aus', H['aus'])):
+        for i, s in enumerate(L):
+            f += _schritt_fehler(s, '%s %s[%d]' % (wo, n, i))
+    return f
+
+
+def _ph_ok(x, liste=False):
+    """PROFIL_PLATZHALTER_V1: ist x ein Platzhalter ($kontakt[:id], $rolle:<schluessel>, mit liste auch $fremd_aus)?"""
+    return isinstance(x, str) and bool(_PLATZHALTER.match(x)) and (liste or x != '$fremd_aus')
+
+
+def _profil_aufloesen(g, n, G, reihe):
+    """PROFIL_PLATZHALTER_V1: das Profil des Geraets n (Block g, gemischt) mit den Entities des Standorts -> (Profil | None, [Befund]). G = {id: Block}
+    aller Geraete, reihe = ihre Reihenfolge. $kontakt = der erste Kontakt, $kontakt:<id> = der Kontakt mit dieser id, $rolle:<k> = ent(k) (eine
+    Einzel-Rolle), $fremd_aus = die Kontakte der anderen Geraete, die eine ha_regel von n in schutz.fremd_aus nennen (Reihenfolge des Standorts;
+    leer -> der Schritt entfaellt; in nur_wenn je Entity eine Bedingung). Texte einer Meldung: $rolle/$kontakt ersetzt. Rein bis auf ent()."""
+    sch = g.get('schalten') if isinstance(g.get('schalten'), dict) else {}
+    pid = sch.get('profil')
+    p = _geraete_profile().get(pid) if isinstance(pid, str) else None
+    if not isinstance(p, dict):
+        return None, []
+    K = [k for k in (sch.get('kontakte') if isinstance(sch.get('kontakte'), list) else []) if isinstance(k, dict)]
+    hr = set(g.get('ha_regel') or []) if isinstance(g.get('ha_regel'), list) else set()
+    fa = []
+    for m in reihe:
+        b = G.get(m) if m != n else None
+        su = b.get('schutz') if isinstance(b, dict) and isinstance(b.get('schutz'), dict) else {}
+        if isinstance(su.get('fremd_aus'), list) and hr & set(x for x in su['fremd_aus'] if isinstance(x, str)):
+            fa += [k['entity'] for k in ((b.get('schalten') or {}).get('kontakte') or []) if isinstance(k, dict) and _eid_ok(k.get('entity'))]
+    f = []
+
+    def eins(x):
+        if not isinstance(x, str) or not x.startswith('$'):
+            return x
+        if x == '$kontakt' or x.startswith('$kontakt:'):
+            k = next((k for k in K if x == '$kontakt' or k.get('id') == x[9:]), None)
+            if k is None or not _eid_ok(k.get('entity')):
+                f.append('Profil %s: %s nicht aufloesbar (kein solcher Kontakt mit entity)' % (pid, x)); return x
+            return k['entity']
+        if x.startswith('$rolle:'):
+            try:
+                e = ent(x[7:])
+            except (KeyError, RolleFehlt, ValueError) as y:
+                f.append('Profil %s: %s nicht aufloesbar (%s)' % (pid, x, str(y).replace('anlage: ', '', 1)[:120])); return x
+            if not _eid_ok(e):
+                f.append('Profil %s: %s nicht aufloesbar (keine einzelne Entity)' % (pid, x)); return x
+            return e
+        f.append('Profil %s: %s hier nicht erlaubt' % (pid, x)); return x
+
+    def text(v):
+        if isinstance(v, str):
+            return _PLATZHALTER_TEXT.sub(lambda m: eins('$' + m.group(1)), v)
+        if isinstance(v, dict):
+            return {k: text(w) for k, w in v.items()}
+        return v
+
+    def schritt(s):
+        s = json.loads(json.dumps(s))
+        e = s.get('entity')
+        if isinstance(e, list) or e == '$fremd_aus':
+            L = []
+            for x in (e if isinstance(e, list) else [e]):
+                L += list(fa) if x == '$fremd_aus' else [eins(x)]
+            if not L:
+                return None   # nichts abzuwerfen: der Schritt entfaellt
+            s['entity'] = L
+        elif e is not None:
+            s['entity'] = eins(e)
+        if isinstance(s.get('entity_je_grund'), dict):
+            s['entity_je_grund'] = {k: eins(v) for k, v in s['entity_je_grund'].items()}
+        if isinstance(s.get('bestaetige'), dict):
+            s['bestaetige']['entity'] = eins(s['bestaetige'].get('entity'))
+        if isinstance(s.get('nur_wenn'), dict):
+            for k, B in list(s['nur_wenn'].items()):
+                neu = []
+                for b in (B if isinstance(B, list) else []):
+                    if isinstance(b, dict) and b.get('entity') == '$fremd_aus':
+                        neu += [dict(b, entity=x) for x in fa]
+                    else:
+                        neu.append(dict(b, entity=eins(b.get('entity'))) if isinstance(b, dict) else b)
+                if not neu:
+                    return None
+                s['nur_wenn'][k] = neu
+        if 'wert' in s:
+            s['wert'] = text(s['wert'])
+        if isinstance(s.get('ohne_bestaetigung'), list):
+            s['ohne_bestaetigung'] = [u for u in (schritt(u) for u in s['ohne_bestaetigung']) if u is not None]
+        return s
+
+    def folge(L):
+        return [s for s in (schritt(s) for s in (L if isinstance(L, list) else []) if isinstance(s, dict)) if s is not None]
+    H = p.get('halten') if isinstance(p.get('halten'), dict) else {}
+    r = dict(json.loads(json.dumps(p)), ein=folge(p.get('ein')), aus=folge(p.get('aus')), halten={'ein': folge(H.get('ein')), 'aus': folge(H.get('aus'))})
+    return r, [x for i, x in enumerate(f) if x not in f[:i]]
+
+
+def _schreib_entities(g, prof=None):
+    """-> [(entity, woher, dienst)] die Entities, die das Geraet g (gemischt) schreibt: Kontakte, schalten.entity, Profil-Schritte (ohne Meldungen).
+    prof = das aufgeloeste Profil (PROFIL_PLATZHALTER_V1); ohne es zaehlen nur die Entities des Katalog-Profils, die keine Platzhalter sind."""
+    r = []
+    sch = g.get('schalten') if isinstance(g.get('schalten'), dict) else {}
+    for k in (sch.get('kontakte') if isinstance(sch.get('kontakte'), list) else []):
+        if isinstance(k, dict) and _eid_ok(k.get('entity')):
+            r.append((k['entity'], 'kontakt', None))
+    if _eid_ok(sch.get('entity')):
+        r.append((sch['entity'], 'entity', None))
+    p = prof if prof is not None else (_geraete_profile().get(sch.get('profil')) if isinstance(sch.get('profil'), str) else None)
+    for s in _profil_schritte(p):
+        d = s.get('dienst')
+        if not isinstance(d, str) or d.startswith(_MELDUNG):
+            continue
+        e = s.get('entity'); jg = s.get('entity_je_grund')
+        for x in (e if isinstance(e, list) else [e]) + (list(jg.values()) if isinstance(jg, dict) else []):
+            if _eid_ok(x):
+                r.append((x, 'profil', d))
+    return r
+
+
+def _zeuge_fehler(z):   # ZEUGE_BLOCK_V1 (Strang B, 13.12.2026): die Form; welche Arten es gibt, weiss basis/treiber_geraet.py (unbekannt: Zeuge null mit Grund)
+    if not isinstance(z, dict) or not isinstance(z.get('art'), str) or not z['art'].strip() or not isinstance(z.get('entities'), dict) or not z['entities']:
+        return True
+    if any(k not in ('art', 'entities', 'frisch_min', 'schwellen') for k in z):
+        return True
+    for v in z['entities'].values():
+        L = list(v.values()) if isinstance(v, dict) else [v]
+        if not L or any(not isinstance(x, str) or not _eid_ok(x) for x in L):
+            return True
+    if 'frisch_min' in z and (not _zahl20(z['frisch_min']) or z['frisch_min'] <= 0):
+        return True
+    sw = z.get('schwellen')
+    if sw is not None and (not isinstance(sw, dict) or any(not isinstance(sw.get(k), list) or not all(_zahl20(x) for x in sw[k]) for k in ('ein_w', 'aus_w'))):
+        return True
+    return False
+
+
+def _geraet_block_fehler(g, wo, vl=False, ding=None):
+    """-> die Befunde des Blocks g (gemischt, GERAET_V1 par. 2); vl = Vorlage des Katalogs (Entities null erlaubt). ding = das Ding (fuer den Platz)."""
+    if not isinstance(g, dict):
+        return ['%s: geraet %s statt {fassung, name, schalten, ...}' % (wo, type(g).__name__)]
+    f = []
+    fremd = sorted(str(k) for k in g if k not in _GERAET_SCHLUESSEL and not str(k).startswith('_'))
+    if fremd:
+        f.append('%s: unbekannte Schluessel %s (erlaubt: %s)' % (wo, ', '.join(fremd), ', '.join(_GERAET_SCHLUESSEL)))
+    fehlt = [k for k in _GERAET_PFLICHT if k not in g]
+    if fehlt:
+        return f + ['%s: Pflichtfelder fehlen: %s' % (wo, ', '.join(fehlt))]
+    if g['fassung'] != GERAET_FASSUNG:
+        f.append('%s: fassung %r statt %s' % (wo, g['fassung'], GERAET_FASSUNG))
+    if g.get('vorlage') is not None and g['vorlage'] not in _geraete_vorlagen():
+        f.append('%s: unbekannte Vorlage %r (Katalog geraete_vorlagen)' % (wo, g['vorlage']))
+    if not isinstance(g['name'], str) or not g['name'].strip():
+        f.append('%s: name -- ein Text' % wo)
+    sw = g['stellweg']
+    if sw is not None and not (vl and not isinstance(katalog().get('stellwege'), dict)):   # eine Vorlage im Katalog ohne Stellwege: erst das Geraet prueft
+        KS = katalog().get('stellwege') if isinstance(katalog().get('stellwege'), dict) else {}
+        if not isinstance(sw, str) or not isinstance(KS.get(sw), dict):
+            f.append('%s: stellweg %r -- null (ding_<id>) oder ein Stellweg des Katalogs' % (wo, sw))
+        elif 'ha_profil' not in (KS[sw].get('steller') or []):
+            f.append('%s: am Stellweg %s ist ha_profil nicht moeglich (Steller %s)' % (wo, sw, ', '.join(KS[sw].get('steller') or [])))
+        elif ding is not None and KS[sw].get('platz') != ding.get('platz'):
+            f.append('%s: der Stellweg %s gehoert an den Platz %s, das Ding steht an %s' % (wo, sw, KS[sw].get('platz'), ding.get('platz')))
+    hr, hi = g['ha_regel'], g['ha_regel_ids']
+    if not isinstance(hr, list) or any(not _eid_ok(x) or not x.startswith('automation.') for x in hr) or len(set(hr)) != len(hr):
+        f.append('%s: ha_regel -- eine Liste verschiedener automation.<entity>' % wo)
+    elif not isinstance(hi, list) or any(not isinstance(x, str) or not x.strip() for x in hi) or len(hi) != len(hr):
+        f.append('%s: ha_regel_ids -- je Automation ihr Feld id aus der YAML' % wo)
+    if not isinstance(g['rang'], int) or isinstance(g['rang'], bool) or g['rang'] < 0:
+        f.append('%s: rang %r -- eine ganze Zahl ab 0' % (wo, g['rang']))
+    if g.get('zeuge') is not None and _zeuge_fehler(g['zeuge']):   # ZEUGE_BLOCK_V1: die Quellen des stillen Zeugen (nur gelesen, nie geschrieben)
+        f.append('%s: zeuge -- null oder {art, entities: {rolle: entity | {kontakt: entity}}, frisch_min?, schwellen?}' % wo)
+    us_ = g.get('umschalten_sperren')   # UMSCHALTEN_SPERREN_V1: wann werkzeug/geraet_umschalten.py nicht auf die App umschaltet (Bedingungen par. 2.6)
+    if us_ is not None:
+        if not isinstance(us_, list):
+            f.append('%s: umschalten_sperren -- eine Liste von Bedingungen' % wo)
+        else:
+            for i_, b_ in enumerate(us_):
+                f += _bedingung_fehler(b_, '%s: umschalten_sperren[%d]' % (wo, i_), vl, True)
+    # 2.1 schalten
+    sch = g['schalten']; ka = None; nk = 0
+    if not isinstance(sch, dict):
+        f.append('%s: schalten %s statt {art, ...}' % (wo, type(sch).__name__)); sch = {}
+    else:
+        fremd = sorted(str(k) for k in sch if k not in _SCHALTEN_SCHLUESSEL)
+        if fremd:
+            f.append('%s: schalten mit unbekannten Schluesseln %s' % (wo, ', '.join(fremd)))
+        ka = sch.get('art')
+        if ka not in ('schalter', 'zahl', 'empfehlung'):
+            f.append('%s: schalten art %r unbekannt (schalter, zahl, empfehlung)' % (wo, ka))
+        elif ka == 'schalter':
+            K = sch.get('kontakte')
+            if not isinstance(K, list) or not K:
+                f.append('%s: schalten kontakte fehlen (art schalter)' % wo); K = []
+            nk = len(K); ids = set(); dom = _domains('schalter')
+            for i, k in enumerate(K):
+                w_ = '%s: Kontakt %d' % (wo, i + 1)
+                if not isinstance(k, dict) or not isinstance(k.get('id'), str) or not k['id'].strip() or any(x not in ('id', 'entity', 'ziel') for x in k):
+                    f.append('%s -- {id, entity, ziel}' % w_); continue
+                if k['id'] in ids:
+                    f.append('%s: id %s doppelt' % (w_, k['id']))
+                ids.add(k['id'])
+                if k.get('entity') is None:
+                    if not vl:
+                        f.append('%s (%s): ohne entity' % (w_, k['id']))
+                elif not _eid_ok(k['entity']):
+                    f.append('%s (%s): %r ist keine entity_id' % (w_, k['id'], k['entity']))
+                elif k['entity'].split('.', 1)[0] not in dom:
+                    f.append('%s (%s): %s nicht aus %s (Kontakt-Entity in falscher Domain)' % (w_, k['id'], k['entity'], '/'.join(dom)))
+            if sch.get('entity') is not None:
+                f.append('%s: schalten entity nur bei art zahl' % wo)
+            if sch.get('normal') != 'aus':
+                f.append('%s: schalten normal %r -- ein Schalter ist normal aus' % (wo, sch.get('normal')))
+        elif ka == 'zahl':
+            e = sch.get('entity'); dom = _domains('zahl')
+            if e is None:
+                if not vl:
+                    f.append('%s: schalten entity fehlt (art zahl)' % wo)
+            elif not _eid_ok(e):
+                f.append('%s: schalten entity %r ist keine entity_id' % (wo, e))
+            elif e.split('.', 1)[0] not in dom:
+                f.append('%s: schalten entity %s nicht aus %s (falsche Domain)' % (wo, e, '/'.join(dom)))
+            if sch.get('kontakte'):
+                f.append('%s: kontakte nur bei art schalter' % wo)
+            if 'bereich' in sch:
+                f += _paar_fehler(sch['bereich'], wo + ': schalten bereich')
+            if 'schritt' in sch and (not _zahl20(sch['schritt']) or sch['schritt'] <= 0):
+                f.append('%s: schalten schritt %r -- eine Zahl ueber 0' % (wo, sch['schritt']))
+            if sch.get('normal') != 'basis' and not _zahl20(sch.get('normal')):
+                f.append('%s: schalten normal %r -- basis oder eine Zahl' % (wo, sch.get('normal')))
+            if sch.get('bestaetige') is not None and not _eid_ok(sch['bestaetige']):
+                f.append('%s: schalten bestaetige %r ist keine entity_id' % (wo, sch['bestaetige']))
+        else:   # empfehlung: rechnet und meldet, stellt nie
+            if sch.get('kontakte') or sch.get('entity') is not None or sch.get('profil') is not None:
+                f.append('%s: schalten art empfehlung stellt nie -- ohne kontakte, entity und profil' % wo)
+        pr = sch.get('profil')
+        if pr is not None and (not isinstance(pr, str) or pr not in _geraete_profile()):
+            f.append('%s: unbekanntes Profil %r (Katalog geraete_profile)' % (wo, pr))
+    # 2.2 leistung
+    le = g['leistung']
+    if not isinstance(le, dict) or le.get('art') not in _LEISTUNG_ARTEN:
+        f.append('%s: leistung art %r unbekannt (%s)' % (wo, le.get('art') if isinstance(le, dict) else le, ', '.join(_LEISTUNG_ARTEN)))
+    else:
+        w = le.get('w')
+        if le['art'] == 'stufen':
+            if not isinstance(w, list) or not w or any(not _zahl20(x) or x < 0 for x in w):
+                f.append('%s: leistung w -- je Stufe eine Zahl ab 0 (art stufen)' % wo)
+            elif ka == 'schalter' and nk and len(w) != nk:
+                f.append('%s: leistung w hat %d Stufen, schalten %d Kontakte' % (wo, len(w), nk))
+        else:
+            f += _wert_fehler(w, wo + ': leistung w', vl, ab0=True)
+        m = le.get('messung')
+        if m is not None and not (_eid_ok(m) or (isinstance(m, list) and m and all(_eid_ok(x) for x in m))):
+            f.append('%s: leistung messung %r -- entity_id, Liste oder null' % (wo, m))
+        if le.get('laeuft') is not None and not _eid_ok(le['laeuft']):
+            f.append('%s: leistung laeuft %r ist keine entity_id' % (wo, le['laeuft']))
+    # 2.3 ziel
+    zi = g['ziel']
+    if not isinstance(zi, dict) or zi.get('art') not in _ZIEL_PFLICHT:
+        f.append('%s: ziel art %r unbekannt (%s)' % (wo, zi.get('art') if isinstance(zi, dict) else zi, ', '.join(_ZIEL_PFLICHT)))
+    else:
+        za = zi['art']
+        fehlt = [k for k in _ZIEL_PFLICHT[za] if k not in zi]
+        if fehlt:
+            f.append('%s: ziel %s ohne %s' % (wo, za, ', '.join(fehlt)))
+        elif za == 'temperatur_halten':
+            G = zi['fuehler']
+            if not isinstance(G, list) or not G:
+                f.append('%s: ziel fuehler -- eine Liste von Fuehler-Gruppen' % wo); G = []
+            gids = []
+            for i, gr in enumerate(G):
+                f += _gruppe_fehler(gr, '%s: ziel fuehler[%d]' % (wo, i), vl)
+                gids.append(gr.get('id') if isinstance(gr, dict) else None)
+            if len(set(gids)) != len(gids):
+                f.append('%s: ziel fuehler -- id doppelt' % wo)
+            if 'soll' in zi:
+                f += _wert_fehler(zi['soll'], wo + ': ziel soll', vl)
+            elif any(not isinstance(e, dict) or 'soll' not in e for gr in G if isinstance(gr, dict) for e in (gr.get('entities') if isinstance(gr.get('entities'), list) else [])):
+                f.append('%s: ziel soll fehlt (weder ziel.soll noch soll an jedem Fuehler)' % wo)
+            f += _wert_fehler(zi['hysterese_k'], wo + ': ziel hysterese_k', vl, ab0=True)
+            if 'plus_k' in zi:
+                f += _wert_fehler(zi['plus_k'], wo + ': ziel plus_k', vl)
+            for k in (sch.get('kontakte') if ka == 'schalter' and isinstance(sch.get('kontakte'), list) else []):
+                if isinstance(k, dict) and k.get('ziel') is not None and k['ziel'] not in gids:
+                    f.append('%s: Kontakt %s zeigt auf die Fuehler-Gruppe %r, die ziel nicht hat' % (wo, k.get('id'), k['ziel']))
+        elif za == 'waerme_verschieben':
+            f += _gruppe_fehler(zi['quelle'], wo + ': ziel quelle', vl) + _gruppe_fehler(zi['ziel'], wo + ': ziel ziel', vl)
+            f += _wert_fehler(zi['gefaelle_min_k'], wo + ': ziel gefaelle_min_k', vl, ab0=True)
+            h = zi['hoechstens']
+            if not isinstance(h, dict) or 'noetig' not in h or any(k not in ('noetig', 'gern', 'gern_gueltig') for k in h):
+                f.append('%s: ziel hoechstens -- {noetig, gern?, gern_gueltig?}' % wo)
+            else:
+                f += _wert_fehler(h['noetig'], wo + ': ziel hoechstens.noetig', vl)
+                if 'gern' in h:
+                    f += _wert_fehler(h['gern'], wo + ': ziel hoechstens.gern', vl)
+                if 'gern_gueltig' in h:
+                    f += _paar_fehler(h['gern_gueltig'], wo + ': ziel hoechstens.gern_gueltig')
+        elif za == 'sollwert':
+            if ka != 'zahl':
+                f.append('%s: ziel sollwert nur mit schalten art zahl' % wo)
+            if zi.get('basis_auto') is not None:
+                f += _bedingung_fehler(zi['basis_auto'], wo + ': ziel basis_auto', vl, True)
+        elif za == 'einmal':
+            fb = zi['fertig_bis']
+            if not (_ist_verweis(fb) or (isinstance(fb, str) and _HHMM.match(fb))):
+                f.append('%s: ziel fertig_bis %r -- HH:MM oder ein Verweis' % (wo, fb))
+            elif _ist_verweis(fb):
+                f += _verweis_fehler(fb, wo + ': ziel fertig_bis', vl)
+            f += _wert_fehler(zi['kwh'], wo + ': ziel kwh', vl, ab0=True)
+        elif za == 'ueberschuss':
+            f += _wert_fehler(zi['budget_kwh_tag'], wo + ': ziel budget_kwh_tag', vl, ab0=True)
+    # 2.4 woraus
+    wr = g['woraus']
+    if not isinstance(wr, dict) or not isinstance(wr.get('noetig'), dict) or not isinstance(wr.get('gern'), dict) or 'budget' not in wr:
+        f.append('%s: woraus -- {noetig, gern, budget}' % wo)
+    else:
+        if any(not isinstance(wr['noetig'].get(k), bool) for k in ('immer', 'ohne_plan')):
+            f.append('%s: woraus noetig -- {immer: true|false, ohne_plan: true|false}' % wo)
+        ge = wr['gern']
+        if not isinstance(ge.get('absicht'), bool):
+            f.append('%s: woraus gern absicht -- true oder false' % wo)
+        W = ge.get('wenn', [])
+        if not isinstance(W, list):
+            f.append('%s: woraus gern wenn -- eine Liste von Bedingungen' % wo); W = []
+        for i, b in enumerate(W):
+            f += _bedingung_fehler(b, '%s: woraus gern wenn[%d]' % (wo, i), vl, False)
+        if 'export_min_kwh' in ge and (not _zahl20(ge['export_min_kwh']) or ge['export_min_kwh'] < 0):
+            f.append('%s: woraus gern export_min_kwh -- eine Zahl ab 0' % wo)
+        u = ge.get('ueberschuss')
+        if u is not None:
+            if not isinstance(u, dict) or any(k not in u for k in ('ein_w', 'aus_w', 'netz_w', 'glaetten_min', 'reserve')):
+                f.append('%s: woraus gern ueberschuss -- {ein_w, aus_w, netz_w, glaetten_min, reserve}' % wo)
+            else:
+                e_, a_ = u['ein_w'], u['aus_w']
+                if not isinstance(e_, list) or not isinstance(a_, list) or not e_ or len(e_) != len(a_) or any(not _zahl20(x) for x in e_ + a_):
+                    f.append('%s: woraus gern ueberschuss ein_w/aus_w -- zwei gleich lange Zahlenlisten' % wo)
+                else:
+                    if any(a_[i] > e_[i] for i in range(len(e_))):
+                        f.append('%s: woraus gern ueberschuss -- aus_w ueber ein_w (die Stufe flattert)' % wo)
+                    if ka == 'schalter' and nk and len(e_) != nk:
+                        f.append('%s: woraus gern ueberschuss hat %d Stufen, schalten %d Kontakte' % (wo, len(e_), nk))
+                if u['netz_w'] is not None and not _eid_ok(u['netz_w']):
+                    f.append('%s: woraus gern ueberschuss netz_w %r ist keine entity_id' % (wo, u['netz_w']))
+                if not _zahl20(u['glaetten_min']) or u['glaetten_min'] <= 0:
+                    f.append('%s: woraus gern ueberschuss glaetten_min -- eine Zahl ueber 0' % wo)
+                if u['reserve'] != 'rang' and not (_zahl20(u['reserve']) and u['reserve'] == 0):
+                    f.append('%s: woraus gern ueberschuss reserve %r -- rang oder 0' % (wo, u['reserve']))
+        bu = wr['budget']
+        if bu is not None:
+            if not isinstance(bu, dict) or sorted(bu) != ['heute_kwh', 'max_kwh', 'max_kwh_vorladen']:
+                f.append('%s: woraus budget -- {heute_kwh, max_kwh, max_kwh_vorladen}' % wo)
+            else:
+                for k in ('heute_kwh', 'max_kwh', 'max_kwh_vorladen'):
+                    f += _wert_fehler(bu[k], '%s: woraus budget %s' % (wo, k), vl, ab0=True)
+    # 2.5 schutz
+    su = g['schutz']
+    fehlt = [k for k in ('min_lauf_min', 'pause_min', 'sperren', 'freigabe', 'hand_min', 'fremd_aus', 'ablauf_s') if not isinstance(su, dict) or k not in su]
+    if fehlt:
+        f.append('%s: schutz ohne %s' % (wo, ', '.join(fehlt)))
+    else:
+        for k in ('min_lauf_min', 'pause_min'):
+            f += _wert_fehler(su[k], '%s: schutz %s' % (wo, k), vl, ab0=True)
+        if su.get('starts_tag') is not None and (not isinstance(su['starts_tag'], int) or isinstance(su['starts_tag'], bool) or su['starts_tag'] < 1):
+            f.append('%s: schutz starts_tag %r -- eine ganze Zahl ab 1 oder null' % (wo, su['starts_tag']))
+        zf = su.get('zeitfenster')
+        if zf is not None and (not isinstance(zf, list) or not zf or any(not isinstance(p, list) or len(p) != 2 or not all(isinstance(x, str) and _HHMM.match(x) for x in p) for p in zf)):
+            f.append('%s: schutz zeitfenster -- [["HH:MM", "HH:MM"], ...] oder null' % wo)
+        if not isinstance(su['sperren'], list):
+            f.append('%s: schutz sperren -- eine Liste von Bedingungen' % wo)
+        else:
+            for i, b in enumerate(su['sperren']):
+                f += _bedingung_fehler(b, '%s: schutz sperren[%d]' % (wo, i), vl, True)
+        if su['freigabe'] is not None:
+            f += _bedingung_fehler(su['freigabe'], wo + ': schutz freigabe', vl, True)
+        for k in ('hand_min', 'frische_min'):
+            if su.get(k) is not None and (not _zahl20(su[k]) or su[k] < 0):
+                f.append('%s: schutz %s %r -- eine Zahl ab 0 oder null' % (wo, k, su[k]))
+        fa = su['fremd_aus']
+        if not isinstance(fa, list) or any(not _eid_ok(x) or not x.startswith('automation.') for x in fa) or len(set(fa)) != len(fa):
+            f.append('%s: schutz fremd_aus -- eine Liste verschiedener automation.<entity>' % wo)
+        if not _zahl20(su['ablauf_s']) or su['ablauf_s'] <= 0:
+            f.append('%s: schutz ablauf_s %r -- eine Zahl ueber 0' % (wo, su['ablauf_s']))
+    return f
+
+
+def _vorlage_fehler(vid, v):
+    wo = 'Vorlage %s' % vid
+    if not isinstance(v, dict) or sorted(v) != ['anzeige', 'schalten_art', 'text', 'vorschlag', 'ziel_art'] or any(not isinstance(v[k], str) or not v[k].strip() for k in ('text', 'anzeige')):
+        return ['%s: {text, anzeige, schalten_art, ziel_art, vorschlag}' % wo]
+    f = _geraet_block_fehler(v['vorschlag'], wo + ' vorschlag', vl=True)
+    if f:
+        return f
+    if v['vorschlag'].get('vorlage') != vid:
+        f.append('%s: vorschlag nennt die Vorlage %r' % (wo, v['vorschlag'].get('vorlage')))
+    if v['schalten_art'] != v['vorschlag']['schalten'].get('art') or v['ziel_art'] != v['vorschlag']['ziel'].get('art'):
+        f.append('%s: schalten_art/ziel_art sind nicht die des Vorschlags' % wo)
+    return f
+
+
+def _geraete_katalog_fehler():
+    """-> die Befunde der Abschnitte geraete_vorlagen und geraete_profile des Katalogs (leer ohne beide)."""
+    KA = katalog(); f = []
+    for ab, fn in (('geraete_profile', _profil_fehler), ('geraete_vorlagen', _vorlage_fehler)):
+        if ab in KA and not isinstance(KA[ab], dict):
+            f.append('%s: kein Abschnitt {id: {...}} im Katalog' % ab); continue
+        for k, v in sorted((KA.get(ab) or {}).items()):
+            if not isinstance(k, str) or not _DING_ID.match(k):
+                f.append('%s %r: id nur a-z, 0-9 und _' % (ab, k)); continue
+            f += fn(k, v)
+    return f
+
+
+def _geraet_dinge_roh():
+    """-> [Ding, ...] der heilen Dinge mit einem Eintrag geraet; [] ohne dinge, bei einem Entwurf. Wirft nie."""
+    try:
+        s = _lade('anlage.json')
+        if not (isinstance(s, dict) and isinstance(s.get('dinge'), list)) or _entwurf(s):
+            return []
+        return [d for d in _dinge_stand()[1] if 'geraet' in d]
+    except Exception:
+        return []
+
+
+def _geraet_ding_namen_roh():
+    """-> die Namen ding_<id> der Geraete ohne Stellweg des Katalogs (roh: auch ein kaputtes Geraet hat seinen Namen; [] mit GERAET False). Wirft nie."""
+    if not GERAET:
+        return []
+    try:
+        V = _geraete_vorlagen()
+    except Exception:
+        V = {}
+    r = []
+    for d in _geraet_dinge_roh():
+        g = d['geraet']
+        if isinstance(g, dict) and 'stellweg' in g:
+            sw = g['stellweg']
+        elif isinstance(g, dict) and isinstance(g.get('vorlage'), str) and isinstance(V.get(g['vorlage']), dict) and isinstance(V[g['vorlage']].get('vorschlag'), dict):
+            sw = V[g['vorlage']]['vorschlag'].get('stellweg')
+        else:
+            sw = None
+        if sw is None:
+            r.append(DING_VOR + d['id'])
+    return r
+
+
+def _geraete_stand():
+    """ANLAGE_V21 GERAET_V1: {'eintraege': {id: Geraet}, 'fehler': {id: [Befund]}, 'allgemein': [Befund], 'hinweise': [Text], 'reihe': [id]} -- einmal je
+    Laden gerechnet. Befunde je Geraet und die zwei Schreiber; die erlaubten Ausnahmen (fremd_aus) als Hinweis. Wirft nie (fehlerhafte dinge: leer)."""
+    p = ('geraete', os.path.join(ordner(), 'anlage.json'))
+    if p in _C:
+        return _C[p]
+    st = {'eintraege': {}, 'fehler': {}, 'allgemein': [], 'hinweise': [], 'reihe': [], 'profile': {}}   # profile: PROFIL_PLATZHALTER_V1 (aufgeloest)
+    D = _geraet_dinge_roh()
+    if not D:
+        _C[p] = st
+        return st
+    KS = katalog().get('stellwege') if isinstance(katalog().get('stellwege'), dict) else {}
+    V = _geraete_vorlagen(); G = {}; F = st['fehler']
+    try:
+        SW = standort().get('stellwege')
+    except ValueError:
+        SW = None
+    SW = SW if isinstance(SW, dict) else {}
+    for d in D:
+        n = d['id']; roh = d['geraet']; F[n] = []; st['reihe'].append(n)
+        wo = 'Geraet %s' % n
+        if not GERAET:
+            F[n].append('%s: geraet -- die Geraete sind abgeschaltet (GERAET = False)' % wo); continue
+        if not isinstance(roh, dict):
+            F[n].append('%s: geraet %s statt {fassung, name, schalten, ...}' % (wo, type(roh).__name__)); continue
+        vid = roh.get('vorlage')
+        if vid is not None and (not isinstance(vid, str) or not isinstance(V.get(vid), dict) or not isinstance(V[vid].get('vorschlag'), dict)):
+            F[n].append('%s: unbekannte Vorlage %r (Katalog geraete_vorlagen)' % (wo, vid)); g = json.loads(json.dumps(roh))
+        else:
+            g = _tief_mischen(V[vid]['vorschlag'], roh) if vid is not None else json.loads(json.dumps(roh))
+        F[n] += [x for x in _geraet_block_fehler(g, wo, ding=d) if x not in F[n]]
+        G[n] = g
+        if not isinstance(g.get('stellweg'), (str, type(None))):
+            continue
+        name = g['stellweg'] if isinstance(g.get('stellweg'), str) else DING_VOR + n
+        if g.get('stellweg') is None and not _DING_ID.match(n):
+            F[n].append('%s: die id steht im Namen des Stellwegs -- nur a-z, 0-9 und _, hoechstens 48 Zeichen' % wo)
+        if name in KS:
+            try:
+                steller = stellweg(name)['steller']
+            except (KeyError, ValueError) as x:
+                F[n].append('%s: Stellweg %s -- %s' % (wo, name, str(x).replace('anlage: ', '', 1))); steller = None
+        else:
+            xa = _stellweg_arten().get('entity')
+            if not isinstance(xa, dict) or _stellweg_art_fehler('entity', xa):
+                F[n].append('%s: Stellweg %s braucht die Stellweg-Art entity im Katalog (stellweg_arten)' % (wo, name)); steller = None
+            elif name in SW:
+                fe = _stellweg_fehler(name, xa, SW[name])
+                if fe:
+                    F[n].append(fe)
+                steller = None if fe else SW[name]
+            else:
+                steller = xa['vorgabe']
+        st['eintraege'][n] = dict(g, id=n, stellweg=name, steller=steller)
+    # ein Stellweg hoechstens ein Geraet; ding_<id> nicht zugleich Stellweg je Ding (V20)
+    je = {}
+    for n, e in st['eintraege'].items():
+        je.setdefault(e['stellweg'], []).append(n)
+    v20 = {DING_VOR + d['id']: d for d in _stellweg_dinge_roh()} if STELLWEG_DING else {}
+    for name, L in sorted(je.items()):
+        if len(L) > 1:
+            for n in L:
+                F[n].append('Geraet %s: Stellweg %s doppelt (Geraete %s) -- ein Stellweg hoechstens ein Geraet' % (n, name, ', '.join(L)))
+        if name in v20:
+            for n in L:
+                F[n].append('Geraet %s: Stellweg %s doppelt -- das Ding traegt zugleich stellweg (Stellweg je Ding)' % (n, name))
+    # zwei Schreiber
+    rollen = {}
+    for d in _dinge_stand()[1]:
+        for feld, w in sorted(d['rollen'].items()):
+            for e in (w if isinstance(w, list) else [w]):
+                if isinstance(e, str):
+                    rollen.setdefault(e, (d, feld))
+    v20e = {}
+    for d in v20.values():
+        if isinstance(d.get('stellweg'), dict) and isinstance(d['stellweg'].get('entity'), str):
+            v20e.setdefault(d['stellweg']['entity'], d['id'])
+    pl = stellweg_plaetze()
+    for n in st['reihe']:   # PROFIL_PLATZHALTER_V1: die Profile mit den Entities des Standorts
+        if n in G:
+            pr, fp = _profil_aufloesen(G[n], n, G, st['reihe'])
+            F[n] += ['Geraet %s: %s' % (n, x) for x in fp]
+            if pr is not None:
+                st['profile'][n] = pr
+    schreiber = {}
+    for d in D:
+        n = d['id']
+        if n not in G:
+            continue
+        g = G[n]; sw = g.get('stellweg') if isinstance(g.get('stellweg'), str) else None
+        eigen_platz = (KS.get(sw) or {}).get('platz') if sw in KS else None
+        for e, woher, dienst in _schreib_entities(g, st['profile'].get(n)):
+            schreiber.setdefault(e, []).append((n, woher, dienst))
+            if e in v20e and v20e[e] != n:
+                F[n].append('Geraet %s: zwei Schreiber -- %s ist zugleich der Stellweg je Ding von %s' % (n, e, v20e[e]))
+            elif e in v20e:
+                F[n].append('Geraet %s: zwei Schreiber -- %s ist zugleich sein Stellweg je Ding' % (n, e))
+            if e in rollen:
+                rd, feld = rollen[e]
+                frei = (eigen_platz is not None and rd.get('platz') == eigen_platz) or (rd['id'] == n and (rd.get('platz') is None or rd['platz'] not in pl))
+                if not frei:
+                    F[n].append('Geraet %s: zwei Schreiber -- %s ist zugleich die Rolle %s/%s (Stellglied oder Messwert ausserhalb des eigenen Stellwegs)' % (n, e, rd['id'], feld))
+    hr = {n: set(G[n].get('ha_regel') or []) if isinstance(G[n].get('ha_regel'), list) else set() for n in G}
+    fa = {n: list((G[n].get('schutz') or {}).get('fremd_aus') or []) if isinstance(G[n].get('schutz'), dict) and isinstance((G[n].get('schutz') or {}).get('fremd_aus'), list) else [] for n in G}
+    gezeigt = set()
+    for e, W in sorted(schreiber.items()):
+        gs = []
+        for n, _w, _d in W:
+            if n not in gs:
+                gs.append(n)
+        if len(gs) < 2:
+            continue
+        besitzer = [n for n in gs if any(w_ in ('kontakt', 'entity') for n_, w_, _d in W if n_ == n)]
+        if len(besitzer) != 1:
+            for n in gs:
+                F[n].append('Geraet %s: zwei Schreiber -- %s gehoert zugleich den Geraeten %s' % (n, e, ', '.join(x for x in gs if x != n)))
+            continue
+        b = besitzer[0]
+        for n in gs:
+            if n == b:
+                continue
+            di = [d_ for n_, w_, d_ in W if n_ == n]
+            erlaubt = sorted(set(fa.get(b, [])) & hr.get(n, set()))
+            if erlaubt and all(isinstance(d_, str) and d_.endswith('.turn_off') for d_ in di):
+                st['hinweise'].append('Geraet %s: %s (Geraet %s) darf %s nur AUS schalten (schutz.fremd_aus)' % (b, ', '.join(erlaubt), n, e))
+                gezeigt.update((b, a_) for a_ in erlaubt)
+            else:
+                F[b].append('Geraet %s: zwei Schreiber -- %s schreibt auch das Geraet %s (%s)%s' % (b, e, n, ', '.join(sorted(set(str(x) for x in di))),
+                            '' if erlaubt else ' -- ohne schutz.fremd_aus'))
+                F[n].append('Geraet %s: zwei Schreiber -- %s gehoert dem Geraet %s' % (n, e, b))
+    for n in st['reihe']:
+        for a_ in fa.get(n, []):
+            if (n, a_) not in gezeigt and isinstance(a_, str):
+                st['hinweise'].append('Geraet %s: %s darf es nur AUS schalten (schutz.fremd_aus)' % (n, a_))
+    for n in list(F):
+        F[n] = [x for i, x in enumerate(F[n]) if x not in F[n][:i]]
+    _C[p] = st
+    return st
+
+
+def _pruefe_geraete():
+    """ANLAGE_V21 GERAET_V1: -> die Befunde der Geraete-Abschnitte des Katalogs und der Geraete dieses Standorts (leer ohne beides)."""
+    f = _geraete_katalog_fehler()
+    st = _geraete_stand()
+    for n in st['reihe']:
+        f += st['fehler'].get(n, [])
+    return f + st['allgemein']
+
+
+def _geraete_gelesen():
+    """-> der Stand; ValueError bei fehlerhaften dinge oder einem Entwurf (wie dinge())."""
+    dinge()
+    return _geraete_stand()
+
+
+def geraete():
+    """ANLAGE_V21 GERAET_V1: -> [Geraet, ...] je Ding mit Block geraet (Reihenfolge des Standorts): der Block mit der Vorlage tief gemischt (das
+    Geraet gewinnt), dazu id (Ding), stellweg (geraet.stellweg oder ding_<id>), steller (wie stellweg()). [] ohne Geraete. ValueError bei
+    fehlerhaften dinge, einem Entwurf oder einem kaputten Geraet (die Befunde nennt pruefe()) -- nie still ein Teil."""
+    st = _geraete_gelesen()
+    bef = [x for n in st['reihe'] for x in st['fehler'].get(n, [])]
+    if bef:
+        raise ValueError('anlage: Geraete fehlerhaft -- %s' % '; '.join(bef[:3]))
+    return [json.loads(json.dumps(st['eintraege'][n])) for n in st['reihe']]
+
+
+def geraet(id_):
+    """ANLAGE_V21 GERAET_V1: -> das Geraet des Dings id_ (wie ein Eintrag von geraete()). KeyError ohne solches Ding, ValueError bei SEINEM Befund
+    (ein kaputtes anderes Geraet sperrt es nicht) oder fehlerhaften dinge."""
+    st = _geraete_gelesen()
+    if id_ not in st['fehler']:
+        raise KeyError('anlage: kein Geraet %r (kein Ding mit geraet)' % (id_,))
+    if st['fehler'][id_]:
+        raise ValueError('anlage: ' + st['fehler'][id_][0])
+    return json.loads(json.dumps(st['eintraege'][id_]))
+
+
+def geraet_zu_stellweg(name):
+    """ANLAGE_V21 GERAET_V1: -> das Geraet am Stellweg name oder None (kein Geraet dort). ValueError wie geraet()."""
+    st = _geraete_gelesen()
+    for n in st['reihe']:
+        if (st['eintraege'].get(n) or {}).get('stellweg') == name:
+            return geraet(n)
+    return None
+
+
+def profil(geraet_):
+    """ANLAGE_V21 PROFIL_PLATZHALTER_V1: -> das Profil des Geraets (id oder ein Eintrag von geraete()) mit den Entities des Standorts:
+    {text, ..., ein: [Schritt], aus: [Schritt], halten: {ein, aus}} -- jeder Platzhalter aufgeloest; None, wenn das Geraet kein Profil hat.
+    KeyError ohne solches Geraet, ValueError bei einem Befund des Geraets (auch einem unaufloesbaren Platzhalter; pruefe() nennt ihn)."""
+    n = geraet_.get('id') if isinstance(geraet_, dict) else geraet_
+    geraet(n)   # wirft wie geraet()
+    p = _geraete_stand()['profile'].get(n)
+    return json.loads(json.dumps(p)) if p is not None else None
+
+
+def geraete_hinweise():
+    """ANLAGE_V21 GERAET_V1: -> die erlaubten Ausnahmen (schutz.fremd_aus) als Text -- angezeigt, kein Befund. [] ohne Geraete; wirft nie."""
+    try:
+        return list(_geraete_stand()['hinweise'])
+    except Exception:
+        return []
+
+
+def _geraet_waechter(name):
+    """GERAET_V1 par. 0: steht am Stellweg name ein heiles Geraet mit ha_regel? (dann schreibt sein Treiber nur, wenn jede Automation aus ist).
+    Wirft nie; False ohne Geraete."""
+    try:
+        st = _geraete_stand()
+        return any(e.get('stellweg') == name and not st['fehler'].get(n) and isinstance(e.get('ha_regel'), list) and e['ha_regel'] for n, e in st['eintraege'].items())
+    except Exception:
+        return False
+
+
+def _stellweg_geraet(name):
+    """ANLAGE_V21 GERAET_V1: stellweg() fuer ding_<id> eines Geraets -> {name, platz, steller, normal, schutz, art 'entity', ding} (kein Feld geraet:
+    das ist die Beschreibung des generischen Entity-Treibers, die ein Geraet nicht hat). ValueError bei einem Befund des Geraets."""
+    n = name[len(DING_VOR):]
+    st = _geraete_gelesen()
+    if st['fehler'].get(n):
+        raise ValueError('anlage: ' + st['fehler'][n][0])
+    e = st['eintraege'][n]; xa = _stellweg_arten()['entity']
+    art = (e.get('schalten') or {}).get('art')
+    nm = {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die gemerkte Basis'} if art == 'zahl' else \
+         {'wort': 'aus', 'zusatz': {}, 'text': 'aus (alle Kontakte aus)' if art == 'schalter' else 'aus (eine Empfehlung stellt nie)'}
+    platz = next((d['platz'] for d in _dinge_stand()[1] if d['id'] == n), None)
+    return {'name': name, 'platz': platz, 'steller': e['steller'], 'normal': nm,
+            'schutz': [{'name': s['name'], 'text': s.get('text')} for s in xa.get('schutz') or []], 'art': 'entity', 'ding': n}
+
+
+def ohne_geraete(S, kat=None):
+    """ANLAGE_V21 GERAET_V1: -> eine Kopie des Standorts S ohne Geraete: ohne die Bloecke geraet und ohne die Eintraege in stellwege und nicht_scharf
+    fuer deren Stellwege (ein leerer Eintrag faellt weg) -- so stand der Standort vor V21. Fuer Selbsttest und Gate ('ohne Geraete gleich'). Rein."""
+    T = json.loads(json.dumps(S)); V = (kat if kat is not None else katalog()).get('geraete_vorlagen') or {}
+    namen = set()
+    for d in (T.get('dinge') if isinstance(T, dict) and isinstance(T.get('dinge'), list) else []):
+        if isinstance(d, dict) and 'geraet' in d:
+            g = d.pop('geraet')
+            sw = g.get('stellweg') if isinstance(g, dict) and 'stellweg' in g else (((V.get(g.get('vorlage')) or {}).get('vorschlag') or {}).get('stellweg') if isinstance(g, dict) and isinstance(g.get('vorlage'), str) else None)
+            namen.add(sw if isinstance(sw, str) else DING_VOR + str(d.get('id')))
+    for k in ('stellwege', 'nicht_scharf'):
+        if isinstance(T, dict) and isinstance(T.get(k), dict):
+            T[k] = {n: v for n, v in T[k].items() if n not in namen}
+            if not T[k]:
+                del T[k]
+    return T
+
+
+def _pruefe_stellen_geraete(D, auszug):
+    """ANLAGE_V21 GERAET_V1 + STELLEN_SPERRE_V1: jede schreibende Entity eines Geraets gegen den Geraete-Auszug -- ein Geraet (device) hinter einem
+    Stellweg des Katalogs ausser dem eigenen Platz = zwei Schreiber; eine Entity, die nicht (mit Integration) im Auszug steht = nicht geprueft.
+    Die Integrations-Ebene gilt hier nicht (Befund: die Sperre der WP-Phasenmessung traf jede Shelly-Steckdose). Rein; [] ohne Geraete."""
+    st = _geraete_stand(); f = []
+    if not st['reihe']:
+        return f
+    KS = katalog().get('stellwege') if isinstance(katalog().get('stellwege'), dict) else {}
+    for n in st['reihe']:
+        e = st['eintraege'].get(n)
+        if e is None:
+            continue
+        sw = e.get('stellweg'); ep = (KS.get(sw) or {}).get('platz') if sw in KS else None
+        sp = stellen_sperre([d for d in D if ep is None or d.get('platz') != ep], auszug)
+        for eid in sorted(set(x for x, _w, _d in _schreib_entities(e, st['profile'].get(n)))):
+            fk = stellen_fakten(eid, auszug)
+            if not fk.get('integration') and eid.split('.', 1)[0] in _HELFER_DOMAINS:   # ein Helfer (auch aus YAML, ohne Registry) haengt nie an einem Geraet
+                continue
+            if not fk.get('integration'):
+                f.append('Geraet %s: %s nicht gegen zwei Schreiber geprueft -- die Entity steht nicht (mit Integration) in der Geraeteliste' % (n, eid))
+            elif fk.get('geraet') and fk['geraet'] in sp['geraete']:
+                f.append('Geraet %s: zwei Schreiber -- %s gehoert laut Geraeteliste zu einem Geraet hinter einem Stellweg des Katalogs' % (n, eid))
     return f
 
 
@@ -2464,7 +3465,7 @@ def selftest():
                         ('Platz einer anderen Art', dict(D7[2], platz='pv'), 'Ding akku: Platz pv gehoert zur Art quelle, nicht stromspeicher', 'akku.soc'),
                         ('unbekannter Platz', dict(D7[2], platz='keller'), "Ding akku: Platz 'keller' steht nicht im Katalog", 'akku.soc'),
                         ('ohne id', dict(D7[2], id=''), 'Ding #3: ohne id', 'akku.soc'),
-                        ('Schluessel verschrieben', dict({k_: v_ for k_, v_ in D7[2].items() if k_ != 'platz'}, plaz='hausakku'), 'Ding akku: unbekannte Schluessel plaz (erlaubt: id, art, platz, text, rollen, kennwerte, stellweg)', 'akku.soc'),
+                        ('Schluessel verschrieben', dict({k_: v_ for k_, v_ in D7[2].items() if k_ != 'platz'}, plaz='hausakku'), 'Ding akku: unbekannte Schluessel plaz (erlaubt: id, art, platz, text, rollen, kennwerte, stellweg, geraet)', 'akku.soc'),   # ANLAGE_V21: geraet erlaubt
                         ('platz fehlt', {k_: v_ for k_, v_ in D7[2].items() if k_ != 'platz'}, 'Ding akku: platz fehlt (ein Ding ohne Platz traegt ausdruecklich platz null)', 'akku.soc'),
                         ('rollen keine Zuordnung', dict(D7[2], rollen=['sensor.soc']), 'Ding akku: rollen list statt {feld: entity_id}', 'akku.soc'),
                         ('kennwerte kaputt', dict(D7[2], kennwerte=[1]), 'Ding akku: kennwerte list statt {name: wert}', 'akku.soc'),
@@ -2627,8 +3628,9 @@ def selftest():
         import shutil as _sh, tempfile as _tf
         alt11 = os.environ.get('ANLAGE_DIR'); td11 = _tf.mkdtemp(prefix='anlage_v11_')
         try:
-            KK = json.loads(json.dumps(katalog())); S0 = _lade('anlage.json')
-            S0 = json.loads(json.dumps(S0)) if isinstance(S0, dict) and 'dinge' in S0 else None
+            KK = json.loads(json.dumps(katalog())); SG = _lade('anlage.json')
+            SG = json.loads(json.dumps(SG)) if isinstance(SG, dict) and 'dinge' in SG else None
+            S0 = ohne_geraete(SG, KK) if SG is not None else None   # ANLAGE_V21: die Proben V11-V20 am Standort ohne Geraete (so stand er vor V21); mit Geraeten: V21 unten
             os.environ['ANLAGE_DIR'] = td11
             def s11(S, K_=None):
                 json.dump(K_ or KK, open(os.path.join(td11, 'katalog.json'), 'w')); json.dump(S, open(os.path.join(td11, 'anlage.json'), 'w')); neu_laden()
@@ -2994,6 +3996,208 @@ def selftest():
                     finally:
                         STELLWEG_DING = True
                     s11(S0)
+                if isinstance(KK.get('geraete_vorlagen'), dict) and isinstance(KK.get('stellweg_arten'), dict) and 'entity' in KK['stellweg_arten']:   # ANLAGE_V21 GERAET_V1
+                    global GERAET
+                    s11(S0); ck(geraete() == [] and geraete_hinweise() == [] and geraet_zu_stellweg('heizkurve') is None and pruefe() == p0, 'V21: Standort ohne Geraete -> [] und kein Befund')
+                    ck(_geraete_katalog_fehler() == [], 'V21: Vorlagen und Profile des Katalogs heil %s' % _geraete_katalog_fehler()[:2])
+                    def g21(id_, geraet_, **ding_):
+                        return dict({'id': id_, 'art': 'verbraucher', 'platz': None, 'text': id_, 'rollen': {'w': 'sensor.%s_w' % id_}, 'kennwerte': {}, 'geraet': geraet_}, **ding_)
+                    def k21(**ueber):
+                        b = {'fassung': 'GERAET_V1', 'vorlage': 'eigener_schalter', 'name': 'A', 'stellweg': None, 'ha_regel': ['automation.v21a'], 'ha_regel_ids': ['v21a'],
+                             'schalten': {'kontakte': [{'id': 'k', 'entity': 'switch.v21a', 'ziel': None}]}}
+                        b.update(ueber); return b
+                    def s21(*extra, K_=None, **mehr):
+                        T = json.loads(json.dumps(S0)); T['dinge'] += [json.loads(json.dumps(x)) for x in extra]; T.update(mehr); s11(T, K_); return T
+                    def wg(f_, *a):
+                        try:
+                            f_(*a)
+                        except (KeyError, ValueError) as x_:
+                            return type(x_).__name__
+                        return None
+                    VS = KK['geraete_vorlagen']['eigener_schalter']['vorschlag']
+                    # Vorlage tief mischen: das Geraet gewinnt, Objekte gemischt, Listen und null ersetzen
+                    s21(g21('v21a', k21(schutz={'min_lauf_min': 7}, woraus={'gern': {'ueberschuss': {'ein_w': [999]}}})))
+                    G_ = geraet('v21a')
+                    ck(pruefe() == p0 and G_['schutz']['min_lauf_min'] == 7 and G_['schutz']['ablauf_s'] == VS['schutz']['ablauf_s'] and G_['schalten']['art'] == 'schalter'
+                       and G_['schalten']['kontakte'] == [{'id': 'k', 'entity': 'switch.v21a', 'ziel': None}] and G_['leistung'] == VS['leistung']
+                       and G_['woraus']['gern']['ueberschuss']['ein_w'] == [999] and G_['woraus']['gern']['ueberschuss']['aus_w'] == VS['woraus']['gern']['ueberschuss']['aus_w'],
+                       'V21: Vorlage gemischt -- Geraet gewinnt, Objekte gemischt, Listen ersetzt %s' % pruefe()[-1:])
+                    ck(G_['id'] == 'v21a' and G_['stellweg'] == 'ding_v21a' and G_['steller'] == 'niemand' and geraete() == [G_] and geraet_zu_stellweg('ding_v21a') == G_,
+                       'V21: id, stellweg ding_<id>, Steller ohne Eintrag niemand (Vorgabe der Art entity)')
+                    G_['schutz']['x'] = 1; dinge()[-1]['geraet']['name'] = 'y'; ck('x' not in geraet('v21a')['schutz'] and geraet('v21a')['name'] == 'A', 'V21: geraet() und dinge() geben Kopien')
+                    ck(KK['geraete_vorlagen']['eigener_schalter']['vorschlag']['schutz']['min_lauf_min'] != 7, 'V21: das Mischen aendert die Vorlage nicht')
+                    s21(g21('v21a', k21(woraus={'gern': {'ueberschuss': None}}))); ck(geraet('v21a')['woraus']['gern']['ueberschuss'] is None and pruefe() == p0, 'V21: null im Geraet ersetzt ein Objekt der Vorlage')
+                    s21(g21('v21h', {'vorlage': 'haushaltsgeraet_stecker'})); ck(pruefe() == p0 and geraet('v21h')['schalten']['art'] == 'empfehlung' and geraet('v21h')['fassung'] == 'GERAET_V1', 'V21: nur die Vorlage genannt (Empfehlung) -> gueltig %s' % pruefe()[-1:])
+                    s21(g21('v21a', k21(schalten={}))); ck(len(pruefe()) == len(p0) + 1 and any('Kontakt 1 (schalter): ohne entity' in x for x in pruefe()) and wg(geraet, 'v21a') == 'ValueError', 'V21: Entity der Vorlage nicht gefuellt (null) -> Befund')
+                    s21(g21('v21a', k21(stellweg=None)), stellwege={'ding_v21a': 'ha_profil'}, nicht_scharf={'ding_v21a': 'ohne Test'})
+                    r_ = stellweg('ding_v21a')
+                    ck(pruefe() == p0 and r_['steller'] == 'ha_profil' and r_['normal'] == {'wort': 'aus', 'zusatz': {}, 'text': 'aus (alle Kontakte aus)'} and r_['art'] == 'entity' and r_['ding'] == 'v21a'
+                       and 'geraet' not in r_ and test_steller('ding_v21a') == ['ha_profil'] and nicht_scharf() == {'ding_v21a': 'ohne Test'} and stellwege_dinge() == [] and geraet('v21a')['steller'] == 'ha_profil',
+                       'V21: stellweg(ding_<id>) eines Geraets -- Steller, Normalzustand, Art entity, ohne Beschreibung; nicht_scharf gilt; stellwege_dinge() unveraendert %s' % pruefe()[-1:])
+                    for st_ in ('eigen', 'evcc', 'x', ['ha_profil']):
+                        s21(g21('v21a', k21()), stellwege={'ding_v21a': st_}); ck(len(pruefe()) == len(p0) + 1 and wg(stellweg, 'ding_v21a') == 'ValueError' and wg(geraet, 'v21a') == 'ValueError', 'V21: Steller %r am Geraet -> Befund, stellweg() und geraet() werfen' % (st_,))
+                    # kaputte Bloecke: je Regel ein Befund, geraet() und geraete() werfen, ein heiles zweites Geraet bleibt lesbar
+                    for tag_, b_, muster_ in (('kein Objekt', 'switch.x', 'geraet str statt'), ('Pflicht fehlt', {k_: v_ for k_, v_ in k21(vorlage=None, **{k2_: VS[k2_] for k2_ in ('rang', 'schalten', 'leistung', 'ziel', 'woraus')}).items()}, 'Pflichtfelder fehlen: schutz'),
+                                              ('fassung', k21(fassung='GERAET_V2'), 'fassung'), ('Vorlage unbekannt', k21(vorlage='gibt_es_nicht'), 'unbekannte Vorlage'),
+                                              ('Schluessel fremd', k21(farbe='rot'), 'unbekannte Schluessel farbe'), ('schalten art', k21(schalten={'art': 'dimmer'}), 'schalten art'),
+                                              ('ziel art', k21(ziel={'art': 'glueck'}), 'ziel art'), ('Profil unbekannt', k21(schalten={'profil': 'gibt_es_nicht'}), 'unbekanntes Profil'),
+                                              ('Kontakt-Domain', k21(schalten={'kontakte': [{'id': 'k', 'entity': 'sensor.v21a', 'ziel': None}]}), 'falscher Domain'),
+                                              ('Kontakt light', k21(schalten={'kontakte': [{'id': 'k', 'entity': 'light.v21a', 'ziel': None}]}), 'falscher Domain'),
+                                              ('Kontakt-id doppelt', k21(schalten={'kontakte': [{'id': 'k', 'entity': 'switch.v21a', 'ziel': None}, {'id': 'k', 'entity': 'switch.v21b', 'ziel': None}]}, leistung={'art': 'stufen', 'w': [1, 2]}, woraus={'gern': {'ueberschuss': {'ein_w': [2, 3], 'aus_w': [1, 2]}}}), 'doppelt'),
+                                              ('Verweis ohne entity', k21(ziel={'budget_kwh_tag': {'entity': None, 'vorgabe': 2}}), 'Verweis ohne entity'),
+                                              ('Bedingung ohne op', k21(schutz={'sperren': [{'entity': 'sensor.v21_t', 'wert': 1, 'unlesbar': 'wahr', 'text': 't'}]}), 'Bedingung ohne op'),
+                                              ('Bedingung ohne entity', k21(schutz={'freigabe': {'op': '==', 'wert': 'on', 'unlesbar': 'falsch', 'text': 't'}}), 'Bedingung ohne entity'),
+                                              ('Bedingung unlesbar', k21(woraus={'gern': {'wenn': [{'entity': 'sensor.v21_t', 'op': '==', 'wert': 1}]}}), 'unlesbar'),
+                                              ('Sperre ohne text', k21(schutz={'sperren': [{'entity': 'sensor.v21_t', 'op': '<', 'wert': 1, 'unlesbar': 'wahr'}]}), 'ohne text'),
+                                              ('Stufen-Laenge', k21(leistung={'art': 'stufen', 'w': [1, 2]}), 'Stufen'), ('aus_w ueber ein_w', k21(woraus={'gern': {'ueberschuss': {'ein_w': [100], 'aus_w': [200]}}}), 'aus_w ueber ein_w'),
+                                              ('ha_regel', k21(ha_regel=['switch.v21a']), 'ha_regel'), ('ha_regel_ids', k21(ha_regel_ids=[]), 'ha_regel_ids'),
+                                              ('Stellweg unbekannt', k21(stellweg='gibt_es_nicht'), 'stellweg'), ('Stellweg ohne ha_profil', k21(stellweg='auto'), 'ha_profil nicht moeglich'),
+                                              ('Stellweg anderer Platz', k21(stellweg='heizkurve'), 'gehoert an den Platz'), ('sollwert am Schalter', k21(ziel={'art': 'sollwert'}), 'sollwert nur mit'),
+                                              ('Zahl in Schalter-Domain', k21(vorlage='heizkurve', stellweg=None, schalten={'entity': 'switch.v21_hk'}, ziel={'basis_auto': None}), 'falsche Domain'),
+                                              ('temperatur ohne soll', k21(ziel={'art': 'temperatur_halten', 'fuehler': [{'id': 'r', 'entities': ['sensor.v21_t'], 'wahl': 'erster', 'bereich': [0, 40]}], 'hysterese_k': 1}), 'soll fehlt'),
+                                              ('Kontakt auf fremde Gruppe', k21(schalten={'kontakte': [{'id': 'k', 'entity': 'switch.v21a', 'ziel': 'x'}]}, ziel={'art': 'temperatur_halten', 'soll': 20, 'fuehler': [{'id': 'r', 'entities': ['sensor.v21_t'], 'wahl': 'erster', 'bereich': [0, 40]}], 'hysterese_k': 1}), 'Fuehler-Gruppe'),
+                                              ('Gruppe bereich', k21(ziel={'art': 'temperatur_halten', 'soll': 20, 'fuehler': [{'id': 'r', 'entities': ['sensor.v21_t'], 'wahl': 'erster', 'bereich': [40, 0]}], 'hysterese_k': 1}), 'bereich'),
+                                              ('zeitfenster', k21(schutz={'zeitfenster': [['8:00', '20:00']]}), 'zeitfenster'), ('ablauf_s', k21(schutz={'ablauf_s': 0}), 'ablauf_s'),
+                                              ('fremd_aus', k21(schutz={'fremd_aus': ['switch.x']}), 'fremd_aus'), ('Empfehlung mit Kontakt', k21(schalten={'art': 'empfehlung'}), 'empfehlung stellt nie'),
+                                              ('zeuge kaputt', k21(zeuge={'art': 'x', 'entities': {'a': 'kein eid'}}), 'zeuge'),
+                                              ('umschalten_sperren kein Text', k21(umschalten_sperren=[{'entity': 'input_boolean.v21_u', 'op': '==', 'wert': 'on', 'unlesbar': 'wahr'}]), 'umschalten_sperren'),
+                                              ('umschalten_sperren keine Liste', k21(umschalten_sperren={'x': 1}), 'umschalten_sperren'), ('zeuge fremder Schluessel', k21(zeuge={'art': 'x', 'entities': {'a': 'sensor.v21_z'}, 'farbe': 1}), 'zeuge')):
+                        s21(g21('v21a', b_), g21('v21h', {'vorlage': 'haushaltsgeraet_stecker'}))
+                        neu_ = [x for x in pruefe() if x not in p0]
+                        ck(len(neu_) >= 1 and all(x.startswith('Geraet v21a:') for x in neu_) and any(muster_ in x for x in neu_) and wg(geraet, 'v21a') == 'ValueError' and wg(geraete) == 'ValueError'
+                           and wg(geraet, 'v21h') is None, 'V21: Block kaputt (%s) -> Befund mit %r, geraet()/geraete() werfen, das heile Geraet bleibt lesbar %s' % (tag_, muster_, neu_[:2]))
+                    s21(g21('v21a', k21(zeuge={'art': 'bad_manager', 'entities': {'aktiv': 'input_boolean.v21_z', 'freigabe': {'k': 'binary_sensor.v21_z'}}, 'schwellen': {'ein_w': [1], 'aus_w': [1]}})))
+                    ck(pruefe() == p0 and geraet('v21a')['zeuge']['art'] == 'bad_manager', 'V21: zeuge im Geraet (ZEUGE_BLOCK_V1) -> gueltig, mitgeliefert %s' % pruefe()[-1:])
+                    s21(g21('v21a', k21(umschalten_sperren=[{'entity': 'input_boolean.v21_u', 'op': '==', 'wert': 'on', 'unlesbar': 'wahr', 'text': 'u'}])))
+                    ck(pruefe() == p0 and geraet('v21a')['umschalten_sperren'][0]['text'] == 'u', 'V21: umschalten_sperren (UMSCHALTEN_SPERREN_V1) -> gueltig %s' % pruefe()[-1:])
+                    s21(g21('v21a', k21())); ck(wg(geraet, 'v21x') == 'KeyError' and wg(stellweg, 'ding_v21x') == 'KeyError', 'V21: unbekanntes Geraet -> KeyError')
+                    T21 = s21(g21('v21a', k21()), stellwege={'ding_v21x': 'ha_profil'}); ck(any('Stellweg ding_v21x: kein Ding mit stellweg' in x for x in pruefe()), 'V21: Eintrag stellwege ding_<id> ohne Geraet -> Befund wie V20')
+                    # Stellweg doppelt: dasselbe Ding mit Stellweg je Ding (V20) und Geraet ohne Katalog-Stellweg
+                    SWd = {'art': 'entity', 'entity': 'switch.v21_d', 'woerter': {'aus': 'off', 'an': 'on'}, 'normal': {'wort': 'aus', 'text': 'aus'}, 'ablauf_s': 300, 'integration': 'test'}
+                    s21(g21('v21a', k21(), stellweg=SWd), stellen_sperre={'integrationen': [], 'geraete': []}); ck(any('Stellweg ding_v21a doppelt' in x for x in pruefe()) and wg(stellweg, 'ding_v21a') == 'ValueError', 'V21: Stellweg je Ding und Geraet am selben Ding -> doppelt, stellweg() wirft')
+                    # zwei Schreiber
+                    s21(g21('v21a', k21()), g21('v21b', k21(ha_regel=[], ha_regel_ids=[]))); ck(sum(1 for x in pruefe() if 'zwei Schreiber -- switch.v21a gehoert zugleich' in x) == 2, 'V21: dieselbe Kontakt-Entity an zwei Geraeten -> Befund an beiden')
+                    s21(g21('v21a', k21()), {k_: v_ for k_, v_ in g21('v21d', None, stellweg=dict(SWd, entity='switch.v21a')).items() if k_ != 'geraet'}, stellen_sperre={'integrationen': [], 'geraete': []})
+                    ck(any('Geraet v21a: zwei Schreiber -- switch.v21a ist zugleich der Stellweg je Ding von v21d' in x for x in pruefe()), 'V21: Kontakt = Entity eines Stellwegs je Ding -> zwei Schreiber')
+                    rs_ = next(((d_['id'], f_, w_, d_.get('platz')) for d_ in S0['dinge'] if d_.get('platz') in stellweg_plaetze() for f_, w_ in sorted((d_.get('rollen') or {}).items()) if isinstance(w_, str) and w_.split('.')[0] in ('switch', 'input_boolean')), None)
+                    if rs_ is not None:
+                        s21(g21('v21a', k21(schalten={'kontakte': [{'id': 'k', 'entity': rs_[2], 'ziel': None}]}))); ck(any('zugleich die Rolle %s/%s' % rs_[:2] in x for x in pruefe()) and wg(geraet, 'v21a') == 'ValueError', 'V21: Kontakt = Stellglied einer Rolle an einem anderen Stellweg -> zwei Schreiber')
+                        sw_r = next((n_ for n_, x_ in KK['stellwege'].items() if x_.get('platz') == rs_[3] and 'ha_profil' in x_.get('steller', [])), None)
+                        if sw_r is not None:
+                            T_ = json.loads(json.dumps(S0)); [d_.update(geraet=k21(stellweg=sw_r, ha_regel=[], ha_regel_ids=[], schalten={'kontakte': [{'id': 'k', 'entity': rs_[2], 'ziel': None}]})) for d_ in T_['dinge'] if d_['id'] == rs_[0]]
+                            s11(T_); ck(pruefe() == p0 and geraet(rs_[0])['stellweg'] == sw_r, 'V21: Kontakt = Stellglied des eigenen Katalog-Stellwegs (%s) -> erlaubt %s' % (sw_r, pruefe()[-1:]))
+                    K21 = json.loads(json.dumps(KK))
+                    K21['geraete_profile']['v21p'] = {'text': 'Probe', 'ein': [{'dienst': 'switch.turn_off', 'entity': ['switch.v21a'], 'bei_fehler': 'weiter', 'text': 'Abwurf'},
+                                                                                {'dienst': 'switch.turn_on', 'entity': 'switch.v21p', 'bestaetige': {'entity': 'sensor.v21p', 'wert': '4', 'frist_s': 60},
+                                                                                 'ohne_bestaetigung': [{'dienst': 'switch.turn_off', 'entity': 'switch.v21p', 'bei_fehler': 'abbrechen', 'text': 'aus'}], 'bei_fehler': 'abbrechen', 'text': 'an'}],
+                                                       'aus': [{'dienst': 'switch.turn_off', 'entity': 'switch.v21p', 'bei_fehler': 'weiter', 'text': 'aus', 'warte_s': 5}], 'halten': {'ein': [], 'aus': []}}
+                    GP = g21('v21p', k21(name='P', ha_regel=['automation.v21p'], ha_regel_ids=['v21p'], schalten={'kontakte': [{'id': 'k', 'entity': 'switch.v21p', 'ziel': None}], 'profil': 'v21p'}))
+                    s21(g21('v21a', k21()), GP, K_=K21); ck(any('Geraet v21a: zwei Schreiber -- switch.v21a schreibt auch das Geraet v21p' in x and 'ohne schutz.fremd_aus' in x for x in pruefe()) and geraete_hinweise() == [], 'V21: Profil eines anderen Geraets schaltet den Kontakt, ohne fremd_aus -> zwei Schreiber')
+                    s21(g21('v21a', k21(schutz={'fremd_aus': ['automation.v21p']})), GP, K_=K21)
+                    ck(pruefe() == p0 and geraete_hinweise() == ['Geraet v21a: automation.v21p (Geraet v21p) darf switch.v21a nur AUS schalten (schutz.fremd_aus)'] and len(geraete()) == 2, 'V21: dasselbe mit fremd_aus -> erlaubt, Hinweis, kein Befund %s' % pruefe()[-1:])
+                    s21(g21('v21a', k21(schutz={'fremd_aus': ['automation.andere']})), GP, K_=K21); ck(any('ohne schutz.fremd_aus' in x for x in pruefe()), 'V21: fremd_aus nennt eine andere Automation -> zwei Schreiber')
+                    K22 = json.loads(json.dumps(K21)); K22['geraete_profile']['v21p']['ein'][0]['dienst'] = 'switch.turn_on'
+                    s21(g21('v21a', k21(schutz={'fremd_aus': ['automation.v21p']})), GP, K_=K22); ck(any('switch.v21a schreibt auch das Geraet v21p (switch.turn_on)' in x for x in pruefe()), 'V21: fremd_aus, aber das Profil schaltet AN -> zwei Schreiber')
+                    s21(g21('v21a', k21(schutz={'fremd_aus': ['automation.v21p']})), K_=K21); ck(pruefe() == p0 and geraete_hinweise() == ['Geraet v21a: automation.v21p darf es nur AUS schalten (schutz.fremd_aus)'], 'V21: fremd_aus ohne Geraet dahinter -> nur Hinweis')
+                    # PROFIL_PLATZHALTER_V1: das Profil nennt Platzhalter, der Standort loest auf (profil())
+                    s11(S0); kr_ = next((k_ for k_, e_ in zuordnungen() if '[' not in k_ and isinstance(e_, str) and (KK['eintraege'].get(k_) or {}).get('gruppe') == 'rolle'), None); kl_ = next((k_ for k_, e_ in sorted(KK['eintraege'].items()) if e_.get('liste')), None)
+                    if kr_ is not None:
+                        er_ = ent(kr_)
+                        K25 = json.loads(json.dumps(K21))
+                        K25['geraete_profile']['v21p']['ein'] = [{'dienst': 'switch.turn_off', 'entity': '$fremd_aus', 'nur_wenn': {'eine': [{'entity': '$fremd_aus', 'op': '==', 'wert': 'on', 'unlesbar': 'falsch'}]}, 'bei_fehler': 'weiter', 'text': 'Abwurf'},
+                                                                 {'dienst': 'switch.turn_on', 'entity': '$kontakt', 'bestaetige': {'entity': '$rolle:' + kr_, 'wert': '4', 'frist_s': 60},
+                                                                  'ohne_bestaetigung': [{'dienst': 'persistent_notification.create', 'entity': None, 'wert': {'title': 't', 'message': "Ist {{ states('$rolle:%s') }} / $kontakt:k" % kr_}, 'bei_fehler': 'weiter', 'text': 'm'}],
+                                                                  'bei_fehler': 'abbrechen', 'text': 'an'},
+                                                                 {'dienst': 'switch.turn_off', 'entity': '$fremd_aus', 'bei_fehler': 'weiter', 'text': 'Abwurf ohne Bedingung'}]
+                        K25['geraete_profile']['v21p']['aus'] = [{'dienst': 'switch.turn_off', 'entity': '$kontakt:k', 'entity_je_grund': None, 'bei_fehler': 'weiter', 'text': 'aus'}]
+                        del K25['geraete_profile']['v21p']['aus'][0]['entity_je_grund']
+                        s21(g21('v21a', k21(schutz={'fremd_aus': ['automation.v21p']})), g21('v21b', k21(ha_regel=[], ha_regel_ids=[], schalten={'kontakte': [{'id': 'k', 'entity': 'switch.v21b', 'ziel': None}]}, schutz={'fremd_aus': ['automation.v21p']})), GP, K_=K25)
+                        P_ = profil('v21p'); e0_ = P_['ein'][0]; e1_ = P_['ein'][1]
+                        ck(pruefe() == p0 and e0_['entity'] == ['switch.v21a', 'switch.v21b'] and [b_['entity'] for b_ in e0_['nur_wenn']['eine']] == ['switch.v21a', 'switch.v21b']
+                           and e1_['entity'] == 'switch.v21p' and e1_['bestaetige']['entity'] == er_ and e1_['ohne_bestaetigung'][0]['wert']['message'] == "Ist {{ states('%s') }} / switch.v21p" % er_
+                           and P_['aus'][0]['entity'] == 'switch.v21p' and P_['ein'][2]['entity'] == ['switch.v21a', 'switch.v21b'] and '$' not in json.dumps(P_) and profil(geraet('v21p')) == P_ and profil('v21a') is None and len(geraete_hinweise()) == 2,
+                           'V21 Platzhalter: $fremd_aus (Liste und je Entity eine Bedingung), $kontakt, $kontakt:<id>, $rolle (auch im Text) aufgeloest, fremd_aus als Hinweis %s' % pruefe()[-1:])
+                        s21(g21('v21a', k21()), GP, K_=K25); ck(pruefe() == p0 and [s_['text'] for s_ in profil('v21p')['ein']] == ['an'], 'V21 Platzhalter: $fremd_aus leer -> die Schritte entfallen (mit und ohne Bedingung) %s' % pruefe()[-1:])
+                        for tag_, aend_, muster_ in (('Kontakt-id fehlt', lambda K_: K_['geraete_profile']['v21p']['aus'][0].update(entity='$kontakt:gibt_es_nicht'), '$kontakt:gibt_es_nicht nicht aufloesbar'),
+                                                     ('Liste als Rolle', lambda K_: K_['geraete_profile']['v21p']['aus'][0].update(entity='$rolle:' + str(kl_)), 'nicht aufloesbar'),
+                                                     ('$fremd_aus im bestaetige', lambda K_: K_['geraete_profile']['v21p']['ein'][1]['bestaetige'].update(entity='$fremd_aus'), 'bestaetige')):
+                            K26 = json.loads(json.dumps(K25)); aend_(K26)
+                            s21(g21('v21a', k21(schutz={'fremd_aus': ['automation.v21p']})), GP, K_=K26)
+                            ck(any(muster_ in x for x in pruefe()) and wg(profil, 'v21p') == 'ValueError' and wg(geraet, 'v21p') == 'ValueError', 'V21 Platzhalter kaputt (%s) -> Befund, profil() und geraet() werfen %s' % (tag_, [x for x in pruefe() if x not in p0][:1]))
+                        K27 = json.loads(json.dumps(K25)); K27['geraete_profile']['v21p']['aus'][0]['entity'] = '$rolle:gibt.es_nicht'
+                        s11(S0, K27); ck(any('Platzhalter $rolle:gibt.es_nicht -- kein Schluessel des Katalogs' in x for x in pruefe()), 'V21 Platzhalter: $rolle ohne Schluessel des Katalogs -> Befund am Katalog')
+                        K28 = json.loads(json.dumps(K25)); K28['geraete_profile']['v21p']['aus'][0]['entity'] = '$irgendwas'
+                        s11(S0, K28); ck(any('entity' in x and 'Platzhalter' in x for x in pruefe()), 'V21 Platzhalter: unbekannte Form -> Befund am Katalog')
+                        K29 = json.loads(json.dumps(K25)); K29['geraete_profile']['v21p']['aus'][0]['entity'] = '$rolle:' + kr_
+                        s21(g21('v21a', k21(schutz={'fremd_aus': ['automation.v21p']})), GP, K_=K29)
+                        ck(any(('%s ist zugleich die Rolle' % er_) in x for x in pruefe()), 'V21 Platzhalter: die aufgeloeste Entity zaehlt bei den zwei Schreibern (Rolle eines anderen Dings) %s' % [x for x in pruefe() if x not in p0][:1])
+                        s21(g21('v21a', k21(schutz={'fremd_aus': ['automation.v21p']})), dict(GP, geraet=dict(GP['geraet'], schalten={'kontakte': [{'id': 'k', 'entity': None, 'ziel': None}], 'profil': 'v21p'})), K_=K25)
+                        ck(any('$kontakt nicht aufloesbar' in x for x in pruefe()), 'V21 Platzhalter: Kontakt ohne entity -> $kontakt nicht aufloesbar')
+                    # Profile und Vorlagen des Katalogs
+                    for tag_, aend_, muster_ in (('Schritt ohne text', lambda K_: K_['geraete_profile']['v21p']['aus'][0].pop('text'), 'ohne text'),
+                                                 ('bei_fehler', lambda K_: K_['geraete_profile']['v21p']['aus'][0].update(bei_fehler='egal'), 'bei_fehler'),
+                                                 ('Dienst ohne entity', lambda K_: K_['geraete_profile']['v21p']['aus'][0].pop('entity'), 'ohne entity'),
+                                                 ('warten ohne bestaetige', lambda K_: K_['geraete_profile']['v21p']['aus'][0].update(dienst=None), 'bestaetige fehlt'),
+                                                 ('ohne_bestaetigung ohne bestaetige', lambda K_: K_['geraete_profile']['v21p']['ein'][1].pop('bestaetige'), 'ohne_bestaetigung nur'),
+                                                 ('nur_wenn kaputt', lambda K_: K_['geraete_profile']['v21p']['aus'][0].update(nur_wenn={'alle': [], 'eine': []}), 'nur_wenn'),
+                                                 ('halten fehlt', lambda K_: K_['geraete_profile']['v21p'].pop('halten'), 'halten'),
+                                                 ('Profile keine Tabelle', lambda K_: K_.update(geraete_profile=['v21p']), 'geraete_profile: kein Abschnitt'),
+                                                 ('Vorlage Art falsch', lambda K_: K_['geraete_vorlagen']['eigener_schalter'].update(schalten_art='zahl'), 'Vorlage eigener_schalter'),
+                                                 ('Vorlage kaputt', lambda K_: K_['geraete_vorlagen']['heizstab_ww']['vorschlag']['schutz'].pop('ablauf_s'), 'Vorlage heizstab_ww'),
+                                                 ('Vorlage nennt sich anders', lambda K_: K_['geraete_vorlagen']['umwaelzpumpe']['vorschlag'].update(vorlage='x'), 'Vorlage umwaelzpumpe')):
+                        K23 = json.loads(json.dumps(K21)); aend_(K23)
+                        s11(S0, K23); ck(any(muster_ in x for x in pruefe()) and len(pruefe()) > len(p0), 'V21: Katalog kaputt (%s) -> Befund %s' % (tag_, [x for x in pruefe() if x not in p0][:1]))
+                    K24 = json.loads(json.dumps(KK)); del K24['geraete_vorlagen']; del K24['geraete_profile']
+                    s11(S0, K24); ck(pruefe() == p0 and geraete() == [], 'V21: Katalog ohne Geraete-Abschnitte (V35) -> kein Befund am Standort ohne Geraete')
+                    s21(g21('v21a', k21()), K_=K24); ck(any('unbekannte Vorlage' in x for x in pruefe()), 'V21: Geraet mit Vorlage, Katalog ohne Vorlagen -> Befund')
+                    # Steller nicht eigen an einem Katalog-Stellweg mit eigen: zwei Steller -- ausser ein heiles Geraet mit ha_regel steht dort (GERAET_V1 par. 0)
+                    xh_ = KK['stellwege'].get('heizkurve') or {}
+                    dh_ = next((d_ for d_ in S0['dinge'] if d_.get('platz') == xh_.get('platz')), None)
+                    if dh_ is not None and 'eigen' in xh_.get('steller', []) and 'ha_profil' in xh_.get('steller', []) and xh_.get('baustein') is None:
+                        HK = {'fassung': 'GERAET_V1', 'vorlage': 'heizkurve', 'name': 'HK', 'stellweg': 'heizkurve', 'ha_regel': ['automation.v21_hk'], 'ha_regel_ids': ['v21_hk'],
+                              'schalten': {'entity': 'input_number.v21_hk'}, 'ziel': {'basis_auto': {'entity': 'input_boolean.v21_hk', 'op': '==', 'wert': 'on', 'unlesbar': 'falsch', 'text': 'aus'}}}
+                        def shk(hk_):
+                            T_ = json.loads(json.dumps(S0)); T_['stellwege'] = dict(T_.get('stellwege') or {}, heizkurve='ha_profil')
+                            [d_.update(geraet=hk_) for d_ in T_['dinge'] if d_['id'] == dh_['id'] and hk_ is not None]; s11(T_)
+                        shk(None); ck(any('Stellweg heizkurve: Steller ha_profil' in x and 'zwei Steller' in x for x in pruefe()), 'V21: heizkurve ha_profil ohne Geraet -> zwei Steller (wie V14)')
+                        shk(HK); ck(pruefe() == p0 and geraet_zu_stellweg('heizkurve')['id'] == dh_['id'] and geraet(dh_['id'])['steller'] == 'ha_profil' and stellweg('heizkurve')['steller'] == 'ha_profil',
+                                    'V21: heizkurve ha_profil mit Geraet und ha_regel -> kein Befund %s' % pruefe()[-1:])
+                        shk(dict(HK, ha_regel=[], ha_regel_ids=[])); ck(any('zwei Steller' in x for x in pruefe()), 'V21: Geraet ohne ha_regel -> zwei Steller bleibt')
+                        T_ = json.loads(json.dumps(S0)); T_['stellwege'] = dict(T_.get('stellwege') or {}, heizkurve='niemand'); [d_.update(geraet=HK) for d_ in T_['dinge'] if d_['id'] == dh_['id']]
+                        s11(T_); ck(any('Stellweg heizkurve: Steller niemand' in x and 'zwei Steller' in x for x in pruefe()), 'V21: Steller niemand mit Geraet -> zwei Steller bleibt (die HA-Regel stellt weiter)')
+                        shk(dict(HK, schalten={'entity': 'switch.v21_hk'})); ck(any('zwei Steller' in x for x in pruefe()) and any('falsche Domain' in x for x in pruefe()), 'V21: kaputtes Geraet -> zwei Steller bleibt')
+                        T_ = json.loads(json.dumps(S0)); [d_.update(geraet=HK) for d_ in T_['dinge'] if d_['id'] == dh_['id']]
+                        T_['dinge'].append({'id': 'v21_hk2', 'art': dh_['art'], 'platz': dh_['platz'], 'text': 'x', 'rollen': {}, 'kennwerte': {}, 'geraet': dict(HK, schalten={'entity': 'input_number.v21_hk2'}, ha_regel=['automation.v21_hk2'])})
+                        s11(T_); ck(sum(1 for x in pruefe() if 'Stellweg heizkurve doppelt' in x) == 2 and wg(geraet_zu_stellweg, 'heizkurve') == 'ValueError', 'V21: zwei Geraete am selben Stellweg -> Befund an beiden %s' % [x for x in pruefe() if x not in p0][:1])
+                    # STELLEN_SPERRE_V1 auf Geraete-Ebene (pruefe_stellen)
+                    pw_ = next(((d_['id'], d_['platz'], w_) for d_ in S0['dinge'] if d_.get('platz') in stellweg_plaetze() for w_ in (d_.get('rollen') or {}).values() if isinstance(w_, str)), None)
+                    if pw_ is not None:
+                        GA = {'entities': {pw_[2]: {'geraet': 'g_wr', 'integration': 'wr'}, 'switch.v21a': {'geraet': 'g_frei', 'integration': 'wr'}, 'switch.v21b': {'geraet': 'g_wr', 'integration': 'wr'}},
+                              'geraete': {'g_wr': {'ueber': None}, 'g_frei': {'ueber': None}}}
+                        s21(g21('v21a', k21())); ck(pruefe_stellen(GA) == [], 'V21 Sperre: Kontakt an einem freien Geraet, gleiche Integration wie ein Stellweg -> frei (Integrations-Ebene gilt fuer Geraete nicht) %s' % pruefe_stellen(GA)[:1])
+                        s21(g21('v21a', k21(schalten={'kontakte': [{'id': 'k', 'entity': 'switch.v21b', 'ziel': None}]}))); ck(any('Geraet v21a: zwei Schreiber -- switch.v21b' in x for x in pruefe_stellen(GA)), 'V21 Sperre: Kontakt an einem Geraet hinter einem Stellweg -> zwei Schreiber')
+                        s21(g21('v21a', k21(schalten={'kontakte': [{'id': 'k', 'entity': 'switch.v21c', 'ziel': None}]}))); ck(any('switch.v21c nicht gegen zwei Schreiber geprueft' in x for x in pruefe_stellen(GA)), 'V21 Sperre: Kontakt nicht in der Geraeteliste -> nicht geprueft')
+                        s21(g21('v21a', k21(schalten={'kontakte': [{'id': 'k', 'entity': 'input_boolean.v21c', 'ziel': None}]}))); ck(pruefe_stellen(GA) == [], 'V21 Sperre: ein Helfer ohne Registry -> kein Befund (haengt nie an einem Geraet)')
+                        swp_ = next((n_ for n_, x_ in KK['stellwege'].items() if x_.get('platz') == pw_[1] and 'ha_profil' in x_.get('steller', [])), None)
+                        if swp_ is not None:
+                            T_ = json.loads(json.dumps(S0)); [d_.update(geraet=k21(stellweg=swp_, ha_regel=[], ha_regel_ids=[], schalten={'kontakte': [{'id': 'k', 'entity': 'switch.v21b', 'ziel': None}]})) for d_ in T_['dinge'] if d_['id'] == pw_[0]]
+                            s11(T_); ck(not any('switch.v21b' in x and 'zwei Schreiber' in x for x in pruefe_stellen(GA)), 'V21 Sperre: das Geraet am eigenen Katalog-Stellweg -- sein Platz sperrt es nicht %s' % pruefe_stellen(GA)[:1])
+                    # Rueckweg: GERAET = False
+                    s21(g21('v21a', k21()), stellwege={'ding_v21a': 'ha_profil'}); GERAET = False
+                    try:
+                        ck(any('abgeschaltet' in x for x in pruefe()) and wg(stellweg, 'ding_v21a') == 'KeyError' and wg(geraet, 'v21a') == 'ValueError', 'V21: Schalter GERAET aus -> pruefe() sagt es, kein Stellweg des Geraets')
+                    finally:
+                        GERAET = True
+                    T_ = s21(g21('v21a', k21())); T_['entwurf'] = True; s11(T_); ck(wg(geraete) == 'ValueError' and geraete_hinweise() == [], 'V21: Entwurf -> geraete() wirft (wie dinge())')
+                    # der Standort selbst mit seinen Geraeten (falls er welche traegt): kein Befund, die Ausnahmen als Hinweis
+                    if any('geraet' in d_ for d_ in SG['dinge']):
+                        s11(SG); nfa_ = sum(len((d_['geraet'].get('schutz') or {}).get('fremd_aus') or []) for d_ in SG['dinge'] if isinstance(d_.get('geraet'), dict))
+                        ck(pruefe() == p0 and len(geraete()) == sum(1 for d_ in SG['dinge'] if 'geraet' in d_) and (len(geraete_hinweise()) >= nfa_) and stellwege_dinge() == [],
+                           'V21: der Standort mit Geraeten -> kein Befund, %d Geraete, %d Hinweise %s' % (sum(1 for d_ in SG['dinge'] if 'geraet' in d_), len(geraete_hinweise()), pruefe()[-1:]))
+                        ohne_t_ = lambda x_: {k_: ohne_t_(v_) for k_, v_ in x_.items() if k_ != 'text'} if isinstance(x_, dict) else ([ohne_t_(v_) for v_ in x_] if isinstance(x_, list) else x_)
+                        ck(all('$' not in json.dumps(ohne_t_({k_: profil(g_)[k_] for k_ in ('ein', 'aus', 'halten')})) for g_ in geraete() if (g_.get('schalten') or {}).get('profil')), 'V21: die Profile des Standorts sind ganz aufgeloest (ohne Texte)')
+                        ck(ohne_geraete(SG, KK) == S0 and not any('geraet' in d_ for d_ in S0['dinge']), 'V21: ohne_geraete() nimmt Bloecke und ihre Stellweg-Eintraege')
+                    s11(S0)
         except Exception as x:
             ck(False, 'V11: Absturz im Selbsttest %s: %s' % (type(x).__name__, str(x)[:200]))
         finally:
@@ -3006,9 +4210,73 @@ def selftest():
     return 0 if not fe else 1
 
 
+MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("            r[k] = _tief_mischen(basis[k], v) if k in basis else json.loads(json.dumps(v))", "            r[k] = json.loads(json.dumps(basis[k])) if k in basis else json.loads(json.dumps(v))", 'Mischen: das Geraet gewinnt'),
+    ("    fehlt = [k for k in _GERAET_PFLICHT if k not in g]", "    fehlt = []", 'Pflichtfelder des Blocks'),
+    ("                elif k['entity'].split('.', 1)[0] not in dom:", "                elif False:", 'Kontakt-Entity in falscher Domain'),
+    ("    if e is None and not vl:\n        f.append('%s: Verweis ohne entity' % wo)", "    if False:\n        f.append('%s: Verweis ohne entity' % wo)", 'Verweis ohne entity'),
+    ("    if 'op' not in b or b['op'] is None:", "    if False:", 'Bedingung ohne op'),
+    ("        if pr is not None and (not isinstance(pr, str) or pr not in _geraete_profile()):", "        if False:", 'unbekanntes Profil'),
+    ("            elif ka == 'schalter' and nk and len(w) != nk:", "            elif False:", 'Stufen = Kontakte'),
+    ("        if len(L) > 1:\n            for n in L:", "        if False:\n            for n in L:", 'ein Stellweg hoechstens ein Geraet'),
+    ("        if len(besitzer) != 1:", "        if False:", 'zwei Schreiber: dieselbe Entity an zwei Geraeten'),
+    ("            if erlaubt and all(isinstance(d_, str) and d_.endswith('.turn_off') for d_ in di):", "            if erlaubt:", 'fremd_aus nur fuer AUS'),
+    ("            erlaubt = sorted(set(fa.get(b, [])) & hr.get(n, set()))", "            erlaubt = sorted(set(fa.get(b, [])))", 'fremd_aus nennt eine ha_regel des Schreibers'),
+    ("                if not frei:", "                if False:", 'zwei Schreiber: Rolle eines anderen Stellwegs'),
+    ("            if e in v20e and v20e[e] != n:", "            if False:", 'zwei Schreiber: Stellweg je Ding'),
+    ("        elif w != 'eigen' and lf and 'eigen' in x['steller'] and not (w == 'ha_profil' and _geraet_waechter(a_)):", "        elif w != 'eigen' and lf and 'eigen' in x['steller']:", 'zwei Steller entfaellt mit Geraet und ha_regel'),
+    ("and not (w == 'ha_profil' and _geraet_waechter(a_)):", "and not _geraet_waechter(a_):", 'nur ha_profil hebt zwei Steller auf (niemand nicht)'),
+    ("        return any(e.get('stellweg') == name and not st['fehler'].get(n) and isinstance(e.get('ha_regel'), list) and e['ha_regel'] for n, e in st['eintraege'].items())", "        return any(e.get('stellweg') == name for n, e in st['eintraege'].items())", 'Waechter nur fuer ein heiles Geraet mit ha_regel'),
+    ("                steller = xa['vorgabe']", "                steller = 'ha_profil'", 'ding_<id> ohne Eintrag: Vorgabe niemand'),
+    ("    if st['fehler'][id_]:", "    if any(st['fehler'].values()):", 'geraet(): nur der eigene Befund sperrt'),
+    ("            elif fk.get('geraet') and fk['geraet'] in sp['geraete']:", "            elif False:", 'Sperre auf Geraete-Ebene'),
+    ("        sp = stellen_sperre([d for d in D if ep is None or d.get('platz') != ep], auszug)", "        sp = stellen_sperre(D, auszug)", 'Sperre ohne den eigenen Platz'),
+    ("    if s.get('bei_fehler') not in ('abbrechen', 'weiter'):", "    if False:", 'Schritt: bei_fehler'),
+    ("    if v['schalten_art'] != v['vorschlag']['schalten'].get('art') or v['ziel_art'] != v['vorschlag']['ziel'].get('art'):", "    if False:", 'Vorlage: Arten = Vorschlag'),
+    ("        if not GERAET:\n            F[n].append(", "        if False:\n            F[n].append(", 'Rueckweg GERAET = False'),
+    ("    dn |= set(_geraet_ding_namen_roh())", "    dn |= set()", 'nicht_scharf kennt ding_<id> eines Geraets'),
+    ("        if isinstance(su.get('fremd_aus'), list) and hr & set(x for x in su['fremd_aus'] if isinstance(x, str)):", "        if False:", 'Platzhalter $fremd_aus: Kontakte der Geraete mit fremd_aus'),
+    ("                        neu += [dict(b, entity=x) for x in fa]", "                        neu += [b]", 'Platzhalter $fremd_aus in nur_wenn: je Entity eine Bedingung'),
+    ("            if not L:\n                return None   # nichts abzuwerfen", "            if False:\n                return None   # nichts abzuwerfen", 'Platzhalter $fremd_aus leer: Schritt entfaellt'),
+    ("            return _PLATZHALTER_TEXT.sub(lambda m: eins('$' + m.group(1)), v)", "            return v", 'Platzhalter im Text einer Meldung'),
+    ("        for e, woher, dienst in _schreib_entities(g, st['profile'].get(n)):", "        for e, woher, dienst in _schreib_entities(g):", 'zwei Schreiber mit dem aufgeloesten Profil'),
+    ("        if x not in K_:\n            f.append('%s: Platzhalter $rolle:%s", "        if False:\n            f.append('%s: Platzhalter $rolle:%s", 'Platzhalter $rolle: Schluessel des Katalogs'),
+    ("            if k is None or not _eid_ok(k.get('entity')):", "            if k is None:", 'Platzhalter $kontakt unaufloesbar -> Befund'),
+]
+
+
+def mutanten():
+    """ANLAGE_V21: je Mutant eine Kopie dieser Datei in einem Wegwerf-Ordner (basis/anlage.py), --selbsttest gegen den Katalog und Standort dieses
+    Ordners (ANLAGE_DIR) muss rot sein. Letzte Zeile 'MUTANTEN ANLAGE_V21: n rot / m leben' (rc 0 nur ohne Lebende)."""
+    import subprocess, tempfile, shutil
+    src = open(os.path.abspath(__file__), encoding='ascii').read()
+    kopf = src[:src.index('MUTANTEN = [')]
+    rot = leben = 0
+    for alt, neu, was in MUTANTEN:
+        if kopf.count(alt) != 1:
+            print('  FEHL Mutant nicht eindeutig (%d): %s' % (kopf.count(alt), was)); leben += 1; continue
+        td = tempfile.mkdtemp(prefix='anlage_mut_')
+        try:
+            os.makedirs(os.path.join(td, 'basis'))
+            open(os.path.join(td, 'basis', 'anlage.py'), 'w', encoding='ascii').write(src.replace(alt, neu, 1))
+            env = dict(os.environ, ANLAGE_DIR=ordner())
+            r = subprocess.run([sys.executable, '-B', os.path.join(td, 'basis', 'anlage.py'), '--selbsttest'], capture_output=True, text=True, env=env, timeout=300)
+            z = (r.stdout.strip().splitlines() or [''])[-1]
+            if r.returncode != 0 and ' 0 FEHL' not in z:
+                rot += 1; print('  rot   %s' % was)
+            else:
+                leben += 1; print('  LEBT  %s (%s)' % (was, z[:120]))
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+    print('MUTANTEN %s: %d rot / %d leben' % (VERSION, rot, leben))
+    return 0 if leben == 0 else 1
+
+
 if __name__ == '__main__':
     if sys.argv[1:] == ['--selbsttest']:
         sys.exit(selftest())
+    if sys.argv[1:] == ['--mutanten']:   # ANLAGE_V21
+        sys.exit(mutanten())
     if sys.argv[1:] == ['--pruefe']:
         p = pruefe_alles()
         kb = sorted(katalog().get('bausteine') or {})
@@ -3019,4 +4287,4 @@ if __name__ == '__main__':
         print('ANLAGE %s: %d Eintraege, %d zugeordnet, Bausteine %s . %s . %s' % (ordner(), len(katalog()['eintraege']), len(standort().get('zuordnung') or {}),
               ' '.join('%s %s' % (b, 'an' if hat(b) else 'aus') for b in kb) or '-', nd, 'OK' if not p else 'FEHL: ' + '; '.join(p)))
         sys.exit(0 if not p else 1)
-    print('Aufruf: anlage.py --selbsttest | --pruefe'); sys.exit(2)
+    print('Aufruf: anlage.py --selbsttest | --mutanten | --pruefe'); sys.exit(2)

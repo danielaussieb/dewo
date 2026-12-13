@@ -1,7 +1,8 @@
 # Schnittstelle Motor V1 (MOTOR_SCHNITTSTELLE_V1, 23./24.11.2026, Bauplan S1; Abschnitt 6 seit MOTOR_V3 29.11.2026, FUEHRT_V1;
 # Abschnitt 7 und Feld schutz seit MOTOR_V4 01.12.2026, SCHREIBWEG_V1; Abschnitte 8 und 9 seit MOTOR_V5 01.12.2026, e3212c;
 # Abschnitt 10 seit MOTOR_V6 01.12.2026, e3312d, WAECHTER_KANAL_V1; schutz.wp_angehalten und Feld bereich (Abschnitt 7) seit MOTOR_V8
-# 03.12.2026, e3412c, WP_ANHALTEN_V1; Abschnitt 11 und Feld stuetze seit MOTOR_V9 03.12.2026, e3512e, STUETZE_V1)
+# 03.12.2026, e3412c, WP_ANHALTEN_V1; Abschnitt 11 und Feld stuetze seit MOTOR_V9 03.12.2026, e3512e, STUETZE_V1; Abschnitt 12 und Feld
+# geraete seit MOTOR_V13 12./13.12.2026, App 0.15.0, GERAETE_ZUSTAND_V1)
 
 Der Motor ist EIN Prozess auf LXC 107 (`~/motor/motor.py --dienst`, systemd-Dienst `motor.service`). Er liest, plant spaeter und
 stellt spaeter; in S1 (Leselauf) startet er nichts und schreibt an kein Geraet und nicht an HA. Seit MOTOR_V3 (Betrieb `fuehrt`)
@@ -286,3 +287,40 @@ Schreibpfaden von Abschnitt 7 (POST auf die Stuetze 404, andere Methoden 405).
 - Werkzeug: `motor.py --stuetze [--warte S]` fragt den laufenden Motor (127.0.0.1) bis er DIESE Fassung meldet und die Stuetze mit Dateien und 0
   verweigert liefert; letzte Zeile `STUETZE OK ...` / `STUETZE FEHL ...`. Rueckweg: `stuetze_bilden.py --weg` (Datei weg = Weg aus); ein Motor vor
   MOTOR_V9 liest die Datei nicht.
+
+## 12 Geraete (GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1, MOTOR_V13; Vertrag ein/claude/GERAET_V1.md par. 4-6)
+
+Geraete = Dinge des Standorts mit Block `geraet` (anlage.json `dinge[]`), gelesen ueber `basis/geraete_tabelle.py` (GERAETE_TABELLE_V1) mit
+basis.anlage als Gegenprobe des Stellers. Stellweg je Geraet: `geraet.stellweg` (Katalog, z. B. `heizkurve`) oder `ding_<id>`. Ohne Geraete am
+Standort gibt es das Feld nicht, und Zustand, Schutz und Schreibweg sind byte-gleich MOTOR_V12. Schalter `GERAETE_ZUSTAND` in motor.py.
+
+- Zustand: Feld `geraete` `{<stellweg>: {id, name, status, wort, grund, stufe, steller, scharf, stellt_hier, zeuge, stand, alter_s, basis}}` je Geraet
+  mit Steller `ha_profil` (die anderen stellt Home Assistant -- kein Eintrag; ohne solche Geraete kein Feld). Sperrt der Standort ein solches
+  Geraet (Befund), steht es mit `wort` Fehler und dem Grund da. Quelle: der Kanal `<Steller-Heim>/treiber/<stellweg>/kanal.json` (MOTOR_STELLER_HOME; App: das Kettenheim), den
+  `basis/treiber_geraet.py` je Lauf schreibt (nie einem Verweis folgend gelesen). `status`, `grund`, `stufe`, `zeuge` (Objekt, z. B. `{gleich,
+  seit}`), `stand` aus dem Kanal; `alter_s` = jetzt - `stand`. `wort` (Anzeige, GERAET_V1 par. 5): `Fehler`, wenn der Kanal fehlt, kaputt,
+  aelter als 300 s ist oder sein Status mit FEHLER beginnt; sonst das Feld `wort` des Kanals, wenn es eines von `l\u00e4uft`, `wartet auf Sonne`,
+  `gesperrt`, `aus`, `Fehler` ist; sonst `l\u00e4uft` bei Stufe > 0, sonst `aus`. `steller` und `name` aus dem Standort. `scharf` = der
+  Umschalter in `~/motor/scharf.json` (siehe unten). `stellt_hier` (wie STELLER_AUSSEN_V1 -- die Schutz-Automation der Integration stellt nur
+  Werte zurueck, die von uns stammen): `{entity: wert}` unserer Nicht-Normal-Werte aus dem Kanal (Feld `stellt_hier` von TREIBER_GERAET_V1),
+  aus dem LETZTEN Kanal, auch ohne Treiber-Marker (RUECKZUG_V1) und unabhaengig von seinem Alter (STELLT_HIER_ALT_V1, Zweitpruefung N2) --
+  das Alter steht in `alter_s`; `{}` nur, wenn der Kanal es leer sagt, kein Objekt traegt, fehlt oder das Geraet vom Standort gesperrt ist.
+  Die Integration stellt je Geraet zurueck, wenn `alter_s` > 600 s und `stellt_hier` nicht leer ist (der Treiber laeuft nicht, der Motor lebt).
+  `basis` (BASIS_ZUSTAND_V1, fuer den Schutz "Motor schweigt -> Normalzustand" der Integration): nur bei Geraeten der Art `zahl` (Heizkurve) eine
+  Zahl -- das Feld `basis` des Kanals (`{entity: zahl}` von TREIBER_GERAET_V1, oder eine Zahl), sonst `basis` aus `~/treiber/<stellweg>/basis.json`
+  (Ablage des Treibers, nie einem Verweis folgend); unbekannt, Schalter oder vom Standort gesperrtes Geraet: `null`.
+  Auch `basis` gilt unabhaengig vom Alter des Kanals.
+- Schreibtor (RUECKZUG_V1/V2): ohne scharf nur der Rueckzug -- `turn_off` (normal aus) bzw. `set_value` auf den Normalwert; bei normal `basis`
+  nur auf einen Wert, der gleich `basis.json` ist UND den das Tor selbst vor einem scharfen `set_value` gemerkt hat (7 Tage, hoechstens 20, Datei
+  im Ordner des Tors); hoechstens 3 Rueckzuege einer Zahl je Stunde und Stellglied.
+- `POST /api/v1/scharf` nimmt zusaetzlich die Stellwege der Geraete mit Steller `ha_profil` an (sonst 400 wie bisher). `true` nur mit bestandenem
+  Stellweg-Test des heutigen Stellers (`~/einrichtung/stellweg_test/*.json` Fassung STELLWEG_TEST_V1, steller `ha_profil`; Werkzeug
+  `werkzeug/stellweg_test_ha.py`) und ohne `nicht_scharf` -- dieselbe Regel `an_pruefen` wie jeder Stellweg mit Test (409 sonst). In der App
+  ist HOME `/data`; den Bericht uebernimmt start.py (GERAETE_TEST_KONFIG_V1) je Minute aus `<Konfigurationsordner>/stellweg_test/`.
+  GERAETE_SCHARF_V1: fuer ein Geraet heisst "an" ein Eintrag `{"scharf": true, "seit", "von", "grund": "von Hand an"}` in scharf.json (nie
+  "fehlt = scharf" wie bei den Akku-Stellwegen); ohne Eintrag ist ein Geraet aus. `false` schreibt `scharf: false`. Die Absturz-Regel schaltet nur
+  Geraete mit Eintrag true aus; ein Admin schaltet sie danach mit POST true wieder an (ohne neuen Test, wie bei jedem Stellweg).
+- `schutz.stellwege` traegt die Geraete-Stellwege mit Steller `ha_profil` wie jeden Stellweg mit Test (`scharf` nach GERAETE_SCHARF_V1, `test`,
+  `an_moeglich`, `kanal`, `marker`); ein Geraet hat keine eigene Freigabe: `freigabe` true, `stellt_hier` = `marker`.
+- Leser des Felds: die Integration (Sensor je Geraet `sensor.energiesteuerung_geraet_<id>`, Schutz-Automation "Motor schweigt"), der Waechter
+  (`motor/waechter.py` Regel `geraet_zeuge`, liest den Kanal selbst).

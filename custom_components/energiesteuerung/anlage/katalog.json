@@ -1,6 +1,6 @@
 {
- "version": "ANLAGE_KATALOG_V35",
- "hinweis": "BEREINIGT_V1 (01.12.2026): Texte ohne Ort und Person . E1 (OPTIMIEREN 4 Schritt 3): rolle = je Standort zuordnen (anlage.json), darf fehlen nur mit pflicht false; eigen = Regler und Ausgaben mit festem Namen; ableitung = heute HA-Vorlage, wandert mit E5 in den Rechner . E2 (V106): bausteine = Teile, die ein Standort haben kann oder nicht (anlage.json bausteine true/false); ihre Rollen sind dann Pflicht bzw. bleiben leer . V3 (byd v1.15, ROLLEN_BM_V1): die Rollen des byd-Managers; die evcc-Lesungen gehoeren zum Baustein auto . V4 (e0911h): Rollen von EcoFlow- und Deckel-Manager . V6 (w0911): Rollen des W\u00e4rmeplans (waermefelder.py) . V7 (Nacht 10.11., e1011a-g): Rollen von zeitreihe, modell, wp_laeufe, poll_guard, deckel_zeuge, kaelte_voraus, platte, gen24_*, zeitstrahl (takt nutzt vorhandene) . V8 (10.11., e1011k, E3 Stufe 1): auto.w in kW wie evcc liefert und alle Leser rechnen (byd x 1000, zeitstrahl, vt_03 kw) . V9 (10.11., e1011l, E3 Stufe 2 und OPTIMIEREN 4 (b)/(c)): ohne_wert (die Quelle liefert nur zeitweise: Wallbox ohne Ladung, die schlafende Delta 2, Wechselrichter-Zaehler nachts), bereich [min, max] und die fehlenden Einheiten aus der Messung 10.11.; Listen-Rollen (liste: true) fuer die PV-Zaehler und die Prognose je Dach; adressen (Geraete-Basis-URL je Standort) und ziele (Vorgabe netz_fuer_wp nie); wp.bilanz_rest_kwh entfaellt, regler.byd_ladefaktor traegt entfaellt (Div. 350: beide Helfer gibt es in HA nicht mehr, den Ladefaktor fragen byd und Verteiler noch) . V10 (10.11., e1011p, E3 Stufe 3): klasse {device_class, state_class} und woerter [Begriff, ...] je Rolle -- nur Hinweise fuer die Reihenfolge im Zuordnungs-Vorschlag (basis.anlage.vorschlag), nie Filter, nie Zuordnung; klasse nach der Groesse, wie HA sie vorsieht (auch wo die Entity des Referenzstandorts sie nicht traegt); woerter nur aus dem Text der Rolle, deutsch und englisch, ohne Marke, Ort, Geraetekennung und ohne den Wortlaut einer Integration . V11 (10.11., e1011q): regler.byd_ladefaktor entfaellt ganz (Div. 350 zu: byd v1.18 rechnet mit der Konstante 1,3, der Verteiler V109 fragt ihn nicht mehr) . V12 (10.11., e1011r, E3 Stufe 4): teile {name: {text}} und je Rolle teil -- die Rollen, die ihrem Text nach am selben Anlagenteil gemessen werden (Hausakku, Heizkreis, W\u00e4rmepumpe ...); ein Teil ist eine Frage an den Menschen (welches Ger\u00e4t ist das?), die Antwort kann ein Ger\u00e4t sein oder mehrere; eine Rolle ohne teil ist ihr eigener. Gruppiert nach dem Wortlaut der Rolle, nie danach, wie die Integrationen eines Standorts ihre Ger\u00e4te schneiden (basis.anlage.vorschlag_geraete sortiert die Ger\u00e4te eines Teils erst nach Tatsachen -- wie viele Rollen des Teils ein Ger\u00e4t f\u00fcllen kann --, dann nach den W\u00f6rtern; gemessen am Referenzstandort tragen bei Teilen mit wenigen Rollen die W\u00f6rter die Reihenfolge) . V13 (11.11., Block U1): arten {name: {text, kern, felder: {feld: {einheit, text[, liste][, stellt]}}}} -- ein Standort ist eine Liste von Dingen, jedes Ding hat eine Art; die f\u00fcnf Arten des Kerns (quelle, stromspeicher, waermespeicher, waermeerzeuger, verbraucher) und umgebung (keine Art des Kerns: Messwerte um die Anlage herum). Je Rolle art, platz und feld: was sie misst (feld) an welcher Art von Ding, geschnitten nach dem Wortlaut der Rolle, nie nach dem Ger\u00e4t, das sie an einem Standort liefert. plaetze {name: {art, text}} -- die festen Pl\u00e4tze des heutigen Rechners: seine Schl\u00fcssel (akku.soc, d2.soc, hk.pumpe) fragen je genau ein Ding; ein Ding am Standort (anlage.json dinge) nennt seinen Platz, daraus bildet basis.anlage die Zuordnung. Die Pl\u00e4tze tragen noch den Zuschnitt des ersten Standorts (zwei Heizkreise mit den Feldern ihres Reglers am Platz haus: kurve_a_c, kurve_b_c, schieber, schieber_stellwert, vorlauf_max_c; nennheizlast_w nur am nebengebaeude; f\u00fcnf benannte Ger\u00e4te; der Platz pv_zusatzakku; lade_kw neben lade_w; laden_aus_hausakku_ab) und fallen je Block weg, sobald der Kern die Liste einer Art liest (U3 Verbraucher, U4 Stromspeicher, U5 W\u00e4rme). Pflicht gilt je Ding: eine Pflicht-Rolle fehlt nur, wenn der Standort ein Ding an ihrem Platz hat. stellt: true = die Rolle ist ein Stellweg (Domain switch/number/select) . V15 (13.11., e2111a, Block U8c-1): pv.ac_w (Listen-Rolle, AC-Leistung je Wechselrichter-Ausgang) und wp.el_w (Listen-Rolle, elektrische Leistung der W\u00e4rmepumpe je Phase) f\u00fcr die Knotenbilanz der Grundlast im Rechner (grundlast.py); aus.grundlast = ihr Sensor . V16 (14.11., e2211b, Block N2): aus.hausverbrauch_bus und aus.wp_aufnahme = die zwei weiteren Sensoren von grundlast.py V2 (aus denselben Rollen; die Vorlagen haus.ac_bus_w und wp.aufnahme_w bleiben, bis ein Leser umgeschaltet wird) . V17 (17.11.2026, Nacht 8 N2 \"Messen und Stellen getrennt\", Nutzer 13.11. 20:10): adapter = die Stellwege eines Platzes {name: {text, platz[, baustein]}}; je Rolle adapter = der Stellweg, dem sie dient (Stellglied oder nur fuer ihn gemessen); ohne adapter misst die Rolle universell. Ein Baustein (auto, d2) nennt weiter alles, was sein Stellweg braucht (auch die Messwerte); ist er aus, duerfen die Messwerte des Platzes zugeordnet bleiben (ANLAGE_V10: \"aus, trotzdem zugeordnet\" nur fuer Rollen mit adapter) -- ein Zusatzakku oder ein Auto, das nur gemessen wird, ist ein gueltiger Standort (der Verteiler rechnet ihn mit Groesse null). heizkurve, heizkurve_ng und sg_ready haben keinen Baustein: ohne sie rechnet der Verteiler heute nicht (gemessen 13.11.), die Einrichtung fragt sie nicht ab, sondern zeigt sie auf der Seite Steuerung. . V19 (20.11.2026, Tag 11 T1): Stellweg und Baustein hausakku -- der Hausakku wird am Wechselrichter gestellt (Lade- und Entladefenster, Grenzen), ohne Rolle in HA; der Baustein haengt am Platz des Stellwegs. Ist er aus, wird der Hausakku nur gemessen: byd_manager und deckel_manager enden mit AUS, nichts wird geschrieben. Ein Stellweg ohne Rolle ist keine Faehigkeit des Baums, ihn traegt die Frage adapter.hausakku (Vorbelegung offen). . V20 (21.11.2026, EW1 T1, Plan \"ein Weg\"): aus.absicht = der eigene Sensor der Absicht (Verteiler V124 ABSICHT_V1: je Stellweg eine Reihe je Viertel mit Wort, Zusaetzen, ab/bis, Grund); die Attribute von sensor.verteiler bleiben, kein Leser in V124. . V21 (22.11.2026, EW2 T1, Plan \"ein Weg\", STELLER_V1): stellwege = je Stellweg, wer stellen kann (steller: eigen = der eigene Treiber dieser Steuerung, evcc, ha_profil = eine Entity oder ein Dienst in Home Assistant, niemand = nur Empfehlung), die Vorgabe, wenn der Standort nichts sagt und der Stellweg hier laeuft (vorgabe; sonst niemand), der Normalzustand ohne frische Absicht (normal: wort, zusatz, text; Woerter ausserhalb der Absicht V124: normal = das Geraet bzw. die Steuerung am Standort regelt selbst, unveraendert = nichts schreiben) und die Schutzregeln des Treibers (schutz: name, text). Namen = die Stellwege aus adapter, dazu ladeziel (am Baustein hausakku). Wer an einem Standort stellt, sagt anlage.json stellwege {name: steller} (der Referenzstandort traegt keinen Eintrag, der Stand ergibt sich); basis.anlage.stellweg(name) gibt beides zusammen. Kein Leser in den Managern: sie fragen weiter den Baustein. . V22 (23.11.2026, EW3 T1 Preis ohne Tibber): plaetze.netz.kennwerte = die Angaben, die ein Standort am Ding am Platz netz machen darf {name: {einheit, bereich, text, anzeige}} -- bezug_ct_kwh (fester Tarif, 5..200 ct/kWh), einspeisung_ct_kwh (0..50 ct/kWh, gilt nur ohne den Helfer regler.einspeiseverguetung), grundlast_w und jahresverbrauch_kwh (Startprofil der 48-h-Reihe, KALTSTART_ZR_V1); basis.anlage ANLAGE_V15 prueft Name, Zahl und Bereich an jedem Platz mit dieser Liste (ohne Liste bleiben Kennwerte frei). preis.tibber traegt ersatz_kennwert bezug_ct_kwh: die Pflicht-Rolle fehlt nur, wenn auch der feste Tarif fehlt (Verteiler V125 PREIS_FEST_V1 und zeitreihe.py PREIS_FEST_ZR_V1 rechnen ohne Tibber mit ihm). . V23 (24.11.2026, EW4 T1 Ziel am Standort): ziele.netz_fuer_wp traegt den zweiten Wert grundbedarf (die Waermepumpe regelt ihren Grundbedarf selbst und darf dafuer Netz nehmen; nur die Anhebung kommt aus dem Ueberschuss; Vorgabe bleibt nie) und werte_anzeige {wert: Klartext} -- die Einrichtung zeigt die Werte einer Ziel-Frage als Klartext (Integration INTEGRATION_V12). Verteiler V127 ZIEL_GRUNDBEDARF_V1: mit grundbedarf traegt die Absicht am Waermeerzeuger normal statt gesperrt, der Plan rechnet noch wie nie. stellwege.sg_ready.normal.text nennt beide Ziele (Wort normal unveraendert). . V24 (27.11.2026, EW4 T2 Paar ohne Puffer): plaetze.waermepumpe, plaetze.haus und plaetze.warmwasser tragen kennwerte wie netz -- cop, aufnahme_kw, min_lauf_min, min_pause_min (W\u00e4rmepumpe), verlust_kw_k und raum_max_c (Haus), ww_max_c (Warmwasser), je mit einheit, bereich, text, anzeige; fuehrung und speicher sind Wort-Kennwerte (wort: true statt bereich, basis.anlage ANLAGE_V16 prueft einen Text). Verteiler V128 DIREKT_PAAR_V1 liest sie (der Bereich steht nur hier), waermefelder.py liest verlust_kw_k wie bisher. . V25 (28.11.2026, Buendel e0312c Prognose-Summen zu Ende): ersatz_eintrag = ein anderer Eintrag des Katalogs, der eine Pflicht-Rolle ersetzt (Muster ersatz_kennwert): sie fehlt nur, wenn auch er fehlt -- pv.prognose_heute_kwh: die Liste je Dach pv.prognose_heute_daecher_kwh (zugeordnet, nicht leer); pv.prognose_rest_kwh: die Stundenprognose aus.zeitreihe_plan_48h (Attribut pv_w, eigener Eintrag, immer da; Verteiler V129 PROGNOSE_REST_V1 rechnet den Rest daraus). pflicht_mit_platz = die Pflicht gilt nur mit einem Ding auch an diesem Platz -- wp.puffer_c: puffer (ohne Puffer liest V128 sie nicht). basis.anlage ANLAGE_V17. V26 (16.11.2026, Buendel e0412a): plaetze.hausakku.kennwerte floor_pct (%, 5..50) = die Untergrenze des Hausakkus, wenn die Floor-Vorlage akku.floor_effektiv am Standort fehlt (ohne_vorlage): zeitreihe.py, Verteiler und byd_manager rechnen damit, ohne Kennwert 15 % (basis.anlage ANLAGE_V18 floor_ohne_vorlage); am Ding des Hausakkus ist nur dieser Kennwert erlaubt. aus.absicht: anzeige ohne Fachwort. . V27 (20.11.2026, Buendel e0112e, U8c-2 Umschalten): haus.grundlast_kw zeigt auf den eigenen Rechner sensor.grundlast_rechner (grundlast.py, Gruppe eigen; vorher eine HA-Vorlage der Gruppe ableitung) -- alle Leser (zeitreihe, Verteiler, modell, lernen, takt) folgen dem Schluessel; aus.grundlast entfaellt (zwei Schluessel duerfen nicht dieselbe Entity tragen). . V28 (20.11.2026, Buendel e0712d, Div. 352 Entscheidung 4): regler.d2_reserve_pct = input_number.ecoflow_ost_reserve_pct (HAOS-Paket ecoflow_ost.yaml, 10..60 %, Vorgabe 30): die Reserve des Zusatzakkus in % der Anzeige -- darunter liefert der Plan nur, wenn ein Viertel der Prognose seiner eigenen PV ihn bis zum naechsten Abend wieder darueber bringt (Verteiler V132 D2_PERSPEKTIVE_V1); unlesbar oder ausserhalb 10..60 gilt 30 mit Grund. . V29 (24.11.2026, S4 Teil A1 NICHT_SCHARF_V1): stellwege.<name>.test = die Steller, f\u00fcr die es einen Stellweg-Test gibt (werkzeug/stellweg_test.py); ohne bestandenen Test oder ohne Test wird ein Stellweg als nicht scharf \u00fcbernommen (anlage.json nicht_scharf {stellweg: Grund}: geplant und angezeigt, niemand schreibt) . V31 (01.12.2026, WW_OBEN_V1): ww.oben_c = der obere Fuehler des Warmwasserspeichers (Feld oben_c der Art waermespeicher, nicht Pflicht); am Referenzstandort der ISG-Fuehler wie im alten Bild (der Fuehler am Holzkessel ww.eta_c ist seit Juli tot und bleibt fuer den Waermeplan) . V32 (01.12.2026, Buendel e3312a, GEN24_ADRESSE_V1): adressen.gen24 = die Basis-URL des Wechselrichters Fronius Gen24 (nicht Pflicht); basis.gen24 nimmt GEN24_HOST aus der Umgebung, sonst diese Adresse, sonst scheitert es laut -- keine Adresse im Code . V33 (07.12.2026, Buendel e4812a, RESTPLAN P4-0, ROLLEN_POLL_V1): regler.byd_soh und regler.byd_kapazitaet_ist = die zwei weiteren Ausgaben von byd_fronius_poll.py (Gesundheit und Kapazitaet des Hausakkus, vom Wechselrichter gelesen); damit schreibt der Poll alle vier Helfer ueber Rollen . V34 (09.12.2026, Buendel e5412a, BAU_2026-12-47 A1): regler.tibber_rest_max_ct, regler.tibber_rest_max_stunde, regler.tibber_min12_ct, regler.tibber_min12_stunde = die vier Helfer von tibber_peak_poll.py (feste Namen, --setup legt sie an); das Schreibtor V3 erlaubt dem Leser tibber set_value nur an genau diesen vier -- als eigen gehoeren die Namen zum Wortschatz des Pakets . V35 (11.12.2026, Buendel e5912c, RESTPLAN Q1, STELLWEG_DING_V1): stellweg_arten = Arten von Stellwegen, die ein Standort je Ding anlegt (kein fester Name im Katalog): entity = eine Entity in Home Assistant (Schalter switch/input_boolean, Zahl number/input_number, Auswahl select/input_select) an einem Ding der Art verbraucher, Steller ha_profil (der generische Entity-Treiber) oder niemand, Vorgabe niemand. Das Ding traegt in anlage.json stellweg {art, entity, woerter, normal {wort, text}, ablauf_s[, min_lauf_s, min_pause_s]}; der Stellweg heisst ding_<id des Dings>, wer stellt sagt anlage.json stellwege {ding_<id>: steller}, nicht scharf wie jeder Stellweg (nicht_scharf). Der Plan kennt dafuer keine Absicht: es gilt der Normalzustand des Dings. basis.anlage ANLAGE_V20; kein Standort traegt heute einen solchen Eintrag",
+ "version": "ANLAGE_KATALOG_V36",
+ "hinweis": "BEREINIGT_V1 (01.12.2026): Texte ohne Ort und Person . E1 (OPTIMIEREN 4 Schritt 3): rolle = je Standort zuordnen (anlage.json), darf fehlen nur mit pflicht false; eigen = Regler und Ausgaben mit festem Namen; ableitung = heute HA-Vorlage, wandert mit E5 in den Rechner . E2 (V106): bausteine = Teile, die ein Standort haben kann oder nicht (anlage.json bausteine true/false); ihre Rollen sind dann Pflicht bzw. bleiben leer . V3 (byd v1.15, ROLLEN_BM_V1): die Rollen des byd-Managers; die evcc-Lesungen gehoeren zum Baustein auto . V4 (e0911h): Rollen von EcoFlow- und Deckel-Manager . V6 (w0911): Rollen des W\u00e4rmeplans (waermefelder.py) . V7 (Nacht 10.11., e1011a-g): Rollen von zeitreihe, modell, wp_laeufe, poll_guard, deckel_zeuge, kaelte_voraus, platte, gen24_*, zeitstrahl (takt nutzt vorhandene) . V8 (10.11., e1011k, E3 Stufe 1): auto.w in kW wie evcc liefert und alle Leser rechnen (byd x 1000, zeitstrahl, vt_03 kw) . V9 (10.11., e1011l, E3 Stufe 2 und OPTIMIEREN 4 (b)/(c)): ohne_wert (die Quelle liefert nur zeitweise: Wallbox ohne Ladung, die schlafende Delta 2, Wechselrichter-Zaehler nachts), bereich [min, max] und die fehlenden Einheiten aus der Messung 10.11.; Listen-Rollen (liste: true) fuer die PV-Zaehler und die Prognose je Dach; adressen (Geraete-Basis-URL je Standort) und ziele (Vorgabe netz_fuer_wp nie); wp.bilanz_rest_kwh entfaellt, regler.byd_ladefaktor traegt entfaellt (Div. 350: beide Helfer gibt es in HA nicht mehr, den Ladefaktor fragen byd und Verteiler noch) . V10 (10.11., e1011p, E3 Stufe 3): klasse {device_class, state_class} und woerter [Begriff, ...] je Rolle -- nur Hinweise fuer die Reihenfolge im Zuordnungs-Vorschlag (basis.anlage.vorschlag), nie Filter, nie Zuordnung; klasse nach der Groesse, wie HA sie vorsieht (auch wo die Entity des Referenzstandorts sie nicht traegt); woerter nur aus dem Text der Rolle, deutsch und englisch, ohne Marke, Ort, Geraetekennung und ohne den Wortlaut einer Integration . V11 (10.11., e1011q): regler.byd_ladefaktor entfaellt ganz (Div. 350 zu: byd v1.18 rechnet mit der Konstante 1,3, der Verteiler V109 fragt ihn nicht mehr) . V12 (10.11., e1011r, E3 Stufe 4): teile {name: {text}} und je Rolle teil -- die Rollen, die ihrem Text nach am selben Anlagenteil gemessen werden (Hausakku, Heizkreis, W\u00e4rmepumpe ...); ein Teil ist eine Frage an den Menschen (welches Ger\u00e4t ist das?), die Antwort kann ein Ger\u00e4t sein oder mehrere; eine Rolle ohne teil ist ihr eigener. Gruppiert nach dem Wortlaut der Rolle, nie danach, wie die Integrationen eines Standorts ihre Ger\u00e4te schneiden (basis.anlage.vorschlag_geraete sortiert die Ger\u00e4te eines Teils erst nach Tatsachen -- wie viele Rollen des Teils ein Ger\u00e4t f\u00fcllen kann --, dann nach den W\u00f6rtern; gemessen am Referenzstandort tragen bei Teilen mit wenigen Rollen die W\u00f6rter die Reihenfolge) . V13 (11.11., Block U1): arten {name: {text, kern, felder: {feld: {einheit, text[, liste][, stellt]}}}} -- ein Standort ist eine Liste von Dingen, jedes Ding hat eine Art; die f\u00fcnf Arten des Kerns (quelle, stromspeicher, waermespeicher, waermeerzeuger, verbraucher) und umgebung (keine Art des Kerns: Messwerte um die Anlage herum). Je Rolle art, platz und feld: was sie misst (feld) an welcher Art von Ding, geschnitten nach dem Wortlaut der Rolle, nie nach dem Ger\u00e4t, das sie an einem Standort liefert. plaetze {name: {art, text}} -- die festen Pl\u00e4tze des heutigen Rechners: seine Schl\u00fcssel (akku.soc, d2.soc, hk.pumpe) fragen je genau ein Ding; ein Ding am Standort (anlage.json dinge) nennt seinen Platz, daraus bildet basis.anlage die Zuordnung. Die Pl\u00e4tze tragen noch den Zuschnitt des ersten Standorts (zwei Heizkreise mit den Feldern ihres Reglers am Platz haus: kurve_a_c, kurve_b_c, schieber, schieber_stellwert, vorlauf_max_c; nennheizlast_w nur am nebengebaeude; f\u00fcnf benannte Ger\u00e4te; der Platz pv_zusatzakku; lade_kw neben lade_w; laden_aus_hausakku_ab) und fallen je Block weg, sobald der Kern die Liste einer Art liest (U3 Verbraucher, U4 Stromspeicher, U5 W\u00e4rme). Pflicht gilt je Ding: eine Pflicht-Rolle fehlt nur, wenn der Standort ein Ding an ihrem Platz hat. stellt: true = die Rolle ist ein Stellweg (Domain switch/number/select) . V15 (13.11., e2111a, Block U8c-1): pv.ac_w (Listen-Rolle, AC-Leistung je Wechselrichter-Ausgang) und wp.el_w (Listen-Rolle, elektrische Leistung der W\u00e4rmepumpe je Phase) f\u00fcr die Knotenbilanz der Grundlast im Rechner (grundlast.py); aus.grundlast = ihr Sensor . V16 (14.11., e2211b, Block N2): aus.hausverbrauch_bus und aus.wp_aufnahme = die zwei weiteren Sensoren von grundlast.py V2 (aus denselben Rollen; die Vorlagen haus.ac_bus_w und wp.aufnahme_w bleiben, bis ein Leser umgeschaltet wird) . V17 (17.11.2026, Nacht 8 N2 \"Messen und Stellen getrennt\", Nutzer 13.11. 20:10): adapter = die Stellwege eines Platzes {name: {text, platz[, baustein]}}; je Rolle adapter = der Stellweg, dem sie dient (Stellglied oder nur fuer ihn gemessen); ohne adapter misst die Rolle universell. Ein Baustein (auto, d2) nennt weiter alles, was sein Stellweg braucht (auch die Messwerte); ist er aus, duerfen die Messwerte des Platzes zugeordnet bleiben (ANLAGE_V10: \"aus, trotzdem zugeordnet\" nur fuer Rollen mit adapter) -- ein Zusatzakku oder ein Auto, das nur gemessen wird, ist ein gueltiger Standort (der Verteiler rechnet ihn mit Groesse null). heizkurve, heizkurve_ng und sg_ready haben keinen Baustein: ohne sie rechnet der Verteiler heute nicht (gemessen 13.11.), die Einrichtung fragt sie nicht ab, sondern zeigt sie auf der Seite Steuerung. . V19 (20.11.2026, Tag 11 T1): Stellweg und Baustein hausakku -- der Hausakku wird am Wechselrichter gestellt (Lade- und Entladefenster, Grenzen), ohne Rolle in HA; der Baustein haengt am Platz des Stellwegs. Ist er aus, wird der Hausakku nur gemessen: byd_manager und deckel_manager enden mit AUS, nichts wird geschrieben. Ein Stellweg ohne Rolle ist keine Faehigkeit des Baums, ihn traegt die Frage adapter.hausakku (Vorbelegung offen). . V20 (21.11.2026, EW1 T1, Plan \"ein Weg\"): aus.absicht = der eigene Sensor der Absicht (Verteiler V124 ABSICHT_V1: je Stellweg eine Reihe je Viertel mit Wort, Zusaetzen, ab/bis, Grund); die Attribute von sensor.verteiler bleiben, kein Leser in V124. . V21 (22.11.2026, EW2 T1, Plan \"ein Weg\", STELLER_V1): stellwege = je Stellweg, wer stellen kann (steller: eigen = der eigene Treiber dieser Steuerung, evcc, ha_profil = eine Entity oder ein Dienst in Home Assistant, niemand = nur Empfehlung), die Vorgabe, wenn der Standort nichts sagt und der Stellweg hier laeuft (vorgabe; sonst niemand), der Normalzustand ohne frische Absicht (normal: wort, zusatz, text; Woerter ausserhalb der Absicht V124: normal = das Geraet bzw. die Steuerung am Standort regelt selbst, unveraendert = nichts schreiben) und die Schutzregeln des Treibers (schutz: name, text). Namen = die Stellwege aus adapter, dazu ladeziel (am Baustein hausakku). Wer an einem Standort stellt, sagt anlage.json stellwege {name: steller} (der Referenzstandort traegt keinen Eintrag, der Stand ergibt sich); basis.anlage.stellweg(name) gibt beides zusammen. Kein Leser in den Managern: sie fragen weiter den Baustein. . V22 (23.11.2026, EW3 T1 Preis ohne Tibber): plaetze.netz.kennwerte = die Angaben, die ein Standort am Ding am Platz netz machen darf {name: {einheit, bereich, text, anzeige}} -- bezug_ct_kwh (fester Tarif, 5..200 ct/kWh), einspeisung_ct_kwh (0..50 ct/kWh, gilt nur ohne den Helfer regler.einspeiseverguetung), grundlast_w und jahresverbrauch_kwh (Startprofil der 48-h-Reihe, KALTSTART_ZR_V1); basis.anlage ANLAGE_V15 prueft Name, Zahl und Bereich an jedem Platz mit dieser Liste (ohne Liste bleiben Kennwerte frei). preis.tibber traegt ersatz_kennwert bezug_ct_kwh: die Pflicht-Rolle fehlt nur, wenn auch der feste Tarif fehlt (Verteiler V125 PREIS_FEST_V1 und zeitreihe.py PREIS_FEST_ZR_V1 rechnen ohne Tibber mit ihm). . V23 (24.11.2026, EW4 T1 Ziel am Standort): ziele.netz_fuer_wp traegt den zweiten Wert grundbedarf (die Waermepumpe regelt ihren Grundbedarf selbst und darf dafuer Netz nehmen; nur die Anhebung kommt aus dem Ueberschuss; Vorgabe bleibt nie) und werte_anzeige {wert: Klartext} -- die Einrichtung zeigt die Werte einer Ziel-Frage als Klartext (Integration INTEGRATION_V12). Verteiler V127 ZIEL_GRUNDBEDARF_V1: mit grundbedarf traegt die Absicht am Waermeerzeuger normal statt gesperrt, der Plan rechnet noch wie nie. stellwege.sg_ready.normal.text nennt beide Ziele (Wort normal unveraendert). . V24 (27.11.2026, EW4 T2 Paar ohne Puffer): plaetze.waermepumpe, plaetze.haus und plaetze.warmwasser tragen kennwerte wie netz -- cop, aufnahme_kw, min_lauf_min, min_pause_min (W\u00e4rmepumpe), verlust_kw_k und raum_max_c (Haus), ww_max_c (Warmwasser), je mit einheit, bereich, text, anzeige; fuehrung und speicher sind Wort-Kennwerte (wort: true statt bereich, basis.anlage ANLAGE_V16 prueft einen Text). Verteiler V128 DIREKT_PAAR_V1 liest sie (der Bereich steht nur hier), waermefelder.py liest verlust_kw_k wie bisher. . V25 (28.11.2026, Buendel e0312c Prognose-Summen zu Ende): ersatz_eintrag = ein anderer Eintrag des Katalogs, der eine Pflicht-Rolle ersetzt (Muster ersatz_kennwert): sie fehlt nur, wenn auch er fehlt -- pv.prognose_heute_kwh: die Liste je Dach pv.prognose_heute_daecher_kwh (zugeordnet, nicht leer); pv.prognose_rest_kwh: die Stundenprognose aus.zeitreihe_plan_48h (Attribut pv_w, eigener Eintrag, immer da; Verteiler V129 PROGNOSE_REST_V1 rechnet den Rest daraus). pflicht_mit_platz = die Pflicht gilt nur mit einem Ding auch an diesem Platz -- wp.puffer_c: puffer (ohne Puffer liest V128 sie nicht). basis.anlage ANLAGE_V17. V26 (16.11.2026, Buendel e0412a): plaetze.hausakku.kennwerte floor_pct (%, 5..50) = die Untergrenze des Hausakkus, wenn die Floor-Vorlage akku.floor_effektiv am Standort fehlt (ohne_vorlage): zeitreihe.py, Verteiler und byd_manager rechnen damit, ohne Kennwert 15 % (basis.anlage ANLAGE_V18 floor_ohne_vorlage); am Ding des Hausakkus ist nur dieser Kennwert erlaubt. aus.absicht: anzeige ohne Fachwort. . V27 (20.11.2026, Buendel e0112e, U8c-2 Umschalten): haus.grundlast_kw zeigt auf den eigenen Rechner sensor.grundlast_rechner (grundlast.py, Gruppe eigen; vorher eine HA-Vorlage der Gruppe ableitung) -- alle Leser (zeitreihe, Verteiler, modell, lernen, takt) folgen dem Schluessel; aus.grundlast entfaellt (zwei Schluessel duerfen nicht dieselbe Entity tragen). . V28 (20.11.2026, Buendel e0712d, Div. 352 Entscheidung 4): regler.d2_reserve_pct = input_number.ecoflow_ost_reserve_pct (HAOS-Paket ecoflow_ost.yaml, 10..60 %, Vorgabe 30): die Reserve des Zusatzakkus in % der Anzeige -- darunter liefert der Plan nur, wenn ein Viertel der Prognose seiner eigenen PV ihn bis zum naechsten Abend wieder darueber bringt (Verteiler V132 D2_PERSPEKTIVE_V1); unlesbar oder ausserhalb 10..60 gilt 30 mit Grund. . V29 (24.11.2026, S4 Teil A1 NICHT_SCHARF_V1): stellwege.<name>.test = die Steller, f\u00fcr die es einen Stellweg-Test gibt (werkzeug/stellweg_test.py); ohne bestandenen Test oder ohne Test wird ein Stellweg als nicht scharf \u00fcbernommen (anlage.json nicht_scharf {stellweg: Grund}: geplant und angezeigt, niemand schreibt) . V31 (01.12.2026, WW_OBEN_V1): ww.oben_c = der obere Fuehler des Warmwasserspeichers (Feld oben_c der Art waermespeicher, nicht Pflicht); am Referenzstandort der ISG-Fuehler wie im alten Bild (der Fuehler am Holzkessel ww.eta_c ist seit Juli tot und bleibt fuer den Waermeplan) . V32 (01.12.2026, Buendel e3312a, GEN24_ADRESSE_V1): adressen.gen24 = die Basis-URL des Wechselrichters Fronius Gen24 (nicht Pflicht); basis.gen24 nimmt GEN24_HOST aus der Umgebung, sonst diese Adresse, sonst scheitert es laut -- keine Adresse im Code . V33 (07.12.2026, Buendel e4812a, RESTPLAN P4-0, ROLLEN_POLL_V1): regler.byd_soh und regler.byd_kapazitaet_ist = die zwei weiteren Ausgaben von byd_fronius_poll.py (Gesundheit und Kapazitaet des Hausakkus, vom Wechselrichter gelesen); damit schreibt der Poll alle vier Helfer ueber Rollen . V34 (09.12.2026, Buendel e5412a, BAU_2026-12-47 A1): regler.tibber_rest_max_ct, regler.tibber_rest_max_stunde, regler.tibber_min12_ct, regler.tibber_min12_stunde = die vier Helfer von tibber_peak_poll.py (feste Namen, --setup legt sie an); das Schreibtor V3 erlaubt dem Leser tibber set_value nur an genau diesen vier -- als eigen gehoeren die Namen zum Wortschatz des Pakets . V35 (11.12.2026, Buendel e5912c, RESTPLAN Q1, STELLWEG_DING_V1): stellweg_arten = Arten von Stellwegen, die ein Standort je Ding anlegt (kein fester Name im Katalog): entity = eine Entity in Home Assistant (Schalter switch/input_boolean, Zahl number/input_number, Auswahl select/input_select) an einem Ding der Art verbraucher, Steller ha_profil (der generische Entity-Treiber) oder niemand, Vorgabe niemand. Das Ding traegt in anlage.json stellweg {art, entity, woerter, normal {wort, text}, ablauf_s[, min_lauf_s, min_pause_s]}; der Stellweg heisst ding_<id des Dings>, wer stellt sagt anlage.json stellwege {ding_<id>: steller}, nicht scharf wie jeder Stellweg (nicht_scharf). Der Plan kennt dafuer keine Absicht: es gilt der Normalzustand des Dings. basis.anlage ANLAGE_V20; kein Standort traegt heute einen solchen Eintrag . V36 (12.12.2026, Bau 1 Geraetekern, GERAET_V1): geraete_vorlagen {id: {text, anzeige, schalten_art, ziel_art, vorschlag}} = Vorlagen fuer den Block geraet eines Dings (vorschlag = ein vollstaendiger Block mit Vorschlagswerten, Entities null; das Ding nennt vorlage und gewinnt beim tiefen Mischen); geraete_profile {id: {text, quelle, schritt, ein, aus, halten {ein, aus}}} = Schrittfolgen beim Einschalten, Ausschalten und Halten (stiebel_wpm_sg4 woertlich aus der WP-Automation des Referenzstandorts, geschuetzte Mechanik); stellwege.heizkurve.test um ha_profil (der Stellweg-Test des Geraete-Treibers); Profile nennen keine Entity, sondern Platzhalter ($kontakt, $fremd_aus, $rolle:<schluessel>), dazu die Rollen wp.heizkurve_steigung, wp.komfort_hk_c, wp.komfort_ww_c, wp.eco_ww_c, wp.betriebsart (Felder der Art waermeerzeuger; die Stopp-Zaehler sind die eigenen zaehler.wp_stopp_*). basis.anlage ANLAGE_V21",
  "eintraege": {
   "akku.deckel_effektiv": {
    "gruppe": "ableitung",
@@ -2226,6 +2226,90 @@
    "gruppe": "eigen",
    "eid": "counter.wp_stopp_weich",
    "text": "eigener Z\u00e4hler (Paket wp_stopp_zaehler)"
+  },
+  "wp.heizkurve_steigung": {
+   "gruppe": "rolle",
+   "domain": [
+    "number"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "W\u00e4rmepumpe: Steigung der Heizkurve im Heizkreis 1 (stellt die Steuerung beim Start und Stopp)",
+   "woerter": [
+    "heizkurve|heating curve",
+    "steigung|rise|slope"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "heizkurve_steigung"
+  },
+  "wp.komfort_hk_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "number"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "W\u00e4rmepumpe: Komfort-Solltemperatur Heizkreis 1 (stellt die Steuerung beim Start und Stopp)",
+   "woerter": [
+    "komfort|comfort",
+    "heizkreis|hk1|heating circuit"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "komfort_hk_c"
+  },
+  "wp.komfort_ww_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "number"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "W\u00e4rmepumpe: Komfort-Solltemperatur Warmwasser (stellt die Steuerung beim Start und Stopp)",
+   "woerter": [
+    "komfort|comfort",
+    "warmwasser|water|dhw"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "komfort_ww_c"
+  },
+  "wp.eco_ww_c": {
+   "gruppe": "rolle",
+   "domain": [
+    "number"
+   ],
+   "einheit": "\u00b0C",
+   "pflicht": false,
+   "text": "W\u00e4rmepumpe: ECO-Solltemperatur Warmwasser (stellt die Steuerung beim Start und Stopp)",
+   "woerter": [
+    "eco",
+    "warmwasser|water|dhw"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "eco_ww_c"
+  },
+  "wp.betriebsart": {
+   "gruppe": "rolle",
+   "domain": [
+    "select"
+   ],
+   "einheit": null,
+   "pflicht": false,
+   "text": "W\u00e4rmepumpe: Betriebsart (stellt die Steuerung beim Start und Stopp)",
+   "woerter": [
+    "betriebsart|operation mode|operating mode"
+   ],
+   "teil": "waermepumpe",
+   "art": "waermeerzeuger",
+   "platz": "waermepumpe",
+   "feld": "betriebsart"
   }
  },
  "bausteine": {
@@ -2589,6 +2673,31 @@
      "einheit": "W",
      "text": "elektrische Leistung je Phase bzw. Messger\u00e4t (die Summe ist die Aufnahme)",
      "liste": true
+    },
+    "heizkurve_steigung": {
+     "einheit": null,
+     "text": "Steigung der Heizkurve (Stellglied)",
+     "stellt": true
+    },
+    "komfort_hk_c": {
+     "einheit": "\u00b0C",
+     "text": "Komfort-Solltemperatur Heizkreis (Stellglied)",
+     "stellt": true
+    },
+    "komfort_ww_c": {
+     "einheit": "\u00b0C",
+     "text": "Komfort-Solltemperatur Warmwasser (Stellglied)",
+     "stellt": true
+    },
+    "eco_ww_c": {
+     "einheit": "\u00b0C",
+     "text": "ECO-Solltemperatur Warmwasser (Stellglied)",
+     "stellt": true
+    },
+    "betriebsart": {
+     "einheit": null,
+     "text": "Betriebsart (Stellglied)",
+     "stellt": true
     }
    }
   },
@@ -3032,7 +3141,9 @@
      "text": "ein Griff von Hand am Schieber der Heizkurve gilt"
     }
    ],
-   "test": []
+   "test": [
+    "ha_profil"
+   ]
   },
   "heizkurve_ng": {
    "text": "Heizkreis Nebengeb\u00e4ude: Heizkurve",
@@ -3097,6 +3208,1263 @@
    "test": [
     "ha_profil"
    ]
+  }
+ },
+ "geraete_vorlagen": {
+  "luefter_abwaerme": {
+   "text": "L\u00fcfter, der Abw\u00e4rme aus einem warmen Raum (Heizraum) in kalte R\u00e4ume schiebt: n\u00f6tig unter einer H\u00f6chsttemperatur des Ziels, gern bei \u00dcberschuss-Plan oder laufendem Heizkreis",
+   "anzeige": "Abw\u00e4rme-L\u00fcfter",
+   "schalten_art": "schalter",
+   "ziel_art": "waerme_verschieben",
+   "vorschlag": {
+    "fassung": "GERAET_V1",
+    "vorlage": "luefter_abwaerme",
+    "name": "Abw\u00e4rme-L\u00fcfter",
+    "stellweg": null,
+    "ha_regel": [],
+    "rang": 40,
+    "schalten": {
+     "art": "schalter",
+     "kontakte": [
+      {
+       "id": "luefter",
+       "entity": null,
+       "ziel": null
+      }
+     ],
+     "normal": "aus",
+     "profil": null
+    },
+    "leistung": {
+     "art": "fest",
+     "w": 50,
+     "messung": null
+    },
+    "ziel": {
+     "art": "waerme_verschieben",
+     "quelle": {
+      "id": "quelle",
+      "entities": [
+       null,
+       null
+      ],
+      "wahl": "erster",
+      "bereich": [
+       -30,
+       80
+      ]
+     },
+     "ziel": {
+      "id": "ziel",
+      "entities": [
+       null,
+       null
+      ],
+      "wahl": "min",
+      "bereich": [
+       -30,
+       80
+      ]
+     },
+     "gefaelle_min_k": {
+      "entity": null,
+      "vorgabe": null
+     },
+     "hoechstens": {
+      "noetig": {
+       "entity": null,
+       "vorgabe": null
+      },
+      "gern": {
+       "entity": null,
+       "vorgabe": null
+      },
+      "gern_gueltig": [
+       10,
+       20
+      ]
+     }
+    },
+    "woraus": {
+     "noetig": {
+      "immer": true,
+      "ohne_plan": true
+     },
+     "gern": {
+      "absicht": true,
+      "export_min_kwh": 5.0,
+      "wenn": [
+       {
+        "entity": null,
+        "op": "in",
+        "wert": [
+         "Ein",
+         "ein",
+         "EIN",
+         "On",
+         "on",
+         "An",
+         "an",
+         "1",
+         "true",
+         "True",
+         "Laeuft",
+         "laeuft"
+        ],
+        "seit_min": 5,
+        "unlesbar": "falsch",
+        "text": "Kreis heizt"
+       }
+      ],
+      "ueberschuss": null
+     },
+     "budget": null
+    },
+    "schutz": {
+     "min_lauf_min": 0,
+     "pause_min": 0,
+     "starts_tag": null,
+     "zeitfenster": null,
+     "freigabe": {
+      "entity": null,
+      "op": "==",
+      "wert": "on",
+      "unlesbar": "falsch",
+      "text": "Automatik aus"
+     },
+     "sperren": [
+      {
+       "entity": null,
+       "op": "<",
+       "wert": {
+        "entity": null,
+        "vorgabe": null
+       },
+       "unlesbar": "wahr",
+       "text": "Puffer zu kalt"
+      },
+      {
+       "entity": null,
+       "attribut": "sperre",
+       "op": "!=",
+       "wert": "false",
+       "frisch_min": 15,
+       "unlesbar": "wahr",
+       "text": "Tor vermutet"
+      }
+     ],
+     "hand_min": 60,
+     "frische_min": null,
+     "fremd_aus": [],
+     "ablauf_s": 600
+    },
+    "ha_regel_ids": []
+   }
+  },
+  "heizkoerper_elektrisch": {
+   "text": "Elektrischer Heizk\u00f6rper mit einem oder zwei Kontakten (Stufen), h\u00e4lt eine Raumtemperatur nur aus \u00dcberschuss, mit Tagesbudget",
+   "anzeige": "Elektrischer Heizk\u00f6rper",
+   "schalten_art": "schalter",
+   "ziel_art": "temperatur_halten",
+   "vorschlag": {
+    "fassung": "GERAET_V1",
+    "vorlage": "heizkoerper_elektrisch",
+    "name": "Elektrischer Heizk\u00f6rper",
+    "stellweg": null,
+    "ha_regel": [],
+    "rang": 30,
+    "schalten": {
+     "art": "schalter",
+     "kontakte": [
+      {
+       "id": "oben",
+       "entity": null,
+       "ziel": "oben"
+      },
+      {
+       "id": "unten",
+       "entity": null,
+       "ziel": "unten"
+      }
+     ],
+     "normal": "aus",
+     "profil": null
+    },
+    "leistung": {
+     "art": "stufen",
+     "w": [
+      1000,
+      2000
+     ],
+     "messung": null
+    },
+    "ziel": {
+     "art": "temperatur_halten",
+     "hysterese_k": 0.5,
+     "plus_k": {
+      "entity": null,
+      "vorgabe": 3
+     },
+     "fuehler": [
+      {
+       "id": "oben",
+       "wahl": "erster",
+       "bereich": [
+        -900,
+        900
+       ],
+       "entities": [
+        {
+         "entity": null,
+         "max_alter_h": 2,
+         "alter_attribut": "quelle_stand",
+         "soll": {
+          "entity": null,
+          "vorgabe": 23
+         }
+        },
+        {
+         "entity": null,
+         "soll": {
+          "entity": null,
+          "vorgabe": 22
+         }
+        },
+        {
+         "entity": null,
+         "soll": {
+          "entity": null,
+          "vorgabe": 22
+         }
+        }
+       ]
+      },
+      {
+       "id": "unten",
+       "wahl": "erster",
+       "bereich": [
+        -900,
+        900
+       ],
+       "entities": [
+        {
+         "entity": null,
+         "max_alter_h": 2,
+         "alter_attribut": "quelle_stand",
+         "soll": {
+          "entity": null,
+          "vorgabe": 23
+         }
+        },
+        {
+         "entity": null,
+         "soll": {
+          "entity": null,
+          "vorgabe": 22
+         }
+        },
+        {
+         "entity": null,
+         "soll": {
+          "entity": null,
+          "vorgabe": 22
+         }
+        }
+       ]
+      }
+     ]
+    },
+    "woraus": {
+     "noetig": {
+      "immer": false,
+      "ohne_plan": false
+     },
+     "gern": {
+      "absicht": true,
+      "wenn": [],
+      "ueberschuss": {
+       "ein_w": [
+        500,
+        950
+       ],
+       "aus_w": [
+        350,
+        800
+       ],
+       "netz_w": null,
+       "glaetten_min": 5,
+       "reserve": "rang"
+      }
+     },
+     "budget": {
+      "heute_kwh": {
+       "entity": null,
+       "vorgabe": 0
+      },
+      "max_kwh": {
+       "entity": null,
+       "vorgabe": 3
+      },
+      "max_kwh_vorladen": {
+       "entity": null,
+       "vorgabe": 8
+      }
+     }
+    },
+    "schutz": {
+     "min_lauf_min": 0,
+     "pause_min": 0,
+     "starts_tag": null,
+     "zeitfenster": null,
+     "freigabe": {
+      "entity": null,
+      "op": "==",
+      "wert": "on",
+      "unlesbar": "falsch",
+      "text": "Freigabe aus"
+     },
+     "sperren": [],
+     "hand_min": 60,
+     "frische_min": null,
+     "fremd_aus": [],
+     "ablauf_s": 300
+    },
+    "ha_regel_ids": []
+   }
+  },
+  "heizkurve": {
+   "text": "Heizkurve eines Heizkreises \u00fcber eine Zahl in Home Assistant (Basis, Urlaub absenken, Estrich anheben, Basis automatisch) -- am Stellweg heizkurve",
+   "anzeige": "Heizkurve",
+   "schalten_art": "zahl",
+   "ziel_art": "sollwert",
+   "vorschlag": {
+    "fassung": "GERAET_V1",
+    "vorlage": "heizkurve",
+    "name": "Heizkurve",
+    "stellweg": "heizkurve",
+    "ha_regel": [],
+    "rang": 20,
+    "schalten": {
+     "art": "zahl",
+     "entity": null,
+     "bereich": [
+      -100,
+      100
+     ],
+     "schritt": 10,
+     "normal": "basis",
+     "bestaetige": null,
+     "profil": null
+    },
+    "leistung": {
+     "art": "stufenlos",
+     "w": 0,
+     "messung": null
+    },
+    "ziel": {
+     "art": "sollwert",
+     "basis_auto": {
+      "entity": null,
+      "op": "==",
+      "wert": "on",
+      "unlesbar": "falsch",
+      "text": "Heizkurve automatisch aus"
+     }
+    },
+    "woraus": {
+     "noetig": {
+      "immer": false,
+      "ohne_plan": false
+     },
+     "gern": {
+      "absicht": true,
+      "wenn": [],
+      "ueberschuss": null
+     },
+     "budget": null
+    },
+    "schutz": {
+     "min_lauf_min": 0,
+     "pause_min": 0,
+     "starts_tag": null,
+     "zeitfenster": null,
+     "freigabe": null,
+     "sperren": [],
+     "hand_min": null,
+     "frische_min": null,
+     "fremd_aus": [],
+     "ablauf_s": 1800
+    },
+    "ha_regel_ids": []
+   }
+  },
+  "waermepumpe_speicher": {
+   "text": "W\u00e4rmepumpe \u00fcber einen SG-Ready-Kontakt, l\u00e4dt einen Speicher (Puffer) -- am Stellweg sg_ready; Profil je Hersteller (stiebel_wpm_sg4)",
+   "anzeige": "W\u00e4rmepumpe",
+   "schalten_art": "schalter",
+   "ziel_art": "speicher",
+   "vorschlag": {
+    "fassung": "GERAET_V1",
+    "vorlage": "waermepumpe_speicher",
+    "name": "W\u00e4rmepumpe",
+    "stellweg": "sg_ready",
+    "ha_regel": [],
+    "rang": 10,
+    "schalten": {
+     "art": "schalter",
+     "kontakte": [
+      {
+       "id": "sg4",
+       "entity": null,
+       "ziel": null
+      }
+     ],
+     "normal": "aus",
+     "profil": "stiebel_wpm_sg4"
+    },
+    "leistung": {
+     "art": "fest",
+     "w": {
+      "entity": null,
+      "vorgabe": 1900
+     },
+     "messung": null,
+     "laeuft": null
+    },
+    "ziel": {
+     "art": "speicher"
+    },
+    "woraus": {
+     "noetig": {
+      "immer": false,
+      "ohne_plan": false
+     },
+     "gern": {
+      "absicht": true,
+      "wenn": [],
+      "ueberschuss": null
+     },
+     "budget": null
+    },
+    "schutz": {
+     "min_lauf_min": {
+      "entity": null,
+      "vorgabe": 45
+     },
+     "pause_min": 30,
+     "freigabe": {
+      "entity": null,
+      "op": "==",
+      "wert": "on",
+      "unlesbar": "falsch",
+      "text": "Freigabe aus"
+     },
+     "sperren": [],
+     "hand_min": null,
+     "fremd_aus": [],
+     "ablauf_s": 1200
+    },
+    "ha_regel_ids": []
+   }
+  },
+  "heizstab_ww": {
+   "text": "Heizstab im Warmwasserspeicher (ein Kontakt): h\u00e4lt eine Warmwassertemperatur nur aus \u00dcberschuss, beim Vorladen h\u00f6her",
+   "anzeige": "Heizstab Warmwasser",
+   "schalten_art": "schalter",
+   "ziel_art": "temperatur_halten",
+   "vorschlag": {
+    "fassung": "GERAET_V1",
+    "vorlage": "heizstab_ww",
+    "name": "Heizstab Warmwasser",
+    "stellweg": null,
+    "ha_regel": [],
+    "ha_regel_ids": [],
+    "rang": 50,
+    "schalten": {
+     "art": "schalter",
+     "kontakte": [
+      {
+       "id": "heizstab",
+       "entity": null,
+       "ziel": "ww"
+      }
+     ],
+     "normal": "aus",
+     "profil": null
+    },
+    "leistung": {
+     "art": "fest",
+     "w": 3000,
+     "messung": null
+    },
+    "ziel": {
+     "art": "temperatur_halten",
+     "fuehler": [
+      {
+       "id": "ww",
+       "entities": [
+        null
+       ],
+       "wahl": "erster",
+       "bereich": [
+        0,
+        95
+       ]
+      }
+     ],
+     "soll": {
+      "entity": null,
+      "vorgabe": 55
+     },
+     "hysterese_k": 3,
+     "plus_k": {
+      "entity": null,
+      "vorgabe": 10
+     }
+    },
+    "woraus": {
+     "noetig": {
+      "immer": false,
+      "ohne_plan": false
+     },
+     "gern": {
+      "absicht": true,
+      "wenn": [],
+      "ueberschuss": {
+       "ein_w": [
+        3300
+       ],
+       "aus_w": [
+        2700
+       ],
+       "netz_w": null,
+       "glaetten_min": 5,
+       "reserve": "rang"
+      }
+     },
+     "budget": null
+    },
+    "schutz": {
+     "min_lauf_min": 5,
+     "pause_min": 5,
+     "starts_tag": null,
+     "zeitfenster": null,
+     "freigabe": null,
+     "sperren": [],
+     "hand_min": 60,
+     "frische_min": 15,
+     "fremd_aus": [],
+     "ablauf_s": 300
+    }
+   }
+  },
+  "umwaelzpumpe": {
+   "text": "Umw\u00e4lzpumpe, die W\u00e4rme aus einem warmen in einen k\u00e4lteren Speicher pumpt (z. B. Puffer -> Warmwasser): n\u00f6tig unter einer Mindesttemperatur des Ziels, gern bis zu einer h\u00f6heren",
+   "anzeige": "Umw\u00e4lzpumpe",
+   "schalten_art": "schalter",
+   "ziel_art": "waerme_verschieben",
+   "vorschlag": {
+    "fassung": "GERAET_V1",
+    "vorlage": "umwaelzpumpe",
+    "name": "Umw\u00e4lzpumpe",
+    "stellweg": null,
+    "ha_regel": [],
+    "ha_regel_ids": [],
+    "rang": 45,
+    "schalten": {
+     "art": "schalter",
+     "kontakte": [
+      {
+       "id": "pumpe",
+       "entity": null,
+       "ziel": null
+      }
+     ],
+     "normal": "aus",
+     "profil": null
+    },
+    "leistung": {
+     "art": "fest",
+     "w": 40,
+     "messung": null
+    },
+    "ziel": {
+     "art": "waerme_verschieben",
+     "quelle": {
+      "id": "quelle",
+      "entities": [
+       null
+      ],
+      "wahl": "erster",
+      "bereich": [
+       0,
+       99
+      ]
+     },
+     "ziel": {
+      "id": "ziel",
+      "entities": [
+       null
+      ],
+      "wahl": "erster",
+      "bereich": [
+       0,
+       99
+      ]
+     },
+     "gefaelle_min_k": 5,
+     "hoechstens": {
+      "noetig": {
+       "entity": null,
+       "vorgabe": 45
+      },
+      "gern": {
+       "entity": null,
+       "vorgabe": 55
+      },
+      "gern_gueltig": [
+       30,
+       70
+      ]
+     }
+    },
+    "woraus": {
+     "noetig": {
+      "immer": true,
+      "ohne_plan": true
+     },
+     "gern": {
+      "absicht": true,
+      "wenn": [],
+      "ueberschuss": null
+     },
+     "budget": null
+    },
+    "schutz": {
+     "min_lauf_min": 5,
+     "pause_min": 5,
+     "starts_tag": null,
+     "zeitfenster": null,
+     "freigabe": null,
+     "sperren": [],
+     "hand_min": 60,
+     "frische_min": 15,
+     "fremd_aus": [],
+     "ablauf_s": 600
+    }
+   }
+  },
+  "haushaltsgeraet_stecker": {
+   "text": "Haushaltsger\u00e4t am Stecker (Waschmaschine, Sp\u00fclmaschine): die Steuerung rechnet die beste Startzeit und empfiehlt sie -- sie schaltet nie",
+   "anzeige": "Haushaltsger\u00e4t (Empfehlung)",
+   "schalten_art": "empfehlung",
+   "ziel_art": "einmal",
+   "vorschlag": {
+    "fassung": "GERAET_V1",
+    "vorlage": "haushaltsgeraet_stecker",
+    "name": "Haushaltsger\u00e4t",
+    "stellweg": null,
+    "ha_regel": [],
+    "ha_regel_ids": [],
+    "rang": 60,
+    "schalten": {
+     "art": "empfehlung",
+     "normal": "aus",
+     "profil": null
+    },
+    "leistung": {
+     "art": "fest",
+     "w": 2000,
+     "messung": null
+    },
+    "ziel": {
+     "art": "einmal",
+     "fertig_bis": "18:00",
+     "kwh": 1.0
+    },
+    "woraus": {
+     "noetig": {
+      "immer": false,
+      "ohne_plan": false
+     },
+     "gern": {
+      "absicht": true,
+      "wenn": [],
+      "ueberschuss": null
+     },
+     "budget": null
+    },
+    "schutz": {
+     "min_lauf_min": 0,
+     "pause_min": 0,
+     "starts_tag": null,
+     "zeitfenster": null,
+     "freigabe": null,
+     "sperren": [],
+     "hand_min": 60,
+     "frische_min": 15,
+     "fremd_aus": [],
+     "ablauf_s": 600
+    }
+   }
+  },
+  "pool_entfeuchter": {
+   "text": "Entfeuchter (z. B. im Poolraum) an einem Schalter: l\u00e4uft nur aus \u00dcberschuss, mit Tagesbudget",
+   "anzeige": "Entfeuchter",
+   "schalten_art": "schalter",
+   "ziel_art": "ueberschuss",
+   "vorschlag": {
+    "fassung": "GERAET_V1",
+    "vorlage": "pool_entfeuchter",
+    "name": "Entfeuchter",
+    "stellweg": null,
+    "ha_regel": [],
+    "ha_regel_ids": [],
+    "rang": 55,
+    "schalten": {
+     "art": "schalter",
+     "kontakte": [
+      {
+       "id": "entfeuchter",
+       "entity": null,
+       "ziel": null
+      }
+     ],
+     "normal": "aus",
+     "profil": null
+    },
+    "leistung": {
+     "art": "fest",
+     "w": 500,
+     "messung": null
+    },
+    "ziel": {
+     "art": "ueberschuss",
+     "budget_kwh_tag": 6
+    },
+    "woraus": {
+     "noetig": {
+      "immer": false,
+      "ohne_plan": false
+     },
+     "gern": {
+      "absicht": true,
+      "wenn": [],
+      "ueberschuss": {
+       "ein_w": [
+        600
+       ],
+       "aus_w": [
+        400
+       ],
+       "netz_w": null,
+       "glaetten_min": 10,
+       "reserve": "rang"
+      }
+     },
+     "budget": null
+    },
+    "schutz": {
+     "min_lauf_min": 15,
+     "pause_min": 10,
+     "starts_tag": null,
+     "zeitfenster": null,
+     "freigabe": null,
+     "sperren": [],
+     "hand_min": 60,
+     "frische_min": 15,
+     "fremd_aus": [],
+     "ablauf_s": 600
+    }
+   }
+  },
+  "eigener_schalter": {
+   "text": "beliebiges Ger\u00e4t an einem Schalter in Home Assistant: l\u00e4uft nur aus \u00dcberschuss, mit Tagesbudget (Leistung und Schwellen anpassen)",
+   "anzeige": "Eigener Schalter",
+   "schalten_art": "schalter",
+   "ziel_art": "ueberschuss",
+   "vorschlag": {
+    "fassung": "GERAET_V1",
+    "vorlage": "eigener_schalter",
+    "name": "Eigener Schalter",
+    "stellweg": null,
+    "ha_regel": [],
+    "ha_regel_ids": [],
+    "rang": 70,
+    "schalten": {
+     "art": "schalter",
+     "kontakte": [
+      {
+       "id": "schalter",
+       "entity": null,
+       "ziel": null
+      }
+     ],
+     "normal": "aus",
+     "profil": null
+    },
+    "leistung": {
+     "art": "fest",
+     "w": 100,
+     "messung": null
+    },
+    "ziel": {
+     "art": "ueberschuss",
+     "budget_kwh_tag": 2
+    },
+    "woraus": {
+     "noetig": {
+      "immer": false,
+      "ohne_plan": false
+     },
+     "gern": {
+      "absicht": true,
+      "wenn": [],
+      "ueberschuss": {
+       "ein_w": [
+        150
+       ],
+       "aus_w": [
+        50
+       ],
+       "netz_w": null,
+       "glaetten_min": 5,
+       "reserve": "rang"
+      }
+     },
+     "budget": null
+    },
+    "schutz": {
+     "min_lauf_min": 5,
+     "pause_min": 5,
+     "starts_tag": null,
+     "zeitfenster": null,
+     "freigabe": null,
+     "sperren": [],
+     "hand_min": 60,
+     "frische_min": 15,
+     "fremd_aus": [],
+     "ablauf_s": 600
+    }
+   }
+  }
+ },
+ "geraete_profile": {
+  "stiebel_wpm_sg4": {
+   "text": "Stiebel Eltron WPM \u00fcber SG-Ready (Kontakt SG4) mit ISG: Start-, Stopp- und Halte-Folge w\u00f6rtlich aus der Automation des Referenzstandorts -- gesch\u00fctzte Mechanik (SG-Ready-Heizkurven-Trick), keine Zahl und keine Reihenfolge \u00e4ndern",
+   "quelle": "automations.yaml wp_manager_steuerung_2_0 (Zweige starten, stop) und wp_manager_heartbeat_2_0 (Zweige A, B), Stand 12.12.2026; nicht im Profil: TOTMANN_NACH_V1 (YAML 408-429) und Zweig C (601-681) = Herzschlag und Nachsorge des Treibers, die Start- und Stopp-Bedingungen (entscheide)",
+   "platzhalter": "Entities als Platzhalter, die der Standort aufloest (basis.anlage.profil): $kontakt = der (erste) Kontakt des Geraets, $kontakt:<id> = der Kontakt mit dieser id, $fremd_aus = die Kontakte der anderen Geraete, die eine ha_regel dieses Geraets in schutz.fremd_aus nennen (leer -> der Schritt entfaellt; in nur_wenn je Entity eine Bedingung), $rolle:<schluessel> = die Entity der Rolle am Standort (auch in Texten einer Meldung)",
+   "schritt": "Schritt {dienst, entity, wert?, warte_s?, warte_vor_s?, bestaetige: {entity, wert, frist_s}?, ohne_bestaetigung: [Schritt]?, nur_wenn: {alle|eine: [Bedingung]}?, entity_je_grund?, bei_fehler, text}: dienst null = nur warten/bestaetigen; warte_s = Pause nach dem Schritt, warte_vor_s = Pause davor (beide nur, wenn der Schritt laeuft); bestaetige = auf den Zustand warten (hoechstens frist_s), ohne Bestaetigung laufen die Schritte ohne_bestaetigung; bei_fehler abbrechen = die Folge endet hier, weiter = naechster Schritt; nur_wenn = Bedingungen wie GERAET_V1 par. 2.6 (alle bzw. eine wahr), sonst wird der Schritt uebersprungen; entity_je_grund = die Entity nach dem Grund des Stopps (hart, weich, satt); eine Meldung (persistent_notification.create) traegt title/message w\u00f6rtlich, die message darf eine HA-Vorlage enthalten",
+   "ein": [
+    {
+     "dienst": "switch.turn_off",
+     "entity": "$fremd_aus",
+     "nur_wenn": {
+      "eine": [
+       {
+        "entity": "$fremd_aus",
+        "op": "==",
+        "wert": "on",
+        "unlesbar": "falsch"
+       }
+      ]
+     },
+     "bei_fehler": "abbrechen",
+     "text": "Lastabwurf vor dem Start: ist einer der abzuwerfenden Kontakte ($fremd_aus) an, alle aus (YAML 227-241)"
+    },
+    {
+     "dienst": "switch.turn_on",
+     "entity": "$kontakt",
+     "bestaetige": {
+      "entity": "$rolle:wp.sg_zustand",
+      "wert": "4",
+      "frist_s": 120
+     },
+     "ohne_bestaetigung": [
+      {
+       "dienst": "persistent_notification.create",
+       "entity": null,
+       "wert": {
+        "title": "\u26a0\ufe0f WP Manager",
+        "message": "ISG hat SG-Ready 4 nach 2 min nicht best\u00e4tigt (Ist: {{ states('$rolle:wp.sg_zustand') }}). Start abgebrochen."
+       },
+       "bei_fehler": "weiter",
+       "text": "Meldung (YAML 259-264)"
+      },
+      {
+       "dienst": "switch.turn_off",
+       "entity": "$kontakt",
+       "bei_fehler": "abbrechen",
+       "text": "SG4 aus (YAML 265-267)"
+      }
+     ],
+     "bei_fehler": "abbrechen",
+     "warte_s": 5,
+     "text": "SG4 an (YAML 242-244); warten auf ISG-Zustand 4 hoechstens 2 min (245-251); ohne Bestaetigung Meldung, SG4 aus, Abbruch (252-268); danach 5 s (269)"
+    },
+    {
+     "dienst": "number.set_value",
+     "entity": "$rolle:wp.heizkurve_steigung",
+     "wert": 3,
+     "bei_fehler": "weiter",
+     "warte_s": 5,
+     "text": "Heizkurven-Steigung HK1 = 3 (YAML 270-275, continue_on_error), danach 5 s (276)"
+    },
+    {
+     "dienst": "number.set_value",
+     "entity": "$rolle:wp.komfort_hk_c",
+     "wert": 30,
+     "bei_fehler": "weiter",
+     "warte_s": 5,
+     "text": "Komfort-Temperatur HK1 = 30 (YAML 277-282, continue_on_error), danach 5 s (283)"
+    },
+    {
+     "dienst": "number.set_value",
+     "entity": "$rolle:wp.komfort_ww_c",
+     "wert": 10,
+     "bei_fehler": "weiter",
+     "warte_s": 5,
+     "text": "Komfort-Temperatur Warmwasser = 10 (YAML 284-289, continue_on_error), danach 5 s (290)"
+    },
+    {
+     "dienst": "number.set_value",
+     "entity": "$rolle:wp.eco_ww_c",
+     "wert": 10,
+     "bei_fehler": "weiter",
+     "text": "ECO_WW_V1: ECO-Temperatur Warmwasser = 10 (YAML 291-297, continue_on_error)"
+    }
+   ],
+   "aus": [
+    {
+     "dienst": "switch.turn_off",
+     "entity": "$kontakt",
+     "bei_fehler": "abbrechen",
+     "text": "SG4 aus (YAML 316-318)"
+    },
+    {
+     "dienst": "counter.increment",
+     "entity": null,
+     "entity_je_grund": {
+      "hart": "$rolle:zaehler.wp_stopp_hart",
+      "weich": "$rolle:zaehler.wp_stopp_weich",
+      "satt": "$rolle:zaehler.wp_stopp_weich"
+     },
+     "bei_fehler": "weiter",
+     "text": "STOPPZAEHLER_V1: Stopp zaehlen -- hart: Zaehler hart, weich und satt: Zaehler weich (YAML 319-338, continue_on_error)"
+    },
+    {
+     "dienst": null,
+     "entity": null,
+     "bestaetige": {
+      "entity": "$rolle:wp.sg_zustand",
+      "wert": "1",
+      "frist_s": 120
+     },
+     "ohne_bestaetigung": [
+      {
+       "dienst": "persistent_notification.create",
+       "entity": null,
+       "wert": {
+        "title": "\u26a0\ufe0f WP Manager",
+        "message": "ISG hat SG-Ready 1 nach Stop nicht best\u00e4tigt (Ist: {{ states('$rolle:wp.sg_zustand') }}). Bitte pr\u00fcfen \u2013 Heartbeat versucht Korrektur."
+       },
+       "bei_fehler": "weiter",
+       "text": "Meldung (YAML 353-358)"
+      }
+     ],
+     "bei_fehler": "weiter",
+     "warte_s": 5,
+     "text": "warten auf ISG-Zustand 1 hoechstens 2 min (YAML 339-345); ohne Bestaetigung Meldung, weiter (346-358); danach 5 s (359)"
+    },
+    {
+     "dienst": "number.set_value",
+     "entity": "$rolle:wp.heizkurve_steigung",
+     "wert": 1,
+     "bei_fehler": "weiter",
+     "warte_s": 5,
+     "text": "Heizkurven-Steigung HK1 = 1 (YAML 360-365, continue_on_error), danach 5 s (366)"
+    },
+    {
+     "dienst": "number.set_value",
+     "entity": "$rolle:wp.komfort_hk_c",
+     "wert": 5,
+     "bei_fehler": "weiter",
+     "warte_s": 5,
+     "text": "Komfort-Temperatur HK1 = 5 (YAML 367-372, continue_on_error), danach 5 s (373)"
+    },
+    {
+     "dienst": "number.set_value",
+     "entity": "$rolle:wp.komfort_ww_c",
+     "wert": 10,
+     "bei_fehler": "weiter",
+     "warte_s": 5,
+     "text": "Komfort-Temperatur Warmwasser = 10 (YAML 374-379, continue_on_error), danach 5 s (380)"
+    },
+    {
+     "dienst": "select.select_option",
+     "entity": "$rolle:wp.betriebsart",
+     "wert": "program",
+     "bei_fehler": "weiter",
+     "warte_s": 5,
+     "text": "Betriebsart = program (YAML 381-386, continue_on_error), danach 5 s (387)"
+    },
+    {
+     "dienst": "number.set_value",
+     "entity": "$rolle:wp.eco_ww_c",
+     "wert": 10,
+     "bei_fehler": "weiter",
+     "text": "ECO_WW_V1: ECO-Temperatur Warmwasser = 10 (YAML 388-394, continue_on_error)"
+    }
+   ],
+   "halten": {
+    "ein": [
+     {
+      "dienst": "switch.turn_on",
+      "entity": "$kontakt",
+      "bei_fehler": "abbrechen",
+      "text": "Heartbeat Zweig A (Schalter an, Manager an, keine Stopp-Freigabe, Puffer unter der Decke; YAML 431-444): SG4 an (445-447)"
+     },
+     {
+      "dienst": "persistent_notification.create",
+      "entity": null,
+      "wert": {
+       "title": "\u26a0\ufe0f WP Heartbeat",
+       "message": "Switch AN, aber ISG-State ist {{ states('$rolle:wp.sg_zustand') }} statt 4."
+      },
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.sg_zustand",
+         "op": "!=",
+         "wert": "4",
+         "unlesbar": "wahr"
+        },
+        {
+         "entity": "$kontakt",
+         "op": "==",
+         "wert": "on",
+         "unlesbar": "falsch",
+         "seit_min": 3
+        }
+       ]
+      },
+      "bei_fehler": "weiter",
+      "text": "HB_NETZ_V1: Meldung, wenn ISG nicht 4 und der Schalter seit 3 min an ist (YAML 448-467)"
+     },
+     {
+      "dienst": "number.set_value",
+      "entity": "$rolle:wp.heizkurve_steigung",
+      "wert": 3,
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.heizkurve_steigung",
+         "op": "!=",
+         "wert": 3,
+         "unlesbar": "wahr"
+        }
+       ]
+      },
+      "bei_fehler": "weiter",
+      "warte_s": 5,
+      "text": "nur wenn ungleich 3: Heizkurven-Steigung HK1 = 3, danach 5 s (YAML 468-479)"
+     },
+     {
+      "dienst": "number.set_value",
+      "entity": "$rolle:wp.komfort_hk_c",
+      "wert": 30,
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.komfort_hk_c",
+         "op": "!=",
+         "wert": 30,
+         "unlesbar": "wahr"
+        }
+       ]
+      },
+      "bei_fehler": "weiter",
+      "warte_s": 5,
+      "text": "nur wenn ungleich 30: Komfort-Temperatur HK1 = 30, danach 5 s (YAML 480-491)"
+     },
+     {
+      "dienst": "number.set_value",
+      "entity": "$rolle:wp.komfort_ww_c",
+      "wert": 10,
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.komfort_ww_c",
+         "op": "!=",
+         "wert": 10,
+         "unlesbar": "wahr"
+        }
+       ]
+      },
+      "bei_fehler": "weiter",
+      "text": "nur wenn ungleich 10: Komfort-Temperatur Warmwasser = 10, ohne Pause danach (YAML 492-502)"
+     },
+     {
+      "dienst": "number.set_value",
+      "entity": "$rolle:wp.eco_ww_c",
+      "wert": 10,
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.eco_ww_c",
+         "op": "!=",
+         "wert": 10,
+         "unlesbar": "wahr"
+        }
+       ]
+      },
+      "bei_fehler": "weiter",
+      "warte_vor_s": 5,
+      "text": "ECO_WW_V1: nur wenn ungleich 10: 5 s, dann ECO-Temperatur Warmwasser = 10 (YAML 503-515)"
+     }
+    ],
+    "aus": [
+     {
+      "dienst": "switch.turn_off",
+      "entity": "$kontakt",
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.sg_zustand",
+         "op": "==",
+         "wert": "4",
+         "unlesbar": "falsch"
+        },
+        {
+         "entity": "$kontakt",
+         "op": "==",
+         "wert": "off",
+         "unlesbar": "falsch",
+         "seit_min": 3
+        }
+       ]
+      },
+      "bei_fehler": "abbrechen",
+      "text": "Heartbeat Zweig B (Schalter aus; YAML 516-520): ISG noch 4 und Schalter seit 3 min aus (HB_B_RUHE_V1) -> SG4 aus (521-534)"
+     },
+     {
+      "dienst": "persistent_notification.create",
+      "entity": null,
+      "wert": {
+       "title": "\ud83d\udea8 WP Heartbeat",
+       "message": "ISG h\u00e4ngt in SG-State 4, obwohl Switch AUS ist! Korrekturversuch gesendet \u2013 WP k\u00f6nnte ungewollt heizen."
+      },
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.sg_zustand",
+         "op": "==",
+         "wert": "4",
+         "unlesbar": "falsch"
+        },
+        {
+         "entity": "$kontakt",
+         "op": "==",
+         "wert": "off",
+         "unlesbar": "falsch",
+         "seit_min": 3
+        }
+       ]
+      },
+      "bei_fehler": "weiter",
+      "text": "dieselbe Bedingung (ein if-Block in der YAML): Meldung (YAML 535-540)"
+     },
+     {
+      "dienst": "number.set_value",
+      "entity": "$rolle:wp.heizkurve_steigung",
+      "wert": 1,
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.heizkurve_steigung",
+         "op": "!=",
+         "wert": 1,
+         "unlesbar": "wahr"
+        }
+       ]
+      },
+      "bei_fehler": "weiter",
+      "warte_s": 5,
+      "text": "nur wenn ungleich 1: Heizkurven-Steigung HK1 = 1, danach 5 s (YAML 541-552)"
+     },
+     {
+      "dienst": "number.set_value",
+      "entity": "$rolle:wp.komfort_hk_c",
+      "wert": 5,
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.komfort_hk_c",
+         "op": "!=",
+         "wert": 5,
+         "unlesbar": "wahr"
+        }
+       ]
+      },
+      "bei_fehler": "weiter",
+      "warte_s": 5,
+      "text": "nur wenn ungleich 5: Komfort-Temperatur HK1 = 5, danach 5 s (YAML 553-564)"
+     },
+     {
+      "dienst": "number.set_value",
+      "entity": "$rolle:wp.komfort_ww_c",
+      "wert": 10,
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.komfort_ww_c",
+         "op": "!=",
+         "wert": 10,
+         "unlesbar": "wahr"
+        }
+       ]
+      },
+      "bei_fehler": "weiter",
+      "warte_s": 5,
+      "text": "nur wenn ungleich 10: Komfort-Temperatur Warmwasser = 10, danach 5 s (YAML 565-576)"
+     },
+     {
+      "dienst": "select.select_option",
+      "entity": "$rolle:wp.betriebsart",
+      "wert": "program",
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.betriebsart",
+         "op": "!=",
+         "wert": "program",
+         "unlesbar": "wahr"
+        }
+       ]
+      },
+      "bei_fehler": "weiter",
+      "text": "nur wenn nicht program: Betriebsart = program (YAML 577-587)"
+     },
+     {
+      "dienst": "number.set_value",
+      "entity": "$rolle:wp.eco_ww_c",
+      "wert": 10,
+      "nur_wenn": {
+       "alle": [
+        {
+         "entity": "$rolle:wp.eco_ww_c",
+         "op": "!=",
+         "wert": 10,
+         "unlesbar": "wahr"
+        }
+       ]
+      },
+      "bei_fehler": "weiter",
+      "warte_vor_s": 5,
+      "text": "ECO_WW_V1: nur wenn ungleich 10: 5 s, dann ECO-Temperatur Warmwasser = 10 (YAML 588-600)"
+     }
+    ]
+   }
   }
  }
 }

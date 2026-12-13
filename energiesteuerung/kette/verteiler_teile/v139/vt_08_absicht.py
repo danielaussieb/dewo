@@ -211,6 +211,7 @@ def absicht_bilden(E, out, a):
         for name, platz in _AB_PLATZ:
             if hat_platz(platz):   # ohne Ding am Platz kein Stellweg
                 sw[name] = _AB_BAUER[name](E, out, a)
+        geraet_absicht(E, out, a, sw)   # GERAET_V1 (V139, vt_09_geraete.py): die Stellwege der Geraete; ohne Geraete am Standort kein neuer Schluessel
         txt_ = json.dumps(sw, ensure_ascii=False)
         n = len(json.dumps(dict(ab, stellwege={}), ensure_ascii=False).encode('utf-8')) + len(txt_.encode('utf-8'))
         if n > _AB_MAX_B:

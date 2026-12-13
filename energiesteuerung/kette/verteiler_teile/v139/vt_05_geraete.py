@@ -46,7 +46,7 @@ GER_ANTWORTEN = ('bis ', 'ab ', 'gebucht ')  # V25: kurz-Praefixe einer normalen
 #   Lauf ab) und je Geraet GER_NUR_SCHLANK (Plan-Datei und Terminal).
 #   Gelesen werden in HA: zeiten_h, puffer_h, wp_th_h, holz_h (Puffer-Karte, Reicht-Kachel, holz.yaml) und je Geraet kurz, laeuft, angemeldet,
 #   start, netzfrei_ab/_bis, guenstig_von/_bis (Geraete-Popup). Der Plan und die Plan-Datei aendern sich nicht.
-#   Rueckweg: sed -i 's/^ATTR_SCHLANK = True/ATTR_SCHLANK = False/' ~/verteiler_teile/v138/vt_05_geraete.py (wieder alles nach HA, das Ventil wie V75)
+#   Rueckweg: sed -i 's/^ATTR_SCHLANK = True/ATTR_SCHLANK = False/' ~/verteiler_teile/v139/vt_05_geraete.py (wieder alles nach HA, das Ventil wie V75)
 ATTR_SCHLANK = True
 HA_OHNE = ('soc_h', 'haushalt_h', 'akku_aus_h', 'unten_h', 'pv_h', 'akku_ein_h', 'export_h', 'netz_h', 'ohm_h', 'wp_el_h')
 GER_NUR_SCHLANK = ('dauer_min', 'energie_kwh', 'kosten_eur', 'kosten_frueheste_eur', 'ersparnis_eur', 'netz_jetzt_kwh', 'jetzt_pv_kwh',
@@ -563,8 +563,8 @@ def woche_reihe(R, q, kap, soc_start, eta, floor_kwh, tage, profil, p_max_kwh, e
     return {'export': ex, 'soc': sc, 'ohm': oh}, qw
 
 
-GER_LANG = True   # GER_LANG_V1 (V91): Rueckweg sed -i 's/^GER_LANG = True/GER_LANG = False/' ~/verteiler_teile/v138/vt_05_geraete.py -- die Netzfrei-Pruefung endet wieder am Plan-Ende (V90)
-FEST_ANZEIGE = True   # FEST_ANZEIGE_V1 (V96, Div. 335): ein angemeldetes Geraet, das laeuft oder seit der Anmeldung gelaufen ist, traegt fest_quelle/fest/laeuft/gelaufen in geraete.<Geraet> (aus haushalt(), V93) und in den Sternen; Karte, Popup und Kachel sagen 'laeuft' bzw. 'fertig HH:MM' statt der Empfehlung. Rueckweg sed -i 's/^FEST_ANZEIGE = True/FEST_ANZEIGE = False/' ~/verteiler_teile/v138/vt_05_geraete.py -- wie V95
+GER_LANG = True   # GER_LANG_V1 (V91): Rueckweg sed -i 's/^GER_LANG = True/GER_LANG = False/' ~/verteiler_teile/v139/vt_05_geraete.py -- die Netzfrei-Pruefung endet wieder am Plan-Ende (V90)
+FEST_ANZEIGE = True   # FEST_ANZEIGE_V1 (V96, Div. 335): ein angemeldetes Geraet, das laeuft oder seit der Anmeldung gelaufen ist, traegt fest_quelle/fest/laeuft/gelaufen in geraete.<Geraet> (aus haushalt(), V93) und in den Sternen; Karte, Popup und Kachel sagen 'laeuft' bzw. 'fertig HH:MM' statt der Empfehlung. Rueckweg sed -i 's/^FEST_ANZEIGE = True/FEST_ANZEIGE = False/' ~/verteiler_teile/v139/vt_05_geraete.py -- wie V95
 FEST_NUR_DATEI = ('fest_quelle', 'fest')   # FEST_ANZEIGE_V1 (Zweitpruefer 6, wie ATTR_SCHLANK_V1): ohne Leser in HA -- nur in der Plan-Datei; HA bekommt laeuft/gelaufen
 
 

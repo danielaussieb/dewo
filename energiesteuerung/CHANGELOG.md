@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.15.0
+
+- Neu: die App f&uuml;hrt den Ger&auml;te-Treiber (Bad-Heizk&ouml;rper, L&uuml;fter, Heizkurve &hellip; &ndash; jedes Ger&auml;t, das der Standort mit
+  Steller `ha_profil` beschreibt). Er l&auml;uft jede Minute, nur mit dem Namen `geraete` in `schreiber.json`, nur ohne eigenen Rechner. Ein
+  Ger&auml;t stellt er erst nach einem bestandenen Stellweg-Test, wenn du es in der Seite &bdquo;nach Plan&ldquo; schaltest und seine alte Regel in
+  Home Assistant aus ist; sonst rechnet er nur mit und meldet, was er t&auml;te. Das Schreibtor l&auml;sst nur die Schalter und Zahlen der
+  Ger&auml;te durch (Zahl nur im Bereich des Ger&auml;ts).
+- Der Motor zeigt je Ger&auml;t ein Wort (l&auml;uft &middot; wartet auf Sonne &middot; gesperrt &middot; aus &middot; Fehler) mit Grund und Alter; der
+  W&auml;chter meldet, wenn der Treiber nicht l&auml;uft, einen Fehler meldet oder App und alte Regel l&auml;nger als 15 Minuten uneinig sind.
+- Darf die App ein Ger&auml;t nicht mehr stellen (Test &auml;lter als 30 Tage, `geraete` aus, &hellip;), stellt sie ihre eigenen Werte einmal
+  zur&uuml;ck (Schalter aus, Zahl auf die Basis) &ndash; das Schreibtor l&auml;sst ohne Freigabe nur diesen R&uuml;ckzug durch. Der W&auml;chter meldet
+  &bdquo;Niemand stellt &hellip;&ldquo;, wenn alte Regel und App ein Ger&auml;t l&auml;nger als 30 Minuten beide nicht stellen.
+
 ## 0.14.0
 
 - Vorbereitet: Selbsttest f&uuml;r einen Hausakku, den evcc stellt (Fassung von evcc, steuerbare Batterie-Modi und gebrauchte Felder gegen

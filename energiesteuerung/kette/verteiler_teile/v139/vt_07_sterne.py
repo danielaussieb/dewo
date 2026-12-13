@@ -14,7 +14,7 @@
 #    (wie ger_frei), am besten Zeitpunkt des Tages -- fuer Terminal und Plan-Datei; die Anzeige zeigt Sterne.
 # Ausgabe: Attribut 'sterne' -> sensor.verteiler_woche (woche_ha nimmt es mit; sensor.verteiler steht an der Recorder-Grenze).
 # Wirft nie: ein Fehler -> sterne.status FEHLER, alles andere wie ohne Sterne.
-STERNE = True   # STERNE_V1: Rueckweg sed -i 's/^STERNE = True/STERNE = False/' ~/verteiler_teile/v138/vt_07_sterne.py -- Attribut sterne nur mit Status AUS (das Popup sagt es)
+STERNE = True   # STERNE_V1: Rueckweg sed -i 's/^STERNE = True/STERNE = False/' ~/verteiler_teile/v139/vt_07_sterne.py -- Attribut sterne nur mit Status AUS (das Popup sagt es)
 STERNE_STUFEN = ((3, 2.0), (2, 1.0), (1, 0.5))   # Sterne <- so viele Laeufe ohne Netz
 STERNE_ANTEIL = 0.25        # uebliche Stunde: Kern-Stundengewicht >= 25 % des groessten (03.11.: Sauna 17-20, Waschmaschine 7-13, Spueler 8-13 + 17-19)
 STERNE_ROH_H = (7, 21)      # ohne Kern-Stunden: Start 07:00 bis 21:45
@@ -25,8 +25,8 @@ STERNE_FREI_H = (6, 22)     # frei je Tag: Entnahme zu jeder vollen Stunde diese
 STERNE_FREI_SCHRITTE = 16   # Bisektion 0..FREI_MAX_KWH auf ~0,0005 kWh
 STERNE_RANG = {3: 5, 2: 4, 1: 3, '?': 2, 0: 1}   # fuer die beste Zelle und den besten Tag: bewiesen vor unbewiesen
 STERNE_FENSTER = True       # V92 STERNE_FENSTER_V1 (Betreiber 04.11.: 'frueh oder abend oder mittag?'): je Feld das Startfenster, in dem der Tag gleich gut ist;
-                            # Rueckweg sed -i 's/^STERNE_FENSTER = True/STERNE_FENSTER = False/' ~/verteiler_teile/v138/vt_07_sterne.py (dann ohne fe/pv)
-STERNE_FENSTER_SONNE = False   # STERNE_FENSTER_SONNE_V1 (V93, Betreiber 04.11. 10:01: '3 sterne waere fuer mich wie passt immer'): das Fenster = wo dieselben Sterne gelten; True = wie V92 (nur die Viertel mit fast so viel Sonne direkt wie der beste). Rueckweg sed -i 's/^STERNE_FENSTER_SONNE = False/STERNE_FENSTER_SONNE = True/' ~/verteiler_teile/v138/vt_07_sterne.py
+                            # Rueckweg sed -i 's/^STERNE_FENSTER = True/STERNE_FENSTER = False/' ~/verteiler_teile/v139/vt_07_sterne.py (dann ohne fe/pv)
+STERNE_FENSTER_SONNE = False   # STERNE_FENSTER_SONNE_V1 (V93, Betreiber 04.11. 10:01: '3 sterne waere fuer mich wie passt immer'): das Fenster = wo dieselben Sterne gelten; True = wie V92 (nur die Viertel mit fast so viel Sonne direkt wie der beste). Rueckweg sed -i 's/^STERNE_FENSTER_SONNE = False/STERNE_FENSTER_SONNE = True/' ~/verteiler_teile/v139/vt_07_sterne.py
 STERNE_FENSTER_PV_KWH = 0.1  # gleich gut = dieselben Sterne und der direkte PV-Anteil hoechstens so viel unter dem besten Start
 # ---------------- V104 (09.11.2026, Betreiber 10:53 'niemals kann ich 5 tage warten ... praxisnaeher', 10:56 'die cent zaehlen auch - ja wir machen das so'): EINSCHALTEN_V1 ----------------
 # Heute und morgen statt einer Woche; je Startzeit Sterne, wenn ein ganzer Lauf ohne Netz geht, sonst der Euro-Betrag.
@@ -37,7 +37,7 @@ STERNE_FENSTER_PV_KWH = 0.1  # gleich gut = dieselben Sterne und der direkte PV-
 #  - je Tag und Block der beste Start: Sterne vor Euro, weniger Euro, mehr Sonne direkt, uebliche Stunde, frueher.
 #  - Attribut wie V103 (tage, geraete s/ab/best/fe/pv) nur fuer heute und morgen, dazu je Geraet eur [je Tag], z [je Tag je Block
 #    None | [s, eur | None, 'HH:MM']], j [s, eur | None] (Start jetzt) und oben bloecke; tage tragen prognose und preis_fest.
-# Rueckweg: sed -i 's/^EINSCHALTEN = True/EINSCHALTEN = False/' ~/verteiler_teile/v138/vt_07_sterne.py -- Sterne wie V103 (7 Tage,
+# Rueckweg: sed -i 's/^EINSCHALTEN = True/EINSCHALTEN = False/' ~/verteiler_teile/v139/vt_07_sterne.py -- Sterne wie V103 (7 Tage,
 # uebliche Stunden, ein halber Lauf = 1 Stern); Karte und Kachel sagen dann 'Vorschau aus'.
 EINSCHALTEN = True
 EIN_TAGE = 2                                    # heute und morgen

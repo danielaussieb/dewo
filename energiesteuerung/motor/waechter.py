@@ -1,5 +1,21 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V5 (10.12.2026, App 0.12.0, Paket 3 Teil 3a, SCHNITT_49 Abschnitt 1, Zweitpruefer SOLL 1; Rueckweg: ein --zurueck e5612a):
+"""waechter.py -- WAECHTER_V6 (12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, Vertrag GERAET_V1 par. 4-6, BAU_2026-12-51 par. 4 Nr. 6):
+GERAET_ZEUGE_V1 -- eine Regel geraet_zeuge, NUR wenn der Standort Geraete mit Steller ha_profil traegt (basis/geraete_tabelle.py; die App stellt
+sie mit basis/treiber_geraet.py). Je solches Geraet liest der Lauf den Kanal <Steller-Heim>/treiber/<stellweg>/kanal.json (MOTOR_STELLER_HOME,
+sonst HOME; nie einem Verweis folgend) und meldet hoechstens eine Kanal-Ursache und den Zeugen, je Geraet und Ursache ein Text:
+  'Geraetekanal <id> fehlt'        der Kanal fehlt oder ist unlesbar (der Treiber der App laeuft nicht)
+  'Geraetekanal <id> alt: # min'   sein stand ist aelter als 5 min (oder ohne Zeitstempel)
+  'Geraetekanal <id> meldet FEHLER' sein Status beginnt mit FEHLER
+  'Geraetezeuge <id>: ...'         der stille Zeuge (Kanal zeuge.gleich false: App und alte HA-Regel liegen auseinander) laenger als 15 min --
+                                   seit = zeuge.seit des Kanals, sonst der eigene Merker geraet_zeuge_seit (Vortakt, Feld stand), erst ab dem
+                                   zweiten Takt mit Abweichung.
+  'Niemand stellt <id> ...'        NIEMAND_STELLT_V1 (RUECKZUG_V1, Zweitpruefung M1): Kanal frisch, kein FEHLER, die alte HA-Regel aus (Status
+                                   ohne FREMD:) und der Treiber nicht scharf (betrieb nicht scharf) laenger als 30 min -- so nach Ablauf des
+                                   30-Tage-Tests oder mit Schalter aus: weder die alte Regel noch die App stellt das Geraet. seit = eigener Merker
+                                   geraet_niemand_seit (Vortakt), erst ab dem zweiten Takt.
+Reife und Meldeweg wie jede Regel (befund_merk/befund_reif, systemcheck_melder). Ohne solche Geraete ist die Regel nicht in der Liste, und Befunde,
+Stand, Sensor und die Datei sind wie V5 (nur das Feld code nennt V6). Schalter GERAET_ZEUGE unten (Rueckweg: False -> wie V5).
+Vorher WAECHTER_V5 (10.12.2026, App 0.12.0, Paket 3 Teil 3a, SCHNITT_49 Abschnitt 1, Zweitpruefer SOLL 1; Rueckweg: ein --zurueck e5612a):
 MELDE_MARKER_V2 -- in der App (Umgebung ES_IN_APP=1) schreibt der Waechter NUR mit dem Marker der App (waechter_meldet.json Fassung
 WAECHTER_MELDET_V2, meldet true) UND gesetzter ZUSTAND_URL (der Weg ueber das Schreibtor der App); ohne ES_IN_APP (der Rechner) wie V4 nur mit
 WAECHTER_MELDET_V1. So ehrt ein aelterer Waechter (V4, App 0.11.0 nach einem Rueckweg) nie einen liegengebliebenen Marker der App, und der
@@ -59,7 +75,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V5'                      # Code-Fassung (Feld code der Datei, Log-Zeile)
+VERSION = 'WAECHTER_V6'                      # Code-Fassung (Feld code der Datei, Log-Zeile); V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -1643,6 +1659,120 @@ def r_lastprofil(L):   # SYSCHECK_V67 LAST_QUELLE_V1
     return []
 
 
+# ---- GERAET_ZEUGE_V1 (WAECHTER_V6): die Geraete der App -- nur mit Geraeten (Steller ha_profil) in der Liste der Regeln ----
+GERAET_ZEUGE = True        # Rueckweg: sed -i 's/^GERAET_ZEUGE = True/GERAET_ZEUGE = False/' motor/waechter.py
+GERAET_ZEUGE_MIN = 15      # der Zeuge meldet erst, wenn App und alte Regel laenger als ein Viertel auseinanderliegen (BAU_2026-12-51 par. 4 Nr. 6)
+GERAET_KANAL_MAX_S = 300   # Kanal aelter als 5 min: der Treiber (Takt 60 s) laeuft nicht
+GERAET_MERKER = 'geraet_zeuge_seit'   # Feld des Stands (Vortakt): {id: iso} seit wann der Zeuge abweicht -- nur mit Geraeten im Stand
+GERAET_NIEMAND_MIN = 30   # NIEMAND_STELLT_V1: alte Regel aus und App nicht scharf laenger als eine halbe Stunde
+GERAET_NIEMAND_MERKER = 'geraet_niemand_seit'   # NIEMAND_STELLT_V1: Feld des Stands {id: iso} -- nur mit Geraeten im Stand
+
+
+def geraet_niemand(k, jetzt):   # NIEMAND_STELLT_V1
+    """Kanal k (dict) -> True, wenn er frisch ist, kein FEHLER meldet, die alte HA-Regel aus ist (Status ohne FREMD:) und der Treiber nicht scharf lief"""
+    t = ts(k.get('stand'), 0)
+    st = js(k.get('status'))
+    return t > 0 and jetzt - t <= GERAET_KANAL_MAX_S and not st.startswith('FEHLER') and 'FREMD:' not in st and k.get('betrieb') != 'scharf'
+
+
+def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
+    """je Geraet mit Steller ha_profil (L.extra['geraete']): hoechstens eine Kanal-Ursache, dazu der Zeuge (> GERAET_ZEUGE_MIN)."""
+    G = L.extra.get('geraete')
+    if not isinstance(G, list):
+        raise NichtDa('keine Geraete gelesen')
+    out = []
+    alt = L.vorher.get(GERAET_MERKER) if isinstance(L.vorher.get(GERAET_MERKER), dict) else {}
+    for g in G:
+        i, k, nm = js(g.get('id')), g.get('kanal'), js(g.get('name'))
+        if not isinstance(k, dict):
+            out.append('Geraetekanal ' + i + ' fehlt (' + nm + ') -- der Treiber der App laeuft nicht: ' + js(g.get('kanal_grund') or 'unlesbar')[:80])
+            continue
+        t = ts(k.get('stand'), 0)
+        if t <= 0 or L.jetzt - t > GERAET_KANAL_MAX_S:
+            out.append('Geraetekanal ' + i + ' alt: ' + (js(ii((L.jetzt - t) / 60)) + ' min' if t > 0 else 'ohne Zeitstempel') + ' (' + nm + ') -- der Treiber der App laeuft nicht')
+            continue
+        st = js(k.get('status'))
+        if st.startswith('FEHLER'):
+            out.append('Geraetekanal ' + i + ' meldet FEHLER (' + nm + '): ' + st[6:].lstrip(': ')[:120])
+        z = k.get('zeuge')
+        if isinstance(z, dict) and z.get('gleich') is False:
+            seit = ts(z.get('abweichend_seit') or z.get('seit'), 0) or ts(alt.get(i), 0)   # TREIBER_GERAET_V1: abweichend_seit
+            m = ii((L.jetzt - seit) / 60) if seit > 0 else 0
+            if seit > 0 and L.jetzt - seit > GERAET_ZEUGE_MIN * 60:
+                out.append('Geraetezeuge ' + i + ': App und alte Regel uneinig seit ' + js(m) + ' min (' + nm + ')' +
+                           (' -- alte Regel ' + json.dumps(z.get('alt'), sort_keys=True)[:60] + ', App ' + json.dumps(z.get('neu'), sort_keys=True)[:60]
+                            if 'alt' in z or 'neu' in z else '') + ' -- Rueckweg: geraet_umschalten.py ' + i + ' ha --ausfuehren')
+        if geraet_niemand(k, L.jetzt):   # NIEMAND_STELLT_V1
+            nalt = L.vorher.get(GERAET_NIEMAND_MERKER) if isinstance(L.vorher.get(GERAET_NIEMAND_MERKER), dict) else {}
+            seit = ts(nalt.get(i), 0)
+            if seit > 0 and L.jetzt - seit > GERAET_NIEMAND_MIN * 60:
+                out.append('Niemand stellt ' + i + ' (' + nm + '): alte HA-Regel aus, App nicht scharf seit ' + js(ii((L.jetzt - seit) / 60)) + ' min -- ' +
+                           st[:80] + ' -- Rueckweg: geraet_umschalten.py ' + i + ' ha --ausfuehren')
+    return out
+
+
+def geraet_niemand_merker(L):   # NIEMAND_STELLT_V1
+    """der Merker des Stands: {id: iso} seit wann niemand das Geraet stellt (Vortakt bleibt, neu = jetzt); sonst weg"""
+    alt = L.vorher.get(GERAET_NIEMAND_MERKER) if isinstance(L.vorher.get(GERAET_NIEMAND_MERKER), dict) else {}
+    neu = {}
+    for g in L.extra.get('geraete') or []:
+        k = g.get('kanal')
+        if isinstance(k, dict) and geraet_niemand(k, L.jetzt):
+            i = js(g.get('id'))
+            neu[i] = alt.get(i) if ts(alt.get(i), 0) > 0 else iso(L.jetzt)
+    return neu
+
+
+def geraet_zeuge_merker(L):   # GERAET_ZEUGE_V1
+    """der Merker des Stands: {id: iso} seit wann der Zeuge des Geraets abweicht (Vortakt bleibt, neu = jetzt); gleich/kein Zeuge: weg"""
+    alt = L.vorher.get(GERAET_MERKER) if isinstance(L.vorher.get(GERAET_MERKER), dict) else {}
+    neu = {}
+    for g in L.extra.get('geraete') or []:
+        k = g.get('kanal')
+        z = k.get('zeuge') if isinstance(k, dict) else None
+        if isinstance(z, dict) and z.get('gleich') is False:
+            i = js(g.get('id'))
+            neu[i] = alt.get(i) if ts(alt.get(i), 0) > 0 else iso(L.jetzt)
+    return neu
+
+
+GERAET_REGEL = ('geraet_zeuge', r_geraet_zeuge, (r'^Geraetekanal ', r'^Geraetezeuge ', r'^Niemand stellt '))   # NIEMAND_STELLT_V1: dritte Ursache
+
+
+def geraete_regel(an):   # GERAET_ZEUGE_V1
+    """die Regel in die Liste (an) bzw. heraus -- je Lauf nach den Geraeten des Standorts; ohne Geraete bleibt REGELN wie V5"""
+    drin = any(r_[0] == GERAET_REGEL[0] for r_ in REGELN)
+    if an and not drin:
+        REGELN.append(GERAET_REGEL)
+    elif not an and drin:
+        REGELN[:] = [r_ for r_ in REGELN if r_[0] != GERAET_REGEL[0]]
+
+
+def geraete_lesen(katalog, home):   # GERAET_ZEUGE_V1
+    """-> [{id, name, stellweg, kanal, kanal_grund}] fuer die Geraete mit Steller ha_profil, oder None (keine solchen / Standort nicht lesbar).
+    Kanal im Steller-Heim (MOTOR_STELLER_HOME, absolut; sonst home). Wirft nie."""
+    if not GERAET_ZEUGE or katalog is None:
+        return None
+    try:
+        oben = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if oben not in sys.path:
+            sys.path.insert(0, oben)
+        from basis import geraete_tabelle as GT
+        A = katalog.A
+        T = GT.tabelle(A.ordner(), A)
+    except Exception:
+        return None
+    sh = os.environ.get('MOTOR_STELLER_HOME') or ''
+    sh = sh if os.path.isabs(sh) else home
+    out = []
+    for e in T.get('geraete') or []:
+        if e.get('steller') != GT.STELLER_APP or not e.get('stellweg'):   # Steller ha_profil (auch ein vom Standort gesperrtes: dann ohne Kanal)
+            continue
+        k, g = GT.kanal_lesen(sh, e['stellweg']) if e.get('app') else (None, 'Standort sperrt das Geraet: %s' % (e.get('grund') or '-')[:80])
+        out.append({'id': e['id'], 'name': e['name'], 'stellweg': e['stellweg'], 'kanal': k, 'kanal_grund': g})
+    return out or None
+
+
 @regel('motor_schweigt', r'^Motor antwortet nicht seit ', '<T:motor_schweigt>')
 def r_motor_schweigt(L):   # SYSCHECK_V71 SCHUTZ_AUSSEN_V1 -- der Text; der Filter auf die uebrigen Befunde steht in rechne()
     s = L.z(L.n('motor_schweigt'))
@@ -2356,8 +2486,20 @@ def stand_rechnen(L, erg, herb):
         noz = L.vorher.get('netz_ok_zuletzt')
         if not isinstance(e, NichtDa):
             fehler.append('netz_ok_zuletzt: %s' % type(e).__name__)
-    return {'befunde': bef, 'hinweise': hin, 'befund_merk': merk, 'befund_reif': reif, 'befund_neu': neu, 'luefter_soll_seit': lss,
-            'netz_ok_zuletzt': noz, 'letzter_start': L.vorher.get('letzter_start') or 'unbekannt', 'isg_entry': L.extra.get('isg_entry'), 'fehler': fehler}
+    st_ = {'befunde': bef, 'hinweise': hin, 'befund_merk': merk, 'befund_reif': reif, 'befund_neu': neu, 'luefter_soll_seit': lss,
+           'netz_ok_zuletzt': noz, 'letzter_start': L.vorher.get('letzter_start') or 'unbekannt', 'isg_entry': L.extra.get('isg_entry'), 'fehler': fehler}
+    if isinstance(L.extra.get('geraete'), list):   # GERAET_ZEUGE_V1: der Merker nur mit Geraeten (sonst der Stand wie V5)
+        try:
+            st_[GERAET_MERKER] = geraet_zeuge_merker(L)
+        except Exception as e:
+            st_[GERAET_MERKER] = L.vorher.get(GERAET_MERKER)
+            fehler.append('%s: %s' % (GERAET_MERKER, type(e).__name__))
+        try:   # NIEMAND_STELLT_V1
+            st_[GERAET_NIEMAND_MERKER] = geraet_niemand_merker(L)
+        except Exception as e:
+            st_[GERAET_NIEMAND_MERKER] = L.vorher.get(GERAET_NIEMAND_MERKER)
+            fehler.append('%s: %s' % (GERAET_NIEMAND_MERKER, type(e).__name__))
+    return st_
 
 
 def zuordnen(yaml_texte, L):
@@ -2740,7 +2882,7 @@ def ha_vorlage(text):
     return ha.HA(*zugang.ha_zugang(), timeout=HA_ZEIT_S).vorlage(text)
 
 
-def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, setze=None, frei=None):
+def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, setze=None, frei=None, geraete=None):
     """ein Takt -> (Ergebnis-Dict, Pfad). lies/namen/katalog/ce fuer den Selbsttest; live: HA, Tabelle, basis.anlage."""
     home = home or heim()
     pfad = os.path.join(home, AUSGABE)
@@ -2773,7 +2915,12 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
         schreibe_atomar(pfad, d)
         return d, pfad
     L0 = Lage(Z, jetzt, namen, katalog)
-    L = Lage(Z, jetzt, namen, katalog, vorher=vortakt_v4(vorher, L0), extra={'isg_entry': ce_lesen(L0, ce)})
+    ex_ = {'isg_entry': ce_lesen(L0, ce)}
+    ge_ = (geraete or geraete_lesen)(katalog, home) if GERAET_ZEUGE else None   # GERAET_ZEUGE_V1: None = keine Geraete der App -> wie V5
+    geraete_regel(ge_ is not None)
+    if ge_ is not None:
+        ex_['geraete'] = ge_
+    L = Lage(Z, jetzt, namen, katalog, vorher=vortakt_v4(vorher, L0), extra=ex_)
     erg = rechne(L)
     herb = rechne_hinweise(L, liste_befunde(erg))
     stand = stand_rechnen(L, erg, herb)
@@ -2856,9 +3003,12 @@ def main(argv=None):
     ap.add_argument('--json', action='store_true')
     ap.add_argument('--nachlauf', type=float)
     ap.add_argument('--selbsttest', action='store_true')
+    ap.add_argument('--mutanten', action='store_true')   # GERAET_ZEUGE_V1 (V6)
     a = ap.parse_args(argv)
     if a.selbsttest:
         return selbsttest()
+    if a.mutanten:
+        return mutanten()
     if a.nachlauf is not None:
         return nachlauf(a.nachlauf)
     if a.datei:
@@ -2888,6 +3038,164 @@ def main(argv=None):
         return 0
     ap.print_help()
     return 2
+
+
+def selbsttest_geraete(ck, tmp, j, Zh, ce_ok):   # GERAET_ZEUGE_V1 (WAECHTER_V6)
+    """die Regel geraet_zeuge: Kanal fehlt/alt/FEHLER, Zeuge erst nach 15 min (Kanal-seit oder eigener Merker), eine Meldung je Geraet und Ursache;
+    ohne Geraete nicht in der Liste und Stand ohne Merker (wie V5); ein Lauf mit Geraeten traegt Regel und Merker."""
+    alt_regeln = [r_[0] for r_ in REGELN]
+    I = lambda dt_: iso(j + dt_)
+
+    def G(**kw):
+        k = {'status': 'OK', 'stand': I(-60), 'stufe': 0}
+        k.update(kw)
+        return {'id': 'bad', 'name': 'Bad-HK', 'stellweg': 'ding_bad', 'kanal': k, 'kanal_grund': None}
+
+    def r(gs, vorher=None):
+        return r_geraet_zeuge(Lage({}, j, TAB_TEST, None, vorher=vorher or {}, extra={'geraete': gs}))
+    ck(r([G()]) == [], 'geraet_zeuge: Kanal frisch, kein Zeuge -> still')
+    ck(r([dict(G(), kanal=None, kanal_grund='fehlt')]) == ['Geraetekanal bad fehlt (Bad-HK) -- der Treiber der App laeuft nicht: fehlt'], 'geraet_zeuge: Kanal fehlt')
+    ck(r([G(stand=I(-299))]) == [] and r([G(stand=I(-301))])[0].startswith('Geraetekanal bad alt: 5 min'), 'geraet_zeuge: Kanal 299 s still, 301 s alt')
+    ck(r([G(stand=None)])[0].startswith('Geraetekanal bad alt: ohne Zeitstempel'), 'geraet_zeuge: Kanal ohne stand -> alt')
+    ck(r([G(status='FEHLER: Lesetor tot')]) == ['Geraetekanal bad meldet FEHLER (Bad-HK): Lesetor tot'], 'geraet_zeuge: Kanal FEHLER')
+    ck(r([G(zeuge={'gleich': False, 'seit': I(-14 * 60)})]) == [], 'geraet_zeuge: Zeuge weicht 14 min ab -> still')
+    ck(r([G(zeuge={'gleich': False, 'seit': I(-900)})]) == [], 'geraet_zeuge: Zeuge weicht genau 15 min ab -> still')
+    z16 = r([G(zeuge={'gleich': False, 'seit': I(-16 * 60)})])
+    ck(len(z16) == 1 and z16[0].startswith('Geraetezeuge bad: App und alte Regel uneinig seit 16 min (Bad-HK)'), 'geraet_zeuge: Zeuge 16 min -> ein Befund (%s)' % z16)
+    zb = r([G(zeuge={'alt': {'oben': 'on'}, 'neu': {'oben': 'off'}, 'gleich': False, 'abweichend_seit': I(-17 * 60)})])
+    ck(len(zb) == 1 and 'seit 17 min' in zb[0] and 'alte Regel {"oben": "on"}, App {"oben": "off"}' in zb[0], 'geraet_zeuge: Kanal-Form des Treibers (abweichend_seit, alt/neu) (%s)' % zb)
+    ck(r([G(zeuge={'alt': 1, 'neu': 2, 'gleich': False, 'abweichend_seit': I(-14 * 60)})]) == [], 'geraet_zeuge: abweichend_seit 14 min -> still')
+    ck(r([G(zeuge={'gleich': True, 'seit': I(-3600)})]) == [], 'geraet_zeuge: Zeuge gleich -> still')
+    ck(r([G(zeuge={'gleich': False})]) == [], 'geraet_zeuge: Zeuge ohne seit, ohne Merker (erster Takt) -> still')
+    ck(len(r([G(zeuge={'gleich': False})], {GERAET_MERKER: {'bad': I(-16 * 60)}})) == 1 and r([G(zeuge={'gleich': False})], {GERAET_MERKER: {'bad': I(-10 * 60)}}) == [],
+       'geraet_zeuge: Zeuge ohne seit -- eigener Merker 16 min -> Befund, 10 min -> still')
+    zw = r([G(status='FEHLER: x', zeuge={'gleich': False, 'seit': I(-3600)}), dict(G(), id='lu', name='Luefter', kanal=None, kanal_grund='fehlt')])
+    ck(len(zw) == 3 and len({merk_schluessel(t_) for t_ in zw}) == 3, 'geraet_zeuge: je Geraet und Ursache eine Meldung, Reife-Schluessel verschieden (%s)' % zw)
+    ck(worte(zw[0]).startswith('Ger' + _AE + 'tekanal') and worte(zw[1]).startswith('Ger' + _AE + 'tezeuge'), 'geraet_zeuge: Wortliste am Ausgang (Geraete -> Ger' + _AE + 'te)')
+    try:
+        r_geraet_zeuge(Lage({}, j, TAB_TEST, None))
+        ck(False, 'geraet_zeuge ohne Geraete: nicht pruefbar')
+    except NichtDa:
+        ck(True, 'geraet_zeuge ohne Geraete: nicht pruefbar')
+    # NIEMAND_STELLT_V1: alte Regel aus, App nicht scharf > 30 min (eigener Merker)
+    NM = GERAET_NIEMAND_MERKER
+    ns = r([G(betrieb='schatten', status='RUECKZUG: Test abgelaufen')], {NM: {'bad': I(-31 * 60)}})
+    ck(len(ns) == 1 and ns[0].startswith('Niemand stellt bad (Bad-HK): alte HA-Regel aus, App nicht scharf seit 31 min') and 'geraet_umschalten.py bad ha' in ns[0],
+       'niemand: 31 min nicht scharf, Regel aus -> ein Befund (%s)' % ns)
+    ck(r([G(betrieb='schatten')], {NM: {'bad': I(-29 * 60)}}) == [] and r([G(betrieb='schatten')], {NM: {'bad': I(-30 * 60)}}) == [], 'niemand: 29 und genau 30 min -> still')
+    ck(r([G(betrieb='schatten')]) == [], 'niemand: ohne Merker (erster Takt) -> still')
+    ck(r([G(betrieb='scharf')], {NM: {'bad': I(-3600)}}) == [], 'niemand: Treiber scharf -> still')
+    ck(r([G(betrieb='schatten', status='FREMD: HA-Regel steht auf on -- wuerde {}')], {NM: {'bad': I(-3600)}}) == [], 'niemand: alte Regel an (FREMD) -> still')
+    nf = r([G(betrieb='schatten', status='FEHLER: x')], {NM: {'bad': I(-3600)}})
+    ck(len(nf) == 1 and nf[0].startswith('Geraetekanal bad meldet FEHLER'), 'niemand: Kanal FEHLER -> nur die Kanal-Ursache (%s)' % nf)
+    na = r([G(betrieb='schatten', stand=I(-400))], {NM: {'bad': I(-3600)}})
+    ck(len(na) == 1 and na[0].startswith('Geraetekanal bad alt'), 'niemand: Kanal alt -> nur die Kanal-Ursache (%s)' % na)
+    Ln = Lage({}, j, TAB_TEST, None, vorher={NM: {'bad': I(-600), 'weg': I(-60)}},
+              extra={'geraete': [G(betrieb='schatten'), dict(G(betrieb='schatten'), id='neu'), dict(G(betrieb='scharf'), id='weg')]})
+    ck(geraet_niemand_merker(Ln) == {'bad': I(-600), 'neu': I(0)}, 'niemand Merker: bleibt, neu = jetzt, scharf -> weg')
+    ck(geraet_niemand_merker(Lage({}, j, TAB_TEST, None, vorher={NM: {'bad': I(-600)}}, extra={'geraete': [G(betrieb='schatten', stand=I(-400))]})) == {},
+       'niemand Merker: Kanal alt -> weg (das meldet die Kanal-Ursache)')
+    L = Lage({}, j, TAB_TEST, None, vorher={GERAET_MERKER: {'bad': I(-600), 'weg': I(-60)}},
+             extra={'geraete': [G(zeuge={'gleich': False}), dict(G(zeuge={'gleich': False}), id='neu'), dict(G(zeuge={'gleich': True}), id='weg')]})
+    ck(geraet_zeuge_merker(L) == {'bad': I(-600), 'neu': I(0)}, 'Merker: bleibt, neu = jetzt, gleich -> weg')
+    geraete_regel(True)
+    geraete_regel(True)
+    ck([r_[0] for r_ in REGELN] == alt_regeln + ['geraet_zeuge'], 'geraete_regel an: einmal hinten in der Liste')
+    geraete_regel(False)
+    ck([r_[0] for r_ in REGELN] == alt_regeln, 'geraete_regel aus: Liste wie V5')
+    # geraete_lesen am echten basis/geraete_tabelle.py (Entity-Namen zur Laufzeit gebaut: der Code traegt keinen)
+    ga = os.path.join(tmp, 'anl_geraete')
+    os.makedirs(ga)
+    sw_ = 'swi' + 'tch'
+
+    def gb(i, ent, **kw):
+        b = {'fassung': 'GERAET_V1', 'name': i.upper(), 'ha_regel': [], 'schalten': {'art': 'schalter', 'kontakte': [{'id': 'k', 'entity': ent}], 'profil': None}}
+        b.update(kw)
+        return {'id': i, 'geraet': b}
+    json.dump({'standort': 'T', 'dinge': [gb('a', sw_ + '.w_a'), gb('b', 'li' + 'ght.w_b'), gb('c', sw_ + '.w_c', stellweg='sg_ready')],
+               'stellwege': {'ding_a': 'ha_profil', 'ding_b': 'ha_profil', 'sg_ready': 'eigen'}}, open(os.path.join(ga, 'anlage.json'), 'w'))
+    json.dump({}, open(os.path.join(ga, 'katalog.json'), 'w'))
+
+    class GA:
+        def ordner(self):
+            return ga
+
+        def stellweg(self, n):
+            return {'steller': json.load(open(os.path.join(ga, 'anlage.json')))['stellwege'][n]}
+    sh_ = os.path.join(tmp, 'sh_geraete')
+    os.makedirs(os.path.join(sh_, 'treiber', 'ding_a'))
+    json.dump({'status': 'OK', 'stand': I(-30)}, open(os.path.join(sh_, 'treiber', 'ding_a', 'kanal.json'), 'w'))
+    alt_sh = os.environ.get('MOTOR_STELLER_HOME')
+    os.environ['MOTOR_STELLER_HOME'] = sh_
+    try:
+        gl = geraete_lesen(Katalog(GA()), os.path.join(tmp, 'home_x'))
+    finally:
+        if alt_sh is None:
+            os.environ.pop('MOTOR_STELLER_HOME', None)
+        else:
+            os.environ['MOTOR_STELLER_HOME'] = alt_sh
+    ck(isinstance(gl, list) and [g_['id'] for g_ in gl] == ['a', 'b'] and gl[0]['kanal'] == {'status': 'OK', 'stand': I(-30)} and gl[1]['kanal'] is None
+       and 'Standort sperrt' in gl[1]['kanal_grund'], 'geraete_lesen: Steller ha_profil (auch gesperrt, dann ohne Kanal), Kanal im Steller-Heim, WP (eigen) nicht (%s)' % gl)
+    ck(geraete_lesen(Katalog(KatAttrappe()), tmp) is None and geraete_lesen(None, tmp) is None, 'geraete_lesen ohne lesbaren Standort: None (Regel nicht in der Liste)')
+    hg = os.path.join(tmp, 'home_geraete')
+    Zg = dict(Zh)
+    kw = dict(lies=lambda: Zg, namen=TAB_TEST, katalog=Katalog(KatAttrappe()), ce=ce_ok, setze=lambda *a: None, frei=True)
+    d1, _ = lauf(hg, j, geraete=lambda k_, h_: [G(zeuge={'gleich': False})], **kw)
+    d2, _ = lauf(hg, j + 300, geraete=lambda k_, h_: [G(stand=I(240), zeuge={'gleich': False})], **kw)
+    d3, _ = lauf(hg, j + 1200, geraete=lambda k_, h_: [G(stand=I(1140), zeuge={'gleich': False})], **kw)
+    ck('geraet_zeuge' in d1['regeln'] and d1['stand'][GERAET_MERKER] == {'bad': I(0)} and not d1['regeln']['geraet_zeuge']['texte']
+       and not d2['regeln']['geraet_zeuge']['texte'] and d2['stand'][GERAET_MERKER] == {'bad': I(0)}, 'Lauf mit Geraeten: Regel in der Datei, Merker im Stand, 5 min still')
+    ck(len(d3['regeln']['geraet_zeuge']['texte']) == 1 and 'seit 20 min' in d3['regeln']['geraet_zeuge']['texte'][0], 'Lauf: nach 20 min ein Befund (Merker aus dem Vortakt)')
+    d4, _ = lauf(hg, j + 1500, geraete=lambda k_, h_: None, **kw)
+    ck('geraet_zeuge' not in d4['regeln'] and GERAET_MERKER not in d4['stand'] and GERAET_NIEMAND_MERKER not in d4['stand'] and [r_[0] for r_ in REGELN] == alt_regeln,
+       'Lauf ohne Geraete: Regel und beide Merker weg (wie V5)')
+    ck(GERAET_NIEMAND_MERKER in d3['stand'] and d3['stand'][GERAET_NIEMAND_MERKER] == {'bad': I(0)}, 'Lauf mit Geraeten: Merker niemand im Stand (Vortakt bleibt)')
+    geraete_regel(False)
+
+
+MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("            if seit > 0 and L.jetzt - seit > GERAET_ZEUGE_MIN * 60:", "            if seit > 0 and L.jetzt - seit > 0:", 'Zeuge meldet erst nach 15 min'),
+    ("        if t <= 0 or L.jetzt - t > GERAET_KANAL_MAX_S:", "        if t <= 0:", 'Kanal aelter als 5 min'),
+    ("            seit = ts(z.get('abweichend_seit') or z.get('seit'), 0) or ts(alt.get(i), 0)   # TREIBER_GERAET_V1: abweichend_seit", "            seit = ts(alt.get(i), 0)", 'seit aus dem Kanal'),
+    ("            neu[i] = alt.get(i) if ts(alt.get(i), 0) > 0 else iso(L.jetzt)\n    return neu\n\n\nGERAET_REGEL", "            neu[i] = iso(L.jetzt)\n    return neu\n\n\nGERAET_REGEL", 'Merker bleibt ueber die Takte'),
+    ("    if an and not drin:", "    if not drin:", 'Regel nur mit Geraeten in der Liste'),
+    ("    if isinstance(L.extra.get('geraete'), list):   # GERAET_ZEUGE_V1", "    if True:   # GERAET_ZEUGE_V1", 'Merker nur mit Geraeten im Stand'),
+    ("        if st.startswith('FEHLER'):", "        if st.startswith('FEHLERX'):", 'Kanal FEHLER meldet'),
+    ("        if e.get('steller') != GT.STELLER_APP or not e.get('stellweg'):", "        if not e.get('stellweg'):", 'nur Geraete mit Steller ha_profil'),
+    ("            if seit > 0 and L.jetzt - seit > GERAET_NIEMAND_MIN * 60:", "            if seit > 0:", 'NIEMAND_STELLT_V1: erst nach 30 min'),
+    ("not st.startswith('FEHLER') and 'FREMD:' not in st and k.get('betrieb') != 'scharf'", "not st.startswith('FEHLER') and k.get('betrieb') != 'scharf'", 'NIEMAND_STELLT_V1: nur mit alter Regel aus'),
+    ("not st.startswith('FEHLER') and 'FREMD:' not in st and k.get('betrieb') != 'scharf'", "not st.startswith('FEHLER') and 'FREMD:' not in st", 'NIEMAND_STELLT_V1: nur ohne scharf'),
+    ("    return t > 0 and jetzt - t <= GERAET_KANAL_MAX_S and not st", "    return t > 0 and not st", 'NIEMAND_STELLT_V1: nur mit frischem Kanal'),
+    ("            neu[i] = alt.get(i) if ts(alt.get(i), 0) > 0 else iso(L.jetzt)\n    return neu\n\n\ndef geraet_zeuge_merker", "            neu[i] = iso(L.jetzt)\n    return neu\n\n\ndef geraet_zeuge_merker", 'NIEMAND_STELLT_V1: Merker bleibt'),
+]
+
+
+def mutanten():   # GERAET_ZEUGE_V1
+    import shutil
+    import subprocess
+    src = open(os.path.abspath(__file__), encoding='ascii').read()
+    kopf = src[:src.index('MUTANTEN = [')]
+    wurzel = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    rot = leben = 0
+    for alt, neu, was in MUTANTEN:
+        if kopf.count(alt) != 1:
+            print('  FEHL Mutant nicht eindeutig: %s' % was)
+            leben += 1
+            continue
+        td = tempfile.mkdtemp(prefix='mut_waechter_')
+        try:
+            for o_ in ('motor', 'basis'):
+                shutil.copytree(os.path.join(wurzel, o_), os.path.join(td, o_), ignore=shutil.ignore_patterns('__pycache__', 'lauf', 'pruef'))
+            with open(os.path.join(td, 'motor', 'waechter.py'), 'w', encoding='ascii') as f:
+                f.write(src.replace(alt, neu, 1))
+            r = subprocess.run([sys.executable, '-B', os.path.join(td, 'motor', 'waechter.py'), '--selbsttest'], capture_output=True, text=True, timeout=600)
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+        b = r.returncode != 0
+        print('  %s %s' % ('rot ' if b else 'LEBT', was))
+        rot, leben = rot + b, leben + (not b)
+    print('MUTANTEN %s: %d rot / %d leben' % (VERSION, rot, leben))
+    return 0 if leben == 0 else 1
 
 
 # ---- Selbsttest: feste Lagen je Regel (an/aus/nicht pruefbar), feste Uhr, Ortszeit Europe/Berlin ----
@@ -4385,6 +4693,7 @@ def selbsttest():
         d3, _ = lauf(home, j + 900, lies=tot, namen=TAB_TEST, katalog=Katalog(KatAttrappe()))
         ck(d3['ok'] is False and d3['grund'] == 'HA nicht lesbar (OSError)' and json.load(open(p))['ok'] is False, 'HA nicht lesbar -> Datei mit ok false und Grund (ohne Adresse)')
         ck(nachlauf(1, home, j + 960) == 1, 'Nachlauf: ok false -> rc 1')
+        selbsttest_geraete(ck, tmp, j, Zh, ce_ok)   # GERAET_ZEUGE_V1 (WAECHTER_V6)
         # 8 Datenschutz und Geheimnis: der Code traegt keinen Entity-Namen, keine Adresse, keinen Klarnamen
         src = open(os.path.abspath(__file__), encoding='ascii').read()
         ent = re.findall(r'\b(?:sensor|binary_sensor|switch|input_number|input_boolean|input_text|input_datetime|counter|automation|select|number|sun|button|climate)\.[a-z0-9_]+', src)

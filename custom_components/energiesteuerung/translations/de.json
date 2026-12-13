@@ -112,5 +112,38 @@
       "already_in_progress": "Die Einrichtung l\u00e4uft schon.",
       "entwurf_geschrieben": "Entwurf gespeichert ({dinge} Teile im Haus). An der Steuerung \u00e4ndert sich dadurch nichts \u2013 \u00fcbernommen wird er erst in einem eigenen Schritt, den du ausdr\u00fccklich ausl\u00f6st."
     }
+  },
+  "entity": {
+    "sensor": {
+      "geraet": {
+        "name": "Ger\u00e4t",
+        "state_attributes": {
+          "grund": {
+            "name": "Grund"
+          },
+          "stufe": {
+            "name": "Stufe"
+          },
+          "steller": {
+            "name": "Wer stellt"
+          },
+          "scharf": {
+            "name": "Nach Plan"
+          },
+          "stellt_hier": {
+            "name": "Stellt die Steuerung"
+          },
+          "zeuge": {
+            "name": "Nachweis"
+          },
+          "stand": {
+            "name": "Stand"
+          },
+          "alter_s": {
+            "name": "Alter in Sekunden"
+          }
+        }
+      }
+    }
   }
 }

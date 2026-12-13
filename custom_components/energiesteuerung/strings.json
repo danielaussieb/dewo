@@ -112,5 +112,38 @@
       "already_in_progress": "The setup is already running.",
       "entwurf_geschrieben": "Draft saved ({dinge} parts of the house). Nothing changes in the control yet \u2013 it is only taken over in a separate step that you start explicitly."
     }
+  },
+  "entity": {
+    "sensor": {
+      "geraet": {
+        "name": "Device",
+        "state_attributes": {
+          "grund": {
+            "name": "Reason"
+          },
+          "stufe": {
+            "name": "Level"
+          },
+          "steller": {
+            "name": "Controlled by"
+          },
+          "scharf": {
+            "name": "Following the plan"
+          },
+          "stellt_hier": {
+            "name": "Controlled by the app"
+          },
+          "zeuge": {
+            "name": "Evidence"
+          },
+          "stand": {
+            "name": "Updated"
+          },
+          "alter_s": {
+            "name": "Age in seconds"
+          }
+        }
+      }
+    }
   }
 }

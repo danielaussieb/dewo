@@ -1,5 +1,22 @@
 # -*- coding: ascii -*-
-"""Gesicht der Energiesteuerung (GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+"""Gesicht der Energiesteuerung (GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+
+V16 GERAETE_GESICHT_V1 (12.12.2026, Bau 1 Geraetekern, GERAET_V1 Abschnitt 5; manifest 1.9.0): (1) je Geraet des Standorts ein lesender Sensor
+sensor.energiesteuerung_geraet_<id> (sensor.py GeraetSensor, unique_id motor_geraet_<id>) aus dem Feld geraete von GET /api/v1/zustand des
+Hauptmotors ({<stellweg>: {id, name, wort, grund, stufe, steller, scharf, stellt_hier, zeuge, stand, alter_s, ...}}). Zustand = ein Wort aus
+GERAET_WORTE (l\u00e4uft, wartet auf Sonne, gesperrt, aus, Fehler, Schatten); ein unbekanntes Wort oder ein Stand aelter als GERAET_ALT_S zeigt
+Fehler mit Grund (nie still ein altes Wort). Neue Geraete entstehen ohne Neustart (Hoerer am Koordinator); ein Motor ohne das Feld (aeltere App):
+keine Geraete-Sensoren, kein Fehler. (2) Schutz "Motor schweigt -> Normalzustand" auch fuer Geraete: der Waechter des Hauptmotors stellt nach
+AUSSEN_N_MIN (dieselbe Frist wie der Balkonakku) je Geraet die Werte zurueck, die der letzte gute Zustand als von der App gestellt nennt (Feld
+stellt_hier {entity: wert} wie MOTOR_V13 GERAETE_ZUSTAND_V1; {} = nichts von uns; die juengste Antwort zaehlt mit: nur ein nicht leeres stellt_hier
+stellt): Schalter aus, Zahl auf den Grundwert (Feld basis; fehlt er: nichts, der Text sagt es) -- und nur, wenn der Wert unmittelbar vorher noch der
+gestellte ist (sonst Hand: nichts). Die zweite Stelle mit HA-Diensten ist geraete_stellen() (nur GERAET_DIENSTE: switch/input_boolean.turn_off,
+number/input_number.set_value). Der Text steht am Sensor Motor schweigt, die Ergebnisse im Attribut geraete_gestellt. Ohne Geraete im Zustand
+rechnet alles wie V15.
+GERAETE_ALT_V1 (Zweitpruefer N2, 13.12.): steht der Treiber, waehrend der Motor lebt, bleiben eigene An-Werte stehen -- darum loest der Waechter des
+Hauptmotors je guter Antwort zusaetzlich je Geraet aus, wenn alter_s > GERAET_ALT_SCHUTZ_S (600 s) und stellt_hier nicht leer ist: dieselbe Handlung
+(geraete_stellen, nur eigene Werte, unmittelbar davor geprueft), einmal je Ausfall; wieder scharf erst, wenn der Kanal frisch ist. Ein Geraet mit
+profil (Schrittfolge, WP ab Bau 1b) faellt nie unter den Schutz (beide Ausloeser). Der Satz steht am Sensor des Geraets im Attribut grund.
 
 V15 PLAN_MOTOR_V1 (e5512b, SCHNITT_48 Abschnitt 4, Paket 2: Kette und Kern ziehen in die App; Rueckweg ein --zurueck e5512b): motor.json darf
 zusaetzlich {"plan": "http://host:port"} tragen -- der Motor, dessen Plan (GET /api/v1/plan) und Lernzustand (GET /api/v1/lernen) die Seite zeigt
@@ -118,7 +135,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V15'   # V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V16'   # V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 LOGGER = logging.getLogger(__package__)
 
@@ -420,7 +437,10 @@ def katalog_lesen(pfad: str = KATALOG_DATEI) -> dict[str, Any]:
 
 
 def katalog_stellwege(pfad: str = KATALOG_DATEI) -> list[str]:
-    """SCHUTZ_V1: die Stellwege mit Test aus dem Katalog der Integration, in seiner Reihenfolge; unlesbar -> []."""
+    """SCHUTZ_V1: die Stellwege mit Test aus dem Katalog der Integration, in seiner Reihenfolge; unlesbar -> [].
+    GERAETE_GESICHT_V1: nur Stellwege eines Bausteins (die Akkus); ein Stellweg mit Test ohne Baustein ist der eines Geraets (Katalog V36: heizkurve,
+    Test ha_profil) -- sein Umschalter ist das Werkzeug des Geraets (GERAET_V1 Abschnitt 6), nicht die Seite; Fenster je Geraet kommen mit Bau 2.
+    Widerlegt, wenn Bau 2 die Umschalter je Geraet auf die Seite holt (dann faellt die Bedingung baustein)."""
     try:
         with open(pfad, encoding='utf-8') as f:
             k = json.load(f)
@@ -429,7 +449,7 @@ def katalog_stellwege(pfad: str = KATALOG_DATEI) -> list[str]:
     sw = k.get('stellwege') if isinstance(k, dict) else None
     if not isinstance(sw, dict):
         return []
-    return [n for n, v in sw.items() if isinstance(v, dict) and isinstance(v.get('test'), list) and v['test']]
+    return [n for n, v in sw.items() if isinstance(v, dict) and isinstance(v.get('test'), list) and v['test'] and v.get('baustein')]   # GERAETE_GESICHT_V1: + baustein
 
 
 async def motor_senden(session: aiohttp.ClientSession, adresse: str, pfad: str, body: dict[str, Any], schluessel: str) -> dict[str, Any]:
@@ -899,6 +919,8 @@ def aussen_ziele(anzeige_pfad: str, katalog_pfad: str = KATALOG_DATEI) -> tuple[
     for n, v in sw.items():
         if not (isinstance(v, dict) and isinstance(v.get('test'), list) and v['test']):
             continue
+        if not v.get('baustein'):   # GERAETE_GESICHT_V1: ein Stellweg ohne Baustein (Geraet, z. B. heizkurve) verfaellt nicht von selbst -- ihn stellt der Geraete-Teil
+            continue
         ad = v.get('adapter')
         if ad not in AUSSEN_ROLLEN:
             ohne.append(n)
@@ -982,6 +1004,221 @@ def _aufzaehlung(l: list[str]) -> str:
     return l[0] if len(l) == 1 else ', '.join(l[:-1]) + ' und ' + l[-1]
 
 
+# ---- GERAETE_GESICHT_V1 rein (GESICHT_V16, Bau 1 Geraetekern, GERAET_V1 Abschnitt 5) -------------------------------------------------------------
+# Von hier bis zur Endmarke nur reine Funktionen ohne Home Assistant (integration_gate fuehrt den Block an Lagen aus). Quelle: zustand.geraete des
+# Hauptmotors (Motor der App) -- {<stellweg>: {id, name, wort, grund, stufe, steller, scharf, stellt_hier, zeuge, stand, alter_s, basis?}};
+# stellt_hier = {entity: wert} der Werte, die die App selbst gestellt hat und haelt (MOTOR_V13 aus dem Kanal des Treibers, {} = nichts von uns).
+GERAET_WORTE = ('l\u00e4uft', 'wartet auf Sonne', 'gesperrt', 'aus', 'Fehler', 'Schatten')   # die Woerter der Anzeige (Wortliste, Auftrag Bau 1)
+GERAET_SCHLUESSEL = {'laeuft': 'l\u00e4uft', 'wartet_auf_sonne': 'wartet auf Sonne', 'fehler': 'Fehler', 'schatten': 'Schatten'}   # dieselben Woerter in ASCII
+GERAET_FEHLER = 'Fehler'
+GERAET_ID = re.compile(r'[a-z0-9_]{1,40}')   # wird Teil der entity_id
+GERAET_ENTITY = re.compile(r'[a-z_]+\.[a-z0-9_]+')
+GERAET_ALT_S = 300   # fuenf Takte des Treibers (60 s): ein aelterer Stand zeigt Fehler, nie ein altes Wort
+GERAET_NAME_MAX = 60
+GERAET_SCHALTER = ('switch', 'input_boolean')   # Kontakte: zurueck heisst aus
+GERAET_ZAHL = ('number', 'input_number')        # Zahl: zurueck heisst auf den Grundwert (basis)
+GERAET_T_UNBEKANNT = 'unbekannter Zustand vom Motor'
+GERAET_T_ALT = 'Stand zu alt oder ung\u00fcltig'
+GERAET_T_AUS = '%s ausgeschaltet'
+GERAET_T_GRUND = '%s auf den Grundwert %s gestellt'
+GERAET_T_SCHON = '%s war schon im Grundzustand'
+GERAET_T_HAND = '%s nicht gestellt: von Hand ver\u00e4ndert'
+GERAET_T_TEIL = '%s zum Teil zur\u00fcckgestellt, der Rest von Hand ver\u00e4ndert'
+GERAET_T_FEHL = '%s nicht gestellt: %s'
+GERAET_T_OHNE_WERTE = '%s nicht gestellt: der Motor nannte keine gestellten Werte'
+GERAET_T_OHNE_BASIS = '%s nicht gestellt: der Grundwert fehlt'
+GERAET_T_ART = '%s nicht gestellt: diese Art von Schalter stellt die Integration nicht zur\u00fcck'
+GERAET_ALT_SCHUTZ_S = 600   # GERAETE_ALT_V1 (Zweitpruefer N2): Kanal so alt bei lebendem Motor -> der Treiber laeuft nicht; eigene Werte zurueck
+GERAET_T_ALT_SCHUTZ = 'um %s nach zu altem Stand: %s'
+
+
+def geraete_liste(d: Any) -> tuple[dict[str, dict[str, Any]] | None, list[str]]:
+    """GERAETE_GESICHT_V1: zustand -> ({id: eintrag mit stellweg}, verworfene Schluessel). Ohne Feld geraete (aeltere App, kein Zustand): (None, []).
+    Eine id ausserhalb GERAET_ID oder doppelt wird verworfen (nie still: der Sensor-Teil meldet sie). Liest nur, wirft nie."""
+    g = d.get('geraete') if isinstance(d, dict) else None
+    if not isinstance(g, dict):
+        return None, []
+    aus: dict[str, dict[str, Any]] = {}
+    weg: list[str] = []
+    for sw, e in g.items():
+        i = e.get('id') if isinstance(e, dict) else None
+        if not isinstance(i, str) or not GERAET_ID.fullmatch(i) or i in aus:
+            weg.append(str(sw)[:40])
+            continue
+        aus[i] = dict(e, stellweg=sw)
+    return aus, weg
+
+
+def geraet_name(e: dict[str, Any], i: str) -> str:
+    n = e.get('name')
+    return n.strip()[:GERAET_NAME_MAX] if isinstance(n, str) and n.strip() else i
+
+
+def geraet_wort(e: dict[str, Any]) -> tuple[str, str | None]:
+    """GERAETE_GESICHT_V1: ein Eintrag -> (Wort der Anzeige, Grund). Unbekanntes Wort oder Stand aelter als GERAET_ALT_S (negativ, keine Zahl) -> Fehler."""
+    w = e.get('wort')
+    w = GERAET_SCHLUESSEL.get(w, w) if isinstance(w, str) else None
+    g = e.get('grund') if isinstance(e.get('grund'), str) else None
+    if w not in GERAET_WORTE:
+        return GERAET_FEHLER, GERAET_T_UNBEKANNT
+    a = e.get('alter_s')
+    if a is not None and (isinstance(a, bool) or not isinstance(a, (int, float)) or not 0 <= a <= GERAET_ALT_S):
+        return GERAET_FEHLER, GERAET_T_ALT
+    return w, g
+
+
+def geraet_stellt(sh: Any) -> bool:
+    """GERAETE_GESICHT_V1: stellt_hier eines Eintrags -> stellt die App hier etwas (nicht leeres {entity: wert} oder ausdruecklich True)?"""
+    return sh is True or (isinstance(sh, dict) and bool(sh))
+
+
+def _geraet_zahl(x: Any) -> float | None:
+    if isinstance(x, bool):
+        return None
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if v == v and abs(v) < 1e9 else None
+
+
+def geraete_veraltet(d: Any, erledigt: Any) -> tuple[list[str], set[str]]:
+    """GERAETE_ALT_V1 (Zweitpruefer N2: der Treiber steht, der Motor lebt): -> (ids, die jetzt auszuloesen sind; neue Menge erledigt). Ausloesen:
+    alter_s (Zahl) > GERAET_ALT_SCHUTZ_S, stellt_hier nicht leer, kein profil, und noch nicht in erledigt (einmal je Ausfall). Wieder scharf erst,
+    wenn das Geraet frisch (alter_s <= Grenze) oder nicht mehr im Zustand ist (nie pendeln). Ohne Feld geraete: erledigt bleibt. Rein, wirft nie."""
+    L, _w = geraete_liste(d)
+    alt_e = set(erledigt) if isinstance(erledigt, (set, list, tuple)) else set()
+    if L is None:
+        return [], alt_e
+    feuer: list[str] = []
+    neu: set[str] = set()
+    for i, e in L.items():
+        a = e.get('alter_s')
+        if isinstance(a, bool) or not isinstance(a, (int, float)) or not a > GERAET_ALT_SCHUTZ_S:
+            continue   # frisch (oder kein Alter): wieder scharf
+        if i in alt_e:
+            neu.add(i)
+        elif geraet_stellt(e.get('stellt_hier')) and not e.get('profil'):
+            feuer.append(i)
+            neu.add(i)
+    return feuer, neu
+
+
+def geraete_ziele(d: Any, juengst: Any = None, nur: Any = None) -> tuple[list[dict[str, Any]], list[str]]:
+    """GERAETE_GESICHT_V1 Schutz: letzter guter Zustand d des Hauptmotors -> (Ziele fuer geraete_stellen, Saetze fuer Geraete ohne Ziel).
+    Nur Geraete, deren stellt_hier ein nicht leeres {entity: wert} ist (die Werte, die die App selbst gestellt hat; ein blosses True: kein Wert
+    bekannt -> nichts, der Satz sagt es); sagt die juengste Antwort (juengst, auch eine wegen des Herzschlags verworfene) mit Feld geraete fuer das
+    Geraet nicht dasselbe (leer, fehlt), faellt es weg (False gewinnt). Je Wert: Schalter mit 'on' -> aus (wenn noch 'on'); Zahl -> basis (wenn
+    noch der Wert). Rein, wirft nie."""
+    L, _w = geraete_liste(d)
+    if not L:
+        return [], []
+    J = geraete_liste(juengst)[0] if juengst is not None and juengst is not d else None
+    ziele: list[dict[str, Any]] = []
+    saetze: list[str] = []
+    for i, e in L.items():
+        if nur is not None and i not in nur:   # GERAETE_ALT_V1: nur die Geraete mit zu altem Stand
+            continue
+        if e.get('profil'):   # GERAETE_ALT_V1: ein Geraet mit Schrittfolge (WP ab Bau 1b) faellt nie unter diesen Schutz
+            continue
+        if not geraet_stellt(e.get('stellt_hier')):
+            continue
+        if J is not None and not geraet_stellt((J.get(i) or {}).get('stellt_hier')):
+            continue
+        name = geraet_name(e, i)
+        gst = e.get('stellt_hier')
+        if not isinstance(gst, dict):
+            saetze.append(GERAET_T_OHNE_WERTE % name)
+            continue
+        eigen: list[dict[str, Any]] = []
+        satz = ''
+        for eid, wert in sorted(gst.items(), key=lambda x: str(x[0])):
+            dom = eid.split('.')[0] if isinstance(eid, str) and GERAET_ENTITY.fullmatch(eid) else None
+            if dom in GERAET_SCHALTER:
+                if str(wert).lower() == 'on':
+                    eigen.append({'geraet': name, 'id': i, 'entity': eid, 'domain': dom, 'dienst': 'turn_off', 'feld': None, 'soll': 'off', 'wenn': 'on'})
+            elif dom in GERAET_ZAHL:
+                b, v = _geraet_zahl(e.get('basis')), _geraet_zahl(wert)
+                if b is None or v is None:
+                    satz = GERAET_T_OHNE_BASIS % name
+                    break
+                eigen.append({'geraet': name, 'id': i, 'entity': eid, 'domain': dom, 'dienst': 'set_value', 'feld': 'value', 'soll': b, 'wenn': v})
+            else:
+                satz = GERAET_T_ART % name
+                break
+        if satz:
+            saetze.append(satz)
+        elif eigen:
+            ziele += eigen
+        else:
+            saetze.append(GERAET_T_SCHON % name)
+    return ziele, saetze
+
+
+def geraete_saetze(ziele: list[dict[str, Any]], erg: list[dict[str, Any]]) -> list[str]:
+    """GERAETE_GESICHT_V1: Ziele und Ergebnisse von geraete_stellen (gleiche Reihenfolge) -> ein Satz je Geraet, ohne Kennung (nur der Name)."""
+    aus: list[str] = []
+    for i in dict.fromkeys(z.get('id') for z in ziele):
+        paare = [(z, e) for z, e in zip(ziele, erg) if z.get('id') == i]
+        name = paare[0][0].get('geraet') or str(i)
+        wie = [e.get('wie') for _z, e in paare]
+        fehl = [e for _z, e in paare if e.get('wie') == 'fehler']
+        if fehl:
+            aus.append(GERAET_T_FEHL % (name, str(fehl[0].get('ist'))[:80]))
+        elif all(w == 'schon' for w in wie):
+            aus.append(GERAET_T_SCHON % name)
+        elif 'hand' in wie:
+            aus.append(GERAET_T_TEIL % name if 'gestellt' in wie else GERAET_T_HAND % name)
+        else:
+            zahl = [z for z, _e in paare if z.get('feld') is not None]
+            aus.append(GERAET_T_GRUND % (name, '%g' % zahl[0]['soll']) if zahl else GERAET_T_AUS % name)
+    return aus
+# ---- GERAETE_GESICHT_V1 Ende rein ----------------------------------------------------------------------------------------------------------------
+GERAET_DIENSTE = (('switch', 'turn_off'), ('input_boolean', 'turn_off'), ('number', 'set_value'), ('input_number', 'set_value'))   # GERAETE_GESICHT_V1: die einzigen Dienste fuer Geraete
+
+
+async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """GERAETE_GESICHT_V1: die zweite Stelle mit HA-Diensten -- nur die vier Dienste der Geraete, nur fuer die reinen Ziele oben; unmittelbar vor dem Dienst
+    gelesen: steht schon der Grundzustand -> nichts (schon); ist der Wert nicht mehr der zuletzt von der App gestellte -> nichts (hand); danach
+    zuruecklesen (bis 10 s). -> [{geraet, entity, soll, ist, ok, wie}] mit wie gestellt | schon | hand | fehler."""
+    out: list[dict[str, Any]] = []
+    for z in ziele:
+        e: dict[str, Any] = {'geraet': z.get('geraet'), 'entity': z.get('entity'), 'soll': z.get('soll'), 'ist': None, 'ok': False, 'wie': 'fehler'}
+        out.append(e)
+        if (z.get('domain'), z.get('dienst')) not in GERAET_DIENSTE or str(z.get('entity')).split('.')[0] != z.get('domain'):
+            e['ist'] = 'Dienst nicht erlaubt'
+            continue
+        st = hass.states.get(z['entity'])
+        if st is None or st.state in ('unavailable', 'unknown'):
+            e['ist'] = 'nicht erreichbar'
+            continue
+        e['ist'] = st.state
+        if _gleich(st.state, z['soll']):
+            e['ok'], e['wie'] = True, 'schon'
+            continue
+        if not _gleich(st.state, z.get('wenn')):   # Hand: der Wert ist nicht mehr der zuletzt von der App gestellte
+            e['wie'] = 'hand'
+            continue
+        daten = {'entity_id': z['entity']} if z.get('feld') is None else {'entity_id': z['entity'], z['feld']: z['soll']}
+        try:
+            async with asyncio.timeout(ZEIT_S):
+                await hass.services.async_call(z['domain'], z['dienst'], daten, blocking=True)
+        except Exception as x:   # noqa: BLE001  -- jeder Fehler steht im Ergebnis, nie still
+            e['ist'] = 'nicht gestellt (%s)' % type(x).__name__
+            continue
+        for _ in range(10):
+            st = hass.states.get(z['entity'])
+            e['ist'] = st.state if st is not None else None
+            e['ok'] = _gleich(e['ist'], z['soll'])
+            if e['ok']:
+                break
+            await asyncio.sleep(1)
+        e['wie'] = 'gestellt' if e['ok'] else 'fehler'
+        if not e['ok']:
+            e['ist'] = 'zeigt danach %s' % str(e['ist'])[:40]
+    return out
+
+
 class AussenWaechter:
     """SCHUTZ_AUSSEN_V1: zaehlt, seit wann der Motor nicht antwortet (seit dem letzten erfolgreichen Abruf; nach einem HA-Start erst ab dem ersten
     Fehlversuch), und stellt ab AUSSEN_N_MIN genau einmal je Ausfall (aussen_stellen). Eine kaputte Adresse zaehlt nie (der Motor kann leben)."""
@@ -996,6 +1233,9 @@ class AussenWaechter:
         self.an = False
         self.erledigt = False
         self.gestellt: list[dict[str, Any]] = []
+        self.geraete: list[dict[str, Any]] = []   # GERAETE_GESICHT_V1: Ergebnisse von geraete_stellen (nur Hauptmotor)
+        self.alt_erledigt: set[str] = set()   # GERAETE_ALT_V1: Geraete, deren zu alter Stand schon behandelt ist
+        self.alt_text: dict[str, str] = {}    # GERAETE_ALT_V1: je Geraet der Satz (am Sensor des Geraets im Grund)
         self.text = ''
         self.hoerer: list[Any] = hoerer if hoerer is not None else []   # STELLER_MOTOR_V1: ein Steller-Waechter meldet ueber den Sensor des Hauptmotors
         self._minuten = 0
@@ -1016,7 +1256,10 @@ class AussenWaechter:
         if self.k.last_update_success and self.k.data is not None:
             weg = self.ausfall is not None or self.an
             self.ausfall, self.an, self.erledigt, self.gestellt, self.text, self._minuten = None, False, False, [], '', 0
+            self.geraete = []   # GERAETE_GESICHT_V1
             self.letzt_ok = self._jetzt()
+            if self.nur is None:   # GERAETE_ALT_V1: Motor lebt, aber der Kanal eines Geraets ist zu alt (Treiber steht) -> eigene Werte zurueck
+                self._alt_pruefen()
             if weg:
                 self._melden()
             return
@@ -1078,9 +1321,32 @@ class AussenWaechter:
             teile.append('%s nicht gestellt: %s' % (SCHUTZ_NAMEN.get(n, n), grund))
         if ohne:
             teile.append('%s %s von selbst' % (_aufzaehlung([SCHUTZ_NAMEN.get(n, n) for n in ohne]), 'verfallen' if len(ohne) > 1 else 'verf\u00e4llt'))
+        if self.nur is None:   # GERAETE_GESICHT_V1: die Geraete des Hauptmotors (Motor der App) -- nur eigene Werte (stellt_hier, gestellt), Hand bleibt
+            gz, gs = geraete_ziele(self.k.data, self.k.juengst)
+            self.geraete = await geraete_stellen(self.hass, gz)
+            teile += geraete_saetze(gz, self.geraete) + gs
         seit = dt_util.as_local(self.ausfall[1]).strftime('%H:%M') if self.ausfall else '?'
         self.text = '%s antwortet nicht seit %s -- %s' % (self.name or 'Motor', seit, '; '.join(teile) if teile else 'nichts zu stellen')
         LOGGER.info('Gesicht: %s', self.text)
+        self._melden()
+
+    def _alt_pruefen(self) -> None:
+        """GERAETE_ALT_V1: je guter Antwort des Hauptmotors; einmal je Ausfall je Geraet (geraete_veraltet), frisch -> Text weg, wieder scharf."""
+        feuer, self.alt_erledigt = geraete_veraltet(self.k.data, self.alt_erledigt)
+        for i in [i for i in self.alt_text if i not in self.alt_erledigt]:
+            self.alt_text.pop(i, None)
+        if feuer:
+            self.hass.async_create_task(self._alt_stellen(feuer))
+
+    async def _alt_stellen(self, feuer: list[str]) -> None:
+        from homeassistant.util import dt as dt_util
+        um = dt_util.as_local(dt_util.utcnow()).strftime('%H:%M')
+        for i in feuer:   # je Geraet fuer sich: Ziele, Dienste, Satz
+            gz, gs = geraete_ziele(self.k.data, None, [i])
+            erg = await geraete_stellen(self.hass, gz)
+            s = geraete_saetze(gz, erg) + gs
+            self.alt_text[i] = GERAET_T_ALT_SCHUTZ % (um, '; '.join(s) if s else 'nichts zu stellen')
+            LOGGER.info('Gesicht: %s', self.alt_text[i])
         self._melden()
 
     def _melden(self) -> None:
@@ -1094,6 +1360,8 @@ class AussenWaechter:
     def attribute(self) -> dict[str, Any]:
         a = {'seit': self.ausfall[1].isoformat() if self.ausfall else None, 'minuten': self.minuten(), 'grenze_min': AUSSEN_N_MIN,
              'gestellt': [dict(e) for e in self.gestellt], 'text': self.text}
+        if self.geraete:   # GERAETE_GESICHT_V1: nur wenn an Geraeten etwas zu stellen war (ohne Geraete wie V15)
+            a['geraete_gestellt'] = [dict(e) for e in self.geraete]
         if self.k.steller:   # STELLER_MOTOR_V1: ohne Steller-Motoren das Attribut nicht (wie V12)
             a['steller'] = [dict(k2.aussen.attribute(), name=n) for n, k2 in self.k.steller if k2.aussen is not None]
         if self.k.steller_fehler:   # Nachbesserung ZP 1/2: kaputte steller-Eintraege am Sensor

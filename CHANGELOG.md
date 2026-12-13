@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 (App)
+
+- App: f&uuml;hrt den Ger&auml;te-Treiber (jedes Ger&auml;t mit Steller `ha_profil`, Name `geraete` in `schreiber.json`, nur ohne eigenen Rechner);
+  ein Ger&auml;t stellt sie erst nach bestandenem Test, &bdquo;nach Plan&ldquo; von Hand und mit ausgeschalteter alter Regel. Motor: Feld `geraete`
+  im Zustand; W&auml;chter: Regel f&uuml;r den Kanal und den stillen Zeugen je Ger&auml;t.
+
 ## 0.14.0 (App) . 1.8.0 (Integration)
 
 - App: vorbereitet ist der Selbsttest f&uuml;r einen Hausakku, den evcc stellt (gepr&uuml;fte Fassungen 0.319.0, 0.320.0); er bleibt aus, bis der

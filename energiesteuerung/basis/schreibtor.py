@@ -87,6 +87,28 @@ WAECHTER_NAMEN_V1, namen.<schluessel> ein String; wie motor/waechter.py Lage.n),
 nie einem Verweis folgend; Ziel nur ein sensor.* (ZUSTAND_SENSOR_V1). Ohne --waechter-namen, ohne Datei, fremde Fassung oder ohne den Namen: das Ziel
 hat einen Grund statt einer Entity (gesperrt wie eine Rolle, die sich nicht aufloesen laesst) -- jede Anfrage an die eid 403 wie in V3. Nennt die
 Tabelle eine Entity, die schon Ziel eines anderen Schreibers ist (auch eines Leser-Dienstes ohne Wertfeld), ist der Schreiber gesperrt. Sonst wie V3.
+
+SCHREIBTOR_V5 (12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, Vertrag GERAET_V1 par. 0, 2.1, 4; Rueckweg: Schalter GERAETE_GLIEDER unten auf
+False -- dann wie V4): GERAETE_GLIEDER_V1 -- die Stellglieder der Geraete. Je Geraet des Standorts mit Steller ha_profil (anlage.json dinge[].geraet,
+gelesen ueber basis/geraete_tabelle.py GERAETE_TABELLE_V1 im Ordner --anlage, mit basis.anlage als Gegenprobe des Stellers) ein Stellweg in glieder
+(ding_<id> bzw. geraet.stellweg): schalter -> je Kontakt switch.turn_on und switch.turn_off (Koerper GENAU {"entity_id"}), zahl ->
+input_number|number.set_value (Koerper GENAU {"entity_id", "value"}, value endliche Zahl im Bereich schalten.bereich des Geraets, nicht 0..10000).
+Nie frei: die Tabelle kommt nur aus dem Standort, neu gelesen wie die Rollen (anlage.json/katalog.json geaendert). Erlaubt nur, wenn die scharf-Datei
+genau diesen Stellweg scharf nennt (keine Gruppe). Nie zwei Schreiber: ein Geraet an einem Stellweg dieses Tors (STELLGLIEDER, GRUPPEN) oder mit einer
+Entity, die schon ein anderes Glied, ein Zustand oder ein Leser-Dienst traegt -> alle seine Glieder gesperrt (Grund in der Auskunft). Ohne Geraete am
+Standort: glieder, scharf und jede Antwort wie V4 (byte-gleich). Lesen (Fuehler, automation.* der ha_regel) bleibt Sache des Lesetors (GET
+/api/states/<eid> reicht es fuer jede eid durch) -- hier kein GET.
+RUECKZUG_V1 (13.12.2026, Zweitpruefung M1, Entscheidung der Hauptsitzung; Rueckweg: Schalter RUECKZUG unten auf False -- dann nur mit scharf):
+nennt die scharf-Datei den Stellweg eines Geraets NICHT scharf (Marker weg: Test abgelaufen, Schalter aus, nicht_scharf ...), laesst das Tor an
+einem Glied dieses Geraets genau den Rueckzug auf den Normalwert durch -- switch.turn_off (normal aus), set_value genau auf den Normalwert
+(normal Zahl) bzw. genau auf die Basis des Treibers (normal basis: <--geraete-heim>/treiber/<stellweg>/basis.json, Feld basis; einfache Datei,
+nie einem Verweis folgend; ohne --geraete-heim kein Rueckzug einer Basis). Nie turn_on, nie ein anderer Wert; nur die Glieder der Tabelle (Steller
+ha_profil). Der Kanal nennt 'Rueckzug'.
+RUECKZUG_V2 (13.12.2026, Zweitpruefung N4): der Rueckzug einer Zahl auf die Basis folgt nicht allein der basis.json im Kettenheim. Das Tor merkt
+sich selbst in <--kanal>/geraete_vorher.json (Ordner des Tors, root 0700, ausserhalb des Kettenheims; Datei 0600) je Stellglied die Werte, die
+unmittelbar VOR einem scharfen set_value standen (GET /api/states/<eid> mit dem Zugang des Tors; hoechstens VORHER_MAX je Stellglied, nicht aelter
+als VORHER_TAGE). Ein Rueckzug auf die Basis ist nur erlaubt, wenn der Wert gleich basis.json UND einer dieser Werte ist; jeder Rueckzug einer
+Zahl hoechstens RUECKZUG_JE_STUNDE je Stunde und Stellglied. Schalter wie RUECKZUG_V1 (nur turn_off). Ohne Geraete: keine Datei, nichts anders.
 """
 import argparse
 import datetime
@@ -107,7 +129,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 'SCHREIBTOR_V4'   # WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
+VERSION = 'SCHREIBTOR_V5'   # GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
@@ -189,6 +211,15 @@ _ZUSTAND = re.compile(r'^/api/states/([a-z_]+\.[a-z0-9_]+)$')   # ZUSTAND_V1
 WNAMEN_FASSUNG = 'WAECHTER_NAMEN_V1'      # WNAMEN_V1 (V4): Fassung der Standort-Tabelle des Waechters (wie motor/waechter.py NAMEN_FASSUNG)
 WNAMEN_MAX = 1 << 20                      # WNAMEN_V1: groesste Tabelle, die das Tor liest
 _EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')                       # ZUSTAND_V1
+RUECKZUG = True   # RUECKZUG_V1 (V5). Rueckweg: sed -i 's/^RUECKZUG = True/RUECKZUG = False/' basis/schreibtor.py
+RUECKZUG_TOL = 1e-6   # RUECKZUG_V1: Gleichheit einer Zahl mit dem Normalwert bzw. der Basis
+BASIS_MAX = 4096   # RUECKZUG_V1: Bytes der basis.json des Treibers
+VORHER_DATEI = 'geraete_vorher.json'   # RUECKZUG_V2: im Ordner des Tors (--kanal), nie im Kettenheim
+VORHER_TAGE, VORHER_MAX = 7, 20        # RUECKZUG_V2: gemerkte Vorher-Werte je Stellglied
+RUECKZUG_JE_STUNDE = 3                 # RUECKZUG_V2: Rueckzuege einer Zahl je Stunde und Stellglied
+GERAETE_GLIEDER = True   # GERAETE_GLIEDER_V1 (V5). Rueckweg: sed -i 's/^GERAETE_GLIEDER = True/GERAETE_GLIEDER = False/' basis/schreibtor.py
+_HA_STAENDE, _HA_GET = [None], [None]   # RUECKZUG_V2: nur der Selbsttest -- Zustaende der HA-Attrappe fuer GET /api/states
+_GERAETE_ANLAGE = [None]   # GERAETE_GLIEDER_V1: nur der Selbsttest setzt hier eine Attrappe von basis.anlage (sonst das echte Modul)
 
 
 def jetzt_iso(t=None):
@@ -672,6 +703,8 @@ def glieder_aufloesen(anlage_dir):
                 except Exception as x:
                     g['grund'] = 'Rolle %s nicht aufloesbar (%s: %s)' % (rolle, type(x).__name__, str(x)[:120])
                 out[sw].append(g)
+        if GERAETE_GLIEDER:   # GERAETE_GLIEDER_V1 (V5): die Stellglieder der Geraete -- ohne Geraete am Standort kein Eintrag (wie V4)
+            geraete_glieder(anlage_dir, _GERAETE_ANLAGE[0] or A, out)
         A.neu_laden()
     finally:
         if alt is None:
@@ -681,11 +714,175 @@ def glieder_aufloesen(anlage_dir):
     return out
 
 
+def geraete_glieder(anlage_dir, anlage_mod, out):
+    """GERAETE_GLIEDER_V1 (V5): je Geraet mit Steller ha_profil seine Glieder in out[stellweg] (Form der Glieder dazu: geraet, bereich). Ein Stellweg
+    dieses Tors (STELLGLIEDER, GRUPPEN, SCHARF_NAMEN) oder eine Entity, die schon ein Glied traegt, sperrt alle Glieder des Geraets (entity_id None,
+    Grund). Wirft nie (dann ohne Geraete-Glieder)."""
+    try:
+        from basis import geraete_tabelle as GT
+        tab = GT.tabelle(anlage_dir, anlage_mod)
+    except Exception:   # noqa: BLE001 -- fail-closed: kein Glied eines Geraets
+        return out
+    belegt = {g['entity_id'] for gl in out.values() for g in gl if g.get('entity_id')}
+    eigen = set(STELLGLIEDER) | set(GRUPPEN) | set(SCHARF_NAMEN)
+    for e in tab['geraete']:
+        if not e.get('app') or not e.get('glieder'):
+            continue
+        sw = e['stellweg']
+        grund = None
+        if sw in eigen or sw in out:
+            grund = 'Geraet %s: Stellweg %s gehoert schon diesem Tor -- nie zwei Schreiber' % (e['id'], sw)
+        elif any(g['entity_id'] in belegt for g in e['glieder']):
+            grund = 'Geraet %s: eine Entity ist schon Stellglied -- nie zwei Schreiber' % e['id']
+        gl = []
+        for g in e['glieder']:
+            gl.append({'rolle': 'geraet.%s.%s' % (e['id'], g['kontakt'] or 'wert'), 'domain': g['domain'], 'dienst': g['dienst'], 'feld': g['feld'],
+                       'entity_id': None if grund else g['entity_id'], 'grund': grund, 'geraet': e['id'], 'bereich': g['bereich'],
+                       'normal': e.get('normal')})   # RUECKZUG_V1
+        if sw in eigen:
+            continue   # nie einen Stellweg dieses Tors ueberschreiben (der Grund steht dann nur hier nicht in der Auskunft -- kein Glied)
+        out[sw] = gl
+    return out
+
+
+def geraete_gegen_ziele(glieder, ziele):
+    """GERAETE_GLIEDER_V1 (V5): eine Entity eines Geraete-Glieds, die ein Zustand oder ein Leser-Dienst traegt -> alle Glieder dieses Geraets gesperrt."""
+    z_e = {z['entity_id'] for e in ziele.values() for z in e['ziele'] if z.get('entity_id')}
+    for sw, gl in glieder.items():
+        if any(g.get('geraet') and g.get('entity_id') in z_e for g in gl):
+            for g in gl:
+                if g.get('geraet'):
+                    g['entity_id'], g['grund'] = None, 'Geraet %s: eine Entity ist Ziel eines Schreibers -- nie zwei Schreiber' % g['geraet']
+    return glieder
+
+
+def geraet_wert_pruefen(g, d):
+    """GERAETE_GLIEDER_V1 (V5): Koerper eines Geraete-Glieds -> None (passt) oder Grund. Genau entity_id (+ value bei set_value), value endlich im
+    Bereich des Geraets (bool ist keine Zahl)."""
+    soll = {'entity_id'} | ({g['feld']} if g['feld'] else set())
+    if set(d) != soll:
+        return 'Felder: genau %s' % ' und '.join(sorted(soll))
+    if g['feld']:
+        v, b = d[g['feld']], g.get('bereich')
+        try:
+            gut = not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)) and isinstance(b, list) and b[0] <= float(v) <= b[1]
+        except (OverflowError, ValueError, TypeError):
+            gut = False
+        if not gut:
+            return 'value: endliche Zahl im Bereich des Geraets %s' % (b,)
+    return None
+
+
+def basis_lesen(heim, sw):
+    """RUECKZUG_V1: <heim>/treiber/<sw>/basis.json -> (Zahl, None) | (None, Grund). Einfache Datei, kein Verweis (auch kein Ordner-Verweis),
+    hoechstens BASIS_MAX Bytes, Objekt mit endlicher Zahl basis (bool ist keine Zahl). Wirft nie."""
+    import stat as _st
+    if not heim or not isinstance(sw, str) or not re.match(r'^[a-z0-9_]{1,60}\Z', sw):
+        return None, 'ohne --geraete-heim keine Basis'
+    try:
+        teil = heim
+        for n_ in ('treiber', sw):
+            teil = os.path.join(teil, n_)
+            if not _st.S_ISDIR(os.lstat(teil).st_mode):
+                return None, 'Ablage des Treibers ist kein Ordner'
+        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+    except OSError as x:
+        return None, 'basis.json nicht lesbar (%s)' % type(x).__name__
+    try:
+        if not _st.S_ISREG(os.fstat(fd).st_mode):
+            return None, 'basis.json ist keine einfache Datei'
+        b = os.read(fd, BASIS_MAX + 1)
+    except OSError as x:
+        return None, 'basis.json nicht lesbar (%s)' % type(x).__name__
+    finally:
+        os.close(fd)
+    try:
+        d = json.loads(b.decode('utf-8'), parse_constant=_kein_nan) if len(b) <= BASIS_MAX else None
+    except (ValueError, UnicodeDecodeError):
+        d = None
+    v = d.get('basis') if isinstance(d, dict) else None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):
+        return None, 'basis.json ohne endliche Zahl basis'
+    return float(v), None
+
+
+def rueckzug_pruefen(g, d, heim, sw):
+    """RUECKZUG_V1: ein Dienst an einem Geraete-Glied ohne scharf -> (True, Text) nur fuer den Rueckzug auf den Normalwert, sonst (False, Grund).
+    Koerper und Bereich sind schon geprueft (geraet_wert_pruefen)."""
+    if not RUECKZUG:
+        return False, 'Rueckzug aus'
+    n = g.get('normal')
+    if g.get('dienst') == 'turn_off':
+        return (True, 'Rueckzug: aus') if n == 'aus' else (False, 'Normalwert des Geraets ist nicht aus')
+    if g.get('dienst') != 'set_value' or not g.get('feld'):
+        return False, 'nur turn_off bzw. set_value auf den Normalwert'
+    v = float(d[g['feld']])
+    if n == 'basis':
+        b, gb = basis_lesen(heim, sw)
+        if b is None:
+            return False, gb
+    elif isinstance(n, float):
+        b = n
+    else:
+        return False, 'Normalwert des Geraets unbekannt'
+    if abs(v - b) > RUECKZUG_TOL:
+        return False, 'value %s ist nicht der Normalwert %s' % (v, b)
+    return True, 'Rueckzug: %s auf %s' % (n if n != 'basis' else 'Basis', b)
+
+
+def vorher_lesen(p):
+    """RUECKZUG_V2: <kanal>/geraete_vorher.json -> {'werte': {eid: [{wert, um}]}, 'rueckzug': {eid: [um]}} (kaputt/fehlt: leer). Wirft nie."""
+    try:
+        with open(p, encoding='ascii') as f:
+            d = json.loads(f.read(1 << 20), parse_constant=_kein_nan)
+    except (OSError, ValueError, UnicodeDecodeError):
+        d = None
+    if not isinstance(d, dict) or d.get('fassung') != 'GERAETE_VORHER_V1':
+        return {'werte': {}, 'rueckzug': {}}
+    return {'werte': d.get('werte') if isinstance(d.get('werte'), dict) else {}, 'rueckzug': d.get('rueckzug') if isinstance(d.get('rueckzug'), dict) else {}}
+
+
+def vorher_schreiben(p, V):
+    """RUECKZUG_V2: atomar, 0600"""
+    t = p + '.neu'
+    fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, 'w', encoding='ascii') as f:
+        json.dump({'fassung': 'GERAETE_VORHER_V1', 'werte': V['werte'], 'rueckzug': V['rueckzug']}, f, ensure_ascii=True, sort_keys=True)
+    os.chmod(t, 0o600)
+    os.replace(t, p)
+
+
+def _zahl_ok(x):
+    return not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(float(x))
+
+
+def vorher_merken(V, eid, wert, jetzt):
+    """RUECKZUG_V2: den Wert vor einem scharfen set_value merken (gleicher Wert: nur die Zeit neu), aelter als VORHER_TAGE weg, hoechstens VORHER_MAX"""
+    L = [e for e in V['werte'].get(eid) or [] if isinstance(e, dict) and _zahl_ok(e.get('wert')) and _zahl_ok(e.get('um'))
+         and 0 <= jetzt - e['um'] <= VORHER_TAGE * 86400 and abs(float(e['wert']) - wert) > RUECKZUG_TOL]
+    L.append({'wert': wert, 'um': jetzt})
+    V['werte'][eid] = L[-VORHER_MAX:]
+    return V
+
+
+def vorher_rueckzug(V, eid, wert, jetzt, mit_vorher):
+    """RUECKZUG_V2: -> (True, Text) und der Rueckzug gezaehlt | (False, Grund). mit_vorher: der Wert muss ein gemerkter Vorher-Wert sein."""
+    R = [t for t in V['rueckzug'].get(eid) or [] if _zahl_ok(t) and 0 <= jetzt - t < 3600]
+    if len(R) >= RUECKZUG_JE_STUNDE:
+        return False, 'schon %d Rueckzuege in der letzten Stunde an %s' % (len(R), eid)
+    if mit_vorher and not any(isinstance(e, dict) and _zahl_ok(e.get('wert')) and _zahl_ok(e.get('um')) and 0 <= jetzt - e['um'] <= VORHER_TAGE * 86400
+                              and abs(float(e['wert']) - wert) <= RUECKZUG_TOL for e in V['werte'].get(eid) or []):
+        return False, 'value %s stand vor keinem scharfen set_value der letzten %d Tage' % (wert, VORHER_TAGE)
+    V['rueckzug'][eid] = R + [jetzt]
+    return True, 'gemerkt'
+
+
 # ------------------------------------------------------ Tor
 class Tor(object):
     def __init__(self, ziel, zugang, anlage_dir, scharf_datei, kanal_dir, port=PORT, gen24_host=None, gen24_pw=None, gen24_user='customer',
-                 schreiber_datei=None, waechter_namen=None):
+                 schreiber_datei=None, waechter_namen=None, geraete_heim=None):
         self.ziel, self._zugang = ziel_pruefen(ziel), zugang
+        self.geraete_heim = geraete_heim   # RUECKZUG_V1: Kettenheim (basis.json der Treiber-Ablage); None -> kein Rueckzug einer Basis
         self.waechter_namen = waechter_namen   # WNAMEN_V1 (V4): Standort-Tabelle des Waechters (None: das Ziel des Waechters hat nur einen Grund)
         self.g24, self._g24_pw, self.g24_lock = None, gen24_pw, threading.Lock()   # SCHREIBTOR_V2 G1
         if gen24_host is not None or gen24_pw is not None:
@@ -701,6 +898,7 @@ class Tor(object):
         self.ziele = {}   # ZUSTAND_V1 Z2
         self.s_zaehler = dict((n, {'durch': 0, 'gesperrt': 0, 'fehler': 0, 'letzter_durch': None}) for n in sorted(set(ZUSTAENDE) | set(LESER_DIENSTE)))   # ZUSTAND_V1 Z4
         self.lock = threading.Lock()
+        self.vorher_lock = threading.Lock()   # RUECKZUG_V2
         self.zaehler = {'durch': 0, 'gesperrt': 0, 'fehler': 0}
         self.letzte_sperre = self.letzter_fehler = None
         self.start = jetzt_iso()
@@ -735,6 +933,8 @@ class Tor(object):
         if s != self._stand:
             self.glieder = glieder_aufloesen(self.anlage_dir)
             self.ziele = ziele_aufloesen(self.anlage_dir, self.waechter_namen)   # ZUSTAND_V1 Z2: derselbe Weg, dieselbe Neu-Lese-Marke; WNAMEN_V1 (V4)
+            if GERAETE_GLIEDER:   # GERAETE_GLIEDER_V1 (V5): Geraete-Entity gegen Zustaende und Leser-Dienste
+                geraete_gegen_ziele(self.glieder, self.ziele)
             self._stand = s
         return self.glieder
 
@@ -777,7 +977,7 @@ class Tor(object):
 
     def zustand(self):
         sch = {}
-        for sw in SCHARF_NAMEN:   # SCHREIBTOR_V2: alle Stellwege, die das Tor kennt (d2, hausakku, ladeziel)
+        for sw in SCHARF_NAMEN + tuple(sorted(s_ for s_ in self.glieder_frisch() if s_ not in STELLGLIEDER and s_ not in SCHARF_NAMEN)):   # GERAETE_GLIEDER_V1 (V5): und die der Geraete
             ok, txt = scharf_lage(self.scharf_datei, sw)
             sch[sw] = {'scharf': ok, 'grund': txt}
         return {'version': VERSION, 'start': self.start, 'stand': jetzt_iso(), 'pid': os.getpid(), 'port': self.port,
@@ -818,6 +1018,27 @@ class Tor(object):
             with open(p, 'a', encoding='ascii') as f:
                 f.write(json.dumps(z, ensure_ascii=True, sort_keys=True) + '\n')
             self.zustand_schreiben()
+
+    def ha_zahl(self, eid):
+        """RUECKZUG_V2: GET /api/states/<eid> mit dem Zugang des Tors -> endliche Zahl oder None. Wirft nie."""
+        try:
+            rq = urllib.request.Request(self.ziel + '/api/states/' + urllib.parse.quote(eid, safe='._'), method='GET',
+                                        headers={'Authorization': 'Bearer ' + self._zugang})
+            with urllib.request.urlopen(rq, timeout=FRIST_HA) as r:
+                d = json.loads(r.read(1 << 20).decode('utf-8'), parse_constant=_kein_nan)
+            v = float(d.get('state'))
+            return v if math.isfinite(v) else None
+        except Exception:   # noqa: BLE001
+            return None
+
+    def vorher(self, fn):
+        """RUECKZUG_V2: fn(V) unter der Sperre auf der Datei des Tors; schreibt zurueck. -> Ergebnis von fn"""
+        p = os.path.join(self.kanal_dir, VORHER_DATEI)
+        with self.vorher_lock:
+            V = vorher_lesen(p)
+            r = fn(V)
+            vorher_schreiben(p, V)
+            return r
 
     def weiter(self, pfad, d):
         """-> (status, bytes) von HA; wirft bei Netz-/Zeitfehler."""
@@ -907,6 +1128,8 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
                     return self._leser(tor, pfad_k, d, eid, name, lz)
             if g is None:
                 return self._sperre(pfad_k, 'kein Stellglied fuer %s/%s mit dieser Entity' % (dom, dienst), eid=eid)
+            if g.get('geraet') is not None:   # GERAETE_GLIEDER_V1 (V5): eigener Weg (Koerper, Bereich, scharf genau dieser Stellweg)
+                return self._geraet(tor, pfad_k, d, eid, sw, g)
             if set(d) != {'entity_id', g['feld']}:
                 return self._sperre(pfad_k, 'Felder: genau entity_id und %s' % g['feld'], eid=eid)
             wg = wert_pruefen(g['feld'], d[g['feld']], g['domain'])
@@ -928,6 +1151,37 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
                 self._antwort(500, {'message': 'Schreibtor: interner Fehler'})
             except Exception:
                 pass
+
+    def _geraet(self, tor, pfad_k, d, eid, sw, g):
+        """GERAETE_GLIEDER_V1 (V5): ein Dienst an einem Glied eines Geraets."""
+        wg = geraet_wert_pruefen(g, d)
+        if wg:
+            return self._sperre(pfad_k, wg, eid=eid)
+        ok, txt = scharf_lage(tor.scharf_datei, sw)   # genau dieser Stellweg, nie eine Gruppe
+        if not ok:   # RUECKZUG_V1: ohne scharf nur der Rueckzug auf den Normalwert
+            ok_r, txt_r = rueckzug_pruefen(g, d, tor.geraete_heim, sw)
+            if ok_r and g['dienst'] == 'set_value':   # RUECKZUG_V2: eine Zahl nur auf einen Vorher-Wert des Tors, hoechstens 3 je Stunde
+                v_, j_ = float(d[g['feld']]), time.time()
+                ok_r, t2_ = tor.vorher(lambda V: vorher_rueckzug(V, eid, v_, j_, g.get('normal') == 'basis'))
+                txt_r = txt_r if ok_r else t2_
+            if not ok_r:
+                return self._sperre(pfad_k, '%s; kein Rueckzug: %s' % (txt, txt_r), eid=eid)
+            txt = txt_r
+        elif g['dienst'] == 'set_value' and RUECKZUG:   # RUECKZUG_V2: scharf -- den Wert davor merken
+            c_ = tor.ha_zahl(eid)
+            if c_ is not None:
+                j_ = time.time()
+                tor.vorher(lambda V: vorher_merken(V, eid, c_, j_))
+        k = {'entity_id': eid}
+        if g['feld']:
+            k[g['feld']] = d[g['feld']]
+        try:
+            st, b = tor.weiter(pfad_k, k)
+        except Exception as x:
+            tor.kanal(self.command, pfad_k, eid, 'fehler', 'HA nicht erreichbar (%s)' % type(x).__name__)
+            return self._antwort(502, {'message': 'Schreibtor: HA nicht erreichbar'})
+        tor.kanal(self.command, pfad_k, eid, 'durch', '%s %s' % (sw, txt), st)
+        return self._antwort(st, roh=b)
 
     def _schreiber_frei(self, tor, name):
         """ZUSTAND_V1: -> (True, Text) | (False, Grund): Schreiber nicht doppelt belegt und laut Schreiber-Datei an."""
@@ -1061,7 +1315,7 @@ def dienst(a):
             return 2
     try:
         tor = Tor(a.ziel, z, a.anlage, a.scharf_datei, a.kanal, a.port, gen24_host=a.gen24_host, gen24_pw=g24pw, gen24_user=a.gen24_user,
-                  schreiber_datei=a.schreiber_datei, waechter_namen=a.waechter_namen)   # ZUSTAND_V1; WNAMEN_V1 (V4)
+                  schreiber_datei=a.schreiber_datei, waechter_namen=a.waechter_namen, geraete_heim=a.geraete_heim)   # ZUSTAND_V1; WNAMEN_V1 (V4); RUECKZUG_V1
     except Exception as x:
         print('FEHLER %s: %s: %s' % (VERSION, type(x).__name__, str(x)[:200]))
         return 2
@@ -1110,6 +1364,8 @@ def selbsttest():
     zug = 'ZUGANG-' + os.urandom(12).hex()
     ha_log = []
     ha_art = ['ok']
+    ha_staende, ha_get = {}, []   # RUECKZUG_V2
+    _HA_STAENDE[0], _HA_GET[0] = ha_staende, ha_get
 
     class HA(http.server.BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -1127,7 +1383,18 @@ def selbsttest():
             self.send_header('Content-Length', str(len(kb)))
             self.end_headers()
             self.wfile.write(kb)
-        do_GET = do_POST
+
+        def do_GET(self):   # RUECKZUG_V2: GET /api/states/<eid> aus ha_staende (nicht in ha_log); sonst wie POST
+            if not self.path.startswith('/api/states/'):
+                return self.do_POST()
+            e_ = urllib.parse.unquote(self.path[len('/api/states/'):])
+            ha_get.append((e_, self.headers.get('Authorization')))
+            kb = json.dumps({'entity_id': e_, 'state': ha_staende.get(e_, 'unknown')}).encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(kb)))
+            self.end_headers()
+            self.wfile.write(kb)
     ha = http.server.ThreadingHTTPServer((HOST, 0), HA)
     ha.daemon_threads = True
     threading.Thread(target=ha.serve_forever, daemon=True).start()
@@ -1291,6 +1558,7 @@ def selbsttest():
         selbsttest_gen24(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # SCHREIBTOR_V2
         selbsttest_zustand(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log, ha_art)   # ZUSTAND_V1
         selbsttest_wnamen(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # WNAMEN_V1 (V4)
+        selbsttest_geraete(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # GERAETE_GLIEDER_V1 (V5)
     except Exception as x:
         import traceback
         traceback.print_exc()
@@ -1923,6 +2191,258 @@ def selbsttest_wnamen(ck, td, ha_url, zug, ha_log):
             t_.server.server_close()
 
 
+class _AnlageAttrappe(object):
+    """GERAETE_GLIEDER_V1 (Selbsttest): basis.anlage.stellweg(name) -> {'steller'} aus anlage.json stellwege (wie es Strang A liefern soll)."""
+    def __init__(self, an):
+        self.an = an
+
+    def stellweg(self, n):
+        sw = json.load(open(os.path.join(self.an, 'anlage.json'))).get('stellwege') or {}
+        if n not in sw:
+            raise KeyError(n)
+        return {'steller': sw[n]}
+
+
+def selbsttest_geraete(ck, td, ha_url, zug, ha_log):
+    """GERAETE_GLIEDER_V1 (V5): die Glieder der Geraete -- nur Steller ha_profil, nur die Dienste des Geraets, Koerper genau, Wert im Bereich,
+    scharf genau dieser Stellweg; ohne Geraete wie V4 (Glieder gleich); nie zwei Schreiber."""
+    an = os.path.join(td, 'anlage_geraete')
+    os.makedirs(an)
+    json.dump({'version': 1, 'eintraege': {'d2.last_w': {'gruppe': 'rolle', 'domain': ['number'], 'text': 'Ausgangsleistung'}}}, open(os.path.join(an, 'katalog.json'), 'w'))
+    G_L = {'fassung': 'GERAET_V1', 'name': 'Luefter', 'ha_regel': ['automation.luefter'],
+           'schalten': {'art': 'schalter', 'kontakte': [{'id': 'luefter', 'entity': 'switch.g_luefter'}], 'normal': 'aus', 'profil': None}}
+    G_H = {'fassung': 'GERAET_V1', 'name': 'Heizkurve', 'stellweg': 'heizkurve', 'ha_regel': ['automation.urlaub'],
+           'schalten': {'art': 'zahl', 'entity': 'input_number.g_hk', 'bereich': [-100, 100], 'normal': 'basis', 'profil': None}}
+    stufe = [0]
+
+    def standort(stellwege, extra=()):
+        d = {'version': 1, 'dinge': [{'id': 'luefter', 'geraet': G_L}, {'id': 'haus', 'geraet': G_H}] + list(extra), 'stellwege': stellwege}
+        json.dump(d, open(os.path.join(an, 'anlage.json'), 'w'))
+        stufe[0] += 1
+        st_ = os.stat(os.path.join(an, 'anlage.json'))
+        os.utime(os.path.join(an, 'anlage.json'), ns=(st_.st_atime_ns, st_.st_mtime_ns + stufe[0] * 10 ** 9))
+    standort({'ding_luefter': 'ha_profil', 'heizkurve': 'ha_profil'})
+    sf = os.path.join(td, 'scharf_g.json')
+
+    def scharf(*sws):
+        json.dump({'fassung': 1, 'stellwege': {s_: {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'} for s_ in sws}}, open(sf, 'w'))
+    scharf('ding_luefter', 'heizkurve')
+    _GERAETE_ANLAGE[0] = _AnlageAttrappe(an)
+    t = None
+    try:
+        t = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_g'), 0)
+        threading.Thread(target=t.server.serve_forever, daemon=True).start()
+
+        def post(pfad, d):
+            n0 = len(ha_log)
+            b = json.dumps(d).encode()
+            a = _roh(t.port, ('POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n' % (pfad, len(b))).encode() + b)
+            return _status(a), ha_log[n0:]
+        st, neu = post('/api/services/switch/turn_on', {'entity_id': 'switch.g_luefter'})
+        ck('geraete: switch.turn_on am Kontakt des Luefters, scharf -> durch, Koerper genau entity_id', st == 200 and len(neu) == 1 and
+           json.loads(neu[0]['koerper']) == {'entity_id': 'switch.g_luefter'} and neu[0]['pfad'] == '/api/services/switch/turn_on', (st, neu))
+        st, neu = post('/api/services/switch/turn_off', {'entity_id': 'switch.g_luefter'})
+        ck('geraete: switch.turn_off -> durch', st == 200 and len(neu) == 1)
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': -100})
+        ck('geraete: Heizkurve set_value -100 (Bereich des Geraets, nicht 0..10000) -> durch', st == 200 and len(neu) == 1 and
+           json.loads(neu[0]['koerper']) == {'entity_id': 'input_number.g_hk', 'value': -100})
+        for name, pfad, d in (('Zusatzfeld am Schalter', '/api/services/switch/turn_on', {'entity_id': 'switch.g_luefter', 'brightness': 1}),
+                              ('Wert am Schalter', '/api/services/switch/turn_on', {'entity_id': 'switch.g_luefter', 'value': 1}),
+                              ('anderer Dienst am Schalter (toggle)', '/api/services/switch/toggle', {'entity_id': 'switch.g_luefter'}),
+                              ('fremder Schalter', '/api/services/switch/turn_on', {'entity_id': 'switch.fremd'}),
+                              ('Schalter per homeassistant.turn_on', '/api/services/homeassistant/turn_on', {'entity_id': 'switch.g_luefter'}),
+                              ('Wert ueber dem Bereich (101)', '/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 101}),
+                              ('Wert unter dem Bereich (-100.5)', '/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': -100.5}),
+                              ('Wert bool', '/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': True}),
+                              ('Wert Text', '/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': '5'}),
+                              ('Wert fehlt', '/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk'}),
+                              ('Zahl an number.set_value statt input_number', '/api/services/number/set_value', {'entity_id': 'input_number.g_hk', 'value': 5}),
+                              ('Zahl per turn_on', '/api/services/input_number/turn_on', {'entity_id': 'input_number.g_hk'})):
+            st, neu = post(pfad, d)
+            ck('geraete: %s -> 403, nie bei HA' % name, st == 403 and not neu, (st, neu))
+        scharf('heizkurve')
+        st, neu = post('/api/services/switch/turn_on', {'entity_id': 'switch.g_luefter'})
+        ck('geraete: nur ein anderer Stellweg scharf -> 403, nie bei HA', st == 403 and not neu)
+        json.dump({'fassung': 1, 'stellwege': {'ding_luefter': {'scharf': True, 'bis': time.time() - 1}}}, open(sf, 'w'))
+        st, neu = post('/api/services/switch/turn_on', {'entity_id': 'switch.g_luefter'})
+        ck('geraete: scharf abgelaufen -> 403', st == 403 and not neu)
+        # RUECKZUG_V1: ohne scharf nur der Rueckzug auf den Normalwert
+        json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+        st, neu = post('/api/services/switch/turn_off', {'entity_id': 'switch.g_luefter'})
+        ck('rueckzug: ohne scharf switch.turn_off (normal aus) -> durch', st == 200 and len(neu) == 1 and json.loads(neu[0]['koerper']) == {'entity_id': 'switch.g_luefter'}, (st, neu))
+        st, neu = post('/api/services/switch/turn_on', {'entity_id': 'switch.g_luefter'})
+        ck('rueckzug: ohne scharf switch.turn_on -> 403, nie bei HA', st == 403 and not neu)
+        st, neu = post('/api/services/switch/turn_off', {'entity_id': 'switch.fremd'})
+        ck('rueckzug: turn_off an einer Entity ausserhalb der Tabelle -> 403', st == 403 and not neu)
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 30})
+        ck('rueckzug: Basis ohne --geraete-heim -> 403', st == 403 and not neu)
+        heim = os.path.join(td, 'heim_g')
+        os.makedirs(os.path.join(heim, 'treiber', 'heizkurve'))
+        bj = os.path.join(heim, 'treiber', 'heizkurve', 'basis.json')
+        json.dump({'fassung': 'X', 'basis': 30, 'geschrieben': 60}, open(bj, 'w'))
+        t.geraete_heim = heim
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 30})
+        ck('RUECKZUG_V2: Basis = basis.json, aber kein Vorher-Wert des Tors -> 403', st == 403 and not neu, (st, neu))
+        vp = os.path.join(td, 'kanal_g', VORHER_DATEI)
+        _HA_STAENDE[0]['input_number.g_hk'] = '30'
+        scharf('heizkurve')
+        n_g = len(_HA_GET[0])
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 60})
+        V_ = vorher_lesen(vp)
+        ck('RUECKZUG_V2: scharfes set_value 60 -> durch, das Tor liest vorher den Zustand (30, mit seinem Zugang) und merkt ihn (Datei 0600)', st == 200
+           and len(_HA_GET[0]) == n_g + 1 and _HA_GET[0][-1] == ('input_number.g_hk', 'Bearer ' + zug) and [e_['wert'] for e_ in V_['werte'].get('input_number.g_hk', [])] == [30.0]
+           and os.stat(vp).st_mode & 0o077 == 0, (st, V_, oct(os.stat(vp).st_mode) if os.path.exists(vp) else None))
+        json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 30})
+        ck('rueckzug: set_value genau auf die Basis des Treibers (30), die vor dem scharfen Wert stand -> durch', st == 200 and len(neu) == 1 and json.loads(neu[0]['koerper']) == {'entity_id': 'input_number.g_hk', 'value': 30}, (st, neu))
+        json.dump({'fassung': 'X', 'basis': 45}, open(bj, 'w'))
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 45})
+        ck('RUECKZUG_V2: basis.json sagt 45, das Tor kennt 45 nicht als Vorher-Wert -> 403', st == 403 and not neu)
+        json.dump({'fassung': 'X', 'basis': 30}, open(bj, 'w'))
+        st2, _n2 = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 30})
+        st3, _n3 = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 30})
+        st4, n4 = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 30})
+        ck('RUECKZUG_V2: hoechstens 3 Rueckzuege je Stunde und Stellglied (2., 3. durch, 4. -> 403)', st2 == 200 and st3 == 200 and st4 == 403 and not n4, (st2, st3, st4))
+        V_ = vorher_lesen(vp)
+        V_['rueckzug'] = {}
+        V_['werte']['input_number.g_hk'][0]['um'] = time.time() - 8 * 86400
+        vorher_schreiben(vp, V_)
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 30})
+        ck('RUECKZUG_V2: Vorher-Wert aelter als 7 Tage -> 403', st == 403 and not neu)
+        V0 = {'werte': {}, 'rueckzug': {}}
+        for i_ in range(25):
+            vorher_merken(V0, 'e', float(i_), 1000.0 + i_)
+        vorher_merken(V0, 'e', 24.0, 2000.0)
+        ck('RUECKZUG_V2: hoechstens 20 Vorher-Werte je Stellglied, gleicher Wert nur einmal (Zeit neu)', len(V0['werte']['e']) == 20 and V0['werte']['e'][0]['wert'] == 5.0
+           and V0['werte']['e'][-1] == {'wert': 24.0, 'um': 2000.0} and sum(1 for e_ in V0['werte']['e'] if e_['wert'] == 24.0) == 1, V0['werte']['e'][:2])
+        V_ = vorher_lesen(vp)
+        V_['werte']['input_number.g_hk'] = [{'wert': 30.0, 'um': time.time()}]
+        V_['rueckzug'] = {}
+        vorher_schreiben(vp, V_)
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 40})
+        ck('rueckzug: set_value auf einen anderen Wert (40) -> 403', st == 403 and not neu)
+        os.remove(bj)
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 30})
+        ck('rueckzug: ohne basis.json -> 403', st == 403 and not neu)
+        bz = os.path.join(td, 'basis_ziel.json')
+        json.dump({'basis': 30}, open(bz, 'w'))
+        os.symlink(bz, bj)
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 30})
+        ck('rueckzug: basis.json als Verweis -> 403', st == 403 and not neu)
+        os.remove(bj)
+        json.dump({'basis': True}, open(bj, 'w'))
+        V_ = vorher_lesen(vp)
+        V_['werte']['input_number.g_hk'] = [{'wert': 1.0, 'um': time.time()}]
+        V_['rueckzug'] = {}
+        vorher_schreiben(vp, V_)
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 1})
+        ck('rueckzug: basis bool -> 403', st == 403 and not neu)
+        standort({'ding_luefter': 'ha_profil', 'heizkurve': 'ha_profil', 'ding_ventil': 'ha_profil'}, extra=[{'id': 'ventil', 'geraet': {'fassung': 'GERAET_V1', 'name': 'Ventil',
+                 'ha_regel': [], 'schalten': {'art': 'zahl', 'entity': 'input_number.g_ventil', 'bereich': [0, 100], 'normal': 20, 'profil': None}}}])
+        st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_ventil', 'value': 20})
+        st2, neu2 = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_ventil', 'value': 25})
+        ck('rueckzug: Zahl mit festem Normalwert 20 -> 20 durch, 25 nicht', st == 200 and len(neu) == 1 and st2 == 403 and not neu2, (st, st2))
+        standort({'heizkurve': 'ha_profil', 'ding_zweit': 'ha_profil'}, extra=[{'id': 'zweit', 'geraet': {'fassung': 'GERAET_V1', 'name': 'Zweit', 'ha_regel': [],
+                 'schalten': {'art': 'schalter', 'kontakte': [{'id': 'k', 'entity': 'switch.g_zweit'}], 'normal': 'an', 'profil': None}}}])
+        st, neu = post('/api/services/switch/turn_off', {'entity_id': 'switch.g_zweit'})
+        ck('rueckzug: Schalter mit Normalwert ungleich aus -> turn_off 403', st == 403 and not neu)
+        standort({'ding_luefter': 'ha_profil', 'heizkurve': 'ha_profil'})
+        t.geraete_heim = None
+        scharf('ding_luefter', 'heizkurve')
+        a = _roh(t.port, b'GET /schreibtor/zustand HTTP/1.1\r\nHost: x\r\n\r\n')
+        zs = json.loads(a.split(b'\r\n\r\n', 1)[1])
+        ck('geraete: Auskunft nennt die Glieder und scharf je Geraete-Stellweg', 'ding_luefter' in zs['glieder'] and 'heizkurve' in zs['glieder'] and
+           zs['scharf']['ding_luefter']['scharf'] is True and [g['entity_id'] for g in zs['glieder']['ding_luefter']] == ['switch.g_luefter', 'switch.g_luefter'])
+        standort({'ding_luefter': 'eigen', 'heizkurve': 'ha_profil'})
+        st, neu = post('/api/services/switch/turn_on', {'entity_id': 'switch.g_luefter'})
+        ck('geraete: Steller eigen (neu gelesen) -> kein Glied, 403', st == 403 and not neu and 'ding_luefter' not in t.glieder_frisch())
+        standort({'heizkurve': 'ha_profil'})
+        st, neu = post('/api/services/switch/turn_on', {'entity_id': 'switch.g_luefter'})
+        ck('geraete: ohne Eintrag stellwege -> kein Glied, 403', st == 403 and not neu)
+        standort({'ding_luefter': 'ha_profil', 'heizkurve': 'ha_profil'}, extra=[{'id': 'zwei', 'geraet': dict(G_L, name='Zwei')}])
+        st, neu = post('/api/services/switch/turn_on', {'entity_id': 'switch.g_luefter'})
+        ck('geraete: dieselbe Entity an zwei Geraeten -> beide ohne Glied, 403', st == 403 and not neu)
+        standort({'ding_luefter': 'ha_profil', 'heizkurve': 'ha_profil'})
+        out = {'d2': [{'rolle': 'd2.last_w', 'domain': 'number', 'dienst': 'set_value', 'feld': 'value', 'entity_id': 'switch.g_luefter', 'grund': None}]}
+        geraete_glieder(an, _AnlageAttrappe(an), out)
+        ck('geraete: Entity schon Stellglied eines anderen Stellwegs -> alle Glieder des Geraets ohne Entity, Grund', all(g['entity_id'] is None and 'zwei Schreiber' in g['grund']
+           for g in out['ding_luefter']) and out['heizkurve'][0]['entity_id'] == 'input_number.g_hk', out)
+        G_D2 = dict(G_L, stellweg='d2')
+        json.dump({'version': 1, 'dinge': [{'id': 'luefter', 'geraet': G_D2}], 'stellwege': {'d2': 'ha_profil'}}, open(os.path.join(an, 'anlage.json'), 'w'))
+        out = {'d2': [{'rolle': 'd2.last_w', 'domain': 'number', 'dienst': 'set_value', 'feld': 'value', 'entity_id': 'number.x', 'grund': None}]}
+        geraete_glieder(an, _AnlageAttrappe(an), out)
+        ck('geraete: ein Geraet am Stellweg d2 dieses Tors ueberschreibt die Glieder von d2 nie', [g['rolle'] for g in out['d2']] == ['d2.last_w'])
+        gl = {'ding_x': [{'geraet': 'x', 'entity_id': 'sensor.z', 'grund': None}, {'geraet': 'x', 'entity_id': 'switch.y', 'grund': None}]}
+        geraete_gegen_ziele(gl, {'kaelte_voraus': {'ziele': [{'rolle': 'r', 'entity_id': 'sensor.z'}], 'gesperrt': None}})
+        ck('geraete: Entity ist Ziel eines Schreibers -> alle Glieder des Geraets gesperrt', all(g['entity_id'] is None for g in gl['ding_x']))
+        # ohne Geraete am Standort: die Glieder wie V4 (byte-gleich)
+        json.dump({'version': 1, 'zuordnung': {'d2.last_w': 'number.pruef_last'}}, open(os.path.join(an, 'anlage.json'), 'w'))
+        global GERAETE_GLIEDER
+        g_an = json.dumps(glieder_aufloesen(an), sort_keys=True)
+        GERAETE_GLIEDER = False
+        try:
+            g_aus = json.dumps(glieder_aufloesen(an), sort_keys=True)
+        finally:
+            GERAETE_GLIEDER = True
+        ck('geraete: ohne Geraete am Standort sind die Glieder mit und ohne GERAETE_GLIEDER gleich (V4)', g_an == g_aus)
+    finally:
+        _GERAETE_ANLAGE[0] = None
+        if t is not None:
+            t.server.shutdown()
+            t.server.server_close()
+
+
+MUTANTEN = [   # GERAETE_GLIEDER_V1 (V5): jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("    if set(d) != soll:\n        return 'Felder: genau %s'", "    if not set(d) >= soll:\n        return 'Felder: genau %s'", 'Koerper genau entity_id (+ value)'),
+    ("isinstance(b, list) and b[0] <= float(v) <= b[1]", "isinstance(b, list)", 'Wert im Bereich des Geraets'),
+    ("        ok, txt = scharf_lage(tor.scharf_datei, sw)   # genau dieser Stellweg, nie eine Gruppe", "        ok, txt = True, 'x'", 'scharf genau dieser Stellweg'),
+    ("        elif any(g['entity_id'] in belegt for g in e['glieder']):", "        elif False:", 'nie zwei Schreiber: Entity schon Stellglied'),
+    ("        if sw in eigen:\n            continue", "        if False:\n            continue", 'nie einen Stellweg des Tors ueberschreiben'),
+    ("        if any(g.get('geraet') and g.get('entity_id') in z_e for g in gl):", "        if False:", 'nie zwei Schreiber: Ziel eines Schreibers'),
+    ("            geraete_glieder(anlage_dir, _GERAETE_ANLAGE[0] or A, out)", "            pass", 'ohne Geraete-Glieder kein Durchlass (Gegenprobe der Mechanik)'),
+    ("        return (True, 'Rueckzug: aus') if n == 'aus' else", "        return (True, 'Rueckzug: aus') if True else", 'RUECKZUG_V1: turn_off nur bei Normal aus'),
+    ("    if g.get('dienst') != 'set_value' or not g.get('feld'):", "    if False:", 'RUECKZUG_V1: nie turn_on'),
+    ("    if abs(v - b) > RUECKZUG_TOL:", "    if False:", 'RUECKZUG_V1: genau der Normalwert'),
+    ("        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))", "        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK)", 'RUECKZUG_V1: basis.json nie ueber einen Verweis'),
+    ("    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):\n        return None, 'basis.json", "    if not isinstance(v, (int, float)):\n        return None, 'basis.json", 'RUECKZUG_V1: Basis endlich, kein bool'),
+    ("            if not ok_r:\n                return self._sperre", "            if False:\n                return self._sperre", 'RUECKZUG_V1: ohne scharf nur der Rueckzug'),
+    ("    if mit_vorher and not any(", "    if False and not any(", 'RUECKZUG_V2: Basis nur auf einen Vorher-Wert des Tors'),
+    ("    if len(R) >= RUECKZUG_JE_STUNDE:", "    if False:", 'RUECKZUG_V2: hoechstens 3 je Stunde'),
+    ("and 0 <= jetzt - e['um'] <= VORHER_TAGE * 86400\n                              and abs(", "\n                              and abs(", 'RUECKZUG_V2: Vorher-Wert hoechstens 7 Tage'),
+    ("                tor.vorher(lambda V: vorher_merken(V, eid, c_, j_))", "                pass", 'RUECKZUG_V2: vor scharf merken'),
+    ("    V['werte'][eid] = L[-VORHER_MAX:]", "    V['werte'][eid] = L", 'RUECKZUG_V2: hoechstens 20 Vorher-Werte'),
+    ("    fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)\n    with os.fdopen(fd, 'w', encoding='ascii') as f:\n        json.dump({'fassung': 'GERAETE_VORHER_V1', 'werte': V['werte'], 'rueckzug': V['rueckzug']}, f, ensure_ascii=True, sort_keys=True)\n    os.chmod(t, 0o600)",
+     "    fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o666)\n    with os.fdopen(fd, 'w', encoding='ascii') as f:\n        json.dump({'fassung': 'GERAETE_VORHER_V1', 'werte': V['werte'], 'rueckzug': V['rueckzug']}, f, ensure_ascii=True, sort_keys=True)\n    os.chmod(t, 0o644)", 'RUECKZUG_V2: Datei des Tors 0600'),
+]
+
+
+def mutanten():
+    """GERAETE_GLIEDER_V1: je Mutant eine Kopie von basis/ in einem Wegwerf-Ordner (schreibtor.py importiert basis.*), --selbsttest muss rot sein."""
+    import subprocess
+    src = open(os.path.abspath(__file__), encoding='ascii').read()
+    kopf = src[:src.index('MUTANTEN = [')]
+    basis = os.path.dirname(os.path.abspath(__file__))
+    rot = leben = 0
+    for alt, neu, was in MUTANTEN:
+        if kopf.count(alt) != 1:
+            print('  FEHL Mutant nicht eindeutig: %s' % was)
+            leben += 1
+            continue
+        td = tempfile.mkdtemp(prefix='mut_tor_')
+        try:
+            shutil.copytree(basis, os.path.join(td, 'basis'), ignore=shutil.ignore_patterns('__pycache__', 'pruef'))
+            with open(os.path.join(td, 'basis', 'schreibtor.py'), 'w', encoding='ascii') as f:
+                f.write(src.replace(alt, neu, 1))
+            r = subprocess.run([sys.executable, '-B', os.path.join(td, 'basis', 'schreibtor.py'), '--selbsttest'], capture_output=True, text=True, timeout=300)
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+        b = r.returncode != 0
+        print('  %s %s' % ('rot ' if b else 'LEBT', was))
+        rot, leben = rot + b, leben + (not b)
+    print('MUTANTEN %s: %d rot / %d leben' % (VERSION, rot, leben))
+    return 0 if leben == 0 else 1
+
+
 def _wirft_k(f):
     try:
         f()
@@ -1959,6 +2479,8 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='Schreibtor: die eine Schreibstelle fuer die Stellglieder eines scharfen Stellwegs')
     ap.add_argument('--dienst', action='store_true')
     ap.add_argument('--selbsttest', action='store_true')
+    ap.add_argument('--mutanten', action='store_true')   # GERAETE_GLIEDER_V1 (V5)
+    ap.add_argument('--geraete-heim')          # RUECKZUG_V1 (V5): Kettenheim -- treiber/<stellweg>/basis.json fuer den Rueckzug einer Zahl auf die Basis
     ap.add_argument('--ziel')
     ap.add_argument('--zugang-fd', type=int)
     ap.add_argument('--anlage')
@@ -1973,6 +2495,8 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.selbsttest:
         return selbsttest()
+    if a.mutanten:   # GERAETE_GLIEDER_V1 (V5)
+        return mutanten()
     if a.dienst:
         return dienst(a)
     ap.error('--dienst oder --selbsttest')

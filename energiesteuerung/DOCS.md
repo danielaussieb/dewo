@@ -77,6 +77,15 @@
   der Ger&auml;te, erste Sauna- und Urlaubsdaten; sie stehen nie im Paket) &ndash; ohne sie lernt der Haushalt von null. &bdquo;W&auml;rmepumpe anhalten&ldquo; gilt dann nur noch vom Motor der App. Eine erste &Uuml;bernahme der Zust&auml;nde
   von Hausakku und Ladeziel gibt es ohne Rechner nicht (eine erledigte gilt weiter). Fehlt der Ordner `kette` im Paket, l&auml;uft ohne
   `stuetze_von` kein Planer (wie 0.12.0). Stand in `kette_status.json` (Felder `stuetze.quelle` = `paket` und `eta`).
+- **Ger&auml;te stellen** (neu in 0.15.0, nur ohne eigenen Rechner): der Name `geraete` in `schreiber.json` &ndash; die App f&uuml;hrt jede
+  Minute den Ger&auml;te-Treiber f&uuml;r jedes Ger&auml;t, das der Standort mit Steller `ha_profil` beschreibt (Block `geraet` an einem Ding).
+  Er liest F&uuml;hler und Regler &uuml;ber das Lesetor und schreibt nur &uuml;ber das Schreibtor, und das l&auml;sst nur die Schalter
+  (ein/aus) und Zahlen (im Bereich des Ger&auml;ts) der Ger&auml;te durch. Ein Ger&auml;t stellt er erst, wenn (1) sein Stellweg-Test bestanden ist
+  (den Bericht `<stempel>_<stellweg>_bericht.json` in den Konfigurationsordner der App unter `stellweg_test/` legen; die App &uuml;bernimmt ihn), (2) du es in der Seite &bdquo;nach Plan&ldquo; schaltest und (3) seine alte Regel in Home
+  Assistant (Automation) aus ist &ndash; vorher rechnet er nur mit und schreibt in seinen Kanal, was er t&auml;te. &bdquo;Nicht nach Plan&ldquo; oder der
+  Not-Aus: er stellt seine eigenen Werte zur&uuml;ck und schweigt. Stand in der Auskunft `stellwege` (Feld `geraete`) und im Motor (Feld
+  `geraete`). **Ausschalten:** `geraete` aus `schreiber.json` nehmen (alle Ger&auml;te-Marker gehen weg) oder je Ger&auml;t
+  `geraet_umschalten.py <id> ha --ausfuehren`.
 - **Anmeldung am Wechselrichter** (neu in 0.9.0): ist `gen24.json` eingerichtet, meldet sich die App alle 15 Minuten lesend am
   Wechselrichter an und nennt das Ergebnis in der Auskunft `stellwege` (`gruppe.anmeldeprobe`). Nach einer Ablehnung versucht sie es erst
   nach einem Neustart wieder. Laden des Hausakkus aus dem Netz gibt die App nur frei, wenn der Standort `"bausteine": {"netzladen": true}` erkl&auml;rt.

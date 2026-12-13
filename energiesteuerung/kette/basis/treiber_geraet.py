@@ -1,0 +1,3039 @@
+# -*- coding: ascii -*-
+"""basis.treiber_geraet -- TREIBER_GERAET_V1 (12./13.12.2026, Bau 1 Geraetekern, Strang B, Vertrag GERAET_V1 par. 4): der EINE generische
+Geraete-Treiber mit dem Steller ha_profil. Laeuft im unveraenderten Rahmen basis/treiber.py (Absicht, wer stellt, Dreifach-Sperre +
+nicht_scharf, Handvorrang, Faehigkeiten, Fehlerkanal) wie basis/treiber_entity.py und basis/treiber_ha.py und uebernimmt deren Mechanik:
+verlangt/bestaetigt (VERLANGT_V1), HERZSCHLAG_V1 (je gestelltem Nicht-Normal-Wert ein Ablauf, Nachsorge bei Laufluecke, Zeilen-Sperre),
+MOTOR_STOPP_V1 (treiber_entity.motor_grund), TAKT_SCHUTZ_V1 (min_lauf/pause je Kontakt), TEST_SPERRE_V1 (treiber_entity.test_sperre),
+NICHT_SCHARF_FRISCH_V1 (Standort je Lauf neu), geordnetes Beenden (nur eigene Werte).
+
+GERAET_V1 (die Regel): entscheide(geraet, werte, absicht_zeile, zustand, jetzt, umfeld=None) -> {stufe, soll, grund, teile, zustand, art, fehler}
+  rein, ohne HA, ohne Datei, ohne Uhr; die EINE Stelle der Regel. Wirft nie (Fehler -> fehler True, soll = Normalzustand).
+  geraet        der gemischte Block wie basis.anlage.geraete() ihn liefert (mit id und stellweg; Vorlage schon gemischt).
+  werte         {entity_id: {state, attributes, last_changed, last_updated}} wie HA-REST /api/states (fehlende Entity = unlesbar).
+  absicht_zeile None = keine frische Absicht; sonst die Zeile {ab, bis, wort, zusatz, grund} des Stellwegs, wahlweise dazu
+                'stellweg_zusatz' (der zusatz des Stellwegs, z. B. heizkurve: basis_soll, basis_von, urlaub_bis, vorheizen_ab) und 'umfeld'.
+  zustand       der Treiber-Zustand des Stellwegs (wird NICHT veraendert; der neue steht im Ergebnis 'zustand'). Darin liest die Regel:
+                 'g_minuten': [[epoch_s, w], ...]   Minutenwerte des Ueberschusses (gern.ueberschuss); je Aufruf kommt der Wert dieses
+                                                    Aufrufs dazu (ein Wert juenger als 30 s wird ersetzt), behalten werden die mit
+                                                    epoch_s > jetzt - glaetten_min*60; f = arithmetisches Mittel (60-s-Takt, 5 min: 5 Werte).
+                 'g_kontakte': {kid: {'lauf_start': epoch_s, 'aus_seit': epoch_s, 'starts': ['YYYY-MM-DD', n]}}  Takt-Schutz (schreibt der Treiber)
+                 'g_zahl': {'basis': x|None   Wert vor der ersten eigenen Aenderung (None: der Ist ist die Basis),
+                            'rueck': x        zurueck auf die Basis geschrieben, wartet auf die Bestaetigung (schalten.bestaetige == x),
+                            'hand': text      Hand (hand_min null): Pause bis die Absicht den Normalzustand will,
+                            'vorheizen': iso  Merker 'Vorheizen begonnen' fuer die Ankunft urlaub_bis = iso (Stellweg-Zusatz)}
+  jetzt         datetime mit Zeitzone (oder epoch_s).
+  umfeld        fuer gern.ueberschuss.reserve 'rang': {'geraete': [Block, ...] (alle Geraete des Standorts), 'absicht': {stellweg: {'jetzt':
+                wort|None, 'naechste': wort|None}}}; auch als absicht_zeile['umfeld']. Ohne umfeld ist die Reserve 0 (in teile genannt).
+  soll          schalter: {kontakt_id: 'on'|'off'}; zahl: {'wert': x} (x None: nichts stellen); stufe = Zahl der Kontakte an bzw. 1 = nicht Basis.
+  Regel je Art (Vertrag GERAET_V1 par. 2): Verweise (unlesbar -> vorgabe, vorgabe null -> FEHLER), Fuehler-Gruppen (erster/min/max, offener
+  Bereich, max_alter_h ueber alter_attribut (fehlt es: ungueltig, wie bad_hk.yaml) bzw. last_updated), Bedingungen (par. 2.6), Ziel-Arten
+  waerme_verschieben, temperatur_halten, sollwert; woraus noetig/gern/ueberschuss/budget; schutz freigabe/sperren/min_lauf/pause/starts_tag/
+  zeitfenster. Ohne frische Absicht: noetig.ohne_plan true -> wie Wort 'frei' (noetig und gern.wenn laufen, gern.absicht nicht; Klarstellung
+  der Hauptsitzung 12.12.), sonst Normalzustand.
+Lauf: --alle (ein Prozess, alle Geraete des Standorts mit Steller ha_profil, Takt 60 s, je Geraet hoechstens GERAET_MAX_S) oder --stellweg NAME.
+  FREMD_HA_V1: vor JEDEM schreibenden Dienst liest der Treiber die Automationen ha_regel frisch; eine nicht 'off' (auch unavailable/fehlt) ->
+  FREMD, nichts geschrieben (auch nicht im Beenden) -- einzige Ausnahme: der Rueckzug eines EIGENEN Werts auf den Normalwert (RUECKZUG_V1,
+  HERZSCHLAG_V1; harmlose Richtung). Scharf nur mit --scharf UND Marker ~/treiber/<stellweg>/SCHARF_OK UND Steller ha_profil UND nicht in
+  nicht_scharf UND scharf.json des Motors (SPERRE_V1 + GERAETE_SCHARF_V1: nur Eintrag true; aus/alle aus/Not-Aus = nicht scharf). Sonst Schatten.
+  RUECKZUG_V1 (13.12., Zweitpruefung M1): darf der Lauf nicht (mehr) stellen und stehen eigene, bestaetigte Nicht-Normal-Werte, stellt er sie mit
+  --scharf oder --rueckzug EINMAL auf den Normalwert (Schalter nach dem Mindestlauf) und vergisst sie; Kanal 'RUECKZUG: ...'.
+  UEBERNAHME_V1 (S3): im ersten scharfen Lauf nach FREMD uebernimmt der Treiber nur die Schaltzustaende, die schon waehrend FREMD standen
+  (last_changed <= g_fremd_zuletzt), einmal; ein spaeterer Wert bleibt Hand. Waehrend FREMD weder Hand noch Uebernahme. UEBERGABE_ZAHL_V1 (S4):
+  bei der Zahl vergisst der Wechsel FREMD -> scharf basis, rueck, geschrieben, hand -- der aktuelle Wunsch ist die Basis; steht der Ist
+  noch auf 'geschrieben' (unser Wert blieb unberuehrt), bleiben die Merker (UEBERGABE_UNBERUEHRT_V1, Nachsicht R1).
+  HAND_V1 + HAND_KONTAKT_V1 (M3): Hand am Schalter ist nur ein fremdes 'on' (nicht von uns gesetzt); ein fremdes 'off' (Auto-Off des Shelly,
+  L12) ist Normal und keine Hand. Hand ruht je KONTAKT (hand_min; null = bis er wieder aus ist), die anderen Kontakte folgen der Regel.
+  KONTAKT_EINZELN_V1 (M2): ein unlesbarer Kontakt bleibt unberuehrt, die anderen folgen der Regel; erst ohne lesbaren Kontakt FEHLER.
+  Zahl: jede Abweichung vom bestaetigten Wert ist Hand (ausser dem Rueck-Sync nach dem Zurueckstellen); hand_min null = Pause bis Normalzustand.
+  GERAETE_SCHARF_V1 (motor.py MOTOR_V13): ein Geraet ist am Motor nur mit Eintrag 'scharf': true an (fehlt Datei oder Eintrag: Schatten).
+  PROFIL_SPERRE_V1: ein Geraet mit schalten.profil (WP) stellt dieser Treiber in Bau 1 nie (STOPP), auch mit Steller ha_profil.
+  ZEITBUDGET_REIHE_V1 (S5): mit --einmal das am laengsten nicht gelaufene Geraet zuerst; ein uebersprungenes bekommt einen Kanal
+  'UEBERSPRUNGEN: Zeitbudget' mit echtem Stand (stellt_hier, ablauf, basis bleiben aus dem letzten Kanal).
+Kanal je Stellweg ~/treiber/<stellweg>/kanal.json: der Rahmen-Kanal, dazu grund, stufe, soll, ist, ablauf, stellt_hier ({entity: wert}
+  unserer Nicht-Normal-Werte), basis ({entity: Basis} der Zahl, BASIS_KANAL_V1 -- wohin ein Rueckweg sie stellt), zeuge ({alt, neu, gleich, abweichend_seit} -- der stille Zeuge der alten HA-Regel, nur Auskunft).
+Aufruf:
+  python3 -B ~/basis/treiber_geraet.py --selbsttest | --mutanten
+  python3 -B ~/basis/treiber_geraet.py --alle | --stellweg NAME [--scharf] [--rueckzug] [--einmal] [--takt S] [--dauer S] [--ordner DIR] [--absicht DATEI]
+  RUECKZUG_V1: mit --rueckzug (oder --scharf) stellt ein Lauf, der nicht (mehr) stellen darf, eigene Nicht-Normal-Werte EINMAL zurueck auf den
+  Normalwert und vergisst sie (Kanal 'RUECKZUG: ...'); ohne beides: Schatten. Die App ruft immer mit --rueckzug, --scharf nur wenn erlaubt.
+"""
+import copy
+import datetime as dt
+import json
+import math
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from basis import treiber as rahmen          # noqa: E402
+from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
+
+FASSUNG = 'TREIBER_GERAET_V1'
+STELLER = 'ha_profil'
+TAKT_S = 60.0
+GERAET_MAX_S = 20.0          # je Geraet hoechstens ein Bruchteil des Takts (Rahmen-Zeitgrenze, gekappt)
+RUECKZUG_KARENZ_S = 300.0    # RUECKZUG_KARENZ_V1 (N6): so lange muss 'darf nicht stellen' ununterbrochen gelten
+EINMAL_GESAMT_S = 22.0       # EINMAL_OHNE_BEENDEN_V1: mit --einmal alle Geraete zusammen hoechstens so lange (die App gibt dem Aufruf 25 s)
+HTTP_TIMEOUT_S = 8.0
+ZURUECK_WARTE_S = 10.0
+ABLAUF_S_VORGABE = 300.0
+TOL = 1e-6                   # Zahl: Gleichheit wie HA (w == ez); Basis automatisch +-0,5 eigens
+BASIS_DATEI = 'basis.json'   # GERAET_V1 par. 4: die Basis der Zahl neben dem Zustand
+TOT = ('unavailable', 'unknown', 'none', '')
+WILL_WOERTER = ('frei', 'an', 'gern', 'vorladen')    # GERAET_V1 par. 2.4 reserve: der Plan will das Geraet (sg_ready: frei)
+GERAET_WOERTER = ('aus', 'frei', 'gern', 'vorladen', 'normal', 'wert', 'absenken', 'anheben')
+GERAET_ZUSAETZE = ['grund', 'kwh_plan', 'reserve_w', 'wert', 'art', 'basis', 'stufe', 'absenken', 'basis_soll', 'basis_von', 'urlaub_bis', 'vorheizen_ab']
+ZAHL_WOERTER_NORMAL = ('normal', 'aus', 'frei', 'gern', 'vorladen')
+ZEUGE_FRISCH_MIN = 15.0
+
+
+class _Fehler(Exception):
+    pass
+
+
+# ---------------- reine Helfer ----------------
+def _zahl(v):
+    if isinstance(v, bool):
+        return None
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _epoch(t):
+    if isinstance(t, (int, float)) and not isinstance(t, bool):
+        return float(t)
+    return t.timestamp()
+
+
+def _t(s):
+    """ISO mit Zone -> epoch_s oder None"""
+    try:
+        return rahmen.parse_iso(s).timestamp()
+    except Exception:
+        return None
+
+
+def _kopie(o):
+    return json.loads(json.dumps(o))
+
+
+def _z(werte, eid):
+    z = (werte or {}).get(eid) if isinstance(eid, str) else None
+    return z if isinstance(z, dict) else None
+
+
+def _roh(werte, eid, attribut=None):
+    """-> Wert der Entity (state oder Attribut) oder None, wenn unlesbar (fehlt, unavailable, unknown, Attribut fehlt/null)"""
+    z = _z(werte, eid)
+    if z is None:
+        return None
+    if attribut:
+        a = z.get('attributes') if isinstance(z.get('attributes'), dict) else {}
+        v = a.get(attribut)
+        return None if v is None else v
+    st = z.get('state')
+    if st is None or (isinstance(st, str) and st.strip().lower() in TOT):
+        return None
+    return st
+
+
+def _state(werte, eid):
+    z = _z(werte, eid)
+    return z.get('state') if z else None
+
+
+def _frisch(werte, eid, t, minuten):
+    z = _z(werte, eid)
+    lu = _t(z.get('last_updated')) if z else None
+    return lu is not None and t - lu <= minuten * 60.0
+
+
+def _ist_verweis(v):
+    return isinstance(v, dict) and 'entity' in v and 'op' not in v and set(v) <= {'entity', 'attribut', 'vorgabe', 'pruef_frisch'}
+
+
+def verweis(v, werte, t, frische_min=None, zahl=True, wo='Verweis'):   # GERAET_V1 par. 2
+    """Zahl/Text oder Verweis -> Wert; unlesbar -> vorgabe; vorgabe null -> _Fehler (das Geraet ist FEHLER, Grund nennt die Entity)"""
+    if not _ist_verweis(v):
+        if zahl and v is not None and _zahl(v) is None:
+            raise _Fehler('%s: %r ist keine Zahl' % (wo, v))
+        return _zahl(v) if zahl and v is not None else v
+    roh = _roh(werte, v['entity'], v.get('attribut'))
+    if roh is not None and frische_min and v.get('pruef_frisch') and not _frisch(werte, v['entity'], t, frische_min):
+        roh = None
+    x = _zahl(roh) if zahl else roh
+    if x is None:
+        if v.get('vorgabe') is None:
+            raise _Fehler('%s unlesbar (%s)' % (v['entity'], wo))
+        return _zahl(v['vorgabe']) if zahl else v['vorgabe']
+    return x
+
+
+def gruppe(g, werte, t):   # GERAET_V1 par. 2.3 Fuehler-Gruppe
+    """-> {'wert', 'entity', 'eintrag', 'grund'}; wert None = kein gueltiger Fuehler"""
+    b = g.get('bereich') if isinstance(g.get('bereich'), list) and len(g['bereich']) == 2 else [None, None]
+    lo, hi = _zahl(b[0]), _zahl(b[1])
+    gueltig = []
+    for e in g.get('entities') or []:
+        e = {'entity': e} if isinstance(e, str) else e
+        x = _zahl(_roh(werte, e.get('entity')))
+        if x is None or (lo is not None and not x > lo) or (hi is not None and not x < hi):
+            continue
+        mh = _zahl(e.get('max_alter_h'))
+        if mh is not None:
+            if e.get('alter_attribut'):
+                ts = _t(_roh(werte, e['entity'], e['alter_attribut']))
+            else:
+                ts = _t((_z(werte, e['entity']) or {}).get('last_updated'))
+            if ts is None or not (t - ts) / 3600.0 < mh:
+                continue
+        gueltig.append((x, e))
+    if not gueltig:
+        return {'wert': None, 'entity': None, 'eintrag': None, 'grund': '%s unlesbar' % g.get('id')}
+    w = g.get('wahl') or 'erster'
+    if w == 'min':
+        x, e = min(gueltig, key=lambda p: p[0])
+    elif w == 'max':
+        x, e = max(gueltig, key=lambda p: p[0])
+    else:
+        x, e = gueltig[0]
+    return {'wert': x, 'entity': e['entity'], 'eintrag': e, 'grund': None}
+
+
+def _bool_text(s):
+    return isinstance(s, str) and s.strip().lower() in ('true', 'false')
+
+
+def _gleich_text(a, b):
+    sa, sb = str(a), str(b)
+    if _bool_text(sa) and _bool_text(sb):
+        return sa.strip().lower() == sb.strip().lower()
+    return sa == sb
+
+
+def vergleich(a, op, w):   # GERAET_V1 par. 2.6: Zahlen numerisch, sonst Text; Bool-Texte bei ==/!= klein verglichen, in/nicht_in genau
+    if op in ('in', 'nicht_in'):
+        drin = any(str(a) == str(x) for x in (w if isinstance(w, list) else [w]))   # wie HA 'state in [...]': genau
+        return drin if op == 'in' else not drin
+    x, y = _zahl(a), _zahl(w)
+    if op in ('<', '<=', '>', '>='):
+        if x is None or y is None:
+            return None
+        return {'<': x < y, '<=': x <= y, '>': x > y, '>=': x >= y}[op]
+    if op in ('==', '!='):
+        g = (x == y) if (x is not None and y is not None) else _gleich_text(a, w)
+        return g if op == '==' else not g
+    raise _Fehler('Bedingung: op %r unbekannt' % (op,))
+
+
+def bedingung(b, werte, t, frische_min=None):   # GERAET_V1 par. 2.6
+    """-> (wahr, unlesbar, text); ein unlesbarer Verweis im Wert ohne vorgabe -> _Fehler"""
+    text = b.get('text') or b.get('entity')
+    wv = b.get('wert')
+    if _ist_verweis(wv):
+        wv = verweis(wv, werte, t, frische_min, zahl=b.get('op') in ('<', '<=', '>', '>='), wo='Bedingung %s' % text)
+    roh = _roh(werte, b.get('entity'), b.get('attribut'))
+    unl = roh is None
+    if not unl and b.get('frisch_min') is not None and not _frisch(werte, b['entity'], t, _zahl(b['frisch_min'])):
+        unl = True
+    if not unl and frische_min and b.get('pruef_frisch') and not _frisch(werte, b['entity'], t, frische_min):
+        unl = True
+    if not unl:
+        r = vergleich(roh, b.get('op'), wv)
+        if r is None:
+            unl = True
+    if unl:
+        return b.get('unlesbar') == 'wahr', True, text
+    if r and b.get('seit_min') is not None:
+        lc = _t((_z(werte, b['entity']) or {}).get('last_changed'))
+        if lc is None:
+            return b.get('unlesbar') == 'wahr', True, text
+        r = (t - lc) >= _zahl(b['seit_min']) * 60.0
+    return bool(r), False, text
+
+
+def _verweise(g, werte, t):
+    """alle Verweise des Blocks an den Stellen des Vertrags -> {pfad: wert}; ein unlesbarer ohne vorgabe -> _Fehler (FEHLER des Geraets)"""
+    fm = _zahl((g.get('schutz') or {}).get('frische_min'))
+    P = {}
+    z = g.get('ziel') or {}
+    for k in ('gefaelle_min_k', 'soll', 'plus_k', 'hysterese_k'):
+        if z.get(k) is not None:
+            P['ziel.' + k] = verweis(z[k], werte, t, fm, wo='ziel.' + k)
+    for k in ('noetig', 'gern'):
+        v = (z.get('hoechstens') or {}).get(k)
+        if v is not None:
+            try:   # STUFE_EINZELN_V1 (Gleichheitsprobe 13.12.): eine unlesbare Obergrenze nimmt nur IHRE Stufe weg, nie das Geraet (wie HA:
+                P['ziel.hoechstens.' + k] = verweis(v, werte, t, fm, wo='ziel.hoechstens.' + k)   # Grund 1 faellt, Grund 2/3 bleiben)
+            except _Fehler as e_:
+                P['_unlesbar.hoechstens.' + k] = str(e_)
+    for i, gr in enumerate(z.get('fuehler') or []):
+        for j, e in enumerate(gr.get('entities') or []):
+            if isinstance(e, dict) and e.get('soll') is not None:
+                P['fuehler.%d.%d.soll' % (i, j)] = verweis(e['soll'], werte, t, fm, wo='Soll %s' % e.get('entity'))
+    b = (g.get('woraus') or {}).get('budget')
+    if isinstance(b, dict):
+        for k in ('heute_kwh', 'max_kwh', 'max_kwh_vorladen'):
+            if b.get(k) is not None:
+                P['budget.' + k] = verweis(b[k], werte, t, fm, wo='budget.' + k)
+    s = g.get('schutz') or {}
+    for k in ('min_lauf_min', 'pause_min', 'starts_tag'):
+        if s.get(k) is not None:
+            P['schutz.' + k] = verweis(s[k], werte, t, fm, wo='schutz.' + k)
+    return P
+
+
+def ue_stufe(f, ue, n_an):   # GERAET_V1 par. 2.4: Stufe k erlaubt ab aus_w[k-1] (laufen >= k Kontakte), sonst ab ein_w[k-1]
+    if f is None:
+        return 0
+    best = 0
+    for k in range(1, len(ue.get('ein_w') or []) + 1):
+        schwelle = ue['aus_w'][k - 1] if n_an >= k else ue['ein_w'][k - 1]
+        if f >= schwelle:
+            best = k
+    return best
+
+
+def reserve_w(g, werte, t, umfeld, teile):   # GERAET_V1 par. 2.4 reserve 'rang'
+    if not isinstance(umfeld, dict):
+        teile['reserve'] = 'ohne Umfeld: Reserve 0'
+        return 0.0
+    rang = _zahl(g.get('rang'))
+    summe, je = 0.0, []
+    for g2 in umfeld.get('geraete') or []:
+        r2 = _zahl(g2.get('rang'))
+        if not isinstance(g2, dict) or g2.get('id') == g.get('id') or r2 is None or rang is None or not r2 < rang:
+            continue
+        ab = (umfeld.get('absicht') or {}).get(g2.get('stellweg')) or {}
+        will = ab.get('jetzt') in WILL_WOERTER or ab.get('naechste') in WILL_WOERTER
+        le = g2.get('leistung') or {}
+        if le.get('laeuft'):
+            laeuft = _state(werte, le['laeuft']) == 'on'
+        else:
+            m = le.get('messung')
+            laeuft = any((_zahl(_roh(werte, x)) or 0) > 10 for x in (m if isinstance(m, list) else [m] if m else []))
+        w = le.get('w')
+        try:
+            w = max(_zahl(x) or 0 for x in w) if isinstance(w, list) else (verweis(w, werte, t) or 0.0)
+        except _Fehler:
+            w = 0.0
+        if will and not laeuft:
+            summe += w
+        je.append({'geraet': g2.get('id'), 'will': will, 'laeuft': laeuft, 'w': w})
+    teile['reserve'] = {'w': summe, 'je': je}
+    return summe
+
+
+def _ueberschuss(g, ue, werte, t, zn, umfeld, teile):
+    """Minutenwert fuehren und f = Mittel ueber glaetten_min (B6/B7). -> f oder None"""
+    nw = ue.get('netz_w')
+    netz = _zahl(_roh(werte, nw)) if nw else 0.0
+    m = (g.get('leistung') or {}).get('messung')
+    eig = sum(_zahl(_roh(werte, x)) or 0.0 for x in (m if isinstance(m, list) else [m] if m else []))
+    res = reserve_w(g, werte, t, umfeld, teile) if ue.get('reserve') == 'rang' else (_zahl(ue.get('reserve')) or 0.0)
+    gl = (_zahl(ue.get('glaetten_min')) or 1.0) * 60.0
+    L = [p for p in (zn.get('g_minuten') or []) if isinstance(p, list) and len(p) == 2 and _zahl(p[0]) is not None and t - gl < p[0] <= t]
+    if netz is not None:
+        v = max(0.0, max(0.0, -netz) - res + eig)
+        if L and t - L[-1][0] < 30.0:
+            L[-1] = [t, v]
+        else:
+            L.append([t, v])
+        teile['ueberschuss_jetzt'] = round(v, 1)
+    else:
+        teile['ueberschuss_jetzt'] = 'Netz %s unlesbar' % nw
+    zn['g_minuten'] = L
+    f = sum(p[1] for p in L) / len(L) if L else None
+    teile['ueberschuss_f'] = None if f is None else round(f, 1)
+    teile['ueberschuss_n'] = len(L)
+    return f
+
+
+def _hhmm_lokal(jetzt):
+    if isinstance(jetzt, dt.datetime):
+        return jetzt.strftime('%H:%M'), jetzt.strftime('%Y-%m-%d')
+    d = dt.datetime.fromtimestamp(jetzt)
+    return d.strftime('%H:%M'), d.strftime('%Y-%m-%d')
+
+
+def _normal_ergebnis(g, grund, zn, teile, fehler=False):
+    sch = g.get('schalten') or {}
+    if sch.get('art') == 'zahl':
+        b = _zahl((zn.get('g_zahl') or {}).get('basis'))
+        return {'stufe': 0, 'soll': {'wert': b}, 'grund': grund, 'teile': teile, 'zustand': zn, 'art': 'zahl', 'fehler': fehler}
+    return {'stufe': 0, 'soll': dict((k['id'], 'off') for k in sch.get('kontakte') or []), 'grund': grund, 'teile': teile, 'zustand': zn,
+            'art': sch.get('art') or 'schalter', 'fehler': fehler}
+
+
+def entscheide(geraet, werte, absicht_zeile, zustand, jetzt, umfeld=None):   # GERAET_V1: die EINE Stelle der Regel
+    teile = {}
+    zn = _kopie(zustand if isinstance(zustand, dict) else {})
+    try:
+        t = _epoch(jetzt)
+        if umfeld is None and isinstance(absicht_zeile, dict):
+            umfeld = absicht_zeile.get('umfeld')
+        art = (geraet.get('schalten') or {}).get('art')
+        if art == 'zahl':
+            return _entscheide_zahl(geraet, werte, absicht_zeile, zn, t, jetzt, teile)
+        if art in ('schalter', 'empfehlung'):
+            return _entscheide_schalter(geraet, werte, absicht_zeile, zn, t, jetzt, umfeld, teile)
+        raise _Fehler('schalten.art %r unbekannt' % (art,))
+    except _Fehler as e:
+        return _normal_ergebnis(geraet, 'FEHLER: %s' % e, zn, teile, True)
+    except Exception as e:
+        return _normal_ergebnis(geraet, 'FEHLER: Regel: %s' % rahmen.fehler_text(e, 120), zn, teile, True)
+
+
+def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
+    sch = g['schalten']
+    K = sch.get('kontakte') or []
+    ids = [k['id'] for k in K]
+    an = dict((k['id'], _state(werte, k['entity']) == 'on') for k in K)
+    n_an = sum(1 for v in an.values() if v)
+    z = g.get('ziel') or {}
+    wo = g.get('woraus') or {}
+    sz = g.get('schutz') or {}
+    fm = _zahl(sz.get('frische_min'))
+    ue = (wo.get('gern') or {}).get('ueberschuss')
+    f = _ueberschuss(g, ue, werte, t, zn, umfeld, teile) if isinstance(ue, dict) else None   # B7: der Minutenwert laeuft immer mit
+    P = _verweise(g, werte, t)
+    teile['an'] = an
+
+    def ende(on_ids, grund):
+        soll = dict((k, 'on' if k in on_ids else 'off') for k in ids)
+        return _schutz_takt(g, soll, an, zn, t, jetzt, P, grund, teile)
+    # freigabe (aus von Hand) und sperren
+    if sz.get('freigabe'):
+        w_, _u, tx = bedingung(sz['freigabe'], werte, t, fm)
+        if not w_:
+            return ende([], 'aus von Hand: %s' % tx)
+    for s in sz.get('sperren') or []:
+        w_, _u, tx = bedingung(s, werte, t, fm)
+        if w_:
+            return ende([], 'gesperrt: %s' % tx)
+    # Absicht
+    wort = az.get('wort') if isinstance(az, dict) else None
+    if wort in (None, 'normal'):
+        if (wo.get('noetig') or {}).get('ohne_plan'):
+            wort = 'frei'
+            teile['absicht'] = 'keine frische Absicht -- wie frei (noetig.ohne_plan)'
+        else:
+            return ende([], 'keine frische Absicht -- Normalzustand')
+    if wort == 'aus':
+        return ende([], 'Plan: aus%s' % (' (%s)' % az.get('grund') if az.get('grund') else ''))
+    if wort not in ('frei', 'gern', 'vorladen'):
+        raise _Fehler('Wort %s passt nicht zu einem Schalter' % wort)
+    vorladen = wort == 'vorladen'
+    gern_abs = wort in ('gern', 'vorladen') and bool((wo.get('gern') or {}).get('absicht'))
+    wenn = []
+    for b in (wo.get('gern') or {}).get('wenn') or []:
+        w_, _u, tx = bedingung(b, werte, t, fm)
+        if w_:
+            wenn.append(tx)
+    gern_frei = gern_abs or bool(wenn)
+    teile['gern'] = {'absicht': gern_abs, 'wenn': wenn}
+    immer = bool((wo.get('noetig') or {}).get('immer'))
+    art = z.get('art')
+    berechtigt, quelle = list(ids), None
+    if art == 'waerme_verschieben':
+        q, zz = gruppe(z.get('quelle') or {}, werte, t), gruppe(z.get('ziel') or {}, werte, t)
+        teile['quelle'], teile['ziel'] = q['wert'], zz['wert']
+        if q['wert'] is None:
+            return ende([], q['grund'])
+        if zz['wert'] is None:
+            return ende([], zz['grund'])
+        gef = q['wert'] - zz['wert']
+        teile['gefaelle'] = round(gef, 3)
+        if not gef >= P['ziel.gefaelle_min_k']:
+            return ende([], 'Gefaelle %.1f K unter %.1f K' % (gef, P['ziel.gefaelle_min_k']))
+        hn, hg = P.get('ziel.hoechstens.noetig'), P.get('ziel.hoechstens.gern')
+        gg = (z.get('hoechstens') or {}).get('gern_gueltig')
+        noetig = hn is not None and zz['wert'] < hn and (immer or gern_frei)
+        gern_gilt = hg is not None and (not gg or gg[0] <= hg <= gg[1])
+        gern = gern_gilt and gern_frei and zz['wert'] < hg
+        if noetig:
+            quelle = 'noetig'
+        elif gern:
+            quelle = 'gern'
+        else:
+            un_ = [P[k_] for k_ in ('_unlesbar.hoechstens.noetig', '_unlesbar.hoechstens.gern') if k_ in P]   # STUFE_EINZELN_V1
+            return ende([], 'kein Bedarf: Ziel %.1f (noetig unter %s, gern unter %s%s)%s' % (zz['wert'], hn, hg, '' if gern_gilt else ' ungueltig',
+                                                                                     (' -- ' + '; '.join(un_)) if un_ else ''))
+    elif art == 'temperatur_halten':
+        h = P.get('ziel.hysterese_k') or 0.0
+        plus = (P.get('ziel.plus_k') or 0.0) if vorladen else 0.0
+        F = dict((gr.get('id'), (i, gr)) for i, gr in enumerate(z.get('fuehler') or []))
+        berechtigt, tk = [], {}
+        for k in K:
+            if k.get('ziel') not in F:
+                raise _Fehler('Kontakt %s: Fuehler-Gruppe %r fehlt' % (k['id'], k.get('ziel')))
+            i, gr = F[k['ziel']]
+            r = gruppe(gr, werte, t)
+            if r['wert'] is None:
+                tk[k['id']] = r['grund']
+                continue
+            j = (gr.get('entities') or []).index(r['eintrag']) if r['eintrag'] in (gr.get('entities') or []) else -1
+            soll = P.get('fuehler.%d.%d.soll' % (i, j), P.get('ziel.soll'))
+            if soll is None:
+                raise _Fehler('Kontakt %s: kein Soll' % k['id'])
+            grenze = soll + plus + (h if an[k['id']] else -h)
+            tk[k['id']] = {'t': r['wert'], 'soll': soll + plus, 'grenze': grenze, 'fuehler': r['entity']}
+            if r['wert'] < grenze:
+                berechtigt.append(k['id'])
+        teile['temperatur'] = tk
+        if not berechtigt:
+            return ende([], 'warm genug oder ohne Temperatur-Bezug')
+        if immer:
+            quelle = 'noetig'
+        elif gern_frei:
+            quelle = 'gern'
+        else:
+            return ende([], 'keine Freigabe der Stufe gern')
+    elif art in ('ueberschuss', None):
+        if immer:
+            quelle = 'noetig'
+        elif gern_frei:
+            quelle = 'gern'
+        else:
+            return ende([], 'keine Freigabe der Stufe gern')
+    else:
+        raise _Fehler('ziel.art %s gibt es in Bau 1 nicht' % art)
+    stufe_max = len(ids)
+    if quelle == 'gern' and isinstance(ue, dict):
+        k_ = ue_stufe(f, ue, n_an)
+        teile['ueberschuss_stufe'] = k_
+        stufe_max = min(stufe_max, k_)
+        if stufe_max == 0:
+            return ende([], 'wartet auf Sonne (Ueberschuss %s W)' % (None if f is None else round(f)))
+    bud = wo.get('budget')
+    if isinstance(bud, dict):
+        heute = P.get('budget.heute_kwh')
+        mx = P.get('budget.max_kwh_vorladen') if vorladen else P.get('budget.max_kwh')
+        teile['budget'] = {'heute': heute, 'max': mx}
+        if heute is not None and mx is not None and heute >= mx:
+            return ende([], 'Tagesbudget erschoepft (%.1f/%.1f kWh)' % (heute, mx))
+    on = berechtigt[:stufe_max]
+    return ende(on, 'laeuft (%s, Stufe %d)' % (quelle, len(on)))
+
+
+def _schutz_takt(g, soll, an, zn, t, jetzt, P, grund, teile):   # TAKT_SCHUTZ_V1 + zeitfenster + starts_tag
+    sz = g.get('schutz') or {}
+    ml = (P.get('schutz.min_lauf_min') or 0.0) * 60.0
+    pa = (P.get('schutz.pause_min') or 0.0) * 60.0
+    st = P.get('schutz.starts_tag')
+    hm, tag = _hhmm_lokal(jetzt)
+    zf = sz.get('zeitfenster')
+    if zf and not any(a <= hm < b if a <= b else (hm >= a or hm < b) for a, b in zf):
+        soll = dict((k, 'off') for k in soll)
+        grund = 'ausserhalb der Zeitfenster'
+    mel = []
+    for k in list(soll):
+        kz = (zn.get('g_kontakte') or {}).get(k) or {}
+        if soll[k] == 'off' and an.get(k):
+            ls = _zahl(kz.get('lauf_start'))
+            if ls is not None and t < ls + ml:
+                soll[k] = 'on'
+                mel.append('%s: Mindestlauf bis %s' % (k, dt.datetime.fromtimestamp(ls + ml).strftime('%H:%M')))
+        elif soll[k] == 'on' and not an.get(k):
+            a = _zahl(kz.get('aus_seit'))
+            if a is not None and t < a + pa:
+                soll[k] = 'off'
+                mel.append('%s: Mindestpause bis %s' % (k, dt.datetime.fromtimestamp(a + pa).strftime('%H:%M')))
+            elif st is not None and isinstance(kz.get('starts'), list) and kz['starts'][:1] == [tag] and kz['starts'][1] >= st:
+                soll[k] = 'off'
+                mel.append('%s: %d Starts heute' % (k, kz['starts'][1]))
+    if mel:
+        teile['takt_schutz'] = mel
+        grund = '%s; %s' % (grund, '; '.join(mel))
+    stufe = sum(1 for v in soll.values() if v == 'on')
+    return {'stufe': stufe, 'soll': soll, 'grund': grund, 'teile': teile, 'zustand': zn, 'art': (g.get('schalten') or {}).get('art'), 'fehler': False}
+
+
+def zahl_bereich(sch, z_eid):
+    b = sch.get('bereich')
+    a = (z_eid or {}).get('attributes') or {}
+    lo = _zahl(b[0]) if isinstance(b, list) and len(b) == 2 else _zahl(a.get('min'))
+    hi = _zahl(b[1]) if isinstance(b, list) and len(b) == 2 else _zahl(a.get('max'))
+    return lo, hi
+
+
+def _entscheide_zahl(g, werte, az, zn, t, jetzt, teile):   # GERAET_V1 par. 3 'Zeile des Geraets an einer Zahl mit Basis', H1-H13
+    sch = g['schalten']
+    eid = sch.get('entity')
+    ist = _zahl(_roh(werte, eid))
+    if ist is None:
+        raise _Fehler('Zahl %s unlesbar' % eid)
+    lo, hi = zahl_bereich(sch, _z(werte, eid))
+    if lo is None or hi is None:
+        raise _Fehler('Zahl %s ohne Bereich' % eid)
+    bst_eid = sch.get('bestaetige')
+    bst = _zahl(_roh(werte, bst_eid)) if bst_eid else None
+    zz = dict(zn.get('g_zahl') or {})
+    zn['g_zahl'] = zz
+    basis = _zahl(zz.get('basis'))
+    teile.update({'ist': ist, 'bestaetigt': bst, 'basis': basis})
+
+    def klemm(x):
+        return min(max(x, lo), hi)
+
+    def fertig(wert, grund, nicht_normal=None, basis_neu=False):
+        b_ = _zahl(zz.get('basis'))
+        b_eff_ = b_ if b_ is not None else ist
+        nn = (wert is not None and abs(wert - b_eff_) > TOL) if nicht_normal is None else nicht_normal
+        if basis_neu:
+            teile['basis_neu'] = True
+        for k in [k for k in zz if zz[k] is None]:
+            zz.pop(k)
+        return {'stufe': 1 if nn else 0, 'soll': {'wert': wert}, 'grund': grund, 'teile': teile, 'zustand': zn, 'art': 'zahl', 'fehler': False}
+    zus = (az or {}).get('zusatz') or {} if isinstance(az, dict) else {}
+    szus = (az or {}).get('stellweg_zusatz') or {} if isinstance(az, dict) else {}
+    wort = az.get('wort') if isinstance(az, dict) else None
+    # Merker 'Vorheizen begonnen' je Ankunft (H2)
+    ub_s = szus.get('urlaub_bis') if isinstance(szus.get('urlaub_bis'), str) else None
+    ub, vab = _t(ub_s), _t(szus.get('vorheizen_ab'))
+    fe = zus.get('absenken') if isinstance(zus.get('absenken'), dict) else None
+    fa, fb = (_t(fe.get('ab')), _t(fe.get('bis'))) if fe else (None, None)
+    m = zz.get('vorheizen')
+    if m is not None and ((ub_s is not None and ub_s != m) or (_t(m) is not None and _t(m) <= t)):
+        m = None
+    if ub is not None and ub > t and ((vab is not None and t >= vab and (fa is None or t >= fa)) or (fb is not None and t >= fb)):
+        m = ub_s
+    zz['vorheizen'] = m
+    im_fenster = fa is not None and fb is not None and fa <= t < fb and not (m is not None and m == ub_s)
+    d = 0.0
+    if wort == 'anheben':
+        d = _zahl(zus.get('stufe'))
+        if d is None:
+            raise _Fehler('anheben ohne stufe')
+        d = max(0.0, d)
+    teile.update({'fenster': im_fenster, 'd': d, 'vorheizen_merker': m})
+    b_eff = basis if basis is not None else ist
+    wert_w = _zahl(zus.get('wert')) if wort == 'wert' else None
+    normal_gewollt = (not im_fenster) and d == 0 and wort != 'wert'
+    # Hand (hand_min null): Pause bis zum Normalzustand (H4, H8)
+    if zz.get('hand'):
+        if normal_gewollt:
+            for k in ('hand', 'basis', 'rueck'):
+                zz.pop(k, None)
+            return fertig(ist, 'Hand vorbei: der Wert von Hand bleibt, Basis vergessen', False)
+        return fertig(ist, 'Hand: %s -- Pause bis zum Normalzustand' % zz['hand'], False)
+    # zurueck auf die Basis: fertig erst mit Bestaetigung (H6)
+    rueck = _zahl(zz.get('rueck'))
+    if rueck is not None:
+        if bst is not None and abs(bst - rueck) <= TOL:
+            zz.pop('rueck', None)
+            zz.pop('basis', None)
+            basis, b_eff = None, ist
+            teile['rueck'] = 'bestaetigt'
+        elif not im_fenster and wort != 'wert':
+            return fertig(rueck, 'zurueck auf die Basis %s -- wartet auf die Bestaetigung (%s)' % (rueck, bst), False)
+    if wort == 'wert':
+        if wert_w is None:
+            raise _Fehler('wert ohne Zahl')
+        bn = zus.get('art') == 'basis'
+        return fertig(klemm(wert_w), 'Wert %s aus der Absicht (%s)' % (klemm(wert_w), zus.get('art') or 'wert'), None if not bn else True, bn)
+    if im_fenster:
+        fw = _zahl(fe.get('wert'))
+        if fw is None:
+            raise _Fehler('absenken ohne wert')
+        if d > 0:
+            return fertig(klemm(b_eff + d), 'Urlaub mit Anhebung: Basis %s + %s' % (b_eff, d))
+        return fertig(klemm(fw), 'Urlaub: abgesenkt auf %s' % klemm(fw))
+    if d > 0:
+        return fertig(klemm(b_eff + d), 'Anhebung: Basis %s + %s' % (b_eff, d))
+    # Basis automatisch (H9): nur an der Basis, ohne Fenster, ohne Anhebung, ohne Hand, ohne offenes Zurueck
+    ba = (g.get('ziel') or {}).get('basis_auto')
+    if isinstance(ba, dict) and basis is None and isinstance(az, dict):
+        an_, _u, _tx = bedingung(ba, werte, t, None)
+        bs, bv = szus.get('basis_soll'), szus.get('basis_von')
+        ok_bs = isinstance(bs, (int, float)) and not isinstance(bs, bool) and -40 <= bs <= 60
+        ok_bv = isinstance(bv, (int, float)) and not isinstance(bv, bool) and -100 <= bv <= 100
+        if an_ and ok_bs and ok_bv:
+            bs, bv = int(bs), int(bv)
+            if abs(ist - bv) < 0.5 and abs(bs - ist) > TOL and abs(bs - bv) <= 10 and bst is not None and abs(bst - ist) <= TOL:
+                return fertig(klemm(bs), 'Basis automatisch: %s -> %s' % (ist, bs), True, True)
+        teile['basis_auto'] = {'an': an_, 'basis_soll': bs, 'basis_von': bv}
+    if basis is None:
+        return fertig(ist, 'an der Basis %s%s' % (ist, '' if isinstance(az, dict) else ' (ohne frische Absicht)'), False)
+    return fertig(klemm(basis), 'zurueck auf die Basis %s%s' % (basis, '' if isinstance(az, dict) else ' (ohne frische Absicht)'))
+
+
+# ---------------- Zeugen (stille Auskunft der alten HA-Regel) ----------------
+def _alter_min(werte, eid, t):
+    z = _z(werte, eid)
+    lu = _t(z.get('last_updated')) if z else None
+    return 9999.0 if lu is None else (t - lu) / 60.0
+
+
+def _urteil_an(werte, eid):
+    u = _roh(werte, eid, 'urteil')
+    return isinstance(u, str) and u.split('|')[0].strip() == 'an'
+
+
+def zeuge_luefter_automat(g, zg, werte, t):   # ZEUGE_BLOCK_V1: die Formel der HA-Automation 'Luefter-Automat' (Gruende 1-3, Tor, Frische)
+    E = zg['entities']
+    fm = _zahl(zg.get('frisch_min')) or ZEUGE_FRISCH_MIN
+    s = _roh(werte, E['tor'], 'sperre')
+    g1 = _urteil_an(werte, E['politik'])
+    g2 = _urteil_an(werte, E['kreisfolge']) and _alter_min(werte, E['kreisfolge'], t) <= fm
+    g3 = _urteil_an(werte, E['ueberschuss']) and _alter_min(werte, E['ueberschuss'], t) <= fm
+    an = (_state(werte, E['automatik']) == 'on' and (g1 or g2 or g3) and s is not None and str(s).lower() == 'false'
+          and _z(werte, E['politik']) is not None and _z(werte, E['tor']) is not None
+          and _alter_min(werte, E['politik'], t) <= fm and _alter_min(werte, E['tor'], t) <= fm)
+    k = (g['schalten']['kontakte'] or [{}])[0].get('id')
+    return {k: 'on' if an else 'off'}
+
+
+def zeuge_bad_manager(g, zg, werte, t):   # ZEUGE_BLOCK_V1: die n_max-Formel der HA-Automation 'Bad-Manager' (Mittel, Freigabe je Kontakt, Vorrang)
+    E = zg['entities']
+    sw = zg.get('schwellen') or (g.get('woraus') or {}).get('gern', {}).get('ueberschuss') or {}
+    aktiv = _state(werte, E['aktiv']) == 'on'
+    f = _zahl(_state(werte, E['mittel']))
+    f = 0.0 if f is None else f
+    K = g['schalten']['kontakte']
+    n = sum(1 for k in K if _state(werte, k['entity']) == 'on')
+    nm = ue_stufe(f, {'ein_w': sw['ein_w'], 'aus_w': sw['aus_w']}, n)
+    frei = [k['id'] for k in K if _state(werte, (E.get('freigabe') or {}).get(k['id'])) == 'on']
+    an = frei[:nm] if aktiv else []
+    return dict((k['id'], 'on' if k['id'] in an else 'off') for k in K)
+
+
+ZEUGEN = {   # ZEUGE_BLOCK_V1: geraet.zeuge.art -> Formel; die Entities stehen im Geraete-Block (Standort), nie im Code
+    'luefter_automat': zeuge_luefter_automat,
+    'bad_manager': zeuge_bad_manager,
+}
+
+
+def zeuge_fuer(g):
+    """-> (Entities, Formel) aus geraet.zeuge oder None"""
+    zg = g.get('zeuge')
+    if not isinstance(zg, dict) or zg.get('art') not in ZEUGEN or not isinstance(zg.get('entities'), dict):
+        return None
+    E = []
+    for v in zg['entities'].values():
+        E += list(v.values()) if isinstance(v, dict) else [v]
+    return [e for e in E if isinstance(e, str)], (lambda g_, werte, t, f_=ZEUGEN[zg['art']], zg_=zg: f_(g_, zg_, werte, t))
+
+
+def zeuge(g, werte, E, zustand, t):
+    """-> {alt, neu, gleich, abweichend_seit, grund?}; aendert nie die Entscheidung; fuehrt g_zeuge im zustand"""
+    z = zeuge_fuer(g)
+    if z is None:
+        zustand.pop('g_zeuge', None)
+        return {'alt': None, 'neu': (E or {}).get('soll'), 'gleich': None, 'abweichend_seit': None,
+                'grund': 'kein Zeuge im Geraete-Block (geraet.zeuge) -- die HA-Regel rechnet nur in ihrer Automation'}
+    try:
+        alt = z[1](g, werte, t)
+    except Exception as e:
+        return {'alt': None, 'neu': (E or {}).get('soll'), 'gleich': None, 'abweichend_seit': None, 'grund': 'Zeuge: %s' % rahmen.fehler_text(e, 80)}
+    neu = (E or {}).get('soll')
+    gleich = isinstance(neu, dict) and all(neu.get(k) == v for k, v in alt.items())
+    zg = zustand.setdefault('g_zeuge', {})
+    if gleich:
+        zg.pop('abweichend_seit', None)
+    elif not zg.get('abweichend_seit'):
+        zg['abweichend_seit'] = rahmen.iso(dt.datetime.fromtimestamp(t, dt.timezone.utc).astimezone())
+    return {'alt': alt, 'neu': neu, 'gleich': gleich, 'abweichend_seit': zg.get('abweichend_seit')}
+
+
+# ---------------- Standort (bis Strang A basis.anlage.geraete() liefert) ----------------
+def _mischen(a, b):
+    if isinstance(a, dict) and isinstance(b, dict):
+        r = dict(a)
+        for k, v in b.items():
+            r[k] = _mischen(a.get(k), v) if k in a else copy.deepcopy(v)
+        return r
+    return copy.deepcopy(b)
+
+
+def _geraete_norm(roh):
+    L = []
+    it = roh.items() if isinstance(roh, dict) else enumerate(roh or [])
+    for k, e in it:
+        if not isinstance(e, dict):
+            continue
+        g = e.get('geraet') if isinstance(e.get('geraet'), dict) else e
+        g = dict(g)
+        g.setdefault('id', e.get('id', k if isinstance(k, str) else None))
+        g['stellweg'] = g.get('stellweg') or 'ding_%s' % g['id']
+        L.append(g)
+    return L
+
+
+def geraete_holen(anlage_mod=None):   # GERAETE_QUELLE_V1: hier umstellen, sobald basis.anlage.geraete() steht (Strang A)
+    """-> [geraet-Block mit id und stellweg, ...]; wirft bei einem kaputten Standort"""
+    if anlage_mod is None:
+        from basis import anlage as anlage_mod
+    f = getattr(anlage_mod, 'geraete', None)
+    if f is not None:
+        return _geraete_norm(f())
+    p = os.path.join(anlage_mod.ordner(), 'anlage.json')
+    s, g = rahmen.json_lesen(p)
+    if not isinstance(s, dict):
+        raise ValueError('anlage.json: %s' % g)
+    try:
+        V = (anlage_mod.katalog().get('geraete_vorlagen') or {})
+    except Exception:
+        V = {}
+    L = []
+    for d in s.get('dinge') or []:
+        if isinstance(d, dict) and isinstance(d.get('geraet'), dict):
+            b = d['geraet']
+            v = V.get(b.get('vorlage')) if isinstance(V, dict) else None
+            m = _mischen(v, b) if isinstance(v, dict) else copy.deepcopy(b)
+            m['id'] = d.get('id')
+            m['stellweg'] = m.get('stellweg') or 'ding_%s' % d.get('id')
+            L.append(m)
+    return L
+
+
+def stellweg_des_geraets(name, g, anlage_mod=None):
+    """-> der Stellweg fuer den Rahmen (gereicht) mit hand_pause_s aus schutz.hand_min; Standort zuerst, fuer ding_* ohne Eintrag im alten
+    Standort-Modul roh aus anlage.json (Steller aus stellwege.<name>, sonst niemand). Wirft bei kaputtem Standort."""
+    if anlage_mod is None:
+        from basis import anlage as anlage_mod
+    try:
+        sw = dict(anlage_mod.stellweg(name))
+    except Exception:
+        if not name.startswith('ding_'):
+            raise
+        s, gr = rahmen.json_lesen(os.path.join(anlage_mod.ordner(), 'anlage.json'))
+        SW = (s or {}).get('stellwege') if isinstance(s, dict) else None
+        st = SW.get(name, 'niemand') if isinstance(SW, dict) else 'niemand'
+        zahl = (g.get('schalten') or {}).get('art') == 'zahl'
+        sw = {'name': name, 'platz': None, 'steller': st, 'schutz': [],
+              'normal': {'wort': 'normal' if zahl else 'aus', 'zusatz': {}, 'text': 'Normalzustand des Geraets (%s)' % ('Basis' if zahl else 'aus')}}
+    hm = _zahl((g.get('schutz') or {}).get('hand_min'))
+    sw['hand_pause_s'] = hm * 60.0 if hm is not None and hm >= 0 else 0.0
+    return sw
+
+
+def umfeld_bauen(geraete, absicht, t):
+    """-> {'geraete', 'absicht': {stellweg: {'jetzt': wort, 'naechste': wort}}} aus der gelesenen Absicht (None: keine frische)"""
+    A = {}
+    if isinstance(absicht, dict):
+        for name, sw in (absicht.get('stellwege') or {}).items():
+            if not isinstance(sw, dict) or not rahmen.ist_ok(sw.get('status')):
+                continue
+            jetzt = nae = None
+            for z in sw.get('zeilen') or []:
+                try:
+                    ab, bis = rahmen.parse_iso(z['ab']).timestamp(), (None if z.get('bis') is None else rahmen.parse_iso(z['bis']).timestamp())
+                except Exception:
+                    continue
+                if ab <= t and (bis is None or t < bis):
+                    jetzt = z.get('wort')
+                    if bis is not None:
+                        for z2 in sw.get('zeilen') or []:
+                            if _t(z2.get('ab')) == bis:
+                                nae = z2.get('wort')
+            A[name] = {'jetzt': jetzt, 'naechste': nae}
+    return {'geraete': geraete, 'absicht': A}
+
+
+def absicht_roh(pfad, t):
+    """die Absicht fuer das Umfeld (Reserve): dieselben Frische-Pruefungen wie rahmen.absicht_lesen, aber OHNE scharf.json -- ein Stellweg, der
+    am Motor aus ist (z. B. sg_ready), bleibt fuer die Reserve sichtbar (sonst naehme der Bad-Heizkoerper der WP den Strom). Not-Aus -> None."""
+    sp = rahmen.sperre_lesen()
+    if sp.get('not_aus') is not None:
+        return None
+    a, _g = rahmen.json_lesen(pfad)
+    if not isinstance(a, dict) or a.get('fassung') != rahmen.ABSICHT_FASSUNG or not rahmen.ist_ok(a.get('status')) or not rahmen.ist_ok(a.get('plan_status')):
+        return None
+    st = _t(a.get('stand'))
+    if st is None or not -rahmen.ZUKUNFT_MIN * 60 <= t.timestamp() - st <= rahmen.FRISCH_MIN * 60:
+        return None
+    return a
+
+
+def entities_des_geraets(g, umfeld=None):
+    E = set()
+
+    def walk(o):
+        if isinstance(o, dict):
+            for k, v in o.items():
+                if k in ('entity', 'netz_w', 'laeuft', 'messung', 'bestaetige') and isinstance(v, str) and '.' in v:
+                    E.add(v)
+                elif k in ('messung', 'entities') and isinstance(v, list):
+                    for x in v:
+                        if isinstance(x, str):
+                            E.add(x)
+                        else:
+                            walk(x)
+                else:
+                    walk(v)
+        elif isinstance(o, list):
+            for x in o:
+                walk(x)
+    walk({k: g.get(k) for k in ('schalten', 'leistung', 'ziel', 'woraus', 'schutz')})
+    for g2 in (umfeld or {}).get('geraete') or []:
+        if isinstance(g2, dict) and g2.get('id') != g.get('id'):
+            walk({'leistung': g2.get('leistung')})
+    z = zeuge_fuer(g)
+    if z:
+        E.update(z[0])
+    return sorted(E)
+
+
+# ---------------- Profil-Ausfuehrer (Schrittfolge; Bau 1 nur im Selbsttest) ----------------
+def profil_ausfuehren(ha, schritte, schlaf, uhr, vor_dienst=None, grund=None, tiefe=0):
+    """GERAET_V1 par. 4 Profil, Schrittform des Katalogs (geraete_profile.*.schritt): {dienst|null, entity (Text oder Liste), wert?, warte_s?,
+    warte_vor_s?, bestaetige {entity, wert, frist_s}?, ohne_bestaetigung [Schritt]?, nur_wenn {alle|eine: [Bedingung]}?, entity_je_grund?,
+    bei_fehler, title?/message?} -> (ok, protokoll). vor_dienst() vor jedem Dienst (FREMD-Pruefung; wirft -> Abbruch). Bau 1: nur im Selbsttest."""
+    prot = []
+    for i, s in enumerate(schritte or []):
+        nr = '%s%d' % ('  ' * tiefe, i + 1)
+        try:
+            nw = s.get('nur_wenn')
+            if isinstance(nw, dict):
+                B = nw.get('alle') or nw.get('eine') or []
+                W = dict((b['entity'], ha.zustand(b['entity'])) for b in B if isinstance(b, dict) and b.get('entity'))
+                W = dict((k, v) for k, v in W.items() if isinstance(v, dict))
+                r = [bedingung(b, W, uhr())[0] for b in B]
+                if not (all(r) if 'alle' in nw else any(r)):
+                    prot.append({'nr': nr, 'ok': True, 'text': 'uebersprungen (nur_wenn)'})
+                    continue
+            if s.get('warte_vor_s'):
+                schlaf(float(s['warte_vor_s']))
+            ent = (s.get('entity_je_grund') or {}).get(grund) if s.get('entity_je_grund') else s.get('entity')
+            ok, txt = True, '%s %s' % (s.get('dienst') or 'warten', ent)
+            if s.get('dienst'):
+                dom, dn = s['dienst'].split('.', 1)
+                for e in (ent if isinstance(ent, list) else [ent] if ent else [None]):
+                    daten = {} if e is None else {'entity_id': e}
+                    if 'wert' in s:
+                        daten['option' if dn == 'select_option' else 'value'] = s['wert']
+                    for k in ('title', 'message'):
+                        if k in s:
+                            daten[k] = s[k]
+                    if vor_dienst:
+                        vor_dienst()
+                    ha.dienst(dom, dn, daten)
+            b = s.get('bestaetige')
+            if b:
+                t0 = uhr()
+                while True:
+                    v = (ha.zustand(b['entity']) or {}).get('state')
+                    if v is not None and (_gleich_text(v, b['wert']) or (_zahl(v) is not None and _zahl(v) == _zahl(b['wert']))):
+                        break
+                    if uhr() - t0 >= float(b.get('frist_s', 60)):
+                        ok, txt = False, '%s: %s steht auf %s statt %s nach %.0f s' % (s.get('dienst') or 'warten', b['entity'], v, b['wert'], uhr() - t0)
+                        break
+                    schlaf(1.0)
+                if not ok and s.get('ohne_bestaetigung'):
+                    _ok2, p2 = profil_ausfuehren(ha, s['ohne_bestaetigung'], schlaf, uhr, vor_dienst, grund, tiefe + 1)
+                    prot.extend(p2)
+            if ok and s.get('warte_s'):
+                schlaf(float(s['warte_s']))
+        except Exception as e:
+            ok, txt = False, 'Schritt %s: %s' % (nr, rahmen.fehler_text(e, 100))
+        prot.append({'nr': nr, 'ok': ok, 'text': txt})
+        if not ok and s.get('bei_fehler', 'abbrechen') != 'weiter':
+            return False, prot
+    return all(p['ok'] for p in prot), prot
+
+
+# ---------------- Geraeteteil fuer den Rahmen ----------------
+class GeraetTeil(object):
+    """ein Geraet (geraet-Block) am Stellweg name; ha: zustand(eid) -> dict|None, dienst(domain, dienst, daten)"""
+    treiber = STELLER
+
+    def __init__(self, ha, geraet, name, uhr=None, schlaf=None, mono=None, motor_ordner=None, max_s=GERAET_MAX_S):
+        self.ha, self.g0, self.name = ha, geraet, name
+        self.uhr, self.schlaf, self.mono = uhr or time.time, schlaf or time.sleep, mono or time.monotonic
+        self.motor_ordner, self.max_s = motor_ordner, max_s
+        self.sperre_name = 'geraet_' + rahmen._sauber_name(name)
+        self.ablage, self.umfeld, self.uebernahme, self._zeile = None, None, False, None
+        self._ende = None
+        self._reset()
+
+    def _reset(self):
+        self.g = self.g0() if callable(self.g0) else self.g0
+        self._werte, self._E, self._z, self._ok, self._motor, self._fremd = {}, None, {}, False, None, None
+        self._abgelaufen, self._diff, self._jetzt, self._fremd_text = [], [], None, None
+        self._unlesbar, self._pausiert, self._fz = [], {}, None
+
+    # --- Hilfen ---
+    def speichern(self):
+        """vom Rahmen ersetzt"""
+
+    def zeitgrenze(self, s):
+        self._ende = None if s is None else self.mono() + min(s, self.max_s)
+
+    def _frist(self):
+        if self._ende is not None and self.mono() >= self._ende:
+            raise TimeoutError('Zeitgrenze des Geraets erreicht')
+
+    def _warte(self, s):
+        if self._ende is not None and self.mono() + s > self._ende:
+            raise TimeoutError('Zeitgrenze des Geraets erreicht (Warten %.1f s)' % s)
+        self.schlaf(s)
+
+    def art(self):
+        return (self.g.get('schalten') or {}).get('art')
+
+    def ablauf_s(self):
+        return _zahl((self.g.get('schutz') or {}).get('ablauf_s')) or ABLAUF_S_VORGABE
+
+    def hand_min(self):
+        return _zahl((self.g.get('schutz') or {}).get('hand_min'))
+
+    def fremd_grund(self):   # FREMD_HA_V1: frisch gelesen
+        for a in self.g.get('ha_regel') or []:
+            self._frist()
+            z = self.ha.zustand(a)
+            st = z.get('state') if isinstance(z, dict) else None
+            if st != 'off':
+                return 'FREMD: HA-Regel %s steht auf %s -- die App schreibt nicht' % (a, 'fehlt' if z is None else st)
+        return None
+
+    def _vor_dienst(self):
+        f = self.fremd_grund()
+        if f:
+            raise IOError(f)
+
+    def _dienst(self, eid, ziel, gesendet):
+        self._frist()
+        self._vor_dienst()   # FREMD_HA_V1 (FREMD_REIN_V1): vor JEDEM schreibenden Dienst, ohne Ausnahme
+        dom = eid.split('.', 1)[0]
+        if self.art() == 'zahl':
+            dn, daten = 'set_value', {'entity_id': eid, 'value': ziel}
+        else:
+            dn, daten = 'turn_' + ziel, {'entity_id': eid}
+        a = self.ha.dienst(dom, dn, daten)
+        gesendet.append({'dienst': '%s.%s' % (dom, dn), 'daten': dict(daten), 'antwort': str(a or '')[:60]})
+
+    def werte_lesen(self):
+        W = {}
+        for e in entities_des_geraets(self.g, self.umfeld):
+            self._frist()
+            z = self.ha.zustand(e)
+            if isinstance(z, dict):
+                W[e] = z
+        return W
+
+    def schreib_entities(self):
+        if self.art() == 'zahl':
+            return [self.g['schalten'].get('entity')]
+        return [k['entity'] for k in self.kontakte()]
+
+    def kontakte(self):
+        return (self.g.get('schalten') or {}).get('kontakte') or []
+
+    # --- Schnittstelle des Rahmens ---
+    def faehigkeiten(self):
+        return {'woerter': sorted(set(GERAET_WOERTER) | {getattr(self, '_normal_wort', 'normal')}), 'zusaetze': list(GERAET_ZUSAETZE),
+                'auskunft': [], 'nicht_verfuegbar': []}
+
+    def schutz(self):
+        im = lambda soll, lage: (False, 'im Geraet (Regel/Nachsorge)')   # noqa: E731
+        return dict((n, im) for n in ('herzschlag', 'fremder_wert', 'takt_schutz', 'handvorrang_schieber', 'mindestlauf', 'mindestpause',
+                                      'totmann_schalter'))
+
+    def lesen(self, zustand):
+        self._reset()
+        self._z = zustand
+        t = self._jetzt = self.uhr()
+        if te.TEST_SPERRE and self.ablage:   # TEST_SPERRE_V1
+            gilt, text = te.test_sperre(self.name, self.ablage, dt.datetime.fromtimestamp(t, dt.timezone.utc))
+            if gilt:
+                return {'ok': True, 'wort': None, 'roh': {'test': text}, 'zweiter': None, 'hand': None, 'frist_tot': None, 'stellbar': False,
+                        'grund': text, 'hinweise': []}
+        try:
+            self._werte = self.werte_lesen()
+            self._fremd = self.fremd_grund()
+        except Exception as e:
+            return {'ok': False, 'fehler': 'HA: %s' % rahmen.fehler_text(e, 140)}
+        self._motor = te.motor_grund(t, self.motor_ordner)   # MOTOR_STOPP_V1
+        hin, hand = [], None
+        self._fz = _zahl(zustand.get('g_fremd_zuletzt'))   # UEBERNAHME_V1 (S3): Ende der letzten FREMD-Zeit
+        if self.art() == 'zahl':
+            hand = self._lesen_zahl(zustand, t, hin)
+            if hand is False:
+                return {'ok': False, 'fehler': 'Zahl %s unlesbar' % self.g['schalten'].get('entity')}
+        elif self.art() in ('schalter', 'empfehlung'):
+            hand = self._lesen_schalter(zustand, t, hin)
+            if hand is False:   # KONTAKT_EINZELN_V1: nur wenn KEIN Kontakt lesbar ist
+                return {'ok': False, 'fehler': 'kein Kontakt lesbar: %s' % ', '.join(k['entity'] for k in self.kontakte())}
+        else:
+            return {'ok': False, 'fehler': 'schalten.art %r' % self.art()}
+        if self._fremd:   # UEBERNAHME_V1 (S3): die HA-Regel stellt -- merken, bis wann
+            zustand['g_fremd_zuletzt'] = t
+        elif self.uebernahme:
+            zustand.pop('g_fremd_zuletzt', None)   # einmal: nur im ersten scharfen Lauf nach FREMD
+        self._ok = True
+        zl = (zustand.get('zuletzt') or {}).get('wort')
+        st = self._fremd is None and self.art() != 'empfehlung' and not (self.g.get('schalten') or {}).get('profil') and not self._fremd_text
+        if (self.g.get('schalten') or {}).get('profil') and not self._fremd:   # PROFIL_SPERRE_V1: ein Profil-Geraet (WP) stellt dieser Treiber erst ab Bau 1b
+            self._fremd_text = 'Profil-Geraet (%s): der Treiber stellt es in Bau 1 nicht' % self.g['schalten']['profil']
+        return {'ok': True, 'wort': zl, 'roh': {'ist': self.ist_kurz()}, 'zweiter': None, 'hand': hand, 'frist_tot': None, 'stellbar': st,
+                'grund': self._fremd if self._fremd else ('Empfehlung: der Treiber stellt nie' if self.art() == 'empfehlung' else getattr(self, '_fremd_text', None)),
+                'hinweise': hin}
+
+    def ist_kurz(self):
+        if self.art() == 'zahl':
+            return {'wert': _zahl(_state(self._werte, self.g['schalten'].get('entity')))}
+        return dict((k['id'], _state(self._werte, k['entity'])) for k in self.kontakte())
+
+    def _lesen_schalter(self, zustand, t, hin):
+        """KONTAKT_EINZELN_V1 (M2): ein unlesbarer Kontakt bleibt unberuehrt, die anderen folgen der Regel. HAND_KONTAKT_V1 (M3): Hand an einem
+        Kontakt pausiert nur ihn (hand_min, null = bis er wieder aus ist); dem Rahmen meldet der Schalter nie Hand. UEBERNAHME_V1 (S3): nur ein
+        Wert, der schon waehrend FREMD stand (last_changed <= g_fremd_zuletzt), einmal im ersten scharfen Lauf danach. Waehrend FREMD weder Hand
+        noch Uebernahme. -> None, oder False wenn kein Kontakt lesbar ist"""
+        KZ = zustand.setdefault('g_kontakte', {})
+        self._unlesbar, self._pausiert = [], {}
+        hm = self.hand_min()
+        lesbar = 0
+        for k in self.kontakte():
+            st = _state(self._werte, k['entity'])
+            kz = KZ.setdefault(k['id'], {})
+            if st not in ('on', 'off'):   # KONTAKT_EINZELN_V1
+                self._unlesbar.append(k['id'])
+                hin.append('%s: unlesbar (%s) -- bleibt unberuehrt, die anderen Kontakte folgen der Regel' % (k['id'], str(st)[:20]))
+                continue
+            lesbar += 1
+            v, g = kz.get('verlangt'), kz.get('geschrieben')
+            if v is not None and st == v and g != v:   # VERLANGT_V1: spaet bestaetigt
+                self._bestaetigen_kontakt(kz, v, _zahl(kz.get('verlangt_wand')))
+                g = v
+                hin.append('%s: eigene Sendung %s bestaetigt (spaet)' % (k['id'], v))
+            if self._fremd and g is not None and st != g:   # FREMD_REIN_V1: die HA-Regel hat gestellt -- der Wert ist nicht mehr unserer
+                for x in ('geschrieben', 'verlangt', 'verlangt_wand', 'bis', 'lauf_start'):
+                    kz.pop(x, None)
+                g = None
+            if not self._fremd:
+                lc = _t((self._werte.get(k['entity']) or {}).get('last_changed'))
+                if (g is None and self.uebernahme and self._fz is not None and lc is not None and lc <= self._fz + 1.0
+                        and not kz.get('hand_seit')):   # UEBERNAHME_V1
+                    kz['geschrieben'] = st
+                    if st == 'on':
+                        kz['bis'] = t + self.ablauf_s()
+                        kz.setdefault('lauf_start', t)
+                    hin.append('%s: Stand %s von der HA-Regel uebernommen' % (k['id'], st))
+                    g = st
+                elif st != g and (g is not None or st == 'on') and not kz.get('hand_seit'):   # HAND_V1: Hand ist nur ein fremder Nicht-Normal-Wert ('on')
+                    if v is not None and st != v:
+                        hin.append('%s: Befehl %s noch nicht angekommen' % (k['id'], v))
+                    for x in ('geschrieben', 'verlangt', 'verlangt_wand', 'bis', 'lauf_start'):
+                        kz.pop(x, None)
+                    if st == 'on':   # HAND_KONTAKT_V1
+                        kz['hand_seit'], kz['hand'] = t, '%s steht auf on, zuletzt geschrieben %s' % (k['entity'], g)
+                    else:   # fremdes Aus (Normal, z. B. Auto-Off im Shelly): keine Hand, die Regel entscheidet weiter
+                        kz['geschrieben'] = 'off'
+                        hin.append('%s: fremdes Aus (Normalwert) -- keine Hand' % k['id'])
+            if kz.get('hand_seit'):   # HAND_KONTAKT_V1: nur dieser Kontakt ruht
+                hs = _zahl(kz['hand_seit']) or t
+                vorbei = (st == 'off') if hm is None else (t >= hs + hm * 60.0)
+                if vorbei:
+                    hin.append('%s: Hand vorbei' % k['id'])
+                    kz.pop('hand_seit', None)
+                    kz.pop('hand', None)
+                else:
+                    self._pausiert[k['id']] = kz.get('hand') or 'Hand'
+                    hin.append('%s: Hand -- ruht %s' % (k['id'], 'bis er wieder aus ist' if hm is None else 'bis %s' % dt.datetime.fromtimestamp(hs + hm * 60.0).strftime('%H:%M')))
+            if st == 'off':   # TAKT_SCHUTZ_V1
+                kz.pop('lauf_start', None)
+                if _zahl(kz.get('aus_seit')) is None:
+                    kz['aus_seit'] = _t((self._werte.get(k['entity']) or {}).get('last_changed')) or t
+            else:
+                kz.pop('aus_seit', None)
+            if self._fremd:   # FREMD_REIN_V1: kein Herzschlag-Ablauf, solange die HA-Regel stellt
+                pass
+            elif kz.get('geschrieben') == 'on' and st == 'on':   # HERZSCHLAG_V1
+                b = _zahl(kz.get('bis'))
+                if b is not None and b >= t:
+                    kz['bis'] = t + self.ablauf_s()
+                else:
+                    self._abgelaufen.append(k['id'])
+            else:
+                kz.pop('bis', None)
+        return None if lesbar else False
+
+    def _lesen_zahl(self, zustand, t, hin):
+        sch = self.g['schalten']
+        ist = _zahl(_roh(self._werte, sch.get('entity')))
+        if ist is None:
+            return False
+        zz = zustand.setdefault('g_zahl', {})
+        pb = os.path.join(self.ablage, BASIS_DATEI) if self.ablage else None
+        if zz.get('basis') is None and pb and not os.path.islink(pb):   # Basis aus der Ablage nach Zustandsverlust (BASIS_ABLAGE_V1: eigene Fassung, im Bereich)
+            ab, _g = rahmen.json_lesen(pb)
+            lo_, hi_ = zahl_bereich(sch, self._werte.get(sch.get('entity')))
+            if (isinstance(ab, dict) and ab.get('fassung') == FASSUNG and _zahl(ab.get('basis')) is not None and lo_ is not None and hi_ is not None
+                    and lo_ <= _zahl(ab['basis']) <= hi_):
+                zz['basis'] = _zahl(ab['basis'])
+                if _zahl(ab.get('geschrieben')) is not None:
+                    zz['geschrieben'] = _zahl(ab['geschrieben'])
+                hin.append('Basis %s aus %s uebernommen' % (zz['basis'], BASIS_DATEI))
+        # ===== UEBERGABE_UNBERUEHRT_V1 (Nachsicht R1): steht nach FREMD noch unser geschriebener Wert, bleiben die Merker =====
+        g0 = _zahl(zz.get('geschrieben'))
+        unberuehrt = g0 is not None and abs(ist - g0) <= TOL
+        if not self._fremd and self.uebernahme and self._fz is not None and unberuehrt:
+            hin.append('Uebergabe von der HA-Regel: der Wert %s ist noch unserer -- Merker bleiben (Basis %s)' % (ist, zz.get('basis')))
+        if not self._fremd and self.uebernahme and self._fz is not None and not unberuehrt:   # UEBERGABE_ZAHL_V1 (S4): nach FREMD ist der Wunsch die Basis
+            for x in [x for x in zz if x != 'vorheizen']:
+                zz.pop(x, None)
+            self._ablage_sync(zz)
+            hin.append('Uebergabe von der HA-Regel: der Wert %s ist die Basis (Merker vergessen)' % ist)
+        v = zz.get('verlangt') if isinstance(zz.get('verlangt'), dict) else None
+        vw, g = _zahl((v or {}).get('wert')), _zahl(zz.get('geschrieben'))
+        if vw is not None and abs(ist - vw) <= TOL and (g is None or abs(g - vw) > TOL):
+            self._bestaetigen_zahl(zz, vw, bool(v.get('basis_neu')), _zahl(v.get('wand')))
+            g, vw = vw, None
+            hin.append('eigene Sendung bestaetigt (spaet)')
+        hand = None
+        if self._fremd and g is not None and abs(ist - g) > TOL and not (vw is not None and abs(ist - vw) <= TOL):   # FREMD_REIN_V1
+            for x in [x for x in zz if x != 'vorheizen']:
+                zz.pop(x, None)
+            self._ablage_sync(zz)
+            g = None
+            hin.append('FREMD: die HA-Regel hat den Wert gestellt -- eigene Merker vergessen')
+        if g is not None and abs(ist - g) > TOL and not self._fremd:   # waehrend FREMD keine Hand (die HA-Regel stellt)
+            ang = _zahl(zz.get('angehoben'))
+            if zz.get('rueck') is not None and ang is not None and abs(ist - ang) <= TOL:
+                hin.append('Rueck-Sync: steht wieder auf %s -- zurueck auf die Basis folgt' % ist)
+            elif vw is not None and abs(ist - vw) <= TOL:
+                pass
+            else:
+                text = 'Wert steht auf %s, zuletzt geschrieben %s' % (ist, g)
+                for x in ('geschrieben', 'verlangt', 'bis', 'angehoben'):
+                    zz.pop(x, None)
+                if self.hand_min() is None:   # bis zum Normalzustand (die Regel pausiert)
+                    zz['hand'] = text
+                else:
+                    hand = text
+                    for x in ('basis', 'rueck'):
+                        zz.pop(x, None)
+        b_ = _zahl(zz.get('basis'))
+        g_ = _zahl(zz.get('geschrieben'))
+        if not self._fremd and b_ is not None and g_ is not None and abs(ist - g_) <= TOL and abs(g_ - b_) > TOL:   # HERZSCHLAG_V1
+            bis = _zahl(zz.get('bis'))
+            if bis is not None and bis >= t:
+                zz['bis'] = t + self.ablauf_s()
+            else:
+                self._abgelaufen.append('wert')
+        return hand
+
+    def _bestaetigen_kontakt(self, kz, ziel, wand=None):
+        t = self.uhr()
+        kz['geschrieben'] = ziel
+        kz.pop('verlangt', None)
+        if ziel == 'on':
+            kz['bis'] = (t if wand is None else min(t, wand)) + self.ablauf_s()
+            kz['lauf_start'] = wand if wand is not None else t
+            kz.pop('aus_seit', None)
+            tag = _hhmm_lokal(t)[1]
+            s = kz.get('starts') if isinstance(kz.get('starts'), list) and kz['starts'][:1] == [tag] else [tag, 0]
+            kz['starts'] = [tag, s[1] + 1]
+        else:
+            kz.pop('bis', None)
+            kz.pop('lauf_start', None)
+            kz['aus_seit'] = t
+        kz.pop('verlangt_wand', None)
+
+    def _bestaetigen_zahl(self, zz, ziel, basis_neu=False, wand=None):
+        t = self.uhr()
+        b = _zahl(zz.get('basis'))
+        zz['geschrieben'] = ziel
+        zz.pop('verlangt', None)
+        if basis_neu:
+            for k in ('basis', 'rueck', 'bis', 'angehoben'):
+                zz.pop(k, None)
+        elif b is not None and abs(ziel - b) <= TOL:   # zurueck auf der Basis
+            zz.pop('bis', None)
+            if self.g['schalten'].get('bestaetige'):
+                zz['rueck'] = ziel
+            else:
+                for k in ('basis', 'rueck', 'angehoben'):
+                    zz.pop(k, None)
+        else:
+            zz['angehoben'] = ziel
+            zz['bis'] = (t if wand is None else min(t, wand)) + self.ablauf_s()
+            zz.pop('rueck', None)
+
+    def _ablage_sync(self, zz):
+        if not self.ablage:
+            return
+        p = os.path.join(self.ablage, BASIS_DATEI)
+        if _zahl(zz.get('basis')) is not None:
+            rahmen.atomar(p, {'fassung': FASSUNG, 'basis': zz['basis'], 'geschrieben': zz.get('geschrieben')})
+        elif os.path.exists(p):
+            os.remove(p)
+
+    def pruefe(self, wort, zusatz):
+        if wort not in self.faehigkeiten()['woerter']:
+            return 'Wort %s kennt das Geraet nicht' % wort
+        return None
+
+    def absicht_zeile(self, soll):
+        if not soll or soll.get('quelle') != 'Absicht':
+            return None
+        return {'ab': soll.get('ab'), 'bis': soll.get('bis'), 'wort': soll.get('wort'), 'zusatz': dict(soll.get('zusatz') or {}),
+                'grund': soll.get('grund'), 'stellweg_zusatz': dict(soll.get('stellweg_zusatz') or {})}
+
+    def entscheiden(self, soll, zustand):
+        E = entscheide(self.g, self._werte, self.absicht_zeile(soll), zustand, dt.datetime.fromtimestamp(self._jetzt or self.uhr(), dt.timezone.utc), self.umfeld)
+        for k, v in E['zustand'].items():
+            if k.startswith('g_') and k != 'g_kontakte':
+                zustand[k] = v
+        # Schutz am Ende: Motor-Stopp, Herzschlag vorbei, Zeilen-Sperre -> nur der Normalzustand (nur zum Harmlosen hin)
+        grund = None
+        if self._motor:
+            grund = '%s -- nur der Normalzustand' % self._motor
+        elif self._abgelaufen:
+            grund = 'Herzschlag: Ablauf vorbei (Laufluecke) -- zurueck auf den Normalzustand'
+            if self._zeile is not None and E['stufe'] > 0:   # HERZSCHLAG_V1 Zeilen-Sperre: dieselbe Zeile stellt danach nicht wieder
+                zustand['g_sperr_zeile'] = self._zeile
+        elif self._zeile is not None and self._zeile == zustand.get('g_sperr_zeile') and E['stufe'] > 0:
+            grund = 'die Zeile ab %s hat der Ablauf schon beendet -- kein neuer Wert aus derselben Zeile' % self._zeile
+        if grund and E['stufe'] > 0:
+            N = _normal_ergebnis(self.g, grund, E['zustand'], E['teile'])
+            if self.art() == 'zahl':
+                N['soll'] = {'wert': _zahl((zustand.get('g_zahl') or {}).get('basis'))}
+            N['zustand'] = E['zustand']
+            E = N
+        self._E = E
+        return E
+
+    def abweichung(self, soll, ist, zustand):
+        E = self.entscheiden(soll, zustand)
+        self._diff = []
+        if self.art() == 'zahl':
+            w = E['soll'].get('wert')
+            ist_w = _zahl(_state(self._werte, self.g['schalten'].get('entity')))
+            if w is not None and ist_w is not None and abs(w - ist_w) > TOL:
+                self._diff = [(self.g['schalten']['entity'], w)]
+        else:
+            for k in self.kontakte():
+                z_ = E['soll'].get(k['id'])
+                if k['id'] in self._unlesbar or k['id'] in self._pausiert:   # KONTAKT_EINZELN_V1 / HAND_KONTAKT_V1
+                    continue
+                if z_ in ('on', 'off') and _state(self._werte, k['entity']) != z_:
+                    self._diff.append((k['entity'], z_, k['id']))
+            if self._pausiert or self._unlesbar:
+                E['grund'] = '%s%s%s' % (E['grund'], ''.join('; %s: Hand ruht' % x for x in sorted(self._pausiert)),
+                                         ''.join('; %s: unlesbar' % x for x in self._unlesbar))
+        self._ablage_sync(zustand.get('g_zahl') or {})
+        return bool(self._diff)
+
+    def schreiben(self, soll, ist, zustand):
+        gesendet = []
+        if self.art() == 'zahl':
+            zz = zustand.setdefault('g_zahl', {})
+            eid, w = self._diff[0]
+            ist_w = _zahl(_state(self._werte, eid))
+            bn = bool((self._E or {}).get('teile', {}).get('basis_neu'))
+            if zz.get('basis') is None and not bn and ist_w is not None:
+                zz['basis'] = ist_w   # die Basis: der Wert vor der ersten eigenen Aenderung
+                self._ablage_sync(zz)
+            zz['verlangt'] = {'wert': w, 'wand': self.uhr(), 'basis_neu': bn}
+            self.speichern()
+            self._dienst(eid, w, gesendet)
+        else:
+            KZ = zustand.setdefault('g_kontakte', {})
+            for eid, z_, kid in self._diff:
+                kz = KZ.setdefault(kid, {})
+                kz['verlangt'], kz['verlangt_wand'] = z_, self.uhr()
+                self.speichern()
+                self._dienst(eid, z_, gesendet)
+        return {'ok': True, 'gesendet': gesendet}
+
+    def zuruecklesen(self, soll, zustand):
+        t0 = self.mono()
+        offen = list(self._diff)
+        while offen:
+            self._frist()
+            rest = []
+            for d_ in offen:
+                z = self.ha.zustand(d_[0])
+                st = z.get('state') if isinstance(z, dict) else None
+                gut = (_zahl(st) is not None and abs(_zahl(st) - d_[1]) <= TOL) if self.art() == 'zahl' else st == d_[1]
+                if gut:
+                    if self.art() == 'zahl':
+                        zz = zustand.setdefault('g_zahl', {})
+                        v = zz.get('verlangt') or {}
+                        self._bestaetigen_zahl(zz, d_[1], bool(v.get('basis_neu')), _zahl(v.get('wand')))
+                        self._ablage_sync(zz)
+                    else:
+                        self._bestaetigen_kontakt(zustand.setdefault('g_kontakte', {}).setdefault(d_[2], {}), d_[1],
+                                                  _zahl((zustand['g_kontakte'][d_[2]]).get('verlangt_wand')))
+                else:
+                    rest.append(d_)
+            offen = rest
+            if offen and self.mono() - t0 >= ZURUECK_WARTE_S:
+                return {'ok': False, 'fehler': '%s nach %.0f s nicht auf dem Soll -- wird wiederholt' % (', '.join(x[0] for x in offen), self.mono() - t0)}
+            if offen:
+                self._warte(0.5)
+        return {'ok': True, 'hinweise': ['bestaetigt nach %.1f s' % (self.mono() - t0)]}
+
+    def _unsere_nicht_normal(self, zustand):
+        """-> [(entity, ziel_normal, kid|None)] unserer stehenden Nicht-Normal-Werte (fuer Nachsorge und Beenden)"""
+        r = []
+        if self.art() == 'zahl':
+            zz = zustand.get('g_zahl') or {}
+            b, g = _zahl(zz.get('basis')), _zahl(zz.get('geschrieben'))
+            eid = self.g['schalten'].get('entity')
+            ist = _zahl(_state(self._werte, eid)) if self._werte else None
+            if b is not None and g is not None and ist is not None and abs(ist - g) <= TOL and abs(g - b) > TOL:
+                r.append((eid, b, None))
+        else:
+            for k in self.kontakte():
+                kz = (zustand.get('g_kontakte') or {}).get(k['id']) or {}
+                if kz.get('geschrieben') == 'on' and _state(self._werte, k['entity']) == 'on':
+                    r.append((k['entity'], 'off', k['id']))
+        return r
+
+    def _normal_stellen(self, zustand, liste, grund):
+        gesendet, ok = [], True
+        for eid, ziel, kid in liste:
+            if kid is not None:
+                kz = zustand.setdefault('g_kontakte', {}).setdefault(kid, {})
+                ls = _zahl(kz.get('lauf_start'))
+                ml = (_zahl((self.g.get('schutz') or {}).get('min_lauf_min')) or 0.0) * 60.0
+                if ls is not None and self.uhr() < ls + ml:
+                    continue   # Mindestlauf haelt (wie treiber_entity)
+                kz['verlangt'], kz['verlangt_wand'] = ziel, self.uhr()
+            else:
+                zustand.setdefault('g_zahl', {})['verlangt'] = {'wert': ziel, 'wand': self.uhr()}
+            self._dienst(eid, ziel, gesendet)
+        self._diff = [(e, z_, k) if k is not None else (e, z_) for e, z_, k in liste]
+        r = self.zuruecklesen(None, zustand) if gesendet else {'ok': True}
+        ok = r.get('ok')
+        return ok, gesendet
+
+    def nachsorge(self, name, erg, d, ordner, rueckzug=False):
+        """Schutz nach der Kette, nur in die harmlose Richtung und nur fuer EIGENE, bestaetigte, noch stehende Nicht-Normal-Werte (Schalter nach
+        dem Mindestlauf):
+        A HERZSCHLAG_V1/MOTOR_STOPP_V1 -- der Lauf darf stellen (Dreifach-Sperre + nicht_scharf + scharf.json), die Kette endete nicht mit OK und
+          der Ablauf ist vorbei oder der Motor steht: Normalwert (Zeilen-Sperre nach dem Ablauf).
+        B RUECKZUG_V1 -- der Lauf darf NICHT mehr stellen (Marker fehlt, scharf.json nicht true, Not-Aus, nicht_scharf, Steller nicht ha_profil;
+          ein abgelaufener Test nimmt der App den Marker), der Aufruf traegt --scharf oder --rueckzug: EINMAL zurueck auf den Normalwert, dann
+          vergessen (Kanal 'RUECKZUG: ...'). Ohne --scharf und ohne --rueckzug: Schatten wie bisher.
+        FREMD_REIN_V1 (Nachsicht N1): bei angeschalteter HA-Regel nie -- das Geraet gehoert dann ihr (der Umschalter zieht vorher zurueck).
+        RUECKZUG_KARENZ_V1 (N6): der Rueckzug erst, wenn 'darf nicht stellen' seit RUECKZUG_KARENZ_S ununterbrochen gilt (g_darf_nicht_seit);
+        sofort bei Not-Aus, scharf.json-Eintrag false und Steller nicht ha_profil. RUECKZUG_WIEDERHOLT_V1 (N5): ein gesendeter, nicht bestaetigter
+        Normalwert bleibt eigener Merker und wird im naechsten Lauf wiederholt; vergessen erst nach der Bestaetigung. -> erg"""
+        st_ = str(erg.get('status'))
+        sp_ = erg.get('sperre') or {}
+        darf = erg.get('betrieb') == 'scharf'
+        if not self._ok or not sp_ or self._fremd:   # FREMD_REIN_V1
+            return erg
+        zp0 = os.path.join(d, 'zustand.json')
+        z0, _g = rahmen.json_lesen(zp0)
+        z0 = z0 if isinstance(z0, dict) else {}
+        if darf:   # RUECKZUG_KARENZ_V1: die Uhr laeuft nur, solange 'darf nicht' ununterbrochen gilt
+            if z0.pop('g_darf_nicht_seit', None) is not None:
+                rahmen.atomar(zp0, z0)
+        elif _zahl(z0.get('g_darf_nicht_seit')) is None:
+            z0['g_darf_nicht_seit'] = self._jetzt or self.uhr()
+            rahmen.atomar(zp0, z0)
+        if darf:
+            if st_.startswith('OK'):
+                return erg
+            if self._motor:
+                fall, grund, sperr = 'SCHUTZ', 'Motor-Stopp: %s' % self._motor, False
+            elif self._abgelaufen:
+                fall, grund, sperr = 'SCHUTZ', 'Herzschlag: Ablauf vorbei', True
+            else:
+                return erg
+        elif sp_.get('scharf_aufruf') or rueckzug:   # RUECKZUG_V1
+            gr = [x for x, b in (('Marker fehlt', not sp_.get('marker')), ('Steller ist %s' % erg.get('steller'), not sp_.get('steller_passt')),
+                                 ('nicht scharf: %s' % sp_.get('nicht_scharf'), sp_.get('nicht_scharf')), ('Aufruf ohne --scharf', not sp_.get('scharf_aufruf'))) if b]
+            fall, grund, sperr = 'RUECKZUG', ', '.join(gr) or 'darf nicht stellen', False
+            seit = _zahl(z0.get('g_darf_nicht_seit')) or (self._jetzt or self.uhr())
+            sofort = getattr(self, 'motor_sofort', False) or not sp_.get('steller_passt')
+            if not sofort and (self._jetzt or self.uhr()) - seit < RUECKZUG_KARENZ_S:   # RUECKZUG_KARENZ_V1
+                if self._unsere_nicht_normal(z0):
+                    erg['meldungen'].append('RUECKZUG wartet (%s): erst nach %.0f s ununterbrochen' % (grund, RUECKZUG_KARENZ_S))
+                    if st_.startswith('OK'):   # RUECKZUG_STATUS_V1 (Nachsicht R4): kein 'OK: Normalzustand', solange unser Wert noch steht
+                        erg['status'] = 'RUECKZUG wartet: %s, noch %.0f s' % (grund, RUECKZUG_KARENZ_S - ((self._jetzt or self.uhr()) - seit))
+                return erg
+        else:
+            return erg
+        sp = rahmen.Sperre(os.path.join(ordner, 'sperre_%s.lock' % rahmen._sauber_name(self.sperre_name)))
+        if not sp.nehmen():
+            erg['status'] = 'FEHLER: %s (%s): Geraete-Sperre %s' % (fall, grund, sp.grund)
+            return erg
+        try:
+            zp = os.path.join(d, 'zustand.json')
+            z, _g = rahmen.json_lesen(zp)
+            z = z if isinstance(z, dict) else {}
+            L = self._unsere_nicht_normal(z)
+            if not L:
+                return erg
+            self.zeitgrenze(rahmen.LAUF_MAX_S)
+            ok, gesendet = self._normal_stellen(z, L, grund)
+            if sperr and (erg.get('absicht_soll') or erg.get('soll') or {}).get('ab') is not None:
+                z['g_sperr_zeile'] = (erg.get('absicht_soll') or erg.get('soll'))['ab']
+            if fall == 'RUECKZUG' and self.art() == 'zahl' and gesendet and ok:   # RUECKZUG_WIEDERHOLT_V1: vergessen erst nach der Bestaetigung
+                zz = z.setdefault('g_zahl', {})
+                for x in [x for x in zz if x != 'vorheizen']:
+                    zz.pop(x, None)
+            self._ablage_sync(z.get('g_zahl') or {})
+            rahmen.atomar(zp, z)
+            erg['schutz_nach'] = {'fall': fall, 'grund': grund, 'gesendet': gesendet, 'bestaetigt': ok}
+            erg['geschrieben'] = bool(gesendet)
+            erg['meldungen'].append('%s nach dem Lauf: %s' % (fall, grund))
+            if not gesendet:
+                erg['meldungen'].append('%s faellig (%s), Mindestlauf haelt noch' % (fall, grund))
+            elif ok:
+                erg['status'] = '%s: %s -- Normalzustand gestellt (Lauf: %s)' % (fall, grund, st_[:100])
+            else:
+                erg['status'] = 'FEHLER: %s: %s -- Normalzustand verlangt, nicht bestaetigt (Lauf: %s)' % (fall, grund, st_[:100])
+        except Exception as e:
+            erg['status'] = 'FEHLER: %s (%s): %s (Lauf: %s)' % (fall, grund, rahmen.fehler_text(e, 100), st_[:80])
+        finally:
+            self.zeitgrenze(None)
+            sp.lassen()
+        return erg
+
+    def beenden(self, zustand):
+        """geordnetes Beenden: Normalzustand, nur fuer eigene Werte; nie bei FREMD"""
+        try:
+            self._reset()
+            self._werte = self.werte_lesen()
+            L = self._unsere_nicht_normal(zustand)
+            if not L:
+                return {'ok': True, 'gesendet': [], 'text': 'nichts von uns gestellt'}
+            gesendet = []
+            for eid, ziel, kid in L:
+                self._dienst(eid, ziel, gesendet)
+                if kid is not None:
+                    self._bestaetigen_kontakt(zustand.setdefault('g_kontakte', {}).setdefault(kid, {}), ziel)
+                else:
+                    zz = zustand.setdefault('g_zahl', {})
+                    for k in ('basis', 'rueck', 'bis', 'angehoben'):
+                        zz.pop(k, None)
+                    zz['geschrieben'] = ziel
+                    self._ablage_sync(zz)
+            return {'ok': True, 'gesendet': gesendet}
+        except Exception as e:
+            return {'ok': False, 'fehler': 'Beenden: %s' % rahmen.fehler_text(e, 100), 'gesendet': []}
+
+    def ablauf(self, zustand):   # HERZSCHLAG_V1: der frueheste Ablauf unserer Nicht-Normal-Werte
+        B = [_zahl(kz.get('bis')) for kz in (zustand.get('g_kontakte') or {}).values() if kz.get('geschrieben') == 'on']
+        zz = zustand.get('g_zahl') or {}
+        if _zahl(zz.get('basis')) is not None:
+            B.append(_zahl(zz.get('bis')))
+        B = [b for b in B if b is not None]
+        return min(B) if B else None
+
+    def stellt_hier(self, zustand):
+        return dict((e, _zahl(_state(self._werte, e)) if self.art() == 'zahl' else 'on') for e, _z_, _k in self._unsere_nicht_normal(zustand))
+
+
+# ---------------- Lauf ----------------
+def motor_scharf_grund(name):   # SPERRE_V1 + GERAETE_SCHARF_V1 (motor.py MOTOR_V13): ein Geraet ist nur mit Eintrag true an
+    """-> None (scharf.json traegt fuer name scharf true, kein Not-Aus) oder der Grund, warum der Stellweg nicht scharf ist. Wirft nie."""
+    try:
+        sp = rahmen.sperre_lesen()
+        if sp.get('not_aus') is not None:
+            return sp['not_aus'].get('grund') or 'Not-Aus'
+        if sp.get('alle_aus'):
+            return sp['alle_aus']
+        if name in (sp.get('aus') or {}):
+            return sp['aus'][name]
+        j, g = rahmen._sperre_json(os.path.join(rahmen.motor_ordner(), 'scharf.json'))
+        e = ((j or {}).get('stellwege') or {}).get(name) if isinstance(j, dict) else None
+        if not (isinstance(e, dict) and e.get('scharf') is True):
+            return 'scharf.json ohne Eintrag true (ein Geraet ist nur mit dem Eintrag des Nutzers an)'
+        return None
+    except Exception as e:
+        return 'scharf.json nicht lesbar (%s)' % rahmen.fehler_text(e, 60)
+
+
+def motor_sofort(name):   # RUECKZUG_KARENZ_V1: Not-Aus oder scharf.json-Eintrag false (Akt des Nutzers) -> Rueckzug ohne Karenz. Wirft nie.
+    try:
+        sp = rahmen.sperre_lesen()
+        return sp.get('not_aus') is not None or name in (sp.get('aus') or {})
+    except Exception:
+        return True
+
+
+def _darf_vorab(name, scharf, sw, d, anlage_mod, gereicht):
+    return bool(scharf) and os.path.exists(os.path.join(d, rahmen.MARKER)) and sw.get('steller') == STELLER \
+        and rahmen.nicht_scharf_holen(name, gereicht, anlage_mod) is None
+
+
+def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None, geraete=None, teil=None, rueckzug=False):
+    """ein Lauf fuer ein Geraet: Rahmen-Lauf + Nachsorge (Schutz, RUECKZUG_V1 mit rueckzug oder scharf) + Kanal-Felder. Wirft nie."""
+    ordner = ordner or rahmen.ordner_std()
+    t = t or rahmen.jetzt()
+    ap = absicht or rahmen.absicht_std()
+    name = g.get('stellweg') or 'ding_%s' % g.get('id')
+    d = os.path.join(ordner, rahmen._sauber_name(name))
+    dev = teil or GeraetTeil(ha, g, name)
+    dev.g0 = g
+    dev.ablage = d
+    try:
+        sw = stellweg_des_geraets(name, g, anlage_mod)
+    except Exception as e:
+        erg = {'fassung': FASSUNG, 'stellweg': name, 'treiber': STELLER, 'stand': rahmen.iso(t), 'betrieb': 'schatten', 'meldungen': [],
+               'status': 'FEHLER: Standort: %s -- stellt nichts' % rahmen.fehler_text(e, 120), 'soll': None, 'ist': None, 'geschrieben': False,
+               'wuerde_schreiben': False}
+        os.makedirs(d, exist_ok=True)
+        rahmen._kanal(d, erg)
+        return erg
+    dev._normal_wort = sw['normal']['wort']
+    motor_aus = motor_scharf_grund(name)   # SPERRE_V1 + GERAETE_SCHARF_V1
+    dev.motor_sofort = motor_sofort(name)   # RUECKZUG_KARENZ_V1: Not-Aus und Eintrag false wirken sofort
+    if motor_aus:
+        sw['nicht_scharf'] = 'Motor: %s' % motor_aus
+    a, _ga = rahmen.absicht_lesen(ap, t)
+    zl = rahmen.soll_aus_absicht(a, name, t)[0] if a is not None else None
+    dev._zeile = zl.get('ab') if zl else None
+    dev.umfeld = umfeld_bauen(geraete if geraete is not None else [g], absicht_roh(ap, t), t.timestamp())
+    dev.uebernahme = _darf_vorab(name, scharf, sw, d, anlage_mod, sw)
+    erg = rahmen.lauf(name, dev, scharf, sw, dev.schutz(), ordner, ap, t, None, anlage_mod)
+    try:
+        erg = dev.nachsorge(name, erg, d, ordner, rueckzug)
+    except Exception as e:
+        erg['status'] = 'FEHLER: Nachsorge: %s (Lauf: %s)' % (rahmen.fehler_text(e, 100), str(erg.get('status'))[:100])
+    return kanal_fertig(dev, d, erg, zl)
+
+
+def kanal_fertig(dev, d, erg, zl=None):
+    """Kanal-Felder GERAET_V1 par. 4: grund, stufe, soll, ist, ablauf, stellt_hier, zeuge (und absicht_soll = das Soll des Rahmens)"""
+    try:
+        z, _g = rahmen.json_lesen(os.path.join(d, 'zustand.json'))
+        z = z if isinstance(z, dict) else {}
+        E = dev._E
+        wuerde = False
+        if E is None and dev._ok:   # die Kette endete vor der Entscheidung (FREMD, Hand, Test ...): Auskunft 'wuerde'
+            soll_r = erg.get('soll') if isinstance(erg.get('soll'), dict) and 'quelle' in (erg.get('soll') or {}) else None
+            E = entscheide(dev.g, dev._werte, dev.absicht_zeile(soll_r) if soll_r else (dev.absicht_zeile(dict(zl, quelle='Absicht')) if zl else None),
+                           z, dev._jetzt or time.time(), dev.umfeld)
+            wuerde = True
+            if isinstance((E or {}).get('zustand'), dict) and 'g_minuten' in E['zustand']:   # die Glaettung laeuft auch im Schatten/FREMD mit (B7)
+                z['g_minuten'] = E['zustand']['g_minuten']
+        if erg.get('geschrieben') and dev._werte:   # nach dem Schreiben: Ist und stellt_hier vom neuen Stand
+            for e_ in dev.schreib_entities():
+                try:
+                    zz_ = dev.ha.zustand(e_)
+                    if isinstance(zz_, dict):
+                        dev._werte[e_] = zz_
+                except Exception:
+                    pass
+        erg['absicht_soll'] = erg.get('soll') if isinstance(erg.get('soll'), dict) and 'wort' in (erg.get('soll') or {}) else erg.get('absicht_soll')
+        erg['ist_roh'] = erg.get('ist') if isinstance(erg.get('ist'), dict) and 'ok' in erg.get('ist') else erg.get('ist_roh')
+        if str(erg.get('status')).startswith('STOPP: FREMD: '):   # FREMD_HA_V1: das Wort des Vertrags vorn
+            erg['status'] = '%s -- wuerde %s' % (str(erg['status'])[len('STOPP: '):].replace(' -- stellt nicht', ''), json.dumps((E or {}).get('soll'), sort_keys=True))
+        erg['grund'] = (E or {}).get('grund')
+        erg['stufe'] = (E or {}).get('stufe')
+        erg['soll'] = (E or {}).get('soll')
+        erg['wuerde'] = wuerde or bool(erg.get('wuerde_schreiben'))
+        erg['teile'] = (E or {}).get('teile')
+        erg['ist'] = dev.ist_kurz() if dev._werte else None
+        x = None if dev._fremd else dev.ablauf(z)   # FREMD_REIN_V1: waehrend FREMD laeuft nichts von uns ab
+        erg['ablauf'] = None if x is None else rahmen.iso(dt.datetime.fromtimestamp(x, dt.timezone.utc).astimezone())
+        erg['stellt_hier'] = dev.stellt_hier(z) if (dev._werte and not dev._fremd) else {}   # FREMD_REIN_V1: waehrend FREMD gehoert nichts uns
+        b_ = _zahl((z.get('g_zahl') or {}).get('basis')) if (dev.art() == 'zahl' and not dev._fremd) else None   # BASIS_KANAL_V1 (S2); FREMD_REIN_V1: leer
+        erg['basis'] = {dev.g['schalten'].get('entity'): b_} if b_ is not None else {}
+        if dev._werte:
+            erg['zeuge'] = zeuge(dev.g, dev._werte, E, z, dev._jetzt or time.time())
+            rahmen.atomar(os.path.join(d, 'zustand.json'), z)
+    except Exception as e:
+        erg.setdefault('meldungen', []).append('Kanal-Felder: %s' % rahmen.fehler_text(e, 100))
+    rahmen._kanal(d, erg)
+    return erg
+
+
+def _kanal_stand(ordner, n):   # ZEITBUDGET_REIHE_V1
+    k, _g = rahmen.json_lesen(os.path.join(ordner or rahmen.ordner_std(), rahmen._sauber_name(n), 'kanal.json'))
+    return (_t(k.get('stand')) if isinstance(k, dict) else None) or 0.0
+
+
+def kanal_uebersprungen(ordner, n, status, t=None):   # ZEITBUDGET_REIHE_V1 (S5): auch ein uebersprungenes Geraet hat einen Kanal mit echtem Stand
+    """die Felder, die Integration und Motor fuer den Schutz brauchen (stellt_hier, ablauf, basis), bleiben aus dem letzten Kanal stehen"""
+    d = os.path.join(ordner or rahmen.ordner_std(), rahmen._sauber_name(n))
+    alt, _g = rahmen.json_lesen(os.path.join(d, 'kanal.json'))
+    alt = alt if isinstance(alt, dict) else {}
+    erg = {'fassung': FASSUNG, 'stellweg': n, 'treiber': STELLER, 'stand': rahmen.iso(t or rahmen.jetzt()), 'betrieb': 'schatten', 'status': status,
+           'meldungen': [], 'soll': None, 'ist': None, 'geschrieben': False, 'wuerde_schreiben': False}
+    for k in ('stellt_hier', 'ablauf', 'basis', 'stufe', 'grund'):
+        if k in alt:
+            erg[k] = alt[k]
+    os.makedirs(d, exist_ok=True)
+    rahmen._kanal(d, erg)
+    return erg
+
+
+def standort_frisch():   # NICHT_SCHARF_FRISCH_V1
+    te.standort_frisch()
+
+
+def schleife(ha, namen, scharf, ordner, absicht, takt=TAKT_S, dauer=None, einmal=False, aus=print, uhr=None, schlaf=None, jetzt=None, anlage_mod=None,
+             rueckzug=False):
+    """namen None = --alle (Steller ha_profil); sonst die Liste der Stellwege. Am Ende geordnetes Beenden je Geraet -- EINMAL_OHNE_BEENDEN_V1: nur
+    ohne --einmal (SIGTERM, Ende von --dauer). Mit --einmal ruft die App je Minute einen Lauf; ein Beenden stellte sonst jede Minute den
+    Normalzustand. Mit --einmal gilt EINMAL_GESAMT_S fuer alle Geraete zusammen (je Geraet der Rest, hoechstens GERAET_MAX_S)."""
+    uhr, schlaf = uhr or time.time, schlaf or time.sleep
+    stopp = [False]
+
+    def _halt(_s, _f):
+        stopp[0] = True
+    alt = {}
+    for s in (signal.SIGTERM, signal.SIGINT):
+        try:
+            alt[s] = signal.signal(s, _halt)
+        except ValueError:
+            pass
+    ende = None if dauer is None else uhr() + dauer
+    letzt, teile = {}, {}
+
+    def auswahl():
+        G = geraete_holen(anlage_mod)
+        r = []
+        for g in G:
+            n = g.get('stellweg')
+            if namen is not None:
+                if n in namen:
+                    r.append(g)
+                continue
+            try:
+                if stellweg_des_geraets(n, g, anlage_mod).get('steller') == STELLER:
+                    r.append(g)
+            except Exception as e:
+                aus('%s %s FEHLER: Standort: %s' % (rahmen.iso(rahmen.jetzt()), n, rahmen.fehler_text(e, 80)))
+        return G, r
+    G, R = [], []
+    try:
+        while not stopp[0]:
+            standort_frisch()
+            try:
+                G, R = auswahl()
+            except Exception as e:
+                aus('%s FEHLER: Standort: %s' % (rahmen.iso(rahmen.jetzt()), rahmen.fehler_text(e)))
+                R = []
+            t_lauf = uhr()
+            R = sorted(R, key=lambda g_: _kanal_stand(ordner, g_['stellweg']))   # ZEITBUDGET_REIHE_V1 (S5): das am laengsten nicht gelaufene zuerst
+            for g in R:
+                n = g['stellweg']
+                tl = teile.setdefault(n, GeraetTeil(ha, g, n, uhr=uhr, schlaf=schlaf))
+                if einmal:   # EINMAL_OHNE_BEENDEN_V1: Zeitbudget des einen Laufs
+                    rest = EINMAL_GESAMT_S - (uhr() - t_lauf)
+                    if rest < 2.0:
+                        k_ = kanal_uebersprungen(ordner, n, 'UEBERSPRUNGEN: Zeitbudget %.0f s des Laufs verbraucht' % EINMAL_GESAMT_S, jetzt() if jetzt else None)
+                        aus('%s %s %s' % (k_['stand'], n, k_['status']))
+                        continue
+                    tl.max_s = min(GERAET_MAX_S, rest)
+                try:
+                    e = geraet_lauf(g, ha, scharf, ordner, absicht, jetzt() if jetzt else None, anlage_mod, G, tl, rueckzug)
+                except Exception as ex:
+                    e = {'stand': rahmen.iso(rahmen.jetzt()), 'status': 'FEHLER: Schleife: %s' % rahmen.fehler_text(ex)}
+                if e['status'] != letzt.get(n):
+                    aus('%s %s %s' % (e['stand'], n, e['status']))
+                    letzt[n] = e['status']
+            if einmal:
+                break
+            weiter = uhr() + takt
+            while not stopp[0] and uhr() < weiter and (ende is None or uhr() < ende):
+                schlaf(0.2)
+            if ende is not None and uhr() >= ende:
+                break
+    finally:
+        standort_frisch()
+        for g in ([] if einmal else R):   # EINMAL_OHNE_BEENDEN_V1: mit --einmal kein geordnetes Beenden
+            n = g['stellweg']
+            tl = teile.get(n) or GeraetTeil(ha, g, n, uhr=uhr, schlaf=schlaf)
+            try:
+                sw = stellweg_des_geraets(n, g, anlage_mod)
+                ma = motor_scharf_grund(n)
+                if ma:
+                    sw['nicht_scharf'] = 'Motor: %s' % ma
+                d = os.path.join(ordner or rahmen.ordner_std(), rahmen._sauber_name(n))
+                tl.ablage = d
+                b = rahmen.beenden(n, tl, scharf, sw, ordner, jetzt() if jetzt else None, anlage_mod)
+                aus('%s %s %s' % (b['stand'], n, b['status']))
+            except Exception as ex:
+                aus('%s %s FEHLER: Beenden: %s' % (rahmen.iso(rahmen.jetzt()), n, rahmen.fehler_text(ex)))
+        for s, h in alt.items():
+            signal.signal(s, h)
+    return 0
+
+
+def _arg(argv, name, vorgabe=None):
+    if name in argv:
+        i = argv.index(name)
+        if i + 1 < len(argv):
+            return argv[i + 1]
+    return vorgabe
+
+
+class _OhneZugang(object):
+    def __init__(self, grund):
+        self.grund = grund
+
+    def zustand(self, eid):
+        raise IOError('HA-Zugang fehlt (%s)' % self.grund)
+
+    def dienst(self, domain, dienst, daten):
+        raise IOError('HA-Zugang fehlt (%s)' % self.grund)
+
+
+def main(argv):
+    if '--selbsttest' in argv:
+        return selbsttest()
+    if '--mutanten' in argv:
+        return mutanten()
+    name = _arg(argv, '--stellweg')
+    if not name and '--alle' not in argv:
+        print(__doc__)
+        return 2
+    try:
+        from basis import zugang, ha as ha_mod
+        url, tok = zugang.ha_zugang()
+        ha = ha_mod.HA(url, tok, timeout=HTTP_TIMEOUT_S)
+    except Exception as e:
+        ha = _OhneZugang(rahmen.fehler_text(e, 80))
+    try:
+        takt = float(_arg(argv, '--takt', TAKT_S))
+        d = _arg(argv, '--dauer')
+        dauer = None if d is None else float(d)
+    except ValueError as e:
+        print('FEHLER: %s' % rahmen.fehler_text(e))
+        return 2
+    return schleife(ha, None if '--alle' in argv else [name], '--scharf' in argv, _arg(argv, '--ordner'), _arg(argv, '--absicht'), takt, dauer,
+                    '--einmal' in argv, rueckzug='--rueckzug' in argv)   # RUECKZUG_V1
+
+
+# ---------------- HA-Attrappe (feste Uhr) ----------------
+class HaAttrappe(object):
+    """Zustaende wie HA-REST (state, attributes, last_changed, last_updated), Dienste switch/input_boolean/input_number/number/automation"""
+
+    def __init__(self, t):
+        self.t = float(t)
+        self.z, self.log, self.klebt, self.weg = {}, [], set(), False
+        self.nach_dienst = None
+
+    def uhr(self):
+        return self.t
+
+    def schlaf(self, s):
+        self.t += s
+
+    def setze(self, eid, state, lc=None, lu=None, **attr):
+        alt = self.z.get(eid)
+        lc_ = lc if lc is not None else (alt['lc'] if alt and alt['state'] == str(state) else self.t)
+        self.z[eid] = {'state': str(state), 'attributes': dict(attr), 'lc': lc_, 'lu': lu if lu is not None else self.t}
+
+    def zustand(self, eid):
+        if self.weg:
+            raise ConnectionRefusedError(111, 'Connection refused')
+        z = self.z.get(eid)
+        if z is None:
+            return None
+        f = lambda x: dt.datetime.fromtimestamp(x, dt.timezone.utc).isoformat()   # noqa: E731
+        return {'entity_id': eid, 'state': z['state'], 'attributes': json.loads(json.dumps(z['attributes'])), 'last_changed': f(z['lc']),
+                'last_updated': f(z['lu'])}
+
+    def alle(self, eids):
+        return dict((e, self.zustand(e)) for e in eids if self.zustand(e) is not None)
+
+    def dienst(self, domain, dienst, daten):
+        if self.weg:
+            raise ConnectionRefusedError(111, 'Connection refused')
+        eid = daten.get('entity_id')
+        self.log.append((self.t, domain, dienst, json.dumps(daten, sort_keys=True)))
+        if eid not in self.z or eid.split('.', 1)[0] != domain:
+            raise IOError('HTTP 400: %s/%s.%s' % (eid, domain, dienst))
+        if dienst in ('turn_on', 'turn_off'):
+            neu = 'on' if dienst == 'turn_on' else 'off'
+        elif dienst == 'set_value':
+            neu = str(float(daten['value']))
+        else:
+            raise IOError('HTTP 400: Dienst %s unbekannt' % dienst)
+        if eid not in self.klebt and self.z[eid]['state'] != neu:
+            self.z[eid]['state'], self.z[eid]['lc'] = neu, self.t
+            self.z[eid]['lu'] = self.t
+        if self.nach_dienst:
+            self.nach_dienst(eid, neu)
+        return '[]'
+
+
+# ---------------- Selbsttest ----------------
+# Testdaten: vier Geraete-Bloecke mit neutralen Entities (Form wie ein Standort mit Luefter, Heizkoerper, Heizkurve, WP), eingebettet --
+# der Selbsttest liest keine Datei und traegt keinen Standort (Datenschutz e5812a A7)
+_TESTGERAETE_TEXT = (
+    '{"bad_hk":{"fassung":"GERAET_V1","ha_regel":["automation.test_b_regel"],"ha_regel_ids":["test_b_regel_id"],"id":"bad_hk","leistung":{"art":"'
+    'stufen","messung":"sensor.test_b_leistung","w":[1000,2000]},"name":"Test-Heizkoerper","rang":30,"schalten":{"art":"schalter","kontakte":[{"e'
+    'ntity":"switch.test_b_oben","id":"oben","ziel":"oben"},{"entity":"switch.test_b_unten","id":"unten","ziel":"unten"}],"normal":"aus","profil"'
+    ':null},"schutz":{"ablauf_s":300,"freigabe":{"entity":"input_boolean.test_b_aktiv","op":"==","text":"Manager aus","unlesbar":"falsch","wert":'
+    '"on"},"fremd_aus":["automation.test_wp_regel"],"frische_min":null,"hand_min":60,"min_lauf_min":0,"pause_min":0,"sperren":[],"starts_tag":nul'
+    'l,"zeitfenster":null},"stellweg":"ding_bad_hk","vorlage":"heizkoerper_elektrisch","woraus":{"budget":{"heute_kwh":{"entity":"sensor.test_b_t'
+    'ag","vorgabe":0},"max_kwh":{"entity":"input_number.test_b_max","vorgabe":3},"max_kwh_vorladen":{"entity":"input_number.test_b_max_vorladen",'
+    '"vorgabe":8}},"gern":{"absicht":true,"ueberschuss":{"aus_w":[350,800],"ein_w":[500,950],"glaetten_min":5,"netz_w":"sensor.test_netz_w","rese'
+    'rve":"rang"},"wenn":[]},"noetig":{"immer":false,"ohne_plan":false}},"zeuge":{"art":"bad_manager","entities":{"aktiv":"input_boolean.test_b_a'
+    'ktiv","freigabe":{"oben":"binary_sensor.test_b_frei_oben","unten":"binary_sensor.test_b_frei_unten"},"mittel":"sensor.test_b_mittel"},"schwe'
+    'llen":{"aus_w":[350,800],"ein_w":[500,950]}},"ziel":{"art":"temperatur_halten","fuehler":[{"bereich":[-900,900],"entities":[{"alter_attribut'
+    '":"quelle_stand","entity":"sensor.test_b_t_oben","max_alter_h":2,"soll":{"entity":"input_number.test_b_soll","vorgabe":23}},{"entity":"senso'
+    'r.test_b_ersatz1","soll":{"entity":"input_number.test_b_soll_ersatz","vorgabe":22}},{"entity":"sensor.test_b_ersatz2","soll":{"entity":"inpu'
+    't_number.test_b_soll_ersatz","vorgabe":22}}],"id":"oben","wahl":"erster"},{"bereich":[-900,900],"entities":[{"alter_attribut":"quelle_stand"'
+    ',"entity":"sensor.test_b_t_unten","max_alter_h":2,"soll":{"entity":"input_number.test_b_soll","vorgabe":23}},{"entity":"sensor.test_b_ersatz'
+    '1","soll":{"entity":"input_number.test_b_soll_ersatz","vorgabe":22}},{"entity":"sensor.test_b_ersatz2","soll":{"entity":"input_number.test_b'
+    '_soll_ersatz","vorgabe":22}}],"id":"unten","wahl":"erster"}],"hysterese_k":0.5,"plus_k":{"entity":"input_number.test_b_plus","vorgabe":3}}},'
+    '"haus":{"fassung":"GERAET_V1","ha_regel":["automation.test_h_regel"],"ha_regel_ids":["test_h_regel_id"],"id":"haus","leistung":{"art":"stufe'
+    'nlos","messung":null,"w":0},"name":"Test-Heizkurve","rang":20,"schalten":{"art":"zahl","bereich":[-100,100],"bestaetige":"number.test_h_best'
+    'aetigt","entity":"input_number.test_h_wunsch","normal":"basis","profil":null,"schritt":10},"schutz":{"ablauf_s":1800,"freigabe":null,"fremd_'
+    'aus":[],"frische_min":null,"hand_min":null,"min_lauf_min":0,"pause_min":0,"sperren":[],"starts_tag":null,"zeitfenster":null},"stellweg":"hei'
+    'zkurve","vorlage":"heizkurve","woraus":{"budget":null,"gern":{"absicht":true,"ueberschuss":null,"wenn":[]},"noetig":{"immer":false,"ohne_pla'
+    'n":false}},"ziel":{"art":"sollwert","basis_auto":{"entity":"input_boolean.test_h_basis_auto","op":"==","text":"Heizkurve automatisch aus","u'
+    'nlesbar":"falsch","wert":"on"}}},"luefter":{"fassung":"GERAET_V1","ha_regel":["automation.test_l_regel"],"ha_regel_ids":["test_l_regel_id"],'
+    '"id":"luefter","leistung":{"art":"fest","messung":"sensor.test_l_leistung","w":50},"name":"Test-Luefter","rang":40,"schalten":{"art":"schalt'
+    'er","kontakte":[{"entity":"switch.test_l_kontakt","id":"luefter","ziel":null}],"normal":"aus","profil":null},"schutz":{"ablauf_s":600,"freig'
+    'abe":{"entity":"input_boolean.test_l_automatik","op":"==","text":"Automatik aus","unlesbar":"falsch","wert":"on"},"fremd_aus":[],"frische_mi'
+    'n":null,"hand_min":60,"min_lauf_min":0,"pause_min":0,"sperren":[{"entity":"sensor.test_puffer_mitte","op":"<","text":"Puffer zu kalt","unles'
+    'bar":"wahr","wert":{"entity":"input_number.test_l_puffer_min","vorgabe":null}},{"attribut":"sperre","entity":"sensor.test_l_tor","frisch_min'
+    '":15,"op":"!=","text":"Tor vermutet","unlesbar":"wahr","wert":"false"}],"starts_tag":null,"zeitfenster":null},"stellweg":"ding_luefter","vor'
+    'lage":"luefter_abwaerme","woraus":{"budget":null,"gern":{"absicht":true,"export_min_kwh":5.0,"ueberschuss":null,"wenn":[{"entity":"sensor.te'
+    'st_l_kreispumpe","op":"in","seit_min":5,"text":"Kreis heizt","unlesbar":"falsch","wert":["Ein","ein","EIN","On","on","An","an","1","true","T'
+    'rue","Laeuft","laeuft"]}]},"noetig":{"immer":true,"ohne_plan":true}},"zeuge":{"art":"luefter_automat","entities":{"automatik":"input_boolean'
+    '.test_l_automatik","kreisfolge":"sensor.test_l_kreisfolge","politik":"sensor.test_l_politik","tor":"sensor.test_l_tor","ueberschuss":"sensor'
+    '.test_l_ueberschuss"},"frisch_min":15},"ziel":{"art":"waerme_verschieben","gefaelle_min_k":{"entity":"input_number.test_l_gefaelle_min","vor'
+    'gabe":null},"hoechstens":{"gern":{"entity":"input_number.test_l_kreis_max","vorgabe":null},"gern_gueltig":[10,20],"noetig":{"entity":"input_'
+    'number.test_l_ziel_max","vorgabe":null}},"quelle":{"bereich":[-30,80],"entities":["sensor.test_l_quelle1","sensor.test_l_quelle2"],"id":"que'
+    'lle","wahl":"erster"},"ziel":{"bereich":[-30,80],"entities":["sensor.test_l_ziel1","sensor.test_l_ziel2"],"id":"ziel","namen":["Ziel 1","Zie'
+    'l 2"],"wahl":"min"}}},"waermepumpe":{"fassung":"GERAET_V1","ha_regel":["automation.test_wp_regel","automation.test_wp_regel2"],"ha_regel_ids'
+    '":["test_wp_regel_id","test_wp_regel2_id"],"id":"waermepumpe","leistung":{"art":"fest","laeuft":"binary_sensor.test_wp_laeuft","messung":"se'
+    'nsor.test_wp_aufnahme","w":{"entity":"sensor.test_wp_leistung","vorgabe":1900}},"name":"Test-WP","rang":10,"schalten":{"art":"schalter","kon'
+    'takte":[{"entity":"switch.test_wp_kontakt","id":"sg4","ziel":null}],"normal":"aus","profil":"stiebel_wpm_sg4"},"schutz":{"ablauf_s":1200,"fr'
+    'eigabe":{"entity":"input_boolean.test_wp_aktiv","op":"==","text":"WP-Manager aus","unlesbar":"falsch","wert":"on"},"fremd_aus":[],"hand_min"'
+    ':null,"min_lauf_min":{"entity":"input_number.test_wp_min_lauf","vorgabe":45},"pause_min":30,"sperren":[]},"stellweg":"sg_ready","vorlage":"w'
+    'aermepumpe_speicher","woraus":{"budget":null,"gern":{"absicht":true,"ueberschuss":null,"wenn":[]},"noetig":{"immer":false,"ohne_plan":false}'
+    '},"ziel":{"_bau":"1b","art":"speicher"}}}')
+
+
+def _testgeraete():
+    return json.loads(''.join(_TESTGERAETE_TEXT))
+
+
+def _geraet(D, n):
+    return copy.deepcopy(D[n])
+
+
+def selbsttest():
+    ok, fehl = [0], []
+
+    def chk(text, bed):
+        if bed:
+            ok[0] += 1
+        else:
+            fehl.append(text)
+            print('FEHL ' + text)
+    D = _testgeraete()
+    tmp = tempfile.mkdtemp(prefix='treiber_geraet_st_')
+    env_alt = os.environ.get(rahmen.MOTOR_ORDNER_ENV)
+    mo = os.path.join(tmp, 'motor')
+    os.environ[rahmen.MOTOR_ORDNER_ENV] = mo
+    anl_alt = os.environ.get('ANLAGE_DIR')
+    os.environ['ANLAGE_DIR'] = os.path.join(tmp, 'anlage_leer')
+    try:
+        _selbsttest_regel(chk, D)
+        _selbsttest_lauf(chk, D, tmp, mo)
+        _selbsttest_werkzeuge(chk, D, tmp)
+    except Exception:
+        import traceback
+        chk('Ausnahme im Selbsttest: %s' % traceback.format_exc()[-900:].replace('\n', ' | '), False)
+    finally:
+        for k, v in ((rahmen.MOTOR_ORDNER_ENV, env_alt), ('ANLAGE_DIR', anl_alt)):
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(tmp, ignore_errors=True)
+    print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, ok[0], len(fehl)))
+    return 1 if fehl else 0
+
+
+T0 = dt.datetime(2026, 12, 12, 12, 0, tzinfo=dt.timezone(dt.timedelta(hours=1)))
+
+
+def _w(state, alt_s=0.0, lc_alt_s=None, t=None, **attr):
+    t = (t or T0).timestamp()
+    f = lambda x: dt.datetime.fromtimestamp(x, dt.timezone.utc).isoformat()   # noqa: E731
+    return {'state': str(state), 'attributes': attr, 'last_updated': f(t - alt_s), 'last_changed': f(t - (alt_s if lc_alt_s is None else lc_alt_s))}
+
+
+def _zeile(wort, zusatz=None, szus=None, t=None):
+    t = t or T0
+    return {'ab': rahmen.iso(t - dt.timedelta(minutes=5)), 'bis': rahmen.iso(t + dt.timedelta(minutes=10)), 'wort': wort,
+            'zusatz': zusatz or {}, 'grund': 'Test', 'stellweg_zusatz': szus or {}}
+
+
+def luefter_welt(**k):
+    W = {'input_boolean.test_l_automatik': _w('on'), 'sensor.test_l_quelle1': _w(k.get('h1', 30.0)),
+         'sensor.test_l_quelle2': _w(k.get('h2', 29.0)), 'sensor.test_l_ziel1': _w(k.get('r3', 10.0)),
+         'sensor.test_l_ziel2': _w(k.get('r5', 11.0)), 'input_number.test_l_ziel_max': _w(k.get('zmax', 12.0)),
+         'input_number.test_l_gefaelle_min': _w(k.get('gmin', 4.0)), 'input_number.test_l_puffer_min': _w(k.get('pmin', 45.0)),
+         'input_number.test_l_kreis_max': _w(k.get('kmax', 16.0)), 'sensor.test_puffer_mitte': _w(k.get('pm', 60.0)),
+         'sensor.test_l_tor': _w(460, alt_s=k.get('tor_alt', 60.0), sperre=k.get('sperre', 'false')),
+         'sensor.test_l_kreispumpe': _w(k.get('pumpe', 'Aus'), lc_alt_s=k.get('pumpe_seit', 3600.0)),
+         'switch.test_l_kontakt': _w(k.get('an', 'off'))}
+    for e in k.get('weg', []):
+        W.pop(e, None)
+    for e, v in (k.get('setze') or {}).items():
+        W[e] = v
+    return W
+
+
+def bad_welt(**k):
+    W = {'input_boolean.test_b_aktiv': _w(k.get('aktiv', 'on')),
+         'sensor.test_b_t_oben': _w(k.get('to', 21.0), **({'quelle_stand': rahmen.iso(T0 - dt.timedelta(hours=k.get('qs_h', 0.5)))} if k.get('qs', True) else {})),
+         'sensor.test_b_t_unten': _w(k.get('tu', 21.0), **({'quelle_stand': rahmen.iso(T0 - dt.timedelta(hours=k.get('qs_h', 0.5)))} if k.get('qs', True) else {})),
+         'sensor.test_b_ersatz1': _w(k.get('tw', 21.5)), 'sensor.test_b_ersatz2': _w(k.get('tc', 21.7)),
+         'input_number.test_b_soll': _w(23), 'input_number.test_b_soll_ersatz': _w(22), 'input_number.test_b_plus': _w(3),
+         'sensor.test_b_tag': _w(k.get('tag', 0.5)), 'input_number.test_b_max': _w(3), 'input_number.test_b_max_vorladen': _w(8),
+         'sensor.test_netz_w': _w(k.get('netz', -1500.0)), 'sensor.test_b_leistung': _w(k.get('bad_w', 0.0)),
+         'switch.test_b_oben': _w(k.get('oben', 'off')), 'switch.test_b_unten': _w(k.get('unten', 'off')),
+         'binary_sensor.test_wp_laeuft': _w(k.get('vd', 'off')), 'sensor.test_wp_leistung': _w(k.get('wp_w', 1900))}
+    for e in k.get('weg', []):
+        W.pop(e, None)
+    return W
+
+
+def hk_welt(ist=60.0, eta=None, auto='on'):
+    return {'input_number.test_h_wunsch': _w(ist, min=-100, max=100, step=10),
+            'number.test_h_bestaetigt': _w(ist if eta is None else eta),
+            'input_boolean.test_h_basis_auto': _w(auto)}
+
+
+def _selbsttest_regel(chk, D):
+    L, B, H, WP = _geraet(D, 'luefter'), _geraet(D, 'bad_hk'), _geraet(D, 'haus'), _geraet(D, 'waermepumpe')
+
+    def le(W, az=None, z=None, um=None, t=None):
+        return entscheide(L, W, az, z or {}, t or T0, um)
+
+    def an(E, k='luefter'):
+        return E['soll'].get(k) == 'on'
+    # --- L Luefter ---
+    chk('L1 Automatik aus -> aus', not an(le(luefter_welt(setze={'input_boolean.test_l_automatik': _w('off')}))))
+    chk('L1 Automatik unlesbar -> aus (unlesbar falsch)', not an(le(luefter_welt(weg=['input_boolean.test_l_automatik']))))
+    chk('L4 noetig: Ziel 10 < 12, Gefaelle 20 >= 4, ohne Absicht (ohne_plan) -> an', an(le(luefter_welt())))
+    chk('L4 Grenze: Ziel 12,0 = Obergrenze -> aus', not an(le(luefter_welt(r3=12.0, r5=13.0))))
+    chk('L4 Grenze: Ziel 11,9 -> an', an(le(luefter_welt(r3=11.9, r5=13.0))))
+    chk('L17 STUFE_EINZELN: kreis_max unlesbar -> Grund 1 (noetig) laeuft weiter', an(le(luefter_welt(setze={'input_number.test_l_kreis_max': _w('unavailable')}))))
+    chk('L17 STUFE_EINZELN: ziel_max unlesbar, Kreis heizt seit 10 min, Ziel 13 < 16 -> gern laeuft', an(le(luefter_welt(r3=13.0, r5=14.0, pumpe='Ein', pumpe_seit=600.0,
+        setze={'input_number.test_l_ziel_max': _w('unavailable')}))))
+    chk('L2 Quelle: erster gueltig (h1 80 ausserhalb -> Zwilling 29)', le(luefter_welt(h1=80.0))['teile']['quelle'] == 29.0)
+    chk('L2 beide Quell-Fuehler unlesbar -> aus mit Grund', 'quelle unlesbar' in le(luefter_welt(weg=['sensor.test_l_quelle1', 'sensor.test_l_quelle2']))['grund'])
+    chk('L3 Ziel = min der gueltigen (r3 -30 ungueltig -> r5)', le(luefter_welt(r3=-30.0, r5=11.0))['teile']['ziel'] == 11.0)
+    chk('L3 kein Zielraum lesbar -> aus', not an(le(luefter_welt(weg=['sensor.test_l_ziel1', 'sensor.test_l_ziel2']))))
+    chk('L5 Gefaelle 3,9 < 4 -> aus', not an(le(luefter_welt(h1=13.9, r3=10.0, r5=11.0))))
+    chk('L5 Gefaelle genau 4 -> an', an(le(luefter_welt(h1=14.0, r3=10.0, r5=11.0))))
+    chk('L6 Puffer 44 < 45 -> aus', not an(le(luefter_welt(pm=44.0))))
+    chk('L6 Puffer genau 45 -> an', an(le(luefter_welt(pm=45.0))))
+    chk('L6 Puffer unlesbar -> aus (Sperre unlesbar wahr)', not an(le(luefter_welt(weg=['sensor.test_puffer_mitte']))))
+    E = le(luefter_welt(weg=['input_number.test_l_puffer_min']))
+    chk('L6 Schwelle Puffer unlesbar (vorgabe null) -> FEHLER, aus', E['fehler'] and not an(E))
+    E = le(luefter_welt(weg=['input_number.test_l_gefaelle_min']))
+    chk('L5 Schwelle Gefaelle unlesbar -> FEHLER', E['fehler'] and 'test_l_gefaelle_min' in E['grund'])
+    # Grund 2
+    w2 = dict(r3=14.0, r5=15.0, pumpe='Ein', pumpe_seit=600.0)
+    chk('L7 Grund 2: Kreis Ein seit 10 min, Ziel 14 < 16 -> an (ohne Absicht, wie frei)', an(le(luefter_welt(**w2))))
+    chk('L7/L14 Kreis Ein erst 4 min -> aus', not an(le(luefter_welt(**dict(w2, pumpe_seit=240.0)))))
+    chk('L7 seit genau 5 min -> an', an(le(luefter_welt(**dict(w2, pumpe_seit=300.0)))))
+    chk('L7 Positivliste: "Aus" heizt nicht -> aus', not an(le(luefter_welt(**dict(w2, pumpe='Aus')))))
+    chk('L7 Positivliste: "laeuft" -> an', an(le(luefter_welt(**dict(w2, pumpe='laeuft')))))
+    chk('L7 Positivliste: "TRUE" (nicht in der Liste) -> aus', not an(le(luefter_welt(**dict(w2, pumpe='TRUE')))))
+    chk('L7 Deckel 16: Ziel 16 -> aus', not an(le(luefter_welt(**dict(w2, r3=16.0, r5=17.0)))))
+    chk('L7 Deckel 9,5 ausserhalb 10..20 -> Grund 2 aus', not an(le(luefter_welt(**dict(w2, kmax=9.5)))))
+    chk('L7 Deckel 20 (Rand gueltig) -> an', an(le(luefter_welt(**dict(w2, kmax=20.0, r3=18.0, r5=19.0)))))
+    chk('L7 Deckel 20,5 -> aus', not an(le(luefter_welt(**dict(w2, kmax=20.5, r3=18.0, r5=19.0)))))
+    # Grund 3 (Absicht gern)
+    w3 = dict(r3=14.0, r5=15.0)
+    chk('L8 Grund 3: Absicht gern, Ziel 14 < 16 -> an', an(le(luefter_welt(**w3), _zeile('gern'))))
+    chk('L8 Absicht frei -> Grund 3 aus', not an(le(luefter_welt(**w3), _zeile('frei'))))
+    chk('L8 ohne Absicht -> Grund 3 aus', not an(le(luefter_welt(**w3), None)))
+    Lo = copy.deepcopy(L)
+    Lo['woraus']['noetig']['ohne_plan'] = False
+    chk('ohne_plan false: ohne Absicht Normalzustand, auch wenn gern.wenn (Kreis heizt) gilt', not an(entscheide(Lo, luefter_welt(**w2), None, {}, T0))
+        and an(entscheide(Lo, luefter_welt(**w2), _zeile('frei'), {}, T0)))
+    chk('L8 Absicht aus -> aus (auch noetig)', not an(le(luefter_welt(), _zeile('aus'))))
+    # Tor
+    chk('L9 Tor sperre "true" -> aus', not an(le(luefter_welt(sperre='true'))))
+    chk('L9 Tor sperre False (bool) -> frei', an(le(luefter_welt(sperre=False))))
+    chk('L9 Tor sperre "False" (Text) -> frei', an(le(luefter_welt(sperre='False'))))
+    chk('L9 Tor ohne Attribut sperre -> aus', not an(le(luefter_welt(sperre=None))))
+    chk('L9 Tor-Sensor 16 min alt -> aus (frisch 15)', not an(le(luefter_welt(tor_alt=960.0))))
+    chk('L9 Tor-Sensor 14 min alt -> an', an(le(luefter_welt(tor_alt=840.0))))
+    chk('L11 Ergebnis traegt Stufe 1 und den Kontakt luefter', le(luefter_welt())['stufe'] == 1 and set(le(luefter_welt())['soll']) == {'luefter'})
+    # Zeuge Luefter
+    Z = luefter_welt()
+    Z.update({'sensor.test_l_politik': _w(5, urteil='an | x'), 'sensor.test_l_kreisfolge': _w(16, urteil='aus | y'),
+              'sensor.test_l_ueberschuss': _w(0, urteil='aus | z')})
+    E = le(Z)
+    zg = zeuge(L, Z, E, {}, T0.timestamp())
+    chk('Zeuge Luefter: Politik an -> alt an, gleich', zg['alt'] == {'luefter': 'on'} and zg['gleich'] is True)
+    Z['sensor.test_l_politik'] = _w(5, alt_s=1000.0, urteil='an | x')
+    zs = {}
+    zg = zeuge(L, Z, E, zs, T0.timestamp())
+    chk('Zeuge Luefter: Politik eingefroren -> alt aus, abweichend_seit gesetzt, Entscheidung unveraendert', zg['alt'] == {'luefter': 'off'}
+        and zg['gleich'] is False and zg['abweichend_seit'] and an(E))
+    chk('Zeuge Heizkurve: kein HA-Urteil -> alt None mit Grund', zeuge(H, {}, None, {}, T0.timestamp())['alt'] is None)
+    # --- B Bad ---
+    um_will = {'geraete': [B, WP], 'absicht': {'sg_ready': {'jetzt': 'frei', 'naechste': 'gesperrt'}}}
+    um_nicht = {'geraete': [B, WP], 'absicht': {'sg_ready': {'jetzt': 'gesperrt', 'naechste': 'gesperrt'}}}
+
+    def be(W, az, z=None, um=None, t=None):
+        return entscheide(B, W, az, z or {}, t or T0, um if um is not None else um_nicht)
+
+    def zst(f, n=5):
+        return {'g_minuten': [[T0.timestamp() - 60 * i, f] for i in range(n, 0, -1)]}
+
+    def ab(E):
+        return (E['soll'].get('oben'), E['soll'].get('unten'))
+    chk('B1 Manager aus -> beide aus', ab(be(bad_welt(aktiv='off'), _zeile('gern'), zst(3000))) == ('off', 'off'))
+    chk('B2 Absicht aus (Signal 0) -> aus', ab(be(bad_welt(), _zeile('aus'), zst(3000))) == ('off', 'off'))
+    chk('B2 ohne Absicht -> Normalzustand (Abweichung, fail-safe)', ab(be(bad_welt(), None, zst(3000))) == ('off', 'off'))
+    chk('B8 f 1500 bei 0 an -> 2 Stufen (ab 950)', ab(be(bad_welt(netz=-1500.0), _zeile('gern'), zst(1500))) == ('on', 'on'))
+    chk('B8 f 949 bei 0 an -> 1 Stufe', ab(be(bad_welt(netz=-949.0), _zeile('gern'), zst(949))) == ('on', 'off'))
+    chk('B8 f 499 bei 0 an -> 0', ab(be(bad_welt(netz=-499.0), _zeile('gern'), zst(499))) == ('off', 'off'))
+    chk('B8 f 500 bei 0 an -> 1', ab(be(bad_welt(netz=-500.0), _zeile('gern'), zst(500))) == ('on', 'off'))
+    chk('B8 f 400 bei 1 an -> 1 (ab 350)', ab(be(bad_welt(netz=-400.0, oben='on'), _zeile('gern'), zst(400))) == ('on', 'off'))
+    chk('B8 f 349 bei 1 an -> 0', ab(be(bad_welt(netz=-349.0, oben='on'), _zeile('gern'), zst(349))) == ('off', 'off'))
+    chk('B8 f 900 bei 1 an -> 1 (2 erst ab 950)', ab(be(bad_welt(netz=-900.0, oben='on'), _zeile('gern'), zst(900))) == ('on', 'off'))
+    chk('B8 f 800 bei 2 an -> 2', ab(be(bad_welt(netz=-800.0, oben='on', unten='on'), _zeile('gern'), zst(800))) == ('on', 'on'))
+    chk('B8 f 799 bei 2 an -> 1', ab(be(bad_welt(netz=-799.0, oben='on', unten='on'), _zeile('gern'), zst(799))) == ('on', 'off'))
+    chk('B9 Vorrang: oben warm, f 600 -> unten bekommt die Stufe', ab(be(bad_welt(netz=-600.0, to=24.0), _zeile('gern'), zst(600))) == ('off', 'on'))
+    chk('B9 nur oben frei, f 2000 -> nur oben', ab(be(bad_welt(netz=-2000.0, tu=24.0), _zeile('gern'), zst(2000))) == ('on', 'off'))
+    chk('B4 Hysterese: steht, t 22,6 >= 23-0,5 -> nicht an', ab(be(bad_welt(to=22.6, tu=24.0), _zeile('gern'), zst(2000)))[0] == 'off')
+    chk('B4 Hysterese: laeuft, t 23,4 < 23+0,5 -> bleibt an', ab(be(bad_welt(to=23.4, tu=24.0, oben='on'), _zeile('gern'), zst(2000)))[0] == 'on')
+    chk('B4 Hysterese: laeuft, t 23,5 -> aus', ab(be(bad_welt(to=23.5, tu=24.0, oben='on'), _zeile('gern'), zst(2000)))[0] == 'off')
+    chk('B4 Vorladen: plus 3 K -> t 25 < 26-0,5 an', ab(be(bad_welt(to=25.0, tu=30.0), _zeile('vorladen'), zst(2000)))[0] == 'on')
+    chk('B4 gern ohne Vorladen: t 25 -> aus', ab(be(bad_welt(to=25.0, tu=30.0), _zeile('gern'), zst(2000)))[0] == 'off')
+    chk('B3 Bad-Fuehler 2,5 h alt -> Ersatzfuehler mit Ersatz-Soll 22 (t 21,6 >= 21,5 -> aus)',
+        ab(be(bad_welt(qs_h=2.5, tw=21.6, tu=30.0), _zeile('gern'), zst(2000)))[0] == 'off')
+    chk('B3 ohne quelle_stand -> Ersatzfuehler (21,4 < 21,5 -> an)', ab(be(bad_welt(qs=False, tw=21.4, tu=30.0), _zeile('gern'), zst(2000)))[0] == 'on')
+    chk('B3 alle Fuehler unlesbar -> aus', ab(be(bad_welt(weg=['sensor.test_b_t_oben', 'sensor.test_b_t_unten', 'sensor.test_b_ersatz1',
+                                                              'sensor.test_b_ersatz2']), _zeile('gern'), zst(2000))) == ('off', 'off'))
+    chk('B5 Budget 3,0 >= 3 -> aus', ab(be(bad_welt(tag=3.0), _zeile('gern'), zst(2000))) == ('off', 'off'))
+    chk('B5 Budget 3,0 bei Vorladen (8) -> an', ab(be(bad_welt(tag=3.0, to=21.0), _zeile('vorladen'), zst(2000)))[0] == 'on')
+    chk('B5 Budget unlesbar -> vorgabe 0 -> an', ab(be(bad_welt(weg=['sensor.test_b_tag']), _zeile('gern'), zst(2000)))[0] == 'on')
+    E = be(bad_welt(netz=-2500.0), _zeile('gern'), {}, um_will)
+    chk('B6 Reserve: Plan will die WP, Verdichter aus -> 2500-1900 = 600', E['teile']['ueberschuss_jetzt'] == 600.0 and E['teile']['reserve']['w'] == 1900)
+    E = be(bad_welt(netz=-2500.0, vd='on'), _zeile('gern'), {}, um_will)
+    chk('B6 Reserve 0 bei laufendem Verdichter', E['teile']['ueberschuss_jetzt'] == 2500.0)
+    E = be(bad_welt(netz=-2500.0), _zeile('gern'), {}, {'geraete': [B, WP], 'absicht': {'sg_ready': {'jetzt': 'gesperrt', 'naechste': 'frei'}}})
+    chk('B6 Reserve auch fuer das naechste Viertel', E['teile']['ueberschuss_jetzt'] == 600.0)
+    E = be(bad_welt(netz=-2500.0, bad_w=1000.0, wp_w=1624), _zeile('gern'), {}, um_will)
+    chk('B6 eigene Messung zaehlt mit, WP-Leistung aus dem Modell (1624)', E['teile']['ueberschuss_jetzt'] == 1876.0)
+    E = be(bad_welt(netz=-1000.0), _zeile('gern'), {}, um_will)
+    chk('B6 frei nie negativ (max 0)', E['teile']['ueberschuss_jetzt'] == 0.0)
+    E = be(bad_welt(netz=-1000.0, weg=['sensor.test_wp_leistung']), _zeile('gern'), {}, um_will)
+    chk('B6 WP-Leistung unlesbar -> Vorgabe 1900', E['teile']['reserve']['w'] == 1900)
+    # B7 Glaettung
+    z = {}
+    for i, nw in enumerate((-2000.0, -2000.0, -2000.0, -2000.0, 0.0)):
+        E = be(bad_welt(netz=nw), _zeile('gern', t=T0 + dt.timedelta(minutes=i)), z, t=T0 + dt.timedelta(minutes=i))
+        z = E['zustand']
+    chk('B7 Mittel ueber 5 Minutenwerte: 4x2000 + 0 -> 1600, 2 Stufen', E['teile']['ueberschuss_f'] == 1600.0 and E['stufe'] == 2 and E['teile']['ueberschuss_n'] == 5)
+    E2 = be(bad_welt(netz=0.0), _zeile('gern', t=T0 + dt.timedelta(minutes=4, seconds=10)), z, t=T0 + dt.timedelta(minutes=4, seconds=10))
+    chk('B7 zweiter Aufruf in derselben Minute ersetzt den Wert (5 Werte)', E2['teile']['ueberschuss_n'] == 5)
+    E3 = be(bad_welt(netz=0.0), _zeile('gern', t=T0 + dt.timedelta(minutes=10)), z, t=T0 + dt.timedelta(minutes=10))
+    chk('B7 alte Werte fallen aus dem Fenster', E3['teile']['ueberschuss_n'] == 1 and E3['stufe'] == 0)
+    E4 = be(bad_welt(weg=['sensor.test_netz_w']), _zeile('gern'), {})
+    chk('B7 Netz unlesbar ohne Werte -> 0 Stufen', E4['stufe'] == 0)
+    chk('B10 Absicht gern ohne Ueberschuss -> aus (nur Ueberschuss)', ab(be(bad_welt(netz=100.0), _zeile('gern'), {})) == ('off', 'off'))
+    chk('B10 Absicht frei mit Ueberschuss -> aus', ab(be(bad_welt(), _zeile('frei'), zst(3000))) == ('off', 'off'))
+    chk('reserve ohne Umfeld -> 0 (genannt)', entscheide(B, bad_welt(netz=-2000.0), _zeile('gern'), {}, T0)['teile']['reserve'] == 'ohne Umfeld: Reserve 0')
+    # Zeuge Bad
+    ZB = bad_welt()
+    ZB.update({'binary_sensor.test_b_frei_oben': _w('on'), 'binary_sensor.test_b_frei_unten': _w('on'), 'sensor.test_b_mittel': _w(600)})
+    chk('Zeuge Bad: f 600, beide frei, 0 an -> oben an, unten aus', zeuge_fuer(B)[1](B, ZB, 0) == {'oben': 'on', 'unten': 'off'})
+    ZB['binary_sensor.test_b_frei_oben'] = _w('off')
+    chk('Zeuge Bad: oben nicht frei -> unten bekommt die Stufe', zeuge_fuer(B)[1](B, ZB, 0) == {'oben': 'off', 'unten': 'on'})
+    ZB['input_boolean.test_b_aktiv'] = _w('off')
+    chk('Zeuge Bad: Manager aus -> beide aus', zeuge_fuer(B)[1](B, ZB, 0) == {'oben': 'off', 'unten': 'off'})
+    # --- H Heizkurve ---
+    def he(W, az, z=None, t=None):
+        return entscheide(H, W, az, z or {}, t or T0)
+    ub = rahmen.iso(T0 + dt.timedelta(days=3))
+    fen = {'wert': -100, 'ab': rahmen.iso(T0 - dt.timedelta(hours=1)), 'bis': rahmen.iso(T0 + dt.timedelta(days=2))}
+    sz = {'urlaub_bis': ub, 'vorheizen_ab': fen['bis']}
+    E = he(hk_welt(60.0), _zeile('absenken', {'absenken': fen}, sz))
+    chk('H3 im Fenster: Soll -100, Stufe 1', E['soll'] == {'wert': -100.0} and E['stufe'] == 1)
+    E = he(hk_welt(-100.0), _zeile('absenken', {'absenken': fen}, sz), {'g_zahl': {'basis': 60.0, 'geschrieben': -100.0}})
+    chk('H3 abgesenkt, Basis 60 gemerkt -> bleibt -100', E['soll'] == {'wert': -100.0})
+    E = he(hk_welt(-100.0), _zeile('normal', {}, dict(sz, vorheizen_ab=rahmen.iso(T0 - dt.timedelta(minutes=1)))), {'g_zahl': {'basis': 60.0, 'geschrieben': -100.0}})
+    chk('H5 Fenster vorbei -> zurueck auf die Basis 60, Merker Vorheizen gesetzt', E['soll'] == {'wert': 60.0} and E['zustand']['g_zahl'].get('vorheizen') == ub)
+    z2 = E['zustand']
+    fen2 = dict(fen, bis=rahmen.iso(T0 + dt.timedelta(days=2, hours=5)))
+    E = he(hk_welt(-100.0), _zeile('absenken', {'absenken': fen2}, dict(sz, vorheizen_ab=fen2['bis'])), z2)
+    chk('H2 Merker: einmal begonnen haelt das Vorheizen (neues Fenster derselben Ankunft -> kein Absenken)', E['soll'] == {'wert': 60.0} and not E['teile']['fenster'])
+    E = he(hk_welt(-100.0), _zeile('absenken', {'absenken': fen2}, dict(sz, urlaub_bis=rahmen.iso(T0 + dt.timedelta(days=9)), vorheizen_ab=fen2['bis'])), z2)
+    chk('H2 Merker gilt nur fuer dieselbe Ankunft (andere Ankunft -> wieder absenken, Merker geloescht)', E['soll'] == {'wert': -100.0}
+        and 'vorheizen' not in E['zustand']['g_zahl'])
+    E = he(hk_welt(60.0), _zeile('anheben', {'stufe': 40}))
+    chk('H6 Estrich an +40 -> 100 (min 100)', E['soll'] == {'wert': 100.0})
+    E = he(hk_welt(30.0), _zeile('anheben', {'stufe': 40}))
+    chk('H6 Estrich 30 + 40 -> 70', E['soll'] == {'wert': 70.0})
+    E = he(hk_welt(70.0, eta=70.0), _zeile('normal'), {'g_zahl': {'basis': 30.0, 'geschrieben': 70.0}})
+    chk('H6 Fensterende -> zurueck auf die Basis 30', E['soll'] == {'wert': 30.0})
+    E = he(hk_welt(30.0, eta=70.0), _zeile('anheben', {'stufe': 40}), {'g_zahl': {'basis': 30.0, 'geschrieben': 30.0, 'rueck': 30.0}})
+    chk('H6 fertig erst mit Bestaetigung: ETA 70 -> hebt nicht neu an', E['soll'] == {'wert': 30.0} and 'Bestaetigung' in E['grund'])
+    E = he(hk_welt(30.0, eta=30.0), _zeile('normal'), {'g_zahl': {'basis': 30.0, 'geschrieben': 30.0, 'rueck': 30.0}})
+    chk('H6 ETA zeigt die Basis -> fertig, Basis vergessen', 'basis' not in E['zustand']['g_zahl'] and 'rueck' not in E['zustand']['g_zahl'])
+    E = he(hk_welt(-100.0), _zeile('anheben', {'stufe': 40, 'absenken': fen}, sz), {'g_zahl': {'basis': 30.0, 'geschrieben': -100.0}})
+    chk('H7 Estrich im Urlaub: Wunsch vor dem Urlaub 30 + 40 = 70', E['soll'] == {'wert': 70.0})
+    E = he(hk_welt(50.0), _zeile('anheben', {'stufe': 40}), {'g_zahl': {'basis': 30.0, 'hand': 'x'}})
+    chk('H8 Hand waehrend der Anhebung -> Pause, nichts stellen (Soll = Ist)', E['soll'] == {'wert': 50.0} and 'Pause' in E['grund'])
+    E = he(hk_welt(50.0), _zeile('normal'), {'g_zahl': {'basis': 30.0, 'hand': 'x'}})
+    chk('H4/H8 Fensterende mit Hand -> der Hand-Wert bleibt, Basis vergessen', E['soll'] == {'wert': 50.0} and 'basis' not in E['zustand']['g_zahl']
+        and 'hand' not in E['zustand']['g_zahl'])
+    szb = {'basis_soll': 50, 'basis_von': 60}
+    E = he(hk_welt(60.0), _zeile('normal', {}, szb))
+    chk('H9 Basis automatisch: Ist 60 = basis_von, ETA 60 -> 50, basis_neu', E['soll'] == {'wert': 50.0} and E['teile'].get('basis_neu'))
+    chk('H9 Schalter aus -> nichts', he(hk_welt(60.0, auto='off'), _zeile('normal', {}, szb))['soll'] == {'wert': 60.0})
+    chk('H9 ETA zeigt den Wunsch nicht -> nichts', he(hk_welt(60.0, eta=50.0), _zeile('normal', {}, szb))['soll'] == {'wert': 60.0})
+    chk('H9 |bs - bv| 11 > 10 -> nichts', he(hk_welt(60.0), _zeile('normal', {}, {'basis_soll': 49, 'basis_von': 60}))['soll'] == {'wert': 60.0})
+    chk('H9 basis_soll 61 ausserhalb -40..60 -> nichts', he(hk_welt(60.0), _zeile('normal', {}, {'basis_soll': 61, 'basis_von': 60}))['soll'] == {'wert': 60.0})
+    chk('H9 Ist 60,6 neben basis_von +-0,5 -> nichts', he(hk_welt(60.6, eta=60.6), _zeile('normal', {}, szb))['soll'] == {'wert': 60.6})
+    chk('H9 waehrend einer Anhebung (Basis gemerkt) -> nichts', he(hk_welt(60.0), _zeile('normal', {}, szb), {'g_zahl': {'basis': 20.0}})['soll'] == {'wert': 20.0})
+    chk('H9 ohne frische Absicht -> nichts', he(hk_welt(60.0), None)['soll'] == {'wert': 60.0})
+    chk('H ohne Absicht mit gemerkter Basis -> zurueck auf die Basis (fail-safe)', he(hk_welt(100.0), None, {'g_zahl': {'basis': 60.0}})['soll'] == {'wert': 60.0})
+    E = he({}, _zeile('normal'))
+    chk('H Zahl unlesbar -> FEHLER', E['fehler'] and E['soll'] == {'wert': None})
+    # Bedingungen/Vergleich
+    chk('Vergleich: Zahlen numerisch ("45.0" == 45)', vergleich('45.0', '==', 45) is True and vergleich('on', '==', 'on') is True)
+    chk('Vergleich: Bool-Text klein ("True" == "true")', vergleich('True', '==', 'true') is True and vergleich('Ein', 'in', ['ein']) is False)
+    chk('Fuehler: offener Bereich (-30 ausgeschlossen)', gruppe({'id': 'x', 'entities': ['a'], 'bereich': [-30, 80]}, {'a': _w(-30)}, T0.timestamp())['wert'] is None)
+    chk('entscheide wirft nie (kaputter Block)', entscheide({'schalten': {'art': 'x'}}, {}, None, {}, T0)['fehler'] is True)
+    chk('entscheide veraendert den zustand nicht', (lambda z_: (entscheide(B, bad_welt(), _zeile('gern'), z_, T0, um_will), z_ == {'g_minuten': []})[1])({'g_minuten': []}))
+
+
+def _selbsttest_lauf(chk, D, tmp, mo):
+    L, B, H = _geraet(D, 'luefter'), _geraet(D, 'bad_hk'), _geraet(D, 'haus')
+
+    def motor(h, laeuft=True, alter_s=0.0):
+        os.makedirs(os.path.join(mo, 'lauf'), exist_ok=True)
+        rahmen.atomar(os.path.join(mo, 'lauf', 'zustand.json'), {'laeuft': laeuft, 'status': 'OK', 'um': rahmen.iso(dt.datetime.fromtimestamp(h.t - alter_s, dt.timezone.utc))})
+
+    class Anl(object):
+        def __init__(self, steller='ha_profil', ns=None):
+            self.steller, self.ns = steller, ns
+
+        def stellweg(self, n):
+            norm = {'wort': 'normal', 'zusatz': {}, 'text': 'n'}
+            if n.startswith('ding_'):
+                norm = {'wort': 'aus', 'zusatz': {}, 'text': 'aus'}
+            return {'name': n, 'platz': None, 'steller': self.steller, 'normal': norm, 'schutz': [{'name': 'herzschlag', 'text': 'x'}]}
+
+        def nicht_scharf(self):
+            return dict(self.ns or {})
+
+    def scharf_an():
+        rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': dict(
+            (n, {'scharf': True, 'seit': rahmen.iso(T0), 'von': 'T'}) for n in ('ding_luefter', 'ding_bad_hk', 'heizkurve'))})
+
+    def welt(g, W, marker=True):
+        scharf_an()
+        h = HaAttrappe(T0.timestamp())
+        for e, z in W.items():
+            h.z[e] = {'state': z['state'], 'attributes': z['attributes'], 'lc': _t(z['last_changed']), 'lu': _t(z['last_updated'])}
+        for a in g.get('ha_regel') or []:
+            h.setze(a, 'off', id=(g.get('ha_regel_ids') or ['x'])[0])
+        o = tempfile.mkdtemp(dir=tmp)
+        n = g['stellweg']
+        os.makedirs(os.path.join(o, n))
+        if marker:
+            open(os.path.join(o, n, rahmen.MARKER), 'w').close()
+        motor(h)
+        return h, o
+
+    def absicht(h, o, sws):
+        tt = dt.datetime.fromtimestamp(h.t, dt.timezone.utc)
+        S = {}
+        for n, (wort, zus, szus) in sws.items():
+            S[n] = {'platz': None, 'status': 'OK', 'zeilen': [{'ab': rahmen.iso(tt - dt.timedelta(minutes=1)), 'bis': rahmen.iso(tt + dt.timedelta(minutes=14)),
+                                                                'wort': wort, 'zusatz': zus or {}, 'grund': 'Test'},
+                                                               {'ab': rahmen.iso(tt + dt.timedelta(minutes=14)), 'bis': rahmen.iso(tt + dt.timedelta(minutes=29)),
+                                                                'wort': wort, 'zusatz': zus or {}, 'grund': 'Test'}]}
+            if szus:
+                S[n]['zusatz'] = szus
+        p = os.path.join(o, 'absicht.json')
+        rahmen.atomar(p, {'fassung': rahmen.ABSICHT_FASSUNG, 'stand': rahmen.iso(tt), 'status': 'OK', 'plan_status': 'OK', 'stellwege': S})
+        return p
+
+    def lauf(g, h, o, ap, anl=None, scharf=True, geraete=None, teil=None, rueckzug=False):
+        tl = teil or GeraetTeil(h, g, g['stellweg'], uhr=h.uhr, schlaf=h.schlaf, mono=h.uhr)
+        return geraet_lauf(g, h, scharf, o, ap, dt.datetime.fromtimestamp(h.t, dt.timezone.utc), anl or Anl(), geraete, tl, rueckzug), tl
+
+    def kan(o, n):
+        return rahmen.json_lesen(os.path.join(o, n, 'kanal.json'))[0] or {}
+    S = 'switch.test_l_kontakt'
+    # Luefter: noetig ohne Absicht -> an; Kanal-Felder
+    h, o = welt(L, luefter_welt())
+    ap = os.path.join(o, 'keine.json')
+    e, tl = lauf(L, h, o, ap)
+    k = kan(o, 'ding_luefter')
+    chk('Lauf L: noetig ohne Absicht -> turn_on, OK (%s)' % e['status'][:80], [x[2] for x in h.log] == ['turn_on'] and e['status'].startswith('OK'))
+    chk('Lauf L: Kanal mit grund, stufe, soll, ist, ablauf, stellt_hier, zeuge', k.get('stufe') == 1 and k.get('soll') == {'luefter': 'on'}
+        and k.get('ist') == {'luefter': 'on'} and k.get('ablauf') and k.get('stellt_hier') == {S: 'on'} and isinstance(k.get('zeuge'), dict) and k.get('grund'))
+    h.schlaf(60)
+    e, tl = lauf(L, h, o, ap, teil=tl)
+    chk('Lauf L: naechster Lauf steht, nichts gesendet', len(h.log) == 1 and e['status'].startswith('OK: steht'))
+    # fremdes Aus (Auto-Off im Shelly, L12): keine Hand -> die Regel schaltet wieder an
+    h.setze(S, 'off')
+    h.schlaf(60)
+    e, tl = lauf(L, h, o, ap, teil=tl)
+    chk('L12 Auto-Off im Shelly (fremdes Aus) -> keine Hand, wieder an (%s)' % e['status'][:60], h.log[-1][2] == 'turn_on' and len(h.log) == 2)
+    # Hand: jemand schaltet an, die Regel will aus -> PAUSE 60 min
+    h.setze('input_boolean.test_l_automatik', 'off')
+    h.schlaf(60)
+    e, tl = lauf(L, h, o, ap, teil=tl)
+    chk('Lauf L: Automatik aus -> turn_off', h.log[-1][2] == 'turn_off')
+    h.setze(S, 'on')
+    h.schlaf(60)
+    e, tl = lauf(L, h, o, ap, teil=tl)
+    chk('L13 Hand (an von Hand) -> der Kontakt ruht, nichts gesendet (%s)' % e.get('grund'), 'Hand ruht' in str(e.get('grund')) and h.log[-1][2] == 'turn_off' and len(h.log) == 3)
+    h.schlaf(59 * 60)
+    motor(h)
+    e, tl = lauf(L, h, o, ap, teil=tl)
+    chk('L13 nach 59 min ruht der Kontakt noch', 'Hand ruht' in str(e.get('grund')) and len(h.log) == 3 and not e.get('stellt_hier'))
+    h.schlaf(120)
+    motor(h)
+    e, tl = lauf(L, h, o, ap, teil=tl)
+    chk('L13 nach 61 min stellt der Treiber wieder (%s)' % e['status'][:60], h.log[-1][2] == 'turn_off' and len(h.log) == 4)
+    # FREMD: HA-Regel an -> nichts schreiben, Kanal wuerde
+    h2, o2 = welt(L, luefter_welt())
+    h2.setze(L['ha_regel'][0], 'on')
+    e, tl2 = lauf(L, h2, o2, ap)
+    k2 = kan(o2, 'ding_luefter')
+    chk('FREMD: HA-Regel an -> nichts geschrieben, Status FREMD, Kanal wuerde an (%s)' % e['status'][:70], h2.log == [] and e['status'].startswith('FREMD: HA-Regel')
+        and k2.get('soll') == {'luefter': 'on'} and k2.get('wuerde') is True)
+    h2.setze(L['ha_regel'][0], 'unavailable')
+    e, _ = lauf(L, h2, o2, ap, teil=tl2)
+    chk('FREMD: HA-Regel unavailable -> nichts geschrieben', h2.log == [] and 'FREMD' in e['status'])
+    h2.z.pop(L['ha_regel'][0])
+    e, _ = lauf(L, h2, o2, ap, teil=tl2)
+    chk('FREMD: HA-Regel fehlt -> nichts geschrieben', h2.log == [] and 'FREMD' in e['status'])
+    # FREMD unmittelbar vor dem Dienst (Regel geht zwischen Lesen und Schreiben an)
+    h3, o3 = welt(L, luefter_welt())
+    tl3 = GeraetTeil(h3, L, L['stellweg'], uhr=h3.uhr, schlaf=h3.schlaf, mono=h3.uhr)
+    alt_l = tl3.werte_lesen
+
+    def _w_dann_an():
+        r = alt_l()
+        h3.setze(L['ha_regel'][0], 'on')
+        return r
+    tl3.werte_lesen = _w_dann_an
+    tl3_fg = tl3.fremd_grund
+    calls = [0]
+
+    def _fg():
+        calls[0] += 1
+        return None if calls[0] == 1 else tl3_fg()
+    tl3.fremd_grund = _fg
+    e, _ = lauf(L, h3, o3, ap, teil=tl3)
+    chk('FREMD vor JEDEM Dienst: Regel geht nach dem Lesen an -> kein Dienst (%s)' % e['status'][:70], not any(x[1] == 'switch' for x in h3.log))
+    # Schatten / Marker / Steller / nicht_scharf / scharf.json
+    for text, kw, anl in (('ohne --scharf', {'scharf': False}, None), ('Steller eigen', {}, Anl('eigen')),
+                          ('nicht_scharf', {}, Anl(ns={'ding_luefter': 'kein Test'}))):
+        h4, o4 = welt(L, luefter_welt())
+        e, _ = lauf(L, h4, o4, ap, anl=anl, **kw)
+        chk('Sperre %s -> nichts geschrieben (%s)' % (text, e['status'][:60]), h4.log == [])
+    h4, o4 = welt(L, luefter_welt(), marker=False)
+    e, _ = lauf(L, h4, o4, ap)
+    chk('Sperre ohne Marker -> SCHATTEN wuerde', h4.log == [] and e['status'].startswith('SCHATTEN'))
+    h4, o4 = welt(L, luefter_welt())
+    rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'ding_luefter': {'scharf': False, 'seit': rahmen.iso(T0), 'von': 'T'}}})
+    e, _ = lauf(L, h4, o4, ap)
+    chk('scharf.json aus -> nichts geschrieben (%s)' % e['status'][:60], h4.log == [] and 'Motor' in e['status'])
+    scharf_an()
+    os.remove(os.path.join(mo, 'scharf.json'))
+    h4, o4 = welt(L, luefter_welt())
+    os.remove(os.path.join(mo, 'scharf.json'))
+    e, _ = lauf(L, h4, o4, ap)
+    chk('GERAETE_SCHARF_V1: scharf.json fehlt -> nichts geschrieben (ein Geraet nur mit Eintrag true)', h4.log == [] and 'Motor' in e['status'])
+    h4, o4 = welt(L, luefter_welt())
+    rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'ding_bad_hk': {'scharf': True}}})
+    e, _ = lauf(L, h4, o4, ap)
+    chk('GERAETE_SCHARF_V1: ohne Eintrag fuer ding_luefter -> nichts geschrieben', h4.log == [])
+    scharf_an()
+    # Uebernahme: Kontakt an, erster scharfer Lauf, Regel will aus -> aus (keine Hand)
+    h5, o5 = welt(L, luefter_welt(an='on', r3=13.0, r5=14.0))
+    h5.setze(L['ha_regel'][0], 'on')
+    e, t5 = lauf(L, h5, o5, ap)   # FREMD: die HA-Regel stellt
+    h5.schlaf(60)
+    h5.setze(L['ha_regel'][0], 'off')
+    e, t5 = lauf(L, h5, o5, ap, teil=t5)
+    chk('UEBERNAHME_V1: Stand aus der FREMD-Zeit uebernommen, Regel aus -> turn_off (%s)' % e['status'][:60], [x[2] for x in h5.log] == ['turn_off'])
+    h5, o5 = welt(L, luefter_welt(an='off', r3=13.0, r5=14.0))
+    h5.setze(L['ha_regel'][0], 'on')
+    e, t5 = lauf(L, h5, o5, ap)
+    h5.schlaf(60)
+    h5.setze(L['ha_regel'][0], 'off')
+    h5.schlaf(30)
+    h5.setze(S, 'on')   # nach dem Ende von FREMD von Hand an
+    e, t5 = lauf(L, h5, o5, ap, teil=t5)
+    chk('UEBERNAHME_V1 (S3): ein Wert, der erst nach FREMD kam, bleibt Hand (ruht, nichts gesendet)', h5.log == [] and 'Hand ruht' in str(e.get('grund')))
+    h5, o5 = welt(L, luefter_welt(an='on', r3=13.0, r5=14.0))
+    e, t5 = lauf(L, h5, o5, ap)
+    chk('UEBERNAHME_V1 (S3): ohne FREMD vorher keine Uebernahme -- ein fremdes An ist Hand', h5.log == [] and 'Hand ruht' in str(e.get('grund')))
+    h5b, o5b = welt(L, luefter_welt(an='on', r3=13.0, r5=14.0))
+    e, _ = lauf(L, h5b, o5b, ap, scharf=False)
+    z5 = rahmen.json_lesen(os.path.join(o5b, 'ding_luefter', 'zustand.json'))[0]
+    chk('UEBERNAHME_V1: im Schatten gilt nichts als unseres', not (z5.get('g_kontakte') or {}).get('luefter', {}).get('geschrieben'))
+    h5b, o5b = welt(L, luefter_welt(an='off', r3=13.0, r5=14.0))
+    h5b.setze(L['ha_regel'][0], 'on')
+    e, _ = lauf(L, h5b, o5b, ap, scharf=False)
+    h5b.setze(S, 'on')   # die HA-Regel schaltet an
+    h5b.schlaf(60)
+    e, _ = lauf(L, h5b, o5b, ap, scharf=False)
+    h5b.setze(L['ha_regel'][0], 'off')
+    h5b.schlaf(60)
+    e, _ = lauf(L, h5b, o5b, ap, scharf=False)
+    z5 = rahmen.json_lesen(os.path.join(o5b, 'ding_luefter', 'zustand.json'))[0]
+    chk('UEBERNAHME_V1: nach FREMD im Schatten wird nichts uebernommen', not (z5.get('g_kontakte') or {}).get('luefter', {}).get('geschrieben'))
+    # Herzschlag: Laufluecke 15 min -> Nachsorge stellt aus
+    h6, o6 = welt(L, luefter_welt())
+    e, tl6 = lauf(L, h6, o6, ap)
+    h6.schlaf(900)
+    motor(h6)
+    h6.setze('sensor.test_l_tor', 460, sperre='false')
+    e, _ = lauf(L, h6, o6, ap, teil=tl6)
+    chk('Herzschlag: Laufluecke 15 min > ablauf 600 s -> aus (%s)' % e['status'][:70], h6.log[-1][2] == 'turn_off')
+    # Motor-Stopp: Normalzustand
+    h7, o7 = welt(L, luefter_welt())
+    e, tl7 = lauf(L, h7, o7, ap)
+    h7.schlaf(60)
+    motor(h7, laeuft=False)
+    e, _ = lauf(L, h7, o7, ap, teil=tl7)
+    chk('MOTOR_STOPP: Motor gestoppt -> aus (%s)' % e['status'][:60], h7.log[-1][2] == 'turn_off')
+    # Test-Sperre
+    h8, o8 = welt(L, luefter_welt())
+    jt = dt.datetime.fromtimestamp(h8.t, dt.timezone.utc)
+    rahmen.atomar(os.path.join(o8, 'ding_luefter', 'test.json'), {'fassung': te.TEST_SPERRE_FASSUNG, 'stellweg': 'ding_luefter', 'bis': (jt + dt.timedelta(minutes=10)).isoformat()})
+    e, _ = lauf(L, h8, o8, ap)
+    chk('TEST_SPERRE: Test-Datei -> STOPP TEST, nichts gesendet', h8.log == [] and 'TEST' in e['status'])
+    # Beenden: nur eigene Werte
+    h9, o9 = welt(L, luefter_welt())
+    e, tl9 = lauf(L, h9, o9, ap)
+    sw9 = stellweg_des_geraets('ding_luefter', L, Anl())
+    b = rahmen.beenden('ding_luefter', tl9, True, sw9, o9, dt.datetime.fromtimestamp(h9.t, dt.timezone.utc), Anl())
+    chk('Beenden: unser an -> aus (%s)' % b['status'], b['status'] == 'BEENDET: zurueckgenommen' and h9.log[-1][2] == 'turn_off')
+    h9.setze(S, 'on')
+    n9 = len(h9.log)
+    b = rahmen.beenden('ding_luefter', tl9, True, sw9, o9, dt.datetime.fromtimestamp(h9.t, dt.timezone.utc), Anl())
+    chk('Beenden: fremdes an (nicht unseres) bleibt', len(h9.log) == n9)
+    # Bad: zwei Kontakte, Reserve aus dem Umfeld (WP), Glaettung im Zustand
+    WPg = _geraet(D, 'waermepumpe')
+    Wb = bad_welt(netz=-3000.0)
+    h10, o10 = welt(B, Wb)
+    ap10 = absicht(h10, o10, {'ding_bad_hk': ('gern', {}, None), 'sg_ready': ('frei', {}, None)})
+    e, tl10 = lauf(B, h10, o10, ap10, geraete=[L, B, H, WPg])
+    chk('Lauf B: f = 3000 - 1900 = 1100 -> 2 Kontakte an, Reihenfolge oben, unten (%s)' % e['status'][:60],
+        [json.loads(x[3])['entity_id'] for x in h10.log] == ['switch.test_b_oben', 'switch.test_b_unten'])
+    h10.schlaf(60)
+    ap10 = absicht(h10, o10, {'ding_bad_hk': ('aus', {}, None), 'sg_ready': ('frei', {}, None)})
+    e, _ = lauf(B, h10, o10, ap10, geraete=[L, B, H, WPg], teil=tl10)
+    chk('Lauf B: Absicht aus -> beide aus', [x[2] for x in h10.log[-2:]] == ['turn_off', 'turn_off'])
+    h10.setze('switch.test_b_unten', 'on')
+    h10.schlaf(60)
+    n10 = len(h10.log)
+    e, _ = lauf(B, h10, o10, ap10, geraete=[L, B, H, WPg], teil=tl10)
+    chk('HAND_KONTAKT_V1: Hand (unten an von Hand) -> nur unten ruht, nichts gesendet', 'unten: Hand ruht' in str(e.get('grund')) and len(h10.log) == n10)
+    ap10 = absicht(h10, o10, {'ding_bad_hk': ('gern', {}, None)})
+    h11b, o11b = welt(B, bad_welt(netz=-2500.0))
+    rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'sg_ready': {'scharf': False, 'seit': rahmen.iso(T0), 'von': 'T'},
+                                                                                         'ding_bad_hk': {'scharf': True}}})
+    ap11b = absicht(h11b, o11b, {'ding_bad_hk': ('gern', {}, None), 'sg_ready': ('frei', {}, None)})
+    e, _ = lauf(B, h11b, o11b, ap11b, geraete=[L, B, H, WPg])
+    scharf_an()
+    chk('Reserve sieht sg_ready auch, wenn es am Motor aus ist (2500-1900 -> 1 Stufe)', (e.get('teile') or {}).get('ueberschuss_jetzt') == 600.0 and e.get('stufe') == 1)
+    # Heizkurve: Anhebung, Basis gemerkt (basis.json), Ruecksync, Bestaetigung
+    WH = hk_welt(30.0)
+    h11, o11 = welt(H, WH)
+
+    def stepper(eid, neu):
+        if eid == 'input_number.test_h_wunsch':
+            h11.setze('number.test_h_bestaetigt', neu)
+    h11.nach_dienst = stepper
+    ap11 = absicht(h11, o11, {'heizkurve': ('anheben', {'stufe': 40}, None)})
+    e, tl11 = lauf(H, h11, o11, ap11)
+    ab_ = rahmen.json_lesen(os.path.join(o11, 'heizkurve', BASIS_DATEI))[0] or {}
+    chk('Lauf H: anheben 30+40 -> set_value 70, Basis 30 in basis.json (%s)' % e['status'][:60], json.loads(h11.log[-1][3]).get('value') == 70.0 and ab_.get('basis') == 30.0)
+    h11.schlaf(60)
+    ap11 = absicht(h11, o11, {'heizkurve': ('normal', {}, None)})
+    e, _ = lauf(H, h11, o11, ap11, teil=tl11)
+    z11 = rahmen.json_lesen(os.path.join(o11, 'heizkurve', 'zustand.json'))[0]
+    chk('Lauf H: normal -> zurueck auf 30, ETA bestaetigt -> Basis vergessen, basis.json weg (%s)' % e['status'][:60],
+        json.loads(h11.log[-1][3]).get('value') == 30.0 and (z11.get('g_zahl') or {}).get('rueck') in (30.0, None))
+    h11.schlaf(60)
+    e, _ = lauf(H, h11, o11, ap11, teil=tl11)
+    z11 = rahmen.json_lesen(os.path.join(o11, 'heizkurve', 'zustand.json'))[0]
+    chk('Lauf H: naechster Lauf: ETA 30 = Basis -> fertig, basis.json weg', 'basis' not in (z11.get('g_zahl') or {}) and not os.path.exists(os.path.join(o11, 'heizkurve', BASIS_DATEI)))
+    # Heizkurve Hand bis normal
+    h12, o12 = welt(H, hk_welt(30.0))
+    ap12 = absicht(h12, o12, {'heizkurve': ('anheben', {'stufe': 40}, None)})
+    e, tl12 = lauf(H, h12, o12, ap12)
+    h12.setze('input_number.test_h_wunsch', 50.0, min=-100, max=100, step=10)
+    h12.schlaf(60)
+    ap12 = absicht(h12, o12, {'heizkurve': ('anheben', {'stufe': 40}, None)})
+    n12 = len(h12.log)
+    e, _ = lauf(H, h12, o12, ap12, teil=tl12)
+    chk('H8 Lauf: Hand 50 waehrend der Anhebung -> nichts gesendet (%s)' % e['status'][:60], len(h12.log) == n12)
+    h12.schlaf(600)
+    e, _ = lauf(H, h12, o12, ap12, teil=tl12)
+    chk('H8 Lauf: nach 10 min noch Pause (hand_min null = bis normal)', len(h12.log) == n12)
+    ap12 = absicht(h12, o12, {'heizkurve': ('normal', {}, None)})
+    e, _ = lauf(H, h12, o12, ap12, teil=tl12)
+    chk('H4 Lauf: normal -> Hand-Wert 50 bleibt, nichts gesendet', len(h12.log) == n12 and h12.z['input_number.test_h_wunsch']['state'] == '50.0')
+    # Profil-Ausfuehrer
+    hp = HaAttrappe(T0.timestamp())
+    hp.setze('switch.sg', 'off')
+    hp.setze('input_number.k', 1, min=0, max=10)
+    hp.setze('sensor.isg', '1')
+    hp.nach_dienst = lambda eid, neu: hp.setze('sensor.isg', '4') if eid == 'switch.sg' and neu == 'on' else None
+    okp, prot = profil_ausfuehren(hp, [{'dienst': 'switch.turn_on', 'entity': 'switch.sg', 'bestaetige': {'entity': 'sensor.isg', 'wert': 4, 'frist_s': 120}, 'bei_fehler': 'abbrechen'},
+                                       {'dienst': 'input_number.set_value', 'entity': 'input_number.k', 'wert': 3, 'warte_s': 5}], hp.schlaf, hp.uhr)
+    chk('Profil: Schritte mit Bestaetigung und warte_s', okp and len(prot) == 2 and hp.z['input_number.k']['state'] == '3.0')
+    hp.nach_dienst = None
+    hp.setze('switch.sg', 'off')
+    hp.setze('sensor.isg', '1')
+    okp, prot = profil_ausfuehren(hp, [{'dienst': 'switch.turn_on', 'entity': 'switch.sg', 'bestaetige': {'entity': 'sensor.isg', 'wert': 4, 'frist_s': 10}, 'bei_fehler': 'abbrechen'},
+                                       {'dienst': 'input_number.set_value', 'entity': 'input_number.k', 'wert': 7}], hp.schlaf, hp.uhr)
+    chk('Profil: Bestaetigung bleibt aus -> abbrechen, zweiter Schritt nicht', not okp and len(prot) == 1 and hp.z['input_number.k']['state'] == '3.0')
+    okp, prot = profil_ausfuehren(hp, [{'dienst': 'switch.turn_on', 'entity': 'switch.sg'}], hp.schlaf, hp.uhr, vor_dienst=lambda: (_ for _ in ()).throw(IOError('FREMD')))
+    chk('Profil: FREMD vor dem Dienst -> Abbruch', not okp)
+    hp.setze('switch.a', 'on')
+    hp.setze('switch.b', 'on')
+    hp.setze('sensor.isg', '1')
+    okp, prot = profil_ausfuehren(hp, [{'dienst': 'switch.turn_off', 'entity': ['switch.a', 'switch.b'], 'bei_fehler': 'weiter'},
+                                       {'dienst': 'input_number.set_value', 'entity': 'input_number.k', 'wert': 9, 'nur_wenn': {'alle': [{'entity': 'sensor.isg', 'op': '==', 'wert': '4', 'unlesbar': 'falsch'}]}},
+                                       {'dienst': None, 'bestaetige': {'entity': 'sensor.isg', 'wert': 4, 'frist_s': 5}, 'bei_fehler': 'weiter',
+                                        'ohne_bestaetigung': [{'dienst': 'switch.turn_on', 'entity': 'switch.a'}]}], hp.schlaf, hp.uhr)
+    chk('Profil: Entity-Liste, nur_wenn falsch -> uebersprungen, ohne_bestaetigung laeuft', hp.z['switch.b']['state'] == 'off' and hp.z['switch.a']['state'] == 'on'
+        and hp.z['input_number.k']['state'] == '3.0' and not okp)
+    # hand_min null bei einem Schalter: Hand ruht bis zum Normalwert
+    Ln = copy.deepcopy(L)
+    Ln['schutz']['hand_min'] = None
+    hn, on_ = welt(Ln, luefter_welt(r3=13.0, r5=14.0))
+    e, tn = lauf(Ln, hn, on_, os.path.join(on_, 'keine.json'))
+    hn.setze(S, 'on')
+    for i in range(3):
+        hn.schlaf(600)
+        motor(hn)
+        hn.setze('sensor.test_l_tor', 460, sperre='false')
+        e, _ = lauf(Ln, hn, on_, os.path.join(on_, 'keine.json'), teil=tn)
+    chk('hand_min null (Schalter): fremdes An bleibt 30 min, nichts gesendet (%s)' % e.get('grund'), hn.log == [] and 'Hand ruht' in str(e.get('grund')))
+    hn.setze(S, 'off')
+    hn.schlaf(60)
+    e, _ = lauf(Ln, hn, on_, os.path.join(on_, 'keine.json'), teil=tn)
+    z_ = rahmen.json_lesen(os.path.join(on_, 'ding_luefter', 'zustand.json'))[0]
+    chk('hand_min null: wieder aus -> Hand vorbei', not z_['g_kontakte']['luefter'].get('hand'))
+    # RUECKZUG_V1 (M1): eigener Wert, der Lauf darf nicht mehr stellen
+    def l_an(**kw):
+        h_, o_ = welt(L, luefter_welt(**kw))
+        ap_ = os.path.join(o_, 'keine.json')
+        e_, t_ = lauf(L, h_, o_, ap_)
+        h_.schlaf(60)
+        motor(h_)
+        return h_, o_, ap_, t_
+    hr, orr, apr, tr = l_an()
+    os.remove(os.path.join(orr, 'ding_luefter', rahmen.MARKER))
+    e, _ = lauf(L, hr, orr, apr, teil=tr)
+    chk('RUECKZUG_KARENZ_V1: Marker gerade weg -> noch kein Rueckzug (Karenz 5 min)', len(hr.log) == 1 and any('RUECKZUG wartet' in m for m in e['meldungen']))
+    chk('RUECKZUG_STATUS_V1 (R4): waehrend der Karenz Status RUECKZUG wartet mit Restzeit, nicht OK (%s)' % e['status'][:70],
+        e['status'].startswith('RUECKZUG wartet: ') and ', noch ' in e['status'])
+    open(os.path.join(orr, 'ding_luefter', rahmen.MARKER), 'w').close()
+    hr.schlaf(120)
+    motor(hr)
+    e, _ = lauf(L, hr, orr, apr, teil=tr)
+    os.remove(os.path.join(orr, 'ding_luefter', rahmen.MARKER))
+    hr.schlaf(240)
+    motor(hr)
+    e, _ = lauf(L, hr, orr, apr, teil=tr)
+    chk('RUECKZUG_KARENZ_V1: Marker zwischendurch wieder da -> die Uhr beginnt neu (kein Rueckzug nach 4 min)', len(hr.log) == 1)
+    hr.schlaf(301)
+    motor(hr)
+    e, _ = lauf(L, hr, orr, apr, teil=tr)
+    k_ = kan(orr, 'ding_luefter')
+    chk('RUECKZUG_V1: Marker 5 min weg (--scharf) -> eigenes An einmal zurueck, Kanal RUECKZUG, stellt_hier leer (%s)' % e['status'][:60],
+        [x[2] for x in hr.log] == ['turn_on', 'turn_off'] and e['status'].startswith('RUECKZUG: Marker fehlt') and k_.get('stellt_hier') == {})
+    hr.setze(S, 'on')
+    hr.schlaf(60)
+    e, _ = lauf(L, hr, orr, apr, teil=tr)
+    chk('RUECKZUG_V1: einmal -- danach gehoert der Wert nicht mehr uns (nichts mehr gesendet)', len(hr.log) == 2)
+    hr, orr, apr, tr = l_an()
+    rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'ding_luefter': {'scharf': False, 'seit': rahmen.iso(T0), 'von': 'T'}}})
+    e, _ = lauf(L, hr, orr, apr, teil=tr, scharf=False)
+    chk('RUECKZUG_V1: ohne --scharf und ohne --rueckzug -> Schatten, nichts gesendet', len(hr.log) == 1)
+    e, _ = lauf(L, hr, orr, apr, teil=tr, scharf=False, rueckzug=True)
+    chk('RUECKZUG_V1: --rueckzug ohne --scharf, scharf.json-Eintrag false -> sofort zurueck (%s)' % e['status'][:50], [x[2] for x in hr.log] == ['turn_on', 'turn_off'] and e['status'].startswith('RUECKZUG'))
+    scharf_an()
+    hr, orr, apr, tr = l_an()
+    hr.setze(L['ha_regel'][0], 'on')
+    for i_ in range(7):
+        e, _ = lauf(L, hr, orr, apr, teil=tr, anl=Anl(ns={'ding_luefter': 'kein Test'}), scharf=False, rueckzug=True)
+        hr.schlaf(60)
+        motor(hr)
+    chk('FREMD_REIN_V1: HA-Regel an -> nie ein Rueckzug, nichts gesendet, stellt_hier und ablauf leer, Status FREMD (%s)' % e['status'][:40],
+        len(hr.log) == 1 and kan(orr, 'ding_luefter').get('stellt_hier') == {} and e['status'].startswith('FREMD') and kan(orr, 'ding_luefter').get('ablauf') is None)
+    hr, orr, apr, tr = l_an()
+    rahmen.atomar(os.path.join(mo, 'not_aus.json'), {'fassung': rahmen.NOT_AUS_FASSUNG, 'seit': rahmen.iso(T0), 'von': 'T'})
+    e, _ = lauf(L, hr, orr, apr, teil=tr, scharf=False, rueckzug=True)
+    os.remove(os.path.join(mo, 'not_aus.json'))
+    chk('RUECKZUG_KARENZ_V1: Not-Aus -> sofort zurueck', [x[2] for x in hr.log] == ['turn_on', 'turn_off'])
+    hr, orr, apr, tr = l_an()
+    hr.klebt.add(S)
+    rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'ding_luefter': {'scharf': False, 'seit': rahmen.iso(T0), 'von': 'T'}}})
+    e, _ = lauf(L, hr, orr, apr, teil=tr, scharf=False, rueckzug=True)
+    hr.schlaf(60)
+    motor(hr)
+    e2, _ = lauf(L, hr, orr, apr, teil=tr, scharf=False, rueckzug=True)
+    chk('RUECKZUG_WIEDERHOLT_V1: nicht bestaetigt -> bleibt eigener Merker, naechster Lauf wiederholt (%s)' % [x[2] for x in hr.log],
+        [x[2] for x in hr.log] == ['turn_on', 'turn_off', 'turn_off'] and kan(orr, 'ding_luefter').get('stellt_hier'))
+    hr.klebt.discard(S)
+    hr.schlaf(60)
+    motor(hr)
+    e2, _ = lauf(L, hr, orr, apr, teil=tr, scharf=False, rueckzug=True)
+    chk('RUECKZUG_WIEDERHOLT_V1: bestaetigt -> vergessen', hr.z[S]['state'] == 'off' and kan(orr, 'ding_luefter').get('stellt_hier') == {})
+    scharf_an()
+    hr, orr, apr, tr = l_an()
+    e, _ = lauf(L, hr, orr, apr, teil=tr, scharf=False, rueckzug=True, anl=Anl('eigen'))
+    chk('RUECKZUG_V1: Steller jetzt eigen -> eigener Wert zurueck (%s)' % e['status'][:50], [x[2] for x in hr.log] == ['turn_on', 'turn_off']
+        and 'Steller ist eigen' in e['status'])
+    Lm = copy.deepcopy(L)
+    Lm['schutz']['min_lauf_min'] = 30
+    hm_, om_ = welt(Lm, luefter_welt())
+    e, tm_ = lauf(Lm, hm_, om_, os.path.join(om_, 'k.json'))
+    hm_.schlaf(60)
+    os.remove(os.path.join(om_, 'ding_luefter', rahmen.MARKER))
+    e, _ = lauf(Lm, hm_, om_, os.path.join(om_, 'k.json'), teil=tm_, rueckzug=True)
+    chk('RUECKZUG_V1: Mindestlauf haelt noch -> nichts gesendet, bleibt unserer', len(hm_.log) == 1 and kan(om_, 'ding_luefter').get('stellt_hier'))
+    hm_.schlaf(30 * 60)
+    motor(hm_)
+    e, _ = lauf(Lm, hm_, om_, os.path.join(om_, 'k.json'), teil=tm_, rueckzug=True)
+    chk('RUECKZUG_V1: nach dem Mindestlauf zurueck', [x[2] for x in hm_.log] == ['turn_on', 'turn_off'])
+    hz2, oz2 = welt(H, hk_welt(30.0))
+    apz = absicht(hz2, oz2, {'heizkurve': ('anheben', {'stufe': 40}, None)})
+    e, tz2 = lauf(H, hz2, oz2, apz)
+    hz2.schlaf(60)
+    os.remove(os.path.join(oz2, 'heizkurve', rahmen.MARKER))
+    e, _ = lauf(H, hz2, oz2, apz, teil=tz2, rueckzug=True, scharf=False)
+    hz2.schlaf(301)
+    motor(hz2)
+    e, _ = lauf(H, hz2, oz2, apz, teil=tz2, rueckzug=True, scharf=False)
+    zz2 = rahmen.json_lesen(os.path.join(oz2, 'heizkurve', 'zustand.json'))[0]
+    chk('RUECKZUG_V1 Zahl: zurueck auf die Basis 30, Merker vergessen, basis.json weg (%s)' % e['status'][:40],
+        json.loads(hz2.log[-1][3]).get('value') == 30.0 and not (zz2.get('g_zahl') or {}).get('basis') and not os.path.exists(os.path.join(oz2, 'heizkurve', BASIS_DATEI)))
+    hz3, oz3 = welt(H, hk_welt(30.0))
+    apz = absicht(hz3, oz3, {'heizkurve': ('anheben', {'stufe': 40}, None)})
+    e, tz3 = lauf(H, hz3, oz3, apz)
+    hz3.setze('input_number.test_h_wunsch', 50.0, min=-100, max=100, step=10)
+    hz3.schlaf(60)
+    os.remove(os.path.join(oz3, 'heizkurve', rahmen.MARKER))
+    e, _ = lauf(H, hz3, oz3, apz, teil=tz3, rueckzug=True)
+    hz3.schlaf(301)
+    motor(hz3)
+    e, _ = lauf(H, hz3, oz3, apz, teil=tz3, rueckzug=True)
+    chk('RUECKZUG_V1 Zahl: Wert von Hand geaendert (nicht mehr unserer) -> auch nach der Karenz nichts zurueckgestellt', len(hz3.log) == 1)
+    hz4, oz4 = welt(H, hk_welt(30.0))
+    apz = absicht(hz4, oz4, {'heizkurve': ('anheben', {'stufe': 40}, None)})
+    e, tz4 = lauf(H, hz4, oz4, apz)
+    hz4.klebt.add('input_number.test_h_wunsch')
+    rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'heizkurve': {'scharf': False, 'seit': rahmen.iso(T0), 'von': 'T'}}})
+    hz4.schlaf(60)
+    e, _ = lauf(H, hz4, oz4, apz, teil=tz4, rueckzug=True, scharf=False)
+    hz4.schlaf(60)
+    motor(hz4)
+    e, _ = lauf(H, hz4, oz4, apz, teil=tz4, rueckzug=True, scharf=False)
+    chk('RUECKZUG_WIEDERHOLT_V1 Zahl: nicht bestaetigt -> Merker bleibt, wiederholt (%s)' % [json.loads(x[3])['value'] for x in hz4.log],
+        [json.loads(x[3])['value'] for x in hz4.log] == [70.0, 30.0, 30.0] and kan(oz4, 'heizkurve').get('basis'))
+    scharf_an()
+    hr, orr, apr, tr = l_an()
+    hr.schlaf(900)
+    motor(hr)
+    e, _ = lauf(L, hr, orr, apr, teil=tr, scharf=False)
+    chk('Nachsorge nur hinter der Dreifach-Sperre: Herzschlag vorbei im Schatten (ohne --scharf/--rueckzug) -> nichts', len(hr.log) == 1)
+    hr, orr, apr, tr = l_an()
+    hr.setze(L['ha_regel'][0], 'on')
+    sw9b = stellweg_des_geraets('ding_luefter', L, Anl())
+    tr.ablage = os.path.join(orr, 'ding_luefter')
+    b = rahmen.beenden('ding_luefter', tr, True, sw9b, orr, dt.datetime.fromtimestamp(hr.t, dt.timezone.utc), Anl())
+    chk('Beenden bei FREMD (HA-Regel an) -> nichts gesendet', len(hr.log) == 1)
+    hr, orr, apr, tr = l_an()
+    rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'ding_luefter': {'scharf': False, 'seit': rahmen.iso(T0), 'von': 'T'}}})
+    e, _ = lauf(L, hr, orr, apr, teil=tr)
+    chk('motor_scharf_grund: aus-Eintrag nennt "aus seit" (%s)' % e['status'][:70], 'aus seit' in e['status'])
+    scharf_an()
+    hna, ona = welt(L, luefter_welt())
+    rahmen.atomar(os.path.join(mo, 'not_aus.json'), {'fassung': rahmen.NOT_AUS_FASSUNG, 'seit': rahmen.iso(T0), 'von': 'T'})
+    e, _ = lauf(L, hna, ona, os.path.join(ona, 'k.json'))
+    os.remove(os.path.join(mo, 'not_aus.json'))
+    chk('motor_scharf_grund: Not-Aus -> aus dem Stand nichts an (%s)' % e['status'][:60], hna.log == [] and 'Not-Aus' in e['status'])
+    hzs, ozs = welt(L, luefter_welt())
+    e, tzs = lauf(L, hzs, ozs, os.path.join(ozs, 'k.json'))
+    hzs.setze(L['ha_regel'][0], 'on')
+    hzs.schlaf(900)
+    motor(hzs)
+    e, _ = lauf(L, hzs, ozs, os.path.join(ozs, 'k.json'), teil=tzs)
+    chk('FREMD_REIN_V1: Herzschlag vorbei bei HA-Regel an -> nichts gesendet, stellt_hier leer, Status FREMD (%s)' % e['status'][:40],
+        [x[2] for x in hzs.log] == ['turn_on'] and kan(ozs, 'ding_luefter').get('stellt_hier') == {} and e['status'].startswith('FREMD'))
+    hzs.setze(S, 'off')   # die HA-Regel stellt aus
+    hzs.schlaf(60)
+    e, _ = lauf(L, hzs, ozs, os.path.join(ozs, 'k.json'), teil=tzs)
+    hzs.setze(S, 'on')    # und wieder an
+    hzs.schlaf(60)
+    e, _ = lauf(L, hzs, ozs, os.path.join(ozs, 'k.json'), teil=tzs)
+    zk = (rahmen.json_lesen(os.path.join(ozs, 'ding_luefter', 'zustand.json'))[0].get('g_kontakte') or {}).get('luefter', {})
+    chk('FREMD_REIN_V1: die HA-Regel stellt anders -> eigene Merker vergessen, nichts gesendet', [x[2] for x in hzs.log] == ['turn_on'] and not zk.get('geschrieben'))
+    hz5, oz5 = welt(H, hk_welt(30.0))
+    ap5 = absicht(hz5, oz5, {'heizkurve': ('anheben', {'stufe': 40}, None)})
+    e, t5_ = lauf(H, hz5, oz5, ap5)
+    hz5.setze(H['ha_regel'][0], 'on')
+    hz5.schlaf(60)
+    hz5.setze('input_number.test_h_wunsch', 50.0, min=-100, max=100, step=10)
+    e, _ = lauf(H, hz5, oz5, ap5, teil=t5_)
+    hz5.schlaf(1900)
+    hz5.setze('input_number.test_h_wunsch', 70.0, min=-100, max=100, step=10)
+    motor(hz5)
+    ap5 = absicht(hz5, oz5, {'heizkurve': ('anheben', {'stufe': 40}, None)})
+    e, _ = lauf(H, hz5, oz5, ap5, teil=t5_)
+    chk('FREMD_REIN_V1 Zahl: HA-Regel stellt 50, spaeter 70 -> nichts gesendet, Merker vergessen, stellt_hier leer',
+        len(hz5.log) == 1 and kan(oz5, 'heizkurve').get('stellt_hier') == {} and kan(oz5, 'heizkurve').get('basis') == {} and not (rahmen.json_lesen(os.path.join(oz5, 'heizkurve', 'zustand.json'))[0].get('g_zahl') or {}).get('basis'))
+    hb6, ob6 = welt(H, hk_welt(30.0))
+    rahmen.atomar(os.path.join(ob6, 'heizkurve', BASIS_DATEI), {'fassung': 'x', 'basis': 100.0, 'geschrieben': 30.0})
+    e, _ = lauf(H, hb6, ob6, absicht(hb6, ob6, {'heizkurve': ('normal', {}, None)}), scharf=False, rueckzug=True)
+    hb6.schlaf(301)
+    motor(hb6)
+    e, _ = lauf(H, hb6, ob6, absicht(hb6, ob6, {'heizkurve': ('normal', {}, None)}), scharf=False, rueckzug=True)
+    chk('BASIS_ABLAGE_V1: fremde basis.json (andere Fassung) wird nie Basis -> nichts gestellt', hb6.log == [])
+    # KONTAKT_EINZELN_V1 (M2), HAND_KONTAKT_V1 (M3)
+    hb, ob = welt(B, bad_welt(netz=-3000.0))
+    apb = absicht(hb, ob, {'ding_bad_hk': ('gern', {}, None)})
+    e, tb = lauf(B, hb, ob, apb)
+    hb.setze('switch.test_b_unten', 'unavailable')
+    hb.setze('input_boolean.test_b_aktiv', 'off')
+    hb.schlaf(60)
+    apb = absicht(hb, ob, {'ding_bad_hk': ('gern', {}, None)})
+    e, _ = lauf(B, hb, ob, apb, teil=tb)
+    chk('KONTAKT_EINZELN_V1: unten unlesbar -> oben folgt der Regel (Freigabe aus -> aus) (%s)' % [x[2] for x in hb.log],
+        hb.z['switch.test_b_oben']['state'] == 'off' and 'unten: unlesbar' in str(e.get('grund')))
+    hb.setze('switch.test_b_oben', 'unavailable')
+    e, _ = lauf(B, hb, ob, apb, teil=tb)
+    chk('KONTAKT_EINZELN_V1: kein Kontakt lesbar -> FEHLER', e['status'].startswith('FEHLER'))
+    hb, ob = welt(B, bad_welt(netz=-3000.0))
+    apb = absicht(hb, ob, {'ding_bad_hk': ('gern', {}, None)})
+    e, tb = lauf(B, hb, ob, apb)
+    hb.schlaf(60)
+    apb = absicht(hb, ob, {'ding_bad_hk': ('aus', {}, None)})
+    e, _ = lauf(B, hb, ob, apb, teil=tb)
+    hb.setze('switch.test_b_unten', 'on')   # Hand an unten
+    hb.schlaf(60)
+    apb = absicht(hb, ob, {'ding_bad_hk': ('gern', {}, None)})
+    e, _ = lauf(B, hb, ob, apb, teil=tb)
+    hb.setze('input_boolean.test_b_aktiv', 'off')
+    hb.schlaf(60)
+    e, _ = lauf(B, hb, ob, apb, teil=tb)
+    chk('HAND_KONTAKT_V1: Hand an unten, oben folgt weiter der Regel (an, dann aus), unten bleibt (%s)' % [(json.loads(x[3])['entity_id'][-5:], x[2]) for x in hb.log],
+        hb.z['switch.test_b_oben']['state'] == 'off' and hb.z['switch.test_b_unten']['state'] == 'on' and ('_oben', 'turn_on') in [(json.loads(x[3])['entity_id'][-5:], x[2]) for x in hb.log[4:]])
+    # UEBERGABE_ZAHL_V1 (S4)
+    hs4, os4 = welt(H, hk_welt(60.0))
+    aps4 = absicht(hs4, os4, {'heizkurve': ('anheben', {'stufe': 20}, None)})
+    e, ts4 = lauf(H, hs4, os4, aps4)
+    hs4.setze(H['ha_regel'][0], 'on')
+    hs4.schlaf(60)
+    e, _ = lauf(H, hs4, os4, aps4, teil=ts4)   # FREMD, unser Wert steht noch -> Merker bleiben
+    hs4.setze('input_number.test_h_wunsch', 40.0, min=-100, max=100, step=10)   # die HA-Regel stellt 40 erst kurz vor dem Ausschalten
+    hs4.setze(H['ha_regel'][0], 'off')
+    hs4.schlaf(60)
+    aps4 = absicht(hs4, os4, {'heizkurve': ('anheben', {'stufe': 20}, None)})
+    e, _ = lauf(H, hs4, os4, aps4, teil=ts4)
+    hs5, os5 = welt(H, hk_welt(30.0))
+    aps5 = absicht(hs5, os5, {'heizkurve': ('anheben', {'stufe': 40}, None)})
+    e, ts5 = lauf(H, hs5, os5, aps5)
+    hs5.setze(H['ha_regel'][0], 'on')
+    hs5.schlaf(60)
+    e, _ = lauf(H, hs5, os5, aps5, teil=ts5)   # FREMD, die HA-Regel laesst 70 stehen
+    chk('FREMD_REIN_V1 Zahl: Wert unveraendert, aber FREMD -> Kanal stellt_hier und basis leer', kan(os5, 'heizkurve').get('stellt_hier') == {}
+        and kan(os5, 'heizkurve').get('basis') == {})
+    hs5.setze(H['ha_regel'][0], 'off')
+    hs5.schlaf(60)
+    aps5 = absicht(hs5, os5, {'heizkurve': ('normal', {}, None)})
+    e, _ = lauf(H, hs5, os5, aps5, teil=ts5)
+    chk('UEBERGABE_UNBERUEHRT_V1 (R1): unsere 70 stand unberuehrt waehrend FREMD -> Merker bleiben, normal stellt auf die Basis 30 zurueck (%s)' % [json.loads(x[3])['value'] for x in hs5.log],
+        [json.loads(x[3])['value'] for x in hs5.log] == [70.0, 30.0] and (rahmen.json_lesen(os.path.join(os5, 'heizkurve', 'zustand.json'))[0].get('g_zahl') or {}).get('basis') in (None, 30.0))
+    hs6, os6 = welt(H, hk_welt(30.0))
+    aps6 = absicht(hs6, os6, {'heizkurve': ('anheben', {'stufe': 40}, None)})
+    e, ts6 = lauf(H, hs6, os6, aps6)
+    hs6.setze(H['ha_regel'][0], 'on')
+    hs6.schlaf(60)
+    e, _ = lauf(H, hs6, os6, aps6, teil=ts6)
+    hs6.setze(H['ha_regel'][0], 'off')
+    hs6.schlaf(60)
+    e, _ = lauf(H, hs6, os6, aps6, teil=ts6)
+    hs6.schlaf(60)
+    e, _ = lauf(H, hs6, os6, aps6, teil=ts6)
+    chk('UEBERGABE_UNBERUEHRT_V1 (R1): anheben 30->70, HA-Regel 1 min an/aus, Wert unberuehrt -> kein set_value 100, Basis bleibt 30 (%s)' % [json.loads(x[3])['value'] for x in hs6.log],
+        [json.loads(x[3])['value'] for x in hs6.log] == [70.0] and (rahmen.json_lesen(os.path.join(os6, 'heizkurve', 'zustand.json'))[0].get('g_zahl') or {}).get('basis') == 30.0)
+    chk('UEBERGABE_ZAHL_V1 (S4): nach FREMD ist der Wunsch 40 die Basis -- anheben +20 -> 60, keine Hand (%s)' % e.get('grund'),
+        hs4.z['input_number.test_h_wunsch']['state'] == '60.0' and (rahmen.json_lesen(os.path.join(os4, 'heizkurve', 'zustand.json'))[0].get('g_zahl') or {}).get('basis') == 40.0)
+    # Herzschlag Zahl: Zeilen-Sperre
+    hh, oh = welt(H, hk_welt(30.0))
+    aph = absicht(hh, oh, {'heizkurve': ('anheben', {'stufe': 40}, None)})
+    e, th = lauf(H, hh, oh, aph)
+    hh.schlaf(40 * 60)
+    motor(hh)
+    a_ = json.load(open(aph))
+    a_['stand'] = rahmen.iso(dt.datetime.fromtimestamp(hh.t, dt.timezone.utc))
+    for z_ in a_['stellwege']['heizkurve']['zeilen']:
+        z_['bis'] = rahmen.iso(dt.datetime.fromtimestamp(hh.t + 600, dt.timezone.utc))
+    rahmen.atomar(aph, a_)
+    e, _ = lauf(H, hh, oh, aph, teil=th)
+    hh.schlaf(60)
+    a_['stand'] = rahmen.iso(dt.datetime.fromtimestamp(hh.t, dt.timezone.utc))
+    rahmen.atomar(aph, a_)
+    e, _ = lauf(H, hh, oh, aph, teil=th)
+    chk('HERZSCHLAG_V1 Zahl: Laufluecke -> zurueck auf die Basis, dieselbe Zeile hebt nicht wieder an (%s)' % [json.loads(x[3])['value'] for x in hh.log],
+        [json.loads(x[3])['value'] for x in hh.log] == [70.0, 30.0])
+    # Profil-Geraet (WP) stellt der Treiber in Bau 1 nie
+    WPp = _geraet(D, 'waermepumpe')
+    hw, ow = welt(WPp, {'switch.test_wp_kontakt': _w('off'), 'input_boolean.test_wp_aktiv': _w('on')})
+    rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'sg_ready': {'scharf': True}}})
+    e, _ = lauf(WPp, hw, ow, os.path.join(ow, 'keine.json'))
+    chk('PROFIL_SPERRE_V1: WP (Profil) mit Steller ha_profil -> STOPP, nichts gesendet (%s)' % e['status'][:70], hw.log == [] and 'Profil' in e['status'])
+    scharf_an()
+    # --alle: Auswahl nur Steller ha_profil, ein Prozess
+    hz = HaAttrappe(T0.timestamp())
+    for e_, z_ in luefter_welt().items():
+        hz.z[e_] = {'state': z_['state'], 'attributes': z_['attributes'], 'lc': _t(z_['last_changed']), 'lu': _t(z_['last_updated'])}
+    for e_, z_ in hk_welt(30.0).items():
+        hz.z[e_] = {'state': z_['state'], 'attributes': z_['attributes'], 'lc': _t(z_['last_changed']), 'lu': _t(z_['last_updated'])}
+    for g_ in (L, H):
+        for a_ in g_['ha_regel']:
+            hz.setze(a_, 'off')
+    oz = tempfile.mkdtemp(dir=tmp)
+    motor(hz)
+
+    class AnlAlle(Anl):
+        def stellweg(self, n):
+            r = Anl.stellweg(self, n)
+            r['steller'] = 'ha_profil' if n == 'ding_luefter' else 'eigen'
+            return r
+
+        def geraete(self):
+            return [L, H]
+    zeilen = []
+    schleife(hz, None, False, oz, os.path.join(oz, 'keine.json'), 60.0, None, True, zeilen.append, hz.uhr, hz.schlaf,
+             lambda: dt.datetime.fromtimestamp(hz.t, dt.timezone.utc), AnlAlle())
+    chk('--alle: nur das Geraet mit Steller ha_profil laeuft (Luefter) (%s)' % [x[26:80] for x in zeilen],
+        any(' ding_luefter ' in x for x in zeilen) and not any(' heizkurve ' in x for x in zeilen))
+    # EINMAL_OHNE_BEENDEN_V1: --alle --scharf --einmal stellt und beendet NICHT; ohne --einmal (--dauer) beendet es geordnet
+    open(os.path.join(oz, 'ding_luefter', rahmen.MARKER), 'w').close()
+    scharf_an()
+    zeilen = []
+    schleife(hz, None, True, oz, os.path.join(oz, 'keine.json'), 60.0, None, True, zeilen.append, hz.uhr, hz.schlaf,
+             lambda: dt.datetime.fromtimestamp(hz.t, dt.timezone.utc), AnlAlle())
+    chk('EINMAL_OHNE_BEENDEN_V1: --einmal --scharf: an gestellt, kein Beenden, bleibt an (%s)' % [x[2] for x in hz.log],
+        [x[2] for x in hz.log] == ['turn_on'] and not any('BEENDET' in x for x in zeilen) and hz.z[S]['state'] == 'on')
+    zeilen = []
+    hz.schlaf(60)
+    motor(hz)
+    schleife(hz, None, True, oz, os.path.join(oz, 'keine.json'), 60.0, 30.0, False, zeilen.append, hz.uhr, hz.schlaf,
+             lambda: dt.datetime.fromtimestamp(hz.t, dt.timezone.utc), AnlAlle())
+    chk('ohne --einmal (--dauer): geordnetes Beenden -> aus (%s)' % [x[2] for x in hz.log], hz.log[-1][2] == 'turn_off' and any('BEENDET' in x for x in zeilen))
+    k_alt = kan(oz, 'ding_luefter')
+    k_ = kanal_uebersprungen(oz, 'ding_luefter', 'UEBERSPRUNGEN: Zeitbudget 22 s des Laufs verbraucht', dt.datetime.fromtimestamp(hz.t + 5, dt.timezone.utc))
+    k2_ = kan(oz, 'ding_luefter')
+    chk('ZEITBUDGET_REIHE_V1 (S5): uebersprungen -> Kanal mit echtem Stand, Schutzfelder bleiben', k2_.get('status', '').startswith('UEBERSPRUNGEN')
+        and k2_.get('stand') == rahmen.iso(dt.datetime.fromtimestamp(hz.t + 5, dt.timezone.utc)) and k2_.get('stellt_hier') == k_alt.get('stellt_hier'))
+    chk('ZEITBUDGET_REIHE_V1 (S5): Reihenfolge nach Alter des letzten Kanals', _kanal_stand(oz, 'ding_luefter') > _kanal_stand(oz, 'heizkurve'))
+    hzz = HaAttrappe(T0.timestamp())
+    zeit, schritt_s = [0.0], [8.0]
+
+    class Lahm(HaAttrappe):
+        def zustand(self, eid):
+            zeit[0] += schritt_s[0]
+            return HaAttrappe.zustand(self, eid)
+    hl = Lahm(T0.timestamp())
+    hl.z = hz.z
+    ol = tempfile.mkdtemp(dir=tmp)
+    for n_, alt_s in (('ding_luefter', 60), ('heizkurve', 3600)):
+        os.makedirs(os.path.join(ol, n_))
+        rahmen.atomar(os.path.join(ol, n_, 'kanal.json'), {'stand': rahmen.iso(dt.datetime.fromtimestamp(hl.t - alt_s, dt.timezone.utc)), 'status': 'OK'})
+    zl2 = []
+
+    class AnlZwei(AnlAlle):
+        def stellweg(self, n):
+            r = Anl.stellweg(self, n)
+            r['steller'] = 'ha_profil'
+            return r
+    schleife(hl, None, False, ol, os.path.join(ol, 'keine.json'), 60.0, None, True, zl2.append, lambda: hl.t + zeit[0], hl.schlaf,
+             lambda: dt.datetime.fromtimestamp(hl.t, dt.timezone.utc), AnlZwei())
+    chk('ZEITBUDGET_REIHE_V1: Budget verbraucht -> das zuletzt gelaufene (Luefter) UEBERSPRUNGEN mit Kanal, das aeltere (Heizkurve) lief (%s)' % [x[26:70] for x in zl2],
+        any(' ding_luefter UEBERSPRUNGEN' in x for x in zl2) and not any(' heizkurve UEBERSPRUNGEN' in x for x in zl2)
+        and kan(ol, 'ding_luefter').get('status', '').startswith('UEBERSPRUNGEN'))
+    # Zeitbudget: das zweite Geraet bekommt nur den Rest (hoechstens GERAET_MAX_S)
+    gesehen = {}
+    alt_gt = globals()['GeraetTeil']
+
+    class Spion(alt_gt):
+        def lesen(self, zustand):
+            gesehen[self.name] = self.max_s
+            return alt_gt.lesen(self, zustand)
+    globals()['GeraetTeil'] = Spion
+    try:
+        zeit[0], schritt_s[0] = 0.0, 3.0
+        ol2 = tempfile.mkdtemp(dir=tmp)
+        for n_, alt_s in (('ding_luefter', 60), ('heizkurve', 3600)):
+            os.makedirs(os.path.join(ol2, n_))
+            rahmen.atomar(os.path.join(ol2, n_, 'kanal.json'), {'stand': rahmen.iso(dt.datetime.fromtimestamp(hl.t - alt_s, dt.timezone.utc)), 'status': 'OK'})
+        schleife(hl, None, False, ol2, os.path.join(ol2, 'keine.json'), 60.0, None, True, [].append, lambda: hl.t + zeit[0], hl.schlaf,
+                 lambda: dt.datetime.fromtimestamp(hl.t, dt.timezone.utc), AnlZwei())
+    finally:
+        globals()['GeraetTeil'] = alt_gt
+    chk('ZEITBUDGET: erstes Geraet hoechstens GERAET_MAX_S, das zweite nur den Rest des Laufs (%s)' % gesehen,
+        gesehen.get('heizkurve') == GERAET_MAX_S and gesehen.get('ding_luefter') is not None and gesehen['ding_luefter'] < EINMAL_GESAMT_S - 5)
+    # Not-Aus: das Umfeld (Reserve) sieht keine Absicht
+    rahmen.atomar(os.path.join(mo, 'not_aus.json'), {'fassung': rahmen.NOT_AUS_FASSUNG, 'seit': rahmen.iso(T0), 'von': 'T'})
+    apn = os.path.join(tmp, 'absicht_na.json')
+    rahmen.atomar(apn, {'fassung': rahmen.ABSICHT_FASSUNG, 'stand': rahmen.iso(T0), 'status': 'OK', 'plan_status': 'OK', 'stellwege': {}})
+    chk('absicht_roh: Not-Aus -> keine Absicht fuer das Umfeld', absicht_roh(apn, T0) is None)
+    os.remove(os.path.join(mo, 'not_aus.json'))
+    chk('absicht_roh: ohne Not-Aus -> die Absicht', isinstance(absicht_roh(apn, T0), dict))
+    chk('EINMAL_OHNE_BEENDEN_V1: Marke woertlich im Code (die App sucht sie)', 'EINMAL_OHNE_BEENDEN_V1' in open(os.path.abspath(__file__), encoding='ascii').read())
+
+
+def _selbsttest_werkzeuge(chk, D, tmp):
+    L = _geraet(D, 'luefter')
+    chk('entities_des_geraets: Kontakt, Fuehler, Bedingungen, Zeuge', all(e in entities_des_geraets(L) for e in (
+        'switch.test_l_kontakt', 'sensor.test_l_quelle1', 'sensor.test_l_tor', 'input_number.test_l_puffer_min',
+        'sensor.test_l_politik')))
+    sw = stellweg_des_geraets('ding_luefter', L, type('A', (), {'stellweg': staticmethod(lambda n: (_ for _ in ()).throw(KeyError(n))),
+                                                              'ordner': staticmethod(lambda: tmp)})())
+    chk('stellweg_des_geraets: alter Standort ohne Ding-Stellweg -> roh, Steller niemand, hand_pause 3600 s', sw['steller'] == 'niemand' and sw['hand_pause_s'] == 3600.0)
+    A = {'dinge': [{'id': 'luefter', 'art': 'verbraucher', 'platz': None, 'geraet': dict((k_, v_) for k_, v_ in D['luefter'].items() if k_ not in ('id', 'stellweg'))}], 'stellwege': {'ding_luefter': 'ha_profil'}}
+    os.makedirs(os.path.join(tmp, 'anl'), exist_ok=True)
+    rahmen.atomar(os.path.join(tmp, 'anl', 'anlage.json'), A)
+    M = type('A', (), {'stellweg': staticmethod(lambda n: (_ for _ in ()).throw(KeyError(n))), 'ordner': staticmethod(lambda: os.path.join(tmp, 'anl')),
+                       'katalog': staticmethod(lambda: {'geraete_vorlagen': {'luefter_abwaerme': {'schutz': {'hand_min': 99, 'x': 1}}}})})()
+    G = geraete_holen(M)
+    chk('geraete_holen roh: id, stellweg ding_luefter, Vorlage tief gemischt (Geraet gewinnt)', len(G) == 1 and G[0]['id'] == 'luefter' and G[0]['stellweg'] == 'ding_luefter'
+        and G[0]['schutz']['hand_min'] == 60 and G[0]['schutz']['x'] == 1)
+    chk('stellweg_des_geraets roh: Steller aus anlage.json', stellweg_des_geraets('ding_luefter', G[0], M)['steller'] == 'ha_profil')
+
+
+# ---------------- Mutanten ----------------
+MUTANTEN = [
+    ("if not gef >= P['ziel.gefaelle_min_k']:", "if not gef > P['ziel.gefaelle_min_k']:", 'L5 Gefaelle-Grenze'),
+    ("noetig = hn is not None and zz['wert'] < hn and (immer or gern_frei)", "noetig = hn is not None and zz['wert'] <= hn and (immer or gern_frei)", 'L4 Ziel-Grenze'),
+    ("gern_gilt = hg is not None and (not gg or gg[0] <= hg <= gg[1])", "gern_gilt = hg is not None", 'L7 gern_gueltig'),
+    ("r = (t - lc) >= _zahl(b['seit_min']) * 60.0", "r = True", 'L7/L14 seit_min'),
+    ("            except _Fehler as e_:\n                P['_unlesbar.hoechstens.' + k] = str(e_)", "            except ValueError as e_:\n                P['_unlesbar.hoechstens.' + k] = str(e_)", 'L17 STUFE_EINZELN'),
+    ("if not unl and b.get('frisch_min') is not None and not _frisch(werte, b['entity'], t, _zahl(b['frisch_min'])):", "if False:", 'L9 frisch_min'),
+    ("return b.get('unlesbar') == 'wahr', True, text\n    if r and", "return False, True, text\n    if r and", 'unlesbar wahr/falsch'),
+    ("gern_abs = wort in ('gern', 'vorladen') and", "gern_abs = wort in ('gern', 'vorladen', 'frei') and", 'L8 nur gern/vorladen'),
+    ("            wort = 'frei'\n            teile['absicht']", "            wort = 'gern'\n            teile['absicht']", 'ohne_plan wie frei'),
+    ("grenze = soll + plus + (h if an[k['id']] else -h)", "grenze = soll + plus + h", 'B4 Hysterese'),
+    ("plus = (P.get('ziel.plus_k') or 0.0) if vorladen else 0.0", "plus = 0.0", 'B4 Vorladen plus'),
+    ("schwelle = ue['aus_w'][k - 1] if n_an >= k else ue['ein_w'][k - 1]", "schwelle = ue['ein_w'][k - 1]", 'B8 aus_w bei laufenden'),
+    ("on = berechtigt[:stufe_max]", "on = berechtigt[-stufe_max:] if stufe_max else []", 'B9 Vorrang Listenfolge'),
+    ("if heute is not None and mx is not None and heute >= mx:", "if heute is not None and mx is not None and heute > mx:", 'B5 Budget-Grenze'),
+    ("mx = P.get('budget.max_kwh_vorladen') if vorladen else P.get('budget.max_kwh')", "mx = P.get('budget.max_kwh')", 'B5 Budget Vorladen'),
+    ("        if will and not laeuft:\n            summe += w", "        if will:\n            summe += w", 'B6 Reserve laeuft'),
+    ("v = max(0.0, max(0.0, -netz) - res + eig)", "v = max(0.0, -netz) - res + eig", 'B6 frei nie negativ'),
+    ("        if L and t - L[-1][0] < 30.0:\n            L[-1] = [t, v]", "        if False:\n            L[-1] = [t, v]", 'B7 ein Wert je Minute'),
+    ("if ts is None or not (t - ts) / 3600.0 < mh:", "if ts is None:", 'B3 max_alter_h'),
+    ("if m is not None and ((ub_s is not None and ub_s != m) or (_t(m) is not None and _t(m) <= t)):", "if m is not None and (_t(m) is not None and _t(m) <= t):", 'H2 Merker je Ankunft'),
+    ("im_fenster = fa is not None and fb is not None and fa <= t < fb and not (m is not None and m == ub_s)", "im_fenster = fa is not None and fb is not None and fa <= t < fb", 'H2 Vorheizen haelt'),
+    ("            return fertig(klemm(b_eff + d), 'Urlaub mit Anhebung", "            return fertig(klemm(fw + d), 'Urlaub mit Anhebung", 'H7 Estrich im Urlaub'),
+    ("        elif not im_fenster and wort != 'wert':\n            return fertig(rueck,", "        elif False:\n            return fertig(rueck,", 'H6 fertig erst mit Bestaetigung'),
+    ("and abs(bs - bv) <= 10 and bst is not None and abs(bst - ist) <= TOL:", "and abs(bs - bv) <= 10:", 'H9 ETA zeigt den Wunsch'),
+    ("        return fertig(ist, 'Hand: %s", "        return fertig(klemm(b_eff + d), 'Hand: %s", 'H8 Hand-Pause'),
+    ("        self._vor_dienst()   # FREMD_HA_V1 (FREMD_REIN_V1): vor JEDEM schreibenden Dienst, ohne Ausnahme", "        pass", 'FREMD vor jedem Dienst'),
+    ("            if st != 'off':\n                return 'FREMD", "            if st not in ('off', 'unavailable', None):\n                return 'FREMD", 'FREMD unavailable/fehlt'),
+    ("st = self._fremd is None and self.art() != 'empfehlung' and not (self.g.get('schalten') or {}).get('profil') and not self._fremd_text", "st = self._fremd is None and self.art() != 'empfehlung'", 'Profil-Sperre / Hand bis Normal'),
+    ("                if (g is None and self.uebernahme and self._fz is not None", "                if (g is None and self._fz is not None", 'Uebernahme nur scharf'),
+    ("lc is not None and lc <= self._fz + 1.0", "lc is not None", 'S3 Uebernahme nur, was waehrend FREMD stand'),
+    ("        if not self._fremd and self.uebernahme and self._fz is not None and not unberuehrt:   # UEBERGABE_ZAHL_V1", "        if False:   # UEBERGABE_ZAHL_V1", 'S4 Zahl: nach FREMD ist der Wunsch die Basis'),
+    ("        unberuehrt = g0 is not None and abs(ist - g0) <= TOL", "        unberuehrt = False", 'R1 unberuehrt: Merker bleiben'),
+    ("                    if st_.startswith('OK'):   # RUECKZUG_STATUS_V1", "                    if False:   # RUECKZUG_STATUS_V1", 'R4 Status waehrend der Karenz'),
+    ("        elif sp_.get('scharf_aufruf') or rueckzug:   # RUECKZUG_V1", "        elif False:   # RUECKZUG_V1", 'M1 RUECKZUG ueberhaupt'),
+    ("        elif sp_.get('scharf_aufruf') or rueckzug:   # RUECKZUG_V1", "        elif True:   # RUECKZUG_V1", 'M1 RUECKZUG nur mit --scharf oder --rueckzug'),
+    ("        if not self._ok or not sp_ or self._fremd:   # FREMD_REIN_V1", "        if not self._ok or not sp_:   # FREMD_REIN_V1", 'N1 Nachsorge nie bei FREMD'),
+    ("            if self._fremd and g is not None and st != g:   # FREMD_REIN_V1", "            if False:   # FREMD_REIN_V1", 'N1 FREMD: Merker vergessen (Schalter)'),
+    ("        x = None if dev._fremd else dev.ablauf(z)", "        x = dev.ablauf(z)", 'N1 kein Ablauf in FREMD (Kanal)'),
+    ("if (dev.art() == 'zahl' and not dev._fremd) else None", "if dev.art() == 'zahl' else None", 'N1 basis leer in FREMD (Kanal)'),
+    ("        if self._fremd and g is not None and abs(ist - g) > TOL and not (vw is not None", "        if False and g is not None and abs(ist - g) > TOL and not (vw is not None", 'N1 FREMD: Merker vergessen (Zahl)'),
+    ("if (dev._werte and not dev._fremd) else {}", "if dev._werte else {}", 'N1 stellt_hier leer in FREMD'),
+    ("            if fall == 'RUECKZUG' and self.art() == 'zahl' and gesendet and ok:", "            if fall == 'RUECKZUG' and self.art() == 'zahl' and gesendet:", 'N5 Zahl vergessen erst nach Bestaetigung'),
+    ("            if not sofort and (self._jetzt or self.uhr()) - seit < RUECKZUG_KARENZ_S:", "            if False:", 'N6 Karenz'),
+    ("            sofort = getattr(self, 'motor_sofort', False) or not sp_.get('steller_passt')", "            sofort = False", 'N6 sofort bei Not-Aus/Eintrag false/Steller'),
+    ("            if z0.pop('g_darf_nicht_seit', None) is not None:", "            if False:", 'N6 Uhr beginnt neu'),
+    ("ab.get('fassung') == FASSUNG and _zahl(ab.get('basis')) is not None", "_zahl(ab.get('basis')) is not None", 'basis.json nur eigene Fassung'),
+    ("        darf = erg.get('betrieb') == 'scharf'\n        if not self._ok or not sp_ or self._fremd:", "        darf = True\n        if not self._ok or not sp_ or self._fremd:", 'Nachsorge nur hinter der Dreifach-Sperre'),
+    ("            if st not in ('on', 'off'):   # KONTAKT_EINZELN_V1\n", "            if st not in ('on', 'off'):   # KONTAKT_EINZELN_V1\n                return False\n", 'M2 ein unlesbarer Kontakt blockiert nicht'),
+    ("                if k['id'] in self._unlesbar or k['id'] in self._pausiert:   # KONTAKT_EINZELN_V1 / HAND_KONTAKT_V1", "                if k['id'] in self._unlesbar:   # KONTAKT_EINZELN_V1 / HAND_KONTAKT_V1", 'M3 Hand ruht je Kontakt'),
+    ("                    self._pausiert[k['id']] = kz.get('hand') or 'Hand'", "                    self._pausiert = dict((x['id'], 'Hand') for x in self.kontakte())", 'M3 Hand pausiert nur diesen Kontakt'),
+    ("                zustand['g_sperr_zeile'] = self._zeile", "                pass", 'Zeilen-Sperre nach dem Herzschlag'),
+    ("                    tl.max_s = min(GERAET_MAX_S, rest)", "                    tl.max_s = GERAET_MAX_S", 'Zeitbudget: Rest je Geraet'),
+    ("    if sp.get('not_aus') is not None:\n        return None\n    a, _g = rahmen.json_lesen(pfad)", "    a, _g = rahmen.json_lesen(pfad)", 'absicht_roh Not-Aus'),
+    ("        w_, _u, tx = bedingung(sz['freigabe'], werte, t, fm)\n        if not w_:", "        w_, _u, tx = bedingung(sz['freigabe'], werte, t, fm)\n        if False:", 'Freigabe (aus von Hand)'),
+    ("        if (wo.get('noetig') or {}).get('ohne_plan'):\n            wort = 'frei'", "        if True:\n            wort = 'frei'", 'ohne Absicht Normalzustand (ohne_plan false)'),
+    ("            if b is not None and g is not None and ist is not None and abs(ist - g) <= TOL and abs(g - b) > TOL:\n                r.append((eid, b, None))", "            if b is not None and ist is not None and abs(ist - b) > TOL:\n                r.append((eid, b, None))", 'nur eigene Werte (Zahl)'),
+    ("            self._dienst(eid, ziel, gesendet)\n                if kid is not None:", "            self._dienst(eid, ziel, gesendet, True)\n                if kid is not None:", 'Beenden nie bei FREMD'),
+    ("        if sp.get('not_aus') is not None:\n            return sp['not_aus'].get('grund') or 'Not-Aus'", "        if False:\n            return sp['not_aus'].get('grund') or 'Not-Aus'", 'motor_scharf_grund Not-Aus'),
+    ("        if name in (sp.get('aus') or {}):\n            return sp['aus'][name]", "        if False:\n            return sp['aus'][name]", 'motor_scharf_grund aus-Eintrag'),
+    ("                    if rest < 2.0:", "                    if False:", 'Zeitbudget ueberspringen'),
+    ("            R = sorted(R, key=lambda g_: _kanal_stand(ordner, g_['stellweg']))", "            R = list(R)", 'S5 Reihenfolge nach Alter (Selbsttest prueft _kanal_stand)'),
+    ("                    if st == 'on':   # HAND_KONTAKT_V1", "                    if True:   # HAND_KONTAKT_V1", 'Hand nur fremdes An'),
+    ("    dev.umfeld = umfeld_bauen(geraete if geraete is not None else [g], absicht_roh(ap, t), t.timestamp())", "    dev.umfeld = umfeld_bauen(geraete if geraete is not None else [g], a, t.timestamp())", 'Umfeld ohne scharf.json'),
+    ("                if b is not None and b >= t:\n                    kz['bis'] = t + self.ablauf_s()", "                if True:\n                    kz['bis'] = t + self.ablauf_s()", 'Herzschlag-Ablauf'),
+    ("        sw['nicht_scharf'] = 'Motor: %s' % motor_aus\n    a, _ga", "        pass\n    a, _ga", 'scharf.json des Motors'),
+    ("        if not (isinstance(e, dict) and e.get('scharf') is True):\n            return 'scharf.json ohne", "        if False:\n            return 'scharf.json ohne", 'GERAETE_SCHARF_V1 opt-in'),
+    ("if gilt:\n                return {'ok': True, 'wort': None, 'roh': {'test': text}", "if False:\n                return {'ok': True, 'wort': None, 'roh': {'test': text}", 'TEST_SPERRE'),
+    ("    sw['hand_pause_s'] = hm * 60.0 if hm is not None and hm >= 0 else 0.0", "    sw['hand_pause_s'] = 0.0", 'L13 hand_min'),
+    ("        for g in ([] if einmal else R):   # EINMAL_OHNE_BEENDEN_V1", "        for g in R:   # EINMAL_OHNE_BEENDEN_V1", 'EINMAL_OHNE_BEENDEN_V1 kein Beenden'),
+]
+
+
+def mutanten():
+    hier = os.path.abspath(__file__)
+    basis = os.path.dirname(hier)
+    quelle = open(hier, encoding='ascii').read()
+    i = quelle.index('\nMUTANTEN = [')   # nur der Code vor der Liste wird verfaelscht
+    code, rest = quelle[:i], quelle[i:]
+    ok, fehl = 0, 0
+    r0 = subprocess.run([sys.executable, '-B', hier, '--selbsttest'], capture_output=True, text=True, timeout=300)
+    if r0.returncode != 0 or not r0.stdout.strip().endswith(' 0 FEHL'):   # die Gegenprobe: ohne Verfaelschung gruen, sonst zaehlt kein Mutant
+        print('FEHL Grundlauf ohne Mutation ist nicht gruen: %s' % (r0.stdout.strip().splitlines() or [''])[-1])
+        print('%s MUTANTEN: 0 ok / 1 FEHL' % FASSUNG)
+        return 1
+    for alt, neu, was in MUTANTEN:
+        n = code.count(alt)
+        if n != 1:
+            print('FEHL Mutant %s: Stelle %d-mal gefunden' % (was, n))
+            fehl += 1
+            continue
+        td = tempfile.mkdtemp(prefix='tg_mut_')
+        try:
+            os.makedirs(os.path.join(td, 'basis'))
+            for f in ('__init__.py', 'treiber.py', 'treiber_entity.py'):
+                shutil.copy2(os.path.join(basis, f), os.path.join(td, 'basis', f))
+            with open(os.path.join(td, 'basis', 'treiber_geraet.py'), 'w', encoding='ascii') as fh:
+                fh.write(code.replace(alt, neu) + rest)
+            r = subprocess.run([sys.executable, '-B', os.path.join(td, 'basis', 'treiber_geraet.py'), '--selbsttest'], capture_output=True, text=True, timeout=300)
+            letzte = (r.stdout.strip().splitlines() or [''])[-1]
+            if r.returncode != 0 and ' 0 FEHL' not in letzte:
+                ok += 1
+            else:
+                fehl += 1
+                print('FEHL Mutant beisst nicht: %s (%s)' % (was, letzte))
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+    print('%s MUTANTEN: %d ok / %d FEHL' % (FASSUNG, ok, fehl))
+    return 1 if fehl else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

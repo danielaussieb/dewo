@@ -1,5 +1,41 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V15, 11.12.2026, App 0.14.0, Paket 5 Q2, EVCC_MOTOR_V1: die evcc-Adresse aus
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V16, 12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, Vertrag
+ein/claude/GERAET_V1.md par. 0, 4-6; Rueckweg: Schalter GERAETE_TREIBER unten auf False -- dann wie V15):
+  GERAETE_TREIBER_V1 Die App fuehrt den Geraete-Treiber: ein Lauf 'geraete' = basis/treiber_geraet.py --alle --scharf --einmal (Code des Pakets
+                     bzw. der Stuetze im Kettenheim, Nutzer kette) je Minute im Faden des Stellers direkt nach d2 (vor Gruppe, Leser, Kern), eigener
+                     Prozess mit Zeitlimit GERAETE_ZEIT_S, wartet hoechstens GERAETE_WARTE_S auf die eine Sperre (sonst faellt die Minute aus, gezaehlt)
+                     -- der Steller-Faden haengt nie an ihm. --einmal: ein Durchgang je Prozess wie d2 --live (ein Dauerprozess des Nutzers widerspricht
+                     NUTZER_RESTE_V1: nach jedem Schritt endet jeder Prozess des Nutzers). Scharf (--scharf) nur, wenn der Treiber die Marke
+                     EINMAL_OHNE_BEENDEN_V1 traegt (mit --einmal kein geordnetes Beenden am normalen Ende -- sonst stellte er jede Minute den
+                     Normalzustand); ohne die Marke laeuft er ohne --scharf (Schatten, Kanal), Grund in der Auskunft. Frisch vor JEDEM Lauf, sonst kein Lauf und alle Geraete-Marker weg: (a) eigener Standort
+                     (nie am Pruefstandort), (b) Schreiber 'geraete' in schreiber.json an, (c) kein Rechner (weder Option stuetze_von noch
+                     rechner.json -- Geraete stellt die App erst nach U5), (d) Stuetze/Paket ohne Fehler und basis/treiber_geraet.py als
+                     einfache Datei im Kettenheim, (e) Lesetor lebt, Schreibtor ab V5 (GERAETE_GLIEDER_V1) lebt, Schluessel des Motors liegt,
+                     (f) der Standort hat mindestens ein Geraet mit Steller ha_profil (basis/geraete_tabelle.py mit basis.anlage). Je Geraet mit
+                     Steller ha_profil, ohne nicht_scharf und mit bestandenem Stellweg-Test (/data/einrichtung/stellweg_test/*_<stellweg>_
+                     bericht.json, Fassung STELLWEG_TEST_V1, steller ha_profil, ergebnis bestanden, hoechstens 30 Tage -- wie motor.py
+                     test_bestanden; GERAETE_TEST_KONFIG_V1: dorthin uebernimmt die App jeden Lauf die Berichte, die der Betreiber in
+                     <Konfigurationsordner>/stellweg_test/ legt -- nur solche Dateien, gepruefte Form, mtime der Quelle) legt die App den Treiber-Marker treiber/<stellweg>/SCHARF_OK im Kettenheim an (abgeleitet wie die Freigaben
+                     von d2: weg, sobald eine Bedingung fehlt, beim Start vor T4, am Faden- und App-Ende); die anderen laufen im Schatten
+                     (der Treiber schreibt seinen Kanal immer -- der Fehlerkanal, den Motor und Waechter lesen). TREIBER_MOTOR_ORDNER=/data/motor:
+                     der Treiber liest Zustand, Not-Aus und scharf.json des Motors der App selbst (Rahmen SPERRE_V1, MOTOR_STOPP_V1, GERAETE_SCHARF_V1
+                     -- ein Geraet ist nur mit "scharf true" des Betreibers nach Plan, sonst stellt er nur seine eigenen Werte zurueck); keine Kopie. Die
+                     scharf-Datei des Schreibtors nennt genau die Stellwege mit Marker (bis = Zeitlimit + 30 s), nur solange der Lauf laeuft.
+                     Umgebung wie die Manager: HASS_URL = Lesetor (liest Fuehler und automation.* der ha_regel), SCHREIB_URL = Schreibtor (nur
+                     die Glieder der Geraete), ES_IN_APP=1, kein MQTT, kein ES_SCHATTEN. Auskunft stellwege.geraete (nur mit Geraeten oder
+                     Schalter an). T4 (GERAETE_T4_V1): am eigenen Standort darf ein Geraete-Stellweg mit Steller ha_profil in nicht_scharf
+                     fehlen, dann ist auch der Schluessel des Motors erlaubt, und Berichte von Stellweg-Tests dieser Stellwege (nur die Dateien
+                     *_<stellweg>_bericht.json|bericht.txt|sicherung.json in /data/einrichtung/stellweg_test) zaehlen nicht als Hindernis.
+                     Ohne Geraete am Standort und ohne Schalter: alles wie V15 (kein Lauf, keine Anfrage, keine neue Auskunft).
+  RUECKZUG_V1 (Zweitpruefung M1, Entscheidung der Hauptsitzung): faellt der Marker weg (Test aelter als 30 Tage, Schalter aus, nicht_scharf,
+                     Schluessel, Code ...), blieben eigene An-Werte stehen. Darum ruft die App den Treiber JEDE Minute mit --alle --einmal --rueckzug
+                     (eigene Nicht-Normal-Werte einmal zurueck auf normal, auch ohne --scharf), sobald der Lauf technisch moeglich ist: eigener
+                     Standort mit einem Geraet mit Steller ha_profil, kein Rechner, die App stoppt nicht, Treiber im Kettenheim, Lesetor und Schreibtor
+                     ab V5 leben -- auch mit Schalter aus (das Schreibtor bleibt dafuer an: leser_braucht_tor). --scharf und Marker nur, wenn (a)-(f)
+                     erfuellt sind UND der Treiber die Marken EINMAL_OHNE_BEENDEN_V1 und RUECKZUG_V1 traegt; ohne RUECKZUG_V1 im Treiber wie vorher
+                     (Schalter an: Schatten ohne --rueckzug, sonst kein Lauf). Das Schreibtor bekommt --geraete-heim (Kettenheim: Basis des Treibers
+                     fuer den Rueckzug einer Zahl) und laesst ohne scharf nur den Rueckzug auf den Normalwert durch (schreibtor.py RUECKZUG_V1).
+vorher APP_START_V15 (11.12.2026, App 0.14.0, Paket 5 Q2, EVCC_MOTOR_V1: die evcc-Adresse aus
 evcc.json -- dieselbe Quelle und Pruefung wie das Lesetor (evcc_lage) -- geht als EVCC_URL an den Motor der App (motor/motor.py MOTOR_V12 EVCC_STAND_V1
 liest sie fuer den Selbsttest der Geraete, Steller evcc); ohne gueltige evcc.json kein EVCC_URL, und eines aus der Umgebung der App faellt immer weg
 (keine zweite Quelle); der Waechter bekommt es nie. Schalter EVCC_MOTOR. Dazu GERAETE_APP_V1 (Schalter GERAETE_APP): liegt im Konfigurationsordner
@@ -304,7 +340,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V15'   # EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V16'   # GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -539,10 +575,12 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
     NS = d.get('nicht_scharf')
     eingerichtet = STELLEN and art == 'eigen' and t4_eingerichtet(d, k)   # APP_T4_V5: d2 darf in der App stellen (Steller eigen)
     g_ein = t4_gruppe(d, k) if (STELLEN and GRUPPE and art == 'eigen') else []   # GRUPPE_GEN24_V1: eingerichtete Stellwege der Gruppe
+    g_ger = t4_geraete(anlage_dir, d) if art == 'eigen' else []   # GERAETE_T4_V1: Geraete-Stellwege mit Steller ha_profil
     if not isinstance(NS, dict):
         g.append('nicht_scharf fehlt (jeder Stellweg muss nicht scharf sein)')
     else:
         offen = [s for s in SW if not (isinstance(NS.get(s), str) and NS[s].strip()) and s not in g_ein and not (eingerichtet and s == STELLWEG_APP)]
+        offen = [s for s in offen if s not in g_ger]   # GERAETE_T4_V1: ein Geraete-Stellweg mit Steller ha_profil darf fehlen
         if offen:
             g.append('nicht_scharf: %d von %d Stellwegen ohne Eintrag mit Grund (%s)' % (len(offen), len(SW), ', '.join(offen)))
     if not SW:
@@ -551,12 +589,13 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
     for w, dirs, files in os.walk(data_dir):
         marker += sum(1 for f in files + dirs if f == 'SCHARF_OK'   # Zweitpruefer e3412d KANN-3: auch als Ordner/Verweis (motor.py: os.path.exists)
                       and not (STELLEN and f in files and abgeleitet_rel(os.path.join(w, f), os.path.join(data_dir, 'kette'))))   # APP_T4_V5: nur fremde Marker
-        if os.path.basename(w) == 'stellweg_test' and (files or dirs):
+        if os.path.basename(w) == 'stellweg_test' and (files or dirs) and not t4_geraete_tests(w, files, dirs, data_dir, g_ger):   # GERAETE_T4_V1
             tests += 1
     if marker:
         g.append('%d Marker-Dateien SCHARF_OK unter %s' % (marker, data_dir))
     if tests:
         g.append('Stellweg-Test unter %s vorhanden' % data_dir)
+    eingerichtet = eingerichtet or bool(g_ger)   # GERAETE_T4_V1: ein Geraet mit Steller ha_profil erlaubt den Schluessel wie d2 (nach dieser Zeile liest T4 eingerichtet nicht mehr)
     if os.path.lexists(os.path.join(data_dir, 'motor', '.schluessel')) and not (eingerichtet or g_ein):   # APP_T4_V3; V5/GRUPPE_GEN24_V1: erlaubt, wenn d2 oder die Gruppe in der App stellen darf
         g.append('Schluessel des Schreibwegs unter %s/motor vorhanden' % data_dir)
     return art, g
@@ -566,6 +605,8 @@ def abgeleitet_rel(pfad, kette):
     """APP_T4_V5 / STELLEN_V1: ist pfad genau eine der abgeleiteten Freigaben im Kettenheim kette (eine einfache Datei, kein Verweis)?"""
     try:
         rel = os.path.relpath(pfad, kette).replace(os.sep, '/')
+        if GERAETE_TREIBER and _GERAETE_MARKER.match(rel) and rel not in ABGELEITET_ALLE:   # GERAETE_T4_V1: ein Treiber-Marker eines Geraets
+            return rel in geraete_marker_rels(os.path.join(os.path.dirname(kette), 'anlage'), kette) and stat.S_ISREG(os.lstat(pfad).st_mode)
         return rel in ABGELEITET_ALLE and stat.S_ISREG(os.lstat(pfad).st_mode)   # GRUPPE_GEN24_V1: auch die der Gruppe
     except (OSError, ValueError):
         return False
@@ -1178,6 +1219,26 @@ WAECHTER_NAMEN = os.path.join(DATA, 'motor', 'waechter_namen.json')   # EIGEN_ST
 WAECHTER_NAMEN_FASSUNG = 'WAECHTER_NAMEN_V1'
 WAECHTER_CODE_KENNUNG = "MELDE_FASSUNG_APP = 'WAECHTER_MELDET_V2'"   # MARKER_APP_V2: motor/waechter.py ab V5 (MELDE_MARKER_V2) kennt den Marker der App
 WAECHTER_LAUF_JSON = os.path.join(DATA, 'motor', 'lauf', 'waechter.json')   # Ergebnis des Laufs (Feld gesendet {ok, grund}: hat er den Sensor geschrieben?)
+
+# ---- GERAETE_TREIBER_V1 (APP_START_V16): der Geraete-Treiber in der App
+GERAETE_TREIBER = True   # Rueckweg: sed -i 's/^GERAETE_TREIBER = True/GERAETE_TREIBER = False/' start.py (kein Lauf, keine Marker, T4 wie V15)
+GERAETE = 'geraete'                                      # Name des Schreibers in schreiber.json (neben SCHREIBER_NAMEN, kein Leser)
+GERAETE_SKRIPT = 'basis/treiber_geraet'                  # im Kettenheim (Code des Pakets kette/ bzw. der Stuetze), Strang B
+GERAETE_ARGUMENTE = ('--alle', '--einmal', '--rueckzug', '--scharf')   # GERAET_V1 par. 4: alle Geraete, ein Durchgang je Prozess, RUECKZUG_V1, scharf hinter der Dreifach-Sperre
+GERAETE_MARKE_EINMAL = 'EINMAL_OHNE_BEENDEN_V1'          # ohne diese Marke im Treiber: ohne --scharf (Schatten) -- sein Beenden stellte sonst jede Minute zurueck
+GERAETE_MARKE_RUECKZUG = 'RUECKZUG_V1'                   # RUECKZUG_V1: nur mit dieser Marke --rueckzug (der Treiber kennt es) und --scharf
+GERAETE_MOTOR_ORDNER = os.path.join(DATA, 'motor')       # TREIBER_MOTOR_ORDNER des Treibers: Zustand, not_aus.json, scharf.json des Motors der App
+GERAETE_ZEIT_S = 25                                      # Zeitlimit je Lauf (GERAET_V1: > 20 s je Takt widerlegt den einen Takt)
+GERAETE_WARTE_S = float(os.environ.get('ES_GERAETE_WARTE_S') or 10)   # so lange wartet ein Lauf auf die Sperre (ES_: nur Proben)
+GERAETE_BIS_PLUS_S = 30                                  # scharf-Datei bis = Zeitlimit + 30 s
+GERAETE_LOG = 'treiber/geraete.log'                      # im Kettenheim
+GERAETE_STELLER = 'ha_profil'
+GERAETE_TEST_ORDNER = os.path.join(DATA, 'einrichtung', 'stellweg_test')   # wie motor.py test_bestanden (HOME des Motors der App = /data)
+GERAETE_TEST_TAGE, GERAETE_TEST_VOR_S = 30, 300          # wie motor.py TEST_TAGE, TEST_VOR_S
+TOR_GERAETE_AB = 5                                       # schreibtor.py ab V5 (GERAETE_GLIEDER_V1) kennt die Glieder der Geraete
+_GERAETE_MARKER = re.compile(r'^treiber/([a-z0-9_]{1,60})/SCHARF_OK\Z')
+GERAETE_MERKER = 'geraete_marker.json'                   # unter /data (ausserhalb des Kettenheims): welche Marker die App angelegt hat
+GERAETE_TEST_KONFIG = 'stellweg_test'                    # GERAETE_TEST_KONFIG_V1: Berichte der Geraete-Tests im Konfigurationsordner (dorthin legt sie der Betreiber)
 TOR_WNAMEN_AB = 4                                        # schreibtor.py ab V4 (WNAMEN_V1) kennt das Ziel 'wnamen' (--waechter-namen)
 
 
@@ -1212,8 +1273,9 @@ def leser_budget(name, lt):
     return int(z) if z >= LESER_MIN_S else None
 
 
-def schalter_lesen(konfig=None):
-    """LESER_V1 (3c): KONFIG/schreiber.json -> (datei da, Liste der Namen an, Grund oder None). Jede Abweichung von der Form: nichts an."""
+def schalter_lesen(konfig=None, mit=()):
+    """LESER_V1 (3c): KONFIG/schreiber.json -> (datei da, Liste der Namen an, Grund oder None). Jede Abweichung von der Form: nichts an.
+    GERAETE_TREIBER_V1: der Name geraete ist erlaubt; in der Liste steht er nur mit mit=(GERAETE,) (die Leser sehen ihn nie)."""
     p = os.path.join(konfig or KONFIG, SCHREIBER_KONFIG)
     try:
         st_ = os.lstat(p)
@@ -1235,12 +1297,185 @@ def schalter_lesen(konfig=None):
     an = d.get('an')
     if not isinstance(an, list) or not all(isinstance(n_, str) for n_ in an):
         return True, [], '%s: "an" ist keine Liste von Namen -- nichts an' % SCHREIBER_KONFIG
-    fremd = [n_ for n_ in an if n_ not in SCHREIBER_NAMEN]
+    fremd = [n_ for n_ in an if n_ not in SCHREIBER_NAMEN + ((GERAETE,) if GERAETE_TREIBER else ())]   # GERAETE_TREIBER_V1: + geraete
     if fremd:
         return True, [], ('%s: unbekannter Name %s -- nichts an' % (SCHREIBER_KONFIG, ''.join(c for c in fremd[0] if c.isalnum() or c == '_')[:40]))
     if len(set(an)) != len(an):
         return True, [], '%s: ein Name doppelt -- nichts an' % SCHREIBER_KONFIG
-    return True, [n_ for n_ in SCHREIBER_NAMEN if n_ in an], None
+    return True, [n_ for n_ in SCHREIBER_NAMEN + tuple(mit) if n_ in an], None
+
+
+def geraete_schalter(konfig=None):
+    """GERAETE_TREIBER_V1: ist der Schreiber geraete in schreiber.json an? -> (bool, Grund oder None). Dieselbe Form-Pruefung wie die Leser."""
+    if not GERAETE_TREIBER:
+        return False, 'GERAETE_TREIBER aus (start.py)'
+    da, an, g = schalter_lesen(konfig, mit=(GERAETE,))
+    if GERAETE in an:
+        return True, None
+    return False, g or ('nicht an in %s' % SCHREIBER_KONFIG if da else '%s fehlt im Konfigurationsordner' % SCHREIBER_KONFIG)
+
+
+def geraete_tab(ad, mit_anlage=True):
+    """GERAETE_TREIBER_V1: die Geraete des Standorts ad (basis/geraete_tabelle.py; mit_anlage: basis.anlage als Gegenprobe des Stellers) -> Tabelle
+    oder None (nicht lesbar). Wirft nie."""
+    try:
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        from basis import geraete_tabelle as gt_
+        if not mit_anlage:
+            return gt_.tabelle(ad, None)
+        os.environ['ANLAGE_DIR'] = ad
+        from basis import anlage as a_
+        a_.neu_laden()
+        return gt_.tabelle(ad, a_)
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def geraet_test_bestanden(sw, ordner=None, jetzt=None):
+    """GERAETE_TREIBER_V1: der juengste bestandene Stellweg-Test des Stellwegs sw fuer den Steller ha_profil (wie motor.py test_bestanden: Fassung
+    STELLWEG_TEST_V1, ergebnis bestanden, mtime -300 s .. 30 Tage; nur einfache Dateien) -> iso der mtime oder None. Wirft nie."""
+    ordner = ordner or GERAETE_TEST_ORDNER
+    jetzt = time.time() if jetzt is None else jetzt
+    best = None
+    try:
+        namen = sorted(os.listdir(ordner))
+    except OSError:
+        return None
+    for n_ in namen:
+        if not n_.endswith('.json'):
+            continue
+        q = os.path.join(ordner, n_)
+        try:
+            st_ = os.lstat(q)
+            if not stat.S_ISREG(st_.st_mode) or st_.st_size > 262144:
+                continue
+            with open(q, 'rb') as f:
+                B = json.loads(f.read(262145).decode('utf-8'))
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+        if (isinstance(B, dict) and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('ergebnis') == 'bestanden' and B.get('stellweg') == sw
+                and B.get('steller') == GERAETE_STELLER and -GERAETE_TEST_VOR_S <= jetzt - st_.st_mtime <= GERAETE_TEST_TAGE * 86400):
+            best = st_.st_mtime if best is None or st_.st_mtime > best else best
+    return datetime.datetime.fromtimestamp(best).astimezone().isoformat(timespec='seconds') if best is not None else None
+
+
+def geraete_merker(kette=None):
+    """GERAETE_TREIBER_V1: die Marker, die die App fuer Geraete angelegt hat (<data>/geraete_marker.json, ausserhalb des Kettenheims; vor dem
+    Anlegen geschrieben) -> Menge der rels. Fehlt oder fremd: leer. Wirft nie."""
+    try:
+        with open(os.path.join(os.path.dirname(kette or KETTE), GERAETE_MERKER), encoding='ascii') as f:
+            d = json.loads(f.read(65536))
+        if isinstance(d, dict) and d.get('fassung') == 'GERAETE_MARKER_V1' and isinstance(d.get('rels'), list):
+            return {r_ for r_ in d['rels'] if isinstance(r_, str) and _GERAETE_MARKER.match(r_)}
+    except (OSError, ValueError, UnicodeDecodeError):
+        pass
+    return set()
+
+
+def geraete_merker_setzen(rels, kette=None):
+    """GERAETE_TREIBER_V1: den Merker atomar schreiben (leer: Datei weg)."""
+    p = os.path.join(os.path.dirname(kette or KETTE), GERAETE_MERKER)
+    if not rels:
+        if os.path.lexists(p):
+            os.remove(p)
+        return
+    _atomar_json(p, {'fassung': 'GERAETE_MARKER_V1', 'rels': sorted(rels)})
+
+
+def geraete_tests_holen(stellwege, konfig=None, ziel=None):
+    """GERAETE_TEST_KONFIG_V1: bestandene Stellweg-Tests der Geraete-Stellwege aus <Konfigurationsordner>/stellweg_test/ (nur
+    <stempel>_<stellweg>_bericht.json, einfache Datei bis 256 kB, Fassung STELLWEG_TEST_V1, dieser Stellweg, Steller ha_profil, ergebnis bestanden)
+    nach /data/einrichtung/stellweg_test (atomar, mtime der Quelle) -- dort lesen der Motor (POST /api/v1/scharf) und der Lauf (Marker). Der
+    Konfigurationsordner ist fuer die App nur lesbar; der Betreiber legt den Bericht dorthin (werkzeug/stellweg_test_ha.py). -> Zahl der neuen. Wirft nie."""
+    q, z = os.path.join(konfig or KONFIG, GERAETE_TEST_KONFIG), ziel or GERAETE_TEST_ORDNER
+    if not stellwege:
+        return 0
+    try:
+        namen = sorted(os.listdir(q))
+    except OSError:
+        return 0
+    muster = re.compile(r'^[A-Za-z0-9_.+-]{1,80}_(%s)_bericht\.json\Z' % '|'.join(re.escape(x) for x in sorted(stellwege)))
+    n = 0
+    for f in namen:
+        m = muster.match(f)
+        if not m:
+            continue
+        try:
+            st_ = os.lstat(os.path.join(q, f))
+            if not stat.S_ISREG(st_.st_mode) or st_.st_size > 262144:
+                continue
+            with open(os.path.join(q, f), 'rb') as fh:
+                b = fh.read(262145)
+            B = json.loads(b.decode('utf-8'))
+            if not (isinstance(B, dict) and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('stellweg') == m.group(1) and B.get('steller') == GERAETE_STELLER
+                    and B.get('ergebnis') == 'bestanden'):
+                continue
+            zp = os.path.join(z, f)
+            try:
+                zs = os.lstat(zp)
+                if stat.S_ISREG(zs.st_mode) and int(zs.st_mtime) == int(st_.st_mtime) and open(zp, 'rb').read(262145) == b:
+                    continue
+            except OSError:
+                pass
+            os.makedirs(z, exist_ok=True)
+            with open(zp + '.neu', 'wb') as fh:
+                fh.write(b)
+            os.utime(zp + '.neu', (st_.st_mtime, st_.st_mtime))
+            os.replace(zp + '.neu', zp)
+            n += 1
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+    return n
+
+
+def geraete_tor_noetig(ad=None):
+    """RUECKZUG_V1: braucht der Rueckzug das Schreibtor (eigener Standort mit einem Geraet mit Steller ha_profil -- auch mit Schalter aus)? Wirft nie."""
+    if not GERAETE_TREIBER:
+        return False
+    try:
+        ad = ad or os.path.join(DATA, 'anlage')
+        with open(os.path.join(ad, 'anlage.json'), encoding='utf-8') as f:
+            if t4_art(json.loads(f.read())) != 'eigen':
+                return False
+        T = geraete_tab(ad, mit_anlage=False)
+        return any(e.get('app') for e in (T or {}).get('geraete') or [])
+    except Exception:   # noqa: BLE001
+        return False
+
+
+def geraete_marker_rels(ad=None, kette=None):
+    """GERAETE_TREIBER_V1: die Treiber-Marker, die von der App stammen koennen -- treiber/<stellweg>/SCHARF_OK je Geraet mit Steller ha_profil
+    (woertlich im Standort) und jeder Name im Merker (die App legte ihn an; auch nach einer Aenderung des Standorts) -- nie die von d2 und der
+    Gruppe. Ein anderer Marker bleibt fremd (T4)."""
+    ad, kette = ad or os.path.join(os.path.dirname(kette or KETTE), 'anlage'), kette or KETTE
+    T = geraete_tab(ad, mit_anlage=False) if GERAETE_TREIBER else None
+    rels = {'treiber/%s/SCHARF_OK' % e['stellweg'] for e in (T or {}).get('geraete') or [] if e.get('app') and e.get('stellweg')}
+    rels |= geraete_merker(kette)
+    eigen = {r_.split('/')[1] for r_ in ABGELEITET_ALLE if r_.startswith('treiber/')} | {STELLWEG_APP} | set(GRUPPE_KENNT)
+    return sorted(r_ for r_ in rels if _GERAETE_MARKER.match(r_) and _GERAETE_MARKER.match(r_).group(1) not in eigen)
+
+
+def t4_geraete(anlage_dir, d):
+    """GERAETE_T4_V1: -> die Geraete-Stellwege mit Steller ha_profil (woertlich im Standort-Text), die nicht in nicht_scharf stehen. Die Laufzeit
+    prueft je Lauf noch einmal mit basis.anlage (geraete_tab)."""
+    if not (GERAETE_TREIBER and STELLEN):
+        return []
+    T = geraete_tab(anlage_dir, mit_anlage=False)
+    ns = d.get('nicht_scharf') if isinstance(d.get('nicht_scharf'), dict) else {}
+    return sorted({e['stellweg'] for e in (T or {}).get('geraete') or [] if e.get('app') and e['stellweg'] not in ns})
+
+
+def t4_geraete_tests(w, files, dirs, data_dir, g_ger):
+    """GERAETE_T4_V1: liegt im Ordner w nur, was Stellweg-Tests der Geraete-Stellwege g_ger hinterlassen (in data_dir/einrichtung/stellweg_test,
+    einfache Dateien *_<stellweg>_bericht.json|bericht.txt|sicherung.json)? -> bool"""
+    if not g_ger or dirs or os.path.realpath(w) != os.path.realpath(os.path.join(data_dir, 'einrichtung', 'stellweg_test')):
+        return False
+    muster = re.compile(r'^[A-Za-z0-9_.+-]+_(?:%s)_(?:bericht\.json|bericht\.txt|sicherung\.json)\Z' % '|'.join(re.escape(x) for x in g_ger))
+    try:
+        return all(muster.match(f) and stat.S_ISREG(os.lstat(os.path.join(w, f)).st_mode) for f in files)
+    except OSError:
+        return False
 
 
 def tibber_lage(konfig=None):
@@ -2955,6 +3190,7 @@ class Schatten:
         self.le_auskunft_sperre = threading.Lock()                    # WAECHTER_MELDET_APP_V1: die Auskunft schreiber schreiben zwei Faeden
         self.abw = {'minute': None, 'ausgelassen': 0, 'ausgeloest': 0, 'lauf': None, 'letzt_auftrag': None}   # ABWEICHUNG_APP_V1 (V12)
         self.kz = None                                                # ABWEICHUNG_APP_V1: (Start iso, t0, [Schritte]) des laufenden Viertel-Durchgangs
+        self.ge = {'lage': None, 'lauf': None, 'ausgelassen': 0, 'laeufe': 0}   # GERAETE_TREIBER_V1: Lage, letzter Lauf, Zaehler
 
     def melde(self, schluessel, text, immer=False):
         if immer or self.letzt_log.get(schluessel) != text:
@@ -3610,6 +3846,8 @@ class Schatten:
                     for art in (('cron', 'live_nach_cron') if lt.tm_min % 15 == 1 else ('live',)):   # ZP_V1 (SOLL-3)
                         if not self.stopp.is_set():
                             self.stellen_lauf(art)
+                    if GERAETE_TREIBER and not self.stopp.is_set():   # GERAETE_TREIBER_V1: der Geraete-Treiber je Minute, direkt nach d2
+                        self.geraete_lauf()
                     if GRUPPE:   # GRUPPE_GEN24_V1: die Takte der Gruppe in dieser Minute, nach d2
                         self.gruppe_minute(lt)
                         self.gen24_anmeldeprobe(lt)   # ANMELDEPROBE_V1
@@ -3766,9 +4004,216 @@ class Schatten:
                                               'schreibtor': t_ if isinstance(t_, dict) else None}}}
             if GRUPPE:   # GRUPPE_GEN24_V1: je Stellweg der Gruppe wie d2, dazu 'gruppe'
                 self.gruppe_auskunft(d, t_)
+            if GERAETE_TREIBER and (self.ge.get('lage') or {}).get('zeigen'):   # GERAETE_TREIBER_V1: nur mit Geraeten oder Schalter an
+                d['geraete'] = dict(self.ge['lage'], lauf=self.ge.get('lauf'), ausgelassen=self.ge['ausgelassen'], laeufe=self.ge['laeufe'])
+                d['geraete'].pop('zeigen', None)
             _atomar_json(STELLWEGE_DATEI, d)
         except Exception as x:   # noqa: BLE001
             self.melde('stellen_auskunft', 'STELLEN Auskunft nicht geschrieben (%s)' % type(x).__name__)
+
+    # ---- GERAETE_TREIBER_V1 (APP_START_V16): der Geraete-Treiber -- je Lauf frisch, sonst kein Lauf und keine Marker
+    def geraete_lage(self, an=True, g_schalter=None):
+        """GERAETE_TREIBER_V1: (a)-(f) und je Geraet Marker ja/nein -> {an, laeuft, grund, rueckzug, rueckzug_grund, geraete: {stellweg: {id, name,
+        steller, marker, test, grund}}, marker: [stellweg], schatten: [stellweg], zeigen, um}. RUECKZUG_V1: rueckzug = der Lauf ist technisch
+        moeglich (eigener Standort, ein Geraet mit Steller ha_profil, kein Rechner, die App stoppt nicht, Treiber im Kettenheim, Lesetor und
+        Schreibtor ab V5 leben) -- auch mit Schalter aus. Ohne Geraet mit Steller ha_profil keine Anfrage an Tore oder Rechner. Wirft nie."""
+        G = {'fassung': 'GERAETE_TREIBER_V1', 'an': bool(an), 'laeuft': False, 'grund': None, 'geraete': {}, 'marker': [], 'schatten': [],
+             'zeigen': bool(an), 'um': jetzt_iso(), 'rueckzug': False, 'rueckzug_grund': None}
+        gr = []
+        try:
+            ad = os.path.join(DATA, 'anlage')
+            T = geraete_tab(ad)
+            if T is None:
+                gr.append('Standort der App nicht lesbar (Geraete)')
+            for e in (T or {}).get('geraete') or []:
+                if e.get('stellweg'):
+                    G['geraete'][e['stellweg']] = {'id': e.get('id'), 'name': e.get('name'), 'steller': e.get('steller'), 'marker': False, 'test': None,
+                                                   'grund': e.get('grund') or e.get('nicht_scharf') and 'nicht_scharf: %s' % e['nicht_scharf'] or None}
+            app = [e for e in (T or {}).get('geraete') or [] if e.get('app')]
+            G['zeigen'] = bool(an) or bool(G['geraete'])
+            if not an and not app:
+                G['grund'] = g_schalter or 'Schreiber %s nicht an' % GERAETE
+                return G
+            rz = []   # RUECKZUG_V1: Gruende gegen den Rueckzug (technisch); gr: gegen das Stellen
+            try:
+                with open(os.path.join(ad, 'anlage.json'), encoding='utf-8') as f:
+                    art_ = t4_art(json.loads(f.read()))
+                if art_ != 'eigen':
+                    rz.append('Pruefstandort: dort stellt die App nie ein Geraet')
+            except (OSError, ValueError) as x:
+                rz.append('Standort der App nicht lesbar (%s)' % type(x).__name__)
+            if self.stopp.is_set() or self.gesperrt:
+                rz.append(self.gesperrt or 'die App stoppt')
+            if not app:
+                rz.append('kein Geraet mit Steller %s am Standort' % GERAETE_STELLER)
+            if self.host is not None or rechner_adresse() is not None:
+                rz.append('Geraete stellt die App nur ohne Rechner (Option stuetze_von leer und keine rechner.json -- nach U5)')
+            try:
+                os.close(_heim_datei_fd(GERAETE_SKRIPT + '.py'))
+            except (OSError, SchattenFehler):
+                rz.append('%s.py fehlt im Kettenheim (Paket kette/ bzw. Stuetze)' % GERAETE_SKRIPT)
+            if not rz:   # ohne Grundlage keine Anfrage an die Tore
+                if self.tor_zustand() is None:
+                    rz.append('Lesetor lebt nicht')
+                if tor_fassung() < TOR_GERAETE_AB:
+                    rz.append('Schreibtor im Abbild aelter als V%d (kennt die Glieder der Geraete nicht)' % TOR_GERAETE_AB)
+                elif not self.st_tor_wache():
+                    rz.append('Schreibtor lebt nicht')
+            G['rueckzug'] = not rz
+            G['rueckzug_grund'] = '; '.join(rz)[:300] if rz else None
+            if not an:
+                G['grund'] = g_schalter or 'Schreiber %s nicht an' % GERAETE
+                return G
+            gr.extend(rz)
+            if self.stuetze.get('stand') is None or self.stuetze.get('fehler'):
+                gr.append('Code der Kette: %s' % (self.stuetze.get('fehler') or 'noch kein Abgleich'))
+            try:
+                if not stat.S_ISREG(os.lstat(os.path.join(DATA, 'motor', '.schluessel')).st_mode):
+                    gr.append('Schluessel des Motors ist keine Datei')
+            except OSError:
+                gr.append('kein Schluessel des Motors der App (ohne ihn wirken Not-Aus und "scharf" der Seite nicht)')
+            if gr:
+                G['grund'] = '; '.join(gr)[:300]
+                return G
+            n_t = geraete_tests_holen([e['stellweg'] for e in app])   # GERAETE_TEST_KONFIG_V1: Berichte aus dem Konfigurationsordner
+            if n_t:
+                self.melde('geraete_tests', 'GERAETE %d Bericht(e) eines Stellweg-Tests aus dem Konfigurationsordner uebernommen' % n_t, immer=True)
+            for e in app:
+                sw = e['stellweg']
+                E = G['geraete'][sw]
+                E['test'] = geraet_test_bestanden(sw)
+                if e.get('nicht_scharf'):
+                    E['grund'] = 'nicht_scharf: %s' % e['nicht_scharf']
+                elif E['test'] is None:
+                    E['grund'] = 'kein bestandener Stellweg-Test (Steller %s, %d Tage) -- der Treiber rechnet im Schatten' % (GERAETE_STELLER, GERAETE_TEST_TAGE)
+                else:
+                    E['marker'] = True
+                    G['marker'].append(sw)
+            G['marker'] = sorted(G['marker'])
+            G['schatten'] = sorted(e['stellweg'] for e in app if e['stellweg'] not in G['marker'])
+            G['laeuft'] = not gr
+            G['grund'] = '; '.join(gr)[:300] if gr else None
+        except Exception as x:   # noqa: BLE001 -- fail-safe: kein Lauf, keine Marker
+            G['laeuft'], G['marker'], G['rueckzug'], G['grund'] = False, [], False, 'Lage nicht bestimmbar (%s)' % type(x).__name__
+        return G
+
+    def geraete_marker(self, marker):
+        """GERAETE_TREIBER_V1: die Marker der Stellwege in marker an, alle anderen Geraete-Marker weg -> Namen, die nicht weg gingen."""
+        bleibt = []
+        an_ = {'treiber/%s/SCHARF_OK' % s_ for s_ in marker}
+        alt = geraete_merker()
+        if an_ - alt:
+            geraete_merker_setzen(alt | an_)   # VERMERK_ZUERST: erst der Merker, dann die Datei (nie ein Marker, den T4 fremd faende)
+        for rel in sorted(set(geraete_marker_rels()) | an_):
+            if rel in an_:
+                os.close(_heim_datei_fd(rel, os.O_WRONLY | os.O_CREAT, anlegen=True))
+            else:
+                bleibt.extend(x for x in stellen_reste_raeumen((rel,)) if x != 'schreibtor/scharf.json')
+        if geraete_merker() != an_ | set(bleibt):
+            geraete_merker_setzen(an_ | set(bleibt))
+        if an_ and self.ids:
+            heim_dem_nutzer(self.ids)   # der Treiber schreibt Kanal und Zustand in treiber/<stellweg> (eben als root angelegt)
+        return bleibt
+
+    def geraete_raeumen(self, warum):
+        """GERAETE_TREIBER_V1: alle Geraete-Marker weg. Wirft nie."""
+        try:
+            bleibt = self.geraete_marker([])
+            if bleibt:
+                self.melde('geraete_raeumen', 'GERAETE nicht weggeraeumt (%s): %s' % (warum, ', '.join(bleibt)), immer=True)
+        except Exception as x:   # noqa: BLE001
+            self.melde('geraete_raeumen', 'GERAETE Raeumen gescheitert (%s, %s)' % (warum, type(x).__name__), immer=True)
+
+    def geraete_marken(self):
+        """GERAETE_TREIBER_V1, RUECKZUG_V1: welche Marken traegt basis/treiber_geraet.py im Kettenheim? -> {einmal, rueckzug, grund}. Wirft nie."""
+        try:
+            b = _heim_lesen(GERAETE_SKRIPT + '.py')[:4 * 1024 * 1024]
+        except (OSError, SchattenFehler) as x:
+            return {'einmal': False, 'rueckzug': False, 'grund': '%s.py nicht lesbar (%s)' % (GERAETE_SKRIPT, type(x).__name__)}
+        M = {'einmal': GERAETE_MARKE_EINMAL.encode('ascii') in b, 'rueckzug': GERAETE_MARKE_RUECKZUG.encode('ascii') in b, 'grund': None}
+        fehlt = [n_ for n_, k_ in ((GERAETE_MARKE_EINMAL, 'einmal'), (GERAETE_MARKE_RUECKZUG, 'rueckzug')) if not M[k_]]
+        if fehlt:
+            M['grund'] = ('der Treiber traegt %s nicht (ohne EINMAL_OHNE_BEENDEN_V1 stellte sein geordnetes Beenden jede Minute den Normalzustand, ohne '
+                          'RUECKZUG_V1 blieben eigene Werte nach dem Wegfall des Markers stehen) -- er laeuft nur im Schatten' % ' und '.join(fehlt))
+        return M
+
+    def geraete_scharf_marke(self):
+        """GERAETE_TREIBER_V1: traegt der Treiber GERAETE_MARKE_EINMAL und (RUECKZUG_V1) GERAETE_MARKE_RUECKZUG? -> (bool, Grund oder None). Wirft nie."""
+        M = self.geraete_marken()
+        return M['einmal'] and M['rueckzug'], M['grund']
+
+    def geraete_lauf(self):
+        """GERAETE_TREIBER_V1: ein Lauf des Geraete-Treibers (Faden des Stellers, nach d2) -- Schalter frisch, unter der Sperre (hoechstens
+        GERAETE_WARTE_S) die frische Lage, Marker, scharf-Datei, Lauf, Aufraeumen. RUECKZUG_V1: ist der Lauf technisch moeglich (Lage rueckzug), ruft
+        die App den Treiber JEDE Minute mit --alle --einmal --rueckzug (eigene Werte einmal zurueck auf normal), --scharf und Marker nur, wenn alles
+        frei ist und der Treiber beide Marken traegt; ohne RUECKZUG_V1 im Treiber wie bisher (Schalter an: Schatten, sonst kein Lauf). Wirft nie."""
+        an, g_s = geraete_schalter()
+        if not an:   # wie SCHALTER_LEER_V1: ohne Geraet mit Steller ha_profil keine Anfrage an Tore oder Rechner
+            self.ge['lage'] = self.geraete_lage(False, g_s)
+            if not (self.ge['lage'].get('rueckzug') and self.geraete_marken()['rueckzug']):
+                if self.kette_sperre.acquire(blocking=False):
+                    try:
+                        if any(os.path.lexists(os.path.join(KETTE, r_)) for r_ in geraete_marker_rels()):
+                            self.geraete_raeumen('Schalter aus')
+                    finally:
+                        self.kette_sperre.release()
+                if self.ge['lage'].get('zeigen'):
+                    self.stellen_auskunft()
+                return
+        rec = {'letzt': jetzt_iso(), 'rc': None, 'dauer_s': 0.0, 'fehler': None, 'marker': [], 'schatten': []}
+        if not self.kette_sperre.acquire(timeout=GERAETE_WARTE_S):
+            self.ge['ausgelassen'] += 1
+            rec['fehler'] = 'ausgelassen: ein anderes Skript hielt die Sperre laenger als %d s' % GERAETE_WARTE_S
+            self.ge['lauf'] = rec
+            self.stellen_auskunft()
+            return
+        geschrieben = False
+        try:
+            G = self.geraete_lage(an, g_s)
+            self.ge['lage'] = G
+            M = self.geraete_marken()
+            rz_ = bool(G.get('rueckzug') and M['rueckzug'])   # RUECKZUG_V1: der Treiber kennt --rueckzug und der Lauf ist moeglich
+            if not G['laeuft'] and not rz_:
+                self.geraete_raeumen(G['grund'] or 'nicht frei')
+                rec['fehler'] = 'kein Lauf: %s' % (G['grund'] or '-')
+                self.melde('geraete', 'GERAETE kein Lauf: %s' % (G['grund'] or '-'))
+                return
+            ok_m = bool(G['laeuft'] and M['einmal'] and M['rueckzug'])
+            if not ok_m:   # ohne beide Marken bzw. ohne freie Lage nie scharf: keine Marker, kein --scharf, keine scharf-Datei
+                G['schatten'], G['marker'] = sorted(set(G['schatten']) | set(G['marker'])), []
+                G['scharf_grund'] = M['grund'] if G['laeuft'] else 'nur Rueckzug: %s' % (G['grund'] or '-')
+            bleibt = self.geraete_marker(G['marker'])
+            if bleibt:
+                raise SchattenFehler('Marker nicht weggeraeumt: %s' % ', '.join(bleibt)[:120])
+            env = skript_umgebung(self.tz, self.ids)
+            env.pop('ES_SCHATTEN', None)   # der Treiber stellt (hinter der Dreifach-Sperre des Rahmens) -- kein Schatten der Kette
+            env['SCHREIB_URL'] = 'http://127.0.0.1:%d' % SCHREIBTOR_PORT   # basis/ha.py SCHREIB_URL_HA_V1: Dienste nur ueber das Schreibtor
+            env['ES_IN_APP'] = '1'
+            env['TREIBER_MOTOR_ORDNER'] = GERAETE_MOTOR_ORDNER   # Rahmen SPERRE_V1/MOTOR_STOPP_V1: der Motor der App (Zustand, Not-Aus, scharf.json)
+            argumente = tuple(a_ for a_ in GERAETE_ARGUMENTE if (a_ != '--scharf' or ok_m) and (a_ != '--rueckzug' or M['rueckzug']))
+            if G['marker']:
+                scharf_datei_schreiben('Geraete', stellwege=G['marker'], bis_s=GERAETE_ZEIT_S + GERAETE_BIS_PLUS_S)
+                geschrieben = True
+            rec['marker'], rec['schatten'], rec['argumente'] = list(G['marker']), list(G['schatten']), list(argumente)
+            self.melde('geraete', 'GERAETE Lauf: %d Geraet(e) mit Marker (%s), %d im Schatten%s' % (len(G['marker']), ', '.join(G['marker']) or '-', len(G['schatten']),
+                                                                                                     '' if G['laeuft'] else ', nur Rueckzug'))
+            try:
+                self.stellt = bool(G['marker'])   # ZP S2: die scharf-Datei gehoert diesem Lauf
+                rc, dauer = self.skript(GERAETE_SKRIPT, GERAETE_ZEIT_S, GERAETE_LOG, 'a', (), argumente, env=env)
+            finally:
+                self.stellt = False
+            self.ge['laeufe'] += 1
+            rec.update(rc=rc if isinstance(rc, int) else None, dauer_s=dauer,
+                       fehler=None if rc == 0 else ('gestoppt' if rc == 'gestoppt' else 'Zeitlimit %d s' % GERAETE_ZEIT_S if not isinstance(rc, int) else 'rc %s' % rc))
+        except Exception as x:   # noqa: BLE001 -- nie in den Dienst hinein; fail-safe: Marker weg
+            self.geraete_raeumen('Fehler %s' % type(x).__name__)
+            rec['fehler'] = '%s: %s' % (type(x).__name__, str(x)[:120])
+        finally:
+            if geschrieben:
+                scharf_datei_weg()   # das Schreibtor ist nur offen, solange der Treiber laeuft
+            self.ge['lauf'] = rec
+            self.kette_sperre.release()
+            self.stellen_auskunft()
 
     # ---- GRUPPE_GEN24_V1 (APP_START_V9): die Gen24-Gruppe in der App -- je Lauf frisch (a)-(d) je Stellweg, sonst nichts scharf
     def gruppe_braucht_tor(self):
@@ -4337,7 +4782,7 @@ class Schatten:
         if not LESER:
             return False
         try:
-            return bool(schalter_lesen()[1])
+            return bool(schalter_lesen()[1]) or geraete_schalter()[0] or geraete_tor_noetig()   # GERAETE_TREIBER_V1: auch der Schreiber geraete braucht das Tor; RUECKZUG_V1: und jedes Geraet mit Steller ha_profil
         except Exception:   # noqa: BLE001
             return False
 
@@ -5166,6 +5611,8 @@ class Schatten:
         r_, w_ = os.pipe()
         cmd = [PY, '-B', os.path.join(APP, 'basis', 'schreibtor.py'), '--dienst', '--ziel', SUP + '/core', '--zugang-fd', str(r_),
                '--anlage', os.path.join(DATA, 'anlage'), '--scharf-datei', SCHREIBTOR_SCHARF, '--kanal', SCHREIBTOR_DIR, '--port', str(SCHREIBTOR_PORT)]
+        if GERAETE_TREIBER and tor_fassung() >= TOR_GERAETE_AB:   # RUECKZUG_V1: das Tor (V5) liest die Basis des Treibers fuer den Rueckzug einer Zahl
+            cmd += ['--geraete-heim', KETTE]
         if LESER and tor_fassung_ok():   # LESER_V1: Schreibtor V3 (ZUSTAND_V1) liest die Schreiber-Datei je Anfrage frisch; TOR_FASSUNG_V1: ein aelteres Tor startet wie in V10
             cmd += ['--schreiber-datei', SCHREIBTOR_SCHREIBER]
             if WAECHTER_MELDET and tor_fassung() >= TOR_WNAMEN_AB:   # WAECHTER_MELDET_APP_V1: das Tor (V4, WNAMEN_V1) kennt das Ziel des Waechters
@@ -5376,7 +5823,11 @@ def stellen_reste_raeumen(rels=None, scharf=True):
         bleibt.append('schreibtor/schreiber.json')
     if not os.path.isdir(KETTE) or os.path.islink(KETTE):
         return bleibt
-    for rel in (ABGELEITET_ALLE if rels is None else rels):   # GRUPPE_GEN24_V1: ohne rels auch die der Gruppe
+    if rels is None and GERAETE_TREIBER:   # GERAETE_TREIBER_V1: alle -- dazu die Marker der Geraete
+        alle_ = tuple(ABGELEITET_ALLE) + tuple(geraete_marker_rels())
+    else:
+        alle_ = ABGELEITET_ALLE
+    for rel in (alle_ if rels is None else rels):   # GRUPPE_GEN24_V1: ohne rels auch die der Gruppe
         try:
             _heim_weg(rel)
         except Exception:   # noqa: BLE001
@@ -5388,6 +5839,11 @@ def stellen_reste_raeumen(rels=None, scharf=True):
             pass
         except OSError:
             bleibt.append(rel)
+    if rels is None and GERAETE_TREIBER and geraete_merker():   # GERAETE_TREIBER_V1: der Merker nennt danach nur, was noch liegt
+        try:
+            geraete_merker_setzen({r_ for r_ in bleibt if _GERAETE_MARKER.match(r_)})
+        except OSError:
+            pass
     return bleibt
 
 
