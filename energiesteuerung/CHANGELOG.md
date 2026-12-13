@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+
+- Korrektur: die Startpr&uuml;fung erkennt ein Ger&auml;t mit Schrittfolge (die W&auml;rmepumpe) als Ger&auml;t der App; 0.16.0 verweigerte
+  deshalb den Standort mit der W&auml;rmepumpe.
+
 ## 0.16.0
 
 - Neu: die W&auml;rmepumpe als Ger&auml;t. Start, Stopp und die Pr&uuml;fung alle 5 Minuten (bisher die Automationen &bdquo;WP Manager&ldquo; in Home

@@ -340,7 +340,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V18'   # WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V19'   # T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -1438,7 +1438,7 @@ def geraete_tor_noetig(ad=None):
         with open(os.path.join(ad, 'anlage.json'), encoding='utf-8') as f:
             if t4_art(json.loads(f.read())) != 'eigen':
                 return False
-        T = geraete_tab(ad, mit_anlage=False)
+        T = geraete_tab(ad)   # T4_PROFIL_V1 (Paket 8, 0.16.1): ein Geraet mit Profil (WP) loest nur mit basis.anlage auf
         return any(e.get('app') for e in (T or {}).get('geraete') or [])
     except Exception:   # noqa: BLE001
         return False
@@ -1449,7 +1449,7 @@ def geraete_marker_rels(ad=None, kette=None):
     (woertlich im Standort) und jeder Name im Merker (die App legte ihn an; auch nach einer Aenderung des Standorts) -- nie die von d2 und der
     Gruppe. Ein anderer Marker bleibt fremd (T4)."""
     ad, kette = ad or os.path.join(os.path.dirname(kette or KETTE), 'anlage'), kette or KETTE
-    T = geraete_tab(ad, mit_anlage=False) if GERAETE_TREIBER else None
+    T = geraete_tab(ad) if GERAETE_TREIBER else None   # T4_PROFIL_V1
     rels = {'treiber/%s/SCHARF_OK' % e['stellweg'] for e in (T or {}).get('geraete') or [] if e.get('app') and e.get('stellweg')}
     rels |= geraete_merker(kette)
     eigen = {r_.split('/')[1] for r_ in ABGELEITET_ALLE if r_.startswith('treiber/')} | {STELLWEG_APP} | set(GRUPPE_KENNT)
@@ -1461,7 +1461,7 @@ def t4_geraete(anlage_dir, d):
     prueft je Lauf noch einmal mit basis.anlage (geraete_tab)."""
     if not (GERAETE_TREIBER and STELLEN):
         return []
-    T = geraete_tab(anlage_dir, mit_anlage=False)
+    T = geraete_tab(anlage_dir)   # T4_PROFIL_V1 (Echtfall 13.12. 17:38: ohne basis.anlage war die WP kein Geraet der App -> T4 verweigert)
     ns = d.get('nicht_scharf') if isinstance(d.get('nicht_scharf'), dict) else {}
     return sorted({e['stellweg'] for e in (T or {}).get('geraete') or [] if e.get('app') and e['stellweg'] not in ns})
 

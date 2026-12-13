@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.1 (App)
+
+- App: die Startpr&uuml;fung erkennt die W&auml;rmepumpe (Ger&auml;t mit Schrittfolge) als Ger&auml;t der App.
+
 ## 0.16.0 (App)
 
 - App: die W&auml;rmepumpe als Ger&auml;t des Ger&auml;te-Treibers (Regel und Schrittfolge wie die Automation &bdquo;WP Manager&ldquo;), Schreibtor
