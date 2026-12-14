@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.3 (App)
+
+- App: W&auml;rmepumpe mit ISG-Pr&uuml;fung je Minute im Lauf; Systemcheck folgt dem Umschaltstand; Kanal beh&auml;lt Formel und Folge
+  &uuml;ber einen &uuml;bersprungenen Lauf; Grundlast je Teil.
+
+## 1.12.0 (Integration)
+
+- Integration: die Kachel Verbrauch zeigt gro&szlig; die Grundlast, darunter das Haus gesamt; W&auml;rmepumpe, Heizstab und Auto z&auml;hlen
+  bei &bdquo;Ger&auml;t l&auml;uft&ldquo; mit.
+
 ## 0.16.2 (App)
 
 - App: die Regel der W&auml;rmepumpe (basis/wp_regel.py) im Paket; im Schatten nennt der Status einen Fehler der Rechnung.

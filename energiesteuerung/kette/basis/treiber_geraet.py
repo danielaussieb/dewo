@@ -92,6 +92,7 @@ STELLER = 'ha_profil'
 TAKT_S = 60.0
 GERAET_MAX_S = 20.0          # je Geraet hoechstens ein Bruchteil des Takts (Rahmen-Zeitgrenze, gekappt)
 RUECKZUG_KARENZ_S = 300.0    # RUECKZUG_KARENZ_V1 (N6): so lange muss 'darf nicht stellen' ununterbrochen gelten
+UEBERSPRUNGEN_FELDER = True   # UEBERSPRUNGEN_FELDER_V1 (Paket 10). Rueckweg: sed -i 's/^UEBERSPRUNGEN_FELDER = True/UEBERSPRUNGEN_FELDER = False/' basis/treiber_geraet.py
 EINMAL_GESAMT_S = 22.0       # EINMAL_OHNE_BEENDEN_V1: mit --einmal alle Geraete zusammen hoechstens so lange (die App gibt dem Aufruf 25 s)
 HTTP_TIMEOUT_S = 8.0
 ZURUECK_WARTE_S = 10.0
@@ -1570,7 +1571,10 @@ WP_EIN_VERWERFEN_S = 600.0   # WP_GERAET par. 3.3: eine liegende Folge 'ein' ael
 WP_NACHFRAGE_S = 10.0        # bestaetige: je Lauf bis zu 10 s nachfragen
 WP_RESERVE_S = 1.0           # vom Zeitbudget des Geraets bleibt so viel fuer Zustand und Kanal
 WP_HARMLOS = ('aus', 'c', 'halten_aus')   # Folgen in die harmlose Richtung (laufen im Rueckzug weiter)
-WP_STOPPBAR = ('ein', 'halten_ein', 'totmann')   # Folgen, die ein Stopp unterbricht (mode restart); ein Start unterbricht nie
+WP_STOPPBAR = ('ein', 'halten_ein', 'totmann', 'isg_nach')   # Folgen, die ein Stopp unterbricht (mode restart); ein Start unterbricht nie; ISG_PRUEF_V1: isg_nach
+ISG_PRUEF = True   # ISG_PRUEF_V1 (Paket 10, Betreiber 14.12. Option B). Rueckweg: sed -i 's/^ISG_PRUEF = True/ISG_PRUEF = False/' basis/treiber_geraet.py
+ISG_FOLGE_MAX_S = 60.0   # ISG_PRUEF_V1 (Zweitpruefer SOLL 1): eine liegende Folge isg_nach gilt hoechstens so lange
+ISG_DIENSTE = ('number.set_value', 'input_number.set_value', 'select.select_option')   # ISG_PRUEF_V1: die Lauf-Werte in halten.ein
 WP_C_TITEL = '\U0001F6A8 WP Heartbeat'
 
 
@@ -1679,7 +1683,40 @@ def _hhmm(t):
     return dt.datetime.fromtimestamp(t).strftime('%H:%M')
 
 
-def entscheide_wp(geraet, werte, zustand, jetzt, regel=None, harmlos=None):
+def wp_lauf_werte(prof):   # ISG_PRUEF_V1
+    """-> {entity: wert} der Lauf-Werte (Schritte set_value/select_option in halten.ein des aufgeloesten Profils, d. h. Heartbeat A); {} ohne"""
+    out = {}
+    for s in ((prof or {}).get('halten') or {}).get('ein') or []:
+        if isinstance(s, dict) and s.get('dienst') in ISG_DIENSTE and isinstance(s.get('entity'), str) and 'wert' in s:
+            out[s['entity']] = s['wert']
+    return out
+
+
+def wp_isg_abweichung(werte, lauf_werte):   # ISG_PRUEF_V1
+    """-> ['<entity> x statt y', ...] die lesbaren Lauf-Parameter, die vom Lauf-Wert abweichen (Zahl: mehr als 0.01, sonst Text). Unlesbares zaehlt
+    nicht (Nachschreiben hilft dort nicht; Heartbeat A bleibt alle 5 min)."""
+    ab = []
+    for e_, w_ in sorted((lauf_werte or {}).items()):
+        z = _z(werte, e_)
+        s_ = (z or {}).get('state') if isinstance(z, dict) else None
+        if s_ is None or str(s_) in ('unknown', 'unavailable', ''):
+            continue
+        a_, b_ = _zahl_t(s_), _zahl_t(w_)
+        gleich = (abs(a_ - b_) <= 0.01) if (a_ is not None and b_ is not None) else str(s_) == str(w_)
+        if not gleich:
+            ab.append('%s %s statt %s' % (e_.split('.', 1)[-1][:40], s_, w_))
+    return ab
+
+
+def _zahl_t(x):   # ISG_PRUEF_V1: Zahl aus Zahl oder Text, sonst None
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+def entscheide_wp(geraet, werte, zustand, jetzt, regel=None, harmlos=None, lauf_werte=None):
     """WP_GERAET par. 3.1/3.2 (rein, ohne HA, ohne Datei, ohne Uhr): die Steuerung als Regel je Lauf und der Heartbeat an Lauf-Minuten % 5.
     zustand = der Treiber-Zustand (gelesen wird zustand['g_wp'], NICHT veraendert; der neue steht im Ergebnis 'zustand'). harmlos = Grund
     (Motor-Stopp): dann kein Start, kein Totmann, kein Zweig A. -> {aktion: None | {folge, grund, totmann, unterbricht, meldung_c}, formel,
@@ -1759,6 +1796,10 @@ def entscheide_wp(geraet, werte, zustand, jetzt, regel=None, harmlos=None):
     hin = []
     if f and f.get('art') == 'ein' and t - (_zahl(f.get('begonnen')) or t) > WP_EIN_VERWERFEN_S:
         hin.append('Folge ein (begonnen %s) aelter als 10 min -- verworfen, Heartbeat A/B richtet es' % _hhmm(_zahl(f.get('begonnen')) or t))
+        Z.pop('folge', None)
+        f = None
+    if f and f.get('art') == 'isg_nach' and (st != 'on' or harmlos or t - (_zahl(f.get('begonnen')) or t) > ISG_FOLGE_MAX_S):   # ISG_PRUEF_V1 (ZP SOLL 1)
+        hin.append('Folge isg_nach verworfen (%s) -- Lauf-Werte nur bei laufender WP' % ('Kontakt %s' % st if st != 'on' else 'Motor-Stopp' if harmlos else 'aelter als %.0f s' % ISG_FOLGE_MAX_S))
         Z.pop('folge', None)
         f = None
     # --- Steuerung: Stopp (nur bei Kontakt an)
@@ -1847,6 +1888,12 @@ def entscheide_wp(geraet, werte, zustand, jetzt, regel=None, harmlos=None):
                 akt, grund = {'folge': 'totmann', 'grund': 'heartbeat'}, 'Heartbeat: Totmann nachladen (Freigabe an)'
             else:
                 grund = 'Heartbeat: nichts zu tun'
+        if (akt is None and ISG_PRUEF and lauf_werte and Z.get('herz') != minute and Z.get('isg_pruef') != minute and not harmlos
+                and st == 'on' and aktiv == 'on' and not f_an and P is not None and PS is not None and P < PS and Z.get('akku_hart_seit') is None):   # ISG_PRUEF_V1: wie Zweig A, jede Minute
+            ab = wp_isg_abweichung(werte, lauf_werte)
+            if ab:
+                Z['isg_pruef'] = minute
+                akt, grund = {'folge': 'isg_nach', 'grund': 'isg'}, 'ISG-Pruefung: %s -- Lauf-Werte nachschreiben' % ', '.join(ab)
         if grund is None:
             grund = 'WP laeuft' if st == 'on' else 'Ruhe'
             grund += ' (Start %s, Stopp %s, Freigabe %s)' % ('an' if s_an else 'aus', 'an' if p_an else 'aus', 'an' if f_an else 'aus')
@@ -1904,6 +1951,8 @@ def wp_schritte(prof, f, kontakt, zaehler_c=None):
              {'dienst': 'counter.increment', 'entity': zaehler_c, 'bei_fehler': 'weiter', 'text': 'Zaehler heartbeat (YAML 678-681)'}]
     elif a == 'totmann':
         L = []
+    elif a == 'isg_nach':   # ISG_PRUEF_V1: nur die Lauf-Werte aus halten.ein (je mit nur_wenn ungleich), kein Kontakt, keine Meldung
+        L = [s for s in (prof.get('halten') or {}).get('ein') or [] if isinstance(s, dict) and s.get('dienst') in ISG_DIENSTE]
     else:
         raise ValueError('Folge %r unbekannt' % a)
     if f.get('totmann') or a == 'totmann':   # TOTMANN_NACH_V1 (YAML 408-429): vor der Wahl A/B/C
@@ -2042,7 +2091,11 @@ class WpTeil(GeraetTeil):
                 'verdichter': _state(self._werte, self._e('verdichter'))}
 
     def entscheiden(self, soll, zustand):
-        E = entscheide_wp(self.g, self._werte, zustand, self._jetzt or self.uhr(), self.regel, self._motor)
+        try:
+            lw = wp_lauf_werte(self.profil()) if ISG_PRUEF else None   # ISG_PRUEF_V1
+        except Exception:   # noqa: BLE001 -- ohne Profil keine ISG-Pruefung; der Fehler steht ohnehin im Lauf (werte_lesen)
+            lw = None
+        E = entscheide_wp(self.g, self._werte, zustand, self._jetzt or self.uhr(), self.regel, self._motor, lauf_werte=lw)
         zustand['g_wp'] = E['zustand']
         self._E = E
         return E
@@ -2381,7 +2434,7 @@ def _wp_soll(dev, E, WZ):
     f = WZ.get('folge') if isinstance(WZ.get('folge'), dict) else {}
     art = a.get('folge') or f.get('art')
     st = _state(dev._werte, dev.kontakt())
-    if art in ('ein', 'halten_ein', 'totmann'):
+    if art in ('ein', 'halten_ein', 'totmann', 'isg_nach'):
         return {'sg4': 'on'}
     if art in ('aus', 'c'):
         return {'sg4': 'off'}
@@ -2581,7 +2634,7 @@ def kanal_fertig(dev, d, erg, zl=None):
 
 def _kanal_stand(ordner, n):   # ZEITBUDGET_REIHE_V1
     k, _g = rahmen.json_lesen(os.path.join(ordner or rahmen.ordner_std(), rahmen._sauber_name(n), 'kanal.json'))
-    return (_t(k.get('stand')) if isinstance(k, dict) else None) or 0.0
+    return (_t(k.get('werte_von') or k.get('stand')) if isinstance(k, dict) else None) or 0.0   # ZP SOLL 3: ein uebersprungenes Geraet zaehlt ab seinem letzten echten Lauf
 
 
 def kanal_uebersprungen(ordner, n, status, t=None):   # ZEITBUDGET_REIHE_V1 (S5): auch ein uebersprungenes Geraet hat einen Kanal mit echtem Stand
@@ -2594,6 +2647,11 @@ def kanal_uebersprungen(ordner, n, status, t=None):   # ZEITBUDGET_REIHE_V1 (S5)
     for k in ('stellt_hier', 'ablauf', 'basis', 'stufe', 'grund'):
         if k in alt:
             erg[k] = alt[k]
+    if UEBERSPRUNGEN_FELDER:   # UEBERSPRUNGEN_FELDER_V1 (Paket 10): die Auskunft des letzten echten Laufs bleibt stehen (sonst stand formel null)
+        for k in ('formel', 'folge', 'meldung', 'profil', 'teile', 'zeuge'):
+            if k in alt:
+                erg[k] = alt[k]
+        erg['werte_von'] = alt.get('werte_von') or alt.get('stand')   # wann diese Felder gerechnet wurden (der letzte echte Lauf)
     os.makedirs(d, exist_ok=True)
     rahmen._kanal(d, erg)
     return erg
@@ -3796,6 +3854,19 @@ def _selbsttest_lauf(chk, D, tmp, mo):
     chk('ZEITBUDGET_REIHE_V1 (S5): uebersprungen -> Kanal mit echtem Stand, Schutzfelder bleiben', k2_.get('status', '').startswith('UEBERSPRUNGEN')
         and k2_.get('stand') == rahmen.iso(dt.datetime.fromtimestamp(hz.t + 5, dt.timezone.utc)) and k2_.get('stellt_hier') == k_alt.get('stellt_hier'))
     chk('ZEITBUDGET_REIHE_V1 (S5): Reihenfolge nach Alter des letzten Kanals', _kanal_stand(oz, 'ding_luefter') > _kanal_stand(oz, 'heizkurve'))
+    kp_ = os.path.join(oz, 'ding_luefter', 'kanal.json')
+    kv_ = dict(kan(oz, 'ding_luefter'), formel={'start': {'an': True, 'teile': {}}}, folge={'art': 'ein', 'schritt': 2}, meldung={'text': 'm', 'um': 'u'},
+               zeuge={'gleich': True}, stand='2026-12-14T13:00:00+00:00')
+    kv_.pop('werte_von', None)
+    rahmen.atomar(kp_, kv_)
+    kanal_uebersprungen(oz, 'ding_luefter', 'UEBERSPRUNGEN: x', dt.datetime.fromtimestamp(hz.t + 9, dt.timezone.utc))
+    k3_ = kan(oz, 'ding_luefter')
+    chk('UEBERSPRUNGEN_FELDER_V1: formel, folge, meldung, zeuge bleiben, werte_von = Stand des letzten echten Laufs (%s)' % k3_.get('werte_von'),
+        k3_.get('formel') == kv_['formel'] and k3_.get('folge') == kv_['folge'] and k3_.get('meldung') == kv_['meldung'] and k3_.get('zeuge') == kv_['zeuge']
+        and k3_.get('werte_von') == '2026-12-14T13:00:00+00:00')
+    kanal_uebersprungen(oz, 'ding_luefter', 'UEBERSPRUNGEN: y', dt.datetime.fromtimestamp(hz.t + 11, dt.timezone.utc))
+    chk('UEBERSPRUNGEN_FELDER_V1: zweimal uebersprungen -> werte_von bleibt beim echten Lauf', kan(oz, 'ding_luefter').get('werte_von') == '2026-12-14T13:00:00+00:00')
+    chk('ZP SOLL 3: die Reihenfolge zaehlt ein uebersprungenes Geraet ab seinem letzten echten Lauf', _kanal_stand(oz, 'ding_luefter') == _t('2026-12-14T13:00:00+00:00'))
     hzz = HaAttrappe(T0.timestamp())
     zeit, schritt_s = [0.0], [8.0]
 
@@ -4392,12 +4463,13 @@ def _selbsttest_wp(chk, D, tmp, mo):
     e = lauf(h, o, tl)
     k = kan(o)
     chk('U4 fremdes an: gilt als Lauf (ab last_changed), keine Handpause, stellt_hier leer (%s)' % e['status'][:50],
-        zst(o).get('lauf', {}).get('wie') == 'fremd' and not e['status'].startswith('PAUSE') and k.get('stellt_hier') == {} and h.log == [])
+        zst(o).get('lauf', {}).get('wie') == 'fremd' and not e['status'].startswith('PAUSE') and k.get('stellt_hier') == {}
+        and dn(h) == [('number.set_value', _WPST, 3), ('number.set_value', _WPKH, 30)])   # ISG_PRUEF_V1: die Lauf-Werte in der ersten Minute, sonst nichts
     h.setze('sensor.test_wp_puffer', 13.0)
     for m_ in (2, 3):
         minute(h, m_)
         lauf(h, o, tl)
-    chk('U5 fremdes an: Stopp nach den Regeln (Stopp hart) (%s)' % dn(h), dn(h)[:2] == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZH, None)])
+    chk('U5 fremdes an: Stopp nach den Regeln (Stopp hart) (%s)' % dn(h), dn(h)[2:4] == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZH, None)])   # ISG_PRUEF_V1: davor die zwei Lauf-Werte aus U4
     h, o, tl = welt(s='on')
     lauf(h, o, tl)
     for m_ in (1, 2, 3):
@@ -4548,7 +4620,91 @@ def _selbsttest_wp(chk, D, tmp, mo):
     minute(h, 2)
     e = lauf(h, o, tl3)
     chk('U19 Folge ein aelter als 10 min nach dem Neustart: verworfen, nichts weiter gestellt (%s)' % str(e.get('grund'))[:60],
-        dn(h) == [('switch.turn_on', _WPK, None)] and not zst(o).get('folge') and 'verworfen' in str(e.get('grund')))
+        dn(h) == [('switch.turn_on', _WPK, None), ('number.set_value', _WPST, 3), ('number.set_value', _WPKH, 30)] and not zst(o).get('folge')
+        and 'verworfen' in str(e.get('grund')))   # ISG_PRUEF_V1: die verworfene Folge stellt nichts weiter, die ISG-Pruefung setzt die Lauf-Werte
+    # --- ISG_PRUEF_V1 (Paket 10, Betreiber 14.12. Option B): im Lauf jede Minute pruefen, nur Abweichendes nachschreiben
+    lw_ = wp_lauf_werte(PROF)
+    chk('I0 Lauf-Werte aus halten.ein: Steigung 3, Komfort 30, WW 10, ECO 10 (%s)' % lw_, lw_ == {_WPST: 3, _WPKH: 30, _WPKW: 10, _WPEC: 10})
+    W_ = {_WPST: {'state': '3.0'}, _WPKH: {'state': '23'}, _WPKW: {'state': 'unavailable'}, _WPEC: {'state': '10.004'}}
+    chk('I1 Abweichung: Zahl als Text, Toleranz 0.01, unlesbar zaehlt nicht (%s)' % wp_isg_abweichung(W_, lw_), wp_isg_abweichung(W_, lw_) == ['test_wp_komfort 23 statt 30'])
+    h, o, tl = welt(kontakt='on', par={_WPST: 1.3, _WPKH: 23.0})   # die ISG setzt bei SG4 eigene Werte (gemessen 14.12.: 1.3/23)
+    lauf(h, o, tl)
+    chk('I2 Lauf an 12:01 (keine Heartbeat-Minute), Steigung 1.3 und Komfort 23: nur diese zwei nachgeschrieben, kein Kontakt, keine Meldung (%s)' % dn(h),
+        dn(h) == [('number.set_value', _WPST, 3), ('number.set_value', _WPKH, 30)] and not zst(o).get('folge'))
+    n_ = len(h.log)
+    h.setze(_WPKH, 22.0)
+    h.bis(T1 + 30.0)
+    lauf(h, o, tl)
+    chk('I3 hoechstens einmal je Minute: zweite Abweichung in derselben Minute wartet (%s)' % dn(h, n_), dn(h, n_) == [])
+    minute(h, 1)
+    lauf(h, o, tl)
+    chk('I4 naechste Minute: nur Komfort nach (%s)' % dn(h, n_), dn(h, n_) == [('number.set_value', _WPKH, 30)])
+    n_ = len(h.log)
+    minute(h, 2)
+    lauf(h, o, tl)
+    chk('I5 Werte stimmen: nichts geschrieben (%s)' % dn(h, n_), dn(h, n_) == [])
+    h, o, tl = welt(kontakt='on', f='on', par={_WPKH: 23.0})
+    lauf(h, o, tl)
+    chk('I6 Freigabe an (der Lauf endet): keine ISG-Pruefung (%s)' % dn(h), all(x[0] != 'number.set_value' for x in dn(h)))
+    h, o, tl = welt(kontakt='off', par={_WPKH: 23.0})
+    lauf(h, o, tl)
+    chk('I7 Kontakt aus (Ruhe): keine ISG-Pruefung der Lauf-Werte (%s)' % dn(h), dn(h) == [])
+    h, o, tl = welt(kontakt='on', puffer=12.5, par={_WPKH: 23.0})
+    lauf(h, o, tl)
+    chk('I8 Puffer ueber der Decke: keine ISG-Pruefung (%s)' % dn(h), all(x[0] != 'number.set_value' for x in dn(h)))
+    h, o, tl = welt(kontakt='on', par={_WPKH: 23.0})
+    motor(h, alter_s=3600.0)
+    e_m = geraet_lauf(G, h, True, o, os.path.join(o, 'keine.json'), dt.datetime.fromtimestamp(h.t, dt.timezone.utc), Anl(), [G], tl, True)
+    chk('I9 Motor-Stopp (harmlos): keine ISG-Pruefung (%s)' % dn(h), all(x[0] != 'number.set_value' for x in dn(h)))
+    g_ = globals()
+    g_['ISG_PRUEF'] = False
+    try:
+        h, o, tl = welt(kontakt='on', par={_WPKH: 23.0})
+        lauf(h, o, tl)
+    finally:
+        g_['ISG_PRUEF'] = True
+    chk('I10 Schalter ISG_PRUEF aus: wie V3, nur Heartbeat A alle 5 min (%s)' % dn(h), dn(h) == [])
+    h, o, tl = welt(kontakt='on', t=T0.timestamp() + 300.0)   # 12:05: Heartbeat A (Lauf-Werte stimmen, nur Kontakt halten)
+    lauf(h, o, tl)
+    n_ = len(h.log)
+    h.setze(_WPKH, 23.0)
+    h.bis(T0.timestamp() + 330.0)
+    lauf(h, o, tl)
+    chk('I12 in der Heartbeat-Minute keine zweite Schreibrunde: die ISG weicht nach Heartbeat A ab, erst die naechste Minute (%s)' % dn(h, n_), dn(h, n_) == [])
+    h.bis(T0.timestamp() + 360.0)
+    lauf(h, o, tl)
+    chk('I12b naechste Minute: Komfort nach (%s)' % dn(h, n_), dn(h, n_) == [('number.set_value', _WPKH, 30)])
+    h, o, tl = welt(kontakt='on', puffer=13.0)
+    lauf(h, o, tl)
+    z_ = rahmen.json_lesen(os.path.join(o, 'sg_ready', 'zustand.json'))[0]
+    z_['g_wp']['folge'] = {'art': 'isg_nach', 'schritt': 1, 'naechst_ab': h.t + 3600.0, 'warte_bis': None, 'grund': 'isg', 'begonnen': h.t,
+                           'totmann': False, 'vor': False, 'text_c': None}
+    z_['g_wp']['puffer_ueber_seit'] = h.t - 120.0
+    rahmen.atomar(os.path.join(o, 'sg_ready', 'zustand.json'), z_)
+    n_ = len(h.log)
+    minute(h, 1)
+    lauf(h, o, tl)
+    chk('I13 Stopp hart unterbricht eine liegende Folge isg_nach (%s)' % dn(h, n_), ('switch.turn_off', _WPK, None) in dn(h, n_))
+    for was_, kz_, alt_ in (('Kontakt aus', 'off', 5.0), ('aelter als 60 s', 'on', 120.0)):   # ZP SOLL 1
+        h, o, tl = welt(kontakt='on', par={_WPKH: 23.0})
+        lauf(h, o, tl)
+        z_ = rahmen.json_lesen(os.path.join(o, 'sg_ready', 'zustand.json'))[0]
+        z_['g_wp']['folge'] = {'art': 'isg_nach', 'schritt': 1, 'naechst_ab': h.t, 'warte_bis': None, 'grund': 'isg', 'begonnen': h.t + 60.0 - alt_,
+                               'totmann': False, 'vor': False, 'text_c': None}
+        rahmen.atomar(os.path.join(o, 'sg_ready', 'zustand.json'), z_)
+        h.setze(_WPKH, 23.0)
+        h.setze(_WPK, kz_)
+        n_ = len(h.log)
+        minute(h, 1)
+        e_ = lauf(h, o, tl)
+        chk('I14 liegende Folge isg_nach verworfen bei %s, kein Lauf-Wert (%s; %s)' % (was_, dn(h, n_), str(e_.get('grund'))[-70:]),
+            (kz_ == 'on' or all(x[0] != 'number.set_value' for x in dn(h, n_))) and 'isg_nach verworfen' in str(e_.get('grund')))   # alt: neu geprueft, darf neu schreiben
+    h, o, tl = welt(kontakt='on', soc=10.0, entlade=2000.0, par={_WPKH: 23.0})
+    lauf(h, o, tl)
+    chk('I15 Akku unter der Reserve (Frist laeuft): keine ISG-Pruefung (%s)' % dn(h), all(x[0] != 'number.set_value' for x in dn(h)))
+    chk('I11 Folge isg_nach: nur set_value/select aus halten.ein, je mit nur_wenn (%d Schritte)' % len(wp_schritte(PROF, {'art': 'isg_nach'}, _WPK)),
+        [x.get('entity') for x in wp_schritte(PROF, {'art': 'isg_nach'}, _WPK)] == [_WPST, _WPKH, _WPKW, _WPEC]
+        and all(x.get('nur_wenn') for x in wp_schritte(PROF, {'art': 'isg_nach'}, _WPK)))
     h, o, tl = welt(kontakt='on', puffer=13.0)
     lauf(h, o, tl)
     minute(h, 1)
@@ -4664,6 +4820,21 @@ MUTANTEN = [
     ("                if k['id'] in self._unlesbar or k['id'] in self._pausiert:   # KONTAKT_EINZELN_V1 / HAND_KONTAKT_V1", "                if k['id'] in self._unlesbar:   # KONTAKT_EINZELN_V1 / HAND_KONTAKT_V1", 'M3 Hand ruht je Kontakt'),
     ("                    self._pausiert[k['id']] = kz.get('hand') or 'Hand'", "                    self._pausiert = dict((x['id'], 'Hand') for x in self.kontakte())", 'M3 Hand pausiert nur diesen Kontakt'),
     ("                zustand['g_sperr_zeile'] = self._zeile", "                pass", 'Zeilen-Sperre nach dem Herzschlag'),
+    ("        for k in ('formel', 'folge', 'meldung', 'profil', 'teile', 'zeuge'):", "        for k in ('profil', 'teile'):", 'UEBERSPRUNGEN_FELDER_V1 die Auskunft bleibt'),
+    ("        erg['werte_von'] = alt.get('werte_von') or alt.get('stand')", "        erg['werte_von'] = alt.get('stand')", 'UEBERSPRUNGEN_FELDER_V1 werte_von bleibt'),
+    ("    if f and f.get('art') == 'isg_nach' and (st != 'on' or harmlos or", "    if f and f.get('art') == 'isg_nach' and (harmlos or", 'ZP SOLL 1 isg_nach nur bei Kontakt an'),
+    ("t - (_zahl(f.get('begonnen')) or t) > ISG_FOLGE_MAX_S):   # ISG_PRUEF_V1 (ZP SOLL 1)", "False):   # ISG_PRUEF_V1 (ZP SOLL 1)", 'ZP SOLL 1 isg_nach hoechstens 60 s'),
+    ("and P < PS and Z.get('akku_hart_seit') is None):   # ISG_PRUEF_V1", "and P < PS):   # ISG_PRUEF_V1", 'ZP KANN 2 nicht bei Akku-Frist'),
+    ("    return (_t(k.get('werte_von') or k.get('stand'))", "    return (_t(k.get('stand'))", 'ZP SOLL 3 Reihenfolge ab dem echten Lauf'),
+    ("and Z.get('herz') != minute and Z.get('isg_pruef') != minute and not harmlos", "and Z.get('herz') != minute and not harmlos", 'ISG_PRUEF_V1 einmal je Minute'),
+    ("and Z.get('herz') != minute and Z.get('isg_pruef') != minute and not harmlos", "and Z.get('isg_pruef') != minute and not harmlos", 'ISG_PRUEF_V1 nicht in der Heartbeat-Minute'),
+    ("Z.get('isg_pruef') != minute and not harmlos\n", "Z.get('isg_pruef') != minute\n", 'ISG_PRUEF_V1 nie bei Motor-Stopp'),
+    ("                and st == 'on' and aktiv == 'on' and not f_an and P is not None", "                and st == 'on' and aktiv == 'on' and P is not None", 'ISG_PRUEF_V1 nicht bei Freigabe'),
+    ("and not f_an and P is not None and PS is not None and P < PS and Z.get('akku_hart_seit') is None):   # ISG_PRUEF_V1", "and not f_an and Z.get('akku_hart_seit') is None):   # ISG_PRUEF_V1", 'ISG_PRUEF_V1 nur unter der Decke'),
+    ("        gleich = (abs(a_ - b_) <= 0.01) if", "        gleich = (a_ == b_) if", 'ISG_PRUEF_V1 Toleranz'),
+    ("        if s_ is None or str(s_) in ('unknown', 'unavailable', ''):\n            continue", "        if s_ is None:\n            continue", 'ISG_PRUEF_V1 unlesbar zaehlt nicht'),
+    ("        L = [s for s in (prof.get('halten') or {}).get('ein') or [] if isinstance(s, dict) and s.get('dienst') in ISG_DIENSTE]", "        L = list((prof.get('halten') or {}).get('ein') or [])", 'ISG_PRUEF_V1 nur die Lauf-Werte'),
+    ("WP_STOPPBAR = ('ein', 'halten_ein', 'totmann', 'isg_nach')", "WP_STOPPBAR = ('ein', 'halten_ein', 'totmann')", 'ISG_PRUEF_V1 Stopp unterbricht isg_nach'),
     ("                    tl.max_s = min(GERAET_MAX_S, rest)", "                    tl.max_s = GERAET_MAX_S", 'Zeitbudget: Rest je Geraet'),
     ("    if sp.get('not_aus') is not None:\n        return None\n    a, _g = rahmen.json_lesen(pfad)", "    a, _g = rahmen.json_lesen(pfad)", 'absicht_roh Not-Aus'),
     ("        w_, _u, tx = bedingung(sz['freigabe'], werte, t, fm)\n        if not w_:", "        w_, _u, tx = bedingung(sz['freigabe'], werte, t, fm)\n        if False:", 'Freigabe (aus von Hand)'),

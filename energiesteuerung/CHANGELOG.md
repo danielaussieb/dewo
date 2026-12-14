@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.3
+
+- W&auml;rmepumpe: l&auml;uft sie, pr&uuml;ft die App jede Minute Steigung und Komfort und schreibt nur nach, was abweicht (h&ouml;chstens
+  einmal je Minute); der Heartbeat alle 5 Minuten bleibt.
+- Der Systemcheck meldet eine abgeschaltete Regel in Home Assistant nicht mehr, wenn das Ger&auml;t in der App scharf ist &ndash; dann
+  pr&uuml;ft er den Kanal der App.
+- Der Kanal eines Ger&auml;ts beh&auml;lt Formel, Folge und Meldung, wenn ein Lauf aus Zeitmangel &uuml;bersprungen wird.
+- Die Grundlast nennt je Teil, was nicht in ihr steckt (W&auml;rmepumpe, Heizstab, Auto).
+
 ## 0.16.2
 
 - Korrektur: die Regel der W&auml;rmepumpe fehlte im Paket 0.16.0/0.16.1 &ndash; der Ger&auml;te-Treiber rechnete die W&auml;rmepumpe

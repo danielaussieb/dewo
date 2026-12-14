@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: ascii -*-
-"""grundlast.py -- GRUNDLAST_V7 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a MELDEN_APP_V1: mit ES_SCHATTEN=1 UND ES_MELDET=1 -- die App meldet selbst -- sendet --cron per MQTT wie V5 (Zugang nur aus der Umgebung: ohne MQTT_HOST oder MQTT_USER rc 1, nie die Vorgabe-Adresse) UND schreibt dieselbe Datei ~/grundlast/schatten.json wie V6 (rc 1, wenn eines scheitert); ohne ES_MELDET wie V6; Rueckweg: ein --zurueck e5512a; V6 08.12.2026, Buendel e5312a, RESTPLAN P5 N3 SCHATTEN_DATEI_V1: im Schatten der App -- Umgebung ES_SCHATTEN=1, nur dort gesetzt -- sendet --cron nichts per MQTT und schreibt das Ergebnis atomar nach ~/grundlast/schatten.json (GRUNDLAST_SCHATTEN_V1); ohne die Umgebung derselbe Weg wie V5; Rueckweg: ein --zurueck e5312a; V5 18.11.2026, Buendel e0512a DAEMMERUNG_V2: Schwelle 10 statt 5 Grad; V4 15.11.2026, Buendel e0312a DAEMMERUNG_V1: stiller Wechselrichter in der Daemmerung; V3 14.11.2026, Block N3: steuerbare Verbraucher; V2 Block N2 weiche Vorlagen; V1 13.11.2026, Block U8c-1 Zulieferer): die Grundlast des Hauses aus den Rollen
+"""grundlast.py -- GRUNDLAST_V8 (14.12.2026, Paket 10, ABZUG_JE_V1: das Attribut teile traegt zusaetzlich abzug_je {Teil: W} -- je lesbarem Abzug
+(wp.el_w, heizstab.w, auto.w, verbraucher <id>) die Watt, die nicht in der Grundlast stecken; Zahl, Status und abzug_w gleich V7. Leser: die Kachel
+Verbrauch im Anlagenbild nennt sie als laufende Geraete. Rueckweg: ein --zurueck des Buendels); V7 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a MELDEN_APP_V1: mit ES_SCHATTEN=1 UND ES_MELDET=1 -- die App meldet selbst -- sendet --cron per MQTT wie V5 (Zugang nur aus der Umgebung: ohne MQTT_HOST oder MQTT_USER rc 1, nie die Vorgabe-Adresse) UND schreibt dieselbe Datei ~/grundlast/schatten.json wie V6 (rc 1, wenn eines scheitert); ohne ES_MELDET wie V6; Rueckweg: ein --zurueck e5512a; V6 08.12.2026, Buendel e5312a, RESTPLAN P5 N3 SCHATTEN_DATEI_V1: im Schatten der App -- Umgebung ES_SCHATTEN=1, nur dort gesetzt -- sendet --cron nichts per MQTT und schreibt das Ergebnis atomar nach ~/grundlast/schatten.json (GRUNDLAST_SCHATTEN_V1); ohne die Umgebung derselbe Weg wie V5; Rueckweg: ein --zurueck e5312a; V5 18.11.2026, Buendel e0512a DAEMMERUNG_V2: Schwelle 10 statt 5 Grad; V4 15.11.2026, Buendel e0312a DAEMMERUNG_V1: stiller Wechselrichter in der Daemmerung; V3 14.11.2026, Block N3: steuerbare Verbraucher; V2 Block N2 weiche Vorlagen; V1 13.11.2026, Block U8c-1 Zulieferer): die Grundlast des Hauses aus den Rollen
 des Standorts, als eigener Sensor -- V2 dazu Hausverbrauch am AC-Bus und Stromaufnahme der Waermepumpe aus denselben Rollen und derselben Abfrage.
 
 Warum: jeder Standort braucht die Grundlast (48-h-Reihe: Lastprofil und MUST; Verteiler: Last jetzt; Kern und Lernkern: Verlauf), aber die
@@ -64,7 +66,7 @@ if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V7'   # MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V8'   # ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -201,13 +203,16 @@ def rechne(S, Z):
                         return {'w': None, 'weg': weg, 'status': 'FEHLER: %s unlesbar (%s)' % (k, S[k]), 'teile': teile}
                     teile[k + '_w'] = round(v); bus += sg * v
         teile['bus_w'] = round(bus)
-        abz = 0.0; aus = []
+        abz = 0.0; aus = []; je = {}
         for name, e, f in S['abzug']:   # e: eine Entity oder eine Liste (Summe, z. B. je Phase); ein toter Eintrag macht den ganzen Abzug unlesbar
             vs = [_zahl(Z.get(x)) for x in (e if isinstance(e, list) else [e])]
             if any(v is None for v in vs):
                 aus.append(name); continue
-            abz += (sum(abs(v) for v in vs) if isinstance(e, list) else max(0.0, vs[0])) * f   # Phasen: Betrag (Einbaurichtung); einzeln: geklemmt
+            a_ = (sum(abs(v) for v in vs) if isinstance(e, list) else max(0.0, vs[0])) * f   # Phasen: Betrag (Einbaurichtung); einzeln: geklemmt
+            abz += a_
+            je[name] = int(round(a_))   # ABZUG_JE_V1 (V8): je Teil, was nicht in der Grundlast steckt -- die Kachel Verbrauch nennt es als laufendes Geraet
         teile['abzug_w'] = round(abz)
+        teile['abzug_je'] = je
         w = int(round(max(0.0, bus - abz)))
         st = []
         if aus:
@@ -376,6 +381,9 @@ def selbsttest():
          's': st('above_horizon')}
     r = rechne(S, Z)
     ck(r['w'] == 800 + 1500 - 1500 - 200 - 100 and r['weg'] == 'Knoten' and r['status'] == 'OK', 'Knoten: Netz + WR - Abzuege %s' % r)
+    ck(r['teile']['abzug_je'] == {'wp.el_w': 1500, 'heizstab.w': 200, 'auto.w': 100} and r['teile']['abzug_w'] == 1800, 'V8 abzug_je: je Teil die Watt, Summe = abzug_w %s' % r['teile'])
+    r_ = rechne(S, dict(Z, hs=st('unavailable'), wp1=st('-700')))
+    ck(r_['teile']['abzug_je'] == {'wp.el_w': 1200, 'auto.w': 100} and 'heizstab.w unlesbar' in r_['status'], 'V8 abzug_je: Phasen als Betrag, ein toter Teil fehlt (nie 0) %s' % r_['teile'])
     r = rechne(dict(S, ac=None), Z)
     ck(r['w'] == int(800 + 9999 + 9999 - 9999 - 1800) and r['weg'] == 'A', 'Weg A ohne Wechselrichter-Liste %s' % r)
     r = rechne(dict(S, ac=None, pv=None, akku_aus=None, akku_ein=None, abzug=[]), Z)
@@ -499,7 +507,7 @@ def selbsttest():
     ck(r['w'] == 200 and r['status'] == 'NACHT: 1 von 2 Wechselrichtern still, als 0' and 'sonne_grad' not in r['teile'] and 'wr_daemmerung_still' not in r['teile'],
        'V4 Nacht wie V3, auch mit Hoehe %s' % r)
     r = rechne(S, dict(Z, s=so('above_horizon', 2.0)))
-    ck(r['status'] == 'OK' and sorted(r['teile']) == ['abzug_w', 'bus_w', 'netz_w', 'wr_n', 'wr_nachts_still', 'wr_w'], 'V4 alle lesbar: teile wie V3 %s' % sorted(r['teile']))
+    ck(r['status'] == 'OK' and sorted(r['teile']) == ['abzug_je', 'abzug_w', 'bus_w', 'netz_w', 'wr_n', 'wr_nachts_still', 'wr_w'], 'V4 alle lesbar: teile wie V3 und abzug_je (V8) %s' % sorted(r['teile']))
     r = rechne(S, dict(Z, a2=st('unavailable'), s=so('above_horizon', 2.0), wp2=st('x')))
     ck(r['w'] == 200 + 1500 and r['status'].startswith('AUSFALL: wp.el_w') and r['status'].endswith('DAEMMERUNG: 1 von 2 Wechselrichtern still bei Sonnenhoehe 2.0 Grad, als 0'),
        'V4 Daemmerung neben AUSFALL %s' % r['status'])

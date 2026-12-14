@@ -1,5 +1,8 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V7 (13.12.2026, Bau 1b Strang G, Vertrag ein/claude/WP_GERAET.md par. 4/8; Rueckweg: Schalter GERAET_FOLGE unten auf False --
+"""waechter.py -- WAECHTER_V8 (14.12.2026, Paket 10): UMSCHALT_STAND_V1 -- die Pruefungen auf HA-Regeln folgen dem Umschaltstand: ist ein Geraet in
+der App scharf (scharf.json Eintrag true), sind seine HA-Regeln (ha_regel) mit Absicht aus; die Regeln wp_automationen, heartbeat und
+luefter_aktor (Teil Automat) schweigen fuer diese Regeln, geraet_zeuge prueft den Kanal der App. Schalter UMSCHALT_STAND (Rueckweg: False -> wie V7).
+Vorher WAECHTER_V7 (13.12.2026, Bau 1b Strang G, Vertrag ein/claude/WP_GERAET.md par. 4/8; Rueckweg: Schalter GERAET_FOLGE unten auf False --
 dann wie V6): zwei Ursachen mehr in der Regel geraet_zeuge (nur mit Geraeten der App, sonst wie V5):
   'Geraetemeldung <id> (<name>): <text>'   GERAET_MELDUNG_V1 -- die Meldung des Treibers (Kanal meldung {text, um|zeit}; statt persistent_notification):
                                    eine neue Meldung (anderes um als im Merker geraet_meldung_seit) steht GERAET_MELDUNG_MIN Minuten als Befund
@@ -85,7 +88,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V7'                      # Code-Fassung (Feld code der Datei, Log-Zeile); V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V8'                      # Code-Fassung (Feld code der Datei, Log-Zeile); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -481,6 +484,8 @@ def r_wp_automationen(L):
     out = []
     for k in ('automation_wp_steuerung', 'automation_wp_heartbeat'):
         a = L.n(k)
+        if app_fuehrt(L, a):   # UMSCHALT_STAND_V1: die App fuehrt das Geraet, die Regel ist mit Absicht aus
+            continue
         if L.s(a) != 'on':
             out.append(obj(a) + ' nicht an: ' + L.s(a))
     return out
@@ -488,6 +493,8 @@ def r_wp_automationen(L):
 
 @regel('heartbeat', r'^Heartbeat 2\.0')
 def r_heartbeat(L):
+    if app_fuehrt(L, L.n('automation_wp_heartbeat')):   # UMSCHALT_STAND_V1: den Heartbeat der App prueft geraet_zeuge (Kanal alt)
+        return []
     hb = L.a(L.n('automation_wp_heartbeat'), 'last_triggered')
     if hb is None:
         return ['Heartbeat 2.0: noch nie gelaufen']
@@ -978,6 +985,8 @@ def r_luefter_aktor(L):   # SYSCHECK_V25
     elif x.state in TOT:
         out.append('Luefter-Aktor ist ' + x.state + ' -- der Shelly Plus 1PM Mini ist nicht erreichbar, es wird nicht geluftet')
     a = L.z(eb)
+    if app_fuehrt(L, eb):   # UMSCHALT_STAND_V1: die App schaltet den Luefter, die Automation ist mit Absicht aus
+        return out
     if a is None:
         out.append('Luefter-Automat: die Automation fehlt -- niemand schaltet den Aktor (13b.20)')
     elif a.state != 'on':
@@ -1676,6 +1685,8 @@ GERAET_KANAL_MAX_S = 300   # Kanal aelter als 5 min: der Treiber (Takt 60 s) lae
 GERAET_MERKER = 'geraet_zeuge_seit'   # Feld des Stands (Vortakt): {id: iso} seit wann der Zeuge abweicht -- nur mit Geraeten im Stand
 GERAET_NIEMAND_MIN = 30   # NIEMAND_STELLT_V1: alte Regel aus und App nicht scharf laenger als eine halbe Stunde
 GERAET_NIEMAND_MERKER = 'geraet_niemand_seit'   # NIEMAND_STELLT_V1: Feld des Stands {id: iso} -- nur mit Geraeten im Stand
+UMSCHALT_STAND = True      # UMSCHALT_STAND_V1 (WAECHTER_V8). Rueckweg: sed -i 's/^UMSCHALT_STAND = True/UMSCHALT_STAND = False/' motor/waechter.py
+SCHARF_DATEI = 'scharf.json'   # UMSCHALT_STAND_V1: <home>/motor/scharf.json wie motor.py
 GERAET_FOLGE = True        # GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1 (WAECHTER_V7). Rueckweg: sed -i 's/^GERAET_FOLGE = True/GERAET_FOLGE = False/' motor/waechter.py
 GERAET_MELDUNG_MIN = 30    # GERAET_MELDUNG_V1: so lange steht eine neue Meldung als Befund (reif_min 15 + zwei Takte + Rand)
 GERAET_MELDUNG_MERKER = 'geraet_meldung_seit'   # GERAET_MELDUNG_V1: Feld des Stands {id: {um, seit}} -- die zuletzt gesehene Meldung und seit wann
@@ -1736,6 +1747,31 @@ def geraet_niemand(k, jetzt):   # NIEMAND_STELLT_V1
     t = ts(k.get('stand'), 0)
     st = js(k.get('status'))
     return t > 0 and jetzt - t <= GERAET_KANAL_MAX_S and not st.startswith('FEHLER') and 'FREMD:' not in st and k.get('betrieb') != 'scharf'
+
+
+def scharf_eintrag(home, stellweg):   # UMSCHALT_STAND_V1
+    """-> True, wenn <home>/motor/scharf.json (Eigentuemer motor.py, SCHARF_V1) fuer den Stellweg den Eintrag scharf true traegt -- der Akt des
+    Nutzers beim Umschalten (geraet_umschalten.py <id> app). Fehlt, kaputt, fremde Fassung, kein Eintrag: False (dann prueft der Waechter die
+    alte HA-Regel wie vorher). Wirft nie."""
+    try:
+        p = os.path.join(home or heim(), 'motor', SCHARF_DATEI)
+        if os.path.islink(p) or os.path.getsize(p) > 65536:
+            return False
+        with open(p, encoding='utf-8') as f:
+            d = json.load(f)
+        e = (d.get('stellwege') or {}).get(stellweg) if isinstance(d, dict) and d.get('fassung') == 'SCHARF_V1' else None
+        return isinstance(e, dict) and e.get('scharf') is True
+    except Exception:
+        return False
+
+
+def app_fuehrt(L, eid):   # UMSCHALT_STAND_V1 (WAECHTER_V8, Paket 10)
+    """-> True, wenn eid eine HA-Regel (ha_regel) eines Geraets ist, das der Nutzer auf die App umgeschaltet hat (scharf.json Eintrag true). Dann
+    ist die abgeschaltete Regel Absicht und keine Ursache; ob die App lebt und stellt, prueft geraet_zeuge am Kanal (fehlt, alt, FEHLER, Zeuge) --
+    eine Ursache, eine Meldung. Ohne Geraete im Lauf oder mit Schalter aus: False (wie V7)."""
+    if not UMSCHALT_STAND or not isinstance(eid, str):
+        return False
+    return any(isinstance(g, dict) and g.get('scharf') is True and eid in (g.get('ha_regel') or []) for g in (L.extra.get('geraete') or []))
 
 
 def r_geraet_zeuge(L):   # GERAET_ZEUGE_V1
@@ -1871,7 +1907,9 @@ def geraete_lesen(katalog, home):   # GERAET_ZEUGE_V1
         if e.get('steller') != GT.STELLER_APP or not e.get('stellweg'):   # Steller ha_profil (auch ein vom Standort gesperrtes: dann ohne Kanal)
             continue
         k, g = GT.kanal_lesen(sh, e['stellweg']) if e.get('app') else (None, 'Standort sperrt das Geraet: %s' % (e.get('grund') or '-')[:80])
-        out.append({'id': e['id'], 'name': e['name'], 'stellweg': e['stellweg'], 'kanal': k, 'kanal_grund': g})
+        out.append({'id': e['id'], 'name': e['name'], 'stellweg': e['stellweg'], 'kanal': k, 'kanal_grund': g,
+                    'ha_regel': [a_ for a_ in (e.get('ha_regel') or []) if isinstance(a_, str)],   # UMSCHALT_STAND_V1
+                    'scharf': bool(e.get('app')) and scharf_eintrag(home, e['stellweg'])})
         if GERAET_FOLGE:   # FORMEL_ZEUGE_V1: die Vorlagen-Sensoren des stillen Zeugen aus geraet.ziel.e (nur die Schluessel zeuge_*)
             try:
                 ze = ((A.geraet(e['id']).get('ziel') or {}).get('e') or {})
@@ -3157,6 +3195,60 @@ def main(argv=None):
     return 2
 
 
+def selbsttest_umschalt(ck, tmp, j):   # UMSCHALT_STAND_V1 (WAECHTER_V8)
+    """die Pruefungen auf HA-Regeln folgen dem Umschaltstand: Regeln aus + Geraet scharf -> still; nicht scharf, fremde Regel, ohne Geraete -> wie V7"""
+    kat = Katalog(KatAttrappe())
+    mods = {'automation_wp_steuerung': {'s': 'off'}, 'automation_wp_heartbeat': {'s': 'off', 'a': {'last_triggered': '{T-7200}'}},
+            'luefter_automat': {'s': 'off'}}
+    L0 = fall_lage(mods, TAB_TEST, kat, j)
+    wp_r = [L0.n('automation_wp_steuerung'), L0.n('automation_wp_heartbeat')]
+    lu_r = [L0.n('luefter_automat')]
+
+    def lauf_(ge):
+        L = fall_lage(mods, TAB_TEST, kat, j)
+        if ge is not None:
+            L.extra['geraete'] = ge
+        return (r_wp_automationen(L), r_heartbeat(L), [t_ for t_ in r_luefter_aktor(L) if t_.startswith('Luefter-Automat')])
+
+    def G(i, sw, regeln, scharf):
+        return {'id': i, 'name': i, 'stellweg': sw, 'kanal': {'status': 'OK', 'stand': iso(j - 60)}, 'kanal_grund': None, 'ha_regel': regeln, 'scharf': scharf}
+    a, h, l_ = lauf_(None)
+    ck(len(a) == 2 and len(h) == 1 and len(l_) == 1, 'Umschaltstand: ohne Geraete melden alle drei Regeln wie V7 (%s %s %s)' % (a, h, l_))
+    a, h, l_ = lauf_([G('waermepumpe', 'sg_ready', wp_r, True), G('luefter', 'ding_luefter', lu_r, True)])
+    ck(a == [] and h == [] and l_ == [], 'Umschaltstand: WP und Luefter scharf in der App -> HA-Regeln aus ist Absicht, still (%s %s %s)' % (a, h, l_))
+    a, h, l_ = lauf_([G('waermepumpe', 'sg_ready', wp_r, False), G('luefter', 'ding_luefter', lu_r, False)])
+    ck(len(a) == 2 and len(h) == 1 and len(l_) == 1, 'Umschaltstand: Geraete nicht scharf -> die alten Regeln melden')
+    a, h, l_ = lauf_([G('waermepumpe', 'sg_ready', wp_r[:1], True), G('luefter', 'ding_luefter', [], True)])
+    ck(len(a) == 1 and a[0].startswith(obj(wp_r[1])) and len(h) == 1 and len(l_) == 1, 'Umschaltstand: nur die Regeln des scharfen Geraets schweigen (%s)' % a)
+    S_ = globals()
+    S_['UMSCHALT_STAND'] = False
+    try:
+        a, h, l_ = lauf_([G('waermepumpe', 'sg_ready', wp_r, True), G('luefter', 'ding_luefter', lu_r, True)])
+    finally:
+        S_['UMSCHALT_STAND'] = True
+    ck(len(a) == 2 and len(h) == 1 and len(l_) == 1, 'Umschaltstand: Schalter aus -> wie V7')
+    # scharf.json lesen
+    m = os.path.join(tmp, 'us_home', 'motor')
+    os.makedirs(m, exist_ok=True)
+    p_ = os.path.join(m, SCHARF_DATEI)
+    ck(scharf_eintrag(os.path.dirname(m), 'sg_ready') is False, 'scharf.json fehlt -> nicht umgeschaltet')
+    for inh, erw, was in ((json.dumps({'fassung': 'SCHARF_V1', 'stellwege': {'sg_ready': {'scharf': True}}}), True, 'Eintrag true'),
+                          (json.dumps({'fassung': 'SCHARF_V1', 'stellwege': {'sg_ready': {'scharf': False}}}), False, 'Eintrag false'),
+                          (json.dumps({'fassung': 'SCHARF_V1', 'stellwege': {'sg_ready': {'scharf': 'true'}}}), False, 'Eintrag Text'),
+                          (json.dumps({'fassung': 'SCHARF_V0', 'stellwege': {'sg_ready': {'scharf': True}}}), False, 'fremde Fassung'),
+                          (json.dumps({'fassung': 'SCHARF_V1', 'stellwege': {'ding_luefter': {'scharf': True}}}), False, 'anderer Stellweg'),
+                          ('{kaputt', False, 'kaputt')):
+        with open(p_, 'w') as f:
+            f.write(inh)
+        ck(scharf_eintrag(os.path.dirname(m), 'sg_ready') is erw, 'scharf.json %s -> %s' % (was, erw))
+    os.remove(p_)
+    ziel_ = os.path.join(tmp, 'us_ziel.json')
+    with open(ziel_, 'w') as f:
+        f.write(json.dumps({'fassung': 'SCHARF_V1', 'stellwege': {'sg_ready': {'scharf': True}}}))
+    os.symlink(ziel_, p_)
+    ck(scharf_eintrag(os.path.dirname(m), 'sg_ready') is False, 'scharf.json als Verweis (auf einen Eintrag true) -> nicht umgeschaltet')
+
+
 def selbsttest_geraete(ck, tmp, j, Zh, ce_ok):   # GERAET_ZEUGE_V1 (WAECHTER_V6)
     """die Regel geraet_zeuge: Kanal fehlt/alt/FEHLER, Zeuge erst nach 15 min (Kanal-seit oder eigener Merker), eine Meldung je Geraet und Ursache;
     ohne Geraete nicht in der Liste und Stand ohne Merker (wie V5); ein Lauf mit Geraeten traegt Regel und Merker."""
@@ -3383,6 +3475,11 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("    return v if isinstance(v, bool) else None", "    return bool(v) if v is not None else None", 'V7: Formel nur Bool'),
     ("        a = next((formel_bool(f[x]) for x in schl if x in f), None)", "        a = formel_bool(f.get(teil))", 'V7: stop/stopp beide'),
     ("                zg = {t_[2]: ze[t_[2]] for t_ in FORMEL_TEILE if isinstance(ze.get(t_[2]), str)}", "                zg = {t_[2]: ze.get(t_[2]) for t_ in FORMEL_TEILE}", 'V7: Zeugen nur Texte aus ziel.e'),
+    ("    return any(isinstance(g, dict) and g.get('scharf') is True and eid in", "    return any(isinstance(g, dict) and eid in", 'V8: nur scharfe Geraete'),
+    ("        if app_fuehrt(L, a):   # UMSCHALT_STAND_V1", "        if False:   # UMSCHALT_STAND_V1", 'V8: WP-Regeln folgen dem Umschaltstand'),
+    ("    if app_fuehrt(L, eb):   # UMSCHALT_STAND_V1", "    if app_fuehrt(L, ea):   # UMSCHALT_STAND_V1", 'V8: Luefter-Automat folgt dem Umschaltstand'),
+    ("        return isinstance(e, dict) and e.get('scharf') is True\n", "        return isinstance(e, dict) and bool(e.get('scharf'))\n", 'V8: nur Eintrag true'),
+    ("        if os.path.islink(p) or os.path.getsize(p) > 65536:", "        if os.path.getsize(p) > 65536:", 'V8: kein Verweis'),
 ]
 
 
@@ -4910,6 +5007,7 @@ def selbsttest():
         ck(d3['ok'] is False and d3['grund'] == 'HA nicht lesbar (OSError)' and json.load(open(p))['ok'] is False, 'HA nicht lesbar -> Datei mit ok false und Grund (ohne Adresse)')
         ck(nachlauf(1, home, j + 960) == 1, 'Nachlauf: ok false -> rc 1')
         selbsttest_geraete(ck, tmp, j, Zh, ce_ok)   # GERAET_ZEUGE_V1 (WAECHTER_V6)
+        selbsttest_umschalt(ck, tmp, j)   # UMSCHALT_STAND_V1 (WAECHTER_V8)
         selbsttest_folge(ck, j)   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7)
         # 8 Datenschutz und Geheimnis: der Code traegt keinen Entity-Namen, keine Adresse, keinen Klarnamen
         src = open(os.path.abspath(__file__), encoding='ascii').read()

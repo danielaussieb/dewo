@@ -1,3 +1,6 @@
+// ANLAGENBILD_V9 (14.12.2026, Paket 10): GRUNDLAST_KACHEL_V1 -- die Kachel Verbrauch zeigt gross die Grundlast (D-08; Rolle grundlast aus der
+//   Ableitung haus.grundlast_kw, die anzeige_bilden V3 traegt), darunter "Grundlast - Haus gesamt x"; was der Rechner abzieht (WP, Heizstab, Auto)
+//   zaehlt bei "Geraet laeuft" mit (teile.abzug_je). Ohne die Rolle wie V8.
 // ANLAGENBILD_V8 (01.12.2026, Buendel e3312b, REKONF_V1; Auftrag 01.12.: Zahnrad Stufe 2): AENDERN_V1 -- im Zahnrad-Fenster steht bei jeder
 //   Zeile einer Rolle (nicht bei den Gliedern einer Liste, nicht bei den gerechneten Werten) ein Knopf "\u00c4ndern \u2026", nur fuer Admins
 //   und nur, solange das Zahnrad an ist. Er merkt die Rolle fuer den naechsten Neu-konfigurieren-Flow dieses Admins vor (AENDERN_TYP =
@@ -246,7 +249,7 @@ const PLATZ_QUELLE = [
   ["gebaeude", "haus"], ["gebaeude", "nebengebaeude"],
 ];
 // Ableitungen des Standorts, die eine Kachel als Rolle bekommt: Katalog-Schluessel -> [Ding, Feld]
-const ABLEITUNG_ZU = { "puffer.inhalt_kwh": ["puffer", "inhalt_kwh"], "haus.ac_bus_w": ["#haus", "w"] };
+const ABLEITUNG_ZU = { "puffer.inhalt_kwh": ["puffer", "inhalt_kwh"], "haus.ac_bus_w": ["#haus", "w"], "haus.grundlast_kw": ["#haus", "grundlast"] };   // GRUNDLAST_KACHEL_V1
 
 // Bereich eines Dings: zuerst nach Platz, sonst nach Klasse/Seite (unbekannte Plaetze hinten in ihrem Bereich)
 function bereichFuer(d) {
@@ -1611,6 +1614,15 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   }
 
   // ---- Werte lesen ----
+  // GRUNDLAST_KACHEL_V1: der angezeigte Name des Dings, das eine Rolle (Schluessel des Katalogs) traegt -- sonst "weiteres Geraet" (nie eine Kennung)
+  _nameZuSchluessel(k) {
+    const dinge = (this._anzeige && Array.isArray(this._anzeige.dinge)) ? this._anzeige.dinge : [];
+    for (const d of dinge) {
+      if (!d || !d.rollen || typeof d.rollen !== "object") continue;
+      for (const f of Object.keys(d.rollen)) if (d.rollen[f] && d.rollen[f].schluessel === k) return d.name || d.text || "weiteres Ger\u00e4t";
+    }
+    return "weiteres Ger\u00e4t";
+  }
   _wert(d, feld) {
     const r = d.rollen[feld];
     const ids = this._ids(r);
@@ -2574,10 +2586,32 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         if (w.lc && (!lc || Date.parse(w.lc) > Date.parse(lc))) lc = w.lc;
         if (w.st === "ok" && isFinite(w.n)) { gemessen = true; summe += Math.max(0, w.n); if (w.n > SCHWELLE_WORT_GERAET_W) laufen.push({ name: d.name || d.text || d.id, n: w.n }); }
       }
+      // GRUNDLAST_KACHEL_V1 (Paket 10, D-08): mit der Rolle grundlast (Rechner grundlast.py) ist die grosse Zahl die Grundlast; was der Rechner
+      // abzieht (WP, Heizstab, Auto: Attribut teile.abzug_je) laeuft als Geraet mit -- die Verbraucher-Dinge stehen schon oben in der Liste.
+      const hatGl = !!(x.ding.rollen.grundlast && this._ids(x.ding.rollen.grundlast).length);
+      const gl = hatGl ? this._wert(x.ding, "grundlast") : null;
+      let sicher = false;   // ZP SOLL 2: "kein Geraet laeuft" nur, wenn der Rechner alle Abzuege lesen konnte
+      if (hatGl && gl.st === "ok") {
+        const o = ((this._hass && this._hass.states) || {})[gl.eid];
+        const at = (o && o.attributes) || {};
+        const je = at.teile && at.teile.abzug_je;
+        if (je && typeof je === "object" && !Array.isArray(je)) {
+          sicher = String(at.status || "").indexOf("AUSFALL") < 0;
+          for (const k of Object.keys(je)) {
+            const n = Number(je[k]);
+            if (k.indexOf("verbraucher ") === 0 || !isFinite(n) || n <= SCHWELLE_WORT_GERAET_W) continue;
+            laufen.push({ name: this._nameZuSchluessel(k), n: n });
+          }
+        }
+      }
       laufen.sort((a, b) => b.n - a.n);
       const hatRolle = !!(x.ding.rollen.w && this._ids(x.ding.rollen.w).length);
       const hw = hatRolle ? this._wert(x.ding, "w") : { st: gemessen ? "ok" : "fehlt", n: summe, lc: lc };
-      const wort = !x.geraete.length ? "" : laufen.length === 0 ? "kein Ger\u00e4t l\u00e4uft" : laufen.length === 1 ? "1 Ger\u00e4t l\u00e4uft" : laufen.length + " Ger\u00e4te laufen";
+      const wort = (!x.geraete.length && !hatGl) || (hatGl && !sicher) ? "" : laufen.length === 0 ? "kein Ger\u00e4t l\u00e4uft" : laufen.length === 1 ? "1 Ger\u00e4t l\u00e4uft" : laufen.length + " Ger\u00e4te laufen";
+      if (hatGl) {   // eine Wahrheit je Groesse: gross die Grundlast, darunter das Haus gesamt (Rolle w), wenn lesbar
+        return { st: gl.st, zahl: gl.st === "ok" ? fWs(gl.n) : (WORT[gl.st] || gl.st),
+          was: "Grundlast" + (hatRolle && hw.st === "ok" ? " \u00b7 Haus gesamt " + fW(hw.n) : ""), wort: wort, laufen: laufen, lc: gl.lc, p: hatRolle && hw.st === "ok" ? hw.n : NaN };
+      }
       return { st: hw.st, zahl: hw.st === "ok" ? fWs(hw.n) : (WORT[hw.st] || hw.st), was: hatRolle ? "" : "gemessene Ger\u00e4te", wort: wort, laufen: laufen,
         lc: hatRolle ? hw.lc : lc, p: hw.st === "ok" ? hw.n : NaN };
     }
