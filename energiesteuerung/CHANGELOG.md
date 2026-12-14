@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.2
+
+- Korrektur: die Regel der W&auml;rmepumpe fehlte im Paket 0.16.0/0.16.1 &ndash; der Ger&auml;te-Treiber rechnete die W&auml;rmepumpe
+  deshalb nie (sie blieb sicher bei Home Assistant). Steht die alte Regel an, nennt der Status jetzt einen Fehler der Rechnung statt
+  &bdquo;w&uuml;rde nichts&ldquo;.
+
 ## 0.16.1
 
 - Korrektur: die Startpr&uuml;fung erkennt ein Ger&auml;t mit Schrittfolge (die W&auml;rmepumpe) als Ger&auml;t der App; 0.16.0 verweigerte

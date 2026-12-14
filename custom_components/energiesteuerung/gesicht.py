@@ -1,5 +1,13 @@
 # -*- coding: ascii -*-
-"""Gesicht der Energiesteuerung (GESICHT_V17 PROFIL_SCHUTZ_V1, 13.12.2026, Bau 1b; GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+"""Gesicht der Energiesteuerung (GESICHT_V18 PROFIL_MERK_V1, 13.12.2026, Paket 9; GESICHT_V17 PROFIL_SCHUTZ_V1, 13.12.2026, Bau 1b; GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+
+V18 PROFIL_MERK_V1 (13.12.2026, Paket 9, Zweitpruefer Paket 8 MUSS; manifest 1.11.0): der Schutz ohne App war nach einem HA-Start blind -- die
+Kandidaten (Geraete mit profil, Steller ha_profil, scharf true) kamen nur aus dem letzten guten Zustand im Speicher, und den gibt es nach einem HA-Start
+erst mit der ersten Antwort des Motors. Jetzt merkt der Waechter des Hauptmotors je guter Antwort die Felder, die halten.aus braucht (id, name, profil,
+steller, scharf, ha_regel, platzhalter -- profil_merk, rein), in einem HA-Store (homeassistant.helpers.storage, Schluessel energiesteuerung.profil_schutz,
+nur bei Aenderung geschrieben; ohne Kandidaten der leere Stand -- ein Rueckweg zu HA loescht den Merk-Stand mit der naechsten Antwort). Beim Einrichten
+wird er geladen und geprueft (profil_geladen: jede andere Form = leer). Hatte der Motor seit dem HA-Start noch nie eine gute Antwort, nimmt der Schutz
+den gemerkten Stand (profil_quelle); der Satz sagt es (gemerkter Stand). Sonst wie V17: vor jedem Dienst frisch gelesen, ha_regel nicht off -> nichts.
 
 V17 PROFIL_SCHUTZ_V1 (13.12.2026, Bau 1b Strang G, Vertrag WP_GERAET.md Abschnitt 6; manifest 1.10.0): Schutz ohne App fuer ein Geraet mit Profil
 (WP). Der Shelly-Totmann nimmt nur den Kontakt -- die Lauf-Parameter (Steigung 3, Komfort 30) blieben sonst stehen und die WPM heizte nach Kurve aus dem
@@ -147,8 +155,10 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V17'   # V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V18'   # V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
+PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
+PROFIL_STORE_FASSUNG = 1
 LOGGER = logging.getLogger(__package__)
 
 DATEI = ('energiesteuerung', 'motor.json')      # unter /config
@@ -379,6 +389,8 @@ class MotorKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.steller: list[tuple[str, MotorKoordinator]] = []   # STELLER_MOTOR_V1: (Name, Koordinator) je Steller-Motor; nur am Hauptmotor
         self.steller_wege: list[str] = []   # STELLER_MOTOR_V1: an einem Steller-Motor die Stellwege, fuer die er Steller ist
         self.steller_fehler: list[tuple[str, str]] = []   # Nachbesserung ZP 1/2: kaputte steller-Eintraege (Stellweg oder '*', Text) -- nie still
+        self.profil_store: Any = None   # PROFIL_MERK_V1: HA-Store des Merk-Stands (nur am Hauptmotor)
+        self.profil_merk: dict[str, Any] = {'geraete': {}}   # PROFIL_MERK_V1: der gemerkte Stand (geladen beim Einrichten, je Aenderung geschrieben)
         self.plan_datei: str | None = None   # PLAN_MOTOR_V1: motor.json des Eintrags (Feld plan je Abfrage gelesen); None am Eintrag aus der App
 
     async def _async_update_data(self) -> dict[str, Any]:
@@ -1346,6 +1358,36 @@ def profil_satz(name: str, erg: list[dict[str, Any]]) -> str:
     if g:
         return PROFIL_T_RUHE % (name, '%d %s' % (len(g), 'Wert' if len(g) == 1 else 'Werte'))
     return PROFIL_T_NICHTS % name
+PROFIL_MERK_FELDER = ('id', 'name', 'profil', 'steller', 'scharf', 'ha_regel', 'platzhalter')   # PROFIL_MERK_V1: nur, was halten.aus braucht
+PROFIL_T_GEMERKT = '%s (gemerkter Stand)'
+
+
+def profil_merk(d: Any) -> dict[str, Any]:
+    """PROFIL_MERK_V1: zustand -> {geraete: {stellweg: {PROFIL_MERK_FELDER}}} genau der Kandidaten von profil_kandidaten -- der Merk-Stand. Rein, wirft nie."""
+    out: dict[str, Any] = {}
+    for _i, e in profil_kandidaten(d).items():
+        sw = e.get('stellweg')
+        if isinstance(sw, str) and sw:
+            out[sw] = {k: e[k] for k in PROFIL_MERK_FELDER if k in e}
+    return {'geraete': out}
+
+
+def profil_geladen(x: Any) -> dict[str, Any]:
+    """PROFIL_MERK_V1: gelesener Merk-Stand -> derselbe, wenn jeder Eintrag ein Kandidat mit gueltiger Kennung ist und nur PROFIL_MERK_FELDER traegt;
+    jede andere Form -> leer (dann schuetzt nach einem HA-Start nichts aus dem Merk-Stand -- wie V17). Rein, wirft nie."""
+    g = x.get('geraete') if isinstance(x, dict) else None
+    if not isinstance(g, dict) or not all(isinstance(e, dict) and set(e) <= set(PROFIL_MERK_FELDER) for e in g.values()):
+        return {'geraete': {}}
+    k = profil_kandidaten({'geraete': g})
+    return {'geraete': dict(g)} if len(k) == len(g) else {'geraete': {}}
+
+
+def profil_quelle(data: Any, gemerkt: Any) -> tuple[dict[str, Any], bool]:
+    """PROFIL_MERK_V1: der Zustand fuer den Schutz -> (zustand, gemerkt?). Der letzte gute des Motors gewinnt; ohne ihn (seit dem HA-Start nie eine gute
+    Antwort) der gemerkte Stand. Rein."""
+    if isinstance(data, dict):
+        return data, False
+    return profil_geladen(gemerkt), True
 # ---- PROFIL_SCHUTZ_V1 Ende rein ------------------------------------------------------------------------------------------------------------------
 GERAET_DIENSTE = (('switch', 'turn_off'), ('input_boolean', 'turn_off'), ('number', 'set_value'), ('input_number', 'set_value'))   # GERAETE_GESICHT_V1: die einzigen Dienste fuer Geraete
 
@@ -1470,6 +1512,7 @@ class AussenWaechter:
         self.profil_laeuft = False                  # PROFIL_SCHUTZ_V1: nie zwei Laeufe zugleich
         self.profil_text: dict[str, str] = {}       # PROFIL_SCHUTZ_V1: je Geraet der Satz (Attribut profil_schutz)
         self.profil_gemeldet: set[str] = set()      # PROFIL_SCHUTZ_V1: einmal je Ausfall eine Zeile im Log
+        self.merk_laeuft = False                    # PROFIL_MERK_V1: ein Speicherlauf zur Zeit
         self.text = ''
         self.hoerer: list[Any] = hoerer if hoerer is not None else []   # STELLER_MOTOR_V1: ein Steller-Waechter meldet ueber den Sensor des Hauptmotors
         self._minuten = 0
@@ -1593,6 +1636,10 @@ class AussenWaechter:
         if self.profil_schweigt is not None:
             self.profil_schweigt = None
             self.profil_gemeldet.discard('schweigt')
+        merk = profil_merk(self.k.data)   # PROFIL_MERK_V1: je guter Antwort; geschrieben nur bei Aenderung (auch der leere Stand)
+        if merk != self.k.profil_merk and self.k.profil_store is not None and not self.merk_laeuft:
+            self.merk_laeuft = True
+            self.hass.async_create_task(self._merk_speichern(merk))
         alt = profil_veraltet(self.k.data)
         for i in [i for i in self.profil_alt if i not in alt]:
             self.profil_alt.pop(i, None)
@@ -1609,6 +1656,17 @@ class AussenWaechter:
                 self.profil_alt[i] = jetzt
             self.hass.async_create_task(self._profil('alt', faellig))
 
+    async def _merk_speichern(self, merk: dict[str, Any]) -> None:
+        """PROFIL_MERK_V1 (Zweitpruefer Paket 9 SOLL 2): erst nach gelungenem Speichern gilt der Stand als gemerkt; scheitert es, versucht die naechste
+        gute Antwort es wieder (eine Zeile im Log je Fehlschlag); nie zwei Speicherlaeufe zugleich."""
+        try:
+            await self.k.profil_store.async_save(merk)
+            self.k.profil_merk = merk
+        except Exception as x:   # noqa: BLE001 -- ein Fehlschlag kostet nie den Waechter
+            LOGGER.error('Gesicht: Merk-Stand des Schutzes nicht gespeichert (%s) -- naechster Versuch mit der naechsten Antwort', type(x).__name__)
+        finally:
+            self.merk_laeuft = False
+
     async def _profil(self, art: str, nur: list[str] | None) -> None:
         """PROFIL_SCHUTZ_V1: halten.aus je Kandidat (aus dem letzten guten Zustand); ein Satz je Geraet, einmal je Ausfall eine Zeile im Log."""
         if self.profil_laeuft:
@@ -1618,13 +1676,14 @@ class AussenWaechter:
             from homeassistant.util import dt as dt_util
             kat = await self.hass.async_add_executor_job(_katalog_lesen)
             um = dt_util.as_local(dt_util.utcnow()).strftime('%H:%M')
-            for i, e in profil_kandidaten(self.k.data).items():
+            quelle, gemerkt = profil_quelle(self.k.data, self.k.profil_merk)   # PROFIL_MERK_V1
+            for i, e in profil_kandidaten(quelle).items():
                 if nur is not None and i not in nur:
                     continue
                 name = geraet_name(e, i)
                 schritte, grund = profil_folge(kat, e)
                 satz = PROFIL_T_KAPUTT % (name, grund) if schritte is None else profil_satz(name, await profil_halten(self.hass, e, schritte))
-                self.profil_text[i] = '%s %s: %s' % ('Motor schweigt' if art == 'schweigt' else 'Stand zu alt', um, satz)
+                self.profil_text[i] = '%s %s: %s' % ('Motor schweigt' if art == 'schweigt' else 'Stand zu alt', um, PROFIL_T_GEMERKT % satz if gemerkt else satz)
                 schl = 'schweigt' if art == 'schweigt' else 'alt:' + i
                 if schl not in self.profil_gemeldet:
                     self.profil_gemeldet.add(schl)
@@ -1822,6 +1881,13 @@ async def einrichten(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if fehler:
         LOGGER.error('Gesicht: %s (%s) -- alle Entities nicht verfuegbar', fehler, pfad)
     k = MotorKoordinator(hass, entry, adresse, fehler)
+    try:   # PROFIL_MERK_V1: der Merk-Stand vor der ersten Abfrage (nach einem HA-Start ohne Motor-Antwort schuetzt er)
+        from homeassistant.helpers.storage import Store
+        k.profil_store = Store(hass, PROFIL_STORE_FASSUNG, PROFIL_STORE)
+        k.profil_merk = profil_geladen(await k.profil_store.async_load())
+    except Exception as x:   # noqa: BLE001 -- ein kaputter Store kostet nie den Eintrag; dann wie V17
+        k.profil_merk = {'geraete': {}}
+        LOGGER.error('Gesicht: Merk-Stand des Schutzes nicht lesbar -- %s', type(x).__name__)
     k.plan_datei = None if isinstance(entry.data.get('adresse'), str) else pfad   # PLAN_MOTOR_V1: plan nur am Eintrag aus motor.json (wie steller)
     k.stellwege = await hass.async_add_executor_job(katalog_stellwege)   # SCHUTZ_V1
     if not k.stellwege:

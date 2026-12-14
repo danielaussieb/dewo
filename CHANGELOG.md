@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.2 (App)
+
+- App: die Regel der W&auml;rmepumpe (basis/wp_regel.py) im Paket; im Schatten nennt der Status einen Fehler der Rechnung.
+
+## 1.11.0 (Integration)
+
+- Integration: der Schutz ohne App merkt sich die Ger&auml;te mit Schrittfolge &uuml;ber einen Neustart von Home Assistant und h&auml;lt
+  ihre Ruhe-Werte auch dann, wenn der Motor seit dem Neustart nie geantwortet hat.
+
 ## 0.16.1 (App)
 
 - App: die Startpr&uuml;fung erkennt die W&auml;rmepumpe (Ger&auml;t mit Schrittfolge) als Ger&auml;t der App.

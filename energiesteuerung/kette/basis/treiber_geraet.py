@@ -86,7 +86,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
-FASSUNG = 'TREIBER_GERAET_V3'   # V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V3'   # V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -2413,8 +2413,9 @@ def kanal_fertig_wp(dev, d, erg, zl=None):
         a = (E or {}).get('aktion') or {}
         akt = 'Folge %s (%s)' % (a['folge'], a.get('grund')) if a else 'nichts'
         st0 = str(erg.get('status'))
-        if st0.startswith('STOPP: FREMD: '):
-            erg['status'] = '%s -- wuerde %s' % (st0[len('STOPP: '):].replace(' -- stellt nicht', ''), akt)
+        if st0.startswith('STOPP: FREMD: '):   # FREMD_GRUND_V1 (Paket 9b): rechnet die Regel nicht, sagt der Status es (13.12.: ImportError in der App blieb hinter 'wuerde nichts')
+            wu = akt if (E is not None and not E.get('fehler')) else ('nichts -- FEHLER %s' % str((E or {}).get('grund') or 'keine Entscheidung (Werte nicht gelesen)')[:160])
+            erg['status'] = '%s -- wuerde %s' % (st0[len('STOPP: '):].replace(' -- stellt nicht', ''), wu)
         elif (E or {}).get('fehler') and (st0.startswith('OK') or st0.startswith('SCHATTEN')):
             erg['status'] = 'FEHLER: %s' % E.get('grund')
         elif st0.startswith('OK: '):
@@ -4341,7 +4342,21 @@ def _selbsttest_wp(chk, D, tmp, mo):
     k = kan(o)
     chk('U1 FREMD (eine HA-Regel an): nichts geschrieben, Folge und Lauf vergessen, stellt_hier leer, Status FREMD wuerde (%s)' % e['status'][:70],
         dn(h) == [('switch.turn_on', _WPK, None)] and not zst(o).get('folge') and not zst(o).get('lauf') and k.get('stellt_hier') == {}
-        and e['status'].startswith('FREMD: HA-Regel') and 'wuerde' in e['status'])
+        and e['status'].startswith('FREMD: HA-Regel') and 'wuerde' in e['status'] and 'FEHLER' not in e['status']
+        and all(isinstance((k.get('formel') or {}).get(x_, {}).get('an'), bool) for x_ in ('start', 'stop', 'freigabe'))
+        and isinstance(k.get('zeuge'), dict) and None not in ((k.get('zeuge') or {}).get('neu') or {None: None}).values())
+    # U1c FREMD_GRUND_V1 (Paket 9b): im Schatten wirft die Regel (13.12.: ImportError in der App) -> der Status nennt den Fehler, nichts geschrieben
+    hc_, oc_, tc_ = welt(s='on')
+    lauf(hc_, oc_, tc_)
+    hc_.setze(G['ha_regel'][0], 'on')
+    tc_.regel = _WpRegelAttrappe(kaputt=True)
+    minute(hc_, 1)
+    n_c = len(hc_.log)
+    ec_ = lauf(hc_, oc_, tc_)
+    kc_ = kan(oc_)
+    chk('U1c FREMD und Regel wirft: Status FREMD ... wuerde nichts -- FEHLER Regel, Formel leer, Zeuge ohne Urteil, nichts geschrieben (%s)' % ec_['status'][:90],
+        ec_['status'].startswith('FREMD: HA-Regel') and 'FEHLER Regel' in ec_['status'] and kc_.get('formel') is None
+        and (kc_.get('zeuge') or {}).get('gleich') is None and len(hc_.log) == n_c)
     # U1b (Zweitpruefer Paket 8 SOLL 3): die HA-Regel geht MITTEN in der Folge an (nach dem Kontakt, vor den Parametern) -- kein weiterer Dienst
     hb_, ob_, tb_ = welt(s='on')
     hb_.isg_ein = 5.0
@@ -4587,6 +4602,8 @@ def _selbsttest_wp(chk, D, tmp, mo):
 
 # ---------------- Mutanten ----------------
 MUTANTEN = [
+    ("            wu = akt if (E is not None and not E.get('fehler')) else", "            wu = akt if True else", 'FREMD_GRUND_V1: Fehler der Regel im Schatten verdeckt (U1c)'),
+    ("        if E is None and dev._ok:   # FREMD, Rueckzug: Auskunft 'wuerde'", "        if False:   # FREMD, Rueckzug: Auskunft 'wuerde'", 'Schatten ohne gerechnete Formel (U1)'),
     ("                    self._vor_dienst()   # FREMD_HA_V1: vor JEDEM schreibenden Dienst", "                    pass", 'Profilschritt ohne FREMD vor dem Dienst (U1b)'),
     ("        except _FremdAbbruch as x:   # FREMD_REIN_V1: die HA-Regel ging an -- nichts mehr schreiben\n            WZ.pop('folge', None)", "        except _FremdAbbruch as x:   # FREMD_REIN_V1: die HA-Regel ging an -- nichts mehr schreiben\n            pass", 'FremdAbbruch laesst die Folge liegen (U1b)'),
     ("                if harmlos:\n                    grund = 'Heartbeat A faellig", "                if False:\n                    grund = 'Heartbeat A faellig", 'Heartbeat A trotz Motor-Stopp (S12b)'),
