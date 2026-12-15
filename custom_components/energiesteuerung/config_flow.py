@@ -1,5 +1,6 @@
 # -*- coding: ascii -*-
-"""Einrichtung der Energiesteuerung (STELLEN_FRAGE_V1, 11.12.2026, Buendel e5912c, RESTPLAN Q1, kern KERN_HA_V12 aus EINRICHTUNG_V14, Kopie ANLAGE_V20,
+"""Einrichtung der Energiesteuerung (OPTIONEN_V1, 15.12.2026, Paket 13 Bau 2b: "Konfigurieren" am Eintrag = optionen.OptionenFlow (Geraete, Ziele,
+Einstellungen), Schalter OPTIONEN; der Baum der Einrichtung unveraendert. Davor STELLEN_FRAGE_V1, 11.12.2026, Buendel e5912c, RESTPLAN Q1, kern KERN_HA_V12 aus EINRICHTUNG_V14, Kopie ANLAGE_V20,
 Katalog V35: auf der Geraete-Seite die Frage, welche Einstellung am selben Geraet die Steuerung stellen soll (nie vorbelegt), je gewaehlter Einstellung
 die Seite stellen mit Normalzustand und Ablauf; der Entwurf traegt den Stellweg am Geraet, gestellt wird hier nichts. DISCOVERY_V1, S5: die App "Energiesteuerung Motor" meldet sich per Supervisor-Discovery;
 async_step_hassio merkt sich die Adresse http://<host>:<port> aus der Meldung, hassio_confirm fragt einmal, der Eintrag traegt
@@ -32,6 +33,8 @@ Der Baum, die Seiten und der Entwurf kommen aus kern.py (Kopie der Funktionen vo
 eine Wahrheit, kein zweiter Baum hier); diese Datei bildet nur ab. Zustaende und Registry direkt aus hass. Schreibt am Ende NUR /config/energiesteuerung/
 anlage_entwurf.json (Marke "entwurf": true) und einrichtung_bericht.txt; legt keinen Sensor, Schalter oder Dienst an. Uebernommen wird der Entwurf nie
 hier: auf LXC 107 liest einrichtung.py --holen ihn, Uebernehmen ist ein eigener Block.
+GERAET_ASSISTENT_V1 (14.12.2026, Paket 12): am Eintrag der Knopf "Geraet hinzufuegen" -- ein Config-Subentry-Flow (geraet_flow.GeraetFlow); er schreibt
+nur /config/energiesteuerung/geraete_entwurf/<id>.json und legt keinen Subentry an. Die Einrichtung hier ist unveraendert.
 """
 from __future__ import annotations
 
@@ -42,7 +45,8 @@ import time
 
 import voluptuous as vol
 
-from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import SOURCE_RECONFIGURE, ConfigEntry, ConfigFlow, ConfigFlowResult, ConfigSubentryFlow, OptionsFlow
+from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
@@ -51,6 +55,8 @@ from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 from . import geraete as _geraete
 from . import kern as _kern
 from . import rekonf as _rekonf   # REKONF_V1
+from .geraet_flow import SUBENTRY_TYP, GeraetFlow   # GERAET_ASSISTENT_V1
+from .optionen import OptionenFlow   # OPTIONEN_V1
 from .entwurf import (DATEI_BERICHT, DATEI_ENTWURF, DOMAIN, INTEGRATION_VERSION, ORDNER, _anzeige, _gefunden,
                       schluessel_zu, schreiben, wert_anzeige)
 from .gesicht import ANZEIGE_DATEI, anzeige_lesen   # REKONF_V1: der Standort, wie das Gesicht ihn liest (nur lesen)
@@ -63,6 +69,7 @@ STELLEN_ABLAUF = 'Ablauf in Sekunden (danach geht ein gestellter Wert von selbst
 PFLICHT = ' (Pflicht)'
 _EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
 STUFE1_NEU = True     # STUFE1_NEU_V1 (INTEGRATION_V14): nach Stufe 1 neu rechnen -- die Steller auf Stufe 2 aus den Antworten von Stufe 1 (der Rest wie die erste Rechnung annimmt)
+OPTIONEN = True   # OPTIONEN_V1 (Paket 13): Konfigurieren am Eintrag. Rueckweg: sed -i 's/^OPTIONEN = True/OPTIONEN = False/' config_flow.py
 STELLER_FELD = True   # STELLER_FELD_V1 (INTEGRATION_V14): die Seite Steuerung nimmt keine Wahl, mit der ein gewaehlter Steller nicht mehr im Angebot steht (kern.steller_angebot)
 
 
@@ -173,6 +180,23 @@ def discovery_adresse(config):
 class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
     """Der Baum: Stufe 1, Stufe 2, Werte je Gruppe, Abschluss."""
     VERSION = 1
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
+        """GERAET_ASSISTENT_V1: "Geraet hinzufuegen" am Eintrag (Subentry-Typ geraet) -- der Assistent endet mit einem Entwurf, nie mit einem Subentry."""
+        return {SUBENTRY_TYP: GeraetFlow}
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """OPTIONEN_V1 (Paket 13): Konfigurieren am Eintrag -- Geraete, Ziele, Einstellungen (optionen.py). Ohne OPTIONEN: kein Konfigurieren (1.14.0)."""
+        return OptionenFlow()
+
+    @classmethod
+    @callback
+    def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
+        return OPTIONEN
 
     def __init__(self):
         self._Z = self._E = self._V = self._KAT = self._G = None

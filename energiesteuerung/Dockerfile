@@ -5,12 +5,14 @@
 # V9 (e4812d): flock aus util-linux (busybox-flock kennt -w nicht; deckel_manager und die Polls der Gen24-Gruppe brauchen es).
 # V7 (e4412d): paho-mqtt gepinnt (der Manager des Zusatzakkus meldet seinen Zustand ueber den Broker der Mosquitto-App).
 # V6 KETTE_NUTZER_V1: Nutzer kette ohne Login und ohne Heim -- unter ihm laufen die Planungs-Skripte (start.py bleibt root).
+# V11 (Paket 13 / Bau 2b, App 0.18.0, TEST_IN_APP_V1): werkzeug/ (der Stellweg-Test, den der Motor der App startet -- POST /api/v1/stellweg_test).
 FROM python:3.11-alpine
 RUN apk add --no-cache tzdata flock \
     && pip install --no-cache-dir websocket-client==1.9.2 requests==2.34.2 paho-mqtt==2.1.0 \
     && adduser -D -H -s /sbin/nologin -u 1000 kette
 COPY start.py /app/start.py
 COPY motor /app/motor
+COPY werkzeug /app/werkzeug
 COPY basis /app/basis
 COPY kette /app/kette
 COPY anlage /app/anlage

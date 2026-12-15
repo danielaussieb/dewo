@@ -1,0 +1,1538 @@
+# -*- coding: ascii -*-
+"""werkzeug/stellweg_test_ha.py -- APP_MOTOR_V1 (15.12.2026, Paket 13 / Bau 2b Strang B, BAU2B_V1 par. 3: der Stellweg-Test laeuft auch IN der App,
+gestartet vom Motor der App ueber POST /api/v1/stellweg_test; Rueckweg: Schalter APP_MOTOR unten auf False -- dann wie vorher): nur wenn die Umgebung
+ES_MOTOR_URL traegt (setzt allein der Motor der App, http://127.0.0.1:<port>) -- (a) "nicht scharf" liest das Werkzeug beim Motor dieser App
+(GET <ES_MOTOR_URL>/api/v1/zustand, ohne Proxy) statt ueber SSH (geraet_umschalten.AppWeg gibt es in der App nicht); (b) Schritt 7 entfaellt: der
+Bericht liegt schon dort, wo der Motor ihn zaehlt (--bericht ~/einrichtung/stellweg_test, Namen <stempel>_<stellweg>_bericht.json|bericht.txt|
+sicherung.json nach GERAETE_T4_V1). Neu --treiber-heim DIR: test.json und die Geraete-Sperre liegen im Heim des Treibers (App: das Kettenheim), der
+Zugang zu HA bleibt aus ~/.wp_env (HOME). Ohne ES_MOTOR_URL und ohne --treiber-heim (der Rechner): Ablauf, Bericht und Ausgabe Byte fuer Byte wie
+vorher (STAND unveraendert).
+Vorher STELLWEG_TEST_HA_V3 (12./13.12.2026, Bau 1 Strang B, GERAET_V1 par. 6, TEST_GERAET_V1): steht am Stellweg ein
+Geraet (basis.anlage.geraete() bzw. treiber_geraet.geraete_holen: ding_<id> oder ein Katalog-Stellweg wie heizkurve), bildet der Test die
+Beschreibung aus dem geraet-Block (Kontakte in Listenfolge bzw. die Zahl mit schalten.bestaetige) und testet JEDE schreibende Entity: Schalter --
+unveraendert schreiben, harmlos aus->an->aus nur, wenn er jetzt aus ist (ein ohmscher Heizkoerper/Luefter; Profil-Geraete wie die WP testet V3
+nie); Zahl -- denselben Wert neu schreiben und auf die Bestaetigung warten (schalten.bestaetige, hoechstens BESTAETIGE_S), dann +schritt und
+zurueck, nur wenn die Bestaetigung kam (bleibt sie aus: Befund, kein 'bestanden'). Vorbedingungen: Steller ha_profil, basis/treiber_geraet.py
+traegt TEST_SPERRE_V1, jede Entity lesbar; gewartet wird auf die freie Geraete-Sperre sperre_geraet_<stellweg>.lock (der Treiber laeuft mit
+--alle fuer alle Geraete in EINEM Prozess und haelt sich an test.json). Sicherung mit allen Entities, Rueckweg wie V2 (--zurueck liest beide
+Formen). Bericht im Vertrag STELLWEG_TEST_V1 (stand STELLWEG_TEST_HA_V3). Ohne Geraet am Stellweg: V2 unveraendert (stand STELLWEG_TEST_HA_V2).
+PROFIL_RUHE_V1 (V5, Paket 9, Zweitpruefer Paket 8 Nr. 2): ein Profil-Geraet (WP) wird nur in Ruhe getestet -- Kontakt aus seit RUHE_PROFIL_S (180 s),
+sonst KEIN TEST; vor JEDEM Senden neu gelesen: Kontakt noch in Ruhe und die Entity noch auf dem gesicherten Wert, sonst Abbruch ohne Senden; Schritt 5
+schreibt an einem Profil-Geraet nie zurueck (gesendet wurde nur Unveraendertes -- ein anderer Wert ist eine fremde Aenderung).
+APP_WELT_V1 (13.12.2026, Nacharbeit): der Treiber laeuft in der App (start.py GERAETE_TREIBER_V1). Vorbedingung: der Motor der App zeigt das Geraet
+NICHT scharf (geraete.<stellweg>.scharf; sonst erst geraet_umschalten.py <id> ha) -- dann schreibt der Treiber der App nichts, was der Test sieht;
+ein bestandener Bericht geht per SSH in <Konfigurationsordner der App>/stellweg_test/ (werkzeug/geraet_umschalten.py AppWeg, Ordner wie
+werkzeug/u5_takt.py ac()); die App uebernimmt ihn je Minute (GERAETE_TEST_KONFIG_V1). Scheitert das Ablegen: rc 1, der Bericht bleibt hier.
+TEST_SPERREN_V1 (13.12., Zweitpruefung M5): vor dem Test und vor JEDEM Schreiben prueft der Geraete-Teil geraet.umschalten_sperren -- eine wahre
+oder unlesbare Bedingung sperrt (kein Test bzw. Abbruch ohne weiteres Schreiben).
+Davor STELLWEG_TEST_HA_V2 (11.12.2026, Buendel e5912c, RESTPLAN Q1, DING_AUS_STANDORT_V1): --ding darf fehlen, wenn der
+Stellweg am Standort seine Beschreibung selbst traegt (Stellweg je Geraet ding_<id>, basis.anlage ANLAGE_V20: Feld geraet von stellweg()); mit --ding
+wie V1. DING_NUR_STANDORT_V1 (Zweitpruefer e5912c SOLL 3): traegt der Stellweg seine Beschreibung am Standort, wird NUR sie getestet -- eine
+--ding-Datei, die davon abweicht (andere Entity, andere Woerter), ist kein Test (der Bericht zaehlte sonst fuer eine Entity, die nie getestet wurde).
+Sonst unveraendert: STELLWEG_TEST_HA_V1 (01.12.2026, Nacht-Auftrag 8, Buendel e3312f): der Stellweg-Test fuer einen generischen
+HA-Stellweg (basis/treiber_entity.py TREIBER_ENTITY_V1, Steller ha_profil) -- gleiches Muster wie werkzeug/stellweg_test.py STELLWEG_TEST_V2 (dort
+d2/ladeziel/hausakku, unveraendert): test.json-Sperre, sichern, unveraendert schreiben, harmlos setzen, zuruecklesen mit Zeit, zurueckstellen.
+Vertrag der Dateien wie dort: test.json und Bericht Fassung STELLWEG_TEST_V1, Bericht <ordner>/<stempel>_<stellweg>_bericht.json mit ergebnis
+'bestanden' nur bei gutem Test (motor.py test_bestanden zaehlt ihn fuer den Steller ha_profil).
+
+Aufruf (HOME = /root auf LXC 107):
+  stellweg_test_ha.py --stellweg NAME [--ding DATEI.json] [--ausfuehren] [--bericht ORDNER]     (ohne --ding: die Beschreibung des Standorts)
+  stellweg_test_ha.py --zurueck SICHERUNG.json [--ausfuehren]      (der Rueckweg aus einer Sicherung)
+  stellweg_test_ha.py --selbsttest                                 (HA-Attrappe, Standort-Attrappe, ohne Netz, nur ein Temp-Ordner)
+Ohne --ausfuehren: nur Vorbedingungen und der Ablauf, den es fahren wuerde -- liest, schreibt nichts (keine test.json, kein Bericht).
+rc 0 Test gut (bzw. Vorbedingungen erfuellt) . 1 kein Test (Vorbedingung, Aufruf) oder ein Schritt mit Befund, zurueckgestellt . 2 Zurueckstellen
+gescheitert: der Befund nennt den Rueckweg, test.json bleibt bis 'bis' (der Treiber bleibt still).
+
+Vorbedingungen (sonst kein Test, rc 1, Grund im Klartext): die Beschreibung passt (treiber_entity.beschreibung_pruefen mit dem Normal-Wort des
+Stellwegs); der Steller laut basis.anlage.stellweg(NAME) ist ha_profil; der Treiber traegt TEST_SPERRE_V1 mit Schalter an und seine eigene Pruefung
+erkennt eine Test-Datei; die Entity ist lesbar (tot ist nie 'nichts zu sichern') und von einer stellbaren Art.
+Harmlos setzen: Zahl und Auswahl -- der Normalwert der Beschreibung, wenn er vom Ist abweicht und stellbar ist; Schalter -- nie (ein Aus und wieder
+An verletzt die Mindestpause eines Verdichters; ein An ist nie harmlos): uebersprungen mit Grund, der Test beweist den Weg ueber 'unveraendert'.
+Ablauf mit --ausfuehren (jede Ausnahme, SIGTERM/SIGINT/SIGHUP und die Gesamtfrist fuehren zu Schritt 5):
+  0 test.json (bis = jetzt + 15 min), warten bis kein Treiber-Prozess fuer die Entity laeuft und seine Geraete-Sperre frei ist
+  1 Ist lesen, Sicherung in den Bericht-Ordner, Rueckweg als EINE Zeile -- vor dem ersten Schreiben
+  2 unveraendert schreiben (wirklich senden), zuruecklesen = gleich   3 harmlos setzen (oder mit Grund ueberspringen)   4 zuruecklesen
+  5 zurueckstellen, zuruecklesen = gesichert   6 test.json weg, Bericht (JSON + Text)
+FREMD_TEST_V1 (Zweitpruefer e3312f): Schritt 5 liest zuerst. Steht ein Wert, den weder der Test zuletzt gesetzt hat noch die Sicherung traegt
+(fremde Hand waehrend des Tests), sendet er nichts (die Hand gilt; bei Schaltern die Mindestpause) -- rc 1, test.json weg, Befund im Bericht.
+"""
+import datetime as dt
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+HIER = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HIER))
+from basis import treiber as rahmen          # noqa: E402
+from basis import treiber_entity as te       # noqa: E402
+
+FASSUNG = 'STELLWEG_TEST_V1'           # Vertrag der Dateien (test.json, Sicherung, Bericht) wie stellweg_test.py
+STAND = 'STELLWEG_TEST_HA_V2'
+STAND_V3 = 'STELLWEG_TEST_HA_V5'   # V5 PROFIL_RUHE_V1 (Paket 9): die WP nur in Ruhe (Kontakt seit RUHE_PROFIL_S aus), vor jedem Senden neu gelesen; V4 PROFIL_TEST_V1 (Bau 1b): Profil-Geraet (WP) nur unveraendert; V3       # TEST_GERAET_V1: Bericht und Sicherung eines Geraets
+BESTAETIGE_S = 150.0                   # TEST_GERAET_V1: so lange darf die Bestaetigung einer Zahl (ETA) brauchen
+RUHE_S = 20.0                          # RUECK_SYNC_RUHE_V1 (Echtfall 13.12. 15:18, Heizkurve): erst zurueckstellen, wenn Zahl UND Bestaetigung so lange
+RUHE_MAX_S = 120.0                     # ruhig auf dem harmlosen Wert stehen -- der Rueck-Sync ETA -> Wunsch (3 s nach der ETA) schrieb sonst den harmlosen
+                                       # Wert zurueck, nachdem der Test schon zurueckgestellt hatte
+RUHE_PROFIL_S = 180.0                  # PROFIL_RUHE_V1 (Paket 9, Zweitpruefer Paket 8 Nr. 2): die WP wird nur getestet, wenn ihr Kontakt so lange aus ist --
+                                       # dann laeuft keine Sitzung und die HA-Regel (Heartbeat B) hat die Ruhe-Parameter schon gesetzt
+GESAMT_GERAET_S = 660.0                # TEST_GERAET_V1: Gesamtfrist (unter BIS_MIN, damit test.json bis zum Ende gilt)
+BIS_MIN = 15
+GESAMT_S = 300.0
+WARTE_TREIBER_S = 240.0
+ZURUECK_WARTE_S = 10.0
+SICHERUNG_MAX_H = 24.0
+ZEILEN = []
+APP_MOTOR = True   # APP_MOTOR_V1. Rueckweg: sed -i 's/^APP_MOTOR = True/APP_MOTOR = False/' werkzeug/stellweg_test_ha.py
+
+
+def say(s=''):
+    ZEILEN.append(str(s))
+    print(s)
+    sys.stdout.flush()
+
+
+class KeinTest(Exception):
+    pass
+
+
+class Abbruch(Exception):
+    pass
+
+
+def jetzt():
+    return dt.datetime.now(dt.timezone.utc).astimezone()
+
+
+class Lauf(object):
+    """ein Test; ha: zustand/dienst wie basis.ha.HA; anlage_mod: basis.anlage (oder Attrappe); home: das HOME (treiber/, einrichtung/)"""
+
+    def __init__(self, ha, anlage_mod, home, uhr=None, schlaf=None, prozesse=None):
+        self.ha, self.anlage_mod, self.home = ha, anlage_mod, home
+        self.uhr, self.schlaf = uhr or time.time, schlaf or time.sleep
+        self.prozesse = prozesse or self._pgrep
+        self.ende = None
+
+    # --- Lesen und Schreiben an der Entity ---
+    def _art(self, eid):
+        return te.ARTEN.get(eid.split('.', 1)[0])
+
+    def lesen(self, eid):
+        z = self.ha.zustand(eid)
+        if not isinstance(z, dict):
+            raise IOError('Entity %s fehlt in HA' % eid)
+        st = z.get('state')
+        if st in (None, 'unavailable', 'unknown'):
+            raise IOError('Entity %s steht auf %s' % (eid, st))
+        a = z.get('attributes') if isinstance(z.get('attributes'), dict) else {}
+        art = self._art(eid)
+        if art == 'zahl':
+            w = te._zahl(st)
+            if w is None:
+                raise IOError('Zahl %s steht auf %s' % (eid, st))
+        elif art == 'schalter':
+            if st not in ('on', 'off'):
+                raise IOError('Schalter %s steht auf %s' % (eid, st))
+            w = st
+        else:
+            w = st
+        return {'wert': w, 'attr': a}
+
+    def gleich(self, eid, a, b, attr=None):
+        if self._art(eid) == 'zahl':
+            x, y = te._zahl(a), te._zahl(b)
+            st = te._zahl((attr or {}).get('step')) or 0
+            return x is not None and y is not None and abs(x - y) <= max(1e-6, st / 2.0 - 1e-9)
+        return a is not None and str(a) == str(b)
+
+    def schreiben(self, eid, wert):
+        art, dom = self._art(eid), eid.split('.', 1)[0]
+        if art == 'schalter':
+            self.ha.dienst(dom, 'turn_' + wert, {'entity_id': eid})
+        elif art == 'zahl':
+            self.ha.dienst(dom, 'set_value', {'entity_id': eid, 'value': wert})
+        else:
+            self.ha.dienst(dom, 'select_option', {'entity_id': eid, 'option': wert})
+
+    def zurueck(self, eid, wert, attr):
+        """zuruecklesen bis ZURUECK_WARTE_S -> (gleich, ist, dauer_s)"""
+        t0 = self.uhr()
+        while True:
+            ist = self.lesen(eid)['wert']
+            if self.gleich(eid, ist, wert, attr):
+                return True, ist, self.uhr() - t0
+            if self.uhr() - t0 >= ZURUECK_WARTE_S:
+                return False, ist, self.uhr() - t0
+            self.schlaf(1.0)
+
+    # --- Test-Datei und Treiber ---
+    def treiber_heim(self):   # APP_MOTOR_V1: --treiber-heim (App: das Kettenheim), sonst HOME
+        return (getattr(self, 'heim_treiber', None) if APP_MOTOR else None) or self.home
+
+    def test_pfad(self, name):
+        return os.path.join(self.treiber_heim(), 'treiber', name, 'test.json')
+
+    def test_json_schreiben(self, name):
+        p = self.test_pfad(name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        j = dt.datetime.fromtimestamp(self.uhr(), dt.timezone.utc).astimezone().replace(microsecond=0)
+        rahmen.atomar(p, {'fassung': FASSUNG, 'stellweg': name, 'von': j.isoformat(), 'bis': (j + dt.timedelta(minutes=BIS_MIN)).isoformat(),
+                          'pid': os.getpid(), 'steller': te.STELLER})
+
+    def test_json_weg(self, name):
+        try:
+            os.remove(self.test_pfad(name))
+        except FileNotFoundError:
+            pass
+        return not os.path.exists(self.test_pfad(name))
+
+    def _pgrep(self):
+        try:
+            r = subprocess.run(['pgrep', '-f', 'treiber_entity.py'], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            return ['pgrep nicht lesbar']
+        return [x for x in r.stdout.split() if x.strip() and int(x) != os.getpid()]
+
+    def sperre_frei(self, name):
+        import fcntl
+        p = os.path.join(self.treiber_heim(), 'treiber', 'sperre_%s.lock' % rahmen._sauber_name('ha_entity_' + rahmen._sauber_name(name)))
+        if not os.path.exists(p):
+            return True
+        try:
+            with open(p, 'a') as fh:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fh, fcntl.LOCK_UN)
+            return True
+        except BlockingIOError:
+            return False
+
+    def warte_treiber(self, name):
+        t0 = self.uhr()
+        while True:
+            lf, fr = self.prozesse(), self.sperre_frei(name)
+            if not lf and fr:
+                return 'kein Treiber-Prozess, Geraete-Sperre frei (nach %.0f s)' % (self.uhr() - t0)
+            if self.uhr() - t0 > WARTE_TREIBER_S:
+                raise Abbruch('Treiber laeuft noch (%s, Sperre %s nach %.0f s)' % (lf[:3], 'frei' if fr else 'belegt', WARTE_TREIBER_S))
+            self.schlaf(1.0)
+
+    def treiber_pruefen(self):
+        """der Treiber traegt TEST_SPERRE_V1 mit Schalter an, und seine eigene Pruefung erkennt eine Test-Datei"""
+        p = te.__file__
+        t = open(p, encoding='ascii').read()
+        if '# TEST_SPERRE_V1' not in t or not any(z.startswith('TEST_SPERRE = True') for z in t.splitlines()):
+            raise KeinTest('basis/treiber_entity.py: TEST_SPERRE_V1 fehlt oder ist aus -- der Treiber wuerde waehrend des Tests weiter stellen')
+        d = tempfile.mkdtemp(prefix='sth_probe_')
+        try:
+            j = dt.datetime.now(dt.timezone.utc)
+            rahmen.atomar(os.path.join(d, 'test.json'), {'fassung': FASSUNG, 'stellweg': 'probe', 'bis': (j + dt.timedelta(minutes=5)).isoformat()})
+            gilt, _t = te.test_sperre('probe', d, j)
+        finally:
+            import shutil
+            shutil.rmtree(d, ignore_errors=True)
+        if not gilt:
+            raise KeinTest('die Test-Sperre des Treibers erkennt die Test-Datei nicht')
+        return 'Treiber traegt TEST_SPERRE_V1, Schalter an, erkennt die Test-Datei'
+
+    # --- Vorbedingungen und Plan ---
+    def vorbedingungen(self, name, b_roh):
+        try:
+            sw = self.anlage_mod.stellweg(name)
+        except Exception as e:
+            raise KeinTest('Standort kennt den Stellweg %s nicht (%s)' % (name, rahmen.fehler_text(e, 100)))
+        if sw.get('steller') != te.STELLER:
+            raise KeinTest('Steller am Standort ist %s, nicht %s' % (sw.get('steller'), te.STELLER))
+        g_ = sw.get('geraet')   # DING_NUR_STANDORT_V1
+        if isinstance(g_, dict) and b_roh != g_:
+            raise KeinTest('der Stellweg %s traegt seine Beschreibung am Standort -- die uebergebene weicht ab; getestet wird nur die Entity des Standorts (ohne --ding)' % name)
+        normal = (sw.get('normal') or {}).get('wort')
+        b, g = te.beschreibung_pruefen(b_roh, normal)
+        if b is None:
+            raise KeinTest(g)
+        eid = b['entity'] if b.get('entity') else self.anlage_mod.ent(b['rolle'])
+        if self._art(eid) is None:
+            raise KeinTest('Entity %s ist von keiner stellbaren Art' % eid)
+        texte = [self.treiber_pruefen()]
+        try:
+            ist = self.lesen(eid)
+        except Exception as e:
+            raise KeinTest('Entity nicht lesbar: %s -- tot ist nie "nichts zu sichern"' % rahmen.fehler_text(e, 120))
+        return b, eid, normal, ist, texte
+
+    def harmlos(self, b, eid, normal, ist):
+        """-> (wert, None) oder (None, Grund zum Ueberspringen)"""
+        art = self._art(eid)
+        if art == 'schalter':
+            return None, 'Schalter: ein Aus und wieder An verletzt die Mindestpause, ein An ist nie harmlos -- der Weg ist mit unveraendert bewiesen'
+        nz = b['woerter'][normal]
+        if self.gleich(eid, ist['wert'], nz, ist['attr']):
+            return None, 'Ist = Normalwert %s -- nichts Harmloses zu setzen' % nz
+        if art == 'auswahl' and nz not in (ist['attr'].get('options') or []):
+            return None, 'Normalwert %s fehlt in der Auswahl' % nz
+        if art == 'zahl':
+            mi, ma = te._zahl(ist['attr'].get('min')), te._zahl(ist['attr'].get('max'))
+            if mi is None or ma is None or not mi <= te._zahl(nz) <= ma:
+                return None, 'Normalwert %s ausserhalb min/max der Entity' % nz
+            nz = te._zahl(nz)
+        return nz, None
+
+    # --- Ablauf ---
+    def test(self, name, b_roh, ausfuehren, bericht_ordner):
+        say('STELLWEG-TEST %s (%s) %s' % (name, STAND, 'AUSFUEHREN' if ausfuehren else 'nur pruefen'))
+        try:
+            b, eid, normal, ist, texte = self.vorbedingungen(name, b_roh)
+        except KeinTest as e:
+            say('KEIN TEST: %s' % e)
+            return 1
+        for t in texte:
+            say('  Vorbedingung: %s' % t)
+        h, hg = self.harmlos(b, eid, normal, ist)
+        say('  Entity %s (%s) steht auf %s; harmlos: %s' % (eid, self._art(eid), ist['wert'], h if hg is None else 'uebersprungen (%s)' % hg))
+        if not ausfuehren:
+            say('ERGEBNIS NUR PRUEFEN: Vorbedingungen erfuellt -- mit --ausfuehren: test.json, sichern, unveraendert, harmlos, zurueckstellen')
+            return 0
+        stempel = dt.datetime.fromtimestamp(self.uhr(), dt.timezone.utc).astimezone().strftime('%Y%m%d_%H%M%S')
+        basis = os.path.join(bericht_ordner, '%s_%s' % (stempel, name))
+        B = {'fassung': FASSUNG, 'stand': STAND, 'stellweg': name, 'steller': te.STELLER, 'entity': eid,
+             'geprueft_am': dt.datetime.fromtimestamp(self.uhr(), dt.timezone.utc).astimezone().isoformat(timespec='seconds'), 'schritte': []}
+        sig = []
+
+        def _sig(n, _f):
+            sig.append(n)
+        alt = {}
+        for s in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            try:
+                alt[s] = signal.signal(s, _sig)
+            except ValueError:
+                pass
+        gesichert, rc, befund, geschrieben = None, 0, None, False
+        zuletzt = [None]   # FREMD_TEST_V1: der Wert, den der Test zuletzt gesendet hat
+        t_start = self.uhr()
+
+        def schritt(nr, text, ok):
+            B['schritte'].append({'nr': nr, 'ok': ok, 'zeit_s': round(self.uhr() - t_start, 1), 'text': str(text)[:300]})
+            say('SCHRITT %s: %s -- %s' % (nr, {True: 'ok', False: 'FEHLER', None: 'uebersprungen'}[ok], text))
+            if sig:
+                raise Abbruch('Signal %s' % sig[0])
+            if self.uhr() - t_start > GESAMT_S:
+                raise Abbruch('Gesamtfrist %.0f s' % GESAMT_S)
+        try:
+            try:
+                self.test_json_schreiben(name)
+                schritt(0, 'test.json bis +%d min; %s' % (BIS_MIN, self.warte_treiber(name)), True)
+                ist = self.lesen(eid)
+                gesichert = {'fassung': FASSUNG, 'stand': STAND, 'stellweg': name, 'entity': eid, 'wert': ist['wert'],
+                             'gesichert_am': B['geprueft_am']}
+                os.makedirs(bericht_ordner, exist_ok=True)
+                rahmen.atomar(basis + '_sicherung.json', gesichert)
+                say('RUECKWEG: python3 -B %s --zurueck %s --ausfuehren' % (os.path.abspath(__file__), basis + '_sicherung.json'))
+                schritt(1, 'gesichert: %s = %s' % (eid, ist['wert']), True)
+                geschrieben = True
+                t0 = self.uhr()
+                zuletzt[0] = ist['wert']   # FREMD_TEST_V1
+                self.schreiben(eid, ist['wert'])
+                g_, w_, d_ = self.zurueck(eid, ist['wert'], ist['attr'])
+                schritt(2, 'unveraendert %s gesendet, zurueckgelesen %s nach %.1f s' % (ist['wert'], w_, d_), g_)
+                if not g_:
+                    raise Abbruch('unveraendert nicht zurueckgelesen')
+                if hg is None:
+                    zuletzt[0] = h   # FREMD_TEST_V1
+                    self.schreiben(eid, h)
+                    g_, w_, d_ = self.zurueck(eid, h, ist['attr'])
+                    schritt(3, 'harmlos %s gesendet' % h, True)
+                    schritt(4, 'zurueckgelesen %s nach %.1f s (seit dem ersten Senden %.1f s)' % (w_, d_, self.uhr() - t0), g_)
+                    if not g_:
+                        raise Abbruch('harmlos nicht zurueckgelesen')
+                else:
+                    schritt(3, hg, None)
+                    schritt(4, 'kein harmloser Wert gesetzt', None)
+            except (Abbruch, Exception) as e:
+                befund = 'ABBRUCH: %s' % rahmen.fehler_text(e, 160)
+                rc = 1
+                say(befund)
+            # 5 zurueckstellen (immer, wenn gesichert)
+            fremd = None
+            if gesichert is not None and geschrieben:   # FREMD_TEST_V1: erst lesen
+                try:
+                    w0 = self.lesen(eid)['wert']
+                    if not self.gleich(eid, w0, zuletzt[0], ist['attr']) and not self.gleich(eid, w0, gesichert['wert'], ist['attr']):
+                        fremd = w0
+                except Exception:
+                    fremd = None   # nicht lesbar: zurueckstellen wie sonst (scheitert es, rc 2)
+            if fremd is not None:   # FREMD_TEST_V1
+                B['schritte'].append({'nr': 5, 'ok': None, 'text': 'fremde Aenderung (steht auf %s, zuletzt gesetzt %s) -- nichts zurueckgestellt' % (fremd, zuletzt[0])})
+                say('SCHRITT 5: uebersprungen -- fremde Aenderung waehrend des Tests (steht auf %s, zuletzt gesetzt %s, gesichert %s) -- nichts gesendet'
+                    % (fremd, zuletzt[0], gesichert['wert']))
+                befund = befund or 'fremde Aenderung waehrend des Tests'
+                rc = max(rc, 1)
+            elif gesichert is not None and geschrieben:
+                try:
+                    self.schreiben(eid, gesichert['wert'])
+                    g_, w_, d_ = self.zurueck(eid, gesichert['wert'], ist['attr'])
+                except Exception as e:
+                    g_, w_, d_ = False, 'Fehler %s' % rahmen.fehler_text(e, 80), 0.0
+                B['schritte'].append({'nr': 5, 'ok': g_, 'text': 'zurueckgestellt auf %s, zurueckgelesen %s nach %.1f s' % (gesichert['wert'], w_, d_)})
+                say('SCHRITT 5: %s -- zurueckgestellt auf %s, gelesen %s' % ('ok' if g_ else 'FEHLER', gesichert['wert'], w_))
+                if not g_:
+                    say('BEFUND: Zurueckstellen gescheitert -- Rueckweg: python3 -B %s --zurueck %s --ausfuehren; test.json bleibt bis +%d min'
+                        % (os.path.abspath(__file__), basis + '_sicherung.json', BIS_MIN))
+                    rc = 2
+            if rc != 2:
+                self.test_json_weg(name)
+            if sig and rc == 0:
+                rc = 1
+            B['ergebnis'] = 'bestanden' if rc == 0 else ('ABBRUCH' if rc == 1 else 'ZURUECKSTELLEN GESCHEITERT')
+            B['befund'] = befund
+            os.makedirs(bericht_ordner, exist_ok=True)
+            rahmen.atomar(basis + '_bericht.json', B)
+            with open(basis + '_bericht.txt', 'w') as f:
+                f.write('\n'.join(ZEILEN) + '\n')
+            say('SCHRITT 6: test.json %s, Bericht %s' % ('weg' if rc != 2 else 'bleibt', basis + '_bericht.json'))
+            say('ERGEBNIS %s' % ('OK -- bestanden' if rc == 0 else B['ergebnis']))
+            return rc
+        finally:
+            for s, hd in alt.items():
+                signal.signal(s, hd)
+
+    def zurueck_aus(self, pfad, ausfuehren):
+        s, g = rahmen.json_lesen(pfad)
+        if isinstance(s, dict) and s.get('fassung') == FASSUNG and s.get('stand') == STAND_V3 and isinstance(s.get('entities'), dict):   # TEST_GERAET_V1
+            return self.zurueck_aus_geraet(s, ausfuehren)
+        if not isinstance(s, dict) or s.get('fassung') != FASSUNG or s.get('stand') != STAND or not isinstance(s.get('entity'), str):
+            say('KEIN RUECKWEG: Sicherung unlesbar oder nicht von diesem Werkzeug (%s)' % (g or 'Fassung'))
+            return 1
+        try:
+            alter_h = (self.uhr() - rahmen.parse_iso(s['gesichert_am']).timestamp()) / 3600.0
+        except Exception:
+            alter_h = None
+        if alter_h is None or alter_h > SICHERUNG_MAX_H or alter_h < -0.1:
+            say('KEIN RUECKWEG: Sicherung nicht aus den letzten %.0f h' % SICHERUNG_MAX_H)
+            return 1
+        eid = s['entity']
+        ist = self.lesen(eid)
+        say('RUECKWEG %s: steht auf %s, gesichert %s' % (eid, ist['wert'], s.get('wert')))
+        if not ausfuehren:
+            say('ERGEBNIS NUR PRUEFEN')
+            return 0
+        self.schreiben(eid, s['wert'])
+        g_, w_, d_ = self.zurueck(eid, s['wert'], ist['attr'])
+        say('ERGEBNIS %s (gelesen %s nach %.1f s)' % ('OK' if g_ else 'FEHLER', w_, d_))
+        return 0 if g_ else 2
+
+    # --- TEST_GERAET_V1: ein Geraet am Stellweg ---
+    def zurueck_aus_geraet(self, s, ausfuehren):
+        try:
+            alter_h = (self.uhr() - rahmen.parse_iso(s['gesichert_am']).timestamp()) / 3600.0
+        except Exception:
+            alter_h = None
+        if alter_h is None or alter_h > SICHERUNG_MAX_H or alter_h < -0.1:
+            say('KEIN RUECKWEG: Sicherung nicht aus den letzten %.0f h' % SICHERUNG_MAX_H)
+            return 1
+        rc = 0
+        for eid, w in sorted(s['entities'].items()):
+            ist = self.lesen(eid)
+            say('RUECKWEG %s: steht auf %s, gesichert %s' % (eid, ist['wert'], w))
+            if ausfuehren and not self.gleich(eid, ist['wert'], w, ist['attr']):
+                self.schreiben(eid, w)
+                g_, w_, d_ = self.zurueck(eid, w, ist['attr'])
+                rc = rc if g_ else 2
+        say('ERGEBNIS %s' % ('NUR PRUEFEN' if not ausfuehren else ('OK' if rc == 0 else 'FEHLER')))
+        return rc
+
+    def sperre_frei_geraet(self, name):
+        import fcntl
+        p = os.path.join(self.treiber_heim(), 'treiber', 'sperre_geraet_%s.lock' % rahmen._sauber_name(name))
+        if not os.path.exists(p):
+            return True
+        try:
+            with open(p, 'a') as fh:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fh, fcntl.LOCK_UN)
+            return True
+        except BlockingIOError:
+            return False
+
+    def warte_geraet(self, name):
+        t0 = self.uhr()
+        while not self.sperre_frei_geraet(name):
+            if self.uhr() - t0 > WARTE_TREIBER_S:
+                raise Abbruch('Geraete-Sperre nach %.0f s belegt' % WARTE_TREIBER_S)
+            self.schlaf(1.0)
+        return 'Geraete-Sperre frei (nach %.0f s); der Treiber haelt sich an test.json' % (self.uhr() - t0)
+
+    def treiber_geraet_pruefen(self):
+        from basis import treiber_geraet as tg
+        t = open(tg.__file__, encoding='ascii').read()
+        if '# TEST_SPERRE_V1' not in t or not te.TEST_SPERRE:
+            raise KeinTest('basis/treiber_geraet.py: TEST_SPERRE_V1 fehlt oder ist aus -- der Treiber wuerde waehrend des Tests weiter stellen')
+        return self.treiber_pruefen().replace('Treiber traegt', 'Entity-Treiber traegt') + '; treiber_geraet.py liest dieselbe Sperre'
+
+    def beschreibung_geraet(self, name, g):
+        """-> {art, entities: [{entity, kontakt?}], bestaetige, schritt} aus dem geraet-Block; KeinTest bei einem Geraet, das V3 nicht testet"""
+        from basis import treiber_geraet as tg
+        sw = tg.stellweg_des_geraets(name, g, self.anlage_mod)
+        if sw.get('steller') != te.STELLER:
+            raise KeinTest('Steller am Standort ist %s, nicht %s' % (sw.get('steller'), te.STELLER))
+        sch = g.get('schalten') or {}
+        if sch.get('profil'):   # PROFIL_TEST_V1 (V4, Bau 1b): Kontakt und Profil-Parameter NUR unveraendert senden -- an der WP nie ein harmloser Wert
+            try:
+                pr = (self.anlage_mod or __import__('basis.anlage', fromlist=['profil'])).profil(g.get('id'))
+            except Exception as x:
+                raise KeinTest('Profil des Geraets nicht aufloesbar: %s' % rahmen.fehler_text(x, 100))
+            E = [{'entity': k['entity'], 'kontakt': k.get('id')} for k in sch.get('kontakte') or []]
+            if len(E) != 1:
+                raise KeinTest('Profil-Geraet mit %d Kontakten -- erwartet genau einen' % len(E))
+            gesehen = {E[0]['entity']}
+
+            def _schritte(L_):
+                for s_ in L_ or []:
+                    yield s_
+                    for t_ in _schritte(s_.get('ohne_bestaetigung')):
+                        yield t_
+            for s_ in list(_schritte(pr.get('ein'))) + list(_schritte(pr.get('aus'))):
+                eid = s_.get('entity')
+                if s_.get('dienst') in ('number.set_value', 'select.select_option') and isinstance(eid, str) and eid not in gesehen:
+                    gesehen.add(eid)
+                    E.append({'entity': eid, 'kontakt': None})
+            return {'art': 'profil', 'entities': E, 'bestaetige': None, 'schritt': None}
+        if sch.get('art') == 'schalter':
+            E = [{'entity': k['entity'], 'kontakt': k.get('id')} for k in sch.get('kontakte') or []]
+            if not E:
+                raise KeinTest('Geraet ohne Kontakte')
+            return {'art': 'schalter', 'entities': E, 'bestaetige': None, 'schritt': None}
+        if sch.get('art') == 'zahl':
+            return {'art': 'zahl', 'entities': [{'entity': sch.get('entity')}], 'bestaetige': sch.get('bestaetige'), 'schritt': te._zahl(sch.get('schritt'))}
+        raise KeinTest('schalten.art %s: nichts zu testen' % sch.get('art'))
+
+    def ruhe(self, eid, best, wert):   # RUECK_SYNC_RUHE_V1: -> (ok, Sekunden bis zur Ruhe)
+        t0 = self.uhr()
+        seit = None
+        while True:
+            try:
+                a_, b_ = te._zahl(self.lesen(eid)['wert']), te._zahl(self.lesen(best)['wert'])
+            except Exception:
+                a_ = b_ = None
+            gut = a_ is not None and b_ is not None and abs(a_ - te._zahl(wert)) < 1e-6 and abs(b_ - te._zahl(wert)) < 1e-6
+            seit = (seit if seit is not None else self.uhr()) if gut else None
+            if seit is not None and self.uhr() - seit >= RUHE_S:
+                return True, self.uhr() - t0
+            if self.uhr() - t0 >= RUHE_MAX_S:
+                return False, self.uhr() - t0
+            self.schlaf(2.0)
+
+    def warte_bestaetigung(self, eid, wert):
+        t0 = self.uhr()
+        while True:
+            try:
+                ist = self.lesen(eid)['wert']
+            except Exception:
+                ist = None
+            if ist is not None and te._zahl(ist) is not None and abs(te._zahl(ist) - te._zahl(wert)) < 1e-6:
+                return True, ist, self.uhr() - t0
+            if self.uhr() - t0 >= BESTAETIGE_S:
+                return False, ist, self.uhr() - t0
+            self.schlaf(2.0)
+
+    def app_weg(self):   # APP_WELT_V1
+        a = getattr(self, 'app', None)
+        if a is None and APP_MOTOR and os.environ.get('ES_MOTOR_URL'):   # APP_MOTOR_V1: in der App -- der Motor dieser App
+            a = self.app = MotorHier(os.environ['ES_MOTOR_URL'])
+        if a is None:
+            sys.path.insert(0, HIER)
+            import geraet_umschalten as gu
+            a = self.app = gu.AppWeg(self.home)
+        return a
+
+    def app_nicht_scharf(self, name):   # APP_WELT_V1: der Treiber der App darf das Geraet waehrend des Tests nicht stellen
+        try:
+            z = self.app_weg().zustand()
+        except Exception as x:
+            raise KeinTest('Motor der App nicht lesbar (%s) -- ohne ihn ist nicht sicher, dass der Treiber der App still ist' % rahmen.fehler_text(x, 80))
+        e = (z.get('geraete') or {}).get(name) if isinstance(z.get('geraete'), dict) else None
+        if isinstance(e, dict) and e.get('scharf') is True:
+            raise KeinTest('der Motor der App zeigt %s scharf -- erst geraet_umschalten.py <id> ha --ausfuehren, dann testen' % name)
+        return 'Motor der App: %s nicht scharf (der Treiber der App stellt nicht)' % name
+
+    def sperren_geraet(self, g):   # TEST_SPERREN_V1 (M5): geraet.umschalten_sperren -- eine wahre ODER unlesbare Bedingung sperrt
+        from basis import treiber_geraet as tg
+        wahr = []
+        for b in g.get('umschalten_sperren') or []:
+            try:
+                z = self.ha.zustand(b.get('entity'))
+            except Exception:
+                z = None
+            w_, unl, tx = tg.bedingung(b, {b.get('entity'): z} if isinstance(z, dict) else {}, self.uhr())
+            if w_ or unl:
+                wahr.append('%s%s' % (tx, ' (unlesbar)' if unl else ''))
+        return wahr
+
+    def profil_ruhe(self, kontakt):   # PROFIL_RUHE_V1: -> (ok, Text); unlesbar oder ohne Zeitstempel ist nie Ruhe
+        from basis import treiber_geraet as tg
+        try:
+            z = self.ha.zustand(kontakt)
+        except Exception as x:
+            return False, 'Kontakt %s nicht lesbar (%s)' % (kontakt, rahmen.fehler_text(x, 60))
+        st = z.get('state') if isinstance(z, dict) else None
+        lc = tg._t(z.get('last_changed')) if isinstance(z, dict) else None
+        if st != 'off':
+            return False, 'Kontakt %s steht auf %s -- die WP laeuft oder ist unlesbar' % (kontakt, st)
+        if lc is None:
+            return False, 'Kontakt %s ohne Zeitstempel' % kontakt
+        aus_s = self.uhr() - lc
+        if aus_s < RUHE_PROFIL_S:
+            return False, 'Kontakt %s erst seit %.0f s aus (Ruhe ab %.0f s)' % (kontakt, aus_s, RUHE_PROFIL_S)
+        return True, 'WP in Ruhe: Kontakt seit %.0f s aus' % aus_s
+
+    def test_geraet(self, name, g, ausfuehren, bericht_ordner):
+        say('STELLWEG-TEST %s (%s, Geraet %s) %s' % (name, STAND_V3, g.get('id'), 'AUSFUEHREN' if ausfuehren else 'nur pruefen'))
+        try:
+            b = self.beschreibung_geraet(name, g)
+            texte = [self.treiber_geraet_pruefen(), self.app_nicht_scharf(name)]
+            sp_ = self.sperren_geraet(g)   # TEST_SPERREN_V1
+            if sp_:
+                raise KeinTest('jetzt nicht testen: %s (umschalten_sperren)' % '; '.join(sp_))
+            if b['art'] == 'profil':   # PROFIL_RUHE_V1: nie neben einer laufenden Sitzung der HA-Regel
+                ok_r, tx_r = self.profil_ruhe(b['entities'][0]['entity'])
+                if not ok_r:
+                    raise KeinTest('jetzt nicht testen: %s (PROFIL_RUHE_V1)' % tx_r)
+                texte.append(tx_r)
+            ist0 = {}
+            for e in b['entities']:
+                if not isinstance(e['entity'], str) or self._art(e['entity']) not in (('schalter', 'zahl', 'auswahl') if b['art'] == 'profil' else ('schalter', 'zahl')):
+                    raise KeinTest('Entity %r ist kein Schalter und keine Zahl' % (e['entity'],))
+                try:
+                    ist0[e['entity']] = self.lesen(e['entity'])
+                except Exception as x:
+                    raise KeinTest('Entity nicht lesbar: %s -- tot ist nie "nichts zu sichern"' % rahmen.fehler_text(x, 120))
+            if b['bestaetige']:
+                try:
+                    self.lesen(b['bestaetige'])
+                except Exception as x:
+                    raise KeinTest('Bestaetigung nicht lesbar: %s' % rahmen.fehler_text(x, 120))
+        except KeinTest as x:
+            say('KEIN TEST: %s' % x)
+            return 1
+        for t in texte:
+            say('  Vorbedingung: %s' % t)
+        for e in b['entities']:
+            say('  Entity %s (%s) steht auf %s%s' % (e['entity'], self._art(e['entity']), ist0[e['entity']]['wert'],
+                                                     ('; Bestaetigung %s' % b['bestaetige']) if b['bestaetige'] else ''))
+        if not ausfuehren:
+            say('ERGEBNIS NUR PRUEFEN: Vorbedingungen erfuellt -- mit --ausfuehren: test.json, sichern, je Entity unveraendert und harmlos, zurueckstellen')
+            return 0
+        stempel = dt.datetime.fromtimestamp(self.uhr(), dt.timezone.utc).astimezone().strftime('%Y%m%d_%H%M%S')
+        basis = os.path.join(bericht_ordner, '%s_%s' % (stempel, name))
+        B = {'fassung': FASSUNG, 'stand': STAND_V3, 'stellweg': name, 'steller': te.STELLER, 'geraet': g.get('id'),
+             'entities': [e['entity'] for e in b['entities']],
+             'geprueft_am': dt.datetime.fromtimestamp(self.uhr(), dt.timezone.utc).astimezone().isoformat(timespec='seconds'), 'schritte': []}
+        sig, alt = [], {}
+
+        def _sig(n, _f):
+            sig.append(n)
+        for s_ in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            try:
+                alt[s_] = signal.signal(s_, _sig)
+            except ValueError:
+                pass
+        gesichert, rc, befund, zuletzt, alle_ = None, 0, None, {}, {}
+        t_start = self.uhr()
+
+        def schritt(nr, text, ok):
+            B['schritte'].append({'nr': nr, 'ok': ok, 'zeit_s': round(self.uhr() - t_start, 1), 'text': str(text)[:300]})
+            say('SCHRITT %s: %s -- %s' % (nr, {True: 'ok', False: 'FEHLER', None: 'uebersprungen'}[ok], text))
+            if sig:
+                raise Abbruch('Signal %s' % sig[0])
+            if self.uhr() - t_start > GESAMT_GERAET_S:
+                raise Abbruch('Gesamtfrist %.0f s' % GESAMT_GERAET_S)
+
+        def senden(eid, w, attr):
+            sp_ = self.sperren_geraet(g)   # TEST_SPERREN_V1: vor JEDEM Schreiben
+            if sp_:
+                raise Abbruch('Sperre waehrend des Tests: %s -- nichts mehr gesendet' % '; '.join(sp_))
+            if b['art'] == 'profil':   # PROFIL_RUHE_V1: vor JEDEM Senden neu gelesen -- Ruhe und der Wert, der gesendet werden soll
+                ok_r, tx_r = self.profil_ruhe(b['entities'][0]['entity'])
+                if not ok_r:
+                    raise Abbruch('WP nicht mehr in Ruhe: %s -- nichts mehr gesendet' % tx_r)
+                try:
+                    cur_ = self.lesen(eid)
+                except Exception as x:
+                    raise Abbruch('%s vor dem Senden nicht lesbar (%s) -- nichts gesendet' % (eid, rahmen.fehler_text(x, 60)))
+                if not self.gleich(eid, cur_['wert'], w, cur_['attr']):
+                    raise Abbruch('%s steht jetzt auf %s statt %s -- fremde Aenderung, nichts gesendet' % (eid, cur_['wert'], w))
+            zuletzt[eid] = w
+            alle_.setdefault(eid, []).append(w)   # RUECK_SYNC_RUHE_V1: jeder Wert, den der Test gesendet hat
+            self.schreiben(eid, w)
+            return self.zurueck(eid, w, attr)
+        try:
+            try:
+                self.test_json_schreiben(name)
+                schritt(0, 'test.json bis +%d min; %s' % (BIS_MIN, self.warte_geraet(name)), True)
+                ist = dict((e['entity'], self.lesen(e['entity'])) for e in b['entities'])
+                gesichert = {'fassung': FASSUNG, 'stand': STAND_V3, 'stellweg': name, 'entities': dict((k, v['wert']) for k, v in ist.items()),
+                             'gesichert_am': B['geprueft_am']}
+                os.makedirs(bericht_ordner, exist_ok=True)
+                rahmen.atomar(basis + '_sicherung.json', gesichert)
+                say('RUECKWEG: python3 -B %s --zurueck %s --ausfuehren' % (os.path.abspath(__file__), basis + '_sicherung.json'))
+                schritt(1, 'gesichert: %s' % ', '.join('%s = %s' % (k, v) for k, v in sorted(gesichert['entities'].items())), True)
+                for i, e in enumerate(b['entities']):
+                    eid, w0, at = e['entity'], ist[e['entity']]['wert'], ist[e['entity']]['attr']
+                    nr = '2.%d' % (i + 1)
+                    g_, w_, d_ = senden(eid, w0, at)
+                    schritt(nr, '%s unveraendert %s gesendet, zurueckgelesen %s nach %.1f s' % (eid, w0, w_, d_), g_)
+                    if not g_:
+                        raise Abbruch('%s unveraendert nicht zurueckgelesen' % eid)
+                    nr = '3.%d' % (i + 1)
+                    if b['art'] == 'profil':   # PROFIL_TEST_V1: kein harmloser Wert an der WP (SG4 an startet eine Sitzung, die Parameter tragen die Heizkurve)
+                        schritt(nr, '%s: Profil-Geraet -- nur unveraendert gesendet, kein harmloser Wert' % eid, None)
+                        continue
+                    if b['art'] == 'schalter':
+                        if w0 != 'off':
+                            schritt(nr, '%s steht an -- harmlos (aus->an->aus) nur, wenn er aus ist' % eid, None)
+                            continue
+                        g_, w_, d_ = senden(eid, 'on', at)
+                        schritt(nr + 'a', '%s an gesendet, zurueckgelesen %s nach %.1f s' % (eid, w_, d_), g_)
+                        g2, w2, d2 = senden(eid, 'off', at)
+                        schritt(nr + 'b', '%s aus gesendet, zurueckgelesen %s nach %.1f s' % (eid, w2, d2), g2)
+                        if not (g_ and g2):
+                            raise Abbruch('%s harmlos nicht zurueckgelesen' % eid)
+                        continue
+                    if b['bestaetige']:
+                        gb, wb, db = self.warte_bestaetigung(b['bestaetige'], w0)
+                        schritt(nr + 'a', 'Bestaetigung %s = %s nach %.0f s (soll %s)' % (b['bestaetige'], wb, db, w0), gb)
+                        if not gb:
+                            raise Abbruch('die Bestaetigung (%s) zeigt den Wert nicht -- der Weg ist nicht bewiesen' % b['bestaetige'])
+                    st = b['schritt'] or te._zahl(at.get('step'))
+                    mi, ma = te._zahl(at.get('min')), te._zahl(at.get('max'))
+                    if not st:
+                        schritt(nr + 'b', 'ohne schritt -- kein harmloser Wert', None)
+                        continue
+                    w1 = w0 + st if ma is None or w0 + st <= ma + 1e-9 else w0 - st
+                    if mi is not None and w1 < mi - 1e-9:
+                        schritt(nr + 'b', 'Bereich zu eng fuer +-%s' % st, None)
+                        continue
+                    g_, w_, d_ = senden(eid, w1, at)
+                    schritt(nr + 'b', '%s harmlos %s gesendet, zurueckgelesen %s nach %.1f s' % (eid, w1, w_, d_), g_)
+                    if not g_:
+                        raise Abbruch('%s harmlos nicht zurueckgelesen' % eid)
+                    if b['bestaetige']:
+                        gb, wb, db = self.warte_bestaetigung(b['bestaetige'], w1)
+                        schritt(nr + 'c', 'Bestaetigung %s = %s nach %.0f s (soll %s)' % (b['bestaetige'], wb, db, w1), gb)
+                        if not gb:
+                            raise Abbruch('die Bestaetigung folgt dem harmlosen Wert nicht')
+                        gr, dr = self.ruhe(eid, b['bestaetige'], w1)   # RUECK_SYNC_RUHE_V1
+                        schritt(nr + 'r', '%s und Bestaetigung ruhig auf %s seit %.0f s (nach %.0f s)' % (eid, w1, RUHE_S, dr), gr)
+                        if not gr:
+                            raise Abbruch('der harmlose Wert kommt nicht zur Ruhe (Rueck-Sync?)')
+                    g_, w_, d_ = senden(eid, w0, at)
+                    schritt(nr + 'd', '%s zurueck auf %s, zurueckgelesen %s nach %.1f s' % (eid, w0, w_, d_), g_)
+                    if b['bestaetige']:
+                        gb, wb, db = self.warte_bestaetigung(b['bestaetige'], w0)
+                        schritt(nr + 'e', 'Bestaetigung %s = %s nach %.0f s (soll %s)' % (b['bestaetige'], wb, db, w0), gb)
+                        if not gb:
+                            raise Abbruch('die Bestaetigung kehrt nicht zurueck')
+                        gr, dr = self.ruhe(eid, b['bestaetige'], w0)   # RUECK_SYNC_RUHE_V1 (Zweitpruefer SOLL 4): auch der Rueckweg muss zur Ruhe kommen
+                        schritt(nr + 'f', '%s und Bestaetigung ruhig auf %s seit %.0f s (nach %.0f s)' % (eid, w0, RUHE_S, dr), gr)
+                        if not gr:
+                            raise Abbruch('der Rueckweg kommt nicht zur Ruhe (Rueck-Sync?)')
+            except (Abbruch, Exception) as x:
+                befund = 'ABBRUCH: %s' % rahmen.fehler_text(x, 160)
+                rc = 1
+                say(befund)
+            # 5 zurueckstellen (jede gesicherte Entity, FREMD_TEST_V1 je Entity)
+            if gesichert is not None:
+                for eid, w0 in sorted(gesichert['entities'].items()):
+                    try:
+                        cur = self.lesen(eid)
+                    except Exception:
+                        cur = None
+                    if cur is not None and self.gleich(eid, cur['wert'], w0, cur['attr']):
+                        B['schritte'].append({'nr': 5, 'ok': True, 'text': '%s steht auf dem gesicherten %s' % (eid, w0)})
+                        continue
+                    if b['art'] == 'profil' or (cur is not None and eid in zuletzt and not any(self.gleich(eid, cur['wert'], v_, cur['attr']) for v_ in alle_.get(eid, []))):   # PROFIL_RUHE_V1 (Zweitpruefer Paket 9 MUSS): am Profil-Geraet NIE zurueckschreiben -- auch nicht, wenn der Wert unlesbar ist (gesendet wurde nur Unveraendertes)   # RUECK_SYNC_RUHE_V1: ein eigener Wert (Echo) ist nicht fremd
+                        B['schritte'].append({'nr': 5, 'ok': None, 'text': '%s: fremde Aenderung oder unlesbar (steht auf %s) -- nichts gesendet' % (eid, (cur or {}).get('wert'))})
+                        say('SCHRITT 5: %s uebersprungen -- fremde Aenderung oder unlesbar waehrend des Tests (steht auf %s)' % (eid, (cur or {}).get('wert')))
+                        befund = befund or 'fremde Aenderung waehrend des Tests'
+                        rc = max(rc, 1)
+                        continue
+                    try:
+                        self.schreiben(eid, w0)
+                        g_, w_, d_ = self.zurueck(eid, w0, (cur or {}).get('attr') or {})
+                    except Exception as x:
+                        g_, w_ = False, 'Fehler %s' % rahmen.fehler_text(x, 80)
+                    B['schritte'].append({'nr': 5, 'ok': g_, 'text': '%s zurueckgestellt auf %s, gelesen %s' % (eid, w0, w_)})
+                    say('SCHRITT 5: %s -- %s zurueckgestellt auf %s, gelesen %s' % ('ok' if g_ else 'FEHLER', eid, w0, w_))
+                    if not g_:
+                        rc = 2
+                if rc == 2:
+                    say('BEFUND: Zurueckstellen gescheitert -- Rueckweg: python3 -B %s --zurueck %s --ausfuehren; test.json bleibt bis +%d min'
+                        % (os.path.abspath(__file__), basis + '_sicherung.json', BIS_MIN))
+            if rc != 2:
+                self.test_json_weg(name)
+            if sig and rc == 0:
+                rc = 1
+            B['ergebnis'] = 'bestanden' if rc == 0 else ('ABBRUCH' if rc == 1 else 'ZURUECKSTELLEN GESCHEITERT')
+            B['befund'] = befund
+            os.makedirs(bericht_ordner, exist_ok=True)
+            rahmen.atomar(basis + '_bericht.json', B)
+            with open(basis + '_bericht.txt', 'w') as f:
+                f.write('\n'.join(ZEILEN) + '\n')
+            say('SCHRITT 6: test.json %s, Bericht %s' % ('weg' if rc != 2 else 'bleibt', basis + '_bericht.json'))
+            if rc == 0:   # APP_WELT_V1: der bestandene Bericht in den Konfigurationsordner der App
+                try:
+                    say('SCHRITT 7: ok -- Bericht in der App: %s (sie uebernimmt ihn binnen einer Minute)' % self.app_weg().bericht_ablegen(basis + '_bericht.json'))
+                except Exception as x:
+                    say('SCHRITT 7: FEHLER -- Bericht nicht in die App gelegt (%s); er liegt hier: %s' % (rahmen.fehler_text(x, 100), basis + '_bericht.json'))
+                    rc = 1
+            say('ERGEBNIS %s' % ('OK -- bestanden' if rc == 0 else (B['ergebnis'] if B['ergebnis'] != 'bestanden' else 'bestanden, aber nicht in der App')))
+            return rc
+        finally:
+            for s_, hd in alt.items():
+                signal.signal(s_, hd)
+
+
+class MotorHier(object):   # APP_MOTOR_V1: der Motor der App, in der das Werkzeug laeuft (nur 127.0.0.1, ohne Proxy, nur GET zustand)
+    def __init__(self, url):
+        import urllib.parse
+        u = urllib.parse.urlsplit(url)
+        if u.scheme != 'http' or u.hostname not in ('127.0.0.1', 'localhost') or u.path not in ('', '/') or u.query:
+            raise KeinTest('ES_MOTOR_URL ist nicht http://127.0.0.1:<port>')
+        self.url = url.rstrip('/')
+
+    def zustand(self):
+        import urllib.request
+        op = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with op.open(self.url + '/api/v1/zustand', timeout=10) as r:
+            d = json.loads(r.read(4 * 1024 * 1024).decode('utf-8'))
+        if not isinstance(d, dict):
+            raise IOError('Zustand des Motors ist kein Objekt')
+        return d
+
+    def bericht_ablegen(self, pfad):   # Schritt 7: in der App liegt der Bericht schon dort, wo der Motor ihn zaehlt (--bericht)
+        return '%s (liegt schon dort, wo der Motor ihn zaehlt)' % pfad
+
+
+def geraet_am_stellweg(anlage_mod, name):   # TEST_GERAET_V1
+    """-> das Geraet am Stellweg name oder None; wirft bei einem kaputten Standort (dann kein Test)"""
+    from basis import treiber_geraet as tg
+    for g in tg.geraete_holen(anlage_mod):
+        if g.get('stellweg') == name:
+            return g
+    return None
+
+
+def _arg(argv, name, vorgabe=None):
+    if name in argv:
+        i = argv.index(name)
+        if i + 1 < len(argv):
+            return argv[i + 1]
+    return vorgabe
+
+
+def ding_aus_standort(anlage_mod, name):   # DING_AUS_STANDORT_V1
+    """-> (Beschreibung, None) aus dem Feld geraet des Stellwegs am Standort (ein Stellweg je Geraet traegt sie selbst) oder (None, Grund). Wirft nie."""
+    try:
+        sw = anlage_mod.stellweg(name)
+    except Exception as e:
+        return None, 'Standort kennt den Stellweg %s nicht (%s)' % (name, rahmen.fehler_text(e, 100))
+    g = sw.get('geraet') if isinstance(sw, dict) else None
+    if not isinstance(g, dict):
+        return None, 'der Stellweg %s traegt am Standort keine Beschreibung -- mit --ding DATEI.json' % name
+    return dict(g), None
+
+
+def main(argv):
+    if '--selbsttest' in argv:
+        return selbsttest()
+    if '--mutanten' in argv:   # TEST_GERAET_V1
+        return mutanten()
+    home = os.path.expanduser('~')
+    try:
+        from basis import zugang, ha as ha_mod, anlage
+        url, tok = zugang.ha_zugang()
+        ha = ha_mod.HA(url, tok, timeout=te.HTTP_TIMEOUT_S)
+    except Exception as e:
+        print('KEIN TEST: HA-Zugang oder Standort nicht lesbar (%s)' % rahmen.fehler_text(e, 100))
+        return 1
+    L = Lauf(ha, anlage, home)
+    L.heim_treiber = _arg(argv, '--treiber-heim')   # APP_MOTOR_V1: None ohne Argument (Rechner)
+    if _arg(argv, '--zurueck'):
+        return L.zurueck_aus(_arg(argv, '--zurueck'), '--ausfuehren' in argv)
+    name, ding = _arg(argv, '--stellweg'), _arg(argv, '--ding')
+    if not name:
+        print(__doc__)
+        return 1
+    if not ding:   # TEST_GERAET_V1: steht ein Geraet am Stellweg, testet V3 dessen Entities
+        try:
+            gg = geraet_am_stellweg(anlage, name)
+        except Exception as e:
+            print('KEIN TEST: Geraete des Standorts nicht lesbar (%s)' % rahmen.fehler_text(e, 100))
+            return 1
+        if gg is not None:
+            return L.test_geraet(name, gg, '--ausfuehren' in argv, _arg(argv, '--bericht', os.path.join(home, 'einrichtung', 'stellweg_test')))
+    if ding:
+        b, g = rahmen.json_lesen(ding)
+        g = None if b is not None else '--ding %s' % g
+    else:   # DING_AUS_STANDORT_V1
+        b, g = ding_aus_standort(anlage, name)
+    if b is None:
+        print('KEIN TEST: %s' % g)
+        return 1
+    return L.test(name, b, '--ausfuehren' in argv, _arg(argv, '--bericht', os.path.join(home, 'einrichtung', 'stellweg_test')))
+
+
+# ---------------- Selbsttest ----------------
+def selbsttest():
+    import shutil
+    import types
+    ok, fehl = [0], []
+
+    def chk(text, bed):
+        if bed:
+            ok[0] += 1
+        else:
+            fehl.append(text)
+            print('FEHL ' + text)
+    tmp = tempfile.mkdtemp(prefix='stellweg_test_ha_st_')
+    try:
+        def welt(eid, state, woerter, steller='ha_profil', **attr):
+            h = te.HaAttrappe(1764590400.0)
+            h.setze(eid, state, **attr)
+            A = types.SimpleNamespace(stellweg=lambda n: {'name': n, 'steller': steller, 'normal': {'wort': 'normal', 'zusatz': {}}, 'schutz': []},
+                                      ent=lambda r: eid)
+            home = tempfile.mkdtemp(dir=tmp)
+            L = Lauf(h, A, home, uhr=h.uhr, schlaf=h.schlaf, prozesse=lambda: [])
+            return h, L, home, {'entity': eid, 'woerter': woerter}
+
+        def lauf(L, b, home, ausf=True):
+            del ZEILEN[:]
+            rc = L.test('x', b, ausf, os.path.join(home, 'bericht'))
+            return rc, list(ZEILEN)
+
+        def bericht(home):
+            d = os.path.join(home, 'bericht')
+            f = [x for x in sorted(os.listdir(d)) if x.endswith('_bericht.json')] if os.path.isdir(d) else []
+            return rahmen.json_lesen(os.path.join(d, f[-1]))[0] if f else None
+        # Zahl: unveraendert, harmlos = Normalwert, zurueck
+        h, L, home, b = welt('number.ww_soll', '55.0', {'normal': 50, 'anheben': '$wert'}, min=40, max=60, step=0.5)
+        rc, z = lauf(L, b, home, ausf=False)
+        chk('ohne --ausfuehren: rc 0, nichts gesendet, keine test.json, kein Bericht', rc == 0 and h.log == [] and not os.path.exists(L.test_pfad('x'))
+            and bericht(home) is None)
+        rc, z = lauf(L, b, home)
+        B = bericht(home)
+        chk('Zahl: unveraendert 55, harmlos 50, zurueck 55; Bericht bestanden (%s)' % [x[3] for x in h.log], rc == 0
+            and [json.loads(x[3])['value'] for x in h.log] == [55.0, 50, 55.0] and h.z['number.ww_soll']['state'] == '55.0'
+            and isinstance(B, dict) and B.get('ergebnis') == 'bestanden' and B.get('fassung') == FASSUNG and B.get('steller') == 'ha_profil'
+            and B.get('stellweg') == 'x' and not os.path.exists(L.test_pfad('x')))
+        chk('RUECKWEG-Zeile vor dem ersten Schreiben', [i for i, x in enumerate(z) if x.startswith('RUECKWEG:')][:1] < [i for i, x in enumerate(z) if x.startswith('SCHRITT 2')][:1]
+            and any(x.startswith('RUECKWEG:') for x in z))
+        # Schalter: nur unveraendert, harmlos uebersprungen
+        h, L, home, b = welt('switch.ww_wp', 'on', {'normal': 'off', 'frei': 'on'})
+        rc, z = lauf(L, b, home)
+        chk('Schalter an: nur unveraendert (turn_on), harmlos uebersprungen, bestanden (%s)' % [x[2] for x in h.log], rc == 0
+            and [x[2] for x in h.log] == ['turn_on', 'turn_on'] and bericht(home).get('ergebnis') == 'bestanden'
+            and any('SCHRITT 3: uebersprungen -- Schalter' in x for x in z))
+        # Auswahl
+        h, L, home, b = welt('select.wp_modus', 'Boost', {'normal': 'Auto', 'boost': 'Boost'}, options=['Auto', 'Boost'])
+        rc, z = lauf(L, b, home)
+        chk('Auswahl: unveraendert Boost, harmlos Auto, zurueck Boost (%s)' % [json.loads(x[3]).get('option') for x in h.log], rc == 0
+            and [json.loads(x[3]).get('option') for x in h.log] == ['Boost', 'Auto', 'Boost'])
+        # Vorbedingungen
+        h, L, home, b = welt('switch.ww_wp', 'on', {'normal': 'off'}, steller='eigen')
+        rc, z = lauf(L, b, home)
+        chk('Steller eigen: KEIN TEST, nichts gesendet', rc == 1 and h.log == [] and any('KEIN TEST: Steller am Standort ist eigen' in x for x in z))
+        h, L, home, b = welt('switch.ww_wp', 'unavailable', {'normal': 'off'})
+        rc, z = lauf(L, b, home)
+        chk('Entity unavailable: KEIN TEST (tot ist nie nichts zu sichern)', rc == 1 and h.log == [] and any('KEIN TEST: Entity nicht lesbar' in x for x in z))
+        h, L, home, b = welt('switch.ww_wp', 'on', {'frei': 'on'})
+        rc, z = lauf(L, b, home)
+        chk('Beschreibung ohne Normal-Wort: KEIN TEST', rc == 1 and h.log == [] and any('Normal-Wort' in x for x in z))
+        h, L, home, b = welt('switch.ww_wp', 'on', {'normal': 'off'})
+        L.prozesse = lambda: ['4711']
+        L.schlaf = lambda s: setattr(h, 't', h.t + 60)
+        rc, z = lauf(L, b, home)
+        chk('Treiber laeuft: Abbruch nach der Wartezeit, nichts gesendet, test.json weg', rc == 1 and h.log == [] and not os.path.exists(L.test_pfad('x'))
+            and any('Treiber laeuft noch' in x for x in z))
+        # Ausnahme in Schritt 3 -> zurueckgestellt
+        h, L, home, b = welt('number.ww_soll', '55.0', {'normal': 50}, min=40, max=60, step=0.5)
+        echt = L.schreiben
+        n = [0]
+
+        def schreiben_wirft(eid, w):
+            n[0] += 1
+            if n[0] == 2:
+                raise IOError('Test: HA weg')
+            return echt(eid, w)
+        L.schreiben = schreiben_wirft
+        rc, z = lauf(L, b, home)
+        chk('Ausnahme beim harmlosen Setzen: zurueckgestellt, rc 1, Bericht ABBRUCH (%s)' % [json.loads(x[3])['value'] for x in h.log], rc == 1
+            and [json.loads(x[3])['value'] for x in h.log] == [55.0, 55.0] and bericht(home).get('ergebnis') == 'ABBRUCH' and not os.path.exists(L.test_pfad('x')))
+        # Zurueckstellen scheitert -> rc 2, test.json bleibt
+        h, L, home, b = welt('number.ww_soll', '55.0', {'normal': 50}, min=40, max=60, step=0.5)
+        echt2 = L.schreiben
+        n2 = [0]
+
+        def klebt_ab_3(eid, w):
+            n2[0] += 1
+            if n2[0] >= 3:
+                h.klebt.add(eid)
+            return echt2(eid, w)
+        L.schreiben = klebt_ab_3
+        rc, z = lauf(L, b, home)
+        chk('Zurueckstellen scheitert: rc 2, test.json bleibt, Rueckweg genannt', rc == 2 and os.path.exists(L.test_pfad('x'))
+            and any(x.startswith('BEFUND: Zurueckstellen gescheitert') for x in z) and bericht(home).get('ergebnis') == 'ZURUECKSTELLEN GESCHEITERT')
+        h.klebt.clear()
+        L.schreiben = echt2
+        sich = [x for x in sorted(os.listdir(os.path.join(home, 'bericht'))) if x.endswith('_sicherung.json')][-1]
+        del ZEILEN[:]
+        rc = L.zurueck_aus(os.path.join(home, 'bericht', sich), True)
+        chk('--zurueck aus der Sicherung: steht wieder auf 55', rc == 0 and h.z['number.ww_soll']['state'] == '55.0')
+        # FREMD_TEST_V1: Schalter, nach Schritt 2 schaltet eine Hand aus -> Schritt 5 sendet nichts, rc 1
+        h, L, home, b = welt('switch.ww_wp', 'on', {'normal': 'off', 'frei': 'on'})
+        echt3 = L.zurueck
+        n3 = [0]
+
+        def zurueck_hand(eid, wert, attr):
+            r_ = echt3(eid, wert, attr)
+            n3[0] += 1
+            if n3[0] == 1:
+                h.setze(eid, 'off')
+            return r_
+        L.zurueck = zurueck_hand
+        rc, z = lauf(L, b, home)
+        chk('fremde Aenderung vor dem Zurueckstellen (Schalter von Hand aus): nichts gesendet, rc 1, test.json weg (%s)' % [x[2] for x in h.log],
+            rc == 1 and [x[2] for x in h.log] == ['turn_on'] and h.z['switch.ww_wp']['state'] == 'off' and not os.path.exists(L.test_pfad('x'))
+            and any(x.startswith('SCHRITT 5: uebersprungen -- fremde Aenderung') for x in z) and bericht(home).get('ergebnis') == 'ABBRUCH')
+        # der Treiber erkennt die test.json des Werkzeugs (Vertrag)
+        h, L, home, b = welt('switch.ww_wp', 'on', {'normal': 'off'})
+        L.test_json_schreiben('x')
+        gilt, text = te.test_sperre('x', os.path.dirname(L.test_pfad('x')), dt.datetime.fromtimestamp(h.t, dt.timezone.utc))
+        chk('Vertrag: der Treiber erkennt die test.json des Werkzeugs (%s)' % text, gilt and text.startswith('TEST: Stellweg-Test laeuft bis'))
+        chk('Bericht im Vertrag von motor.py test_bestanden (Fassung, stellweg, steller, ergebnis)', FASSUNG == 'STELLWEG_TEST_V1')
+        # DING_AUS_STANDORT_V1
+        A2 = types.SimpleNamespace(stellweg=lambda n: {'ding_x': {'name': n, 'steller': 'ha_profil', 'geraet': {'entity': 'switch.test_x', 'woerter': {'aus': 'off'}}}, 'alt': {'name': n, 'steller': 'eigen'}}[n])
+        b_, g_ = ding_aus_standort(A2, 'ding_x')
+        chk('ohne --ding: die Beschreibung kommt vom Standort (als Kopie)', b_ == {'entity': 'switch.test_x', 'woerter': {'aus': 'off'}} and g_ is None and b_ is not A2.stellweg('ding_x')['geraet'])
+        b_, g_ = ding_aus_standort(A2, 'alt')
+        chk('ohne --ding: ein Stellweg ohne Beschreibung -> kein Test mit Grund', b_ is None and '--ding' in g_)
+        A3 = types.SimpleNamespace(stellweg=lambda n: {'name': n, 'steller': te.STELLER, 'normal': {'wort': 'aus', 'zusatz': {}}, 'schutz': [],
+                                                       'geraet': {'entity': 'switch.test_x', 'woerter': {'aus': 'off', 'an': 'on'}, 'ablauf_s': 300}}, ent=lambda k: k)
+        for tag_, b3_ in (('andere Entity', {'entity': 'switch.test_fremd', 'woerter': {'aus': 'off', 'an': 'on'}, 'ablauf_s': 300}), ('andere Woerter', {'entity': 'switch.test_x', 'woerter': {'aus': 'on', 'an': 'off'}, 'ablauf_s': 300})):
+            try:
+                Lauf(None, A3, '.').vorbedingungen('ding_x', b3_); gr_ = None
+            except KeinTest as x_:
+                gr_ = str(x_)
+            except Exception as x_:
+                gr_ = 'ANDERS %s' % type(x_).__name__
+            chk('Stellweg mit Beschreibung am Standort, --ding mit %s -> kein Test' % tag_, gr_ is not None and 'nur die Entity des Standorts' in gr_)
+        try:
+            Lauf(None, A3, '.').vorbedingungen('ding_x', dict(A3.stellweg('ding_x')['geraet'])); gr_ = ''
+        except Exception as x_:
+            gr_ = str(x_)
+        chk('Stellweg mit Beschreibung am Standort, dieselbe Beschreibung -> diese Vorbedingung haelt nicht auf', 'nur die Entity des Standorts' not in gr_)
+        b_, g_ = ding_aus_standort(A2, 'gibt_es_nicht')
+        chk('ohne --ding: unbekannter Stellweg -> kein Test mit Grund', b_ is None and 'kennt den Stellweg' in g_)
+        _selbsttest_geraet(chk, tmp)   # TEST_GERAET_V1
+    except Exception:
+        import traceback
+        chk('Ausnahme im Selbsttest: %s' % traceback.format_exc()[-600:].replace('\n', ' | '), False)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    print('%s SELBSTTEST: %d ok / %d FEHL' % (STAND_V3, ok[0], len(fehl)))
+    return 1 if fehl else 0
+
+
+class _AppAttrappe(object):   # APP_WELT_V1: Motor und Konfigurationsordner der App
+    def __init__(self, scharf=False, ablegen_ok=True, lesbar=True):
+        self.scharf, self.ablegen_ok, self.lesbar, self.abgelegt = scharf, ablegen_ok, lesbar, []
+
+    def zustand(self):
+        if not self.lesbar:
+            raise IOError('weg')
+        return {'geraete': {'ding_bad_hk': {'scharf': self.scharf}, 'ding_luefter': {'scharf': self.scharf}, 'heizkurve': {'scharf': self.scharf}}}
+
+    def bericht_ablegen(self, pfad):
+        if not self.ablegen_ok:
+            raise IOError('SSH weg')
+        self.abgelegt.append(os.path.basename(pfad))
+        return '/addon_configs/x_energiesteuerung/stellweg_test/' + os.path.basename(pfad)
+
+
+def _selbsttest_geraet(chk, tmp):   # TEST_GERAET_V1: drei Testgeraete (Heizkoerper mit zwei Kontakten, Luefter, Heizkurve mit Bestaetigung)
+    from basis import treiber_geraet as tg
+    D = tg._testgeraete()
+
+    class A(object):
+        def __init__(self, steller='ha_profil'):
+            self.st = steller
+
+        def geraete(self):
+            return [D['luefter'], D['bad_hk'], D['haus'], D['waermepumpe']]
+
+        def stellweg(self, n):
+            return {'name': n, 'platz': None, 'steller': self.st, 'normal': {'wort': 'aus', 'zusatz': {}, 'text': 'x'}, 'schutz': []}
+
+        def profil(self, gid):   # PROFIL_TEST_V1: das aufgeloeste Profil der Test-WP (Kontakt, zwei Zahlen, eine Auswahl, ein Zaehler, eine Meldung)
+            k = 'switch.test_wp_kontakt'
+            return {'ein': [{'dienst': 'switch.turn_on', 'entity': k, 'bestaetige': {'entity': 'sensor.test_wp_isg', 'wert': '4', 'frist_s': 120},
+                             'ohne_bestaetigung': [{'dienst': 'persistent_notification.create', 'entity': None}, {'dienst': 'switch.turn_off', 'entity': k}]},
+                            {'dienst': 'number.set_value', 'entity': 'number.test_wp_steigung', 'wert': 3}, {'dienst': 'number.set_value', 'entity': 'number.test_wp_komfort', 'wert': 30}],
+                    'aus': [{'dienst': 'switch.turn_off', 'entity': k}, {'dienst': 'counter.increment', 'entity': None}, {'dienst': 'number.set_value', 'entity': 'number.test_wp_steigung', 'wert': 1},
+                            {'dienst': 'select.select_option', 'entity': 'select.test_wp_art', 'wert': 'program'}]}
+
+    def welt(steller='ha_profil', eta_folgt=True):
+        h = tg.HaAttrappe(1765540800.0)
+        for e, st in (('switch.test_b_oben', 'off'), ('switch.test_b_unten', 'on'),
+                      ('switch.test_l_kontakt', 'off'), ('switch.test_wp_kontakt', 'off'), ('select.test_wp_art', 'program')):
+            h.setze(e, st)
+        h.setze('number.test_wp_steigung', '1.0', min=0, max=5, step=0.1)
+        h.setze('number.test_wp_komfort', '5.0', min=5, max=30, step=0.5)
+        h.setze('input_number.test_h_wunsch', '60.0', min=-100, max=100, step=10)
+        h.setze('number.test_h_bestaetigt', '60.0')
+        if eta_folgt:
+            h.nach_dienst = lambda eid, neu: h.setze('number.test_h_bestaetigt', neu) \
+                if eid == 'input_number.test_h_wunsch' else None
+        home = tempfile.mkdtemp(dir=tmp)
+        L_ = Lauf(h, A(steller), home, uhr=h.uhr, schlaf=h.schlaf, prozesse=lambda: ['1234'])
+        L_.app = _AppAttrappe()
+        return h, L_, home
+
+    def bericht(home):
+        d = os.path.join(home, 'b')
+        f = [x for x in sorted(os.listdir(d)) if x.endswith('_bericht.json')] if os.path.isdir(d) else []
+        return rahmen.json_lesen(os.path.join(d, f[-1]))[0] if f else None
+    # PROFIL_TEST_V1 (V4): die WP -- jede Entity nur unveraendert, nie SG4 an, Zaehler und Meldung nie; bestanden
+    h, L, home = welt()
+    h.setze('switch.test_wp_kontakt', 'off', lc=h.t - 600)   # PROFIL_RUHE_V1: Kontakt seit 10 min aus = Ruhe
+    L.app.zustand = lambda: {'geraete': {'sg_ready': {'scharf': False}}}
+    _d0 = h.dienst
+
+    def _dienst(domain, dienst, daten, _d0=_d0, h=h):   # die Attrappe kennt select_option nicht: hier wie HA (Zustand = Option)
+        if dienst == 'select_option':
+            h.log.append((h.t, domain, dienst, json.dumps(daten, sort_keys=True)))
+            h.setze(daten['entity_id'], daten['option'])
+            return
+        return _d0(domain, dienst, daten)
+    h.dienst = _dienst
+    gw = geraet_am_stellweg(L.anlage_mod, 'sg_ready')
+    del ZEILEN[:]
+    rc = L.test_geraet('sg_ready', gw, True, os.path.join(home, 'b'))
+    Bw = bericht(home)
+    seqw = [(json.loads(x[3])['entity_id'], x[2], json.loads(x[3]).get('value', json.loads(x[3]).get('option'))) for x in h.log]
+    chk('PROFIL_TEST_V1: WP -- Kontakt aus unveraendert, Steigung 1, Komfort 5, Betriebsart program je unveraendert, nie an, bestanden (%s)' % seqw,
+        rc == 0 and Bw and Bw['ergebnis'] == 'bestanden' and [x[0] for x in seqw] == ['switch.test_wp_kontakt', 'number.test_wp_steigung', 'number.test_wp_komfort', 'select.test_wp_art']
+        and all(x[1] != 'turn_on' for x in seqw) and Bw['entities'] == ['switch.test_wp_kontakt', 'number.test_wp_steigung', 'number.test_wp_komfort', 'select.test_wp_art'])
+    _selbsttest_profil_ruhe(chk, welt, bericht)   # PROFIL_RUHE_V1 (V5)
+    _selbsttest_profil_luecke(chk, welt, bericht)   # ZP Paket 9 MUSS
+    # APP_MOTOR_V1: in der App -- test.json und Sperre im Heim des Treibers, nicht scharf beim Motor dieser App, Schritt 7 entfaellt
+    h, L, home = welt()
+    kh_ = tempfile.mkdtemp(dir=tmp)
+    L.heim_treiber = kh_
+    L.app = MotorHier('http://127.0.0.1:1')
+    L.app.zustand = lambda: {'geraete': {'ding_bad_hk': {'scharf': False}}}
+    g = geraet_am_stellweg(L.anlage_mod, 'ding_bad_hk')
+    del ZEILEN[:]
+    t_pfade = []
+    _tj = L.test_json_schreiben
+
+    def _tj2(name, _tj=_tj):
+        _tj(name)
+        t_pfade.append(L.test_pfad(name))
+    L.test_json_schreiben = _tj2
+    rc = L.test_geraet('ding_bad_hk', g, True, os.path.join(home, 'b'))
+    B = bericht(home)
+    chk('APP_MOTOR_V1: test.json im Heim des Treibers (--treiber-heim), Bericht im Ordner --bericht, Schritt 7 ohne Ablegen, bestanden (%s)' % t_pfade,
+        rc == 0 and B and B['ergebnis'] == 'bestanden' and t_pfade == [os.path.join(kh_, 'treiber', 'ding_bad_hk', 'test.json')]
+        and not os.path.exists(t_pfade[0]) and any('liegt schon dort, wo der Motor ihn zaehlt' in z for z in ZEILEN)
+        and sorted(os.listdir(os.path.join(home, 'b')))[0].endswith('_ding_bad_hk_bericht.json')
+        and all(f_.endswith(('_ding_bad_hk_bericht.json', '_ding_bad_hk_bericht.txt', '_ding_bad_hk_sicherung.json')) for f_ in os.listdir(os.path.join(home, 'b'))))
+    h, L, home = welt()
+    L.heim_treiber = os.path.join(tmp, 'kh_sperre')
+    os.makedirs(os.path.join(L.heim_treiber, 'treiber'))
+    import fcntl
+    fh_ = open(os.path.join(L.heim_treiber, 'treiber', 'sperre_geraet_ding_bad_hk.lock'), 'a')
+    fcntl.flock(fh_, fcntl.LOCK_EX)
+    try:
+        chk('APP_MOTOR_V1: die Geraete-Sperre im Heim des Treibers zaehlt', L.sperre_frei_geraet('ding_bad_hk') is False)
+    finally:
+        fh_.close()
+    h, L, home = welt()
+    chk('APP_MOTOR_V1: ohne --treiber-heim test.json unter HOME (wie vorher)', L.test_pfad('x') == os.path.join(home, 'treiber', 'x', 'test.json'))
+    for u_ in ('http://192.0.2.2:8770', 'https://127.0.0.1:8770', 'http://127.0.0.1:8770/x'):
+        try:
+            MotorHier(u_)
+            ok_ = False
+        except KeinTest:
+            ok_ = True
+        chk('APP_MOTOR_V1: ES_MOTOR_URL nur http://127.0.0.1:<port> (%s)' % u_, ok_)
+    alt_ = os.environ.get('ES_MOTOR_URL')
+    os.environ['ES_MOTOR_URL'] = 'http://127.0.0.1:9'
+    try:
+        L3 = Lauf(None, None, '.')
+        chk('APP_MOTOR_V1: mit ES_MOTOR_URL fragt app_weg den Motor dieser App', isinstance(L3.app_weg(), MotorHier))
+        L4 = Lauf(None, None, '.')
+        try:
+            L4.app_nicht_scharf('ding_x')
+            ok_ = False
+        except KeinTest as x_:
+            ok_ = 'Motor der App nicht lesbar' in str(x_)
+        chk('APP_MOTOR_V1: Motor nicht erreichbar -> KEIN TEST (nie still)', ok_)
+    finally:
+        if alt_ is None:
+            os.environ.pop('ES_MOTOR_URL', None)
+        else:
+            os.environ['ES_MOTOR_URL'] = alt_
+    h, L, home = welt()
+    g = geraet_am_stellweg(L.anlage_mod, 'ding_bad_hk')
+    del ZEILEN[:]
+    rc = L.test_geraet('ding_bad_hk', g, True, os.path.join(home, 'b'))
+    B = bericht(home)
+    seq = [(json.loads(x[3])['entity_id'][-5:], x[2]) for x in h.log]
+    chk('V3 Bad (zwei Kontakte): oben aus -> unveraendert, an, aus; unten an -> nur unveraendert; bestanden (%s)' % seq, rc == 0 and B['ergebnis'] == 'bestanden'
+        and seq == [('_oben', 'turn_off'), ('_oben', 'turn_on'), ('_oben', 'turn_off'), ('unten', 'turn_on')] and B['steller'] == 'ha_profil'
+        and B['stand'] == STAND_V3 and B['stellweg'] == 'ding_bad_hk' and not os.path.exists(L.test_pfad('ding_bad_hk')))
+    Hs = dict(D['haus'], umschalten_sperren=[{'entity': 'input_boolean.test_h_abgesenkt', 'op': '==', 'wert': 'on', 'unlesbar': 'wahr', 'text': 'abgesenkt'}])
+    for text_, st_ in (('Sperre an', 'on'), ('Sperre unlesbar', None)):
+        h2, L2, home2 = welt()
+        if st_:
+            h2.setze('input_boolean.test_h_abgesenkt', st_)
+        del ZEILEN[:]
+        rc2 = L2.test_geraet('heizkurve', Hs, True, os.path.join(home2, 'b'))
+        chk('TEST_SPERREN_V1 (M5): %s -> kein Test, nichts gesendet' % text_, rc2 == 1 and h2.log == [] and any('umschalten_sperren' in z for z in ZEILEN))
+    Hs2 = dict(D['haus'], umschalten_sperren=[{'entity': 'input_boolean.test_h_fehlt', 'op': '==', 'wert': 'on', 'unlesbar': 'falsch', 'text': 'x'}])
+    h2, L2, home2 = welt()
+    del ZEILEN[:]
+    rc2 = L2.test_geraet('heizkurve', Hs2, True, os.path.join(home2, 'b'))
+    chk('TEST_SPERREN_V1 (M5): unlesbar = gesperrt, auch wenn die Bedingung unlesbar falsch sagt', rc2 == 1 and h2.log == [])
+    h2, L2, home2 = welt()
+    h2.setze('input_boolean.test_h_abgesenkt', 'off')
+    alt_nd = h2.nach_dienst
+
+    def nd2(eid, neu, h2=h2, alt_nd=alt_nd):
+        alt_nd(eid, neu)
+        h2.setze('input_boolean.test_h_abgesenkt', 'on')   # waehrend des Tests beginnt der Urlaub
+    h2.nach_dienst = nd2
+    del ZEILEN[:]
+    rc2 = L2.test_geraet('heizkurve', Hs, True, os.path.join(home2, 'b'))
+    chk('TEST_SPERREN_V1 (M5): Sperre kommt waehrend des Tests -> Abbruch, kein weiterer Testwert (%s)' % [json.loads(x[3]).get('value') for x in h2.log],
+        rc2 == 1 and [json.loads(x[3]).get('value') for x in h2.log] == [60.0])
+    h2, L2, home2 = welt()
+    h2.setze('input_boolean.test_h_abgesenkt', 'off')
+    del ZEILEN[:]
+    rc2 = L2.test_geraet('heizkurve', Hs, True, os.path.join(home2, 'b'))
+    chk('TEST_SPERREN_V1 (M5): Sperre aus -> Test laeuft', rc2 == 0)
+    chk('APP_WELT_V1: bestandener Bericht in den Konfigurationsordner der App gelegt', L.app.abgelegt and L.app.abgelegt[0].endswith('_ding_bad_hk_bericht.json'))
+    for text_, app_ in (('App zeigt das Geraet scharf', _AppAttrappe(scharf=True)), ('Motor der App unlesbar', _AppAttrappe(lesbar=False))):
+        h2, L2, home2 = welt()
+        L2.app = app_
+        del ZEILEN[:]
+        rc2 = L2.test_geraet('ding_bad_hk', geraet_am_stellweg(L2.anlage_mod, 'ding_bad_hk'), True, os.path.join(home2, 'b'))
+        chk('APP_WELT_V1: %s -> kein Test, nichts gesendet' % text_, rc2 == 1 and h2.log == [] and app_.abgelegt == [])
+    h2, L2, home2 = welt()
+    L2.app = _AppAttrappe(ablegen_ok=False)
+    del ZEILEN[:]
+    rc2 = L2.test_geraet('ding_bad_hk', geraet_am_stellweg(L2.anlage_mod, 'ding_bad_hk'), True, os.path.join(home2, 'b'))
+    chk('APP_WELT_V1: Ablegen in der App scheitert -> rc 1, Bericht bleibt hier', rc2 == 1 and bericht(home2)['ergebnis'] == 'bestanden'
+        and any('nicht in der App' in z for z in ZEILEN))
+    h2, L2, home2 = welt(eta_folgt=False)
+    h2.setze('number.test_h_bestaetigt', '50.0')
+    del ZEILEN[:]
+    L2.test_geraet('heizkurve', geraet_am_stellweg(L2.anlage_mod, 'heizkurve'), True, os.path.join(home2, 'b'))
+    chk('APP_WELT_V1: nicht bestanden -> nichts in die App gelegt', L2.app.abgelegt == [])
+    chk('V3 Bad: Endstand = Sicherung', h.z['switch.test_b_oben']['state'] == 'off' and h.z['switch.test_b_unten']['state'] == 'on')
+    h, L, home = welt()
+    del ZEILEN[:]
+    rc = L.test_geraet('heizkurve', geraet_am_stellweg(L.anlage_mod, 'heizkurve'), True, os.path.join(home, 'b'))
+    B = bericht(home)
+    vals = [json.loads(x[3]).get('value') for x in h.log]
+    chk('V3 Heizkurve: 60 neu, Bestaetigung, 70, Bestaetigung, 60 zurueck; bestanden (%s)' % vals, rc == 0 and vals == [60.0, 70.0, 60.0] and B['ergebnis'] == 'bestanden')
+    class HaSync(tg.HaAttrappe):   # RUECK_SYNC_RUHE_V1: wie heizkurve_stepper.yaml -- Wunsch -> ETA (for 2 s, ETA meldet nach ETA_S), ETA -> Wunsch (for 3 s)
+        ETA_S = 0.5   # die ETA-Entity zeigt den gesendeten Wert sofort (optimistisch) -- so trat das Echo am 13.12. auf
+        W_, E_ = 'input_number.test_h_wunsch', 'number.test_h_bestaetigt'
+
+        def __init__(self, t):
+            tg.HaAttrappe.__init__(self, t)
+            self.ereig = []
+
+        def plane(self, dt_, fn):
+            self.nr_ = getattr(self, 'nr_', 0) + 1
+            self.ereig.append((self.t + dt_, self.nr_, fn))
+
+        def _bis(self, ziel):
+            while True:
+                f = sorted((x for x in self.ereig if x[0] <= ziel), key=lambda y: (y[0], y[1]))
+                if not f:
+                    break
+                self.ereig.remove(f[0])
+                self.t = max(self.t, f[0][0])
+                f[0][2]()
+            self.t = max(self.t, ziel)
+
+        def uhr(self):
+            self._bis(self.t)
+            return self.t
+
+        def schlaf(self, s_):
+            self._bis(self.t + s_)
+
+        def wert(self, e):
+            return self.z[e]['state']
+
+        def wunsch_geaendert(self):
+            t_ = self.t
+            self.plane(2.0, lambda: self.stepper(t_))
+
+        def stepper(self, t_):
+            if self.z[self.W_]['lc'] > t_ + 1e-9 or self.wert(self.W_) == self.wert(self.E_):
+                return   # for 2 s gebrochen oder nichts zu tun
+            w = self.wert(self.W_)
+            self.plane(self.ETA_S, lambda: self.eta(w))
+
+        def eta(self, w):
+            if self.wert(self.E_) != w:
+                self.setze(self.E_, w)
+                t_ = self.t
+                self.plane(3.0, lambda: self.sync(t_))
+
+        def sync(self, t_):
+            if self.z[self.E_]['lc'] > t_ + 1e-9 or self.wert(self.E_) == self.wert(self.W_):
+                return
+            self.setze(self.W_, self.wert(self.E_), min=-100, max=100, step=10)
+            self.wunsch_geaendert()
+
+    for phase_ in (0.0, 0.5, 1.0, 1.5):
+        hs_ = HaSync(1765540800.0 + phase_)
+        for e_, st_ in (('switch.test_b_oben', 'off'), ('switch.test_b_unten', 'on'), ('switch.test_l_kontakt', 'off')):
+            hs_.setze(e_, st_)
+        hs_.setze(hs_.W_, '60.0', min=-100, max=100, step=10)
+        hs_.setze(hs_.E_, '60.0')
+        hs_.nach_dienst = lambda eid, neu, hs_=hs_: hs_.wunsch_geaendert() if eid == hs_.W_ else None
+        homes_ = tempfile.mkdtemp(dir=tmp)
+        Ls_ = Lauf(hs_, A(), homes_, uhr=hs_.uhr, schlaf=hs_.schlaf, prozesse=lambda: ['1234'])
+        Ls_.app = _AppAttrappe()
+        del ZEILEN[:]
+        rcs_ = Ls_.test_geraet('heizkurve', geraet_am_stellweg(Ls_.anlage_mod, 'heizkurve'), True, os.path.join(homes_, 'b'))
+        hs_.schlaf(60.0)
+        chk('RUECK_SYNC_RUHE_V1 (Echtfall 13.12.): Stepper + Rueck-Sync, Phase %.1f s -> bestanden, danach Wunsch und ETA wieder 60 (rc %s, %s/%s)' % (
+            phase_, rcs_, hs_.wert(hs_.W_), hs_.wert(hs_.E_)), rcs_ == 0 and hs_.wert(hs_.W_) == '60.0' and hs_.wert(hs_.E_) == '60.0')
+    h, L, home = welt(eta_folgt=False)
+    h.setze('number.test_h_bestaetigt', '50.0')
+    del ZEILEN[:]
+    rc = L.test_geraet('heizkurve', geraet_am_stellweg(L.anlage_mod, 'heizkurve'), True, os.path.join(home, 'b'))
+    vals = [json.loads(x[3]).get('value') for x in h.log]
+    chk('V3 Heizkurve, ETA zeigt den Wunsch nicht: kein +schritt, nicht bestanden (%s)' % vals, rc == 1 and vals == [60.0] and bericht(home)['ergebnis'] == 'ABBRUCH')
+    h, L, home = welt(eta_folgt=False)
+    del ZEILEN[:]
+    rc = L.test_geraet('heizkurve', geraet_am_stellweg(L.anlage_mod, 'heizkurve'), True, os.path.join(home, 'b'))
+    vals = [json.loads(x[3]).get('value') for x in h.log]
+    chk('V3 Heizkurve, ETA folgt +schritt nicht: zurueck auf 60, nicht bestanden (%s)' % vals, rc == 1 and vals == [60.0, 70.0, 60.0]
+        and bericht(home)['ergebnis'] == 'ABBRUCH' and h.z['input_number.test_h_wunsch']['state'] == '60.0')
+    h, L, home = welt()
+    del ZEILEN[:]
+    rc = L.test_geraet('ding_luefter', geraet_am_stellweg(L.anlage_mod, 'ding_luefter'), False, os.path.join(home, 'b'))
+    chk('V3 ohne --ausfuehren: nichts gesendet, keine test.json', rc == 0 and h.log == [] and not os.path.exists(L.test_pfad('ding_luefter')))
+    h, L, home = welt(steller='eigen')
+    del ZEILEN[:]
+    rc = L.test_geraet('ding_luefter', geraet_am_stellweg(L.anlage_mod, 'ding_luefter'), True, os.path.join(home, 'b'))
+    chk('V3 Steller eigen -> kein Test', rc == 1 and h.log == [] and any('Steller' in z for z in ZEILEN))
+    h, L, home = welt()
+    del ZEILEN[:]
+    A.profil = lambda self_, gid: (_ for _ in ()).throw(ValueError('Platzhalter $rolle:wp.x unaufloesbar'))   # V4: Profil nicht aufloesbar -> kein Test
+    try:
+        rc = L.test_geraet('sg_ready', geraet_am_stellweg(L.anlage_mod, 'sg_ready'), True, os.path.join(home, 'b'))
+    finally:
+        del A.profil
+    chk('V4 Profil-Geraet (WP) mit unaufloesbarem Profil -> kein Test, nichts gesendet', rc == 1 and h.log == [] and any('Profil' in z for z in ZEILEN))
+    h, L, home = welt()
+    h.nach_dienst = lambda eid, neu: h.setze('switch.test_l_kontakt', 'on') if neu == 'off' and eid.endswith('test_l_kontakt') and len(h.log) == 3 else None
+    del ZEILEN[:]
+    rc = L.test_geraet('ding_luefter', geraet_am_stellweg(L.anlage_mod, 'ding_luefter'), True, os.path.join(home, 'b'))
+    chk('V3 Luefter: harmlos aus nicht zurueckgelesen -> ABBRUCH, Zurueckstellen versucht', rc in (1, 2) and bericht(home)['ergebnis'] != 'bestanden')
+    h, L, home = welt()
+    del ZEILEN[:]
+    L.test_geraet('ding_bad_hk', geraet_am_stellweg(L.anlage_mod, 'ding_bad_hk'), True, os.path.join(home, 'b'))
+    sp = [x for x in os.listdir(os.path.join(home, 'b')) if x.endswith('_sicherung.json')][0]
+    h.setze('switch.test_b_unten', 'off')
+    del ZEILEN[:]
+    rc = L.zurueck_aus(os.path.join(home, 'b', sp), True)
+    chk('V3 Rueckweg aus der Sicherung (alle Entities)', rc == 0 and h.z['switch.test_b_unten']['state'] == 'on')
+    p = os.path.join(home, 'treiber', 'sperre_geraet_ding_bad_hk.lock')
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    import fcntl
+    fh = open(p, 'a')
+    fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    try:
+        chk('V3 Geraete-Sperre belegt -> nicht frei', L.sperre_frei_geraet('ding_bad_hk') is False)
+    finally:
+        fcntl.flock(fh, fcntl.LOCK_UN)
+        fh.close()
+    chk('V3 Geraete-Sperre frei', L.sperre_frei_geraet('ding_bad_hk') is True)
+    fh = open(p, 'a')
+    fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    n_ = [0]
+
+    def schlaf_(x):
+        h.schlaf(x)
+        n_[0] += 1
+        if n_[0] == 3:
+            fcntl.flock(fh, fcntl.LOCK_UN)
+    L.schlaf = schlaf_
+    t_ = h.t
+    L.warte_geraet('ding_bad_hk')
+    fh.close()
+    chk('V3 wartet, bis die Geraete-Sperre frei ist (3 s)', h.t - t_ >= 3.0)
+
+
+MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot machen
+    ("        return (getattr(self, 'heim_treiber', None) if APP_MOTOR else None) or self.home\n", "        return self.home\n", 'APP_MOTOR_V1: test.json im Heim des Treibers'),
+    ("        return '%s (liegt schon dort, wo der Motor ihn zaehlt)' % pfad", "        raise IOError('kein SSH in der App')", 'APP_MOTOR_V1: in der App kein Ablegen per SSH'),
+    ("        if u.scheme != 'http' or u.hostname not in ('127.0.0.1', 'localhost') or u.path not in ('', '/') or u.query:", "        if False:", 'APP_MOTOR_V1: nur der Motor auf 127.0.0.1'),
+    ("                        if w0 != 'off':", "                        if False:", 'Schalter harmlos nur, wenn aus'),
+    ("                        if not gb:\n                            raise Abbruch('die Bestaetigung (%s)", "                        if False:\n                            raise Abbruch('die Bestaetigung (%s)", 'Zahl: Bestaetigung Pflicht'),
+    ("                    if b['art'] == 'profil':   # PROFIL_TEST_V1: kein harmloser Wert", "                    if False:   # PROFIL_TEST_V1: kein harmloser Wert", 'PROFIL_TEST_V1: an der WP nie ein harmloser Wert (V5: ersetzt den toten V3-Mutanten)'),
+    ("        if sw.get('steller') != te.STELLER:\n            raise KeinTest('Steller am Standort ist %s, nicht %s' % (sw.get('steller'), te.STELLER))\n        sch",
+     "        if False:\n            raise KeinTest('Steller am Standort ist %s, nicht %s' % (sw.get('steller'), te.STELLER))\n        sch", 'Steller ha_profil (Geraet)'),
+    ("                    if cur is not None and self.gleich(eid, cur['wert'], w0, cur['attr']):\n                        B['schritte']", "                    if False:\n                        B['schritte']", 'Zurueckstellen nur bei Abweichung'),
+    ("    while not self.sperre_frei_geraet(name):", "    while False:", 'Geraete-Sperre abwarten'),
+    ("        if isinstance(e, dict) and e.get('scharf') is True:\n            raise KeinTest", "        if False:\n            raise KeinTest", 'APP_WELT_V1 App nicht scharf'),
+    ("            if rc == 0:   # APP_WELT_V1", "            if False:   # APP_WELT_V1", 'APP_WELT_V1 Bericht in die App'),
+    ("            if sp_:\n                raise KeinTest('jetzt nicht testen", "            if False:\n                raise KeinTest('jetzt nicht testen", 'M5 Sperre vor dem Test'),
+    ("            if sp_:\n                raise Abbruch('Sperre waehrend des Tests", "            if False:\n                raise Abbruch('Sperre waehrend des Tests", 'M5 Sperre vor jedem Schreiben'),
+    ("            if w_ or unl:\n                wahr.append", "            if w_:\n                wahr.append", 'M5 unlesbar = gesperrt'),
+    ("                    rc = 1\n            say('ERGEBNIS", "                    pass\n            say('ERGEBNIS", 'APP_WELT_V1 Ablegen gescheitert -> rc 1'),
+    ("        if aus_s < RUHE_PROFIL_S:", "        if False:", 'PROFIL_RUHE_V1: Ruhe-Frist'),
+    ("        if st != 'off':\n            return False, 'Kontakt %s steht auf %s", "        if False:\n            return False, 'Kontakt %s steht auf %s", 'PROFIL_RUHE_V1: Kontakt an ist keine Ruhe'),
+    ("                if not ok_r:\n                    raise KeinTest(", "                if False:\n                    raise KeinTest(", 'PROFIL_RUHE_V1: Vorbedingung'),
+    ("                if not ok_r:\n                    raise Abbruch('WP nicht mehr in Ruhe", "                if False:\n                    raise Abbruch('WP nicht mehr in Ruhe", 'PROFIL_RUHE_V1: Ruhe vor jedem Senden'),
+    ("                if not self.gleich(eid, cur_['wert'], w, cur_['attr']):", "                if False:", 'PROFIL_RUHE_V1: Wert vor jedem Senden'),
+    ("if b['art'] == 'profil' or (cur is not None and eid in zuletzt", "if (cur is not None and b['art'] == 'profil') or (cur is not None and eid in zuletzt", 'PROFIL_RUHE_V1: Schritt 5 nie zurueck, auch unlesbar (ZP Paket 9 MUSS)'),
+    ("if b['art'] == 'profil' or (cur is not None and eid in zuletzt", "if (cur is not None and eid in zuletzt", 'PROFIL_RUHE_V1: Schritt 5 schreibt am Profil-Geraet nie zurueck'),
+]
+
+
+def _selbsttest_profil_ruhe(chk, welt, bericht):   # PROFIL_RUHE_V1 (V5, Paket 9): die WP nur in Ruhe, vor jedem Senden neu gelesen
+    def wp_welt(kontakt='off', aus_s=600.0):
+        h, L, home = welt()
+        h.setze('switch.test_wp_kontakt', kontakt, lc=h.t - aus_s)
+        L.app.zustand = lambda: {'geraete': {'sg_ready': {'scharf': False}}}
+        _d0 = h.dienst
+
+        def _dienst(domain, dienst, daten, _d0=_d0, h=h):
+            if dienst == 'select_option':
+                h.log.append((h.t, domain, dienst, json.dumps(daten, sort_keys=True)))
+                h.setze(daten['entity_id'], daten['option'])
+                return
+            return _d0(domain, dienst, daten)
+        h.dienst = _dienst
+        return h, L, home, geraet_am_stellweg(L.anlage_mod, 'sg_ready')
+    for kontakt, aus_s, was in (('off', 60.0, 'Kontakt erst 60 s aus'), ('on', 3600.0, 'Kontakt an (Sitzung)'), ('off', 179.0, 'Kontakt 179 s aus')):
+        h, L, home, gw = wp_welt(kontakt, aus_s)
+        del ZEILEN[:]
+        rc = L.test_geraet('sg_ready', gw, True, os.path.join(home, 'b'))
+        chk('PROFIL_RUHE_V1: %s -> KEIN TEST, nichts gesendet, kein test.json (rc %s)' % (was, rc),
+            rc == 1 and h.log == [] and any('KEIN TEST' in z and 'PROFIL_RUHE_V1' in z for z in ZEILEN) and not os.path.exists(L.test_pfad('sg_ready')))
+    h, L, home, gw = wp_welt('off', 180.0)
+    del ZEILEN[:]
+    rc = L.test_geraet('sg_ready', gw, False, os.path.join(home, 'b'))
+    chk('PROFIL_RUHE_V1: Kontakt genau 180 s aus -> Ruhe (nur pruefen rc 0, Vorbedingung genannt)', rc == 0 and any('WP in Ruhe' in z for z in ZEILEN))
+    # Sitzung beginnt mitten im Test: nach dem Kontakt schaltet die HA-Regel ihn an -> Abbruch vor der naechsten Entity, nichts zurueckgeschrieben
+    h, L, home, gw = wp_welt()
+    lesen_k = {'n': None}   # die Sitzung beginnt NACH dem Zuruecklesen des Kontakts (beim zweiten Lesen danach)
+    h.nach_dienst = lambda eid, neu, lk=lesen_k: lk.update(n=0) if eid == 'switch.test_wp_kontakt' else None
+    _z0 = h.zustand
+
+    def _zustand(eid, _z0=_z0, lk=lesen_k, h=h):
+        if eid == 'switch.test_wp_kontakt' and lk['n'] is not None:
+            lk['n'] += 1
+            if lk['n'] == 2:
+                h.setze('switch.test_wp_kontakt', 'on')
+        return _z0(eid)
+    h.zustand = _zustand
+    del ZEILEN[:]
+    rc = L.test_geraet('sg_ready', gw, True, os.path.join(home, 'b'))
+    Bw = bericht(home)
+    sq = [(json.loads(x[3])['entity_id'], x[2]) for x in h.log]
+    chk('PROFIL_RUHE_V1: Sitzung beginnt waehrend des Tests -> Abbruch, nur der Kontakt unveraendert gesendet, nie an, nichts zurueck (%s)' % sq,
+        rc == 1 and Bw and Bw['ergebnis'] == 'ABBRUCH' and 'nicht mehr in Ruhe' in str(Bw.get('befund')) and sq == [('switch.test_wp_kontakt', 'turn_off')]
+        and h.z['switch.test_wp_kontakt']['state'] == 'on')
+    # die HA-Regel setzt waehrend des Tests einen Parameter -> Abbruch ohne Senden, und Schritt 5 schreibt den alten Wert NICHT zurueck
+    h, L, home, gw = wp_welt()
+    h.nach_dienst = lambda eid, neu, h=h: h.setze('number.test_wp_steigung', '3.0', min=0, max=5, step=0.1) if eid == 'switch.test_wp_kontakt' else None
+    del ZEILEN[:]
+    rc = L.test_geraet('sg_ready', gw, True, os.path.join(home, 'b'))
+    Bw = bericht(home)
+    sq = [(json.loads(x[3])['entity_id'], x[2]) for x in h.log]
+    chk('PROFIL_RUHE_V1: Parameter fremd geaendert -> Abbruch ohne Senden, Schritt 5 schreibt nie zurueck, Steigung bleibt 3 (%s)' % sq,
+        rc == 1 and Bw and 'fremde Aenderung' in str(Bw.get('befund')) and sq == [('switch.test_wp_kontakt', 'turn_off')]
+        and h.z['number.test_wp_steigung']['state'] == '3.0')
+
+
+def _selbsttest_profil_luecke(chk, welt, bericht):   # Zweitpruefer Paket 9 MUSS: Sitzung beginnt zwischen Vorbedingung und Sicherung, Kontakt in Schritt 5 unlesbar
+    h, L, home = welt()
+    h.setze('switch.test_wp_kontakt', 'off', lc=h.t - 600)
+    L.app.zustand = lambda: {'geraete': {'sg_ready': {'scharf': False}}}
+    w0 = L.warte_geraet
+
+    def _warte(name, w0=w0, h=h):   # in der Luecke vor der Sicherung startet die HA-Regel eine Sitzung
+        r = w0(name)
+        h.setze('switch.test_wp_kontakt', 'on')
+        return r
+    L.warte_geraet = _warte
+    _z0 = h.zustand
+    n_ = {'n': 0}
+
+    def _zustand(eid, _z0=_z0, h=h, n_=n_):   # nach dem Abbruch ist der Kontakt kurz unlesbar
+        if eid == 'switch.test_wp_kontakt' and h.z['switch.test_wp_kontakt']['state'] == 'on':
+            n_['n'] += 1
+            if n_['n'] >= 3:
+                return {'entity_id': eid, 'state': 'unavailable', 'attributes': {}, 'last_changed': None, 'last_updated': None}
+        return _z0(eid)
+    h.zustand = _zustand
+    gw = geraet_am_stellweg(L.anlage_mod, 'sg_ready')
+    del ZEILEN[:]
+    rc = L.test_geraet('sg_ready', gw, True, os.path.join(home, 'b'))
+    sq = [(json.loads(x[3])['entity_id'], x[2]) for x in h.log]
+    chk('PROFIL_RUHE_V1 (ZP Paket 9 MUSS): Sitzung vor der Sicherung, Kontakt in Schritt 5 unlesbar -> Abbruch, NIE turn_on (%s)' % sq,
+        rc == 1 and not any(x[1] == 'turn_on' for x in sq))
+
+
+def mutanten():   # TEST_GERAET_V1
+    import shutil
+    hier = os.path.abspath(__file__)
+    root = os.path.dirname(HIER)
+    q = open(hier, encoding='ascii').read()
+    i = q.index('\nMUTANTEN = [')
+    code, rest = q[:i], q[i:]
+    ok, fehl = 0, 0
+    if subprocess.run([sys.executable, '-B', hier, '--selbsttest'], capture_output=True, text=True, timeout=300).returncode != 0:
+        print('FEHL Grundlauf nicht gruen')
+        print('%s MUTANTEN: 0 ok / 1 FEHL' % STAND_V3)
+        return 1
+    for alt, neu, was in MUTANTEN:
+        if code.count(alt) != 1:
+            print('FEHL Mutant %s: Stelle %d-mal' % (was, code.count(alt)))
+            fehl += 1
+            continue
+        td = tempfile.mkdtemp(prefix='sth_mut_')
+        try:
+            os.makedirs(os.path.join(td, 'basis'))
+            os.makedirs(os.path.join(td, 'werkzeug'))
+            for f in ('__init__.py', 'treiber.py', 'treiber_entity.py', 'treiber_geraet.py'):
+                shutil.copy2(os.path.join(root, 'basis', f), os.path.join(td, 'basis', f))
+            open(os.path.join(td, 'werkzeug', 'stellweg_test_ha.py'), 'w', encoding='ascii').write(code.replace(alt, neu) + rest)
+            r = subprocess.run([sys.executable, '-B', os.path.join(td, 'werkzeug', 'stellweg_test_ha.py'), '--selbsttest'], capture_output=True, text=True, timeout=300)
+            if r.returncode != 0:
+                ok += 1
+            else:
+                fehl += 1
+                print('FEHL Mutant beisst nicht: %s' % was)
+        finally:
+            shutil.rmtree(td, ignore_errors=True)
+    print('%s MUTANTEN: %d ok / %d FEHL' % (STAND_V3, ok, fehl))
+    return 1 if fehl else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

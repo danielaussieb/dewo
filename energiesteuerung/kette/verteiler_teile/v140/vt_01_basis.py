@@ -1,5 +1,9 @@
 # vt_01_basis -- Teil des Verteilers v64 (TEILER_V1, UMBAU_PLAN S5). Laeuft im Namensraum von ~/verteiler.py (exec in dessen globals),
 # in der Reihenfolge der Liste _VT_TEILE dort. Nicht einzeln importieren; Schalter stehen in ~/verteiler.py.
+# EINSTELLUNG_V1 + OPTIMIERUNG_V1 (V140, 15.12.2026, Paket 13 Bau 2b Strang F, Vertrag BAU2B_V1 E5/E6): die Einstellungen des Standorts (Katalog
+#   einstellungen) liest der Verteiler ueber basis.anlage.einstellung(id, lesen) -- Overlay der App > Rolle (Regler in HA) > Vorgabe des Katalogs; lesen
+#   ist ha.state dieses Laufs (kein zweiter Weg). Die Gruende im Eingang (stell_quelle, raum_min_quelle, estrich_regler, urlaub.regler, d2 reserve_quelle)
+#   im Wortlaut von V139. Ziel optimierung netz: kein Netzladen des Hausakkus, der Status nennt es einmal. Schalter _EINSTELLUNG, _OPT_NETZ (es_lesen).
 # DECKEL_SPIEGEL_V1 (V137, 07.12.2026, e4812a, RESTPLAN P4-0): der Deckel aus dem Ist am Wechselrichter (Rolle regler.gen24_soc_max), das Deckel-Log
 #   nur noch als Gegenprobe und Rueckfall, wenn es frisch ist (deckel_lesen); Schalter DECKEL_SPIEGEL bei lese_deckel.
 # ZUSTAND_URL_V1 (V138, 09.12.2026, Buendel e5512a, SCHNITT_48 Abschnitt 2; Rueckweg ein --zurueck e5512a): steht ZUSTAND_URL in der Umgebung (nur in
@@ -160,7 +164,7 @@ def lese_satt_unten(pfad=None, jetzt=None):
     except Exception as e:
         return None, 'Rueckfall Ziel - %.0f K: %s' % (P['stopp_unten_k'], str(e)[:80])
 
-RAUM_VORSCHAU = True  # RAUM_VORSCHAU_V1 (19.10.2026, Betreiber B): Rueckweg sed -i 's/^RAUM_VORSCHAU = True/RAUM_VORSCHAU = False/' ~/verteiler_teile/v139/vt_01_basis.py -- dann 6 h fest
+RAUM_VORSCHAU = True  # RAUM_VORSCHAU_V1 (19.10.2026, Betreiber B): Rueckweg sed -i 's/^RAUM_VORSCHAU = True/RAUM_VORSCHAU = False/' ~/verteiler_teile/v140/vt_01_basis.py -- dann 6 h fest
 TRAEG_H = 6.0         # TRAEG_V1: so lange traegt das Haus den Puffer unter der Holz-Grenze [gesetzt 14.10., Betreiber: 'so schnell kalt isses ja nicht';
                       # widerlegt, wenn das Wohnhaus-Mittel in einer Ueberbrueckung > 0,5 K faellt (kuerzer) oder nie > 0,2 K (laenger)]
 PEAK_RESERVE_VIERTEL = 4   # WP_PEAK_V1: nach dem Lauf noch 1 h p25-Ueberschuss >= Aufnahme (Puffer gegen Wolken und zu kurz geschaetzte Laufzeit)
@@ -326,7 +330,7 @@ PV_REST_FAKTOR_MAX = 1.2   # REST_PRUEFEN_V1 (V130): Summe heute / Tagessumme de
 # Ersatz als stimmig (die Faktor-Pruefung laeuft danach wie bisher; pv_heute sagt dann 'OK: zu frueh' wie in jeder Nacht). Ein echter Fehler (Rest mehr
 # als 0,1 kWh ueber heute) bleibt 'unstimmig' wie V130. Mit Rolle rest (Referenzstandort): nie gefragt. [Widerlegt, wenn ein Standort mit stimmigen Quellen nachts
 # weiter 'Rest unstimmig (Rest x > heute y)' mit x - y unter ~1 % zeigt -- dann rundet seine Summen-Entity groeber, die Toleranz an ihr messen.]
-# Rueckweg: sed -i 's/^B2_TOLERANZ = True/B2_TOLERANZ = False/' ~/verteiler_teile/v139/vt_01_basis.py
+# Rueckweg: sed -i 's/^B2_TOLERANZ = True/B2_TOLERANZ = False/' ~/verteiler_teile/v140/vt_01_basis.py
 B2_TOLERANZ = True
 REST_TOLERANZ_KWH = 0.1   # B2_TOLERANZ_V1 (V133): so weit darf der Ersatz-Rest ueber der Summe heute liegen (Rundung der Stundenprognose)
 REST_FORM_TEXT = 'PV-Prognose Rest heute 0 (keine Rolle, keine Stundenprognose)'   # REST_FORM_HINWEIS_V1 (V130): derselbe Wortlaut wie zeitreihe.py PROGNOSE_REST_ZR_V1
@@ -468,7 +472,7 @@ def pv_heute_anwenden(E, ist, heute, rest, jetzt):
 # Fenster -- darunter (Morgen, Daemmerung, 20 min vor Sonnenuntergang; Betreiber 15:00 "nur weil 20 min vor sonnenuntergang es aufklart kommt
 # ja auch nicht mehr viel") wirkt die Korrektur nur anteilig; den Sonnenverlauf traegt die Rohprognose (r skaliert sie nur). Widerlegt: Nachmittage, an denen die Plan-PV der naechsten Stunde mit PV_JETZT weiter neben der gemessenen
 # liegt als ohne (pv_faktor.jetzt gegen die Messung der Folgestunde).
-# Rueckweg: sed -i 's/^PV_JETZT = True/PV_JETZT = False/' ~/verteiler_teile/v139/vt_01_basis.py
+# Rueckweg: sed -i 's/^PV_JETZT = True/PV_JETZT = False/' ~/verteiler_teile/v140/vt_01_basis.py
 PV_JETZT = True
 PV_JETZT_DATEI = None   # None = ~/verteiler/pv_jetzt.json zur Laufzeit (HOME); der Selbsttest setzt einen eigenen Pfad
 PV_JETZT_FENSTER_MIN = (30.0, 75.0, 45.0)   # Bezugslauf fruehestens, spaetestens, am liebsten so viele Minuten zurueck
@@ -492,7 +496,7 @@ PV_JETZT_HALTEN_H = 3.0
 # des Tages -9 %; je Tag zurueckgehalten -15 %, an 13 von 14 Tagen besser, tau 3..6 h gleich gut (PV_HEUTE allein halb: Fehler gleich,
 # Schieflage weg). Gesetzt, nicht gemessen: PV_HEUTE_MAX_R 1,5 und die Grenze 1,0 (der Tag hebt nie ueber die Rohprognose).
 # Widerlegt: ein Monat, in dem die Plan-PV der naechsten 2 h mit PV_LIVE weiter neben der Messung liegt als V107 rechnen wuerde.
-# Rueckweg: sed -i 's/^PV_LIVE = True/PV_LIVE = False/' ~/verteiler_teile/v139/vt_01_basis.py   (= V107, wirkt mit dem naechsten Lauf)
+# Rueckweg: sed -i 's/^PV_LIVE = True/PV_LIVE = False/' ~/verteiler_teile/v140/vt_01_basis.py   (= V107, wirkt mit dem naechsten Lauf)
 PV_LIVE = True
 PV_LIVE_FENSTER_MIN = 6.0     # die letzten 6 min (wie LIVE_FENSTER_MIN der Last)
 PV_LIVE_TAU_MIN = 240.0       # Gewicht je Stunde k x exp(-max(0, Stundenmitte - jetzt) / 4 h) -- gemessen 3..6 h gleich
@@ -848,7 +852,7 @@ def holz_t_aussen(E):
 #   mit Alter) braucht AUFHEIZ_V2. Gemessen M0111B (01.11., 3.173 Proben Oktober, Pumpe Ein): Soll = Kurve(Aussen gedaempft, tau 6 h)
 #   + 0,0725 x Schieber, Rest p50 0,04 / p90 0,09 K (ungedaempft p90 1,1 K); der Sensor ..._haus_heizkreis_heizkurve ist dasselbe Soll.
 #   Darum je Viertel die gedaempfte Aussentemperatur: Start aus dem Live-Soll zurueckgerechnet (nur im Heizbetrieb), dann tau 6 h zur
-#   Prognose des Waermeplans. Rueckweg: sed -i 's/^HOLZ_D_V2 = True/HOLZ_D_V2 = False/' ~/verteiler_teile/v139/vt_01_basis.py
+#   Prognose des Waermeplans. Rueckweg: sed -i 's/^HOLZ_D_V2 = True/HOLZ_D_V2 = False/' ~/verteiler_teile/v140/vt_01_basis.py
 HOLZ_D_V2 = True
 KURVE_TAU_H = 6.0   # M0111B: tau 360 min passt (Rest p90 0,09 K), 180 min p90 0,61, 720 min p90 0,46
 KURVE_P_EID = (ent_o('hk.kurve_a'),     # die zwei Punkte; welcher +10 und welcher -10 ist,
@@ -1027,6 +1031,56 @@ def holz_grenze_jetzt(E):
         return holz_grenze2_kwh(E, kurve_t_gedaempft(E['kurve'], [t[0]])[0], E['kurve']['s'])
     return holz_grenze_kwh(t[0]) if t is not None else P['kreis_min_kwh']
 
+# ---------------- EINSTELLUNG_V1 (V140, 15.12.2026, Paket 13 Bau 2b Strang F, Vertrag BAU2B_V1 E6 und par. 1) ----------------
+# Eine Einstellung = eine Quelle: basis.anlage.einstellung(id, lesen) -> (wert, quelle app|rolle|vorgabe). Overlay der App vor der Rolle (der Regler in HA,
+# lesbar und im Bereich des Katalogs) vor der Vorgabe des Katalogs (= die Code-Werte von V139, der Referenzstandort rechnet gleich). lesen ist die Lesestelle dieses
+# Laufs (ha.state), sie merkt sich, warum die Rolle nicht galt -- daraus die Gruende im Wortlaut von V139 (die Eingaenge und damit der Mitschnitt bleiben
+# Byte fuer Byte). Die Code-Werte (P, STELL, URLAUB_REGLER, ESTRICH_RAUM_MAX_C, Z5_D2_MIN_OHNE_SONNE) bleiben nur fuer den Rueckweg und alte Mitschnitte;
+# der Selbsttest v140 haelt sie gleich der Vorgabe des Katalogs. Rueckweg: sed -i 's/^_EINSTELLUNG = True/_EINSTELLUNG = False/' ~/verteiler_teile/v140/vt_01_basis.py
+_EINSTELLUNG = True
+_ES_P = {'holz_bruecke_max_h': 'holz_bruecke_max_h', 'holz_nachlegen_ab_h': 'holz_nachlegen_ab_h', 'holz_nachlegen_bis_h': 'holz_nachlegen_bis_h',
+         'wp_start_eur': 'wp_start_eur', 'holz_reserve_soll_k': 'holz_reserve_k'}   # EINSTELLUNG_V1: Schluessel in P (STELL) -> id der Einstellung
+
+
+def es_eintrag(id_):
+    """EINSTELLUNG_V1: der Eintrag der Einstellung (Katalogfelder: bereich, vorgabe, rolle ...). KeyError bei unbekannter id (Programmierfehler)."""
+    for e_ in _VT_ANLAGE.einstellungen():
+        if e_.get('id') == id_:
+            return e_
+    raise KeyError('Einstellung %r nicht im Katalog' % id_)
+
+
+def es_vorgabe(id_):
+    """EINSTELLUNG_V1: die Vorgabe des Katalogs als Zahl."""
+    return float(es_eintrag(id_)['vorgabe'])
+
+
+def es_lesen(ha, id_, zahl=float):
+    """EINSTELLUNG_V1: -> (wert float, quelle 'app'|'rolle'|'vorgabe', fehler). fehler (nur bei vorgabe): None (Rolle nicht gefragt) | ('lesen', Ausnahme)
+    | ('bereich', v, lo, hi) -- warum der Regler nicht galt. Die Entscheidung trifft basis.anlage.einstellung; zahl ist die Umrechnung des Lesers (V139)."""
+    merk = []
+    def lesen(eid):
+        try:
+            s_ = ha.state(eid)['state']; v_ = zahl(s_)
+        except Exception as e_:
+            merk.append(('lesen', e_)); return None
+        lo_, hi_ = (float(x_) for x_ in es_eintrag(id_)['bereich'])
+        if not (lo_ <= v_ <= hi_):
+            merk.append(('bereich', v_, lo_, hi_))
+        return s_
+    w_, q_ = _VT_ANLAGE.einstellung(id_, lesen)
+    return float(w_), q_, (merk[-1] if merk and q_ == 'vorgabe' else None)
+
+
+def es_grund(fehler):
+    """EINSTELLUNG_V1: der Grund im Wortlaut von V139 (die Ausnahme bzw. 'v ausserhalb lo..hi')."""
+    if fehler is None:
+        return 'keine Rolle'
+    if fehler[0] == 'bereich':
+        return '%g ausserhalb %g..%g' % fehler[1:]
+    return '%s' % (fehler[1],)
+
+
 # ---------------- STELLSCHRAUBEN_V1 (21.10.2026): des Betreibers Regler (Wuensche), einmal je Lauf ----------------
 # Betreiber 20.10. 18:27 (4) "mehr stellschrauben statt fest programmiertes", 19:24 "ne art steuerpult": Wuensche sind Regler (hier),
 # Fakten werden gemessen (Kern), die Bewertung bleibt Code (waerme_wert_eur_kwh, holz_gang_eur). Je Regler ein Bereich: ausserhalb,
@@ -1053,10 +1107,10 @@ def stell_zeile(E):
     """STELLSCHRAUBEN_V1: die eine Zeile fuers Attribut stellschrauben (< 120 B) -- die Werte, die der Plan nimmt; RUECKFALL nennt die Code-Werte."""
     st = E.get('stell') or {}; qu = E.get('stell_quelle') or {}
     w = lambda k: st.get(k, P[k])
-    code = [n for k, n in (('holz_bruecke_max_h', 'Bruecke'), ('holz_nachlegen_ab_h', 'ab'), ('holz_nachlegen_bis_h', 'bis'), ('wp_start_eur', 'Start')) if qu.get(k) != 'HA']
+    code = [n for k, n in (('holz_bruecke_max_h', 'Bruecke'), ('holz_nachlegen_ab_h', 'ab'), ('holz_nachlegen_bis_h', 'bis'), ('wp_start_eur', 'Start')) if qu.get(k) not in ('HA', 'App')]   # EINSTELLUNG_V1: App (Overlay) ist kein Rueckfall
     if str(E.get('holz_quelle') if 'holz_grenze_c' in E else E.get('raum_min_quelle', 'Rueckfall')).startswith('Rueckfall'):   # HOLZ_HAUS_V1
         code.append('Raum')
-    if (HOLZ_D_V2 or AUFHEIZ_V2) and qu.get('holz_reserve_soll_k') != 'HA':
+    if (HOLZ_D_V2 or AUFHEIZ_V2) and qu.get('holz_reserve_soll_k') not in ('HA', 'App'):   # EINSTELLUNG_V1
         code.append('Reserve')
     z = '%s: Bruecke %g h . Nachlegen %d-%d Uhr . Start %.2f EUR . Raum %.1f C' % (
         'OK' if not code else 'RUECKFALL ' + ','.join(code), w('holz_bruecke_max_h'),
@@ -1070,6 +1124,10 @@ def lese_stellschrauben(ha, E):
     Nach lese_raum aufrufen (die Zeile nennt die Wohnhaus-Grenze mit)."""
     st = {}; qu = {}
     for k, eid, lo, hi in stell_liste():
+        if _EINSTELLUNG:   # EINSTELLUNG_V1: Overlay > Regler > Vorgabe des Katalogs; Gruende wie V139
+            w_, q_, f_ = es_lesen(ha, _ES_P[k])
+            st[k] = w_; qu[k] = {'rolle': 'HA', 'app': 'App'}.get(q_) or ('Code: %s' % es_grund(f_))[:60]
+            continue
         try:
             v = float(ha.state(eid)['state'])
             if not (lo <= v <= hi):
@@ -1081,8 +1139,8 @@ def lese_stellschrauben(ha, E):
         st[k] = int(round(st[k]))   # ganze Stunden (Regler step 1)
     if st['holz_nachlegen_ab_h'] >= st['holz_nachlegen_bis_h']:   # kein Fenster -> beide Code
         for k in ('holz_nachlegen_ab_h', 'holz_nachlegen_bis_h'):
-            st[k] = P[k]
-            if qu[k] == 'HA':
+            st[k] = int(round(es_vorgabe(_ES_P[k]))) if _EINSTELLUNG else P[k]   # EINSTELLUNG_V1: die Vorgabe des Katalogs
+            if qu[k] in ('HA', 'App'):
                 qu[k] = 'Code: ab >= bis'
     E['stell'] = st; E['stell_quelle'] = qu
     E['stellschrauben'] = stell_zeile(E)
@@ -1145,7 +1203,7 @@ URLAUB_RAUM_JE_VL = 0.5      # Faustzahl 2 K Vorlauf = 1 K Raum [ungemessen; wid
 URLAUB_T_NORMAL_C = 22.0     # das Wohnhaus im Normalbetrieb (Twinguard EG 22.10. 17:51: 22,35 C) -- Ziel der Raum-Vorschau im Vorheizen
 URLAUB_T_REF_C = 20.0        # Bezug des Hauskreises im Waermeplan (waermefelder.py HAUS_T_REF): der Bedarf ~ (20 - t)
 URLAUB_DECKE_LUFT_KWH = 10.0 # Vorheizen fertig, wenn der Puffer bei der Ankunft hoechstens so weit unter der Decke liegt
-URLAUB_FUELL_MAX = 0         # hoechstens so viele Vorheiz-Bloecke aus dem Netz -- V81 URLAUB_OHNE_FUELLEN_V1 (Betreiber 29.10. 'a'): 0 = kein Fuellziel; Rueckweg: sed -i 's/^URLAUB_FUELL_MAX = 0 /URLAUB_FUELL_MAX = 4 /' ~/verteiler_teile/v139/vt_01_basis.py
+URLAUB_FUELL_MAX = 0         # hoechstens so viele Vorheiz-Bloecke aus dem Netz -- V81 URLAUB_OHNE_FUELLEN_V1 (Betreiber 29.10. 'a'): 0 = kein Fuellziel; Rueckweg: sed -i 's/^URLAUB_FUELL_MAX = 0 /URLAUB_FUELL_MAX = 4 /' ~/verteiler_teile/v140/vt_01_basis.py
 
 # ---------------- ESTRICH_SPEICHER_V1 (29.10.2026, V82, Betreiber 29.10. 16:34 'b', 18:18 auch ausserhalb vom Urlaub, 18:21 laengere WP-Laufzeit
 # vor dem Deckel und COP, 18:26 'sinnvoll sauber') ----------------
@@ -1277,12 +1335,16 @@ def lese_haus_mittel(ha, E, jetzt=None):
 
 def lese_estrich(ha, E):
     """ESTRICH_SPEICHER_V1 -> E['estrich_max_c'], E['estrich_regler']. Wirft nie; unlesbar oder ausserhalb 21..26 -> der Code-Wert."""
-    try:
+    if _EINSTELLUNG:   # EINSTELLUNG_V1: Overlay > Regler > Vorgabe; Grund wie V139
+        w_, q_, f_ = es_lesen(ha, 'estrich_raum_max_c')
+        E['estrich_max_c'] = w_; E['estrich_regler'] = {'rolle': 'HA', 'app': 'App'}.get(q_) or ('Code %g: %s' % (w_, es_grund(f_)))[:80]
+    else:
+      try:
         v = float(ha.state(ESTRICH_RAUM_EID)['state'])
         if not (21.0 <= v <= 26.0):
             raise ValueError('%g ausserhalb 21..26' % v)
         E['estrich_max_c'] = v; E['estrich_regler'] = 'HA'
-    except Exception as e_:
+      except Exception as e_:
         E['estrich_max_c'] = ESTRICH_RAUM_MAX_C; E['estrich_regler'] = ('Code %g: %s' % (ESTRICH_RAUM_MAX_C, e_))[:80]
     E['estrich_hub'] = 0.0   # AUFHEIZ_V1: die laufende Anhebung (urlaub.yaml estrich_ziel - estrich_basis, nur bei estrich_an) -- fuer die Haltegrenze
     E['estrich_basis'] = None   # AUFHEIZ_V2: die Basis dazu (Erkennung der Anhebung bei der Deckelung auf 100, Urlaub-Basis -100)
@@ -1326,6 +1388,14 @@ def lese_urlaub(ha, E):
         u['vorheizen'] = False
     rq = []
     for k, eid, lo, hi, code in URLAUB_REGLER:
+        if _EINSTELLUNG:   # EINSTELLUNG_V1: Overlay > Regler > Vorgabe; Grund wie V139, ein Wert der App steht im Text
+            w_, q_, f_ = es_lesen(ha, 'urlaub_' + k)
+            u[k] = w_
+            if q_ == 'app':
+                rq.append('%s App %g' % (k, w_))
+            elif q_ != 'rolle':
+                rq.append(('%s Code %g: %s' % (k, w_, es_grund(f_)))[:60])
+            continue
         try:
             v = float(ha.state(eid)['state'])
             if not (lo <= v <= hi):
@@ -1391,11 +1461,21 @@ def lese_raum(ha, E, jetzt=None):
     Nicht lesbar -> die Ueberbrueckung gilt wie V67 (6 h), der Grund steht in holz_ladung.raum."""
     eid = P['holz_raum_eid']; jetzt = jetzt or now_tz()
     E['raum_min_c'] = P['holz_raum_min_c']; E['raum_min_quelle'] = 'Rueckfall %.1f C' % P['holz_raum_min_c']   # RAUM_GRENZE_V1
-    try:
+    if _EINSTELLUNG:   # EINSTELLUNG_V1: Overlay > Regler > Vorgabe; Quelle und Grund wie V139 (ausserhalb des Bereichs ohne Grund)
+        w_, q_, f_ = es_lesen(ha, 'holz_raum_min_c')
+        E['raum_min_c'] = w_
+        if q_ == 'rolle':
+            E['raum_min_quelle'] = (_VT_ANLAGE.einstellung_entity('holz_raum_min_c') + ' %.1f C') % w_
+        elif q_ == 'app':
+            E['raum_min_quelle'] = 'Einstellung %.1f C' % w_
+        else:
+            E['raum_min_quelle'] = ('Rueckfall %.1f C' % w_) if f_ is None or f_[0] == 'bereich' else ('Rueckfall %.1f C: %s' % (w_, es_grund(f_)))[:100]
+    else:
+      try:
         g_ = float(ha.state(ent('regler.holz_raum_min_c'))['state'])
         if 18.0 <= g_ <= 24.0:
             E['raum_min_c'] = g_; E['raum_min_quelle'] = (ent('regler.holz_raum_min_c') + ' %.1f C') % g_
-    except Exception as e_:
+      except Exception as e_:
         E['raum_min_quelle'] = ('Rueckfall %.1f C: %s' % (P['holz_raum_min_c'], e_))[:100]
     try:
         st = ha.state(eid); v = float(st.get('state'))
@@ -2672,6 +2752,8 @@ def lese_eingaenge(ha):
         _zn = ' . ' + _ZIEL_NIE_OHNE_PUFFER_TEXT; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _zn; E['dinge_status'] = E.get('dinge_status', '') + _zn
     if E.get('sg4_tot'):   # SG4_TOT_V1 (V118): der Fehlerkanal ist der Waerme-AUSFALL im Status (main haengt ihn an)
         E['waerme_ausfall'] = ((E['waerme_ausfall'] + '; ') if E.get('waerme_ausfall') else 'AUSFALL: ') + 'Waermepumpe gesperrt: SG4-Schalter %s' % E['sg4_tot']; E['waerme_ausfall'] = E['waerme_ausfall'][:200]
+    if _OPT_NETZ and ziel_optimierung() == 'netz':   # OPTIMIERUNG_V1 (V140): nur mit Ziel netz ein Schluessel mehr in E, der Status nennt es einmal
+        E['optimierung'] = 'netz'; _on = ' . ' + _OPT_NETZ_TEXT; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _on; E['dinge_status'] = E.get('dinge_status', '') + _on
     _wph = wp_angehalten_lesen()   # WP_ANHALTEN_V1 (V134): nur mit der Datei ein Schluessel mehr in E (ohne sie E wie V133)
     if _wph is not None:   # der Status nennt es (main: 'OK . ...'), nie still
         E['wp_angehalten'] = _wph; _wht = ' . ' + _wph['text']; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _wht; E['dinge_status'] = E.get('dinge_status', '') + _wht
@@ -2725,7 +2807,7 @@ def lese_deckel_zeile(pfad):
     return v, last, kopf
 
 
-DECKEL_SPIEGEL = True         # DECKEL_SPIEGEL_V1 (V137, e4812a): Rueckweg sed -i 's/^DECKEL_SPIEGEL = True/DECKEL_SPIEGEL = False/' ~/verteiler_teile/v139/vt_01_basis.py (= V136, das Log allein)
+DECKEL_SPIEGEL = True         # DECKEL_SPIEGEL_V1 (V137, e4812a): Rueckweg sed -i 's/^DECKEL_SPIEGEL = True/DECKEL_SPIEGEL = False/' ~/verteiler_teile/v140/vt_01_basis.py (= V136, das Log allein)
 DECKEL_LOG_FRISCH_MIN = 15    # DECKEL_SPIEGEL_V1: so alt darf die Zeile des Deckel-Logs fuer Gegenprobe und Rueckfall sein (der Manager schreibt alle 5 min)
 
 
@@ -2818,6 +2900,26 @@ def lese_einspeisung(ha, E):
 # Waermepumpe: Grundbedarf', derselbe Kanal wie 'ohne Vorlage'). Ein Wert ausserhalb dieser Liste bleibt FEHLER wie V109. Die Attribute von
 # sensor.verteiler (wp_freigabe usw.) bleiben, wie der Plan sie rechnet -- an ihnen haengt in Referenzstandort die HA-Mechanik.
 ZIEL_NETZ_UMGESETZT = ('nie', 'grundbedarf')
+# OPTIMIERUNG_V1 (V140, 15.12.2026, Paket 13 Bau 2b Strang F, Vertrag BAU2B_V1 E5): das Ziel 'Worauf optimieren' (basis.anlage.ziel('optimierung')).
+# kosten (Vorgabe) rechnet wie V139; netz: kein Netzladen des Hausakkus (wie Baustein netzladen aus, netzladen_im_plan), der Status nennt das Ziel einmal
+# (derselbe Kanal wie 'ohne Vorlage'), E['optimierung'] = 'netz' (nur dann -- der Mitschnitt des Referenzstandorts bleibt gleich). Ein Katalog ohne das Ziel = kosten
+# (vor Katalog V37 gab es nur das); ein anderer Wert wirft wie netz_fuer_wp -> FEHLER, kein Plan.
+# Rueckweg: sed -i 's/^_OPT_NETZ = True/_OPT_NETZ = False/' ~/verteiler_teile/v140/vt_01_basis.py (dann rechnet netz wie kosten)
+_OPT_NETZ = True   # Unterstrich (auch _EINSTELLUNG): der Eingangs-Mitschnitt nimmt nur Namen in GROSS ohne Unterstrich als Schalter auf -- der Mitschnitt des Referenzstandorts bleibt gleich
+_OPTIMIERUNG_UMGESETZT = ('kosten', 'netz')
+_OPT_NETZ_TEXT = 'Ziel wenig Netzstrom: kein Netzladen des Hausakkus'   # OPTIMIERUNG_V1 (Unterstrich: der Eingangs-Mitschnitt nimmt ihn nicht als Schalter auf)
+
+
+def ziel_optimierung():
+    """OPTIMIERUNG_V1: -> 'kosten' | 'netz' oder wirft (ValueError aus basis.anlage, RuntimeError bei einem Wert, den der Verteiler nicht rechnet)."""
+    try:
+        w = _VT_ANLAGE.ziel('optimierung')
+    except KeyError:   # Katalog ohne das Ziel: wie heute
+        return 'kosten'
+    if w not in _OPTIMIERUNG_UMGESETZT:
+        raise RuntimeError('Ziel optimierung = %r: der Verteiler rechnet nur %s -- kein Plan' % (w, ' / '.join(_OPTIMIERUNG_UMGESETZT)))
+    return w
+
 _ZIEL_GRUNDBEDARF_TEXT = 'Ziel Netz fuer die Waermepumpe: Grundbedarf'   # ZIEL_GRUNDBEDARF_V1: der Status-Text (Unterstrich: der Eingangs-Mitschnitt nimmt ihn nicht als Schalter auf)
 
 

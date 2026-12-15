@@ -1,9 +1,25 @@
 # Changelog
 
+## 1.15.0 (Integration)
+
+- Integration: der Assistent &bdquo;Ger&auml;t hinzuf&uuml;gen&ldquo; kann das Ger&auml;t &uuml;bernehmen (es kommt in die App, noch nicht
+  eingeschaltet); Konfigurieren am Eintrag mit Ger&auml;ten (Selbsttest, Schalt-Test, Ein- und Ausschalten, Werte &auml;ndern), Zielen und
+  Einstellungen; Kn&ouml;pfe Anmelden und Abmelden je Haushaltsger&auml;t; der Sensor je Ger&auml;t nennt den Grund im Klartext.
+
+## 1.14.0 (Integration)
+
+- Integration: Assistent &bdquo;Ger&auml;t hinzuf&uuml;gen&ldquo; &ndash; f&uuml;nf Fragen, die Regel als ein Satz, gespeichert nur als Entwurf
+  (stellt nichts).
+
 ## 1.13.0 (Integration)
 
 - Integration: der Sensor je Ger&auml;t tr&auml;gt den Satz der Regel, die Formel und einen laufenden Selbsttest; das Fenster des
   Ger&auml;ts zeigt den Satz.
+
+## 0.18.0 (App)
+
+- App: Ger&auml;te aus der Oberfl&auml;che (Overlay `anlage_app.json`), Stellweg-Test in der App, Anmeldung je Haushaltsger&auml;t, Klartext-Gr&uuml;nde
+  im Motor; ohne diese Teile wie 0.17.0.
 
 ## 0.17.0 (App)
 

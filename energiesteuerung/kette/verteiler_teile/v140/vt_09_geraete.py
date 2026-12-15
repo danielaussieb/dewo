@@ -1,3 +1,14 @@
+# ---------------- V140 (15.12.2026, Paket 13 Bau 2b Strang D, Vertrag BAU2B_V1 par. 0 E3/E5 und par. 5): EINMAL_PLAN_V1 -- Haushaltsgeraet mit Modus ----
+# Ein Geraet mit ziel.art einmal und ziel.modus start_planen (Haushaltsgeraet am Stecker, Treiber EINMAL_V1): mit Anmeldung (<motor>/anmeldung.json,
+# ANMELDUNG_V1, Eigentuemer motor.py) das Start-Viertel im Fenster [laufendes Viertel, fertig_bis - dauer_min] mit den kleinsten Kosten ueber die Viertel
+# des Plans: je Viertel deckt die PV-Einspeisung des Plans (R['export']) zuerst (zur Einspeiseverguetung P['einspeisung_eur']), der Rest kostet den
+# Viertelpreis (out['preis'], ct/kWh); mit Ziel optimierung netz (E5) zaehlt nur die Netz-kWh (Kosten nur als Auskunft und bei Gleichstand); Gleichstand ->
+# das fruehere Viertel. Zeilen: 'aus' vor dem Start, 'gern' ab Start bis Ende (zusatz start, ende, kosten_eur), 'gern' ab der Frist bis fertig_bis (liegt
+# die Frist nach dem Ende); Frist schon vorbei -> 'gern' ab jetzt. Ohne Anmeldung 'frei'. modus ueberschuss -> die Regel des eigenen Schalters (Vorlage
+# eigener_schalter), modus empfehlung und ohne modus -> wie V139. GERAET_V2 gilt wie GERAET_V1 (Fassung). Die Anmeldung liegt beim Motor der App:
+# TREIBER_MOTOR_ORDNER (wie der Treiber, rahmen.motor_ordner), sonst neben ANLAGE_DIR (App: /data/anlage -> /data/motor), sonst ~/motor (Rechner: es gibt
+# dort keinen Motor -> keine Anmeldung). Gelesen nur, wenn der Standort ein Geraet start_planen hat (Referenzstandort: nie -- Absicht wie V139).
+# Schalter _EINMAL_PLAN (Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v140/vt_09_geraete.py -> wie V139, start_planen 'frei').
 # ---------------- V139 (12.12.2026, Bau 1 Geraetekern BAU_2026-12-51, Strang C Planer): GERAET_V1 -- die Absicht je Geraet ----------------
 # Vertrag: GERAET_V1.md par. 3 (eingefroren 12.12.2026). Ein Geraet ist ein Ding des Standorts mit einem Block geraet. Der Planer gibt je Geraet die
 # Absicht in ~/verteiler/absicht.json (ABSICHT_V1 erweitert), gebildet aus dem fertigen Plan -- nichts wird neu gerechnet:
@@ -18,6 +29,12 @@
 # Die Konstanten tragen einen Unterstrich vorn: der Eingangs-Mitschnitt (vt_02 mitschnitt) nimmt GROSS ohne Unterstrich als 'schalter'.
 # Rueckweg: verteiler.py V138 (ein --zurueck); das Teil allein: die Zeile geraet_absicht(...) in absicht_bilden (vt_08) heraus.
 _GT_FASSUNG = 'GERAET_V1'
+_GT_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # V140: GERAET_V2 (BAU2B_V1 par. 2) gilt wie V1
+_EINMAL_PLAN = True   # EINMAL_PLAN_V1 (V140). Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v140/vt_09_geraete.py
+_GT_ANM_DATEI = 'anmeldung.json'     # EINMAL_PLAN_V1: <motor>/anmeldung.json (MOTOR_V16)
+_GT_ANM_FASSUNG = 'ANMELDUNG_V1'
+_GT_ANM_MAX_BYTES = 65536
+_GT_DAUER_MIN = 120.0            # Katalog V37 ziel einmal: dauer_min 120
 _GT_DING_VOR = 'ding_'           # GERAET_V1 par. 1: der Stellweg eines Geraets ohne Katalog-Stellweg heisst ding_<id> (ANLAGE_V20 DING_VOR)
 _GT_EXPORT_MIN_KWH = 5.0         # Vorgabe von woraus.gern.export_min_kwh (luefter_ueberschuss.yaml: emin 5.0)
 _GT_ABSENKEN_WERT = -100         # urlaub.yaml schreibt im Fenster den Wunsch -100 (URLAUB_SCHIEBER in vt_01)
@@ -88,6 +105,125 @@ def _gt_luefter(E, out, a, g):
     return _gt_zeile(out, 'gern' if e >= emin else 'frei', gr)
 
 
+def _gt_motor_ordner():
+    """EINMAL_PLAN_V1: der Ordner des Motors wie der Treiber (TREIBER_MOTOR_ORDNER), in der App sonst neben ANLAGE_DIR, sonst ~/motor."""
+    e_ = os.environ.get('TREIBER_MOTOR_ORDNER')
+    if e_:
+        return e_
+    ad = os.environ.get('ANLAGE_DIR')
+    if ad:
+        return os.path.join(os.path.dirname(os.path.abspath(ad)), 'motor')
+    return os.path.join(os.path.expanduser('~'), 'motor')
+
+
+def _gt_anmeldungen():
+    """EINMAL_PLAN_V1: {stellweg: {seit, fertig_bis}} aus anmeldung.json; fehlt, kaputt, fremd, zu gross, Verweis -> {} (keine Anmeldung: 'frei')."""
+    p = os.path.join(_gt_motor_ordner(), _GT_ANM_DATEI)
+    try:
+        if os.path.islink(p):
+            return {}
+        with open(p, 'rb') as fh:
+            roh = fh.read(_GT_ANM_MAX_BYTES + 1)
+        if len(roh) > _GT_ANM_MAX_BYTES:
+            return {}
+        j = json.loads(roh.decode('utf-8'))
+    except Exception:
+        return {}
+    if not isinstance(j, dict) or j.get('fassung') != _GT_ANM_FASSUNG or not isinstance(j.get('stellwege'), dict):
+        return {}
+    return dict((k, v) for k, v in j['stellwege'].items() if isinstance(v, dict) and isinstance(v.get('seit'), str))
+
+
+def _gt_wert(v, wo):
+    """Zahl oder Verweis (der Planer liest keinen Verweis: dessen vorgabe) -> float; sonst ValueError."""
+    x = v.get('vorgabe') if isinstance(v, dict) else v
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        raise ValueError('%s %r: erwartet eine Zahl (bei einem Verweis seine vorgabe)' % (wo, v))
+    return float(x)
+
+
+def _gt_fertig_bis(z, anm, jetzt):
+    """die Anmeldung zuerst (fertig_bis iso), sonst ziel.fertig_bis 'HH:MM' (Verweis: vorgabe) -- das naechste nach der Anmeldung (wie der Treiber)."""
+    fb = anm.get('fertig_bis')
+    if isinstance(fb, str) and fb:
+        return dt.datetime.fromisoformat(fb).astimezone(TZ)
+    v = z.get('fertig_bis')
+    v = v.get('vorgabe') if isinstance(v, dict) else v
+    try:
+        h, m = [int(x) for x in str(v).split(':')[:2]]
+        assert 0 <= h < 24 and 0 <= m < 60
+    except Exception:
+        raise ValueError('ziel.fertig_bis %r ist keine Uhrzeit HH:MM' % (v,))
+    s0 = dt.datetime.fromisoformat(anm['seit']).astimezone(TZ) if anm.get('seit') else jetzt
+    k = s0.replace(hour=h, minute=m, second=0, microsecond=0)
+    return k if k > s0 else (s0 + dt.timedelta(days=1)).replace(hour=h, minute=m, second=0, microsecond=0)
+
+
+def _gt_optimierung():
+    """E5: ziel('optimierung') aus basis.anlage; fehlt das Ziel (Katalog vor V37): kosten; ein Wert, den der Katalog nicht kennt: netz (fail-safe)."""
+    f = getattr(_VT_ANLAGE, 'ziel', None)
+    if f is None:
+        return 'kosten'
+    try:
+        return f('optimierung')
+    except KeyError:
+        return 'kosten'
+    except Exception:
+        return 'netz'
+
+
+def _gt_einmal(E, out, a, g, anm):
+    """EINMAL_PLAN_V1: die Zeilen eines Geraets start_planen mit Anmeldung anm -> [Zeile, ...]. Rein (bis auf die Uhr des Plans)."""
+    z = g.get('ziel') or {}
+    q = out['q']; R = out['R']; pr = out['preis']
+    n = len(q)
+    q0 = q[0]
+    jetzt = out.get('jetzt') or q0
+    fb = _gt_fertig_bis(z, anm, jetzt)
+    dauer = _gt_wert(z.get('dauer_min', _GT_DAUER_MIN), 'ziel.dauer_min')
+    kwh = _gt_wert(z.get('kwh'), 'ziel.kwh')
+    if not dauer > 0 or kwh < 0:
+        raise ValueError('ziel.dauer_min %r / kwh %r ungueltig' % (dauer, kwh))
+    lq = max(1, int(math.ceil(dauer / 15.0 - 1e-9)))
+    e_q = kwh / lq
+    frist = fb - dt.timedelta(minutes=dauer)
+    opt = _gt_optimierung()
+    ev = float(P.get('einspeisung_eur') or 0.0)
+    best = None
+    for j in range(n):
+        if j > 0 and q[j] > frist:
+            break
+        if j + lq > n:
+            break
+        kosten = netz = 0.0
+        for k in range(j, j + lq):
+            pv = min(e_q, max(0.0, float(R['export'][k])))
+            rest = e_q - pv
+            kosten += pv * ev + rest * float(pr[k]) / 100.0
+            netz += rest
+        m = (round(netz, 6), round(kosten, 6)) if opt == 'netz' else (round(kosten, 6),)
+        if best is None or m < best[0]:
+            best = (m, j, kosten)
+    zus = lambda st_, en_, ko_: {'start': iso(st_), 'ende': iso(en_), 'kosten_eur': None if ko_ is None else round(ko_, 2)}   # noqa: E731
+    if best is None or frist < q0:   # die Frist ist schon vorbei (oder kein Viertel passt): ab jetzt
+        en = max(fb, q0 + dt.timedelta(minutes=15))
+        return [{'ab': iso(q0), 'bis': iso(en), 'wort': 'gern', 'zusatz': zus(q0, q0 + dt.timedelta(minutes=dauer), None),
+                 'grund': 'Frist: Start jetzt, fertig bis %s' % fb.strftime('%H:%M')}]
+    _m, j, ko = best
+    st_ = q[j]
+    en_ = st_ + dt.timedelta(minutes=dauer)
+    Z = zus(st_, en_, ko)
+    gr = 'Start %s, fertig bis %s (%.2f EUR%s)' % (st_.strftime('%H:%M'), fb.strftime('%H:%M'), ko, ', wenig Netzstrom' if opt == 'netz' else '')
+    L = []
+    if j > 0:
+        L.append({'ab': iso(q0), 'bis': iso(st_), 'wort': 'aus', 'zusatz': dict(Z), 'grund': gr})
+    bis_lauf = q[j + lq] if j + lq < n else st_ + dt.timedelta(minutes=15 * lq)
+    L.append({'ab': iso(st_), 'bis': iso(bis_lauf), 'wort': 'gern', 'zusatz': dict(Z), 'grund': gr})
+    if frist > bis_lauf:   # die Frist liegt nach dem Ende: ab ihr noch einmal gern (falls das Geraet nicht gestartet ist)
+        L.append({'ab': iso(frist), 'bis': iso(fb), 'wort': 'gern', 'zusatz': dict(Z), 'grund': 'Frist: Start spaetestens %s' % frist.strftime('%H:%M')})
+    return L
+
+
 def _gt_frei(E, out, a, g):
     """Jede andere Vorlage: frei (keine Freigabe der Stufe gern; noetig nach der Regel des Geraets)."""
     return _gt_zeile(out, 'frei', 'Vorlage %s: keine Regel des Planers (Bau 1)' % g.get('vorlage'))
@@ -149,7 +285,8 @@ def _gt_fehler(e_):
 def geraet_absicht(E, out, a, sw):
     """GERAET_V1: die Stellwege der Geraete in sw (die Stellwege von absicht_bilden, vt_08) -- ding_<id> je Geraet ohne eigenen Stellweg, Zusatz und
     Wort absenken am Stellweg heizkurve, zusatz rang. Ohne Geraete am Standort aendert es nichts. Ein Fehler an einem Geraet: nur dessen Stellweg
-    FEHLER. Wirft nur, wenn die Lesestelle wirft (wie dinge())."""
+    FEHLER. Wirft nur, wenn die Lesestelle wirft (wie dinge()). V140: start_planen mit Anmeldung -> _gt_einmal (mehrere Zeilen)."""
+    anm = None   # EINMAL_PLAN_V1: die Anmeldungen, erst gelesen, wenn ein Geraet start_planen sie braucht
     for gid, platz, g, fehler in _gt_geraete():
         rang = _gt_rang(g); name = g.get('stellweg') or (_GT_DING_VOR + str(gid))
         if not str(name).startswith(_GT_DING_VOR):   # ein Stellweg des Katalogs: nur heizkurve hat eine Regel (sg_ready: Steller eigen in Bau 1, nichts)
@@ -159,7 +296,7 @@ def geraet_absicht(E, out, a, sw):
             try:
                 if fehler is not None:
                     raise fehler
-                if g.get('fassung') != _GT_FASSUNG:
+                if g.get('fassung') not in _GT_FASSUNGEN:   # V140: GERAET_V2 wie V1
                     raise ValueError('fassung %r statt %s' % (g.get('fassung'), _GT_FASSUNG))
                 _gt_heizkurve(E, out, a, s)
             except Exception as e_:
@@ -171,9 +308,20 @@ def geraet_absicht(E, out, a, sw):
         try:
             if fehler is not None:
                 raise fehler
-            if g.get('fassung') != _GT_FASSUNG:
+            if g.get('fassung') not in _GT_FASSUNGEN:   # V140: GERAET_V2 wie V1
                 raise ValueError('fassung %r statt %s' % (g.get('fassung'), _GT_FASSUNG))
-            s['zeilen'].append(_GT_REGEL.get(g.get('vorlage'), _gt_frei)(E, out, a, g))
+            zi = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
+            if _EINMAL_PLAN and zi.get('art') == 'einmal' and zi.get('modus') == 'start_planen':   # EINMAL_PLAN_V1 (V140)
+                if anm is None:
+                    anm = _gt_anmeldungen()   # einmal je Lauf, nur mit einem Geraet start_planen
+                if name in anm:
+                    s['zeilen'].extend(_gt_einmal(E, out, a, g, anm[name]))
+                else:
+                    s['zeilen'].append(_gt_zeile(out, 'frei', 'nicht angemeldet'))
+            elif _EINMAL_PLAN and zi.get('art') == 'einmal' and zi.get('modus') == 'ueberschuss':   # EINMAL_PLAN_V1: die Regel des eigenen Schalters
+                s['zeilen'].append(_GT_REGEL.get('eigener_schalter', _gt_frei)(E, out, a, dict(g, vorlage='eigener_schalter')))
+            else:
+                s['zeilen'].append(_GT_REGEL.get(g.get('vorlage'), _gt_frei)(E, out, a, g))
         except Exception as e_:
             s['status'] = _gt_fehler(e_); s['zeilen'] = []
         if rang is not None:

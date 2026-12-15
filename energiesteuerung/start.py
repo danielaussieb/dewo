@@ -1,5 +1,29 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V16, 12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, Vertrag
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V20, 15.12.2026, App 0.18.0, Paket 13 / Bau 2b Strang B, Vertrag
+ein/claude/BAU2B_V1.md par. 0 E1, par. 1, par. 3; Rueckweg: Schalter MERGE_APP unten auf False -- dann wie V19: anlage.json = Kopie der Quelle):
+  MERGE_APP_V1       Standort-Aenderungen der Oberflaeche sind ein Overlay in der App: ANLAGE_DIR/anlage_app.json (ANLAGE_APP_V1, Eigentuemer der
+                     Motor der App, POST /api/v1/standort). Die Quelle (Option pruefstandort: die Attrappe; sonst KONFIG/anlage.json; sonst die in
+                     /data) wird nach ANLAGE_DIR/anlage_basis.json kopiert (die Basis), anlage.json = merge_app(Basis, Overlay) aus basis/anlage.py
+                     (eigene Instanz, ordner() auf einen Wegwerf-Ordner). Ohne Overlay ist anlage.json Byte fuer Byte die Basis (wie heute); mit
+                     Overlay schreibt start.py denselben Text wie der Motor (json ascii, indent 1, sortiert, Zeilenende). Fail-safe: Overlay
+                     unlesbar, merge_app fehlt oder wirft, pruefe() am Ergebnis hat einen Befund, den die Basis allein nicht hat -> anlage.json = Basis,
+                     das Overlay bleibt liegen, Grund im Log. Verweigert T4 den Start mit Overlay, prueft start.py noch einmal ohne es (das Overlay
+                     kostet den Start nie). Kein Leser haelt den Standort ueber einen Lauf hinaus: Motor (mtime), Schreibtor (stat), Treiber, Kette,
+                     Kern und Waechter (je Lauf ein Prozess), geraete_lage (je Lauf); die zwei Caches der Rollen-eids (rollen_eids, leser_ziel_eids)
+                     gelten ab V20 je Stand von anlage.json (md5) -- ein App-Neustart ist nach einer Aenderung nie noetig. Widerlegt: ein Leser
+                     haelt den Standort doch (dann meldet die Integration "App neu starten" und dieser Kopf nennt ihn).
+  STANDORT_LAGE_V1   (Nachbesserung nach der Zweitpruefung Paket 13, S3): das Ergebnis jedes Mischens steht -- nur mit Overlay -- in
+                     ANLAGE_DIR/standort_lage.json {fassung STANDORT_LAGE_V1, overlay, angewandt, grund, md5 (md5-8 des Overlays, null unlesbar),
+                     stand}; ohne Overlay ist die Datei weg. Der Motor (MOTOR_V16 STANDORT_LAGE_ZUSTAND_V1) zeigt daraus GET /api/v1/zustand
+                     standort_lage (Fehlerkanal statt nur Log: Overlay unlesbar, neuer Befund, merge wirft, T4-Grund). Schalter STANDORT_LAGE_DATEI
+                     (False: keine Datei, wie V20 -- der Motor nennt dann nur "Grund unbekannt").
+  TESTS_VERWORFEN_V1 (Nachbesserung Paket 13, zu M3): einen Bericht aus dem Konfigurationsordner uebernimmt die App nicht, wenn eine Datei
+                     desselben Namens unter ANLAGE_DIR/sicherung_app/tests liegt -- dorthin schiebt der Motor die Berichte eines ersetzten oder
+                     entfernten Geraets (sonst kaeme der alte Test mit dem naechsten Lauf zurueck und galte fuer die neue Entity). Schalter
+                     TESTS_VERWORFEN (False: wie V20).
+  ANMELDUNG_KETTE_V1  der Schritt verteiler der Kette bekommt TREIBER_MOTOR_ORDNER=/data/motor (vt_09 liest dort anmeldung.json wie der Treiber;
+                     nur dieser Schritt -- die Manager lesen not_aus/scharf weiter wie bisher). Der Verteiler bis V139 liest den Ordner nicht (wp_anhalten mit HOME).
+Vorher APP_START_V16 (12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, Vertrag
 ein/claude/GERAET_V1.md par. 0, 4-6; Rueckweg: Schalter GERAETE_TREIBER unten auf False -- dann wie V15):
   GERAETE_TREIBER_V1 Die App fuehrt den Geraete-Treiber: ein Lauf 'geraete' = basis/treiber_geraet.py --alle --scharf --einmal (Code des Pakets
                      bzw. der Stuetze im Kettenheim, Nutzer kette) je Minute im Faden des Stellers direkt nach d2 (vor Gruppe, Leser, Kern), eigener
@@ -333,6 +357,7 @@ import socket
 import stat
 import subprocess
 import sys
+import tempfile   # MERGE_APP_V1
 import threading
 import time
 import urllib.error
@@ -340,7 +365,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V19'   # T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V20'   # MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -665,6 +690,176 @@ def pruefe_basis(anlage_dir):
         return None, '%s: %s' % (type(x).__name__, str(x)[:160])
 
 
+# ---------------------------------------------------------------- Standort der App (MERGE_APP_V1, APP_START_V20)
+MERGE_APP = True   # MERGE_APP_V1 (APP_START_V20). Rueckweg: sed -i 's/^MERGE_APP = True/MERGE_APP = False/' start.py
+ANMELDUNG_KETTE = True   # ANMELDUNG_KETTE_V1 (APP_START_V20). Rueckweg: sed -i 's/^ANMELDUNG_KETTE = True/ANMELDUNG_KETTE = False/' start.py (der Planer leitet den Ordner dann aus ANLAGE_DIR ab)
+BASIS_DATEI = 'anlage_basis.json'                         # MERGE_APP_V1: die Basis (Kopie der Quelle), wie motor.py BASIS_DATEI
+OVERLAY_DATEI, OVERLAY_FASSUNG = 'anlage_app.json', 'ANLAGE_APP_V1'   # MERGE_APP_V1: wie motor.py (Eigentuemer: der Motor der App)
+OVERLAY_MAX = 256 * 1024                                  # MERGE_APP_V1: wie motor.py
+STANDORT_LAGE = {'overlay': False, 'angewandt': False, 'grund': None, 'befunde': [], 'md5': None}   # MERGE_APP_V1: Ergebnis des letzten Mischens
+STANDORT_LAGE_DATEI = True   # STANDORT_LAGE_V1. Rueckweg: sed -i 's/^STANDORT_LAGE_DATEI = True/STANDORT_LAGE_DATEI = False/' start.py
+LAGE_DATEI, LAGE_FASSUNG = 'standort_lage.json', 'STANDORT_LAGE_V1'   # STANDORT_LAGE_V1: im Standort-Ordner, Leser motor.py (wie dort)
+_ANLAGE_PRUEF = [None]                                    # MERGE_APP_V1: eigene Instanz von basis/anlage.py (nie die der Laeufe)
+
+
+def standort_text(d):
+    """MERGE_APP_V1: der Text von anlage.json mit Overlay -- derselbe wie motor.py schutz_atomar (ascii, indent 1, sortiert, Zeilenende)."""
+    return (json.dumps(d, ensure_ascii=True, indent=1, sort_keys=True) + '\n').encode('ascii')
+
+
+def standort_stand(ad=None):
+    """MERGE_APP_V1: md5 von ANLAGE_DIR/anlage.json (oder None) -- der Schluessel der Rollen-Caches. Wirft nie."""
+    try:
+        with open(os.path.join(ad or os.path.join(DATA, 'anlage'), 'anlage.json'), 'rb') as f:
+            return hashlib.md5(f.read()).hexdigest()
+    except OSError:
+        return None
+
+
+def overlay_lesen_app(ad):
+    """MERGE_APP_V1: -> (overlay | None, Grund) wie motor.py overlay_lesen: ('', fehlt) | Grund (Verweis, zu gross, kein JSON, fremde Fassung, Form)."""
+    p = os.path.join(ad, OVERLAY_DATEI)
+    try:
+        if os.path.islink(p):
+            return None, '%s ist ein Verweis' % OVERLAY_DATEI
+        try:
+            st_ = os.stat(p)
+        except FileNotFoundError:
+            return None, ''
+        if not stat.S_ISREG(st_.st_mode) or st_.st_size > OVERLAY_MAX:
+            return None, '%s ist keine Datei bis %d Bytes' % (OVERLAY_DATEI, OVERLAY_MAX)
+        with open(p, 'rb') as f:
+            d = json.loads(f.read(OVERLAY_MAX + 1).decode('utf-8'))
+    except Exception as x:   # noqa: BLE001
+        return None, '%s unlesbar (%s)' % (OVERLAY_DATEI, type(x).__name__)
+    if not isinstance(d, dict) or d.get('fassung') != OVERLAY_FASSUNG:
+        return None, '%s: Fassung nicht %s' % (OVERLAY_DATEI, OVERLAY_FASSUNG)
+    for k_, t_ in (('dinge_dazu', list), ('stellwege', dict), ('ziele', dict), ('einstellungen', dict)):
+        if k_ in d and not isinstance(d[k_], t_):
+            return None, '%s: %s hat die falsche Form' % (OVERLAY_DATEI, k_)
+    return d, ''
+
+
+def daten_ist_basis(ad):
+    """MERGE_APP_V1: ist ANLAGE_DIR/anlage.json ein Standort, den nicht das Mischen geschrieben hat (kein Schluessel app_overlay -- merge_app setzt ihn
+    nur mit Overlay)? Dann ist er die Basis (der Nutzer hat ihn in /data abgelegt, wie bis 0.17). Unlesbar: nein (die alte Basis bleibt). Wirft nie."""
+    try:
+        with open(os.path.join(ad, 'anlage.json'), 'rb') as f:
+            d = json.loads(f.read().decode('utf-8'))
+        return isinstance(d, dict) and 'app_overlay' not in d
+    except (OSError, ValueError, UnicodeDecodeError):
+        return False
+
+
+def _bytes_atomar(ziel, b):
+    """MERGE_APP_V1: ziel = b (Temp-Datei + os.replace, 644) wie _kopie_atomar -> True, wenn sich etwas geaendert hat."""
+    try:
+        if open(ziel, 'rb').read() == b:
+            return False
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(ziel), exist_ok=True)
+    with open(ziel + '.neu', 'wb') as f:
+        f.write(b)
+    os.chmod(ziel + '.neu', 0o644)
+    os.replace(ziel + '.neu', ziel)
+    return True
+
+
+def _anlage_pruef():
+    """MERGE_APP_V1: eine eigene Instanz von APP/basis/anlage.py (eigener Cache; ordner() setzt mischen auf einen Wegwerf-Ordner)."""
+    if _ANLAGE_PRUEF[0] is None:
+        import importlib.util
+        sp_ = importlib.util.spec_from_file_location('start_pruef_anlage', os.path.join(APP, 'basis', 'anlage.py'))
+        m_ = importlib.util.module_from_spec(sp_)
+        sp_.loader.exec_module(m_)
+        _ANLAGE_PRUEF[0] = m_
+    return _ANLAGE_PRUEF[0]
+
+
+def _pruefe_an(P, d, katalog_pfad):
+    """MERGE_APP_V1: pruefe() der Instanz P an einem Standort-dict (Wegwerf-Ordner mit dem Katalog) -> [Befund]"""
+    if hasattr(P, 'pruefe_mit'):   # ANLAGE_V23: im Speicher, mit dem Katalog des Standorts
+        with open(katalog_pfad, encoding='utf-8') as f:
+            return [str(x) for x in P.pruefe_mit(d, kat=json.load(f))]
+    td = tempfile.mkdtemp(prefix='standort_pruef_')
+    try:
+        shutil.copyfile(katalog_pfad, os.path.join(td, 'katalog.json'))
+        with open(os.path.join(td, 'anlage.json'), 'w', encoding='ascii') as f:
+            json.dump(d, f, ensure_ascii=True)
+        P.ordner = lambda: td
+        P.neu_laden()
+        return [str(x) for x in P.pruefe()]
+    finally:
+        P.neu_laden()
+        shutil.rmtree(td, ignore_errors=True)
+
+
+def standort_mischen(ad, ohne_overlay=None):
+    """MERGE_APP_V1: anlage.json = merge_app(Basis, Overlay) bzw. Byte fuer Byte die Basis (ohne Overlay, oder fail-safe mit Grund). ohne_overlay: ein
+    Grund, das Overlay jetzt nicht anzuwenden (T4). -> Zeile fuers Log; Ergebnis in STANDORT_LAGE. Wirft nur, wenn die Basis fehlt."""
+    pb, pa = os.path.join(ad, BASIS_DATEI), os.path.join(ad, 'anlage.json')
+    roh = open(pb, 'rb').read()
+    L = {'overlay': False, 'angewandt': False, 'grund': None, 'befunde': [], 'md5': None}
+    ov, g = overlay_lesen_app(ad)
+    L['overlay'] = ov is not None or bool(g)
+    text, grund = roh, g or ohne_overlay
+    if ov is not None and not ohne_overlay:
+        try:
+            P = _anlage_pruef()
+            if not hasattr(P, 'merge_app'):
+                raise ValueError('basis/anlage.py ohne merge_app (ANLAGE_V23)')
+            basis = json.loads(roh.decode('utf-8'))
+            with open(os.path.join(ad, OVERLAY_DATEI), 'rb') as f:   # ANLAGE_V23: die Bytes der Datei (md5 in app_overlay = md5 der Datei)
+                ovb = f.read(OVERLAY_MAX + 1)
+            with open(os.path.join(ad, 'katalog.json'), encoding='utf-8') as f:
+                kat_ = json.load(f)
+            merged, bef = P.merge_app(basis, ovb, kat=kat_) if hasattr(P, 'pruefe_mit') else P.merge_app(basis, ov)
+            kp = os.path.join(ad, 'katalog.json')
+            vorher = set(_pruefe_an(P, basis, kp))
+            neu = [x for x in _pruefe_an(P, merged, kp) if x not in vorher]
+            L['befunde'] = [str(x) for x in bef][:20]
+            if neu:
+                grund = 'neuer Befund am Standort mit Overlay: %s' % '; '.join(neu[:3])[:300]
+            else:
+                text, grund = standort_text(merged), None
+                L['angewandt'] = True
+        except Exception as x:   # noqa: BLE001 -- fail-safe: die Basis
+            grund = 'Mischen gescheitert (%s: %s)' % (type(x).__name__, str(x)[:160])
+    try:
+        L['md5'] = hashlib.md5(open(os.path.join(ad, OVERLAY_DATEI), 'rb').read()).hexdigest()[:8] if L['overlay'] else None
+    except OSError:
+        L['md5'] = None
+    L['grund'] = grund
+    _bytes_atomar(pa, text)
+    STANDORT_LAGE.clear()
+    STANDORT_LAGE.update(L)
+    if STANDORT_LAGE_DATEI:   # STANDORT_LAGE_V1: der Fehlerkanal fuer den Motor -- nur mit Overlay, sonst keine Datei
+        lage_schreiben(ad, L)
+    if not L['overlay']:
+        return 'Standort: ohne Overlay der Oberflaeche -- anlage.json = Basis'
+    if L['angewandt']:
+        return 'Standort: Overlay der Oberflaeche (%s) angewandt%s' % (L['md5'], (' -- merge_app: %s' % '; '.join(L['befunde'][:3])) if L['befunde'] else '')
+    return 'Standort: Overlay der Oberflaeche (%s) NICHT angewandt -- %s; anlage.json = Basis, das Overlay bleibt liegen' % (L['md5'], grund)
+
+
+def lage_schreiben(ad, L):
+    """STANDORT_LAGE_V1: ANLAGE_DIR/standort_lage.json = das Ergebnis des Mischens (nur mit Overlay; ohne Overlay weg). Wirft nie (Grund ins Log)."""
+    p = os.path.join(ad, LAGE_DATEI)
+    try:
+        if not L.get('overlay'):
+            if os.path.lexists(p):
+                os.remove(p)
+            return
+        d = {'fassung': LAGE_FASSUNG, 'overlay': True, 'angewandt': bool(L.get('angewandt')), 'grund': L.get('grund') or None,
+             'md5': L.get('md5'), 'stand': jetzt_iso()}
+        if os.path.islink(p) or os.path.isdir(p):
+            shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+        _bytes_atomar(p, (json.dumps(d, ensure_ascii=True, sort_keys=True) + '\n').encode('ascii'))
+    except Exception as x:   # noqa: BLE001
+        log('Standort: %s nicht geschrieben (%s: %s)' % (LAGE_DATEI, type(x).__name__, str(x)[:120]))
+
+
 # ---------------------------------------------------------------- Vorbereitung
 def optionen():
     p = os.environ.get('ES_OPTIONEN') or os.path.join(DATA, 'options.json')
@@ -697,23 +892,28 @@ def standort(o, ad):
     ist er der Pruefstandort der App und wird dann ebenfalls aktuell gehalten (die Attrappe folgt dem Katalog: jeder Stellweg nicht scharf).
     EIGEN_STANDORT_V1: ohne die Option kommt er aus dem Konfigurationsordner der App (KONFIG/anlage.json, dazu KONFIG/waechter_namen.json),
     sonst bleibt der in /data; ohne beides VERWEIGERT."""
+    zb = os.path.join(ad, BASIS_DATEI if MERGE_APP else 'anlage.json')   # MERGE_APP_V1: die Quelle wird die Basis; anlage.json = merge_app(Basis, Overlay)
+    if MERGE_APP and o.get('pruefstandort') is not True and not os.path.isfile(os.path.join(KONFIG, 'anlage.json')) and daten_ist_basis(ad):
+        _kopie_atomar(os.path.join(ad, 'anlage.json'), zb)   # MERGE_APP_V1: ohne Konfigurationsordner ist ein Standort in /data ohne app_overlay die Basis (wie V19)
     if o.get('pruefstandort') is True:
-        if _kopie_atomar(os.path.join(APP, 'pruefstandort_attrappe', 'anlage.json'), os.path.join(ad, 'anlage.json')):
+        if _kopie_atomar(os.path.join(APP, 'pruefstandort_attrappe', 'anlage.json'), zb):
             log('Pruefstandort der App nach %s geschrieben (Option pruefstandort)' % ad)
     else:
         if os.path.isfile(os.path.join(KONFIG, 'anlage.json')):
-            if _kopie_atomar(os.path.join(KONFIG, 'anlage.json'), os.path.join(ad, 'anlage.json')):
+            if _kopie_atomar(os.path.join(KONFIG, 'anlage.json'), zb):
                 log('Standort aus dem Konfigurationsordner der App nach %s geschrieben' % ad)
             else:
                 log('Standort aus dem Konfigurationsordner der App: unveraendert')
         if os.path.isfile(os.path.join(KONFIG, 'waechter_namen.json')):
             if _kopie_atomar(os.path.join(KONFIG, 'waechter_namen.json'), os.path.join(DATA, 'motor', 'waechter_namen.json')):
                 log('Standort-Tabelle des Waechters aus dem Konfigurationsordner der App geschrieben')
-        if not os.path.isfile(os.path.join(ad, 'anlage.json')):
+        if not os.path.isfile(zb):
             return ('kein Standort unter %s -- anlage.json in den Konfigurationsordner der App legen (in der App %s) oder Option '
                     'pruefstandort: true' % (ad, KONFIG))
     if _kopie_atomar(os.path.join(APP, 'anlage', 'katalog.json'), os.path.join(ad, 'katalog.json')):
         log('Katalog der App nach %s geschrieben' % ad)
+    if MERGE_APP:   # MERGE_APP_V1: nach dem Katalog (pruefe() liest ihn)
+        log(standort_mischen(ad))
     return None
 
 
@@ -1239,6 +1439,7 @@ TOR_GERAETE_AB = 5                                       # schreibtor.py ab V5 (
 _GERAETE_MARKER = re.compile(r'^treiber/([a-z0-9_]{1,60})/SCHARF_OK\Z')
 GERAETE_MERKER = 'geraete_marker.json'                   # unter /data (ausserhalb des Kettenheims): welche Marker die App angelegt hat
 GERAETE_TEST_KONFIG = 'stellweg_test'                    # GERAETE_TEST_KONFIG_V1: Berichte der Geraete-Tests im Konfigurationsordner (dorthin legt sie der Betreiber)
+TESTS_VERWORFEN = True   # TESTS_VERWORFEN_V1 (APP_START_V20 Nachbesserung). Rueckweg: sed -i 's/^TESTS_VERWORFEN = True/TESTS_VERWORFEN = False/' start.py
 TOR_WNAMEN_AB = 4                                        # schreibtor.py ab V4 (WNAMEN_V1) kennt das Ziel 'wnamen' (--waechter-namen)
 
 
@@ -1400,6 +1601,8 @@ def geraete_tests_holen(stellwege, konfig=None, ziel=None):
     for f in namen:
         m = muster.match(f)
         if not m:
+            continue
+        if TESTS_VERWORFEN and os.path.lexists(os.path.join(DATA, 'anlage', 'sicherung_app', 'tests', f)):   # TESTS_VERWORFEN_V1: der Motor hat ihn verworfen
             continue
         try:
             st_ = os.lstat(os.path.join(q, f))
@@ -3434,6 +3637,8 @@ class Schatten:
         if self.ids:
             os.fchown(fd, self.ids[0], self.ids[1])
         env_ = dict(env) if env is not None else skript_umgebung(self.tz, self.ids)
+        if ANMELDUNG_KETTE and name == 'verteiler':   # ANMELDUNG_KETTE_V1: der Planer (vt_09) liest anmeldung.json im Ordner des Motors der App
+            env_['TREIBER_MOTOR_ORDNER'] = GERAETE_MOTOR_ORDNER
         if name in ETA_SCHRITTE:   # ETA_KONFIG_V1: die Adresse des Kessels nur fuer waermefelder, nie im Protokoll
             eta_, g_eta = eta_lage()
             self.eta = {'an': eta_ is not None, 'grund': g_eta}
@@ -3646,7 +3851,10 @@ class Schatten:
     def rollen_eids(self):
         """ABLAGE_WEG_V2: die eids der Zulieferer-Rollen, gebildet wie die Zulieferer selbst (basis.anlage.ent im Kettenheim, Standort der App).
         Nicht bestimmbar -> SchattenFehler (nie still: sonst laese der Verteiler womoeglich eine alte Ablage)."""
+        if self.rollen_cache is not None and MERGE_APP and getattr(self, 'rollen_stand', None) != standort_stand():   # MERGE_APP_V1: anderer Standort -> neu
+            self.rollen_cache = None
         if self.rollen_cache is None:
+            self.rollen_stand = standort_stand() if MERGE_APP else None   # MERGE_APP_V1
             L = None
             try:
                 r = subprocess.run([PY, '-B', '-c', _ROLLEN_CODE] + list(ROLLEN_ZULIEFERER), env=skript_umgebung(self.tz, self.ids), cwd=KETTE,
@@ -4827,6 +5035,8 @@ class Schatten:
         """LESER_V1: {Ziel: entity_id oder None} -- Rollen ueber basis.anlage im Kettenheim (wie rollen_eids, als der Nutzer), feste Namen direkt;
         einmal je Code der Stuetze. Nicht bestimmbar -> SchattenFehler (kein Lauf: eine alte Ablage koennte den echten Zustand verdecken)."""
         cm = self.stuetze.get('code_md5')
+        if MERGE_APP:   # MERGE_APP_V1: auch je Stand von anlage.json
+            cm = (cm, standort_stand())
         if self.le_eids[1] is None or self.le_eids[0] != cm:
             rollen = sorted({z_[1] for n_ in SCHREIBER_NAMEN for z_ in LESER_ZIELE[n_] if z_[0] == 'rolle'})
             try:
@@ -6206,6 +6416,10 @@ def dienst():
     if GERAETE_APP:   # GERAETE_APP_V1: vor T4 (T4 laesst den Selbsttest nur am eigenen Standort mit staende.json gelten)
         log(geraete_app(ad))
     art, g = t4_lage(ad, DATA)
+    if g and MERGE_APP and STANDORT_LAGE.get('angewandt'):   # MERGE_APP_V1: das Overlay darf den Start nie kosten -- ohne es noch einmal
+        g_ov = list(g)
+        log(standort_mischen(ad, ohne_overlay='T4 mit Overlay: %s' % '; '.join(g_ov)[:200]))
+        art, g = t4_lage(ad, DATA)
     if g:
         for x in g:
             log('VERWEIGERT (T4): %s' % x)

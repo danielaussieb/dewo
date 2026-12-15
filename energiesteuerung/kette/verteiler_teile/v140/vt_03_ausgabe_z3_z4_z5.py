@@ -209,7 +209,7 @@ Z4_P10_GEWICHT = 0.15
 # nicht (Rueckblick 30.09.-20.10.: die Nacht nach einer Stufe 70/80 brauchte 0,0 kWh Netz bei leerem Akku).
 # Gesetzt: 0,10 / 0,05 EUR. Widerlegt: der Akku steht morgens nach einer Stufe aus Z4_WAERME ueber ~20 %, weil die WP den Mehrinhalt nicht nahm
 # (Nachtbilanz, ~/werkzeug/akku_blick.py) -> Z4_WAERME_MIN_EUR hoeher bzw. Schalter aus.
-# Rueckweg sed -i 's/^Z4_WAERME = True/Z4_WAERME = False/' ~/verteiler_teile/v139/vt_03_ausgabe_z3_z4_z5.py
+# Rueckweg sed -i 's/^Z4_WAERME = True/Z4_WAERME = False/' ~/verteiler_teile/v140/vt_03_ausgabe_z3_z4_z5.py
 Z4_WAERME = True
 Z4_WAERME_MIN_EUR = 0.10
 Z4_WAERME_TOL_EUR = 0.05
@@ -455,7 +455,7 @@ Z5_D2_PV_MIN_KWH = 0.1        # V21: ein Viertel mit PV >= 0,4 kW zaehlt als PV-
 # -> keine Perspektive (sie haelt R). Ein Speicher ohne Platz rechnet wie V131. Nach HA geht delta2.perspektive {reserve_pct, reserve_quelle, balkon_kwh,
 # fenster, bis, bedarf_kwh, faktor, ok[, grund]}. Rueckrechnung 10.-20.11. (1001 Mitschnitte, Prototyp): gesperrt 15./16. und 18./19.11. (3 Liefer-Laeufe,
 # ~0,2 kWh, ~0,08 EUR), zu Unrecht 0 (Folgetage max 2 %). Widerlegt, wenn sie an Folgetagen mit Ertrag >= Bedarf oefter gehalten wurde, weil 0,25 x
-# Prognose darunter lag. Rueckweg: sed -i 's/^D2_PERSPEKTIVE = True/D2_PERSPEKTIVE = False/' ~/verteiler_teile/v139/vt_03_ausgabe_z3_z4_z5.py
+# Prognose darunter lag. Rueckweg: sed -i 's/^D2_PERSPEKTIVE = True/D2_PERSPEKTIVE = False/' ~/verteiler_teile/v140/vt_03_ausgabe_z3_z4_z5.py
 D2_PERSPEKTIVE = True
 Z5_D2_PERSPEKTIVE_FAKTOR = 0.25   # D2_PERSPEKTIVE_V1 (Entscheidung 4)
 Z5_D2_RESERVE_MIN, Z5_D2_RESERVE_MAX = 10.0, 60.0   # D2_PERSPEKTIVE_V1: der Bereich des Reglers (HAOS ecoflow_ost.yaml)
@@ -471,7 +471,7 @@ LIEFERPLAN_FELDER_PERSP = ('balkon_teile', 'reserve_pct', 'reserve_quelle')   # 
 # Stellweg d2 status) und die Karte (schema_picture: roter Punkt nur ohne 'OK' am Anfang) nehmen den Plan weiter; der Waechter liest nur 'AUS: kein
 # Zusatzakku'. Hoechstens 200 Zeichen wie jeder Teil-Status, die Klammer bleibt zu (der Grund der Prognose wird gekuerzt, nicht das Ende). Eine
 # lesbare Prognose, die nur zu klein ist (ok False ohne grund), ist Betrieb und steht nicht im Status. Schalter aus: der Status wie V132.
-# Rueckweg: sed -i 's/^D2_GRUND_STATUS = True/D2_GRUND_STATUS = False/' ~/verteiler_teile/v139/vt_03_ausgabe_z3_z4_z5.py
+# Rueckweg: sed -i 's/^D2_GRUND_STATUS = True/D2_GRUND_STATUS = False/' ~/verteiler_teile/v140/vt_03_ausgabe_z3_z4_z5.py
 D2_GRUND_STATUS = True
 # D2_SPITZE_GRUND_V1 (21.11.2026, V133, Buendel e0812a; Fund des unabhaengigen Pruefers an V132): die Reserve R geht vor die Spitzen-Reserve fuer den
 # Hausakku (D2_SPITZE_V1) -- Entscheidung der Hauptsitzung, Div. 352: die Delta 2 soll nicht leer schlafen. V132 liess delta2.spitze.status dabei still
@@ -480,7 +480,7 @@ D2_GRUND_STATUS = True
 # zurueck, dann sagt spitze.status 'gehalten: Reserve R x % (keine Perspektive), Spitze offen y kWh' und spitze.gehalten_kwh nennt, wie viel davon in der
 # Reserve liegt. Gerechnet wird nichts anders. [Widerlegt, wenn der Hausakku in einer echten Nacht an die harte Grenze geht, waehrend die Delta 2 ueber
 # R steht -- dann braucht die Spitze Vorrang vor R.]
-# Rueckweg: sed -i 's/^D2_SPITZE_GRUND = True/D2_SPITZE_GRUND = False/' ~/verteiler_teile/v139/vt_03_ausgabe_z3_z4_z5.py
+# Rueckweg: sed -i 's/^D2_SPITZE_GRUND = True/D2_SPITZE_GRUND = False/' ~/verteiler_teile/v140/vt_03_ausgabe_z3_z4_z5.py
 D2_SPITZE_GRUND = True
 Z5_MODUS = {'off': 'Aus', 'now': 'Schnell', 'minpv': 'Min+PV', 'pv': 'PV', 'smart': 'Smart'}
 # V29 AUTO_LADUNG_V1 -- die Ladung ueber den Horizont (Rang b: Auto vor WP, Betreiber 29.09.)
@@ -529,11 +529,32 @@ def lese_balkon(ha, teile=None):
 
 
 def lese_d2_reserve(ha):
-    """D2_PERSPEKTIVE_V1: der Regler der Reserve -> (Wert, 'HA') oder (None, Grund). Wirft nie; die Vorgabe setzt d2_reserve()."""
+    """D2_PERSPEKTIVE_V1: der Regler der Reserve -> (Wert, 'HA') oder (None, Grund). Wirft nie; die Vorgabe setzt d2_reserve().
+    EINSTELLUNG_V1 (V140): ueber basis.anlage.einstellung('d2_reserve_pct', lesen) -- Overlay der App -> (Wert, 'App'), Regler -> (Wert, 'HA'), sonst
+    (None, Grund im Wortlaut von V139); die Vorgabe des Katalogs setzt d2_reserve()."""
     try:
         eid = ent(Z5_D2_RESERVE_E)
     except Exception as e:
+        if _EINSTELLUNG:   # EINSTELLUNG_V1: ohne Regler gilt ein Wert der App trotzdem
+            try:
+                w_, q_, _f = es_lesen(ha, 'd2_reserve_pct')
+                if q_ == 'app':
+                    return w_, 'App'
+            except Exception:
+                pass
         return None, ('Regler fehlt im Katalog (%s)' % type(e).__name__)[:80]
+    if _EINSTELLUNG:   # EINSTELLUNG_V1: Overlay > Regler > Vorgabe; Gruende wie V139
+        try:
+            w_, q_, f_ = es_lesen(ha, 'd2_reserve_pct', zahl=lambda s_: f(s_, eid.split('.')[-1]))
+        except Exception as e:
+            return None, ('Einstellung unlesbar: %s' % e)[:80]
+        if q_ == 'rolle':
+            return w_, 'HA'
+        if q_ == 'app':
+            return w_, 'App'
+        if f_ is not None and f_[0] == 'bereich':
+            return None, 'Regler %g %% ausserhalb %g..%g' % f_[1:]
+        return None, ('Regler unlesbar: %s' % es_grund(f_))[:80]
     try:
         v = f(ha.state(eid)['state'], eid.split('.')[-1])
     except Exception as e:
@@ -549,7 +570,17 @@ def d2_reserve(d2):
     r_, q_ = d2.get('reserve_pct'), d2.get('reserve_quelle')
     if q_ == 'HA' and isinstance(r_, (int, float)) and not isinstance(r_, bool) and Z5_D2_RESERVE_MIN <= r_ <= Z5_D2_RESERVE_MAX:
         return float(r_), 'HA'
-    return Z5_D2_MIN_OHNE_SONNE, (str(q_) if q_ and q_ != 'HA' else 'Regler nicht gelesen')[:80]
+    if _EINSTELLUNG and q_ == 'App' and isinstance(r_, (int, float)) and not isinstance(r_, bool):   # EINSTELLUNG_V1 (V140): der Wert der App (Bereich prueft basis.anlage)
+        return float(r_), 'App'
+    return (_d2_vorgabe() if _EINSTELLUNG else Z5_D2_MIN_OHNE_SONNE), (str(q_) if q_ and q_ != 'HA' else 'Regler nicht gelesen')[:80]
+
+
+def _d2_vorgabe():
+    """EINSTELLUNG_V1 (V140): die Vorgabe der Reserve aus dem Katalog (Einstellung d2_reserve_pct); ohne Katalog-Eintrag der Code-Wert von V139."""
+    try:
+        return es_vorgabe('d2_reserve_pct')
+    except Exception:
+        return Z5_D2_MIN_OHNE_SONNE
 
 
 def d2_perspektive(d2, jetzt, K):

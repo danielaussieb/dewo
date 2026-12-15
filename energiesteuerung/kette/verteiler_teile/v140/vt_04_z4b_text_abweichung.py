@@ -475,6 +475,10 @@ def netzladen_im_plan(E, out):
             o = dict(out, R=dict(R0, netzladen=[0.0] * N))
             o['netzladen'] = dict(leer, status='aus: kein Netzladen an diesem Standort (Baustein netzladen)')
             return o
+        if _OPT_NETZ and E.get('optimierung') == 'netz':   # OPTIMIERUNG_V1 (V140, Vertrag BAU2B_V1 E5): Ziel wenig Netzstrom -- wie ohne Baustein netzladen
+            o = dict(out, R=dict(R0, netzladen=[0.0] * N))
+            o['netzladen'] = dict(leer, status='aus: Ziel wenig Netzstrom (optimierung netz)')
+            return o
         sperre = set()
         for _ in range(6):
             R, gewinn = _netzladen_rechnen(E, out, sperre)
@@ -498,7 +502,7 @@ def netzladen_im_plan(E, out):
 
 NETZLADEN_GLATT = True        # Schalter
 NETZLADEN_WECHSEL_EUR = 0.02  # was ein Beginn oder ein Ende einer Netzladung im Plan kostet (Unruhe, Schreibvorgang)
-HALTEN_GLATT = True           # HALTEN_GLATT_V1 (V136, e3712a): Rueckweg sed -i 's/^HALTEN_GLATT = True/HALTEN_GLATT = False/' ~/verteiler_teile/v139/vt_04_z4b_text_abweichung.py
+HALTEN_GLATT = True           # HALTEN_GLATT_V1 (V136, e3712a): Rueckweg sed -i 's/^HALTEN_GLATT = True/HALTEN_GLATT = False/' ~/verteiler_teile/v140/vt_04_z4b_text_abweichung.py
 HALTEN_WECHSEL_EUR = 2 * NETZLADEN_WECHSEL_EUR   # HALTEN_GLATT_V1: eine Luecke im Halteblock kostet ein Ende und einen neuen Beginn des Haltens
 
 def _nl_laeufe(nl):

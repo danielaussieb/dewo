@@ -1,5 +1,10 @@
 # -*- coding: ascii -*-
-"""basis.anlage -- Rollen statt Namen (ANLAGE_V1, 09.11.2026, OPTIMIEREN 4 Schritt 3 = Zielbild E1).
+"""basis.anlage ANLAGE_V23 MERGE_APP_V1 EINSTELLUNG_V1 GERAET_V2_V1 OPTIMIERUNG_V1 NUR_ROLLE_V1 (15.12.2026, Paket 13 Bau 2b Strang A, Vertrag BAU2B_V1 par. 1/2, Katalog V37).
+NUR_ROLLE_V1 (15.12.2026, Nachbesserung nach der Zweitpruefung Paket 13, M2): ein Eintrag der Katalog-Liste einstellungen darf zusaetzlich nur_rolle (bool)
+  tragen = diese Einstellung liest kein Code ueber einstellung(), nur HA bzw. andere Leser direkt den Regler -- ein Wert der App wuerde nichts bewirken
+  (der Motor nimmt dafuer keinen an). nur_rolle true nur mit einer Rolle (sonst Befund). Ohne das Feld wie V23. Kein Schalter: das Feld ist nur Form
+  (kein Leser rechnet damit); widerlegt, wenn ein Rechenweg nur_rolle auswertet -- dann gehoert er hinter einen Schalter.
+basis.anlage -- Rollen statt Namen (ANLAGE_V1, 09.11.2026, OPTIMIEREN 4 Schritt 3 = Zielbild E1).
 
 Der Rechner fragt nie nach einer Entity, sondern nach einem Schluessel aus ~/anlage/katalog.json:
   rolle     -- ein Geraete-Messwert oder Stellglied; je Standort in ~/anlage/anlage.json zugeordnet (spaeter: Einrichtungsseite)
@@ -217,10 +222,39 @@ ANLAGE_V22 (13.12.2026, Bau 1b Strang G, Vertrag WP_GERAET.md par. 1): SPEICHER_
                  Zaehler des Zweigs C -- das Geraet schreibt ihn, er zaehlt fuer zwei Schreiber); die aufgeloesten Entities des Profils zaehlen (V21).
                  UMSCHALTEN_VORLAGEN_V1: geraet.umschalten_vorlagen (optional) = [{titel: Text, md5: 32 Hex klein}] -- die GUI-Vorlagen, deren Formel die
                  App nachbildet (werkzeug/geraet_umschalten.py V4 prueft sie live vor dem Umschalten); jede andere Form ist ein Befund.
+ANLAGE_V23 (15.12.2026, Paket 13 Bau 2b Strang A, BAU2B_V1 E1/E3/E5/E6, Katalog V37). Vier Schalter oben, je mit Rueckweg in einer Zeile (False = wie V22):
+  MERGE_APP_V1   merge_app(basis, overlay, kat=None) -> (merged, befunde), rein (Katalog aus kat oder katalog()): das Overlay der App (ANLAGE_APP_V1,
+                 /data/anlage/anlage_app.json) ueber der Basis. Ohne Overlay (None): eine tiefe Kopie, befunde [], json.dumps gleich der Basis. Regeln
+                 (BAU2B par. 1): dinge_dazu hinten an dinge (Ding {id, art verbraucher, platz null, text, rollen, kennwerte {}, geraet}; id der Basis,
+                 doppelt, platz nicht null, geraet.stellweg nicht null -> Befund, nicht uebernommen); stellwege nur ding_<id> der uebernommenen dinge_dazu
+                 und nur Namen, die die Basis nicht hat; ziele je Schluessel nur Werte des Katalogs; einstellungen -> merged['einstellungen'] (nur ids des
+                 Katalogs, Zahl im Bereich); app_overlay {stand, md5: md5-8 der Overlay-Bytes} nur mit Overlay. overlay darf dict oder die Bytes der
+                 Datei sein (dann md5 genau dieser Bytes; ein dict zaehlt als overlay_bytes(dict) = json ensure_ascii, indent 1, Zeilenende).
+                 pruefe_mit(standort, kat=None) -> pruefe() an einem Standort im Speicher (ohne Datei; der Motor: neue Befunde = pruefe_mit(merged) minus
+                 pruefe_mit(basis)). MERGE_APP False: merge_app gibt die Basis und mit Overlay den Befund 'abgeschaltet' (der Motor schreibt nie).
+  EINSTELLUNG_V1 Katalog einstellungen [{id, gruppe, text, hinweis, einheit, bereich [lo, hi], schritt, vorgabe, rolle, fortgeschritten, leser}]:
+                 einstellung(id, lesen=None) -> (wert, quelle): app (anlage.json einstellungen, im Bereich) > rolle (lesen(einstellung_entity(id)) ist
+                 eine Zahl im Bereich; lesen darf den Zustand als Text/Zahl oder als Objekt mit state geben; wirft lesen, gilt die Rolle als unlesbar) >
+                 vorgabe; ohne lesen keine Rolle. einstellung_entity(id) -> ent(rolle) oder None (keine Rolle, Rolle hier nicht zugeordnet).
+                 einstellungen(lesen=None) -> [Katalogfelder + wert, quelle, entity] in der Folge des Katalogs. Unbekannte id -> KeyError; ein
+                 kaputter Katalog-Eintrag -> ValueError (pruefe() nennt ihn). EINSTELLUNG False: die Werte der App gelten nicht (pruefe() sagt es).
+  GERAET_V2_V1   fassung GERAET_V2 (V1 gilt weiter, ohne die neuen Felder; ein neues Feld in V1 ist ein Befund): ziel einmal {modus empfehlung|
+                 start_planen, fertig_bis, dauer_min, kwh, fertig_w, fertig_min} (start_planen: schalten art schalter mit normal an, dauer_min/fertig_w/
+                 fertig_min Pflicht); schalten.normal an fuer Schalter; woraus.gern/noetig akku_bis_pct (0..100) und netz_bis_ct je null|Zahl|Verweis.
+                 Vorlagen duerfen modi [{id, text, hinweis, setzt {pfad.mit.punkten: wert}}] tragen: modus = Vorschlag tief gemischt mit setzt (als
+                 Objekt), der erste ist die Vorgabe und gleich dem Vorschlag; vorlage_modus(vorlage, modus=None) -> dieser Block. GERAET_V2 False:
+                 fassung GERAET_V2 ist ein Befund, ein Modus mit GERAET_V2 wird nicht geprueft und vorlage_modus wirft (ValueError).
+  OPTIMIERUNG_V1 Katalog ziele.optimierung {werte [kosten, netz], vorgabe kosten, werte_anzeige, werte_hinweis}; ziel('optimierung') ohne
+                 Eintrag im Standort kosten (auch an einem Katalog vor V37). OPTIMIERUNG False: ziel('optimierung') immer kosten, pruefe() nennt einen
+                 anderen Eintrag des Standorts. Ohne Overlay, ohne einstellungen, ohne die neuen Felder: jede Funktion Ergebnis fuer Ergebnis wie V22.
 """
 import json, math, os, re, sys, unicodedata
 
-VERSION = 'ANLAGE_V22'
+VERSION = 'ANLAGE_V23'
+MERGE_APP = True     # ANLAGE_V23 MERGE_APP_V1: False = merge_app gibt die Basis (mit Overlay: Befund 'abgeschaltet') -- Rueckweg sed -i 's/^MERGE_APP = True/MERGE_APP = False/'
+EINSTELLUNG = True   # ANLAGE_V23 EINSTELLUNG_V1: False = die Werte der App (anlage.json einstellungen) gelten nicht, Rolle > Vorgabe -- Rueckweg sed -i 's/^EINSTELLUNG = True/EINSTELLUNG = False/'
+GERAET_V2 = True     # ANLAGE_V23 GERAET_V2_V1: False = fassung GERAET_V2 ist ein Befund (nur GERAET_V1) -- Rueckweg sed -i 's/^GERAET_V2 = True/GERAET_V2 = False/'
+OPTIMIERUNG = True   # ANLAGE_V23 OPTIMIERUNG_V1: False = ziel('optimierung') immer kosten -- Rueckweg sed -i 's/^OPTIMIERUNG = True/OPTIMIERUNG = False/'
 _EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
 _FEST = ('eigen', 'ableitung')         # ANLAGE_V3: feste Namen aus dem Katalog, keine Zuordnung am Standort
 _TOT = ('unavailable', 'unknown')      # ANLAGE_V3: so meldet HA eine Entity ohne Wert
@@ -230,7 +264,7 @@ _UML = {0xe4: 'a', 0xf6: 'o', 0xfc: 'u', 0xdf: 'ss'}   # ANLAGE_V5: wie HA eine 
 _C = {}
 UMKEHRBAR = ('akku.entlade_w', 'akku.lade_w', 'akku.w_evcc', 'd2.batterie_w', 'netz.w', 'pv.ac_w', 'wp.el_w')   # ANLAGE_V8: alle Leser auf LXC 107 kehren um (UMKEHREN_V1)
 UMKEHREN_FREI = ('wp.el_w',)   # ANLAGE_V8: nur diese erlaubt pruefe() heute -- HA liest die anderen roh (Vorlagen hausverbrauch_ac/energie -> haus.grundlast_kw, Stopp-Vorlagen, Waechter, Automation; Zweitpruefer e2311b); wp.el_w nimmt ueberall den Betrag. Frei nach U8c-2 und einem Scan von /config
-_STANDORT_SCHLUESSEL = ('version', 'standort', 'dinge', 'zuordnung', 'bausteine', 'ziele', 'adressen', 'bekannt', 'umkehren', 'entwurf', 'ohne_vorlage', 'stellwege', 'nicht_scharf', 'stellen_sperre')   # ANLAGE_V8 (V20: der Stellweg je Ding steht im Ding; stellen_sperre = STELLEN_SPERRE_V1); V13: ohne_vorlage; V14: stellwege; V19: nicht_scharf
+_STANDORT_SCHLUESSEL = ('version', 'standort', 'dinge', 'zuordnung', 'bausteine', 'ziele', 'adressen', 'bekannt', 'umkehren', 'entwurf', 'ohne_vorlage', 'stellwege', 'nicht_scharf', 'stellen_sperre', 'einstellungen', 'app_overlay')   # V23: einstellungen, app_overlay (MERGE_APP_V1); ANLAGE_V8 (V20: der Stellweg je Ding steht im Ding; stellen_sperre = STELLEN_SPERRE_V1); V13: ohne_vorlage; V14: stellwege; V19: nicht_scharf
 _EINSEITIG = {'pv.w': 'PV ist einseitig -- Verteiler, zeitreihe und lernen rechnen sie nur positiv; ein Zaehler, der PV negativ misst, gehoert in HA korrigiert'}
 
 
@@ -580,14 +614,22 @@ def adresse(name):
 def ziel(name):
     """ANLAGE_V4: das Ziel dieses Standorts (anlage.json ziele) oder die Vorgabe des Katalogs. KeyError bei unbekanntem Namen;
     ValueError bei einem Wert, den der Rechner nicht umsetzt -- nie ein stiller Rueckfall auf die Vorgabe."""
+    if name == OPTIMIERUNG_ZIEL and not OPTIMIERUNG:   # ANLAGE_V23 OPTIMIERUNG_V1 abgeschaltet: wie vor V23 (pruefe() nennt einen anderen Eintrag)
+        return OPTIMIERUNG_VORGABE
     z = (katalog().get('ziele') or {}).get(name)
     if z is None:
+        if name == OPTIMIERUNG_ZIEL and OPTIMIERUNG_ZIEL not in (standort().get('ziele') or {}):   # V23: ein Katalog vor V37 kennt das Ziel nicht -- ohne Eintrag gilt die Vorgabe
+            return OPTIMIERUNG_VORGABE
         raise KeyError('anlage: unbekanntes Ziel %r (nicht im Katalog)' % name)
     s = standort().get('ziele') or {}
     w = s[name] if name in s else z.get('vorgabe')
     if w not in (z.get('werte') or []):
         raise ValueError('anlage: Ziel %s = %r ist nicht umgesetzt (moeglich: %s)' % (name, w, ', '.join(str(x) for x in z.get('werte') or [])))
     return w
+
+
+OPTIMIERUNG_ZIEL = 'optimierung'   # ANLAGE_V23 OPTIMIERUNG_V1 (BAU2B E5): Worauf optimieren
+OPTIMIERUNG_VORGABE = 'kosten'      # = heute; der Referenzstandort rechnet gleich
 
 
 def ohne_vorlage():
@@ -1198,6 +1240,11 @@ _SCHRITT_SCHLUESSEL = ('dienst', 'entity', 'entity_je_grund', 'wert', 'warte_s',
 _DOMAINS_VORGABE = {'schalter': ['switch', 'input_boolean'], 'zahl': ['number', 'input_number']}   # ohne Stellweg-Art entity im Katalog
 _HHMM = re.compile(r'^([01][0-9]|2[0-3]):[0-5][0-9]\Z')
 _MD5 = re.compile(r'^[0-9a-f]{32}\Z')   # ANLAGE_V22 UMSCHALTEN_VORLAGEN_V1
+GERAET_FASSUNG_V2 = 'GERAET_V2'   # ANLAGE_V23 GERAET_V2_V1 (BAU2B par. 2): V1 gilt weiter, ohne die neuen Felder
+EINMAL_MODI = ('empfehlung', 'start_planen')   # V23 (BAU2B E3): ziel einmal modus; der erste = ohne Eintrag (wie heute); ueberschuss ist die Regel eigener Schalter (ziel ueberschuss)
+EINMAL_V2 = ('modus', 'dauer_min', 'fertig_w', 'fertig_min')   # V23: Felder des Ziels einmal, die nur GERAET_V2 traegt
+WORAUS_V2 = ('akku_bis_pct', 'netz_bis_ct')   # V23: woraus.gern/noetig -- auch Akku bzw. Netz (null|Zahl|Verweis)
+_SETZT_PFAD = re.compile(r'^[a-z0-9_]+(\.[a-z0-9_]+)*\Z')   # V23: Pfad in modi[].setzt
 _DIENST = re.compile(r'^[a-z_]+\.[a-z0-9_]+\Z')
 _MELDUNG = 'persistent_notification.'   # ein Schritt, der nur meldet, schreibt keine Entity
 _HELFER_DOMAINS = ('counter', 'input_boolean', 'input_number', 'input_select', 'input_text', 'input_datetime', 'timer')   # Helfer von HA: nie an einem Geraet (device)
@@ -1646,8 +1693,9 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
     fehlt = [k for k in _GERAET_PFLICHT if k not in g]
     if fehlt:
         return f + ['%s: Pflichtfelder fehlen: %s' % (wo, ', '.join(fehlt))]
-    if g['fassung'] != GERAET_FASSUNG:
-        f.append('%s: fassung %r statt %s' % (wo, g['fassung'], GERAET_FASSUNG))
+    v2 = GERAET_V2 and g['fassung'] == GERAET_FASSUNG_V2   # ANLAGE_V23 GERAET_V2_V1
+    if g['fassung'] != GERAET_FASSUNG and not v2:
+        f.append('%s: fassung %r statt %s' % (wo, g['fassung'], GERAET_FASSUNG + (' oder ' + GERAET_FASSUNG_V2 if GERAET_V2 else '')))
     if g.get('vorlage') is not None and g['vorlage'] not in _geraete_vorlagen():
         f.append('%s: unbekannte Vorlage %r (Katalog geraete_vorlagen)' % (wo, g['vorlage']))
     if not isinstance(g['name'], str) or not g['name'].strip():
@@ -1713,8 +1761,8 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                     f.append('%s (%s): %s nicht aus %s (Kontakt-Entity in falscher Domain)' % (w_, k['id'], k['entity'], '/'.join(dom)))
             if sch.get('entity') is not None:
                 f.append('%s: schalten entity nur bei art zahl' % wo)
-            if sch.get('normal') != 'aus':
-                f.append('%s: schalten normal %r -- ein Schalter ist normal aus' % (wo, sch.get('normal')))
+            if sch.get('normal') != 'aus' and not (v2 and sch.get('normal') == 'an'):   # V23 NORMAL_AN: GERAET_V2 darf normal an
+                f.append('%s: schalten normal %r -- ein Schalter ist normal aus%s' % (wo, sch.get('normal'), ' oder an' if v2 else ''))
         elif ka == 'zahl':
             e = sch.get('entity'); dom = _domains('zahl')
             if e is None:
@@ -1811,6 +1859,7 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
             elif _ist_verweis(fb):
                 f += _verweis_fehler(fb, wo + ': ziel fertig_bis', vl)
             f += _wert_fehler(zi['kwh'], wo + ': ziel kwh', vl, ab0=True)
+            f += _einmal_v2_fehler(zi, wo, vl, v2, ka, sch, le)   # ANLAGE_V23 GERAET_V2_V1
         elif za == 'ueberschuss':
             f += _wert_fehler(zi['budget_kwh_tag'], wo + ': ziel budget_kwh_tag', vl, ab0=True)
         elif za == 'speicher':   # ANLAGE_V22 SPEICHER_REGEL_V1
@@ -1851,6 +1900,16 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                     f.append('%s: woraus gern ueberschuss glaetten_min -- eine Zahl ueber 0' % wo)
                 if u['reserve'] != 'rang' and not (_zahl20(u['reserve']) and u['reserve'] == 0):
                     f.append('%s: woraus gern ueberschuss reserve %r -- rang oder 0' % (wo, u['reserve']))
+        for t_ in ('noetig', 'gern'):   # ANLAGE_V23 GERAET_V2_V1: auch aus dem Akku / aus dem Netz
+            for k_ in WORAUS_V2:
+                if k_ not in wr[t_]:
+                    continue
+                if not v2:
+                    f.append('%s: woraus %s %s nur mit fassung %s' % (wo, t_, k_, GERAET_FASSUNG_V2))
+                else:
+                    f += _wert_fehler(wr[t_][k_], '%s: woraus %s %s' % (wo, t_, k_), vl, null=True, ab0=(k_ == 'akku_bis_pct'))
+                    if k_ == 'akku_bis_pct' and _zahl20(wr[t_][k_]) and wr[t_][k_] > 100:
+                        f.append('%s: woraus %s akku_bis_pct %r -- hoechstens 100' % (wo, t_, wr[t_][k_]))
         bu = wr['budget']
         if bu is not None:
             if not isinstance(bu, dict) or sorted(bu) != ['heute_kwh', 'max_kwh', 'max_kwh_vorladen']:
@@ -1891,8 +1950,8 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
 
 def _vorlage_fehler(vid, v):
     wo = 'Vorlage %s' % vid
-    if not isinstance(v, dict) or sorted(v) != ['anzeige', 'schalten_art', 'text', 'vorschlag', 'ziel_art'] or any(not isinstance(v[k], str) or not v[k].strip() for k in ('text', 'anzeige')):
-        return ['%s: {text, anzeige, schalten_art, ziel_art, vorschlag}' % wo]
+    if not isinstance(v, dict) or sorted(k for k in v if k != 'modi') != ['anzeige', 'schalten_art', 'text', 'vorschlag', 'ziel_art'] or any(not isinstance(v[k], str) or not v[k].strip() for k in ('text', 'anzeige')):
+        return ['%s: {text, anzeige, schalten_art, ziel_art, vorschlag[, modi]}' % wo]
     f = _geraet_block_fehler(v['vorschlag'], wo + ' vorschlag', vl=True)
     if f:
         return f
@@ -1900,6 +1959,114 @@ def _vorlage_fehler(vid, v):
         f.append('%s: vorschlag nennt die Vorlage %r' % (wo, v['vorschlag'].get('vorlage')))
     if v['schalten_art'] != v['vorschlag']['schalten'].get('art') or v['ziel_art'] != v['vorschlag']['ziel'].get('art'):
         f.append('%s: schalten_art/ziel_art sind nicht die des Vorschlags' % wo)
+    if 'modi' in v:   # ANLAGE_V23 GERAET_V2_V1
+        f += _modi_fehler(vid, v)
+    return f
+
+
+def _setzt_objekt(setzt):
+    """ANLAGE_V23 GERAET_V2_V1: {pfad.mit.punkten: wert} -> verschachteltes Objekt (fuer _tief_mischen). ValueError bei kaputtem Pfad oder zwei Pfaden,
+    von denen einer im anderen liegt."""
+    if not isinstance(setzt, dict):
+        raise ValueError('setzt %s statt {pfad: wert}' % type(setzt).__name__)
+    r = {}; gebaut = {id(r)}   # die Objekte, die die Pfade bilden (nie ein Wert)
+    for p_ in sorted(setzt, key=str):
+        if not isinstance(p_, str) or not _SETZT_PFAD.match(p_):
+            raise ValueError('setzt: Pfad %r -- Schluessel a-z, 0-9, _ mit Punkten' % (p_,))
+        t_ = r; teile_ = p_.split('.')
+        for k_ in teile_[:-1]:
+            if k_ not in t_:
+                t_[k_] = {}; gebaut.add(id(t_[k_]))
+            elif id(t_[k_]) not in gebaut:
+                raise ValueError('setzt: Pfad %s liegt in einem anderen Pfad' % p_)
+            t_ = t_[k_]
+        if teile_[-1] in t_:
+            raise ValueError('setzt: Pfad %s liegt ueber einem anderen Pfad' % p_)
+        t_[teile_[-1]] = json.loads(json.dumps(setzt[p_]))
+    return r
+
+
+def _modus_block(v, m):
+    """V23: der Vorschlag der Vorlage v mit dem Modus m (tief gemischt, setzt gewinnt)."""
+    return _tief_mischen(v['vorschlag'], _setzt_objekt(m['setzt']))
+
+
+def _modi_fehler(vid, v):
+    """ANLAGE_V23 GERAET_V2_V1: die Liste modi einer Vorlage -- Form, ids, je Modus ein heiler Block (vl), der erste = der Vorschlag (die Vorgabe)."""
+    wo = 'Vorlage %s modi' % vid; M = v['modi']; f = []
+    if not isinstance(M, list) or not M:
+        return ['%s -- eine nicht leere Liste von {id, text, hinweis, setzt}' % wo]
+    ids = []
+    for i, m in enumerate(M):
+        w_ = '%s[%d]' % (wo, i)
+        if not isinstance(m, dict) or sorted(m) != ['hinweis', 'id', 'setzt', 'text'] or not isinstance(m['id'], str) or not _DING_ID.match(m['id']) \
+                or any(not isinstance(m[k], str) or not m[k].strip() for k in ('text', 'hinweis')):
+            f.append('%s -- {id (a-z, 0-9, _), text, hinweis, setzt}' % w_); continue
+        if m['id'] in ids:
+            f.append('%s: id %s doppelt' % (w_, m['id']))
+        ids.append(m['id'])
+        try:
+            B = _modus_block(v, m)
+        except ValueError as x_:
+            f.append('%s (%s): %s' % (w_, m['id'], x_)); continue
+        if B.get('fassung') == GERAET_FASSUNG_V2 and not GERAET_V2:
+            continue   # abgeschaltet: der Modus ist nicht waehlbar (vorlage_modus wirft), der Katalog bleibt heil
+        f += _geraet_block_fehler(B, '%s (%s)' % (w_, m['id']), vl=True)
+        if B.get('vorlage') != vid:
+            f.append('%s (%s): setzt die Vorlage auf %r' % (w_, m['id'], B.get('vorlage')))
+        if i == 0 and B != v['vorschlag']:
+            f.append('%s (%s): der erste Modus ist die Vorgabe -- er muss der Vorschlag sein (setzt nichts anderes)' % (w_, m['id']))
+    return f
+
+
+def vorlage_modus(vid, modus=None):
+    """ANLAGE_V23 GERAET_V2_V1: -> der Block der Vorlage vid mit dem Modus modus (None = der erste = die Vorgabe; eine Vorlage ohne modi: nur None,
+    dann der Vorschlag). KeyError bei unbekannter Vorlage oder unbekanntem Modus; ValueError bei kaputter Vorlage oder einem Modus mit GERAET_V2,
+    wenn GERAET_V2 abgeschaltet ist."""
+    V = _geraete_vorlagen()
+    if vid not in V:
+        raise KeyError('anlage: unbekannte Vorlage %r' % (vid,))
+    f = _vorlage_fehler(vid, V[vid])
+    if f:
+        raise ValueError('anlage: ' + f[0])
+    M = V[vid].get('modi') or []
+    if modus is None and not M:
+        return json.loads(json.dumps(V[vid]['vorschlag']))
+    m = M[0] if modus is None else next((x for x in M if x['id'] == modus), None)
+    if m is None:
+        raise KeyError('anlage: Vorlage %s kennt den Modus %r nicht' % (vid, modus))
+    B = _modus_block(V[vid], m)
+    if B.get('fassung') == GERAET_FASSUNG_V2 and not GERAET_V2:
+        raise ValueError('anlage: Modus %s der Vorlage %s braucht %s (abgeschaltet: GERAET_V2 = False)' % (m['id'], vid, GERAET_FASSUNG_V2))
+    return B
+
+
+def _einmal_v2_fehler(zi, wo, vl, v2, ka, sch, le):
+    """ANLAGE_V23 GERAET_V2_V1: ziel einmal -- modus, dauer_min, fertig_w, fertig_min (nur GERAET_V2)."""
+    neu_ = [k for k in EINMAL_V2 if k in zi]
+    if not v2:
+        return ['%s: ziel %s nur mit fassung %s' % (wo, ', '.join(neu_), GERAET_FASSUNG_V2)] if neu_ else []
+    f = []
+    mo = zi.get('modus', EINMAL_MODI[0])
+    if mo not in EINMAL_MODI:
+        f.append('%s: ziel modus %r unbekannt (%s)' % (wo, mo, ', '.join(EINMAL_MODI)))
+    for k in ('dauer_min', 'fertig_w', 'fertig_min'):
+        if k in zi:
+            f += _wert_fehler(zi[k], '%s: ziel %s' % (wo, k), vl, ab0=True)
+    if _zahl20(zi.get('dauer_min')) and zi['dauer_min'] <= 0:
+        f.append('%s: ziel dauer_min %r -- eine Zahl ueber 0' % (wo, zi['dauer_min']))
+    if mo == 'start_planen':
+        fehlt = [k for k in ('dauer_min', 'fertig_w', 'fertig_min') if k not in zi]
+        if fehlt:
+            f.append('%s: ziel modus start_planen ohne %s' % (wo, ', '.join(fehlt)))
+        if ka != 'schalter':
+            f.append('%s: ziel modus start_planen schaltet den Stecker -- schalten art schalter' % wo)
+        elif sch.get('normal') != 'an':
+            f.append('%s: ziel modus start_planen -- schalten normal an (ohne Plan laeuft das Geraet wie ohne Steuerung)' % wo)
+        if not vl and (not isinstance(le, dict) or le.get('messung') is None):
+            f.append('%s: ziel modus start_planen ohne leistung messung -- ohne Messung erkennt die Steuerung nie, dass das Geraet fertig ist' % wo)
+    elif mo == 'empfehlung' and 'modus' in zi and ka != 'empfehlung':
+        f.append('%s: ziel modus empfehlung schaltet nie -- schalten art empfehlung' % wo)
     return f
 
 
@@ -2294,6 +2461,310 @@ def _pruefe_ersatz():
     return f
 
 
+# ---------------------------------------------------------------- ANLAGE_V23: Overlay der App, Einstellungen, Ziel optimierung
+APP_FASSUNG = 'ANLAGE_APP_V1'   # MERGE_APP_V1: das Overlay der App (BAU2B par. 1)
+_APP_SCHLUESSEL = ('fassung', 'stand', 'von', 'dinge_dazu', 'stellwege', 'ziele', 'einstellungen')
+_APP_DING = ('id', 'platz', 'text', 'rollen', 'geraet')   # ein Ding des Overlays; art ist immer verbraucher (ein Geraet ohne Platz)
+EIN_GRUPPEN = ('W\u00e4rmepumpe', 'Puffer', 'Akku', 'Netz', 'Holz', 'Urlaub', 'Ger\u00e4te', 'Sicherheit')   # EINSTELLUNG_V1 (BAU2B par. 2)
+_EIN_SCHLUESSEL = ('bereich', 'einheit', 'fortgeschritten', 'gruppe', 'hinweis', 'id', 'leser', 'rolle', 'schritt', 'text', 'vorgabe')
+_EIN_OPTIONAL = ('nur_rolle',)   # NUR_ROLLE_V1: Felder, die ein Eintrag tragen darf
+_EIN_ID = re.compile(r'^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\Z')
+_MD5_8 = re.compile(r'^[0-9a-f]{8}\Z')
+
+
+def overlay_bytes(overlay):
+    """MERGE_APP_V1: die Bytes, als die der Motor das Overlay schreibt (JSON, ASCII, Einzug 1, Zeilenende) -- md5 in app_overlay passt dann zur Datei."""
+    return (json.dumps(overlay, ensure_ascii=True, indent=1) + '\n').encode('ascii')
+
+
+def merge_app(basis, overlay, kat=None):
+    """ANLAGE_V23 MERGE_APP_V1 (BAU2B par. 1): (Basis, Overlay der App) -> (merged, befunde). Rein: keine Datei (der Katalog aus kat, sonst katalog()).
+    overlay None -> eine tiefe Kopie der Basis und []. Was ein Befund ist, wird nicht uebernommen (der Rest schon); der Motor schreibt nur, wenn
+    befunde leer ist und pruefe_mit(merged) keinen Befund hat, den pruefe_mit(basis) nicht hat."""
+    import copy, hashlib
+    M = copy.deepcopy(basis)
+    if overlay is None:
+        return M, []
+    if not MERGE_APP:
+        return M, ['Overlay: abgeschaltet (MERGE_APP = False) -- es gilt die Basis']
+    if isinstance(overlay, (bytes, bytearray, str)):
+        roh = overlay.encode('utf-8') if isinstance(overlay, str) else bytes(overlay)
+        try:
+            ov = json.loads(roh.decode('utf-8'))
+        except (ValueError, UnicodeDecodeError):
+            return M, ['Overlay: kein JSON -- nicht uebernommen']
+    else:
+        ov = overlay
+        try:
+            roh = overlay_bytes(ov)
+        except (TypeError, ValueError):
+            return M, ['Overlay: kein JSON-Objekt -- nicht uebernommen']
+    if not isinstance(ov, dict) or ov.get('fassung') != APP_FASSUNG:
+        return M, ['Overlay: fassung %r statt %s -- nicht uebernommen' % (ov.get('fassung') if isinstance(ov, dict) else type(ov).__name__, APP_FASSUNG)]
+    if not isinstance(M, dict):
+        return M, ['Overlay: die Basis ist kein Objekt -- nicht uebernommen']
+    K = kat if kat is not None else katalog()
+    B = ['Overlay: unbekannter Schluessel %s (erlaubt: %s)' % (k, ', '.join(_APP_SCHLUESSEL)) for k in sorted(ov, key=str) if k not in _APP_SCHLUESSEL]
+    for k in ('stand', 'von'):
+        if ov.get(k) is not None and not isinstance(ov[k], str):
+            B.append('Overlay: %s -- ein Text' % k)
+    # dinge_dazu: hinten an dinge
+    dd = ov.get('dinge_dazu', []); neu_ids = []
+    if not isinstance(dd, list):
+        B.append('Overlay: dinge_dazu -- eine Liste'); dd = []
+    if dd and not isinstance(M.get('dinge'), list):
+        B.append('Overlay: die Basis hat keine Liste dinge -- dinge_dazu nicht uebernommen'); dd = []
+    ids = {d.get('id') for d in (M.get('dinge') or []) if isinstance(d, dict)} if dd else set()
+    for i, d in enumerate(dd):
+        n = d.get('id') if isinstance(d, dict) else None
+        wo = 'Overlay: dinge_dazu[%d]%s' % (i, (' (%s)' % n) if isinstance(n, str) else '')
+        if not isinstance(d, dict) or not isinstance(n, str) or not _DING_ID.match(n):
+            B.append('%s -- {id (a-z, 0-9, _), platz null, text, geraet}' % wo); continue
+        fremd = sorted(str(k) for k in d if k not in _APP_DING)
+        if fremd:
+            B.append('%s: unbekannte Schluessel %s -- nicht uebernommen' % (wo, ', '.join(fremd))); continue
+        if n in ids:
+            B.append('%s: die id gibt es schon (Basis oder doppelt) -- nicht uebernommen' % wo); continue
+        if d.get('platz') is not None:
+            B.append('%s: platz %r -- ein Geraet der App steht ohne Platz (null), nicht uebernommen' % (wo, d.get('platz'))); continue
+        g = d.get('geraet')
+        if not isinstance(g, dict):
+            B.append('%s: ohne Block geraet -- nicht uebernommen' % wo); continue
+        if g.get('stellweg') is not None:
+            B.append('%s: geraet.stellweg %r -- ein Geraet der App hat seinen eigenen Stellweg ding_%s (null), nicht uebernommen' % (wo, g.get('stellweg'), n)); continue
+        t = d.get('text') if isinstance(d.get('text'), str) and d.get('text') else (g.get('name') if isinstance(g.get('name'), str) and g.get('name') else n)
+        M['dinge'].append({'id': n, 'art': 'verbraucher', 'platz': None, 'text': t, 'rollen': copy.deepcopy(d.get('rollen', {})), 'kennwerte': {},
+                           'geraet': copy.deepcopy(g)})
+        ids.add(n); neu_ids.append(n)
+    # stellwege: nur ding_<id> der uebernommenen dinge_dazu, nur Namen, die die Basis nicht hat
+    sw = ov.get('stellwege', {})
+    if not isinstance(sw, dict):
+        B.append('Overlay: stellwege -- {ding_<id>: steller}'); sw = {}
+    if sw and M.get('stellwege') is not None and not isinstance(M.get('stellwege'), dict):
+        B.append('Overlay: die Basis hat stellwege, aber kein Objekt -- stellwege nicht uebernommen'); sw = {}
+    for a in sorted(sw, key=str):
+        if a in (M.get('stellwege') or {}):
+            B.append('Overlay: stellwege %s steht schon in der Basis -- nicht uebernommen' % a)
+        elif a not in [DING_VOR + x for x in neu_ids]:
+            B.append('Overlay: stellwege %s -- nur ding_<id> eines Geraets aus dinge_dazu, nicht uebernommen' % a)
+        else:
+            M.setdefault('stellwege', {})[a] = copy.deepcopy(sw[a])
+    # ziele: je Schluessel, nur Werte des Katalogs
+    zl = ov.get('ziele', {}); KZ = K.get('ziele') if isinstance(K.get('ziele'), dict) else {}
+    if not isinstance(zl, dict):
+        B.append('Overlay: ziele -- {name: wert}'); zl = {}
+    if zl and M.get('ziele') is not None and not isinstance(M.get('ziele'), dict):
+        B.append('Overlay: die Basis hat ziele, aber kein Objekt -- ziele nicht uebernommen'); zl = {}
+    for z in sorted(zl, key=str):
+        if not isinstance(KZ.get(z), dict):
+            B.append('Overlay: Ziel %s nicht im Katalog -- nicht uebernommen' % z)
+        elif isinstance(zl[z], (dict, list)) or zl[z] not in (KZ[z].get('werte') or []):
+            B.append('Overlay: Ziel %s = %r ist kein Wert des Katalogs -- nicht uebernommen' % (z, zl[z]))
+        else:
+            M.setdefault('ziele', {})[z] = zl[z]
+    # einstellungen: nur ids des Katalogs, Zahl im Bereich
+    if 'einstellungen' in ov:
+        E = ov['einstellungen']; KE = _ein_katalog(K)
+        if not isinstance(E, dict):
+            B.append('Overlay: einstellungen -- {id: Zahl}'); E = {}
+        M['einstellungen'] = {}
+        for i in sorted(E, key=str):
+            if i not in KE:
+                B.append('Overlay: Einstellung %s nicht im Katalog -- nicht uebernommen' % i)
+            elif _einstellung_fehler(KE[i], K):
+                B.append('Overlay: Einstellung %s -- der Katalog-Eintrag ist kaputt, nicht uebernommen' % i)
+            elif not _im_bereich(E[i], KE[i]):
+                B.append('Overlay: Einstellung %s = %r -- keine Zahl im Bereich %s, nicht uebernommen' % (i, E[i], KE[i].get('bereich')))
+            else:
+                M['einstellungen'][i] = E[i]
+    M['app_overlay'] = {'stand': ov.get('stand') if isinstance(ov.get('stand'), str) else None, 'md5': hashlib.md5(roh).hexdigest()[:8]}
+    return M, B
+
+
+def pruefe_mit(standort_, kat=None):
+    """MERGE_APP_V1: pruefe() an einem Standort im Speicher (ohne Datei) -- mit dem Katalog kat oder dem dieses Ordners. Der Zwischenspeicher dieses
+    Moduls ist danach wie vorher."""
+    import copy
+    pa, pk = os.path.join(ordner(), 'anlage.json'), os.path.join(ordner(), 'katalog.json')
+    K = copy.deepcopy(kat) if kat is not None else katalog()
+    alt = dict(_C)
+    try:
+        _C.clear(); _C[pa] = copy.deepcopy(standort_); _C[pk] = K
+        return pruefe()
+    finally:
+        _C.clear(); _C.update(alt)
+
+
+def _ein_katalog(kat=None):
+    """EINSTELLUNG_V1: {id: Eintrag} der Katalog-Liste einstellungen (der erste je id; {} ohne Abschnitt)."""
+    L = (kat if kat is not None else katalog()).get('einstellungen')
+    r = {}
+    for e in (L if isinstance(L, list) else []):
+        if isinstance(e, dict) and isinstance(e.get('id'), str) and e['id'] not in r:
+            r[e['id']] = e
+    return r
+
+
+def _im_bereich(w, e):
+    b = e.get('bereich') if isinstance(e, dict) else None
+    return _zahl20(w) and isinstance(b, list) and len(b) == 2 and all(_zahl20(x) for x in b) and b[0] <= w <= b[1]
+
+
+def _einstellung_fehler(e, K=None):
+    """EINSTELLUNG_V1: die Befunde eines Eintrags der Katalog-Liste einstellungen (Form BAU2B par. 2)."""
+    K = K if K is not None else katalog()
+    if not isinstance(e, dict):
+        return ['Einstellung %s statt {id, gruppe, text, hinweis, einheit, bereich, schritt, vorgabe, rolle, fortgeschritten, leser}' % type(e).__name__]
+    i = e.get('id'); wo = 'Einstellung %s' % (i if isinstance(i, str) else repr(i)); f = []
+    if sorted(str(k) for k in e if k not in _EIN_OPTIONAL) != list(_EIN_SCHLUESSEL):   # NUR_ROLLE_V1: dazu darf nur_rolle stehen
+        f.append('%s: Schluessel %s statt %s' % (wo, ', '.join(sorted(str(k) for k in e)), ', '.join(_EIN_SCHLUESSEL)))
+    if 'nur_rolle' in e:   # NUR_ROLLE_V1
+        if not isinstance(e['nur_rolle'], bool):
+            f.append('%s: nur_rolle -- true oder false' % wo)
+        elif e['nur_rolle'] and e.get('rolle') is None:
+            f.append('%s: nur_rolle ohne Rolle -- wer liest sie dann?' % wo)
+    if not isinstance(i, str) or not _EIN_ID.match(i) or len(i) > 64:
+        f.append('%s: id -- a-z, 0-9, _ mit Punkten, hoechstens 64 Zeichen' % wo)
+    if e.get('gruppe') not in EIN_GRUPPEN:
+        f.append('%s: gruppe %r -- eine von %s' % (wo, e.get('gruppe'), ', '.join(EIN_GRUPPEN)))
+    for k in ('text', 'hinweis'):
+        if not isinstance(e.get(k), str) or not e[k].strip():
+            f.append('%s: %s -- ein Text in Klartext' % (wo, k))
+    if not isinstance(e.get('einheit'), str):
+        f.append('%s: einheit -- ein Text (leer ohne Einheit)' % wo)
+    b = e.get('bereich')
+    if not (isinstance(b, list) and len(b) == 2 and all(_zahl20(x) for x in b) and b[0] < b[1]):
+        f.append('%s: bereich %r -- [lo, hi] mit lo < hi' % (wo, b))
+    elif not _im_bereich(e.get('vorgabe'), e):
+        f.append('%s: vorgabe %r -- eine Zahl im Bereich %s' % (wo, e.get('vorgabe'), b))
+    if not _zahl20(e.get('schritt')) or e['schritt'] <= 0:
+        f.append('%s: schritt %r -- eine Zahl ueber 0' % (wo, e.get('schritt')))
+    r = e.get('rolle')
+    if r is not None:
+        KE = K.get('eintraege') if isinstance(K.get('eintraege'), dict) else {}
+        if not isinstance(r, str) or not isinstance(KE.get(r), dict):
+            f.append('%s: rolle %r -- ein Schluessel des Katalogs oder null' % (wo, r))
+        elif KE[r].get('liste'):
+            f.append('%s: rolle %s ist eine Listen-Rolle' % (wo, r))
+    if not isinstance(e.get('fortgeschritten'), bool):
+        f.append('%s: fortgeschritten -- true oder false' % wo)
+    L = e.get('leser')
+    if not isinstance(L, list) or not L or any(not isinstance(x, str) or not x.strip() for x in L) or len(set(x for x in L if isinstance(x, str))) != len(L):
+        f.append('%s: leser -- eine Liste verschiedener Dateien (wer die Einstellung liest)' % wo)
+    return f
+
+
+def _ein(id_):
+    """-> der Katalog-Eintrag; KeyError unbekannt, ValueError kaputt."""
+    e = _ein_katalog().get(id_)
+    if e is None:
+        raise KeyError('anlage: unbekannte Einstellung %r (nicht im Katalog)' % (id_,))
+    f = _einstellung_fehler(e)
+    if f:
+        raise ValueError('anlage: ' + f[0])
+    return e
+
+
+def einstellung_entity(id_):
+    """EINSTELLUNG_V1: -> die Entity der Rolle der Einstellung an diesem Standort oder None (keine Rolle, nicht zugeordnet). KeyError bei unbekannter id."""
+    e = _ein(id_)
+    if e.get('rolle') is None:
+        return None
+    try:
+        return ent(e['rolle'])
+    except RolleFehlt:
+        return None
+
+
+def _als_zahl(z):
+    if isinstance(z, dict):
+        z = z.get('state')
+    if isinstance(z, bool) or z is None:
+        return None
+    try:
+        w = float(z)
+    except (TypeError, ValueError):
+        return None
+    return w if math.isfinite(w) else None
+
+
+def einstellung(id_, lesen=None):
+    """ANLAGE_V23 EINSTELLUNG_V1 (BAU2B E6): -> (wert, quelle) mit quelle app | rolle | vorgabe. app: anlage.json einstellungen (Zahl im Bereich;
+    nur mit EINSTELLUNG); rolle: lesen(entity) -> Zustand (Text, Zahl oder Objekt mit state) als Zahl im Bereich (float); unlesbar, ausser Bereich
+    oder ohne lesen -> die naechste Quelle; vorgabe: der Katalog. KeyError bei unbekannter id (wie ent())."""
+    e = _ein(id_)
+    if EINSTELLUNG:
+        S = standort().get('einstellungen')
+        w = S.get(id_) if isinstance(S, dict) else None
+        if _im_bereich(w, e):
+            return w, 'app'
+    if lesen is not None and e.get('rolle') is not None:
+        x = einstellung_entity(id_)
+        if x is not None:
+            try:
+                w = _als_zahl(lesen(x))
+            except Exception:   # die Lesestelle des Aufrufers scheitert: die Rolle ist unlesbar
+                w = None
+            if w is not None and _im_bereich(w, e):
+                return w, 'rolle'
+    return e['vorgabe'], 'vorgabe'
+
+
+def einstellungen(lesen=None):
+    """EINSTELLUNG_V1: -> [{...Katalogfelder, wert, quelle, entity}] in der Folge des Katalogs ([] ohne Abschnitt). ValueError bei einem kaputten Eintrag."""
+    r = []
+    for i, e in _ein_katalog().items():
+        w, q = einstellung(i, lesen)
+        r.append(dict(json.loads(json.dumps(e)), wert=w, quelle=q, entity=einstellung_entity(i)))
+    return r
+
+
+def _pruefe_v23():
+    """ANLAGE_V23: Katalog einstellungen und ziele (werte_hinweis), Standort einstellungen und app_overlay, abgeschaltete Schalter."""
+    f = []; K = katalog()
+    L = K.get('einstellungen')
+    if L is not None:
+        if not isinstance(L, list):
+            f.append('Katalog einstellungen: %s statt einer Liste' % type(L).__name__)
+        else:
+            gesehen = set()
+            for e in L:
+                f += ['Katalog ' + x for x in _einstellung_fehler(e, K)]
+                if isinstance(e, dict) and isinstance(e.get('id'), str):
+                    if e['id'] in gesehen:
+                        f.append('Katalog Einstellung %s: id doppelt' % e['id'])
+                    gesehen.add(e['id'])
+    for z, d in sorted((K.get('ziele') or {}).items()):
+        if not isinstance(d, dict):
+            continue
+        W = d.get('werte') or []
+        for fe in ('werte_anzeige', 'werte_hinweis'):
+            if fe in d or z == OPTIMIERUNG_ZIEL:
+                x = d.get(fe)
+                if not isinstance(x, dict) or sorted(x) != sorted(str(w) for w in W) or any(not isinstance(v, str) or not v.strip() for v in x.values()):
+                    f.append('Ziel %s: %s -- je Wert ein Text in Klartext' % (z, fe))
+    S = standort()
+    if 'einstellungen' in S:
+        E = S['einstellungen']; KE = _ein_katalog(K)
+        if not isinstance(E, dict):
+            f.append('einstellungen: %s statt {id: Zahl}' % type(E).__name__)
+        else:
+            for i in sorted(E, key=str):
+                if i not in KE:
+                    f.append('Einstellung %s: nicht im Katalog' % i)
+                elif not _im_bereich(E[i], KE[i]):
+                    f.append('Einstellung %s: %r keine Zahl im Bereich %s' % (i, E[i], KE[i].get('bereich')))
+            if E and not EINSTELLUNG:
+                f.append('einstellungen: die Werte der App gelten nicht (abgeschaltet: EINSTELLUNG = False)')
+    if 'app_overlay' in S:
+        o = S['app_overlay']
+        if not isinstance(o, dict) or sorted(o) != ['md5', 'stand'] or not (o['stand'] is None or isinstance(o['stand'], str)) or not isinstance(o['md5'], str) or not _MD5_8.match(o['md5']):
+            f.append('app_overlay: %r statt {stand, md5: 8 Hex}' % (o,))
+    if not OPTIMIERUNG and isinstance(S.get('ziele'), dict) and S['ziele'].get(OPTIMIERUNG_ZIEL, OPTIMIERUNG_VORGABE) != OPTIMIERUNG_VORGABE:
+        f.append('Ziel %s: %r gilt nicht (abgeschaltet: OPTIMIERUNG = False) -- es gilt %s' % (OPTIMIERUNG_ZIEL, S['ziele'][OPTIMIERUNG_ZIEL], OPTIMIERUNG_VORGABE))
+    return f
+
+
 def pruefe():
     """-> Liste der Fehler (leer = gut): Zuordnung zu unbekannten Schluesseln, Pflicht-Rolle fehlt, Form oder Domain falsch, Doppel;
     ANLAGE_V2: Bausteine -- unbekannt, nicht erklaert, nicht true/false, an ohne ihre Rollen, aus mit zugeordneten Rollen.
@@ -2438,7 +2909,7 @@ def pruefe():
             f.append('bekannt %s: an einer Listen-Rolle nicht moeglich' % k)
         elif not isinstance(SBK[k], str) or not SBK[k].strip():
             f.append('bekannt %s: ohne Grund' % k)
-    return f
+    return f + _pruefe_v23()
 
 
 def _pruefe_adapter():
@@ -4123,7 +4594,7 @@ def selftest():
                         s21(g21('v21a', k21()), stellwege={'ding_v21a': st_}); ck(len(pruefe()) == len(p0) + 1 and wg(stellweg, 'ding_v21a') == 'ValueError' and wg(geraet, 'v21a') == 'ValueError', 'V21: Steller %r am Geraet -> Befund, stellweg() und geraet() werfen' % (st_,))
                     # kaputte Bloecke: je Regel ein Befund, geraet() und geraete() werfen, ein heiles zweites Geraet bleibt lesbar
                     for tag_, b_, muster_ in (('kein Objekt', 'switch.x', 'geraet str statt'), ('Pflicht fehlt', {k_: v_ for k_, v_ in k21(vorlage=None, **{k2_: VS[k2_] for k2_ in ('rang', 'schalten', 'leistung', 'ziel', 'woraus')}).items()}, 'Pflichtfelder fehlen: schutz'),
-                                              ('fassung', k21(fassung='GERAET_V2'), 'fassung'), ('Vorlage unbekannt', k21(vorlage='gibt_es_nicht'), 'unbekannte Vorlage'),
+                                              ('fassung', k21(fassung='GERAET_V3'), 'fassung'), ('Vorlage unbekannt', k21(vorlage='gibt_es_nicht'), 'unbekannte Vorlage'),
                                               ('Schluessel fremd', k21(farbe='rot'), 'unbekannte Schluessel farbe'), ('schalten art', k21(schalten={'art': 'dimmer'}), 'schalten art'),
                                               ('ziel art', k21(ziel={'art': 'glueck'}), 'ziel art'), ('Profil unbekannt', k21(schalten={'profil': 'gibt_es_nicht'}), 'unbekanntes Profil'),
                                               ('Kontakt-Domain', k21(schalten={'kontakte': [{'id': 'k', 'entity': 'sensor.v21a', 'ziel': None}]}), 'falscher Domain'),
@@ -4339,6 +4810,224 @@ def selftest():
                             if cz_:   # die aufgeloesten Entities des Profils zaehlen: ein Kontakt eines anderen Geraets auf einem Zaehler des Profils -> zwei Schreiber
                                 n_ = s22(lambda z_, g_: None, g21('v22z', k21(ha_regel=['automation.v22z'], ha_regel_ids=['v22z'], schalten={'kontakte': [{'id': 'k', 'entity': cz_[0], 'ziel': None}]})))
                                 ck(any(('zwei Schreiber -- %s' % cz_[0]) in x_ and 'Geraet %s' % wp_ in x_ for x_ in n_), 'V22: die aufgeloeste Entity des Profils (%s) zaehlt fuer zwei Schreiber %s' % (cz_[0], n_[:2]))
+                    # ---------------------------------------------------------------- ANLAGE_V23 (Paket 13 Strang A): MERGE_APP_V1, EINSTELLUNG_V1, GERAET_V2_V1, OPTIMIERUNG_V1
+                    import hashlib as _hl
+                    def sch23(name_, wert_, fn_):   # ein Schalter oben im Modul kurz umgelegt (der Rueckweg in einer Zeile)
+                        alt_ = globals()[name_]; globals()[name_] = wert_
+                        try:
+                            neu_laden(); return fn_()
+                        finally:
+                            globals()[name_] = alt_; neu_laden()
+                    s11(S0); S0_roh = json.dumps(S0)
+                    # MERGE_APP_V1 ohne Overlay: tiefe Kopie, keine Befunde, json.dumps gleich -- am Standort ohne und mit Geraeten
+                    for B_ in [x_ for x_ in (S0, SG) if x_ is not None]:
+                        M_, b_ = merge_app(B_, None, KK)
+                        ck(b_ == [] and M_ is not B_ and M_ == B_ and json.dumps(M_) == json.dumps(B_) and json.dumps(M_, ensure_ascii=False, indent=1) == json.dumps(B_, ensure_ascii=False, indent=1),
+                           'V23: merge_app ohne Overlay -> Kopie, json.dumps gleich, keine Befunde')
+                        M_['dinge'][0]['id'] = 'v23_geaendert'; ck(B_['dinge'][0]['id'] != 'v23_geaendert', 'V23: merge_app ohne Overlay -> tiefe Kopie (die Basis bleibt)')
+                    ck(merge_app(S0, None)[1] == [] and json.dumps(merge_app(S0, None)[0]) == json.dumps(S0), 'V23: merge_app ohne kat liest den Katalog')
+                    # Einstellungen im Katalog (V37 traegt []: Test-Eintraege; Strang F liefert den Inhalt)
+                    ei_ = sorted(k_ for k_, e_ in KK['eintraege'].items() if e_.get('gruppe') == 'eigen' and not e_.get('liste') and isinstance(e_.get('eid'), str))
+                    re_ = None
+                    for k_ in sorted(k_ for k_, e_ in KK['eintraege'].items() if e_.get('gruppe') == 'rolle' and not e_.get('liste')):
+                        try:
+                            ent(k_)
+                        except RolleFehlt:
+                            re_ = k_; break
+                    def ein23(**ueber):
+                        b_ = {'id': 'v23.a', 'gruppe': 'Netz', 'text': 'Testwert', 'hinweis': 'falsch: der Test merkt es', 'einheit': 'kW', 'bereich': [0, 10],
+                              'schritt': 0.5, 'vorgabe': 4, 'rolle': ei_[0] if ei_ else None, 'fortgeschritten': False, 'leser': ['verteiler.py']}
+                        b_.update(ueber); return b_
+                    KE = json.loads(json.dumps(KK)); KE['einstellungen'] = [ein23(), ein23(id='v23.b', gruppe=EIN_GRUPPEN[0], rolle=None, bereich=[1, 3], vorgabe=2, schritt=1, fortgeschritten=True)]
+                    if re_:
+                        KE['einstellungen'].append(ein23(id='v23.c', rolle=re_))
+                    s11(S0, KE); ck(pruefe() == p0, 'V23: Katalog mit heilen Einstellungen -> kein Befund %s' % [x_ for x_ in pruefe() if x_ not in p0][:2])
+                    ck(einstellung('v23.a') == (4, 'vorgabe') and einstellung('v23.b') == (2, 'vorgabe'), 'V23: ohne lesen -> Vorgabe (die Rolle wird uebersprungen)')
+                    if ei_:
+                        ck(einstellung_entity('v23.a') == ent(ei_[0]) and einstellung_entity('v23.b') is None, 'V23: einstellung_entity -> Entity der Rolle bzw. None')
+                        gel_ = []
+                        def les_(w_):
+                            def f_(e_):
+                                gel_.append(e_)
+                                if isinstance(w_, Exception):
+                                    raise w_
+                                return w_
+                            return f_
+                        ck(einstellung('v23.a', les_('7')) == (7.0, 'rolle') and gel_ == [ent(ei_[0])], 'V23: Rolle lesbar im Bereich -> rolle (float), gelesen wird die Entity der Rolle')
+                        ck(einstellung('v23.a', les_({'state': '3.5'})) == (3.5, 'rolle') and einstellung('v23.a', les_(6)) == (6.0, 'rolle'), 'V23: Zustand als Objekt oder Zahl')
+                        for w_, t_ in (('unavailable', 'unavailable'), ('11', 'ueber dem Bereich'), ('-1', 'unter dem Bereich'), (None, 'None'), (True, 'bool'), ('nan', 'nan'),
+                                       (RuntimeError('x'), 'lesen wirft'), ({'state': 'unknown'}, 'Objekt unknown')):
+                            ck(einstellung('v23.a', les_(w_)) == (4, 'vorgabe'), 'V23: Rolle %s -> Vorgabe' % t_)
+                        ck(einstellung('v23.b', les_('2.5')) == (2, 'vorgabe'), 'V23: ohne Rolle wird nie gelesen')
+                    if re_:
+                        ck(einstellung_entity('v23.c') is None and einstellung('v23.c', lambda e_: '5') == (4, 'vorgabe'), 'V23: Rolle hier nicht zugeordnet -> None, Vorgabe')
+                    ck(wg(einstellung, 'v23.x') == 'KeyError' and wg(einstellung_entity, 'v23.x') == 'KeyError', 'V23: unbekannte Einstellung -> KeyError')
+                    L_ = einstellungen()
+                    ck([x_['id'] for x_ in L_] == [x_['id'] for x_ in KE['einstellungen']] and L_[0]['wert'] == 4 and L_[0]['quelle'] == 'vorgabe' and L_[0]['text'] == 'Testwert'
+                       and L_[1]['fortgeschritten'] is True and 'entity' in L_[0], 'V23: einstellungen() -> Katalogfelder + wert, quelle, entity in der Folge des Katalogs')
+                    # Werte der App im Standort
+                    s21(K_=KE, einstellungen={'v23.a': 6, 'v23.b': 3}); ck(einstellung('v23.a', lambda e_: '7') == (6, 'app') and einstellung('v23.b') == (3, 'app') and pruefe() == p0,
+                                                                           'V23: Wert der App gewinnt vor Rolle und Vorgabe, kein Befund')
+                    ck(einstellungen()[0]['quelle'] == 'app', 'V23: einstellungen() nennt die Quelle app')
+                    ck(sch23('EINSTELLUNG', False, lambda: (s21(K_=KE, einstellungen={'v23.a': 6}), einstellung('v23.a', lambda e_: '7'), pruefe())[1:]) ==
+                       (((7.0, 'rolle') if ei_ else (4, 'vorgabe')), p0 + ['einstellungen: die Werte der App gelten nicht (abgeschaltet: EINSTELLUNG = False)']),
+                       'V23: Schalter EINSTELLUNG aus -> Rolle/Vorgabe, pruefe() sagt es')
+                    for E_, m_ in (({'v23.a': 12}, 'keine Zahl im Bereich'), ({'v23.x': 1}, 'nicht im Katalog'), ({'v23.a': True}, 'keine Zahl'), ([1], 'statt {id: Zahl}')):
+                        s21(K_=KE, einstellungen=E_)
+                        ck(len(pruefe()) == len(p0) + 1 and any(m_ in x_ for x_ in pruefe()) and einstellung('v23.a') == (4, 'vorgabe'), 'V23: Standort einstellungen %r -> Befund, Vorgabe' % (E_,))
+                    s21(K_=KE, app_overlay={'stand': '2026-12-15T10:00:00+01:00', 'md5': 'abcdef01'}); ck(pruefe() == p0, 'V23: app_overlay heil -> kein Befund')
+                    for o_ in ({'stand': None, 'md5': 'ABCDEF01'}, {'md5': 'abcdef01'}, 'x', {'stand': 3, 'md5': 'abcdef01'}):
+                        s21(K_=KE, app_overlay=o_); ck(len(pruefe()) == len(p0) + 1 and any(x_.startswith('app_overlay') for x_ in pruefe()), 'V23: app_overlay %r -> Befund' % (o_,))
+                    # Katalog einstellungen kaputt
+                    for e_, m_ in ((ein23(gruppe='Garten'), 'gruppe'), (ein23(vorgabe=11), 'vorgabe'), (ein23(bereich=[5, 5]), 'bereich'), (ein23(schritt=0), 'schritt'),
+                                   (ein23(rolle='gibt.es_nicht'), 'rolle'), (ein23(leser=[]), 'leser'), (ein23(fortgeschritten=1), 'fortgeschritten'), (ein23(hinweis=' '), 'hinweis'),
+                                   (ein23(id='V23 A'), 'id'), (ein23(einheit=None), 'einheit'), (dict(ein23(), extra=1), 'Schluessel'), (ein23(vorgabe=True), 'vorgabe')):
+                        K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [e_]
+                        s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
+                        ck(n_ and all(x_.startswith('Katalog Einstellung') for x_ in n_) and any(m_ in x_ for x_ in n_) and wg(einstellung, e_['id']) == 'ValueError',
+                           'V23: Katalog-Einstellung kaputt (%s) -> Befund, einstellung() wirft %s' % (m_, n_[:1]))
+                    K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(), ein23()]
+                    s11(S0, K_); ck(any('id doppelt' in x_ for x_ in pruefe()), 'V23: Einstellung doppelt -> Befund')
+                    K_['einstellungen'] = {'v23.a': ein23()}; s11(S0, K_); ck(any('Katalog einstellungen: dict statt einer Liste' in x_ for x_ in pruefe()), 'V23: einstellungen kein Liste -> Befund')
+                    # NUR_ROLLE_V1: nur_rolle (bool, nur mit Rolle) ist erlaubt, einstellungen() traegt es weiter
+                    for e_, gut_ in ((ein23(nur_rolle=True, rolle='x.y'), None), (ein23(nur_rolle=False, rolle=None), None), (ein23(nur_rolle=1), 'nur_rolle -- true oder false'),
+                                     (ein23(nur_rolle=True, rolle=None), 'nur_rolle ohne Rolle'), (dict(ein23(), nur_rolle=None), 'nur_rolle -- true oder false')):
+                        K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [e_]
+                        if gut_ is None and e_.get('rolle') == 'x.y':
+                            if not ei_:
+                                continue
+                            e_['rolle'] = ei_[0]
+                        s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
+                        if gut_ is None:
+                            ck(n_ == [] and einstellungen()[0].get('nur_rolle') is e_['nur_rolle'], 'NUR_ROLLE_V1: nur_rolle %r -> kein Befund, einstellungen() traegt es %s' % (e_['nur_rolle'], n_[:1]))
+                        else:
+                            ck(len(n_) == 1 and gut_ in n_[0] and wg(einstellung, e_['id']) == 'ValueError', 'NUR_ROLLE_V1: %s -> Befund %s' % (gut_, n_[:1]))
+                    s11(S0); ck(isinstance(einstellungen(), list) and pruefe() == p0, 'V23: der echte Katalog -> einstellungen() leer oder heil %s' % pruefe()[-1:])
+                    # MERGE_APP_V1 mit Overlay
+                    def ov23(**ueber):
+                        o_ = {'fassung': 'ANLAGE_APP_V1', 'stand': '2026-12-15T10:00:00+01:00', 'von': 'test',
+                              'dinge_dazu': [{'id': 'v23a', 'platz': None, 'text': 'Dose', 'geraet': k21(ha_regel=[], ha_regel_ids=[], schalten={'kontakte': [{'id': 'k', 'entity': 'switch.v23a', 'ziel': None}]})}],
+                              'stellwege': {'ding_v23a': 'ha_profil'}, 'ziele': {'optimierung': 'netz'}, 'einstellungen': {'v23.a': 5}}
+                        o_.update(ueber); return o_
+                    O_ = ov23(); M_, b_ = merge_app(S0, O_, KE)
+                    ck(b_ == [] and len(M_['dinge']) == len(S0['dinge']) + 1 and M_['dinge'][-1] == {'id': 'v23a', 'art': 'verbraucher', 'platz': None, 'text': 'Dose', 'rollen': {}, 'kennwerte': {}, 'geraet': O_['dinge_dazu'][0]['geraet']}
+                       and M_['stellwege']['ding_v23a'] == 'ha_profil' and M_['ziele']['optimierung'] == 'netz' and M_['einstellungen'] == {'v23.a': 5}
+                       and M_['app_overlay'] == {'stand': O_['stand'], 'md5': _hl.md5(overlay_bytes(O_)).hexdigest()[:8]} and M_['dinge'][:-1] == S0['dinge'],
+                       'V23: merge_app -- Ding hinten an, Stellweg, Ziel, Einstellung, app_overlay %s' % b_[:2])
+                    ck(json.dumps(S0) == S0_roh, 'V23: merge_app aendert die Basis nicht')
+                    ck(pruefe_mit(M_, KE) == pruefe_mit(S0, KE) == p0, 'V23: der gemischte Standort ist heil (pruefe_mit) %s' % [x_ for x_ in pruefe_mit(M_, KE) if x_ not in p0][:2])
+                    s11(S0, KE); pv_ = pruefe(); pm_ = pruefe_mit(M_, KE)
+                    ck(pruefe() == pv_ and wg(geraet, 'v23a') == 'KeyError' and wg(stellweg, 'ding_v23a') == 'KeyError', 'V23: pruefe_mit laesst den Zwischenspeicher wie vorher')
+                    T_ = json.loads(json.dumps(M_)); s11(T_, KE)
+                    ck(pruefe() == p0 and geraet('v23a')['steller'] == 'ha_profil' and ziel('optimierung') == 'netz' and einstellung('v23.a') == (5, 'app'), 'V23: der gemischte Standort als anlage.json -- Geraet, Ziel, Einstellung gelten')
+                    rb_ = (json.dumps(O_, indent=2) + '\n').encode('ascii'); M2_, b2_ = merge_app(S0, rb_, KE)
+                    ck(b2_ == [] and M2_['app_overlay']['md5'] == _hl.md5(rb_).hexdigest()[:8] and dict(M2_, app_overlay=None) == dict(M_, app_overlay=None), 'V23: Overlay als Bytes -> md5 genau dieser Bytes')
+                    d0_ = S0['dinge'][0]['id']
+                    B5_ = dict(json.loads(json.dumps(S0)), stellwege=dict(S0.get('stellwege') or {}, v23_basis='niemand'))
+                    M5_, b5_ = merge_app(B5_, ov23(stellwege={'ding_v23a': 'ha_profil', 'v23_basis': 'ha_profil'}), KE)
+                    ck(any('stellwege v23_basis steht schon in der Basis' in x_ for x_ in b5_) and M5_['stellwege']['v23_basis'] == 'niemand' and M5_['stellwege']['ding_v23a'] == 'ha_profil',
+                       'V23: Overlay-Stellweg, den die Basis hat -> Befund, die Basis bleibt %s' % b5_[:1])
+                    for O2_, m_, weg_ in ((ov23(dinge_dazu=[dict(ov23()['dinge_dazu'][0], id=d0_)], stellwege={}), 'gibt es schon', 'ding'),
+                                          (ov23(dinge_dazu=ov23()['dinge_dazu'] * 2), 'gibt es schon', None),
+                                          (ov23(dinge_dazu=[dict(ov23()['dinge_dazu'][0], platz='haus')], stellwege={}), 'ohne Platz', 'ding'),
+                                          (ov23(dinge_dazu=[dict(ov23()['dinge_dazu'][0], geraet=dict(ov23()['dinge_dazu'][0]['geraet'], stellweg='heizkurve'))], stellwege={}), 'eigenen Stellweg', 'ding'),
+                                          (ov23(dinge_dazu=[dict(ov23()['dinge_dazu'][0], art='quelle')], stellwege={}), 'unbekannte Schluessel', 'ding'),
+                                          (ov23(dinge_dazu=[{'id': 'v23a', 'platz': None}], stellwege={}), 'ohne Block geraet', 'ding'),
+                                          (ov23(dinge_dazu='x', stellwege={}), 'dinge_dazu -- eine Liste', 'ding'),
+                                          (ov23(stellwege={'ding_v23a': 'ha_profil', 'ding_andere': 'ha_profil'}), 'nur ding_<id>', 'ding_andere'),
+                                          (ov23(ziele={'optimierung': 'teuer'}), 'kein Wert des Katalogs', 'ziel'), (ov23(ziele={'gibt_es_nicht': 'x'}), 'nicht im Katalog', 'ziel2'),
+                                          (ov23(einstellungen={'v23.a': 50}), 'keine Zahl im Bereich', 'ein'), (ov23(einstellungen={'v23.x': 1}), 'nicht im Katalog', 'ein'),
+                                          (ov23(einstellungen={'v23.a': '5'}), 'keine Zahl im Bereich', 'ein'), (ov23(extra=1), 'unbekannter Schluessel', None),
+                                          (ov23(fassung='ANLAGE_APP_V2'), 'fassung', 'alles'), ('{kaputt', 'kein JSON', 'alles'), (b'\xff', 'kein JSON', 'alles')):
+                        M3_, b3_ = merge_app(S0, O2_, KE)
+                        if weg_ == 'alles':
+                            gut_ = M3_ == S0
+                        elif weg_ == 'ding':
+                            gut_ = [d_['id'] for d_ in M3_['dinge']] == [d_['id'] for d_ in S0['dinge']]
+                        elif weg_ == 'ziel':
+                            gut_ = (M3_.get('ziele') or {}).get('optimierung') == (S0.get('ziele') or {}).get('optimierung')
+                        elif weg_ == 'ziel2':
+                            gut_ = 'gibt_es_nicht' not in (M3_.get('ziele') or {})
+                        elif weg_ == 'ein':
+                            gut_ = M3_.get('einstellungen') == {}
+                        elif weg_ is not None:
+                            gut_ = M3_['stellwege'].get(weg_) == (S0.get('stellwege') or {}).get(weg_)
+                        else:
+                            gut_ = True
+                        ck(len(b3_) >= 1 and any(m_ in x_ for x_ in b3_) and gut_, 'V23: Overlay %s -> Befund, nicht uebernommen %s' % (m_, b3_[:1]))
+                    kd_ = next((k_['entity'] for d_ in (SG or {}).get('dinge', []) if isinstance(d_, dict) and isinstance(d_.get('geraet'), dict)
+                                for k_ in ((d_['geraet'].get('schalten') or {}).get('kontakte') or []) if isinstance(k_, dict) and _eid_ok(k_.get('entity'))), None)
+                    if kd_:   # ein Geraet des Overlays am Kontakt eines Geraets der Basis -> zwei Schreiber, pruefe_mit meldet neu (der Motor schreibt nicht)
+                        M4_, b4_ = merge_app(SG, ov23(dinge_dazu=[dict(ov23()['dinge_dazu'][0], geraet=k21(ha_regel=[], ha_regel_ids=[], schalten={'kontakte': [{'id': 'k', 'entity': kd_, 'ziel': None}]}))]), KE)
+                        p4_ = [x_ for x_ in pruefe_mit(M4_, KE) if x_ not in pruefe_mit(SG, KE)]
+                        ck(b4_ == [] and any('zwei Schreiber' in x_ and 'v23a' in x_ for x_ in p4_), 'V23: Overlay-Geraet am Kontakt eines Basis-Geraets -> pruefe_mit meldet zwei Schreiber %s' % p4_[:1])
+                    ck(sch23('MERGE_APP', False, lambda: merge_app(S0, ov23(), KE)) == (S0, ['Overlay: abgeschaltet (MERGE_APP = False) -- es gilt die Basis']) and merge_app(S0, None, KE) == (S0, []),
+                       'V23: Schalter MERGE_APP aus -> die Basis, mit Overlay ein Befund')
+                    # OPTIMIERUNG_V1
+                    s11(S0); ck(ziel('optimierung') == 'kosten' and 'optimierung' in KK['ziele'], 'V23: ziel(optimierung) ohne Eintrag -> kosten')
+                    T_ = json.loads(json.dumps(S0)); T_.setdefault('ziele', {})['optimierung'] = 'netz'; s11(T_); ck(ziel('optimierung') == 'netz' and pruefe() == p0, 'V23: optimierung netz -> netz, kein Befund')
+                    ck(sch23('OPTIMIERUNG', False, lambda: (s11(T_), ziel('optimierung'), pruefe())[1:]) == ('kosten', p0 + ["Ziel optimierung: 'netz' gilt nicht (abgeschaltet: OPTIMIERUNG = False) -- es gilt kosten"]),
+                       'V23: Schalter OPTIMIERUNG aus -> kosten, pruefe() sagt es')
+                    T_['ziele']['optimierung'] = 'teuer'; s11(T_); ck(wg(ziel, 'optimierung') == 'ValueError' and any("Ziel optimierung: 'teuer' ist nicht umgesetzt" in x_ for x_ in pruefe()), 'V23: optimierung teuer -> ValueError, Befund')
+                    K_ = json.loads(json.dumps(KK)); del K_['ziele']['optimierung']; s11(S0, K_); ck(ziel('optimierung') == 'kosten' and pruefe() == p0, 'V23: Katalog vor V37 -> kosten')
+                    T_['ziele']['optimierung'] = 'netz'; s11(T_, K_); ck(wg(ziel, 'optimierung') == 'KeyError' and any('Ziel optimierung: nicht im Katalog' in x_ for x_ in pruefe()), 'V23: Katalog vor V37, Standort netz -> KeyError, Befund')
+                    for fe_ in ('werte_anzeige', 'werte_hinweis'):
+                        K_ = json.loads(json.dumps(KK)); K_['ziele']['optimierung'][fe_].pop('netz'); s11(S0, K_)
+                        ck([x_ for x_ in pruefe() if x_ not in p0] == ['Ziel optimierung: %s -- je Wert ein Text in Klartext' % fe_], 'V23: optimierung ohne %s fuer netz -> Befund' % fe_)
+                    # GERAET_V2_V1
+                    def w23(**ueber):
+                        b_ = {'fassung': 'GERAET_V2', 'vorlage': 'haushaltsgeraet_stecker', 'name': 'W', 'stellweg': None, 'ha_regel': [], 'ha_regel_ids': [],
+                              'schalten': {'art': 'schalter', 'kontakte': [{'id': 'stecker', 'entity': 'switch.v23w', 'ziel': None}], 'normal': 'an'},
+                              'leistung': {'messung': 'sensor.v23w_w'}, 'ziel': {'modus': 'start_planen', 'dauer_min': 120, 'fertig_w': 5, 'fertig_min': 5}}
+                        b_.update(ueber); return b_
+                    s21(g21('v23w', w23())); G_ = geraet('v23w')
+                    ck(pruefe() == p0 and G_['ziel'] == {'art': 'einmal', 'fertig_bis': '18:00', 'kwh': 1.0, 'modus': 'start_planen', 'dauer_min': 120, 'fertig_w': 5, 'fertig_min': 5}
+                       and G_['schalten']['normal'] == 'an' and G_['fassung'] == 'GERAET_V2', 'V23: Haushaltsgeraet start_planen (GERAET_V2) -> gueltig %s' % pruefe()[-1:])
+                    VM_ = vorlage_modus('haushaltsgeraet_stecker', 'start_planen')
+                    s21(g21('v23w', _tief_mischen(VM_, {'name': 'W', 'schalten': {'kontakte': [{'id': 'stecker', 'entity': 'switch.v23w', 'ziel': None}]}, 'leistung': {'messung': 'sensor.v23w_w'}})))
+                    ck(pruefe() == p0 and geraet('v23w')['ziel']['modus'] == 'start_planen', 'V23: Block aus vorlage_modus(start_planen) mit Entities -> gueltig %s' % pruefe()[-1:])
+                    VU_ = vorlage_modus('haushaltsgeraet_stecker', 'ueberschuss')
+                    s21(g21('v23u', _tief_mischen(VU_, {'name': 'U', 'schalten': {'kontakte': [{'id': 'schalter', 'entity': 'switch.v23u', 'ziel': None}]}})))
+                    ck(pruefe() == p0 and geraet('v23u')['ziel']['art'] == 'ueberschuss' and geraet('v23u')['fassung'] == 'GERAET_V1', 'V23: Block aus vorlage_modus(ueberschuss) -> gueltig (GERAET_V1) %s' % pruefe()[-1:])
+                    ck(vorlage_modus('haushaltsgeraet_stecker') == vorlage_modus('haushaltsgeraet_stecker', 'empfehlung') == KK['geraete_vorlagen']['haushaltsgeraet_stecker']['vorschlag']
+                       and vorlage_modus('eigener_schalter') == KK['geraete_vorlagen']['eigener_schalter']['vorschlag'] and VM_['fassung'] == 'GERAET_V2' and VM_['schalten']['normal'] == 'an'
+                       and VU_['woraus']['gern']['ueberschuss'] == KK['geraete_vorlagen']['eigener_schalter']['vorschlag']['woraus']['gern']['ueberschuss'],
+                       'V23: vorlage_modus -- Vorgabe = Vorschlag, start_planen V2 mit normal an, ueberschuss wie eigener Schalter')
+                    ck(wg(vorlage_modus, 'haushaltsgeraet_stecker', 'gibt_es_nicht') == 'KeyError' and wg(vorlage_modus, 'gibt_es_nicht') == 'KeyError' and wg(vorlage_modus, 'eigener_schalter', 'x') == 'KeyError',
+                       'V23: vorlage_modus unbekannt -> KeyError')
+                    ck(_setzt_objekt({'a.b': 1, 'a.c': [2], 'd': None}) == {'a': {'b': 1, 'c': [2]}, 'd': None} and wg(_setzt_objekt, {'a': {}, 'a.b': 1}) == 'ValueError'
+                       and wg(_setzt_objekt, {'A.b': 1}) == 'ValueError' and wg(_setzt_objekt, {'a..b': 1}) == 'ValueError' and wg(_setzt_objekt, []) == 'ValueError', 'V23: setzt -> Objekt, kaputter Pfad wirft')
+                    for G2_, m_ in ((w23(leistung={'messung': None}), 'ohne leistung messung'), (w23(schalten={'art': 'schalter', 'kontakte': [{'id': 'stecker', 'entity': 'switch.v23w', 'ziel': None}], 'normal': 'aus'}), 'schalten normal an'),
+                                    (w23(schalten={'art': 'empfehlung', 'kontakte': [], 'normal': 'aus'}), 'schalten art schalter'), (w23(ziel={'modus': 'start_planen', 'dauer_min': 120, 'fertig_w': 5}), 'ohne fertig_min'),
+                                    (w23(ziel={'modus': 'sofort', 'dauer_min': 120, 'fertig_w': 5, 'fertig_min': 5}), 'modus'), (w23(ziel={'modus': 'start_planen', 'dauer_min': 0, 'fertig_w': 5, 'fertig_min': 5}), 'dauer_min'),
+                                    (w23(ziel={'modus': 'start_planen', 'dauer_min': 120, 'fertig_w': -5, 'fertig_min': 5}), 'fertig_w'),
+                                    (w23(ziel={'modus': 'empfehlung'}), 'schaltet nie'), (w23(fassung='GERAET_V1'), 'nur mit fassung GERAET_V2'),
+                                    (w23(fassung='GERAET_V1', ziel={}), 'ein Schalter ist normal aus'),
+                                    (k21(woraus={'gern': {'akku_bis_pct': 40}}), 'akku_bis_pct nur mit fassung GERAET_V2'), (k21(woraus={'noetig': {'netz_bis_ct': 10}}), 'netz_bis_ct nur mit fassung GERAET_V2'),
+                                    (k21(fassung='GERAET_V2', woraus={'gern': {'akku_bis_pct': 120}}), 'hoechstens 100'), (k21(fassung='GERAET_V2', woraus={'gern': {'akku_bis_pct': -1}}), 'akku_bis_pct'),
+                                    (k21(fassung='GERAET_V2', woraus={'gern': {'netz_bis_ct': 'billig'}}), 'netz_bis_ct'), (k21(fassung='GERAET_V2', woraus={'gern': {'netz_bis_ct': {'entity': None, 'vorgabe': 1}}}), 'Verweis ohne entity'), (k21(fassung='GERAET_V2', woraus={'gern': {'netz_bis_ct': {'vorgabe': 1}}}), 'netz_bis_ct')):
+                        gid_ = 'v23w' if G2_.get('vorlage') == 'haushaltsgeraet_stecker' else 'v21a'
+                        s21(g21(gid_, G2_)); n_ = [x_ for x_ in pruefe() if x_ not in p0]
+                        ck(n_ and any(m_ in x_ for x_ in n_) and all(('Geraet %s' % gid_) in x_ for x_ in n_) and wg(geraet, gid_) == 'ValueError', 'V23: GERAET_V2 kaputt (%s) -> Befund, geraet() wirft %s' % (m_, n_[:2]))
+                    s21(g21('v21a', k21(fassung='GERAET_V2', woraus={'gern': {'akku_bis_pct': 40, 'netz_bis_ct': {'entity': 'input_number.v23_ct', 'vorgabe': 10}}, 'noetig': {'akku_bis_pct': None, 'netz_bis_ct': -2.5}})))
+                    ck(pruefe() == p0 and geraet('v21a')['woraus']['gern']['akku_bis_pct'] == 40 and geraet('v21a')['woraus']['noetig']['netz_bis_ct'] == -2.5, 'V23: akku_bis_pct/netz_bis_ct Zahl, Verweis, null -> gueltig %s' % pruefe()[-1:])
+                    s21(g21('v21a', k21(fassung='GERAET_V2', schalten={'kontakte': [{'id': 'k', 'entity': 'switch.v21a', 'ziel': None}], 'normal': 'an'}))); ck(pruefe() == p0, 'V23: Schalter GERAET_V2 mit normal an (ohne Modus) -> gueltig')
+                    r_ = sch23('GERAET_V2', False, lambda: (s21(g21('v23w', w23())), [x_ for x_ in pruefe() if x_ not in p0], wg(vorlage_modus, 'haushaltsgeraet_stecker', 'start_planen'),
+                                                           vorlage_modus('haushaltsgeraet_stecker', 'ueberschuss') == VU_))
+                    r2_ = sch23('GERAET_V2', False, lambda: (s11(S0), pruefe()))
+                    ck(any('fassung' in x_ for x_ in r_[1]) and r_[2] == 'ValueError' and r_[3] is True and r2_[1] == p0, 'V23: Schalter GERAET_V2 aus -> V2 ein Befund, Modus start_planen wirft, der Katalog bleibt heil %s' % (r_[1:3],))
+                    # modi im Katalog kaputt
+                    def km23(fn_):
+                        K_ = json.loads(json.dumps(KK)); fn_(K_['geraete_vorlagen']['haushaltsgeraet_stecker']); s11(S0, K_)
+                        return [x_ for x_ in pruefe() if x_ not in p0]
+                    for fn_, m_ in ((lambda v_: v_.__setitem__('modi', []), 'nicht leere Liste'), (lambda v_: v_['modi'].reverse(), 'der erste Modus ist die Vorgabe'),
+                                    (lambda v_: v_['modi'].append(dict(v_['modi'][0])), 'doppelt'), (lambda v_: v_['modi'][1]['setzt'].__setitem__('Ziel.art', 'x'), 'Pfad'),
+                                    (lambda v_: v_['modi'][1]['setzt'].__setitem__('ziel', {}), 'in einem anderen Pfad'), (lambda v_: v_['modi'][1]['setzt'].__setitem__('schalten.normal', 'vielleicht'), 'normal'),
+                                    (lambda v_: v_['modi'][1].__setitem__('extra', 1), '{id (a-z'), (lambda v_: v_['modi'][2]['setzt'].__setitem__('vorlage', 'eigener_schalter'), 'setzt die Vorlage'),
+                                    (lambda v_: v_['modi'][1].__setitem__('hinweis', ''), '{id (a-z'), (lambda v_: v_['modi'][1]['setzt'].pop('ziel.dauer_min'), 'ohne dauer_min'),
+                                    (lambda v_: v_.__setitem__('extra', 1), '[, modi]')):
+                        n_ = km23(fn_); ck(n_ and any(m_ in x_ for x_ in n_), 'V23: modi kaputt (%s) -> Befund %s' % (m_, n_[:1]))
+                    s11(S0)
                     s11(S0)
         except Exception as x:
             ck(False, 'V11: Absturz im Selbsttest %s: %s' % (type(x).__name__, str(x)[:200]))
@@ -4400,11 +5089,41 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     ("                                                             or not isinstance(x_['md5'], str) or not _MD5.match(x_['md5']) for x_ in uv_)):", "                                                             or not isinstance(x_['md5'], str) for x_ in uv_)):", 'V22: umschalten_vorlagen md5 32 Hex'),
     ("or not isinstance(x_['titel'], str) or not x_['titel'].strip()", "or not isinstance(x_['titel'], str)", 'V22: umschalten_vorlagen titel nicht leer'),
     ("    if 'regel' not in zi:\n        return []", "    if 'regel' not in zi:\n        return ['%s: regel fehlt' % wo]", 'V22: ohne regel wie V21'),
+    # ANLAGE_V23 (Paket 13 Strang A): die schreibenden Stellen -- Overlay (merge_app), NORMAL_AN, EINMAL (start_planen), QUELLEN (akku_bis_pct/netz_bis_ct), Einstellung
+    ("    M = copy.deepcopy(basis)\n    if overlay is None:", "    M = basis\n    if overlay is None:", 'V23: ohne Overlay eine Kopie'),
+    ("        if n in ids:\n            B.append('%s: die id gibt es schon", "        if False:\n            B.append('%s: die id gibt es schon", 'V23: Overlay-Ding mit id der Basis'),
+    ("        if d.get('platz') is not None:\n            B.append(", "        if False:\n            B.append(", 'V23: Overlay-Ding ohne Platz'),
+    ("        if g.get('stellweg') is not None:\n            B.append(", "        if False:\n            B.append(", 'V23: Overlay-Geraet mit eigenem Stellweg'),
+    ("        if a in (M.get('stellwege') or {}):", "        if False:", 'V23: Overlay-Stellweg nur, wo die Basis keinen hat'),
+    ("        elif a not in [DING_VOR + x for x in neu_ids]:", "        elif False:", 'V23: Overlay-Stellweg nur fuer dinge_dazu'),
+    ("        elif isinstance(zl[z], (dict, list)) or zl[z] not in (KZ[z].get('werte') or []):", "        elif isinstance(zl[z], (dict, list)):", 'V23: Overlay-Ziel nur Werte des Katalogs'),
+    ("            elif not _im_bereich(E[i], KE[i]):\n                B.append('Overlay: Einstellung", "            elif False:\n                B.append('Overlay: Einstellung", 'V23: Overlay-Einstellung im Bereich'),
+    ("        roh = overlay.encode('utf-8') if isinstance(overlay, str) else bytes(overlay)", "        roh = b''", 'V23: md5 der Overlay-Bytes'),
+    ("    if not MERGE_APP:\n        return M, [", "    if False:\n        return M, [", 'V23: Schalter MERGE_APP'),
+    ("            if sch.get('normal') != 'aus' and not (v2 and sch.get('normal') == 'an'):", "            if sch.get('normal') != 'aus' and not (sch.get('normal') == 'an'):", 'V23: normal an nur GERAET_V2'),
+    ("    if not v2:\n        return ['%s: ziel %s nur mit fassung %s'", "    if False:\n        return ['%s: ziel %s nur mit fassung %s'", 'V23: Felder einmal nur GERAET_V2'),
+    ("        if ka != 'schalter':\n            f.append('%s: ziel modus start_planen", "        if False:\n            f.append('%s: ziel modus start_planen", 'V23: start_planen braucht einen Schalter'),
+    ("        elif sch.get('normal') != 'an':\n            f.append(", "        elif False:\n            f.append(", 'V23: start_planen normal an'),
+    ("        if not vl and (not isinstance(le, dict) or le.get('messung') is None):", "        if False:", 'V23: start_planen braucht eine Messung'),
+    ("                    if k_ == 'akku_bis_pct' and _zahl20(wr[t_][k_]) and wr[t_][k_] > 100:", "                    if False:", 'V23: akku_bis_pct hoechstens 100'),
+    ("                if not v2:\n                    f.append('%s: woraus %s %s nur mit fassung %s'", "                if False:\n                    f.append('%s: woraus %s %s nur mit fassung %s'", 'V23: akku_bis_pct/netz_bis_ct nur GERAET_V2'),
+    ("    v2 = GERAET_V2 and g['fassung'] == GERAET_FASSUNG_V2", "    v2 = g['fassung'] == GERAET_FASSUNG_V2", 'V23: Schalter GERAET_V2'),
+    ("        if i == 0 and B != v['vorschlag']:", "        if False:", 'V23: der erste Modus = der Vorschlag'),
+    ("            elif id(t_[k_]) not in gebaut:", "            elif False:", 'V23: setzt -- Pfad in einem anderen Pfad'),
+    ("    if EINSTELLUNG:\n        S = standort().get('einstellungen')", "    if True:\n        S = standort().get('einstellungen')", 'V23: Schalter EINSTELLUNG'),
+    ("            if w is not None and _im_bereich(w, e):\n                return w, 'rolle'", "            if w is not None:\n                return w, 'rolle'", 'V23: Rolle nur im Bereich'),
+    ("        if _im_bereich(w, e):\n            return w, 'app'", "        if w is not None:\n            return w, 'app'", 'V23: Wert der App nur im Bereich'),
+    ("    elif not _im_bereich(e.get('vorgabe'), e):", "    elif False:", 'V23: Vorgabe des Katalogs im Bereich'),
+    ("    if sorted(str(k) for k in e if k not in _EIN_OPTIONAL) != list(_EIN_SCHLUESSEL):", "    if sorted(str(k) for k in e) != list(_EIN_SCHLUESSEL):", 'NUR_ROLLE_V1: nur_rolle erlaubt'),
+    ("        if not isinstance(e['nur_rolle'], bool):\n            f.append", "        if False:\n            f.append", 'NUR_ROLLE_V1: nur_rolle nur bool'),
+    ("        elif e['nur_rolle'] and e.get('rolle') is None:", "        elif False:", 'NUR_ROLLE_V1: nur_rolle nur mit Rolle'),
+    ("    if name == OPTIMIERUNG_ZIEL and not OPTIMIERUNG:", "    if False:", 'V23: Schalter OPTIMIERUNG'),
+    ("        if name == OPTIMIERUNG_ZIEL and OPTIMIERUNG_ZIEL not in (standort().get('ziele') or {}):", "        if name == OPTIMIERUNG_ZIEL:", 'V23: Katalog vor V37 nur ohne Eintrag'),
 ]
 
 
 def mutanten():
-    """ANLAGE_V21: je Mutant eine Kopie dieser Datei in einem Wegwerf-Ordner (basis/anlage.py), --selbsttest gegen den Katalog und Standort dieses
+    """ANLAGE_V21 (V23: dazu die Mutanten des Overlays, der Einstellungen und von GERAET_V2): je Mutant eine Kopie dieser Datei in einem Wegwerf-Ordner (basis/anlage.py), --selbsttest gegen den Katalog und Standort dieses
     Ordners (ANLAGE_DIR) muss rot sein. Letzte Zeile 'MUTANTEN ANLAGE_V21: n rot / m leben' (rc 0 nur ohne Lebende)."""
     import subprocess, tempfile, shutil
     src = open(os.path.abspath(__file__), encoding='ascii').read()

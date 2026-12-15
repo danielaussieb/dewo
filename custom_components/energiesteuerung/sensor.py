@@ -1,12 +1,18 @@
 # -*- coding: ascii -*-
-"""Gesicht (GESICHT_V1): Sensoren aus dem Motor -- Status, Heartbeat, Laeufe heute. Nur lesend.
+"""STANDORT_LAGE_V1 (15.12.2026, Nachbesserung Zweitpruefung Paket 13, S3): traegt der Zustand des Motors standort_lage {overlay, angewandt, grund}
+(MOTOR_V16: nur mit Overlay; das Mischen von Basis und Overlay beim Start), haengt der Sensor Motor (MotorStatus) zwei Attribute an: standort_lage
+(die drei Felder, geprueft) und standort_hinweis (Klartext: gelten die Aenderungen von hier oder nicht, mit Grund). Ohne das Feld: Attribute wie
+vorher (kein Schluessel mehr). Keine Meldung (persistent_notification) -- das Gesicht ruft keinen Dienst. Schalter STANDORT_LAGE_ZEIGEN.
+Gesicht (GESICHT_V1): Sensoren aus dem Motor -- Status, Heartbeat, Laeufe heute. Nur lesend.
 GERAETE_GESICHT_V1 (GESICHT_V16, Bau 1): dazu je Geraet des Standorts sensor.energiesteuerung_geraet_<id> (GeraetSensor) aus zustand.geraete des
 Hauptmotors -- Zustand ein Wort aus GERAET_WORTE, Attribute grund, stufe, steller, scharf, stellt_hier (ja/nein: stellt die App hier etwas;
 die Kennungen bleiben im Zustand), zeuge, stand, alter_s. Neue Geraete entstehen
 beim naechsten Abruf (Hoerer am Koordinator), ohne Neustart; ein Motor ohne das Feld: keine Geraete-Sensoren, kein Fehler. Nur lesend.
 SATZ_ANZEIGE_V1 (GESICHT_V19, Paket 11): dazu die Attribute formel ({start, stop, freigabe}), probe ({auftrag, kanal}) und satz (die Regel als
 ein Satz, GERAET_SATZ_V1 im Motor) -- unveraendert durchgereicht aus zustand.geraete.<stellweg> (geraet_durch); fehlt ein Feld oder hat es die
-falsche Form: None. Keine eigene Rechnung in HA."""
+falsche Form: None. Keine eigene Rechnung in HA.
+ANMELDEN_V1 (GESICHT_V20, Paket 13): dazu grund_klartext, test, anmeldung, quelle aus zustand.geraete.<stellweg> (geraet_mehr) -- nur die Felder, die
+der Motor liefert; ohne sie sind die Attribute wie V19."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -16,9 +22,12 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_durch, geraet_name, geraet_stellt, geraet_wort, geraete_liste, koordinator
+from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_durch, geraet_mehr, geraet_name, geraet_stellt, geraet_wort, geraete_liste, koordinator
 
 PARALLEL_UPDATES = 0
+STANDORT_LAGE_ZEIGEN = True   # STANDORT_LAGE_V1 (S3). Rueckweg: sed -i 's/^STANDORT_LAGE_ZEIGEN = True/STANDORT_LAGE_ZEIGEN = False/' sensor.py
+STANDORT_GILT = 'Die \u00c4nderungen von hier (Ger\u00e4te, Ziele, Einstellungen) gelten.'
+STANDORT_GILT_NICHT = 'Die \u00c4nderungen von hier (Ger\u00e4te, Ziele, Einstellungen) gelten gerade nicht \u2013 es gilt die Einrichtung ohne sie. Grund: %s'
 # (Feld in leselauf, Schluessel, Name) -- Woerter fuer alle im Haus (REGELN 11.83), kein Fachwort
 LAEUFE = (
     ('gleich', 'laeufe_gleich', 'Motor L\u00e4ufe heute wie geplant'),
@@ -49,6 +58,21 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     entry.async_on_unload(k.async_add_listener(neue_geraete))
 
 
+def standort_lage(z: Any) -> dict[str, Any]:
+    """STANDORT_LAGE_V1: Zustand des Motors -> {} ohne standort_lage (oder falsche Form), sonst {standort_lage: {overlay, angewandt, grund},
+    standort_hinweis: Klartext}. Ohne Overlay (overlay nicht true) kein Hinweis."""
+    L = z.get('standort_lage') if isinstance(z, dict) else None
+    if not isinstance(L, dict):
+        return {}
+    ov, an, gr = L.get('overlay') is True, L.get('angewandt'), L.get('grund')
+    an = an if isinstance(an, bool) else None
+    gr = gr.strip()[:300] if isinstance(gr, str) and gr.strip() else None
+    h = None
+    if ov:
+        h = STANDORT_GILT if an is True else STANDORT_GILT_NICHT % (gr or 'unbekannt')
+    return {'standort_lage': {'overlay': ov, 'angewandt': an, 'grund': gr}, 'standort_hinweis': h}
+
+
 class MotorStatus(MotorEntity, SensorEntity):
     """OK / WARNUNG / FEHLER, wie der Motor es meldet; grund als Attribut."""
 
@@ -65,8 +89,11 @@ class MotorStatus(MotorEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         sch = self._feld('scharf')
-        return {'grund': self._feld('grund'), 'betrieb': self._feld('betrieb'), 'scharf': sch if isinstance(sch, bool) else None,
-                'gestartet_um': self._feld('gestartet_um'), 'version': self._feld('version')}
+        a = {'grund': self._feld('grund'), 'betrieb': self._feld('betrieb'), 'scharf': sch if isinstance(sch, bool) else None,
+             'gestartet_um': self._feld('gestartet_um'), 'version': self._feld('version')}
+        if STANDORT_LAGE_ZEIGEN:
+            a.update(standort_lage(self.coordinator.data))
+        return a
 
 
 class MotorHeartbeat(MotorEntity, SensorEntity):
@@ -152,4 +179,4 @@ class GeraetSensor(CoordinatorEntity[MotorKoordinator], SensorEntity):
         return {'grund': ('%s -- %s' % (gr, at) if gr else at) if at else gr, 'stufe': st if isinstance(st, int) and not isinstance(st, bool) else None,
                 'steller': t(e.get('steller')), 'scharf': b(e.get('scharf')), 'stellt_hier': geraet_stellt(e.get('stellt_hier')) if e else None, 'zeuge': e.get('zeuge'),
                 'stand': t(e.get('stand')), 'alter_s': al if isinstance(al, (int, float)) and not isinstance(al, bool) else None,
-                **geraet_durch(e)}   # SATZ_ANZEIGE_V1: formel, probe, satz aus dem Motor, sonst None
+                **geraet_durch(e), **geraet_mehr(e)}   # SATZ_ANZEIGE_V1: formel, probe, satz aus dem Motor, sonst None; ANMELDEN_V1: grund_klartext, test, anmeldung, quelle

@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: ascii -*-
-"""geraet_satz.py -- GERAET_SATZ_V1 (14.12.2026, Paket 11): die Regel eines Geraets als EIN SATZ zum Gegenlesen.
+"""geraet_satz.py -- SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13 Bau 2b Strang D, Vertrag BAU2B_V1 par. 0 E7 und par. 4): der Satz kennt den
+Modus des Haushaltsgeraets (ziel.modus empfehlung | start_planen | ueberschuss), die Anmeldung (satz(geraet, werte, anmeldung)) und die Quellen des
+GERAET_V2 (woraus.gern/noetig akku_bis_pct, netz_bis_ct); ohne diese Felder ist jeder Satz wortgleich wie V1. grund_klartext(grund, geraet) -> str
+macht aus dem Grund des Treibers (Kanal grund) Klartext aus EINER Tabelle (GRUENDE: Muster -> Text); der Grund wird an '; ' in Teile getrennt,
+jeder Teil braucht einen Eintrag; ein Teil ohne Eintrag zeigt 'Regel des Ger\u00e4ts' (nie den rohen Text). Gate: ein/claude/klartext_gate.py.
+Fruehere Fassung:
+geraet_satz.py -- GERAET_SATZ_V1 (14.12.2026, Paket 11): die Regel eines Geraets als EIN SATZ zum Gegenlesen.
 
 Auftrag (Planungsdokument Paket 11): "Am Ende steht die Regel als EIN SATZ zum Gegenlesen ... Der Satz wird aus den Parametern gebildet und
 steht auf der Kachel im Fenster -- wer ihn liest, weiss, was eingestellt ist." Klartext ohne Fachwort, dieselben Woerter wie klartext.py
@@ -25,7 +31,8 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V1'
+FASSUNG = 'GERAET_SATZ_V2'   # SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
 AE, OE, UE, SZ = '\u00e4', '\u00f6', '\u00fc', '\u00df'
 GRAD_C = '\u00b0C'
@@ -124,6 +131,11 @@ def _freigabe(g):
         bits.append('wenn der Plan es will')
     for b in _l(gern.get('wenn')):
         bits.append('bei ' + (_text(_d(b).get('text')) or 'einer weiteren Bedingung'))
+    if SATZ_V2:   # SATZ_V2: die Quellen des GERAET_V2 (nur mit den Feldern)
+        bits += _quellen_bits(gern)
+        if not immer:
+            nb = _quellen_bits(_d(wo.get('noetig')))
+            bits += [b for b in nb if b not in bits]
     f = ' oder '.join(bits) if bits else None
     ue = gern.get('ueberschuss')
     ut = None
@@ -131,6 +143,17 @@ def _freigabe(g):
         ein = [w for w in (_zahl(x) for x in _l(ue.get('ein_w'))) if w is not None]
         ut = 'nur mit %s ab %s' % (UEBERSCHUSS, _mit(ein[0], 'W')) if ein else 'nur mit ' + UEBERSCHUSS
     return f, immer, ut
+
+
+def _quellen_bits(st):   # SATZ_V2: 'auch aus dem Akku bis 80 %', 'auch aus dem Netz bis 25 ct'
+    b = []
+    if st.get('akku_bis_pct') is not None:
+        x = wert(st.get('akku_bis_pct'))
+        b.append('aus dem Akku, solange er %s geladen ist' % ('mindestens %s %%' % zahl_text(x) if x is not None else 'ausreichend'))
+    if st.get('netz_bis_ct') is not None:
+        x = wert(st.get('netz_bis_ct'))
+        b.append('aus dem Netz, solange der Strom h%schstens %s kostet' % (OE, '%s ct' % zahl_text(x) if x is not None else 'einen einstellbaren Preis'))
+    return b
 
 
 def _wann(f, immer, ut):
@@ -236,6 +259,10 @@ def _speicher(g, z, werte, N):
 
 
 def _einmal(g, z, werte, N):
+    if SATZ_V2 and z.get('modus') == 'start_planen':
+        return _einmal_planen(g, z, werte, N)
+    if SATZ_V2 and z.get('modus') == 'ueberschuss':
+        return _ueberschuss(g, z, werte, N)
     fb = _text(z.get('fertig_bis'))
     k = wert(z.get('kwh'), werte)
     s = '%s: die Steuerung sucht die beste Startzeit' % N
@@ -246,6 +273,38 @@ def _einmal(g, z, werte, N):
     if _d(g.get('schalten')).get('art') == 'empfehlung':
         s += ' %s sie empfiehlt nur und schaltet nicht selbst' % STRICH
     return s + '.'
+
+
+def _uhr(v, werte):   # SATZ_V2: 'HH:MM' (Text, Verweis auf ein input_datetime oder ISO) -> 'HH:MM' oder None
+    x = v
+    if _ist_verweis(v):
+        r = _aus_werten(v, werte)
+        x = r if isinstance(r, str) and r.strip() not in UNLESBAR else v.get('vorgabe')
+    x = _text(x)
+    if not x:
+        return None
+    if 'T' in x:
+        x = x.split('T', 1)[1]
+    p = x.split(':')
+    return '%s:%s' % (p[0][-2:].zfill(2), p[1][:2]) if len(p) >= 2 and p[0][-2:].isdigit() and p[1][:2].isdigit() else None
+
+
+def _einmal_planen(g, z, werte, N):   # SATZ_V2: modus start_planen (E3)
+    fb = _uhr(z.get('fertig_bis'), werte)
+    k = wert(z.get('kwh'), werte)
+    s = '%s: nach der Anmeldung h%slt die Steuerung den Stecker aus und schaltet zur g%snstigsten Zeit ein' % (N, AE, UE)
+    if fb:
+        s += ', fertig bis %s Uhr' % fb
+    if k is not None:
+        s += ' (etwa %s)' % _mit(k, 'kWh')
+    return s + '. Ohne Anmeldung bleibt der Stecker an.'
+
+
+def _anmeldung_satz(g, anmeldung):   # SATZ_V2: die laufende Anmeldung als eigener Satz
+    if not (SATZ_V2 and isinstance(anmeldung, dict)) or _d(g.get('ziel')).get('modus') != 'start_planen':
+        return None
+    fb = _uhr(anmeldung.get('fertig_bis'), None) or _uhr(_d(g.get('ziel')).get('fertig_bis'), None)
+    return 'Angemeldet%s.' % ((', fertig bis %s Uhr' % fb) if fb else '')
 
 
 def _ueberschuss(g, z, werte, N):
@@ -317,8 +376,9 @@ def _nie(g):
     return ('Nie bei: %s.' % ', '.join(t)) if t else None
 
 
-def satz(geraet, werte=None):
-    """GERAET_SATZ_V1: Block geraet (+ werte {entity: state}) -> ein bis drei kurze Saetze. Wirft nie."""
+def satz(geraet, werte=None, anmeldung=None):
+    """GERAET_SATZ_V1/SATZ_V2: Block geraet (+ werte {entity: state}, + anmeldung {seit, fertig_bis} des Motors) -> ein bis vier kurze Saetze.
+    Wirft nie."""
     g = geraet if isinstance(geraet, dict) else {}
     N = _name(g)
     try:
@@ -326,10 +386,175 @@ def satz(geraet, werte=None):
         fn = ZIEL_ART.get(z.get('art'))
         if fn is None:
             return RUECKFALL % N
-        teile = [fn(g, z, werte, N), _grenzen(g, werte), _nie(g)]
+        teile = [fn(g, z, werte, N), _grenzen(g, werte), _nie(g), _anmeldung_satz(g, anmeldung)]
         return ' '.join(x for x in teile if x)
     except Exception:   # noqa: BLE001 -- Anzeige: nie werfen
         return RUECKFALL % N
+
+
+# ---- GRUND_KLARTEXT_V1 (E7): der Grund des Treibers als Klartext aus EINER Tabelle ------------------------------------------------------
+GRUND_SONST = 'Regel des Ger' + AE + 'ts'
+L_, F_ = 'l' + AE + 'uft', 'f' + UE + 'r'
+WP_ = 'W' + AE + 'rmepumpe'
+GRUND_N = r'(-?[\d.]+|None)'
+GRUND_HM = r'(\d\d:\d\d)'
+STOPP_NACH = r'(?: -- unterbricht Folge \w+)?'
+
+
+def _gz(x):
+    """Zahl im Grund ('12.5', '-100.0') -> deutsch ('12,5', '-100'); anderes unveraendert."""
+    v = _zahl(x)
+    return zahl_text(v) if v is not None else str(x)
+
+
+# (Muster eines Teils (ganz), Text) -- Text mit {1}.. fuer die Gruppen (Zahlen deutsch), '' = der Teil wird nicht gezeigt (nur Auskunft)
+GRUENDE = [
+    # -- jede Regel (Schalter)
+    (r'laeuft \(gern, Stufe (\d+)\)', L_ + ' nach Plan (Stufe {1})'),
+    (r'laeuft \(noetig, Stufe (\d+)\)', L_ + ', weil es n' + OE + 'tig ist (Stufe {1})'),
+    (r'wartet auf Sonne \(Ueberschuss None W\)', 'wartet auf ' + UEBERSCHUSS),
+    (r'wartet auf Sonne \(Ueberschuss ' + GRUND_N + r' W\)', 'wartet auf ' + UEBERSCHUSS + ' (jetzt {1} W)'),
+    (r'Plan: aus(?: \(.*\))?', 'der Plan braucht es gerade nicht'),
+    (r'keine Freigabe der Stufe gern', 'der Plan braucht es gerade nicht'),
+    (r'keine frische Absicht -- Normalzustand', 'kein aktueller Plan ' + STRICH + ' Grundzustand'),
+    (r'warm genug oder ohne Temperatur-Bezug', 'warm genug'),
+    (r'kein Bedarf: Ziel ' + GRUND_N + r' \(.*\)', 'kein Bedarf (Ziel {1} ' + GRAD_C + ')'),
+    (r'Gefaelle ' + GRUND_N + r' K unter ' + GRUND_N + r' K', 'zu wenig Temperaturunterschied ({1} statt mindestens {2} Grad)'),
+    (r'Tagesbudget erschoepft \(' + GRUND_N + '/' + GRUND_N + r' kWh\)', 'Tagesmenge erreicht ({1} von {2} kWh)'),
+    (r'ausserhalb der Zeitfenster', 'au' + SZ + 'erhalb der erlaubten Zeit'),
+    (r'aus von Hand: (.+) -- Normalzustand \(an\)', 'Steuerung von Hand aus ({1}) ' + STRICH + ' das Ger' + AE + 't bleibt an'),
+    (r'aus von Hand: (.+)', 'Steuerung von Hand aus ({1})'),
+    (r'gesperrt: (.+) -- Normalzustand \(an\)', 'gesperrt ({1}) ' + STRICH + ' das Ger' + AE + 't bleibt an'),
+    (r'gesperrt: (.+)', 'gesperrt ({1})'),
+    (r'\w+ unlesbar', 'ein Temperaturf' + UE + 'hler ist nicht lesbar'),
+    (r'FEHLER: .*', 'Fehler in der Regel ' + STRICH + ' das Ger' + AE + 't steht im Grundzustand'),
+    (r'Regel: .* -- keine Entscheidung', 'Fehler in der Regel ' + STRICH + ' keine Entscheidung'),
+    (r'Herzschlag: Ablauf vorbei.*', 'Steuerung war unterbrochen ' + STRICH + ' zur' + UE + 'ck im Grundzustand'),
+    (r'die Zeile ab .* hat der Ablauf schon beendet.*', 'Steuerung war unterbrochen ' + STRICH + ' wartet auf den n' + AE + 'chsten Plan'),
+    (r'Motor .* -- nur der Normalzustand', 'Steuerung angehalten ' + STRICH + ' nur der Grundzustand'),
+    # -- Teile hinter dem Grund (je Kontakt)
+    (r'\w+: Hand ruht', 'von Hand gestellt'),
+    (r'\w+: unlesbar', 'ein Schalter ist nicht lesbar'),
+    (r'\w+: Mindestlauf bis ' + GRUND_HM, L_ + ' mindestens bis {1} Uhr'),
+    (r'\w+: Mindestpause bis ' + GRUND_HM, 'Pause bis {1} Uhr'),
+    (r'\w+: \d+ Starts heute', 'genug Starts ' + F_ + ' heute'),
+    # -- Probe (Selbsttest des Geraets)
+    (r'Probe: Stufe (\d+) trotz Sperre \((.+)\)', 'Test ' + L_ + ' (Stufe {1}) trotz Sperre ({2})'),
+    (r'Probe: Stufe (\d+)', 'Test ' + L_ + ' (Stufe {1})'),
+    (r'Probe: Basis ' + GRUND_N + r' [+-]?' + GRUND_N + r' -> ' + GRUND_N, 'Test ' + L_ + ' (Wert {3})'),
+    (r'Probe: Start ohne Startbedingung.*', 'Test: die ' + WP_ + ' startet'),
+    (r'Probe vorbei: Folge aus.*', 'Test vorbei: die ' + WP_ + ' wird ausgeschaltet'),
+    (r'Probe vorbei: Mindestlauf bis ' + GRUND_HM, 'Test vorbei: ' + L_ + ' noch bis {1} Uhr (Mindestlaufzeit)'),
+    (r'Probe wartet -- Hand: .*', 'Test wartet: von Hand gestellt'),
+    # -- Zahl mit Grundwert (Heizkurve)
+    (r'an der Basis ' + GRUND_N + r'(?: \(ohne frische Absicht\))?', 'Grundwert {1}'),
+    (r'zurueck auf die Basis ' + GRUND_N + r'.*', 'zur' + UE + 'ck auf den Grundwert {1}'),
+    (r'Anhebung: Basis ' + GRUND_N + r' \+ ' + GRUND_N, 'angehoben: Grundwert {1} plus {2}'),
+    (r'Urlaub mit Anhebung: Basis ' + GRUND_N + r' \+ ' + GRUND_N, 'Urlaub, angehoben: Grundwert {1} plus {2}'),
+    (r'Urlaub: abgesenkt auf ' + GRUND_N, 'Urlaub: abgesenkt auf {1}'),
+    (r'Basis automatisch: ' + GRUND_N + r' -> ' + GRUND_N, 'Grundwert folgt dem Plan: {1} ' + '\u2192' + ' {2}'),
+    (r'Hand: .* -- Pause bis zum Normalzustand', 'von Hand verstellt ' + STRICH + ' Pause bis zum Grundzustand'),
+    (r'Hand vorbei: .*', 'von Hand verstellt ' + STRICH + ' der Wert bleibt'),
+    # -- Waermepumpe
+    (r'Ruhe \(Start \w+, Stopp \w+, Freigabe \w+\)', 'die ' + WP_ + ' ruht'),
+    (r'WP laeuft \(Start \w+, Stopp \w+, Freigabe \w+\)', 'die ' + WP_ + ' ' + L_),
+    (r'Start: Startbedingung seit .*', 'die ' + WP_ + ' startet'),
+    (r'(?:Start|Heartbeat A) faellig, aber .* -- nur harmlos', 'f' + AE + 'llig, aber die Steuerung ist angehalten'),
+    (r'Heartbeat A: .*', 'die ' + WP_ + ' ' + L_ + ' ' + STRICH + ' Einstellungen werden gehalten'),
+    (r'Heartbeat B: .*', 'die ' + WP_ + ' ruht ' + STRICH + ' Einstellungen werden gehalten'),
+    (r'Heartbeat C: .*', 'die ' + WP_ + ' wird ausgeschaltet (nachgeholt)'),
+    (r'Heartbeat: Totmann nachladen.*', 'die ' + WP_ + ' ' + L_),
+    (r'Heartbeat: nichts zu tun', 'die ' + WP_ + ': nichts zu tun'),
+    (r'ISG-Pruefung: .*', 'die ' + WP_ + ': Einstellungen werden nachgestellt'),
+    (r'Folge \w+ laeuft \(Schritt (\d+)\)', 'die ' + WP_ + ' schaltet (Schritt {1})'),
+    (r'Stopp hart: Puffer .*' + STOPP_NACH, 'die ' + WP_ + ' geht aus: Puffer voll'),
+    (r'Stopp hart: Akku .*' + STOPP_NACH, 'die ' + WP_ + ' geht aus: Akku an der Untergrenze'),
+    (r'Stopp weich: .*' + STOPP_NACH, 'die ' + WP_ + ' geht aus: kein eigener Strom mehr'),
+    (r'Stopp satt: .*' + STOPP_NACH, 'die ' + WP_ + ' geht aus: Puffer warm genug'),
+    (r'Zweig C sofort: .*', 'die ' + WP_ + ' geht aus: Steuerung von Hand aus'),
+    (r'Folge \w+ verworfen .*', ''),
+    (r'Folge ein \(begonnen .*\) aelter als .*', ''),
+    (r'satt nicht erfuellt .*', ''),
+    (r'Akku reicht nicht fuer den Mindestlauf.*', 'der Akku reicht nicht ' + F_ + ' die Mindestlaufzeit'),
+    (r'Akku-Kapazitaet unlesbar', 'die Gr' + OE + SZ + 'e des Akkus ist nicht lesbar'),
+    (r'Akku unter der Reserve', 'Akku unter der Untergrenze'),
+    (r'Akku-Ladestand unlesbar', 'Akku-Ladestand nicht lesbar'),
+    # -- Haushaltsgeraet start_planen (EINMAL_V1)
+    (r'keine Anmeldung -- Normalzustand \(an\)', 'nicht angemeldet ' + STRICH + ' Stecker an'),
+    (r'wartet auf den Start ' + GRUND_HM, 'wartet auf den Start um {1} Uhr'),
+    (r'wartet auf den Start', 'wartet auf den Start'),
+    (r'wartet auf den Plan', 'angemeldet ' + STRICH + ' die Startzeit wird gerechnet'),
+    (r'Plan ohne Startzeit -- Normalzustand \(an\)', 'keine Startzeit im Plan ' + STRICH + ' Stecker an'),
+    (r'kein frischer Plan -- Normalzustand \(an\)', 'kein aktueller Plan ' + STRICH + ' Stecker an'),
+    (r'Start nach Plan', 'startet jetzt (g' + UE + 'nstigste Zeit)'),
+    (r'Frist: Start spaetestens ' + GRUND_HM + ' fuer fertig bis ' + GRUND_HM, 'startet jetzt, damit es bis {2} Uhr fertig ist'),
+    (r'laeuft seit ' + GRUND_HM + r' \(von Hand gestartet\)', L_ + ' seit {1} Uhr (von Hand gestartet)'),
+    (r'laeuft seit ' + GRUND_HM, L_ + ' seit {1} Uhr'),
+    (r'fertig(?:: .*)? -- Normalzustand \(an\)', 'fertig ' + STRICH + ' Stecker an'),
+    (r'Leistung unlesbar -- fertig nicht erkennbar', 'Leistung nicht lesbar ' + STRICH + ' das Ende ist nicht erkennbar'),
+    # -- Quellen Akku und Netz (QUELLEN_V1)
+    (r'Quelle Akku: ' + GRUND_N + ' % ab ' + GRUND_N + ' %', 'aus dem Akku ({1} %, ab {2} %)'),
+    (r'Quelle Netz: ' + GRUND_N + ' ct bis ' + GRUND_N + ' ct', 'aus dem Netz ({1} ct, bis {2} ct)'),
+    (r'Akku als Quelle aus: Ladestand unlesbar', 'Akku-Ladestand nicht lesbar'),
+    (r'Akku als Quelle aus: Untergrenze des Hauses unlesbar', 'Akku-Untergrenze nicht lesbar'),
+    (r'Akku als Quelle aus: Grenze unlesbar', 'Einstellung ' + '\u201e' + 'aus dem Akku bis' + '\u201c' + ' nicht lesbar'),
+    (r'Akku unter ' + GRUND_N + ' %', 'Akku unter {1} %'),
+    (r'Netz als Quelle aus: Strompreis unlesbar', 'Strompreis nicht lesbar'),
+    (r'Netz als Quelle aus: Ziel wenig Netzstrom', 'kein Netzstrom (Ziel: wenig Netzstrom)'),
+    (r'Netz als Quelle aus: Grenze unlesbar', 'Einstellung ' + '\u201e' + 'aus dem Netz bis' + '\u201c' + ' nicht lesbar'),
+    (r'Strompreis ' + GRUND_N + ' ct ueber ' + GRUND_N + ' ct', 'Strompreis {1} ct ' + UE + 'ber {2} ct'),
+]
+_GRUENDE_RE = None
+
+
+def _gruende_re():
+    global _GRUENDE_RE
+    if _GRUENDE_RE is None:
+        import re
+        _GRUENDE_RE = [(re.compile(m + r'\Z'), t) for m, t in GRUENDE]
+    return _GRUENDE_RE
+
+
+def grund_teil(teil):
+    """GRUND_KLARTEXT_V1: ein Teil des Grunds -> (Klartext | '' (Auskunft, nicht gezeigt), True) oder (None, False) ohne Eintrag."""
+    for rx, t in _gruende_re():
+        m = rx.match(teil)
+        if m:
+            return (t.format(None, *[_gz(x) if x is not None else '' for x in m.groups()]) if t else ''), True
+    return None, False
+
+
+def grund_teile(grund):
+    """GRUND_KLARTEXT_V1: der Grund an '; ' getrennt, nur ausserhalb von Klammern (ein Teil darf '; ' in Klammern tragen)."""
+    out, tiefe, a = [], 0, 0
+    for i, c in enumerate(grund):
+        if c == '(':
+            tiefe += 1
+        elif c == ')':
+            tiefe = max(0, tiefe - 1)
+        elif tiefe == 0 and grund.startswith('; ', i):
+            out.append(grund[a:i])
+            a = i + 2
+    out.append(grund[a:])
+    return [x.strip() for x in out]
+
+
+def grund_klartext(grund, geraet=None):
+    """GRUND_KLARTEXT_V1 (E7): Grund des Treibers -> Klartext (Teile an '; ' getrennt, je ein Eintrag der Tabelle GRUENDE). Ein Teil ohne Eintrag
+    zeigt 'Regel des Geraets' (nie roh). Wirft nie. geraet: der Block (fuer kuenftige Eintraege mit dem Namen; heute nicht gebraucht)."""
+    try:
+        if not isinstance(grund, str) or not grund.strip():
+            return GRUND_SONST
+        out = []
+        for teil in grund_teile(grund):
+            t, ok = grund_teil(teil.strip())
+            t = GRUND_SONST if not ok else t
+            if t and t not in out:
+                out.append(t)
+        s = '; '.join(out) or GRUND_SONST
+        return s[:1].upper() + s[1:]
+    except Exception:   # noqa: BLE001 -- Anzeige: nie werfen
+        return GRUND_SONST
 
 
 # ---- Selbsttest ---------------------------------------------------------------------------------------------------------------------------
@@ -502,11 +727,55 @@ def selbsttest():
     pr(sz_ == 'Z l\u00e4uft, nur mit PV-\u00dcberschuss ab 600 W. Zwischen zwei L\u00e4ufen mindestens 5 Minuten Pause, h\u00f6chstens 4 Starts am Tag, '
        'nur von 08:00 bis 18:00 Uhr und von 20:00 bis 22:00 Uhr. Nie bei: A, gesperrt.', 'Pause ohne Mindestlauf, Starts, Zeitfenster, Sperren: ' + sz_)
     pr(zahl_text(23.0) == '23' and zahl_text(0.5) == '0,5' and zahl_text(-100) == '-100' and zahl_text(2.25) in ('2,2', '2,3'), 'Zahlen deutsch')
+    # (5) SATZ_V2: Modus, Anmeldung, Quellen
+    hg = json.loads(json.dumps(_d(_d(VL.get('haushaltsgeraet_stecker')).get('vorschlag')))) or {'name': 'Haushaltsger\u00e4t', 'ziel': {'art': 'einmal'}}
+    hg['ziel'] = dict(_d(hg.get('ziel')), art='einmal', fertig_bis='18:00', kwh=1.0)
+    hg['schalten'] = {'art': 'schalter', 'normal': 'an', 'kontakte': [{'id': 'k', 'entity': 'switch.test_k'}]}
+    s_ = satz(dict(hg, ziel=dict(hg['ziel'], modus='start_planen')))
+    pr(s_ == 'Haushaltsger\u00e4t: nach der Anmeldung h\u00e4lt die Steuerung den Stecker aus und schaltet zur g\u00fcnstigsten Zeit ein, fertig bis 18:00 Uhr '
+       '(etwa 1 kWh). Ohne Anmeldung bleibt der Stecker an.', 'SATZ_V2 start_planen: ' + s_)
+    s_ = satz(dict(hg, ziel=dict(hg['ziel'], modus='start_planen')), None, {'seit': '2026-12-15T10:00:00+01:00', 'fertig_bis': '2026-12-15T16:30:00+01:00'})
+    pr(s_.endswith('Ohne Anmeldung bleibt der Stecker an. Angemeldet, fertig bis 16:30 Uhr.'), 'SATZ_V2 mit Anmeldung: ' + s_)
+    s_ = satz(dict(hg, ziel=dict(hg['ziel'], modus='start_planen', fertig_bis={'entity': 'input_datetime.test_fb', 'vorgabe': '17:00'})), {'input_datetime.test_fb': '19:15:00'})
+    pr('fertig bis 19:15 Uhr' in s_, 'SATZ_V2 fertig_bis als Verweis (input_datetime) -> 19:15')
+    s_ = satz(dict(hg, ziel=dict(hg['ziel'], modus='ueberschuss'), woraus={'gern': {'absicht': False, 'ueberschuss': {'ein_w': [150]}}}))
+    pr(s_ == 'Haushaltsger\u00e4t l\u00e4uft, nur mit PV-\u00dcberschuss ab 150 W.', 'SATZ_V2 modus ueberschuss: ' + s_)
+    s_ = satz(dict(hg, ziel=dict(hg['ziel'], modus='empfehlung'), schalten={'art': 'empfehlung'}))
+    pr(s_ == ERWARTET_VORLAGE['haushaltsgeraet_stecker'], 'SATZ_V2 modus empfehlung: wie V1')
+    gq = {'name': 'Q', 'ziel': {'art': 'ueberschuss'}, 'woraus': {'gern': {'absicht': True, 'akku_bis_pct': 80, 'netz_bis_ct': {'entity': 'input_number.test_ct', 'vorgabe': 25}}}}
+    s_ = satz(gq)
+    pr(s_ == 'Q l\u00e4uft, wenn der Plan es will oder aus dem Akku, solange er mindestens 80 % geladen ist oder aus dem Netz, solange der Strom h\u00f6chstens 25 ct kostet.',
+       'SATZ_V2 Quellen Akku und Netz: ' + s_)
+    gq2 = {'name': 'Q', 'ziel': {'art': 'ueberschuss'}, 'woraus': {'noetig': {'akku_bis_pct': 50}, 'gern': {'absicht': True, 'akku_bis_pct': None, 'netz_bis_ct': None}}}
+    pr(satz(gq2) == 'Q l\u00e4uft, wenn der Plan es will oder aus dem Akku, solange er mindestens 50 % geladen ist.', 'SATZ_V2 Quelle unter noetig, null zaehlt nicht')
+    if KT is not None:
+        pr(all(KT.schoen(x) == x for x in (satz(gq), satz(dict(hg, ziel=dict(hg['ziel'], modus='start_planen'))))), 'SATZ_V2: Woerter wie klartext.py')
+    # (6) GRUND_KLARTEXT_V1
+    for roh, soll in (('wartet auf den Start 14:15', 'Wartet auf den Start um 14:15 Uhr'),
+                      ('laeuft (gern, Stufe 2); Quelle Akku: 85.0 % ab 80 %', 'L\u00e4uft nach Plan (Stufe 2); aus dem Akku (85 %, ab 80 %)'),
+                      ('Probe: Start ohne Startbedingung (Verdichter aus seit 120 min, Puffer 5.0 <= 12.0, Akku 60 %; Untergrenze unlesbar -- nur die Reserve 15 % zaehlt)',
+                       'Test: die W\u00e4rmepumpe startet'),
+                      ('Stopp hart: Puffer 13.0 kWh ueber der Decke 12.0 seit 61 s -- unterbricht Folge isg_nach', 'Die W\u00e4rmepumpe geht aus: Puffer voll'),
+                      ('Ruhe (Start aus, Stopp aus, Freigabe aus); Folge isg_nach verworfen (Kontakt off) -- Lauf-Werte nur bei laufender WP', 'Die W\u00e4rmepumpe ruht'),
+                      ('Akku reicht nicht fuer den Mindestlauf (1.0 kWh ueber der Reserve, 45 min brauchen 1.4 kWh)', 'Der Akku reicht nicht f\u00fcr die Mindestlaufzeit'),
+                      ('gibt es nicht', GRUND_SONST), ('laeuft (gern, Stufe 1); unbekannter Teil', 'L\u00e4uft nach Plan (Stufe 1); ' + GRUND_SONST),
+                      (None, GRUND_SONST), ('', GRUND_SONST)):
+        ist = grund_klartext(roh, {})
+        pr(ist == soll, 'GRUND_KLARTEXT %r -> %s' % (str(roh)[:50], ist))
+    pr(grund_teile('a (x; y); b') == ['a (x; y)', 'b'], 'GRUND_KLARTEXT Teile nur ausserhalb von Klammern')
+    pr(grund_klartext(_Boese()) == GRUND_SONST, 'GRUND_KLARTEXT wirft nie')
+    pr(all(isinstance(m, str) and isinstance(t, str) for m, t in GRUENDE) and len(set(m for m, _t in GRUENDE)) == len(GRUENDE), 'GRUENDE: eine Tabelle, jedes Muster einmal')
     print('SELBSTTEST %s: %d ok / %d FEHL' % (FASSUNG, ok, fehl))
     return 0 if fehl == 0 else 1
 
 
 MUTANTEN = [   # GERAET_SATZ_V1: jede Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("    if SATZ_V2 and z.get('modus') == 'start_planen':\n", "    if False:\n", 'SATZ_V2 start_planen ohne eigenen Satz'),
+    ("    return 'Angemeldet%s.' %", "    return None and 'Angemeldet%s.' %", 'SATZ_V2 Anmeldung fehlt im Satz'),
+    ("        bits += _quellen_bits(gern)\n", "        pass\n", 'SATZ_V2 Quellen fehlen im Satz'),
+    ("            t = GRUND_SONST if not ok else t\n", "            t = teil if not ok else t\n", 'GRUND_KLARTEXT Rueckfall zeigt den rohen Grund'),
+    ("            return (t.format(None, *[_gz(x)", "            return (t.format(None, *[str(x)", 'GRUND_KLARTEXT Zahlen nicht deutsch'),
+    ("        elif tiefe == 0 and grund.startswith('; ', i):", "        elif grund.startswith('; ', i):", 'GRUND_KLARTEXT trennt in Klammern'),
     ("        z = _zahl(_aus_werten(v, werte))\n", "        z = None\n", 'werte werden nie eingesetzt'),
     ("        return z if z is not None else _zahl(v.get('vorgabe'))", "        return z", 'ohne werte keine Vorgabe'),
     ("        return '%d' % int(r)\n    return ('%.1f' % r).replace('.', ',')", "        return '%d' % int(r)\n    return '%.1f' % r", 'Dezimalpunkt statt Komma'),

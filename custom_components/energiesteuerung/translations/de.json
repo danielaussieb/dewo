@@ -145,5 +145,168 @@
         }
       }
     }
+  },
+  "config_subentries": {
+    "geraet": {
+      "initiate_flow": {
+        "user": "Ger\u00e4t hinzuf\u00fcgen"
+      },
+      "entry_type": "Ger\u00e4t",
+      "step": {
+        "user": {
+          "title": "Was ist es?",
+          "description": "W\u00e4hle, was du hinzuf\u00fcgen willst \u2013 vorgeschlagen wird, was sich bei \u00e4hnlichen Ger\u00e4ten bew\u00e4hrt hat, und jeden Wert kannst du in den n\u00e4chsten Schritten anpassen.\n\n{liste}"
+        },
+        "schalten": {
+          "title": "Womit wird es geschaltet, und woran sehe ich, dass es l\u00e4uft?",
+          "description": "{name}: der Schalter in Home Assistant, \u00fcber den die Steuerung das Ger\u00e4t sp\u00e4ter ein- und ausschaltet, und \u2013 wenn es eine gibt \u2013 die Leistungsmessung, an der man sieht, dass es l\u00e4uft."
+        },
+        "ziel": {
+          "title": "Was soll es erreichen?",
+          "description": "{name}: wof\u00fcr das Ger\u00e4t l\u00e4uft; ein Wert kann statt als feste Zahl auch aus einem Regler in Home Assistant kommen \u2013 die Zahl gilt dann, wenn der Regler nichts liefert.\n\n{modi}"
+        },
+        "woraus": {
+          "title": "Woraus darf es laufen?",
+          "description": "{name}: woher der Strom kommen darf und welches Ger\u00e4t zuerst dran ist \u2013 der Haushalt geht immer vor."
+        },
+        "schutz": {
+          "title": "Was soll nie passieren?",
+          "description": "{name}: Grenzen, die das Ger\u00e4t schonen, ein Schalter zum Abschalten von Hand und Gr\u00fcnde, bei denen es aus bleibt."
+        },
+        "satz": {
+          "title": "Passt das so?",
+          "description": "So lautet die Regel f\u00fcr {name}:\n\n**{satz}**\n\n{hinweis}"
+        }
+      },
+      "error": {
+        "pflicht": "Bitte ausf\u00fcllen.",
+        "unbekannt": "Diesen Eintrag kennt Home Assistant nicht.",
+        "falsche_art": "Das passt hier nicht \u2013 bitte einen Eintrag der angebotenen Art w\u00e4hlen.",
+        "keine_leistung": "Hier passt nur eine Leistungsmessung in Watt (W).",
+        "doppelt": "Derselbe Eintrag ist zweimal gew\u00e4hlt.",
+        "zahl": "Diese Zahl liegt au\u00dferhalb des m\u00f6glichen Bereichs.",
+        "bereich": "Der gr\u00f6\u00dfte Wert muss \u00fcber dem kleinsten liegen.",
+        "flattert": "Der Wert f\u00fcr \u201eaus\u201c muss unter dem Wert f\u00fcr \u201ean\u201c liegen, sonst schaltet das Ger\u00e4t st\u00e4ndig.",
+        "uhrzeit": "Bitte als Uhrzeit schreiben, z. B. 18:00.",
+        "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00."
+      },
+      "abort": {
+        "geraet_entwurf": "Entwurf \u201e{name}\u201c gespeichert ({datei}). Geschaltet wird nichts; \u00fcbernommen wird der Entwurf sp\u00e4ter in einem eigenen Schritt.",
+        "schreibfehler": "Der Entwurf konnte nicht gespeichert werden: {fehler}",
+        "keine_vorlagen": "Es gibt keine Vorschl\u00e4ge f\u00fcr Ger\u00e4te: {fehler}",
+        "geraet_uebernommen": "\u201e{name}\u201c ist \u00fcbernommen \u2013 es schaltet noch nicht. N\u00e4chster Schritt: unter Konfigurieren \u2192 Ger\u00e4te den Schalt-Test starten; ist er bestanden, dort einschalten.",
+        "uebernehmen_fehl": "Nicht \u00fcbernommen: {grund}"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Was m\u00f6chtest du einstellen?",
+        "description": "Ger\u00e4te pr\u00fcfen und einschalten, die Ziele des Hauses oder die Einstellungen der Steuerung.",
+        "menu_options": {
+          "geraete": "Ger\u00e4te",
+          "ziele": "Ziele des Hauses",
+          "einstellungen": "Einstellungen"
+        }
+      },
+      "geraete": {
+        "title": "Ger\u00e4te",
+        "description": "W\u00e4hle ein Ger\u00e4t \u2013 danach siehst du, was du damit tun kannst."
+      },
+      "geraet": {
+        "title": "{name}",
+        "description": "{stand}",
+        "menu_options": {
+          "selbsttest": "Selbsttest (schaltet kurz ein und wieder zur\u00fcck)",
+          "stellweg_test": "Schalt-Test (vor dem Einschalten)",
+          "scharf_an": "Einschalten (die Steuerung schaltet es ab jetzt)",
+          "scharf_aus": "Ausschalten (die Steuerung schaltet es nicht mehr)",
+          "entfernen": "Entfernen",
+          "aendern": "Werte \u00e4ndern"
+        }
+      },
+      "selbsttest": {
+        "title": "Selbsttest",
+        "description": "{name} wird kurz eingeschaltet und danach wieder so gestellt, wie die Steuerung es will."
+      },
+      "stellweg_test": {
+        "title": "Schalt-Test",
+        "description": "Die Steuerung pr\u00fcft, ob sie {name} schalten kann und es danach wieder in den Grundzustand kommt. Erst danach l\u00e4sst es sich einschalten."
+      },
+      "scharf_an": {
+        "title": "Einschalten?",
+        "description": "Ab jetzt schaltet die Steuerung {name} selbst. Zur\u00fcck geht es jederzeit mit Ausschalten."
+      },
+      "entfernen": {
+        "title": "Entfernen?",
+        "description": "{name} wird aus der Steuerung entfernt. Das Ger\u00e4t selbst bleibt, wie es ist."
+      },
+      "ziele": {
+        "title": "Ziele des Hauses",
+        "description": "Diese drei Fragen gelten f\u00fcr das ganze Haus.\n\n{hinweise}"
+      },
+      "ziele_netz": {
+        "title": "W\u00e4rmepumpe: Strom aus dem Netz erlauben?",
+        "description": "Bisher gilt: die W\u00e4rmepumpe nimmt nie Strom aus dem Netz, nur eigenen Strom aus PV und Akku.\n\nNeu: **{neu}**\n\n{erklaerung}\n\nDas hei\u00dft: die W\u00e4rmepumpe kann ab jetzt Strom aus dem Netz kaufen, auch nachts und ohne Sonne. Zur\u00fcck geht es jederzeit hier mit \u201eNie\u201c."
+      },
+      "einstellungen": {
+        "title": "Einstellungen",
+        "description": "W\u00e4hle, welche Einstellungen du sehen willst."
+      },
+      "einst_grund": {
+        "title": "{gruppe}",
+        "description": "Leer lassen hei\u00dft: bleibt, wie es ist.\n\n{felder}"
+      },
+      "einst_fort": {
+        "title": "{gruppe} \u2013 fortgeschritten",
+        "description": "Diese Werte braucht man selten. Leer lassen hei\u00dft: bleibt, wie es ist.\n\n{felder}"
+      },
+      "schalten": {
+        "title": "Womit wird es geschaltet, und woran sehe ich, dass es l\u00e4uft?",
+        "description": "{name}: der Schalter in Home Assistant, \u00fcber den die Steuerung das Ger\u00e4t sp\u00e4ter ein- und ausschaltet, und \u2013 wenn es eine gibt \u2013 die Leistungsmessung, an der man sieht, dass es l\u00e4uft."
+      },
+      "ziel": {
+        "title": "Was soll es erreichen?",
+        "description": "{name}: wof\u00fcr das Ger\u00e4t l\u00e4uft; ein Wert kann statt als feste Zahl auch aus einem Regler in Home Assistant kommen \u2013 die Zahl gilt dann, wenn der Regler nichts liefert.\n\n{modi}"
+      },
+      "woraus": {
+        "title": "Woraus darf es laufen?",
+        "description": "{name}: woher der Strom kommen darf und welches Ger\u00e4t zuerst dran ist \u2013 der Haushalt geht immer vor."
+      },
+      "schutz": {
+        "title": "Was soll nie passieren?",
+        "description": "{name}: Grenzen, die das Ger\u00e4t schonen, ein Schalter zum Abschalten von Hand und Gr\u00fcnde, bei denen es aus bleibt."
+      },
+      "satz": {
+        "title": "Passt das so?",
+        "description": "So lautet die Regel f\u00fcr {name}:\n\n**{satz}**\n\n{hinweis}"
+      }
+    },
+    "error": {
+      "pflicht": "Bitte ausf\u00fcllen.",
+      "unbekannt": "Diesen Eintrag kennt Home Assistant nicht.",
+      "falsche_art": "Das passt hier nicht \u2013 bitte einen Eintrag der angebotenen Art w\u00e4hlen.",
+      "keine_leistung": "Hier passt nur eine Leistungsmessung in Watt (W).",
+      "doppelt": "Derselbe Eintrag ist zweimal gew\u00e4hlt.",
+      "zahl": "Diese Zahl liegt au\u00dferhalb des m\u00f6glichen Bereichs.",
+      "bereich": "Der gr\u00f6\u00dfte Wert muss \u00fcber dem kleinsten liegen.",
+      "flattert": "Der Wert f\u00fcr \u201eaus\u201c muss unter dem Wert f\u00fcr \u201ean\u201c liegen, sonst schaltet das Ger\u00e4t st\u00e4ndig.",
+      "uhrzeit": "Bitte als Uhrzeit schreiben, z. B. 18:00.",
+      "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00."
+    },
+    "abort": {
+      "erledigt": "{text}",
+      "abgelehnt": "Nicht ausgef\u00fchrt: {grund}",
+      "nur_admin": "Das d\u00fcrfen nur Administratoren.",
+      "motor_fehlt": "Die Steuerung ist hier noch nicht verbunden \u2013 erst die App einrichten.",
+      "keine_geraete": "Die Steuerung kennt noch kein Ger\u00e4t.",
+      "keine_ziele": "F\u00fcr dieses Haus gibt es keine Ziele zum Einstellen.",
+      "keine_einstellungen": "Es gibt noch keine Einstellungen zum \u00c4ndern.",
+      "keine_vorlagen": "Es gibt keine Vorschl\u00e4ge f\u00fcr Ger\u00e4te: {fehler}",
+      "schreibfehler": "Der Entwurf konnte nicht gespeichert werden: {fehler}",
+      "geraet_uebernommen": "\u201e{name}\u201c ist \u00fcbernommen \u2013 es schaltet noch nicht. N\u00e4chster Schritt: unter Konfigurieren \u2192 Ger\u00e4te den Schalt-Test starten; ist er bestanden, dort einschalten.",
+      "uebernehmen_fehl": "Nicht \u00fcbernommen: {grund}"
+    }
   }
 }

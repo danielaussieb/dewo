@@ -1,3 +1,6 @@
+// ANLAGENBILD_V11 (15.12.2026, Paket 13): GRUND_KLARTEXT_V1 -- das Fenster eines Geraets zeigt den Grund wieder (GRUND_ZEIGEN an), aber nur den
+//   Klartext aus dem Motor (Attribut grund_klartext, geraet_satz.grund_klartext, Vertrag BAU2B_V1 E7), nie den rohen Grund des Treibers; ohne das
+//   Attribut (aeltere App) kein Grund -- wie V10. Rueckweg: GRUND_ZEIGEN = false.
 // ANLAGENBILD_V10 (14.12.2026, Paket 11): SATZ_ANZEIGE_V1 -- das Fenster eines Geraets (GERAET_V1: ein Ding mit Sensor je Geraet der
 //   Integration, GESICHT_V19) zeigt oben die Regel als ein Satz (Attribut satz, im Motor aus GERAET_SATZ_V1 gebildet),
 //   darunter das Wort (l\u00e4uft \u00b7 wartet auf Sonne \u00b7 gesperrt \u00b7 aus \u00b7 Fehler) mit dem Alter des Stands (Attribut stand, sonst
@@ -107,7 +110,7 @@
 // Fehlerkanal: wirft nie in den Rahmen; ein kaputtes anzeige -> eine Zeile Klartext im Element.
 // Reines ASCII: Umlaute und Sonderzeichen als \u-Escapes.
 
-const VERSION = "ANLAGENBILD_V10";   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
+const VERSION = "ANLAGENBILD_V11";   // V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
 const ANORDNUNG_VERSION = "ANORDNUNG_V1";
 const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
 const AENDERN_TYP = "energiesteuerung/aendern_vormerken";   // AENDERN_V1 (REKONF_V1): nur Admin, merkt die Rolle vor, schreibt nichts
@@ -591,15 +594,16 @@ function alterT(iso) {
 // Motor tot oder Geraet weg (unavailable/unknown): Wort 'nicht verfuegbar', Alter seit der letzten Aenderung des Sensors, kein Grund.
 // Der Grund kommt als ein Satz: erster Buchstabe gross, Punkt am Ende (der Text selbst kommt unveraendert vom Motor).
 // GRUND_AUS_V1 (Zweitpruefer Paket 11 SOLL 2): der Grund kommt roh vom Treiber (Umschrift, Fachwoerter) -- bis er Klartext ist, zeigt das
-// Fenster ihn nicht (Satz, Wort, Alter genuegen). Rueckweg: GRUND_ZEIGEN = true.
-const GRUND_ZEIGEN = false;
+// Fenster ihn nicht (Satz, Wort, Alter genuegen). GRUND_KLARTEXT_V1 (Paket 13): an -- gezeigt wird nur grund_klartext (Klartext aus dem Motor),
+// nie der rohe Grund. Rueckweg: GRUND_ZEIGEN = false.
+const GRUND_ZEIGEN = true;
 function geraetTexte(o) {
   if (!o || typeof o !== "object") return null;
   const at = o.attributes && typeof o.attributes === "object" ? o.attributes : {};
   const s = o.state === undefined || o.state === null ? "" : String(o.state);
   const tot = s === "" || s === "unavailable" || s === "unknown";
   const txt = (v) => (typeof v === "string" && v.trim() ? v.trim() : "");
-  let g = tot || !GRUND_ZEIGEN ? "" : txt(at.grund);
+  let g = tot || !GRUND_ZEIGEN ? "" : txt(at.grund_klartext);   // GRUND_KLARTEXT_V1: nie at.grund
   if (g) g = g.charAt(0).toUpperCase() + g.slice(1) + (/[.!?]$/.test(g) ? "" : ".");
   return { satz: txt(at.satz), wort: tot ? WORT.unavailable : s, ton: tot ? "rot" : (GERAET_TON[s] || ""),
     stand: tot ? (o.last_changed || null) : (txt(at.stand) || null), grund: g };

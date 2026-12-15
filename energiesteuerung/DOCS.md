@@ -102,6 +102,22 @@
   Zeitfenster durch, die die Werkzeuge schreiben, und nur, solange der Stellweg scharf ist. Beim ersten scharfen Lauf &uuml;bernimmt die App
   einmal die Zust&auml;nde dieser Gruppe vom eigenen Rechner; ohne die Sicherung des Ger&auml;testands stellt sie den Hausakku nie.
 
+## Ger&auml;te aus der Oberfl&auml;che (neu in 0.18.0)
+
+- **Ger&auml;t &uuml;bernehmen:** der Assistent der Integration beschreibt das Ger&auml;t; &bdquo;&Uuml;bernehmen&ldquo; (nur Admin) legt es in der App an
+  &ndash; nicht scharf, die App schaltet es noch nicht.
+- **Testen:** &bdquo;Stellweg-Test&ldquo; schaltet jeden Kontakt einmal &uuml;ber den echten Weg und stellt zur&uuml;ck (l&auml;uft in der App, nur wenn das
+  Ger&auml;t nicht scharf ist). Der Stand steht am Ger&auml;t (l&auml;uft, bestanden, fehlgeschlagen mit Grund).
+- **Scharf:** erst nach bestandenem Test, mit eigener Best&auml;tigung. &bdquo;Aus&ldquo; nimmt es zur&uuml;ck; &bdquo;Entfernen&ldquo; nur, wenn es nicht scharf
+  ist (nur Ger&auml;te aus der Oberfl&auml;che; die Ger&auml;te des Standorts bleiben).
+- **Anmeldung:** bei einem Haushaltsger&auml;t mit &bdquo;Start planen&ldquo; meldet jeder Nutzer einen Lauf an; die App h&auml;lt den Stecker aus bis zum
+  g&uuml;nstigen Start und schaltet dann an. Ist der Lauf fertig, verschwindet die Anmeldung von selbst.
+- **Einstellungen und Ziele:** je Feld Text, Hinweis, Bereich und die Quelle des Werts (Oberfl&auml;che, Rolle, Vorgabe).
+- **Overlay:** alles davon steht in `anlage_app.json` im Standort-Ordner der App (mit der Sicherung der App; die letzten zehn St&auml;nde
+  unter `sicherung_app/`). Bei jedem Start bildet die App daraus und aus dem Standort die Datei, die alle lesen; ohne die Datei ist alles wie
+  vorher. Nimmt die Pr&uuml;fung des Standorts das Ergebnis nicht an, startet die App ohne das Overlay und sagt es im Protokoll. Ein
+  App-Neustart ist nach einer &Auml;nderung nicht n&ouml;tig.
+
 ## Optionen
 
 - `pruefstandort` (Standard: aus): die App nutzt ihren Pr&uuml;fstandort aus Attrappen und h&auml;lt ihn bei jedem Start

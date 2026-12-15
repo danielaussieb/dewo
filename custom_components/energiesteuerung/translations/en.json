@@ -145,5 +145,168 @@
         }
       }
     }
+  },
+  "config_subentries": {
+    "geraet": {
+      "initiate_flow": {
+        "user": "Add device"
+      },
+      "entry_type": "Device",
+      "step": {
+        "user": {
+          "title": "What is it?",
+          "description": "Choose what you want to add \u2013 the suggestions are what has worked for similar devices, and you can adjust every value in the next steps.\n\n{liste}"
+        },
+        "schalten": {
+          "title": "What switches it, and how can I see that it is running?",
+          "description": "{name}: the switch in Home Assistant through which the control will later turn the device on and off, and \u2013 if there is one \u2013 the power measurement that shows it is running."
+        },
+        "ziel": {
+          "title": "What should it achieve?",
+          "description": "{name}: what the device runs for; instead of a fixed number a value can also come from a control in Home Assistant \u2013 the number then applies when the control delivers nothing.\n\n{modi}"
+        },
+        "woraus": {
+          "title": "What may it run on?",
+          "description": "{name}: where the power may come from and which device goes first \u2013 the household always comes first."
+        },
+        "schutz": {
+          "title": "What must never happen?",
+          "description": "{name}: limits that protect the device, a switch to turn it off by hand and reasons for which it stays off."
+        },
+        "satz": {
+          "title": "Is this right?",
+          "description": "This is the rule for {name}:\n\n**{satz}**\n\n{hinweis}"
+        }
+      },
+      "error": {
+        "pflicht": "Please fill in.",
+        "unbekannt": "Home Assistant does not know this entry.",
+        "falsche_art": "This does not fit here \u2013 please choose an entry of the offered kind.",
+        "keine_leistung": "Only a power measurement in watts (W) fits here.",
+        "doppelt": "The same entry is chosen twice.",
+        "zahl": "This number is outside the possible range.",
+        "bereich": "The largest value must be above the smallest.",
+        "flattert": "The value for \u201coff\u201d must be below the value for \u201con\u201d, otherwise the device keeps switching.",
+        "uhrzeit": "Please write it as a time, e.g. 18:00.",
+        "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00."
+      },
+      "abort": {
+        "geraet_entwurf": "Draft \u201c{name}\u201d saved ({datei}). Nothing is switched; the draft is taken over later in a separate step.",
+        "schreibfehler": "The draft could not be saved: {fehler}",
+        "keine_vorlagen": "There are no device suggestions: {fehler}",
+        "geraet_uebernommen": "\u201c{name}\u201d is taken over \u2013 it does not switch yet. Next step: under Configure \u2192 Devices start the switching test; once it has passed, turn it on there.",
+        "uebernehmen_fehl": "Not taken over: {grund}"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "What do you want to set?",
+        "description": "Check and turn on devices, the goals of the house or the settings of the control.",
+        "menu_options": {
+          "geraete": "Devices",
+          "ziele": "Goals of the house",
+          "einstellungen": "Settings"
+        }
+      },
+      "geraete": {
+        "title": "Devices",
+        "description": "Choose a device \u2013 then you see what you can do with it."
+      },
+      "geraet": {
+        "title": "{name}",
+        "description": "{stand}",
+        "menu_options": {
+          "selbsttest": "Self test (turns on briefly and back)",
+          "stellweg_test": "Switching test (before turning on)",
+          "scharf_an": "Turn on (the control switches it from now on)",
+          "scharf_aus": "Turn off (the control no longer switches it)",
+          "entfernen": "Remove",
+          "aendern": "Change values"
+        }
+      },
+      "selbsttest": {
+        "title": "Self test",
+        "description": "{name} is turned on briefly and then set back the way the control wants it."
+      },
+      "stellweg_test": {
+        "title": "Switching test",
+        "description": "The control checks whether it can switch {name} and whether it returns to its normal state. Only then can it be turned on."
+      },
+      "scharf_an": {
+        "title": "Turn on?",
+        "description": "From now on the control switches {name} itself. You can go back at any time with Turn off."
+      },
+      "entfernen": {
+        "title": "Remove?",
+        "description": "{name} is removed from the control. The device itself stays as it is."
+      },
+      "ziele": {
+        "title": "Goals of the house",
+        "description": "These three questions apply to the whole house.\n\n{hinweise}"
+      },
+      "ziele_netz": {
+        "title": "Heat pump: allow power from the grid?",
+        "description": "Until now the heat pump never takes power from the grid, only own power from PV and battery.\n\nNew: **{neu}**\n\n{erklaerung}\n\nThis means: from now on the heat pump can buy power from the grid, also at night and without sun. You can go back at any time here with \u201cNever\u201d."
+      },
+      "einstellungen": {
+        "title": "Settings",
+        "description": "Choose which settings you want to see."
+      },
+      "einst_grund": {
+        "title": "{gruppe}",
+        "description": "Leaving a field empty means: it stays as it is.\n\n{felder}"
+      },
+      "einst_fort": {
+        "title": "{gruppe} \u2013 advanced",
+        "description": "These values are rarely needed. Leaving a field empty means: it stays as it is.\n\n{felder}"
+      },
+      "schalten": {
+        "title": "What switches it, and how can I see that it is running?",
+        "description": "{name}: the switch in Home Assistant through which the control will later turn the device on and off, and \u2013 if there is one \u2013 the power measurement that shows it is running."
+      },
+      "ziel": {
+        "title": "What should it achieve?",
+        "description": "{name}: what the device runs for; instead of a fixed number a value can also come from a control in Home Assistant \u2013 the number then applies when the control delivers nothing.\n\n{modi}"
+      },
+      "woraus": {
+        "title": "What may it run on?",
+        "description": "{name}: where the power may come from and which device goes first \u2013 the household always comes first."
+      },
+      "schutz": {
+        "title": "What must never happen?",
+        "description": "{name}: limits that protect the device, a switch to turn it off by hand and reasons for which it stays off."
+      },
+      "satz": {
+        "title": "Is this right?",
+        "description": "This is the rule for {name}:\n\n**{satz}**\n\n{hinweis}"
+      }
+    },
+    "error": {
+      "pflicht": "Please fill in.",
+      "unbekannt": "Home Assistant does not know this entry.",
+      "falsche_art": "This does not fit here \u2013 please choose an entry of the offered kind.",
+      "keine_leistung": "Only a power measurement in watts (W) fits here.",
+      "doppelt": "The same entry is chosen twice.",
+      "zahl": "This number is outside the possible range.",
+      "bereich": "The largest value must be above the smallest.",
+      "flattert": "The value for \u201coff\u201d must be below the value for \u201con\u201d, otherwise the device keeps switching.",
+      "uhrzeit": "Please write it as a time, e.g. 18:00.",
+      "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00."
+    },
+    "abort": {
+      "erledigt": "{text}",
+      "abgelehnt": "Not done: {grund}",
+      "nur_admin": "Only administrators may do this.",
+      "motor_fehlt": "The control is not connected here yet \u2013 set up the app first.",
+      "keine_geraete": "The control does not know any device yet.",
+      "keine_ziele": "There are no goals to set for this house.",
+      "keine_einstellungen": "There are no settings to change yet.",
+      "keine_vorlagen": "There are no device suggestions: {fehler}",
+      "schreibfehler": "The draft could not be saved: {fehler}",
+      "geraet_uebernommen": "\u201c{name}\u201d is taken over \u2013 it does not switch yet. Next step: under Configure \u2192 Devices start the switching test; once it has passed, turn it on there.",
+      "uebernehmen_fehl": "Not taken over: {grund}"
+    }
   }
 }

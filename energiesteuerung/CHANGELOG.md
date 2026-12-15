@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.18.0
+
+- Neu: Ger&auml;te aus der Oberfl&auml;che. Ein Ger&auml;t, das der Assistent beschreibt, &uuml;bernimmt die App mit &bdquo;&Uuml;bernehmen&ldquo;
+  (nicht scharf); danach Stellweg-Test, &bdquo;Scharf&ldquo;, &bdquo;Aus&ldquo; und &bdquo;Entfernen&ldquo; &ndash; alles in den Optionen der Integration, nur
+  f&uuml;r Admins. Die &Auml;nderungen liegen als eigene Datei neben dem Standort (`anlage_app.json`); der Standort selbst bleibt unver&auml;ndert.
+- Neu: der Stellweg-Test l&auml;uft in der App (kein eigener Rechner n&ouml;tig); der Bericht z&auml;hlt sofort.
+- Neu: Haushaltsger&auml;t mit &bdquo;Start planen&ldquo; &ndash; Anmelden/Abmelden f&uuml;r alle Nutzer; nach dem Lauf meldet sich das Ger&auml;t selbst ab.
+- Neu: je Ger&auml;t der Grund in Klartext, dazu Test, Anmeldung und Herkunft (Standort oder Oberfl&auml;che).
+- Ziele des Standorts und Einstellungen sind in der Oberfl&auml;che &auml;nderbar; ein Wert, den die Pr&uuml;fung des Standorts nicht annimmt,
+  wird nicht geschrieben.
+- Ohne diese neuen Teile rechnet und stellt die App wie 0.17.0.
+
 ## 0.17.0
 
 - Neu: Ger&auml;te-Selbsttest. Auf Auftrag schaltet der Ger&auml;te-Treiber ein Ger&auml;t &uuml;ber seinen normalen Weg f&uuml;r

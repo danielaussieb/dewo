@@ -1,5 +1,9 @@
 # -*- coding: ascii -*-
-"""basis/geraete_tabelle.py -- GERAETE_TABELLE_V1 (12./13.12.2026, Bau 1 Geraetekern, Strang D1; Vertrag ein/claude/GERAET_V1.md par. 0-2, 4, 5).
+"""basis/geraete_tabelle.py -- GERAETE_TABELLE_V3 GERAET_V2_FASSUNG_V1 (15.12.2026, Paket 13 Strang D, BAU2B_V1 par. 2): ein Geraet der Fassung
+GERAET_V2 (akku_bis_pct, netz_bis_ct, ziel einmal mit modus) gilt wie GERAET_V1; die Stellglieder bleiben dieselben (schalten). Schalter
+GERAET_V2_ZULASSEN (Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py -> nur GERAET_V1 wie V2).
+schalten.normal 'an' (NORMAL_AN_V1): normal_lesen gibt dafuer weiter None (kein Rueckzug ohne scharf am Schreibtor), bis das Schreibtor 'an' kennt.
+basis/geraete_tabelle.py -- GERAETE_TABELLE_V1 (12./13.12.2026, Bau 1 Geraetekern, Strang D1; Vertrag ein/claude/GERAET_V1.md par. 0-2, 4, 5).
 
 Die EINE Stelle, an der die App-Seite (start.py, basis/schreibtor.py, motor/motor.py, motor/waechter.py) die Geraete des Standorts liest: je Ding
 mit Block 'geraet' (anlage.json dinge[]) ein Eintrag mit Stellweg, Steller, Umschalter-Regeln (ha_regel) und den Stellgliedern, die die App
@@ -39,8 +43,10 @@ import re
 import stat
 import sys
 
-FASSUNG = 'GERAETE_TABELLE_V2'
+FASSUNG = 'GERAETE_TABELLE_V3'   # V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
 GERAET_FASSUNG = 'GERAET_V1'
+GERAET_V2_ZULASSEN = True   # GERAET_V2_FASSUNG_V1 (Paket 13). Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py
+GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # GERAET_V2_FASSUNG_V1: BAU2B_V1 par. 2 -- V1 gilt weiter
 STELLER_APP = 'ha_profil'
 DING_VOR = 'ding_'
 SCHALTER_DOMAINS = ('switch',)                 # GERAETE_TABELLE_V1: Kontakte nur an Schaltern (GERAET_V1 par. 2.1, Bau 1)
@@ -331,8 +337,8 @@ def tabelle(anlage_dir, anlage_mod=None):
                 e['grund'] = e['grund'] or 'stellweg ungueltig'
                 continue
             e['stellweg'] = sw
-            if G.get('fassung') != GERAET_FASSUNG:
-                e['grund'] = e['grund'] or 'Fassung nicht %s' % GERAET_FASSUNG
+            if G.get('fassung') not in (GERAET_FASSUNGEN if GERAET_V2_ZULASSEN else (GERAET_FASSUNG,)):   # GERAET_V2_FASSUNG_V1
+                e['grund'] = e['grund'] or 'Fassung nicht %s' % ' oder '.join(GERAET_FASSUNGEN if GERAET_V2_ZULASSEN else (GERAET_FASSUNG,))
             hr = G.get('ha_regel', [])
             if not isinstance(hr, list) or not all(isinstance(a, str) and _AUTO.match(a) for a in hr):
                 e['grund'] = e['grund'] or 'ha_regel ist keine Liste von automation.*'
@@ -398,13 +404,16 @@ def tabelle(anlage_dir, anlage_mod=None):
     return T
 
 
+NORMAL_AN_TOR = True   # NORMAL_AN_TOR_V1 (Strang B, BAU2B NORMAL_AN_V1): schalten.normal 'an' -> 'an'. Rueckweg: sed -i 's/^NORMAL_AN_TOR = True/NORMAL_AN_TOR = False/' basis/geraete_tabelle.py
+
+
 def normal_lesen(s_):
     """RUECKZUG_V1: schalten.normal -> 'aus' (schalter) | 'basis' (zahl) | endliche Zahl (zahl) | None (unbekannt: kein Rueckzug ohne scharf)."""
     if not isinstance(s_, dict):
         return None
     n = s_.get('normal')
     if s_.get('art') == 'schalter':
-        return 'aus' if n in (None, 'aus') else None
+        return 'aus' if n in (None, 'aus') else ('an' if n == 'an' and NORMAL_AN_TOR else None)   # NORMAL_AN_TOR_V1 (Strang B): Rueckzug auf 'an' (Schreibtor RUECKZUG_AN_V1)
     if s_.get('art') == 'zahl':
         if n == 'basis':
             return 'basis'
@@ -459,15 +468,15 @@ class _Anlage(object):
 
 
 def _geraete_fall():
-    lu = {'fassung': 'GERAET_V1', 'vorlage': 'luefter_abwaerme', 'name': 'Luefter', 'stellweg': None, 'ha_regel': ['automation.luefter_automat'],
-          'schalten': {'art': 'schalter', 'kontakte': [{'id': 'luefter', 'entity': 'switch.luefter', 'ziel': None}], 'normal': 'aus', 'profil': None}}
-    bad = {'fassung': 'GERAET_V1', 'name': 'Bad', 'ha_regel': ['automation.bad_hk'],
-           'schalten': {'art': 'schalter', 'kontakte': [{'id': 'oben', 'entity': 'switch.bad_oben'}, {'id': 'unten', 'entity': 'switch.bad_unten'}],
+    lu = {'fassung': 'GERAET_V1', 'vorlage': 'luefter_abwaerme', 'name': 'Luefter', 'stellweg': None, 'ha_regel': ['automation.test_luefter_automat'],
+          'schalten': {'art': 'schalter', 'kontakte': [{'id': 'luefter', 'entity': 'switch.test_luefter', 'ziel': None}], 'normal': 'aus', 'profil': None}}
+    bad = {'fassung': 'GERAET_V1', 'name': 'Bad', 'ha_regel': ['automation.test_bad_hk'],
+           'schalten': {'art': 'schalter', 'kontakte': [{'id': 'oben', 'entity': 'switch.test_bad_oben'}, {'id': 'unten', 'entity': 'switch.test_bad_unten'}],
                         'normal': 'aus', 'profil': None}}
-    hk = {'fassung': 'GERAET_V1', 'name': 'Heizkurve', 'stellweg': 'heizkurve', 'ha_regel': ['automation.urlaub_haus_absenken'],
-          'schalten': {'art': 'zahl', 'entity': 'input_number.hk_wunsch', 'bereich': [-100, 100], 'normal': 'basis', 'profil': None}}
-    wp = {'fassung': 'GERAET_V1', 'name': 'WP', 'stellweg': 'sg_ready', 'ha_regel': ['automation.wp'],
-          'schalten': {'art': 'schalter', 'kontakte': [{'id': 'sg4', 'entity': 'switch.sg4'}], 'normal': 'aus', 'profil': 'stiebel_wpm_sg4'}}
+    hk = {'fassung': 'GERAET_V1', 'name': 'Heizkurve', 'stellweg': 'heizkurve', 'ha_regel': ['automation.test_urlaub_haus_absenken'],
+          'schalten': {'art': 'zahl', 'entity': 'input_number.test_hk_wunsch', 'bereich': [-100, 100], 'normal': 'basis', 'profil': None}}
+    wp = {'fassung': 'GERAET_V1', 'name': 'WP', 'stellweg': 'sg_ready', 'ha_regel': ['automation.test_wp'],
+          'schalten': {'art': 'schalter', 'kontakte': [{'id': 'sg4', 'entity': 'switch.test_sg4'}], 'normal': 'aus', 'profil': 'stiebel_wpm_sg4'}}
     d = {'standort': 'Test', 'dinge': [{'id': 'netz', 'art': 'netz'}, {'id': 'luefter', 'geraet': lu}, {'id': 'bad_hk', 'geraet': bad},
                                        {'id': 'haus', 'geraet': hk}, {'id': 'waermepumpe', 'geraet': wp}],
          'stellwege': {'ding_luefter': 'ha_profil', 'ding_bad_hk': 'ha_profil', 'heizkurve': 'ha_profil', 'sg_ready': 'eigen'},
@@ -480,20 +489,20 @@ def _profil_fall():
     """PROFIL_GLIEDER_V1: ein aufgeloestes Profil in der Form von basis.anlage.profil() (wie stiebel_wpm_sg4 am Referenzstandort, Namen erfunden)"""
     m = {'dienst': 'persistent_notification.create', 'entity': None, 'wert': {'title': 't', 'message': 'm'}, 'bei_fehler': 'weiter'}
     return {'text': 'Probe', 'ein': [
-        {'dienst': 'switch.turn_off', 'entity': ['switch.bad_oben', 'switch.bad_unten'], 'bei_fehler': 'abbrechen'},
-        {'dienst': 'switch.turn_on', 'entity': 'switch.sg4', 'bestaetige': {'entity': 'sensor.sg', 'wert': '4', 'frist_s': 120},
-         'ohne_bestaetigung': [m, {'dienst': 'switch.turn_off', 'entity': 'switch.sg4', 'bei_fehler': 'abbrechen'}], 'bei_fehler': 'abbrechen', 'warte_s': 5},
-        {'dienst': 'number.set_value', 'entity': 'number.wpm_steigung', 'wert': 3, 'bei_fehler': 'weiter'},
-        {'dienst': 'number.set_value', 'entity': 'number.wpm_komfort', 'wert': 30, 'bei_fehler': 'weiter'}],
-        'aus': [{'dienst': 'switch.turn_off', 'entity': 'switch.sg4', 'bei_fehler': 'abbrechen'},
-                {'dienst': 'counter.increment', 'entity': None, 'entity_je_grund': {'hart': 'counter.wp_hart', 'weich': 'counter.wp_weich', 'satt': 'counter.wp_weich'}},
-                {'dienst': None, 'entity': None, 'bestaetige': {'entity': 'sensor.sg', 'wert': '1', 'frist_s': 120}, 'ohne_bestaetigung': [m]},
-                {'dienst': 'number.set_value', 'entity': 'number.wpm_steigung', 'wert': 1},
-                {'dienst': 'number.set_value', 'entity': 'number.wpm_komfort', 'wert': 5},
-                {'dienst': 'select.select_option', 'entity': 'select.wpm_betriebsart', 'wert': 'program'}],
-        'halten': {'ein': [{'dienst': 'switch.turn_on', 'entity': 'switch.sg4'}, m, {'dienst': 'number.set_value', 'entity': 'number.wpm_steigung', 'wert': 3}],
-                   'aus': [{'dienst': 'switch.turn_off', 'entity': 'switch.sg4'}, m, {'dienst': 'number.set_value', 'entity': 'number.wpm_steigung', 'wert': 1},
-                           {'dienst': 'select.select_option', 'entity': 'select.wpm_betriebsart', 'wert': 'program'}]}}
+        {'dienst': 'switch.turn_off', 'entity': ['switch.test_bad_oben', 'switch.test_bad_unten'], 'bei_fehler': 'abbrechen'},
+        {'dienst': 'switch.turn_on', 'entity': 'switch.test_sg4', 'bestaetige': {'entity': 'sensor.test_sg', 'wert': '4', 'frist_s': 120},
+         'ohne_bestaetigung': [m, {'dienst': 'switch.turn_off', 'entity': 'switch.test_sg4', 'bei_fehler': 'abbrechen'}], 'bei_fehler': 'abbrechen', 'warte_s': 5},
+        {'dienst': 'number.set_value', 'entity': 'number.test_wpm_steigung', 'wert': 3, 'bei_fehler': 'weiter'},
+        {'dienst': 'number.set_value', 'entity': 'number.test_wpm_komfort', 'wert': 30, 'bei_fehler': 'weiter'}],
+        'aus': [{'dienst': 'switch.turn_off', 'entity': 'switch.test_sg4', 'bei_fehler': 'abbrechen'},
+                {'dienst': 'counter.increment', 'entity': None, 'entity_je_grund': {'hart': 'counter.test_wp_hart', 'weich': 'counter.test_wp_weich', 'satt': 'counter.test_wp_weich'}},
+                {'dienst': None, 'entity': None, 'bestaetige': {'entity': 'sensor.test_sg', 'wert': '1', 'frist_s': 120}, 'ohne_bestaetigung': [m]},
+                {'dienst': 'number.set_value', 'entity': 'number.test_wpm_steigung', 'wert': 1},
+                {'dienst': 'number.set_value', 'entity': 'number.test_wpm_komfort', 'wert': 5},
+                {'dienst': 'select.select_option', 'entity': 'select.test_wpm_betriebsart', 'wert': 'program'}],
+        'halten': {'ein': [{'dienst': 'switch.turn_on', 'entity': 'switch.test_sg4'}, m, {'dienst': 'number.set_value', 'entity': 'number.test_wpm_steigung', 'wert': 3}],
+                   'aus': [{'dienst': 'switch.turn_off', 'entity': 'switch.test_sg4'}, m, {'dienst': 'number.set_value', 'entity': 'number.test_wpm_steigung', 'wert': 1},
+                           {'dienst': 'select.select_option', 'entity': 'select.test_wpm_betriebsart', 'wert': 'program'}]}}
 
 
 def selbsttest():
@@ -522,13 +531,13 @@ def selbsttest():
         L = ge(T, 'luefter')
         ck('Luefter: ding_luefter, ha_profil, app, zwei Glieder (turn_on/turn_off, Koerper ohne Wert)',
            L['stellweg'] == 'ding_luefter' and L['steller'] == 'ha_profil' and L['app'] and [(g['dienst'], g['feld']) for g in L['glieder']]
-           == [('turn_on', None), ('turn_off', None)] and L['glieder'][0]['entity_id'] == 'switch.luefter')
+           == [('turn_on', None), ('turn_off', None)] and L['glieder'][0]['entity_id'] == 'switch.test_luefter')
         ck('Vorlage fuellt, das Geraet gewinnt (art schalter bleibt, rang aus der Vorlage zaehlt nicht fuer Glieder)', L['art'] == 'schalter')
         B = ge(T, 'bad_hk')
         ck('Bad: vier Glieder, nicht_scharf mit Grund (die Tabelle sperrt nicht, das tut die App)', len(B['glieder']) == 4 and B['nicht_scharf'] == 'Test steht aus' and B['app'])
         H = ge(T, 'haus')
         ck('Heizkurve: Katalog-Stellweg heizkurve, set_value value mit Bereich -100..100', H['stellweg'] == 'heizkurve' and H['glieder'] ==
-           [{'domain': 'input_number', 'dienst': 'set_value', 'feld': 'value', 'entity_id': 'input_number.hk_wunsch', 'bereich': [-100.0, 100.0], 'kontakt': None}])
+           [{'domain': 'input_number', 'dienst': 'set_value', 'feld': 'value', 'entity_id': 'input_number.test_hk_wunsch', 'bereich': [-100.0, 100.0], 'kontakt': None}])
         W = ge(T, 'waermepumpe')
         ck('WP: Steller eigen -> nicht app, keine Glieder, kein Grund', not W['app'] and W['glieder'] == [] and W['steller'] == 'eigen' and W['grund'] is None)
         ck('stellwege(nur_app)', stellwege(T, True) == ['ding_bad_hk', 'ding_luefter', 'heizkurve'] and 'sg_ready' in stellwege(T))
@@ -557,19 +566,19 @@ def selbsttest():
         ck('basis.anlage wirft: kein Geraet stellbar', not any(e['app'] for e in T5['geraete']))
         # Domains
         d = copy.deepcopy(d0)
-        d['dinge'][1]['geraet']['schalten']['kontakte'][0]['entity'] = 'light.luefter'
+        d['dinge'][1]['geraet']['schalten']['kontakte'][0]['entity'] = 'light.test_luefter'
         ck('Kontakt an light.*: kein Glied', not ge(lauf(d), 'luefter')['app'])
         d = copy.deepcopy(d0)
-        d['dinge'][3]['geraet']['schalten']['entity'] = 'switch.hk'
+        d['dinge'][3]['geraet']['schalten']['entity'] = 'switch.test_hk'
         ck('Zahl an switch.*: kein Glied', not ge(lauf(d), 'haus')['app'])
         d = copy.deepcopy(d0)
         del d['dinge'][3]['geraet']['schalten']['bereich']
         ck('Zahl ohne Bereich: kein Glied', not ge(lauf(d), 'haus')['app'] and 'bereich' in ge(lauf(d), 'haus')['grund'])
         ck('RUECKZUG_V1: normal je Geraet -- Schalter aus, Zahl basis', ge(T, 'luefter')['normal'] == 'aus' and ge(T, 'haus')['normal'] == 'basis')
-        ck('RUECKZUG_V1: normal_lesen -- Zahl 0 -> 0.0, Zahl ohne normal/bool/nan/Text -> None, Schalter "an" -> None',
+        ck('RUECKZUG_V1: normal_lesen -- Zahl 0 -> 0.0, Zahl ohne normal/bool/nan/Text -> None, Schalter "an" -> "an" (NORMAL_AN_TOR_V1), "egal" -> None',
            normal_lesen({'art': 'zahl', 'normal': 0}) == 0.0 and normal_lesen({'art': 'zahl'}) is None and normal_lesen({'art': 'zahl', 'normal': True}) is None
            and normal_lesen({'art': 'zahl', 'normal': float('nan')}) is None and normal_lesen({'art': 'zahl', 'normal': 'aus'}) is None
-           and normal_lesen({'art': 'schalter', 'normal': 'an'}) is None and normal_lesen({'art': 'schalter'}) == 'aus' and normal_lesen(None) is None)
+           and normal_lesen({'art': 'schalter', 'normal': 'an'}) == ('an' if NORMAL_AN_TOR else None) and normal_lesen({'art': 'schalter', 'normal': 'egal'}) is None and normal_lesen({'art': 'schalter'}) == 'aus' and normal_lesen(None) is None)
         d = copy.deepcopy(d0)
         d['dinge'][3]['geraet']['schalten']['bereich'] = [5, 5]
         ck('Bereich lo == hi: kein Glied', not ge(lauf(d), 'haus')['app'])
@@ -577,7 +586,7 @@ def selbsttest():
         d = copy.deepcopy(d0)
         d['stellwege']['sg_ready'] = 'ha_profil'
         ck('V2 Profil ohne basis.anlage: kein Glied, Grund', not ge(lauf(d), 'waermepumpe')['app'] and 'ohne basis.anlage' in ge(lauf(d), 'waermepumpe')['grund'])
-        d['dinge'][2]['geraet']['schutz'] = {'fremd_aus': ['automation.wp']}
+        d['dinge'][2]['geraet']['schutz'] = {'fremd_aus': ['automation.test_wp']}
         P0 = _profil_fall()
 
         class _AnlageP(_Anlage):
@@ -594,25 +603,25 @@ def selbsttest():
         W = ge(TP, 'waermepumpe')
         kurz = [(g['entity_id'], g['dienst'], g['feld'], g['werte'], g['ruhe'], g['teil']) for g in W['glieder']]
         ck('V2 Profil: WP app mit den Gliedern der Schritte (Reihenfolge der ersten Nennung, Werte und Ruhe je Entity) %s' % kurz[:3], W['app'] and W['grund'] is None and kurz == [
-            ('switch.bad_oben', 'turn_off', None, None, None, 'fremd_aus'), ('switch.bad_unten', 'turn_off', None, None, None, 'fremd_aus'),
-            ('switch.sg4', 'turn_on', None, None, None, 'kontakt'), ('switch.sg4', 'turn_off', None, None, None, 'kontakt'),
-            ('number.wpm_steigung', 'set_value', 'value', [3, 1], [1], 'profil'), ('number.wpm_komfort', 'set_value', 'value', [30, 5], [5], 'profil'),
-            ('counter.wp_hart', 'increment', None, None, None, 'profil'), ('counter.wp_weich', 'increment', None, None, None, 'profil'),
-            ('select.wpm_betriebsart', 'select_option', 'option', ['program'], ['program'], 'profil')])
+            ('switch.test_bad_oben', 'turn_off', None, None, None, 'fremd_aus'), ('switch.test_bad_unten', 'turn_off', None, None, None, 'fremd_aus'),
+            ('switch.test_sg4', 'turn_on', None, None, None, 'kontakt'), ('switch.test_sg4', 'turn_off', None, None, None, 'kontakt'),
+            ('number.test_wpm_steigung', 'set_value', 'value', [3, 1], [1], 'profil'), ('number.test_wpm_komfort', 'set_value', 'value', [30, 5], [5], 'profil'),
+            ('counter.test_wp_hart', 'increment', None, None, None, 'profil'), ('counter.test_wp_weich', 'increment', None, None, None, 'profil'),
+            ('select.test_wpm_betriebsart', 'select_option', 'option', ['program'], ['program'], 'profil')])
         ck('V2 Profil: Kontakt-Glieder tragen die Kontakt-id, Profil-Glieder keinen Bereich', all(g['kontakt'] == 'sg4' for g in W['glieder'] if g['teil'] == 'kontakt')
            and all(g['bereich'] is None for g in W['glieder']) and W['profil'] == 'stiebel_wpm_sg4')
         ck('V2 Profil: keine Meldung als Glied (persistent_notification)', not any(g['domain'] == 'persistent_notification' for g in W['glieder']))
         ck('V2 Profil: entities ohne $fremd_aus, fremd_aus eigenes Feld; Bad bleibt app (erlaubte Ausnahme, keine zwei Schreiber)',
-           W['fremd_aus'] == ['switch.bad_oben', 'switch.bad_unten'] and 'switch.bad_oben' not in W['entities'] and 'counter.wp_hart' in W['entities'] and ge(TP, 'bad_hk')['app'])
+           W['fremd_aus'] == ['switch.test_bad_oben', 'switch.test_bad_unten'] and 'switch.test_bad_oben' not in W['entities'] and 'counter.test_wp_hart' in W['entities'] and ge(TP, 'bad_hk')['app'])
         ck('V2 Profil: normal des Geraets aus', W['normal'] == 'aus')
         d_hb = copy.deepcopy(d)
-        d_hb['dinge'][4]['geraet']['ziel'] = {'art': 'speicher', 'regel': 'r', 'e': {'zaehler_heartbeat': 'counter.wp_hb'}}
+        d_hb['dinge'][4]['geraet']['ziel'] = {'art': 'speicher', 'regel': 'r', 'e': {'zaehler_heartbeat': 'counter.test_wp_hb'}}
         Whb = ge(lauf(d_hb, A=_AnlageP(AP, P0)), 'waermepumpe')
         ck('ZAEHLER_HEARTBEAT_V1: ziel.e.zaehler_heartbeat -> ein Glied counter.increment (teil zaehler) dazu', Whb['app'] and [(g['entity_id'], g['dienst'], g['teil']) for g in Whb['glieder']][-1]
-           == ('counter.wp_hb', 'increment', 'zaehler') and len(Whb['glieder']) == len(W['glieder']) + 1 and 'counter.wp_hb' in Whb['entities'])
-        d_hb['dinge'][4]['geraet']['ziel']['e']['zaehler_heartbeat'] = 'counter.wp_hart'
+           == ('counter.test_wp_hb', 'increment', 'zaehler') and len(Whb['glieder']) == len(W['glieder']) + 1 and 'counter.test_wp_hb' in Whb['entities'])
+        d_hb['dinge'][4]['geraet']['ziel']['e']['zaehler_heartbeat'] = 'counter.test_wp_hart'
         ck('ZAEHLER_HEARTBEAT_V1: derselbe Zaehler wie im Profil -> kein zweites Glied', len(ge(lauf(d_hb, A=_AnlageP(AP, P0)), 'waermepumpe')['glieder']) == len(W['glieder']))
-        d_hb['dinge'][4]['geraet']['ziel']['e']['zaehler_heartbeat'] = 'input_number.wp_hb'
+        d_hb['dinge'][4]['geraet']['ziel']['e']['zaehler_heartbeat'] = 'input_number.test_wp_hb'
         ck('ZAEHLER_HEARTBEAT_V1: kein counter.* -> kein Glied', not ge(lauf(d_hb, A=_AnlageP(AP, P0)), 'waermepumpe')['app'])
         TPw = lauf(d, A=_AnlageP(AP, P0, wirf_p=ValueError('Platzhalter')))
         ck('V2 Profil: basis.anlage.profil wirft -> kein Glied, Grund', not ge(TPw, 'waermepumpe')['app'] and 'Platzhalter' in ge(TPw, 'waermepumpe')['grund'])
@@ -620,19 +629,19 @@ def selbsttest():
         del d_ohne['dinge'][2]['geraet']['schutz']
         ck('V2 Profil: turn_off an einem Kontakt eines Geraets ohne fremd_aus -> kein Glied', not ge(lauf(d_ohne, A=_AnlageP(AP, P0)), 'waermepumpe')['app'])
         d_and = copy.deepcopy(d)
-        d_and['dinge'][2]['geraet']['schutz'] = {'fremd_aus': ['automation.andere']}
+        d_and['dinge'][2]['geraet']['schutz'] = {'fremd_aus': ['automation.test_andere']}
         ck('V2 Profil: fremd_aus nennt eine andere Automation -> kein Glied', not ge(lauf(d_and, A=_AnlageP(AP, P0)), 'waermepumpe')['app'])
         for tag_, aend_ in (('turn_on an $fremd_aus', lambda P: P['ein'][0].update(dienst='switch.turn_on')),
-                            ('fremder Dienst', lambda P: P['aus'].append({'dienst': 'light.turn_on', 'entity': 'light.x'})),
-                            ('script', lambda P: P['aus'].append({'dienst': 'script.turn_on', 'entity': 'script.x'})),
-                            ('set_value an select', lambda P: P['aus'].append({'dienst': 'number.set_value', 'entity': 'select.wpm_betriebsart', 'wert': 1})),
+                            ('fremder Dienst', lambda P: P['aus'].append({'dienst': 'light.turn_on', 'entity': 'light.test_x'})),
+                            ('script', lambda P: P['aus'].append({'dienst': 'script.turn_on', 'entity': 'script.test_x'})),
+                            ('set_value an select', lambda P: P['aus'].append({'dienst': 'number.set_value', 'entity': 'select.test_wpm_betriebsart', 'wert': 1})),
                             ('set_value Wert Text', lambda P: P['aus'][3].update(wert='abc')),
                             ('set_value Wert bool', lambda P: P['aus'][3].update(wert=True)),
                             ('set_value ohne Wert', lambda P: P['aus'][3].pop('wert')),
                             ('select Wort Zahl', lambda P: P['aus'][5].update(wert=1)),
-                            ('increment an switch', lambda P: P['aus'][1]['entity_je_grund'].update(hart='switch.x')),
+                            ('increment an switch', lambda P: P['aus'][1]['entity_je_grund'].update(hart='switch.test_x')),
                             ('increment mit Wert', lambda P: P['aus'][1].update(wert=1)),
-                            ('turn_on an fremder Entity', lambda P: P['halten']['ein'][0].update(entity='switch.anders')),
+                            ('turn_on an fremder Entity', lambda P: P['halten']['ein'][0].update(entity='switch.test_anders')),
                             ('turn_off ohne Entity', lambda P: P['aus'][0].update(entity=None)),
                             ('Entity kaputt', lambda P: P['aus'][3].update(entity='number.Gross'))):
             P = copy.deepcopy(P0)
@@ -648,13 +657,13 @@ def selbsttest():
         d_e['stellwege']['sg_ready'] = 'eigen'
         ck('V2 Profil: Standort sg_ready eigen -> kein Glied', not ge(lauf(d_e, A=_AnlageP(dict(AP, sg_ready='eigen'), P0)), 'waermepumpe')['app'])
         d_z = copy.deepcopy(d)
-        d_z['dinge'][3]['geraet']['schalten']['entity'] = 'number.wpm_steigung'
+        d_z['dinge'][3]['geraet']['schalten']['entity'] = 'number.test_wpm_steigung'
         Tz = lauf(d_z, A=_AnlageP(AP, P0))
         ck('V2 Profil: Profil-Entity zugleich die Zahl eines anderen Geraets -> beide ohne Glied', not ge(Tz, 'waermepumpe')['app'] and not ge(Tz, 'haus')['app']
            and 'zwei Schreiber' in ge(Tz, 'waermepumpe')['grund'])
         # zwei Schreiber
         d = copy.deepcopy(d0)
-        d['dinge'][2]['geraet']['schalten']['kontakte'][1]['entity'] = 'switch.luefter'
+        d['dinge'][2]['geraet']['schalten']['kontakte'][1]['entity'] = 'switch.test_luefter'
         T6 = lauf(d)
         ck('dieselbe Entity an zwei Geraeten: beide ohne Glied', not ge(T6, 'luefter')['app'] and not ge(T6, 'bad_hk')['app'] and 'zwei Schreiber' in ge(T6, 'luefter')['grund'])
         d = copy.deepcopy(d0)
@@ -665,11 +674,16 @@ def selbsttest():
         d['dinge'][2]['geraet']['stellweg'] = 'ding_luefter'
         ck('fremder ding_-Name als stellweg: ungueltig', ge(lauf(d), 'bad_hk')['grund'] == 'stellweg ungueltig')
         d = copy.deepcopy(d0)
-        d['dinge'][1]['geraet']['ha_regel'] = ['script.x']
+        d['dinge'][1]['geraet']['ha_regel'] = ['script.test_x']
         ck('ha_regel nicht automation.*: kein Glied', not ge(lauf(d), 'luefter')['app'])
         d = copy.deepcopy(d0)
         d['dinge'][1]['geraet']['fassung'] = 'GERAET_V0'
         ck('fremde Fassung: kein Glied', not ge(lauf(d), 'luefter')['app'])
+        d = copy.deepcopy(d0)
+        d['dinge'][1]['geraet']['fassung'] = 'GERAET_V2'
+        t_v1, t_v2 = ge(lauf(d0), 'luefter'), ge(lauf(d), 'luefter')
+        ck('GERAET_V2_FASSUNG_V1: Fassung GERAET_V2 gilt wie GERAET_V1 (dieselben Glieder, kein Grund)', bool(t_v2['app']) and t_v2['app'] == t_v1['app']
+           and t_v2['grund'] == t_v1['grund'])
         d = copy.deepcopy(d0)
         d['dinge'][1]['geraet']['vorlage'] = 'gibt_es_nicht'
         ck('unbekannte Vorlage: kein Glied', not ge(lauf(d), 'luefter')['app'])
@@ -702,6 +716,8 @@ def selbsttest():
 
 
 MUTANTEN = [
+    ("    if G.get('fassung') not in (GERAET_FASSUNGEN if GERAET_V2_ZULASSEN else (GERAET_FASSUNG,)):", "    if G.get('fassung') != GERAET_FASSUNG:", 'GERAET_V2 nicht angenommen'),
+    ("GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')", "GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2', 'GERAET_V0')", 'fremde Fassung angenommen'),
     ("                SW.get(e['stellweg']) == STELLER_APP)", "                True)", 'Steller nur woertlich ha_profil im Standort'),
     ("if not m or m.group(1) not in SCHALTER_DOMAINS:", "if not m:", 'Kontakte nur an switch.*'),
     ("    if not (isinstance(b, list) and len(b) == 2 and _zahl(b[0]) and _zahl(b[1]) and float(b[0]) < float(b[1])):", "    if False:", 'Zahl nur mit gueltigem Bereich'),
@@ -726,7 +742,7 @@ MUTANTEN = [
     ("            e['entities'] = sorted({z['entity_id'] for z in gl if z.get('teil') != 'fremd_aus'})", "            e['entities'] = sorted({z['entity_id'] for z in gl})", 'V2: $fremd_aus nicht in entities'),
     ("                    e['grund'] = e['grund'] or 'Standort: Geraet %s: %s' % (i, str(x_)[:120])", "                    pass", 'Befund in basis.anlage.geraet sperrt das Geraet'),
     ("            if not stat.S_ISDIR(os.lstat(teil).st_mode):", "            if not os.path.isdir(teil):", 'Kanal: nie einem Ordner-Verweis folgen'),
-    ("        return 'aus' if n in (None, 'aus') else None", "        return 'aus'", 'RUECKZUG_V1: Schalter-Normal nur aus'),
+    ("        return 'aus' if n in (None, 'aus') else ('an' if n == 'an' and NORMAL_AN_TOR else None)", "        return 'aus'", 'RUECKZUG_V1: Schalter-Normal nur aus'),
     ("        if isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(float(n)):", "        if isinstance(n, (int, float)):", 'RUECKZUG_V1: Zahl-Normal endlich, kein bool'),
 ]
 

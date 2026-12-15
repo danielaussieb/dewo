@@ -1,5 +1,57 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V15 (14.12.2026, Paket 11, Vertrag ein/claude/PROBE_V1.md par. 2; Rueckweg: Schalter PROBE unten auf False -- dann
+"""motor.py -- MOTOR_V16 (15.12.2026, Paket 13 / Bau 2b Strang B, Vertrag ein/claude/BAU2B_V1.md par. 0 E1/E2, par. 1, par. 3; je Marke ein
+Schalter unten, Rueckweg sed auf False -- dann Pfad 404 bzw. Feld fehlt, wie V15):
+  STANDORT_APP_V1   POST /api/v1/standort {aktion, ...} (Schluessel wie scharf): geraet_uebernehmen {geraet, id?, text?} (id aus dem Namen wie der
+                    Assistent, nie eine der Basis; ein Geraet des Overlays nur ersetzen, wenn sein Stellweg nicht scharf ist, sonst 409; nur Geraete
+                    mit eigenem Stellweg ding_<id>, Steller ha_profil), geraet_entfernen {id} (nur Overlay, nur nicht scharf; seine Anmeldung und die
+                    Berichte seiner Stellweg-Tests unter ~/einrichtung/stellweg_test gehen mit -- die Berichte in die Sicherung, sonst verweigerte T4
+                    den naechsten Start), ziele {ziele} und einstellungen {werte} (null = Wert weg). Ablauf unter motor.lock: Overlay
+                    ANLAGE_DIR/anlage_app.json lesen (unlesbar -> 409, nie still ersetzt) -> aendern -> merge_app(Basis, Overlay) + pruefe() ->
+                    ein NEUER Befund (weder die Basis allein noch der Stand vorher hat ihn) -> 400 mit Befund, nichts geschrieben -> Sicherung
+                    des alten Overlays (ANLAGE_DIR/sicherung_app/, letzte 10) -> Overlay und anlage.json atomar. Basis = ANLAGE_DIR/anlage_basis.json
+                    (legt nur die App ab 0.18.0 an; fehlt sie -- der Rechner -- 409: der Rechner kennt kein Overlay). pruefe() laeuft in einer
+                    eigenen Instanz von basis/anlage.py (ordner() auf einen Wegwerf-Ordner) -- ANLAGE_DIR und die Instanz des Zustands bleiben
+                    unberuehrt. GET /api/v1/standort -> {overlay, befunde, basis_md5, einstellungen: [{id, wert, quelle}], ziele}.
+  STELLWEG_TEST_APP_V1  POST /api/v1/stellweg_test {stellweg}: nur in der App (Steller-Heim != HOME), Geraet mit Steller ha_profil, nicht scharf,
+                    kein Not-Aus, kein Test laeuft, treiber/<stellweg> im Kettenheim kein Verweis -> werkzeug/stellweg_test_ha.py --stellweg X
+                    --ausfuehren als eigener Prozess (Code im Paket), Bericht nach ~/einrichtung/stellweg_test (dort zaehlt test_bestanden; Namen
+                    nach GERAETE_T4_V1), test.json im Kettenheim (--treiber-heim), Motor ueber 127.0.0.1 (ES_MOTOR_URL), Protokoll
+                    ~/motor/lauf/stellweg_test_<sw>.log. Zustand geraete.<sw>.test {phase laeuft|bestanden|fehl|keiner, stand, grund}.
+  ANMELDUNG_V1      POST /api/v1/anmeldung {stellweg, an, fertig_bis?} -> ~/motor/anmeldung.json {fassung ANMELDUNG_V1, stellwege: {<sw>: {seit,
+                    fertig_bis, von}}}; nur Geraete mit ziel.modus start_planen. Der Motor loescht den Eintrag je Runde, sobald der Kanal
+                    einmal.phase fertig meldet (und der Lauf zu dieser Anmeldung gehoert). Zustand geraete.<sw>.anmeldung.
+  KLARTEXT_ZUSTAND_V1  geraete.<sw> dazu grund_klartext (basis/geraet_satz.py grund_klartext(grund, geraet), geladen wie satz; fehlt die Funktion
+                    -> null), test, anmeldung, quelle (basis|app). Ohne Overlay, Anmeldung und Test ist der Zustand ohne diese vier Felder Byte fuer
+                    Byte der von V15 (Gleich-Probe im Selbsttest; alle vier Schalter aus -> ganz wie V15).
+Nachbesserung MOTOR_V16 nach der Zweitpruefung Paket 13 (15.12.2026; je Marke ein Schalter unten, Rueckweg sed auf False -- dann wie V16 vorher):
+  ERSETZEN_TEST_V1  (M3) geraet_uebernehmen ueber eine id des Overlays (Ersetzen, "Werte aendern"): die Berichte der Stellweg-Tests des Stellwegs gehen
+                    wie beim Entfernen in die Sicherung (ANLAGE_DIR/sicherung_app/tests) und die Test-Phase des Zustands faellt auf keiner -- immer,
+                    auch bei gleichem schalten (ein Test haengt nur an Stellweg-Name + Steller; ohne das ginge Scharf nach einem Wechsel der Entity
+                    ohne Test durch). Vor dem Schreiben: scheitert das Verschieben -> 500, nichts geschrieben. Ersetzen/Entfernen, waehrend der
+                    Test dieses Stellwegs laeuft -> 409. (start.py TESTS_VERWORFEN_V1 holt einen verworfenen Bericht nicht aus dem Konfigurationsordner zurueck.)
+  EINSTELLUNG_ROLLE_V1  (M2) GET /api/v1/standort: jeder Eintrag in einstellungen dazu entity (basis.anlage.einstellung_entity(id) oder null) und
+                    nur_rolle (bool, Katalogfeld). POST aktion einstellungen: ein Wert (nicht null) fuer eine id mit zugeordneter Entity oder nur_rolle
+                    -> 400 {ok false, befunde, befund, grund} 'wird in Home Assistant am Regler eingestellt', nichts geschrieben (sonst zwei Zahlen
+                    fuer dieselbe Groesse); null (Wert weg) geht immer.
+  ENTFERNEN_RUECKZUG_V1  (S1) Ersetzen und Entfernen -> 409, solange der Kanal des Geraets (treiber/<sw>/kanal.json im Steller-Heim) stellt_hier
+                    nicht leer meldet (eigener Wert steht noch; erst nach dem Rueckzug) oder vorhanden, aber unlesbar ist. Kein Kanal: frei.
+  STANDORT_LAGE_ZUSTAND_V1  (S3) GET /api/v1/zustand standort_lage {overlay: true, angewandt: bool, grund: Text|null} -- nur wenn ANLAGE_DIR/
+                    anlage_app.json liegt (ohne Overlay fehlt das Feld, Zustand byte-gleich). angewandt = anlage.json traegt app_overlay.md5 = md5-8
+                    der Overlay-Bytes (gemessen, nicht geglaubt); grund aus ANLAGE_DIR/standort_lage.json (start.py STANDORT_LAGE_V1) des
+                    Mischens dieses Overlays, sonst ein eigener Satz.
+  ANMELDUNG_ABLAUF_V1  (S4) je Runde loescht der Motor eine Anmeldung, wenn fertig_bis + 6 h vorbei ist (ohne fertig_bis: seit + 24 h + 6 h; seit
+                    unlesbar: sofort), auch wenn das Geraet nie fertig meldet. Grund im Zustand geraete.<sw>.anmeldung_ende {um, grund} (nur nach
+                    einem Ablauf, 24 h lang bzw. bis zur naechsten Anmeldung; nur im Speicher, dauerhaft im Log). Widerlegt: ein Lauf dauert
+                    laenger als 6 h ueber fertig_bis hinaus.
+Nachbesserung 2 MOTOR_V16 (15.12.2026, Paket 13; Schalter EINSTELLUNG_DA unten, Rueckweg sed auf False -- dann wie EINSTELLUNG_ROLLE_V1):
+  EINSTELLUNG_DA_V1  eine Rolle zaehlt nur als Quelle, wenn ihre Entity in HA existiert (an einem fremden Standort ohne die Regler des Katalogs war
+                    sonst keine Einstellung setzbar). GET /api/v1/standort: jeder Eintrag dazu entity_da (true: HA kennt die Entity; false: HA
+                    antwortet, es gibt sie nicht; null: HA nicht erreichbar/unklar oder keine Entity zugeordnet). POST aktion einstellungen mit
+                    einer Zahl: 400 bei nur_rolle oder bei zugeordneter Entity, die HA kennt oder deren Dasein unklar ist (lieber ablehnen); bei
+                    entity_da false wird der App-Wert geschrieben. Gelesen ueber den HA-Weg des Selbsttests (staende.HaLeser, ~/.wp_env) als EIN
+                    Sammel-GET /api/states je Anfrage (Frist HA_DA_FRIST_S), nur wenn eine Entity zu pruefen ist; im POST vor motor.lock.
+                    Leere Liste von HA = unklar. Widerlegt: HA hat ein Regler-Entity, liefert es aber nicht im Sammel-GET (dann false statt true).
+Vorher MOTOR_V15 (14.12.2026, Paket 11, Vertrag ein/claude/PROBE_V1.md par. 2; Rueckweg: Schalter PROBE unten auf False -- dann
 Endpunkt 404 und die Felder fehlen, wie V14): PROBE_V1 -- der Geraete-Selbsttest mit Rueckweg. POST /api/v1/probe (Schluessel wie POST /api/v1/scharf,
 dieselbe Pruefung, derselbe Kopf; POST_PFADE bleibt bei drei, der vierte Pfad haengt am Schalter): Koerper {stellweg, dauer_min, stufe?, delta?,
 trotz_sperre?, von?} legt einen befristeten Auftrag in ~/motor/probe.json (PROBE_V1 {fassung, stellwege: {<sw>: {art, stufe, delta, trotz_sperre, seit,
@@ -165,7 +217,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V15'   # PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V16'   # STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -210,6 +262,46 @@ PROBE_DAUER_MAX_MIN = 60   # PROBE_V1: dauer_min 1..60
 PROBE_DELTA_MAX = 50       # PROBE_V1: |delta| 1..50
 PROBE_DELTA_VORGABE = 10   # PROBE_V1: Vorgabe delta der Zahl
 PROBE_WP_REGELN = ('stiebel_wpm_sg4_v1',)   # PROBE_V1: wie basis/treiber_geraet.py WP_REGELN (ist_wp)
+STANDORT_APP = True   # STANDORT_APP_V1 (MOTOR_V16). Rueckweg: sed -i 's/^STANDORT_APP = True/STANDORT_APP = False/' motor/motor.py
+STELLWEG_TEST_APP = True   # STELLWEG_TEST_APP_V1 (MOTOR_V16). Rueckweg: sed -i 's/^STELLWEG_TEST_APP = True/STELLWEG_TEST_APP = False/' motor/motor.py
+ANMELDUNG = True   # ANMELDUNG_V1 (MOTOR_V16). Rueckweg: sed -i 's/^ANMELDUNG = True/ANMELDUNG = False/' motor/motor.py
+KLARTEXT_ZUSTAND = True   # KLARTEXT_ZUSTAND_V1 (MOTOR_V16). Rueckweg: sed -i 's/^KLARTEXT_ZUSTAND = True/KLARTEXT_ZUSTAND = False/' motor/motor.py
+ERSETZEN_TEST = True   # ERSETZEN_TEST_V1 (MOTOR_V16, ZP M3). Rueckweg: sed -i 's/^ERSETZEN_TEST = True/ERSETZEN_TEST = False/' motor/motor.py
+EINSTELLUNG_ROLLE = True   # EINSTELLUNG_ROLLE_V1 (MOTOR_V16, ZP M2). Rueckweg: sed -i 's/^EINSTELLUNG_ROLLE = True/EINSTELLUNG_ROLLE = False/' motor/motor.py
+ENTFERNEN_RUECKZUG = True   # ENTFERNEN_RUECKZUG_V1 (MOTOR_V16, ZP S1). Rueckweg: sed -i 's/^ENTFERNEN_RUECKZUG = True/ENTFERNEN_RUECKZUG = False/' motor/motor.py
+STANDORT_LAGE_ZUSTAND = True   # STANDORT_LAGE_ZUSTAND_V1 (MOTOR_V16, ZP S3). Rueckweg: sed -i 's/^STANDORT_LAGE_ZUSTAND = True/STANDORT_LAGE_ZUSTAND = False/' motor/motor.py
+ANMELDUNG_ABLAUF = True   # ANMELDUNG_ABLAUF_V1 (MOTOR_V16, ZP S4). Rueckweg: sed -i 's/^ANMELDUNG_ABLAUF = True/ANMELDUNG_ABLAUF = False/' motor/motor.py
+EINSTELLUNG_DA = True   # EINSTELLUNG_DA_V1 (MOTOR_V16, Nachbesserung 2). Rueckweg: sed -i 's/^EINSTELLUNG_DA = True/EINSTELLUNG_DA = False/' motor/motor.py
+LAGE_DATEI, LAGE_FASSUNG = 'standort_lage.json', 'STANDORT_LAGE_V1'   # STANDORT_LAGE_ZUSTAND_V1: im Standort-Ordner, Schreiber start.py (STANDORT_LAGE_V1)
+ANMELDUNG_ABLAUF_H = 6        # ANMELDUNG_ABLAUF_V1: eine Anmeldung gilt bis fertig_bis + 6 h
+ANMELDUNG_OHNE_BIS_H = 24     # ANMELDUNG_ABLAUF_V1: ohne fertig_bis gilt ziel.fertig_bis (HH:MM) -- hoechstens 24 h nach seit
+ANMELDUNG_ENDE_HALTEN_S = 86400   # ANMELDUNG_ABLAUF_V1: so lange zeigt der Zustand den Grund
+STANDORT_PFAD = '/api/v1/standort'          # STANDORT_APP_V1
+STELLWEG_TEST_PFAD = '/api/v1/stellweg_test'   # STELLWEG_TEST_APP_V1
+ANMELDUNG_PFAD = '/api/v1/anmeldung'        # ANMELDUNG_V1
+OVERLAY_DATEI, OVERLAY_FASSUNG = 'anlage_app.json', 'ANLAGE_APP_V1'   # STANDORT_APP_V1: im Standort-Ordner der App (ANLAGE_DIR), Eigentuemer dieser Motor
+BASIS_DATEI = 'anlage_basis.json'           # STANDORT_APP_V1: die Basis, die start.py (APP_START_V20) dort ablegt
+OVERLAY_MAX = 256 * 1024                    # STANDORT_APP_V1: groesser = kaputt
+STANDORT_BODY_MAX = 32 * 1024               # STANDORT_APP_V1: ein Geraete-Block ist groesser als BODY_MAX (nur dieser Pfad)
+SICHERUNG_APP, SICHERUNG_APP_N = 'sicherung_app', 10   # STANDORT_APP_V1: die letzten 10 Overlays vor einer Aenderung
+APP_ID = re.compile(r'^[a-z0-9_]{1,40}\Z')   # STANDORT_APP_V1: wie der Assistent (geraet_flow.ID_MAX 40)
+APP_UML = {'\u00e4': 'ae', '\u00f6': 'oe', '\u00fc': 'ue', '\u00df': 'ss', '\u00c4': 'ae', '\u00d6': 'oe', '\u00dc': 'ue'}   # STANDORT_APP_V1: wie geraet_flow._UML
+ANMELDUNG_DATEI, ANMELDUNG_FASSUNG = 'anmeldung.json', 'ANMELDUNG_V1'   # ANMELDUNG_V1: Leser basis/treiber_geraet.py (EINMAL_V1), Verteiler vt_09
+ANMELDUNG_MAX_H = 48                        # ANMELDUNG_V1: fertig_bis hoechstens so weit voraus
+ANMELDUNG_FERTIG_NACH_S = 120               # ANMELDUNG_V1: ohne einmal.start loescht 'fertig' nur, wenn der Kanal so lange nach der Anmeldung steht
+HA_DA_FRIST_S = 4                           # EINSTELLUNG_DA_V1: Frist des Sammel-GET an HA (die Integration wartet 10 s auf den Motor)
+HA_UNKLAR = 'gerade unklar (Home Assistant nicht erreichbar)'   # EINSTELLUNG_DA_V1: Wortlaut im Befund, wenn HA nicht antwortet
+KATALOG_EIN_REFERENZ = [   # EINSTELLUNG_DA_V1, nur Selbsttest: (id, Entity der Rolle, nur_rolle) aus katalog.json V37 des Referenzstandorts (der Selbsttest vergleicht, wenn er liegt)
+    ('wp_start_eur', 'input_number.wp_start_eur', False), ('estrich_raum_max_c', 'input_number.estrich_raum_max_c', False),
+    ('holz_raum_min_c', 'input_number.holz_raum_min_c', False), ('holz_bruecke_max_h', 'input_number.holz_bruecke_max_h', False),
+    ('holz_nachlegen_ab_h', 'input_number.holz_nachlegen_ab_h', False), ('holz_nachlegen_bis_h', 'input_number.holz_nachlegen_bis_h', False),
+    ('holz_reserve_k', 'input_number.holz_reserve_k', False), ('urlaub_notgrenze_c', 'input_number.urlaub_notgrenze_c', False),
+    ('urlaub_vorheiz_h', 'input_number.urlaub_vorheiz_h', False), ('urlaub_auslauf_h', 'input_number.urlaub_auslauf_h', False),
+    ('akku_reserve_pct', 'input_number.wp_akku_reserve', True), ('d2_reserve_pct', 'input_number.ecoflow_ost_reserve_pct', False)]
+TEST_SKRIPT = os.path.join('werkzeug', 'stellweg_test_ha.py')   # STELLWEG_TEST_APP_V1: neben motor/ (App: /app/werkzeug)
+TEST_LAUF_DATEI = 'test_lauf.json'          # STELLWEG_TEST_APP_V1: ~/motor/lauf/, der letzte Test je Stellweg (nach einem Neustart)
+TEST_ZEIT_S = 1200                          # STELLWEG_TEST_APP_V1: Gesamtfrist des Prozesses (Werkzeug: 240 s warten + 660 s Test + Rueckweg)
+TEST_PHASEN = ('laeuft', 'bestanden', 'fehl', 'keiner')
 GERAET_KANAL_ALT_S = 300   # GERAETE_ZUSTAND_V1: ein Kanal, der aelter ist, gilt als Fehler (der Treiber laeuft je Minute)
 GERAET_WORTE = ('l\u00e4uft', 'wartet auf Sonne', 'gesperrt', 'aus', 'Fehler')   # GERAETE_ZUSTAND_V1: die Woerter der Anzeige (GERAET_V1 par. 5)
 
@@ -305,6 +397,119 @@ def probe_art(G):   # PROBE_V1: wie basis/treiber_geraet.py probe_art
     if sch.get('profil'):
         return 'wp' if z.get('art') == 'speicher' and z.get('regel') in PROBE_WP_REGELN else None
     return sch.get('art') if sch.get('art') in ('schalter', 'zahl') else None
+
+
+def post_v16():   # MOTOR_V16: die neuen POST-Pfade, je an ihrem Schalter
+    return tuple(p_ for p_, an_ in ((STANDORT_PFAD, STANDORT_APP), (STELLWEG_TEST_PFAD, STELLWEG_TEST_APP), (ANMELDUNG_PFAD, ANMELDUNG)) if an_)
+
+
+def _test_starten(cmd, env, log_):   # STELLWEG_TEST_APP_V1: eigener Prozess (eigene Sitzung), Ausgabe ins Protokoll
+    with open(log_, 'w', encoding='utf-8') as f:
+        return subprocess.Popen(cmd, env=env, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True, close_fds=True)
+
+
+def bytes_atomar(pfad, b):   # STANDORT_APP_V1: wie schutz_atomar, aber fertige Bytes (overlay_bytes von basis.anlage)
+    o = os.path.dirname(pfad)
+    fd, tmp = tempfile.mkstemp(prefix='.' + os.path.basename(pfad) + '.', suffix='.neu', dir=o)
+    try:
+        os.fchmod(fd, 0o644)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(b)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, pfad)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def overlay_lesen(ad):   # STANDORT_APP_V1
+    """-> (overlay dict | None, Grund) aus ANLAGE_DIR/anlage_app.json: (None, '') fehlt; (None, Grund) kaputt (Verweis, zu gross, kein JSON, fremde
+    Fassung, Form). Wirft nie."""
+    p = os.path.join(ad, OVERLAY_DATEI)
+    try:
+        if os.path.islink(p):
+            return None, 'anlage_app.json ist ein Verweis'
+        try:
+            st_ = os.stat(p)
+        except FileNotFoundError:
+            return None, ''
+        if not stat.S_ISREG(st_.st_mode) or st_.st_size > OVERLAY_MAX:
+            return None, 'anlage_app.json ist keine Datei bis %d Bytes' % OVERLAY_MAX
+        with open(p, 'rb') as f:
+            d = json.loads(f.read(OVERLAY_MAX + 1).decode('utf-8'))
+    except Exception as x:   # noqa: BLE001
+        return None, 'anlage_app.json unlesbar (%s)' % type(x).__name__
+    if not isinstance(d, dict) or d.get('fassung') != OVERLAY_FASSUNG:
+        return None, 'anlage_app.json: Fassung nicht %s' % OVERLAY_FASSUNG
+    for k_, t_ in (('dinge_dazu', list), ('stellwege', dict), ('ziele', dict), ('einstellungen', dict)):
+        if k_ in d and not isinstance(d[k_], t_):
+            return None, 'anlage_app.json: %s hat die falsche Form' % k_
+    return d, ''
+
+
+def overlay_ids(ov):   # STANDORT_APP_V1: die ids der Geraete des Overlays
+    return {x.get('id') for x in (ov or {}).get('dinge_dazu') or [] if isinstance(x, dict) and isinstance(x.get('id'), str)}
+
+
+def app_id(name, belegt):   # STANDORT_APP_V1: wie geraet_flow.geraet_id der Integration (der Assistent bildet dieselbe id)
+    s_ = ''.join(APP_UML.get(c, c) for c in str(name or '').lower())
+    s_ = re.sub(r'[^a-z0-9]+', '_', s_).strip('_')[:40].strip('_') or 'geraet'
+    if s_ not in belegt:
+        return s_
+    for n_ in range(2, 100):
+        x_ = '%s_%d' % (s_[:37], n_)
+        if x_ not in belegt:
+            return x_
+    return s_[:34] + '_neu'
+
+
+def anmeldung_lesen(ort):   # ANMELDUNG_V1
+    """-> {stellweg: Eintrag} aus ~/motor/anmeldung.json; {} wenn sie fehlt, kaputt oder fremd ist. Wirft nie."""
+    try:
+        d, g = _schutz_json(os.path.join(ort, ANMELDUNG_DATEI))
+        sws = d.get('stellwege') if isinstance(d, dict) and d.get('fassung') == ANMELDUNG_FASSUNG else None
+        return dict((n, e) for n, e in sws.items() if isinstance(e, dict)) if isinstance(sws, dict) else {}
+    except Exception:   # noqa: BLE001
+        return {}
+
+
+def _iso_zeit(v):   # ANMELDUNG_V1: iso mit Zeitzone -> epoch, sonst None
+    try:
+        t = dt.datetime.fromisoformat(v) if isinstance(v, str) else None
+        return t.timestamp() if t is not None and t.tzinfo is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def anmeldung_fertig(e, k):   # ANMELDUNG_V1
+    """meldet der Kanal k (dict) den Lauf dieser Anmeldung e als fertig? einmal.phase 'fertig' UND (einmal.start >= seit ODER -- ohne start --
+    Kanal-Stand >= seit + ANMELDUNG_FERTIG_NACH_S): ein 'fertig' des vorigen Laufs loescht eine neue Anmeldung nie."""
+    m = k.get('einmal') if isinstance(k, dict) else None
+    if not isinstance(m, dict) or m.get('phase') != 'fertig' or not isinstance(e, dict):
+        return False
+    seit = _iso_zeit(e.get('seit'))
+    if seit is None:
+        return True
+    st = _iso_zeit(m.get('start'))
+    if st is not None:
+        return st >= seit
+    sd = _iso_zeit(k.get('stand'))
+    return sd is not None and sd >= seit + ANMELDUNG_FERTIG_NACH_S
+
+
+def anmeldung_abgelaufen(e, jetzt):   # ANMELDUNG_ABLAUF_V1
+    """-> Grund (Text), wenn die Anmeldung e abgelaufen ist (fertig_bis + 6 h vorbei; ohne fertig_bis seit + 24 h + 6 h; seit unlesbar: sofort),
+    sonst None. Wirft nie."""
+    if not isinstance(e, dict):
+        return 'Anmeldung unlesbar'
+    fb, seit = _iso_zeit(e.get('fertig_bis')), _iso_zeit(e.get('seit'))
+    if fb is None and seit is None:
+        return 'Anmeldung ohne lesbare Zeit'
+    bis = (fb if fb is not None else seit + ANMELDUNG_OHNE_BIS_H * 3600) + ANMELDUNG_ABLAUF_H * 3600
+    if jetzt <= bis:
+        return None
+    return ('abgelaufen: %d h nach %s ohne Meldung fertig' % (ANMELDUNG_ABLAUF_H, 'fertig_bis' if fb is not None else 'dem sp\u00e4testen Ende (seit + %d h)' % ANMELDUNG_OHNE_BIS_H))
 
 
 PLATZHALTER_RE = re.compile(r'\$(kontakt(?::[a-z0-9_]+)?|rolle:[a-z0-9_]+\.[a-z0-9_]+)')   # PROFIL_SCHUTZ_FELDER_V1: wie basis.anlage (ohne $fremd_aus)
@@ -1058,6 +1263,15 @@ class Motor:
         self.stuetze_letzt = None   # {um, code, dateien, verweigert, grund}
         self.stuetze_zaehl = {'listen': 0, 'abrufe': 0, 'abgelehnt': 0}
         self.stuetze_cache = None   # {t, roh, d}: die letzte Auflistung fuer Datei-Abrufe (STUETZE_CACHE_S)
+        # MOTOR_V16 (BAU2B_V1 par. 3)
+        self.pruefe_fn = None       # STANDORT_APP_V1: pruefe(standort-dict) -> [Befund] (Selbsttest: Attrappe); None = eigene Pruef-Instanz von basis.anlage
+        self.pruef_mod = None       # STANDORT_APP_V1: die eigene Instanz (nie die des Motors: ANLAGE_DIR bleibt unberuehrt)
+        self.tests = None           # STELLWEG_TEST_APP_V1: {stellweg: {phase, stand, grund, pid, start, von}} (aus ~/motor/lauf/test_lauf.json)
+        self.test_prozesse = {}     # STELLWEG_TEST_APP_V1: stellweg -> Popen
+        self.anmeldung_ende = {}    # ANMELDUNG_ABLAUF_V1: stellweg -> {um, grund, t} der abgelaufenen Anmeldung (nur im Speicher)
+        self.test_starter = None    # STELLWEG_TEST_APP_V1: (cmd, env, log) -> Popen (Selbsttest: Attrappe)
+        self.test_skript = None     # STELLWEG_TEST_APP_V1: Pfad des Werkzeugs (Selbsttest: Attrappe); None = <Code>/werkzeug/stellweg_test_ha.py
+        self.ha_da_leser = None   # EINSTELLUNG_DA_V1: () -> Menge der entity_ids in HA (Selbsttest: Attrappe); None = live (_ha_entities)
         self.satz_mod = None   # PROBE_V1: basis/geraet_satz.py (Attrappe im Selbsttest) oder None: geladen wie basis/geraete_tabelle.py
 
     # -- Ablage
@@ -1408,6 +1622,10 @@ class Motor:
         jetzt = self.uhr()
         minute = int(jetzt // 60 * 60)
         self.lies_crontab()
+        if ANMELDUNG:   # ANMELDUNG_V1 (V16): fertige Anmeldungen weg
+            self.anmeldung_aufraeumen()
+        if STELLWEG_TEST_APP and self.test_prozesse:   # STELLWEG_TEST_APP_V1 (V16)
+            self.tests_ernten()
         gestartet = []
         with self.lock:
             self._ernten()
@@ -1570,7 +1788,51 @@ class Motor:
                 g_ = {'_fehler': {'status': 'FEHLER: %s' % type(e).__name__, 'wort': GERAET_WORTE[4]}}
             if g_:
                 d['geraete'] = g_
+        if STANDORT_LAGE_ZUSTAND:   # STANDORT_LAGE_ZUSTAND_V1 (S3): nur mit Overlay (sonst byte-gleich)
+            L_ = self.standort_lage_zustand()
+            if L_ is not None:
+                d['standort_lage'] = L_
         return d
+
+    def standort_lage_zustand(self):   # STANDORT_LAGE_ZUSTAND_V1 (S3)
+        """-> {overlay: true, angewandt, grund} wenn ANLAGE_DIR/anlage_app.json liegt, sonst None. angewandt gemessen: anlage.json traegt
+        app_overlay.md5 = md5-8 der Overlay-Bytes. grund (nur nicht angewandt): aus standort_lage.json (start.py), wenn sie dieses Overlay meint. Wirft nie."""
+        try:
+            ad = self._ordner()
+            if not ad:
+                return None
+            op = os.path.join(ad, OVERLAY_DATEI)
+            if not os.path.lexists(op):
+                return None
+            md = None
+            if not os.path.islink(op):
+                try:
+                    with open(op, 'rb') as f:
+                        b_ = f.read(OVERLAY_MAX + 1)
+                    md = hashlib.md5(b_).hexdigest()[:8] if len(b_) <= OVERLAY_MAX else None
+                except OSError:
+                    md = None
+            try:
+                with open(os.path.join(ad, 'anlage.json'), 'rb') as f:
+                    s_ = json.loads(f.read().decode('utf-8'))
+                ao = s_.get('app_overlay') if isinstance(s_, dict) else None
+                am = ao.get('md5') if isinstance(ao, dict) else None
+            except Exception:   # noqa: BLE001
+                am = None
+            out = {'overlay': True, 'angewandt': md is not None and am == md, 'grund': None}
+            if not out['angewandt']:
+                L, _g = _schutz_json(os.path.join(ad, LAGE_DATEI))
+                if isinstance(L, dict) and L.get('fassung') == LAGE_FASSUNG and L.get('md5') == md and isinstance(L.get('grund'), str) and L['grund'].strip():
+                    out['grund'] = L['grund'][:300]
+                elif md is None:
+                    out['grund'] = 'anlage_app.json unlesbar (Verweis oder zu gro\u00df) -- nicht angewandt'
+                elif am is not None:
+                    out['grund'] = 'anlage.json tr\u00e4gt ein anderes Overlay (%s statt %s) -- ge\u00e4ndert seit dem Mischen? App neu starten' % (str(am)[:8], md)
+                else:
+                    out['grund'] = 'Overlay liegt, ist aber nicht angewandt (Grund unbekannt: standort_lage.json fehlt oder meint ein anderes Overlay) -- App neu starten'
+            return out
+        except Exception as x:   # noqa: BLE001
+            return {'overlay': True, 'angewandt': False, 'grund': 'Lage nicht lesbar (%s)' % type(x).__name__}
 
     # -- Stuetze (STUETZE_V1, MOTOR_V9)
     def stuetze(self, nur=None):
@@ -1773,8 +2035,16 @@ class Motor:
         sws = scharf_lesen(self.ort)
         jetzt = self.uhr()
         out = {}
-        A_ = (self._basis_holen() or (None,))[0] if (GERAETE_FOLGE or PROBE) else None   # PROFIL_SCHUTZ_FELDER_V1; PROBE_V1 (satz)
+        A_ = (self._basis_holen() or (None,))[0] if (GERAETE_FOLGE or PROBE or KLARTEXT_ZUSTAND) else None   # PROFIL_SCHUTZ_FELDER_V1; PROBE_V1 (satz); KLARTEXT_ZUSTAND_V1
         pj = probe_lesen(self.ort) if PROBE else {}   # PROBE_V1: die Auftraege, einmal je Zustand gelesen
+        if KLARTEXT_ZUSTAND:   # KLARTEXT_ZUSTAND_V1 (V16): Anmeldungen, Overlay und Tests einmal je Zustand
+            an_ = anmeldung_lesen(self.ort) if ANMELDUNG else {}
+            try:
+                ov_ids = overlay_ids(overlay_lesen(A_.ordner())[0]) if A_ is not None else set()
+            except Exception:   # noqa: BLE001
+                ov_ids = set()
+            if STELLWEG_TEST_APP and self.test_prozesse:
+                self.tests_ernten()
         for e in T['geraete']:
             sw = e.get('stellweg')
             if not sw or e.get('steller') != GT.STELLER_APP:   # nur die Geraete, die die App stellt (Steller ha_profil); die anderen stellt HA
@@ -1806,6 +2076,14 @@ class Motor:
                     out[sw].update(soll=dict(k['soll']) if isinstance(k, dict) and isinstance(k.get('soll'), dict) else None,   # PROBE_V1 (Nachtrag): Regel-Soll des Kanals
                                    formel=geraet_formel(k), probe={'auftrag': pj.get(sw), 'kanal': k.get('probe') if isinstance(k, dict) and isinstance(k.get('probe'), dict) else None},
                                    satz=self.geraet_satz(A_, e.get('id')) if e.get('app') else None)
+                if KLARTEXT_ZUSTAND:   # KLARTEXT_ZUSTAND_V1 (V16): grund_klartext, test, anmeldung, quelle
+                    out[sw].update(grund_klartext=self.geraet_klartext(A_, e.get('id'), k.get('grund') if isinstance(k, dict) else None) if e.get('app') else None,
+                                   test=self.geraet_test(sw) if STELLWEG_TEST_APP else {'phase': 'keiner', 'stand': None, 'grund': None},
+                                   anmeldung=an_.get(sw), quelle='app' if e.get('id') in ov_ids else 'basis', **self.geraet_modus_normal(A_, e.get('id')))
+                if ANMELDUNG_ABLAUF and sw in self.anmeldung_ende:   # ANMELDUNG_ABLAUF_V1: nur nach einem Ablauf (24 h), sonst fehlt das Feld
+                    ae_ = self.anmeldung_ende[sw]
+                    if jetzt - ae_.get('t', 0) <= ANMELDUNG_ENDE_HALTEN_S and sw not in an_:
+                        out[sw]['anmeldung_ende'] = {'um': ae_['um'], 'grund': ae_['grund']}
                 if e.get('grund') and isinstance(k, dict):
                     out[sw]['grund'] = '%s (Standort: %s)' % (out[sw]['grund'] or '-', e['grund'][:120])
             except Exception as x:
@@ -1816,6 +2094,9 @@ class Motor:
                     out[sw].update(profil=None, folge=None, meldung=None, ha_regel=[], platzhalter=None)
                 if PROBE:   # PROBE_V1 (V15)
                     out[sw].update(soll=None, formel=None, probe={'auftrag': pj.get(sw), 'kanal': None}, satz=None)
+                if KLARTEXT_ZUSTAND:   # KLARTEXT_ZUSTAND_V1 (V16)
+                    out[sw].update(grund_klartext=None, test=self.geraet_test(sw) if STELLWEG_TEST_APP else {'phase': 'keiner', 'stand': None, 'grund': None},
+                                   anmeldung=an_.get(sw), quelle='app' if e.get('id') in ov_ids else 'basis', modus=None, normal=None)
         return out
 
     def _satz_modul(self):   # PROBE_V1: basis/geraet_satz.py wie basis/geraete_tabelle.py geladen (App: das Heim der App, sonst neben motor/)
@@ -1838,6 +2119,580 @@ class Motor:
             r = self._satz_modul().satz(A_.geraet(gid))
             json.dumps(r)   # nur, was als JSON geht
             return r
+        except Exception:   # noqa: BLE001
+            return None
+
+    # -- MOTOR_V16 (BAU2B_V1 par. 3): Standort der App, Stellweg-Test in der App, Anmeldung, Klartext
+    def _ordner(self):   # STANDORT_APP_V1: ANLAGE_DIR des Motors (ueber basis.anlage) oder None
+        b = self._basis_holen()
+        try:
+            return b[0].ordner() if b is not None else None
+        except Exception:   # noqa: BLE001
+            return None
+
+    def _pruefe(self, d):   # STANDORT_APP_V1
+        """pruefe() an einem Standort-dict -> [Befund]. Eigene Instanz von basis/anlage.py (eigener Cache, ordner() auf einen Wegwerf-Ordner mit dem
+        Katalog des Standorts) -- die des Motors und ANLAGE_DIR bleiben unberuehrt (der Zustand liest weiter)."""
+        if self.pruefe_fn is not None:
+            return [str(x) for x in self.pruefe_fn(d)]
+        import importlib.util
+        A = self._basis_holen()[0]
+        with self.lock:
+            if self.pruef_mod is None:
+                sp_ = importlib.util.spec_from_file_location('motor_pruef_anlage', A.__file__)
+                m_ = importlib.util.module_from_spec(sp_)
+                sp_.loader.exec_module(m_)
+                self.pruef_mod = m_
+            P = self.pruef_mod
+            if hasattr(P, 'pruefe_mit'):   # ANLAGE_V23: pruefe() an einem Standort im Speicher (Katalog des Standorts), eigene Instanz
+                return [str(x) for x in P.pruefe_mit(d, kat=A.katalog())]
+            td = tempfile.mkdtemp(prefix='standort_pruef_')
+            try:
+                shutil.copyfile(os.path.join(A.ordner(), 'katalog.json'), os.path.join(td, 'katalog.json'))
+                with open(os.path.join(td, 'anlage.json'), 'w', encoding='ascii') as f:
+                    json.dump(d, f, ensure_ascii=True)
+                P.ordner = lambda: td
+                P.neu_laden()
+                return [str(x) for x in P.pruefe()]
+            finally:
+                P.neu_laden()
+                shutil.rmtree(td, ignore_errors=True)
+
+    def _standort_lage(self):   # STANDORT_APP_V1
+        """-> (A, ad, basis dict, basis bytes) oder (None, Grund, code)."""
+        b = self._basis_holen()
+        if b is None:
+            return None, 'Motor kann den Standort nicht lesen (%s)' % self.basis_fehler, 503
+        A = b[0]
+        if not hasattr(A, 'merge_app'):
+            return None, 'basis.anlage kennt merge_app nicht (ANLAGE_V23 fehlt)', 503
+        ad = A.ordner()
+        p = os.path.join(ad, BASIS_DATEI)
+        try:
+            if os.path.islink(p) or not os.path.isfile(p):
+                raise FileNotFoundError
+            with open(p, 'rb') as f:
+                roh = f.read()
+            d = json.loads(roh.decode('utf-8'))
+            if not isinstance(d, dict):
+                raise ValueError('kein Objekt')
+        except FileNotFoundError:
+            return None, ('kein Overlay an diesem Ort: %s fehlt (nur die App ab 0.18.0 legt sie an; der Rechner kennt kein Overlay)' % BASIS_DATEI), 409
+        except Exception as x:   # noqa: BLE001
+            return None, '%s unlesbar (%s)' % (BASIS_DATEI, type(x).__name__), 409
+        return A, ad, d, roh
+
+    def _befunde_neu(self, A, basis, alt, neu):   # STANDORT_APP_V1
+        """-> (Befunde, die neu sind, merged_neu, Befunde von merge_app). Neu = weder pruefe(Basis) noch der Stand vorher (merge + pruefe) hat ihn."""
+        ob = getattr(A, 'overlay_bytes', None)   # ANLAGE_V23: merge_app bekommt die Bytes, die geschrieben werden (md5 in app_overlay passt)
+        m_neu, b_neu = A.merge_app(basis, ob(neu) if ob is not None else neu)
+        vorher = set(self._pruefe(basis))
+        if alt is not None:
+            m_alt, b_alt = A.merge_app(basis, ob(alt) if ob is not None else alt)
+            vorher |= set(str(x) for x in b_alt) | set(self._pruefe(m_alt))
+        return [str(x) for x in list(b_neu) + self._pruefe(m_neu) if str(x) not in vorher], m_neu, [str(x) for x in b_neu]
+
+    def standort_schreiben(self, body):   # STANDORT_APP_V1 (BAU2B_V1 par. 3)
+        """POST /api/v1/standort mit gutem Schluessel -> (code, Antwort)."""
+        aktion = body.get('aktion')
+        if aktion not in ('geraet_uebernehmen', 'geraet_entfernen', 'ziele', 'einstellungen'):
+            return 400, {'ok': False, 'fehler': 'aktion: geraet_uebernehmen, geraet_entfernen, ziele oder einstellungen'}
+        von = _von_text(body.get('von')) if body.get('von') is not None else 'App'
+        if von is None or len(str(body.get('von') or '')) > VON_MAX:
+            return 400, {'ok': False, 'fehler': 'von ist kein Text oder l\u00e4nger als %d Zeichen' % VON_MAX}
+        L = self._standort_lage()
+        if L[0] is None:
+            return L[2], {'ok': False, 'grund': L[1]}
+        A, ad, basis, _roh = L
+        ha_ = None
+        if aktion == 'einstellungen' and EINSTELLUNG_ROLLE and EINSTELLUNG_DA and isinstance(body.get('werte'), dict) and any(
+                v_ is not None and self._einstellung_entity(A, k_) is not None for k_, v_ in body['werte'].items()):
+            ha_ = self._ha_entities()   # EINSTELLUNG_DA_V1: einmal je Anfrage, vor motor.lock (ein langsames HA haelt den Motor nicht auf)
+        fd = self._schutz_sperre()
+        if fd is None:
+            return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
+        try:
+            alt, g_ = overlay_lesen(ad)
+            if g_:
+                return 409, {'ok': False, 'grund': '%s -- nicht \u00fcberschrieben (erst von Hand pr\u00fcfen)' % g_}
+            neu = json.loads(json.dumps(alt)) if alt is not None else {'fassung': OVERLAY_FASSUNG}
+            for k_, v_ in (('dinge_dazu', []), ('stellwege', {}), ('ziele', {}), ('einstellungen', {})):
+                neu.setdefault(k_, v_)
+            sws = scharf_lesen(self.ort)
+            basis_ids = {x.get('id') for x in basis.get('dinge') or [] if isinstance(x, dict)}
+            gid, weg, ersetzt = None, None, False
+            if aktion in ('geraet_uebernehmen', 'geraet_entfernen'):
+                if aktion == 'geraet_uebernehmen':
+                    G = body.get('geraet')
+                    if not isinstance(G, dict):
+                        return 400, {'ok': False, 'fehler': 'geraet (Objekt) fehlt'}
+                    if G.get('stellweg') is not None:
+                        return 400, {'ok': False, 'fehler': 'nur Ger\u00e4te mit eigenem Stellweg (geraet.stellweg null) -- ein Katalog-Stellweg geh\u00f6rt der Basis'}
+                    gid = body.get('id')
+                    if gid is None:
+                        try:
+                            K_ = A.katalog()
+                            belegt = basis_ids | set(K_.get('plaetze') or {}) | set(K_.get('eintraege') or {})
+                        except Exception:   # noqa: BLE001
+                            belegt = set(basis_ids)
+                        gid = app_id(G.get('name'), belegt)
+                    if not isinstance(gid, str) or not APP_ID.match(gid):
+                        return 400, {'ok': False, 'fehler': 'id: a-z, 0-9, _ (1..40 Zeichen)'}
+                    if gid in basis_ids:
+                        return 400, {'ok': False, 'fehler': 'id %s geh\u00f6rt der Basis -- Ger\u00e4te der Basis \u00e4ndert die Oberfl\u00e4che nicht' % gid}
+                else:
+                    gid = body.get('id')
+                    if not isinstance(gid, str) or not gid:
+                        return 400, {'ok': False, 'fehler': 'id (Text) fehlt'}
+                    if gid in basis_ids:
+                        return 409, {'ok': False, 'grund': '%s ist ein Ger\u00e4t der Basis -- nicht \u00fcber die Oberfl\u00e4che entfernbar' % gid}
+                    if gid not in overlay_ids(neu):
+                        return 400, {'ok': False, 'fehler': 'unbekannt: %s ist kein Ger\u00e4t des Overlays' % gid[:40]}
+                sw = 'ding_' + gid
+                if gid in overlay_ids(neu) and (sws is None or (isinstance(sws.get(sw), dict) and sws[sw].get('scharf') is True)):
+                    return 409, {'ok': False, 'grund': '%s ist scharf -- erst \u201eScharf aus\u201c, dann %s' % (sw, 'ersetzen' if aktion == 'geraet_uebernehmen' else 'entfernen')}
+                ersetzt = gid in overlay_ids(neu)
+                wie_ = 'ersetzen' if aktion == 'geraet_uebernehmen' else 'entfernen'
+                if ersetzt and ENTFERNEN_RUECKZUG:   # ENTFERNEN_RUECKZUG_V1 (S1): erst nach dem Rueckzug des Treibers
+                    g_r = self._rueckzug_offen(sw)
+                    if g_r:
+                        return 409, {'ok': False, 'grund': '%s: %s -- erst nach dem R\u00fcckzug %s' % (sw, g_r, wie_)}
+                if ersetzt and ERSETZEN_TEST:   # ERSETZEN_TEST_V1: nie waehrend des eigenen Tests
+                    self.tests_ernten()
+                    if (self._tests().get(sw) or {}).get('phase') == 'laeuft':
+                        return 409, {'ok': False, 'grund': 'der Stellweg-Test von %s l\u00e4uft -- erst nach seinem Ende %s' % (sw, wie_)}
+                neu['dinge_dazu'] = [x for x in neu['dinge_dazu'] if not (isinstance(x, dict) and x.get('id') == gid)]
+                neu['stellwege'].pop(sw, None)
+                if aktion == 'geraet_uebernehmen':
+                    tx = body.get('text') if isinstance(body.get('text'), str) else G.get('name')
+                    e_ = {'id': gid, 'platz': None, 'geraet': G}
+                    if isinstance(tx, str) and tx.strip():
+                        e_['text'] = tx.strip()[:120]
+                    neu['dinge_dazu'].append(e_)
+                    neu['stellwege'][sw] = 'ha_profil'
+                else:
+                    weg = sw
+            elif aktion == 'ziele':
+                Z = body.get('ziele')
+                if not isinstance(Z, dict) or not Z:
+                    return 400, {'ok': False, 'fehler': 'ziele (Objekt) fehlt'}
+                for k_, v_ in Z.items():
+                    if v_ is None:
+                        neu['ziele'].pop(k_, None)
+                    else:
+                        neu['ziele'][k_] = v_
+            else:
+                W = body.get('werte')
+                if not isinstance(W, dict) or not W:
+                    return 400, {'ok': False, 'fehler': 'werte (Objekt) fehlt'}
+                if EINSTELLUNG_ROLLE:   # EINSTELLUNG_ROLLE_V1 (M2): eine Groesse, die HA am Regler fuehrt, bekommt keinen zweiten Wert in der App
+                    rb_ = [x_ for x_ in (self._einstellung_am_regler(A, k_, ha_) for k_, v_ in sorted(W.items(), key=lambda kv: str(kv[0])) if v_ is not None) if x_]
+                    if rb_:
+                        return 400, {'ok': False, 'befunde': rb_[:20], 'befund': '; '.join(rb_[:20])[:1000],
+                                     'grund': 'wird in Home Assistant am Regler eingestellt -- nichts geschrieben' if any(HA_UNKLAR not in x_ for x_ in rb_)
+                                     else 'Home Assistant gerade nicht erreichbar -- nichts geschrieben'}
+                for k_, v_ in W.items():
+                    if v_ is None:
+                        neu['einstellungen'].pop(k_, None)
+                    elif isinstance(v_, bool) or not isinstance(v_, (int, float)) or not math.isfinite(float(v_)):
+                        return 400, {'ok': False, 'fehler': 'Einstellung %s: eine Zahl oder null' % str(k_)[:40]}
+                    else:
+                        neu['einstellungen'][k_] = v_
+            um = jetzt_iso(self.uhr())
+            neu.update(fassung=OVERLAY_FASSUNG, stand=um, von=von)
+            try:
+                bef, merged, bef_m = self._befunde_neu(A, basis, alt, neu)
+            except Exception as x:   # noqa: BLE001 -- nie schreiben, wenn die Pruefung wirft
+                return 500, {'ok': False, 'fehler': 'Pr\u00fcfung gescheitert: %s' % str(x)[:160]}
+            if bef:
+                return 400, {'ok': False, 'befunde': bef[:20], 'befund': '; '.join(bef[:20])[:1000], 'grund': 'neuer Befund -- nichts geschrieben'}
+            if aktion == 'geraet_uebernehmen' and ersetzt and ERSETZEN_TEST:   # ERSETZEN_TEST_V1 (M3): der alte Test gilt nicht fuer das neue Geraet
+                try:
+                    self._tests_wegraeumen(sw, von)
+                except Exception as x:   # noqa: BLE001 -- nie ein Geraet ersetzen, dessen alter Test noch zaehlt
+                    return 500, {'ok': False, 'fehler': 'Berichte der Stellweg-Tests von %s nicht in die Sicherung (%s) -- nichts geschrieben' % (sw, str(x)[:120])}
+            sd = os.path.join(ad, SICHERUNG_APP)
+            op = os.path.join(ad, OVERLAY_DATEI)
+            if alt is not None:
+                os.makedirs(sd, exist_ok=True)
+                shutil.copyfile(op, os.path.join(sd, 'anlage_app_%s_%s.json' % (time.strftime('%Y%m%d_%H%M%S', time.localtime(self.uhr())),
+                                                                                hashlib.md5(open(op, 'rb').read()).hexdigest()[:8])))
+                for x_ in sorted(f_ for f_ in os.listdir(sd) if f_.startswith('anlage_app_') and f_.endswith('.json'))[:-SICHERUNG_APP_N]:
+                    os.remove(os.path.join(sd, x_))
+            if getattr(A, 'overlay_bytes', None) is not None:   # ANLAGE_V23: das Overlay in den Bytes, deren md5 merge_app nennt
+                bytes_atomar(op, A.overlay_bytes(neu))
+            else:
+                schutz_atomar(op, neu)
+            schutz_atomar(os.path.join(ad, 'anlage.json'), merged)
+            try:
+                A.neu_laden()
+            except Exception:   # noqa: BLE001
+                pass
+            self._schutz_log('standort %s%s (von %s)' % (aktion, (' ' + gid) if gid else '', von))
+            if weg is not None:
+                self._geraet_weg_raeumen(weg, von)
+            return 200, {'ok': True, 'aktion': aktion, 'id': gid, 'stellweg': ('ding_' + gid) if gid else None, 'befunde': bef_m[:20],
+                         'overlay_md5': hashlib.md5(open(op, 'rb').read()).hexdigest()[:8]}
+        finally:
+            os.close(fd)
+
+    def _geraet_weg_raeumen(self, sw, von):   # STANDORT_APP_V1: unter motor.lock -- Anmeldung weg, Berichte der Stellweg-Tests in die Sicherung (T4)
+        try:
+            an = anmeldung_lesen(self.ort)
+            if sw in an:
+                an.pop(sw)
+                schutz_atomar(os.path.join(self.ort, ANMELDUNG_DATEI), {'fassung': ANMELDUNG_FASSUNG, 'stellwege': an})
+            self._tests_wegraeumen(sw, von)
+        except Exception as x:   # noqa: BLE001
+            self.fehl('Standort: Aufraeumen nach Entfernen von %s gescheitert: %s' % (sw, str(x)[:160]))
+
+    def _tests_wegraeumen(self, sw, von):   # STANDORT_APP_V1 / ERSETZEN_TEST_V1: unter motor.lock. Wirft bei einem Fehler (der Aufrufer entscheidet).
+        """die Berichte der Stellweg-Tests von sw (~/einrichtung/stellweg_test) in die Sicherung (ANLAGE_DIR/sicherung_app/tests; T4 und
+        test_bestanden zaehlen sie dann nicht mehr), die Test-Phase des Zustands faellt auf keiner. -> Zahl der verschobenen Dateien."""
+        q = os.path.join(self.home, 'einrichtung', 'stellweg_test')
+        z = os.path.join(self._ordner() or self.ort, SICHERUNG_APP, 'tests')
+        n = 0
+        for f_ in sorted(os.listdir(q)) if os.path.isdir(q) and not os.path.islink(q) else []:
+            if re.match(r'^[A-Za-z0-9_.+-]+_%s_(?:bericht\.json|bericht\.txt|sicherung\.json)\Z' % re.escape(sw), f_):
+                os.makedirs(z, exist_ok=True)
+                os.replace(os.path.join(q, f_), os.path.join(z, f_))
+                n += 1
+        if n:
+            self._schutz_log('standort %s: %d Datei(en) der Stellweg-Tests in die Sicherung (von %s)' % (sw, n, von))
+        if ERSETZEN_TEST and sw in self._tests() and self._tests()[sw].get('phase') != 'laeuft':   # ERSETZEN_TEST_V1: kein "bestanden" mehr im Zustand
+            self._tests().pop(sw)
+            self._tests_sichern()
+        return n
+
+    def _rueckzug_offen(self, sw):   # ENTFERNEN_RUECKZUG_V1 (S1): -> Grund, solange ein eigener Wert stehen kann, sonst None. Wirft nie.
+        try:
+            from basis import geraete_tabelle as GT
+            k, g = GT.kanal_lesen(self.steller_home, sw)
+        except Exception as x:   # noqa: BLE001
+            return 'Kanal nicht pr\u00fcfbar (%s)' % type(x).__name__
+        if k is None:
+            return None if g == 'fehlt' else 'Kanal unlesbar (%s) -- nicht pr\u00fcfbar, ob ein eigener Wert noch steht' % str(g)[:80]
+        sh = k.get('stellt_hier')
+        if isinstance(sh, dict) and sh:
+            return 'eigener Wert steht noch (%s)' % ', '.join(sorted(str(x_) for x_ in sh))[:120]
+        return None
+
+    def _einstellung_am_regler(self, A, id_, ha_=None):   # EINSTELLUNG_ROLLE_V1 (M2): -> Klartext-Befund, wenn HA die Einstellung am Regler fuehrt, sonst None
+        # EINSTELLUNG_DA_V1: ha_ = Menge der entity_ids in HA oder None (unklar)
+        try:
+            e_ = next((x_ for x_ in A.einstellungen() if isinstance(x_, dict) and x_.get('id') == id_), None) if hasattr(A, 'einstellungen') else None
+        except Exception:   # noqa: BLE001 -- unbekannte id oder kaputter Katalog: das sagt merge_app/pruefe()
+            e_ = None
+        if e_ is None:
+            return None
+        ent_ = self._einstellung_entity(A, id_, e_)
+        if ent_ is None and e_.get('nur_rolle') is not True:
+            return None
+        if EINSTELLUNG_DA and ent_ is not None and e_.get('nur_rolle') is not True:   # EINSTELLUNG_DA_V1: nur eine Entity, die HA kennt, ist eine Quelle
+            if ha_ is not None and ent_ not in ha_:
+                return None
+            if ha_ is None:
+                return 'Einstellung %s: ob Home Assistant den Regler (%s) hat, ist %s -- sp\u00e4ter nochmal' % (str(e_.get('text') or id_)[:80], ent_, HA_UNKLAR)
+        return 'Einstellung %s wird in Home Assistant am Regler eingestellt%s -- ein Wert der App g\u00e4lte nicht f\u00fcr alle Leser' % (
+            str(e_.get('text') or id_)[:80], (' (%s)' % ent_) if ent_ else '')
+
+    @staticmethod
+    def _einstellung_entity(A, id_, e_=None):   # EINSTELLUNG_ROLLE_V1: basis.anlage.einstellung_entity(id) oder null. Wirft nie.
+        try:
+            if hasattr(A, 'einstellung_entity'):
+                x_ = A.einstellung_entity(id_)
+            else:
+                x_ = (e_ or {}).get('entity')
+            return x_ if isinstance(x_, str) and x_ else None
+        except Exception:   # noqa: BLE001
+            return None
+
+    def _ha_entities(self):   # EINSTELLUNG_DA_V1: -> Menge der entity_ids, die HA kennt, oder None (HA nicht erreichbar, Zugang fehlt, Antwort leer/kaputt). Wirft nie.
+        try:
+            if self.ha_da_leser is not None:
+                s_ = self.ha_da_leser()
+            else:
+                from basis import ha as h_, zugang as z_
+                s_ = self._st_mod().HaLeser(self.home, h_, z_, zeit=HA_DA_FRIST_S).rest.zustaende()   # ein Sammel-GET /api/states (REST, kein WebSocket)
+        except Exception:   # noqa: BLE001
+            return None
+        if not isinstance(s_, (set, frozenset, dict, list, tuple)) or not s_:
+            return None
+        return {x_ for x_ in s_ if isinstance(x_, str)}
+
+    def standort_lesen(self):   # STANDORT_APP_V1: GET /api/v1/standort
+        """-> {overlay, befunde, basis_md5, einstellungen: [{id, wert, quelle}], ziele}. Wirft nie (Grund im Feld grund bzw. fehler)."""
+        out = {'overlay': None, 'befunde': [], 'basis_md5': None, 'einstellungen': [], 'ziele': {}}
+        b = self._basis_holen()
+        if b is None:
+            out['fehler'] = self.basis_fehler
+            return out
+        A = b[0]
+        try:
+            K_ = A.katalog()
+            for n_ in sorted(K_.get('ziele') or {}) if isinstance(K_.get('ziele'), dict) else []:
+                try:
+                    out['ziele'][n_] = A.ziel(n_)
+                except Exception:   # noqa: BLE001
+                    out['ziele'][n_] = None
+        except Exception:   # noqa: BLE001
+            pass
+        try:
+            if hasattr(A, 'einstellungen'):
+                L_ = [e_ for e_ in A.einstellungen() if isinstance(e_, dict)]
+                out['einstellungen'] = [{'id': e_.get('id'), 'wert': e_.get('wert'), 'quelle': e_.get('quelle')} for e_ in L_]
+                if EINSTELLUNG_ROLLE:   # EINSTELLUNG_ROLLE_V1 (M2): entity und nur_rolle je Eintrag
+                    for x_, e_ in zip(out['einstellungen'], L_):
+                        x_.update(entity=self._einstellung_entity(A, x_['id'], e_), nur_rolle=e_.get('nur_rolle') is True)
+                    if EINSTELLUNG_DA:   # EINSTELLUNG_DA_V1: entity_da je Eintrag, HA einmal je Anfrage (nur wenn eine Entity zugeordnet ist)
+                        ha_ = self._ha_entities() if any(x_['entity'] for x_ in out['einstellungen']) else None
+                        for x_ in out['einstellungen']:
+                            x_['entity_da'] = None if x_['entity'] is None or ha_ is None else x_['entity'] in ha_
+        except Exception as x:   # noqa: BLE001
+            out['fehler'] = 'einstellungen: %s' % str(x)[:120]
+        L = self._standort_lage()
+        if L[0] is None:
+            out['grund'] = L[1]
+            return out
+        A, ad, basis, roh = L
+        out['basis_md5'] = hashlib.md5(roh).hexdigest()[:8]
+        ov, g_ = overlay_lesen(ad)
+        out['overlay'] = ov
+        if g_:
+            out['befunde'] = [g_]
+            return out
+        if ov is not None:
+            try:
+                out['befunde'] = self._befunde_neu(A, basis, None, ov)[0][:20]
+            except Exception as x:   # noqa: BLE001
+                out['befunde'] = ['Pr\u00fcfung gescheitert: %s' % str(x)[:120]]
+        return out
+
+    # STELLWEG_TEST_APP_V1
+    def _tests(self):
+        """-> {stellweg: {phase, stand, grund, pid, start, von}} (einmal aus ~/motor/lauf/test_lauf.json geladen)"""
+        if self.tests is None:
+            d, _g = _schutz_json(os.path.join(self.lauf, TEST_LAUF_DATEI))
+            self.tests = dict((n, e) for n, e in (d.get('stellwege') or {}).items() if isinstance(e, dict)) if isinstance(d, dict) and d.get('fassung') == 'TEST_LAUF_V1' else {}
+        return self.tests
+
+    def _tests_sichern(self):
+        os.makedirs(self.lauf, exist_ok=True)
+        schutz_atomar(os.path.join(self.lauf, TEST_LAUF_DATEI), {'fassung': 'TEST_LAUF_V1', 'stellwege': self._tests()})
+
+    def _test_ende(self, sw, rc):   # STELLWEG_TEST_APP_V1: Ergebnis aus rc und der letzten Zeile mit Grund im Protokoll
+        e = self._tests().setdefault(sw, {})
+        grund = None
+        try:
+            with open(os.path.join(self.lauf, 'stellweg_test_%s.log' % sw), encoding='utf-8', errors='replace') as f:
+                zeilen = [z.strip() for z in f.read()[-65536:].splitlines() if z.strip()]
+            grund = next((z for z in reversed(zeilen) if z.startswith(('KEIN TEST', 'ABBRUCH', 'BEFUND'))), None) or (zeilen[-1] if zeilen else None)
+        except OSError:
+            pass
+        e.update(phase='bestanden' if rc == 0 else 'fehl', stand=jetzt_iso(self.uhr()), grund=None if rc == 0 else (grund or 'rc %s' % rc)[:300], pid=None)
+        self._tests_sichern()
+        self._schutz_log('stellweg_test %s %s (rc %s)' % (sw, e['phase'], rc))
+
+    def tests_ernten(self):   # STELLWEG_TEST_APP_V1: je Runde und vor einem Start -- beendete Prozesse auswerten, ueberfaellige beenden. Wirft nie.
+        try:
+            for sw, p in list(self.test_prozesse.items()):
+                rc = p.poll()
+                if rc is None:
+                    st = _iso_zeit((self._tests().get(sw) or {}).get('start'))
+                    if st is not None and self.uhr() - st > TEST_ZEIT_S:
+                        try:
+                            p.terminate()   # das Werkzeug stellt bei SIGTERM selbst zurueck (Schritt 5)
+                        except OSError:
+                            pass
+                    continue
+                self.test_prozesse.pop(sw, None)
+                self._test_ende(sw, rc)
+            for sw, e in list(self._tests().items()):   # nach einem Neustart des Motors: Prozess ohne Popen
+                if e.get('phase') == 'laeuft' and sw not in self.test_prozesse:
+                    pid, lebt = e.get('pid'), False
+                    if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0:
+                        try:
+                            os.kill(pid, 0)
+                            lebt = True
+                        except OSError:
+                            lebt = False
+                    if not lebt:
+                        e.update(phase='fehl', stand=jetzt_iso(self.uhr()), grund='Motor neu gestartet w\u00e4hrend des Tests -- Ergebnis im Bericht unter einrichtung/stellweg_test', pid=None)
+                        self._tests_sichern()
+        except Exception as x:   # noqa: BLE001
+            self.fehl('Stellweg-Test: Ernten gescheitert: %s' % str(x)[:160])
+
+    def geraet_test(self, sw):   # STELLWEG_TEST_APP_V1: -> {phase, stand, grund}
+        e = self._tests().get(sw)
+        if not isinstance(e, dict) or e.get('phase') not in TEST_PHASEN:
+            return {'phase': 'keiner', 'stand': None, 'grund': None}
+        return {'phase': e['phase'], 'stand': e.get('stand'), 'grund': e.get('grund')}
+
+    def stellweg_test_starten(self, body):   # STELLWEG_TEST_APP_V1 (BAU2B_V1 par. 3)
+        """POST /api/v1/stellweg_test {stellweg, von?} -> (code, Antwort)."""
+        name = body.get('stellweg')
+        if not isinstance(name, str) or not name:
+            return 400, {'ok': False, 'fehler': 'stellweg (Text) fehlt'}
+        von = _von_text(body.get('von')) if body.get('von') is not None else 'App'
+        if von is None or len(str(body.get('von') or '')) > VON_MAX:
+            return 400, {'ok': False, 'fehler': 'von ist kein Text oder l\u00e4nger als %d Zeichen' % VON_MAX}
+        T = self._geraete()
+        e = next((x for x in (T or {}).get('geraete') or [] if x.get('stellweg') == name and x.get('app') and x.get('steller') == 'ha_profil'), None)
+        if e is None:
+            return 400, {'ok': False, 'fehler': 'unbekannt: %s ist kein Ger\u00e4t mit Steller ha_profil' % name[:40]}
+        if os.path.realpath(self.steller_home) == os.path.realpath(self.home):
+            return 409, {'ok': False, 'grund': 'der Stellweg-Test \u00fcber den Motor l\u00e4uft nur in der App (hier: werkzeug/stellweg_test_ha.py von Hand)'}
+        skript = self.test_skript or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), TEST_SKRIPT)
+        if not os.path.isfile(skript):
+            return 503, {'ok': False, 'grund': '%s fehlt im Paket' % TEST_SKRIPT}
+        fd = self._schutz_sperre()
+        if fd is None:
+            return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
+        try:
+            self.tests_ernten()
+            if any(p.poll() is None for p in self.test_prozesse.values()) or any(x.get('phase') == 'laeuft' for x in self._tests().values()):
+                return 409, {'ok': False, 'grund': 'ein Stellweg-Test l\u00e4uft schon'}
+            sws = scharf_lesen(self.ort)
+            if sws is None or (isinstance(sws.get(name), dict) and sws[name].get('scharf') is True):
+                return 409, {'ok': False, 'grund': '%s ist scharf -- erst \u201eScharf aus\u201c, dann testen (der Treiber w\u00fcrde mitschreiben)' % name}
+            if not_aus_lesen(self.ort) is not None:
+                return 409, {'ok': False, 'grund': 'Not-Aus aktiv -- kein Stellweg-Test'}
+            teil = self.steller_home
+            for t_ in ('treiber', name):   # das Kettenheim gehoert dem Nutzer kette: nie einem Verweis folgen (test.json schreibt das Werkzeug dort)
+                teil = os.path.join(teil, t_)
+                if os.path.islink(teil) or (os.path.exists(teil) and not os.path.isdir(teil)):
+                    return 409, {'ok': False, 'grund': 'Kettenheim: %s ist kein Ordner (Verweis?) -- kein Test' % os.path.relpath(teil, self.steller_home)}
+            os.makedirs(self.lauf, exist_ok=True)
+            log_ = os.path.join(self.lauf, 'stellweg_test_%s.log' % name)
+            port = self.server.server_address[1] if self.server is not None else self.port
+            cmd = [sys.executable, '-B', skript, '--stellweg', name, '--ausfuehren', '--bericht', os.path.join(self.home, 'einrichtung', 'stellweg_test'),
+                   '--treiber-heim', self.steller_home]
+            env = dict(os.environ, HOME=self.home, ES_MOTOR_URL='http://127.0.0.1:%d' % port, PYTHONDONTWRITEBYTECODE='1')
+            for k_ in ('HASS_URL', 'HASS_TOKEN', 'SUPERVISOR_TOKEN', 'HASSIO_TOKEN'):   # der Zugang nur aus ~/.wp_env (wie der Motor)
+                env.pop(k_, None)
+            try:
+                p = (self.test_starter or _test_starten)(cmd, env, log_)
+            except Exception as x:   # noqa: BLE001
+                return 500, {'ok': False, 'fehler': 'Test nicht gestartet: %s' % str(x)[:160]}
+            self.test_prozesse[name] = p
+            um = jetzt_iso(self.uhr())
+            self._tests()[name] = {'phase': 'laeuft', 'stand': um, 'start': um, 'grund': None, 'pid': getattr(p, 'pid', None), 'von': von}
+            self._tests_sichern()
+            self._schutz_log('stellweg_test %s gestartet (von %s)' % (name, von))
+            return 200, {'ok': True, 'stellweg': name, 'test': self.geraet_test(name)}
+        finally:
+            os.close(fd)
+
+    # ANMELDUNG_V1
+    def anmeldung_schreiben(self, body):   # ANMELDUNG_V1 (BAU2B_V1 par. 3)
+        """POST /api/v1/anmeldung {stellweg, an, fertig_bis?, von?} -> (code, Antwort)."""
+        name, an = body.get('stellweg'), body.get('an')
+        if not isinstance(name, str) or not name or not isinstance(an, bool):
+            return 400, {'ok': False, 'fehler': 'stellweg (Text) und an (true/false) fehlen'}
+        von = _von_text(body.get('von')) if body.get('von') is not None else 'App'
+        if von is None or len(str(body.get('von') or '')) > VON_MAX:
+            return 400, {'ok': False, 'fehler': 'von ist kein Text oder l\u00e4nger als %d Zeichen' % VON_MAX}
+        T = self._geraete()
+        e = next((x for x in (T or {}).get('geraete') or [] if x.get('stellweg') == name and x.get('app') and x.get('steller') == 'ha_profil'), None)
+        if e is None:
+            return 400, {'ok': False, 'fehler': 'unbekannt: %s ist kein Ger\u00e4t mit Steller ha_profil' % name[:40]}
+        fb = body.get('fertig_bis')
+        t = self.uhr()
+        if an:
+            try:
+                G = self._basis_holen()[0].geraet(e['id'])
+            except Exception as x:   # noqa: BLE001
+                return 400, {'ok': False, 'fehler': 'Ger\u00e4t %s nicht lesbar (%s)' % (e.get('id'), str(x)[:80])}
+            z_ = G.get('ziel') if isinstance(G.get('ziel'), dict) else {}
+            if z_.get('modus') != 'start_planen':
+                return 409, {'ok': False, 'grund': '%s plant keinen Start (ziel.modus %s) -- Anmelden nur bei \u201eStart planen\u201c' % (name, z_.get('modus'))}
+            if fb is not None:
+                tf = _iso_zeit(fb)
+                if tf is None or not t < tf <= t + ANMELDUNG_MAX_H * 3600:
+                    return 400, {'ok': False, 'fehler': 'fertig_bis: Zeit mit Zone (ISO), in der Zukunft, h\u00f6chstens %d h voraus' % ANMELDUNG_MAX_H}
+        fd = self._schutz_sperre()
+        if fd is None:
+            return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
+        try:
+            p = os.path.join(self.ort, ANMELDUNG_DATEI)
+            alt = anmeldung_lesen(self.ort)
+            if not an:
+                if name not in alt:
+                    return 200, {'ok': True, 'stellweg': name, 'anmeldung': None, 'hinweis': 'keine Anmeldung f\u00fcr %s' % name}
+                alt.pop(name, None)
+            else:
+                alt[name] = {'seit': jetzt_iso(t), 'fertig_bis': fb, 'von': von}
+                self.anmeldung_ende.pop(name, None)   # ANMELDUNG_ABLAUF_V1: eine neue Anmeldung -- der alte Grund gilt nicht mehr
+            if os.path.islink(p) or os.path.isdir(p):
+                shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+            schutz_atomar(p, {'fassung': ANMELDUNG_FASSUNG, 'stellwege': alt})
+            self._schutz_log('anmeldung %s %s (von %s)' % (name, 'an' if an else 'ab', von))
+            return 200, {'ok': True, 'stellweg': name, 'anmeldung': alt.get(name)}
+        finally:
+            os.close(fd)
+
+    def anmeldung_aufraeumen(self):   # ANMELDUNG_V1: je Runde -- ein Eintrag geht, sobald der Kanal seines Geraets den Lauf als fertig meldet. Wirft nie.
+        try:
+            an = anmeldung_lesen(self.ort)
+            if not an:
+                return []
+            from basis import geraete_tabelle as GT
+            fertig, ab_ = [], {}
+            for sw, e in an.items():
+                try:
+                    k, _g = GT.kanal_lesen(self.steller_home, sw)
+                except Exception:   # noqa: BLE001
+                    k = None
+                if anmeldung_fertig(e, k):
+                    fertig.append(sw)
+                elif ANMELDUNG_ABLAUF:   # ANMELDUNG_ABLAUF_V1 (S4): auch ohne "fertig" nie laenger als fertig_bis + 6 h
+                    g_ab = anmeldung_abgelaufen(e, self.uhr())
+                    if g_ab:
+                        fertig.append(sw)
+                        ab_[sw] = g_ab
+            if not fertig:
+                return []
+            fd = self._schutz_sperre()
+            if fd is None:
+                return []
+            try:
+                an = anmeldung_lesen(self.ort)
+                weg = [sw for sw in fertig if sw in an]
+                for sw in weg:
+                    an.pop(sw)
+                if weg:
+                    schutz_atomar(os.path.join(self.ort, ANMELDUNG_DATEI), {'fassung': ANMELDUNG_FASSUNG, 'stellwege': an})
+                    for sw in weg:
+                        if sw in ab_:   # ANMELDUNG_ABLAUF_V1
+                            self.anmeldung_ende[sw] = {'um': jetzt_iso(self.uhr()), 'grund': ab_[sw], 't': self.uhr()}
+                            self._schutz_log('anmeldung %s abgelaufen -- geloescht (%s)' % (sw, ab_[sw]))
+                        else:
+                            self._schutz_log('anmeldung %s fertig -- geloescht (Kanal einmal.phase fertig)' % sw)
+                return weg
+            finally:
+                os.close(fd)
+        except Exception as x:   # noqa: BLE001
+            self.fehl('Anmeldung: Aufraeumen gescheitert: %s' % str(x)[:160])
+            return []
+
+    def geraet_modus_normal(self, A_, gid):   # KLARTEXT_ZUSTAND_V1 (Hauptsitzung 15.12.): ziel.modus und schalten.normal des Geraets (Integrations-Schutz). Wirft nie.
+        try:
+            G = A_.geraet(gid) if A_ is not None and isinstance(gid, str) else None
+        except Exception:   # noqa: BLE001
+            G = None
+        z_ = G.get('ziel') if isinstance(G, dict) and isinstance(G.get('ziel'), dict) else {}
+        s_ = G.get('schalten') if isinstance(G, dict) and isinstance(G.get('schalten'), dict) else {}
+        return {'modus': z_.get('modus') if isinstance(z_.get('modus'), str) else None, 'normal': s_.get('normal') if isinstance(s_.get('normal'), str) else None}
+
+    def geraet_klartext(self, A_, gid, grund):   # KLARTEXT_ZUSTAND_V1: grund_klartext(grund, geraet) aus basis/geraet_satz.py, sonst None. Wirft nie.
+        try:
+            if grund is None or A_ is None or not isinstance(gid, str):
+                return None
+            f_ = getattr(self._satz_modul(), 'grund_klartext', None)
+            if f_ is None:
+                return None
+            r = f_(grund, A_.geraet(gid))
+            return str(r)[:300] if r is not None else None
         except Exception:   # noqa: BLE001
             return None
 
@@ -1940,6 +2795,12 @@ class Motor:
         """ein POST mit gutem Schluessel -> (code, Antwort). Schreibt unter motor.lock."""
         if PROBE and pfad == PROBE_PFAD:   # PROBE_V1 (V15)
             return self.probe_schreiben(body)
+        if STANDORT_APP and pfad == STANDORT_PFAD:   # STANDORT_APP_V1 (V16)
+            return self.standort_schreiben(body)
+        if STELLWEG_TEST_APP and pfad == STELLWEG_TEST_PFAD:   # STELLWEG_TEST_APP_V1 (V16)
+            return self.stellweg_test_starten(body)
+        if ANMELDUNG and pfad == ANMELDUNG_PFAD:   # ANMELDUNG_V1 (V16)
+            return self.anmeldung_schreiben(body)
         von = _von_text(body.get('von'))
         if von is None or len(body.get('von')) > VON_MAX:
             return 400, {'ok': False, 'fehler': 'von fehlt oder ist l\u00e4nger als %d Zeichen' % VON_MAX}
@@ -2495,6 +3356,8 @@ class Motor:
                         d = dict(basis, **marker_lesen(motor.steller_home, motor.uhr()))   # MARKER_V1
                     elif u.path == '/api/v1/waechter':   # WAECHTER_KANAL_V1
                         d = dict(basis, **waechter_lesen(motor.home, motor.uhr()))
+                    elif STANDORT_APP and u.path == STANDORT_PFAD:   # STANDORT_APP_V1 (V16)
+                        d = dict(basis, **motor.standort_lesen())
                     elif u.path == '/api/v1/stuetze':   # STUETZE_V1
                         code, s_, _i = motor.stuetze_sicher()
                         if code != 200:
@@ -2559,7 +3422,7 @@ class Motor:
                 if not self._lan():
                     return self._antwort(403, {'fehler': 'nur LAN'})
                 u = urlparse(self.path)
-                if (u.path not in POST_PFADE and not (PROBE and u.path == PROBE_PFAD)) or u.query:   # PROBE_V1: der vierte Pfad nur mit dem Schalter
+                if (u.path not in POST_PFADE and not (PROBE and u.path == PROBE_PFAD) and u.path not in post_v16()) or u.query:   # PROBE_V1: der vierte Pfad nur mit dem Schalter; MOTOR_V16: je Pfad ein Schalter
                     return self._antwort(404, {'fehler': 'unbekannt: %s' % u.path[:80]})
                 cl = self.headers.get('Content-Length')
                 if cl is None:
@@ -2570,9 +3433,10 @@ class Motor:
                         raise ValueError
                 except ValueError:
                     return self._antwort(400, {'fehler': 'Content-Length kaputt'})
-                if n > BODY_MAX:
+                bmax = STANDORT_BODY_MAX if u.path == STANDORT_PFAD else BODY_MAX   # STANDORT_APP_V1: ein Geraete-Block passt nicht in 4 KiB
+                if n > bmax:
                     self._wegwerfen(min(n, 65536))
-                    return self._antwort(413, {'fehler': 'Body gr\u00f6\u00dfer als %d Byte' % BODY_MAX})
+                    return self._antwort(413, {'fehler': 'Body gr\u00f6\u00dfer als %d Byte' % bmax})
                 try:
                     roh = self.rfile.read(n)
                 except Exception:
@@ -3760,6 +4624,7 @@ def selbsttest():
         selbsttest_marker(ck, tmp)   # MARKER_V1
         selbsttest_geraete_zustand(ck, tmp)   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (MOTOR_V13)
         selbsttest_probe(ck, tmp)   # PROBE_V1 (MOTOR_V15)
+        selbsttest_v16(ck, tmp)   # MOTOR_V16: STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1, Gleich-Probe
     except Exception:
         ck(False, 'Ausnahme im Selbsttest: %s' % traceback.format_exc(limit=4).strip().replace(chr(10), ' | ')[-600:])
     finally:
@@ -4445,7 +5310,8 @@ def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_
         g = (z.get('geraete') or {}).get('ding_luefter') or {}
         ck(sorted(z.get('geraete') or {}) == ['ding_luefter'] and sorted(g) == sorted(['id', 'name', 'status', 'wort', 'grund', 'stufe', 'steller',
            'scharf', 'stellt_hier', 'zeuge', 'stand', 'alter_s', 'basis', 'profil', 'folge', 'meldung', 'ha_regel', 'platzhalter']
-                                                                     + (['soll', 'formel', 'probe', 'satz'] if PROBE else [])), 'Feld geraete je Stellweg mit den Feldern des Vertrags (%s)' % sorted(g))
+                                                                     + (['soll', 'formel', 'probe', 'satz'] if PROBE else [])
+                                                                     + (['grund_klartext', 'test', 'anmeldung', 'quelle', 'modus', 'normal'] if KLARTEXT_ZUSTAND else [])), 'Feld geraete je Stellweg mit den Feldern des Vertrags (%s)' % sorted(g))
         ck(g.get('profil') is None and g.get('folge') is None and g.get('meldung') is None and g.get('ha_regel') == ['automation.luefter'] and g.get('platzhalter') == {},
            'GERAETE_FOLGE_V1: Luefter ohne Profil und ohne Kanal -> profil, folge, meldung null; ha_regel aus dem Geraet; platzhalter {} (ohne Profil)')
         # PROFIL_SCHUTZ_FELDER_V1: geraet_platzhalter an einer Attrappe von basis.anlage
@@ -4816,6 +5682,587 @@ def selbsttest_probe(ck, tmp):   # PROBE_V1 (MOTOR_V15)
             os.environ[MARKER_UMGEBUNG] = alt_env
 
 
+def selbsttest_v16_zp(ck, m, A, j, hs, an, kh, ort, sw_s, kd_s, et, sd, pa, po, BASIS, G_S, post, get, lesen):   # MOTOR_V16 Nachbesserung ZP
+    global ERSETZEN_TEST, EINSTELLUNG_ROLLE, ENTFERNEN_RUECKZUG, STANDORT_LAGE_ZUSTAND, ANMELDUNG_ABLAUF, EINSTELLUNG_DA
+    pk = os.path.join(kd_s, 'kanal.json')
+
+    def kanal_s(**kw):
+        json.dump(dict({'status': 'OK', 'stand': jetzt_iso(j[0]), 'stufe': 0}, **kw), open(pk, 'w'))
+    kanal_s()
+    # M3 ERSETZEN_TEST_V1: Ersetzen (andere Entity) verwirft den bestandenen Test -> Scharf geht nicht ohne neuen Test
+    G_S2 = json.loads(json.dumps(G_S))
+    G_S2['schalten']['kontakte'][0]['entity'] = 'switch.v_spuel_neu'
+    bf = '20261215_120000_%s_bericht.json' % sw_s
+    json.dump({'fassung': TEST_FASSUNG, 'stellweg': sw_s, 'steller': 'ha_profil', 'ergebnis': 'bestanden', 'geprueft_am': jetzt_iso(j[0])}, open(os.path.join(et, bf), 'w'))
+    m._tests()[sw_s] = {'phase': 'bestanden', 'stand': jetzt_iso(j[0]), 'grund': None, 'pid': None}
+    st_v, a_v = post('/api/v1/scharf', {'stellweg': sw_s, 'scharf': True, 'von': 'T'})
+    post('/api/v1/scharf', {'stellweg': sw_s, 'scharf': False, 'von': 'T'})
+    ck(st_v == 200 and test_bestanden(hs, sw_s, 'ha_profil', j[0])['bestanden_am'] is not None and m.geraet_test(sw_s)['phase'] == 'bestanden',
+       'ERSETZEN_TEST_V1 Vorbedingung: Test bestanden, Scharf an geht (%s %s)' % (st_v, a_v.get('grund') or a_v.get('fehler')))
+    st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S2, 'von': 'Admin'})
+    st2, a2 = post('/api/v1/scharf', {'stellweg': sw_s, 'scharf': True, 'von': 'T'})
+    ck(st == 200 and test_bestanden(hs, sw_s, 'ha_profil', j[0])['bestanden_am'] is None and not os.path.exists(os.path.join(et, bf))
+       and os.path.exists(os.path.join(sd, 'tests', bf)) and m.geraet_test(sw_s)['phase'] == 'keiner' and st2 != 200 and m.zustand()['geraete'][sw_s]['scharf'] is False,
+       'ERSETZEN_TEST_V1 Ersetzen -> Bericht in die Sicherung, Test-Phase keiner, Scharf an danach abgelehnt (%s / scharf %s %s)' % (st, st2, a2.get('grund')))
+    post('/api/v1/scharf', {'stellweg': sw_s, 'scharf': False, 'von': 'T'})
+    m._tests()[sw_s] = {'phase': 'laeuft', 'stand': jetzt_iso(j[0]), 'start': jetzt_iso(j[0]), 'grund': None, 'pid': os.getpid()}
+    v_o, v_a = lesen(po), lesen(pa)
+    r1 = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S})
+    r2 = post(STANDORT_PFAD, {'aktion': 'geraet_entfernen', 'id': 'spuel_maschine'})
+    ck(r1[0] == 409 and r2[0] == 409 and 'Test' in str(r1[1].get('grund')) and lesen(po) == v_o and lesen(pa) == v_a,
+       'ERSETZEN_TEST_V1 Ersetzen/Entfernen waehrend des eigenen Tests -> 409, nichts geschrieben (%s %s)' % (r1[0], r2[0]))
+    m._tests().pop(sw_s, None)
+    # S1 ENTFERNEN_RUECKZUG_V1: eigener Wert steht noch -> 409
+    kanal_s(stellt_hier={'switch.v_spuel_neu': 'off'})
+    r1 = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S})
+    r2 = post(STANDORT_PFAD, {'aktion': 'geraet_entfernen', 'id': 'spuel_maschine'})
+    ck(r1[0] == 409 and r2[0] == 409 and 'R\u00fcckzug' in str(r1[1].get('grund')) and 'switch.v_spuel_neu' in str(r2[1].get('grund')) and lesen(po) == v_o and lesen(pa) == v_a,
+       'ENTFERNEN_RUECKZUG_V1 stellt_hier nicht leer -> Ersetzen und Entfernen 409, nichts geschrieben (%s)' % r2[1].get('grund'))
+    open(pk, 'w').write('{kaputt')
+    r2 = post(STANDORT_PFAD, {'aktion': 'geraet_entfernen', 'id': 'spuel_maschine'})
+    ck(r2[0] == 409 and 'unlesbar' in str(r2[1].get('grund')) and lesen(po) == v_o, 'ENTFERNEN_RUECKZUG_V1 Kanal unlesbar -> 409 (%s)' % r2[1].get('grund'))
+    os.remove(pk)
+    ck(m._rueckzug_offen(sw_s) is None, 'ENTFERNEN_RUECKZUG_V1 Kanal fehlt -> frei')
+    kanal_s(stellt_hier={})
+    ck(post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S2})[0] == 200, 'ENTFERNEN_RUECKZUG_V1 stellt_hier leer -> Ersetzen 200')
+    # M2 EINSTELLUNG_ROLLE_V1: GET mit entity und nur_rolle; POST fuer eine Einstellung am Regler -> 400
+    A.EIN = [{'id': 'puffer_max_c', 'text': 'Puffer h\u00f6chstens'}, {'id': 'holz_reserve_k', 'text': 'Holz-Reserve', 'rolle': 'regler.holz_reserve_k'},
+             {'id': 'akku_reserve_pct', 'text': 'Akku-Reserve', 'rolle': None, 'nur_rolle': True}]
+    A.EIN_ENT = {'holz_reserve_k': 'input_number.v_holz'}
+    try:
+        e_ = get(STANDORT_PFAD)[1].get('einstellungen')
+        ck([(x_.get('id'), x_.get('entity'), x_.get('nur_rolle')) for x_ in e_ or []] == [('puffer_max_c', None, False), ('holz_reserve_k', 'input_number.v_holz', False), ('akku_reserve_pct', None, True)]
+           and all(sorted(x_) == ['entity', 'entity_da', 'id', 'nur_rolle', 'quelle', 'wert'] for x_ in e_), 'EINSTELLUNG_ROLLE_V1 GET einstellungen je Eintrag {id, wert, quelle, entity, nur_rolle, entity_da} (%s)' % e_)
+        ck([x_.get('entity_da') for x_ in e_] == [None, True, None], 'EINSTELLUNG_DA_V1 GET entity_da: Entity in HA -> true, ohne Entity -> null (%s)' % e_)
+        v_o, v_a = lesen(po), lesen(pa)
+        for w_ in ({'holz_reserve_k': 5}, {'akku_reserve_pct': 20}, {'puffer_max_c': 70, 'holz_reserve_k': 5}):
+            st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': w_})
+            ck(st == 400 and 'wird in Home Assistant am Regler eingestellt' in str(a_.get('befund')) and a_.get('befunde') and a_.get('ok') is False
+               and lesen(po) == v_o and lesen(pa) == v_a, 'EINSTELLUNG_ROLLE_V1 %s -> 400 mit Klartext-Befund, nichts geschrieben (%s)' % (w_, a_.get('befund')))
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'holz_reserve_k': None, 'puffer_max_c': 70}})
+        ck(st == 200 and json.load(open(po))['einstellungen'] == {'puffer_max_c': 70}, 'EINSTELLUNG_ROLLE_V1 null fuer eine Einstellung am Regler (Wert weg) und eine ohne Regler -> 200 (%s)' % a_)
+        EINSTELLUNG_ROLLE = False
+        try:
+            e0_ = get(STANDORT_PFAD)[1].get('einstellungen')
+            st0 = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'holz_reserve_k': 5}})[0]
+        finally:
+            EINSTELLUNG_ROLLE = True
+        ck(st0 == 200 and all(sorted(x_) == ['id', 'quelle', 'wert'] for x_ in e0_), 'EINSTELLUNG_ROLLE_V1 Schalter aus: GET ohne entity/nur_rolle, POST wie vorher (%s)' % st0)
+        post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'holz_reserve_k': None}})
+        # EINSTELLUNG_DA_V1: eine Rolle zaehlt nur als Quelle, wenn HA ihre Entity kennt
+        HA_DA = m.ha_da
+        HA_DA['n'] = 0
+        e_ = get(STANDORT_PFAD)[1].get('einstellungen')
+        ck(HA_DA['n'] == 1, 'EINSTELLUNG_DA_V1 GET liest HA genau einmal je Anfrage (%d)' % HA_DA['n'])
+        HA_DA['ids'] = {'sensor.anderes'}   # fremder Standort: der Regler fehlt in HA
+        e_ = get(STANDORT_PFAD)[1].get('einstellungen')
+        ck([(x_.get('id'), x_.get('entity'), x_.get('entity_da')) for x_ in e_] == [('puffer_max_c', None, None), ('holz_reserve_k', 'input_number.v_holz', False), ('akku_reserve_pct', None, None)],
+           'EINSTELLUNG_DA_V1 GET Entity fehlt in HA -> entity_da false (%s)' % e_)
+        HA_DA['n'] = 0
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'holz_reserve_k': 5, 'puffer_max_c': 71}})
+        ck(st == 200 and json.load(open(po))['einstellungen'] == {'holz_reserve_k': 5, 'puffer_max_c': 71} and HA_DA['n'] == 1
+           and [(x_['id'], x_['quelle'], x_['wert']) for x_ in get(STANDORT_PFAD)[1]['einstellungen']][:2] == [('puffer_max_c', 'app', 71), ('holz_reserve_k', 'app', 5)],
+           'EINSTELLUNG_DA_V1 POST Zahl fuer eine Rolle, deren Entity HA nicht kennt -> 200, App-Wert, HA einmal gelesen (%s %s %d)' % (st, a_, HA_DA['n']))
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'akku_reserve_pct': 20}})
+        ck(st == 400 and 'am Regler eingestellt' in str(a_.get('befund')), 'EINSTELLUNG_DA_V1 nur_rolle ohne Entity -> weiter 400 (%s)' % st)
+        A.EIN_ENT['akku_reserve_pct'] = 'input_number.v_akku'   # nur_rolle mit zugeordneter Entity, die HA nicht kennt
+        v_o, v_a = lesen(po), lesen(pa)
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'akku_reserve_pct': 20}})
+        ck(st == 400 and 'am Regler eingestellt' in str(a_.get('befund')) and lesen(po) == v_o and lesen(pa) == v_a,
+           'EINSTELLUNG_DA_V1 nur_rolle mit fehlender Entity -> 400, nichts geschrieben (%s)' % st)
+        del A.EIN_ENT['akku_reserve_pct']
+        HA_DA['n'] = 0
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'holz_reserve_k': None}})
+        ck(st == 200 and HA_DA['n'] == 0 and json.load(open(po))['einstellungen'] == {'puffer_max_c': 71}, 'EINSTELLUNG_DA_V1 null fragt HA nicht (%s %d)' % (st, HA_DA['n']))
+        for was_, ids_, tot_ in (('HA nicht erreichbar', {'sensor.anderes'}, True), ('HA-Liste leer', set(), False)):
+            HA_DA['ids'], HA_DA['tot'] = ids_, tot_
+            e_ = get(STANDORT_PFAD)[1].get('einstellungen')
+            v_o, v_a = lesen(po), lesen(pa)
+            st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'holz_reserve_k': 5}})
+            ck([x_.get('entity_da') for x_ in e_] == [None, None, None] and st == 400 and 'unklar' in str(a_.get('befund')) and 'nicht erreichbar' in str(a_.get('grund'))
+               and lesen(po) == v_o and lesen(pa) == v_a, 'EINSTELLUNG_DA_V1 %s -> entity_da null, POST 400 (lieber ablehnen), nichts geschrieben (%s %s)' % (was_, st, a_.get('befund')))
+        HA_DA['ids'], HA_DA['tot'] = {'sensor.anderes'}, False
+        EINSTELLUNG_DA = False
+        try:
+            e0_ = get(STANDORT_PFAD)[1].get('einstellungen')
+            st0, a0_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'holz_reserve_k': 5}})
+        finally:
+            EINSTELLUNG_DA = True
+        ck(st0 == 400 and all('entity_da' not in x_ for x_ in e0_) and 'am Regler eingestellt' in str(a0_.get('befund')) and HA_UNKLAR not in str(a0_.get('befund')),
+           'EINSTELLUNG_DA_V1 Schalter aus: GET ohne entity_da, Rolle mit Entity -> 400 wie vorher (%s %s)' % (st0, a0_.get('befund')))
+        HA_DA['n'] = 0
+        A.EIN_ENT = {}
+        get(STANDORT_PFAD)
+        ck(HA_DA['n'] == 0, 'EINSTELLUNG_DA_V1 ohne zugeordnete Entity fragt GET HA nicht')
+        # EINSTELLUNG_DA_V1 Lage 'fremder Standort ohne Regler' mit dem Katalog des Referenzstandorts (12 Einstellungen der Gruppe eigen, eine nur_rolle): 11 als App-Wert
+        kp_ = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'anlage', 'katalog.json')
+        if os.path.isfile(kp_):   # die feste Liste unten = der Katalog des Baums (in den Mutanten-Kopien fehlt er -- dann nur die Liste)
+            K_ = json.load(open(kp_, encoding='utf-8'))
+            ck([(x_['id'], K_['eintraege'][x_['rolle']]['eid'], x_.get('nur_rolle') is True) for x_ in K_['einstellungen']] == KATALOG_EIN_REFERENZ,
+               'EINSTELLUNG_DA_V1 die Liste des Selbsttests = Katalog des Referenzstandorts (anlage/katalog.json)')
+        post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'puffer_max_c': None}})
+        A.EIN = [{'id': i_, 'text': 'T ' + i_, 'nur_rolle': n_} for i_, _e, n_ in KATALOG_EIN_REFERENZ]
+        A.EIN_ENT = {i_: e_ for i_, e_, _n in KATALOG_EIN_REFERENZ}
+        HA_DA['ids'] = {'sensor.anderes'}
+        e_ = get(STANDORT_PFAD)[1].get('einstellungen')
+        frei_ = sorted(i_ for i_, _e, n_ in KATALOG_EIN_REFERENZ if not n_)
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {i_: 10 for i_ in frei_}})
+        e2_ = get(STANDORT_PFAD)[1].get('einstellungen')
+        st2, a2_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'akku_reserve_pct': 20}})
+        ck(len(e_) == 12 and len(frei_) == 11 and all(x_['entity_da'] is False for x_ in e_) and st == 200 and sorted(json.load(open(po))['einstellungen']) == frei_
+           and sorted(x_['id'] for x_ in e2_ if x_['quelle'] == 'app') == frei_ and st2 == 400,
+           'EINSTELLUNG_DA_V1 fremder Standort ohne Regler: 11 Einstellungen als App-Wert angenommen, nur_rolle 400 (%s %s %s)' % (st, a_.get('befund'), st2))
+        post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {i_: None for i_ in frei_}})
+        A.EIN, A.EIN_ENT = _AnlageStandort.EIN, {}
+        post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'puffer_max_c': None}})
+        HA_DA['ids'] = {'input_number.v_holz', 'sensor.anderes'}
+    finally:
+        A.EIN, A.EIN_ENT = _AnlageStandort.EIN, {}
+    # S3 STANDORT_LAGE_ZUSTAND_V1: standort_lage nur mit Overlay; angewandt gemessen; grund aus standort_lage.json
+    md = hashlib.md5(open(po, 'rb').read()).hexdigest()[:8]
+    d_ = json.load(open(pa))
+    d_['app_overlay'] = {'stand': None, 'md5': md}
+    json.dump(d_, open(pa, 'w'))
+    ck(m.zustand().get('standort_lage') == {'overlay': True, 'angewandt': True, 'grund': None}, 'STANDORT_LAGE_ZUSTAND_V1 anlage.json traegt das md5 des Overlays -> angewandt, grund null (%s)' % m.zustand().get('standort_lage'))
+    json.dump(BASIS, open(pa, 'w'))
+    pl = os.path.join(an, LAGE_DATEI)
+    json.dump({'fassung': LAGE_FASSUNG, 'overlay': True, 'angewandt': False, 'grund': 'T4 mit Overlay: Probe', 'md5': md, 'stand': jetzt_iso(j[0])}, open(pl, 'w'))
+    ck(m.zustand().get('standort_lage') == {'overlay': True, 'angewandt': False, 'grund': 'T4 mit Overlay: Probe'}, 'STANDORT_LAGE_ZUSTAND_V1 anlage.json = Basis -> nicht angewandt, grund aus standort_lage.json')
+    json.dump({'fassung': LAGE_FASSUNG, 'overlay': True, 'angewandt': False, 'grund': 'T4 mit Overlay: alt', 'md5': '00000000', 'stand': jetzt_iso(j[0])}, open(pl, 'w'))
+    sl_ = m.zustand().get('standort_lage') or {}
+    ck(sl_.get('angewandt') is False and 'Grund unbekannt' in str(sl_.get('grund')), 'STANDORT_LAGE_ZUSTAND_V1 standort_lage.json meint ein anderes Overlay -> eigener Grund (%s)' % sl_.get('grund'))
+    d_['app_overlay'] = {'stand': None, 'md5': 'ffffffff'}
+    json.dump(d_, open(pa, 'w'))
+    sl_ = m.zustand().get('standort_lage') or {}
+    ck(sl_.get('angewandt') is False and 'anderes Overlay' in str(sl_.get('grund')), 'STANDORT_LAGE_ZUSTAND_V1 anlage.json mit fremdem md5 -> nicht angewandt (%s)' % sl_.get('grund'))
+    STANDORT_LAGE_ZUSTAND = False
+    try:
+        z0_ = m.zustand()
+    finally:
+        STANDORT_LAGE_ZUSTAND = True
+    ck('standort_lage' not in z0_, 'STANDORT_LAGE_ZUSTAND_V1 Schalter aus -> Feld fehlt')
+    ov_ = lesen(po)
+    os.remove(po)
+    ck('standort_lage' not in m.zustand(), 'STANDORT_LAGE_ZUSTAND_V1 ohne Overlay -> Feld fehlt')
+    open(po, 'wb').write(ov_)
+    os.remove(pl)
+    # S4 ANMELDUNG_ABLAUF_V1: die Anmeldung laeuft fertig_bis + 6 h ab (ohne fertig_bis seit + 30 h), Grund im Zustand
+    kanal_s(einmal={'phase': 'laeuft', 'start': None, 'fertig_bis': None})
+    st, a_ = post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': True, 'fertig_bis': jetzt_iso(j[0] + 3600)})
+    j[0] += 3600 + ANMELDUNG_ABLAUF_H * 3600 - 10
+    kanal_s(einmal={'phase': 'laeuft', 'start': None, 'fertig_bis': None})
+    ck(st == 200 and m.anmeldung_aufraeumen() == [] and sw_s in anmeldung_lesen(ort) and 'anmeldung_ende' not in m.zustand()['geraete'][sw_s],
+       'ANMELDUNG_ABLAUF_V1 vor fertig_bis + 6 h: bleibt, kein Feld anmeldung_ende')
+    j[0] += 20
+    w_ = m.anmeldung_aufraeumen()
+    ae_ = m.zustand()['geraete'][sw_s].get('anmeldung_ende') or {}
+    ck(w_ == [sw_s] and sw_s not in anmeldung_lesen(ort) and m.zustand()['geraete'][sw_s]['anmeldung'] is None and 'abgelaufen' in str(ae_.get('grund'))
+       and ae_.get('um') == jetzt_iso(j[0]) and 'SCHUTZ: anmeldung %s abgelaufen' % sw_s in open(os.path.join(ort, 'lauf', 'ereignisse.log')).read(),
+       'ANMELDUNG_ABLAUF_V1 fertig_bis + 6 h vorbei, nie fertig -> geloescht, Grund im Zustand und im Log (%s)' % ae_)
+    st, a_ = post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': True})
+    st2, a2 = post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': False})
+    ck(st == 200 and st2 == 200 and 'anmeldung_ende' not in m.zustand()['geraete'][sw_s], 'ANMELDUNG_ABLAUF_V1 neue Anmeldung -> der alte Grund faellt weg (auch nach Abmelden)')
+    post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': True})
+    j[0] += (ANMELDUNG_OHNE_BIS_H + ANMELDUNG_ABLAUF_H) * 3600 - 10
+    kanal_s(einmal={'phase': 'laeuft', 'start': None, 'fertig_bis': None})
+    ck(m.anmeldung_aufraeumen() == [] and sw_s in anmeldung_lesen(ort), 'ANMELDUNG_ABLAUF_V1 ohne fertig_bis: vor seit + 30 h bleibt')
+    j[0] += 20
+    ck(m.anmeldung_aufraeumen() == [sw_s] and sw_s not in anmeldung_lesen(ort) and 'seit + 24 h' in str((m.zustand()['geraete'][sw_s].get('anmeldung_ende') or {}).get('grund')),
+       'ANMELDUNG_ABLAUF_V1 ohne fertig_bis: nach seit + 30 h geloescht')
+    j[0] += ANMELDUNG_ENDE_HALTEN_S + 10
+    kanal_s()
+    ck('anmeldung_ende' not in m.zustand()['geraete'][sw_s], 'ANMELDUNG_ABLAUF_V1 der Grund steht 24 h')
+    ck(anmeldung_abgelaufen({'seit': 'x'}, j[0]) and anmeldung_abgelaufen(None, j[0]) and anmeldung_abgelaufen({'seit': jetzt_iso(j[0]), 'fertig_bis': None}, j[0]) is None,
+       'ANMELDUNG_ABLAUF_V1 ohne lesbare Zeit -> sofort; frische Anmeldung -> nicht')
+    ANMELDUNG_ABLAUF = False
+    try:
+        schutz_atomar(os.path.join(ort, ANMELDUNG_DATEI), {'fassung': ANMELDUNG_FASSUNG, 'stellwege': {sw_s: {'seit': jetzt_iso(j[0] - 90 * 3600), 'fertig_bis': None, 'von': 'T'}}})
+        w0_ = m.anmeldung_aufraeumen()
+    finally:
+        ANMELDUNG_ABLAUF = True
+    ck(w0_ == [] and sw_s in anmeldung_lesen(ort), 'ANMELDUNG_ABLAUF_V1 Schalter aus -> kein Ablauf (wie vorher)')
+    os.remove(os.path.join(ort, ANMELDUNG_DATEI))
+
+
+class _AnlageStandort(_AnlageProbe):   # MOTOR_V16: dazu merge_app (Attrappe nach der Vertrags-Signatur BAU2B_V1 par. 1) und ziel()
+    K_ZIELE = {'optimierung': {'werte': ['kosten', 'netz'], 'vorgabe': 'kosten'}}
+    EIN = [{'id': 'puffer_max_c', 'text': 'x'}]   # Nachbesserung ZP (EINSTELLUNG_ROLLE_V1): Katalogfelder je Einstellung
+    EIN_ENT = {}   # EINSTELLUNG_ROLLE_V1: id -> Entity der Rolle
+
+    def einstellung_entity(s, id_):
+        if id_ not in [x_['id'] for x_ in s.EIN]:
+            raise KeyError(id_)
+        return s.EIN_ENT.get(id_)
+
+    def katalog(s):
+        return dict(s.K, ziele=s.K_ZIELE, plaetze={'netz': {}}, eintraege={})
+
+    def ziel(s, n):
+        return (json.load(open(os.path.join(s.o, 'anlage.json'))).get('ziele') or {}).get(n, s.K_ZIELE[n]['vorgabe'])
+
+    @staticmethod
+    def merge_app(basis, overlay):
+        m = json.loads(json.dumps(basis))
+        if overlay is None:
+            return m, []
+        bef = []
+        ids = {d.get('id') for d in m.get('dinge') or []}
+        for d in overlay.get('dinge_dazu') or []:
+            if d.get('id') in ids:
+                bef.append('Overlay: %s schon in der Basis' % d.get('id'))
+                continue
+            m.setdefault('dinge', []).append(d)
+        for k_, v_ in (overlay.get('stellwege') or {}).items():
+            m.setdefault('stellwege', {}).setdefault(k_, v_)
+        for k_, v_ in (overlay.get('ziele') or {}).items():
+            if v_ not in _AnlageStandort.K_ZIELE.get(k_, {}).get('werte', []):
+                bef.append('Overlay: Ziel %s=%s nicht im Katalog' % (k_, v_))
+                continue
+            m.setdefault('ziele', {})[k_] = v_
+        ei = {}
+        for k_, v_ in (overlay.get('einstellungen') or {}).items():
+            if not 0 <= v_ <= 100:
+                bef.append('Overlay: Einstellung %s ausser Bereich' % k_)
+                continue
+            ei[k_] = v_
+        m['einstellungen'] = ei
+        m['app_overlay'] = {'stand': overlay.get('stand'), 'md5': 'x'}
+        return m, bef
+
+    def einstellungen(s, lesen=None):
+        e_ = json.load(open(os.path.join(s.o, 'anlage.json'))).get('einstellungen') or {}
+        return [dict(x_, wert=e_.get(x_['id'], 80), quelle='app' if x_['id'] in e_ else 'vorgabe', entity=s.EIN_ENT.get(x_['id'])) for x_ in s.EIN]
+
+
+def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Standort, Stellweg-Test, Anmeldung, Klartext; je Schalter aus -> 404 / Feld fehlt
+    import http.client
+    import secrets
+    import types
+    global STANDORT_APP, STELLWEG_TEST_APP, ANMELDUNG, KLARTEXT_ZUSTAND, ERSETZEN_TEST, EINSTELLUNG_ROLLE, ENTFERNEN_RUECKZUG, STANDORT_LAGE_ZUSTAND, ANMELDUNG_ABLAUF
+    hs = os.path.join(tmp, 'hs_v16')
+    ort, an = os.path.join(hs, 'motor'), os.path.join(hs, 'anlage')
+    kh = os.path.join(tmp, 'kh_v16')   # Kettenheim (Steller-Heim)
+    for d_ in (ort, an, kh):
+        os.makedirs(d_)
+    json.dump({'port': 0, 'bind': '127.0.0.1'}, open(os.path.join(ort, 'motor.json'), 'w'))
+    j = [float(int(time.time()))]
+    A = _AnlageStandort(an)
+    alt_env = os.environ.pop(MARKER_UMGEBUNG, None)
+    G_L = {'fassung': 'GERAET_V1', 'name': 'Luefter', 'ha_regel': ['automation.v_luefter'],
+           'schalten': {'art': 'schalter', 'kontakte': [{'id': 'luefter', 'entity': 'switch.v_luefter'}], 'normal': 'aus', 'profil': None}}
+    G_H = {'fassung': 'GERAET_V1', 'name': 'Kurve', 'stellweg': 'heizkurve', 'ha_regel': ['automation.v_hk'],
+           'schalten': {'art': 'zahl', 'entity': 'input_number.v_hk', 'bereich': [-100, 100], 'normal': 'basis', 'profil': None}}
+    G_S = {'fassung': 'GERAET_V1', 'name': 'Sp\u00fcl Maschine', 'ha_regel': [], 'ziel': {'art': 'einmal', 'modus': 'start_planen', 'fertig_bis': '18:00'},
+           'schalten': {'art': 'schalter', 'kontakte': [{'id': 'stecker', 'entity': 'switch.v_spuel'}], 'normal': 'aus', 'profil': None}}
+    BASIS = {'standort': 'Test', 'dinge': [{'id': 'luefter', 'geraet': G_L}, {'id': 'haus', 'geraet': G_H}],
+             'stellwege': {'ding_luefter': 'ha_profil', 'heizkurve': 'ha_profil'}}
+    pa, pb, po = os.path.join(an, 'anlage.json'), os.path.join(an, BASIS_DATEI), os.path.join(an, OVERLAY_DATEI)
+    with open(pa, 'w') as f:
+        json.dump(BASIS, f)
+    m = None
+    try:
+        m = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+                  basis=(A, _TreiberAttrappe), uhr=lambda: j[0])
+        m.herzschlag = j[0]
+        m.satz_mod = types.SimpleNamespace(satz=lambda g_: {'id': g_.get('id')}, grund_klartext=lambda g_, G_: 'Klartext %s (%s)' % (g_, G_.get('name')))
+        m.pruefe_fn = lambda d: ['Geraet %s kaputt' % x.get('id') for x in d.get('dinge') or [] if (x.get('geraet') or {}).get('kaputt')]
+        m.ha_da = HA_DA = {'n': 0, 'ids': {'input_number.v_holz', 'sensor.anderes'}, 'tot': False}   # EINSTELLUNG_DA_V1: HA-Attrappe (Sammel-GET)
+
+        def ha_da_():
+            HA_DA['n'] += 1
+            if HA_DA['tot']:
+                raise OSError('HA antwortet nicht')
+            return {k_: {'state': '1'} for k_ in HA_DA['ids']}
+        m.ha_da_leser = ha_da_
+        port = m.http_start()
+        S = secrets.token_hex(32)
+        with open(os.path.join(ort, SCHLUESSEL_DATEI), 'w') as f:
+            f.write(S + '\n')
+
+        def post(pfad, body, kopf=True, roh=None):
+            c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+            b = roh if roh is not None else json.dumps(body).encode()
+            h_ = {'Content-Length': str(len(b))}
+            if kopf:
+                h_[SCHLUESSEL_KOPF] = S
+            c.request('POST', pfad, body=b, headers=h_)
+            r = c.getresponse()
+            out = (r.status, json.loads(r.read().decode('utf-8')))
+            c.close()
+            return out
+
+        def get(pfad):
+            c = http.client.HTTPConnection('127.0.0.1', port, timeout=20)
+            c.request('GET', pfad)
+            r = c.getresponse()
+            out = (r.status, json.loads(r.read().decode('utf-8')))
+            c.close()
+            return out
+
+        def lesen(p_):
+            return open(p_, 'rb').read() if os.path.exists(p_) else None
+        kd = os.path.join(kh, 'treiber', 'ding_luefter')
+        os.makedirs(kd)
+        json.dump({'status': 'OK', 'stand': jetzt_iso(j[0] - 20), 'stufe': 0, 'grund': 'wartet auf Sonne', 'soll': {'luefter': 'off'}}, open(os.path.join(kd, 'kanal.json'), 'w'))
+        m.steller_home = kh
+        # (1) Gleich-Probe: ohne Overlay, Anmeldung und Test ist der Zustand ohne die vier neuen Felder der von V15 (alle vier Schalter aus)
+        z1 = m.zustand()
+        g1 = z1.get('geraete') or {}
+        ck(sorted(g1) == ['ding_luefter', 'heizkurve'] and g1['ding_luefter'].get('grund_klartext') == 'Klartext wartet auf Sonne (Luefter)'
+           and g1['ding_luefter'].get('quelle') == 'basis' and g1['ding_luefter'].get('anmeldung') is None
+           and g1['ding_luefter'].get('test') == {'phase': 'keiner', 'stand': None, 'grund': None} and g1['heizkurve'].get('grund_klartext') is None,
+           'KLARTEXT_ZUSTAND_V1 je Geraet grund_klartext (aus dem Grund des Kanals), quelle basis, anmeldung null, test keiner (%s)' % {k_: g1.get('ding_luefter', {}).get(k_) for k_ in ('grund_klartext', 'quelle', 'test')})
+        STANDORT_APP = STELLWEG_TEST_APP = ANMELDUNG = KLARTEXT_ZUSTAND = False
+        ERSETZEN_TEST = EINSTELLUNG_ROLLE = ENTFERNEN_RUECKZUG = STANDORT_LAGE_ZUSTAND = ANMELDUNG_ABLAUF = False   # Nachbesserung ZP: ohne Overlay gleich
+        try:
+            z0 = m.zustand()
+        finally:
+            STANDORT_APP = STELLWEG_TEST_APP = ANMELDUNG = KLARTEXT_ZUSTAND = True
+            ERSETZEN_TEST = EINSTELLUNG_ROLLE = ENTFERNEN_RUECKZUG = STANDORT_LAGE_ZUSTAND = ANMELDUNG_ABLAUF = True
+        neu4 = ('grund_klartext', 'test', 'anmeldung', 'quelle', 'modus', 'normal')
+        z1p = dict(z1, geraete={n_: {k_: v_ for k_, v_ in e_.items() if k_ not in neu4} for n_, e_ in g1.items()})
+        b1, b0 = json.dumps(z1p, sort_keys=True, ensure_ascii=False).encode(), json.dumps(z0, sort_keys=True, ensure_ascii=False).encode()
+        ck(b1 == b0 and all(k_ not in e_ for e_ in z0['geraete'].values() for k_ in neu4),
+           'GLEICH_V15: Zustand ohne die vier neuen Felder Byte fuer Byte wie mit allen vier Schaltern aus (= V15; %d/%d Bytes)' % (len(b1), len(b0)))
+        m.satz_mod = types.SimpleNamespace(satz=lambda g_: {'id': g_.get('id')})
+        ck(m.zustand()['geraete']['ding_luefter']['grund_klartext'] is None, 'KLARTEXT_ZUSTAND_V1 ohne grund_klartext im Modul -> null')
+        m.satz_mod = types.SimpleNamespace(satz=lambda g_: {'id': g_.get('id')}, grund_klartext=lambda g_, G_: 'Klartext %s (%s)' % (g_, G_.get('name')))
+        # (2) Standort: ohne Basis-Datei (Rechner) 409, nichts geschrieben
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S})
+        ck(st == 409 and lesen(po) is None and json.load(open(pa)) == BASIS, 'STANDORT_APP_V1 ohne anlage_basis.json -> 409, nichts geschrieben (%s %s)' % (st, a_.get('grund')))
+        with open(pb, 'w') as f:
+            json.dump(BASIS, f)
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S}, kopf=False)
+        ck(st == 401 and lesen(po) is None, 'STANDORT_APP_V1 ohne Schluessel -> 401, nichts geschrieben')
+        for wie, b in (('aktion unbekannt', {'aktion': 'zaubern'}), ('geraet fehlt', {'aktion': 'geraet_uebernehmen'}),
+                       ('Katalog-Stellweg', {'aktion': 'geraet_uebernehmen', 'geraet': dict(G_S, stellweg='heizkurve')}),
+                       ('id der Basis', {'aktion': 'geraet_uebernehmen', 'geraet': G_S, 'id': 'luefter'}),
+                       ('id kaputt', {'aktion': 'geraet_uebernehmen', 'geraet': G_S, 'id': 'A b'}),
+                       ('Einstellung kein Wert', {'aktion': 'einstellungen', 'werte': {'puffer_max_c': True}}),
+                       ('ziele leer', {'aktion': 'ziele', 'ziele': {}})):
+            st, a_ = post(STANDORT_PFAD, b)
+            ck(st == 400 and lesen(po) is None, 'STANDORT_APP_V1 %s -> 400, nichts geschrieben (%s)' % (wie, st))
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S, 'id': 'luefter'})
+        ck(st == 400 and 'Basis' in str(a_.get('fehler')) and not a_.get('befunde'), 'STANDORT_APP_V1 id der Basis -> 400 vor jeder Pruefung (nie ersetzt)')
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S, 'von': 'Admin'})
+        ov = json.load(open(po)) if lesen(po) else {}
+        A_m = json.load(open(pa))
+        ck(st == 200 and a_.get('id') == 'spuel_maschine' and a_.get('stellweg') == 'ding_spuel_maschine' and ov.get('fassung') == OVERLAY_FASSUNG
+           and [x['id'] for x in ov.get('dinge_dazu') or []] == ['spuel_maschine'] and ov['dinge_dazu'][0].get('platz', 0) is None
+           and ov.get('stellwege') == {'ding_spuel_maschine': 'ha_profil'} and ov.get('von') == 'Admin' and ov.get('stand') == jetzt_iso(j[0])
+           and A_m == A.merge_app(BASIS, ov)[0] and not os.path.isdir(os.path.join(an, SICHERUNG_APP)),
+           'STANDORT_APP_V1 geraet_uebernehmen -> 200, id aus dem Namen (Umlaut wie der Assistent), Overlay + anlage.json = merge_app, ohne altes Overlay keine Sicherung (%s %s)' % (st, a_))
+        z = m.zustand()['geraete']
+        ck(z.get('ding_spuel_maschine', {}).get('quelle') == 'app' and z['ding_luefter']['quelle'] == 'basis', 'KLARTEXT_ZUSTAND_V1 quelle app fuer das Geraet des Overlays')
+        ck(z['ding_spuel_maschine'].get('modus') == 'start_planen' and z['ding_spuel_maschine'].get('normal') == 'aus' and z['ding_luefter'].get('modus') is None
+           and z['heizkurve'].get('normal') == 'basis', 'KLARTEXT_ZUSTAND_V1 modus (ziel.modus) und normal (schalten.normal) je Geraet')
+        ck(get(STANDORT_PFAD)[1].get('schnittstelle') == SCHNITTSTELLE, 'STANDORT_APP_V1 GET standort mit schnittstelle')
+        st, a_ = get(STANDORT_PFAD)
+        ck(st == 200 and a_.get('overlay') == ov and a_.get('befunde') == [] and a_.get('basis_md5') == hashlib.md5(open(pb, 'rb').read()).hexdigest()[:8]
+           and a_.get('ziele') == {'optimierung': 'kosten'} and a_.get('einstellungen') == [{'id': 'puffer_max_c', 'wert': 80, 'quelle': 'vorgabe', 'entity': None, 'nur_rolle': False, 'entity_da': None}],
+           'STANDORT_APP_V1 GET standort {overlay, befunde, basis_md5, einstellungen, ziele} (%s)' % {k_: a_.get(k_) for k_ in ('befunde', 'basis_md5', 'ziele')})
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_L})
+        ck(st == 200 and a_.get('id') == 'luefter_2', 'STANDORT_APP_V1 Name einer Basis-id -> naechste freie id (luefter_2)')
+        # neuer Befund -> 400, nichts geschrieben
+        v_o, v_a = lesen(po), lesen(pa)
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': dict(G_S, kaputt=True), 'id': 'neu_kaputt'})
+        ck(st == 400 and a_.get('befunde') == ['Geraet neu_kaputt kaputt'] and a_.get('befund') == 'Geraet neu_kaputt kaputt' and lesen(po) == v_o and lesen(pa) == v_a,
+           'STANDORT_APP_V1 neuer Befund (pruefe) -> 400 mit Befund, Overlay und anlage.json unveraendert (%s %s)' % (st, a_.get('befunde')))
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'ziele', 'ziele': {'optimierung': 'billig'}})
+        ck(st == 400 and 'nicht im Katalog' in str(a_.get('befunde')) and lesen(po) == v_o and lesen(pa) == v_a, 'STANDORT_APP_V1 neuer Befund (merge_app) -> 400, nichts geschrieben')
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'puffer_max_c': 500}})
+        ck(st == 400 and lesen(po) == v_o, 'STANDORT_APP_V1 Einstellung ausser Bereich -> 400, nichts geschrieben')
+        # ersetzen: nur nicht scharf
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': dict(G_S, name='Sp\u00fcl Maschine', ha_regel=['automation.v_spuel'])})
+        sd = os.path.join(an, SICHERUNG_APP)
+        ov = json.load(open(po))
+        ck(st == 200 and [x['id'] for x in ov['dinge_dazu']] == ['luefter_2', 'spuel_maschine'] and ov['dinge_dazu'][1]['geraet']['ha_regel'] == ['automation.v_spuel']
+           and len([f_ for f_ in os.listdir(sd) if f_.startswith('anlage_app_')]) == 2, 'STANDORT_APP_V1 dieselbe id nicht scharf -> ersetzt; Sicherung des alten Overlays')
+        sc = os.path.join(ort, SCHARF_DATEI)
+        schutz_atomar(sc, {'fassung': SCHARF_FASSUNG, 'stellwege': {'ding_spuel_maschine': {'scharf': True, 'seit': jetzt_iso(j[0]), 'von': 'T'}}})
+        v_o, v_a = lesen(po), lesen(pa)
+        for wie, b in (('ersetzen', {'aktion': 'geraet_uebernehmen', 'geraet': G_S}), ('entfernen', {'aktion': 'geraet_entfernen', 'id': 'spuel_maschine'})):
+            st, a_ = post(STANDORT_PFAD, b)
+            ck(st == 409 and 'scharf' in str(a_.get('grund')) and lesen(po) == v_o and lesen(pa) == v_a, 'STANDORT_APP_V1 %s eines scharfen Geraets -> 409, nichts geschrieben (%s)' % (wie, st))
+        with open(sc, 'w') as f:
+            f.write('{kaputt')
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_entfernen', 'id': 'spuel_maschine'})
+        ck(st == 409 and lesen(po) == v_o, 'STANDORT_APP_V1 scharf-Datei unlesbar -> wie scharf (409)')
+        schutz_atomar(sc, {'fassung': SCHARF_FASSUNG, 'stellwege': {'ding_spuel_maschine': {'scharf': False, 'seit': jetzt_iso(j[0]), 'von': 'T'}}})
+        ck(post(STANDORT_PFAD, {'aktion': 'geraet_entfernen', 'id': 'luefter'})[0] == 409 and post(STANDORT_PFAD, {'aktion': 'geraet_entfernen', 'id': 'gibtsnicht'})[0] == 400
+           and lesen(po) == v_o, 'STANDORT_APP_V1 entfernen: Basis-Geraet 409, unbekannt 400')
+        # ziele, einstellungen
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'ziele', 'ziele': {'optimierung': 'netz'}})
+        ck(st == 200 and json.load(open(po))['ziele'] == {'optimierung': 'netz'} and json.load(open(pa))['ziele'] == {'optimierung': 'netz'}
+           and get(STANDORT_PFAD)[1].get('ziele') == {'optimierung': 'netz'}, 'STANDORT_APP_V1 ziele -> Overlay und anlage.json')
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'puffer_max_c': 70}})
+        ck(st == 200 and json.load(open(pa))['einstellungen'] == {'puffer_max_c': 70}
+           and get(STANDORT_PFAD)[1]['einstellungen'] == [{'id': 'puffer_max_c', 'wert': 70, 'quelle': 'app', 'entity': None, 'nur_rolle': False, 'entity_da': None}], 'STANDORT_APP_V1 einstellungen -> anlage.json, Quelle app')
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'puffer_max_c': None}})
+        ck(st == 200 and json.load(open(po))['einstellungen'] == {}, 'STANDORT_APP_V1 einstellungen null -> Wert weg')
+        # entfernen: Anmeldung und Berichte der Tests gehen mit
+        et = os.path.join(hs, 'einrichtung', 'stellweg_test')
+        os.makedirs(et)
+        for f_ in ('20261215_101010_ding_spuel_maschine_bericht.json', '20261215_101010_ding_spuel_maschine_sicherung.json', '20261215_101010_ding_luefter_bericht.json'):
+            open(os.path.join(et, f_), 'w').write('{}')
+        schutz_atomar(os.path.join(ort, ANMELDUNG_DATEI), {'fassung': ANMELDUNG_FASSUNG, 'stellwege': {'ding_spuel_maschine': {'seit': jetzt_iso(j[0])}}})
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'geraet_entfernen', 'id': 'spuel_maschine'})
+        ov = json.load(open(po))
+        ck(st == 200 and [x['id'] for x in ov['dinge_dazu']] == ['luefter_2'] and 'ding_spuel_maschine' not in ov['stellwege']
+           and sorted(os.listdir(et)) == ['20261215_101010_ding_luefter_bericht.json'] and len(os.listdir(os.path.join(sd, 'tests'))) == 2
+           and anmeldung_lesen(ort) == {} and 'ding_spuel_maschine' not in m.zustand()['geraete'],
+           'STANDORT_APP_V1 geraet_entfernen -> aus Overlay und Zustand; Anmeldung weg; Berichte seiner Tests in die Sicherung (T4), fremde bleiben')
+        for i_ in range(12):
+            post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'puffer_max_c': 60 + i_}})
+            j[0] += 1
+        ck(len([f_ for f_ in os.listdir(sd) if f_.startswith('anlage_app_')]) == SICHERUNG_APP_N, 'STANDORT_APP_V1 Sicherung: hoechstens die letzten 10')
+        with open(po, 'w') as f:
+            f.write('{kaputt')
+        v_a = lesen(pa)
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'ziele', 'ziele': {'optimierung': 'kosten'}})
+        ck(st == 409 and lesen(po) == b'{kaputt' and lesen(pa) == v_a and get(STANDORT_PFAD)[1]['befunde'], 'STANDORT_APP_V1 Overlay unlesbar -> 409, nie still ersetzt; GET nennt den Befund')
+        os.remove(po)
+        big = {'aktion': 'geraet_uebernehmen', 'geraet': dict(G_S, name='Gross', hinweis='x' * 6000)}
+        st, a_ = post(STANDORT_PFAD, big)
+        st2, _a2 = post('/api/v1/scharf', {'stellweg': 'ding_luefter', 'scharf': False, 'von': 'x' * 6000})
+        ck(st == 200 and st2 == 413, 'STANDORT_APP_V1 Body bis 32 KiB nur am Standort-Pfad (6 kB: standort 200, scharf 413)')
+        ck(post(STANDORT_PFAD, {'aktion': 'geraet_entfernen', 'id': 'gross'})[0] == 200, 'STANDORT_APP_V1 entfernen (nicht scharf, ohne Eintrag in scharf.json) -> 200')
+        lg = open(os.path.join(ort, 'lauf', 'ereignisse.log')).read()
+        ck('SCHUTZ: standort geraet_uebernehmen spuel_maschine (von Admin)' in lg and 'SCHUTZ: standort geraet_entfernen spuel_maschine' in lg and S not in lg,
+           'STANDORT_APP_V1 SCHUTZ-Zeilen im Log, nie der Schluessel')
+        # (3) Anmeldung: nur start_planen
+        post(STANDORT_PFAD, {'aktion': 'geraet_uebernehmen', 'geraet': G_S})
+        sw_s = 'ding_spuel_maschine'
+        pan = os.path.join(ort, ANMELDUNG_DATEI)
+        if os.path.exists(pan):
+            os.remove(pan)
+        st, a_ = post(ANMELDUNG_PFAD, {'stellweg': 'ding_luefter', 'an': True})
+        ck(st == 409 and lesen(pan) is None, 'ANMELDUNG_V1 Geraet ohne modus start_planen -> 409, nichts geschrieben (%s)' % st)
+        for wie, b in (('an fehlt', {'stellweg': sw_s}), ('unbekannt', {'stellweg': 'ding_nix', 'an': True}),
+                       ('fertig_bis ohne Zone', {'stellweg': sw_s, 'an': True, 'fertig_bis': '2026-12-15T18:00:00'}),
+                       ('fertig_bis vorbei', {'stellweg': sw_s, 'an': True, 'fertig_bis': jetzt_iso(j[0] - 60)}),
+                       ('fertig_bis zu weit', {'stellweg': sw_s, 'an': True, 'fertig_bis': jetzt_iso(j[0] + 49 * 3600)})):
+            ck(post(ANMELDUNG_PFAD, b)[0] == 400 and lesen(pan) is None, 'ANMELDUNG_V1 %s -> 400' % wie)
+        ck(post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': True}, kopf=False)[0] == 401 and lesen(pan) is None, 'ANMELDUNG_V1 ohne Schluessel -> 401')
+        st, a_ = post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': True, 'fertig_bis': jetzt_iso(j[0] + 3600), 'von': 'Nutzer'})
+        e_ = anmeldung_lesen(ort).get(sw_s)
+        ck(st == 200 and json.load(open(pan)).get('fassung') == ANMELDUNG_FASSUNG and e_ == {'seit': jetzt_iso(j[0]), 'fertig_bis': jetzt_iso(j[0] + 3600), 'von': 'Nutzer'}
+           and m.zustand()['geraete'][sw_s]['anmeldung'] == e_, 'ANMELDUNG_V1 an -> Eintrag {seit, fertig_bis, von}, im Zustand (%s)' % e_)
+        kd_s = os.path.join(kh, 'treiber', sw_s)
+        os.makedirs(kd_s)
+
+        def kanal(ph, start=None, stand=None):
+            json.dump({'status': 'OK', 'stand': stand or jetzt_iso(j[0]), 'stufe': 1, 'einmal': {'phase': ph, 'start': start, 'fertig_bis': None}},
+                      open(os.path.join(kd_s, 'kanal.json'), 'w'))
+        kanal('fertig', start=jetzt_iso(j[0] - 3600))
+        ck(m.anmeldung_aufraeumen() == [] and sw_s in anmeldung_lesen(ort), 'ANMELDUNG_V1 fertig eines frueheren Laufs (start vor seit) loescht nicht')
+        kanal('fertig', stand=jetzt_iso(j[0] + 60))
+        ck(m.anmeldung_aufraeumen() == [] and sw_s in anmeldung_lesen(ort), 'ANMELDUNG_V1 fertig ohne start, Kanal < 120 s nach seit: bleibt')
+        kanal('laeuft', start=jetzt_iso(j[0] + 10))
+        ck(m.anmeldung_aufraeumen() == [] and sw_s in anmeldung_lesen(ort), 'ANMELDUNG_V1 laeuft: bleibt')
+        kanal('fertig', start=jetzt_iso(j[0] + 10))
+        ck(m.anmeldung_aufraeumen() == [sw_s] and anmeldung_lesen(ort) == {} and 'SCHUTZ: anmeldung %s fertig' % sw_s in open(os.path.join(ort, 'lauf', 'ereignisse.log')).read(),
+           'ANMELDUNG_V1 Kanal einmal.phase fertig (dieser Lauf) -> Eintrag geloescht')
+        st, a_ = post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': True})
+        ck(st == 200 and anmeldung_lesen(ort)[sw_s]['fertig_bis'] is None, 'ANMELDUNG_V1 ohne fertig_bis -> null (der Treiber nimmt ziel.fertig_bis)')
+        st, a_ = post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': False})
+        st2, a2 = post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': False})
+        ck(st == 200 and anmeldung_lesen(ort) == {} and st2 == 200 and a2.get('hinweis'), 'ANMELDUNG_V1 ab -> weg; ab ohne Eintrag -> 200 mit Hinweis')
+        # (4) Stellweg-Test in der App
+        starts = []
+
+        class _P:
+            def __init__(s, rc):
+                s.rc, s.pid = rc, 4242
+
+            def poll(s):
+                return s.rc[0]
+
+            def terminate(s):
+                s.rc[0] = -15
+        rc_ = [None]
+
+        def starter(cmd, env, log_):
+            starts.append((cmd, env))
+            open(log_, 'w').write('STELLWEG-TEST ...\nKEIN TEST: Entity nicht lesbar\nERGEBNIS FEHLER\n')
+            return _P(rc_)
+        m.test_starter = starter
+        m.test_skript = os.path.join(tmp, 'v16_werkzeug.py')
+        open(m.test_skript, 'w').write('# Attrappe\n')
+        m.steller_home = hs
+        ck(post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter'})[0] == 409 and not starts, 'STELLWEG_TEST_APP_V1 Steller-Heim = HOME (Rechner) -> 409, kein Start')
+        m.steller_home = kh
+        schutz_atomar(sc, {'fassung': SCHARF_FASSUNG, 'stellwege': {'ding_luefter': {'scharf': True, 'seit': jetzt_iso(j[0]), 'von': 'T'}}})
+        ck(post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter'})[0] == 409 and not starts, 'STELLWEG_TEST_APP_V1 scharf -> 409, kein Start')
+        schutz_atomar(sc, {'fassung': SCHARF_FASSUNG, 'stellwege': {'ding_luefter': {'scharf': False, 'seit': jetzt_iso(j[0]), 'von': 'T'}}})
+        schutz_atomar(os.path.join(ort, NOT_AUS_DATEI), {'fassung': NOT_AUS_FASSUNG, 'seit': jetzt_iso(j[0]), 'von': 'T'})
+        ck(post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter'})[0] == 409 and not starts, 'STELLWEG_TEST_APP_V1 Not-Aus -> 409')
+        os.remove(os.path.join(ort, NOT_AUS_DATEI))
+        ck(post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_gibtsnicht'})[0] == 400 and post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter'}, kopf=False)[0] == 401
+           and not starts, 'STELLWEG_TEST_APP_V1 unbekannt 400, ohne Schluessel 401')
+        os.rename(kd, kd + '_x')
+        os.symlink(kd + '_x', kd)
+        ck(post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter'})[0] == 409 and not starts, 'STELLWEG_TEST_APP_V1 treiber/<sw> im Kettenheim ein Verweis -> 409')
+        os.remove(kd)
+        os.rename(kd + '_x', kd)
+        st, a_ = post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter', 'von': 'Admin'})
+        c_, e_ = starts[-1] if starts else ([], {})
+        ck(st == 200 and len(starts) == 1 and c_[3:] == ['--stellweg', 'ding_luefter', '--ausfuehren', '--bericht', os.path.join(hs, 'einrichtung', 'stellweg_test'), '--treiber-heim', kh]
+           and e_.get('HOME') == hs and e_.get('ES_MOTOR_URL') == 'http://127.0.0.1:%d' % port and 'HASS_TOKEN' not in e_
+           and a_.get('test', {}).get('phase') == 'laeuft' and m.zustand()['geraete']['ding_luefter']['test']['phase'] == 'laeuft',
+           'STELLWEG_TEST_APP_V1 Start: Werkzeug mit --stellweg --ausfuehren --bericht ~/einrichtung/stellweg_test --treiber-heim <Kettenheim>, Motor ueber 127.0.0.1, Zustand laeuft (%s)' % c_[3:])
+        ck(post(STELLWEG_TEST_PFAD, {'stellweg': 'heizkurve'})[0] == 409 and len(starts) == 1, 'STELLWEG_TEST_APP_V1 ein Test laeuft -> 409')
+        rc_[0] = 1
+        t_ = m.zustand()['geraete']['ding_luefter']['test']
+        ck(t_['phase'] == 'fehl' and t_['grund'] == 'KEIN TEST: Entity nicht lesbar', 'STELLWEG_TEST_APP_V1 Ende rc 1 -> fehl mit Grund aus dem Protokoll (%s)' % t_)
+        rc_[0] = None
+        post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter'})
+        rc_[0] = 0
+        m.runde()
+        t_ = m.geraet_test('ding_luefter')
+        ck(t_['phase'] == 'bestanden' and t_['grund'] is None and len(starts) == 2, 'STELLWEG_TEST_APP_V1 Ende rc 0 -> bestanden (je Runde geerntet)')
+        rc_[0] = None
+        post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter'})
+        j[0] += TEST_ZEIT_S + 5
+        m.tests_ernten()
+        m.tests_ernten()
+        ck(m.geraet_test('ding_luefter')['phase'] == 'fehl', 'STELLWEG_TEST_APP_V1 ueberfaellig -> beendet (SIGTERM), danach fehl')
+        tl = json.load(open(os.path.join(ort, 'lauf', TEST_LAUF_DATEI)))
+        tl['stellwege']['ding_luefter'].update(phase='laeuft', pid=2 ** 22 + 12345)
+        schutz_atomar(os.path.join(ort, 'lauf', TEST_LAUF_DATEI), tl)
+        m.tests, m.test_prozesse = None, {}
+        m.tests_ernten()
+        ck(m.geraet_test('ding_luefter')['phase'] == 'fehl' and 'neu gestartet' in str(m.geraet_test('ding_luefter')['grund']),
+           'STELLWEG_TEST_APP_V1 nach Neustart des Motors: laufender Test ohne Prozess -> fehl')
+        # (6) Nachbesserung nach der Zweitpruefung: M3 Ersetzen verwirft den Test, S1 Rueckzug, M2 Einstellungen am Regler, S3 Lage, S4 Ablauf
+        selbsttest_v16_zp(ck, m, A, j, hs, an, kh, ort, sw_s, kd_s, et, sd, pa, po, BASIS, G_S, post, get, lesen)
+        # (5) Schalter aus -> 404 bzw. Feld fehlt
+        for nm_, pf_, b_ in (('STANDORT_APP', STANDORT_PFAD, {'aktion': 'ziele', 'ziele': {'optimierung': 'netz'}}), ('STELLWEG_TEST_APP', STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter'}),
+                             ('ANMELDUNG', ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': True})):
+            globals()[nm_] = False
+            try:
+                st = post(pf_, b_)[0]
+                stg = get(STANDORT_PFAD)[0] if nm_ == 'STANDORT_APP' else 404
+            finally:
+                globals()[nm_] = True
+            ck(st == 404 and stg == 404, 'MOTOR_V16 Schalter %s aus -> POST %s 404' % (nm_, pf_))
+        KLARTEXT_ZUSTAND = False
+        try:
+            g_ = m.zustand()['geraete']['ding_luefter']
+        finally:
+            KLARTEXT_ZUSTAND = True
+        ck(not any(k_ in g_ for k_ in neu4), 'KLARTEXT_ZUSTAND_V1 Schalter aus: die vier Felder fehlen')
+        ck(POST_PFADE == ('/api/v1/not_aus', '/api/v1/not_aus_aufheben', '/api/v1/scharf') and post_v16() == (STANDORT_PFAD, STELLWEG_TEST_PFAD, ANMELDUNG_PFAD),
+           'MOTOR_V16 POST_PFADE bleibt bei drei; die neuen Pfade haengen je an ihrem Schalter')
+        ck(app_id('Sp\u00fclmaschine K\u00fcche', set()) == 'spuelmaschine_kueche' and app_id('', set()) == 'geraet' and app_id('a', {'a'}) == 'a_2',
+           'STANDORT_APP_V1 id wie der Assistent (Umlaute ae/oe/ue, leer -> geraet, belegt -> _2)')
+    finally:
+        if m is not None and m.server is not None:
+            m.server.shutdown()
+        if alt_env is not None:
+            os.environ[MARKER_UMGEBUNG] = alt_env
+
+
 MUTANTEN = [   # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
     ("        if e.get('art') != 'zahl':\n            return None", "        if False:\n            return None", 'BASIS_ZUSTAND_V1: basis nur fuer Zahl-Geraete'),
     ("        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))", "        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK)", 'BASIS_ZUSTAND_V1: basis.json nie ueber einen Verweis'),
@@ -4836,7 +6283,7 @@ MUTANTEN = [   # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel ka
     ("            if not isinstance(e, str) or not re.match(r'^[a-z_]+\\.[a-z0-9_]+$', e):\n                return None", "            if not isinstance(e, str):\n                return None", 'V14: Platzhalter nur einzelne Entity'),
     ("                k = next((k for k in K if m == '$kontakt' or k.get('id') == m[9:]), None)", "                k = K[0] if K else None", 'V14: $kontakt:<id> den genannten Kontakt'),
     # PROBE_V1 (MOTOR_V15)
-    ("                if (u.path not in POST_PFADE and not (PROBE and u.path == PROBE_PFAD)) or u.query:", "                if (u.path not in POST_PFADE and not (u.path == PROBE_PFAD)) or u.query:", 'V15: PROBE = False -> 404'),
+    ("                if (u.path not in POST_PFADE and not (PROBE and u.path == PROBE_PFAD) and u.path not in post_v16()) or u.query:", "                if (u.path not in POST_PFADE and not (u.path == PROBE_PFAD) and u.path not in post_v16()) or u.query:", 'V15: PROBE = False -> 404'),
     ("            if not (isinstance(sws, dict) and isinstance(sws.get(name), dict) and sws[name].get('scharf') is True):\n                return 409", "            if False:\n                return 409", 'V15: Probe nur scharf'),
     ("            if na is not None and art != 'wp':", "            if na is not None and False:", 'V15: Not-Aus 409 (ausser WP)'),
     ("            if na is not None and art != 'wp':", "            if False:", 'V15: WP trotz Not-Aus'),
@@ -4860,6 +6307,59 @@ MUTANTEN = [   # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel ka
     ("                    out[sw].update(soll=dict(k['soll']) if isinstance(k, dict) and isinstance(k.get('soll'), dict) else None,", "                    out[sw].update(soll=k.get('soll') if isinstance(k, dict) else None,", 'V15 Nachtrag: soll nur als Objekt'),
     ("            if w_ not in sys.path:   # PROBE_V1 (ZP KANN 8)", "            if True:   # PROBE_V1 (ZP KANN 8)", 'V15 ZP KANN 8: sys.path nur einmal'),
     ("        sws = d.get('stellwege') if isinstance(d, dict) and d.get('fassung') == PROBE_FASSUNG else None", "        sws = d.get('stellwege') if isinstance(d, dict) else None", 'V15: probe.json nur eigene Fassung'),
+    # MOTOR_V16 (BAU2B_V1 par. 7: nur schreibende Stellen -- Overlay-Schreiben, scharf bei Ersetzen/Entfernen, Anmeldung, Test-Start) und die Gleich-Probe
+    ("            if bef:\n                return 400, {'ok': False, 'befunde': bef[:20]", "            if False:\n                return 400, {'ok': False, 'befunde': bef[:20]", 'V16: neuer Befund -> nichts geschrieben'),
+    ("        vorher = set(self._pruefe(basis))\n", "        vorher = set(self._pruefe(basis)) | set(self._pruefe(m_neu))\n", 'V16: Befund von pruefe() am Ergebnis zaehlt'),
+    ("            vorher |= set(str(x) for x in b_alt) | set(self._pruefe(m_alt))", "            vorher |= set(str(x) for x in b_alt) | set(self._pruefe(m_alt)) | set(str(x) for x in A.merge_app(basis, neu)[1])", 'V16: Befund von merge_app zaehlt'),
+    ("                if gid in overlay_ids(neu) and (sws is None or (isinstance(sws.get(sw), dict) and sws[sw].get('scharf') is True)):", "                if False:", 'V16: Ersetzen/Entfernen nur nicht scharf'),
+    ("                if gid in overlay_ids(neu) and (sws is None or (isinstance(sws.get(sw), dict) and sws[sw].get('scharf') is True)):", "                if gid in overlay_ids(neu) and ((isinstance(sws.get(sw), dict) and sws[sw].get('scharf') is True)):", 'V16: scharf-Datei unlesbar = scharf'),
+    ("            if g_:\n                return 409, {'ok': False, 'grund': '%s -- nicht \\u00fcberschrieben", "            if False:\n                return 409, {'ok': False, 'grund': '%s -- nicht \\u00fcberschrieben", 'V16: Overlay unlesbar -> nie still ersetzt'),
+    ("                    if gid in basis_ids:\n                        return 400", "                    if False:\n                        return 400", 'V16: nie eine id der Basis'),
+    ("            schutz_atomar(os.path.join(ad, 'anlage.json'), merged)", "            pass", 'V16: anlage.json = merge_app(Basis, Overlay)'),
+    ("                for x_ in sorted(f_ for f_ in os.listdir(sd) if f_.startswith('anlage_app_') and f_.endswith('.json'))[:-SICHERUNG_APP_N]:", "                for x_ in []:", 'V16: Sicherung hoechstens 10'),
+    ("            if re.match(r'^[A-Za-z0-9_.+-]+_%s_(?:bericht\\.json|bericht\\.txt|sicherung\\.json)\\Z' % re.escape(sw), f_):", "            if False:", 'V16: Berichte eines entfernten Geraets in die Sicherung (T4)'),
+    ("            if z_.get('modus') != 'start_planen':", "            if False:", 'V16: Anmeldung nur start_planen'),
+    ("                if tf is None or not t < tf <= t + ANMELDUNG_MAX_H * 3600:", "                if tf is None:", 'V16: fertig_bis in der Zukunft, hoechstens 48 h'),
+    ("        return st >= seit\n", "        return True\n", 'V16: fertig eines frueheren Laufs loescht nicht'),
+    ("    return sd is not None and sd >= seit + ANMELDUNG_FERTIG_NACH_S", "    return sd is not None", 'V16: fertig ohne start erst nach 120 s'),
+    ("            if sws is None or (isinstance(sws.get(name), dict) and sws[name].get('scharf') is True):", "            if False:", 'V16: Test-Start nur nicht scharf'),
+    ("            if not_aus_lesen(self.ort) is not None:\n                return 409, {'ok': False, 'grund': 'Not-Aus aktiv -- kein Stellweg-Test'}", "            if False:\n                return 409, {'ok': False, 'grund': 'Not-Aus aktiv -- kein Stellweg-Test'}", 'V16: Test-Start nicht im Not-Aus'),
+    ("            if any(p.poll() is None for p in self.test_prozesse.values()) or any(x.get('phase') == 'laeuft' for x in self._tests().values()):", "            if False:", 'V16: ein Test zur Zeit'),
+    ("                if os.path.islink(teil) or (os.path.exists(teil) and not os.path.isdir(teil)):", "                if False:", 'V16: Kettenheim nie ueber einen Verweis'),
+    ("        if os.path.realpath(self.steller_home) == os.path.realpath(self.home):\n            return 409", "        if False:\n            return 409", 'V16: Test ueber den Motor nur in der App'),
+    ("out[sw].update(grund_klartext=self.geraet_klartext(", "out[sw].update(stufe=9, grund_klartext=self.geraet_klartext(", 'V16: Gleich-Probe -- die neuen Felder aendern keine alten'),
+    ("                if (u.path not in POST_PFADE and not (PROBE and u.path == PROBE_PFAD) and u.path not in post_v16()) or u.query:", "                if (u.path not in POST_PFADE and not (PROBE and u.path == PROBE_PFAD) and u.path not in (STANDORT_PFAD, STELLWEG_TEST_PFAD, ANMELDUNG_PFAD)) or u.query:", 'V16: Schalter aus -> 404'),
+    ("        return {'modus': z_.get('modus') if isinstance(z_.get('modus'), str) else None, 'normal': s_.get('normal') if isinstance(s_.get('normal'), str) else None}", "        return {'modus': None, 'normal': s_.get('normal') if isinstance(s_.get('normal'), str) else None}", 'V16: modus aus ziel.modus'),
+    ("        return {'modus': z_.get('modus') if isinstance(z_.get('modus'), str) else None, 'normal': s_.get('normal') if isinstance(s_.get('normal'), str) else None}", "        return {'modus': z_.get('modus') if isinstance(z_.get('modus'), str) else None, 'normal': None}", 'V16: normal aus schalten.normal'),
+    # MOTOR_V16 Nachbesserung ZP: ERSETZEN_TEST_V1, ENTFERNEN_RUECKZUG_V1, EINSTELLUNG_ROLLE_V1, STANDORT_LAGE_ZUSTAND_V1, ANMELDUNG_ABLAUF_V1
+    ("            if aktion == 'geraet_uebernehmen' and ersetzt and ERSETZEN_TEST:", "            if False:", 'ZP M3: Ersetzen verwirft die Berichte des Tests'),
+    ("            self._tests().pop(sw)\n            self._tests_sichern()", "            pass", 'ZP M3: Test-Phase faellt auf keiner'),
+    ("                    if (self._tests().get(sw) or {}).get('phase') == 'laeuft':", "                    if False:", 'ZP M3: nie waehrend des eigenen Tests'),
+    ("                    if g_r:\n", "                    if False:\n", 'ZP S1: Rueckzug offen -> 409'),
+    ("            return None if g == 'fehlt' else", "            return None if True else", 'ZP S1: Kanal unlesbar sperrt'),
+    ("        if isinstance(sh, dict) and sh:", "        if False:", 'ZP S1: stellt_hier nicht leer sperrt'),
+    ("                    if rb_:\n", "                    if False:\n", 'ZP M2: Einstellung am Regler -> 400'),
+    ("        if ent_ is None and e_.get('nur_rolle') is not True:", "        if ent_ is None:", 'ZP M2: nur_rolle sperrt'),
+    ("        if ent_ is None and e_.get('nur_rolle') is not True:", "        if e_.get('nur_rolle') is not True:", 'ZP M2: Entity sperrt'),
+    (" for k_, v_ in sorted(W.items(), key=lambda kv: str(kv[0])) if v_ is not None)", " for k_, v_ in sorted(W.items(), key=lambda kv: str(kv[0])))", 'ZP M2: null geht immer'),
+    ("x_.update(entity=self._einstellung_entity(A, x_['id'], e_), nur_rolle=e_.get('nur_rolle') is True)", "x_.update(entity=None, nur_rolle=False)", 'ZP M2: GET entity und nur_rolle'),
+    ("'angewandt': md is not None and am == md,", "'angewandt': md is not None,", 'ZP S3: angewandt gemessen'),
+    ("            if L_ is not None:\n                d['standort_lage'] = L_", "            if True:\n                d['standort_lage'] = L_", 'ZP S3: ohne Overlay kein Feld (Gleich)'),
+    ("and L.get('md5') == md and", "and", 'ZP S3: Grund nur fuer dieses Overlay'),
+    ("                    g_ab = anmeldung_abgelaufen(e, self.uhr())", "                    g_ab = None", 'ZP S4: Ablauf'),
+    ("    bis = (fb if fb is not None else seit + ANMELDUNG_OHNE_BIS_H * 3600) + ANMELDUNG_ABLAUF_H * 3600", "    bis = (fb if fb is not None else seit + ANMELDUNG_OHNE_BIS_H * 3600)", 'ZP S4: plus 6 h'),
+    ("(fb if fb is not None else seit + ANMELDUNG_OHNE_BIS_H * 3600)", "(fb if fb is not None else seit)", 'ZP S4: ohne fertig_bis seit + 24 h'),
+    ("                        out[sw]['anmeldung_ende'] = {'um': ae_['um'], 'grund': ae_['grund']}", "                        pass", 'ZP S4: Grund im Zustand'),
+    ("                self.anmeldung_ende.pop(name, None)", "                pass", 'ZP S4: neue Anmeldung loescht den Grund'),
+    ("jetzt - ae_.get('t', 0) <= ANMELDUNG_ENDE_HALTEN_S and ", "", 'ZP S4: Grund nur 24 h'),
+    # MOTOR_V16 Nachbesserung 2: EINSTELLUNG_DA_V1
+    ("            if ha_ is not None and ent_ not in ha_:\n                return None", "            if False:\n                return None", 'DA: Rolle ohne Entity in HA zaehlt wieder als Quelle'),
+    ("            if ha_ is not None and ent_ not in ha_:\n                return None", "            if ent_ not in (ha_ or ()):\n                return None", 'DA: HA unklar -> App-Wert'),
+    ("        if EINSTELLUNG_DA and ent_ is not None and e_.get('nur_rolle') is not True:", "        if EINSTELLUNG_DA and ent_ is not None:", 'DA: nur_rolle mit fehlender Entity schreibt'),
+    ("        if EINSTELLUNG_DA and ent_ is not None and e_.get('nur_rolle') is not True:", "        if ent_ is not None and e_.get('nur_rolle') is not True:", 'DA: Schalter aus wirkt nicht'),
+    ("(set, frozenset, dict, list, tuple)) or not s_:", "(set, frozenset, dict, list, tuple)):", 'DA: leere HA-Liste gilt als Antwort'),
+    ("x_['entity_da'] = None if x_['entity'] is None or ha_ is None else x_['entity'] in ha_", "x_['entity_da'] = True", 'DA: GET entity_da'),
+    ("ha_ = self._ha_entities() if any(x_['entity'] for x_ in out['einstellungen']) else None", "ha_ = self._ha_entities() if True else None", 'DA: GET fragt HA ohne Entity'),
 ]
 
 

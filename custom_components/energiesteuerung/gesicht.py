@@ -1,5 +1,15 @@
 # -*- coding: ascii -*-
-"""Gesicht der Energiesteuerung (GESICHT_V19 SATZ_ANZEIGE_V1, 14.12.2026, Paket 11; GESICHT_V18 PROFIL_MERK_V1, 13.12.2026, Paket 9; GESICHT_V17 PROFIL_SCHUTZ_V1, 13.12.2026, Bau 1b; GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+"""Gesicht der Energiesteuerung (GESICHT_V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1, 15.12.2026, Paket 13 Bau 2b; GESICHT_V19 SATZ_ANZEIGE_V1, 14.12.2026, Paket 11; GESICHT_V18 PROFIL_MERK_V1, 13.12.2026, Paket 9; GESICHT_V17 PROFIL_SCHUTZ_V1, 13.12.2026, Bau 1b; GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+
+V20 (15.12.2026, Paket 13 Bau 2b, Vertrag BAU2B_V1 par. 3 und 6; manifest 1.15.0): MOTOR_PFADE_V1 -- motor_senden kennt vier Pfade mehr
+(PFADE_NEU: /api/v1/standort, /api/v1/stellweg_test, /api/v1/anmeldung, /api/v1/probe; derselbe Schluessel, derselbe Kopf), gerufen nur ueber
+motor_befehl() (nur der Hauptmotor, nie ein Steller-Motor); ein 400 mit Befund auf diesen Pfaden kommt als {ok: False, grund} zurueck (die alten drei
+Pfade wie V19). standort_holen(): GET /api/v1/standort (lesend, wie der Zustand). Schalter MOTOR_PFADE (Rueckweg sed ... False: wie V19).
+NORMAL_AN_V1 -- ein Geraet, dessen Eintrag im Zustand normal 'an' traegt (schalten.normal an, Haushaltsgeraet start_planen): der Schutz "Motor
+schweigt" und der Alt-Schutz stellen einen eigenen Wert 'off' auf an (switch/input_boolean.turn_on, nur wenn er noch 'off' ist) und schalten ein
+solches Geraet nie aus. Ohne normal 'an' wie V19. Schalter NORMAL_AN. ANMELDEN_V1 (button.py, sensor.py): je Geraet mit modus start_planen die
+Knoepfe Anmelden/Abmelden (jeder Nutzer, POST /api/v1/anmeldung), am Sensor die Attribute grund_klartext, test, anmeldung, quelle (geraet_mehr,
+nur wenn der Motor sie liefert -- ohne die Felder Attribute wie V19).
 
 V19 SATZ_ANZEIGE_V1 (14.12.2026, Paket 11; manifest 1.13.0): der Sensor je Geraet (sensor.py GeraetSensor) traegt zusaetzlich die Attribute
 formel ({start, stop, freigabe}), probe ({auftrag, kanal}) und satz (die Regel als ein Satz, GERAET_SATZ_V1 im Motor) -- unveraendert aus
@@ -160,7 +170,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V19'   # V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V20'   # V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -179,6 +189,12 @@ PFAD_NOT_AUS = '/api/v1/not_aus'                  # SCHUTZ_V1: die drei Schreib-
 PFAD_NOT_AUS_AUFHEBEN = '/api/v1/not_aus_aufheben'
 PFAD_SCHARF = '/api/v1/scharf'
 SCHUTZ_PFADE = (PFAD_NOT_AUS, PFAD_NOT_AUS_AUFHEBEN, PFAD_SCHARF)
+MOTOR_PFADE = True   # MOTOR_PFADE_V1 (Paket 13). Rueckweg: sed -i 's/^MOTOR_PFADE = True/MOTOR_PFADE = False/' gesicht.py -- dann nur die drei Pfade wie V19
+PFAD_STANDORT = '/api/v1/standort'          # MOTOR_PFADE_V1: POST {aktion, ...} (nur Admin, ueber die Optionen/den Assistenten); GET lesend
+PFAD_STELLWEG_TEST = '/api/v1/stellweg_test'   # POST {stellweg, von} (nur Admin)
+PFAD_ANMELDUNG = '/api/v1/anmeldung'        # POST {stellweg, an, fertig_bis?, von} (jeder Nutzer, Knopf)
+PFAD_PROBE = '/api/v1/probe'                # POST {stellweg, dauer_min, von} | {stellweg, ende: true} (nur Admin)
+PFADE_NEU = (PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_ANMELDUNG, PFAD_PROBE)
 SCHUTZ_NAMEN = {'hausakku': 'Hausakku', 'ladeziel': 'Ladeziel', 'd2': 'Balkonakku'}   # Anzeige je Stellweg (Wortliste REGELN 11.83)
 BEREICHE = ('akku', 'wp')   # WP_ANHALTEN_V1: Feld bereich der zwei Not-Aus-Kommandos (Vorgabe akku = wie V10)
 KATALOG_DATEI = os.path.join(os.path.dirname(__file__), 'anlage', 'katalog.json')
@@ -485,7 +501,8 @@ async def motor_senden(session: aiohttp.ClientSession, adresse: str, pfad: str, 
     """SCHUTZ_V1: der EINE Schreibweg an den Motor. POST adresse+pfad (nur die drei Schreib-Pfade) mit JSON body und dem Schluessel im Kopf, Timeout ZEIT_S.
     200 -> die Antwort des Motors; 409 -> {'ok': False, 'grund': ...} (der Motor sagt nein, Klartext fuer alle im Haus); sonst HomeAssistantError."""
     from homeassistant.exceptions import HomeAssistantError
-    if pfad not in SCHUTZ_PFADE:
+    neu = MOTOR_PFADE and pfad in PFADE_NEU   # MOTOR_PFADE_V1
+    if pfad not in SCHUTZ_PFADE and not neu:
         raise HomeAssistantError('unbekannter Befehl')
     try:
         async with asyncio.timeout(ZEIT_S):
@@ -501,6 +518,10 @@ async def motor_senden(session: aiohttp.ClientSession, adresse: str, pfad: str, 
         raise HomeAssistantError('Motor antwortet nicht (%s)' % type(x).__name__) from x
     if status == 409 and isinstance(d, dict):
         return {'ok': False, 'grund': str(d.get('grund') or 'vom Motor abgelehnt')[:300]}
+    if neu and status == 400 and isinstance(d, dict):   # MOTOR_PFADE_V1: der Motor nennt den Befund (Overlay nicht geschrieben, Form falsch)
+        b = d.get('befund') if d.get('befund') is not None else d.get('befunde')
+        b = '; '.join(str(x) for x in b) if isinstance(b, list) else b
+        return {'ok': False, 'grund': str(b or d.get('grund') or d.get('fehler') or 'vom Motor abgelehnt')[:300]}
     if status == 200 and isinstance(d, dict):
         if d.get('ok') is False:
             return {'ok': False, 'grund': str(d.get('grund') or 'vom Motor abgelehnt')[:300]}
@@ -528,6 +549,39 @@ async def schutz_befehl(hass: HomeAssistant, pfad: str, body: dict[str, Any]) ->
         finally:
             await k.async_request_refresh()
     return await schutz_an_alle(hass, [('Motor', k)] + weitere, pfad, body, s, kaputt)
+
+
+async def motor_befehl(hass: HomeAssistant, pfad: str, body: dict[str, Any]) -> dict[str, Any]:
+    """MOTOR_PFADE_V1: die vier neuen Pfade (PFADE_NEU) -- nur an den Hauptmotor (Standort, Schalt-Test, Anmeldung und Selbsttest liegen in der App),
+    Schluessel wie schutz_befehl, danach den Zustand neu holen. -> Antwort des Motors bzw. {ok: False, grund}; sonst HomeAssistantError."""
+    from homeassistant.exceptions import HomeAssistantError
+    if not MOTOR_PFADE or pfad not in PFADE_NEU:
+        raise HomeAssistantError('unbekannter Befehl')
+    k = _geladen(hass)
+    if k is None or not k.adresse:
+        raise HomeAssistantError('Motor nicht eingerichtet')
+    s = await hass.async_add_executor_job(schluessel_lesen, hass.config.path(*SCHLUESSEL_DATEI))
+    if s is None:
+        raise HomeAssistantError('Schl\u00fcssel fehlt')
+    try:
+        return await motor_senden(async_get_clientsession(hass), k.adresse, pfad, body, s)
+    finally:
+        await k.async_request_refresh()
+
+
+async def standort_holen(hass: HomeAssistant) -> dict[str, Any]:
+    """MOTOR_PFADE_V1: GET /api/v1/standort des Hauptmotors (nur lesend) -> {ok: True, overlay, befunde, basis_md5, einstellungen, ziele} oder
+    {ok: False, grund}. Wirft nie."""
+    k = _geladen(hass)
+    if not MOTOR_PFADE or k is None or not k.adresse:
+        return {'ok': False, 'grund': 'Motor nicht eingerichtet'}
+    try:
+        d = await motor_holen(async_get_clientsession(hass), k.adresse, PFAD_STANDORT)
+    except UpdateFailed as x:
+        return {'ok': False, 'grund': str(x)[:200]}
+    except Exception as x:   # noqa: BLE001
+        return {'ok': False, 'grund': 'Motor antwortet nicht (%s)' % type(x).__name__}
+    return dict(d, ok=True)
 
 
 def steller_betrifft(pfad: str, body: dict[str, Any], wege: list[str]) -> bool:
@@ -1059,6 +1113,10 @@ GERAET_T_OHNE_BASIS = '%s nicht gestellt: der Grundwert fehlt'
 GERAET_T_ART = '%s nicht gestellt: diese Art von Schalter stellt die Integration nicht zur\u00fcck'
 GERAET_ALT_SCHUTZ_S = 600   # GERAETE_ALT_V1 (Zweitpruefer N2): Kanal so alt bei lebendem Motor -> der Treiber laeuft nicht; eigene Werte zurueck
 GERAET_T_ALT_SCHUTZ = 'um %s nach zu altem Stand: %s'
+NORMAL_AN = True   # NORMAL_AN_V1 (Paket 13). Rueckweg: sed -i 's/^NORMAL_AN = True/NORMAL_AN = False/' gesicht.py -- dann wie V19 (eigenes an -> aus)
+GERAET_T_AN = '%s eingeschaltet (l\u00e4uft wie ohne Steuerung)'
+GERAET_MEHR = ('grund_klartext', 'test', 'anmeldung', 'quelle')   # ANMELDEN_V1: Felder aus zustand.geraete.<stellweg>, unveraendert durchgereicht
+GERAET_MODUS_PLANEN = 'start_planen'
 
 
 def geraete_liste(d: Any) -> tuple[dict[str, dict[str, Any]] | None, list[str]]:
@@ -1103,6 +1161,27 @@ def geraet_durch(e: Any) -> dict[str, Any]:
     f, p, s = e.get('formel'), e.get('probe'), e.get('satz')
     return {'formel': dict(f) if isinstance(f, dict) else None, 'probe': dict(p) if isinstance(p, dict) else None,
             'satz': s if isinstance(s, str) and s.strip() else None}
+
+
+def geraet_mehr(e: Any) -> dict[str, Any]:
+    """ANMELDEN_V1 (GESICHT_V20): grund_klartext, test, anmeldung, quelle eines Eintrags -- nur die Felder, die der Motor liefert (ohne sie: {} und
+    die Attribute bleiben wie V19); grund_klartext/quelle nur als Text, test/anmeldung nur als Objekt (Kopie), sonst None. Rein, wirft nie."""
+    e = e if isinstance(e, dict) else {}
+    out: dict[str, Any] = {}
+    for k in GERAET_MEHR:
+        if k not in e:
+            continue
+        v = e.get(k)
+        if k in ('test', 'anmeldung'):
+            out[k] = dict(v) if isinstance(v, dict) else None
+        else:
+            out[k] = v.strip() if isinstance(v, str) and v.strip() else None
+    return out
+
+
+def geraet_planbar(e: Any) -> bool:
+    """ANMELDEN_V1: Knoepfe Anmelden/Abmelden nur fuer ein Geraet, das der Motor mit modus start_planen fuehrt (Feld modus im Zustand). Rein."""
+    return isinstance(e, dict) and e.get('modus') == GERAET_MODUS_PLANEN
 
 
 def geraet_stellt(sh: Any) -> bool:
@@ -1172,7 +1251,10 @@ def geraete_ziele(d: Any, juengst: Any = None, nur: Any = None) -> tuple[list[di
         satz = ''
         for eid, wert in sorted(gst.items(), key=lambda x: str(x[0])):
             dom = eid.split('.')[0] if isinstance(eid, str) and GERAET_ENTITY.fullmatch(eid) else None
-            if dom in GERAET_SCHALTER:
+            if dom in GERAET_SCHALTER and NORMAL_AN and e.get('normal') == 'an':   # NORMAL_AN_V1: zurueck heisst an, nie aus
+                if str(wert).lower() == 'off':
+                    eigen.append({'geraet': name, 'id': i, 'entity': eid, 'domain': dom, 'dienst': 'turn_on', 'feld': None, 'soll': 'on', 'wenn': 'off'})
+            elif dom in GERAET_SCHALTER:
                 if str(wert).lower() == 'on':
                     eigen.append({'geraet': name, 'id': i, 'entity': eid, 'domain': dom, 'dienst': 'turn_off', 'feld': None, 'soll': 'off', 'wenn': 'on'})
             elif dom in GERAET_ZAHL:
@@ -1209,7 +1291,8 @@ def geraete_saetze(ziele: list[dict[str, Any]], erg: list[dict[str, Any]]) -> li
             aus.append(GERAET_T_TEIL % name if 'gestellt' in wie else GERAET_T_HAND % name)
         else:
             zahl = [z for z, _e in paare if z.get('feld') is not None]
-            aus.append(GERAET_T_GRUND % (name, '%g' % zahl[0]['soll']) if zahl else GERAET_T_AUS % name)
+            an = [z for z, _e in paare if z.get('dienst') == 'turn_on']   # NORMAL_AN_V1
+            aus.append(GERAET_T_GRUND % (name, '%g' % zahl[0]['soll']) if zahl else (GERAET_T_AN % name if an else GERAET_T_AUS % name))
     return aus
 # ---- GERAETE_GESICHT_V1 Ende rein ----------------------------------------------------------------------------------------------------------------
 # ---- PROFIL_SCHUTZ_V1 rein (GESICHT_V17, Bau 1b, WP_GERAET Abschnitt 6) ---------------------------------------------------------------------------
@@ -1404,6 +1487,7 @@ def profil_quelle(data: Any, gemerkt: Any) -> tuple[dict[str, Any], bool]:
     return profil_geladen(gemerkt), True
 # ---- PROFIL_SCHUTZ_V1 Ende rein ------------------------------------------------------------------------------------------------------------------
 GERAET_DIENSTE = (('switch', 'turn_off'), ('input_boolean', 'turn_off'), ('number', 'set_value'), ('input_number', 'set_value'))   # GERAETE_GESICHT_V1: die einzigen Dienste fuer Geraete
+GERAET_DIENSTE_AN = (('switch', 'turn_on'), ('input_boolean', 'turn_on'))   # NORMAL_AN_V1: nur fuer ein Geraet mit normal an (Ziel aus geraete_ziele)
 
 
 def _katalog_lesen() -> dict[str, Any]:
@@ -1424,7 +1508,8 @@ async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> l
     for z in ziele:
         e: dict[str, Any] = {'geraet': z.get('geraet'), 'entity': z.get('entity'), 'soll': z.get('soll'), 'ist': None, 'ok': False, 'wie': 'fehler'}
         out.append(e)
-        if (z.get('domain'), z.get('dienst')) not in GERAET_DIENSTE or str(z.get('entity')).split('.')[0] != z.get('domain'):
+        if ((z.get('domain'), z.get('dienst')) not in GERAET_DIENSTE and not (NORMAL_AN and (z.get('domain'), z.get('dienst')) in GERAET_DIENSTE_AN and z.get('soll') == 'on')) \
+                or str(z.get('entity')).split('.')[0] != z.get('domain'):
             e['ist'] = 'Dienst nicht erlaubt'
             continue
         st = hass.states.get(z['entity'])

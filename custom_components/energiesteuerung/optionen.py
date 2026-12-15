@@ -1,0 +1,666 @@
+# -*- coding: ascii -*-
+"""optionen.py -- OPTIONEN_V3 APP_OHNE_REGLER_V1 (15.12.2026, Paket 13, Nachbesserung 2; Schalter APP_OHNE_REGLER, Rueckweg sed auf False -- dann wie V2):
+  APP_OHNE_REGLER_V1 eine Rolle zaehlt nur als Quelle, wenn ihre Entity in HA existiert (an einem fremden Standort ohne die Regler des Katalogs liess
+                sich sonst keine Einstellung setzen). einst_weg(): entity gesetzt und in hass.states -> set_value (wie V2); entity gesetzt, nicht in
+                hass.states, nur_rolle false und der Motor meldet entity_da false (MOTOR_V16 EINSTELLUNG_DA_V1) -> POST standort einstellungen
+                (App-Wert), Hinweis im Feld EINST_APP; meldet er entity_da null (HA fuer ihn unklar) -> nur anzeigen mit EINST_UNKLAR (der Motor
+                lehnte ab); entity_da true oder nur_rolle true -> nur anzeigen wie V2 (EINST_FEHLT); fehlt entity_da (Motor davor) -> wie V2.
+optionen.py -- OPTIONEN_V2 SCHREIBWEG_MOTOR_V1 NETZ_BESTAETIGEN_V1 (15.12.2026, Nachbesserung Zweitpruefung Paket 13, M2 und K3):
+  SCHREIBWEG_MOTOR_V1 (M2): der Schreibweg einer Einstellung kommt aus der Auskunft des Motors (GET /api/v1/standort, je Eintrag in einstellungen
+                die Felder entity und nur_rolle), nicht mehr aus dem Anzeige-Modell (dort gibt es keine regler.*-Rollen -- am Referenzstandort gingen alle 12
+                Einstellungen ins Overlay, die HA-Pakete lasen weiter den Regler: zwei Zahlen). einst_weg(): entity gesetzt und in HA da -> set_value
+                an genau dieser Entity (Domaene aus der Entity, nur number/input_number); entity gesetzt, aber nicht da oder keine Zahl -> nicht schreibbar
+                mit Klartext-Grund; entity null und nur_rolle false -> POST standort einstellungen; entity null und nur_rolle true -> nur anzeigen
+                ("wird in Home Assistant eingestellt", kein Overlay); fehlen die Felder (Motor vor dieser Auskunft) -> nichts schreiben, die Seite sagt es.
+                Dasselbe fuer "Wie viel Akku bleibt immer dem Haus?". Ein Wert aus der App, der eine Regler-Entity verdeckt, geht beim Stellen der
+                Entity mit weg (POST einstellungen {id: null}) -- sonst gewaenne er (E6: Overlay > Rolle). Schalter SCHREIBWEG_MOTOR.
+  NETZ_BESTAETIGEN_V1 (K3): die Ziele-Seite aendert netz_fuer_wp von "nie" weg nur nach einer eigenen Bestaetigung (Schritt ziele_netz, Vorgabe nein,
+                Klartext was das heisst) -- wie Einschalten. Nein = nichts gespeichert. Schalter NETZ_BESTAETIGEN.
+optionen.py -- OPTIONEN_V1 (15.12.2026, Paket 13 Bau 2b, Vertrag BAU2B_V1 par. 0 E2/E5/E6 und par. 6): die Optionen am Eintrag (Zahnrad
+"Konfigurieren" der Integration; die Flow-Schnittstelle von Home Assistant laesst nur Admins hinein). Ein Menue mit drei Wegen:
+  geraete       Geraet waehlen (Liste aus zustand.geraete des Motors und GET /api/v1/standort) -> je Geraet, was geht:
+                Selbsttest (POST /api/v1/probe {stellweg, dauer_min, von}, Dauer der Vorgabe wie werkzeug/geraet_probe.py: Schalter 3 min, Zahl 4 min;
+                nur eingeschaltet, nie die Waermepumpe -- die geht ueber das Werkzeug), Schalt-Test (POST /api/v1/stellweg_test, nur nicht
+                eingeschaltet), Einschalten mit eigener Bestaetigung (POST /api/v1/scharf true), Ausschalten (scharf false), Entfernen (nur Geraete aus
+                der App, nur aus: POST standort geraet_entfernen) und Werte aendern (nur aus der App, nur aus: der Assistent mit dem Block vorbelegt,
+                im Satz nur Uebernehmen mit derselben id).
+  ziele         drei Fragen: Worauf optimieren? (ziele.optimierung) . Wie viel Akku bleibt immer dem Haus? (die Einstellung der Gruppe Akku mit
+                reserve in der id) . Was gilt nie? (ziele.netz_fuer_wp) -> POST standort ziele (nur geaenderte) bzw. die Einstellung wie unten.
+  einstellungen je Gruppe aus katalog.einstellungen: Grundeinstellungen, "Fortgeschritten" als eigener Schritt; je Feld Text, Hinweis, Einheit, Bereich,
+                aktueller Wert und Quelle (GET standort). Schreiben: Rolle zugeordnet (anzeige.json) und die Entity (number/input_number) in HA da ->
+                Dienst set_value an dieser Entity (eine Quelle); sonst POST standort einstellungen {werte} (leer = Wert weg, nur wenn er aus der App kam).
+Jede Handlung endet mit einem Abbruch, der sagt, was geschah (der Eintrag und seine Optionen bleiben unveraendert, kein Neuladen). Schreibt keine
+Datei; an den Motor nur ueber gesicht.motor_befehl. Der Block zwischen den Marken "rein" ist ohne HA und ohne Datei (Gates fuehren ihn an Lagen aus).
+Schalter OPTIONEN in config_flow.py (Rueckweg: sed ... False -- dann kein Konfigurieren am Eintrag wie 1.14.0).
+"""
+from __future__ import annotations
+
+import re
+
+import voluptuous as vol
+
+from homeassistant.config_entries import OptionsFlow
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import selector
+
+from .geraet_flow import AssistentMixin, _kopie, modus_setzen, modus_von
+from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_PROBE, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, anzeige_lesen, katalog_lesen, motor_befehl,
+                      nutzer_name, schutz_befehl, standort_holen)
+
+SCHREIBWEG_MOTOR = True   # SCHREIBWEG_MOTOR_V1 (M2). Rueckweg: sed -i 's/^SCHREIBWEG_MOTOR = True/SCHREIBWEG_MOTOR = False/' optionen.py (Weg aus anzeige.json wie V1)
+NETZ_BESTAETIGEN = True   # NETZ_BESTAETIGEN_V1 (K3). Rueckweg: sed -i 's/^NETZ_BESTAETIGEN = True/NETZ_BESTAETIGEN = False/' optionen.py (ohne eigene Bestaetigung wie V1)
+APP_OHNE_REGLER = True   # APP_OHNE_REGLER_V1 (OPTIONEN_V3). Rueckweg: sed -i 's/^APP_OHNE_REGLER = True/APP_OHNE_REGLER = False/' optionen.py (Entity fehlt in HA -> nicht schreibbar wie V2)
+
+
+# ---- OPTIONEN_V1 rein
+MARKE = 'OPTIONEN_V3'
+MENUE = ('geraete', 'ziele', 'einstellungen')
+AKTIONEN = ('selbsttest', 'stellweg_test', 'scharf_an', 'scharf_aus', 'entfernen', 'aendern')
+DAUER_SCHALTER_MIN = 3   # = werkzeug/geraet_probe.py DAUER_SCHALTER_MIN
+DAUER_ZAHL_MIN = 4       # = werkzeug/geraet_probe.py DAUER_ZAHL_MIN
+STELLER_APP = 'ha_profil'
+QUELLE_TEXT = {'app': 'hier eingestellt', 'rolle': 'aus Home Assistant', 'vorgabe': 'Vorgabe'}
+GERAET_FRAGE = 'Welches Ger\u00e4t?'
+GRUPPE_FRAGE = 'Welche Einstellungen?'
+FORT_FRAGE = 'Danach die fortgeschrittenen Einstellungen zeigen'
+JA_SCHARF = 'Ja, einschalten \u2013 die Steuerung schaltet das Ger\u00e4t ab jetzt selbst'
+JA_TEST = 'Ja, jetzt pr\u00fcfen (das Ger\u00e4t schaltet dabei kurz)'
+JA_ENTFERNEN = 'Ja, entfernen'
+ZIEL_OPT = 'Worauf soll die Steuerung achten?'
+ZIEL_AKKU = 'Wie viel Akku bleibt immer dem Haus? (%)'
+ZIEL_NIE = 'Was gilt nie?'
+ZIEL_OPT_VORGABE = {'kosten': 'M\u00f6glichst g\u00fcnstig', 'netz': 'M\u00f6glichst wenig Strom aus dem Netz'}
+WORT_AN = 'eingeschaltet'
+WORT_AUS = 'aus'
+WORT_APP = 'hier hinzugef\u00fcgt'
+WORT_BASIS = 'aus der Einrichtung'
+TEST_TEXT = {'laeuft': 'Schalt-Test l\u00e4uft', 'bestanden': 'Schalt-Test bestanden', 'fehl': 'Schalt-Test nicht bestanden', 'keiner': 'noch kein Schalt-Test'}
+_EID = re.compile(r'^(number|input_number)\.[a-z0-9_]+\Z')
+# SCHREIBWEG_MOTOR_V1: Klartext je Feld, das hier nicht geschrieben wird (ohne Kennung -- die Seite lesen alle im Haus)
+EINST_ALT = 'nicht einstellbar: die App sagt nicht, wo dieser Wert eingestellt wird (sie ist \u00e4lter als diese Seite) \u2013 erst die App aktualisieren'
+EINST_NUR_HA = 'wird in Home Assistant eingestellt'
+EINST_FEHLT = 'nicht einstellbar: der Regler daf\u00fcr fehlt in Home Assistant \u2013 erst dort anlegen oder die Zuordnung pr\u00fcfen'
+EINST_KEINE_ZAHL = 'nicht einstellbar: in Home Assistant steht daf\u00fcr kein Zahlen-Regler'
+EINST_APP = 'kein Regler in Home Assistant \u2013 der Wert gilt in der App'   # APP_OHNE_REGLER_V1
+EINST_UNKLAR = 'nicht einstellbar: die App erreicht Home Assistant gerade nicht \u2013 sp\u00e4ter nochmal'   # APP_OHNE_REGLER_V1
+WEGE_SCHREIBEN = ('dienst', 'motor')
+# NETZ_BESTAETIGEN_V1
+JA_NETZ = 'Ja, die W\u00e4rmepumpe darf Strom aus dem Netz nehmen'
+NETZ_NIE = 'nie'
+
+
+def _d(x):
+    return x if isinstance(x, dict) else {}
+
+
+def _l(x):
+    return x if isinstance(x, list) else []
+
+
+def _zahl(x):
+    if isinstance(x, bool) or x is None:
+        return None
+    try:
+        v = float(x)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return v if v == v and v not in (float('inf'), float('-inf')) else None
+
+
+def _ganz(v):
+    return int(v) if v is not None and v == int(v) else v
+
+
+def geraete_wahl(zustand, standort):
+    """zustand (GET zustand) + standort (GET standort) -> [{stellweg, id, name, quelle, scharf, steller, profil, zahl, test, block}] in der Reihenfolge
+    des Zustands. quelle: das Feld des Motors, sonst app, wenn die id im Overlay steht, sonst basis. block: der Block GERAET aus dem Overlay (nur app)."""
+    O = {_d(x).get('id'): _d(x) for x in _l(_d(_d(standort).get('overlay')).get('dinge_dazu'))}
+    out = []
+    for sw, e in _d(_d(zustand).get('geraete')).items():
+        e = _d(e)
+        i = e.get('id')
+        if not isinstance(i, str) or not i:
+            continue
+        q = e.get('quelle') if e.get('quelle') in ('app', 'basis') else ('app' if i in O else 'basis')
+        out.append({'stellweg': sw, 'id': i, 'name': e.get('name') if isinstance(e.get('name'), str) and e['name'].strip() else i, 'quelle': q,
+                    'scharf': e.get('scharf') is True, 'steller': e.get('steller'), 'profil': bool(e.get('profil')),
+                    'zahl': _zahl(e.get('basis')) is not None, 'test': _d(e.get('test')).get('phase'),
+                    'block': _kopie(_d(O.get(i)).get('geraet')) if q == 'app' and isinstance(_d(O.get(i)).get('geraet'), dict) else None})
+    return out
+
+
+def geraet_label(x):
+    t = [WORT_AN if x['scharf'] else WORT_AUS, WORT_APP if x['quelle'] == 'app' else WORT_BASIS]
+    if x.get('test') in TEST_TEXT and not x['scharf']:
+        t.append(TEST_TEXT[x['test']])
+    return '%s \u00b7 %s' % (x['name'], ' \u00b7 '.join(t))
+
+
+def aktionen(x):
+    """ein Eintrag aus geraete_wahl -> die Handlungen, die gehen (Reihenfolge AKTIONEN). Steller der App (ha_profil) fuer Test und Selbsttest; die
+    Waermepumpe (Profil) bekommt keinen Selbsttest hier; Entfernen und Werte aendern nur fuer Geraete aus der App, nur aus."""
+    A = []
+    app = x.get('steller') == STELLER_APP
+    if app and x['scharf'] and not x['profil']:
+        A.append('selbsttest')
+    if app and not x['scharf']:
+        A.append('stellweg_test')
+    A.append('scharf_aus' if x['scharf'] else 'scharf_an')
+    if x['quelle'] == 'app' and not x['scharf']:
+        A.append('entfernen')
+        if x.get('block') is not None:
+            A.append('aendern')
+    return [a for a in AKTIONEN if a in A]
+
+
+def probe_dauer(x):
+    """Dauer der Vorgabe wie geraet_probe.py: Zahl 4 min, Schalter 3 min (die WP nie hier)."""
+    return DAUER_ZAHL_MIN if x.get('zahl') else DAUER_SCHALTER_MIN
+
+
+def einst_katalog(K):
+    """katalog -> {id: Eintrag} nur heile Einstellungen (id, gruppe, text, bereich [lo, hi] mit lo < hi), Reihenfolge des Katalogs."""
+    E = {}
+    for x in _l(_d(K).get('einstellungen')):
+        x = _d(x)
+        b = _l(x.get('bereich'))
+        if isinstance(x.get('id'), str) and isinstance(x.get('gruppe'), str) and isinstance(x.get('text'), str) and len(b) == 2 \
+                and _zahl(b[0]) is not None and _zahl(b[1]) is not None and _zahl(b[0]) < _zahl(b[1]) and x['id'] not in E:
+            E[x['id']] = x
+    return E
+
+
+def einst_gruppen(E):
+    G = []
+    for x in E.values():
+        if x['gruppe'] not in G:
+            G.append(x['gruppe'])
+    return G
+
+
+def einst_stand(standort):
+    """GET standort einstellungen [{id, wert, quelle, entity, nur_rolle}] -> {id: Eintrag} (der Eintrag, wie der Motor ihn gibt)."""
+    return {_d(s)['id']: _d(s) for s in _l(_d(standort).get('einstellungen')) if isinstance(_d(s).get('id'), str)}
+
+
+def einst_weg(s, da, ohne_regler=False):
+    """SCHREIBWEG_MOTOR_V1: ein Eintrag aus GET standort einstellungen + da(entity) -> bool (in HA vorhanden) -> (weg, entity, warum):
+    ('dienst', entity, None)  entity gesetzt, number/input_number und da -> set_value an genau dieser Entity;
+    ('motor', None, None)     entity null und nur_rolle false -> POST standort einstellungen;
+    ('motor', None, EINST_APP) APP_OHNE_REGLER_V1 (ohne_regler): entity gesetzt, nicht da, nur_rolle false, entity_da false -> POST (App-Wert);
+    ('zeigen', None, Text)    entity null und nur_rolle true (wird in HA eingestellt) . entity nicht da . keine Zahl . entity/nur_rolle fehlen (Motor
+                              vor dieser Auskunft) -- nichts schreiben, der Text sagt warum."""
+    s = _d(s)
+    if 'entity' not in s or not isinstance(s.get('nur_rolle'), bool):
+        return 'zeigen', None, EINST_ALT
+    e = s['entity']
+    if e is None:
+        return ('zeigen', None, EINST_NUR_HA) if s['nur_rolle'] else ('motor', None, None)
+    if not isinstance(e, str) or not _EID.match(e):
+        return 'zeigen', None, EINST_KEINE_ZAHL
+    if ohne_regler and not s['nur_rolle'] and 'entity_da' in s and not da(e):   # APP_OHNE_REGLER_V1: nur eine Entity in HA ist eine Quelle
+        return ('motor', None, EINST_APP) if s['entity_da'] is False else ('zeigen', None, EINST_UNKLAR if s['entity_da'] is None else EINST_FEHLT)
+    if not da(e):
+        return 'zeigen', None, EINST_FEHLT
+    return 'dienst', e, None
+
+
+def einst_feldname(x):
+    e = x.get('einheit')
+    return '%s (%s)' % (x['text'], e) if isinstance(e, str) and e.strip() else x['text']
+
+
+def einst_felder(E, gruppe, fort, stand, weg):
+    """-> [Feld {id, k, vor, lo, hi, schritt, quelle, weg, entity, warum}] der Gruppe (fort: nur fortgeschrittene, sonst nur die Grundeinstellungen).
+    weg(x, eintrag) -> (weg, entity, warum) -- einst_weg (SCHREIBWEG_MOTOR) bzw. der alte Weg aus anzeige.json."""
+    L = []
+    for x in E.values():
+        if x['gruppe'] != gruppe or bool(x.get('fortgeschritten')) != bool(fort):
+            continue
+        s = _d(stand.get(x['id']))
+        w, q = s.get('wert'), s.get('quelle')
+        if _zahl(w) is None:
+            w, q = x.get('vorgabe'), 'vorgabe'
+        wg, ent, warum = weg(x, stand.get(x['id']))
+        L.append({'id': x['id'], 'k': einst_feldname(x), 'vor': _ganz(_zahl(w)), 'lo': _zahl(x['bereich'][0]), 'hi': _zahl(x['bereich'][1]),
+                  'schritt': _zahl(x.get('schritt')), 'quelle': q if q in QUELLE_TEXT else 'vorgabe', 'weg': wg, 'entity': ent, 'warum': warum})
+    return L
+
+
+def einst_schreibbar(f):
+    return f.get('weg') in WEGE_SCHREIBEN
+
+
+def einst_text(E, felder):
+    """die Erklaerung je Feld fuer die Seite: Text, Hinweis, Bereich, Einheit, jetzt mit Quelle; ein Feld, das hier nicht geschrieben wird, mit Grund."""
+    Z = []
+    for f in felder:
+        x = E[f['id']]
+        e = x.get('einheit') or ''
+        Z.append('- **%s**: %s Bereich %g\u2013%g %s; jetzt %s (%s)%s.' % (x['text'], str(x.get('hinweis') or '').strip(), f['lo'], f['hi'], e,
+                                                                            '\u2013' if f['vor'] is None else '%g %s' % (f['vor'], e), QUELLE_TEXT[f['quelle']],
+                                                                            ' \u2013 %s' % f['warum'] if f.get('warum') else ''))
+    return '\n'.join(Z)
+
+
+def einst_lesen(felder, eingabe):
+    """Formular -> ({id: Zahl|None (leer)}, {Feldname: Fehler}); nur geaenderte Werte. Leer bei Quelle app = Wert weg (None), sonst unveraendert.
+    Felder, die hier nicht geschrieben werden (weg zeigen), liest es nie."""
+    W, F = {}, {}
+    for f in felder:
+        if not einst_schreibbar(f):
+            continue
+        v = eingabe.get(f['k'])
+        if v is None or v == '':
+            if f['quelle'] == 'app':
+                W[f['id']] = None
+            continue
+        z = _zahl(v)
+        if z is None or z < f['lo'] or z > f['hi']:
+            F[f['k']] = 'zahl'
+            continue
+        if f['vor'] is None or abs(z - f['vor']) > 1e-9:
+            W[f['id']] = _ganz(z)
+    return W, F
+
+
+def rollen_aus(anzeige):
+    """Anzeige-Modell -> {Rolle: entity_id} (wie gesicht.aussen_ziele)."""
+    R = {}
+    for ding in _l(_d(anzeige).get('dinge')):
+        for r in _d(_d(ding).get('rollen')).values():
+            if isinstance(_d(r).get('schluessel'), str) and isinstance(_d(r).get('entity_id'), str):
+                R[r['schluessel']] = r['entity_id']
+    return R
+
+
+def schreibweg(x, rollen, da):
+    """eine Einstellung -> ('dienst', entity) wenn ihre Rolle zugeordnet ist und die Entity (number/input_number) in HA da ist (da(entity) -> bool),
+    sonst ('motor', None) -- eine Quelle je Groesse (E6)."""
+    e = rollen.get(x.get('rolle')) if isinstance(x.get('rolle'), str) else None
+    if isinstance(e, str) and _EID.match(e) and da(e):
+        return 'dienst', e
+    return 'motor', None
+
+
+def einst_auftrag(felder, W):
+    """SCHREIBWEG_MOTOR_V1: {id: Feld} + {id: Zahl|None} -> ([(id, entity, wert)] fuer set_value, {id: wert|None} fuer POST standort einstellungen).
+    dienst: der Wert an die Entity; ein Wert aus der App (quelle app) verdeckte sie -- er geht mit weg (None), leer nimmt nur ihn weg. motor: ins
+    Overlay. Jeder andere Weg (zeigen, unbekannt): nichts."""
+    D, M = [], {}
+    for i, w in W.items():
+        f = _d(felder.get(i))
+        if f.get('weg') == 'dienst' and isinstance(f.get('entity'), str):
+            if w is not None:
+                D.append((i, f['entity'], w))
+            if w is None or f.get('quelle') == 'app':
+                M[i] = None
+        elif f.get('weg') == 'motor':
+            M[i] = w
+    return D, M
+
+
+def netz_bestaetigen(ziele, vor):
+    """NETZ_BESTAETIGEN_V1: braucht die Aenderung der Ziele eine eigene Bestaetigung? Ja, wenn netz_fuer_wp von nie (oder unbekannt -- dann gilt die
+    Vorgabe nie) auf etwas anderes geht. vor = der Wert vorher (ziel_vorgabe)."""
+    return vor in (NETZ_NIE, None) and ziele.get('netz_fuer_wp', NETZ_NIE) != NETZ_NIE
+
+
+def netz_text(K, w):
+    """NETZ_BESTAETIGEN_V1: katalog + neuer Wert -> {neu, erklaerung} fuer die Seite der Bestaetigung (Klartext aus dem Katalog)."""
+    zz = _d(_d(_d(K).get('ziele')).get('netz_fuer_wp'))
+    neu = next((t for x, t in ziel_werte(K, 'netz_fuer_wp') if x == w), str(w))
+    h = _d(zz.get('werte_hinweis')).get(w)
+    a = zz.get('anzeige')
+    erk = '\n\n'.join(x.strip().replace(' -- ', ' \u2013 ') for x in (a, h) if isinstance(x, str) and x.strip())
+    return {'neu': neu, 'erklaerung': erk}
+
+
+def akku_einstellung(E):
+    """die Einstellung fuer "Wie viel Akku bleibt immer dem Haus?": Gruppe Akku, reserve in der id, Einheit % -- die erste; sonst None."""
+    return next((x for x in E.values() if x['gruppe'] == 'Akku' and 'reserve' in x['id'] and x.get('einheit') == '%'), None)
+
+
+def ziel_werte(K, z):
+    """katalog ziele.<z> -> [(wert, Klartext)] (werte_anzeige, fuer optimierung die Vorgabe-Texte), [] ohne das Ziel."""
+    zz = _d(_d(_d(K).get('ziele')).get(z))
+    W = [w for w in _l(zz.get('werte')) if isinstance(w, str)]
+    A = _d(zz.get('werte_anzeige'))
+    return [(w, A.get(w) if isinstance(A.get(w), str) else (ZIEL_OPT_VORGABE.get(w, w) if z == 'optimierung' else w)) for w in W]
+
+
+def ziel_hinweise(K, z):
+    """katalog ziele.<z> werte_hinweis -> je Wert eine Zeile '- **Klartext**: Hinweis' (Katalog V37), sonst ''."""
+    H = _d(_d(_d(_d(K).get('ziele')).get(z)).get('werte_hinweis'))
+    return '\n'.join('- **%s**: %s' % (t, H[w].strip().replace(' -- ', ' \u2013 ')) for w, t in ziel_werte(K, z) if isinstance(H.get(w), str) and H[w].strip())
+
+
+def ziel_vorgabe(K, z, standort):
+    zst = _d(_d(standort).get('ziele'))
+    zz = _d(_d(_d(K).get('ziele')).get(z))
+    w = zst.get(z, zz.get('vorgabe'))
+    return w if w in [x for x, _t in ziel_werte(K, z)] else None
+# ---- OPTIONEN_V1 Ende rein
+
+
+class OptionenFlow(AssistentMixin, OptionsFlow):
+    """OPTIONEN_V1: Geraete, Ziele, Einstellungen -- jede Handlung endet mit einem Abbruch, der sagt, was geschah."""
+
+    def __init__(self) -> None:
+        self._V = None
+        self._V0 = None
+        self._belegt = set()
+        self._g = None
+        self._aendern = None
+        self._liste = []
+        self._x = None
+        self._st = {}
+        self._K = {}
+        self._E = {}
+        self._gruppe = None
+        self._fort = False
+        self._einst_neu = {}
+        self._einst_felder = {}
+        self._rollen_alt = {}
+        self._netz_offen = None
+
+    def _k(self):
+        k = (self.hass.data.get(DOMAIN) or {}).get(self.config_entry.entry_id)
+        return k if k is not None and getattr(k, 'adresse', None) else None
+
+    async def _von(self):
+        return await nutzer_name(self.hass, (self.context or {}).get('user_id'))
+
+    def _fertig(self, text):
+        return self.async_abort(reason='erledigt', description_placeholders={'text': text})
+
+    def _nein(self, grund):
+        return self.async_abort(reason='abgelehnt', description_placeholders={'grund': str(grund)[:300]})
+
+    async def _senden(self, pfad, body, ok_text):
+        try:
+            res = await (schutz_befehl(self.hass, pfad, body) if pfad == PFAD_SCHARF else motor_befehl(self.hass, pfad, body))
+        except HomeAssistantError as x:
+            return self._nein(x)
+        if res.get('ok') is False:
+            return self._nein(res.get('grund'))
+        return self._fertig(ok_text)
+
+    async def async_step_init(self, user_input=None):
+        uid = (self.context or {}).get('user_id')
+        if uid is not None:
+            u = await self.hass.auth.async_get_user(uid)
+            if u is None or not u.is_admin:
+                return self.async_abort(reason='nur_admin')
+        if self._k() is None:
+            return self.async_abort(reason='motor_fehlt')
+        return self.async_show_menu(step_id='init', menu_options=list(MENUE))
+
+    # ---------------------------------------------------------------- Geraete
+    async def async_step_geraete(self, user_input=None):
+        k = self._k()
+        if k is None:
+            return self.async_abort(reason='motor_fehlt')
+        if user_input is None:
+            await k.async_refresh()
+            st = await standort_holen(self.hass)
+            self._st = st if st.get('ok') else {}
+            self._liste = geraete_wahl(k.data, self._st)
+            if not self._liste:
+                return self.async_abort(reason='keine_geraete')
+        else:
+            self._x = next((x for x in self._liste if x['stellweg'] == user_input.get(GERAET_FRAGE)), None)
+            if self._x is not None:
+                return await self.async_step_geraet()
+        S = vol.Schema({vol.Required(GERAET_FRAGE): selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=x['stellweg'], label=geraet_label(x)) for x in self._liste], mode=selector.SelectSelectorMode.LIST))})
+        return self.async_show_form(step_id='geraete', data_schema=S)
+
+    async def async_step_geraet(self, user_input=None):
+        x = self._x
+        return self.async_show_menu(step_id='geraet', menu_options=aktionen(x), description_placeholders={'name': x['name'], 'stand': geraet_label(x)})
+
+    async def _bestaetigt(self, sid, frage, user_input, weiter, ph=None):
+        if user_input is not None:
+            if user_input.get(frage) is True:
+                return await weiter()
+            return self._fertig('Nichts ge\u00e4ndert.')
+        return self.async_show_form(step_id=sid, data_schema=vol.Schema({vol.Required(frage, default=False): selector.BooleanSelector()}),
+                                    description_placeholders=ph if ph is not None else {'name': self._x['name']})
+
+    async def async_step_selbsttest(self, user_input=None):
+        x = self._x
+        if 'selbsttest' not in aktionen(x):
+            return self._nein('Der Selbsttest geht f\u00fcr dieses Ger\u00e4t hier nicht.')
+
+        async def los():
+            d = probe_dauer(x)
+            return await self._senden(PFAD_PROBE, {'stellweg': x['stellweg'], 'dauer_min': d, 'von': await self._von()},
+                                      'Selbsttest von %s gestartet (%d min). Das Ergebnis steht am Ger\u00e4t.' % (x['name'], d))
+        return await self._bestaetigt('selbsttest', JA_TEST, user_input, los)
+
+    async def async_step_stellweg_test(self, user_input=None):
+        x = self._x
+        if 'stellweg_test' not in aktionen(x):
+            return self._nein('Der Schalt-Test geht nur, solange das Ger\u00e4t nicht eingeschaltet ist.')
+
+        async def los():
+            return await self._senden(PFAD_STELLWEG_TEST, {'stellweg': x['stellweg'], 'von': await self._von()},
+                                      'Schalt-Test von %s gestartet. Ist er bestanden, kannst du das Ger\u00e4t einschalten.' % x['name'])
+        return await self._bestaetigt('stellweg_test', JA_TEST, user_input, los)
+
+    async def async_step_scharf_an(self, user_input=None):
+        x = self._x
+
+        async def los():
+            return await self._senden(PFAD_SCHARF, {'stellweg': x['stellweg'], 'scharf': True, 'von': await self._von()},
+                                      '%s ist eingeschaltet: die Steuerung schaltet es ab jetzt selbst.' % x['name'])
+        return await self._bestaetigt('scharf_an', JA_SCHARF, user_input, los)
+
+    async def async_step_scharf_aus(self, user_input=None):
+        x = self._x
+        return await self._senden(PFAD_SCHARF, {'stellweg': x['stellweg'], 'scharf': False, 'von': await self._von()},
+                                  '%s ist aus: die Steuerung schaltet es nicht mehr.' % x['name'])
+
+    async def async_step_entfernen(self, user_input=None):
+        x = self._x
+        if 'entfernen' not in aktionen(x):
+            return self._nein('Entfernen geht nur f\u00fcr hier hinzugef\u00fcgte Ger\u00e4te, die aus sind.')
+
+        async def los():
+            return await self._senden(PFAD_STANDORT, {'aktion': 'geraet_entfernen', 'id': x['id'], 'von': await self._von()},
+                                      '%s ist entfernt.' % x['name'])
+        return await self._bestaetigt('entfernen', JA_ENTFERNEN, user_input, los)
+
+    async def async_step_aendern(self, user_input=None):
+        """Werte aendern: der Assistent mit dem Block aus dem Overlay vorbelegt (Vorlage fest); im Satz nur Uebernehmen mit derselben id."""
+        x = self._x
+        if 'aendern' not in aktionen(x):
+            return self._nein('Werte \u00e4ndern geht nur f\u00fcr hier hinzugef\u00fcgte Ger\u00e4te, die aus sind.')
+        r = await self._vorlagen()
+        if r is not None:
+            return r
+        g = _kopie(x['block'])
+        vid = g.get('vorlage')
+        if vid not in self._V0:
+            return self._nein('Zu diesem Ger\u00e4t gibt es keinen Vorschlag mehr.')
+        g.setdefault('name', x['name'])
+        m = modus_von(g, self._V0)
+        self._V = modus_setzen(self._V0, vid, m) if m else _kopie(self._V0)
+        self._g = g
+        self._aendern = {'id': x['id'], 'name': x['name']}
+        return await self._weiter('user')
+
+    # ---------------------------------------------------------------- Ziele und Einstellungen
+    async def _katalog(self):
+        self._K = await self.hass.async_add_executor_job(katalog_lesen)
+        self._E = einst_katalog(self._K)
+        st = await standort_holen(self.hass)
+        if not st.get('ok'):
+            return self._nein(st.get('grund'))
+        self._st = st
+        self._rollen_alt = {} if SCHREIBWEG_MOTOR else await self._rollen()
+        return None
+
+    async def _rollen(self):
+        res = await self.hass.async_add_executor_job(anzeige_lesen, self.hass.config.path(*ANZEIGE_DATEI))
+        return rollen_aus(res.get('anzeige')) if res.get('ok') else {}
+
+    def _weg(self):
+        """SCHREIBWEG_MOTOR_V1: der Weg je Einstellung aus der Auskunft des Motors (einst_weg); ohne den Schalter wie V1 aus anzeige.json."""
+        def da(eid):
+            return self.hass.states.get(eid) is not None
+        if SCHREIBWEG_MOTOR:
+            return lambda x, s: einst_weg(s, da, APP_OHNE_REGLER)
+        R = self._rollen_alt
+        return lambda x, s: schreibweg(x, R, da) + (None,)
+
+    async def _einst_schreiben(self, W, felder):
+        """{id: Zahl|None} + {id: Feld} -> (Text, Fehler). Weg dienst: set_value an der Entity aus der Auskunft des Motors; Weg motor: gesammelt
+        POST standort einstellungen (dazu ein Wert aus der App, der eine Entity verdeckt: weg). Ein Feld ohne Schreibweg kommt hier nie an."""
+        dienst, motor = einst_auftrag(felder, W)
+        gesetzt = []
+        for i, e, w in dienst:
+            try:
+                await self.hass.services.async_call(e.split('.', 1)[0], 'set_value', {'entity_id': e, 'value': w}, blocking=True)
+            except Exception as x:   # noqa: BLE001
+                return None, 'Nicht gespeichert (%s): %s' % (self._E[i]['text'], type(x).__name__)
+            gesetzt.append(self._E[i]['text'])
+        if motor:
+            try:
+                res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'einstellungen', 'werte': motor, 'von': await self._von()})
+            except HomeAssistantError as x:
+                return None, str(x)
+            if res.get('ok') is False:
+                return None, str(res.get('grund'))
+            gesetzt += [self._E[i]['text'] for i in motor if self._E[i]['text'] not in gesetzt]
+        if not gesetzt:
+            return 'Nichts ge\u00e4ndert.', None
+        return 'Gespeichert: %s.' % ', '.join(gesetzt), None
+
+    def _ziele_felder(self):
+        K, E, st = self._K, self._E, self._st
+        ak = akku_einstellung(E)
+        F = []
+        for z, frage in (('optimierung', ZIEL_OPT), ('netz_fuer_wp', ZIEL_NIE)):
+            W = ziel_werte(K, z)
+            if W:
+                F.append((z, frage, W, ziel_vorgabe(K, z, st)))
+        akf = einst_felder(E, ak['gruppe'], bool(ak.get('fortgeschritten')), einst_stand(st), self._weg()) if ak else []
+        akf = [f for f in akf if f['id'] == (ak or {}).get('id')]
+        if akf:
+            akf[0]['k'] = ZIEL_AKKU
+        return F, akf
+
+    async def async_step_ziele(self, user_input=None):
+        if user_input is None:
+            r = await self._katalog()
+            if r is not None:
+                return r
+        F, akf = self._ziele_felder()
+        if user_input is not None:
+            ziele = {z: user_input.get(frage) for z, frage, W, vor in F if user_input.get(frage) in [w for w, _t in W] and user_input.get(frage) != vor}
+            AW, AF = einst_lesen(akf, user_input)
+            if AF:
+                return self._form_ziele(F, akf, AF)
+            if NETZ_BESTAETIGEN and netz_bestaetigen(ziele, ziel_vorgabe(self._K, 'netz_fuer_wp', self._st)):   # NETZ_BESTAETIGEN_V1: von nie weg nur mit eigener Bestaetigung
+                self._netz_offen = (ziele, AW, akf)
+                return await self.async_step_ziele_netz()
+            return await self._ziele_schreiben(ziele, AW, akf)
+        return self._form_ziele(F, akf, {})
+
+    async def async_step_ziele_netz(self, user_input=None):
+        """NETZ_BESTAETIGEN_V1: eigener Schritt, Vorgabe nein; nein = nichts gespeichert (auch nicht die anderen Ziele dieser Seite)."""
+        if self._netz_offen is None:
+            return self._fertig('Nichts ge\u00e4ndert.')
+        ziele, AW, akf = self._netz_offen
+
+        async def los():
+            return await self._ziele_schreiben(ziele, AW, akf)
+        return await self._bestaetigt('ziele_netz', JA_NETZ, user_input, los, ph=netz_text(self._K, ziele['netz_fuer_wp']))
+
+    async def _ziele_schreiben(self, ziele, AW, akf):
+        T = []
+        if ziele:
+            try:
+                res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'ziele', 'ziele': ziele, 'von': await self._von()})
+            except HomeAssistantError as x:
+                return self._nein(x)
+            if res.get('ok') is False:
+                return self._nein(res.get('grund'))
+            T.append('Ziele gespeichert.')
+        if AW:
+            t, f = await self._einst_schreiben(AW, {f['id']: f for f in akf})
+            if f:
+                return self._nein(f)
+            T.append(t)
+        return self._fertig(' '.join(T) or 'Nichts ge\u00e4ndert.')
+
+    def _form_ziele(self, F, akf, fehler):
+        S = {}
+        for z, frage, W, vor in F:
+            key = vol.Optional(frage, default=vor) if vor is not None else vol.Optional(frage)
+            S[key] = selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=w, label=t) for w, t in W],
+                                                                           mode=selector.SelectSelectorMode.LIST))
+        for f in akf:
+            if not einst_schreibbar(f):
+                continue
+            S[vol.Optional(f['k'], description={'suggested_value': f['vor']} if f['vor'] is not None else None)] = selector.NumberSelector(
+                selector.NumberSelectorConfig(mode=selector.NumberSelectorMode.BOX, step='any', unit_of_measurement='%'))
+        if not S:
+            return self.async_abort(reason='keine_ziele')
+        return self.async_show_form(step_id='ziele', data_schema=vol.Schema(S), errors=fehler,
+                                    description_placeholders={'hinweise': '\n'.join(x for x in [ziel_hinweise(self._K, 'optimierung'), einst_text(self._E, akf) if akf else ''] if x)})
+
+    async def async_step_einstellungen(self, user_input=None):
+        if user_input is None:
+            r = await self._katalog()
+            if r is not None:
+                return r
+            if not self._E:
+                return self.async_abort(reason='keine_einstellungen')
+        else:
+            g = user_input.get(GRUPPE_FRAGE)
+            if g in einst_gruppen(self._E):
+                self._gruppe, self._einst_neu, self._einst_felder = g, {}, {}
+                return await self.async_step_einst_grund()
+        S = vol.Schema({vol.Required(GRUPPE_FRAGE): selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=g, label=g) for g in einst_gruppen(self._E)], mode=selector.SelectSelectorMode.LIST))})
+        return self.async_show_form(step_id='einstellungen', data_schema=S)
+
+    async def _einst_schritt(self, sid, fort, user_input):
+        weg = self._weg()
+        L = einst_felder(self._E, self._gruppe, fort, einst_stand(self._st), weg)
+        mehr = not fort and bool(einst_felder(self._E, self._gruppe, True, einst_stand(self._st), weg))
+        self._einst_felder.update({f['id']: f for f in L})
+        fehler = {}
+        if user_input is not None:
+            W, fehler = einst_lesen(L, user_input)
+            if not fehler:
+                self._einst_neu.update(W)
+                if mehr and user_input.get(FORT_FRAGE) is True:
+                    return await self.async_step_einst_fort()
+                if not self._einst_neu:
+                    return self._fertig('Nichts ge\u00e4ndert.')
+                t, f = await self._einst_schreiben(self._einst_neu, self._einst_felder)
+                return self._nein(f) if f else self._fertig(t)
+        S = {}
+        for f in L:
+            if not einst_schreibbar(f):   # SCHREIBWEG_MOTOR_V1: nur anzeigen -- der Grund steht in der Erklaerung
+                continue
+            kf = {'mode': selector.NumberSelectorMode.BOX, 'step': f['schritt'] or 'any'}
+            e = self._E[f['id']].get('einheit')
+            if isinstance(e, str) and e.strip():
+                kf['unit_of_measurement'] = e
+            S[vol.Optional(f['k'], description={'suggested_value': f['vor']} if f['vor'] is not None else None)] = selector.NumberSelector(
+                selector.NumberSelectorConfig(**kf))
+        if mehr:
+            S[vol.Optional(FORT_FRAGE, default=False)] = selector.BooleanSelector()
+        return self.async_show_form(step_id=sid, data_schema=vol.Schema(S), errors=fehler,
+                                    description_placeholders={'gruppe': self._gruppe, 'felder': einst_text(self._E, L)})
+
+    async def async_step_einst_grund(self, user_input=None):
+        return await self._einst_schritt('einst_grund', False, user_input)
+
+    async def async_step_einst_fort(self, user_input=None):
+        return await self._einst_schritt('einst_fort', True, user_input)

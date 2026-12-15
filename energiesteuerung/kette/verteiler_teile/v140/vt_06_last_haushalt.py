@@ -311,10 +311,10 @@ def haus_kurz_quelle(m):
     return ('Betreiber + %d' % n_ if n_ else 'Betreiber') if vom_betreiber else 'gemessen %d' % n_   # QUELLE_STRUKTUR_V1
 
 
-ANGEMELDET_FEST = True   # ANGEMELDET_FEST_V1 (V93, 04.11.2026, Div. 334, Betreiber 07:46 'jap' zu A): Rueckweg sed -i 's/^ANGEMELDET_FEST = True/ANGEMELDET_FEST = False/' ~/verteiler_teile/v139/vt_06_last_haushalt.py -- ein angemeldetes Alltagsgeraet wieder ohne Last im Plan (V92)
-FEST_SPAETESTENS = True   # ANGEMELDET_FEST_V1 (Zweitpruefer B5, Betreiber 04.11. 'Spaetestens'): ist die Empfehlung vorbei und das Geraet steht, liegt die Last auf 'spaetestens' (fertig bis - Profil), der Akku haelt bis dahin; Rueckweg sed -i 's/^FEST_SPAETESTENS = True/FEST_SPAETESTENS = False/' ~/verteiler_teile/v139/vt_06_last_haushalt.py (dann ab jetzt)
+ANGEMELDET_FEST = True   # ANGEMELDET_FEST_V1 (V93, 04.11.2026, Div. 334, Betreiber 07:46 'jap' zu A): Rueckweg sed -i 's/^ANGEMELDET_FEST = True/ANGEMELDET_FEST = False/' ~/verteiler_teile/v140/vt_06_last_haushalt.py -- ein angemeldetes Alltagsgeraet wieder ohne Last im Plan (V92)
+FEST_SPAETESTENS = True   # ANGEMELDET_FEST_V1 (Zweitpruefer B5, Betreiber 04.11. 'Spaetestens'): ist die Empfehlung vorbei und das Geraet steht, liegt die Last auf 'spaetestens' (fertig bis - Profil), der Akku haelt bis dahin; Rueckweg sed -i 's/^FEST_SPAETESTENS = True/FEST_SPAETESTENS = False/' ~/verteiler_teile/v140/vt_06_last_haushalt.py (dann ab jetzt)
 FEST_VORPLAN_MIN = 60    # ANGEMELDET_FEST_V1: die Empfehlung des Vorplans gilt, wenn dieser hoechstens so alt ist (Cron alle 15 min)
-FEST_LAEUFT_AB = True   # FEST_LAEUFT_V1 (V97, 05.11.2026, Div. 339): welcher Lauf der angemeldete ist, entscheidet fuer 'laeuft' und 'gelaufen' dieselbe Regel -- sein Ende (bisher: die letzte aktive Minute) liegt nach fruehestens - 5 min (B4) und er begann nicht vor der Anmeldung - 5 min (die Anmeldezeit hoechstens bis fruehestens: ein HA-Neustart setzt sie neu). Ein anderer Lauf nimmt der Anmeldung die Reserve nicht; laeuft er gerade, steht sein Rest zusaetzlich im Plan (wie bei einem nicht angemeldeten Geraet). Rueckweg sed -i 's/^FEST_LAEUFT_AB = True/FEST_LAEUFT_AB = False/' ~/verteiler_teile/v139/vt_06_last_haushalt.py -- wie V96
+FEST_LAEUFT_AB = True   # FEST_LAEUFT_V1 (V97, 05.11.2026, Div. 339): welcher Lauf der angemeldete ist, entscheidet fuer 'laeuft' und 'gelaufen' dieselbe Regel -- sein Ende (bisher: die letzte aktive Minute) liegt nach fruehestens - 5 min (B4) und er begann nicht vor der Anmeldung - 5 min (die Anmeldezeit hoechstens bis fruehestens: ein HA-Neustart setzt sie neu). Ein anderer Lauf nimmt der Anmeldung die Reserve nicht; laeuft er gerade, steht sein Rest zusaetzlich im Plan (wie bei einem nicht angemeldeten Geraet). Rueckweg sed -i 's/^FEST_LAEUFT_AB = True/FEST_LAEUFT_AB = False/' ~/verteiler_teile/v140/vt_06_last_haushalt.py -- wie V96
 FEST_VORHER = ' (laeuft vorher)'   # FEST_LAEUFT_V1: Schluessel in erw_je fuer den Rest eines Laufs, der nicht der angemeldete ist (die Anzeige nimmt ihn wie ein nicht angemeldetes Geraet)
 
 
@@ -539,7 +539,7 @@ def haushalt(ha, E, jetzt, H=None, live=None, profil_pfad=PROFIL_PFAD, intent=No
         E['haushalt_status'] = ('FEHLER: %s -- Plan ohne Erwartung (wie V25)' % e)[:200]
 
 
-ANZEIGE_OHNE_WP = True   # ANZEIGE_OHNE_WP_V1 (V91, 04.11.2026): Rueckweg sed -i 's/^ANZEIGE_OHNE_WP = True/ANZEIGE_OHNE_WP = False/' ~/verteiler_teile/v139/vt_06_last_haushalt.py -- die Geraete-Anzeige wieder mit der WP wie im Steuerplan (V90)
+ANZEIGE_OHNE_WP = True   # ANZEIGE_OHNE_WP_V1 (V91, 04.11.2026): Rueckweg sed -i 's/^ANZEIGE_OHNE_WP = True/ANZEIGE_OHNE_WP = False/' ~/verteiler_teile/v140/vt_06_last_haushalt.py -- die Geraete-Anzeige wieder mit der WP wie im Steuerplan (V90)
 
 
 def haus_anzeige(E, out, jetzt):

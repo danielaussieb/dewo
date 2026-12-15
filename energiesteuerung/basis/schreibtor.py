@@ -110,6 +110,15 @@ unmittelbar VOR einem scharfen set_value standen (GET /api/states/<eid> mit dem 
 als VORHER_TAGE). Ein Rueckzug auf die Basis ist nur erlaubt, wenn der Wert gleich basis.json UND einer dieser Werte ist; jeder Rueckzug einer
 Zahl hoechstens RUECKZUG_JE_STUNDE je Stunde und Stellglied. Schalter wie RUECKZUG_V1 (nur turn_off). Ohne Geraete: keine Datei, nichts anders.
 
+SCHREIBTOR_V7 (15.12.2026, Paket 13 / Bau 2b Strang B, BAU2B_V1 NORMAL_AN_V1; Rueckweg: Schalter RUECKZUG_AN unten auf False -- dann wie V6):
+RUECKZUG_AN_V1 -- ein Schalter-Geraet mit schalten.normal 'an' (Haushaltsgeraet start_planen; geraete_tabelle.normal_lesen -> 'an', NORMAL_AN_TOR_V1):
+ohne scharf laesst das Tor turn_on als Rueckzug durch, mit denselben Grenzen wie die Zahl (RUECKZUG_V2): nur, wenn das Tor selbst vor einem scharfen
+turn_off dieses Glieds den Zustand 'on' gelesen und gemerkt hat (geraete_vorher.json, Wert 1.0, hoechstens 7 Tage), hoechstens RUECKZUG_JE_STUNDE je
+Stunde und Glied. turn_off ohne scharf an einem Geraet mit Normal 'an' bleibt gesperrt (der Normalzustand ist an). Nie fuer ein Profil-Glied.
+RUECKZUG_AN_STRENG_V1 (15.12.2026, Nachbesserung nach der Zweitpruefung Paket 13, S2; Rueckweg: Schalter RUECKZUG_AN_STRENG unten auf False -- dann
+wie V7): das scharfe turn_off an einem Glied mit Normal 'an' geht nur weiter, wenn das Tor davor 'on' gelesen UND gemerkt hat (nachgelesen in
+geraete_vorher.json); Zustand unlesbar (Zeitgrenze), nicht 'on' oder Merken gescheitert -> gesperrt mit Grund, das Geraet bleibt an. Sonst kaeme
+der Stecker aus und das Tor liesse ohne scharf kein turn_on als Rueckzug mehr durch.
 SCHREIBTOR_V6 (13.12.2026, Bau 1b Strang G, Vertrag WP_GERAET.md par. 5; Rueckweg: Schalter PROFIL_GLIEDER in basis/geraete_tabelle.py auf False --
 dann gibt ein Profil kein Glied, wie V5): PROFIL_TOR_V1 -- die Glieder eines Geraets mit Profil (WP) kommen aus basis/geraete_tabelle.py V2: je
 Entity und Dienst der Profil-Schritte ein Glied -- switch.turn_on/turn_off am Kontakt, switch.turn_off an $fremd_aus (Kontakte anderer Geraete, die
@@ -141,7 +150,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 'SCHREIBTOR_V6'   # PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
+VERSION = 'SCHREIBTOR_V7'   # RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
@@ -229,6 +238,8 @@ BASIS_MAX = 4096   # RUECKZUG_V1: Bytes der basis.json des Treibers
 VORHER_DATEI = 'geraete_vorher.json'   # RUECKZUG_V2: im Ordner des Tors (--kanal), nie im Kettenheim
 VORHER_TAGE, VORHER_MAX = 7, 20        # RUECKZUG_V2: gemerkte Vorher-Werte je Stellglied
 RUECKZUG_JE_STUNDE = 3                 # RUECKZUG_V2: Rueckzuege einer Zahl je Stunde und Stellglied
+RUECKZUG_AN = True   # RUECKZUG_AN_V1 (V7). Rueckweg: sed -i 's/^RUECKZUG_AN = True/RUECKZUG_AN = False/' basis/schreibtor.py
+RUECKZUG_AN_STRENG = True   # RUECKZUG_AN_STRENG_V1 (V7, S2). Rueckweg: sed -i 's/^RUECKZUG_AN_STRENG = True/RUECKZUG_AN_STRENG = False/' basis/schreibtor.py
 MELDUNG_DOMAIN = 'persistent_notification'   # PROFIL_TOR_V1 (V6): Meldungen gehen nie durch das Tor (WP_GERAET par. 8)
 GERAETE_GLIEDER = True   # GERAETE_GLIEDER_V1 (V5). Rueckweg: sed -i 's/^GERAETE_GLIEDER = True/GERAETE_GLIEDER = False/' basis/schreibtor.py
 _HA_STAENDE, _HA_GET = [None], [None]   # RUECKZUG_V2: nur der Selbsttest -- Zustaende der HA-Attrappe fuer GET /api/states
@@ -852,6 +863,8 @@ def rueckzug_pruefen(g, d, heim, sw):
         return (True, 'Rueckzug: Ruhe-Wert %s' % (v,)) if gut else (False, '%s ist kein Ruhe-Wert des Profils %s' % (v, g['ruhe']))
     if g.get('dienst') == 'increment' and g.get('teil') in ('profil', 'zaehler'):   # RUECKZUG_PROFIL_V1: der Zaehler der Folge aus (Strang T)
         return True, 'Rueckzug: Zaehler der Folge aus'
+    if g.get('dienst') == 'turn_on' and RUECKZUG_AN and g.get('teil') in (None, 'eigen', 'kontakt') and g.get('ruhe') is None:   # RUECKZUG_AN_V1
+        return (True, 'Rueckzug: an') if n == 'an' else (False, 'Normalwert des Geraets ist nicht an')
     if g.get('dienst') == 'turn_off':
         return (True, 'Rueckzug: aus') if n == 'aus' else (False, 'Normalwert des Geraets ist nicht aus')
     if g.get('dienst') != 'set_value' or not g.get('feld'):
@@ -1076,6 +1089,38 @@ class Tor(object):
         except Exception:   # noqa: BLE001
             return None
 
+    def ha_text(self, eid):
+        """RUECKZUG_AN_V1: GET /api/states/<eid> mit dem Zugang des Tors -> Zustand (Text) oder None. Wirft nie."""
+        try:
+            rq = urllib.request.Request(self.ziel + '/api/states/' + urllib.parse.quote(eid, safe='._'), method='GET',
+                                        headers={'Authorization': 'Bearer ' + self._zugang})
+            with urllib.request.urlopen(rq, timeout=FRIST_HA) as r:
+                d = json.loads(r.read(1 << 20).decode('utf-8'), parse_constant=_kein_nan)
+            v = d.get('state') if isinstance(d, dict) else None
+            return v if isinstance(v, str) else None
+        except Exception:   # noqa: BLE001
+            return None
+
+    def an_merken(self, eid):
+        """RUECKZUG_AN_STRENG_V1: vor einem scharfen turn_off an einem Glied mit Normal 'an' den Zustand lesen, 'on' merken und nachlesen.
+        -> (True, '') | (False, Grund). Wirft nie."""
+        z = self.ha_text(eid)
+        if z != 'on':
+            return False, 'Zustand davor %s' % ('unlesbar' if z is None else ('nicht an (%s)' % z if z in ('off', 'unavailable', 'unknown') else 'nicht an'))
+        j_ = time.time()
+        p = os.path.join(self.kanal_dir, VORHER_DATEI)
+        try:
+            with self.vorher_lock:
+                V = vorher_lesen(p)
+                vorher_merken(V, eid, 1.0, j_)
+                vorher_schreiben(p, V)
+                V2 = vorher_lesen(p)
+        except Exception as x:   # noqa: BLE001
+            return False, 'an nicht gemerkt (%s)' % type(x).__name__
+        if not any(isinstance(e, dict) and e.get('wert') == 1.0 and e.get('um') == j_ for e in V2['werte'].get(eid) or []):
+            return False, 'an nicht gemerkt (nachgelesen fehlt es)'
+        return True, ''
+
     def vorher(self, fn):
         """RUECKZUG_V2: fn(V) unter der Sperre auf der Datei des Tors; schreibt zurueck. -> Ergebnis von fn"""
         p = os.path.join(self.kanal_dir, VORHER_DATEI)
@@ -1207,6 +1252,10 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
         ok, txt = scharf_lage(tor.scharf_datei, sw)   # genau dieser Stellweg, nie eine Gruppe
         if not ok:   # RUECKZUG_V1: ohne scharf nur der Rueckzug auf den Normalwert
             ok_r, txt_r = rueckzug_pruefen(g, d, tor.geraete_heim, sw)
+            if ok_r and g['dienst'] == 'turn_on':   # RUECKZUG_AN_V1: nur auf ein 'on', das das Tor vor einem scharfen turn_off gemerkt hat, hoechstens 3 je Stunde
+                j_ = time.time()
+                ok_r, t2_ = tor.vorher(lambda V: vorher_rueckzug(V, eid, 1.0, j_, True))
+                txt_r = txt_r if ok_r else t2_.replace('value 1.0 stand vor keinem scharfen set_value', 'an stand vor keinem scharfen turn_off')
             if ok_r and g['dienst'] in ('set_value', 'select_option', 'increment'):   # RUECKZUG_V2: eine Zahl nur auf einen Vorher-Wert des Tors, hoechstens 3 je Stunde (V6: auch das Wort eines Profils)
                 v_, j_ = (float(d[g['feld']]) if g['feld'] == 'value' else 0.0), time.time()
                 ok_r, t2_ = tor.vorher(lambda V: vorher_rueckzug(V, eid, v_, j_, g.get('normal') == 'basis'))
@@ -1214,6 +1263,14 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             if not ok_r:
                 return self._sperre(pfad_k, '%s; kein Rueckzug: %s' % (txt, txt_r), eid=eid)
             txt = txt_r
+        elif g['dienst'] == 'turn_off' and RUECKZUG_AN and g.get('normal') == 'an' and g.get('ruhe') is None:   # RUECKZUG_AN_V1: scharf -- 'on' davor merken
+            if RUECKZUG_AN_STRENG:   # RUECKZUG_AN_STRENG_V1: nur weiter, wenn 'on' gelesen UND gemerkt -- sonst bleibt das Geraet an
+                ok_m, txt_m = tor.an_merken(eid)
+                if not ok_m:
+                    return self._sperre(pfad_k, '%s; turn_off gesperrt: %s -- das Geraet bleibt an' % (txt, txt_m), eid=eid)
+            elif tor.ha_text(eid) == 'on':
+                j_ = time.time()
+                tor.vorher(lambda V: vorher_merken(V, eid, 1.0, j_))
         elif g['dienst'] == 'set_value' and RUECKZUG and g.get('ruhe') is None:   # RUECKZUG_V2: scharf -- den Wert davor merken (V6: nicht fuer Profil-Glieder, ihr Normal steht fest)
             c_ = tor.ha_zahl(eid)
             if c_ is not None:
@@ -1607,6 +1664,7 @@ def selbsttest():
         selbsttest_wnamen(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # WNAMEN_V1 (V4)
         selbsttest_geraete(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # GERAETE_GLIEDER_V1 (V5)
         selbsttest_profil(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # PROFIL_TOR_V1 (V6)
+        selbsttest_rueckzug_an(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # RUECKZUG_AN_V1 (V7)
     except Exception as x:
         import traceback
         traceback.print_exc()
@@ -2440,6 +2498,113 @@ def selbsttest_geraete(ck, td, ha_url, zug, ha_log):
             t.server.server_close()
 
 
+def selbsttest_rueckzug_an(ck, td, ha_url, zug, ha_log):   # RUECKZUG_AN_V1 (V7)
+    """ein Stecker mit schalten.normal 'an': ohne scharf turn_on nur auf ein gemerktes 'on' (vor einem scharfen turn_off), hoechstens 3 je Stunde;
+    turn_off ohne scharf gesperrt; Schalter RUECKZUG_AN aus -> turn_on ohne scharf gesperrt (wie V6)."""
+    global RUECKZUG_AN
+    an = os.path.join(td, 'anlage_an')
+    os.makedirs(an)
+    json.dump({'version': 1, 'eintraege': {}}, open(os.path.join(an, 'katalog.json'), 'w'))
+    G_S = {'fassung': 'GERAET_V2', 'name': 'Stecker', 'ha_regel': [], 'ziel': {'art': 'einmal', 'modus': 'start_planen'},
+           'schalten': {'art': 'schalter', 'kontakte': [{'id': 'k', 'entity': 'switch.g_spuel'}], 'normal': 'an', 'profil': None}}
+    G_A = {'fassung': 'GERAET_V1', 'name': 'Aus', 'ha_regel': [], 'schalten': {'art': 'schalter', 'kontakte': [{'id': 'k', 'entity': 'switch.g_aus'}], 'normal': 'aus', 'profil': None}}
+    json.dump({'version': 1, 'dinge': [{'id': 'spuel', 'geraet': G_S}, {'id': 'aus', 'geraet': G_A}], 'stellwege': {'ding_spuel': 'ha_profil', 'ding_aus': 'ha_profil'}},
+              open(os.path.join(an, 'anlage.json'), 'w'))
+    sf = os.path.join(td, 'scharf_an.json')
+    json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+    _GERAETE_ANLAGE[0] = _AnlageAttrappe(an)
+    t = None
+    try:
+        t = Tor(ha_url, zug, an, sf, os.path.join(td, 'kanal_an'), 0)
+        threading.Thread(target=t.server.serve_forever, daemon=True).start()
+
+        def post(pfad, d):
+            n0 = len(ha_log)
+            b = json.dumps(d).encode()
+            a = _roh(t.port, ('POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n' % (pfad, len(b))).encode() + b)
+            return _status(a), ha_log[n0:]
+        ein, aus = '/api/services/switch/turn_on', '/api/services/switch/turn_off'
+        k = {'entity_id': 'switch.g_spuel'}
+        st, neu = post(ein, k)
+        ck('RUECKZUG_AN_V1: normal an, ohne scharf, ohne gemerktes on -> turn_on 403', st == 403 and not neu, (st, neu))
+        st, neu = post(aus, k)
+        ck('RUECKZUG_AN_V1: normal an, ohne scharf -> turn_off 403 (der Normalzustand ist an)', st == 403 and not neu, (st, neu))
+        _HA_STAENDE[0]['switch.g_spuel'] = 'on'
+        json.dump({'fassung': 1, 'stellwege': {'ding_spuel': {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'}}}, open(sf, 'w'))
+        st, neu = post(aus, k)
+        V_ = vorher_lesen(os.path.join(td, 'kanal_an', VORHER_DATEI))
+        ck('RUECKZUG_AN_V1: scharf turn_off -> durch, das Tor merkt das on davor (1.0)', st == 200 and len(neu) == 1
+           and [e_['wert'] for e_ in V_['werte'].get('switch.g_spuel', [])] == [1.0], (st, V_))
+        json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+        r_ = [post(ein, k)[0] for _i in range(4)]
+        ck('RUECKZUG_AN_V1: ohne scharf turn_on auf das gemerkte on -> durch, hoechstens 3 je Stunde (4. -> 403)', r_ == [200, 200, 200, 403], r_)
+        st, neu = post(aus, k)
+        ck('RUECKZUG_AN_V1: auch danach ohne scharf kein turn_off', st == 403 and not neu)
+        V_['rueckzug'] = {}
+        vorher_schreiben(os.path.join(td, 'kanal_an', VORHER_DATEI), V_)
+        RUECKZUG_AN = False
+        try:
+            st, neu = post(ein, k)
+        finally:
+            RUECKZUG_AN = True
+        ck('RUECKZUG_AN_V1 Schalter aus: turn_on ohne scharf -> 403 (wie V6)', st == 403 and not neu)
+        _HA_STAENDE[0]['switch.g_spuel'] = 'off'
+        V_ = {'werte': {}, 'rueckzug': {}}
+        vorher_schreiben(os.path.join(td, 'kanal_an', VORHER_DATEI), V_)
+        json.dump({'fassung': 1, 'stellwege': {'ding_spuel': {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'}}}, open(sf, 'w'))
+        st0, neu0 = post(aus, k)
+        ck('RUECKZUG_AN_STRENG_V1: scharf turn_off, Zustand davor off -> 403, nichts an HA, nichts gemerkt', st0 == 403 and not neu0
+           and not vorher_lesen(os.path.join(td, 'kanal_an', VORHER_DATEI))['werte'], (st0, neu0))
+        json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+        st, neu = post(ein, k)
+        ck('RUECKZUG_AN_V1: stand vor dem scharfen turn_off nicht on -> nichts gemerkt, turn_on ohne scharf 403', st == 403 and not neu, st)
+        # RUECKZUG_AN_STRENG_V1 (S2): Zustand unlesbar (Zeitgrenze) bzw. Merken gescheitert -> turn_off gesperrt, das Geraet bleibt an
+        _HA_STAENDE[0]['switch.g_spuel'] = 'on'
+        json.dump({'fassung': 1, 'stellwege': {'ding_spuel': {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'}}}, open(sf, 'w'))
+        t.ha_text = lambda e_: None
+        try:
+            st, neu = post(aus, k)
+        finally:
+            del t.ha_text
+        ck('RUECKZUG_AN_STRENG_V1: scharf turn_off, Zustand unlesbar (None) -> 403, nichts an HA, nichts gemerkt', st == 403 and not neu
+           and not vorher_lesen(os.path.join(td, 'kanal_an', VORHER_DATEI))['werte'], (st, neu))
+        pn_ = os.path.join(td, 'kanal_an', VORHER_DATEI) + '.neu'
+        os.makedirs(pn_)
+        try:
+            st, neu = post(aus, k)
+        finally:
+            os.rmdir(pn_)
+        ck('RUECKZUG_AN_STRENG_V1: scharf turn_off, Merken scheitert -> 403, nichts an HA', st == 403 and not neu, (st, neu))
+        vs_alt = vorher_schreiben
+        globals()['vorher_schreiben'] = lambda p_, V_: None
+        try:
+            st, neu = post(aus, k)
+        finally:
+            globals()['vorher_schreiben'] = vs_alt
+        ck('RUECKZUG_AN_STRENG_V1: scharf turn_off, gemerkt laut Aufruf, nachgelesen fehlt es -> 403, nichts an HA', st == 403 and not neu, (st, neu))
+        st, neu = post(aus, k)
+        ck('RUECKZUG_AN_STRENG_V1: scharf turn_off, on gelesen und gemerkt -> durch', st == 200 and len(neu) == 1
+           and [e_['wert'] for e_ in vorher_lesen(os.path.join(td, 'kanal_an', VORHER_DATEI))['werte'].get('switch.g_spuel', [])] == [1.0], (st, neu))
+        g_alt = RUECKZUG_AN_STRENG
+        globals()['RUECKZUG_AN_STRENG'] = False
+        t.ha_text = lambda e_: None
+        try:
+            st, neu = post(aus, k)
+        finally:
+            del t.ha_text
+            globals()['RUECKZUG_AN_STRENG'] = g_alt
+        ck('RUECKZUG_AN_STRENG_V1 Schalter aus: wie V7 (turn_off geht durch, auch unlesbar)', st == 200 and len(neu) == 1, (st, neu))
+        json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+        vorher_schreiben(os.path.join(td, 'kanal_an', VORHER_DATEI), {'werte': {'switch.g_aus': [{'wert': 1.0, 'um': time.time()}]}, 'rueckzug': {}})
+        st, neu = post(ein, {'entity_id': 'switch.g_aus'})
+        ck('RUECKZUG_AN_V1: Geraet mit normal aus -- turn_on ohne scharf 403, auch mit einem gemerkten on', st == 403 and not neu, st)
+    finally:
+        _GERAETE_ANLAGE[0] = None
+        if t is not None:
+            t.server.shutdown()
+            t.server.server_close()
+
+
 class _AnlageProfil(_AnlageAttrappe):
     """PROFIL_TOR_V1 (Selbsttest): dazu profil(id) -> das aufgeloeste Profil (basis/geraete_tabelle.py _profil_fall) fuer die WP."""
     def profil(self, i):
@@ -2585,6 +2750,13 @@ def selbsttest_profil(ck, td, ha_url, zug, ha_log):
 
 
 MUTANTEN = [   # GERAETE_GLIEDER_V1 (V5): jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("                ok_r, t2_ = tor.vorher(lambda V: vorher_rueckzug(V, eid, 1.0, j_, True))", "                ok_r, t2_ = True, ''", 'RUECKZUG_AN_V1: turn_on nur auf ein gemerktes on, 3 je Stunde'),
+    ("        if z != 'on':\n            return False, 'Zustand davor", "        if False:\n            return False, 'Zustand davor", 'RUECKZUG_AN_V1: nur ein gelesenes on merken'),
+    ("                if not ok_m:", "                if False:", 'RUECKZUG_AN_STRENG_V1: turn_off auch ohne gelesenes und gemerktes on'),
+    ("        if not any(isinstance(e, dict) and e.get('wert') == 1.0 and e.get('um') == j_", "        if False and not any(isinstance(e, dict) and e.get('wert') == 1.0 and e.get('um') == j_",
+     'RUECKZUG_AN_STRENG_V1: Merken nicht nachgelesen'),
+    ("            if RUECKZUG_AN_STRENG:   # RUECKZUG_AN_STRENG_V1", "            if False:   # RUECKZUG_AN_STRENG_V1", 'RUECKZUG_AN_STRENG_V1: Schalter wirkungslos'),
+    ("        return (True, 'Rueckzug: an') if n == 'an' else (False, 'Normalwert des Geraets ist nicht an')", "        return (True, 'Rueckzug: an')", 'RUECKZUG_AN_V1: turn_on nur bei normal an'),
     ("    if set(d) != soll:\n        return 'Felder: genau %s'", "    if not set(d) >= soll:\n        return 'Felder: genau %s'", 'Koerper genau entity_id (+ value)'),
     ("isinstance(b, list) and b[0] <= float(v) <= b[1]", "isinstance(b, list)", 'Wert im Bereich des Geraets'),
     ("        ok, txt = scharf_lage(tor.scharf_datei, sw)   # genau dieser Stellweg, nie eine Gruppe", "        ok, txt = True, 'x'", 'scharf genau dieser Stellweg'),
