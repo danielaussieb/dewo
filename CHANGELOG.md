@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.13.0 (Integration)
+
+- Integration: der Sensor je Ger&auml;t tr&auml;gt den Satz der Regel, die Formel und einen laufenden Selbsttest; das Fenster des
+  Ger&auml;ts zeigt den Satz.
+
+## 0.17.0 (App)
+
+- App: Ger&auml;te-Selbsttest auf Auftrag (schalten, zur&uuml;cklesen, von selbst zur&uuml;ckstellen); der Motor zeigt Formel und Satz je Ger&auml;t.
+
 ## 0.16.3 (App)
 
 - App: W&auml;rmepumpe mit ISG-Pr&uuml;fung je Minute im Lauf; Systemcheck folgt dem Umschaltstand; Kanal beh&auml;lt Formel und Folge

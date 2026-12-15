@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.17.0
+
+- Neu: Ger&auml;te-Selbsttest. Auf Auftrag schaltet der Ger&auml;te-Treiber ein Ger&auml;t &uuml;ber seinen normalen Weg f&uuml;r
+  wenige Minuten ein (die W&auml;rmepumpe f&uuml;r einen ganzen Lauf bis zur Mindestlaufzeit) und stellt es danach von selbst zur&uuml;ck;
+  der Schutz (Schalter, Mindestlauf, Pause) gilt dabei immer.
+- Der Motor zeigt je Ger&auml;t die Formel der W&auml;rmepumpe und den Satz, der die Regel des Ger&auml;ts beschreibt.
+
 ## 0.16.3
 
 - W&auml;rmepumpe: l&auml;uft sie, pr&uuml;ft die App jede Minute Steigung und Komfort und schreibt nur nach, was abweicht (h&ouml;chstens

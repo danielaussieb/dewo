@@ -3,7 +3,10 @@
 GERAETE_GESICHT_V1 (GESICHT_V16, Bau 1): dazu je Geraet des Standorts sensor.energiesteuerung_geraet_<id> (GeraetSensor) aus zustand.geraete des
 Hauptmotors -- Zustand ein Wort aus GERAET_WORTE, Attribute grund, stufe, steller, scharf, stellt_hier (ja/nein: stellt die App hier etwas;
 die Kennungen bleiben im Zustand), zeuge, stand, alter_s. Neue Geraete entstehen
-beim naechsten Abruf (Hoerer am Koordinator), ohne Neustart; ein Motor ohne das Feld: keine Geraete-Sensoren, kein Fehler. Nur lesend."""
+beim naechsten Abruf (Hoerer am Koordinator), ohne Neustart; ein Motor ohne das Feld: keine Geraete-Sensoren, kein Fehler. Nur lesend.
+SATZ_ANZEIGE_V1 (GESICHT_V19, Paket 11): dazu die Attribute formel ({start, stop, freigabe}), probe ({auftrag, kanal}) und satz (die Regel als
+ein Satz, GERAET_SATZ_V1 im Motor) -- unveraendert durchgereicht aus zustand.geraete.<stellweg> (geraet_durch); fehlt ein Feld oder hat es die
+falsche Form: None. Keine eigene Rechnung in HA."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -13,7 +16,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_name, geraet_stellt, geraet_wort, geraete_liste, koordinator
+from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_durch, geraet_name, geraet_stellt, geraet_wort, geraete_liste, koordinator
 
 PARALLEL_UPDATES = 0
 # (Feld in leselauf, Schluessel, Name) -- Woerter fuer alle im Haus (REGELN 11.83), kein Fachwort
@@ -148,4 +151,5 @@ class GeraetSensor(CoordinatorEntity[MotorKoordinator], SensorEntity):
         gr = geraet_wort(e)[1] if e else None
         return {'grund': ('%s -- %s' % (gr, at) if gr else at) if at else gr, 'stufe': st if isinstance(st, int) and not isinstance(st, bool) else None,
                 'steller': t(e.get('steller')), 'scharf': b(e.get('scharf')), 'stellt_hier': geraet_stellt(e.get('stellt_hier')) if e else None, 'zeuge': e.get('zeuge'),
-                'stand': t(e.get('stand')), 'alter_s': al if isinstance(al, (int, float)) and not isinstance(al, bool) else None}
+                'stand': t(e.get('stand')), 'alter_s': al if isinstance(al, (int, float)) and not isinstance(al, bool) else None,
+                **geraet_durch(e)}   # SATZ_ANZEIGE_V1: formel, probe, satz aus dem Motor, sonst None

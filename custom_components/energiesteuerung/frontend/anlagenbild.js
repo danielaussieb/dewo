@@ -1,3 +1,11 @@
+// ANLAGENBILD_V10 (14.12.2026, Paket 11): SATZ_ANZEIGE_V1 -- das Fenster eines Geraets (GERAET_V1: ein Ding mit Sensor je Geraet der
+//   Integration, GESICHT_V19) zeigt oben die Regel als ein Satz (Attribut satz, im Motor aus GERAET_SATZ_V1 gebildet),
+//   darunter das Wort (l\u00e4uft \u00b7 wartet auf Sonne \u00b7 gesperrt \u00b7 aus \u00b7 Fehler) mit dem Alter des Stands (Attribut stand, sonst
+//   'ohne Zeitstempel') und den Grund als einen Satz (Attribut grund). Wo: (a) ein Ding mit eigener Kachel (Waermepumpe, Gebaeude) -- im Fenster
+//   seiner Kachel ganz oben; (b) ein Verbraucher-Ding (keine eigene Kachel, steht in der Kachel Verbrauch) -- im Fenster der Kachel Verbrauch
+//   steht je solches Geraet eine Zeile (Name, Wort, Alter) unter "Gesteuerte Ger\u00e4te"; Antippen oeffnet sein eigenes Fenster (Muster
+//   GRUPPE_V1: ein Teil antippen = sein Fenster) mit Satz, Wort, Grund, Verlauf und allen Werten. Ohne Sensor (das Geraet stellt die App nicht):
+//   alles wie V9. Liest nur hass.states und hass.entities (Registry, wie panel.js); kein neues Kommando, kein Dienst. geraetTexte() ist rein (node-Probe).
 // ANLAGENBILD_V9 (14.12.2026, Paket 10): GRUNDLAST_KACHEL_V1 -- die Kachel Verbrauch zeigt gross die Grundlast (D-08; Rolle grundlast aus der
 //   Ableitung haus.grundlast_kw, die anzeige_bilden V3 traegt), darunter "Grundlast - Haus gesamt x"; was der Rechner abzieht (WP, Heizstab, Auto)
 //   zaehlt bei "Geraet laeuft" mit (teile.abzug_je). Ohne die Rolle wie V8.
@@ -99,7 +107,7 @@
 // Fehlerkanal: wirft nie in den Rahmen; ein kaputtes anzeige -> eine Zeile Klartext im Element.
 // Reines ASCII: Umlaute und Sonderzeichen als \u-Escapes.
 
-const VERSION = "ANLAGENBILD_V8";
+const VERSION = "ANLAGENBILD_V10";   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
 const ANORDNUNG_VERSION = "ANORDNUNG_V1";
 const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
 const AENDERN_TYP = "energiesteuerung/aendern_vormerken";   // AENDERN_V1 (REKONF_V1): nur Admin, merkt die Rolle vor, schreibt nichts
@@ -220,6 +228,13 @@ function altZeileEl(z) {
 function holzBrennt(v) { return v.hat("brennt") ? v.s("brennt") === "on" : v.n("abgas_c") >= ABGAS_BRENNT_C; }
 const FLUSS_REF_W = 10000;         // Leistung fuer die schnellste Animation
 const KURVE_H = 24;                // Verlauf im Fenster: Stunden zurueck
+// SATZ_ANZEIGE_V1: der Sensor je Geraet (GESICHT_V16/V19) wird ueber die Registry der Seite gefunden (hass.entities wie panel.js _eigene):
+// Plattform der Integration, translation_key "geraet", Kennung endet auf "_geraet_<id des Dings>" -- keine Entity-ID im Code.
+const GERAET_PLATTFORM = "energiesteuerung";
+const GERAET_SCHLUESSEL = "geraet";
+const GERAET_ENDE = "_geraet_";
+const GERAET_ID = /^[a-z0-9_]{1,40}$/;                     // SATZ_ANZEIGE_V1: wie GERAET_ID in gesicht.py (Teil der entity_id)
+const GERAET_TON = { "l\u00e4uft": "gruen", "gesperrt": "orange", "Fehler": "rot" };   // SATZ_ANZEIGE_V1: Farbe des Worts (sonst neutral)
 const KURVE_SLOT_MS = 300000;      // 5 min
 
 const WORT = {
@@ -571,6 +586,23 @@ function alterT(iso) {
   if (a < 120) return "vor " + Math.round(a) + " min";
   if (a < 48 * 60) return "vor " + Math.round(a / 60) + " h";
   return "vor " + Math.round(a / 1440) + " Tagen";
+}
+// SATZ_ANZEIGE_V1: Zustand des Sensors je Geraet -> {satz, wort, ton, stand, grund} fuer das Fenster (rein, wirft nie; node-Probe).
+// Motor tot oder Geraet weg (unavailable/unknown): Wort 'nicht verfuegbar', Alter seit der letzten Aenderung des Sensors, kein Grund.
+// Der Grund kommt als ein Satz: erster Buchstabe gross, Punkt am Ende (der Text selbst kommt unveraendert vom Motor).
+// GRUND_AUS_V1 (Zweitpruefer Paket 11 SOLL 2): der Grund kommt roh vom Treiber (Umschrift, Fachwoerter) -- bis er Klartext ist, zeigt das
+// Fenster ihn nicht (Satz, Wort, Alter genuegen). Rueckweg: GRUND_ZEIGEN = true.
+const GRUND_ZEIGEN = false;
+function geraetTexte(o) {
+  if (!o || typeof o !== "object") return null;
+  const at = o.attributes && typeof o.attributes === "object" ? o.attributes : {};
+  const s = o.state === undefined || o.state === null ? "" : String(o.state);
+  const tot = s === "" || s === "unavailable" || s === "unknown";
+  const txt = (v) => (typeof v === "string" && v.trim() ? v.trim() : "");
+  let g = tot || !GRUND_ZEIGEN ? "" : txt(at.grund);
+  if (g) g = g.charAt(0).toUpperCase() + g.slice(1) + (/[.!?]$/.test(g) ? "" : ".");
+  return { satz: txt(at.satz), wort: tot ? WORT.unavailable : s, ton: tot ? "rot" : (GERAET_TON[s] || ""),
+    stand: tot ? (o.last_changed || null) : (txt(at.stand) || null), grund: g };
 }
 function tempFarbe(t) {   // Temperaturfarbe wie im alten Bild (heiss = orange, Rot nur Alarm)
   const stops = [[18, [24, 100, 171]], [27, [34, 139, 230]], [34, [32, 201, 151]], [40, [250, 214, 30]], [50, [245, 159, 0]], [60, [236, 118, 14]], [70, [214, 92, 8]], [85, [158, 64, 14]]];
@@ -1067,6 +1099,14 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 .d.quellen .d-aendern { display: block; }   /* AENDERN_V1: nur mit dem Zahnrad */
 .d-quellen { border: none; background: none; font-size: 18px; cursor: pointer; color: inherit; width: 36px; height: 36px; border-radius: 8px; margin-left: auto; opacity: .6; }
 .d-quellen.an { opacity: 1; background: var(--secondary-background-color, #eef1f5); }
+/* SATZ_ANZEIGE_V1: Regel als ein Satz, darunter Wort + Alter und Grund -- Schrift wie d-stand / d-zeile */
+.d-geraet { padding: 12px 14px 8px; border-bottom: 1px solid var(--divider-color, #d9dfe7); }
+.d-geraet .g-satz { font-size: 14px; line-height: 1.4; }
+.d-geraet .g-stand { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; padding-top: 6px; }
+.d-geraet .g-stand .w { font-size: 15px; font-weight: 600; }
+.d-geraet .g-stand .a, .d-geraet .g-grund { font-size: 12px; color: var(--secondary-text-color, #7a8794); }
+.d-geraet .g-grund { padding-top: 2px; }
+.g-ton-gruen { color: var(--success-color, #2f9e44); } .g-ton-orange { color: #e8820c; } .g-ton-rot { color: var(--error-color, #e03131); }
 `;
 
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -1313,6 +1353,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     this._detailMod = null;
     this._fns = null;            // window.DEWO_DETAIL[kennung] oder null
     this._dlgDetail = null;      // DetailAnsicht des offenen Fensters
+    this._dlgGeraet = null;      // SATZ_ANZEIGE_V1: {kasten, zeilen, letzt} des offenen Fensters
     this._detailGrund = "";
     this._detailT = 0;
     this.attachShadow({ mode: "open" });
@@ -2568,7 +2609,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       }
     }
     if (alle) for (const x of this._modell.ansichten) betroffen.add(x.id);   // DETAIL_V1: auch Ansichten ohne Entity (Zusatzkachel ohne Hauptwert)
-    if (!betroffen.size) { this._altTakt(false); return; }
+    const gNeu = this._dlg ? this._geraetNeu() : false;   // SATZ_ANZEIGE_V1: die Sensoren je Geraet stehen nicht in _eidZu
+    if (!betroffen.size) { if (gNeu) this._dialogWerte(); this._altTakt(false); return; }
     for (const x of this._modell.ansichten) if (betroffen.has(x.id)) this._zeichneAnsicht(x);
     for (const g of this._gruppen) if (g.glieder.some((m) => betroffen.has(m.id))) this._zeichneAnsicht(g.x);
     this._fluesse(alle ? null : betroffen);
@@ -3249,6 +3291,9 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     zu.setAttribute("aria-label", "Schlie\u00dfen");
     kopf.appendChild(zu);
     const rumpf = el("div", "d-rumpf");
+    // SATZ_ANZEIGE_V1: im Fenster eines Geraets ganz oben die Regel als ein Satz, darunter Wort + Alter und der Grund
+    const geid = x.art !== "gruppe" && x.art !== "haus" ? this._geraetEid(x.ding) : null;
+    const gk = geid ? this._geraetKasten(rumpf, geid) : null;
     const stand = el("div", "d-stand");
     const sz = el("span", "z", "\u2013"), sw = el("span", "w", ""), sa = el("span", "a", "");
     stand.appendChild(sz);
@@ -3277,6 +3322,13 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     // Werte
     const dinge = x.art === "gruppe" ? [] : x.art === "haus" ? [x.ding].concat(x.geraete) : [x.ding];
     this._dlgZeilen = [];
+    // SATZ_ANZEIGE_V1: Verbraucher-Geraete haben keine eigene Kachel -- im Fenster Verbrauch je Geraet eine Zeile, Antippen = sein Fenster
+    const gz = [];
+    const gesteuert = x.art === "haus" ? x.geraete.map((d) => [d, this._geraetEid(d)]).filter((p) => p[1]) : [];
+    if (gesteuert.length) {
+      rumpf.appendChild(el("div", "d-abschnitt", "Gesteuerte Ger\u00e4te"));
+      for (const p of gesteuert) gz.push(this._geraetZeile(rumpf, p[0], p[1]));
+    }
     rumpf.appendChild(el("div", "d-abschnitt", x.art === "gruppe" ? "Teile \u2013 nur in der Anzeige zusammen, gesteuert wird jedes f\u00fcr sich"
       : x.art === "haus" && x.geraete.length ? "Gemessene Ger\u00e4te und Werte" : "Alle Werte"));
     if (x.art === "gruppe") for (const m of x.glieder) this._dlgZeilen.push(this._teilZeile(rumpf, m));   // GRUPPE_V1: ein Teil antippen = sein Fenster
@@ -3296,10 +3348,11 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     dlg.appendChild(rumpf);
     zu.addEventListener("click", () => this._sicher(() => this._dialogZu()));
     dlg.addEventListener("click", (ev) => this._sicher(() => { if (ev.target === dlg) this._dialogZu(); }));
-    dlg.addEventListener("close", () => this._sicher(() => { dlg.remove(); if (this._dlg === dlg) { this._dlg = null; this._dlgZeilen = []; this._dlgStand = null; if (this._dlgDetail) this._dlgDetail.zu = true; this._dlgDetail = null; } }));
+    dlg.addEventListener("close", () => this._sicher(() => { dlg.remove(); if (this._dlg === dlg) { this._dlg = null; this._dlgZeilen = []; this._dlgStand = null; this._dlgGeraet = null; if (this._dlgDetail) this._dlgDetail.zu = true; this._dlgDetail = null; } }));
     this._bild.appendChild(dlg);
     this._dlg = dlg;
     this._dlgStand = { x: x, z: sz, w: sw, a: sa };
+    this._dlgGeraet = { kasten: gk, zeilen: gz, letzt: new Map() };   // SATZ_ANZEIGE_V1
     this._dialogWerte();
     if (typeof dlg.showModal === "function") dlg.showModal(); else dlg.setAttribute("open", "");
     if (kurve) this._kurveLaden(dlg, kurve, reihen);
@@ -3313,9 +3366,85 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     this._dlg = null;
     this._dlgZeilen = [];
     this._dlgStand = null;
+    this._dlgGeraet = null;   // SATZ_ANZEIGE_V1
     this._kurveNr++;
     try { if (dlg.open) dlg.close(); } catch (e) { /* schon zu */ }
     dlg.remove();
+  }
+  // ---- SATZ_ANZEIGE_V1: Geraete (Sensor je Geraet) im Fenster ----
+  _geraetEid(d) {   // die Entity des Sensors je Geraet, nur wenn es sie gibt (das Geraet stellt die App) -- sonst null
+    if (!d || typeof d.id !== "string" || !GERAET_ID.test(d.id)) return null;
+    const h = this._hass || {};
+    const ents = h.entities && typeof h.entities === "object" ? h.entities : null;
+    const st = h.states && typeof h.states === "object" ? h.states : null;
+    if (!ents || !st) return null;
+    const ende = GERAET_ENDE + d.id;
+    for (const eid of Object.keys(ents)) {
+      const e = ents[eid];
+      if (e && e.platform === GERAET_PLATTFORM && e.translation_key === GERAET_SCHLUESSEL && eid.slice(-ende.length) === ende
+          && st[eid] && typeof st[eid] === "object") return eid;
+    }
+    return null;
+  }
+  _geraetKasten(rumpf, eid) {
+    const k = el("div", "d-geraet");
+    k.setAttribute("data-rolle", "geraet");
+    const satz = el("div", "g-satz", ""), st = el("div", "g-stand"), w = el("span", "w", ""), a = el("span", "a", ""), grund = el("div", "g-grund", "");
+    satz.setAttribute("data-rolle", "geraet-satz");
+    w.setAttribute("data-rolle", "geraet-wort");
+    grund.setAttribute("data-rolle", "geraet-grund");
+    st.appendChild(w);
+    st.appendChild(a);
+    k.appendChild(satz);
+    k.appendChild(st);
+    k.appendChild(grund);
+    rumpf.appendChild(k);
+    return { eid: eid, satz: satz, w: w, a: a, grund: grund, ton: "" };
+  }
+  _geraetZeile(liste, d, eid) {
+    const b = el("button", "d-zeile");
+    b.setAttribute("type", "button");
+    b.setAttribute("data-geraet", d.id);
+    const n = el("span", "d-name", d.name || d.text || d.id), w = el("span", "d-wert", "\u2013"), a = el("span", "d-alter", "\u00a0");
+    b.appendChild(n);
+    b.appendChild(w);
+    b.appendChild(a);
+    liste.appendChild(b);
+    b.addEventListener("click", () => this._sicher(() => this._dialog({ id: d.id, art: "geraet", ding: d, bereich: "strom", def: this._def(d) })));
+    return { eid: eid, w: w, a: a, ton: "" };
+  }
+  _geraetWerte() {   // die Texte aus dem Sensor (nur lesen); ein Sensor, der verschwindet, zeigt 'nicht verfuegbar'
+    const G = this._dlgGeraet;
+    if (!G) return;
+    const st = (this._hass && this._hass.states) || {};
+    const ton = (z, t) => { if (z.ton) z.w.classList.remove("g-ton-" + z.ton); if (t) z.w.classList.add("g-ton-" + t); z.ton = t; };
+    const leer = { satz: "", wort: WORT.unavailable, ton: "rot", stand: null, grund: "" };
+    if (G.kasten) {
+      const t = geraetTexte(st[G.kasten.eid]) || leer;
+      setzeText(G.kasten.satz, t.satz);
+      G.kasten.satz.hidden = !t.satz;
+      setzeText(G.kasten.w, t.wort);
+      setzeText(G.kasten.a, alterT(t.stand));
+      setzeText(G.kasten.grund, t.grund);
+      G.kasten.grund.hidden = !t.grund;
+      ton(G.kasten, t.ton);
+    }
+    for (const z of G.zeilen) {
+      const t = geraetTexte(st[z.eid]) || leer;
+      setzeText(z.w, t.wort);
+      setzeText(z.a, alterT(t.stand));
+      ton(z, t.ton);
+    }
+  }
+  _geraetNeu() {   // hat sich ein Sensor des offenen Fensters geaendert? (sie stehen nicht in _eidZu)
+    const G = this._dlgGeraet;
+    if (!G) return false;
+    const st = (this._hass && this._hass.states) || {};
+    let neu = false;
+    for (const eid of (G.kasten ? [G.kasten.eid] : []).concat(G.zeilen.map((z) => z.eid))) {
+      if (G.letzt.get(eid) !== st[eid]) { G.letzt.set(eid, st[eid]); neu = true; }
+    }
+    return neu;
   }
   _teilZeile(liste, m) {
     const b = el("button", "d-zeile");
@@ -3371,6 +3500,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     }), (e) => this._sicher(() => nein((e && (e.message || e.code)) || e)));
   }
   _dialogWerte() {
+    this._geraetWerte();   // SATZ_ANZEIGE_V1
     const ds = this._dlgStand;
     if (ds) {
       const s = this._stand(ds.x);

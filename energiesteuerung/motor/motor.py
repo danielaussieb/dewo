@@ -1,5 +1,16 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V14 (13.12.2026, Bau 1b Strang G, Vertrag ein/claude/WP_GERAET.md par. 4; Rueckweg: Schalter GERAETE_FOLGE unten auf False --
+"""motor.py -- MOTOR_V15 (14.12.2026, Paket 11, Vertrag ein/claude/PROBE_V1.md par. 2; Rueckweg: Schalter PROBE unten auf False -- dann
+Endpunkt 404 und die Felder fehlen, wie V14): PROBE_V1 -- der Geraete-Selbsttest mit Rueckweg. POST /api/v1/probe (Schluessel wie POST /api/v1/scharf,
+dieselbe Pruefung, derselbe Kopf; POST_PFADE bleibt bei drei, der vierte Pfad haengt am Schalter): Koerper {stellweg, dauer_min, stufe?, delta?,
+trotz_sperre?, von?} legt einen befristeten Auftrag in ~/motor/probe.json (PROBE_V1 {fassung, stellwege: {<sw>: {art, stufe, delta, trotz_sperre, seit,
+bis, von}}}; eine zweite Probe ersetzt die erste) bzw. {stellweg, ende: true} loescht ihn (fehlt er: 200 mit Hinweis). Geprueft: ein Geraet der
+Geraete-Tabelle mit Steller ha_profil (sonst 400), Art aus dem Geraet (schalter ohne Profil, zahl, wp = Profil + ziel.art speicher + bekannte Regel),
+scharf.json traegt scharf true (sonst 409), kein Not-Aus ausser WP (WP_NOT_AUS_V1; sonst 409), dauer_min 1..60, stufe 1..Kontakte (nur schalter),
+|delta| 1..50 (nur zahl, Vorgabe 10), trotz_sperre Bool (sonst 400). Atomar unter motor.lock, eine SCHUTZ-Zeile. GET /api/v1/zustand: geraete.<sw> dazu
+formel ({start, stop, freigabe} je Bool oder null aus dem Kanal wie motor/waechter.py formel_bool; null ohne Formel), probe ({auftrag: Eintrag aus
+probe.json oder null, kanal: kanal.probe oder null}), satz (basis/geraet_satz.py satz(geraet) ueber das Geraet des Standorts; Modul fehlt oder wirft
+-> null; geladen wie basis/geraete_tabelle.py).
+Vorher MOTOR_V14 (13.12.2026, Bau 1b Strang G, Vertrag ein/claude/WP_GERAET.md par. 4; Rueckweg: Schalter GERAETE_FOLGE unten auf False --
 dann der Eintrag wie V13): GERAETE_FOLGE_V1 -- jeder Eintrag geraete.<stellweg> traegt dazu profil (Name des Profils aus dem Geraet,
 schalten.profil; null ohne Profil), folge ({art, schritt} aus dem Feld folge des Kanals; null ohne laufende Folge oder ohne Kanal) und meldung
 ({text, um} aus dem Feld meldung des Kanals -- der Text der letzten Meldung des Treibers statt persistent_notification, um = ihre Zeit wie im Kanal
@@ -154,7 +165,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V14'   # GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V15'   # PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -192,6 +203,13 @@ MARKER_UMGEBUNG = 'MOTOR_STELLER_HOME'   # MARKER_V1: das Heim der Manager (App:
 GERAETE_ZUSTAND = True   # GERAETE_ZUSTAND_V1 (MOTOR_V13). Rueckweg: sed -i 's/^GERAETE_ZUSTAND = True/GERAETE_ZUSTAND = False/' motor/motor.py
 GERAETE_FOLGE = True   # GERAETE_FOLGE_V1 (MOTOR_V14). Rueckweg: sed -i 's/^GERAETE_FOLGE = True/GERAETE_FOLGE = False/' motor/motor.py
 MELDUNG_TEXT_MAX = 500   # GERAETE_FOLGE_V1: Text einer Meldung hoechstens so lang
+PROBE = True   # PROBE_V1 (MOTOR_V15). Rueckweg: sed -i 's/^PROBE = True/PROBE = False/' motor/motor.py
+PROBE_PFAD = '/api/v1/probe'   # PROBE_V1: der vierte schreibende Pfad (nur mit dem Schalter)
+PROBE_DATEI, PROBE_FASSUNG = 'probe.json', 'PROBE_V1'   # PROBE_V1: Leser basis/treiber_geraet.py (TREIBER_GERAET_V4)
+PROBE_DAUER_MAX_MIN = 60   # PROBE_V1: dauer_min 1..60
+PROBE_DELTA_MAX = 50       # PROBE_V1: |delta| 1..50
+PROBE_DELTA_VORGABE = 10   # PROBE_V1: Vorgabe delta der Zahl
+PROBE_WP_REGELN = ('stiebel_wpm_sg4_v1',)   # PROBE_V1: wie basis/treiber_geraet.py WP_REGELN (ist_wp)
 GERAET_KANAL_ALT_S = 300   # GERAETE_ZUSTAND_V1: ein Kanal, der aelter ist, gilt als Fehler (der Treiber laeuft je Minute)
 GERAET_WORTE = ('l\u00e4uft', 'wartet auf Sonne', 'gesperrt', 'aus', 'Fehler')   # GERAETE_ZUSTAND_V1: die Woerter der Anzeige (GERAET_V1 par. 5)
 
@@ -252,6 +270,41 @@ def geraet_meldung(k):   # GERAETE_FOLGE_V1
     um = m.get('um', m.get('zeit'))
     um = um if isinstance(um, str) or (_basis_zahl(um) is not None) else None
     return {'text': m['text'][:MELDUNG_TEXT_MAX], 'um': um[:40] if isinstance(um, str) else um}
+
+
+def geraet_formel(k):   # PROBE_V1
+    """Kanal -> {start, stop, freigabe} je Bool oder None (Teil wie motor/waechter.py formel_bool: dict wert|an|ergebnis, Liste [Bool, ...], Bool);
+    None, wenn der Kanal keine Formel traegt. Wirft nie."""
+    f = k.get('formel') if isinstance(k, dict) else None
+    if not isinstance(f, dict):
+        return None
+
+    def b_(v):
+        if isinstance(v, dict):
+            v = next((v[x] for x in ('wert', 'an', 'ergebnis') if x in v), None)
+        elif isinstance(v, (list, tuple)) and v:
+            v = v[0]
+        return v if isinstance(v, bool) else None
+    return {'start': b_(f.get('start')), 'stop': b_(f.get('stop', f.get('stopp'))), 'freigabe': b_(f.get('freigabe'))}
+
+
+def probe_lesen(ort):   # PROBE_V1
+    """-> {stellweg: Eintrag} aus ~/motor/probe.json; {} wenn sie fehlt, kaputt (auch Verweis, zu gross) oder fremd ist. Wirft nie."""
+    try:
+        d, g = _schutz_json(os.path.join(ort, PROBE_DATEI))
+        sws = d.get('stellwege') if isinstance(d, dict) and d.get('fassung') == PROBE_FASSUNG else None
+        return dict((n, e) for n, e in sws.items() if isinstance(e, dict)) if isinstance(sws, dict) else {}
+    except Exception:   # noqa: BLE001
+        return {}
+
+
+def probe_art(G):   # PROBE_V1: wie basis/treiber_geraet.py probe_art
+    """Geraete-Block -> 'wp' | 'schalter' | 'zahl' | None"""
+    sch = G.get('schalten') if isinstance(G, dict) and isinstance(G.get('schalten'), dict) else {}
+    z = G.get('ziel') if isinstance(G, dict) and isinstance(G.get('ziel'), dict) else {}
+    if sch.get('profil'):
+        return 'wp' if z.get('art') == 'speicher' and z.get('regel') in PROBE_WP_REGELN else None
+    return sch.get('art') if sch.get('art') in ('schalter', 'zahl') else None
 
 
 PLATZHALTER_RE = re.compile(r'\$(kontakt(?::[a-z0-9_]+)?|rolle:[a-z0-9_]+\.[a-z0-9_]+)')   # PROFIL_SCHUTZ_FELDER_V1: wie basis.anlage (ohne $fremd_aus)
@@ -1005,6 +1058,7 @@ class Motor:
         self.stuetze_letzt = None   # {um, code, dateien, verweigert, grund}
         self.stuetze_zaehl = {'listen': 0, 'abrufe': 0, 'abgelehnt': 0}
         self.stuetze_cache = None   # {t, roh, d}: die letzte Auflistung fuer Datei-Abrufe (STUETZE_CACHE_S)
+        self.satz_mod = None   # PROBE_V1: basis/geraet_satz.py (Attrappe im Selbsttest) oder None: geladen wie basis/geraete_tabelle.py
 
     # -- Ablage
     def _cfg(self):
@@ -1719,7 +1773,8 @@ class Motor:
         sws = scharf_lesen(self.ort)
         jetzt = self.uhr()
         out = {}
-        A_ = (self._basis_holen() or (None,))[0] if GERAETE_FOLGE else None   # PROFIL_SCHUTZ_FELDER_V1
+        A_ = (self._basis_holen() or (None,))[0] if (GERAETE_FOLGE or PROBE) else None   # PROFIL_SCHUTZ_FELDER_V1; PROBE_V1 (satz)
+        pj = probe_lesen(self.ort) if PROBE else {}   # PROBE_V1: die Auftraege, einmal je Zustand gelesen
         for e in T['geraete']:
             sw = e.get('stellweg')
             if not sw or e.get('steller') != GT.STELLER_APP:   # nur die Geraete, die die App stellt (Steller ha_profil); die anderen stellt HA
@@ -1747,6 +1802,10 @@ class Motor:
                     out[sw].update(profil=e.get('profil') if isinstance(e.get('profil'), str) else None, folge=geraet_folge(k), meldung=geraet_meldung(k),
                                    ha_regel=[a_ for a_ in (e.get('ha_regel') or []) if isinstance(a_, str)],   # PROFIL_SCHUTZ_FELDER_V1
                                    platzhalter=geraet_platzhalter(A_, e.get('id'), e.get('profil')) if e.get('app') and A_ is not None else ({} if not e.get('profil') else None))
+                if PROBE:   # PROBE_V1 (V15): formel, probe, satz
+                    out[sw].update(soll=dict(k['soll']) if isinstance(k, dict) and isinstance(k.get('soll'), dict) else None,   # PROBE_V1 (Nachtrag): Regel-Soll des Kanals
+                                   formel=geraet_formel(k), probe={'auftrag': pj.get(sw), 'kanal': k.get('probe') if isinstance(k, dict) and isinstance(k.get('probe'), dict) else None},
+                                   satz=self.geraet_satz(A_, e.get('id')) if e.get('app') else None)
                 if e.get('grund') and isinstance(k, dict):
                     out[sw]['grund'] = '%s (Standort: %s)' % (out[sw]['grund'] or '-', e['grund'][:120])
             except Exception as x:
@@ -1755,7 +1814,32 @@ class Motor:
                            'basis': None}
                 if GERAETE_FOLGE:   # GERAETE_FOLGE_V1 (V14)
                     out[sw].update(profil=None, folge=None, meldung=None, ha_regel=[], platzhalter=None)
+                if PROBE:   # PROBE_V1 (V15)
+                    out[sw].update(soll=None, formel=None, probe={'auftrag': pj.get(sw), 'kanal': None}, satz=None)
         return out
+
+    def _satz_modul(self):   # PROBE_V1: basis/geraet_satz.py wie basis/geraete_tabelle.py geladen (App: das Heim der App, sonst neben motor/)
+        if self.satz_mod is not None:
+            return self.satz_mod
+        try:
+            from basis import geraet_satz as GS
+        except ImportError:
+            w_ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+            if w_ not in sys.path:   # PROBE_V1 (ZP KANN 8): nur einmal, nicht je Zustand
+                sys.path.append(w_)
+            from basis import geraet_satz as GS
+        return GS
+
+    def geraet_satz(self, A_, gid):   # PROBE_V1
+        """-> der Regel-Satz des Geraets gid (geraet_satz.satz(geraet) ueber basis.anlage.geraet) oder None (Modul fehlt, wirft, kein Standort). Wirft nie."""
+        try:
+            if A_ is None or not isinstance(gid, str):
+                return None
+            r = self._satz_modul().satz(A_.geraet(gid))
+            json.dumps(r)   # nur, was als JSON geht
+            return r
+        except Exception:   # noqa: BLE001
+            return None
 
     def schutz(self):
         """das Feld schutz des Zustands (Schnittstelle Abschnitt 2). Liest nur."""
@@ -1854,6 +1938,8 @@ class Motor:
 
     def schreibweg(self, pfad, body):
         """ein POST mit gutem Schluessel -> (code, Antwort). Schreibt unter motor.lock."""
+        if PROBE and pfad == PROBE_PFAD:   # PROBE_V1 (V15)
+            return self.probe_schreiben(body)
         von = _von_text(body.get('von'))
         if von is None or len(body.get('von')) > VON_MAX:
             return 400, {'ok': False, 'fehler': 'von fehlt oder ist l\u00e4nger als %d Zeichen' % VON_MAX}
@@ -1923,6 +2009,74 @@ class Motor:
                 self._schutz_log('scharf-Datei neu geschrieben, alle aus (war unlesbar; von %s)' % von)
             self._schutz_log('scharf %s %s (von %s)' % (name, 'an' if wert else 'aus', von))
             return 200, {'ok': True, 'stellweg': name, 'scharf': wert}
+        finally:
+            os.close(fd)
+
+    def probe_schreiben(self, body):   # PROBE_V1 (V15, Vertrag PROBE_V1 par. 2)
+        """POST /api/v1/probe mit gutem Schluessel -> (code, Antwort). {stellweg, dauer_min, stufe?, delta?, trotz_sperre?, von?} legt den Auftrag an
+        (ersetzt einen liegenden), {stellweg, ende: true} loescht ihn. 400: Form/Geraet/Werte; 409: nicht scharf, Not-Aus (ausser WP)."""
+        name = body.get('stellweg')
+        if not isinstance(name, str) or not name:
+            return 400, {'ok': False, 'fehler': 'stellweg (Text) fehlt'}
+        von = _von_text(body.get('von')) if body.get('von') is not None else 'App'
+        if von is None or len(str(body.get('von') or '')) > VON_MAX:
+            return 400, {'ok': False, 'fehler': 'von ist kein Text oder l\u00e4nger als %d Zeichen' % VON_MAX}
+        ende = body.get('ende', False)
+        if not isinstance(ende, bool):
+            return 400, {'ok': False, 'fehler': 'ende ist true oder fehlt'}
+        T = self._geraete()
+        e = next((x for x in (T or {}).get('geraete') or [] if x.get('stellweg') == name and x.get('app') and x.get('steller') == 'ha_profil'), None)
+        if e is None:
+            return 400, {'ok': False, 'fehler': 'unbekannt: %s ist kein Ger\u00e4t mit Steller ha_profil' % name[:40]}
+        if not ende:
+            try:
+                G = self._basis_holen()[0].geraet(e['id'])
+            except Exception as x:   # noqa: BLE001
+                return 400, {'ok': False, 'fehler': 'Ger\u00e4t %s nicht lesbar (%s)' % (e.get('id'), str(x)[:80])}
+            art = probe_art(G)
+            if art is None:
+                return 400, {'ok': False, 'fehler': 'Ger\u00e4t %s kennt keine Probe (Art)' % e.get('id')}
+            dauer, stufe, delta, trotz = body.get('dauer_min'), body.get('stufe'), body.get('delta'), body.get('trotz_sperre', False)
+            nk = len((G.get('schalten') or {}).get('kontakte') or [])
+            if not isinstance(dauer, int) or isinstance(dauer, bool) or not 1 <= dauer <= PROBE_DAUER_MAX_MIN:
+                return 400, {'ok': False, 'fehler': 'dauer_min ganze Zahl 1..%d' % PROBE_DAUER_MAX_MIN}
+            if stufe is not None and (art != 'schalter' or not isinstance(stufe, int) or isinstance(stufe, bool) or not 1 <= stufe <= nk):
+                return 400, {'ok': False, 'fehler': 'stufe nur am Schalter, 1..%d' % nk}
+            if delta is not None and (art != 'zahl' or not isinstance(delta, (int, float)) or isinstance(delta, bool) or not math.isfinite(float(delta))
+                                      or not 1 <= abs(delta) <= PROBE_DELTA_MAX):
+                return 400, {'ok': False, 'fehler': 'delta nur an der Zahl, |delta| 1..%d' % PROBE_DELTA_MAX}
+            if not isinstance(trotz, bool):
+                return 400, {'ok': False, 'fehler': 'trotz_sperre ist true oder false'}
+            sws = scharf_lesen(self.ort)
+            if not (isinstance(sws, dict) and isinstance(sws.get(name), dict) and sws[name].get('scharf') is True):
+                return 409, {'ok': False, 'grund': '%s ist nicht scharf (scharf.json ohne Eintrag true) -- die Probe w\u00fcrde nichts stellen' % name}
+            na = not_aus_lesen(self.ort)
+            if na is not None and art != 'wp':   # WP_NOT_AUS_V1: der Not-Aus trifft die WP nicht
+                return 409, {'ok': False, 'grund': 'Not-Aus: %s' % na.get('grund')}
+        fd = self._schutz_sperre()
+        if fd is None:
+            return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
+        try:
+            p = os.path.join(self.ort, PROBE_DATEI)
+            alt = probe_lesen(self.ort)
+            if ende:
+                if name not in alt:
+                    return 200, {'ok': True, 'stellweg': name, 'probe': None, 'hinweis': 'keine Probe f\u00fcr %s' % name}
+                alt.pop(name)
+                if os.path.islink(p):
+                    os.remove(p)
+                schutz_atomar(p, {'fassung': PROBE_FASSUNG, 'stellwege': alt})
+                self._schutz_log('probe %s ende (von %s)' % (name, von))
+                return 200, {'ok': True, 'stellweg': name, 'probe': None}
+            t = self.uhr()
+            alt[name] = {'art': art, 'stufe': (nk if stufe is None else stufe) if art == 'schalter' else None,
+                         'delta': (PROBE_DELTA_VORGABE if delta is None else delta) if art == 'zahl' else None, 'trotz_sperre': trotz,
+                         'seit': jetzt_iso(t), 'bis': jetzt_iso(t + 60 * dauer), 'von': von}
+            if os.path.islink(p) or os.path.isdir(p):   # ein Verweis oder Ordner ist kaputt: weg, dann eine echte Datei
+                shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
+            schutz_atomar(p, {'fassung': PROBE_FASSUNG, 'stellwege': alt})
+            self._schutz_log('probe %s %d min%s (von %s)' % (name, dauer, ' trotz Sperre' if trotz else '', von))
+            return 200, {'ok': True, 'stellweg': name, 'probe': alt[name]}
         finally:
             os.close(fd)
 
@@ -2405,7 +2559,7 @@ class Motor:
                 if not self._lan():
                     return self._antwort(403, {'fehler': 'nur LAN'})
                 u = urlparse(self.path)
-                if u.path not in POST_PFADE or u.query:
+                if (u.path not in POST_PFADE and not (PROBE and u.path == PROBE_PFAD)) or u.query:   # PROBE_V1: der vierte Pfad nur mit dem Schalter
                     return self._antwort(404, {'fehler': 'unbekannt: %s' % u.path[:80]})
                 cl = self.headers.get('Content-Length')
                 if cl is None:
@@ -3605,6 +3759,7 @@ def selbsttest():
         selbsttest_stuetze(ck, tmp)   # STUETZE_V1
         selbsttest_marker(ck, tmp)   # MARKER_V1
         selbsttest_geraete_zustand(ck, tmp)   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (MOTOR_V13)
+        selbsttest_probe(ck, tmp)   # PROBE_V1 (MOTOR_V15)
     except Exception:
         ck(False, 'Ausnahme im Selbsttest: %s' % traceback.format_exc(limit=4).strip().replace(chr(10), ' | ')[-600:])
     finally:
@@ -4289,7 +4444,8 @@ def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_
         z = m.zustand()
         g = (z.get('geraete') or {}).get('ding_luefter') or {}
         ck(sorted(z.get('geraete') or {}) == ['ding_luefter'] and sorted(g) == sorted(['id', 'name', 'status', 'wort', 'grund', 'stufe', 'steller',
-           'scharf', 'stellt_hier', 'zeuge', 'stand', 'alter_s', 'basis', 'profil', 'folge', 'meldung', 'ha_regel', 'platzhalter']), 'Feld geraete je Stellweg mit den Feldern des Vertrags (%s)' % sorted(g))
+           'scharf', 'stellt_hier', 'zeuge', 'stand', 'alter_s', 'basis', 'profil', 'folge', 'meldung', 'ha_regel', 'platzhalter']
+                                                                     + (['soll', 'formel', 'probe', 'satz'] if PROBE else [])), 'Feld geraete je Stellweg mit den Feldern des Vertrags (%s)' % sorted(g))
         ck(g.get('profil') is None and g.get('folge') is None and g.get('meldung') is None and g.get('ha_regel') == ['automation.luefter'] and g.get('platzhalter') == {},
            'GERAETE_FOLGE_V1: Luefter ohne Profil und ohne Kanal -> profil, folge, meldung null; ha_regel aus dem Geraet; platzhalter {} (ohne Profil)')
         # PROFIL_SCHUTZ_FELDER_V1: geraet_platzhalter an einer Attrappe von basis.anlage
@@ -4449,6 +4605,217 @@ def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_
             os.environ[MARKER_UMGEBUNG] = alt_env
 
 
+class _AnlageProbe(_AnlageGeraete):   # PROBE_V1: dazu geraet(id) und profil(id) wie basis.anlage (ANLAGE_V21)
+    def _dinge(s):
+        return json.load(open(os.path.join(s.o, 'anlage.json'))).get('dinge') or []
+
+    def geraet(s, i):
+        for x in s._dinge():
+            if x.get('id') == i and isinstance(x.get('geraet'), dict):
+                return dict(x['geraet'], id=i)
+        raise KeyError(i)
+
+    def profil(s, i):
+        k = ((s.geraet(i).get('schalten') or {}).get('kontakte') or [{}])[0].get('entity')
+        return {'ein': [{'dienst': 'switch.turn_on', 'entity': k}], 'aus': [{'dienst': 'switch.turn_off', 'entity': k}], 'halten': {'ein': [], 'aus': []}}
+
+
+def selbsttest_probe(ck, tmp):   # PROBE_V1 (MOTOR_V15)
+    """POST /api/v1/probe (Schluessel wie scharf, nicht scharf 409, Not-Aus 409 ausser WP, dauer/stufe/delta/trotz_sperre 400, ende), Zustand formel/probe/satz,
+    Schalter PROBE = False -> 404 und die Felder fehlen."""
+    import http.client
+    import secrets
+    import types
+    global PROBE
+    hs = os.path.join(tmp, 'hs_probe')
+    ort, an = os.path.join(hs, 'motor'), os.path.join(hs, 'anlage')
+    os.makedirs(ort)
+    os.makedirs(an)
+    json.dump({'port': 0, 'bind': '127.0.0.1'}, open(os.path.join(ort, 'motor.json'), 'w'))
+    j = [float(int(time.time()))]
+    A = _AnlageProbe(an)
+    alt_env = os.environ.pop(MARKER_UMGEBUNG, None)
+    G_L = {'fassung': 'GERAET_V1', 'name': 'Luefter', 'ha_regel': ['automation.p_luefter'],
+           'schalten': {'art': 'schalter', 'kontakte': [{'id': 'luefter', 'entity': 'switch.p_luefter'}], 'normal': 'aus', 'profil': None}}
+    G_B = {'fassung': 'GERAET_V1', 'name': 'Bad', 'ha_regel': ['automation.p_bad'],
+           'schalten': {'art': 'schalter', 'kontakte': [{'id': 'oben', 'entity': 'switch.p_oben'}, {'id': 'unten', 'entity': 'switch.p_unten'}], 'normal': 'aus', 'profil': None}}
+    G_H = {'fassung': 'GERAET_V1', 'name': 'Kurve', 'stellweg': 'heizkurve', 'ha_regel': ['automation.p_hk'],
+           'schalten': {'art': 'zahl', 'entity': 'input_number.p_hk', 'bereich': [-100, 100], 'normal': 'basis', 'profil': None}}
+    G_W = {'fassung': 'GERAET_V1', 'name': 'WP', 'stellweg': 'sg_ready', 'ha_regel': ['automation.p_wp'], 'ziel': {'art': 'speicher', 'regel': 'stiebel_wpm_sg4_v1'},
+           'schalten': {'art': 'schalter', 'kontakte': [{'id': 'sg4', 'entity': 'switch.p_sg4'}], 'normal': 'aus', 'profil': 'p'}}
+    G_E = {'fassung': 'GERAET_V1', 'name': 'Empf', 'ha_regel': [], 'schalten': {'art': 'empfehlung', 'normal': 'aus', 'profil': None}}
+    json.dump({'standort': 'Test', 'dinge': [{'id': 'luefter', 'geraet': G_L}, {'id': 'bad', 'geraet': G_B}, {'id': 'haus', 'geraet': G_H},
+                                             {'id': 'waermepumpe', 'geraet': G_W}, {'id': 'empf', 'geraet': G_E}],
+               'stellwege': {'ding_luefter': 'ha_profil', 'ding_bad': 'ha_profil', 'heizkurve': 'ha_profil', 'sg_ready': 'ha_profil', 'ding_empf': 'ha_profil'}},
+              open(os.path.join(an, 'anlage.json'), 'w'))
+    m = None
+    try:
+        m = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+                  basis=(A, _TreiberAttrappe), uhr=lambda: j[0])
+        m.herzschlag = j[0]
+        ck(sorted(m.geraete_stellwege()) == ['ding_bad', 'ding_empf', 'ding_luefter', 'heizkurve', 'sg_ready'], 'PROBE_V1 Testlage: fuenf Geraete mit ha_profil (%s)' % m.geraete_stellwege())
+        port = m.http_start()
+        S = secrets.token_hex(32)
+        with open(os.path.join(ort, SCHLUESSEL_DATEI), 'w') as f:
+            f.write(S + '\n')
+
+        def post(pfad, body, kopf=True, schl=None):
+            c = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+            b = json.dumps(body).encode()
+            h_ = {'Content-Length': str(len(b))}
+            if kopf:
+                h_[SCHLUESSEL_KOPF] = S if schl is None else schl
+            c.request('POST', pfad, body=b, headers=h_)
+            r = c.getresponse()
+            out = (r.status, json.loads(r.read().decode('utf-8')))
+            c.close()
+            return out
+
+        def pr(**b):
+            return post(PROBE_PFAD, b)
+        pp = os.path.join(ort, PROBE_DATEI)
+
+        def datei():
+            return json.load(open(pp)) if os.path.exists(pp) else None
+        # Schluessel wie scharf
+        for wie, kw in (('ohne Schluessel', {'kopf': False}), ('falscher Schluessel', {'schl': '0' * 64})):
+            a_ = post(PROBE_PFAD, {'stellweg': 'ding_luefter', 'dauer_min': 3}, **kw)
+            b_ = post('/api/v1/scharf', {'stellweg': 'ding_luefter', 'scharf': True, 'von': 'T'}, **kw)
+            ck(a_[0] == b_[0] and a_[0] in (401, 403) and datei() is None, 'PROBE_V1 POST probe %s -> %s wie scharf (%s), nichts geschrieben' % (wie, a_[0], b_[0]))
+        st, a_ = pr(stellweg='ding_luefter', dauer_min=3)
+        ck(st == 409 and datei() is None, 'PROBE_V1 nicht scharf (kein Eintrag) -> 409, nichts geschrieben (%s %s)' % (st, a_))
+        sc = os.path.join(ort, SCHARF_DATEI)
+        schutz_atomar(sc, {'fassung': SCHARF_FASSUNG, 'stellwege': {n_: {'scharf': n_ != 'ding_bad', 'seit': jetzt_iso(j[0]), 'von': 'T'}
+                                                                     for n_ in ('ding_luefter', 'ding_bad', 'heizkurve', 'sg_ready', 'ding_empf')}})
+        ck(pr(stellweg='ding_bad', dauer_min=3)[0] == 409 and datei() is None, 'PROBE_V1 scharf.json Eintrag false -> 409')
+        for d_ in (0, 61, '5', True, 2.5, None):
+            ck(pr(stellweg='ding_luefter', dauer_min=d_)[0] == 400 and datei() is None, 'PROBE_V1 dauer_min %r -> 400' % (d_,))
+        for wie, b in (('stufe 2 bei einem Kontakt', {'stufe': 2}), ('stufe 0', {'stufe': 0}), ('delta am Schalter', {'delta': 10}),
+                       ('trotz_sperre kein Bool', {'trotz_sperre': 'ja'}), ('ende kein Bool', {'ende': 'ja'}), ('von zu lang', {'von': 'x' * 80})):
+            ck(pr(stellweg='ding_luefter', dauer_min=3, **b)[0] == 400 and datei() is None, 'PROBE_V1 %s -> 400' % wie)
+        for wie, n_ in (('unbekannter Stellweg', 'ding_gibtsnicht'), ('Empfehlung kennt keine Probe', 'ding_empf'), ('kein Text', 7)):
+            ck(pr(stellweg=n_, dauer_min=3)[0] == 400 and datei() is None, 'PROBE_V1 %s -> 400' % wie)
+        st, a_ = pr(stellweg='ding_luefter', dauer_min=3, von='Werkzeug')
+        d = datei() or {}
+        e_ = (d.get('stellwege') or {}).get('ding_luefter') or {}
+        ck(st == 200 and d.get('fassung') == PROBE_FASSUNG and e_.get('art') == 'schalter' and e_.get('stufe') == 1 and e_.get('delta') is None
+           and e_.get('trotz_sperre') is False and e_.get('von') == 'Werkzeug' and e_.get('seit') == jetzt_iso(j[0]) and e_.get('bis') == jetzt_iso(j[0] + 180)
+           and a_.get('probe') == e_, 'PROBE_V1 Schalter 3 min -> 200, Eintrag art schalter, stufe alle, seit/bis 3 min (%s)' % e_)
+        st, a_ = pr(stellweg='ding_luefter', dauer_min=5, trotz_sperre=True)
+        e_ = datei()['stellwege']['ding_luefter']
+        ck(st == 200 and e_['bis'] == jetzt_iso(j[0] + 300) and e_['trotz_sperre'] is True and e_['von'] == 'App', 'PROBE_V1 zweite Probe ersetzt die erste (5 min, trotz_sperre)')
+        st, a_ = pr(stellweg='heizkurve', dauer_min=4)
+        e_ = datei()['stellwege'].get('heizkurve') or {}
+        ck(st == 200 and e_.get('art') == 'zahl' and e_.get('delta') == PROBE_DELTA_VORGABE and e_.get('stufe') is None and 'ding_luefter' in datei()['stellwege'],
+           'PROBE_V1 Zahl: delta Vorgabe 10, der andere Auftrag bleibt (%s)' % e_)
+        for d_ in (0, 51, -51, '10', True):
+            ck(pr(stellweg='heizkurve', dauer_min=4, delta=d_)[0] == 400, 'PROBE_V1 Zahl delta %r -> 400' % (d_,))
+        ck(pr(stellweg='heizkurve', dauer_min=4, stufe=1)[0] == 400, 'PROBE_V1 stufe an der Zahl -> 400')
+        ck(pr(stellweg='heizkurve', dauer_min=4, delta=-20)[0] == 200 and datei()['stellwege']['heizkurve']['delta'] == -20, 'PROBE_V1 Zahl delta -20 -> 200')
+        ck(probe_art(dict(G_W, ziel={'art': 'speicher', 'regel': 'unbekannt_v9'})) is None and probe_art(G_W) == 'wp' and probe_art(G_H) == 'zahl'
+           and probe_art(G_E) is None, 'PROBE_V1 Art: WP nur mit bekannter Regel, Empfehlung keine')
+        ck(pr(stellweg='ding_bad', dauer_min=3)[0] == 409, 'PROBE_V1 zwei Kontakte, nicht scharf -> 409 (Reihenfolge: Werte vor scharf egal, scharf gilt)')
+        st, a_ = pr(stellweg='sg_ready', dauer_min=50)
+        ck(st == 200 and datei()['stellwege']['sg_ready']['art'] == 'wp' and datei()['stellwege']['sg_ready']['stufe'] is None, 'PROBE_V1 WP -> art wp, 50 min')
+        schutz_atomar(os.path.join(ort, NOT_AUS_DATEI), {'fassung': NOT_AUS_FASSUNG, 'seit': jetzt_iso(j[0]), 'von': 'T'})
+        ck(pr(stellweg='ding_luefter', dauer_min=3)[0] == 409 and pr(stellweg='sg_ready', dauer_min=50)[0] == 200,
+           'PROBE_V1 Not-Aus: Schalter -> 409, WP -> 200 (WP_NOT_AUS_V1)')
+        os.remove(os.path.join(ort, NOT_AUS_DATEI))
+        # Zustand: probe, formel, satz
+        kd = os.path.join(hs, 'treiber', 'sg_ready')
+        os.makedirs(kd)
+        kp = {'art': 'wp', 'phase': 'laeuft', 'grund': 'Test'}
+        json.dump({'status': 'OK', 'stand': jetzt_iso(j[0] - 20), 'stufe': 1, 'probe': kp, 'soll': {'sg4': 'on'},
+                   'formel': {'start': {'an': True, 'teile': {}}, 'stopp': [False, {}], 'freigabe': {'wert': 'on'}}}, open(os.path.join(kd, 'kanal.json'), 'w'))
+        m.satz_mod = types.SimpleNamespace(satz=lambda g_: {'id': g_.get('id'), 'regeln': ['a']})
+        G_ = m.zustand()['geraete']
+        gw = G_['sg_ready']
+        ck(gw.get('formel') == {'start': True, 'stop': False, 'freigabe': None}, 'PROBE_V1 formel aus dem Kanal (an / Liste / wert, stopp als stop) (%s)' % gw.get('formel'))
+        ck(gw.get('probe') == {'auftrag': datei()['stellwege']['sg_ready'], 'kanal': kp}, 'PROBE_V1 probe {auftrag, kanal}')
+        ck(gw.get('soll') == {'sg4': 'on'} and G_['ding_luefter'].get('soll') is None, 'PROBE_V1 soll aus dem Kanal durchgereicht (dict), ohne Kanal null')
+        json.dump({'status': 'OK', 'stand': jetzt_iso(j[0] - 20), 'stufe': 1, 'soll': 'on'}, open(os.path.join(kd, 'kanal.json'), 'w'))
+        ck(m.zustand()['geraete']['sg_ready'].get('soll') is None, 'PROBE_V1 soll kein Objekt -> null')
+        json.dump({'status': 'OK', 'stand': jetzt_iso(j[0] - 20), 'stufe': 1, 'probe': kp, 'soll': {'sg4': 'on'},
+                   'formel': {'start': {'an': True, 'teile': {}}, 'stopp': [False, {}], 'freigabe': {'wert': None}}}, open(os.path.join(kd, 'kanal.json'), 'w'))
+        ck(gw.get('satz') == {'id': 'waermepumpe', 'regeln': ['a']} and G_['ding_luefter'].get('satz') == {'id': 'luefter', 'regeln': ['a']},
+           'PROBE_V1 satz aus geraet_satz.satz(geraet) des Standorts')
+        ck(G_['ding_luefter'].get('formel') is None and G_['ding_luefter'].get('probe') == {'auftrag': datei()['stellwege']['ding_luefter'], 'kanal': None},
+           'PROBE_V1 ohne Kanal: formel null, probe.kanal null, auftrag aus probe.json')
+
+        def wirft(g_):
+            raise ValueError('kaputt')
+        m.satz_mod = types.SimpleNamespace(satz=wirft)
+        ck(m.zustand()['geraete']['sg_ready'].get('satz') is None, 'PROBE_V1 satz wirft -> null')
+        m.satz_mod = types.SimpleNamespace(satz=lambda g_: {'x': object()})
+        ck(m.zustand()['geraete']['sg_ready'].get('satz') is None, 'PROBE_V1 satz nicht als JSON -> null')
+        m.satz_mod = None
+        m._satz_modul = lambda: (_ for _ in ()).throw(ImportError('basis.geraet_satz fehlt'))
+        ck(m.zustand()['geraete']['sg_ready'].get('satz') is None, 'PROBE_V1 Modul fehlt -> null')
+        del m._satz_modul
+        import basis as _b0   # ZP KANN 8: Modul fehlt (Import scheitert) -> null, sys.path waechst nicht je Zustand
+        alt0_m, alt0_a = sys.modules.get('basis.geraet_satz', 0), getattr(_b0, 'geraet_satz', 0)
+        sys.modules['basis.geraet_satz'] = None
+        if alt0_a != 0:
+            delattr(_b0, 'geraet_satz')
+        try:
+            m.zustand()
+            n_p = len(sys.path)
+            m.zustand()
+            m.zustand()
+            ck(len(sys.path) == n_p and m.zustand()['geraete']['sg_ready'].get('satz') is None, 'PROBE_V1 ZP KANN 8: Modul fehlt -> null, sys.path waechst nicht')
+        finally:
+            if alt0_m == 0:
+                sys.modules.pop('basis.geraet_satz', None)
+            else:
+                sys.modules['basis.geraet_satz'] = alt0_m
+            if alt0_a != 0:
+                _b0.geraet_satz = alt0_a
+        import basis as _b
+        fake = types.ModuleType('basis.geraet_satz')
+        fake.satz = lambda g_: {'geladen': True}
+        alt_mod, alt_attr = sys.modules.get('basis.geraet_satz'), getattr(_b, 'geraet_satz', None)
+        sys.modules['basis.geraet_satz'] = fake
+        _b.geraet_satz = fake
+        try:
+            ck(m.zustand()['geraete']['sg_ready'].get('satz') == {'geladen': True}, 'PROBE_V1 satz: Import ueber basis wie geraete_tabelle')
+        finally:
+            if alt_mod is None:
+                sys.modules.pop('basis.geraet_satz', None)
+            else:
+                sys.modules['basis.geraet_satz'] = alt_mod
+            if alt_attr is None:
+                delattr(_b, 'geraet_satz')
+            else:
+                _b.geraet_satz = alt_attr
+        # ende
+        st, a_ = pr(stellweg='ding_luefter', ende=True)
+        ck(st == 200 and 'ding_luefter' not in datei()['stellwege'] and 'heizkurve' in datei()['stellwege'], 'PROBE_V1 ende -> 200, nur dieser Eintrag weg')
+        st, a_ = pr(stellweg='ding_luefter', ende=True)
+        ck(st == 200 and a_.get('hinweis') and a_.get('probe') is None, 'PROBE_V1 ende ohne Eintrag -> 200 mit Hinweis')
+        ck(pr(stellweg='ding_bad', ende=True)[0] == 200, 'PROBE_V1 ende geht auch ohne scharf')
+        json.dump({'fassung': 'PROBE_V0', 'stellwege': {'heizkurve': {'art': 'zahl'}}}, open(pp, 'w'))
+        ck(m.zustand()['geraete']['heizkurve']['probe']['auftrag'] is None, 'PROBE_V1 fremde Fassung von probe.json: kein Auftrag')
+        open(pp, 'w').write('{kaputt')
+        ck(m.zustand()['geraete']['heizkurve']['probe']['auftrag'] is None and pr(stellweg='heizkurve', dauer_min=4)[0] == 200
+           and datei()['stellwege']['heizkurve']['art'] == 'zahl', 'PROBE_V1 kaputte probe.json: kein Auftrag; neue Probe schreibt sie neu')
+        lg = open(os.path.join(ort, 'lauf', 'ereignisse.log')).read()
+        ck('SCHUTZ: probe heizkurve 4 min' in lg and 'SCHUTZ: probe ding_luefter ende' in lg and S not in lg, 'PROBE_V1 SCHUTZ-Zeilen im Log, nie der Schluessel')
+        # Rueckweg: PROBE = False -> 404, Felder fehlen
+        PROBE = False
+        try:
+            st, a_ = pr(stellweg='heizkurve', dauer_min=4)
+            g_ = m.zustand()['geraete']['heizkurve']
+        finally:
+            PROBE = True
+        ck(st == 404 and not any(k_ in g_ for k_ in ('soll', 'formel', 'probe', 'satz')), 'PROBE_V1 Schalter aus: POST probe 404, Felder formel/probe/satz fehlen (%s)' % st)
+        ck(POST_PFADE == ('/api/v1/not_aus', '/api/v1/not_aus_aufheben', '/api/v1/scharf'), 'PROBE_V1 POST_PFADE bleibt bei drei (der vierte Pfad haengt am Schalter)')
+    finally:
+        if m is not None and m.server is not None:
+            m.server.shutdown()
+        if alt_env is not None:
+            os.environ[MARKER_UMGEBUNG] = alt_env
+
+
 MUTANTEN = [   # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
     ("        if e.get('art') != 'zahl':\n            return None", "        if False:\n            return None", 'BASIS_ZUSTAND_V1: basis nur fuer Zahl-Geraete'),
     ("        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))", "        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK)", 'BASIS_ZUSTAND_V1: basis.json nie ueber einen Verweis'),
@@ -4468,6 +4835,31 @@ MUTANTEN = [   # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel ka
     ("out[sw].update(profil=e.get('profil') if isinstance(e.get('profil'), str) else None, folge=", "out[sw].update(profil=None, folge=", 'V14: profil aus dem Geraet'),
     ("            if not isinstance(e, str) or not re.match(r'^[a-z_]+\\.[a-z0-9_]+$', e):\n                return None", "            if not isinstance(e, str):\n                return None", 'V14: Platzhalter nur einzelne Entity'),
     ("                k = next((k for k in K if m == '$kontakt' or k.get('id') == m[9:]), None)", "                k = K[0] if K else None", 'V14: $kontakt:<id> den genannten Kontakt'),
+    # PROBE_V1 (MOTOR_V15)
+    ("                if (u.path not in POST_PFADE and not (PROBE and u.path == PROBE_PFAD)) or u.query:", "                if (u.path not in POST_PFADE and not (u.path == PROBE_PFAD)) or u.query:", 'V15: PROBE = False -> 404'),
+    ("            if not (isinstance(sws, dict) and isinstance(sws.get(name), dict) and sws[name].get('scharf') is True):\n                return 409", "            if False:\n                return 409", 'V15: Probe nur scharf'),
+    ("            if na is not None and art != 'wp':", "            if na is not None and False:", 'V15: Not-Aus 409 (ausser WP)'),
+    ("            if na is not None and art != 'wp':", "            if False:", 'V15: WP trotz Not-Aus'),
+    ("not 1 <= dauer <= PROBE_DAUER_MAX_MIN:", "not 1 <= dauer:", 'V15: dauer_min hoechstens 60'),
+    ("not isinstance(stufe, int) or isinstance(stufe, bool) or not 1 <= stufe <= nk):", "not isinstance(stufe, int) or isinstance(stufe, bool) or not 1 <= stufe):", 'V15: stufe hoechstens Kontakte'),
+    ("                                      or not 1 <= abs(delta) <= PROBE_DELTA_MAX):", "                                      or not 1 <= abs(delta)):", 'V15: |delta| hoechstens 50'),
+    ("            if not isinstance(trotz, bool):\n                return 400", "            if False:\n                return 400", 'V15: trotz_sperre Bool'),
+    ("'delta': (PROBE_DELTA_VORGABE if delta is None else delta) if art == 'zahl' else None", "'delta': delta if art == 'zahl' else None", 'V15: delta Vorgabe 10'),
+    ("'stufe': (nk if stufe is None else stufe) if art == 'schalter' else None", "'stufe': stufe if art == 'schalter' else None", 'V15: stufe Vorgabe alle'),
+    ("'bis': jetzt_iso(t + 60 * dauer)", "'bis': jetzt_iso(t + 60 * PROBE_DAUER_MAX_MIN)", 'V15: bis = seit + dauer'),
+    ("                alt.pop(name)\n", "                pass\n", 'V15: ende loescht den Eintrag'),
+    ("        return 'wp' if z.get('art') == 'speicher' and z.get('regel') in PROBE_WP_REGELN else None", "        return 'wp'", 'V15: WP nur mit bekannter Regel'),
+    ("    return sch.get('art') if sch.get('art') in ('schalter', 'zahl') else None", "    return sch.get('art')", 'V15: Empfehlung kennt keine Probe'),
+    ("        return v if isinstance(v, bool) else None\n    return {'start'", "        return v\n    return {'start'", 'V15: formel nur Bool'),
+    ("'stop': b_(f.get('stop', f.get('stopp')))", "'stop': b_(f.get('stop'))", 'V15: formel stopp als stop'),
+    ("next((v[x] for x in ('wert', 'an', 'ergebnis') if x in v), None)\n        elif isinstance(v, (list, tuple)) and v:\n            v = v[0]\n        return v if isinstance(v, bool) else None\n    return",
+     "next((v[x] for x in ('wert', 'an', 'ergebnis') if x in v), None)\n        return v if isinstance(v, bool) else None\n    return", 'V15: formel als Liste'),
+    ("            r = self._satz_modul().satz(A_.geraet(gid))\n            json.dumps(r)", "            r = self._satz_modul().satz(A_.geraet(gid))", 'V15: satz nur als JSON'),
+    ("'kanal': k.get('probe') if isinstance(k, dict) and isinstance(k.get('probe'), dict) else None}", "'kanal': None}", 'V15: probe.kanal aus dem Kanal'),
+    ("                    out[sw].update(soll=dict(k['soll']) if isinstance(k, dict) and isinstance(k.get('soll'), dict) else None,", "                    out[sw].update(soll=None,", 'V15 Nachtrag: soll aus dem Kanal'),
+    ("                    out[sw].update(soll=dict(k['soll']) if isinstance(k, dict) and isinstance(k.get('soll'), dict) else None,", "                    out[sw].update(soll=k.get('soll') if isinstance(k, dict) else None,", 'V15 Nachtrag: soll nur als Objekt'),
+    ("            if w_ not in sys.path:   # PROBE_V1 (ZP KANN 8)", "            if True:   # PROBE_V1 (ZP KANN 8)", 'V15 ZP KANN 8: sys.path nur einmal'),
+    ("        sws = d.get('stellwege') if isinstance(d, dict) and d.get('fassung') == PROBE_FASSUNG else None", "        sws = d.get('stellwege') if isinstance(d, dict) else None", 'V15: probe.json nur eigene Fassung'),
 ]
 
 
