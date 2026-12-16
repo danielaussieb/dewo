@@ -138,6 +138,13 @@
   `rechner.json`) legt die App den Schl&uuml;ssel des Schreibwegs beim ersten Start selbst an (`eigen.schluessel` in ihren Daten, nicht in der
   Sicherung) und gibt ihn mit ihrer Meldung an Home Assistant; die Integration (ab 1.15.1) legt daraus `/config/energiesteuerung/.motor_schluessel`
   an. Nach einer Neuinstallation der App entsteht ein neuer Schl&uuml;ssel; die Integration holt ihn beim n&auml;chsten Befehl von selbst.
+  Ausnahme Not-Aus: er fragt die Meldung der App nur, wenn die Datei fehlt. Liegt nach einer Neuinstallation noch der alte Schl&uuml;ssel,
+  lehnt die App einen Not-Aus ab, bis ein anderer Befehl (etwa &bdquo;Konfigurieren&ldquo; &rarr; Ger&auml;te) den Schl&uuml;ssel erneuert hat &ndash;
+  nach einer Neuinstallation also einmal einen anderen Befehl geben.
+
+- **Plan nach einer &Auml;nderung (ab 0.18.2):** nach &bdquo;&Uuml;bernehmen&ldquo;, &bdquo;Entfernen&ldquo;, &bdquo;Einschalten&ldquo; oder
+  &bdquo;Ausschalten&ldquo; eines Ger&auml;ts und nach &Auml;nderungen an Zielen oder Einstellungen rechnet die App sofort einen neuen Plan (nicht in
+  den Minuten 7 bis 9 jedes Viertels &ndash; dort rechnet sie ohnehin). Ein neues Ger&auml;t wirkt damit nach etwa einer Minute.
 
 ## Startpr&uuml;fung
 

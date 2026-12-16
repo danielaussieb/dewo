@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.2
+
+- Neu: nach &bdquo;&Uuml;bernehmen&ldquo;, &bdquo;Entfernen&ldquo;, &bdquo;Einschalten&ldquo; oder &bdquo;Ausschalten&ldquo; eines Ger&auml;ts (und nach
+  &Auml;nderungen an Zielen oder Einstellungen) rechnet die App sofort einen neuen Plan. Vorher wirkte ein neues Ger&auml;t erst mit dem
+  n&auml;chsten Plan, also bis zu 15 Minuten sp&auml;ter, und der Selbsttest wurde in dieser Zeit abgelehnt.
+
 ## 0.18.1
 
 - Korrektur: an einem Standort ohne eigenen Rechner fehlte der Schl&uuml;ssel des Schreibwegs &ndash; &bdquo;&Uuml;bernehmen&ldquo;, Test, &bdquo;Scharf&ldquo;

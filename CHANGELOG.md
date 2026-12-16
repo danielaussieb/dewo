@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.2 (App)
+
+- Nach einer &Auml;nderung an einem Ger&auml;t (&Uuml;bernehmen, Entfernen, Ein- oder Ausschalten) rechnet die App sofort einen neuen Plan &ndash;
+  ein neues Ger&auml;t wirkt gleich. Die Integration bleibt 1.15.1.
+
 ## 1.15.1 (Integration) und 0.18.1 (App)
 
 - Am Standort ohne eigenen Rechner legt die App den Schl&uuml;ssel des Schreibwegs selbst an; die Integration &uuml;bernimmt ihn aus der Meldung der

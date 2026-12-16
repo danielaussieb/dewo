@@ -1,5 +1,16 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V20, 15.12.2026, App 0.18.0, Paket 13 / Bau 2b Strang B, Vertrag
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V22, 16.12.2026, App 0.18.2, Bau 3; Entscheidung des Betreibers 16.12.: ein neues Geraet
+soll sofort wirken; Rueckweg: Schalter PLAN_NACH_GERAET unten auf False -- dann wie V21):
+  PLAN_NACH_GERAET_V1  Liegt im Ordner des Motors der App (/data/motor) ein Auftrag plan_auftrag.json (PLAN_AUFTRAG_V1; schreibt motor.py MOTOR_V17
+                     PLAN_ANSTOSS_V1 nach Uebernehmen, Entfernen, Zielen, Einstellungen und nach Ein-/Ausschalten eines Geraets), rechnet die App die
+                     ganze Kette sofort (kette_ganz: zeitreihe, waermefelder, verteiler, zeitstrahl), damit der Plan das Geraet kennt -- vorher fehlte
+                     sein Stellweg bis zu 15 min in der Absicht, der Treiber stellte es nicht und der Selbsttest wurde abgelehnt (Durchlauf 16.12.
+                     11:23). Im Faden der Kette wie ABWEICHUNG_APP_V1: nur wenn der verteiler meldet, nie in den Fenstern 7..9 des Viertels (dort
+                     laeuft die Kette ohnehin; ein Lauf beginnt nur, wenn bis Minute 7 noch PLAN_GERAET_VORLAUF_S bleiben), nie wartend auf die
+                     Sperre, die Lage des verteilers (melde_frei) nur unter der Sperre, hoechstens ein Versuch je PLAN_GERAET_ABSTAND_S. Erledigt ist ein Auftrag,
+                     sobald ein Lauf des verteilers NACH dem Ablegen begann (Zeit der Datei) -- auch der des Viertels; ein Auftrag aelter als
+                     PLAN_AUFTRAG_ALTER_S gilt nicht mehr. Die Datei bleibt liegen (Eigentuemer der Motor). Auskunft schreiber: melden.plan_nach_geraet.
+Vorher APP_START_V20 (15.12.2026, App 0.18.0, Paket 13 / Bau 2b Strang B, Vertrag
 ein/claude/BAU2B_V1.md par. 0 E1, par. 1, par. 3; Rueckweg: Schalter MERGE_APP unten auf False -- dann wie V19: anlage.json = Kopie der Quelle):
   MERGE_APP_V1       Standort-Aenderungen der Oberflaeche sind ein Overlay in der App: ANLAGE_DIR/anlage_app.json (ANLAGE_APP_V1, Eigentuemer der
                      Motor der App, POST /api/v1/standort). Die Quelle (Option pruefstandort: die Attrappe; sonst KONFIG/anlage.json; sonst die in
@@ -373,7 +384,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V21'   # EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V22'   # PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -1413,6 +1424,14 @@ ABW_MINUTEN, ABW_SEKUNDE, ABW_ZEIT_S = (10, 11, 12, 13), 50, 8
 ABW_AUFTRAG = 'takt/kette_auftrag.json'                  # schreibt takt.py (Nutzer), liest und entfernt die App
 ABW_STATUS = 'takt/kette_status.txt'                     # schreibt die App im Format von takt.py kette() (nachholen() liest ihn)
 ABW_AUFTRAG_MAX = 4096
+# PLAN_NACH_GERAET_V1 (APP_START_V22): der Auftrag des Motors der App nach einer Aenderung am Standort oder am Ein/Aus eines Geraets
+PLAN_NACH_GERAET = True   # Rueckweg: sed -i 's/^PLAN_NACH_GERAET = True/PLAN_NACH_GERAET = False/' start.py (dann wie V21: der naechste Plan kommt mit dem Viertel)
+PLAN_AUFTRAG_DATEI, PLAN_AUFTRAG_FASSUNG = 'plan_auftrag.json', 'PLAN_AUFTRAG_V1'   # im Ordner GERAETE_MOTOR_ORDNER; Schreiber motor.py PLAN_ANSTOSS_V1
+PLAN_AUFTRAG_MAX = 4096
+PLAN_AUFTRAG_ALTER_S = 1800     # ein aelterer Auftrag gilt nicht mehr (der Plan des Viertels lief laengst)
+PLAN_GERAET_ABSTAND_S = 60      # hoechstens ein Lauf der Kette aus Auftraegen je Minute (mehrere Aenderungen nacheinander -> ein Plan)
+PLAN_GERAET_FENSTER = (7, 8, 9)   # Minute % 15: dort laeuft die Kette des Viertels
+PLAN_GERAET_VORLAUF_S = 215     # ZP SOLL 3: die ganze Kette braucht bis zu 40+25+90+60 s -- ein Lauf beginnt nur, wenn er vor Minute 7 fertig ist
 
 # ---------------------------------------------------------------- V14 KETTE_EIGEN_CODE_V1 (A7/U4: der Code der Kette im eigenen Paket)
 KETTE_EIGEN_CODE = True   # Rueckweg: sed -i 's/^KETTE_EIGEN_CODE = True/KETTE_EIGEN_CODE = False/' start.py (ohne stuetze_von dann kein Schatten, wie V13)
@@ -3440,6 +3459,10 @@ class Schatten:
         self.le_uhr = time.localtime                                  # LESER_V1: Uhr des Zeitbudgets (Proben setzen eine eigene)
         self.le_auskunft_sperre = threading.Lock()                    # WAECHTER_MELDET_APP_V1: die Auskunft schreiber schreiben zwei Faeden
         self.abw = {'minute': None, 'ausgelassen': 0, 'ausgeloest': 0, 'lauf': None, 'letzt_auftrag': None}   # ABWEICHUNG_APP_V1 (V12)
+        self.pg = {'auftrag': None, 'laeufe': 0, 'letzt': None, 'ausgelassen': 0, 'fehler': None}   # PLAN_NACH_GERAET_V1 (V22)
+        self.pg_erledigt = None      # PLAN_NACH_GERAET_V1: Schluessel (mtime_ns, md5) des zuletzt erledigten Auftrags
+        self.pg_lauf_um = 0.0        # PLAN_NACH_GERAET_V1: Beginn des letzten Laufs aus einem Auftrag
+        self.vt_start = None         # PLAN_NACH_GERAET_V1: Beginn des letzten verteiler-Laufs (time.time())
         self.kz = None                                                # ABWEICHUNG_APP_V1: (Start iso, t0, [Schritte]) des laufenden Viertel-Durchgangs
         self.ge = {'lage': None, 'lauf': None, 'ausgelassen': 0, 'laeufe': 0}   # GERAETE_TREIBER_V1: Lage, letzter Lauf, Zaehler
 
@@ -3735,6 +3758,8 @@ class Schatten:
     def lauf(self, schritt):
         """STELLEN_V1: jeder Ketten-Lauf haelt die Sperre (der Manager laeuft nie zugleich; NUTZER_RESTE_V1 beendete ihn sonst)."""
         with self.kette_sperre:
+            if schritt[0] == 'verteiler':   # PLAN_NACH_GERAET_V1: ab hier liest der verteiler den Standort (auch ein Lauf im Schatten erledigt
+                self.vt_start = time.time()   # einen Auftrag -- dann darf der verteiler ohnehin nicht melden; nach einem App-Neustart laeuft ein Auftrag < 30 min einmal nach)
             r_ = self._lauf(schritt)
             if GRUPPE and schritt[0] == 'verteiler' and not self.stopp.is_set():   # GRUPPE_GEN24_V1: byd nach der Kette (takt.py: nach dem Verteiler,
                 self.gruppe_lauf('byd', 'nach der Kette')                           # auch bei rc != 0)
@@ -4040,6 +4065,8 @@ class Schatten:
                     self.viertel_takt(letzte)
                     if MELDEN and STELLEN and LESER and not self.stopp.is_set():   # ABWEICHUNG_APP_V1 / NACHHOLEN_V1 (V12)
                         self.abweichung_takt()
+                    if PLAN_NACH_GERAET and MELDEN and STELLEN and LESER and not self.stopp.is_set():   # PLAN_NACH_GERAET_V1 (V22)
+                        self.geraet_plan_takt()
                 self.tor_wache_frei()   # TOR_EIN_FADEN_V1
                 self.stopp.wait(2 if takt_s else 5)
             if self.gesperrt:
@@ -5554,6 +5581,79 @@ class Schatten:
             self.zyklus_zaehlen('fertig')
         self.kette_status_schreiben(start, namen, time.time() - t0)
 
+    def plan_auftrag_lesen(self):
+        """PLAN_NACH_GERAET_V1: -> (Schluessel (mtime_ns, md5), mtime, um_ts, grund) | None (keine Datei) | raise ValueError(Grund). Ohne Verweis,
+        nur eine Datei bis PLAN_AUFTRAG_MAX, Fassung PLAN_AUFTRAG_V1, um als ISO-Zeit."""
+        p = os.path.join(GERAETE_MOTOR_ORDNER, PLAN_AUFTRAG_DATEI)
+        try:
+            fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            return None
+        except OSError as x:
+            raise ValueError('%s nicht lesbar (%s)' % (PLAN_AUFTRAG_DATEI, type(x).__name__))
+        with os.fdopen(fd, 'rb') as f:
+            st = os.fstat(f.fileno())
+            if not stat.S_ISREG(st.st_mode) or st.st_size > PLAN_AUFTRAG_MAX:
+                raise ValueError('%s ist keine Datei bis %d Bytes' % (PLAN_AUFTRAG_DATEI, PLAN_AUFTRAG_MAX))
+            b = f.read(PLAN_AUFTRAG_MAX + 1)
+        try:
+            A = json.loads(b.decode('ascii'))
+            um = datetime.datetime.fromisoformat(str(A.get('um'))).timestamp() if isinstance(A, dict) else None
+        except (ValueError, UnicodeDecodeError, TypeError):
+            raise ValueError('%s kein JSON mit Zeit' % PLAN_AUFTRAG_DATEI) from None
+        if not isinstance(A, dict) or A.get('fassung') != PLAN_AUFTRAG_FASSUNG or um is None:
+            raise ValueError('%s: Fassung nicht %s' % (PLAN_AUFTRAG_DATEI, PLAN_AUFTRAG_FASSUNG))
+        g = ''.join(c for c in str(A.get('grund') or '') if 32 <= ord(c) < 127)[:120]
+        return (st.st_mtime_ns, hashlib.md5(b).hexdigest()), st.st_mtime, um, g
+
+    def geraet_plan_takt(self):
+        """PLAN_NACH_GERAET_V1: im Faden der Kette nach abweichung_takt. Ein frischer, noch nicht erledigter Auftrag des Motors -> die ganze Kette
+        jetzt (nie in den Fenstern 7..9, nie wartend auf die Sperre, hoechstens einmal je PLAN_GERAET_ABSTAND_S, nur wenn der verteiler meldet).
+        Erledigt: ein verteiler-Lauf begann nach dem Ablegen. Wirft nie."""
+        try:
+            try:
+                A = self.plan_auftrag_lesen()
+            except ValueError as x:
+                if self.pg.get('fehler') != str(x):
+                    self.melde('plan_auftrag', 'PLAN NACH GERAET: %s' % x)
+                self.pg['fehler'] = str(x)
+                return
+            self.pg['fehler'] = None
+            if A is None:
+                return
+            key, mt, um, g = A
+            self.pg['auftrag'] = {'um': datetime.datetime.fromtimestamp(um).astimezone().isoformat(timespec='seconds'), 'grund': g}
+            if key == self.pg_erledigt:
+                return
+            if self.vt_start is not None and self.vt_start > mt:   # der verteiler las den Standort nach dem Ablegen (auch der des Viertels)
+                self.pg_erledigt = key
+                return
+            jetzt = time.time()
+            if jetzt - um > PLAN_AUFTRAG_ALTER_S:
+                self.pg_erledigt = key
+                return
+            lt_ = time.localtime()
+            bis7 = ((7 - lt_.tm_min % 15) % 15) * 60 - lt_.tm_sec   # Sekunden bis zum Fenster der Viertelkette
+            if lt_.tm_min % 15 in PLAN_GERAET_FENSTER or bis7 < PLAN_GERAET_VORLAUF_S or jetzt - self.pg_lauf_um < PLAN_GERAET_ABSTAND_S:
+                return
+            if self.le['verteiler']['hindernisse']:
+                return
+            if not self.kette_sperre.acquire(blocking=False):
+                self.pg['ausgelassen'] += 1
+                return
+            try:
+                self.pg_lauf_um = time.time()   # auch ein Versuch ohne Lauf zaehlt: melde_frei hoechstens einmal je PLAN_GERAET_ABSTAND_S
+                if not self.melde_frei('verteiler', 'Plan nach Geraet'):   # ZP MUSS 1: nur unter der Sperre (startet ggf. Tore, TOR_EIN_FADEN_V1)
+                    return
+                self.pg_erledigt = key
+                self.pg['laeufe'] += 1
+                self.pg['letzt'] = {'um': jetzt_iso(), 'grund': g}
+                self.kette_ganz('Plan nach Geraet: %s' % g)
+            finally:
+                self.kette_sperre.release()
+        except Exception as x:   # noqa: BLE001 -- nie in den Faden hinein
+            self.melde('plan_auftrag', 'PLAN NACH GERAET %s' % type(x).__name__)
+
     def abweichung_takt(self):
         """ABWEICHUNG_APP_V1: im Faden der Kette nach dem Durchgang des Viertels. Minute % 15 in ABW_MINUTEN ab Sekunde ABW_SEKUNDE, hoechstens
         einmal je Minute, nur ohne Wartezeit auf die Sperre und nur, wenn der verteiler (frisch) meldet: takt.py --abweichung entscheidet (Nachholen,
@@ -5737,7 +5837,7 @@ class Schatten:
             eig_, eg_ = eigen_lesen()
             _atomar_json(SCHREIBER_STATUS, {'fassung': 'APP_SCHREIBER_V1', 'stand': jetzt_iso(), 'version': VERSION,
                                             'schalter': {'datei': bool(da), 'an': list(an), 'grund': sg}, 'schreiber': S, 'rollen': R,
-                                            'melden': {'an': bool(MELDEN), 'abweichung': dict(self.abw),   # V12 MELDEN_APP_V1, ABWEICHUNG_APP_V1, EIGEN_V1
+                                            'melden': {'an': bool(MELDEN), 'abweichung': dict(self.abw), 'plan_nach_geraet': dict(self.pg),   # V12 MELDEN_APP_V1, ABWEICHUNG_APP_V1, EIGEN_V1; V22 PLAN_NACH_GERAET_V1
                                                        'eigen': sorted(eig_), 'eigen_grund': eg_}})
             self.le_auskunft_um = time.time()
         except Exception as x:   # noqa: BLE001
