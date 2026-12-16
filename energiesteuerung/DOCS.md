@@ -134,11 +134,17 @@
   App neu starten &ndash; dann holt die App nichts mehr vom Rechner; ab 0.13.0 rechnet der Planer mit dem Code aus der App weiter (siehe
   &bdquo;Ohne eigenen Rechner&ldquo;). Die Ordner `kette` und `lesetor` in den Daten der App bleiben liegen (sie gehen mit in die Sicherung).
 
+- **Schl&uuml;ssel (ab 0.18.1):** an einem Standort ohne eigenen Rechner (im Konfigurationsordner der App weder `.motor_schluessel` noch
+  `rechner.json`) legt die App den Schl&uuml;ssel des Schreibwegs beim ersten Start selbst an (`eigen.schluessel` in ihren Daten, nicht in der
+  Sicherung) und gibt ihn mit ihrer Meldung an Home Assistant; die Integration (ab 1.15.1) legt daraus `/config/energiesteuerung/.motor_schluessel`
+  an. Nach einer Neuinstallation der App entsteht ein neuer Schl&uuml;ssel; die Integration holt ihn beim n&auml;chsten Befehl von selbst.
+
 ## Startpr&uuml;fung
 
 Vor dem Start pr&uuml;ft die App den Standort. Sie verweigert den Start (Protokoll &bdquo;VERWEIGERT&ldquo;, die App endet mit
 Fehler), wenn ein Stellweg nicht als &bdquo;nicht scharf&ldquo; eingetragen ist (mit Grund), oder in den Daten der App eine
-Freigabe-Markierung, ein Stellweg-Test oder ein Schl&uuml;ssel des Schreibwegs liegt. Dazu je Art des Standorts:
+Freigabe-Markierung, ein Stellweg-Test oder ein Schl&uuml;ssel des Schreibwegs liegt (ab 0.18.1 erlaubt: der eigene Schl&uuml;ssel der App an
+einem Standort ohne eigenen Rechner, siehe unten). Dazu je Art des Standorts:
 
 - Pr&uuml;fstandort aus Attrappen: jede Entity eine Attrappe, jede Adresse eine Beispieladresse.
 - Eigener Standort: nur im Leselauf (`betrieb` leselauf, `selbsttest_geraete` false in den Einstellungen des Motors), keine

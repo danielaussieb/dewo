@@ -1,6 +1,14 @@
 # -*- coding: ascii -*-
 """Gesicht der Energiesteuerung (GESICHT_V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1, 15.12.2026, Paket 13 Bau 2b; GESICHT_V19 SATZ_ANZEIGE_V1, 14.12.2026, Paket 11; GESICHT_V18 PROFIL_MERK_V1, 13.12.2026, Paket 9; GESICHT_V17 PROFIL_SCHUTZ_V1, 13.12.2026, Bau 1b; GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
 
+V21 (15.12.2026, Paket 14, manifest 1.15.1): SCHLUESSEL_APP_V1 -- am Standort ohne Rechner legt niemand /config/energiesteuerung/.motor_schluessel
+an; die App (ab 0.18.1, EIGEN_SCHLUESSEL_V1) traegt dann ihren eigenen Schluessel im Feld schluessel ihrer Supervisor-Discovery. schluessel_app():
+vor jedem Befehl an den Hauptmotor: die Datei lesen wie V20, dann die Discovery-Meldungen des Supervisors (service energiesteuerung; lesen darf sie
+HA, also auch ein HA-Admin ueber supervisor/api -- wie die Datei) -> die Meldung der App unter host:port der Adresse des Hauptmotors (addon = Host)
+mit einem Schluessel in Form -> ist er ein anderer als die Datei (fehlt sie, oder ist die App neu installiert), atomar 0600 schreiben und ihn nehmen.
+Ohne Feld schluessel (Referenzstandort: die App gibt dort keinen) aendert sich nichts. Nie im Log, nie in einer Antwort.
+Schalter SCHLUESSEL_APP (Rueckweg sed ... False: wie V20).
+
 V20 (15.12.2026, Paket 13 Bau 2b, Vertrag BAU2B_V1 par. 3 und 6; manifest 1.15.0): MOTOR_PFADE_V1 -- motor_senden kennt vier Pfade mehr
 (PFADE_NEU: /api/v1/standort, /api/v1/stellweg_test, /api/v1/anmeldung, /api/v1/probe; derselbe Schluessel, derselbe Kopf), gerufen nur ueber
 motor_befehl() (nur der Hauptmotor, nie ein Steller-Motor); ein 400 mit Befund auf diesen Pfaden kommt als {ok: False, grund} zurueck (die alten drei
@@ -102,7 +110,7 @@ aussen_stellen() (nur select.select_option und number.set_value, nur Entities de
 V8 SCHUTZ_V1 (e3212a; Nutzer 24.11.: Not-Aus darf jeder im Haus, aufheben und "nach Plan" an/aus nur Admin; Nutzer 01.12.: "nach Plan" aus =
 Normalzustand): der EINE Schreibweg an den Motor ist motor_senden() -- POST an genau einen der drei Pfade SCHUTZ_PFADE (/api/v1/not_aus,
 /api/v1/not_aus_aufheben, /api/v1/scharf), Kopf X-Motor-Schluessel mit dem Inhalt von /config/energiesteuerung/.motor_schluessel (im Executor
-gelesen, Form 64 hex; die Datei legt das Buendel an, nie die Integration), Timeout ZEIT_S; gerufen nur aus schutz_befehl(), danach holt der
+gelesen, Form 64 hex; die Datei legt das Buendel an; am Standort ohne Rechner die Integration aus der Discovery der App, SCHLUESSEL_APP_V1), Timeout ZEIT_S; gerufen nur aus schutz_befehl(), danach holt der
 Koordinator den Zustand neu. Fehlt der Schluessel, scheitert jeder Befehl mit HomeAssistantError 'Schluessel fehlt'. Der Schluessel steht nie im
 Code, im Log oder in einer Antwort. Drei WS-Kommandos: energiesteuerung/not_aus (jeder angemeldete Nutzer; von = sein Name),
 energiesteuerung/not_aus_aufheben und energiesteuerung/scharf_setzen {stellweg, scharf} (beide require_admin; ein Nein des Motors (409) kommt als
@@ -170,7 +178,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V20'   # V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V21'   # V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -182,9 +190,12 @@ PFAD_ZUSTAND = '/api/v1/zustand'
 ABFRAGE_S = 30
 ZEIT_S = 10
 HERZ_GRENZE_S = 180                               # SCHNITTSTELLE.md Abschnitt 2: Motor tot ab herzschlag_alter_s > 180
-SCHLUESSEL_DATEI = ('energiesteuerung', '.motor_schluessel')   # SCHUTZ_V1: unter /config, Modus 600; legt das Buendel an, nie die Integration
+SCHLUESSEL_DATEI = ('energiesteuerung', '.motor_schluessel')   # SCHUTZ_V1: unter /config, Modus 600; legt das Buendel an -- SCHLUESSEL_APP_V1: am Standort ohne Rechner die Integration aus der Discovery der App
 SCHLUESSEL_KOPF = 'X-Motor-Schluessel'
 SCHLUESSEL_FORM = re.compile(r'[0-9a-fA-F]{64}')
+SCHLUESSEL_APP = True   # SCHLUESSEL_APP_V1 (GESICHT_V21). Rueckweg: sed -i 's/^SCHLUESSEL_APP = True/SCHLUESSEL_APP = False/' gesicht.py
+DISCOVERY_ZEIT_S = 5   # SCHLUESSEL_APP_V1: hoechstens so lange fragt ein Befehl den Supervisor
+DISCOVERY_DIENST = 'energiesteuerung'   # SCHLUESSEL_APP_V1: service der Meldung der App (start.py SERVICE)
 PFAD_NOT_AUS = '/api/v1/not_aus'                  # SCHUTZ_V1: die drei Schreib-Pfade des Motors (SCHREIBWEG_V1), sonst keiner
 PFAD_NOT_AUS_AUFHEBEN = '/api/v1/not_aus_aufheben'
 PFAD_SCHARF = '/api/v1/scharf'
@@ -471,6 +482,82 @@ def schluessel_lesen(pfad: str) -> str | None:
     return s if SCHLUESSEL_FORM.fullmatch(s) else None
 
 
+def schluessel_schreiben(pfad: str, s: str) -> bool:
+    """SCHLUESSEL_APP_V1: s (64 Hex) atomar nach pfad, Modus 600 vor dem Schreiben; Ordner muss es geben. -> True/False, wirft nie, loggt nie s."""
+    if not SCHLUESSEL_FORM.fullmatch(s or ''):
+        return False
+    try:
+        d = os.path.dirname(pfad)
+        if not os.path.isdir(d):
+            return False
+        fd, tmp = tempfile.mkstemp(prefix='.motor_schluessel.', dir=d)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, 'w', encoding='ascii') as f:
+                f.write(s + '\n')
+            if os.path.islink(pfad):
+                os.unlink(pfad)
+            os.replace(tmp, pfad)
+        except Exception:   # noqa: BLE001
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            return False
+        return True
+    except Exception:   # noqa: BLE001
+        return False
+
+
+def schluessel_aus_meldungen(meldungen: list[tuple[str, str, Any]], adresse: str) -> str | None:
+    """SCHLUESSEL_APP_V1 (rein): [(addon, service, config)] der Discovery -> der Schluessel der Meldung unseres Dienstes, deren host:port = adresse
+    (http://host:port, wie config_flow.discovery_adresse) UND die von genau der App kommt, die unter diesem Host laeuft (der Supervisor setzt addon;
+    der Host einer App ist ihr Slug mit '-' statt '_' -- eine fremde App mit discovery energiesteuerung bringt so nie einen Schluessel, Zweitpruefung
+    SOLL 3), wenn genau eine solche Meldung einen Schluessel in Form traegt; sonst None."""
+    from .config_flow import discovery_adresse
+    gef = set()
+    for addon, service, cfg in meldungen:
+        if service != DISCOVERY_DIENST or not isinstance(cfg, dict) or not isinstance(addon, str):
+            continue
+        if str(cfg.get('host') or '').strip() != addon.replace('_', '-'):
+            continue
+        a, _g = discovery_adresse(cfg)
+        s = cfg.get('schluessel')
+        if a and a == (adresse or '').rstrip('/') and isinstance(s, str) and SCHLUESSEL_FORM.fullmatch(s.strip()):
+            gef.add(s.strip())
+    return gef.pop() if len(gef) == 1 else None
+
+
+async def schluessel_discovery(hass: HomeAssistant, adresse: str) -> str | None:
+    """SCHLUESSEL_APP_V1: die Discovery-Meldungen des Supervisors lesen (nur mit Supervisor) -> schluessel_aus_meldungen; Fehler -> None."""
+    try:
+        from homeassistant.helpers.hassio import is_hassio
+        if not is_hassio(hass):
+            return None
+        from homeassistant.components.hassio import get_supervisor_client
+        async with asyncio.timeout(DISCOVERY_ZEIT_S):   # ein Befehl wartet hoechstens so lange auf den Supervisor
+            liste = await get_supervisor_client(hass).discovery.list()
+        return schluessel_aus_meldungen([(m.addon, m.service, m.config) for m in liste], adresse)
+    except Exception as x:   # noqa: BLE001 -- ohne Discovery bleibt es beim alten Weg
+        LOGGER.debug('Discovery der App nicht lesbar (%s)', type(x).__name__)
+        return None
+
+
+async def schluessel_app(hass: HomeAssistant, adresse: str, s: str | None, nur_ohne: bool = False) -> str | None:
+    """SCHLUESSEL_APP_V1: s = der Schluessel aus der Datei (oder None). Meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel
+    (Discovery, Feld schluessel) und ist er ein anderer, wird er atomar 0600 in die Datei geschrieben und gilt -- so heilt auch eine neu installierte
+    App (neuer Schluessel) von selbst. Ohne Feld schluessel (Referenzstandort) bleibt s, die Datei wird nie angefasst. Wirft nie, nennt nie s."""
+    if not SCHLUESSEL_APP or (nur_ohne and s is not None):   # nur_ohne: Schutz-Befehle (Not-Aus) fragen den Supervisor nur, wenn die Datei fehlt
+        return s
+    neu = await schluessel_discovery(hass, adresse)
+    if neu is None or neu == s:
+        return s
+    if await hass.async_add_executor_job(schluessel_schreiben, hass.config.path(*SCHLUESSEL_DATEI), neu):
+        LOGGER.info('Schreibweg: Datei aus der Meldung der App angelegt (%s)', 'fehlte' if s is None else 'ersetzt')
+        return neu
+    return s
+
+
 def katalog_lesen(pfad: str = KATALOG_DATEI) -> dict[str, Any]:
     """REKONF_V1: der Katalog der Integration (anlage/katalog.json) -> dict; unlesbar -> {}. Liest nur."""
     try:
@@ -539,6 +626,7 @@ async def schutz_befehl(hass: HomeAssistant, pfad: str, body: dict[str, Any]) ->
     if k is None or not k.adresse:
         raise HomeAssistantError('Motor nicht eingerichtet')
     s = await hass.async_add_executor_job(schluessel_lesen, hass.config.path(*SCHLUESSEL_DATEI))
+    s = await schluessel_app(hass, k.adresse, s, nur_ohne=True)   # SCHLUESSEL_APP_V1: Not-Aus wartet nie auf den Supervisor, solange die Datei da ist
     if s is None:
         raise HomeAssistantError('Schl\u00fcssel fehlt')
     weitere = steller_ziele(k, pfad, body)   # STELLER_MOTOR_V1
@@ -561,6 +649,7 @@ async def motor_befehl(hass: HomeAssistant, pfad: str, body: dict[str, Any]) -> 
     if k is None or not k.adresse:
         raise HomeAssistantError('Motor nicht eingerichtet')
     s = await hass.async_add_executor_job(schluessel_lesen, hass.config.path(*SCHLUESSEL_DATEI))
+    s = await schluessel_app(hass, k.adresse, s)   # SCHLUESSEL_APP_V1
     if s is None:
         raise HomeAssistantError('Schl\u00fcssel fehlt')
     try:

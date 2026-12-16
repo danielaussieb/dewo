@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.1
+
+- Korrektur: an einem Standort ohne eigenen Rechner fehlte der Schl&uuml;ssel des Schreibwegs &ndash; &bdquo;&Uuml;bernehmen&ldquo;, Test, &bdquo;Scharf&ldquo;
+  und Anmelden lehnte die Integration mit &bdquo;Schl&uuml;ssel fehlt&ldquo; ab. Jetzt legt die App ihn beim ersten Start selbst an und gibt ihn mit
+  ihrer Meldung an Home Assistant (Discovery); die Integration ab 1.15.1 &uuml;bernimmt ihn von dort. Mit eigenem Rechner bleibt alles wie 0.18.0.
+
 ## 0.18.0
 
 - Neu: Ger&auml;te aus der Oberfl&auml;che. Ein Ger&auml;t, das der Assistent beschreibt, &uuml;bernimmt die App mit &bdquo;&Uuml;bernehmen&ldquo;

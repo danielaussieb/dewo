@@ -295,6 +295,14 @@ Neu in V4:
                      bis 600 s), Grund in lesetor.startfehler. Motor und Skripte ohne SUPERVISOR_TOKEN und HASSIO_TOKEN (der Supervisor setzt beide).
   APP_T4_V4          dazu: stuetze_von nur host:port (Host privates IPv4-Netz RFC 1918 oder Name ohne Schema/Pfad/Zugang; Port 1-65535) --
                      sonst verweigert NUR der Schatten (die App laeuft wie 0.3.0 und meldet den Grund im Protokoll und im Status).
+Neu in V21 (Paket 14, App 0.18.1):
+  EIGEN_SCHLUESSEL_V1 ein eigener Standort OHNE Rechner (im Konfigurationsordner weder .motor_schluessel noch rechner.json; der
+                     Pruefstandort bleibt ohne Schluessel -- dort rechnet und stellt die App nie) bekommt den
+                     Schluessel des Schreibwegs von der App selbst: /data/motor/eigen.schluessel (64 Hex aus secrets, 0600, einmal angelegt,
+                     nicht in der Sicherung: *.schluessel) -> /data/motor/.schluessel; T4 laesst genau diesen Schluessel gelten; die Discovery
+                     traegt ihn im Feld schluessel (nur dann; der Supervisor gibt Discovery-Meldungen nur an Home Assistant), die Integration
+                     legt daraus /config/energiesteuerung/.motor_schluessel an. Mit Rechner (Referenzstandort) unveraendert SCHLUESSEL_APP_V1:
+                     die Discovery traegt keinen Schluessel. Rueckweg: Schalter EIGEN_SCHLUESSEL (sed, siehe Konstante).
 Neu in V8 (e4512a, RESTPLAN P3 C):
   SCHLUESSEL_APP_V1  der Schluessel des App-Motors (/data/motor/.schluessel) ist abgeleitet wie die Freigaben: bei jedem Start vor T4 kopiert
                      die App /config/.motor_schluessel (Konfigurationsordner, nur lesend; dorthin legt ihn schluessel_anlegen.py --app, derselbe
@@ -365,7 +373,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V20'   # MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V21'   # EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -621,7 +629,8 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
     if tests:
         g.append('Stellweg-Test unter %s vorhanden' % data_dir)
     eingerichtet = eingerichtet or bool(g_ger)   # GERAETE_T4_V1: ein Geraet mit Steller ha_profil erlaubt den Schluessel wie d2 (nach dieser Zeile liest T4 eingerichtet nicht mehr)
-    if os.path.lexists(os.path.join(data_dir, 'motor', '.schluessel')) and not (eingerichtet or g_ein):   # APP_T4_V3; V5/GRUPPE_GEN24_V1: erlaubt, wenn d2 oder die Gruppe in der App stellen darf
+    if (os.path.lexists(os.path.join(data_dir, 'motor', '.schluessel')) and not (eingerichtet or g_ein)
+            and not (art == 'eigen' and eigen_schluessel_t4(d, data_dir))):   # EIGEN_SCHLUESSEL_V1: der eigene Schluessel am Standort ohne Rechner   # APP_T4_V3; V5/GRUPPE_GEN24_V1: erlaubt, wenn d2 oder die Gruppe in der App stellen darf
         g.append('Schluessel des Schreibwegs unter %s/motor vorhanden' % data_dir)
     return art, g
 
@@ -1000,12 +1009,22 @@ def http_json(url, daten=None, tk=None, zeit=10):
 def discovery(tk, port, version):
     host = socket.gethostname()
     cfg = {'host': host, 'port': port, 'schnittstelle': 1, 'version': version, 'app': VERSION}
+    mit = ''
+    if EIGEN_SCHLUESSEL and EIGEN_LAGE.get('an'):   # EIGEN_SCHLUESSEL_V1: nur der eigene Schluessel (Standort ohne Rechner), nie der des Rechners
+        try:
+            with open(os.path.join(DATA, 'motor', EIGEN_SCHLUESSEL_DATEI), 'rb') as f:
+                b = f.read(200)
+            if SCHLUESSEL_FORM.match(b):
+                cfg['schluessel'] = b.decode('ascii').strip()
+                mit = ' . mit dem Schluessel des Schreibwegs'
+        except OSError:
+            mit = ' . ohne Schluessel (eigener nicht lesbar)'
     if not tk:
         log('DISCOVERY nicht gesendet: kein Token der App')
         return
     try:
         code, d = http_json(SUP + '/discovery', {'service': SERVICE, 'config': cfg}, tk)
-        log('DISCOVERY gesendet: host %s port %d -> HTTP %s %s' % (host, port, code, (d.get('result') if isinstance(d, dict) else '?')))
+        log('DISCOVERY gesendet: host %s port %d%s -> HTTP %s %s' % (host, port, mit, code, (d.get('result') if isinstance(d, dict) else '?')))
     except urllib.error.HTTPError as x:
         log('DISCOVERY abgelehnt: HTTP %s' % x.code)
     except Exception as x:   # noqa: BLE001
@@ -1211,6 +1230,9 @@ _O_HEIM = os.O_NOFOLLOW | os.O_CLOEXEC | getattr(os, 'O_NONBLOCK', 0)
 STELLEN = True   # STELLEN_V1 (APP_START_V7): der Zusatzakku kann in der App gestellt werden. Rueckweg: sed -i 's/^STELLEN = True/STELLEN = False/' start.py
 SCHLUESSEL_APP = True   # SCHLUESSEL_APP_V1 (APP_START_V8). Rueckweg: sed -i 's/^SCHLUESSEL_APP = True/SCHLUESSEL_APP = False/' start.py
 SCHLUESSEL_FORM = re.compile(rb'^[0-9a-f]{64}\n\Z')   # SCHLUESSEL_APP_V1: wie schluessel_anlegen.py FORM
+EIGEN_SCHLUESSEL = True   # EIGEN_SCHLUESSEL_V1 (APP_START_V21). Rueckweg: sed -i 's/^EIGEN_SCHLUESSEL = True/EIGEN_SCHLUESSEL = False/' start.py
+EIGEN_SCHLUESSEL_DATEI = 'eigen.schluessel'   # EIGEN_SCHLUESSEL_V1: unter DATA/motor, 0600; *.schluessel steht in backup_exclude
+EIGEN_LAGE = {'an': False}   # EIGEN_SCHLUESSEL_V1: der Schluessel dieses Starts ist der eigene der App (Discovery gibt ihn an die Integration)
 STELLWEG_APP = 'd2'                                     # STELLEN_V1: der eine Stellweg, den die App stellen kann (das Schreibtor kennt nur seine Glieder)
 MANAGER_APP = 'ecoflow_ost_manager'                     # STELLEN_V1: sein Manager (Code der Stuetze, Kettenheim)
 ABGELEITET = ('treiber/d2/SCHARF_OK', 'ecoflow_ost_manager/SCHARF_OK', 'ecoflow_ost_manager/VERTEILER_OK',   # STELLEN_V1: die Freigaben, die
@@ -6086,11 +6108,92 @@ def stellen_reste_raeumen(rels=None, scharf=True):
     return bleibt
 
 
+def eigen_schluessel_lage(d, konfig=None):
+    """EIGEN_SCHLUESSEL_V1: (an, Grund). an genau dann, wenn der Standort ein eigener ist (t4_art 'eigen'; am Pruefstandort rechnet und stellt
+    die App nie -- dort bleibt T4 ohne Schluessel) und es KEINEN Rechner gibt: im
+    Konfigurationsordner weder .motor_schluessel noch rechner.json -- beide legt nur ein eigener Rechner dorthin (schluessel_anlegen --app,
+    app_standort). Dann gibt es niemanden, der den Schluessel des Schreibwegs anlegt: die App legt ihn selbst an. Mit Rechner (Referenzstandort)
+    gilt SCHLUESSEL_APP_V1 unveraendert. Liest nur zwei lexists, wirft nie."""
+    konfig = konfig or KONFIG
+    if not EIGEN_SCHLUESSEL:
+        return False, 'Schalter aus'
+    if not (isinstance(d, dict) and t4_art(d) == 'eigen'):
+        return False, 'kein eigener Standort'
+    try:
+        if os.path.lexists(os.path.join(konfig, '.motor_schluessel')):
+            return False, 'Schluessel vom Rechner im Konfigurationsordner'
+        if os.path.lexists(os.path.join(konfig, 'rechner.json')):
+            return False, 'eigener Rechner (rechner.json)'
+    except (OSError, ValueError):
+        return False, 'Konfigurationsordner nicht lesbar'
+    return True, 'Standort ohne Rechner'
+
+
+def eigen_schluessel_legen(data):
+    """EIGEN_SCHLUESSEL_V1: data/motor/eigen.schluessel einmal anlegen (64 Hex aus secrets + Zeilenende, 0600, O_EXCL) und behalten; dieselben
+    Bytes nach data/motor/.schluessel (0600, atomar). -> (Bytes oder None, Klartext fuers Protokoll -- nie der Inhalt)."""
+    import secrets
+    md = os.path.join(data, 'motor')
+    os.makedirs(md, exist_ok=True)
+    e = os.path.join(md, EIGEN_SCHLUESSEL_DATEI)
+    neu = False
+    b = None
+    if os.path.lexists(e):
+        if not stat.S_ISREG(os.lstat(e).st_mode):
+            return None, 'eigener Schluessel: %s ist keine Datei (bleibt; kein Schluessel)' % EIGEN_SCHLUESSEL_DATEI
+        with open(e, 'rb') as f:
+            b = f.read(200)
+        if SCHLUESSEL_FORM.match(b) is None:   # EIGEN_SCHLUESSEL_V1 (eigene Zeile: der Anker der Probe bleibt eindeutig)
+            return None, 'eigener Schluessel in falscher Form (bleibt; kein Schluessel -- Datei %s loeschen und die App neu starten)' % EIGEN_SCHLUESSEL_DATEI
+    else:
+        b = (secrets.token_hex(32) + '\n').encode('ascii')
+        fd = os.open(e, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(b)
+        neu = True
+    z = os.path.join(md, '.schluessel')
+    try:
+        with open(z, 'rb') as f:
+            if f.read(200) == b and stat.S_IMODE(os.lstat(z).st_mode) == 0o600 and stat.S_ISREG(os.lstat(z).st_mode):
+                return b, 'Schluessel des Motors: eigener der App liegt (Standort ohne Rechner)'
+    except OSError:
+        pass
+    if os.path.islink(z):
+        os.unlink(z)
+    try:
+        os.unlink(z + '.neu')
+    except FileNotFoundError:
+        pass
+    fd = os.open(z + '.neu', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, 'wb') as f:
+        f.write(b)
+    os.replace(z + '.neu', z)
+    return b, 'Schluessel des Motors: eigener der App %s (Standort ohne Rechner; die Discovery gibt ihn an die Integration)' % ('neu angelegt' if neu else 'gelegt')
+
+
+def eigen_schluessel_t4(d, data_dir, konfig=None):
+    """EIGEN_SCHLUESSEL_V1 fuer T4: der Schluessel unter data_dir/motor ist der eigene der App (Lage an, beide Dateien regulaer und gleich)."""
+    if not eigen_schluessel_lage(d, konfig)[0]:
+        return False
+    try:
+        e, z = os.path.join(data_dir, 'motor', EIGEN_SCHLUESSEL_DATEI), os.path.join(data_dir, 'motor', '.schluessel')
+        if not (stat.S_ISREG(os.lstat(e).st_mode) and stat.S_ISREG(os.lstat(z).st_mode)):
+            return False
+        with open(e, 'rb') as f1, open(z, 'rb') as f2:
+            a = f1.read(200)
+            return a == f2.read(200) and bool(SCHLUESSEL_FORM.match(a))
+    except OSError:
+        return False
+
+
 def schluessel_ableiten(ad, data=None, konfig=None):
     """SCHLUESSEL_APP_V1: data/motor/.schluessel = konfig/.motor_schluessel, genau wenn d2 in der App eingerichtet ist (APP_T4_V5 am Standort ad);
     sonst weg. -> Klartext fuers Protokoll (nie der Inhalt). Wirft nie; im Zweifel kein Schluessel (dann stellt die App nicht, (c))."""
     data, konfig = data or DATA, konfig or KONFIG
     z = os.path.join(data, 'motor', '.schluessel')
+    EIGEN_LAGE['an'] = False   # EIGEN_SCHLUESSEL_V1: je Ableitung neu
 
     def weg(grund):
         try:
@@ -6110,6 +6213,13 @@ def schluessel_ableiten(ad, data=None, konfig=None):
             k = json.load(open(os.path.join(ad, 'katalog.json'), encoding='utf-8'))
         except (OSError, ValueError) as x:
             return weg('Standort nicht lesbar (%s)' % type(x).__name__)
+        e_an, _e_grund = eigen_schluessel_lage(d, konfig)   # EIGEN_SCHLUESSEL_V1: Standort ohne Rechner -- der eigene Schluessel der App
+        if e_an:
+            b_, txt_ = eigen_schluessel_legen(data)
+            if b_ is None:
+                return weg(txt_)
+            EIGEN_LAGE['an'] = True
+            return txt_
         if not (isinstance(d, dict) and isinstance(k, dict) and isinstance(d.get('nicht_scharf'), dict) and t4_art(d) == 'eigen'
                 and (t4_eingerichtet(d, k) or (GRUPPE and t4_gruppe(d, k)))):   # ZP K2; GRUPPE_GEN24_V1: auch fuer die Gruppe: ohne nicht_scharf-Objekt verweigert T4 ohnehin -- dann auch kein Schluessel
             return weg('d2 ist in der App nicht eingerichtet')
@@ -6429,7 +6539,8 @@ def dienst():
         return 1
     if art == 'eigen':
         log('T4 OK: eigener Standort im Leselauf -- liest und zeichnet auf, stellt nichts; ohne Geraeteadresse, %s, '
-            'jeder Stellweg nicht scharf, kein Marker, kein Stellweg-Test, kein Schluessel' % ('mit Geraete-Selbsttest (staende.json)' if GERAETE_LAGE.get('an') else 'ohne Geraete-Selbsttest'))
+            'jeder Stellweg nicht scharf, kein Marker, kein Stellweg-Test, %s' % ('mit Geraete-Selbsttest (staende.json)' if GERAETE_LAGE.get('an') else 'ohne Geraete-Selbsttest',
+                                                                                 'eigener Schluessel (Standort ohne Rechner)' if EIGEN_LAGE.get('an') else 'kein Schluessel'))
     else:
         log('T4 OK: Pruefstandort aus Attrappen, jeder Stellweg nicht scharf, kein Marker, kein Stellweg-Test')
     n, erster = pruefe_basis(ad)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.15.1 (Integration) und 0.18.1 (App)
+
+- Am Standort ohne eigenen Rechner legt die App den Schl&uuml;ssel des Schreibwegs selbst an; die Integration &uuml;bernimmt ihn aus der Meldung der
+  App, sobald er ihr fehlt (oder der Motor ihn ablehnt). Mit eigenem Rechner unver&auml;ndert.
+
 ## 1.15.0 (Integration)
 
 - Integration: der Assistent &bdquo;Ger&auml;t hinzuf&uuml;gen&ldquo; kann das Ger&auml;t &uuml;bernehmen (es kommt in die App, noch nicht
