@@ -164,7 +164,7 @@ def lese_satt_unten(pfad=None, jetzt=None):
     except Exception as e:
         return None, 'Rueckfall Ziel - %.0f K: %s' % (P['stopp_unten_k'], str(e)[:80])
 
-RAUM_VORSCHAU = True  # RAUM_VORSCHAU_V1 (19.10.2026, Betreiber B): Rueckweg sed -i 's/^RAUM_VORSCHAU = True/RAUM_VORSCHAU = False/' ~/verteiler_teile/v140/vt_01_basis.py -- dann 6 h fest
+RAUM_VORSCHAU = True  # RAUM_VORSCHAU_V1 (19.10.2026, Betreiber B): Rueckweg sed -i 's/^RAUM_VORSCHAU = True/RAUM_VORSCHAU = False/' ~/verteiler_teile/v141/vt_01_basis.py -- dann 6 h fest
 TRAEG_H = 6.0         # TRAEG_V1: so lange traegt das Haus den Puffer unter der Holz-Grenze [gesetzt 14.10., Betreiber: 'so schnell kalt isses ja nicht';
                       # widerlegt, wenn das Wohnhaus-Mittel in einer Ueberbrueckung > 0,5 K faellt (kuerzer) oder nie > 0,2 K (laenger)]
 PEAK_RESERVE_VIERTEL = 4   # WP_PEAK_V1: nach dem Lauf noch 1 h p25-Ueberschuss >= Aufnahme (Puffer gegen Wolken und zu kurz geschaetzte Laufzeit)
@@ -330,7 +330,7 @@ PV_REST_FAKTOR_MAX = 1.2   # REST_PRUEFEN_V1 (V130): Summe heute / Tagessumme de
 # Ersatz als stimmig (die Faktor-Pruefung laeuft danach wie bisher; pv_heute sagt dann 'OK: zu frueh' wie in jeder Nacht). Ein echter Fehler (Rest mehr
 # als 0,1 kWh ueber heute) bleibt 'unstimmig' wie V130. Mit Rolle rest (Referenzstandort): nie gefragt. [Widerlegt, wenn ein Standort mit stimmigen Quellen nachts
 # weiter 'Rest unstimmig (Rest x > heute y)' mit x - y unter ~1 % zeigt -- dann rundet seine Summen-Entity groeber, die Toleranz an ihr messen.]
-# Rueckweg: sed -i 's/^B2_TOLERANZ = True/B2_TOLERANZ = False/' ~/verteiler_teile/v140/vt_01_basis.py
+# Rueckweg: sed -i 's/^B2_TOLERANZ = True/B2_TOLERANZ = False/' ~/verteiler_teile/v141/vt_01_basis.py
 B2_TOLERANZ = True
 REST_TOLERANZ_KWH = 0.1   # B2_TOLERANZ_V1 (V133): so weit darf der Ersatz-Rest ueber der Summe heute liegen (Rundung der Stundenprognose)
 REST_FORM_TEXT = 'PV-Prognose Rest heute 0 (keine Rolle, keine Stundenprognose)'   # REST_FORM_HINWEIS_V1 (V130): derselbe Wortlaut wie zeitreihe.py PROGNOSE_REST_ZR_V1
@@ -472,7 +472,7 @@ def pv_heute_anwenden(E, ist, heute, rest, jetzt):
 # Fenster -- darunter (Morgen, Daemmerung, 20 min vor Sonnenuntergang; Betreiber 15:00 "nur weil 20 min vor sonnenuntergang es aufklart kommt
 # ja auch nicht mehr viel") wirkt die Korrektur nur anteilig; den Sonnenverlauf traegt die Rohprognose (r skaliert sie nur). Widerlegt: Nachmittage, an denen die Plan-PV der naechsten Stunde mit PV_JETZT weiter neben der gemessenen
 # liegt als ohne (pv_faktor.jetzt gegen die Messung der Folgestunde).
-# Rueckweg: sed -i 's/^PV_JETZT = True/PV_JETZT = False/' ~/verteiler_teile/v140/vt_01_basis.py
+# Rueckweg: sed -i 's/^PV_JETZT = True/PV_JETZT = False/' ~/verteiler_teile/v141/vt_01_basis.py
 PV_JETZT = True
 PV_JETZT_DATEI = None   # None = ~/verteiler/pv_jetzt.json zur Laufzeit (HOME); der Selbsttest setzt einen eigenen Pfad
 PV_JETZT_FENSTER_MIN = (30.0, 75.0, 45.0)   # Bezugslauf fruehestens, spaetestens, am liebsten so viele Minuten zurueck
@@ -496,7 +496,7 @@ PV_JETZT_HALTEN_H = 3.0
 # des Tages -9 %; je Tag zurueckgehalten -15 %, an 13 von 14 Tagen besser, tau 3..6 h gleich gut (PV_HEUTE allein halb: Fehler gleich,
 # Schieflage weg). Gesetzt, nicht gemessen: PV_HEUTE_MAX_R 1,5 und die Grenze 1,0 (der Tag hebt nie ueber die Rohprognose).
 # Widerlegt: ein Monat, in dem die Plan-PV der naechsten 2 h mit PV_LIVE weiter neben der Messung liegt als V107 rechnen wuerde.
-# Rueckweg: sed -i 's/^PV_LIVE = True/PV_LIVE = False/' ~/verteiler_teile/v140/vt_01_basis.py   (= V107, wirkt mit dem naechsten Lauf)
+# Rueckweg: sed -i 's/^PV_LIVE = True/PV_LIVE = False/' ~/verteiler_teile/v141/vt_01_basis.py   (= V107, wirkt mit dem naechsten Lauf)
 PV_LIVE = True
 PV_LIVE_FENSTER_MIN = 6.0     # die letzten 6 min (wie LIVE_FENSTER_MIN der Last)
 PV_LIVE_TAU_MIN = 240.0       # Gewicht je Stunde k x exp(-max(0, Stundenmitte - jetzt) / 4 h) -- gemessen 3..6 h gleich
@@ -852,7 +852,7 @@ def holz_t_aussen(E):
 #   mit Alter) braucht AUFHEIZ_V2. Gemessen M0111B (01.11., 3.173 Proben Oktober, Pumpe Ein): Soll = Kurve(Aussen gedaempft, tau 6 h)
 #   + 0,0725 x Schieber, Rest p50 0,04 / p90 0,09 K (ungedaempft p90 1,1 K); der Sensor ..._haus_heizkreis_heizkurve ist dasselbe Soll.
 #   Darum je Viertel die gedaempfte Aussentemperatur: Start aus dem Live-Soll zurueckgerechnet (nur im Heizbetrieb), dann tau 6 h zur
-#   Prognose des Waermeplans. Rueckweg: sed -i 's/^HOLZ_D_V2 = True/HOLZ_D_V2 = False/' ~/verteiler_teile/v140/vt_01_basis.py
+#   Prognose des Waermeplans. Rueckweg: sed -i 's/^HOLZ_D_V2 = True/HOLZ_D_V2 = False/' ~/verteiler_teile/v141/vt_01_basis.py
 HOLZ_D_V2 = True
 KURVE_TAU_H = 6.0   # M0111B: tau 360 min passt (Rest p90 0,09 K), 180 min p90 0,61, 720 min p90 0,46
 KURVE_P_EID = (ent_o('hk.kurve_a'),     # die zwei Punkte; welcher +10 und welcher -10 ist,
@@ -1036,7 +1036,7 @@ def holz_grenze_jetzt(E):
 # lesbar und im Bereich des Katalogs) vor der Vorgabe des Katalogs (= die Code-Werte von V139, der Referenzstandort rechnet gleich). lesen ist die Lesestelle dieses
 # Laufs (ha.state), sie merkt sich, warum die Rolle nicht galt -- daraus die Gruende im Wortlaut von V139 (die Eingaenge und damit der Mitschnitt bleiben
 # Byte fuer Byte). Die Code-Werte (P, STELL, URLAUB_REGLER, ESTRICH_RAUM_MAX_C, Z5_D2_MIN_OHNE_SONNE) bleiben nur fuer den Rueckweg und alte Mitschnitte;
-# der Selbsttest v140 haelt sie gleich der Vorgabe des Katalogs. Rueckweg: sed -i 's/^_EINSTELLUNG = True/_EINSTELLUNG = False/' ~/verteiler_teile/v140/vt_01_basis.py
+# der Selbsttest v140 haelt sie gleich der Vorgabe des Katalogs. Rueckweg: sed -i 's/^_EINSTELLUNG = True/_EINSTELLUNG = False/' ~/verteiler_teile/v141/vt_01_basis.py
 _EINSTELLUNG = True
 _ES_P = {'holz_bruecke_max_h': 'holz_bruecke_max_h', 'holz_nachlegen_ab_h': 'holz_nachlegen_ab_h', 'holz_nachlegen_bis_h': 'holz_nachlegen_bis_h',
          'wp_start_eur': 'wp_start_eur', 'holz_reserve_soll_k': 'holz_reserve_k'}   # EINSTELLUNG_V1: Schluessel in P (STELL) -> id der Einstellung
@@ -1203,7 +1203,7 @@ URLAUB_RAUM_JE_VL = 0.5      # Faustzahl 2 K Vorlauf = 1 K Raum [ungemessen; wid
 URLAUB_T_NORMAL_C = 22.0     # das Wohnhaus im Normalbetrieb (Twinguard EG 22.10. 17:51: 22,35 C) -- Ziel der Raum-Vorschau im Vorheizen
 URLAUB_T_REF_C = 20.0        # Bezug des Hauskreises im Waermeplan (waermefelder.py HAUS_T_REF): der Bedarf ~ (20 - t)
 URLAUB_DECKE_LUFT_KWH = 10.0 # Vorheizen fertig, wenn der Puffer bei der Ankunft hoechstens so weit unter der Decke liegt
-URLAUB_FUELL_MAX = 0         # hoechstens so viele Vorheiz-Bloecke aus dem Netz -- V81 URLAUB_OHNE_FUELLEN_V1 (Betreiber 29.10. 'a'): 0 = kein Fuellziel; Rueckweg: sed -i 's/^URLAUB_FUELL_MAX = 0 /URLAUB_FUELL_MAX = 4 /' ~/verteiler_teile/v140/vt_01_basis.py
+URLAUB_FUELL_MAX = 0         # hoechstens so viele Vorheiz-Bloecke aus dem Netz -- V81 URLAUB_OHNE_FUELLEN_V1 (Betreiber 29.10. 'a'): 0 = kein Fuellziel; Rueckweg: sed -i 's/^URLAUB_FUELL_MAX = 0 /URLAUB_FUELL_MAX = 4 /' ~/verteiler_teile/v141/vt_01_basis.py
 
 # ---------------- ESTRICH_SPEICHER_V1 (29.10.2026, V82, Betreiber 29.10. 16:34 'b', 18:18 auch ausserhalb vom Urlaub, 18:21 laengere WP-Laufzeit
 # vor dem Deckel und COP, 18:26 'sinnvoll sauber') ----------------
@@ -1504,6 +1504,26 @@ def lese_raum_tau(pfad=None, jetzt=None):
         return w_, 'Kern %.0f h (n %s)' % (w_, p_.get('n'))
     except Exception as e:
         return P['raum_tau_h'], ('fest %.0f h: %s' % (P['raum_tau_h'], e))[:90]
+
+# DECKE_EINE_V1 (16.12.2026, Bau 3 C1, STELLSCHRAUBEN DOPPELT Nr. 1): die Decke des Puffers ist EINE Zahl -- gelernt (satt_puffer_kwh, DECKE_KERN_V1),
+# die Einstellung (Rolle regler.wp_puffer_stopp_kwh) ist ihre Obergrenze: Decke = min(gelernt, Einstellung); ohne frischen Kern die Einstellung; der
+# Rueckfall decke_kwh_fallback nur ohne beides (paar). Der Treiber der Waermepumpe stoppt an derselben Zahl (attr decke_kwh des frischen Plans,
+# basis/treiber_geraet.py WP_DECKE_EINE). Einstellung >= gelernt (Referenzstandort heute) -> Byte fuer Byte wie V140.
+# Rueckweg: sed -i 's/^_DECKE_EINE = True/_DECKE_EINE = False/' ~/verteiler_teile/v141/vt_01_basis.py
+_DECKE_EINE = True
+
+
+def decke_waehlen(E, dk, quelle):
+    """DECKE_EINE_V1: E['stopp_kwh'] (die Einstellung, 0 = keine) und die gelernte Decke dk (lese_satt_puffer, None = kein frischer Kern) -> E['stopp_kwh'],
+    E['decke_quelle']. min(gelernt, Einstellung); ohne Kern die Einstellung (Handwert); _DECKE_EINE aus -> gelernt vor Einstellung wie V140."""
+    E['decke_quelle'] = quelle
+    if dk is not None and _DECKE_EINE and 0.0 < E['stopp_kwh'] < dk:   # die Einstellung ist die Obergrenze der gelernten Decke
+        E['decke_quelle'] = 'Einstellung %.0f kWh unter dem gelernten Wert (%s)' % (E['stopp_kwh'], quelle)
+    elif dk is not None:
+        E['stopp_kwh'] = dk
+    else:
+        E['decke_quelle'] = 'Handwert %.0f kWh (%s)' % (E['stopp_kwh'], quelle)
+
 
 def lese_satt_puffer(pfad=None, jetzt=None):
     """DECKE_KERN_V1: -> (satt_puffer_kwh oder None, quelle). Wirft nie. Quelle ~/modell/parameter.json, Parameter satt_puffer_kwh
@@ -2669,11 +2689,7 @@ def lese_eingaenge(ha):
     elif _dwp is not None:
         dinge_null(E, 'waermepumpe')   # DIREKT_PAAR_V1 (V128): fuer den Kern gesperrt wie ohne Speicher (V127); gelesen wird in direkt_lesen
     E['raum_tau_h'], E['raum_tau_quelle'] = lese_raum_tau()   # RAUM_TAU_V1, wirft nie
-    E['stopp_kwh_hand'] = E['stopp_kwh']; _dk, E['decke_quelle'] = lese_satt_puffer()   # DECKE_KERN_V1, wirft nie
-    if _dk is not None:
-        E['stopp_kwh'] = _dk
-    else:
-        E['decke_quelle'] = 'Handwert %.0f kWh (%s)' % (E['stopp_kwh'], E['decke_quelle'])
+    E['stopp_kwh_hand'] = E['stopp_kwh']; decke_waehlen(E, *lese_satt_puffer())   # DECKE_KERN_V1 (wirft nie); DECKE_EINE_V1
     if _da('waermepumpe') and _dwp is None:
         E['ziel_c'] = eingang(ha, ent('regler.wp_puffer_ziel_temp'), 'wp_puffer_ziel_temp', LETZT_FRIST_REGLER_MIN)
         guetegrad_waehlen(E, eingang(ha, ent('regler.wp_guetegrad'), 'wp_guetegrad', LETZT_FRIST_REGLER_MIN))   # V57 GUETE_KERN_V1: Kern ab n >= 5, sonst der Helfer (immer lesbar)
@@ -2807,7 +2823,7 @@ def lese_deckel_zeile(pfad):
     return v, last, kopf
 
 
-DECKEL_SPIEGEL = True         # DECKEL_SPIEGEL_V1 (V137, e4812a): Rueckweg sed -i 's/^DECKEL_SPIEGEL = True/DECKEL_SPIEGEL = False/' ~/verteiler_teile/v140/vt_01_basis.py (= V136, das Log allein)
+DECKEL_SPIEGEL = True         # DECKEL_SPIEGEL_V1 (V137, e4812a): Rueckweg sed -i 's/^DECKEL_SPIEGEL = True/DECKEL_SPIEGEL = False/' ~/verteiler_teile/v141/vt_01_basis.py (= V136, das Log allein)
 DECKEL_LOG_FRISCH_MIN = 15    # DECKEL_SPIEGEL_V1: so alt darf die Zeile des Deckel-Logs fuer Gegenprobe und Rueckfall sein (der Manager schreibt alle 5 min)
 
 
@@ -2904,7 +2920,7 @@ ZIEL_NETZ_UMGESETZT = ('nie', 'grundbedarf')
 # kosten (Vorgabe) rechnet wie V139; netz: kein Netzladen des Hausakkus (wie Baustein netzladen aus, netzladen_im_plan), der Status nennt das Ziel einmal
 # (derselbe Kanal wie 'ohne Vorlage'), E['optimierung'] = 'netz' (nur dann -- der Mitschnitt des Referenzstandorts bleibt gleich). Ein Katalog ohne das Ziel = kosten
 # (vor Katalog V37 gab es nur das); ein anderer Wert wirft wie netz_fuer_wp -> FEHLER, kein Plan.
-# Rueckweg: sed -i 's/^_OPT_NETZ = True/_OPT_NETZ = False/' ~/verteiler_teile/v140/vt_01_basis.py (dann rechnet netz wie kosten)
+# Rueckweg: sed -i 's/^_OPT_NETZ = True/_OPT_NETZ = False/' ~/verteiler_teile/v141/vt_01_basis.py (dann rechnet netz wie kosten)
 _OPT_NETZ = True   # Unterstrich (auch _EINSTELLUNG): der Eingangs-Mitschnitt nimmt nur Namen in GROSS ohne Unterstrich als Schalter auf -- der Mitschnitt des Referenzstandorts bleibt gleich
 _OPTIMIERUNG_UMGESETZT = ('kosten', 'netz')
 _OPT_NETZ_TEXT = 'Ziel wenig Netzstrom: kein Netzladen des Hausakkus'   # OPTIMIERUNG_V1 (Unterstrich: der Eingangs-Mitschnitt nimmt ihn nicht als Schalter auf)

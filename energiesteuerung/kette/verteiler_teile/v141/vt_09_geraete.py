@@ -1,3 +1,18 @@
+# ---------------- V141 (16./17.12.2026, Bau 3 Nacht Teil B, BAU_2026-12-59 A5 und B) ----------------
+# GERAET_ZWEI_VIERTEL_V1 (A5, Chronik 58 par. 7 'keine frische Absicht'): die eine Zeile eines Geraets (_gt_zeile) galt nur fuer das laufende Viertel
+#   [q0, q0 + 15 min). Die App plant im Viertel erst ab etwa Minute 7 (Motor-Takt) -- zwischen dem Ende des Viertels und dem naechsten Plan hatte der Treiber
+#   keine Zeile fuer jetzt (basis.treiber.soll_aus_absicht: 'keine Zeile fuer jetzt' -> Wort None -> _entscheide_schalter 'keine frische Absicht --
+#   Normalzustand'), je Viertel ~7 min Normalzustand (ein Geraet 'gern' fiel jedes Viertel kurz auf aus). Jetzt gilt die Zeile bis zum Ende des naechsten
+#   Viertels [q0, q0 + 30 min) -- wie sg_ready ab0/ab1, ohne zweite Zeile (die Absicht waechst nicht); der naechste Plan ersetzt sie ohnehin. Eine laengere
+#   Liste (start_planen: _gt_einmal) bleibt Zeile fuer Zeile, wie sie ist (sie deckt ihr Fenster selbst). Die Frische der Absicht (FRISCH_MIN des Rahmens)
+#   bleibt die Grenze: faellt der Planer aus, gilt nach ihr der Normalzustand wie bisher [widerlegt, wenn der Treiber im Viertel nach einem Plan einmal ein
+#   Wort aus dem vorigen Viertel stellt, das der neue Plan anders sieht -- dann zwei Zeilen mit dem Wort des naechsten Viertels aus dem Plan].
+#   Rueckweg: sed -i 's/^_GT_ZWEI_VIERTEL = True/_GT_ZWEI_VIERTEL = False/' ~/verteiler_teile/v141/vt_09_geraete.py
+# NACHLADEN_V1 (B): ein Geraet mit ziel.speicher = id eines Speichers mit Lieferplan ist dessen Ladeschalter (ss_ladeweg unten). Seine Zeilen kommen aus dem
+#   Lieferplan dieses Speichers (E['lieferplaene'] -> plan.schutz.nachladen.zeilen [[ab, bis], ...]): fuer das laufende und das naechste Viertel je 'gern' in
+#   den Nachlade-Minuten und 'aus' im Rest -- vorhandene Woerter, die der Treiber versteht (_entscheide_schalter: gern mit woraus.gern.absicht -> an; aus
+#   -> aus; Normalzustand aus). Ohne Lieferplan des Speichers (tot, Rechenfehler, unbekannte id) FEHLER am Stellweg -> der Treiber haelt den Normalzustand
+#   (aus). Rueckweg: sed -i 's/^_GT_LADESCHALTER = True/_GT_LADESCHALTER = False/' ~/verteiler_teile/v141/vt_09_geraete.py (dann Vorlage frei -> aus)
 # ---------------- V140 (15.12.2026, Paket 13 Bau 2b Strang D, Vertrag BAU2B_V1 par. 0 E3/E5 und par. 5): EINMAL_PLAN_V1 -- Haushaltsgeraet mit Modus ----
 # Ein Geraet mit ziel.art einmal und ziel.modus start_planen (Haushaltsgeraet am Stecker, Treiber EINMAL_V1): mit Anmeldung (<motor>/anmeldung.json,
 # ANMELDUNG_V1, Eigentuemer motor.py) das Start-Viertel im Fenster [laufendes Viertel, fertig_bis - dauer_min] mit den kleinsten Kosten ueber die Viertel
@@ -8,7 +23,7 @@
 # eigener_schalter), modus empfehlung und ohne modus -> wie V139. GERAET_V2 gilt wie GERAET_V1 (Fassung). Die Anmeldung liegt beim Motor der App:
 # TREIBER_MOTOR_ORDNER (wie der Treiber, rahmen.motor_ordner), sonst neben ANLAGE_DIR (App: /data/anlage -> /data/motor), sonst ~/motor (Rechner: es gibt
 # dort keinen Motor -> keine Anmeldung). Gelesen nur, wenn der Standort ein Geraet start_planen hat (Referenzstandort: nie -- Absicht wie V139).
-# Schalter _EINMAL_PLAN (Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v140/vt_09_geraete.py -> wie V139, start_planen 'frei').
+# Schalter _EINMAL_PLAN (Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v141/vt_09_geraete.py -> wie V139, start_planen 'frei').
 # ---------------- V139 (12.12.2026, Bau 1 Geraetekern BAU_2026-12-51, Strang C Planer): GERAET_V1 -- die Absicht je Geraet ----------------
 # Vertrag: GERAET_V1.md par. 3 (eingefroren 12.12.2026). Ein Geraet ist ein Ding des Standorts mit einem Block geraet. Der Planer gibt je Geraet die
 # Absicht in ~/verteiler/absicht.json (ABSICHT_V1 erweitert), gebildet aus dem fertigen Plan -- nichts wird neu gerechnet:
@@ -30,7 +45,9 @@
 # Rueckweg: verteiler.py V138 (ein --zurueck); das Teil allein: die Zeile geraet_absicht(...) in absicht_bilden (vt_08) heraus.
 _GT_FASSUNG = 'GERAET_V1'
 _GT_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # V140: GERAET_V2 (BAU2B_V1 par. 2) gilt wie V1
-_EINMAL_PLAN = True   # EINMAL_PLAN_V1 (V140). Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v140/vt_09_geraete.py
+_GT_ZWEI_VIERTEL = True   # GERAET_ZWEI_VIERTEL_V1 (V141)
+_GT_LADESCHALTER = True   # NACHLADEN_V1 (V141)
+_EINMAL_PLAN = True   # EINMAL_PLAN_V1 (V140). Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v141/vt_09_geraete.py
 _GT_ANM_DATEI = 'anmeldung.json'     # EINMAL_PLAN_V1: <motor>/anmeldung.json (MOTOR_V16)
 _GT_ANM_FASSUNG = 'ANMELDUNG_V1'
 _GT_ANM_MAX_BYTES = 65536
@@ -75,9 +92,37 @@ def _gt_zahl(x):
 
 
 def _gt_zeile(out, wort, grund, zusatz=None):
-    """Eine Zeile fuer das laufende Viertel des Plans (ab = erstes Viertel, bis = sein Ende) wie die Zeilen der anderen Stellwege."""
+    """Eine Zeile fuer das laufende Viertel des Plans (ab = erstes Viertel, bis = sein Ende) wie die Zeilen der anderen Stellwege.
+    GERAET_ZWEI_VIERTEL_V1 (V141): bis = Ende des naechsten Viertels (die Zeile traegt bis zum naechsten Plan)."""
     ab0 = iso(out['q'][0])
-    return {'ab': ab0, 'bis': _ab_plus15(ab0), 'wort': wort, 'zusatz': dict(zusatz or {}), 'grund': grund}
+    return {'ab': ab0, 'bis': _ab_plus15(_ab_plus15(ab0)) if _GT_ZWEI_VIERTEL else _ab_plus15(ab0), 'wort': wort, 'zusatz': dict(zusatz or {}), 'grund': grund}
+
+
+def _gt_ladeschalter(E, out, a, g):
+    """NACHLADEN_V1 (V141): die Zeilen des Ladeschalters -> [Zeile, ...] fuer das laufende und das naechste Viertel (gern in den Nachlade-Minuten, sonst aus).
+    Wirft ohne Lieferplan des Speichers (ValueError) -- der Stellweg traegt dann FEHLER."""
+    sid = (g.get('ziel') or {}).get('speicher')
+    lp = next((x_ for x_ in (E.get('lieferplaene') or []) if isinstance(x_, dict) and str(x_.get('id')) == str(sid)), None)
+    p = lp.get('plan') if isinstance(lp, dict) else None
+    if not isinstance(p, dict):
+        raise ValueError('Speicher %r ohne Lieferplan (%s)' % (sid, lp.get('fehler') if isinstance(lp, dict) else 'kein Speicher mit Lieferplan'))
+    sc = p.get('schutz') if isinstance(p.get('schutz'), dict) else {}
+    Z = [(dt.datetime.fromisoformat(z_[0]), dt.datetime.fromisoformat(z_[1])) for z_ in ((sc.get('nachladen') or {}).get('zeilen') or [])]
+    gr_an = ('Nachladen bis Schutzgrenze %g %%' % sc.get('pct', 0)) if sc else 'Nachladen'
+    gr_aus = str(sc.get('text') or 'kein Nachladen n\u00f6tig')[:120]
+    L = []
+    for k in range(min(2, len(out['q']))):
+        a0 = out['q'][k]; b0 = a0 + dt.timedelta(minutes=15); t = a0
+        for za, zb in sorted(Z):
+            za, zb = max(za, a0), min(zb, b0)
+            if zb <= za:
+                continue
+            if za > t:
+                L.append({'ab': iso(t), 'bis': iso(za), 'wort': 'aus', 'zusatz': {}, 'grund': gr_aus})
+            L.append({'ab': iso(za), 'bis': iso(zb), 'wort': 'gern', 'zusatz': {'speicher': sid}, 'grund': gr_an}); t = zb
+        if t < b0:
+            L.append({'ab': iso(t), 'bis': iso(b0), 'wort': 'aus', 'zusatz': {}, 'grund': gr_aus})
+    return L
 
 
 def _gt_heizkoerper(E, out, a, g):
@@ -311,7 +356,9 @@ def geraet_absicht(E, out, a, sw):
             if g.get('fassung') not in _GT_FASSUNGEN:   # V140: GERAET_V2 wie V1
                 raise ValueError('fassung %r statt %s' % (g.get('fassung'), _GT_FASSUNG))
             zi = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
-            if _EINMAL_PLAN and zi.get('art') == 'einmal' and zi.get('modus') == 'start_planen':   # EINMAL_PLAN_V1 (V140)
+            if _GT_LADESCHALTER and 'speicher' in zi:   # NACHLADEN_V1 (V141): der Ladeschalter eines Speichers
+                s['zeilen'].extend(_gt_ladeschalter(E, out, a, g))
+            elif _EINMAL_PLAN and zi.get('art') == 'einmal' and zi.get('modus') == 'start_planen':   # EINMAL_PLAN_V1 (V140)
                 if anm is None:
                     anm = _gt_anmeldungen()   # einmal je Lauf, nur mit einem Geraet start_planen
                 if name in anm:
@@ -327,3 +374,62 @@ def geraet_absicht(E, out, a, sw):
         if rang is not None:
             s['zusatz'] = {'rang': rang}
         sw[name] = s
+
+
+# ---------------- NACHLADEN_V1 (V141): der Ladeschalter eines Speichers (Leser: vt_03 z5_delta2 und ss_ladeweg_lesen; die Regel steht im Kopf von vt_03) ----------------
+def _ss_scharf(name):
+    """NACHLADEN_V1: ist der Stellweg name eingeschaltet? Wie der Treiber der Geraete (motor_scharf_grund): scharf.json des Motors traegt scharf true, kein
+    Not-Aus, dazu nicht im Eintrag nicht_scharf des Standorts. Unlesbar -> False (fail-safe: kein Netzladen). Wirft nie."""
+    try:
+        d_ = _gt_motor_ordner()
+        if os.path.lexists(os.path.join(d_, 'not_aus.json')):
+            return False
+        p_ = os.path.join(d_, 'scharf.json')
+        if os.path.islink(p_):
+            return False
+        with open(p_, encoding='utf-8') as fh:
+            j_ = json.load(fh)
+        e_ = ((j_.get('stellwege') or {}).get(name) if isinstance(j_, dict) and j_.get('fassung') == 'SCHARF_V1' else None)
+        if not (isinstance(e_, dict) and e_.get('scharf') is True):
+            return False
+        ns_ = getattr(_VT_ANLAGE, 'nicht_scharf', None)
+        return not (ns_ is not None and name in (ns_() or {}))
+    except Exception:
+        return False
+
+
+def ss_ladeweg(did):
+    """NACHLADEN_V1: der Ladeschalter des Speichers did -> {geraet, stellweg, kontakt, moeglich, scharf, text}. text = der Klartext, warum kein Netzladen
+    (None: Netzladen geht). Wirft nie."""
+    r = {'geraet': None, 'stellweg': None, 'kontakt': None, 'moeglich': False, 'scharf': False, 'text': _SS_TEXT_KEIN}
+    try:
+        L = [(gid, g, fe) for gid, _p, g, fe in _gt_geraete() if isinstance(g, dict) and isinstance(g.get('ziel'), dict) and g['ziel'].get('speicher') == did]
+    except Exception as e_:
+        r['text'] = ('Nachladen nicht m\u00f6glich: Ger\u00e4te unlesbar (%s)' % type(e_).__name__)[:120]; return r
+    if not L:
+        return r
+    if len(L) > 1:
+        r['text'] = ('Nachladen nicht m\u00f6glich: %d Ladeschalter (%s) \u2013 genau einer' % (len(L), ', '.join(str(x_[0]) for x_ in L)))[:120]; return r
+    gid, g, fe = L[0]
+    r['geraet'] = gid; r['stellweg'] = _GT_DING_VOR + str(gid)
+    sch = g.get('schalten') if isinstance(g.get('schalten'), dict) else {}
+    K_ = sch.get('kontakte') if isinstance(sch.get('kontakte'), list) else []
+    ge = (g.get('woraus') or {}).get('gern') if isinstance(g.get('woraus'), dict) else {}
+    ge = ge if isinstance(ge, dict) else {}
+    falsch = None
+    if fe is not None:
+        falsch = 'Befund im Standort'
+    elif g.get('stellweg') not in (None, _GT_DING_VOR + str(gid)):   # basis.anlage.geraet() setzt den Namen ding_<id> selbst ein
+        falsch = 'eigener Stellweg statt ding_%s' % gid
+    elif sch.get('art') != 'schalter' or len(K_) != 1 or not isinstance(K_[0], dict) or not str(K_[0].get('entity') or '').startswith('switch.'):
+        falsch = 'genau ein Kontakt switch.* (schaltet ein und aus)'
+    elif sch.get('normal') == 'an':
+        falsch = 'Normalzustand muss aus sein'
+    elif ge.get('ueberschuss') is not None or ge.get('akku_bis_pct') is not None or ge.get('netz_bis_ct') is not None or ge.get('absicht') is not True:
+        falsch = 'nur nach Plan (ohne \u00dcberschuss-Schwellen und Quellen)'
+    if falsch:
+        r['text'] = ('Nachladen nicht m\u00f6glich: Ladeschalter %s ung\u00fcltig (%s)' % (gid, falsch))[:120]; return r
+    r['kontakt'] = K_[0]['entity']; r['moeglich'] = True
+    r['scharf'] = _ss_scharf(r['stellweg'])
+    r['text'] = None if r['scharf'] else _SS_TEXT_AUS
+    return r

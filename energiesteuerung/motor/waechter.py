@@ -1,5 +1,10 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V8 (14.12.2026, Paket 10): UMSCHALT_STAND_V1 -- die Pruefungen auf HA-Regeln folgen dem Umschaltstand: ist ein Geraet in
+"""waechter.py -- WAECHTER_V9 (17.12.2026, Bau 3 Nacht Teil B, Verteiler V141 NACHLADEN_V1): eine Regel speicher_nachladen -- traegt der Verteiler
+(Plan-Sensor aus.verteiler, Attribute delta2_status bzw. lieferplan_schutz) den Befund 'Nachladen wirkt nicht' (der Ladeschalter eines Speichers ist laut HA seit
+>= 10 min an, und weder der AC-Eingang zeigt Leistung noch stieg der Ladestand), meldet der Waechter genau das; sonst schweigt die Regel (Ueberwachung
+meldet nur, wenn etwas faul ist). Die Erkennung bleibt im Verteiler (eine Wahrheit), der Waechter liest nur den Befund. Rueckweg: Schalter SPEICHER_NACHLADEN
+unten auf False (die Regel schweigt).
+Vorher WAECHTER_V8 (14.12.2026, Paket 10): UMSCHALT_STAND_V1 -- die Pruefungen auf HA-Regeln folgen dem Umschaltstand: ist ein Geraet in
 der App scharf (scharf.json Eintrag true), sind seine HA-Regeln (ha_regel) mit Absicht aus; die Regeln wp_automationen, heartbeat und
 luefter_aktor (Teil Automat) schweigen fuer diese Regeln, geraet_zeuge prueft den Kanal der App. Schalter UMSCHALT_STAND (Rueckweg: False -> wie V7).
 Vorher WAECHTER_V7 (13.12.2026, Bau 1b Strang G, Vertrag ein/claude/WP_GERAET.md par. 4/8; Rueckweg: Schalter GERAET_FOLGE unten auf False --
@@ -88,7 +93,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V8'                      # Code-Fassung (Feld code der Datei, Log-Zeile); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V9'                      # Code-Fassung (Feld code der Datei, Log-Zeile); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -1634,6 +1639,25 @@ def r_ausfall(L):   # SYSCHECK_V45 (2), V63
             m = L.min_seit(z.last_changed)
             if m > S['ausfall_max_min']:
                 out.append('Ausfall: ' + e + ' ' + z.state + ' seit ' + js(m) + ' min (Grenze ' + js(S['ausfall_max_min']) + ') -- ' + txt)
+    return out
+
+
+SPEICHER_NACHLADEN = True   # WAECHTER_V9: Rueckweg sed -i 's/^SPEICHER_NACHLADEN = True/SPEICHER_NACHLADEN = False/' motor/waechter.py
+NACHLADEN_BEFUND = 'Nachladen wirkt nicht'   # WAECHTER_V9: das Wort des Verteilers (vt_03 _SS_TEXT_WIRKT, Anfang)
+
+
+@regel('speicher_nachladen', r'^Speicher-Nachladen wirkt nicht')
+def r_speicher_nachladen(L):   # WAECHTER_V9 (Verteiler V141 NACHLADEN_V1): nur der Befund des Verteilers, je Kanal ein Text
+    if not SPEICHER_NACHLADEN:
+        return []
+    v = L.z(L.n('aus.verteiler'))
+    if v is None:
+        return []
+    out = []
+    for feld, wer in (('delta2_status', 'Zusatzakku'), ('lieferplan_schutz', 'Speicher ohne Platz')):
+        t = js(v.attributes.get(feld))
+        if NACHLADEN_BEFUND in t:
+            out.append('Speicher-Nachladen wirkt nicht (' + wer + '): der Ladeschalter ist an, aber weder Strom am AC-Eingang noch steigender Ladestand -- Kabel und Stecker pruefen')
     return out
 
 
@@ -3695,6 +3719,12 @@ FAELLE = [
     ('tagesbedarf', 'ohne fehler', {'tagesbedarf_dyn': {'a': {'fehler': DEL}}}, ['Tagesbedarf-Schatten: Fehlerkanal None']),
     ('tagesbedarf', 'fehler FEHLT', {'tagesbedarf_dyn': {'a': {'fehler': 'FEHLT: Reihe'}}}, ['Tagesbedarf-Schatten: Fehlerkanal FEHLT: Reihe']),
     ('tagesbedarf', 'fehler leer', {'tagesbedarf_dyn': {'a': {'fehler': ''}}}, ['Tagesbedarf-Schatten: Fehlerkanal ']),
+    ('speicher_nachladen', 'wirkt nicht (Zusatzakku)', {'aus.verteiler': {'a': {'delta2_status': 'OK . Reserve 30 % . Schutz 20 % (Nachladen wirkt nicht (Kabel/Stecker?))'}}},
+     ['Speicher-Nachladen wirkt nicht (Zusatzakku): der Ladeschalter ist an']),
+    ('speicher_nachladen', 'wirkt nicht (ohne Platz)', {'aus.verteiler': {'a': {'lieferplan_schutz': 'Zusatzakku garage: Schutz 20 % (Nachladen wirkt nicht (Kabel/Stecker?))'}}},
+     ['Speicher-Nachladen wirkt nicht (Speicher ohne Platz)']),
+    ('speicher_nachladen', 'still: kein Ladeschalter', {'aus.verteiler': {'a': {'delta2_status': 'OK . Reserve 30 % . Schutz 20 % (Nachladen nicht moeglich: kein Ladeschalter)'}}}, []),
+    ('speicher_nachladen', 'still: Nachladen geplant', {'aus.verteiler': {'a': {'delta2_status': 'OK . Reserve 30 % . Schutz 20 % (Nachladen 03:00 (0,09 kWh))'}}}, []),
     ('delta2', 'offline voll', {'d2.status': {'s': 'offline'}}, ['Delta 2 offline ({o:d2.status} = offline) -> ecoflow_ost_manager im Fail-safe storage']),
     ('delta2', 'offline leer 24 h', {'d2.status': {'s': 'offline', 'lc': 86400}, 'd2.soc': {'s': '20'}}, []),
     ('delta2', 'offline leer 24 h 1 min', {'d2.status': {'s': 'offline', 'lc': 86460}, 'd2.soc': {'s': '20'}}, ['Delta 2 seit 24 h leer und offline']),

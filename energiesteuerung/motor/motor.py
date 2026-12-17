@@ -1,5 +1,12 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V17 (16.12.2026, Bau 3; Entscheidung des Betreibers 16.12.: ein neues oder geaendertes Geraet wirkt sofort, nicht erst mit dem
+"""motor.py -- MOTOR_V18 (17.12.2026, Bau 3 Nacht, Befunde des Durchlaufs 16.12. 20:25 am Referenzstandort; Schalter unten, Rueckweg sed auf False -- dann wie V17):
+  PLAN_ANMELDUNG_V1 auch ein wirksames POST /api/v1/anmeldung (an, oder ab mit liegendem Eintrag) legt <Motor-Ordner>/plan_auftrag.json ab
+                    (PLAN_ANSTOSS_V1, Grund 'anmeldung <sw> an|ab') -- sonst hielt eine Anmeldung bis zum naechsten Viertel nichts aus (der Planer legt
+                    den Start erst mit dem naechsten Plan). Ohne Wirkung (ab ohne Eintrag, abgelehnt) kein Auftrag. Schalter PLAN_ANMELDUNG.
+  PROBE_KLARTEXT_V1 geraete.<sw>.probe traegt dazu klartext (basis/geraet_satz.py probe_klartext(kanal.probe): je Phase wartet/laeuft/endet/fertig/
+                    abgelehnt ein Klartext, abgelehnt mit Grund) -- nur wenn der Kanal ein Feld probe traegt (ohne Probe Byte fuer Byte wie V17);
+                    Modul ohne die Funktion oder ein Fehler -> null. Schalter PROBE_KLARTEXT.
+motor.py -- MOTOR_V17 (16.12.2026, Bau 3; Entscheidung des Betreibers 16.12.: ein neues oder geaendertes Geraet wirkt sofort, nicht erst mit dem
 naechsten Plan; Schalter unten, Rueckweg sed auf False -- dann wie V16):
   PLAN_ANSTOSS_V1   nach jedem erfolgreichen POST /api/v1/standort (Geraet uebernehmen, entfernen, Ziele, Einstellungen) und nach einem
                     wirksamen POST /api/v1/scharf an einem Geraet (an oder aus) legt der Motor <Motor-Ordner>/plan_auftrag.json ab
@@ -224,7 +231,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V17'   # PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V18'   # PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -279,6 +286,8 @@ ENTFERNEN_RUECKZUG = True   # ENTFERNEN_RUECKZUG_V1 (MOTOR_V16, ZP S1). Rueckweg
 STANDORT_LAGE_ZUSTAND = True   # STANDORT_LAGE_ZUSTAND_V1 (MOTOR_V16, ZP S3). Rueckweg: sed -i 's/^STANDORT_LAGE_ZUSTAND = True/STANDORT_LAGE_ZUSTAND = False/' motor/motor.py
 ANMELDUNG_ABLAUF = True   # ANMELDUNG_ABLAUF_V1 (MOTOR_V16, ZP S4). Rueckweg: sed -i 's/^ANMELDUNG_ABLAUF = True/ANMELDUNG_ABLAUF = False/' motor/motor.py
 EINSTELLUNG_DA = True   # EINSTELLUNG_DA_V1 (MOTOR_V16, Nachbesserung 2). Rueckweg: sed -i 's/^EINSTELLUNG_DA = True/EINSTELLUNG_DA = False/' motor/motor.py
+PLAN_ANMELDUNG = True   # PLAN_ANMELDUNG_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PLAN_ANMELDUNG = True/PLAN_ANMELDUNG = False/' motor/motor.py
+PROBE_KLARTEXT = True   # PROBE_KLARTEXT_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PROBE_KLARTEXT = True/PROBE_KLARTEXT = False/' motor/motor.py
 PLAN_ANSTOSS = True   # PLAN_ANSTOSS_V1 (MOTOR_V17). Rueckweg: sed -i 's/^PLAN_ANSTOSS = True/PLAN_ANSTOSS = False/' motor/motor.py
 PLAN_AUFTRAG_DATEI, PLAN_AUFTRAG_FASSUNG = 'plan_auftrag.json', 'PLAN_AUFTRAG_V1'   # PLAN_ANSTOSS_V1: im Motor-Ordner; Leser start.py PLAN_NACH_GERAET_V1
 LAGE_DATEI, LAGE_FASSUNG = 'standort_lage.json', 'STANDORT_LAGE_V1'   # STANDORT_LAGE_ZUSTAND_V1: im Standort-Ordner, Schreiber start.py (STANDORT_LAGE_V1)
@@ -300,13 +309,14 @@ ANMELDUNG_MAX_H = 48                        # ANMELDUNG_V1: fertig_bis hoechsten
 ANMELDUNG_FERTIG_NACH_S = 120               # ANMELDUNG_V1: ohne einmal.start loescht 'fertig' nur, wenn der Kanal so lange nach der Anmeldung steht
 HA_DA_FRIST_S = 4                           # EINSTELLUNG_DA_V1: Frist des Sammel-GET an HA (die Integration wartet 10 s auf den Motor)
 HA_UNKLAR = 'gerade unklar (Home Assistant nicht erreichbar)'   # EINSTELLUNG_DA_V1: Wortlaut im Befund, wenn HA nicht antwortet
-KATALOG_EIN_REFERENZ = [   # EINSTELLUNG_DA_V1, nur Selbsttest: (id, Entity der Rolle, nur_rolle) aus katalog.json V37 des Referenzstandorts (der Selbsttest vergleicht, wenn er liegt)
+KATALOG_EIN_REFERENZ = [   # EINSTELLUNG_DA_V1, nur Selbsttest: (id, Entity der Rolle, nur_rolle) aus katalog.json V38 des Referenzstandorts (der Selbsttest vergleicht, wenn er liegt)
     ('wp_start_eur', 'input_number.wp_start_eur', False), ('estrich_raum_max_c', 'input_number.estrich_raum_max_c', False),
     ('holz_raum_min_c', 'input_number.holz_raum_min_c', False), ('holz_bruecke_max_h', 'input_number.holz_bruecke_max_h', False),
     ('holz_nachlegen_ab_h', 'input_number.holz_nachlegen_ab_h', False), ('holz_nachlegen_bis_h', 'input_number.holz_nachlegen_bis_h', False),
     ('holz_reserve_k', 'input_number.holz_reserve_k', False), ('urlaub_notgrenze_c', 'input_number.urlaub_notgrenze_c', False),
     ('urlaub_vorheiz_h', 'input_number.urlaub_vorheiz_h', False), ('urlaub_auslauf_h', 'input_number.urlaub_auslauf_h', False),
-    ('akku_reserve_pct', 'input_number.wp_akku_reserve', True), ('d2_reserve_pct', 'input_number.ecoflow_ost_reserve_pct', False)]
+    ('akku_reserve_pct', 'input_number.wp_akku_reserve', True), ('d2_reserve_pct', 'input_number.ecoflow_ost_reserve_pct', False),
+    ('schutz_pct', None, False), ('netzladen_max_ct', None, False)]   # V18: Katalog V38 (Speicher-Schutz, ohne Rolle -- die App haelt sie)
 TEST_SKRIPT = os.path.join('werkzeug', 'stellweg_test_ha.py')   # STELLWEG_TEST_APP_V1: neben motor/ (App: /app/werkzeug)
 TEST_LAUF_DATEI = 'test_lauf.json'          # STELLWEG_TEST_APP_V1: ~/motor/lauf/, der letzte Test je Stellweg (nach einem Neustart)
 TEST_ZEIT_S = 1200                          # STELLWEG_TEST_APP_V1: Gesamtfrist des Prozesses (Werkzeug: 240 s warten + 660 s Test + Rueckweg)
@@ -2085,6 +2095,8 @@ class Motor:
                     out[sw].update(soll=dict(k['soll']) if isinstance(k, dict) and isinstance(k.get('soll'), dict) else None,   # PROBE_V1 (Nachtrag): Regel-Soll des Kanals
                                    formel=geraet_formel(k), probe={'auftrag': pj.get(sw), 'kanal': k.get('probe') if isinstance(k, dict) and isinstance(k.get('probe'), dict) else None},
                                    satz=self.geraet_satz(A_, e.get('id')) if e.get('app') else None)
+                    if PROBE_KLARTEXT and out[sw]['probe']['kanal'] is not None:   # PROBE_KLARTEXT_V1 (V18): nur mit Feld probe im Kanal
+                        out[sw]['probe']['klartext'] = self.geraet_probe_klartext(out[sw]['probe']['kanal'])
                 if KLARTEXT_ZUSTAND:   # KLARTEXT_ZUSTAND_V1 (V16): grund_klartext, test, anmeldung, quelle
                     out[sw].update(grund_klartext=self.geraet_klartext(A_, e.get('id'), k.get('grund') if isinstance(k, dict) else None) if e.get('app') else None,
                                    test=self.geraet_test(sw) if STELLWEG_TEST_APP else {'phase': 'keiner', 'stand': None, 'grund': None},
@@ -2646,6 +2658,8 @@ class Motor:
                 shutil.rmtree(p) if os.path.isdir(p) and not os.path.islink(p) else os.remove(p)
             schutz_atomar(p, {'fassung': ANMELDUNG_FASSUNG, 'stellwege': alt})
             self._schutz_log('anmeldung %s %s (von %s)' % (name, 'an' if an else 'ab', von))
+            if PLAN_ANMELDUNG:   # PLAN_ANMELDUNG_V1 (V18): eine wirksame Anmeldung/Abmeldung stoesst den Plan an (unter motor.lock)
+                self._plan_anstossen('anmeldung %s %s' % (name, 'an' if an else 'ab'))
             return 200, {'ok': True, 'stellweg': name, 'anmeldung': alt.get(name)}
         finally:
             os.close(fd)
@@ -2702,6 +2716,14 @@ class Motor:
         z_ = G.get('ziel') if isinstance(G, dict) and isinstance(G.get('ziel'), dict) else {}
         s_ = G.get('schalten') if isinstance(G, dict) and isinstance(G.get('schalten'), dict) else {}
         return {'modus': z_.get('modus') if isinstance(z_.get('modus'), str) else None, 'normal': s_.get('normal') if isinstance(s_.get('normal'), str) else None}
+
+    def geraet_probe_klartext(self, kp):   # PROBE_KLARTEXT_V1: probe_klartext(kanal.probe) aus basis/geraet_satz.py, sonst None. Wirft nie.
+        try:
+            f_ = getattr(self._satz_modul(), 'probe_klartext', None)
+            r = f_(kp) if f_ is not None else None
+            return str(r)[:300] if r is not None else None
+        except Exception:   # noqa: BLE001
+            return None
 
     def geraet_klartext(self, A_, gid, grund):   # KLARTEXT_ZUSTAND_V1: grund_klartext(grund, geraet) aus basis/geraet_satz.py, sonst None. Wirft nie.
         try:
@@ -5618,7 +5640,14 @@ def selbsttest_probe(ck, tmp):   # PROBE_V1 (MOTOR_V15)
         G_ = m.zustand()['geraete']
         gw = G_['sg_ready']
         ck(gw.get('formel') == {'start': True, 'stop': False, 'freigabe': None}, 'PROBE_V1 formel aus dem Kanal (an / Liste / wert, stopp als stop) (%s)' % gw.get('formel'))
-        ck(gw.get('probe') == {'auftrag': datei()['stellwege']['sg_ready'], 'kanal': kp}, 'PROBE_V1 probe {auftrag, kanal}')
+        ck(gw.get('probe') == {'auftrag': datei()['stellwege']['sg_ready'], 'kanal': kp, 'klartext': None}, 'PROBE_V1 probe {auftrag, kanal} (V18: klartext null ohne probe_klartext)')
+        m.satz_mod = types.SimpleNamespace(satz=lambda g_: {'id': g_.get('id'), 'regeln': ['a']}, probe_klartext=lambda p_: 'K:%s' % p_.get('phase'))
+        G2_ = m.zustand()['geraete']
+        ck(G2_['sg_ready']['probe'].get('klartext') == 'K:laeuft' and 'klartext' not in G2_['ding_luefter']['probe'],
+           'PROBE_KLARTEXT_V1 klartext aus probe_klartext(kanal.probe); ohne Feld probe im Kanal kein Schluessel (%s)' % G2_['sg_ready']['probe'])
+        m.satz_mod = types.SimpleNamespace(satz=lambda g_: {'id': g_.get('id'), 'regeln': ['a']}, probe_klartext=lambda p_: 1 / 0)
+        ck(m.zustand()['geraete']['sg_ready']['probe'].get('klartext') is None, 'PROBE_KLARTEXT_V1 wirft probe_klartext -> null')
+        m.satz_mod = types.SimpleNamespace(satz=lambda g_: {'id': g_.get('id'), 'regeln': ['a']})
         ck(gw.get('soll') == {'sg4': 'on'} and G_['ding_luefter'].get('soll') is None, 'PROBE_V1 soll aus dem Kanal durchgereicht (dict), ohne Kanal null')
         json.dump({'status': 'OK', 'stand': jetzt_iso(j[0] - 20), 'stufe': 1, 'soll': 'on'}, open(os.path.join(kd, 'kanal.json'), 'w'))
         ck(m.zustand()['geraete']['sg_ready'].get('soll') is None, 'PROBE_V1 soll kein Objekt -> null')
@@ -5827,7 +5856,7 @@ def selbsttest_v16_zp(ck, m, A, j, hs, an, kh, ort, sw_s, kd_s, et, sd, pa, po, 
         kp_ = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'anlage', 'katalog.json')
         if os.path.isfile(kp_):   # die feste Liste unten = der Katalog des Baums (in den Mutanten-Kopien fehlt er -- dann nur die Liste)
             K_ = json.load(open(kp_, encoding='utf-8'))
-            ck([(x_['id'], K_['eintraege'][x_['rolle']]['eid'], x_.get('nur_rolle') is True) for x_ in K_['einstellungen']] == KATALOG_EIN_REFERENZ,
+            ck([(x_['id'], K_['eintraege'][x_['rolle']]['eid'] if x_.get('rolle') else None, x_.get('nur_rolle') is True) for x_ in K_['einstellungen']] == KATALOG_EIN_REFERENZ,
                'EINSTELLUNG_DA_V1 die Liste des Selbsttests = Katalog des Referenzstandorts (anlage/katalog.json)')
         post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'puffer_max_c': None}})
         A.EIN = [{'id': i_, 'text': 'T ' + i_, 'nur_rolle': n_} for i_, _e, n_ in KATALOG_EIN_REFERENZ]
@@ -5838,9 +5867,9 @@ def selbsttest_v16_zp(ck, m, A, j, hs, an, kh, ort, sw_s, kd_s, et, sd, pa, po, 
         st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {i_: 10 for i_ in frei_}})
         e2_ = get(STANDORT_PFAD)[1].get('einstellungen')
         st2, a2_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'akku_reserve_pct': 20}})
-        ck(len(e_) == 12 and len(frei_) == 11 and all(x_['entity_da'] is False for x_ in e_) and st == 200 and sorted(json.load(open(po))['einstellungen']) == frei_
+        ck(len(e_) == len(KATALOG_EIN_REFERENZ) == 14 and len(frei_) == 13 and all(x_['entity_da'] is (False if x_['entity'] else None) for x_ in e_) and st == 200 and sorted(json.load(open(po))['einstellungen']) == frei_
            and sorted(x_['id'] for x_ in e2_ if x_['quelle'] == 'app') == frei_ and st2 == 400,
-           'EINSTELLUNG_DA_V1 fremder Standort ohne Regler: 11 Einstellungen als App-Wert angenommen, nur_rolle 400 (%s %s %s)' % (st, a_.get('befund'), st2))
+           'EINSTELLUNG_DA_V1 fremder Standort ohne Regler: 13 Einstellungen (V18: Katalog V38) als App-Wert angenommen, nur_rolle 400 (%s %s %s)' % (st, a_.get('befund'), st2))
         post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {i_: None for i_ in frei_}})
         A.EIN, A.EIN_ENT = _AnlageStandort.EIN, {}
         post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'puffer_max_c': None}})
@@ -6210,11 +6239,21 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
         kanal('fertig', start=jetzt_iso(j[0] + 10))
         ck(m.anmeldung_aufraeumen() == [sw_s] and anmeldung_lesen(ort) == {} and 'SCHUTZ: anmeldung %s fertig' % sw_s in open(os.path.join(ort, 'lauf', 'ereignisse.log')).read(),
            'ANMELDUNG_V1 Kanal einmal.phase fertig (dieser Lauf) -> Eintrag geloescht')
+        pf_a = os.path.join(ort, PLAN_AUFTRAG_DATEI)   # PLAN_ANMELDUNG_V1 (V18)
+        os.remove(pf_a) if os.path.exists(pf_a) else None
         st, a_ = post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': True})
         ck(st == 200 and anmeldung_lesen(ort)[sw_s]['fertig_bis'] is None, 'ANMELDUNG_V1 ohne fertig_bis -> null (der Treiber nimmt ziel.fertig_bis)')
+        pa_a = json.load(open(pf_a)) if os.path.isfile(pf_a) else {}
+        ck(pa_a.get('fassung') == PLAN_AUFTRAG_FASSUNG and pa_a.get('grund') == 'anmeldung %s an' % sw_s, 'PLAN_ANMELDUNG_V1 Anmelden -> Plan-Auftrag (%s)' % pa_a)
+        os.remove(pf_a) if os.path.exists(pf_a) else None
         st, a_ = post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': False})
+        pa_b = json.load(open(pf_a)) if os.path.isfile(pf_a) else {}
+        os.remove(pf_a) if os.path.exists(pf_a) else None
         st2, a2 = post(ANMELDUNG_PFAD, {'stellweg': sw_s, 'an': False})
         ck(st == 200 and anmeldung_lesen(ort) == {} and st2 == 200 and a2.get('hinweis'), 'ANMELDUNG_V1 ab -> weg; ab ohne Eintrag -> 200 mit Hinweis')
+        ck(pa_b.get('grund') == 'anmeldung %s ab' % sw_s and not os.path.exists(pf_a), 'PLAN_ANMELDUNG_V1 Abmelden -> Auftrag; ab ohne Eintrag -> kein Auftrag (%s)' % pa_b)
+        st, a_ = post(ANMELDUNG_PFAD, {'stellweg': 'ding_unbekannt', 'an': True})
+        ck(st == 400 and not os.path.exists(pf_a), 'PLAN_ANMELDUNG_V1 abgelehnte Anmeldung -> kein Auftrag')
         # (4) Stellweg-Test in der App
         starts = []
 
@@ -6383,6 +6422,8 @@ MUTANTEN = [   # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel ka
     ("            self._plan_anstossen('standort %s%s' % (aktion, (' ' + gid) if gid else ''))   # PLAN_ANSTOSS_V1", "            pass", 'V17: Plan-Auftrag nach Standort'),
     ("                self._plan_anstossen('scharf %s %s' % (name, 'an' if wert else 'aus'))", "                pass", 'V17: Plan-Auftrag nach Scharf'),
     ("        if not PLAN_ANSTOSS:\n            return\n", "        if False:\n            return\n", 'V17: Schalter PLAN_ANSTOSS wirkt'),
+    ("                self._plan_anstossen('anmeldung %s %s' % (name, 'an' if an else 'ab'))", "                pass", 'V18: Plan-Auftrag nach Anmeldung'),
+    ("                        out[sw]['probe']['klartext'] = self.geraet_probe_klartext(out[sw]['probe']['kanal'])", "                        pass", 'V18: Klartext der Probe im Zustand'),
     ("            self._tests().pop(sw)\n            self._tests_sichern()", "            pass", 'ZP M3: Test-Phase faellt auf keiner'),
     ("                    if (self._tests().get(sw) or {}).get('phase') == 'laeuft':", "                    if False:", 'ZP M3: nie waehrend des eigenen Tests'),
     ("                    if g_r:\n", "                    if False:\n", 'ZP S1: Rueckzug offen -> 409'),

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.16.0 (Integration) und 0.19.0 (App)
+
+- Selbsttest: wartet eine kurze Pause ab und zeigt je Schritt Klartext; die Ger&auml;teliste unter &bdquo;Konfigurieren&ldquo; nennt ihn.
+- Der Assistent bietet als Schalter nur noch echte Schalter (switch) an &ndash; ein Hilfsschalter (input_boolean) w&auml;re nie stellbar gewesen.
+- Anmelden/Abmelden rechnet sofort einen Plan; eine Decke f&uuml;r den Puffer.
+- Assistent: neue Vorlage Ladeschalter &ndash; fragt, welchen Zusatzakku er aus dem Netz nachl&auml;dt; l&auml;uft nur nach Plan.
+- Speicher-Schutz: ein Zusatzakku liefert nie unter seine Schutzgrenze (Vorgabe 20 %) und wird mit Ladeschalter bis dorthin nachgeladen.
+
 ## 0.18.2 (App)
 
 - Nach einer &Auml;nderung an einem Ger&auml;t (&Uuml;bernehmen, Entfernen, Ein- oder Ausschalten) rechnet die App sofort einen neuen Plan &ndash;

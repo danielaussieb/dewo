@@ -1,5 +1,9 @@
 # -*- coding: ascii -*-
-"""optionen.py -- OPTIONEN_V3 APP_OHNE_REGLER_V1 (15.12.2026, Paket 13, Nachbesserung 2; Schalter APP_OHNE_REGLER, Rueckweg sed auf False -- dann wie V2):
+"""optionen.py -- OPTIONEN_V4 PROBE_ANZEIGE_V1 (17.12.2026, Bau 3 Nacht, manifest 1.16.0; Schalter PROBE_ANZEIGE, Rueckweg sed auf False -- dann wie V3):
+  PROBE_ANZEIGE_V1 die Geraete-Liste nennt den Selbsttest eines Geraets in Klartext (zustand.geraete.<sw>.probe.klartext des Motors MOTOR_V18,
+                unveraendert; nur bei Phase wartet, laeuft, endet oder abgelehnt) -- vorher sah man nur am Geraet, dass ein Test lief oder abgelehnt
+                war. Ohne das Feld (Motor davor) wie V3.
+optionen.py -- OPTIONEN_V3 APP_OHNE_REGLER_V1 (15.12.2026, Paket 13, Nachbesserung 2; Schalter APP_OHNE_REGLER, Rueckweg sed auf False -- dann wie V2):
   APP_OHNE_REGLER_V1 eine Rolle zaehlt nur als Quelle, wenn ihre Entity in HA existiert (an einem fremden Standort ohne die Regler des Katalogs liess
                 sich sonst keine Einstellung setzen). einst_weg(): entity gesetzt und in hass.states -> set_value (wie V2); entity gesetzt, nicht in
                 hass.states, nur_rolle false und der Motor meldet entity_da false (MOTOR_V16 EINSTELLUNG_DA_V1) -> POST standort einstellungen
@@ -53,7 +57,9 @@ APP_OHNE_REGLER = True   # APP_OHNE_REGLER_V1 (OPTIONEN_V3). Rueckweg: sed -i 's
 
 
 # ---- OPTIONEN_V1 rein
-MARKE = 'OPTIONEN_V3'
+MARKE = 'OPTIONEN_V4'
+PROBE_ANZEIGE = True   # PROBE_ANZEIGE_V1. Rueckweg: sed -i 's/^PROBE_ANZEIGE = True/PROBE_ANZEIGE = False/' optionen.py
+PROBE_PHASEN_ANZEIGE = ('wartet', 'laeuft', 'endet', 'abgelehnt')
 MENUE = ('geraete', 'ziele', 'einstellungen')
 AKTIONEN = ('selbsttest', 'stellweg_test', 'scharf_an', 'scharf_aus', 'entfernen', 'aendern')
 DAUER_SCHALTER_MIN = 3   # = werkzeug/geraet_probe.py DAUER_SCHALTER_MIN
@@ -126,6 +132,9 @@ def geraete_wahl(zustand, standort):
                     'scharf': e.get('scharf') is True, 'steller': e.get('steller'), 'profil': bool(e.get('profil')),
                     'zahl': _zahl(e.get('basis')) is not None, 'test': _d(e.get('test')).get('phase'),
                     'block': _kopie(_d(O.get(i)).get('geraet')) if q == 'app' and isinstance(_d(O.get(i)).get('geraet'), dict) else None})
+        pr_ = _d(e.get('probe'))
+        if PROBE_ANZEIGE and _d(pr_.get('kanal')).get('phase') in PROBE_PHASEN_ANZEIGE and isinstance(pr_.get('klartext'), str) and pr_['klartext'].strip():
+            out[-1]['probe'] = pr_['klartext'].strip()[:120]   # PROBE_ANZEIGE_V1
     return out
 
 
@@ -133,6 +142,8 @@ def geraet_label(x):
     t = [WORT_AN if x['scharf'] else WORT_AUS, WORT_APP if x['quelle'] == 'app' else WORT_BASIS]
     if x.get('test') in TEST_TEXT and not x['scharf']:
         t.append(TEST_TEXT[x['test']])
+    if PROBE_ANZEIGE and isinstance(x.get('probe'), str):   # PROBE_ANZEIGE_V1
+        t.append(x['probe'])
     return '%s \u00b7 %s' % (x['name'], ' \u00b7 '.join(t))
 
 

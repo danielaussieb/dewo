@@ -65,7 +65,11 @@ FRAGE = {'user': 'Was ist es?', 'schalten': 'Womit wird es geschaltet?', 'ziel':
          'schutz': 'Was soll nie passieren?'}
 NAME_MAX = 60
 ID_MAX = 40
-DOM_SCHALTER = ['switch', 'input_boolean']
+# NUR_SWITCH_V1 (Bau 3, 16.12.2026, Befund Chronik 58 par. 6): die Geraete der App schalten nur switch.* (GERAET_V1 par. 2.1, geraete_tabelle
+# SCHALTER_DOMAINS) -- ein input_boolean als Schalter wuerde nie stellbar (Stellweg-Test: 'Entity ist kein Schalter (switch)'). Rueckweg: sed -i
+# 's/^NUR_SWITCH = True/NUR_SWITCH = False/' geraet_flow.py (dann wie 1.15.1: switch und input_boolean).
+NUR_SWITCH = True
+DOM_SCHALTER = ['switch'] if NUR_SWITCH else ['switch', 'input_boolean']
 DOM_ZAHL = ['number', 'input_number']
 DOM_REGLER = ['input_number', 'number', 'sensor']
 DOM_FUEHLER = ['sensor']
@@ -106,6 +110,14 @@ HINWEIS_ENTWURF = 'Gespeichert wird nur ein Entwurf \u2013 nichts wird geschalte
 HINWEIS_UEBERNEHMEN = ('\u00dcbernehmen nimmt das Ger\u00e4t in die Steuerung auf \u2013 geschaltet wird erst, wenn der Schalt-Test bestanden ist und du es '
                        'unter Optionen \u2192 Ger\u00e4te einschaltest. Oder nur als Entwurf speichern.')
 HINWEIS_AENDERN = '\u00dcbernehmen ersetzt die Werte des Ger\u00e4ts \u2013 das geht nur, solange es nicht eingeschaltet ist.'
+# LADESCHALTER_V1 (17.12.2026, Bau 3 Nacht Teil B, Verteiler V141 NACHLADEN_V1, Katalog V38 Vorlage ladeschalter_speicher): traegt der Vorschlag einer Vorlage
+# ziel.speicher, fragt der Schritt ziel, welchen Speicher der Ladeschalter nachlaedt -- zur Wahl stehen die Stromspeicher mit Lieferplan des Standorts (das Ding
+# am Platz zusatzakku und jeder Speicher ohne Platz mit Kennwert fuehrung lieferplan); gibt es genau einen, ist er vorbelegt. Der Schritt woraus fragt dann nur
+# die Reihenfolge: ein Ladeschalter laeuft nur nach Plan (keine Ueberschuss-Schwellen, keine Quellen Akku/Netz -- sonst laedt er ausserhalb des Plans aus dem
+# Netz). Rueckweg: sed -i 's/^LADESCHALTER = True/LADESCHALTER = False/' geraet_flow.py (dann ohne die Frage; der Planer meldet 'kein Ladeschalter').
+LADESCHALTER = True
+SPEICHER_FRAGE = 'Welcher Speicher wird nachgeladen?'
+SPEICHER_WAHL = '_speicher'   # die Wahl je Vorlage (aus dem Standort, beim Lesen der Vorlagen)
 EINMAL_FELDER = (('dauer_min', 'So lange l\u00e4uft es (Minuten)', 1, 1440, 'min', True),
                  ('fertig_w', 'Fertig, wenn es weniger braucht als (W)', 0, 100000, 'W', False),
                  ('fertig_min', '\u2026 und das so lange (Minuten)', 1, 240, 'min', True))
@@ -405,6 +417,20 @@ def _gruppe_name(gr, n):
     return ' (%s)' % i if n > 1 and i else ''
 
 
+def speicher_wahl(anzeige_dinge, standort_dinge):
+    """LADESCHALTER_V1: die Stromspeicher mit Lieferplan -> [(id, Text)] in der Folge des Standorts: das Ding am Platz zusatzakku (Anzeige-Modell oder
+    Standort) und jedes Ding ohne Platz mit Kennwert fuehrung lieferplan (Standort). Rein."""
+    L = []
+    for d in list(_l(anzeige_dinge)) + list(_l(standort_dinge)):
+        d = _d(d); i = d.get('id')
+        if not isinstance(i, str) or d.get('art') != 'stromspeicher' or i in [x[0] for x in L]:
+            continue
+        if d.get('platz') == 'zusatzakku' or (d.get('platz') is None and _d(d.get('kennwerte')).get('fuehrung') == 'lieferplan'):
+            t = d.get('text') or d.get('name') or i
+            L.append((i, '%s (%s)' % (t, i) if t != i else i))
+    return L
+
+
 def felder_ziel(g, V):
     vs = _vs(g, V)
     z, zv = _d(g.get('ziel')), _d(vs.get('ziel'))
@@ -446,6 +472,11 @@ def felder_ziel(g, V):
             L += [_f_zahl(k, n, z.get(k, zv.get(k)), lo=lo, hi=hi, einheit=e, ganz=gz) for k, n, lo, hi, e, gz in EINMAL_FELDER if k in zv]
     elif art == 'ueberschuss':
         L.append(_f_zahl('budget_tag', 'H\u00f6chstens am Tag (kWh)', z.get('budget_kwh_tag'), lo=0, hi=1000, einheit='kWh'))
+    if LADESCHALTER and 'speicher' in zv:   # LADESCHALTER_V1: welcher Speicher (genau einer: vorbelegt)
+        o = [tuple(x) for x in _l(_d(V.get(g.get('vorlage'))).get(SPEICHER_WAHL))]
+        vor = z.get('speicher') if z.get('speicher') in [x[0] for x in o] else (o[0][0] if len(o) == 1 else None)
+        if o:   # ohne Speicher mit Lieferplan am Standort keine Frage (der Planer meldet dann: Speicher ohne Lieferplan, der Stecker bleibt aus)
+            L.append({'id': 'speicher', 'k': SPEICHER_FRAGE, 'art': 'wahl', 'optionen': o, 'vor': vor, 'pflicht': True})
     return L
 
 
@@ -484,7 +515,8 @@ def felder_woraus(g, V):
     L = []
     wv = _d(vs.get('woraus'))
     za = _d(vs.get('ziel')).get('art')
-    if _d(g.get('schalten')).get('art') == 'schalter' and za != 'speicher':
+    lade = LADESCHALTER and 'speicher' in _d(vs.get('ziel'))   # LADESCHALTER_V1: nur nach Plan -- keine Quelle, keine Schwellen, kein Akku/Netz
+    if _d(g.get('schalten')).get('art') == 'schalter' and za != 'speicher' and not lade:
         L.append({'id': 'quelle', 'k': 'Woraus darf es laufen?', 'art': 'wahl', 'optionen': list(QUELLE), 'vor': _modus(g), 'pflicht': True})
         ein, aus = _schwellen(g, V)
         n = len(ein)
@@ -504,7 +536,7 @@ def felder_woraus(g, V):
         L += _f_wert('budget_max', 'H\u00f6chstens am Tag (kWh)', b.get('max_kwh', bv.get('max_kwh')), bv.get('max_kwh'), 0, 1000, 'kWh')
         L += _f_wert('budget_vorladen', 'Beim Vorladen h\u00f6chstens am Tag (kWh)', b.get('max_kwh_vorladen', bv.get('max_kwh_vorladen')), bv.get('max_kwh_vorladen'), 0, 1000, 'kWh')
         L.append(_f_ent('budget_zaehler', 'Z\u00e4hler der kWh von heute (ohne Z\u00e4hler gilt keine Tagesgrenze)' + OPT, _wert_vor(b.get('heute_kwh'))[1], ['sensor']))
-    if QUELLEN and _d(g.get('schalten')).get('art') in ('schalter', 'zahl'):   # GERAET_V2: auch aus dem Akku / dem Netz (optional)
+    if QUELLEN and _d(g.get('schalten')).get('art') in ('schalter', 'zahl') and not lade:   # GERAET_V2: auch aus dem Akku / dem Netz (optional)
         ge, gv = _d(_d(g.get('woraus')).get('gern')), _d(wv.get('gern'))
         L += _f_wert('akku_bis', AKKU_BIS, ge.get('akku_bis_pct', gv.get('akku_bis_pct')), gv.get('akku_bis_pct'), 0, 100, '%', pflicht=False)
         L += _f_wert('netz_bis', NETZ_BIS, ge.get('netz_bis_ct', gv.get('netz_bis_ct')), gv.get('netz_bis_ct'), 0, 200, 'ct', pflicht=False)
@@ -693,6 +725,8 @@ def nimm_ziel(g, V, W, F):
                 z[k] = W[k]
     elif art == 'ueberschuss':
         z['budget_kwh_tag'] = W.get('budget_tag')
+    if LADESCHALTER and 'speicher' in zv:   # LADESCHALTER_V1
+        z['speicher'] = W.get('speicher')
     return g, F
 
 
@@ -820,9 +854,18 @@ def vorlagen_lesen(anzeige_pfad):
         K = A.katalog()
         V = _kopie(vorlagen(K))
         belegt = set(_d(K.get('plaetze'))) | set(_d(K.get('eintraege')))
+        try:   # LADESCHALTER_V1: die Speicher ohne Platz stehen nur im Standort (mit Kennwerten)
+            SD = A.dinge('stromspeicher')
+        except Exception:   # noqa: BLE001 -- ohne Standort nur das Anzeige-Modell
+            SD = []
     res = anzeige_lesen(anzeige_pfad)
     if res.get('ok'):
         belegt |= {d.get('id') for d in _l(_d(res.get('anzeige')).get('dinge')) if isinstance(d, dict) and isinstance(d.get('id'), str)}
+    if LADESCHALTER:   # LADESCHALTER_V1: die Wahl an jede Vorlage mit ziel.speicher
+        sw = speicher_wahl(_d(res.get('anzeige')).get('dinge') if res.get('ok') else [], SD)
+        for v in V.values():
+            if isinstance(v, dict) and 'speicher' in _d(_d(v.get('vorschlag')).get('ziel')):
+                v[SPEICHER_WAHL] = [list(x) for x in sw]
     return V, belegt
 
 

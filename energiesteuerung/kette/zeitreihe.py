@@ -108,9 +108,9 @@ os.makedirs(DIR, exist_ok=True)
 # NICHT auf den Drossel-Sensor des byd_manager zeigen: Ringschluss, der Simulator
 # wuerde seine eigene Entscheidung von vor 15 min ueber 48 h fortschreiben.
 MAX_CHARGE_W = 8000.0
-PS_LIMIT_W = -1.0      # Peak-Shaving AUS. War live bereits so (batcontrol tot) - der
-                       # Zweig in simuliere() wird bei < 0 nie betreten. Jetzt sichtbar aus.
-PS_BIS_STUNDE = 15
+# VOLL_AB_WEG_V1 (16.12.2026, Bau 3 C2, STELLSCHRAUBEN DOPPELT Nr. 8): Peak-Shaving (PS_LIMIT_W -1 = aus, PS_BIS_STUNDE 15) ist weg --
+# der Zweig in simuliere() wurde nie betreten (batcontrol tot seit 24.07.); batt traegt ps_limit_w/ps_bis_stunde nicht mehr (kein Leser).
+# Rueckweg: ein --zurueck (Buendel).
 # --- /G15_MAXCHARGE_V1 ---
 CRON = '--cron' in sys.argv
 def say(s=''):
@@ -180,7 +180,7 @@ def zeiten_ab(t0, n, schritt_min=60):
 # ============================================================================
 def simuliere(reihe, batt, dt_h=1.0):
     """reihe: Liste Dicts {t, pv_w, last_w, wp_w, preis}. batt: soc/floor/deckel/kap/eta/
-    verfuegbar/max_charge_w/ps_limit_w/ps_bis_stunde. Ergaenzt die Reihe in-place und
+    verfuegbar/max_charge_w. Ergaenzt die Reihe in-place und
     liefert Kennzahlen. Pool P = nutzbare kWh OBERHALB Floor (AC-Sicht, entladen x faktor).
     KERN_FAKTOR_V1 (30.09.2026): der Pool rechnet mit dem Entladefaktor des Kerns (batt['faktor'], wie der
     Verteiler: kap_plan = kap x faktor); ohne 'faktor' wie bisher mit eta. Laden bleibt x eta."""
@@ -193,8 +193,6 @@ def simuliere(reihe, batt, dt_h=1.0):
         net_kwh = (r['pv_w'] - r['last_w'] - r['wp_w']) / 1000.0 * dt_h   # VIERTEL_V1: Schritt in h
         if net_kwh >= 0:
             cap_w = batt['max_charge_w']
-            if batt['ps_limit_w'] >= 0 and r['t'].hour < batt['ps_bis_stunde']:
-                cap_w = min(cap_w, batt['ps_limit_w'])
             lade = min(net_kwh, cap_w / 1000.0 * dt_h)
             frei = p_max - P
             gespeichert = min(lade * eta, frei)
@@ -609,7 +607,7 @@ def selftest():
         pv = max(0.0, math.sin((t.hour - 5) / 16.0 * math.pi)) * 8000 if 5 <= t.hour <= 21 else 0.0
         reihe.append({'t': t, 'pv_w': pv, 'last_w': 400.0, 'wp_w': 0.0, 'preis': 0.25})
     batt = {'soc': 50.0, 'floor': 15.0, 'deckel': 80.0, 'kap': 19.68, 'eta': 0.864,
-            'verfuegbar': True, 'max_charge_w': MAX_CHARGE_W, 'ps_limit_w': PS_LIMIT_W, 'ps_bis_stunde': PS_BIS_STUNDE}
+            'verfuegbar': True, 'max_charge_w': MAX_CHARGE_W}
     k = simuliere(reihe, batt)
     ok = True
     def chk(name, cond):
@@ -622,17 +620,8 @@ def selftest():
     chk('Budget > 0', k['budget_kwh'] > 0)
     chk('Pool nie ueber Deckel', all(r['pool_kwh'] <= k['pool_max'] + 1e-6 for r in reihe))
     chk('kein Netz am Sonnentag', k['grid_kwh'] < 3.0)
-    # --- G15_PSPROBE_V1 (28.07.2026) ---
-    # Diese Probe hing an der Haupt-Attrappe. Seit G15 traegt die den LIVE-Fall
-    # (ps_limit_w = -1), in dem der Peak-Shaving-Zweig nie betreten wird - die Probe
-    # bewachte also einen toten Codepfad und meldete dabei 'ok'. Sie bekommt jetzt eine
-    # eigene Attrappe, damit sie prueft, was sie zu pruefen behauptet.
-    b_ps = dict(batt, ps_limit_w=500.0)
-    r_ps = [dict(r) for r in reihe]
-    k_ps = simuliere(r_ps, b_ps)
-    chk('PS-Zweig (eigene Attrappe): voll erst nach Peak-Shaving-Ende moeglich',
-        k_ps['voll_um'] is None or k_ps['voll_um'].hour >= 12)
-    # Und der LIVE-Fall bekommt zum ersten Mal eine eigene Probe: die Ladedrossel muss
+    # --- G15_PSPROBE_V1 (28.07.2026) --- (VOLL_AB_WEG_V1: die Probe des Peak-Shaving-Zweigs ist mit dem Zweig weg)
+    # Der LIVE-Fall bekommt zum ersten Mal eine eigene Probe: die Ladedrossel muss
     # wirken. Mit 500 W statt MAX_CHARGE_W muss der Akku deutlich spaeter voll werden -
     # sonst ist cap_w in simuliere() wirkungslos oder invertiert.
     b_lo = dict(batt, max_charge_w=500.0)
@@ -1137,8 +1126,6 @@ BATT = {
     'eta': num(_rolle('regler.byd_wirkungsgrad'), 86.4) / 100.0,
     'verfuegbar': True,   # KERN_FAKTOR_V1: binary_sensor.batterie_verfuegbar stand seit BATTERIE_MODELL_V3 fest auf an (batcontrol weg); Feld bleibt fuer Log und simuliere()
     'max_charge_w': MAX_CHARGE_W,
-    'ps_limit_w': PS_LIMIT_W,
-    'ps_bis_stunde': PS_BIS_STUNDE,
 }
 if OHNE_HAUSAKKU:   # ZR_DING_V1: Groesse null -- Kapazitaet 0, die Simulation reicht PV und Last durch
     BATT.update(soc=0.0, floor=0.0, deckel=100.0, kap=0.0, eta=1.0)   # ZR_DING_V1
@@ -1301,9 +1288,8 @@ ger = {n: geraet_check(REIHE, BATT, K['grid_kwh'], kwh, watt)
 fmt = lambda t: t.strftime('%a %H:%M') if t else '-'
 say('== zeitreihe %s ==' % JETZT.strftime('%d.%m. %H:%M'))
 say('PV-Quelle: %s | Preis: %s | Profil: %s' % (PV_QUELLE, PREIS_QUELLE, PROFIL_META))
-say('Batterie: SoC %.0f%% Floor %.0f Deckel %.0f verfuegbar=%s PS-Limit %s W bis %d h'
-    % (BATT['soc'], BATT['floor'], BATT['deckel'], BATT['verfuegbar'],
-       int(BATT['ps_limit_w']), BATT['ps_bis_stunde']))
+say('Batterie: SoC %.0f%% Floor %.0f Deckel %.0f verfuegbar=%s'
+    % (BATT['soc'], BATT['floor'], BATT['deckel'], BATT['verfuegbar']))
 say('Pool-Faktor: %.3f (%s)' % (BATT['faktor'], BATT['faktor_quelle']))   # KERN_FAKTOR_V1
 say('JETZT frei: %.0f W%s' % (JETZT_FREI_W, (' (bis ~%s)' % fmt(FREI_BIS)) if FREI_BIS else ''))
 say('Verschiebe-Budget: %.1f kWh (Engpass %s) | Netz 48h: %.1f kWh ~ %.2f EUR | voll um %s'

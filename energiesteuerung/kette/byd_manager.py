@@ -163,7 +163,7 @@ def mm_schreiben(ordner, lauf, version, args, eingang, ausgang):
 # ---- MM_ANFANG: MANAGER_MITSCHNITT_V1 byd (EW1 T2) -- Sammel-Variable und die Bauer von eingang/ausgang; lesen nur, was der Lauf schon hat ----
 MM_SAMMEL = {}   # was der Lauf nur innerhalb einer Funktion liest oder bekommt (Gen24-Lesungen, MQTT-Ergebnis, Restore) -- nur gemerkt, nie gelesen
 MM_ROLLEN = ('akku.soc', 'akku.floor_effektiv', 'akku.deckel_effektiv', 'regler.byd_kapazitaet_nutzbar', 'regler.byd_wirkungsgrad',
-             'regler.byd_voll_ab', 'auto.laedt', 'auto.w', 'akku.w_evcc', 'auto.puffer_soc', 'regler.byd_revert_min', 'wp.sg4',
+             'auto.laedt', 'auto.w', 'akku.w_evcc', 'auto.puffer_soc', 'regler.byd_revert_min', 'wp.sg4',
              'aus.verteiler', 'regler.pv_guete_p25', 'auto.rest_dauer', 'auto.rest_kwh')   # jede _e()-Rolle des Laufs (Gate mm_gate_byd: gleich)
 MM_ATTRIBUTE = {'akku.floor_effektiv': ('gen24_min_gelesen', 'notstrom_gelesen'),                  # haus_floor
                 'aus.verteiler': ('version', 'status', 'stand', 'z4b_viertel_status')}            # verteiler_wunsch
@@ -177,7 +177,7 @@ MM_ENTSCHEIDUNG = ('MODUS', 'BEGR', 'GEDECKT', 'UNGEDECKT', 'DROSSEL', 'DROSSEL_
                    'AUTO_SPERRE', 'SPERRE_ART', 'AD_W', 'AD_GRUND', 'AD_FENSTER_W', 'AD_BETRIEB', 'EVCC_TOT', 'AUTO_DAUER_MIN',
                    'ER_W', 'ER_GRUND', 'ER_BETRIEB', 'DM_QUELLE', 'NL_BETRIEB', 'NL_GRUND', 'TM_MIN', 'TM_GRUND', 'RISIKO_W',
                    'SOC', 'FLOOR_EFF', 'FLOOR', 'FLOOR_QUELLE', 'DECKEL', 'KAP', 'ETA', 'FAKTOR', 'FAKTOR_QUELLE', 'POOL', 'FREI_KWH',
-                   'PS_BIS', 'AUTO_LAEDT', 'AUTO_W', 'BYD_ENTLAEDT_W', 'BUFFER_SOC', 'HAT_AUTO', 'REVERT_MIN', 'SG4_AN',
+                   'AUTO_LAEDT', 'AUTO_W', 'BYD_ENTLAEDT_W', 'BUFFER_SOC', 'HAT_AUTO', 'REVERT_MIN', 'SG4_AN',
                    'FEHLER', 'PLAN_PROBLEM', 'PLAN_ALTER', 'VERFUEGBAR')
 
 
@@ -2276,7 +2276,8 @@ try:   # KERN_FAKTOR_V1: der Pool in denselben Einheiten wie der Verteiler (kap_
 except Exception as _kf_ex:
     FAKTOR, FAKTOR_QUELLE = ETA, 'Rueckfall eta: kern_faktor nicht ladbar (%s)' % str(_kf_ex)[:60]
 # DIV180_V1 (30.09.2026): batcontrol ist abgebaut; K07_BC_WEG_V1 (v1.15): batcontrol-Modus, Abweichung und Interlock sind raus.
-PS_BIS = int(num(_e('regler.byd_voll_ab'), 15))             # eigener Helfer (Cutover, A7); vorher Rueckfall ueber batcontrol, dort 15
+# VOLL_AB_WEG_V1 (16.12.2026, Bau 3 C2, STELLSCHRAUBEN DOPPELT Nr. 8): PS_BIS (Helfer byd_voll_ab, Rueckfall 15) ist weg -- seit der
+# BATTERIE-POLITIK v1.1 (21.07.) las ihn keine Entscheidung mehr (nur der Mitschnitt). Rueckweg: ein --zurueck (Buendel).
 AUTO_LAEDT = st(_e('auto.laedt'), 'off') == 'on'
 AUTO_W = num(_e('auto.w'), 0.0) * 1000.0
 BYD_ENTLAEDT_W = max(0.0, num(_e('akku.w_evcc'), 0.0))   # >0 = entlaedt
@@ -2373,8 +2374,8 @@ else:
         VOLL_UM = dt.datetime.fromisoformat(vu)
     MODUS, _halten_zusatz = halten_entscheid(MODUS, VT_AKTIV, SG4_AN)   # VERTEILER_HALTEN_V1 (v1.8)
     BEGR += _halten_zusatz
-    # BATTERIE-POLITIK v1.1 (Betreiber 21.07.): proportional statt 15-Uhr-Ziel (PS_BIS bleibt
-    # nur als A8-Erbe lesbar). f = Prognose-Vertrauen -- seit v1.2 F_MARGE aus dem P25-Band.
+    # BATTERIE-POLITIK v1.1 (Betreiber 21.07.): proportional statt 15-Uhr-Ziel (PS_BIS weg seit VOLL_AB_WEG_V1).
+    # f = Prognose-Vertrauen -- seit v1.2 F_MARGE aus dem P25-Band.
     DROSSEL, DROSSEL_INFO = drossel_proportional(SOC, DECKEL, KAP, reihe, F_MARGE)
     if VT_AKTIV:   # Z4B_LESER_V1: die Drossel des Plans (kennt WP und Auto) statt der eigenen Rechnung auf PLAN48
         DROSSEL, DROSSEL_INFO = VT_WUNSCH['drossel_w'], VT_WUNSCH['drossel_grund']

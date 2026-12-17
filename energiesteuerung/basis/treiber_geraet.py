@@ -1,5 +1,19 @@
 # -*- coding: ascii -*-
-"""basis.treiber_geraet -- TREIBER_GERAET_V5 EINMAL_V1 NORMAL_AN_V1 QUELLEN_V1 PROBE_AKKU_START_V3 TAKT_NORMAL_AN_V1 (15.12.2026, Paket 13 Bau 2b Strang D,
+"""basis.treiber_geraet -- TREIBER_GERAET_V6 PROBE_PAUSE_V1 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht, Befund des Durchlaufs 16.12. 20:27 in
+Referenzstandort: der Selbsttest kam in die Mindestpause nach dem Schalt-Test und wurde abgelehnt, der Grund sagte trotzdem "Probe: Stufe 1; ...").
+  PROBE_PAUSE_V1 (Schalter PROBE_PAUSE): haelt nur die Mindestpause eines Kontakts die Probe eines Schalters auf und endet sie hoechstens
+  PROBE_WARTE_MAX_S (10 min) voraus, WARTET die Probe (Kanal probe.phase 'wartet', Grund 'Probe wartet -- Pause bis HH:MM', dazu warten_bis)
+  statt abgelehnt zu werden; die Frist der Probe verschiebt sich um die Wartezeit (Merker g_probe_warte im Zustand: seit/bis des Auftrags und
+  das Ende der Pause; wirksame Frist = max(bis, Pausenende + Dauer), im Kanal bis_wirksam). Laenger als 10 min, Starts je Tag oder Mindestlauf
+  -> abgelehnt wie V5. Die WP (entscheide_wp) ist nicht betroffen: ihre Pause (>= 25 min) bleibt eine Ablehnung. Widerlegt, wenn die Wartezeit
+  den Selbsttest am Geraet laenger als 15 min belegt.
+  KLARTEXT_PROBE_V1 (Schalter KLARTEXT_PROBE): eine abgelehnte Probe eines Schalters traegt den Grund 'Probe abgelehnt -- <Grund der Regel>'
+  (vorher 'Probe: Stufe 1; schalter: Mindestpause ...' -- im Klartext "Test laeuft" bei abgelehnter Probe), eine wartende 'Probe wartet --
+  Pause bis HH:MM'. Der Klartext je Phase steht in basis/geraet_satz.py (probe_klartext). Ohne Probe stellt und meldet der Treiber wie V5.
+  DECKE_EINE_V1 (Schalter WP_DECKE_EINE, Bau 3 C1, STELLSCHRAUBEN DOPPELT Nr. 1): die Decke des Puffers der WP ist die des frischen Plans
+  (sensor.verteiler attr decke_kwh = min(gelernt, Einstellung)), hoechstens die Einstellung; ohne frischen Plan die Einstellung -- fuer Stopp hart,
+  Heartbeat A/C, Probe und neu den Start (kein Start ueber der Decke). Am Referenzstandort stoppte die WP damit hart ab 161,15 statt 185 kWh.
+basis.treiber_geraet -- TREIBER_GERAET_V5 EINMAL_V1 NORMAL_AN_V1 QUELLEN_V1 PROBE_AKKU_START_V3 TAKT_NORMAL_AN_V1 (15.12.2026, Paket 13 Bau 2b Strang D,
 Vertrag ein/claude/BAU2B_V1.md par. 0 E3/E4/E5/E8 und par. 4). Ohne die neuen Felder (ziel.modus start_planen, schalten.normal 'an',
 woraus.*.akku_bis_pct/netz_bis_ct) und ohne Anmeldung stellt und meldet der Treiber Byte fuer Byte wie V4; PROBE_AKKU_START_V3 aendert nur den
 Start einer WP-Probe.
@@ -124,7 +138,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
-FASSUNG = 'TREIBER_GERAET_V5'   # V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V6'   # V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -151,6 +165,9 @@ PROBE_MAX_S = 3600.0         # PROBE_V1: bis - seit hoechstens 60 min (der Motor
 PROBE_FERTIG_S = 1800.0      # PROBE_V1: phase fertig bleibt hoechstens so lange stehen
 PROBE_DELTA = 10.0           # PROBE_V1: Vorgabe delta der Zahl
 PROBE_DELTA_MAX = 50.0       # PROBE_V1: |delta| 1..50
+PROBE_PAUSE = True   # PROBE_PAUSE_V1 (V6). Rueckweg: sed -i 's/^PROBE_PAUSE = True/PROBE_PAUSE = False/' basis/treiber_geraet.py
+PROBE_WARTE_MAX_S = 600.0    # PROBE_PAUSE_V1: so lange wartet eine Probe hoechstens auf das Ende einer Mindestpause (Entscheidung 16.12.: <= 10 min)
+KLARTEXT_PROBE = True   # KLARTEXT_PROBE_V1 (V6). Rueckweg: sed -i 's/^KLARTEXT_PROBE = True/KLARTEXT_PROBE = False/' basis/treiber_geraet.py
 PROBE_WP_STOPP = ('stop_soc', 'stop_ziel', 'blind', '_halt')   # PROBE_WP_STOPP_V1: diese Teile der Stopp-Bedingung stoppen auch im Probe-Lauf (Akku fuers Haus, satt/Ziel, Messung blind, angehalten)
 EINMAL = True   # EINMAL_V1 (Paket 13). Rueckweg: sed -i 's/^EINMAL = True/EINMAL = False/' basis/treiber_geraet.py
 NORMAL_AN = True   # NORMAL_AN_V1 (Paket 13). Rueckweg: sed -i 's/^NORMAL_AN = True/NORMAL_AN = False/' basis/treiber_geraet.py
@@ -648,7 +665,7 @@ def _probe_schalter(g, pz, ids, an, sz, werte, zn, t, jetzt, fm, P, teile):   # 
         fw, _fu, ftx = bedingung(sz['freigabe'], werte, t, fm)
         if not fw:
             teile['probe'] = {'phase': 'abgelehnt', 'grund': 'Freigabe aus: %s' % ftx}
-            return _schutz_takt(g, aus_, an, zn, t, jetzt, P, 'aus von Hand: %s' % ftx, teile)
+            return _probe_abgelehnt(_schutz_takt(g, aus_, an, zn, t, jetzt, P, 'aus von Hand: %s' % ftx, teile))
     gesperrt = []
     for sp_ in sz.get('sperren') or []:
         sw_, _su, stx = bedingung(sp_, werte, t, fm)
@@ -657,15 +674,74 @@ def _probe_schalter(g, pz, ids, an, sz, werte, zn, t, jetzt, fm, P, teile):   # 
     trotz = pz.get('trotz_sperre') is True
     if gesperrt and not trotz:
         teile['probe'] = {'phase': 'abgelehnt', 'grund': 'gesperrt: %s' % '; '.join(gesperrt)}
-        return _schutz_takt(g, aus_, an, zn, t, jetzt, P, 'gesperrt: %s' % gesperrt[0], teile)
+        return _probe_abgelehnt(_schutz_takt(g, aus_, an, zn, t, jetzt, P, 'gesperrt: %s' % gesperrt[0], teile))
     grund = 'Probe: Stufe %d%s' % (k_, (' trotz Sperre (%s)' % '; '.join(gesperrt)) if gesperrt else '')
     E = _schutz_takt(g, dict((x, 'on' if i < k_ else 'off') for i, x in enumerate(ids)), an, zn, t, jetzt, P, grund, teile, ohne_fenster=True)
     if sum(1 for x in ids[:k_] if E['soll'].get(x) == 'on') < k_:
-        teile['probe'] = {'phase': 'abgelehnt', 'grund': '; '.join(teile.get('takt_schutz') or ['Takt-Schutz'])}
+        w_ = _probe_pause_ende(ids[:k_], E['soll'], zn, P, t) if PROBE_PAUSE else None
+        if w_ is not None:   # PROBE_PAUSE_V1: nur die Mindestpause haelt auf, sie endet hoechstens PROBE_WARTE_MAX_S voraus -- die Probe wartet
+            gw_ = 'Probe wartet -- Pause bis %s' % dt.datetime.fromtimestamp(w_).strftime('%H:%M')
+            teile['probe'] = {'phase': 'wartet', 'grund': gw_, 'warte_bis': w_}
+            if KLARTEXT_PROBE:
+                E['grund'] = gw_
+        else:
+            teile['probe'] = {'phase': 'abgelehnt', 'grund': '; '.join(teile.get('takt_schutz') or ['Takt-Schutz'])}
+            if KLARTEXT_PROBE:   # KLARTEXT_PROBE_V1: nicht mehr 'Probe: Stufe 1; ...' bei abgelehnter Probe
+                E['grund'] = 'Probe abgelehnt -- %s' % teile['probe']['grund']
     else:
         teile['probe'] = {'phase': 'laeuft', 'grund': grund}
     return E
 
+
+
+def _probe_abgelehnt(E):   # KLARTEXT_PROBE_V1: der Grund einer abgelehnten Probe nennt die Ablehnung (Freigabe, Sperre)
+    if KLARTEXT_PROBE and isinstance(E, dict) and not str(E.get('grund') or '').startswith('Probe '):
+        E['grund'] = 'Probe abgelehnt -- %s' % E.get('grund')
+    return E
+
+
+def _probe_pause_ende(ids, soll, zn, P, t):   # PROBE_PAUSE_V1 (rein)
+    """-> Zeitpunkt (epoch), an dem die Mindestpause aller Kontakte der Stufe endet, die _schutz_takt nicht einschaltet -- nur wenn jeder dieser
+    Kontakte in seiner Mindestpause steht (aus_seit + pause > t) und das Ende hoechstens PROBE_WARTE_MAX_S voraus liegt; sonst None (dann bleibt
+    die Probe abgelehnt wie V5). Die Starts-Grenze prueft diese Funktion nicht: greifen Pause und Starts-Grenze zugleich, wartet die Probe bis
+    zum Pausenende und wird dann mit dem Grund der Starts-Grenze abgelehnt (harmlos; Zweitpruefer Paket 16 KANN 7)."""
+    pa = (P.get('schutz.pause_min') or 0.0) * 60.0
+    if pa <= 0.0:
+        return None
+    ende = None
+    for k in ids:
+        if soll.get(k) == 'on':
+            continue
+        kz = (zn.get('g_kontakte') or {}).get(k) or {}
+        a = _zahl(kz.get('aus_seit'))
+        if a is None or not t < a + pa:
+            return None   # nicht die Pause (Starts je Tag oder etwas anderes) -- abgelehnt
+        ende = max(ende or 0.0, a + pa)
+    if ende is None or ende - t > PROBE_WARTE_MAX_S:
+        return None
+    return ende
+
+
+def probe_warte_frist(P, z, t):   # PROBE_PAUSE_V1 (rein): die Frist eines wartenden Auftrags verschiebt sich um die Wartezeit
+    """P = Auftrag aus probe_eintrag (aktiv, seit_t, bis_t), z = Zustand des Geraets. Traegt der Merker g_probe_warte denselben Auftrag (seit, bis),
+    gilt bis_t = max(bis, Pausenende + Dauer) -- hoechstens Pausenende + PROBE_MAX_S, nie mehr als PROBE_WARTE_MAX_S + Dauer nach seit; aktiv
+    neu. P traegt dann bis_wirksam (ISO). Aendert P an Ort und Stelle, wirft nie."""
+    try:
+        M = z.get('g_probe_warte') if isinstance(z, dict) else None
+        if not (PROBE_PAUSE and isinstance(P, dict) and isinstance(M, dict)) or M.get('seit') != P.get('seit') or M.get('bis') != P.get('bis'):
+            return P
+        w_ = _zahl(M.get('auf'))
+        s_, b_ = P.get('seit_t'), P.get('bis_t')
+        if w_ is None or s_ is None or b_ is None:
+            return P
+        neu = min(max(b_, w_ + (b_ - s_)), s_ + PROBE_WARTE_MAX_S + (b_ - s_))
+        if neu > b_:
+            P['bis_t'] = neu
+            P['aktiv'] = s_ <= t < neu
+            P['bis_wirksam'] = rahmen.iso(dt.datetime.fromtimestamp(neu, dt.timezone.utc).astimezone())
+    except Exception:
+        pass
+    return P
 
 # ---------------- QUELLEN_V1 (GERAET_V2): Akku und Netz als weitere Freigabe ----------------
 _PREIS_KEYS = ('ct', 'preis', 'preis_ct', 'total', 'wert', 'value', 'p')   # wie der Planer (vt_02 PREIS_KEYS)
@@ -1968,6 +2044,14 @@ ISG_PRUEF = True   # ISG_PRUEF_V1 (Paket 10, Betreiber 14.12. Option B). Rueckwe
 ISG_FOLGE_MAX_S = 60.0   # ISG_PRUEF_V1 (Zweitpruefer SOLL 1): eine liegende Folge isg_nach gilt hoechstens so lange
 ISG_DIENSTE = ('number.set_value', 'input_number.set_value', 'select.select_option')   # ISG_PRUEF_V1: die Lauf-Werte in halten.ein
 WP_C_TITEL = '\U0001F6A8 WP Heartbeat'
+WP_DECKE_EINE = False   # DECKE_RATSCHE_V1 (17.12.2026, Zweitpruefer Paket 16 MUSS 2): AUS. Der Lerner (modell.py satt_faelle) zaehlt nur Stopps der WPM bei SG4 an;
+#   stoppt der Treiber hart an der gelernten Decke, wird jeder hoehere Satt-Punkt abgeschnitten, nie gelernt, der Median faellt Lauf fuer Lauf (Ratsche bis zur
+#   Klemme 120 kWh). Darum gilt im Treiber die Einstellung als harte Grenze (wie V5); die eine Zahl min(gelernt, Einstellung) rechnet nur der Plan
+#   (vt_01 DECKE_EINE_V1, decke_kwh). Widerlegt, wenn der Lerner zensierte Stopps (Decke erreicht) als Faelle >= Decke fuehrt -- dann darf der Schalter an.
+# DECKE_EINE_V1 (16.12.2026, Bau 3 C1, STELLSCHRAUBEN DOPPELT Nr. 1): mit Schalter an ist die Decke des Puffers EINE Zahl -- die des frischen Plans
+#   (sensor.verteiler attr decke_kwh = min(gelernt, Einstellung), vt_01 DECKE_EINE_V1), hoechstens die Einstellung (ziel.w puffer_stopp_kwh); ohne
+#   frischen Plan die Einstellung. Sie gilt fuer Stopp hart, Heartbeat A/C, Probe und Start (kein Start ueber der Decke). Rueckweg:
+#   Schalter aus = nur die Einstellung, wie V5 (Stand seit DECKE_RATSCHE_V1)
 
 
 class _Alle(list):
@@ -2069,6 +2153,25 @@ def wp_plan_frisch(W, eid, t):
     st = _t(a.get('stand')) if isinstance(a.get('stand'), str) else (_zahl(a.get('stand')) if a.get('stand') is not None else None)
     st = 0.0 if st is None else st
     return (t - st) / 60.0 <= WP_PLAN_FRISCH_MIN and str(a.get('status')).startswith('OK') and a.get('wp_freigabe') in ('an', 'aus')
+
+
+def wp_decke(g, werte, w, t):
+    """DECKE_EINE_V1: -> (Decke kWh | None, Quelle). Einstellung = ziel.w puffer_stopp_kwh (Entity wie numeric_state; ohne Entity die Vorgabe);
+    mit frischem Plan (wp_plan_frisch) und attr decke_kwh > 0 gilt min(Einstellung, Plan) -- die Einstellung ist die Obergrenze, der Plan rechnet
+    mit derselben Zahl; Einstellung unlesbar -> die des Plans; ohne frischen Plan die Einstellung. Schalter WP_DECKE_EINE aus -> nur die Einstellung."""
+    ent = _w_ent(g, 'puffer_stopp_kwh')
+    ps = _num_ha(werte, ent) if ent is not None else w.get('puffer_stopp_kwh')
+    if not WP_DECKE_EINE:
+        return ps, 'Einstellung'
+    ve = ((g.get('ziel') or {}).get('e') or {}).get('verteiler')
+    if not wp_plan_frisch(werte, ve, t):
+        return ps, 'Einstellung (kein frischer Plan)'
+    dk = _zahl(_jattr(werte, ve, 'decke_kwh'))
+    if dk is None or dk <= 0:
+        return ps, 'Einstellung (Plan ohne Decke)'
+    if ps is None or dk < ps:
+        return dk, 'Plan %.1f kWh' % dk
+    return ps, 'Einstellung (Plan %.1f kWh)' % dk
 
 
 def _hhmm(t):
@@ -2236,9 +2339,8 @@ def entscheide_wp(geraet, werte, zustand, jetzt, regel=None, harmlos=None, lauf_
     elev = _jfloat(_jattr(werte, e.get('sonne'), 'elevation'), 0.0)
     seit('weich_hoch_seit', f_an and elev >= WP_SONNE_GRAD)
     seit('weich_tief_seit', f_an and elev < WP_SONNE_GRAD)
-    P, PS, PA = _num_ha(werte, e.get('puffer_kwh')), _num_ha(werte, _w_ent(g, 'puffer_stopp_kwh')), _num_ha(werte, _w_ent(g, 'puffer_start_kwh'))
-    if _w_ent(g, 'puffer_stopp_kwh') is None:
-        PS = w.get('puffer_stopp_kwh')
+    P, PA = _num_ha(werte, e.get('puffer_kwh')), _num_ha(werte, _w_ent(g, 'puffer_start_kwh'))
+    PS, PSQ = wp_decke(g, werte, w, t)   # DECKE_EINE_V1: eine Decke fuer Stopp hart, Heartbeat A/C, Probe und Start
     if _w_ent(g, 'puffer_start_kwh') is None:
         PA = w.get('puffer_start_kwh')
     ueber = P is not None and PS is not None and P > PS
@@ -2259,7 +2361,7 @@ def entscheide_wp(geraet, werte, zustand, jetzt, regel=None, harmlos=None, lauf_
     pause = _zahl((g.get('schutz') or {}).get('pause_min'))
     pause = WP_PAUSE_MIN if pause is None else pause
     vd_aus_lang = vd == 'off' and vd_lc is not None and t - vd_lc >= pause * 60.0
-    teile.update({'kontakt': st, 'aktiv': aktiv, 'plan_frisch': plan, 'puffer': P, 'puffer_start': PA, 'puffer_stopp': PS, 'sonne': elev,
+    teile.update({'kontakt': st, 'aktiv': aktiv, 'plan_frisch': plan, 'puffer': P, 'puffer_start': PA, 'puffer_stopp': PS, 'decke_quelle': PSQ, 'sonne': elev,
                   'akku_hart': akku, 'verdichter': vd, 'verdichter_aus_lang': vd_aus_lang, 'pause_min': pause})
     # --- Folge, die liegt
     f = Z.get('folge') if isinstance(Z.get('folge'), dict) else None
@@ -2301,14 +2403,14 @@ def entscheide_wp(geraet, werte, zustand, jetzt, regel=None, harmlos=None, lauf_
         gr = []
         if f_an:
             gr.append('Freigabe seit %d min' % int((t - (_zahl(Z.get('freigabe_seit')) or t)) / 60.0))
-        p_, d_ = _jfloat(_jstates(werte, e.get('puffer_kwh')), -1.0), _jfloat(_jstates(werte, _w_ent(g, 'puffer_stopp_kwh')), -1.0)
+        p_, d_ = _jfloat(_jstates(werte, e.get('puffer_kwh')), -1.0), (-1.0 if PS is None else PS)   # DECKE_EINE_V1: die Decke, mit der die Regel rechnet
         if d_ > 0 and p_ > d_:
             gr.append('Puffer %.1f kWh ueber Decke %.0f' % (p_, d_))
         if aktiv != 'on':
             gr.append('Manager %s' % _jstates(werte, e.get('aktiv')))
         lc_ = _t((_z(werte, K) or {}).get('last_changed'))
         wv = 'Freigabe=%s | Puffer=%s kWh (Decke %s) | Manager=%s | ISG=%s | Relais an seit %s min' % (
-            'on' if f_an else 'off', _jstates(werte, e.get('puffer_kwh')), _jstates(werte, _w_ent(g, 'puffer_stopp_kwh')),
+            'on' if f_an else 'off', _jstates(werte, e.get('puffer_kwh')), _jstates(werte, _w_ent(g, 'puffer_stopp_kwh')) if PSQ.startswith('Einstellung') else '%g' % PS,
             _jstates(werte, e.get('aktiv')), _jstates(werte, e.get('sg_zustand')), 'FEHLT' if lc_ is None else int((t - lc_) / 60.0))
         return ('Zweig C hat den Stopp NACHGEHOLT (%s). Werte VOR dem Abschalten: %s. Die Regel der App hat nicht gestoppt. Parameter '
                 '(1/5/10/program) setzt Zweig B im naechsten Heartbeat zurueck.' % (' + '.join(gr) if gr else 'kein Grund mehr lesbar', wv))
@@ -2338,7 +2440,7 @@ def entscheide_wp(geraet, werte, zustand, jetzt, regel=None, harmlos=None, lauf_
         ss = _zahl(Z.get('start_seit'))
         s_lang = ss is not None and t - ss >= WP_START_LANG_S
         s_kurz = ss is not None and t - ss >= WP_START_KURZ_S and plan
-        p_ok = P is not None and PA is not None and P < PA
+        p_ok = P is not None and PA is not None and P < PA and (not WP_DECKE_EINE or PS is None or P < PS)   # DECKE_EINE_V1: kein Start ueber der Decke (der Stopp hart kaeme nach 1 min)
         teile['start'] = {'seit_s': None if ss is None else t - ss, 'lang': s_lang, 'kurz_plan': s_kurz, 'puffer_unter_start': p_ok}
         if aktiv == 'on' and st == 'off' and (s_lang or s_kurz) and vd_aus_lang and p_ok:
             if harmlos:
@@ -3139,9 +3241,14 @@ def probe_darf_grund(name, scharf, sw, d, anlage_mod):   # PROBE_V1: -> None (de
     return None
 
 
-def _probe_text(P, phase, grund):   # PROBE_V1: das Feld probe des Kanals
-    return {'art': P.get('art'), 'seit': P.get('seit'), 'bis': P.get('bis'), 'trotz_sperre': P.get('trotz_sperre') is True, 'phase': phase,
-            'grund': None if grund is None else str(grund)[:300]}
+def _probe_text(P, phase, grund, warten_bis=None):   # PROBE_V1: das Feld probe des Kanals
+    r = {'art': P.get('art'), 'seit': P.get('seit'), 'bis': P.get('bis'), 'trotz_sperre': P.get('trotz_sperre') is True, 'phase': phase,
+         'grund': None if grund is None else str(grund)[:300]}
+    if PROBE_PAUSE and P.get('bis_wirksam'):   # PROBE_PAUSE_V1: nur mit verschobener Frist (sonst Byte fuer Byte wie V5)
+        r['bis_wirksam'] = P['bis_wirksam']
+    if PROBE_PAUSE and warten_bis is not None:
+        r['warten_bis'] = rahmen.iso(dt.datetime.fromtimestamp(warten_bis, dt.timezone.utc).astimezone())
+    return r
 
 
 def probe_kanal(dev, E, z, t, status):   # PROBE_V1 (Schalter/Zahl): -> Feld probe des Kanals; pflegt den Merker z['g_probe']
@@ -3152,6 +3259,9 @@ def probe_kanal(dev, E, z, t, status):   # PROBE_V1 (Schalter/Zahl): -> Feld pro
     P = getattr(dev, 'probe', None)
     M = z.get('g_probe') if isinstance(z.get('g_probe'), dict) else None
     pt = ((E or {}).get('teile') or {}).get('probe')
+    W_ = z.get('g_probe_warte')
+    if W_ is not None and not (isinstance(P, dict) and isinstance(W_, dict) and W_.get('seit') == P.get('seit') and W_.get('bis') == P.get('bis')):
+        z.pop('g_probe_warte', None)   # PROBE_PAUSE_V1: der Merker gilt nur fuer genau diesen Auftrag
     if isinstance(P, dict) and P.get('aktiv'):
         if P.get('abgelehnt'):
             return _probe_text(P, 'abgelehnt', P['abgelehnt'])
@@ -3166,6 +3276,13 @@ def probe_kanal(dev, E, z, t, status):   # PROBE_V1 (Schalter/Zahl): -> Feld pro
             ph, gr = 'abgelehnt', (E or {}).get('grund')
         if ph == 'laeuft':
             z['g_probe'] = {'art': P.get('art'), 'seit': P.get('seit'), 'bis': P.get('bis'), 'trotz_sperre': P.get('trotz_sperre') is True}
+        if PROBE_PAUSE and ph == 'wartet' and _zahl(pt.get('warte_bis')) is not None:   # PROBE_PAUSE_V1: der Merker verschiebt die Frist
+            M_ = z.get('g_probe_warte') if isinstance(z.get('g_probe_warte'), dict) else {}
+            if M_.get('seit') != P.get('seit') or M_.get('bis') != P.get('bis'):
+                M_ = {'seit': P.get('seit'), 'bis': P.get('bis')}
+            M_['auf'] = max(_zahl(M_.get('auf')) or 0.0, _zahl(pt['warte_bis']))
+            z['g_probe_warte'] = M_
+            return _probe_text(P, ph, gr, pt['warte_bis'])
         return _probe_text(P, ph, gr)
     if M is None:
         if isinstance(P, dict) and P.get('bis_t') is not None and P['bis_t'] <= t < P['bis_t'] + PROBE_FERTIG_S and not P.get('abgelehnt'):
@@ -3310,6 +3427,12 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
     pm = None
     if PROBE:   # PROBE_V1: der Auftrag je Lauf frisch; er wirkt nur, wenn der Treiber stellen darf
         dev.probe, pm = probe_lesen(name, probe_art(g), t.timestamp(), len((g.get('schalten') or {}).get('kontakte') or []))
+        if PROBE_PAUSE and dev.probe:   # PROBE_PAUSE_V1: die Frist eines wartenden Auftrags (Merker im Zustand, nur gelesen)
+            try:
+                zw_, _gw = rahmen.json_lesen(os.path.join(d, 'zustand.json'))
+            except Exception:
+                zw_ = None
+            probe_warte_frist(dev.probe, zw_, t.timestamp())
         dev._probe_darf = probe_darf_grund(name, scharf, sw, d, anlage_mod) if dev.probe else None
         if dev.probe and dev.probe.get('aktiv') and not dev.probe.get('abgelehnt') and not dev._probe_darf:
             dev._zeile = 'probe:%s' % dev.probe.get('seit')   # HERZSCHLAG_V1 Zeilen-Sperre: die Zeile der Probe ist ihr Auftrag
@@ -4777,6 +4900,60 @@ def _selbsttest_probe(chk, D, tmp, mo, welt, absicht, lauf, kan, motor, Anl):   
     lp(Bp, h, o)
     chk('PROBE Schalter: Mindestpause gilt -> abgelehnt mit Mindestpause, nichts gesendet (%s)' % pk(o, 'ding_bad_hk').get('grund'),
         h.log == [] and pk(o, 'ding_bad_hk').get('phase') == 'abgelehnt' and 'Mindestpause' in str(pk(o, 'ding_bad_hk').get('grund')))
+    chk('KLARTEXT_PROBE_V1: abgelehnte Probe (Pause 30 min) -> Grund beginnt mit Probe abgelehnt, nie Probe: Stufe (%s)' % kan(o, 'ding_bad_hk').get('grund'),
+        str(kan(o, 'ding_bad_hk').get('grund')).startswith('Probe abgelehnt -- ') and 'Probe: Stufe' not in str(kan(o, 'ding_bad_hk').get('grund')))
+    # --- PROBE_PAUSE_V1: Pause endet <= 10 min voraus -> wartet, schaltet nach der Pause, Frist um die Wartezeit verschoben
+    Bw = _geraet(D, 'bad_hk')
+    Bw['schutz']['pause_min'] = 5
+    h, o = welt(Bw, bad_welt())
+    zw_ = {'g_kontakte': {'oben': {'aus_seit': h.t - 60.0}, 'unten': {'aus_seit': h.t - 60.0}}}
+    os.makedirs(os.path.join(o, 'ding_bad_hk'), exist_ok=True)
+    rahmen.atomar(os.path.join(o, 'ding_bad_hk', 'zustand.json'), zw_)
+    _probe_datei(mo, h, 'ding_bad_hk', 'schalter', 180.0)
+    e, tl = lp(Bw, h, o)
+    k = kan(o, 'ding_bad_hk')
+    z_ = rahmen.json_lesen(os.path.join(o, 'ding_bad_hk', 'zustand.json'))[0] or {}
+    chk('PROBE_PAUSE_V1: Pause endet in 4 min -> phase wartet, Grund Probe wartet -- Pause bis, warten_bis, nichts gesendet, Merker (%s / %s)' % (k.get('probe'), k.get('grund')),
+        h.log == [] and pk(o, 'ding_bad_hk').get('phase') == 'wartet' and str(k.get('grund')).startswith('Probe wartet -- Pause bis ')
+        and pk(o, 'ding_bad_hk').get('warten_bis') and isinstance(z_.get('g_probe_warte'), dict))
+    h.schlaf(150)
+    e, tl = lp(Bw, h, o, teil=tl)
+    chk('PROBE_PAUSE_V1: weiter in der Pause -> wartet, Frist verschoben (bis_wirksam), nichts gesendet (%s)' % pk(o, 'ding_bad_hk'),
+        h.log == [] and pk(o, 'ding_bad_hk').get('phase') == 'wartet' and pk(o, 'ding_bad_hk').get('bis_wirksam'))
+    h.schlaf(120)
+    e, tl = lp(Bw, h, o, teil=tl)
+    chk('PROBE_PAUSE_V1: Pause vorbei, urspruengliche Frist (3 min) vorbei -> die Probe schaltet trotzdem an (laeuft) (%s)' % pk(o, 'ding_bad_hk'),
+        sorted(dn(h)) == [('turn_on', 'switch.test_b_oben'), ('turn_on', 'switch.test_b_unten')] and pk(o, 'ding_bad_hk').get('phase') == 'laeuft')
+    h.schlaf(240)
+    e, tl = lp(Bw, h, o, teil=tl)
+    chk('PROBE_PAUSE_V1: wirksame Frist (Pausenende + 3 min) vorbei -> endet/fertig, kein laeuft mehr (%s)' % pk(o, 'ding_bad_hk'),
+        pk(o, 'ding_bad_hk').get('phase') in ('endet', 'fertig'))
+    _probe_weg(mo)
+    h.schlaf(60)
+    e, tl = lp(Bw, h, o, teil=tl)
+    z_ = rahmen.json_lesen(os.path.join(o, 'ding_bad_hk', 'zustand.json'))[0] or {}
+    chk('PROBE_PAUSE_V1: Eintrag weg -> Merker g_probe_warte weg', 'g_probe_warte' not in z_)
+    # --- PROBE_PAUSE_V1 Grenze: Pause endet in 11 min -> abgelehnt wie V5
+    Bx = _geraet(D, 'bad_hk')
+    Bx['schutz']['pause_min'] = 12
+    h, o = welt(Bx, bad_welt())
+    os.makedirs(os.path.join(o, 'ding_bad_hk'), exist_ok=True)
+    rahmen.atomar(os.path.join(o, 'ding_bad_hk', 'zustand.json'), {'g_kontakte': {'oben': {'aus_seit': h.t - 60.0}, 'unten': {'aus_seit': h.t - 60.0}}})
+    _probe_datei(mo, h, 'ding_bad_hk', 'schalter', 180.0)
+    lp(Bx, h, o)
+    chk('PROBE_PAUSE_V1: Pause endet in 11 min (> 10) -> abgelehnt, Grund Probe abgelehnt -- ... Mindestpause (%s)' % kan(o, 'ding_bad_hk').get('grund'),
+        h.log == [] and pk(o, 'ding_bad_hk').get('phase') == 'abgelehnt' and str(kan(o, 'ding_bad_hk').get('grund')).startswith('Probe abgelehnt -- ')
+        and 'Mindestpause' in str(kan(o, 'ding_bad_hk').get('grund')))
+    # --- PROBE_PAUSE_V1 rein: probe_warte_frist
+    P_ = {'seit': 'a', 'bis': 'b', 'seit_t': 1000.0, 'bis_t': 1180.0, 'aktiv': False}
+    probe_warte_frist(P_, {'g_probe_warte': {'seit': 'a', 'bis': 'b', 'auf': 1300.0}}, 1200.0)
+    chk('PROBE_PAUSE_V1 rein: Frist = Pausenende + Dauer (1480), aktiv neu', P_['bis_t'] == 1480.0 and P_['aktiv'] is True and P_.get('bis_wirksam'))
+    P_ = {'seit': 'a', 'bis': 'b', 'seit_t': 1000.0, 'bis_t': 1180.0, 'aktiv': False}
+    probe_warte_frist(P_, {'g_probe_warte': {'seit': 'a', 'bis': 'x', 'auf': 1300.0}}, 1200.0)
+    chk('PROBE_PAUSE_V1 rein: Merker eines anderen Auftrags -> Frist unveraendert', P_['bis_t'] == 1180.0 and P_['aktiv'] is False and 'bis_wirksam' not in P_)
+    P_ = {'seit': 'a', 'bis': 'b', 'seit_t': 1000.0, 'bis_t': 1180.0, 'aktiv': True}
+    probe_warte_frist(P_, {'g_probe_warte': {'seit': 'a', 'bis': 'b', 'auf': 99999.0}}, 1100.0)
+    chk('PROBE_PAUSE_V1 rein: Frist nie mehr als 10 min + Dauer nach seit (1780)', P_['bis_t'] == 1780.0)
     # --- nicht scharf / Marker fehlt / Steller / FREMD -> abgelehnt ohne Schreiben
     for wie, kw, mk in (('Aufruf ohne --scharf', {'scharf': False}, True), ('Marker fehlt', {}, False), ('Steller', {'anl': Anl(steller='eigen')}, True),
                         ('nicht scharf', {'anl': Anl(ns={'ding_bad_hk': 'Test'})}, True)):
@@ -5454,7 +5631,8 @@ def _selbsttest_wp(chk, D, tmp, mo):
         S('sensor.test_wp_soc', k.get('soc', 60.0))
         S('sensor.test_wp_entlade', k.get('entlade', 0.0))
         S('sun.test', 'above_horizon', elevation=k.get('sonne', 15.0))
-        S('sensor.test_wp_plan', 'OK', stand=rahmen.iso(dt.datetime.fromtimestamp(t - (60 if k.get('plan', True) else 3600), dt.timezone.utc)), status='OK', wp_freigabe='an')
+        S('sensor.test_wp_plan', 'OK', stand=rahmen.iso(dt.datetime.fromtimestamp(t - (60 if k.get('plan', True) else 3600), dt.timezone.utc)), status='OK', wp_freigabe='an',
+          **({'decke_kwh': k['decke']} if 'decke' in k else {}))   # DECKE_EINE_V1: die Decke des Plans nur, wo der Fall sie setzt
         S('sensor.test_wp_rl', k.get('rl', 40.0))
         S('sensor.test_wp_zi', k.get('zi', 45.0))
         S('sensor.test_wp_un', k.get('un', 45.0))
@@ -5586,6 +5764,58 @@ def _selbsttest_wp(chk, D, tmp, mo):
     e = geraet_lauf(G, h, True, o, os.path.join(o, 'keine.json'), dt.datetime.fromtimestamp(h.t, dt.timezone.utc), Anl(), [G], tl, True)
     chk('S12b Motor-Stopp an der 5-min-Marke bei laufender WP: Heartbeat A nur harmlos (%s; %s)' % (dn(h, a0), str(e.get('grund'))[:70]),
         dn(h, a0) == [] and 'harmlos' in str(e.get('grund')) and not zst(o).get('totmann_bis'))
+    # --- DECKE_EINE_V1: die Decke des frischen Plans (attr decke_kwh), hoechstens die Einstellung (12); ohne frischen Plan die Einstellung
+    global WP_DECKE_EINE
+    decke_alt_ = WP_DECKE_EINE   # DECKE_RATSCHE_V1: der Schalter steht aus; der Zweig an bleibt geprueft
+    WP_DECKE_EINE = True
+    for txt_, kw_, soll_ in (('Plan 10,5 < Einstellung 12, Puffer 11', {'decke': 10.5, 'puffer': 11.0}, True),
+                             ('Plan 10,5, Plan nicht frisch, Puffer 11', {'decke': 10.5, 'puffer': 11.0, 'plan': False}, False),
+                             ('Plan 15 > Einstellung 12, Puffer 13', {'decke': 15.0, 'puffer': 13.0}, True),
+                             ('Plan 15 > Einstellung 12, Puffer 11', {'decke': 15.0, 'puffer': 11.0}, False),
+                             ('Plan decke 0 (keine Zahl), Puffer 11', {'decke': 0, 'puffer': 11.0}, False),
+                             ('Plan decke Text, Puffer 11', {'decke': 'abc', 'puffer': 11.0}, False)):
+        h, o, tl = welt(kontakt='on', **kw_)
+        lauf(h, o, tl)
+        minute(h, 1)
+        lauf(h, o, tl)
+        chk('D1 DECKE_EINE_V1 %s -> %s (%s)' % (txt_, 'Stopp hart' if soll_ else 'kein Stopp', dn(h)[:2]),
+            (dn(h)[:2] == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZH, None)]) if soll_ else h.log == [])
+    h, o, tl = welt(kontakt='on', decke=10.5, puffer=11.0)
+    WP_DECKE_EINE = False
+    try:
+        lauf(h, o, tl)
+        minute(h, 1)
+        lauf(h, o, tl)
+    finally:
+        WP_DECKE_EINE = True
+    chk('D2 Schalter WP_DECKE_EINE aus: nur die Einstellung 12 -> Puffer 11 kein Stopp (%s)' % dn(h), h.log == [])
+    h, o, tl = welt(kontakt='on', decke=10.5, puffer=11.0, plan=False)
+    lauf(h, o, tl)
+    e_d = entscheide_wp(G, tl._werte, {}, h.t, regel=_WpRegelAttrappe())
+    h2_, o2_, tl2_ = welt(kontakt='on', decke=10.5, puffer=11.0)
+    lauf(h2_, o2_, tl2_)
+    e_d2 = entscheide_wp(G, tl2_._werte, {}, h2_.t, regel=_WpRegelAttrappe())
+    chk('D3 teile.decke_quelle/puffer_stopp: ohne frischen Plan Einstellung 12, mit Plan 10,5 (%s %s; %s %s)' % (
+        e_d['teile'].get('decke_quelle'), e_d['teile'].get('puffer_stopp'), e_d2['teile'].get('decke_quelle'), e_d2['teile'].get('puffer_stopp')),
+        str(e_d['teile'].get('decke_quelle')).startswith('Einstellung (kein frischer Plan)') and e_d['teile'].get('puffer_stopp') == 12.0
+        and str(e_d2['teile'].get('decke_quelle')).startswith('Plan 10.5') and e_d2['teile'].get('puffer_stopp') == 10.5)
+    h, o, tl = welt(s='on', decke=6.5, puffer=7.0)
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)
+    chk('D4 kein Start ueber der Decke des Plans (Puffer 7 < Start 8, aber > Decke 6,5) (%s)' % dn(h), h.log == [])
+    h, o, tl = welt(s='on', decke=7.5, puffer=7.0)
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)
+    chk('D5 Start unter der Decke des Plans (Puffer 7 < Decke 7,5 < Start 8) (%s)' % dn(h)[:1], dn(h)[:1] == [('switch.turn_on', _WPK, None)])
+    WP_DECKE_EINE = decke_alt_
+    h, o, tl = welt(kontakt='on', decke=10.5, puffer=11.0)
+    lauf(h, o, tl)
+    minute(h, 1)
+    lauf(h, o, tl)
+    chk('D9 DECKE_RATSCHE_V1 Schalter steht aus: Plan-Decke 10,5 < Puffer 11 < Einstellung 12 -> kein Stopp (Lerner sieht den Satt-Punkt) (%s)' % dn(h),
+        WP_DECKE_EINE is False and h.log == [])
     # --- Stopp hart Puffer / Akku, nur bei Kontakt an, Zaehler je Grund, Folge aus ueber Laeufe
     h, o, tl = welt(kontakt='on', puffer=13.0)
     lauf(h, o, tl)
@@ -6536,6 +6766,17 @@ MUTANTEN = [
     ("        if PZ is not None and PZ['lauf'] and not PZ['lauf_aktiv'] and st == 'on'", "        if False and PZ is not None and PZ['lauf'] and not PZ['lauf_aktiv'] and st == 'on'", 'PROBE_V1 WP: Ende -> Folge aus'),
     ("            if st == 'on':\n                PZ['beob'] = True", "            if False:\n                PZ['beob'] = True", 'PROBE_V1 WP: fremder Lauf bleibt unberuehrt'),
     ("    elif P is None or t >= ft + PROBE_FERTIG_S:\n        Z.pop('probe', None)", "    elif False:\n        Z.pop('probe', None)", 'PROBE_V1 WP: fertig verschwindet mit dem Eintrag'),
+    # TREIBER_GERAET_V6: PROBE_PAUSE_V1, KLARTEXT_PROBE_V1
+    ("        w_ = _probe_pause_ende(ids[:k_], E['soll'], zn, P, t) if PROBE_PAUSE else None", "        w_ = None", 'PROBE_PAUSE_V1 Probe wartet die Pause ab'),
+    ("    if ende is None or ende - t > PROBE_WARTE_MAX_S:", "    if ende is None:", 'PROBE_PAUSE_V1 hoechstens 10 min'),
+    ("            probe_warte_frist(dev.probe, zw_, t.timestamp())", "            pass", 'PROBE_PAUSE_V1 Frist verschoben'),
+    ("        neu = min(max(b_, w_ + (b_ - s_)), s_ + PROBE_WARTE_MAX_S + (b_ - s_))", "        neu = max(b_, w_ + (b_ - s_))", 'PROBE_PAUSE_V1 Frist hoechstens 10 min + Dauer'),
+    ("                E['grund'] = 'Probe abgelehnt -- %s' % teile['probe']['grund']", "                pass", 'KLARTEXT_PROBE_V1 abgelehnt im Grund'),
+    ("        z.pop('g_probe_warte', None)   # PROBE_PAUSE_V1", "        pass   # PROBE_PAUSE_V1", 'PROBE_PAUSE_V1 Merker weg mit dem Auftrag'),
+    ("    if ps is None or dk < ps:\n        return dk, 'Plan", "    if True:\n        return dk, 'Plan", 'DECKE_EINE_V1 hoechstens die Einstellung'),
+    ("    if not wp_plan_frisch(werte, ve, t):\n        return ps, 'Einstellung (kein frischer Plan)'", "    if False:\n        return ps, 'Einstellung (kein frischer Plan)'", 'DECKE_EINE_V1 nur mit frischem Plan'),
+    ("and (not WP_DECKE_EINE or PS is None or P < PS)", "and True", 'DECKE_EINE_V1 kein Start ueber der Decke'),
+    ("    PS, PSQ = wp_decke(g, werte, w, t)", "    PS, PSQ = (_num_ha(werte, _w_ent(g, 'puffer_stopp_kwh')) if _w_ent(g, 'puffer_stopp_kwh') else w.get('puffer_stopp_kwh')), 'x'", 'DECKE_EINE_V1 Decke des Plans gilt'),
 ]
 
 

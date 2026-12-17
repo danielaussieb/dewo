@@ -502,7 +502,7 @@ def netzladen_im_plan(E, out):
 
 NETZLADEN_GLATT = True        # Schalter
 NETZLADEN_WECHSEL_EUR = 0.02  # was ein Beginn oder ein Ende einer Netzladung im Plan kostet (Unruhe, Schreibvorgang)
-HALTEN_GLATT = True           # HALTEN_GLATT_V1 (V136, e3712a): Rueckweg sed -i 's/^HALTEN_GLATT = True/HALTEN_GLATT = False/' ~/verteiler_teile/v140/vt_04_z4b_text_abweichung.py
+HALTEN_GLATT = True           # HALTEN_GLATT_V1 (V136, e3712a): Rueckweg sed -i 's/^HALTEN_GLATT = True/HALTEN_GLATT = False/' ~/verteiler_teile/v141/vt_04_z4b_text_abweichung.py
 HALTEN_WECHSEL_EUR = 2 * NETZLADEN_WECHSEL_EUR   # HALTEN_GLATT_V1: eine Luecke im Halteblock kostet ein Ende und einen neuen Beginn des Haltens
 
 def _nl_laeufe(nl):

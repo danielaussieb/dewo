@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 # -*- coding: ascii -*-
-"""geraet_satz.py -- SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13 Bau 2b Strang D, Vertrag BAU2B_V1 par. 0 E7 und par. 4): der Satz kennt den
+"""geraet_satz.py -- SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht, Befund 16.12. 20:27: bei abgelehnter Probe stand "Test laeuft (Stufe 1);
+Pause bis 20:30 Uhr"): probe_klartext(probe) -> ein Klartext je Phase des Selbsttests (wartet, laeuft, endet, fertig, abgelehnt; abgelehnt nennt
+den Grund in Klartext); grund_klartext kennt dazu die Gruende 'Probe abgelehnt -- <Grund>' ("Test abgelehnt: <Klartext>") und 'Probe wartet --
+Pause bis HH:MM' des Treibers TREIBER_GERAET_V6. Alles andere wortgleich wie V2. Schalter KLARTEXT_PROBE (Rueckweg sed ... False: wie V2).
+geraet_satz.py -- SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13 Bau 2b Strang D, Vertrag BAU2B_V1 par. 0 E7 und par. 4): der Satz kennt den
 Modus des Haushaltsgeraets (ziel.modus empfehlung | start_planen | ueberschuss), die Anmeldung (satz(geraet, werte, anmeldung)) und die Quellen des
 GERAET_V2 (woraus.gern/noetig akku_bis_pct, netz_bis_ct); ohne diese Felder ist jeder Satz wortgleich wie V1. grund_klartext(grund, geraet) -> str
 macht aus dem Grund des Treibers (Kanal grund) Klartext aus EINER Tabelle (GRUENDE: Muster -> Text); der Grund wird an '; ' in Teile getrennt,
@@ -31,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V2'   # SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V3'   # SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
 AE, OE, UE, SZ = '\u00e4', '\u00f6', '\u00fc', '\u00df'
@@ -446,6 +450,7 @@ GRUENDE = [
     (r'Probe vorbei: Folge aus.*', 'Test vorbei: die ' + WP_ + ' wird ausgeschaltet'),
     (r'Probe vorbei: Mindestlauf bis ' + GRUND_HM, 'Test vorbei: ' + L_ + ' noch bis {1} Uhr (Mindestlaufzeit)'),
     (r'Probe wartet -- Hand: .*', 'Test wartet: von Hand gestellt'),
+    (r'Probe wartet -- Pause bis ' + GRUND_HM, 'Test wartet: Pause bis {1} Uhr'),   # KLARTEXT_PROBE_V1 (TREIBER_GERAET_V6 PROBE_PAUSE_V1)
     # -- Zahl mit Grundwert (Heizkurve)
     (r'an der Basis ' + GRUND_N + r'(?: \(ohne frische Absicht\))?', 'Grundwert {1}'),
     (r'zurueck auf die Basis ' + GRUND_N + r'.*', 'zur' + UE + 'ck auf den Grundwert {1}'),
@@ -539,6 +544,34 @@ def grund_teile(grund):
     return [x.strip() for x in out]
 
 
+KLARTEXT_PROBE = True   # KLARTEXT_PROBE_V1 (SATZ_V3). Rueckweg: sed -i 's/^KLARTEXT_PROBE = True/KLARTEXT_PROBE = False/' basis/geraet_satz.py
+PROBE_AB = 'Probe abgelehnt -- '
+PROBE_TEXT = {'wartet': 'Test wartet', 'laeuft': 'Test ' + L_, 'endet': 'Test vorbei ' + STRICH + ' zur' + UE + 'ck nach der Regel',
+              'fertig': 'Test fertig ' + STRICH + ' das Ger' + AE + 't folgt wieder der Regel', 'abgelehnt': 'Test abgelehnt'}
+
+
+def probe_klartext(probe):
+    """KLARTEXT_PROBE_V1: Feld probe des Kanals ({phase, grund, warten_bis, ...}) -> ein Klartext je Phase oder None (keine Probe). wartet nennt
+    das Ende der Pause, abgelehnt den Grund in Klartext (grund_klartext ohne den Teil 'Probe abgelehnt --'). Rein, wirft nie."""
+    try:
+        if not KLARTEXT_PROBE or not isinstance(probe, dict):
+            return None
+        ph = probe.get('phase')
+        if ph not in PROBE_TEXT:
+            return None
+        gr = probe.get('grund') if isinstance(probe.get('grund'), str) else ''
+        if ph == 'wartet':
+            hm = str(probe.get('warten_bis') or '')[11:16]
+            return PROBE_TEXT['wartet'] + (': Pause bis %s Uhr' % hm if len(hm) == 5 and hm[2] == ':' else '')
+        if ph == 'abgelehnt':
+            g = gr[len(PROBE_AB):] if gr.startswith(PROBE_AB) else gr
+            k = grund_klartext(g) if g.strip() else ''
+            return PROBE_TEXT['abgelehnt'] + (': ' + k if k and k != GRUND_SONST else '')
+        return PROBE_TEXT[ph]
+    except Exception:   # noqa: BLE001 -- Anzeige: nie werfen
+        return None
+
+
 def grund_klartext(grund, geraet=None):
     """GRUND_KLARTEXT_V1 (E7): Grund des Treibers -> Klartext (Teile an '; ' getrennt, je ein Eintrag der Tabelle GRUENDE). Ein Teil ohne Eintrag
     zeigt 'Regel des Geraets' (nie roh). Wirft nie. geraet: der Block (fuer kuenftige Eintraege mit dem Namen; heute nicht gebraucht)."""
@@ -547,7 +580,13 @@ def grund_klartext(grund, geraet=None):
             return GRUND_SONST
         out = []
         for teil in grund_teile(grund):
-            t, ok = grund_teil(teil.strip())
+            teil = teil.strip()
+            if KLARTEXT_PROBE and teil.startswith(PROBE_AB):   # KLARTEXT_PROBE_V1: 'Probe abgelehnt -- <Grund der Regel>'
+                t, ok = grund_teil(teil[len(PROBE_AB):].strip())
+                t = PROBE_TEXT['abgelehnt'] + (': ' + t if ok and t else '')
+                ok = True
+            else:
+                t, ok = grund_teil(teil)
             t = GRUND_SONST if not ok else t
             if t and t not in out:
                 out.append(t)
@@ -764,6 +803,24 @@ def selbsttest():
         pr(ist == soll, 'GRUND_KLARTEXT %r -> %s' % (str(roh)[:50], ist))
     pr(grund_teile('a (x; y); b') == ['a (x; y)', 'b'], 'GRUND_KLARTEXT Teile nur ausserhalb von Klammern')
     pr(grund_klartext(_Boese()) == GRUND_SONST, 'GRUND_KLARTEXT wirft nie')
+    # (7) KLARTEXT_PROBE_V1 (SATZ_V3): Gruende des Treibers V6 und je Phase ein Klartext
+    for roh, soll in (('Probe abgelehnt -- schalter: Mindestpause bis 20:30', 'Test abgelehnt: Pause bis 20:30 Uhr'),
+                      ('Probe abgelehnt -- aus von Hand: Freigabe aus', 'Test abgelehnt: Steuerung von Hand aus (Freigabe aus)'),
+                      ('Probe abgelehnt -- gesperrt: Puffer zu kalt; luefter: Mindestlauf bis 20:41', 'Test abgelehnt: gesperrt (Puffer zu kalt); l\u00e4uft mindestens bis 20:41 Uhr'),
+                      ('Probe wartet -- Pause bis 20:30', 'Test wartet: Pause bis 20:30 Uhr'),
+                      ('Probe: Stufe 1', 'Test l\u00e4uft (Stufe 1)')):
+        ist = grund_klartext(roh, {})
+        pr(ist == soll, 'KLARTEXT_PROBE grund %r -> %s' % (roh[:50], ist))
+    for pb, soll in (({'phase': 'wartet', 'warten_bis': '2026-12-16T20:30:00+01:00', 'grund': 'Probe wartet -- Pause bis 20:30'}, 'Test wartet: Pause bis 20:30 Uhr'),
+                     ({'phase': 'laeuft', 'grund': 'Probe: Stufe 1'}, 'Test l\u00e4uft'),
+                     ({'phase': 'endet', 'grund': 'Frist vorbei -- Rueckweg'}, 'Test vorbei \u2013 zur\u00fcck nach der Regel'),
+                     ({'phase': 'fertig', 'grund': 'x'}, 'Test fertig \u2013 das Ger\u00e4t folgt wieder der Regel'),
+                     ({'phase': 'abgelehnt', 'grund': 'schalter: Mindestpause bis 20:30'}, 'Test abgelehnt: Pause bis 20:30 Uhr'),
+                     ({'phase': 'abgelehnt', 'grund': 'der Treiber darf nicht stellen: Marker fehlt'}, 'Test abgelehnt'),
+                     ({'phase': 'abgelehnt', 'grund': 'Freigabe aus: Freigabe aus'}, 'Test abgelehnt'),
+                     ({'phase': 'xyz'}, None), (None, None), ('kaputt', None)):
+        ist = probe_klartext(pb)
+        pr(ist == soll, 'KLARTEXT_PROBE probe_klartext %r -> %r' % (str(pb)[:60], ist))
     pr(all(isinstance(m, str) and isinstance(t, str) for m, t in GRUENDE) and len(set(m for m, _t in GRUENDE)) == len(GRUENDE), 'GRUENDE: eine Tabelle, jedes Muster einmal')
     print('SELBSTTEST %s: %d ok / %d FEHL' % (FASSUNG, ok, fehl))
     return 0 if fehl == 0 else 1
@@ -774,6 +831,9 @@ MUTANTEN = [   # GERAET_SATZ_V1: jede Regel absichtlich kaputt -> --selbsttest r
     ("    return 'Angemeldet%s.' %", "    return None and 'Angemeldet%s.' %", 'SATZ_V2 Anmeldung fehlt im Satz'),
     ("        bits += _quellen_bits(gern)\n", "        pass\n", 'SATZ_V2 Quellen fehlen im Satz'),
     ("            t = GRUND_SONST if not ok else t\n", "            t = teil if not ok else t\n", 'GRUND_KLARTEXT Rueckfall zeigt den rohen Grund'),
+    ("            if KLARTEXT_PROBE and teil.startswith(PROBE_AB):", "            if False:", 'KLARTEXT_PROBE_V1 abgelehnt im Grund'),
+    ("        if ph == 'wartet':\n            hm", "        if False:\n            hm", 'KLARTEXT_PROBE_V1 wartet nennt die Pause'),
+    ("        if ph == 'abgelehnt':\n            g = ", "        if False:\n            g = ", 'KLARTEXT_PROBE_V1 abgelehnt nennt den Grund'),
     ("            return (t.format(None, *[_gz(x)", "            return (t.format(None, *[str(x)", 'GRUND_KLARTEXT Zahlen nicht deutsch'),
     ("        elif tiefe == 0 and grund.startswith('; ', i):", "        elif grund.startswith('; ', i):", 'GRUND_KLARTEXT trennt in Klammern'),
     ("        z = _zahl(_aus_werten(v, werte))\n", "        z = None\n", 'werte werden nie eingesetzt'),

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.19.0
+
+- Der Selbsttest eines Ger&auml;ts wartet das Ende einer kurzen Pause (bis 10 Minuten) ab, statt abgelehnt zu werden; am Ger&auml;t steht je
+  Schritt in Klartext, was der Test tut (&bdquo;Test wartet: Pause bis 20:30 Uhr&ldquo;, &bdquo;Test l&auml;uft&ldquo;, &bdquo;Test abgelehnt: &hellip;&ldquo;).
+- Nach dem Anmelden oder Abmelden eines Haushaltsger&auml;ts rechnet die App sofort einen neuen Plan.
+- Die Decke des Puffers ist eine Zahl: der Plan und der Stopp der W&auml;rmepumpe nehmen die gelernte Decke, h&ouml;chstens die Einstellung.
+- Speicher-Schutz: ein Zusatzakku liefert nie unter seine Schutzgrenze (Vorgabe 20 %); sein Ruheverlust wird gelernt statt fest gerechnet.
+  Mit einem eingeschalteten Ladeschalter (Ger&auml;t &bdquo;Ladeschalter&ldquo;) l&auml;dt die Steuerung ihn zur g&uuml;nstigsten Viertelstunde bis zur
+  Grenze aus dem Netz nach; ohne Ladeschalter sagt die Steuerung im Klartext, dass Nachladen nicht m&ouml;glich ist.
+- Ger&auml;te bekommen ihre Absicht bis zum Ende des n&auml;chsten Viertels &ndash; vorher stand am Anfang jedes Viertels kurz &bdquo;keine frische Absicht&ldquo;.
+
 ## 0.18.2
 
 - Neu: nach &bdquo;&Uuml;bernehmen&ldquo;, &bdquo;Entfernen&ldquo;, &bdquo;Einschalten&ldquo; oder &bdquo;Ausschalten&ldquo; eines Ger&auml;ts (und nach

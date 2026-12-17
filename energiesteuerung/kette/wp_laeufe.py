@@ -129,6 +129,8 @@ E_MODELL = _rolle('aus.modell')   # V5: satt_ruecklauf_c, den die Stopp-Vorlage 
 E_ISG_W = _rolle('wp.waerme_heizen_kwh')   # V9 WAERME_ISG_V1
 E_ISG_S = _rolle('wp.strom_heizen_kwh')
 WAERME_ISG = True   # V9 (12.10.2026): Rueckweg sed -i 's/^WAERME_ISG = True/WAERME_ISG = False/' ~/wp_laeufe.py -- Text und heute wie V8
+DECKE_EINE = False   # DECKE_RATSCHE_V1 (17.12.2026): folgt dem Treiber (WP_DECKE_EINE aus -- der Treiber stoppt an der Einstellung, nicht an der Decke des Plans).
+# DECKE_EINE = True   # DECKE_EINE_V1 (16.12.2026, Bau 3 C1): die Decke im Stopp-Grund ist die des Treibers -- min(Einstellung, attr decke_kwh des frischen Plans). Rueckweg sed -i 's/^DECKE_EINE = True/DECKE_EINE = False/' ~/wp_laeufe.py -- nur die Einstellung wie V9
 AKKU_TOT = True   # AKKU_TOT_V1 (06.11.2026, Review Anzeige): ein toter BYD-Ladezustand ist kein Wert (vorher 0 % -> 'Akku-Reserve erreicht (0 % ...)'); harter Stopp bei toter Akku-Quelle sagt 'Akku-Quelle tot'. Rueckweg sed -i 's/^AKKU_TOT = True/AKKU_TOT = False/' ~/wp_laeufe.py
 ISG_NACH_MIN, ISG_Q = 75, (0.6, 1.1)   # V9: wie modell.py GUETE isg_nach_min / isg_strom_q
 DETAIL = [E_VERD, E_HART, E_WEICH, E_NETZ, E_LAD, E_ENTL, E_SOC, E_RES, E_OHM, E_STOPNETZ, E_PB, E_PZ, E_SGST, E_DREI,
@@ -419,6 +421,13 @@ def stopp_grund(S, vt, t_aus, ort, zaehler, an=None, md=None):
         except Exception:
             alter = 9999
         plan_an = alter <= 30 and str(a.get('status', '')).startswith('OK') and a.get('wp_freigabe') == 'an'
+        if DECKE_EINE and alter <= 30 and str(a.get('status', '')).startswith('OK') and a.get('wp_freigabe') in ('an', 'aus'):   # DECKE_EINE_V1: wie der Treiber
+            try:
+                dk_ = float(a.get('decke_kwh'))
+            except (TypeError, ValueError):
+                dk_ = None
+            if dk_ is not None and dk_ > 0 and (v[E_DECKE] is None or dk_ < v[E_DECKE]):
+                v[E_DECKE] = dk_
     if elev is None:
         k.append(('?', 'Sonnenstand unbekannt (Ort fehlt)'))
     if any(r in TOT for r in roh.values()):
@@ -870,6 +879,24 @@ def _selftest(nach_v8):
     zn = lauf_zeile(Sn, vt, an, aus, ort, 19.68)
     pr('nicht nachrechenbar' in zn['stopp_grund'], 'AKKU_TOT_V1 ohne Verlauf (kein Wert, nicht tot, keine 0 %%): %s' % zn['stopp_grund'].encode('ascii', 'replace').decode())
     pr('Decke' in zh['stopp_grund'] and 'Akku-Quelle' not in zh['stopp_grund'], 'AKKU_TOT_V1 Decke bleibt Decke')
+    global DECKE_EINE   # DECKE_EINE_V1: Puffer 170 unter der Einstellung 185, aber ueber der Decke 161 des frischen Plans -> Decke 161
+    Sd = dict(Sh); Sd[E_DREI] = S[E_DREI] + L((T(18, 24, 0), '170.4'))
+    vtd = [(tt, s_, dict(a_, decke_kwh=161.15)) for tt, s_, a_ in vt]
+    _de0 = DECKE_EINE; DECKE_EINE = True   # DECKE_RATSCHE_V1: der Zweig an bleibt geprueft
+    zd = lauf_zeile(Sd, vtd, an, aus, ort, 19.68)
+    vta = [(tt, s_, dict(a_, decke_kwh=161.15, stand=T(17, 30).isoformat())) for tt, s_, a_ in vt]
+    za_ = lauf_zeile(Sd, vta, an, aus, ort, 19.68)
+    _de = DECKE_EINE; DECKE_EINE = False
+    try:
+        zs_ = lauf_zeile(Sd, vtd, an, aus, ort, 19.68)
+    finally:
+        DECKE_EINE = _de
+    DECKE_EINE = _de0
+    zr_ = lauf_zeile(Sd, vtd, an, aus, ort, 19.68)
+    pr(DECKE_EINE is False and 'Decke' not in zr_['stopp_grund'], 'DECKE_RATSCHE_V1 Schalter steht aus wie im Treiber: Puffer 170 unter der Einstellung 185 -> keine Decke (%s)' % zr_['stopp_grund'].encode('ascii', 'replace').decode())
+    pr('Puffer an der Decke (170 > 161 kWh)' in zd['stopp_grund'] and 'Decke' not in za_['stopp_grund'] and 'Decke' not in zs_['stopp_grund'],
+       'DECKE_EINE_V1 harter Stopp an der Decke des frischen Plans (%s); Plan 56 min alt bzw. Schalter aus -> Einstellung 185, keine Decke (%s / %s)' % (
+           zd['stopp_grund'], za_['stopp_grund'].encode('ascii', 'replace').decode(), zs_['stopp_grund'].encode('ascii', 'replace').decode()))
     Sw = dict(S); Sw[E_SOC] = St[E_SOC]
     zw = lauf_zeile(Sw, vt, an, aus, ort, 19.68)
     pr('akku' not in zw['klauseln'], 'AKKU_TOT_V1 weicher Stopp, BYD tot: keine Akku-Klausel aus 0 %% (%s)' % zw['klauseln'])

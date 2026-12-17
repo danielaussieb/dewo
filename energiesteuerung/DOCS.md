@@ -144,7 +144,15 @@
 
 - **Plan nach einer &Auml;nderung (ab 0.18.2):** nach &bdquo;&Uuml;bernehmen&ldquo;, &bdquo;Entfernen&ldquo;, &bdquo;Einschalten&ldquo; oder
   &bdquo;Ausschalten&ldquo; eines Ger&auml;ts und nach &Auml;nderungen an Zielen oder Einstellungen rechnet die App sofort einen neuen Plan (nicht in
-  den Minuten 7 bis 9 jedes Viertels &ndash; dort rechnet sie ohnehin). Ein neues Ger&auml;t wirkt damit nach etwa einer Minute.
+  den Minuten 7 bis 9 jedes Viertels &ndash; dort rechnet sie ohnehin). Ein neues Ger&auml;t wirkt damit nach etwa einer Minute. Ab 0.19.0 gilt
+  das auch nach dem Anmelden oder Abmelden eines Haushaltsger&auml;ts.
+- **Selbsttest (ab 0.19.0):** liegt ein Ger&auml;t gerade in seiner Mindestpause und endet sie in h&ouml;chstens 10 Minuten, wartet der Test
+  und schaltet danach (die Testdauer verschiebt sich um die Wartezeit); eine l&auml;ngere Pause lehnt ihn mit Grund ab. Am Ger&auml;t steht je
+  Schritt ein Klartext: wartet, l&auml;uft, vorbei, fertig oder abgelehnt mit Grund.
+- **Speicher-Schutz (ab 0.19.0):** ein Zusatzakku liefert nie unter seine Schutzgrenze (Einstellung, Vorgabe 20 %). Mit eingeschaltetem
+  Ladeschalter (ein Zwischenstecker vor dem Netzeingang des Speichers, als Ger&auml;t &bdquo;Ladeschalter&ldquo; im Assistenten angelegt, getestet,
+  eingeschaltet) l&auml;dt die Steuerung ihn zur g&uuml;nstigsten Viertelstunde bis zur Grenze nach &ndash; nie dar&uuml;ber, und diese Ladung
+  geht nie an andere Verbraucher. Ohne Ladeschalter sagt der Status &bdquo;Nachladen nicht m&ouml;glich: kein Ladeschalter&ldquo;.
 
 ## Startpr&uuml;fung
 
