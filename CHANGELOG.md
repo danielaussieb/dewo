@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.17.0 (Integration) und 0.20.0 (App)
+
+- Integration: Sensor und Kn&ouml;pfe eines entfernten Ger&auml;ts verschwinden aus Home Assistant &ndash; gleich nach &bdquo;Entfernen&ldquo;, sonst
+  sobald ein Ger&auml;t 10 Minuten nicht mehr in der App steht; einmalig auch die Reste fr&uuml;herer Ger&auml;te. Andere Eintr&auml;ge bleiben unber&uuml;hrt.
+- App: eine &Auml;nderung an einem Ger&auml;t gilt erst mit einem g&uuml;ltigen Plan als eingeplant; sonst rechnet die App noch einmal.
+- App: Nachladen eines Zusatzakkus mit Ladeschalter frei (zuerst PV, sonst g&uuml;nstigste Viertelstunde); die Decke des Puffers sinkt nicht
+  mehr durch Stopps an der Decke.
+
 ## 1.16.0 (Integration) und 0.19.0 (App)
 
 - Selbsttest: wartet eine kurze Pause ab und zeigt je Schritt Klartext; die Ger&auml;teliste unter &bdquo;Konfigurieren&ldquo; nennt ihn.

@@ -82,7 +82,7 @@ def _rolle(schluessel):   # ROLLEN_WL_V1 (nur B): Schluessel -> entity_id aus ~/
     except basis_anlage.RolleFehlt:   # ROLLEN_WL_V1 (nur B)
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_WL_V1 (nur B)
 
-VERSION = 'LAEUFE_V11'   # V11 BILANZ_WEG_V1 (10.11.2026, e1011l, Div. 350): die Klausel 'Tagesprognose negativ, Akku lieferte' und ihre Lesung sensor.energiebilanz_rest entfallen -- den Helfer gibt es in HA seit 13./14.10. nicht mehr, die Klausel konnte nie mehr erscheinen (gelesen wurde 0,0); nur Text, keine Steuerung
+VERSION = 'LAEUFE_V12'   # V12 DECKE_KLAUSEL_V1 (17.12.2026, Paket 17 Punkt 2): DECKE_EINE an (folgt dem Treiber TREIBER_GERAET_V7 WP_DECKE_EINE); ein harter Stopp an der Decke des frischen Plans (unter der Einstellung: die gelernte Decke band) traegt die Klausel decke_plan -- der Satt-Lerner (modell.py DECKE_ZENSIERT_V1) fuehrt ihn als zensierten Fall; Text und Grund unveraendert . V11 BILANZ_WEG_V1 (10.11.2026, e1011l, Div. 350): die Klausel 'Tagesprognose negativ, Akku lieferte' und ihre Lesung sensor.energiebilanz_rest entfallen -- den Helfer gibt es in HA seit 13./14.10. nicht mehr, die Klausel konnte nie mehr erscheinen (gelesen wurde 0,0); nur Text, keine Steuerung
 OUTDIR = os.path.expanduser('~/wp_laeufe')
 SENSOR = _rolle('aus.wp_letzter_lauf')
 RUECK_H = 30.0
@@ -129,8 +129,11 @@ E_MODELL = _rolle('aus.modell')   # V5: satt_ruecklauf_c, den die Stopp-Vorlage 
 E_ISG_W = _rolle('wp.waerme_heizen_kwh')   # V9 WAERME_ISG_V1
 E_ISG_S = _rolle('wp.strom_heizen_kwh')
 WAERME_ISG = True   # V9 (12.10.2026): Rueckweg sed -i 's/^WAERME_ISG = True/WAERME_ISG = False/' ~/wp_laeufe.py -- Text und heute wie V8
-DECKE_EINE = False   # DECKE_RATSCHE_V1 (17.12.2026): folgt dem Treiber (WP_DECKE_EINE aus -- der Treiber stoppt an der Einstellung, nicht an der Decke des Plans).
-# DECKE_EINE = True   # DECKE_EINE_V1 (16.12.2026, Bau 3 C1): die Decke im Stopp-Grund ist die des Treibers -- min(Einstellung, attr decke_kwh des frischen Plans). Rueckweg sed -i 's/^DECKE_EINE = True/DECKE_EINE = False/' ~/wp_laeufe.py -- nur die Einstellung wie V9
+DECKE_EINE = True   # DECKE_EINE_V1 (16.12.2026, Bau 3 C1): die Decke im Stopp-Grund ist die des Treibers -- min(Einstellung, attr decke_kwh des frischen Plans). Rueckweg sed -i 's/^DECKE_EINE = True/DECKE_EINE = False/' ~/wp_laeufe.py -- nur die Einstellung wie V9
+#   (V12, 17.12.2026: wieder an -- folgt dem Treiber TREIBER_GERAET_V7 WP_DECKE_EINE; DECKE_RATSCHE_V1 hatte beide aus, bis der Lerner zensiert)
+DECKE_KLAUSEL = True   # DECKE_KLAUSEL_V1 (V12): harter Stopp, Dreiklang ueber der Decke des frischen Plans und diese unter der Einstellung (die gelernte Decke
+#   band, nicht die des Betreibers) -> Klausel 'decke_plan' (nur in klauseln; Grund und Text unveraendert). Leser: modell.py DECKE_ZENSIERT_V1 (zensierter
+#   Satt-Fall). Rueckweg sed -i 's/^DECKE_KLAUSEL = True/DECKE_KLAUSEL = False/' ~/wp_laeufe.py (keine Klausel: der Lerner sieht keine Decke-Stopps)
 AKKU_TOT = True   # AKKU_TOT_V1 (06.11.2026, Review Anzeige): ein toter BYD-Ladezustand ist kein Wert (vorher 0 % -> 'Akku-Reserve erreicht (0 % ...)'); harter Stopp bei toter Akku-Quelle sagt 'Akku-Quelle tot'. Rueckweg sed -i 's/^AKKU_TOT = True/AKKU_TOT = False/' ~/wp_laeufe.py
 ISG_NACH_MIN, ISG_Q = 75, (0.6, 1.1)   # V9: wie modell.py GUETE isg_nach_min / isg_strom_q
 DETAIL = [E_VERD, E_HART, E_WEICH, E_NETZ, E_LAD, E_ENTL, E_SOC, E_RES, E_OHM, E_STOPNETZ, E_PB, E_PZ, E_SGST, E_DREI,
@@ -413,6 +416,7 @@ def stopp_grund(S, vt, t_aus, ort, zaehler, an=None, md=None):
             k.append(('satt', 'WP satt (Verdichter seit %s aus)' % seit.strftime('%H:%M')))
     elev = sonnenhoehe(tx, ort[0], ort[1]) if ort else None
     plan_an = False
+    decke_plan = False   # DECKE_KLAUSEL_V1
     w = bei(vt, tx)
     if w and w[1]:
         a = w[1]
@@ -428,6 +432,7 @@ def stopp_grund(S, vt, t_aus, ort, zaehler, an=None, md=None):
                 dk_ = None
             if dk_ is not None and dk_ > 0 and (v[E_DECKE] is None or dk_ < v[E_DECKE]):
                 v[E_DECKE] = dk_
+                decke_plan = True   # DECKE_KLAUSEL_V1: die Decke des Plans (gelernt) band, nicht die Einstellung
     if elev is None:
         k.append(('?', 'Sonnenstand unbekannt (Ort fehlt)'))
     if any(r in TOT for r in roh.values()):
@@ -448,7 +453,10 @@ def stopp_grund(S, vt, t_aus, ort, zaehler, an=None, md=None):
         grund = ' + '.join(x[1] for x in k) or 'weicher Stopp, keine Bedingung nachrechenbar'
     else:
         grund = 'vom Heartbeat oder von Hand beendet' + ((' (' + ' + '.join(x[1] for x in k) + ')') if k else '')
-    return art, grund, {'klauseln': [x[0] for x in k], 'sonne_grad': round(elev, 1) if elev is not None else None, 'plan_an': plan_an}
+    kl = [x[0] for x in k]
+    if DECKE_KLAUSEL and art == 'hart' and decke_plan and v[E_DREI] is not None and v[E_DREI] > v[E_DECKE]:   # DECKE_KLAUSEL_V1
+        kl.append('decke_plan')
+    return art, grund, {'klauseln': kl, 'sonne_grad': round(elev, 1) if elev is not None else None, 'plan_an': plan_an}
 
 
 def zaehler_art(S, t_aus):
@@ -893,7 +901,27 @@ def _selftest(nach_v8):
         DECKE_EINE = _de
     DECKE_EINE = _de0
     zr_ = lauf_zeile(Sd, vtd, an, aus, ort, 19.68)
-    pr(DECKE_EINE is False and 'Decke' not in zr_['stopp_grund'], 'DECKE_RATSCHE_V1 Schalter steht aus wie im Treiber: Puffer 170 unter der Einstellung 185 -> keine Decke (%s)' % zr_['stopp_grund'].encode('ascii', 'replace').decode())
+    pr(DECKE_EINE is True and 'Puffer an der Decke (170 > 161 kWh)' in zr_['stopp_grund'],
+       'V12 Schalter DECKE_EINE steht an wie im Treiber (WP_DECKE_EINE): Puffer 170 unter der Einstellung 185, ueber der Decke 161 des Plans -> Decke (%s)' % zr_['stopp_grund'])
+    # DECKE_KLAUSEL_V1: die Klausel decke_plan nur beim harten Stopp an der Decke des Plans (gelernt band), nie an der Einstellung, nie weich, nie mit altem Plan
+    global DECKE_KLAUSEL
+    pr(zr_['klauseln'] == ['decke_plan'] and zr_['stopp_grund'] == zd['stopp_grund'], 'DECKE_KLAUSEL_V1 harter Stopp an der Decke des Plans -> Klausel decke_plan, Grund unveraendert (%s)' % zr_['klauseln'])
+    pr('decke_plan' not in zh['klauseln'] and 'Decke' in zh['stopp_grund'], 'DECKE_KLAUSEL_V1 harter Stopp an der Einstellung 185 (Plan ohne Decke) -> keine Klausel (%s)' % zh['klauseln'])
+    pr('decke_plan' not in za_['klauseln'], 'DECKE_KLAUSEL_V1 Plan 56 min alt -> keine Klausel (%s)' % za_['klauseln'])
+    Sdw = dict(Sd); Sdw[E_HART] = L((T(12, 0), '3')); Sdw[E_WEICH] = L((T(12, 0), '0'), (T(18, 26, 1), '1'))
+    zw_ = lauf_zeile(Sdw, vtd, an, aus, ort, 19.68)
+    pr(zw_['stopp_art'] == 'weich' and 'decke_plan' not in zw_['klauseln'], 'DECKE_KLAUSEL_V1 weicher Stopp ueber der Decke des Plans -> keine Klausel (%s %s)' % (zw_['stopp_art'], zw_['klauseln']))
+    vte = [(tt, s_, dict(a_, decke_kwh=190.0)) for tt, s_, a_ in vt]
+    Se = dict(Sh)
+    ze_ = lauf_zeile(Se, vte, an, aus, ort, 19.68)
+    pr('decke_plan' not in ze_['klauseln'] and 'Puffer an der Decke (186 > 185 kWh)' in ze_['stopp_grund'],
+       'DECKE_KLAUSEL_V1 Plan-Decke 190 ueber der Einstellung 185 -> die Einstellung band, keine Klausel (%s %s)' % (ze_['klauseln'], ze_['stopp_grund']))
+    _dk = DECKE_KLAUSEL; DECKE_KLAUSEL = False
+    try:
+        zk_ = lauf_zeile(Sd, vtd, an, aus, ort, 19.68)
+    finally:
+        DECKE_KLAUSEL = _dk
+    pr(zk_['klauseln'] == [] and zk_['stopp_grund'] == zr_['stopp_grund'], 'DECKE_KLAUSEL_V1 Schalter aus -> keine Klausel, derselbe Grund (%s)' % zk_['klauseln'])
     pr('Puffer an der Decke (170 > 161 kWh)' in zd['stopp_grund'] and 'Decke' not in za_['stopp_grund'] and 'Decke' not in zs_['stopp_grund'],
        'DECKE_EINE_V1 harter Stopp an der Decke des frischen Plans (%s); Plan 56 min alt bzw. Schalter aus -> Einstellung 185, keine Decke (%s / %s)' % (
            zd['stopp_grund'], za_['stopp_grund'].encode('ascii', 'replace').decode(), zs_['stopp_grund'].encode('ascii', 'replace').decode()))

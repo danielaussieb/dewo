@@ -73,6 +73,11 @@ Parameter heute:
     = hoechster Ruecklauf / hoechstes ISG unten der letzten 5 min, Dreiklang 30 s vorher. Gueltig ab 5 min Lauf und Ruecklauf
     >= 55 C (darunter Pause oder Stoerung, 23.09. 09:40). Schranken 55..62 / 45..58 / 120..200. Leser: die Stopp-Vorlage
     (STOPZIEL_V4 liest satt_ruecklauf_c aus sensor.modell; fehlt er -> nur 'WP satt'), spaeter der Verteiler (stopp_unten_k).
+    V39 DECKE_ZENSIERT_V1: satt_puffer_kwh (Leser: der Verteiler, die Decke des Puffers = min(gelernt, Einstellung)) zaehlt dazu jeden
+    harten Stopp an der Decke des Plans als ZENSIERTEN Fall (Klausel decke_plan aus wp_laeufe, Verdichter lief noch: der wahre
+    Satt-Punkt liegt bei oder ueber dem Dreiklang am Stopp). Median der juengsten 14 (Satt- und zensierte Faelle) nach Kaplan-Meier;
+    nicht bestimmt (mehr als die Haelfte zensiert oben) -> die groesste Zensurgrenze als Untergrenze. Vorher (Ratsche, Chronik 60):
+    die Decke schnitt jeden hoeheren Satt-Punkt ab, nur niedrigere blieben -- der Median fiele Lauf fuer Lauf bis zur Klemme.
   LAUFBILANZ (V2): jeder Stopp aus ~/wp_laeufe/laeufe.csv gegen den Satt-Punkt -- nach Satt (die WPM stand schon) . am
     Satt-Punkt (Ruecklauf >= gelernt - 0,3 K) . vor Satt (fehl_kwh = Satt-Puffer - Dreiklang). Tagesfenster wie die
     Nachtbilanz (gestern 09:00 bis heute 09:00); PRUEFEN bei einem Stopp vor Satt durch die Ziel-Klausel (Div. 276), andere
@@ -148,7 +153,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V38'   # STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'MODELL_V39'   # DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -187,6 +192,23 @@ SATT = {'tage_zurueck': 14, 'lauf_min': 5.0, 'rl_min_c': 55.0, 'fenster_min': 5,
 KOPF_SATT = ['datum', 'verdichter_an', 'lauf_min', 'ruecklauf_c', 'unten_c', 'ziel_wpm_c', 'puffer_kwh', 'aussen_c', 'gueltig', 'grund']
 KOPF_STOPP = ['datum', 'start', 'sitzung_min', 'verdichter', 'ruecklauf_c', 'unten_c', 'ziel_wpm_c', 'puffer_kwh', 'klauseln',
               'urteil', 'fehl_kwh']
+# DECKE_ZENSIERT_V1 (MODELL_V39, 17.12.2026, Paket 17 Punkt 2, Chronik 60 par. 1 DECKE_RATSCHE_V1): satt_puffer_kwh ist die gelernte Decke des Puffers
+#   (Verteiler vt_01 decke_waehlen: min(gelernt, Einstellung); der Treiber stoppt hart an ihr, TREIBER_GERAET_V7 WP_DECKE_EINE). Stoppt der Treiber an
+#   der Decke, schaltet die WPM nie selbst ab -- ihr Satt-Punkt liegt bei oder ueber dem Dreiklang am Stopp (rechts-zensiert). Ein zensierter Fall ist
+#   eine Zeile der Stopps (stopps.csv) mit Klausel decke_plan (wp_laeufe LAEUFE_V12 DECKE_KLAUSEL_V1: harter Stopp, Dreiklang ueber der Decke des
+#   frischen Plans, die unter der Einstellung lag -- also die GELERNTE Decke band), Verdichter beim Stopp an und Dreiklang lesbar. Ein Stopp an der
+#   Einstellung (Decke des Betreibers unter der gelernten) zaehlt NICHT: er sagt ueber die WPM nur '>= Einstellung' und zoege den Wert sonst bis zur
+#   Einstellung herunter (eine spaeter angehobene Einstellung fande dann eine zu tiefe Decke). Wert: Kaplan-Meier-Median ueber die juengsten n_ziel
+#   Faelle (Satt-Faelle + zensierte, nach Zeit); steht S genau auf 0,5, die Mitte bis zum naechsten Wert darueber (ohne Zensur = statistics.median);
+#   nicht bestimmt (S bleibt ueber 0,5: mehr als die Haelfte zensiert oben) -> die groesste Zensurgrenze (Untergrenze des Medians). Ein zensierter Fall
+#   senkt den Median nie unter den, den man ohne ihn haette (Kaplan-Meier verteilt seine Masse nach oben). Ohne zensierten Fall im Fenster rechnet
+#   ergebnis() Byte fuer Byte wie V38. satt_ruecklauf_c und satt_unten_c bleiben wie V38 (nur WPM-Aus).
+#   Widerlegt, wenn die Decke an mehreren Tagen hintereinander stoppt und die WPM danach in Ruhe (Einstellung hoch, Decke weg) regelmaessig weit
+#   unter dem gelernten Wert satt wird (dann zensiert der Stopp nicht sauber -- etwa weil der Dreiklang am Stopp ueber dem Satt-Dreiklang liegt).
+#   Rueckweg: sed -i 's/^DECKE_ZENSIERT = True/DECKE_ZENSIERT = False/' modell.py (satt_puffer_kwh wie V38; dann auch den Treiber zurueck:
+#   WP_DECKE_EINE = False in basis/treiber_geraet.py, sonst kehrt die Ratsche zurueck).
+DECKE_ZENSIERT = True
+DECKE_KLAUSEL = 'decke_plan'   # wp_laeufe.py DECKE_KLAUSEL_V1
 # V11 PLATZ_REST_V1 (07.10.2026) -- je WP-Lauf bis satt: Plan-Platz beim Start gegen das, was die Bilanz des Verteilers am
 # Verdichter-Aus noch offen hatte. gemessen = Plan - Rest am Aus + Rest nach dem Stopp-Reset (der Verteiler setzt den Platz
 # beim Stopp auf 'bis Ziel'); faktor = gemessen / Plan. Der Dreiklang misst die Schichtung, nicht den Inhalt (06./07.10.:
@@ -505,6 +527,86 @@ def ergebnis(zeilen, lo, hi, feld='faktor', n_min=None):
     return r
 
 
+def km_median(werte):
+    """DECKE_ZENSIERT_V1: werte [(x, zensiert)] -> (Median | None, Untergrenze). Kaplan-Meier fuer rechts-zensierte Werte (zensiert: wahrer Wert >= x;
+    bei gleichem x steht ein zensierter Wert noch im Risiko). Median = kleinster Ereigniswert t mit S(t) <= 0,5; steht S dort genau auf 0,5, die Mitte
+    zwischen t und dem naechsten Ereignis darueber -- ohne Zensur ist das statistics.median; ohne Ereignis darueber gilt er als nicht bestimmt (Zweitpruefer
+    Paket 17 SOLL 7: die kleinste Zensurgrenze darueber konnte ein alter, niedriger Decke-Stopp sein -- ein neuer Decke-Stopp senkte den Wert).
+    Nicht bestimmt (S bleibt ueber 0,5) -> (None, groesster Wert: eine Zensurgrenze, Untergrenze des Medians). Rein."""
+    xs = sorted(werte, key=lambda w: (w[0], w[1]))
+    n = len(xs)
+    S = 1.0
+    i = 0
+    while i < n:
+        t = xs[i][0]
+        j = i
+        while j < n and xs[j][0] == t:
+            j += 1
+        d = sum(1 for w in xs[i:j] if not w[1])
+        if d:
+            S *= 1.0 - d / float(n - i)
+            if S <= 0.5 + 1e-9:
+                if abs(S - 0.5) <= 1e-9:
+                    ev = [w[0] for w in xs[j:] if not w[1]]
+                    zs = [w[0] for w in xs[j:] if w[1]]
+                    if ev:
+                        return (t + ev[0]) / 2.0, t
+                    if zs:   # DECKE_ZENSIERT_V1 (Zweitpruefer Paket 17 SOLL 7): genau 0,5 ohne Ereignis darueber -- nicht bestimmt, die groesste Zensurgrenze
+                        return None, max(zs)
+                    return t, t
+                return t, t
+        i = j
+    return None, (xs[-1][0] if xs else None)
+
+
+def zensierte_faelle(stopps, klausel=None):
+    """DECKE_ZENSIERT_V1: Stopps (Zeilen KOPF_STOPP, aus stopps.csv oder bewerte_stopp) -> [{datum, puffer_kwh, gueltig 1, zensiert True}] fuer jeden
+    harten Stopp an der Decke des Plans: Klausel decke_plan, Verdichter beim Stopp an, Dreiklang lesbar. Rein."""
+    kl = klausel or DECKE_KLAUSEL
+    out = []
+    for z in stopps or []:
+        if kl not in str(z.get('klauseln') or '').split('|') or str(z.get('verdichter')) != 'on':
+            continue
+        try:
+            c = float(z.get('puffer_kwh'))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(c):
+            continue
+        out.append({'datum': str(z.get('datum')), 'puffer_kwh': c, 'gueltig': 1, 'zensiert': True})
+    return out
+
+
+def ergebnis_zensiert(zeilen, zensiert, lo, hi, feld='puffer_kwh'):
+    """DECKE_ZENSIERT_V1: wie ergebnis(), dazu die zensierten Faelle (zensierte_faelle). Die juengsten n_ziel aus beiden (nach Zeit); ist keiner davon
+    zensiert -> ergebnis(zeilen, ...) Byte fuer Byte. Sonst Kaplan-Meier (km_median), Klemme wie ergebnis(). Rein, testbar."""
+    def zt(z):
+        try:
+            return dt.datetime.fromisoformat(str(z['datum']))
+        except (KeyError, TypeError, ValueError):
+            return None
+    g = [(zt(z), float(z[feld]), False, z['datum']) for z in zeilen if str(z.get('gueltig')) == '1' and z.get(feld) not in (None, '') and zt(z) is not None]
+    g += [(zt(z), float(z[feld]), True, z['datum']) for z in (zensiert or []) if zt(z) is not None]
+    g = sorted(g, key=lambda x: x[0], reverse=True)[:MUSTER['n_ziel']]
+    if not any(x[2] for x in g):
+        return ergebnis(zeilen, lo, hi, feld)
+    nz = sum(1 for x in g if x[2])
+    r = {'n': len(g), 'zensiert': nz,
+         'faelle': [dict({'datum': x[3], feld: round(x[1], 4)}, **({'zensiert': True} if x[2] else {})) for x in g]}
+    if len(g) < MUSTER['n_min']:
+        r.update({'wert': None, 'status': 'ZU WENIG: %d gueltige Faelle (mind. %d, davon %d an der Decke)' % (len(g), MUSTER['n_min'], nz)})
+        return r
+    m, unten = km_median([(x[1], x[2]) for x in g])
+    ws = [x[1] for x in g]
+    b = m if m is not None else unten
+    k = min(hi, max(lo, b))
+    z_ = 'zensiert: %d von %d an der Decke%s' % (nz, len(g), '' if m is not None else ', Median nicht bestimmt -- Untergrenze %.1f' % unten)
+    r.update({'wert': round(k, 4), 'median': round(m, 4) if m is not None else None, 'untergrenze': round(unten, 4),
+              'spanne': [round(min(ws), 4), round(max(ws), 4)],
+              'status': ('OK (%s)' % z_) if k == b else 'OK (geklemmt: %.3f ausserhalb %.2f..%.2f; %s)' % (b, lo, hi, z_)})
+    return r
+
+
 def bewerte_ef(s0, s1, haus, netz, d2, kap, p=PARAMETER['entlade_faktor']):
     """Entladefaktor einer Nacht -> (kwh_je_pkt|None, faktor|None, gueltig 0/1, grund). Rein, testbar."""
     if s0 is None or s1 is None:
@@ -807,6 +909,11 @@ def param_satt(m, jetzt, schreiben, still, laeufe_pfad=None):
         z['puffer_kwh'], z['klauseln'] or '-', z['urteil'], ('fehlt %s kWh' % z['fehl_kwh']) if z['fehl_kwh'] != '' else ''))
     ms.schreibe(neu, schreiben)
     mp.schreibe(sneu, schreiben)
+    if DECKE_ZENSIERT:   # DECKE_ZENSIERT_V1: die Decke lernt mit den Stopps an der Decke (zensiert); die Urteile oben rechnen mit dem Wert ohne sie
+        lo, hi = p['grenzen']['puffer_kwh']
+        r = ergebnis_zensiert(alle, zensierte_faelle(salt + sneu), lo, hi, 'puffer_kwh')
+        r.update({'neu': len(neu), 'stand': jetzt.isoformat(timespec='seconds')})
+        par['satt_puffer_kwh'] = r
     return par, salt + sneu, R
 
 
@@ -4149,8 +4256,115 @@ def _selftest_kern():
     finally:
         basis_anlage.dinge = _d0
     selftest_u7(check)   # LERNER_DING_V1
+    selftest_decke_zensiert(check)   # DECKE_ZENSIERT_V1
     print('SELBSTTEST %s: %d ok / %d FEHL' % (VERSION, ok, fehl))
     return fehl == 0
+
+
+def selftest_decke_zensiert(check):
+    """DECKE_ZENSIERT_V1: Kaplan-Meier, Auswahl der zensierten Stopps, Gleichheit ohne Zensur, die zwei Gegenproben der Ratsche (Folge von Decke-Stopps
+    senkt den Wert nie; eine Ratsche mit wahrer WPM: der Wert bleibt am wahren Median -- ohne die zensierten Faelle faellt er) und param_satt mit Schalter.
+    Erfundene Zahlen (kein Standort)."""
+    T0 = dt.datetime(2026, 12, 1, 12, 0, tzinfo=TZ)
+    iso = lambda k: (T0 + dt.timedelta(hours=k)).isoformat(timespec='seconds')
+    for xs in ([160.7, 159.9, 150.8], [1.0, 2.0, 3.0, 4.0], [5.0, 1.0, 3.0, 3.0, 9.0, 7.0], [2.0, 2.0, 2.0, 5.0], [4.0]):
+        check('DZ1 km_median ohne Zensur = statistics.median %s' % xs, abs(km_median([(x, False) for x in xs])[0] - statistics.median(xs)) < 1e-9,
+              km_median([(x, False) for x in xs]))
+    check('DZ2 km_median nicht bestimmt (mehr als die Haelfte oben zensiert) -> None, Untergrenze groesste Zensurgrenze',
+          km_median([(150.0, False), (152.0, False), (160.0, True), (161.0, True), (163.0, True), (162.0, True)]) == (None, 163.0))
+    check('DZ3 km_median S genau 0,5 ohne Ereignis darueber -> nicht bestimmt, Untergrenze die groesste Zensurgrenze (nie die Mitte darunter; SOLL 7)',
+          km_median([(150.0, False), (152.0, False), (154.0, False), (160.0, True), (161.0, True), (162.0, True)]) == (None, 162.0))
+    _zp7 = [(x, False) for x in (140.0, 142.0, 144.0, 145.0, 146.0, 147.0, 148.8)] + [(x, True) for x in (150.1, 155.0, 158.0, 160.0, 163.0, 165.0, 167.9)]
+    check('DZ8 Zweitpruefer SOLL 7: S genau 0,5 ohne Ereignis darueber -> nicht bestimmt, groesste Zensurgrenze (nie eine alte niedrige)', km_median(_zp7) == (None, 167.9), km_median(_zp7))
+    ev = [{'datum': iso(k), 'puffer_kwh': 150.0 + (k * 7) % 26, 'gueltig': 1} for k in range(20)] + [{'datum': iso(30), 'puffer_kwh': 170.0, 'gueltig': 0}]
+    check('DZ4 ohne zensierten Fall: ergebnis_zensiert = ergebnis (Byte fuer Byte, V38)', ergebnis_zensiert(ev, [], 120.0, 200.0) == ergebnis(ev, 120.0, 200.0, 'puffer_kwh'))
+    alt_z = [{'datum': iso(1), 'puffer_kwh': 199.0, 'gueltig': 1, 'zensiert': True}]
+    check('DZ5 ein zensierter Fall aelter als die juengsten 14: wie ergebnis', ergebnis_zensiert(ev, alt_z, 120.0, 200.0) == ergebnis(ev, 120.0, 200.0, 'puffer_kwh'))
+    st_ = [{'datum': iso(40), 'verdichter': 'on', 'klauseln': 'decke_plan', 'puffer_kwh': '161.4'},
+           {'datum': iso(41), 'verdichter': 'on', 'klauseln': 'decke', 'puffer_kwh': '186.0'},
+           {'datum': iso(42), 'verdichter': 'off', 'klauseln': 'decke_plan|satt', 'puffer_kwh': '161.0'},
+           {'datum': iso(43), 'verdichter': 'on', 'klauseln': 'decke_plan', 'puffer_kwh': ''},
+           {'datum': iso(44), 'verdichter': 'on', 'klauseln': 'ruecklauf|decke_plan', 'puffer_kwh': 162.0},
+           {'datum': iso(45), 'verdichter': 'on', 'klauseln': 'netz', 'puffer_kwh': '150.0'}]
+    zf = zensierte_faelle(st_)
+    check('DZ6 zensiert nur: Klausel decke_plan, Verdichter an, Dreiklang lesbar (nie Einstellung, nie WPM schon aus, nie ohne Wert)',
+          [(z['datum'], z['puffer_kwh']) for z in zf] == [(iso(40), 161.4), (iso(44), 162.0)] and all(z['zensiert'] for z in zf), zf)
+    # Gegenprobe A: eine Folge von Decke-Stopps (jeder zensiert knapp ueber der geltenden Decke) senkt den Wert nie; die juengsten Satt-Faelle sind die
+    # hohen (sie fallen zuerst aus dem Fenster). Gewoehnlich gezaehlt (Kontrolle) faellt derselbe Wert -- die Probe ist scharf.
+    def folge(zensiert):
+        e_ = [{'datum': iso(k), 'puffer_kwh': v, 'gueltig': 1} for k, v in enumerate([178.0, 176.0, 174.0, 172.0, 170.0, 168.0, 166.0, 164.0, 162.0, 160.0,
+                                                                                        158.0, 156.0, 154.0, 152.0])]
+        z_ = []; w = ergebnis(e_, 120.0, 200.0, 'puffer_kwh')['wert']; s_ = [w]
+        for j in range(20):
+            c = round(w + 0.3, 1)
+            if zensiert:
+                z_.append({'datum': iso(14 + j), 'puffer_kwh': c, 'gueltig': 1, 'zensiert': True})
+                w = ergebnis_zensiert(e_, z_, 120.0, 200.0)['wert']
+            else:
+                e_.append({'datum': iso(14 + j), 'puffer_kwh': c, 'gueltig': 1})
+                w = ergebnis(e_, 120.0, 200.0, 'puffer_kwh')['wert']
+            s_.append(w)
+        return s_
+    fa, fg = folge(True), folge(False)
+    check('DZ7 Gegenprobe: 20 Decke-Stopps hintereinander senken den Wert nie (165 -> %s)' % fa[-1], all(b >= a - 1e-9 for a, b in zip(fa, fa[1:])) and fa[-1] >= fa[0], fa)
+    check('DZ8 Kontrolle: dieselben Stopps als gewoehnliche Faelle senken ihn (die Probe beisst)', any(b < a - 1e-9 for a, b in zip(fg, fg[1:])), fg)
+    # Gegenprobe B: die Ratsche mit wahrer WPM (Satt-Punkte 150..175, wahrer Median 162,5): die Decke = der gelernte Wert; liegt der wahre Satt-Punkt
+    # darueber, stoppt der Treiber an der Decke (zensiert bei Decke + 0,3), sonst schaltet die WPM selbst ab (gewoehnlicher Fall).
+    def ratsche(mit):
+        v_ = [150.0 + (i * 7) % 26 for i in range(94)]
+        e_ = [{'datum': iso(k), 'puffer_kwh': v_[k], 'gueltig': 1} for k in range(14)]
+        z_ = []; w = ergebnis(e_, 120.0, 200.0, 'puffer_kwh')['wert']; s_ = [w]
+        for k in range(14, 94):
+            d_ = min(w, 185.0)
+            if v_[k] <= d_:
+                e_.append({'datum': iso(k), 'puffer_kwh': v_[k], 'gueltig': 1})
+            elif mit:
+                z_.append({'datum': iso(k), 'puffer_kwh': round(d_ + 0.3, 1), 'gueltig': 1, 'zensiert': True})
+            w = ergebnis_zensiert(e_, z_, 120.0, 200.0)['wert'] if mit else ergebnis(e_, 120.0, 200.0, 'puffer_kwh')['wert']
+            s_.append(w)
+        return s_
+    ra, ro = ratsche(True), ratsche(False)
+    check('DZ9 Gegenprobe Ratsche: 80 Laeufe an der eigenen Decke, der Wert bleibt am wahren Median 162,5 (min %s, Ende %s)' % (min(ra), ra[-1]),
+          min(ra) >= 159.0 and ra[-1] >= 160.0, ra[::10])
+    check('DZ10 Kontrolle: ohne die zensierten Faelle faellt er Lauf fuer Lauf (Ende %s)' % ro[-1], ro[-1] < 155.0, ro[::10])
+    r_u = ergebnis_zensiert([{'datum': iso(0), 'puffer_kwh': 150.0, 'gueltig': 1}, {'datum': iso(1), 'puffer_kwh': 152.0, 'gueltig': 1}],
+                            [{'datum': iso(2 + k), 'puffer_kwh': 160.0 + k, 'gueltig': 1, 'zensiert': True} for k in range(4)], 120.0, 200.0)
+    check('DZ11 nicht bestimmt: Untergrenze 163, Status OK mit Grund, Faelle markiert', r_u['wert'] == 163.0 and r_u['median'] is None and r_u['status'].startswith('OK (zensiert: 4 von 6')
+          and 'Untergrenze 163.0' in r_u['status'] and sum(1 for f_ in r_u['faelle'] if f_.get('zensiert')) == 4, r_u)
+    r_k = ergebnis_zensiert([], [{'datum': iso(k), 'puffer_kwh': 210.0, 'gueltig': 1, 'zensiert': True} for k in range(5)], 120.0, 200.0)
+    check('DZ12 Klemme: alles zensiert bei 210 -> 200, Status geklemmt', r_k['wert'] == 200.0 and r_k['status'].startswith('OK (geklemmt'), r_k)
+    r_w = ergebnis_zensiert([], [{'datum': iso(k), 'puffer_kwh': 160.0, 'gueltig': 1, 'zensiert': True} for k in range(4)], 120.0, 200.0)
+    check('DZ13 vier Faelle: ZU WENIG wie ergebnis', r_w['wert'] is None and r_w['status'].startswith('ZU WENIG'), r_w)
+    # param_satt mit Schalter: Satt-Faelle in satt.csv, Decke-Stopps in stopps.csv (Wegwerf-Ordner), HA-Reihen leer
+    global DIR, DECKE_ZENSIERT
+    dir_alt, sch_alt, reihe_alt = DIR, DECKE_ZENSIERT, globals()['reihe']
+    td = tempfile.mkdtemp(prefix='decke_zensiert_')
+    try:
+        DIR = td
+        globals()['reihe'] = lambda ha, e, a, b: []
+        jt = T0 + dt.timedelta(hours=100)
+        with open(os.path.join(td, 'satt.csv'), 'w', newline='') as fh:
+            w_ = csv.DictWriter(fh, fieldnames=KOPF_SATT); w_.writeheader()
+            for k, v in enumerate([178.0, 176.0, 174.0, 172.0, 170.0, 168.0, 166.0, 164.0, 162.0, 160.0, 158.0, 156.0, 154.0, 152.0]):
+                w_.writerow({'datum': iso(k), 'puffer_kwh': v, 'ruecklauf_c': 59.0, 'unten_c': 53.0, 'gueltig': 1, 'grund': 'OK'})
+        with open(os.path.join(td, 'stopps.csv'), 'w', newline='') as fh:
+            w_ = csv.DictWriter(fh, fieldnames=KOPF_STOPP); w_.writeheader()
+            for k in range(10):
+                w_.writerow({'datum': iso(20 + k), 'verdichter': 'on', 'klauseln': 'decke_plan', 'puffer_kwh': 165.3, 'urteil': 'vor Satt'})
+        lp = os.path.join(td, 'laeufe.csv')
+        open(lp, 'w').write('start;ende\n')
+        DECKE_ZENSIERT = True
+        pa, _st, _R = param_satt(type('M', (), {'ha': None})(), jt, False, True, laeufe_pfad=lp)
+        DECKE_ZENSIERT = False
+        pb, _st2, _R2 = param_satt(type('M', (), {'ha': None})(), jt, False, True, laeufe_pfad=lp)
+        check('DZ14 param_satt: Decke-Stopps fuehren den Wert ueber den der Satt-Faelle allein (%s gegen %s), Status nennt sie; Ruecklauf unberuehrt' % (
+            pa['satt_puffer_kwh'].get('wert'), pb['satt_puffer_kwh'].get('wert')),
+              pa['satt_puffer_kwh'].get('wert') == 165.3 and pb['satt_puffer_kwh'].get('wert') == 165.0 and 'zensiert: 10 von 14' in pa['satt_puffer_kwh']['status']
+              and pa['satt_ruecklauf_c'] == pb['satt_ruecklauf_c'] and pa['satt_puffer_kwh'].get('neu') == 0 and pa['satt_puffer_kwh'].get('stand'), pa['satt_puffer_kwh'])
+    finally:
+        DIR, DECKE_ZENSIERT = dir_alt, sch_alt
+        globals()['reihe'] = reihe_alt
+        shutil.rmtree(td, ignore_errors=True)
 
 
 def selftest_pm_schicht(check, plan19, R19, Tp):

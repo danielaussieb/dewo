@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.0
+
+- Nach einer &Auml;nderung an einem Ger&auml;t (&Uuml;bernehmen, Einschalten, Anmelden &hellip;) gilt der neue Plan erst als gerechnet, wenn ein
+  Lauf des Planers ihn wirklich bringt. Ein Lauf ohne g&uuml;ltigen Plan (etwa kurz nach einem Neustart von Home Assistant) l&auml;sst die
+  &Auml;nderung liegen, und die App rechnet noch einmal &ndash; h&ouml;chstens zweimal, danach gilt der Plan des n&auml;chsten Viertels, mit
+  Meldung im Protokoll (&bdquo;PLAN NACH GERAET&ldquo;). Vorher wirkte ein neues Ger&auml;t in diesem Fall erst eine Viertelstunde sp&auml;ter.
+- Nachladen eines Zusatzakkus &uuml;ber den Ladeschalter ist frei: zuerst aus PV, sonst zur g&uuml;nstigsten Viertelstunde bis zur Schutzgrenze;
+  ein Fehler beim Nachladen steht im Status.
+- Die gelernte Decke des Puffers sinkt nicht mehr durch Stopps an der Decke selbst.
+
 ## 0.19.0
 
 - Der Selbsttest eines Ger&auml;ts wartet das Ende einer kurzen Pause (bis 10 Minuten) ab, statt abgelehnt zu werden; am Ger&auml;t steht je

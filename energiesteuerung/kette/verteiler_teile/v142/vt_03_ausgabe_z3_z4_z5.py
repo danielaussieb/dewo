@@ -907,6 +907,35 @@ def lieferplaene(E, out, jetzt):
     return erg
 
 
+# ---------------- V142 (17.12.2026, Paket 17, BAU_2026-12-61 Punkt 1; Betreiber 17.12. 14:35: 'Speicher-Schutz geht vor optimierung netz; nachladen, wenn es
+# guenstig ist -- zuerst PV, sonst die billigsten Viertel') ----------------
+# NACHLADEN_FREI_V2 -- _NACHLADEN an (die drei Punkte von NACHLADEN_FREI_V1 sind erledigt: (1) Fehlerkanal der zwei blinden Faelle im Waechter V10 aus den
+#   Quellen -- Absicht des Ladeschalters und sein Kontakt in HA; (2) Nachlade-Last: NACHLADEN_HAUS_V1 unten; (3) beide Entscheidungen beantwortet). Das Fenster
+#   reicht bis S (_SS_FENSTER_ANTEIL 1.0, Entscheidung Claude 17.12.: PV und billige Viertel haben die groesste Auswahl, und der Speicher faellt nie unter S,
+#   bevor sein Nachlade-Viertel kommt) [widerlegt, wenn das Nachladen regelmaessig zu spaet vor dem Einbruch landet -- dann wieder enger].
+#   Der Schutz geht vor 'optimierung netz' (Betreiber 17.12.): ss_nachladen fragt das Ziel nicht (Gegenprobe im Selbsttest).
+#   Rueckweg: sed -i 's/^_NACHLADEN = True/_NACHLADEN = False/' ~/verteiler_teile/v142/vt_03_ausgabe_z3_z4_z5.py (Schutz bleibt, kein Netzladen)
+# NACHLADEN_HAUS_V1 -- die Nachlade-Last in der Hausbilanz, ohne den Plan neu zu rechnen: geladen wird nur, wo die Last den Hausakku nicht anzapft --
+#   (a) zuerst in den Vierteln mit PV-Ueberschuss des Hauses (R['export']; je Viertel so viele ganze Minuten, wie der Ueberschuss bei der Ladeleistung
+#   traegt), in der Reihenfolge der Zeit; (b) dann in den Vierteln, in denen das Haus laut Plan Netz bezieht (netz_haus nach den Speichern davor
+#   >= _NL_NETZ_MIN_KWH: der Hausakku haelt oder ist leer), ohne geplante Waermepumpe (R['wp_el'] -- die Nachlade-Energie ist nie Quelle der WP, auch nicht
+#   mittelbar ueber einen entladenden Hausakku) und ohne eigene Lieferung, die guenstigsten zuerst (Preisgrenze netzladen_max_ct wie V141). Gemessen
+#   17.12. am Rueckblick (134 Plaene mit >= 2 h bis zur naechsten PV, 08.-10.12.): in 132 sind die vier guenstigsten Viertel Netz-Viertel, in allen
+#   mindestens zwei, Aufpreis 0,00 ct -- die Einschraenkung kostet nichts [widerlegt, wenn die guenstigsten Viertel vor dem Tiefstand regelmaessig
+#   Entlade-Viertel des Hausakkus sind -- dann die Last in die Hausbilanz und den Plan neu rechnen]. Liegt der Ladestand schon unter S (Notfall), laedt er
+#   sofort der Reihe nach wie V141 -- der Schutz geht vor. Rueckweg: sed -i 's/^_NACHLADEN_HAUS = True/_NACHLADEN_HAUS = False/' (Kandidaten wie V141)
+# NACHLADEN_SPERRE_V1 (Zweitpruefer Paket 17 SOLL 3) -- 'nie geliefert' gilt ueber die Laeufe: plant ein scharfer Lauf Nachlade-Zeilen fuer das laufende
+#   oder naechste Viertel oder ist der Ladeschalter an, merkt er sich bis zur naechsten eigenen PV-Ladung dieses Plans (schutz.pv_um; ohne PV im Horizont
+#   48 h) 'nachgeladen_bis' in ~/verteiler/ruheverlust.json; bis dahin liefert der Speicher nichts (frei_cap 0, auch keine Spitze) -- sonst haette ein
+#   spaeterer Lauf mit besserer PV-Prognose oder kleinerem Ruheverlust die nachgeladene Energie (sie steckt im Ladestand) als frei geliefert, auch in
+#   Vierteln, die der Hausakku traegt. Klartext 'liefert nicht bis HH:MM (nachgeladen)'. Rueckweg: sed -i 's/^_NACHLADEN_SPERRE = True/_NACHLADEN_SPERRE = False/'
+# NACHLADEN_NOTFALL (Entscheidung Claude 17.12., Zweitpruefer Paket 17 KANN 4): liegt der Ladestand schon unter S, laedt der Speicher sofort der Reihe nach,
+#   auch in Vierteln mit WP oder entladendem Hausakku -- die Tiefentladung des Speichers geht vor; Netzstrom bekommt die WP dadurch nicht (der Hausakku
+#   entlaedt in solchen Vierteln, das Netz deckt nur das Haus) [widerlegt, wenn der Notfall im Echtfall regelmaessig eintritt -- dann ist das Fenster zu eng].
+# NACHLADEN_JETZT_V1 (KANN Zweitpruefer Paket 16) -- im laufenden Viertel zaehlen nur die Minuten ab jetzt (der Plan laeuft um Minute ~7; vorher zaehlte das
+#   ganze Viertel ab seinem Beginn, die Menge fiel um die vergangenen Minuten zu klein aus). Die Zeile beginnt in Viertel 0 an der angebrochenen Minute (<= jetzt):
+#   sie gilt im Moment des Schreibens, ein laufendes Nachladen ueber den Viertelwechsel bekommt kein 'aus' dazwischen (Zweitpruefer Paket 17 SOLL 2).
+#   Rueckweg: sed -i 's/^_NACHLADEN_JETZT = True/_NACHLADEN_JETZT = False/'
 # ---------------- V141 (16./17.12.2026, Bau 3 Nacht Teil B, BAU_2026-12-59 B; Entscheidung des Betreibers 16.12. 20:51 'Nachladen bis Schutzgrenze') ----------------
 # SPEICHER_SCHUTZ_V1 -- EINE Regel fuer jeden Speicher mit Lieferplan (fuehrung lieferplan: das Ding am Platz zusatzakku und jeder Speicher ohne Platz mit
 # Kennwert fuehrung lieferplan). Der Hausakku (fuehrung grenzen: seine Untergrenze steht am Wechselrichter, Netzladen ueber den Plan) und das Auto (fuehrung
@@ -953,7 +982,7 @@ def lieferplaene(E, out, jetzt):
 #   Rueckweg: sed -i 's/^_NACHLADEN = True/_NACHLADEN = False/' ~/verteiler_teile/v141/vt_03_ausgabe_z3_z4_z5.py (kein Nachladen, der Schutz bleibt)
 _SPEICHER_SCHUTZ = True
 _RUHEVERLUST = True
-_NACHLADEN = False   # NACHLADEN_FREI_V1 (17.12.2026, Zweitpruefer Paket 16 SOLL 3/4/5): AUS bis zur Nachpruefung -- (1) der Fehlerkanal ist blind,
+_NACHLADEN = True   # NACHLADEN_FREI_V2 (V142, 17.12.2026). Vorher NACHLADEN_FREI_V1 (17.12.2026, Zweitpruefer Paket 16 SOLL 3/4/5): AUS bis zur Nachpruefung -- (1) der Fehlerkanal war blind,
 #   wenn der Ladeschalter geplant ist und aus bleibt, und wenn er ohne Plan-Zeile an bleibt (Treiber tot: laedt bis voll, liefert dann Netzstrom);
 #   (2) die Nachlade-Last steht nicht in der Hausbilanz (nachts traegt der Hausakku sie, die Preiswahl ist dann wirkungslos); (3) zwei
 #   Betriebsentscheidungen liegen beim Betreiber (Schutz vor optimierung netz; Fenster S/2). Bis dahin: Schutz und Lieferung wie gebaut, kein Netzladen;
@@ -964,7 +993,13 @@ _SS_SCHUTZ_CODE = 20.0      # nur ohne Katalog-Eintrag schutz_pct (Katalog vor V
 _SS_MAX_CT_CODE = 100.0     # nur ohne Katalog-Eintrag netzladen_max_ct; das Bereichsende heisst ohne Grenze
 _SS_WIRK = 0.9              # Ladewirkungsgrad, GESETZT (AC -> Akku), Kennwert lade_wirkungsgrad
 _SS_LADE_W = 500.0          # Ladeleistung am AC-Eingang, GESETZT (Delta 2 am 16.12.: 500 W), Kennwert ladeleistung_w
-_SS_FENSTER_ANTEIL = 0.5    # Nachlade-Fenster endet, bevor der Ladestand unter diesen Anteil von S faellt
+_SS_FENSTER_ANTEIL = 1.0    # Nachlade-Fenster endet, bevor der Ladestand unter diesen Anteil von S faellt (V142 NACHLADEN_FREI_V2: bis S; V141 0,5)
+_NACHLADEN_HAUS = True     # NACHLADEN_HAUS_V1 (V142)
+_NACHLADEN_JETZT = True    # NACHLADEN_JETZT_V1 (V142)
+_NACHLADEN_SPERRE = True   # NACHLADEN_SPERRE_V1 (V142)
+_NL_NETZ_MIN_KWH = 0.02    # NACHLADEN_HAUS_V1: so viel Netz des Hauses im Viertel (nach den Speichern davor) heisst: der Hausakku haelt
+_NL_WP_MAX_KWH = 0.001     # NACHLADEN_HAUS_V1: darueber laeuft im Viertel die Waermepumpe (R['wp_el'])
+_SS_TEXT_KEIN_VIERTEL = 'Nachladen: kein Viertel mit PV-\u00dcberschuss oder Netzbezug des Hauses vor dem Tiefstand'   # NACHLADEN_HAUS_V1
 _SS_EPS_PCT = 0.05          # darunter ist kein Bedarf (Rundung)
 _SS_WIRKT_MIN = 10.0        # Fehlerkanal: so lange an ohne Wirkung
 _SS_AC_MIN_W = 5.0          # Fehlerkanal / Lernen: darueber laedt der AC-Eingang
@@ -1155,10 +1190,12 @@ def ss_cap_kwh(soc0, K, pv):
     return max(0.0, (tief - K['schutz_pct']) / 100.0 * K['kap_kwh']), T, tief
 
 
-def ss_nachladen(soc0, K, pv, lief, pr, q, jetzt, lw):
+def ss_nachladen(soc0, K, pv, lief, pr, q, jetzt, lw, haus=None):
     """NACHLADEN_V1: -> {tief_pct, tief_um, bedarf_kwh, kwh, netz_kwh, zeilen [[ab, bis], ...], status} -- die Menge bis S am Tiefstand (nie darueber) in den
     guenstigsten Vierteln vor dem Tiefstand (Fenster: _SS_FENSTER_ANTEIL); lw = ss_ladeweg (ohne moeglich und scharf: keine Zeilen, status = sein Text).
-    Rein bis auf die Uhr der Zeilen (q)."""
+    NACHLADEN_HAUS_V1 (V142): haus = {'pv_kwh': [kWh PV-Ueberschuss des Hauses je Viertel], 'netz_ok': [bool: das Haus bezieht Netz, keine WP, keine eigene
+    Lieferung]} -- dann zuerst PV (Zeit), dann die Netz-Viertel (Preis); dazu pv_kwh (aus PV) im Ergebnis. haus None oder Schalter aus: Kandidaten wie V141.
+    NACHLADEN_JETZT_V1 (V142): in Viertel 0 nur die Minuten ab jetzt. Rein bis auf die Uhr der Zeilen (q)."""
     S_ = K['schutz_pct']; kap = K['kap_kwh']; n_ = len(pv)
     s = ss_bahn(soc0, K, pv, lief)
     T = ss_pv_ladung(s, K, pv)
@@ -1166,6 +1203,8 @@ def ss_nachladen(soc0, K, pv, lief, pr, q, jetzt, lw):
     tief = s[tt]
     r = {'tief_pct': round(tief, 1), 'tief_um': iso(q[tt]) if tt < n_ else (iso(q[-1] + dt.timedelta(minutes=15)) if n_ else None),
          'bedarf_kwh': round(max(0.0, S_ - tief) / 100.0 * kap, 3), 'kwh': 0.0, 'netz_kwh': 0.0, 'zeilen': [], 'status': None}
+    if _NACHLADEN_SPERRE:   # NACHLADEN_SPERRE_V1: die naechste eigene PV-Ladung (Ende der Sperre); ohne im Horizont dessen Ende
+        r['pv_um'] = iso(q[T]) if T < n_ else (iso(q[-1] + dt.timedelta(minutes=15)) if n_ else None)
     if S_ - tief <= _SS_EPS_PCT:
         return r
     if not (_NACHLADEN and lw.get('moeglich') and lw.get('scharf')):
@@ -1179,28 +1218,61 @@ def ss_nachladen(soc0, K, pv, lief, pr, q, jetzt, lw):
     if not fen:
         r['status'] = 'Nachladen: kein Viertel vor dem Tiefstand'; return r
     mx_ = K.get('max_ct')
-    kand = sorted((i for i in fen if mx_ is None or pr[i] <= mx_ + 1e-9), key=(lambda i: i) if not_ else (lambda i: (pr[i], -i)))
-    if not kand:
-        r['status'] = ('Nachladen \u00fcber der Preisgrenze (%s ct)' % _k(mx_, 0))[:120]; return r
     p_akku = K['lade_w'] / 1000.0 * K['wirk']   # kWh je Stunde in den Akku
-    rest = (S_ - tief) / 100.0 * kap; Z = {}
-    for i in kand:
-        if rest <= 1e-6:
-            break
-        m_ = min(15, int(math.floor(rest / p_akku * 60.0 + 1e-9)))   # ganze Minuten, abgerundet: nie ueber S
-        if m_ <= 0:
-            break
-        Z[i] = m_; rest -= m_ / 60.0 * p_akku
+    cap = dict((i, 15) for i in fen); ab0 = q[0]
+    if _NACHLADEN_JETZT and 0 in cap:   # NACHLADEN_JETZT_V1: im laufenden Viertel nur die Minuten ab jetzt -- die Zeile beginnt an der angebrochenen Minute
+        # (<= jetzt: sie gilt schon im Moment des Schreibens, kein 'aus' dazwischen -- Zweitpruefer Paket 17 SOLL 2; geladen wird hoechstens so viel wie geplant)
+        v0_ = min(15, int(max(0.0, (jetzt - q[0]).total_seconds()) // 60))
+        cap[0] = 15 - v0_; ab0 = q[0] + dt.timedelta(minutes=v0_)
+    rest = (S_ - tief) / 100.0 * kap; Z = {}; Zpv = {}
+    if haus is not None and _NACHLADEN_HAUS and not not_:   # NACHLADEN_HAUS_V1: zuerst PV (Zeit), dann die Netz-Viertel des Hauses (Preis)
+        p_ac = K['lade_w'] / 1000.0   # kWh je Stunde am AC-Eingang
+        for i in fen:
+            if rest <= 1e-6:
+                break
+            m_ = min(cap[i], int(math.floor(max(0.0, float(haus['pv_kwh'][i])) / p_ac * 60.0 + 1e-9)), int(math.floor(rest / p_akku * 60.0 + 1e-9)))
+            if m_ > 0:
+                Z[i] = Zpv[i] = m_; rest -= m_ / 60.0 * p_akku
+        nz_ = [i for i in fen if haus['netz_ok'][i]]
+        kand = sorted((i for i in nz_ if mx_ is None or pr[i] <= mx_ + 1e-9), key=lambda i: (pr[i], -i))
+        for i in kand:
+            if rest <= 1e-6:
+                break
+            m_ = min(cap[i] - Z.get(i, 0), int(math.floor(rest / p_akku * 60.0 + 1e-9)))   # ganze Minuten, abgerundet: nie ueber S
+            if m_ <= 0:
+                if int(math.floor(rest / p_akku * 60.0 + 1e-9)) <= 0:
+                    break
+                continue
+            Z[i] = Z.get(i, 0) + m_; rest -= m_ / 60.0 * p_akku
+        if not Z:
+            r['status'] = (('Nachladen \u00fcber der Preisgrenze (%s ct)' % _k(mx_, 0)) if nz_ and not kand else _SS_TEXT_KEIN_VIERTEL)[:120]; return r
+    else:
+        kand = sorted((i for i in fen if mx_ is None or pr[i] <= mx_ + 1e-9), key=(lambda i: i) if not_ else (lambda i: (pr[i], -i)))
+        if not kand:
+            r['status'] = ('Nachladen \u00fcber der Preisgrenze (%s ct)' % _k(mx_, 0))[:120]; return r
+        for i in kand:
+            if rest <= 1e-6:
+                break
+            m_ = min(cap[i], int(math.floor(rest / p_akku * 60.0 + 1e-9)))   # ganze Minuten, abgerundet: nie ueber S
+            if m_ <= 0:
+                if cap[i] <= 0:   # NACHLADEN_JETZT_V1: das laufende Viertel ist vorbei -- das naechste
+                    continue
+                break
+            Z[i] = m_; rest -= m_ / 60.0 * p_akku
     for i in sorted(Z):
-        r['zeilen'].append([iso(q[i]), iso(q[i] + dt.timedelta(minutes=Z[i]))])
-    r['kwh'] = round(sum(Z.values()) / 60.0 * p_akku, 3); r['netz_kwh'] = round(sum(Z.values()) / 60.0 * K['lade_w'] / 1000.0, 3)
+        a_ = ab0 if i == 0 else q[i]
+        r['zeilen'].append([iso(a_), iso(a_ + dt.timedelta(minutes=Z[i]))])
+    r['kwh'] = round(sum(Z.values()) / 60.0 * p_akku, 3); r['netz_kwh'] = round(sum(Z[i] - Zpv.get(i, 0) for i in Z) / 60.0 * K['lade_w'] / 1000.0, 3)
+    if haus is not None and _NACHLADEN_HAUS and not not_:
+        r['pv_kwh'] = round(sum(Zpv.values()) / 60.0 * K['lade_w'] / 1000.0, 3)   # NACHLADEN_HAUS_V1: am AC-Eingang aus dem PV-Ueberschuss
     if not Z:
         r['status'] = 'Nachladen: weniger als eine Minute n\u00f6tig'
     elif rest > 0.01 * kap:
         r['status'] = ('Nachladen reicht nicht: %s von %s kWh vor dem Tiefstand' % (_k(r['kwh'], 2), _k(r['bedarf_kwh'], 2)))[:120]
     else:
         i0 = min(Z)
-        r['status'] = ('Nachladen %s (%s kWh)' % (ger_zeit(q[i0], jetzt), _k(r['netz_kwh'], 2)))[:120]
+        r['status'] = ('Nachladen %s (%s kWh%s)' % (ger_zeit(ab0 if i0 == 0 else q[i0], jetzt), _k(round(r['netz_kwh'] + r.get('pv_kwh', 0.0), 3), 2),
+                                                   (', davon %s aus PV' % _k(r['pv_kwh'], 2)) if r.get('pv_kwh') else ''))[:120]
     return r
 
 
@@ -1224,11 +1296,24 @@ def ss_wirkt_nicht(e, K, jetzt, D=None):
         return False
 
 
+def ss_nachgeladen_bis(did, jetzt, D=None):
+    """NACHLADEN_SPERRE_V1: -> datetime bis zu dem der Speicher did nach einem Nachladen nichts liefert, oder None (keine/abgelaufene Sperre). Wirft nie."""
+    try:
+        b_ = ((rv_lesen() if D is None else D).get(str(did)) or {}).get('nachgeladen_bis')
+        t_ = dt.datetime.fromisoformat(b_) if isinstance(b_, str) else None
+        return t_ if t_ is not None and t_ > jetzt else None
+    except Exception:
+        return None
+
+
 def ss_text(sc):
     """SPEICHER_SCHUTZ_V1: der Klartext der Schutz-Lage eines Speichers (ohne 'Schutz S %') -> Text oder None. Rein."""
     t_ = []
     if sc.get('wirkt_nicht'):
         t_.append(_SS_TEXT_WIRKT)
+    if sc.get('nachgeladen_bis'):   # NACHLADEN_SPERRE_V1
+        nb_ = str(sc['nachgeladen_bis'])   # Nachpruefer KANN E: mit Datum (die Sperre kann ueber Mitternacht reichen)
+        t_.append('liefert nicht bis %s.%s. %s (nachgeladen)' % (nb_[8:10], nb_[5:7], nb_[11:16]))
     nl_ = sc.get('nachladen') or {}
     if (nl_.get('bedarf_kwh') or 0) > 0 and not nl_.get('zeilen'):
         t_.append('Tiefstand %s %%' % _k(sc.get('tief_pct'), 0))
@@ -1257,6 +1342,22 @@ def rv_merken(E, jetzt, out):
                     d_['lade'] = {'seit': iso(jetzt), 'soc': soc}
             else:
                 d_.pop('lade', None)
+            if _NACHLADEN_SPERRE:   # NACHLADEN_SPERRE_V1: Zeilen fuer das laufende/naechste Viertel oder Schalter an -> bis zur naechsten eigenen PV-Ladung
+                sc_ = p_.get('schutz') if isinstance(p_.get('schutz'), dict) else {}
+                zl_ = (sc_.get('nachladen') or {}).get('zeilen') or []
+                bald_ = any(dt.datetime.fromisoformat(z_[0]) < jetzt + dt.timedelta(minutes=30) for z_ in zl_)
+                nb_ = d_.get('nachgeladen_bis')
+                nb_t = dt.datetime.fromisoformat(nb_) if isinstance(nb_, str) else None
+                if li.get('an') is True or bald_:
+                    b_ = dt.datetime.fromisoformat(sc_['pv_um']) if sc_.get('pv_um') else jetzt + dt.timedelta(hours=48)
+                    d_['nachgeladen_bis'] = iso(max(b_, nb_t) if nb_t is not None else b_)
+                elif nb_t is not None:   # Nachpruefer Paket 17 SOLL A: ohne Laden kuerzt der Plan die Sperre bis zu seiner eigenen PV-Ladung (nie verlaengert)
+                    pu_ = dt.datetime.fromisoformat(sc_['pv_um']) if isinstance(sc_.get('pv_um'), str) else None
+                    if pu_ is not None and pu_ < nb_t:
+                        nb_t = pu_
+                        d_['nachgeladen_bis'] = iso(nb_t)
+                    if nb_t <= jetzt:
+                        d_.pop('nachgeladen_bis', None)
             ruhig = (str(e_.get('status')).lower() in ('online', 'on') and e_.get('modus') is not None and 'storage' in str(e_.get('modus')).lower()
                      and p_.get('auftrag') == 'storage' and not ((p_.get('schutz') or {}).get('nachladen') or {}).get('zeilen')
                      and li.get('an') is not True and not (_ss_zahl(li.get('ac_in_w')) and li['ac_in_w'] > _SS_AC_MIN_W)
@@ -1601,6 +1702,9 @@ def z5_delta2(out, jetzt, d2, belegt=None, liefert=None, spitze=True, hausspeich
     if ss_:   # SPEICHER_SCHUTZ_V1: hoechstens so viel, dass die Bahn bis zur naechsten eigenen PV-Ladung nicht unter S faellt (ohne Nachladen gerechnet)
         _pv = ss_pv_pct(d2, out, jetzt, K)
         _cap, _T, _tief0 = ss_cap_kwh(d2['soc'], K, _pv)
+        _nb = ss_nachgeladen_bis(K.get('did') or d2.get('id') or 'zusatzakku', jetzt) if _NACHLADEN_SPERRE else None   # NACHLADEN_SPERRE_V1
+        if _nb is not None:
+            _cap = 0.0
     kand = sorted((i for i in range(ende) if nh(i) > 1e-6), key=lambda i: (-pr[i], i))
     p_max = float(d2.get('p_max') or d2.get('p_w') or 0.0)
     daempf = D2_DAEMPF and d2.get('leistung_scharf', True)   # V59: ohne LEISTUNG_OK wie V58
@@ -1721,12 +1825,20 @@ def z5_delta2(out, jetzt, d2, belegt=None, liefert=None, spitze=True, hausspeich
     _sc = None
     if ss_:   # SPEICHER_SCHUTZ_V1 / NACHLADEN_V1: die Schutz-Lage (kurz; Leser: delta2_status, der Ladeschalter in vt_09, der Waechter ueber den Status)
         _lw = ss_ladeweg(K.get('did') or d2.get('id') or 'zusatzakku')
-        _nl = ss_nachladen(d2['soc'], K, _pv, e_d, pr, q, jetzt, _lw)
+        _haus = ({'pv_kwh': [max(0.0, float(R['export'][i])) for i in range(len(_pv))],   # NACHLADEN_HAUS_V1: PV-Ueberschuss des Hauses; Netz-Viertel ohne WP und ohne eigene Lieferung
+                  'netz_ok': [nh(i) >= _NL_NETZ_MIN_KWH and float((R.get('wp_el') or [0.0] * len(_pv))[i]) <= _NL_WP_MAX_KWH and i not in e_d for i in range(len(_pv))]}
+                 if _NACHLADEN_HAUS else None)
+        _nl = ss_nachladen(d2['soc'], K, _pv, e_d, pr, q, jetzt, _lw, _haus)
         _sc = {'pct': K['schutz_pct'], 'quelle': K['schutz_quelle'], 'ruhe_w': round(K['ruhe_w'], 1), 'ruhe_quelle': K.get('ruhe_quelle'), 'cap_kwh': round(_cap, 3),
                'tief_pct': _nl['tief_pct'], 'tief_um': _nl['tief_um'], 'ladeschalter': _lw.get('geraet'),
-               'nachladen': {'bedarf_kwh': _nl['bedarf_kwh'], 'kwh': _nl['kwh'], 'netz_kwh': _nl['netz_kwh'], 'zeilen': _nl['zeilen'][:8]}}
+               'nachladen': {'bedarf_kwh': _nl['bedarf_kwh'], 'kwh': _nl['kwh'], 'netz_kwh': _nl['netz_kwh'], 'zeilen': _nl['zeilen'][:8],
+                             **({'pv_kwh': _nl['pv_kwh']} if 'pv_kwh' in _nl else {})}}   # NACHLADEN_HAUS_V1
         if _nl.get('status'):
             _sc['nachladen']['status'] = _nl['status']
+        if _nl.get('pv_um') and (_lw.get('geraet') or _nl['zeilen']):   # NACHLADEN_SPERRE_V1: nur wo rv_merken es liest (Ladeschalter da oder Zeilen) -- ohne Ladeschalter bleibt die Ausgabe wie V141
+            _sc['pv_um'] = _nl['pv_um']
+        if _nb is not None:
+            _sc['nachgeladen_bis'] = iso(_nb)
         if _lw.get('text'):
             _sc['ladeweg_text'] = _lw['text']
         if _NACHLADEN and ss_wirkt_nicht(d2, K, jetzt):

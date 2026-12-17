@@ -1,5 +1,10 @@
 # -*- coding: ascii -*-
-"""basis.treiber_geraet -- TREIBER_GERAET_V6 PROBE_PAUSE_V1 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht, Befund des Durchlaufs 16.12. 20:27 in
+"""basis.treiber_geraet -- TREIBER_GERAET_V7 DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): WP_DECKE_EINE an -- die WP stoppt hart an der
+EINEN Decke des Puffers (die des frischen Plans = min(gelernt, Einstellung), hoechstens die Einstellung), wie es DECKE_EINE_V1 unten beschreibt. Das war
+seit DECKE_RATSCHE_V1 aus, weil der Satt-Lerner jeden Stopp an der Decke verlor (Ratsche); modell.py MODELL_V39 DECKE_ZENSIERT_V1 fuehrt diese Stopps jetzt
+als zensierte Faelle (Satt-Punkt >= Dreiklang am Stopp; Klausel decke_plan aus wp_laeufe LAEUFE_V12). Sonst stellt und meldet der Treiber wie V6.
+Rueckweg: sed -i 's/^WP_DECKE_EINE = True/WP_DECKE_EINE = False/' basis/treiber_geraet.py (dann stoppt die WP wieder an der Einstellung, wie V6).
+Vorher TREIBER_GERAET_V6 PROBE_PAUSE_V1 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht, Befund des Durchlaufs 16.12. 20:27 in
 Referenzstandort: der Selbsttest kam in die Mindestpause nach dem Schalt-Test und wurde abgelehnt, der Grund sagte trotzdem "Probe: Stufe 1; ...").
   PROBE_PAUSE_V1 (Schalter PROBE_PAUSE): haelt nur die Mindestpause eines Kontakts die Probe eines Schalters auf und endet sie hoechstens
   PROBE_WARTE_MAX_S (10 min) voraus, WARTET die Probe (Kanal probe.phase 'wartet', Grund 'Probe wartet -- Pause bis HH:MM', dazu warten_bis)
@@ -138,7 +143,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
-FASSUNG = 'TREIBER_GERAET_V6'   # V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V7'   # V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -2044,10 +2049,11 @@ ISG_PRUEF = True   # ISG_PRUEF_V1 (Paket 10, Betreiber 14.12. Option B). Rueckwe
 ISG_FOLGE_MAX_S = 60.0   # ISG_PRUEF_V1 (Zweitpruefer SOLL 1): eine liegende Folge isg_nach gilt hoechstens so lange
 ISG_DIENSTE = ('number.set_value', 'input_number.set_value', 'select.select_option')   # ISG_PRUEF_V1: die Lauf-Werte in halten.ein
 WP_C_TITEL = '\U0001F6A8 WP Heartbeat'
-WP_DECKE_EINE = False   # DECKE_RATSCHE_V1 (17.12.2026, Zweitpruefer Paket 16 MUSS 2): AUS. Der Lerner (modell.py satt_faelle) zaehlt nur Stopps der WPM bei SG4 an;
-#   stoppt der Treiber hart an der gelernten Decke, wird jeder hoehere Satt-Punkt abgeschnitten, nie gelernt, der Median faellt Lauf fuer Lauf (Ratsche bis zur
-#   Klemme 120 kWh). Darum gilt im Treiber die Einstellung als harte Grenze (wie V5); die eine Zahl min(gelernt, Einstellung) rechnet nur der Plan
-#   (vt_01 DECKE_EINE_V1, decke_kwh). Widerlegt, wenn der Lerner zensierte Stopps (Decke erreicht) als Faelle >= Decke fuehrt -- dann darf der Schalter an.
+WP_DECKE_EINE = True   # DECKE_ZENSIERT_V1 (V7, 17.12.2026, Paket 17 Punkt 2): AN. Der Lerner (modell.py MODELL_V39 DECKE_ZENSIERT_V1) fuehrt jeden harten Stopp an
+#   der Decke des Plans als zensierten Fall (Satt-Punkt >= Dreiklang am Stopp, Kaplan-Meier) -- die Ratsche (DECKE_RATSCHE_V1, Zweitpruefer Paket 16 MUSS 2:
+#   ein Lerner, der nur WPM-Aus zaehlt, verliert jeden hoeheren Satt-Punkt und senkt den Median Lauf fuer Lauf bis zur Klemme 120 kWh) ist damit widerlegt.
+#   Stoppt die WP oft an der Decke, steigt der gelernte Wert langsam (je Lauf um den Ueberschuss ueber die Decke), bis die WPM wieder selbst darunter satt wird.
+#   Rueckweg: sed -i 's/^WP_DECKE_EINE = True/WP_DECKE_EINE = False/' basis/treiber_geraet.py -- nur die Einstellung als harte Grenze (wie V6).
 # DECKE_EINE_V1 (16.12.2026, Bau 3 C1, STELLSCHRAUBEN DOPPELT Nr. 1): mit Schalter an ist die Decke des Puffers EINE Zahl -- die des frischen Plans
 #   (sensor.verteiler attr decke_kwh = min(gelernt, Einstellung), vt_01 DECKE_EINE_V1), hoechstens die Einstellung (ziel.w puffer_stopp_kwh); ohne
 #   frischen Plan die Einstellung. Sie gilt fuer Stopp hart, Heartbeat A/C, Probe und Start (kein Start ueber der Decke). Rueckweg:
@@ -5814,8 +5820,8 @@ def _selbsttest_wp(chk, D, tmp, mo):
     lauf(h, o, tl)
     minute(h, 1)
     lauf(h, o, tl)
-    chk('D9 DECKE_RATSCHE_V1 Schalter steht aus: Plan-Decke 10,5 < Puffer 11 < Einstellung 12 -> kein Stopp (Lerner sieht den Satt-Punkt) (%s)' % dn(h),
-        WP_DECKE_EINE is False and h.log == [])
+    chk('D9 DECKE_ZENSIERT_V1 Schalter steht an: Plan-Decke 10,5 < Puffer 11 < Einstellung 12 -> Stopp hart an der Decke des Plans (%s)' % dn(h)[:2],
+        WP_DECKE_EINE is True and dn(h)[:2] == [('switch.turn_off', _WPK, None), ('counter.increment', _WPZH, None)])
     # --- Stopp hart Puffer / Akku, nur bei Kontakt an, Zaehler je Grund, Folge aus ueber Laeufe
     h, o, tl = welt(kontakt='on', puffer=13.0)
     lauf(h, o, tl)

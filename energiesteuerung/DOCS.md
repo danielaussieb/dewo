@@ -145,7 +145,9 @@
 - **Plan nach einer &Auml;nderung (ab 0.18.2):** nach &bdquo;&Uuml;bernehmen&ldquo;, &bdquo;Entfernen&ldquo;, &bdquo;Einschalten&ldquo; oder
   &bdquo;Ausschalten&ldquo; eines Ger&auml;ts und nach &Auml;nderungen an Zielen oder Einstellungen rechnet die App sofort einen neuen Plan (nicht in
   den Minuten 7 bis 9 jedes Viertels &ndash; dort rechnet sie ohnehin). Ein neues Ger&auml;t wirkt damit nach etwa einer Minute. Ab 0.19.0 gilt
-  das auch nach dem Anmelden oder Abmelden eines Haushaltsger&auml;ts.
+  das auch nach dem Anmelden oder Abmelden eines Haushaltsger&auml;ts. Ab 0.20.0 gilt die &Auml;nderung erst als eingeplant, wenn ein Lauf des
+  Planers einen g&uuml;ltigen Plan bringt; sonst rechnet die App noch einmal (h&ouml;chstens zwei L&auml;ufe je &Auml;nderung, danach gilt der
+  Plan des n&auml;chsten Viertels und das Protokoll nennt &bdquo;PLAN NACH GERAET: Lauf ohne guten Plan&ldquo;).
 - **Selbsttest (ab 0.19.0):** liegt ein Ger&auml;t gerade in seiner Mindestpause und endet sie in h&ouml;chstens 10 Minuten, wartet der Test
   und schaltet danach (die Testdauer verschiebt sich um die Wartezeit); eine l&auml;ngere Pause lehnt ihn mit Grund ab. Am Ger&auml;t steht je
   Schritt ein Klartext: wartet, l&auml;uft, vorbei, fertig oder abgelehnt mit Grund.

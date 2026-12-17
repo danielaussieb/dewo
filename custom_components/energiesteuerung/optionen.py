@@ -1,5 +1,8 @@
 # -*- coding: ascii -*-
-"""optionen.py -- OPTIONEN_V4 PROBE_ANZEIGE_V1 (17.12.2026, Bau 3 Nacht, manifest 1.16.0; Schalter PROBE_ANZEIGE, Rueckweg sed auf False -- dann wie V3):
+"""optionen.py -- OPTIONEN_V5 PUTZ_NACH_ENTFERNEN_V1 (17.12.2026, Paket 17, manifest 1.17.0; Schalter PUTZ_NACH_ENTFERNEN, Rueckweg sed auf False -- dann wie V4):
+  PUTZ_NACH_ENTFERNEN_V1 nach einem erfolgreichen 'Entfernen' (Antwort ok) raeumt der Eintrag Sensor und Knoepfe dieses Geraets sofort aus der Registry,
+                sobald der Motor es nicht mehr nennt (gesicht.putz_nach_entfernen, REGISTRY_PUTZ_V1) -- vorher blieben sie 'nicht verfuegbar' stehen.
+optionen.py -- OPTIONEN_V4 PROBE_ANZEIGE_V1 (17.12.2026, Bau 3 Nacht, manifest 1.16.0; Schalter PROBE_ANZEIGE, Rueckweg sed auf False -- dann wie V3):
   PROBE_ANZEIGE_V1 die Geraete-Liste nennt den Selbsttest eines Geraets in Klartext (zustand.geraete.<sw>.probe.klartext des Motors MOTOR_V18,
                 unveraendert; nur bei Phase wartet, laeuft, endet oder abgelehnt) -- vorher sah man nur am Geraet, dass ein Test lief oder abgelehnt
                 war. Ohne das Feld (Motor davor) wie V3.
@@ -49,7 +52,7 @@ from homeassistant.helpers import selector
 
 from .geraet_flow import AssistentMixin, _kopie, modus_setzen, modus_von
 from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_PROBE, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, anzeige_lesen, katalog_lesen, motor_befehl,
-                      nutzer_name, schutz_befehl, standort_holen)
+                      nutzer_name, putz_nach_entfernen, schutz_befehl, standort_holen)
 
 SCHREIBWEG_MOTOR = True   # SCHREIBWEG_MOTOR_V1 (M2). Rueckweg: sed -i 's/^SCHREIBWEG_MOTOR = True/SCHREIBWEG_MOTOR = False/' optionen.py (Weg aus anzeige.json wie V1)
 NETZ_BESTAETIGEN = True   # NETZ_BESTAETIGEN_V1 (K3). Rueckweg: sed -i 's/^NETZ_BESTAETIGEN = True/NETZ_BESTAETIGEN = False/' optionen.py (ohne eigene Bestaetigung wie V1)
@@ -57,7 +60,8 @@ APP_OHNE_REGLER = True   # APP_OHNE_REGLER_V1 (OPTIONEN_V3). Rueckweg: sed -i 's
 
 
 # ---- OPTIONEN_V1 rein
-MARKE = 'OPTIONEN_V4'
+MARKE = 'OPTIONEN_V5'
+PUTZ_NACH_ENTFERNEN = True   # PUTZ_NACH_ENTFERNEN_V1. Rueckweg: sed -i 's/^PUTZ_NACH_ENTFERNEN = True/PUTZ_NACH_ENTFERNEN = False/' optionen.py
 PROBE_ANZEIGE = True   # PROBE_ANZEIGE_V1. Rueckweg: sed -i 's/^PROBE_ANZEIGE = True/PROBE_ANZEIGE = False/' optionen.py
 PROBE_PHASEN_ANZEIGE = ('wartet', 'laeuft', 'endet', 'abgelehnt')
 MENUE = ('geraete', 'ziele', 'einstellungen')
@@ -479,8 +483,14 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             return self._nein('Entfernen geht nur f\u00fcr hier hinzugef\u00fcgte Ger\u00e4te, die aus sind.')
 
         async def los():
-            return await self._senden(PFAD_STANDORT, {'aktion': 'geraet_entfernen', 'id': x['id'], 'von': await self._von()},
-                                      '%s ist entfernt.' % x['name'])
+            r_ = await self._senden(PFAD_STANDORT, {'aktion': 'geraet_entfernen', 'id': x['id'], 'von': await self._von()},
+                                    '%s ist entfernt.' % x['name'])
+            if PUTZ_NACH_ENTFERNEN and r_.get('reason') == 'erledigt':   # PUTZ_NACH_ENTFERNEN_V1: Sensor und Knoepfe gleich mit
+                try:
+                    await putz_nach_entfernen(self.hass, self.config_entry, x['id'])
+                except Exception:   # noqa: BLE001 -- das Entfernen ist geschehen; den Rest raeumt die Karenz
+                    pass
+            return r_
         return await self._bestaetigt('entfernen', JA_ENTFERNEN, user_input, los)
 
     async def async_step_aendern(self, user_input=None):

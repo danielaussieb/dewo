@@ -1,5 +1,16 @@
 # -*- coding: ascii -*-
-"""Gesicht der Energiesteuerung (GESICHT_V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1, 15.12.2026, Paket 13 Bau 2b; GESICHT_V19 SATZ_ANZEIGE_V1, 14.12.2026, Paket 11; GESICHT_V18 PROFIL_MERK_V1, 13.12.2026, Paket 9; GESICHT_V17 PROFIL_SCHUTZ_V1, 13.12.2026, Bau 1b; GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+"""Gesicht der Energiesteuerung (GESICHT_V22 REGISTRY_PUTZ_V1, 17.12.2026, Paket 17; GESICHT_V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1, 15.12.2026, Paket 13 Bau 2b; GESICHT_V19 SATZ_ANZEIGE_V1, 14.12.2026, Paket 11; GESICHT_V18 PROFIL_MERK_V1, 13.12.2026, Paket 9; GESICHT_V17 PROFIL_SCHUTZ_V1, 13.12.2026, Bau 1b; GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+
+V22 (17.12.2026, Paket 17, manifest 1.17.0): REGISTRY_PUTZ_V1 -- Sensor und Knoepfe je Geraet (unique_id motor_geraet_<id>, motor_anmelden_<id>,
+motor_abmelden_<id>) wurden nur angelegt, nie aus der Entity-Registry genommen: nach jedem Entfernen eines Geraets blieb ein 'nicht verfuegbar'
+zurueck (gemessen 17.12.: 24 Eintraege der Testgeraete frueherer Durchlaeufe). Jetzt raeumt der Eintrag nach jeder Abfrage des Hauptmotors (putz_lauf,
+Hoerer am Koordinator) genau diese Eintraege aus der Registry, deren Geraet im Zustand des Motors fehlt: nur Plattform energiesteuerung, nur dieser
+config_entry, nur unique_id ^motor_(geraet|anmelden|abmelden)_<id>$ (putz_wahl, rein). Nur mit gueltigen Motordaten (Abfrage gelungen, Feld geraete,
+keine verworfene id, kein Overlay, das gerade nicht gilt -- standort_lage.angewandt); sonst beginnt die Karenz neu. Karenz PUTZ_KARENZ_S (10 min
+ununterbrochen fehlend) gegen voruebergehendes Fehlen; nach dem eigenen 'Entfernen' (optionen OPTIONEN_V5, Antwort ok) sofort fuer diese id
+(putz_nach_entfernen: Merker putz_sofort, Abfrage, dann raeumt der Hoerer). Beim Laden folgt daraus: die vorhandenen Leichen gehen 10 min nach dem
+Start. Widerlegt, wenn ein Geraet des Standorts laenger als 10 min aus zustand.geraete faellt, ohne entfernt zu sein (dann gingen seine Anpassungen
+in der Registry verloren -- die Entities entstehen neu mit derselben entity_id). Schalter REGISTRY_PUTZ (Rueckweg sed ... False: wie V21).
 
 V21 (15.12.2026, Paket 14, manifest 1.15.1): SCHLUESSEL_APP_V1 -- am Standort ohne Rechner legt niemand /config/energiesteuerung/.motor_schluessel
 an; die App (ab 0.18.1, EIGEN_SCHLUESSEL_V1) traegt dann ihren eigenen Schluessel im Feld schluessel ihrer Supervisor-Discovery. schluessel_app():
@@ -178,7 +189,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V21'   # V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V22'   # V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -194,6 +205,10 @@ SCHLUESSEL_DATEI = ('energiesteuerung', '.motor_schluessel')   # SCHUTZ_V1: unte
 SCHLUESSEL_KOPF = 'X-Motor-Schluessel'
 SCHLUESSEL_FORM = re.compile(r'[0-9a-fA-F]{64}')
 SCHLUESSEL_APP = True   # SCHLUESSEL_APP_V1 (GESICHT_V21). Rueckweg: sed -i 's/^SCHLUESSEL_APP = True/SCHLUESSEL_APP = False/' gesicht.py
+REGISTRY_PUTZ = True   # REGISTRY_PUTZ_V1 (GESICHT_V22). Rueckweg: sed -i 's/^REGISTRY_PUTZ = True/REGISTRY_PUTZ = False/' gesicht.py (dann wie V21: nie geraeumt)
+PUTZ_KARENZ_S = 600.0   # REGISTRY_PUTZ_V1: so lange muss ein Geraet ununterbrochen im gueltigen Zustand fehlen
+PUTZ_SOFORT_S = 600.0   # REGISTRY_PUTZ_V1: so lange gilt 'sofort' nach dem eigenen Entfernen
+PUTZ_UID = re.compile(r'motor_(geraet|anmelden|abmelden)_([a-z0-9_]{1,40})')   # REGISTRY_PUTZ_V1: nur die Entities je Geraet (sensor.py, button.py)
 DISCOVERY_ZEIT_S = 5   # SCHLUESSEL_APP_V1: hoechstens so lange fragt ein Befehl den Supervisor
 DISCOVERY_DIENST = 'energiesteuerung'   # SCHLUESSEL_APP_V1: service der Meldung der App (start.py SERVICE)
 PFAD_NOT_AUS = '/api/v1/not_aus'                  # SCHUTZ_V1: die drei Schreib-Pfade des Motors (SCHREIBWEG_V1), sonst keiner
@@ -424,6 +439,8 @@ class MotorKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.profil_store: Any = None   # PROFIL_MERK_V1: HA-Store des Merk-Stands (nur am Hauptmotor)
         self.profil_merk: dict[str, Any] = {'geraete': {}}   # PROFIL_MERK_V1: der gemerkte Stand (geladen beim Einrichten, je Aenderung geschrieben)
         self.plan_datei: str | None = None   # PLAN_MOTOR_V1: motor.json des Eintrags (Feld plan je Abfrage gelesen); None am Eintrag aus der App
+        self.putz_merk: dict[str, float] = {}   # REGISTRY_PUTZ_V1: {unique_id: seit wann ohne Geraet}
+        self.putz_sofort: dict[str, float] = {}   # REGISTRY_PUTZ_V1: {id: bis} nach dem eigenen Entfernen
 
     async def _async_update_data(self) -> dict[str, Any]:
         if self.fehler or not self.adresse:
@@ -1384,6 +1401,77 @@ def geraete_saetze(ziele: list[dict[str, Any]], erg: list[dict[str, Any]]) -> li
             aus.append(GERAET_T_GRUND % (name, '%g' % zahl[0]['soll']) if zahl else (GERAET_T_AN % name if an else GERAET_T_AUS % name))
     return aus
 # ---- GERAETE_GESICHT_V1 Ende rein ----------------------------------------------------------------------------------------------------------------
+
+
+def putz_wahl(eintraege: list[tuple[str, str]], ids: set[str] | None, jetzt: float, merk: dict[str, float],
+              sofort: dict[str, float], karenz_s: float = PUTZ_KARENZ_S) -> tuple[list[str], dict[str, float], dict[str, float]]:
+    """REGISTRY_PUTZ_V1 (rein): eintraege [(entity_id, unique_id)] dieses Eintrags und dieser Plattform; ids = die Geraete im Zustand des Motors oder
+    None (keine gueltigen Motordaten); merk {unique_id: seit wann fehlend}; sofort {id: bis} nach dem eigenen Entfernen.
+    -> (entity_ids zum Entfernen, merk neu, sofort neu). Ohne ids: nichts, die Karenz beginnt neu. Eine unique_id ausserhalb PUTZ_UID nie."""
+    s2 = {g: b for g, b in (sofort or {}).items() if b > jetzt}
+    if ids is None:
+        return [], {}, s2
+    weg: list[str] = []
+    m2: dict[str, float] = {}
+    for eid, uid in eintraege:
+        m = PUTZ_UID.fullmatch(uid or '')
+        if m is None:
+            continue
+        gid = m.group(2)
+        if gid in ids:
+            continue
+        seit = (merk or {}).get(uid, jetzt)
+        if gid in s2 or jetzt - seit >= karenz_s:
+            weg.append(eid)
+        else:
+            m2[uid] = seit
+    return weg, m2, s2
+
+
+def putz_ids(k: Any) -> set[str] | None:
+    """REGISTRY_PUTZ_V1: die ids der Geraete im Zustand des Hauptmotors, oder None, wenn die Daten nicht gueltig sind (Abfrage gescheitert, kein Feld
+    geraete, eine verworfene id, ein Overlay, das gerade nicht gilt)."""
+    if not getattr(k, 'last_update_success', False) or not isinstance(getattr(k, 'data', None), dict):
+        return None
+    L, weg = geraete_liste(k.data)
+    if L is None or weg:
+        return None
+    sl = k.data.get('standort_lage')
+    if isinstance(sl, dict) and sl.get('overlay') is True and sl.get('angewandt') is not True:
+        return None
+    return set(L)
+
+
+def putz_lauf(hass: HomeAssistant, entry: ConfigEntry, k: Any) -> list[str]:
+    """REGISTRY_PUTZ_V1: Hoerer am Koordinator (im Event-Loop) -- die Eintraege ohne Geraet aus der Registry. -> entfernte entity_ids. Wirft nie."""
+    if not REGISTRY_PUTZ:
+        return []
+    try:
+        from homeassistant.helpers import entity_registry as er
+        reg = er.async_get(hass)
+        E = [(e.entity_id, e.unique_id) for e in er.async_entries_for_config_entry(reg, entry.entry_id) if e.platform == DOMAIN]
+        weg, k.putz_merk, k.putz_sofort = putz_wahl(E, putz_ids(k), time.time(), k.putz_merk, k.putz_sofort, karenz_s=PUTZ_KARENZ_S)
+        for eid in weg:
+            reg.async_remove(eid)
+        if weg:
+            LOGGER.info('Gesicht: %d Eintr\u00e4ge ohne Ger\u00e4t aus der Registry entfernt (%s)', len(weg), ', '.join(weg)[:400])
+        return weg
+    except Exception as x:   # noqa: BLE001 -- ein Fehler beim Raeumen kostet nie den Koordinator
+        LOGGER.error('Gesicht: Registry-Putz gescheitert -- %s: %s', type(x).__name__, str(x)[:160])
+        return []
+
+
+async def putz_nach_entfernen(hass: HomeAssistant, entry: ConfigEntry, gid: str) -> None:
+    """REGISTRY_PUTZ_V1: nach dem eigenen Entfernen (Antwort ok): die id sofort raeumen, sobald der Motor sie nicht mehr nennt (Abfrage jetzt)."""
+    if not REGISTRY_PUTZ or not isinstance(gid, str) or not GERAET_ID.fullmatch(gid):
+        return
+    k = (hass.data.get(DOMAIN) or {}).get(entry.entry_id)
+    if k is None:
+        return
+    k.putz_sofort = dict(getattr(k, 'putz_sofort', None) or {}, **{gid: time.time() + PUTZ_SOFORT_S})
+    await k.async_refresh()   # der Hoerer putz_lauf laeuft mit dieser Abfrage
+
+
 # ---- PROFIL_SCHUTZ_V1 rein (GESICHT_V17, Bau 1b, WP_GERAET Abschnitt 6) ---------------------------------------------------------------------------
 # Nur reine Funktionen (integration_gate fuehrt den Block an Lagen aus). Quelle: zustand.geraete (MOTOR_V14: profil, steller, scharf, alter_s, ha_regel,
 # platzhalter) und der Katalog der Integration (geraete_profile.<profil>.halten.aus). zst = {entity: {state, seit}} (seit = last_changed als Epoche).
@@ -2100,6 +2188,8 @@ async def einrichten(hass: HomeAssistant, entry: ConfigEntry) -> None:
             k2.aussen = AussenWaechter(hass, entry, k2, nur=wege, hoerer=k.aussen.hoerer, name=name)
             k.steller.append((name, k2))
     await hass.config_entries.async_forward_entry_setups(entry, PLATTFORMEN)
+    if REGISTRY_PUTZ:   # REGISTRY_PUTZ_V1: nach jeder Abfrage des Hauptmotors (auch beim Laden: die vorhandenen Leichen nach der Karenz)
+        entry.async_on_unload(k.async_add_listener(lambda: putz_lauf(hass, entry, k)))
     k.aussen.start()   # SCHUTZ_AUSSEN_V1: zaehlt ab dem ersten Fehlversuch
     for _n, k2 in k.steller:   # STELLER_MOTOR_V1
         k2.aussen.start()
