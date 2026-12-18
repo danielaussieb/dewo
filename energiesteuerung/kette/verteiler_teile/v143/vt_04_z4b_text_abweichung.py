@@ -1010,8 +1010,7 @@ def attrs(E, out, status, verletz):
     a['pv_faktor'] = E.get('pv_faktor') or {'wert': 1.0, 'quelle': 'nicht gelesen (Plan-PV roh)'}   # PV_FAKTOR_V1: der Faktor der Plan-PV und seine Quelle
     a['wp_pth_max'] = {'kw': pth_decke_kw(E), 'quelle': E.get('wp_pth_quelle') or 'nicht gelesen -> %.1f kW' % PTH_RUECKFALL_KW}   # PTH_DECKE_V1
     a['drossel_plan'] = out.get('drossel_plan')   # DROSSEL_IM_PLAN_V1: Ladeziel im Plan erreicht um (mit Drossel) und ohne Drossel
-    if PLAN_SPIEGEL:   # V60 PLAN_SPIEGEL_V1
-        a.update(plan_spiegel(E, out))
+    a.update(plan_spiegel(E, out))   # V60 PLAN_SPIEGEL_V1 (fest seit V143)
     if E.get('wp_angehalten') is not None:   # WP_ANHALTEN_V1 (V134): nur angehalten (ohne Datei die Attribute wie V133)
         a['wp_angehalten'] = {k_: E['wp_angehalten'].get(k_) for k_ in ('seit', 'von', 'rolle', 'kaputt', 'text')}
     return klartext_attrs(a)   # V12

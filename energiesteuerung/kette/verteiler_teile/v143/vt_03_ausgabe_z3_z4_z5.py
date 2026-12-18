@@ -417,7 +417,7 @@ Z5_PV_MIN_KWH = 0.25      # ein PV-Fenster fuers Auto: mindestens 1 kW Export je
 # BYD im Kreis. SPITZE: faellt der Hausakku vor der Sonne naeher als Z5_D2_SPITZE_KWH an seine harte Grenze, liefert die Delta 2 die
 # fehlende Menge gedaempft in den Vierteln direkt davor (so spaet wie moeglich: ein neuer Plan kann es noch zuruecknehmen). Gesetzt,
 # nicht gemessen: 1 kWh (Spitzen + Planfehler der Nacht, F3 gemessen bis 0,86 kWh), Daempfung 0,8.
-# Rueckwege: sed -i 's/^D2_SPITZE = True/D2_SPITZE = False/' ~/verteiler.py (nur Netz-Viertel) . sed -i 's/^D2_DAEMPF = True/D2_DAEMPF = False/' ~/verteiler.py (Viertel x volle Leistung wie V58)
+# D2_SPITZE und D2_DAEMPF fest seit V143 (SCHALTER_ABBAU_V4); Rueckweg nur ein --zurueck e7412c.
 Z5_D2_STUFE_W = 100.0          # Stufe der Liefer-Leistung (Rolle d2.last_w, gemessen 12.10.)
 Z5_D2_MAX_W = 800.0            # max des number (gemessen 12.10.; Nennleistung des PowerStream 800)
 Z5_D2_DAEMPF = 0.8             # Anteil am geplanten Haushalt im Reserve-Viertel (gesetzt)
@@ -1506,7 +1506,7 @@ def lese_auto_ladung(ha, E):
     LAST_V1 (V114): nach der Regel ueber die Liste (last_felder) -- ab 2 Autos wird evcc nicht gefragt (RUECKFALL mit den ids); sonst haengt
     die Antwort am Eintrag des Autos (ladung) und E['auto_ladung'] ist sie (ohne Eintrag, z. B. ohne lese_z5 davor: nur E)."""
     L = last_eintraege(E)
-    if AUTO_LADUNG and len(L) >= 2:
+    if len(L) >= 2:   # AUTO_LADUNG fest seit V143
         E['auto_ladung'] = {'status': ('RUECKFALL: %s -- nur das laufende Viertel' % last_mehr_text(L))[:160], 'angesteckt': False, 'rest_kwh': 0.0}
         return E['auto_ladung']
     A = auto_ladung_evcc(ha)
@@ -1517,9 +1517,7 @@ def lese_auto_ladung(ha, E):
 
 
 def auto_ladung_evcc(ha):
-    """V29 (LAST_V1, V114: aus lese_auto_ladung, Zeile fuer Zeile): evcc direkt lesen -> dict wie auto_ladung_lesen. Wirft nie."""
-    if not AUTO_LADUNG:
-        return {'status': 'AUS (AUTO_LADUNG = False): wie V28, nur das laufende Viertel', 'angesteckt': False, 'rest_kwh': 0.0}
+    """V29 (LAST_V1, V114: aus lese_auto_ladung, Zeile fuer Zeile): evcc direkt lesen -> dict wie auto_ladung_lesen. Wirft nie. AUTO_LADUNG fest seit V143."""
     try:
         if not hat('auto'):   # V106 ANLAGE_BAUSTEINE_V1: kein Auto -> evcc nicht fragen
             return {'status': 'AUS: kein Auto an diesem Standort (Baustein auto)', 'angesteckt': False, 'rest_kwh': 0.0}
@@ -1707,7 +1705,7 @@ def z5_delta2(out, jetzt, d2, belegt=None, liefert=None, spitze=True, hausspeich
             _cap = 0.0
     kand = sorted((i for i in range(ende) if nh(i) > 1e-6), key=lambda i: (-pr[i], i))
     p_max = float(d2.get('p_max') or d2.get('p_w') or 0.0)
-    daempf = D2_DAEMPF and d2.get('leistung_scharf', True)   # V59: ohne LEISTUNG_OK wie V58
+    daempf = d2.get('leistung_scharf', True)   # V59: ohne LEISTUNG_OK wie V58 (D2_DAEMPF fest seit V143)
 
     def fuellen(rest, kand_, min_e=0.0):   # V59-Schleife unveraendert (V67: als Funktion, damit D2_STANDBY sie je letztem Viertel rechnen kann)
         zug = []; lw_d = {}; e_d = {}   # V59: Leistung (W) und Menge (kWh) je geplantem Viertel
@@ -1722,7 +1720,7 @@ def z5_delta2(out, jetzt, d2, belegt=None, liefert=None, spitze=True, hausspeich
             else:
                 if chunk <= 0:
                     break
-                e_ = min(rest, chunk, nh(i)); lw = p_max if daempf is False and D2_DAEMPF is False else d2['p_w']   # V59: im Rueckweg D2_DAEMPF = False die Grenze (800), nie ein haengender Wert
+                e_ = min(rest, chunk, nh(i)); lw = d2['p_w']   # V59 (D2_DAEMPF fest seit V143: der Rueckweg-Fall mit der Grenze faellt)
             if e_ < min_e - 1e-12:   # V67: ein Rest unter einer Leistungsstufe je Viertel ist kein Liefer-Viertel (der Manager liefert das ganze Viertel)
                 continue
             rest -= e_; zug.append(i); lw_d[i] = lw; e_d[i] = e_
@@ -1741,11 +1739,11 @@ def z5_delta2(out, jetzt, d2, belegt=None, liefert=None, spitze=True, hausspeich
     else:
         rest, zug, lw_d, e_d = fuellen(frei if _cap is None else min(frei, _cap), kand)   # SPEICHER_SCHUTZ_V1
     online = str(d2['status']).lower() in ('online', 'on')
-    sp = ({'status': 'aus (D2_SPITZE = False)'} if not D2_SPITZE else {'status': 'wartet: der Manager stellt die Leistung nicht (LEISTUNG_OK fehlt)'}
-          if not (D2_SPITZE and daempf) else {'status': 'ok', 'ziel_kwh': Z5_D2_SPITZE_KWH})
+    sp = ({'status': 'wartet: der Manager stellt die Leistung nicht (LEISTUNG_OK fehlt)'}
+          if not daempf else {'status': 'ok', 'ziel_kwh': Z5_D2_SPITZE_KWH})   # D2_SPITZE fest seit V143
     if not spitze:   # SPEICHER_FUEHRUNG_V1 (V113): die Spitzen-Reserve gilt dem Hausakku und wird einmal geliefert
         sp = {'status': 'aus: kein Hausspeicher' if not hausspeicher else 'aus: ein Speicher davor in der Liste liefert die Spitze'}
-    if D2_SPITZE and daempf and online and spitze:   # V59 D2_SPITZE_V1: dem Hausakku vor der Sonne Z5_D2_SPITZE_KWH fuer Spitzen lassen
+    if daempf and online and spitze:   # V59 D2_SPITZE_V1 (fest seit V143): dem Hausakku vor der Sonne Z5_D2_SPITZE_KWH fuer Spitzen lassen
         fl_s = out.get('floor_haus_kwh', out['floor_kwh'])
         if ende_pv > 0:
             i_min = min(range(ende_pv), key=lambda i: (R['soc'][i] - fl_s, -i))

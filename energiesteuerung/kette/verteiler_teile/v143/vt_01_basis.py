@@ -1749,10 +1749,8 @@ def platz_wirksam(raum, rinfo, f):
 def solar_plan(E, rinfo, jetzt):
     """SOLAR_PLAN_V1: -> (Solarwaerme je Stunde fuer den Plan oder None, quelle). brutto minus Tagesabschlag (WW zuerst) EINMAL je
     Kalendertag -- heute der Rest aus raum.json (dieselbe Zaehlung wie die Platz-Bilanz), jeder weitere Tag voll ab 00:00.
-    Ohne brutto oder mit SOLAR_PLAN aus -> None (der Plan nimmt solar_kwh des Waermeplans wie V43)."""
+    Ohne brutto -> None (der Plan nimmt solar_kwh des Waermeplans wie V43). Fest seit V143 (der Schalter SOLAR_PLAN ist weg)."""
     br = E.get('wf_solar_brutto')
-    if not SOLAR_PLAN:
-        return None, 'Waermeplan netto (SOLAR_PLAN aus)'
     if not br:
         return None, 'Waermeplan netto (kein brutto)'
     heute = jetzt.astimezone(TZ).date(); ab = P['solar_abschlag_kwh_tag']; r_i = rinfo or {}

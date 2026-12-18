@@ -1,5 +1,10 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V10 (17.12.2026, Paket 17 Punkt 1a, Verteiler V142 NACHLADEN_FREI_V2): LADESCHALTER_KANAL_V1 -- eine Regel speicher_ladeschalter
+"""waechter.py -- WAECHTER_V11 (18.12.2026, Nacht 62 par. 6, KANN D aus Paket 17): LADESCHALTER_KURZ_V1 -- Fall (a) der Regel speicher_ladeschalter
+sieht auch kurze Nachlade-Zeilen: die Mindestdauer ist die Haelfte der zusammenhaengenden gern-Zeilen (hoechstens LADESCHALTER_AUS_MIN 10, mindestens
+LADESCHALTER_KURZ_MIN 3 min; Zeilen kuerzer als 2 x 3 min beurteilt die Regel nicht), und ein Befund (a) steht nach seinem ersten Takt bis
+LADESCHALTER_HALTE_MIN (30) weiter, solange der Kontakt seither aus blieb (auch wenn die Zeilen vorbei sind) -- sonst reift er nie (Reife 15 min).
+Der Merker traegt dazu h (erster Befund) und hk (last_changed des Kontakts dabei). Rueckweg: Schalter LADESCHALTER_KURZ unten auf False (wie V10).
+Vorher WAECHTER_V10 (17.12.2026, Paket 17 Punkt 1a, Verteiler V142 NACHLADEN_FREI_V2): LADESCHALTER_KANAL_V1 -- eine Regel speicher_ladeschalter
 fuer die zwei Faelle, in denen der Befund des Verteilers blind ist (Zweitpruefer Paket 16 SOLL 3), aus den Quellen und unabhaengig vom Treiber: je Geraet der
 App mit ziel.speicher (Ladeschalter eines Speichers) die frische Absicht seines Stellwegs ding_<id> (<Steller-Heim>/verteiler/absicht.json, Frische wie der
 Rahmen: Fassung, echter Zeitstempel <= 30 min, status und plan_status OK) gegen den Kontakt in HA:
@@ -104,7 +109,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V10'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V11'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -1677,6 +1682,51 @@ LADESCHALTER_AUS_MIN = 10.0     # (a) so lange will der Plan laden und der Konta
 LADESCHALTER_ABLAUF_S = 300.0   # (b) ohne schutz.ablauf_s am Geraet (wie basis/treiber_geraet.py ABLAUF_S_VORGABE)
 LADESCHALTER_FRISCH_MIN = 30.0  # die Absicht gilt wie im Rahmen (basis/treiber.py FRISCH_MIN, ZUKUNFT_MIN 5)
 LADESCHALTER_FASSUNG = 'ABSICHT_V1'
+LADESCHALTER_KURZ = True   # WAECHTER_V11 LADESCHALTER_KURZ_V1: Rueckweg sed -i 's/^LADESCHALTER_KURZ = True/LADESCHALTER_KURZ = False/' motor/waechter.py
+LADESCHALTER_KURZ_MIN = 3.0     # kuerzeste Mindestdauer von (a): der Treiber stellt im Minutentakt (zwei Takte + Rand)
+LADESCHALTER_KURZ_ANTEIL = 0.5  # Mindestdauer von (a) = dieser Anteil der zusammenhaengenden gern-Zeilen, hoechstens LADESCHALTER_AUS_MIN
+LADESCHALTER_HALTE_MIN = 30.0   # so lange steht ein Befund (a) nach seinem ersten Takt, solange der Kontakt aus blieb (Reife 15 + zwei Takte + Rand)
+
+
+def ladeschalter_block(g, sws, jetzt):
+    """LADESCHALTER_KURZ_V1 (rein): -> (ab, bis) der zusammenhaengenden gern-Zeilen des Stellwegs, in denen jetzt liegt, sonst None."""
+    sw = (sws or {}).get(g.get('stellweg')) if isinstance(sws, dict) else None
+    if not (isinstance(sw, dict) and str(sw.get('status') or '').startswith('OK') and isinstance(sw.get('zeilen'), list)):
+        return None
+    zl = sorted((ts((x or {}).get('ab'), 0), ts((x or {}).get('bis'), 0)) for x in sw['zeilen']
+                if str((x or {}).get('wort')) == 'gern' and ts((x or {}).get('ab'), 0) > 0 and ts((x or {}).get('bis'), 0) > ts((x or {}).get('ab'), 0))
+    jz = [x for x in zl if x[0] <= jetzt < x[1]]
+    if not jz:
+        return None
+    ab, bis = jz[-1]
+    for a_, b_ in reversed(zl):
+        if abs(b_ - ab) < 1.0:
+            ab = min(ab, a_)
+    for a_, b_ in zl:
+        if abs(a_ - bis) < 1.0:
+            bis = max(bis, b_)
+    return ab, bis
+
+
+def ladeschalter_mindest(block):
+    """LADESCHALTER_KURZ_V1: Mindestdauer (min) von Fall (a) fuer den Block (ab, bis) oder None; ohne LADESCHALTER_KURZ fest LADESCHALTER_AUS_MIN."""
+    if not LADESCHALTER_KURZ or block is None:
+        return LADESCHALTER_AUS_MIN
+    return min(LADESCHALTER_AUS_MIN, max(LADESCHALTER_KURZ_MIN, (block[1] - block[0]) / 60.0 * LADESCHALTER_KURZ_ANTEIL))
+
+
+def ladeschalter_halt(g, z, jetzt, not_aus, vorher):
+    """LADESCHALTER_KURZ_V1 (rein): -> (seit_a, h, hk) des gehaltenen Befunds (a) aus dem Merker des vorigen Takts, oder None: nur ohne Not-Aus,
+    eingeschaltet, Kontakt aus und seit dem ersten Befund unveraendert (last_changed == hk), hoechstens LADESCHALTER_HALTE_MIN nach h."""
+    if not LADESCHALTER_KURZ or not_aus or g.get('scharf') is not True or z is None or z.state != 'off':
+        return None
+    m = (vorher.get(js(g.get('id'))) or {}) if isinstance(vorher, dict) else {}
+    if not isinstance(m, dict):
+        return None
+    sa, h, hk, lc = ts(m.get('a'), 0), ts(m.get('h'), 0), ts(m.get('hk'), 0), ts(z.last_changed, 0)
+    if sa <= 0 or h <= 0 or hk <= 0 or lc <= 0 or abs(lc - hk) >= 1.0 or not 0 <= jetzt - h <= LADESCHALTER_HALTE_MIN * 60:
+        return None
+    return sa, h, hk
 
 
 def ladeschalter_absicht(pfad, jetzt):
@@ -1741,12 +1791,16 @@ def ladeschalter_seit(g, fall, schaetz, vorher, lc=0.0):
 def ladeschalter_lage(g, sws, z, jetzt, not_aus, vorher=None):
     """LADESCHALTER_KANAL_V1 (rein): -> Text oder None (vorher: der Merker {id: {a|b: iso}} des vorigen Takts)."""
     fall, schaetz, wort = ladeschalter_fall(g, sws, z, jetzt, not_aus)
-    if fall is None:
-        return None
     ls = g.get('ladeschalter') if isinstance(g.get('ladeschalter'), dict) else {}
     nm = js(g.get('name')) or js(g.get('id'))
+    if fall is None or (fall == 'a' and ladeschalter_befund_a(g, sws, z, jetzt, not_aus, vorher) is None):
+        hl = ladeschalter_halt(g, z, jetzt, not_aus, vorher) if fall in (None, 'a') else None   # LADESCHALTER_KURZ_V1: der Befund (a) steht weiter
+        if hl is None:
+            return None
+        return ('Speicher-Nachladen geplant, Ladeschalter bleibt aus seit ' + js(ii((jetzt - hl[0]) / 60)) + ' min (' + nm + ', ' + js(ls.get('kontakt')) +
+                '; aus seit dem ersten Befund) -- der Speicher faellt unter seine Schutzgrenze; Geraetekanal und Steckdose pruefen')
     seit = ladeschalter_seit(g, fall, schaetz, vorher, ts(z.last_changed, 0) if z is not None else 0.0)
-    if fall == 'a' and (jetzt - seit) / 60.0 >= LADESCHALTER_AUS_MIN:
+    if fall == 'a':
         return ('Speicher-Nachladen geplant, Ladeschalter bleibt aus seit ' + js(ii((jetzt - seit) / 60)) + ' min (' + nm + ', ' + js(ls.get('kontakt')) +
                 ') -- der Speicher faellt unter seine Schutzgrenze; Geraetekanal und Steckdose pruefen')
     ab_s = ls.get('ablauf_s') if isinstance(ls.get('ablauf_s'), (int, float)) and not isinstance(ls.get('ablauf_s'), bool) and ls.get('ablauf_s') > 0 else LADESCHALTER_ABLAUF_S
@@ -1756,7 +1810,16 @@ def ladeschalter_lage(g, sws, z, jetzt, not_aus, vorher=None):
     return None
 
 
-LADESCHALTER_MERKER = 'ladeschalter_seit'   # WAECHTER_V10: Feld des Stands {id: {a|b: iso}} -- seit wann der Fall steht (nur mit Ladeschaltern)
+LADESCHALTER_MERKER = 'ladeschalter_seit'   # WAECHTER_V10: Feld des Stands {id: {a|b: iso}} -- seit wann der Fall steht (nur mit Ladeschaltern); V11 dazu h, hk
+
+
+def ladeschalter_befund_a(g, sws, z, jetzt, not_aus, vorher):
+    """LADESCHALTER_KURZ_V1 (rein): -> seit (epoch), wenn Fall (a) jetzt seine Mindestdauer erreicht hat (ladeschalter_mindest des Blocks), sonst None."""
+    fall, schaetz, _w = ladeschalter_fall(g, sws, z, jetzt, not_aus)
+    if fall != 'a':
+        return None
+    seit = ladeschalter_seit(g, fall, schaetz, vorher, ts(z.last_changed, 0) if z is not None else 0.0)
+    return seit if (jetzt - seit) / 60.0 >= ladeschalter_mindest(ladeschalter_block(g, sws, jetzt)) else None
 
 
 def ladeschalter_merker(L):
@@ -1767,9 +1830,20 @@ def ladeschalter_merker(L):
         if not (isinstance(g, dict) and isinstance(g.get('ladeschalter'), dict)):
             continue
         zk = L.z(g['ladeschalter'].get('kontakt'))
-        fall, schaetz, _w = ladeschalter_fall(g, L.extra.get('absicht_stellwege'), zk, L.jetzt, bool(L.extra.get('not_aus')))
+        sws_, na_ = L.extra.get('absicht_stellwege'), bool(L.extra.get('not_aus'))
+        fall, schaetz, _w = ladeschalter_fall(g, sws_, zk, L.jetzt, na_)
+        i_ = js(g.get('id'))
         if fall:
-            neu[js(g.get('id'))] = {fall: iso(ladeschalter_seit(g, fall, schaetz, alt, ts(zk.last_changed, 0) if zk is not None else 0.0))}
+            neu[i_] = {fall: iso(ladeschalter_seit(g, fall, schaetz, alt, ts(zk.last_changed, 0) if zk is not None else 0.0))}
+        if LADESCHALTER_KURZ and fall in (None, 'a'):   # LADESCHALTER_KURZ_V1: h = erster Befund (a), hk = last_changed des Kontakts dabei
+            hl = ladeschalter_halt(g, zk, L.jetzt, na_, alt)
+            am_ = alt.get(i_) if isinstance(alt.get(i_), dict) else {}
+            if fall == 'a' and ladeschalter_befund_a(g, sws_, zk, L.jetzt, na_, alt) is not None:   # h bleibt, solange derselbe Fall (a) steht
+                gleich_ = ts(am_.get('h'), 0) > 0 and am_.get('a') == neu[i_]['a'] and abs(ts(am_.get('hk'), 0) - ts(zk.last_changed, 0)) < 1.0
+                neu[i_]['h'] = am_['h'] if gleich_ else iso(L.jetzt)
+                neu[i_]['hk'] = iso(ts(zk.last_changed, 0))
+            elif hl is not None:
+                neu[i_] = {'a': iso(hl[0]) if fall is None else neu[i_]['a'], 'h': iso(hl[1]), 'hk': iso(hl[2])}
     return neu
 
 
@@ -3434,6 +3508,76 @@ def selbsttest_ladeschalter(ck, tmp, j):   # LADESCHALTER_KANAL_V1 (WAECHTER_V10
     L4 = LB(j, 'on', j - 60, [{'ab': iso(j - 86400), 'bis': iso(j + 900), 'wort': 'aus'}], {'lader': {'b': iso(j - 86700)}})
     ck(not r_speicher_ladeschalter(L4) and ladeschalter_merker(L4) == {'lader': {'b': iso(j - 60)}},
        'KANN C alter Merker nach Stillstand, Kontakt seit 1 min an: kein Befund, seit = last_changed %s' % (r_speicher_ladeschalter(L4),))
+    # WAECHTER_V11 LADESCHALTER_KURZ_V1 (KANN D): Mindestdauer an der Laenge der zusammenhaengenden gern-Zeilen; der Befund (a) steht bis 30 min weiter
+    def gz(a_, b_):
+        return {'ab': iso(j + a_), 'bis': iso(j + b_), 'wort': 'gern'}
+    ck(ladeschalter_mindest((0, 480)) == 4.0 and ladeschalter_mindest((0, 240)) == 3.0 and ladeschalter_mindest((0, 1200)) == 10.0
+       and ladeschalter_mindest((0, 3600)) == 10.0 and ladeschalter_mindest(None) == 10.0,
+       'KURZ Mindestdauer: 8 min -> 4, 4 min -> 3 (Untergrenze), 20 und 60 min -> 10, ohne Block 10')
+    ck(ladeschalter_block(GB, {'ding_lader': {'status': 'OK', 'zeilen': [gz(-900, -300), gz(-300, 300), {'ab': iso(j + 300), 'bis': iso(j + 600), 'wort': 'aus'},
+                                                                         gz(600, 900)]}}, j) == (j - 900, j + 300),
+       'KURZ Block: zusammenhaengende gern-Zeilen davor und danach, eine aus-Zeile trennt %s' % (ladeschalter_block(GB, {'ding_lader': {'status': 'OK',
+       'zeilen': [gz(-900, -300), gz(-300, 300), {'ab': iso(j + 300), 'bis': iso(j + 600), 'wort': 'aus'}, gz(600, 900)]}}, j),))
+    K1 = LB(j, 'off', j - 7200, [gz(-300, 180)], {})
+    ck(bool(r_speicher_ladeschalter(K1)), 'KURZ (a) Zeilen 8 min, aus seit 5 min (Mindestdauer 4): Befund %s' % (r_speicher_ladeschalter(K1),))
+    K2 = LB(j, 'off', j - 7200, [gz(-180, 300)], {})
+    ck(not r_speicher_ladeschalter(K2), 'KURZ (a) Zeilen 8 min, aus seit 3 min: kein Befund')
+    K3 = LB(j, 'off', j - 7200, [gz(-540, 1260)], {})
+    K4 = LB(j, 'off', j - 7200, [gz(-660, 1140)], {})
+    ck(not r_speicher_ladeschalter(K3) and bool(r_speicher_ladeschalter(K4)), 'KURZ (a) Zeilen 30 min: 9 min still, 11 min Befund (wie V10)')
+    K5 = LB(j, 'off', j - 7200, [gz(-150, 90)], {})
+    ck(not r_speicher_ladeschalter(K5), 'KURZ (a) Zeilen 4 min, aus seit 2,5 min (Untergrenze 3): kein Befund')
+    mk5 = ladeschalter_merker(K1)
+    ck(set((mk5.get('lader') or {})) == {'a', 'h', 'hk'} and mk5['lader']['h'] == iso(j) and mk5['lader']['hk'] == iso(j - 7200),
+       'KURZ Merker beim ersten Befund: a, h (jetzt), hk (last_changed) %s' % mk5)
+
+    def halte(t, kontakt='off', lc=j - 7200, zeilen=None, not_aus=False, mk=None):
+        Zs = {_LS_K: {'entity_id': _LS_K, 'state': kontakt, 'attributes': {}, 'last_changed': iso(lc), 'last_updated': iso(lc)}}
+        return Lage(Zs, t, TAB_TEST, None, vorher={LADESCHALTER_MERKER: mk5 if mk is None else mk},
+                    extra={'geraete': [GB], 'absicht_stellwege': {'ding_lader': {'status': 'OK', 'zeilen': zeilen if zeilen is not None else [gz(-300, 180)]}},
+                           'not_aus': not_aus})
+    H1 = halte(j + 300)
+    ck(bool(r_speicher_ladeschalter(H1)) and 'aus seit dem ersten Befund' in r_speicher_ladeschalter(H1)[0] and ladeschalter_merker(H1) == mk5,
+       'KURZ Halten: Zeilen vorbei, Kontakt unveraendert aus -> der Befund steht weiter, Merker bleibt %s %s' % (r_speicher_ladeschalter(H1), ladeschalter_merker(H1)))
+    ck(not r_speicher_ladeschalter(halte(j + 1860)) and ladeschalter_merker(halte(j + 1860)) == {}, 'KURZ Halten endet nach 30 min (Merker weg)')
+    ck(not r_speicher_ladeschalter(halte(j + 600, lc=j + 400)), 'KURZ Halten endet, wenn der Kontakt seither geschaltet hat (last_changed neu)')
+    ck(not r_speicher_ladeschalter(halte(j + 600, kontakt='on', lc=j + 400)), 'KURZ Halten: Kontakt jetzt an -> kein Befund (a)')
+    ck(not r_speicher_ladeschalter(halte(j + 600, not_aus=True)), 'KURZ Halten endet mit Not-Aus')
+    ck(not r_speicher_ladeschalter(halte(j + 600, mk={'lader': {'a': iso(j - 300)}})), 'KURZ ohne h im Merker (Stand V10): kein Halten')
+    G0 = dict(GB, scharf=False)
+    Zs0 = {_LS_K: {'entity_id': _LS_K, 'state': 'off', 'attributes': {}, 'last_changed': iso(j - 7200), 'last_updated': iso(j - 7200)}}
+    L0 = Lage(Zs0, j + 600, TAB_TEST, None, vorher={LADESCHALTER_MERKER: mk5}, extra={'geraete': [G0], 'absicht_stellwege': None, 'not_aus': False})
+    ck(not r_speicher_ladeschalter(L0), 'KURZ Halten endet, wenn das Geraet ausgeschaltet ist')
+
+    def sim_kurz(kurz):   # eine Viertelstunde gern (der billigste Viertel), Treiber tot, Waechter alle 5 min ab Minute 1
+        g_ = globals()
+        alt_ = g_['LADESCHALTER_KURZ']
+        g_['LADESCHALTER_KURZ'] = kurz
+        try:
+            mk, aus = {}, []
+            for k in range(12):
+                t = q0 + 60 + 300 * k
+                zl = [{'ab': iso(q0), 'bis': iso(q0 + 900), 'wort': 'aus'}, {'ab': iso(q0 + 900), 'bis': iso(q0 + 1800), 'wort': 'gern'},
+                      {'ab': iso(q0 + 1800), 'bis': iso(q0 + 3600), 'wort': 'aus'}]
+                L = LB(t, 'off', q0 - 7200, zl, mk)
+                aus.append(bool(r_speicher_ladeschalter(L)))
+                mk = ladeschalter_merker(L)
+            return aus
+        finally:
+            g_['LADESCHALTER_KURZ'] = alt_
+    mkl = {}
+    for t_ in [j - 3000 + 300 * k_ for k_ in range(10)]:   # eine Stunde gern, Treiber tot: Befund ab Minute 10; h bleibt beim ersten Befund
+        Ll = LB(t_, 'off', j - 7200, [gz(-3600, 0)], mkl)
+        mkl = ladeschalter_merker(Ll)
+    Lz = LB(j + 600, 'off', j - 7200, [gz(-3600, 0)], mkl)
+    ck(mkl.get('lader', {}).get('h') == iso(j - 3000) and not r_speicher_ladeschalter(Lz),
+       'KURZ langer Block: h bleibt beim ersten Befund; 10 min nach dem Ende (h 60 min alt) steht nichts mehr %s' % (mkl,))
+    sk = sim_kurz(True)
+    lauf_ = max((len(x) for x in ''.join('1' if b else '0' for b in sk).split('0')), default=0)
+    ck(lauf_ >= 5, 'KURZ ein Viertel gern, Treiber tot: der Befund steht >= 5 Takte am Stueck (reift in 15 min) %s' % sk)
+    sv = sim_kurz(False)
+    lauf_v = max((len(x) for x in ''.join('1' if b else '0' for b in sv).split('0')), default=0)
+    ck(lauf_v < 4, 'Gegenprobe V10 (LADESCHALTER_KURZ aus): derselbe Viertel reift nie (%d Takte am Stueck) %s' % (lauf_v, sv))
 
 
 def selbsttest_umschalt(ck, tmp, j):   # UMSCHALT_STAND_V1 (WAECHTER_V8)
@@ -3711,6 +3855,12 @@ def selbsttest_folge(ck, j):   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7
 
 
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("    return min(LADESCHALTER_AUS_MIN, max(LADESCHALTER_KURZ_MIN, (block[1] - block[0]) / 60.0 * LADESCHALTER_KURZ_ANTEIL))",
+     "    return LADESCHALTER_AUS_MIN", 'KURZ: Mindestdauer fest 10 min (KANN D)'),
+    ("    if sa <= 0 or h <= 0 or hk <= 0 or lc <= 0 or abs(lc - hk) >= 1.0 or not 0 <= jetzt - h <= LADESCHALTER_HALTE_MIN * 60:",
+     "    if sa <= 0 or h <= 0 or hk <= 0 or lc <= 0 or not 0 <= jetzt - h <= LADESCHALTER_HALTE_MIN * 60:", 'KURZ: Halten auch nach einem Schaltvorgang'),
+    ("                neu[i_]['h'] = am_['h'] if gleich_ else iso(L.jetzt)", "                neu[i_]['h'] = iso(L.jetzt)", 'KURZ: h wandert mit (Halten endlos)'),
+    ("        if abs(b_ - ab) < 1.0:\n            ab = min(ab, a_)", "        if False:\n            ab = min(ab, a_)", 'KURZ: Block ohne die Zeilen davor'),
     ("            if seit > 0 and L.jetzt - seit > GERAET_ZEUGE_MIN * 60:", "            if seit > 0 and L.jetzt - seit > 0:", 'Zeuge meldet erst nach 15 min'),
     ("        if t <= 0 or L.jetzt - t > GERAET_KANAL_MAX_S:", "        if t <= 0:", 'Kanal aelter als 5 min'),
     ("            seit = ts(z.get('abweichend_seit') or z.get('seit'), 0) or ts(alt.get(i), 0)   # TREIBER_GERAET_V1: abweichend_seit", "            seit = ts(alt.get(i), 0)", 'seit aus dem Kanal'),
@@ -3859,13 +4009,13 @@ def _sp(**s):
 _LS_K = '.'.join(('switch', 'test_lader'))   # WAECHTER_V10: der Kontakt der Faelle (der Code traegt keinen Entity-Namen)
 
 
-def LS_FALL(gern, kontakt, lc, ab, davor=None, scharf=True, not_aus=False, ablauf=600):   # WAECHTER_V10: ein Fall der Regel speicher_ladeschalter
-    """gern True: Zeile gern [T+ab, T+300) (davor: eine gern-Zeile [T+davor, T+ab)); False: Zeile aus [T+ab, T+300); None: keine Absicht."""
+def LS_FALL(gern, kontakt, lc, ab, davor=None, scharf=True, not_aus=False, ablauf=600, bis=300):   # WAECHTER_V10: ein Fall der Regel speicher_ladeschalter
+    """gern True: Zeile gern [T+ab, T+bis) (davor: eine gern-Zeile [T+davor, T+ab)); False: Zeile aus [T+ab, T+300); None: keine Absicht."""
     z = []
     if davor is not None:
         z.append({'ab': '{T%+d}' % davor, 'bis': '{T%+d}' % ab, 'wort': 'gern'})
     if gern is not None:
-        z.append({'ab': '{T%+d}' % ab, 'bis': '{T+300}', 'wort': 'gern' if gern else 'aus'})
+        z.append({'ab': '{T%+d}' % ab, 'bis': '{T%+d}' % bis, 'wort': 'gern' if gern else 'aus'})
     return {'_extra': {'geraete': [{'id': 'lader', 'name': 'Lader', 'stellweg': 'ding_lader', 'scharf': scharf,
                                      'ladeschalter': {'kontakt': _LS_K, 'ablauf_s': ablauf, 'speicher': 'zusatzakku'}}],
                        'absicht_stellwege': None if gern is None else {'ding_lader': {'status': 'OK', 'zeilen': z}}, 'not_aus': not_aus},
@@ -3974,7 +4124,9 @@ FAELLE = [
     ('tagesbedarf', 'fehler leer', {'tagesbedarf_dyn': {'a': {'fehler': ''}}}, ['Tagesbedarf-Schatten: Fehlerkanal ']),
     # WAECHTER_V10 LADESCHALTER_KANAL_V1: der Ladeschalter (Geraet mit ziel.speicher) gegen die geltende Absicht und seinen Kontakt
     ('speicher_ladeschalter', 'geplant, aus seit 11 min', LS_FALL(gern=True, kontakt='off', lc=3600, ab=-660), ['Speicher-Nachladen geplant, Ladeschalter bleibt aus seit 11 min (Lader, ' + _LS_K + ')']),
-    ('speicher_ladeschalter', 'geplant, aus erst seit 9 min (Zeile)', LS_FALL(gern=True, kontakt='off', lc=3600, ab=-540), []),
+    ('speicher_ladeschalter', 'geplant, aus erst seit 9 min (Zeilen 30 min)', LS_FALL(gern=True, kontakt='off', lc=3600, ab=-540, bis=1260), []),
+    ('speicher_ladeschalter', 'geplant, kurze Zeile 8 min, aus seit 5 min (V11 KURZ)', LS_FALL(gern=True, kontakt='off', lc=3600, ab=-300, bis=180), ['Speicher-Nachladen geplant, Ladeschalter bleibt aus seit 5 min (Lader, ' + _LS_K + ')']),
+    ('speicher_ladeschalter', 'geplant, kurze Zeile 8 min, aus seit 3 min', LS_FALL(gern=True, kontakt='off', lc=3600, ab=-180, bis=300), []),
     ('speicher_ladeschalter', 'geplant, Kontakt eben aus (last_changed 9 min)', LS_FALL(gern=True, kontakt='off', lc=540, ab=-1200), []),
     ('speicher_ladeschalter', 'geplant, gern-Zeilen zusammenhaengend (21 + 2 min)', LS_FALL(gern=True, kontakt='off', lc=3600, ab=-120, davor=-1260), ['Speicher-Nachladen geplant, Ladeschalter bleibt aus seit 21 min']),
     ('speicher_ladeschalter', 'geplant, nicht eingeschaltet', LS_FALL(gern=True, kontakt='off', lc=3600, ab=-900, scharf=False), []),

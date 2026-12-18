@@ -515,7 +515,7 @@ def haushalt(ha, E, jetzt, H=None, live=None, profil_pfad=PROFIL_PFAD, intent=No
                         if q[0] <= tu <= q[-1]:
                             j = int(round((tu - q[0]).total_seconds() / 900.0))
                     d_ = setze(q[j].timestamp())
-                    if SAUNA_ANTEILIG and g in GER_AUSSER_GRUNDLAST:   # SAUNA_ANTEIL_V1: die Erwartung, nicht der volle Abend
+                    if g in GER_AUSSER_GRUNDLAST:   # SAUNA_ANTEIL_V1 (fest seit V143): die Erwartung, nicht der volle Abend
                         d_ = {k_: v * min(1.0, max(0.0, pt)) for k_, v in d_.items()}
                     for k_, v in d_.items():
                         lst[k_] = lst.get(k_, 0.0) + v

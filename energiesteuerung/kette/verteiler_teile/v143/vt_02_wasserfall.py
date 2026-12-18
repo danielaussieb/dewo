@@ -307,17 +307,23 @@ def er_auto_frei(pool_kwh, pool_jetzt, pv_w, last_w, delta, cap, eta, tol=0.1, e
             fehl = s[i] + delta
         f0[i] = fehl; z0[i] = summe
 
+    zs = list(zip(u, c, sd, f0, z0))   # OPT_UNTER_V1 (V143): die Spalten je Viertel einmal gebuendelt
+
     def unter(x):
+        # OPT_UNTER_V1 (V143, Profil Nacht 62: 30 % der Rechenzeit lagen hier): dieselben Ausdruecke in derselben Reihenfolge wie bisher, nur ohne
+        # Indizieren und ohne max-Aufruf -- max(0.0, t) ist 0.0, ausser t > 0.0 (auch bei -0.0 und nan), also dieselben Floats und dasselbe x.
         fehl, summe = x, 0.0
-        for i in range(n):
-            fehl = max(0.0, fehl + u[i] - c[i])
-            lvl = sd[i] - fehl
+        for ui, ci, sdi, f0i, z0i in zs:
+            fehl = fehl + ui - ci
+            if not fehl > 0.0:
+                fehl = 0.0
+            lvl = sdi - fehl
             if lvl < 0.0:
                 summe += -lvl
                 if summe > grenze:
                     return False
-                fehl = sd[i]
-            if fehl == f0[i] and summe == z0[i]:
+                fehl = sdi
+            if fehl == f0i and summe == z0i:
                 return n0 <= grenze
         return summe <= grenze
 
@@ -427,20 +433,20 @@ def peak_waehle(i, q, puffer_i, pv, pv25, last, auto, zufluss, kmin, decke, pel_
             continue
         n_ok += 1; letzt = j
         sc = sum(max(0.0, pv[k] - last[k] - auto[k]) for k in range(j, j + L))
-        if PEAK_MITTEL: sc = sc / L   # PEAK_MITTEL_V1: kWh je Viertel -- jeder Start auf gleicher Grundlage
+        sc = sc / L   # PEAK_MITTEL_V1 (fest seit V143): kWh je Viertel -- jeder Start auf gleicher Grundlage
         kand[j] = (sc, L)
         if best is None or sc > best[1] + 1e-9:
             best = (j, sc, L)
     if best is None:
         return None, 'kein Start heute traegt Lauf + %d min auf p25' % (PEAK_RESERVE_VIERTEL * 15)
     wahl = 'neu'   # PEAK_MITTEL_V1: Haltelogik
-    jv = next((j for j in kand if q[j] == vorher), None) if (PEAK_HALTEN and vorher is not None) else None
+    jv = next((j for j in kand if q[j] == vorher), None) if vorher is not None else None   # PEAK_HALTEN fest seit V143
     if jv is not None:
-        tol = PEAK_HALTEN_KW * DT_H * (1 if PEAK_MITTEL else kand[jv][1])
+        tol = PEAK_HALTEN_KW * DT_H   # PEAK_MITTEL fest seit V143 (x * 1 = x)
         if jv == best[0]: wahl = 'gleich'
         elif (q[jv] - q[i]).total_seconds() <= PEAK_FEST_MIN * 60: best = (jv,) + kand[jv]; wahl = 'fest'
         elif kand[jv][0] >= best[1] - tol - 1e-9: best = (jv,) + kand[jv]; wahl = 'gehalten'
-    mw = best[1] if PEAK_MITTEL else best[1] / best[2]
+    mw = best[1]   # PEAK_MITTEL fest seit V143
     return best[0], {'start': q[best[0]], 'lauf_min': best[2] * 15, 'spaetestens': q[letzt], 'starts_ok': n_ok,
                      'wahl': wahl, 'mittel_kw': round(mw / DT_H, 2)}
 

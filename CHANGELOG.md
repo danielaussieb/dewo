@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.0 (App)
+
+- App: der Planer ist aufger&auml;umt und rechnet schneller; die Pl&auml;ne bleiben gleich. Die &Uuml;berwachung sieht auch kurze Nachlade-Zeilen
+  eines Ladeschalters. Die Integration bleibt 1.17.0.
+
 ## 1.17.0 (Integration) und 0.20.0 (App)
 
 - Integration: Sensor und Kn&ouml;pfe eines entfernten Ger&auml;ts verschwinden aus Home Assistant &ndash; gleich nach &bdquo;Entfernen&ldquo;, sonst

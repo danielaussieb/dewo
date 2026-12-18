@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.21.0
+
+- Aufger&auml;umt: der Planer tr&auml;gt neun Schalter nicht mehr, die seit Oktober fest an sind, und rechnet etwa ein F&uuml;nftel schneller.
+  Die Pl&auml;ne bleiben gleich (gepr&uuml;ft an 260 echten Eingaben).
+- Die &Uuml;berwachung meldet es auch bei kurzen Nachlade-Zeilen, wenn der Ladeschalter eines Zusatzakkus aus bleibt.
+
 ## 0.20.0
 
 - Nach einer &Auml;nderung an einem Ger&auml;t (&Uuml;bernehmen, Einschalten, Anmelden &hellip;) gilt der neue Plan erst als gerechnet, wenn ein
