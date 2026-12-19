@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.22.1 (App) mit der Integration 1.19.1 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.23.0 (App) mit der Integration 1.20.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -55,12 +55,15 @@ Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; DEWO Energiesteuerung &rar
 5. **Abschluss** &ndash; Zusammenfassung, Pr&uuml;fung, Hinweise. &bdquo;Senden&ldquo; speichert nur den **Entwurf** &ndash; an der Steuerung &auml;ndert sich dadurch
    nichts.
 
-**&Uuml;bernehmen:** der Entwurf liegt danach in `/config/energiesteuerung/anlage_entwurf.json`. In dieser Fassung gibt es f&uuml;r das
-&Uuml;bernehmen in die App noch **keinen Knopf**: wer die Steuerung mit eigenem Rechner betreibt, &uuml;bernimmt mit dem Werkzeug der Einrichtung;
-ohne Rechner schickst du das Protokoll (siehe &bdquo;Protokoll herunterladen&ldquo;) &ndash; es enth&auml;lt den Entwurf &ndash; an den, der dir die Steuerung einrichtet. Er baut daraus
-die Standort-Datei `anlage.json`, du legst sie in den Konfigurationsordner der App (`/addon_configs/<Kennung der App>/`, zum Beispiel &uuml;ber
-&bdquo;Samba share&ldquo;, Freigabe `addon_configs`), schaltest `pruefstandort` aus und startest die App neu. Ein eigener Standort startet im
-Leselauf: die App liest, zeichnet auf und plant; geschaltet wird nur, was einen Schalt-Test bestanden hat und eingeschaltet ist.
+**&Uuml;bernehmen:** der Entwurf liegt danach in `/config/energiesteuerung/anlage_entwurf.json`. Ab dieser Fassung &uuml;bernimmst du ihn in
+der Oberfl&auml;che: Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; Energiesteuerung &rarr; **Konfigurieren** &rarr; **&bdquo;Entwurf der Einrichtung
+&uuml;bernehmen&ldquo;** (nur Administratoren). Du siehst zuerst, was sich &auml;ndert und welche Ger&auml;te erst nach ihrer Pr&uuml;fung selbst schalten,
+dann w&auml;hlst du &bdquo;&Uuml;bernehmen&ldquo;. Danach **die App einmal neu starten** (Einstellungen &rarr; Apps &rarr; DEWO Energiesteuerung &rarr;
+Neu starten). Das &Uuml;bernehmen schaltet nie etwas: jedes Ger&auml;t pr&uuml;fst du danach einzeln (Schalt-Test) und schaltest es dann ein.
+Zur&uuml;ck geht es an derselben Stelle mit &bdquo;Die letzte &Uuml;bernahme verwerfen&ldquo; (danach wieder neu starten). Wer die Steuerung mit eigenem
+Rechner betreibt, &uuml;bernimmt weiter mit dem Werkzeug der Einrichtung &ndash; dort lehnt die App das &Uuml;bernehmen ab, damit nie zwei Stellen
+den Standort schreiben. Ein eigener Standort startet im Leselauf: die App liest, zeichnet auf und plant; geschaltet wird nur, was einen
+Schalt-Test bestanden hat und eingeschaltet ist.
 
 ## Ger&auml;te: hinzuf&uuml;gen, testen, einschalten
 

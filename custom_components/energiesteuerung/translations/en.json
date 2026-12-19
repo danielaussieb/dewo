@@ -207,7 +207,8 @@
         "menu_options": {
           "geraete": "Devices",
           "ziele": "Goals of the house",
-          "einstellungen": "Settings"
+          "einstellungen": "Settings",
+          "uebernehmen": "Apply the setup draft"
         }
       },
       "geraete": {
@@ -281,6 +282,13 @@
       "satz": {
         "title": "Is this right?",
         "description": "This is the rule for {name}:\n\n**{satz}**\n\n{hinweis}"
+      },
+      "uebernehmen": {
+        "title": "Apply draft",
+        "description": "The setup wrote a draft. The site of the app would become:\n\n{text}\n\nNothing switches: you test each device afterwards and then turn it on.",
+        "data": {
+          "was": "What should happen?"
+        }
       }
     },
     "error": {

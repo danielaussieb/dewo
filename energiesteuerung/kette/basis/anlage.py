@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""basis.anlage ANLAGE_V24 GERAET_OHNE_HA_V1 (19.12.2026, YAML-Abbau: Geraete ohne HA-Regel). Davor ANLAGE_V23 MERGE_APP_V1 EINSTELLUNG_V1 GERAET_V2_V1 OPTIMIERUNG_V1 NUR_ROLLE_V1 (15.12.2026, Paket 13 Bau 2b Strang A, Vertrag BAU2B_V1 par. 1/2, Katalog V37).
+"""basis.anlage ANLAGE_V25 STELLER_MIT_V1 (19.12.2026, Paket 20a: steller_mit -- die Steller eines Standorts im Speicher, fuer das Uebernehmen in der App). Davor ANLAGE_V24 GERAET_OHNE_HA_V1 (19.12.2026, YAML-Abbau: Geraete ohne HA-Regel). Davor ANLAGE_V23 MERGE_APP_V1 EINSTELLUNG_V1 GERAET_V2_V1 OPTIMIERUNG_V1 NUR_ROLLE_V1 (15.12.2026, Paket 13 Bau 2b Strang A, Vertrag BAU2B_V1 par. 1/2, Katalog V37).
 NUR_ROLLE_V1 (15.12.2026, Nachbesserung nach der Zweitpruefung Paket 13, M2): ein Eintrag der Katalog-Liste einstellungen darf zusaetzlich nur_rolle (bool)
   tragen = diese Einstellung liest kein Code ueber einstellung(), nur HA bzw. andere Leser direkt den Regler -- ein Wert der App wuerde nichts bewirken
   (der Motor nimmt dafuer keinen an). nur_rolle true nur mit einer Rolle (sonst Befund). Ohne das Feld wie V23. Kein Schalter: das Feld ist nur Form
@@ -255,7 +255,7 @@ ANLAGE_V23 (15.12.2026, Paket 13 Bau 2b Strang A, BAU2B_V1 E1/E3/E5/E6, Katalog 
 """
 import json, math, os, re, sys, unicodedata
 
-VERSION = 'ANLAGE_V24'
+VERSION = 'ANLAGE_V25'
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 MERGE_APP = True     # ANLAGE_V23 MERGE_APP_V1: False = merge_app gibt die Basis (mit Overlay: Befund 'abgeschaltet') -- Rueckweg sed -i 's/^MERGE_APP = True/MERGE_APP = False/'
@@ -2610,6 +2610,31 @@ def pruefe_mit(standort_, kat=None):
         _C.clear(); _C.update(alt)
 
 
+def steller_mit(standort_, kat=None):
+    """ANLAGE_V25 STELLER_MIT_V1 (Paket 20a, Uebernehmen in der App): -> {stellweg: steller oder None} fuer jeden Stellweg des Katalogs und jeden
+    Stellweg je Ding dieses Standorts im Speicher (wie pruefe_mit: ohne Datei, Zwischenspeicher danach wie vorher). None = unlesbar (den Grund
+    nennt pruefe_mit). Die Grundlage, aus der das Uebernehmen nicht_scharf baut (einrichtung.py liest dieselben Werte ueber stellweg())."""
+    import copy
+    pa, pk = os.path.join(ordner(), 'anlage.json'), os.path.join(ordner(), 'katalog.json')
+    K = copy.deepcopy(kat) if kat is not None else katalog()
+    alt = dict(_C)
+    try:
+        _C.clear(); _C[pa] = copy.deepcopy(standort_); _C[pk] = K
+        try:
+            namen = list(stellwege()) + list(stellwege_dinge())
+        except (KeyError, ValueError):
+            namen = list(stellwege())
+        out = {}
+        for n in namen:
+            try:
+                out[n] = stellweg(n)['steller']
+            except (KeyError, ValueError):
+                out[n] = None
+        return out
+    finally:
+        _C.clear(); _C.update(alt)
+
+
 def _ein_katalog(kat=None):
     """EINSTELLUNG_V1: {id: Eintrag} der Katalog-Liste einstellungen (der erste je id; {} ohne Abschnitt)."""
     L = (kat if kat is not None else katalog()).get('einstellungen')
@@ -4489,6 +4514,17 @@ def selftest():
                     s20(stellwege={'ding_v20': 'ha_profil'}, nicht_scharf={'ding_v20': 'ohne bestandenen Stellweg-Test'})
                     ck(pruefe() == p0 and stellweg('ding_v20')['steller'] == 'ha_profil' and nicht_scharf() == {'ding_v20': 'ohne bestandenen Stellweg-Test'} and test_steller('ding_v20') == ['ha_profil'], 'V20: ha_profil + nicht_scharf -> gueltig, kein Befund, Test bekannt %s' % pruefe()[-1:])
                     ck({n_: stellweg(n_) for n_ in stellwege()} == k20 and len(k20) == len(KK['stellwege']), 'V20: stellweg() jedes Stellwegs des Katalogs unveraendert neben einem Stellweg je Ding')
+                    # ANLAGE_V25 STELLER_MIT_V1
+                    T25 = s20(stellwege={'ding_v20': 'ha_profil'}, nicht_scharf={'ding_v20': 'ohne bestandenen Stellweg-Test'}); st25 = json.dumps(standort(), sort_keys=True)
+                    soll25 = {n_: stellweg(n_)['steller'] for n_ in stellwege() + stellwege_dinge()}
+                    ck(steller_mit(T25, KK) == soll25 and steller_mit(T25) == soll25 and soll25.get('ding_v20') == 'ha_profil' and json.dumps(standort(), sort_keys=True) == st25,
+                       'V25: steller_mit(Standort) == stellweg() je Stellweg, Zwischenspeicher danach wie vorher %s' % sorted(set(soll25.items()) ^ set(steller_mit(T25, KK).items()))[:3])
+                    U25 = json.loads(json.dumps(T25)); U25['stellwege'] = {}; m25 = steller_mit(U25, KK)
+                    ck(m25.get('ding_v20') == 'niemand' and stellweg('ding_v20')['steller'] == 'ha_profil' and set(m25) == set(soll25), 'V25: steller_mit eines anderen Standorts aendert den geladenen nicht %s' % m25.get('ding_v20'))
+                    U25['stellwege'] = {'ding_v20': 'x'}; m25 = steller_mit(U25, KK)
+                    ck(m25.get('ding_v20') is None and stellweg('ding_v20')['steller'] == 'ha_profil', 'V25: kaputter Eintrag -> None statt Ausnahme %s' % m25.get('ding_v20'))
+                    U25 = json.loads(json.dumps(T25)); U25['stellwege'] = 7; m25 = steller_mit(U25, KK)
+                    ck(set(m25) == set(soll25) and all(v_ is None for v_ in m25.values()), 'V25: stellwege kein dict -> alle None %s' % list(m25.items())[:2])
                     for st_, tag_ in (('eigen', 'eigen'), ('evcc', 'evcc'), ('x', 'unbekannt'), (['ha_profil', 'niemand'], 'zwei')):
                         s20(stellwege={'ding_v20': st_}); ck(w20() == 'ValueError' and len(pruefe()) == len(p0) + 1 and any(x.startswith('Stellweg ding_v20:') for x in pruefe()), 'V20: Steller %s am Ding -> wirft und ein Befund %s' % (tag_, pruefe()[-1:]))
                     s20(stellwege={'ding_gibt_es_nicht': 'ha_profil'}); ck(len(pruefe()) == len(p0) + 1 and 'Stellweg ding_gibt_es_nicht: kein Ding mit stellweg an diesem Standort' in pruefe() and w20('ding_gibt_es_nicht') == 'KeyError', 'V20: Eintrag stellwege ohne Ding -> Befund, stellweg() KeyError')

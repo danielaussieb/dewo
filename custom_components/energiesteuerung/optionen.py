@@ -1,5 +1,10 @@
 # -*- coding: ascii -*-
-"""optionen.py -- OPTIONEN_V5 PUTZ_NACH_ENTFERNEN_V1 (17.12.2026, Paket 17, manifest 1.17.0; Schalter PUTZ_NACH_ENTFERNEN, Rueckweg sed auf False -- dann wie V4):
+"""optionen.py -- OPTIONEN_V6 UEBERNAHME_APP_V1 (19.12.2026, Paket 20a, manifest 1.20.0; Schalter UEBERNAHME, Rueckweg sed auf False -- dann wie V5):
+  UEBERNAHME_APP_V1 liegt ein Entwurf der Einrichtung (/config/energiesteuerung/anlage_entwurf.json mit Marke), traegt das Menue den Punkt
+                "Entwurf uebernehmen": erst POST /api/v1/uebernehmen zeigen (Klartext: was sich aendert, welche Geraete erst nach ihrer Pruefung
+                selbst schalten), dann die Wahl uebernehmen oder die letzte Uebernahme verwerfen. Der Motor sagt nein mit Grund (Rechner, Befund,
+                scharf). Danach genau ein Handgriff: App neu starten. Nur Admin (wie das ganze Menue).
+optionen.py -- OPTIONEN_V5 PUTZ_NACH_ENTFERNEN_V1 (17.12.2026, Paket 17, manifest 1.17.0; Schalter PUTZ_NACH_ENTFERNEN, Rueckweg sed auf False -- dann wie V4):
   PUTZ_NACH_ENTFERNEN_V1 nach einem erfolgreichen 'Entfernen' (Antwort ok) raeumt der Eintrag Sensor und Knoepfe dieses Geraets sofort aus der Registry,
                 sobald der Motor es nicht mehr nennt (gesicht.putz_nach_entfernen, REGISTRY_PUTZ_V1) -- vorher blieben sie 'nicht verfuegbar' stehen.
 optionen.py -- OPTIONEN_V4 PROBE_ANZEIGE_V1 (17.12.2026, Bau 3 Nacht, manifest 1.16.0; Schalter PROBE_ANZEIGE, Rueckweg sed auf False -- dann wie V3):
@@ -42,6 +47,8 @@ Schalter OPTIONEN in config_flow.py (Rueckweg: sed ... False -- dann kein Konfig
 """
 from __future__ import annotations
 
+import json
+import os
 import re
 
 import voluptuous as vol
@@ -51,7 +58,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
 from .geraet_flow import AssistentMixin, _kopie, modus_setzen, modus_von
-from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_PROBE, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, anzeige_lesen, katalog_lesen, motor_befehl,
+from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_PROBE, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_UEBERNEHMEN, anzeige_lesen, katalog_lesen, motor_befehl,
                       nutzer_name, putz_nach_entfernen, schutz_befehl, standort_holen)
 
 SCHREIBWEG_MOTOR = True   # SCHREIBWEG_MOTOR_V1 (M2). Rueckweg: sed -i 's/^SCHREIBWEG_MOTOR = True/SCHREIBWEG_MOTOR = False/' optionen.py (Weg aus anzeige.json wie V1)
@@ -65,6 +72,11 @@ PUTZ_NACH_ENTFERNEN = True   # PUTZ_NACH_ENTFERNEN_V1. Rueckweg: sed -i 's/^PUTZ
 PROBE_ANZEIGE = True   # PROBE_ANZEIGE_V1. Rueckweg: sed -i 's/^PROBE_ANZEIGE = True/PROBE_ANZEIGE = False/' optionen.py
 PROBE_PHASEN_ANZEIGE = ('wartet', 'laeuft', 'endet', 'abgelehnt')
 MENUE = ('geraete', 'ziele', 'einstellungen')
+UEBERNAHME = True   # UEBERNAHME_APP_V1 (1.20.0). Rueckweg: sed -i 's/^UEBERNAHME = True/UEBERNAHME = False/' optionen.py -- dann kein Menuepunkt
+UEB_WAHL = {'uebernehmen': 'Ja, diesen Entwurf als Standort \u00fcbernehmen', 'verwerfen': 'Die letzte \u00dcbernahme verwerfen (vorheriger Stand)'}
+UEB_ART = {'Platz dazu': 'Teile im Haus neu', 'Platz weg': 'Teile im Haus entfernt', 'Rolle dazu': 'Werte neu zugeordnet', 'Rolle anders': 'Werte anders zugeordnet',
+           'Rolle weg': 'Werte nicht mehr zugeordnet', 'Kennwert dazu': 'Angaben neu', 'Kennwert anders': 'Angaben ge\u00e4ndert', 'Kennwert weg': 'Angaben entfernt',
+           'Geraet ohne Platz dazu': 'Ger\u00e4te neu', 'Baustein anders': 'Bausteine ge\u00e4ndert', 'Ziel anders': 'Ziele ge\u00e4ndert'}
 AKTIONEN = ('selbsttest', 'stellweg_test', 'scharf_an', 'scharf_aus', 'entfernen', 'aendern')
 DAUER_SCHALTER_MIN = 3   # = werkzeug/geraet_probe.py DAUER_SCHALTER_MIN
 DAUER_ZAHL_MIN = 4       # = werkzeug/geraet_probe.py DAUER_ZAHL_MIN
@@ -358,6 +370,24 @@ def ziel_vorgabe(K, z, standort):
 # ---- OPTIONEN_V1 Ende rein
 
 
+ENTWURF_ORDNER, ENTWURF_DATEI = 'energiesteuerung', 'anlage_entwurf.json'   # UEBERNAHME_APP_V1: wie entwurf.py ORDNER, DATEI_ENTWURF
+ENTWURF_MAX = 512 * 1024   # wie der Motor (UEBERNEHMEN_BODY_MAX)
+
+
+def _entwurf_lesen(p):
+    """UEBERNAHME_APP_V1 (Executor): der Entwurf mit Marke -> dict; ValueError ohne Marke, zu gross oder kein Objekt; nie ein Verweis."""
+    if os.path.islink(p):
+        raise ValueError('Verweis')
+    with open(p, 'rb') as f:
+        b = f.read(ENTWURF_MAX + 1)
+    if len(b) > ENTWURF_MAX:
+        raise ValueError('zu gross')
+    E = json.loads(b.decode('utf-8'))
+    if not isinstance(E, dict) or E.get('entwurf') is not True or not isinstance(E.get('dinge'), list):
+        raise ValueError('ohne Marke')
+    return E
+
+
 class OptionenFlow(AssistentMixin, OptionsFlow):
     """OPTIONEN_V1: Geraete, Ziele, Einstellungen -- jede Handlung endet mit einem Abbruch, der sagt, was geschah."""
 
@@ -409,7 +439,71 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                 return self.async_abort(reason='nur_admin')
         if self._k() is None:
             return self.async_abort(reason='motor_fehlt')
-        return self.async_show_menu(step_id='init', menu_options=list(MENUE))
+        m_ = list(MENUE)
+        if UEBERNAHME and await self.hass.async_add_executor_job(os.path.isfile, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI)):   # UEBERNAHME_APP_V1
+            m_.append('uebernehmen')
+        return self.async_show_menu(step_id='init', menu_options=m_)
+
+    # ---------------------------------------------------------------- UEBERNAHME_APP_V1: der Entwurf der Einrichtung wird der Standort der App
+    def _ueb_text(self, a, E):
+        """Klartext der Antwort zeigen/uebernehmen: was sich aendert (Arten mit Anzahl), welche Geraete erst nach ihrer Pruefung selbst schalten."""
+        n = {}
+        for art, k in a.get('unterschiede') or []:
+            t = UEB_ART.get(art)
+            if t is None:
+                continue   # Steller und Sperren nennt die Zeile darunter
+            n[t] = n.get(t, 0) + int(k or 0)
+        txt = {d.get('id'): str(d.get('text') or d.get('id')) for d in (E.get('dinge') or []) if isinstance(d, dict)}
+        KS = (self._K or {}).get('stellwege') or {}
+        def name(sw):
+            if sw.startswith('ding_'):
+                return txt.get(sw[5:], sw[5:])
+            return str((KS.get(sw) or {}).get('text') or sw).split(':', 1)[0]
+        ns = [name(sw) for sw in sorted(a.get('nicht_scharf') or {})]
+        L = ['Neuer Standort: %s' % (a.get('standort') or '-')]
+        L += ['- %s: %d' % (t, z) for t, z in sorted(n.items())] or ['- keine \u00c4nderung']
+        L.append('Schalten erst nach ihrer Pr\u00fcfung selbst (%d): %s' % (len(ns), ', '.join(ns) or '-'))
+        return '\n'.join(L)
+
+    async def async_step_uebernehmen(self, user_input=None):
+        if not UEBERNAHME:
+            return self._nein('ausgeschaltet')
+        try:
+            E = await self.hass.async_add_executor_job(_entwurf_lesen, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI))
+        except (OSError, ValueError) as x:
+            return self._nein('Kein lesbarer Entwurf der Einrichtung. Bitte zuerst die Einrichtung durchlaufen.' if x else '')
+        if user_input is not None:
+            w = user_input.get('was')
+            if w not in UEB_WAHL:
+                return self._nein('keine Auswahl')
+            body = {'aktion': w, 'von': await self._von()}
+            if w == 'uebernehmen':
+                body['entwurf'] = self._ueb_E if getattr(self, '_ueb_E', None) is not None else E   # ZP 20a: genau der gezeigte Entwurf
+            try:
+                res = await motor_befehl(self.hass, PFAD_UEBERNEHMEN, body)
+            except HomeAssistantError as x:
+                return self._nein(x)
+            if res.get('ok') is False:
+                return self._nein(res.get('grund'))
+            if w == 'verwerfen':
+                return self._fertig('Vorheriger Stand zur\u00fcck (%s). Jetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten.'
+                                    % ('Pr\u00fcfstandort' if res.get('pruefstandort') else (res.get('standort') or '-')))
+            if res.get('geschrieben') is False:
+                return self._fertig('Nichts zu tun: der Standort ist schon so.')
+            return self._fertig('\u00dcbernommen.\n%s\nJetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten. '
+                                'Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.' % self._ueb_text(res, E))
+        try:
+            res = await motor_befehl(self.hass, PFAD_UEBERNEHMEN, {'aktion': 'zeigen', 'entwurf': E, 'von': await self._von()})
+        except HomeAssistantError as x:
+            return self._nein(x)
+        if res.get('ok') is False:
+            return self._nein(res.get('grund'))
+        self._ueb_E = E
+        if not self._K:
+            self._K = await self.hass.async_add_executor_job(katalog_lesen) or {}
+        return self.async_show_form(step_id='uebernehmen', data_schema=vol.Schema({vol.Required('was'): selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=k_, label=t_) for k_, t_ in UEB_WAHL.items()], mode=selector.SelectSelectorMode.LIST))}),
+            description_placeholders={'text': self._ueb_text(res, E)})
 
     # ---------------------------------------------------------------- Geraete
     async def async_step_geraete(self, user_input=None):

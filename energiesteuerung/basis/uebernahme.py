@@ -1,0 +1,387 @@
+# -*- coding: ascii -*-
+"""basis/uebernahme.py -- UEBERNAHME_V1 (19.12.2026, Paket 20a P1): die Regel des Uebernehmens (Entwurf der Einrichtung -> Standort) als eine
+Quelle fuer den Rechner und die App. Die Funktionen uebernehmen, nicht_scharf_bauen, bestanden_tests, stellen_im_entwurf, stellen_entities,
+_form und die Klasse EntwurfAbgelehnt sind woertlich die aus werkzeug/einrichtung.py (EINRICHTUNG_V14/UEBERNEHMEN_V7) -- das Gate
+uebernahme_gleich (ein/claude/uebernahme_gleich.py) vergleicht sie Knoten fuer Knoten (AST), dazu die Konstanten. Neu nur
+uebernehmen_app(): der Weg der App ohne Rechner (Motor POST /api/v1/standort aktion entwurf_uebernehmen): Basis + Entwurf -> neue Basis mit
+nicht_scharf, rein bis auf das Lesen der Testberichte; geschrieben wird im Motor (Sicherung, atomar, merge_app, pruefe).
+Aufruf: python3 -B basis/uebernahme.py --selbsttest -> letzte Zeile 'UEBERNAHME_SELBSTTEST n ok / m FEHL'.
+"""
+import copy
+import json
+import os
+import re
+
+VERSION = 'UEBERNAHME_V1'
+ENTWURF_STRENG = True
+TEST_FASSUNG = 'STELLWEG_TEST_V1'
+TEST_TAGE = 30
+STELLER_TEXT = {'eigen': 'Diese Steuerung', 'evcc': 'evcc', 'niemand': 'Niemand, nur messen'}
+OHNE_TEST_GRUND = 'ohne bestandenen Stellweg-Test (Steller %s)'
+KEIN_TEST_GRUND = 'f\u00fcr den Steller %s gibt es keinen Stellweg-Test'
+STELLEN_ART = 'entity'
+STELLEN_VOR = 'ding_'
+STELLEN_STELLER = 'ha_profil'
+STELLEN_STELLER_TEXT = 'Diese Steuerung, \u00fcber Home Assistant'
+GLEICH_MIT_EINRICHTUNG = ('ENTWURF_STRENG', 'TEST_FASSUNG', 'TEST_TAGE', 'STELLER_TEXT', 'OHNE_TEST_GRUND', 'KEIN_TEST_GRUND', 'STELLEN_ART',
+                          'STELLEN_VOR', 'STELLEN_STELLER', 'STELLEN_STELLER_TEXT')
+FUNKTIONEN_WIE_EINRICHTUNG = ('stellen_im_entwurf', 'stellen_entities', 'nicht_scharf_bauen', 'bestanden_tests', '_form', 'EntwurfAbgelehnt', 'uebernehmen')
+
+def stellen_im_entwurf(S):
+    """EINRICHTUNG_V14: die Stellwege je Geraet im Standort/Entwurf S -> {name ding_<id>: (Text des Dings, Eintrag stellweg, Steller)} fuer jedes Ding
+    mit einem Eintrag stellweg (Steller = Eintrag stellwege, sonst niemand). Rein."""
+    SW = S.get('stellwege') if isinstance(S.get('stellwege'), dict) else {}
+    R = {}
+    for d in S.get('dinge') or []:
+        if isinstance(d, dict) and isinstance(d.get('stellweg'), dict) and isinstance(d.get('id'), str):
+            n = STELLEN_VOR + d['id']
+            R[n] = (str(d.get('text') or '').strip() or 'Ger\u00e4t', d['stellweg'], SW.get(n, 'niemand'))
+    return R
+
+
+def stellen_entities(S):
+    """UEBERNEHMEN_V7 TEST_ENTITY_V1: -> {ding_<id>: Entity} der Stellwege je Geraet im Standort/Entwurf S. Rein."""
+    return {n: b.get('entity') for n, (_t, b, _s) in stellen_im_entwurf(S).items()}
+
+
+def nicht_scharf_bauen(KAT, ns0, nse, sw_alt, sw_neu, bestanden, ent_alt=None, ent_neu=None):
+    """UEBERNEHMEN_V6 NICHT_SCHARF_V1: der Eintrag nicht_scharf des neuen Standorts -> (NS, Unterschiede). Rein. Je Stellweg des Katalogs mit einem Steller
+    ausser niemand am neuen Standort (sw_neu): (1) steht er im Entwurf (nse, Frage nach dem zweiten Schreiber) -> dessen Grund; (2) stellt er schon heute mit
+    demselben Steller und ist dort nicht 'nicht scharf' (sw_alt, ns0) -> bleibt, wie er ist (scharf wurde er auf dem Weg von heute); (3) kein Stellweg-Test fuer
+    diesen Steller (Katalog test) -> KEIN_TEST_GRUND; (4) kein bestandener Test (bestanden = {(stellweg, steller)}) -> OHNE_TEST_GRUND. Ein Steller None
+    (unlesbar) zaehlt nicht -- pruefe() nennt ihn."""
+    KS = KAT.get('stellwege') if isinstance(KAT.get('stellwege'), dict) else {}
+    if ns0 is not None and not isinstance(ns0, dict):   # Zweitpruefer e1812b: ein kaputter Eintrag zaehlt streng -- kein Stellweg gilt als bisher scharf
+        ns0 = {a_: 'Eintrag nicht_scharf kaputt' for a_ in KS}
+    ns0 = ns0 if isinstance(ns0, dict) else {}
+    nse = nse if isinstance(nse, dict) else {}
+    NS = {}
+    SA = KAT.get('stellweg_arten') if isinstance(KAT.get('stellweg_arten'), dict) else {}   # UEBERNEHMEN_V7 STELLEN_FRAGE_V1: dazu die Stellwege je Geraet (ding_<id>)
+    dn = sorted(a for a in (sw_neu or {}) if isinstance(a, str) and a.startswith(STELLEN_VOR) and a not in KS)
+    sw_alt = {k_: v_ for k_, v_ in (sw_alt or {}).items() if k_ not in dn or ((ent_alt or {}).get(k_) is not None and (ent_alt or {}).get(k_) == (ent_neu or {}).get(k_))}   # TEST_ENTITY_V1: 'stellt schon heute' gilt fuer einen Stellweg je Geraet nur mit derselben Entity (ent_alt, ent_neu = stellen_entities)
+    for a in sorted(KS) + dn:
+        st = (sw_neu or {}).get(a)
+        if st is None or st == 'niemand':
+            continue
+        g = nse.get(a)
+        if isinstance(g, str) and g.strip():
+            NS[a] = g; continue
+        if (sw_alt or {}).get(a) == st and a not in ns0:
+            continue
+        xa = KS[a] if a in KS else SA.get(STELLEN_ART)
+        t = xa.get('test') if isinstance(xa, dict) else None
+        tx = STELLEN_STELLER_TEXT if a in dn and st == STELLEN_STELLER else STELLER_TEXT.get(st, st)
+        if not isinstance(t, list) or st not in t:
+            NS[a] = KEIN_TEST_GRUND % tx
+        elif (a, st) not in (bestanden or set()):
+            NS[a] = OHNE_TEST_GRUND % tx
+    U = [('nicht scharf dazu' if a not in ns0 else 'nicht scharf anders', a) for a in sorted(NS) if ns0.get(a) != NS[a]]
+    U += [('nicht scharf weg', a) for a in sorted(ns0) if a not in NS]
+    return NS, U
+
+
+def bestanden_tests(home, jetzt, entities=None):
+    """UEBERNEHMEN_V6: -> {(stellweg, steller)} der bestandenen Stellweg-Tests in ~/einrichtung/stellweg_test (derselbe Vertrag wie stellweg_fehlt)."""
+    import glob
+    gut = set()
+    for q in sorted(glob.glob(os.path.join(home, 'einrichtung', 'stellweg_test', '*.json'))):
+        try:
+            if os.path.islink(q) or not os.path.isfile(q):
+                continue
+            alter = jetzt - os.stat(q).st_mtime
+            B = json.loads(open(q, 'rb').read().decode('utf-8'))
+        except (OSError, ValueError):
+            continue
+        if (isinstance(B, dict) and B.get('fassung') == TEST_FASSUNG and B.get('ergebnis') == 'bestanden' and isinstance(B.get('stellweg'), str)
+                and isinstance(B.get('steller'), str) and -300 <= alter <= TEST_TAGE * 86400):
+            if B['stellweg'].startswith(STELLEN_VOR) and (not isinstance(entities, dict) or not isinstance(B.get('entity'), str) or B['entity'] != entities.get(B['stellweg'])):
+                continue   # TEST_ENTITY_V1 (Zweitpruefer e5912c SOLL 2): ein Stellweg je Geraet ist nur mit der Entity getestet, die er heute traegt
+            gut.add((B['stellweg'], B['steller']))
+    return gut
+
+
+def _form(x):
+    """ABLEHN_TEXT_V1: die JSON-Form eines Werts im Klartext (fuer Ablehnungen; nie der Wert selbst)"""
+    if x is None:
+        return 'leer (null)'
+    if isinstance(x, bool):
+        return 'ein Wahrheitswert (true/false)'
+    if isinstance(x, (int, float)):
+        return 'eine Zahl'
+    if isinstance(x, str):
+        return 'ein Text'
+    if isinstance(x, list):
+        return 'eine Liste'
+    if isinstance(x, dict):
+        return 'ein Objekt'
+    return 'kein JSON-Wert'
+
+
+class EntwurfAbgelehnt(ValueError):
+    """ENTWURF_STRENG_V1 (UEBERNEHMEN_V4): der Entwurf traegt etwas, das das Uebernehmen nicht nehmen kann -- abgelehnt (CLI rc 1), nie still weggelassen."""
+
+
+def uebernehmen(S0, SE, KAT):
+    """UEBERNEHMEN_V1: Standort S0 (anlage.json) + Entwurf SE -> (Standort S, Unterschiede [(art, schluessel)]). Rein. Regel: Kopf (--uebernehmen)."""
+    import copy
+    K = KAT['eintraege']
+    pf = {(e.get('platz'), e.get('feld')): k for k, e in K.items() if e.get('gruppe') == 'rolle' and e.get('platz')}
+    PLE = {d['platz']: d for d in SE.get('dinge') or [] if isinstance(d, dict) and d.get('platz')}
+    dp = [p for p in PLE if sum(1 for d in SE.get('dinge') or [] if isinstance(d, dict) and d.get('platz') == p) > 1]
+    if dp:   # V2 (Nacht 8 Fund 10): nie still der letzte
+        raise ValueError('Entwurf: Platz doppelt: %s' % ', '.join(sorted(dp)))
+    if ENTWURF_STRENG:   # ENTWURF_STRENG_V1: falsche Form wird abgelehnt, nie still uebergangen
+        if 'ohne_vorlage' in SE and not (isinstance(SE['ohne_vorlage'], list) and all(isinstance(k_, str) for k_ in SE['ohne_vorlage'])):
+            ov_ = SE['ohne_vorlage']   # ABLEHN_TEXT_V1: die Form im Klartext
+            raise EntwurfAbgelehnt('Entwurf: ohne_vorlage %s -- erwartet ist eine Liste von Katalog-Schluesseln (Texte); abgelehnt, nie still uebergangen' % (
+                ('ist eine Liste, aber Eintrag %d ist %s' % next((i_ + 1, _form(k_)) for i_, k_ in enumerate(ov_) if not isinstance(k_, str)))
+                if isinstance(ov_, list) else 'ist %s' % _form(ov_)))
+        if 'stellwege' in SE and not isinstance(SE['stellwege'], dict):
+            raise EntwurfAbgelehnt('Entwurf: stellwege ist %s -- erwartet ist ein Objekt {stellweg: steller}; abgelehnt, nie still uebergangen' % _form(SE['stellwege']))
+        if 'nicht_scharf' in SE and not (isinstance(SE['nicht_scharf'], dict) and all(isinstance(v_, str) and v_.strip() for v_ in SE['nicht_scharf'].values())):   # UEBERNEHMEN_V6
+            raise EntwurfAbgelehnt('Entwurf: nicht_scharf ist %s -- erwartet ist ein Objekt {stellweg: Grund}; abgelehnt, nie still uebergangen' % _form(SE['nicht_scharf']))
+    U, D = [], []
+    da = set()
+    idmap = {}   # UEBERNEHMEN_V7 STELLEN_FRAGE_V1: id des Dings im Entwurf -> id am Standort (der Name ding_<id> folgt ihr)
+
+    def _stellweg_an(n_, e_):
+        if n_.get('stellweg') != e_['stellweg']:
+            U.append(('Stellweg am Geraet dazu' if 'stellweg' not in n_ else 'Stellweg am Geraet anders', n_.get('id'))); n_['stellweg'] = copy.deepcopy(e_['stellweg'])
+        idmap[e_.get('id')] = n_.get('id')
+    kwk = lambda p_: ((KAT.get('plaetze') or {}).get(p_) or {}).get('kennwerte') if isinstance(((KAT.get('plaetze') or {}).get(p_) or {}).get('kennwerte'), dict) else {}   # V3: die Kennwerte, die der Katalog am Platz kennt
+    for d in S0.get('dinge') or []:
+        p = d.get('platz')
+        if not p:
+            D.append(copy.deepcopy(d)); continue
+        if p not in PLE:
+            U.append(('Platz weg', p))
+            U += [('Kennwert weg', '%s.%s' % (p, k)) for k in sorted(d.get('kennwerte') or {})]
+            continue
+        n = copy.deepcopy(d); e = PLE[p]; da.add(p)
+        n['rollen'] = copy.deepcopy(e.get('rollen') or {})
+        for f in sorted(set(d.get('rollen') or {}) | set(n['rollen'])):
+            a_, b_ = (d.get('rollen') or {}).get(f), n['rollen'].get(f)
+            if a_ != b_:
+                U.append(('Rolle dazu' if a_ is None else ('Rolle weg' if b_ is None else 'Rolle anders'), pf.get((p, f), '%s/%s' % (p, f))))
+        if (e.get('kennwerte') or {}).get('schaltbar') is True and (n.get('kennwerte') or {}).get('schaltbar') is not True:
+            n.setdefault('kennwerte', {})['schaltbar'] = True; U.append(('Kennwert dazu', '%s.schaltbar' % p))
+        for kn in sorted(k_ for k_ in (e.get('kennwerte') or {}) if k_ in kwk(p)):   # V3: ein Kennwert des Katalogs aus dem Entwurf kommt dazu bzw. aendert sich; was der Entwurf nicht nennt, bleibt
+            if kn not in (n.get('kennwerte') or {}) or n['kennwerte'][kn] != e['kennwerte'][kn]:
+                U.append(('Kennwert dazu' if kn not in (n.get('kennwerte') or {}) else 'Kennwert anders', '%s.%s' % (p, kn)))
+                n.setdefault('kennwerte', {})[kn] = copy.deepcopy(e['kennwerte'][kn])
+        if ENTWURF_STRENG:   # ENTWURF_STRENG_V1: ein Kennwert des Entwurfs, den das Uebernehmen nicht nimmt und der vom Standort abweicht, ginge still verloren
+            weg_ = [k_ for k_ in sorted(e.get('kennwerte') or {}, key=str) if k_ not in kwk(p) and not (k_ == 'schaltbar' and e['kennwerte'][k_] is True)
+                    and (k_ not in (d.get('kennwerte') or {}) or d['kennwerte'][k_] != e['kennwerte'][k_])]
+            if weg_:
+                raise EntwurfAbgelehnt('Entwurf: Kennwert %s kennt der Katalog am Platz nicht -- abgelehnt, nie still weggelassen' % ', '.join('%s: %s' % (p, k_) for k_ in weg_))
+        if isinstance(e.get('stellweg'), dict):   # UEBERNEHMEN_V7: was der Entwurf nicht nennt, bleibt
+            _stellweg_an(n, e)
+        D.append(n)
+    for p, e in PLE.items():
+        if p not in da and not any(x.get('platz') == p for x in S0.get('dinge') or []):
+            n = copy.deepcopy(e); i, j = n.get('id') or p, 2   # V2 (Nacht 8 Fund 11): die id bleibt eindeutig
+            while n.get('id') in {x.get('id') for x in D} or not n.get('id'):
+                n['id'] = '%s_%d' % (i, j); j += 1
+            D.append(n); U.append(('Platz dazu', p))
+            U += [('Rolle dazu', pf.get((p, f), '%s/%s' % (p, f))) for f in sorted(e.get('rollen') or {})]
+            U += [('Kennwert dazu', '%s.%s' % (p, k_)) for k_ in sorted(e.get('kennwerte') or {})]   # V3: jede Aenderung steht in der Liste
+            if isinstance(e.get('stellweg'), dict):   # UEBERNEHMEN_V7
+                idmap[e.get('id')] = n['id']; U.append(('Stellweg am Geraet dazu', n['id']))
+    alle = {x for d in D for v in (d.get('rollen') or {}).values() for x in (v if isinstance(v, list) else [v])}
+    ids = {d.get('id') for d in D}
+    for e in SE.get('dinge') or []:
+        if not isinstance(e, dict) or e.get('platz'):
+            continue
+        w = (e.get('rollen') or {}).get('w')
+        if w and w in alle and isinstance(e.get('stellweg'), dict):   # UEBERNEHMEN_V7: das Geraet steht schon am Standort -- sein Stellweg geht an dieses Ding
+            z_ = next((d_ for d_ in D if (d_.get('rollen') or {}).get('w') == w), None)
+            if z_ is None:
+                raise EntwurfAbgelehnt('Entwurf: ein Stellweg am Geraet haengt an einer Leistung, die am Standort kein Geraet traegt -- abgelehnt, nie still weggelassen')
+            _stellweg_an(z_, e)
+        if not w or w in alle:
+            continue
+        n = copy.deepcopy(e); i, j = n.get('id') or 'geraet', 2
+        while n.get('id') in ids or not n.get('id'):
+            n['id'] = '%s_%d' % (i, j); j += 1
+        ids.add(n['id']); alle.add(w); D.append(n); U.append(('Geraet ohne Platz dazu', n['id']))
+        if isinstance(e.get('stellweg'), dict):   # UEBERNEHMEN_V7
+            idmap[e.get('id')] = n['id']; U.append(('Stellweg am Geraet dazu', n['id']))
+    S = copy.deepcopy(S0); S['dinge'] = D
+    if S.get('entwurf') is not False:   # V2 (Nacht 8 Fund 12): nur die Marke true faellt, ein ausdrueckliches false bleibt
+        S.pop('entwurf', None)
+    for k in ('bausteine', 'ziele'):
+        if isinstance(SE.get(k), dict) and SE[k] != S0.get(k):
+            U += [('%s anders' % k.capitalize().rstrip('e'), x) for x in sorted(set(SE[k]) | set(S0.get(k) or {})) if SE[k].get(x) != (S0.get(k) or {}).get(x)]
+            S[k] = copy.deepcopy(SE[k])
+    um = sorted(set(S0.get('umkehren') or []) | set(SE.get('umkehren') or []))
+    if um:
+        U += [('umkehren dazu', x) for x in um if x not in (S0.get('umkehren') or [])]
+        S['umkehren'] = um
+    # V3 stellwege: je Stellweg mit Frage (adapter mit Baustein und stellwege.<name> im Katalog) sagt der Entwurf mit Baustein und Eintrag, wer stellt -- kein
+    #    Eintrag dort heisst Vorgabe oder niemand, ein Eintrag des Standorts faellt dann (genannt); Eintraege anderer Stellwege bleiben
+    sw0, swe = S0.get('stellwege'), SE.get('stellwege')
+    if isinstance(swe, dict) and idmap:   # UEBERNEHMEN_V7: ding_<id im Entwurf> -> ding_<id am Standort>
+        swe = {(STELLEN_VOR + idmap[a_[len(STELLEN_VOR):]]) if isinstance(a_, str) and a_.startswith(STELLEN_VOR) and a_[len(STELLEN_VOR):] in idmap else a_: v_ for a_, v_ in swe.items()}
+    if (sw0 is None or isinstance(sw0, dict)) and (swe is None or isinstance(swe, dict)):
+        AD = KAT.get('adapter') if isinstance(KAT.get('adapter'), dict) else {}
+        KS = KAT.get('stellwege') if isinstance(KAT.get('stellwege'), dict) else {}
+        gefragt = {a for a, x in AD.items() if isinstance(x, dict) and x.get('baustein') is not None and a in KS} if isinstance(SE.get('bausteine'), dict) else set()
+        sw = dict(sw0 or {})
+        for a in sorted(set(sw0 or {}) | set(swe or {})):
+            if a in (swe or {}):
+                if a not in sw or sw[a] != swe[a]:
+                    U.append(('Stellweg dazu' if a not in sw else 'Stellweg anders', a)); sw[a] = copy.deepcopy(swe[a])
+            elif a in gefragt:
+                U.append(('Stellweg weg', a)); sw.pop(a)
+        if sw != (sw0 or {}):
+            if sw:
+                S['stellwege'] = sw
+            else:
+                S.pop('stellwege', None)
+    # V3 ohne_vorlage: Standort und Entwurf zusammen (eine erklaerte Vorlage, die es inzwischen gibt, wird einfach wieder gelesen -- nie still verloren)
+    ov0, ove = S0.get('ohne_vorlage'), SE.get('ohne_vorlage')
+    if (ov0 is None or isinstance(ov0, list)) and isinstance(ove, list):
+        neu_ = sorted({k_ for k_ in ove if isinstance(k_, str) and k_ not in (ov0 or [])})
+        if neu_:
+            U += [('ohne_vorlage dazu', k_) for k_ in neu_]
+            S['ohne_vorlage'] = list(ov0 or []) + neu_
+    if 'stellen_sperre' in SE and SE['stellen_sperre'] != S0.get('stellen_sperre'):   # UEBERNEHMEN_V7 STELLEN_SPERRE_V1: der Stand der Geraeteliste aus dem Dialog; die Form prueft pruefe()
+        U.append(('Sperre gegen zwei Schreiber dazu' if 'stellen_sperre' not in S0 else 'Sperre gegen zwei Schreiber anders', 'stellen_sperre')); S['stellen_sperre'] = copy.deepcopy(SE['stellen_sperre'])
+    return S, U
+
+
+# -- UEBERNAHME_V1: der Weg der App (neu; alles darueber ist woertlich einrichtung.py) --------------------------------------------------------
+EIGEN_NAME = 'Eigener Standort'
+LEER_VERSION = 'UEBERNAHME_V1'
+
+
+def ist_pruefstandort(S):
+    """wie start.py t4_art: der Pruefstandort heisst 'Pruefstandort...' (er rechnet und stellt nie)."""
+    return isinstance(S, dict) and str(S.get('standort') or '').startswith('Pruefstandort')
+
+
+def leerer_standort(SE=None):
+    """S0 an einem fremden Ort ohne eigenen Standort: kein Ding, kein Baustein, kein Ziel. Der Name kommt aus dem Entwurf (nie 'Pruefstandort...')."""
+    n = SE.get('standort') if isinstance(SE, dict) else None
+    n = n.strip()[:80] if isinstance(n, str) and n.strip() and not n.strip().startswith('Pruefstandort') else EIGEN_NAME
+    return {'version': LEER_VERSION, 'standort': n, 'dinge': [], 'bausteine': {}, 'ziele': {}}
+
+
+def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von):
+    """UEBERNAHME_V1: der Weg der App. basis = die Basis der App (anlage_basis.json), SE = der Entwurf (Marke entwurf: true), KAT = Katalog,
+    steller_von(S) -> {stellweg: steller|None} (basis.anlage.steller_mit), bestanden_von(entities) -> {(stellweg, steller)} (bestanden_tests am
+    Heim des Motors). -> (S, U) wie der Rechner (uebernehmen + nicht_scharf_bauen). Regeln: (1) der Pruefstandort ist nie S0 -- dort beginnt ein
+    leerer Standort und dort stellt heute niemand; (2) Uebernehmen stellt nie: jeder Stellweg mit einem Steller ausser niemand ohne bestandenen
+    Test steht in nicht_scharf (nicht_scharf_bauen); (3) EntwurfAbgelehnt/ValueError: nichts gebaut. Rein bis auf die zwei Funktionen."""
+    if not isinstance(SE, dict) or SE.get('entwurf') is not True or not isinstance(SE.get('dinge'), list):
+        raise EntwurfAbgelehnt('Entwurf: keine Entwurf-Marke ("entwurf": true) oder keine dinge -- abgelehnt')
+    if not isinstance(basis, dict):
+        raise ValueError('Basis: kein Objekt')
+    if basis.get('entwurf') not in (None, False):
+        raise ValueError('Basis: traegt selbst eine Entwurf-Marke')
+    pruef = ist_pruefstandort(basis)
+    S0 = leerer_standort(SE) if pruef else copy.deepcopy(basis)
+    S, U = uebernehmen(S0, SE, KAT)
+    sw_alt = {} if pruef else dict(steller_von(S0) or {})
+    sw_ns = dict(steller_von(S) or {})
+    NS, U_ns = nicht_scharf_bauen(KAT, None if pruef else S0.get('nicht_scharf'), SE.get('nicht_scharf'), sw_alt, sw_ns,
+                                  bestanden_von(stellen_entities(S)), {} if pruef else stellen_entities(S0), stellen_entities(S))
+    if NS:
+        S['nicht_scharf'] = NS
+    else:
+        S.pop('nicht_scharf', None)
+    return S, U + U_ns
+
+
+def zaehlen(U):
+    """-> [(art, anzahl)] sortiert -- die Antwort nennt Arten und Anzahlen, nie Entities."""
+    n = {}
+    for art, _k in U:
+        n[art] = n.get(art, 0) + 1
+    return sorted(n.items())
+
+
+def selftest(kat_pfad=None):
+    """UEBERNAHME_V1: mit dem Katalog der App (anlage/katalog.json neben basis/) und basis/anlage.py (steller_mit, pruefe_mit)."""
+    import importlib.util
+    import tempfile
+    import time
+    ok, fe = 0, []
+
+    def ck(b, t):
+        nonlocal ok
+        if b:
+            ok += 1
+        else:
+            fe.append(t)
+    hier = os.path.dirname(os.path.abspath(__file__))
+    kp = kat_pfad or os.path.join(hier, '..', 'anlage', 'katalog.json')
+    KAT = json.load(open(kp, encoding='utf-8'))
+    sp = importlib.util.spec_from_file_location('ueb_selbst_anlage', os.path.join(hier, 'anlage.py'))
+    A = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(A)
+    stv = lambda S: A.steller_mit(S, KAT)
+    netz = lambda pre: {'id': 'netz', 'art': 'quelle', 'platz': 'netz', 'text': 'Netz', 'kennwerte': {'bezug_ct_kwh': 30}, 'rollen': {'w': 'sensor.%s_netz_w' % pre}}
+    dose = {'id': 'dose', 'art': 'verbraucher', 'platz': None, 'text': 'Steckdose', 'kennwerte': {}, 'rollen': {'w': 'sensor.dose_w'},
+            'stellweg': {'art': 'entity', 'entity': 'switch.dose', 'woerter': {'aus': 'off', 'an': 'on'}, 'normal': {'wort': 'aus', 'text': 'aus'}, 'ablauf_s': 300,
+                         'integration': 'test', 'geraet': 'g1'}}
+    P = {'version': 'T', 'standort': 'Pruefstandort der App (Attrappe)', 'dinge': [netz('pruef')], 'bausteine': {b_: False for b_ in KAT.get('bausteine') or {}},
+         'nicht_scharf': {'hausakku': 'Attrappe'}}
+    SE = {'entwurf': True, 'standort': 'Haus Test', 'dinge': [netz('haus'), dose], 'bausteine': dict(P['bausteine']), 'ziele': {}, 'stellwege': {'ding_dose': 'ha_profil'},
+          'stellen_sperre': {'integrationen': [], 'geraete': []}}
+    kein = lambda ents: set()
+    # 1 Pruefstandort -> leerer Standort, Name aus dem Entwurf, nie 'Pruefstandort', alles nicht scharf
+    S, U = uebernehmen_app(P, SE, KAT, stv, kein)
+    ck(S['standort'] == 'Haus Test' and not ist_pruefstandort(S) and 'entwurf' not in S, '1 Name aus dem Entwurf, Marke weg %s' % S.get('standort'))
+    ck([d['id'] for d in S['dinge']] == ['netz', 'dose'] and all('pruef' not in json.dumps(d) for d in S['dinge']), '1 nichts von der Attrappe bleibt %s' % [d.get('id') for d in S['dinge']])
+    ck(S.get('stellwege') == {'ding_dose': 'ha_profil'} and S.get('nicht_scharf') == {'ding_dose': OHNE_TEST_GRUND % STELLEN_STELLER_TEXT}, '1 Steller ohne Test -> nicht scharf %s' % S.get('nicht_scharf'))
+    ck(('nicht scharf dazu', 'ding_dose') in U and ('Platz dazu', 'netz') in U and ('Geraet ohne Platz dazu', 'dose') in U, '1 Unterschiede genannt %s' % U)
+    ck(A.pruefe_mit(S, KAT) == [], '1 der neue Standort ist heil %s' % A.pruefe_mit(S, KAT)[:2])
+    ck(all(v_ in (None, 'niemand') or k_ in S.get('nicht_scharf', {}) for k_, v_ in stv(S).items()), '2 Uebernehmen stellt nie: jeder Steller ausser niemand steht in nicht_scharf %s' % stv(S))
+    # 3 mit bestandenem Test (Entity gleich) -> scharf erlaubt; Test einer anderen Entity zaehlt nicht
+    S3, _u = uebernehmen_app(P, SE, KAT, stv, lambda ents: {('ding_dose', 'ha_profil')} if ents.get('ding_dose') == 'switch.dose' else set())
+    ck('nicht_scharf' not in S3, '3 bestandener Test -> kein nicht_scharf %s' % S3.get('nicht_scharf'))
+    with tempfile.TemporaryDirectory() as td:
+        q = os.path.join(td, 'einrichtung', 'stellweg_test'); os.makedirs(q)
+        json.dump({'fassung': TEST_FASSUNG, 'ergebnis': 'bestanden', 'stellweg': 'ding_dose', 'steller': 'ha_profil', 'entity': 'switch.andere'}, open(os.path.join(q, 'a.json'), 'w'))
+        S3b, _u = uebernehmen_app(P, SE, KAT, stv, lambda ents: bestanden_tests(td, time.time(), ents))
+        ck(S3b.get('nicht_scharf') == S.get('nicht_scharf'), '3 Test einer anderen Entity zaehlt nicht %s' % S3b.get('nicht_scharf'))
+        json.dump({'fassung': TEST_FASSUNG, 'ergebnis': 'bestanden', 'stellweg': 'ding_dose', 'steller': 'ha_profil', 'entity': 'switch.dose'}, open(os.path.join(q, 'a.json'), 'w'))
+        S3c, _u = uebernehmen_app(P, SE, KAT, stv, lambda ents: bestanden_tests(td, time.time(), ents))
+        ck('nicht_scharf' not in S3c, '3 Bericht am Heim mit derselben Entity -> scharf erlaubt %s' % S3c.get('nicht_scharf'))
+    # 4 zweites Uebernehmen auf einen eigenen Standort: der Rechner-Weg (S0 = Basis, sw_alt aus S0)
+    E4 = dict(json.loads(json.dumps(SE)), dinge=[netz('haus2'), dose])
+    S4, U4 = uebernehmen_app(S3, E4, KAT, stv, kein)
+    ck(S4['standort'] == 'Haus Test' and 'nicht_scharf' not in S4 and ('Rolle anders', 'netz.w') in U4,
+       '4 eigener Standort: S0 = Basis, ein schon stellender Stellweg bleibt scharf %s %s' % (S4.get('nicht_scharf'), U4))
+    S4b, _u = uebernehmen_app(S, E4, KAT, stv, kein)
+    ck(S.get('nicht_scharf') is not None and S4b.get('nicht_scharf') == S.get('nicht_scharf'), '4 war nicht scharf -> bleibt nicht scharf %s' % S4b.get('nicht_scharf'))
+    B4 = json.loads(json.dumps(S3)); B4['dinge'] = [d_ for d_ in B4['dinge'] if d_.get('id') != 'dose']; B4.pop('stellwege', None)
+    S4c, _u = uebernehmen_app(B4, SE, KAT, stv, kein)
+    ck(S4c.get('nicht_scharf') == {'ding_dose': OHNE_TEST_GRUND % STELLEN_STELLER_TEXT}, '4 eigener Standort ohne das Geraet, Entwurf bringt es mit Steller -> nicht scharf %s' % S4c.get('nicht_scharf'))
+    E4d = json.loads(json.dumps(SE)); E4d['bausteine']['hausakku'] = True
+    S4d, _u = uebernehmen_app(B4, E4d, KAT, stv, kein); st4d = stv(S4d).get('hausakku')
+    ck(st4d not in (None, 'niemand') and 'hausakku' in (S4d.get('nicht_scharf') or {}), '4 Baustein neu an, sein Stellweg stellt (%s) -> nicht scharf %s' % (st4d, S4d.get('nicht_scharf')))
+    # 5 Ablehnungen aendern nichts
+    P0 = json.dumps(P, sort_keys=True); SE0 = json.dumps(SE, sort_keys=True)
+    for wie, b_, e_, x_ in (('ohne Marke', P, dict(SE, entwurf=False), EntwurfAbgelehnt), ('ohne dinge', P, dict(SE, dinge=None), EntwurfAbgelehnt),
+                            ('kein dict', P, [], EntwurfAbgelehnt), ('stellwege kaputt', P, dict(SE, stellwege=[1]), EntwurfAbgelehnt),
+                            ('Basis mit Marke', dict(P, entwurf=True), SE, ValueError), ('Basis kein dict', None, SE, ValueError)):
+        try:
+            uebernehmen_app(b_, e_, KAT, stv, kein); ck(False, '5 %s -> keine Ablehnung' % wie)
+        except x_:
+            ck(True, '')
+        except Exception as y_:   # noqa: BLE001
+            ck(False, '5 %s -> %s statt %s' % (wie, type(y_).__name__, x_.__name__))
+    ck(json.dumps(P, sort_keys=True) == P0 and json.dumps(SE, sort_keys=True) == SE0, '5 Basis und Entwurf bleiben unberuehrt')
+    ck(leerer_standort({'standort': 'Pruefstandort X'})['standort'] == EIGEN_NAME and leerer_standort(None)['standort'] == EIGEN_NAME, '6 leerer Standort heisst nie Pruefstandort')
+    ck(zaehlen([('a', 1), ('b', 2), ('a', 3)]) == [('a', 2), ('b', 1)], '7 zaehlen')
+    print('UEBERNAHME_SELBSTTEST %d ok / %d FEHL %s' % (ok, len(fe), fe))
+    return 0 if not fe else 1
+
+
+if __name__ == '__main__':
+    import sys
+    if sys.argv[1:] == ['--selbsttest']:
+        sys.exit(selftest())
+    print('Aufruf: uebernahme.py --selbsttest'); sys.exit(2)

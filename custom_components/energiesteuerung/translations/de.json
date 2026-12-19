@@ -207,7 +207,8 @@
         "menu_options": {
           "geraete": "Ger\u00e4te",
           "ziele": "Ziele des Hauses",
-          "einstellungen": "Einstellungen"
+          "einstellungen": "Einstellungen",
+          "uebernehmen": "Entwurf der Einrichtung \u00fcbernehmen"
         }
       },
       "geraete": {
@@ -281,6 +282,13 @@
       "satz": {
         "title": "Passt das so?",
         "description": "So lautet die Regel f\u00fcr {name}:\n\n**{satz}**\n\n{hinweis}"
+      },
+      "uebernehmen": {
+        "title": "Entwurf \u00fcbernehmen",
+        "description": "Die Einrichtung hat einen Entwurf geschrieben. So w\u00fcrde der Standort der App:\n\n{text}\n\nNichts schaltet dadurch: jedes Ger\u00e4t pr\u00fcfst du danach einzeln und schaltest es dann ein.",
+        "data": {
+          "was": "Was soll geschehen?"
+        }
       }
     },
     "error": {

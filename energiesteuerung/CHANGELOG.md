@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0
+
+- **Entwurf &uuml;bernehmen ohne Rechner:** die App nimmt den Entwurf der Einrichtung als Standort an (Vorschau, &Uuml;bernehmen, Verwerfen
+  &uuml;ber die Integration 1.20.0). Jedes Ger&auml;t mit Steller bleibt bis zu seinem Schalt-Test ausgeschaltet; die alte Fassung kommt in die Sicherung.
+- Ein &uuml;bernommener Standort hat Vorrang vor der Option `pruefstandort`. Mit eigenem Rechner lehnt die App das &Uuml;bernehmen ab.
+
 ## 0.22.1
 
 - Ein Ger&auml;t braucht keine Automation in Home Assistant mehr: ein anderes Ger&auml;t kann es direkt nennen (&bdquo;darf beim Start

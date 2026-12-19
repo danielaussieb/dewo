@@ -18,17 +18,16 @@ Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
 - **Die ersten Wochen lernt es:** wie dein Haus W&auml;rme braucht und wie viel Strom das Dach bringt, lernt die Steuerung aus deinen
   eigenen Werten. Am Anfang sind Plan und Prognose deshalb grob.
 
-## Stand dieser Fassung (App 0.22.1, Integration 1.19.1) &ndash; ein Pilot
+## Stand dieser Fassung (App 0.23.0, Integration 1.20.0) &ndash; ein Pilot
 
 - L&auml;uft seit Monaten an einem Standort mit eigenem Rechner; an einem fremden Standort ist sie ein **Pilot**.
 - Installation, Einrichtung (Dialog), die Seite &bdquo;Strom + W&auml;rme&ldquo;, Ger&auml;te mit Schalt-Test, &bdquo;Anhalten&ldquo; und **&bdquo;Protokoll herunterladen&ldquo;**
   gehen ganz in der Oberfl&auml;che.
 - Ein eigener Standort startet im **Leselauf**: die App liest, zeichnet auf und plant; geschaltet wird nur, was einen Schalt-Test
   bestanden hat und eingeschaltet ist.
-- **Noch nicht in der Oberfl&auml;che:** das &Uuml;bernehmen der Einrichtung in die App. Der Dialog speichert einen Entwurf; bis es daf&uuml;r einen
-  Knopf gibt, startet die App an einem neuen Standort nur mit dem **Pr&uuml;fstandort aus Attrappen** (sie zeigt, dass alles l&auml;uft, rechnet
-  aber nicht mit deinen Werten) oder mit einer Standort-Datei, die jemand mit dem Werkzeug der Einrichtung gebaut hat und die du in den
-  Konfigurationsordner der App legst. Den Weg beschreibt [DOCS.md](DOCS.md).
+- **Neu: &Uuml;bernehmen in der Oberfl&auml;che.** Der Dialog speichert einen Entwurf; unter &bdquo;Konfigurieren&ldquo; &uuml;bernimmst du ihn als Standort
+  der App (zeigt vorher, was sich &auml;ndert; schaltet nie etwas; zur&uuml;ck mit &bdquo;verwerfen&ldquo;). Danach die App einmal neu starten. Den Weg
+  beschreibt [DOCS.md](DOCS.md).
 
 ## Installation kurz
 

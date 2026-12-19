@@ -1,5 +1,16 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V19 (19.12.2026, Paket 19 P2 Protokoll-Export; Schalter PROTOKOLL unten, Rueckweg sed auf False -- dann wie V18):
+"""motor.py -- MOTOR_V20 (19.12.2026, Paket 20a P1 Uebernehmen ohne Rechner; Schalter UEBERNAHME_APP unten, Rueckweg sed auf False -- dann wie V19):
+  UEBERNAHME_APP_V1 POST /api/v1/uebernehmen {aktion zeigen|uebernehmen|verwerfen, entwurf?, von?} (LAN + Schluessel wie die anderen, Body bis 512 KiB):
+                    nur in der App (anlage_basis.json da, sonst 409) und nur ohne Rechner (im Konfigurationsordner weder anlage.json noch rechner.json
+                    noch .motor_schluessel, sonst 409 "der Standort gehoert dem Rechner"); kein Stellweg scharf (sonst 409). Die Regel ist die des
+                    Rechners (basis/uebernahme.py, Gate uebernahme_gleich): am Pruefstandort beginnt ein leerer Standort, jeder Stellweg ohne bestandenen
+                    Test (Berichte unter ~/einrichtung/stellweg_test) steht in nicht_scharf -- Uebernehmen stellt nie. pruefe() am Ergebnis (und mit dem
+                    Overlay) muss leer sein, sonst 400 und nichts geschrieben. Schreiben unter motor.lock: Sicherung der alten Basis
+                    (ANLAGE_DIR/sicherung_uebernahme, letzte 10) -> Marke ANLAGE_DIR/uebernommen.json -> Basis und anlage.json atomar. verwerfen: die
+                    juengste Sicherung zurueck (die aktuelle vorher gesichert); war sie der Pruefstandort, faellt die Marke. Antwort: Arten und Anzahlen
+                    der Unterschiede, nicht_scharf mit Grund, Befunde, basis_md5, handgriff "App neu starten". Am Pruefstandort oeffnet der Schluessel
+                    nur diesen Pfad: jeder andere POST -> 409.
+motor.py -- MOTOR_V19 (19.12.2026, Paket 19 P2 Protokoll-Export; Schalter PROTOKOLL unten, Rueckweg sed auf False -- dann wie V18):
   PROTOKOLL_EXPORT_V1 GET /api/v1/protokoll?tage=N|alles (N 1..400, Vorgabe 7) -- nur LAN UND mit dem Schluessel im Kopf X-Motor-Schluessel
                     (wie POST; falscher/fehlender Kopf 401); liegt am Motor kein Schluessel (Pruefstandort), auch ohne Kopf (Schalter
                     PROTOKOLL_OHNE_SCHLUESSEL; aus: 503); hoechstens ein Export zugleich (sonst 429). Antwort: ein tgz
@@ -239,7 +250,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V19'   # PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V20'   # UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -301,6 +312,7 @@ ANMELDUNG_ABLAUF = True   # ANMELDUNG_ABLAUF_V1 (MOTOR_V16, ZP S4). Rueckweg: se
 EINSTELLUNG_DA = True   # EINSTELLUNG_DA_V1 (MOTOR_V16, Nachbesserung 2). Rueckweg: sed -i 's/^EINSTELLUNG_DA = True/EINSTELLUNG_DA = False/' motor/motor.py
 PLAN_ANMELDUNG = True   # PLAN_ANMELDUNG_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PLAN_ANMELDUNG = True/PLAN_ANMELDUNG = False/' motor/motor.py
 PROBE_KLARTEXT = True   # PROBE_KLARTEXT_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PROBE_KLARTEXT = True/PROBE_KLARTEXT = False/' motor/motor.py
+UEBERNAHME_APP = True   # UEBERNAHME_APP_V1 (MOTOR_V20, Paket 20a). Rueckweg: sed -i 's/^UEBERNAHME_APP = True/UEBERNAHME_APP = False/' motor/motor.py
 PLAN_ANSTOSS = True   # PLAN_ANSTOSS_V1 (MOTOR_V17). Rueckweg: sed -i 's/^PLAN_ANSTOSS = True/PLAN_ANSTOSS = False/' motor/motor.py
 PLAN_AUFTRAG_DATEI, PLAN_AUFTRAG_FASSUNG = 'plan_auftrag.json', 'PLAN_AUFTRAG_V1'   # PLAN_ANSTOSS_V1: im Motor-Ordner; Leser start.py PLAN_NACH_GERAET_V1
 LAGE_DATEI, LAGE_FASSUNG = 'standort_lage.json', 'STANDORT_LAGE_V1'   # STANDORT_LAGE_ZUSTAND_V1: im Standort-Ordner, Schreiber start.py (STANDORT_LAGE_V1)
@@ -310,6 +322,10 @@ ANMELDUNG_ENDE_HALTEN_S = 86400   # ANMELDUNG_ABLAUF_V1: so lange zeigt der Zust
 STANDORT_PFAD = '/api/v1/standort'          # STANDORT_APP_V1
 STELLWEG_TEST_PFAD = '/api/v1/stellweg_test'   # STELLWEG_TEST_APP_V1
 ANMELDUNG_PFAD = '/api/v1/anmeldung'        # ANMELDUNG_V1
+UEBERNEHMEN_PFAD = '/api/v1/uebernehmen'    # UEBERNAHME_APP_V1: der Entwurf der Einrichtung wird die Basis (nur App, nur ohne Rechner)
+UEBERNEHMEN_BODY_MAX = 512 * 1024           # UEBERNAHME_APP_V1: ein ganzer Entwurf
+SICHERUNG_UEB, SICHERUNG_UEB_N = 'sicherung_uebernahme', 10   # UEBERNAHME_APP_V1: die letzten 10 Basen vor einem Uebernehmen/Verwerfen
+UEB_MARKE, UEB_FASSUNG = 'uebernommen.json', 'UEBERNAHME_APP_V1'   # UEBERNAHME_APP_V1: start.py laesst dann die Attrappe weg
 OVERLAY_DATEI, OVERLAY_FASSUNG = 'anlage_app.json', 'ANLAGE_APP_V1'   # STANDORT_APP_V1: im Standort-Ordner der App (ANLAGE_DIR), Eigentuemer dieser Motor
 BASIS_DATEI = 'anlage_basis.json'           # STANDORT_APP_V1: die Basis, die start.py (APP_START_V20) dort ablegt
 OVERLAY_MAX = 256 * 1024                    # STANDORT_APP_V1: groesser = kaputt
@@ -432,7 +448,8 @@ def probe_art(G):   # PROBE_V1: wie basis/treiber_geraet.py probe_art
 
 
 def post_v16():   # MOTOR_V16: die neuen POST-Pfade, je an ihrem Schalter
-    return tuple(p_ for p_, an_ in ((STANDORT_PFAD, STANDORT_APP), (STELLWEG_TEST_PFAD, STELLWEG_TEST_APP), (ANMELDUNG_PFAD, ANMELDUNG)) if an_)
+    return tuple(p_ for p_, an_ in ((STANDORT_PFAD, STANDORT_APP), (STELLWEG_TEST_PFAD, STELLWEG_TEST_APP), (ANMELDUNG_PFAD, ANMELDUNG),
+                                    (UEBERNEHMEN_PFAD, UEBERNAHME_APP)) if an_)   # UEBERNAHME_APP_V1
 
 
 def _test_starten(cmd, env, log_):   # STELLWEG_TEST_APP_V1: eigener Prozess (eigene Sitzung), Ausgabe ins Protokoll
@@ -2278,6 +2295,8 @@ class Motor:
         if fd is None:
             return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
         try:
+            if UEBERNAHME_APP and getattr(self, 'neustart_noetig', False):   # ZP 20a/2: eine Uebernahme kam zwischen Pruefung und Sperre
+                return 409, {'ok': False, 'grund': 'Standort neu \u00fcbernommen oder verworfen -- erst die App neu starten'}
             alt, g_ = overlay_lesen(ad)
             if g_:
                 return 409, {'ok': False, 'grund': '%s -- nicht \u00fcberschrieben (erst von Hand pr\u00fcfen)' % g_}
@@ -2400,6 +2419,214 @@ class Motor:
             self._plan_anstossen('standort %s%s' % (aktion, (' ' + gid) if gid else ''))   # PLAN_ANSTOSS_V1
             return 200, {'ok': True, 'aktion': aktion, 'id': gid, 'stellweg': ('ding_' + gid) if gid else None, 'befunde': bef_m[:20],
                          'overlay_md5': hashlib.md5(open(op, 'rb').read()).hexdigest()[:8]}
+        finally:
+            os.close(fd)
+
+    # -- MOTOR_V20 UEBERNAHME_APP_V1 (Paket 20a P1): der Entwurf der Einrichtung wird die Basis der App -- ohne Rechner
+    def _am_pruefstandort(self):   # UEBERNAHME_APP_V1: Standort der App heisst 'Pruefstandort...' (wie start.py t4_art)
+        """Nur in der App (anlage_basis.json da; der Rechner hat keine -> nein). Dort fail-closed (ZP 20a): anlage.json oder Basis heisst so oder
+        ist unlesbar -> ja."""
+        ad = self._ordner()
+        if ad is None or not os.path.lexists(os.path.join(ad, BASIS_DATEI)):
+            return False
+        for n_ in ('anlage.json', BASIS_DATEI):
+            try:
+                with open(os.path.join(ad, n_), 'rb') as f:
+                    d = json.loads(f.read().decode('utf-8'))
+                if not isinstance(d, dict) or str(d.get('standort') or '').startswith('Pruefstandort'):
+                    return True
+            except (OSError, ValueError, UnicodeDecodeError):
+                return True
+        return False
+
+    def _aktiv_scharf(self, A, P, KAT, basis, sws):   # UEBERNAHME_APP_V1 (ZP 20a MUSS 2): welche Stellwege stellen heute wirklich?
+        """-> [Stellweg] mit Steller ausser niemand, nicht in nicht_scharf der Basis und scharf nach der Regel von /scharf (Katalog-Stellweg mit Test:
+        ohne Eintrag an; Geraet: nur Eintrag true). sws None (Datei kaputt) = alle aus."""
+        if sws is None:
+            return []
+        mit = self.schutz_stellwege()[0]
+        ns = basis.get('nicht_scharf') if isinstance(basis.get('nicht_scharf'), dict) else {}
+        with self.lock:
+            st = P.steller_mit(basis, kat=KAT)
+        out = []
+        for n_, w_ in sorted(st.items()):
+            if w_ in (None, 'niemand') or n_ in ns:
+                continue
+            e_ = sws.get(n_)
+            an_ = (e_ is None or e_.get('scharf') is True) if n_ in mit else (isinstance(e_, dict) and e_.get('scharf') is True)
+            if an_:
+                out.append(n_)
+        return out
+
+    def _rechner_da(self):   # UEBERNAHME_APP_V1: -> Grund oder None. Mit Rechner gehoert der Standort ihm (nie zwei Schreiber)
+        k = os.environ.get('ES_KONFIG') or '/config'
+        for n_, t_ in (('anlage.json', 'Standort im Konfigurationsordner (anlage.json)'), ('rechner.json', 'eigener Rechner (rechner.json)'),
+                       ('.motor_schluessel', 'Schl\u00fcssel vom Rechner')):
+            try:
+                if os.path.lexists(os.path.join(k, n_)):
+                    return t_
+            except (OSError, ValueError):
+                return 'Konfigurationsordner nicht lesbar'
+        return None
+
+    def _pruef_instanz(self, A):   # UEBERNAHME_APP_V1: dieselbe eigene Instanz wie _pruefe (nie die des Motors)
+        import importlib.util
+        with self.lock:
+            if self.pruef_mod is None:
+                sp_ = importlib.util.spec_from_file_location('motor_pruef_anlage', A.__file__)
+                m_ = importlib.util.module_from_spec(sp_)
+                sp_.loader.exec_module(m_)
+                self.pruef_mod = m_
+            return self.pruef_mod
+
+    def _ueb_mod(self, A):   # UEBERNAHME_APP_V1: basis/uebernahme.py neben basis/anlage.py (eigene Instanz, einmal)
+        import importlib.util
+        if getattr(self, 'ueb_mod', None) is None:
+            q = os.path.join(os.path.dirname(os.path.abspath(A.__file__)), 'uebernahme.py')
+            try:   # die Import-Kette nimmt das Modul ins Paket der App (dewo_baum); gilt nur, wenn es neben dem geladenen anlage.py liegt
+                from basis import uebernahme as m_
+                if os.path.abspath(m_.__file__) != os.path.abspath(q):
+                    raise ImportError('anderes basis')
+            except ImportError:
+                sp_ = importlib.util.spec_from_file_location('motor_uebernahme', q)
+                m_ = importlib.util.module_from_spec(sp_)
+                sp_.loader.exec_module(m_)
+            self.ueb_mod = m_
+        return self.ueb_mod
+
+    def _basis_sichern(self, ad, roh):   # UEBERNAHME_APP_V1: die alte Basis in die Sicherung (die letzten SICHERUNG_UEB_N)
+        sd = os.path.join(ad, SICHERUNG_UEB)
+        os.makedirs(sd, exist_ok=True)
+        z = os.path.join(sd, 'anlage_basis_%s_%s.json' % (time.strftime('%Y%m%d_%H%M%S', time.localtime(self.uhr())), hashlib.md5(roh).hexdigest()[:8]))
+        bytes_atomar(z, roh)
+        for x_ in sorted(f_ for f_ in os.listdir(sd) if f_.startswith('anlage_basis_') and f_.endswith('.json'))[:-SICHERUNG_UEB_N]:
+            os.remove(os.path.join(sd, x_))
+        return z
+
+    def _basis_setzen(self, A, ad, neu_b, alt_ov):   # UEBERNAHME_APP_V1: Basis und anlage.json atomar (mit Overlay: merge_app, sonst Byte fuer Byte die Basis)
+        bytes_atomar(os.path.join(ad, BASIS_DATEI), neu_b)
+        if alt_ov is not None:
+            _bef, merged_u, _bm = self._befunde_neu(A, json.loads(neu_b.decode('utf-8')), None, alt_ov)
+            schutz_atomar(os.path.join(ad, 'anlage.json'), merged_u)
+        else:
+            bytes_atomar(os.path.join(ad, 'anlage.json'), neu_b)
+        try:
+            A.neu_laden()
+        except Exception:   # noqa: BLE001
+            pass
+
+    def uebernehmen_schreiben(self, body):   # UEBERNAHME_APP_V1 (MOTOR_V20)
+        """POST /api/v1/uebernehmen {aktion zeigen|uebernehmen|verwerfen, entwurf?, von?} mit gutem Schluessel -> (code, Antwort). Nur die App (Basis-Datei
+        da), nur ohne Rechner (_rechner_da). zeigen: rechnet, schreibt nie. uebernehmen: uebernahme.uebernehmen_app (Regel des Rechners, am Pruefstandort ein
+        leerer Standort; jeder Stellweg ohne bestandenen Test nicht scharf) -> pruefe() am Ergebnis leer, sonst 400 und nichts geschrieben -> Sicherung der
+        alten Basis -> Marke uebernommen.json -> Basis + anlage.json atomar. verwerfen: die juengste Sicherung zurueck (die aktuelle Basis vorher gesichert),
+        die Marke faellt, wenn die alte Basis der Pruefstandort war. Die Antwort nennt Arten und Anzahlen, die Gruende von nicht_scharf und die Befunde."""
+        aktion = body.get('aktion')
+        if aktion not in ('zeigen', 'uebernehmen', 'verwerfen'):
+            return 400, {'ok': False, 'fehler': 'aktion: zeigen, uebernehmen oder verwerfen'}
+        von = _von_text(body.get('von')) if body.get('von') is not None else 'App'
+        if von is None or len(str(body.get('von') or '')) > VON_MAX:
+            return 400, {'ok': False, 'fehler': 'von ist kein Text oder l\u00e4nger als %d Zeichen' % VON_MAX}
+        g_r = self._rechner_da()
+        if g_r:
+            return 409, {'ok': False, 'grund': 'der Standort geh\u00f6rt dem Rechner (%s) -- dort \u00fcbernimmt einrichtung.py, nie die App' % g_r}
+        fd = self._schutz_sperre()
+        if fd is None:
+            return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
+        try:
+            L = self._standort_lage()   # ZP 20a/2: Basis erst unter motor.lock lesen (kein Wettlauf mit einer zweiten Uebernahme oder /standort)
+            if L[0] is None:
+                return L[2], {'ok': False, 'grund': L[1]}
+            A, ad, basis, roh = L
+            alt_ov, g_ov = overlay_lesen(ad)
+            if g_ov:
+                return 409, {'ok': False, 'grund': '%s -- nicht \u00fcberschrieben (erst von Hand pr\u00fcfen)' % g_ov}
+            KAT = A.katalog()
+            P = self._pruef_instanz(A)
+            scharf_ = self._aktiv_scharf(A, P, KAT, basis, scharf_lesen(self.ort))
+            if aktion != 'zeigen' and scharf_:
+                return 409, {'ok': False, 'grund': 'scharf: %s -- erst \u201eScharf aus\u201c, dann %s' % (', '.join(scharf_[:5]), aktion)}
+            mk = os.path.join(ad, UEB_MARKE)
+            if aktion == 'verwerfen':
+                sd = os.path.join(ad, SICHERUNG_UEB)
+                try:
+                    ls_ = sorted(f_ for f_ in os.listdir(sd) if f_.startswith('anlage_basis_') and f_.endswith('.json'))
+                except OSError:
+                    ls_ = []
+                if not os.path.lexists(mk) or not ls_:
+                    return 409, {'ok': False, 'grund': 'nichts zu verwerfen (keine \u00dcbernahme oder keine Sicherung)'}
+                q = os.path.join(sd, ls_[-1])
+                with open(q, 'rb') as f:
+                    alt_b = f.read()
+                alt_d = json.loads(alt_b.decode('utf-8'))
+                if not isinstance(alt_d, dict):
+                    return 409, {'ok': False, 'grund': 'Sicherung kein Standort -- nichts ge\u00e4ndert'}
+                with self.lock:
+                    b_alt = [str(x) for x in P.pruefe_mit(alt_d, kat=KAT)]
+                if b_alt:
+                    return 409, {'ok': False, 'grund': 'die Sicherung hat Befunde am heutigen Katalog -- nichts ge\u00e4ndert', 'befunde': b_alt[:20]}
+                if alt_ov is not None:   # ZP 20a/2: wie beim Uebernehmen -- nie schreiben, wenn das Overlay an der Sicherung einen Befund hat
+                    try:
+                        b_ov, _m, _bm = self._befunde_neu(A, alt_d, None, alt_ov)
+                    except Exception as x:   # noqa: BLE001
+                        return 500, {'ok': False, 'fehler': 'Pr\u00fcfung mit dem Overlay gescheitert: %s' % str(x)[:160]}
+                    if b_ov:
+                        return 409, {'ok': False, 'grund': 'die Sicherung hat mit dem Overlay der Oberfl\u00e4che Befunde -- nichts ge\u00e4ndert', 'befunde': b_ov[:20]}
+                self.neustart_noetig = True   # ZP 20a/2: Riegel vor dem ersten Schreiben
+                bytes_atomar(os.path.join(sd, 'verworfen_%s_%s.json' % (time.strftime('%Y%m%d_%H%M%S', time.localtime(self.uhr())), hashlib.md5(roh).hexdigest()[:8])), roh)
+                for x_ in sorted(f_ for f_ in os.listdir(sd) if f_.startswith('verworfen_') and f_.endswith('.json'))[:-SICHERUNG_UEB_N]:
+                    os.remove(os.path.join(sd, x_))
+                pruef_ = str(alt_d.get('standort') or '').startswith('Pruefstandort')
+                self._basis_setzen(A, ad, alt_b, alt_ov)
+                os.remove(q)   # ZP 20a: erst nach dem Setzen -- ein Absturz davor laesst die Sicherung liegen
+                if pruef_:
+                    os.remove(mk)
+                self._schutz_log('uebernehmen verworfen (von %s)' % von)
+                self._plan_anstossen('uebernehmen verworfen')
+                return 200, {'ok': True, 'aktion': aktion, 'standort': str(alt_d.get('standort') or '')[:80], 'pruefstandort': pruef_,
+                             'basis_md5': hashlib.md5(alt_b).hexdigest()[:8], 'handgriff': 'App neu starten'}
+            SE = body.get('entwurf')
+            UM = self._ueb_mod(A)
+            with self.lock:   # ZP 20a MUSS 1: die eigene Pruef-Instanz teilt ihren Zwischenspeicher mit _pruefe (GET-Threads)
+                try:
+                    S, U = UM.uebernehmen_app(basis, SE, KAT, lambda S_: P.steller_mit(S_, kat=KAT),
+                                              lambda e_: UM.bestanden_tests(self.home, self.uhr(), e_))
+                except UM.EntwurfAbgelehnt as x:
+                    return 400, {'ok': False, 'grund': 'Entwurf abgelehnt -- nichts ge\u00e4ndert', 'befund': str(x)[:400]}
+                except ValueError as x:
+                    return 400, {'ok': False, 'grund': 'nicht \u00fcbernehmbar -- nichts ge\u00e4ndert', 'befund': str(x)[:400]}
+                bef = [str(x) for x in P.pruefe_mit(S, kat=KAT)]
+            ns_ = S.get('nicht_scharf') if isinstance(S.get('nicht_scharf'), dict) else {}
+            neu_b = (json.dumps(S, ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+            aw = {'aktion': aktion, 'standort': str(S.get('standort') or '')[:80], 'unterschiede': [[a_, n_] for a_, n_ in UM.zaehlen(U)],
+                  'nicht_scharf': {k_: str(v_)[:160] for k_, v_ in sorted(ns_.items())}, 'befunde': bef[:20], 'basis_md5': hashlib.md5(neu_b).hexdigest()[:8],
+                  'pruefstandort_vorher': UM.ist_pruefstandort(basis)}
+            if bef:
+                return 400, dict(aw, ok=False, befund='; '.join(bef[:20])[:1000], grund='Befund am neuen Standort -- nichts geschrieben')
+            if alt_ov is not None:
+                try:
+                    b_ov, _m, _bm = self._befunde_neu(A, S, None, alt_ov)
+                except Exception as x:   # noqa: BLE001 -- nie schreiben, wenn die Pruefung wirft
+                    return 500, {'ok': False, 'fehler': 'Pr\u00fcfung mit dem Overlay gescheitert: %s' % str(x)[:160]}
+                if b_ov:
+                    return 400, dict(aw, ok=False, befund='; '.join(b_ov[:20])[:1000], grund='neuer Befund mit dem Overlay der Oberfl\u00e4che -- nichts geschrieben')
+            if aktion == 'zeigen':
+                return 200, dict(aw, ok=True, geschrieben=False)
+            if neu_b == roh:
+                return 200, dict(aw, ok=True, geschrieben=False, grund='schon so')
+            self.neustart_noetig = True   # ZP 20a/2: Riegel vor dem ersten Schreiben -- bis zum Neustart der App gilt der Pruefstandort-Riegel weiter
+            self._basis_sichern(ad, roh)
+            vorher = {}
+            try:
+                vorher = json.load(open(mk, encoding='utf-8')) if os.path.isfile(mk) and not os.path.islink(mk) else {}
+            except (OSError, ValueError):
+                vorher = {}
+            schutz_atomar(mk, {'fassung': UEB_FASSUNG, 'um': jetzt_iso(self.uhr()), 'von': von, 'basis_md5': aw['basis_md5'],
+                               'erstes': (vorher.get('erstes') if isinstance(vorher, dict) and vorher.get('erstes') else jetzt_iso(self.uhr()))})
+            self._basis_setzen(A, ad, neu_b, alt_ov)
+            self._schutz_log('uebernehmen %s (von %s)' % (aw['basis_md5'], von))
+            self._plan_anstossen('uebernehmen %s' % aw['basis_md5'])
+            return 200, dict(aw, ok=True, geschrieben=True, handgriff='App neu starten')
         finally:
             os.close(fd)
 
@@ -2879,6 +3106,12 @@ class Motor:
 
     def schreibweg(self, pfad, body):
         """ein POST mit gutem Schluessel -> (code, Antwort). Schreibt unter motor.lock."""
+        if UEBERNAHME_APP and pfad == UEBERNEHMEN_PFAD:   # UEBERNAHME_APP_V1 (V20)
+            return self.uebernehmen_schreiben(body)
+        if UEBERNAHME_APP and pfad != '/api/v1/not_aus' and getattr(self, 'neustart_noetig', False):   # UEBERNAHME_APP_V1 (ZP 20a): bis zum Neustart nur Uebernehmen
+            return 409, {'ok': False, 'grund': 'Standort neu \u00fcbernommen oder verworfen -- erst die App neu starten'}
+        if UEBERNAHME_APP and pfad != '/api/v1/not_aus' and self._am_pruefstandort():   # UEBERNAHME_APP_V1: am Pruefstandort oeffnet der Schluessel nur das Uebernehmen (Not-Aus geht immer)
+            return 409, {'ok': False, 'grund': 'Pr\u00fcfstandort: hier stellt und \u00e4ndert die App nichts -- erst den Entwurf der Einrichtung \u00fcbernehmen'}
         if PROBE and pfad == PROBE_PFAD:   # PROBE_V1 (V15)
             return self.probe_schreiben(body)
         if STANDORT_APP and pfad == STANDORT_PFAD:   # STANDORT_APP_V1 (V16)
@@ -3563,7 +3796,7 @@ class Motor:
                         raise ValueError
                 except ValueError:
                     return self._antwort(400, {'fehler': 'Content-Length kaputt'})
-                bmax = STANDORT_BODY_MAX if u.path == STANDORT_PFAD else BODY_MAX   # STANDORT_APP_V1: ein Geraete-Block passt nicht in 4 KiB
+                bmax = STANDORT_BODY_MAX if u.path == STANDORT_PFAD else (UEBERNEHMEN_BODY_MAX if u.path == UEBERNEHMEN_PFAD else BODY_MAX)   # STANDORT_APP_V1; UEBERNAHME_APP_V1
                 if n > bmax:
                     self._wegwerfen(min(n, 65536))
                     return self._antwort(413, {'fehler': 'Body gr\u00f6\u00dfer als %d Byte' % bmax})
@@ -4755,6 +4988,7 @@ def selbsttest():
         selbsttest_geraete_zustand(ck, tmp)   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (MOTOR_V13)
         selbsttest_probe(ck, tmp)   # PROBE_V1 (MOTOR_V15)
         selbsttest_v16(ck, tmp)   # MOTOR_V16: STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1, Gleich-Probe
+        selbsttest_uebernahme(ck, tmp)   # MOTOR_V20: UEBERNAHME_APP_V1
     except Exception:
         ck(False, 'Ausnahme im Selbsttest: %s' % traceback.format_exc(limit=4).strip().replace(chr(10), ' | ')[-600:])
     finally:
@@ -6079,6 +6313,160 @@ class _AnlageStandort(_AnlageProbe):   # MOTOR_V16: dazu merge_app (Attrappe nac
         return [dict(x_, wert=e_.get(x_['id'], 80), quelle='app' if x_['id'] in e_ else 'vorgabe', entity=s.EIN_ENT.get(x_['id'])) for x_ in s.EIN]
 
 
+def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem echten basis/anlage.py, basis/uebernahme.py und dem Katalog neben motor/
+    import http.client
+    import importlib.util
+    import secrets
+    global UEBERNAHME_APP
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    qa, qu, qk = (os.path.join(root, 'basis', 'anlage.py'), os.path.join(root, 'basis', 'uebernahme.py'), os.path.join(root, 'anlage', 'katalog.json'))
+    if not all(os.path.isfile(x_) for x_ in (qa, qu, qk)):
+        ck(False, 'UEBERNAHME_APP_V1: basis/anlage.py, basis/uebernahme.py oder anlage/katalog.json fehlt neben motor/')
+        return
+    hs = os.path.join(tmp, 'hs_ueb')
+    ort, an, kf = os.path.join(hs, 'motor'), os.path.join(hs, 'anlage'), os.path.join(tmp, 'konfig_ueb')
+    for d_ in (ort, an, kf):
+        os.makedirs(d_)
+    shutil.copyfile(qk, os.path.join(an, 'katalog.json'))
+    KAT = json.load(open(qk, encoding='utf-8'))
+    json.dump({'port': 0, 'bind': '127.0.0.1'}, open(os.path.join(ort, 'motor.json'), 'w'))
+    alt_env = {k_: os.environ.get(k_) for k_ in ('ANLAGE_DIR', 'ES_KONFIG', MARKER_UMGEBUNG)}
+    os.environ['ANLAGE_DIR'], os.environ['ES_KONFIG'] = an, kf
+    os.environ.pop(MARKER_UMGEBUNG, None)
+    sp_ = importlib.util.spec_from_file_location('motor_selbst_anlage', qa)
+    A = importlib.util.module_from_spec(sp_)
+    sp_.loader.exec_module(A)
+    netz = lambda pre, kw=True: {'id': 'netz', 'art': 'quelle', 'platz': 'netz', 'text': 'Netz', 'kennwerte': {'bezug_ct_kwh': 30} if kw else {}, 'rollen': {'w': 'sensor.%s_netz_w' % pre}}
+    dose = {'id': 'dose', 'art': 'verbraucher', 'platz': None, 'text': 'Steckdose', 'kennwerte': {}, 'rollen': {'w': 'sensor.dose_w'},
+            'stellweg': {'art': 'entity', 'entity': 'switch.dose', 'woerter': {'aus': 'off', 'an': 'on'}, 'normal': {'wort': 'aus', 'text': 'aus'}, 'ablauf_s': 300,
+                         'integration': 'test', 'geraet': 'g1'}}
+    BZ = {b_: False for b_ in KAT.get('bausteine') or {}}
+    P = {'version': 'T', 'standort': 'Pruefstandort der App (Attrappe)', 'dinge': [netz('pruef')], 'bausteine': BZ, 'nicht_scharf': {n_: 'Attrappe' for n_ in KAT.get('stellwege') or {}}}
+    SE = {'entwurf': True, 'standort': 'Haus Test', 'dinge': [netz('haus'), dose], 'bausteine': dict(BZ), 'ziele': {}, 'stellwege': {'ding_dose': 'ha_profil'},
+          'stellen_sperre': {'integrationen': [], 'geraete': []}}
+    pa, pb, mk = os.path.join(an, 'anlage.json'), os.path.join(an, BASIS_DATEI), os.path.join(an, UEB_MARKE)
+    PB = (json.dumps(P, ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+    open(pa, 'wb').write(PB)
+    j = [float(int(time.time()))]
+    m = None
+    try:
+        m = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+                  basis=(A, _TreiberAttrappe), uhr=lambda: j[0])
+        m.herzschlag = j[0]
+        port = m.http_start()
+        S = secrets.token_hex(32)
+        with open(os.path.join(ort, SCHLUESSEL_DATEI), 'w') as f:
+            f.write(S + '\n')
+
+        def post(pfad, body, kopf=True):
+            c = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
+            b = json.dumps(body).encode()
+            h_ = {'Content-Length': str(len(b))}
+            if kopf:
+                h_[SCHLUESSEL_KOPF] = S
+            c.request('POST', pfad, body=b, headers=h_)
+            r = c.getresponse()
+            out = (r.status, json.loads(r.read().decode('utf-8')))
+            c.close()
+            return out
+        lesen = lambda p_: open(p_, 'rb').read() if os.path.exists(p_) else None
+        st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'uebernehmen', 'entwurf': SE})
+        ck(st == 409 and lesen(pb) is None and lesen(pa) == PB, 'UEBERNAHME_APP_V1 ohne anlage_basis.json (Rechner) -> 409, nichts geschrieben (%s %s)' % (st, a_.get('grund')))
+        open(pb, 'wb').write(PB)
+        st, a_ = post(STANDORT_PFAD, {'aktion': 'ziele', 'ziele': {'optimierung': 'netz'}})
+        ck(st == 409 and 'Pr\u00fcfstandort' in str(a_.get('grund')) and not os.path.exists(os.path.join(an, OVERLAY_DATEI)), 'UEBERNAHME_APP_V1 am Pruefstandort: anderer POST -> 409 (%s %s)' % (st, a_))
+        st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'uebernehmen', 'entwurf': SE}, kopf=False)
+        ck(st == 401 and lesen(pb) == PB, 'UEBERNAHME_APP_V1 ohne Schluessel -> 401, nichts geschrieben')
+        st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'zaubern'})
+        ck(st == 400 and lesen(pb) == PB, 'UEBERNAHME_APP_V1 aktion unbekannt -> 400')
+        st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'zeigen', 'entwurf': SE})
+        ck(st == 200 and a_.get('geschrieben') is False and a_.get('nicht_scharf', {}).get('ding_dose', '').startswith('ohne bestandenen Stellweg-Test') and a_.get('befunde') == []
+           and a_.get('standort') == 'Haus Test' and a_.get('pruefstandort_vorher') is True and lesen(pb) == PB and lesen(pa) == PB and not os.path.exists(mk),
+           'UEBERNAHME_APP_V1 zeigen -> 200, nicht scharf mit Grund, nichts geschrieben (%s %s)' % (st, {k_: a_.get(k_) for k_ in ('geschrieben', 'nicht_scharf', 'befunde', 'grund')}))
+        for wie, e_ in (('ohne Marke', dict(SE, entwurf=False)), ('ohne Entwurf', None), ('Befund am Ergebnis', dict(SE, dinge=[netz('haus', False), dose]))):
+            st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'uebernehmen', 'entwurf': e_})
+            ck(st == 400 and lesen(pb) == PB and lesen(pa) == PB and not os.path.exists(mk) and not os.path.isdir(os.path.join(an, SICHERUNG_UEB)),
+               'UEBERNAHME_APP_V1 %s -> 400, nichts geschrieben (%s %s)' % (wie, st, a_.get('befund') or a_.get('grund')))
+        for n_ in ('anlage.json', 'rechner.json', '.motor_schluessel'):
+            open(os.path.join(kf, n_), 'w').write('{}')
+            st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'uebernehmen', 'entwurf': SE})
+            os.remove(os.path.join(kf, n_))
+            ck(st == 409 and 'Rechner' in str(a_.get('grund')) and lesen(pb) == PB, 'UEBERNAHME_APP_V1 mit %s im Konfigurationsordner -> 409 Rechner, nichts geschrieben (%s)' % (n_, st))
+        schutz_atomar(os.path.join(ort, SCHARF_DATEI), {'fassung': SCHARF_FASSUNG, 'stellwege': {'d2': {'scharf': True}}})
+        st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'zeigen', 'entwurf': SE})
+        os.remove(os.path.join(ort, SCHARF_DATEI))
+        ck(st == 200 and lesen(pb) == PB, 'UEBERNAHME_APP_V1 am Pruefstandort ist ein Eintrag scharf wirkungslos (nicht_scharf) -> kein Riegel (%s %s)' % (st, a_.get('grund')))
+        ck(post(STANDORT_PFAD, {'aktion': 'zaubern'})[0] == 409 and post('/api/v1/not_aus', {'von': 'Probe'})[0] == 200 and post('/api/v1/not_aus_aufheben', {'von': 'Probe'})[0] == 409,
+           'UEBERNAHME_APP_V1 am Pruefstandort: Not-Aus geht immer, Aufheben und die anderen nicht')
+        os.remove(os.path.join(ort, NOT_AUS_DATEI)) if os.path.exists(os.path.join(ort, NOT_AUS_DATEI)) else None
+        open(pa, 'w').write('kaputt')
+        st_k = post(STANDORT_PFAD, {'aktion': 'zaubern'})[0]
+        open(pa, 'wb').write(PB)
+        ck(st_k == 409, 'UEBERNAHME_APP_V1 anlage.json der App unlesbar -> wie Pruefstandort (fail-closed) (%s)' % st_k)
+        Sa = json.loads(json.dumps(SE)); Sa.pop('entwurf'); Sa['nicht_scharf'] = {n_: 'x' for n_ in KAT.get('stellwege') or {}}
+        Sab = (json.dumps(Sa, ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+        open(pb, 'wb').write(Sab); open(pa, 'wb').write(Sab)
+        schutz_atomar(os.path.join(ort, SCHARF_DATEI), {'fassung': SCHARF_FASSUNG, 'stellwege': {'ding_dose': {'scharf': True}}})
+        st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'uebernehmen', 'entwurf': dict(SE, standort='Haus Neu')})
+        os.remove(os.path.join(ort, SCHARF_DATEI))
+        ck(st == 409 and 'ding_dose' in str(a_.get('grund')) and lesen(pb) == Sab and not os.path.exists(mk), 'UEBERNAHME_APP_V1 ein Geraet stellt (Steller, nicht in nicht_scharf, scharf true) -> 409, nichts geschrieben (%s %s)' % (st, a_.get('grund')))
+        mit_ = sorted(m.schutz_stellwege()[0])   # ZP 20a/2 (Mutanten lebten): die Regel von _aktiv_scharf an festen Stellern pruefen
+        class _P:
+            def __init__(s_, d_):
+                s_.d_ = d_
+            def steller_mit(s_, b_, kat=None):
+                return dict(s_.d_)
+        if mit_:
+            k1 = mit_[0]
+            ck(m._aktiv_scharf(None, _P({k1: 'app'}), KAT, {}, {}) == [k1], 'UEBERNAHME_APP_V1 Katalog-Stellweg ohne Eintrag in scharf.json gilt als an')
+            ck(m._aktiv_scharf(None, _P({k1: 'app'}), KAT, {'nicht_scharf': {k1: 'x'}}, {k1: {'scharf': True}}) == [], 'UEBERNAHME_APP_V1 nicht_scharf der Basis zaehlt nie als stellend')
+            ck(m._aktiv_scharf(None, _P({k1: 'niemand', 'g_x': 'app'}), KAT, {}, {'g_x': {'scharf': False}}) == [], 'UEBERNAHME_APP_V1 niemand stellt nicht, Geraet nur mit true')
+            ck(m._aktiv_scharf(None, _P({k1: 'app'}), KAT, {}, None) == [], 'UEBERNAHME_APP_V1 scharf.json kaputt -> alle aus')
+        else:
+            ck(False, 'UEBERNAHME_APP_V1 Selbsttest braucht einen Katalog-Stellweg mit Test')
+        open(pb, 'wb').write(PB); open(pa, 'wb').write(PB)
+        st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'uebernehmen', 'entwurf': SE, 'von': 'Admin'})
+        nb = lesen(pb)
+        Sn = json.loads(nb.decode('utf-8')) if nb else {}
+        sd = os.path.join(an, SICHERUNG_UEB)
+        sl = sorted(os.listdir(sd)) if os.path.isdir(sd) else []
+        mk_ = json.load(open(mk)) if os.path.exists(mk) else {}
+        ck(st == 200 and a_.get('geschrieben') is True and a_.get('handgriff') == 'App neu starten' and Sn.get('standort') == 'Haus Test' and lesen(pa) == nb
+           and Sn.get('nicht_scharf', {}).get('ding_dose') and Sn.get('stellwege') == {'ding_dose': 'ha_profil'} and A.pruefe_mit(Sn, kat=KAT) == []
+           and len(sl) == 1 and lesen(os.path.join(sd, sl[0])) == PB and mk_.get('fassung') == UEB_FASSUNG and mk_.get('von') == 'Admin' and mk_.get('basis_md5') == hashlib.md5(nb).hexdigest()[:8],
+           'UEBERNAHME_APP_V1 uebernehmen -> 200, Basis = anlage.json = neuer Standort, alte Basis in der Sicherung, Marke (%s %s)' % (st, {k_: a_.get(k_) for k_ in ('geschrieben', 'grund', 'befund')}))
+        st_n = post(STANDORT_PFAD, {'aktion': 'zaubern'})
+        st_d = m.standort_schreiben({'aktion': 'ziele', 'ziele': {}})   # ZP 20a/2: an der Pruefung des Schreibwegs vorbei (Wettlauf) -- der Riegel greift unter der Sperre
+        ck(st_d[0] == 409 and 'neu starten' in str(st_d[1].get('grund')) and lesen(pb) == nb, 'UEBERNAHME_APP_V1 /standort nach der Sperre: Riegel greift auch ohne Schreibweg (%s)' % (st_d,))
+        m.neustart_noetig = False   # wie ein Neustart
+        ck(st_n[0] == 409 and 'neu starten' in str(st_n[1].get('grund')) and not m._am_pruefstandort() and post(STANDORT_PFAD, {'aktion': 'zaubern'})[0] == 400,
+           'UEBERNAHME_APP_V1 nach dem Uebernehmen: bis zum Neustart 409, danach kein Pruefstandort mehr, die anderen Pfade wie bisher (%s)' % (st_n,))
+        st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'uebernehmen', 'entwurf': SE})
+        ck(st == 200 and a_.get('geschrieben') is False and a_.get('grund') == 'schon so' and len(os.listdir(sd)) == 1, 'UEBERNAHME_APP_V1 derselbe Entwurf noch einmal -> schon so, keine neue Sicherung (%s %s)' % (st, a_.get('grund')))
+        j[0] += 5
+        st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'verwerfen'})
+        ck(st == 200 and a_.get('pruefstandort') is True and lesen(pb) == PB and lesen(pa) == PB and not os.path.exists(mk) and len(os.listdir(sd)) == 1
+           and sorted(os.listdir(sd))[0].startswith('verworfen_') and lesen(os.path.join(sd, sorted(os.listdir(sd))[0])) == nb and m.neustart_noetig is True,
+           'UEBERNAHME_APP_V1 verwerfen -> Pruefstandort zurueck, Marke weg, die verworfene Basis als verworfen_ gesichert, Riegel bis Neustart (%s %s)' % (st, a_))
+        st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'verwerfen'})
+        ck(st == 409 and lesen(pb) == PB, 'UEBERNAHME_APP_V1 verwerfen ohne Marke -> 409 (%s)' % st)
+        UEBERNAHME_APP = False
+        try:
+            st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'zeigen', 'entwurf': SE})
+            ck(st == 404, 'UEBERNAHME_APP_V1 Schalter aus -> 404 (%s)' % st)
+        finally:
+            UEBERNAHME_APP = True
+    finally:
+        if m is not None and getattr(m, 'server', None) is not None:
+            m.server.shutdown()
+            m.server.server_close()
+        for k_, v_ in alt_env.items():
+            if v_ is None:
+                os.environ.pop(k_, None)
+            else:
+                os.environ[k_] = v_
+
+
 def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Standort, Stellweg-Test, Anmeldung, Klartext; je Schalter aus -> 404 / Feld fehlt
     import http.client
     import secrets
@@ -6425,8 +6813,8 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
         finally:
             KLARTEXT_ZUSTAND = True
         ck(not any(k_ in g_ for k_ in neu4), 'KLARTEXT_ZUSTAND_V1 Schalter aus: die vier Felder fehlen')
-        ck(POST_PFADE == ('/api/v1/not_aus', '/api/v1/not_aus_aufheben', '/api/v1/scharf') and post_v16() == (STANDORT_PFAD, STELLWEG_TEST_PFAD, ANMELDUNG_PFAD),
-           'MOTOR_V16 POST_PFADE bleibt bei drei; die neuen Pfade haengen je an ihrem Schalter')
+        ck(POST_PFADE == ('/api/v1/not_aus', '/api/v1/not_aus_aufheben', '/api/v1/scharf') and post_v16() == (STANDORT_PFAD, STELLWEG_TEST_PFAD, ANMELDUNG_PFAD, UEBERNEHMEN_PFAD),
+           'MOTOR_V16 POST_PFADE bleibt bei drei; die neuen Pfade haengen je an ihrem Schalter (V20: dazu uebernehmen)')
         ck(app_id('Sp\u00fclmaschine K\u00fcche', set()) == 'spuelmaschine_kueche' and app_id('', set()) == 'geraet' and app_id('a', {'a'}) == 'a_2',
            'STANDORT_APP_V1 id wie der Assistent (Umlaute ae/oe/ue, leer -> geraet, belegt -> _2)')
     finally:
@@ -6506,6 +6894,19 @@ MUTANTEN = [   # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel ka
     ("        return {'modus': z_.get('modus') if isinstance(z_.get('modus'), str) else None, 'normal': s_.get('normal') if isinstance(s_.get('normal'), str) else None}", "        return {'modus': z_.get('modus') if isinstance(z_.get('modus'), str) else None, 'normal': None}", 'V16: normal aus schalten.normal'),
     # MOTOR_V16 Nachbesserung ZP: ERSETZEN_TEST_V1, ENTFERNEN_RUECKZUG_V1, EINSTELLUNG_ROLLE_V1, STANDORT_LAGE_ZUSTAND_V1, ANMELDUNG_ABLAUF_V1
     ("            if aktion == 'geraet_uebernehmen' and ersetzt and ERSETZEN_TEST:", "            if False:", 'ZP M3: Ersetzen verwirft die Berichte des Tests'),
+    ("        if UEBERNAHME_APP and pfad != '/api/v1/not_aus' and self._am_pruefstandort():", "        if False:", 'V20: am Pruefstandort nur Uebernehmen'),
+    ("        g_r = self._rechner_da()\n", "        g_r = None\n", 'V20: mit Rechner verweigert'),
+    ("            if aktion != 'zeigen' and scharf_:", "            if False:", 'V20: nie bei scharfem Stellweg'),
+    ("            if bef:\n                return 400, dict(aw, ok=False, befund=", "            if False:\n                return 400, dict(aw, ok=False, befund=", 'V20: Befund am Ergebnis -> nichts geschrieben'),
+    ("            if aktion == 'zeigen':\n                return 200, dict(aw, ok=True, geschrieben=False)", "            if False:\n                return 200, dict(aw, ok=True, geschrieben=False)", 'V20: zeigen schreibt nie'),
+    ("            self._basis_sichern(ad, roh)\n            vorher = {}", "            vorher = {}", 'V20: Sicherung vor dem Uebernehmen'),
+    ("            if UEBERNAHME_APP and getattr(self, 'neustart_noetig', False):   # ZP 20a/2", "            if False:   # ZP 20a/2", 'V20: Riegel unter der Sperre von /standort'),
+    ("            self.neustart_noetig = True   # ZP 20a/2: Riegel vor dem ersten Schreiben -- bis", "            pass   # ZP 20a/2: Riegel vor dem ersten Schreiben -- bis", 'V20: Riegel bis zum Neustart'),
+    ("            an_ = (e_ is None or e_.get('scharf') is True) if n_ in mit else", "            an_ = (e_ is not None and e_.get('scharf') is True) if n_ in mit else", 'V20: Katalog-Stellweg ohne Eintrag gilt als an'),
+    ("            if w_ in (None, 'niemand') or n_ in ns:\n                continue\n            e_ = sws", "            if w_ in (None, 'niemand'):\n                continue\n            e_ = sws", 'V20: nicht_scharf zaehlt nicht als stellend'),
+    ("            except (OSError, ValueError, UnicodeDecodeError):\n                return True\n        return False", "            except (OSError, ValueError, UnicodeDecodeError):\n                return False\n        return False", 'V20: fail-closed bei unlesbarem Standort'),
+    ("                if pruef_:\n                    os.remove(mk)", "                if False:\n                    os.remove(mk)", 'V20: verwerfen zum Pruefstandort nimmt die Marke'),
+    ("        bytes_atomar(os.path.join(ad, BASIS_DATEI), neu_b)\n", "        pass\n", 'V20: die Basis wird geschrieben'),
     ("            self._plan_anstossen('standort %s%s' % (aktion, (' ' + gid) if gid else ''))   # PLAN_ANSTOSS_V1", "            pass", 'V17: Plan-Auftrag nach Standort'),
     ("                self._plan_anstossen('scharf %s %s' % (name, 'an' if wert else 'aus'))", "                pass", 'V17: Plan-Auftrag nach Scharf'),
     ("        if not PLAN_ANSTOSS:\n            return\n", "        if False:\n            return\n", 'V17: Schalter PLAN_ANSTOSS wirkt'),
@@ -6556,6 +6957,9 @@ def mutanten():   # MOTOR_V13
         try:
             for o_ in ('motor', 'basis'):
                 shutil.copytree(os.path.join(wurzel, o_), os.path.join(td, o_), ignore=shutil.ignore_patterns('__pycache__', 'lauf', 'pruef', '*.json'))
+            if os.path.isfile(os.path.join(wurzel, 'anlage', 'katalog.json')):   # UEBERNAHME_APP_V1: der Selbsttest liest den Katalog neben motor/
+                os.makedirs(os.path.join(td, 'anlage'))
+                shutil.copyfile(os.path.join(wurzel, 'anlage', 'katalog.json'), os.path.join(td, 'anlage', 'katalog.json'))
             with open(os.path.join(td, 'motor', 'motor.py'), 'w', encoding='ascii') as f:
                 f.write(src.replace(alt, neu, 1))
             r = subprocess.run([sys.executable, '-B', os.path.join(td, 'motor', 'motor.py'), '--selbsttest'], capture_output=True, text=True, timeout=600)

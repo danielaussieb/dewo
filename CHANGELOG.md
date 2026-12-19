@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.20.0 (Integration) und 0.23.0 (App)
+
+- **Entwurf &uuml;bernehmen ohne Rechner:** unter &bdquo;Konfigurieren&ldquo; wird der Entwurf der Einrichtung zum Standort der App &ndash; mit Vorschau
+  (was sich &auml;ndert, welche Ger&auml;te erst nach ihrer Pr&uuml;fung schalten) und Zur&uuml;ck (&bdquo;verwerfen&ldquo;). &Uuml;bernehmen schaltet nie etwas.
+- Ein &uuml;bernommener Standort bleibt auch bei eingeschalteter Option `pruefstandort`. Mit eigenem Rechner lehnt die App das &Uuml;bernehmen ab.
+
 ## 1.19.1 (Integration) und 0.22.1 (App)
 
 - Ein Ger&auml;t braucht keine Automation in Home Assistant mehr: ein anderes Ger&auml;t kann es direkt nennen (&bdquo;darf beim Start

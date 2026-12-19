@@ -1,5 +1,12 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V27, 19.12.2026, App 0.22.1, YAML-Abbau: nur die Marke der App -- Waechter V12,
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V28, 19.12.2026, App 0.23.0, Paket 20a P1; Schalter UEBERNAHME_APP unten,
+Rueckweg sed auf False -- dann wie V27):
+  UEBERNAHME_APP_V1  Uebernehmen ohne Rechner (Motor V20 POST /api/v1/uebernehmen schreibt die Basis und legt /data/anlage/uebernommen.json):
+                     (a) standort(): liegt die Marke und kein KONFIG/anlage.json, ueberschreibt die Option pruefstandort die Basis nicht mehr --
+                     ein uebernommener Standort hat Vorrang (Rueckweg an der Oberflaeche: "Uebernahme verwerfen"); (b) EIGEN_SCHLUESSEL_V1 auch
+                     am Pruefstandort ohne Rechner: der Schluessel oeffnet dort nur das Uebernehmen (Motor V20: jeder andere POST 409), T4 laesst
+                     ihn gelten; der Pruefstandort bleibt ganz nicht scharf (T4 unveraendert). Mit Rechner wie V27.
+Vorher APP_START_V27 (19.12.2026, App 0.22.1, YAML-Abbau: nur die Marke der App -- Waechter V12,
 basis.anlage V24, Geraete-Tabelle V4; sonst wie V26). Vorher APP_START_V26 (19.12.2026, App 0.22.0, Paket 19 P2; Schalter PROTOKOLL unten,
 Rueckweg sed auf False -- dann wie V25):
   PROTOKOLL_V1       Das Protokoll der App (basis/protokoll.py Schreiber, Ordner /data/protokoll): jede Zeile mit Zeit, Quelle und Lauf-ID --
@@ -415,7 +422,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V27'   # V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V28'   # V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -775,7 +782,7 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
         g.append('Stellweg-Test unter %s vorhanden' % data_dir)
     eingerichtet = eingerichtet or bool(g_ger)   # GERAETE_T4_V1: ein Geraet mit Steller ha_profil erlaubt den Schluessel wie d2 (nach dieser Zeile liest T4 eingerichtet nicht mehr)
     if (os.path.lexists(os.path.join(data_dir, 'motor', '.schluessel')) and not (eingerichtet or g_ein)
-            and not (art == 'eigen' and eigen_schluessel_t4(d, data_dir))):   # EIGEN_SCHLUESSEL_V1: der eigene Schluessel am Standort ohne Rechner   # APP_T4_V3; V5/GRUPPE_GEN24_V1: erlaubt, wenn d2 oder die Gruppe in der App stellen darf
+            and not ((art == 'eigen' or (UEBERNAHME_APP and art == 'pruefstandort')) and eigen_schluessel_t4(d, data_dir))):   # UEBERNAHME_APP_V1   # EIGEN_SCHLUESSEL_V1: der eigene Schluessel am Standort ohne Rechner   # APP_T4_V3; V5/GRUPPE_GEN24_V1: erlaubt, wenn d2 oder die Gruppe in der App stellen darf
         g.append('Schluessel des Schreibwegs unter %s/motor vorhanden' % data_dir)
     return art, g
 
@@ -845,6 +852,8 @@ def pruefe_basis(anlage_dir):
 
 
 # ---------------------------------------------------------------- Standort der App (MERGE_APP_V1, APP_START_V20)
+UEBERNAHME_APP = True   # UEBERNAHME_APP_V1 (APP_START_V28). Rueckweg: sed -i 's/^UEBERNAHME_APP = True/UEBERNAHME_APP = False/' start.py
+UEB_MARKE = 'uebernommen.json'   # UEBERNAHME_APP_V1: wie motor.py UEB_MARKE (im Standort-Ordner)
 MERGE_APP = True   # MERGE_APP_V1 (APP_START_V20). Rueckweg: sed -i 's/^MERGE_APP = True/MERGE_APP = False/' start.py
 ANMELDUNG_KETTE = True   # ANMELDUNG_KETTE_V1 (APP_START_V20). Rueckweg: sed -i 's/^ANMELDUNG_KETTE = True/ANMELDUNG_KETTE = False/' start.py (der Planer leitet den Ordner dann aus ANLAGE_DIR ab)
 BASIS_DATEI = 'anlage_basis.json'                         # MERGE_APP_V1: die Basis (Kopie der Quelle), wie motor.py BASIS_DATEI
@@ -1049,7 +1058,11 @@ def standort(o, ad):
     zb = os.path.join(ad, BASIS_DATEI if MERGE_APP else 'anlage.json')   # MERGE_APP_V1: die Quelle wird die Basis; anlage.json = merge_app(Basis, Overlay)
     if MERGE_APP and o.get('pruefstandort') is not True and not os.path.isfile(os.path.join(KONFIG, 'anlage.json')) and daten_ist_basis(ad):
         _kopie_atomar(os.path.join(ad, 'anlage.json'), zb)   # MERGE_APP_V1: ohne Konfigurationsordner ist ein Standort in /data ohne app_overlay die Basis (wie V19)
-    if o.get('pruefstandort') is True:
+    ueb_ = UEBERNAHME_APP and os.path.lexists(os.path.join(ad, UEB_MARKE)) and os.path.isfile(zb) and not os.path.isfile(os.path.join(KONFIG, 'anlage.json'))
+    if o.get('pruefstandort') is True and ueb_:   # UEBERNAHME_APP_V1: ein uebernommener Standort hat Vorrang vor der Option
+        log('Standort: uebernommen (Marke %s) -- die Option pruefstandort ueberschreibt ihn nicht (Rueckweg: Uebernahme verwerfen)' % UEB_MARKE)
+        o['pruefstandort'] = False   # fuer den ganzen Lauf: Planer, Kern und Schreiber sehen einen eigenen Standort (die Art sagt t4_art)
+    elif o.get('pruefstandort') is True:
         if _kopie_atomar(os.path.join(APP, 'pruefstandort_attrappe', 'anlage.json'), zb):
             log('Pruefstandort der App nach %s geschrieben (Option pruefstandort)' % ad)
     else:
@@ -6435,7 +6448,7 @@ def eigen_schluessel_lage(d, konfig=None):
     konfig = konfig or KONFIG
     if not EIGEN_SCHLUESSEL:
         return False, 'Schalter aus'
-    if not (isinstance(d, dict) and t4_art(d) == 'eigen'):
+    if not (isinstance(d, dict) and (t4_art(d) == 'eigen' or (UEBERNAHME_APP and t4_art(d) == 'pruefstandort'))):   # UEBERNAHME_APP_V1: auch am Pruefstandort
         return False, 'kein eigener Standort'
     try:
         if os.path.lexists(os.path.join(konfig, '.motor_schluessel')):
