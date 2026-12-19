@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.24.0
+
+- **Der Schalt-Test erneuert sich selbst:** ab Tag 21 nach dem letzten bestandenen Test testet die App ein eingeschaltetes Ger&auml;t neu
+  (10 bis 16 Uhr, h&ouml;chstens einmal je Stunde, nie bei Not-Aus); der Treiber pausiert dabei &uuml;ber die Test-Sperre. Mit der Integration 1.21.0
+  auch von Hand am eingeschalteten Ger&auml;t.
+
 ## 0.23.0
 
 - **Entwurf &uuml;bernehmen ohne Rechner:** die App nimmt den Entwurf der Einrichtung als Standort an (Vorschau, &Uuml;bernehmen, Verwerfen

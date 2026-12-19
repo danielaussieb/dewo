@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.21.0 (Integration) und 0.24.0 (App)
+
+- **Der Schalt-Test erneuert sich selbst:** ein eingeschaltetes Ger&auml;t testet die App ab Tag 21 nach dem letzten Test selbst neu
+  (tags&uuml;ber, h&ouml;chstens einmal je Stunde, nie bei Not-Aus; das Ger&auml;t pausiert dabei kurz). Vorher lief der Test nach 30 Tagen ab und das Ger&auml;t schaltete nicht mehr.
+- Unter &bdquo;Konfigurieren &rarr; Ger&auml;te&ldquo; geht der **Schalt-Test** jetzt auch an einem eingeschalteten Ger&auml;t.
+
 ## 1.20.0 (Integration) und 0.23.0 (App)
 
 - **Entwurf &uuml;bernehmen ohne Rechner:** unter &bdquo;Konfigurieren&ldquo; wird der Entwurf der Einrichtung zum Standort der App &ndash; mit Vorschau

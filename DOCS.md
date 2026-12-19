@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.23.0 (App) mit der Integration 1.20.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.24.0 (App) mit der Integration 1.21.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -71,9 +71,54 @@ Schalt-Test bestanden hat und eingeschaltet ist.
   woraus darf es laufen, was darf nie passieren, und zeigt am Ende die Regel als Satz. **&Uuml;bernehmen** (nur Admin) legt es in der App an &ndash;
   noch nicht eingeschaltet.
 - **Schalt-Test:** Konfigurieren &rarr; Ger&auml;te &rarr; das Ger&auml;t &rarr; **Schalt-Test**. Die Steuerung schaltet es einmal &uuml;ber den echten Weg und stellt
-  es zur&uuml;ck. Das Ergebnis steht am Ger&auml;t (l&auml;uft, bestanden, fehlgeschlagen mit Grund).
+  es zur&uuml;ck. Das Ergebnis steht am Ger&auml;t (l&auml;uft, bestanden, fehlgeschlagen mit Grund). Ein Test gilt 30 Tage; ab Tag 21 erneuert
+  die App ihn bei eingeschaltetem Ger&auml;t selbst (tags&uuml;ber, das Ger&auml;t pausiert dabei kurz). Von Hand geht er auch am eingeschalteten Ger&auml;t.
+- **Werte &auml;ndern:** f&uuml;r Ger&auml;te, die mit dem Assistenten in der App angelegt wurden, solange sie ausgeschaltet sind (Konfigurieren &rarr; Ger&auml;te &rarr; das Ger&auml;t).
 - **Einschalten:** erst nach bestandenem Test, mit eigener Best&auml;tigung (nur Admin). &bdquo;Ausschalten&ldquo; nimmt es zur&uuml;ck.
 - Ein Ger&auml;t wird erst nach dem Test geschaltet &ndash; vorher nie.
+
+<!-- EINSTELLUNGEN_AUTO an: dieser Abschnitt entsteht aus dem Katalog (doku_abdeckung.py --schreiben), nie von Hand -->
+
+## Einstellungen
+
+Konfigurieren &rarr; **Einstellungen** &rarr; Gruppe. Jede Einstellung hat eine Vorgabe; &bdquo;fortgeschritten&ldquo; steht auf der zweiten Seite der Gruppe.
+
+### W&auml;rmepumpe
+
+- **Was ein Start der W&auml;rmepumpe kostet** (fortgeschritten): 0 bis 1 EUR, Vorgabe 0,1 EUR. Zu hoch verschenkt kurze Sonnenfenster, zu niedrig l&auml;sst die W&auml;rmepumpe takten.
+- **Haus h&ouml;chstens beim Aufheizen (Estrich)** (fortgeschritten): 21 bis 26 &deg;C, Vorgabe 23 &deg;C. Zu hoch heizt das Haus &uuml;ber, zu niedrig bleibt Sonnenw&auml;rme im Puffer statt im Estrich.
+
+### Holz
+
+- **Holz erst, wenn das Wohnhaus darunter f&auml;llt**: 18 bis 24 &deg;C, Vorgabe 20,5 &deg;C. Zu hoch plant fr&uuml;her Holz und l&auml;sst der W&auml;rmepumpe weniger, zu niedrig wird es kalt, bevor Holz kommt.
+- **&Uuml;berbr&uuml;ckung ohne Holz h&ouml;chstens**: 0 bis 24 h, Vorgabe 6 h. Zu lang l&auml;sst das Haus ausk&uuml;hlen, zu kurz plant Holz, obwohl die Sonne bald reicht.
+- **Nachlegen fr&uuml;hestens ab**: 0 bis 23 Uhr, Vorgabe 6 Uhr. Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt; ab gleich oder nach bis gilt die Vorgabe.
+- **Nachlegen sp&auml;testens bis**: 0 bis 23 Uhr, Vorgabe 21 Uhr. Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt; ab gleich oder nach bis gilt die Vorgabe.
+
+### Puffer
+
+- **Vorrat oben im Puffer &uuml;ber dem Vorlauf** (fortgeschritten): 2 bis 10 K, Vorgabe 4 K. Zu klein versorgt den Heizkreis nicht mehr sicher, zu gro&szlig; plant fr&uuml;her Holz.
+
+### Urlaub
+
+- **Im Urlaub: Haus nie k&auml;lter als**: 10 bis 18 &deg;C, Vorgabe 14 &deg;C. Zu hoch holt im Urlaub Netzstrom f&uuml;r die W&auml;rmepumpe, zu niedrig l&auml;sst das Haus zu weit ausk&uuml;hlen.
+- **Vor der R&uuml;ckkehr mindestens vorheizen**: 0 bis 48 h, Vorgabe 12 h. Zu kurz kommt man in ein kaltes Haus, zu lang heizt das leere Haus.
+- **Absenken schon vor dem Urlaubsbeginn** (fortgeschritten): 0 bis 24 h, Vorgabe 6 h. Zu lang wird es vor der Abreise kalt, zu kurz bleibt der Vorrat beim Abreisen voll.
+
+### Akku
+
+- **Akku, der immer dem Haus bleibt (die W&auml;rmepumpe nimmt ihn nie)**: 5 bis 50 %, Vorgabe 15 %. Zu klein holt das Haus nachts Strom aus dem Netz, zu gro&szlig; bekommt die W&auml;rmepumpe weniger Sonnenstrom aus dem Akku.
+- **Zusatzakku: Untergrenze, unter die er nur mit eigener Sonne liefert** (fortgeschritten): 10 bis 60 %, Vorgabe 30 %. Zu hoch nutzt den Zusatzakku kaum, zu niedrig steht er oft leer.
+- **Zusatzakku: Schutzgrenze, unter die er nie geliefert wird** (fortgeschritten): 0 bis 60 %, Vorgabe 20 %. Zu hoch nutzt den Zusatzakku weniger, zu niedrig l&auml;uft er im Winter leer und geht offline; mit Ladeschalter wird er darunter aus dem Netz nachgeladen.
+- **Zusatzakku: Nachladen aus dem Netz h&ouml;chstens bis zu diesem Preis** (fortgeschritten): 0 bis 100 ct/kWh, Vorgabe 100 ct/kWh. 100 hei&szlig;t ohne Grenze (Vorgabe: der Schutz geht vor den Preis, geladen wird ohnehin in den g&uuml;nstigsten Viertelstunden); zu niedrig l&auml;dt im Winter nicht nach.
+
+<!-- EINSTELLUNGEN_AUTO aus -->
+
+## Ziele des Hauses
+
+Konfigurieren &rarr; **&bdquo;Ziele des Hauses&ldquo;** &ndash; drei Fragen f&uuml;r das ganze Haus: worauf die Steuerung optimiert, wie viel Akku immer dem Haus
+bleibt, und ob die W&auml;rmepumpe Strom aus dem Netz nehmen darf. Vorgabe ist &bdquo;Nie&ldquo;: die W&auml;rmepumpe l&auml;uft nur mit eigenem Strom aus PV und
+Akku. Wer das &auml;ndert, best&auml;tigt es auf einer eigenen Seite; zur&uuml;ck geht es jederzeit an derselben Stelle mit &bdquo;Nie&ldquo;.
 
 ## Anhalten und Not-Aus
 
@@ -133,7 +178,6 @@ Integration ihres in h&ouml;chstens 10 Dateien zu 1 MB unter `/config/energieste
 ## Grenzen dieser Fassung
 
 - Pilot: an einem fremden Standort zum ersten Mal im Einsatz.
-- Das &Uuml;bernehmen der Einrichtung in die App hat noch keinen Knopf (siehe &bdquo;Einrichtung&ldquo;).
 - Zug&auml;nge (zum Beispiel `evcc.json`, `tibber.json`) und Schalter-Dateien (`schreiber.json`) liest die App nur aus ihrem
   Konfigurationsordner; es gibt daf&uuml;r noch keine Seite.
 - Netzladen des Hausakkus ist eine Einstellung mit Vorgabe aus. Kein Fernzugang, kein Ersatz f&uuml;r eine Steuerbox nach &sect;14a.

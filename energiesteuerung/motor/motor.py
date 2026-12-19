@@ -250,7 +250,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V20'   # UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V21'   # ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -312,6 +312,10 @@ ANMELDUNG_ABLAUF = True   # ANMELDUNG_ABLAUF_V1 (MOTOR_V16, ZP S4). Rueckweg: se
 EINSTELLUNG_DA = True   # EINSTELLUNG_DA_V1 (MOTOR_V16, Nachbesserung 2). Rueckweg: sed -i 's/^EINSTELLUNG_DA = True/EINSTELLUNG_DA = False/' motor/motor.py
 PLAN_ANMELDUNG = True   # PLAN_ANMELDUNG_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PLAN_ANMELDUNG = True/PLAN_ANMELDUNG = False/' motor/motor.py
 PROBE_KLARTEXT = True   # PROBE_KLARTEXT_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PROBE_KLARTEXT = True/PROBE_KLARTEXT = False/' motor/motor.py
+ERNEUERN_APP = True   # ERNEUERN_APP_V1 (MOTOR_V21, Paket 20b). Rueckweg: sed -i 's/^ERNEUERN_APP = True/ERNEUERN_APP = False/' motor/motor.py
+ERNEUERN_AB_TAGE = 21              # ERNEUERN_APP_V1: ab diesem Alter des juengsten bestandenen Tests erneuert die App ihn selbst (er gilt TEST_TAGE)
+ERNEUERN_FENSTER = (10, 16)        # ERNEUERN_APP_V1: nur zwischen diesen Ortsstunden (tagsueber: jemand ist da, die WP laeuft selten durch)
+ERNEUERN_ABSTAND_S = 3600          # ERNEUERN_APP_V1: hoechstens ein Versuch je Stellweg und Stunde
 UEBERNAHME_APP = True   # UEBERNAHME_APP_V1 (MOTOR_V20, Paket 20a). Rueckweg: sed -i 's/^UEBERNAHME_APP = True/UEBERNAHME_APP = False/' motor/motor.py
 PLAN_ANSTOSS = True   # PLAN_ANSTOSS_V1 (MOTOR_V17). Rueckweg: sed -i 's/^PLAN_ANSTOSS = True/PLAN_ANSTOSS = False/' motor/motor.py
 PLAN_AUFTRAG_DATEI, PLAN_AUFTRAG_FASSUNG = 'plan_auftrag.json', 'PLAN_AUFTRAG_V1'   # PLAN_ANSTOSS_V1: im Motor-Ordner; Leser start.py PLAN_NACH_GERAET_V1
@@ -1676,6 +1680,8 @@ class Motor:
             self.anmeldung_aufraeumen()
         if STELLWEG_TEST_APP and self.test_prozesse:   # STELLWEG_TEST_APP_V1 (V16)
             self.tests_ernten()
+        if STELLWEG_TEST_APP and ERNEUERN_APP:   # ERNEUERN_APP_V1 (V21)
+            self.tests_erneuern()
         gestartet = []
         with self.lock:
             self._ernten()
@@ -2825,6 +2831,44 @@ class Motor:
         except Exception as x:   # noqa: BLE001
             self.fehl('Stellweg-Test: Ernten gescheitert: %s' % str(x)[:160])
 
+    def tests_erneuern(self):   # ERNEUERN_APP_V1 (MOTOR_V21, Paket 20b): die App erneuert die Tests ihrer scharfen Geraete selbst. Wirft nie.
+        """Je Runde: nur in der App (Steller-Heim != HOME), ohne Not-Aus, ohne laufenden Test, zwischen ERNEUERN_FENSTER Uhr. Je scharfes Geraet mit
+        Steller ha_profil, dessen juengster bestandener Test ERNEUERN_AB_TAGE alt ist (oder fehlt), hoechstens ein Versuch je ERNEUERN_ABSTAND_S --
+        ueber denselben Weg wie der Knopf (stellweg_test_starten mit erneuern: der Treiber pausiert ueber test.json). Ein Test zugleich."""
+        try:
+            if os.path.realpath(self.steller_home) == os.path.realpath(self.home):
+                return None
+            jetzt = self.uhr()
+            if not (ERNEUERN_FENSTER[0] <= time.localtime(jetzt).tm_hour < ERNEUERN_FENSTER[1]):
+                return None
+            if not_aus_lesen(self.ort) is not None or any(p.poll() is None for p in self.test_prozesse.values()) \
+                    or any(x.get('phase') == 'laeuft' for x in self._tests().values()):
+                return None
+            sws = scharf_lesen(self.ort)
+            if not isinstance(sws, dict):
+                return None
+            T = self._geraete()
+            for e in sorted((T or {}).get('geraete') or [], key=lambda x: str(x.get('stellweg'))):
+                sw = e.get('stellweg')
+                if not (isinstance(sw, str) and e.get('app') and e.get('steller') == 'ha_profil'):
+                    continue
+                if not (isinstance(sws.get(sw), dict) and sws[sw].get('scharf') is True):
+                    continue
+                best = _test_best(self.home, sw, 'ha_profil', jetzt)
+                if best is not None and jetzt - best[0] < ERNEUERN_AB_TAGE * 86400:
+                    continue
+                vorher = _iso_zeit((self._tests().get(sw) or {}).get('erneuern_versuch'))
+                if vorher is not None and jetzt - vorher < ERNEUERN_ABSTAND_S:
+                    continue
+                code, a_ = self.stellweg_test_starten({'stellweg': sw, 'von': 'Selbst-Erneuerung', 'erneuern': True})
+                self._tests().setdefault(sw, {})['erneuern_versuch'] = jetzt_iso(jetzt)
+                self._tests_sichern()
+                self._schutz_log('stellweg_test %s erneuern: %s %s' % (sw, code, '' if code == 200 else str(a_.get('grund') or a_.get('fehler'))[:120]))
+                return sw
+        except Exception as x:   # noqa: BLE001
+            self.fehl('Stellweg-Test: Erneuern gescheitert: %s' % str(x)[:160])
+        return None
+
     def geraet_test(self, sw):   # STELLWEG_TEST_APP_V1: -> {phase, stand, grund}
         e = self._tests().get(sw)
         if not isinstance(e, dict) or e.get('phase') not in TEST_PHASEN:
@@ -2856,7 +2900,9 @@ class Motor:
             if any(p.poll() is None for p in self.test_prozesse.values()) or any(x.get('phase') == 'laeuft' for x in self._tests().values()):
                 return 409, {'ok': False, 'grund': 'ein Stellweg-Test l\u00e4uft schon'}
             sws = scharf_lesen(self.ort)
-            if sws is None or (isinstance(sws.get(name), dict) and sws[name].get('scharf') is True):
+            ist_scharf = isinstance((sws or {}).get(name), dict) and sws[name].get('scharf') is True
+            erneuern = ERNEUERN_APP and body.get('erneuern') is True and ist_scharf   # ERNEUERN_APP_V1: der Treiber pausiert ueber test.json
+            if sws is None or (ist_scharf and not erneuern):
                 return 409, {'ok': False, 'grund': '%s ist scharf -- erst \u201eScharf aus\u201c, dann testen (der Treiber w\u00fcrde mitschreiben)' % name}
             if not_aus_lesen(self.ort) is not None:
                 return 409, {'ok': False, 'grund': 'Not-Aus aktiv -- kein Stellweg-Test'}
@@ -2869,7 +2915,7 @@ class Motor:
             log_ = os.path.join(self.lauf, 'stellweg_test_%s.log' % name)
             port = self.server.server_address[1] if self.server is not None else self.port
             cmd = [sys.executable, '-B', skript, '--stellweg', name, '--ausfuehren', '--bericht', os.path.join(self.home, 'einrichtung', 'stellweg_test'),
-                   '--treiber-heim', self.steller_home]
+                   '--treiber-heim', self.steller_home] + (['--erneuern'] if erneuern else [])
             env = dict(os.environ, HOME=self.home, ES_MOTOR_URL='http://127.0.0.1:%d' % port, PYTHONDONTWRITEBYTECODE='1')
             for k_ in ('HASS_URL', 'HASS_TOKEN', 'SUPERVISOR_TOKEN', 'HASSIO_TOKEN'):   # der Zugang nur aus ~/.wp_env (wie der Motor)
                 env.pop(k_, None)
@@ -6795,6 +6841,58 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
         m.tests_ernten()
         ck(m.geraet_test('ding_luefter')['phase'] == 'fehl' and 'neu gestartet' in str(m.geraet_test('ding_luefter')['grund']),
            'STELLWEG_TEST_APP_V1 nach Neustart des Motors: laufender Test ohne Prozess -> fehl')
+        # (4b) ERNEUERN_APP_V1 (MOTOR_V21): die App erneuert den Test eines scharfen Geraets selbst; der Knopf darf es mit erneuern
+        rc_[0] = 0
+        m.tests_ernten()
+        j0_ = j[0]
+        lt_ = time.localtime(j[0])
+        j[0] = time.mktime((lt_.tm_year, lt_.tm_mon, lt_.tm_mday, 12, 0, 0, 0, 0, -1))
+        sch_an = {'fassung': SCHARF_FASSUNG, 'stellwege': {'ding_luefter': {'scharf': True, 'seit': jetzt_iso(j[0]), 'von': 'T'}}}
+        sch_aus = {'fassung': SCHARF_FASSUNG, 'stellwege': {'ding_luefter': {'scharf': False, 'seit': jetzt_iso(j[0]), 'von': 'T'}}}
+        schutz_atomar(sc, sch_an)
+        td_ = os.path.join(hs, 'einrichtung', 'stellweg_test')
+        os.makedirs(td_, exist_ok=True)
+        bq_ = os.path.join(td_, '20261201_000000_ding_luefter_bericht.json')
+        schutz_atomar(bq_, {'fassung': TEST_FASSUNG, 'ergebnis': 'bestanden', 'stellweg': 'ding_luefter', 'steller': 'ha_profil', 'geprueft_am': jetzt_iso(j[0])})
+        os.utime(bq_, (j[0] - 5 * 86400, j[0] - 5 * 86400))
+        n0_ = len(starts)
+        ck(m.tests_erneuern() is None and len(starts) == n0_, 'ERNEUERN_APP_V1 Test 5 Tage alt -> nichts')
+        os.utime(bq_, (j[0] - 22 * 86400, j[0] - 22 * 86400))
+        j[0] += 6 * 3600
+        ck(m.tests_erneuern() is None and len(starts) == n0_, 'ERNEUERN_APP_V1 18 Uhr (ausserhalb des Fensters) -> nichts')
+        j[0] -= 6 * 3600
+        m.steller_home = hs
+        ck(m.tests_erneuern() is None and len(starts) == n0_, 'ERNEUERN_APP_V1 Rechner (Steller-Heim = HOME) -> nichts')
+        m.steller_home = kh
+        schutz_atomar(os.path.join(ort, NOT_AUS_DATEI), {'fassung': NOT_AUS_FASSUNG, 'seit': jetzt_iso(j[0]), 'von': 'T'})
+        ck(m.tests_erneuern() is None and len(starts) == n0_, 'ERNEUERN_APP_V1 Not-Aus -> nichts')
+        os.remove(os.path.join(ort, NOT_AUS_DATEI))
+        schutz_atomar(sc, sch_aus)
+        ck(m.tests_erneuern() is None and len(starts) == n0_, 'ERNEUERN_APP_V1 nicht scharf -> nichts (das testet der Knopf)')
+        schutz_atomar(sc, sch_an)
+        r_ = m.tests_erneuern()
+        ck(r_ == 'ding_luefter' and len(starts) == n0_ + 1 and starts[-1][0][-1] == '--erneuern' and m.geraet_test('ding_luefter')['phase'] == 'laeuft',
+           'ERNEUERN_APP_V1 22 Tage alt, scharf, 12 Uhr -> Test mit --erneuern gestartet (%s)' % (starts[-1][0][3:] if starts else None))
+        ck(m.tests_erneuern() is None and len(starts) == n0_ + 1, 'ERNEUERN_APP_V1 ein Test laeuft -> kein zweiter')
+        rc_[0] = 0
+        m.tests_ernten()
+        j[0] += 600
+        ck(m.tests_erneuern() is None and len(starts) == n0_ + 1, 'ERNEUERN_APP_V1 naechster Versuch erst nach ERNEUERN_ABSTAND_S')
+        j[0] += ERNEUERN_ABSTAND_S
+        os.remove(bq_)
+        ck(m.tests_erneuern() == 'ding_luefter' and len(starts) == n0_ + 2, 'ERNEUERN_APP_V1 scharf ohne gueltigen Test -> erneuern (der Weg zurueck)')
+        rc_[0] = 0
+        m.tests_ernten()
+        st_e, _a = post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter', 'erneuern': True})
+        ck(st_e == 200 and starts[-1][0][-1] == '--erneuern', 'ERNEUERN_APP_V1 Knopf mit erneuern am scharfen Geraet -> 200, --erneuern')
+        rc_[0] = 0
+        m.tests_ernten()
+        schutz_atomar(sc, sch_aus)
+        st_e, _a = post(STELLWEG_TEST_PFAD, {'stellweg': 'ding_luefter', 'erneuern': True})
+        ck(st_e == 200 and '--erneuern' not in starts[-1][0], 'ERNEUERN_APP_V1 erneuern am nicht scharfen Geraet -> normaler Test ohne --erneuern')
+        rc_[0] = 0
+        m.tests_ernten()
+        j[0] = j0_
         # (6) Nachbesserung nach der Zweitpruefung: M3 Ersetzen verwirft den Test, S1 Rueckzug, M2 Einstellungen am Regler, S3 Lage, S4 Ablauf
         selbsttest_v16_zp(ck, m, A, j, hs, an, kh, ort, sw_s, kd_s, et, sd, pa, po, BASIS, G_S, post, get, lesen)
         # (5) Schalter aus -> 404 bzw. Feld fehlt
@@ -6826,6 +6924,14 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
 
 MUTANTEN = [   # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
     ("        if e.get('art') != 'zahl':\n            return None", "        if False:\n            return None", 'BASIS_ZUSTAND_V1: basis nur fuer Zahl-Geraete'),
+    ("            if not (ERNEUERN_FENSTER[0] <= time.localtime(jetzt).tm_hour < ERNEUERN_FENSTER[1]):", "            if False:", 'V21: Erneuern nur im Fenster'),
+    ("                if best is not None and jetzt - best[0] < ERNEUERN_AB_TAGE * 86400:\n                    continue", "                if best is not None and jetzt - best[0] < 0:\n                    continue", 'V21: Erneuern erst ab 21 Tagen'),
+    ("                if vorher is not None and jetzt - vorher < ERNEUERN_ABSTAND_S:\n                    continue", "                if False:\n                    continue", 'V21: hoechstens ein Versuch je Stunde'),
+    ("                if not (isinstance(sws.get(sw), dict) and sws[sw].get('scharf') is True):\n                    continue", "                if False:\n                    continue", 'V21: Erneuern nur scharfe Geraete'),
+    ("            if os.path.realpath(self.steller_home) == os.path.realpath(self.home):\n                return None\n            jetzt", "            if False:\n                return None\n            jetzt", 'V21: Erneuern nur in der App'),
+    ("            if not_aus_lesen(self.ort) is not None or any(p.poll() is None", "            if any(p.poll() is None", 'V21: Erneuern nie bei Not-Aus'),
+    ("            erneuern = ERNEUERN_APP and body.get('erneuern') is True and ist_scharf", "            erneuern = ERNEUERN_APP and ist_scharf", 'V21: erneuern nur auf Wunsch'),
+    ("] + (['--erneuern'] if erneuern else [])", "]", 'V21: --erneuern an das Werkzeug'),
     ("        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))", "        fd = os.open(os.path.join(teil, 'basis.json'), os.O_RDONLY | os.O_NONBLOCK)", 'BASIS_ZUSTAND_V1: basis.json nie ueber einen Verweis'),
     ("                ist_an = isinstance(e, dict) and e.get('scharf') is True\n", "                pass\n", 'Geraet an nur mit Eintrag true (opt-in)'),
     ("            if name not in mit and name not in gopt:", "            if name not in mit:", 'POST scharf nimmt Geraete-Stellwege an'),

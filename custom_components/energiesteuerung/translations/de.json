@@ -220,7 +220,7 @@
         "description": "{stand}",
         "menu_options": {
           "selbsttest": "Selbsttest (schaltet kurz ein und wieder zur\u00fcck)",
-          "stellweg_test": "Schalt-Test (vor dem Einschalten)",
+          "stellweg_test": "Schalt-Test",
           "scharf_an": "Einschalten (die Steuerung schaltet es ab jetzt)",
           "scharf_aus": "Ausschalten (die Steuerung schaltet es nicht mehr)",
           "entfernen": "Entfernen",

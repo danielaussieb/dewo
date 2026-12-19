@@ -220,7 +220,7 @@
         "description": "{stand}",
         "menu_options": {
           "selbsttest": "Self test (turns on briefly and back)",
-          "stellweg_test": "Switching test (before turning on)",
+          "stellweg_test": "Switching test",
           "scharf_an": "Turn on (the control switches it from now on)",
           "scharf_aus": "Turn off (the control no longer switches it)",
           "entfernen": "Remove",

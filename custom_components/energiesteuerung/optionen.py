@@ -1,5 +1,8 @@
 # -*- coding: ascii -*-
-"""optionen.py -- OPTIONEN_V6 UEBERNAHME_APP_V1 (19.12.2026, Paket 20a, manifest 1.20.0; Schalter UEBERNAHME, Rueckweg sed auf False -- dann wie V5):
+"""optionen.py -- OPTIONEN_V7 ERNEUERN_APP_V1 (19.12.2026, Paket 20b, manifest 1.21.0; Schalter ERNEUERN, Rueckweg sed auf False -- dann wie V6):
+  ERNEUERN_APP_V1 der Schalt-Test geht auch an einem eingeschalteten Geraet (POST /api/v1/stellweg_test mit erneuern: der Treiber der App
+                pausiert waehrend des Tests ueber test.json; der Motor erneuert ihn ab Tag 21 auch selbst). Vorher nur, solange es aus war.
+optionen.py -- OPTIONEN_V6 UEBERNAHME_APP_V1 (19.12.2026, Paket 20a, manifest 1.20.0; Schalter UEBERNAHME, Rueckweg sed auf False -- dann wie V5):
   UEBERNAHME_APP_V1 liegt ein Entwurf der Einrichtung (/config/energiesteuerung/anlage_entwurf.json mit Marke), traegt das Menue den Punkt
                 "Entwurf uebernehmen": erst POST /api/v1/uebernehmen zeigen (Klartext: was sich aendert, welche Geraete erst nach ihrer Pruefung
                 selbst schalten), dann die Wahl uebernehmen oder die letzte Uebernahme verwerfen. Der Motor sagt nein mit Grund (Rechner, Befund,
@@ -72,6 +75,7 @@ PUTZ_NACH_ENTFERNEN = True   # PUTZ_NACH_ENTFERNEN_V1. Rueckweg: sed -i 's/^PUTZ
 PROBE_ANZEIGE = True   # PROBE_ANZEIGE_V1. Rueckweg: sed -i 's/^PROBE_ANZEIGE = True/PROBE_ANZEIGE = False/' optionen.py
 PROBE_PHASEN_ANZEIGE = ('wartet', 'laeuft', 'endet', 'abgelehnt')
 MENUE = ('geraete', 'ziele', 'einstellungen')
+ERNEUERN = True   # ERNEUERN_APP_V1 (1.21.0). Rueckweg: sed -i 's/^ERNEUERN = True/ERNEUERN = False/' optionen.py -- dann Schalt-Test nur, solange aus
 UEBERNAHME = True   # UEBERNAHME_APP_V1 (1.20.0). Rueckweg: sed -i 's/^UEBERNAHME = True/UEBERNAHME = False/' optionen.py -- dann kein Menuepunkt
 UEB_WAHL = {'uebernehmen': 'Ja, diesen Entwurf als Standort \u00fcbernehmen', 'verwerfen': 'Die letzte \u00dcbernahme verwerfen (vorheriger Stand)'}
 UEB_ART = {'Platz dazu': 'Teile im Haus neu', 'Platz weg': 'Teile im Haus entfernt', 'Rolle dazu': 'Werte neu zugeordnet', 'Rolle anders': 'Werte anders zugeordnet',
@@ -170,7 +174,7 @@ def aktionen(x):
     app = x.get('steller') == STELLER_APP
     if app and x['scharf'] and not x['profil']:
         A.append('selbsttest')
-    if app and not x['scharf']:
+    if app and (not x['scharf'] or ERNEUERN):   # ERNEUERN_APP_V1: auch eingeschaltet (der Treiber pausiert waehrend des Tests)
         A.append('stellweg_test')
     A.append('scharf_aus' if x['scharf'] else 'scharf_an')
     if x['quelle'] == 'app' and not x['scharf']:
@@ -554,6 +558,9 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             return self._nein('Der Schalt-Test geht nur, solange das Ger\u00e4t nicht eingeschaltet ist.')
 
         async def los():
+            if x['scharf']:   # ERNEUERN_APP_V1
+                return await self._senden(PFAD_STELLWEG_TEST, {'stellweg': x['stellweg'], 'erneuern': True, 'von': await self._von()},
+                                          'Schalt-Test von %s gestartet. Das Ger\u00e4t pausiert dabei kurz und schaltet danach wieder nach Plan.' % x['name'])
             return await self._senden(PFAD_STELLWEG_TEST, {'stellweg': x['stellweg'], 'von': await self._von()},
                                       'Schalt-Test von %s gestartet. Ist er bestanden, kannst du das Ger\u00e4t einschalten.' % x['name'])
         return await self._bestaetigt('stellweg_test', JA_TEST, user_input, los)

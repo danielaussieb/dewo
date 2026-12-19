@@ -1,5 +1,7 @@
 # -*- coding: ascii -*-
-"""werkzeug/stellweg_test_ha.py -- APP_MOTOR_V1 (15.12.2026, Paket 13 / Bau 2b Strang B, BAU2B_V1 par. 3: der Stellweg-Test laeuft auch IN der App,
+"""werkzeug/stellweg_test_ha.py -- ERNEUERN_V1 (19.12.2026, Paket 20b, P2b: --erneuern -- der Test eines SCHARFEN Geraets in der App;
+Vorbedingung dann: der Treiber traegt TEST_SPERRE_V1 und pausiert ueber test.json, die geschrieben wird, bevor die Geraete-Sperre abgewartet
+wird; ohne --erneuern unveraendert "nicht scharf". Rueckweg: Schalter ERNEUERN unten auf False). Vorher APP_MOTOR_V1 (15.12.2026, Paket 13 / Bau 2b Strang B, BAU2B_V1 par. 3: der Stellweg-Test laeuft auch IN der App,
 gestartet vom Motor der App ueber POST /api/v1/stellweg_test; Rueckweg: Schalter APP_MOTOR unten auf False -- dann wie vorher): nur wenn die Umgebung
 ES_MOTOR_URL traegt (setzt allein der Motor der App, http://127.0.0.1:<port>) -- (a) "nicht scharf" liest das Werkzeug beim Motor dieser App
 (GET <ES_MOTOR_URL>/api/v1/zustand, ohne Proxy) statt ueber SSH (geraet_umschalten.AppWeg gibt es in der App nicht); (b) Schritt 7 entfaellt: der
@@ -86,6 +88,7 @@ WARTE_TREIBER_S = 240.0
 ZURUECK_WARTE_S = 10.0
 SICHERUNG_MAX_H = 24.0
 ZEILEN = []
+ERNEUERN = True   # ERNEUERN_V1 (Paket 20b). Rueckweg: sed -i 's/^ERNEUERN = True/ERNEUERN = False/' werkzeug/stellweg_test_ha.py
 APP_MOTOR = True   # APP_MOTOR_V1. Rueckweg: sed -i 's/^APP_MOTOR = True/APP_MOTOR = False/' werkzeug/stellweg_test_ha.py
 
 
@@ -115,6 +118,7 @@ class Lauf(object):
         self.uhr, self.schlaf = uhr or time.time, schlaf or time.sleep
         self.prozesse = prozesse or self._pgrep
         self.ende = None
+        self.erneuern = False   # ERNEUERN_V1: True nur mit --erneuern (der Motor der App setzt es fuer ein scharfes Geraet)
 
     # --- Lesen und Schreiben an der Entity ---
     def _art(self, eid):
@@ -552,6 +556,8 @@ class Lauf(object):
         except Exception as x:
             raise KeinTest('Motor der App nicht lesbar (%s) -- ohne ihn ist nicht sicher, dass der Treiber der App still ist' % rahmen.fehler_text(x, 80))
         e = (z.get('geraete') or {}).get(name) if isinstance(z.get('geraete'), dict) else None
+        if isinstance(e, dict) and e.get('scharf') is True and ERNEUERN and self.erneuern:   # ERNEUERN_V1
+            return 'Motor der App: %s scharf -- Erneuern: der Treiber der App pausiert ueber test.json (TEST_SPERRE_V1), bis der Test fertig ist' % name
         if isinstance(e, dict) and e.get('scharf') is True:
             raise KeinTest('der Motor der App zeigt %s scharf -- erst geraet_umschalten.py <id> ha --ausfuehren, dann testen' % name)
         return 'Motor der App: %s nicht scharf (der Treiber der App stellt nicht)' % name
@@ -843,6 +849,10 @@ def ding_aus_standort(anlage_mod, name):   # DING_AUS_STANDORT_V1
     return dict(g), None
 
 
+def erneuern_aus(argv):   # ERNEUERN_V1: nur das Wort --erneuern schaltet es ein
+    return '--erneuern' in argv
+
+
 def main(argv):
     if '--selbsttest' in argv:
         return selbsttest()
@@ -858,6 +868,7 @@ def main(argv):
         return 1
     L = Lauf(ha, anlage, home)
     L.heim_treiber = _arg(argv, '--treiber-heim')   # APP_MOTOR_V1: None ohne Argument (Rechner)
+    L.erneuern = erneuern_aus(argv)   # ERNEUERN_V1
     if _arg(argv, '--zurueck'):
         return L.zurueck_aus(_arg(argv, '--zurueck'), '--ausfuehren' in argv)
     name, ding = _arg(argv, '--stellweg'), _arg(argv, '--ding')
@@ -1230,6 +1241,32 @@ def _selbsttest_geraet(chk, tmp):   # TEST_GERAET_V1: drei Testgeraete (Heizkoer
         del ZEILEN[:]
         rc2 = L2.test_geraet('ding_bad_hk', geraet_am_stellweg(L2.anlage_mod, 'ding_bad_hk'), True, os.path.join(home2, 'b'))
         chk('APP_WELT_V1: %s -> kein Test, nichts gesendet' % text_, rc2 == 1 and h2.log == [] and app_.abgelegt == [])
+    h2, L2, home2 = welt()   # ERNEUERN_V1: scharf + --erneuern -> der Test laeuft, test.json liegt vor dem ersten Senden, am Ende weg
+    L2.app = _AppAttrappe(scharf=True)
+    L2.erneuern = True
+    tj_ = []
+    _dienst = h2.dienst
+
+    def _dienst_merk(*a, **k):
+        tj_.append(os.path.exists(L2.test_pfad('ding_bad_hk')))
+        return _dienst(*a, **k)
+    h2.dienst = _dienst_merk
+    del ZEILEN[:]
+    rc2 = L2.test_geraet('ding_bad_hk', geraet_am_stellweg(L2.anlage_mod, 'ding_bad_hk'), True, os.path.join(home2, 'b'))
+    chk('ERNEUERN_V1: scharf mit --erneuern -> Test bestanden, jedes Senden unter test.json, danach test.json weg (%s %s)' % (rc2, tj_),
+        rc2 == 0 and h2.log != [] and tj_ and all(tj_) and not os.path.exists(L2.test_pfad('ding_bad_hk')) and bericht(home2)['ergebnis'] == 'bestanden')
+    h2, L2, home2 = welt()
+    L2.app = _AppAttrappe(scharf=True)
+    L2.erneuern = True
+    del ZEILEN[:]
+    _alt_ts = te.TEST_SPERRE
+    te.TEST_SPERRE = False
+    try:
+        rc2 = L2.test_geraet('ding_bad_hk', geraet_am_stellweg(L2.anlage_mod, 'ding_bad_hk'), True, os.path.join(home2, 'b'))
+    finally:
+        te.TEST_SPERRE = _alt_ts
+    chk('ERNEUERN_V1: --erneuern nur, wenn genannt', erneuern_aus(['--stellweg', 'x', '--erneuern']) and not erneuern_aus(['--stellweg', 'x', '--ausfuehren']))
+    chk('ERNEUERN_V1: scharf mit --erneuern, aber der Treiber liest keine Test-Sperre -> kein Test, nichts gesendet', rc2 == 1 and h2.log == [])
     h2, L2, home2 = welt()
     L2.app = _AppAttrappe(ablegen_ok=False)
     del ZEILEN[:]
@@ -1397,6 +1434,8 @@ MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot mach
     ("                    if cur is not None and self.gleich(eid, cur['wert'], w0, cur['attr']):\n                        B['schritte']", "                    if False:\n                        B['schritte']", 'Zurueckstellen nur bei Abweichung'),
     ("    while not self.sperre_frei_geraet(name):", "    while False:", 'Geraete-Sperre abwarten'),
     ("        if isinstance(e, dict) and e.get('scharf') is True:\n            raise KeinTest", "        if False:\n            raise KeinTest", 'APP_WELT_V1 App nicht scharf'),
+    ("scharf') is True and ERNEUERN and self.erneuern:   # ERNEUERN_V1", "scharf') is True and ERNEUERN:   # ERNEUERN_V1", 'ERNEUERN_V1 nur mit --erneuern'),
+    ("    return '--erneuern' in argv\n", "    return True\n", 'ERNEUERN_V1 Schalter aus der Befehlszeile'),
     ("            if rc == 0:   # APP_WELT_V1", "            if False:   # APP_WELT_V1", 'APP_WELT_V1 Bericht in die App'),
     ("            if sp_:\n                raise KeinTest('jetzt nicht testen", "            if False:\n                raise KeinTest('jetzt nicht testen", 'M5 Sperre vor dem Test'),
     ("            if sp_:\n                raise Abbruch('Sperre waehrend des Tests", "            if False:\n                raise Abbruch('Sperre waehrend des Tests", 'M5 Sperre vor jedem Schreiben'),
