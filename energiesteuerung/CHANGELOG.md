@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.1
+
+- Ein Ger&auml;t braucht keine Automation in Home Assistant mehr: ein anderes Ger&auml;t kann es direkt nennen (&bdquo;darf beim Start
+  abschalten&ldquo;), und ein Ger&auml;t ohne Automation gilt als einziger Steller seines Stellwegs.
+- Die &Uuml;berwachung pr&uuml;ft die abgel&ouml;ste Logik in Home Assistant (alte Automationen und Sensoren) nicht mehr; ob die App ihre
+  Ger&auml;te stellt, pr&uuml;ft sie weiter am Ger&auml;t selbst.
+
 ## 0.22.0
 
 - Neu: ein vollst&auml;ndiges Protokoll. Jede Zeile der App und jedes Laufs tr&auml;gt Uhrzeit, Quelle und eine Lauf-Kennung; je Quelle eine

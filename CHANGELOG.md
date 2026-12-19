@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.19.1 (Integration) und 0.22.1 (App)
+
+- Ein Ger&auml;t braucht keine Automation in Home Assistant mehr: ein anderes Ger&auml;t kann es direkt nennen (&bdquo;darf beim Start
+  abschalten&ldquo;), und ein Ger&auml;t ohne Automation gilt als einziger Steller seines Stellwegs. Die Integration tr&auml;gt dieselbe Pr&uuml;fung.
+- Die &Uuml;berwachung pr&uuml;ft die abgel&ouml;ste Logik in Home Assistant (alte Automationen und Sensoren) nicht mehr.
+
 ## 1.19.0 (Integration) und 0.22.0 (App)
 
 - **Protokoll herunterladen:** auf der Seite &bdquo;Strom + W&auml;rme&ldquo; ganz unten, f&uuml;r jeden angemeldeten Nutzer (ohne Anmeldung nie).

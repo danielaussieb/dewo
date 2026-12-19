@@ -1,5 +1,10 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V11 (18.12.2026, Nacht 62 par. 6, KANN D aus Paket 17): LADESCHALTER_KURZ_V1 -- Fall (a) der Regel speicher_ladeschalter
+"""waechter.py -- WAECHTER_V12 (19.12.2026, YAML-Abbau Schritt 1): YAML_ABBAU_V1 -- die Pruefungen der alten HA-Logik der vier Geraete der App
+schweigen: wp_automationen und heartbeat (WP Manager 2.0), luefter_politik, luefter_kreisfolge, luefter_ueberschuss, luefter_folge, die Hinweise
+h_luefter_kreisfolge und h_luefter_ueberschuss und der Teil 'Luefter-Automat' von luefter_aktor (der Teil 'Luefter-Aktor' bleibt); der Merker
+luefter_soll_seit steht auf '-'. Die Automationen und Sensoren gehen mit dem HAOS-Buendel danach weg; das Geraet der App prueft geraet_zeuge (Kanal).
+Rueckweg: Schalter YAML_ABBAU unten auf False (wie V11).
+Vorher WAECHTER_V11 (18.12.2026, Nacht 62 par. 6, KANN D aus Paket 17): LADESCHALTER_KURZ_V1 -- Fall (a) der Regel speicher_ladeschalter
 sieht auch kurze Nachlade-Zeilen: die Mindestdauer ist die Haelfte der zusammenhaengenden gern-Zeilen (hoechstens LADESCHALTER_AUS_MIN 10, mindestens
 LADESCHALTER_KURZ_MIN 3 min; Zeilen kuerzer als 2 x 3 min beurteilt die Regel nicht), und ein Befund (a) steht nach seinem ersten Takt bis
 LADESCHALTER_HALTE_MIN (30) weiter, solange der Kontakt seither aus blieb (auch wenn die Zeilen vorbei sind) -- sonst reift er nie (Reife 15 min).
@@ -109,7 +114,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V11'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V12'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -998,13 +1003,15 @@ def r_luefter_ueberschuss(L):   # SYSCHECK_V33
 
 @regel('luefter_aktor', r'^Luefter-Aktor', r'^Luefter-Automat')
 def r_luefter_aktor(L):   # SYSCHECK_V25
-    ea, eb = L.n('luefter_aktor'), L.n('luefter_automat')
+    ea, eb = L.n('luefter_aktor'), (None if YAML_ABBAU else L.n('luefter_automat'))   # YAML_ABBAU_V1: der Name des Automaten darf fehlen
     out = []
     x = L.z(ea)
     if x is None:
         out.append('Luefter-Aktor: ' + ea + ' fehlt -- die Automation schaltet ins Leere')
     elif x.state in TOT:
         out.append('Luefter-Aktor ist ' + x.state + ' -- der Shelly Plus 1PM Mini ist nicht erreichbar, es wird nicht geluftet')
+    if YAML_ABBAU:   # YAML_ABBAU_V1: der Automat ist weg, die App schaltet den Luefter (geraet_zeuge prueft ihren Kanal)
+        return out
     a = L.z(eb)
     if app_fuehrt(L, eb):   # UMSCHALT_STAND_V1: die App schaltet den Luefter, die Automation ist mit Absicht aus
         return out
@@ -1124,6 +1131,8 @@ def v32_soll(L):
 
 def luefter_soll_seit(L):
     """Merker des Waechters (Attribut luefter_soll_seit): seit wann v32_soll an ist, sonst '-' -- gerechnet NACH den Befunden (wie das Attribut)"""
+    if YAML_ABBAU:   # YAML_ABBAU_V1: kein Spiegel des Automaten mehr
+        return '-'
     alt = L.vorher.get('luefter_soll_seit')
     return ((alt if ts(alt, 0) > 0 else iso(L.jetzt)) if v32_soll(L) == 'an' else '-')
 
@@ -1911,6 +1920,9 @@ GERAET_KANAL_MAX_S = 300   # Kanal aelter als 5 min: der Treiber (Takt 60 s) lae
 GERAET_MERKER = 'geraet_zeuge_seit'   # Feld des Stands (Vortakt): {id: iso} seit wann der Zeuge abweicht -- nur mit Geraeten im Stand
 GERAET_NIEMAND_MIN = 30   # NIEMAND_STELLT_V1: alte Regel aus und App nicht scharf laenger als eine halbe Stunde
 GERAET_NIEMAND_MERKER = 'geraet_niemand_seit'   # NIEMAND_STELLT_V1: Feld des Stands {id: iso} -- nur mit Geraeten im Stand
+YAML_ABBAU = True          # YAML_ABBAU_V1 (WAECHTER_V12). Rueckweg: sed -i 's/^YAML_ABBAU = True/YAML_ABBAU = False/' motor/waechter.py
+ABGEBAUT = ('wp_automationen', 'heartbeat', 'luefter_politik', 'luefter_kreisfolge', 'luefter_ueberschuss', 'luefter_folge',
+            'h_luefter_kreisfolge', 'h_luefter_ueberschuss')   # YAML_ABBAU_V1: Pruefungen der alten HA-Logik -- still
 UMSCHALT_STAND = True      # UMSCHALT_STAND_V1 (WAECHTER_V8). Rueckweg: sed -i 's/^UMSCHALT_STAND = True/UMSCHALT_STAND = False/' motor/waechter.py
 SCHARF_DATEI = 'scharf.json'   # UMSCHALT_STAND_V1: <home>/motor/scharf.json wie motor.py
 GERAET_FOLGE = True        # GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1 (WAECHTER_V7). Rueckweg: sed -i 's/^GERAET_FOLGE = True/GERAET_FOLGE = False/' motor/waechter.py
@@ -2772,6 +2784,9 @@ def rechne(L):
     erg = {}
     L.bisher = []
     for k, f, _ in REGELN:
+        if YAML_ABBAU and k in ABGEBAUT:   # YAML_ABBAU_V1: die alte HA-Logik ist weg -- still, nie gelesen
+            erg[k] = {'texte': [], 'np': None}
+            continue
         try:
             erg[k] = {'texte': [js(t) for t in f(L)], 'np': None}
         except NichtDa as e:
@@ -2793,7 +2808,7 @@ def rechne_hinweise(L, befunde=None):
     still = L.anlauf_min() <= S['anlauf_min']
     erg = {}
     for k, f, _ in HINWEISE:
-        if still:
+        if still or (YAML_ABBAU and k in ABGEBAUT):   # YAML_ABBAU_V1
             erg[k] = {'texte': [], 'np': None}
             continue
         try:
@@ -3580,6 +3595,33 @@ def selbsttest_ladeschalter(ck, tmp, j):   # LADESCHALTER_KANAL_V1 (WAECHTER_V10
     ck(lauf_v < 4, 'Gegenprobe V10 (LADESCHALTER_KURZ aus): derselbe Viertel reift nie (%d Takte am Stueck) %s' % (lauf_v, sv))
 
 
+def selbsttest_abbau(ck, j):   # YAML_ABBAU_V1 (WAECHTER_V12)
+    """die alte HA-Logik ist weg: Automationen fehlen, Luefter-Sensoren fehlen -> kein Befund, kein Hinweis, nicht 'nicht pruefbar'; der Aktor bleibt geprueft"""
+    kat = Katalog(KatAttrappe())
+    weg = {'automation_wp_steuerung': None, 'automation_wp_heartbeat': None, 'luefter_automat': None, 'luefter_politik': None,
+           'luefter_kreisfolge': None, 'luefter_ueberschuss': None}
+    tab_ = json.loads(json.dumps(TAB_TEST))
+    for k in weg:
+        tab_['namen'].pop(k, None)
+    for t_, was in ((TAB_TEST, 'Namen da, Entities weg'), (tab_, 'Namen und Entities weg')):
+        L = fall_lage(dict(weg), t_, kat, j)
+        e = rechne(L)
+        L.anlauf_min = lambda: 9999
+        h = rechne_hinweise(L)
+        laut = sorted(k for k, r in list(e.items()) + list(h.items()) if r['texte'] or r['np'])
+        ck(laut == [], 'YAML_ABBAU: %s -> alle Regeln und Hinweise still (%s)' % (was, laut))
+        ck(luefter_soll_seit(L) == '-', 'YAML_ABBAU: %s -> luefter_soll_seit -' % was)
+        L2 = fall_lage(dict(weg, luefter_aktor={'s': 'unavailable'}), t_, kat, j)
+        ck([x for x in rechne(L2)['luefter_aktor']['texte']] and rechne(L2)['luefter_aktor']['texte'][0].startswith('Luefter-Aktor ist unavailable'), 'YAML_ABBAU: %s, Aktor tot -> der Aktor-Teil meldet weiter' % was)
+    globals()['YAML_ABBAU'] = False
+    try:
+        L = fall_lage(dict(weg), tab_, kat, j)
+        e = rechne(L)
+        ck(e['wp_automationen']['np'] is not None and e['luefter_aktor']['np'] is not None, 'YAML_ABBAU False: ohne Namen -> nicht pruefbar wie V11')
+    finally:
+        globals()['YAML_ABBAU'] = True
+
+
 def selbsttest_umschalt(ck, tmp, j):   # UMSCHALT_STAND_V1 (WAECHTER_V8)
     """die Pruefungen auf HA-Regeln folgen dem Umschaltstand: Regeln aus + Geraet scharf -> still; nicht scharf, fremde Regel, ohne Geraete -> wie V7"""
     kat = Katalog(KatAttrappe())
@@ -3855,6 +3897,11 @@ def selbsttest_folge(ck, j):   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7
 
 
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("        if YAML_ABBAU and k in ABGEBAUT:   # YAML_ABBAU_V1: die alte HA-Logik", "        if False:   # YAML_ABBAU_V1: die alte HA-Logik", 'V12: Regeln der alten HA-Logik still'),
+    ("        if still or (YAML_ABBAU and k in ABGEBAUT):   # YAML_ABBAU_V1", "        if still:   # YAML_ABBAU_V1", 'V12: Hinweise der alten HA-Logik still'),
+    ("    if YAML_ABBAU:   # YAML_ABBAU_V1: der Automat ist weg", "    if False:   # YAML_ABBAU_V1: der Automat ist weg", 'V12: Teil Luefter-Automat still'),
+    ("    if YAML_ABBAU:   # YAML_ABBAU_V1: kein Spiegel des Automaten mehr", "    if False:   # YAML_ABBAU_V1: kein Spiegel des Automaten mehr", 'V12: luefter_soll_seit ohne Automat'),
+    ("(None if YAML_ABBAU else L.n('luefter_automat'))", "L.n('luefter_automat')", 'V12: Name des Automaten darf fehlen'),
     ("    return min(LADESCHALTER_AUS_MIN, max(LADESCHALTER_KURZ_MIN, (block[1] - block[0]) / 60.0 * LADESCHALTER_KURZ_ANTEIL))",
      "    return LADESCHALTER_AUS_MIN", 'KURZ: Mindestdauer fest 10 min (KANN D)'),
     ("    if sa <= 0 or h <= 0 or hk <= 0 or lc <= 0 or abs(lc - hk) >= 1.0 or not 0 <= jetzt - h <= LADESCHALTER_HALTE_MIN * 60:",
@@ -4900,6 +4947,8 @@ def faelle_h_pruefen(nur=None, tab=None, kat=None, laut=False):
             continue
         L = lage(mods)
         r = rechne_hinweise(L)[h]
+        if YAML_ABBAU and h in ABGEBAUT:
+            erw = []   # YAML_ABBAU_V1
         if r['np']:
             ok, grund = False, 'nicht pruefbar: %s' % r['np']
         else:
@@ -5097,6 +5146,8 @@ def faelle_pruefen(nur=None, tab=None, kat=None, laut=False):
             continue
         L = fall_lage(mods, tab, kat, j)
         r = rechne(L)[regel_]
+        if YAML_ABBAU and (regel_ in ABGEBAUT or (regel_ == 'luefter_aktor' and isinstance(mods, dict) and 'luefter_automat' in mods)):
+            erw = []   # YAML_ABBAU_V1: die Lage der alten HA-Logik loest nichts mehr aus
         if erw == 'np':
             ok = r['np'] is not None
             grund = 'erwartet nicht pruefbar, war %r' % (r['texte'],)
@@ -5197,7 +5248,7 @@ def selbsttest():
         e2 = rechne(L)
         ck(e2['isg_soll']['np'] and 'Standort-Tabelle' in e2['isg_soll']['np'] and e2['ohmpilot']['np'] and 'nicht zugeordnet' in e2['ohmpilot']['np'],
            'Name fehlt in der Tabelle bzw. Rolle nicht zugeordnet -> nicht pruefbar mit Grund')
-        ck(e2['luefter_aktor']['np'] and e2['ausfall']['np'] is None and e2['ausfall']['texte'] == [], 'fehlender Text -> nicht pruefbar; fehlende Zusatz-Rolle beim Ausfall -> nicht da, kein Befund')
+        ck((e2['luefter_aktor']['np'] if not YAML_ABBAU else e2['luefter_aktor']['np'] is None) and e2['ausfall']['np'] is None and e2['ausfall']['texte'] == [], 'fehlender Text -> nicht pruefbar (YAML_ABBAU: der Text gehoerte zum Automaten -> pruefbar); fehlende Zusatz-Rolle beim Ausfall -> nicht da, kein Befund')
         L = Lage(baue_zustaende(fall_spec({}, TAB_TEST), j, TAB_TEST, Katalog(KatAttrappe())), j, TAB_TEST, None)
         e3 = rechne(L)
         ck(e3['sg_ready']['np'] and e3['luefter_tor']['np'] is None and e3['luefter_tor']['texte'] == [], 'ohne Katalog: Rollen-Regeln nicht pruefbar, reine Tabellen-Regeln rechnen')
@@ -5266,7 +5317,7 @@ def selbsttest():
            and ce_aus_text('kaputt') is None and ce_aus_text('{"ne": 1, "txt": "x"}') is None and ce_lage('loaded') == {'ne': False, 'txt': 'WP-Anbindung: ISG-Entry loaded'},
            'Config-Entry: Vorlage mit Kennung, Antwort streng gelesen')
         # 5 Zuordnung und Vergleich
-        L = fall_lage({'kreis_haus': None, 'kreis_ng': {'s': 'unavailable'}, 'luefter_politik': {'lu': 960}}, TAB_TEST, Katalog(KatAttrappe()), j)
+        L = fall_lage({'kreis_haus': None, 'kreis_ng': {'s': 'unavailable'}, 'luefter_tor': {'lu': 960}}, TAB_TEST, Katalog(KatAttrappe()), j)   # V12: Tor statt Politik (YAML_ABBAU_V1)
         e6 = rechne(L)
         alle_py = [worte(t) for r in e6.values() for t in r['texte']]
         ck(len(alle_py) == 3, 'Vergleichslage: drei Befunde (%d)' % len(alle_py))
@@ -5461,7 +5512,12 @@ def selbsttest():
         ck(d3['ok'] is False and d3['grund'] == 'HA nicht lesbar (OSError)' and json.load(open(p))['ok'] is False, 'HA nicht lesbar -> Datei mit ok false und Grund (ohne Adresse)')
         ck(nachlauf(1, home, j + 960) == 1, 'Nachlauf: ok false -> rc 1')
         selbsttest_geraete(ck, tmp, j, Zh, ce_ok)   # GERAET_ZEUGE_V1 (WAECHTER_V6)
-        selbsttest_umschalt(ck, tmp, j)   # UMSCHALT_STAND_V1 (WAECHTER_V8)
+        globals()['YAML_ABBAU'] = False   # YAML_ABBAU_V1: der Umschaltstand bleibt der Rueckweg -- mit dem Schalter aus wie V11 pruefen
+        try:
+            selbsttest_umschalt(ck, tmp, j)   # UMSCHALT_STAND_V1 (WAECHTER_V8)
+        finally:
+            globals()['YAML_ABBAU'] = True
+        selbsttest_abbau(ck, j)   # YAML_ABBAU_V1 (WAECHTER_V12)
         selbsttest_folge(ck, j)   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7)
         selbsttest_ladeschalter(ck, tmp, j)   # LADESCHALTER_KANAL_V1 (WAECHTER_V10)
         # 8 Datenschutz und Geheimnis: der Code traegt keinen Entity-Namen, keine Adresse, keinen Klarnamen

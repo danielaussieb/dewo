@@ -1,5 +1,8 @@
 # -*- coding: ascii -*-
-"""basis/geraete_tabelle.py -- GERAETE_TABELLE_V3 GERAET_V2_FASSUNG_V1 (15.12.2026, Paket 13 Strang D, BAU2B_V1 par. 2): ein Geraet der Fassung
+"""basis/geraete_tabelle.py -- GERAETE_TABELLE_V4 GERAET_OHNE_HA_V1 (19.12.2026, YAML-Abbau): $fremd_aus erkennt das Profil-Geraet auch an
+'geraet:<id>' in schutz.fremd_aus des anderen Geraets -- nur, wenn basis.anlage GERAET_OHNE_HA traegt und True ist (ANLAGE_V24; derselbe Schalter,
+Rueckweg dort). Ohne den Schalter wie V3.
+basis/geraete_tabelle.py -- GERAETE_TABELLE_V3 GERAET_V2_FASSUNG_V1 (15.12.2026, Paket 13 Strang D, BAU2B_V1 par. 2): ein Geraet der Fassung
 GERAET_V2 (akku_bis_pct, netz_bis_ct, ziel einmal mit modus) gilt wie GERAET_V1; die Stellglieder bleiben dieselben (schalten). Schalter
 GERAET_V2_ZULASSEN (Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py -> nur GERAET_V1 wie V2).
 schalten.normal 'an' (NORMAL_AN_V1): normal_lesen gibt dafuer weiter None (kein Rueckzug ohne scharf am Schreibtor), bis das Schreibtor 'an' kennt.
@@ -43,7 +46,7 @@ import re
 import stat
 import sys
 
-FASSUNG = 'GERAETE_TABELLE_V3'   # V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
+FASSUNG = 'GERAETE_TABELLE_V4'   # V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
 GERAET_FASSUNG = 'GERAET_V1'
 GERAET_V2_ZULASSEN = True   # GERAET_V2_FASSUNG_V1 (Paket 13). Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py
 GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # GERAET_V2_FASSUNG_V1: BAU2B_V1 par. 2 -- V1 gilt weiter
@@ -359,7 +362,8 @@ def tabelle(anlage_dir, anlage_mod=None):
                         prof = anlage_mod.profil(i)
                     except Exception as x_:   # noqa: BLE001 -- fail-closed
                         pg = 'Profil %s: %s' % (e['profil'], str(x_)[:120])
-            gl, gg = _glieder(G, prof, _fremd_kontakte(BL, i, hr)) if pg is None else ([], pg)
+            kenn = list(hr) + (['geraet:' + i] if getattr(anlage_mod, 'GERAET_OHNE_HA', False) is True else [])   # GERAET_OHNE_HA_V1 (V4)
+            gl, gg = _glieder(G, prof, _fremd_kontakte(BL, i, kenn)) if pg is None else ([], pg)
             e['entities'] = sorted({z['entity_id'] for z in gl if z.get('teil') != 'fremd_aus'})
             e['fremd_aus'] = sorted({z['entity_id'] for z in gl if z.get('teil') == 'fremd_aus'})
             raw = SW.get(sw)
@@ -631,6 +635,20 @@ def selbsttest():
         d_and = copy.deepcopy(d)
         d_and['dinge'][2]['geraet']['schutz'] = {'fremd_aus': ['automation.test_andere']}
         ck('V2 Profil: fremd_aus nennt eine andere Automation -> kein Glied', not ge(lauf(d_and, A=_AnlageP(AP, P0)), 'waermepumpe')['app'])
+        # GERAET_OHNE_HA_V1 (V4): die WP ohne ha_regel, das Bad nennt sie als geraet:<id>
+        d_k = copy.deepcopy(d)
+        d_k['dinge'][4]['geraet']['ha_regel'] = []
+        d_k['dinge'][4]['geraet']['ha_regel_ids'] = []
+        d_k['dinge'][2]['geraet']['schutz'] = {'fremd_aus': ['geraet:waermepumpe']}
+        A_k = _AnlageP(AP, P0); A_k.GERAET_OHNE_HA = True
+        Wk = ge(lauf(d_k, A=A_k), 'waermepumpe')
+        ck('V4 GERAET_OHNE_HA_V1: fremd_aus geraet:<id> -> dieselben Glieder wie ueber die ha_regel', Wk['app'] and Wk['fremd_aus'] == W['fremd_aus'] and len(Wk['glieder']) == len(W['glieder']))
+        ck('V4: ohne den Schalter in basis.anlage (V23) -> kein Glied', not ge(lauf(d_k, A=_AnlageP(AP, P0)), 'waermepumpe')['app'])
+        A_k.GERAET_OHNE_HA = False
+        ck('V4: Schalter False -> kein Glied', not ge(lauf(d_k, A=A_k), 'waermepumpe')['app'])
+        A_k.GERAET_OHNE_HA = True
+        d_k['dinge'][2]['geraet']['schutz'] = {'fremd_aus': ['geraet:bad_hk']}
+        ck('V4: fremd_aus nennt ein anderes Geraet -> kein Glied', not ge(lauf(d_k, A=A_k), 'waermepumpe')['app'])
         for tag_, aend_ in (('turn_on an $fremd_aus', lambda P: P['ein'][0].update(dienst='switch.turn_on')),
                             ('fremder Dienst', lambda P: P['aus'].append({'dienst': 'light.turn_on', 'entity': 'light.test_x'})),
                             ('script', lambda P: P['aus'].append({'dienst': 'script.turn_on', 'entity': 'script.test_x'})),
@@ -716,6 +734,8 @@ def selbsttest():
 
 
 MUTANTEN = [
+    ("(['geraet:' + i] if getattr(anlage_mod, 'GERAET_OHNE_HA', False) is True else [])", "([])", 'V4: $fremd_aus kennt geraet:<id>'),
+    ("getattr(anlage_mod, 'GERAET_OHNE_HA', False) is True", "True", 'V4: nur mit dem Schalter in basis.anlage'),
     ("    if G.get('fassung') not in (GERAET_FASSUNGEN if GERAET_V2_ZULASSEN else (GERAET_FASSUNG,)):", "    if G.get('fassung') != GERAET_FASSUNG:", 'GERAET_V2 nicht angenommen'),
     ("GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')", "GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2', 'GERAET_V0')", 'fremde Fassung angenommen'),
     ("                SW.get(e['stellweg']) == STELLER_APP)", "                True)", 'Steller nur woertlich ha_profil im Standort'),

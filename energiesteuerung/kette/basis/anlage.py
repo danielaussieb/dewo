@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""basis.anlage ANLAGE_V23 MERGE_APP_V1 EINSTELLUNG_V1 GERAET_V2_V1 OPTIMIERUNG_V1 NUR_ROLLE_V1 (15.12.2026, Paket 13 Bau 2b Strang A, Vertrag BAU2B_V1 par. 1/2, Katalog V37).
+"""basis.anlage ANLAGE_V24 GERAET_OHNE_HA_V1 (19.12.2026, YAML-Abbau: Geraete ohne HA-Regel). Davor ANLAGE_V23 MERGE_APP_V1 EINSTELLUNG_V1 GERAET_V2_V1 OPTIMIERUNG_V1 NUR_ROLLE_V1 (15.12.2026, Paket 13 Bau 2b Strang A, Vertrag BAU2B_V1 par. 1/2, Katalog V37).
 NUR_ROLLE_V1 (15.12.2026, Nachbesserung nach der Zweitpruefung Paket 13, M2): ein Eintrag der Katalog-Liste einstellungen darf zusaetzlich nur_rolle (bool)
   tragen = diese Einstellung liest kein Code ueber einstellung(), nur HA bzw. andere Leser direkt den Regler -- ein Wert der App wuerde nichts bewirken
   (der Motor nimmt dafuer keinen an). nur_rolle true nur mit einer Rolle (sonst Befund). Ohne das Feld wie V23. Kein Schalter: das Feld ist nur Form
@@ -222,6 +222,11 @@ ANLAGE_V22 (13.12.2026, Bau 1b Strang G, Vertrag WP_GERAET.md par. 1): SPEICHER_
                  Zaehler des Zweigs C -- das Geraet schreibt ihn, er zaehlt fuer zwei Schreiber); die aufgeloesten Entities des Profils zaehlen (V21).
                  UMSCHALTEN_VORLAGEN_V1: geraet.umschalten_vorlagen (optional) = [{titel: Text, md5: 32 Hex klein}] -- die GUI-Vorlagen, deren Formel die
                  App nachbildet (werkzeug/geraet_umschalten.py V4 prueft sie live vor dem Umschalten); jede andere Form ist ein Befund.
+ANLAGE_V24 (19.12.2026, YAML-Abbau Schritt 1, Schalter GERAET_OHNE_HA, Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'):
+  GERAET_OHNE_HA_V1 -- ein Geraet braucht keine HA-Regel mehr, um erkannt zu werden. (1) Kennung: ein Geraet n wird in schutz.fremd_aus eines
+  anderen Geraets ueber eine seiner ha_regel ODER ueber 'geraet:<id von n>' genannt ($fremd_aus, erlaubte Ausnahme 'darf nur AUS schalten');
+  pruefe() nimmt in fremd_aus automation.<entity> oder geraet:<id>. (2) 'zwei Steller' entfaellt fuer ha_profil, wenn am Stellweg ein heiles Geraet
+  steht -- auch mit ha_regel [] (der Standort sagt damit: keine HA-Regel stellt hier mit; sein Treiber ist der einzige Schreiber). Mit False wie V23.
 ANLAGE_V23 (15.12.2026, Paket 13 Bau 2b Strang A, BAU2B_V1 E1/E3/E5/E6, Katalog V37). Vier Schalter oben, je mit Rueckweg in einer Zeile (False = wie V22):
   MERGE_APP_V1   merge_app(basis, overlay, kat=None) -> (merged, befunde), rein (Katalog aus kat oder katalog()): das Overlay der App (ANLAGE_APP_V1,
                  /data/anlage/anlage_app.json) ueber der Basis. Ohne Overlay (None): eine tiefe Kopie, befunde [], json.dumps gleich der Basis. Regeln
@@ -250,7 +255,9 @@ ANLAGE_V23 (15.12.2026, Paket 13 Bau 2b Strang A, BAU2B_V1 E1/E3/E5/E6, Katalog 
 """
 import json, math, os, re, sys, unicodedata
 
-VERSION = 'ANLAGE_V23'
+VERSION = 'ANLAGE_V24'
+GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
+_GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 MERGE_APP = True     # ANLAGE_V23 MERGE_APP_V1: False = merge_app gibt die Basis (mit Overlay: Befund 'abgeschaltet') -- Rueckweg sed -i 's/^MERGE_APP = True/MERGE_APP = False/'
 EINSTELLUNG = True   # ANLAGE_V23 EINSTELLUNG_V1: False = die Werte der App (anlage.json einstellungen) gelten nicht, Rolle > Vorgabe -- Rueckweg sed -i 's/^EINSTELLUNG = True/EINSTELLUNG = False/'
 GERAET_V2 = True     # ANLAGE_V23 GERAET_V2_V1: False = fassung GERAET_V2 ist ein Befund (nur GERAET_V1) -- Rueckweg sed -i 's/^GERAET_V2 = True/GERAET_V2 = False/'
@@ -1500,6 +1507,14 @@ def _ph_ok(x, liste=False):
     return isinstance(x, str) and bool(_PLATZHALTER.match(x)) and (liste or x != '$fremd_aus')
 
 
+def _kennung(n, g):
+    """GERAET_OHNE_HA_V1: woran schutz.fremd_aus eines anderen Geraets das Geraet n (Block g) erkennt -- seine ha_regel und 'geraet:<n>'."""
+    hr = set(x for x in g.get('ha_regel') if isinstance(x, str)) if isinstance(g, dict) and isinstance(g.get('ha_regel'), list) else set()
+    if GERAET_OHNE_HA and isinstance(n, str):
+        hr.add('geraet:' + n)
+    return hr
+
+
 def _profil_aufloesen(g, n, G, reihe):
     """PROFIL_PLATZHALTER_V1: das Profil des Geraets n (Block g, gemischt) mit den Entities des Standorts -> (Profil | None, [Befund]). G = {id: Block}
     aller Geraete, reihe = ihre Reihenfolge. $kontakt = der erste Kontakt, $kontakt:<id> = der Kontakt mit dieser id, $rolle:<k> = ent(k) (eine
@@ -1511,7 +1526,7 @@ def _profil_aufloesen(g, n, G, reihe):
     if not isinstance(p, dict):
         return None, []
     K = [k for k in (sch.get('kontakte') if isinstance(sch.get('kontakte'), list) else []) if isinstance(k, dict)]
-    hr = set(g.get('ha_regel') or []) if isinstance(g.get('ha_regel'), list) else set()
+    hr = _kennung(n, g)   # GERAET_OHNE_HA_V1 (V23: nur ha_regel)
     fa = []
     for m in reihe:
         b = G.get(m) if m != n else None
@@ -1941,8 +1956,8 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
             if su.get(k) is not None and (not _zahl20(su[k]) or su[k] < 0):
                 f.append('%s: schutz %s %r -- eine Zahl ab 0 oder null' % (wo, k, su[k]))
         fa = su['fremd_aus']
-        if not isinstance(fa, list) or any(not _eid_ok(x) or not x.startswith('automation.') for x in fa) or len(set(fa)) != len(fa):
-            f.append('%s: schutz fremd_aus -- eine Liste verschiedener automation.<entity>' % wo)
+        if not isinstance(fa, list) or any(not (_eid_ok(x) and x.startswith('automation.')) and not (GERAET_OHNE_HA and isinstance(x, str) and _GERAET_KENNUNG.match(x)) for x in fa) or len(set(fa)) != len(fa):
+            f.append('%s: schutz fremd_aus -- eine Liste verschiedener automation.<entity>%s' % (wo, ' oder geraet:<id>' if GERAET_OHNE_HA else ''))
         if not _zahl20(su['ablauf_s']) or su['ablauf_s'] <= 0:
             f.append('%s: schutz ablauf_s %r -- eine Zahl ueber 0' % (wo, su['ablauf_s']))
     return f
@@ -2218,7 +2233,7 @@ def _geraete_stand():
                 frei = (eigen_platz is not None and rd.get('platz') == eigen_platz) or (rd['id'] == n and (rd.get('platz') is None or rd['platz'] not in pl))
                 if not frei:
                     F[n].append('Geraet %s: zwei Schreiber -- %s ist zugleich die Rolle %s/%s (Stellglied oder Messwert ausserhalb des eigenen Stellwegs)' % (n, e, rd['id'], feld))
-    hr = {n: set(G[n].get('ha_regel') or []) if isinstance(G[n].get('ha_regel'), list) else set() for n in G}
+    hr = {n: _kennung(n, G[n]) for n in G}   # GERAET_OHNE_HA_V1 (V23: nur ha_regel)
     fa = {n: list((G[n].get('schutz') or {}).get('fremd_aus') or []) if isinstance(G[n].get('schutz'), dict) and isinstance((G[n].get('schutz') or {}).get('fremd_aus'), list) else [] for n in G}
     gezeigt = set()
     for e, W in sorted(schreiber.items()):
@@ -2325,7 +2340,7 @@ def _geraet_waechter(name):
     Wirft nie; False ohne Geraete."""
     try:
         st = _geraete_stand()
-        return any(e.get('stellweg') == name and not st['fehler'].get(n) and isinstance(e.get('ha_regel'), list) and e['ha_regel'] for n, e in st['eintraege'].items())
+        return any(e.get('stellweg') == name and not st['fehler'].get(n) and isinstance(e.get('ha_regel'), list) and (e['ha_regel'] or GERAET_OHNE_HA) for n, e in st['eintraege'].items())   # GERAET_OHNE_HA_V1
     except Exception:
         return False
 
@@ -4663,6 +4678,19 @@ def selftest():
                     K22 = json.loads(json.dumps(K21)); K22['geraete_profile']['v21p']['ein'][0]['dienst'] = 'switch.turn_on'
                     s21(g21('v21a', k21(schutz={'fremd_aus': ['automation.v21p']})), GP, K_=K22); ck(any('switch.v21a schreibt auch das Geraet v21p (switch.turn_on)' in x for x in pruefe()), 'V21: fremd_aus, aber das Profil schaltet AN -> zwei Schreiber')
                     s21(g21('v21a', k21(schutz={'fremd_aus': ['automation.v21p']})), K_=K21); ck(pruefe() == p0 and geraete_hinweise() == ['Geraet v21a: automation.v21p darf es nur AUS schalten (schutz.fremd_aus)'], 'V21: fremd_aus ohne Geraet dahinter -> nur Hinweis')
+                    # GERAET_OHNE_HA_V1 (ANLAGE_V24): fremd_aus nennt das Geraet selbst (geraet:<id>), das Profil-Geraet hat keine ha_regel
+                    GP0 = g21('v21p', k21(name='P', ha_regel=[], ha_regel_ids=[], schalten={'kontakte': [{'id': 'k', 'entity': 'switch.v21p', 'ziel': None}], 'profil': 'v21p'}))
+                    s21(g21('v21a', k21(schutz={'fremd_aus': ['geraet:v21p']})), GP0, K_=K21)
+                    ck(pruefe() == p0 and geraete_hinweise() == ['Geraet v21a: geraet:v21p (Geraet v21p) darf switch.v21a nur AUS schalten (schutz.fremd_aus)'], 'V24: fremd_aus geraet:<id>, Geraet ohne ha_regel -> erlaubt, Hinweis %s' % pruefe()[-1:])
+                    s21(g21('v21a', k21(schutz={'fremd_aus': ['geraet:v21q']})), GP0, K_=K21); ck(any('ohne schutz.fremd_aus' in x for x in pruefe()), 'V24: fremd_aus nennt ein anderes Geraet -> zwei Schreiber')
+                    s21(g21('v21a', k21(schutz={'fremd_aus': ['automation.v21p']})), GP0, K_=K21); ck(any('ohne schutz.fremd_aus' in x for x in pruefe()), 'V24: fremd_aus nennt eine Automation, die das Profil-Geraet nicht hat -> zwei Schreiber')
+                    for tag_, fa_ in (('Grossbuchstaben', ['geraet:V21P']), ('doppelt', ['geraet:v21p', 'geraet:v21p']), ('ohne id', ['geraet:']), ('kein Text', [7])):
+                        s21(g21('v21a', k21(schutz={'fremd_aus': fa_})), GP0, K_=K21); ck(any('fremd_aus -- eine Liste' in x for x in pruefe()), 'V24: fremd_aus %s -> Befund' % tag_)
+                    globals()['GERAET_OHNE_HA'] = False
+                    try:
+                        s21(g21('v21a', k21(schutz={'fremd_aus': ['geraet:v21p']})), GP0, K_=K21); ck(any('fremd_aus -- eine Liste verschiedener automation.<entity>' in x for x in pruefe()), 'V24 mit GERAET_OHNE_HA False: geraet:<id> -> Befund (wie V23)')
+                    finally:
+                        globals()['GERAET_OHNE_HA'] = True
                     # PROFIL_PLATZHALTER_V1: das Profil nennt Platzhalter, der Standort loest auf (profil())
                     s11(S0); kr_ = next((k_ for k_, e_ in zuordnungen() if '[' not in k_ and isinstance(e_, str) and (KK['eintraege'].get(k_) or {}).get('gruppe') == 'rolle'), None); kl_ = next((k_ for k_, e_ in sorted(KK['eintraege'].items()) if e_.get('liste')), None)
                     if kr_ is not None:
@@ -4681,6 +4709,8 @@ def selftest():
                            and e1_['entity'] == 'switch.v21p' and e1_['bestaetige']['entity'] == er_ and e1_['ohne_bestaetigung'][0]['wert']['message'] == "Ist {{ states('%s') }} / switch.v21p" % er_
                            and P_['aus'][0]['entity'] == 'switch.v21p' and P_['ein'][2]['entity'] == ['switch.v21a', 'switch.v21b'] and '$' not in json.dumps(P_) and profil(geraet('v21p')) == P_ and profil('v21a') is None and len(geraete_hinweise()) == 2,
                            'V21 Platzhalter: $fremd_aus (Liste und je Entity eine Bedingung), $kontakt, $kontakt:<id>, $rolle (auch im Text) aufgeloest, fremd_aus als Hinweis %s' % pruefe()[-1:])
+                        s21(g21('v21a', k21(schutz={'fremd_aus': ['geraet:v21p']})), dict(GP, geraet=dict(GP['geraet'], ha_regel=[], ha_regel_ids=[])), K_=K25)
+                        ck(pruefe() == p0 and profil('v21p')['ein'][0]['entity'] == ['switch.v21a'] and profil('v21p')['ein'][2]['entity'] == ['switch.v21a'], 'V24 Platzhalter: $fremd_aus ueber geraet:<id> (Profil-Geraet ohne ha_regel) aufgeloest %s' % pruefe()[-1:])
                         s21(g21('v21a', k21()), GP, K_=K25); ck(pruefe() == p0 and [s_['text'] for s_ in profil('v21p')['ein']] == ['an'], 'V21 Platzhalter: $fremd_aus leer -> die Schritte entfallen (mit und ohne Bedingung) %s' % pruefe()[-1:])
                         for tag_, aend_, muster_ in (('Kontakt-id fehlt', lambda K_: K_['geraete_profile']['v21p']['aus'][0].update(entity='$kontakt:gibt_es_nicht'), '$kontakt:gibt_es_nicht nicht aufloesbar'),
                                                      ('Liste als Rolle', lambda K_: K_['geraete_profile']['v21p']['aus'][0].update(entity='$rolle:' + str(kl_)), 'nicht aufloesbar'),
@@ -4726,7 +4756,12 @@ def selftest():
                         shk(None); ck(any('Stellweg heizkurve: Steller ha_profil' in x and 'zwei Steller' in x for x in pruefe()), 'V21: heizkurve ha_profil ohne Geraet -> zwei Steller (wie V14)')
                         shk(HK); ck(pruefe() == p0 and geraet_zu_stellweg('heizkurve')['id'] == dh_['id'] and geraet(dh_['id'])['steller'] == 'ha_profil' and stellweg('heizkurve')['steller'] == 'ha_profil',
                                     'V21: heizkurve ha_profil mit Geraet und ha_regel -> kein Befund %s' % pruefe()[-1:])
-                        shk(dict(HK, ha_regel=[], ha_regel_ids=[])); ck(any('zwei Steller' in x for x in pruefe()), 'V21: Geraet ohne ha_regel -> zwei Steller bleibt')
+                        shk(dict(HK, ha_regel=[], ha_regel_ids=[])); ck(pruefe() == p0 and geraet_zu_stellweg('heizkurve')['id'] == dh_['id'], 'V24 GERAET_OHNE_HA_V1: heiles Geraet ohne ha_regel -> kein Befund zwei Steller %s' % pruefe()[-1:])
+                        globals()['GERAET_OHNE_HA'] = False
+                        try:
+                            shk(dict(HK, ha_regel=[], ha_regel_ids=[])); ck(any('zwei Steller' in x for x in pruefe()), 'V24 mit GERAET_OHNE_HA False: Geraet ohne ha_regel -> zwei Steller bleibt (wie V21)')
+                        finally:
+                            globals()['GERAET_OHNE_HA'] = True
                         T_ = json.loads(json.dumps(S0)); T_['stellwege'] = dict(T_.get('stellwege') or {}, heizkurve='niemand'); [d_.update(geraet=HK) for d_ in T_['dinge'] if d_['id'] == dh_['id']]
                         s11(T_); ck(any('Stellweg heizkurve: Steller niemand' in x and 'zwei Steller' in x for x in pruefe()), 'V21: Steller niemand mit Geraet -> zwei Steller bleibt (die HA-Regel stellt weiter)')
                         shk(dict(HK, schalten={'entity': 'switch.v21_hk'})); ck(any('zwei Steller' in x for x in pruefe()) and any('falsche Domain' in x for x in pruefe()), 'V21: kaputtes Geraet -> zwei Steller bleibt')
@@ -5042,6 +5077,11 @@ def selftest():
 
 
 MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("        hr.add('geraet:' + n)", "        pass", 'V24 GERAET_OHNE_HA_V1: Kennung geraet:<id>'),
+    ("not (GERAET_OHNE_HA and isinstance(x, str) and _GERAET_KENNUNG.match(x))", "not (isinstance(x, str) and x.startswith('geraet:'))", 'V24: geraet:<id> nur in der strengen Form'),
+    ("    hr = {n: _kennung(n, G[n]) for n in G}", "    hr = {n: set(G[n].get('ha_regel') or []) for n in G}", 'V24: zwei Schreiber -- fremd_aus kennt geraet:<id>'),
+    ("    hr = _kennung(n, g)   # GERAET_OHNE_HA_V1", "    hr = set(g.get('ha_regel') or [])   # GERAET_OHNE_HA_V1", 'V24: $fremd_aus kennt geraet:<id>'),
+    ("and (e['ha_regel'] or GERAET_OHNE_HA) for n, e in", "and (e['ha_regel']) for n, e in", 'V24: heiles Geraet ohne ha_regel hebt zwei Steller auf'),
     ("            r[k] = _tief_mischen(basis[k], v) if k in basis else json.loads(json.dumps(v))", "            r[k] = json.loads(json.dumps(basis[k])) if k in basis else json.loads(json.dumps(v))", 'Mischen: das Geraet gewinnt'),
     ("    fehlt = [k for k in _GERAET_PFLICHT if k not in g]", "    fehlt = []", 'Pflichtfelder des Blocks'),
     ("                elif k['entity'].split('.', 1)[0] not in dom:", "                elif False:", 'Kontakt-Entity in falscher Domain'),
@@ -5057,7 +5097,7 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     ("            if e in v20e and v20e[e] != n:", "            if False:", 'zwei Schreiber: Stellweg je Ding'),
     ("        elif w != 'eigen' and lf and 'eigen' in x['steller'] and not (w == 'ha_profil' and _geraet_waechter(a_)):", "        elif w != 'eigen' and lf and 'eigen' in x['steller']:", 'zwei Steller entfaellt mit Geraet und ha_regel'),
     ("and not (w == 'ha_profil' and _geraet_waechter(a_)):", "and not _geraet_waechter(a_):", 'nur ha_profil hebt zwei Steller auf (niemand nicht)'),
-    ("        return any(e.get('stellweg') == name and not st['fehler'].get(n) and isinstance(e.get('ha_regel'), list) and e['ha_regel'] for n, e in st['eintraege'].items())", "        return any(e.get('stellweg') == name for n, e in st['eintraege'].items())", 'Waechter nur fuer ein heiles Geraet mit ha_regel'),
+    ("        return any(e.get('stellweg') == name and not st['fehler'].get(n) and isinstance(e.get('ha_regel'), list) and (e['ha_regel'] or GERAET_OHNE_HA) for n, e in st['eintraege'].items())   # GERAET_OHNE_HA_V1", "        return any(e.get('stellweg') == name for n, e in st['eintraege'].items())", 'Waechter nur fuer ein heiles Geraet mit ha_regel'),
     ("                steller = xa['vorgabe']", "                steller = 'ha_profil'", 'ding_<id> ohne Eintrag: Vorgabe niemand'),
     ("    if st['fehler'][id_]:", "    if any(st['fehler'].values()):", 'geraet(): nur der eigene Befund sperrt'),
     ("            elif fk.get('geraet') and fk['geraet'] in sp['geraete']:", "            elif False:", 'Sperre auf Geraete-Ebene'),
