@@ -1421,15 +1421,18 @@ def _ladepunkt_slug(t):   # LADEPUNKT_ROLLE_V1: Titel wie ihn die evcc-Integrati
     return _re.sub(r'[^a-z0-9]+', '_', str(t or '').lower()).strip('_')
 
 
-def auto_ladung_lesen(j, titel=False):
+def auto_ladung_lesen(j, titel=False, lp_=None):
     """V29: evcc /api/state -> dict mit status ('OK: ...' | 'RUECKFALL: ...'), rest_kwh, Leistung, Modus, Plan. Rechnet nur. Wirft nie.
-    LADEPUNKT_ROLLE_V1: titel (Vorgabe: aus der Rolle auto.laedt, auto_ladepunkt_titel) waehlt den Ladepunkt, sonst der erste."""
+    LADEPUNKT_ROLLE_V1: titel (Vorgabe: aus der Rolle auto.laedt, auto_ladepunkt_titel) waehlt den Ladepunkt, sonst der erste.
+    LADEPUNKTE_V1 (V144): lp_ = ein Ladepunkt aus j (dann keine Wahl); 'der erste' ist der erste AUTO-Ladepunkt (lp_auto) -- ein Ladepunkt,
+    den evcc als Waermeerzeuger fuehrt (chargerFeatureHeating), ist kein Auto (am Referenzstandort gibt es keinen: gleich)."""
     A = {'status': 'RUECKFALL: nicht gelesen', 'angesteckt': False, 'rest_kwh': 0.0}
     try:
         j = j.get('result', j) if isinstance(j, dict) else {}
         lps = j.get('loadpoints') or []
         t_ = auto_ladepunkt_titel() if titel is False else titel   # LADEPUNKT_ROLLE_V1
-        lp = next((l for l in lps if isinstance(l, dict) and t_ and _ladepunkt_slug(l.get('title')) == t_), lps[0] if lps else None)   # LADEPUNKT_ROLLE_V1
+        _la = [l for l in lps if lp_auto(l)] if _LADEPUNKTE else lps   # LADEPUNKTE_V1
+        lp = lp_ if lp_ is not None else next((l for l in lps if isinstance(l, dict) and t_ and _ladepunkt_slug(l.get('title')) == t_), _la[0] if _la else None)   # LADEPUNKT_ROLLE_V1
         if not isinstance(lp, dict):
             A['status'] = 'RUECKFALL: evcc ohne Ladepunkt -- nur das laufende Viertel'
             return A
@@ -1509,14 +1512,17 @@ def lese_auto_ladung(ha, E):
     if len(L) >= 2:   # AUTO_LADUNG fest seit V143
         E['auto_ladung'] = {'status': ('RUECKFALL: %s -- nur das laufende Viertel' % last_mehr_text(L))[:160], 'angesteckt': False, 'rest_kwh': 0.0}
         return E['auto_ladung']
-    A = auto_ladung_evcc(ha)
+    roh_ = [] if _LADEPUNKTE else None
+    A = auto_ladung_evcc(ha, roh_)
     if L:
         L[0]['ladung'] = A
     E['auto_ladung'] = A
+    if roh_:   # LADEPUNKTE_V1: ab zwei Auto-Ladepunkten rechnet der Plan jeden fuer sich (sonst E wie V143)
+        ladepunkte_setzen(E, roh_[0])
     return A
 
 
-def auto_ladung_evcc(ha):
+def auto_ladung_evcc(ha, roh=None):
     """V29 (LAST_V1, V114: aus lese_auto_ladung, Zeile fuer Zeile): evcc direkt lesen -> dict wie auto_ladung_lesen. Wirft nie. AUTO_LADUNG fest seit V143."""
     try:
         if not hat('auto'):   # V106 ANLAGE_BAUSTEINE_V1: kein Auto -> evcc nicht fragen
@@ -1529,7 +1535,10 @@ def auto_ladung_evcc(ha):
         x = ha.r.get(url, timeout=AUTO_EVCC_TIMEOUT_S)
         if x.status_code != 200:
             raise RuntimeError('HTTP %s' % x.status_code)
-        return auto_ladung_lesen(x.json())
+        j_ = x.json()
+        if roh is not None:   # LADEPUNKTE_V1: lese_auto_ladung braucht die Antwort fuer die Ladepunkte (eine Frage an evcc, nicht zwei)
+            roh.append(j_)
+        return auto_ladung_lesen(j_)
     except Exception as e:
         return {'status': ('RUECKFALL: evcc nicht lesbar (%s) -- nur das laufende Viertel' % e)[:160], 'angesteckt': False, 'rest_kwh': 0.0}
 
@@ -1883,6 +1892,9 @@ def z5_felder(E, out, jetzt, outdir, schreiben):
             g['auto'] = 'kein Auto' if str(z.get('auto_status', '')).startswith('AUS:') else 'evcc nicht lesbar \u2013 das Auto fehlt im Plan'
         else:
             a['auto'], g['auto'] = z5_auto(E, out, jetzt, z['auto'])
+        if E.get('ladepunkte'):   # LADEPUNKTE_V1 (V144): ab zwei Auto-Ladepunkten je Ladepunkt ein Eintrag und der Grund aus allen (sonst kein Schluessel: wie V143)
+            a['ladepunkte'] = ladepunkte_felder(E, out, jetzt)
+            g['auto'] = ' \u00b7 '.join(x_.get('text') or x_.get('status') or '' for x_ in a['ladepunkte'])[:300]
     except Exception as e:
         a['auto_status'] = ('FEHLER: %s' % e)[:200]; g['auto'] = 'Rechenfehler \u2013 siehe auto_status'
     try:
@@ -1920,3 +1932,179 @@ def z5_felder(E, out, jetzt, outdir, schreiben):
                                      (a['delta2'] or {}).get('auftrag', '-') + ('' if (a['delta2'] or {}).get('gleich', True) else ' (Geraet anders)'))
     return a, kurz
 
+
+
+# ---------------- V144 LADEPUNKTE_V1 (19.12.2026, Paket 20c "evcc voll", Thread B; BAU_2026-12-65) ----------------
+# Betreiber 19.12. 13:09: beim Bruder laden zwei Autos fast taeglich -- jede Ladung gehoert in den Plan und ins Diagramm. Bisher kannte der Kern EIN
+# Auto (LAST_V1: ab 2 Autos 'Plan ohne Auto'). Jetzt: hat evcc ab ZWEI Auto-Ladepunkte, liest lese_auto_ladung (dieselbe eine Frage an evcc) je
+# Ladepunkt die Ladung wie V29 (auto_ladung_lesen mit lp_), dazu die Live-Werte (laedt, kW, Modus, angesteckt) und die Viertel, in denen evcc
+# nach seinem Plan laden will (Feld plan: start/end) -> E['ladepunkte']. Der Kern rechnet je Ladepunkt auto_profil (unveraendert) in evccs
+# Reihenfolge (effectivePriority absteigend, dann Nummer): was der erste an PV-Ueberschuss nimmt, fehlt dem zweiten (ladepunkte_profil) ->
+# fest/weich als Summe wie bisher; die Wasserfall-Schritte 1b/2b bleiben, wie sie sind. Danach teilt ladepunkte_reihen R['auto'] je Viertel nach
+# dem Anteil der Profile auf R['auto_lp<n>'] (Plan-Datei, Zeitstrahl) und z5_felder nennt je Ladepunkt Ladung und Text (Attribut ladepunkte).
+# Ein Ladepunkt, den evcc als Waermeerzeuger fuehrt (chargerFeatureHeating, gemessen am evcc-Demo 0.321.1: 'Heat pump'), ist nie ein Auto.
+# Mit EINEM Auto-Ladepunkt (Referenzstandort) bleibt E ohne 'ladepunkte' und alles rechnet Byte fuer Byte wie V143 (Gate ein/claude/v144_gleich.py).
+# Widerlegt, wenn zwei Autos sich an einem Ladepunkt abwechseln und evcc dabei das falsche Fahrzeug nennt (dann je Fahrzeug statt je Ladepunkt).
+# Rueckweg: sed -i 's/^_LADEPUNKTE = True/_LADEPUNKTE = False/' ~/verteiler_teile/v144/vt_03_ausgabe_z3_z4_z5.py (dann wie V143: ab 2 Ladepunkten
+# zaehlt nur der erste Auto-Ladepunkt).
+_LADEPUNKTE = True
+_LP_FASSUNG = 'LADEPUNKTE_V1'
+_LP_TOT = ('unavailable', 'unknown', 'None', '')
+
+
+def lp_auto(lp):
+    """LADEPUNKTE_V1: ist dieser evcc-Ladepunkt ein Auto-Ladepunkt (kein Waermeerzeuger)?"""
+    return isinstance(lp, dict) and not lp.get('chargerFeatureHeating')
+
+
+def _lp_plan_viertel(lp):
+    """LADEPUNKTE_V1: evccs Plan-Viertel des Ladepunkts (Feld plan: [{start, end, value}]) -> [[von_iso, bis_iso], ...]; [] ohne Plan. Wirft nie."""
+    try:
+        return [[iso(parse_iso(x['start'])), iso(parse_iso(x['end']))] for x in (lp.get('plan') or []) if isinstance(x, dict)][:200]
+    except Exception:
+        return []
+
+
+def ladepunkte_lesen(j):
+    """LADEPUNKTE_V1: evcc /api/state -> [Eintrag je Auto-Ladepunkt] in evccs Reihenfolge (Prioritaet absteigend, dann Nummer).
+    Eintrag: nr (1.. wie /api/loadpoints/<nr>), titel, prio, live {laedt, kw, modus, angesteckt}, ladung (wie V29), plan (Viertel), fehler.
+    Ein Ladepunkt mit unlesbaren Live-Werten bekommt fehler und rechnet ohne Ladung. Wirft nie."""
+    j = j.get('result', j) if isinstance(j, dict) else {}
+    lps = j.get('loadpoints') if isinstance(j, dict) else None
+    out = []
+    for k, lp in enumerate(lps if isinstance(lps, list) else []):
+        if not lp_auto(lp):
+            continue
+        e = {'nr': k + 1, 'titel': str(lp.get('title') or 'Ladepunkt %d' % (k + 1))[:40], 'fehler': None}
+        try:
+            e['prio'] = int(_auto_zahl(lp.get('effectivePriority')) or _auto_zahl(lp.get('priority')) or 0)
+            kw = _auto_zahl(lp.get('chargePower'))
+            if kw is None or not 0.0 <= kw / 1000.0 <= AUTO_PMAX_KW:
+                raise RuntimeError('Ladeleistung %s W unklar' % lp.get('chargePower'))
+            kw = kw / 1000.0
+            laedt = bool(lp.get('charging')) and kw > 0.05
+            e['live'] = {'laedt': laedt, 'kw': round(kw, 2), 'modus': str(lp.get('mode') or ''), 'angesteckt': bool(lp.get('connected'))}
+            e['ladung'] = auto_ladung_lesen(j, None, lp)
+            e['plan'] = _lp_plan_viertel(lp)
+        except Exception as ex:
+            e.update({'prio': e.get('prio', 0), 'fehler': ('AUSFALL: Ladepunkt %s: %s' % (e['titel'], ex))[:160],
+                      'live': {'laedt': False, 'kw': 0.0, 'modus': '', 'angesteckt': False}, 'ladung': {'status': 'RUECKFALL: Ladepunkt unlesbar', 'angesteckt': False, 'rest_kwh': 0.0}, 'plan': []})
+        out.append(e)
+    out.sort(key=lambda e_: (-e_['prio'], e_['nr']))
+    return out
+
+
+def ladepunkte_setzen(E, j):
+    """LADEPUNKTE_V1: ab zwei Auto-Ladepunkten E['ladepunkte'] und die Felder des laufenden Viertels als Summe (z5_in.auto, auto_kwh0), sonst nichts.
+    E['auto_ladung'] bleibt die Antwort fuer den ersten (Kachel 'Auto' wie bisher). Wirft nie: ein Fehler laesst E wie V143 und steht im Status."""
+    try:
+        L = ladepunkte_lesen(j)
+        if len(L) < 2:
+            return
+        E['ladepunkte'] = L
+        ok_ = [e for e in L if not e['fehler']]
+        z = E.get('z5_in')
+        live = {'laedt': any(e['live']['laedt'] for e in ok_), 'kw': round(sum(e['live']['kw'] for e in ok_), 2),
+                'modus': (ok_[0]['live']['modus'] if ok_ and len(set(e['live']['modus'] for e in ok_)) == 1 else 'gemischt'),
+                'angesteckt': any(e['live']['angesteckt'] for e in ok_)}
+        if isinstance(z, dict):
+            z['auto'] = live
+            fe_ = [e['fehler'] for e in L if e['fehler']]
+            z['auto_status'] = ('OK: %d Ladepunkte' % len(L)) if not fe_ else (' . '.join(fe_))[:200]
+        E['auto_kwh0'] = sum(e['live']['kw'] * DT_H for e in ok_ if e['live']['laedt'])
+    except Exception as ex:
+        E.pop('ladepunkte', None)
+        E['ladepunkte_fehler'] = ('FEHLER: Ladepunkte %s' % ex)[:160]
+
+
+def ladepunkte_profil(E, q, pv_kwh, last_kwh, preis, soc0, eta, floor_haus, deckel_kwh, auto0, kap):
+    """LADEPUNKTE_V1: -> (fest, weich, info) wie auto_profil. Ohne E['ladepunkte'] genau auto_profil(E['auto_ladung'], ...) (V143).
+    Sonst je Ladepunkt auto_profil in evccs Reihenfolge; der PV-Ueberschuss, den ein Ladepunkt nimmt, fehlt den folgenden. info: Summen,
+    pmin_q das kleinste, pmax_q die Summe der ladenden, prio_kwh das groesste, ladepunkte [{nr, titel, fest, weich, info}]."""
+    LP = E.get('ladepunkte') if _LADEPUNKTE else None
+    if not LP:
+        return auto_profil(E.get('auto_ladung'), q, pv_kwh, last_kwh, preis, soc0, eta, floor_haus, deckel_kwh, auto0, kap)
+    n_ = len(pv_kwh)
+    fest = [0.0] * n_; weich = [0.0] * n_; pv_r = list(pv_kwh); teile = []
+    for e in LP:
+        a0 = e['live']['kw'] * DT_H if (e['live']['laedt'] and not e['fehler']) else 0.0
+        f_, w_, i_ = auto_profil(e['ladung'], q, pv_r, last_kwh, preis, soc0, eta, floor_haus, deckel_kwh, a0, kap)
+        for k in range(n_):
+            fest[k] += f_[k]; weich[k] += w_[k]
+            pv_r[k] = max(min(pv_r[k], last_kwh[k]), pv_r[k] - f_[k] - w_[k])   # was er an Ueberschuss nimmt, fehlt dem naechsten
+        teile.append({'nr': e['nr'], 'titel': e['titel'], 'fest': f_, 'weich': w_, 'info': i_})
+    la_ = [t_['info'] for t_ in teile if float(t_['info'].get('rest_kwh') or 0.0) > 1e-6]
+    info = {'rest_kwh': round(sum(float(i_.get('rest_kwh') or 0.0) for i_ in la_), 2), 'fest_kwh': round(sum(fest), 3), 'weich_kwh': round(sum(weich), 3),
+            'offen_kwh': round(sum(float(i_.get('offen_kwh') or 0.0) for i_ in la_), 2),
+            'erstes': min([i_['erstes'] for i_ in la_ if i_.get('erstes')] or [None]) if any(i_.get('erstes') for i_ in la_) else None,
+            'fertig': (max(i_['fertig'] for i_ in la_) if la_ and all(i_.get('fertig') for i_ in la_) else None), 'ladepunkte': teile}
+    if la_:
+        info.update({'pmin_q': min(i_.get('pmin_q', 0.0) for i_ in la_), 'pmax_q': sum(i_.get('pmax_q', 0.0) for i_ in la_),
+                     'prio_kwh': max(i_.get('prio_kwh', 0.0) for i_ in la_)})
+    return fest, weich, info
+
+
+def ladepunkte_reihen(E, out):
+    """LADEPUNKTE_V1: R['auto'] je Viertel auf die Ladepunkte -> out['R']['auto_lp<nr>'] (kWh je Viertel, Summe = R['auto']). Anteil je Viertel
+    nach dem Profil (fest + weich) des Ladepunkts; legt der Wasserfall die weiche Last in ein Viertel ohne Profil, nach der noch offenen weichen Menge.
+    -> [nr, ...] oder [] ohne Ladepunkte. Wirft nie (ein Fehler: [] und kein Reihen-Schluessel)."""
+    try:
+        T = ((out.get('auto_info') or {}).get('ladepunkte')) if E.get('ladepunkte') else None
+        if not T:
+            return []
+        R = out['R']; n_ = len(R['auto'])
+        w_rest = {t_['nr']: sum(t_['weich']) for t_ in T}
+        reihen = {t_['nr']: [0.0] * n_ for t_ in T}
+        for i in range(n_):
+            ges = R['auto'][i]
+            if ges <= 1e-9:
+                continue
+            anteil = {t_['nr']: t_['fest'][i] + t_['weich'][i] for t_ in T}
+            s_ = sum(anteil.values())
+            if s_ <= 1e-9:
+                anteil = dict(w_rest); s_ = sum(anteil.values())
+            if s_ <= 1e-9:
+                anteil = {T[0]['nr']: 1.0}; s_ = 1.0
+            for nr, x in anteil.items():
+                reihen[nr][i] = ges * x / s_
+                w_rest[nr] = max(0.0, w_rest.get(nr, 0.0) - reihen[nr][i])
+        for nr, r_ in reihen.items():
+            R['auto_lp%d' % nr] = r_
+        return sorted(reihen)
+    except Exception:
+        return []
+
+
+def ladepunkte_felder(E, out, jetzt):
+    """LADEPUNKTE_V1: -> Attribut ladepunkte [{nr, titel, reihe, modus, angesteckt, laedt, kw, fahrzeug, soc, ziel, rest_kwh, im_plan_kwh, plan_bis,
+    evcc_plan, status, text}] oder None ohne Ladepunkte. Wirft nie (Fehler: [{'status': 'FEHLER: ...'}])."""
+    L = E.get('ladepunkte')
+    if not L:
+        return None
+    try:
+        nrs = ladepunkte_reihen(E, out); R = out['R']; q = out['q']
+        A = []
+        for e in sorted(L, key=lambda e_: e_['nr']):
+            la = e.get('ladung') or {}; rk = 'auto_lp%d' % e['nr']
+            ip = sum(R.get(rk) or []) if e['nr'] in nrs else 0.0
+            idx = [i for i in range(len(R.get(rk) or [])) if R[rk][i] > 1e-9]
+            bis = iso(q[idx[-1]] + dt.timedelta(minutes=15)) if idx else None
+            st = e['fehler'] or str(la.get('status') or '')[:120]
+            fz = la.get('titel') or la.get('fahrzeug') or None
+            if e['live']['laedt']:
+                t = 'l\u00e4dt %s kW' % _k(e['live']['kw'])
+            elif e['live']['angesteckt']:
+                t = 'angesteckt'
+            else:
+                t = 'nicht angesteckt'
+            if ip > 0.05:
+                t += ' \u00b7 im Plan ~%s kWh bis %s' % (_k(ip, 0), ger_zeit(parse_iso(bis), jetzt))
+            elif e['live']['angesteckt'] and not str(la.get('status', '')).startswith('OK'):
+                t += ' \u00b7 nicht im Plan: ' + str(la.get('status', ''))[11:].split(' -- ')[0][:60]
+            A.append({'nr': e['nr'], 'titel': e['titel'], 'reihe': rk if e['nr'] in nrs else None, 'modus': Z5_MODUS.get(e['live']['modus'].lower(), e['live']['modus']),
+                      'angesteckt': e['live']['angesteckt'], 'laedt': e['live']['laedt'], 'kw': e['live']['kw'], 'fahrzeug': (str(fz)[:40] if fz else None),
+                      'soc': la.get('soc'), 'ziel': la.get('ziel'), 'rest_kwh': la.get('rest_kwh'), 'im_plan_kwh': round(ip, 1), 'plan_bis': bis,
+                      'evcc_plan': (e.get('plan') or [None])[0] and {'von': e['plan'][0][0], 'bis': e['plan'][-1][1]}, 'status': st, 'text': '%s: %s' % (e['titel'], t)})
+        return A
+    except Exception as ex:
+        return [{'status': ('FEHLER: %s' % ex)[:160]}]

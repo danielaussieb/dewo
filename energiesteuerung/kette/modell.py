@@ -153,7 +153,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V39'   # DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'MODELL_V40'   # KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -2422,10 +2422,27 @@ def param_nachlauf(schreiben, still, holen=None, cfg_pfad=None, p=NACHLAUF, fens
     return r
 
 
+KERN_LERNT = True   # KERN_LERNT_V1 (19.12.2026, Paket 20d): Rueckweg sed -i 's/^KERN_LERNT = True/KERN_LERNT = False/' ~/modell.py (dann PRUEFEN wie V39)
+
+
+KERN_LERNT_NIE = ('fehlt', 'keine Reihe')   # KERN_LERNT_V1 (Zweitpruefer 20d B7): eine fehlende Rolle oder Reihe ist ein Befund, kein Lernen
+
+
+def _lernt(s):
+    """KERN_LERNT_V1: ein Teil, dem nur Daten fehlen (ZU WENIG: zu wenige Faelle, noch keine Punkte) -- kein Befund, er lernt noch. Fehlt eine
+    Rolle oder die ganze Reihe, bleibt es PRUEFEN (eine Einrichtungsluecke, kein Lernen). Ausfaelle der Quellen meldet der Waechter an den Quellen. Rein."""
+    s = str(s)
+    return KERN_LERNT and s.startswith('ZU WENIG') and not any(w in s for w in KERN_LERNT_NIE)
+
+
 def gesamt_status(teile):
-    """teile: [(name, status)] -> OK oder PRUEFEN: ... Rein, testbar."""
-    return 'OK' if all(_gut(s_) for _, s_ in teile) else \
-        'PRUEFEN: ' + ' . '.join('%s %s' % (n, s_) for n, s_ in teile if not _gut(s_))   # LERNER_DING_V1: AUS wie OK
+    """teile: [(name, status)] -> OK, LERNT: ... (KERN_LERNT_V1: alle nicht guten Teile lernen nur noch -- neuer Standort, der Plan rechnet mit
+    Startwerten) oder PRUEFEN: ... (mindestens ein echter Befund; dann wie V39). Rein, testbar."""
+    if all(_gut(s_) for _, s_ in teile):
+        return 'OK'
+    if all(_gut(s_) or _lernt(s_) for _, s_ in teile):
+        return 'LERNT: ' + ' . '.join('%s %s' % (n, s_) for n, s_ in teile if not _gut(s_))
+    return 'PRUEFEN: ' + ' . '.join('%s %s' % (n, s_) for n, s_ in teile if not _gut(s_))   # LERNER_DING_V1: AUS wie OK
 
 
 HINWEIS_KLARTEXT = True   # HINWEIS_KLARTEXT_V1 (11.10.2026): Rueckweg sed -i 's/^HINWEIS_KLARTEXT = True/HINWEIS_KLARTEXT = False/' ~/modell.py
@@ -2452,7 +2469,7 @@ def kern_hinweis(teile, nb):
     import re
     out = []
     for n, s_ in teile:
-        if _gut(s_):   # LERNER_DING_V1: ein Lerner ohne Ding meldet nichts
+        if _gut(s_) or _lernt(s_):   # LERNER_DING_V1: ein Lerner ohne Ding meldet nichts; KERN_LERNT_V1: ein lernender Teil auch nicht (kein Befund)
             continue
         if n == 'nacht':
             h = nacht_hinweis(nb) or 'Nachtbilanz: %s' % s_
@@ -4695,9 +4712,21 @@ def selftest_u7(check):
         check('U7: mehrere leere Pflicht-Plaetze in der Reihenfolge der Pflicht', _aus('raum_tau_h')['status'] == 'AUS: ohne haus, puffer, aussen an diesem Standort (Platz leer)' and
               [type(x).__name__ for x in _aus('k_steh_kwh_h_k')] == ['dict', 'dict'], _aus('raum_tau_h'))
         check('U7: AUS zaehlt im Gesamtstatus wie OK, ZU WENIG und FEHLER weiter nicht', gesamt_status([('a', 'OK'), ('b', 'AUS: ohne puffer an diesem Standort (Platz leer)')]) == 'OK' and
-              gesamt_status([('a', 'ZU WENIG: 0'), ('b', 'AUS: ohne x')]) == 'PRUEFEN: a ZU WENIG: 0' and gesamt_status([('a', 'aus (RAUM_TAU = False)')]).startswith('PRUEFEN'))
+              gesamt_status([('a', 'ZU WENIG: 0'), ('b', 'AUS: ohne x')]) == 'LERNT: a ZU WENIG: 0' and gesamt_status([('a', 'aus (RAUM_TAU = False)')]).startswith('PRUEFEN'))   # KERN_LERNT_V1: ZU WENIG allein -> LERNT
         check('U7: kein Hinweis fuer einen Lerner ohne Ding', kern_hinweis([('raum_tau_h', 'AUS: ohne haus an diesem Standort (Platz leer)')], {}) == '' and
-              kern_hinweis([('raum_tau_h', 'ZU WENIG: 1')], {}) != '')
+              kern_hinweis([('raum_tau_h', 'ZU WENIG: 1')], {}) == '')   # KERN_LERNT_V1: ein lernender Teil meldet nichts
+        check('KERN_LERNT_V1: ZU WENIG neben einem echten Befund -> PRUEFEN mit beiden, der Hinweis nennt nur den Befund',
+              gesamt_status([('a', 'ZU WENIG: 0'), ('nacht', 'PRUEFEN: x')]) == 'PRUEFEN: a ZU WENIG: 0 . nacht PRUEFEN: x'
+              and kern_hinweis([('raum_tau_h', 'ZU WENIG: 1'), ('last_nachlauf', 'FEHLER: y')], {}) == 'Nachlauf: FEHLER: y')
+        check('KERN_LERNT_V1: fehlende Rolle oder Reihe bleibt PRUEFEN mit Hinweis', gesamt_status([('a', 'ZU WENIG: Rolle haus.grundlast_kw fehlt am Standort -- x')]).startswith('PRUEFEN')
+              and gesamt_status([('a', 'ZU WENIG: keine Reihe')]).startswith('PRUEFEN') and kern_hinweis([('last_nachlauf', 'ZU WENIG: keine Reihe')], {}) != '')
+        check('KERN_LERNT_V1: FEHLER bleibt PRUEFEN, OK bleibt OK', gesamt_status([('a', 'ZU WENIG: 0'), ('b', 'FEHLER: z')]).startswith('PRUEFEN') and gesamt_status([('a', 'OK')]) == 'OK')
+        globals()['KERN_LERNT'] = False
+        try:
+            check('KERN_LERNT_V1 Schalter aus: wie V39 (PRUEFEN, Hinweis mit dem Teil)', gesamt_status([('a', 'ZU WENIG: 0')]) == 'PRUEFEN: a ZU WENIG: 0'
+                  and kern_hinweis([('raum_tau_h', 'ZU WENIG: 1')], {}) != '')
+        finally:
+            globals()['KERN_LERNT'] = True
         standort('netz', 'puffer', 'haus'); basis_anlage.pruefe = lambda: ['Zuordnung kessel.abgas: nicht im Katalog']
         f = _ohne_setzen()
         check('U7: ein Standort, an dem pruefe() etwas meldet (alte zuordnung mit verschriebenem Schluessel), ist nie ohne Ding -- kein Ruhezustand fuer ein vielleicht totes Ding',

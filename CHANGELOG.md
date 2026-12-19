@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.22.0 (Integration) und 0.25.0 (App)
+
+- **evcc voll im Plan:** ab zwei Autos plant die App jeden Ladepunkt einzeln und zeigt je Ladepunkt eine Linie im Zeitstrahl. Auf Wunsch
+  gibt die App evcc einen Rahmen (Sonne f&uuml;r die startende W&auml;rmepumpe freihalten, Hausakku vor dem Auto, wenn der Plan es braucht).
+- **Ziel &bdquo;nach Preis&ldquo;:** die W&auml;rmepumpe nimmt Netzstrom nur, wenn W&auml;rme daraus billiger ist als aus Holz (neue Einstellung Holzpreis).
+- **Einstellungen nur, wo sie wirken:** Fragen zu Ger&auml;ten, die das Haus nicht hat, erscheinen nicht.
+- **Zug&auml;nge der App** (evcc, Tibber) und **Wer bekommt Meldungen?** als eigene Seiten unter &bdquo;Konfigurieren&ldquo;.
+- **Meldungen ohne Rechner:** Systemcheck als Sensor und Problem-Sensor; die Integration meldet selbst (Benachrichtigung, Push, Entwarnung,
+  &bdquo;Steuerung meldet sich nicht&ldquo;), auch einen Schalt-Test, der bis Tag 28 nicht erneuert ist. Diagnose mit Teil Melder.
+- **Sieben Tage voraus:** der Plan f&uuml;r Akku, Puffer und Ger&auml;te sieht Sonne, K&auml;lte und Schnee der n&auml;chsten Tage.
+- Die Anleitung f&uuml;hrt jede Einstellung, aus dem Katalog erzeugt.
+
 ## 1.21.0 (Integration) und 0.24.0 (App)
 
 - **Der Schalt-Test erneuert sich selbst:** ein eingeschaltetes Ger&auml;t testet die App ab Tag 21 nach dem letzten Test selbst neu

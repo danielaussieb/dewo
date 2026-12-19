@@ -212,6 +212,8 @@ def absicht_bilden(E, out, a):
             if hat_platz(platz):   # ohne Ding am Platz kein Stellweg
                 sw[name] = _AB_BAUER[name](E, out, a)
         geraet_absicht(E, out, a, sw)   # GERAET_V1 (V139, vt_09_geraete.py): die Stellwege der Geraete; ohne Geraete am Standort kein neuer Schluessel
+        ladepunkte_absicht(E, out, a, sw)   # LADEPUNKTE_V1 (V144): Stellweg auto nur mit Steller eigen; sonst kein Schluessel (wie V143)
+        rahmen_absicht(E, out, a, sw)   # EVCC_RAHMEN_V1 (V145): Stellweg evcc_rahmen nur mit Steller eigen; sonst kein Schluessel (wie V143)
         txt_ = json.dumps(sw, ensure_ascii=False)
         n = len(json.dumps(dict(ab, stellwege={}), ensure_ascii=False).encode('utf-8')) + len(txt_.encode('utf-8'))
         if n > _AB_MAX_B:
@@ -266,3 +268,72 @@ def absicht_ausgeben(ha, ab, outdir):
     except Exception as e_:
         teile.append(('Sensor FEHLER %s: %s' % (type(e_).__name__, e_))[:120])
     return ' . '.join(teile)
+
+
+# ---------------- LADEPUNKTE_V1 (V144): Absicht des Stellwegs auto (aus vt_03 hierher: die Absicht steht nur in vt_08/vt_09) ----------------
+_LP_AB_VIERTEL = 8        # LADEPUNKTE_V1: so viele Viertel traegt die Absicht des Stellwegs auto (2 h; die Frische der Absicht ist 30 min)
+_LP_AB_FEST_KWH = 0.05    # LADEPUNKTE_V1: ab so viel fester Ladung (nicht nur PV-Ueberschuss) im Viertel heisst das Wort laden
+
+
+def ladepunkte_absicht(E, out, a, sw):
+    """LADEPUNKTE_V1: der Stellweg auto in der Absicht -- NUR wenn ihn an diesem Standort der eigene Treiber stellt (Steller eigen; sonst kein Schluessel,
+    die Absicht bleibt wie V143). Je Viertel (die naechsten _LP_AB_VIERTEL) das Wort laden, wo der Plan das Auto fest laedt (nicht nur aus dem
+    PV-Ueberschuss, dem evcc im Modus des Menschen selbst folgt), sonst frei; ab zwei Ladepunkten je Ladepunkt im Zusatz ladepunkte {nr: wort}.
+    Der evcc-Treiber (EVCC_LADEPUNKTE_V1) macht aus laden den evcc-Modus now und aus frei den Modus des Menschen.
+    Wirft nur, wenn der Standort unlesbar ist (absicht_bilden faengt es: Absicht FEHLER)."""
+    if not _LADEPUNKTE or not hat('auto'):
+        return
+    if _VT_ANLAGE.stellweg('auto').get('steller') != 'eigen':
+        return
+    R = out['R']; q = out['q']; n_ = min(_LP_AB_VIERTEL, len(q))
+    T = (out.get('auto_info') or {}).get('ladepunkte') if E.get('ladepunkte') else None
+    zeilen = []
+    for i in range(n_):
+        z = {'ab': iso(q[i]), 'bis': iso(q[i] + dt.timedelta(minutes=15)), 'zusatz': {}}
+        if T:
+            lp = {str(t_['nr']): ('laden' if i < len(t_['fest']) and t_['fest'][i] > _LP_AB_FEST_KWH else 'frei') for t_ in T}   # Zweitpruefer Nr. 13: kurze Reihe wirft nicht
+            z['zusatz'] = {'ladepunkte': lp}; z['wort'] = 'laden' if 'laden' in lp.values() else 'frei'
+            z['grund'] = 'Plan l\u00e4dt fest: ' + (', '.join(t_['titel'] for t_ in T if lp[str(t_['nr'])] == 'laden') or '\u2013')
+        else:
+            fest_ = R['auto_netz'][i] + R['auto_akku'][i]
+            z['wort'] = 'laden' if fest_ > _LP_AB_FEST_KWH else 'frei'
+            z['grund'] = 'Plan l\u00e4dt fest %.2f kWh' % fest_ if z['wort'] == 'laden' else 'evcc folgt dem Modus des Menschen'
+        zeilen.append(z)
+    sw['auto'] = {'platz': 'auto', 'status': str(a.get('auto_status') or 'OK')[:120] if str(a.get('auto_status') or 'OK').startswith('OK') else 'FEHLER: %s' % str(a.get('auto_status'))[:110],
+                  'zeilen': zeilen}
+
+
+# ---------------- EVCC_RAHMEN_V1 (V145, Nutzer 19.12. 15:14 Rahmen-Modell): Absicht des Stellwegs evcc_rahmen ----------------
+_RAHMEN_VIERTEL = 8       # so viele Viertel traegt die Absicht (2 h)
+_RAHMEN_RUND_W = 100      # die Reserve in 100-W-Stufen (evcc speichert jeden neuen Wert: nicht je Watt neu schreiben)
+
+
+def rahmen_absicht(E, out, a, sw):
+    """EVCC_RAHMEN_V1: evcc laedt die Autos, die App gibt den Rahmen -- NUR mit Steller eigen am Stellweg evcc_rahmen (Vorgabe evcc: evcc behaelt
+    seine eigenen Werte; ohne Eintrag kein Schluessel, die Absicht bleibt wie V143). Je Viertel das Wort rahmen mit
+      reserve_w: die Leistung, die der Plan in diesem Viertel fuer eine STARTENDE Waermepumpe braucht (laeuft sie schon, misst evcc ihren Verbrauch
+                 selbst -- eine Reserve dazu zaehlte doppelt); evcc laedt dann nur mit dem Rest der Sonne;
+      prioritaet_soc: unter diesem Ladestand hat der Hausakku Vorfahrt vor dem Auto (auto_hart_pct des Plans, sonst fehlt der Schluessel).
+    Der Treiber addiert reserve_w zur Reserve des Menschen, deckelt und hebt prioritySoc nur an (Treiber EvccRahmen im evcc-Treiber der Basis).
+    Wirft nur, wenn der Standort unlesbar ist (absicht_bilden faengt es: Absicht FEHLER)."""
+    if not hat('auto'):
+        return
+    if _VT_ANLAGE.stellweg('evcc_rahmen').get('steller') != 'eigen':
+        return
+    R = out['R']; q = out['q']; n_ = min(_RAHMEN_VIERTEL, len(q))
+    deckel = float(_VT_ANLAGE.einstellung('evcc_reserve_max_w')[0])   # Einstellung je Standort (Katalog V39), der Treiber deckelt zusaetzlich hart
+    lief = bool(E.get('sg4') and E.get('verdichter'))
+    af = a.get('auto_frei') if isinstance(a.get('auto_frei'), dict) else {}
+    hp = af.get('auto_hart_pct')
+    zeilen = []
+    for i in range(n_):
+        an = bool(R['wp_an'][i])
+        startet = an and not (lief if i == 0 else bool(R['wp_an'][i - 1]))
+        w = int(round(min(max(0.0, R['wp_el'][i]) * 4000.0, deckel) / _RAHMEN_RUND_W) * _RAHMEN_RUND_W) if startet else 0
+        z = {'reserve_w': w}
+        if isinstance(hp, (int, float)) and not isinstance(hp, bool) and 0 <= hp <= 100:
+            z['prioritaet_soc'] = int(round(hp))
+        zeilen.append({'ab': iso(q[i]), 'bis': iso(q[i] + dt.timedelta(minutes=15)), 'wort': 'rahmen', 'zusatz': z,
+                       'grund': ('W\u00e4rmepumpe startet: %d W f\u00fcrs Haus frei' % w) if w else 'keine Reserve n\u00f6tig'})
+    st_ = str(a.get('status') or 'OK')
+    sw['evcc_rahmen'] = {'platz': 'auto', 'status': 'OK' if st_.startswith('OK') else 'FEHLER: %s' % st_[:110], 'zeilen': zeilen}

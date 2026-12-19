@@ -11,6 +11,10 @@ beim naechsten Abruf (Hoerer am Koordinator), ohne Neustart; ein Motor ohne das 
 SATZ_ANZEIGE_V1 (GESICHT_V19, Paket 11): dazu die Attribute formel ({start, stop, freigabe}), probe ({auftrag, kanal}) und satz (die Regel als
 ein Satz, GERAET_SATZ_V1 im Motor) -- unveraendert durchgereicht aus zustand.geraete.<stellweg> (geraet_durch); fehlt ein Feld oder hat es die
 falsche Form: None. Keine eigene Rechnung in HA.
+SYSTEMCHECK_V1 (19.12.2026, Bruder-Paket P2, melder.py MELDER_V1): dazu sensor.energiesteuerung_systemcheck -- der Systemcheck des Waechters der App
+(GET /api/v1/waechter, liest der Melder): Zustand = Zahl der Befunde (wie der Systemcheck am Referenzstandort), Attribute befunde, hinweise (Wortliste),
+ampel, text, stand, alter_min, wer_meldet (Klartext), gemeldet; ohne frischen Stand des Waechters unbekannt mit grund. Kein CoordinatorEntity: er
+zeigt gerade dann etwas, wenn der Motor schweigt. Nur lesend; gemeldet wird im Melder (nur ohne Rechner).
 ANMELDEN_V1 (GESICHT_V20, Paket 13): dazu grund_klartext, test, anmeldung, quelle aus zustand.geraete.<stellweg> (geraet_mehr) -- nur die Felder, die
 der Motor liefert; ohne sie sind die Attribute wie V19."""
 from __future__ import annotations
@@ -23,6 +27,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_durch, geraet_mehr, geraet_name, geraet_stellt, geraet_wort, geraete_liste, koordinator
+from . import melder as _melder
 
 PARALLEL_UPDATES = 0
 STANDORT_LAGE_ZEIGEN = True   # STANDORT_LAGE_V1 (S3). Rueckweg: sed -i 's/^STANDORT_LAGE_ZEIGEN = True/STANDORT_LAGE_ZEIGEN = False/' sensor.py
@@ -40,6 +45,7 @@ LAEUFE = (
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     k = koordinator(hass, entry)
     async_add_entities([MotorStatus(k), MotorHeartbeat(k)] + [MotorLaeufe(k, *x) for x in LAEUFE])
+    async_add_entities([Systemcheck(await _melder.holen(hass, entry))])   # SYSTEMCHECK_V1
     bekannt: set[str] = set()   # GERAETE_GESICHT_V1: ids mit Sensor (ein entfernter Sensor nimmt seine id wieder heraus)
     gemeldet: set[str] = set()
 
@@ -94,6 +100,51 @@ class MotorStatus(MotorEntity, SensorEntity):
         if STANDORT_LAGE_ZEIGEN:
             a.update(standort_lage(self.coordinator.data))
         return a
+
+
+class Systemcheck(SensorEntity):
+    """SYSTEMCHECK_V1: der Systemcheck des Waechters der App, aus dem Melder (melder.py). Zustand = Zahl der Befunde; ohne frischen Stand unbekannt."""
+
+    _attr_has_entity_name = False
+    _attr_should_poll = False
+    _attr_icon = 'mdi:shield-check-outline'
+    _attr_translation_key = 'systemcheck'
+
+    def __init__(self, m: Any) -> None:
+        self._m = m
+        self._attr_unique_id = 'motor_systemcheck'
+        self._attr_name = 'Systemcheck'
+        self.entity_id = 'sensor.energiesteuerung_systemcheck'
+
+    async def async_added_to_hass(self) -> None:
+        self._m.hoerer.append(self.async_write_ha_state)
+        self.async_on_remove(lambda: self._m.hoerer.remove(self.async_write_ha_state) if self.async_write_ha_state in self._m.hoerer else None)
+
+    @property
+    def native_value(self) -> int | None:
+        return len(self._m.lage.get('befunde') or []) if self._m.frisch() else None
+
+    @property
+    def icon(self) -> str:
+        L = self._m.lage
+        return 'mdi:shield-alert' if L.get('befunde') or self._m.tot() else ('mdi:shield-half-full' if L.get('hinweise') else 'mdi:shield-check')
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        L, m = self._m.lage, self._m.merk
+        fr = self._m.frisch()
+        b, h = (list(L.get('befunde') or []), list(L.get('hinweise') or [])) if fr else ([], [])
+        nb, nh = len(b), len(h)
+        if not fr:
+            text = 'Der W\u00e4chter meldet sich nicht' if self._m.tot() else 'Noch kein frischer Stand des W\u00e4chters'
+        else:
+            text = 'OK' if nb == 0 and nh == 0 else ' \u00b7 '.join(x for x in (('%d Befund%s' % (nb, 'e' if nb != 1 else '')) if nb else '',
+                                                                              ('%d Hinweis%s' % (nh, 'e' if nh != 1 else '')) if nh else '') if x)
+        su = L.get('stand_um')
+        return {'befunde': b, 'hinweise': h, 'ampel': 'rot' if nb or self._m.tot() else ('gelb' if nh or not fr else 'gruen'), 'text': text,
+                'stand': datetime.fromtimestamp(su).astimezone().isoformat(timespec='seconds') if su else None, 'alter_min': self._m.alter_min(),
+                'grund': None if fr else (L.get('grund') or self._m.fehler), 'wer_meldet': _melder.WER_TEXT.get(m.get('wer')),
+                'gemeldet': sorted((m.get('gemeldet') or {}).values()), 'melder': _melder.MELDER_VERSION}
 
 
 class MotorHeartbeat(MotorEntity, SensorEntity):

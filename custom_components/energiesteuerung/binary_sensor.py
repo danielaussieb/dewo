@@ -8,6 +8,9 @@ from typing import Any
 
 from homeassistant.components.binary_sensor import BinarySensorEntity
 
+from homeassistant.components.binary_sensor import BinarySensorDeviceClass
+
+from . import melder as _melder
 from .gesicht import SCHUTZ_NAMEN, MotorEntity, MotorKoordinator, SchutzEntity, koordinator, steller_stand
 
 PARALLEL_UPDATES = 0
@@ -16,6 +19,7 @@ PARALLEL_UPDATES = 0
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     k = koordinator(hass, entry)
     async_add_entities([MotorScharf(k), NotAus(k)] + [NachPlan(k, n) for n in k.stellwege] + [MotorSchweigt(k), WpAngehalten(k)])   # WP_ANHALTEN_V1: + WpAngehalten
+    async_add_entities([SystemcheckProblem(await _melder.holen(hass, entry))])   # SYSTEMCHECK_V1
 
 
 class MotorScharf(MotorEntity, BinarySensorEntity):
@@ -118,6 +122,43 @@ class NachPlan(SchutzEntity, BinarySensorEntity):
                 'an_moeglich': am if isinstance(am, bool) else None, 'an_grund': e.get('an_grund'),
                 'sperre_wirkt': sw if isinstance(sw, bool) else None, 'marker': e.get('marker'), 'freigabe': e.get('freigabe'),
                 'selbsttest_status': stt.get('status'), 'selbsttest_grund': stt.get('grund')}
+
+
+class SystemcheckProblem(BinarySensorEntity):
+    """SYSTEMCHECK_V1 (Bruder-Paket P2): an = der Waechter der App hat einen Befund ODER er meldet sich nicht (TOT wie der Melder); aus = frischer
+    Stand ohne Befund; unbekannt = noch kein frischer Stand (Anlauf). Kein CoordinatorEntity (zeigt etwas, wenn der Motor schweigt). Nur lesend."""
+
+    _attr_has_entity_name = False
+    _attr_should_poll = False
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_translation_key = 'systemcheck'
+
+    def __init__(self, m: Any) -> None:
+        self._m = m
+        self._attr_unique_id = 'motor_systemcheck_problem'
+        self._attr_name = 'Systemcheck Problem'
+        self.entity_id = 'binary_sensor.energiesteuerung_systemcheck'
+
+    async def async_added_to_hass(self) -> None:
+        self._m.hoerer.append(self.async_write_ha_state)
+        self.async_on_remove(lambda: self._m.hoerer.remove(self.async_write_ha_state) if self.async_write_ha_state in self._m.hoerer else None)
+
+    @property
+    def is_on(self) -> bool | None:
+        if self._m.tot():
+            return True
+        return bool(self._m.lage.get('befunde')) if self._m.frisch() else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        L = self._m.lage
+        if self._m.tot():
+            g = 'der W\u00e4chter meldet sich nicht (Stand %s min alt)' % (self._m.alter_min() if self._m.alter_min() is not None else '?')
+        elif not self._m.frisch():
+            g = L.get('grund') or self._m.fehler or 'noch kein frischer Stand des W\u00e4chters'
+        else:
+            g = ' \u00b7 '.join(L.get('befunde') or []) or None
+        return {'grund': g, 'wer_meldet': _melder.WER_TEXT.get(self._m.merk.get('wer'))}
 
 
 class MotorSchweigt(BinarySensorEntity):

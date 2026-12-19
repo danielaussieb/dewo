@@ -208,7 +208,9 @@
           "geraete": "Ger\u00e4te",
           "ziele": "Ziele des Hauses",
           "einstellungen": "Einstellungen",
-          "uebernehmen": "Entwurf der Einrichtung \u00fcbernehmen"
+          "uebernehmen": "Entwurf der Einrichtung \u00fcbernehmen",
+          "zugaenge": "Zug\u00e4nge der App (evcc, Tibber)",
+          "meldungen": "Wer bekommt Meldungen?"
         }
       },
       "geraete": {
@@ -288,6 +290,25 @@
         "description": "Die Einrichtung hat einen Entwurf geschrieben. So w\u00fcrde der Standort der App:\n\n{text}\n\nNichts schaltet dadurch: jedes Ger\u00e4t pr\u00fcfst du danach einzeln und schaltest es dann ein.",
         "data": {
           "was": "Was soll geschehen?"
+        }
+      },
+      "zugaenge": {
+        "title": "Zug\u00e4nge der App",
+        "description": "Damit die App ohne eigenen Rechner l\u00e4uft, tr\u00e4gst du hier ein, wo evcc l\u00e4uft, deinen Tibber-Zugang und was die App selbst f\u00fchrt. Gerade gilt:\n\n{text}\n\nLeere Felder bleiben, wie sie sind. Danach die App neu starten.",
+        "data": {
+          "evcc": "Adresse von evcc (zum Beispiel http://homeassistant.local:7070)",
+          "evcc_weg": "evcc-Adresse entfernen",
+          "tibber": "Tibber-Zugangsschl\u00fcssel (bleibt verborgen; leer = unver\u00e4ndert)",
+          "tibber_weg": "Tibber-Zugang entfernen",
+          "alles": "Es gibt keinen eigenen Rechner: die App f\u00fchrt alles",
+          "teile": "Oder einzeln: was f\u00fchrt die App?"
+        }
+      },
+      "meldungen": {
+        "title": "Wer bekommt Meldungen?",
+        "description": "Bekommt eine Nachricht aufs Handy, wenn der Systemcheck etwas Neues findet, wenn wieder alles in Ordnung ist und wenn die Steuerung sich nicht mehr meldet. Ohne Auswahl nur die Benachrichtigung in Home Assistant.\n\nHandys mit der Home-Assistant-App: {anzahl}",
+        "data": {
+          "handys": "Handys"
         }
       }
     },

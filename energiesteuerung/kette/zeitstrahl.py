@@ -87,7 +87,7 @@ def _rolle(schluessel):   # ROLLEN_ZS_V1 (nur B): Schluessel -> entity_id aus ~/
     except basis_anlage.RolleFehlt:   # ROLLEN_ZS_V1 (nur B)
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_ZS_V1 (nur B)
 
-VERSION = 'ZEITSTRAHL_V13'   # STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
+VERSION = 'ZEITSTRAHL_V14'   # LADEPUNKTE_ANZEIGE_V1 (19.12.2026, Paket 20c: je Auto-Ladepunkt eine Plan-Reihe auf der Seite); V13 STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
 EID = _rolle('aus.zeitstrahl')
 SCHRITT = 900                 # 15 min fuer die Messung (der Plan rechnet in Vierteln)
 VOR_H = 24
@@ -640,6 +640,33 @@ def pa_absicht(t, absicht=None, katalog=None, treiber=None, tests=None, steller=
     return out, None
 
 
+# LADEPUNKTE_ANZEIGE_V1 (ZEITSTRAHL_V14, 19.12.2026, Paket 20c evcc voll): der Verteiler V144 (LADEPUNKTE_V1) legt ab zwei Auto-Ladepunkten je Ladepunkt
+# die Reihe auto_lp<nr> (kWh je Viertel, Summe = auto) in die Plan-Datei und nennt im Attribut ladepunkte je Ladepunkt nr, titel, reihe. Die Seite
+# bekommt je Ladepunkt eine Reihe {'name': 'ladepunkt_<nr>', 'titel': <Titel in evcc>, 'einheit': 'kW', 'art': 'linie', 'punkte'}; 'auto' bleibt die
+# Summe. Ohne Ladepunkte (ein Auto, Referenzstandort) keine neue Reihe -- die Seite wie V13. Rueckweg: sed -i 's/^LADEPUNKTE_ANZEIGE = True/
+# LADEPUNKTE_ANZEIGE = False/' ~/zeitstrahl.py
+LADEPUNKTE_ANZEIGE = True
+
+
+def pa_ladepunkte(P, q0, k0):
+    """LADEPUNKTE_ANZEIGE_V1: -> [Reihe je Ladepunkt] aus P['reihen']['auto_lp<nr>'] und P['attr']['ladepunkte']; [] ohne. Wirft nie."""
+    out = []
+    try:
+        R = P.get('reihen') or {}
+        for e in (P.get('attr') or {}).get('ladepunkte') or []:
+            if not isinstance(e, dict) or not isinstance(e.get('nr'), int) or not e.get('reihe'):
+                continue
+            w = R.get('auto_lp%d' % e['nr'])
+            if not isinstance(w, list):
+                continue
+            pk = [[q0 + (k0 + i) * 900, round(float(v) * 4.0, 3) if isinstance(v, (int, float)) and not isinstance(v, bool) else None] for i, v in enumerate(w[k0:])]
+            if any(x[1] is not None for x in pk):
+                out.append({'name': 'ladepunkt_%d' % e['nr'], 'titel': str(e.get('titel') or 'Ladepunkt %d' % e['nr'])[:40], 'einheit': 'kW', 'art': 'linie', 'punkte': pk})
+    except Exception:
+        return []
+    return out
+
+
 def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_halten=None):
     """-> PLAN_V1 fuer die Seite: Reihen ab dem laufenden Viertel ([epoch s, Wert]), Absicht je Stellweg. Rein (Selbsttest ohne Dateien).
     V10 AKKU_HALTEN_ANZEIGE_V1: akku_halten (pa_akku_halten) steht, wenn gegeben, als eigenes Feld daneben (der Motor reicht die Datei ganz durch)."""
@@ -661,6 +688,8 @@ def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_ha
         pk = [[q0 + (k0 + i) * 900, round(float(v) * 4.0, 3) if isinstance(v, (int, float)) and not isinstance(v, bool) else None] for i, v in enumerate(nl[k0:])]
         if any(x[1] is not None for x in pk):
             reihen.append({'name': 'netzladen', 'einheit': 'kW', 'art': 'flaeche', 'punkte': pk})
+    if LADEPUNKTE_ANZEIGE:   # LADEPUNKTE_ANZEIGE_V1 (V14): ab zwei Auto-Ladepunkten je Ladepunkt eine Reihe (Plan, kW), Name in evcc als titel
+        reihen.extend(pa_ladepunkte(P, q0, k0))
     roh.update(ok=True, reihen=reihen, absicht=absicht_liste)
     A_ = P.get('attr') or {}
     dk = A_.get('decke_kwh')   # PUFFER_VOLL_V1 (V12): voll = die Decke des Puffers im Plan, leer = 0 kWh
@@ -1350,6 +1379,19 @@ def selftest():
     x12_ = json.dumps(bauen(H, Pn, 19.68, jetzt, ak=akx), sort_keys=True)
     chk('V12 sensor.zeitstrahl unberuehrt von netzladen und decke_kwh-Feld (Attribute gleich bis auf decke)', json.loads(x12_)['p_bez'] == json.loads(json.dumps(bauen(H, Pz, 19.68, jetzt, ak=akx)))['p_bez'])
     json.dumps(pn, ensure_ascii=True).encode('ascii')
+    # ---- V14 LADEPUNKTE_ANZEIGE_V1 ----
+    chk('V14 ohne Ladepunkte: keine Reihe ladepunkt_* (wie V13)', not any(r['name'].startswith('ladepunkt_') for r in pn['reihen']))
+    Pl2 = json.loads(json.dumps(Pn)); Pl2['reihen']['auto_lp1'] = [0.0, 0.0, 2.75, 2.75, 0.0, 0.0, 0.0, 0.0]; Pl2['reihen']['auto_lp2'] = [0.0, 0.0, 0.0, 1.0, 1.025, None, 0.0, 0.0]
+    Pl2['attr']['ladepunkte'] = [{'nr': 1, 'titel': 'Carport', 'reihe': 'auto_lp1'}, {'nr': 2, 'titel': 'Garage', 'reihe': 'auto_lp2'}, {'nr': 3, 'titel': 'ohne', 'reihe': None}]
+    pl2 = plan_anzeige(Pl2, Pln, jetzt, [], None, 'plan_x.json')
+    rl = {r['name']: r for r in pl2['reihen']}
+    chk('V14 je Ladepunkt eine Reihe (kW = kWh x 4, ab dem laufenden Viertel wie pv), Titel aus evcc, ohne Reihe keine',
+        sorted(k for k in rl if k.startswith('ladepunkt_')) == ['ladepunkt_1', 'ladepunkt_2'] and rl['ladepunkt_1']['punkte'][:3] == [[b, 0.0], [b + 900, 11.0], [b + 1800, 11.0]]
+        and rl['ladepunkt_2']['punkte'][3] == [b + 2700, 4.1] and rl['ladepunkt_2']['punkte'][4] == [b + 3600, None] and rl['ladepunkt_1']['titel'] == 'Carport'
+        and rl['ladepunkt_1']['punkte'][0][0] == rl['pv']['punkte'][0][0], rl.get('ladepunkt_1'))
+    chk('V14 die anderen Reihen gleich', [r for r in pl2['reihen'] if not r['name'].startswith('ladepunkt_')] == pn['reihen'])
+    Pk2 = json.loads(json.dumps(Pl2)); Pk2['attr']['ladepunkte'] = 'kaputt'
+    chk('V14 kaputtes Attribut -> keine Reihe, kein Fehler', not any(r['name'].startswith('ladepunkt_') for r in plan_anzeige(Pk2, Pln, jetzt, [], None)['reihen']))
     print('SELBSTTEST %s: %d ok / %d FEHL' % (VERSION, ok, fehl))
     return 0 if fehl == 0 else 1
 

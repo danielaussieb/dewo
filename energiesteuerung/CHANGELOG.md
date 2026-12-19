@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.25.0
+
+- Verteiler V146: Ladepunkte einzeln ab zwei Autos (evcc-Treiber V5 mit Rahmen, nur mit Steller eigen), Ziel &bdquo;nach Preis&ldquo; gegen den
+  Holzpreis, Weitblick &uuml;ber sieben Tage (Sonne, K&auml;lte, Schnee).
+- Zug&auml;nge ohne Datei: die Integration tr&auml;gt evcc-Adresse und Tibber-Zugang &uuml;ber den Motor ein (POST /api/v1/zugang); eine Datei im
+  Konfigurationsordner hat Vorrang.
+- W&auml;chter V13: an einem Standort ohne Rechner meldet er nur, was die App selbst pr&uuml;fen kann; neuer Befund, wenn der Schalt-Test eines
+  eingeschalteten Ger&auml;ts bis Tag 28 nicht erneuert ist.
+- Modell V40: ein Teil, dem nur Daten fehlen, gilt als &bdquo;lernt noch&ldquo;, nicht als Befund.
+
 ## 0.24.0
 
 - **Der Schalt-Test erneuert sich selbst:** ab Tag 21 nach dem letzten bestandenen Test testet die App ein eingeschaltetes Ger&auml;t neu

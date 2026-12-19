@@ -250,7 +250,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V21'   # ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V22'   # ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -327,6 +327,8 @@ STANDORT_PFAD = '/api/v1/standort'          # STANDORT_APP_V1
 STELLWEG_TEST_PFAD = '/api/v1/stellweg_test'   # STELLWEG_TEST_APP_V1
 ANMELDUNG_PFAD = '/api/v1/anmeldung'        # ANMELDUNG_V1
 UEBERNEHMEN_PFAD = '/api/v1/uebernehmen'    # UEBERNAHME_APP_V1: der Entwurf der Einrichtung wird die Basis (nur App, nur ohne Rechner)
+ZUGANG_APP = True   # ZUGANG_APP_V1 (Paket 20d, PAKET20 P1.7). Rueckweg: sed -i 's/^ZUGANG_APP = True/ZUGANG_APP = False/' motor/motor.py (dann 404 wie V20)
+ZUGANG_PFAD = '/api/v1/zugang'              # ZUGANG_APP_V1: POST {aktion zeigen|setzen|loeschen, name evcc|tibber|schreiber, wert?, von?} (nur App, nur Admin)
 UEBERNEHMEN_BODY_MAX = 512 * 1024           # UEBERNAHME_APP_V1: ein ganzer Entwurf
 SICHERUNG_UEB, SICHERUNG_UEB_N = 'sicherung_uebernahme', 10   # UEBERNAHME_APP_V1: die letzten 10 Basen vor einem Uebernehmen/Verwerfen
 UEB_MARKE, UEB_FASSUNG = 'uebernommen.json', 'UEBERNAHME_APP_V1'   # UEBERNAHME_APP_V1: start.py laesst dann die Attrappe weg
@@ -346,10 +348,12 @@ KATALOG_EIN_REFERENZ = [   # EINSTELLUNG_DA_V1, nur Selbsttest: (id, Entity der 
     ('wp_start_eur', 'input_number.wp_start_eur', False), ('estrich_raum_max_c', 'input_number.estrich_raum_max_c', False),
     ('holz_raum_min_c', 'input_number.holz_raum_min_c', False), ('holz_bruecke_max_h', 'input_number.holz_bruecke_max_h', False),
     ('holz_nachlegen_ab_h', 'input_number.holz_nachlegen_ab_h', False), ('holz_nachlegen_bis_h', 'input_number.holz_nachlegen_bis_h', False),
+    ('holz_waermepreis_ct', None, False),   # 20d HOLZ_WERT_V1: der Holzpreis (ohne Rolle -- die App haelt ihn)
     ('holz_reserve_k', 'input_number.holz_reserve_k', False), ('urlaub_notgrenze_c', 'input_number.urlaub_notgrenze_c', False),
     ('urlaub_vorheiz_h', 'input_number.urlaub_vorheiz_h', False), ('urlaub_auslauf_h', 'input_number.urlaub_auslauf_h', False),
     ('akku_reserve_pct', 'input_number.wp_akku_reserve', True), ('d2_reserve_pct', 'input_number.ecoflow_ost_reserve_pct', False),
-    ('schutz_pct', None, False), ('netzladen_max_ct', None, False)]   # V18: Katalog V38 (Speicher-Schutz, ohne Rolle -- die App haelt sie)
+    ('schutz_pct', None, False), ('netzladen_max_ct', None, False),   # V18: Katalog V38 (Speicher-Schutz, ohne Rolle -- die App haelt sie)
+    ('evcc_reserve_max_w', None, False)]   # 20c EVCC_RAHMEN_V1 (Katalog V39): die evcc-Reserve fuer eine startende WP (ohne Rolle -- die App haelt sie)
 TEST_SKRIPT = os.path.join('werkzeug', 'stellweg_test_ha.py')   # STELLWEG_TEST_APP_V1: neben motor/ (App: /app/werkzeug)
 TEST_LAUF_DATEI = 'test_lauf.json'          # STELLWEG_TEST_APP_V1: ~/motor/lauf/, der letzte Test je Stellweg (nach einem Neustart)
 TEST_ZEIT_S = 1200                          # STELLWEG_TEST_APP_V1: Gesamtfrist des Prozesses (Werkzeug: 240 s warten + 660 s Test + Rueckweg)
@@ -453,7 +457,7 @@ def probe_art(G):   # PROBE_V1: wie basis/treiber_geraet.py probe_art
 
 def post_v16():   # MOTOR_V16: die neuen POST-Pfade, je an ihrem Schalter
     return tuple(p_ for p_, an_ in ((STANDORT_PFAD, STANDORT_APP), (STELLWEG_TEST_PFAD, STELLWEG_TEST_APP), (ANMELDUNG_PFAD, ANMELDUNG),
-                                    (UEBERNEHMEN_PFAD, UEBERNAHME_APP)) if an_)   # UEBERNAHME_APP_V1
+                                    (UEBERNEHMEN_PFAD, UEBERNAHME_APP), (ZUGANG_PFAD, ZUGANG_APP)) if an_)   # UEBERNAHME_APP_V1; ZUGANG_APP_V1
 
 
 def _test_starten(cmd, env, log_):   # STELLWEG_TEST_APP_V1: eigener Prozess (eigene Sitzung), Ausgabe ins Protokoll
@@ -2521,6 +2525,62 @@ class Motor:
         except Exception:   # noqa: BLE001
             pass
 
+    def _zug_mod(self):   # ZUGANG_APP_V1: basis/zugang_app.py neben basis/anlage.py (eigene Instanz, einmal; wie _ueb_mod)
+        import importlib.util
+        if getattr(self, 'zug_mod', None) is None:
+            b = self._basis_holen()
+            if b is None:
+                return None
+            q = os.path.join(os.path.dirname(os.path.abspath(b[0].__file__)), 'zugang_app.py')
+            sp_ = importlib.util.spec_from_file_location('motor_zugang_app', q)
+            m_ = importlib.util.module_from_spec(sp_)
+            sp_.loader.exec_module(m_)
+            self.zug_mod = m_
+        return self.zug_mod
+
+    def zugang_schreiben(self, body):   # ZUGANG_APP_V1
+        """POST /api/v1/zugang {aktion zeigen|setzen|loeschen, name?, wert?, von?} mit gutem Schluessel -> (code, Antwort). Nur in der App (Basis-Datei da),
+        nur ohne Rechner. zeigen: je Zugang die Quelle (konfig, app, keine), nie ein Geheimnis. setzen/loeschen: basis/zugang_app.py -- liegt die Datei im
+        Konfigurationsordner, aendert die App nichts (409). Gilt nach dem Neustart der App. Die Antwort nennt nie den Wert; das Protokoll nur Name und Aktion."""
+        aktion = body.get('aktion'); name = body.get('name')
+        if aktion not in ('zeigen', 'setzen', 'loeschen'):
+            return 400, {'ok': False, 'fehler': 'aktion: zeigen, setzen oder loeschen'}
+        von = _von_text(body.get('von')) if body.get('von') is not None else 'App'
+        if von is None or len(str(body.get('von') or '')) > VON_MAX:
+            return 400, {'ok': False, 'fehler': 'von ist kein Text oder l\u00e4nger als %d Zeichen' % VON_MAX}
+        ad = self._ordner()
+        if ad is None or not os.path.lexists(os.path.join(ad, BASIS_DATEI)):
+            return 409, {'ok': False, 'grund': 'nur in der App (hier liest der Rechner seine Zug\u00e4nge selbst)'}
+        g_r = self._rechner_da()
+        if g_r:
+            return 409, {'ok': False, 'grund': 'der Standort geh\u00f6rt dem Rechner (%s) \u2013 dort stehen die Zug\u00e4nge im Konfigurationsordner' % g_r}
+        Z = self._zug_mod()
+        if Z is None:
+            return 503, {'ok': False, 'fehler': 'basis/zugang_app.py nicht ladbar'}
+        konfig = os.environ.get('ES_KONFIG') or '/config'; data = os.path.dirname(os.path.abspath(ad))
+        if aktion == 'zeigen':
+            return 200, {'ok': True, 'aktion': 'zeigen', 'zugaenge': Z.auskunft(konfig, data), 'vorgabe_ohne_rechner': list(Z.SCHREIBER_OHNE_RECHNER),
+                         'teile': list(Z.SCHREIBER_NAMEN)}
+        if name not in Z.DATEIEN:
+            return 400, {'ok': False, 'fehler': 'name: evcc, tibber oder schreiber'}
+        fd = self._schutz_sperre()
+        if fd is None:
+            return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
+        try:
+            ok_, g_ = Z.schreiben(konfig, data, name, body.get('wert')) if aktion == 'setzen' else Z.loeschen(konfig, data, name)
+        finally:
+            os.close(fd)
+        if not ok_:
+            return (409 if 'Konfigurationsordner' in g_ else 400), {'ok': False, 'grund': g_}
+        self._protokoll_zugang(name, aktion, von)
+        return 200, {'ok': True, 'aktion': aktion, 'name': name, 'neustart': True, 'zugaenge': Z.auskunft(konfig, data)}
+
+    def _protokoll_zugang(self, name, aktion, von):   # ZUGANG_APP_V1: eine Zeile in ereignisse.log (ohne Wert); scheitert es, laeuft es weiter
+        try:
+            self._schutz_log('zugang %s %s von %s (gilt nach dem Neustart der App)' % (name, aktion, von))
+        except Exception as e:   # noqa: BLE001
+            self.fehl('Zugang: Protokoll-Zeile gescheitert: %s' % str(e)[:100])
+
     def uebernehmen_schreiben(self, body):   # UEBERNAHME_APP_V1 (MOTOR_V20)
         """POST /api/v1/uebernehmen {aktion zeigen|uebernehmen|verwerfen, entwurf?, von?} mit gutem Schluessel -> (code, Antwort). Nur die App (Basis-Datei
         da), nur ohne Rechner (_rechner_da). zeigen: rechnet, schreibt nie. uebernehmen: uebernahme.uebernehmen_app (Regel des Rechners, am Pruefstandort ein
@@ -3158,6 +3218,8 @@ class Motor:
             return 409, {'ok': False, 'grund': 'Standort neu \u00fcbernommen oder verworfen -- erst die App neu starten'}
         if UEBERNAHME_APP and pfad != '/api/v1/not_aus' and self._am_pruefstandort():   # UEBERNAHME_APP_V1: am Pruefstandort oeffnet der Schluessel nur das Uebernehmen (Not-Aus geht immer)
             return 409, {'ok': False, 'grund': 'Pr\u00fcfstandort: hier stellt und \u00e4ndert die App nichts -- erst den Entwurf der Einrichtung \u00fcbernehmen'}
+        if ZUGANG_APP and pfad == ZUGANG_PFAD:   # ZUGANG_APP_V1 (nach den beiden Riegeln: nicht am Pruefstandort, nicht vor dem Neustart)
+            return self.zugang_schreiben(body)
         if PROBE and pfad == PROBE_PFAD:   # PROBE_V1 (V15)
             return self.probe_schreiben(body)
         if STANDORT_APP and pfad == STANDORT_PFAD:   # STANDORT_APP_V1 (V16)
@@ -5035,6 +5097,7 @@ def selbsttest():
         selbsttest_probe(ck, tmp)   # PROBE_V1 (MOTOR_V15)
         selbsttest_v16(ck, tmp)   # MOTOR_V16: STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1, Gleich-Probe
         selbsttest_uebernahme(ck, tmp)   # MOTOR_V20: UEBERNAHME_APP_V1
+        selbsttest_zugang(ck, tmp)   # ZUGANG_APP_V1
     except Exception:
         ck(False, 'Ausnahme im Selbsttest: %s' % traceback.format_exc(limit=4).strip().replace(chr(10), ' | ')[-600:])
     finally:
@@ -6234,9 +6297,9 @@ def selbsttest_v16_zp(ck, m, A, j, hs, an, kh, ort, sw_s, kd_s, et, sd, pa, po, 
         st, a_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {i_: 10 for i_ in frei_}})
         e2_ = get(STANDORT_PFAD)[1].get('einstellungen')
         st2, a2_ = post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'akku_reserve_pct': 20}})
-        ck(len(e_) == len(KATALOG_EIN_REFERENZ) == 14 and len(frei_) == 13 and all(x_['entity_da'] is (False if x_['entity'] else None) for x_ in e_) and st == 200 and sorted(json.load(open(po))['einstellungen']) == frei_
+        ck(len(e_) == len(KATALOG_EIN_REFERENZ) == 16 and len(frei_) == 15 and all(x_['entity_da'] is (False if x_['entity'] else None) for x_ in e_) and st == 200 and sorted(json.load(open(po))['einstellungen']) == frei_
            and sorted(x_['id'] for x_ in e2_ if x_['quelle'] == 'app') == frei_ and st2 == 400,
-           'EINSTELLUNG_DA_V1 fremder Standort ohne Regler: 13 Einstellungen (V18: Katalog V38) als App-Wert angenommen, nur_rolle 400 (%s %s %s)' % (st, a_.get('befund'), st2))
+           'EINSTELLUNG_DA_V1 fremder Standort ohne Regler: 15 Einstellungen (V18: Katalog V38; 20d: Holzpreis; 20c: evcc-Reserve) als App-Wert angenommen, nur_rolle 400 (%s %s %s)' % (st, a_.get('befund'), st2))
         post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {i_: None for i_ in frei_}})
         A.EIN, A.EIN_ENT = _AnlageStandort.EIN, {}
         post(STANDORT_PFAD, {'aktion': 'einstellungen', 'werte': {'puffer_max_c': None}})
@@ -6502,6 +6565,125 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
             ck(st == 404, 'UEBERNAHME_APP_V1 Schalter aus -> 404 (%s)' % st)
         finally:
             UEBERNAHME_APP = True
+    finally:
+        if m is not None and getattr(m, 'server', None) is not None:
+            m.server.shutdown()
+            m.server.server_close()
+        for k_, v_ in alt_env.items():
+            if v_ is None:
+                os.environ.pop(k_, None)
+            else:
+                os.environ[k_] = v_
+
+
+def selbsttest_zugang(ck, tmp):   # ZUGANG_APP_V1: mit dem echten basis/anlage.py und basis/zugang_app.py neben motor/
+    import http.client
+    import importlib.util
+    import secrets
+    import stat as stat_
+    global ZUGANG_APP
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    qa, qz, qk = (os.path.join(root, 'basis', 'anlage.py'), os.path.join(root, 'basis', 'zugang_app.py'), os.path.join(root, 'anlage', 'katalog.json'))
+    if not all(os.path.isfile(x_) for x_ in (qa, qz, qk)):
+        ck(False, 'ZUGANG_APP_V1: basis/anlage.py, basis/zugang_app.py oder anlage/katalog.json fehlt neben motor/')
+        return
+    hs = os.path.join(tmp, 'hs_zug')
+    ort, an, kf = os.path.join(hs, 'motor'), os.path.join(hs, 'anlage'), os.path.join(tmp, 'konfig_zug')
+    for d_ in (ort, an, kf):
+        os.makedirs(d_)
+    shutil.copyfile(qk, os.path.join(an, 'katalog.json'))
+    json.dump({'port': 0, 'bind': '127.0.0.1'}, open(os.path.join(ort, 'motor.json'), 'w'))
+    alt_env = {k_: os.environ.get(k_) for k_ in ('ANLAGE_DIR', 'ES_KONFIG', MARKER_UMGEBUNG)}
+    os.environ['ANLAGE_DIR'], os.environ['ES_KONFIG'] = an, kf
+    os.environ.pop(MARKER_UMGEBUNG, None)
+    sp_ = importlib.util.spec_from_file_location('motor_selbst_anlage_zug', qa)
+    A = importlib.util.module_from_spec(sp_)
+    sp_.loader.exec_module(A)
+    P = {'version': 'T', 'standort': 'Haus Test', 'dinge': [{'id': 'netz', 'art': 'quelle', 'platz': 'netz', 'text': 'Netz', 'kennwerte': {'bezug_ct_kwh': 30},
+                                                            'rollen': {'w': 'sensor.haus_netz_w'}}], 'bausteine': {}}
+    pa, pb = os.path.join(an, 'anlage.json'), os.path.join(an, BASIS_DATEI)
+    PB = (json.dumps(P, ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+    open(pa, 'wb').write(PB)
+    zd = os.path.join(hs, 'zugang')
+    tok = 'Ab1-' + secrets.token_hex(18)
+    m = None
+    try:
+        m = Motor(hs, crontab=lambda: CRONTAB_TEST, journal=lambda s_, b=None: [], syslog=lambda s_: None, port=0, bind='127.0.0.1',
+                  basis=(A, _TreiberAttrappe))
+        port = m.http_start()
+        S = secrets.token_hex(32)
+        with open(os.path.join(ort, SCHLUESSEL_DATEI), 'w') as f:
+            f.write(S + '\n')
+
+        def post(body, kopf=True, pfad=ZUGANG_PFAD):
+            c = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
+            b = json.dumps(body).encode()
+            h_ = {'Content-Length': str(len(b))}
+            if kopf:
+                h_[SCHLUESSEL_KOPF] = S
+            c.request('POST', pfad, body=b, headers=h_)
+            r = c.getresponse()
+            roh = r.read().decode('utf-8')
+            c.close()
+            return r.status, json.loads(roh), roh
+        st, a_, _r = post({'aktion': 'setzen', 'name': 'evcc', 'wert': 'http://evcc:7070'})
+        ck(st == 409 and not os.path.exists(zd), 'ZUGANG_APP_V1 ohne anlage_basis.json (Rechner) -> 409, nichts geschrieben (%s %s)' % (st, a_.get('grund')))
+        open(pb, 'wb').write(PB)
+        st, a_, _r = post({'aktion': 'setzen', 'name': 'evcc', 'wert': 'http://evcc:7070'}, kopf=False)
+        ck(st == 401 and not os.path.exists(zd), 'ZUGANG_APP_V1 ohne Schluessel -> 401, nichts geschrieben')
+        for b_ in ({'aktion': 'zaubern'}, {'aktion': 'setzen', 'name': 'mqtt', 'wert': 'x'}, {'aktion': 'setzen', 'name': 'evcc', 'wert': 'https://evcc:7070'},
+                   {'aktion': 'setzen', 'name': 'tibber', 'wert': 'kurz'}, {'aktion': 'setzen', 'name': 'schreiber', 'wert': {'an': ['zaubern']}}):
+            st, a_, r_ = post(b_)
+            ck(st == 400 and not os.path.exists(os.path.join(zd, 'evcc.json')) and 'kurz' not in r_, 'ZUGANG_APP_V1 %s -> 400, nichts geschrieben (%s)' % (b_.get('name') or b_['aktion'], st))
+        st, a_, r_ = post({'aktion': 'zeigen'})
+        ck(st == 200 and a_.get('zugaenge') == {'evcc': {'quelle': None}, 'tibber': {'quelle': None}, 'schreiber': {'quelle': None}} and 'geraete' in a_.get('teile', []),
+           'ZUGANG_APP_V1 zeigen leer -> 200, alle Quellen keine (%s %s)' % (st, a_.get('zugaenge')))
+        st, a_, r_ = post({'aktion': 'setzen', 'name': 'tibber', 'wert': tok, 'von': 'Admin'})
+        pt = os.path.join(zd, 'tibber.json')
+        ok_m = os.path.exists(pt) and stat_.S_IMODE(os.stat(pt).st_mode) == 0o600 and stat_.S_IMODE(os.stat(zd).st_mode) == 0o700
+        ck(st == 200 and a_.get('neustart') is True and tok not in r_ and json.load(open(pt)) == {'token': tok} and ok_m and a_['zugaenge']['tibber'] == {'quelle': 'app'},
+           'ZUGANG_APP_V1 tibber setzen -> 200, Datei 0600 im Ordner 0700, Antwort ohne Token (%s)' % st)
+        log_ = ''
+        for w_, _d, fs_ in os.walk(hs):
+            for f_ in fs_:
+                if f_.endswith('.log'):
+                    log_ += open(os.path.join(w_, f_), encoding='utf-8', errors='replace').read()
+        ck('zugang tibber setzen von Admin' in log_ and tok not in log_, 'ZUGANG_APP_V1 Protokoll: Name und Aktion, nie der Wert')
+        st, a_, r_ = post({'aktion': 'setzen', 'name': 'evcc', 'wert': {'url': 'http://192.0.2.20:7070'}})
+        st2, a2, r2 = post({'aktion': 'setzen', 'name': 'schreiber', 'wert': {'fassung': 'SCHREIBER_V1', 'an': ['tibber', 'verteiler']}})
+        st3, a3, r3 = post({'aktion': 'zeigen'})
+        ck(st == 200 and st2 == 200 and st3 == 200 and a3['zugaenge']['evcc'] == {'quelle': 'app', 'url': 'http://192.0.2.20:7070'}
+           and a3['zugaenge']['schreiber'] == {'quelle': 'app', 'an': ['tibber', 'verteiler']} and tok not in r3,
+           'ZUGANG_APP_V1 evcc und schreiber setzen, zeigen nennt Adresse und Liste, nie den Token (%s %s %s %s)' % (st, st2, st3, a3.get('zugaenge')))
+        vorher = open(pt, 'rb').read()
+        open(os.path.join(kf, 'tibber.json'), 'w').write('{}')
+        st, a_, r_ = post({'aktion': 'setzen', 'name': 'tibber', 'wert': 'Zz9-' + secrets.token_hex(18)})
+        st2, a2, r2 = post({'aktion': 'loeschen', 'name': 'tibber'})
+        st3, a3, r3 = post({'aktion': 'zeigen'})
+        os.remove(os.path.join(kf, 'tibber.json'))
+        ck(st == 409 and st2 == 409 and open(pt, 'rb').read() == vorher and a3['zugaenge']['tibber'] == {'quelle': 'konfig'},
+           'ZUGANG_APP_V1 Datei im Konfigurationsordner gewinnt -> setzen/loeschen 409, App-Datei unveraendert (%s %s)' % (st, st2))
+        open(os.path.join(kf, 'rechner.json'), 'w').write('{}')
+        st, a_, r_ = post({'aktion': 'loeschen', 'name': 'evcc'})
+        os.remove(os.path.join(kf, 'rechner.json'))
+        ck(st == 409 and 'Rechner' in str(a_.get('grund')) and os.path.exists(os.path.join(zd, 'evcc.json')), 'ZUGANG_APP_V1 mit Rechner -> 409, nichts geloescht (%s)' % st)
+        st, a_, r_ = post({'aktion': 'loeschen', 'name': 'evcc'})
+        ck(st == 200 and not os.path.exists(os.path.join(zd, 'evcc.json')) and a_['zugaenge']['evcc'] == {'quelle': None}, 'ZUGANG_APP_V1 loeschen -> 200, Datei weg (%s)' % st)
+        P2 = dict(P, standort='Pruefstandort der App (Attrappe)')
+        open(pa, 'wb').write((json.dumps(P2) + '\n').encode('utf-8'))
+        st, a_, r_ = post({'aktion': 'setzen', 'name': 'evcc', 'wert': 'http://evcc:7070'})
+        open(pa, 'wb').write(PB)
+        ck(st == 409 and 'Pr\u00fcfstandort' in str(a_.get('grund')) and not os.path.exists(os.path.join(zd, 'evcc.json')), 'ZUGANG_APP_V1 am Pruefstandort -> 409 (%s)' % st)
+        m.neustart_noetig = True
+        st, a_, r_ = post({'aktion': 'zeigen'})
+        m.neustart_noetig = False
+        ck(st == 409 and 'neu starten' in str(a_.get('grund')), 'ZUGANG_APP_V1 vor dem Neustart nach Uebernehmen -> 409 (%s)' % st)
+        ZUGANG_APP = False
+        try:
+            st, a_, r_ = post({'aktion': 'zeigen'})
+            ck(st == 404, 'ZUGANG_APP_V1 Schalter aus -> 404 (%s)' % st)
+        finally:
+            ZUGANG_APP = True
     finally:
         if m is not None and getattr(m, 'server', None) is not None:
             m.server.shutdown()
@@ -6911,8 +7093,8 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
         finally:
             KLARTEXT_ZUSTAND = True
         ck(not any(k_ in g_ for k_ in neu4), 'KLARTEXT_ZUSTAND_V1 Schalter aus: die vier Felder fehlen')
-        ck(POST_PFADE == ('/api/v1/not_aus', '/api/v1/not_aus_aufheben', '/api/v1/scharf') and post_v16() == (STANDORT_PFAD, STELLWEG_TEST_PFAD, ANMELDUNG_PFAD, UEBERNEHMEN_PFAD),
-           'MOTOR_V16 POST_PFADE bleibt bei drei; die neuen Pfade haengen je an ihrem Schalter (V20: dazu uebernehmen)')
+        ck(POST_PFADE == ('/api/v1/not_aus', '/api/v1/not_aus_aufheben', '/api/v1/scharf') and post_v16() == (STANDORT_PFAD, STELLWEG_TEST_PFAD, ANMELDUNG_PFAD, UEBERNEHMEN_PFAD, ZUGANG_PFAD),
+           'MOTOR_V16 POST_PFADE bleibt bei drei; die neuen Pfade haengen je an ihrem Schalter (V20: dazu uebernehmen; ZUGANG_APP_V1: zugang)')
         ck(app_id('Sp\u00fclmaschine K\u00fcche', set()) == 'spuelmaschine_kueche' and app_id('', set()) == 'geraet' and app_id('a', {'a'}) == 'a_2',
            'STANDORT_APP_V1 id wie der Assistent (Umlaute ae/oe/ue, leer -> geraet, belegt -> _2)')
     finally:

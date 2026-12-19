@@ -1,5 +1,7 @@
 # -*- coding: ascii -*-
-"""basis.treiber_evcc -- TREIBER_EVCC_V4 (01.12.2026, Nacht-Auftrag 8, Buendel e3312f, NICHT_SCHARF_FRISCH_V1); V3 (EW2 par. 2, T2; Sitzung EW1-4,
+"""basis.treiber_evcc -- TREIBER_EVCC_V5 (19.12.2026, Paket 20c: EVCC_LADEPUNKTE_V1 -- Stellweg auto mit Steller eigen stellt die Auto-Ladepunkte
+(laden = Modus now, frei = Modus des Menschen; nie off; Hand, zweiter Schreiber evcc-Optimierer, Stellweg-Test --lp-test NR [--ausfuehren]));
+V4 (01.12.2026, Nacht-Auftrag 8, Buendel e3312f, NICHT_SCHARF_FRISCH_V1); V3 (EW2 par. 2, T2; Sitzung EW1-4,
 14.11.2026; V2 nach dem Gegner; V3 21.11.2026, Buendel e0912c: die vier Punkte vor dem ersten Scharfschalten): Geraeteteil fuer einen Stromspeicher ueber den externen Batteriemodus von evcc, Bindung
 REST direkt (gemessen an evcc 0.319.0). Laeuft nur im Treiber-Rahmen basis/treiber.py (TREIBER_RAHMEN_V2: Absicht, wer stellt,
 Dreifach-Sperre, Handvorrang, Fehlerkanal).
@@ -81,7 +83,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen   # noqa: E402
 
-FASSUNG = 'TREIBER_EVCC_V4'   # NICHT_SCHARF_FRISCH_V1 (V3: e0912c)
+FASSUNG = 'TREIBER_EVCC_V5'   # EVCC_LADEPUNKTE_V1 (V4: NICHT_SCHARF_FRISCH_V1 e3312f; V3: e0912c)
 # Schalter V3 (aus = V2). Rueckweg je Regel, Pfad live ~/basis/treiber_evcc.py:
 FOLGE_PRUEFEN = True     # FOLGE_PRUEFEN_V1: sed -i 's/^FOLGE_PRUEFEN = True/FOLGE_PRUEFEN = False/' ~/basis/treiber_evcc.py
 FREI_BUDGET = True       # FREI_BUDGET_V1: sed -i 's/^FREI_BUDGET = True/FREI_BUDGET = False/' ~/basis/treiber_evcc.py
@@ -984,6 +986,14 @@ def _arg(argv, name, vorgabe=None):
 def main(argv):
     if '--selbsttest' in argv:
         return selbsttest()
+    if '--rahmen-test' in argv:   # EVCC_RAHMEN_V1: Stellweg-Test des Rahmens (ohne --ausfuehren nur lesen)
+        r = rahmen_stellweg_test(_arg(argv, '--evcc'), '--ausfuehren' in argv)
+        print(json.dumps(r, ensure_ascii=False))
+        return 0 if r.get('ok') is not False else 1
+    if '--lp-test' in argv:   # EVCC_LADEPUNKTE_V1: Stellweg-Test je Ladepunkt (ohne --ausfuehren nur lesen)
+        r = lp_stellweg_test(_arg(argv, '--evcc'), _arg(argv, '--lp-test'), '--ausfuehren' in argv)
+        print(json.dumps(r, ensure_ascii=True))
+        return 0 if r.get('ok') is not False else 1
     if '--lauf' not in argv:
         print(__doc__)
         return 2
@@ -1004,12 +1014,543 @@ def main(argv):
                         float(_arg(argv, '--takt', TAKT_S)), None if d is None else float(d), '--einmal' in argv)
     try:
         takt, dauer = float(_arg(argv, '--takt', TAKT_S)), None if d is None else float(d)
-        geraet = EvccGeraet(url)
+        geraet = (EvccLadepunkte(url) if name == 'auto' else EvccRahmen(url) if name == 'evcc_rahmen'   # EVCC_LADEPUNKTE_V1 / EVCC_RAHMEN_V1
+                  else EvccGeraet(url))
     except ValueError as e:
         print('FEHLER: %s' % rahmen.fehler_text(e))
         return 2
     return schleife(geraet, name, '--scharf' in argv, gereicht, _arg(argv, '--ordner'), _arg(argv, '--absicht'), takt, dauer, '--einmal' in argv,
                     wer_pfad=ws)
+
+
+# ---------------- Ladepunkte (EVCC_LADEPUNKTE_V1, V5, 19.12.2026, Paket 20c evcc voll) ----------------
+# Stellweg auto mit Steller eigen: der Plan fuehrt die Auto-Ladepunkte von evcc. Woerter (Absicht, Zusatz ladepunkte {nr: wort}):
+#   laden  -> Modus 'now' (evcc laedt voll)
+#   frei   -> der Modus, den der Mensch gewaehlt hat (Grundmodus; gelesen, solange wir nichts gestellt haben)
+# Nie 'off' und nie 'smart' von uns: bleibt der Treiber stehen, steht evcc im Modus des Menschen oder auf 'now' -- in beiden Faellen laedt das Auto
+# (evccs eigener Plan bleibt das Sicherheitsnetz). Ein Ladepunkt im Modus 'off' des Menschen, ein Waerme-Ladepunkt (chargerFeatureHeating) und ein
+# nicht angestecktes Auto werden nie gestellt. Hand: steht ein Ladepunkt, den WIR auf 'now' gestellt haben, auf einem anderen Modus, hat der Mensch
+# gewaehlt -> 'hand' (Rahmen: Pause hand_pause_s), sein Modus ist der neue Grundmodus. evccs Optimierer an (optimizerAutomatic oder ein Ladepunkt
+# optimizerControlled) = zweiter Schreiber: STOPP. Beenden: jeden Ladepunkt, den wir auf 'now' gestellt haben, zurueck auf den Grundmodus.
+# Schreibwege (gemessen an evcc 0.321.1 aus der Quelle, --demo, 19.12.): POST /api/loadpoints/<nr>/mode/<now|off|smart> -> "<modus>"; pv/minpv
+# antworten "smart"; unbekannt -> {"error": ...}; Ladepunkt ausserhalb -> 404. Ohne Anmeldung (nur /api/config/* braucht sie).
+LP_FASSUNG = 'EVCC_LADEPUNKTE_V1'
+LP_WOERTER = ('frei', 'laden')
+LP_LADEN = 'now'
+LP_SENDBAR = (LP_LADEN, 'smart', 'pv', 'minpv')   # die Modi, die der Treiber je sendet: now und die Rueckkehr in den Modus des Menschen
+LP_HAND_S = 900          # Zweitpruefer 19.12. Nr. 5/6: Hand-Pause je Ladepunkt, im eigenen Zustand (haelt auch, wenn der Lauf vor dem Rahmen endet)
+LP_NACHLAUF_S = 3.0      # wie LESE_NACHLAUF_S: /api/state zeigt den neuen Modus verzoegert
+
+
+def lp_auto(lp):
+    """EVCC_LADEPUNKTE_V1: Auto-Ladepunkt (kein Waermeerzeuger)? -- dieselbe Regel wie der Verteiler V144 (vt_03 lp_auto)"""
+    return isinstance(lp, dict) and not lp.get('chargerFeatureHeating')
+
+
+def lp_modus(m):
+    """evcc macht aus pv und minpv beim Setzen smart (gemessen 0.321.1) -- verglichen und gemerkt wird die Form, die evcc zurueckgibt"""
+    m = str(m or '')
+    return 'smart' if m in ('pv', 'minpv') else m
+
+
+def lp_liste(state, streng=False):
+    """-> {nr (str, 1..): {titel, modus, angesteckt, optimierer, sicher}} der Auto-Ladepunkte. sicher: evcc sagt ausdruecklich 'kein
+    Waermeerzeuger' (chargerFeatureHeating False) -- nur dann stellt der Treiber. streng: keine Ladepunkt-Liste ist ein Lesefehler (evcc startet)."""
+    lps = state.get('loadpoints') if isinstance(state, dict) else None
+    if streng and not (isinstance(lps, list) and lps):
+        raise RuntimeError('evcc meldet keine Ladepunkte (startet evcc gerade?)')
+    out = {}
+    for k, lp in enumerate(lps or []):
+        if lp_auto(lp):
+            out[str(k + 1)] = {'titel': str(lp.get('title') or '')[:40], 'modus': lp_modus(lp.get('mode')), 'angesteckt': lp.get('connected') is True,
+                               'optimierer': bool(lp.get('optimizerControlled')), 'sicher': lp.get('chargerFeatureHeating') is False}
+    return out
+
+
+class EvccLadepunkte(object):
+    treiber = 'eigen'
+
+    def __init__(self, basis_url, http=None, uhr=None, schlaf=None, mono=None):
+        if not isinstance(basis_url, str) or not _URL.match(basis_url.rstrip('/')):
+            raise ValueError('evcc-Adresse muss http://host[:port] sein (ohne Pfad, ohne Zugangsdaten)')
+        self.url = basis_url.rstrip('/')
+        self.sperre_name = 'evcc_lp_' + re.sub(r'[^A-Za-z0-9]+', '_', self.url.split('://', 1)[1])
+        self.http = http or http_std
+        self.uhr = uhr or time.time
+        self.mono = mono or time.monotonic
+        self.schlaf = schlaf or time.sleep
+        self._ende = None
+        self._ziel = {}
+        self.takt_s = TAKT_S
+
+    def speichern(self):
+        """vom Rahmen ersetzt"""
+
+    def zeitgrenze(self, s):
+        self._ende = None if s is None else self.mono() + s
+
+    def _rest(self):
+        if self._ende is None:
+            return HTTP_TIMEOUT_S
+        r = self._ende - self.mono()
+        if r <= 0:
+            raise TimeoutError('Gesamt-Zeitgrenze des Laufs erreicht')
+        return min(HTTP_TIMEOUT_S, r)
+
+    def _state(self):
+        c, txt = self.http('GET', self.url + '/api/state', self._rest())
+        if c != 200:
+            raise RuntimeError('evcc /api/state HTTP %s' % c)
+        j = json.loads(txt)
+        return j.get('result', j) if isinstance(j, dict) else {}
+
+    def faehigkeiten(self):
+        return {'woerter': list(LP_WOERTER), 'zusaetze': ['ladepunkte'], 'auskunft': [], 'nicht_verfuegbar': ['aus (off)', 'Ladeplan schreiben']}
+
+    def pruefe(self, wort, zusatz):
+        if wort not in LP_WOERTER:
+            return 'Wort %s: nur %s' % (wort, ', '.join(LP_WOERTER))
+        lp = (zusatz or {}).get('ladepunkte')
+        if lp is not None and (not isinstance(lp, dict) or any(not re.match(r'^[0-9]{1,2}\Z', str(k)) or v not in LP_WOERTER for k, v in lp.items())):
+            return 'Zusatz ladepunkte: {nr: frei|laden}'
+        return None
+
+    def lesen(self, zustand):
+        st = self._state()
+        L = lp_liste(st, streng=True)
+        if not isinstance(zustand.get('lp'), dict):
+            zustand['lp'] = {}
+        z = zustand['lp']
+        hinweise, hand = [], []
+        jetzt = self.uhr()
+        for nr, e in L.items():
+            if not isinstance(z.get(nr), dict):
+                z[nr] = {'grund': None, 'wir': None}
+            zl = z[nr]
+            if zl.get('gesendet') == LP_LADEN:   # Zweitpruefer Nr. 1: now ging hinaus, die Antwort fehlte -- steht es, ist es unseres
+                if e['modus'] == LP_LADEN:
+                    zl['wir'] = LP_LADEN
+                zl.pop('gesendet', None)
+            if zl.get('wir') == LP_LADEN and e['modus'] != LP_LADEN:   # wir hatten 'now' gestellt, jetzt steht etwas anderes
+                if e['angesteckt']:   # der Mensch -- Pause nur an diesem Ladepunkt (Nr. 5/6)
+                    hand.append('Ladepunkt %s (%s) steht auf %s, wir hatten %s gestellt' % (nr, e['titel'], e['modus'] or '?', LP_LADEN))
+                    zl['hand_bis'] = jetzt + LP_HAND_S
+                else:   # Nr. 8: abgesteckt, evcc setzt selbst zurueck -- keine Hand
+                    hinweise.append('Ladepunkt %s abgesteckt, evcc steht auf %s' % (nr, e['modus'] or '?'))
+                zl['wir'] = None
+            if zl.get('wir') is None and e['modus'] and e['modus'] != LP_LADEN:
+                zl['grund'] = e['modus']   # solange wir nichts gestellt haben, ist der Modus des Menschen der Grundmodus (now nie: Nr. 2)
+            if zl.get('wir') is None and e['modus'] == LP_LADEN:
+                hinweise.append('Ladepunkt %s steht auf %s, nicht von uns gestellt' % (nr, LP_LADEN))
+        for nr in [k for k in z if k not in L]:
+            hinweise.append('Ladepunkt %s nicht mehr in evcc' % nr)
+            z.pop(nr, None)
+        zweiter = None
+        if (st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', '')
+                or any(e['optimierer'] for e in L.values())):   # Nr. 10: auch das Feld optimizer wie platte.py
+            zweiter = 'evcc-Optimierer stellt die Ladepunkte (optimizer/optimizerAutomatic/optimizerControlled)'
+        return {'ok': True, 'fehler': None, 'wort': None, 'roh': L, 'zweiter': zweiter, 'hand': ' . '.join(hand) or None, 'frist_tot': None,
+                'stellbar': bool(L), 'grund': None if L else 'kein Auto-Ladepunkt in evcc', 'hinweise': hinweise}
+
+    def _ziele(self, soll, ist, zustand):
+        """-> {nr: Zielmodus} nur fuer Ladepunkte, deren Modus sich aendern muss"""
+        L = ist.get('roh') or {}
+        zus = dict((soll.get('stellweg_zusatz') or {}), **(soll.get('zusatz') or {})).get('ladepunkte')
+        w = {}
+        for nr, e in L.items():
+            wort = (zus or {}).get(nr, soll['wort'] if zus is None else 'frei')
+            zl = zustand['lp'][nr]
+            hand_ = (zl.get('hand_bis') or 0) > self.uhr()
+            if (wort == 'laden' and e['angesteckt'] and e['sicher'] and not hand_ and zl.get('grund') not in ('off', None)
+                    and e['modus'] != LP_LADEN):
+                w[nr] = LP_LADEN
+            elif ((wort == 'frei' or not e['angesteckt']) and zl.get('wir') == LP_LADEN and zl.get('grund')
+                  and e['modus'] != zl['grund']):   # Nr. 7: abgesteckt -> unser now endet
+                w[nr] = zl['grund']
+        return w
+
+    def abweichung(self, soll, ist, zustand):
+        self._ziel = self._ziele(soll, ist, zustand)
+        return bool(self._ziel)
+
+    def schreiben(self, soll, ist, zustand):
+        gesendet, fehler = [], []
+        for nr, m in sorted(self._ziel.items()):
+            if m not in LP_SENDBAR:   # EVCC_LADEPUNKTE_V1: nie off, nie ein unbekannter Modus -- auch wenn _ziele sich irrt
+                fehler.append('Ladepunkt %s: Modus %r nicht sendbar' % (nr, m)); continue
+            if m == LP_LADEN:
+                zustand['lp'][nr]['gesendet'] = LP_LADEN   # Nr. 1: vor dem Senden gemerkt -- geht die Antwort verloren, erkennt lesen() unser now
+                self.speichern()
+            try:
+                c, txt = self.http('POST', '%s/api/loadpoints/%s/mode/%s' % (self.url, nr, m), self._rest())
+                if c != 200 or lp_modus(json.loads(txt)) != lp_modus(m):
+                    raise RuntimeError('HTTP %s, Antwort %s' % (c, txt[:60]))
+                zustand['lp'][nr]['wir'] = LP_LADEN if m == LP_LADEN else None
+                zustand['lp'][nr].pop('gesendet', None)
+                gesendet.append('%s->%s' % (nr, m))
+            except Exception as e:
+                fehler.append('Ladepunkt %s: %s' % (nr, rahmen.fehler_text(e, 80)))
+        self.speichern()
+        return {'ok': not fehler, 'gesendet': bool(gesendet), 'text': ', '.join(gesendet), 'fehler': ' . '.join(fehler) or None}
+
+    def zuruecklesen(self, soll, zustand):
+        t0 = self.mono()
+        while True:
+            L = lp_liste(self._state())
+            falsch = ['%s steht auf %s statt %s' % (nr, (L.get(nr) or {}).get('modus'), m) for nr, m in sorted(self._ziel.items())
+                      if (L.get(nr) or {}).get('modus') != lp_modus(m)]
+            if not falsch:
+                return {'ok': True, 'hinweise': []}
+            if self.mono() - t0 >= LP_NACHLAUF_S:
+                return {'ok': False, 'fehler': 'nicht uebernommen: ' + '; '.join(falsch)}
+            self.schlaf(0.5)
+
+    def beenden(self, zustand):
+        """geordnetes Ende: jeden Ladepunkt, den WIR auf 'now' gestellt haben, zurueck auf den Grundmodus des Menschen"""
+        L = lp_liste(self._state())
+        self._ziel = {nr: zl['grund'] for nr, zl in (zustand.get('lp') or {}).items()
+                      if zl.get('wir') == LP_LADEN and zl.get('grund') and (L.get(nr) or {}).get('modus') == LP_LADEN}
+        if not self._ziel:
+            return {'ok': True, 'gesendet': False, 'text': 'nichts von uns gestellt'}
+        w = self.schreiben({'wort': 'frei', 'zusatz': {}}, {'roh': L}, zustand)
+        return w
+
+
+def lp_stellweg_test(url, nr, ausfuehren=False, http=None, schlaf=None):
+    """EVCC_LADEPUNKTE_V1 Stellweg-Test je Ladepunkt: lesen, (nur mit ausfuehren) 'now' setzen, zuruecklesen, den alten Modus zuruecksetzen, zuruecklesen.
+    Nur an einem angesteckten Auto-Ladepunkt, nie im Modus 'off' des Menschen. -> {'ok', 'schritte': [...], 'grund'}. Wirft nie."""
+    g = EvccLadepunkte(url, http=http, schlaf=schlaf)
+    s = []
+    try:
+        L = lp_liste(g._state())
+        e = L.get(str(nr))
+        if e is None:
+            return {'ok': False, 'schritte': s, 'grund': 'Ladepunkt %s ist kein Auto-Ladepunkt in evcc (%s)' % (nr, ', '.join(sorted(L)) or 'keiner')}
+        s.append('gelesen: %s Modus %s, %s' % (e['titel'], e['modus'], 'angesteckt' if e['angesteckt'] else 'nicht angesteckt'))
+        if e['modus'] in ('off', '', LP_LADEN):
+            return {'ok': False, 'schritte': s, 'grund': 'Modus %s -- Test nur aus dem Modus des Menschen (nicht off, nicht now)' % (e['modus'] or '?')}
+        if not e['angesteckt'] or not e['sicher']:   # Zweitpruefer Nr. 9
+            return {'ok': False, 'schritte': s, 'grund': 'Test nur an einem angesteckten Auto (evcc: connected, chargerFeatureHeating false)'}
+        if not ausfuehren:
+            return {'ok': None, 'schritte': s + ['nur gelesen (ohne --ausfuehren)'], 'grund': None}
+    except Exception as ex:
+        return {'ok': False, 'schritte': s, 'grund': rahmen.fehler_text(ex, 120)}
+    z = {'lp': {str(nr): {'grund': e['modus'], 'wir': None}}}
+    gestellt, ergebnis = False, None
+    try:
+        g._ziel = {str(nr): LP_LADEN}
+        w = g.schreiben({'wort': 'laden'}, {'roh': L}, z)
+        gestellt = True   # ab hier wird zurueckgesetzt, was auch geschieht (Nr. 4)
+        r = g.zuruecklesen({}, z) if w.get('ok') else {'ok': False, 'fehler': w.get('fehler')}
+        s.append('%s gesetzt: %s' % (LP_LADEN, 'zurueckgelesen' if r.get('ok') else 'FEHLER ' + str(r.get('fehler'))))
+        if not r.get('ok'):
+            ergebnis = r.get('fehler')
+    except Exception as ex:
+        ergebnis = rahmen.fehler_text(ex, 120)
+    finally:
+        if gestellt:
+            try:
+                g._ziel = {str(nr): e['modus']}
+                w = g.schreiben({'wort': 'frei'}, {'roh': L}, z)
+                r = g.zuruecklesen({}, z) if w.get('ok') else {'ok': False, 'fehler': w.get('fehler')}
+            except Exception as ex:
+                r = {'ok': False, 'fehler': rahmen.fehler_text(ex, 120)}
+            s.append('%s zurueckgesetzt: %s' % (e['modus'], 'zurueckgelesen' if r.get('ok') else 'FEHLER ' + str(r.get('fehler'))))
+            if not r.get('ok'):
+                ergebnis = 'ZURUECKSETZEN GESCHEITERT (Ladepunkt %s von Hand auf %s stellen): %s' % (nr, e['modus'], r.get('fehler'))
+    return {'ok': ergebnis is None, 'schritte': s, 'grund': ergebnis}
+
+
+# ---------------- EVCC_RAHMEN_V1 (Nutzer 19.12.2026 15:14: Rahmen-Modell -- evcc laedt die Autos, die App gibt den Rahmen) ----------------
+RAHMEN_FASSUNG = 'EVCC_RAHMEN_V1'
+RAHMEN_WOERTER = ('frei', 'rahmen')
+RAHMEN_MAX_W = 12000      # Deckel der Reserve, die die App zur Reserve des Menschen legt (faellt die App aus, bleibt hoechstens so viel stehen)
+RAHMEN_TOL_W = 100        # kleinere Aenderungen der Reserve werden nicht geschrieben (evcc speichert jeden neuen Wert)
+RAHMEN_HAND_S = 900       # Hand-Pause, im eigenen Zustand
+RAHMEN_FELDER = (('residual', 'residualPower', '/api/residualpower/'), ('prio', 'prioritySoc', '/api/prioritysoc/'))
+
+
+def _zahl(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x
+
+
+def rahmen_lage(state):
+    """-> {residual, prio} aus /api/state; wirft, wenn ein Feld fehlt (evcc startet, andere Fassung)"""
+    if not isinstance(state, dict):
+        raise RuntimeError('evcc /api/state ist kein Objekt')
+    out = {}
+    for k, feld, _p in RAHMEN_FELDER:
+        if not _zahl(state.get(feld)):
+            raise RuntimeError('evcc meldet %s nicht (%r)' % (feld, state.get(feld)))
+        out[k] = float(state[feld])
+    return out
+
+
+def _rahmen_gleich(a, b):
+    return isinstance(a, dict) and isinstance(b, dict) and abs(a.get('residual', 0) - b.get('residual', 0)) < 0.5 and abs(a.get('prio', 0) - b.get('prio', 0)) < 0.5
+
+
+class EvccRahmen(object):
+    """EVCC_RAHMEN_V1: der Stellweg evcc_rahmen. evcc behaelt Wallboxen, Lademodus, Ziele und Plaene; der Treiber setzt nur
+    residualPower = Reserve des Menschen + reserve_w der Absicht (gedeckelt) und prioritySoc = max(Wert des Menschen, prioritaet_soc der Absicht).
+    Er senkt nie unter die Werte des Menschen. Aendert jemand die Werte in evcc, ist das Hand: neue Werte des Menschen, Pause RAHMEN_HAND_S.
+    frei und Beenden: zurueck auf die Werte des Menschen."""
+    treiber = 'eigen'
+
+    def __init__(self, basis_url, http=None, uhr=None, schlaf=None, mono=None):
+        if not isinstance(basis_url, str) or not _URL.match(basis_url.rstrip('/')):
+            raise ValueError('evcc-Adresse muss http://host[:port] sein (ohne Pfad, ohne Zugangsdaten)')
+        self.url = basis_url.rstrip('/')
+        self.sperre_name = 'evcc_rahmen_' + re.sub(r'[^A-Za-z0-9]+', '_', self.url.split('://', 1)[1])
+        self.http = http or http_std
+        self.uhr = uhr or time.time
+        self.mono = mono or time.monotonic
+        self.schlaf = schlaf or time.sleep
+        self._ende = None
+        self._ziel = {}
+        self.takt_s = TAKT_S
+
+    def speichern(self):
+        """vom Rahmen ersetzt"""
+
+    def zeitgrenze(self, s):
+        self._ende = None if s is None else self.mono() + s
+
+    def _rest(self):
+        if self._ende is None:
+            return HTTP_TIMEOUT_S
+        r = self._ende - self.mono()
+        if r <= 0:
+            raise TimeoutError('Gesamt-Zeitgrenze des Laufs erreicht')
+        return min(HTTP_TIMEOUT_S, r)
+
+    def _state(self):
+        c, txt = self.http('GET', self.url + '/api/state', self._rest())
+        if c != 200:
+            raise RuntimeError('evcc /api/state HTTP %s' % c)
+        j = json.loads(txt)
+        return j.get('result', j) if isinstance(j, dict) else {}
+
+    def faehigkeiten(self):
+        return {'woerter': list(RAHMEN_WOERTER), 'zusaetze': ['reserve_w', 'prioritaet_soc'], 'auskunft': [],
+                'nicht_verfuegbar': ['Lademodus', 'Ladeziel', 'Ladeplan', 'bufferSoc', 'Preisgrenze']}
+
+    def pruefe(self, wort, zusatz):
+        if wort not in RAHMEN_WOERTER:
+            return 'Wort %s: nur %s' % (wort, ', '.join(RAHMEN_WOERTER))
+        z = zusatz or {}
+        if wort == 'rahmen':
+            if not _zahl(z.get('reserve_w')) or z['reserve_w'] < 0:
+                return 'Zusatz reserve_w: Zahl >= 0'
+            if 'prioritaet_soc' in z and (not _zahl(z['prioritaet_soc']) or not 0 <= z['prioritaet_soc'] <= 100):
+                return 'Zusatz prioritaet_soc: 0..100'
+        return None
+
+    def lesen(self, zustand):
+        st = self._state()
+        ist = rahmen_lage(st)
+        if not isinstance(zustand.get('rahmen'), dict):
+            zustand['rahmen'] = {}
+        z = zustand['rahmen']
+        hinweise, hand = [], None
+        g = z.pop('gesendet', None)
+        if isinstance(g, dict) and _rahmen_gleich(ist, g):   # die Antwort auf unser Setzen ging verloren: es steht, also ist es unseres
+            z['wir'] = g
+        if isinstance(z.get('wir'), dict) and not _rahmen_gleich(ist, z['wir']):
+            hand = 'evcc steht auf Reserve %.0f W / Vorfahrt %.0f %%, wir hatten %.0f W / %.0f %% gestellt' % (
+                ist['residual'], ist['prio'], z['wir'].get('residual', 0), z['wir'].get('prio', 0))
+            # RAHMEN_HAND_FELD_V1: nur das Feld, das der Mensch geaendert hat, wird sein neuer Wert; ein Feld, das noch auf unserem Wert steht,
+            # bleibt unseres (frei/beenden setzen es auf seinen alten Wert zurueck, statt unsere Vorfahrt fuer immer stehen zu lassen)
+            m_ = dict(z.get('mensch') or {}); w_ = z['wir']
+            for k_, _f, _p in RAHMEN_FELDER:
+                if not _rahmen_gleich({k_: ist[k_]}, {k_: w_.get(k_)}) or not _zahl(m_.get(k_)):
+                    m_[k_] = ist[k_]
+            z['mensch'] = m_
+            z['wir'] = None if _rahmen_gleich(ist, m_) else dict(ist)
+            z['hand_bis'] = self.uhr() + RAHMEN_HAND_S
+        if not isinstance(z.get('wir'), dict):
+            z['mensch'] = dict(ist)   # solange wir nichts gestellt haben, sind es die Werte des Menschen
+        zweiter = None
+        if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', ''):
+            zweiter = 'evcc-Optimierer an (optimizer/optimizerAutomatic)'
+        return {'ok': True, 'fehler': None, 'wort': None, 'roh': ist, 'zweiter': zweiter, 'hand': hand, 'frist_tot': None,
+                'stellbar': True, 'grund': None, 'hinweise': hinweise}
+
+    def _ziele(self, soll, ist, zustand):
+        z = zustand['rahmen']
+        m = z.get('mensch') or {}
+        roh = ist.get('roh') or {}
+        if not _zahl(m.get('residual')) or not _zahl(m.get('prio')):
+            return {}
+        if soll.get('wort') == 'rahmen':
+            if (z.get('hand_bis') or 0) > self.uhr():
+                return {}
+            zs = dict((soll.get('stellweg_zusatz') or {}), **(soll.get('zusatz') or {}))
+            r = max(0.0, min(float(zs.get('reserve_w') or 0), RAHMEN_MAX_W))
+            p = zs.get('prioritaet_soc')
+            ziel = {'residual': m['residual'] + r, 'prio': max(m['prio'], float(p)) if _zahl(p) else m['prio']}
+        elif isinstance(z.get('wir'), dict):
+            ziel = dict(m)   # frei: zurueck auf die Werte des Menschen
+        else:
+            return {}
+        w = {}
+        if abs(ziel['residual'] - roh.get('residual', 0)) >= RAHMEN_TOL_W or (ziel['residual'] == m['residual'] and abs(ziel['residual'] - roh.get('residual', 0)) >= 0.5):
+            w['residual'] = ziel['residual']
+        if abs(ziel['prio'] - roh.get('prio', 0)) >= 0.5:
+            w['prio'] = ziel['prio']
+        return w
+
+    def abweichung(self, soll, ist, zustand):
+        self._ziel = self._ziele(soll, ist, zustand)
+        self._roh = dict(ist.get('roh') or {})
+        return bool(self._ziel)
+
+    def schreiben(self, soll, ist, zustand):
+        z = zustand.setdefault('rahmen', {})
+        neu = dict(getattr(self, '_roh', {}) or {}, **self._ziel)
+        z['gesendet'] = neu
+        self.speichern()
+        gesendet, fehler = [], []
+        for k, _feld, pfad in RAHMEN_FELDER:
+            if k not in self._ziel:
+                continue
+            v = self._ziel[k]
+            if not _zahl(v) or (k == 'prio' and not 0 <= v <= 100) or (k == 'residual' and not -50000 <= v <= RAHMEN_MAX_W + 50000):
+                fehler.append('%s %r nicht sendbar' % (k, v)); continue
+            try:
+                c, txt = self.http('POST', '%s%s%s' % (self.url, pfad, ('%d' % round(v)) if k == 'prio' else ('%.0f' % v)), self._rest())
+                if c != 200 or not _zahl(json.loads(txt)) or abs(float(json.loads(txt)) - round(v)) >= 0.5:
+                    raise RuntimeError('HTTP %s, Antwort %s' % (c, txt[:60]))
+                gesendet.append('%s->%.0f' % (k, v))
+            except Exception as e:
+                fehler.append('%s: %s' % (k, rahmen.fehler_text(e, 80)))
+        if not fehler:
+            z.pop('gesendet', None)
+            z['wir'] = None if _rahmen_gleich(neu, z.get('mensch')) else neu
+        self.speichern()
+        return {'ok': not fehler, 'gesendet': bool(gesendet), 'text': ', '.join(gesendet), 'fehler': ' . '.join(fehler) or None}
+
+    def zuruecklesen(self, soll, zustand):
+        t0 = self.mono()
+        while True:
+            ist = rahmen_lage(self._state())
+            falsch = ['%s steht auf %.0f statt %.0f' % (k, ist[k], v) for k, v in sorted(self._ziel.items()) if abs(ist[k] - round(v)) >= 0.5]
+            if not falsch:
+                return {'ok': True, 'hinweise': []}
+            if self.mono() - t0 >= LP_NACHLAUF_S:
+                return {'ok': False, 'fehler': 'nicht uebernommen: ' + '; '.join(falsch)}
+            self.schlaf(0.5)
+
+    def beenden(self, zustand):
+        """geordnetes Ende: haben WIR gestellt, zurueck auf die Werte des Menschen"""
+        z = zustand.get('rahmen') if isinstance(zustand.get('rahmen'), dict) else {}
+        if not isinstance(z.get('wir'), dict) or not isinstance(z.get('mensch'), dict):
+            return {'ok': True, 'gesendet': False, 'text': 'nichts von uns gestellt'}
+        ist = {'roh': rahmen_lage(self._state())}
+        self._ziel = self._ziele({'wort': 'frei'}, ist, zustand)
+        self._roh = ist['roh']
+        if not self._ziel:
+            z['wir'] = None
+            return {'ok': True, 'gesendet': False, 'text': 'steht schon auf den Werten des Menschen'}
+        return self.schreiben({'wort': 'frei'}, ist, zustand)
+
+
+def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None):
+    """EVCC_RAHMEN_V1 Stellweg-Test: lesen, (nur mit ausfuehren) die Reserve um 100 W anheben, zuruecklesen, den alten Wert zuruecksetzen
+    (immer, auch nach einem Fehler), zuruecklesen. Nur ohne evcc-Optimierer. -> {'ok', 'schritte', 'grund'}. Wirft nie."""
+    g = EvccRahmen(url, http=http, schlaf=schlaf)
+    s = []
+    try:
+        st = g._state()
+        ist = rahmen_lage(st)
+        s.append('gelesen: Reserve %.0f W, Vorfahrt %.0f %%' % (ist['residual'], ist['prio']))
+        if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', ''):
+            return {'ok': False, 'schritte': s, 'grund': 'evcc-Optimierer an -- erst in evcc ausschalten'}
+        if not ausfuehren:
+            return {'ok': None, 'schritte': s + ['nur gelesen (ohne --ausfuehren)'], 'grund': None}
+    except Exception as ex:
+        return {'ok': False, 'schritte': s, 'grund': rahmen.fehler_text(ex, 120)}
+    z = {'rahmen': {'mensch': dict(ist), 'wir': None}}
+    gestellt, ergebnis = False, None
+    try:
+        g._ziel, g._roh = {'residual': ist['residual'] + 100}, dict(ist)
+        gestellt = True
+        w = g.schreiben({'wort': 'rahmen'}, {'roh': ist}, z)
+        r = g.zuruecklesen({}, z) if w.get('ok') else {'ok': False, 'fehler': w.get('fehler')}
+        s.append('Reserve +100 W: %s' % ('zurueckgelesen' if r.get('ok') else 'FEHLER ' + str(r.get('fehler'))))
+        if not r.get('ok'):
+            ergebnis = r.get('fehler')
+    except Exception as ex:
+        ergebnis = rahmen.fehler_text(ex, 120)
+    finally:
+        if gestellt:
+            try:
+                g._ziel, g._roh = {'residual': ist['residual']}, dict(ist, residual=ist['residual'] + 100)
+                w = g.schreiben({'wort': 'frei'}, {}, z)
+                r = g.zuruecklesen({}, z) if w.get('ok') else {'ok': False, 'fehler': w.get('fehler')}
+            except Exception as ex:
+                r = {'ok': False, 'fehler': rahmen.fehler_text(ex, 120)}
+            s.append('Reserve %.0f W zurueck: %s' % (ist['residual'], 'zurueckgelesen' if r.get('ok') else 'FEHLER ' + str(r.get('fehler'))))
+            if not r.get('ok'):
+                ergebnis = 'ZURUECKSETZEN GESCHEITERT (residualPower in evcc von Hand auf %.0f stellen): %s' % (ist['residual'], r.get('fehler'))
+    return {'ok': ergebnis is None, 'schritte': s, 'grund': ergebnis}
+
+
+# ---------------- EVCC_SOLL_V1: was in evcc aus sein muss, damit es nie zwei Schreiber gibt (Einrichtung und Waechter) ----------------
+EVCC_SOLL_FASSUNG = 'EVCC_SOLL_V1'
+
+
+def evcc_soll_pruefen(state, hausakku_steller, wp_steller=None):
+    """-> [{feld, text, steht, braucht, setzbar, ok, hinweis}] -- rein, wirft nie. hausakku_steller: der Steller des Stellwegs hausakku am Standort
+    (eigen, evcc = unser Treiber ueber batterymode, ha_profil: die App fuehrt ihn, evccs eigene Akku-Logik muss aus sein; niemand: keine Pflicht).
+    wp_steller: wer die Waermepumpe fuehrt ('app' oder 'evcc'; None = nicht gefragt): fuehrt die App, darf evcc keinen Waerme-Ladepunkt stellen."""
+    out = []
+    st = state if isinstance(state, dict) else {}
+
+    def p(feld, text, steht, braucht, ok, setzbar, hinweis=None):
+        out.append({'feld': feld, 'text': text, 'steht': steht, 'braucht': braucht, 'ok': bool(ok), 'setzbar': setzbar, 'hinweis': hinweis})
+    if hausakku_steller in ('eigen', 'evcc', 'ha_profil'):   # die App fuehrt den Hausakku (evcc = unser Treiber ueber evccs batterymode)
+        v = st.get('batteryDischargeControl')
+        p('batteryDischargeControl', 'Entladesperre des Hausakkus durch evcc', v, False, v is False, True)
+        v = st.get('batteryGridChargeLimit')
+        p('batteryGridChargeLimit', 'Netzladen des Hausakkus durch evcc', v, None, v is None, True)
+    v1, v2 = st.get('optimizer'), st.get('optimizerAutomatic')
+    p('optimizer', 'evcc-Optimierer', {'optimizer': v1, 'optimizerAutomatic': v2}, 'aus', v1 in (None, False) and v2 in (None, False, 'off', ''), False,
+      'in evcc unter Einstellungen (Admin-Passwort) ausschalten')
+    if wp_steller == 'app':
+        heiz = [str(lp.get('title') or k + 1) for k, lp in enumerate(st.get('loadpoints') or []) if isinstance(lp, dict) and lp.get('chargerFeatureHeating')
+                and str(lp.get('mode') or '') != 'off']
+        p('waerme_ladepunkt', 'W\u00e4rmepumpe als Ladepunkt in evcc', heiz or None, None, not heiz, False,
+          'in evcc den W\u00e4rme-Ladepunkt auf Aus stellen oder entfernen -- sonst stellen evcc und die App die W\u00e4rmepumpe')
+    return out
+
+
+def evcc_soll_setzen(url, felder, http=None):
+    """setzt die setzbaren, nicht passenden Felder aus evcc_soll_pruefen und liest zurueck -> {'ok', 'schritte'}. Wirft nie."""
+    g = EvccRahmen(url, http=http)
+    schritte, ok = [], True
+    for f in felder or []:
+        if f.get('ok') or not f.get('setzbar'):
+            continue
+        try:
+            if f['feld'] == 'batteryDischargeControl':
+                c, txt = g.http('POST', g.url + '/api/batterydischargecontrol/false', HTTP_TIMEOUT_S)
+            elif f['feld'] == 'batteryGridChargeLimit':
+                c, txt = g.http('DELETE', g.url + '/api/batterygridchargelimit', HTTP_TIMEOUT_S)
+            else:
+                continue
+            schritte.append('%s gesetzt: HTTP %s' % (f['feld'], c))
+            ok = ok and c == 200
+        except Exception as e:
+            schritte.append('%s: %s' % (f['feld'], rahmen.fehler_text(e, 80))); ok = False
+    try:
+        neu = evcc_soll_pruefen(g._state(), 'eigen')
+        rest = [x['feld'] for x in neu if x['setzbar'] and not x['ok']]
+        if rest:
+            ok = False; schritte.append('steht danach noch falsch: %s' % ', '.join(rest))
+    except Exception as e:
+        ok = False; schritte.append('zuruecklesen: %s' % rahmen.fehler_text(e, 80))
+    return {'ok': ok, 'schritte': schritte}
 
 
 # ---------------- Attrappe (Antwortformen aufgezeichnet an evcc 0.319.0 --demo, 14.11.2026) ----------------
@@ -1148,6 +1689,394 @@ class EvccAttrappe(object):
 
 
 # ---------------- Selbsttest ----------------
+
+class _LpAttrappe(object):
+    """EVCC_LADEPUNKTE_V1: evcc mit Ladepunkten (Antwortformen gemessen an evcc 0.321.1 --demo, 19.12.2026). Merkt jede Sendung."""
+
+    def __init__(self, lps=None, optimierer=False):
+        self.lps = lps or [{'title': 'Carport', 'mode': 'smart', 'connected': True, 'chargerFeatureHeating': False},
+                           {'title': 'Garage', 'mode': 'pv', 'connected': True, 'chargerFeatureHeating': False},
+                           {'title': 'Heat pump', 'mode': 'smart', 'connected': True, 'chargerFeatureHeating': True}]
+        self.optimierer = optimierer
+        self.post = []
+        self.t = 1000.0
+        self.verliere = 0          # so viele POSTs wirken, aber die Antwort geht verloren (Zeitablauf)
+        self.get_tot_nach_post = False   # nach dem ersten POST antwortet GET /api/state nicht mehr
+        self.ohne_liste = False    # evcc startet: /api/state ohne loadpoints
+        self.opt_bool = False      # Feld optimizer (bool) wie platte.py
+
+    def uhr(self):
+        return self.t
+
+    def schlaf(self, s):
+        self.t += s
+
+    def http(self, methode, url, timeout):
+        if methode == 'GET' and url.endswith('/api/state'):
+            if self.get_tot_nach_post and self.post:
+                raise TimeoutError('evcc antwortet nicht')
+            if self.ohne_liste:
+                return 200, json.dumps({'version': '0.321.1'})
+            return 200, json.dumps({'loadpoints': self.lps, 'optimizerAutomatic': self.optimierer, 'optimizer': self.opt_bool})
+        m = re.match(r'^.*/api/loadpoints/([0-9]+)/mode/([a-z]+)$', url)
+        if methode == 'POST' and m:
+            k, v = int(m.group(1)), m.group(2)
+            if not 1 <= k <= len(self.lps):
+                return 404, '404 page not found'
+            if v not in ('off', 'now', 'smart', 'pv', 'minpv'):
+                return 400, json.dumps({'error': 'invalid value: %s' % v})
+            v = 'smart' if v in ('pv', 'minpv') else v
+            self.lps[k - 1]['mode'] = v
+            self.post.append((k, v))
+            if self.verliere > 0:
+                self.verliere -= 1
+                raise TimeoutError('Antwort verloren')
+            return 200, json.dumps(v)
+        return 404, ''
+
+
+class _RahmenAttrappe(object):
+    """EVCC_RAHMEN_V1: evcc-Site mit residualPower/prioritySoc und den Pflicht-Feldern (Antworten gemessen an 0.321.1 --demo, 19.12.2026)."""
+
+    def __init__(self, residual=0.0, prio=0.0, optimierer=False):
+        self.st = {'residualPower': residual, 'prioritySoc': prio, 'bufferSoc': 0, 'batteryDischargeControl': True, 'batteryGridChargeLimit': 0.2,
+                   'optimizer': False, 'optimizerAutomatic': 'on' if optimierer else 'off',
+                   'loadpoints': [{'title': 'Carport', 'mode': 'smart', 'connected': True, 'chargerFeatureHeating': False},
+                                  {'title': 'Heat pump', 'mode': 'pv', 'connected': True, 'chargerFeatureHeating': True}]}
+        self.post = []
+        self.t = 1000.0
+        self.verliere = 0
+        self.tot = False
+
+    def uhr(self):
+        return self.t
+
+    def schlaf(self, s):
+        self.t += s
+
+    def http(self, methode, url, timeout):
+        if self.tot:
+            raise ConnectionError('evcc weg')
+        if methode == 'GET' and url.endswith('/api/state'):
+            return 200, json.dumps(self.st)
+        m = re.match(r'^.*/api/(residualpower|prioritysoc|batterydischargecontrol|batterygridchargelimit)(?:/(-?[0-9.]+|true|false))?$', url)
+        if not m:
+            return 404, ''
+        k, v = m.group(1), m.group(2)
+        feld = {'residualpower': 'residualPower', 'prioritysoc': 'prioritySoc', 'batterydischargecontrol': 'batteryDischargeControl',
+                'batterygridchargelimit': 'batteryGridChargeLimit'}[k]
+        if methode == 'DELETE' and k == 'batterygridchargelimit':
+            self.st[feld] = None
+        elif methode == 'POST' and v is not None:
+            self.st[feld] = (v == 'true') if k == 'batterydischargecontrol' else float(v)
+        else:
+            return 405, ''
+        self.post.append((k, self.st[feld]))
+        if self.verliere > 0:
+            self.verliere -= 1
+            raise TimeoutError('Antwort verloren')
+        return 200, json.dumps(self.st[feld])
+
+
+def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
+    sw = {'name': 'evcc_rahmen', 'platz': 'auto', 'steller': 'eigen', 'normal': {'wort': 'frei', 'zusatz': {}, 'text': 'Werte des Menschen'},
+          'schutz': [], 'hand_pause_s': 900}
+
+    class _Ohne(object):
+        def nicht_scharf(self):
+            return {}
+
+    ap = os.path.join(tmp, 'absicht_rahmen.json')
+
+    def absicht(wort, reserve=None, prio=None):
+        zs = {}
+        if reserve is not None:
+            zs['reserve_w'] = reserve
+        if prio is not None:
+            zs['prioritaet_soc'] = prio
+        z = {'ab': rahmen.iso(t - rahmen._dt.timedelta(minutes=5)), 'bis': rahmen.iso(t + rahmen._dt.timedelta(hours=2)), 'wort': wort, 'zusatz': zs}
+        rahmen.atomar(ap, {'fassung': 'ABSICHT_V1', 'verteiler': 'VERTEILER_V144', 'stand': rahmen.iso(t), 'status': 'OK', 'plan_status': 'OK',
+                           'stellwege': {'evcc_rahmen': {'platz': 'auto', 'status': 'OK', 'zeilen': [z]}}})
+
+    def neu(marker=True, **kw):
+        o = tempfile.mkdtemp(dir=tmp)
+        if marker:
+            os.makedirs(os.path.join(o, 'evcc_rahmen')); open(os.path.join(o, 'evcc_rahmen', rahmen.MARKER), 'w').close()
+        f = _RahmenAttrappe(**kw)
+        return f, EvccRahmen('http://127.0.0.1:7070', http=f.http, uhr=f.uhr, schlaf=f.schlaf, mono=f.uhr), o
+
+    def lauf(g, o, scharf=True, dt_s=0):
+        return rahmen.lauf('evcc_rahmen', g, scharf, sw, None, o, ap, t + rahmen._dt.timedelta(seconds=dt_s), anlage_mod=_Ohne())
+
+    # R1 Reserve 2500 W auf die 300 W des Menschen, Vorfahrt 30 auf die 20 des Menschen
+    f, g, o = neu(residual=300.0, prio=20.0)
+    absicht('rahmen', 2500, 30)
+    e = lauf(g, o)
+    chk('R1 rahmen -> residual 2800, prio 30 (%s, %s)' % (f.post, e.get('status')), sorted(f.post) == [('prioritysoc', 30.0), ('residualpower', 2800.0)]
+        and str(e.get('status')).startswith('OK'))
+    e = lauf(g, o, dt_s=30)
+    chk('R1b steht schon -> nichts gesendet (%s)' % e.get('status'), len(f.post) == 2 and str(e.get('status')).startswith('OK'))
+    # R2 frei -> zurueck auf die Werte des Menschen
+    absicht('frei')
+    lauf(g, o, dt_s=60)
+    chk('R2 frei -> 300 W / 20 %% zurueck (%s)' % f.post[2:], sorted(f.post[2:]) == [('prioritysoc', 20.0), ('residualpower', 300.0)])
+    # R3 nie unter den Menschen, Deckel
+    f, g, o = neu(residual=300.0, prio=50.0)
+    absicht('rahmen', 99999, 10)
+    lauf(g, o)
+    chk('R3 Vorfahrt nie unter dem Menschen, Reserve gedeckelt (%s)' % f.post, f.post == [('residualpower', 300.0 + RAHMEN_MAX_W)])
+    # R4 kleine Aenderung unter der Toleranz -> nichts
+    f, g, o = neu()
+    absicht('rahmen', 50)
+    lauf(g, o)
+    chk('R4 50 W -> nicht geschrieben (%s)' % f.post, f.post == [])
+    # R5 Hand: Mensch aendert die Reserve, waehrend wir stehen -> Pause, seine Werte gelten
+    f, g, o = neu(residual=0.0, prio=0.0)
+    absicht('rahmen', 2000)
+    lauf(g, o)
+    f.st['residualPower'] = 500.0
+    e = lauf(g, o, dt_s=30)
+    chk('R5 Hand -> PAUSE, nichts gesendet (%s)' % e.get('status'), str(e.get('status')).startswith('PAUSE') and len(f.post) == 1)
+    z = rahmen.json_lesen(os.path.join(o, 'evcc_rahmen', 'zustand.json'))[0] or {}
+    chk('R5b Werte des Menschen nach Hand = 500 W (%s)' % ((z.get('rahmen') or {}).get('mensch')), ((z.get('rahmen') or {}).get('mensch') or {}).get('residual') == 500.0)
+    # R5d RAHMEN_HAND_FELD_V1: der Mensch aendert nur die Reserve -- unsere Vorfahrt 30 bleibt unsere, frei setzt sie auf seine 10 zurueck, seine 800 W bleiben
+    f, g, o = neu(residual=500.0, prio=10.0)
+    absicht('rahmen', 1000, 30)
+    lauf(g, o)
+    f.st['residualPower'] = 800.0
+    e = lauf(g, o, dt_s=30)
+    z = (rahmen.json_lesen(os.path.join(o, 'evcc_rahmen', 'zustand.json'))[0] or {}).get('rahmen') or {}
+    chk('R5d Hand nur an der Reserve -> PAUSE, Mensch 800 W / 10 %% (%s, %s)' % (e.get('status'), z.get('mensch')),
+        str(e.get('status')).startswith('PAUSE') and z.get('mensch') == {'residual': 800.0, 'prio': 10.0} and len(f.post) == 2)
+    absicht('frei')
+    lauf(g, o, dt_s=60)
+    chk('R5e0 frei in der Hand-Pause -> nichts gesendet (%s)' % f.post[2:], f.post[2:] == [])
+    lauf(g, o, dt_s=960)
+    chk('R5e frei nach der Hand-Pause -> nur die Vorfahrt zurueck auf 10, die 800 W des Menschen bleiben (%s)' % f.post[2:], f.post[2:] == [('prioritysoc', 10.0)] and f.st['residualPower'] == 800.0)
+    zr = {'rahmen': {'mensch': {'residual': 500.0, 'prio': 0.0}, 'wir': None, 'hand_bis': f.t + 100}}
+    chk('R5c Hand-Pause im eigenen Zustand -> kein Ziel', g._ziele({'wort': 'rahmen', 'zusatz': {'reserve_w': 2000}}, {'roh': {'residual': 500.0, 'prio': 0.0}}, zr) == {})
+    # R6 Antwort verloren -> unser Wert erkannt, keine Hand; frei setzt zurueck
+    f, g, o = neu()
+    f.verliere = 1
+    absicht('rahmen', 2000)
+    lauf(g, o)
+    absicht('frei')
+    e = lauf(g, o, dt_s=30)
+    chk('R6 Antwort verloren -> keine Hand, frei setzt 0 zurueck (%s, %s)' % (f.post, e.get('status')), f.post == [('residualpower', 2000.0), ('residualpower', 0.0)]
+        and not str(e.get('status')).startswith('PAUSE'))
+    # R7 Optimierer -> STOPP; R8 ohne Marker -> SCHATTEN; R9 evcc tot -> Fehler
+    f, g, o = neu(optimierer=True)
+    absicht('rahmen', 2000)
+    e = lauf(g, o)
+    chk('R7 evcc-Optimierer -> STOPP (%s)' % e.get('status'), f.post == [] and str(e.get('status')).startswith('STOPP'))
+    f, g, o = neu(marker=False)
+    e = lauf(g, o)
+    chk('R8 ohne Marker -> SCHATTEN (%s)' % e.get('status'), f.post == [] and str(e.get('status')).startswith('SCHATTEN'))
+    f, g, o = neu()
+    f.tot = True
+    e = lauf(g, o)
+    chk('R9 evcc tot -> nicht OK, nichts gesendet (%s)' % e.get('status'), f.post == [] and not str(e.get('status')).startswith('OK'))
+    # R10 Beenden -> zurueck
+    f, g, o = neu(residual=100.0)
+    absicht('rahmen', 3000)
+    lauf(g, o)
+    rahmen.beenden('evcc_rahmen', g, True, sw, o, anlage_mod=_Ohne())
+    chk('R10 Beenden -> 100 W zurueck (%s)' % f.post, f.post == [('residualpower', 3100.0), ('residualpower', 100.0)])
+    # R11 Zusatz kaputt -> ABGELEHNT
+    f, g, o = neu()
+    absicht('rahmen', -5)
+    e = lauf(g, o)
+    chk('R11 reserve_w negativ -> ABGELEHNT (%s)' % e.get('status'), f.post == [] and str(e.get('status')).startswith('ABGELEHNT'))
+    # R12 Stellweg-Test: +100 und zurueck; evcc antwortet nach dem Setzen nicht mehr -> Ruecksetzen versucht und gemeldet
+    f = _RahmenAttrappe(residual=200.0)
+    r = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=f.http, schlaf=f.schlaf)
+    chk('R12 Test -> 300 und zurueck 200 (%s)' % f.post, r.get('ok') is True and f.post == [('residualpower', 300.0), ('residualpower', 200.0)])
+    f = _RahmenAttrappe()
+    r = rahmen_stellweg_test('http://127.0.0.1:7070', False, http=f.http, schlaf=f.schlaf)
+    chk('R12b Test ohne ausfuehren -> nur gelesen', r.get('ok') is None and f.post == [])
+    # R13 Pflichten: App fuehrt den Akku -> Entladesperre und Netzladen muessen aus; setzen und zuruecklesen; Optimierer nur Hinweis
+    f = _RahmenAttrappe()
+    P = evcc_soll_pruefen(f.st, 'eigen', 'app')
+    d = {x['feld']: x for x in P}
+    chk('R13 Pruefung: Sperre/Netzladen/Waerme-Ladepunkt nicht ok, Optimierer ok (%s)' % sorted((k, v['ok']) for k, v in d.items()),
+        not d['batteryDischargeControl']['ok'] and not d['batteryGridChargeLimit']['ok'] and d['optimizer']['ok'] and not d['waerme_ladepunkt']['ok']
+        and d['optimizer']['setzbar'] is False and d['waerme_ladepunkt']['setzbar'] is False)
+    r = evcc_soll_setzen('http://127.0.0.1:7070', P, http=f.http)
+    chk('R13b Setzen -> nur die zwei setzbaren, danach ok (%s)' % r, r.get('ok') is True and sorted(k for k, _v in f.post) == ['batterydischargecontrol', 'batterygridchargelimit']
+        and f.st['batteryDischargeControl'] is False and f.st['batteryGridChargeLimit'] is None)
+    chk('R13c Hausakku-Steller niemand -> keine Akku-Pflicht', [x['feld'] for x in evcc_soll_pruefen(f.st, 'niemand')] == ['optimizer'])
+    chk('R13e Hausakku ueber evcc (unser Treiber) -> Akku-Pflicht gilt', [x['feld'] for x in evcc_soll_pruefen(f.st, 'evcc')] == ['batteryDischargeControl', 'batteryGridChargeLimit', 'optimizer'])
+    chk('R13d Optimierer an -> nicht ok', not [x for x in evcc_soll_pruefen(dict(f.st, optimizerAutomatic='on'), 'niemand') if x['feld'] == 'optimizer'][0]['ok'])
+
+
+def _selbsttest_ladepunkte(chk, tmp, t):   # EVCC_LADEPUNKTE_V1
+    sw = {'name': 'auto', 'platz': 'auto', 'steller': 'eigen', 'normal': {'wort': 'frei', 'zusatz': {}, 'text': 'Modus des Menschen'}, 'schutz': [],
+          'hand_pause_s': 900}
+
+    class _Ohne(object):
+        def nicht_scharf(self):
+            return {}
+
+    ap = os.path.join(tmp, 'absicht_lp.json')
+
+    def absicht(wort, lp=None):
+        z = {'ab': rahmen.iso(t - rahmen._dt.timedelta(minutes=5)), 'bis': rahmen.iso(t + rahmen._dt.timedelta(hours=2)), 'wort': wort, 'zusatz': {}}
+        if lp is not None:
+            z['zusatz'] = {'ladepunkte': lp}
+        rahmen.atomar(ap, {'fassung': 'ABSICHT_V1', 'verteiler': 'VERTEILER_V144', 'stand': rahmen.iso(t), 'status': 'OK', 'plan_status': 'OK',
+                           'stellwege': {'auto': {'platz': 'auto', 'status': 'OK', 'zeilen': [z]}}})
+
+    def neu(marker=True, **kw):
+        o = tempfile.mkdtemp(dir=tmp)
+        if marker:
+            os.makedirs(os.path.join(o, 'auto')); open(os.path.join(o, 'auto', rahmen.MARKER), 'w').close()
+        f = _LpAttrappe(**kw)
+        return f, EvccLadepunkte('http://127.0.0.1:7070', http=f.http, uhr=f.uhr, schlaf=f.schlaf, mono=f.uhr), o
+
+    def lauf(g, o, scharf=True, s=None, dt_s=0):
+        return rahmen.lauf('auto', g, scharf, s or sw, None, o, ap, t + rahmen._dt.timedelta(seconds=dt_s), anlage_mod=_Ohne())
+
+    # 1 laden am Ladepunkt 1, frei an 2: nur 1 -> now; Waerme-Ladepunkt nie
+    f, g, o = neu()
+    absicht('laden', {'1': 'laden', '2': 'frei'})
+    e = lauf(g, o)
+    chk('LP1 laden an 1 -> nur POST 1 now (%s, %s)' % (f.post, e.get('status')), f.post == [(1, 'now')] and str(e.get('status')).startswith('OK'))
+    e = lauf(g, o, dt_s=30)
+    chk('LP1b steht schon -> nichts gesendet (%s)' % e.get('status'), f.post == [(1, 'now')] and str(e.get('status')).startswith('OK: steht'))
+    # 2 frei -> zurueck auf den Modus des Menschen (smart), nie off
+    absicht('frei', {'1': 'frei', '2': 'frei'})
+    e = lauf(g, o, dt_s=60)
+    chk('LP2 frei -> 1 zurueck auf smart (%s)' % f.post, f.post == [(1, 'now'), (1, 'smart')])
+    chk('LP2b nie off, nie Waerme-Ladepunkt 3', all(v != 'off' and k != 3 for k, v in f.post))
+    # 3 Wort ohne Zusatz gilt fuer alle Auto-Ladepunkte (Garage: Mensch pv -> evcc smart)
+    f, g, o = neu()
+    absicht('laden')
+    lauf(g, o)
+    chk('LP3 laden ohne Zusatz -> beide Autos now, Waerme nie (%s)' % f.post, sorted(f.post) == [(1, 'now'), (2, 'now')])
+    # 4 Hand: Mensch stellt 1 auf smart, waehrend wir now hatten -> Pause, nichts gesendet, neuer Grundmodus
+    f.lps[0]['mode'] = 'off'
+    e = lauf(g, o, dt_s=30)
+    chk('LP4 Hand -> PAUSE, nichts gesendet (%s)' % e.get('status'), str(e.get('status')).startswith('PAUSE') and len(f.post) == 2)
+    z = rahmen.json_lesen(os.path.join(o, 'auto', 'zustand.json'))[0] or {}
+    chk('LP4b Grundmodus nach Hand = off (%s)' % (z.get('lp') or {}).get('1'), ((z.get('lp') or {}).get('1') or {}).get('grund') == 'off')
+    e = lauf(g, o, dt_s=1000)
+    chk('LP4c nach der Pause: Ladepunkt im Modus off des Menschen wird nie auf now gestellt (%s)' % f.post, (1, 'now') not in f.post[2:])
+    # 5 Schatten: ohne Marker nichts gesendet
+    f, g, o = neu(marker=False)
+    absicht('laden')
+    e = lauf(g, o)
+    chk('LP5 ohne Marker -> SCHATTEN, nichts gesendet (%s)' % e.get('status'), f.post == [] and str(e.get('status')).startswith('SCHATTEN'))
+    # 6 evcc-Optimierer -> STOPP
+    f, g, o = neu(optimierer=True)
+    absicht('laden')
+    e = lauf(g, o)
+    chk('LP6 evcc-Optimierer an -> STOPP (%s)' % e.get('status'), f.post == [] and str(e.get('status')).startswith('STOPP'))
+    # 7 nicht angesteckt -> nie laden
+    f, g, o = neu(lps=[{'title': 'A', 'mode': 'smart', 'connected': False, 'chargerFeatureHeating': False},
+                       {'title': 'B', 'mode': 'smart', 'connected': True, 'chargerFeatureHeating': False}])
+    absicht('laden')
+    lauf(g, o)
+    chk('LP7 nicht angesteckt -> nur B (%s)' % f.post, f.post == [(2, 'now')])
+    # 8 Steller evcc -> FREMD, nichts
+    f, g, o = neu()
+    absicht('laden')
+    e = lauf(g, o, s=dict(sw, steller='evcc'))
+    chk('LP8 Steller evcc -> FREMD (%s)' % e.get('status'), f.post == [] and str(e.get('status')).startswith('FREMD'))
+    # 9 Beenden: zurueck auf den Grundmodus
+    f, g, o = neu()
+    absicht('laden', {'1': 'laden', '2': 'laden'})
+    lauf(g, o)
+    b = rahmen.beenden('auto', g, True, sw, o, anlage_mod=_Ohne())
+    chk('LP9 Beenden -> beide zurueck auf smart (%s)' % f.post, sorted(f.post[2:]) == [(1, 'smart'), (2, 'smart')])
+    # 10 kaputter Zusatz -> abgelehnt
+    f, g, o = neu()
+    absicht('laden', {'1': 'aus'})
+    e = lauf(g, o)
+    chk('LP10 Zusatz mit fremdem Wort -> ABGELEHNT (%s)' % e.get('status'), f.post == [] and str(e.get('status')).startswith('ABGELEHNT'))
+    # 11 Stellweg-Test
+    f = _LpAttrappe()
+    r = lp_stellweg_test('http://127.0.0.1:7070', 2, False, http=f.http, schlaf=f.schlaf)
+    chk('LP11 Test ohne ausfuehren -> nur gelesen (%s)' % r, r.get('ok') is None and f.post == [])
+    r = lp_stellweg_test('http://127.0.0.1:7070', 1, True, http=f.http, schlaf=f.schlaf)
+    chk('LP11b Test ausgefuehrt -> now, zurueck smart (%s)' % f.post, r.get('ok') is True and f.post == [(1, 'now'), (1, 'smart')])
+    r = lp_stellweg_test('http://127.0.0.1:7070', 3, True, http=f.http, schlaf=f.schlaf)
+    chk('LP11c Waerme-Ladepunkt -> kein Test (%s)' % r.get('grund'), r.get('ok') is False and len(f.post) == 2)
+    # 12 Riegel im Sendepfad: ein Ziel off (oder unbekannt) geht nie hinaus, auch wenn _ziele es liefert
+    f, g, o = neu()
+    g._ziel = {1: 'off', 2: 'heat'}
+    r = g.schreiben(None, None, {'lp': {1: {}, 2: {}}})
+    chk('LP12 Ziel off/unbekannt -> nichts gesendet, Fehler (%s)' % r.get('fehler'), f.post == [] and r.get('ok') is False and 'nicht sendbar' in str(r.get('fehler')))
+    # Zweitpruefer 19.12. (Fable): 13 Antwort auf now verloren -> der naechste Lauf erkennt unser now und nimmt es bei frei zurueck
+    f, g, o = neu()
+    f.verliere = 1
+    absicht('laden', {'1': 'laden', '2': 'frei'})
+    lauf(g, o)
+    absicht('frei', {'1': 'frei', '2': 'frei'})
+    e = lauf(g, o, dt_s=30)
+    chk('LP13 Antwort verloren -> unser now erkannt, frei setzt smart zurueck (%s, %s)' % (f.post, e.get('status')), f.post == [(1, 'now'), (1, 'smart')]
+        and not str(e.get('status')).startswith('PAUSE'))
+    # 14 Hand-Pause je Ladepunkt im eigenen Zustand
+    f, g, o = neu()
+    z_ = {'lp': {'1': {'grund': 'smart', 'wir': None, 'hand_bis': f.t + 100}, '2': {'grund': 'smart', 'wir': None}}}
+    ist_ = g.lesen(z_)
+    chk('LP14 Hand-Pause an 1 -> laden nur an 2 (%s)' % g._ziele({'wort': 'laden'}, ist_, z_), g._ziele({'wort': 'laden'}, ist_, z_) == {'2': 'now'})
+    # 15 unser now, Auto abgesteckt, Wort laden -> zurueck auf den Modus des Menschen; 16 evcc setzt beim Abstecken selbst zurueck -> keine Hand
+    f, g, o = neu()
+    absicht('laden', {'1': 'laden', '2': 'frei'})
+    lauf(g, o)
+    f.lps[0]['connected'] = False
+    e = lauf(g, o, dt_s=30)
+    chk('LP15 abgesteckt waehrend unseres now -> zurueck auf smart (%s)' % f.post, f.post == [(1, 'now'), (1, 'smart')])
+    f, g, o = neu()
+    lauf(g, o)
+    f.lps[0]['connected'] = False; f.lps[0]['mode'] = 'pv'
+    e = lauf(g, o, dt_s=30)
+    chk('LP16 abgesteckt, evcc stellt selbst zurueck -> keine Hand (%s)' % e.get('status'), not str(e.get('status')).startswith('PAUSE'))
+    # 17 chargerFeatureHeating fehlt -> nie now
+    f, g, o = neu(lps=[{'title': 'X', 'mode': 'smart', 'connected': True}])
+    absicht('laden')
+    lauf(g, o)
+    chk('LP17 ohne chargerFeatureHeating false -> nie now (%s)' % f.post, f.post == [])
+    # 18 evcc startet (keine Ladepunkte) -> Lesefehler, Zustand bleibt
+    f, g, o = neu()
+    absicht('laden', {'1': 'laden', '2': 'frei'})
+    lauf(g, o)
+    f.ohne_liste = True
+    e = lauf(g, o, dt_s=30)
+    z = rahmen.json_lesen(os.path.join(o, 'auto', 'zustand.json'))[0] or {}
+    chk('LP18 ohne Ladepunkt-Liste -> Fehler, unser now bleibt gemerkt (%s, %s)' % (e.get('status'), ((z.get('lp') or {}).get('1') or {}).get('wir')),
+        not str(e.get('status')).startswith('OK') and ((z.get('lp') or {}).get('1') or {}).get('wir') == 'now')
+    # 19 Feld optimizer (bool) an -> STOPP
+    f, g, o = neu()
+    f.opt_bool = True
+    absicht('laden')
+    e = lauf(g, o)
+    chk('LP19 optimizer true -> STOPP (%s)' % e.get('status'), f.post == [] and str(e.get('status')).startswith('STOPP'))
+    # 20 Stellweg-Test: evcc antwortet nach now nicht mehr -> trotzdem Ruecksetzen versucht und als gescheitert gemeldet
+    f = _LpAttrappe()
+    f.get_tot_nach_post = True
+    r = lp_stellweg_test('http://127.0.0.1:7070', 1, True, http=f.http, schlaf=f.schlaf)
+    chk('LP20 Test: Zuruecklesen wirft -> Ruecksetzen gesendet, Grund nennt es (%s)' % r.get('grund'), f.post == [(1, 'now'), (1, 'smart')] and r.get('ok') is False
+        and 'ZURUECKSETZEN' in str(r.get('grund')))
+    # 22 Modus off des Menschen -> nie now (ohne Hand-Pause); Waerme-Ladepunkt nicht in der Liste; Test nur am angesteckten Auto
+    f, g, o = neu()
+    z_ = {'lp': {'1': {'grund': 'off', 'wir': None}, '2': {'grund': 'smart', 'wir': None}}}
+    f.lps[0]['mode'] = 'off'
+    ist_ = g.lesen(z_)
+    chk('LP22 Modus off des Menschen -> laden nur an 2 (%s)' % g._ziele({'wort': 'laden'}, ist_, z_), g._ziele({'wort': 'laden'}, ist_, z_) == {'2': 'now'})
+    chk('LP22b Waerme-Ladepunkt nicht in der Liste (%s)' % sorted(ist_['roh']), sorted(ist_['roh']) == ['1', '2'])
+    f = _LpAttrappe()
+    f.lps[1]['connected'] = False
+    r = lp_stellweg_test('http://127.0.0.1:7070', 2, True, http=f.http, schlaf=f.schlaf)
+    chk('LP22c Test am leeren Ladepunkt -> abgelehnt (%s)' % r.get('grund'), r.get('ok') is False and f.post == [])
+    # 21 Grundmodus pv: evcc antwortet smart -> kein Fehler
+    f, g, o = neu(lps=[{'title': 'A', 'mode': 'pv', 'connected': True, 'chargerFeatureHeating': False}])
+    z_ = {'lp': {'1': {'grund': 'pv', 'wir': 'now'}}}
+    g._ziel = {'1': 'pv'}
+    r = g.schreiben({'wort': 'frei'}, {}, z_)
+    chk('LP21 zurueck auf pv, evcc sagt smart -> ok (%s)' % r, r.get('ok') is True and g.zuruecklesen({}, z_).get('ok') is True)
+
+
 def selbsttest():
     ok, fehl = [0], []
 
@@ -1993,6 +2922,11 @@ def selbsttest():
                     _bp.anlage = alt_a
                 elif hasattr(_bp, 'anlage'):
                     del _bp.anlage
+        try:   # EVCC_LADEPUNKTE_V1
+            _selbsttest_ladepunkte(chk, tmp, t)
+            _selbsttest_rahmen(chk, tmp, t)   # EVCC_RAHMEN_V1
+        except Exception as e_:
+            chk('LP Selbsttest wirft: %s' % rahmen.fehler_text(e_, 200), False)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, ok[0], len(fehl)))

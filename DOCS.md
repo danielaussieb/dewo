@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.24.0 (App) mit der Integration 1.21.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.25.0 (App) mit der Integration 1.22.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -12,6 +12,10 @@ seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pil
   &bdquo;Protokoll herunterladen&ldquo; gehen auch ohne Admin-Rechte.
 - F&uuml;r die Integration &uuml;ber den Marketplace: ein GitHub-Konto (kostenlos). Ohne GitHub-Konto geht es von Hand (Schritt 3b).
 - evcc ist nicht n&ouml;tig. Wer evcc betreibt, kann es sp&auml;ter der App bekannt machen.
+- Mit evcc gilt: evcc l&auml;dt die Autos nach den Zielen, die Du in evcc einstellst. Die App kann evcc auf Wunsch einen Rahmen geben
+  (Stellweg &bdquo;Rahmen f&uuml;r evcc&ldquo;, Steller &bdquo;eigen&ldquo;): vor dem Start der W&auml;rmepumpe h&auml;lt evcc so viel Sonne f&uuml;rs Haus frei
+  (h&ouml;chstens die Einstellung &bdquo;evcc: h&ouml;chstens so viel Leistung &hellip;&ldquo;), und unter dem Ladestand, den der Plan braucht, hat der Hausakku
+  Vorfahrt vor dem Auto. Die Werte, die Du selbst in evcc eingestellt hast, bleiben die Grundlage und kommen zur&uuml;ck, wenn der Rahmen endet.
 
 ## App installieren
 
@@ -87,6 +91,7 @@ Konfigurieren &rarr; **Einstellungen** &rarr; Gruppe. Jede Einstellung hat eine 
 
 - **Was ein Start der W&auml;rmepumpe kostet** (fortgeschritten): 0 bis 1 EUR, Vorgabe 0,1 EUR. Zu hoch verschenkt kurze Sonnenfenster, zu niedrig l&auml;sst die W&auml;rmepumpe takten.
 - **Haus h&ouml;chstens beim Aufheizen (Estrich)** (fortgeschritten): 21 bis 26 &deg;C, Vorgabe 23 &deg;C. Zu hoch heizt das Haus &uuml;ber, zu niedrig bleibt Sonnenw&auml;rme im Puffer statt im Estrich.
+- **evcc: h&ouml;chstens so viel Leistung h&auml;lt evcc f&uuml;r eine startende W&auml;rmepumpe frei** (fortgeschritten): 0 bis 12000 W, Vorgabe 5000 W. Die App sagt evcc vor dem Start der W&auml;rmepumpe, wie viel Sonne es dem Auto nicht geben soll. Mehr als dieser Wert wird nie reserviert; f&auml;llt die App aus, bleibt h&ouml;chstens so viel stehen (dann l&auml;dt das Auto etwas weniger Sonne, nie mehr Netz).
 
 ### Holz
 
@@ -94,6 +99,7 @@ Konfigurieren &rarr; **Einstellungen** &rarr; Gruppe. Jede Einstellung hat eine 
 - **&Uuml;berbr&uuml;ckung ohne Holz h&ouml;chstens**: 0 bis 24 h, Vorgabe 6 h. Zu lang l&auml;sst das Haus ausk&uuml;hlen, zu kurz plant Holz, obwohl die Sonne bald reicht.
 - **Nachlegen fr&uuml;hestens ab**: 0 bis 23 Uhr, Vorgabe 6 Uhr. Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt; ab gleich oder nach bis gilt die Vorgabe.
 - **Nachlegen sp&auml;testens bis**: 0 bis 23 Uhr, Vorgabe 21 Uhr. Ein falsches Fenster plant Holz zu Zeiten, in denen niemand nachlegt; ab gleich oder nach bis gilt die Vorgabe.
+- **Was eine Kilowattstunde W&auml;rme aus Holz kostet** (fortgeschritten): 10 bis 50 ct/kWh, Vorgabe 15 ct/kWh. Danach w&auml;hlt die Steuerung zwischen Holz und g&uuml;nstigem Netzstrom f&uuml;r die W&auml;rmepumpe (Ziel &bdquo;nach Preis&ldquo;) und bewertet ihren Plan. Zu hoch holt mehr Netzstrom, zu niedrig plant &ouml;fter Holz. Unter 10 ct gilt die Vorgabe, damit Sonnenw&auml;rme der W&auml;rmepumpe immer vor Holz kommt.
 
 ### Puffer
 
@@ -119,6 +125,28 @@ Konfigurieren &rarr; **Einstellungen** &rarr; Gruppe. Jede Einstellung hat eine 
 Konfigurieren &rarr; **&bdquo;Ziele des Hauses&ldquo;** &ndash; drei Fragen f&uuml;r das ganze Haus: worauf die Steuerung optimiert, wie viel Akku immer dem Haus
 bleibt, und ob die W&auml;rmepumpe Strom aus dem Netz nehmen darf. Vorgabe ist &bdquo;Nie&ldquo;: die W&auml;rmepumpe l&auml;uft nur mit eigenem Strom aus PV und
 Akku. Wer das &auml;ndert, best&auml;tigt es auf einer eigenen Seite; zur&uuml;ck geht es jederzeit an derselben Stelle mit &bdquo;Nie&ldquo;.
+Mit &bdquo;Nach Preis&ldquo; nimmt die W&auml;rmepumpe Netzstrom nur, wenn die Kilowattstunde W&auml;rme daraus billiger ist als aus Holz (Einstellung
+&bdquo;Was eine Kilowattstunde W&auml;rme aus Holz kostet&ldquo;); sonst plant die Steuerung Holz. Fragen nach Ger&auml;ten, die das Haus nicht hat, erscheinen nicht.
+
+## Zug&auml;nge der App (evcc, Tibber)
+
+Konfigurieren &rarr; **&bdquo;Zug&auml;nge der App (evcc, Tibber)&ldquo;** &ndash; hier tr&auml;gst Du die Adresse von evcc und den Tibber-Schl&uuml;ssel ein. Die App
+legt sie nur bei sich ab, der Schl&uuml;ssel wird nie wieder angezeigt. Ein leeres Feld l&auml;sst den Eintrag, wie er ist; l&ouml;schen geht &uuml;ber das H&auml;kchen
+daneben. Liegt im Konfigurationsordner der App schon eine Zugangsdatei (`evcc.json`, `tibber.json`), gilt diese.
+
+## Wer bekommt Meldungen?
+
+Konfigurieren &rarr; **&bdquo;Wer bekommt Meldungen?&ldquo;** &ndash; die Handys (Home-Assistant-App), die eine Meldung bekommen, wenn etwas faul ist.
+Ohne eigenen Rechner meldet die Integration selbst: eine Benachrichtigung in Home Assistant, ein Push an die gew&auml;hlten Handys, eine
+Entwarnung, wenn es wieder gut ist, und &bdquo;Steuerung meldet sich nicht&ldquo;, wenn die App schweigt. Den Stand zeigen die Sensoren
+**Systemcheck** (Klartext) und **Systemcheck Problem** (an/aus). Gemeldet wird auch, wenn der Schalt-Test eines eingeschalteten Ger&auml;ts
+bis Tag 28 nicht erneuert ist.
+
+## Mehrere Tage voraus
+
+Die Steuerung plant nicht nur heute und morgen, sondern sieben Tage voraus: Sonne, K&auml;lte und Schnee der n&auml;chsten Tage flie&szlig;en in den
+Plan f&uuml;r Akku, Puffer und Ger&auml;te ein (zum Beispiel heute mehr W&auml;rme in den Puffer, wenn morgen tr&uuml;b und kalt wird). Schnee auf den
+Modulen rechnet sie als weniger Sonne. Ab zwei Autos an evcc plant die App jeden Ladepunkt einzeln und zeigt je Ladepunkt eine Linie im Zeitstrahl.
 
 ## Anhalten und Not-Aus
 
@@ -178,8 +206,7 @@ Integration ihres in h&ouml;chstens 10 Dateien zu 1 MB unter `/config/energieste
 ## Grenzen dieser Fassung
 
 - Pilot: an einem fremden Standort zum ersten Mal im Einsatz.
-- Zug&auml;nge (zum Beispiel `evcc.json`, `tibber.json`) und Schalter-Dateien (`schreiber.json`) liest die App nur aus ihrem
-  Konfigurationsordner; es gibt daf&uuml;r noch keine Seite.
+- Schalter-Dateien (`schreiber.json`) liest die App nur aus ihrem Konfigurationsordner; es gibt daf&uuml;r noch keine Seite.
 - Netzladen des Hausakkus ist eine Einstellung mit Vorgabe aus. Kein Fernzugang, kein Ersatz f&uuml;r eine Steuerbox nach &sect;14a.
 
 ## Datenschutz: welche Daten wo bleiben

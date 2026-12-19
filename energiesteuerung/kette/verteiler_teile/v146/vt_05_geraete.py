@@ -401,13 +401,15 @@ def woche_ha(a):
         b = dict(a)
         if 'sterne' in b:   # STERNE_V1 (V91): die Sterne nur im Woche-Sensor (sensor.verteiler steht an der Recorder-Grenze)
             wo['sterne'] = b.pop('sterne')
+        if 'weitblick' in b:   # WEITBLICK_V1 (V146): der Weitblick wie die Sterne nur im Woche-Sensor
+            wo['weitblick'] = b.pop('weitblick')
         if 'woche' not in sa and 'woche_status' not in sa:
             return b, wo
         L = dict(b['geraete_lage']); s2 = dict(sa)
         s2.pop('woche', None); s2.pop('woche_status', None); L['sauna'] = s2; b['geraete_lage'] = L
         return b, wo
     except Exception as x:
-        return ({k: v for k, v in a.items() if k != 'sterne'} if isinstance(a, dict) else a), {
+        return ({k: v for k, v in a.items() if k not in ('sterne', 'weitblick')} if isinstance(a, dict) else a), {
             'version': VERSION, 'stand': a.get('stand') if isinstance(a, dict) else None, 'woche': [],
             'woche_status': ('FEHLER woche_ha: %s' % x)[:120], 'friendly_name': 'Sauna-Woche (Verteiler)', 'icon': 'mdi:calendar-week'}
 

@@ -1,5 +1,7 @@
 # -*- coding: ascii -*-
-"""optionen.py -- OPTIONEN_V7 ERNEUERN_APP_V1 (19.12.2026, Paket 20b, manifest 1.21.0; Schalter ERNEUERN, Rueckweg sed auf False -- dann wie V6):
+"""optionen.py -- OPTIONEN_V8 (19.12.2026, Paket 20c, manifest 1.22.0): ZUGANG_APP_V1 (Schritt zugaenge), MELDER_ZIELE (Schritt meldungen), NUR_MIT_V1
+(Einstellungen und Ziele nur, wo sie wirken), NACH_PREIS_V1; Rueckwege je Schalter unten.
+optionen.py -- OPTIONEN_V7 ERNEUERN_APP_V1 (19.12.2026, Paket 20b, manifest 1.21.0; Schalter ERNEUERN, Rueckweg sed auf False -- dann wie V6):
   ERNEUERN_APP_V1 der Schalt-Test geht auch an einem eingeschalteten Geraet (POST /api/v1/stellweg_test mit erneuern: der Treiber der App
                 pausiert waehrend des Tests ueber test.json; der Motor erneuert ihn ab Tag 21 auch selbst). Vorher nur, solange es aus war.
 optionen.py -- OPTIONEN_V6 UEBERNAHME_APP_V1 (19.12.2026, Paket 20a, manifest 1.20.0; Schalter UEBERNAHME, Rueckweg sed auf False -- dann wie V5):
@@ -61,7 +63,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
 
 from .geraet_flow import AssistentMixin, _kopie, modus_setzen, modus_von
-from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_PROBE, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_UEBERNEHMEN, anzeige_lesen, katalog_lesen, motor_befehl,
+from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_PROBE, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_UEBERNEHMEN, PFAD_ZUGANG, anzeige_lesen, katalog_lesen, motor_befehl,
                       nutzer_name, putz_nach_entfernen, schutz_befehl, standort_holen)
 
 SCHREIBWEG_MOTOR = True   # SCHREIBWEG_MOTOR_V1 (M2). Rueckweg: sed -i 's/^SCHREIBWEG_MOTOR = True/SCHREIBWEG_MOTOR = False/' optionen.py (Weg aus anzeige.json wie V1)
@@ -113,6 +115,90 @@ WEGE_SCHREIBEN = ('dienst', 'motor')
 # NETZ_BESTAETIGEN_V1
 JA_NETZ = 'Ja, die W\u00e4rmepumpe darf Strom aus dem Netz nehmen'
 NETZ_NIE = 'nie'
+# ZUGANG_APP_V1 (20d): Zugaenge der App ohne Datei (evcc-Adresse, Tibber-Zugang, was die App fuehrt) -- POST /api/v1/zugang
+ZUGANG = True   # Rueckweg: sed -i 's/^ZUGANG = True/ZUGANG = False/' optionen.py -- dann kein Menuepunkt (Zugaenge nur als Datei im Konfigurationsordner)
+ZUG_TEILE = {'tibber': 'Strompreise holen (Tibber)', 'verteiler': 'Plan rechnen', 'zeitstrahl': 'Diagramm rechnen', 'modell': 'Lernen (Verbrauch und W\u00e4rme)',
+             'waechter': 'Aufpassen und melden, wenn etwas faul ist', 'wp_laeufe': 'L\u00e4ufe der W\u00e4rmepumpe z\u00e4hlen', 'geraete': 'Ger\u00e4te schalten',
+             'kaelte_voraus': 'K\u00e4lte vorausschauen', 'poll_guard': 'Verbindungen zu Ger\u00e4ten wiederbeleben', 'deckel_zeuge': 'Ladeziel des Hausakkus nachf\u00fchren'}
+ZUG_QUELLE = {'konfig': 'steht im Konfigurationsordner der App (hier nicht \u00e4nderbar)', 'app': 'hier eingetragen', None: 'nicht eingetragen'}
+ZUG_NEUSTART = 'Jetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten.'
+ZUG_FASSUNG = 'SCHREIBER_V1'
+
+
+# MELDER_ZIELE_V1 (20d, fuer den Melder des Bruder-Pakets): wer bekommt Meldungen aufs Handy -- entry.options['melder_ziele'] = [Dienst der Domaene notify, nur mobile_app_*]
+MELDER = True   # Rueckweg: sed -i 's/^MELDER = True/MELDER = False/' optionen.py -- dann kein Menuepunkt (der Melder meldet nur in Home Assistant)
+MELDER_SCHLUESSEL = 'melder_ziele'
+MELDER_PRAEFIX = 'mobile_app_'
+
+
+def melder_auswahl(dienste):
+    """notify-Dienste -> [(dienst, Anzeige)] nur mobile_app_*, sortiert; die Anzeige ohne Vorsilbe, mit Leerzeichen. Rein."""
+    return [(d, d[len(MELDER_PRAEFIX):].replace('_', ' ') or d) for d in sorted(set(x for x in dienste if isinstance(x, str) and x.startswith(MELDER_PRAEFIX)))]
+
+
+def melder_liste(wahl, erlaubt):
+    """Eingabe -> Liste ohne Doppel, nur erlaubte Dienste, Reihenfolge der Auswahl. Rein."""
+    out = []
+    for x in wahl if isinstance(wahl, list) else []:
+        if x in erlaubt and x not in out:
+            out.append(x)
+    return out
+
+
+def zug_quelle(a, n):
+    q = ((a.get('zugaenge') or {}).get(n) or {}).get('quelle')
+    return q if q in ZUG_QUELLE else None
+
+
+def zug_text(a):
+    """ZUGANG_APP_V1: Klartext des Stands aus der Antwort zeigen (nie ein Geheimnis -- der Motor nennt keins)."""
+    Z = a.get('zugaenge') or {}
+    ev, sc = Z.get('evcc') or {}, Z.get('schreiber') or {}
+    L = ['evcc: %s%s' % ((ev.get('url') + ', ') if zug_quelle(a, 'evcc') == 'app' and ev.get('url') else '', ZUG_QUELLE[zug_quelle(a, 'evcc')]),
+         'Tibber: %s' % ZUG_QUELLE[zug_quelle(a, 'tibber')]]
+    if zug_quelle(a, 'schreiber') == 'app':
+        L.append('Die App f\u00fchrt: %s' % (', '.join(ZUG_TEILE.get(n, n) for n in sc.get('an') or []) or 'nichts'))
+    else:
+        L.append('Was die App f\u00fchrt: %s' % ZUG_QUELLE[zug_quelle(a, 'schreiber')])
+    return '\n'.join(L)
+
+
+def zug_teile(a):
+    return [n for n in (a.get('teile') or []) if n in ZUG_TEILE]
+
+
+def zug_auftraege(a, ui):
+    """ZUGANG_APP_V1: Antwort zeigen + Eingabe -> ([Body je Aenderung], Fehler oder None). Leere Felder = unveraendert; Entfernen nur mit dem
+    eigenen Haken (evcc_weg, tibber_weg); Teile nur, wenn sie sich aendern (nie still eine Liste anlegen). Was im Konfigurationsordner steht, bleibt."""
+    B = []
+    if zug_quelle(a, 'evcc') != 'konfig':
+        u = str(ui.get('evcc') or '').strip()
+        alt = (((a.get('zugaenge') or {}).get('evcc') or {}).get('url') or '') if zug_quelle(a, 'evcc') == 'app' else ''
+        if ui.get('evcc_weg') and zug_quelle(a, 'evcc') == 'app':
+            if u and u != alt:
+                return [], 'evcc: entweder eine neue Adresse eintragen oder die alte entfernen'
+            B.append({'aktion': 'loeschen', 'name': 'evcc'})
+        elif u and u != alt:
+            B.append({'aktion': 'setzen', 'name': 'evcc', 'wert': u})
+    if zug_quelle(a, 'tibber') != 'konfig':
+        t = str(ui.get('tibber') or '').strip()
+        if t and ui.get('tibber_weg'):
+            return [], 'Tibber: entweder einen neuen Zugang eintragen oder den alten entfernen'
+        if t:
+            B.append({'aktion': 'setzen', 'name': 'tibber', 'wert': t})
+        elif ui.get('tibber_weg') and zug_quelle(a, 'tibber') == 'app':
+            B.append({'aktion': 'loeschen', 'name': 'tibber'})
+    if zug_quelle(a, 'schreiber') != 'konfig':
+        T = zug_teile(a)
+        neu = [n for n in T if n in (a.get('vorgabe_ohne_rechner') or [])] if ui.get('alles') else [n for n in T if n in (ui.get('teile') or [])]
+        alt = ((a.get('zugaenge') or {}).get('schreiber') or {}).get('an') if zug_quelle(a, 'schreiber') == 'app' else None
+        if (alt is None and neu) or (alt is not None and sorted(alt) != sorted(neu)):
+            B.append({'aktion': 'setzen', 'name': 'schreiber', 'wert': {'fassung': ZUG_FASSUNG, 'an': neu}})
+    return B, None
+
+
+def zug_was(b):
+    return {'evcc': 'evcc-Adresse', 'tibber': 'Tibber-Zugang', 'schreiber': 'was die App f\u00fchrt'}[b['name']] + (' entfernt' if b['aktion'] == 'loeschen' else ' gespeichert')
 
 
 def _d(x):
@@ -199,6 +285,30 @@ def einst_katalog(K):
                 and _zahl(b[0]) is not None and _zahl(b[1]) is not None and _zahl(b[0]) < _zahl(b[1]) and x['id'] not in E:
             E[x['id']] = x
     return E
+
+
+ZIEL_NUR_MIT = {'netz_fuer_wp': ('waermepumpe',)}   # NUR_MIT_V1: ein Ziel nur mit einem dieser Plaetze
+NUR_MIT = True   # NUR_MIT_V1 (20d). Rueckweg: sed -i 's/^NUR_MIT = True/NUR_MIT = False/' optionen.py -- dann alle Einstellungen wie bisher
+
+
+def einst_plaetze(anzeige):
+    """NUR_MIT_V1: Anzeige-Modell -> die Plaetze des Standorts (id und platz je Ding) oder None (kein Modell: nichts ausblenden)."""
+    if not isinstance(anzeige, dict) or not isinstance(anzeige.get('dinge'), list):
+        return None
+    P = set()
+    for d in anzeige['dinge']:
+        for k in ('id', 'platz'):
+            if isinstance(_d(d).get(k), str):
+                P.add(d[k])
+    return P
+
+
+def einst_filter(E, plaetze):
+    """NUR_MIT_V1: nur die Einstellungen, die an diesem Standort etwas bewirken -- nur_mit [Platz, ...] braucht einen davon (Holz ohne Holzkessel
+    zeigt nichts). plaetze None -> alle (lieber zeigen als verstecken)."""
+    if not NUR_MIT or plaetze is None:
+        return E
+    return {i: x for i, x in E.items() if not isinstance(x.get('nur_mit'), list) or any(p in plaetze for p in x['nur_mit'])}
 
 
 def einst_gruppen(E):
@@ -444,6 +554,10 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         if self._k() is None:
             return self.async_abort(reason='motor_fehlt')
         m_ = list(MENUE)
+        if ZUGANG:   # ZUGANG_APP_V1
+            m_.append('zugaenge')
+        if MELDER:   # MELDER_ZIELE_V1
+            m_.append('meldungen')
         if UEBERNAHME and await self.hass.async_add_executor_job(os.path.isfile, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI)):   # UEBERNAHME_APP_V1
             m_.append('uebernehmen')
         return self.async_show_menu(step_id='init', menu_options=m_)
@@ -508,6 +622,63 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         return self.async_show_form(step_id='uebernehmen', data_schema=vol.Schema({vol.Required('was'): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=k_, label=t_) for k_, t_ in UEB_WAHL.items()], mode=selector.SelectSelectorMode.LIST))}),
             description_placeholders={'text': self._ueb_text(res, E)})
+
+    # ---------------------------------------------------------------- MELDER_ZIELE_V1: wer bekommt Meldungen aufs Handy
+    async def async_step_meldungen(self, user_input=None):
+        if not MELDER:
+            return self._nein('ausgeschaltet')
+        W = melder_auswahl(list(self.hass.services.async_services_for_domain('notify')))
+        alt = [x for x in (self.config_entry.options.get(MELDER_SCHLUESSEL) or []) if isinstance(x, str)]
+        if user_input is not None:
+            neu = melder_liste(user_input.get('handys'), set(d for d, _t in W) | set(alt))
+            return self.async_create_entry(title='', data=dict(self.config_entry.options, **{MELDER_SCHLUESSEL: neu}))
+        return self.async_show_form(step_id='meldungen', data_schema=vol.Schema({vol.Optional('handys', default=[x for x in alt if x in dict(W)]): selector.SelectSelector(
+            selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=d, label=t) for d, t in W], multiple=True, mode=selector.SelectSelectorMode.LIST))}),
+            description_placeholders={'anzahl': str(len(W))})
+
+    # ---------------------------------------------------------------- ZUGANG_APP_V1: Zugaenge ohne Datei
+    async def async_step_zugaenge(self, user_input=None):
+        if not ZUGANG:
+            return self._nein('ausgeschaltet')
+        if user_input is not None and getattr(self, '_zug', None) is not None:
+            B, f_ = zug_auftraege(self._zug, user_input)
+            if f_:
+                return self._nein(f_)
+            if not B:
+                return self._fertig('Nichts ge\u00e4ndert.')
+            von, ok_ = await self._von(), []
+            for b in B:
+                try:
+                    res = await motor_befehl(self.hass, PFAD_ZUGANG, dict(b, von=von))
+                except HomeAssistantError as x:
+                    res = {'ok': False, 'grund': str(x)}
+                if res.get('ok') is False:
+                    return self._nein('%s%s' % (res.get('grund'), ('. Schon gespeichert: %s. %s' % (', '.join(ok_), ZUG_NEUSTART)) if ok_ else ''))
+                ok_.append(zug_was(b))
+            return self._fertig('%s.\n%s' % (', '.join(ok_), ZUG_NEUSTART))
+        try:
+            res = await motor_befehl(self.hass, PFAD_ZUGANG, {'aktion': 'zeigen', 'von': await self._von()})
+        except HomeAssistantError as x:
+            return self._nein(x)
+        if res.get('ok') is False:
+            return self._nein(res.get('grund'))
+        self._zug = res
+        F = {}
+        if zug_quelle(res, 'evcc') != 'konfig':
+            alt = ((res.get('zugaenge') or {}).get('evcc') or {}).get('url') or ''
+            F[vol.Optional('evcc', description={'suggested_value': alt})] = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.URL))
+            if zug_quelle(res, 'evcc') == 'app':
+                F[vol.Optional('evcc_weg', default=False)] = selector.BooleanSelector()
+        if zug_quelle(res, 'tibber') != 'konfig':
+            F[vol.Optional('tibber')] = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.PASSWORD))
+            if zug_quelle(res, 'tibber') == 'app':
+                F[vol.Optional('tibber_weg', default=False)] = selector.BooleanSelector()
+        if zug_quelle(res, 'schreiber') != 'konfig':
+            an = ((res.get('zugaenge') or {}).get('schreiber') or {}).get('an') or []
+            F[vol.Optional('alles', default=False)] = selector.BooleanSelector()
+            F[vol.Optional('teile', default=[n for n in an if n in ZUG_TEILE])] = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=n, label=ZUG_TEILE[n]) for n in zug_teile(res)], multiple=True, mode=selector.SelectSelectorMode.LIST))
+        return self.async_show_form(step_id='zugaenge', data_schema=vol.Schema(F), description_placeholders={'text': zug_text(res)})
 
     # ---------------------------------------------------------------- Geraete
     async def async_step_geraete(self, user_input=None):
@@ -617,6 +788,10 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
     async def _katalog(self):
         self._K = await self.hass.async_add_executor_job(katalog_lesen)
         self._E = einst_katalog(self._K)
+        if NUR_MIT:   # NUR_MIT_V1: Einstellungen ohne ihren Teil im Haus nicht zeigen
+            res_ = await self.hass.async_add_executor_job(anzeige_lesen, self.hass.config.path(*ANZEIGE_DATEI))
+            self._plaetze = einst_plaetze(res_.get('anzeige')) if res_.get('ok') else None
+            self._E = einst_filter(self._E, self._plaetze)
         st = await standort_holen(self.hass)
         if not st.get('ok'):
             return self._nein(st.get('grund'))
@@ -665,6 +840,8 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         ak = akku_einstellung(E)
         F = []
         for z, frage in (('optimierung', ZIEL_OPT), ('netz_fuer_wp', ZIEL_NIE)):
+            if NUR_MIT and getattr(self, '_plaetze', None) is not None and not any(p_ in self._plaetze for p_ in ZIEL_NUR_MIT.get(z, ())) and z in ZIEL_NUR_MIT:
+                continue   # NUR_MIT_V1: ohne Waermepumpe keine Frage nach ihrem Netzstrom
             W = ziel_werte(K, z)
             if W:
                 F.append((z, frage, W, ziel_vorgabe(K, z, st)))

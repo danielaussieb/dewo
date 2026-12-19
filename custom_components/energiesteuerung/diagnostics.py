@@ -8,7 +8,10 @@ Abruf, letzter Erfolg und Ausfall mit Zeit, Fehler als Klartext), der Motor uebe
 Integration und ihre Zustandsklassen, je Rolle des Standorts (Schluessel wie pv.w) liefert | tot | fehlt -- nie eine Entity-ID.
 Schwaerzung: eine Allowlist -- jedes Feld wird einzeln uebernommen, Texte gehen durch schwaerzen() (Adressen, IPs, Host:Port, Entity-IDs, lange
 Hex-Folgen, E-Mail, die Namen des Hauses: Standortname, Nutzer, Geraete, Dinge des Anzeige-Modells, Koordinaten); danach async_redact_data mit
-SCHWARZ als zweite Sicherung. Schreibt nichts, ruft keinen Dienst."""
+SCHWARZ als zweite Sicherung. Schreibt nichts, ruft keinen Dienst.
+DIAGNOSE_V5 (19.12.2026, Bruder-Paket P2, MELDER_V1): dazu der Teil melder -- wer meldet (rechner | integration | unbekannt, mit Klartext und Grund aus
+dem Waechter), Stand und Alter des Waechters, Befunde (geschwaerzt), wie viele gemeldet, TOT gemeldet, im Anlauf, Zahl der Handys und Fehler, die
+letzten Aktionen des Melders (Art, Kennung, ok, Fehler; nie ein Text einer Meldung). Liest nur den Melder im Speicher."""
 from __future__ import annotations
 
 import asyncio
@@ -26,7 +29,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from . import gesicht as _g
 from .entwurf import DATEI_ENTWURF, INTEGRATION_VERSION, ORDNER
 
-DIAGNOSE_VERSION = 'DIAGNOSE_V4'   # V4 (02.12., Abnahme e3312b live rot, LERNER_OHNE_TEXT_V1): je Lerner kein Text mehr -- er wird aus Notizen der Daten gebaut (Quelle eines Startwerts mit dem Namen einer Person, die HA nicht kennt; Schwaerzen findet sie nicht); status, n, n_min, stand bleiben. V3 (Nachpruefer e3312b, VORSILBE_V1): Stichwort auch mit Vorsilbe/Endung (db_passwort=, mqtt_pw:, motor_schluessel=, kennwort=), mit Schema (Authorization: Bearer|Basic ...), in JSON-Form ("token": ...), Wert in Anfuehrungszeichen (auch offen bis Zeilenende, mit maskiertem Zeichen) und Wert bis zum naechsten Leerraum (auch ueber , und ;). V2 (Zweitpruefer e3312b): alle Texte durch schwaerzen(), Rollen-Schluessel nur aus dem Katalog, mehr Stichwoerter, UUID
+DIAGNOSE_VERSION = 'DIAGNOSE_V5'   # V5 MELDER_V1 (Teil melder, Bruder-Paket P2). V4 (02.12., Abnahme e3312b live rot, LERNER_OHNE_TEXT_V1): je Lerner kein Text mehr -- er wird aus Notizen der Daten gebaut (Quelle eines Startwerts mit dem Namen einer Person, die HA nicht kennt; Schwaerzen findet sie nicht); status, n, n_min, stand bleiben. V3 (Nachpruefer e3312b, VORSILBE_V1): Stichwort auch mit Vorsilbe/Endung (db_passwort=, mqtt_pw:, motor_schluessel=, kennwort=), mit Schema (Authorization: Bearer|Basic ...), in JSON-Form ("token": ...), Wert in Anfuehrungszeichen (auch offen bis Zeilenende, mit maskiertem Zeichen) und Wert bis zum naechsten Leerraum (auch ueber , und ;). V2 (Zweitpruefer e3312b): alle Texte durch schwaerzen(), Rollen-Schluessel nur aus dem Katalog, mehr Stichwoerter, UUID
 DIAGNOSE_PFADE = ('/api/v1/gesund', '/api/v1/zustand', '/api/v1/takte', '/api/v1/lernen')   # lesend (SCHNITTSTELLE.md Abschnitt 1), sonst keiner
 DATEIEN = ('motor.json', 'anzeige.json', 'detail.json', 'anordnung.json', '.motor_schluessel', DATEI_ENTWURF)   # nur: liegt sie da?
 SCHWARZ = {'adresse', 'url', 'host', 'port', 'entity_id', 'entity_ids', 'entry_id', 'unique_id', 'device_id', 'config_entry_id', 'von', 'user_id',
@@ -240,6 +243,18 @@ def rollen_teil(anz: Any, zustand_von, kat: Any = None) -> dict[str, Any]:
     return {'rollen': dict(sorted(rollen.items())), 'ableitungen': abl, 'ohne_schluessel': ohne, 'fremd': fremd, 'zahl': zahl}
 
 
+def melder_teil(hass: HomeAssistant, entry: ConfigEntry, namen: tuple[str, ...]) -> dict[str, Any]:
+    """DIAGNOSE_V5: der Stand des Melders (melder.py MELDER_V1) -- wer meldet, Waechter-Stand, gemeldet, letzte Aktionen; Texte geschwaerzt. Wirft nie."""
+    try:
+        from . import melder as _m
+        m = _m.geladen(hass, entry)
+        if m is None:
+            return {'geladen': False}
+        return dict(m.diagnose(lambda t: schwaerzen(t, namen)), geladen=True)
+    except Exception as x:   # noqa: BLE001 -- die Diagnose stirbt nie am Melder
+        return {'geladen': None, 'fehler': schwaerzen('%s: %s' % (type(x).__name__, x), namen)}
+
+
 async def _motor(hass: HomeAssistant, k: Any) -> dict[str, Any]:
     """Die vier LESENDEN Pfade des Motors, gleichzeitig, je mit gesicht.motor_holen (nur GET, Zeitablauf ZEIT_S). -> {pfad: Antwort | {'fehler': Text}}"""
     if k is None or not getattr(k, 'adresse', None):
@@ -313,5 +328,6 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
         'schutz': schutz_teil(z, namen),
         'entities': {'anzahl': len(ents), 'zustaende': klassen, 'je_art': dict(sorted(je.items()))},
         'standort': rollen_teil(anz, zv, kat),
+        'melder': melder_teil(hass, entry, namen),   # DIAGNOSE_V5
     }
     return async_redact_data(out, SCHWARZ)

@@ -1,5 +1,12 @@
 # -*- coding: ascii -*-
-"""waechter.py -- WAECHTER_V12 (19.12.2026, YAML-Abbau Schritt 1): YAML_ABBAU_V1 -- die Pruefungen der alten HA-Logik der vier Geraete der App
+"""waechter.py -- WAECHTER_V13 (19.12.2026, Bruder-Paket P2): OHNE_RECHNER_V1 -- die Datei sagt, wer meldet (Feld melder {wer, grund}: rechner |
+integration | unbekannt; in der App aus der Umgebung ES_RECHNER ja/nein, die start.py setzt; ohne ES_IN_APP immer rechner), und an einem Standort
+ohne Rechner (wer integration) schweigen die Regeln und Hinweise OHNE_RECHNER_STILL, deren Eingaenge nur der Rechner oder die HA-Pakete des Referenzstandorts erzeugen
+(gemessen 19.12. am Probelauf-Standort ohne Tabelle: 13 Fehlbefunde, 5 Hinweise -- Liste unten); sie stehen als nicht pruefbar mit Grund in der
+Datei. Mit Rechner (Referenzstandort) rechnet alles wie V12 (Gleichheit). Rueckweg: Schalter OHNE_RECHNER unten auf False (dann wie V12 plus Feld melder).
+Dazu TEST_FRIST_V1 (Paket 20b P2b, Bitte aus 20a): Regel test_frist mit den Geraeten -- scharfes Geraet, dessen juengster bestandener Schalt-Test
+aelter als 28 Tage ist (die App erneuert ab Tag 21 selbst, Motor V21) oder fehlt -> Befund 'Schalt-Test von <name> endet am ...'. Rueckweg: TEST_FRIST False.
+Vorher WAECHTER_V12 (19.12.2026, YAML-Abbau Schritt 1): YAML_ABBAU_V1 -- die Pruefungen der alten HA-Logik der vier Geraete der App
 schweigen: wp_automationen und heartbeat (WP Manager 2.0), luefter_politik, luefter_kreisfolge, luefter_ueberschuss, luefter_folge, die Hinweise
 h_luefter_kreisfolge und h_luefter_ueberschuss und der Teil 'Luefter-Automat' von luefter_aktor (der Teil 'Luefter-Aktor' bleibt); der Merker
 luefter_soll_seit steht auf '-'. Die Automationen und Sensoren gehen mit dem HAOS-Buendel danach weg; das Geraet der App prueft geraet_zeuge (Kanal).
@@ -42,6 +49,7 @@ Vorher WAECHTER_V6 (12./13.12.2026, App 0.15.0, Bau 1 Geraetekern Strang D1, Ver
 GERAET_ZEUGE_V1 -- eine Regel geraet_zeuge, NUR wenn der Standort Geraete mit Steller ha_profil traegt (basis/geraete_tabelle.py; die App stellt
 sie mit basis/treiber_geraet.py). Je solches Geraet liest der Lauf den Kanal <Steller-Heim>/treiber/<stellweg>/kanal.json (MOTOR_STELLER_HOME,
 sonst HOME; nie einem Verweis folgend) und meldet hoechstens eine Kanal-Ursache und den Zeugen, je Geraet und Ursache ein Text:
+  'Schalt-Test von <name> endet am <tt.mm. hh:mm>' / '... abgelaufen'   TEST_FRIST_V1: scharfes Geraet, juengster bestandener Test aelter als 28 Tage
   'Geraetekanal <id> fehlt'        der Kanal fehlt oder ist unlesbar (der Treiber der App laeuft nicht)
   'Geraetekanal <id> alt: # min'   sein stand ist aelter als 5 min (oder ohne Zeitstempel)
   'Geraetekanal <id> meldet FEHLER' sein Status beginnt mit FEHLER
@@ -114,7 +122,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V12'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V13'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -2122,6 +2130,59 @@ def geraete_regel(an):   # GERAET_ZEUGE_V1
         REGELN.append(GERAET_REGEL)
     elif not an and drin:
         REGELN[:] = [r_ for r_ in REGELN if r_[0] != GERAET_REGEL[0]]
+    drin = any(r_[0] == TEST_REGEL[0] for r_ in REGELN)   # TEST_FRIST_V1: mit den Geraeten auch die Frist ihres Schalt-Tests
+    if an and TEST_FRIST and not drin:
+        REGELN.append(TEST_REGEL)
+    elif not (an and TEST_FRIST) and drin:
+        REGELN[:] = [r_ for r_ in REGELN if r_[0] != TEST_REGEL[0]]
+
+
+# ---- TEST_FRIST_V1 (WAECHTER_V13, Paket 20b P2b): die App erneuert den Schalt-Test eines scharfen Geraets ab Tag 21 selbst (Motor V21
+# ERNEUERN_APP_V1); ist der juengste bestandene Test aelter als TEST_FRIST_TAGE, ist das nicht gelungen -> Befund. Nicht scharf: nie. ----
+TEST_FRIST = True   # Rueckweg: sed -i 's/^TEST_FRIST = True/TEST_FRIST = False/' motor/waechter.py
+TEST_FASSUNG, TEST_TAGE, TEST_VOR_S = 'STELLWEG_TEST_V1', 30, 300   # derselbe Vertrag wie motor.py test_bestanden/_test_best (Selbsttest vergleicht)
+TEST_FRIST_TAGE = 28
+TEST_MAX_BYTES = 4 * 64 * 1024   # wie motor.py SCHUTZ_MAX_BYTES * 4
+
+
+def test_jung(home, stellweg, steller, jetzt):   # TEST_FRIST_V1: wie motor.py _test_best -> mtime des juengsten bestandenen Tests oder None. Wirft nie.
+    import glob
+    best = None
+    for q in sorted(glob.glob(os.path.join(home, 'einrichtung', 'stellweg_test', '*.json'))):
+        try:
+            if os.path.islink(q) or not os.path.isfile(q):
+                continue
+            mt = os.stat(q).st_mtime
+            with open(q, 'rb') as f:
+                B = json.loads(f.read(TEST_MAX_BYTES).decode('utf-8'))
+        except (OSError, ValueError):
+            continue
+        if (isinstance(B, dict) and B.get('fassung') == TEST_FASSUNG and B.get('ergebnis') == 'bestanden' and B.get('stellweg') == stellweg
+                and isinstance(steller, str) and B.get('steller') == steller and -TEST_VOR_S <= jetzt - mt <= TEST_TAGE * 86400):
+            if best is None or mt > best:
+                best = mt
+    return best
+
+
+def r_test_frist(L):   # TEST_FRIST_V1
+    """je scharfem Geraet (L.extra['geraete'], Feld test_mtime): kein bestandener Test in TEST_TAGE oder juenger als TEST_FRIST_TAGE nicht -> Befund"""
+    G = L.extra.get('geraete')
+    if not isinstance(G, list):
+        raise NichtDa('keine Geraete gelesen')
+    out = []
+    for g in G:
+        if not isinstance(g, dict) or g.get('scharf') is not True or 'test_mtime' not in g:
+            continue
+        m, nm = g.get('test_mtime'), js(g.get('name'))
+        if not isnum(m):
+            out.append('Schalt-Test von ' + nm + ' abgelaufen (kein bestandener in ' + str(TEST_TAGE) + ' Tagen) -- Test in der Integration neu starten')
+        elif (L.jetzt - m) / 86400 > TEST_FRIST_TAGE:
+            ab = dt.datetime.fromtimestamp(m + TEST_TAGE * 86400).strftime('%d.%m. %H:%M')
+            out.append('Schalt-Test von ' + nm + ' endet am ' + ab + ' -- die App hat ihn nicht erneuert; Test in der Integration neu starten')
+    return out
+
+
+TEST_REGEL = ('test_frist', r_test_frist, (r'^Schalt-Test von ',))
 
 
 def geraete_lesen(katalog, home):   # GERAET_ZEUGE_V1
@@ -2148,6 +2209,8 @@ def geraete_lesen(katalog, home):   # GERAET_ZEUGE_V1
         out.append({'id': e['id'], 'name': e['name'], 'stellweg': e['stellweg'], 'kanal': k, 'kanal_grund': g,
                     'ha_regel': [a_ for a_ in (e.get('ha_regel') or []) if isinstance(a_, str)],   # UMSCHALT_STAND_V1
                     'scharf': bool(e.get('app')) and scharf_eintrag(home, e['stellweg'])})
+        if TEST_FRIST and out[-1]['scharf']:   # TEST_FRIST_V1: der juengste bestandene Schalt-Test (nur fuer scharfe Geraete gelesen)
+            out[-1]['test_mtime'] = test_jung(home, e['stellweg'], GT.STELLER_APP, time.time())
         if LADESCHALTER_KANAL:   # WAECHTER_V10 LADESCHALTER_KANAL_V1: der Ladeschalter eines Speichers (ziel.speicher, genau ein Kontakt switch.*)
             try:
                 gb_ = A.geraet(e['id']); kk_ = ((gb_.get('schalten') or {}).get('kontakte') or [])
@@ -2779,6 +2842,46 @@ def muster_aufloesen(ms, L):
     return out
 
 
+OHNE_RECHNER = True   # OHNE_RECHNER_V1 (WAECHTER_V13). Rueckweg: sed -i 's/^OHNE_RECHNER = True/OHNE_RECHNER = False/' motor/waechter.py
+# Regeln und Hinweise, deren Eingaenge nur der Rechner (LXC-Skripte) oder die HA-Pakete des Referenzstandorts erzeugen -- gemessen 19.12. (Probelauf-Standort, keine
+# Tabelle, jede Rolle frisch): sie meldeten dort nur das Fehlen ihres Erzeugers. Widerlegt, wenn die Generalprobe einen weiteren Fehlbefund zeigt
+# (dann hierher) oder eine dieser Groessen an einem Standort ohne Rechner von der App kommt (dann heraus).
+OHNE_RECHNER_STILL = ('faktor', 'wp_aufnahme', 'wp_bedarf', 'pv_guete', 'b2_quelle', 'deckel_zeuge', 'kennlinie', 'floor_wp', 'wunsch_eta', 'lxc_zeuge',
+                      'h_3em', 'h_kaelte_voraus', 'h_kern', 'h_lauf_protokoll', 'h_prognose_quelle')
+OHNE_RECHNER_GRUND = 'ohne Rechner: der Erzeuger dieser Gr\u00f6\u00dfe l\u00e4uft nur auf dem Rechner bzw. in den HA-Paketen des Referenzstandorts'
+MELDER_WER = ('rechner', 'integration', 'unbekannt')
+
+
+def melder_lage(env=None):
+    """OHNE_RECHNER_V1: wer meldet die Befunde dieses Laufs? -> (wer, grund). Auf dem Rechner (ohne ES_IN_APP) der Rechner (systemcheck_melder.yaml);
+    in der App sagt start.py mit ES_RECHNER ja|nein, ob ein Rechner da ist (Option stuetze_von); fehlt das: unbekannt -- dann meldet die
+    Integration nicht (nie zwei Melder) und zeigt es in ihrer Diagnose."""
+    env = os.environ if env is None else env
+    if env.get('ES_IN_APP') != '1':
+        return 'rechner', 'W\u00e4chter auf dem Rechner (Meldeweg systemcheck_melder)'
+    r = str(env.get('ES_RECHNER') or '').strip()
+    if r == 'ja':
+        return 'rechner', 'App mit Rechner (Option stuetze_von): es meldet der Rechner'
+    if r == 'nein':
+        return 'integration', 'App ohne Rechner: es meldet die Integration'
+    return 'unbekannt', 'die App sagt nicht, ob ein Rechner da ist (ES_RECHNER fehlt) -- die Integration meldet nicht'
+
+
+def anzeige_teil(stand):
+    """OHNE_RECHNER_V1: Befunde, Hinweise und die Texte der Reife-Schluessel in der Wortliste (REGELN 11.83) -- die Integration zeigt und meldet
+    sie so, ohne eine zweite Wortliste"""
+    m = {}
+    for a in stand.get('befund_merk') or []:
+        if ist_liste(a) and len(a) == 4:
+            m[js(a[0])] = worte(js(a[3]))
+    return {'befunde': [worte(t) for t in stand.get('befunde') or []], 'hinweise': [worte(t) for t in stand.get('hinweise') or []], 'merk': m}
+
+
+def still_ohne_rechner(L, k):
+    """OHNE_RECHNER_V1: schweigt Regel/Hinweis k in diesem Lauf? (nur am Standort ohne Rechner und nur die Liste)"""
+    return OHNE_RECHNER and getattr(L, 'melder', None) == 'integration' and k in OHNE_RECHNER_STILL
+
+
 def rechne(L):
     """-> {schluessel: {'texte': [...], 'np': None|Grund}} fuer alle Regeln der Gruppe A, mit dem Filter V71 am Ende"""
     erg = {}
@@ -2786,6 +2889,9 @@ def rechne(L):
     for k, f, _ in REGELN:
         if YAML_ABBAU and k in ABGEBAUT:   # YAML_ABBAU_V1: die alte HA-Logik ist weg -- still, nie gelesen
             erg[k] = {'texte': [], 'np': None}
+            continue
+        if still_ohne_rechner(L, k):   # OHNE_RECHNER_V1: Erzeuger nur auf dem Rechner -- nicht pruefbar mit Grund, nie gelesen
+            erg[k] = {'texte': [], 'np': OHNE_RECHNER_GRUND}
             continue
         try:
             erg[k] = {'texte': [js(t) for t in f(L)], 'np': None}
@@ -2810,6 +2916,9 @@ def rechne_hinweise(L, befunde=None):
     for k, f, _ in HINWEISE:
         if still or (YAML_ABBAU and k in ABGEBAUT):   # YAML_ABBAU_V1
             erg[k] = {'texte': [], 'np': None}
+            continue
+        if still_ohne_rechner(L, k):   # OHNE_RECHNER_V1
+            erg[k] = {'texte': [], 'np': OHNE_RECHNER_GRUND}
             continue
         try:
             erg[k] = {'texte': [js(t) for t in f(L)], 'np': None}
@@ -3291,7 +3400,7 @@ def ha_vorlage(text):
     return ha.HA(*zugang.ha_zugang(), timeout=HA_ZEIT_S).vorlage(text)
 
 
-def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, setze=None, frei=None, geraete=None):
+def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, setze=None, frei=None, geraete=None, env=None):
     """ein Takt -> (Ergebnis-Dict, Pfad). lies/namen/katalog/ce fuer den Selbsttest; live: HA, Tabelle, basis.anlage."""
     home = home or heim()
     pfad = os.path.join(home, AUSGABE)
@@ -3302,10 +3411,12 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
             'erster_lauf': (vorher or {}).get('erster_lauf') or dt.datetime.fromtimestamp(jetzt).astimezone().isoformat(timespec='seconds'),
             'laeufe': ii((vorher or {}).get('laeufe'), 0) + 1, 'meldet': False,
             'je_geschrieben': (vorher or {}).get('je_geschrieben') is True}   # V4: bleibt true ab dem ersten geschriebenen Sensor (Wechsel V3 -> V4)
+    wer_, wg_ = melder_lage(env)   # OHNE_RECHNER_V1: wer meldet -- in jeder Datei, auch wenn HA nicht lesbar ist
+    kopf['melder'] = {'wer': wer_, 'grund': wg_}
     fehl = []
     if namen is None:
         namen, nf = namen_lesen()
-        if nf:
+        if nf and not (OHNE_RECHNER and wer_ == 'integration' and nf == 'Standort-Tabelle fehlt'):   # OHNE_RECHNER_V1: ohne Rechner gibt es keine
             fehl.append(nf)
     if katalog is None:
         katalog, kf = katalog_laden()
@@ -3335,6 +3446,7 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
             ex_['absicht_stellwege'] = ladeschalter_absicht(os.path.join(sh_, 'verteiler', 'absicht.json'), jetzt)
             ex_['not_aus'] = os.path.lexists(os.path.join(home or heim(), 'motor', 'not_aus.json'))
     L = Lage(Z, jetzt, namen, katalog, vorher=vortakt_v4(vorher, L0), extra=ex_)
+    L.melder = wer_   # OHNE_RECHNER_V1
     erg = rechne(L)
     herb = rechne_hinweise(L, liste_befunde(erg))
     stand = stand_rechnen(L, erg, herb)
@@ -3358,6 +3470,7 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
     d = dict(kopf, ok=True, grund=None, hinweise=fehl, yaml={'lesbar': False, 'grund': 'V4: der Sensor ist der eigene'}, zustaende=len(Z),
              saat=L.vorher.get('saat'), stand=stand, gesendet=pub, **v)
     d['meldet'] = pub['ok']
+    d['anzeige'] = anzeige_teil(stand)   # OHNE_RECHNER_V1: die Texte in der Wortliste fuer die Integration (Systemcheck-Sensor, Melder)
     d['je_geschrieben'] = d['je_geschrieben'] or pub['ok']
     d['dauer_s'] = round(time.time() - t0, 2)
     schreibe_atomar(pfad, d)
@@ -3622,6 +3735,49 @@ def selbsttest_abbau(ck, j):   # YAML_ABBAU_V1 (WAECHTER_V12)
         globals()['YAML_ABBAU'] = True
 
 
+def selbsttest_ohne_rechner(ck, tmp, j):   # OHNE_RECHNER_V1 (WAECHTER_V13)
+    """wer meldet (Umgebung) und das Schweigen der Liste nur ohne Rechner; die Datei traegt melder auch, wenn HA nicht lesbar ist"""
+    ck(melder_lage({}) == melder_lage({'ES_RECHNER': 'nein'}) and melder_lage({})[0] == 'rechner', 'melder: ohne ES_IN_APP immer rechner')
+    ck(melder_lage({'ES_IN_APP': '1', 'ES_RECHNER': 'ja'})[0] == 'rechner' and melder_lage({'ES_IN_APP': '1', 'ES_RECHNER': 'nein'})[0] == 'integration'
+       and melder_lage({'ES_IN_APP': '1'})[0] == 'unbekannt' and melder_lage({'ES_IN_APP': '1', 'ES_RECHNER': 'vielleicht'})[0] == 'unbekannt',
+       'melder: App ja/nein/fehlt/kaputt -> rechner/integration/unbekannt/unbekannt')
+    kat = Katalog(KatAttrappe())
+    for wer, still in (('integration', True), ('rechner', False), ('unbekannt', False), (None, False)):
+        L = fall_lage({'_vorher': {}}, TAB_TEST, kat, j)
+        L.melder = wer
+        e = rechne(L)
+        L.anlauf_min = lambda: 9999
+        h = rechne_hinweise(L)
+        g = [k for k in OHNE_RECHNER_STILL if (e.get(k) or h.get(k) or {}).get('np') == OHNE_RECHNER_GRUND]
+        ck((len(g) == len(OHNE_RECHNER_STILL)) if still else (g == []), 'ohne Rechner: melder %s -> Liste %s' % (wer, 'still (nicht pruefbar mit Grund)' if still else 'rechnet'))
+        if still:
+            andere = [k for k, r in list(e.items()) + list(h.items()) if k not in OHNE_RECHNER_STILL and r['np'] == OHNE_RECHNER_GRUND]
+            ck(andere == [] and all(k in e or k in h for k in OHNE_RECHNER_STILL), 'ohne Rechner: nur die Liste schweigt, jeder Name der Liste ist eine Regel')
+    for wer, laut in (('integration', False), ('rechner', True), ('unbekannt', True)):   # Gegenprobe: dieselbe Lage meldet mit Rechner
+        L = fall_lage({'_vorher': {}, 'aus.platte_frei': None}, TAB_TEST, kat, j)
+        L.anlauf_min = lambda: 9999
+        L.melder = wer
+        t_ = rechne(L)['lxc_zeuge']['texte']
+        ck(bool(t_) == laut and (not t_ or t_[0].startswith('LXC-Zeuge fehlt')), 'LXC-Zeuge fehlt, melder %s -> %s' % (wer, 'Befund' if laut else 'still'))
+    h_ = os.path.join(tmp, 'ohne_rechner')
+    d, _ = lauf(home=h_, jetzt=j, lies=lambda: {}, namen={}, katalog=kat, setze=lambda *a: None, frei=False, geraete=lambda k_, hh: None,
+                env={'ES_IN_APP': '1', 'ES_RECHNER': 'nein'})
+    ck(d.get('melder', {}).get('wer') == 'integration' and d.get('ok') is False, 'Datei: melder steht auch, wenn HA nicht lesbar ist')
+    a_ = anzeige_teil({'befunde': ['Luefter tot'], 'hinweise': ['Waechter ueber'], 'befund_merk': [['Luefter tot', 'x', 'y', 'Luefter tot'], ['kaputt']]})
+    ck(a_ == {'befunde': [worte('Luefter tot')], 'hinweise': [worte('Waechter ueber')], 'merk': {'Luefter tot': worte('Luefter tot')}} and a_['befunde'][0] != 'Luefter tot',
+       'Datei: anzeige in der Wortliste, kaputter Merker ohne Folgen')
+    d, _ = lauf(home=h_, jetzt=j, lies=lambda: {'x.y': {'state': '1'}}, namen={}, katalog=kat, setze=lambda *a: None, frei=False, geraete=lambda k_, hh: None,
+                env={'ES_IN_APP': '1', 'ES_RECHNER': 'nein'})
+    ck(d.get('ok') is True and isinstance(d.get('anzeige'), dict) and d['anzeige']['befunde'] == [worte(t) for t in d['stand']['befunde']], 'Datei: anzeige im Lauf')
+    globals()['OHNE_RECHNER'] = False
+    try:
+        L = fall_lage({'_vorher': {}}, TAB_TEST, kat, j)
+        L.melder = 'integration'
+        ck(all((rechne(L).get(k) or {}).get('np') != OHNE_RECHNER_GRUND for k in OHNE_RECHNER_STILL), 'OHNE_RECHNER False: alles rechnet wie V12')
+    finally:
+        globals()['OHNE_RECHNER'] = True
+
+
 def selbsttest_umschalt(ck, tmp, j):   # UMSCHALT_STAND_V1 (WAECHTER_V8)
     """die Pruefungen auf HA-Regeln folgen dem Umschaltstand: Regeln aus + Geraet scharf -> still; nicht scharf, fremde Regel, ohne Geraete -> wie V7"""
     kat = Katalog(KatAttrappe())
@@ -3736,7 +3892,7 @@ def selbsttest_geraete(ck, tmp, j, Zh, ce_ok):   # GERAET_ZEUGE_V1 (WAECHTER_V6)
     ck(geraet_zeuge_merker(L) == {'bad': I(-600), 'neu': I(0)}, 'Merker: bleibt, neu = jetzt, gleich -> weg')
     geraete_regel(True)
     geraete_regel(True)
-    ck([r_[0] for r_ in REGELN] == alt_regeln + ['geraet_zeuge'], 'geraete_regel an: einmal hinten in der Liste')
+    ck([r_[0] for r_ in REGELN] == alt_regeln + ['geraet_zeuge', 'test_frist'], 'geraete_regel an: einmal hinten in der Liste (TEST_FRIST_V1: dazu die Frist)')
     geraete_regel(False)
     ck([r_[0] for r_ in REGELN] == alt_regeln, 'geraete_regel aus: Liste wie V5')
     # geraete_lesen am echten basis/geraete_tabelle.py (Entity-Namen zur Laufzeit gebaut: der Code traegt keinen)
@@ -3896,7 +4052,63 @@ def selbsttest_folge(ck, j):   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7
         GERAET_FOLGE = True
 
 
+def selbsttest_test_frist(ck, tmp, j):   # TEST_FRIST_V1 (WAECHTER_V13)
+    """die Frist des Schalt-Tests: nur scharfe Geraete, 28 Tage, abgelaufen; test_jung wie motor.py _test_best (Vertrag verglichen)"""
+    mp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'motor.py')
+    if os.path.isfile(mp):
+        with open(mp, encoding='utf-8') as f:
+            mt_ = f.read()
+        ck("TEST_FASSUNG, TEST_TAGE, TEST_VOR_S = %r, %d, %d" % (TEST_FASSUNG, TEST_TAGE, TEST_VOR_S) in mt_ and 'SCHUTZ_MAX_BYTES = 64 * 1024' in mt_
+           and 'B = json.loads(f.read(SCHUTZ_MAX_BYTES * 4)' in mt_, 'Frist: Vertrag des Tests gleich motor.py (Fassung, 30 Tage, 300 s, Groesse)')
+    T = lambda tage: j - tage * 86400
+    G = lambda **kw: dict({'id': 'bad', 'name': 'Bad', 'stellweg': 'bad', 'scharf': True, 'test_mtime': T(5)}, **kw)
+    fr = lambda *g: r_test_frist(Lage({}, j, TAB_TEST, None, extra={'geraete': list(g)}))
+    ck(fr(G()) == [] and fr(G(test_mtime=T(27.9))) == [], 'Frist: Test jung genug -> nichts')
+    t_ = fr(G(test_mtime=T(28.5)))
+    ab_ = dt.datetime.fromtimestamp(T(28.5) + 30 * 86400).strftime('%d.%m. %H:%M')
+    ck(t_ == ['Schalt-Test von Bad endet am ' + ab_ + ' -- die App hat ihn nicht erneuert; Test in der Integration neu starten'], 'Frist: ab Tag 28 Befund mit Ablauf %s' % t_)
+    ck(fr(G(test_mtime=None)) == ['Schalt-Test von Bad abgelaufen (kein bestandener in 30 Tagen) -- Test in der Integration neu starten'], 'Frist: kein Test -> abgelaufen')
+    ck(fr(G(scharf=False, test_mtime=None), G(scharf=False, test_mtime=T(29)), {'scharf': True, 'name': 'x'}) == [], 'Frist: nicht scharf (oder nicht gelesen) nie')
+    try:
+        fr_ = r_test_frist(Lage({}, j, TAB_TEST, None, extra={}))
+    except NichtDa:
+        fr_ = 'np'
+    ck(fr_ == 'np', 'Frist: ohne Geraete nicht pruefbar')
+    h_ = os.path.join(tmp, 'frist'); q_ = os.path.join(h_, 'einrichtung', 'stellweg_test'); os.makedirs(q_)
+    def bericht(n, tage, **kw):
+        p_ = os.path.join(q_, n + '.json')
+        with open(p_, 'w', encoding='utf-8') as f:
+            json.dump(dict({'fassung': 'STELLWEG_TEST_V1', 'ergebnis': 'bestanden', 'stellweg': 'bad', 'steller': 'ha_profil'}, **kw), f)
+        os.utime(p_, (T(tage), T(tage)))
+    bericht('0', 20); bericht('a', 10); bericht('b', 3, ergebnis='fehl'); bericht('c', 2, steller='rechner'); bericht('d', 1, stellweg='wp'); bericht('e', 31); bericht('f', 0.5, fassung='X')
+    ck(test_jung(h_, 'bad', 'ha_profil', j) == T(10), 'test_jung: der juengste bestandene desselben Stellwegs und Stellers in 30 Tagen')
+    ck(test_jung(h_, 'wp', 'ha_profil', j) == T(1) and test_jung(h_, 'bad', 'ha_profil', j + 21 * 86400) is None and test_jung(os.path.join(tmp, 'nix'), 'bad', 'ha_profil', j) is None,
+       'test_jung: anderer Stellweg, nach 30 Tagen nichts, ohne Ordner nichts')
+    geraete_regel(True)
+    ck([r_[0] for r_ in REGELN][-1] == 'test_frist', 'Frist: mit den Geraeten in der Liste')
+    globals()['TEST_FRIST'] = False
+    try:
+        geraete_regel(True)
+        ck('test_frist' not in [r_[0] for r_ in REGELN], 'Frist: Schalter aus -> nicht in der Liste')
+    finally:
+        globals()['TEST_FRIST'] = True
+        geraete_regel(False)
+
+
 MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("        elif (L.jetzt - m) / 86400 > TEST_FRIST_TAGE:", "        elif (L.jetzt - m) / 86400 > TEST_TAGE:", 'V13 Frist: 28 Tage'),
+    ("        if not isinstance(g, dict) or g.get('scharf') is not True or", "        if not isinstance(g, dict) or", 'V13 Frist: nur scharf'),
+    ("        if not isnum(m):\n            out.append('Schalt-Test von ' + nm + ' abgelaufen", "        if not isnum(m):\n            continue\n            out.append('Schalt-Test von ' + nm + ' abgelaufen", 'V13 Frist: abgelaufen meldet'),
+    ("            if best is None or mt > best:\n                best = mt", "            if best is None:\n                best = mt", 'V13 Frist: der juengste Test'),
+    ("and B.get('ergebnis') == 'bestanden' and B.get('stellweg') == stellweg", "and B.get('stellweg') == stellweg", 'V13 Frist: nur bestanden'),
+    ("    if an and TEST_FRIST and not drin:\n        REGELN.append(TEST_REGEL)", "    if False:\n        REGELN.append(TEST_REGEL)", 'V13 Frist: in der Liste'),
+    ("    return OHNE_RECHNER and getattr(L, 'melder', None) == 'integration' and k in OHNE_RECHNER_STILL", "    return OHNE_RECHNER and k in OHNE_RECHNER_STILL", 'V13: nur ohne Rechner still'),
+    ("    return OHNE_RECHNER and getattr(L, 'melder', None) == 'integration' and k in OHNE_RECHNER_STILL", "    return False", 'V13: ohne Rechner schweigt die Liste'),
+    ("        if still_ohne_rechner(L, k):   # OHNE_RECHNER_V1\n", "        if False:   # OHNE_RECHNER_V1\n", 'V13: Hinweise der Liste still'),
+    ("    if r == 'ja':\n        return 'rechner'", "    if r != 'nein':\n        return 'rechner'", 'V13: unbekannt bleibt unbekannt'),
+    ("    if env.get('ES_IN_APP') != '1':\n        return 'rechner'", "    if False:\n        return 'rechner'", 'V13: Rechner ohne ES_IN_APP'),
+    ("    kopf['melder'] = {'wer': wer_, 'grund': wg_}", "    pass", 'V13: Feld melder in der Datei'),
+    ("            m[js(a[0])] = worte(js(a[3]))", "            m[js(a[0])] = js(a[3])", 'V13: anzeige in der Wortliste'),
     ("        if YAML_ABBAU and k in ABGEBAUT:   # YAML_ABBAU_V1: die alte HA-Logik", "        if False:   # YAML_ABBAU_V1: die alte HA-Logik", 'V12: Regeln der alten HA-Logik still'),
     ("        if still or (YAML_ABBAU and k in ABGEBAUT):   # YAML_ABBAU_V1", "        if still:   # YAML_ABBAU_V1", 'V12: Hinweise der alten HA-Logik still'),
     ("    if YAML_ABBAU:   # YAML_ABBAU_V1: der Automat ist weg", "    if False:   # YAML_ABBAU_V1: der Automat ist weg", 'V12: Teil Luefter-Automat still'),
@@ -5518,6 +5730,8 @@ def selbsttest():
         finally:
             globals()['YAML_ABBAU'] = True
         selbsttest_abbau(ck, j)   # YAML_ABBAU_V1 (WAECHTER_V12)
+        selbsttest_ohne_rechner(ck, tmp, j)   # OHNE_RECHNER_V1 (WAECHTER_V13)
+        selbsttest_test_frist(ck, tmp, j)   # TEST_FRIST_V1 (WAECHTER_V13)
         selbsttest_folge(ck, j)   # GERAET_MELDUNG_V1, FORMEL_ZEUGE_V1 (WAECHTER_V7)
         selbsttest_ladeschalter(ck, tmp, j)   # LADESCHALTER_KANAL_V1 (WAECHTER_V10)
         # 8 Datenschutz und Geheimnis: der Code traegt keinen Entity-Namen, keine Adresse, keinen Klarnamen

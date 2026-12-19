@@ -208,7 +208,9 @@
           "geraete": "Devices",
           "ziele": "Goals of the house",
           "einstellungen": "Settings",
-          "uebernehmen": "Entwurf der Einrichtung \u00fcbernehmen"
+          "uebernehmen": "Entwurf der Einrichtung \u00fcbernehmen",
+          "zugaenge": "Access of the app (evcc, Tibber)",
+          "meldungen": "Who gets messages"
         }
       },
       "geraete": {
@@ -288,6 +290,25 @@
         "description": "Die Einrichtung hat einen Entwurf geschrieben. So w\u00fcrde der Standort der App:\n\n{text}\n\nNichts schaltet dadurch: jedes Ger\u00e4t pr\u00fcfst du danach einzeln und schaltest es dann ein.",
         "data": {
           "was": "Was soll geschehen?"
+        }
+      },
+      "zugaenge": {
+        "title": "Access of the app",
+        "description": "So the app runs without its own computer, enter where evcc runs, your Tibber access and what the app runs itself. Now:\n\n{text}\n\nEmpty fields stay as they are. Restart the app afterwards.",
+        "data": {
+          "evcc": "Address of evcc (for example http://homeassistant.local:7070)",
+          "evcc_weg": "Remove the evcc address",
+          "tibber": "Tibber access token (stays hidden; empty = unchanged)",
+          "tibber_weg": "Remove the Tibber access",
+          "alles": "There is no own computer: the app runs everything",
+          "teile": "Or one by one: what does the app run?"
+        }
+      },
+      "meldungen": {
+        "title": "Who gets messages?",
+        "description": "Gets a message on the phone when the system check finds something new, when everything is fine again and when the control stops reporting. Without a choice only the notification in Home Assistant.\n\nPhones with the Home Assistant app: {anzahl}",
+        "data": {
+          "handys": "Phones"
         }
       }
     },

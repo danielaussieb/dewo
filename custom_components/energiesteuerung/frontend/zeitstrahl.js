@@ -100,6 +100,9 @@ const FARBE = {
   puffer: "#b03a2e", preis: "#4a5560", wp_laeuft: "#2a9d8f", wp_frei: "#2a9d8f", solar: "#c99a00", holz: "#9c6b30",
   hk_haus: "#4f6d8a", hk_ng: "#8fa6bd", aussen: "#4f6d8a", extra: "#868e96",
 };
+// LADEPUNKTE_V1: je Ladepunkt eine Linie (Plan), Toene der Auto-Farbe, Reihenfolge nach Nummer
+const LP_FARBE = ["#5e3c99", "#9a7fd1", "#3b2370", "#c3b1e8"];
+function lpFarbe(n) { const m = /^ladepunkt_(\d+)$/.exec(n || ""); return m ? LP_FARBE[(Number(m[1]) - 1 + LP_FARBE.length) % LP_FARBE.length] : null; }
 const AN = { on: 1, ein: 1, an: 1, "true": 1, laeuft: 1, "l\u00e4uft": 1, open: 1, heat: 1 };
 const AUS = { off: 0, aus: 0, "false": 0, steht: 0, closed: 0, idle: 0 };
 const TAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
@@ -624,7 +627,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         const def0 = REIHEN.find((d) => d.name === pr.name && d.spur !== "intern");
         const ein = pr.einheit || "";
         const spur = def0 ? def0.spur : (isFinite(faktor(ein, "kW")) ? "strom" : ein === "%" ? "akku" : "extra");
-        const def = def0 || { name: pr.name, titel: pr.name, spur: spur, art: "linie", ziel: spur === "strom" ? "kW" : (ein === "%" ? "%" : ein) };
+        const def = def0 || { name: pr.name, titel: pr.titel || pr.name, spur: spur, art: "linie", ziel: spur === "strom" ? "kW" : (ein === "%" ? "%" : ein) };
         r = { def: def, terme: null, abgeleitet: null, live: [], mess: null, plan: null, pfad: null, nurPlan: true,
           einheit: def.ziel || ein, haupt: null };
         if (def.spur === null) continue;
@@ -1115,6 +1118,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (da("pv")) chip(st, "pv", "PV (gelbe Linie; dar\u00fcber hinaus = mehr Sonne als Verbrauch)", FARBE.pv, true);
     if (da("netz")) chip(st, "netz", "aus dem Netz (nach unten)", FARBE.netz);
     if (da("netzladen")) chip(st, "netzladen", "davon Akku: Netz l\u00e4dt den Akku (gestreift, unten)", schraffur(FARBE.netz) + ", #fbe3d6");
+    for (const r of this._reihen) if (lpFarbe(r.def.name) && r.def.spur && r.def.spur !== "intern") chip(st, r.def.name, "Ladepunkt " + r.def.titel, lpFarbe(r.def.name), true);  // LADEPUNKTE_V1
     if (da("preis")) chip(st, "preis", "Strompreis: gr\u00fcn g\u00fcnstig, rot teuer", "linear-gradient(90deg, " + ampel(0) + ", " + ampel(0.5) + ", " + ampel(1) + ")");
     if (st.childNodes.length > 1) out.push(st);
     const ak = gruppe("Akku", "akku");
@@ -1315,7 +1319,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (pvR) svg += pfad(pvR, 'class="r pvl" fill="none" stroke="' + FARBE.pv + '" stroke-width="2.2" stroke-linejoin="round"', this._d(pvR, true));
     for (const r of sicht) {
       if (r.def.spur === "strom" && (r.def.stapel || r.def.name === "pv" || r.def.name === "netz" || r.def.name === "netzladen")) continue;
-      const f = FARBE[r.def.name] || FARBE.extra;
+      const f = FARBE[r.def.name] || lpFarbe(r.def.name) || FARBE.extra;
       const art = r.def.art;
       if (art === "grenze") continue;   // AKKU_HALTEN_ANZEIGE_V1: als Band in _akkuUnten
       let attr;

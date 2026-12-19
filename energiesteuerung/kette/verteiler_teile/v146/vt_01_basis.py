@@ -1092,6 +1092,17 @@ STELL = (('holz_bruecke_max_h', ent('regler.holz_bruecke_max_h'), 0.0, 24.0),
          ('wp_start_eur', ent('regler.wp_start_eur'), 0.0, 1.0))
 STELL_RESERVE = ('holz_reserve_soll_k', ent('regler.holz_reserve_k'), 2.0, 10.0)   # HOLZ_D_V2 / AUFHEIZ_V2: nur mit einem der beiden gelesen und gezeigt; unter 2 K liefert der Kreis nicht (M0111A); neu angelegt steht der Regler auf 2 (wie die V87-Reserve, ohne deren fehlenden Schieber)
 
+HOLZ_WERT = True   # HOLZ_WERT_V1 (V145, Paket 20d). Rueckweg: sed -i 's/^HOLZ_WERT = True/HOLZ_WERT = False/' (dann gilt P wie V143)
+HOLZ_WERT_ID = 'holz_waermepreis_ct'   # Einstellung des Katalogs in ct/kWh Waerme; Vorgabe 15 = P['waerme_wert_eur_kwh'] (Selbsttest v145)
+
+
+def _es_da(id_):
+    """HOLZ_WERT_V1: steht die Einstellung im Katalog? Wirft nie."""
+    try:
+        return any(e_.get('id') == id_ for e_ in _VT_ANLAGE.einstellungen())
+    except Exception:   # noqa: BLE001
+        return False
+
 def stell_liste():
     """STELLSCHRAUBEN_V1 + HOLZ_D_V2: die Regler dieses Laufs."""
     return STELL + ((STELL_RESERVE,) if (HOLZ_D_V2 or AUFHEIZ_V2) else ())   # Zweitpruefer b0111b F9: auch AUFHEIZ_V2 nimmt die Reserve
@@ -1142,6 +1153,16 @@ def lese_stellschrauben(ha, E):
             st[k] = int(round(es_vorgabe(_ES_P[k]))) if _EINSTELLUNG else P[k]   # EINSTELLUNG_V1: die Vorgabe des Katalogs
             if qu[k] in ('HA', 'App'):
                 qu[k] = 'Code: ab >= bis'
+    if HOLZ_WERT and _EINSTELLUNG and _es_da(HOLZ_WERT_ID):   # HOLZ_WERT_V1 (V145): der Waermepreis aus Holz als Einstellung je Standort (Vorgabe = P)
+        try:
+            w_, q_, f_ = es_lesen(ha, HOLZ_WERT_ID)
+            if q_ in ('app', 'rolle') and float(w_) / 100.0 <= P['opt_waerme_eur_kwh']:   # 20d B5: Holz nie unter dem Rang der WP-Waerme (sonst kaeme Holz vor der Sonne)
+                qu['waerme_wert_eur_kwh'] = 'Code: unter opt_waerme_eur_kwh'
+            elif q_ in ('app', 'rolle'):
+                P['waerme_wert_eur_kwh'] = round(float(w_) / 100.0, 4)   # die eine Wahrheit des Laufs bleibt P (Plan, Bewertung, Ausgabe)
+                qu['waerme_wert_eur_kwh'] = {'rolle': 'HA', 'app': 'App'}[q_]
+        except Exception as e_:   # noqa: BLE001 -- wirft nie: dann gilt P
+            qu['waerme_wert_eur_kwh'] = ('Code: %s' % e_)[:60]
     E['stell'] = st; E['stell_quelle'] = qu
     E['stellschrauben'] = stell_zeile(E)
 
@@ -2672,6 +2693,7 @@ def lese_eingaenge(ha):
             E['wf_haus_anteil'] = max(0.0, min(1.0, _bh48 / _bg48)) if _bg48 > 0.05 else None
         except Exception:
             E['wf_haus_anteil'] = None
+    schnee_anwenden(E, _wpl, now_tz())   # WEITBLICK_V1 (V146, vt_10): Folgetage und PV unter Schnee aus dem Waermeplan, einmal an der Quelle, wirft nie
     tp = preis_lesen(ha, E, now_tz())   # TIBBER_ZWISCHEN_V1; PREIS_FEST_V1 (V125): eine Stelle -- Tibber wie V124 oder der feste Tarif des Standorts
     E['tib_heute'] = tp.get('heute_viertel'); E['tib_morgen'] = tp.get('morgen_viertel')
     E['tib_status'] = str(tp.get('viertel_status')); E['tib_abruf'] = tp.get('viertel_abruf')   # DST_PREIS_V1
@@ -2762,6 +2784,8 @@ def lese_eingaenge(ha):
         _tf = ' . ' + E['tarif_fest']; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _tf; E['dinge_status'] = E.get('dinge_status', '') + _tf
     if ziel_netz_fuer_wp() == 'grundbedarf':   # ZIEL_GRUNDBEDARF_V1 (V127): das Ziel steht im Status (main: 'OK . ...'), nie still; nie (Referenzstandort) traegt nichts
         _zg = ' . ' + _ZIEL_GRUNDBEDARF_TEXT; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _zg; E['dinge_status'] = E.get('dinge_status', '') + _zg
+    elif ziel_netz_fuer_wp() == 'nach_preis' and not wp_ohne_puffer():   # NACH_PREIS_V1: einmal im Status (ohne Puffer gilt der Satz darunter)
+        _zp = ' . ' + _ZIEL_NACH_PREIS_TEXT; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _zp; E['dinge_status'] = E.get('dinge_status', '') + _zp
     elif wp_ohne_puffer():   # DIREKT_PAAR_V1 (V128, E2): Ziel nie ohne Puffer -- einmal im Status, der Plan rechnet wie mit grundbedarf
         _zn = ' . ' + _ZIEL_NIE_OHNE_PUFFER_TEXT; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _zn; E['dinge_status'] = E.get('dinge_status', '') + _zn
     if E.get('sg4_tot'):   # SG4_TOT_V1 (V118): der Fehlerkanal ist der Waerme-AUSFALL im Status (main haengt ihn an)
@@ -2913,8 +2937,14 @@ def lese_einspeisung(ha, E):
 # ohne Puffer kommen mit EW4 T2); es aendern sich nur die Absicht (vt_08 _ab_wp_wort: normal statt gesperrt) und der Status ('Ziel Netz fuer die
 # Waermepumpe: Grundbedarf', derselbe Kanal wie 'ohne Vorlage'). Ein Wert ausserhalb dieser Liste bleibt FEHLER wie V109. Die Attribute von
 # sensor.verteiler (wp_freigabe usw.) bleiben, wie der Plan sie rechnet -- an ihnen haengt in Referenzstandort die HA-Mechanik.
-ZIEL_NETZ_UMGESETZT = ('nie', 'grundbedarf')
-# OPTIMIERUNG_V1 (V140, 15.12.2026, Paket 13 Bau 2b Strang F, Vertrag BAU2B_V1 E5): das Ziel 'Worauf optimieren' (basis.anlage.ziel('optimierung')).
+ZIEL_NETZ_UMGESETZT = ('nie', 'grundbedarf', 'nach_preis')
+# NACH_PREIS_V1 (V145, 19.12.2026, Paket 20d, Nutzer 19.12. 13:09 'muss eine Einstellung in der App werden'): der dritte Wert nach_preis -- die Waermepumpe
+# darf Netzstrom nehmen, wenn der Plan es guenstiger rechnet. Mechanik: der Netz-Weg von 'Holz aus bis' (plane, netz_block: Pflicht-Bloecke in den billigsten
+# Vierteln, die eine Luecke nach der Ueberbrueckung schliessen) ist im ganzen Horizont offen; je Luecke gewinnt eine Holz-Ladung, wenn es ein Holz-Fenster gibt
+# und der Block je kWh Waerme mehr kostet als waerme_wert_eur_kwh (Holz je kWh). Ohne Holzkessel (holz_ladung_max 0) immer der Block. Vor einer aktiven Frist
+# 'Holz aus bis' gilt sie wie bisher (Netz ohne Preisvergleich); mit 'Urlaub bis' und mit angehaltener Waermepumpe rechnet nach_preis wie nie. Die Absicht
+# sagt ausserhalb der Bloecke gesperrt wie bei nie (der Plan gibt frei, netz_erlaubt nur im Block). Der Status nennt das Ziel einmal. nie und grundbedarf
+# rechnen Byte fuer Byte wie V144.# OPTIMIERUNG_V1 (V140, 15.12.2026, Paket 13 Bau 2b Strang F, Vertrag BAU2B_V1 E5): das Ziel 'Worauf optimieren' (basis.anlage.ziel('optimierung')).
 # kosten (Vorgabe) rechnet wie V139; netz: kein Netzladen des Hausakkus (wie Baustein netzladen aus, netzladen_im_plan), der Status nennt das Ziel einmal
 # (derselbe Kanal wie 'ohne Vorlage'), E['optimierung'] = 'netz' (nur dann -- der Mitschnitt des Referenzstandorts bleibt gleich). Ein Katalog ohne das Ziel = kosten
 # (vor Katalog V37 gab es nur das); ein anderer Wert wirft wie netz_fuer_wp -> FEHLER, kein Plan.
@@ -2934,11 +2964,12 @@ def ziel_optimierung():
         raise RuntimeError('Ziel optimierung = %r: der Verteiler rechnet nur %s -- kein Plan' % (w, ' / '.join(_OPTIMIERUNG_UMGESETZT)))
     return w
 
-_ZIEL_GRUNDBEDARF_TEXT = 'Ziel Netz fuer die Waermepumpe: Grundbedarf'   # ZIEL_GRUNDBEDARF_V1: der Status-Text (Unterstrich: der Eingangs-Mitschnitt nimmt ihn nicht als Schalter auf)
+_ZIEL_GRUNDBEDARF_TEXT = 'Ziel Netz fuer die Waermepumpe: Grundbedarf'
+_ZIEL_NACH_PREIS_TEXT = 'Ziel Netz fuer die Waermepumpe: nach Preis'   # NACH_PREIS_V1 (Unterstrich: kein Schalter im Mitschnitt)   # ZIEL_GRUNDBEDARF_V1: der Status-Text (Unterstrich: der Eingangs-Mitschnitt nimmt ihn nicht als Schalter auf)
 
 
 def ziel_netz_fuer_wp():
-    """ZIEL_V1: -> 'nie' (V127: oder 'grundbedarf', ZIEL_GRUNDBEDARF_V1) oder wirft (ValueError aus basis.anlage bei einem Wert ausserhalb des Katalogs, KeyError ohne das Ziel im
+    """ZIEL_V1: -> 'nie' (V127: oder 'grundbedarf', ZIEL_GRUNDBEDARF_V1; V145: oder 'nach_preis', NACH_PREIS_V1) oder wirft (ValueError aus basis.anlage bei einem Wert ausserhalb des Katalogs, KeyError ohne das Ziel im
     Katalog, RuntimeError bei einem Wert, den der Katalog kennt, der Verteiler aber nicht rechnet). main() faengt es wie jeden
     unlesbaren Eingang: Status 'FEHLER: ...', kein Plan."""
     w = _VT_ANLAGE.ziel('netz_fuer_wp')   # direkt am Modul: der Name ziel gehoert im Verteiler schon dem Ladeziel (vt_02)

@@ -1,5 +1,6 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V29, 19.12.2026, App 0.24.0, Paket 20b: Marke der Fassung -- Motor V21
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
+fuer den Waechter V13) und Zugaenge ohne Datei (konfig_datei, ZUGANG_APP_V1); sonst Marke der Fassung. Vorher APP_START_V29, 19.12.2026, App 0.24.0, Paket 20b: Marke der Fassung -- Motor V21
 ERNEUERN_APP_V1 und Werkzeug ERNEUERN_V1 erneuern den Schalt-Test eines eingeschalteten Geraets; start.py selbst unveraendert. Vorher APP_START_V28, 19.12.2026, App 0.23.0, Paket 20a P1; Schalter UEBERNAHME_APP unten,
 Rueckweg sed auf False -- dann wie V27):
   UEBERNAHME_APP_V1  Uebernehmen ohne Rechner (Motor V20 POST /api/v1/uebernehmen schreibt die Basis und legt /data/anlage/uebernommen.json):
@@ -423,7 +424,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V29'   # V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V30'   # V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -1624,6 +1625,7 @@ ETA_DATEI = 'eta.json'                                  # ETA_KONFIG_V1: {"url":
 ETA_SCHRITTE = ('waermefelder',)                        # ETA_KONFIG_V1: nur diese Skripte bekommen ETA_URL
 
 # ---------------------------------------------------------------- V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, Vertrag SCHNITT_49 Abschnitt 1, Uebergabe U-W)
+WAECHTER_OHNE_TABELLE = True   # WAECHTER_OHNE_TABELLE_V1 (Bruder-Paket P2). Rueckweg: sed -i 's/^WAECHTER_OHNE_TABELLE = True/WAECHTER_OHNE_TABELLE = False/' start.py (ohne Tabelle kein Waechter, wie vorher)
 WAECHTER_MELDET = True   # Rueckweg: sed -i 's/^WAECHTER_MELDET = True/WAECHTER_MELDET = False/' start.py (der Waechter rechnet dann wieder nur, wie V12)
 WAECHTER = 'waechter'                                    # Name des Schreibers in schreiber.json
 WAECHTER_TAKT_RE = re.compile(TAKT_WORT % r'waechter\.py')   # Regel d: ein Takt des Rechners startet motor/waechter.py (waechter_tag.py zaehlt nicht)
@@ -1689,10 +1691,31 @@ def leser_budget(name, lt):
     return int(z) if z >= LESER_MIN_S else None
 
 
+ZUGANG_APP = True   # ZUGANG_APP_V1 (Paket 20d, PAKET20 P1.7). Rueckweg: sed -i 's/^ZUGANG_APP = True/ZUGANG_APP = False/' start.py (dann nur der Konfigurationsordner wie 0.23.0)
+ZUGANG_DIR = os.path.join(DATA, 'zugang')   # ZUGANG_APP_V1: hier legt der Motor ab, was die Oberflaeche setzt (0700 root, Dateien 0600; basis/zugang_app.py)
+
+
+def konfig_datei(name):
+    """ZUGANG_APP_V1: der Pfad einer Zugangsdatei (evcc.json, tibber.json, schreiber.json) -- im Konfigurationsordner, wenn dort etwas dieses Namens
+    liegt (er geht immer vor: Referenzstandort, eigener Rechner); sonst unter DATA/zugang, wenn die Oberflaeche ihn gesetzt hat; sonst der Konfigurationsordner
+    (der Leser meldet dann 'fehlt'). Dieselbe Regel wie basis/zugang_app.py pfad() (Gate ein/claude/zugang_gleich.py)."""
+    k = os.path.join(KONFIG, name)
+    if not ZUGANG_APP or os.path.lexists(k):
+        return k
+    try:   # mit Rechner (wie motor.py _rechner_da) gelten nur die Dateien im Konfigurationsordner; der Ordner der App nur als echter Ordner
+        if any(os.path.lexists(os.path.join(KONFIG, n_)) for n_ in ('anlage.json', 'rechner.json', '.motor_schluessel')) \
+                or not os.path.isdir(ZUGANG_DIR) or os.path.islink(ZUGANG_DIR):
+            return k
+    except (OSError, ValueError):
+        return k
+    z = os.path.join(ZUGANG_DIR, name)
+    return z if os.path.lexists(z) else k
+
+
 def schalter_lesen(konfig=None, mit=()):
     """LESER_V1 (3c): KONFIG/schreiber.json -> (datei da, Liste der Namen an, Grund oder None). Jede Abweichung von der Form: nichts an.
     GERAETE_TREIBER_V1: der Name geraete ist erlaubt; in der Liste steht er nur mit mit=(GERAETE,) (die Leser sehen ihn nie)."""
-    p = os.path.join(konfig or KONFIG, SCHREIBER_KONFIG)
+    p = os.path.join(konfig, SCHREIBER_KONFIG) if konfig else konfig_datei(SCHREIBER_KONFIG)   # ZUGANG_APP_V1
     try:
         st_ = os.lstat(p)
     except FileNotFoundError:
@@ -1900,7 +1923,7 @@ def tibber_lage(konfig=None):
     """LESER_V1 (3c, wie gen24_lage): KONFIG/tibber.json = {"token": "..."} -> (token oder None, Grund oder None). Regulaere Datei bis 4096 Bytes,
     fuer Gruppe und andere nicht lesbar (Modus & 0o077 == 0), genau ein Schluessel token, 20..200 Zeichen ASCII 33..126 ohne " und \\.
     Nie ein Wert im Grund."""
-    p = os.path.join(konfig or KONFIG, TIBBER_KONFIG)
+    p = os.path.join(konfig, TIBBER_KONFIG) if konfig else konfig_datei(TIBBER_KONFIG)   # ZUGANG_APP_V1
     try:
         st_ = os.lstat(p)
     except FileNotFoundError:
@@ -2656,14 +2679,14 @@ def nutzer_probe(ids, tor_pid):
     if os.path.lexists(EVCC_DATEI):
         ziele.append(('evcc_datei', EVCC_DATEI))
     alle = ziele + [('cmdline_tor', '/proc/%d/cmdline' % tor_pid)]
-    if os.path.lexists(os.path.join(KONFIG, 'evcc.json')):
-        alle.append(('evcc_konfig', os.path.join(KONFIG, 'evcc.json')))
+    if os.path.lexists(konfig_datei('evcc.json')):   # ZUGANG_APP_V1: auch die Datei der Oberflaeche (unter DATA/zugang, 0700 root -- verschlossen)
+        alle.append(('evcc_konfig', konfig_datei('evcc.json')))
     _GEN24_PROBE[0] = None   # GRUPPE_GEN24_V1: jede Probe neu
     if GRUPPE and os.path.lexists(os.path.join(KONFIG, GEN24_KONFIG)):
         alle.append(('gen24_konfig', os.path.join(KONFIG, GEN24_KONFIG)))
     _TIBBER_PROBE[0] = None   # LESER_V1: tibber.json wie gen24.json -- nur PermissionError ist verschlossen
-    if LESER and os.path.lexists(os.path.join(KONFIG, TIBBER_KONFIG)):
-        alle.append(('tibber_konfig', os.path.join(KONFIG, TIBBER_KONFIG)))
+    if LESER and os.path.lexists(konfig_datei(TIBBER_KONFIG)):   # ZUGANG_APP_V1
+        alle.append(('tibber_konfig', konfig_datei(TIBBER_KONFIG)))
     try:
         r = subprocess.run([PY, '-I', '-B', '-c', _PROBE_CODE] + [x for z in alle for x in z], cwd='/', env={'PATH': pfad_ohne_influx(), 'LANG': 'C.UTF-8'},
                            capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL, **nutzer_kw(ids))
@@ -2709,7 +2732,7 @@ def evcc_datei(u):
 
 def evcc_lage():
     """EVCC_APP_V2: KONFIG/evcc.json = {"url": "http://host[:port]"} -> (url oder None, Grund oder None). Nie ein Wert im Grund."""
-    p = os.path.join(KONFIG, 'evcc.json')
+    p = konfig_datei('evcc.json')   # ZUGANG_APP_V1
     if not os.path.isfile(p):
         return None, 'evcc.json fehlt im Konfigurationsordner der App -- Lesetor ohne --evcc'
     try:
@@ -6338,6 +6361,12 @@ def lage_motor(data):
 RECHNER_DATEI = 'rechner.json'   # OHNE_RECHNER_V2: {"adresse": "host:port"} des Rechners, der bis U4 die Stuetze war (C2 ohne-stuetze legt sie ab)
 
 
+def rechner_da(o):
+    """WAECHTER_OHNE_TABELLE_V1 (Bruder-Paket P2): gibt es an diesem Standort einen Rechner? -> 'ja' (Option stuetze_von gesetzt oder KONFIG/rechner.json
+    liegt, auch kaputt -- dann meldet der Rechner, nie zwei Melder) | 'nein' (die Integration meldet). Geht als ES_RECHNER an motor/waechter.py (V13)."""
+    return 'ja' if str(o.get('stuetze_von') or '').strip() or rechner_adresse() is not None else 'nein'
+
+
 def rechner_adresse():
     """OHNE_RECHNER_V2: KONFIG/rechner.json -> (host, port), None (keine Datei: an diesem Standort kein Rechner) oder 'kaputt'. Wirft nie."""
     p = os.path.join(KONFIG, RECHNER_DATEI)
@@ -6970,12 +6999,16 @@ def dienst():
             stopp.wait(60)
     threading.Thread(target=beobachten, name='beobachten', daemon=True).start()
     threading.Thread(target=prot_pflege, args=(stopp,), name='protokoll', daemon=True).start()   # PROTOKOLL_V1
-    if art == 'eigen' and os.path.isfile(os.path.join(DATA, 'motor', 'waechter_namen.json')):   # WAECHTER_TAKT_V1
+    w_tab = os.path.isfile(os.path.join(DATA, 'motor', 'waechter_namen.json'))
+    if art == 'eigen' and (w_tab or WAECHTER_OHNE_TABELLE):   # WAECHTER_TAKT_V1; WAECHTER_OHNE_TABELLE_V1: auch ohne Standort-Tabelle
         waechter_verweis()
-        log('Waechter des Motors laeuft lesend zu den Minuten %d-59/%d (Standort-Tabelle da)' % (WAECHTER_VERSATZ, WAECHTER_TAKT_MIN))
-        if WAECHTER_MELDET:   # WAECHTER_MELDET_APP_V1 (V13)
+        w_env = dict(motor_umgebung(ad), ES_RECHNER=rechner_da(o))   # WAECHTER_OHNE_TABELLE_V1: wer meldet (motor/waechter.py V13, Feld melder)
+        log('Waechter des Motors laeuft lesend zu den Minuten %d-59/%d (%s; Rechner: %s -- %s)' % (
+            WAECHTER_VERSATZ, WAECHTER_TAKT_MIN, 'Standort-Tabelle da' if w_tab else 'ohne Standort-Tabelle',
+            w_env['ES_RECHNER'], 'es meldet der Rechner' if w_env['ES_RECHNER'] == 'ja' else 'es meldet die Integration'))
+        if WAECHTER_MELDET and w_tab:   # WAECHTER_MELDET_APP_V1 (V13): ohne Tabelle kein Ziel -- er rechnet nur
             log('Waechter des Motors meldet aus der App, sobald sein Schreiber frei ist (schreiber.json: waechter, kein Takt des Rechners) -- sonst rechnet er nur')
-        threading.Thread(target=waechter_takt, args=(stopp, motor_umgebung(ad), kind, sch), name='waechter', daemon=True).start()
+        threading.Thread(target=waechter_takt, args=(stopp, w_env, kind, sch), name='waechter', daemon=True).start()
     elif art == 'eigen':
         log('Waechter des Motors: nicht da (keine Standort-Tabelle waechter_namen.json im Konfigurationsordner der App)')
     an, sh, sp, satz = schatten_lage(o, art)   # KETTE_SCHATTEN_V1 / APP_T4_V4

@@ -468,6 +468,102 @@ def om_felder(antwort, tz, felder):
     return aus, versatz
 
 
+
+# ---------------- WEITBLICK_V1 (19.12.2026, Thread D, Betreiber 19.12. 15:28/15:30: ein gemeinsamer Horizont ueber mehrere Tage, mit Temperatur und Schnee) ----------------
+# Der Waermeplan holt seit WETTER_SPEICHER_V1 7 Tage Open-Meteo, rechnete aber nur 48 h. Jetzt legt er zwei Dinge fuer den gemeinsamen Weitblick
+# des Verteilers (vt_10_weitblick) in den Sensor, beide aus DERSELBEN Antwort (ein Abruf, kein neuer Rufer):
+#  - weit_tage {'JJJJ-MM-TT': {'t': Tagesmittel, 'bedarf_kwh': Waermebedarf}} fuer heute bis +6: der Bedarf ist die B2-Heizgerade des
+#    Tagesmittels (tagesbedarf, dieselbe Rechnung wie die 48 h) mal dem Verhaeltnis 'Bedarf 48 h des Plans / B2-Bedarf derselben 48 h'
+#    (so traegt jeder Folgetag Pumpenfenster, Haus-Kern und NG-Kreis im selben Mass wie der Plan; Verhaeltnis 1 ohne B2-Bedarf).
+#  - weit_schnee: je Tag 24 Zeichen fuer Module unter Schnee ('0' bedeckt = Faktor rest 0,1, '1' frei), zwei Fassungen: 'h' (Start 00:00 wie die
+#    Schneehoehe sagt: >= 1 cm am Boden = bedeckt) und 'h_frei' (frei ab der laufenden Stunde, nur kuenftiger Neuschnee); der Verteiler waehlt nach
+#    der Messung von heute. Stunden in echter Ortszeit (Umstellungstage), Neuschnee auf den Beginn der Stunde (Vorstunden-Summe). Neu bedeckt
+#    ab 0,3 cm Neuschnee je Stunde bei hoechstens +1 C; frei nach 6 Schmelzpunkten (1 je K ueber 0 und Stunde, 1 je 100 W/m2 auf der
+#    Modulebene und Stunde) oder wenn der Boden schneefrei ist (fruehestens 6 h nach dem letzten Neuschnee). Nur Tage mit einem Faktor < 1 stehen drin, ohne Schnee ist es {}.
+#  Gesetzt, nicht gemessen: die Schmelz- und Schneegrenzen. Widerlegt, wenn an einem Tag mit h < 1 die PV mehr als die Haelfte der
+#  Rohprognose liefert (Kanal: pv_faktor.heute_status gegen schnee.status im Verteiler), oder umgekehrt bei h = 1 unter einem Fuenftel.
+#  Wirft nie: ein Fehler -> weit_status FEHLER, alle anderen Felder wie V vorher. Rueckweg: WEITBLICK = False (kein Feld, die Abfrage bleibt).
+WEITBLICK = True
+WEIT_TAGE = 7                  # heute + 6 (so weit die Antwort reicht, WETTER_TAGE)
+SCHNEE_BODEN_M = 0.01          # ab so viel Schnee am Boden gelten die Module zu Beginn als bedeckt (Fassung 'h')
+SCHNEE_NEU_CM = 0.3            # Neuschnee je Stunde, der die Module bedeckt ...
+SCHNEE_T_MAX_C = 1.0           # ... bei hoechstens dieser Temperatur
+SCHMELZ_K = 1.0                # Schmelzpunkte je K ueber 0 und Stunde
+SCHMELZ_G = 0.01               # Schmelzpunkte je W/m2 Modulebene und Stunde (100 W/m2 x 1 h = 1)
+SCHMELZ_SCHWELLE = 6.0         # so viele Schmelzpunkte, dann sind die Module frei
+SCHNEE_REST = 0.1              # PV-Faktor bedeckter Module (Raender, duenne Stellen)
+SCHNEE_BODEN_NACH_H = 6        # der schneefreie Boden gibt die Module erst so viele Stunden nach dem letzten Neuschnee frei (die Schneehoehe des Modells hinkt)
+
+
+def schnee_decke(stunden, T, G, SF, SD, start=None):
+    """WEITBLICK_V1: PV-Faktor je Stunde fuer Module unter Schnee. stunden: Schluessel in Zeitfolge; T (C), G (W/m2 Modulebene),
+    SF (Neuschnee cm), SD (Schneehoehe m) je Schluessel (fehlt ein Wert: 0 bzw. kein Schnee). start: True/False oder None = aus SD
+    der ersten Stunde. -> {schluessel: faktor}. Rein."""
+    aus = {}
+    if not stunden:
+        return aus
+    bedeckt = (float(SD.get(stunden[0]) or 0.0) >= SCHNEE_BODEN_M) if start is None else bool(start)
+    punkte = 0.0; seit_neu = 99
+    for k in stunden:
+        t = float(T.get(k) if T.get(k) is not None else 0.0)
+        seit_neu += 1
+        if float(SF.get(k) or 0.0) >= SCHNEE_NEU_CM and t <= SCHNEE_T_MAX_C:
+            bedeckt = True; punkte = 0.0; seit_neu = 0
+        elif bedeckt:
+            punkte += max(0.0, t) * SCHMELZ_K + max(0.0, float(G.get(k) or 0.0)) * SCHMELZ_G
+            if punkte >= SCHMELZ_SCHWELLE or (seit_neu >= SCHNEE_BODEN_NACH_H and SD.get(k) is not None and float(SD[k]) < SCHNEE_BODEN_M / 2.0):
+                bedeckt = False; punkte = 0.0
+        aus[k] = SCHNEE_REST if bedeckt else 1.0
+    return aus
+
+
+def weit_felder(omj, tz, tag_q, bedarf, bedarf_b2, jetzt):
+    """WEITBLICK_V1 -> {'weit_tage', 'weit_schnee', 'weit_status'} aus der Open-Meteo-Antwort (dieselbe wie die 48 h). jetzt: zeitbewusst
+    (die Ortszeit der Tage kommt aus tz, nicht aus der Uhr des Rechners). weit_schnee knapp: je Tag 24 Zeichen, '0' bedeckt (Faktor rest), '1' frei.
+    Die Stunden der Antwort (fester Versatz) werden ueber UTC in die echte Ortsstunde von tz gelegt (Umstellungstage). Wirft nie."""
+    try:
+        if not WEITBLICK:
+            return {}
+        from zoneinfo import ZoneInfo
+        zone = ZoneInfo(tz)
+        jl = jetzt.astimezone(zone); heute = jl.date()
+        b2 = sum(bedarf_b2 or [])
+        vh = (sum(bedarf) / b2) if b2 > 1.0 else 1.0
+        tage = {}
+        for k in range(WEIT_TAGE):
+            d = (heute + dt.timedelta(days=k)).isoformat()
+            if tag_q.get(d) is None:
+                continue
+            tm = float(tag_q[d])
+            tage[d] = {'t': round(tm, 1), 'bedarf_kwh': round(tagesbedarf(tm) * vh, 1)}
+        f, versatz = om_felder(omj, tz, ('temperature_2m', 'global_tilted_irradiance', 'snow_depth'))
+        f['snowfall'] = vorstunde_auf_beginn(om_felder(omj, tz, ('snowfall',))[0]['snowfall'])   # Neuschnee ist die Summe der Vorstunde (wie die Strahlung)
+
+        def ort(k):   # Schluessel im Rahmen der Antwort -> echte Ortszeit in tz
+            if versatz is None:
+                return k.replace(tzinfo=zone)
+            return (k - versatz).replace(tzinfo=dt.timezone.utc).astimezone(zone)
+        st = sorted(k for k in f['temperature_2m'] if heute <= ort(k).date() < heute + dt.timedelta(days=WEIT_TAGE))
+        sch = {}
+        if st and (any(f['snowfall'].get(k) for k in st) or any(f['snow_depth'].get(k) for k in st)):
+            ab = jl.replace(minute=0, second=0, microsecond=0)
+            for nm, s0, ks in (('h', None, st), ('h_frei', False, [k for k in st if ort(k) >= ab])):   # h_frei: frei JETZT (gemessen), nur kuenftiger Neuschnee
+                fk = schnee_decke(ks, f['temperature_2m'], f['global_tilted_irradiance'], f['snowfall'], f['snow_depth'], s0)
+                je = {}
+                for k in ks:
+                    o = ort(k)
+                    je.setdefault(o.date().isoformat(), ['1'] * 24)[o.hour] = '0' if fk[k] < 1.0 else '1'
+                sch[nm] = {d_: ''.join(v_) for d_, v_ in je.items() if '0' in v_}
+            sch['start'] = 'bedeckt' if float(f['snow_depth'].get(st[0]) or 0.0) >= SCHNEE_BODEN_M else 'frei'
+            sch['rest'] = SCHNEE_REST
+            if not sch['h'] and not sch['h_frei']:
+                sch = {}
+        return {'weit_tage': tage, 'weit_schnee': sch,
+                'weit_status': 'OK: %d Tage (Bedarf x %.2f)%s' % (len(tage), vh, (' . Schnee %d Tage' % len(sch.get('h') or {})) if sch else ' . kein Schnee')}
+    except Exception as ex:
+        return {'weit_status': ('FEHLER: %s: %s' % (type(ex).__name__, ex))[:120]}
+
+
 def plan_schluessel(achse, versatz, tz):
     """Planstunde -> Schluessel im Rahmen der Open-Meteo-Antwort, ueber den ABSOLUTEN
     Zeitpunkt. PLAN48 traegt den Offset je Stunde ('2026-10-25T02:00:00+01:00'), damit
@@ -877,6 +973,7 @@ def selftest():
         'ABBRUCH' in grund and '29.07 12:00' in grund)
 
     selftest_m12(chk)
+    selftest_weitblick(chk)   # WEITBLICK_V1
     # ---- HK_MODELL_V1 ----
     import math
     z0 = dt.datetime(2026, 10, 7, 12, 0, tzinfo=dt.timezone.utc)
@@ -1466,6 +1563,63 @@ def selftest():
     print('SELFTEST %s' % ('BESTANDEN' if ok[0] else 'FEHLGESCHLAGEN'))
     sys.exit(0 if ok[0] else 1)
 
+
+
+def selftest_weitblick(chk):
+    """WEITBLICK_V1: Schneedecke und Folgetage, rein (keine Abfrage)."""
+    _chk = chk
+    chk = lambda n, b, i=None: _chk(n if b else '%s -- %s' % (n, str(i)[:200]), b)   # mit Befund im Namen, wenn es reisst
+    D = lambda h: dt.datetime(2026, 12, 20, 0) + dt.timedelta(hours=h)
+    st = [D(h) for h in range(48)]
+    T0 = {k: -3.0 for k in st}; G0 = {k: 0.0 for k in st}; SF0 = {k: 0.0 for k in st}; SD0 = {k: 0.05 for k in st}
+    f = schnee_decke(st, T0, G0, SF0, SD0)
+    chk('WEITBLICK_V1: Schnee am Boden, Frost, keine Sonne -> bedeckt (0,1) die ganzen 48 h', set(f.values()) == {SCHNEE_REST})
+    G1 = dict(G0); G1.update({D(h): 400.0 for h in (10, 11, 12)})
+    f = schnee_decke(st, T0, G1, SF0, SD0)
+    chk('WEITBLICK_V1: Sonne 400 W/m2 bei Frost -> frei nach 2 Stunden (8 Punkte >= 6), vorher bedeckt',
+        f[D(9)] == SCHNEE_REST and f[D(10)] == SCHNEE_REST and f[D(11)] == 1.0 and f[D(30)] == 1.0)
+    SF1 = dict(SF0); SF1[D(20)] = 2.0
+    f = schnee_decke(st, T0, G1, SF1, SD0)
+    chk('WEITBLICK_V1: Neuschnee 2 cm bei Frost am Abend -> wieder bedeckt bis zum Ende (keine Sonne mehr)', f[D(19)] == 1.0 and f[D(20)] == SCHNEE_REST and f[D(47)] == SCHNEE_REST)
+    T2 = dict(T0); T2[D(21)] = 3.0
+    SF2 = dict(SF1); SF2[D(21)] = 1.0
+    f = schnee_decke(st, T2, G1, SF2, SD0)
+    chk('WEITBLICK_V1: Schneefall bei +3 C bedeckt nicht neu (Regen/Matsch), die Decke von 20 Uhr taut 3 Punkte an', f[D(21)] == SCHNEE_REST)
+    f = schnee_decke(st, T0, G0, SF0, SD0, start=False)
+    chk('WEITBLICK_V1: Fassung h_frei: Start frei, ohne Neuschnee frei', set(f.values()) == {1.0})
+    SD3 = {k: 0.0 for k in st}
+    f = schnee_decke(st, T0, G0, SF0, SD3)
+    chk('WEITBLICK_V1: ohne Schnee am Boden -> frei', set(f.values()) == {1.0})
+    SD4 = dict(SD0); SD4.update({D(h): 0.0 for h in range(30, 48)})
+    f = schnee_decke(st, T0, G0, SF0, SD4)
+    chk('WEITBLICK_V1: Boden schneefrei -> Module frei, auch ohne Schmelzpunkte', f[D(29)] == SCHNEE_REST and f[D(30)] == 1.0)
+    chk('WEITBLICK_V1: leere Stundenliste -> {}', schnee_decke([], {}, {}, {}, {}) == {})
+    # weit_felder auf einer Attrappe der Antwort (Ortszeit, Versatz +1 h)
+    zs = ['2026-12-20T%02d:00' % h for h in range(24)] + ['2026-12-21T%02d:00' % h for h in range(24)]
+    om = {'utc_offset_seconds': 3600, 'hourly': {'time': zs, 'temperature_2m': [-2.0] * 48, 'global_tilted_irradiance': [0.0] * 48,
+                                                    'snowfall': [0.0] * 30 + [1.0] + [0.0] * 17, 'snow_depth': [0.0] * 48}}
+    J = dt.datetime(2026, 12, 20, 0, 30, tzinfo=dt.timezone(dt.timedelta(hours=1)))
+    w = weit_felder(om, 'Europe/Berlin', {'2026-12-20': -2.0, '2026-12-21': 10.0, '2026-12-22': 2.0}, [10.0] * 4, [5.0] * 4, J)
+    chk('WEITBLICK_V1: Folgetage = B2 x Verhaeltnis Plan/B2 (2,0), alle Tage der Antwort (%s)' % w.get('weit_status'),
+        w['weit_tage']['2026-12-20']['bedarf_kwh'] == round(tagesbedarf(-2.0) * 2.0, 1) and w['weit_tage']['2026-12-21']['bedarf_kwh'] == round(tagesbedarf(10.0) * 2.0, 1)
+        and set(w['weit_tage']) == {'2026-12-20', '2026-12-21', '2026-12-22'} and w['weit_status'].startswith('OK'))
+    chk('WEITBLICK_V1: Neuschnee-Summe mit Stempel 06:00 (Vorstunde) -> bedeckt ab 5 Uhr, Boden 0 gibt frei erst nach 6 h (11 Uhr), der 20. fehlt, Start frei, knapp als Zeichen',
+        set(w['weit_schnee']['h']) == {'2026-12-21'} and w['weit_schnee']['h']['2026-12-21'] == '1' * 5 + '0' * 6 + '1' * 13
+        and w['weit_schnee']['h_frei'] == w['weit_schnee']['h'] and w['weit_schnee']['start'] == 'frei' and w['weit_schnee']['rest'] == SCHNEE_REST, w.get('weit_schnee'))
+    omb = dict(om, hourly=dict(om['hourly'], snow_depth=[0.05] * 48, snowfall=[0.0] * 48))
+    J2 = dt.datetime(2026, 12, 20, 10, 15, tzinfo=dt.timezone(dt.timedelta(hours=1)))
+    wb = weit_felder(omb, 'Europe/Berlin', {'2026-12-20': -2.0}, [10.0], [10.0], J2)
+    chk('WEITBLICK_V1: Schnee liegt, Frost, keine Sonne: h bedeckt ab 00:00, h_frei (jetzt gemessen frei) ohne Neuschnee leer',
+        wb['weit_schnee']['h']['2026-12-20'] == '0' * 24 and wb['weit_schnee']['h_frei'] == {} and wb['weit_schnee']['start'] == 'bedeckt', wb.get('weit_schnee'))
+    omu = {'utc_offset_seconds': 7200, 'hourly': {'time': ['2026-10-25T%02d:00' % h for h in range(24)], 'temperature_2m': [-2.0] * 24, 'global_tilted_irradiance': [0.0] * 24,
+                                                     'snowfall': [0.0] * 11 + [1.0] + [0.0] * 12, 'snow_depth': [0.0] * 10 + [0.05] * 14}}
+    wu = weit_felder(omu, 'Europe/Berlin', {}, [1.0], [1.0], dt.datetime(2026, 10, 25, 0, 5, tzinfo=dt.timezone.utc))
+    chk('WEITBLICK_V1: Umstelltag (Antwort mit Sommerzeit-Versatz): Neuschnee-Stempel 11:00 -> Beginn 10:00 (+2) = 09:00 Ortszeit (+1) -- die Ortsstunde aus UTC, nicht die Uhrzeit',
+        (wu.get('weit_schnee') or {}).get('h', {}).get('2026-10-25', '')[:10] == '1' * 9 + '0', wu)
+    om2 = dict(om, hourly=dict(om['hourly'], snowfall=[0.0] * 48))
+    w2 = weit_felder(om2, 'Europe/Berlin', {'2026-12-20': -2.0}, [10.0], [0.0], J)
+    chk('WEITBLICK_V1: ohne Schnee weit_schnee {}, ohne B2-Bedarf Verhaeltnis 1', w2['weit_schnee'] == {} and w2['weit_tage']['2026-12-20']['bedarf_kwh'] == round(tagesbedarf(-2.0), 1))
+    chk('WEITBLICK_V1: kaputte Antwort -> FEHLER, wirft nie', weit_felder(None, 'Europe/Berlin', {}, [], [], J).get('weit_status', '').startswith('FEHLER'))
 
 def selftest_m12(chk):
     """M12_ZEIT_V1: Zeitachse. Attrappen im BELEGTEN Open-Meteo-Format (EIN Offset fuer
@@ -2397,7 +2551,7 @@ def main():
 
     # 3) Open-Meteo: Temperatur, Einstrahlung und das echte Tagesmittel in einem Aufruf
     OM = ('https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f'
-          '&hourly=temperature_2m,shortwave_radiation,global_tilted_irradiance'
+          '&hourly=temperature_2m,shortwave_radiation,global_tilted_irradiance' + (',snowfall,snow_depth' if WEITBLICK else '') +   # WEITBLICK_V1: Schnee aus demselben Abruf
           '&daily=temperature_2m_mean&tilt=%d&azimuth=%d'
           '&timezone=%s&forecast_days=%d'
           % (LAT, LON, SOLAR_TILT, SOLAR_AZIMUT, TZ.replace('/', '%2F'), WETTER_TAGE if WETTER_SPEICHER else 4))
@@ -2456,6 +2610,7 @@ def main():
             #    Stunden des Kalendertages, nicht aus den angeschnittenen Planstunden.
             #    M12_ZEIT_V1: Rechnung unveraendert nach bedarf_vektor() verlegt (Selbsttest).
             bedarf, tage = bedarf_vektor(PLAN_K, t_aussen, T_Q, TAG_Q)
+            BEDARF_B2 = list(bedarf)   # WEITBLICK_V1: der B2-Bedarf der 48 h (Bezug fuer die Folgetage)
             break
         except SystemExit as _ex:
             if _ow == 2 or not WETTER_SPEICHER or WETTER_INFO.get('wetter_quelle') != 'live':
@@ -2822,6 +2977,7 @@ def main():
     ERGEBNIS.update(FS_ERG)
     if OHNE_VORLAGE:   # OHNE_VORLAGE_WF_V1: nur mit Ersatz
         ERGEBNIS['ohne_vorlage'] = '; '.join(OHNE_VORLAGE)
+    ERGEBNIS.update(weit_felder(omj, TZ, TAG_Q, bedarf, BEDARF_B2, dt.datetime.now(dt.timezone.utc)))   # WEITBLICK_V1: Folgetage und Schnee, wirft nie
     ERGEBNIS.update(WETTER_INFO)   # WETTER_SPEICHER_V1: wetter_quelle, wetter_stand, wetter_alter_h, wetter_reicht_bis, wetter_solar, wetter_grund
     # --- WFZEIT_V1 (30.07.2026) ---
     # Der Sensor konnte sein eigenes Alter nicht ausweisen. Das Feld lauf stammt aus

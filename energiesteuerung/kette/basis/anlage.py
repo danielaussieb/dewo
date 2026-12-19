@@ -255,7 +255,7 @@ ANLAGE_V23 (15.12.2026, Paket 13 Bau 2b Strang A, BAU2B_V1 E1/E3/E5/E6, Katalog 
 """
 import json, math, os, re, sys, unicodedata
 
-VERSION = 'ANLAGE_V25'
+VERSION = 'ANLAGE_V26'   # LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 MERGE_APP = True     # ANLAGE_V23 MERGE_APP_V1: False = merge_app gibt die Basis (mit Overlay: Befund 'abgeschaltet') -- Rueckweg sed -i 's/^MERGE_APP = True/MERGE_APP = False/'
@@ -949,6 +949,10 @@ def _pruefe_stellwege():
         except (KeyError, ValueError):   # fehlerhafte dinge bzw. Katalog ohne den Baustein: steht schon vorn
             continue
         wo = ('Baustein %s aus' % b) if b is not None else ('kein Ding am Platz %s' % x['platz'])
+        if x.get('eigen_gewaehlt') is True and w != 'eigen':   # ANLAGE_V26 LADEPUNKTE_V1: hier laeuft der eigene Treiber nur, wenn der Standort ihn waehlt (Stellweg auto) -- kein 'zwei Steller'
+            if w == 'evcc' and not evcc_da:
+                f.append('Stellweg %s: Steller evcc, aber Baustein auto aus (kein evcc an diesem Standort)' % a_)
+            continue
         if w == 'eigen' and not lf:
             f.append('Stellweg %s: Steller eigen, aber %s -- der eigene Treiber laeuft hier nicht' % (a_, wo))
         elif w != 'eigen' and lf and 'eigen' in x['steller'] and not (w == 'ha_profil' and _geraet_waechter(a_)):   # auch ohne Baustein: steht das Ding am Platz, stellen Verteiler und Home Assistant; ANLAGE_V21 GERAET_V1: ausser ha_profil mit einem heilen Geraet mit ha_regel am Stellweg (sein Treiber schreibt nur, wenn die HA-Regel aus ist)
@@ -2482,7 +2486,7 @@ _APP_SCHLUESSEL = ('fassung', 'stand', 'von', 'dinge_dazu', 'stellwege', 'ziele'
 _APP_DING = ('id', 'platz', 'text', 'rollen', 'geraet')   # ein Ding des Overlays; art ist immer verbraucher (ein Geraet ohne Platz)
 EIN_GRUPPEN = ('W\u00e4rmepumpe', 'Puffer', 'Akku', 'Netz', 'Holz', 'Urlaub', 'Ger\u00e4te', 'Sicherheit')   # EINSTELLUNG_V1 (BAU2B par. 2)
 _EIN_SCHLUESSEL = ('bereich', 'einheit', 'fortgeschritten', 'gruppe', 'hinweis', 'id', 'leser', 'rolle', 'schritt', 'text', 'vorgabe')
-_EIN_OPTIONAL = ('nur_rolle',)   # NUR_ROLLE_V1: Felder, die ein Eintrag tragen darf
+_EIN_OPTIONAL = ('nur_rolle', 'nur_mit')   # NUR_ROLLE_V1: Felder, die ein Eintrag tragen darf; NUR_MIT_V1 (20d): nur_mit [Platz, ...] -- die Oberflaeche zeigt den Eintrag nur, wenn der Standort einen davon hat
 _EIN_ID = re.compile(r'^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\Z')
 _MD5_8 = re.compile(r'^[0-9a-f]{8}\Z')
 
@@ -2658,6 +2662,10 @@ def _einstellung_fehler(e, K=None):
     i = e.get('id'); wo = 'Einstellung %s' % (i if isinstance(i, str) else repr(i)); f = []
     if sorted(str(k) for k in e if k not in _EIN_OPTIONAL) != list(_EIN_SCHLUESSEL):   # NUR_ROLLE_V1: dazu darf nur_rolle stehen
         f.append('%s: Schluessel %s statt %s' % (wo, ', '.join(sorted(str(k) for k in e)), ', '.join(_EIN_SCHLUESSEL)))
+    if 'nur_mit' in e:   # NUR_MIT_V1 (20d)
+        nm = e['nur_mit']; KP = K.get('plaetze') if isinstance(K.get('plaetze'), dict) else {}
+        if not isinstance(nm, list) or not nm or any(not isinstance(x, str) or x not in KP for x in nm) or len(set(nm)) != len(nm):
+            f.append('%s: nur_mit -- eine Liste verschiedener Plaetze des Katalogs' % wo)
     if 'nur_rolle' in e:   # NUR_ROLLE_V1
         if not isinstance(e['nur_rolle'], bool):
             f.append('%s: nur_rolle -- true oder false' % wo)
@@ -4293,7 +4301,11 @@ def selftest():
                         for w_ in ('jeder', '', None, 3, True, 'Eigen'):
                             T3 = json.loads(json.dumps(T0)); T3['stellwege'] = {'hausakku': w_}
                             ck(wirft14(T3) == 'ValueError' and len(pruefe()) == len(p0) + 1 and any('unbekannt' in x for x in pruefe()), 'V14: Steller %r -> wirft und ein Befund' % (w_,))
-                        T4 = json.loads(json.dumps(T0)); T4['stellwege'] = {'auto': 'eigen'}
+                        T4 = json.loads(json.dumps(T0)); T4['stellwege'] = {'auto': 'ha_profil'}   # ANLAGE_V26: eigen ist am Stellweg auto jetzt moeglich
+                        if (KK['stellwege'].get('auto') or {}).get('eigen_gewaehlt') is True:   # ANLAGE_V26 LADEPUNKTE_V1
+                            s11(T0); ck(not any(x.startswith('Stellweg auto:') for x in pruefe()) and stellweg('auto')['steller'] == 'evcc', 'V26: Stellweg auto, Vorgabe evcc -- kein Befund zwei Steller (%s)' % [x for x in pruefe() if 'auto' in x])
+                            T4e = json.loads(json.dumps(T0)); T4e['stellwege'] = {'auto': 'eigen'}
+                            s11(T4e); ck(stellweg('auto')['steller'] == 'eigen' and pruefe() == p0, 'V26: Steller eigen am Stellweg auto gueltig (%s)' % pruefe()[-1:])
                         ck(wirft14(T4, 'auto') == 'ValueError' and any('hier nicht moeglich' in x for x in pruefe()), 'V14: Steller, den der Stellweg nicht kennt -> wirft und Befund')
                         T5 = json.loads(json.dumps(T0)); T5['stellwege'] = {'gibt_es_nicht': 'eigen'}
                         s11(T5); ck(pruefe() == p0 + ['Stellweg gibt_es_nicht: nicht im Katalog'] or 'Stellweg gibt_es_nicht: nicht im Katalog' in pruefe() and len(pruefe()) == len(p0) + 1, 'V14: unbekannter Stellweg am Standort -> Befund')
@@ -4973,6 +4985,13 @@ def selftest():
                             ck(n_ == [] and einstellungen()[0].get('nur_rolle') is e_['nur_rolle'], 'NUR_ROLLE_V1: nur_rolle %r -> kein Befund, einstellungen() traegt es %s' % (e_['nur_rolle'], n_[:1]))
                         else:
                             ck(len(n_) == 1 and gut_ in n_[0] and wg(einstellung, e_['id']) == 'ValueError', 'NUR_ROLLE_V1: %s -> Befund %s' % (gut_, n_[:1]))
+                    # NUR_MIT_V1 (20d): nur_mit = Liste verschiedener Plaetze des Katalogs
+                    pl_ = sorted(KK.get('plaetze') or {})[:2]
+                    if pl_:
+                        for nm_, gut_ in ((pl_, True), ([pl_[0]], True), ([], False), (['kein_platz_x'], False), ([pl_[0], pl_[0]], False), ('holz', False)):
+                            K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(nur_mit=nm_)]
+                            s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
+                            ck((n_ == [] and einstellungen()[0].get('nur_mit') == nm_) if gut_ else (len(n_) == 1 and 'nur_mit' in n_[0]), 'NUR_MIT_V1: nur_mit %r -> %s %s' % (nm_, 'gut' if gut_ else 'Befund', n_[:1]))
                     s11(S0); ck(isinstance(einstellungen(), list) and pruefe() == p0, 'V23: der echte Katalog -> einstellungen() leer oder heil %s' % pruefe()[-1:])
                     # MERGE_APP_V1 mit Overlay
                     def ov23(**ueber):
@@ -5113,6 +5132,7 @@ def selftest():
 
 
 MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("        if x.get('eigen_gewaehlt') is True and w != 'eigen':   # ANLAGE_V26", "        if False:   # ANLAGE_V26", 'V26: eigen_gewaehlt hebt zwei Steller auf'),
     ("        hr.add('geraet:' + n)", "        pass", 'V24 GERAET_OHNE_HA_V1: Kennung geraet:<id>'),
     ("not (GERAET_OHNE_HA and isinstance(x, str) and _GERAET_KENNUNG.match(x))", "not (isinstance(x, str) and x.startswith('geraet:'))", 'V24: geraet:<id> nur in der strengen Form'),
     ("    hr = {n: _kennung(n, G[n]) for n in G}", "    hr = {n: set(G[n].get('ha_regel') or []) for n in G}", 'V24: zwei Schreiber -- fremd_aus kennt geraet:<id>'),
