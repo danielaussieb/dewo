@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.22.0
+
+- Neu: ein vollst&auml;ndiges Protokoll. Jede Zeile der App und jedes Laufs tr&auml;gt Uhrzeit, Quelle und eine Lauf-Kennung; je Quelle eine
+  Datei pro Tag, &auml;ltere Tage gepackt. Zusammen h&ouml;chstens 100 MB und 30 Tage &ndash; das &Auml;lteste geht zuerst, und jede K&uuml;rzung
+  steht als Zeile im Protokoll. Ein Log, das zu gro&szlig; wird, wird nicht mehr still gek&uuml;rzt, sondern mit einer Zeile &bdquo;GEKUERZT&ldquo;.
+- &bdquo;Protokoll herunterladen&ldquo; auf der Seite &bdquo;Strom + W&auml;rme&ldquo; (ab Integration 1.19.0, f&uuml;r jeden angemeldeten Nutzer): eine
+  Datei mit Protokoll, Zust&auml;nden, Pl&auml;nen und Fassungen von App und Integration &ndash; oben eine &Uuml;bersicht in Klartext (Zeitraum,
+  Fassungen, L&uuml;cken, Fehler je Quelle), ohne Zugangsdaten.
+
 ## 0.21.0
 
 - Aufger&auml;umt: der Planer tr&auml;gt neun Schalter nicht mehr, die seit Oktober fest an sind, und rechnet etwa ein F&uuml;nftel schneller.

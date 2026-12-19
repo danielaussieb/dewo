@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.19.0 (Integration) und 0.22.0 (App)
+
+- **Protokoll herunterladen:** auf der Seite &bdquo;Strom + W&auml;rme&ldquo; ganz unten, f&uuml;r jeden angemeldeten Nutzer (ohne Anmeldung nie).
+  Eine Datei mit dem Protokoll von App und Integration, Zust&auml;nden, Pl&auml;nen, Entwurf der Einrichtung und den Fassungen aller Dateien;
+  oben eine &Uuml;bersicht in Klartext (Zeitraum, L&uuml;cken, Fehler je Quelle, Uhrvergleich); ohne Zugangsdaten.
+- App: jede Zeile des Protokolls tr&auml;gt Uhrzeit, Quelle und Lauf-Kennung; h&ouml;chstens 100 MB und 30 Tage, jede K&uuml;rzung steht als Zeile da.
+- Integration: eigenes Protokoll unter `/config/energiesteuerung/protokoll/` (&uuml;bersteht Neustarts von Home Assistant).
+- Anleitung neu: der Weg an einem fremden Standort Schritt f&uuml;r Schritt, die Integration &uuml;ber den Marketplace (seit Home Assistant
+  2026.11) statt HACS, Anhalten, Protokoll, Update, R&uuml;ckweg und die Grenzen dieser Fassung.
+- Fassungen: das Repository nannte die Integration 1.18.0 bei demselben Code wie 1.17.0; ab 1.19.0 tragen Repository und eigene Anlage
+  dieselbe Nummer.
+
 ## 0.21.0 (App)
 
 - App: der Planer ist aufger&auml;umt und rechnet schneller; die Pl&auml;ne bleiben gleich. Die &Uuml;berwachung sieht auch kurze Nachlade-Zeilen

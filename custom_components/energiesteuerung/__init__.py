@@ -1,5 +1,7 @@
 # -*- coding: ascii -*-
-"""Energiesteuerung (INTEGRATION_V21, 15.12.2026, Paket 13 Bau 2b: Optionen am Eintrag OPTIONEN_V1, Uebernehmen im Assistenten GERAET_UEBERNEHMEN_V1, Knoepfe Anmelden/Abmelden ANMELDEN_V1, NORMAL_AN_V1, manifest 1.15.0; INTEGRATION_V20, 03.12.2026, Buendel e3412c WP_ANHALTEN_V1 (Knopf und Sensor der Waermepumpe, Feld bereich an den zwei Not-Aus-Kommandos); V19 01.12.2026, Buendel e3312b REKONF_V1 + DIAGNOSE_V1; V18 e3212c SCHUTZ_AUSSEN_V1; V17 e3212a SCHUTZ_V1; V15 24.11.2026, Bauplan S3 Gesicht 1, Buendel e1712a): eine Integration fuer Einrichtung und Gesicht.
+"""Energiesteuerung (INTEGRATION_V24, 19.12.2026, 1.19.0, Paket 19 P2: IPROTOKOLL_V1 -- eigenes Protokoll der Integration unter
+/config/energiesteuerung/protokoll/ und der Download "Protokoll herunterladen" fuer jeden angemeldeten Nutzer (protokoll.py); Schalter PROTOKOLL unten.
+Vorher INTEGRATION_V21, 15.12.2026, Paket 13 Bau 2b: Optionen am Eintrag OPTIONEN_V1, Uebernehmen im Assistenten GERAET_UEBERNEHMEN_V1, Knoepfe Anmelden/Abmelden ANMELDEN_V1, NORMAL_AN_V1, manifest 1.15.0; INTEGRATION_V20, 03.12.2026, Buendel e3412c WP_ANHALTEN_V1 (Knopf und Sensor der Waermepumpe, Feld bereich an den zwei Not-Aus-Kommandos); V19 01.12.2026, Buendel e3312b REKONF_V1 + DIAGNOSE_V1; V18 e3212c SCHUTZ_AUSSEN_V1; V17 e3212a SCHUTZ_V1; V15 24.11.2026, Bauplan S3 Gesicht 1, Buendel e1712a): eine Integration fuer Einrichtung und Gesicht.
 
 Einrichtung (config_flow.py, unveraendert INTEGRATION_V14): der Dialog schreibt nur einen Entwurf nach /config/energiesteuerung/.
 Gesicht (gesicht.py, GESICHT_V1): liegt /config/energiesteuerung/motor.json mit der Adresse des Motors, liest der Eintrag den Motor
@@ -23,14 +25,22 @@ from homeassistant.helpers import config_validation as cv
 
 from . import gesicht as _gesicht
 
+PROTOKOLL = True   # IPROTOKOLL_V1 (INTEGRATION_V24, 1.19.0). Rueckweg: sed -i 's/^PROTOKOLL = True/PROTOKOLL = False/' __init__.py
+
 DOMAIN = 'energiesteuerung'
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if PROTOKOLL:   # IPROTOKOLL_V1: eigenes Protokoll und Download vor dem Gesicht (auch ohne Motor)
+        from . import protokoll as _protokoll
+        await _protokoll.einrichten(hass, entry, _gesicht.VERSION)
     await _gesicht.einrichten(hass, entry)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    if PROTOKOLL:   # IPROTOKOLL_V1
+        from . import protokoll as _protokoll
+        await _protokoll.entladen(hass)
     return await _gesicht.entladen(hass, entry)

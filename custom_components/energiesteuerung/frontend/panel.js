@@ -1,4 +1,6 @@
-// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V11 07.12.2026 e4712a STELLER_STAND_V1: im Block "Steuerung" je Steller-Motor eine Zeile mit seinem
+// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V12 19.12.2026 Paket 19 PROTOKOLL_KNOPF_V1: ganz unten der Abschnitt "Protokoll" fuer JEDEN
+// angemeldeten Nutzer -- Knopf "Protokoll herunterladen" (7 Tage) und "alles": energiesteuerung/protokoll_link liefert einen signierten Pfad, der Browser
+// (auch die Handy-App) laedt ihn als Datei; ein Fehler steht in der Zeile darunter; PANEL_V11 07.12.2026 e4712a STELLER_STAND_V1: im Block "Steuerung" je Steller-Motor eine Zeile mit seinem
 // Stand (angehalten seit/von, je Akku nach Plan oder Grundzustand, Stand seit), aus dem Attribut steller_stand des Sensors Motor schweigt (GESICHT_V14);
 // weicht ein Steller-Motor vom Hauptmotor ab, sagt es die Sonderfall-Zeile, solange es gilt; PANEL_V10 03.12.2026 e3412c WP_ANHALTEN_V1: im Block "Steuerung" direkt unter der Akku-Steuerung die Waermepumpe --
 // Knopf "Waermepumpe anhalten" (jeder, mit Rueckfrage) und angehalten die rote Zeile mit Admin "Waermepumpe wieder nach Plan", ueber dieselben zwei Kommandos
@@ -257,6 +259,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._lernListe = this._el("div", "lernliste", "l\u00e4dt \u2026");
     lern.appendChild(this._lernListe);
     seite.appendChild(lern);
+    seite.appendChild(this._protokollBauen());   // PROTOKOLL_KNOPF_V1 (PANEL_V12)
     this._seite = seite;
     this.shadowRoot.replaceChildren(this._stil(), seite);
     this._gebaut = true;
@@ -491,6 +494,44 @@ class EnergiesteuerungPanel extends HTMLElement {
       const el = this._kacheln[k.id].kachel;
       if (this._raster.children[i] !== el) this._raster.insertBefore(el, this._raster.children[i] || null);
     });
+  }
+
+  // ---- PROTOKOLL_KNOPF_V1 (PANEL_V12): fuer jeden angemeldeten Nutzer; nur das eine lesende Kommando protokoll_link
+  _protokollBauen() {
+    const p = this._el("section", "teil protokollteil");
+    p.setAttribute("data-rolle", "protokoll");
+    p.appendChild(this._el("h2", "", "Protokoll"));
+    const z = this._el("div", "protokoll-zeile");
+    this._pKnopf = this._el("button", "s-knopf", "Protokoll herunterladen (7 Tage)");
+    this._pKnopf.setAttribute("data-rolle", "protokoll-7");
+    this._pKnopf.addEventListener("click", () => this._protokollHolen("7"));
+    this._pAlles = this._el("button", "s-knopf", "alles");
+    this._pAlles.setAttribute("data-rolle", "protokoll-alles");
+    this._pAlles.addEventListener("click", () => this._protokollHolen("alles"));
+    this._pText = this._el("span", "s-text", "eine Datei mit dem Protokoll von App und Integration (ohne Zugangsdaten) \u2013 zum Weiterschicken");
+    this._pText.setAttribute("data-rolle", "protokoll-text");
+    z.append(this._pKnopf, this._pAlles, this._pText);
+    p.appendChild(z);
+    return p;
+  }
+
+  _protokollHolen(tage) {
+    if (!this._hass || !this._hass.callWS || this._pLaeuft) return;
+    this._pLaeuft = true;
+    this._pText.textContent = "wird zusammengestellt \u2026 (das dauert einige Sekunden)";
+    this._hass.callWS({ type: this._domain() + "/protokoll_link", tage: tage }).then((r) => {
+      const a = document.createElement("a");
+      a.href = r.pfad;
+      a.download = "";
+      a.rel = "noopener";
+      a.style.display = "none";
+      this.shadowRoot.appendChild(a);
+      a.click();
+      a.remove();
+      this._pText.textContent = "Download gestartet " + uhrzeit(new Date().toISOString()) + " \u2013 die Datei endet auf .tgz";
+    }).catch((e) => {
+      this._pText.textContent = "Protokoll nicht geholt: " + ((e && e.message) || e);
+    }).finally(() => { this._pLaeuft = false; });
   }
 
   // ---- SCHUTZ_V1 (PANEL_V8), Anordnung PANEL_V9 (e3212c, Nutzer 01.12. 13:22/13:23: "nein bitte ganz unten iwo hin -- nicht in die kopfzeile"):
@@ -876,6 +917,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       .schutz[data-zustand="abweichung"] .s-text { color: var(--warning-color, #ef6c00); font-weight: 600; }
       .steuerung { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; margin: 12px 0 0; }
       .steuerung .st-titel { color: var(--secondary-text-color); }
+      .protokoll-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; }   /* PROTOKOLL_KNOPF_V1 */
       .wp-steuerung { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }   /* WP_ANHALTEN_V1: eine eigene Zeile unter der Akku-Steuerung */
       .wp-steuerung[data-zustand="aktiv"] { background: var(--error-color, #c62828); color: #fff; border-radius: 12px; padding: 6px 12px; font-size: 15px; font-weight: 500; }
       .wp-steuerung[data-zustand="aktiv"] .s-knopf { background: #fff; color: var(--error-color, #c62828); border-color: #fff; font-weight: 600; }

@@ -1,5 +1,15 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V25, 18.12.2026, App 0.21.0, Paket 18 / Nacht 62): start.py selbst unveraendert, die
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V26, 19.12.2026, App 0.22.0, Paket 19 P2; Schalter PROTOKOLL unten,
+Rueckweg sed auf False -- dann wie V25):
+  PROTOKOLL_V1       Das Protokoll der App (basis/protokoll.py Schreiber, Ordner /data/protokoll): jede Zeile mit Zeit, Quelle und Lauf-ID --
+                     zentral hier, kein Skript wird umgebaut. log() schreibt zusaetzlich in die Quelle app (bzw. lesetor/schreibtor/motor);
+                     skript() reicht die Ausgabe des Skripts ueber eine Pipe weiter (TEE_V1): das Log des Skripts bekommt dieselben Zeilen wie
+                     vorher, das Protokoll jede Zeile mit Zeit, Quelle = Name des Skripts und Lauf-ID (<kette.JJJJMMTTTHHMM/>name.<Zeit>.<n>),
+                     dazu je Lauf die Marken LAUF start / LAUF ende rc dauer; der Waechter-Lauf und die Ausgabe des Motors ebenso. Kuerzt ein
+                     Log ueber LOG_MAX_B, steht oben eine Zeile GEKUERZT (vorher still) und eine Marke im Protokoll. Pflege alle 10 min:
+                     Tage gz, 100 MB / 30 Tage, aelteste zuerst, jede Kuerzung eine Zeile. Marken START/STOPP der App. Faellt das Modul aus,
+                     laeuft alles wie V25 (Protokoll aus, Grund im Log).
+Vorher APP_START_V25, 18.12.2026, App 0.21.0, Paket 18 / Nacht 62): start.py selbst unveraendert, die
 Fassung ist die Marke des Pakets -- neu ist der Code der Kette: Verteiler V143 (neun seit Oktober fest gebaute Schalter und ihre toten Zweige weg,
 OPT_UNTER_V1 schnellere Suche; an 260 Eingaengen Byte fuer Byte wie V142), Waechter V11 (LADESCHALTER_KURZ_V1). Rueckweg: die App 0.20.0 (Repository auf
 den vorigen Commit, neu einrichten) und ein --zurueck des Buendels.
@@ -395,6 +405,7 @@ import socket
 import stat
 import subprocess
 import sys
+import select     # PROTOKOLL_V1 (TEE_V1)
 import tempfile   # MERGE_APP_V1
 import threading
 import time
@@ -403,7 +414,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V25'   # V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V26'   # V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -423,8 +434,111 @@ EID_IRGEND = re.compile(r'\b(?:sensor|binary_sensor|switch|number|select|input_n
 IPV4 = re.compile(r'(?<![\d.])(\d{1,3}(?:\.\d{1,3}){3})(?![\d.])')
 
 
-def log(text):
+PROTOKOLL = True   # PROTOKOLL_V1 (APP_START_V26). Rueckweg: sed -i 's/^PROTOKOLL = True/PROTOKOLL = False/' start.py
+PROT_ORDNER = os.path.join(DATA, 'protokoll')
+PROT_PFLEGE_S = 600
+_PROT = [None]           # der Schreiber (basis.protokoll.Schreiber) | False = aus
+_LAUF = threading.local()   # .id = Lauf-ID des laufenden Fadens (Kette)
+_LAUF_N = [0]
+
+
+def prot():
+    """PROTOKOLL_V1: der eine Schreiber oder None (Schalter aus, Modul fehlt). Wirft nie."""
+    if not PROTOKOLL:
+        return None
+    if _PROT[0] is None:
+        try:
+            if APP not in sys.path:
+                sys.path.insert(0, APP)
+            from basis import protokoll as P_
+            _PROT[0] = P_.Schreiber(PROT_ORDNER)
+        except Exception as x:   # noqa: BLE001
+            _PROT[0] = False
+            print('[energiesteuerung] PROTOKOLL aus: %s' % str(x)[:200], flush=True)
+    return _PROT[0] or None
+
+
+def lauf_id(quelle):
+    """PROTOKOLL_V1: <Eltern-ID/>quelle.<JJJJMMTTTHHMMSS>.<n> -- eindeutig im Prozess."""
+    _LAUF_N[0] += 1
+    e = getattr(_LAUF, 'id', None)
+    return '%s%s.%s.%d' % (e + '/' if e else '', quelle.replace('/', '_'), time.strftime('%Y%m%dT%H%M%S'), _LAUF_N[0])
+
+
+def log(text, quelle='app'):
     print('[energiesteuerung] %s' % text, flush=True)
+    p_ = prot()
+    if p_ is not None:
+        p_.zeile(quelle, text, getattr(_LAUF, 'id', '-'))
+
+
+class _Tee:
+    """TEE_V1: liest die Ausgabe eines Kindes aus einer Pipe und schreibt jede Zeile unveraendert in die Log-Datei f (Text) und mit Zeit, Quelle
+    und Lauf-ID ins Protokoll. Faden mit select (nie blockierend ohne Frist); ende() wartet kurz auf den Rest und schliesst die Pipe."""
+
+    def __init__(self, r_fd, f, quelle, lid, echo=False):
+        self.r_fd, self.f, self.quelle, self.lid, self.echo = r_fd, f, quelle, lid, echo
+        self.stopp = threading.Event()
+        self.th = threading.Thread(target=self._lauf, name='tee_' + quelle[:20], daemon=True)
+        self.th.start()
+
+    def _zeile(self, b, nl):
+        t = b.decode('utf-8', 'replace')
+        if self.f is not None:
+            try:
+                self.f.write(t + ('\n' if nl else ''))
+                self.f.flush()
+            except (OSError, ValueError):
+                pass
+        if self.echo:
+            try:
+                sys.stdout.write(t + '\n')
+                sys.stdout.flush()
+            except (OSError, ValueError):
+                pass
+        p_ = prot()
+        if p_ is not None:
+            p_.zeile(self.quelle, t, self.lid)
+
+    def _lauf(self):
+        rest = b''
+        try:
+            while True:
+                try:
+                    rl, _w, _x = select.select([self.r_fd], [], [], 0 if self.stopp.is_set() else 0.5)
+                except (OSError, ValueError):
+                    break
+                if not rl:
+                    if self.stopp.is_set():
+                        break
+                    continue
+                try:
+                    b = os.read(self.r_fd, 65536)
+                except OSError:
+                    break
+                if not b:
+                    break
+                rest += b
+                *zz, rest = rest.split(b'\n')
+                for z in zz:
+                    try:
+                        self._zeile(z, True)
+                    except Exception:   # noqa: BLE001 -- eine Zeile kostet nie den Faden
+                        pass
+            if rest:
+                self._zeile(rest, False)
+        except Exception:   # noqa: BLE001
+            pass
+        finally:
+            try:
+                os.close(self.r_fd)
+            except OSError:
+                pass
+
+    def ende(self, warte=2.0):
+        self.th.join(warte)
+        self.stopp.set()
+        self.th.join(warte)
 
 
 # ---------------------------------------------------------------- T4
@@ -1093,12 +1207,36 @@ def waechter_lauf(env):
     """ein Lauf wie der Takt des Rechners -> (rc, letzte Zeile). Ausgabe nach /data/motor/lauf/waechter.log (ueberschrieben)."""
     lp = os.path.join(DATA, 'motor', 'lauf', 'waechter.log')
     os.makedirs(os.path.dirname(lp), exist_ok=True)
+    p_ = prot()   # PROTOKOLL_V1 (TEE_V1)
+    lid = lauf_id('waechter') if p_ is not None else '-'
+    t0 = time.time()
     with open(lp, 'w', encoding='utf-8') as f:
-        try:
-            rc = subprocess.run([PY, '-B', os.path.join(DATA, 'motor', 'waechter.py'), '--cron'], env=env, cwd=DATA, stdout=f,
-                                stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=WAECHTER_ZEIT_S).returncode
-        except subprocess.TimeoutExpired:
-            rc = 'Zeit %d s' % WAECHTER_ZEIT_S
+        if p_ is None:
+            try:
+                rc = subprocess.run([PY, '-B', os.path.join(DATA, 'motor', 'waechter.py'), '--cron'], env=env, cwd=DATA, stdout=f,
+                                    stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=WAECHTER_ZEIT_S).returncode
+            except subprocess.TimeoutExpired:
+                rc = 'Zeit %d s' % WAECHTER_ZEIT_S
+        else:
+            p_.marke('waechter', 'LAUF %s start --cron' % lid, lid)
+            r_fd, w_fd = os.pipe()
+            try:
+                k_ = subprocess.Popen([PY, '-B', os.path.join(DATA, 'motor', 'waechter.py'), '--cron'], env=env, cwd=DATA, stdout=w_fd,
+                                      stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            except BaseException:
+                os.close(r_fd)
+                raise
+            finally:
+                os.close(w_fd)
+            tee = _Tee(r_fd, f, 'waechter', lid)
+            try:
+                rc = k_.wait(timeout=WAECHTER_ZEIT_S)
+            except subprocess.TimeoutExpired:
+                k_.kill()
+                k_.wait()
+                rc = 'Zeit %d s' % WAECHTER_ZEIT_S
+            tee.ende()
+            p_.marke('waechter', 'LAUF %s ende rc=%s dauer=%.1f' % (lid, str(rc).replace(' ', '_'), time.time() - t0), lid)
     try:
         z = [x for x in open(lp, encoding='utf-8', errors='replace').read().splitlines() if x.strip()]
     except OSError:
@@ -3405,9 +3543,10 @@ def zl_ablage_merken(vorher):
 
 def skript_umgebung(tz, ids=None):
     """Umgebung der Planungs-Skripte -- neu gebaut, nichts aus der Umgebung der App (kein SUPERVISOR_TOKEN, HASSIO_TOKEN, MQTT_*, TIBBER_TOKEN, EVCC_URL).
-    KETTE_NUTZER_V1 (ids): LOGNAME/USER = der Nutzer, TMPDIR im Kettenheim."""
+    KETTE_NUTZER_V1 (ids): LOGNAME/USER = der Nutzer, TMPDIR im Kettenheim. PROTOKOLL_V1: PYTHONUNBUFFERED -- jede Zeile kommt beim Entstehen durch
+    die Pipe, ihr Zeitstempel im Protokoll ist ihre Zeit (sonst trugen alle Zeilen eines Laufs das Laufende; Zweitpruefer e7512a)."""
     env = {'HOME': KETTE, 'PATH': pfad_ohne_influx(), 'LANG': 'C.UTF-8', 'LC_ALL': 'C.UTF-8', 'PYTHONPATH': KETTE,
-           'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONNOUSERSITE': '1', 'HASS_URL': 'http://127.0.0.1:%d' % TOR_PORT, 'HASS_TOKEN': 'lesetor',
+           'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONNOUSERSITE': '1', 'PYTHONUNBUFFERED': '1', 'HASS_URL': 'http://127.0.0.1:%d' % TOR_PORT, 'HASS_TOKEN': 'lesetor',
            'ANLAGE_DIR': os.path.join(DATA, 'anlage'), 'LOGNAME': 'root', 'USER': 'root',
            'ES_SCHATTEN': '1'}   # KETTE_SCHATTEN_V2: die Zulieferer schreiben im Schatten ueber das Lesetor statt ueber MQTT (nur hier gesetzt)
     if tz:
@@ -3555,7 +3694,7 @@ class Schatten:
                 z = z.rstrip('\n')
                 if z:
                     self.tor_letzte = z[:200]
-                    log('LESETOR %s' % z[:300])
+                    log('LESETOR %s' % z[:300], quelle='lesetor')   # PROTOKOLL_V1
         threading.Thread(target=weiterreichen, args=(self.tor,), name='lesetor_log', daemon=True).start()
 
     def tor_zustand(self):
@@ -3688,8 +3827,16 @@ class Schatten:
             fd = _heim_datei_fd(logrel, os.O_RDWR, anlegen=True)
             with os.fdopen(fd, 'r+b') as f:
                 if modus == 'a' and os.fstat(f.fileno()).st_size > LOG_MAX_B:
+                    n_alt = os.fstat(f.fileno()).st_size
                     f.seek(-LOG_REST_B, 2)
                     rest = f.read()
+                    if PROTOKOLL:   # PROTOKOLL_V1: nie still -- ganze Zeilen und eine Zeile GEKUERZT oben, eine Marke im Protokoll
+                        rest = rest[rest.find(b'\n') + 1:]
+                        rest = (b'[energiesteuerung] GEKUERZT %s: %d B vorne weg (Log groesser als %d B)\n'
+                                % (time.strftime('%Y-%m-%dT%H:%M:%S%z').encode('ascii'), n_alt - len(rest), LOG_MAX_B)) + rest
+                        p_ = prot()
+                        if p_ is not None:
+                            p_.marke(name, 'GEKUERZT Log %s: %d B vorne weg' % (logrel, n_alt - len(rest)))
                     f.seek(0)
                     f.truncate()
                     f.write(rest)
@@ -3715,13 +3862,27 @@ class Schatten:
             else:
                 env_.pop('ETA_URL', None)
         t0 = time.time()
+        p_ = prot()   # PROTOKOLL_V1 (TEE_V1)
+        quelle_ = name.replace('/', '_')
+        lid = lauf_id(quelle_) if p_ is not None else '-'
+        tee = None
         with os.fdopen(fd, modus, encoding='utf-8') as f:
             with self.sperre:
                 if self.stopp.is_set():
                     return 'gestoppt', 0.0
-                self.kind = subprocess.Popen(list(vor) + [PY, '-B'] + list(py_opt) + [os.path.join(KETTE, name + '.py')] + list(argumente),   # GRUPPE_GEN24_V1: vor = flock
-                                             env=env_, cwd=KETTE, stdout=f, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                             start_new_session=True, **nutzer_kw(self.ids))   # KETTE_NUTZER_V1
+                ziel = f
+                if p_ is not None:
+                    r_fd, w_fd = os.pipe()
+                    ziel = w_fd
+                    p_.marke(quelle_, 'LAUF %s start %s' % (lid, ' '.join(argumente)[:120]), lid)
+                try:
+                    self.kind = subprocess.Popen(list(vor) + [PY, '-B'] + list(py_opt) + [os.path.join(KETTE, name + '.py')] + list(argumente),   # GRUPPE_GEN24_V1: vor = flock
+                                                 env=env_, cwd=KETTE, stdout=ziel, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                                 start_new_session=True, **nutzer_kw(self.ids))   # KETTE_NUTZER_V1
+                finally:
+                    if p_ is not None:
+                        os.close(w_fd)
+                        tee = _Tee(r_fd, f, quelle_, lid)
             try:
                 rc = self.kind.wait(timeout=zeit)
             except subprocess.TimeoutExpired:
@@ -3730,7 +3891,11 @@ class Schatten:
             finally:
                 with self.sperre:
                     self.kind = None
+            if tee is not None:
+                tee.ende()
         self.reste_beenden(name)   # NUTZER_RESTE_V1
+        if p_ is not None:
+            p_.marke(quelle_, 'LAUF %s ende rc=%s dauer=%.1f' % (lid, str(rc).replace(' ', '_'), time.time() - t0), lid)
         if modus == 'w' and rc != 0:
             try:   # HEIM_FD_V1: Quelle und Ziel nie ueber einen Verweis
                 b_ = _heim_lesen(logrel)
@@ -3779,7 +3944,17 @@ class Schatten:
             k.wait()
 
     def lauf(self, schritt):
-        """STELLEN_V1: jeder Ketten-Lauf haelt die Sperre (der Manager laeuft nie zugleich; NUTZER_RESTE_V1 beendete ihn sonst)."""
+        """STELLEN_V1: jeder Ketten-Lauf haelt die Sperre (der Manager laeuft nie zugleich; NUTZER_RESTE_V1 beendete ihn sonst).
+        PROTOKOLL_V1: die Schritte eines Viertels teilen die Eltern-ID kette.<JJJJMMTTTHHMM> (Beginn des Viertels)."""
+        lt_ = time.localtime()
+        alt_id = getattr(_LAUF, 'id', None)
+        _LAUF.id = alt_id or 'kette.%s%02d' % (time.strftime('%Y%m%dT%H', lt_), lt_.tm_min // 15 * 15)
+        try:
+            return self._lauf_gesperrt(schritt)
+        finally:
+            _LAUF.id = alt_id
+
+    def _lauf_gesperrt(self, schritt):
         with self.kette_sperre:
             if schritt[0] == 'verteiler':   # PLAN_NACH_GERAET_V1: ab hier liest der verteiler den Standort (V23: auch ein Lauf im Schatten erledigte
                 self.vt_start = time.time()   # einen Auftrag; V24 GUTER_PLAN_V1: nur noch vt_gut zaehlt; nach einem App-Neustart laeuft ein Auftrag < 30 min einmal nach)
@@ -6063,7 +6238,7 @@ class Schatten:
             for z in p.stdout:
                 z = z.rstrip('\n')
                 if z:
-                    log('SCHREIBTOR %s' % z[:300])
+                    log('SCHREIBTOR %s' % z[:300], quelle='schreibtor')   # PROTOKOLL_V1
         threading.Thread(target=weiterreichen, args=(self.st_tor,), name='schreibtor_log', daemon=True).start()
 
     def st_tor_wache(self):
@@ -6653,8 +6828,20 @@ def mqtt_zugang(tk):
 
 
 # ---------------------------------------------------------------- Dienst
+def prot_pflege(stopp):
+    """PROTOKOLL_V1: alle PROT_PFLEGE_S Tage packen, Alter und Budget halten (eine Zeile je Kuerzung im Protokoll)."""
+    while not stopp.is_set():
+        p_ = prot()
+        if p_ is not None:
+            p_.pflege()
+        stopp.wait(PROT_PFLEGE_S)
+
+
 def dienst():
-    log('%s startet . Daten %s' % (VERSION, DATA))
+    p_ = prot()   # PROTOKOLL_V1
+    if p_ is not None:
+        p_.marke('app', 'START %s pid %d' % (VERSION, os.getpid()))
+    log('%s startet . Daten %s . Protokoll %s' % (VERSION, DATA, PROT_ORDNER if p_ is not None else 'aus'))
     o = optionen()
     ad = os.path.join(DATA, 'anlage')
     grund = standort(o, ad)
@@ -6698,7 +6885,18 @@ def dienst():
     log('Crontab: in der App keine (der Motor liest im Leselauf 0 Takte); Journal und systemd: nicht da')
     messung_b3(str(o.get('lan_probe') or '').strip())
     m_env = motor_umgebung(ad, evcc=True)   # EVCC_MOTOR_V1
-    kind = subprocess.Popen([PY, '-B', os.path.join(APP, 'motor', 'motor.py'), '--dienst'], env=m_env, cwd=DATA)
+    if prot() is not None:   # PROTOKOLL_V1 (TEE_V1): die Ausgabe des Motors weiter auf stdout und ins Protokoll (Quelle motor)
+        r_m, w_m = os.pipe()
+        try:
+            kind = subprocess.Popen([PY, '-B', os.path.join(APP, 'motor', 'motor.py'), '--dienst'], env=m_env, cwd=DATA, stdout=w_m, stderr=subprocess.STDOUT)
+        except BaseException:
+            os.close(r_m)
+            raise
+        finally:
+            os.close(w_m)
+        _Tee(r_m, None, 'motor', 'motor.%d' % kind.pid, echo=True)
+    else:
+        kind = subprocess.Popen([PY, '-B', os.path.join(APP, 'motor', 'motor.py'), '--dienst'], env=m_env, cwd=DATA)
     log('Motor gestartet (pid %d, Port %d)' % (kind.pid, port))
     if EVCC_MOTOR:   # EVCC_MOTOR_V1: nie die Adresse im Log
         log('Motor: evcc-Adresse aus evcc.json (EVCC_URL, Selbsttest Steller evcc)' if 'EVCC_URL' in m_env else 'Motor: ohne evcc-Adresse (%s)' % evcc_lage()[1])
@@ -6756,6 +6954,7 @@ def dienst():
                 log('MOTOR Zustand nicht lesbar: %s' % type(x).__name__)
             stopp.wait(60)
     threading.Thread(target=beobachten, name='beobachten', daemon=True).start()
+    threading.Thread(target=prot_pflege, args=(stopp,), name='protokoll', daemon=True).start()   # PROTOKOLL_V1
     if art == 'eigen' and os.path.isfile(os.path.join(DATA, 'motor', 'waechter_namen.json')):   # WAECHTER_TAKT_V1
         waechter_verweis()
         log('Waechter des Motors laeuft lesend zu den Minuten %d-59/%d (Standort-Tabelle da)' % (WAECHTER_VERSATZ, WAECHTER_TAKT_MIN))
@@ -6787,6 +6986,8 @@ def dienst():
                 kind.wait()
     rc = kind.returncode
     log('Motor beendet rc %s%s' % (rc, ' (nach Signal)' if stopp.is_set() else ''))
+    if prot() is not None:   # PROTOKOLL_V1
+        prot().marke('app', 'STOPP Motor rc %s%s' % (rc, ' nach Signal' if stopp.is_set() else ''))
     nach_signal = stopp.is_set()
     for s_ in sch:
         s_.ende()

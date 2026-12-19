@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""Gesicht der Energiesteuerung (GESICHT_V22 REGISTRY_PUTZ_V1, 17.12.2026, Paket 17; GESICHT_V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1, 15.12.2026, Paket 13 Bau 2b; GESICHT_V19 SATZ_ANZEIGE_V1, 14.12.2026, Paket 11; GESICHT_V18 PROFIL_MERK_V1, 13.12.2026, Paket 9; GESICHT_V17 PROFIL_SCHUTZ_V1, 13.12.2026, Bau 1b; GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
+"""Gesicht der Energiesteuerung (GESICHT_V23 IPROTOKOLL_V1, 19.12.2026, Paket 19: jeder POST an den Motor eine Zeile im Protokoll der Integration; GESICHT_V22 REGISTRY_PUTZ_V1, 17.12.2026, Paket 17; GESICHT_V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1, 15.12.2026, Paket 13 Bau 2b; GESICHT_V19 SATZ_ANZEIGE_V1, 14.12.2026, Paket 11; GESICHT_V18 PROFIL_MERK_V1, 13.12.2026, Paket 9; GESICHT_V17 PROFIL_SCHUTZ_V1, 13.12.2026, Bau 1b; GESICHT_V16 GERAETE_GESICHT_V1, 12.12.2026, Bau 1 Geraetekern; GESICHT_V15 PLAN_MOTOR_V1, 09.12.2026, e5512b; GESICHT_V14 STELLER_STAND_V1, 07.12.2026, e4712a; GESICHT_V13 STELLER_MOTOR_V1, 07.12.2026, e4512b; GESICHT_V12 STELLER_AUSSEN_V1, 07.12.2026, e4412c; GESICHT_V11 WP_ANHALTEN_V1, 03.12.2026, e3412c; GESICHT_V8 SCHUTZ_V1, 01.12.2026, e3212a; V7 e2612a; V6 e2412a; V5 e2312a Gruppen, V4 e2212a Anordnung, V3 e1912b S6/S7 lesend, V2 Prototyp e1912a, V1 S3 e1712a).
 
 V22 (17.12.2026, Paket 17, manifest 1.17.0): REGISTRY_PUTZ_V1 -- Sensor und Knoepfe je Geraet (unique_id motor_geraet_<id>, motor_anmelden_<id>,
 motor_abmelden_<id>) wurden nur angelegt, nie aus der Entity-Registry genommen: nach jedem Entfernen eines Geraets blieb ein 'nicht verfuegbar'
@@ -189,7 +189,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V22'   # V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V23'   # V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -601,6 +601,24 @@ def katalog_stellwege(pfad: str = KATALOG_DATEI) -> list[str]:
     return [n for n, v in sw.items() if isinstance(v, dict) and isinstance(v.get('test'), list) and v['test'] and v.get('baustein')]   # GERAETE_GESICHT_V1: + baustein
 
 
+def _prot(text: str) -> None:
+    """IPROTOKOLL_V1 (GESICHT_V23): eine Zeile ins Protokoll der Integration (nie ins HA-Log); ohne das Modul nichts."""
+    try:
+        from .protokoll import prot
+        prot(text)
+    except Exception:   # noqa: BLE001
+        pass
+
+
+def _body_kurz(body: dict[str, Any]) -> str:
+    """IPROTOKOLL_V1: nur die Felder, die sagen WAS geschah (nie ein Wert mit Geheimnis-Namen), hoechstens 200 Zeichen."""
+    try:
+        return json.dumps({k: v for k, v in (body or {}).items() if k in ('stellweg', 'scharf', 'bereich', 'von', 'an', 'geraet', 'aktion')},
+                          ensure_ascii=True, sort_keys=True)[:200]
+    except (TypeError, ValueError):
+        return '-'
+
+
 async def motor_senden(session: aiohttp.ClientSession, adresse: str, pfad: str, body: dict[str, Any], schluessel: str) -> dict[str, Any]:
     """SCHUTZ_V1: der EINE Schreibweg an den Motor. POST adresse+pfad (nur die drei Schreib-Pfade) mit JSON body und dem Schluessel im Kopf, Timeout ZEIT_S.
     200 -> die Antwort des Motors; 409 -> {'ok': False, 'grund': ...} (der Motor sagt nein, Klartext fuer alle im Haus); sonst HomeAssistantError."""
@@ -617,9 +635,12 @@ async def motor_senden(session: aiohttp.ClientSession, adresse: str, pfad: str, 
                 except ValueError:
                     d = None
     except TimeoutError as x:
+        _prot('MOTOR POST %s %s -> keine Antwort binnen %d s' % (pfad, _body_kurz(body), ZEIT_S))
         raise HomeAssistantError('Motor antwortet nicht (keine Antwort binnen %d s)' % ZEIT_S) from x
     except aiohttp.ClientError as x:
+        _prot('MOTOR POST %s %s -> %s' % (pfad, _body_kurz(body), type(x).__name__))
         raise HomeAssistantError('Motor antwortet nicht (%s)' % type(x).__name__) from x
+    _prot('MOTOR POST %s %s -> HTTP %s%s' % (pfad, _body_kurz(body), status, (' ' + str(d.get('grund') or d.get('fehler') or '')[:160]) if isinstance(d, dict) and (d.get('grund') or d.get('fehler')) else ''))   # IPROTOKOLL_V1
     if status == 409 and isinstance(d, dict):
         return {'ok': False, 'grund': str(d.get('grund') or 'vom Motor abgelehnt')[:300]}
     if neu and status == 400 and isinstance(d, dict):   # MOTOR_PFADE_V1: der Motor nennt den Befund (Overlay nicht geschrieben, Form falsch)

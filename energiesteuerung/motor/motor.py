@@ -1,5 +1,13 @@
 # -*- coding: ascii -*-
-"""motor.py -- MOTOR_V18 (17.12.2026, Bau 3 Nacht, Befunde des Durchlaufs 16.12. 20:25 am Referenzstandort; Schalter unten, Rueckweg sed auf False -- dann wie V17):
+"""motor.py -- MOTOR_V19 (19.12.2026, Paket 19 P2 Protokoll-Export; Schalter PROTOKOLL unten, Rueckweg sed auf False -- dann wie V18):
+  PROTOKOLL_EXPORT_V1 GET /api/v1/protokoll?tage=N|alles (N 1..400, Vorgabe 7) -- nur LAN UND mit dem Schluessel im Kopf X-Motor-Schluessel
+                    (wie POST; falscher/fehlender Kopf 401); liegt am Motor kein Schluessel (Pruefstandort), auch ohne Kopf (Schalter
+                    PROTOKOLL_OHNE_SCHLUESSEL; aus: 503); hoechstens ein Export zugleich (sonst 429). Antwort: ein tgz
+                    (basis/protokoll.py export: UEBERSICHT, Luecken, Fassungen mit md5 von /app und dem Kettenheim, Protokoll-Tage der App,
+                    Zustaende, Standort, Plaene, Lauf-Logs, Mitschnitte des Planers der juengsten Tage, INDEX, MD5SUMS, FEHLT), ohne Geheimnisse
+                    (Schluessel des Motors, geheime Umgebung, Werte der Zugangsdateien im Konfigurationsordner werden geschwaerzt; ein Glied mit
+                    Fund faellt heraus). Kopf X-Protokoll-Info (JSON, ascii) und X-App-Zeit (Uhrvergleich der Integration). Liest nur.
+motor.py -- MOTOR_V18 (17.12.2026, Bau 3 Nacht, Befunde des Durchlaufs 16.12. 20:25 am Referenzstandort; Schalter unten, Rueckweg sed auf False -- dann wie V17):
   PLAN_ANMELDUNG_V1 auch ein wirksames POST /api/v1/anmeldung (an, oder ab mit liegendem Eintrag) legt <Motor-Ordner>/plan_auftrag.json ab
                     (PLAN_ANSTOSS_V1, Grund 'anmeldung <sw> an|ab') -- sonst hielt eine Anmeldung bis zum naechsten Viertel nichts aus (der Planer legt
                     den Start erst mit dem naechsten Plan). Ohne Wirkung (ab ohne Eintrag, abgelehnt) kein Auftrag. Schalter PLAN_ANMELDUNG.
@@ -231,7 +239,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V18'   # PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V19'   # PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -279,6 +287,11 @@ PROBE_WP_REGELN = ('stiebel_wpm_sg4_v1',)   # PROBE_V1: wie basis/treiber_geraet
 STANDORT_APP = True   # STANDORT_APP_V1 (MOTOR_V16). Rueckweg: sed -i 's/^STANDORT_APP = True/STANDORT_APP = False/' motor/motor.py
 STELLWEG_TEST_APP = True   # STELLWEG_TEST_APP_V1 (MOTOR_V16). Rueckweg: sed -i 's/^STELLWEG_TEST_APP = True/STELLWEG_TEST_APP = False/' motor/motor.py
 ANMELDUNG = True   # ANMELDUNG_V1 (MOTOR_V16). Rueckweg: sed -i 's/^ANMELDUNG = True/ANMELDUNG = False/' motor/motor.py
+PROTOKOLL = True   # PROTOKOLL_EXPORT_V1 (MOTOR_V19). Rueckweg: sed -i 's/^PROTOKOLL = True/PROTOKOLL = False/' motor/motor.py
+PROTOKOLL_PFAD = '/api/v1/protokoll'   # PROTOKOLL_EXPORT_V1: lesend, aber nur mit Schluessel (der Export traegt Standort und Logs)
+PROTOKOLL_TAGE_MAX = 400
+PROTOKOLL_OHNE_SCHLUESSEL = True   # PROTOKOLL_EXPORT_V1: liegt am Motor KEIN Schluessel (Pruefstandort; ein Standort, dessen Schluessel fehlt), gibt er den
+# Export auch ohne Kopf (nur LAN wie jedes GET) -- gerade dann braucht man das Protokoll; mit Schluessel nur mit dem Schluessel. Rueckweg sed auf False (503).
 KLARTEXT_ZUSTAND = True   # KLARTEXT_ZUSTAND_V1 (MOTOR_V16). Rueckweg: sed -i 's/^KLARTEXT_ZUSTAND = True/KLARTEXT_ZUSTAND = False/' motor/motor.py
 ERSETZEN_TEST = True   # ERSETZEN_TEST_V1 (MOTOR_V16, ZP M3). Rueckweg: sed -i 's/^ERSETZEN_TEST = True/ERSETZEN_TEST = False/' motor/motor.py
 EINSTELLUNG_ROLLE = True   # EINSTELLUNG_ROLLE_V1 (MOTOR_V16, ZP M2). Rueckweg: sed -i 's/^EINSTELLUNG_ROLLE = True/EINSTELLUNG_ROLLE = False/' motor/motor.py
@@ -1226,6 +1239,7 @@ class Motor:
         self.mtime = mtime or self._mtime
         self.laut = laut
         self.lock = threading.RLock()
+        self.protokoll_sperre = threading.Lock()   # PROTOKOLL_EXPORT_V1: hoechstens ein Export zugleich
         self.stop = threading.Event()
         self.takte, self.crontab = [], {'md5': None, 'zeilen': 0, 'gelesen_um': None, 'quelle': 'crontab -l'}
         self.offen = {}            # minute_epoch -> [Takt]
@@ -1731,6 +1745,37 @@ class Motor:
                 del self.zaehl[k]
 
     # -- Zustand
+    def protokoll_export(self, tage, schluessel):
+        """PROTOKOLL_EXPORT_V1: -> (tgz bytes, info). Geheim sind: der Schluessel, Umgebungswerte mit geheimen Namen, Werte der Zugangsdateien im
+        Konfigurationsordner der App (ES_KONFIG, Vorgabe /config) und unter HOME (Punkt-Dateien, Namen mit token/passw/..., tibber/gen24/eta/evcc)."""
+        try:
+            from basis import protokoll as P
+        except ImportError:
+            sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            from basis import protokoll as P
+        dateien = []
+        for o in (os.environ.get('ES_KONFIG') or '/config', self.home, self.ort, os.path.join(self.home, 'anlage')):
+            try:
+                for n in sorted(os.listdir(o)):
+                    p = os.path.join(o, n)
+                    if os.path.isfile(p) and not os.path.islink(p) and P.GEHEIM_NAME.search(n):
+                        dateien.append(p)
+            except OSError:
+                pass
+        geheim = P.geheime_werte(dict(os.environ), dateien, extra=(schluessel,))
+        try:
+            z = self.zustand()
+        except Exception as x:   # noqa: BLE001
+            z = {'fehler': str(x)[:200]}
+        with self.lock:
+            urteile = list(self.urteile[-500:])
+        app = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        wurzeln = {'app': app}
+        if os.path.realpath(self.steller_home) != os.path.realpath(self.home):
+            wurzeln['kettenheim'] = self.steller_home
+        return P.export(self.home, tage=tage, geheim=geheim, zusatz={'motor': z, 'laeufe': urteile, 'motor_version': VERSION},
+                        wurzeln=wurzeln)
+
     def zustand(self):
         jetzt = self.uhr()
         with self.lock:
@@ -3408,12 +3453,54 @@ class Motor:
                         d = dict(basis, fassung=s_['fassung'], stand=basis['um'], dateien=s_['dateien'], verweigert=s_['verweigert'])
                     elif u.path == '/api/v1/stuetze/datei':   # STUETZE_V1
                         return self._stuetze_datei(u, basis, kopf_nur)
+                    elif PROTOKOLL and u.path == PROTOKOLL_PFAD:   # PROTOKOLL_EXPORT_V1 (V19)
+                        return self._protokoll(u, basis, kopf_nur)
                     else:
                         return self._antwort(404, dict(basis, fehler='unbekannt: %s' % u.path), kopf_nur)
                 except Exception as e:
                     motor.fehl('HTTP %s: %s' % (u.path, e))
                     return self._antwort(500, dict(basis, fehler=str(e)[:200]), kopf_nur)
                 return self._antwort(200, d, kopf_nur)
+
+            def _protokoll(self, u, basis, kopf_nur):   # PROTOKOLL_EXPORT_V1: nur mit Schluessel, einer zugleich
+                s = schluessel_lesen(motor.ort)
+                if s is None and (not PROTOKOLL_OHNE_SCHLUESSEL or os.path.lexists(os.path.join(motor.ort, SCHLUESSEL_DATEI))):
+                    # ohne Kopf nur, wenn wirklich KEINE Schluesseldatei liegt -- eine unlesbare oder falsche ist kein Freibrief (Zweitpruefer e7512a)
+                    return self._antwort(503, dict(basis, fehler='kein Schluessel am Motor'), kopf_nur)
+                if s is not None:   # mit Schluessel am Motor: nur mit dem Schluessel im Kopf (wie POST)
+                    k = self.headers.get(SCHLUESSEL_KOPF) or ''
+                    if not hmac.compare_digest(k.encode('utf-8', 'replace'), s.encode('ascii')):
+                        return self._antwort(401, dict(basis, fehler='Schluessel falsch'), kopf_nur)
+                q = parse_qs(u.query, keep_blank_values=True)
+                if set(q) - {'tage'} or len(q.get('tage') or ['7']) != 1:
+                    return self._antwort(400, dict(basis, fehler='nur tage'), kopf_nur)
+                t_ = (q.get('tage') or ['7'])[0]
+                if t_ == 'alles':
+                    tage = None
+                else:
+                    try:
+                        tage = int(t_)
+                    except ValueError:
+                        return self._antwort(400, dict(basis, fehler='tage ist keine Zahl'), kopf_nur)
+                    if not 1 <= tage <= PROTOKOLL_TAGE_MAX:
+                        return self._antwort(400, dict(basis, fehler='tage 1..%d oder alles' % PROTOKOLL_TAGE_MAX), kopf_nur)
+                if not motor.protokoll_sperre.acquire(blocking=False):
+                    return self._antwort(429, dict(basis, fehler='ein Export laeuft schon'), kopf_nur)
+                try:
+                    b, info = motor.protokoll_export(tage, s or '')
+                finally:
+                    motor.protokoll_sperre.release()
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/gzip')
+                self.send_header('Content-Length', str(len(b)))
+                self.send_header('X-Protokoll-Info', json.dumps(info, ensure_ascii=True, sort_keys=True, default=str)[:3000])
+                self.send_header('X-App-Zeit', '%.3f' % time.time())
+                self.send_header('X-Protokoll-Ohne-Schluessel', '1' if s is None else '0')
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                if not kopf_nur:
+                    self.wfile.write(b)
+                return None
 
             def _stuetze_datei(self, u, basis, kopf_nur):   # STUETZE_V1: nur ein Pfad, den /api/v1/stuetze in diesem Augenblick listet
                 q = parse_qs(u.query, keep_blank_values=True)

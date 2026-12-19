@@ -184,6 +184,18 @@ einem Standort ohne eigenen Rechner, siehe unten). Dazu je Art des Standorts:
   `kette_status.json`. Die Auskunft des Lesetors (Plan, Stand, abgelegte Schreibversuche) ist wie der Motor nur im internen Netz
   erreichbar und nur lesend.
 
+## Protokoll (neu in 0.22.0)
+
+- Ordner `protokoll/` in den Daten der App: je Quelle (`app`, `motor`, `lesetor`, `schreibtor`, `waechter` und je Skript der Kette, des Kerns, der
+  Leser und der Ger&auml;te) eine Datei pro Tag; jede Zeile `Zeit Lauf-Kennung Text`, je Lauf die Marken `=== LAUF <Kennung> start` und
+  `=== LAUF <Kennung> ende rc=.. dauer=..`, dazu `=== START`/`=== STOPP` der App. Abgeschlossene Tage gepackt (`.log.gz`).
+- H&ouml;chstens 100 MB und 30 Tage; das &Auml;lteste geht zuerst, jede K&uuml;rzung steht als Zeile `=== GEKUERZT` in der Quelle `protokoll`. Eine
+  Quelle, die an einem Tag mehr als 16 MB schreibt, wird bis Mitternacht gedrosselt (eine Zeile `GEDROSSELT`, am n&auml;chsten Tag die Zahl).
+- Die Logs der Skripte bleiben wie bisher; wird eines zu gro&szlig;, steht oben eine Zeile `GEKUERZT` (vorher still).
+- Herunterladen &uuml;ber die Integration (ab 1.19.0, &bdquo;Protokoll herunterladen&ldquo;): der Motor packt auf Anfrage mit dem Schl&uuml;ssel
+  (`GET /api/v1/protokoll`) die Tage, Zust&auml;nde, Pl&auml;ne, Standort, Lauf-Logs, Mitschnitte der j&uuml;ngsten Tage und die Fassungen aller
+  Code-Dateien mit Pr&uuml;fsumme; Zugangsdateien nie, bekannte Geheimnisse geschw&auml;rzt. Schalter `PROTOKOLL` in `start.py` und `motor/motor.py`.
+
 ## Update und R&uuml;ckweg
 
 Kein Auto-Update. Vor jedem Update ein Teil-Backup der App; es ist der einzige R&uuml;ckweg, weil die Daten mit jeder

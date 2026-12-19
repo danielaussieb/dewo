@@ -1,113 +1,163 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Daniels Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.21.0
-(App) mit der Integration aus demselben Repository.
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.22.0 (App) mit der Integration 1.19.0 aus
+demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
+seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
-## Installation
+## Voraussetzungen
 
-Voraussetzung: Home Assistant OS mit Home Assistant 2026.11 oder neuer, ein Ger&auml;t mit 64-Bit-ARM oder x86-64.
+- Home Assistant OS (mit Apps, fr&uuml;her &bdquo;Add-ons&ldquo;) auf einem Ger&auml;t mit 64-Bit-ARM oder x86-64.
+- Home Assistant 2026.11 oder neuer; empfohlen 2026.12.2 oder neuer.
+- Ein Konto mit Administrator-Rechten f&uuml;r Installation und Einrichtung. Die Seite &bdquo;Strom + W&auml;rme&ldquo;, &bdquo;Anhalten&ldquo; und
+  &bdquo;Protokoll herunterladen&ldquo; gehen auch ohne Admin-Rechte.
+- F&uuml;r die Integration &uuml;ber den Marketplace: ein GitHub-Konto (kostenlos). Ohne GitHub-Konto geht es von Hand (Schritt 3b).
+- evcc ist nicht n&ouml;tig. Wer evcc betreibt, kann es sp&auml;ter der App bekannt machen.
 
-1. **Repository eintragen:** Einstellungen &rarr; Apps &rarr; App-Store &rarr; Men&uuml; (drei Punkte) &rarr; Repositories &rarr;
-   `https://github.com/danielaussieb/dewo` eintragen und hinzuf&uuml;gen.
-2. **App installieren:** im App-Store &bdquo;DEWO Energiesteuerung&ldquo; &ouml;ffnen und installieren. Das Ger&auml;t baut die App
-   dabei selbst; das dauert je nach Ger&auml;t eine halbe bis einige Minuten.
-3. **Integration installieren:** den Ordner `custom_components/energiesteuerung` aus dem Repository nach
-   `/config/custom_components/` kopieren &ndash; oder in HACS das Repository mit derselben Adresse als &bdquo;Integration&ldquo;
-   eintragen und installieren. Danach Home Assistant neu starten.
-4. **App starten:** in den Einstellungen der App entweder den Schalter &bdquo;pruefstandort&ldquo; einschalten (Attrappen zum
-   Ausprobieren) oder deinen Standort als `anlage.json` in den Konfigurationsordner der App legen (siehe unten), dann starten.
-5. **Best&auml;tigen:** Home Assistant meldet unter Einstellungen &rarr; Ger&auml;te &amp; Dienste &bdquo;Energiesteuerung
-   gefunden&ldquo;. Best&auml;tigen &ndash; danach steht die Seite &bdquo;Strom + W&auml;rme&ldquo; in der Seitenleiste.
+## App installieren
 
-## Was diese Fassung tut und was nicht
+1. Einstellungen &rarr; Apps &rarr; App-Store &rarr; Men&uuml; (drei Punkte oben rechts) &rarr; **Repositories** &rarr;
+   `https://github.com/danielaussieb/dewo` eintragen &rarr; Hinzuf&uuml;gen.
+2. Im App-Store &bdquo;DEWO Energiesteuerung&ldquo; &ouml;ffnen &rarr; **Installieren**. Das Ger&auml;t baut die App dabei selbst; das dauert je nach Ger&auml;t
+   eine halbe bis einige Minuten.
+3. Im Reiter **Konfiguration** der App: f&uuml;r den ersten Start den Schalter `pruefstandort` **einschalten** (Pr&uuml;fstandort aus Attrappen &ndash;
+   damit startet die App, bevor dein eigener Standort &uuml;bernommen ist, siehe &bdquo;Einrichtung&ldquo;).
+4. **Starten.** Im Reiter **Protokoll** der App steht nach etwa einer Minute &bdquo;Motor lebt&ldquo;.
 
-- Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; Zusatzakku, Hausakku und Ladeziel stellt sie nur, wenn sie hier eingerichtet sind und der eigene Rechner sie nicht stellt**: der Motor l&auml;uft als **Leselauf**, er schreibt an kein Ger&auml;t und
-  nicht an Home Assistant. &bdquo;Scharf&ldquo; ist immer aus.
-- **Der Schatten** (Option `stuetze_von`; leer hei&szlig;t seit App 0.13.0 &bdquo;Planer mit dem Code aus der App&ldquo;, ganz aus nur am Pr&uuml;fstandort): wer die Steuerung schon auf einem eigenen Rechner im Heimnetz betreibt,
-  kann den Planer in der App mitrechnen lassen. Die App holt dann den Planer-Code und seine Eingangsdateien vom Motor dieses Rechners
-  (nur lesend, nur im Heimnetz), rechnet alle 15 Minuten denselben Plan noch einmal und legt ihn in ihren eigenen Daten ab &ndash; zum
-  Vergleich mit dem Plan des Rechners. Seit App 0.5.0 rechnet sie dabei auch die 48-Stunden-Reihe (PV, Hausverbrauch, Preise je
-  Stunde) und den W&auml;rmeplan selbst; Prognosemodell und Lerner, Strompreise, Grundlast, K&auml;lte-Vorschau und Ger&auml;te-Angaben
-  kommen weiter vom Rechner (die App liest sie aus Home Assistant). Liefert der Rechner die zwei neuen Teile noch nicht, rechnet die
-  App wie 0.4.0 und sagt es im Status. Der Planer erreicht Home Assistant nur &uuml;ber ein **Lesetor**: lesen ja, jeder Schreibversuch
-  wird abgelegt statt weitergegeben; der Zugang der App wird ihm auf keinem &uuml;blichen Weg gegeben. Der Schatten schreibt nichts an
-  Home Assistant und stellt kein Ger&auml;t. Am Pr&uuml;fstandort l&auml;uft er nie.
-  Seit 0.6.0 l&auml;uft der Planer-Code unter einem **eigenen Nutzer ohne Rechte** (`kette`): er kann den Zugang der App nicht lesen
-  (die App pr&uuml;ft das bei jedem Start des Lesetors selbst &ndash; gelingt die Probe nicht, rechnet der Schatten nicht) und schreibt
-  nur in seinen eigenen Ordner; das Lesetor bekommt den Zugang &uuml;ber eine Pipe, nicht &uuml;ber die Umgebung.
-  Die Grenze dieser Zusage: der Planer-Code kommt von deinem eigenen Rechner und kann ins Heimnetz verbinden. Darum `stuetze_von` nur auf den eigenen Rechner im eigenen Netz zeigen lassen.
-  Seit App 0.13.0 liegt der Planer-Code in der App selbst: ohne `stuetze_von` rechnet der Planer am eigenen Standort mit ihm, ganz ohne
-  Rechner; was sonst vom Rechner k&auml;me (`eta.json`, `startwerte.json`, `verbraucher_profile.json`, `marken.json`), liegt dann im Konfigurationsordner der App
-  (Einzelheiten in der Anleitung der App).
-  Seit App 0.6.0 liest der Planer auch **evcc** &uuml;ber das Lesetor (nur lesend), wenn im Konfigurationsordner der App eine
-  Datei `evcc.json` (Rechte 0600) mit `{"url": "http://<evcc>:7070"}` liegt; ohne sie l&auml;uft alles andere, der Status nennt den Grund.
-- Standort: entweder der **Pr&uuml;fstandort aus Attrappen** (Schalter &bdquo;pruefstandort&ldquo;) oder **dein eigener Standort**
-  als Datei `anlage.json` im Konfigurationsordner der App (unter Home Assistant OS `/addon_configs/<Kennung der App>/`). Ein
-  eigener Standort startet nur im Leselauf, ohne Ger&auml;teadresse (der Eintrag `adressen` leer, keine IP und keine URL in der
-  Datei) und ohne Ger&auml;te-Selbsttest &ndash; der Motor fragt dann kein Ger&auml;t direkt, nur Home Assistant.
-- Die App verweigert den Start (Protokoll &bdquo;VERWEIGERT&ldquo;), wenn das nicht gilt, wenn ein Stellweg nicht als &bdquo;nicht
-  scharf&ldquo; eingetragen ist, oder wenn eine Freigabe-Markierung, ein Stellweg-Test oder ein Schl&uuml;ssel des Schreibwegs in den
-  Daten der App liegt.
-- Was es in der App nicht gibt (Zeitplan des Rechners, Systemprotokoll, Ger&auml;te-Selbsttest), meldet der Motor als
-  &bdquo;nicht da&ldquo; &ndash; nicht als Fehler.
+## Integration installieren
+
+**3a &Uuml;ber den Marketplace (mit GitHub-Konto):**
+
+1. Einstellungen &rarr; **Marketplace**. Beim ersten Mal den Hinweis best&auml;tigen. F&uuml;r eigene Repositories will der Marketplace ein verbundenes
+   GitHub-Konto: er zeigt einen Code, den du auf github.com eingibst (er bekommt keinen Zugriff auf private Repositories).
+2. Oben rechts **&bdquo;&Uuml;ber Link hinzuf&uuml;gen&ldquo;** &rarr; `https://github.com/danielaussieb/dewo` &rarr; als Typ **Integration** w&auml;hlen &rarr; Hinzuf&uuml;gen.
+3. &bdquo;DEWO Energiesteuerung&ldquo; &ouml;ffnen &rarr; **Herunterladen**. Danach Home Assistant neu starten, wenn er es anbietet.
+
+**3b Von Hand (ohne GitHub-Konto):** den Ordner `custom_components/energiesteuerung` aus diesem Repository nach
+`/config/custom_components/energiesteuerung` kopieren (zum Beispiel mit der App &bdquo;Samba share&ldquo; oder &bdquo;Studio Code Server&ldquo;), dann
+Home Assistant neu starten. Ein Update geht dann genauso von Hand.
+
+## Best&auml;tigen und ansehen
+
+Unter Einstellungen &rarr; Ger&auml;te &amp; Dienste steht **&bdquo;Energiesteuerung gefunden&ldquo;** (die App meldet sich selbst). Best&auml;tigen. Danach steht
+die Seite **&bdquo;Strom + W&auml;rme&ldquo;** in der Seitenleiste &ndash; mit dem Pr&uuml;fstandort zeigt sie Attrappen. Daran siehst du, dass App und Integration
+zusammen laufen.
+
+## Einrichtung: was der Dialog fragt
+
+Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; DEWO Energiesteuerung &rarr; **Neu konfigurieren** (oder beim ersten Mal der Dialog der Integration):
+
+1. **Was gibt es?** &ndash; f&uuml;nf Fragen: PV-Anlage, Stromspeicher (Akku), E-Auto an einer Wallbox, mit Strom heizen (W&auml;rmepumpe oder
+   Heizstab), Ger&auml;te mit eigener Leistungsmessung. Wo nichts Passendes gefunden wurde, steht schon &bdquo;Nein&ldquo;.
+2. **Mehr dazu** &ndash; nur zu dem, was du mit Ja beantwortet hast.
+3. **Werte zuordnen** &ndash; je Gruppe eine Seite (Strom, Speicher, Auto, W&auml;rme je Teil, Ger&auml;te, Umgebung, Steuerung). Vorbelegt ist der beste
+   Vorschlag aus deinem Home Assistant; du kannst jede andere Entity eintragen.
+4. **Preis und Verbrauch** &ndash; Zahlen, die die Steuerung nicht messen kann; ein leeres Feld hei&szlig;t &bdquo;nicht angegeben&ldquo;.
+5. **Abschluss** &ndash; Zusammenfassung, Pr&uuml;fung, Hinweise. &bdquo;Senden&ldquo; speichert nur den **Entwurf** &ndash; an der Steuerung &auml;ndert sich dadurch
+   nichts.
+
+**&Uuml;bernehmen:** der Entwurf liegt danach in `/config/energiesteuerung/anlage_entwurf.json`. In dieser Fassung gibt es f&uuml;r das
+&Uuml;bernehmen in die App noch **keinen Knopf**: wer die Steuerung mit eigenem Rechner betreibt, &uuml;bernimmt mit dem Werkzeug der Einrichtung;
+ohne Rechner schickst du das Protokoll (siehe &bdquo;Protokoll herunterladen&ldquo;) &ndash; es enth&auml;lt den Entwurf &ndash; an den, der dir die Steuerung einrichtet. Er baut daraus
+die Standort-Datei `anlage.json`, du legst sie in den Konfigurationsordner der App (`/addon_configs/<Kennung der App>/`, zum Beispiel &uuml;ber
+&bdquo;Samba share&ldquo;, Freigabe `addon_configs`), schaltest `pruefstandort` aus und startest die App neu. Ein eigener Standort startet im
+Leselauf: die App liest, zeichnet auf und plant; geschaltet wird nur, was einen Schalt-Test bestanden hat und eingeschaltet ist.
+
+## Ger&auml;te: hinzuf&uuml;gen, testen, einschalten
+
+- **Hinzuf&uuml;gen:** an der Integration &bdquo;Ger&auml;t hinzuf&uuml;gen&ldquo; &ndash; der Assistent fragt: was ist es, was schaltet es, was soll es erreichen,
+  woraus darf es laufen, was darf nie passieren, und zeigt am Ende die Regel als Satz. **&Uuml;bernehmen** (nur Admin) legt es in der App an &ndash;
+  noch nicht eingeschaltet.
+- **Schalt-Test:** Konfigurieren &rarr; Ger&auml;te &rarr; das Ger&auml;t &rarr; **Schalt-Test**. Die Steuerung schaltet es einmal &uuml;ber den echten Weg und stellt
+  es zur&uuml;ck. Das Ergebnis steht am Ger&auml;t (l&auml;uft, bestanden, fehlgeschlagen mit Grund).
+- **Einschalten:** erst nach bestandenem Test, mit eigener Best&auml;tigung (nur Admin). &bdquo;Ausschalten&ldquo; nimmt es zur&uuml;ck.
+- Ein Ger&auml;t wird erst nach dem Test geschaltet &ndash; vorher nie.
+
+## Anhalten und Not-Aus
+
+Auf der Seite &bdquo;Strom + W&auml;rme&ldquo; unten im Block **&bdquo;Steuerung&ldquo;**:
+
+- **&bdquo;Akku-Steuerung anhalten&ldquo;** &ndash; jeder im Haus kann das. Die Akkus gehen in ihren Grundzustand; &bdquo;wieder an&ldquo; nur ein Admin.
+- **&bdquo;W&auml;rmepumpe anhalten&ldquo;** &ndash; jeder; &bdquo;wieder nach Plan&ldquo; nur ein Admin. Das Anhalten der Akkus trifft die W&auml;rmepumpe nicht.
+- **Ganz aus:** Einstellungen &rarr; Apps &rarr; DEWO Energiesteuerung &rarr; **Stoppen**. Der Motor beendet sich in h&ouml;chstens 50 Sekunden.
+  Schweigt der Motor 18 Minuten, stellt die Integration die Ger&auml;te, die sie &uuml;ber Home Assistant erreicht, einmal in ihren Grundzustand.
+
+## Protokoll herunterladen
+
+Auf der Seite &bdquo;Strom + W&auml;rme&ldquo; ganz unten im Abschnitt **&bdquo;Protokoll&ldquo;**: **&bdquo;Protokoll herunterladen (7 Tage)&ldquo;** oder **&bdquo;alles&ldquo;**. Das
+geht f&uuml;r jeden angemeldeten Nutzer, auch ohne Admin-Rechte; ohne Anmeldung nie. Es entsteht eine Datei
+`dewo_protokoll_<Datum>_<Uhrzeit>.tgz` (einige MB), die du per Mail oder Messenger weiterschicken kannst:
+
+- oben `UEBERSICHT.txt` in Klartext: Zeitraum, Fassungen, ob die App erreicht wurde, Uhrvergleich App/Home Assistant, Starts,
+  L&uuml;cken und Fehler je Quelle;
+- darunter das Protokoll der App (jede Zeile mit Uhrzeit, Quelle und Lauf-Kennung), Zust&auml;nde, Pl&auml;ne, Standort und Einrichtungs-Entwurf,
+  das eigene Protokoll der Integration, die Fassungen aller Dateien mit Pr&uuml;fsumme, `INDEX.tsv`, `MD5SUMS` und `FEHLT.txt` (was fehlt
+  und warum).
+- **Ohne Zugangsdaten:** Dateien mit Zug&auml;ngen kommen nie hinein; Schl&uuml;ssel, Tokens und Passw&ouml;rter werden geschw&auml;rzt; findet die letzte
+  Pr&uuml;fung trotzdem einen, f&auml;llt die Datei heraus (steht in `FEHLT.txt`).
+- Ist die App nicht erreichbar, kommt trotzdem eine Datei &ndash; mit dem Teil der Integration und dem Grund.
+- Es l&auml;uft immer nur ein Download zugleich. Wird der Teil der App gr&ouml;&szlig;er als 100 MB (bei &bdquo;alles&ldquo; nach langer Zeit), fehlt er mit diesem
+  Grund in `FEHLT.txt` &ndash; dann &bdquo;7 Tage&ldquo; w&auml;hlen.
+
+Die App h&auml;lt ihr Protokoll h&ouml;chstens 30 Tage und 100 MB (das &Auml;lteste geht zuerst, jede K&uuml;rzung steht als Zeile im Protokoll), die
+Integration ihres in h&ouml;chstens 10 Dateien zu 1 MB unter `/config/energiesteuerung/protokoll/`.
+
+## Hilfe holen
+
+- Am schnellsten: **&bdquo;Protokoll herunterladen&ldquo;** (siehe oben) und die Datei mit einer kurzen Beschreibung schicken &ndash; was du erwartet
+  hast, was passiert ist, ungef&auml;hre Uhrzeit.
+- Kurzfassung ohne Haushaltsdaten: Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung&ldquo; &rarr; Men&uuml; am Eintrag &rarr;
+  **Diagnose herunterladen** (Fassungen, Zustand von Motor und Integration, je Rolle nur &bdquo;liefert&ldquo;, &bdquo;tot&ldquo; oder &bdquo;fehlt&ldquo;).
+- Zeigt die Seite im Block &bdquo;Steuerung&ldquo; eine rote oder orange Zeile, ihren Text mitschicken.
 
 ## Update
 
 - **Kein Auto-Update.** Schalte das automatische Aktualisieren der App nicht ein. Ein Update ist immer ein bewusster Schritt.
-- **Vor jedem Update ein Teil-Backup der App** anlegen (Einstellungen &rarr; System &rarr; Sicherungen &rarr; Sicherung
-  erstellen &rarr; Teilsicherung &rarr; nur &bdquo;DEWO Energiesteuerung&ldquo;). Home Assistant bietet das beim Update
-  auch selbst an &ndash; Haken setzen.
-- App und Integration geh&ouml;ren zusammen: aktualisiere beide auf denselben Stand dieses Repositorys und starte Home
-  Assistant danach neu.
+- **Vor jedem Update ein Teil-Backup der App** anlegen (Einstellungen &rarr; System &rarr; Sicherungen &rarr; Sicherung erstellen &rarr; Teilsicherung &rarr;
+  nur &bdquo;DEWO Energiesteuerung&ldquo;). Home Assistant bietet das beim Update auch selbst an &ndash; Haken setzen.
+- App und Integration geh&ouml;ren zusammen: beide auf denselben Stand dieses Repositorys bringen (die App im App-Store, die Integration im
+  Marketplace unter Einstellungen &rarr; Updates bzw. von Hand) und Home Assistant danach neu starten.
 
-## R&uuml;ckweg
+## R&uuml;ckweg und Deinstallation
 
-Die Daten der App wandern mit jeder Fassung **vorw&auml;rts**: eine neue Fassung kann sie umstellen, eine alte versteht
-sie dann nicht mehr. Der einzige R&uuml;ckweg auf eine fr&uuml;here Fassung ist deshalb das **Teil-Backup vor dem
-Update**: Einstellungen &rarr; System &rarr; Sicherungen &rarr; die Sicherung w&auml;hlen &rarr; wiederherstellen. Das stellt
-App-Fassung und Daten gemeinsam zur&uuml;ck. Die Integration danach auf den passenden Stand zur&uuml;ckkopieren und
-Home Assistant neu starten.
+- **Zur&uuml;ck auf die vorige Fassung:** die Daten der App wandern mit jeder Fassung vorw&auml;rts; der einzige R&uuml;ckweg ist das **Teil-Backup vor
+  dem Update** (Einstellungen &rarr; System &rarr; Sicherungen &rarr; die Sicherung w&auml;hlen &rarr; wiederherstellen). Die Integration danach auf den
+  passenden Stand zur&uuml;ck (den Ordner aus dem Stand des Repositorys der vorigen Fassung, von Hand) und Home Assistant neu starten.
+- **Ganz entfernen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung&ldquo; &rarr; Men&uuml; &rarr; L&ouml;schen; danach die Integration im
+  Marketplace entfernen (bzw. den Ordner `/config/custom_components/energiesteuerung` l&ouml;schen) und Home Assistant neu starten; dann
+  die App deinstallieren (ihre Daten gehen mit) und das Repository unter Apps &rarr; Repositories entfernen. Der Ordner
+  `/config/energiesteuerung/` (Entwurf, Protokoll der Integration) bleibt liegen, bis du ihn l&ouml;schst.
 
-## Hilfe holen
+## Grenzen dieser Fassung
 
-- L&auml;uft etwas nicht wie erwartet: Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;DEWO Energiesteuerung&ldquo; &rarr;
-  das Men&uuml; am Eintrag (drei Punkte) &rarr; **Diagnose herunterladen**. Die Datei enth&auml;lt die Fassungen, den Zustand von
-  Motor und Integration und je Rolle nur &bdquo;liefert&ldquo;, &bdquo;tot&ldquo; oder &bdquo;fehlt&ldquo; &ndash; keine Ger&auml;tenamen, keine
-  Adressen, keine Messwerte deines Haushalts.
-- Diese Datei mit einer kurzen Beschreibung (was du erwartet hast, was passiert ist, ungef&auml;hre Uhrzeit) als Issue in diesem
-  Repository einstellen oder dem schicken, der dir die Energiesteuerung eingerichtet hat.
-- Zeigt die Seite &bdquo;Strom + W&auml;rme&ldquo; im Block &bdquo;Steuerung&ldquo; eine rote oder orange Zeile, ihren Text mitschicken.
+- Pilot: an einem fremden Standort zum ersten Mal im Einsatz.
+- Das &Uuml;bernehmen der Einrichtung in die App hat noch keinen Knopf (siehe &bdquo;Einrichtung&ldquo;).
+- Zug&auml;nge (zum Beispiel `evcc.json`, `tibber.json`) und Schalter-Dateien (`schreiber.json`) liest die App nur aus ihrem
+  Konfigurationsordner; es gibt daf&uuml;r noch keine Seite.
+- Netzladen des Hausakkus ist eine Einstellung mit Vorgabe aus. Kein Fernzugang, kein Ersatz f&uuml;r eine Steuerbox nach &sect;14a.
 
 ## Datenschutz: welche Daten wo bleiben
 
-- **Alles bleibt in deinem Home Assistant.** Die App speichert in ihrem eigenen Datenordner: den Standort (welche
-  Ger&auml;te zu welcher Rolle geh&ouml;ren), ihre Einstellungen, ihr Laufprotokoll und den Mitschnitt der Messwerte
-  (h&ouml;chstens 300 MB, &auml;lteres wird gel&ouml;scht). Dieser Ordner kommt mit in die Sicherung der App.
-- Der Zugang der App zu Home Assistant wird bei jedem Start neu geschrieben, ist nur f&uuml;r die App lesbar und
-  **nicht** Teil der Sicherung.
-- Der Motor antwortet nur im eigenen Netz und nur auf lesende Anfragen; die Integration fragt ihn dort.
-- **Nichts geht ins Internet** au&szlig;er dem, was du selbst einrichtest (zum Beispiel eine Wetter- oder
-  Preis-Integration in Home Assistant). Die App selbst ruft keinen Dienst im Internet auf; nur beim Bauen l&auml;dt das
-  Ger&auml;t die Grundlage der App und eine Bibliothek aus den &uuml;blichen Quellen.
+- **Alles bleibt in deinem Home Assistant.** Die App speichert in ihrem eigenen Datenordner: den Standort, ihre Einstellungen, ihr
+  Protokoll (h&ouml;chstens 100 MB) und den Mitschnitt der Messwerte (h&ouml;chstens 300 MB, &auml;lteres wird gel&ouml;scht). Dieser Ordner kommt mit in
+  die Sicherung der App.
+- Der Zugang der App zu Home Assistant wird bei jedem Start neu geschrieben, ist nur f&uuml;r die App lesbar und **nicht** Teil der Sicherung.
+- Der Motor antwortet nur im eigenen Netz; die Integration fragt ihn dort.
+- **Nichts geht ins Internet** au&szlig;er dem, was du selbst einrichtest (zum Beispiel eine Wetter- oder Preis-Integration in Home
+  Assistant). Die App selbst ruft keinen Dienst im Internet auf; nur beim Bauen l&auml;dt das Ger&auml;t die Grundlage der App und eine
+  Bibliothek aus den &uuml;blichen Quellen. Das Protokoll verl&auml;sst dein Haus nur, wenn du die Datei selbst weiterschickst.
 
 ## Optionen der App
 
-- `pruefstandort` (Standard: aus): die App nutzt ihren Pr&uuml;fstandort aus Attrappen. Aus: der Standort aus dem
-  Konfigurationsordner der App.
-- `discovery` (Standard: an): die App meldet sich bei der Integration (Home Assistant zeigt &bdquo;Energiesteuerung gefunden&ldquo;).
-  Aus, wenn die Integration schon mit einem anderen Motor verbunden ist und so bleiben soll.
-- `lan_probe` (frei lassen): `host:port` (mehrere mit Komma) f&uuml;r eine Messung beim Start &ndash; je Ziel ein
-  Verbindungsaufbau ins Heimnetz, es wird nichts gesendet.
-- `stuetze_von` (frei lassen = der Planer rechnet mit dem Code aus der App; ganz aus nur am Pr&uuml;fstandort): `<rechner>:8770` &ndash; Adresse und Port des Motors auf deinem eigenen Rechner im
-  Heimnetz (eine private Adresse wie aus dem Router oder ein Name, ohne `http://` und ohne Pfad). Gilt nur am eigenen Standort. Eine
-  andere Angabe nimmt die App nicht an: dann l&auml;uft sie ohne Schatten und nennt den Grund im Protokoll. Vor jedem Abgleich pr&uuml;ft
-  die App die Adresse noch einmal (ein Name muss auf eine private Adresse im Heimnetz zeigen) und folgt keiner Umleitung.
-  **Ausschalten:** das Feld leeren und die App neu starten &ndash; dann holt die App nichts mehr vom Rechner; ab App 0.13.0 rechnet der
-  Planer mit dem Code aus der App weiter. Die zwei Ordner des Schattens in den Daten der App (`kette`, `lesetor`)
-  bleiben liegen und kommen weiter mit in die Sicherung der App.
+- `pruefstandort` (Standard: aus): die App nutzt ihren Pr&uuml;fstandort aus Attrappen. Aus: der Standort aus dem Konfigurationsordner der App
+  (`anlage.json`).
+- `discovery` (Standard: an): die App meldet sich bei der Integration (&bdquo;Energiesteuerung gefunden&ldquo;). Aus, wenn die Integration schon mit
+  einem anderen Motor verbunden ist und so bleiben soll.
+- `lan_probe` (frei lassen): `host:port` (mehrere mit Komma) f&uuml;r eine Messung beim Start &ndash; je Ziel ein Verbindungsaufbau ins Heimnetz,
+  es wird nichts gesendet.
+- `stuetze_von` (frei lassen): nur f&uuml;r den Betrieb mit einem eigenen Rechner der Steuerung im Heimnetz (`<rechner>:8770`). Frei gelassen
+  rechnet der Planer mit dem Code aus der App.
 
 ## Watchdog (Angebot, Standard aus)
 
-Ein Watchdog ist vorbereitet, aber aus. Wer die App aus einer eigenen Kopie dieses Repositorys baut, kann ihn in der
-Datei `config.yaml` der App einschalten (Zeile `watchdog: ...`); der Supervisor startet die App dann neu, wenn der Motor
-nicht mehr antwortet.
+Ein Watchdog ist vorbereitet, aber aus. Wer die App aus einer eigenen Kopie dieses Repositorys baut, kann ihn in der Datei `config.yaml`
+der App einschalten (Zeile `watchdog: ...`); der Supervisor startet die App dann neu, wenn der Motor nicht mehr antwortet.
