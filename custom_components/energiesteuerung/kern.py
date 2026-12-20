@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""kern.py -- KERN_HA_V13: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py, Buendel e7612x) aus
+"""kern.py -- KERN_HA_V14: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py, WW_SPEICHER_V1) aus
 werkzeug/einrichtung.py -- nicht von Hand aendern; das Gate (integration_gate.py) vergleicht jede Funktion und Konstante am Syntaxbaum mit
 dem Original. Einzige gezaehlte Abweichung: abschluss() setzt das Wegwerf-ANLAGE_DIR in _UMG statt in os.environ (in Home Assistant wird die
 Prozess-Umgebung nie geschrieben), und _A() gibt die mitgelieferte Kopie basis/anlage.py (byte-gleich mit LXC 107), deren ordner() auf
@@ -8,7 +8,7 @@ import json, math, os, re, shutil, tempfile, threading
 
 from .basis import anlage as _anlage
 
-KERN_VERSION = 'KERN_HA_V13'
+KERN_VERSION = 'KERN_HA_V14'
 _UMG = {}
 _STANDARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anlage')
 SPERRE = threading.Lock()
@@ -25,7 +25,7 @@ def _A():
     return _anlage
 
 
-VERSION = 'EINRICHTUNG_V15'   # V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+VERSION = 'EINRICHTUNG_V16'   # V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
 TOL_W = 100.0          # Rauschen um 0 (gemessen 13.11.: Heizstab -30 W, Gen24-Ausgang -147 W als Hybrid erlaubt)
 KNOTEN_ANTEIL = 0.25   # Knoten: erst deutlich negativ ist ein Hinweis (der Auszug ist kein gleichzeitiger Augenblick)
 ANGEBOT = 10           # so viele Kandidaten bzw. Geraete stehen je Frage im Angebot (rollen_vorschlag: Rang <= 10 traegt 64 von 84)
@@ -42,25 +42,26 @@ BAUM = (   # EINRICHTUNG_V4 (Nutzer 13.11. 17:44/17:50): vom Haeufigen zum Selte
     ('heizung', None, 'Womit wird das Haus geheizt?', (('wp', ('waermepumpe', 'haus'), ()), ('holz', ('holzkessel', 'puffer', 'haus'), ()),
                                                       ('wp_holz', ('waermepumpe', 'holzkessel', 'puffer', 'haus'), ()), ('strom', ('puffer', 'heizstab', 'haus'), ()))),
     ('warmwasser', None, 'Wie wird das Wasser zum Duschen warm?', (('wp', ('warmwasser',), ()), ('heizung', ('warmwasser',), ()), ('strom', ('warmwasser', 'heizstab'), ()),
-                                                                  ('bwwp', ('warmwasser',), ()))),
+                                                                  ('bwwp', ('warmwasser',), ()), ('kombi', (), ()))),   # WW_SPEICHER_V1 (V16): kombi = im Puffer bereitet, kein eigener Speicher
     ('geraete', None, 'Gibt es Ger\u00e4te mit eigener Leistungsmessung (z. B. Zwischenstecker)?', (('ja', (), ()),)),
     ('hausakku', ('speicher', 'ja'), 'Fest eingebauter Hausakku?', (('ja', ('hausakku',), ()),)),   # V13 NETZLADEN_FRAGE_V1: Netzladen ist die Frage frage.netzladen (FAEHIG_FRAGEN)
     ('zusatzakku', ('speicher', 'ja'), 'Steckdosen- oder Balkonakku (Powerstation)?', (('ja', ('zusatzakku',), ()), ('ja_pv', ('zusatzakku', 'pv_zusatzakku'), ()))),
     ('puffer', ('heizung', 'wp'), 'Gro\u00dfer Heizwasser-Speicher (Puffer) an der W\u00e4rmepumpe?', (('ja', ('puffer',), ()),)),
     ('heizstab', ('warmwasser', ('wp', 'heizung')), 'Steckt im Warmwasserspeicher auch ein Heizstab?', (('ja', ('heizstab',), ()),)),
-    ('solarthermie', ('heizung', ('wp', 'holz', 'wp_holz')), 'Solarkollektoren f\u00fcr warmes Wasser (nicht PV)?', (('puffer', ('solarthermie',), ()), ('ww', (), ()))),
+    ('solarthermie', ('heizung', ('wp', 'holz', 'wp_holz')), 'Solarkollektoren f\u00fcr warmes Wasser (nicht PV)?', (('puffer', ('solarthermie',), ()), ('ww', ('solarthermie',), ()), ('beides', ('solarthermie',), ()))),   # WW_SPEICHER_V1 (V16): ww traegt den Platz, beides neu
     ('nebengebaeude', ('heizung', ('wp', 'holz', 'wp_holz')), 'Heizt dieselbe Anlage ein zweites Geb\u00e4ude?', (('ja', ('nebengebaeude',), ()),)),
 )
 ANTWORT = {'nein': 'Nein', 'ja': 'Ja', 'ja_pv': 'Ja, mit eigenen Solarmodulen am Akku', 'holz': 'Holzkessel', 'solar': 'Solarthermie',
            'holz_solar': 'Holzkessel und Solarthermie'}   # EINRICHTUNG_V4: Text je Antwort im Dialog
 ANTWORT_KNOTEN = {   # BAUM_V2: Text einer Antwort an genau diesem Knoten (vor ANTWORT)
     ('heizung', 'nein'): 'Anders (Gas, \u00d6l, Fernw\u00e4rme, Strom direkt)', ('heizung', 'wp'): 'W\u00e4rmepumpe',
-    ('heizung', 'holz'): 'Holz (Kessel mit Puffer)', ('heizung', 'wp_holz'): 'W\u00e4rmepumpe und Holz',
+    ('heizung', 'holz'): 'Holz (Kessel mit Puffer)', ('heizung', 'wp_holz'): 'W\u00e4rmepumpe und Holz (mit Puffer)',
     ('heizung', 'strom'): 'Heizstab im Heizwasser-Puffer',
     ('warmwasser', 'nein'): 'Ohne Speicher (Durchlauferhitzer, Kombitherme)', ('warmwasser', 'wp'): 'Von der W\u00e4rmepumpe, mit Speicher',
     ('warmwasser', 'heizung'): 'Von der Heizung (Holz, Gas, \u00d6l, Fernw\u00e4rme), mit Speicher', ('warmwasser', 'strom'): 'Nur mit Strom (Elektro-Boiler, Heizstab)',
     ('warmwasser', 'bwwp'): 'Eigene Warmwasser-W\u00e4rmepumpe (auf der Ger\u00e4te-Seite)',
-    ('solarthermie', 'puffer'): 'Ja, in den Puffer', ('solarthermie', 'ww'): 'Ja, nur ins Warmwasser'}
+    ('warmwasser', 'kombi'): 'Im Heizungs-Puffer (Kombispeicher oder Frischwasserstation, kein eigener Boiler)',
+    ('solarthermie', 'puffer'): 'Ja, nur in den Puffer', ('solarthermie', 'ww'): 'Ja, nur ins Warmwasser', ('solarthermie', 'beides'): 'Ja, erst ins Warmwasser, dann in den Puffer'}
 ZIEL_NUR_MIT = {'netz_fuer_wp': ('waermepumpe',), 'wp_quelle': ('waermepumpe',)}   # BAUM_V2: diese Ziele fragt der Dialog nur mit einem dieser Plaetze (Stufe 2); sonst gilt still die Vorgabe des Katalogs
 ZIEL_OHNE_VORBELEGUNG = ('wp_quelle',)   # BAUM_V2: hier waehlt der Mensch (Luft ist haeufiger als Sole; die Vorgabe des Katalogs bleibt nur der Wert ohne Wahl)
 BAUM_HINWEIS = {   # BAUM_V2: ein Satz unter der Frage (knapp, ohne Rueckfrage)
@@ -68,7 +69,7 @@ BAUM_HINWEIS = {   # BAUM_V2: ein Satz unter der Frage (knapp, ohne Rueckfrage)
     'auto': 'Laden an der Steckdose: auf der Ger\u00e4te-Seite erfassen.',
     'heizung': 'Gas, \u00d6l und Fernw\u00e4rme steuert die App nicht; Warmwasser und Ger\u00e4te trotzdem.',
     'warmwasser': 'Speicher hei\u00dft: ein Boiler oder Tank f\u00fcr Duschwasser.',
-    'puffer': 'Nicht der Warmwasser-Boiler.',
+    'puffer': 'Nicht der Warmwasser-Boiler. Beim Kombispeicher: Ja.',
     'geraete': 'Auch Laden an der Steckdose oder eine Warmwasser-W\u00e4rmepumpe.'}
 GERAETE_KNOTEN = 'geraete'   # EINRICHTUNG_V4: unter Ja die Plaetze der Art verbraucher und jedes weitere gemessene Geraet (Mehrfachwahl, nicht einzeln gefragt)
 IMMER = ('netz',)            # EINRICHTUNG_V4: ohne Frage, nur Werte (dazu jeder Platz der Art umgebung, sobald er einen Wert hat)
@@ -104,6 +105,8 @@ HINWEIS = (   # EINRICHTUNG_V10 (Nacht 10 N1, Texte fuer Laien; Nutzer 14.11. 12
     (r'Angabe: kein eigener Wert in Home Assistant', 'gilt, weil es daf\u00fcr in Home Assistant keinen eigenen Wert gibt'),
     (r'Angabe: neuer Standort', 'Startwert, bis genug gemessen ist \u2013 eine der beiden Angaben zum Verbrauch gen\u00fcgt'),
     (r'Angabe: ohne Puffer', 'wird gebraucht, weil die W\u00e4rmepumpe ohne Pufferspeicher heizt'),
+    (r'Angabe: Warmwasser im Plan', 'damit der Plan wei\u00df, wie viel W\u00e4rme ins Warmwasser passt und wie viel ihr braucht'),   # WW_SPEICHER_V1 (V16)
+    (r'Angabe: Solar ins Warmwasser', 'damit der Plan wei\u00df, wie hei\u00df Solar oder Holz das Warmwasser machen d\u00fcrfen'),
     (r'Stellen: nie vorgewaehlt', 'nichts vorgew\u00e4hlt \u2013 du entscheidest, ob die Steuerung hier etwas stellt'),   # EINRICHTUNG_V14 STELLEN_FRAGE_V1
 )
 HINWEIS_SONST = 'bitte pr\u00fcfen'   # EINRICHTUNG_V10: ein Grund ohne Muster wird nie roh gezeigt (das Gate verlangt 0 davon am Referenzstandort und den 17 Standorten) [BEREINIGT_V1]
@@ -121,6 +124,10 @@ ANGABEN = (   # EINRICHTUNG_V12 (EW10 Teil a): die Kennwerte, die die Einrichtun
     ('haus', 'verlust_kw_k', 'direkt', ('waermepumpe', 'puffer', ('haus',)), 'Angabe: ohne Puffer', 'ohne Angabe gibt es keinen W\u00e4rmeplan f\u00fcr das Haus, und der Grundbedarf der W\u00e4rmepumpe fehlt im Plan', None),
     ('haus', 'raum_max_c', 'direkt', ('waermepumpe', 'puffer', ('haus',)), 'Angabe: ohne Puffer', 'ohne Angabe wird das Haus nicht mit eigenem Strom w\u00e4rmer geheizt', None),
     ('warmwasser', 'ww_max_c', 'direkt', ('waermepumpe', 'puffer', ('warmwasser',)), 'Angabe: ohne Puffer', 'ohne Angabe wird das Warmwasser nicht mit eigenem Strom w\u00e4rmer geheizt', None),
+    ('warmwasser', 'volumen_l', 'ww', None, 'Angabe: Warmwasser im Plan', 'ohne Angabe rechnet die Steuerung mit etwa 500 Litern', None),   # WW_SPEICHER_V1 (V16): nur wenn ein Erzeuger das Warmwasser im Plan heizt
+    ('warmwasser', 'personen', 'ww', None, 'Angabe: Warmwasser im Plan', 'ohne Angabe rechnet die Steuerung mit 6 kWh Warmwasser am Tag (etwa 3 bis 4 Personen)', None),
+    ('puffer', 'zapf_kwh_tag', 'kombi', None, 'Angabe: Warmwasser im Plan', 'ohne Angabe fehlt das Warmwasser im Plan des Puffers', None),
+    ('warmwasser', 'max_c', 'ww_solar', None, 'Angabe: Solar ins Warmwasser', 'ohne Angabe nimmt der Plan an, dass Solar das Warmwasser nur so warm macht wie der Heizstab (vorsichtig)', None),
 )
 FAEHIG_FRAGEN = (   # EINRICHTUNG_V13 NETZLADEN_FRAGE_V1: Faehigkeiten ohne Rollen als eigene Frage auf Stufe 2 -- (Faehigkeit, Frage-id, Knoten = Platz, Text, Hinweis); Vorgabe nein
     ('netzladen', 'frage.netzladen', 'hausakku', 'Darf der Hausakku aus dem Netz laden (zum billigen Viertel)?',
@@ -335,9 +342,14 @@ def baum_kennwerte(antworten, pl):
     NICHT macht (Warmwasser von einer anderen Heizung, nur mit Strom oder eigener Warmwasser-WP), heizt nur das Haus (Kennwert speicher = haus; ohne ihn heizt das Paar ohne
     Puffer Haus und Warmwasser, DIREKT_PAAR_V1)."""
     a = antworten_neu(antworten) or {}
+    K = {}
     if {'waermepumpe', 'haus', 'warmwasser'} <= set(pl) and 'puffer' not in pl and a.get('warmwasser') in ('heizung', 'strom', 'bwwp'):
-        return {'waermepumpe': {'speicher': 'haus'}}
-    return {}
+        K['waermepumpe'] = {'speicher': 'haus'}
+    if {'heizstab', 'puffer'} <= set(pl) and a.get('heizung') == 'strom' and not (a.get('warmwasser') == 'strom' or a.get('heizstab') == 'ja'):   # WW_SPEICHER_V1 (V16): der Heizstab heizt den Puffer (ohne Kennwert hiesse es: im Warmwasser)
+        K['heizstab'] = {'speicher': 'puffer'}
+    if 'solarthermie' in pl and 'warmwasser' in pl and a.get('solarthermie') in ('ww', 'beides'):   # WW_SPEICHER_V1 (V16): Solar zuerst ins Warmwasser
+        K['solarthermie'] = {'speicher': 'warmwasser' if a.get('solarthermie') == 'ww' or 'puffer' not in pl else 'warmwasser,puffer'}
+    return K
 
 
 def baum_luecken(antworten):
@@ -348,15 +360,17 @@ def baum_luecken(antworten):
     if a.get('warmwasser') == 'wp' and 'waermepumpe' not in pl:
         L.append('Warmwasser von der W\u00e4rmepumpe, aber keine W\u00e4rmepumpe als Heizung gew\u00e4hlt: das Warmwasser wird nicht geplant.')
     elif a.get('warmwasser') == 'wp' and 'puffer' in pl:
-        L.append('Die W\u00e4rmepumpe heizt Puffer und Warmwasser: geplant wird nur der Puffer, das Warmwasser noch nicht.')
+        L.append('Die W\u00e4rmepumpe l\u00e4dt Puffer und Warmwasser: sie wird nur f\u00fcr den Puffer geplant (ein Heizstab im Warmwasser wird geplant).')
     if a.get('warmwasser') == 'bwwp':
         L.append('Die Warmwasser-W\u00e4rmepumpe plant die App als Ger\u00e4t: auf der Ger\u00e4te-Seite w\u00e4hlen.')
-    if a.get('heizung') == 'strom':
-        L.append('Der Heizstab im Puffer wird erfasst, aber noch nicht geplant (die Steuerung plant einen Heizstab nur im Warmwasser).')
-    if 'solarthermie' in g and a.get('solarthermie') == 'ww':
-        L.append('Solarkollektoren nur ins Warmwasser werden noch nicht geplant.')
+    if a.get('heizung') == 'strom' and (a.get('warmwasser') == 'strom' or a.get('heizstab') == 'ja'):   # WW_SPEICHER_V1 (V16): ein Heizstab im Puffer allein wird geplant
+        L.append('Heizstab im Puffer und im Warmwasser: geplant wird nur der Heizstab im Warmwasser, der im Puffer nicht.')
     if 'solarthermie' in pl and 'puffer' not in pl:
-        L.append('Solarkollektoren in den Puffer, aber kein Puffer gew\u00e4hlt: sie werden nicht geplant.')
+        L.append('Solarkollektoren werden nur mit Heizungs-Puffer geplant; hier noch nicht.')
+    elif 'solarthermie' in pl and a.get('solarthermie') in ('ww', 'beides') and 'warmwasser' not in pl and a.get('warmwasser') != 'kombi':   # WW_SPEICHER_V1: der Plan rechnet sie dann in den Puffer (Paar)
+        L.append('Solarkollektoren ins Warmwasser, aber kein Warmwasserspeicher gew\u00e4hlt: sie werden f\u00fcr den Puffer geplant.')
+    if a.get('warmwasser') == 'kombi' and 'puffer' not in pl:   # WW_SPEICHER_V1 (V16)
+        L.append('Warmwasser im Heizungs-Puffer, aber kein Puffer gew\u00e4hlt: das Warmwasser wird nicht geplant.')
     return L
 
 
@@ -1201,6 +1215,13 @@ def angaben(KAT, antworten, wahl, fehlt=()):
             ok = arg in fehlt
         elif art == 'direkt':
             ok = arg[0] in da and arg[1] not in da and any(x in da for x in arg[2])
+        elif art == 'kombi':   # WW_SPEICHER_V1 (V16): Warmwasser im Puffer bereitet
+            ok = (antworten_neu(antworten) or {}).get('warmwasser') == 'kombi'
+        elif art in ('ww', 'ww_solar'):   # WW_SPEICHER_V1 (V16): ein Erzeuger heizt das Warmwasser im Plan -- Solar dorthin (mit Puffer) oder ein Heizstab dort (eine Wahrheit mit baum_kennwerte)
+            a_ = antworten_neu(antworten) or {}
+            so_ = 'solarthermie' in da and 'puffer' in da and a_.get('solarthermie') in ('ww', 'beides')
+            hs_ = 'heizstab' in da and (baum_kennwerte(antworten, pl_baum).get('heizstab') or {}).get('speicher') != 'puffer'
+            ok = 'warmwasser' in da and (so_ if art == 'ww_solar' else (so_ or hs_))
         else:
             ok = False
         if not ok:

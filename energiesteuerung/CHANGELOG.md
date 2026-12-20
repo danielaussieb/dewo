@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.31.0
+
+- Warmwasser ist im Plan jetzt ein eigener Speicher wie der Puffer: mit Gr&ouml;&szlig;e, H&ouml;chsttemperatur und Tagesverbrauch plant die App, welcher W&auml;rmeerzeuger zuerst das Warmwasser l&auml;dt und welcher den Puffer. Ohne diese Angaben rechnet der Plan wie bisher.
+
 ## 0.30.0
 
 - Die App kann Restleistung und Vorrang-Ladestand in evcc jetzt selbst f&uuml;hren, wenn du das in der Einrichtung so w&auml;hlst. Danach einmal den Test-Knopf dr&uuml;cken; den Test erneuert die App danach selbst. Ohne diese Wahl &auml;ndert sich nichts.

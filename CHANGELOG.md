@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.28.0 (Integration) und 0.31.0 (App)
+
+- **Warmwasser als eigener Speicher:** in der Einrichtung lassen sich f&uuml;r das Warmwasser Gr&ouml;&szlig;e, H&ouml;chsttemperatur, Tagesverbrauch (oder Personen) und Zapfzeiten angeben, beim Kombispeicher am Puffer der Warmwasser-Anteil. Je W&auml;rmeerzeuger legst du fest, welchen Speicher er zuerst l&auml;dt (zum Beispiel Solar oder Holz zuerst ins Warmwasser). Die App plant damit je Viertelstunde die Warmwasser-Temperatur mit. Ohne diese Angaben bleibt der Plan wie in 0.30.0.
+
 ## 0.30.0 (App)
 
 - **Rahmen f&uuml;r evcc aus der App:** Wer in der Einrichtung w&auml;hlt, dass die App den Rahmen stellt, bekommt Restleistung und Vorrang-Ladestand in evcc im Takt der App; einmal den Test-Knopf dr&uuml;cken, danach erneuert die App den Test selbst. Ohne diese Wahl bleibt alles wie in 0.29.0.

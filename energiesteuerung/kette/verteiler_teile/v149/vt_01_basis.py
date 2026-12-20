@@ -1774,6 +1774,8 @@ def solar_plan(E, rinfo, jetzt):
     br = E.get('wf_solar_brutto')
     if not br:
         return None, 'Waermeplan netto (kein brutto)'
+    if E.get('ww_solar_brutto'):   # WW_SPEICHER_V1 (V149): Solar fuellt im Kern zuerst das Warmwasser selbst -- brutto, kein Tagesabschlag (nie doppelt)
+        return [max(0.0, float(b_ or 0.0)) for b_ in br], 'brutto, zuerst ins Warmwasser (im Plan gerechnet)'
     heute = jetzt.astimezone(TZ).date(); ab = P['solar_abschlag_kwh_tag']; r_i = rinfo or {}
     rest_h = float(r_i['abschlag_rest']) if r_i.get('abschlag_tag') == heute.isoformat() and r_i.get('abschlag_rest') is not None else ab
     out = []; tag = None; rest = 0.0
@@ -2367,11 +2369,139 @@ def speicher_summe(E, eintraege):
 WAERMESPEICHER_FUEHRUNG = ('platz', 'grenze', 'masse')
 WAERMESPEICHER_PLATZ = {'puffer': 'platz', 'warmwasser': 'grenze', 'haus': 'masse', 'nebengebaeude': 'masse'}
 WAERMESPEICHER_KERN = ('puffer', 'warmwasser', 'haus')   # die Plaetze, deren Felder der Kern liest (je einer Fuehrung)
-WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'verlust_kw_k': 'masse', 'raum_max_c': 'masse', 'ww_max_c': 'grenze'}   # Kennwert -> nur bei dieser Fuehrung (None: jede); DIREKT_PAAR_V1 (V128): Verlust je Kelvin und die Obergrenzen
+WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'verlust_kw_k': 'masse', 'raum_max_c': 'masse', 'ww_max_c': 'grenze',
+                            'volumen_l': 'grenze', 'max_c': 'grenze', 'zapf_kwh_tag': None, 'zapf_profil': None, 'personen': 'grenze'}   # WW_SPEICHER_V1 (V149): Groesse, Grenzen und Verbrauch des Warmwassers; zapf_* auch am Puffer (Kombispeicher)   # Kennwert -> nur bei dieser Fuehrung (None: jede); DIREKT_PAAR_V1 (V128): Verlust je Kelvin und die Obergrenzen
 WAERMEERZEUGER_FUEHRUNG = ('plan', 'ueberschuss', 'hand', 'reihe')
 WAERMEERZEUGER_PLATZ = {'waermepumpe': 'plan', 'heizstab': 'ueberschuss', 'holzkessel': 'hand', 'solarthermie': 'reihe'}
-WAERMEERZEUGER_KENNWERTE = {'fuehrung': None, 'speicher': None, 'p_kw': 'ueberschuss', 'ladung_max': 'hand', 'min_lauf_min': 'plan', 'min_pause_min': 'plan', 'cop': 'plan', 'aufnahme_kw': 'plan'}   # PAAR_KERN_V1 (V117): + Mindestlauf und Pause der Waermepumpe; DIREKT_PAAR_V1 (V128): + cop, aufnahme_kw
+WAERMEERZEUGER_KENNWERTE = {'fuehrung': None, 'speicher': None, 'p_kw': 'ueberschuss', 'ladung_max': 'hand', 'min_lauf_min': 'plan', 'min_pause_min': 'plan', 'cop': 'plan', 'aufnahme_kw': 'plan', 'ww_abschlag_kwh_tag': 'reihe'}   # WW_SPEICHER_V1 (V149): + der Tagesabschlag der Solarthermie (Vorgabe P)   # PAAR_KERN_V1 (V117): + Mindestlauf und Pause der Waermepumpe; DIREKT_PAAR_V1 (V128): + cop, aufnahme_kw
 WAERME_KERN_PAAR = {'waermepumpe': 'puffer', 'heizstab': 'warmwasser', 'holzkessel': 'puffer', 'solarthermie': 'puffer'}   # Erzeuger-Platz -> Speicher-Platz im Kern
+# WW_SPEICHER_V1 (V149, 20.12.2026, BAU_2026-12-69 Stufe 1): ein Erzeuger traegt im Kennwert speicher eine Liste von Speicher-ids mit Vorrang (Text,
+#   durch Komma getrennt, z. B. 'warmwasser,puffer'): was der erste bis zu seiner Grenze nicht nimmt, geht an den naechsten. Ohne Kennwert gilt sein
+#   Kern-Paar (WAERME_KERN_PAAR) als Kette mit einem Glied -- der Referenzstandort rechnet Byte fuer Byte wie V148. Der Kern rechnet die Ketten aus
+#   WAERME_KERN_KETTEN (Plaetze der Speicher in Reihenfolge); jede andere Kette ist 'Paar nicht im Kern' wie bisher (gesperrt, AUSFALL mit der id).
+WAERME_KERN_KETTEN = {'waermepumpe': (('puffer',),), 'heizstab': (('warmwasser',), ('puffer',)),
+                      'holzkessel': (('puffer',), ('warmwasser', 'puffer')),
+                      'solarthermie': (('puffer',), ('warmwasser', 'puffer'), ('warmwasser',))}
+
+
+WW_ZAPF_PROFILE = {'gleich': (), 'morgens': ((6, 9),), 'abends': ((18, 22),), 'morgens_abends': ((6, 9), (18, 22))}   # WW_SPEICHER_V1: Stunden [von, bis) in Ortszeit
+WW_ZAPF_FENSTER_ANTEIL = 0.5   # WW_SPEICHER_V1: so viel des Tagesverbrauchs faellt in die gewaehlten Stunden (der Rest gleich ueber die anderen) -- eine Regel, die die Einrichtung im Klartext nennt
+WW_KWH_JE_L_K = 1.163 / 1000.0   # WW_SPEICHER_V1: Waermekapazitaet von Wasser, kWh je Liter und Kelvin
+_WW_KW_PLATZ = {'volumen_l': 'warmwasser', 'max_c': 'warmwasser', 'zapf_kwh_tag': 'warmwasser', 'personen': 'warmwasser', 'ww_abschlag_kwh_tag': 'solarthermie'}
+WW_KWH_JE_PERSON_TAG = 5.82 / 3.5   # WW_SPEICHER_V1: DIN 4708 Bedarfskennzahl -- 5,82 kWh je Tag fuer die Normwohnung mit 3,5 Personen (nur Zapfen, ohne Verlust des Speichers)
+
+
+def _ww_bereich(name):
+    """WW_SPEICHER_V1: -> (min, max) des Kennwerts name aus dem Katalog (plaetze.<platz>.kennwerte, eine Wahrheit mit pruefe()). ValueError ohne Bereich."""
+    b = ((((_VT_ANLAGE.katalog().get('plaetze') or {}).get(_WW_KW_PLATZ[name]) or {}).get('kennwerte') or {}).get(name) or {}).get('bereich')
+    if not (isinstance(b, list) and len(b) == 2):
+        raise ValueError('Kennwert %s: der Katalog nennt keinen Bereich' % name)
+    return float(b[0]), float(b[1])
+
+
+def ww_zapf_stunden(kwh_tag, profil):
+    """WW_SPEICHER_V1: -> 24 Werte kWh je Stunde (Ortszeit 0..23), Summe kwh_tag. gleich: kwh_tag/24 je Stunde; sonst WW_ZAPF_FENSTER_ANTEIL in den
+    Stunden des Profils, der Rest gleich ueber die uebrigen. Rein."""
+    fe = WW_ZAPF_PROFILE[profil or 'gleich']
+    if not fe:
+        return [kwh_tag / 24.0] * 24
+    drin = [any(a <= h < b for a, b in fe) for h in range(24)]
+    n_in = sum(drin)
+    return [kwh_tag * WW_ZAPF_FENSTER_ANTEIL / n_in if d else kwh_tag * (1.0 - WW_ZAPF_FENSTER_ANTEIL) / (24 - n_in) for d in drin]
+
+
+def ww_zapf_tag(ww_):
+    """WW_SPEICHER_V1: der Tagesverbrauch des Warmwassers (kWh) aus dem Eintrag -- Kennwert zapf_kwh_tag, sonst Kennwert personen x DIN 4708, sonst None."""
+    if 'zapf_kwh_tag' in ww_:
+        return ww_['zapf_kwh_tag']
+    if 'personen' in ww_:
+        return ww_['personen'] * WW_KWH_JE_PERSON_TAG
+    return None
+
+
+def ww_felder(E, sp, er):
+    """WW_SPEICHER_V1 (V149): aus den Listen die Felder, mit denen der Kern das Warmwasser rechnet -> E. Setzt nur, was der Standort sagt:
+    E['ww_kette'] {Erzeuger-Platz: Plaetze der Speicher} fuer jeden Erzeuger im Kern mit einer Kette aus mehr als einem Glied oder einem anderen
+    Speicher als seinem Paar; E['ww_zapf_h'] (24 kWh/h) nur mit Kennwert zapf_kwh_tag oder zapf_profil am Warmwasser; E['kombi_zapf_h'] mit
+    zapf_kwh_tag am Puffer; P['ww_kwh_je_k'] aus volumen_l (nur bei Abweichung); E['ww_max_c'] (Kennwert max_c; ohne: die Grenze des Heizstabs),
+    E['ww_abschlag'] (Kennwert der Solarthermie). Der Referenzstandort ohne Kennwerte: nichts davon."""
+    am = {e['platz']: e for e in sp if e['platz'] is not None}
+    ww_ = am.get('warmwasser'); pu_ = am.get('puffer')
+    ids = {str(e['id']): e for e in sp}
+    kette = {}
+    for e in er:
+        if not e['kern'] or e['platz'] is None:
+            continue
+        pl_ = tuple(ids[x_]['platz'] for x_ in (e.get('kette') or [e['speicher']]))
+        if pl_ != (WAERME_KERN_PAAR[e['platz']],):
+            kette[e['platz']] = pl_
+        if e['platz'] == 'solarthermie' and 'ww_abschlag_kwh_tag' in e and e['ww_abschlag_kwh_tag'] != P['solar_abschlag_kwh_tag']:
+            P['solar_abschlag_kwh_tag'] = e['ww_abschlag_kwh_tag']   # die Platz-Bilanz und solar_plan lesen P (eine Stelle)
+    if kette:
+        E['ww_kette'] = kette
+        if kette.get('solarthermie', ('puffer',))[0] == 'warmwasser':   # Solar fuellt das Warmwasser im Kern selbst: kein Tagesabschlag im Plan (nie doppelt)
+            E['ww_solar_brutto'] = True
+            _sol = next(e for e in er if e['platz'] == 'solarthermie')
+            if 'ww_abschlag_kwh_tag' not in _sol and ww_ is not None and ww_zapf_tag(ww_) is not None:   # die Platz-Bilanz (gemessen) zieht als Abschlag den Tagesverbrauch des Warmwassers ab
+                P['solar_abschlag_kwh_tag'] = ww_zapf_tag(ww_)
+    if ww_ is not None:
+        if 'volumen_l' in ww_:
+            k_ = ww_['volumen_l'] * WW_KWH_JE_L_K
+            if k_ != P['ww_kwh_je_k']:
+                P['ww_kwh_je_k'] = k_
+        if ww_zapf_tag(ww_) is not None or 'zapf_profil' in ww_:
+            E['ww_zapf_h'] = ww_zapf_stunden(ww_zapf_tag(ww_) if ww_zapf_tag(ww_) is not None else P['ww_abfluss_kwh_h'] * 24.0, ww_.get('zapf_profil'))
+        if 'max_c' in ww_:
+            E['ww_max_c'] = ww_['max_c']
+    if pu_ is not None and 'zapf_kwh_tag' in pu_:   # Kombispeicher: das Warmwasser wird im Puffer bereitet, sein Verbrauch zaehlt zum Puffer
+        E['kombi_zapf_h'] = ww_zapf_stunden(pu_['zapf_kwh_tag'], pu_.get('zapf_profil'))
+    return E
+
+
+def ww_kern(E, q):
+    """WW_SPEICHER_V1: -> die Groessen des Warmwassers fuer einen Lauf des Kerns ueber die Viertel q. ab_q = Verbrauch je Viertel (kWh): mit
+    E['ww_zapf_h'] je Ortsstunde / 4, sonst je Viertel der Ausdruck von V148 (P['ww_abfluss_kwh_h'] * DT_H); kombi_q dasselbe fuer den Puffer
+    (Kombispeicher) oder None; max_c = Kennwert max_c, sonst die Grenze des Heizstabs; solar_ww/holz_ww = die Kette beginnt mit dem Warmwasser;
+    puffer_rest = Solar/Holz geben den Rest an den Puffer; heizstab_puffer = der Heizstab heizt den Puffer. Rein bis auf E und P."""
+    k_ = E.get('ww_kette') or {}
+    zh = E.get('ww_zapf_h'); kz = E.get('kombi_zapf_h')
+    if zh is not None:
+        ab_q = [zh[t_.astimezone(TZ).hour] * DT_H for t_ in q]
+    else:
+        ab_q = [P['ww_abfluss_kwh_h'] * DT_H] * len(q)
+    return {'ab_q': ab_q, 'kombi_q': [kz[t_.astimezone(TZ).hour] * DT_H for t_ in q] if kz is not None else None,
+            'max_c': E.get('ww_max_c') if E.get('ww_max_c') is not None else P['ohm_grenze_c'],
+            'hs_grenze_c': min(P['ohm_grenze_c'], E['ww_max_c']) if E.get('ww_max_c') is not None else P['ohm_grenze_c'],   # der Heizstab nie ueber max_c
+            'hs_kappe': E.get('ww_max_c') is not None,
+            'solar_ww': k_.get('solarthermie', ('puffer',))[0] == 'warmwasser' and bool(E.get('wf_solar_brutto')),   # ohne brutto ist der Abschlag schon abgezogen: dann wie V148
+            'holz_ww': k_.get('holzkessel', ('puffer',))[0] == 'warmwasser',
+            'solar_rest': 'puffer' in k_.get('solarthermie', ('puffer',)), 'holz_rest': 'puffer' in k_.get('holzkessel', ('puffer',)),
+            'heizstab_puffer': k_.get('heizstab') == ('puffer',)}
+
+
+def ww_vorschau(ww0, solar, abbrand, wwk, n):
+    """WW_SPEICHER_V1: das Warmwasser allein ueber den Horizont, ohne Heizstab -- Solar zuerst, dann ein laufender Abbrand, bis max_c, je Viertel der
+    Verbrauch ab (nicht unter 20 C wie der Kern). -> (solar ins WW, abbrand ins WW, solar in den Puffer, abbrand in den Puffer), je eine Liste (None,
+    wo der Eingang None ist). Ohne Puffer in der Kette geht der Rest verloren (der Kollektor stagniert). Der Heizstab bleibt aussen: die Vorschau
+    ueberschaetzt den Platz im Warmwasser und gibt dem Puffer eher zu wenig (vorsichtig). Rein."""
+    kk = P['ww_kwh_je_k']; mx = wwk['max_c']; ww = float(ww0) if ww0 is not None else mx
+    s_ww = [0.0] * n if solar is not None else None; a_ww = [0.0] * n if abbrand is not None else None
+    s_p = list(solar) if solar is not None else None; a_p = list(abbrand) if abbrand is not None else None
+    for i in range(n):
+        for zu_, an_, rp_, rest_ in ((solar, s_ww, s_p, wwk['solar_rest']), (abbrand, a_ww, a_p, wwk['holz_rest'])):
+            if zu_ is None:
+                continue
+            x = min(max(0.0, zu_[i]), max(0.0, (mx - ww) * kk)); ww += x / kk; an_[i] = x
+            rp_[i] = (zu_[i] - x) if rest_ else 0.0
+        ww = max(20.0, ww - wwk['ab_q'][i] / kk)
+    return s_ww, a_ww, (s_p if s_p is not None else solar), (a_p if a_p is not None else abbrand)
+
+
+def ww_braucht_fuehler(sp, er):
+    """WW_SPEICHER_V1: liest der Kern den Fuehler des Warmwassers? Ja, sobald ein Erzeuger im Kern das Warmwasser in seiner Kette hat (V148: genau
+    der Heizstab an seinem Warmwasser -- dort dieselbe Antwort)."""
+    ids = {str(e['id']): e for e in sp}
+    return any(e['kern'] and e['platz'] is not None and any(ids[x_]['platz'] == 'warmwasser' for x_ in (e.get('kette') or [e['speicher']])) for e in er)
 
 
 def _waerme_fuehrung(d, je_platz, erlaubt, was):
@@ -2412,8 +2542,20 @@ def _waerme_kennwerte(d, fuehrung, erlaubt, was):
         b_ = _direkt_bereich(k_); w = kw[k_]
         if isinstance(w, bool) or not isinstance(w, (int, float)) or math.isnan(w) or math.isinf(w) or not (b_[0] <= w <= b_[1]):
             raise ValueError('%s %s: Kennwert %s = %r -- erwartet eine Zahl von %g bis %g' % (was, did, k_, w, b_[0], b_[1]))
-    if 'speicher' in kw and (not isinstance(kw['speicher'], str) or not kw['speicher']):
-        raise ValueError('%s %s: Kennwert speicher = %r -- erwartet die id eines Waermespeichers' % (was, did, kw['speicher']))
+    if 'speicher' in kw and (not isinstance(kw['speicher'], str) or not kw['speicher'] or not all(x.strip() for x in kw['speicher'].split(','))
+                             or len(set(x.strip() for x in kw['speicher'].split(','))) != len(kw['speicher'].split(','))):   # WW_SPEICHER_V1: auch eine Liste mit Vorrang, ohne Luecke und ohne Doppel
+        raise ValueError('%s %s: Kennwert speicher = %r -- erwartet die id eines Waermespeichers (mehrere mit Komma, erste zuerst)' % (was, did, kw['speicher']))
+    if fuehrung == 'masse' and ('zapf_kwh_tag' in kw or 'zapf_profil' in kw):   # WW_SPEICHER_V1: Verbrauch nur am Warmwasser oder am Puffer (Kombispeicher)
+        raise ValueError('%s %s: Kennwert zapf_* gilt nur am Warmwasser oder am Puffer' % (was, did))
+    if 'zapf_profil' in kw and kw['zapf_profil'] not in WW_ZAPF_PROFILE:   # WW_SPEICHER_V1
+        raise ValueError('%s %s: Kennwert zapf_profil = %r -- erwartet %s' % (was, did, kw['zapf_profil'], ' oder '.join(sorted(WW_ZAPF_PROFILE))))
+    for k_ in ('volumen_l', 'max_c', 'zapf_kwh_tag', 'personen', 'ww_abschlag_kwh_tag'):   # WW_SPEICHER_V1: der Bereich steht nur im Katalog (eine Wahrheit mit pruefe())
+        if k_ in kw:
+            b_ = _ww_bereich(k_); w = kw[k_]
+            if isinstance(w, bool) or not isinstance(w, (int, float)) or math.isnan(w) or math.isinf(w) or not (b_[0] <= w <= b_[1]):
+                raise ValueError('%s %s: Kennwert %s = %r -- erwartet eine Zahl von %g bis %g' % (was, did, k_, w, b_[0], b_[1]))
+    if 'zapf_profil' in kw and 'zapf_kwh_tag' not in kw and 'personen' not in kw and fuehrung != 'grenze':   # WW_SPEICHER_V1: am Puffer (Kombi) braucht das Profil den Verbrauch
+        raise ValueError('%s %s: Kennwert zapf_profil braucht zapf_kwh_tag (Kombispeicher)' % (was, did))
     return dict(kw)
 
 
@@ -2442,9 +2584,11 @@ def waerme_liste():
         e = {'id': d_.get('id'), 'platz': p_, 'fuehrung': f_, 'kern': p_ in WAERMESPEICHER_KERN}
         if 'decke_kwh' in kw_:
             e['decke_kwh'] = float(kw_['decke_kwh'])
-        for k_ in ('verlust_kw_k', 'raum_max_c', 'ww_max_c'):   # DIREKT_PAAR_V1 (V128)
+        for k_ in ('verlust_kw_k', 'raum_max_c', 'ww_max_c', 'volumen_l', 'max_c', 'zapf_kwh_tag', 'personen'):   # DIREKT_PAAR_V1 (V128); WW_SPEICHER_V1 (V149): + Warmwasser
             if k_ in kw_:
                 e[k_] = float(kw_[k_])
+        if 'zapf_profil' in kw_:   # WW_SPEICHER_V1
+            e['zapf_profil'] = kw_['zapf_profil']
         if p_ is None and f_ != 'masse':
             e['fehler'] = 'AUSFALL: Waermespeicher %s ohne Platz: kein Leser (nicht geplant)' % e['id']
         sp.append(e)
@@ -2454,7 +2598,7 @@ def waerme_liste():
         kw_ = _waerme_kennwerte(d_, f_, WAERMEERZEUGER_KENNWERTE, 'Waermeerzeuger')
         e = {'id': d_.get('id'), 'platz': p_, 'fuehrung': f_, 'speicher': None, 'kern': False, 'grund': None}
         kw_je[id(e)] = kw_
-        for k_ in ('cop', 'aufnahme_kw'):   # DIREKT_PAAR_V1 (V128)
+        for k_ in ('cop', 'aufnahme_kw', 'ww_abschlag_kwh_tag'):   # DIREKT_PAAR_V1 (V128); WW_SPEICHER_V1 (V149): + Tagesabschlag der Solarthermie
             if k_ in kw_:
                 e[k_] = float(kw_[k_])
         for k_ in ('p_kw', 'ladung_max'):
@@ -2475,29 +2619,35 @@ def waerme_liste():
     am = {e['platz']: e for e in sp if e['platz'] is not None}; ids = {str(e['id']): e for e in sp}
     for e in er:
         kw_ = kw_je[id(e)]
+        kette_ = None   # WW_SPEICHER_V1 (V149): die Speicher des Erzeugers in Vorrang-Reihenfolge (Eintraege von sp)
         if 'speicher' in kw_:
-            if kw_['speicher'] not in ids:
-                raise ValueError('Waermeerzeuger %s: Kennwert speicher = %r ist kein Waermespeicher dieses Standorts (%s)' % (e['id'], kw_['speicher'], ', '.join(sorted(ids)) or 'keiner'))
-            s_ = ids[kw_['speicher']]
+            for x_ in kw_['speicher'].split(','):
+                if x_.strip() not in ids:
+                    raise ValueError('Waermeerzeuger %s: Kennwert speicher = %r ist kein Waermespeicher dieses Standorts (%s)' % (e['id'], x_.strip(), ', '.join(sorted(ids)) or 'keiner'))
+            kette_ = [ids[x_.strip()] for x_ in kw_['speicher'].split(',')]
+            s_ = kette_[0]
         else:
             s_ = am.get(WAERME_KERN_PAAR.get(e['platz'])) if e['platz'] is not None else None
+            kette_ = [s_] if s_ is not None else None
         e['speicher'] = None if s_ is None else s_['id']
+        if kette_ is not None and len(kette_) > 1:   # WW_SPEICHER_V1: nur mit mehr als einem Glied (der Referenzstandort traegt das Feld nicht)
+            e['kette'] = [str(x_['id']) for x_ in kette_]
         if s_ is None and e['platz'] is None:   # Nachkorrektur Zweitpruefer: ein Erzeuger ohne Platz ohne Kennwert speicher ist ein Fehler des Eintrags, nie 'ohne Speicher' (am Standort kann ein Speicher stehen)
             e['grund'] = 'ohne Platz und ohne Kennwert speicher'
         elif s_ is None:
             e['grund'] = 'ohne Speicher'
-        elif e['platz'] is not None and s_['platz'] == WAERME_KERN_PAAR.get(e['platz']):
+        elif e['platz'] is not None and tuple(x_['platz'] for x_ in kette_) in WAERME_KERN_KETTEN.get(e['platz'], ()) and (e['platz'] not in ('solarthermie', 'holzkessel') or 'puffer' in am):   # Solar- und Holz-Reihen rechnet der Waermeplan nur mit Puffer   # WW_SPEICHER_V1: die Kette steht im Kern (ein Glied = das Paar wie V148)
             e['kern'] = True
         else:
-            e['grund'] = 'an %s: Paar nicht im Kern' % s_['id']
+            e['grund'] = ('an %s: Paar nicht im Kern' % s_['id']) if len(kette_) == 1 else ('an %s: Reihenfolge nicht im Kern' % ','.join(str(x_['id']) for x_ in kette_))
     if 'puffer' not in am:   # DIREKT_PAAR_V1 (V128): ohne Ding am Platz puffer -- die Waermepumpe am Platz ist das Paar ohne Puffer ('direkt' = ihre Speicher)
         for e in er:
             if e['platz'] == 'waermepumpe' and e['fuehrung'] == 'plan':
                 kw_ = kw_je[id(e)]
                 if 'speicher' not in kw_:
                     e['direkt'] = [am[p_]['id'] for p_ in ('haus', 'warmwasser') if p_ in am]; e['grund'] = None
-                elif ids[kw_['speicher']]['platz'] in ('haus', 'warmwasser'):
-                    e['direkt'] = [ids[kw_['speicher']]['id']]; e['grund'] = None
+                elif ',' not in kw_['speicher'] and ids[kw_['speicher'].strip()]['platz'] in ('haus', 'warmwasser'):   # WW_SPEICHER_V1: eine Kette ist hier kein Paar (die ids sind oben geprueft)
+                    e['direkt'] = [ids[kw_['speicher'].strip()]['id']]; e['grund'] = None
     return sp, er
 
 
@@ -2517,7 +2667,7 @@ def waerme_felder(E, sp, er):
             if 'decke_kwh' in e and e['decke_kwh'] != P['decke_kwh_fallback']:   # (a) die Decke ohne Waermepumpe und ohne Messung des Kerns
                 P['decke_kwh_fallback'] = e['decke_kwh']
         elif e['platz'] == 'warmwasser':
-            e['gelesen'] = waerme_frei(er, 'heizstab')
+            e['gelesen'] = ww_braucht_fuehler(sp, er)   # WW_SPEICHER_V1 (V149): V148 waerme_frei(er, 'heizstab') -- am Referenzstandort dieselbe Antwort
             if e['gelesen']:
                 e['ww_c'] = E.get('ww_c'); e['ww_ersatz'] = E.get('ww_ersatz'); e['grenze_c'] = P['ohm_grenze_c']
     for e in er:
@@ -2758,14 +2908,19 @@ def lese_eingaenge(ha):
                 _fl, _flq = _VT_ANLAGE.floor_ohne_vorlage()   # FLOOR_KENNWERT_V1 (V130): EIN Wert fuer Zeitreihe, Verteiler und byd_manager -- Kennwert floor_pct am Hausakku, sonst 15 % (vorher die Hardware-Grenze 5 %)
                 E['haus_floor_pct'] = _fl; E['haus_floor_quelle'] = 'OK: %.0f %% (%s, ohne Vorlage)' % (_fl, _flq); E.setdefault('ohne_vorlage', []).append('Haushalt bis %.0f %% (%s)' % (_fl, _flq))
     # EINGANG_LETZT_V1 (fest seit V105): WW bis WW_FRIST_MIN aus dem letzten Lesen, danach WW voll angenommen (ww = ohm_grenze_c); ohm_w ohne Leser
-    if _da('heizstab') and waerme_frei(_wer, 'heizstab'):   # WAERME_LISTE_V1 (V116): nur ein Heizstab an seinem Warmwasser liest dessen Fuehler
+    if ww_braucht_fuehler(_wsp, _wer):   # WAERME_LISTE_V1 (V116): nur ein Heizstab an seinem Warmwasser liest dessen Fuehler; WW_SPEICHER_V1 (V149): jeder Erzeuger im Kern mit dem Warmwasser in der Kette
         try:
             E['ww_c'] = eingang(ha, ent('ww.unten_c'), 'ohmpilot_temperatur', WW_FRIST_MIN); E['ww_ersatz'] = False
         except Exception as e_ww:
             E['ww_c'] = P['ohm_grenze_c']; E['ww_ersatz'] = True
             _LETZT['ersatz'].insert(0, ('WW-Fuehler unlesbar, WW voll angenommen (%s)' % e_ww)[:120])   # vorn: das Kuerzen auf 200 Zeichen schneidet ihn nie ab (der Waechter sucht ihn)
-    elif _da('heizstab'):
-        waerme_gesperrt(E, _wer, 'heizstab')   # WAERME_LISTE_V1 (V116): Heizstab ohne sein Warmwasser -- gesperrt (Leistung 0, Warmwasser voll, kein Lesen)
+    elif 'ww_c' not in E:   # WW_SPEICHER_V1: Heizstab im Puffer, kein Erzeuger liest das Warmwasser -- WW voll angenommen (wie gesperrt in V148)
+        E['ww_c'] = P['ohm_grenze_c']; E['ww_ersatz'] = False
+    if _da('heizstab') and not waerme_frei(_wer, 'heizstab'):   # WW_SPEICHER_V1: eigene Frage (V148: elif -- dieselben Faelle, solange nur der Heizstab das Warmwasser liest)
+        _ww_gel = (E.get('ww_c'), E.get('ww_ersatz')) if ww_braucht_fuehler(_wsp, _wer) else None   # WW_SPEICHER_V1: liest ein anderer Erzeuger das Warmwasser, bleibt der gelesene Wert
+        waerme_gesperrt(E, _wer, 'heizstab')
+        if _ww_gel is not None:
+            E['ww_c'], E['ww_ersatz'] = _ww_gel   # WAERME_LISTE_V1 (V116): Heizstab ohne sein Warmwasser -- gesperrt (Leistung 0, Warmwasser voll, kein Lesen)
     if _da('holzkessel') and not waerme_frei(_wer, 'holzkessel'):
         waerme_gesperrt(E, _wer, 'holzkessel')   # WAERME_LISTE_V1 (V116): Holzkessel ohne seinen Puffer -- gesperrt (keine Ladung)
     E['ohm_w'] = None
@@ -2777,6 +2932,7 @@ def lese_eingaenge(ha):
             E['deckel_pct'] = deckel_lesen(ha, os.path.join(HOME, 'deckel_manager', 'log.csv'), E)   # DECKEL_SPIEGEL_V1 (V137): der Wechselrichter, das Log als Gegenprobe
     speicher_summe(E, [speicher_eintrag_platz(E, _d) if _d['platz'] == 'hausakku' else lese_speicher_ding(ha, _d) for _d in _speicher_d])   # SPEICHER_SUMME_V1: nach allen Fragen von V110; ein Ding ohne Platz = eine Frage (soc)
     waerme_felder(E, _wsp, _wer)   # WAERME_LISTE_V1 (V116): die Listen, die Kennwerte in P, Hinweis und AUSFALL -- nach allen Fragen von V115
+    ww_felder(E, _wsp, _wer)   # WW_SPEICHER_V1 (V149): Kette, Verbrauch und Grenzen des Warmwassers -- ohne Kennwerte nichts (Referenzstandort wie V148)
     if _dwp is not None:
         direkt_lesen(ha, E, _dwp, _wsp)   # DIREKT_PAAR_V1 (V128): lebt sie, Grundbedarf als Last, Obergrenzen -- wirft nie
     if E.get('ohne_vorlage'):   # VORLAGE_FREI_V1 (V121): jeder Ersatz steht im Status (main: 'OK . ohne Vorlage: ...'), nie still
