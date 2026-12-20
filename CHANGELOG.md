@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.29.0 (Integration) und 0.32.0 (App)
+
+- **Warmwasser von der W&auml;rmepumpe:** l&auml;dt die W&auml;rmepumpe Warmwasser und Puffer, plant die App das Warmwasser mit Vorrang und h&auml;lt den Puffer bei der neuen Angabe &bdquo;Soll-Temperatur&ldquo; (35 bis 65 &deg;C, nur auf der Warmwasser-Seite, wenn die W&auml;rmepumpe auch das Warmwasser heizt). Im Sommer heizt sie nur das Warmwasser. Sind Zapfzeiten angegeben, zeigt der Weitblick je Tag den Warmwasser-Bedarf; der Zeitstrahl zeigt eine Reihe &bdquo;Warmwasser&ldquo;. Ohne diese Angaben bleibt der Plan wie in 0.31.0.
+
 ## 1.28.0 (Integration) und 0.31.0 (App)
 
 - **Warmwasser als eigener Speicher:** in der Einrichtung lassen sich f&uuml;r das Warmwasser Gr&ouml;&szlig;e, H&ouml;chsttemperatur, Tagesverbrauch (oder Personen) und Zapfzeiten angeben, beim Kombispeicher am Puffer der Warmwasser-Anteil. Je W&auml;rmeerzeuger legst du fest, welchen Speicher er zuerst l&auml;dt (zum Beispiel Solar oder Holz zuerst ins Warmwasser). Die App plant damit je Viertelstunde die Warmwasser-Temperatur mit. Ohne diese Angaben bleibt der Plan wie in 0.30.0.

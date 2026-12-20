@@ -204,6 +204,9 @@ def weitblick(E, out, jetzt):
                          'pv_kwh': s(pv_h), 'pv_h': pv_h, 'last_kwh': s(ld_h), 'last_h': ld_h, 'ueberschuss_kwh': s(ue_h), 'ueberschuss_h': ue_h,
                          'preis_h': p_h, 'waerme_kwh': w.get('bedarf_kwh'), 't_mittel': w.get('t'),
                          'schnee_faktor': round(sum(fl_s[h] for h in hell) / len(hell), 2) if (fl_s and hell) else 1.0})
+            _wz = E.get('ww_zapf_h') or E.get('kombi_zapf_h')   # WW_WEIT_V1 (V150): der Warmwasser-Verbrauch des Tages, nur wo der Standort ihn angibt (Personen/kWh)
+            if _wz:
+                tage[-1]['ww_kwh'] = round(sum(_wz), 2)
         E['weitblick'] = {'status': 'OK: %d Tage (%d fein) . Reihe %s . Waerme %s . %s' % (
                               len(tage), sum(1 for x in tage if x['fein']), txt, 'Temperatur' if wt else 'ohne Folgetage',
                               (E.get('schnee') or {}).get('status', 'Schnee ungeprueft')), 'tage': tage}
@@ -217,6 +220,6 @@ def weitblick_ha(wb):
     try:
         return {'status': str(wb.get('status'))[:160],
                 'tage': [{'d': x['datum'], 'g': x['guete'], 'pv': x['pv_kwh'], 'ue': x['ueberschuss_kwh'], 'last': x['last_kwh'],
-                          'waerme': x['waerme_kwh'], 't': x['t_mittel'], 'schnee': x['schnee_faktor']} for x in wb.get('tage') or []]}
+                          'waerme': x['waerme_kwh'], 't': x['t_mittel'], 'schnee': x['schnee_faktor'], **({'ww': x['ww_kwh']} if 'ww_kwh' in x else {})} for x in wb.get('tage') or []]}
     except Exception as x:
         return {'status': ('FEHLER weitblick_ha: %s' % x)[:120], 'tage': []}

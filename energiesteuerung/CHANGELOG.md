@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.0
+
+- Die W&auml;rmepumpe l&auml;dt das Warmwasser jetzt mit Vorrang und den Puffer bis zur eingestellten Soll-Temperatur. Im Sommer heizt sie nur das Warmwasser. Sind Zapfzeiten angegeben, zeigt der Weitblick je Tag den Warmwasser-Bedarf; der Zeitstrahl zeigt eine eigene Reihe &bdquo;Warmwasser&ldquo;. Ohne Warmwasser-Angaben rechnet der Plan wie bisher.
+
 ## 0.31.0
 
 - Warmwasser ist im Plan jetzt ein eigener Speicher wie der Puffer: mit Gr&ouml;&szlig;e, H&ouml;chsttemperatur und Tagesverbrauch plant die App, welcher W&auml;rmeerzeuger zuerst das Warmwasser l&auml;dt und welcher den Puffer. Ohne diese Angaben rechnet der Plan wie bisher.

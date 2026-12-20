@@ -71,6 +71,7 @@ const REIHEN = [
   { name: "hk_haus", titel: "Heizkreis Haus an", spur: "band", art: "band", zeile: "hk_haus", rollen: [["hk.pumpe"]] },
   { name: "hk_ng", titel: "Heizkreis Nebengeb\u00e4ude an", spur: "band", art: "band", zeile: "hk_ng", rollen: [["ng.pumpe"]] },
   { name: "aussen", titel: "Au\u00dfen", spur: null, art: "linie", ziel: null, rollen: [["aussen.kessel_c"]] },
+  { name: "warmwasser", titel: "Warmwasser", spur: "extra", art: "linie", ziel: null, rollen: [["ww.unten_c"], ["ww.oben_c"]] },   // WW_SPUR_V1: Messung und Plan (zeitstrahl.py V15)
   { name: "_akku", titel: "Akku-Leistung", spur: "intern", ziel: "kW", rollen: [["akku.w_evcc"], ["akku.entlade_w", "-akku.lade_w"]] },
   { name: "_heizstab", titel: "Heizstab", spur: "intern", ziel: "kW", rollen: [["heizstab.w"]] },
   { name: "untergrenze", titel: "Untergrenze", spur: "akku", art: "grenze", ziel: "%", rollen: [["akku.floor_wp"]] },   // AKKU_HALTEN_ANZEIGE_V1
