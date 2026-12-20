@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V3'   # SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V4'   # SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
 AE, OE, UE, SZ = '\u00e4', '\u00f6', '\u00fc', '\u00df'
@@ -402,6 +402,18 @@ def _nie(g):
     return ('Nie bei: %s.' % ', '.join(t)) if t else None
 
 
+def _betriebsart_satz(g):   # BETRIEBSART_V1 (SATZ_V4): welche Betriebsart gilt wann
+    sch = _d(g.get('schalten'))
+    if sch.get('art') != 'betriebsart':
+        return ''
+    S = [_text(_d(x).get('wert')) for x in _l(sch.get('stufen')) if _text(_d(x).get('wert'))]
+    n = _text(sch.get('normal'))
+    if not S or not n:
+        return ''
+    st = ('\u201e%s\u201c' % S[0]) if len(S) == 1 else ', bei mehr \u00dcberschuss '.join('\u201e%s\u201c' % x for x in S)
+    return 'Daf%sr stellt die Steuerung die Betriebsart auf %s; sonst gilt \u201e%s\u201c.' % (UE, st, n)
+
+
 def satz(geraet, werte=None, anmeldung=None):
     """GERAET_SATZ_V1/SATZ_V2: Block geraet (+ werte {entity: state}, + anmeldung {seit, fertig_bis} des Motors) -> ein bis vier kurze Saetze.
     Wirft nie."""
@@ -412,7 +424,7 @@ def satz(geraet, werte=None, anmeldung=None):
         fn = ZIEL_ART.get(z.get('art'))
         if fn is None:
             return RUECKFALL % N
-        teile = [fn(g, z, werte, N), _grenzen(g, werte), _nie(g), _anmeldung_satz(g, anmeldung)]
+        teile = [fn(g, z, werte, N), _betriebsart_satz(g), _grenzen(g, werte), _nie(g), _anmeldung_satz(g, anmeldung)]
         return ' '.join(x for x in teile if x)
     except Exception:   # noqa: BLE001 -- Anzeige: nie werfen
         return RUECKFALL % N
@@ -844,6 +856,11 @@ def selbsttest():
         ist = probe_klartext(pb)
         pr(ist == soll, 'KLARTEXT_PROBE probe_klartext %r -> %r' % (str(pb)[:60], ist))
     pr(all(isinstance(m, str) and isinstance(t, str) for m, t in GRUENDE) and len(set(m for m, _t in GRUENDE)) == len(GRUENDE), 'GRUENDE: eine Tabelle, jedes Muster einmal')
+    sb_ = satz({'name': 'WW', 'ziel': {'art': 'temperatur_halten', 'fuehler': [], 'soll': 55, 'hysterese_k': 5},
+                'schalten': {'art': 'betriebsart', 'normal': 'eco', 'stufen': [{'id': 'wp', 'wert': 'heat_pump'}, {'id': 'hs', 'wert': 'electric'}]}})
+    pr('Betriebsart auf \u201eheat_pump\u201c, bei mehr \u00dcberschuss \u201eelectric\u201c; sonst gilt \u201eeco\u201c.' in sb_, 'SATZ_V4 Betriebsarten im Satz: %s' % sb_)
+    pr('Betriebsart' not in satz({'name': 'WW', 'ziel': {'art': 'temperatur_halten', 'fuehler': [], 'soll': 55, 'hysterese_k': 5}, 'schalten': {'art': 'betriebsart', 'normal': 'eco', 'stufen': []}}),
+       'SATZ_V4 ohne Stufen kein Satz zu Betriebsarten')
     s_ = satz({'name': 'Warmwasser', 'ziel': {'art': 'frist', 'alle_tage': 7, 'dauer_min': 120, 'kwh': 3, 'fertig_bis': '17:00'}, 'schalten': {'art': 'schalter'}})
     pr('alle 7 Tage' in s_ and '2 Stunden' in s_ and '3 kWh' in s_ and '17:00' in s_ and 'sonnigsten' in s_, 'FRIST_V1: Satz der Aufgabe mit Frist: %s' % s_)
     s_ = satz({'name': 'X', 'ziel': {'art': 'frist', 'alle_tage': {'entity': 'input_number.t', 'vorgabe': 3}, 'dauer_min': 30, 'kwh': 1, 'fertig_bis': '12:00'}}, {'input_number.t': '5'})

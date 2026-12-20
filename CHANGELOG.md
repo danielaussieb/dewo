@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.26.0 (Integration) und 0.28.0 (App)
+
+- **Ger&auml;te mit Betriebsarten:** in der Einrichtung lassen sich Ger&auml;te mit mehreren Betriebsarten anlegen (zum Beispiel Warmwasser-W&auml;rmepumpe:
+  W&auml;rmepumpe, Heizstab, Aus). Die App f&uuml;hrt sie stufenweise; stellt jemand von Hand eine andere Betriebsart, h&auml;lt sie sich heraus.
+- **W&auml;chter f&uuml;r W&auml;rme &uuml;ber evcc:** schweigt die App 5 Minuten oder steht ihr Stand, stellt die Integration den W&auml;rme-Ladepunkt in evcc auf Aus,
+  nur wenn dort noch das Einschalten der App steht; geht es nicht durch, jede Minute wieder. Ohne laufenden W&auml;chter schaltet die App dort nie ein.
+- **Reihenfolge egal:** ist die Integration vor der App da, sucht sie alle 5 Minuten nach ihr und l&auml;dt sich neu, sobald sie sie findet;
+  fehlt die Integration, zeigt die App in Home Assistant eine Meldung mit dem Weg dorthin.
+- **Hausakku mit nur einem Wert:** das Vorzeichen wird aus dem Verlauf erkannt und vorgew&auml;hlt, &auml;nderbar.
+- PV-Prognose und Preis kommen auch aus evcc; das W&auml;rmepumpen-Modell lernt mit derselben Quellentemperatur, mit der der Plan rechnet;
+  der Selbsttest des evcc-W&auml;rme-Ladepunkts erneuert sich selbst.
+
 ## 1.24.0 (Integration) und 0.27.0 (App)
 
 - **Quelle der W&auml;rmepumpe:** neue Einstellung Sole, Luft oder Ansaugluft und auf Wunsch ein F&uuml;hler f&uuml;r die Quellentemperatur. Mit F&uuml;hler

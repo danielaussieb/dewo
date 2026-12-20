@@ -153,7 +153,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V40'   # KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'MODELL_V41'   # QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -1169,10 +1169,59 @@ def param_hk(m, jetzt, R, schreiben, still, dirpfad=None, p=HK, urlaub=None):
 
 
 # ---------------- V9: Guetegrad je Lauf und NG-Kreis nachts (Beobachtungen) ----------------
-def carnot_form(t_isg, p=GUETE):
-    """(T_vor, (T_vor + 273,15) / (T_vor - T_sole)) -- die Form von verteiler.wp_cop ohne Guetegrad. Rein."""
+def carnot_form(t_isg, p=GUETE, t_quelle=None):
+    """(T_vor, (T_vor + 273,15) / (T_vor - T_quelle)) -- die Form von verteiler.wp_cop ohne Guetegrad (V148 QUELLE_V1: t_quelle wie im Plan,
+    ohne sie fest p['sole_c']). Rein."""
     tv = t_isg + p['vorlauf_k']
-    return tv, (tv + 273.15) / max(1.0, tv - p['sole_c'])
+    return tv, (tv + 273.15) / max(1.0, tv - (p['sole_c'] if t_quelle is None else t_quelle))
+
+
+# QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit derselben Quelle, die der Plan rechnet (Verteiler V148 QUELLE_V1, Ziel wp_quelle):
+# luft -> die gemessene Aussentemperatur (aussen.ehrlich_c, fehlt die Vorlage erklaert: aussen.kessel_c; sonst die Rolle wp.quelle_c), sole/ansaugluft ->
+# die Rolle wp.quelle_c; je Lauf das Mittel im Lauffenster, ausserhalb -30..50 C oder ohne Werte fest p['sole_c'] wie V40. Ohne Ziel wp_quelle
+# (Referenzstandort) Byte fuer Byte wie V40. Rueckweg: sed -i 's/^QUELLE_LERNER = True/QUELLE_LERNER = False/' modell.py
+QUELLE_LERNER = True
+QUELLE_SCHLUESSEL = '_quelle_e'   # in R: die Entity der Quelle dieses Laufs (ihre Reihe steht unter ihr)
+
+
+def quelle_entity():
+    """QUELLE_LERNER_V1: -> die Entity, deren Mittel im Lauf die Quelle ist, oder None (fest)."""
+    if not QUELLE_LERNER:
+        return None
+    try:
+        art = basis_anlage.ziel('wp_quelle')
+    except Exception:   # Katalog ohne Ziel oder ungueltig: fest, wie der Verteiler
+        return None
+    try:
+        ov = set(basis_anlage.ohne_vorlage())
+    except Exception:
+        ov = set()
+    reihe_ = (['aussen.kessel_c'] if 'aussen.ehrlich_c' in ov else ['aussen.ehrlich_c', 'aussen.kessel_c']) + ['wp.quelle_c'] if art == 'luft' else \
+        (['wp.quelle_c'] if art in ('sole', 'ansaugluft') else [])
+    for k in reihe_:
+        try:
+            return basis_anlage.ent(k)
+        except basis_anlage.RolleFehlt:
+            continue
+    return None
+
+
+def quelle_lauf(R, a, b):
+    """QUELLE_LERNER_V1: das zeitgewichtete Mittel der Quelle im Lauf [a, b] aus R (R[QUELLE_SCHLUESSEL] = Entity; Stufenreihe, der bei a stehende
+    Wert gilt bis zum naechsten) oder None. Werte ausserhalb -30..50 C zaehlen nicht (ihre Zeit faellt heraus). Rein. (Zweitpruefer 14: zeitgewichtet)"""
+    e = R.get(QUELLE_SCHLUESSEL) if isinstance(R, dict) else None
+    if not e or a is None or b is None or not b > a:
+        return None
+    r = R.get(e) or []
+    st = [(a, wert_an(r, a))] + [(t, v) for t, v in r if a < t < b]
+    su = d = 0.0
+    for (t, v), (n, _x) in zip(st, st[1:] + [(b, None)]):
+        x = _f(v)
+        if x is None or not -30.0 <= x <= 50.0:
+            continue
+        g = (n - t).total_seconds()
+        su, d = su + x * g, d + g
+    return su / d if d > 0 else None
 
 
 def guete_fall(ez, lz, R, p=GUETE):
@@ -1182,7 +1231,7 @@ def guete_fall(ez, lz, R, p=GUETE):
     ng = _f(ez.get('hk_ng_min'))
     t0, t1 = (_f(lz.get('unten_start_c')), _f(lz.get('unten_max_c'))) if lz else (None, None)
     t_isg = (t0 + t1) / 2.0 if None not in (t0, t1) else None
-    tv, ca = carnot_form(t_isg, p) if t_isg is not None else (None, None)
+    tv, ca = carnot_form(t_isg, p, quelle_lauf(R, a, b)) if t_isg is not None else (None, None)   # QUELLE_LERNER_V1
     g = cop / ca if (cop is not None and ca) else None
     ok, gr = 1, 'OK'
     vz = re.match(r'^LAEUFE_V(\d+)$', str(ez.get('version') or ''))
@@ -1221,7 +1270,7 @@ def guete_isg(ez, lz, R, starts, p=GUETE):
     st = _f(ez.get('strom_kwh')); vd = _f(lz.get('verdichter_min')) if lz else None
     t0, t1 = (_f(lz.get('unten_start_c')), _f(lz.get('unten_max_c'))) if lz else (None, None)
     t_isg = (t0 + t1) / 2.0 if None not in (t0, t1) else None
-    tv, ca = carnot_form(t_isg, p) if t_isg is not None else (None, None)
+    tv, ca = carnot_form(t_isg, p, quelle_lauf(R, a, b)) if t_isg is not None else (None, None)   # QUELLE_LERNER_V1
     cop = g = None; wm = 'ISG -'; ok, gr = 0, ''
     if a is None or b is None:
         gr = 'Start/Ende unlesbar'
@@ -1269,6 +1318,7 @@ def param_guete_isg(m, jetzt, schreiben, still, dirpfad=None, R=None, p=GUETE):
             for e in (E_ISG_W, E_ISG_S):
                 if e not in R2:
                     R2[e] = reihe(m.ha, e, a0, jetzt)
+            _quelle_holen(m, R2, a0, jetzt)   # QUELLE_LERNER_V1
         for z in neu_e:
             if _zeit(z['start']) < a0:
                 f_ = guete_isg(z, lz.get(z['start']), {}, [], p)
@@ -1289,6 +1339,19 @@ def param_guete_isg(m, jetzt, schreiben, still, dirpfad=None, R=None, p=GUETE):
     return r
 
 
+def _quelle_holen(m, R2, a0, jetzt):
+    """QUELLE_LERNER_V1: die Reihe der Quelle in R2 (nur, wenn eine gilt und sie noch fehlt); unlesbar -> ohne (fest). Wirft nie."""
+    e = R2.get(QUELLE_SCHLUESSEL) or quelle_entity()
+    if not e:
+        return
+    R2[QUELLE_SCHLUESSEL] = e
+    if e not in R2:
+        try:
+            R2[e] = reihe(m.ha, e, a0, jetzt)
+        except Exception:   # noqa: BLE001 -- ohne Reihe rechnet der Lauf fest
+            R2[e] = []
+
+
 def param_guete(m, jetzt, schreiben, still, dirpfad=None, R=None, p=GUETE):
     """energie.csv + laeufe.csv -> guetegrad.csv -> Parameter guetegrad. Holt Reihen nur, wenn ein neuer Lauf sie braucht."""
     mr = Messreihe(os.path.join(dirpfad or DIR, 'guetegrad.csv'), KOPF_GUETE)
@@ -1306,6 +1369,7 @@ def param_guete(m, jetzt, schreiben, still, dirpfad=None, R=None, p=GUETE):
             for e in (E_KP, E_ABG):
                 if e not in R2:
                     R2[e] = reihe(m.ha, e, a0, jetzt)
+            _quelle_holen(m, R2, a0, jetzt)   # QUELLE_LERNER_V1
         for z in neu_e:
             if _zeit(z['start']) < a0 and _f(z.get('waerme_je_kwh')) is not None and str(z.get('waerme_modell') or '').startswith('Kern'):
                 f_ = guete_fall(z, lz.get(z['start']), {}, p)
@@ -3286,6 +3350,68 @@ def _selftest_kern():
     f9 = guete_fall(ez9, lz9, R9)
     tv9b, ca9b = carnot_form((29.8 + 53.7) / 2)
     check('guete: sauberer Lauf -> gueltig, g = COP / Carnot', f9['gueltig'] == 1 and abs(f9['guete'] - round(4.2 / ca9b, 4)) < 1e-9, str(f9))
+    # QUELLE_LERNER_V1: die Quelle des Laufs aus R (Mittel im Lauffenster); ohne Eintrag fest wie V40
+    Rq9 = dict(R9, **{QUELLE_SCHLUESSEL: 'sensor.test_aussen', 'sensor.test_aussen': [(a9 - dt.timedelta(hours=1), '-4.0'), (a9 + dt.timedelta(hours=2), '-2.0'), (b9 + dt.timedelta(hours=1), '9.0')]})
+    _tq9 = quelle_lauf(Rq9, a9, b9)
+    fq9 = guete_fall(ez9, lz9, Rq9)
+    _tq9s = (-4.0 * 7200 + -2.0 * ((b9 - a9).total_seconds() - 7200)) / (b9 - a9).total_seconds()
+    check('QUELLE_LERNER: zeitgewichtetes Mittel im Lauf (-4 bis 2 h, dann -2, nach dem Ende nicht)', _tq9 is not None and abs(_tq9 - _tq9s) < 1e-9, str(_tq9))
+    check('QUELLE_LERNER: viele Werte kurz vor dem Ende ziehen das Mittel nicht (zeitgewichtet)',
+          abs(quelle_lauf(dict(Rq9, **{'sensor.test_aussen': [(a9, '0.0')] + [(b9 - dt.timedelta(seconds=10 * i), '20.0') for i in range(1, 30)]}), a9, b9) - 0.0) < 0.5)
+    check('QUELLE_LERNER: Carnot mit der Quelle (wie verteiler.wp_cop mit t_quelle), kalte Quelle: Carnot kleiner, Guetegrad groesser',
+          abs(fq9['carnot'] - round(carnot_form((29.8 + 53.7) / 2, GUETE, _tq9s)[1], 4)) < 1e-9 and fq9['guete'] > f9['guete'] and fq9['gueltig'] == 1, str(fq9))
+    check('QUELLE_LERNER: ohne Quelle, mit Unsinn (99 C) oder ohne Werte fest wie V40',
+          guete_fall(ez9, lz9, dict(R9, **{QUELLE_SCHLUESSEL: 'sensor.x', 'sensor.x': [(a9, '99')]}))['carnot'] == f9['carnot']
+          and guete_fall(ez9, lz9, dict(R9, **{QUELLE_SCHLUESSEL: 'sensor.x'}))['carnot'] == f9['carnot'] and quelle_lauf({}, a9, b9) is None)
+    _qa9 = globals()['QUELLE_LERNER']
+    try:
+        globals()['QUELLE_LERNER'] = False
+        check('QUELLE_LERNER aus: keine Quelle', quelle_entity() is None)
+    finally:
+        globals()['QUELLE_LERNER'] = _qa9
+    # Zweitpruefer 15: quelle_entity an einem erfundenen Katalog -- welche Rolle je Art, fehlende Vorlage, fehlende Rolle, kaputtes Ziel
+    _ba9 = globals()['basis_anlage']
+
+    class _BA9(object):
+        RolleFehlt = _ba9.RolleFehlt
+
+        def __init__(self, art, ov=(), da=('aussen.ehrlich_c', 'aussen.kessel_c', 'wp.quelle_c')):
+            self.art, self.ov, self.da = art, ov, da
+
+        def ziel(self, n):
+            if isinstance(self.art, Exception):
+                raise self.art
+            return self.art
+
+        def ohne_vorlage(self):
+            return list(self.ov)
+
+        def ent(self, k):
+            if k not in self.da:
+                raise _ba9.RolleFehlt(k)
+            return 'sensor.' + k.replace('.', '_')
+    try:
+        _qe = []
+        for _a in (_BA9('luft'), _BA9('luft', ov=('aussen.ehrlich_c',)), _BA9('luft', da=('wp.quelle_c',)), _BA9('sole'), _BA9('ansaugluft'),
+                   _BA9('sole', da=()), _BA9(ValueError('kaputt')), _BA9('wasser')):
+            globals()['basis_anlage'] = _a
+            _qe.append(quelle_entity())
+        check('QUELLE_LERNER quelle_entity: luft Aussen, ohne Vorlage Kessel, sonst Quelle; sole/ansaugluft Quelle; fehlt/kaputt/unbekannt None',
+              _qe == ['sensor.aussen_ehrlich_c', 'sensor.aussen_kessel_c', 'sensor.wp_quelle_c', 'sensor.wp_quelle_c', 'sensor.wp_quelle_c', None, None, None], str(_qe))
+        globals()['basis_anlage'] = _BA9('sole')
+        _r9 = globals()['reihe']
+        try:
+            def _wirft(*_a, **_k):
+                raise OSError('weg')
+            globals()['reihe'] = _wirft
+            _R2 = {}
+            _quelle_holen(type('M', (), {'ha': None})(), _R2, a9, b9)
+            check('QUELLE_LERNER _quelle_holen: Reihe unlesbar -> leer (der Lauf rechnet fest), wirft nicht',
+                  _R2 == {QUELLE_SCHLUESSEL: 'sensor.wp_quelle_c', 'sensor.wp_quelle_c': []}, str(_R2))
+        finally:
+            globals()['reihe'] = _r9
+    finally:
+        globals()['basis_anlage'] = _ba9
     check('guete V10: Zeile LAEUFE_V8 und V12 gueltig (Version als Zahl, nicht als Text)', guete_fall(dict(ez9, version='LAEUFE_V8'), lz9, R9)['gueltig'] == 1
           and guete_fall(dict(ez9, version='LAEUFE_V12'), lz9, R9)['gueltig'] == 1)
     check('guete V10 Gegenprobe: Kollektorpumpe 4 h nach dem Stopp (hinter dem Fenster) -> gueltig',

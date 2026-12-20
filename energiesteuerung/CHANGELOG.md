@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.28.0
+
+- Ger&auml;te mit Betriebsarten (zum Beispiel Warmwasser-W&auml;rmepumpe: W&auml;rmepumpe, Heizstab, Aus) f&uuml;hrt die App jetzt stufenweise. Stellt jemand von Hand eine andere Betriebsart, h&auml;lt sie sich heraus.
+- W&auml;rme &uuml;ber evcc schaltet die App nur ein, wenn der W&auml;chter in Home Assistant l&auml;uft; der nimmt es zur&uuml;ck, sobald die App schweigt.
+- Der Selbsttest des evcc-W&auml;rme-Ladepunkts erneuert sich selbst.
+- PV-Prognose und Preis kommen auch aus evcc.
+- Das W&auml;rmepumpen-Modell lernt mit derselben Quellentemperatur, mit der der Plan rechnet.
+- Fehlt die Integration, zeigt Home Assistant eine Meldung mit dem Weg dorthin; die Reihenfolge App oder Integration zuerst ist egal.
+
 ## 0.27.0
 
 - Verteiler V148: Quellentemperatur im COP je Standort (Ziel wp_quelle, Rolle wp.quelle_c); ohne F&uuml;hler und mit Sole wie V147.

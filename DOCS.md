@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.27.0 (App) mit der Integration 1.24.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.28.0 (App) mit der Integration 1.26.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -16,6 +16,17 @@ seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pil
   (Stellweg &bdquo;Rahmen f&uuml;r evcc&ldquo;, Steller &bdquo;eigen&ldquo;): vor dem Start der W&auml;rmepumpe h&auml;lt evcc so viel Sonne f&uuml;rs Haus frei
   (h&ouml;chstens die Einstellung &bdquo;evcc: h&ouml;chstens so viel Leistung &hellip;&ldquo;), und unter dem Ladestand, den der Plan braucht, hat der Hausakku
   Vorfahrt vor dem Auto. Die Werte, die Du selbst in evcc eingestellt hast, bleiben die Grundlage und kommen zur&uuml;ck, wenn der Rahmen endet.
+
+## In drei Schritten (die Reihenfolge ist egal)
+
+1. **App:** [App-Repository hinzuf&uuml;gen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fdanielaussieb%2Fdewo) &rarr; &bdquo;DEWO Energiesteuerung&ldquo; installieren &rarr; im Reiter Konfiguration
+   `pruefstandort` einschalten &rarr; Starten.
+2. **Integration:** [Integration im Marketplace &ouml;ffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=danielaussieb&repository=dewo&category=integration) &rarr; Herunterladen &rarr; Home Assistant neu starten.
+   L&auml;uft die App schon, legt sie denselben Link als Benachrichtigung in Home Assistant ab, solange die Integration fehlt.
+3. **Best&auml;tigen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;Energiesteuerung gefunden&ldquo; &rarr; Best&auml;tigen. Hast Du die Integration
+   schon vor der App eingerichtet, ist nichts zu tun: sie sucht alle 5 Minuten nach der App und verbindet sich von selbst.
+
+Danach steht die Seite **&bdquo;Strom + W&auml;rme&ldquo;** in der Seitenleiste. Die Schritte im Einzelnen:
 
 ## App installieren
 

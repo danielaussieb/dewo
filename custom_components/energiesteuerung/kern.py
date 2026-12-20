@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""kern.py -- KERN_HA_V12: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py, Buendel e5912c) aus
+"""kern.py -- KERN_HA_V13: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py, Buendel e7612x) aus
 werkzeug/einrichtung.py -- nicht von Hand aendern; das Gate (integration_gate.py) vergleicht jede Funktion und Konstante am Syntaxbaum mit
 dem Original. Einzige gezaehlte Abweichung: abschluss() setzt das Wegwerf-ANLAGE_DIR in _UMG statt in os.environ (in Home Assistant wird die
 Prozess-Umgebung nie geschrieben), und _A() gibt die mitgelieferte Kopie basis/anlage.py (byte-gleich mit LXC 107), deren ordner() auf
@@ -8,7 +8,7 @@ import json, math, os, re, shutil, tempfile, threading
 
 from .basis import anlage as _anlage
 
-KERN_VERSION = 'KERN_HA_V12'
+KERN_VERSION = 'KERN_HA_V13'
 _UMG = {}
 _STANDARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anlage')
 SPERRE = threading.Lock()
@@ -25,7 +25,7 @@ def _A():
     return _anlage
 
 
-VERSION = 'EINRICHTUNG_V14'   # V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+VERSION = 'EINRICHTUNG_V15'   # V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
 TOL_W = 100.0          # Rauschen um 0 (gemessen 13.11.: Heizstab -30 W, Gen24-Ausgang -147 W als Hybrid erlaubt)
 KNOTEN_ANTEIL = 0.25   # Knoten: erst deutlich negativ ist ein Hinweis (der Auszug ist kein gleichzeitiger Augenblick)
 ANGEBOT = 10           # so viele Kandidaten bzw. Geraete stehen je Frage im Angebot (rollen_vorschlag: Rang <= 10 traegt 64 von 84)
@@ -33,23 +33,43 @@ LESEN = ('sensor', 'binary_sensor')
 _TOT = ('unknown', 'unavailable', 'none', '', None)
 _ENT = re.compile(r'\b[a-z][a-z0-9_]*\.(?!(?:json|txt|py|tgz|gz|log|csv|md|yaml)\b)[a-z0-9_]{2,}')   # jede Kennung domain.name (Nachpruefung e2211a: nicht nur eine Liste von Domains)
 BAUM = (   # EINRICHTUNG_V4 (Nutzer 13.11. 17:44/17:50): vom Haeufigen zum Seltenen, vom Universellen zum Speziellen, nur fragen, was noetig ist. Je Knoten: id, Eltern (Knoten, Antwort) oder None (Stufe 1), Frage, Antworten ((wert, Plaetze, Faehigkeiten), ...); 'nein' ist immer die erste Antwort und traegt nichts. Eine Wahrheit fuer CLI und Integration.
-    ('pv', None, 'Gibt es eine PV-Anlage?', (('ja', ('pv',), ()),)),
+    # BAUM_V2 (EINRICHTUNG_V15, Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen): Stufe 1 fragt, WOMIT geheizt und WIE das Warmwasser warm wird (statt
+    # "mit Strom geheizt?" -- das verbarg Gas mit E-Boiler, Holz ohne WP, Solarkollektoren); die Eltern-Antwort darf ein Tupel sein (eltern_ok); ein Platz
+    # darf ueber mehrere Knoten kommen (heizstab, puffer). Was das Modell noch nicht plant, wird gefragt und als Luecke gesagt (baum_luecken).
+    ('pv', None, 'Gibt es Solarmodule f\u00fcr Strom (PV, auch Balkonkraftwerk)?', (('ja', ('pv',), ()),)),
     ('speicher', None, 'Gibt es einen Stromspeicher (Akku)?', (('ja', (), ()),)),
-    ('auto', None, 'L\u00e4dt ein E-Auto an einer Wallbox?', (('ja', ('auto',), ()),)),
-    ('heizen', None, 'Wird mit Strom geheizt (W\u00e4rmepumpe oder Heizstab)?', (('ja', (), ()),)),   # V9: ohne Platz -- der Heizkreis Haus ist eine eigene Frage
+    ('auto', None, 'L\u00e4dt ein E-Auto zu Hause an einer Wallbox?', (('ja', ('auto',), ()),)),
+    ('heizung', None, 'Womit wird das Haus geheizt?', (('wp', ('waermepumpe', 'haus'), ()), ('holz', ('holzkessel', 'puffer', 'haus'), ()),
+                                                      ('wp_holz', ('waermepumpe', 'holzkessel', 'puffer', 'haus'), ()), ('strom', ('puffer', 'heizstab', 'haus'), ()))),
+    ('warmwasser', None, 'Wie wird das Wasser zum Duschen warm?', (('wp', ('warmwasser',), ()), ('heizung', ('warmwasser',), ()), ('strom', ('warmwasser', 'heizstab'), ()),
+                                                                  ('bwwp', ('warmwasser',), ()))),
     ('geraete', None, 'Gibt es Ger\u00e4te mit eigener Leistungsmessung (z. B. Zwischenstecker)?', (('ja', (), ()),)),
-    ('hausakku', ('speicher', 'ja'), 'Hausakku am Wechselrichter?', (('ja', ('hausakku',), ()),)),   # V13 NETZLADEN_FRAGE_V1: Netzladen ist die Frage frage.netzladen (FAEHIG_FRAGEN)
-    ('zusatzakku', ('speicher', 'ja'), 'Weiterer Speicher (Balkon- oder Zusatzakku)?', (('ja', ('zusatzakku',), ()), ('ja_pv', ('zusatzakku', 'pv_zusatzakku'), ()))),
-    ('haus', ('heizen', 'ja'), 'Heizkreis im Wohnhaus (Heizk\u00f6rper oder Fu\u00dfbodenheizung)?', (('ja', ('haus',), ()),)),   # V9 (Pruefer Anlagenkenner Nacht 9)
-    ('waermepumpe', ('heizen', 'ja'), 'W\u00e4rmepumpe?', (('ja', ('waermepumpe',), ()),)),
-    ('puffer', ('heizen', 'ja'), 'Pufferspeicher?', (('ja', ('puffer',), ()),)),
-    ('warmwasser', ('heizen', 'ja'), 'Warmwasserspeicher?', (('ja', ('warmwasser',), ()),)),
-    ('heizstab', ('heizen', 'ja'), 'Heizstab?', (('ja', ('heizstab',), ()),)),
-    ('waermequelle', ('heizen', 'ja'), 'Weitere W\u00e4rmequelle?', (('holz', ('holzkessel',), ()), ('solar', ('solarthermie',), ()), ('holz_solar', ('holzkessel', 'solarthermie'), ()))),
-    ('nebengebaeude', ('heizen', 'ja'), 'Weiteres Geb\u00e4ude mit eigenem Heizkreis?', (('ja', ('nebengebaeude',), ()),)),
+    ('hausakku', ('speicher', 'ja'), 'Fest eingebauter Hausakku?', (('ja', ('hausakku',), ()),)),   # V13 NETZLADEN_FRAGE_V1: Netzladen ist die Frage frage.netzladen (FAEHIG_FRAGEN)
+    ('zusatzakku', ('speicher', 'ja'), 'Steckdosen- oder Balkonakku (Powerstation)?', (('ja', ('zusatzakku',), ()), ('ja_pv', ('zusatzakku', 'pv_zusatzakku'), ()))),
+    ('puffer', ('heizung', 'wp'), 'Gro\u00dfer Heizwasser-Speicher (Puffer) an der W\u00e4rmepumpe?', (('ja', ('puffer',), ()),)),
+    ('heizstab', ('warmwasser', ('wp', 'heizung')), 'Steckt im Warmwasserspeicher auch ein Heizstab?', (('ja', ('heizstab',), ()),)),
+    ('solarthermie', ('heizung', ('wp', 'holz', 'wp_holz')), 'Solarkollektoren f\u00fcr warmes Wasser (nicht PV)?', (('puffer', ('solarthermie',), ()), ('ww', (), ()))),
+    ('nebengebaeude', ('heizung', ('wp', 'holz', 'wp_holz')), 'Heizt dieselbe Anlage ein zweites Geb\u00e4ude?', (('ja', ('nebengebaeude',), ()),)),
 )
-ANTWORT = {'nein': 'Nein', 'ja': 'Ja', 'ja_pv': 'Ja, mit eigener PV', 'holz': 'Holzkessel', 'solar': 'Solarthermie',
+ANTWORT = {'nein': 'Nein', 'ja': 'Ja', 'ja_pv': 'Ja, mit eigenen Solarmodulen am Akku', 'holz': 'Holzkessel', 'solar': 'Solarthermie',
            'holz_solar': 'Holzkessel und Solarthermie'}   # EINRICHTUNG_V4: Text je Antwort im Dialog
+ANTWORT_KNOTEN = {   # BAUM_V2: Text einer Antwort an genau diesem Knoten (vor ANTWORT)
+    ('heizung', 'nein'): 'Anders (Gas, \u00d6l, Fernw\u00e4rme, Strom direkt)', ('heizung', 'wp'): 'W\u00e4rmepumpe',
+    ('heizung', 'holz'): 'Holz (Kessel mit Puffer)', ('heizung', 'wp_holz'): 'W\u00e4rmepumpe und Holz',
+    ('heizung', 'strom'): 'Heizstab im Heizwasser-Puffer',
+    ('warmwasser', 'nein'): 'Ohne Speicher (Durchlauferhitzer, Kombitherme)', ('warmwasser', 'wp'): 'Von der W\u00e4rmepumpe, mit Speicher',
+    ('warmwasser', 'heizung'): 'Von der Heizung (Holz, Gas, \u00d6l, Fernw\u00e4rme), mit Speicher', ('warmwasser', 'strom'): 'Nur mit Strom (Elektro-Boiler, Heizstab)',
+    ('warmwasser', 'bwwp'): 'Eigene Warmwasser-W\u00e4rmepumpe (auf der Ger\u00e4te-Seite)',
+    ('solarthermie', 'puffer'): 'Ja, in den Puffer', ('solarthermie', 'ww'): 'Ja, nur ins Warmwasser'}
+ZIEL_NUR_MIT = {'netz_fuer_wp': ('waermepumpe',), 'wp_quelle': ('waermepumpe',)}   # BAUM_V2: diese Ziele fragt der Dialog nur mit einem dieser Plaetze (Stufe 2); sonst gilt still die Vorgabe des Katalogs
+ZIEL_OHNE_VORBELEGUNG = ('wp_quelle',)   # BAUM_V2: hier waehlt der Mensch (Luft ist haeufiger als Sole; die Vorgabe des Katalogs bleibt nur der Wert ohne Wahl)
+BAUM_HINWEIS = {   # BAUM_V2: ein Satz unter der Frage (knapp, ohne Rueckfrage)
+    'pv': 'Ohne Solarkollektoren f\u00fcr warmes Wasser; Module direkt am Steckdosen-Akku gibst du beim Akku an.',
+    'auto': 'Laden an der Steckdose: auf der Ger\u00e4te-Seite erfassen.',
+    'heizung': 'Gas, \u00d6l und Fernw\u00e4rme steuert die App nicht; Warmwasser und Ger\u00e4te trotzdem.',
+    'warmwasser': 'Speicher hei\u00dft: ein Boiler oder Tank f\u00fcr Duschwasser.',
+    'puffer': 'Nicht der Warmwasser-Boiler.',
+    'geraete': 'Auch Laden an der Steckdose oder eine Warmwasser-W\u00e4rmepumpe.'}
 GERAETE_KNOTEN = 'geraete'   # EINRICHTUNG_V4: unter Ja die Plaetze der Art verbraucher und jedes weitere gemessene Geraet (Mehrfachwahl, nicht einzeln gefragt)
 IMMER = ('netz',)            # EINRICHTUNG_V4: ohne Frage, nur Werte (dazu jeder Platz der Art umgebung, sobald er einen Wert hat)
 WERTE = (('strom', ('netz', 'pv')), ('speicher', ('hausakku', 'zusatzakku', 'pv_zusatzakku')), ('auto', ('auto',)),
@@ -107,6 +127,8 @@ FAEHIG_FRAGEN = (   # EINRICHTUNG_V13 NETZLADEN_FRAGE_V1: Faehigkeiten ohne Roll
      'Vorgabe Nein: mit EEG-gef\u00f6rderter PV-Anlage ist Netzstrom im Akku erst seit 1.10.2026 erlaubt (MiSpeL) und bis 30.9.2027 nur mit Einschr\u00e4nkungen.'),
 )
 ALT_NETZLADEN = 'ja_netzladen'   # V13: eine Antwort bis V12 am Knoten hausakku = ja + frage.netzladen ja
+ALT_KNOTEN = ('heizen', 'haus', 'waermequelle')   # BAUM_V2: Knoten des Baums bis V14 (antworten_neu)
+BAUM_TRAEGER = {('heizung', 'wp'): ('waermepumpe',), ('heizung', 'holz'): ('holzkessel',), ('heizung', 'wp_holz'): ('waermepumpe', 'holzkessel'), ('heizung', 'strom'): ('puffer', 'heizstab')}   # BAUM_V2: die beste Annahme nimmt diese Antwort nur, wenn jeder dieser Plaetze einen Kandidaten mit allen Woertern hat
 ZWEITER_STELLGLIEDER = ('hausakku', 'auto', 'sg_ready')   # V13 ZWEITER_SCHREIBER_V1: die Stellglieder (adapter), an denen eine Steuerbox nach 14a EnWG stellen kann (Speicher, Wallbox, Waermepumpe) -- widerlegt, wenn eine Box an einem anderen stellt
 ZWEITER_FRAGE = 'frage.zweiter.'
 ZWEITER_TEXT = 'Stellt an \u201e%s\u201c noch etwas anderes, z. B. eine Steuerbox des Netzbetreibers nach \u00a714a?'
@@ -215,19 +237,29 @@ def baum_pruefen(KAT):
                 f.append('Baum: %s vor seinem Eltern-Knoten %s' % (kid, el[0]))
             elif BAUM[ids.index(el[0])][1] is not None:
                 f.append('Baum: %s haengt an %s (mehr als zwei Stufen)' % (kid, el[0]))
-            elif el[1] not in [w for w, _p, _f in BAUM[ids.index(el[0])][3]]:
+            elif not el[1] or any(x not in [w for w, _p, _f in BAUM[ids.index(el[0])][3]] for x in (el[1] if isinstance(el[1], tuple) else (el[1],))):   # BAUM_V2: auch ein Tupel
                 f.append('Baum: %s haengt an einer Antwort %s, die %s nicht kennt' % (kid, el[1], el[0]))
+        if [w for w, _p, _f in aw].count('nein') or len({w for w, _p, _f in aw}) != len(aw):
+            f.append('Baum: %s hat nein oder eine Antwort doppelt' % kid)
         for _w, pl, _fa in aw:
             for p in pl:
                 weg.setdefault(p, set()).add(kid)
     for p in PL:
         a = PL[p].get('art')
-        n = len(weg.get(p, ())) + (p in IMMER) + (a in ('umgebung', 'verbraucher'))
+        n = (1 if weg.get(p) else 0) + (p in IMMER) + (a in ('umgebung', 'verbraucher'))   # BAUM_V2: im Baum darf ein Platz an mehreren Knoten haengen
         if n != 1:
             f.append('Platz %s: %d Wege in den Dialog (SOLL 1: Baum, IMMER, Art umgebung oder verbraucher)' % (p, n))
         s = sum(1 for _g, gp in WERTE if p in gp) + (a in ('umgebung', 'verbraucher'))
         if s != 1:
             f.append('Platz %s: auf %d Werte-Seiten (SOLL 1)' % (p, s))
+    for (k_, w_) in sorted(ANTWORT_KNOTEN):   # BAUM_V2: jeder Text gehoert zu einem Knoten und einer Antwort, die es gibt
+        if k_ not in ids or (w_ != 'nein' and w_ not in [w for w, _p, _f in BAUM[ids.index(k_)][3]]):
+            f.append('ANTWORT_KNOTEN: %s=%s gibt es im Baum nicht' % (k_, w_))
+    for z_, pl_ in sorted(ZIEL_NUR_MIT.items()):   # BAUM_V2: Ziel und Plaetze gibt es im Katalog
+        if z_ in (KAT.get('ziele') or {}) and any(p_ not in PL for p_ in pl_):
+            f.append('ZIEL_NUR_MIT: Plaetze %s des Ziels %s nicht im Katalog' % (list(pl_), z_))
+    for k_ in sorted(set(BAUM_HINWEIS) - set(ids)):
+        f.append('BAUM_HINWEIS: Knoten %s gibt es nicht' % k_)
     fa_baum = {x for _k, _e, _t, aw in BAUM for _w, _p, fa in aw for x in fa} | {q[0] for q in FAEHIG_FRAGEN}   # V13: Faehigkeiten als eigene Frage
     for b, d in sorted((KAT.get('bausteine') or {}).items()):
         if not (d or {}).get('rollen') and b not in fa_baum and b not in {x.get('baustein') for x in (KAT.get('adapter') or {}).values() if isinstance(x, dict)}:   # V11: der Baustein eines Stellwegs ohne Rolle traegt die Frage adapter.<name>
@@ -269,13 +301,63 @@ def baum(antworten):
     antworten = antworten_neu(antworten)   # V13
     gestellt, pl, fa = [], set(), set()
     for kid, el, _t, aw in BAUM:
-        if el is not None and (el[0] not in gestellt or antworten.get(el[0]) != el[1]):
+        if el is not None and (el[0] not in gestellt or not eltern_ok(el, antworten)):
             continue
         gestellt.append(kid)
         for w, p_, f_ in aw:
             if antworten.get(kid) == w:
                 pl.update(p_); fa.update(f_)
     return pl, fa, gestellt
+
+
+def eltern_ok(el, antworten):
+    """BAUM_V2: traegt die Antwort am Eltern-Knoten das Kind? el = (knoten, antwort | (antwort, ...))."""
+    return (antworten or {}).get(el[0]) in (el[1] if isinstance(el[1], tuple) else (el[1],))
+
+
+def antwort_text(kid, w):
+    """BAUM_V2: der Text der Antwort w am Knoten kid -- ANTWORT_KNOTEN, sonst ANTWORT, sonst w."""
+    return ANTWORT_KNOTEN.get((kid, w)) or ANTWORT.get(w, w)
+
+
+def ww_annahme(antworten):
+    """BAUM_V2: die Annahme fuer warmwasser, wenn Speicher und Heizstab da sind (Vorschlag, Neu konfigurieren): mit eigener Heizung kommt das Warmwasser
+    von ihr (WP ohne Puffer: von der WP, sonst von der Heizung) und der Heizstab steckt zusaetzlich im Speicher; ohne Heizung nur mit Strom. Gleiche
+    Plaetze, aber kein Kennwert speicher=haus aus einer Vermutung."""
+    a = antworten or {}
+    if a.get('warmwasser') != 'strom' or a.get('heizung') not in ('wp', 'holz', 'wp_holz'):
+        return a.get('warmwasser')
+    return 'wp' if a.get('heizung') == 'wp' and a.get('puffer') != 'ja' else 'heizung'
+
+
+def baum_kennwerte(antworten, pl):
+    """BAUM_V2: Kennwerte, die aus den Antworten folgen -> {platz: {kennwert: wert}}. Heute einer: eine Waermepumpe ohne Puffer, die das Warmwasser
+    NICHT macht (Warmwasser von einer anderen Heizung, nur mit Strom oder eigener Warmwasser-WP), heizt nur das Haus (Kennwert speicher = haus; ohne ihn heizt das Paar ohne
+    Puffer Haus und Warmwasser, DIREKT_PAAR_V1)."""
+    a = antworten_neu(antworten) or {}
+    if {'waermepumpe', 'haus', 'warmwasser'} <= set(pl) and 'puffer' not in pl and a.get('warmwasser') in ('heizung', 'strom', 'bwwp'):
+        return {'waermepumpe': {'speicher': 'haus'}}
+    return {}
+
+
+def baum_luecken(antworten):
+    """BAUM_V2: was gefragt ist, aber die Steuerung noch nicht plant -> [Klartext] (leer = alles geplant). Eine Wahrheit fuer CLI und Abschluss."""
+    a = antworten_neu(antworten) or {}
+    pl, _f, g = baum(a)
+    L = []
+    if a.get('warmwasser') == 'wp' and 'waermepumpe' not in pl:
+        L.append('Warmwasser von der W\u00e4rmepumpe, aber keine W\u00e4rmepumpe als Heizung gew\u00e4hlt: das Warmwasser wird nicht geplant.')
+    elif a.get('warmwasser') == 'wp' and 'puffer' in pl:
+        L.append('Die W\u00e4rmepumpe heizt Puffer und Warmwasser: geplant wird nur der Puffer, das Warmwasser noch nicht.')
+    if a.get('warmwasser') == 'bwwp':
+        L.append('Die Warmwasser-W\u00e4rmepumpe plant die App als Ger\u00e4t: auf der Ger\u00e4te-Seite w\u00e4hlen.')
+    if a.get('heizung') == 'strom':
+        L.append('Der Heizstab im Puffer wird erfasst, aber noch nicht geplant (die Steuerung plant einen Heizstab nur im Warmwasser).')
+    if 'solarthermie' in g and a.get('solarthermie') == 'ww':
+        L.append('Solarkollektoren nur ins Warmwasser werden noch nicht geplant.')
+    if 'solarthermie' in pl and 'puffer' not in pl:
+        L.append('Solarkollektoren in den Puffer, aber kein Puffer gew\u00e4hlt: sie werden nicht geplant.')
+    return L
 
 
 def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), schaltbar=(), text=None, angabe=None, vorlage_ohne=(), stellen=(), geraete=None):
@@ -300,6 +382,7 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
     pl_baum, faehig, _g = baum(antworten)
     faehig = set(faehig) | faehig_fragen(antworten, pl_baum)   # V13 NETZLADEN_FRAGE_V1
     sw_aus = stellweg_aus(KAT, antworten)   # V6
+    kw_baum = baum_kennwerte(antworten, pl_baum)   # BAUM_V2
     sb = set(schaltbar)
     vp, rest = {}, []
     for v in (verbraucher if antworten.get(GERAETE_KNOTEN) == 'ja' else ()):
@@ -325,7 +408,7 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
             if w and k not in sw_aus:   # V6: ein Stellweg mit nein bekommt keine Rolle
                 R[K[k]['feld']] = w
         if p in IMMER or p in pl_baum or (a == 'umgebung' and R):
-            D.append({'id': p, 'art': a, 'platz': p, 'text': str(PL[p].get('text') or ''), 'rollen': R, 'kennwerte': {}})
+            D.append({'id': p, 'art': a, 'platz': p, 'text': str(PL[p].get('text') or ''), 'rollen': R, 'kennwerte': dict(kw_baum.get(p) or {})})   # BAUM_V2
     ids = {d['id'] for d in D}
     for v in rest:
         i = re.sub(r'[^a-z0-9_]', '_', str(v['entity']).split('.', 1)[-1].lower())[:40] or 'geraet'
@@ -513,6 +596,7 @@ def einrichten(Z, G=None, antworten=None):
     KB = KAT.get('bausteine') or {}
     antworten_ein = dict(antworten_neu(antworten)) if isinstance(antworten, dict) else None   # V13: Antworten bis V12 (ja_netzladen)
     vb_baum, antworten = {}, {}
+    ww_geraten = erzw = False   # BAUM_V2 (ww_annahme; erzw: ein nein trotz Kandidaten -> wie mit diesen Antworten rechnen)
     for kid, el, txt, aw in BAUM:
         fa = {x for _w, _p, f_ in aw for x in f_ if x in KB}
         if not unter[kid] and not fa:
@@ -521,16 +605,28 @@ def einrichten(Z, G=None, antworten=None):
         extra = len(WS) if kid == GERAETE_KNOTEN else 0
         vb = 'nein' if m == 0 and extra == 0 else 'offen'
         vb_baum[kid] = vb
-        fragen.append({'id': 'baum.' + kid, 'stufe': 'baum', 'art': 'ja_nein' if [w for w, _p, _f in aw] == ['ja'] else 'wahl', 'knoten': kid, 'eltern': list(el) if el else None,
-                       'text': txt, 'werte': ['nein'] + [w for w, _p, _f in aw], 'werte_text': [ANTWORT.get(w, w) for w in ['nein'] + [w for w, _p, _f in aw]],
+        fragen.append({'id': 'baum.' + kid, 'stufe': 'baum', 'art': 'ja_nein' if [w for w, _p, _f in aw] == ['ja'] else 'wahl', 'knoten': kid, 'eltern': [el[0], list(el[1]) if isinstance(el[1], tuple) else el[1]] if el else None,
+                       'text': txt, 'werte': ['nein'] + [w for w, _p, _f in aw], 'werte_text': [antwort_text(kid, w) for w in ['nein'] + [w for w, _p, _f in aw]],
+                       'hinweis': BAUM_HINWEIS.get(kid, ''),
                        'vorbelegung': vb, 'grund': '%d von %d Rollen mit Kandidaten, %d mit allen Woertern%s' % (m, n, v_, (', %d gemessene Leistungen' % extra) if extra else '')})
-        if el is not None and antworten.get(el[0]) != el[1]:
+        if el is not None and not eltern_ok(el, antworten):
             continue
         if vb == 'nein':
             antworten[kid] = 'nein'; continue
         mitk = {p for p in unter[kid] if mit_baum[p]}
-        best = max(aw, key=lambda a: (len(set(a[1]) & mitk) + (1 if kid == GERAETE_KNOTEN or not a[1] else 0), -len(set(a[1]) - mitk), -len(a[2])))
+        aw_ = [a for a in aw if all(voll.get(p_) for p_ in BAUM_TRAEGER.get((kid, a[0]), ()))]   # BAUM_V2: ohne Kandidat mit allen Woertern am Erzeuger nie diese Heizung raten (ein Raumfuehler ist keine WP)
+        if not aw_:
+            antworten[kid] = 'nein'; erzw = erzw or bool(mitk); continue
+        best = max(aw_, key=lambda a: (len(set(a[1]) & mitk) + (1 if kid == GERAETE_KNOTEN or (not a[1] and len(aw) == 1) else 0), -len(set(a[1]) - mitk), -len(a[2])))   # BAUM_V2: der Bonus nur fuer ein Ja ohne Platz, nicht fuer bwwp
         antworten[kid] = best[0]
+        if kid == 'warmwasser':   # BAUM_V2: Heizstab im Speicher einer Heizung ist wahrscheinlicher als ein reiner Elektro-Boiler (dieselben Plaetze)
+            w_ = ww_annahme(antworten)
+            if w_ != antworten[kid]:
+                antworten[kid] = w_; ww_geraten = True
+    if ww_geraten and antworten.get('warmwasser') == 'wp' and antworten.get('puffer') == 'ja':   # BAUM_V2: die Puffer-Frage kommt nach dem Warmwasser
+        antworten['warmwasser'] = 'heizung'
+    if antworten_ein is None and erzw:   # BAUM_V2: die Annahme verneint einen Knoten mit Kandidaten -> genau so rechnen, wie der Dialog mit diesen Antworten rechnet (V5 gleich)
+        return einrichten(Z, G, dict(antworten))
     if antworten_ein is not None:   # V5: die Antworten des Dialogs (gueltige Werte an gestellten Knoten) statt der besten Annahme
         _p0, _f0, gest = baum(antworten_ein)
         for kid, _el, _t, aw in BAUM:
@@ -589,8 +685,9 @@ def einrichten(Z, G=None, antworten=None):
     for z, d in sorted((KAT.get('ziele') or {}).items()):
         d = d or {}
         ziele[z] = d.get('vorgabe')
-        fragen.append({'id': 'ziel.' + z, 'stufe': 'ziele', 'art': 'wahl', 'text': str(d.get('text') or z), 'werte': list(d.get('werte') or []),
-                       'vorbelegung': d.get('vorgabe'), 'grund': 'nur bestaetigen (einziger Wert, den der Rechner umsetzt)' if len(d.get('werte') or []) == 1 else 'Wahl'})
+        nm_ = list(ZIEL_NUR_MIT[z]) if z in ZIEL_NUR_MIT else None   # BAUM_V2: nur mit einem dieser Plaetze (sonst gilt die Vorgabe still)
+        fragen.append({'id': 'ziel.' + z, 'stufe': 'ziele', 'art': 'wahl', 'text': str(d.get('text') or z), 'werte': list(d.get('werte') or []), 'nur_mit': nm_,
+                       'vorbelegung': d.get('vorgabe') if z not in ZIEL_OHNE_VORBELEGUNG else None, 'grund': 'nur bestaetigen (einziger Wert, den der Rechner umsetzt)' if len(d.get('werte') or []) == 1 else 'Wahl'})
     # 3 Werte: je Teil (Geraet der Registry) die Rollen der Plaetze mit Kandidaten
     rollen_wahl = {}
     eigner = {}   # V8 (Nacht 9 N3): Geraet -> der Teil, fuer den es eindeutig vorn ist
@@ -1159,10 +1256,31 @@ def abschluss_text(KAT, S, evcc=(), offen=()):
 
 
 def antworten_neu(antworten):
-    """EINRICHTUNG_V13 NETZLADEN_FRAGE_V1: Antworten bis V12 -> V13 (hausakku ja_netzladen = hausakku ja + frage.netzladen ja); sonst dasselbe Objekt."""
+    """EINRICHTUNG_V13 NETZLADEN_FRAGE_V1: Antworten bis V12 -> V13 (hausakku ja_netzladen = hausakku ja + frage.netzladen ja); sonst dasselbe Objekt.
+    BAUM_V2 (V15): Antworten des Baums bis V14 (heizen, haus, waermepumpe, warmwasser ja, waermequelle) -> heizung/warmwasser; dieselben Plaetze, wo
+    der neue Baum sie ausdruecken kann (Heizkreis Haus kommt mit jeder Heizung, Holz bringt den Puffer mit), nie ein Kennwert."""
     if isinstance(antworten, dict) and antworten.get('hausakku') == ALT_NETZLADEN:
-        a = dict(antworten, hausakku='ja')
-        a.setdefault('frage.netzladen', 'ja')
+        antworten = dict(antworten, hausakku='ja')
+        antworten.setdefault('frage.netzladen', 'ja')
+    if isinstance(antworten, dict) and ('heizen' in antworten or 'waermequelle' in antworten):   # 'haus' allein ist kein Merkmal (wird nur entfernt)
+        a = {k: v for k, v in antworten.items() if k not in ALT_KNOTEN and k not in ('waermepumpe', 'puffer', 'warmwasser', 'heizstab', 'nebengebaeude')}
+        an = antworten.get('heizen') == 'ja'
+        wp = an and antworten.get('waermepumpe') == 'ja'
+        holz = an and antworten.get('waermequelle') in ('holz', 'holz_solar')
+        solar = an and antworten.get('waermequelle') in ('solar', 'holz_solar')
+        hs = an and antworten.get('heizstab') == 'ja'
+        a['heizung'] = 'wp_holz' if wp and holz else 'wp' if wp else 'holz' if holz else 'nein'
+        if an and (antworten.get('warmwasser') == 'ja' or hs):
+            a['warmwasser'] = 'wp' if wp and antworten.get('puffer') != 'ja' else ('strom' if hs and not (wp or holz) else 'heizung')   # mit Puffer plante V14 die WP nie ins Warmwasser
+        else:
+            a['warmwasser'] = 'nein'
+        if a['warmwasser'] in ('wp', 'heizung'):
+            a['heizstab'] = 'ja' if hs else 'nein'
+        if a['heizung'] == 'wp':
+            a['puffer'] = 'ja' if antworten.get('puffer') == 'ja' else 'nein'
+        if a['heizung'] != 'nein':
+            a['solarthermie'] = 'puffer' if solar else 'nein'
+            a['nebengebaeude'] = 'ja' if antworten.get('nebengebaeude') == 'ja' else 'nein'
         return a
     return antworten
 

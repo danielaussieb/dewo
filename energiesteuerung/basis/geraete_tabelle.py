@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""basis/geraete_tabelle.py -- GERAETE_TABELLE_V4 GERAET_OHNE_HA_V1 (19.12.2026, YAML-Abbau): $fremd_aus erkennt das Profil-Geraet auch an
+"""basis/geraete_tabelle.py -- GERAETE_TABELLE_V5 BETRIEBSART_V1 (20.12.2026, Paket 24): schalten art betriebsart -> EIN Glied (select_option bzw. set_operation_mode, Werte = Normal + Stufen, Ruhe = Normal). V4 GERAET_OHNE_HA_V1 (19.12.2026, YAML-Abbau): $fremd_aus erkennt das Profil-Geraet auch an
 'geraet:<id>' in schutz.fremd_aus des anderen Geraets -- nur, wenn basis.anlage GERAET_OHNE_HA traegt und True ist (ANLAGE_V24; derselbe Schalter,
 Rueckweg dort). Ohne den Schalter wie V3.
 basis/geraete_tabelle.py -- GERAETE_TABELLE_V3 GERAET_V2_FASSUNG_V1 (15.12.2026, Paket 13 Strang D, BAU2B_V1 par. 2): ein Geraet der Fassung
@@ -46,7 +46,7 @@ import re
 import stat
 import sys
 
-FASSUNG = 'GERAETE_TABELLE_V4'   # V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
+FASSUNG = 'GERAETE_TABELLE_V5'   # V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
 GERAET_FASSUNG = 'GERAET_V1'
 GERAET_V2_ZULASSEN = True   # GERAET_V2_FASSUNG_V1 (Paket 13). Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py
 GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # GERAET_V2_FASSUNG_V1: BAU2B_V1 par. 2 -- V1 gilt weiter
@@ -54,7 +54,8 @@ STELLER_APP = 'ha_profil'
 DING_VOR = 'ding_'
 SCHALTER_DOMAINS = ('switch',)                 # GERAETE_TABELLE_V1: Kontakte nur an Schaltern (GERAET_V1 par. 2.1, Bau 1)
 ZAHL_DOMAINS = ('input_number', 'number')      # GERAETE_TABELLE_V1: Zahl nur an Zahl-Helfern bzw. Zahl-Entities
-ARTEN = ('schalter', 'zahl', 'empfehlung')
+ARTEN = ('schalter', 'zahl', 'empfehlung', 'betriebsart')   # BETRIEBSART_V1 (Paket 24): eine Auswahl-Entity, je Stufe eine Betriebsart
+BA_DIENSTE = {'select': ('select_option', 'option'), 'input_select': ('select_option', 'option'), 'water_heater': ('set_operation_mode', 'operation_mode')}   # BETRIEBSART_V1: gleich basis/treiber_geraet.py
 DATEI_MAX = 4 * 1024 * 1024
 KANAL_MAX = 262144
 _ID = re.compile(r'^[a-z0-9_]{1,60}\Z')
@@ -217,6 +218,22 @@ def _glieder(g, prof=None, fremd=()):
         return _profil_glieder(s, prof, set(fremd), [hb] if hb is not None else [])
     if art == 'empfehlung':
         return [], None
+    if art == 'betriebsart':   # BETRIEBSART_V1: EIN Glied -- Dienst der Domain, Werte = Normal + Stufen, Ruhe = Normal
+        e = s.get('entity')
+        m = _EID.match(e) if isinstance(e, str) else None
+        if not m or m.group(1) not in BA_DIENSTE:
+            return [], 'schalten.entity ist keine Auswahl (%s)' % '/'.join(sorted(BA_DIENSTE))
+        n = s.get('normal'); S = s.get('stufen')
+        if not isinstance(n, str) or not n:
+            return [], 'schalten.normal (die Normal-Betriebsart) fehlt'
+        if not isinstance(S, list) or not S or any(not isinstance(x, dict) or not isinstance(x.get('wert'), str) or not x['wert'] or x['wert'] == n for x in S):
+            return [], 'schalten.stufen ohne Betriebsart je Stufe'
+        dn, feld = BA_DIENSTE[m.group(1)]
+        W = [n] + [x['wert'] for x in S]
+        if len(set(W)) != len(W):
+            return [], 'schalten.stufen: eine Betriebsart doppelt'
+        return [{'domain': m.group(1), 'dienst': dn, 'feld': feld, 'entity_id': e, 'bereich': None, 'kontakt': None,
+                 'werte': W, 'ruhe': [n], 'teil': 'betriebsart'}], None
     if art == 'schalter':
         ks = s.get('kontakte')
         if not isinstance(ks, list) or not ks:
@@ -418,6 +435,8 @@ def normal_lesen(s_):
     n = s_.get('normal')
     if s_.get('art') == 'schalter':
         return 'aus' if n in (None, 'aus') else ('an' if n == 'an' and NORMAL_AN_TOR else None)   # NORMAL_AN_TOR_V1 (Strang B): Rueckzug auf 'an' (Schreibtor RUECKZUG_AN_V1)
+    if s_.get('art') == 'betriebsart':   # BETRIEBSART_V1: der Name der Normal-Betriebsart
+        return n if isinstance(n, str) and n else None
     if s_.get('art') == 'zahl':
         if n == 'basis':
             return 'basis'
@@ -583,6 +602,19 @@ def selbsttest():
            normal_lesen({'art': 'zahl', 'normal': 0}) == 0.0 and normal_lesen({'art': 'zahl'}) is None and normal_lesen({'art': 'zahl', 'normal': True}) is None
            and normal_lesen({'art': 'zahl', 'normal': float('nan')}) is None and normal_lesen({'art': 'zahl', 'normal': 'aus'}) is None
            and normal_lesen({'art': 'schalter', 'normal': 'an'}) == ('an' if NORMAL_AN_TOR else None) and normal_lesen({'art': 'schalter', 'normal': 'egal'}) is None and normal_lesen({'art': 'schalter'}) == 'aus' and normal_lesen(None) is None)
+        # BETRIEBSART_V1: ein Glied je Geraet mit Betriebsarten
+        SB = {'art': 'betriebsart', 'entity': 'water_heater.test_ww', 'normal': 'eco', 'stufen': [{'id': 'wp', 'wert': 'heat_pump'}, {'id': 'hs', 'wert': 'electric'}]}
+        gl, gr = _glieder({'schalten': SB})
+        ck('BETRIEBSART_V1: water_heater -> ein Glied set_operation_mode, Werte normal+Stufen, Ruhe normal (%s)' % gr,
+           gr is None and gl == [{'domain': 'water_heater', 'dienst': 'set_operation_mode', 'feld': 'operation_mode', 'entity_id': 'water_heater.test_ww', 'bereich': None, 'kontakt': None,
+                                  'werte': ['eco', 'heat_pump', 'electric'], 'ruhe': ['eco'], 'teil': 'betriebsart'}])
+        gl, gr = _glieder({'schalten': dict(SB, entity='select.test_ww')})
+        ck('BETRIEBSART_V1: select -> select_option option', gr is None and (gl[0]['dienst'], gl[0]['feld']) == ('select_option', 'option'))
+        ck('BETRIEBSART_V1: kaputt -> kein Glied (Domain, normal, Stufe ohne Wert, Stufe = normal, doppelt)',
+           all(_glieder({'schalten': dict(SB, **x)})[0] == [] and _glieder({'schalten': dict(SB, **x)})[1] for x in
+               ({'entity': 'switch.test_ww'}, {'normal': None}, {'stufen': [{'id': 'wp', 'wert': None}]}, {'stufen': [{'id': 'wp', 'wert': 'eco'}]},
+                {'stufen': [{'id': 'a', 'wert': 'x'}, {'id': 'b', 'wert': 'x'}]}, {'stufen': []})))
+        ck('BETRIEBSART_V1: normal_lesen -> Name der Normal-Betriebsart, sonst None', normal_lesen(SB) == 'eco' and normal_lesen(dict(SB, normal='')) is None)
         d = copy.deepcopy(d0)
         d['dinge'][3]['geraet']['schalten']['bereich'] = [5, 5]
         ck('Bereich lo == hi: kein Glied', not ge(lauf(d), 'haus')['app'])
@@ -734,6 +766,9 @@ def selbsttest():
 
 
 MUTANTEN = [
+    ("        if not m or m.group(1) not in BA_DIENSTE:", "        if not m:", 'BETRIEBSART_V1: nur Auswahl-Domains'),
+    ("                 'werte': W, 'ruhe': [n], 'teil': 'betriebsart'}], None", "                 'werte': W, 'ruhe': W, 'teil': 'betriebsart'}], None", 'BETRIEBSART_V1: Ruhe nur die Normal-Betriebsart'),
+    ("        if not isinstance(S, list) or not S or any(not isinstance(x, dict) or not isinstance(x.get('wert'), str) or not x['wert'] or x['wert'] == n for x in S):", "        if not isinstance(S, list) or not S:", 'BETRIEBSART_V1: Stufe braucht eigene Betriebsart'),
     ("(['geraet:' + i] if getattr(anlage_mod, 'GERAET_OHNE_HA', False) is True else [])", "([])", 'V4: $fremd_aus kennt geraet:<id>'),
     ("getattr(anlage_mod, 'GERAET_OHNE_HA', False) is True", "True", 'V4: nur mit dem Schalter in basis.anlage'),
     ("    if G.get('fassung') not in (GERAET_FASSUNGEN if GERAET_V2_ZULASSEN else (GERAET_FASSUNG,)):", "    if G.get('fassung') != GERAET_FASSUNG:", 'GERAET_V2 nicht angenommen'),

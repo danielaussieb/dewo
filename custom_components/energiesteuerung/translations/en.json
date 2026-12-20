@@ -9,11 +9,11 @@
       },
       "stufe1": {
         "title": "What is there?",
-        "description": "{rekonf}What do you have? Where nothing was found, \u201cNein\u201d is preset ({offen}). After a yes we only ask what is needed.\n\nGoal (confirm only): {ziele}"
+        "description": "{rekonf}What do you have? Where nothing was found, the first answer is preset ({offen}). After that we only ask what is needed.\n\nGoal (confirm only): {ziele}"
       },
       "stufe2": {
         "title": "More detail",
-        "description": "Only about what you answered with yes ({offen})."
+        "description": "Only about what you chose ({offen}).\n\n{ziele}"
       },
       "strom": {
         "title": "Power",
@@ -93,7 +93,7 @@
       "einsp": "Choose the feed-in sensor (not the same as the import).",
       "plus": "Please choose what plus means.",
       "offen": "Please answer every question.",
-      "ziel": "Please confirm the goal.",
+      "ziel": "Please confirm or choose the goal.",
       "unbekannt": "This entity does not exist in Home Assistant.",
       "schaltbar": "Only a device selected above can be switchable.",
       "vorzeichen": "Please choose Umkehren or So lassen for each hint.",
@@ -167,7 +167,7 @@
         },
         "schalten": {
           "title": "What switches it, and how can I see that it is running?",
-          "description": "{name}: the switch in Home Assistant through which the control will later turn the device on and off, and \u2013 if there is one \u2013 the power measurement that shows it is running."
+          "description": "{name}: the switch in Home Assistant through which the control will later turn the device on and off, and \u2013 if there is one \u2013 the power measurement that shows it is running. With operating modes: first pick the entity and continue \u2013 then its modes appear to choose from."
         },
         "ziel": {
           "title": "What should it achieve?",
@@ -196,7 +196,8 @@
         "bereich": "The largest value must be above the smallest.",
         "flattert": "The value for \u201coff\u201d must be below the value for \u201con\u201d, otherwise the device keeps switching.",
         "uhrzeit": "Please write it as a time, e.g. 18:00.",
-        "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00."
+        "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00.",
+        "betriebsart": "This entity lists no operating modes (select options or water heater modes) \u2013 please choose another."
       },
       "abort": {
         "geraet_entwurf": "Draft \u201c{name}\u201d saved ({datei}). Nothing is switched; the draft is taken over later in a separate step.",

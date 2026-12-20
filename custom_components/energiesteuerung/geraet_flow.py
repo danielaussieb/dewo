@@ -71,6 +71,14 @@ ID_MAX = 40
 NUR_SWITCH = True
 DOM_SCHALTER = ['switch'] if NUR_SWITCH else ['switch', 'input_boolean']
 DOM_ZAHL = ['number', 'input_number']
+# BETRIEBSART_V1 (Paket 24): ein Geraet mit Betriebsarten (Warmwasser-WP: Waermepumpe, Heizstab) -- erst die Entity, dann je Stufe eine ihrer Betriebsarten
+# aus der Liste, die Home Assistant fuer sie nennt (select/input_select: options, water_heater: operation_list). Rueckweg: sed -i 's/^BETRIEBSART = True/BETRIEBSART = False/' geraet_flow.py
+BETRIEBSART = True
+DOM_BETRIEBSART = ['select', 'input_select', 'water_heater']
+BA_OPTIONEN_MAX = 30
+BA_ENTITY = 'Betriebsart in Home Assistant (Auswahl oder Warmwasserbereiter)'
+BA_NORMAL = 'Gewohnte Betriebsart (gilt ohne die Steuerung)'
+BA_STUFE = {'wp': 'Betriebsart bei \u00dcberschuss (W\u00e4rmepumpe)', 'heizstab': 'Betriebsart bei viel \u00dcberschuss (mit Heizstab)'}
 DOM_REGLER = ['input_number', 'number', 'sensor']
 DOM_FUEHLER = ['sensor']
 DOM_FREIGABE = ['input_boolean', 'switch']
@@ -237,7 +245,24 @@ def _f_wert(id_, k, aktuell, vorlage_wert, lo, hi, einheit, pflicht=True):
 
 def _stufen(g):
     sch = _d(g.get('schalten'))
+    if sch.get('art') == 'betriebsart':   # BETRIEBSART_V1
+        return len(_l(sch.get('stufen')))
     return len(_l(sch.get('kontakte'))) if sch.get('art') == 'schalter' else 0
+
+
+def ba_optionen(st):
+    """BETRIEBSART_V1: Zustand einer Entity ({state, attributes}) -> ihre Betriebsarten (options bzw. operation_list, Texte, ohne Doppelte) oder None."""
+    a = _d(_d(st).get('attributes'))
+    L = a.get('options') if isinstance(a.get('options'), list) else a.get('operation_list')
+    if not isinstance(L, list):
+        return None
+    L = [x for x in L if isinstance(x, str) and x.strip() and len(x) <= 100]
+    L = list(dict.fromkeys(L))[:BA_OPTIONEN_MAX]
+    return L or None
+
+
+def _ba_stufe_text(i, sid, n):
+    return BA_STUFE.get(sid) or ('Betriebsart Stufe %d' % (i + 1))
 
 
 # ---- GERAET_UEBERNEHMEN_V1: Modi der Vorlage, GERAET_V2 (rein)
@@ -390,6 +415,18 @@ def felder_schalten(g, V):
         for i, k in enumerate(vk):
             n = 'Schalter' if len(vk) == 1 else ('Schalter Stufe %d' % (i + 1) + ('' if i == 0 else OPT))
             L.append(_f_ent('kontakt_%d' % i, n, ist.get(_d(k).get('id')), DOM_SCHALTER, pflicht=(i == 0)))
+    elif art == 'betriebsart' and BETRIEBSART:   # BETRIEBSART_V1: erst die Entity, dann ihre Betriebsarten zur Wahl
+        L.append(_f_ent('ba_entity', BA_ENTITY, sch.get('entity'), DOM_BETRIEBSART, pflicht=True))
+        bo = _d(_d(V.get(g.get('vorlage'))).get('_ba_optionen'))
+        O = bo.get('optionen') if bo.get('entity') == sch.get('entity') and isinstance(bo.get('optionen'), list) else None
+        if O:
+            ist = {_d(x).get('id'): _d(x).get('wert') for x in _l(sch.get('stufen'))}
+            L.append({'id': 'ba_normal', 'k': BA_NORMAL, 'art': 'wahl', 'optionen': [(o, o) for o in O], 'vor': sch.get('normal') if sch.get('normal') in O else None, 'pflicht': True})
+            vst = _l(_d(vs['schalten']).get('stufen'))
+            for i, x in enumerate(vst):
+                w_ = ist.get(_d(x).get('id'))
+                L.append({'id': 'ba_stufe_%d' % i, 'k': _ba_stufe_text(i, _d(x).get('id'), len(vst)) + ('' if i == 0 else OPT), 'art': 'wahl', 'optionen': [(o, o) for o in O],
+                          'vor': w_ if w_ in O else None, 'pflicht': i == 0})
     elif art == 'zahl':
         b = _l(sch.get('bereich')) or _l(_d(vs['schalten']).get('bereich'))
         L.append(_f_ent('zahl', 'Einstellung in Home Assistant (Zahl)', sch.get('entity'), DOM_ZAHL, pflicht=True))
@@ -398,11 +435,11 @@ def felder_schalten(g, V):
         L.append(_f_zahl('zahl_schritt', 'Schrittweite', sch.get('schritt', _d(vs['schalten']).get('schritt')), lo=0.001, hi=100000))
     le, lv = _d(g.get('leistung')), _d(vs.get('leistung'))
     if lv.get('art') == 'stufen':
-        vk = _l(_d(vs['schalten']).get('kontakte'))
+        vk = _l(_d(vs['schalten']).get('stufen' if art == 'betriebsart' else 'kontakte'))   # BETRIEBSART_V1: je Betriebsart eine Stufe
         w = _l(le.get('w'))
         wv = _l(lv.get('w'))
         for i in range(max(len(vk), 1)):
-            L.append(_f_zahl('leistung_%d' % i, 'Leistung Stufe %d (W)' % (i + 1), w[i] if i < len(w) else (wv[i] if i < len(wv) else None),
+            L.append(_f_zahl('leistung_%d' % i, ('Leistung Stufe %d (W)' % (i + 1)) if art != 'betriebsart' or i == 0 else ('Leistung Stufe %d zus\u00e4tzlich (W)' % (i + 1)), w[i] if i < len(w) else (wv[i] if i < len(wv) else None),
                              pflicht=(i == 0), lo=0, hi=100000, einheit='W'))
     elif lv.get('art') == 'fest':
         L += _f_wert('leistung', 'Leistung (W)', le.get('w'), lv.get('w'), 0, 100000, 'W')
@@ -525,7 +562,7 @@ def felder_woraus(g, V):
     wv = _d(vs.get('woraus'))
     za = _d(vs.get('ziel')).get('art')
     lade = LADESCHALTER and 'speicher' in _d(vs.get('ziel'))   # LADESCHALTER_V1: nur nach Plan -- keine Quelle, keine Schwellen, kein Akku/Netz
-    if _d(g.get('schalten')).get('art') == 'schalter' and za != 'speicher' and not lade:
+    if _d(g.get('schalten')).get('art') in ('schalter', 'betriebsart') and za != 'speicher' and not lade:   # BETRIEBSART_V1: wie ein Schalter mit Stufen
         L.append({'id': 'quelle', 'k': 'Woraus darf es laufen?', 'art': 'wahl', 'optionen': list(QUELLE), 'vor': _modus(g), 'pflicht': True})
         ein, aus = _schwellen(g, V)
         n = len(ein)
@@ -545,7 +582,7 @@ def felder_woraus(g, V):
         L += _f_wert('budget_max', 'H\u00f6chstens am Tag (kWh)', b.get('max_kwh', bv.get('max_kwh')), bv.get('max_kwh'), 0, 1000, 'kWh')
         L += _f_wert('budget_vorladen', 'Beim Vorladen h\u00f6chstens am Tag (kWh)', b.get('max_kwh_vorladen', bv.get('max_kwh_vorladen')), bv.get('max_kwh_vorladen'), 0, 1000, 'kWh')
         L.append(_f_ent('budget_zaehler', 'Z\u00e4hler der kWh von heute (ohne Z\u00e4hler gilt keine Tagesgrenze)' + OPT, _wert_vor(b.get('heute_kwh'))[1], ['sensor']))
-    if QUELLEN and _d(g.get('schalten')).get('art') in ('schalter', 'zahl') and not lade:   # GERAET_V2: auch aus dem Akku / dem Netz (optional)
+    if QUELLEN and _d(g.get('schalten')).get('art') in ('schalter', 'zahl', 'betriebsart') and not lade:   # GERAET_V2: auch aus dem Akku / dem Netz (optional)
         ge, gv = _d(_d(g.get('woraus')).get('gern')), _d(wv.get('gern'))
         L += _f_wert('akku_bis', AKKU_BIS, ge.get('akku_bis_pct', gv.get('akku_bis_pct')), gv.get('akku_bis_pct'), 0, 100, '%', pflicht=False)
         L += _f_wert('netz_bis', NETZ_BIS, ge.get('netz_bis_ct', gv.get('netz_bis_ct')), gv.get('netz_bis_ct'), 0, 200, 'ct', pflicht=False)
@@ -663,6 +700,25 @@ def nimm_schalten(g, V, W, F):
             ist = {gr.get('id'): gr for gr in _l(g['ziel'].get('fuehler')) if isinstance(gr, dict)}
             g['ziel']['fuehler'] = [ist.get(gr.get('id'), _kopie(gr)) for gr in _l(vs['ziel'].get('fuehler')) if isinstance(gr, dict)
                                     and (gr.get('id') in refs or gr.get('id') not in refs_v)]
+    elif art == 'betriebsart':   # BETRIEBSART_V1: Entity, Normal-Betriebsart, je Stufe eine andere (leere Stufen fallen weg)
+        sch['entity'] = W.get('ba_entity')
+        sch['kontakte'] = []
+        vst = _l(_d(vs['schalten']).get('stufen'))
+        if 'ba_normal' not in W:   # die Entity nennt keine Betriebsarten (sonst stuende die Wahl im Formular)
+            if W.get('ba_entity'):
+                F.setdefault('ba_entity', 'betriebsart')
+        else:
+            sch['normal'] = W.get('ba_normal')
+            S, gesehen = [], {W.get('ba_normal')}
+            for i, x in enumerate(vst):
+                w_ = W.get('ba_stufe_%d' % i)
+                if w_ is None:
+                    continue
+                if w_ in gesehen:
+                    F.setdefault('ba_stufe_%d' % i, 'doppelt')
+                gesehen.add(w_)
+                S.append({'id': _d(x).get('id'), 'wert': w_})
+            sch['stufen'] = S
     elif art == 'zahl':
         sch['entity'] = W.get('zahl')
         lo, hi = W.get('zahl_min'), W.get('zahl_max')
@@ -672,9 +728,10 @@ def nimm_schalten(g, V, W, F):
         sch['schritt'] = W.get('zahl_schritt')
     le, lv = g['leistung'], _d(vs.get('leistung'))
     if lv.get('art') == 'stufen':
-        n = max(len(_l(sch.get('kontakte'))), 1)
-        vk = _l(_d(vs['schalten']).get('kontakte'))
-        idx = [i for i in range(len(vk)) if W.get('kontakt_%d' % i)] or [0]
+        ba = art == 'betriebsart'   # BETRIEBSART_V1
+        n = max(len(_l(sch.get('stufen' if ba else 'kontakte'))), 1)
+        vk = _l(_d(vs['schalten']).get('stufen' if ba else 'kontakte'))
+        idx = [i for i in range(len(vk)) if W.get(('ba_stufe_%d' if ba else 'kontakt_%d') % i)] or [0]
         w = []
         for i in idx[:n]:
             if W.get('leistung_%d' % i) is None:
@@ -1005,6 +1062,16 @@ class AssistentMixin:
                     if [f['id'] for f in FELDER['schalten'](self._g, self._V)] != vorher:
                         return await self.async_step_schalten()
                     return await self.async_step_ziel()
+            if sid == 'schalten' and BETRIEBSART:   # BETRIEBSART_V1: eine neue Entity mit Betriebsarten -> ihre Liste merken und das Formular mit der Wahl neu
+                fe = next((f for f in L if f['id'] == 'ba_entity'), None)
+                e_ = user_input.get(fe['k']) if fe else None
+                o_ = ba_optionen(self._lies(e_)) if isinstance(e_, str) and e_.split('.', 1)[0] in DOM_BETRIEBSART else None
+                vid = self._g['vorlage']
+                if o_ and _d(self._V[vid].get('_ba_optionen')) != {'entity': e_, 'optionen': o_}:
+                    self._V[vid]['_ba_optionen'] = {'entity': e_, 'optionen': o_}
+                    self._g = _kopie(self._g)
+                    self._g['schalten']['entity'] = e_
+                    return await self._schritt(sid, None)
             W, F = lesen(L, {f['id']: user_input.get(f['k']) for f in L}, self._lies)
             W.pop('modus', None)
             vorher_vid = (self._g or {}).get('vorlage')

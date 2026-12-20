@@ -255,7 +255,7 @@ ANLAGE_V23 (15.12.2026, Paket 13 Bau 2b Strang A, BAU2B_V1 E1/E3/E5/E6, Katalog 
 """
 import json, math, os, re, sys, unicodedata
 
-VERSION = 'ANLAGE_V26'   # LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V27'   # BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 MERGE_APP = True     # ANLAGE_V23 MERGE_APP_V1: False = merge_app gibt die Basis (mit Overlay: Befund 'abgeschaltet') -- Rueckweg sed -i 's/^MERGE_APP = True/MERGE_APP = False/'
@@ -1250,7 +1250,9 @@ GERAET = True   # GERAET_V1 (ANLAGE_V21): False = der Standort liest keine Gerae
 GERAET_FASSUNG = 'GERAET_V1'
 _GERAET_SCHLUESSEL = ('fassung', 'vorlage', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz', 'zeuge', 'umschalten_sperren', 'umschalten_vorlagen')   # zeuge: ZEUGE_BLOCK_V1, umschalten_sperren: UMSCHALTEN_SPERREN_V1 (Strang B, 13.12.); umschalten_vorlagen: UMSCHALTEN_VORLAGEN_V1 (V22)
 _GERAET_PFLICHT = ('fassung', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz')
-_SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige')
+_SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige', 'stufen', 'ziel')   # V27 BETRIEBSART_V1: stufen/ziel nur bei art betriebsart
+_DOMAINS_BETRIEBSART = ('select', 'input_select', 'water_heater')   # V27 BETRIEBSART_V1: eine Entity mit Betriebsarten (Option bzw. operation_mode)
+BA_STUFEN_MAX = 6
 _LEISTUNG_ARTEN = ('fest', 'stufen', 'stufenlos')
 _ZIEL_PFLICHT = {'temperatur_halten': ('fuehler', 'hysterese_k'), 'waerme_verschieben': ('quelle', 'ziel', 'gefaelle_min_k', 'hoechstens'), 'sollwert': (),
                  'einmal': ('fertig_bis', 'kwh'), 'ueberschuss': ('budget_kwh_tag',), 'speicher': (),
@@ -1771,8 +1773,48 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
         if fremd:
             f.append('%s: schalten mit unbekannten Schluesseln %s' % (wo, ', '.join(fremd)))
         ka = sch.get('art')
-        if ka not in ('schalter', 'zahl', 'empfehlung'):
-            f.append('%s: schalten art %r unbekannt (schalter, zahl, empfehlung)' % (wo, ka))
+        if ka not in ('schalter', 'zahl', 'empfehlung', 'betriebsart'):
+            f.append('%s: schalten art %r unbekannt (schalter, zahl, empfehlung, betriebsart)' % (wo, ka))
+        elif ka == 'betriebsart':   # V27 BETRIEBSART_V1: eine Entity, je Stufe eine Betriebsart; die App schreibt EINEN Dienst, jede fremde Betriebsart ist Hand
+            e = sch.get('entity')
+            if e is None:
+                if not vl:
+                    f.append('%s: schalten entity fehlt (art betriebsart)' % wo)
+            elif not _eid_ok(e):
+                f.append('%s: schalten entity %r ist keine entity_id' % (wo, e))
+            elif e.split('.', 1)[0] not in _DOMAINS_BETRIEBSART:
+                f.append('%s: schalten entity %s nicht aus %s (falsche Domain)' % (wo, e, '/'.join(_DOMAINS_BETRIEBSART)))
+            if sch.get('kontakte') or any(k in sch for k in ('bereich', 'schritt', 'bestaetige')) or sch.get('profil') is not None:
+                f.append('%s: art betriebsart ohne kontakte, bereich, schritt, bestaetige und profil' % wo)
+            nm_ = sch.get('normal')
+            if nm_ is None:
+                if not vl:
+                    f.append('%s: schalten normal fehlt -- die Betriebsart, die ohne die App gilt' % wo)
+            elif not isinstance(nm_, str) or not nm_.strip():
+                f.append('%s: schalten normal %r -- der Name einer Betriebsart' % (wo, nm_))
+            S_ = sch.get('stufen')
+            if not isinstance(S_, list) or not S_ or len(S_) > BA_STUFEN_MAX:
+                f.append('%s: schalten stufen -- 1 bis %d Stufen {id, wert}' % (wo, BA_STUFEN_MAX)); S_ = []
+            nk = len(S_); ids = set(); ws = set()
+            for i, st_ in enumerate(S_):
+                w_ = '%s: Stufe %d' % (wo, i + 1)
+                if not isinstance(st_, dict) or sorted(st_) != ['id', 'wert'] or not isinstance(st_['id'], str) or not st_['id'].strip():
+                    f.append('%s -- {id, wert}' % w_); continue
+                if st_['id'] in ids:
+                    f.append('%s: id %s doppelt' % (w_, st_['id']))
+                ids.add(st_['id'])
+                v_ = st_['wert']
+                if v_ is None:
+                    if not vl:
+                        f.append('%s (%s): ohne wert (Betriebsart)' % (w_, st_['id']))
+                elif not isinstance(v_, str) or not v_.strip():
+                    f.append('%s (%s): wert %r -- der Name einer Betriebsart' % (w_, st_['id'], v_))
+                elif v_ == nm_:
+                    f.append('%s (%s): wert %r ist die Normal-Betriebsart' % (w_, st_['id'], v_))
+                elif v_ in ws:
+                    f.append('%s (%s): wert %r doppelt' % (w_, st_['id'], v_))
+                else:
+                    ws.add(v_)
         elif ka == 'schalter':
             K = sch.get('kontakte')
             if not isinstance(K, list) or not K:
@@ -1818,6 +1860,8 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
         else:   # empfehlung: rechnet und meldet, stellt nie
             if sch.get('kontakte') or sch.get('entity') is not None or sch.get('profil') is not None:
                 f.append('%s: schalten art empfehlung stellt nie -- ohne kontakte, entity und profil' % wo)
+        if ka in ('schalter', 'zahl', 'empfehlung') and ('stufen' in sch or 'ziel' in sch):
+            f.append('%s: schalten stufen/ziel nur bei art betriebsart' % wo)
         pr = sch.get('profil')
         if pr is not None and (not isinstance(pr, str) or pr not in _geraete_profile()):
             f.append('%s: unbekanntes Profil %r (Katalog geraete_profile)' % (wo, pr))
@@ -1832,6 +1876,8 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                 f.append('%s: leistung w -- je Stufe eine Zahl ab 0 (art stufen)' % wo)
             elif ka == 'schalter' and nk and len(w) != nk:
                 f.append('%s: leistung w hat %d Stufen, schalten %d Kontakte' % (wo, len(w), nk))
+            elif ka == 'betriebsart' and nk and len(w) != nk:
+                f.append('%s: leistung w hat %d Stufen, schalten %d Betriebsarten' % (wo, len(w), nk))
         else:
             f += _wert_fehler(w, wo + ': leistung w', vl, ab0=True)
         m = le.get('messung')
@@ -1865,6 +1911,8 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
             f += _wert_fehler(zi['hysterese_k'], wo + ': ziel hysterese_k', vl, ab0=True)
             if 'plus_k' in zi:
                 f += _wert_fehler(zi['plus_k'], wo + ': ziel plus_k', vl)
+            if ka == 'betriebsart' and sch.get('ziel') is not None and sch['ziel'] not in gids:
+                f.append('%s: schalten ziel %r ist keine Fuehler-Gruppe von ziel' % (wo, sch['ziel']))
             for k in (sch.get('kontakte') if ka == 'schalter' and isinstance(sch.get('kontakte'), list) else []):
                 if isinstance(k, dict) and k.get('ziel') is not None and k['ziel'] not in gids:
                     f.append('%s: Kontakt %s zeigt auf die Fuehler-Gruppe %r, die ziel nicht hat' % (wo, k.get('id'), k['ziel']))
@@ -2403,6 +2451,7 @@ def _stellweg_geraet(name):
     e = st['eintraege'][n]; xa = _stellweg_arten()['entity']
     art = (e.get('schalten') or {}).get('art')
     nm = {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die gemerkte Basis'} if art == 'zahl' else \
+         {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die Normal-Betriebsart'} if art == 'betriebsart' else \
          {'wort': 'aus', 'zusatz': {}, 'text': 'aus (alle Kontakte aus)' if art == 'schalter' else 'aus (eine Empfehlung stellt nie)'}
     platz = next((d['platz'] for d in _dinge_stand()[1] if d['id'] == n), None)
     return {'name': name, 'platz': platz, 'steller': e['steller'], 'normal': nm,
@@ -5023,6 +5072,34 @@ def selftest():
                                     ({'fertig_bis': '7 Uhr'}, 'fertig_bis'), ({'alle_tage': 'x'}, 'alle_tage')):
                         s21(g21('v21f', k21(ziel=dict(ZF_, **fz_)))); ck(any(m_ in x_ and 'v21f' in x_ for x_ in pruefe()) and wg(geraet, 'v21f') == 'ValueError', 'FRIST_V1: %s -> Befund %s' % (fz_, [x_ for x_ in pruefe() if x_ not in p0][:1]))
                     s21(g21('v21f', k21(ziel={k_: v_ for k_, v_ in ZF_.items() if k_ != 'fertig_bis'}))); ck(any('ziel frist ohne fertig_bis' in x_ for x_ in pruefe()), 'FRIST_V1: Pflichtfeld fehlt -> Befund')
+                    # BETRIEBSART_V1 (ANLAGE_V27, 20.12.2026): schalten art betriebsart
+                    SB_ = {'art': 'betriebsart', 'kontakte': [], 'entity': 'water_heater.v21w', 'normal': 'eco', 'stufen': [{'id': 'wp', 'wert': 'heat_pump'}, {'id': 'hs', 'wert': 'electric'}]}
+                    LB_ = {'art': 'stufen', 'w': [500, 2000]}
+                    def b21(sch_=None, **ueber_):
+                        return k21(schalten=dict(SB_, **(sch_ or {})), leistung=ueber_.pop('leistung', LB_), **ueber_)
+                    s21(g21('v21w', b21())); ck(pruefe() == p0 and geraet('v21w')['schalten']['art'] == 'betriebsart' and geraet('v21w')['schalten']['stufen'][1]['wert'] == 'electric',
+                                               'BETRIEBSART_V1: water_heater mit zwei Stufen -> gueltig %s' % pruefe()[-1:])
+                    ck(('water_heater.v21w', 'entity', None) in _schreib_entities(geraet('v21w')), 'BETRIEBSART_V1: die Entity zaehlt als geschrieben (zwei Schreiber)')
+                    for e_ in ('select.v21w', 'input_select.v21w'):
+                        s21(g21('v21w', b21({'entity': e_}))); ck(pruefe() == p0, 'BETRIEBSART_V1: %s -> gueltig %s' % (e_, pruefe()[-1:]))
+                    s21(g21('v21w', b21(stellweg=None)), stellwege={'ding_v21w': 'ha_profil'}, nicht_scharf={'ding_v21w': 'ohne Test'})
+                    ck(stellweg('ding_v21w')['normal']['text'] == 'zurueck auf die Normal-Betriebsart', 'BETRIEBSART_V1: Normalzustand im Stellweg ist die Normal-Betriebsart')
+                    for fb_, m_ in ((b21({'entity': 'switch.v21w'}), 'falsche Domain'), (b21({'entity': 'x'}), 'keine entity_id'),
+                                    (b21({'kontakte': [{'id': 'k', 'entity': 'switch.v21a', 'ziel': None}]}), 'ohne kontakte'), (b21({'schritt': 1}), 'ohne kontakte'),
+                                    (b21({'normal': 3}), 'der Name einer Betriebsart'), (b21({'stufen': []}), 'schalten stufen'),
+                                    (b21({'stufen': [{'id': 's%d' % i_, 'wert': 'm%d' % i_} for i_ in range(BA_STUFEN_MAX + 1)]}, leistung={'art': 'stufen', 'w': [1] * (BA_STUFEN_MAX + 1)}), 'schalten stufen'),
+                                    (b21({'stufen': [{'id': 'wp', 'wert': 'eco'}]}, leistung={'art': 'stufen', 'w': [500]}), 'Normal-Betriebsart'),
+                                    (b21({'stufen': [{'id': 'a', 'wert': 'x'}, {'id': 'b', 'wert': 'x'}]}), 'doppelt'),
+                                    (b21({'stufen': [{'id': 'a', 'wert': 'x'}, {'id': 'a', 'wert': 'y'}]}), 'doppelt'),
+                                    (b21({'stufen': [{'id': 'a'}]}, leistung={'art': 'stufen', 'w': [500]}), '{id, wert}'),
+                                    (b21(leistung={'art': 'stufen', 'w': [500]}), 'Betriebsarten'),
+                                    (k21(schalten={'stufen': SB_['stufen']}), 'nur bei art betriebsart'),
+                                    (b21({'ziel': 'ww'}), 'keine Fuehler-Gruppe')):
+                        if fb_['schalten'].get('ziel') is not None:
+                            fb_['ziel'] = {'art': 'temperatur_halten', 'fuehler': [{'id': 'oben', 'entities': ['sensor.v21w_c'], 'wahl': 'erster', 'bereich': [0, 95]}], 'soll': 55, 'hysterese_k': 5}
+                        s21(g21('v21w', fb_)); ck(any(m_ in x_ and 'v21w' in x_ for x_ in pruefe()) and wg(geraet, 'v21w') == 'ValueError', 'BETRIEBSART_V1: %s -> Befund %s' % (m_, [x_ for x_ in pruefe() if x_ not in p0][:1]))
+                    s21(g21('v21w', b21({'entity': None, 'normal': None, 'stufen': [{'id': 'wp', 'wert': None}]}, leistung={'art': 'stufen', 'w': [500]})))
+                    ck(any('entity fehlt (art betriebsart)' in x_ for x_ in pruefe()) and any('ohne wert' in x_ for x_ in pruefe()) and any('normal fehlt' in x_ for x_ in pruefe()), 'BETRIEBSART_V1: Luecken ausserhalb einer Vorlage -> Befund')
                     s21(g21('v21f', k21(ziel=dict(ZF_, frueh_tage=4, fuehler='sensor.v21f_ww_c', erledigt_c=67)))); ck(pruefe() == p0, 'FRIST_TEMP_V1: frueh_tage, fuehler und erledigt_c -> gueltig %s' % pruefe()[-1:])
                     s21(g21('v21f', k21(ziel=dict(ZF_, frueh_tage=9)))); ck(pruefe() == p0, 'FRIST_TEMP_V1: frueh_tage ueber alle_tage -> gueltig (gilt als alle_tage) %s' % pruefe()[-1:])
                     for fz_, m_ in (({'frueh_tage': 61}, 'frueh_tage'), ({'frueh_tage': 0}, 'frueh_tage'), ({'fuehler': 'sensor.x'}, 'nur zusammen'), ({'fuehler': 'kein id', 'erledigt_c': 67}, 'keine entity_id'),
@@ -5513,6 +5590,10 @@ def selftest():
 
 
 MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("            elif e.split('.', 1)[0] not in _DOMAINS_BETRIEBSART:", "            elif False:", 'V27: Betriebsart-Domain ungeprueft'),
+    ("                elif v_ == nm_:", "                elif False:", 'V27: Stufe gleich Normal-Betriebsart erlaubt'),
+    ("            elif ka == 'betriebsart' and nk and len(w) != nk:", "            elif False:", 'V27: Leistung je Stufe ungezaehlt'),
+    ("            if ka == 'betriebsart' and sch.get('ziel') is not None and sch['ziel'] not in gids:", "            if False:", 'V27: schalten ziel ungeprueft'),
     ("        if w != 'eigen' and isinstance(al_.get(w), dict):   # ALLEIN_V1", "        if False:   # ALLEIN_V1", 'ALLEIN_V1: allein hebt zwei Steller auf / Bedingung'),
     ("                if zi_ not in (zw_ or []):", "                if False:", 'ALLEIN_V1: Ziel-Bedingung'),
     ("            if w == 'evcc' and not evcc_da:\n                f.append('Stellweg %s: Steller evcc, aber Baustein auto aus (kein evcc an diesem Standort)' % a_)\n            for zn_", "            for zn_", 'ALLEIN_V1: evcc ohne Baustein auto'),

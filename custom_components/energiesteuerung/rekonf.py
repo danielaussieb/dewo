@@ -142,6 +142,11 @@ def antworten_aus_plaetzen(plaetze, geraete=()):
         brauchen = {el2[1] for k2, el2, _t2, _a2 in _kern.BAUM if el2 is not None and el2[0] == kid and A.get(k2, 'nein') != 'nein'}
         if len(brauchen) == 1 and next(iter(brauchen)) in ohne:
             A[kid] = next(iter(brauchen))
+    if A.get('warmwasser') == 'wp' and 'waermepumpe' not in P:   # BAUM_V2: Warmwasser mit Speicher ohne Waermepumpe kommt von einer anderen Heizung
+        A['warmwasser'] = 'heizung'
+    w_ = _kern.ww_annahme(A)   # BAUM_V2: Speicher und Heizstab an einer eigenen Heizung -> das Warmwasser von ihr, der Heizstab zusaetzlich (wie die Einrichtung)
+    if w_ != A.get('warmwasser'):
+        A['warmwasser'] = w_; A['heizstab'] = 'ja'
     return {kid: A.get(kid, 'nein') for kid, _el, _t, _aw in _kern.BAUM}
 
 

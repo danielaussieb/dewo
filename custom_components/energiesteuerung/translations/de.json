@@ -9,11 +9,11 @@
       },
       "stufe1": {
         "title": "Was gibt es?",
-        "description": "{rekonf}Was gibt es bei dir? Wo nichts gefunden wurde, steht schon \u201eNein\u201c ({offen}). Nach einem Ja fragen wir nur das N\u00f6tige.\n\nZiel (heute nur best\u00e4tigen): {ziele}"
+        "description": "{rekonf}Was gibt es bei dir? Wo nichts gefunden wurde, ist die erste Antwort schon gew\u00e4hlt ({offen}). Danach fragen wir nur das N\u00f6tige.\n\nZiel (heute nur best\u00e4tigen): {ziele}"
       },
       "stufe2": {
         "title": "Genauer",
-        "description": "Nur zu dem, was du mit Ja beantwortet hast ({offen})."
+        "description": "Nur zu dem, was du gew\u00e4hlt hast ({offen}).\n\n{ziele}"
       },
       "strom": {
         "title": "Strom",
@@ -93,7 +93,7 @@
       "einsp": "W\u00e4hle die Einspeisung (nicht dieselbe wie der Bezug).",
       "plus": "Bitte w\u00e4hlen, was Plus hei\u00dft.",
       "offen": "Bitte jede Frage beantworten.",
-      "ziel": "Bitte das Ziel best\u00e4tigen.",
+      "ziel": "Bitte das Ziel best\u00e4tigen oder w\u00e4hlen.",
       "unbekannt": "Diese Entity gibt es in Home Assistant nicht.",
       "schaltbar": "Schaltbar kann nur ein Ger\u00e4t sein, das oben gew\u00e4hlt ist.",
       "vorzeichen": "Bitte je Hinweis Umkehren oder So lassen w\u00e4hlen.",
@@ -167,7 +167,7 @@
         },
         "schalten": {
           "title": "Womit wird es geschaltet, und woran sehe ich, dass es l\u00e4uft?",
-          "description": "{name}: der Schalter in Home Assistant, \u00fcber den die Steuerung das Ger\u00e4t sp\u00e4ter ein- und ausschaltet, und \u2013 wenn es eine gibt \u2013 die Leistungsmessung, an der man sieht, dass es l\u00e4uft."
+          "description": "{name}: der Schalter in Home Assistant, \u00fcber den die Steuerung das Ger\u00e4t sp\u00e4ter ein- und ausschaltet, und \u2013 wenn es eine gibt \u2013 die Leistungsmessung, an der man sieht, dass es l\u00e4uft. Bei Betriebsarten: erst die Entity w\u00e4hlen und weiter \u2013 dann stehen ihre Betriebsarten zur Wahl."
         },
         "ziel": {
           "title": "Was soll es erreichen?",
@@ -196,7 +196,8 @@
         "bereich": "Der gr\u00f6\u00dfte Wert muss \u00fcber dem kleinsten liegen.",
         "flattert": "Der Wert f\u00fcr \u201eaus\u201c muss unter dem Wert f\u00fcr \u201ean\u201c liegen, sonst schaltet das Ger\u00e4t st\u00e4ndig.",
         "uhrzeit": "Bitte als Uhrzeit schreiben, z. B. 18:00.",
-        "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00."
+        "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00.",
+        "betriebsart": "Diese Entity nennt keine Betriebsarten (Auswahl oder Warmwasserbereiter) \u2013 bitte eine andere w\u00e4hlen."
       },
       "abort": {
         "geraet_entwurf": "Entwurf \u201e{name}\u201c gespeichert ({datei}). Geschaltet wird nichts; \u00fcbernommen wird der Entwurf sp\u00e4ter in einem eigenen Schritt.",

@@ -189,7 +189,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V23'   # V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V24'   # V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -449,7 +449,7 @@ class MotorKoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         if self.fehler or not self.adresse:
             raise UpdateFailed(self.fehler or 'motor.json ohne adresse')
-        d = await motor_holen(self._session, self.adresse, PFAD_ZUSTAND)
+        d = await motor_holen(self._session, self.adresse, PFAD_ZUSTAND + (WAERME_FRAGE if WAERME_WAECHTER else ''))   # WAECHTER_LAUFZEIT_V1
         self.juengst = d   # STELLER_AUSSEN_V1: vor der Herzschlag-Pruefung -- eine verworfene Antwort sagt trotzdem, wer stellt
         a = d.get('herzschlag_alter_s')
         if isinstance(a, bool) or not isinstance(a, (int, float)) or not 0 <= a <= HERZ_GRENZE_S:   # NaN und negativ gelten als tot (Zweitpruefer 5)
@@ -565,16 +565,16 @@ def adresse_aus_meldungen(meldungen: list[tuple[str, str, Any]]) -> str | None:
     return gef.pop() if len(gef) == 1 else None
 
 
-async def adresse_nachholen(hass: HomeAssistant, entry: ConfigEntry, pfad: str) -> None:
+async def adresse_nachholen(hass: HomeAssistant, entry: ConfigEntry, pfad: str) -> bool:
     """ADRESSE_NACHHOLEN_V1: Eintrag ohne Adresse und ohne motor.json (die Integration wurde vor der App eingerichtet) -> die Adresse aus der
     Meldung der App in den Eintrag (nur dieses eine Feld und quelle app; der Entwurf bleibt). Ohne Supervisor, ohne Meldung oder bei zwei Apps:
-    nichts (wie vorher). Wirft nie."""
+    nichts (wie vorher). Wirft nie. -> True, wenn die Adresse jetzt im Eintrag steht (NACHHOLEN_TAKT_V1: dann laedt der Takt den Eintrag neu)."""
     try:
         if not ADRESSE_NACHHOLEN or isinstance(entry.data.get('adresse'), str) or await hass.async_add_executor_job(os.path.isfile, pfad):
-            return
+            return False
         from homeassistant.helpers.hassio import is_hassio
         if not is_hassio(hass):
-            return
+            return False
         from homeassistant.components.hassio import get_supervisor_client
         async with asyncio.timeout(DISCOVERY_ZEIT_S):
             liste = await get_supervisor_client(hass).discovery.list()
@@ -583,8 +583,24 @@ async def adresse_nachholen(hass: HomeAssistant, entry: ConfigEntry, pfad: str) 
             hass.config_entries.async_update_entry(entry, data=dict(entry.data, adresse=a, quelle='app'))
             LOGGER.info('Gesicht: Adresse der App nachgeholt (%s) -- die Integration war vor der App eingerichtet', a)
             _prot('ADRESSE_NACHHOLEN Adresse der App in den Eintrag uebernommen: %s' % a)
+            return True
     except Exception as x:   # noqa: BLE001 -- ohne Discovery bleibt es wie vorher
         LOGGER.debug('Adresse der App nicht nachgeholt (%s)', type(x).__name__)
+    return False
+
+
+NACHHOLEN_TAKT_S = 300   # NACHHOLEN_TAKT_V1 (Betreiber 20.12.: Reihenfolge App/Integration egal): ohne Adresse und ohne motor.json sucht die Integration so oft
+# nach der App und laedt sich nach dem Fund selbst neu -- kein HA-Neustart. Rueckweg: ADRESSE_NACHHOLEN = False (dann weder beim Laden noch im Takt).
+
+
+def nachholen_takt(hass: HomeAssistant, entry: ConfigEntry, pfad: str) -> None:
+    """NACHHOLEN_TAKT_V1: der Takt am Eintrag (endet mit ihm); findet er die App, laedt er den Eintrag einmal neu (dann gilt der Weg mit Adresse)."""
+    from homeassistant.helpers.event import async_track_time_interval
+
+    async def _suchen(_jetzt) -> None:
+        if await adresse_nachholen(hass, entry, pfad):
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+    entry.async_on_unload(async_track_time_interval(hass, _suchen, timedelta(seconds=NACHHOLEN_TAKT_S)))
 
 
 async def schluessel_discovery(hass: HomeAssistant, adresse: str) -> str | None:
@@ -1294,6 +1310,7 @@ GERAET_ALT_S = 300   # fuenf Takte des Treibers (60 s): ein aelterer Stand zeigt
 GERAET_NAME_MAX = 60
 GERAET_SCHALTER = ('switch', 'input_boolean')   # Kontakte: zurueck heisst aus
 GERAET_ZAHL = ('number', 'input_number')        # Zahl: zurueck heisst auf den Grundwert (basis)
+GERAET_BETRIEBSART = {'select': ('select_option', 'option'), 'input_select': ('select_option', 'option'), 'water_heater': ('set_operation_mode', 'operation_mode')}   # BETRIEBSART_V1: zurueck heisst auf die Normal-Betriebsart (basis)
 GERAET_T_UNBEKANNT = 'unbekannter Zustand vom Motor'
 GERAET_T_ALT = 'Stand zu alt oder ung\u00fcltig'
 GERAET_T_AUS = '%s ausgeschaltet'
@@ -1457,6 +1474,13 @@ def geraete_ziele(d: Any, juengst: Any = None, nur: Any = None) -> tuple[list[di
                     satz = GERAET_T_OHNE_BASIS % name
                     break
                 eigen.append({'geraet': name, 'id': i, 'entity': eid, 'domain': dom, 'dienst': 'set_value', 'feld': 'value', 'soll': b, 'wenn': v})
+            elif dom in GERAET_BETRIEBSART:   # BETRIEBSART_V1: Normal-Betriebsart aus basis (der Motor liefert ihren Namen), nur wenn noch die von der App gestellte steht
+                b = e.get('basis')
+                if not isinstance(b, str) or not b or not isinstance(wert, str) or not wert:
+                    satz = GERAET_T_OHNE_BASIS % name
+                    break
+                if wert != b:
+                    eigen.append({'geraet': name, 'id': i, 'entity': eid, 'domain': dom, 'dienst': GERAET_BETRIEBSART[dom][0], 'feld': GERAET_BETRIEBSART[dom][1], 'soll': b, 'wenn': wert})
             else:
                 satz = GERAET_T_ART % name
                 break
@@ -1751,7 +1775,8 @@ def profil_quelle(data: Any, gemerkt: Any) -> tuple[dict[str, Any], bool]:
         return data, False
     return profil_geladen(gemerkt), True
 # ---- PROFIL_SCHUTZ_V1 Ende rein ------------------------------------------------------------------------------------------------------------------
-GERAET_DIENSTE = (('switch', 'turn_off'), ('input_boolean', 'turn_off'), ('number', 'set_value'), ('input_number', 'set_value'))   # GERAETE_GESICHT_V1: die einzigen Dienste fuer Geraete
+GERAET_DIENSTE = (('switch', 'turn_off'), ('input_boolean', 'turn_off'), ('number', 'set_value'), ('input_number', 'set_value'),
+                  ('select', 'select_option'), ('input_select', 'select_option'), ('water_heater', 'set_operation_mode'))   # GERAETE_GESICHT_V1: die einzigen Dienste fuer Geraete (V24 BETRIEBSART_V1: Auswahl auf die Normal-Betriebsart)
 GERAET_DIENSTE_AN = (('switch', 'turn_on'), ('input_boolean', 'turn_on'))   # NORMAL_AN_V1: nur fuer ein Geraet mit normal an (Ziel aus geraete_ziele)
 
 
@@ -1806,6 +1831,127 @@ async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> l
         if not e['ok']:
             e['ist'] = 'zeigt danach %s' % str(e['ist'])[:40]
     return out
+
+
+# ---- WAERME_WAECHTER_V1 (Paket 24) rein ---------------------------------------------------------------------------------------------------------
+WAERME_WAECHTER = True   # WAERME_WAECHTER_V1: schweigt die App WAERME_N_MIN oder ist der Kanal des evcc-Stellwegs aelter als WAERME_ALT_S, stellt die
+# Integration einmal je Ausfall den Waerme-Ladepunkt in evcc von unserem now auf off (nur wenn dort noch now steht; ein anderer Modus bleibt).
+# Damit erst darf der Treiber now senden (treiber_evcc WAERME_TOTMANN_AUSSEN). Rueckweg: sed -i 's/^WAERME_WAECHTER = True/WAERME_WAECHTER = False/' gesicht.py
+# -- dann sendet die Integration nie an evcc; der Treiber muss dann ebenfalls zurueck (WAERME_TOTMANN_AUSSEN = False), sonst bleibt now ohne Totmann.
+WAERME_N_MIN = 5   # Minuten Schweigen der App (kuerzer als AUSSEN_N_MIN: ein now zieht Netzstrom, das Ende eines Laufs haelt der Treiber selbst)
+WAERME_ALT_S = 300   # Kanal des Stellwegs aelter: der Treiber laeuft nicht (er schreibt je Lauf, Takt 1 min)
+WAERME_ZEIT_S = 10
+WAERME_FRAGE = '?waechter=WAERME_WAECHTER_V1'   # WAECHTER_LAUFZEIT_V1: so sieht der Motor (und ueber ihn der evcc-Treiber), dass dieser Waechter laeuft
+WAERME_NOCHMAL_S = 60   # WAERME_NOCHMAL_V1: ging das Aus nicht durch (evcc stumm, HTTP-Fehler), wieder nach so vielen Sekunden -- bis es sitzt
+WAERME_FERTIG = ('gestellt', 'schon', 'hand')   # erledigt: aus gestellt, stand schon aus, oder der Mensch fuehrt (nie wieder fuer diesen Lauf)
+WAERME_URL = re.compile(r'http://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?')   # dieselbe Regel wie treiber_evcc: nur http://host[:port]
+WAERME_WIE = {'gestellt': 'in evcc auf Aus gestellt', 'schon': 'stand in evcc schon auf Aus', 'hand': 'steht in evcc auf %s -- nicht angefasst'}
+
+
+def _waerme_nr(nr: Any) -> bool:
+    return nr is None or (isinstance(nr, int) and not isinstance(nr, bool) and 1 <= nr <= 99)   # None: der eine Waerme-Ladepunkt in evcc
+
+
+def waerme_ziele(d: Any, nur: Any = None, alt_s: float | None = None) -> list[dict[str, Any]]:
+    """WAERME_WAECHTER_V1: aus dem Zustand (Feld evcc_waerme) die Stellwege, an denen der Treiber zuletzt unser now hielt (wir) -> [{stellweg, url, nr,
+    seit, fehler}]; wir None (Zustand des Treibers unlesbar) zaehlt mit -- im Zweifel aus; nur: Stellwege dieses Motors (None = alle); alt_s: nur die, deren
+    Kanal aelter ist, deren Alter unbekannt ist oder die verwaist sind (Steller gewechselt, ZP 3). fehler (Adresse, Ladepunkt) -> nie ein Senden. Rein."""
+    ew = d.get('evcc_waerme') if isinstance(d, dict) else None
+    out: list[dict[str, Any]] = []
+    if not isinstance(ew, dict):
+        return out
+    for sw, e in sorted(ew.items()):
+        if not isinstance(e, dict) or e.get('wir') not in (True, None) or 'wir' not in e or (nur is not None and sw not in nur):
+            continue
+        a_ = e.get('alter_s')
+        if alt_s is not None and e.get('verwaist') is not True and isinstance(a_, (int, float)) and not isinstance(a_, bool) and a_ <= alt_s:
+            continue
+        u, nr = e.get('url'), e.get('nr')
+        f = None if isinstance(u, str) and WAERME_URL.fullmatch(u) else 'evcc-Adresse fehlt'
+        f = f or (None if _waerme_nr(nr) else 'Ladepunkt unbekannt')
+        st_ = e.get('seit') if isinstance(e.get('seit'), (int, float)) and not isinstance(e.get('seit'), bool) else None
+        out.append({'stellweg': sw, 'url': u if f is None else None, 'nr': nr if f is None else None, 'seit': st_, 'fehler': f})
+    return out
+
+
+def waerme_faellig(d: Any, nur: Any, schweigt: bool, stand: Any, jetzt: float) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """WAERME_NOCHMAL_V1: -> (feuer, stand neu). schweigt: die App schweigt WAERME_N_MIN (d = letzter guter Zustand) -> jeder Stellweg mit unserem now;
+    sonst nur die mit zu altem oder unbekanntem Kanal. stand: {stellweg: {k: [stellweg, seit], fertig, t}} -- ein Lauf (seit) ist fertig, sobald evcc aus
+    steht oder der Mensch fuehrt; dann nie wieder (ein now des Menschen danach bleibt seins). Nicht fertig: je WAERME_NOCHMAL_S erneut. Rein."""
+    alt = stand if isinstance(stand, dict) else {}
+    neu: dict[str, Any] = {}
+    feuer: list[dict[str, Any]] = []
+    for z in waerme_ziele(d, nur, None if schweigt else WAERME_ALT_S):
+        k = [z['stellweg'], z['seit']]
+        s = alt.get(z['stellweg'])
+        s = dict(s) if isinstance(s, dict) and s.get('k') == k else {'k': k, 'fertig': False, 't': None}
+        if not s['fertig'] and (s['t'] is None or jetzt - s['t'] >= WAERME_NOCHMAL_S or jetzt < s['t']):
+            s['t'] = jetzt
+            feuer.append(dict(z, k=k))
+        neu[z['stellweg']] = s
+    return feuer, neu
+
+
+def waerme_fertig(stand: dict[str, Any], ergebnisse: list[tuple[Any, Any]]) -> dict[str, Any]:
+    """WAERME_NOCHMAL_V1: [(k, wie)] aus waerme_aus -> der Lauf k ist fertig, wenn wie in WAERME_FERTIG und k noch der Lauf des Stellwegs ist. Rein."""
+    neu = {sw: dict(s) for sw, s in (stand or {}).items() if isinstance(s, dict)}
+    for k, wie in ergebnisse:
+        s = neu.get(k[0]) if isinstance(k, list) and k else None
+        if s is not None and s.get('k') == k and wie in WAERME_FERTIG:
+            s['fertig'] = True
+    return neu
+
+
+def waerme_satz(z: dict[str, Any], e: dict[str, Any]) -> str:
+    """WAERME_WAECHTER_V1: Klartext je Ziel und Ergebnis von waerme_aus. Rein."""
+    lp = 'W\u00e4rme-Ladepunkt %s' % (z.get('nr') if z.get('nr') is not None else '?')
+    if z.get('fehler'):
+        return '%s nicht gestellt: %s' % (lp, z['fehler'])
+    w = e.get('wie')
+    if w == 'hand':
+        return '%s %s' % (lp, WAERME_WIE['hand'] % e.get('ist'))
+    if w in WAERME_WIE:
+        return '%s %s' % (lp, WAERME_WIE[w])
+    return '%s nicht gestellt: %s' % (lp, str(e.get('ist'))[:80])
+# ---- WAERME_WAECHTER_V1 Ende rein -----------------------------------------------------------------------------------------------------------
+
+
+async def waerme_aus(session: aiohttp.ClientSession, url: str, nr: int) -> dict[str, Any]:
+    """WAERME_WAECHTER_V1: die achte Ausnahme -- genau ein GET url/api/state und hoechstens ein POST url/api/loadpoints/<nr>/mode/off an evcc, nur wenn
+    dort noch now steht. -> {ok, wie gestellt|schon|hand|fehler, ist}. Nie ein anderer Modus, nie ein anderer Pfad."""
+    if not (isinstance(url, str) and WAERME_URL.fullmatch(url)) or not _waerme_nr(nr):
+        return {'ok': False, 'wie': 'fehler', 'ist': 'Adresse oder Ladepunkt ungueltig'}
+    try:
+        async with asyncio.timeout(WAERME_ZEIT_S):
+            async with session.get(url + '/api/state', allow_redirects=False) as r:
+                if r.status != 200:
+                    return {'ok': False, 'wie': 'fehler', 'ist': 'evcc antwortet HTTP %s' % r.status}
+                s = await r.json(content_type=None)
+        s = s.get('result', s) if isinstance(s, dict) else s
+        lps = s.get('loadpoints') if isinstance(s, dict) else None
+        if nr is None and isinstance(lps, list):   # Zustand des Treibers unlesbar: nur wenn evcc genau einen Waerme-Ladepunkt hat
+            w_ = [i + 1 for i, lp in enumerate(lps) if isinstance(lp, dict) and lp.get('chargerFeatureHeating') is True]
+            if len(w_) != 1:
+                return {'ok': False, 'wie': 'fehler', 'ist': '%d Waerme-Ladepunkte in evcc -- welcher, ist unbekannt' % len(w_)}
+            nr = w_[0]
+        if not isinstance(lps, list) or not isinstance(nr, int) or len(lps) < nr or not isinstance(lps[nr - 1], dict):
+            return {'ok': False, 'wie': 'fehler', 'ist': 'Ladepunkt %s fehlt in evcc' % nr}
+        m = lps[nr - 1].get('mode')
+        if m != 'now':
+            return {'ok': True, 'wie': 'schon' if m == 'off' else 'hand', 'ist': m}
+        async with asyncio.timeout(WAERME_ZEIT_S):
+            async with session.post(url + '/api/loadpoints/%d/mode/off' % nr, allow_redirects=False) as r:
+                if r.status != 200:
+                    return {'ok': False, 'wie': 'fehler', 'ist': 'evcc antwortet HTTP %s' % r.status}
+                a = await r.json(content_type=None)
+        a = a.get('result', a) if isinstance(a, dict) else a
+        if a != 'off':
+            return {'ok': False, 'wie': 'fehler', 'ist': 'evcc bestaetigt off nicht (%s)' % str(a)[:40]}
+        return {'ok': True, 'wie': 'gestellt', 'ist': 'off'}
+    except TimeoutError:
+        return {'ok': False, 'wie': 'fehler', 'ist': 'evcc antwortet nicht binnen %d s' % WAERME_ZEIT_S}
+    except (aiohttp.ClientError, ValueError) as x:
+        return {'ok': False, 'wie': 'fehler', 'ist': 'evcc: %s' % type(x).__name__}
 
 
 async def _profil_schlaf(s: float) -> None:   # PROFIL_SCHUTZ_V1: die Pause zwischen zwei Diensten (Tests setzen sie kurz)
@@ -1878,6 +2024,8 @@ class AussenWaechter:
         self.profil_gemeldet: set[str] = set()      # PROFIL_SCHUTZ_V1: einmal je Ausfall eine Zeile im Log
         self.merk_laeuft = False                    # PROFIL_MERK_V1: ein Speicherlauf zur Zeit
         self.text = ''
+        self.waerme_stand: dict[str, Any] = {}      # WAERME_NOCHMAL_V1: je Stellweg der Lauf (seit), ob fertig, letzter Versuch (monotonic)
+        self.waerme_text = ''                       # WAERME_WAECHTER_V1: der letzte Satz (Attribut waerme_schutz)
         self.hoerer: list[Any] = hoerer if hoerer is not None else []   # STELLER_MOTOR_V1: ein Steller-Waechter meldet ueber den Sensor des Hauptmotors
         self._minuten = 0
 
@@ -1903,6 +2051,10 @@ class AussenWaechter:
                 self._alt_pruefen()
             if self.nur is None:   # PROFIL_SCHUTZ_V1: der Motor spricht -- Schluss mit dem Schweige-Fall; Kanal zu alt -> halten.aus je 5 min
                 self._profil_neu()
+            if WAERME_WAECHTER:   # WAERME_WAECHTER_V1: der Motor spricht -- Kanal des evcc-Stellwegs zu alt -> auf off, bis es sitzt
+                if self.waerme_text.startswith('Motor schweigt'):
+                    self.waerme_text = ''
+                self._waerme_alt_pruefen()
             if weg:
                 self._melden()
             return
@@ -1925,6 +2077,10 @@ class AussenWaechter:
             self.erledigt = True
             self.an = True
             self.hass.async_create_task(self._stellen())
+        if WAERME_WAECHTER and m >= WAERME_N_MIN:   # WAERME_WAECHTER_V1: aus dem letzten guten Zustand, je Lauf bis es sitzt (WAERME_NOCHMAL_V1)
+            zw, self.waerme_stand = waerme_faellig(self.k.data, self.nur, True, self.waerme_stand, time.monotonic())
+            if zw:
+                self.hass.async_create_task(self._waerme('Motor schweigt', zw))
         if self.nur is None and m >= AUSSEN_N_MIN and profil_faellig(self.profil_schweigt, time.monotonic()):   # PROFIL_SCHUTZ_V1: je 5 min, bis der Motor spricht
             self.profil_schweigt = time.monotonic()
             self.hass.async_create_task(self._profil('schweigt', None))
@@ -1974,6 +2130,31 @@ class AussenWaechter:
         seit = dt_util.as_local(self.ausfall[1]).strftime('%H:%M') if self.ausfall else '?'
         self.text = '%s antwortet nicht seit %s -- %s' % (self.name or 'Motor', seit, '; '.join(teile) if teile else 'nichts zu stellen')
         LOGGER.info('Gesicht: %s', self.text)
+        self._melden()
+
+    def _waerme_alt_pruefen(self) -> None:
+        """WAERME_WAECHTER_V1: je guter Antwort; ein Stellweg mit unserem now und zu altem Kanal, je Lauf bis es sitzt (WAERME_NOCHMAL_V1)."""
+        feuer, self.waerme_stand = waerme_faellig(self.k.data, self.nur, False, self.waerme_stand, time.monotonic())
+        if not self.waerme_stand and self.waerme_text.startswith('Stand zu alt'):
+            self.waerme_text = ''
+            self._melden()
+        if feuer:
+            self.hass.async_create_task(self._waerme('Stand zu alt', feuer))
+
+    async def _waerme(self, art: str, ziele: list[dict[str, Any]]) -> None:
+        """WAERME_WAECHTER_V1: je Ziel waerme_aus (nie bei fehler), ein Satz am Sensor, eine Zeile im Log."""
+        from homeassistant.util import dt as dt_util
+        um = dt_util.as_local(dt_util.utcnow()).strftime('%H:%M')
+        teile, erg = [], []
+        for z in ziele:
+            e = {'ok': False, 'wie': 'fehler', 'ist': z.get('fehler')} if z.get('fehler') else await waerme_aus(async_get_clientsession(self.hass), z['url'], z['nr'])
+            teile.append(waerme_satz(z, e))
+            erg.append((z.get('k'), e.get('wie')))
+        self.waerme_stand = waerme_fertig(self.waerme_stand, erg)
+        neu = '; '.join(teile)
+        if neu != self.waerme_text.partition(': ')[2]:   # eine Zeile im Log je neuem Satz, nicht je Wiederholung
+            LOGGER.info('Gesicht: %s %s: %s', art, um, neu)
+        self.waerme_text = '%s %s: %s' % (art, um, neu)
         self._melden()
 
     def _alt_pruefen(self) -> None:
@@ -2071,6 +2252,8 @@ class AussenWaechter:
             a['geraete_gestellt'] = [dict(e) for e in self.geraete]
         if self.profil_text:   # PROFIL_SCHUTZ_V1: nur wenn der Schutz eines Profil-Geraets lief (sonst wie V16)
             a['profil_schutz'] = sorted(self.profil_text.values())
+        if self.waerme_text:   # WAERME_WAECHTER_V1: nur wenn der Waechter fuer Waerme ueber evcc lief
+            a['waerme_schutz'] = self.waerme_text
         if self.k.steller:   # STELLER_MOTOR_V1: ohne Steller-Motoren das Attribut nicht (wie V12)
             a['steller'] = [dict(k2.aussen.attribute(), name=n) for n, k2 in self.k.steller if k2.aussen is not None]
         if self.k.steller_fehler:   # Nachbesserung ZP 1/2: kaputte steller-Eintraege am Sensor
@@ -2242,6 +2425,8 @@ async def einrichten(hass: HomeAssistant, entry: ConfigEntry) -> None:
         adresse, fehler, da = await hass.async_add_executor_job(adresse_lesen, pfad)
     if not da:
         LOGGER.debug('Gesicht aus: %s fehlt', pfad)
+        if ADRESSE_NACHHOLEN and not isinstance(entry.data.get('adresse'), str):
+            nachholen_takt(hass, entry, pfad)   # NACHHOLEN_TAKT_V1: die App kann spaeter kommen
         return
     if fehler:
         LOGGER.error('Gesicht: %s (%s) -- alle Entities nicht verfuegbar', fehler, pfad)

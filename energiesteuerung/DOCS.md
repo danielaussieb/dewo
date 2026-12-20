@@ -27,6 +27,8 @@
 - Meldet sich bei der Integration &bdquo;Energiesteuerung&ldquo; (Option `discovery`, Standard an). Home Assistant zeigt dann &bdquo;Energiesteuerung gefunden&ldquo;;
   nach der Best&auml;tigung legt die Integration ihren Eintrag mit der Adresse der App an. Ist die Integration schon
   eingerichtet, passiert nichts (nur ein Eintrag je Home Assistant).
+- L&auml;uft die Integration nicht, legt die App in Home Assistant eine Benachrichtigung mit dem Link zur Integration (Marketplace) ab und
+  nimmt sie von selbst weg, sobald die Integration l&auml;uft (nur mit `discovery` an).
 - Was es in der App nicht gibt &ndash; den Zeitplan des Rechners, das Systemprotokoll, den Ger&auml;te-Selbsttest &ndash;
   meldet der Motor als &bdquo;nicht da&ldquo;, nicht als Fehler.
 

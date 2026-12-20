@@ -2061,6 +2061,302 @@ WP_DECKE_EINE = True   # DECKE_ZENSIERT_V1 (V7, 17.12.2026, Paket 17 Punkt 2): A
 #   Schalter aus = nur die Einstellung, wie V5 (Stand seit DECKE_RATSCHE_V1)
 
 
+# ---------------- BETRIEBSART_V1 (20.12.2026): Geraet mit Betriebsarten (schalten.art betriebsart) ----------------
+# Ein Geraet, das ueber EINE Auswahl-Entity gestellt wird (select/input_select: select_option option; water_heater: set_operation_mode
+# operation_mode), z. B. eine Warmwasser-Waermepumpe mit den Betriebsarten Aus, Waermepumpe, Heizstab. schalten {art betriebsart, entity, normal
+# (die Betriebsart des Normalzustands, z. B. 'off'), stufen [{id, wert}] (aufsteigend nach Leistung; leistung.w je Stufe die Leistung in dieser
+# Betriebsart), ziel (Fuehler-Gruppe fuer temperatur_halten oder null)}. Die Regel bleibt die EINE Stelle (_entscheide_schalter): das Geraet
+# erscheint ihr als Schalter mit len(stufen) gedachten Kontakten, Stufe k = die Kontakte 1..k an (Betriebsart stufen[k-1]), keiner an = normal.
+# Der Vermittler _BaHa uebersetzt die gedachten Kontakte <entity>#k beim Lesen aus der einen Entity und schreibt EINEN Dienst je Wechsel.
+#   - das Soll ist immer ein Praefix (Kontakt 1 fuehrt Mindestpause und Mindestlauf des Geraets): ein Kontakt k an nur, wenn 1..k-1 an sind;
+#   - Hand: eine fremde Betriebsart (auch eine, die nicht in stufen steht) ist Hand am ganzen Geraet -- es ruht (hand_min), keine Stufe wird gestellt;
+#   - unlesbar (unavailable/unknown/fehlt): alle Kontakte unlesbar -> FEHLER wie ein Schalter ohne lesbaren Kontakt (nichts gestellt);
+#   - Rueckzug, Herzschlag, Beenden, Probe (Stufe), Uebernahme wie am Schalter; stellt_hier {entity: Betriebsart} unserer Nicht-Normal-Betriebsart.
+# Schalter BETRIEBSART (Rueckweg: sed -i 's/^BETRIEBSART = True/BETRIEBSART = False/' basis/treiber_geraet.py -> ein Geraet mit art betriebsart
+# bekommt GeraetTeil und endet mit FEHLER schalten.art, stellt nichts).
+BETRIEBSART = True
+BA_DIENSTE = {'select': ('select_option', 'option'), 'input_select': ('select_option', 'option'), 'water_heater': ('set_operation_mode', 'operation_mode')}
+BA_TRENNER = '#'
+
+
+def ist_betriebsart(g):   # BETRIEBSART_V1
+    sch = (g or {}).get('schalten') if isinstance((g or {}).get('schalten'), dict) else {}
+    return bool(BETRIEBSART and sch.get('art') == 'betriebsart')
+
+
+def ba_pseudo(eid, k):   # BETRIEBSART_V1: der gedachte Kontakt k (1..n) -- '#' kommt in keiner entity_id von HA vor
+    return '%s%s%d' % (eid, BA_TRENNER, k)
+
+
+def ba_stufen(sch):   # BETRIEBSART_V1: [Betriebsart je Stufe]
+    return [s.get('wert') if isinstance(s, dict) else None for s in ((sch or {}).get('stufen') or [])]
+
+
+def ba_stufe(sch, st):   # BETRIEBSART_V1 (rein): Zustand der Entity -> 0 (normal) | k (Stufe) | None (unlesbar) | 'fremd' (eine andere Betriebsart)
+    if st is None or str(st).lower() in TOT:
+        return None
+    S = ba_stufen(sch)
+    if st == sch.get('normal'):
+        return 0
+    if st in S:
+        return S.index(st) + 1
+    return 'fremd'
+
+
+def betriebsart_virtuell(g):   # BETRIEBSART_V1 (rein): der Block, wie die Regel ihn sieht (ein Schalter mit gedachten Kontakten)
+    sch = g.get('schalten') or {}
+    v = copy.deepcopy(g)
+    v['schalten'] = {'art': 'schalter', 'normal': 'aus', 'profil': None,
+                     'kontakte': [{'id': (s.get('id') if isinstance(s, dict) and s.get('id') else 'stufe%d' % (i + 1)), 'entity': ba_pseudo(sch.get('entity'), i + 1),
+                                   'ziel': sch.get('ziel')} for i, s in enumerate(sch.get('stufen') or [])]}
+    v['_betriebsart'] = copy.deepcopy(sch)
+    return v
+
+
+class _BaHa(object):
+    """BETRIEBSART_V1: der Vermittler vor HA -- liest die gedachten Kontakte aus der einen Entity, reicht alles andere durch, schreibt nur ueber stellen()."""
+
+    def __init__(self, ha):
+        self.ha, self.sch, self.cache = ha, {}, None
+
+    def _k(self, eid):
+        E = self.sch.get('entity')
+        if not (isinstance(eid, str) and isinstance(E, str) and eid.startswith(E + BA_TRENNER)):
+            return None
+        try:
+            k = int(eid[len(E) + 1:])
+        except ValueError:
+            return None
+        return k if 1 <= k <= len(ba_stufen(self.sch)) else None
+
+    def echt(self):
+        if self.cache is not None and 'z' in self.cache:
+            return self.cache['z']
+        z = self.ha.zustand(self.sch.get('entity'))
+        if self.cache is not None:
+            self.cache['z'] = z
+        return z
+
+    def zustand(self, eid):
+        k = self._k(eid)
+        if k is None:
+            if eid == self.sch.get('entity'):
+                return self.echt()
+            return self.ha.zustand(eid)
+        z = self.echt()
+        if not isinstance(z, dict):
+            return None
+        s = ba_stufe(self.sch, z.get('state'))
+        n = len(ba_stufen(self.sch))
+        st = 'unavailable' if s is None else ('on' if (n if s == 'fremd' else s) >= k else 'off')
+        return {'entity_id': eid, 'state': st, 'attributes': {}, 'last_changed': z.get('last_changed'), 'last_updated': z.get('last_updated')}
+
+    def alle(self, eids):
+        return dict((e, self.zustand(e)) for e in eids if self.zustand(e) is not None)
+
+    def dienst(self, domain, dienst, daten):
+        if self._k((daten or {}).get('entity_id')) is not None:
+            raise IOError('Betriebsart: ein gedachter Kontakt wird nie einzeln geschaltet')
+        return self.ha.dienst(domain, dienst, daten)
+
+    def stellen(self, stufe):
+        """-> (Antwort, {dienst, daten}) -- EIN Dienst an der Entity: stufe 0 = normal, k = stufen[k-1]."""
+        E = self.sch.get('entity')
+        dom = E.split('.', 1)[0] if isinstance(E, str) and '.' in E else None
+        if dom not in BA_DIENSTE:
+            raise IOError('Betriebsart: %s ist keine Auswahl (%s)' % (E, '/'.join(sorted(BA_DIENSTE))))
+        S = ba_stufen(self.sch)
+        w = self.sch.get('normal') if stufe == 0 else S[stufe - 1]
+        if not isinstance(w, str) or not w:
+            raise IOError('Betriebsart: Stufe %d ohne Betriebsart' % stufe)
+        dn, feld = BA_DIENSTE[dom]
+        daten = {'entity_id': E, feld: w}
+        return self.ha.dienst(dom, dn, daten), {'dienst': '%s.%s' % (dom, dn), 'daten': dict(daten)}
+
+
+BA_SPAET_S = 600.0   # BA_SPAET_V1: so lange gilt ein gesendeter, nicht zurueckgelesener Wert als unserer, wenn er dann steht
+
+
+class BetriebsartTeil(GeraetTeil):
+    """BETRIEBSART_V1: ein Geraet mit Betriebsarten -- GeraetTeil mit gedachten Kontakten (Kopf oben)."""
+
+    def __init__(self, ha, geraet, name, **k):
+        super(BetriebsartTeil, self).__init__(ha if isinstance(ha, _BaHa) else _BaHa(ha), geraet, name, **k)
+
+    def _reset(self):
+        g = self.g0() if callable(self.g0) else self.g0
+        self.g_echt = g if isinstance(g, dict) else {}
+        self.ha.sch = self.g_echt.get('schalten') if isinstance(self.g_echt.get('schalten'), dict) else {}
+        super(BetriebsartTeil, self)._reset()
+        self.g = betriebsart_virtuell(self.g_echt)
+        self._ba_offen = {}
+
+    def _entity(self):
+        return self.ha.sch.get('entity')
+
+    def werte_lesen(self):   # die eine Entity einmal je Lauf (alle gedachten Kontakte aus demselben Stand)
+        self.ha.cache = {}
+        try:
+            W = super(BetriebsartTeil, self).werte_lesen()
+            z = self.ha.echt()
+            if isinstance(z, dict):
+                W[self._entity()] = z
+            return W
+        finally:
+            self.ha.cache = None
+
+    def schreib_entities(self):
+        return [k['entity'] for k in self.kontakte()] + [self._entity()]
+
+    def _lesen_schalter(self, zustand, t, hin):
+        """wie der Schalter; dazu: steht eine andere Betriebsart als die zuletzt von uns bestaetigte (g_ba_wert) und nicht die normale, ist das Hand
+        am ganzen Geraet -- auch eine kleinere Stufe (am Schalter waere ein fremdes Aus keine Hand)."""
+        KZ = zustand.setdefault('g_kontakte', {})
+        r = super(BetriebsartTeil, self)._lesen_schalter(zustand, t, hin)
+        if r is False or self._fremd:
+            return r
+        st = _state(self._werte, self._entity())
+        s_ = ba_stufe(self.ha.sch, st)
+        vl = zustand.get('g_ba_verlangt')
+        if isinstance(vl, list) and len(vl) == 2 and _zahl(vl[1]) is not None:   # BA_SPAET_V1: unser spaet angekommener Wert ist keine Hand
+            if st == vl[0] and t - vl[1] <= BA_SPAET_S:
+                self._ba_gehoert(zustand, st)
+            elif t - vl[1] > BA_SPAET_S or (s_ is not None and st != vl[0] and st != zustand.get('g_ba_wert')):
+                zustand.pop('g_ba_verlangt', None)
+        gw = zustand.get('g_ba_wert')
+        # BA_HAND_NORMAL_V1 (Zweitpruefer): auch die Normal-Betriebsart von Hand ist Hand, wenn zuletzt unsere Stufe stand (Handvorrang in der teuren Richtung)
+        hand = s_ == 'fremd' or (s_ is not None and gw is not None and st != gw) or bool(self._pausiert)
+        if hand and s_ is not None:
+            zustand.pop('g_ba_wert', None)
+            for k in self.kontakte():
+                kz = KZ.setdefault(k['id'], {})
+                if not kz.get('hand_seit'):
+                    for x in ('geschrieben', 'verlangt', 'verlangt_wand', 'bis'):
+                        kz.pop(x, None)
+                    kz['hand_seit'], kz['hand'] = t, '%s steht auf %s (von Hand)' % (self._entity(), st)
+                self._pausiert[k['id']] = kz['hand']
+            self._abgelaufen = [x for x in self._abgelaufen if x not in self._pausiert]
+            hin.append('Betriebsart %s von Hand -- das Geraet ruht' % st)
+        return r
+
+    def _ba_gehoert(self, zustand, wert):
+        """die Betriebsart wert gehoert ganz uns: g_ba_wert, jeder gedachte Kontakt traegt sie (auch einer, der schon so stand)"""
+        zustand['g_ba_wert'] = wert
+        zustand.pop('g_ba_verlangt', None)
+        n_ = ba_stufe(self.ha.sch, wert)
+        t_ = self.uhr()
+        for i_, k in enumerate(self.kontakte()):
+            kz = zustand.setdefault('g_kontakte', {}).setdefault(k['id'], {})
+            z_ = 'on' if isinstance(n_, int) and i_ < n_ else 'off'
+            if kz.get('geschrieben') != z_:
+                kz['geschrieben'] = z_
+                if z_ == 'on':
+                    kz['bis'] = t_ + self.ablauf_s()
+                    kz.setdefault('lauf_start', t_)
+
+    def zuruecklesen(self, soll, zustand):
+        r = super(BetriebsartTeil, self).zuruecklesen(soll, zustand)
+        if getattr(self, '_ba_ziel', None) is not None:
+            if r.get('ok'):
+                self._ba_gehoert(zustand, self._ba_ziel)
+            else:   # BA_SPAET_V1 (Zweitpruefer): gesendet, aber binnen der Frist nicht zurueckgelesen -- kommt der Wert spaeter, ist er unserer
+                zustand['g_ba_verlangt'] = [self._ba_ziel, self.uhr()]
+        self._ba_ziel = None
+        return r
+
+    def ist_kurz(self):
+        return {self._entity(): _state(self._werte, self._entity())}
+
+    def _ba_stufe_ist(self):
+        n = 0
+        for k in self.kontakte():
+            if _state(self._werte, k['entity']) != 'on':
+                break
+            n += 1
+        return n
+
+    def entscheiden(self, soll, zustand):
+        E = super(BetriebsartTeil, self).entscheiden(soll, zustand)
+        so = E.get('soll') if isinstance(E.get('soll'), dict) else {}
+        n, an = 0, True
+        for k in self.kontakte():   # das Soll als Praefix: Kontakt k an nur, wenn alle davor an sind
+            an = an and so.get(k['id']) == 'on'
+            so[k['id']] = 'on' if an else 'off'
+            n += 1 if an else 0
+        E['soll'], E['stufe'] = so, n
+        S = ba_stufen(self.ha.sch)
+        E.setdefault('teile', {})['betriebsart'] = self.ha.sch.get('normal') if n == 0 else S[n - 1]
+        return E
+
+    def _dienst(self, eid, ziel, gesendet):   # nur gemerkt; _ba_senden schreibt EINEN Dienst
+        if self.ha._k(eid) is None:
+            return super(BetriebsartTeil, self)._dienst(eid, ziel, gesendet)
+        self._ba_offen[eid] = ziel
+
+    def _ba_senden(self, gesendet, ziele):
+        """ziele {kontakt-entity: on|off} -> die Stufe nach dem Wechsel (Praefix vom Ist aus); ein Dienst, wenn sie sich aendert."""
+        if not ziele:
+            return
+        an = dict((k['entity'], _state(self._werte, k['entity']) == 'on') for k in self.kontakte())
+        for e_, z_ in ziele.items():
+            an[e_] = z_ == 'on'
+        n = 0
+        for k in self.kontakte():
+            if not an.get(k['entity']):
+                break
+            n += 1
+        self._frist()
+        self._vor_dienst()   # FREMD_HA_V1: vor JEDEM schreibenden Dienst
+        a, d = self.ha.stellen(n)
+        self._ba_ziel = self.ha.sch.get('normal') if n == 0 else ba_stufen(self.ha.sch)[n - 1]
+        d['antwort'] = str(a or '')[:60]
+        gesendet.append(d)
+
+    def schreiben(self, soll, ist, zustand):
+        self._ba_offen = {}
+        r = super(BetriebsartTeil, self).schreiben(soll, ist, zustand)
+        o, self._ba_offen = self._ba_offen, {}
+        self._ba_senden(r['gesendet'], o)
+        return r
+
+    def _normal_stellen(self, zustand, liste, grund):
+        gesendet, ziele = [], {}
+        for eid, ziel, kid in liste:
+            kz = zustand.setdefault('g_kontakte', {}).setdefault(kid, {})
+            ls = _zahl(kz.get('lauf_start'))
+            ml = (_zahl((self.g.get('schutz') or {}).get('min_lauf_min')) or 0.0) * 60.0
+            if ls is not None and self.uhr() < ls + ml:
+                continue   # Mindestlauf haelt (wie GeraetTeil)
+            kz['verlangt'], kz['verlangt_wand'] = ziel, self.uhr()
+            ziele[eid] = ziel
+        self._ba_senden(gesendet, ziele)
+        self._diff = [(e, z_, k) for e, z_, k in liste if e in ziele]
+        r = self.zuruecklesen(None, zustand) if gesendet else {'ok': True}
+        return r.get('ok'), gesendet
+
+    def beenden(self, zustand):
+        try:
+            self._reset()
+            self._werte = self.werte_lesen()
+            L = self._unsere_nicht_normal(zustand)
+            if not L:
+                return {'ok': True, 'gesendet': [], 'text': 'nichts von uns gestellt'}
+            gesendet = []
+            self._ba_senden(gesendet, dict((eid, ziel) for eid, ziel, _k in L))
+            for eid, ziel, kid in L:
+                self._bestaetigen_kontakt(zustand.setdefault('g_kontakte', {}).setdefault(kid, {}), ziel)
+            if gesendet:
+                zustand['g_ba_wert'] = self._ba_ziel
+            return {'ok': True, 'gesendet': gesendet}
+        except Exception as e:
+            return {'ok': False, 'fehler': 'Beenden: %s' % rahmen.fehler_text(e, 100), 'gesendet': []}
+
+    def stellt_hier(self, zustand):
+        if not self._unsere_nicht_normal(zustand):
+            return {}
+        return {self._entity(): _state(self._werte, self._entity())}
+
+
 class _Alle(list):
     """WP_ABSICHT_AUSKUNFT_V1 (WP_GERAET par. 0): die Absicht des Stellwegs sg_ready ist fuer die WP nur Auskunft -- jedes Wort und jeder
     Zusatz wird angenommen und nie gestellt (der Plan kommt ueber sensor.verteiler in die Formel). Im Kanal steht ['*']."""
@@ -3178,7 +3474,9 @@ def _probe_wp_kanal(dev, E, z, status=None):   # PROBE_V1: das Feld probe der WP
 def teil_neu(ha, g, name, **k):
     """TREIBER_GERAET_V3: die WP (ist_wp) bekommt WpTeil, jedes andere Geraet GeraetTeil (byte-gleich wie V2; ein Profil-Geraet ohne bekannte
     Regel bleibt in der PROFIL_SPERRE_V1)"""
-    return WpTeil(ha, g, name, **k) if ist_wp(g) else GeraetTeil(ha, g, name, **k)
+    if ist_wp(g):
+        return WpTeil(ha, g, name, **k)
+    return BetriebsartTeil(ha, g, name, **k) if ist_betriebsart(g) else GeraetTeil(ha, g, name, **k)   # BETRIEBSART_V1
 
 
 # ---------------- Probe (PROBE_V1, Vertrag PROBE_V1 par. 1/3) ----------------
@@ -3187,7 +3485,7 @@ def probe_art(g):   # PROBE_V1
     sch = g.get('schalten') if isinstance(g, dict) and isinstance(g.get('schalten'), dict) else {}
     if ist_wp(g):
         return 'wp'
-    if sch.get('art') == 'schalter' and not sch.get('profil'):
+    if (sch.get('art') == 'schalter' or ist_betriebsart(g)) and not sch.get('profil'):   # BETRIEBSART_V1: die Probe einer Stufe wie am Schalter
         return 'schalter'
     return 'zahl' if sch.get('art') == 'zahl' else None
 
@@ -3408,6 +3706,9 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
     dev = teil or teil_neu(ha, g, name)
     if ist_wp(g) and not isinstance(dev, WpTeil):   # TREIBER_GERAET_V3: die WP nur mit WpTeil
         dev = WpTeil(ha, g, name, uhr=dev.uhr, schlaf=dev.schlaf, mono=dev.mono, motor_ordner=dev.motor_ordner, max_s=dev.max_s)
+    elif not ist_wp(g) and ist_betriebsart(g) != isinstance(dev, BetriebsartTeil):   # BETRIEBSART_V1: die Art wechselte (Standort neu)
+        dev = (BetriebsartTeil if ist_betriebsart(g) else GeraetTeil)(ha.ha if isinstance(ha, _BaHa) else ha, g, name, uhr=dev.uhr, schlaf=dev.schlaf, mono=dev.mono,
+                                                                     motor_ordner=dev.motor_ordner, max_s=dev.max_s)
     dev.g0 = g
     dev.ablage = d
     if isinstance(dev, WpTeil):
@@ -3433,7 +3734,7 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
     dev.uebernahme = _darf_vorab(name, scharf, sw, d, anlage_mod, sw)
     pm = None
     if PROBE:   # PROBE_V1: der Auftrag je Lauf frisch; er wirkt nur, wenn der Treiber stellen darf
-        dev.probe, pm = probe_lesen(name, probe_art(g), t.timestamp(), len((g.get('schalten') or {}).get('kontakte') or []))
+        dev.probe, pm = probe_lesen(name, probe_art(g), t.timestamp(), len((g.get('schalten') or {}).get('stufen' if ist_betriebsart(g) else 'kontakte') or []))   # BETRIEBSART_V1
         if PROBE_PAUSE and dev.probe:   # PROBE_PAUSE_V1: die Frist eines wartenden Auftrags (Merker im Zustand, nur gelesen)
             try:
                 zw_, _gw = rahmen.json_lesen(os.path.join(d, 'zustand.json'))
@@ -3503,6 +3804,9 @@ def kanal_fertig(dev, d, erg, zl=None):
         if EINMAL and ist_einmal(dev.g):   # EINMAL_V1: Kanal einmal {phase, start, fertig_bis} oder null (ohne Anmeldung)
             erg['einmal'] = ((E or {}).get('teile') or {}).get('einmal')
         erg['basis'] = {dev.g['schalten'].get('entity'): b_} if b_ is not None else {}
+        if isinstance(dev, BetriebsartTeil):   # BETRIEBSART_V1: die Entity, ihr Normalwert (Rueckweg des HA-Schutzes) und die Betriebsart jetzt
+            erg['betriebsart'] = {'entity': dev._entity(), 'normal': dev.ha.sch.get('normal'), 'ist': _state(dev._werte, dev._entity()) if dev._werte else None,
+                                  'soll': ((E or {}).get('teile') or {}).get('betriebsart')}
         if PROBE:   # PROBE_V1: null ohne Probe
             erg['probe'] = probe_kanal(dev, None if wuerde else E, z, dev._jetzt or time.time(), erg.get('status'))
             if (erg['probe'] or {}).get('phase') in ('laeuft', 'endet') and str(erg.get('status')).startswith('OK'):   # ZP SOLL 4: nicht 'OK: aus geschrieben (Normalzustand)'
@@ -3730,6 +4034,8 @@ class HaAttrappe(object):
             neu = str(float(daten['value']))
         elif dienst == 'select_option':   # TREIBER_GERAET_V3 (WP-Profil)
             neu = str(daten['option'])
+        elif dienst == 'set_operation_mode':   # BETRIEBSART_V1 (water_heater)
+            neu = str(daten['operation_mode'])
         elif dienst == 'increment':   # TREIBER_GERAET_V3 (Stopp-Zaehler)
             neu = str(int(float(self.z[eid]['state'])) + 1)
         else:
@@ -3825,6 +4131,7 @@ def selbsttest():
         _selbsttest_wp(chk, D, tmp, mo)   # TREIBER_GERAET_V3
         _selbsttest_v5(chk, D, tmp, mo)   # TREIBER_GERAET_V5: EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1
         _selbsttest_frist(chk)   # FRIST_V1
+        _selbsttest_betriebsart(chk, tmp, mo)   # BETRIEBSART_V1
     except Exception:
         import traceback
         chk('Ausnahme im Selbsttest: %s' % traceback.format_exc()[-900:].replace('\n', ' | '), False)
@@ -4498,6 +4805,14 @@ def _selbsttest_lauf(chk, D, tmp, mo):
     e, _ = lauf(L, hr, orr, apr, teil=tr, scharf=False, rueckzug=True, anl=Anl('eigen'))
     chk('RUECKZUG_V1: Steller jetzt eigen -> eigener Wert zurueck (%s)' % e['status'][:50], [x[2] for x in hr.log] == ['turn_on', 'turn_off']
         and 'Steller ist eigen' in e['status'])
+    scharf_an()   # ZP 1 (Paket 24): Steller evcc (Waerme ueber evcc) -> der Geraete-Treiber nimmt nur den eigenen Wert zurueck, danach schreibt er nie
+    hr, orr, apr, tr = l_an()
+    for _i in range(3):
+        hr.schlaf(60)
+        motor(hr)
+        e, _ = lauf(L, hr, orr, apr, teil=tr, scharf=True, rueckzug=True, anl=Anl('evcc'))
+    chk('ZP 1 Steller evcc: eigener Wert einmal zurueck, danach kein Dienst mehr, auch scharf (%s, %s)' % ([x[2] for x in hr.log], e['status'][:50]),
+        [x[2] for x in hr.log] == ['turn_on', 'turn_off'] and 'Steller ist evcc' in e['status'])
     Lm = copy.deepcopy(L)
     Lm['schutz']['min_lauf_min'] = 30
     hm_, om_ = welt(Lm, luefter_welt())
@@ -5142,6 +5457,240 @@ def _hg_testgeraet():   # EINMAL_V1 + NORMAL_AN_V1: ein Haushaltsgeraet am Steck
             'woraus': {'noetig': {'immer': False, 'ohne_plan': False}, 'gern': {'absicht': True, 'wenn': [], 'ueberschuss': None}, 'budget': None},
             'schutz': {'min_lauf_min': 0, 'pause_min': 0, 'starts_tag': None, 'zeitfenster': None, 'freigabe': None, 'sperren': [], 'hand_min': 60,
                        'frische_min': 15, 'fremd_aus': [], 'ablauf_s': 600}}
+
+
+def _ba_testgeraet(entity='water_heater.test_ww', **k):   # BETRIEBSART_V1 (Selbsttest): Warmwasser-WP mit Betriebsarten, neutrale Entities
+    g = {'fassung': 'GERAET_V1', 'id': 'ww', 'stellweg': 'ding_ww', 'name': 'Test-WW', 'rang': 48, 'vorlage': 'ww_waermepumpe',
+         'ha_regel': ['automation.test_ww_regel'], 'ha_regel_ids': ['test_ww_regel_id'],
+         'schalten': {'art': 'betriebsart', 'entity': entity, 'normal': 'off', 'stufen': [{'id': 'wp', 'wert': 'heat_pump'}, {'id': 'stab', 'wert': 'electric'}],
+                      'ziel': 'ww', 'profil': None},
+         'leistung': {'art': 'stufen', 'w': [500, 2000], 'messung': 'sensor.test_ww_w'},
+         'ziel': {'art': 'temperatur_halten', 'fuehler': [{'id': 'ww', 'entities': ['sensor.test_ww_t'], 'wahl': 'erster', 'bereich': [0, 95]}],
+                  'soll': 55, 'hysterese_k': 5, 'plus_k': 5},
+         'woraus': {'noetig': {'immer': False, 'ohne_plan': False}, 'budget': None,
+                    'gern': {'absicht': True, 'wenn': [], 'ueberschuss': {'ein_w': [600, 2300], 'aus_w': [200, 1500], 'netz_w': 'sensor.test_netz_w',
+                                                                         'glaetten_min': 1, 'reserve': 0}}},
+         'schutz': {'min_lauf_min': 0, 'pause_min': 0, 'starts_tag': None, 'zeitfenster': None, 'freigabe': None, 'sperren': [], 'hand_min': 60,
+                    'frische_min': None, 'fremd_aus': [], 'ablauf_s': 900}}
+    g.update(k)
+    return g
+
+
+def _selbsttest_betriebsart(chk, tmp, mo):   # BETRIEBSART_V1
+    S = {'normal': 'off', 'stufen': [{'id': 'wp', 'wert': 'heat_pump'}, {'id': 'stab', 'wert': 'electric'}]}
+    chk('BA1 ba_stufe: off 0, heat_pump 1, electric 2, unavailable None, eco fremd',
+        [ba_stufe(S, x) for x in ('off', 'heat_pump', 'electric', 'unavailable', None, 'eco')] == [0, 1, 2, None, None, 'fremd'])
+    G = _ba_testgeraet()
+    v = betriebsart_virtuell(G)
+    chk('BA2 virtuell: zwei gedachte Kontakte an der Fuehler-Gruppe ww, Art schalter, normal aus',
+        v['schalten']['art'] == 'schalter' and [k['entity'] for k in v['schalten']['kontakte']] == ['water_heater.test_ww#1', 'water_heater.test_ww#2']
+        and all(k['ziel'] == 'ww' for k in v['schalten']['kontakte']) and v['schalten']['normal'] == 'aus' and G['schalten']['art'] == 'betriebsart')
+    chk('BA3 probe_art schalter, teil_neu BetriebsartTeil, ist_wp nein', probe_art(G) == 'schalter' and isinstance(teil_neu(HaAttrappe(0), G, 'ding_ww'), BetriebsartTeil)
+        and not ist_wp(G))
+    P_, _m = probe_eintrag({'fassung': PROBE_FASSUNG, 'stellwege': {'ding_ww': {'art': 'schalter', 'stufe': 2, 'seit': rahmen.iso(T0), 'bis': rahmen.iso(T0 + dt.timedelta(minutes=10))}}},
+                           'ding_ww', 'schalter', T0.timestamp() + 1, 2)
+    chk('BA4 Probe Stufe 2 von 2 gilt', P_ is not None and not P_.get('abgelehnt'))
+
+    def scharf_an():
+        rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'ding_ww': {'scharf': True, 'seit': rahmen.iso(T0), 'von': 'T'}}})
+
+    class Anl(object):
+        def __init__(self, steller='ha_profil'):
+            self.steller = steller
+
+        def stellweg(self, n):
+            return {'name': n, 'platz': None, 'steller': self.steller, 'normal': {'wort': 'aus', 'zusatz': {}, 'text': 'aus'}, 'schutz': []}
+
+        def nicht_scharf(self):
+            return {}
+
+    def welt(g, st='off', netz=-2500.0, w=0.0, t_ww=40.0, regel='off'):
+        scharf_an()
+        h = HaAttrappe(T0.timestamp())
+        E = g['schalten']['entity']
+        h.setze(E, st, operation_list=['off', 'heat_pump', 'electric', 'high_demand'], options=['off', 'heat_pump', 'electric', 'high_demand'])
+        h.setze('sensor.test_netz_w', netz)
+        h.setze('sensor.test_ww_w', w)
+        h.setze('sensor.test_ww_t', t_ww)
+        h.setze('automation.test_ww_regel', regel)
+        o = tempfile.mkdtemp(dir=tmp)
+        os.makedirs(os.path.join(o, 'ding_ww'))
+        open(os.path.join(o, 'ding_ww', rahmen.MARKER), 'w').close()
+        os.makedirs(os.path.join(mo, 'lauf'), exist_ok=True)
+        rahmen.atomar(os.path.join(mo, 'lauf', 'zustand.json'), {'laeuft': True, 'status': 'OK', 'um': rahmen.iso(dt.datetime.fromtimestamp(h.t, dt.timezone.utc))})
+        return h, o
+
+    def absicht(h, o, wort):
+        tt = dt.datetime.fromtimestamp(h.t, dt.timezone.utc)
+        p = os.path.join(o, 'absicht.json')
+        rahmen.atomar(p, {'fassung': rahmen.ABSICHT_FASSUNG, 'stand': rahmen.iso(tt), 'status': 'OK', 'plan_status': 'OK', 'stellwege': {'ding_ww': {
+            'platz': None, 'status': 'OK', 'zeilen': [{'ab': rahmen.iso(tt - dt.timedelta(minutes=1)), 'bis': rahmen.iso(tt + dt.timedelta(minutes=29)), 'wort': wort,
+                                                     'zusatz': {}, 'grund': 'Test'}]}}})
+        return p
+
+    def lauf(g, h, o, wort='gern', teil=None, scharf=True, anl=None, rueckzug=False):
+        os.makedirs(os.path.join(mo, 'lauf'), exist_ok=True)
+        rahmen.atomar(os.path.join(mo, 'lauf', 'zustand.json'), {'laeuft': True, 'status': 'OK', 'um': rahmen.iso(dt.datetime.fromtimestamp(h.t, dt.timezone.utc))})
+        tl = teil or teil_neu(h, g, 'ding_ww', uhr=h.uhr, schlaf=h.schlaf, mono=h.uhr)
+        e = geraet_lauf(g, h, scharf, o, absicht(h, o, wort), dt.datetime.fromtimestamp(h.t, dt.timezone.utc), anl or Anl(), None, tl, rueckzug)
+        return e, tl
+
+    def kan(o):
+        return rahmen.json_lesen(os.path.join(o, 'ding_ww', 'kanal.json'))[0] or {}
+
+    def dn(h):
+        return [(x[1], x[2], json.loads(x[3])) for x in h.log]
+    E_ = 'water_heater.test_ww'
+    h, o = welt(G)
+    e, tl = lauf(G, h, o)
+    k = kan(o)
+    chk('BA5 gern, 2500 W Ueberschuss, kalt -> EIN Dienst set_operation_mode electric (%s)' % e['status'][:80],
+        dn(h) == [('water_heater', 'set_operation_mode', {'entity_id': E_, 'operation_mode': 'electric'})] and e['status'].startswith('OK'))
+    chk('BA6 Kanal: stufe 2, stellt_hier {entity: electric}, ist, betriebsart {normal off}, ablauf (%s)' % json.dumps(k.get('betriebsart')),
+        k.get('stufe') == 2 and k.get('stellt_hier') == {E_: 'electric'} and k.get('ist') == {E_: 'electric'} and (k.get('betriebsart') or {}).get('normal') == 'off'
+        and (k.get('betriebsart') or {}).get('soll') == 'electric' and k.get('ablauf'))
+    h.schlaf(60)
+    e, tl = lauf(G, h, o, teil=tl)
+    chk('BA7 naechster Lauf steht, kein Dienst (%s)' % e['status'][:60], len(h.log) == 1 and e['status'].startswith('OK'))
+    h.setze('sensor.test_netz_w', 0.0)
+    h.setze('sensor.test_ww_w', 300.0)
+    h.schlaf(120)
+    e, tl = lauf(G, h, o, teil=tl)
+    chk('BA8 Ueberschuss 300 W -> zurueck auf Stufe 1 heat_pump, ein Dienst (%s)' % e['status'][:60],
+        len(h.log) == 2 and dn(h)[-1] == ('water_heater', 'set_operation_mode', {'entity_id': E_, 'operation_mode': 'heat_pump'}) and kan(o).get('stufe') == 1)
+    h.setze('sensor.test_ww_t', 61.0)
+    h.schlaf(60)
+    e, tl = lauf(G, h, o, teil=tl)
+    chk('BA9 warm genug -> normal off, ein Dienst (%s)' % e.get('grund'),
+        len(h.log) == 3 and dn(h)[-1][2] == {'entity_id': E_, 'operation_mode': 'off'} and kan(o).get('stellt_hier') == {})
+    # Hand: jemand stellt eine fremde Betriebsart -> das ganze Geraet ruht
+    h.setze('sensor.test_ww_t', 40.0)
+    h.setze('sensor.test_netz_w', -2500.0)
+    h.setze(E_, 'high_demand')
+    h.schlaf(60)
+    e, tl = lauf(G, h, o, teil=tl)
+    chk('BA10 fremde Betriebsart high_demand -> Hand, nichts gestellt (%s)' % e.get('grund'), len(h.log) == 3 and 'Hand ruht' in str(e.get('grund')))
+    h.setze(E_, 'heat_pump')
+    h.schlaf(60)
+    e, tl = lauf(G, h, o, teil=tl)
+    chk('BA11 Hand stellt heat_pump (unsere Stufe 1), Regel will 2 -> ruht weiter (%s)' % e.get('grund'), len(h.log) == 3 and 'Hand ruht' in str(e.get('grund')))
+    h.schlaf(61 * 60)
+    e, tl = lauf(G, h, o, teil=tl)
+    chk('BA12 nach 61 min stellt der Treiber wieder: electric (%s)' % e['status'][:60], len(h.log) == 4 and dn(h)[-1][2].get('operation_mode') == 'electric')
+    # Plan aus -> normal
+    h.schlaf(60)
+    e, tl = lauf(G, h, o, 'aus', teil=tl)
+    chk('BA13 Plan aus -> off (%s)' % e.get('grund'), len(h.log) == 5 and dn(h)[-1][2].get('operation_mode') == 'off')
+    # Hand: von electric (unser) auf heat_pump herunter -> auch Hand (am Schalter waere ein fremdes Aus keine)
+    h9, o9 = welt(G)
+    e, tl9 = lauf(G, h9, o9)
+    h9.setze(E_, 'heat_pump')
+    h9.schlaf(60)
+    e, tl9 = lauf(G, h9, o9, teil=tl9)
+    chk('BA13b electric -> heat_pump von Hand -> ruht, kein Dienst (%s)' % e.get('grund'), len(h9.log) == 1 and 'Hand ruht' in str(e.get('grund'))
+        and kan(o9).get('stellt_hier') == {})
+    h9.setze(E_, 'off')
+    h9.schlaf(60)
+    e, tl9 = lauf(G, h9, o9, teil=tl9)
+    chk('BA13c dann von Hand aus -> ruht weiter bis hand_min (%s)' % e.get('grund'), len(h9.log) == 1)
+    # BA_HAND_NORMAL_V1: electric (unser) -> der Mensch stellt off -> Hand, die App stellt nicht wieder electric
+    h11, o11 = welt(G)
+    e, tl11 = lauf(G, h11, o11)
+    h11.setze(E_, 'off')
+    h11.schlaf(60)
+    e, tl11 = lauf(G, h11, o11, teil=tl11)
+    chk('BA23 electric (unser) -> von Hand off -> ruht, kein Dienst (%s)' % e.get('grund'), len(h11.log) == 1 and 'Hand ruht' in str(e.get('grund')))
+    # BA_SPAET_V1: unser Wert kommt erst nach der Frist an -> keine Hand, er gehoert uns
+    h12, o12 = welt(G)
+    e, tl12 = lauf(G, h12, o12)   # Stufe 2 electric
+    h12.setze('sensor.test_netz_w', 0.0)
+    h12.setze('sensor.test_ww_w', 300.0)
+    h12.schlaf(120)
+    e, tl12 = lauf(G, h12, o12, teil=tl12)   # Stufe 1 heat_pump, bestaetigt
+    h12.setze('sensor.test_netz_w', -2500.0)
+    h12.setze('sensor.test_ww_w', 0.0)
+    h12.schlaf(120)
+    h12.klebt.add(E_)
+    e, tl12 = lauf(G, h12, o12, teil=tl12)   # Stufe 2 electric gesendet, nicht zurueckgelesen
+    h12.klebt.discard(E_)
+    h12.setze(E_, 'electric')
+    h12.schlaf(60)
+    e, tl12 = lauf(G, h12, o12, teil=tl12)
+    chk('BA24 electric, heat_pump -> electric spaet angekommen -> unserer, keine Hand, stellt_hier electric (%s, %s, %s)' % (e.get('grund'), kan(o12).get('stellt_hier'), [x[3] for x in h12.log]),
+        'Hand' not in str(e.get('grund')) and kan(o12).get('stellt_hier') == {E_: 'electric'}
+        and [x[2].get('operation_mode') for x in dn(h12)] == ['electric', 'heat_pump', 'electric'])
+    # FREMD: die HA-Regel ist an -> nichts
+    h2, o2 = welt(G, regel='on')
+    e, _ = lauf(G, h2, o2)
+    chk('BA14 FREMD: HA-Regel an -> kein Dienst (%s)' % e['status'][:60], h2.log == [] and 'FREMD' in e['status'])
+    # unlesbar -> FEHLER, nichts
+    h3, o3 = welt(G, st='unavailable')
+    e, _ = lauf(G, h3, o3)
+    chk('BA15 Entity unavailable -> FEHLER, kein Dienst (%s)' % e['status'][:60], h3.log == [] and not e['status'].startswith('OK'))
+    # Rueckzug: Steller nicht mehr ha_profil -> sofort zurueck auf normal
+    h4, o4 = welt(G)
+    e, tl4 = lauf(G, h4, o4)
+    h4.schlaf(60)
+    e, tl4 = lauf(G, h4, o4, teil=tl4, anl=Anl('eigen'), rueckzug=True)
+    chk('BA16 Rueckzug (Steller eigen) -> EIN Dienst off (%s)' % e['status'][:70],
+        [x[2].get('operation_mode') for x in dn(h4)] == ['electric', 'off'] and e['status'].startswith('RUECKZUG'))
+    # Beenden: eigene Betriebsart -> normal
+    h5, o5 = welt(G)
+    e, tl5 = lauf(G, h5, o5)
+    z5, _g = rahmen.json_lesen(os.path.join(o5, 'ding_ww', 'zustand.json'))
+    b5 = tl5.beenden(z5)
+    chk('BA17 Beenden -> ein Dienst off (%s)' % json.dumps(b5)[:80], b5.get('ok') and [x[2].get('operation_mode') for x in dn(h5)] == ['electric', 'off'])
+    # select statt water_heater
+    G6 = _ba_testgeraet('select.test_ww_modus')
+    h6, o6 = welt(G6, netz=-1000.0)
+    e, _ = lauf(G6, h6, o6)
+    chk('BA18 select: 1000 W -> select_option heat_pump (%s)' % e['status'][:60],
+        dn(h6) == [('select', 'select_option', {'entity_id': 'select.test_ww_modus', 'option': 'heat_pump'})])
+    # Schatten: ohne --scharf nichts
+    h7, o7 = welt(G)
+    e, _ = lauf(G, h7, o7, scharf=False)
+    chk('BA19 ohne --scharf -> kein Dienst', h7.log == [])
+    # Schalter aus: GeraetTeil, FEHLER, nichts
+    global BETRIEBSART
+    alt_ = BETRIEBSART
+    BETRIEBSART = False
+    try:
+        h8, o8 = welt(G)
+        e, _ = lauf(G, h8, o8)
+        chk('BA20 BETRIEBSART aus -> FEHLER, kein Dienst (%s)' % e['status'][:60], h8.log == [] and not e['status'].startswith('OK'))
+    finally:
+        BETRIEBSART = alt_
+    # Mindestpause: Kontakt 1 fuehrt -- steht er in der Pause, bleibt das Geraet aus, auch wenn Kontakt 2 sie hinter sich hat
+    G10 = _ba_testgeraet()
+    G10['schutz'] = dict(G10['schutz'], pause_min=2)
+    h10, o10 = welt(G10)
+    h10.schlaf(200)
+    e, t10 = lauf(G10, h10, o10)
+    h10.setze('sensor.test_netz_w', 0.0)
+    h10.setze('sensor.test_ww_w', 300.0)
+    h10.schlaf(60)
+    e, t10 = lauf(G10, h10, o10, teil=t10)
+    h10.schlaf(180)
+    e, t10 = lauf(G10, h10, o10, 'aus', teil=t10)
+    n10 = len(h10.log)
+    h10.setze('sensor.test_netz_w', -2500.0)
+    h10.schlaf(60)
+    e, t10 = lauf(G10, h10, o10, teil=t10)
+    chk('BA22 Kontakt 1 in der Pause, Kontakt 2 nicht -> kein Dienst, bleibt off (%s; %s)' % (e.get('grund'), [x[3] for x in h10.log]),
+        n10 == 3 and len(h10.log) == 3 and h10.zustand(E_)['state'] == 'off')
+    # ein gedachter Kontakt wird nie einzeln geschaltet
+    try:
+        _BaHa(h8).dienst('water_heater', 'turn_on', {'entity_id': 'x#1'})
+        r_ = True
+    except IOError:
+        r_ = False
+    b_ = _BaHa(h8); b_.sch = G['schalten']
+    try:
+        b_.dienst('water_heater', 'turn_on', {'entity_id': E_ + '#1'})
+        r2_ = False
+    except IOError as x_:
+        r2_ = 'gedachter Kontakt' in str(x_)
+    chk('BA21 Vermittler: Pseudo-Kontakt nie als Dienst, fremde Entity durchgereicht', r2_ and r_ is not None)
 
 
 def _selbsttest_frist(chk):   # FRIST_V1: ziel art frist -- gern an, aus aus, frei aus (Normalzustand), Schalter aus -> FEHLER
@@ -6565,6 +7114,13 @@ def _selbsttest_probe_wp(chk, mo, welt, lauf, minute, kan, zst, dn, welten, ents
 
 # ---------------- Mutanten ----------------
 MUTANTEN = [
+    ("            an = an and so.get(k['id']) == 'on'", "            an = so.get(k['id']) == 'on'", 'BETRIEBSART_V1: Soll als Praefix'),
+    ('(s_ is not None and gw is not None and st != gw)', 'False', 'BETRIEBSART_V1: kleinere Stufe (auch normal) von Hand ist Hand'),
+    ('(s_ is not None and gw is not None and st != gw)', '(s_ not in (None, 0) and gw is not None and st != gw)', 'BA_HAND_NORMAL_V1: normal von Hand ist Hand'),
+    ('        if st == vl[0] and t - vl[1] <= BA_SPAET_S:', '        if False:', 'BA_SPAET_V1: spaet angekommene eigene Betriebsart gehoert uns'),
+    ("            if kz.get('geschrieben') != z_:", '            if False:', 'BETRIEBSART_V1: die neue Betriebsart gehoert ganz uns'),
+    ("        return S.index(st) + 1\n    return 'fremd'\n", '        return S.index(st) + 1\n    return 0\n', 'BETRIEBSART_V1: fremde Betriebsart ist nicht normal'),
+    ("        if self._k((daten or {}).get('entity_id')) is not None:\n            raise IOError", '        if False:\n            raise IOError', 'BETRIEBSART_V1: gedachter Kontakt nie als Dienst'),
     # TAKT_NORMAL_AN_V1 (Paket 13, M1 der Zweitpruefung)
     ('    if zf and not ohne_fenster and not nan_t and not any(',
      '    if zf and not ohne_fenster and not any(', 'TAKT_NORMAL_AN Zeitfenster haelt gegen an'),

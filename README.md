@@ -18,7 +18,7 @@ Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
 - **Die ersten Wochen lernt es:** wie dein Haus W&auml;rme braucht und wie viel Strom das Dach bringt, lernt die Steuerung aus deinen
   eigenen Werten. Am Anfang sind Plan und Prognose deshalb grob.
 
-## Stand dieser Fassung (App 0.27.0, Integration 1.24.0) &ndash; ein Pilot
+## Stand dieser Fassung (App 0.28.0, Integration 1.26.0) &ndash; ein Pilot
 
 - L&auml;uft seit Monaten an einem Standort mit eigenem Rechner; an einem fremden Standort ist sie ein **Pilot**.
 - Installation, Einrichtung (Dialog), die Seite &bdquo;Strom + W&auml;rme&ldquo;, Ger&auml;te mit Schalt-Test, &bdquo;Anhalten&ldquo; und **&bdquo;Protokoll herunterladen&ldquo;**
@@ -29,14 +29,16 @@ Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
   der App (zeigt vorher, was sich &auml;ndert; schaltet nie etwas; zur&uuml;ck mit &bdquo;verwerfen&ldquo;). Danach die App einmal neu starten. Den Weg
   beschreibt [DOCS.md](DOCS.md).
 
-## Installation kurz
+## Installation in drei Schritten (die Reihenfolge ist egal)
 
-1. **App:** Einstellungen &rarr; Apps &rarr; App-Store &rarr; Men&uuml; (drei Punkte) &rarr; Repositories &rarr; `https://github.com/danielaussieb/dewo`
-   eintragen. Danach &bdquo;DEWO Energiesteuerung&ldquo; installieren und starten.
-2. **Integration:** Einstellungen &rarr; Marketplace &rarr; &bdquo;&Uuml;ber Link hinzuf&uuml;gen&ldquo; &rarr; `https://github.com/danielaussieb/dewo`, Typ Integration
-   (daf&uuml;r will der Marketplace ein verbundenes GitHub-Konto) &ndash; oder den Ordner `custom_components/energiesteuerung` von Hand nach
-   `/config/custom_components/` kopieren und Home Assistant neu starten.
-3. Home Assistant meldet &bdquo;Energiesteuerung gefunden&ldquo; &ndash; best&auml;tigen. Die Seite &bdquo;Strom + W&auml;rme&ldquo; erscheint in der Seitenleiste.
+1. **App:** [App-Repository hinzuf&uuml;gen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fdanielaussieb%2Fdewo) &rarr; &bdquo;DEWO Energiesteuerung&ldquo; installieren &rarr; im Reiter Konfiguration
+   `pruefstandort` einschalten &rarr; Starten.
+2. **Integration:** [Integration im Marketplace &ouml;ffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=danielaussieb&repository=dewo&category=integration) &rarr; Herunterladen &rarr; Home Assistant neu starten.
+   L&auml;uft die App schon, legt sie denselben Link als Benachrichtigung in Home Assistant ab, solange die Integration fehlt.
+3. **Best&auml;tigen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;Energiesteuerung gefunden&ldquo; &rarr; Best&auml;tigen. Hast Du die Integration
+   schon vor der App eingerichtet, ist nichts zu tun: sie sucht alle 5 Minuten nach der App und verbindet sich von selbst.
+
+Danach steht die Seite **&bdquo;Strom + W&auml;rme&ldquo;** in der Seitenleiste.
 
 Schritt f&uuml;r Schritt, mit Einrichtung, Anhalten, Protokoll, Update und R&uuml;ckweg: [DOCS.md](DOCS.md).
 

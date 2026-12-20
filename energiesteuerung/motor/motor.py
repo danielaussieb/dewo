@@ -250,7 +250,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V23'   # WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V24'   # BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -309,12 +309,17 @@ ERSETZEN_TEST = True   # ERSETZEN_TEST_V1 (MOTOR_V16, ZP M3). Rueckweg: sed -i '
 EINSTELLUNG_ROLLE = True   # EINSTELLUNG_ROLLE_V1 (MOTOR_V16, ZP M2). Rueckweg: sed -i 's/^EINSTELLUNG_ROLLE = True/EINSTELLUNG_ROLLE = False/' motor/motor.py
 ENTFERNEN_RUECKZUG = True   # ENTFERNEN_RUECKZUG_V1 (MOTOR_V16, ZP S1). Rueckweg: sed -i 's/^ENTFERNEN_RUECKZUG = True/ENTFERNEN_RUECKZUG = False/' motor/motor.py
 EVCC_WAERME_ZUSTAND = True   # EVCC_WAERME_ZUSTAND_V1 (Thread B): Feld evcc_waerme {stellweg: {url, nr, stand, alter_s}} fuer den Waechter in Home Assistant -- nur mit einem Stellweg, den evcc allein stellt (sonst byte-gleich). Rueckweg: sed -i 's/^EVCC_WAERME_ZUSTAND = True/EVCC_WAERME_ZUSTAND = False/' motor/motor.py
+WAECHTER_MELDEN = True   # WAECHTER_LAUFZEIT_V1 (Paket 24): fragt die Integration den Zustand mit ?waechter=WAERME_WAECHTER_V1, legt der Motor <Steller-Heim>/treiber/waechter.json {fassung, stand} ab (hoechstens je 60 s, nie ueber einen Verweis) -- daran sieht der evcc-Treiber, dass der Waechter in Home Assistant laeuft. Rueckweg: sed -i 's/^WAECHTER_MELDEN = True/WAECHTER_MELDEN = False/' motor/motor.py (dann sendet der Treiber kein now mehr)
+WMELDE_FASSUNGEN = ('WAERME_WAECHTER_V1',)
+WMELDE_DATEI = 'waechter.json'   # unter <Steller-Heim>/treiber (nicht WAECHTER_DATEI: das ist der Waechter-Lauf der Integration)
+WMELDE_TAKT_S = 60
 STANDORT_LAGE_ZUSTAND = True   # STANDORT_LAGE_ZUSTAND_V1 (MOTOR_V16, ZP S3). Rueckweg: sed -i 's/^STANDORT_LAGE_ZUSTAND = True/STANDORT_LAGE_ZUSTAND = False/' motor/motor.py
 ANMELDUNG_ABLAUF = True   # ANMELDUNG_ABLAUF_V1 (MOTOR_V16, ZP S4). Rueckweg: sed -i 's/^ANMELDUNG_ABLAUF = True/ANMELDUNG_ABLAUF = False/' motor/motor.py
 EINSTELLUNG_DA = True   # EINSTELLUNG_DA_V1 (MOTOR_V16, Nachbesserung 2). Rueckweg: sed -i 's/^EINSTELLUNG_DA = True/EINSTELLUNG_DA = False/' motor/motor.py
 PLAN_ANMELDUNG = True   # PLAN_ANMELDUNG_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PLAN_ANMELDUNG = True/PLAN_ANMELDUNG = False/' motor/motor.py
 PROBE_KLARTEXT = True   # PROBE_KLARTEXT_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PROBE_KLARTEXT = True/PROBE_KLARTEXT = False/' motor/motor.py
 ERNEUERN_APP = True   # ERNEUERN_APP_V1 (MOTOR_V21, Paket 20b). Rueckweg: sed -i 's/^ERNEUERN_APP = True/ERNEUERN_APP = False/' motor/motor.py
+ERNEUERN_EVCC_APP = True   # ERNEUERN_EVCC_APP_V1 (App-Paket nach 22): die Selbst-Erneuerung auch fuer einen Stellweg, den evcc allein stellt (Werkzeug basis/treiber_evcc.py --waerme-test --erneuern; der Treiber pausiert ueber test.json). Rueckweg: sed -i 's/^ERNEUERN_EVCC_APP = True/ERNEUERN_EVCC_APP = False/' motor/motor.py
 ERNEUERN_AB_TAGE = 21              # ERNEUERN_APP_V1: ab diesem Alter des juengsten bestandenen Tests erneuert die App ihn selbst (er gilt TEST_TAGE)
 ERNEUERN_FENSTER = (10, 16)        # ERNEUERN_APP_V1: nur zwischen diesen Ortsstunden (tagsueber: jemand ist da, die WP laeuft selten durch)
 ERNEUERN_ABSTAND_S = 3600          # ERNEUERN_APP_V1: hoechstens ein Versuch je Stellweg und Stunde
@@ -377,6 +382,9 @@ def geraet_basis(e, k, heim):
     ({entity: zahl} TREIBER_GERAET_V1 BASIS_KANAL_V1, oder eine Zahl), sonst <heim>/treiber/<stellweg>/basis.json (Ablage des Treibers, nie
     einem Verweis folgend); unbekannt -> None. Wirft nie."""
     try:
+        if e.get('art') == 'betriebsart':   # BETRIEBSART_V1: der Name der Normal-Betriebsart (Tabelle: schalten.normal) -- der Schutz stellt dorthin zurueck
+            n_ = e.get('normal')
+            return n_ if isinstance(n_, str) and n_ else None
         if e.get('art') != 'zahl':
             return None
         b = k.get('basis') if isinstance(k, dict) else None
@@ -449,12 +457,26 @@ def probe_lesen(ort):   # PROBE_V1
         return {}
 
 
+ADRESSE_RAUS = True   # ADRESSE_RAUS_V1 (Paket 24, ZP 11): zustand.json und der Protokoll-Export ohne evcc-Adresse; die Antwort /api/v1/zustand behaelt sie (der Waechter in HA braucht sie). Rueckweg: sed -i 's/^ADRESSE_RAUS = True/ADRESSE_RAUS = False/' motor/motor.py
+
+
+def ohne_adressen(d):
+    """ADRESSE_RAUS_V1: Kopie des Zustands ohne url in evcc_waerme (je Stellweg). Rein."""
+    if not isinstance(d, dict) or not isinstance(d.get('evcc_waerme'), dict):
+        return d
+    d = dict(d)
+    d['evcc_waerme'] = {k: ({k2: v2 for k2, v2 in v.items() if k2 != 'url'} if isinstance(v, dict) else v) for k, v in d['evcc_waerme'].items()}
+    return d
+
+
 def probe_art(G):   # PROBE_V1: wie basis/treiber_geraet.py probe_art
     """Geraete-Block -> 'wp' | 'schalter' | 'zahl' | None"""
     sch = G.get('schalten') if isinstance(G, dict) and isinstance(G.get('schalten'), dict) else {}
     z = G.get('ziel') if isinstance(G, dict) and isinstance(G.get('ziel'), dict) else {}
     if sch.get('profil'):
         return 'wp' if z.get('art') == 'speicher' and z.get('regel') in PROBE_WP_REGELN else None
+    if sch.get('art') == 'betriebsart':   # BETRIEBSART_V1: Probe wie am Schalter, Stufe = Betriebsart
+        return 'schalter'
     return sch.get('art') if sch.get('art') in ('schalter', 'zahl') else None
 
 
@@ -1795,6 +1817,7 @@ class Motor:
         geheim = P.geheime_werte(dict(os.environ), dateien, extra=(schluessel,))
         try:
             z = self.zustand()
+            z = ohne_adressen(z) if ADRESSE_RAUS else z   # ADRESSE_RAUS_V1: der Export ohne evcc-Adresse
         except Exception as x:   # noqa: BLE001
             z = {'fehler': str(x)[:200]}
         with self.lock:
@@ -1895,6 +1918,31 @@ class Motor:
                 d['standort_lage'] = L_
         return d
 
+    def waechter_melden(self, fassung):   # WAECHTER_LAUFZEIT_V1
+        """Die Integration meldet ihren Waechter (Fassung aus WMELDE_FASSUNGEN) -> <Steller-Heim>/treiber/waechter.json {fassung, stand}, hoechstens je
+        WMELDE_TAKT_S; nur wenn der Ordner treiber da ist, nie ueber einen Verweis. Wirft nie. -> True wenn geschrieben."""
+        try:
+            if fassung not in WMELDE_FASSUNGEN:
+                return False
+            t = self.uhr()
+            if 0 <= t - (getattr(self, '_waechter_t', None) or -1e18) < WMELDE_TAKT_S:
+                return False
+            o = os.path.join(self.steller_home, 'treiber')
+            p = os.path.join(o, WMELDE_DATEI)
+            if not os.path.isdir(o) or os.path.islink(o) or os.path.islink(p):
+                return False
+            tmp = p + '.neu'
+            if os.path.lexists(tmp):   # Nachpruefer N7: nie ueber einen Verweis (remove nimmt den Verweis selbst)
+                os.remove(tmp)
+            with open(tmp, 'x', encoding='ascii') as f:
+                f.write(json.dumps({'fassung': fassung, 'stand': jetzt_iso(t)}))
+            os.chmod(tmp, 0o644)
+            os.replace(tmp, p)
+            self._waechter_t = t
+            return True
+        except Exception:   # noqa: BLE001
+            return False
+
     def evcc_waerme_zustand(self):   # EVCC_WAERME_ZUSTAND_V1
         """-> {stellweg: {url, nr, stand, alter_s}} je Stellweg, den evcc allein stellt (Katalog allein.evcc, Steller evcc); {} ohne. url: EVCC_URL
         (Umgebung vor ~/.wp_env, nur http://host[:port] -- die Regel von treiber_evcc), nr: der Waerme-Ladepunkt aus dem Zustand des Treibers, stand und
@@ -1907,8 +1955,7 @@ class Motor:
             if not (isinstance(x_, dict) and isinstance(x_.get('allein'), dict) and isinstance(x_['allein'].get('evcc'), dict)):
                 continue
             try:
-                if b_[0].stellweg(sw).get('steller') != 'evcc':
-                    continue
+                verwaist = b_[0].stellweg(sw).get('steller') != 'evcc'
             except Exception:   # noqa: BLE001
                 continue
             from basis import zugang as z_, treiber_evcc as te_, geraete_tabelle as GT
@@ -1917,22 +1964,42 @@ class Motor:
                 u = te_.EvccGeraet(u).url if u else None
             except ValueError:
                 u = None
-            nr = None
+            nr, wir, seit = None, False, None
             try:
                 zp_ = os.path.join(self.steller_home, 'treiber', sw, 'zustand.json')
-                if not os.path.islink(zp_):
-                    with open(zp_, encoding='utf-8') as f:
-                        zw_ = (json.loads(f.read(262144)) or {}).get('waerme') or {}
-                    nr = zw_.get('nr') if isinstance(zw_.get('nr'), int) and not isinstance(zw_.get('nr'), bool) and zw_['nr'] >= 1 else None
-            except (OSError, ValueError, AttributeError):
-                nr = None
+                if os.path.islink(zp_):
+                    raise ValueError('Verweis')
+                with open(zp_, encoding='utf-8') as f:
+                    zw_ = (json.loads(f.read(262144)) or {}).get('waerme') or {}
+                nr = zw_.get('nr') if isinstance(zw_.get('nr'), int) and not isinstance(zw_.get('nr'), bool) and zw_['nr'] >= 1 else None
+                wir = zw_.get('wir') == 'now' or zw_.get('gesendet') == 'now'   # WAERME_WAECHTER_V1: unser now (Hand-now bleibt)
+                s_ = zw_.get('seit') if zw_.get('wir') == 'now' else zw_.get('gesendet_seit')   # WAERME_NOCHMAL_V1: der Lauf, den der Waechter einmal beendet
+                seit = round(float(s_), 3) if wir and isinstance(s_, (int, float)) and not isinstance(s_, bool) else None
+            except FileNotFoundError:
+                nr, wir = None, False   # der Treiber lief hier nie
+            except (OSError, ValueError, AttributeError, TypeError):
+                nr, wir = None, None   # WAERME_NOCHMAL_V1: unlesbar -- unbekannt, ob unser now steht; der Waechter nimmt im Zweifel zurueck
+            if wir is False:   # Nachpruefer N5: das now eines laufenden oder toten Stellweg-Tests (test.json gesendet now) ist auch unseres
+                try:
+                    tp_ = os.path.join(self.steller_home, 'treiber', sw, 'test.json')
+                    if not os.path.islink(tp_):
+                        with open(tp_, encoding='utf-8') as f:
+                            t_ = json.loads(f.read(4096))
+                        if isinstance(t_, dict) and t_.get('fassung') == 'STELLWEG_TEST_V1' and t_.get('gesendet') == 'now':
+                            wir = True
+                except (OSError, ValueError):
+                    pass
+            if verwaist and wir is False:   # WAERME_WAECHTER_V1 (ZP 3): anderer Steller -- nur wenn noch unser now in evcc stehen kann
+                continue
             k, _g = GT.kanal_lesen(self.steller_home, sw)
             stand = k.get('stand') if isinstance(k, dict) and isinstance(k.get('stand'), str) else None
             try:
                 alter = round(self.uhr() - dt.datetime.fromisoformat(stand).timestamp(), 1) if stand else None
             except ValueError:
                 alter = None
-            out[sw] = {'url': u, 'nr': nr, 'stand': stand, 'alter_s': alter}
+            out[sw] = {'url': u, 'nr': nr, 'stand': stand, 'alter_s': alter, 'wir': wir, 'seit': seit}
+            if verwaist:   # ZP 3: der evcc-Treiber laeuft nicht mehr (Steller gewechselt), der Kanal gehoert dem neuen Steller -- der Waechter nimmt now sofort zurueck
+                out[sw].update(verwaist=True, stand=None, alter_s=None)
         return out
 
     def standort_lage_zustand(self):   # STANDORT_LAGE_ZUSTAND_V1 (S3)
@@ -2958,13 +3025,14 @@ class Motor:
             if not isinstance(sws, dict):
                 return None
             T = self._geraete()
-            for e in sorted((T or {}).get('geraete') or [], key=lambda x: str(x.get('stellweg'))):
-                sw = e.get('stellweg')
-                if not (isinstance(sw, str) and e.get('app') and e.get('steller') == 'ha_profil'):
-                    continue
+            K = [(e.get('stellweg'), 'ha_profil') for e in sorted((T or {}).get('geraete') or [], key=lambda x: str(x.get('stellweg')))
+                 if isinstance(e.get('stellweg'), str) and e.get('app') and e.get('steller') == 'ha_profil']
+            if ERNEUERN_EVCC_APP and EVCC_WAERME_TEST:   # ERNEUERN_EVCC_APP_V1: auch die Stellwege, die evcc allein stellt (Steller evcc)
+                K += [(sw_, 'evcc') for sw_ in sorted(sws) if isinstance(sw_, str) and self._evcc_allein(sw_)]
+            for sw, steller_ in K:
                 if not (isinstance(sws.get(sw), dict) and sws[sw].get('scharf') is True):
                     continue
-                best = _test_best(self.home, sw, 'ha_profil', jetzt)
+                best = _test_best(self.home, sw, steller_, jetzt)
                 if best is not None and jetzt - best[0] < ERNEUERN_AB_TAGE * 86400:
                     continue
                 vorher = _iso_zeit((self._tests().get(sw) or {}).get('erneuern_versuch'))
@@ -3024,7 +3092,7 @@ class Motor:
                 return 409, {'ok': False, 'grund': 'ein Stellweg-Test l\u00e4uft schon'}
             sws = scharf_lesen(self.ort)
             ist_scharf = isinstance((sws or {}).get(name), dict) and sws[name].get('scharf') is True
-            erneuern = ERNEUERN_APP and body.get('erneuern') is True and ist_scharf and not ev_   # ERNEUERN_APP_V1: der Treiber pausiert ueber test.json (der evcc-Treiber kennt das nicht)
+            erneuern = ERNEUERN_APP and body.get('erneuern') is True and ist_scharf and (not ev_ or ERNEUERN_EVCC_APP)   # ERNEUERN_APP_V1: der Treiber pausiert ueber test.json (ERNEUERN_EVCC_APP_V1: auch der evcc-Treiber)
             if sws is None or (ist_scharf and not erneuern):
                 return 409, {'ok': False, 'grund': '%s ist scharf -- erst \u201eScharf aus\u201c, dann testen (der Treiber w\u00fcrde mitschreiben)' % name}
             if not_aus_lesen(self.ort) is not None:
@@ -3043,7 +3111,8 @@ class Motor:
             for k_ in ('HASS_URL', 'HASS_TOKEN', 'SUPERVISOR_TOKEN', 'HASSIO_TOKEN'):   # der Zugang nur aus ~/.wp_env (wie der Motor)
                 env.pop(k_, None)
             if ev_:   # WAERME_TEST_APP_V1: now -> off am Waerme-Ladepunkt; die Adresse nur in der Umgebung (EVCC_URL wie der Motor), nie auf der Kommandozeile
-                cmd = [sys.executable, '-B', skript, '--waerme-test', '--ausfuehren', '--bericht', os.path.join(self.home, 'einrichtung', 'stellweg_test')]
+                cmd = [sys.executable, '-B', skript, '--waerme-test', '--ausfuehren', '--bericht', os.path.join(self.home, 'einrichtung', 'stellweg_test')] + (
+                    ['--erneuern', '--treiber-heim', self.steller_home, '--stellweg', name] if erneuern else [])   # ERNEUERN_EVCC_APP_V1 (ZP 11: der Name)
                 try:   # ZP 12: dieselbe Quelle und Form wie der Zustand (Umgebung vor ~/.wp_env, nur http://host[:port])
                     from basis import zugang as z_, treiber_evcc as te_
                     u_ = str(z_.umgebung(pfad=os.path.join(self.home, '.wp_env')).get('EVCC_URL') or '').strip()
@@ -3401,7 +3470,7 @@ class Motor:
             if art is None:
                 return 400, {'ok': False, 'fehler': 'Ger\u00e4t %s kennt keine Probe (Art)' % e.get('id')}
             dauer, stufe, delta, trotz = body.get('dauer_min'), body.get('stufe'), body.get('delta'), body.get('trotz_sperre', False)
-            nk = len((G.get('schalten') or {}).get('kontakte') or [])
+            nk = len((G.get('schalten') or {}).get('stufen') or []) if (G.get('schalten') or {}).get('art') == 'betriebsart' else len((G.get('schalten') or {}).get('kontakte') or [])   # BETRIEBSART_V1
             if not isinstance(dauer, int) or isinstance(dauer, bool) or not 1 <= dauer <= PROBE_DAUER_MAX_MIN:
                 return 400, {'ok': False, 'fehler': 'dauer_min ganze Zahl 1..%d' % PROBE_DAUER_MAX_MIN}
             if stufe is not None and (art != 'schalter' or not isinstance(stufe, int) or isinstance(stufe, bool) or not 1 <= stufe <= nk):
@@ -3726,7 +3795,7 @@ class Motor:
         d = self.zustand()
         if extra:
             d.update(extra)
-        self._schreibe_json(self._pfad('zustand.json'), d)
+        self._schreibe_json(self._pfad('zustand.json'), ohne_adressen(d) if ADRESSE_RAUS else d)   # ADRESSE_RAUS_V1: die Datei ohne evcc-Adresse
         return d
 
     def alter(self):
@@ -3830,6 +3899,8 @@ class Motor:
                         d = dict(basis, ok=True)
                     elif u.path == '/api/v1/zustand':
                         d = motor.zustand()
+                        if WAECHTER_MELDEN and d.get('evcc_waerme'):   # WAECHTER_LAUFZEIT_V1 (Nachpruefer N7: nur mit einem Stellweg, den evcc allein stellt)
+                            motor.waechter_melden((parse_qs(u.query).get('waechter') or [None])[0])
                     elif u.path == '/api/v1/takte':
                         with motor.lock:
                             d = dict(basis, crontab={k: v for k, v in motor.crontab.items() if k != 'fehler'},
@@ -5893,6 +5964,7 @@ def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_
         json.dump({'basis': 25, 'geschrieben': 60}, open(os.path.join(bo, 'basis.json'), 'w'))
         ck(geraet_basis(EZ, {'basis': {}}, bh) == 25.0, 'basis: Kanal ohne Basis -> basis.json der Ablage (25)')
         ck(geraet_basis(dict(EZ, art='schalter'), {'basis': {'input_number.m_hk': 30}}, bh) is None, 'basis: Schalter -> None')
+        ck(geraet_basis(dict(EZ, art='betriebsart', normal='eco'), {}, bh) == 'eco' and geraet_basis(dict(EZ, art='betriebsart', normal=None), {}, bh) is None, 'basis: Betriebsart -> Name der Normal-Betriebsart (BETRIEBSART_V1)')
         os.remove(os.path.join(bo, 'basis.json'))
         json.dump({'basis': 25}, open(os.path.join(bh, 'ziel.json'), 'w'))
         os.symlink(os.path.join(bh, 'ziel.json'), os.path.join(bo, 'basis.json'))
@@ -6126,7 +6198,7 @@ def selbsttest_probe(ck, tmp):   # PROBE_V1 (MOTOR_V15)
         ck(pr(stellweg='heizkurve', dauer_min=4, stufe=1)[0] == 400, 'PROBE_V1 stufe an der Zahl -> 400')
         ck(pr(stellweg='heizkurve', dauer_min=4, delta=-20)[0] == 200 and datei()['stellwege']['heizkurve']['delta'] == -20, 'PROBE_V1 Zahl delta -20 -> 200')
         ck(probe_art(dict(G_W, ziel={'art': 'speicher', 'regel': 'unbekannt_v9'})) is None and probe_art(G_W) == 'wp' and probe_art(G_H) == 'zahl'
-           and probe_art(G_E) is None, 'PROBE_V1 Art: WP nur mit bekannter Regel, Empfehlung keine')
+           and probe_art(G_E) is None and probe_art({'schalten': {'art': 'betriebsart', 'stufen': [{'id': 'a', 'wert': 'x'}]}}) == 'schalter', 'PROBE_V1 Art: WP nur mit bekannter Regel, Empfehlung keine, Betriebsart wie Schalter')
         ck(pr(stellweg='ding_bad', dauer_min=3)[0] == 409, 'PROBE_V1 zwei Kontakte, nicht scharf -> 409 (Reihenfolge: Werte vor scharf egal, scharf gilt)')
         st, a_ = pr(stellweg='sg_ready', dauer_min=50)
         ck(st == 200 and datei()['stellwege']['sg_ready']['art'] == 'wp' and datei()['stellwege']['sg_ready']['stufe'] is None, 'PROBE_V1 WP -> art wp, 50 min')
@@ -7163,6 +7235,19 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
             ck(st_w[0] == 200 and c_[3:] == ['--waerme-test', '--ausfuehren', '--bericht', os.path.join(hs, 'einrichtung', 'stellweg_test')]
                and not any('192.0.2.77' in str(x_) for x_ in c_) and e_.get('EVCC_URL') == 'http://192.0.2.77:7070',
                'WAERME_TEST_APP_V1 Start: --waerme-test --ausfuehren --bericht, die Adresse nur in der Umgebung, kein --erneuern (%s)' % (c_[3:],))
+            rc_[0] = 0   # ERNEUERN_EVCC_APP_V1: scharf, 12 Uhr, kein Test mit Steller evcc -> die App erneuert ihn selbst (test.json im Kettenheim)
+            m.tests_ernten()
+            rc_[0] = None
+            j[0] = time.mktime((lt_.tm_year, lt_.tm_mon, lt_.tm_mday, 12, 0, 0, 0, 0, -1))
+            schutz_atomar(sc, {'fassung': SCHARF_FASSUNG, 'stellwege': {'sg_ready': {'scharf': True, 'seit': jetzt_iso(j[0]), 'von': 'T'}}})
+            r_e = m.tests_erneuern()
+            c_, e_ = starts[-1]
+            ck(r_e == 'sg_ready' and c_[3:5] == ['--waerme-test', '--ausfuehren'] and c_[-5:] == ['--erneuern', '--treiber-heim', kh, '--stellweg', 'sg_ready'] and e_.get('EVCC_URL') == 'http://192.0.2.77:7070',
+               'ERNEUERN_EVCC_APP_V1 evcc-Stellweg scharf ohne Test -> --waerme-test --erneuern --treiber-heim (%s)' % (c_[3:],))
+            rc_[0] = 0
+            m.tests_ernten()
+            schutz_atomar(sc, sch_aus)
+            j[0] = j0_
             m._evcc_allein = lambda n_: False
             n1_ = len(starts)
             rc_[0] = 0
@@ -7192,16 +7277,61 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
         try:
             os.makedirs(os.path.join(m.steller_home, 'treiber', 'sg_ready'), exist_ok=True)
             json.dump({'waerme': {'nr': 3, 'titel': 'WP'}}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w'))
+            os.environ['EVCC_URL'] = 'http://192.0.2.77:7070'
+            ck((m.zustand().get('evcc_waerme') or {}).get('sg_ready', {}).get('wir') is False, 'WAERME_WAECHTER_V1 ohne unser now -> wir False')
+            json.dump({'waerme': {'nr': 3, 'titel': 'WP', 'wir': 'now'}}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w'))
+            ck((m.zustand().get('evcc_waerme') or {}).get('sg_ready', {}).get('wir') is True, 'WAERME_WAECHTER_V1 unser now -> wir True')
+            json.dump({'waerme': {'nr': 3, 'titel': 'WP', 'gesendet': 'now'}}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w'))
+            ck((m.zustand().get('evcc_waerme') or {}).get('sg_ready', {}).get('wir') is True, 'WAERME_WAECHTER_V1 gesendet now -> wir True')
+            json.dump({'waerme': {'nr': 3, 'titel': 'WP', 'wir': 'now', 'seit': 1700000000.5}}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w'))
+            ck((m.zustand().get('evcc_waerme') or {}).get('sg_ready', {}).get('seit') == 1700000000.5, 'WAERME_NOCHMAL_V1 seit des Laufs aus dem Treiber')
+            json.dump({'waerme': {'nr': 3, 'titel': 'WP', 'gesendet': 'now', 'gesendet_seit': 1700000001}}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w'))
+            ck((m.zustand().get('evcc_waerme') or {}).get('sg_ready', {}).get('seit') == 1700000001, 'WAERME_NOCHMAL_V1 seit nach verlorener Antwort: gesendet_seit')
+            open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w').write('{kaputt')
+            ev_ = (m.zustand().get('evcc_waerme') or {}).get('sg_ready') or {}
+            ck('wir' in ev_ and ev_['wir'] is None and ev_.get('nr') is None, 'WAERME_NOCHMAL_V1 Zustand des Treibers unlesbar -> wir None (unbekannt, %s)' % ev_)
+            os.remove(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'))
+            ck((m.zustand().get('evcc_waerme') or {}).get('sg_ready', {}).get('wir') is False, 'WAERME_NOCHMAL_V1 Zustand fehlt (Treiber lief nie) -> wir False')
+            json.dump({'fassung': 'STELLWEG_TEST_V1', 'stellweg': 'sg_ready', 'gesendet': 'now', 'bis': 'x'}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'test.json'), 'w'))
+            ck((m.zustand().get('evcc_waerme') or {}).get('sg_ready', {}).get('wir') is True, 'Nachpruefer N5: Test mit gesendet now -> wir True (der Waechter deckt es)')
+            os.remove(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'test.json'))
+            json.dump({'waerme': {'nr': 3, 'titel': 'WP'}}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w'))
             json.dump({'stand': jetzt_iso(m.uhr() - 42)}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'kanal.json'), 'w'))
             os.environ['EVCC_URL'] = 'http://192.0.2.77:7070'
             ew_ = m.zustand().get('evcc_waerme') or {}
             ck(list(ew_) == ['sg_ready'] and ew_['sg_ready']['url'] == 'http://192.0.2.77:7070' and ew_['sg_ready']['nr'] == 3
                and 41 <= (ew_['sg_ready']['alter_s'] or 0) <= 44, 'EVCC_WAERME_ZUSTAND_V1 Feld evcc_waerme: url, nr aus dem Treiber, Alter des Kanals (%s)' % ew_)
+            m.zustand_schreiben()   # ADRESSE_RAUS_V1: die Datei ohne Adresse, die Antwort mit
+            zf_ = json.load(open(m._pfad('zustand.json')))
+            ck(zf_.get('evcc_waerme', {}).get('sg_ready', {}).get('nr') == 3 and 'url' not in zf_['evcc_waerme']['sg_ready'] and '192.0.2.77' not in json.dumps(zf_)
+               and ohne_adressen({'a': 1}) == {'a': 1} and m.zustand()['evcc_waerme']['sg_ready']['url'] == 'http://192.0.2.77:7070',
+               'ADRESSE_RAUS_V1: zustand.json ohne evcc-Adresse (nr bleibt), /api/v1/zustand mit')
             os.environ['EVCC_URL'] = 'http://192.0.2.77:7070/pfad?x=1'
             ck((m.zustand().get('evcc_waerme') or {}).get('sg_ready', {}).get('url') is None, 'EVCC_WAERME_ZUSTAND_V1 Adresse mit Pfad -> url None')
+            wp_ = os.path.join(m.steller_home, 'treiber', 'waechter.json')
+            m._waechter_t = None
+            ck(m.waechter_melden('WAERME_WAECHTER_V1') is True and json.load(open(wp_)).get('fassung') == 'WAERME_WAECHTER_V1' and oct(os.stat(wp_).st_mode & 0o777) == '0o644'
+               and m.waechter_melden('WAERME_WAECHTER_V1') is False, 'WAECHTER_LAUFZEIT_V1 waechter.json geschrieben, 0644, hoechstens je 60 s')
+            m._waechter_t = None
+            os.remove(wp_)
+            ck(m.waechter_melden('WAERME_WAECHTER_V9') is False and m.waechter_melden(None) is False and not os.path.exists(wp_),
+               'WAECHTER_LAUFZEIT_V1 fremde oder fehlende Fassung -> nichts')
+            os.symlink('/dev/null', wp_)
+            ck(m.waechter_melden('WAERME_WAECHTER_V1') is False and os.path.islink(wp_), 'WAECHTER_LAUFZEIT_V1 nie ueber einen Verweis')
+            os.remove(wp_)
+            ziel_ = os.path.join(m.steller_home, 'treiber', 'ziel_n7')
+            os.symlink(ziel_, wp_ + '.neu')
+            ck(m.waechter_melden('WAERME_WAECHTER_V1') is True and not os.path.lexists(ziel_) and not os.path.islink(wp_), 'Nachpruefer N7: .neu als Verweis -> weg, nie hindurch')
+            os.remove(wp_)
+            m._waechter_t = None
             ck(m._evcc_allein('sg_ready') is True and m._evcc_allein('hausakku') is False, 'WAERME_TEST_APP_V1 _evcc_allein: allein.evcc + Steller evcc ja, ohne allein nein')
             _AE.st = 'eigen'
             ck('evcc_waerme' not in m.zustand(), 'EVCC_WAERME_ZUSTAND_V1 Steller nicht evcc -> kein Feld (byte-gleich)')
+            json.dump({'waerme': {'nr': 3, 'titel': 'WP', 'wir': 'now'}}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w'))
+            ev_ = (m.zustand().get('evcc_waerme') or {}).get('sg_ready') or {}
+            ck(ev_.get('verwaist') is True and ev_.get('wir') is True and ev_.get('alter_s') is None and ev_.get('nr') == 3,
+               'WAERME_WAECHTER_V1 ZP 3: Steller gewechselt, unser now steht noch -> Feld verwaist (der Waechter nimmt es zurueck) (%s)' % ev_)
+            json.dump({'waerme': {'nr': 3, 'titel': 'WP'}}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w'))
             ck(m._evcc_allein('sg_ready') is False, 'WAERME_TEST_APP_V1 _evcc_allein: Steller nicht evcc -> nein')
         finally:
             m._basis_holen = bh_

@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
 fuer den Waechter V13) und Zugaenge ohne Datei (konfig_datei, ZUGANG_APP_V1); sonst Marke der Fassung. Vorher APP_START_V29, 19.12.2026, App 0.24.0, Paket 20b: Marke der Fassung -- Motor V21
 ERNEUERN_APP_V1 und Werkzeug ERNEUERN_V1 erneuern den Schalt-Test eines eingeschalteten Geraets; start.py selbst unveraendert. Vorher APP_START_V28, 19.12.2026, App 0.23.0, Paket 20a P1; Schalter UEBERNAHME_APP unten,
 Rueckweg sed auf False -- dann wie V27):
@@ -424,7 +424,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V32'   # V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V33'   # V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -1191,6 +1191,52 @@ def discovery(tk, port, version):
         log('DISCOVERY fehlgeschlagen: %s' % type(x).__name__)
 
 
+HINFUEHREN = True   # HINFUEHREN_V1 (Betreiber 20.12.: Reihenfolge App/Integration egal, die App fuehrt hin): laeuft die Integration nicht, legt die App in HA
+# EINE Meldung mit dem Link zur Integration (HACS) an und nimmt sie weg, sobald sie laeuft. Nur mit Option discovery an (aus: in HA aendert sich nichts);
+# nur wenn HA sicher antwortet (/api/config ohne energiesteuerung) -- im Zweifel nichts. Rueckweg: HINFUEHREN = False.
+HINF_ID = 'dewo_integration_fehlt'
+HINF_TAKT_S = 300
+HINF_LINK = 'https://my.home-assistant.io/redirect/hacs_repository/?owner=danielaussieb&repository=dewo&category=integration'
+HINF_TITEL = 'Energiesteuerung: Integration einrichten'
+HINF_TEXT = ('Die App l\u00e4uft. F\u00fcr die Seite \u201eStrom + W\u00e4rme\u201c und die Einrichtung braucht Home Assistant noch die Integration.\n\n'
+             '1. [Integration im Marketplace \u00f6ffnen](%s) \u2192 Herunterladen \u2192 Home Assistant neu starten.\n'
+             '2. Einstellungen \u2192 Ger\u00e4te & Dienste: \u201eEnergiesteuerung gefunden\u201c best\u00e4tigen.\n\n'
+             'Diese Meldung verschwindet von selbst, sobald die Integration l\u00e4uft.' % HINF_LINK)
+
+
+def integration_laeuft(tk):
+    """HINFUEHREN_V1: True/False aus der Liste der geladenen Integrationen von HA (GET /core/api/config, components); None, wenn HA nicht sicher antwortet."""
+    try:
+        code, d = http_json(SUP + '/core/api/config', tk=tk, zeit=10)
+    except Exception:   # noqa: BLE001
+        return None
+    k = d.get('components') if code == 200 and isinstance(d, dict) else None
+    return (SERVICE in k) if isinstance(k, list) and k else None
+
+
+def hinfuehren(tk, stopp, takt_s=None):
+    """HINFUEHREN_V1: je HINF_TAKT_S fragen; fehlt die Integration -> einmal die Meldung (feste notification_id: nie zwei; nach einer Luecke von HA neu, ein Neustart
+    loescht sie), laeuft sie -> Meldung weg, Ende.
+    Wirft nie; schreibt in HA nur diese eine Meldung."""
+    gezeigt = None
+    while not stopp.is_set():
+        lage = integration_laeuft(tk)
+        try:
+            if lage is False and not gezeigt:
+                http_json(SUP + '/core/api/services/persistent_notification/create', {'notification_id': HINF_ID, 'title': HINF_TITEL, 'message': HINF_TEXT}, tk)
+                gezeigt = True
+                log('HINFUEHREN Integration laeuft nicht -- Meldung mit Link zur Integration in Home Assistant angelegt')
+            elif lage is True:
+                http_json(SUP + '/core/api/services/persistent_notification/dismiss', {'notification_id': HINF_ID}, tk)
+                log('HINFUEHREN Integration laeuft%s' % (' -- Meldung weg' if gezeigt else ''))
+                return
+            elif lage is None:   # HA antwortet nicht (z. B. Neustart nach Schritt 2): die Meldung kann weg sein -> beim naechsten "fehlt" neu
+                gezeigt = None
+        except Exception as x:   # noqa: BLE001
+            log('HINFUEHREN Meldung nicht gesetzt: %s' % type(x).__name__)
+        stopp.wait(takt_s or HINF_TAKT_S)
+
+
 def motor_umgebung(ad, evcc=False):
     """DEWO_V1: die Umgebung des Motors -- HOME=/data, Code der App im PYTHONPATH, ohne_cron/ vorn im PATH, kein Token in der Umgebung.
     EVCC_MOTOR_V1: evcc=True (nur der Motor selbst, nie der Waechter) -> EVCC_URL aus evcc.json (evcc_lage, wie das Lesetor), sonst keines."""
@@ -1776,6 +1822,39 @@ def geraete_tab(ad, mit_anlage=True):
         return gt_.tabelle(ad, a_)
     except Exception:   # noqa: BLE001
         return None
+
+
+EVCC_QUELLE = True   # EVCC_QUELLE_APP_V1 (Paket nach 22, Thread B Rest 5): je EVCC_QUELLE_TAKT_S holt die App ueber das Lesetor (nur GET /api/state) die
+                     # PV-Prognose und die Preisreihe aus evcc (basis/evcc_quelle.py, nur die Felder ohne Zugangsdaten) und legt sie als Overlay ins Lesetor
+                     # (POST /api/states/<eid> mit Verfall) -- der Verteiler und die Einrichtung lesen sie wie HA-Entities. Nur mit evcc am Lesetor.
+                     # Rueckweg: sed -i 's/^EVCC_QUELLE = True/EVCC_QUELLE = False/' start.py (die Overlays verfallen nach EVCC_QUELLE_VERFALL_S)
+EVCC_QUELLE_TAKT_S = 300
+EVCC_QUELLE_VERFALL_S = 3600
+
+
+def evcc_quelle_lauf(hole, lege, jetzt, tz):
+    """EVCC_QUELLE_APP_V1: hole() -> /api/state von evcc (dict) oder wirft; lege(eid, koerper) -> HTTP-Status des Lesetors. jetzt: aware datetime,
+    tz: tzinfo. -> {'n', 'eids', 'gruende', 'fehler'}: nur die Zustaende aus basis.evcc_quelle (nie ein Feld mit Zugangsdaten). Wirft nie."""
+    out = {'n': 0, 'eids': [], 'gruende': [], 'fehler': None}
+    try:
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        from basis import evcc_quelle as eq_
+        st = hole()
+        r = eq_.zustaende(eq_.auszug(st), jetzt, tz)
+        out['gruende'] = [str(g)[:120] for g in (r.get('gruende') or [])][:10]
+        for eid, z in sorted((r.get('zustaende') or {}).items()):
+            if eid not in eq_.EIDS.values() or not isinstance(z, dict):
+                continue
+            c = lege(eid, {'state': z.get('state'), 'attributes': z.get('attributes') or {}})
+            if c in (200, 201):
+                out['n'] += 1
+                out['eids'].append(eid)
+            else:
+                out['gruende'].append('%s: Lesetor HTTP %s' % (eid, c))
+    except Exception as x:   # noqa: BLE001
+        out['fehler'] = type(x).__name__
+    return out
 
 
 def evcc_waerme_stellwege(ad):
@@ -3687,6 +3766,7 @@ class Schatten:
         self.le_rechner = (0.0, False, None)                          # LESER_V1 (d): (Zeit, gelesen, info) -- hoechstens eine Abfrage je Minute
         self.le_eids = (None, None)                                   # LESER_V1: (code_md5, {Ziel: entity_id}) der Rollen-Ziele
         self.le_auskunft_um = 0.0                                      # LESER_V1: letzte Auskunft
+        self.eq = {'um': 0.0, 'stand': None, 'n': 0, 'eids': [], 'gruende': [], 'fehler': None}   # EVCC_QUELLE_APP_V1: letzter Lauf
         self.le_nachholen_minute = None                               # NACHHOLEN_V1: einmal je Minute fragen
         self.le_uhr = time.localtime                                  # LESER_V1: Uhr des Zeitbudgets (Proben setzen eine eigene)
         self.le_auskunft_sperre = threading.Lock()                    # WAECHTER_MELDET_APP_V1: die Auskunft schreiber schreiben zwei Faeden
@@ -3874,6 +3954,8 @@ class Schatten:
             te_ = z.get('evcc') if isinstance(z.get('evcc'), dict) else None
             ev_['tor'] = {k_: te_.get(k_) for k_ in ('fassung', 'an', 'port', 'anfragen', 'gesperrt', 'fehler', 'letzter')} if te_ else None
             d['lesetor']['evcc'] = ev_
+            if EVCC_QUELLE and self.eq.get('stand'):   # EVCC_QUELLE_APP_V1: was zuletzt aus evcc ins Lesetor ging (nur eids, Zahl, Gruende)
+                d['lesetor']['evcc_quelle'] = {k_: self.eq.get(k_) for k_ in ('stand', 'n', 'eids', 'gruende', 'fehler')}
         if GERAETE_APP:   # GERAETE_APP_V1: an/Grund des Starts und das letzte Ergebnis des Motors (nur Status je Stellweg)
             d['geraete'] = geraete_auskunft()
         if ZUGANG_FD:   # ZUGANG_FD_V1 / NICHT_AUSLESBAR_V1 (Tor V3): schutz {dumpable, zugang_weg} aus der Auskunft
@@ -5713,8 +5795,39 @@ class Schatten:
         except Exception as x:   # noqa: BLE001
             self.melde('leser', 'LESER Minute: %s' % type(x).__name__)
 
+    def evcc_quelle_minute(self):
+        """EVCC_QUELLE_APP_V1: je EVCC_QUELLE_TAKT_S, nur wenn das Tor mit evcc laeuft: evcc_quelle_lauf ueber den lesenden evcc-Weg des Tors, Overlay
+        mit Verfall. Wirft nie; ein Fehler steht in der Auskunft und einmal im Log."""
+        if not (EVCC_QUELLE and EVCC_APP and isinstance(self.evcc, dict) and self.evcc.get('an')) or time.time() - self.eq['um'] < EVCC_QUELLE_TAKT_S:
+            return
+        self.eq['um'] = time.time()
+        try:
+            import zoneinfo
+            tz_ = zoneinfo.ZoneInfo(self.tz) if tz_gueltig(self.tz) else datetime.timezone.utc
+        except Exception:   # noqa: BLE001
+            tz_ = datetime.timezone.utc
+
+        def hole():
+            rq = urllib.request.Request('http://127.0.0.1:%d/api/state' % EVCC_PORT)
+            with _OHNE_PROXY.open(rq, timeout=5) as r:   # Zweitpruefer 20: laeuft unter der Sperre des Lesers -- kurz
+                return json.loads(r.read(4194304).decode('utf-8') or 'null')
+
+        def lege(eid, koerper):
+            rq = urllib.request.Request('http://127.0.0.1:%d/api/states/%s' % (TOR_PORT, eid), data=json.dumps(koerper).encode('utf-8'), method='POST',
+                                        headers={'Authorization': 'Bearer lesetor', 'Content-Type': 'application/json', 'X-Lesetor-Verfall-S': str(EVCC_QUELLE_VERFALL_S)})
+            try:
+                with _OHNE_PROXY.open(rq, timeout=2) as r:
+                    return r.status
+            except urllib.error.HTTPError as x:
+                return x.code
+        r_ = evcc_quelle_lauf(hole, lege, datetime.datetime.now(tz_), tz_)
+        self.eq.update(r_, stand=jetzt_iso())
+        if r_['fehler'] or not r_['n']:
+            self.melde('evcc_quelle', 'EVCC_QUELLE: %s' % (r_['fehler'] or '; '.join(r_['gruende'])[:200] or 'nichts abgelegt'))
+
     def _leser_minute(self, lt, nun, an):
         """LESER_V1: der Teil von leser_minute unter der Sperre."""
+        self.evcc_quelle_minute()   # EVCC_QUELLE_APP_V1
         bild = []
         if not an and MELDEN and self.host is not None:   # Zweitpruefer SOLL 8: nichts an, aber eigene Dateien -- fuehrt der Rechner den Takt wieder, austragen
             eig_ = eigen_lesen()[0]
@@ -7080,6 +7193,8 @@ def dienst():
             log('DISCOVERY aus (Option discovery: false) -- die App meldet sich nicht bei der Integration, in Home Assistant aendert sich nichts')
         else:
             discovery(tk, port, version)
+            if HINFUEHREN and tk:   # HINFUEHREN_V1: nur mit Discovery
+                threading.Thread(target=hinfuehren, args=(tk, stopp), name='hinfuehren', daemon=True).start()
         alt = None
         while not stopp.is_set() and kind.poll() is None:
             try:
