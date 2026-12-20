@@ -974,6 +974,22 @@ def selftest():
 
     selftest_m12(chk)
     selftest_weitblick(chk)   # WEITBLICK_V1
+    # ---- OM_URL_V1: die Abfrage selbst (vorher baute sie nur der Live-Pfad) ----
+    global WEITBLICK
+    _wb = WEITBLICK
+    try:
+        for WEITBLICK in (True, False):
+            try:
+                u = om_url(51.85, 13.49, 'Europe/Berlin')
+            except Exception as ex:
+                u = 'FEHLER %s: %s' % (type(ex).__name__, ex)
+            chk('OM_URL_V1: Abfrage mit WEITBLICK=%s baut (Koordinaten, Felder, Neigung, Zeitzone, Tage)' % WEITBLICK,
+                u.startswith('https://api.open-meteo.com/v1/forecast?latitude=51.8500&longitude=13.4900&hourly=temperature_2m,shortwave_radiation,global_tilted_irradiance')
+                and ((',snowfall,snow_depth&daily=' in u) == WEITBLICK)
+                and ('&tilt=%d&azimuth=%d' % (SOLAR_TILT, SOLAR_AZIMUT)) in u
+                and '&timezone=Europe%2FBerlin&forecast_days=' in u and '%' not in u.replace('%2F', ''))
+    finally:
+        WEITBLICK = _wb
     # ---- HK_MODELL_V1 ----
     import math
     z0 = dt.datetime(2026, 10, 7, 12, 0, tzinfo=dt.timezone.utc)
@@ -2024,6 +2040,18 @@ def _b2_helfer(eid, lo, hi):
     if not (lo <= v <= hi):
         raise SystemExit('ABBRUCH: B2-Schraube %s = %s ausserhalb %s..%s. Nichts publiziert.' % (eid, v, lo, hi))
     return v
+def om_url(lat, lon, tz):
+    """OM_URL_V1 (20.12.2026, Befund live seit 19.12. 21:37: mit WEITBLICK_V1 band das % nur an die letzten zwei Literale -> TypeError,
+    kein Waermeplan, kein Plan): die Abfrage an Open-Meteo als EINE Zeichenkette, erst dann formatiert. --selftest baut sie mit
+    WEITBLICK an und aus. Rueckweg: ein --zurueck mit dem Buendel."""
+    felder = 'temperature_2m,shortwave_radiation,global_tilted_irradiance' + (',snowfall,snow_depth' if WEITBLICK else '')   # WEITBLICK_V1: Schnee aus demselben Abruf
+    return ('https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f'
+            '&hourly=%s'
+            '&daily=temperature_2m_mean&tilt=%d&azimuth=%d'
+            '&timezone=%s&forecast_days=%d'
+            % (lat, lon, felder, SOLAR_TILT, SOLAR_AZIMUT, tz.replace('/', '%2F'), WETTER_TAGE if WETTER_SPEICHER else 4))
+
+
 def om_get(u, was='Open-Meteo'):
     """OM_RETRY_V5: DIE EINE Abrufstelle fuer Open-Meteo. Zwei Versuche mit
     60 s Abstand, jeder Fehlschlag nennt seinen Grund, danach harter Abbruch.
@@ -2550,11 +2578,7 @@ def main():
     print('Standort aus HA: %.4f / %.4f  Zeitzone %s' % (LAT, LON, TZ))
 
     # 3) Open-Meteo: Temperatur, Einstrahlung und das echte Tagesmittel in einem Aufruf
-    OM = ('https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f'
-          '&hourly=temperature_2m,shortwave_radiation,global_tilted_irradiance' + (',snowfall,snow_depth' if WEITBLICK else '') +   # WEITBLICK_V1: Schnee aus demselben Abruf
-          '&daily=temperature_2m_mean&tilt=%d&azimuth=%d'
-          '&timezone=%s&forecast_days=%d'
-          % (LAT, LON, SOLAR_TILT, SOLAR_AZIMUT, TZ.replace('/', '%2F'), WETTER_TAGE if WETTER_SPEICHER else 4))
+    OM = om_url(LAT, LON, TZ)   # OM_URL_V1: eine Funktion, die --selftest mitrechnet
     # OM_RETRY_V5: DIES ist der Live-Pfad - hier haette der Retry von Anfang an
     # hingehoert. om_holen() betritt der Normalbetrieb nie (nur --winter).
     # SOLARTERM_V1: global_tilted_irradiance kommt aus DEMSELBEN Aufruf wie

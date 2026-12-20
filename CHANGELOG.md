@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.1 (App)
+
+- **W&auml;rmeplan wieder da:** seit 0.25.0 brach der W&auml;rmeplan bei jedem Lauf beim Bau der Wetter-Abfrage ab, und ohne ihn rechnete der Verteiler keinen Plan. Behoben; der Selbsttest baut die Abfrage jetzt mit.
+
 ## 1.23.0 (Integration) und 0.26.0 (App)
 
 - **Aufgabe mit Frist:** ein Ger&auml;t kann eine Aufgabe tragen, die bis zu einem Termin erledigt sein muss (zum Beispiel die Legionellen-Schaltung

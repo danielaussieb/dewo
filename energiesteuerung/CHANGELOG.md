@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.26.1
+
+- W&auml;rmeplan: die Wetter-Abfrage wird wieder richtig gebaut. Mit dem Weitblick (0.25.0) brach sie bei jedem Lauf ab, dann fehlte der Plan.
+
 ## 0.26.0
 
 - Verteiler V147: Aufgabe mit Frist (FRIST_V1, FRIST_TEMP_V1) mit den Vorlagen Warmwasser-W&auml;rmepumpe und Legionellen-Schaltung.
