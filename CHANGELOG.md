@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.27.0 (Integration) und 0.29.0 (App)
+
+- **W&auml;chter f&uuml;r den evcc-Rahmen:** schweigt die App 5 Minuten, setzt die Integration Restleistung und Vorrang-Ladestand in evcc auf die Werte zur&uuml;ck, die zuletzt von Hand galten.
+- **evcc-Adresse vorgeschlagen:** ist noch keine evcc-Adresse eingetragen und in Home Assistant genau eine evcc-Integration mit http-Adresse eingerichtet, steht deren Adresse schon im Feld; speichern musst du sie selbst.
+- Einrichtung: Klartext &bdquo;Schalter&ldquo; statt Fachwort im Ger&auml;tedialog.
+
 ## 1.26.0 (Integration) und 0.28.0 (App)
 
 - **Ger&auml;te mit Betriebsarten:** in der Einrichtung lassen sich Ger&auml;te mit mehreren Betriebsarten anlegen (zum Beispiel Warmwasser-W&auml;rmepumpe:

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.29.0
+
+- Restleistung und Vorrang-Ladestand in evcc stellt die App nur, solange der W&auml;chter der Integration l&auml;uft. Schweigt die App 5 Minuten, setzt die Integration beide auf die zuletzt von Hand gestellten Werte zur&uuml;ck.
+
 ## 0.28.0
 
 - Ger&auml;te mit Betriebsarten (zum Beispiel Warmwasser-W&auml;rmepumpe: W&auml;rmepumpe, Heizstab, Aus) f&uuml;hrt die App jetzt stufenweise. Stellt jemand von Hand eine andere Betriebsart, h&auml;lt sie sich heraus.

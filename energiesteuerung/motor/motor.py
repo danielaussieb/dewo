@@ -250,7 +250,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V24'   # BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V25'   # EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -311,6 +311,8 @@ ENTFERNEN_RUECKZUG = True   # ENTFERNEN_RUECKZUG_V1 (MOTOR_V16, ZP S1). Rueckweg
 EVCC_WAERME_ZUSTAND = True   # EVCC_WAERME_ZUSTAND_V1 (Thread B): Feld evcc_waerme {stellweg: {url, nr, stand, alter_s}} fuer den Waechter in Home Assistant -- nur mit einem Stellweg, den evcc allein stellt (sonst byte-gleich). Rueckweg: sed -i 's/^EVCC_WAERME_ZUSTAND = True/EVCC_WAERME_ZUSTAND = False/' motor/motor.py
 WAECHTER_MELDEN = True   # WAECHTER_LAUFZEIT_V1 (Paket 24): fragt die Integration den Zustand mit ?waechter=WAERME_WAECHTER_V1, legt der Motor <Steller-Heim>/treiber/waechter.json {fassung, stand} ab (hoechstens je 60 s, nie ueber einen Verweis) -- daran sieht der evcc-Treiber, dass der Waechter in Home Assistant laeuft. Rueckweg: sed -i 's/^WAECHTER_MELDEN = True/WAECHTER_MELDEN = False/' motor/motor.py (dann sendet der Treiber kein now mehr)
 WMELDE_FASSUNGEN = ('WAERME_WAECHTER_V1',)
+EVCC_RAHMEN_ZUSTAND = True   # RAHMEN_WAECHTER_V1 (Thread B, nach Paket 23): Feld evcc_rahmen {stellweg: {url, wir, seit, stand, alter_s}} fuer den Waechter in Home Assistant -- nur mit Steller eigen am Stellweg evcc_rahmen oder noch unserem Wert in evcc (sonst byte-gleich); fragt die Integration mit rahmen=RAHMEN_WAECHTER_V1, traegt waechter.json rahmen. Rueckweg: sed -i 's/^EVCC_RAHMEN_ZUSTAND = True/EVCC_RAHMEN_ZUSTAND = False/' motor/motor.py (dann hebt der Treiber den Rahmen nie)
+WMELDE_RAHMEN = 'RAHMEN_WAECHTER_V1'
 WMELDE_DATEI = 'waechter.json'   # unter <Steller-Heim>/treiber (nicht WAECHTER_DATEI: das ist der Waechter-Lauf der Integration)
 WMELDE_TAKT_S = 60
 STANDORT_LAGE_ZUSTAND = True   # STANDORT_LAGE_ZUSTAND_V1 (MOTOR_V16, ZP S3). Rueckweg: sed -i 's/^STANDORT_LAGE_ZUSTAND = True/STANDORT_LAGE_ZUSTAND = False/' motor/motor.py
@@ -461,11 +463,13 @@ ADRESSE_RAUS = True   # ADRESSE_RAUS_V1 (Paket 24, ZP 11): zustand.json und der 
 
 
 def ohne_adressen(d):
-    """ADRESSE_RAUS_V1: Kopie des Zustands ohne url in evcc_waerme (je Stellweg). Rein."""
-    if not isinstance(d, dict) or not isinstance(d.get('evcc_waerme'), dict):
+    """ADRESSE_RAUS_V1: Kopie des Zustands ohne url in evcc_waerme und evcc_rahmen (RAHMEN_WAECHTER_V1) je Stellweg. Rein."""
+    if not isinstance(d, dict) or not any(isinstance(d.get(f_), dict) for f_ in ('evcc_waerme', 'evcc_rahmen')):
         return d
     d = dict(d)
-    d['evcc_waerme'] = {k: ({k2: v2 for k2, v2 in v.items() if k2 != 'url'} if isinstance(v, dict) else v) for k, v in d['evcc_waerme'].items()}
+    for f_ in ('evcc_waerme', 'evcc_rahmen'):
+        if isinstance(d.get(f_), dict):
+            d[f_] = {k: ({k2: v2 for k2, v2 in v.items() if k2 != 'url'} if isinstance(v, dict) else v) for k, v in d[f_].items()}
     return d
 
 
@@ -1912,13 +1916,20 @@ class Motor:
                 ew_ = {'_fehler': {'fehler': type(e).__name__}}
             if ew_:
                 d['evcc_waerme'] = ew_
+        if EVCC_RAHMEN_ZUSTAND:   # RAHMEN_WAECHTER_V1: nur mit dem Rahmen-Stellweg in unserer Hand (oder noch unserem Wert in evcc)
+            try:
+                er_ = self.evcc_rahmen_zustand()
+            except Exception as e:   # noqa: BLE001
+                er_ = {'_fehler': {'fehler': type(e).__name__}}
+            if er_:
+                d['evcc_rahmen'] = er_
         if STANDORT_LAGE_ZUSTAND:   # STANDORT_LAGE_ZUSTAND_V1 (S3): nur mit Overlay (sonst byte-gleich)
             L_ = self.standort_lage_zustand()
             if L_ is not None:
                 d['standort_lage'] = L_
         return d
 
-    def waechter_melden(self, fassung):   # WAECHTER_LAUFZEIT_V1
+    def waechter_melden(self, fassung, rahmen_=None):   # WAECHTER_LAUFZEIT_V1; RAHMEN_WAECHTER_V1: rahmen_ = WMELDE_RAHMEN -> Feld rahmen
         """Die Integration meldet ihren Waechter (Fassung aus WMELDE_FASSUNGEN) -> <Steller-Heim>/treiber/waechter.json {fassung, stand}, hoechstens je
         WMELDE_TAKT_S; nur wenn der Ordner treiber da ist, nie ueber einen Verweis. Wirft nie. -> True wenn geschrieben."""
         try:
@@ -1935,7 +1946,7 @@ class Motor:
             if os.path.lexists(tmp):   # Nachpruefer N7: nie ueber einen Verweis (remove nimmt den Verweis selbst)
                 os.remove(tmp)
             with open(tmp, 'x', encoding='ascii') as f:
-                f.write(json.dumps({'fassung': fassung, 'stand': jetzt_iso(t)}))
+                f.write(json.dumps(dict({'fassung': fassung, 'stand': jetzt_iso(t)}, **({'rahmen': WMELDE_RAHMEN} if EVCC_RAHMEN_ZUSTAND and rahmen_ == WMELDE_RAHMEN else {}))))
             os.chmod(tmp, 0o644)
             os.replace(tmp, p)
             self._waechter_t = t
@@ -2001,6 +2012,67 @@ class Motor:
             if verwaist:   # ZP 3: der evcc-Treiber laeuft nicht mehr (Steller gewechselt), der Kanal gehoert dem neuen Steller -- der Waechter nimmt now sofort zurueck
                 out[sw].update(verwaist=True, stand=None, alter_s=None)
         return out
+
+    def evcc_rahmen_zustand(self):   # RAHMEN_WAECHTER_V1
+        """-> {evcc_rahmen: {url, wir, seit, stand, alter_s[, verwaist]}} oder {}. Nur mit dem Stellweg evcc_rahmen im Katalog und Steller eigen oder noch
+        unserem Wert in evcc (Zustand des Treibers). wir: {residual: [unser, mensch], prio: [unser, mensch]} aus treiber/evcc_rahmen/zustand.json
+        (gesendet ohne Antwort zaehlt als unseres, Lauf = gesendet_seit), False ohne unseren Wert, None unlesbar (der Waechter sendet dann nie -- ohne
+        die Werte des Menschen weiss er nicht, wohin zurueck). Der Waechter in Home Assistant setzt mit url die Felder auf den Wert des Menschen."""
+        sw = 'evcc_rahmen'
+        b_ = self._basis_holen()
+        if b_ is None or not isinstance((b_[0].katalog().get('stellwege') or {}).get(sw), dict):
+            return {}
+        try:
+            verwaist = b_[0].stellweg(sw).get('steller') != 'eigen'
+        except Exception:   # noqa: BLE001
+            return {}
+        from basis import zugang as z_, treiber_evcc as te_, geraete_tabelle as GT
+        wir, seit = False, None
+        try:
+            zp_ = os.path.join(self.steller_home, 'treiber', sw, 'zustand.json')
+            if os.path.islink(zp_):
+                raise ValueError('Verweis')
+            with open(zp_, encoding='utf-8') as f:
+                zr_ = (json.loads(f.read(262144)) or {}).get('rahmen') or {}
+            m_ = zr_.get('mensch') if isinstance(zr_.get('mensch'), dict) else {}
+            ok_ = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool) and x == x
+            Q_ = [(zr_.get(w_), zr_.get(s_)) for w_, s_ in (('wir', 'wir_seit'), ('gesendet', 'gesendet_seit')) if isinstance(zr_.get(w_), dict)]   # Zweitpruefer 1: beide sind unsere
+            if Q_:
+                if not all(ok_(m_.get(k)) for u_, _s in Q_ for k in ('residual', 'prio') if ok_(u_.get(k))):
+                    wir = None   # unser Wert ohne Wert des Menschen: wohin zurueck, ist unbekannt
+                else:
+                    wir = {}
+                    for k in ('residual', 'prio'):   # [unser, mensch, weitere eigene Werte ...] -- nur Werte, die vom Menschen abweichen
+                        us_ = []
+                        for u_, _s in Q_:
+                            if ok_(u_.get(k)) and abs(float(u_[k]) - float(m_[k])) > 1.0 and float(u_[k]) not in us_:
+                                us_.append(float(u_[k]))
+                        if us_:
+                            wir[k] = [us_[0], float(m_[k])] + us_[1:]
+                    wir = wir or False
+                ss_ = [float(x) for _u, x in Q_ if ok_(x)]
+                seit = round(max(ss_), 3) if ss_ else None
+        except FileNotFoundError:
+            wir = False   # der Treiber lief hier nie
+        except (OSError, ValueError, AttributeError, TypeError, KeyError):
+            wir = None
+        if verwaist and wir is False:
+            return {}
+        u = str(z_.umgebung(pfad=os.path.join(self.home, '.wp_env')).get('EVCC_URL') or '').strip()
+        try:
+            u = te_.EvccGeraet(u).url if u else None
+        except ValueError:
+            u = None
+        k, _g = GT.kanal_lesen(self.steller_home, sw)
+        stand = k.get('stand') if isinstance(k, dict) and isinstance(k.get('stand'), str) else None
+        try:
+            alter = round(self.uhr() - dt.datetime.fromisoformat(stand).timestamp(), 1) if stand else None
+        except ValueError:
+            alter = None
+        e = {'url': u, 'wir': wir, 'seit': seit, 'stand': stand, 'alter_s': alter}
+        if verwaist:   # Steller gewechselt: der Treiber laeuft nicht mehr -- der Waechter nimmt unseren Wert sofort zurueck
+            e.update(verwaist=True, stand=None, alter_s=None)
+        return {sw: e}
 
     def standort_lage_zustand(self):   # STANDORT_LAGE_ZUSTAND_V1 (S3)
         """-> {overlay: true, angewandt, grund} wenn ANLAGE_DIR/anlage_app.json liegt, sonst None. angewandt gemessen: anlage.json traegt
@@ -3899,8 +3971,8 @@ class Motor:
                         d = dict(basis, ok=True)
                     elif u.path == '/api/v1/zustand':
                         d = motor.zustand()
-                        if WAECHTER_MELDEN and d.get('evcc_waerme'):   # WAECHTER_LAUFZEIT_V1 (Nachpruefer N7: nur mit einem Stellweg, den evcc allein stellt)
-                            motor.waechter_melden((parse_qs(u.query).get('waechter') or [None])[0])
+                        if WAECHTER_MELDEN and (d.get('evcc_waerme') or d.get('evcc_rahmen')):   # WAECHTER_LAUFZEIT_V1 (Nachpruefer N7: nur mit einem evcc-Stellweg); RAHMEN_WAECHTER_V1
+                            motor.waechter_melden((parse_qs(u.query).get('waechter') or [None])[0], (parse_qs(u.query).get('rahmen') or [None])[0])
                     elif u.path == '/api/v1/takte':
                         with motor.lock:
                             d = dict(basis, crontab={k: v for k, v in motor.crontab.items() if k != 'fehler'},
@@ -7335,6 +7407,77 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
             ck(m._evcc_allein('sg_ready') is False, 'WAERME_TEST_APP_V1 _evcc_allein: Steller nicht evcc -> nein')
         finally:
             m._basis_holen = bh_
+            os.environ.pop('EVCC_URL', None)
+            if eu_ is not None:
+                os.environ['EVCC_URL'] = eu_
+        # (5d) RAHMEN_WAECHTER_V1: Feld evcc_rahmen nur mit Steller eigen am Stellweg evcc_rahmen (oder noch unserem Wert), Meldung rahmen in waechter.json
+        class _AR:
+            st = 'eigen'
+
+            @staticmethod
+            def katalog():
+                return {'stellwege': {'evcc_rahmen': {}, 'hausakku': {}}}
+
+            @classmethod
+            def stellweg(c, n_):
+                return {'steller': c.st}
+        bh_, eu_ = m._basis_holen, os.environ.pop('EVCC_URL', None)
+        m._basis_holen = lambda: (_AR, None)
+        rd_ = os.path.join(m.steller_home, 'treiber', 'evcc_rahmen')
+        rz_ = os.path.join(rd_, 'zustand.json')
+        try:
+            os.makedirs(rd_, exist_ok=True)
+            if os.path.exists(rz_):
+                os.remove(rz_)
+            os.environ['EVCC_URL'] = 'http://192.0.2.77:7070'
+            er_ = (m.zustand().get('evcc_rahmen') or {}).get('evcc_rahmen') or {}
+            ck(er_.get('wir') is False and er_.get('url') == 'http://192.0.2.77:7070', 'RAHMEN_WAECHTER_V1 Treiber lief nie -> wir False, Feld da (%s)' % er_)
+            json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': {'residual': 2800.0, 'prio': 30.0}, 'wir_seit': 1700000000.5}}, open(rz_, 'w'))
+            er_ = m.zustand()['evcc_rahmen']['evcc_rahmen']
+            ck(er_['wir'] == {'residual': [2800.0, 300.0], 'prio': [30.0, 20.0]} and er_['seit'] == 1700000000.5, 'RAHMEN_WAECHTER_V1 unser Rahmen -> [unser, mensch] je Feld, seit (%s)' % er_)
+            json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': {'residual': 2800.0, 'prio': 20.0}, 'wir_seit': 5.0}}, open(rz_, 'w'))
+            ck(m.zustand()['evcc_rahmen']['evcc_rahmen']['wir'] == {'residual': [2800.0, 300.0]}, 'RAHMEN_WAECHTER_V1 nur das Feld, das von uns abweicht')
+            json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': {'residual': 2800.0, 'prio': 30.0}, 'wir_seit': 5.0,
+                                  'gesendet': {'residual': 3800.0, 'prio': 30.0}, 'gesendet_seit': 9.0}}, open(rz_, 'w'))
+            er_ = m.zustand()['evcc_rahmen']['evcc_rahmen']
+            ck(er_['wir'] == {'residual': [2800.0, 300.0, 3800.0], 'prio': [30.0, 20.0]} and er_['seit'] == 9.0, 'RAHMEN_WAECHTER_V1 Antwort verloren -> wir und gesendet zaehlen, Lauf das juengere (%s)' % er_)
+            json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': {'residual': 2800.0, 'prio': 30.0}, 'wir_seit': 5.0,
+                                  'gesendet': {'residual': 300.0, 'prio': 20.0}, 'gesendet_seit': 9.0}}, open(rz_, 'w'))
+            er_ = m.zustand()['evcc_rahmen']['evcc_rahmen']
+            ck(er_['wir'] == {'residual': [2800.0, 300.0], 'prio': [30.0, 20.0]}, 'Zweitpruefer 1: Zuruecksetzen gescheitert (gesendet = Mensch) -> unser wir bleibt gemeldet (%s)' % er_)
+            json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': None}}, open(rz_, 'w'))
+            ck(m.zustand()['evcc_rahmen']['evcc_rahmen']['wir'] is False, 'RAHMEN_WAECHTER_V1 nichts von uns -> wir False')
+            json.dump({'rahmen': {'mensch': {'prio': 20.0}, 'wir': {'residual': 2800.0, 'prio': 30.0}}}, open(rz_, 'w'))
+            ck(m.zustand()['evcc_rahmen']['evcc_rahmen']['wir'] is None, 'RAHMEN_WAECHTER_V1 Wert des Menschen fehlt -> wir None (nie senden)')
+            open(rz_, 'w').write('{kaputt')
+            ck(m.zustand()['evcc_rahmen']['evcc_rahmen']['wir'] is None, 'RAHMEN_WAECHTER_V1 Zustand unlesbar -> wir None')
+            json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': {'residual': 2800.0, 'prio': 30.0}, 'wir_seit': 5.0}}, open(rz_, 'w'))
+            m.zustand_schreiben()
+            zf_ = json.load(open(m._pfad('zustand.json')))
+            ck('url' not in zf_['evcc_rahmen']['evcc_rahmen'] and '192.0.2.77' not in json.dumps(zf_), 'RAHMEN_WAECHTER_V1 ADRESSE_RAUS: zustand.json ohne Adresse')
+            wp_ = os.path.join(m.steller_home, 'treiber', 'waechter.json')
+            m._waechter_t = None
+            st_r = get('/api/v1/zustand?waechter=WAERME_WAECHTER_V1&rahmen=RAHMEN_WAECHTER_V1')[0]
+            ck(st_r == 200 and json.load(open(wp_)).get('rahmen') == 'RAHMEN_WAECHTER_V1', 'RAHMEN_WAECHTER_V1 Abfrage mit rahmen -> waechter.json traegt rahmen (nur evcc_rahmen, kein evcc_waerme)')
+            m._waechter_t = None
+            get('/api/v1/zustand?waechter=WAERME_WAECHTER_V1')
+            ck('rahmen' not in json.load(open(wp_)), 'RAHMEN_WAECHTER_V1 Abfrage ohne rahmen (alte Integration) -> kein rahmen')
+            m._waechter_t = None
+            ck(m.waechter_melden('WAERME_WAECHTER_V1', 'RAHMEN_WAECHTER_V9') is True and 'rahmen' not in json.load(open(wp_)), 'RAHMEN_WAECHTER_V1 fremde Rahmen-Fassung -> kein rahmen')
+            os.remove(wp_)
+            m._waechter_t = None
+            _AR.st = 'evcc'
+            json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': None}}, open(rz_, 'w'))
+            ck('evcc_rahmen' not in m.zustand(), 'RAHMEN_WAECHTER_V1 Steller evcc, nichts von uns -> kein Feld (byte-gleich)')
+            json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': {'residual': 2800.0, 'prio': 20.0}, 'wir_seit': 5.0}}, open(rz_, 'w'))
+            er_ = m.zustand()['evcc_rahmen']['evcc_rahmen']
+            ck(er_.get('verwaist') is True and er_['alter_s'] is None and er_['wir'] == {'residual': [2800.0, 300.0]}, 'RAHMEN_WAECHTER_V1 Steller gewechselt, unser Wert steht -> verwaist (%s)' % er_)
+            m._basis_holen = lambda: (type('_K', (), {'katalog': staticmethod(lambda: {'stellwege': {}})}), None)
+            ck('evcc_rahmen' not in m.zustand(), 'RAHMEN_WAECHTER_V1 ohne Stellweg evcc_rahmen im Katalog -> kein Feld')
+        finally:
+            m._basis_holen = bh_
+            if os.path.exists(rz_):
+                os.remove(rz_)
             os.environ.pop('EVCC_URL', None)
             if eu_ is not None:
                 os.environ['EVCC_URL'] = eu_

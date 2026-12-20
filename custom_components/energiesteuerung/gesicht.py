@@ -189,7 +189,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V24'   # V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V25'   # V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -449,7 +449,8 @@ class MotorKoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         if self.fehler or not self.adresse:
             raise UpdateFailed(self.fehler or 'motor.json ohne adresse')
-        d = await motor_holen(self._session, self.adresse, PFAD_ZUSTAND + (WAERME_FRAGE if WAERME_WAECHTER else ''))   # WAECHTER_LAUFZEIT_V1
+        d = await motor_holen(self._session, self.adresse, PFAD_ZUSTAND + (WAERME_FRAGE if WAERME_WAECHTER else '')
+                              + (RAHMEN_FRAGE if RAHMEN_WAECHTER and WAERME_WAECHTER else ''))   # WAECHTER_LAUFZEIT_V1; RAHMEN_WAECHTER_V1
         self.juengst = d   # STELLER_AUSSEN_V1: vor der Herzschlag-Pruefung -- eine verworfene Antwort sagt trotzdem, wer stellt
         a = d.get('herzschlag_alter_s')
         if isinstance(a, bool) or not isinstance(a, (int, float)) or not 0 <= a <= HERZ_GRENZE_S:   # NaN und negativ gelten als tot (Zweitpruefer 5)
@@ -1916,6 +1917,147 @@ def waerme_satz(z: dict[str, Any], e: dict[str, Any]) -> str:
 # ---- WAERME_WAECHTER_V1 Ende rein -----------------------------------------------------------------------------------------------------------
 
 
+# ---- RAHMEN_WAECHTER_V1 rein --------------------------------------------------------------------------------------------------------------
+RAHMEN_WAECHTER = True   # RAHMEN_WAECHTER_V1 (Thread B, nach Paket 23): schweigt die App RAHMEN_N_MIN oder ist der Kanal des Stellwegs evcc_rahmen aelter als
+# RAHMEN_ALT_S, setzt die Integration in evcc jedes Feld des Rahmens (residualPower, prioritySoc), das noch genau auf unserem Wert steht, auf den Wert des
+# Menschen zurueck (ein anderer Wert ist Hand und bleibt). Erst damit hebt der Treiber den Rahmen (treiber_evcc RAHMEN_WAECHTER_PFLICHT, waechter.json rahmen).
+# Rueckweg: sed -i 's/^RAHMEN_WAECHTER = True/RAHMEN_WAECHTER = False/' gesicht.py -- dann meldet die Integration den Rahmen-Waechter nicht, der Treiber hebt nie.
+RAHMEN_N_MIN = 5
+RAHMEN_ALT_S = 300
+RAHMEN_NOCHMAL_S = 60
+RAHMEN_FRAGE = '&rahmen=RAHMEN_WAECHTER_V1'
+RAHMEN_URL = re.compile(r'http://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?')   # dieselbe Regel wie treiber_evcc und der Waerme-Waechter
+RAHMEN_ZEIT_S = 10
+RAHMEN_TOL = 1.0   # der Treiber sendet gerundet (residualPower ganze W, prioritySoc ganze %)
+RAHMEN_PFADE = {'residual': ('residualPower', '/api/residualpower/', -50000.0, 62000.0), 'prio': ('prioritySoc', '/api/prioritysoc/', 0.0, 100.0)}
+RAHMEN_WORT = {'residual': 'Reserve', 'prio': 'Vorfahrt Hausakku'}
+RAHMEN_FERTIG = ('gestellt', 'schon', 'hand', 'ohne')   # ohne: Ziel mit festem Fehler (Adresse fehlt, Werte unbekannt) -- einmal gemeldet, nicht je Minute
+
+
+def rahmen_fertig(stand: dict[str, Any], ergebnisse: list[tuple[Any, Any]]) -> dict[str, Any]:
+    """RAHMEN_WAECHTER_V1: wie waerme_fertig, mit RAHMEN_FERTIG. Rein."""
+    neu = {sw: dict(s) for sw, s in (stand or {}).items() if isinstance(s, dict)}
+    for k, wie in ergebnisse:
+        s = neu.get(k[0]) if isinstance(k, list) and k else None
+        if s is not None and s.get('k') == k and wie in RAHMEN_FERTIG:
+            s['fertig'] = True
+    return neu
+
+
+def _rahmen_zahl(x: Any) -> bool:
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x
+
+
+def rahmen_ziele(d: Any, nur: Any = None, alt_s: float | None = None) -> list[dict[str, Any]]:
+    """RAHMEN_WAECHTER_V1: aus dem Zustand (Feld evcc_rahmen) die Stellwege mit unserem Rahmen in evcc -> [{stellweg, url, felder {k: [unser, mensch]},
+    seit, fehler}]; wir None (unbekannt) -> fehler (ohne die Werte des Menschen nie ein Senden); nur/alt_s wie waerme_ziele. Rein."""
+    er = d.get('evcc_rahmen') if isinstance(d, dict) else None
+    out: list[dict[str, Any]] = []
+    if not isinstance(er, dict):
+        return out
+    for sw, e in sorted(er.items()):
+        if not isinstance(e, dict) or 'wir' not in e or e.get('wir') is False or (nur is not None and sw not in nur):
+            continue
+        a_ = e.get('alter_s')
+        if alt_s is not None and e.get('verwaist') is not True and _rahmen_zahl(a_) and a_ <= alt_s:
+            continue
+        u, w = e.get('url'), e.get('wir')
+        fl: dict[str, list[float]] = {}
+        if isinstance(w, dict):
+            for k, v in w.items():
+                if k in RAHMEN_PFADE and isinstance(v, list) and 2 <= len(v) <= 4 and all(_rahmen_zahl(x) for x in v) \
+                        and RAHMEN_PFADE[k][2] <= v[1] <= RAHMEN_PFADE[k][3] and all(abs(x - v[1]) > RAHMEN_TOL for x in [v[0]] + v[2:]):
+                    fl[k] = [float(x) for x in v]   # [unser, mensch, weitere eigene Werte] (Zweitpruefer 1: wir und gesendet)
+        f = None if isinstance(u, str) and RAHMEN_URL.fullmatch(u) else 'evcc-Adresse fehlt'
+        f = f or (None if fl else 'unser Wert oder der des Menschen unbekannt')
+        st_ = e.get('seit') if _rahmen_zahl(e.get('seit')) else None
+        out.append({'stellweg': sw, 'url': u if f is None else None, 'felder': fl if f is None else {}, 'seit': st_, 'fehler': f})
+    return out
+
+
+def rahmen_faellig(d: Any, nur: Any, schweigt: bool, stand: Any, jetzt: float) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """RAHMEN_WAECHTER_V1: wie waerme_faellig -- (feuer, stand neu); ein Lauf (seit = Zeitpunkt unseres Setzens) ist fertig, sobald evcc auf den Werten
+    des Menschen steht oder der Mensch fuehrt; nicht fertig: je RAHMEN_NOCHMAL_S erneut. Rein."""
+    alt = stand if isinstance(stand, dict) else {}
+    neu: dict[str, Any] = {}
+    feuer: list[dict[str, Any]] = []
+    for z in rahmen_ziele(d, nur, None if schweigt else RAHMEN_ALT_S):
+        k = [z['stellweg'], z['seit']]
+        s = alt.get(z['stellweg'])
+        s = dict(s) if isinstance(s, dict) and k == s.get('k') else {'k': k, 'fertig': False, 't': None}
+        if not s['fertig'] and (s['t'] is None or jetzt - s['t'] >= RAHMEN_NOCHMAL_S or jetzt < s['t']):
+            s['t'] = jetzt
+            feuer.append(dict(z, k=k))
+        neu[z['stellweg']] = s
+    return feuer, neu
+
+
+def rahmen_satz(z: dict[str, Any], e: dict[str, Any]) -> str:
+    """RAHMEN_WAECHTER_V1: Klartext je Ziel und Ergebnis von rahmen_zurueck. Rein."""
+    if z.get('fehler'):
+        return 'Rahmen in evcc nicht zur\u00fcckgesetzt: %s' % z['fehler']
+    w = e.get('wie')
+    if w == 'gestellt':
+        return 'Rahmen in evcc auf die eigenen Werte zur\u00fcckgesetzt (%s)' % e.get('ist')
+    if w == 'schon':
+        return 'Rahmen in evcc stand schon auf den eigenen Werten'
+    if w == 'hand':
+        return 'Rahmen in evcc von Hand ge\u00e4ndert -- nicht angefasst (%s)' % e.get('ist')
+    return 'Rahmen in evcc nicht zur\u00fcckgesetzt: %s' % str(e.get('ist'))[:80]
+# ---- RAHMEN_WAECHTER_V1 Ende rein ---------------------------------------------------------------------------------------------------------
+
+
+async def rahmen_zurueck(session: aiohttp.ClientSession, url: str, felder: dict[str, list[float]]) -> dict[str, Any]:
+    """RAHMEN_WAECHTER_V1: die neunte Ausnahme -- genau ein GET url/api/state und je Feld hoechstens ein POST url/api/residualpower/<Wert> bzw.
+    url/api/prioritysoc/<Wert> an evcc, nur wenn das Feld dort noch auf unserem Wert steht; gesendet wird nur der Wert des Menschen.
+    -> {ok, wie gestellt|schon|hand|fehler, ist}. Nie ein anderer Pfad, nie ein anderer Wert."""
+    if not (isinstance(url, str) and RAHMEN_URL.fullmatch(url)) or not isinstance(felder, dict) or not felder or not all(k in RAHMEN_PFADE for k in felder):
+        return {'ok': False, 'wie': 'fehler', 'ist': 'Adresse oder Felder ungueltig'}
+    try:
+        async with asyncio.timeout(RAHMEN_ZEIT_S):
+            async with session.get(url + '/api/state', allow_redirects=False) as r:
+                if r.status != 200:
+                    return {'ok': False, 'wie': 'fehler', 'ist': 'evcc antwortet HTTP %s' % r.status}
+                s = await r.json(content_type=None)
+        s = s.get('result', s) if isinstance(s, dict) else s
+        if not isinstance(s, dict):
+            return {'ok': False, 'wie': 'fehler', 'ist': 'evcc /api/state ist kein Objekt'}
+        gest, hand, fehl = [], [], []
+        for k, v_ in sorted(felder.items()):
+            feld, pfad, lo, hi = RAHMEN_PFADE[k]
+            ist = s.get(feld)
+            unsere = [v_[0]] + list(v_[2:]) if isinstance(v_, (list, tuple)) and len(v_) >= 2 else []
+            mensch = v_[1] if unsere else None
+            if not _rahmen_zahl(ist) or not unsere or not all(_rahmen_zahl(x) for x in unsere) or not _rahmen_zahl(mensch) or not lo <= mensch <= hi:
+                fehl.append('%s unlesbar' % RAHMEN_WORT[k])
+                continue
+            if abs(ist - mensch) <= RAHMEN_TOL:
+                continue
+            if all(abs(ist - unser) > RAHMEN_TOL for unser in unsere):
+                hand.append('%s %.0f' % (RAHMEN_WORT[k], ist))
+                continue
+            v = '%d' % round(mensch)
+            async with asyncio.timeout(RAHMEN_ZEIT_S):
+                async with session.post(url + pfad + v, allow_redirects=False) as r:
+                    a = await r.json(content_type=None) if r.status == 200 else None
+            a = a.get('result', a) if isinstance(a, dict) else a
+            if not _rahmen_zahl(a) or abs(a - round(mensch)) >= 0.5:
+                fehl.append('%s: evcc bestaetigt %s nicht' % (RAHMEN_WORT[k], v))
+                continue
+            gest.append('%s %s' % (RAHMEN_WORT[k], v))
+        if fehl:
+            return {'ok': False, 'wie': 'fehler', 'ist': '; '.join(fehl + gest)}
+        if gest:
+            return {'ok': True, 'wie': 'gestellt', 'ist': ', '.join(gest + hand)}
+        if hand:
+            return {'ok': True, 'wie': 'hand', 'ist': ', '.join(hand)}
+        return {'ok': True, 'wie': 'schon', 'ist': ''}
+    except TimeoutError:
+        return {'ok': False, 'wie': 'fehler', 'ist': 'evcc antwortet nicht binnen %d s' % RAHMEN_ZEIT_S}
+    except (aiohttp.ClientError, ValueError) as x:
+        return {'ok': False, 'wie': 'fehler', 'ist': 'evcc: %s' % type(x).__name__}
+
+
 async def waerme_aus(session: aiohttp.ClientSession, url: str, nr: int) -> dict[str, Any]:
     """WAERME_WAECHTER_V1: die achte Ausnahme -- genau ein GET url/api/state und hoechstens ein POST url/api/loadpoints/<nr>/mode/off an evcc, nur wenn
     dort noch now steht. -> {ok, wie gestellt|schon|hand|fehler, ist}. Nie ein anderer Modus, nie ein anderer Pfad."""
@@ -2026,6 +2168,8 @@ class AussenWaechter:
         self.text = ''
         self.waerme_stand: dict[str, Any] = {}      # WAERME_NOCHMAL_V1: je Stellweg der Lauf (seit), ob fertig, letzter Versuch (monotonic)
         self.waerme_text = ''                       # WAERME_WAECHTER_V1: der letzte Satz (Attribut waerme_schutz)
+        self.rahmen_stand: dict[str, Any] = {}      # RAHMEN_WAECHTER_V1: je Stellweg der Lauf (seit), ob fertig, letzter Versuch
+        self.rahmen_text = ''                       # RAHMEN_WAECHTER_V1: der letzte Satz (Attribut rahmen_schutz)
         self.hoerer: list[Any] = hoerer if hoerer is not None else []   # STELLER_MOTOR_V1: ein Steller-Waechter meldet ueber den Sensor des Hauptmotors
         self._minuten = 0
 
@@ -2055,6 +2199,10 @@ class AussenWaechter:
                 if self.waerme_text.startswith('Motor schweigt'):
                     self.waerme_text = ''
                 self._waerme_alt_pruefen()
+            if RAHMEN_WAECHTER:   # RAHMEN_WAECHTER_V1: der Motor spricht -- Kanal des Rahmens zu alt -> Werte des Menschen, bis es sitzt
+                if self.rahmen_text.startswith('Motor schweigt'):
+                    self.rahmen_text = ''
+                self._rahmen_alt_pruefen()
             if weg:
                 self._melden()
             return
@@ -2081,6 +2229,10 @@ class AussenWaechter:
             zw, self.waerme_stand = waerme_faellig(self.k.data, self.nur, True, self.waerme_stand, time.monotonic())
             if zw:
                 self.hass.async_create_task(self._waerme('Motor schweigt', zw))
+        if RAHMEN_WAECHTER and m >= RAHMEN_N_MIN:   # RAHMEN_WAECHTER_V1: aus dem letzten guten Zustand, je Lauf bis es sitzt
+            zr, self.rahmen_stand = rahmen_faellig(self.k.data, self.nur, True, self.rahmen_stand, time.monotonic())
+            if zr:
+                self.hass.async_create_task(self._rahmen('Motor schweigt', zr))
         if self.nur is None and m >= AUSSEN_N_MIN and profil_faellig(self.profil_schweigt, time.monotonic()):   # PROFIL_SCHUTZ_V1: je 5 min, bis der Motor spricht
             self.profil_schweigt = time.monotonic()
             self.hass.async_create_task(self._profil('schweigt', None))
@@ -2155,6 +2307,31 @@ class AussenWaechter:
         if neu != self.waerme_text.partition(': ')[2]:   # eine Zeile im Log je neuem Satz, nicht je Wiederholung
             LOGGER.info('Gesicht: %s %s: %s', art, um, neu)
         self.waerme_text = '%s %s: %s' % (art, um, neu)
+        self._melden()
+
+    def _rahmen_alt_pruefen(self) -> None:
+        """RAHMEN_WAECHTER_V1: je guter Antwort; unser Rahmen mit zu altem Kanal (oder verwaist), je Lauf bis es sitzt."""
+        rf, self.rahmen_stand = rahmen_faellig(self.k.data, self.nur, False, self.rahmen_stand, time.monotonic())
+        if not self.rahmen_stand and self.rahmen_text.startswith('Stand zu alt'):
+            self.rahmen_text = ''
+            self._melden()
+        if rf:
+            self.hass.async_create_task(self._rahmen('Stand zu alt', rf))
+
+    async def _rahmen(self, art: str, ziele: list[dict[str, Any]]) -> None:
+        """RAHMEN_WAECHTER_V1: je Ziel rahmen_zurueck (nie bei fehler), ein Satz am Sensor, eine Zeile im Log."""
+        from homeassistant.util import dt as dt_util
+        um = dt_util.as_local(dt_util.utcnow()).strftime('%H:%M')
+        teile, erg = [], []
+        for z in ziele:
+            e = {'ok': False, 'wie': 'ohne', 'ist': z.get('fehler')} if z.get('fehler') else await rahmen_zurueck(async_get_clientsession(self.hass), z['url'], z['felder'])
+            teile.append(rahmen_satz(z, e))
+            erg.append((z.get('k'), e.get('wie', 'fehler')))
+        self.rahmen_stand = rahmen_fertig(self.rahmen_stand, erg)
+        neu = '; '.join(teile)
+        if neu != self.rahmen_text.partition(': ')[2]:
+            LOGGER.info('Gesicht: %s %s: %s', art, um, neu)
+        self.rahmen_text = '%s %s: %s' % (art, um, neu)
         self._melden()
 
     def _alt_pruefen(self) -> None:
@@ -2254,6 +2431,8 @@ class AussenWaechter:
             a['profil_schutz'] = sorted(self.profil_text.values())
         if self.waerme_text:   # WAERME_WAECHTER_V1: nur wenn der Waechter fuer Waerme ueber evcc lief
             a['waerme_schutz'] = self.waerme_text
+        if self.rahmen_text:   # RAHMEN_WAECHTER_V1: nur wenn der Waechter fuer den Rahmen in evcc lief
+            a['rahmen_schutz'] = self.rahmen_text
         if self.k.steller:   # STELLER_MOTOR_V1: ohne Steller-Motoren das Attribut nicht (wie V12)
             a['steller'] = [dict(k2.aussen.attribute(), name=n) for n, k2 in self.k.steller if k2.aussen is not None]
         if self.k.steller_fehler:   # Nachbesserung ZP 1/2: kaputte steller-Eintraege am Sensor

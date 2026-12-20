@@ -885,6 +885,8 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
         geraet.takt_s = float(takt)
     if isinstance(geraet, EvccWaerme):   # ERNEUERN_EVCC_V1
         geraet.ablage = os.path.join(ordner, rahmen._sauber_name(name))
+    elif type(geraet) is EvccRahmen:   # RAHMEN_WAECHTER_V1
+        geraet.ablage = os.path.join(ordner, rahmen._sauber_name(name))
     sperre = None
     if PROZESS_SPERRE:
         sperre = ProzessSperre(ordner, name, geraet)
@@ -1301,6 +1303,24 @@ RAHMEN_MAX_W = 12000      # Deckel der Reserve, die die App zur Reserve des Mens
 RAHMEN_TOL_W = 100        # kleinere Aenderungen der Reserve werden nicht geschrieben (evcc speichert jeden neuen Wert)
 RAHMEN_HAND_S = 900       # Hand-Pause, im eigenen Zustand
 RAHMEN_FELDER = (('residual', 'residualPower', '/api/residualpower/'), ('prio', 'prioritySoc', '/api/prioritysoc/'))
+RAHMEN_WAECHTER_PFLICHT = True   # RAHMEN_WAECHTER_V1 (Thread B, nach Paket 23): im Lauf hebt der Treiber den Rahmen nur, solange <ordner>/waechter.json frisch ist
+# UND rahmen RAHMEN_WAECHTER_V1 traegt (die Integration nimmt dann bei App-Ausfall unsere Werte in evcc auf die des Menschen zurueck); sonst wie frei.
+# Rueckweg: sed -i 's/^RAHMEN_WAECHTER_PFLICHT = True/RAHMEN_WAECHTER_PFLICHT = False/' basis/treiber_evcc.py (dann bleibt bei App-Ausfall unsere Reserve stehen)
+RAHMEN_WAECHTER_FASSUNG = 'RAHMEN_WAECHTER_V1'
+RAHMEN_LUECKE_S = 300.0   # RAHMEN_LUECKE_V1: wie WAERME_LUECKE_S
+
+
+def _wir_setzen(z, neu, jetzt):
+    """RAHMEN_WAECHTER_V1: z['wir'] = neu; wir_seit = Zeitpunkt unseres Setzens (neu bei jedem anderen Wert) -- der Lauf, den der Waechter einmal
+    zuruecknimmt (ein spaeter gleicher Wert des Menschen ist ein neuer Lauf nur, wenn wir ihn setzen)."""
+    alt = z.get('wir')
+    if not isinstance(neu, dict):
+        z['wir'] = None
+        z.pop('wir_seit', None)
+        return
+    if not (isinstance(alt, dict) and _rahmen_gleich(alt, neu) and _zahl(z.get('wir_seit'))):
+        z['wir_seit'] = round(float(jetzt), 3)
+    z['wir'] = neu
 
 
 def _zahl(x):
@@ -1342,6 +1362,8 @@ class EvccRahmen(object):
         self._ende = None
         self._ziel = {}
         self.takt_s = TAKT_S
+        self.ablage = None   # RAHMEN_WAECHTER_V1: <ordner>/<stellweg> (setzt schleife) -- daneben waechter.json
+        self._pflicht_grund = None
 
     def speichern(self):
         """vom Rahmen ersetzt"""
@@ -1388,8 +1410,16 @@ class EvccRahmen(object):
         z = zustand['rahmen']
         hinweise, hand = [], None
         g = z.pop('gesendet', None)
+        gs_ = z.pop('gesendet_seit', None)
         if isinstance(g, dict) and _rahmen_gleich(ist, g):   # die Antwort auf unser Setzen ging verloren: es steht, also ist es unseres
-            z['wir'] = g
+            _wir_setzen(z, g, gs_ if _zahl(gs_) else self.uhr())
+        lt_ = z.get('lauf_t')   # RAHMEN_LUECKE_V1 (Zweitpruefer 3): lief der Treiber so lange nicht, war die Ruecknahme der Waechter, kein Mensch
+        luecke = _zahl(lt_) and self.uhr() - float(lt_) > RAHMEN_LUECKE_S
+        z['lauf_t'] = self.uhr()
+        if isinstance(z.get('wir'), dict) and not _rahmen_gleich(ist, z['wir']) and luecke and isinstance(z.get('mensch'), dict) and all(
+                _rahmen_gleich({k_: ist[k_]}, {k_: z['mensch'].get(k_)}) or _rahmen_gleich({k_: ist[k_]}, {k_: z['wir'].get(k_)}) for k_, _f, _p in RAHMEN_FELDER):
+            _wir_setzen(z, None if _rahmen_gleich(ist, z['mensch']) else dict(ist), self.uhr())   # der Waechter stellte zurueck: keine Hand, keine Pause
+            hinweise.append('Rahmen nach einer Laufluecke auf den Werten des Menschen (Waechter in Home Assistant)')
         if isinstance(z.get('wir'), dict) and not _rahmen_gleich(ist, z['wir']):
             hand = 'evcc steht auf Reserve %.0f W / Vorfahrt %.0f %%, wir hatten %.0f W / %.0f %% gestellt' % (
                 ist['residual'], ist['prio'], z['wir'].get('residual', 0), z['wir'].get('prio', 0))
@@ -1400,7 +1430,7 @@ class EvccRahmen(object):
                 if not _rahmen_gleich({k_: ist[k_]}, {k_: w_.get(k_)}) or not _zahl(m_.get(k_)):
                     m_[k_] = ist[k_]
             z['mensch'] = m_
-            z['wir'] = None if _rahmen_gleich(ist, m_) else dict(ist)
+            _wir_setzen(z, None if _rahmen_gleich(ist, m_) else dict(ist), self.uhr())
             z['hand_bis'] = self.uhr() + RAHMEN_HAND_S
         if not isinstance(z.get('wir'), dict):
             z['mensch'] = dict(ist)   # solange wir nichts gestellt haben, sind es die Werte des Menschen
@@ -1416,6 +1446,15 @@ class EvccRahmen(object):
         roh = ist.get('roh') or {}
         if not _zahl(m.get('residual')) or not _zahl(m.get('prio')):
             return {}
+        self._pflicht_grund = None
+        if soll.get('wort') == 'rahmen' and RAHMEN_WAECHTER_PFLICHT and self.ablage and type(self) is EvccRahmen:   # RAHMEN_WAECHTER_V1
+            ok_w, self._pflicht_grund = rahmen_waechter_frisch(os.path.dirname(self.ablage), self.uhr())
+            if not ok_w:
+                soll = dict(soll, wort='frei')   # ohne Waechter in HA kein Rahmen ueber den des Menschen
+        if self._pflicht_grund:
+            z['ohne_waechter'] = self._pflicht_grund   # sichtbar im Zustand des Treibers
+        else:
+            z.pop('ohne_waechter', None)
         if soll.get('wort') == 'rahmen':
             if (z.get('hand_bis') or 0) > self.uhr():
                 return {}
@@ -1446,6 +1485,7 @@ class EvccRahmen(object):
         z = zustand.setdefault('rahmen', {})
         neu = dict(getattr(self, '_roh', {}) or {}, **self._ziel)
         z['gesendet'] = neu
+        z['gesendet_seit'] = round(float(self.uhr()), 3)   # RAHMEN_WAECHTER_V1: verliert sich die Antwort, ist das der Lauf
         self.speichern()
         gesendet, fehler, ok_ = [], [], {}
         for k, _feld, pfad in RAHMEN_FELDER:
@@ -1464,10 +1504,11 @@ class EvccRahmen(object):
                 fehler.append('%s: %s' % (k, rahmen.fehler_text(e, 80)))
         if not fehler:
             z.pop('gesendet', None)
-            z['wir'] = None if _rahmen_gleich(neu, z.get('mensch')) else neu
+            z.pop('gesendet_seit', None)
+            _wir_setzen(z, None if _rahmen_gleich(neu, z.get('mensch')) else neu, self.uhr())
         elif ok_:   # ZP-Nr. 1: Teil-Erfolg -- was jetzt steht, ist unseres (sonst hielte der naechste Lauf unsere Reserve fuer die des Menschen)
             teil = dict(getattr(self, '_roh', {}) or {}, **ok_)
-            z['wir'] = None if _rahmen_gleich(teil, z.get('mensch')) else teil
+            _wir_setzen(z, None if _rahmen_gleich(teil, z.get('mensch')) else teil, self.uhr())
         self.speichern()
         return {'ok': not fehler, 'gesendet': bool(gesendet), 'text': ', '.join(gesendet), 'fehler': ' . '.join(fehler) or None}
 
@@ -1494,7 +1535,7 @@ class EvccRahmen(object):
         self._ziel = self._ziele({'wort': 'frei'}, ist, zustand)
         self._roh = ist['roh']
         if not self._ziel:
-            z['wir'] = None
+            _wir_setzen(z, None, self.uhr())
             return {'ok': True, 'gesendet': False, 'text': 'steht schon auf den Werten des Menschen'}
         return self.schreiben({'wort': 'frei'}, ist, zustand)
 
@@ -1700,6 +1741,22 @@ WAECHTER_LAUFZEIT = True   # WAECHTER_LAUFZEIT_V1 (Paket 24, Zweitpruefer 4): de
 WAECHTER_FRISCH_S = 180.0   # die Integration fragt je 30 s, der Motor schreibt hoechstens je 60 s
 WAECHTER_FASSUNG = 'WAERME_WAECHTER_V1'
 WAERME_LUECKE_S = 300.0   # WAERME_LUECKE_V1 (Zweitpruefer 8): lief der Treiber so lange nicht, war ein off danach der Waechter, kein Mensch
+
+
+def rahmen_waechter_frisch(ordner, jetzt):
+    """RAHMEN_WAECHTER_V1: -> (frisch, grund). waechter_frisch und dazu rahmen RAHMEN_WAECHTER_V1 in waechter.json (nur eine Integration, deren Waechter
+    auch den Rahmen zuruecknimmt). Wirft nie."""
+    ok, g = waechter_frisch(ordner, jetzt)
+    if not ok:
+        return False, g
+    try:
+        with open(os.path.join(ordner, 'waechter.json'), encoding='ascii') as f:
+            d = json.loads(f.read(4096))
+        if not isinstance(d, dict) or d.get('rahmen') != RAHMEN_WAECHTER_FASSUNG:
+            return False, 'der Waechter in Home Assistant nimmt den Rahmen nicht zurueck (Integration zu alt)'
+        return True, None
+    except Exception as e:   # noqa: BLE001
+        return False, 'waechter.json unlesbar (%s)' % type(e).__name__
 
 
 def waechter_frisch(ordner, jetzt):
@@ -2794,6 +2851,102 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     chk('R13c Hausakku-Steller niemand -> keine Akku-Pflicht', [x['feld'] for x in evcc_soll_pruefen(f.st, 'niemand')] == ['optimizer'])
     chk('R13e Hausakku ueber evcc (unser Treiber) -> Akku-Pflicht gilt', [x['feld'] for x in evcc_soll_pruefen(f.st, 'evcc')] == ['batteryDischargeControl', 'batteryGridChargeLimit', 'optimizer'])
     chk('R13d Optimierer an -> nicht ok', not [x for x in evcc_soll_pruefen(dict(f.st, optimizerAutomatic='on'), 'niemand') if x['feld'] == 'optimizer'][0]['ok'])
+    # R14 RAHMEN_WAECHTER_V1: wir_seit = Zeitpunkt unseres Setzens; im Lauf (ablage) nur mit frischem waechter.json, das rahmen RAHMEN_WAECHTER_V1 traegt
+    f, g, o = neu(residual=300.0, prio=20.0)
+    absicht('rahmen', 2500, 30)
+    lauf(g, o)
+    zr_ = lambda: (rahmen.json_lesen(os.path.join(o, 'evcc_rahmen', 'zustand.json'))[0] or {}).get('rahmen') or {}
+    s1_ = zr_().get('wir_seit')
+    chk('R14 erstes Setzen -> wir_seit = Uhr (%s)' % s1_, s1_ == 1000.0)
+    f.t = 1030.0
+    lauf(g, o, dt_s=30)
+    chk('R14b gleicher Wert -> wir_seit bleibt (%s)' % zr_().get('wir_seit'), zr_().get('wir_seit') == 1000.0)
+    absicht('rahmen', 3500, 30)
+    f.t = 1060.0
+    lauf(g, o, dt_s=60)
+    chk('R14c anderer Wert -> neuer Lauf (%s)' % zr_().get('wir_seit'), zr_().get('wir_seit') == 1060.0 and f.st['residualPower'] == 3800.0)
+    absicht('frei')
+    lauf(g, o, dt_s=90)
+    chk('R14d frei -> wir None, wir_seit weg (%s)' % zr_(), zr_().get('wir') is None and 'wir_seit' not in zr_())
+    # R14e Antwort verloren: der Lauf ist der Zeitpunkt des Sendens
+    f, g, o = neu(residual=0.0, prio=0.0)
+    absicht('rahmen', 2000)
+    f.verliere = 1
+    lauf(g, o)
+    zg_ = (rahmen.json_lesen(os.path.join(o, 'evcc_rahmen', 'zustand.json'))[0] or {}).get('rahmen') or {}
+    f.t = 1100.0
+    lauf(g, o, dt_s=30)
+    zr2_ = (rahmen.json_lesen(os.path.join(o, 'evcc_rahmen', 'zustand.json'))[0] or {}).get('rahmen') or {}
+    chk('R14e Antwort verloren -> gesendet_seit, danach wir mit wir_seit des Sendens (%s / %s)' % (zg_.get('gesendet_seit'), zr2_.get('wir_seit')),
+        zg_.get('gesendet_seit') == 1000.0 and isinstance(zr2_.get('wir'), dict) and zr2_.get('wir_seit') == 1000.0 and 'gesendet_seit' not in zr2_)
+    # R15 Pflicht im Lauf: ohne waechter.json kein Rahmen, Grund im Zustand
+    f, g, o = neu(residual=300.0, prio=20.0)
+    g.ablage = os.path.join(o, 'evcc_rahmen')
+    absicht('rahmen', 2500, 30)
+    lauf(g, o)
+    chk('R15 ohne waechter.json -> nichts gesendet, Grund im Zustand (%s, %s)' % (f.post, zr_.__name__), f.post == []
+        and 'nie gemeldet' in str(((rahmen.json_lesen(os.path.join(o, 'evcc_rahmen', 'zustand.json'))[0] or {}).get('rahmen') or {}).get('ohne_waechter')))
+    wj_ = os.path.join(o, 'waechter.json')
+    iso_ = lambda x: rahmen._dt.datetime.fromtimestamp(x, rahmen._dt.timezone.utc).isoformat()
+    rahmen.atomar(wj_, {'fassung': 'WAERME_WAECHTER_V1', 'stand': iso_(f.t)})
+    lauf(g, o, dt_s=30)
+    chk('R15b Waechter ohne Rahmen (Integration zu alt) -> nichts gesendet (%s)' % f.post, f.post == [])
+    rahmen.atomar(wj_, {'fassung': 'WAERME_WAECHTER_V1', 'stand': iso_(f.t), 'rahmen': 'RAHMEN_WAECHTER_V1'})
+    lauf(g, o, dt_s=60)
+    zo_ = (rahmen.json_lesen(os.path.join(o, 'evcc_rahmen', 'zustand.json'))[0] or {}).get('rahmen') or {}
+    chk('R15c Waechter mit Rahmen frisch -> Rahmen gesetzt, kein Grund (%s)' % f.post, sorted(f.post) == [('prioritysoc', 30.0), ('residualpower', 2800.0)]
+        and 'ohne_waechter' not in zo_)
+    f.t += WAECHTER_FRISCH_S + 1
+    lauf(g, o, dt_s=90)
+    chk('R15d Waechter verstummt -> zurueck auf die Werte des Menschen (%s)' % f.post[2:], sorted(f.post[2:]) == [('prioritysoc', 20.0), ('residualpower', 300.0)])
+    global RAHMEN_WAECHTER_PFLICHT
+    alt_ = RAHMEN_WAECHTER_PFLICHT
+    RAHMEN_WAECHTER_PFLICHT = False
+    try:
+        lauf(g, o, dt_s=120)
+        chk('R15e Schalter aus -> Rahmen ohne Waechter (%s)' % f.post[4:], len(f.post) == 6)
+    finally:
+        RAHMEN_WAECHTER_PFLICHT = alt_
+    chk('R15f Pflicht nur fuer den Rahmen, nie fuer die Waerme', EvccWaerme('http://127.0.0.1:7070')._ziele.__func__ is not EvccRahmen._ziele)
+    zw_ = {}
+    _wir_setzen(zw_, {'residual': 1.0, 'prio': 2.0}, 10.0)
+    _wir_setzen(zw_, {'residual': 1.0, 'prio': 2.0}, 20.0)
+    s_a = zw_.get('wir_seit')
+    _wir_setzen(zw_, {'residual': 500.0, 'prio': 2.0}, 30.0)
+    s_b = zw_.get('wir_seit')
+    _wir_setzen(zw_, None, 40.0)
+    chk('R15g _wir_setzen: gleicher Wert behaelt seit, anderer neu, None raeumt (%s %s %s)' % (s_a, s_b, zw_), s_a == 10.0 and s_b == 30.0 and zw_ == {'wir': None})
+    f, g, o = neu(residual=300.0, prio=20.0)
+    aus_ = []
+    try:
+        schleife(g, 'evcc_rahmen', False, None, o, ap, TAKT_S, None, True, uhr=f.uhr, schlaf=f.schlaf, aus=aus_.append)
+    except Exception:   # noqa: BLE001 -- hier zaehlt nur die Ablage
+        pass
+    chk('R15h schleife setzt die Ablage des Rahmens (%s)' % g.ablage, g.ablage == os.path.join(o, 'evcc_rahmen'))
+    # R16 RAHMEN_LUECKE_V1: der Treiber stand > 300 s, der Waechter setzte auf den Menschen zurueck -> keine Hand, keine Pause, der Plan hebt wieder
+    f, g, o = neu(residual=300.0, prio=20.0)
+    absicht('rahmen', 2500, 30)
+    lauf(g, o)
+    f.t += RAHMEN_LUECKE_S + 10
+    f.st['residualPower'], f.st['prioritySoc'] = 300.0, 20.0
+    e = lauf(g, o, dt_s=30)
+    zl_ = (rahmen.json_lesen(os.path.join(o, 'evcc_rahmen', 'zustand.json'))[0] or {}).get('rahmen') or {}
+    chk('R16 Ruecknahme durch den Waechter nach Luecke -> keine Hand, wieder gehoben (%s, %s)' % (e.get('status'), f.post[2:]),
+        not str(e.get('status')).startswith('PAUSE') and not zl_.get('hand_log') and sorted(f.post[2:]) == [('prioritysoc', 30.0), ('residualpower', 2800.0)])
+    f, g, o = neu(residual=300.0, prio=20.0)
+    absicht('rahmen', 2500, 30)
+    lauf(g, o)
+    f.t += 30
+    f.st['residualPower'] = 300.0
+    e = lauf(g, o, dt_s=30)
+    chk('R16b ohne Luecke bleibt es Hand (%s)' % e.get('status'), str(e.get('status')).startswith('PAUSE'))
+    f, g, o = neu(residual=300.0, prio=20.0)
+    absicht('rahmen', 2500, 30)
+    lauf(g, o)
+    f.t += RAHMEN_LUECKE_S + 10
+    f.st['residualPower'] = 900.0
+    e = lauf(g, o, dt_s=30)
+    chk('R16c nach Luecke ein dritter Wert -> Hand (%s)' % e.get('status'), str(e.get('status')).startswith('PAUSE'))
 
 
 def _selbsttest_ladepunkte(chk, tmp, t):   # EVCC_LADEPUNKTE_V1

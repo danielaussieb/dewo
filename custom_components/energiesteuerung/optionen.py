@@ -123,6 +123,24 @@ ZUG_TEILE = {'tibber': 'Strompreise holen (Tibber)', 'verteiler': 'Plan rechnen'
 ZUG_QUELLE = {'konfig': 'steht im Konfigurationsordner der App (hier nicht \u00e4nderbar)', 'app': 'hier eingetragen', None: 'nicht eingetragen'}
 ZUG_NEUSTART = 'Jetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten.'
 ZUG_FASSUNG = 'SCHREIBER_V1'
+# EVCC_VORSCHLAG_V1 (Thread B, nach Paket 23): ist noch keine evcc-Adresse eingetragen, schlaegt der Schritt zugaenge die Adresse aus der evcc-Integration
+# (evcc_intg, Feld host) vor -- nur wenn es genau eine gueltige gibt; der Mensch sieht sie im Feld und speichert sie selbst. Gelesen wird nur host.
+EVCC_VORSCHLAG = True   # Rueckweg: sed -i 's/^EVCC_VORSCHLAG = True/EVCC_VORSCHLAG = False/' optionen.py -- dann bleibt das Feld leer wie bisher
+EVCC_VORSCHLAG_DOMAENE = 'evcc_intg'
+EVCC_VORSCHLAG_TEXT = 'Vorschlag aus der evcc-Integration: %s \u2013 im Feld evcc eingetragen, mit Absenden gespeichert.'
+
+
+def evcc_vorschlag(daten):
+    """EVCC_VORSCHLAG_V1: [entry.data der evcc-Integration] -> http://host[:port] oder ''. Nur das Feld host; ohne Schema wird http:// davor gesetzt,
+    ein Schraegstrich am Ende faellt weg; https, Pfad, Zugangsdaten oder mehrere verschiedene Adressen -> kein Vorschlag. Rein."""
+    out = set()
+    for d in daten if isinstance(daten, list) else []:
+        h = str((d or {}).get('host') or '').strip().rstrip('/') if isinstance(d, dict) else ''
+        if h and '://' not in h:
+            h = 'http://' + h
+        if re.fullmatch(r'http://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?', h):
+            out.add(h.lower())
+    return out.pop() if len(out) == 1 else ''
 
 
 # MELDER_ZIELE_V1 (20d, fuer den Melder des Bruder-Pakets): wer bekommt Meldungen aufs Handy -- entry.options['melder_ziele'] = [Dienst der Domaene notify, nur mobile_app_*]
@@ -664,9 +682,11 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             return self._nein(res.get('grund'))
         self._zug = res
         F = {}
+        vs_ = ''   # EVCC_VORSCHLAG_V1
         if zug_quelle(res, 'evcc') != 'konfig':
             alt = ((res.get('zugaenge') or {}).get('evcc') or {}).get('url') or ''
-            F[vol.Optional('evcc', description={'suggested_value': alt})] = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.URL))
+            vs_ = evcc_vorschlag([e.data for e in self.hass.config_entries.async_entries(EVCC_VORSCHLAG_DOMAENE)]) if EVCC_VORSCHLAG and not alt else ''   # EVCC_VORSCHLAG_V1
+            F[vol.Optional('evcc', description={'suggested_value': alt or vs_})] = selector.TextSelector(selector.TextSelectorConfig(type=selector.TextSelectorType.URL))
             if zug_quelle(res, 'evcc') == 'app':
                 F[vol.Optional('evcc_weg', default=False)] = selector.BooleanSelector()
         if zug_quelle(res, 'tibber') != 'konfig':
@@ -678,7 +698,8 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             F[vol.Optional('alles', default=False)] = selector.BooleanSelector()
             F[vol.Optional('teile', default=[n for n in an if n in ZUG_TEILE])] = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=n, label=ZUG_TEILE[n]) for n in zug_teile(res)], multiple=True, mode=selector.SelectSelectorMode.LIST))
-        return self.async_show_form(step_id='zugaenge', data_schema=vol.Schema(F), description_placeholders={'text': zug_text(res)})
+        return self.async_show_form(step_id='zugaenge', data_schema=vol.Schema(F), description_placeholders={
+            'text': zug_text(res) + (('\n' + EVCC_VORSCHLAG_TEXT % vs_) if vs_ else '')})
 
     # ---------------------------------------------------------------- Geraete
     async def async_step_geraete(self, user_input=None):
