@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0
+
+- Die App kann Restleistung und Vorrang-Ladestand in evcc jetzt selbst f&uuml;hren, wenn du das in der Einrichtung so w&auml;hlst. Danach einmal den Test-Knopf dr&uuml;cken; den Test erneuert die App danach selbst. Ohne diese Wahl &auml;ndert sich nichts.
+
 ## 0.29.0
 
 - Restleistung und Vorrang-Ladestand in evcc stellt die App nur, solange der W&auml;chter der Integration l&auml;uft. Schweigt die App 5 Minuten, setzt die Integration beide auf die zuletzt von Hand gestellten Werte zur&uuml;ck.

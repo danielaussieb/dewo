@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.30.0 (App)
+
+- **Rahmen f&uuml;r evcc aus der App:** Wer in der Einrichtung w&auml;hlt, dass die App den Rahmen stellt, bekommt Restleistung und Vorrang-Ladestand in evcc im Takt der App; einmal den Test-Knopf dr&uuml;cken, danach erneuert die App den Test selbst. Ohne diese Wahl bleibt alles wie in 0.29.0.
+
 ## 1.27.0 (Integration) und 0.29.0 (App)
 
 - **W&auml;chter f&uuml;r den evcc-Rahmen:** schweigt die App 5 Minuten, setzt die Integration Restleistung und Vorrang-Ladestand in evcc auf die Werte zur&uuml;ck, die zuletzt von Hand galten.

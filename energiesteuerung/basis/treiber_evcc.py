@@ -950,7 +950,7 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
         try:
             if NICHT_SCHARF_FRISCH:   # NICHT_SCHARF_FRISCH_V1
                 standort_frisch()
-            if einmal and EINMAL_OHNE_BEENDEN and isinstance(geraet, EvccWaerme):   # EINMAL_OHNE_BEENDEN_V1 (ZP 9: nur die Waerme, der Rahmen beendet wie bisher)
+            if einmal and EINMAL_OHNE_BEENDEN and (isinstance(geraet, EvccWaerme) or (RAHMEN_APP and type(geraet) is EvccRahmen)):   # EINMAL_OHNE_BEENDEN_V1 (ZP 9; RAHMEN_APP_V1: der Rahmen im App-Lauf je Minute ebenso)
                 aus('%s einmal: ohne Beenden' % rahmen.iso(rahmen.jetzt()))
             else:
                 b = rahmen.beenden(name, geraet, scharf, wer(), ordner, jetzt() if jetzt else None)
@@ -1006,9 +1006,18 @@ def _arg(argv, name, vorgabe=None):
 def main(argv):
     if '--selbsttest' in argv:
         return selbsttest()
-    if '--rahmen-test' in argv:   # EVCC_RAHMEN_V1: Stellweg-Test des Rahmens (ohne --ausfuehren nur lesen)
-        r = rahmen_stellweg_test(_arg(argv, '--evcc'), '--ausfuehren' in argv)
-        print(json.dumps(r, ensure_ascii=False))
+    if '--rahmen-test' in argv:   # EVCC_RAHMEN_V1: Stellweg-Test des Rahmens (ohne --ausfuehren nur lesen); RAHMEN_APP_V1: Adresse aus der Umgebung, Bericht, Sperre
+        th_ = _arg(argv, '--treiber-heim') if RAHMEN_APP and '--erneuern' in argv else None
+        if '--erneuern' in argv and not th_:   # Zweitpruefer 5/10: an einem scharfen Stellweg nie ohne Sperre testen
+            print('BEFUND --erneuern ohne Sperre (%s) -- kein Test' % ('RAHMEN_APP aus' if not RAHMEN_APP else '--treiber-heim fehlt'))
+            return 1
+        sw_ = rahmen._sauber_name(_arg(argv, '--stellweg') or 'evcc_rahmen')
+        r = rahmen_stellweg_test(_arg(argv, '--evcc') or (os.environ.get('EVCC_URL') if RAHMEN_APP else None), '--ausfuehren' in argv,
+                                 bericht=_arg(argv, '--bericht') if RAHMEN_APP else None, sperre_ordner=os.path.join(th_, 'treiber', sw_) if th_ else None,
+                                 stellweg=sw_)
+        print(json.dumps(r, ensure_ascii=True))
+        if r.get('ok') is False:   # der Motor nimmt die letzte Zeile mit BEFUND als Grund (motor.py _test_ende)
+            print('BEFUND %s' % str(r.get('grund'))[:280])
         return 0 if r.get('ok') is not False else 1
     if '--waerme-test' in argv:   # WAERME_TEST_V1: Stellweg-Test sg_ready mit Steller evcc (ohne --ausfuehren nur lesen)
         lpw = _arg(argv, '--ladepunkt')
@@ -1308,6 +1317,9 @@ RAHMEN_WAECHTER_PFLICHT = True   # RAHMEN_WAECHTER_V1 (Thread B, nach Paket 23):
 # Rueckweg: sed -i 's/^RAHMEN_WAECHTER_PFLICHT = True/RAHMEN_WAECHTER_PFLICHT = False/' basis/treiber_evcc.py (dann bleibt bei App-Ausfall unsere Reserve stehen)
 RAHMEN_WAECHTER_FASSUNG = 'RAHMEN_WAECHTER_V1'
 RAHMEN_LUECKE_S = 300.0   # RAHMEN_LUECKE_V1: wie WAERME_LUECKE_S
+RAHMEN_APP = True   # RAHMEN_APP_V1 (Thread B, nach Paket 24): der Rahmen laeuft im Minutenlauf der App (--einmal ohne Beenden, Rueckzug wie die Waerme), der
+# Stellweg-Test schreibt einen Bericht (STELLWEG_TEST_V1, steller eigen) und pausiert den scharfen Treiber ueber test.json (--erneuern). Rueckweg:
+# sed -i 's/^RAHMEN_APP = True/RAHMEN_APP = False/' basis/treiber_evcc.py (dann beendet --einmal den Rahmen wie vorher, der Test ohne Bericht)
 
 
 def _wir_setzen(z, neu, jetzt):
@@ -1402,13 +1414,27 @@ class EvccRahmen(object):
         return None
 
     def lesen(self, zustand):
+        if RAHMEN_APP and ERNEUERN_EVCC and self.ablage:   # RAHMEN_APP_V1: waehrend des Stellweg-Tests stellt der Treiber nichts (wie die Waerme)
+            from basis import treiber_entity as te_
+            gilt, text = te_.test_sperre(os.path.basename(self.ablage), self.ablage)
+            if gilt:
+                if isinstance(zustand.get('rahmen'), dict):   # Zweitpruefer 7: der Treiber lief (keine Laufluecke fuer RAHMEN_LUECKE_V1)
+                    zustand['rahmen']['lauf_t'] = self.uhr()
+                return {'ok': True, 'fehler': None, 'wort': None, 'roh': {'test': text}, 'zweiter': None, 'hand': None, 'frist_tot': None,
+                        'stellbar': False, 'grund': text, 'hinweise': []}
         st = self._state()
         ist = rahmen_lage(st)
+        spur_ = self._test_spur(ist) if RAHMEN_APP and ERNEUERN_EVCC and self.ablage else None   # RAHMEN_TEST_SPUR_V1
         self._buffer = float(st['bufferSoc']) if _zahl(st.get('bufferSoc')) else None   # PRIO_UNTER_BUFFER_V1
         if not isinstance(zustand.get('rahmen'), dict):
             zustand['rahmen'] = {}
         z = zustand['rahmen']
         hinweise, hand = [], None
+        if spur_:   # RAHMEN_TEST_SPUR_V1: der Test starb mit gehobener Reserve -- der Wert ist unserer (keine Hand), der Mensch bleibt bzw. ist der Wert davor
+            if not isinstance(z.get('mensch'), dict) or not isinstance(z.get('wir'), dict):
+                z['mensch'] = dict(spur_['vorher'])
+            _wir_setzen(z, dict(ist), self.uhr())
+            hinweise.append('ein abgebrochener Stellweg-Test liess die Reserve gehoben -- der Treiber nimmt sie zurueck')
         g = z.pop('gesendet', None)
         gs_ = z.pop('gesendet_seit', None)
         if isinstance(g, dict) and _rahmen_gleich(ist, g):   # die Antwort auf unser Setzen ging verloren: es steht, also ist es unseres
@@ -1523,10 +1549,35 @@ class EvccRahmen(object):
                 return {'ok': False, 'fehler': 'nicht uebernommen: ' + '; '.join(falsch)}
             self.schlaf(0.5)
 
+    def _test_spur(self, ist):
+        """RAHMEN_TEST_SPUR_V1: test.json (Sperre abgelaufen) mit gesendet/vorher eines Tests, der zwischen Heben und Zuruecksetzen starb -> {'vorher'},
+        wenn evcc noch auf dem gehobenen Wert steht, sonst None; test.json ist danach weg. Wirft nie."""
+        tj_ = os.path.join(self.ablage, 'test.json')
+        try:
+            if os.path.islink(tj_) or not os.path.exists(tj_):
+                return None
+            with open(tj_, encoding='utf-8') as f:
+                t_ = json.loads(f.read(4096))
+        except (OSError, ValueError):
+            return None
+        if not (isinstance(t_, dict) and t_.get('fassung') == 'STELLWEG_TEST_V1' and isinstance(t_.get('gesendet'), dict)):
+            return None
+        _test_json_weg(tj_)
+        v_ = t_.get('vorher')
+        if not (isinstance(v_, dict) and _zahl(v_.get('residual')) and _zahl(v_.get('prio'))):
+            return None
+        return {'vorher': {'residual': float(v_['residual']), 'prio': float(v_['prio'])}} if _rahmen_gleich(ist, t_['gesendet']) else None
+
     def beenden(self, zustand):
         """geordnetes Ende: haben WIR gestellt, zurueck auf die Werte des Menschen"""
+        if RAHMEN_APP and ERNEUERN_EVCC and self.ablage:   # Zweitpruefer 3: waehrend des Stellweg-Tests auch kein Rueckzug -- der Test setzt selbst zurueck
+            from basis import treiber_entity as te_
+            gilt, text = te_.test_sperre(os.path.basename(self.ablage), self.ablage)
+            if gilt:
+                return {'ok': True, 'gesendet': False, 'text': 'Stellweg-Test laeuft -- Rueckzug im naechsten Lauf (%s)' % text}
         z = zustand.get('rahmen') if isinstance(zustand.get('rahmen'), dict) else {}
-        if isinstance(z.get('gesendet'), dict):   # ZP-Nr. 7: Antwort verloren -- erst lesen (erkennt unseren Wert)
+        if isinstance(z.get('gesendet'), dict) or (RAHMEN_APP and ERNEUERN_EVCC and self.ablage and os.path.lexists(os.path.join(self.ablage, 'test.json'))):
+            # ZP-Nr. 7: Antwort verloren -- erst lesen (erkennt unseren Wert); RAHMEN_TEST_SPUR_V1: ebenso die Spur eines abgebrochenen Tests
             self.lesen(zustand)
             z = zustand.get('rahmen') or {}
         if not isinstance(z.get('wir'), dict) or not isinstance(z.get('mensch'), dict):
@@ -1540,24 +1591,63 @@ class EvccRahmen(object):
         return self.schreiben({'wort': 'frei'}, ist, zustand)
 
 
-def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None):
+class _KeinTest(Exception):   # RAHMEN_APP_V1: die Sperre liess sich nicht setzen -- kein Test, kein Bericht
+    pass
+
+
+def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=None, sperre_ordner=None, jetzt=None, stellweg='evcc_rahmen'):
     """EVCC_RAHMEN_V1 Stellweg-Test: lesen, (nur mit ausfuehren) die Reserve um 100 W anheben, zuruecklesen, den alten Wert zuruecksetzen
-    (immer, auch nach einem Fehler), zuruecklesen. Nur ohne evcc-Optimierer. -> {'ok', 'schritte', 'grund'}. Wirft nie."""
-    g = EvccRahmen(url, http=http, schlaf=schlaf)
+    (immer, auch nach einem Fehler oder SIGTERM), zuruecklesen. Nur ohne evcc-Optimierer. RAHMEN_APP_V1: sperre_ordner -> test.json (der scharfe Treiber
+    pausiert, ERNEUERN_WARTE_S gewartet); bericht = Ordner: <stempel>_<stellweg>_bericht.json (STELLWEG_TEST_V1, steller eigen; nur nach einem ausgefuehrten
+    Test). -> {'ok', 'schritte', 'grund', 'bericht'}. Wirft nie."""
     s = []
+    schlaf = schlaf or time.sleep
+    try:
+        g = EvccRahmen(url, http=http, schlaf=schlaf)
+    except Exception as ex:
+        return {'ok': False, 'schritte': s, 'grund': rahmen.fehler_text(ex, 120), 'bericht': None}
     try:
         st = g._state()
         ist = rahmen_lage(st)
         s.append('gelesen: Reserve %.0f W, Vorfahrt %.0f %%' % (ist['residual'], ist['prio']))
         if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', ''):
-            return {'ok': False, 'schritte': s, 'grund': 'evcc-Optimierer an -- erst in evcc ausschalten'}
+            return {'ok': False, 'schritte': s, 'grund': 'evcc-Optimierer an -- erst in evcc ausschalten', 'bericht': None}
         if not ausfuehren:
-            return {'ok': None, 'schritte': s + ['nur gelesen (ohne --ausfuehren)'], 'grund': None}
+            return {'ok': None, 'schritte': s + ['nur gelesen (ohne --ausfuehren)'], 'grund': None, 'bericht': None}
     except Exception as ex:
-        return {'ok': False, 'schritte': s, 'grund': rahmen.fehler_text(ex, 120)}
+        return {'ok': False, 'schritte': s, 'grund': rahmen.fehler_text(ex, 120), 'bericht': None}
+    tj = None
+    alt_ = {}
+
+    def _halt(_s, _f):   # wie WAERME_TEST: SIGTERM/SIGINT in der Wartezeit oder zwischen Heben und Zuruecksetzen -> finally setzt zurueck, test.json weg
+        raise KeyboardInterrupt('Signal %s' % _s)
+    for sg_ in (signal.SIGTERM, signal.SIGINT):   # RAHMEN_TEST_SIGNAL_V1 (Zweitpruefer 4): vor der Sperre, damit ein Signal in der Wartezeit sie nicht liegen laesst
+        try:
+            alt_[sg_] = signal.signal(sg_, _halt)
+        except ValueError:   # nicht im Hauptfaden (Pruefung)
+            pass
     z = {'rahmen': {'mensch': dict(ist), 'wir': None}}
     gestellt, ergebnis = False, None
     try:
+        if sperre_ordner and RAHMEN_APP:   # RAHMEN_APP_V1: der scharfe Treiber pausiert, bevor wir stellen; danach frisch gelesen
+            try:
+                os.makedirs(sperre_ordner, exist_ok=True)
+                tj = os.path.join(sperre_ordner, 'test.json')
+                t0 = jetzt() if jetzt else rahmen.jetzt()
+                bis_ = rahmen.iso(t0 + rahmen._dt.timedelta(seconds=ERNEUERN_SPERRE_S))
+                rahmen.atomar(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'bis': bis_})
+                s.append('erneuern: Treiber pausiert (test.json), %d s gewartet' % ERNEUERN_WARTE_S)
+                schlaf(ERNEUERN_WARTE_S)
+                ist = rahmen_lage(g._state())
+                z = {'rahmen': {'mensch': dict(ist), 'wir': None}}
+                # RAHMEN_TEST_SPUR_V1 (Zweitpruefer 2, wie ERNEUERN_NOW_V1): stirbt der Test zwischen Heben und Zuruecksetzen, findet der Treiber nach
+                # Ablauf der Sperre hier den gehobenen Wert -- er nimmt ihn als seinen (nicht als Hand) und der Plan bzw. frei nimmt ihn zurueck
+                rahmen.atomar(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'bis': bis_,
+                                   'gesendet': {'residual': ist['residual'] + 100, 'prio': ist['prio']}, 'vorher': dict(ist)})
+            except (KeyboardInterrupt, Exception) as ex:   # noqa: BLE001
+                _test_json_weg(tj)
+                tj = None
+                raise _KeinTest(rahmen.fehler_text(ex, 120) if not isinstance(ex, KeyboardInterrupt) else 'abgebrochen (%s)' % ex)
         g._ziel, g._roh = {'residual': ist['residual'] + 100}, dict(ist)
         gestellt = True
         w = g.schreiben({'wort': 'rahmen'}, {'roh': ist}, z)
@@ -1565,9 +1655,13 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None):
         s.append('Reserve +100 W: %s' % ('zurueckgelesen' if r.get('ok') else 'FEHLER ' + str(r.get('fehler'))))
         if not r.get('ok'):
             ergebnis = r.get('fehler')
-    except Exception as ex:
-        ergebnis = rahmen.fehler_text(ex, 120)
+    except _KeinTest as ex:
+        ergebnis = 'KEIN TEST: %s' % ex
+    except (KeyboardInterrupt, Exception) as ex_r:   # RAHMEN_TEST_ABBRUCH_V1
+        ergebnis = ('abgebrochen (%s)' % ex_r) if isinstance(ex_r, KeyboardInterrupt) else rahmen.fehler_text(ex_r, 120)
     finally:
+        for sg_ in alt_:
+            signal.signal(sg_, signal.SIG_IGN)
         if gestellt:
             try:
                 g._ziel, g._roh = {'residual': ist['residual']}, dict(ist, residual=ist['residual'] + 100)
@@ -1578,7 +1672,28 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None):
             s.append('Reserve %.0f W zurueck: %s' % (ist['residual'], 'zurueckgelesen' if r.get('ok') else 'FEHLER ' + str(r.get('fehler'))))
             if not r.get('ok'):
                 ergebnis = 'ZURUECKSETZEN GESCHEITERT (residualPower in evcc von Hand auf %.0f stellen): %s' % (ist['residual'], r.get('fehler'))
-    return {'ok': ergebnis is None, 'schritte': s, 'grund': ergebnis}
+            elif tj:
+                _test_json_weg(tj)   # erst nach dem Zuruecksetzen -- der Treiber nimmt den Plan wieder auf; gescheitert: die Spur bleibt fuer den Treiber
+        else:
+            _test_json_weg(tj)
+        for sg_, h_ in alt_.items():
+            signal.signal(sg_, h_)
+    if ergebnis and str(ergebnis).startswith('KEIN TEST'):
+        return {'ok': False, 'schritte': s, 'grund': ergebnis, 'bericht': None}
+    out = {'ok': ergebnis is None, 'schritte': s, 'grund': ergebnis, 'bericht': None}
+    if bericht and RAHMEN_APP:
+        try:
+            t = jetzt() if jetzt else rahmen.jetzt()
+            sw_ = rahmen._sauber_name(stellweg or 'evcc_rahmen')
+            os.makedirs(bericht, exist_ok=True)
+            pf = os.path.join(bericht, '%s_%s_bericht.json' % (t.strftime('%Y%m%d_%H%M%S'), sw_))
+            rahmen.atomar(pf, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': sw_, 'steller': 'eigen', 'ergebnis': 'bestanden' if out['ok'] else 'gescheitert',
+                               'geprueft_am': rahmen.iso(t), 'pruefer': RAHMEN_FASSUNG, 'schritte': s, 'grund': ergebnis})
+            out['bericht'] = pf
+        except Exception as ex:   # noqa: BLE001
+            out['grund'] = (ergebnis + ' . ' if ergebnis else '') + 'Bericht nicht geschrieben: %s' % rahmen.fehler_text(ex, 80)
+            out['ok'] = False
+    return out
 
 
 ERNEUERN_EVCC = True   # ERNEUERN_EVCC_V1 (App-Paket nach 22, Thread B Rest 6): der Test des Waerme-Ladepunkts auch an einem SCHARFEN Stellweg (die App
@@ -2923,6 +3038,137 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     except Exception:   # noqa: BLE001 -- hier zaehlt nur die Ablage
         pass
     chk('R15h schleife setzt die Ablage des Rahmens (%s)' % g.ablage, g.ablage == os.path.join(o, 'evcc_rahmen'))
+    # R17 RAHMEN_APP_V1: der App-Lauf je Minute (--einmal) laesst unseren Rahmen stehen (kein Beenden); ohne Schalter beendet er wie vorher
+    for an_ in (True, False):
+        global RAHMEN_APP
+        alt_ra = RAHMEN_APP
+        RAHMEN_APP = an_
+        try:
+            f, g, o = neu(residual=300.0, prio=20.0)
+            absicht('rahmen', 2500, 30)
+            rahmen.atomar(os.path.join(o, 'waechter.json'), {'fassung': 'WAERME_WAECHTER_V1', 'stand': rahmen._dt.datetime.fromtimestamp(f.t, rahmen._dt.timezone.utc).isoformat(),
+                                                           'rahmen': 'RAHMEN_WAECHTER_V1'})
+            aus_ = []
+            alt_l = rahmen.lauf
+            rahmen.lauf = lambda *a_, **k_: alt_l(*a_, anlage_mod=_Ohne(), **k_)
+            try:
+                schleife(g, 'evcc_rahmen', True, sw, o, ap, TAKT_S, None, True, uhr=f.uhr, schlaf=f.schlaf, aus=aus_.append, jetzt=lambda: t)
+            finally:
+                rahmen.lauf = alt_l
+            if an_:
+                chk('R17 einmal im App-Lauf -> Rahmen gesetzt, kein Beenden (%s, %s)' % (f.st['residualPower'], aus_),
+                    f.st['residualPower'] == 2800.0 and any('ohne Beenden' in x for x in aus_))
+            else:
+                chk('R17b Schalter aus -> einmal beendet, zurueck auf den Menschen (%s)' % f.st['residualPower'], f.st['residualPower'] == 300.0)
+            if an_:   # R17c Rueckzug (--einmal --rueckzug ohne --scharf, Marker weg): unser Rahmen geht zurueck auf den Menschen
+                os.remove(os.path.join(o, 'evcc_rahmen', rahmen.MARKER))
+                alt_l = rahmen.lauf
+                rahmen.lauf = lambda *a_, **k_: alt_l(*a_, anlage_mod=_Ohne(), **k_)
+                try:
+                    schleife(g, 'evcc_rahmen', False, sw, o, ap, TAKT_S, None, True, uhr=f.uhr, schlaf=f.schlaf, aus=aus_.append, jetzt=lambda: t, rueckzug=True)
+                except TypeError as ex_:
+                    aus_.append('TypeError %s' % ex_)
+                finally:
+                    rahmen.lauf = alt_l
+                chk('R17c Rueckzug ohne scharf -> zurueck auf 300 W / 20 %% (%s)' % ((f.st['residualPower'], f.st['prioritySoc']),),
+                    f.st['residualPower'] == 300.0 and f.st['prioritySoc'] == 20.0)
+        finally:
+            RAHMEN_APP = alt_ra
+    # R18 RAHMEN_APP_V1 Stellweg-Test mit Sperre und Bericht (steller eigen); die Sperre haelt den Treiber an
+    f, g, o = neu(residual=300.0, prio=20.0)
+    so_ = os.path.join(o, 'evcc_rahmen')
+    be_ = os.path.join(o, 'bericht')
+    gesehen_ = []
+    schlaf0_ = f.schlaf
+
+    def schlaf_(x):
+        gesehen_.append(os.path.exists(os.path.join(so_, 'test.json')))
+        schlaf0_(x)
+    r = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=f.http, schlaf=schlaf_, bericht=be_, sperre_ordner=so_)
+    bj_ = rahmen.json_lesen(r.get('bericht') or os.path.join(o, 'x'))[0] or {}
+    chk('R18 Test mit Sperre: +100 und zurueck, Bericht steller eigen, test.json weg (%s, %s)' % (f.post, bj_.get('steller')),
+        r.get('ok') is True and f.post == [('residualpower', 400.0), ('residualpower', 300.0)] and bj_.get('fassung') == 'STELLWEG_TEST_V1'
+        and bj_.get('stellweg') == 'evcc_rahmen' and bj_.get('steller') == 'eigen' and bj_.get('ergebnis') == 'bestanden' and not os.path.exists(os.path.join(so_, 'test.json'))
+        and gesehen_[:1] == [True])
+    f2 = _RahmenAttrappe(residual=300.0, prio=20.0)
+    f2.fehl_auf = 'residualpower'
+    r2 = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=f2.http, schlaf=f2.schlaf, bericht=be_)
+    bj2_ = rahmen.json_lesen(r2.get('bericht') or os.path.join(o, 'x'))[0] or {}
+    chk('R18b Test gescheitert -> Bericht gescheitert (%s)' % bj2_.get('ergebnis'), r2.get('ok') is False and bj2_.get('ergebnis') == 'gescheitert')
+    f, g, o = neu(residual=300.0, prio=20.0)
+    g.ablage = os.path.join(o, 'evcc_rahmen')
+    rahmen.atomar(os.path.join(o, 'waechter.json'), {'fassung': 'WAERME_WAECHTER_V1', 'stand': rahmen._dt.datetime.fromtimestamp(f.t, rahmen._dt.timezone.utc).isoformat(), 'rahmen': 'RAHMEN_WAECHTER_V1'})
+    rahmen.atomar(os.path.join(o, 'evcc_rahmen', 'test.json'), {'fassung': 'STELLWEG_TEST_V1', 'stellweg': 'evcc_rahmen', 'bis': rahmen.iso(rahmen.jetzt() + rahmen._dt.timedelta(minutes=10))})
+    absicht('rahmen', 2500, 30)
+    lauf(g, o)
+    chk('R18c test.json -> der Treiber stellt nichts (%s)' % f.post, f.post == [])
+    os.remove(os.path.join(o, 'evcc_rahmen', 'test.json'))
+    lauf(g, o, dt_s=30)
+    chk('R18d test.json weg -> Rahmen wieder gestellt (%s)' % f.post, sorted(f.post) == [('prioritysoc', 30.0), ('residualpower', 2800.0)])
+    # R18e RAHMEN_TEST_SIGNAL_V1: Abbruch (Signal) zwischen Heben und Zuruecksetzen -> zurueck, test.json weg, Ergebnis abgebrochen
+    f, g, o = neu(residual=300.0, prio=20.0)
+    so_ = os.path.join(o, 'evcc_rahmen')
+    http0_ = f.http
+
+    def http_ab(m_, u_, to_):
+        r_ = http0_(m_, u_, to_)
+        if m_ == 'POST' and u_.endswith('/400'):
+            raise KeyboardInterrupt('Signal 15')
+        return r_
+    try:
+        r = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=http_ab, schlaf=f.schlaf, sperre_ordner=so_)
+    except KeyboardInterrupt:   # der Abbruch darf nie aus dem Test heraus (sonst kein Ergebnis, kein BEFUND)
+        r = {'ok': 'durchgereicht'}
+    chk('R18e Signal nach dem Heben -> zurueck auf 300, test.json weg, abgebrochen (%s, %s)' % (f.post, r.get('grund')),
+        r.get('ok') is False and 'abgebrochen' in str(r.get('grund')) and f.st['residualPower'] == 300.0 and not os.path.exists(os.path.join(so_, 'test.json')))
+    # R18f Signal in der Wartezeit -> KEIN TEST, nichts gestellt, test.json weg
+    f, g, o = neu(residual=300.0, prio=20.0)
+    so_ = os.path.join(o, 'evcc_rahmen')
+
+    def schlaf_ab(x):
+        raise KeyboardInterrupt('Signal 15')
+    r = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=f.http, schlaf=schlaf_ab, sperre_ordner=so_, bericht=os.path.join(o, 'b'))
+    chk('R18f Signal in der Wartezeit -> KEIN TEST, nichts gesendet, test.json weg, kein Bericht (%s, %s)' % (f.post, r.get('grund')),
+        r.get('ok') is False and str(r.get('grund')).startswith('KEIN TEST') and f.post == [] and not os.path.exists(os.path.join(so_, 'test.json'))
+        and r.get('bericht') is None)
+    # R18g RAHMEN_TEST_SPUR_V1: der Test starb gehoben (SIGKILL), Sperre abgelaufen -> der Treiber nimmt den Wert als seinen und frei setzt zurueck
+    for scharf_vor in (False, True):
+        f, g, o = neu(residual=300.0, prio=20.0)
+        g.ablage = os.path.join(o, 'evcc_rahmen')
+        rahmen.atomar(os.path.join(o, 'waechter.json'), {'fassung': 'WAERME_WAECHTER_V1', 'stand': rahmen._dt.datetime.fromtimestamp(f.t, rahmen._dt.timezone.utc).isoformat(), 'rahmen': 'RAHMEN_WAECHTER_V1'})
+        v_ = {'residual': 300.0, 'prio': 20.0}
+        if scharf_vor:
+            absicht('rahmen', 2500, 30)
+            lauf(g, o)
+            v_ = {'residual': 2800.0, 'prio': 30.0}
+        f.st['residualPower'] = v_['residual'] + 100
+        rahmen.atomar(os.path.join(o, 'evcc_rahmen', 'test.json'), {'fassung': 'STELLWEG_TEST_V1', 'stellweg': 'evcc_rahmen', 'bis': rahmen.iso(rahmen.jetzt() - rahmen._dt.timedelta(minutes=1)),
+                                                                   'gesendet': {'residual': v_['residual'] + 100, 'prio': v_['prio']}, 'vorher': v_})
+        absicht('frei')
+        n0_ = len(f.post)
+        e = lauf(g, o, dt_s=30)
+        chk('R18g%s Spur eines toten Tests -> keine Hand, frei setzt 300 W / 20 %% zurueck, test.json weg (%s, %s)' % ('2' if scharf_vor else '', e.get('status'), f.post[n0_:]),
+            not str(e.get('status')).startswith('PAUSE') and f.st['residualPower'] == 300.0 and f.st['prioritySoc'] == 20.0
+            and not os.path.exists(os.path.join(o, 'evcc_rahmen', 'test.json')))
+    # R18h Rueckzug (beenden) waehrend der Sperre schreibt nicht; nach dem Test (Spur) nimmt beenden die gehobene Reserve zurueck
+    f, g, o = neu(residual=300.0, prio=20.0)
+    g.ablage = os.path.join(o, 'evcc_rahmen')
+    z_ = {'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': {'residual': 2800.0, 'prio': 30.0}}}
+    f.st['residualPower'], f.st['prioritySoc'] = 2900.0, 30.0
+    rahmen.atomar(os.path.join(o, 'evcc_rahmen', 'test.json'), {'fassung': 'STELLWEG_TEST_V1', 'stellweg': 'evcc_rahmen', 'bis': rahmen.iso(rahmen.jetzt() + rahmen._dt.timedelta(minutes=10)),
+                                                               'gesendet': {'residual': 2900.0, 'prio': 30.0}, 'vorher': {'residual': 2800.0, 'prio': 30.0}})
+    b1_ = g.beenden(z_)
+    chk('R18h beenden waehrend des Tests -> nichts gesendet (%s, %s)' % (b1_.get('text'), f.post), f.post == [] and b1_.get('gesendet') is False)
+    rahmen.atomar(os.path.join(o, 'evcc_rahmen', 'test.json'), {'fassung': 'STELLWEG_TEST_V1', 'stellweg': 'evcc_rahmen', 'bis': rahmen.iso(rahmen.jetzt() - rahmen._dt.timedelta(minutes=1)),
+                                                               'gesendet': {'residual': 2900.0, 'prio': 30.0}, 'vorher': {'residual': 2800.0, 'prio': 30.0}})
+    g.beenden(z_)
+    chk('R18h2 beenden nach totem Test -> 300 W / 20 %% (%s)' % f.post, f.st['residualPower'] == 300.0 and f.st['prioritySoc'] == 20.0)
+    f, g, o = neu(residual=400.0, prio=20.0)   # R18h3: der Treiber hatte nichts gestellt (wir leer), der Test starb gehoben -- nur die Spur kennt den Wert davor
+    g.ablage = os.path.join(o, 'evcc_rahmen')
+    rahmen.atomar(os.path.join(o, 'evcc_rahmen', 'test.json'), {'fassung': 'STELLWEG_TEST_V1', 'stellweg': 'evcc_rahmen', 'bis': rahmen.iso(rahmen.jetzt() - rahmen._dt.timedelta(minutes=1)),
+                                                               'gesendet': {'residual': 400.0, 'prio': 20.0}, 'vorher': {'residual': 300.0, 'prio': 20.0}})
+    g.beenden({})
+    chk('R18h3 beenden, wir leer, Spur -> zurueck auf 300 W (%s)' % f.post, f.st['residualPower'] == 300.0)
     # R16 RAHMEN_LUECKE_V1: der Treiber stand > 300 s, der Waechter setzte auf den Menschen zurueck -> keine Hand, keine Pause, der Plan hebt wieder
     f, g, o = neu(residual=300.0, prio=20.0)
     absicht('rahmen', 2500, 30)

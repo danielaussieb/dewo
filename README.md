@@ -18,7 +18,7 @@ Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
 - **Die ersten Wochen lernt es:** wie dein Haus W&auml;rme braucht und wie viel Strom das Dach bringt, lernt die Steuerung aus deinen
   eigenen Werten. Am Anfang sind Plan und Prognose deshalb grob.
 
-## Stand dieser Fassung (App 0.29.0, Integration 1.27.0) &ndash; ein Pilot
+## Stand dieser Fassung (App 0.30.0, Integration 1.27.0) &ndash; ein Pilot
 
 - L&auml;uft seit Monaten an einem Standort mit eigenem Rechner; an einem fremden Standort ist sie ein **Pilot**.
 - Installation, Einrichtung (Dialog), die Seite &bdquo;Strom + W&auml;rme&ldquo;, Ger&auml;te mit Schalt-Test, &bdquo;Anhalten&ldquo; und **&bdquo;Protokoll herunterladen&ldquo;**

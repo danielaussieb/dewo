@@ -250,7 +250,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V25'   # EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V26'   # RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -363,6 +363,7 @@ KATALOG_EIN_REFERENZ = [   # EINSTELLUNG_DA_V1, nur Selbsttest: (id, Entity der 
     ('akku_reserve_pct', 'input_number.wp_akku_reserve', True), ('d2_reserve_pct', 'input_number.ecoflow_ost_reserve_pct', False),
     ('schutz_pct', None, False), ('netzladen_max_ct', None, False),   # V18: Katalog V38 (Speicher-Schutz, ohne Rolle -- die App haelt sie)
     ('evcc_reserve_max_w', None, False)]   # 20c EVCC_RAHMEN_V1 (Katalog V39): die evcc-Reserve fuer eine startende WP (ohne Rolle -- die App haelt sie)
+RAHMEN_TEST_APP = True   # RAHMEN_APP_V1 (Thread B, nach Paket 24): POST /api/v1/stellweg_test auch fuer den Stellweg evcc_rahmen mit Steller eigen -- Werkzeug basis/treiber_evcc.py --rahmen-test (Bericht steller eigen), Selbst-Erneuerung wie die Waerme. Rueckweg: sed -i 's/^RAHMEN_TEST_APP = True/RAHMEN_TEST_APP = False/' motor/motor.py
 EVCC_TEST_SKRIPT = os.path.join('basis', 'treiber_evcc.py')   # WAERME_TEST_APP_V1: neben motor/ (App: /app/basis)
 TEST_SKRIPT = os.path.join('werkzeug', 'stellweg_test_ha.py')   # STELLWEG_TEST_APP_V1: neben motor/ (App: /app/werkzeug)
 TEST_LAUF_DATEI = 'test_lauf.json'          # STELLWEG_TEST_APP_V1: ~/motor/lauf/, der letzte Test je Stellweg (nach einem Neustart)
@@ -3101,6 +3102,8 @@ class Motor:
                  if isinstance(e.get('stellweg'), str) and e.get('app') and e.get('steller') == 'ha_profil']
             if ERNEUERN_EVCC_APP and EVCC_WAERME_TEST:   # ERNEUERN_EVCC_APP_V1: auch die Stellwege, die evcc allein stellt (Steller evcc)
                 K += [(sw_, 'evcc') for sw_ in sorted(sws) if isinstance(sw_, str) and self._evcc_allein(sw_)]
+            if ERNEUERN_EVCC_APP and RAHMEN_TEST_APP:   # RAHMEN_APP_V1: auch der Rahmen (Steller eigen)
+                K += [(sw_, 'eigen') for sw_ in sorted(sws) if isinstance(sw_, str) and self._evcc_rahmen(sw_)]
             for sw, steller_ in K:
                 if not (isinstance(sws.get(sw), dict) and sws[sw].get('scharf') is True):
                     continue
@@ -3137,6 +3140,15 @@ class Motor:
         except Exception:   # noqa: BLE001
             return False
 
+    def _evcc_rahmen(self, name):   # RAHMEN_APP_V1
+        """ist name der Stellweg evcc_rahmen des Katalogs mit Steller eigen laut basis.anlage? Wirft nie."""
+        try:
+            b_ = self._basis_holen()
+            return (name == 'evcc_rahmen' and b_ is not None and isinstance((b_[0].katalog().get('stellwege') or {}).get(name), dict)
+                    and b_[0].stellweg(name).get('steller') == 'eigen')
+        except Exception:   # noqa: BLE001
+            return False
+
     def stellweg_test_starten(self, body):   # STELLWEG_TEST_APP_V1 (BAU2B_V1 par. 3)
         """POST /api/v1/stellweg_test {stellweg, von?} -> (code, Antwort)."""
         name = body.get('stellweg')
@@ -3146,6 +3158,8 @@ class Motor:
         if von is None or len(str(body.get('von') or '')) > VON_MAX:
             return 400, {'ok': False, 'fehler': 'von ist kein Text oder l\u00e4nger als %d Zeichen' % VON_MAX}
         ev_ = self._evcc_allein(name) if EVCC_WAERME_TEST else False   # WAERME_TEST_APP_V1
+        er_ = (not ev_) and RAHMEN_TEST_APP and self._evcc_rahmen(name)   # RAHMEN_APP_V1
+        ev_ = ev_ or er_
         T = None if ev_ else self._geraete()
         e = next((x for x in (T or {}).get('geraete') or [] if x.get('stellweg') == name and x.get('app') and x.get('steller') == 'ha_profil'), None)
         if e is None and not ev_:
@@ -3183,8 +3197,8 @@ class Motor:
             for k_ in ('HASS_URL', 'HASS_TOKEN', 'SUPERVISOR_TOKEN', 'HASSIO_TOKEN'):   # der Zugang nur aus ~/.wp_env (wie der Motor)
                 env.pop(k_, None)
             if ev_:   # WAERME_TEST_APP_V1: now -> off am Waerme-Ladepunkt; die Adresse nur in der Umgebung (EVCC_URL wie der Motor), nie auf der Kommandozeile
-                cmd = [sys.executable, '-B', skript, '--waerme-test', '--ausfuehren', '--bericht', os.path.join(self.home, 'einrichtung', 'stellweg_test')] + (
-                    ['--erneuern', '--treiber-heim', self.steller_home, '--stellweg', name] if erneuern else [])   # ERNEUERN_EVCC_APP_V1 (ZP 11: der Name)
+                cmd = [sys.executable, '-B', skript, '--rahmen-test' if er_ else '--waerme-test', '--ausfuehren', '--bericht', os.path.join(self.home, 'einrichtung', 'stellweg_test')] + (
+                    ['--erneuern', '--treiber-heim', self.steller_home, '--stellweg', name] if erneuern else [])   # ERNEUERN_EVCC_APP_V1 (ZP 11: der Name); RAHMEN_APP_V1: --rahmen-test
                 try:   # ZP 12: dieselbe Quelle und Form wie der Zustand (Umgebung vor ~/.wp_env, nur http://host[:port])
                     from basis import zugang as z_, treiber_evcc as te_
                     u_ = str(z_.umgebung(pfad=os.path.join(self.home, '.wp_env')).get('EVCC_URL') or '').strip()
@@ -7333,6 +7347,44 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
                 os.environ['EVCC_URL'] = eu_
             rc_[0] = 0
             m.tests_ernten()
+        # (5b2) RAHMEN_APP_V1: Stellweg evcc_rahmen mit Steller eigen -> basis/treiber_evcc.py --rahmen-test, Adresse nur in der Umgebung, Erneuern wie die Waerme
+        er0_, ea0_, eu_ = m._evcc_rahmen, m._evcc_allein, os.environ.pop('EVCC_URL', None)
+        m._evcc_rahmen = lambda n_: n_ == 'evcc_rahmen'
+        m._evcc_allein = lambda n_: False
+        try:
+            rc_[0] = None
+            n0_ = len(starts)
+            st_w = post(STELLWEG_TEST_PFAD, {'stellweg': 'evcc_rahmen'})
+            ck(st_w[0] == 409 and len(starts) == n0_, 'RAHMEN_APP_V1 ohne EVCC_URL -> 409, kein Start (%s)' % (st_w,))
+            os.environ['EVCC_URL'] = 'http://192.0.2.77:7070'
+            st_w = post(STELLWEG_TEST_PFAD, {'stellweg': 'evcc_rahmen'})
+            c_, e_ = starts[-1] if len(starts) > n0_ else ([], {})
+            ck(st_w[0] == 200 and c_[3:] == ['--rahmen-test', '--ausfuehren', '--bericht', os.path.join(hs, 'einrichtung', 'stellweg_test')]
+               and not any('192.0.2.77' in str(x_) for x_ in c_) and e_.get('EVCC_URL') == 'http://192.0.2.77:7070',
+               'RAHMEN_APP_V1 Start: --rahmen-test --ausfuehren --bericht, Adresse nur in der Umgebung (%s)' % (c_[3:],))
+            rc_[0] = 0
+            m.tests_ernten()
+            rc_[0] = None
+            j[0] = time.mktime((lt_.tm_year, lt_.tm_mon, lt_.tm_mday, 12, 0, 0, 0, 0, -1))
+            schutz_atomar(sc, {'fassung': SCHARF_FASSUNG, 'stellwege': {'evcc_rahmen': {'scharf': True, 'seit': jetzt_iso(j[0]), 'von': 'T'}}})
+            r_e = m.tests_erneuern()
+            c_, e_ = starts[-1]
+            ck(r_e == 'evcc_rahmen' and c_[3:5] == ['--rahmen-test', '--ausfuehren'] and c_[-5:] == ['--erneuern', '--treiber-heim', kh, '--stellweg', 'evcc_rahmen'],
+               'RAHMEN_APP_V1 Rahmen scharf ohne Test -> --rahmen-test --erneuern --treiber-heim (%s)' % (c_[3:],))
+            rc_[0] = 0
+            m.tests_ernten()
+            schutz_atomar(sc, sch_aus)
+            j[0] = j0_
+            m._evcc_rahmen = lambda n_: False
+            n1_ = len(starts)
+            ck(post(STELLWEG_TEST_PFAD, {'stellweg': 'evcc_rahmen'})[0] == 400 and len(starts) == n1_, 'RAHMEN_APP_V1 Steller nicht eigen -> 400 wie bisher')
+        finally:
+            m._evcc_rahmen, m._evcc_allein = er0_, ea0_
+            os.environ.pop('EVCC_URL', None)
+            if eu_ is not None:
+                os.environ['EVCC_URL'] = eu_
+            rc_[0] = 0
+            m.tests_ernten()
         # (5c) EVCC_WAERME_ZUSTAND_V1: Feld evcc_waerme nur mit einem Stellweg, den evcc allein stellt
         class _AE:
             st = 'evcc'
@@ -7397,6 +7449,9 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
             os.remove(wp_)
             m._waechter_t = None
             ck(m._evcc_allein('sg_ready') is True and m._evcc_allein('hausakku') is False, 'WAERME_TEST_APP_V1 _evcc_allein: allein.evcc + Steller evcc ja, ohne allein nein')
+            _AE.st = 'eigen'
+            ck(m._evcc_rahmen('evcc_rahmen') is False, 'RAHMEN_APP_V1 _evcc_rahmen: ohne evcc_rahmen im Katalog nein')
+            _AE.st = 'evcc'
             _AE.st = 'eigen'
             ck('evcc_waerme' not in m.zustand(), 'EVCC_WAERME_ZUSTAND_V1 Steller nicht evcc -> kein Feld (byte-gleich)')
             json.dump({'waerme': {'nr': 3, 'titel': 'WP', 'wir': 'now'}}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w'))
@@ -7469,6 +7524,10 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
             _AR.st = 'evcc'
             json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': None}}, open(rz_, 'w'))
             ck('evcc_rahmen' not in m.zustand(), 'RAHMEN_WAECHTER_V1 Steller evcc, nichts von uns -> kein Feld (byte-gleich)')
+            ck(m._evcc_rahmen('evcc_rahmen') is False, 'RAHMEN_APP_V1 _evcc_rahmen: Steller evcc -> nein')
+            _AR.st = 'eigen'
+            ck(m._evcc_rahmen('evcc_rahmen') is True and m._evcc_rahmen('hausakku') is False, 'RAHMEN_APP_V1 _evcc_rahmen: Steller eigen ja, anderer Name nein')
+            _AR.st = 'evcc'
             json.dump({'rahmen': {'mensch': {'residual': 300.0, 'prio': 20.0}, 'wir': {'residual': 2800.0, 'prio': 20.0}, 'wir_seit': 5.0}}, open(rz_, 'w'))
             er_ = m.zustand()['evcc_rahmen']['evcc_rahmen']
             ck(er_.get('verwaist') is True and er_['alter_s'] is None and er_['wir'] == {'residual': [2800.0, 300.0]}, 'RAHMEN_WAECHTER_V1 Steller gewechselt, unser Wert steht -> verwaist (%s)' % er_)

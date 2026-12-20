@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V35, 20.12.2026, App 0.30.0, Paket 25: Rahmen fuer evcc im Lauf der App (EVCC_RAHMEN_APP_V1), Motor V26; davor APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
 fuer den Waechter V13) und Zugaenge ohne Datei (konfig_datei, ZUGANG_APP_V1); sonst Marke der Fassung. Vorher APP_START_V29, 19.12.2026, App 0.24.0, Paket 20b: Marke der Fassung -- Motor V21
 ERNEUERN_APP_V1 und Werkzeug ERNEUERN_V1 erneuern den Schalt-Test eines eingeschalteten Geraets; start.py selbst unveraendert. Vorher APP_START_V28, 19.12.2026, App 0.23.0, Paket 20a P1; Schalter UEBERNAHME_APP unten,
 Rueckweg sed auf False -- dann wie V27):
@@ -424,7 +424,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V34'   # V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V35'   # V35 Paket 25 (App 0.30.0: Rahmen fuer evcc im Lauf der App, Motor V26); V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -1703,6 +1703,12 @@ EVCC_WAERME_STELLER = 'evcc'
 EVCC_WAERME_SKRIPT = 'basis/treiber_evcc'                # im Kettenheim (Code des Pakets bzw. der Stuetze)
 EVCC_WAERME_LOG = 'treiber/evcc_waerme.log'              # im Kettenheim
 EVCC_WAERME_MARKEN = ('EINMAL_OHNE_BEENDEN_V1', 'RUECKZUG_V1', 'EVCC_WAERME_V1')   # ohne alle drei im Treiber: kein --scharf (nur Rueckzug bzw. Schatten)
+EVCC_RAHMEN_APP = True   # EVCC_RAHMEN_APP_V1 (Thread B, nach Paket 24): der Stellweg evcc_rahmen mit Steller eigen laeuft im selben evcc-Lauf (Marker, Test mit
+                         # Steller eigen, T4, Rueckzug wie die Waerme). Rueckweg: sed -i 's/^EVCC_RAHMEN_APP = True/EVCC_RAHMEN_APP = False/' start.py
+                         # (kein Rahmen-Lauf; der Waechter in HA nimmt einen stehenden Rahmen zurueck)
+EVCC_RAHMEN_STELLWEG, EVCC_RAHMEN_STELLER = 'evcc_rahmen', 'eigen'
+EVCC_RAHMEN_MARKEN = ('\nRAHMEN_APP = True', 'RAHMEN_WAECHTER_V1')   # dazu fuer den Rahmen: --einmal ohne Beenden (der Schalter selbst, Zweitpruefer 5: nach dem
+                                                                      # Rueckweg RAHMEN_APP = False im Treiber nie --scharf), Rahmen nur mit Waechter in HA
 GERAETE_TEST_ORDNER = os.path.join(DATA, 'einrichtung', 'stellweg_test')   # wie motor.py test_bestanden (HOME des Motors der App = /data)
 GERAETE_TEST_TAGE, GERAETE_TEST_VOR_S = 30, 300          # wie motor.py TEST_TAGE, TEST_VOR_S
 TOR_GERAETE_AB = 5                                       # schreibtor.py ab V5 (GERAETE_GLIEDER_V1) kennt die Glieder der Geraete
@@ -1857,6 +1863,11 @@ def evcc_quelle_lauf(hole, lege, jetzt, tz):
     return out
 
 
+def evcc_steller(sw):
+    """EVCC_RAHMEN_APP_V1: der Steller, mit dem ein evcc-Stellweg der App getestet und gefuehrt wird. Rein."""
+    return EVCC_RAHMEN_STELLER if sw == EVCC_RAHMEN_STELLWEG else EVCC_WAERME_STELLER
+
+
 def evcc_waerme_stellwege(ad):
     """EVCC_WAERME_APP_V1: die Stellwege des Standorts ad, die evcc allein stellt (Katalog stellwege.<sw>.allein.evcc und Steller evcc laut
     basis.anlage) -> {stellweg: nicht_scharf-Grund bzw. Befund von pruefe() an diesem Stellweg, oder None}. Ohne Schalter, ohne evcc oder bei einem Fehler: {}. Wirft nie."""
@@ -1877,6 +1888,10 @@ def evcc_waerme_stellwege(ad):
                     bef = a_.pruefe() if bef is None else bef   # ALLEIN_V1: ein Befund am Stellweg (z. B. Ziel netz_fuer_wp nie) sperrt wie nicht_scharf
                     b_ = [x for x in bef if x.startswith('Stellweg %s:' % n_)]
                     out[n_] = (ns.get(n_) if isinstance(ns, dict) else None) or (b_[0][:200] if b_ else None)
+        if EVCC_RAHMEN_APP and isinstance(K.get(EVCC_RAHMEN_STELLWEG), dict) and a_.stellweg(EVCC_RAHMEN_STELLWEG).get('steller') == EVCC_RAHMEN_STELLER:   # EVCC_RAHMEN_APP_V1
+            bef = a_.pruefe() if bef is None else bef
+            b_ = [x for x in bef if x.startswith('Stellweg %s:' % EVCC_RAHMEN_STELLWEG)]
+            out[EVCC_RAHMEN_STELLWEG] = (ns.get(EVCC_RAHMEN_STELLWEG) if isinstance(ns, dict) else None) or (b_[0][:200] if len(b_) else None)
         return out
     except Exception:   # noqa: BLE001
         return {}
@@ -1960,7 +1975,8 @@ def geraete_tests_holen(stellwege, konfig=None, ziel=None):
             with open(os.path.join(q, f), 'rb') as fh:
                 b = fh.read(262145)
             B = json.loads(b.decode('utf-8'))
-            if not (isinstance(B, dict) and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('stellweg') == m.group(1) and B.get('steller') in (GERAETE_STELLER, EVCC_WAERME_STELLER)   # EVCC_WAERME_APP_V1
+            if not (isinstance(B, dict) and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('stellweg') == m.group(1) and (B.get('steller') in (GERAETE_STELLER, EVCC_WAERME_STELLER)
+                                                                                                                        or (EVCC_RAHMEN_APP and m.group(1) == EVCC_RAHMEN_STELLWEG and B.get('steller') == EVCC_RAHMEN_STELLER))   # EVCC_WAERME_APP_V1; EVCC_RAHMEN_APP_V1
                     and B.get('ergebnis') == 'bestanden'):
                 continue
             zp = os.path.join(z, f)
@@ -4675,8 +4691,8 @@ class Schatten:
             app = [e for e in (T or {}).get('geraete') or [] if e.get('app')]
             EV = evcc_waerme_stellwege(ad)   # EVCC_WAERME_APP_V1: Stellwege, die evcc allein stellt -- im selben Lauf, eigener Treiber
             for sw_, ns_ in EV.items():
-                G['geraete'][sw_] = {'id': 'evcc_' + sw_, 'name': 'W\u00e4rmepumpe \u00fcber evcc' if sw_ == 'sg_ready' else '%s \u00fcber evcc' % sw_,
-                                     'steller': EVCC_WAERME_STELLER, 'marker': False, 'test': None, 'grund': ns_ and 'nicht_scharf: %s' % ns_ or None}
+                G['geraete'][sw_] = {'id': 'evcc_' + sw_, 'name': 'W\u00e4rmepumpe \u00fcber evcc' if sw_ == 'sg_ready' else 'Rahmen f\u00fcr evcc' if sw_ == EVCC_RAHMEN_STELLWEG else '%s \u00fcber evcc' % sw_,
+                                     'steller': evcc_steller(sw_), 'marker': False, 'test': None, 'grund': ns_ and 'nicht_scharf: %s' % ns_ or None}
             if EV:   # ZP 7: ohne evcc-Stellweg kein Schluessel (Auskunft wie vorher)
                 G['evcc'] = sorted(EV)
             G['zeigen'] = bool(an) or bool(G['geraete'])
@@ -4745,13 +4761,13 @@ class Schatten:
                     G['marker'].append(sw)
             for sw_, ns_ in EV.items():   # EVCC_WAERME_APP_V1: derselbe Weg wie ein Geraet, Test mit Steller evcc
                 E = G['geraete'][sw_]
-                E['test'] = geraet_test_bestanden(sw_, steller=EVCC_WAERME_STELLER)
+                E['test'] = geraet_test_bestanden(sw_, steller=evcc_steller(sw_))   # EVCC_RAHMEN_APP_V1: der Rahmen mit Steller eigen
                 if ns_:
                     E['grund'] = 'nicht_scharf: %s' % ns_
                 elif G.get('evcc_grund'):
                     E['grund'] = G['evcc_grund']
                 elif E['test'] is None:
-                    E['grund'] = 'kein bestandener Stellweg-Test (Steller %s, %d Tage) -- der Treiber rechnet im Schatten' % (EVCC_WAERME_STELLER, GERAETE_TEST_TAGE)
+                    E['grund'] = 'kein bestandener Stellweg-Test (Steller %s, %d Tage) -- der Treiber rechnet im Schatten' % (evcc_steller(sw_), GERAETE_TEST_TAGE)
                 else:
                     E['marker'] = True
                     G['marker'].append(sw_)
@@ -4803,13 +4819,14 @@ class Schatten:
                           'RUECKZUG_V1 blieben eigene Werte nach dem Wegfall des Markers stehen) -- er laeuft nur im Schatten' % ' und '.join(fehlt))
         return M
 
-    def evcc_marken(self):
-        """EVCC_WAERME_APP_V1: traegt basis/treiber_evcc.py im Kettenheim EVCC_WAERME_MARKEN? -> {scharf, rueckzug, grund}. Wirft nie."""
+    def evcc_marken(self, rahmen_=False):
+        """EVCC_WAERME_APP_V1: traegt basis/treiber_evcc.py im Kettenheim EVCC_WAERME_MARKEN (mit dem Rahmen, EVCC_RAHMEN_APP_V1: auch EVCC_RAHMEN_MARKEN)?
+        -> {scharf, rueckzug, grund}. Wirft nie."""
         try:
             b = _heim_lesen(EVCC_WAERME_SKRIPT + '.py')[:4 * 1024 * 1024]
         except (OSError, SchattenFehler) as x:
             return {'scharf': False, 'rueckzug': False, 'grund': '%s.py nicht lesbar (%s)' % (EVCC_WAERME_SKRIPT, type(x).__name__)}
-        fehlt = [m_ for m_ in EVCC_WAERME_MARKEN if m_.encode('ascii') not in b]
+        fehlt = [m_.strip() for m_ in EVCC_WAERME_MARKEN + (EVCC_RAHMEN_MARKEN if rahmen_ and EVCC_RAHMEN_APP else ()) if m_.encode('ascii') not in b]
         return {'scharf': not fehlt, 'rueckzug': 'RUECKZUG_V1' not in fehlt and 'EINMAL_OHNE_BEENDEN_V1' not in fehlt,
                 'grund': ('der evcc-Treiber traegt %s nicht -- er laeuft nur im Schatten' % ', '.join(fehlt)) if fehlt else None}
 
@@ -4851,6 +4868,7 @@ class Schatten:
             EV = list(G.get('evcc') or [])   # EVCC_WAERME_APP_V1
             ha_ = [s_ for s_, E_ in G['geraete'].items() if s_ not in EV and E_.get('steller') == GERAETE_STELLER]
             ME = self.evcc_marken() if EV else {'scharf': False, 'rueckzug': False, 'grund': None}
+            MR = self.evcc_marken(EVCC_RAHMEN_STELLWEG in EV) if EVCC_RAHMEN_STELLWEG in EV else ME   # EVCC_RAHMEN_APP_V1 (Zweitpruefer 6): die Marken je Stellweg
             rz_ = bool(G.get('rueckzug') and M['rueckzug'])   # RUECKZUG_V1: der Treiber kennt --rueckzug und der Lauf ist moeglich
             rz_e = bool(EV and G.get('rueckzug') and ME['rueckzug'] and not G.get('evcc_grund'))   # EVCC_WAERME_APP_V1
             if not G['laeuft'] and not rz_ and not rz_e:
@@ -4860,11 +4878,13 @@ class Schatten:
                 return
             ok_m = bool(G['laeuft'] and M['einmal'] and M['rueckzug'])
             ok_e = bool(G['laeuft'] and ME['scharf'])   # EVCC_WAERME_APP_V1: der evcc-Treiber traegt alle drei Marken
-            weg_ = [s_ for s_ in G['marker'] if (s_ in EV and not ok_e) or (s_ not in EV and not ok_m)]
+            ok_r = bool(G['laeuft'] and MR['scharf'])   # EVCC_RAHMEN_APP_V1: fuer den Rahmen dazu seine Marken
+            ok_ev = {s_: (ok_r if s_ == EVCC_RAHMEN_STELLWEG else ok_e) for s_ in EV}
+            weg_ = [s_ for s_ in G['marker'] if (s_ in EV and not ok_ev[s_]) or (s_ not in EV and not ok_m)]
             if weg_:   # ohne Marken bzw. ohne freie Lage nie scharf: keine Marker, kein --scharf, keine scharf-Datei (je Treiber)
                 G['schatten'], G['marker'] = sorted(set(G['schatten']) | set(weg_)), [s_ for s_ in G['marker'] if s_ not in weg_]
-            if (ha_ and not ok_m) or (EV and not ok_e):   # ZP 6: der Grund wie vorher, auch ohne Marker zum Raeumen
-                G['scharf_grund'] = ((M['grund'] if (ha_ and not ok_m) else ME['grund']) or '-') if G['laeuft'] else 'nur Rueckzug: %s' % (G['grund'] or '-')
+            if (ha_ and not ok_m) or (EV and not all(ok_ev.values())):   # ZP 6: der Grund wie vorher, auch ohne Marker zum Raeumen
+                G['scharf_grund'] = ((M['grund'] if (ha_ and not ok_m) else ME['grund'] if not ME['scharf'] else MR['grund']) or '-') if G['laeuft'] else 'nur Rueckzug: %s' % (G['grund'] or '-')
             bleibt = self.geraete_marker(G['marker'])
             if bleibt:
                 raise SchattenFehler('Marker nicht weggeraeumt: %s' % ', '.join(bleibt)[:120])
@@ -4899,7 +4919,7 @@ class Schatten:
                     env_e = dict(env, EVCC_URL=u_)   # die Adresse nie auf der Kommandozeile (wie EVCC_DATEI_V1 des Lesetors)
                     env_e.pop('SCHREIB_URL', None)
                     for sw_ in EV:
-                        arg_e = ('--lauf', '--stellweg', sw_, '--einmal', '--rueckzug') + (('--scharf',) if ok_e else ())
+                        arg_e = ('--lauf', '--stellweg', sw_, '--einmal', '--rueckzug') + (('--scharf',) if ok_ev[sw_] else ())
                         rc_e, d_e = self.skript(EVCC_WAERME_SKRIPT, GERAETE_ZEIT_S, EVCC_WAERME_LOG, 'a', (), arg_e, env=env_e)
                         dauer = (dauer or 0.0) + (d_e or 0.0)
                         rec.setdefault('evcc', {})[sw_] = rc_e if isinstance(rc_e, int) else str(rc_e)
