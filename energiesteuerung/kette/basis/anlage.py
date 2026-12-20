@@ -1241,7 +1241,9 @@ _GERAET_PFLICHT = ('fassung', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'r
 _SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige')
 _LEISTUNG_ARTEN = ('fest', 'stufen', 'stufenlos')
 _ZIEL_PFLICHT = {'temperatur_halten': ('fuehler', 'hysterese_k'), 'waerme_verschieben': ('quelle', 'ziel', 'gefaelle_min_k', 'hoechstens'), 'sollwert': (),
-                 'einmal': ('fertig_bis', 'kwh'), 'ueberschuss': ('budget_kwh_tag',), 'speicher': ()}   # GERAET_V1 par. 2.3 (speicher: Felder mit Bau 1b)
+                 'einmal': ('fertig_bis', 'kwh'), 'ueberschuss': ('budget_kwh_tag',), 'speicher': (),
+                 'frist': ('alle_tage', 'dauer_min', 'kwh', 'fertig_bis')}   # GERAET_V1 par. 2.3 (speicher: Felder mit Bau 1b); frist: FRIST_V1 (19.12.2026, Verteiler V147)
+FRIST = True   # FRIST_V1: ziel art frist (Aufgabe mit Frist). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/anlage.py (dann ist frist ein Befund)
 _OPS = ('==', '!=', '<', '<=', '>', '>=', 'in', 'nicht_in')   # GERAET_V1 par. 2.6
 _BED_SCHLUESSEL = ('entity', 'attribut', 'op', 'wert', 'seit_min', 'frisch_min', 'unlesbar', 'text')
 _VERWEIS_SCHLUESSEL = ('entity', 'attribut', 'vorgabe')
@@ -1881,6 +1883,36 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
             f += _einmal_v2_fehler(zi, wo, vl, v2, ka, sch, le)   # ANLAGE_V23 GERAET_V2_V1
         elif za == 'ueberschuss':
             f += _wert_fehler(zi['budget_kwh_tag'], wo + ': ziel budget_kwh_tag', vl, ab0=True)
+        elif za == 'frist':   # FRIST_V1: spaetestens alle alle_tage Tage ein Lauf von dauer_min mit kwh, faellig bis fertig_bis
+            if not FRIST:
+                f.append('%s: ziel frist abgeschaltet (FRIST)' % wo)
+            if ka != 'schalter':
+                f.append('%s: ziel frist nur mit schalten art schalter' % wo)
+            for k_, lo_, hi_ in (('alle_tage', 1, 60), ('dauer_min', 15, 1440)):
+                v_ = zi[k_]
+                x_ = v_.get('vorgabe') if _ist_verweis(v_) else v_
+                f += _wert_fehler(v_, wo + ': ziel ' + k_, vl)
+                if _zahl20(x_) and not lo_ <= x_ <= hi_:
+                    f.append('%s: ziel %s %r -- %d bis %d' % (wo, k_, x_, lo_, hi_))
+            f += _wert_fehler(zi['kwh'], wo + ': ziel kwh', vl, ab0=True)
+            fb = zi['fertig_bis']
+            if not (_ist_verweis(fb) or (isinstance(fb, str) and _HHMM.match(fb))):
+                f.append('%s: ziel fertig_bis %r -- HH:MM oder ein Verweis' % (wo, fb))
+            elif _ist_verweis(fb):
+                f += _verweis_fehler(fb, wo + ': ziel fertig_bis', vl)
+            if 'frueh_tage' in zi:   # FRIST_TEMP_V1: fruehestens nach so vielen Tagen (sonst die halbe Spanne)
+                v_ = zi['frueh_tage']; x_ = v_.get('vorgabe') if _ist_verweis(v_) else v_
+                f += _wert_fehler(v_, wo + ': ziel frueh_tage', vl)
+                if _zahl20(x_) and not (1 <= x_ <= 60):   # mehr als alle_tage gilt als alle_tage (der Plan nimmt das kleinere, der Satz sagt es)
+                    f.append('%s: ziel frueh_tage %r -- 1 bis 60' % (wo, x_))
+            if ('fuehler' in zi) != ('erledigt_c' in zi):
+                f.append('%s: ziel frist -- fuehler und erledigt_c nur zusammen' % wo)
+            elif 'fuehler' in zi:   # FRIST_TEMP_V1: erledigt, wenn der Fuehler die Temperatur erreicht
+                if zi['fuehler'] is None and not vl:
+                    f.append('%s: ziel fuehler ohne entity' % wo)
+                elif zi['fuehler'] is not None and not _eid_ok(zi['fuehler']):
+                    f.append('%s: ziel fuehler %r ist keine entity_id' % (wo, zi['fuehler']))
+                f += _wert_fehler(zi['erledigt_c'], wo + ': ziel erledigt_c', vl)
         elif za == 'speicher':   # ANLAGE_V22 SPEICHER_REGEL_V1
             f += _speicher_fehler(zi, wo, vl, sch if ka == 'schalter' else {})
     # 2.4 woraus
@@ -2480,6 +2512,59 @@ def _pruefe_ersatz():
     return f
 
 
+FRAGE_MAX = 45   # KURZ_V1: der Feldname im Dialog
+HILFE_SCHLUESSEL = ('art', 'beispiel', 'nicht', 'ausweg')   # HILFE_V1 (19.12.2026): die Rollenhilfe fuer Laien {art, beispiel[, nicht][, ausweg]}
+
+
+def _pruefe_hilfe():
+    """HILFE_V1: -> die Fehler der Rollenhilfe im Katalog. hilfe_arten {art: Wort} (nicht leer); jede Rolle traegt hilfe {art, beispiel[, nicht][, ausweg]}
+    mit art aus hilfe_arten und nicht leeren Texten; ein Eintrag einer anderen Gruppe traegt keine. Ohne hilfe_arten darf keine Rolle hilfe tragen."""
+    f = []; KA = katalog(); A = KA.get('hilfe_arten')
+    if 'hilfe_arten' not in KA:   # ein Katalog ohne Rollenhilfe (Test-Kataloge, vor HILFE_V1) bleibt gueltig, solange keine Rolle eine traegt
+        return ['%s: hilfe ohne hilfe_arten im Katalog' % k for k, e in sorted(KA['eintraege'].items()) if 'hilfe' in e]
+    if not isinstance(A, dict) or not A or any(not isinstance(k, str) or not isinstance(v, str) or not v.strip() for k, v in A.items()):
+        return ['hilfe_arten: statt {art: Wort} (nicht leer)']
+    for k, e in sorted(KA['eintraege'].items()):
+        h = e.get('hilfe')
+        if e.get('gruppe') != 'rolle':
+            if h is not None:
+                f.append('%s: hilfe nur an einer Rolle' % k)
+            continue
+        if not isinstance(h, dict) or sorted(set(h) - set(HILFE_SCHLUESSEL)) or not isinstance(h.get('art'), str) or h['art'] not in A or 'beispiel' not in h \
+                or any(not isinstance(h[x], str) or not h[x].strip().rstrip('.').strip() for x in h if x != 'art'):
+            f.append('%s: hilfe statt {art (eine aus hilfe_arten), beispiel[, nicht][, ausweg]} mit Text' % k)
+    gesehen = {}
+    for k, e in sorted(KA['eintraege'].items()):   # KURZ_V1: frage = der kurze Feldname im Dialog, nur an einer Rolle, hoechstens FRAGE_MAX Zeichen, eindeutig
+        if 'frage' not in e:
+            continue
+        q = e['frage']
+        if e.get('gruppe') != 'rolle' or not isinstance(q, str) or not q.strip() or len(q) > FRAGE_MAX:
+            f.append('%s: frage statt Text bis %d Zeichen an einer Rolle' % (k, FRAGE_MAX)); continue
+        if q.strip().lower() in gesehen:
+            f.append('%s: frage %r wie bei %s' % (k, q, gesehen[q.strip().lower()]))
+        gesehen[q.strip().lower()] = k
+    return f
+
+
+def hilfe_text(KAT, k):
+    """HILFE_V1: -> der Hilfetext einer Rolle fuer die Oberflaeche, eine Zeile: Art, Einheit, Beispiel, was nicht passt, Ausweg -- '' ohne gueltige hilfe.
+    Rein (nimmt den Katalog als Wert), wirft nie."""
+    try:
+        e = (KAT.get('eintraege') or {}).get(k) or {}; h = e.get('hilfe'); A = KAT.get('hilfe_arten') or {}
+        if not isinstance(h, dict) or not isinstance(A.get(h.get('art')), str) or not isinstance(h.get('beispiel'), str):
+            return ''
+        # KURZ_V1 (19.12.2026, Betreiber 22:52 'knackiger, kurz ... ohne dass Fragen aufkommen'): '<Art> in <Einheit>, z. B. <Beispiel>. Nicht: <...>. <Ausweg>'
+        t = A[h['art']] + (' in %s' % e['einheit'] if isinstance(e.get('einheit'), str) and e['einheit'] else '') + ', z. B. %s.' % h['beispiel'].rstrip('.')
+        if isinstance(h.get('nicht'), str) and h['nicht'].strip():
+            t += ' Nicht: %s.' % h['nicht'].rstrip('.')
+        if isinstance(h.get('ausweg'), str) and h['ausweg'].strip():
+            w_ = h['ausweg'].strip()
+            t += ' ' + (w_ if w_[-1] in '.?!' else w_ + '.')
+        return t
+    except Exception:   # noqa: BLE001
+        return ''
+
+
 # ---------------------------------------------------------------- ANLAGE_V23: Overlay der App, Einstellungen, Ziel optimierung
 APP_FASSUNG = 'ANLAGE_APP_V1'   # MERGE_APP_V1: das Overlay der App (BAU2B par. 1)
 _APP_SCHLUESSEL = ('fassung', 'stand', 'von', 'dinge_dazu', 'stellwege', 'ziele', 'einstellungen')
@@ -2831,6 +2916,7 @@ def pruefe():
     f += _pruefe_stellweg_dinge()   # ANLAGE_V20
     f += _pruefe_kennwerte()   # ANLAGE_V15
     f += _pruefe_ersatz()   # ANLAGE_V17
+    f += _pruefe_hilfe()   # HILFE_V1
     KB = katalog().get('bausteine') or {}; SB = standort().get('bausteine') or {}; Z0 = standort().get('zuordnung') or {}
     for b in SB:
         if b not in KB:
@@ -3164,7 +3250,7 @@ def pruefe_live_voll(zustaende, domains=None):
             continue
         at = s.get('attributes')
         ist = at.get('unit_of_measurement') if isinstance(at, dict) else None
-        if ist != soll:
+        if _einheit(ist) != _einheit(soll):   # EVCC_ZUERST_V1: gleiche Einheit in anderer Schreibweise (EUR = Euro-Zeichen) gilt
             f.append('%s: %s Einheit %r, Katalog %r' % (name, w, ist, soll))
         try:
             x = float(st); ok = math.isfinite(x)
@@ -3196,6 +3282,30 @@ def _trifft(wort, gefaltet):
     if not w:
         return False
     return ((' ' + w + ' ') if len(w) < 4 else (' ' + w)) in gefaltet
+
+
+EINHEIT_GLEICH = {'\u20ac/kWh': 'EUR/kWh', '\u20ac': 'EUR', 'ct/kWh': 'ct/kWh'}   # EVCC_ZUERST_V1: nur Schreibweisen derselben Einheit (nie ein anderer Massstab)
+
+
+def _einheit(u):
+    """EVCC_ZUERST_V1: Einheit -> ihre eine Schreibweise ('\u20ac/kWh' wie evcc schreibt = 'EUR/kWh' wie Tibber); sonst unveraendert."""
+    return EINHEIT_GLEICH.get(u, u) if isinstance(u, str) else u
+
+
+def _enthaelt(wort, gefaltet):
+    """RANKING_V1: steckt wort in einem Wort des gefalteten Texts (auch mitten drin: 'yieldtotal' enthaelt 'total')? Unter 4 Zeichen nur das ganze Wort."""
+    w = _falte(wort).strip()
+    if not w:
+        return False
+    if ' ' in w:   # ZWEIT_V1: mehrere Woerter -- als Folge im Text (vorher traf so ein Begriff nie)
+        return (' ' + w) in gefaltet
+    return ((' ' + w + ' ') in gefaltet) if len(w) < 4 else any(w in x for x in gefaltet.split())
+
+
+def _gruppen(L):
+    """RANKING_V1: ['a|b', 'c'] -> [['a', 'b'], ['c']] (wie _begriffe); kaputt -> []."""
+    G = [[x.strip() for x in g.split('|') if _falte(x).strip()] for g in L if isinstance(g, str)] if isinstance(L, list) else []
+    return [g for g in G if g]   # eine leere Gruppe zaehlt nicht (pruefe_hinweise meldet sie)
 
 
 def _begriffe(e):
@@ -3236,6 +3346,22 @@ def pruefe_hinweise():
                         f.append('%s: klasse kennt %r nicht (nur %s)' % (k, n, ', '.join(_KLASSEN)))
                     elif not isinstance(w, str) or not w.strip():
                         f.append('%s: klasse %s %r ist kein Text' % (k, n, w))
+        for feld in ('gegen_woerter', 'muss_woerter', 'evcc', 'bekannt', 'bekannt_integration'):   # RANKING_V1, EVCC_ZUERST_V1, ZWEIT_V1
+            if feld in e:
+                if e.get('gruppe') != 'rolle':
+                    f.append('%s: %s nur fuer die Gruppe rolle' % (k, feld))
+                elif not isinstance(e[feld], list) or not e[feld] or len(_gruppen(e[feld])) != len(e[feld]):
+                    f.append('%s: %s %r statt [Text, ...]' % (k, feld, e[feld]))
+        if e.get('gruppe') == 'rolle' and 'bekannt_integration' in e and 'bekannt' not in e:
+            f.append('%s: bekannt_integration ohne bekannt' % k)
+        eig_ = [_falte(x) for gruppe in _begriffe(e) for x in gruppe]   # ZWEIT_V1: ein eigenes Gegenwort, das ein eigenes Wort trifft, schliesst die Rolle selbst aus
+        for w in _gruppen(e.get('gegen_woerter')):
+            for x in w:
+                if any(_enthaelt(x, y) for y in eig_):
+                    f.append('%s: gegen_woerter %r trifft ein eigenes Wort' % (k, x))
+        if 'summe_von' in e and not (e.get('gruppe') == 'rolle' and isinstance(e['summe_von'], str)
+                                     and (katalog()['eintraege'].get(e['summe_von']) or {}).get('liste') is True):   # RANKING_V1
+            f.append('%s: summe_von %r nennt keine Liste' % (k, e['summe_von']))
         if 'woerter' in e:
             w = e['woerter']
             if not isinstance(w, list) or not w:
@@ -3253,6 +3379,20 @@ def pruefe_hinweise():
                     elif y in gesehen:
                         f.append('%s: woerter nennt %r doppelt' % (k, x.strip()))
                     gesehen.add(y)
+    RG = katalog().get('hilfe_regeln')   # RANKING_V1: {art: {gegen|muss: [Text, ...]}}, art aus hilfe_arten
+    if RG is not None:
+        HA_ = katalog().get('hilfe_arten') if isinstance(katalog().get('hilfe_arten'), dict) else {}
+        if not isinstance(RG, dict):
+            f.append('hilfe_regeln: %r statt {art: {gegen, muss}}' % (RG,))
+        else:
+            for n, r in sorted(RG.items(), key=lambda x: str(x[0])):
+                if n not in HA_:
+                    f.append('hilfe_regeln %s: keine Art unter hilfe_arten' % (n,))
+                if not isinstance(r, dict) or not r or set(r) - {'gegen', 'muss'}:
+                    f.append('hilfe_regeln %s: %r statt {gegen|muss: [Text, ...]}' % (n, r)); continue
+                for feld, L in sorted(r.items()):
+                    if not isinstance(L, list) or not L or len(_gruppen(L)) != len(L):
+                        f.append('hilfe_regeln %s: %s %r statt [Text, ...]' % (n, feld, L))
     for n in sorted(T, key=str):   # ANLAGE_V6
         if not isinstance(n, str) or not n.strip() or n in katalog()['eintraege']:
             f.append('teile %r: kein eigener Name (leer oder gleich einem Schluessel)' % (n,))
@@ -3303,6 +3443,8 @@ def _kandidaten(zustaende, fach=None):
         name = at.get('friendly_name')
         E.append((eid, eid.split('.', 1)[0], at, tot, str(st), x, _falte(name) if isinstance(name, str) else ' ', _falte(eid.split('.', 1)[1])))
     dk = {}   # ANLAGE_V9: (Rolle, Entity) -> Deckung, nur fuer die Reihenfolge
+    RG_ = katalog().get('hilfe_regeln') if isinstance(katalog().get('hilfe_regeln'), dict) else {}   # RANKING_V1
+    hinten = {}   # RANKING_V1: (Rolle, Entity) -> (passt nicht, ohne Wert) -- nach hinten
     zahl = lambda y: isinstance(y, (int, float)) and not isinstance(y, bool)
     R = {}
     for k, e in sorted(K.items()):
@@ -3314,12 +3456,30 @@ def _kandidaten(zustaende, fach=None):
         b = b if soll is not None and isinstance(b, list) and len(b) == 2 and all(y is None or zahl(y) for y in b) else None
         kl = e.get('klasse') if isinstance(e.get('klasse'), dict) else {}
         beg = _begriffe(e)
+        art_ = e['hilfe'].get('art') if isinstance(e.get('hilfe'), dict) else None
+        rg_ = RG_.get(art_) if isinstance(art_, str) else None   # RANKING_V1: Regeln je Art der Rolle (ZWEIT_V1: kaputte Art oder Regel wirft nicht)
+        rg_ = rg_ if isinstance(rg_, dict) else {}
+        eigen_ = [_falte(x) for gruppe in beg for x in gruppe]   # ZWEIT_V1: ein Gegenwort der Art, das ein eigenes Wort der Rolle trifft, gilt fuer sie nicht
+        gegen_ = _gruppen(e.get('gegen_woerter')) + [w for w in _gruppen(rg_.get('gegen')) if not any(_enthaelt(x, y) for x in w for y in eigen_)]
+        muss_ = _gruppen(rg_.get('muss')) + _gruppen(e.get('muss_woerter'))
+        kb_ = [_falte(x).strip() for x in (e.get('bekannt') if isinstance(e.get('bekannt'), list) else []) if isinstance(x, str) and _falte(x).strip()]   # PROGNOSE_QUELLEN_V1
+        ki_ = [x for x in (e.get('bekannt_integration') if isinstance(e.get('bekannt_integration'), list) else []) if isinstance(x, str)]
+        kbt = lambda kn: any(re.search(r' %s(?: \d+)? $' % re.escape(x), kn) for x in kb_)
+        # ZWEIT_V1: der Schluessel allein beweist nichts (ein Ist-Zaehler heisst auch ..._energy_production_today); Quelle bekannt nur mit Registry und
+        # einer Integration aus bekannt_integration -- sonst muss der Name die Art tragen (Prognose-Wort) wie bei jedem anderen Kandidaten
+        kbq = lambda eid, kn: kbt(kn) and (fach is None or not ki_ or fach(eid)[1] in ki_)
+        kbi = lambda eid: fach is not None and fach(eid)[1] in ki_
+        dach_ = bool(kb_) and not e.get('liste') and sum(1 for y in E if y[1] in dom and kbq(y[0], y[7])) > 1   # mehrere Daecher derselben Quelle: keins ist die Summe
+        ev_ = []   # EVCC_ZUERST_V1; ZWEIT_V1: Werte der Anlage nur genau (Schluessel grid_power), '*schluessel' je Ladepunkt (sensor.evcc_<ladepunkt>_charge_power)
+        for x in (e.get('evcc') if isinstance(e.get('evcc'), list) else []):
+            if isinstance(x, str) and _falte(x).strip():
+                ev_.append((x.strip().startswith('*'), ' ' + _falte(x).strip() + ' '))
         L = []
         for eid, d, at, tot, st, x, name, kennung in E:
             if d not in dom:
                 continue
             if soll is not None:
-                if at.get('unit_of_measurement') != soll:
+                if _einheit(at.get('unit_of_measurement')) != _einheit(soll):   # EVCC_ZUERST_V1
                     continue
                 if not tot:
                     if x is None:
@@ -3340,6 +3500,23 @@ def _kandidaten(zustaende, fach=None):
                 if treffer:
                     g.append('%s nennt "%s"' % treffer); nw += 1
             c = {'entity': eid, 'gruende': g, 'vermerk': ('ohne Wert (%s)' % st) if tot else None}
+            ev = kennung.startswith(' evcc ') and any((kennung.endswith(x) and len(kennung) > len(x) + 5) if lp else kennung == ' evcc' + x for lp, x in ev_)   # EVCC_ZUERST_V1
+            if ev and fach is not None and fach(eid)[1] not in ('evcc_intg', '-', None):
+                ev = False   # mit Registry: nur, wenn die Entity wirklich von der evcc-Integration kommt (oder ohne Registry-Eintrag)
+            if ev:
+                g.append('von evcc'); nw += 1
+            kb = kbq(eid, kennung) and not dach_   # PROGNOSE_QUELLEN_V1: fester Schluessel einer verbreiteten Integration (auch _2, _3 je Dach)
+            if kb:
+                g.append('bekannte Quelle'); nw += 1
+            gg_ = [w[0] for w in gegen_ if any(_enthaelt(x, name) or _enthaelt(x, kennung) for x in w)]   # RANKING_V1
+            mf_ = [w[0] for w in (_gruppen(e.get('muss_woerter')) if kb and kbi(eid) else muss_) if not any(_enthaelt(x, name) or _enthaelt(x, kennung) for x in w)]   # die bekannte Integration ist die Art
+            pn_ = ['nennt "%s"' % x for x in gg_] + ['ohne "%s"' % x for x in mf_]
+            if dach_ and kbq(eid, kennung):
+                pn_.append('nur eines von mehreren Daechern')   # ZWEIT_V1: die Gesamt-Rolle braucht die Summe, nie ein Dach allein
+            if pn_:
+                c['passt_nicht'] = pn_
+            c['vorbelegbar'] = nw >= 1 and not pn_   # RANKING_V1: vorbelegt wird nur, was die Rolle im Namen traegt und nichts Gegenteiliges
+            hinten[(k, eid)] = (bool(pn_), not ev)   # EVCC_ZUERST_V1: was evcc sauber liefert, steht vor den anderen (auch leer: Restdauer ohne Ladung)
             if fach is not None:
                 c['geraet'], c['integration'] = fach(eid)
             dk[(k, eid)] = _deckung(beg, name)
@@ -3347,7 +3524,7 @@ def _kandidaten(zustaende, fach=None):
         R[k] = L
     stz = _stuetze(R) if fach is not None else {}
     for k, L in R.items():   # ANLAGE_V9: Gruende, Deckung, (mit Geraeten) Stuetze, Kennung
-        L.sort(key=lambda x: (-len(x[0]['gruende']), -dk[(k, x[0]['entity'])], -stz.get((k, x[0]['entity']), 0), x[0]['entity']))
+        L.sort(key=lambda x: (hinten.get((k, x[0]['entity']), (False, True)), -len(x[0]['gruende']), bool(x[0]['vermerk']), -dk[(k, x[0]['entity'])], -stz.get((k, x[0]['entity']), 0), x[0]['entity']))   # RANKING_V1: Unpassendes hinten; ZWEIT_V1: ohne Wert nur bei gleich vielen Gruenden hinten (sonst gewinnt nachts die Solarpumpe)
     return R
 
 
@@ -3562,6 +3739,7 @@ def selftest():
             ck(pruefe_live(zs(sensor__c={'state': 'unavailable', 'attributes': {}})) == ['p.c: sensor.c ist unavailable'], 'live: unavailable, nur ein Befund')
             ck(pruefe_live(zs(switch__s={'state': 'unknown', 'attributes': {}})) == ['p.s: switch.s ist unknown'], 'live: unknown auch ohne Einheit')
             ck(pruefe_live(zs(sensor__w={'state': '1.2', 'attributes': {'unit_of_measurement': 'kW'}})) == ["p.w: sensor.w Einheit 'kW', Katalog 'W'"], 'live: Einheit falsch')
+            ck(_einheit('\u20ac/kWh') == 'EUR/kWh' and _einheit('EUR/kWh') == 'EUR/kWh' and _einheit('kW') == 'kW' and _einheit(None) is None, 'EVCC_ZUERST_V1: Euro-Zeichen = EUR, kW bleibt kW')
             ck(pruefe_live(zs(sensor__w={'state': '1200', 'attributes': None})) == ["p.w: sensor.w Einheit None, Katalog 'W'"], 'live: Einheit fehlt (attributes None)')
             ck(pruefe_live(zs(sensor__w={'state': 'abc', 'attributes': {'unit_of_measurement': 'W'}})) == ["p.w: sensor.w liefert keine Zahl ('abc')"], 'live: keine Zahl')
             ck(pruefe_live(zs(sensor__w={'state': 'nan', 'attributes': {'unit_of_measurement': 'W'}})) == ["p.w: sensor.w liefert keine Zahl ('nan')"], 'live: nan ist keine Zahl')
@@ -3779,21 +3957,21 @@ def selftest():
                    'V5: ohne anlage.json gerechnet; jede Rolle der Gruppe rolle (auch die Liste), ohne eigen, ableitung und entfaellt %s' % sorted(v))
                 ids = lambda k: [c['entity'] for c in v[k]]
                 ck(ids('p.oben') == ['sensor.a_puffer_oben', 'sensor.h_tot', 'sensor.b_puffer_mitte', 'sensor.c_buffer_top', 'sensor.d_raum', 'sensor.i_none'],
-                   'V5: Reihenfolge nach der Zahl der Gruende, dann nach der Kennung %s' % ids('p.oben'))
-                ck(v['p.oben'][0] == {'entity': 'sensor.a_puffer_oben', 'gruende': ['Klasse temperature', 'Name nennt "puffer"', 'Name nennt "oben"'], 'vermerk': None},
+                   'V5/ZWEIT_V1: Reihenfolge nach der Zahl der Gruende, ohne Wert erst bei gleich vielen hinten, dann nach der Kennung %s' % ids('p.oben'))
+                ck(v['p.oben'][0] == {'entity': 'sensor.a_puffer_oben', 'gruende': ['Klasse temperature', 'Name nennt "puffer"', 'Name nennt "oben"'], 'vermerk': None, 'vorbelegbar': True},
                    'V5: Gruende ausgeschrieben (Klasse, zwei Begriffe im Namen) %s' % v['p.oben'][0])
-                ck(v['p.oben'][3] == {'entity': 'sensor.c_buffer_top', 'gruende': ['Kennung nennt "buffer"', 'Kennung nennt "top"'], 'vermerk': None},
+                ck(v['p.oben'][3] == {'entity': 'sensor.c_buffer_top', 'gruende': ['Kennung nennt "buffer"', 'Kennung nennt "top"'], 'vermerk': None, 'vorbelegbar': True},
                    'V5: ohne Treffer im Namen zaehlt die Kennung; ohne Klasse fehlt nur dieser Grund %s' % v['p.oben'][3])
-                ck(v['p.oben'][4]['gruende'] == ['Klasse temperature'] and v['p.oben'][2]['gruende'] == ['Klasse temperature', 'Name nennt "puffer"'],
-                   'V5: ein Wort ist kein Filter -- der Raumfuehler bleibt Kandidat, nur weiter hinten')
-                ck(v['p.oben'][1] == {'entity': 'sensor.h_tot', 'gruende': ['Klasse temperature', 'Name nennt "puffer"', 'Name nennt "oben"'], 'vermerk': 'ohne Wert (unavailable)'},
+                ck(v['p.oben'][4]['gruende'] == ['Klasse temperature'] and not v['p.oben'][4]['vorbelegbar'] and v['p.oben'][2]['gruende'] == ['Klasse temperature', 'Name nennt "puffer"'],
+                   'V5: ein Wort ist kein Filter -- der Raumfuehler bleibt Kandidat, nur weiter hinten und nicht vorbelegbar')
+                ck(v['p.oben'][1] == {'entity': 'sensor.h_tot', 'gruende': ['Klasse temperature', 'Name nennt "puffer"', 'Name nennt "oben"'], 'vermerk': 'ohne Wert (unavailable)', 'vorbelegbar': True},
                    'V5: eine Entity ohne Wert bleibt Kandidat, mit Vermerk %s' % v['p.oben'][1])
-                ck(v['p.oben'][5] == {'entity': 'sensor.i_none', 'gruende': [], 'vermerk': 'ohne Wert (None)'}, 'V5: ohne state-Feld ist ohne Wert, kein Absturz %s' % v['p.oben'][5])
+                ck(v['p.oben'][5] == {'entity': 'sensor.i_none', 'gruende': [], 'vermerk': 'ohne Wert (None)', 'vorbelegbar': False}, 'V5: ohne state-Feld ist ohne Wert, kein Absturz %s' % v['p.oben'][5])
                 for weg, was in (('sensor.e_fahrenheit', 'Einheit anders'), ('sensor.f_bruch', 'Zahl ueber dem Bereich'), ('sensor.f_frost', 'Zahl unter dem Bereich'), ('sensor.g_text', 'keine Zahl, wo der Katalog eine Einheit nennt'),
                                  ('binary_sensor.puffer_oben', 'Domain anders'), ('sensor.eigen_v', 'fester Name einer eigenen Ausgabe'), ('sensor.abl_a', 'fester Name einer Ableitung'),
                                  ('sensor.kaputt', 'Zustand ohne Objekt'), ('sensor.ohne_attr', 'attributes ohne Objekt: keine Einheit')):
                     ck(not any(weg in ids(k) for k in ('p.oben', 'p.zaehler', 'p.lade', 'p.liste')), 'V5: harter Filter -- %s (%s)' % (was, weg))
-                ck(ids('p.schalter') == ['input_boolean.s2', 'switch.s1'] and v['p.schalter'][0]['vermerk'] == 'ohne Wert (unknown)' and v['p.schalter'][1] == {'entity': 'switch.s1', 'gruende': [], 'vermerk': None},
+                ck(ids('p.schalter') == ['switch.s1', 'input_boolean.s2'] and v['p.schalter'][1]['vermerk'] == 'ohne Wert (unknown)' and v['p.schalter'][0] == {'entity': 'switch.s1', 'gruende': [], 'vermerk': None, 'vorbelegbar': False},
                    'V5: ohne Einheit im Katalog filtert nur die Domain (zwei Domains erlaubt, light nicht); ohne Hinweis keine Gruende %s' % v['p.schalter'])
                 ck(v['p.leer'] == [], 'V5: eine Rolle ohne Kandidaten steht mit leerer Liste da')
                 ck([(c['entity'], c['gruende']) for c in v['p.zaehler']] == [
@@ -3847,12 +4025,132 @@ def selftest():
                           'p.oben: woerter-Eintrag 7 ist kein Text', "p.oben: woerter-Eintrag ' ' ist kein Text", 'p.zaehler: woerter [] statt [Text, ...]'],
                    'V5: pruefe_hinweise findet kaputte Felder %s' % ph)
                 vb = vorschlag(Z5)
-                ck([c['entity'] for c in vb['p.oben']][:2] == ['sensor.a_puffer_oben', 'sensor.h_tot'] and vb['p.oben'][0]['gruende'] == ['Klasse temperature', 'Name nennt "puffer"', 'Name nennt "oben"']
+                ck([c['entity'] for c in vb['p.oben']][:3] == ['sensor.a_puffer_oben', 'sensor.h_tot', 'sensor.b_puffer_mitte'] and vb['p.oben'][0]['gruende'] == ['Klasse temperature', 'Name nennt "puffer"', 'Name nennt "oben"']
                    and [len(c['gruende']) for c in vb['p.lade']] == [0, 0, 0, 0] and [len(c['gruende']) for c in vb['p.liste']] == [0, 0, 0, 0],
                    'V5: kaputte Hinweis-Felder werfen nicht -- was lesbar ist, zaehlt, der Rest nicht %s' % vb['p.oben'][0])
                 ck(pruefe() == [] , 'V5: pruefe() kennt die Hinweis-Felder nicht (unveraendert) %s' % pruefe())
             except Exception as x:   # ein Selbsttest faellt, statt abzustuerzen
                 ck(False, 'V5: Absturz im Selbsttest %s: %s' % (type(x).__name__, str(x)[:120]))
+            try:
+                # RANKING_V1: gegen_woerter, muss_woerter, hilfe_regeln je Art -> passt_nicht, vorbelegbar, Reihenfolge; pruefe_hinweise
+                ck(_enthaelt('total', _falte('yieldtotal')) and not _enthaelt('total', _falte('yield heute')) and _enthaelt('soc', _falte('akku soc'))
+                   and not _enthaelt('soc', _falte('sockel')) and not _enthaelt(' ', _falte('x')), 'RANKING_V1: _enthaelt mitten im Wort ab 4 Zeichen, darunter nur ganz, leer nie')
+                ck(_gruppen(['a|b', 7, 'c', ' | ']) == [['a', 'b'], ['c']] and _gruppen('a') == [], 'RANKING_V1: _gruppen, leere Gruppe faellt weg')
+                ck(_enthaelt('pro tag', _falte('Verbrauch pro Tag')) and not _enthaelt('pro tag', _falte('Protagonist')), 'ZWEIT_V1: _enthaelt mit mehreren Woertern als Folge')
+                tq = lambda **kw: dict({'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'kWh', 'pflicht': False, 'text': 't', 'woerter': ['prognose|forecast'], 'hilfe': {'art': 'prognose', 'beispiel': 'b'}}, **kw)
+                KR = {'version': 'T', 'hilfe_arten': {'prognose': 'Vorhersage', 'jetzt': 'Messwert'}, 'hilfe_regeln': {'prognose': {'muss': ['prognose|forecast']}},
+                      'eintraege': {'q.heute': tq(gegen_woerter=['morgen|tomorrow']), 'q.rest': tq(muss_woerter=['rest|remaining']),
+                                    'q.d': tq(liste=True), 'q.s': tq(summe_von='q.d')}}
+                ZR = {'sensor.a_ertrag_heute': z5('5', 'kWh', 'Ertrag heute'), 'sensor.b_prognose_heute': z5('7', 'kWh', 'Prognose heute'),
+                      'sensor.c_prognose_morgen': z5('9', 'kWh', 'Prognose morgen'), 'sensor.d_prognose_rest': z5('3', 'kWh', 'Prognose Rest heute'),
+                      'sensor.e_prognose_tot': z5('unavailable', 'kWh', 'Prognose heute')}
+                json.dump(KR, open(os.path.join(td, 'katalog.json'), 'w'))
+                neu_laden()
+                vr = vorschlag(ZR)
+                h_ = {c['entity']: c for c in vr['q.heute']}
+                ck([c['entity'] for c in vr['q.heute']][:2] == ['sensor.b_prognose_heute', 'sensor.d_prognose_rest'] and h_['sensor.b_prognose_heute']['vorbelegbar']
+                   and 'passt_nicht' not in h_['sensor.b_prognose_heute'], 'RANKING_V1: passende Prognose vorn und vorbelegbar %s' % [c['entity'] for c in vr['q.heute']])
+                ck(h_['sensor.c_prognose_morgen']['passt_nicht'] == ['nennt "morgen"'] and not h_['sensor.c_prognose_morgen']['vorbelegbar'],
+                   'RANKING_V1: gegen_woerter -- morgen passt nicht zu heute %s' % h_['sensor.c_prognose_morgen'])
+                ck(h_['sensor.a_ertrag_heute']['passt_nicht'] == ['ohne "prognose"'] and not h_['sensor.a_ertrag_heute']['vorbelegbar']
+                   and [c['entity'] for c in vr['q.heute']][-2:] == ['sensor.c_prognose_morgen', 'sensor.a_ertrag_heute'],
+                   'RANKING_V1: hilfe_regeln je Art -- ein Ist-Zaehler ist keine Prognose, Unpassendes ganz hinten %s' % [c['entity'] for c in vr['q.heute']])
+                ck([c['entity'] for c in vr['q.heute']].index('sensor.e_prognose_tot') == 2 and h_['sensor.e_prognose_tot']['vorbelegbar'],
+                   'RANKING_V1: ohne Wert hinter den lebenden Passenden, vor dem Unpassenden %s' % [c['entity'] for c in vr['q.heute']])
+                r_ = {c['entity']: c for c in vr['q.rest']}
+                ck(r_['sensor.d_prognose_rest']['vorbelegbar'] and r_['sensor.b_prognose_heute']['passt_nicht'] == ['ohne "rest"'] and vr['q.rest'][0]['entity'] == 'sensor.d_prognose_rest',
+                   'RANKING_V1: muss_woerter -- ohne rest nicht vorbelegbar %s' % [c['entity'] for c in vr['q.rest']])
+                ck(pruefe_hinweise() == [], 'RANKING_V1: pruefe_hinweise gut %s' % pruefe_hinweise())
+                KR['eintraege']['q.heute']['gegen_woerter'] = 'morgen'; KR['eintraege']['q.rest']['muss_woerter'] = ['rest', ' | ']
+                KR['eintraege']['q.s']['summe_von'] = 'q.heute'; KR['eintraege']['x.e'] = {'gruppe': 'eigen', 'eid': 'sensor.x', 'text': 'x', 'muss_woerter': ['a']}
+                KR['hilfe_regeln'] = {'prognose': {'muss': []}, 'gibtsnicht': {'gegen': ['a']}, 'jetzt': {'sonst': ['a']}}
+                json.dump(KR, open(os.path.join(td, 'katalog.json'), 'w'))
+                neu_laden()
+                ph_ = pruefe_hinweise()
+                ck(ph_ == ["q.heute: gegen_woerter 'morgen' statt [Text, ...]", "q.rest: muss_woerter ['rest', ' | '] statt [Text, ...]", "q.s: summe_von 'q.heute' nennt keine Liste",
+                           'x.e: muss_woerter nur fuer die Gruppe rolle', 'hilfe_regeln gibtsnicht: keine Art unter hilfe_arten',
+                           "hilfe_regeln jetzt: {'sonst': ['a']} statt {gegen|muss: [Text, ...]}", "hilfe_regeln prognose: muss [] statt [Text, ...]"],
+                   'RANKING_V1: pruefe_hinweise findet kaputte Ranking-Felder %s' % ph_)
+                vr2 = vorschlag(ZR)
+                ck([c['entity'] for c in vr2['q.heute']][0] == 'sensor.b_prognose_heute', 'RANKING_V1: kaputte Ranking-Felder werfen nicht %s' % [c['entity'] for c in vr2['q.heute']])
+                # EVCC_ZUERST_V1: ein fester evcc-Schluessel steht vorn (auch ohne Wert), gilt als Namenstreffer; fremde Integration mit Registry nicht
+                KE = {'version': 'T', 'eintraege': {'n.w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': False, 'text': 'n', 'woerter': ['netz|grid'],
+                                                         'evcc': ['grid_energy']}}}
+                ZE = {'sensor.a_netz_leistung': z5('300', 'W', 'Netz Leistung', device_class='power'), 'sensor.evcc_grid_energy': z5('unavailable', 'W', 'Leistung'),
+                      'sensor.evcc_grid_energy_x': z5('1', 'W', 'x'), 'sensor.zz_evcc_grid_energy': z5('1', 'W', 'y')}
+                json.dump(KE, open(os.path.join(td, 'katalog.json'), 'w'))
+                neu_laden()
+                ve = vorschlag(ZE)['n.w']
+                ck([c['entity'] for c in ve][:2] == ['sensor.evcc_grid_energy', 'sensor.a_netz_leistung'] and 'von evcc' in ve[0]['gruende'] and ve[0]['vorbelegbar']
+                   and not any('von evcc' in c['gruende'] for c in ve[1:]), 'EVCC_ZUERST_V1: evcc vorn, auch leer; nur der genaue Schluessel %s' % ve)
+                fx = lambda eid: ('g', 'mqtt' if eid == 'sensor.evcc_grid_energy' else '-')
+                ve2 = {c['entity']: c for c, _kp, _nw in _kandidaten(ZE, fx)['n.w']}
+                ck('von evcc' not in ve2['sensor.evcc_grid_energy']['gruende'], 'EVCC_ZUERST_V1: mit Registry nur von der evcc-Integration')
+                # PROGNOSE_QUELLEN_V1/ZWEIT_V1: bekannter Schluessel ohne Prognose-Wort trifft nur mit Registry und bekannter Integration (ein Ist-Zaehler
+                # heisst auch ..._energy_production_today); mehrere Daecher derselben Quelle -> fuer die Gesamt-Rolle keins (auch nicht ueber den Namen)
+                KI = ['forecast_solar']
+                KB = {'version': 'T', 'hilfe_arten': {'prognose': 'Vorhersage'}, 'hilfe_regeln': {'prognose': {'muss': ['prognose|forecast']}},
+                      'eintraege': {'q.h': tq(bekannt=['energy_production_today'], bekannt_integration=KI), 'q.l': tq(liste=True, bekannt=['energy_production_today'], bekannt_integration=KI)}}
+                json.dump(KB, open(os.path.join(td, 'katalog.json'), 'w'))
+                neu_laden()
+                Z1 = {'sensor.dach_energy_production_today': z5('5', 'kWh', 'Haus heute'), 'sensor.x_heute': z5('5', 'kWh', 'Ertrag heute')}
+                vb1 = vorschlag(Z1)
+                ck(not vb1['q.h'][0]['vorbelegbar'] and vb1['q.h'][0].get('passt_nicht') == ['ohne "prognose"'],
+                   'ZWEIT_V1: ohne Registry beweist der Schluessel nichts -- ohne Prognose-Wort nicht vorbelegbar %s' % vb1['q.h'][:1])
+                fk = lambda i: (lambda eid: ('g', i if 'energy_production' in eid else None))
+                vk = {c['entity']: c for c, _kp, _nw in _kandidaten(Z1, fk('forecast_solar'))['q.h']}['sensor.dach_energy_production_today']
+                ck(vk['vorbelegbar'] and 'bekannte Quelle' in vk['gruende'], 'PROGNOSE_QUELLEN_V1: bekannte Integration ohne Prognose-Wort trifft %s' % vk)
+                vn = {c['entity']: c for c, _kp, _nw in _kandidaten(dict(Z1, **{'sensor.envoy_1_energy_production_today': z5('9', 'kWh', 'Envoy Energy production today')}), fk('enphase_envoy'))['q.h']}
+                ck(not vn['sensor.envoy_1_energy_production_today']['vorbelegbar'] and 'bekannte Quelle' not in vn['sensor.envoy_1_energy_production_today']['gruende'],
+                   'ZWEIT_V1: Ist-Zaehler einer anderen Integration mit demselben Schluessel ist keine Prognose %s' % vn['sensor.envoy_1_energy_production_today'])
+                Z2 = {'sensor.dach_energy_production_today': z5('5', 'kWh', 'Prognose Haus heute'), 'sensor.dach_energy_production_today_2': z5('3', 'kWh', 'Prognose Nord heute'),
+                      'sensor.y_prognose_gesamt': z5('8', 'kWh', 'Prognose gesamt heute')}
+                vb2 = vorschlag(Z2)
+                ck([c['entity'] for c in vb2['q.h'] if c['vorbelegbar']] == ['sensor.y_prognose_gesamt'] and vb2['q.h'][0]['entity'] == 'sensor.y_prognose_gesamt'
+                   and all('nur eines von mehreren Daechern' in c.get('passt_nicht', []) for c in vb2['q.h'][1:])
+                   and sum('bekannte Quelle' in c['gruende'] for c in vb2['q.l']) == 2,
+                   'ZWEIT_V1: zwei Daecher -- Gesamt-Rolle nimmt kein Dach (auch nicht ueber das Prognose-Wort), Liste beide %s' % vb2)
+                # ZWEIT_V1: Anlagen-Schluessel nur genau, '*schluessel' je Ladepunkt; ohne Registry-Eintrag (None) bleibt es evcc
+                KE['eintraege']['a.w'] = {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': False, 'text': 'a', 'woerter': ['laden|charge'], 'evcc': ['*charge_power']}
+                json.dump(KE, open(os.path.join(td, 'katalog.json'), 'w'))
+                neu_laden()
+                ZL = dict(ZE, **{'sensor.evcc_garage_grid_energy': z5('1', 'W', 'z'), 'sensor.evcc_garage_charge_power': z5('0', 'W', 'Garage'), 'sensor.evcc_charge_power': z5('0', 'W', 'ohne')})
+                vl = {k_: {c['entity']: c for c, _kp, _nw in L_} for k_, L_ in _kandidaten(ZL, lambda eid: ('g', None)).items()}
+                ck('von evcc' in vl['n.w']['sensor.evcc_grid_energy']['gruende'] and 'von evcc' not in vl['n.w']['sensor.evcc_garage_grid_energy']['gruende']
+                   and 'von evcc' in vl['a.w']['sensor.evcc_garage_charge_power']['gruende'] and 'von evcc' not in vl['a.w']['sensor.evcc_charge_power']['gruende'],
+                   'ZWEIT_V1: evcc Anlage genau, Ladepunkt mit Namen, Registry ohne Integration zaehlt %s' % vl)
+                del KE['eintraege']['a.w']
+                # ZWEIT_V1: ein Gegenwort der Art, das ein eigenes Wort trifft, gilt nicht (Mitteltemperatur); kaputte Art/Regel wirft nicht; pruefe meldet eigenes Gegenwort
+                KM = {'version': 'T', 'hilfe_arten': {'jetzt': 'Messwert'}, 'hilfe_regeln': {'jetzt': {'gegen': ['mittel|average', 'prognose']}},
+                      'eintraege': {'h.m': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': False, 'text': 'm', 'woerter': ['mittel'], 'hilfe': {'art': 'jetzt', 'beispiel': 'b'}},
+                                    'h.x': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': False, 'text': 'x', 'woerter': ['haus'], 'hilfe': {'art': ['jetzt'], 'beispiel': 'b'}},
+                                    'h.g': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'pflicht': False, 'text': 'g', 'woerter': ['haus|leistung'], 'gegen_woerter': ['hausmeister']}}}
+                json.dump(KM, open(os.path.join(td, 'katalog.json'), 'w'))
+                neu_laden()
+                ZM = {'sensor.haus_mittel': z5('5', 'W', 'Haus Mittelwert'), 'sensor.haus_prognose': z5('5', 'W', 'Haus Prognose')}
+                vm = {c['entity']: c for c in vorschlag(ZM)['h.m']}
+                ck(vm['sensor.haus_mittel']['vorbelegbar'] and not vm['sensor.haus_prognose'].get('vorbelegbar'), 'ZWEIT_V1: eigenes Wort schlaegt das Gegenwort der Art %s' % vm)
+                KM['hilfe_regeln']['jetzt'] = ['a']
+                json.dump(KM, open(os.path.join(td, 'katalog.json'), 'w'))
+                neu_laden()
+                try:
+                    vorschlag(ZM); ok_ = True
+                except Exception:
+                    ok_ = False
+                ck(ok_, 'ZWEIT_V1: hilfe.art als Liste und hilfe_regeln als Liste werfen nicht')
+                KM['hilfe_regeln']['jetzt'] = {'gegen': ['mittel']}
+                KM['eintraege']['h.g']['gegen_woerter'] = ['leist']
+                json.dump(KM, open(os.path.join(td, 'katalog.json'), 'w'))
+                neu_laden()
+                ck("h.g: gegen_woerter 'leist' trifft ein eigenes Wort" in pruefe_hinweise(), 'ZWEIT_V1: pruefe meldet ein Gegenwort, das ein eigenes Wort trifft %s' % pruefe_hinweise())
+                json.dump(KE, open(os.path.join(td, 'katalog.json'), 'w'))
+                neu_laden()
+                KE['eintraege']['n.w']['evcc'] = 'grid_power'
+                json.dump(KE, open(os.path.join(td, 'katalog.json'), 'w'))
+                neu_laden()
+                ck(pruefe_hinweise() == ["n.w: evcc 'grid_power' statt [Text, ...]"], 'EVCC_ZUERST_V1: pruefe_hinweise %s' % pruefe_hinweise())
+            except Exception as x:
+                ck(False, 'RANKING_V1: Absturz im Selbsttest %s: %s' % (type(x).__name__, str(x)[:120]))
             try:
                 # ANLAGE_V6: Geraete -- vorschlag(zustaende, geraete), teile(), vorschlag_geraete(); je Regel ein Fall und ein Gegenfall
                 tr = lambda teil, **kw: dict({'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '\u00b0C', 'pflicht': False, 'bereich': [0, 110], 'klasse': {'device_class': 'temperature'}, 'teil': teil}, **kw)
@@ -3903,8 +4201,9 @@ def selftest():
                     os.remove(os.path.join(td, 'anlage.json'))
                 neu_laden()
                 v0, v6 = vorschlag(Z6), vorschlag(Z6, G6)
-                ck(sorted(v0) == sorted(v6) and all(sorted([{x: c[x] for x in ('entity', 'gruende', 'vermerk')} for c in v6[k]], key=lambda c: c['entity']) == sorted(v0[k], key=lambda c: c['entity']) for k in v0)
-                   and all([len(c['gruende']) for c in v6[k]] == [len(c['gruende']) for c in v0[k]] for k in v0) and all(sorted(c) == ['entity', 'gruende', 'vermerk'] for k in v0 for c in v0[k]),
+                _p6 = lambda L: sorted([{x: c[x] for x in ('entity', 'gruende', 'vermerk')} for c in L], key=lambda c: c['entity'])
+                ck(sorted(v0) == sorted(v6) and all(_p6(v6[k]) == _p6(v0[k]) for k in v0)
+                   and all([len(c['gruende']) for c in v6[k]] == [len(c['gruende']) for c in v0[k]] for k in v0) and all(set(c) - {'passt_nicht'} == {'entity', 'gruende', 'vermerk', 'vorbelegbar'} for k in v0 for c in v0[k]),
                    'V6/V9: mit geraete dieselben Kandidaten mit denselben Gruenden, anders nur innerhalb gleich vieler Gruende; ohne geraete keine neuen Felder')
                 Z9 = {'sensor.a_oben': T6('Puffer oben'), 'sensor.b_oben': T6('Puffer oben'), 'sensor.b_mitte': T6('Puffer Mitte'), 'sensor.b_unten': T6('Puffer unten'),
                       'sensor.c_oben': T6('Alter Puffer oben Fuehler'), 'sensor.d_oben': T6('Puffer Pufferspeicher oben'), 'sensor.v_oben': T6('Puffer oben'),
@@ -4446,6 +4745,39 @@ def selftest():
                         K17 = json.loads(json.dumps(KK)); aend_(K17)
                         s11(S0, K17); ck(len(pruefe()) == len(p0) + 1, 'V17: Katalog %s -> ein Befund %s' % (tag_, [x for x in pruefe() if x not in p0][:1]))
                     s11(S0); ck(pruefe() == p0, 'V17: der Standort selbst ohne neuen Befund')
+                if isinstance(KK.get('hilfe_arten'), dict):   # HILFE_V1
+                    s11(S0); ck(not any('hilfe' in x_ for x_ in pruefe()), 'HILFE_V1: der Katalog selbst ohne Befund zur Hilfe %s' % [x_ for x_ in pruefe() if 'hilfe' in x_][:1])
+                    ck(all(hilfe_text(KK, k_) for k_, e_ in KK['eintraege'].items() if e_.get('gruppe') == 'rolle'), 'HILFE_V1: jede Rolle hat einen Hilfetext')
+                    th_ = hilfe_text(KK, 'pv.heute_kwh')
+                    ck(th_.startswith(KK['hilfe_arten']['zaehler_tag'] + ' in kWh, z. B. ') and ' Nicht: ' in th_ and th_.endswith(KK['eintraege']['pv.heute_kwh']['hilfe']['ausweg']) and '..' not in th_ and len(th_) < 230, 'HILFE_V1/KURZ_V1: Text pv.heute_kwh %r' % th_[:160])
+                    ck(all(len(hilfe_text(KK, k_)) <= 260 for k_, e_ in KK['eintraege'].items() if e_.get('gruppe') == 'rolle') and all(isinstance(e_.get('frage'), str) for e_ in KK['eintraege'].values() if e_.get('gruppe') == 'rolle'),
+                       'KURZ_V1: jede Rolle mit frage, jeder Hilfetext kurz %r' % (max((len(hilfe_text(KK, k_)), k_) for k_ in KK['eintraege']),))
+                    ck(hilfe_text(KK, 'auto.laedt').count('Nicht:') == 1 and ' in ' not in hilfe_text(KK, 'auto.laedt').split(',')[0], 'HILFE_V1: ohne Einheit keine Einheit %r' % hilfe_text(KK, 'auto.laedt')[:80])
+                    ck(hilfe_text(KK, 'gibt_es') == '' and hilfe_text({}, 'pv.w') == '' and hilfe_text(None, 'pv.w') == '', 'HILFE_V1: ohne Rolle/Katalog leer, wirft nie')
+                    for tag_, aend_ in (('ohne hilfe', lambda K_: K_['eintraege']['pv.heute_kwh'].pop('hilfe')),
+                                        ('art unbekannt', lambda K_: K_['eintraege']['pv.heute_kwh']['hilfe'].update(art='gibt_es')),
+                                        ('ohne beispiel', lambda K_: K_['eintraege']['pv.heute_kwh']['hilfe'].pop('beispiel')),
+                                        ('leeres nicht', lambda K_: K_['eintraege']['pv.heute_kwh']['hilfe'].update(nicht=' ')),
+                                        ('beispiel nur Punkte', lambda K_: K_['eintraege']['pv.heute_kwh']['hilfe'].update(beispiel='..')),
+                                        ('art als Liste', lambda K_: K_['eintraege']['pv.heute_kwh']['hilfe'].update(art=['jetzt'])),
+                                        ('fremder Schluessel', lambda K_: K_['eintraege']['pv.heute_kwh']['hilfe'].update(zeitraum='heute')),
+                                        ('hilfe an eigen', lambda K_: next(e_ for e_ in K_['eintraege'].values() if e_.get('gruppe') == 'eigen').update(hilfe={'art': 'jetzt', 'beispiel': '1'}))):
+                        K19 = json.loads(json.dumps(KK)); aend_(K19)
+                        s11(S0, K19); n_ = [x for x in pruefe() if x not in p0]; ck(len(n_) == 1 and 'hilfe' in n_[0], 'HILFE_V1: Katalog %s -> ein Befund %s' % (tag_, n_[:1]))
+                    for tag_, aend_ in (('frage zu lang', lambda K_: K_['eintraege']['pv.w'].update(frage='x' * (FRAGE_MAX + 1))),
+                                        ('frage doppelt', lambda K_: K_['eintraege']['pv.w'].update(frage=K_['eintraege']['netz.w']['frage'].upper())),
+                                        ('frage leer', lambda K_: K_['eintraege']['pv.w'].update(frage=' ')),
+                                        ('frage an eigen', lambda K_: next(e_ for e_ in K_['eintraege'].values() if e_.get('gruppe') == 'eigen').update(frage='x'))):
+                        K19 = json.loads(json.dumps(KK)); aend_(K19)
+                        s11(S0, K19); n_ = [x for x in pruefe() if x not in p0]; ck(len(n_) == 1 and 'frage' in n_[0], 'KURZ_V1: Katalog %s -> ein Befund %s' % (tag_, n_[:1]))
+                    K19 = json.loads(json.dumps(KK)); K19.pop('hilfe_arten')
+                    s11(S0, K19); n_ = [x for x in pruefe() if x not in p0]; ck(len(n_) == sum(1 for e_ in KK['eintraege'].values() if 'hilfe' in e_) and all('ohne hilfe_arten' in x for x in n_), 'HILFE_V1: hilfe ohne hilfe_arten -> je Rolle ein Befund %s' % n_[:1])
+                    K19 = json.loads(json.dumps(K19)); [e_.pop('hilfe', None) for e_ in K19['eintraege'].values()]
+                    s11(S0, K19); ck(pruefe() == p0, 'HILFE_V1: Katalog ganz ohne Rollenhilfe bleibt gueltig')
+                    K19 = json.loads(json.dumps(KK)); K19['hilfe_arten'] = {}
+                    s11(S0, K19); ck([x for x in pruefe() if x not in p0] == ['hilfe_arten: statt {art: Wort} (nicht leer)'], 'HILFE_V1: hilfe_arten leer -> ein Befund')
+                    ck(hilfe_text(K19, 'pv.heute_kwh') == '', 'HILFE_V1: Art ohne Wort -> leer')
+                    s11(S0); ck(pruefe() == p0, 'HILFE_V1: der Standort selbst ohne neuen Befund')
                 if (((KK.get('plaetze') or {}).get('hausakku') or {}).get('kennwerte') or {}).get(FLOOR_KENNWERT) and any(d_.get('platz') == 'hausakku' for d_ in S0['dinge']):   # ANLAGE_V18
                     def mit18(w_, n_=FLOOR_KENNWERT):
                         V_ = json.loads(json.dumps(S0)); next(d_ for d_ in V_['dinge'] if d_.get('platz') == 'hausakku').setdefault('kennwerte', {})[n_] = w_
@@ -4655,6 +4987,27 @@ def selftest():
                        'V21: stellweg(ding_<id>) eines Geraets -- Steller, Normalzustand, Art entity, ohne Beschreibung; nicht_scharf gilt; stellwege_dinge() unveraendert %s' % pruefe()[-1:])
                     for st_ in ('eigen', 'evcc', 'x', ['ha_profil']):
                         s21(g21('v21a', k21()), stellwege={'ding_v21a': st_}); ck(len(pruefe()) == len(p0) + 1 and wg(stellweg, 'ding_v21a') == 'ValueError' and wg(geraet, 'v21a') == 'ValueError', 'V21: Steller %r am Geraet -> Befund, stellweg() und geraet() werfen' % (st_,))
+                    # FRIST_V1 (19.12.2026): ziel art frist
+                    ZF_ = {'art': 'frist', 'alle_tage': 7, 'dauer_min': 120, 'kwh': 3.0, 'fertig_bis': '17:00'}
+                    s21(g21('v21f', k21(ziel=ZF_))); ck(pruefe() == p0 and geraet('v21f')['ziel']['art'] == 'frist', 'FRIST_V1: ziel frist am Schalter -> gueltig %s' % pruefe()[-1:])
+                    s21(g21('v21f', k21(ziel=dict(ZF_, alle_tage={'entity': 'input_number.v21f_tage', 'vorgabe': 7})))); ck(pruefe() == p0, 'FRIST_V1: alle_tage als Verweis -> gueltig %s' % pruefe()[-1:])
+                    for fz_, m_ in (({'alle_tage': 0}, 'alle_tage'), ({'alle_tage': 61}, 'alle_tage'), ({'dauer_min': 5}, 'dauer_min'), ({'kwh': -1}, 'kwh'),
+                                    ({'fertig_bis': '7 Uhr'}, 'fertig_bis'), ({'alle_tage': 'x'}, 'alle_tage')):
+                        s21(g21('v21f', k21(ziel=dict(ZF_, **fz_)))); ck(any(m_ in x_ and 'v21f' in x_ for x_ in pruefe()) and wg(geraet, 'v21f') == 'ValueError', 'FRIST_V1: %s -> Befund %s' % (fz_, [x_ for x_ in pruefe() if x_ not in p0][:1]))
+                    s21(g21('v21f', k21(ziel={k_: v_ for k_, v_ in ZF_.items() if k_ != 'fertig_bis'}))); ck(any('ziel frist ohne fertig_bis' in x_ for x_ in pruefe()), 'FRIST_V1: Pflichtfeld fehlt -> Befund')
+                    s21(g21('v21f', k21(ziel=dict(ZF_, frueh_tage=4, fuehler='sensor.v21f_ww_c', erledigt_c=67)))); ck(pruefe() == p0, 'FRIST_TEMP_V1: frueh_tage, fuehler und erledigt_c -> gueltig %s' % pruefe()[-1:])
+                    s21(g21('v21f', k21(ziel=dict(ZF_, frueh_tage=9)))); ck(pruefe() == p0, 'FRIST_TEMP_V1: frueh_tage ueber alle_tage -> gueltig (gilt als alle_tage) %s' % pruefe()[-1:])
+                    for fz_, m_ in (({'frueh_tage': 61}, 'frueh_tage'), ({'frueh_tage': 0}, 'frueh_tage'), ({'fuehler': 'sensor.x'}, 'nur zusammen'), ({'fuehler': 'kein id', 'erledigt_c': 67}, 'keine entity_id'),
+                                    ({'fuehler': 'sensor.x', 'erledigt_c': 'heiss'}, 'erledigt_c')):
+                        s21(g21('v21f', k21(ziel=dict(ZF_, **fz_)))); ck(any(m_ in x_ and 'v21f' in x_ for x_ in pruefe()), 'FRIST_TEMP_V1: %s -> Befund %s' % (fz_, [x_ for x_ in pruefe() if x_ not in p0][:1]))
+                    s21(g21('v21f', {'vorlage': 'haushaltsgeraet_stecker', 'ziel': ZF_})); ck(any('ziel frist nur mit schalten art schalter' in x_ for x_ in pruefe()), 'FRIST_V1: Empfehlung statt Schalter -> Befund %s' % [x_ for x_ in pruefe() if x_ not in p0][:2])
+                    global FRIST
+                    FRIST = False
+                    try:
+                        s21(g21('v21f', k21(ziel=ZF_))); ck(any('abgeschaltet (FRIST)' in x_ for x_ in pruefe()), 'FRIST_V1: Schalter FRIST aus -> Befund, nie still')
+                    finally:
+                        FRIST = True
+                    s11(S0)
                     # kaputte Bloecke: je Regel ein Befund, geraet() und geraete() werfen, ein heiles zweites Geraet bleibt lesbar
                     for tag_, b_, muster_ in (('kein Objekt', 'switch.x', 'geraet str statt'), ('Pflicht fehlt', {k_: v_ for k_, v_ in k21(vorlage=None, **{k2_: VS[k2_] for k2_ in ('rang', 'schalten', 'leistung', 'ziel', 'woraus')}).items()}, 'Pflichtfelder fehlen: schutz'),
                                               ('fassung', k21(fassung='GERAET_V3'), 'fassung'), ('Vorlage unbekannt', k21(vorlage='gibt_es_nicht'), 'unbekannte Vorlage'),

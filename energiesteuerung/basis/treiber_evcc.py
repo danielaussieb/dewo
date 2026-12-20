@@ -819,13 +819,17 @@ def normal_bei_nicht_scharf(name, geraet, ordner, e):   # NICHT_SCHARF_FRISCH_V1
     try:
         sp = e.get('sperre') or {}
         ns = sp.get('nicht_scharf')
-        if not ns or not (sp.get('scharf_aufruf') and sp.get('marker') and sp.get('steller_passt')):
-            return e
         o = ordner or rahmen.ordner_std()
         d = os.path.join(o, rahmen._sauber_name(name))
         zp = os.path.join(d, 'zustand.json')
         z, _g = rahmen.json_lesen(zp)
-        if not isinstance(z, dict) or not z.get('evcc_modus'):
+        # ZP-Nr. 4: Rahmen und Waerme haben in evcc keine Ablaufzeit -- unser Wert geht auch bei fehlendem Marker zurueck (nur eigene Werte)
+        ohne_ablauf = isinstance(z, dict) and any(isinstance(z.get(k_), dict) and (z[k_].get('wir') or z[k_].get('gesendet')) for k_ in ('rahmen', 'waerme'))
+        if ohne_ablauf and sp.get('scharf_aufruf') and sp.get('steller_passt') and (ns or not sp.get('marker')):
+            ns = ns or 'Marker fehlt'
+        elif not ns or not (sp.get('scharf_aufruf') and sp.get('marker') and sp.get('steller_passt')):
+            return e
+        if not isinstance(z, dict) or not (z.get('evcc_modus') or ohne_ablauf):
             return e
         gs = rahmen.Sperre(os.path.join(o, 'sperre_%s.lock' % rahmen._sauber_name(geraet.sperre_name)))
         if not gs.nehmen():
@@ -909,7 +913,7 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
             if NICHT_SCHARF_FRISCH:   # NICHT_SCHARF_FRISCH_V1
                 standort_frisch()
             try:
-                e = rahmen.lauf(name, geraet, scharf, w, SCHUTZ_IMPL if SCHLEIFE_SCHUTZ else None, ordner, absicht, jetzt() if jetzt else None,
+                e = rahmen.lauf(name, geraet, scharf, w, (geraet.schutz() if isinstance(geraet, EvccWaerme) else SCHUTZ_IMPL) if SCHLEIFE_SCHUTZ else None, ordner, absicht, jetzt() if jetzt else None,
                                 {'treiber': 'evcc'})
             except Exception as ex:      # rahmen.lauf wirft nie; wenn doch, endet die Schleife nicht
                 e = {'stand': rahmen.iso(rahmen.jetzt()), 'status': 'FEHLER: Schleife: %s' % rahmen.fehler_text(ex)}
@@ -1014,7 +1018,9 @@ def main(argv):
                         float(_arg(argv, '--takt', TAKT_S)), None if d is None else float(d), '--einmal' in argv)
     try:
         takt, dauer = float(_arg(argv, '--takt', TAKT_S)), None if d is None else float(d)
+        lpw = _arg(argv, '--ladepunkt')   # EVCC_WAERME_V1: Nummer des Waerme-Ladepunkts (sonst der einzige)
         geraet = (EvccLadepunkte(url) if name == 'auto' else EvccRahmen(url) if name == 'evcc_rahmen'   # EVCC_LADEPUNKTE_V1 / EVCC_RAHMEN_V1
+                  else EvccWaerme(url, int(lpw) if lpw else None) if name == 'sg_ready'   # EVCC_WAERME_V1
                   else EvccGeraet(url))
     except ValueError as e:
         print('FEHLER: %s' % rahmen.fehler_text(e))
@@ -1287,7 +1293,7 @@ def rahmen_lage(state):
 
 
 def _rahmen_gleich(a, b):
-    return isinstance(a, dict) and isinstance(b, dict) and abs(a.get('residual', 0) - b.get('residual', 0)) < 0.5 and abs(a.get('prio', 0) - b.get('prio', 0)) < 0.5
+    return isinstance(a, dict) and isinstance(b, dict) and abs(a.get('residual', 0) - b.get('residual', 0)) <= 1.0 and abs(a.get('prio', 0) - b.get('prio', 0)) <= 1.0   # ZP-Nr. 11: wir senden gerundet
 
 
 class EvccRahmen(object):
@@ -1349,6 +1355,7 @@ class EvccRahmen(object):
     def lesen(self, zustand):
         st = self._state()
         ist = rahmen_lage(st)
+        self._buffer = float(st['bufferSoc']) if _zahl(st.get('bufferSoc')) else None   # PRIO_UNTER_BUFFER_V1
         if not isinstance(zustand.get('rahmen'), dict):
             zustand['rahmen'] = {}
         z = zustand['rahmen']
@@ -1370,7 +1377,7 @@ class EvccRahmen(object):
             z['hand_bis'] = self.uhr() + RAHMEN_HAND_S
         if not isinstance(z.get('wir'), dict):
             z['mensch'] = dict(ist)   # solange wir nichts gestellt haben, sind es die Werte des Menschen
-        zweiter = None
+        zweiter = fremd_wiederholt(z, self.uhr, bool(hand))   # FREMD_WIEDERHOLT_V1
         if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', ''):
             zweiter = 'evcc-Optimierer an (optimizer/optimizerAutomatic)'
         return {'ok': True, 'fehler': None, 'wort': None, 'roh': ist, 'zweiter': zweiter, 'hand': hand, 'frist_tot': None,
@@ -1389,6 +1396,9 @@ class EvccRahmen(object):
             r = max(0.0, min(float(zs.get('reserve_w') or 0), RAHMEN_MAX_W))
             p = zs.get('prioritaet_soc')
             ziel = {'residual': m['residual'] + r, 'prio': max(m['prio'], float(p)) if _zahl(p) else m['prio']}
+            b_ = getattr(self, '_buffer', None)   # PRIO_UNTER_BUFFER_V1: evcc lehnt prioritySoc > bufferSoc ab (core/site_api.go SetPrioritySoc, 0.321.1)
+            if _zahl(b_) and b_ > 0 and ziel['prio'] > b_:
+                ziel['prio'] = max(m['prio'], float(b_))
         elif isinstance(z.get('wir'), dict):
             ziel = dict(m)   # frei: zurueck auf die Werte des Menschen
         else:
@@ -1410,7 +1420,7 @@ class EvccRahmen(object):
         neu = dict(getattr(self, '_roh', {}) or {}, **self._ziel)
         z['gesendet'] = neu
         self.speichern()
-        gesendet, fehler = [], []
+        gesendet, fehler, ok_ = [], [], {}
         for k, _feld, pfad in RAHMEN_FELDER:
             if k not in self._ziel:
                 continue
@@ -1422,11 +1432,15 @@ class EvccRahmen(object):
                 if c != 200 or not _zahl(json.loads(txt)) or abs(float(json.loads(txt)) - round(v)) >= 0.5:
                     raise RuntimeError('HTTP %s, Antwort %s' % (c, txt[:60]))
                 gesendet.append('%s->%.0f' % (k, v))
+                ok_[k] = float(round(v))
             except Exception as e:
                 fehler.append('%s: %s' % (k, rahmen.fehler_text(e, 80)))
         if not fehler:
             z.pop('gesendet', None)
             z['wir'] = None if _rahmen_gleich(neu, z.get('mensch')) else neu
+        elif ok_:   # ZP-Nr. 1: Teil-Erfolg -- was jetzt steht, ist unseres (sonst hielte der naechste Lauf unsere Reserve fuer die des Menschen)
+            teil = dict(getattr(self, '_roh', {}) or {}, **ok_)
+            z['wir'] = None if _rahmen_gleich(teil, z.get('mensch')) else teil
         self.speichern()
         return {'ok': not fehler, 'gesendet': bool(gesendet), 'text': ', '.join(gesendet), 'fehler': ' . '.join(fehler) or None}
 
@@ -1444,6 +1458,9 @@ class EvccRahmen(object):
     def beenden(self, zustand):
         """geordnetes Ende: haben WIR gestellt, zurueck auf die Werte des Menschen"""
         z = zustand.get('rahmen') if isinstance(zustand.get('rahmen'), dict) else {}
+        if isinstance(z.get('gesendet'), dict):   # ZP-Nr. 7: Antwort verloren -- erst lesen (erkennt unseren Wert)
+            self.lesen(zustand)
+            z = zustand.get('rahmen') or {}
         if not isinstance(z.get('wir'), dict) or not isinstance(z.get('mensch'), dict):
             return {'ok': True, 'gesendet': False, 'text': 'nichts von uns gestellt'}
         ist = {'roh': rahmen_lage(self._state())}
@@ -1494,6 +1511,220 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None):
             if not r.get('ok'):
                 ergebnis = 'ZURUECKSETZEN GESCHEITERT (residualPower in evcc von Hand auf %.0f stellen): %s' % (ist['residual'], r.get('fehler'))
     return {'ok': ergebnis is None, 'schritte': s, 'grund': ergebnis}
+
+
+# ---------------- EVCC_WAERME_V1 (Nutzer 19.12.2026: Waerme ueber evcc -- evcc nur als Treiber, die Regeln rechnet die App) ----------------
+# Stellweg sg_ready mit Steller evcc: die App schaltet den Waerme-Ladepunkt von evcc (chargerFeatureHeating, z. B. SG-Ready-Relais) NUR an/aus:
+#   frei     -> Modus 'now'  (evcc: Enable(true) = SG-Ready Boost / Anhebung)
+#   normal   -> Modus 'off'  (Enable(false) = SG-Ready Normal: das Geraet regelt selbst)
+#   gesperrt -> Modus 'off'  (Sperren kann evcc ueber die API nicht -- Hinweis je Lauf; die Einrichtung erlaubt evcc an der WP nur, wo sie Netz darf)
+# Nie 'pv', 'minpv' oder 'smart' (evccs eigene PV-/Preis-Logik entscheidet nie mit). Steht der Ladepunkt auf so einem Modus, ohne dass wir etwas
+# gestellt haben, ist evcc ein zweiter Schreiber (Befund, nichts gestellt). evcc kennt fuer den Ladepunkt-Modus KEINE Ablaufzeit (0.321.1 gemessen):
+# die Schutzregel totmann_schalter greift deshalb immer, solange kein Totmann ausserhalb der App eingerichtet ist (Schalter WAERME_TOTMANN_AUSSEN,
+# Karte an den Betreiber 19.12.) -- bis dahin stellt der Treiber nie 'now', nur den Normalzustand.
+WAERME_FASSUNG = 'EVCC_WAERME_V1'
+FREMD_FENSTER_S = 6 * 3600.0     # FREMD_WIEDERHOLT_V1: so lange zaehlen Handgriffe an Rahmen/Waerme
+FREMD_AB_N = 2                   # ab so vielen Handgriffen im Fenster ist es kein Mensch mehr, sondern ein zweiter Schreiber (z. B. eine HA-Automation)
+
+
+def fremd_wiederholt(z, uhr, neu):
+    """FREMD_WIEDERHOLT_V1 (Bruder-YAML 19.12.: eine Automation schreibt prioritySoc/bufferSoc je 15 min): merkt Handgriffe im Zustand z
+    (neu True = eben einer) -> Text des zweiten Schreibers oder None. Ruhe FREMD_FENSTER_S lang hebt es von selbst auf."""
+    t = uhr()
+    L = [x for x in (z.get('hand_log') if isinstance(z.get('hand_log'), list) else []) if _zahl(x) and t - x < FREMD_FENSTER_S]
+    if neu:
+        L.append(t)
+    z['hand_log'] = L[-10:]
+    if len(L) >= FREMD_AB_N:
+        return ('%d Aenderungen von aussen in %d h -- ein zweiter Schreiber (z. B. eine Automation) stellt dieselben Werte; erst abschalten'
+                % (len(L), FREMD_FENSTER_S / 3600))
+    return None
+WAERME_WOERTER = ('frei', 'gesperrt', 'normal')
+WAERME_MODUS = {'frei': 'now', 'normal': 'off', 'gesperrt': 'off'}
+WAERME_SENDBAR = ('now', 'off')
+WAERME_MIN_LAUF_S = 1800.0       # ein gestarteter Lauf haelt mindestens so lange 'now' (wie der Verteiler, 2 Viertel)
+WAERME_NETZ_W = 200.0            # Netzbezug ueber diesem Wert (zweimal hintereinander gelesen) -> Stopp, wenn die Zeile kein Netz erlaubt
+WAERME_HAND_S = 900
+WAERME_NETZ_SPERRE_S = 900.0     # ZP-Nr. 9: nach einem Netzbezug-Stopp so lange kein neues now
+WAERME_TOTMANN_AUSSEN = False    # erst True, wenn ein Totmann ausserhalb der App den Ladepunkt auf 'off' stellt (Entscheidung offen)
+
+
+class EvccWaerme(EvccRahmen):
+    """EVCC_WAERME_V1: der Waerme-Ladepunkt von evcc als Schalter der Waermepumpe (oder eines Heizstabs). Nur an ('now') und aus ('off')."""
+
+    def __init__(self, basis_url, lp_nr=None, http=None, uhr=None, schlaf=None, mono=None, totmann_aussen=None):
+        EvccRahmen.__init__(self, basis_url, http=http, uhr=uhr, schlaf=schlaf, mono=mono)
+        self.sperre_name = 'evcc_waerme_' + re.sub(r'[^A-Za-z0-9]+', '_', self.url.split('://', 1)[1])
+        if lp_nr is not None and (isinstance(lp_nr, bool) or not isinstance(lp_nr, int) or lp_nr < 1):
+            raise ValueError('Ladepunkt-Nummer: ganze Zahl ab 1')
+        self.lp_nr = lp_nr
+        self.totmann_aussen = WAERME_TOTMANN_AUSSEN if totmann_aussen is None else bool(totmann_aussen)
+        self._netz = []
+        self._netz_bis = None
+        self._nr = None
+
+    def _lp(self, st):
+        L = st.get('loadpoints')
+        if not isinstance(L, list):
+            raise RuntimeError('evcc /api/state ohne loadpoints')
+        w = [(i + 1, lp) for i, lp in enumerate(L) if isinstance(lp, dict) and lp.get('chargerFeatureHeating') is True]
+        if self.lp_nr is not None:
+            w = [x for x in w if x[0] == self.lp_nr]
+            if not w:
+                raise RuntimeError('Ladepunkt %d ist kein Waerme-Ladepunkt in evcc' % self.lp_nr)
+        if len(w) != 1:
+            raise RuntimeError('%d Waerme-Ladepunkte in evcc -- welcher, muss die Einrichtung sagen' % len(w) if w else 'kein Waerme-Ladepunkt in evcc')
+        nr, lp = w[0]
+        if lp.get('mode') not in ('off', 'now', 'minpv', 'pv', 'smart'):
+            raise RuntimeError('Waerme-Ladepunkt %d: Modus %r unbekannt' % (nr, lp.get('mode')))
+        return nr, lp
+
+    def faehigkeiten(self):
+        return {'woerter': list(WAERME_WOERTER), 'zusaetze': ['netz_erlaubt', 'schwelle_w', 'gilt_bis', 'anhebung', 'stopp_akku_zuerst'], 'auskunft': [],
+                'nicht_verfuegbar': ['Sperren der Waermepumpe (gesperrt wirkt wie normal)', 'Temperatur-Startschranke', 'Akku-Untergrenze']}
+
+    def pruefe(self, wort, zusatz):
+        if wort not in WAERME_WOERTER:
+            return 'Wort %s: nur %s' % (wort, ', '.join(WAERME_WOERTER))
+        return None
+
+    def schutz(self):
+        return {'stopp_bei_netzbezug': self._schutz_netz, 'mindestlauf': self._schutz_mindestlauf, 'totmann_schalter': self._schutz_totmann}
+
+    def _schutz_netz(self, soll, lage):
+        zs = soll.get('zusatz') or {}
+        if soll.get('wort') != 'frei' or zs.get('netz_erlaubt') is True:
+            return False, ''
+        s_ = float(zs['schwelle_w']) if _zahl(zs.get('schwelle_w')) and zs['schwelle_w'] >= 0 else WAERME_NETZ_W
+        if (self._netz_bis or 0) > self.uhr():
+            return True, 'Netzbezug-Stopp haelt bis %s' % time.strftime('%H:%M', time.localtime(self._netz_bis))
+        n = self._netz[-2:]
+        if len(n) == 2 and all(x is not None and x > s_ for x in n):
+            self._netz_bis = self.uhr() + WAERME_NETZ_SPERRE_S
+            return True, 'Netzbezug %.0f W ueber %.0f W' % (n[-1], s_)
+        if not n or n[-1] is None:
+            return True, 'Netzleistung von evcc unlesbar'
+        return False, ''
+
+    def _schutz_mindestlauf(self, soll, lage):
+        return False, ''   # der Mindestlauf haelt 'now' (in _ziele); eine Schutzregel darf nur zum Normalzustand hin wirken
+
+    def _schutz_totmann(self, soll, lage):
+        if soll.get('wort') == 'frei' and not self.totmann_aussen:
+            return True, 'kein Totmann ausserhalb der App: evcc haelt ein an ohne Ablauf'
+        return False, ''
+
+    def lesen(self, zustand):
+        st = self._state()
+        nr, lp = self._lp(st)
+        self._nr = nr
+        g_ = st.get('grid') if isinstance(st.get('grid'), dict) else {}
+        modus = lp['mode']
+        if not isinstance(zustand.get('waerme'), dict):
+            zustand['waerme'] = {}
+        z = zustand['waerme']
+        titel = str(lp.get('title') or lp.get('name') or '')
+        if z.get('nr') not in (None, nr) or z.get('titel') not in (None, titel):   # ZP-Nr. 5: nie still einen anderen Ladepunkt fuer unseren halten
+            raise RuntimeError('Waerme-Ladepunkt gewechselt (war %s %r, jetzt %s %r) -- unser Zustand gilt nicht mehr, bitte in evcc pruefen'
+                               % (z.get('nr'), z.get('titel'), nr, titel))
+        z['nr'], z['titel'] = nr, titel
+        alt_n = z.get('netz') if isinstance(z.get('netz'), list) else []   # ZP-Nr. 10: die Messungen ueberleben --einmal
+        self._netz = (alt_n[-1:] + [float(g_['power']) if _zahl(g_.get('power')) else None])[-2:]
+        z['netz'] = self._netz
+        if _zahl(z.get('netz_bis')) and (self._netz_bis or 0) < z['netz_bis']:
+            self._netz_bis = float(z['netz_bis'])
+        hand = None
+        g = z.pop('gesendet', None)
+        gs = z.pop('gesendet_seit', None)
+        if g == modus and g == 'now':   # die Antwort auf unser now ging verloren: es steht, also ist es unseres (seit dem Senden)
+            z['wir'] = 'now'
+            z['seit'] = float(gs) if _zahl(gs) else self.uhr()
+        if z.get('wir') == 'now' and modus != 'now':
+            hand = 'Waerme-Ladepunkt %d steht auf %s, wir hatten now gestellt' % (nr, modus)
+            z['wir'] = None
+            z.pop('seit', None)
+            z['hand_bis'] = self.uhr() + WAERME_HAND_S
+        zweiter = fremd_wiederholt(z, self.uhr, bool(hand))   # FREMD_WIEDERHOLT_V1
+        if z.get('wir') is None and modus in ('pv', 'minpv', 'smart'):
+            zweiter = 'evcc regelt den Waerme-Ladepunkt %d selbst (Modus %s) -- in evcc auf Aus stellen' % (nr, modus)
+        if lp.get('optimizerControlled') is True:
+            zweiter = 'evcc-Optimierer fuehrt den Waerme-Ladepunkt %d' % nr
+        return {'ok': True, 'fehler': None, 'wort': None, 'roh': {'modus': modus, 'nr': nr},   # Hand erkennt der Treiber selbst (gesperrt und normal sind beide off)
+                'zweiter': zweiter, 'hand': hand, 'frist_tot': None, 'stellbar': True, 'grund': None, 'hinweise': []}
+
+    def _ziele(self, soll, ist, zustand):
+        z = zustand.get('waerme') or {}
+        if self._netz_bis:
+            z['netz_bis'] = self._netz_bis
+        roh = ist.get('roh') or {}
+        ziel = WAERME_MODUS.get(soll.get('wort'))
+        if ziel is None:
+            return {}
+        if ziel == 'now' and not self.totmann_aussen:   # ZP-Nr. 2: der Treiber prueft den Totmann selbst (nicht nur ueber die Schutzliste)
+            ziel = 'off'
+        if ziel == 'now' and (z.get('hand_bis') or 0) > self.uhr():
+            return {}
+        if ziel == 'off' and z.get('wir') == 'now' and soll.get('quelle') == 'Absicht' and self.totmann_aussen:   # ZP-Nr. 3: nur der frische Plan haelt den Mindestlauf
+            if self.uhr() - float(z.get('seit') or 0) < WAERME_MIN_LAUF_S:   # Mindestlauf: ein gestarteter Lauf haelt
+                return {}
+        if roh.get('modus') == ziel:
+            return {}
+        if z.get('wir') is None and roh.get('modus') not in WAERME_SENDBAR:
+            return {}   # fremder Modus: nie anfassen (zweiter Schreiber, Befund aus lesen)
+        if ziel == 'off' and z.get('wir') != 'now' and roh.get('modus') == 'now':
+            return {}   # ein 'now' des Menschen ist seins: wir stellen nur zurueck, was wir gestellt haben
+        return {'modus': ziel}
+
+    def abweichung(self, soll, ist, zustand):
+        self._ziel = self._ziele(soll, ist, zustand)
+        return bool(self._ziel)
+
+    def schreiben(self, soll, ist, zustand):
+        z = zustand.setdefault('waerme', {})
+        m = self._ziel.get('modus')
+        if m not in WAERME_SENDBAR or not isinstance(self._nr, int):
+            return {'ok': False, 'gesendet': False, 'text': '', 'fehler': 'Modus %r nicht sendbar' % (m,)}
+        z['gesendet'] = m
+        z['gesendet_seit'] = self.uhr()
+        self.speichern()
+        try:
+            c, txt = self.http('POST', '%s/api/loadpoints/%d/mode/%s' % (self.url, self._nr, m), self._rest())
+            if c != 200 or json.loads(txt) != m:
+                raise RuntimeError('HTTP %s, Antwort %s' % (c, txt[:60]))
+        except Exception as e:
+            return {'ok': False, 'gesendet': False, 'text': '', 'fehler': 'Modus %s: %s' % (m, rahmen.fehler_text(e, 80))}
+        z.pop('gesendet', None)
+        z.pop('gesendet_seit', None)
+        if m == 'now':
+            z['wir'] = 'now'
+            z['seit'] = self.uhr()
+        else:
+            z['wir'] = None
+            z.pop('seit', None)
+        self.speichern()
+        h = ' (Sperren geht ueber evcc nicht -- das Geraet regelt selbst)' if soll.get('wort') == 'gesperrt' else ''
+        return {'ok': True, 'gesendet': True, 'text': 'Waerme-Ladepunkt %d -> %s%s' % (self._nr, m, h), 'fehler': None}
+
+    def zuruecklesen(self, soll, zustand):
+        t0 = self.mono()
+        m = (self._ziel or {}).get('modus')
+        while True:
+            nr, lp = self._lp(self._state())
+            if lp.get('mode') == m:
+                return {'ok': True, 'hinweise': []}
+            if self.mono() - t0 >= LP_NACHLAUF_S:
+                return {'ok': False, 'fehler': 'nicht uebernommen: Modus %s statt %s' % (lp.get('mode'), m)}
+            self.schlaf(0.5)
+
+    def beenden(self, zustand):
+        z = (zustand or {}).get('waerme') or {}
+        if z.get('wir') != 'now' and z.get('gesendet') != 'now':   # ZP-Nr. 7: auch nach verlorener Antwort
+            return {'ok': True, 'gesendet': False, 'text': 'nichts von uns gestellt'}
+        ist = self.lesen(zustand)
+        if (zustand.get('waerme') or {}).get('wir') != 'now':
+            return {'ok': True, 'gesendet': False, 'text': 'nichts von uns gestellt'}
+        self._ziel = {'modus': 'off'}
+        return self.schreiben({'wort': 'normal'}, ist, zustand)
 
 
 # ---------------- EVCC_SOLL_V1: was in evcc aus sein muss, damit es nie zwei Schreiber gibt (Einrichtung und Waechter) ----------------
@@ -1747,6 +1978,7 @@ class _RahmenAttrappe(object):
         self.t = 1000.0
         self.verliere = 0
         self.tot = False
+        self.fehl_auf = None   # ZP-Nr. 1: dieses Feld antwortet 500 (nichts gesetzt)
 
     def uhr(self):
         return self.t
@@ -1763,6 +1995,10 @@ class _RahmenAttrappe(object):
         if not m:
             return 404, ''
         k, v = m.group(1), m.group(2)
+        if k == self.fehl_auf:
+            return 500, ''
+        if k == 'prioritysoc' and v is not None and self.st.get('bufferSoc') and float(v) > float(self.st['bufferSoc']):
+            return 400, '{"error": "priority soc must be smaller or equal than buffer soc"}'   # wie evcc 0.321.1
         feld = {'residualpower': 'residualPower', 'prioritysoc': 'prioritySoc', 'batterydischargecontrol': 'batteryDischargeControl',
                 'batterygridchargelimit': 'batteryGridChargeLimit'}[k]
         if methode == 'DELETE' and k == 'batterygridchargelimit':
@@ -1776,6 +2012,230 @@ class _RahmenAttrappe(object):
             self.verliere -= 1
             raise TimeoutError('Antwort verloren')
         return 200, json.dumps(self.st[feld])
+
+
+class _WaermeAttrappe(object):
+    """EVCC_WAERME_V1: evcc mit Waerme-Ladepunkt(en) (Antwortform von POST loadpoints/<n>/mode gemessen an 0.321.1 --demo: der Modus als JSON-Text)."""
+
+    def __init__(self, modus='off', zwei=False, netz=0.0):
+        self.st = {'grid': {'power': netz}, 'loadpoints': [{'title': 'Carport', 'mode': 'smart', 'chargerFeatureHeating': False},
+                                                           {'title': 'Heat pump', 'mode': modus, 'chargerFeatureHeating': True}]}
+        if zwei:
+            self.st['loadpoints'].append({'title': 'Heizstab', 'mode': 'off', 'chargerFeatureHeating': True})
+        self.post = []
+        self.t = 1000.0
+        self.verliere = 0
+
+    def uhr(self):
+        return self.t
+
+    def schlaf(self, s):
+        self.t += s
+
+    def http(self, methode, url, timeout):
+        if methode == 'GET' and url.endswith('/api/state'):
+            return 200, json.dumps(self.st)
+        m = re.match(r'^.*/api/loadpoints/([0-9]+)/mode/([a-z]+)$', url)
+        if methode != 'POST' or not m or not 1 <= int(m.group(1)) <= len(self.st['loadpoints']):
+            return 404, ''
+        self.st['loadpoints'][int(m.group(1)) - 1]['mode'] = m.group(2)
+        self.post.append((int(m.group(1)), m.group(2)))
+        if self.verliere > 0:
+            self.verliere -= 1
+            raise TimeoutError('Antwort verloren')
+        return 200, json.dumps(m.group(2))
+
+
+def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
+    sw = {'name': 'sg_ready', 'platz': 'waermepumpe', 'steller': 'evcc', 'normal': {'wort': 'normal', 'zusatz': {}, 'text': 'Geraet regelt selbst'},
+          'schutz': [{'name': 'stopp_bei_netzbezug', 'text': 't'}, {'name': 'mindestlauf', 'text': 't'}, {'name': 'totmann_schalter', 'text': 't'}],
+          'hand_pause_s': 900}
+
+    class _Ohne(object):
+        def nicht_scharf(self):
+            return {}
+
+    ap = os.path.join(tmp, 'absicht_waerme.json')
+    letzte = [None]
+
+    def absicht(wort, dt_s=0, **zs):   # die Absicht ist frisch zur Zeit des naechsten Laufs (lauf stempelt sie neu)
+        letzte[0] = (wort, zs)
+        z = {'ab': rahmen.iso(t - rahmen._dt.timedelta(minutes=5)), 'bis': rahmen.iso(t + rahmen._dt.timedelta(hours=3)), 'wort': wort, 'zusatz': zs}
+        rahmen.atomar(ap, {'fassung': 'ABSICHT_V1', 'verteiler': 'VERTEILER_V145', 'stand': rahmen.iso(t + rahmen._dt.timedelta(seconds=dt_s)), 'status': 'OK',
+                           'plan_status': 'OK', 'stellwege': {'sg_ready': {'platz': 'waermepumpe', 'status': 'OK', 'zeilen': [z]}}})
+
+    def neu(totmann=True, lp_nr=None, **kw):
+        o = tempfile.mkdtemp(dir=tmp)
+        os.makedirs(os.path.join(o, 'sg_ready')); open(os.path.join(o, 'sg_ready', rahmen.MARKER), 'w').close()
+        f = _WaermeAttrappe(**kw)
+        g = EvccWaerme('http://127.0.0.1:7070', lp_nr=lp_nr, http=f.http, uhr=f.uhr, schlaf=f.schlaf, mono=f.uhr, totmann_aussen=totmann)
+        g.treiber = 'evcc'
+        return f, g, o
+
+    def lauf(f, g, o, dt_s=0):
+        f.t = 1000.0 + dt_s
+        absicht(letzte[0][0], dt_s, **letzte[0][1])
+        return rahmen.lauf('sg_ready', g, True, sw, g.schutz(), o, ap, t + rahmen._dt.timedelta(seconds=dt_s), anlage_mod=_Ohne())
+
+    # W1 ohne Totmann ausserhalb: frei -> Schutz totmann_schalter, nie now
+    f, g, o = neu(totmann=False)
+    absicht('frei', netz_erlaubt=True)
+    e = lauf(f, g, o)
+    chk('W1 ohne Totmann aussen: frei stellt nie now (%s, %s)' % (f.post, e.get('status')), f.post == [] and 'totmann' in json.dumps(e, ensure_ascii=True))
+    # W2 mit Totmann: frei -> now am Waerme-Ladepunkt 2
+    f, g, o = neu()
+    absicht('frei', netz_erlaubt=True)
+    e = lauf(f, g, o)
+    chk('W2 frei -> Ladepunkt 2 now (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and str(e.get('status')).startswith('OK'))
+    e = lauf(f, g, o, 30)
+    chk('W2b steht -> nichts gesendet (%s)' % e.get('status'), f.post == [(2, 'now')])
+    # W3 Mindestlauf: normal vor 30 min haelt now, danach off
+    absicht('normal')
+    lauf(f, g, o, 600)
+    chk('W3 normal nach 10 min -> haelt now (Mindestlauf) (%s)' % f.post, f.post == [(2, 'now')])
+    lauf(f, g, o, 1900)
+    chk('W3b normal nach 31 min -> off (%s)' % f.post, f.post == [(2, 'now'), (2, 'off')])
+    # W4 Netzbezug zweimal ueber der Schwelle, Zeile ohne Netz -> off auch im Mindestlauf
+    f, g, o = neu()
+    absicht('frei')
+    lauf(f, g, o)
+    f.st['grid']['power'] = 900.0
+    lauf(f, g, o, 60)
+    chk('W4a einmal Netzbezug -> haelt (%s)' % f.post, f.post == [(2, 'now')])
+    e = lauf(f, g, o, 120)
+    chk('W4 zweimal Netzbezug -> off trotz Mindestlauf (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off')])
+    f, g, o = neu(netz=900.0)
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o); lauf(f, g, o, 60)
+    chk('W4b netz_erlaubt -> bleibt now (%s)' % f.post, f.post == [(2, 'now')])
+    f, g, o = neu()
+    f.st['grid'] = {}
+    absicht('frei')
+    lauf(f, g, o)
+    chk('W4c Netz unlesbar, Zeile ohne Netz -> kein now (%s)' % f.post, f.post == [])
+    # W5 Hand: der Mensch stellt off, waehrend wir now halten -> Pause, kein neues now
+    f, g, o = neu()
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    f.st['loadpoints'][1]['mode'] = 'off'
+    e = lauf(f, g, o, 60)
+    chk('W5 Hand -> PAUSE, kein now (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and str(e.get('status')).startswith('PAUSE'))
+    # W6 evcc regelt selbst (pv) -> zweiter Schreiber, nichts
+    f, g, o = neu(modus='pv')
+    absicht('frei', netz_erlaubt=True)
+    e = lauf(f, g, o)
+    chk('W6 Modus pv ohne uns -> STOPP zweiter Schreiber (%s, %s)' % (f.post, e.get('status')), f.post == [] and str(e.get('status')).startswith('STOPP'))
+    chk('W6b fremder Modus pv -> kein Ziel, auch ohne den Rahmen davor', g._ziele({'wort': 'normal'}, {'roh': {'modus': 'pv', 'nr': 2}}, {'waerme': {}}) == {}
+        and g._ziele({'wort': 'frei'}, {'roh': {'modus': 'minpv', 'nr': 2}}, {'waerme': {}}) == {})
+    # W7 ein now des Menschen bleibt bei normal
+    f, g, o = neu(modus='now')
+    absicht('normal')
+    e = lauf(f, g, o)
+    chk('W7 now des Menschen bei normal -> nicht angefasst (%s)' % f.post, f.post == [])
+    # W8 gesperrt -> off mit Hinweis
+    f, g, o = neu()
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    absicht('gesperrt')
+    e = lauf(f, g, o, 1900)
+    chk('W8 gesperrt -> off, Hinweis Sperren geht nicht (%s)' % f.post, f.post == [(2, 'now'), (2, 'off')] and 'Sperren geht' in json.dumps(e, ensure_ascii=True))
+    # W9 zwei Waerme-Ladepunkte: ohne Nummer Fehler, mit Nummer der richtige
+    f, g, o = neu(zwei=True)
+    absicht('frei', netz_erlaubt=True)
+    e = lauf(f, g, o)
+    chk('W9 zwei Waerme-Ladepunkte ohne Nummer -> nichts (%s, %s)' % (f.post, e.get('status')), f.post == [] and not str(e.get('status')).startswith('OK'))
+    f, g, o = neu(zwei=True, lp_nr=3)
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    chk('W9b Nummer 3 -> Ladepunkt 3 now (%s)' % f.post, f.post == [(3, 'now')])
+    # W10 beenden: nur unser now -> off
+    f, g, o = neu()
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    rahmen.beenden('sg_ready', g, True, sw, o, anlage_mod=_Ohne())
+    chk('W10 beenden -> off (%s)' % f.post, f.post == [(2, 'now'), (2, 'off')])
+    f, g, o = neu(modus='now')
+    absicht('normal')
+    lauf(f, g, o)
+    rahmen.beenden('sg_ready', g, True, sw, o, anlage_mod=_Ohne())
+    chk('W10b beenden laesst ein fremdes now stehen (%s)' % f.post, f.post == [])
+    f, g, o = neu()
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    f.st['loadpoints'][1]['mode'] = 'pv'
+    rahmen.beenden('sg_ready', g, True, sw, o, anlage_mod=_Ohne())
+    chk('W10c beenden nach Hand (pv) -> nichts gesendet (%s)' % f.post, f.post == [(2, 'now')])
+    # W11 Antwort verloren -> unser now erkannt, kein Hand, normal nach Mindestlauf -> off
+    f, g, o = neu()
+    f.verliere = 1
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    absicht('normal')
+    e = lauf(f, g, o, 1900)
+    chk('W11 Antwort verloren -> unser now, spaeter off (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off')])
+    # W1b ZP-Nr. 2: Schutzliste ohne totmann_schalter -> trotzdem nie now
+    f, g, o = neu(totmann=False)
+    absicht('frei', netz_erlaubt=True)
+    f.t = 1000.0
+    rahmen.lauf('sg_ready', g, True, dict(sw, schutz=[]), g.schutz(), o, ap, t, anlage_mod=_Ohne())
+    chk('W1b ohne Totmann, Schutzliste leer -> nie now (%s)' % f.post, f.post == [])
+    # W3c ZP-Nr. 3: Normalzustand (Not-Aus, Absicht alt) haelt den Mindestlauf nicht
+    chk('W3c Normalzustand -> off trotz Mindestlauf', g._ziele({'wort': 'normal', 'quelle': 'Normalzustand'}, {'roh': {'modus': 'now', 'nr': 2}}, {'waerme': {'wir': 'now', 'seit': f.t}})
+        == {'modus': 'off'})
+    # W4d ZP-Nr. 9: nach einem Netzbezug-Stopp 15 min kein neues now
+    f, g, o = neu()
+    absicht('frei')
+    lauf(f, g, o)
+    f.st['grid']['power'] = 900.0
+    lauf(f, g, o, 60); lauf(f, g, o, 120)
+    f.st['grid']['power'] = 0.0
+    lauf(f, g, o, 180); lauf(f, g, o, 240)
+    chk('W4d nach dem Stopp kein neues now (%s)' % f.post, f.post == [(2, 'now'), (2, 'off')])
+    lauf(f, g, o, 1100); lauf(f, g, o, 1130)
+    chk('W4e nach 15 min wieder now (%s)' % f.post, f.post == [(2, 'now'), (2, 'off'), (2, 'now')])
+    # W4f ZP-Nr. 10: je Lauf ein neuer Prozess (--einmal) -- der Stopp greift trotzdem
+    f, g, o = neu()
+    absicht('frei')
+    lauf(f, g, o)
+    f.st['grid']['power'] = 900.0
+    for i_ in (60, 120):
+        g = EvccWaerme('http://127.0.0.1:7070', http=f.http, uhr=f.uhr, schlaf=f.schlaf, mono=f.uhr, totmann_aussen=True)
+        g.treiber = 'evcc'
+        lauf(f, g, o, i_)
+    chk('W4f --einmal: zweimal Netzbezug -> off (%s)' % f.post, f.post == [(2, 'now'), (2, 'off')])
+    # W5c FREMD_WIEDERHOLT_V1: zweimal von aussen auf off -> STOPP zweiter Schreiber
+    f, g, o = neu()
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    f.st['loadpoints'][1]['mode'] = 'off'
+    lauf(f, g, o, 60)
+    lauf(f, g, o, 1000)
+    f.st['loadpoints'][1]['mode'] = 'off'
+    e = lauf(f, g, o, 1100)
+    chk('W5c zweimal von aussen -> STOPP (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'now')] and str(e.get('status')).startswith('STOPP'))
+    # W5b ZP-Nr. 5: Ladepunkt-Nummer gewechselt -> Fehler, nichts gestellt
+    f, g, o = neu()
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    f.st['loadpoints'].insert(0, {'title': 'Neu', 'mode': 'off', 'chargerFeatureHeating': False})
+    e = lauf(f, g, o, 60)
+    chk('W5b Nummer gewechselt -> FEHLER, nichts gesendet (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now')] and str(e.get('status')).startswith('FEHLER'))
+    # W10d ZP-Nr. 7: Beenden direkt nach verlorener Antwort -> off
+    f, g, o = neu()
+    f.verliere = 1
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    rahmen.beenden('sg_ready', g, True, sw, o, anlage_mod=_Ohne())
+    chk('W10d Beenden nach verlorener Antwort -> off (%s)' % f.post, f.post == [(2, 'now'), (2, 'off')])
+    # W10e ZP-Nr. 4: Marker weg, unser now steht -> zurueck auf off (evcc hat keine Ablaufzeit)
+    f, g, o = neu()
+    absicht('frei', netz_erlaubt=True)
+    lauf(f, g, o)
+    os.remove(os.path.join(o, 'sg_ready', rahmen.MARKER))
+    e = normal_bei_nicht_scharf('sg_ready', g, o, {'status': 'SCHATTEN', 'sperre': {'scharf_aufruf': True, 'marker': False, 'steller_passt': True}})
+    chk('W10e Marker weg -> unser now zurueck (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off')])
+    # W12 Waerme kennt nur frei/gesperrt/normal
+    chk('W12 pruefe: anheben abgelehnt', EvccWaerme('http://127.0.0.1:7070').pruefe('anheben', {}) is not None)
 
 
 def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
@@ -1855,6 +2315,57 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     chk('R5e frei nach der Hand-Pause -> nur die Vorfahrt zurueck auf 10, die 800 W des Menschen bleiben (%s)' % f.post[2:], f.post[2:] == [('prioritysoc', 10.0)] and f.st['residualPower'] == 800.0)
     zr = {'rahmen': {'mensch': {'residual': 500.0, 'prio': 0.0}, 'wir': None, 'hand_bis': f.t + 100}}
     chk('R5c Hand-Pause im eigenen Zustand -> kein Ziel', g._ziele({'wort': 'rahmen', 'zusatz': {'reserve_w': 2000}}, {'roh': {'residual': 500.0, 'prio': 0.0}}, zr) == {})
+    # R6c ZP-Nr. 1: nur residual gelingt, prio scheitert -> die Reserve zaehlt nie doppelt, frei setzt beides zurueck
+    f, g, o = neu(residual=300.0, prio=20.0)
+    f.fehl_auf = 'prioritysoc'
+    absicht('rahmen', 2000, 30)
+    lauf(g, o)
+    f.fehl_auf = None
+    for i_ in range(3):
+        lauf(g, o, dt_s=30 * (i_ + 1))
+    chk('R6c Teil-Erfolg -> Reserve bleibt 2300, Vorfahrt kommt nach (%s)' % f.post, f.st['residualPower'] == 2300.0 and f.st['prioritySoc'] == 30.0
+        and [x for x in f.post if x[0] == 'residualpower'] == [('residualpower', 2300.0)])
+    absicht('frei')
+    lauf(g, o, dt_s=200)
+    chk('R6d frei nach Teil-Erfolg -> 300 W / 20 %% (%s)' % ((f.st['residualPower'], f.st['prioritySoc']),), f.st['residualPower'] == 300.0 and f.st['prioritySoc'] == 20.0)
+    # R6e ZP-Nr. 11: der Mensch steht auf 100,5 W -- unser gerundeter Wert ist keine Hand
+    f, g, o = neu(residual=100.5, prio=0.0)
+    absicht('rahmen', 2000)
+    lauf(g, o)
+    e = lauf(g, o, dt_s=30)
+    chk('R6e halbe Watt des Menschen -> keine Hand (%s)' % e.get('status'), not str(e.get('status')).startswith('PAUSE') and f.post == [('residualpower', 2100.0)])
+    # R6f ZP-Nr. 7: Beenden direkt nach verlorener Antwort -> zurueck
+    f, g, o = neu(residual=300.0, prio=0.0)
+    f.verliere = 1
+    absicht('rahmen', 2000)
+    lauf(g, o)
+    rahmen.beenden('evcc_rahmen', g, True, sw, o, anlage_mod=_Ohne())
+    chk('R6f Beenden nach verlorener Antwort -> 300 W zurueck (%s)' % f.post, f.st['residualPower'] == 300.0)
+    # R8 PRIO_UNTER_BUFFER_V1: Vorfahrt nie ueber bufferSoc (evcc lehnt das ab)
+    f, g, o = neu(residual=0.0, prio=20.0)
+    f.st['bufferSoc'] = 50
+    absicht('rahmen', 0, 70)
+    lauf(g, o)
+    chk('R8 Vorfahrt 70 bei bufferSoc 50 -> 50 (%s)' % f.post, f.post == [('prioritysoc', 50.0)])
+    # R7 FREMD_WIEDERHOLT_V1: eine Automation schreibt prioritySoc zurueck -> nach dem zweiten Mal STOPP zweiter Schreiber
+    f, g, o = neu(residual=0.0, prio=20.0)
+    absicht('rahmen', 0, 60)
+
+    def lauf_t(dt_s):
+        f.t = 1000.0 + dt_s
+        return lauf(g, o, dt_s=dt_s)
+    lauf_t(0)
+    f.st['prioritySoc'] = 35.0   # die Automation
+    e1 = lauf_t(60)
+    lauf_t(1000)                 # nach der Pause stellen wir wieder an
+    f.st['prioritySoc'] = 40.0   # die Automation wieder
+    e2 = lauf_t(1100)
+    n_post = len(f.post)
+    e3 = lauf_t(1700)
+    chk('R7 zweimal von aussen -> STOPP zweiter Schreiber, danach nichts gestellt (%s / %s / %s)' % (e1.get('status'), e2.get('status'), e3.get('status')),
+        str(e1.get('status')).startswith('PAUSE') and str(e2.get('status')).startswith('STOPP') and str(e3.get('status')).startswith('STOPP') and len(f.post) == n_post)
+    e4 = lauf_t(1100 + FREMD_FENSTER_S + 60)
+    chk('R7b nach 6 h Ruhe -> kein STOPP mehr (%s)' % e4.get('status'), not str(e4.get('status')).startswith('STOPP'))
     # R6 Antwort verloren -> unser Wert erkannt, keine Hand; frei setzt zurueck
     f, g, o = neu()
     f.verliere = 1
@@ -2925,6 +3436,7 @@ def selbsttest():
         try:   # EVCC_LADEPUNKTE_V1
             _selbsttest_ladepunkte(chk, tmp, t)
             _selbsttest_rahmen(chk, tmp, t)   # EVCC_RAHMEN_V1
+            _selbsttest_waerme(chk, tmp, t)   # EVCC_WAERME_V1
         except Exception as e_:
             chk('LP Selbsttest wirft: %s' % rahmen.fehler_text(e_, 200), False)
     finally:

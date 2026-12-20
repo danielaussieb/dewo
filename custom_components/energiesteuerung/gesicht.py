@@ -211,6 +211,8 @@ PUTZ_SOFORT_S = 600.0   # REGISTRY_PUTZ_V1: so lange gilt 'sofort' nach dem eige
 PUTZ_UID = re.compile(r'motor_(geraet|anmelden|abmelden)_([a-z0-9_]{1,40})')   # REGISTRY_PUTZ_V1: nur die Entities je Geraet (sensor.py, button.py)
 DISCOVERY_ZEIT_S = 5   # SCHLUESSEL_APP_V1: hoechstens so lange fragt ein Befehl den Supervisor
 DISCOVERY_DIENST = 'energiesteuerung'   # SCHLUESSEL_APP_V1: service der Meldung der App (start.py SERVICE)
+ADRESSE_NACHHOLEN = True   # ADRESSE_NACHHOLEN_V1 (Befund beim ersten fremden Standort 19.12.: Integration VOR der App eingerichtet -> Eintrag ohne
+# Adresse; HA uebergeht bei single_config_entry die spaetere Meldung der App). Rueckweg: sed -i 's/^ADRESSE_NACHHOLEN = True/ADRESSE_NACHHOLEN = False/' gesicht.py
 PFAD_NOT_AUS = '/api/v1/not_aus'                  # SCHUTZ_V1: die drei Schreib-Pfade des Motors (SCHREIBWEG_V1), sonst keiner
 PFAD_NOT_AUS_AUFHEBEN = '/api/v1/not_aus_aufheben'
 PFAD_SCHARF = '/api/v1/scharf'
@@ -547,6 +549,44 @@ def schluessel_aus_meldungen(meldungen: list[tuple[str, str, Any]], adresse: str
     return gef.pop() if len(gef) == 1 else None
 
 
+def adresse_aus_meldungen(meldungen: list[tuple[str, str, Any]]) -> str | None:
+    """ADRESSE_NACHHOLEN_V1 (rein): [(addon, service, config)] der Discovery -> die Adresse http://host:port, wenn GENAU EINE App unseren Dienst
+    unter ihrem eigenen Host meldet (wie schluessel_aus_meldungen: der Host einer App ist ihr Slug mit '-' statt '_'); sonst None."""
+    from .config_flow import discovery_adresse
+    gef = set()
+    for addon, service, cfg in meldungen:
+        if service != DISCOVERY_DIENST or not isinstance(cfg, dict) or not isinstance(addon, str):
+            continue
+        if str(cfg.get('host') or '').strip() != addon.replace('_', '-'):
+            continue
+        a, _g = discovery_adresse(cfg)
+        if a:
+            gef.add(a)
+    return gef.pop() if len(gef) == 1 else None
+
+
+async def adresse_nachholen(hass: HomeAssistant, entry: ConfigEntry, pfad: str) -> None:
+    """ADRESSE_NACHHOLEN_V1: Eintrag ohne Adresse und ohne motor.json (die Integration wurde vor der App eingerichtet) -> die Adresse aus der
+    Meldung der App in den Eintrag (nur dieses eine Feld und quelle app; der Entwurf bleibt). Ohne Supervisor, ohne Meldung oder bei zwei Apps:
+    nichts (wie vorher). Wirft nie."""
+    try:
+        if not ADRESSE_NACHHOLEN or isinstance(entry.data.get('adresse'), str) or await hass.async_add_executor_job(os.path.isfile, pfad):
+            return
+        from homeassistant.helpers.hassio import is_hassio
+        if not is_hassio(hass):
+            return
+        from homeassistant.components.hassio import get_supervisor_client
+        async with asyncio.timeout(DISCOVERY_ZEIT_S):
+            liste = await get_supervisor_client(hass).discovery.list()
+        a = adresse_aus_meldungen([(m.addon, m.service, m.config) for m in liste])
+        if a:
+            hass.config_entries.async_update_entry(entry, data=dict(entry.data, adresse=a, quelle='app'))
+            LOGGER.info('Gesicht: Adresse der App nachgeholt (%s) -- die Integration war vor der App eingerichtet', a)
+            _prot('ADRESSE_NACHHOLEN Adresse der App in den Eintrag uebernommen: %s' % a)
+    except Exception as x:   # noqa: BLE001 -- ohne Discovery bleibt es wie vorher
+        LOGGER.debug('Adresse der App nicht nachgeholt (%s)', type(x).__name__)
+
+
 async def schluessel_discovery(hass: HomeAssistant, adresse: str) -> str | None:
     """SCHLUESSEL_APP_V1: die Discovery-Meldungen des Supervisors lesen (nur mit Supervisor) -> schluessel_aus_meldungen; Fehler -> None."""
     try:
@@ -859,6 +899,31 @@ def _teile_md5() -> dict[str, str | None]:
         p = os.path.join(ORDNER_JS, n)
         out[n] = _md5_8(p) if os.path.isfile(p) else None
     return out
+
+
+REKONF_ENTWURF_MAX = 2 * 1024 * 1024   # REKONF_ENTWURF_V1: groesser liest Neu konfigurieren nicht
+
+
+def entwurf_lesen(conf_pfad):
+    """REKONF_ENTWURF_V1 (19.12.2026, im Executor): der gesendete Entwurf /config/energiesteuerung/anlage_entwurf.json -> (dict, mtime) oder
+    (None, Grund). Nur mit Marke entwurf true und Liste dinge, nie ein Verweis, hoechstens REKONF_ENTWURF_MAX Bytes. Liest nur, wirft nie."""
+    p = os.path.join(os.path.realpath(conf_pfad), 'energiesteuerung', 'anlage_entwurf.json')
+    try:
+        if not os.path.isfile(p):
+            return None, 'kein Entwurf'
+        if os.path.islink(p):
+            return None, 'Entwurf ist ein Verweis'
+        with open(p, 'rb') as f:
+            b = f.read(REKONF_ENTWURF_MAX + 1)
+        um = os.path.getmtime(p)
+        if len(b) > REKONF_ENTWURF_MAX:
+            return None, 'Entwurf zu gross'
+        E = json.loads(b.decode('utf-8'))
+    except (OSError, ValueError) as x:
+        return None, 'Entwurf unlesbar (%s)' % type(x).__name__
+    if not isinstance(E, dict) or E.get('entwurf') is not True or not isinstance(E.get('dinge'), list):
+        return None, 'Entwurf ohne Marke'
+    return E, um
 
 
 def anzeige_lesen(pfad: str) -> dict[str, Any]:
@@ -2169,6 +2234,7 @@ def _ws_anmelden(hass: HomeAssistant) -> None:
 async def einrichten(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Aus async_setup_entry: ohne motor.json nichts; sonst Koordinator, Entities, Seite."""
     pfad = hass.config.path(*DATEI)
+    await adresse_nachholen(hass, entry, pfad)   # ADRESSE_NACHHOLEN_V1
     if isinstance(entry.data.get('adresse'), str):   # V3: Eintrag aus der Discovery der App
         adresse, fehler, da = adresse_pruefen(entry.data['adresse'])
         fehler = fehler.replace('motor.json', 'Adresse aus der App', 1) if fehler else None

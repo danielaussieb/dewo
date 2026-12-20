@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.25.0 (App) mit der Integration 1.22.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.26.0 (App) mit der Integration 1.23.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -54,7 +54,10 @@ Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; DEWO Energiesteuerung &rar
    Heizstab), Ger&auml;te mit eigener Leistungsmessung. Wo nichts Passendes gefunden wurde, steht schon &bdquo;Nein&ldquo;.
 2. **Mehr dazu** &ndash; nur zu dem, was du mit Ja beantwortet hast.
 3. **Werte zuordnen** &ndash; je Gruppe eine Seite (Strom, Speicher, Auto, W&auml;rme je Teil, Ger&auml;te, Umgebung, Steuerung). Vorbelegt ist der beste
-   Vorschlag aus deinem Home Assistant; du kannst jede andere Entity eintragen.
+   Vorschlag aus deinem Home Assistant, aber nur, wenn er zum Feld passt; nach den Vorschl&auml;gen bietet jedes Feld alle passenden Entit&auml;ten an.
+   Pflichtfelder sind markiert, jede Auswahl zeigt den Live-Wert mit Einheit. Unter jedem Feld steht, welcher Wert hingeh&ouml;rt, mit Beispiel
+   und einem Ausweg, wenn dein Home Assistant ihn so nicht hat. Fehlt ein PV-Tagesz&auml;hler oder getrenntes Laden/Entladen des Akkus, fragt
+   die Einrichtung, ob sie ihn als Helfer anlegen soll (nur nach Ja).
 4. **Preis und Verbrauch** &ndash; Zahlen, die die Steuerung nicht messen kann; ein leeres Feld hei&szlig;t &bdquo;nicht angegeben&ldquo;.
 5. **Abschluss** &ndash; Zusammenfassung, Pr&uuml;fung, Hinweise. &bdquo;Senden&ldquo; speichert nur den **Entwurf** &ndash; an der Steuerung &auml;ndert sich dadurch
    nichts.
@@ -80,6 +83,9 @@ Schalt-Test bestanden hat und eingeschaltet ist.
 - **Werte &auml;ndern:** f&uuml;r Ger&auml;te, die mit dem Assistenten in der App angelegt wurden, solange sie ausgeschaltet sind (Konfigurieren &rarr; Ger&auml;te &rarr; das Ger&auml;t).
 - **Einschalten:** erst nach bestandenem Test, mit eigener Best&auml;tigung (nur Admin). &bdquo;Ausschalten&ldquo; nimmt es zur&uuml;ck.
 - Ein Ger&auml;t wird erst nach dem Test geschaltet &ndash; vorher nie.
+- **Aufgabe mit Frist:** die Vorlagen **Warmwasser-W&auml;rmepumpe** und **Legionellen-Schaltung** tragen eine Aufgabe, die sp&auml;testens alle
+  paar Tage einmal laufen muss. Der Plan legt den Lauf in die g&uuml;nstigste Zeit bis zur Frist, am liebsten mit Sonne. Erreicht der F&uuml;hler die
+  Temperatur schon vorher, z&auml;hlt das als erledigt.
 
 <!-- EINSTELLUNGEN_AUTO an: dieser Abschnitt entsteht aus dem Katalog (doku_abdeckung.py --schreiben), nie von Hand -->
 

@@ -1,3 +1,8 @@
+// ANLAGENBILD_V12 (19.12.2026, Integration 1.22.1): PV_OHNE_ZUSATZAKKU_V1 -- die Rolle pv.w (am Referenzstandort die PV-Summe aus evcc) enthaelt den Ausgang des
+//   Wechselrichters am Zusatzakku und damit dessen Abgabe (Nutzer 19.12. 20:14: "PV 501 W liefert", Sonne lange weg, der Zusatzakku entlaedt 521 W).
+//   Wie zeitstrahl.py PV_OHNE_ZUSATZAKKU_V1: hat der Standort ein Ding am Platz pv_zusatzakku und die Rolle d2.batterie_w (> 0 gibt ab), ist
+//   PV = max(0, pv.w - max(0, d2.batterie_w)) -- in Kachel, Gruppe, Linie PV -> Hausnetz, Verlauf im Fenster und Zahnrad-Zeile. Ist d2.batterie_w
+//   tot, bleibt pv.w roh (wie der Zeitstrahl). Die Abgabe zeigt der Zusatzakku (NETTO_V1). Rueckweg: PV_OHNE_ZUSATZAKKU = false.
 // ANLAGENBILD_V11 (15.12.2026, Paket 13): GRUND_KLARTEXT_V1 -- das Fenster eines Geraets zeigt den Grund wieder (GRUND_ZEIGEN an), aber nur den
 //   Klartext aus dem Motor (Attribut grund_klartext, geraet_satz.grund_klartext, Vertrag BAU2B_V1 E7), nie den rohen Grund des Treibers; ohne das
 //   Attribut (aeltere App) kein Grund -- wie V10. Rueckweg: GRUND_ZEIGEN = false.
@@ -110,7 +115,7 @@
 // Fehlerkanal: wirft nie in den Rahmen; ein kaputtes anzeige -> eine Zeile Klartext im Element.
 // Reines ASCII: Umlaute und Sonderzeichen als \u-Escapes.
 
-const VERSION = "ANLAGENBILD_V11";   // V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
+const VERSION = "ANLAGENBILD_V12";   // V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
 const ANORDNUNG_VERSION = "ANORDNUNG_V1";
 const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
 const AENDERN_TYP = "energiesteuerung/aendern_vormerken";   // AENDERN_V1 (REKONF_V1): nur Admin, merkt die Rolle vor, schreibt nichts
@@ -248,6 +253,9 @@ const WORT = {
 };
 // QUELLEN_V1: eine Zeile "Rolle \u2192 Entity \u00b7 liefert | tot | fehlt in HA"
 const QUELLE_WORT = { ok: "liefert", unavailable: "tot (nicht verf\u00fcgbar)", unknown: "tot (unbekannt)", fehlt: "fehlt in HA", uneinheitlich: "nicht summierbar" };
+const PV_OHNE_ZUSATZAKKU = true;   // PV_OHNE_ZUSATZAKKU_V1: false = pv.w roh wie V11
+const ABZUG_SCHLUESSEL = "d2.batterie_w";   // PV_OHNE_ZUSATZAKKU_V1: Leistung der Batterie des Zusatzakkus (> 0 gibt ab), wie zeitstrahl.py
+const ABZUG_WORT = " \u00b7 ohne Abgabe des Zusatzakkus";   // PV_OHNE_ZUSATZAKKU_V1: Zahnrad-Zeile der korrigierten Rolle
 function quelleText(schluessel, eid, st) {
   return (schluessel ? schluessel + " \u2192 " : "") + (eid || "?") + " \u00b7 " + (QUELLE_WORT[st] || st);
 }
@@ -1624,6 +1632,12 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         if (!this._eidZu.has(id)) this._eidZu.set(id, new Set());
         this._eidZu.get(id).add(x.id);
       }
+      for (const d of ds) {   // PV_OHNE_ZUSATZAKKU_V1: aendert sich die Abgabe des Zusatzakkus, aendert sich die PV
+        const ab = this._pvAbzug(d, "w");
+        if (!ab) continue;
+        if (!this._eidZu.has(ab.eid)) this._eidZu.set(ab.eid, new Set());
+        this._eidZu.get(ab.eid).add(x.id);
+      }
     }
     this._querAb = Math.max(HOCH_UNTER_PX, nStrom * QUER_JE_STROM_PX);
     const b = this.getBoundingClientRect ? this.getBoundingClientRect().width : 0;
@@ -1668,7 +1682,31 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     }
     return "weiteres Ger\u00e4t";
   }
+  // PV_OHNE_ZUSATZAKKU_V1: {ding, feld} der Rolle d2.batterie_w, wenn (d, feld) die Rolle pv.w ist und der Standort ein Ding am Platz
+  // pv_zusatzakku hat (dann speist der Zusatzakku ueber den Wechselrichter seiner PV, und pv.w enthaelt seine Abgabe) -- sonst null.
+  _pvAbzug(d, feld) {
+    if (!PV_OHNE_ZUSATZAKKU || feld !== "w" || !d || d.platz !== "pv" || !d.rollen || !d.rollen.w || d.rollen.w.schluessel !== "pv.w") return null;
+    const dinge = (this._anzeige && Array.isArray(this._anzeige.dinge)) ? this._anzeige.dinge : [];
+    if (!dinge.some((x) => x && x.platz === "pv_zusatzakku")) return null;
+    for (const x of dinge) {
+      if (!x || !x.rollen || typeof x.rollen !== "object" || x === d) continue;
+      for (const f of Object.keys(x.rollen)) {
+        const r = x.rollen[f];
+        if (r && r.schluessel === ABZUG_SCHLUESSEL && this._ids(r).length === 1) return { ding: x, feld: f, eid: this._ids(r)[0] };
+      }
+    }
+    return null;
+  }
   _wert(d, feld) {
+    const w = this._wertRoh(d, feld);
+    const ab = this._pvAbzug(d, feld);   // PV_OHNE_ZUSATZAKKU_V1
+    if (!ab || w.st !== "ok") return w;
+    const z = this._wertRoh(ab.ding, ab.feld);
+    if (z.st !== "ok" || !isFinite(z.n) || z.n <= 0) return w;   // tot oder keine Abgabe: pv.w roh (wie zeitstrahl.py)
+    const n = Math.max(0, w.n - z.n);
+    return Object.assign({}, w, { n: n, s: String(n), lc: lcAelter(w.lc, z.lc), roh_n: w.n, abzug_w: z.n, abzug_eid: ab.eid });   // das Aeltere zaehlt (wie GRUPPE_V1)
+  }
+  _wertRoh(d, feld) {
     const r = d.rollen[feld];
     const ids = this._ids(r);
     const states = (this._hass && this._hass.states) || {};
@@ -2912,6 +2950,10 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     // Gleiches wie Zahl und Wort der Kachel faellt weg
     const eigen = [x.el.z, x.el.wort].concat(x.el.z && x.el.z.parentNode ? Array.from(x.el.z.parentNode.childNodes) : []);
     const doppelt = new Set(eigen.map((k) => altNorm(k && k.textContent)).filter((q) => q));
+    if (x.ding && x.def && x.def.hf) {   // PV_OHNE_ZUSATZAKKU_V1: das alte Bild zeigt pv.w roh -- diese Zahl ist keine zweite Wahrheit unter der Kachel
+      const wk = this._wert(x.ding, x.def.hf);
+      if (wk.roh_n !== undefined) doppelt.add(altNorm(fW(wk.roh_n)));
+    }
     const l = zeilen.map((r) => r.filter((e) => !doppelt.has(altNorm(e.t)))).filter((r) => r.length);
     const sig = JSON.stringify(l);
     if (this._altSig[ziel] === sig) return;
@@ -3526,7 +3568,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         setzeText(z.w, fEinheit(w));
         setzeText(z.a, w.st === "fehlt" ? "Wert fehlt" : alterT(w.lc));
         const r = z.d.rollen[z.f] || {};
-        setzeText(z.q, Array.isArray(r.entity_ids) ? quelleText(r.schluessel || z.f, r.entity_ids.length + " Entities zusammen", w.st) : quelleText(r.schluessel || z.f, z.eid, w.st));
+        setzeText(z.q, (Array.isArray(r.entity_ids) ? quelleText(r.schluessel || z.f, r.entity_ids.length + " Entities zusammen", w.st) : quelleText(r.schluessel || z.f, z.eid, w.st))
+          + (w.abzug_w !== undefined ? ABZUG_WORT : ""));   // PV_OHNE_ZUSATZAKKU_V1
       }
     }
   }
@@ -3543,7 +3586,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const ids = this._ids(r);
       if (!ids.length) continue;
       const fu = (x.def.fuehler || []).find((p) => p[0] === f);
-      out.push({ feld: f, ids: ids, betrag: f === "el_phasen_w", einheit: (r && r.einheit) || this._wert(x.ding, f).einheit || "", name: fu ? fu[1] : (felder.length > 1 ? (r.anzeige || f) : "") });
+      const ab = this._pvAbzug(x.ding, f);   // PV_OHNE_ZUSATZAKKU_V1: die Abgabe je Abschnitt abziehen
+      out.push({ abzug: ab ? ab.eid : null, feld: f, ids: ids, betrag: f === "el_phasen_w", einheit: (r && r.einheit) || this._wert(x.ding, f).einheit || "", name: fu ? fu[1] : (felder.length > 1 ? (r.anzeige || f) : "") });
     }
     return out;
   }
@@ -3556,7 +3600,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const jetzt = Date.now();
       const T0 = Math.floor((jetzt - KURVE_H * 3600000) / KURVE_SLOT_MS) * KURVE_SLOT_MS;
       const n = Math.max(1, Math.ceil((jetzt - T0) / KURVE_SLOT_MS));
-      const ids = Array.from(new Set([].concat.apply([], reihen.map((r) => r.ids))));
+      const ids = Array.from(new Set([].concat.apply([], reihen.map((r) => r.ids.concat(r.abzug ? [r.abzug] : [])))));   // PV_OHNE_ZUSATZAKKU_V1
       const start = new Date(T0).toISOString(), ende = new Date(jetzt).toISOString();
       const roh = {};
       const mitStat = ids.filter((id) => id.indexOf("sensor.") === 0);
@@ -3609,7 +3653,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
         for (let i = 0; i < n; i++) {
           let s = 0;
           for (const id of r.ids) s += r.betrag ? Math.abs(roh[id][i]) : roh[id][i];
-          a[i] = s;
+          const ab = r.abzug && roh[r.abzug] ? roh[r.abzug][i] : NaN;   // PV_OHNE_ZUSATZAKKU_V1: tot oder ohne Verlauf -> roh
+          a[i] = isFinite(s) && isFinite(ab) && ab > 0 ? Math.max(0, s - ab) : s;
         }
         if (a.some((v) => isFinite(v))) linien.push({ r: r, a: a });
       }

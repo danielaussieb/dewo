@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.23.0 (Integration) und 0.26.0 (App)
+
+- **Aufgabe mit Frist:** ein Ger&auml;t kann eine Aufgabe tragen, die bis zu einem Termin erledigt sein muss (zum Beispiel die Legionellen-Schaltung
+  einer Warmwasser-W&auml;rmepumpe alle 7 Tage). Der Plan legt sie in die g&uuml;nstigste Zeit davor; erreicht der F&uuml;hler die Temperatur schon
+  vorher, zum Beispiel durch Sonne, gilt sie als erledigt. Dazu zwei neue Vorlagen: **Warmwasser-W&auml;rmepumpe** und **Legionellen-Schaltung**.
+- **Hilfe beim Einrichten:** jedes Feld der Einrichtung sagt, welcher Wert hingeh&ouml;rt, mit Beispiel und einem Ausweg, wenn es ihn so nicht gibt.
+  Nach den Vorschl&auml;gen bietet jedes Feld alle passenden Entit&auml;ten an.
+- **Einrichtung f&uuml;r Laien:** Pflichtfelder sind markiert, jedes Feld hat einen kurzen eindeutigen Namen und zeigt den Live-Wert mit Einheit.
+  Vorbelegt wird nur, was zum Feld passt; Unpassendes (Prognose statt Messung, Gesamt- statt Tageswert) und Tote stehen hinten.
+  Werte aus evcc und aus Forecast.Solar, Open-Meteo Solar Forecast und Solcast werden erkannt und stehen vorn.
+  Eine Messung geh&ouml;rt h&ouml;chstens zu einem Feld.
+- **Fehlende Hilfswerte:** fehlt ein PV-Tagesz&auml;hler oder getrenntes Laden/Entladen des Akkus, fragt die Einrichtung &bdquo;Soll ich ihn anlegen?&ldquo;
+  und legt ihn nur nach Ja als Helfer in Home Assistant an.
+- **Neu konfigurieren** belegt aus dem zuletzt gesendeten Entwurf vor, wenn er neuer ist als der laufende Stand.
+- **Integration vor der App eingerichtet:** die Integration holt die Adresse der App selbst nach.
+- **PV ohne Zusatzakku:** auch das Lernen z&auml;hlt die Abgabe des Zusatzakkus nicht mehr als Sonne (die Anzeige seit 1.22.1).
+
+## 1.22.1 (Integration)
+
+- Die PV-Kachel zeigt die Sonne ohne die Abgabe des Zusatzakkus.
+
 ## 1.22.0 (Integration) und 0.25.0 (App)
 
 - **evcc voll im Plan:** ab zwei Autos plant die App jeden Ladepunkt einzeln und zeigt je Ladepunkt eine Linie im Zeitstrahl. Auf Wunsch

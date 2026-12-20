@@ -113,7 +113,11 @@ def _aus_lerner(name):
     return {"version": VERSION, "status": "AUS: ohne %s an diesem Standort (Platz leer)" % p, "n": 0}
 
 
-VERSION = "LERNEN_V7"   # PROGNOSE_PLAENE_V1 + SKALA_REIHEN_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2, RESTPLAN P5): die zwei letzten direkten Influx-Abfragen des Lernkerns bekommen einen Weg ohne Influx -- (1) die Plan-Seite von stunde.csv aus dem eigenen Speicher ~/lernen/prognose_plan.csv, den jeder Nachtlauf aus den Plan-Dateien des Verteilers fuellt (Schalter PROGNOSE_QUELLE unten; "influx" = der Bucket prognose wie V6, der Speicher laeuft dann im Schatten mit und wird je Nacht gegen den Bucket verglichen: ~/lernen/prognose_vergleich.txt); im Schatten der App (ES_SCHATTEN=1) immer der Speicher; (2) skala_pruefen liest den letzten Stand der Prognose ueber die eine Lese-Stelle basis/reihen.py (letzter; Schalter QUELLE dort). Rueckweg: ein --zurueck e5212b. LERNEN_V6 REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): reihe liest ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort; 'influx' = dieselbe Abfrage und derselbe runner wie V5); der Selbsttest wirft, wenn der Verteiler kein _VT_PRUEF traegt (statt still auf v68 zu greifen). LERNEN_V5 KALTSTART_LERNEN_V1 (14.11.2026, EW3 par. 3 T3): ein neuer Standort (tag.csv ohne einen Tag) ohne einen Punkt der PV-Ist-Reihe -> tag.csv ZU WENIG, die Tabelle ist OK und pv_band sagt ZU WENIG (V4: TABELLE FEHLER, Lerner uebersprungen); mit Bestand bleibt eine leere Reihe FEHLER (tote Quelle). LERNEN_V4 LERNER_DING_V1 (12.11.2026, Block U7): ohne PV-Ding pv_band AUS und tag.csv ruht (V3: jede Nacht FEHLER), Spalten pv/wp nur mit ihrem Ding . RUECK_GLEICH_V1 (28.10.2026): Rueckschau A und B ueber denselben Weg. Davor LERNEN_V2
+VERSION = "LERNEN_V8"   # PV_OHNE_ZUSATZAKKU_V1 (19.12.2026, Integration 1.22.1 / naechstes App-Buendel; Nutzer 19.12. 20:14 "PV 501 W", Sonne weg,
+# Zusatzakku entlaedt 521 W): pv.w enthaelt den Ausgang des Wechselrichters am Zusatzakku und damit seine Abgabe; das PV-Ist je Stunde
+# (stunde.csv pv_ist, Rueckblick, Rueckschau) zieht sie je Minute ab wie zeitstrahl.py: PV = max(0, pv.w - max(0, d2.batterie_w)), nur mit
+# einem Ding am Platz pv_zusatzakku; eine tote Minute der Abgabe laesst pv.w roh. tag.csv (pv.heute_kwh) bleibt. Rueckweg: PV_OHNE_ZUSATZAKKU = False.
+# LERNEN_V7  # PROGNOSE_PLAENE_V1 + SKALA_REIHEN_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2, RESTPLAN P5): die zwei letzten direkten Influx-Abfragen des Lernkerns bekommen einen Weg ohne Influx -- (1) die Plan-Seite von stunde.csv aus dem eigenen Speicher ~/lernen/prognose_plan.csv, den jeder Nachtlauf aus den Plan-Dateien des Verteilers fuellt (Schalter PROGNOSE_QUELLE unten; "influx" = der Bucket prognose wie V6, der Speicher laeuft dann im Schatten mit und wird je Nacht gegen den Bucket verglichen: ~/lernen/prognose_vergleich.txt); im Schatten der App (ES_SCHATTEN=1) immer der Speicher; (2) skala_pruefen liest den letzten Stand der Prognose ueber die eine Lese-Stelle basis/reihen.py (letzter; Schalter QUELLE dort). Rueckweg: ein --zurueck e5212b. LERNEN_V6 REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): reihe liest ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort; 'influx' = dieselbe Abfrage und derselbe runner wie V5); der Selbsttest wirft, wenn der Verteiler kein _VT_PRUEF traegt (statt still auf v68 zu greifen). LERNEN_V5 KALTSTART_LERNEN_V1 (14.11.2026, EW3 par. 3 T3): ein neuer Standort (tag.csv ohne einen Tag) ohne einen Punkt der PV-Ist-Reihe -> tag.csv ZU WENIG, die Tabelle ist OK und pv_band sagt ZU WENIG (V4: TABELLE FEHLER, Lerner uebersprungen); mit Bestand bleibt eine leere Reihe FEHLER (tote Quelle). LERNEN_V4 LERNER_DING_V1 (12.11.2026, Block U7): ohne PV-Ding pv_band AUS und tag.csv ruht (V3: jede Nacht FEHLER), Spalten pv/wp nur mit ihrem Ding . RUECK_GLEICH_V1 (28.10.2026): Rueckschau A und B ueber denselben Weg. Davor LERNEN_V2
 RUECK_GLEICH = True   # Rueckweg sed -i 's/^RUECK_GLEICH = True/RUECK_GLEICH = False/' ~/lernen.py -- B wie V2 (Optimierer-Weg)
 TZ = ZoneInfo("Europe/Berlin")
 HOME = os.path.expanduser("~")
@@ -145,6 +149,21 @@ FAKTOR = _objekt("pv.faktor_7t")
 PV_LEISTUNG = _objekt("pv.w")                  # wie der Zeitstrahl und SONDE_PVABW_V1
 HAUS_LEISTUNG = _objekt("haus.grundlast_kw")      # LIVE_E des Verteilers: die Groesse des Lastprofils
 WP_LEISTUNG = _objekt("wp.leistung_gemessen_w")           # 3EM, der Verdichter
+PV_OHNE_ZUSATZAKKU = True   # PV_OHNE_ZUSATZAKKU_V1 (V8): False = pv_ist roh wie V7
+
+
+def _zusatz_abgabe():
+    """PV_OHNE_ZUSATZAKKU_V1 (V8), wie zeitstrahl.py: -> Objektname der Rolle d2.batterie_w (Zusatzakku, > 0 gibt ab), wenn der Standort ein Ding am
+    Platz pv_zusatzakku hat (dann speist der Zusatzakku ueber den Wechselrichter seiner PV, und pv.w enthaelt seine Abgabe); sonst None."""
+    try:
+        if not basis_anlage.hat_platz("pv_zusatzakku"):
+            return None
+        return basis_anlage.ent("d2.batterie_w").split(".", 1)[1]
+    except Exception:   # noqa: BLE001 -- Rolle fehlt oder Standort unlesbar: keine Korrektur (wie zeitstrahl.py)
+        return None
+
+
+D2_ABGABE = _zusatz_abgabe()   # PV_OHNE_ZUSATZAKKU_V1
 VORLAEUFE = (1, 4, 16, 48, 96, 144)            # Viertel voraus: 15 min, 1 h, 4 h, 12 h, 24 h, 36 h
 WP_AN_W = 300.0                                # Viertelmittel ueber 300 W = WP lief
 
@@ -503,6 +522,13 @@ def minuten(eid, start, stop, runner, einheiten):
     return out, info
 
 
+def abgabe_abziehen(pv, ab):
+    """PV_OHNE_ZUSATZAKKU_V1 (V8): je Minute PV = max(0, pv - Abgabe), Abgabe = max(0, ab); pv None bleibt None, ab None (tot) laesst pv roh."""
+    if ab is None:
+        return list(pv)
+    return [x if x is None or a is None or a <= 0 else max(0.0, x - a) for x, a in zip(pv, ab)]
+
+
 def ist_stunden(ab, bis, runner):
     """Ist je Stunde (kWh) aus den Leistungen, zeitgewichtet ueber die Minuten -> {stunde_iso: {pv, haus, wp}}, Info.
     Eine Stunde zaehlt nur mit allen 60 Minuten bekannt."""
@@ -518,6 +544,12 @@ def ist_stunden(ab, bis, runner):
         except RuntimeError as e:
             info.append("%s -- Spalte leer" % e)
             continue
+        if n == "pv" and PV_OHNE_ZUSATZAKKU and D2_ABGABE:   # PV_OHNE_ZUSATZAKKU_V1: die Abgabe des Zusatzakkus ist keine PV
+            try:
+                ab, i2 = minuten(D2_ABGABE, start, stop, runner, LEISTUNG); info.append(i2)
+            except RuntimeError as e:
+                ab = None; info.append("%s -- PV ohne Abzug des Zusatzakkus" % e)
+            mw = abgabe_abziehen(mw, ab)
         for h0 in range(0, len(mw) - 59, 60):
             xs = mw[h0:h0 + 60]
             if all(x is not None for x in xs):
@@ -1127,13 +1159,14 @@ def main(argv=None):
 
 
 # ---------------------------------------------------------------- Selbsttest (ohne Influx, ohne HOME)
-def attrappe_runner(tage, verh, prog, start_d, kaputt=(), duenn=None, luecke=(), prog_ab=None, log=None, faktor=None, leer_bis=None, still=None):
+def attrappe_runner(tage, verh, prog, start_d, kaputt=(), duenn=None, luecke=(), prog_ab=None, log=None, faktor=None, leer_bis=None, still=None, d2=None):
     """Gestellte Influx-Antworten: tage Tage ab start_d; Ist-PV = verh(d) x prog(d); Bucket prognose mit Plan = prog-Verlauf (vorlauf
     beliebig, gleicher Wert). Leistungen wie HA sie schreibt: nur bei Aenderung (Minutenfenster) -- PV stuendlich, Haushalt 400/600 W
     je halbe Stunde, WP 11:00-13:20 1590/1610 W im Minutenwechsel. still: {eid: (von, bis)} UTC -- die Quelle steht (keine Punkte, der
     Wert liefe weiter). luecke: Ortsdaten ohne Punkte der Summen-Prognose; prog_ab: der Bucket prognose beginnt
     erst an diesem Tag; log: Liste, in die jede Abfrage kommt; faktor(d): pv_faktor_7_tage am Tag d (Vorgabe 0,9); leer_bis: {eid: UTC}
-    -- die Reihe hat vorher keine Punkte."""
+    -- die Reihe hat vorher keine Punkte. d2(d, h): Leistung der Batterie des Zusatzakkus in W (> 0 gibt ab) unter dem Namen D2_ABGABE;
+    pv.w enthaelt eine Abgabe > 0 wie am Referenzstandort (V8 PV_OHNE_ZUSATZAKKU_V1)."""
     def kurve(d, h):
         return max(0.0, math.sin(math.pi * (h + 0.5 - 6.5) / 12.0)) if 6.5 < h + 0.5 < 18.5 else 0.0
     norm = sum(kurve(None, h) for h in range(24))
@@ -1165,8 +1198,10 @@ def attrappe_runner(tage, verh, prog, start_d, kaputt=(), duenn=None, luecke=(),
             return prog(d + timedelta(days=1)) * (0.5, 0.4, 0.1)[PROG_MORGEN_DAECHER.index(eid)], "kWh"
         if eid == FAKTOR:
             return (faktor(d) if faktor else 0.9), "sensor.pv_faktor_7_tage"
+        if d2 is not None and eid == D2_ABGABE:   # V8
+            return d2(d, h), "W"
         if eid == PV_LEISTUNG:
-            return prog(d) * verh(d) * kurve(d, h) / norm * 1000.0, "W"
+            return prog(d) * verh(d) * kurve(d, h) / norm * 1000.0 + (max(0.0, d2(d, h)) if d2 is not None else 0.0), "W"
         if eid == HAUS_LEISTUNG:
             return (400.0 if lt.minute < 30 else 600.0), "W"
         if eid == WP_LEISTUNG:
@@ -1369,6 +1404,44 @@ def _selbsttest_rumpf(verteiler=None):
             pv8 = {h_: (ist8.get("2026-03-16T%02d:00:00+01:00" % h_) or {}).get("pv") for h_ in range(8, 16)}
             ck("PV-Quelle steht 10-14 Uhr bei Sonne: 90 min gehalten, dann unbekannt (11-13 Uhr leer), davor und danach da",
                pv8[9] is not None and pv8[11] is None and pv8[12] is None and pv8[13] is None and pv8[14] is not None, pv8)
+            # V8 PV_OHNE_ZUSATZAKKU_V1: der Zusatzakku gibt 19-21 Uhr 500 W ab (nachts, PV 0), 12 Uhr 200 W, 10 Uhr laedt er 300 W; pv.w enthaelt die Abgabe
+            global D2_ABGABE
+            d2_alt = D2_ABGABE
+            D2_ABGABE = "attrappe_d2_batterie_w"
+            try:
+                d2f = lambda d_, h_: 500.0 if h_ == 19 else 480.0 if h_ == 20 else 200.0 if h_ == 12 else -300.0 if h_ == 10 else 0.0
+                roh9 = {h_: prog(date(2026, 3, 16)) * verh(date(2026, 3, 16)) * max(0.0, math.sin(math.pi * (h_ + 0.5 - 6.5) / 12.0)) / sum(
+                    max(0.0, math.sin(math.pi * (x_ + 0.5 - 6.5) / 12.0)) if 6.5 < x_ + 0.5 < 18.5 else 0.0 for x_ in range(24)) if 6.5 < h_ + 0.5 < 18.5 else 0.0 for h_ in range(24)}
+                ist9, inf9 = ist_stunden(date(2026, 3, 16), date(2026, 3, 16), attrappe_runner(90, verh, prog, start, d2=d2f))
+                pv9 = {h_: (ist9.get("2026-03-16T%02d:00:00+01:00" % h_) or {}).get("pv") for h_ in (10, 12, 19, 20, 22)}
+                ck("V8 PV ohne Zusatzakku: Abgabe nachts 500/480 W -> PV-Ist 0, mittags 200 W abgezogen, Laden (10 Uhr) nichts abgezogen",
+                   pv9[19] == 0.0 and pv9[20] == 0.0 and pv9[22] == 0.0 and abs(pv9[12] - round(roh9[12], 4)) < 2e-4 and abs(pv9[10] - round(roh9[10], 4)) < 2e-4,
+                   (pv9, round(roh9[12], 4), round(roh9[10], 4)))
+                ist9k, inf9k = ist_stunden(date(2026, 3, 16), date(2026, 3, 16), attrappe_runner(90, verh, prog, start, d2=d2f, kaputt=("attrappe_d2_batterie_w",)))
+                ck("V8 Abgabe tot -> PV-Ist roh (500 W nachts bleiben), mit Grund im Info",
+                   (ist9k.get("2026-03-16T19:00:00+01:00") or {}).get("pv") == 0.5 and any("ohne Abzug des Zusatzakkus" in x for x in inf9k), inf9k[-2:])
+                D2_ABGABE = None
+                ist9o, _ = ist_stunden(date(2026, 3, 16), date(2026, 3, 16), attrappe_runner(90, verh, prog, start, d2=d2f))
+                ck("V8 ohne Ding am Platz pv_zusatzakku -> PV-Ist roh wie V7", (ist9o.get("2026-03-16T19:00:00+01:00") or {}).get("pv") == 0.5)
+                hp0, en0 = basis_anlage.hat_platz, basis_anlage.ent
+                try:
+                    basis_anlage.hat_platz = lambda p_: p_ == "pv_zusatzakku"
+                    basis_anlage.ent = lambda k_: "sensor.akku_netto" if k_ == "d2.batterie_w" else en0(k_)
+                    mit_ = _zusatz_abgabe()
+                    basis_anlage.hat_platz = lambda p_: False
+                    ohne_ = _zusatz_abgabe()
+                    def _wirft(k_):
+                        raise basis_anlage.RolleFehlt(k_)
+                    basis_anlage.hat_platz = lambda p_: True; basis_anlage.ent = _wirft
+                    fehlt_ = _zusatz_abgabe()
+                finally:
+                    basis_anlage.hat_platz, basis_anlage.ent = hp0, en0
+                ck("V8 _zusatz_abgabe: mit pv_zusatzakku -> Objekt der Rolle d2.batterie_w, ohne den Platz -> None, Rolle fehlt -> None",
+                   (mit_, ohne_, fehlt_) == ("akku_netto", None, None), (mit_, ohne_, fehlt_))
+                ck("V8 abgabe_abziehen: None bleibt None, tot laesst roh, Laden zieht nichts ab",
+                   abgabe_abziehen([None, 100.0, 100.0, 100.0], [50.0, None, -30.0, 150.0]) == [None, 100.0, 100.0, 0.0] and abgabe_abziehen([5.0], None) == [5.0])
+            finally:
+                D2_ABGABE = d2_alt
             w12, w13, w14 = (zahl(s7[("2026-03-15T%02d:00" % h_, "4")]["wp_ist"]) for h_ in (12, 13, 14))
             ck("HA schreibt nur bei Aenderung: Stunden ohne Punkt gelten weiter, zeitgewichtet (WP-Stopp 13:20 -> 0,53 kWh)",
                (w12, w13, w14) == (1.6, 0.5333, 0.0) and zahl(s7[("2026-03-15T03:00", "4")]["pv_ist"]) == 0.0, (w12, w13, w14))

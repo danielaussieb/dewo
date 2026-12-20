@@ -351,7 +351,7 @@ def modi_text(g, V):
 def v2(g):
     """traegt der Block etwas aus GERAET_V2 (Modus, normal an, Ziel einmal mit Dauer/Fertig, Akku/Netz in woraus)?"""
     z, w = _d(g.get('ziel')), _d(g.get('woraus'))
-    return ('modus' in z or _d(g.get('schalten')).get('normal') == 'an' or any(k in z for k in ('dauer_min', 'fertig_w', 'fertig_min'))
+    return ('modus' in z or _d(g.get('schalten')).get('normal') == 'an' or (z.get('art') != 'frist' and any(k in z for k in ('dauer_min', 'fertig_w', 'fertig_min')))
             or any(_d(w.get(t)).get(k) is not None for t in ('gern', 'noetig') for k in ('akku_bis_pct', 'netz_bis_ct')))
 
 
@@ -472,6 +472,15 @@ def felder_ziel(g, V):
             L += [_f_zahl(k, n, z.get(k, zv.get(k)), lo=lo, hi=hi, einheit=e, ganz=gz) for k, n, lo, hi, e, gz in EINMAL_FELDER if k in zv]
     elif art == 'ueberschuss':
         L.append(_f_zahl('budget_tag', 'H\u00f6chstens am Tag (kWh)', z.get('budget_kwh_tag'), lo=0, hi=1000, einheit='kWh'))
+    elif art == 'frist':   # FRIST_V1 (Verteiler V147): Aufgabe mit Frist
+        L += _f_wert('alle_tage', 'Sp\u00e4testens alle (Tage)', z.get('alle_tage'), zv.get('alle_tage'), 1, 60, 'Tage')
+        L.append(_f_zahl('dauer_min', 'Laufzeit je Lauf (Minuten)', z.get('dauer_min', zv.get('dauer_min')), lo=15, hi=1440, einheit='min', ganz=True))
+        L.append(_f_zahl('kwh', 'Energie je Lauf (kWh)', z.get('kwh', zv.get('kwh')), lo=0, hi=1000, einheit='kWh'))
+        fb = z.get('fertig_bis', zv.get('fertig_bis'))
+        L.append({'id': 'fertig_bis', 'k': 'Am f\u00e4lligen Tag fertig bis (Uhrzeit, z. B. 17:00)', 'art': 'text', 'vor': fb if isinstance(fb, str) else None, 'pflicht': True})
+        L.append(_f_zahl('frueh_tage', 'Fr\u00fchestens nach (Tagen)', z.get('frueh_tage', zv.get('frueh_tage')), pflicht=False, lo=1, hi=60, einheit='Tage', ganz=True))
+        L.append(_f_ent('fuehler', 'Temperatur-F\u00fchler: erreicht er die Temperatur, z\u00e4hlt das als erledigt' + OPT, z.get('fuehler'), DOM_FUEHLER))
+        L.append(_f_zahl('erledigt_c', 'Erledigt ab (\u00b0C)', z.get('erledigt_c', 60), pflicht=False, lo=30, hi=95, einheit='\u00b0C'))
     if LADESCHALTER and 'speicher' in zv:   # LADESCHALTER_V1: welcher Speicher (genau einer: vorbelegt)
         o = [tuple(x) for x in _l(_d(V.get(g.get('vorlage'))).get(SPEICHER_WAHL))]
         vor = z.get('speicher') if z.get('speicher') in [x[0] for x in o] else (o[0][0] if len(o) == 1 else None)
@@ -725,6 +734,23 @@ def nimm_ziel(g, V, W, F):
                 z[k] = W[k]
     elif art == 'ueberschuss':
         z['budget_kwh_tag'] = W.get('budget_tag')
+    elif art == 'frist':   # FRIST_V1
+        z['alle_tage'] = _wert_pflicht(W, F, 'alle_tage')
+        z['dauer_min'] = W.get('dauer_min')
+        z['kwh'] = W.get('kwh')
+        t = W.get('fertig_bis')
+        m = _HHMM.match(t or '')
+        if t is not None and not m:
+            F.setdefault('fertig_bis', 'uhrzeit')
+        z['fertig_bis'] = '%02d:%s' % (int(m.group(1)), m.group(2)) if m else t
+        if W.get('frueh_tage') is not None:   # FRIST_TEMP_V1
+            z['frueh_tage'] = W.get('frueh_tage')
+        else:
+            z.pop('frueh_tage', None)
+        if W.get('fuehler'):
+            z['fuehler'] = W.get('fuehler'); z['erledigt_c'] = W.get('erledigt_c') if W.get('erledigt_c') is not None else 60
+        else:
+            z.pop('fuehler', None); z.pop('erledigt_c', None)
     if LADESCHALTER and 'speicher' in zv:   # LADESCHALTER_V1
         z['speicher'] = W.get('speicher')
     return g, F

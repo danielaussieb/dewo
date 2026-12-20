@@ -143,6 +143,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
+FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
 FASSUNG = 'TREIBER_GERAET_V7'   # V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
@@ -630,7 +631,7 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
             quelle = 'gern'
         else:
             return ende([], 'keine Freigabe der Stufe gern')
-    elif art in ('ueberschuss', None):
+    elif art in ('ueberschuss', None) or (FRIST and art == 'frist'):   # FRIST_V1 (Verteiler V147): die Aufgabe mit Frist folgt dem Wort des Plans (gern an, aus aus)
         if immer:
             quelle = 'noetig'
         elif gern_frei:
@@ -3823,6 +3824,7 @@ def selbsttest():
         _selbsttest_werkzeuge(chk, D, tmp)
         _selbsttest_wp(chk, D, tmp, mo)   # TREIBER_GERAET_V3
         _selbsttest_v5(chk, D, tmp, mo)   # TREIBER_GERAET_V5: EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1
+        _selbsttest_frist(chk)   # FRIST_V1
     except Exception:
         import traceback
         chk('Ausnahme im Selbsttest: %s' % traceback.format_exc()[-900:].replace('\n', ' | '), False)
@@ -5140,6 +5142,26 @@ def _hg_testgeraet():   # EINMAL_V1 + NORMAL_AN_V1: ein Haushaltsgeraet am Steck
             'woraus': {'noetig': {'immer': False, 'ohne_plan': False}, 'gern': {'absicht': True, 'wenn': [], 'ueberschuss': None}, 'budget': None},
             'schutz': {'min_lauf_min': 0, 'pause_min': 0, 'starts_tag': None, 'zeitfenster': None, 'freigabe': None, 'sperren': [], 'hand_min': 60,
                        'frische_min': 15, 'fremd_aus': [], 'ablauf_s': 600}}
+
+
+def _selbsttest_frist(chk):   # FRIST_V1: ziel art frist -- gern an, aus aus, frei aus (Normalzustand), Schalter aus -> FEHLER
+    global FRIST
+    G = dict(_hg_testgeraet(), id='fr', stellweg='ding_fr', vorlage='eigener_schalter',
+             ziel={'art': 'frist', 'alle_tage': 7, 'dauer_min': 120, 'kwh': 3.0, 'fertig_bis': '17:00'})
+    G['schalten'] = dict(G['schalten'], normal='aus')
+    W = {'switch.test_hg': _w('off'), 'sensor.test_hg_w': _w(0.0)}
+    e = entscheide(G, W, _zeile('gern', {'frist': True}), {}, T0, {})
+    chk('FRIST F1 Wort gern -> an (%s)' % e['grund'], e['soll'] == {'stecker': 'on'})
+    e = entscheide(G, W, _zeile('aus'), {}, T0, {})
+    chk('FRIST F2 Wort aus -> aus (%s)' % e['grund'], e['soll'] == {'stecker': 'off'})
+    e = entscheide(G, W, _zeile('frei'), {}, T0, {})
+    chk('FRIST F3 Wort frei -> aus, ohne Freigabe kein Lauf (%s)' % e['grund'], e['soll'] == {'stecker': 'off'})
+    FRIST = False
+    try:
+        e = entscheide(G, W, _zeile('gern'), {}, T0, {})
+        chk('FRIST F4 Schalter FRIST aus -> nie an (%s)' % e['grund'], e['soll'] != {'stecker': 'on'})
+    finally:
+        FRIST = True
 
 
 def _selbsttest_v5(chk, D, tmp, mo):   # TREIBER_GERAET_V5 (Vertrag BAU2B_V1 par. 4)

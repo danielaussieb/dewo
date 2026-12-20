@@ -316,8 +316,30 @@ def _ueberschuss(g, z, werte, N):
     return '%s l%suft%s.' % (N, AE, _wann(f, immer, ut))
 
 
+def _frist(g, z, werte, N):   # FRIST_V1 (19.12.2026): Aufgabe mit Frist
+    n = wert(z.get('alle_tage'), werte)
+    d = wert(z.get('dauer_min'), werte)
+    k = wert(z.get('kwh'), werte)
+    fb = _uhr(z.get('fertig_bis'), werte)
+    s = '%s l%suft sp%stestens alle %s Tage einmal' % (N, AE, AE, zahl_text(n) if n is not None else EINSTELLBAR)
+    if d is not None:
+        s += ' %s' % (_mit(d / 60.0, 'Stunden') if d >= 60 else _mit(d, 'Minuten'))
+    if k is not None:
+        s += ' (etwa %s)' % _mit(k, 'kWh')
+    ft = wert(z.get('frueh_tage'), werte)
+    if ft is not None:   # mehr als die Spanne gilt als die Spanne (der Plan nimmt das kleinere)
+        s += ', fr%shestens nach %s Tagen' % (UE, zahl_text(min(ft, n) if n is not None else ft))
+    s += '. Die Steuerung legt den Lauf auf die sonnigsten Stunden der n%schsten Tage' % AE
+    if fb:
+        s += ', am f%slligen Tag bis %s Uhr' % (AE, fb)
+    ec = wert(z.get('erledigt_c'), werte)
+    if z.get('fuehler') and ec is not None:
+        s += '. Zeigt der F%shler %s, z%shlt das auch ohne Lauf als erledigt' % (UE, _mit(ec, GRAD_C), AE)
+    return s + '.'
+
+
 ZIEL_ART = {'temperatur_halten': _temperatur_halten, 'waerme_verschieben': _waerme_verschieben, 'sollwert': _sollwert,
-            'speicher': _speicher, 'einmal': _einmal, 'ueberschuss': _ueberschuss}
+            'speicher': _speicher, 'einmal': _einmal, 'ueberschuss': _ueberschuss, 'frist': _frist}
 
 
 def _grenzen(g, werte):
@@ -822,6 +844,14 @@ def selbsttest():
         ist = probe_klartext(pb)
         pr(ist == soll, 'KLARTEXT_PROBE probe_klartext %r -> %r' % (str(pb)[:60], ist))
     pr(all(isinstance(m, str) and isinstance(t, str) for m, t in GRUENDE) and len(set(m for m, _t in GRUENDE)) == len(GRUENDE), 'GRUENDE: eine Tabelle, jedes Muster einmal')
+    s_ = satz({'name': 'Warmwasser', 'ziel': {'art': 'frist', 'alle_tage': 7, 'dauer_min': 120, 'kwh': 3, 'fertig_bis': '17:00'}, 'schalten': {'art': 'schalter'}})
+    pr('alle 7 Tage' in s_ and '2 Stunden' in s_ and '3 kWh' in s_ and '17:00' in s_ and 'sonnigsten' in s_, 'FRIST_V1: Satz der Aufgabe mit Frist: %s' % s_)
+    s_ = satz({'name': 'X', 'ziel': {'art': 'frist', 'alle_tage': {'entity': 'input_number.t', 'vorgabe': 3}, 'dauer_min': 30, 'kwh': 1, 'fertig_bis': '12:00'}}, {'input_number.t': '5'})
+    pr('alle 5 Tage' in s_ and '30 Minuten' in s_, 'FRIST_V1: Verweis setzt den aktuellen Wert ein: %s' % s_)
+    s_ = satz({'name': 'L', 'ziel': {'art': 'frist', 'alle_tage': 7, 'frueh_tage': 4, 'dauer_min': 120, 'kwh': 3, 'fertig_bis': '17:00', 'fuehler': 'sensor.ww', 'erledigt_c': 67}})
+    pr('nach 4 Tagen' in s_ and '67' in s_ and 'erledigt' in s_ and 'sensor.' not in s_, 'FRIST_TEMP_V1: Satz mit fruehestens und Fuehler: %s' % s_)
+    s_ = satz({'name': 'L', 'ziel': {'art': 'frist', 'alle_tage': 7, 'frueh_tage': 10, 'dauer_min': 120, 'kwh': 3, 'fertig_bis': '17:00'}})
+    pr('nach 7 Tagen' in s_ and 'nach 10' not in s_, 'FRIST_TEMP_V1: fruehestens ueber der Spanne -> die Spanne im Satz: %s' % s_)
     print('SELBSTTEST %s: %d ok / %d FEHL' % (FASSUNG, ok, fehl))
     return 0 if fehl == 0 else 1
 

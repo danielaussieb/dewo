@@ -60,6 +60,9 @@ from .optionen import OptionenFlow   # OPTIONEN_V1
 from .entwurf import (DATEI_BERICHT, DATEI_ENTWURF, DOMAIN, INTEGRATION_VERSION, ORDNER, _anzeige, _gefunden,
                       schluessel_zu, schreiben, wert_anzeige)
 from .gesicht import ANZEIGE_DATEI, anzeige_lesen   # REKONF_V1: der Standort, wie das Gesicht ihn liest (nur lesen)
+from .gesicht import entwurf_lesen as _entwurf_lesen   # REKONF_ENTWURF_V1 (nur lesen, wie anzeige_lesen)
+
+REKONF_ENTWURF = True   # REKONF_ENTWURF_V1 (19.12.2026): Neu konfigurieren belegt aus dem gesendeten Entwurf vor, wenn er neuer ist; Rueckweg False
 
 GERAETE = 'Ger\u00e4te mit Leistungsmessung'
 SCHALTBAR = 'davon schaltbar (Schalter am selben Ger\u00e4t)'
@@ -67,6 +70,94 @@ STELLEN = _kern.STELLEN_TEXT   # STELLEN_FRAGE_V1: die Beschriftung kommt aus de
 STELLEN_NORMAL = 'Normalzustand (gilt, wenn die Steuerung nichts anderes plant)'
 STELLEN_ABLAUF = 'Ablauf in Sekunden (danach geht ein gestellter Wert von selbst zur\u00fcck)'
 PFLICHT = ' (Pflicht)'
+PFLICHT_SATZ = '\u201e(Pflicht)\u201c muss gef\u00fcllt sein, der Rest ist freiwillig. Hinter jeder Auswahl steht ihr Wert jetzt.'   # PFLICHT_LIVE_V1; KURZ_V1 kuerzer
+
+
+def _pflicht_sichtbar(e):
+    """PFLICHT_LIVE_V1 (19.12.2026, Nutzer 22:19: Pflichtfelder als solche erkennbar): Pflicht laut Katalog und ohne Ersatz (ersatz_eintrag, ersatz_kennwert,
+    pflicht_mit_platz: dort entscheidet erst der Rest des Standorts) -- sonst darf das Feld leer bleiben."""
+    return bool(e.get('pflicht', True)) and not any(x in e for x in ('ersatz_eintrag', 'ersatz_kennwert', 'pflicht_mit_platz'))
+
+
+HELFER_FRAGE = True   # HELFER_FRAGE_V1 (19.12.2026): fehlt ein Pflichtwert, den ein HA-Helfer bilden kann, fragt der Dialog "Soll ich ihn anlegen?"; Rueckweg False
+H_TAG = 'Gesamtz\u00e4hler der PV'
+H_AKKU = 'Akku-Wert mit Vorzeichen'
+H_PLUS = 'Was hei\u00dft Plus?'
+H_NEIN = 'nein'
+_H_PV = re.compile(r'pv|solar|photovoltai|wechselrichter|inverter|erzeugung|production|yield|ertrag|generation')
+_H_AKKU = re.compile(r'batter|akku|speicher')
+_H_WEG = re.compile(r'prognose|forecast|vorhersage|estimated|gesch.tzt|heute|today|daily|\bday\b|(?<![a-z])tag|monat|month|jahr|year|woche|week')   # ZWEIT_V1: 'tag' nur am Wortanfang (nicht Montage), 'day' als Wort
+_H_SPLIT = re.compile(r'entlad|discharg|lad|charg')   # ZWEIT_V1: 'lad' auch mitten im Wort (Akkuladeleistung)
+_H_NICHT_AKKU = re.compile(r'puffer|warmwasser|wasserspeicher|w.rmespeicher|buffer|tank')   # ZWEIT_V1: ein Waermespeicher ist kein Akku
+
+
+def doppelt_gegen(wahl, hier, feld):
+    """DOPPELT_V1/ZWEIT_V1, rein: die Entities, die eine Einzel-Rolle dieser Seite nicht nehmen darf -- die Einzel-Wahl anderer Rollen MIT Feld
+    (eine still zugeordnete oder eine vorgemerkte Rolle eines weggefallenen Platzes laesst sich nirgends loesen)."""
+    return {v for kk, v in (wahl or {}).items() if kk not in hier and kk in feld and isinstance(v, str) and v}
+
+
+def still_frei(wahl, hier, feld, gewaehlt):
+    """ZWEIT_V1, rein: die Rollen ohne Feld, deren Entity der Mensch hier fuer eine Einzel-Rolle gewaehlt hat -> [rolle] (sie werden frei)."""
+    return [kk for kk, v in (wahl or {}).items() if kk not in hier and kk not in feld and isinstance(v, str) and v in gewaehlt]
+
+
+def _h_text(z, eid):
+    return ('%s %s' % (eid, (z.get('attributes') or {}).get('friendly_name') or '')).lower()
+
+
+def helfer_quellen(Z, wahl, art):
+    """HELFER_FRAGE_V1, rein: die Quellen, aus denen ein Helfer den fehlenden Wert bildet -> [entity], die wahrscheinlichste zuerst (evcc vorn).
+    art 'tag': Gesamtzaehler der PV (kWh/Wh, total_increasing oder total, Zahl, Name nennt PV, kein Tages-/Prognose-Wort);
+    art 'akku': Akku-Leistung mit Vorzeichen (W, Zahl, Name nennt Akku, nicht schon Laden oder Entladen allein). Schon gewaehlte Entities nie."""
+    schon = {y for k, v in (wahl or {}).items() if k != 'akku.w_evcc' for y in (v if isinstance(v, list) else [v]) if y}   # ZWEIT_V1: der evcc-Akkuwert ist die beste Quelle zum Teilen
+    L = []
+    for eid, z in sorted((Z or {}).items()):
+        if not isinstance(eid, str) or not eid.startswith('sensor.') or eid in schon or not isinstance(z, dict):
+            continue
+        at = z.get('attributes') or {}
+        try:
+            float(z.get('state'))
+        except (TypeError, ValueError):
+            continue
+        t = _h_text(z, eid)
+        if art == 'tag':
+            if at.get('unit_of_measurement') not in ('kWh', 'Wh') or at.get('state_class') not in ('total_increasing', 'total') or not _H_PV.search(t) or _H_WEG.search(t):
+                continue
+        elif art == 'akku':
+            if at.get('unit_of_measurement') != 'W' or not _H_AKKU.search(t) or _H_SPLIT.search(t) or _H_WEG.search(t) or _H_NICHT_AKKU.search(t):
+                continue
+        else:
+            return []
+        L.append(eid)
+    L.sort(key=lambda e: (not e.startswith('sensor.evcc_'), e))
+    return L[:10]
+
+
+def _wert_jetzt(Z, eid):
+    """PFLICHT_LIVE_V1: der Wert einer Entity jetzt fuer die Auswahl -- Zahl mit Komma und Einheit, sonst der Zustand; '' ohne Zustand. Wirft nie."""
+    try:
+        z = Z.get(eid) or {}
+        st = z.get('state')
+        if st in (None, ''):
+            return ''
+        if st in ('unavailable', 'unknown'):
+            return 'nicht verf\u00fcgbar'
+        u = (z.get('attributes') or {}).get('unit_of_measurement')
+        try:
+            x = float(st)
+            t = ('%.2f' % x).rstrip('0').rstrip('.').replace('.', ',') if abs(x) < 1e6 else '%d' % round(x)
+        except (TypeError, ValueError):
+            t = str(st)[:40]
+        return ('%s %s' % (t, u)).strip() if isinstance(u, str) and u else t
+    except Exception:   # noqa: BLE001
+        return ''
+
+
+def _wahl_label(Z, eid):
+    """PFLICHT_LIVE_V1: Name (entity_id) \u00b7 Wert jetzt -- man sieht beim Waehlen, was man sich hereinholt."""
+    w = _wert_jetzt(Z, eid)
+    return '%s \u00b7 %s' % (_anzeige(Z, eid), w) if w else _anzeige(Z, eid)
 _EID = re.compile(r'^[a-z_]+\.[a-z0-9_]+$')
 STUFE1_NEU = True     # STUFE1_NEU_V1 (INTEGRATION_V14): nach Stufe 1 neu rechnen -- die Steller auf Stufe 2 aus den Antworten von Stufe 1 (der Rest wie die erste Rechnung annimmt)
 OPTIONEN = True   # OPTIONEN_V1 (Paket 13): Konfigurieren am Eintrag. Rueckweg: sed -i 's/^OPTIONEN = True/OPTIONEN = False/' config_flow.py
@@ -207,6 +298,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._verbr = []       # gewaehlte Geraete [{'entity', 'platz', 'text'}]
         self._schalt = set()
         self._stellen_wahl = []   # STELLEN_FRAGE_V1: die gewaehlten Einstellungen (Angebot der Frage stellen)
+        self._helfer = {}         # HELFER_FRAGE_V1: was der Schritt helfer gerade anbietet {'tag': [entity], 'akku': [entity]}
+        self._helfer_gefragt = set()   # HELFER_FRAGE_V1: jede Frage hoechstens einmal je Durchlauf
         self._stellen = []        # STELLEN_FRAGE_V1: [{'geraet', 'stellweg'}] fuer kern.entwurf_bauen
         self._st_i = 0
         self._stellen_angebot = []   # STELLEN_SPERRE_V1: das Angebot der Geraete-Seite, wie zuletzt gezeigt
@@ -274,7 +367,14 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         rolle = _rekonf.holen(self.hass.data.get(_rekonf.VORMERK), _nutzer(), time.monotonic())
         res = await self.hass.async_add_executor_job(anzeige_lesen, self.hass.config.path(*ANZEIGE_DATEI))
         S = _rekonf.standort_aus_anzeige(res.get('anzeige'), self._KAT) if res.get('ok') else None
-        self._rekonf = {'rolle': rolle, 'standort': S, 'grund': '' if S is not None else str(res.get('grund') or 'Anzeige-Modell in falscher Form')}
+        self._rekonf = {'rolle': rolle, 'standort': S, 'grund': '' if S is not None else str(res.get('grund') or 'Anzeige-Modell in falscher Form'), 'quelle': 'standort'}
+        if REKONF_ENTWURF:   # REKONF_ENTWURF_V1: ein gesendeter Entwurf, juenger als der laufende Stand (oder ohne lesbaren Stand), gewinnt -- die Handwahl bleibt
+            E_, um_ = await self.hass.async_add_executor_job(_entwurf_lesen, self.hass.config.path())
+            SE = _rekonf.standort_aus_entwurf(E_, self._KAT) if E_ is not None else None
+            if SE is not None and (S is None or um_ > (res.get('datei_um') or 0)):
+                S = SE
+                self._rekonf.update(standort=S, quelle='entwurf')
+                self._ziele.update(S['ziele'])
         if S is not None:
             self._antw = _rekonf.antworten_aus_plaetzen(S['plaetze'], S['geraete'])
             self._wahl.update(_rekonf.wahl_vor(S, self._Z))
@@ -295,6 +395,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             return ''
         if self._rekonf['standort'] is None:
             t = 'Neu konfigurieren: der heutige Stand war nicht lesbar \N{EN DASH} vorbelegt wie bei der Einrichtung.'
+        elif self._rekonf.get('quelle') == 'entwurf':   # REKONF_ENTWURF_V1
+            t = 'Neu konfigurieren: vorbelegt mit Deinem zuletzt gesendeten Entwurf (er ist neuer als der laufende Stand).'
         else:
             t = 'Neu konfigurieren: vorbelegt mit dem, was heute eingerichtet ist.'
         if self._rekonf['rolle']:
@@ -563,7 +665,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 vb, grund, ang = ([] if liste else None), 'kein Kandidat gefunden', [c['entity'] for c in (self._V.get(k) or [])[:_kern.ANGEBOT]]
             if k in self._wahl:
                 vb = self._wahl[k]
-            name = _kern.anzeige(self._KAT, k) + ('' if k in F or (k in O and not e.get('pflicht', True)) else PFLICHT)   # V9; REKONF_V1
+            name = _kern.anzeige(self._KAT, k) + (PFLICHT if _pflicht_sichtbar(e) else '')   # KURZ_V1: anzeige nimmt den kurzen Feldnamen (frage); V9; REKONF_V1; PFLICHT_LIVE_V1: jede Pflicht sichtbar, nicht nur ohne Kandidat
             if name in gesehen:
                 name = '%s [%s]' % (name, k)
             gesehen.add(name)
@@ -577,6 +679,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         fehler = {}
         if user_input is not None:
             gew = {a['entity'] for a in self._verbr}   # V10: die Geraete stehen fest, sobald die Geraete-Seite durch ist
+            hier_ = {k for k, *_r in info}
+            feld_ = {kk for _g3, rr, _s3 in self._seiten for kk in rr}   # ZWEIT_V1: nur Rollen mit einem Feld -- eine still zugeordnete laesst sich nirgends loesen
+            sonst_ = doppelt_gegen(self._wahl, hier_, feld_)   # DOPPELT_V1: die Einzel-Wahl der anderen Seiten
             for k, name, _vb, _ang, liste, _g2 in info:
                 w = user_input.get(name)
                 el = (w if isinstance(w, list) else [w]) if w not in (None, '', []) else []
@@ -584,6 +689,10 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     fehler[name] = 'unbekannt'
                 elif any(x in gew for x in el):
                     fehler[name] = 'schon_geraet'   # V10 (Fund Nacht 9 Nr. 6)
+                elif not liste and any(x in sonst_ for x in el):
+                    fehler[name] = 'doppelt'   # DOPPELT_V1 (19.12.2026, Fund zweiter Standort): eine Entity traegt hoechstens eine Einzel-Rolle (Listen duerfen sie mittragen: ein Wechselrichter allein ist Summe und Glied)
+                if not liste:
+                    sonst_.update(el)
             W = self._angaben_lesen(angz, user_input, fehler)   # V13
             if not fehler and gid == _kern.STEUERUNG and STELLER_FELD:   # STELLER_FELD_V1: geht jeder gewaehlte Steller mit dieser Wahl noch?
                 w2 = dict(self._wahl)
@@ -601,26 +710,87 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     fehler.update({name: 'steller' for k, name, _vb, _ang, _l, _g2 in info if KE[k].get('adapter') in ev and set(KE[k].get('domain') or []) - set(_kern.LESEN)}
                                   or {'base': 'steller'})
             if not fehler:
+                for kk in still_frei(self._wahl, hier_, feld_, {user_input.get(name) for k, name, _vb, _ang, liste, _g2 in info if not liste}):
+                    del self._wahl[kk]   # ZWEIT_V1: die Wahl des Menschen schlaegt eine stille Zuordnung derselben Entity
                 self._angaben_merken(W)
                 for k, name, _vb, _ang, liste, _g2 in info:
                     w = user_input.get(name)
                     self._wahl[k] = [x for x in (w or []) if x] if liste else (w or None)
                 self._i += 1
+                if HELFER_FRAGE:   # HELFER_FRAGE_V1: fehlt hier ein Wert, den ein Helfer bilden kann, erst fragen
+                    H = {}
+                    if 'pv.heute_kwh' in hier_ and not self._wahl.get('pv.heute_kwh') and 'tag' not in self._helfer_gefragt:
+                        H['tag'] = helfer_quellen(self._Z, self._wahl, 'tag')
+                    if 'akku.lade_w' in hier_ and not self._wahl.get('akku.lade_w') and not self._wahl.get('akku.entlade_w') and 'akku' not in self._helfer_gefragt:
+                        H['akku'] = helfer_quellen(self._Z, self._wahl, 'akku')
+                    self._helfer = {a_: L_ for a_, L_ in H.items() if L_}
+                    if self._helfer:
+                        return await self.async_step_helfer()
                 return await self._werte_weiter()
         S = {}
         for k, name, vb, ang, liste, _g2 in info:
-            opt = [selector.SelectOptionDict(value=x, label=_anzeige(self._Z, x)) for x in ang]
+            opt = [selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in ang]   # PFLICHT_LIVE_V1: mit dem Wert jetzt
             for x in (vb if isinstance(vb, list) else [vb]):
                 if x and x not in ang:
-                    opt.append(selector.SelectOptionDict(value=x, label=_anzeige(self._Z, x)))
+                    opt.append(selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)))
+            dom_ = set(self._KAT['eintraege'][k].get('domain') or [])   # ALLE_WAHL_V1 (19.12.2026, Fund zweiter Standort): nach den Vorschlaegen jede Entity der Domain -- Tippen findet alles, nicht nur den Filter
+            da_ = {o['value'] for o in opt}
+            opt += sorted((selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in self._Z if x.split('.', 1)[0] in dom_ and x not in da_), key=lambda o: (o['label'].lower(), o['value']))
             sel = selector.SelectSelector(selector.SelectSelectorConfig(options=opt, multiple=liste, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
             S[vol.Optional(name, description={'suggested_value': vb}) if vb else vol.Optional(name)] = sel   # vorgeschlagen, nicht default: ein geleertes Feld bleibt leer (Zweitpruefer e2311a)
-        pr = ['- %s: %s' % (name, _kern.hinweis(g)) if g else '- %s' % name for _k, name, _vb, _a, _l, g in info]   # V9: Klartext statt Programmgrund; REKONF_V1: ohne Grund nur der Name
+        pr = ['- **%s**%s' % (name, ''.join(x for x in ((': ' + _kern.hilfe(self._KAT, k_)) if _kern.hilfe(self._KAT, k_) else '', (' Hinweis: %s.' % _kern.hinweis(g)) if g else '')))
+              for k_, name, _vb, _a, _l, g in info]   # V9: Klartext statt Programmgrund; REKONF_V1: ohne Grund nur der Name; HILFE_V1: Feldname fett, dahinter die Rollenhilfe aus dem Katalog, der Hinweis zuletzt
         pa = self._angaben_schema(angz, S)   # V13: Zahlenfelder nach den Werten
         return self.async_show_form(step_id=gid, data_schema=vol.Schema(S), errors=fehler, description_placeholders={
             'nr': str(self._i + 1), 'n': str(len(self._seiten)),
             'sicher': ('%d %s sicher erkannt (steh%s im Entwurf).' % (sicher, 'Wert' if sicher == 1 else 'Werte', 't' if sicher == 1 else 'en')) if sicher else 'Keine Werte sicher erkannt.',   # V9 (Pruefer Laie)
-            'pruefen': '\n\n'.join(x for x in (self._rekonf_ziel_text(), (('Bitte pr\u00fcfen:\n' + '\n'.join(pr)) if pr else ''), (('Als Zahl eintragen (leer hei\u00dft: nicht angegeben):\n' + '\n'.join(pa)) if pa else '')) if x)})
+            'pruefen': '\n\n'.join(x for x in (self._rekonf_ziel_text(), ((PFLICHT_SATZ + '\n' + '\n'.join(pr)) if pr else ''), (('Als Zahl eintragen (leer hei\u00dft: nicht angegeben):\n' + '\n'.join(pa)) if pa else '')) if x)})
+
+    async def async_step_helfer(self, user_input=None) -> ConfigFlowResult:
+        """HELFER_FRAGE_V1 (19.12.2026, Fund zweiter Standort): ein fehlender Pflichtwert, den ein normaler HA-Helfer bilden kann (helfer.py von E) --
+        nur nach dem Ja des Menschen angelegt; Nein laesst das Feld leer. Danach steht die neue Entity in der Wahl wie von Hand gewaehlt."""
+        from . import helfer as _helfer
+        H = self._helfer
+        fehler, ph = {}, {'fehler': ''}
+        if user_input is not None:
+            try:
+                q = user_input.get(H_TAG)
+                if 'tag' in H and q in H['tag']:
+                    r = await _helfer.tageszaehler(self.hass, q, 'PV Erzeugung heute')
+                    self._wahl['pv.heute_kwh'] = r['entity']
+                q, plus = user_input.get(H_AKKU), user_input.get(H_PLUS)
+                if 'akku' in H and q in H['akku']:
+                    if plus not in ('laden', 'entladen'):
+                        fehler[H_PLUS] = 'plus'
+                    else:
+                        r = await _helfer.vorzeichen_teilen(self.hass, q, 'Hausakku', plus == 'laden')
+                        self._wahl['akku.lade_w'], self._wahl['akku.entlade_w'] = r['laden'], r['entladen']
+            except _helfer.HelferFehler as x:
+                fehler['base'] = 'helfer'; ph['fehler'] = str(x)[:200]
+            if not fehler:
+                self._helfer_gefragt |= set(H)
+                self._helfer = {}
+                self._Z = zustaende(self.hass)   # die neuen Helfer gehoeren jetzt zu den Zustaenden (Pruefung der Wahl)
+                return await self._werte_weiter()
+        S, T = {}, []
+        if 'tag' in H:
+            T.append('**PV: Erzeugung heute** fehlt. Es gibt einen Gesamtz\u00e4hler. Soll ich daraus einen Tagesz\u00e4hler anlegen? '
+                     'Das ist ein normaler Helfer in Home Assistant, du kannst ihn jederzeit l\u00f6schen.')
+            S[vol.Required(H_TAG, default=H_NEIN)] = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in H['tag']] + [selector.SelectOptionDict(value=H_NEIN, label='Nein, nichts anlegen')],
+                mode=selector.SelectSelectorMode.DROPDOWN))
+        if 'akku' in H:
+            T.append('**Hausakku: Laden und Entladen** fehlen. Es gibt nur einen Wert mit Vorzeichen. Soll ich ihn in zwei Werte teilen? '
+                     'Schau auf den Wert jetzt: L\u00e4dt der Akku gerade, hei\u00dft Plus \u201eL\u00e4dt\u201c.')
+            S[vol.Required(H_AKKU, default=H_NEIN)] = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in H['akku']] + [selector.SelectOptionDict(value=H_NEIN, label='Nein, nichts anlegen')],
+                mode=selector.SelectSelectorMode.DROPDOWN))
+            vor = 'entladen' if H['akku'][0].startswith('sensor.evcc_') else None   # evcc: Plus heisst Entladen (nur vorgeschlagen; angelegt wird erst nach der Wahl einer Quelle)
+            S[vol.Optional(H_PLUS, description={'suggested_value': vor}) if vor else vol.Optional(H_PLUS)] = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value='laden', label='Plus = Akku l\u00e4dt'), selector.SelectOptionDict(value='entladen', label='Plus = Akku entl\u00e4dt')],
+                mode=selector.SelectSelectorMode.LIST))
+        ph['text'] = '\n\n'.join(T)
+        return self.async_show_form(step_id='helfer', data_schema=vol.Schema(S), errors=fehler, description_placeholders=ph)
 
     async def async_step_geraete(self, user_input=None) -> ConfigFlowResult:
         Q = {f['id']: f for f in self._E['fragen']}

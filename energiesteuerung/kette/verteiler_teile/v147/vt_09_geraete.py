@@ -1,3 +1,19 @@
+# ---------------- V147 (19.12.2026, Thread C nach 20d, Nutzer 19.12. 15:24/15:25): FRIST_V1 -- Aufgabe mit Frist ----------------
+# Ein Geraet mit ziel.art frist {alle_tage, dauer_min, kwh, fertig_bis 'HH:MM'} (Schalter, Beispiel: die Legionellenschaltung einer
+# Warmwasser-Waermepumpe) muss spaetestens alle alle_tage Tage einmal dauer_min laufen und braucht dafuer kwh. Der Plan legt den Lauf in den
+# Weitblick (E['weitblick'], WEITBLICK_V1 in vt_10: heute bis +6, je Stunde ueberschuss_h nach dem Plan, preis_h, guete) -- denselben Horizont
+# wie Puffer und Akku, keine eigene Verlaengerung. Faellig ist der Tag letzter Lauf + alle_tage bis fertig_bis; je Fenster aus ganzen Stunden
+# (ab der laufenden) bis dahin: gedeckt = Summe min(kwh je Stunde, Ueberschuss), Netz = Rest; der Ueberschuss eines Tages zaehlt mit seiner
+# Guete (fein 1, prognose 0,9, grob 0,75). Gewaehlt wird wie bei start_planen: Ziel optimierung netz -> wenig Netz, sonst Kosten (Einspeisung
+# entgeht zur Verguetung, Netz zum Stundenpreis, unbekannt -> Mittel der bekannten Preise); Gleichstand -> frueher. Zeilen: 'aus' bis zum
+# Start, 'gern' fuer den Lauf. Beginnt der Lauf jetzt, merkt der Plan ihn in ~/verteiler/frist.json (je Stellweg {lauf: {start}, zuletzt}) --
+# nur im echten Lauf mit --apply -- und haelt ihn bis zum Ende ohne neu zu waehlen. Danach misst er an der HA-Geschichte des ersten Kontakts: an
+# mindestens 75 % der Laufzeit -> erledigt (zuletzt = Ende); weniger -> bleibt faellig; nicht messbar -> erledigt laut Plan, der Grund sagt es.
+# Fruehestens nach der halben Spanne (zuletzt + alle_tage // 2 Tage, mindestens 1) -- nie zweimal am Tag. Unter 10 % aus PV bis zur Frist ->
+# Netz erst am Tag der Frist (der Plan rechnet jedes Viertel neu). Ohne bekannten Lauf ist heute faellig (vor fertig_bis, sonst morgen);
+# ueberfaellig ebenso. Ohne Weitblick oder mit Luecken rechnet es mit dem 48-h-Plan (R['export']); ohne Fenster wartet es, solange die Frist es
+# erlaubt, sonst Start jetzt.
+# Schalter _FRIST (Rueckweg: sed -i 's/^_FRIST = True/_FRIST = False/' verteiler_teile/v147/vt_09_geraete.py -> ziel frist 'frei').
 # ---------------- V141 (16./17.12.2026, Bau 3 Nacht Teil B, BAU_2026-12-59 A5 und B) ----------------
 # GERAET_ZWEI_VIERTEL_V1 (A5, Chronik 58 par. 7 'keine frische Absicht'): die eine Zeile eines Geraets (_gt_zeile) galt nur fuer das laufende Viertel
 #   [q0, q0 + 15 min). Die App plant im Viertel erst ab etwa Minute 7 (Motor-Takt) -- zwischen dem Ende des Viertels und dem naechsten Plan hatte der Treiber
@@ -58,6 +74,13 @@ _GT_ABSENKEN_WERT = -100         # urlaub.yaml schreibt im Fenster den Wunsch -1
 _GT_UAB_LEER = 9999999999.0      # urlaub.yaml: uab = timestamp | float(9999999999) -- ohne 'Urlaub ab' nie aktiv
 _GT_AUSLAUF_H = 6.0              # urlaub.yaml: urlaub_auslauf_h | float(6)
 _GT_VORHEIZ_H = 12.0             # urlaub.yaml: urlaub_vorheiz_h | float(12)
+_FRIST = True                    # FRIST_V1 (V147)
+_FR_DATEI = None                 # FRIST_V1: None = ~/verteiler/frist.json zur Laufzeit (HOME); der Selbsttest setzt einen eigenen Pfad
+_FR_GUETE = {'fein': 1.0, 'prognose': 0.9, 'grob': 0.75}
+_FR_SCHREIBEN = False            # FRIST_V1 (B4): verteiler.py setzt es nur im Lauf mit --apply (ohne --probe)
+_FR_HA = None                    # FRIST_V1 (B2): das HA-Objekt des Laufs (verteiler.py), fuer die Bestaetigung aus der Geschichte des Kontakts
+_FR_BESTAETIGT = 0.75            # FRIST_V1 (B2): erledigt, wenn der Kontakt mindestens 75 % der Laufzeit an war
+_FR_PV_MIN = 0.1                 # FRIST_V1 (B3): unter 10 % der Energie aus PV bis zur Frist -> Netz erst am Tag der Frist
 _GT_TAGE = 31                    # urlaub.yaml: bis <= jetzt + 31 * 86400
 
 
@@ -148,6 +171,21 @@ def _gt_luefter(E, out, a, g):
     e = round(sum(out['R']['export']), 2)   # dieselbe Zahl wie der Zustand von sensor.verteiler (main, post_state)
     gr = 'Plan: %s kWh Einspeisung in 48 h (gern ab %s kWh)' % (_gt_zahl(e), _gt_zahl(emin))
     return _gt_zeile(out, 'gern' if e >= emin else 'frei', gr)
+
+
+
+def _gt_ww_wp(E, out, a, g):
+    """WW_WP_V1 (V147): Vorlage ww_waermepumpe (PV-/SG-Eingang einer Warmwasser-Waermepumpe) -- gern, wenn der Plan im laufenden oder naechsten
+    Viertel mindestens woraus.gern.ueberschuss.ein_w[0] einspeist (nach Akku und Waermepumpe, R['export']); sonst frei (der Treiber laesst den
+    Eingang aus, die Waermepumpe haelt ihr Warmwasser selbst). Ob der Ueberschuss JETZT da ist, prueft der Treiber an der Messung (Stufe gern)."""
+    ue = ((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss') or {}
+    ein = (ue.get('ein_w') or [None])[0]
+    if isinstance(ein, bool) or not isinstance(ein, (int, float)):
+        raise ValueError('woraus.gern.ueberschuss.ein_w %r: erwartet eine Zahl' % (ein,))
+    ex = out['R']['export']
+    w_ = max(float(ex[0]), float(ex[1]) if len(ex) > 1 else 0.0) * 4000.0   # kWh je Viertel -> W
+    gr = 'Plan: %d W Einspeisung jetzt (Warmwasser laden ab %d W)' % (round(w_), round(ein))
+    return _gt_zeile(out, 'gern' if w_ >= ein else 'frei', gr)
 
 
 def _gt_motor_ordner():
@@ -269,12 +307,235 @@ def _gt_einmal(E, out, a, g, anm):
     return L
 
 
+# ---------------- FRIST_V1 (V147): Aufgabe mit Frist im Weitblick ----------------
+def _fr_pfad():
+    return _FR_DATEI or os.path.join(HOME, 'verteiler', 'frist.json')
+
+
+def _fr_lesen():
+    try:
+        with open(_fr_pfad()) as fh:
+            j_ = json.load(fh)
+        return j_ if isinstance(j_, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except Exception:
+        return {}   # kaputt -> wie unbekannt: faellig (fail-safe fuer die Aufgabe)
+
+
+def _fr_schreiben(D):
+    if not _FR_SCHREIBEN:   # Zweitpruefung B4: --probe und Laeufe ohne --apply schreiben nicht
+        return
+    p_ = _fr_pfad()
+    os.makedirs(os.path.dirname(p_), exist_ok=True)
+    with open(p_ + '.neu', 'w') as fh:
+        json.dump(D, fh, sort_keys=True)
+    os.replace(p_ + '.neu', p_)
+
+
+def _fr_uhr(v):
+    v = v.get('vorgabe') if isinstance(v, dict) else v
+    try:
+        h, m = [int(x) for x in str(v).split(':')[:2]]
+        assert 0 <= h < 24 and 0 <= m < 60
+        return h, m
+    except Exception:
+        raise ValueError('ziel.fertig_bis %r ist keine Uhrzeit HH:MM' % (v,))
+
+
+def _fr_stunden(E, out, jetzt):
+    """[(beginn, ueberschuss_kwh, preis_ct|None, guete)] je ganze Stunde ab der laufenden -- aus dem Weitblick, sonst aus dem 48-h-Plan."""
+    wb = E.get('weitblick') or {}
+    L = []
+    h0 = jetzt.astimezone(TZ).replace(minute=0, second=0, microsecond=0)
+    for tg in wb.get('tage') or []:
+        try:
+            d = dt.date.fromisoformat(tg['datum'])
+        except Exception:
+            continue
+        for h in range(24):
+            ue = (tg.get('ueberschuss_h') or [None] * 24)[h]
+            if ue is None:
+                continue
+            b = dt.datetime(d.year, d.month, d.day, h, tzinfo=TZ)
+            if b < h0:
+                continue
+            pr = (tg.get('preis_h') or [None] * 24)[h]
+            L.append((b, max(0.0, float(ue)), None if pr is None else float(pr), tg.get('guete') or 'grob'))
+    if L:
+        return sorted(L, key=lambda x: x[0]), 'Weitblick'
+    q = out['q']; R = out['R']; pr = out['preis']; je = {}
+    for i, t in enumerate(q):
+        b = t.astimezone(TZ).replace(minute=0, second=0, microsecond=0)
+        z = je.setdefault(b, [0.0, []])
+        z[0] += max(0.0, float(R['export'][i])); z[1].append(float(pr[i]))
+    return [(b, je[b][0], sum(je[b][1]) / len(je[b][1]), 'fein') for b in sorted(je)], '48-h-Plan (%s)' % (wb.get('status') or 'kein Weitblick')
+
+
+def _fr_bestaetigt(g, st_, en_, dauer):
+    """FRIST_V1 (Zweitpruefung B2): lief der Lauf wirklich? Die Minuten 'on' des ersten Kontakts in der HA-Geschichte [start, ende].
+    -> (True|False|None, text); None = nicht messbar (ohne HA, ohne Kontakt, Geschichte unlesbar)."""
+    ha = _FR_HA
+    k_ = ((g.get('schalten') or {}).get('kontakte') or [{}])[0].get('entity')
+    if ha is None or not k_:
+        return None, 'nicht gemessen (%s)' % ('ohne HA' if ha is None else 'ohne Kontakt')
+    try:
+        R_ = ha.history(k_, st_, en_)
+    except Exception as e_:
+        return None, ('nicht gemessen (%s)' % e_)[:80]
+    an_ = 0.0
+    for i_, (t_, w_) in enumerate(R_):
+        b_ = R_[i_ + 1][0] if i_ + 1 < len(R_) else en_
+        if str(w_) == 'on':
+            an_ += max(0.0, (min(b_, en_) - max(t_, st_)).total_seconds() / 60.0)
+    ok_ = an_ >= _FR_BESTAETIGT * dauer
+    return ok_, 'gemessen %d von %d min an' % (round(an_), round(dauer))
+
+
+
+def _fr_temp_erreicht(z, zl, lt, tage):
+    """FRIST_TEMP_V1: der letzte Zeitpunkt seit zuletzt (hoechstens alle_tage + 1 Tage zurueck), an dem ziel.fuehler >= ziel.erledigt_c zeigte
+    (HA-Geschichte) -> (datetime|None, text). Ohne HA oder unlesbar: (None, Grund) -- dann zaehlt nur der Lauf."""
+    ha = _FR_HA
+    if ha is None:
+        return None, 'Temperatur ohne HA nicht gelesen'
+    c_ = _gt_wert(z.get('erledigt_c'), 'ziel.erledigt_c')
+    a_ = lt - dt.timedelta(days=int(round(tage)) + 1)
+    if zl is not None and zl > a_:
+        a_ = zl
+    try:
+        R_ = ha.history(z['fuehler'], a_, lt)
+    except Exception as e_:
+        return None, ('Temperatur nicht gelesen (%s)' % e_)[:80]
+    t_ = None
+    for tt_, w_ in R_:
+        try:
+            if float(w_) >= c_:
+                t_ = tt_
+        except (TypeError, ValueError):
+            continue
+    return (None, 'Temperatur nicht erreicht') if t_ is None else (t_.astimezone(TZ), '%g Grad erreicht %s' % (c_, t_.astimezone(TZ).strftime('%d.%m. %H:%M')))
+
+def _gt_frist(E, out, a, g, name):
+    """FRIST_V1: die Zeilen eines Geraets mit ziel.art frist -> [Zeile, ...]. Liest ~/verteiler/frist.json, schreibt sie nur im echten Lauf (_FR_SCHREIBEN)."""
+    z = g.get('ziel') or {}
+    q0 = out['q'][0]
+    jetzt = out.get('jetzt') or q0
+    tage = _gt_wert(z.get('alle_tage'), 'ziel.alle_tage')
+    dauer = _gt_wert(z.get('dauer_min'), 'ziel.dauer_min')
+    kwh = _gt_wert(z.get('kwh'), 'ziel.kwh')
+    fh, fm = _fr_uhr(z.get('fertig_bis'))
+    if not (tage >= 1 and dauer > 0 and kwh >= 0):
+        raise ValueError('ziel.alle_tage %r / dauer_min %r / kwh %r ungueltig' % (tage, dauer, kwh))
+    D = _fr_lesen(); M = D.get(name) if isinstance(D.get(name), dict) else {}
+    zt = lambda s_: dt.datetime.fromisoformat(s_).astimezone(TZ)   # noqa: E731
+    lauf = M.get('lauf') if isinstance(M.get('lauf'), dict) else None
+    notiz = ''
+    if lauf:
+        try:
+            st_ = zt(lauf['start']); en_ = st_ + dt.timedelta(minutes=dauer)   # B6: das Ende folgt dem heutigen Ziel
+        except Exception:
+            lauf = None
+        else:
+            if jetzt < en_:   # der begonnene Lauf wird zu Ende gefuehrt, nicht neu gewaehlt
+                return [{'ab': iso(q0), 'bis': iso(max(en_, q0 + dt.timedelta(minutes=15))), 'wort': 'gern',
+                         'zusatz': {'start': iso(st_), 'ende': iso(en_), 'frist': True}, 'grund': 'Pflichtlauf bis %s' % en_.strftime('%H:%M')}]
+            ok_, txt_ = _fr_bestaetigt(g, st_, en_, dauer)
+            if ok_ is False:   # B2: nicht gelaufen -> bleibt faellig
+                M = {k_: v_ for k_, v_ in M.items() if k_ != 'lauf'}; notiz = 'letzter Lauf %s nicht erfolgt (%s)' % (st_.strftime('%d.%m. %H:%M'), txt_)
+            else:
+                M = {'zuletzt': iso(en_), 'wie': txt_}; notiz = 'letzter Lauf %s' % txt_
+            D[name] = M; _fr_schreiben(D)
+    lt = jetzt.astimezone(TZ)
+    try:
+        zl = zt(M['zuletzt']) if M.get('zuletzt') else None
+    except Exception:
+        zl = None
+    if z.get('fuehler') and z.get('erledigt_c') is not None:   # FRIST_TEMP_V1: erreicht der Fuehler die Temperatur (auch durch Sonne), ist die Aufgabe erledigt
+        tz_, ttx_ = _fr_temp_erreicht(z, zl, lt, tage)
+        if tz_ is not None and (zl is None or tz_ > zl):
+            zl = tz_; M = {'zuletzt': iso(tz_), 'wie': ttx_}; D[name] = M; _fr_schreiben(D)
+            notiz = (notiz + '; ' if notiz else '') + ttx_
+    frueh = None
+    if zl is not None:
+        fd = (zl + dt.timedelta(days=int(round(tage)))).date()
+        frist = dt.datetime(fd.year, fd.month, fd.day, fh, fm, tzinfo=TZ)
+        ft_ = z.get('frueh_tage')
+        ft_ = int(round(_gt_wert(ft_, 'ziel.frueh_tage'))) if ft_ is not None else max(1, int(round(tage)) // 2)   # FRIST_TEMP_V1: Einstellung, sonst die halbe Spanne
+        ed = (zl + dt.timedelta(days=max(1, min(ft_, int(round(tage)))))).date()   # B1: fruehestens nach frueh_tage, nie zweimal am Tag
+        frueh = dt.datetime(ed.year, ed.month, ed.day, tzinfo=TZ)
+        wie = 'zuletzt %s' % zl.strftime('%d.%m.')
+    else:
+        frist = None; wie = 'noch kein Lauf bekannt'
+    if frist is None or frist <= lt:   # unbekannt oder ueberfaellig: heute bis fertig_bis, sonst morgen
+        wie = wie if frist is None else 'ueberfaellig seit %s' % frist.strftime('%d.%m. %H:%M')
+        frist = lt.replace(hour=fh, minute=fm, second=0, microsecond=0)
+        if frist <= lt + dt.timedelta(minutes=dauer):
+            frist = frist + dt.timedelta(days=1)
+        frueh = None
+    if notiz:
+        wie = '%s; %s' % (wie, notiz)
+    nh = max(1, int(math.ceil(dauer / 60.0 - 1e-9)))
+    e_h = kwh / nh
+    opt = _gt_optimierung()
+    ev = float(P.get('einspeisung_eur') or 0.0)
+
+    def waehle(S):
+        bek = [x[2] for x in S if x[2] is not None]
+        p_m = (sum(bek) / len(bek)) if bek else float(sum(out['preis']) / len(out['preis']))
+        C = []
+        for j in range(len(S)):
+            w = S[j:j + nh]
+            if len(w) < nh or any(w[k][0] != w[0][0] + dt.timedelta(hours=k) for k in range(nh)):
+                continue
+            st_ = max(w[0][0], q0)
+            if frueh is not None and st_ < frueh:
+                continue
+            if st_ + dt.timedelta(minutes=dauer) > frist:
+                break
+            ged = kosten = 0.0
+            for b, ue, pr, gu in w:
+                g_ = min(e_h, ue) * _FR_GUETE.get(gu, 0.75)
+                ged += g_; kosten += g_ * ev + (e_h - g_) * (p_m if pr is None else pr) / 100.0
+            C.append((st_, ged, kosten))
+        if not C:
+            return None
+        mx = max(c[1] for c in C)
+        if mx < _FR_PV_MIN * kwh:   # B3: kein nennenswerter Ueberschuss bis zur Frist -> Netz erst am Tag der Frist (der Plan rechnet jedes Viertel neu)
+            C = [c for c in C if c[0].date() == frist.date()]   # nur am Tag der Frist; liegt er hinter dem Horizont: warten
+            if not C:
+                return None
+        key = (lambda c: (round(kwh - c[1], 3), round(c[2], 4))) if opt == 'netz' else (lambda c: (round(c[2], 4),))
+        return min(C, key=lambda c: (key(c), c[0]))
+
+    S, quelle = _fr_stunden(E, out, jetzt)
+    best = waehle(S)
+    if best is None and quelle == 'Weitblick':   # B5: Luecken im Weitblick -> der 48-h-Plan
+        S, quelle = _fr_stunden({}, out, jetzt); best = waehle(S); quelle = '48-h-Plan (Weitblick mit Luecken)'
+    if best is None:
+        if frist - dt.timedelta(minutes=dauer) > q0 + dt.timedelta(minutes=15) or (frueh is not None and frueh > q0):   # B5: noch Zeit -> warten, nie blind jetzt
+            gr = 'Pflichtlauf wartet: kein passendes Fenster bekannt, Frist %s (%s, %s)' % (frist.strftime('%d.%m. %H:%M'), wie, quelle)
+            return [{'ab': iso(q0), 'bis': iso(q0 + dt.timedelta(minutes=30)), 'wort': 'aus', 'zusatz': {'frist': iso(frist)}, 'grund': gr}]
+        st_, ged, ko = q0, None, None
+        gr = 'Frist %s: Start jetzt (%s)' % (frist.strftime('%d.%m. %H:%M'), wie)
+    else:
+        st_, ged, ko = best
+        gr = 'Pflichtlauf %s, Frist %s (%s, %.1f von %.1f kWh aus PV, %s)' % (st_.strftime('%d.%m. %H:%M'), frist.strftime('%d.%m. %H:%M'), wie,
+                                                                           ged, kwh, quelle)
+    en_ = st_ + dt.timedelta(minutes=dauer)
+    Z = {'start': iso(st_), 'ende': iso(en_), 'frist': iso(frist), 'kosten_eur': None if ko is None else round(ko, 2)}
+    if st_ <= q0:   # der Lauf beginnt jetzt: merken (nur im echten Lauf) und bis zum Ende halten
+        D[name] = dict(M, lauf={'start': iso(q0)}); _fr_schreiben(D)
+        return [{'ab': iso(q0), 'bis': iso(en_), 'wort': 'gern', 'zusatz': Z, 'grund': gr}]
+    return [{'ab': iso(q0), 'bis': iso(st_), 'wort': 'aus', 'zusatz': dict(Z), 'grund': gr},
+            {'ab': iso(st_), 'bis': iso(en_), 'wort': 'gern', 'zusatz': dict(Z), 'grund': gr}]
+
 def _gt_frei(E, out, a, g):
     """Jede andere Vorlage: frei (keine Freigabe der Stufe gern; noetig nach der Regel des Geraets)."""
     return _gt_zeile(out, 'frei', 'Vorlage %s: keine Regel des Planers (Bau 1)' % g.get('vorlage'))
 
 
-_GT_REGEL = {'heizkoerper_elektrisch': _gt_heizkoerper, 'luefter_abwaerme': _gt_luefter}   # GERAET_V1 par. 3: eine Funktion je Vorlage
+_GT_REGEL = {'heizkoerper_elektrisch': _gt_heizkoerper, 'luefter_abwaerme': _gt_luefter, 'ww_waermepumpe': _gt_ww_wp}   # WW_WP_V1 (V147)   # GERAET_V1 par. 3: eine Funktion je Vorlage
 
 
 def _gt_ts(s):
@@ -365,6 +626,8 @@ def geraet_absicht(E, out, a, sw):
                     s['zeilen'].extend(_gt_einmal(E, out, a, g, anm[name]))
                 else:
                     s['zeilen'].append(_gt_zeile(out, 'frei', 'nicht angemeldet'))
+            elif zi.get('art') == 'frist':   # FRIST_V1 (V147)
+                s['zeilen'].extend(_gt_frist(E, out, a, g, name) if _FRIST else [_gt_zeile(out, 'frei', 'Aufgabe mit Frist aus (_FRIST)')])
             elif _EINMAL_PLAN and zi.get('art') == 'einmal' and zi.get('modus') == 'ueberschuss':   # EINMAL_PLAN_V1: die Regel des eigenen Schalters
                 s['zeilen'].append(_GT_REGEL.get('eigener_schalter', _gt_frei)(E, out, a, dict(g, vorlage='eigener_schalter')))
             else:

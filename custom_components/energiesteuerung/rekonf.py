@@ -92,6 +92,31 @@ def standort_aus_anzeige(anz, KAT):
     return {'plaetze': pl, 'wahl': wahl, 'geraete': ger, 'geraete_platz': gpl}
 
 
+def standort_aus_entwurf(E, KAT):
+    """REKONF_ENTWURF_V1 (19.12.2026): der gesendete Entwurf (kern.entwurf_bauen, Marke entwurf) -> dieselbe Form wie standort_aus_anzeige und dazu
+    'ziele' {ziel: wert} (nur Ziele und Werte des Katalogs), oder None (falsche Form). Rollen stehen im Entwurf als {feld: entity | [entity]}."""
+    if not isinstance(E, dict) or E.get('entwurf') is not True or not isinstance(E.get('dinge'), list):
+        return None
+    dinge = []
+    for d in E['dinge']:
+        if not isinstance(d, dict):
+            continue
+        R = d.get('rollen') if isinstance(d.get('rollen'), dict) else {}
+        p = d.get('platz')
+        RR = {}
+        for f, w in R.items():
+            k = None
+            if isinstance(p, str):
+                k = next((k_ for k_, e_ in sorted(KAT['eintraege'].items()) if e_.get('gruppe') == 'rolle' and e_.get('platz') == p and e_.get('feld') == f), None)
+            RR[f] = {'schluessel': k, 'entity_ids': w} if isinstance(w, list) else {'schluessel': k, 'entity_id': w}
+        dinge.append({'platz': p, 'rollen': RR})
+    S = standort_aus_anzeige({'version': 'ANZEIGE_V1', 'dinge': dinge}, KAT)
+    ZK = KAT.get('ziele') or {}
+    Z = E.get('ziele') if isinstance(E.get('ziele'), dict) else {}
+    S['ziele'] = {z: w for z, w in sorted(Z.items()) if z in ZK and w in ((ZK[z] or {}).get('werte') or [])}
+    return S
+
+
 def antworten_aus_plaetzen(plaetze, geraete=()):
     """Die Antworten des Baums (kern.BAUM), die der Standort traegt -> {knoten: wert} fuer jeden Knoten. Je Knoten die Antwort, deren Plaetze alle am
     Standort sind (die mit den meisten Plaetzen zuerst); ein Knoten ohne eigenen Platz (speicher, heizen) traegt die Antwort, die seine Kinder

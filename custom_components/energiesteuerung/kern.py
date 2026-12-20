@@ -79,6 +79,7 @@ HINWEIS = (   # EINRICHTUNG_V10 (Nacht 10 N1, Texte fuer Laien; Nutzer 14.11. 12
     (r'(\d+) an einer anderen Liste mit mehr Gruenden', '{0} passt besser zu einer anderen Liste'),
     (r'erster Kandidat schon vergeben', 'der beste Vorschlag ist schon bei einem anderen Wert gew\u00e4hlt'),
     (r'keine Vorbelegung', 'nichts vorgew\u00e4hlt'),
+    (r'kein passender Name', 'kein Vorschlag passt sicher \u2013 bitte w\u00e4hlen'),   # RANKING_V1
     (r'Angabe: ohne Rolle fuer den Preis', 'wird gebraucht, weil kein dynamischer Strompreis zugeordnet ist'),   # EINRICHTUNG_V12: die Gruende der Angaben
     (r'Angabe: kein eigener Wert in Home Assistant', 'gilt, weil es daf\u00fcr in Home Assistant keinen eigenen Wert gibt'),
     (r'Angabe: neuer Standort', 'Startwert, bis genug gemessen ist \u2013 eine der beiden Angaben zum Verbrauch gen\u00fcgt'),
@@ -144,6 +145,17 @@ def _nw(c):
     return sum(1 for g in c.get('gruende') or [] if ' nennt ' in g)
 
 
+def _rang(c):
+    """ZWEIT_V1: Reihenfolge wie basis.anlage._kandidaten (Unpassendes hinten, evcc vorn, Zahl der Gruende, ohne Wert bei Gleichstand hinten) --
+    jede Umsortierung hier haengt nur Feineres an diesen Schluessel an, nie an seiner Stelle."""
+    return (bool(c.get('passt_nicht')), 'von evcc' not in (c.get('gruende') or []), -len(c.get('gruende') or []), bool(c.get('vermerk')))
+
+
+def _naechster(kand):
+    """ZWEIT_V1: die meisten Gruende unter den uebrigen passenden Kandidaten (-1 ohne) -- der erste steht nicht immer wegen der Zahl vorn (evcc)."""
+    return max([len(c['gruende']) for c in kand[1:] if not c.get('passt_nicht')] or [-1])
+
+
 def sicher(e, kand, kand_g=None, geraet_eindeutig=False, mit_geraeten=False):
     """-> (True, []) wenn die Rolle ohne Frage zugeordnet werden darf, sonst (False, [Gruende der Frage]). kand = Kandidaten ueber alle
     (sortiert wie basis.anlage.vorschlag), kand_g = Kandidaten im vorbelegten Geraet. Regel: Kopf der Datei (Stufe 3)."""
@@ -156,8 +168,10 @@ def sicher(e, kand, kand_g=None, geraet_eindeutig=False, mit_geraeten=False):
         g.append('Stellglied')
     if not kand:
         return False, g + ['kein Kandidat']
-    n0 = len(kand[0]['gruende']); n1 = len(kand[1]['gruende']) if len(kand) > 1 else -1
-    if n0 == n1:
+    if not kand[0].get('vorbelegbar', True):   # RANKING_V1: der erste traegt die Rolle nicht im Namen oder etwas Gegenteiliges
+        g.append('kein passender Name')
+    n0 = len(kand[0]['gruende']); n1 = _naechster(kand)
+    if n0 <= n1:   # ZWEIT_V1: gegen den besten der uebrigen, nicht nur den zweiten
         g.append('Gleichstand')
     elif _nw(kand[0]) < 1:   # sortiert nach der Zahl der Gruende: ohne Gleichstand steht der erste mindestens einen Grund vorn
         g.append('Abstand klein')
@@ -167,7 +181,7 @@ def sicher(e, kand, kand_g=None, geraet_eindeutig=False, mit_geraeten=False):
         elif not kand_g:
             g.append('kein Kandidat im Geraet')
         else:
-            m0 = len(kand_g[0]['gruende']); m1 = len(kand_g[1]['gruende']) if len(kand_g) > 1 else -1
+            m0 = len(kand_g[0]['gruende']); m1 = _naechster(kand_g)
             if m0 <= m1:
                 g.append('Gleichstand im Geraet')
             elif kand_g[0]['entity'] != kand[0]['entity']:
@@ -604,15 +618,15 @@ def einrichten(Z, G=None, antworten=None):
             liste = kand_g if (g0 and kand_g) else kand
             if g0 and kand_g and not e.get('liste'):   # V5: das vorbelegte Geraet ordnet nur innerhalb gleich vieler Gruende (V4: seine Kandidaten vor allen, auch vor mehr Gruenden)
                 im_g = {c['entity'] for c in kand_g}
-                liste = sorted(kand, key=lambda c: (-len(c['gruende']), c['entity'] not in im_g))
+                liste = sorted(kand, key=lambda c: _rang(c) + (c['entity'] not in im_g,))   # ZWEIT_V1: Unpassendes bleibt hinten
             elif VG is not None and not g0 and not e.get('liste'):   # V8 (Nacht 9 N3): ohne eindeutiges Geraet ruecken Kandidaten an einem Geraet, das fuer einen anderen Teil vorn ist, innerhalb gleich vieler Gruende nach hinten
-                liste = sorted(kand, key=lambda c: (-len(c['gruende']), eigner.get(c.get('geraet'), t) != t))
+                liste = sorted(kand, key=lambda c: _rang(c) + (eigner.get(c.get('geraet'), t) != t,))
                 kand = liste
             gesehen = {c['entity'] for c in liste[:ANGEBOT // 2]}
             angebot = list(liste[:ANGEBOT // 2]) + [c for c in kand if c['entity'] not in gesehen][:ANGEBOT - min(len(liste), ANGEBOT // 2)] if (g0 and kand_g) else list(kand[:ANGEBOT])
             if e.get('liste'):
                 top = len(liste[0]['gruende']) if liste else 0
-                vb = [c['entity'] for c in liste if len(c['gruende']) == top][:6] if liste else []
+                vb = [c['entity'] for c in liste if len(c['gruende']) == top and c.get('vorbelegbar', True)][:6] if liste else []   # RANKING_V1: nur Passendes
                 if len(vb) == 6 and len([c for c in liste if len(c['gruende']) == top]) > 6:
                     vb = []
                 rollen_wahl[k] = vb
@@ -625,10 +639,10 @@ def einrichten(Z, G=None, antworten=None):
                 rollen_wahl[k] = kand[0]['entity']
                 ohne.append({'rolle': k, 'platz': e.get('platz'), 'entity': kand[0]['entity'], 'gruende': kand[0]['gruende']})
                 continue
-            vb = liste[0]['entity'] if liste else None
+            vb = liste[0]['entity'] if liste and liste[0].get('vorbelegbar', True) else None   # RANKING_V1: nie etwas ohne passenden Namen vorbelegen
             rollen_wahl[k] = vb
             fragen.append({'id': 'rolle.' + k, 'stufe': 'werte', 'art': 'rolle', 'rolle': k, 'platz': e.get('platz'), 'text': str(e.get('text') or k),
-                           'angebot': [{'entity': c['entity'], 'gruende': c['gruende'], 'vermerk': c.get('vermerk')} for c in angebot],
+                           'angebot': [{'entity': c['entity'], 'gruende': c['gruende'], 'vermerk': c.get('vermerk'), 'vorbelegbar': c.get('vorbelegbar', True)} for c in angebot],
                            'vorbelegung': vb, 'grund': ', '.join(gr)})
     # 3b eine Entity traegt im Entwurf nur eine Einzel-Rolle: die ohne Frage zugeordneten zuerst, dann die Fragen nach der Zahl der Gruende ihrer
     #    Vorbelegung; eine Frage, deren Vorbelegung schon vergeben ist, nimmt den naechsten freien Kandidaten aus ihrem Angebot (Grund dazu)
@@ -650,7 +664,7 @@ def einrichten(Z, G=None, antworten=None):
             ohne.remove(o)
             kand = V.get(o['rolle']) or []
             fragen.append({'id': 'rolle.' + o['rolle'], 'stufe': 'werte', 'art': 'rolle', 'rolle': o['rolle'], 'platz': o['platz'], 'text': str(K[o['rolle']].get('text') or o['rolle']),
-                           'angebot': [{'entity': c['entity'], 'gruende': c['gruende'], 'vermerk': c.get('vermerk')} for c in kand[:ANGEBOT]],
+                           'angebot': [{'entity': c['entity'], 'gruende': c['gruende'], 'vermerk': c.get('vermerk'), 'vorbelegbar': c.get('vorbelegbar', True)} for c in kand[:ANGEBOT]],
                            'vorbelegung': o['entity'], 'grund': 'erster Kandidat auch bei %s' % ', '.join([x['rolle'] for x in L if x is not o] + andere)})
             rollen_wahl[o['rolle']] = o['entity']   # 3b unten gibt die Entity der Frage mit den meisten Gruenden, die anderen nehmen den naechsten freien
     benutzt = {o['entity'] for o in ohne}
@@ -667,7 +681,8 @@ def einrichten(Z, G=None, antworten=None):
         for x in f['vorbelegung']:
             s = [g for g in einzel if g['vorbelegung'] == x]
             m_ = max([ng(g, x) for g in s] or [-1])
-            if x in benutzt or (s and (m_ > ng(f, x) or (m_ == ng(f, x) and any(allein(g, x) for g in s if ng(g, x) == m_)))):
+            if x in benutzt or any(K[g['rolle']].get('ersatz_eintrag') == f['rolle'] or K[g['rolle']].get('summe_von') == f['rolle'] for g in s) \
+                    or (s and (m_ > ng(f, x) or (m_ == ng(f, x) and any(allein(g, x) for g in s if ng(g, x) == m_)))):   # RANKING_V1: die Summen-Rolle schlaegt ihre Liste je Dach
                 weg.append(x)
         if weg:
             f['vorbelegung'] = [x for x in f['vorbelegung'] if x not in weg]
@@ -690,7 +705,7 @@ def einrichten(Z, G=None, antworten=None):
     #    Kandidaten neu ein (V3 nahm ihn sofort und nahm so einer spaeteren Rolle ihren ersten Kandidaten -- gemessen 13.11. 17:57); ohne Konflikt wie V3
     rest = list(einzel)
     while rest:
-        frei = [next((c for c in f['angebot'] if c['entity'] not in benutzt), None) for f in rest]
+        frei = [next((c for c in f['angebot'] if c['entity'] not in benutzt and c.get('vorbelegbar', True)), None) for f in rest]   # RANKING_V1
         i = min(range(len(rest)), key=lambda j: (-(len(frei[j]['gruende']) if frei[j] else -1), rest[j]['rolle']))
         f = rest.pop(i)
         if f['vorbelegung'] in benutzt:
@@ -916,7 +931,7 @@ def zusammenfassung(E, AB):
 def anzeige(KAT, k):
     """EINRICHTUNG_V10: der Text eines Katalog-Eintrags (Rolle, eigene Ausgabe, Ziel, Stellweg) fuer die Oberflaeche -- anzeige, sonst text, sonst der Schluessel."""
     e = (KAT.get('eintraege') or {}).get(k) or (KAT.get('ziele') or {}).get(k) or (KAT.get('adapter') or {}).get(k) or {}
-    return str(e.get('anzeige') or e.get('text') or k)
+    return str(e.get('frage') or e.get('anzeige') or e.get('text') or k)   # KURZ_V1 (19.12.2026): der kurze Feldname zuerst -- ueberall dasselbe Wort
 
 
 def hinweis(grund):
@@ -936,6 +951,12 @@ def hinweis(grund):
         if x not in aus:
             aus.append(x)
     return ', '.join(aus)
+
+
+def hilfe(KAT, k):
+    """HILFE_V1 (19.12.2026, Fund beim ersten Echtlauf eines zweiten Standorts: Feldtexte fuer Laien unklar): der Hilfetext einer Rolle aus dem Katalog
+    (hilfe, hilfe_arten; eine Wahrheit: basis.anlage.hilfe_text) -- '' ohne Hilfe."""
+    return _A().hilfe_text(KAT, k)
 
 
 def klartext(KAT, t):

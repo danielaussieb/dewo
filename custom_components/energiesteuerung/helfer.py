@@ -1,0 +1,171 @@
+# -*- coding: ascii -*-
+"""helfer.py -- HELFER_V1 (19.12.2026, Thread E, Baupunkt "Einrichtung ohne Fachfragen", Befund 2 und 3 des Zweitstandorts).
+
+Legt die Helfer, die eine Rolle braucht und die ein Standort nicht von sich aus hat, selbst an -- ueber die Konfigurationsablaeufe von Home
+Assistant, also als ganz normale Helfer (Einstellungen > Geraete & Dienste > Helfer), die der Mensch sieht, umbenennen oder loeschen kann.
+Keine eigene Mitternachts- oder Vorzeichen-Logik in dieser Integration: HA rechnet, wir legen nur an.
+
+  tageszaehler(hass, quelle, name)            Gesamtzaehler (kWh/Wh, total_increasing) -> Helfer "Verbrauchszaehler" (utility_meter), Zyklus
+                                              taeglich -- fuer pv.heute_kwh, wenn es nur einen Zaehler seit Inbetriebnahme gibt.
+  vorzeichen_teilen(hass, quelle, name, laden_positiv)
+                                              eine Leistung mit Vorzeichen (W) -> zwei Template-Sensoren, je nur der positive Teil
+                                              (Laden, Entladen) -- fuer akku.lade_w und akku.entlade_w (beide positiv, Katalog).
+
+Beide sind idempotent: steht schon ein Helfer derselben Art auf derselben Quelle, kommt seine Entity zurueck und nichts wird angelegt (ein
+zweites Durchklicken der Einrichtung legt nie Doppel an). Ergebnis: {'entity': eid, 'neu': bool} bzw. {'laden': eid, 'entladen': eid, 'neu': bool};
+scheitert der Ablauf, wirft HelferFehler mit Klartext (nie still ein halber Helfer: was angelegt war, wird wieder entfernt).
+Aufrufer: der Einrichte-Dialog (Thread C), erst nach dem Ja des Menschen ("Tageszaehler anlegen?") -- nie von selbst. Schalter HELFER;
+Rueckweg: sed -i 's/^HELFER = True/HELFER = False/' helfer.py (dann wirft jeder Aufruf HelferFehler "aus", der Dialog zeigt den Ausweg-Text).
+"""
+import asyncio
+
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er
+
+HELFER = True   # Rueckweg: sed -i 's/^HELFER = True/HELFER = False/' helfer.py
+VERSION = 'HELFER_V1'
+ZAEHLER = 'utility_meter'
+TEMPLATE = 'template'
+
+
+WARTE_S = 10   # so lange wartet ein Aufruf, bis der neue Helfer seinen Sensor in der Registry hat (gezielt gewartet, nie auf ganz HA)
+_SPERRE = asyncio.Lock()   # ein Aufruf zur Zeit: Pruefen und Anlegen ohne Luecke (Doppelklick legt nie Doppel an)
+
+
+class HelferFehler(Exception):
+    pass
+
+
+def _ents(hass, entry_id):
+    reg = er.async_get(hass)
+    return sorted(e.entity_id for e in er.async_entries_for_config_entry(reg, entry_id) if e.domain == 'sensor')
+
+
+def _gleich(hass, domain, pruef):
+    for e in hass.config_entries.async_entries(domain):
+        o = dict(e.options or {})
+        if pruef(o):
+            ents = _ents(hass, e.entry_id)
+            if ents:
+                return ents[0]
+    return None
+
+
+async def _anlegen(hass, domain, schritte):
+    """schritte: [eingabe, ...] in der Reihenfolge des Ablaufs; ein Menue-Schritt ist {'next_step_id': x}. -> neuer Eintrag. Jeder Fehler des
+    Ablaufs (auch InvalidData, UnknownHandler, AbortFlow) kommt als HelferFehler -- der Aufrufer baut dann zurueck."""
+    r = {}
+    try:
+        r = await hass.config_entries.flow.async_init(domain, context={'source': 'user'})
+        for s in schritte:
+            if r.get('type') not in (FlowResultType.FORM, FlowResultType.MENU):
+                break
+            r = await hass.config_entries.flow.async_configure(r['flow_id'], s)
+    except Exception as x:   # noqa: BLE001
+        if r.get('flow_id') and r.get('type') in (FlowResultType.FORM, FlowResultType.MENU):
+            hass.config_entries.flow.async_abort(r['flow_id'])
+        raise HelferFehler('%s: Helfer nicht angelegt (%s: %s)' % (domain, type(x).__name__, x)) from x
+    if r.get('type') != FlowResultType.CREATE_ENTRY:
+        if r.get('flow_id') and r.get('type') in (FlowResultType.FORM, FlowResultType.MENU):
+            hass.config_entries.flow.async_abort(r['flow_id'])
+        raise HelferFehler('%s: Helfer nicht angelegt (%s %s)' % (domain, r.get('type'), r.get('errors') or r.get('reason') or ''))
+    return r['result']
+
+
+async def _eintrag_entities(hass, entry, n):
+    ents = _ents(hass, entry.entry_id)
+    for _i in range(WARTE_S * 10):
+        if len(ents) >= n:
+            break
+        await asyncio.sleep(0.1)
+        ents = _ents(hass, entry.entry_id)
+    if len(ents) != n:
+        await hass.config_entries.async_remove(entry.entry_id)
+        raise HelferFehler('%s: Helfer angelegt, aber %d statt %d Sensor(en) -- wieder entfernt' % (entry.domain, len(ents), n))
+    return ents
+
+
+def _quelle_pruefen(hass, quelle, einheiten, art):
+    s = hass.states.get(quelle)
+    if s is None:
+        raise HelferFehler('%s: Quelle %s gibt es in Home Assistant nicht' % (art, quelle))
+    if s.state in ('unavailable', 'unknown'):
+        raise HelferFehler('%s: Quelle %s liefert gerade keinen Wert (%s) -- erst wenn sie laeuft' % (art, quelle, s.state))
+    u = s.attributes.get('unit_of_measurement')
+    if u not in einheiten:
+        raise HelferFehler('%s: Quelle %s hat die Einheit %s, erwartet %s' % (art, quelle, u, ' oder '.join(einheiten)))
+    return s
+
+
+async def tageszaehler(hass, quelle, name):
+    """Gesamtzaehler -> taeglicher Zaehler in kWh. Eine Quelle in Wh bekommt zuerst einen Template-Sensor in kWh (Wert / 1000), der Tageszaehler
+    zaehlt dann ihn (utility_meter uebernimmt die Einheit der Quelle; pv.heute_kwh verlangt kWh). Ergebnis {'entity', 'neu'}."""
+    if not HELFER:
+        raise HelferFehler('aus')
+    async with _SPERRE:
+        s = _quelle_pruefen(hass, quelle, ('kWh', 'Wh'), 'Tageszaehler')
+        angelegt = []
+        try:
+            q = quelle
+            if s.attributes.get('unit_of_measurement') == 'Wh':
+                v = _vorlage_kwh(quelle)
+                q = _gleich(hass, TEMPLATE, lambda o: o.get('template_type') == 'sensor' and o.get('state') == v)
+                if not q:
+                    e = await _anlegen(hass, TEMPLATE, [{'next_step_id': 'sensor'},
+                                                        {'name': '%s kWh' % name, 'state': v, 'unit_of_measurement': 'kWh',
+                                                         'device_class': 'energy', 'state_class': 'total_increasing'}])
+                    angelegt.append(e.entry_id)
+                    q = (await _eintrag_entities(hass, e, 1))[0]
+            alt = _gleich(hass, ZAEHLER, lambda o: o.get('source') == q and o.get('cycle') == 'daily' and not o.get('tariffs'))
+            if alt:
+                return {'entity': alt, 'neu': bool(angelegt)}
+            e = await _anlegen(hass, ZAEHLER, [{'name': name, 'source': q, 'cycle': 'daily', 'offset': 0, 'tariffs': [],
+                                                 'net_consumption': False, 'delta_values': False, 'periodically_resetting': True,
+                                                 'always_available': False}])
+            angelegt.append(e.entry_id)
+            return {'entity': (await _eintrag_entities(hass, e, 1))[0], 'neu': True}
+        except BaseException:
+            for i in angelegt:   # nie eine halbe Kette: was dieser Aufruf angelegt hat, geht wieder
+                if hass.config_entries.async_get_entry(i) is not None:
+                    await hass.config_entries.async_remove(i)
+            raise
+
+
+def _vorlage_kwh(quelle):
+    return "{%% set v = states('%s') %%}{{ (v | float / 1000) if is_number(v) else none }}" % quelle
+
+
+def _vorlage(quelle, faktor):
+    return ("{%% set v = states('%s') %%}{{ (([v | float * %d, 0] | max) + 0) if is_number(v) else none }}" % (quelle, faktor))
+
+
+async def vorzeichen_teilen(hass, quelle, name, laden_positiv):
+    """laden_positiv: True = die Quelle ist beim Laden positiv (evcc: beim Entladen positiv -> False)."""
+    if not HELFER:
+        raise HelferFehler('aus')
+    async with _SPERRE:
+        return await _teilen(hass, quelle, name, laden_positiv)
+
+
+async def _teilen(hass, quelle, name, laden_positiv):
+    _quelle_pruefen(hass, quelle, ('W',), 'Akku-Leistung')
+    teile = (('laden', 1 if laden_positiv else -1), ('entladen', -1 if laden_positiv else 1))
+    ziel, angelegt = {}, []
+    try:
+        for wort, f in teile:
+            v = _vorlage(quelle, f)
+            alt = _gleich(hass, TEMPLATE, lambda o, v=v: o.get('template_type') == 'sensor' and o.get('state') == v)
+            if alt:
+                ziel[wort] = alt
+                continue
+            e = await _anlegen(hass, TEMPLATE, [{'next_step_id': 'sensor'},
+                                                {'name': '%s %s' % (name, wort.capitalize()), 'state': v, 'unit_of_measurement': 'W',
+                                                 'device_class': 'power', 'state_class': 'measurement'}])
+            ziel[wort] = (await _eintrag_entities(hass, e, 1))[0]
+            angelegt.append(e.entry_id)
+    except BaseException:
+        for i in angelegt:   # nie ein halbes Paar: was dieser Aufruf angelegt hat, geht wieder
+            if hass.config_entries.async_get_entry(i) is not None:
+                await hass.config_entries.async_remove(i)
+        raise
+    return {'laden': ziel['laden'], 'entladen': ziel['entladen'], 'neu': bool(angelegt)}

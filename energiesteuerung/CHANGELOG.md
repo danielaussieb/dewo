@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.0
+
+- Verteiler V147: Aufgabe mit Frist (FRIST_V1, FRIST_TEMP_V1) mit den Vorlagen Warmwasser-W&auml;rmepumpe und Legionellen-Schaltung.
+- Katalog V41: Hilfe je Rolle, kurze Feldnamen, Regeln f&uuml;r passende Vorschl&auml;ge (evcc, PV-Prognose-Quellen) in der Einrichtung.
+- Lernen V8: PV ohne die Abgabe des Zusatzakkus.
+- Treiber evcc: W&auml;rme-Ladepunkt als Schalter vorbereitet (noch nicht w&auml;hlbar); zweimal von au&szlig;en ge&auml;ndert in 6 Stunden hei&szlig;t zweiter Schreiber, dann Halt;
+  die Vorfahrt des Hausakkus liegt nie &uuml;ber der Grenze f&uuml;rs Auto.
+
 ## 0.25.0
 
 - Verteiler V146: Ladepunkte einzeln ab zwei Autos (evcc-Treiber V5 mit Rahmen, nur mit Steller eigen), Ziel &bdquo;nach Preis&ldquo; gegen den
