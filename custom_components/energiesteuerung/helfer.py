@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""helfer.py -- HELFER_V1 (19.12.2026, Thread E, Baupunkt "Einrichtung ohne Fachfragen", Befund 2 und 3 des Zweitstandorts).
+"""helfer.py -- HELFER_V2 (20.12.2026: Tageszaehler in Wh, Netz netto; V1 19.12.2026, Thread E, Baupunkt "Einrichtung ohne Fachfragen", Befund 2 und 3 des Zweitstandorts).
 
 Legt die Helfer, die eine Rolle braucht und die ein Standort nicht von sich aus hat, selbst an -- ueber die Konfigurationsablaeufe von Home
 Assistant, also als ganz normale Helfer (Einstellungen > Geraete & Dienste > Helfer), die der Mensch sieht, umbenennen oder loeschen kann.
@@ -23,7 +23,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 
 HELFER = True   # Rueckweg: sed -i 's/^HELFER = True/HELFER = False/' helfer.py
-VERSION = 'HELFER_V1'
+VERSION = 'HELFER_V2'
 ZAEHLER = 'utility_meter'
 TEMPLATE = 'template'
 
@@ -97,13 +97,15 @@ def _quelle_pruefen(hass, quelle, einheiten, art):
     return s
 
 
-async def tageszaehler(hass, quelle, name):
+async def tageszaehler(hass, quelle, name, schon_taeglich=False):
     """Gesamtzaehler -> taeglicher Zaehler in kWh. Eine Quelle in Wh bekommt zuerst einen Template-Sensor in kWh (Wert / 1000), der Tageszaehler
-    zaehlt dann ihn (utility_meter uebernimmt die Einheit der Quelle; pv.heute_kwh verlangt kWh). Ergebnis {'entity', 'neu'}."""
+    zaehlt dann ihn (utility_meter uebernimmt die Einheit der Quelle; pv.heute_kwh verlangt kWh). Ergebnis {'entity', 'neu'}.
+    HELFER_V2 schon_taeglich=True: die Quelle ist schon ein Tageszaehler (setzt sich um Mitternacht selbst zurueck, z. B. Fronius energy_day,
+    OpenDTU YieldDay), nur in Wh -- dann nur der Template-Sensor in kWh, kein utility_meter. Eine solche Quelle in kWh braucht keinen Helfer (Fehler)."""
     if not HELFER:
         raise HelferFehler('aus')
     async with _SPERRE:
-        s = _quelle_pruefen(hass, quelle, ('kWh', 'Wh'), 'Tageszaehler')
+        s = _quelle_pruefen(hass, quelle, ('Wh',) if schon_taeglich else ('kWh', 'Wh'), 'Tageszaehler')
         angelegt = []
         try:
             q = quelle
@@ -116,6 +118,10 @@ async def tageszaehler(hass, quelle, name):
                                                          'device_class': 'energy', 'state_class': 'total_increasing'}])
                     angelegt.append(e.entry_id)
                     q = (await _eintrag_entities(hass, e, 1))[0]
+                    if schon_taeglich:
+                        return {'entity': q, 'neu': True}
+                elif schon_taeglich:
+                    return {'entity': q, 'neu': False}
             alt = _gleich(hass, ZAEHLER, lambda o: o.get('source') == q and o.get('cycle') == 'daily' and not o.get('tariffs'))
             if alt:
                 return {'entity': alt, 'neu': bool(angelegt)}
@@ -169,3 +175,27 @@ async def _teilen(hass, quelle, name, laden_positiv):
                 await hass.config_entries.async_remove(i)
         raise
     return {'laden': ziel['laden'], 'entladen': ziel['entladen'], 'neu': bool(angelegt)}
+
+
+def _vorlage_netto(bezug, einspeisung):
+    return ("{%% set b = states('%s') %%}{%% set e = states('%s') %%}{{ ((b | float - e | float) + 0) if is_number(b) and is_number(e) else none }}"
+            % (bezug, einspeisung))
+
+
+async def netto(hass, bezug, einspeisung, name):
+    """HELFER_V2: Netz als zwei positive Werte (Bezug, Einspeisung; SMA metering_power_absorbed/_supplied) -> ein Template-Sensor mit Vorzeichen,
+    Plus = Bezug (wie netz.w im Katalog). Ergebnis {'entity', 'neu'}."""
+    if not HELFER:
+        raise HelferFehler('aus')
+    async with _SPERRE:
+        _quelle_pruefen(hass, bezug, ('W',), 'Netz-Bezug')
+        _quelle_pruefen(hass, einspeisung, ('W',), 'Netz-Einspeisung')
+        if bezug == einspeisung:
+            raise HelferFehler('Netz: Bezug und Einspeisung sind dieselbe Entity')
+        v = _vorlage_netto(bezug, einspeisung)
+        alt = _gleich(hass, TEMPLATE, lambda o: o.get('template_type') == 'sensor' and o.get('state') == v)
+        if alt:
+            return {'entity': alt, 'neu': False}
+        e = await _anlegen(hass, TEMPLATE, [{'next_step_id': 'sensor'},
+                                            {'name': name, 'state': v, 'unit_of_measurement': 'W', 'device_class': 'power', 'state_class': 'measurement'}])
+        return {'entity': (await _eintrag_entities(hass, e, 1))[0], 'neu': True}

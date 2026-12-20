@@ -90,6 +90,7 @@
     },
     "error": {
       "helfer": "Could not create it: {fehler}",
+      "einsp": "W\u00e4hle die Einspeisung (nicht dieselbe wie der Bezug).",
       "plus": "Please choose what plus means.",
       "offen": "Please answer every question.",
       "ziel": "Please confirm the goal.",

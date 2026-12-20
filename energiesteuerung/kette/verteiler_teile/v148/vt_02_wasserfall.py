@@ -175,10 +175,60 @@ def _tibber_viertel(q, heute, morgen, status, abruf=None, info=None):
 def wp_pel_kw(t_isg):
     return (P['wp_pel_a_w'] + P['wp_pel_b_w_k'] * t_isg) / 1000.0
 
-def wp_cop(t_isg, guetegrad):
+def wp_cop(t_isg, guetegrad, t_quelle=None):
+    """QUELLE_V1 (V148): t_quelle = die Quellentemperatur dieses Viertels (wp_quelle_reihe); None = fest P['wp_sole_c'] wie V147."""
     t_vor = t_isg + P['wp_vorlauf_ueber_isg_k']
-    c = guetegrad * (t_vor + 273.15) / max(1.0, t_vor - P['wp_sole_c'])
+    c = guetegrad * (t_vor + 273.15) / max(1.0, t_vor - (P['wp_sole_c'] if t_quelle is None else t_quelle))
     return max(P['wp_cop_min'], min(P['wp_cop_max'], c))
+
+
+# ---------------- QUELLE_V1 (V148, 19./20.12.2026): die Quellentemperatur im COP je Standort ----------------
+# Ziel wp_quelle (Katalog ziele): sole | luft | ansaugluft; Rolle wp.quelle_c (optional, gelesen in vt_01 wp_quelle_lesen -> E['wp_quelle']).
+# luft: je Viertel die Aussentemperatur des Waermeplans (E['wf_t_aussen'], je Stunde), sonst die Rolle, sonst fest. sole/ansaugluft: die Rolle
+# (ein Wert fuer den Horizont: beide aendern sich traege), sonst fest. Fest = P['wp_sole_c'] (V147). Widerlegt, wenn der gelernte Guetegrad
+# an einem Luft-Standort mit Quelle stark mit der Aussentemperatur wandert (dann fehlt ein Glied, etwa Abtauen).
+_QUELLE = True   # Rueckweg: _QUELLE = False -- immer fest P['wp_sole_c'] wie V147
+# Zweitpruefung V148: der Guetegrad wird heute mit fester Quelle P['wp_sole_c'] gelernt (modell.py carnot_form). Eine Aussenluft-Reihe im Plan
+# zaehlte die Kaelte doppelt (bei -5 C rund 25 % zu wenig Waerme). Luft gilt erst, wenn der Lerner dieselbe Quelle nimmt -- bis dahin fest, der Text sagt es.
+_QUELLE_LUFT = False
+_TQ_MERK = {}
+
+
+def wp_quelle_reihe(E, q):
+    """QUELLE_V1: -> (Liste je Viertel oder None, Text). None = fest P['wp_sole_c'] (wie V147)."""
+    W = E.get('wp_quelle') if _QUELLE else None
+    if not isinstance(W, dict):
+        return None, 'fest %.1f C' % P['wp_sole_c']
+    art, live = W.get('art'), W.get('live_c')
+    if art == 'luft' and not _QUELLE_LUFT:
+        return None, 'fest %.1f C (Aussenluft wartet auf den Lerner: der Guetegrad ist mit fester Quelle gelernt)' % P['wp_sole_c']
+    if art == 'luft':
+        ta, zt = E.get('wf_t_aussen'), E.get('wf_zeiten')
+        if isinstance(ta, list) and len(ta) == 48 and isinstance(zt, list) and len(zt) == 48 and all(isinstance(x, (int, float)) and not isinstance(x, bool) and -40.0 <= x <= 45.0 for x in ta):
+            r, _f = stunde_zu_viertel(zt, ta, q, 't_aussen', teilen=1.0)
+            if len(r) == len(q) and all(isinstance(x, (int, float)) for x in r):
+                return [float(x) for x in r], 'Aussenluft je Stunde (Waermeplan)'
+    if isinstance(live, (int, float)) and not isinstance(live, bool):
+        return [float(live)] * len(q), '%s %.1f C (Fuehler)' % ({'luft': 'Aussenluft', 'ansaugluft': 'Ansaugluft'}.get(art, 'Sole'), live)
+    return None, 'fest %.1f C%s' % (P['wp_sole_c'], (' (%s ohne Fuehler)' % art) if art in ('luft', 'ansaugluft') else '')
+
+
+def _tq_jetzt(E, jetzt):
+    """QUELLE_V1: die Quellentemperatur jetzt (Raum fortschreiben) oder None."""
+    try:
+        r = wp_quelle_reihe(E, [jetzt])[0]
+        return r[0] if r else None
+    except Exception:
+        return None
+
+
+def _tq(E, q, i):
+    """QUELLE_V1: die Quellentemperatur des Viertels i (einmal je (E, q) gerechnet) oder None."""
+    m = _TQ_MERK.get('e')
+    if m is None or m[0] is not E or m[1] is not q:
+        m = _TQ_MERK['e'] = (E, q, wp_quelle_reihe(E, q)[0])
+    r = m[2]
+    return r[i] if r is not None and 0 <= i < len(r) else None
 
 # ---------------- V29 AUTO_LADUNG_V1: die Autolast je Viertel ----------------
 def auto_profil(A, q, pv_kwh, last_kwh, preis, soc0, eta, floor_haus, deckel_kwh, auto0, kap):
@@ -1109,7 +1159,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         pk_pv25 = [min(pv_kwh[k], pv_roh_kwh[k] * pk_band) if pv_roh_kwh is not None else pv_kwh[k] * pk_band for k in range(N)]
         pk_zu = [solar[k] + abbrand[k] - bedarf_p[k] - steh[k] for k in range(N)]
         pk_pel = wp_pel_kw(stopp_u) * DT_H
-        pk_th = pk_pel * wp_cop(stopp_u, E['guetegrad'])
+        pk_th = pk_pel * wp_cop(stopp_u, E['guetegrad'], _tq(E, q, 0))
         if pth_q is not None: pk_th = min(pk_th, pth_q)
     else:
         pk_pv25 = None
@@ -1274,7 +1324,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                                 af_rest += R['auto_akku'][i]; R['auto_netz'][i] += R['auto_akku'][i]; R['auto_akku'][i] = 0.0
                                 if i == 0: auto_split = [auto_split[0], 0.0, auto_split[1] + auto_split[2]]
                             a_aus = 0.0
-                    wp_el = pel; cop = wp_cop(t_isg, E['guetegrad']); wp_th = wp_el * cop
+                    wp_el = pel; cop = wp_cop(t_isg, E['guetegrad'], _tq(E, q, i)); wp_th = wp_el * cop
                     if pth_q is not None and wp_th > pth_q:   # PTH_DECKE_V1: hoechstens die Decke des Kennfelds, P_el bleibt
                         wp_th = pth_q
                     if not wp_an: start_um = start_um or q[i]
@@ -1451,7 +1501,7 @@ def netz_block(out, E, d, ib, pfl, raum=False, fort=False, ab=0, mq_q=None):
         for k in range(j, bis_k + 1):
             pf = j <= k < j + L or k in gesetzt
             if pf and lv < dk and not (an and n >= mn and u >= su) and (an or (u <= sr and dk - lv >= P['raum_min_kwh'])):
-                pel = wp_pel_kw(u) * DT_H; th = min(pel * wp_cop(u, E['guetegrad']), pq)
+                pel = wp_pel_kw(u) * DT_H; th = min(pel * wp_cop(u, E['guetegrad'], _tq(E, out['q'], k)), pq)
                 lv = lv + th + zu[k]; u += th / ukk; an = True; n += 1
             else:
                 pel = 0.0; th = 0.0; an = False; n = 0; lv = lv + zu[k]
@@ -1541,7 +1591,7 @@ def _u_lauf(out, E, gesetzt, j, L, bis_k):
     for k in range(j, bis_k + 1):
         pf = j <= k < j + L or k in gesetzt
         if pf and lv < dk and not (an and n >= mn and u >= su) and (an or (u <= sr and dk - lv >= P['raum_min_kwh'])):
-            pel = wp_pel_kw(u) * DT_H; th = min(pel * wp_cop(u, E['guetegrad']), pq)
+            pel = wp_pel_kw(u) * DT_H; th = min(pel * wp_cop(u, E['guetegrad'], _tq(E, out['q'], k)), pq)
             lv = lv + th + zu[k]; u += th / ukk; an = True; n += 1
         else:
             pel = 0.0; an = False; n = 0; lv = lv + zu[k]
@@ -1810,7 +1860,7 @@ def raum_fortschreiben(E, jetzt, pfad, schreiben):
     stopp_isg = unten_grenzen(E)[0]   # V23 SATT_UNTEN_V1
     _ah = lambda k: E['wf_bedarf'][k] * (1.0 - min(1.0, max(0.0, E['wf_abbrand'][k]) / P['holz_ladung_kwh_h'])) if HOLZ_BRUTTO else E['wf_bedarf'][k]   # HOLZ_BRUTTO_V1: im Abbrand deckt das Holz das Haus
     abfluss_h = _ah(0) + E['wf_steh'][0] - E['wf_solar'][0] - E['wf_abbrand'][0]   # PLATZ_SOLAR_V1: unten neu, wo brutto da ist
-    zufluss_h = wp_pel_kw(t_isg) * wp_cop(t_isg, E['guetegrad']) if lauf else 0.0
+    zufluss_h = wp_pel_kw(t_isg) * wp_cop(t_isg, E['guetegrad'], _tq_jetzt(E, jetzt)) if lauf else 0.0
     if lauf:   # PTH_DECKE_V1: dieselbe Decke wie im Plan
         zufluss_h = min(zufluss_h, _pp['pth_kw'])
     heute = jetzt.date().isoformat(); ab_rest = None
@@ -2049,7 +2099,8 @@ def weitsicht(E, basis):
         need = sum(E['wf_bedarf'][max(0, nb - 24):]) + sum(E['wf_steh'][max(0, nb - 24):])
         lauf = [R['unten'][i] for i in range(N) if R['wp_an'][i]]
         t_isg = sum(lauf) / len(lauf) if lauf else W_T_ISG
-        cop = wp_cop(t_isg, E['guetegrad']); pel = wp_pel_kw(t_isg)
+        _tqr = wp_quelle_reihe(E, q)[0]   # QUELLE_V1: im Mittel des Plans (die Folgetage kennen keine eigene Quelle)
+        cop = wp_cop(t_isg, E['guetegrad'], (sum(_tqr) / len(_tqr)) if _tqr else None); pel = wp_pel_kw(t_isg)
         pv48 = sum(R['pv']); k_sol = (sum(R['solar']) / pv48) if pv48 > 1.0 else 0.0
         kap = kap_plan(E) * max(0.0, E['deckel_pct'] - E['floor_pct']) / 100.0
         frei = 0.0; bed = 0.0; _wt = (E.get('wf_weit_tage') or {}) if WEIT_BEDARF else {}; _n_t = 0   # WEIT_BEDARF_V1 (V146, vt_10)

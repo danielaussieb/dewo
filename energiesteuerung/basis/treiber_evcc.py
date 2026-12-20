@@ -62,7 +62,7 @@ Was er tut (Auflagen EW2 par. 2 und Nachbesserung):
 Aufruf:
   python3 -B ~/basis/treiber_evcc.py --selbsttest                    (ohne evcc, ohne Netz, schreibt nur in einen Temp-Ordner)
   python3 -B ~/basis/treiber_evcc.py --lauf --evcc http://HOST:7070 --stellweg NAME [--wer-stellt DATEI.json] [--scharf]
-          [--ordner DIR] [--absicht DATEI] [--takt S] [--dauer S] [--einmal]
+          [--ordner DIR] [--absicht DATEI] [--takt S] [--dauer S] [--einmal] [--rueckzug]
     Schleife alle --takt s (Vorgabe 5, erlaubt 1-10) bis SIGTERM/SIGINT oder --dauer; am Ende geordnetes Beenden. Scharf nur mit --scharf
     UND Marker <ordner>/<stellweg>/SCHARF_OK UND Steller evcc am Standort; sonst Schatten ('wuerde schreiben'). rc 0 Ende, 2 Aufruf
     falsch, 3 ein anderer Treiber-Prozess laeuft schon (prozessweite Sperre).
@@ -91,6 +91,9 @@ PROZESS_SPERRE = True    # PROZESS_SPERRE_V1: sed -i 's/^PROZESS_SPERRE = True/P
 SCHLEIFE_SCHUTZ = True   # SCHLEIFE_SCHUTZ_V1: sed -i 's/^SCHLEIFE_SCHUTZ = True/SCHLEIFE_SCHUTZ = False/' ~/basis/treiber_evcc.py
 LESE_NACHLAUF = True     # LESE_NACHLAUF_V1: sed -i 's/^LESE_NACHLAUF = True/LESE_NACHLAUF = False/' ~/basis/treiber_evcc.py
 NICHT_SCHARF_FRISCH = True   # NICHT_SCHARF_FRISCH_V1: sed -i 's/^NICHT_SCHARF_FRISCH = True/NICHT_SCHARF_FRISCH = False/' ~/basis/treiber_evcc.py
+EINMAL_OHNE_BEENDEN = True   # EINMAL_OHNE_BEENDEN_V1 (App-Lauf je Minute): mit --einmal kein geordnetes Beenden bei Rahmen und Waerme (sonst stellte jeder
+                             # Lauf den Normalzustand); den Rueckzug macht RUECKZUG_V1 im naechsten Lauf, faellt die App aus, der Waechter in HA.
+                             # Rueckweg: sed -i 's/^EINMAL_OHNE_BEENDEN = True/EINMAL_OHNE_BEENDEN = False/' ~/basis/treiber_evcc.py
 FRIST_S = 60.0           # gemessen: evcc laesst den externen Modus 60 s nach dem POST verfallen
 ERNEUERN_S = 25.0        # Auflage: alle 20-30 s erneuern
 LUECKE_S = 50.0          # Auflage: nach einer Sendeluecke > ~50 s erst loeschen
@@ -813,7 +816,7 @@ def standort_frisch():   # NICHT_SCHARF_FRISCH_V1
         pass
 
 
-def normal_bei_nicht_scharf(name, geraet, ordner, e):   # NICHT_SCHARF_FRISCH_V1
+def normal_bei_nicht_scharf(name, geraet, ordner, e, rueckzug=False):   # NICHT_SCHARF_FRISCH_V1; RUECKZUG_V1: rueckzug wie ein scharfer Aufruf, nur zum Zuruecknehmen
     """Sperrt den Lauf NUR nicht_scharf (Aufruf scharf, Marker da, Steller evcc) und steht im Zustand ein Modus von uns, nimmt geraet.beenden ihn
     zurueck (DELETE nur, wenn evcc noch unseren Modus traegt) -- unter der Geraete-Sperre. -> e (Status und Kanal neu). Wirft nie."""
     try:
@@ -825,7 +828,7 @@ def normal_bei_nicht_scharf(name, geraet, ordner, e):   # NICHT_SCHARF_FRISCH_V1
         z, _g = rahmen.json_lesen(zp)
         # ZP-Nr. 4: Rahmen und Waerme haben in evcc keine Ablaufzeit -- unser Wert geht auch bei fehlendem Marker zurueck (nur eigene Werte)
         ohne_ablauf = isinstance(z, dict) and any(isinstance(z.get(k_), dict) and (z[k_].get('wir') or z[k_].get('gesendet')) for k_ in ('rahmen', 'waerme'))
-        if ohne_ablauf and sp.get('scharf_aufruf') and sp.get('steller_passt') and (ns or not sp.get('marker')):
+        if ohne_ablauf and (sp.get('scharf_aufruf') or rueckzug) and sp.get('steller_passt') and (ns or not sp.get('marker')):
             ns = ns or 'Marker fehlt'
         elif not ns or not (sp.get('scharf_aufruf') and sp.get('marker') and sp.get('steller_passt')):
             return e
@@ -861,7 +864,7 @@ def normal_bei_nicht_scharf(name, geraet, ordner, e):   # NICHT_SCHARF_FRISCH_V1
 
 # ---------------- Schleife ----------------
 def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer=None, einmal=False, aus=print, wer_pfad=None,
-             uhr=None, schlaf=None, jetzt=None, beobachter=None):
+             uhr=None, schlaf=None, jetzt=None, beobachter=None, rueckzug=False):
     """Die Schleife und der Einzellauf (--einmal) gehen denselben Weg: je Lauf rahmen.lauf mit den Schutzregeln des Stellwegs.
     wer_pfad: die Datei von --wer-stellt, je Lauf neu gelesen; uhr/schlaf/jetzt/beobachter nur fuer Pruefungen. -> rc (0, 2 Aufruf, 3 Sperre)"""
     if not PROZESS_SPERRE and not SCHLEIFE_SCHUTZ:
@@ -918,7 +921,7 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
             except Exception as ex:      # rahmen.lauf wirft nie; wenn doch, endet die Schleife nicht
                 e = {'stand': rahmen.iso(rahmen.jetzt()), 'status': 'FEHLER: Schleife: %s' % rahmen.fehler_text(ex)}
             if NICHT_SCHARF_FRISCH:   # NICHT_SCHARF_FRISCH_V1
-                e = normal_bei_nicht_scharf(name, geraet, ordner, e)
+                e = normal_bei_nicht_scharf(name, geraet, ordner, e, rueckzug)
             if isinstance(w, dict) and w.get('fehler') and not rahmen.ist_ok(e['status']):
                 e['status'] = '%s (%s)' % (e['status'], str(w['fehler'])[:160])
             if e['status'] != letztes:
@@ -937,8 +940,11 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
         try:
             if NICHT_SCHARF_FRISCH:   # NICHT_SCHARF_FRISCH_V1
                 standort_frisch()
-            b = rahmen.beenden(name, geraet, scharf, wer(), ordner, jetzt() if jetzt else None)
-            aus('%s %s' % (b['stand'], b['status']))
+            if einmal and EINMAL_OHNE_BEENDEN and isinstance(geraet, EvccWaerme):   # EINMAL_OHNE_BEENDEN_V1 (ZP 9: nur die Waerme, der Rahmen beendet wie bisher)
+                aus('%s einmal: ohne Beenden' % rahmen.iso(rahmen.jetzt()))
+            else:
+                b = rahmen.beenden(name, geraet, scharf, wer(), ordner, jetzt() if jetzt else None)
+                aus('%s %s' % (b['stand'], b['status']))
         finally:
             for s, h in alt.items():
                 signal.signal(s, h)
@@ -994,6 +1000,16 @@ def main(argv):
         r = rahmen_stellweg_test(_arg(argv, '--evcc'), '--ausfuehren' in argv)
         print(json.dumps(r, ensure_ascii=False))
         return 0 if r.get('ok') is not False else 1
+    if '--waerme-test' in argv:   # WAERME_TEST_V1: Stellweg-Test sg_ready mit Steller evcc (ohne --ausfuehren nur lesen)
+        lpw = _arg(argv, '--ladepunkt')
+        try:
+            r = waerme_stellweg_test(_arg(argv, '--evcc') or os.environ.get('EVCC_URL'), int(lpw) if lpw else None, '--ausfuehren' in argv, _arg(argv, '--bericht'))
+        except ValueError as e:
+            r = {'ok': False, 'schritte': [], 'grund': rahmen.fehler_text(e)}
+        print(json.dumps(r, ensure_ascii=True))
+        if r.get('ok') is False:   # der Motor nimmt die letzte Zeile mit BEFUND als Grund (motor.py _test_ende)
+            print('BEFUND %s' % str(r.get('grund'))[:280])
+        return 0 if r.get('ok') is not False else 1
     if '--lp-test' in argv:   # EVCC_LADEPUNKTE_V1: Stellweg-Test je Ladepunkt (ohne --ausfuehren nur lesen)
         r = lp_stellweg_test(_arg(argv, '--evcc'), _arg(argv, '--lp-test'), '--ausfuehren' in argv)
         print(json.dumps(r, ensure_ascii=True))
@@ -1001,7 +1017,7 @@ def main(argv):
     if '--lauf' not in argv:
         print(__doc__)
         return 2
-    url, name = _arg(argv, '--evcc'), _arg(argv, '--stellweg')
+    url, name = _arg(argv, '--evcc') or os.environ.get('EVCC_URL') or None, _arg(argv, '--stellweg')   # EVCC_WAERME_APP_V1: die App gibt die Adresse ueber die Umgebung (wie dem Motor)
     if not url or not name:
         print('FEHLER: --evcc und --stellweg noetig')
         return 2
@@ -1026,7 +1042,7 @@ def main(argv):
         print('FEHLER: %s' % rahmen.fehler_text(e))
         return 2
     return schleife(geraet, name, '--scharf' in argv, gereicht, _arg(argv, '--ordner'), _arg(argv, '--absicht'), takt, dauer, '--einmal' in argv,
-                    wer_pfad=ws)
+                    wer_pfad=ws, rueckzug='--rueckzug' in argv)   # RUECKZUG_V1
 
 
 # ---------------- Ladepunkte (EVCC_LADEPUNKTE_V1, V5, 19.12.2026, Paket 20c evcc voll) ----------------
@@ -1511,6 +1527,91 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None):
             if not r.get('ok'):
                 ergebnis = 'ZURUECKSETZEN GESCHEITERT (residualPower in evcc von Hand auf %.0f stellen): %s' % (ist['residual'], r.get('fehler'))
     return {'ok': ergebnis is None, 'schritte': s, 'grund': ergebnis}
+
+
+def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=None, schlaf=None, jetzt=None):
+    """WAERME_TEST_V1 (EVCC_WAERME_APP_V1) Stellweg-Test sg_ready mit Steller evcc: lesen (Waerme-Ladepunkt, Modus off, kein evcc-Optimierer), nur mit
+    ausfuehren: now senden, zuruecklesen, off senden (IMMER, auch nach einem Fehler), zuruecklesen. bericht = Ordner: <stempel>_sg_ready_bericht.json
+    (STELLWEG_TEST_V1, steller evcc; nur nach einem ausgefuehrten Test). -> {'ok', 'schritte', 'grund', 'bericht'}. Wirft nie."""
+    s, grund, gestellt, nr = [], None, False, None
+    try:
+        g = EvccWaerme(url, lp_nr=lp_nr, http=http, schlaf=schlaf)
+    except Exception as ex:
+        return {'ok': False, 'schritte': s, 'grund': rahmen.fehler_text(ex, 120), 'bericht': None}
+    schlaf = schlaf or time.sleep
+
+    def modus():
+        return g._lp(g._state())[1].get('mode')
+
+    def senden(m):
+        c, txt = g.http('POST', '%s/api/loadpoints/%d/mode/%s' % (g.url, nr, m), g._rest())
+        if c != 200 or json.loads(txt) != m:
+            raise RuntimeError('HTTP %s, Antwort %s' % (c, str(txt)[:60]))
+
+    def folgt(m):
+        for _ in range(4):
+            schlaf(LESE_NACHLAUF_S / 3.0)
+            if modus() == m:
+                return True
+        return False
+    try:
+        st = g._state()
+        nr, lp = g._lp(st)
+        s.append('gelesen: Waerme-Ladepunkt %d (%s), Modus %s' % (nr, str(lp.get('title') or '-')[:40], lp.get('mode')))
+        if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', '') or lp.get('optimizerControlled'):
+            return {'ok': False, 'schritte': s, 'grund': 'evcc-Optimierer an -- erst in evcc ausschalten', 'bericht': None}
+        if lp.get('mode') != 'off':
+            return {'ok': False, 'schritte': s, 'grund': 'Ladepunkt steht auf %s -- erst in evcc auf Aus stellen, dann testen' % lp.get('mode'), 'bericht': None}
+        if not ausfuehren:
+            return {'ok': None, 'schritte': s + ['nur gelesen (ohne --ausfuehren)'], 'grund': None, 'bericht': None}
+    except Exception as ex:
+        return {'ok': False, 'schritte': s, 'grund': rahmen.fehler_text(ex, 120), 'bericht': None}
+    stopp_ = []
+
+    def _halt(_s, _f):   # ZP 2: SIGTERM/SIGINT zwischen now und off -> finally stellt off
+        stopp_.append(_s)
+        raise KeyboardInterrupt('Signal %s' % _s)
+    alt_ = {}
+    for sg_ in (signal.SIGTERM, signal.SIGINT):
+        try:
+            alt_[sg_] = signal.signal(sg_, _halt)
+        except ValueError:   # nicht im Hauptfaden (Pruefung)
+            pass
+    try:
+        gestellt = True
+        senden('now')
+        ok_ = folgt('now')
+        s.append('now: %s' % ('zurueckgelesen' if ok_ else 'FEHLER: evcc zeigt nicht now'))
+        if not ok_:
+            grund = 'evcc zeigt nach now nicht now'
+    except (Exception, KeyboardInterrupt) as ex:
+        grund = 'now: %s' % (('abgebrochen (%s)' % ex) if isinstance(ex, KeyboardInterrupt) else rahmen.fehler_text(ex, 120))
+    finally:
+        for sg_, h_ in alt_.items():   # das Zuruecksetzen laeuft ohne Unterbrechung durch ein zweites Signal
+            signal.signal(sg_, signal.SIG_IGN)
+        if gestellt:
+            try:
+                senden('off')
+                ok_ = folgt('off')
+            except Exception as ex:
+                ok_, grund = False, 'ZURUECKSETZEN GESCHEITERT (Ladepunkt in evcc von Hand auf Aus): %s' % rahmen.fehler_text(ex, 120)
+            s.append('off: %s' % ('zurueckgelesen' if ok_ else 'FEHLER'))
+        for sg_, h_ in alt_.items():
+            signal.signal(sg_, h_)
+            if not ok_ and not (grund or '').startswith('ZURUECKSETZEN'):
+                grund = 'ZURUECKSETZEN GESCHEITERT (Ladepunkt in evcc von Hand auf Aus): evcc zeigt nicht off'
+    r = {'ok': grund is None, 'schritte': s, 'grund': grund, 'bericht': None}
+    if bericht:
+        try:
+            t = jetzt() if jetzt else rahmen.jetzt()
+            os.makedirs(bericht, exist_ok=True)
+            pf = os.path.join(bericht, '%s_sg_ready_bericht.json' % t.strftime('%Y%m%d_%H%M%S'))
+            rahmen.atomar(pf, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': 'sg_ready', 'steller': 'evcc', 'ergebnis': 'bestanden' if r['ok'] else 'gescheitert',
+                               'geprueft_am': rahmen.iso(t), 'pruefer': WAERME_FASSUNG, 'ladepunkt': nr, 'schritte': s, 'grund': grund})
+            r['bericht'] = pf
+        except Exception as ex:
+            r['ok'], r['grund'] = False, 'Bericht nicht geschrieben: %s' % rahmen.fehler_text(ex, 120)
+    return r
 
 
 # ---------------- EVCC_WAERME_V1 (Nutzer 19.12.2026: Waerme ueber evcc -- evcc nur als Treiber, die Regeln rechnet die App) ----------------
@@ -2234,6 +2335,80 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
     os.remove(os.path.join(o, 'sg_ready', rahmen.MARKER))
     e = normal_bei_nicht_scharf('sg_ready', g, o, {'status': 'SCHATTEN', 'sperre': {'scharf_aufruf': True, 'marker': False, 'steller_passt': True}})
     chk('W10e Marker weg -> unser now zurueck (%s, %s)' % (f.post, e.get('status')), f.post == [(2, 'now'), (2, 'off')])
+    # W13 EINMAL_OHNE_BEENDEN_V1 / RUECKZUG_V1: der App-Lauf je Minute (--einmal) laesst unser now stehen; fehlt der Marker, nimmt der naechste
+    # Lauf mit --rueckzug (ohne --scharf) es zurueck; ohne --rueckzug und ohne --scharf bleibt es (dann greift der Waechter in HA)
+    def einmal(f, g, o, scharf=True, rueckzug=False, dt_s=0):
+        f.t = 1000.0 + dt_s
+        absicht(letzte[0][0], dt_s, **letzte[0][1])
+        aus = []
+        alt_ = rahmen.lauf
+        rahmen.lauf = lambda *a_, **k_: alt_(*a_, anlage_mod=_Ohne(), **k_)
+        try:
+            rc = schleife(g, 'sg_ready', scharf, sw, o, ap, 5.0, None, True, aus.append, None, f.uhr, f.schlaf,
+                          lambda: t + rahmen._dt.timedelta(seconds=dt_s), None, rueckzug)
+        finally:
+            rahmen.lauf = alt_
+        return rc, aus
+    f, g, o = neu()
+    absicht('frei', netz_erlaubt=True)
+    rc, aus = einmal(f, g, o)
+    chk('W13 einmal: frei -> now, kein Beenden (%s, %s)' % (f.post, aus[-1:]), rc == 0 and f.post == [(2, 'now')] and 'ohne Beenden' in aus[-1])
+    rc, aus = einmal(f, g, o, dt_s=60)
+    chk('W13b zweiter Lauf: haelt now ohne Senden (%s)' % f.post, f.post == [(2, 'now')])
+    os.remove(os.path.join(o, 'sg_ready', rahmen.MARKER))
+    rc, aus = einmal(f, g, o, scharf=False, rueckzug=False, dt_s=120)
+    chk('W13c ohne Marker, ohne --scharf, ohne --rueckzug -> bleibt (%s)' % f.post, f.post == [(2, 'now')])
+    rc, aus = einmal(f, g, o, scharf=False, rueckzug=True, dt_s=180)
+    chk('W13d ohne Marker, --rueckzug -> off (%s, %s)' % (f.post, aus[:1]), f.post == [(2, 'now'), (2, 'off')])
+    rc, aus = einmal(f, g, o, scharf=False, rueckzug=True, dt_s=240)
+    chk('W13e danach Ruhe (%s)' % f.post, f.post == [(2, 'now'), (2, 'off')])
+    f, g, o = neu()
+    f.st['loadpoints'][1]['mode'] = 'now'
+    absicht('normal')
+    os.remove(os.path.join(o, 'sg_ready', rahmen.MARKER))
+    rc, aus = einmal(f, g, o, scharf=False, rueckzug=True)
+    chk('W13f Rueckzug laesst das now des Menschen stehen (%s)' % f.post, f.post == [])
+    # W14 WAERME_TEST_V1: der Stellweg-Test now -> off, Bericht nur nach Ausfuehren; off immer
+    f = _WaermeAttrappe()
+    r = waerme_stellweg_test('http://127.0.0.1:7070', http=f.http, schlaf=f.schlaf)
+    chk('W14 nur lesen: nichts gesendet, ok None (%s)' % f.post, f.post == [] and r['ok'] is None)
+    bo = tempfile.mkdtemp(dir=tmp)
+    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=f.http, schlaf=f.schlaf, jetzt=lambda: t)
+    B = rahmen.json_lesen(r['bericht'])[0] if r.get('bericht') else {}
+    chk('W14b ausgefuehrt: now, off, Bericht bestanden steller evcc (%s, %s)' % (f.post, r.get('grund')),
+        r['ok'] is True and f.post == [(2, 'now'), (2, 'off')] and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('steller') == 'evcc'
+        and B.get('stellweg') == 'sg_ready' and B.get('ergebnis') == 'bestanden')
+    f = _WaermeAttrappe(modus='pv')
+    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=f.http, schlaf=f.schlaf)
+    chk('W14c Ladepunkt nicht off -> abgelehnt, nichts gesendet (%s)' % f.post, f.post == [] and r['ok'] is False and 'Aus' in r['grund'])
+    f = _WaermeAttrappe()
+    f.verliere = 1
+    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, http=f.http, schlaf=f.schlaf)
+    chk('W14d now ohne Antwort -> off trotzdem, gescheitert (%s, %s)' % (f.post, r.get('grund')), f.post == [(2, 'now'), (2, 'off')] and r['ok'] is False)
+    f = _WaermeAttrappe()
+    alt_http = f.http
+
+    def http_off_kaputt(m_, u_, to_):
+        if m_ == 'POST' and u_.endswith('/off'):
+            return 500, ''
+        return alt_http(m_, u_, to_)
+    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=http_off_kaputt, schlaf=f.schlaf, jetzt=lambda: t)
+    B = rahmen.json_lesen(r['bericht'])[0] if r.get('bericht') else {}
+    chk('W14e off scheitert -> ZURUECKSETZEN GESCHEITERT, Bericht gescheitert (%s)' % r.get('grund'),
+        r['ok'] is False and str(r.get('grund')).startswith('ZURUECKSETZEN') and B.get('ergebnis') == 'gescheitert')
+    f = _WaermeAttrappe()
+    alt_h2 = f.http
+
+    def http_abbruch(m_, u_, to_):   # ZP 2: ein Signal nach dem now (wie SIGTERM der App) -> off trotzdem
+        r_ = alt_h2(m_, u_, to_)
+        if m_ == 'POST' and u_.endswith('/now'):
+            raise KeyboardInterrupt('Signal 15')
+        return r_
+    try:
+        r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, http=http_abbruch, schlaf=f.schlaf)
+    except BaseException as ex_:   # das Signal darf nie aus dem Test hinaus
+        r = {'ok': None, 'grund': 'Ausnahme %s' % type(ex_).__name__}
+    chk('W14f Abbruch nach now -> off gesendet, gescheitert (%s, %s)' % (f.post, r.get('grund')), f.post == [(2, 'now'), (2, 'off')] and r['ok'] is False and 'abgebrochen' in str(r.get('grund')))
     # W12 Waerme kennt nur frei/gesperrt/normal
     chk('W12 pruefe: anheben abgelehnt', EvccWaerme('http://127.0.0.1:7070').pruefe('anheben', {}) is not None)
 

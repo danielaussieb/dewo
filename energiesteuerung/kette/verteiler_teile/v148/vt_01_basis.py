@@ -2725,6 +2725,7 @@ def lese_eingaenge(ha):
         E['sg4_seit'] = parse_iso(_sg['last_changed']) if _sg.get('last_changed') else None
         if _sg['state'] in SG4_TOT: E['sommer_block'] = True; E['sg4_tot'] = str(_sg['state'])   # SG4_TOT_V1 (V118): tot ist nicht 'aus' -- gesperrt, AUSFALL unten
         E['verdichter'] = ha.state(ent('wp.verdichter'))['state'] == 'on'
+        E['wp_quelle'] = wp_quelle_lesen(ha, bool(E['sg4'] and E['verdichter'])) if _da('puffer') else None   # QUELLE_V1 (V148): Art der Quelle und Fuehler unter Last (nur das Paar mit Puffer rechnet mit wp_cop); gerechnet in vt_02 wp_quelle_reihe
         if not waerme_frei(_wer, 'waermepumpe'): E['sommer_block'] = True   # WAERME_LISTE_V1 (V116): eine Waermepumpe, deren Paar der Kern nicht rechnet (ohne Speicher: dinge_hinweis; an einem anderen: waerme_ausfall), ist gesperrt -- ihre Fuehler gelesen wie V115
     if _da('hausakku'):
         _soc = ha.state(ent('akku.soc'))   # V32: direkt (bis V31 ueber den Entlade-Regler, soc_byd)
@@ -2966,6 +2967,34 @@ def ziel_optimierung():
 
 _ZIEL_GRUNDBEDARF_TEXT = 'Ziel Netz fuer die Waermepumpe: Grundbedarf'
 _ZIEL_NACH_PREIS_TEXT = 'Ziel Netz fuer die Waermepumpe: nach Preis'   # NACH_PREIS_V1 (Unterstrich: kein Schalter im Mitschnitt)   # ZIEL_GRUNDBEDARF_V1: der Status-Text (Unterstrich: der Eingangs-Mitschnitt nimmt ihn nicht als Schalter auf)
+
+
+_QUELLE_ROLLE = 'wp.quelle_c'   # QUELLE_V1: freiwillig (Katalog pflicht false)
+
+
+def wp_quelle_lesen(ha, lauf=True):
+    """QUELLE_V1 (V148): -> {'art': sole|luft|ansaugluft|None, 'live_c': Zahl|None, 'grund': Text}. Katalog ohne Ziel wp_quelle: art None (wie V147).
+    Rolle wp.quelle_c nicht zugeordnet: live None; zugeordnet, aber unlesbar oder ausserhalb -30..50 C: live None, der Grund sagt es (der COP
+    rechnet dann fest bzw. bei luft mit dem Waermeplan) -- nie ein Abbruch."""
+    try:
+        art = _VT_ANLAGE.ziel('wp_quelle')
+    except KeyError:
+        return {'art': None, 'live_c': None, 'grund': 'Katalog ohne wp_quelle'}
+    except ValueError as e_:   # ein ungueltiger Wert im Standort: fest rechnen, nie ein Abbruch (anders als netz_fuer_wp, das die WP sperrt)
+        return {'art': None, 'live_c': None, 'grund': ('wp_quelle ungueltig: %s' % e_)[:120]}
+    try:
+        eid = _VT_ANLAGE.ent(_QUELLE_ROLLE)   # freiwillige Rolle: nicht zugeordnet ist kein Abbruch (anders als ent/ent_o)
+    except _VT_ANLAGE.RolleFehlt:
+        return {'art': art, 'live_c': None, 'grund': 'ohne Fuehler'}
+    try:
+        v = float(ha.state(eid)['state'])
+    except Exception as e_:
+        return {'art': art, 'live_c': None, 'grund': ('Fuehler %s unlesbar (%s)' % (eid, type(e_).__name__))[:120]}
+    if not (-30.0 <= v <= 50.0):
+        return {'art': art, 'live_c': None, 'grund': 'Fuehler %s ausserhalb -30..50 C (%.1f)' % (eid, v)}
+    if not lauf:   # P['wp_sole_c'] gilt unter Last; ein Ruhewert (Sole erholt, Ansaugluft ohne Abkuehlung) wuerde 48 h zu viel Waerme planen
+        return {'art': art, 'live_c': None, 'grund': 'Fuehler %s: Waermepumpe steht, Ruhewert nicht genommen' % eid}
+    return {'art': art, 'live_c': v, 'grund': 'Fuehler %s (unter Last)' % eid}
 
 
 def ziel_netz_fuer_wp():

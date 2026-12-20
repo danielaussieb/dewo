@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.24.0 (Integration) und 0.27.0 (App)
+
+- **Quelle der W&auml;rmepumpe:** neue Einstellung Sole, Luft oder Ansaugluft und auf Wunsch ein F&uuml;hler f&uuml;r die Quellentemperatur. Mit F&uuml;hler
+  rechnet der Plan den Wirkungsgrad der W&auml;rmepumpe mit der gemessenen Temperatur, solange sie l&auml;uft; ohne F&uuml;hler wie bisher.
+- **W&auml;rme &uuml;ber evcc (vorbereitet):** evcc kann als Steller der W&auml;rmepumpe gew&auml;hlt werden, wenn sie Netzstrom nehmen darf, mit eigenem
+  Schalt-Test (er schaltet sie auf Anforderung kurz ein und wieder aus). Einschalten im Betrieb kommt erst mit dem W&auml;chter in Home Assistant.
+- **Einrichtung:** ein Tagesz&auml;hler in Wh wird als kWh-Helfer angelegt, und aus Bezug und Einspeisung entsteht auf Wunsch ein Helfer &bdquo;Netz netto&ldquo;
+  (nur nach Ja).
+
 ## 0.26.1 (App)
 
 - **W&auml;rmeplan wieder da:** seit 0.25.0 brach der W&auml;rmeplan bei jedem Lauf beim Bau der Wetter-Abfrage ab, und ohne ihn rechnete der Verteiler keinen Plan. Behoben; der Selbsttest baut die Abfrage jetzt mit.

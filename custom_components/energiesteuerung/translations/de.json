@@ -90,6 +90,7 @@
     },
     "error": {
       "helfer": "Anlegen ging nicht: {fehler}",
+      "einsp": "W\u00e4hle die Einspeisung (nicht dieselbe wie der Bezug).",
       "plus": "Bitte w\u00e4hlen, was Plus hei\u00dft.",
       "offen": "Bitte jede Frage beantworten.",
       "ziel": "Bitte das Ziel best\u00e4tigen.",

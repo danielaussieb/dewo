@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.27.0
+
+- Verteiler V148: Quellentemperatur im COP je Standort (Ziel wp_quelle, Rolle wp.quelle_c); ohne F&uuml;hler und mit Sole wie V147.
+- Motor V23: Schalt-Test und Zustand f&uuml;r einen Stellweg, den evcc allein stellt; der Minutenlauf f&uuml;hrt den Treiber evcc daf&uuml;r mit.
+- Katalog V42: Ziel wp_quelle, Steller evcc an der W&auml;rmepumpe.
+
 ## 0.26.1
 
 - W&auml;rmeplan: die Wetter-Abfrage wird wieder richtig gebaut. Mit dem Weitblick (0.25.0) brach sie bei jedem Lauf ab, dann fehlte der Plan.

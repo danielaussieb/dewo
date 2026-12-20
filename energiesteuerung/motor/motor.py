@@ -250,7 +250,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V22'   # ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V23'   # WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -296,6 +296,7 @@ PROBE_DELTA_MAX = 50       # PROBE_V1: |delta| 1..50
 PROBE_DELTA_VORGABE = 10   # PROBE_V1: Vorgabe delta der Zahl
 PROBE_WP_REGELN = ('stiebel_wpm_sg4_v1',)   # PROBE_V1: wie basis/treiber_geraet.py WP_REGELN (ist_wp)
 STANDORT_APP = True   # STANDORT_APP_V1 (MOTOR_V16). Rueckweg: sed -i 's/^STANDORT_APP = True/STANDORT_APP = False/' motor/motor.py
+EVCC_WAERME_TEST = True   # WAERME_TEST_APP_V1 (Thread B, Waerme ueber evcc): POST /api/v1/stellweg_test auch fuer einen Stellweg, den evcc allein stellt (Steller evcc, Katalog allein.evcc) -- Werkzeug basis/treiber_evcc.py --waerme-test. Rueckweg: sed -i 's/^EVCC_WAERME_TEST = True/EVCC_WAERME_TEST = False/' motor/motor.py
 STELLWEG_TEST_APP = True   # STELLWEG_TEST_APP_V1 (MOTOR_V16). Rueckweg: sed -i 's/^STELLWEG_TEST_APP = True/STELLWEG_TEST_APP = False/' motor/motor.py
 ANMELDUNG = True   # ANMELDUNG_V1 (MOTOR_V16). Rueckweg: sed -i 's/^ANMELDUNG = True/ANMELDUNG = False/' motor/motor.py
 PROTOKOLL = True   # PROTOKOLL_EXPORT_V1 (MOTOR_V19). Rueckweg: sed -i 's/^PROTOKOLL = True/PROTOKOLL = False/' motor/motor.py
@@ -307,6 +308,7 @@ KLARTEXT_ZUSTAND = True   # KLARTEXT_ZUSTAND_V1 (MOTOR_V16). Rueckweg: sed -i 's
 ERSETZEN_TEST = True   # ERSETZEN_TEST_V1 (MOTOR_V16, ZP M3). Rueckweg: sed -i 's/^ERSETZEN_TEST = True/ERSETZEN_TEST = False/' motor/motor.py
 EINSTELLUNG_ROLLE = True   # EINSTELLUNG_ROLLE_V1 (MOTOR_V16, ZP M2). Rueckweg: sed -i 's/^EINSTELLUNG_ROLLE = True/EINSTELLUNG_ROLLE = False/' motor/motor.py
 ENTFERNEN_RUECKZUG = True   # ENTFERNEN_RUECKZUG_V1 (MOTOR_V16, ZP S1). Rueckweg: sed -i 's/^ENTFERNEN_RUECKZUG = True/ENTFERNEN_RUECKZUG = False/' motor/motor.py
+EVCC_WAERME_ZUSTAND = True   # EVCC_WAERME_ZUSTAND_V1 (Thread B): Feld evcc_waerme {stellweg: {url, nr, stand, alter_s}} fuer den Waechter in Home Assistant -- nur mit einem Stellweg, den evcc allein stellt (sonst byte-gleich). Rueckweg: sed -i 's/^EVCC_WAERME_ZUSTAND = True/EVCC_WAERME_ZUSTAND = False/' motor/motor.py
 STANDORT_LAGE_ZUSTAND = True   # STANDORT_LAGE_ZUSTAND_V1 (MOTOR_V16, ZP S3). Rueckweg: sed -i 's/^STANDORT_LAGE_ZUSTAND = True/STANDORT_LAGE_ZUSTAND = False/' motor/motor.py
 ANMELDUNG_ABLAUF = True   # ANMELDUNG_ABLAUF_V1 (MOTOR_V16, ZP S4). Rueckweg: sed -i 's/^ANMELDUNG_ABLAUF = True/ANMELDUNG_ABLAUF = False/' motor/motor.py
 EINSTELLUNG_DA = True   # EINSTELLUNG_DA_V1 (MOTOR_V16, Nachbesserung 2). Rueckweg: sed -i 's/^EINSTELLUNG_DA = True/EINSTELLUNG_DA = False/' motor/motor.py
@@ -354,6 +356,7 @@ KATALOG_EIN_REFERENZ = [   # EINSTELLUNG_DA_V1, nur Selbsttest: (id, Entity der 
     ('akku_reserve_pct', 'input_number.wp_akku_reserve', True), ('d2_reserve_pct', 'input_number.ecoflow_ost_reserve_pct', False),
     ('schutz_pct', None, False), ('netzladen_max_ct', None, False),   # V18: Katalog V38 (Speicher-Schutz, ohne Rolle -- die App haelt sie)
     ('evcc_reserve_max_w', None, False)]   # 20c EVCC_RAHMEN_V1 (Katalog V39): die evcc-Reserve fuer eine startende WP (ohne Rolle -- die App haelt sie)
+EVCC_TEST_SKRIPT = os.path.join('basis', 'treiber_evcc.py')   # WAERME_TEST_APP_V1: neben motor/ (App: /app/basis)
 TEST_SKRIPT = os.path.join('werkzeug', 'stellweg_test_ha.py')   # STELLWEG_TEST_APP_V1: neben motor/ (App: /app/werkzeug)
 TEST_LAUF_DATEI = 'test_lauf.json'          # STELLWEG_TEST_APP_V1: ~/motor/lauf/, der letzte Test je Stellweg (nach einem Neustart)
 TEST_ZEIT_S = 1200                          # STELLWEG_TEST_APP_V1: Gesamtfrist des Prozesses (Werkzeug: 240 s warten + 660 s Test + Rueckweg)
@@ -1879,11 +1882,58 @@ class Motor:
                 g_ = {'_fehler': {'status': 'FEHLER: %s' % type(e).__name__, 'wort': GERAET_WORTE[4]}}
             if g_:
                 d['geraete'] = g_
+        if EVCC_WAERME_ZUSTAND:   # EVCC_WAERME_ZUSTAND_V1: nur mit einem Stellweg, den evcc allein stellt
+            try:
+                ew_ = self.evcc_waerme_zustand()
+            except Exception as e:   # noqa: BLE001
+                ew_ = {'_fehler': {'fehler': type(e).__name__}}
+            if ew_:
+                d['evcc_waerme'] = ew_
         if STANDORT_LAGE_ZUSTAND:   # STANDORT_LAGE_ZUSTAND_V1 (S3): nur mit Overlay (sonst byte-gleich)
             L_ = self.standort_lage_zustand()
             if L_ is not None:
                 d['standort_lage'] = L_
         return d
+
+    def evcc_waerme_zustand(self):   # EVCC_WAERME_ZUSTAND_V1
+        """-> {stellweg: {url, nr, stand, alter_s}} je Stellweg, den evcc allein stellt (Katalog allein.evcc, Steller evcc); {} ohne. url: EVCC_URL
+        (Umgebung vor ~/.wp_env, nur http://host[:port] -- die Regel von treiber_evcc), nr: der Waerme-Ladepunkt aus dem Zustand des Treibers, stand und
+        alter_s: der Kanal des Treibers. Der Waechter in Home Assistant stellt mit url und nr den Ladepunkt auf off, wenn die App schweigt."""
+        b_ = self._basis_holen()
+        if b_ is None:
+            return {}
+        out = {}
+        for sw, x_ in sorted((b_[0].katalog().get('stellwege') or {}).items()):
+            if not (isinstance(x_, dict) and isinstance(x_.get('allein'), dict) and isinstance(x_['allein'].get('evcc'), dict)):
+                continue
+            try:
+                if b_[0].stellweg(sw).get('steller') != 'evcc':
+                    continue
+            except Exception:   # noqa: BLE001
+                continue
+            from basis import zugang as z_, treiber_evcc as te_, geraete_tabelle as GT
+            u = str(z_.umgebung(pfad=os.path.join(self.home, '.wp_env')).get('EVCC_URL') or '').strip()
+            try:
+                u = te_.EvccGeraet(u).url if u else None
+            except ValueError:
+                u = None
+            nr = None
+            try:
+                zp_ = os.path.join(self.steller_home, 'treiber', sw, 'zustand.json')
+                if not os.path.islink(zp_):
+                    with open(zp_, encoding='utf-8') as f:
+                        zw_ = (json.loads(f.read(262144)) or {}).get('waerme') or {}
+                    nr = zw_.get('nr') if isinstance(zw_.get('nr'), int) and not isinstance(zw_.get('nr'), bool) and zw_['nr'] >= 1 else None
+            except (OSError, ValueError, AttributeError):
+                nr = None
+            k, _g = GT.kanal_lesen(self.steller_home, sw)
+            stand = k.get('stand') if isinstance(k, dict) and isinstance(k.get('stand'), str) else None
+            try:
+                alter = round(self.uhr() - dt.datetime.fromisoformat(stand).timestamp(), 1) if stand else None
+            except ValueError:
+                alter = None
+            out[sw] = {'url': u, 'nr': nr, 'stand': stand, 'alter_s': alter}
+        return out
 
     def standort_lage_zustand(self):   # STANDORT_LAGE_ZUSTAND_V1 (S3)
         """-> {overlay: true, angewandt, grund} wenn ANLAGE_DIR/anlage_app.json liegt, sonst None. angewandt gemessen: anlage.json traegt
@@ -2935,6 +2985,18 @@ class Motor:
             return {'phase': 'keiner', 'stand': None, 'grund': None}
         return {'phase': e['phase'], 'stand': e.get('stand'), 'grund': e.get('grund')}
 
+    def _evcc_allein(self, name):   # WAERME_TEST_APP_V1
+        """stellt evcc den Stellweg name allein (Steller evcc laut basis.anlage, Katalog stellwege.<name>.allein.evcc)? Wirft nie."""
+        try:
+            b_ = self._basis_holen()
+            if b_ is None:
+                return False
+            x_ = (b_[0].katalog().get('stellwege') or {}).get(name) or {}
+            return (isinstance(x_.get('allein'), dict) and isinstance(x_['allein'].get('evcc'), dict)
+                    and b_[0].stellweg(name).get('steller') == 'evcc')
+        except Exception:   # noqa: BLE001
+            return False
+
     def stellweg_test_starten(self, body):   # STELLWEG_TEST_APP_V1 (BAU2B_V1 par. 3)
         """POST /api/v1/stellweg_test {stellweg, von?} -> (code, Antwort)."""
         name = body.get('stellweg')
@@ -2943,15 +3005,16 @@ class Motor:
         von = _von_text(body.get('von')) if body.get('von') is not None else 'App'
         if von is None or len(str(body.get('von') or '')) > VON_MAX:
             return 400, {'ok': False, 'fehler': 'von ist kein Text oder l\u00e4nger als %d Zeichen' % VON_MAX}
-        T = self._geraete()
+        ev_ = self._evcc_allein(name) if EVCC_WAERME_TEST else False   # WAERME_TEST_APP_V1
+        T = None if ev_ else self._geraete()
         e = next((x for x in (T or {}).get('geraete') or [] if x.get('stellweg') == name and x.get('app') and x.get('steller') == 'ha_profil'), None)
-        if e is None:
+        if e is None and not ev_:
             return 400, {'ok': False, 'fehler': 'unbekannt: %s ist kein Ger\u00e4t mit Steller ha_profil' % name[:40]}
         if os.path.realpath(self.steller_home) == os.path.realpath(self.home):
             return 409, {'ok': False, 'grund': 'der Stellweg-Test \u00fcber den Motor l\u00e4uft nur in der App (hier: werkzeug/stellweg_test_ha.py von Hand)'}
-        skript = self.test_skript or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), TEST_SKRIPT)
+        skript = self.test_skript or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), EVCC_TEST_SKRIPT if ev_ else TEST_SKRIPT)
         if not os.path.isfile(skript):
-            return 503, {'ok': False, 'grund': '%s fehlt im Paket' % TEST_SKRIPT}
+            return 503, {'ok': False, 'grund': '%s fehlt im Paket' % (EVCC_TEST_SKRIPT if ev_ else TEST_SKRIPT)}
         fd = self._schutz_sperre()
         if fd is None:
             return 503, {'ok': False, 'fehler': 'Motor belegt (motor.lock)'}
@@ -2961,7 +3024,7 @@ class Motor:
                 return 409, {'ok': False, 'grund': 'ein Stellweg-Test l\u00e4uft schon'}
             sws = scharf_lesen(self.ort)
             ist_scharf = isinstance((sws or {}).get(name), dict) and sws[name].get('scharf') is True
-            erneuern = ERNEUERN_APP and body.get('erneuern') is True and ist_scharf   # ERNEUERN_APP_V1: der Treiber pausiert ueber test.json
+            erneuern = ERNEUERN_APP and body.get('erneuern') is True and ist_scharf and not ev_   # ERNEUERN_APP_V1: der Treiber pausiert ueber test.json (der evcc-Treiber kennt das nicht)
             if sws is None or (ist_scharf and not erneuern):
                 return 409, {'ok': False, 'grund': '%s ist scharf -- erst \u201eScharf aus\u201c, dann testen (der Treiber w\u00fcrde mitschreiben)' % name}
             if not_aus_lesen(self.ort) is not None:
@@ -2979,6 +3042,17 @@ class Motor:
             env = dict(os.environ, HOME=self.home, ES_MOTOR_URL='http://127.0.0.1:%d' % port, PYTHONDONTWRITEBYTECODE='1')
             for k_ in ('HASS_URL', 'HASS_TOKEN', 'SUPERVISOR_TOKEN', 'HASSIO_TOKEN'):   # der Zugang nur aus ~/.wp_env (wie der Motor)
                 env.pop(k_, None)
+            if ev_:   # WAERME_TEST_APP_V1: now -> off am Waerme-Ladepunkt; die Adresse nur in der Umgebung (EVCC_URL wie der Motor), nie auf der Kommandozeile
+                cmd = [sys.executable, '-B', skript, '--waerme-test', '--ausfuehren', '--bericht', os.path.join(self.home, 'einrichtung', 'stellweg_test')]
+                try:   # ZP 12: dieselbe Quelle und Form wie der Zustand (Umgebung vor ~/.wp_env, nur http://host[:port])
+                    from basis import zugang as z_, treiber_evcc as te_
+                    u_ = str(z_.umgebung(pfad=os.path.join(self.home, '.wp_env')).get('EVCC_URL') or '').strip()
+                    u_ = te_.EvccGeraet(u_).url if u_ else None
+                except Exception:   # noqa: BLE001
+                    u_ = None
+                if not u_:
+                    return 409, {'ok': False, 'grund': 'evcc-Adresse fehlt oder unbrauchbar (EVCC_URL) -- kein Test'}
+                env['EVCC_URL'] = u_
             try:
                 p = (self.test_starter or _test_starten)(cmd, env, log_)
             except Exception as x:   # noqa: BLE001
@@ -7075,6 +7149,65 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
         rc_[0] = 0
         m.tests_ernten()
         j[0] = j0_
+        # (5b) WAERME_TEST_APP_V1: Stellweg, den evcc allein stellt -> Werkzeug basis/treiber_evcc.py --waerme-test, Adresse nur in der Umgebung
+        ea_, eu_ = m._evcc_allein, os.environ.pop('EVCC_URL', None)
+        m._evcc_allein = lambda n_: n_ == 'sg_ready'
+        try:
+            rc_[0] = None
+            n0_ = len(starts)
+            st_w = post(STELLWEG_TEST_PFAD, {'stellweg': 'sg_ready'})
+            ck(st_w[0] == 409 and len(starts) == n0_ and 'EVCC_URL' in str(st_w[1]), 'WAERME_TEST_APP_V1 ohne EVCC_URL -> 409, kein Start (%s)' % (st_w,))
+            os.environ['EVCC_URL'] = 'http://192.0.2.77:7070'
+            st_w = post(STELLWEG_TEST_PFAD, {'stellweg': 'sg_ready', 'erneuern': True})
+            c_, e_ = starts[-1] if len(starts) > n0_ else ([], {})
+            ck(st_w[0] == 200 and c_[3:] == ['--waerme-test', '--ausfuehren', '--bericht', os.path.join(hs, 'einrichtung', 'stellweg_test')]
+               and not any('192.0.2.77' in str(x_) for x_ in c_) and e_.get('EVCC_URL') == 'http://192.0.2.77:7070',
+               'WAERME_TEST_APP_V1 Start: --waerme-test --ausfuehren --bericht, die Adresse nur in der Umgebung, kein --erneuern (%s)' % (c_[3:],))
+            m._evcc_allein = lambda n_: False
+            n1_ = len(starts)
+            rc_[0] = 0
+            m.tests_ernten()
+            rc_[0] = None
+            ck(post(STELLWEG_TEST_PFAD, {'stellweg': 'sg_ready'})[0] == 400 and len(starts) == n1_, 'WAERME_TEST_APP_V1 Steller nicht evcc -> 400 wie bisher')
+        finally:
+            m._evcc_allein = ea_
+            os.environ.pop('EVCC_URL', None)
+            if eu_ is not None:
+                os.environ['EVCC_URL'] = eu_
+            rc_[0] = 0
+            m.tests_ernten()
+        # (5c) EVCC_WAERME_ZUSTAND_V1: Feld evcc_waerme nur mit einem Stellweg, den evcc allein stellt
+        class _AE:
+            st = 'evcc'
+
+            @staticmethod
+            def katalog():
+                return {'stellwege': {'sg_ready': {'allein': {'evcc': {}}}, 'hausakku': {}}}
+
+            @classmethod
+            def stellweg(c, n_):
+                return {'steller': c.st}
+        bh_, eu_ = m._basis_holen, os.environ.pop('EVCC_URL', None)
+        m._basis_holen = lambda: (_AE, None)
+        try:
+            os.makedirs(os.path.join(m.steller_home, 'treiber', 'sg_ready'), exist_ok=True)
+            json.dump({'waerme': {'nr': 3, 'titel': 'WP'}}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'zustand.json'), 'w'))
+            json.dump({'stand': jetzt_iso(m.uhr() - 42)}, open(os.path.join(m.steller_home, 'treiber', 'sg_ready', 'kanal.json'), 'w'))
+            os.environ['EVCC_URL'] = 'http://192.0.2.77:7070'
+            ew_ = m.zustand().get('evcc_waerme') or {}
+            ck(list(ew_) == ['sg_ready'] and ew_['sg_ready']['url'] == 'http://192.0.2.77:7070' and ew_['sg_ready']['nr'] == 3
+               and 41 <= (ew_['sg_ready']['alter_s'] or 0) <= 44, 'EVCC_WAERME_ZUSTAND_V1 Feld evcc_waerme: url, nr aus dem Treiber, Alter des Kanals (%s)' % ew_)
+            os.environ['EVCC_URL'] = 'http://192.0.2.77:7070/pfad?x=1'
+            ck((m.zustand().get('evcc_waerme') or {}).get('sg_ready', {}).get('url') is None, 'EVCC_WAERME_ZUSTAND_V1 Adresse mit Pfad -> url None')
+            ck(m._evcc_allein('sg_ready') is True and m._evcc_allein('hausakku') is False, 'WAERME_TEST_APP_V1 _evcc_allein: allein.evcc + Steller evcc ja, ohne allein nein')
+            _AE.st = 'eigen'
+            ck('evcc_waerme' not in m.zustand(), 'EVCC_WAERME_ZUSTAND_V1 Steller nicht evcc -> kein Feld (byte-gleich)')
+            ck(m._evcc_allein('sg_ready') is False, 'WAERME_TEST_APP_V1 _evcc_allein: Steller nicht evcc -> nein')
+        finally:
+            m._basis_holen = bh_
+            os.environ.pop('EVCC_URL', None)
+            if eu_ is not None:
+                os.environ['EVCC_URL'] = eu_
         # (6) Nachbesserung nach der Zweitpruefung: M3 Ersetzen verwirft den Test, S1 Rueckzug, M2 Einstellungen am Regler, S3 Lage, S4 Ablauf
         selbsttest_v16_zp(ck, m, A, j, hs, an, kh, ort, sw_s, kd_s, et, sd, pa, po, BASIS, G_S, post, get, lesen)
         # (5) Schalter aus -> 404 bzw. Feld fehlt

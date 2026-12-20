@@ -84,6 +84,13 @@ H_TAG = 'Gesamtz\u00e4hler der PV'
 H_AKKU = 'Akku-Wert mit Vorzeichen'
 H_PLUS = 'Was hei\u00dft Plus?'
 H_NEIN = 'nein'
+H_TAG_WH = 'Tagesz\u00e4hler der PV in Wh'   # HELFER_V2: nur Tageszaehler in Wh da -> umrechnen in kWh
+H_BEZUG = 'Netzbezug (W)'   # HELFER_V2: Netz-Leistung aus Bezug minus Einspeisung
+H_EINSP = 'Einspeisung (W)'
+_H_TAGWORT = re.compile(r'heute|today|daily|\bday\b|(?<![a-z])tag|yieldday|energy_day')
+_H_BEZUG = re.compile(r'bezug|import|consum|purchas|absorb|from.grid|netzbezug')
+_H_EINSP = re.compile(r'einspeis|export|feed|suppl|to.grid|sold')
+_H_NETZ = re.compile(r'netz|grid|smart.?meter|zaehler|meter|em\b|3em')
 _H_PV = re.compile(r'pv|solar|photovoltai|wechselrichter|inverter|erzeugung|production|yield|ertrag|generation')
 _H_AKKU = re.compile(r'batter|akku|speicher')
 _H_WEG = re.compile(r'prognose|forecast|vorhersage|estimated|gesch.tzt|heute|today|daily|\bday\b|(?<![a-z])tag|monat|month|jahr|year|woche|week')   # ZWEIT_V1: 'tag' nur am Wortanfang (nicht Montage), 'day' als Wort
@@ -110,7 +117,7 @@ def helfer_quellen(Z, wahl, art):
     """HELFER_FRAGE_V1, rein: die Quellen, aus denen ein Helfer den fehlenden Wert bildet -> [entity], die wahrscheinlichste zuerst (evcc vorn).
     art 'tag': Gesamtzaehler der PV (kWh/Wh, total_increasing oder total, Zahl, Name nennt PV, kein Tages-/Prognose-Wort);
     art 'akku': Akku-Leistung mit Vorzeichen (W, Zahl, Name nennt Akku, nicht schon Laden oder Entladen allein). Schon gewaehlte Entities nie."""
-    schon = {y for k, v in (wahl or {}).items() if k != 'akku.w_evcc' for y in (v if isinstance(v, list) else [v]) if y}   # ZWEIT_V1: der evcc-Akkuwert ist die beste Quelle zum Teilen
+    schon = {v for k, v in (wahl or {}).items() if k != 'akku.w_evcc' and isinstance(v, str) and v}   # HELFER_V2: nur Einzel-Rollen sperren (ein Tageszaehler in der Liste je Wechselrichter bleibt Quelle)   # ZWEIT_V1: der evcc-Akkuwert ist die beste Quelle zum Teilen
     L = []
     for eid, z in sorted((Z or {}).items()):
         if not isinstance(eid, str) or not eid.startswith('sensor.') or eid in schon or not isinstance(z, dict):
@@ -123,6 +130,12 @@ def helfer_quellen(Z, wahl, art):
         t = _h_text(z, eid)
         if art == 'tag':
             if at.get('unit_of_measurement') not in ('kWh', 'Wh') or at.get('state_class') not in ('total_increasing', 'total') or not _H_PV.search(t) or _H_WEG.search(t):
+                continue
+        elif art == 'tag_wh':   # HELFER_V2: schon ein Tageszaehler, nur in Wh (Fronius energy_day, Hoymiles YieldDay)
+            if at.get('unit_of_measurement') != 'Wh' or not _H_PV.search(t) or not _H_TAGWORT.search(t) or re.search(r'prognose|forecast|vorhersage|estimated|gesch.tzt', t):
+                continue
+        elif art in ('bezug', 'einsp'):   # HELFER_V2: zwei positive Netz-Werte in W
+            if at.get('unit_of_measurement') != 'W' or not (_H_BEZUG if art == 'bezug' else _H_EINSP).search(t) or not _H_NETZ.search(t) or _H_WEG.search(t):
                 continue
         elif art == 'akku':
             if at.get('unit_of_measurement') != 'W' or not _H_AKKU.search(t) or _H_SPLIT.search(t) or _H_WEG.search(t) or _H_NICHT_AKKU.search(t):
@@ -720,7 +733,13 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 if HELFER_FRAGE:   # HELFER_FRAGE_V1: fehlt hier ein Wert, den ein Helfer bilden kann, erst fragen
                     H = {}
                     if 'pv.heute_kwh' in hier_ and not self._wahl.get('pv.heute_kwh') and 'tag' not in self._helfer_gefragt:
-                        H['tag'] = helfer_quellen(self._Z, self._wahl, 'tag')
+                        H['tag_wh'] = helfer_quellen(self._Z, self._wahl, 'tag_wh')   # HELFER_V2: ein Tageszaehler in Wh ist der direkte Weg (nur umrechnen)
+                        if not H['tag_wh']:
+                            H['tag'] = helfer_quellen(self._Z, self._wahl, 'tag')
+                    if 'netz.w' in hier_ and not self._wahl.get('netz.w') and 'netz' not in self._helfer_gefragt:
+                        b_, e_ = helfer_quellen(self._Z, self._wahl, 'bezug'), helfer_quellen(self._Z, self._wahl, 'einsp')
+                        if b_ and e_:
+                            H['netz'] = (b_, e_)
                     if 'akku.lade_w' in hier_ and not self._wahl.get('akku.lade_w') and not self._wahl.get('akku.entlade_w') and 'akku' not in self._helfer_gefragt:
                         H['akku'] = helfer_quellen(self._Z, self._wahl, 'akku')
                     self._helfer = {a_: L_ for a_, L_ in H.items() if L_}
@@ -758,6 +777,17 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 if 'tag' in H and q in H['tag']:
                     r = await _helfer.tageszaehler(self.hass, q, 'PV Erzeugung heute')
                     self._wahl['pv.heute_kwh'] = r['entity']
+                q = user_input.get(H_TAG_WH)   # HELFER_V2
+                if 'tag_wh' in H and q in H['tag_wh']:
+                    r = await _helfer.tageszaehler(self.hass, q, 'PV Erzeugung heute', schon_taeglich=True)
+                    self._wahl['pv.heute_kwh'] = r['entity']
+                qb, qe = user_input.get(H_BEZUG), user_input.get(H_EINSP)
+                if 'netz' in H and qb in H['netz'][0]:
+                    if qe not in H['netz'][1] or qe == qb:
+                        fehler[H_EINSP] = 'einsp'
+                    else:
+                        r = await _helfer.netto(self.hass, qb, qe, 'Netz Leistung')
+                        self._wahl['netz.w'] = r['entity']
                 q, plus = user_input.get(H_AKKU), user_input.get(H_PLUS)
                 if 'akku' in H and q in H['akku']:
                     if plus not in ('laden', 'entladen'):
@@ -768,7 +798,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             except _helfer.HelferFehler as x:
                 fehler['base'] = 'helfer'; ph['fehler'] = str(x)[:200]
             if not fehler:
-                self._helfer_gefragt |= set(H)
+                self._helfer_gefragt |= set(H) | ({'tag'} if 'tag_wh' in H else set())
                 self._helfer = {}
                 self._Z = zustaende(self.hass)   # die neuen Helfer gehoeren jetzt zu den Zustaenden (Pruefung der Wahl)
                 return await self._werte_weiter()
@@ -779,6 +809,19 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             S[vol.Required(H_TAG, default=H_NEIN)] = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in H['tag']] + [selector.SelectOptionDict(value=H_NEIN, label='Nein, nichts anlegen')],
                 mode=selector.SelectSelectorMode.DROPDOWN))
+        if 'tag_wh' in H:   # HELFER_V2
+            T.append('**PV: Erzeugung heute** fehlt. Es gibt einen Tagesz\u00e4hler in Wh. Soll ich ihn in kWh umrechnen? '
+                     'Das ist ein normaler Helfer in Home Assistant, du kannst ihn jederzeit l\u00f6schen.')
+            S[vol.Required(H_TAG_WH, default=H_NEIN)] = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in H['tag_wh']] + [selector.SelectOptionDict(value=H_NEIN, label='Nein, nichts anlegen')],
+                mode=selector.SelectSelectorMode.DROPDOWN))
+        if 'netz' in H:   # HELFER_V2
+            T.append('**Netz: Leistung jetzt** fehlt. Es gibt Bezug und Einspeisung getrennt. Soll ich daraus einen Wert machen (Plus = Bezug)?')
+            S[vol.Required(H_BEZUG, default=H_NEIN)] = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in H['netz'][0]] + [selector.SelectOptionDict(value=H_NEIN, label='Nein, nichts anlegen')],
+                mode=selector.SelectSelectorMode.DROPDOWN))
+            S[vol.Optional(H_EINSP)] = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in H['netz'][1]], mode=selector.SelectSelectorMode.DROPDOWN))
         if 'akku' in H:
             T.append('**Hausakku: Laden und Entladen** fehlen. Es gibt nur einen Wert mit Vorzeichen. Soll ich ihn in zwei Werte teilen? '
                      'Schau auf den Wert jetzt: L\u00e4dt der Akku gerade, hei\u00dft Plus \u201eL\u00e4dt\u201c.')

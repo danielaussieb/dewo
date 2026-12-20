@@ -949,6 +949,18 @@ def _pruefe_stellwege():
         except (KeyError, ValueError):   # fehlerhafte dinge bzw. Katalog ohne den Baustein: steht schon vorn
             continue
         wo = ('Baustein %s aus' % b) if b is not None else ('kein Ding am Platz %s' % x['platz'])
+        al_ = x.get('allein') if isinstance(x.get('allein'), dict) else {}
+        if w != 'eigen' and isinstance(al_.get(w), dict):   # ALLEIN_V1 (EVCC_WAERME_V1): dieser Steller stellt den Stellweg allein (der eigene Treiber prueft den Steller und schweigt) -- kein 'zwei Steller', aber seine Bedingung
+            if w == 'evcc' and not evcc_da:
+                f.append('Stellweg %s: Steller evcc, aber Baustein auto aus (kein evcc an diesem Standort)' % a_)
+            for zn_, zw_ in sorted((al_[w].get('ziel') or {}).items()):
+                try:
+                    zi_ = ziel(zn_)
+                except (KeyError, ValueError) as x_:
+                    f.append('Stellweg %s: Steller %s braucht das Ziel %s (%s)' % (a_, w, zn_, x_)); continue
+                if zi_ not in (zw_ or []):
+                    f.append('Stellweg %s: Steller %s nur mit Ziel %s %s, hier %s -- %s' % (a_, w, zn_, ' oder '.join(str(v_) for v_ in zw_ or []), zi_, al_[w].get('grund') or ''))
+            continue
         if x.get('eigen_gewaehlt') is True and w != 'eigen':   # ANLAGE_V26 LADEPUNKTE_V1: hier laeuft der eigene Treiber nur, wenn der Standort ihn waehlt (Stellweg auto) -- kein 'zwei Steller'
             if w == 'evcc' and not evcc_da:
                 f.append('Stellweg %s: Steller evcc, aber Baustein auto aus (kein evcc an diesem Standort)' % a_)
@@ -4606,6 +4618,22 @@ def selftest():
                             T4e = json.loads(json.dumps(T0)); T4e['stellwege'] = {'auto': 'eigen'}
                             s11(T4e); ck(stellweg('auto')['steller'] == 'eigen' and pruefe() == p0, 'V26: Steller eigen am Stellweg auto gueltig (%s)' % pruefe()[-1:])
                         ck(wirft14(T4, 'auto') == 'ValueError' and any('hier nicht moeglich' in x for x in pruefe()), 'V14: Steller, den der Stellweg nicht kennt -> wirft und Befund')
+                        if isinstance((KK['stellwege'].get('sg_ready') or {}).get('allein'), dict):   # ALLEIN_V1 (EVCC_WAERME_V1)
+                            def t_al(netz, auto=True):
+                                T_ = json.loads(json.dumps(T0)); T_['stellwege'] = {'sg_ready': 'evcc'}; T_.setdefault('ziele', {})['netz_fuer_wp'] = netz
+                                T_.setdefault('bausteine', {})['auto'] = auto
+                                s11(T_)
+                                return [x for x in pruefe() if x.startswith('Stellweg sg_ready:')]
+                            r_ = t_al('grundbedarf')
+                            ck(stellweg('sg_ready')['steller'] == 'evcc' and r_ == [], 'ALLEIN_V1: evcc an sg_ready mit Ziel grundbedarf -> kein Befund, auch nicht zwei Steller (%s)' % r_)
+                            ck(t_al('nach_preis') == [], 'ALLEIN_V1: nach_preis -> kein Befund')
+                            r_ = t_al('nie')
+                            ck(len(r_) == 1 and 'nur mit Ziel netz_fuer_wp' in r_[0] and 'nicht sperren' in r_[0], 'ALLEIN_V1: Ziel nie -> Befund (%s)' % r_)
+                            r_ = t_al('grundbedarf', False)
+                            ck(len(r_) == 1 and 'Baustein auto aus' in r_[0], 'ALLEIN_V1: ohne evcc (Baustein auto aus) -> Befund (%s)' % r_)
+                            T_h = json.loads(json.dumps(T0)); T_h['stellwege'] = {'sg_ready': 'ha_profil'}; T_h.setdefault('ziele', {})['netz_fuer_wp'] = 'nie'
+                            s11(T_h); ck(not any('nur mit Ziel' in x for x in pruefe()), 'ALLEIN_V1: die Bedingung gilt nur fuer evcc, nicht fuer ha_profil')
+                            s11(T0)
                         T5 = json.loads(json.dumps(T0)); T5['stellwege'] = {'gibt_es_nicht': 'eigen'}
                         s11(T5); ck(pruefe() == p0 + ['Stellweg gibt_es_nicht: nicht im Katalog'] or 'Stellweg gibt_es_nicht: nicht im Katalog' in pruefe() and len(pruefe()) == len(p0) + 1, 'V14: unbekannter Stellweg am Standort -> Befund')
                         ck(wirft14(T0, 'gibt_es_nicht') == 'KeyError', 'V14: stellweg(unbekannt) -> KeyError')
@@ -5485,6 +5513,9 @@ def selftest():
 
 
 MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("        if w != 'eigen' and isinstance(al_.get(w), dict):   # ALLEIN_V1", "        if False:   # ALLEIN_V1", 'ALLEIN_V1: allein hebt zwei Steller auf / Bedingung'),
+    ("                if zi_ not in (zw_ or []):", "                if False:", 'ALLEIN_V1: Ziel-Bedingung'),
+    ("            if w == 'evcc' and not evcc_da:\n                f.append('Stellweg %s: Steller evcc, aber Baustein auto aus (kein evcc an diesem Standort)' % a_)\n            for zn_", "            for zn_", 'ALLEIN_V1: evcc ohne Baustein auto'),
     ("        if x.get('eigen_gewaehlt') is True and w != 'eigen':   # ANLAGE_V26", "        if False:   # ANLAGE_V26", 'V26: eigen_gewaehlt hebt zwei Steller auf'),
     ("        hr.add('geraet:' + n)", "        pass", 'V24 GERAET_OHNE_HA_V1: Kennung geraet:<id>'),
     ("not (GERAET_OHNE_HA and isinstance(x, str) and _GERAET_KENNUNG.match(x))", "not (isinstance(x, str) and x.startswith('geraet:'))", 'V24: geraet:<id> nur in der strengen Form'),

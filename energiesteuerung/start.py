@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
 fuer den Waechter V13) und Zugaenge ohne Datei (konfig_datei, ZUGANG_APP_V1); sonst Marke der Fassung. Vorher APP_START_V29, 19.12.2026, App 0.24.0, Paket 20b: Marke der Fassung -- Motor V21
 ERNEUERN_APP_V1 und Werkzeug ERNEUERN_V1 erneuern den Schalt-Test eines eingeschalteten Geraets; start.py selbst unveraendert. Vorher APP_START_V28, 19.12.2026, App 0.23.0, Paket 20a P1; Schalter UEBERNAHME_APP unten,
 Rueckweg sed auf False -- dann wie V27):
@@ -424,7 +424,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V31'   # V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V32'   # V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -1650,6 +1650,13 @@ GERAETE_WARTE_S = float(os.environ.get('ES_GERAETE_WARTE_S') or 10)   # so lange
 GERAETE_BIS_PLUS_S = 30                                  # scharf-Datei bis = Zeitlimit + 30 s
 GERAETE_LOG = 'treiber/geraete.log'                      # im Kettenheim
 GERAETE_STELLER = 'ha_profil'
+EVCC_WAERME_APP = True   # EVCC_WAERME_APP_V1 (Thread B, 19.12.2026, Waerme ueber evcc): Stellwege, die evcc allein stellt (Katalog allein.evcc, heute sg_ready),
+                         # laufen im Geraete-Lauf mit basis/treiber_evcc.py --einmal --rueckzug [--scharf] -- Marker, Tests, T4 und Rueckzug wie ein Geraet.
+                         # Rueckweg: sed -i 's/^EVCC_WAERME_APP = True/EVCC_WAERME_APP = False/' start.py (kein evcc-Lauf; der Waechter in HA nimmt ein stehendes now zurueck)
+EVCC_WAERME_STELLER = 'evcc'
+EVCC_WAERME_SKRIPT = 'basis/treiber_evcc'                # im Kettenheim (Code des Pakets bzw. der Stuetze)
+EVCC_WAERME_LOG = 'treiber/evcc_waerme.log'              # im Kettenheim
+EVCC_WAERME_MARKEN = ('EINMAL_OHNE_BEENDEN_V1', 'RUECKZUG_V1', 'EVCC_WAERME_V1')   # ohne alle drei im Treiber: kein --scharf (nur Rueckzug bzw. Schatten)
 GERAETE_TEST_ORDNER = os.path.join(DATA, 'einrichtung', 'stellweg_test')   # wie motor.py test_bestanden (HOME des Motors der App = /data)
 GERAETE_TEST_TAGE, GERAETE_TEST_VOR_S = 30, 300          # wie motor.py TEST_TAGE, TEST_VOR_S
 TOR_GERAETE_AB = 5                                       # schreibtor.py ab V5 (GERAETE_GLIEDER_V1) kennt die Glieder der Geraete
@@ -1771,7 +1778,32 @@ def geraete_tab(ad, mit_anlage=True):
         return None
 
 
-def geraet_test_bestanden(sw, ordner=None, jetzt=None):
+def evcc_waerme_stellwege(ad):
+    """EVCC_WAERME_APP_V1: die Stellwege des Standorts ad, die evcc allein stellt (Katalog stellwege.<sw>.allein.evcc und Steller evcc laut
+    basis.anlage) -> {stellweg: nicht_scharf-Grund bzw. Befund von pruefe() an diesem Stellweg, oder None}. Ohne Schalter, ohne evcc oder bei einem Fehler: {}. Wirft nie."""
+    if not (GERAETE_TREIBER and EVCC_WAERME_APP):
+        return {}
+    try:
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        os.environ['ANLAGE_DIR'] = ad
+        from basis import anlage as a_
+        a_.neu_laden()
+        K = a_.katalog().get('stellwege') or {}
+        ns = a_.nicht_scharf()
+        out, bef = {}, None
+        for n_, x_ in sorted(K.items()):
+            if isinstance(x_, dict) and isinstance(x_.get('allein'), dict) and isinstance(x_['allein'].get(EVCC_WAERME_STELLER), dict):
+                if a_.stellweg(n_).get('steller') == EVCC_WAERME_STELLER:
+                    bef = a_.pruefe() if bef is None else bef   # ALLEIN_V1: ein Befund am Stellweg (z. B. Ziel netz_fuer_wp nie) sperrt wie nicht_scharf
+                    b_ = [x for x in bef if x.startswith('Stellweg %s:' % n_)]
+                    out[n_] = (ns.get(n_) if isinstance(ns, dict) else None) or (b_[0][:200] if b_ else None)
+        return out
+    except Exception:   # noqa: BLE001
+        return {}
+
+
+def geraet_test_bestanden(sw, ordner=None, jetzt=None, steller=None):
     """GERAETE_TREIBER_V1: der juengste bestandene Stellweg-Test des Stellwegs sw fuer den Steller ha_profil (wie motor.py test_bestanden: Fassung
     STELLWEG_TEST_V1, ergebnis bestanden, mtime -300 s .. 30 Tage; nur einfache Dateien) -> iso der mtime oder None. Wirft nie."""
     ordner = ordner or GERAETE_TEST_ORDNER
@@ -1794,7 +1826,7 @@ def geraet_test_bestanden(sw, ordner=None, jetzt=None):
         except (OSError, ValueError, UnicodeDecodeError):
             continue
         if (isinstance(B, dict) and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('ergebnis') == 'bestanden' and B.get('stellweg') == sw
-                and B.get('steller') == GERAETE_STELLER and -GERAETE_TEST_VOR_S <= jetzt - st_.st_mtime <= GERAETE_TEST_TAGE * 86400):
+                and B.get('steller') == (steller or GERAETE_STELLER) and -GERAETE_TEST_VOR_S <= jetzt - st_.st_mtime <= GERAETE_TEST_TAGE * 86400):   # EVCC_WAERME_APP_V1: steller
             best = st_.st_mtime if best is None or st_.st_mtime > best else best
     return datetime.datetime.fromtimestamp(best).astimezone().isoformat(timespec='seconds') if best is not None else None
 
@@ -1849,7 +1881,7 @@ def geraete_tests_holen(stellwege, konfig=None, ziel=None):
             with open(os.path.join(q, f), 'rb') as fh:
                 b = fh.read(262145)
             B = json.loads(b.decode('utf-8'))
-            if not (isinstance(B, dict) and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('stellweg') == m.group(1) and B.get('steller') == GERAETE_STELLER
+            if not (isinstance(B, dict) and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('stellweg') == m.group(1) and B.get('steller') in (GERAETE_STELLER, EVCC_WAERME_STELLER)   # EVCC_WAERME_APP_V1
                     and B.get('ergebnis') == 'bestanden'):
                 continue
             zp = os.path.join(z, f)
@@ -1892,6 +1924,7 @@ def geraete_marker_rels(ad=None, kette=None):
     ad, kette = ad or os.path.join(os.path.dirname(kette or KETTE), 'anlage'), kette or KETTE
     T = geraete_tab(ad) if GERAETE_TREIBER else None   # T4_PROFIL_V1
     rels = {'treiber/%s/SCHARF_OK' % e['stellweg'] for e in (T or {}).get('geraete') or [] if e.get('app') and e.get('stellweg')}
+    rels |= {'treiber/%s/SCHARF_OK' % s_ for s_ in evcc_waerme_stellwege(ad)}   # EVCC_WAERME_APP_V1
     rels |= geraete_merker(kette)
     eigen = {r_.split('/')[1] for r_ in ABGELEITET_ALLE if r_.startswith('treiber/')} | {STELLWEG_APP} | set(GRUPPE_KENNT)
     return sorted(r_ for r_ in rels if _GERAETE_MARKER.match(r_) and _GERAETE_MARKER.match(r_).group(1) not in eigen)
@@ -1904,7 +1937,8 @@ def t4_geraete(anlage_dir, d):
         return []
     T = geraete_tab(anlage_dir)   # T4_PROFIL_V1 (Echtfall 13.12. 17:38: ohne basis.anlage war die WP kein Geraet der App -> T4 verweigert)
     ns = d.get('nicht_scharf') if isinstance(d.get('nicht_scharf'), dict) else {}
-    return sorted({e['stellweg'] for e in (T or {}).get('geraete') or [] if e.get('app') and e['stellweg'] not in ns})
+    ev = [s_ for s_ in evcc_waerme_stellwege(anlage_dir) if s_ not in ns]   # EVCC_WAERME_APP_V1: ein Stellweg, den evcc allein stellt, zaehlt wie ein Geraet
+    return sorted({e['stellweg'] for e in (T or {}).get('geraete') or [] if e.get('app') and e['stellweg'] not in ns} | set(ev))
 
 
 def t4_geraete_tests(w, files, dirs, data_dir, g_ger):
@@ -4557,8 +4591,14 @@ class Schatten:
                     G['geraete'][e['stellweg']] = {'id': e.get('id'), 'name': e.get('name'), 'steller': e.get('steller'), 'marker': False, 'test': None,
                                                    'grund': e.get('grund') or e.get('nicht_scharf') and 'nicht_scharf: %s' % e['nicht_scharf'] or None}
             app = [e for e in (T or {}).get('geraete') or [] if e.get('app')]
+            EV = evcc_waerme_stellwege(ad)   # EVCC_WAERME_APP_V1: Stellwege, die evcc allein stellt -- im selben Lauf, eigener Treiber
+            for sw_, ns_ in EV.items():
+                G['geraete'][sw_] = {'id': 'evcc_' + sw_, 'name': 'W\u00e4rmepumpe \u00fcber evcc' if sw_ == 'sg_ready' else '%s \u00fcber evcc' % sw_,
+                                     'steller': EVCC_WAERME_STELLER, 'marker': False, 'test': None, 'grund': ns_ and 'nicht_scharf: %s' % ns_ or None}
+            if EV:   # ZP 7: ohne evcc-Stellweg kein Schluessel (Auskunft wie vorher)
+                G['evcc'] = sorted(EV)
             G['zeigen'] = bool(an) or bool(G['geraete'])
-            if not an and not app:
+            if not an and not app and not EV:
                 G['grund'] = g_schalter or 'Schreiber %s nicht an' % GERAETE
                 return G
             rz = []   # RUECKZUG_V1: Gruende gegen den Rueckzug (technisch); gr: gegen das Stellen
@@ -4571,8 +4611,11 @@ class Schatten:
                 rz.append('Standort der App nicht lesbar (%s)' % type(x).__name__)
             if self.stopp.is_set() or self.gesperrt:
                 rz.append(self.gesperrt or 'die App stoppt')
-            if not app:
+            if not app and not EV:
                 rz.append('kein Geraet mit Steller %s am Standort' % GERAETE_STELLER)
+            if EV:   # EVCC_WAERME_APP_V1: ohne evcc-Adresse kein evcc-Lauf (auch kein Rueckzug) -- die Geraete betrifft das nicht
+                u_, g_ = evcc_lage()
+                G['evcc_grund'] = None if u_ is not None else 'evcc: %s' % (g_ or 'keine Adresse')
             if self.host is not None or rechner_adresse() is not None:
                 rz.append('Geraete stellt die App nur ohne Rechner (Option stuetze_von leer und keine rechner.json -- nach U5)')
             try:
@@ -4582,7 +4625,9 @@ class Schatten:
             if not rz:   # ohne Grundlage keine Anfrage an die Tore
                 if self.tor_zustand() is None:
                     rz.append('Lesetor lebt nicht')
-                if tor_fassung() < TOR_GERAETE_AB:
+                if not app:   # EVCC_WAERME_APP_V1: nur evcc -- das Schreibtor braucht der evcc-Treiber nicht
+                    pass
+                elif tor_fassung() < TOR_GERAETE_AB:
                     rz.append('Schreibtor im Abbild aelter als V%d (kennt die Glieder der Geraete nicht)' % TOR_GERAETE_AB)
                 elif not self.st_tor_wache():
                     rz.append('Schreibtor lebt nicht')
@@ -4602,7 +4647,7 @@ class Schatten:
             if gr:
                 G['grund'] = '; '.join(gr)[:300]
                 return G
-            n_t = geraete_tests_holen([e['stellweg'] for e in app])   # GERAETE_TEST_KONFIG_V1: Berichte aus dem Konfigurationsordner
+            n_t = geraete_tests_holen([e['stellweg'] for e in app] + sorted(EV))   # EVCC_WAERME_APP_V1   # GERAETE_TEST_KONFIG_V1: Berichte aus dem Konfigurationsordner
             if n_t:
                 self.melde('geraete_tests', 'GERAETE %d Bericht(e) eines Stellweg-Tests aus dem Konfigurationsordner uebernommen' % n_t, immer=True)
             for e in app:
@@ -4616,8 +4661,20 @@ class Schatten:
                 else:
                     E['marker'] = True
                     G['marker'].append(sw)
+            for sw_, ns_ in EV.items():   # EVCC_WAERME_APP_V1: derselbe Weg wie ein Geraet, Test mit Steller evcc
+                E = G['geraete'][sw_]
+                E['test'] = geraet_test_bestanden(sw_, steller=EVCC_WAERME_STELLER)
+                if ns_:
+                    E['grund'] = 'nicht_scharf: %s' % ns_
+                elif G.get('evcc_grund'):
+                    E['grund'] = G['evcc_grund']
+                elif E['test'] is None:
+                    E['grund'] = 'kein bestandener Stellweg-Test (Steller %s, %d Tage) -- der Treiber rechnet im Schatten' % (EVCC_WAERME_STELLER, GERAETE_TEST_TAGE)
+                else:
+                    E['marker'] = True
+                    G['marker'].append(sw_)
             G['marker'] = sorted(G['marker'])
-            G['schatten'] = sorted(e['stellweg'] for e in app if e['stellweg'] not in G['marker'])
+            G['schatten'] = sorted([e['stellweg'] for e in app if e['stellweg'] not in G['marker']] + [s_ for s_ in EV if s_ not in G['marker']])
             G['laeuft'] = not gr
             G['grund'] = '; '.join(gr)[:300] if gr else None
         except Exception as x:   # noqa: BLE001 -- fail-safe: kein Lauf, keine Marker
@@ -4664,6 +4721,16 @@ class Schatten:
                           'RUECKZUG_V1 blieben eigene Werte nach dem Wegfall des Markers stehen) -- er laeuft nur im Schatten' % ' und '.join(fehlt))
         return M
 
+    def evcc_marken(self):
+        """EVCC_WAERME_APP_V1: traegt basis/treiber_evcc.py im Kettenheim EVCC_WAERME_MARKEN? -> {scharf, rueckzug, grund}. Wirft nie."""
+        try:
+            b = _heim_lesen(EVCC_WAERME_SKRIPT + '.py')[:4 * 1024 * 1024]
+        except (OSError, SchattenFehler) as x:
+            return {'scharf': False, 'rueckzug': False, 'grund': '%s.py nicht lesbar (%s)' % (EVCC_WAERME_SKRIPT, type(x).__name__)}
+        fehlt = [m_ for m_ in EVCC_WAERME_MARKEN if m_.encode('ascii') not in b]
+        return {'scharf': not fehlt, 'rueckzug': 'RUECKZUG_V1' not in fehlt and 'EINMAL_OHNE_BEENDEN_V1' not in fehlt,
+                'grund': ('der evcc-Treiber traegt %s nicht -- er laeuft nur im Schatten' % ', '.join(fehlt)) if fehlt else None}
+
     def geraete_scharf_marke(self):
         """GERAETE_TREIBER_V1: traegt der Treiber GERAETE_MARKE_EINMAL und (RUECKZUG_V1) GERAETE_MARKE_RUECKZUG? -> (bool, Grund oder None). Wirft nie."""
         M = self.geraete_marken()
@@ -4677,7 +4744,7 @@ class Schatten:
         an, g_s = geraete_schalter()
         if not an:   # wie SCHALTER_LEER_V1: ohne Geraet mit Steller ha_profil keine Anfrage an Tore oder Rechner
             self.ge['lage'] = self.geraete_lage(False, g_s)
-            if not (self.ge['lage'].get('rueckzug') and self.geraete_marken()['rueckzug']):
+            if not (self.ge['lage'].get('rueckzug') and (self.geraete_marken()['rueckzug'] or (self.ge['lage'].get('evcc') and self.evcc_marken()['rueckzug']))):   # EVCC_WAERME_APP_V1
                 if self.kette_sperre.acquire(blocking=False):
                     try:
                         if any(os.path.lexists(os.path.join(KETTE, r_)) for r_ in geraete_marker_rels()):
@@ -4699,16 +4766,23 @@ class Schatten:
             G = self.geraete_lage(an, g_s)
             self.ge['lage'] = G
             M = self.geraete_marken()
+            EV = list(G.get('evcc') or [])   # EVCC_WAERME_APP_V1
+            ha_ = [s_ for s_, E_ in G['geraete'].items() if s_ not in EV and E_.get('steller') == GERAETE_STELLER]
+            ME = self.evcc_marken() if EV else {'scharf': False, 'rueckzug': False, 'grund': None}
             rz_ = bool(G.get('rueckzug') and M['rueckzug'])   # RUECKZUG_V1: der Treiber kennt --rueckzug und der Lauf ist moeglich
-            if not G['laeuft'] and not rz_:
+            rz_e = bool(EV and G.get('rueckzug') and ME['rueckzug'] and not G.get('evcc_grund'))   # EVCC_WAERME_APP_V1
+            if not G['laeuft'] and not rz_ and not rz_e:
                 self.geraete_raeumen(G['grund'] or 'nicht frei')
                 rec['fehler'] = 'kein Lauf: %s' % (G['grund'] or '-')
                 self.melde('geraete', 'GERAETE kein Lauf: %s' % (G['grund'] or '-'))
                 return
             ok_m = bool(G['laeuft'] and M['einmal'] and M['rueckzug'])
-            if not ok_m:   # ohne beide Marken bzw. ohne freie Lage nie scharf: keine Marker, kein --scharf, keine scharf-Datei
-                G['schatten'], G['marker'] = sorted(set(G['schatten']) | set(G['marker'])), []
-                G['scharf_grund'] = M['grund'] if G['laeuft'] else 'nur Rueckzug: %s' % (G['grund'] or '-')
+            ok_e = bool(G['laeuft'] and ME['scharf'])   # EVCC_WAERME_APP_V1: der evcc-Treiber traegt alle drei Marken
+            weg_ = [s_ for s_ in G['marker'] if (s_ in EV and not ok_e) or (s_ not in EV and not ok_m)]
+            if weg_:   # ohne Marken bzw. ohne freie Lage nie scharf: keine Marker, kein --scharf, keine scharf-Datei (je Treiber)
+                G['schatten'], G['marker'] = sorted(set(G['schatten']) | set(weg_)), [s_ for s_ in G['marker'] if s_ not in weg_]
+            if (ha_ and not ok_m) or (EV and not ok_e):   # ZP 6: der Grund wie vorher, auch ohne Marker zum Raeumen
+                G['scharf_grund'] = ((M['grund'] if (ha_ and not ok_m) else ME['grund']) or '-') if G['laeuft'] else 'nur Rueckzug: %s' % (G['grund'] or '-')
             bleibt = self.geraete_marker(G['marker'])
             if bleibt:
                 raise SchattenFehler('Marker nicht weggeraeumt: %s' % ', '.join(bleibt)[:120])
@@ -4718,20 +4792,42 @@ class Schatten:
             env['ES_IN_APP'] = '1'
             env['TREIBER_MOTOR_ORDNER'] = GERAETE_MOTOR_ORDNER   # Rahmen SPERRE_V1/MOTOR_STOPP_V1: der Motor der App (Zustand, Not-Aus, scharf.json)
             argumente = tuple(a_ for a_ in GERAETE_ARGUMENTE if (a_ != '--scharf' or ok_m) and (a_ != '--rueckzug' or M['rueckzug']))
-            if G['marker']:
-                scharf_datei_schreiben('Geraete', stellwege=G['marker'], bis_s=GERAETE_ZEIT_S + GERAETE_BIS_PLUS_S)
+            m_ha = [s_ for s_ in G['marker'] if s_ not in EV]   # EVCC_WAERME_APP_V1: das Schreibtor oeffnet nur fuer die Glieder der Geraete
+            if m_ha:
+                scharf_datei_schreiben('Geraete', stellwege=m_ha, bis_s=GERAETE_ZEIT_S + GERAETE_BIS_PLUS_S)
                 geschrieben = True
             rec['marker'], rec['schatten'], rec['argumente'] = list(G['marker']), list(G['schatten']), list(argumente)
             self.melde('geraete', 'GERAETE Lauf: %d Geraet(e) mit Marker (%s), %d im Schatten%s' % (len(G['marker']), ', '.join(G['marker']) or '-', len(G['schatten']),
                                                                                                      '' if G['laeuft'] else ', nur Rueckzug'))
-            try:
-                self.stellt = bool(G['marker'])   # ZP S2: die scharf-Datei gehoert diesem Lauf
-                rc, dauer = self.skript(GERAETE_SKRIPT, GERAETE_ZEIT_S, GERAETE_LOG, 'a', (), argumente, env=env)
-            finally:
-                self.stellt = False
+            rc, dauer = 0, 0.0
+            if ha_ and (G['laeuft'] or rz_):   # EVCC_WAERME_APP_V1: der Geraete-Treiber nur mit Geraeten mit Steller ha_profil
+                try:
+                    self.stellt = bool(m_ha)   # ZP S2: die scharf-Datei gehoert diesem Lauf
+                    rc, dauer = self.skript(GERAETE_SKRIPT, GERAETE_ZEIT_S, GERAETE_LOG, 'a', (), argumente, env=env)
+                finally:
+                    self.stellt = False
+                    if geschrieben:   # ZP 8: das Schreibtor schliesst gleich nach dem Geraete-Treiber, nicht erst nach dem evcc-Lauf
+                        scharf_datei_weg()
+                        geschrieben = False
+            if EV and (G['laeuft'] or rz_e):   # EVCC_WAERME_APP_V1: danach der evcc-Treiber je Stellweg (eigener Prozess, eigenes Zeitlimit)
+                u_, _g = evcc_lage()
+                if u_ is None:   # ZP 5: nie still -- der evcc-Lauf fiel aus
+                    rec['evcc_fehler'] = 'evcc: kein Lauf (%s)' % (_g or 'Adresse fehlt')
+                else:
+                    env_e = dict(env, EVCC_URL=u_)   # die Adresse nie auf der Kommandozeile (wie EVCC_DATEI_V1 des Lesetors)
+                    env_e.pop('SCHREIB_URL', None)
+                    for sw_ in EV:
+                        arg_e = ('--lauf', '--stellweg', sw_, '--einmal', '--rueckzug') + (('--scharf',) if ok_e else ())
+                        rc_e, d_e = self.skript(EVCC_WAERME_SKRIPT, GERAETE_ZEIT_S, EVCC_WAERME_LOG, 'a', (), arg_e, env=env_e)
+                        dauer = (dauer or 0.0) + (d_e or 0.0)
+                        rec.setdefault('evcc', {})[sw_] = rc_e if isinstance(rc_e, int) else str(rc_e)
+                        if rc == 0 and rc_e != 0:
+                            rc = rc_e
             self.ge['laeufe'] += 1
             rec.update(rc=rc if isinstance(rc, int) else None, dauer_s=dauer,
                        fehler=None if rc == 0 else ('gestoppt' if rc == 'gestoppt' else 'Zeitlimit %d s' % GERAETE_ZEIT_S if not isinstance(rc, int) else 'rc %s' % rc))
+            if rec.get('evcc_fehler'):   # ZP 5
+                rec['fehler'] = rec['evcc_fehler']
         except Exception as x:   # noqa: BLE001 -- nie in den Dienst hinein; fail-safe: Marker weg
             self.geraete_raeumen('Fehler %s' % type(x).__name__)
             rec['fehler'] = '%s: %s' % (type(x).__name__, str(x)[:120])

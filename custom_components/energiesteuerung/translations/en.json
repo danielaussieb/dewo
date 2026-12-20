@@ -90,6 +90,7 @@
     },
     "error": {
       "helfer": "Could not create it: {fehler}",
+      "einsp": "Choose the feed-in sensor (not the same as the import).",
       "plus": "Please choose what plus means.",
       "offen": "Please answer every question.",
       "ziel": "Please confirm the goal.",
