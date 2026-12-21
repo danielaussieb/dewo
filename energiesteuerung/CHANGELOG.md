@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.1
+
+- Wartungsfassung ohne &Auml;nderung am Programm: Beim Update wird der Standort neu eingerichtet, damit die App den Rahmen f&uuml;r evcc f&uuml;hren kann (scharf erst nach dem Stellweg-Test).
+
 ## 0.38.0
 
 - Die Einrichtung fragt die Heizung als Mehrfachwahl; Gefundenes ist vorgew&auml;hlt.

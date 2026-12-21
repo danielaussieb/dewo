@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.35.0 (Integration) und 0.38.1 (App)
+
+- **Wartungsfassung:** Am Programm der App &auml;ndert sich nichts. Die neue Fassung richtet beim Update den Standort neu ein, damit der Rahmen f&uuml;r evcc dort von der App gef&uuml;hrt werden kann. Scharf wird er erst nach seinem Stellweg-Test.
+
 ## 1.35.0 (Integration) und 0.38.0 (App)
 
 - **Heizung als Mehrfachwahl:** In der Einrichtung kreuzt du alles an, was heizt. Was die Einrichtung in Home Assistant gefunden hat, ist vorgew&auml;hlt und markiert. Gas, &Ouml;l, Fernw&auml;rme und Strom direkt stehen als eigene Haken da und hei&szlig;en ehrlich &bdquo;plant die App nicht mit&ldquo;. Beim Warmwasser ist nichts mehr still vorgew&auml;hlt. Die Zusammenfassung am Ende kommt ohne Fachw&ouml;rter aus.
