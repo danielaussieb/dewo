@@ -62,6 +62,26 @@ from .entwurf import (DATEI_BERICHT, DATEI_ENTWURF, DOMAIN, INTEGRATION_VERSION,
 from .gesicht import ANZEIGE_DATEI, anzeige_lesen   # REKONF_V1: der Standort, wie das Gesicht ihn liest (nur lesen)
 from .gesicht import entwurf_lesen as _entwurf_lesen   # REKONF_ENTWURF_V1 (nur lesen, wie anzeige_lesen)
 
+NEUSTART = True   # NEUSTART_V1 (21.12.2026, Echtfall zweiter Standort): Einrichtung nur mit dem Code, der zu den Texten passt; Rueckweg False
+
+
+async def neustart_noetig(hass):
+    """NEUSTART_V1: nach einem Update ohne Neustart laeuft der alte Code, das Frontend liest aber schon die neuen Texte -- fehlt dem alten Code ein
+    Platzhalter, zeigt die Seite MISSING_VALUE statt der Frage. -> (geladen, auf der Platte), wenn die Fassung, mit der HA die Integration geladen
+    hat, nicht die von manifest.json ist; sonst (und bei jedem Lesefehler) None. Liest nur, im Executor."""
+    if not NEUSTART:
+        return None
+    try:
+        from homeassistant.loader import async_get_integration
+        from homeassistant.util.json import load_json
+        geladen = str((await async_get_integration(hass, DOMAIN)).version)
+        M = await hass.async_add_executor_job(load_json, os.path.join(os.path.dirname(__file__), 'manifest.json'))
+        neu = str(M.get('version')) if isinstance(M, dict) else ''
+    except Exception:   # noqa: BLE001 -- die Pruefung haelt nie eine Einrichtung auf
+        return None
+    return (geladen, neu) if neu and geladen not in ('', 'None') and geladen != neu else None
+
+
 REKONF_ENTWURF = True   # REKONF_ENTWURF_V1 (19.12.2026): Neu konfigurieren belegt aus dem gesendeten Entwurf vor, wenn er neuer ist; Rueckweg False
 
 GERAETE = 'Ger\u00e4te mit Leistungsmessung'
@@ -438,10 +458,18 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
 
     async def _rechnen(self):
         """Zustaende, Registry und Vorschlag (im Executor) -> None, sonst der Abbruch mit Grund. REKONF_V1: aus async_step_user, auch fuer Neu konfigurieren."""
+        n_ = await neustart_noetig(self.hass)   # NEUSTART_V1
+        if n_:
+            return self.async_abort(reason='neustart', description_placeholders={'geladen': n_[0], 'neu': n_[1]})
         Z = zustaende(self.hass)
         if not Z:
             return self.async_abort(reason='keine_zustaende')
         ER, DR = registry(self.hass)
+        try:
+            from homeassistant.util import dt as _dt_util
+            _kern.PREIS_TZ = _dt_util.get_default_time_zone()   # PREIS_WAHL_V1: "heute" der Preisreihen in der Zeitzone von Home Assistant
+        except Exception:   # noqa: BLE001 -- ohne bleibt die Zeitzone des Prozesses
+            pass
         try:
             self._E, self._V, self._G, self._KAT = await self.hass.async_add_executor_job(rechne_vorschlag, Z, ER, DR)
         except Exception as x:   # noqa: BLE001 -- jeder Rechenfehler beendet den Dialog mit Grund, nie still

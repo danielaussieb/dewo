@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""kern.py -- KERN_HA_V18: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_n1.py) aus
+"""kern.py -- KERN_HA_V19: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_n1.py) aus
 werkzeug/einrichtung.py -- nicht von Hand aendern; das Gate (integration_gate.py) vergleicht jede Funktion und Konstante am Syntaxbaum mit
 dem Original. Einzige gezaehlte Abweichung: abschluss() setzt das Wegwerf-ANLAGE_DIR in _UMG statt in os.environ (in Home Assistant wird die
 Prozess-Umgebung nie geschrieben), und _A() gibt die mitgelieferte Kopie basis/anlage.py (byte-gleich mit LXC 107), deren ordner() auf
@@ -8,7 +8,7 @@ import json, math, os, re, shutil, tempfile, threading
 
 from .basis import anlage as _anlage
 
-KERN_VERSION = 'KERN_HA_V18'
+KERN_VERSION = 'KERN_HA_V19'
 _UMG = {}
 _STANDARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anlage')
 SPERRE = threading.Lock()
@@ -31,13 +31,13 @@ NORM_PAAR = ('netz.w',)   # NORM_WAHL_V1: diese Rolle darf aus zwei positiven We
 NORM_HINWEIS = {'pv.w': 'Mehrere Wechselrichter? W\u00e4hle alle \u2013 die Einrichtung z\u00e4hlt sie zusammen.',
                 'pv.heute_kwh': 'Mehrere Wechselrichter? W\u00e4hle alle Tagesz\u00e4hler \u2013 die Einrichtung z\u00e4hlt sie zusammen.',
                 'netz.w': 'Bezug und Einspeisung als zwei Werte? Feld leer lassen \u2013 im n\u00e4chsten Schritt fasst die Einrichtung beide zusammen.'}
-VERSION = 'EINRICHTUNG_V20'   # V20 (GRIFFE_EINRICHTUNG_V1, 21.12.2026, nach Paket 29): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- wer stellt "ueber Home Assistant" (ha_profil) fuer hausakku und sg_ready (neue Frage adapter.sg_ready, Vorgabe eigen), je Griff Entity und Wert (griff_angebot/griff_frage/griff_befund), das Geraet am Ding des Platzes im Entwurf (griff_geraet); ohne ha_profil Entwurf gleich V19. V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+VERSION = 'EINRICHTUNG_V21'   # V21 (21.12.2026, Echtfall zweiter Standort): PREIS_WAHL_V1 -- jede Entity mit Preisreihe fuer heute (preis_quelle.kandidaten) oben im Preisfeld, gewaehlt still normierung reihe preis, geprueft an der normierten Reihe (Boersenpreis weich); WAERME_ZUERST_V1 -- Heizung und Warmwasser oben auf Stufe 1. V20 (GRIFFE_EINRICHTUNG_V1, 21.12.2026, nach Paket 29): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- wer stellt "ueber Home Assistant" (ha_profil) fuer hausakku und sg_ready (neue Frage adapter.sg_ready, Vorgabe eigen), je Griff Entity und Wert (griff_angebot/griff_frage/griff_befund), das Geraet am Ding des Platzes im Entwurf (griff_geraet); ohne ha_profil Entwurf gleich V19. V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
 ANGABEN_PFLICHT = (('netz', 'bezug_ct_kwh'), ('netz', 'grundlast_w'), ('netz', 'jahresverbrauch_kwh'))   # NUR_PFLICHT_V1 (20.12.2026): die Angaben, die die Einrichtung immer fragt -- ohne Preis plant die Steuerung nicht, ohne Verbrauch an einem neuen Standort erst nach Tagen (Folge in ANGABEN); die uebrigen nur unter Konfigurieren
 ANGABEN_HART = (('netz', 'bezug_ct_kwh'),)   # NUR_PFLICHT_V1: leer geht nicht (eine Zahl kennt jeder von der Rechnung); die Verbrauchsangabe darf nach einem zweiten Weiter leer bleiben
 FELD_HART = ('fehlt', 'domain', 'einheit', 'keine_zahl')   # PLAUSIBEL_V1: so ist der Wert sicher falsch -- das Feld nimmt ihn nicht
 DOMAIN_TEXT = {'sensor': 'ein Messwert (Sensor)', 'binary_sensor': 'ein Ein/Aus-Melder', 'switch': 'ein Schalter', 'number': 'eine Zahl zum Einstellen', 'select': 'eine Auswahl', 'input_number': 'eine Zahl (Helfer)', 'input_select': 'eine Auswahl (Helfer)', 'input_boolean': 'ein Schalter (Helfer)', 'water_heater': 'ein Warmwasserbereiter', 'climate': 'ein Thermostat', 'device_tracker': 'ein Ortungs-Melder'}   # PLAUSIBEL_V1: die Domain fuer Laien
 KLASSE_TEXT = {'power': 'Leistung', 'energy': 'Energie (Z\u00e4hler)', 'temperature': 'Temperatur', 'battery': 'Akkustand', 'monetary': 'Geldbetrag', 'duration': 'Dauer', 'voltage': 'Spannung', 'current': 'Strom'}   # PLAUSIBEL_V1: Geraeteklasse fuer Laien (Pruefer Laie 3)
-FELD_WEICH = ('kein_wert', 'klasse', 'bereich', 'ohne_einheit')   # bereich weich: ein Augenblickswert (Zweitpruefer K11)   # PLAUSIBEL_V1: verdaechtig -- einmal zeigen, ein zweites Weiter mit demselben Wert nimmt ihn
+FELD_WEICH = ('kein_wert', 'klasse', 'bereich', 'ohne_einheit', 'boerse')   # bereich weich: ein Augenblickswert (Zweitpruefer K11)   # PLAUSIBEL_V1: verdaechtig -- einmal zeigen, ein zweites Weiter mit demselben Wert nimmt ihn
 TEIL_NAMEN = {'pv': 'Solarmodule (PV)', 'hausakku': 'Akku im Haus', 'zusatzakku': 'Balkon- oder Steckdosenakku', 'auto': 'Wallbox', 'heizung': 'Heizung',
               'warmwasser': 'Warmwasser', 'puffer': 'Pufferspeicher', 'heizstab': 'Heizstab im Warmwasser', 'solarthermie': 'Solarthermie',
               'nebengebaeude': 'Zweites Geb\u00e4ude', 'geraete': 'Ger\u00e4te mit eigener Messung'}   # TEIL_V1 (Pruefer Laie 1): kurze Namen fuer das Menue; ohne Namen die Frage
@@ -51,13 +51,15 @@ BAUM = (   # EINRICHTUNG_V4 (Nutzer 13.11. 17:44/17:50): vom Haeufigen zum Selte
     # BAUM_V2 (EINRICHTUNG_V15, Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen): Stufe 1 fragt, WOMIT geheizt und WIE das Warmwasser warm wird (statt
     # "mit Strom geheizt?" -- das verbarg Gas mit E-Boiler, Holz ohne WP, Solarkollektoren); die Eltern-Antwort darf ein Tupel sein (eltern_ok); ein Platz
     # darf ueber mehrere Knoten kommen (heizstab, puffer). Was das Modell noch nicht plant, wird gefragt und als Luecke gesagt (baum_luecken).
-    ('pv', None, 'Gibt es Solarmodule f\u00fcr Strom (PV, auch Balkonkraftwerk)?', (('ja', ('pv',), ()),)),
-    ('speicher', None, 'Gibt es einen Stromspeicher (Akku)?', (('ja', (), ()),)),
-    ('auto', None, 'L\u00e4dt ein E-Auto zu Hause an einer Wallbox?', (('ja', ('auto',), ()),)),
+    # WAERME_ZUERST_V1 (EINRICHTUNG_V21, 21.12.2026, Echtfall zweiter Standort: "zuerst klaeren, ob und was mit Strom geheizt wird"): Heizung und Warmwasser stehen
+    # oben auf Stufe 1 -- ihre Antwort entscheidet, welche Waerme-Seiten danach kommen; die Rechnung haengt nur an der Reihenfolge heizung vor warmwasser (bleibt).
     ('heizung', None, 'Womit wird das Haus geheizt?', (('wp', ('waermepumpe', 'haus'), ()), ('holz', ('holzkessel', 'puffer', 'haus'), ()),
                                                       ('wp_holz', ('waermepumpe', 'holzkessel', 'puffer', 'haus'), ()), ('strom', ('puffer', 'heizstab', 'haus'), ()))),
     ('warmwasser', None, 'Wie wird das Wasser zum Duschen warm?', (('wp', ('warmwasser',), ()), ('heizung', ('warmwasser',), ()), ('strom', ('warmwasser', 'heizstab'), ()),
                                                                   ('bwwp', ('warmwasser',), ()), ('kombi', (), ()))),   # WW_SPEICHER_V1 (V16): kombi = im Puffer bereitet, kein eigener Speicher
+    ('pv', None, 'Gibt es Solarmodule f\u00fcr Strom (PV, auch Balkonkraftwerk)?', (('ja', ('pv',), ()),)),
+    ('speicher', None, 'Gibt es einen Stromspeicher (Akku)?', (('ja', (), ()),)),
+    ('auto', None, 'L\u00e4dt ein E-Auto zu Hause an einer Wallbox?', (('ja', ('auto',), ()),)),
     ('geraete', None, 'Gibt es Ger\u00e4te mit eigener Leistungsmessung (z. B. Zwischenstecker)?', (('ja', (), ()),)),
     ('hausakku', ('speicher', 'ja'), 'Fest eingebauter Hausakku?', (('ja', ('hausakku',), ()),)),   # V13 NETZLADEN_FRAGE_V1: Netzladen ist die Frage frage.netzladen (FAEHIG_FRAGEN)
     ('zusatzakku', ('speicher', 'ja'), 'Steckdosen- oder Balkonakku (Powerstation)?', (('ja', ('zusatzakku',), ()), ('ja_pv', ('zusatzakku', 'pv_zusatzakku'), ()))),
@@ -82,7 +84,7 @@ ZIEL_OHNE_VORBELEGUNG = ('wp_quelle',)   # BAUM_V2: hier waehlt der Mensch (Luft
 BAUM_HINWEIS = {   # BAUM_V2: ein Satz unter der Frage (knapp, ohne Rueckfrage)
     'pv': 'Ohne Solarkollektoren f\u00fcr warmes Wasser; Module direkt am Steckdosen-Akku gibst du beim Akku an.',
     'auto': 'Laden an der Steckdose: auf der Ger\u00e4te-Seite erfassen.',
-    'heizung': 'Gas, \u00d6l und Fernw\u00e4rme steuert die App nicht; Warmwasser und Ger\u00e4te trotzdem.',
+    'heizung': 'Gas, \u00d6l, Fernw\u00e4rme: \u201eAnders\u201c \u2013 dann kommt keine Frage zum Heizkreis. Warmwasser und Ger\u00e4te steuert die App trotzdem.',   # WAERME_ZUERST_V1
     'warmwasser': 'Speicher hei\u00dft: ein Boiler oder Tank f\u00fcr Duschwasser.',
     'puffer': 'Nicht der Warmwasser-Boiler. Beim Kombispeicher: Ja.',
     'geraete': 'Auch Laden an der Steckdose oder eine Warmwasser-W\u00e4rmepumpe.'}
@@ -200,6 +202,10 @@ GRIFF_GEGEN = {'hausakku': 'auto|car|ev_|wallbox|evcc|ladepunkt|loadpoint|fahrze
 GRIFF_HART = ('fehlt', 'domain', 'option', 'bereich_hart', 'kein_griff', 'pflicht', 'einheit', 'angabe')   # GRIFFE_EINRICHTUNG_V1: so geht der Griff nie
 GRIFF_WEICH = ('kein_wert', 'plus_gross', 'plus_einheit', 'doppelt')
 GRIFF_TEMP = ('\u00b0C', '\u00b0F', 'K', None)   # plus an einer Zahl in diesen Einheiten ist eine Temperatur (ohne Einheit: kein Hinweis)   # einmal zeigen, ein zweites Weiter mit derselben Wahl nimmt es
+PREIS_WAHL = True   # PREIS_WAHL_V1 (EINRICHTUNG_V21, 21.12.2026, Echtfall zweiter Standort: das Preisfeld bot nur einen Sensor mit "price" im Namen): jede Entity mit einer Preisreihe fuer heute (evcc, Tibber, Nord Pool, EPEX, ENTSO-E, Preis-Spiegel; basis/preis_quelle.kandidaten) steht im Preisfeld oben, gewaehlt bekommt sie still die normierung reihe preis. Rueckweg: sed -i 's/^PREIS_WAHL = True/PREIS_WAHL = False/' werkzeug/einrichtung.py (und kern.py neu bauen)
+PREIS_ROLLE = 'preis.tibber'   # PREIS_WAHL_V1: die Rolle der Preisreihe (Tibber-Form)
+PREIS_TZ = None   # PREIS_WAHL_V1: Zeitzone fuer "heute" (die Integration setzt die von Home Assistant; sonst die des Prozesses)
+PREIS_GRUND = 'tr\u00e4gt eine Reihe von Strompreisen'   # PREIS_WAHL_V1: Grund im Angebot
 
 
 def norm_wahl(KAT, k, art, quellen):
@@ -309,6 +315,9 @@ def feld_befund(KAT, k, wert, Z):
         dom = e.get('domain') if isinstance(e.get('domain'), list) else []
         if dom and x.split('.', 1)[0] not in dom:
             B.append(('domain', x, '%s passt nicht: hier geht nur %s' % (x, ' oder '.join(DOMAIN_TEXT.get(d_, d_) for d_ in dom)))); continue
+        pb_ = preis_befund(Z, x) if k == PREIS_ROLLE else None   # PREIS_WAHL_V1: eine Preisreihe in fremder Form wird an der normierten Reihe geprueft
+        if pb_ is not None:
+            B += pb_; continue
         at = z.get('attributes') if isinstance(z.get('attributes'), dict) else {}
         st = z.get('state')
         tot = st is None or str(st).lower() in ('unknown', 'unavailable', 'none', '')
@@ -792,6 +801,9 @@ def einrichten(Z, G=None, antworten=None):
     if fb:
         raise ValueError('Katalog passt nicht zum Baum der Einrichtung: %s' % '; '.join(fb[:3]))
     V = A.vorschlag(Z, G)
+    PK = preis_kandidaten(Z) if PREIS_ROLLE in V else []   # PREIS_WAHL_V1: Preisreihen jeder Form zuerst
+    if PK:
+        V[PREIS_ROLLE] = preis_vorn(V[PREIS_ROLLE], PK)
     VG = A.vorschlag_geraete(Z, G) if G is not None else None
     fragen, ohne = [], []
     rollen_je = rollen_je_platz(KAT)
@@ -944,6 +956,8 @@ def einrichten(Z, G=None, antworten=None):
             elif VG is not None and not g0 and not e.get('liste'):   # V8 (Nacht 9 N3): ohne eindeutiges Geraet ruecken Kandidaten an einem Geraet, das fuer einen anderen Teil vorn ist, innerhalb gleich vieler Gruende nach hinten
                 liste = sorted(kand, key=lambda c: _rang(c) + (eigner.get(c.get('geraet'), t) != t,))
                 kand = liste
+            if PK and k == PREIS_ROLLE:   # PREIS_WAHL_V1: die Preisreihen bleiben vorn (stabil, sonst wie sortiert)
+                liste = kand = sorted(liste, key=lambda c: not c.get('preisreihe'))
             gesehen = {c['entity'] for c in liste[:ANGEBOT // 2]}
             angebot = list(liste[:ANGEBOT // 2]) + [c for c in kand if c['entity'] not in gesehen][:ANGEBOT - min(len(liste), ANGEBOT // 2)] if (g0 and kand_g) else list(kand[:ANGEBOT])
             if e.get('liste'):
@@ -1742,6 +1756,14 @@ def normierung_bilden(KAT, Z, S):
             w = (d.get('rollen') or {}).get(f)
             if not isinstance(w, str) or k in NM or not w.startswith('sensor.') or A._ist_norm(w):
                 continue
+            if k == PREIS_ROLLE:   # PREIS_WAHL_V1: eine Preisreihe in fremder Form -> reihe preis (die Einheit rechnet preis_quelle um)
+                pf_ = preis_form(Z, w)
+                if pf_ is not None and not A._norm.pruefe_form(k, pf_, K[k]):
+                    NM[k] = pf_
+                    while k in U:
+                        U.remove(k)
+                    d['rollen'][f] = A._norm.norm_eid(k, K[k])
+                    continue
             z = Z.get(w)
             u = ((z.get('attributes') or {}).get('unit_of_measurement')) if isinstance(z, dict) and isinstance(z.get('attributes'), dict) else None
             if A.norm_umrechenbar(k, u, K[k]) is None:
@@ -1935,3 +1957,95 @@ def griff_geraet(a, G, alt=None):
     g.update(fassung='GERAET_V1', vorlage=GRIFF_VORLAGE[a])
     g['schalten'] = dict(g['schalten'] if isinstance(g.get('schalten'), dict) else {}, griffe=json.loads(json.dumps({k: L for k, L in G.items() if L})))
     return g
+
+
+def _preis_modul():
+    """PREIS_WAHL_V1: basis/preis_quelle (ueber die Normierung geladen) oder None."""
+    n = getattr(_A(), '_norm', None)
+    m = n._reihe_modul('preis') if n is not None and hasattr(n, '_reihe_modul') else None
+    return m if m is not None and hasattr(m, 'kandidaten') else None
+
+
+def _preis_jetzt():
+    import datetime as _dt
+    j = _dt.datetime.now(_dt.timezone.utc)
+    return j, (PREIS_TZ or j.astimezone().tzinfo)
+
+
+def preis_kandidaten(Z):
+    """PREIS_WAHL_V1: die Entities, deren Attribute eine Preisreihe in einer bekannten Form tragen (preis_quelle.intervalle: Tibber-Form, Listen von EPEX,
+    Tibber Prices, ENTSO-E, Nord Pool, Preis-Spiegel, evcc-Raten, Zeitpunkte) und deren Einheit sich in ct/kWh rechnen laesst -> [{entity, form, frage}],
+    Tibber-Form zuerst, sonst nach Kennung. Haengt nicht an der Uhr (Zweitpruefer: dieselbe Antwort fuer CLI und Integration); ob die Reihe heute deckt,
+    sagt erst die Pruefung des Felds (preis_befund). frage: Mittel der Reihe unter NETTO_VERDACHT_CT (Boersenpreis) -> Text, sonst None."""
+    m = _preis_modul()
+    if not PREIS_WAHL or m is None or not isinstance(Z, dict):
+        return []
+    tz = _preis_jetzt()[1]
+    out = []
+    for eid in sorted(e for e in Z if isinstance(e, str) and e.startswith('sensor.') and '.es_norm_' not in e):
+        try:
+            r = m.intervalle(Z[eid], tz)
+            if r.get('form') is None:
+                continue
+            fr = None
+            if r['form'] != 'tibber':
+                W = [m._umrechnen(w, r['einheit'], m.ZIEL) for _s, _e, w in r['iv'] if isinstance(w, (int, float))]
+                if not W:
+                    continue
+                if sum(W) / len(W) < getattr(m, 'NETTO_VERDACHT_CT', 10.0):
+                    fr = 'boerse'
+            out.append({'entity': eid, 'form': r['form'], 'frage': fr})
+        except Exception:   # noqa: BLE001 -- nicht umrechenbar oder kaputt: kein Kandidat
+            continue
+    out.sort(key=lambda c: (c['form'] != 'tibber', c['entity']))
+    return out
+
+
+def preis_vorn(kand, PK):
+    """PREIS_WAHL_V1: Kandidaten der Preis-Rolle (wie basis.anlage.vorschlag) + PK (preis_kandidaten) -> die Preisreihen zuerst, in der Reihenfolge von PK
+    (ein schon vorhandener Kandidat behaelt seine Gruende), dann der Rest wie vorher. Rein."""
+    if not PK:
+        return list(kand)
+    da = {c['entity']: c for c in kand}
+    vorn = []
+    for p in PK:
+        c = da.get(p['entity']) or {'entity': p['entity'], 'gruende': [], 'vermerk': None}
+        c = dict(c, gruende=list(c.get('gruende') or []) + [PREIS_GRUND], preisreihe=True)
+        c.pop('passt_nicht', None)
+        c['vorbelegbar'] = not p.get('frage')   # Zweitpruefer M2: ein Boersenpreis (Gegenprobe) wird nie still vorbelegt -- der Mensch waehlt ihn
+        vorn.append(c)
+    pe = {c['entity'] for c in vorn}
+    return vorn + [c for c in kand if c['entity'] not in pe]
+
+
+def preis_form(Z, eid):
+    """PREIS_WAHL_V1: die normierung fuer eine gewaehlte Preis-Entity -> {'reihe': 'preis', 'quelle': eid}, wenn ihre Attribute eine Preisreihe in einer
+    anderen als der Tibber-Form tragen (die Tibber-Form liest die App direkt); sonst None. Nur die Form der Attribute zaehlt (nicht die Uhrzeit)."""
+    m = _preis_modul()
+    if not PREIS_WAHL or m is None or not isinstance(Z, dict) or not isinstance(eid, str) or not eid.startswith('sensor.') or '.es_norm_' in eid:
+        return None
+    z = Z.get(eid)
+    if not isinstance(z, dict):
+        return None
+    try:
+        r = m.intervalle(z, _preis_jetzt()[1])
+    except Exception:   # noqa: BLE001
+        return None
+    return {'reihe': 'preis', 'quelle': eid} if r.get('form') not in (None, 'tibber') else None
+
+
+def preis_befund(Z, eid):
+    """PREIS_WAHL_V1, fuer feld_befund: eine Preis-Entity mit Reihe -> [] (gut) oder [(art, eid, text)] aus der normierten Reihe (heute nicht gedeckt: kein_wert;
+    Mittel unter NETTO_VERDACHT_CT: boerse, weich); None, wenn sie keine Reihe in anderer Form traegt (dann die alte Pruefung)."""
+    if preis_form(Z, eid) is None:
+        return None
+    m = _preis_modul()
+    j, tz = _preis_jetzt()
+    n = m.aus_zustand(Z.get(eid), j, tz)
+    if n.get('state') == 'unavailable':
+        return [('kein_wert', eid, '%s: %s' % (eid, (n.get('attributes') or {}).get('grund') or 'keine Preise f\u00fcr heute'))]
+    fr = m.gegenprobe(n)
+    if fr:
+        return [('boerse', eid, '%s: der Preis liegt heute im Mittel unter %d ct/kWh \u2013 das sieht nach dem reinen B\u00f6rsenpreis aus. Netzentgelt und Steuern fehlen dann, '
+                 'die Planung wird ungenauer. Passt das trotzdem, noch einmal auf den Knopf unten' % (eid, int(getattr(m, 'NETTO_VERDACHT_CT', 10))))]
+    return []

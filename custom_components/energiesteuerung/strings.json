@@ -130,6 +130,7 @@
       "griff_ohne_wahl": "This setting shows no options right now (see above). Please choose another one."
     },
     "abort": {
+      "neustart": "Auf dem Ger\u00e4t liegt schon die Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
       "keine_zustaende": "Home Assistant reports no state at all.",
       "rechenfehler": "The setup could not compute: {fehler}",
       "schreibfehler": "The draft could not be written: {fehler}",

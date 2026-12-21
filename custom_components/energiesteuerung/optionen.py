@@ -737,6 +737,8 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                 fehler['base'] = 'unbekannt'
             elif not liste and el[0] in andere:
                 fehler['base'] = 'doppelt'
+            elif k == getattr(_kern, 'PREIS_ROLLE', None) and _kern.preis_form(Z, el[0]) is not None:   # PREIS_WAHL_V1 (Zweitpruefer M1): hier wird nichts umgerechnet
+                fehler['base'], befund = 'anlage_hart', '- %s tr\u00e4gt die Preise in einer anderen Form. Bitte \u00fcber \u201eNeu konfigurieren\u201c w\u00e4hlen \u2013 dort rechnet die Einrichtung sie um.' % el[0]
             else:
                 bef = _kern.feld_befund(KAT, k, w, Z)
                 hart = [t for art, _x, t in bef if art in _kern.FELD_HART]

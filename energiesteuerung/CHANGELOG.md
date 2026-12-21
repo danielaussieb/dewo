@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.36.0
+
+- Im Preisfeld der Einrichtung stehen jetzt auch Entities oben, die die Preise f&uuml;r mehrere Stunden auf einmal liefern. Die App rechnet diese Preise selbst um. Sieht ein Preis nach reinem B&ouml;rsenpreis aus (im Mittel unter 10 ct), w&auml;hlt die Einrichtung ihn nicht von selbst vor und weist einmal darauf hin, denn Netzentgelt und Steuern fehlen dann in der Planung.
+- Die Einrichtung fragt zuerst nach Heizung und Warmwasser. Wer bei der Heizung &bdquo;Anders&ldquo; w&auml;hlt, bekommt keine Fragen zum Heizkreis.
+
 ## 0.35.0
 
 - Die Einrichtung fragt jetzt, ob Hausakku und W&auml;rmepumpe &uuml;ber ihre Hersteller-Integration in Home Assistant gestellt werden. Dann w&auml;hlst du je Aufgabe die passende Entity und ihren Wert aus, die wahrscheinlichsten stehen oben. Das Ergebnis steht im Entwurf, den du &uuml;bernimmst; die Standort-Datei musst du daf&uuml;r nicht von Hand anpassen.

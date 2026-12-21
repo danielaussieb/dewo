@@ -130,6 +130,7 @@
       "griff_ohne_wahl": "This setting shows no options right now (see above). Please choose another one."
     },
     "abort": {
+      "neustart": "Energy control {neu} is installed, but Home Assistant is still running {geladen}. Please restart Home Assistant (Settings \u2192 System \u2192 Restart) and open the setup again.",
       "keine_zustaende": "Home Assistant reports no state at all.",
       "rechenfehler": "The setup could not compute: {fehler}",
       "schreibfehler": "The draft could not be written: {fehler}",

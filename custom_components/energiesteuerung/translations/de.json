@@ -130,6 +130,7 @@
       "griff_ohne_wahl": "Diese Einstellung zeigt gerade keine Auswahl (siehe oben). Bitte eine andere w\u00e4hlen."
     },
     "abort": {
+      "neustart": "Auf dem Ger\u00e4t liegt schon die Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
       "keine_zustaende": "Home Assistant meldet keinen einzigen Zustand.",
       "rechenfehler": "Die Einrichtung konnte nicht rechnen: {fehler}",
       "schreibfehler": "Der Entwurf konnte nicht geschrieben werden: {fehler}",

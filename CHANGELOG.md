@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.33.0 (Integration) und 0.36.0 (App)
+
+- **Nach einem Update:** Wurde die Integration aktualisiert, Home Assistant aber nicht neu gestartet, l&auml;uft noch der alte Stand. Die Einrichtung (auch &bdquo;Neu konfigurieren&ldquo;) bricht dann ab und bittet, Home Assistant neu zu starten. Bisher erschienen dann leere oder falsche Texte. Das gilt f&uuml;r k&uuml;nftige Updates ab dieser Fassung; im Men&uuml; &bdquo;Konfigurieren&ldquo; gibt es den Hinweis noch nicht.
+- **Preis als Reihe:** Im Preisfeld der Einrichtung stehen jetzt auch Entities oben, die die Preise f&uuml;r mehrere Stunden auf einmal liefern. Die App rechnet diese Preise selbst um. Sieht ein Preis nach reinem B&ouml;rsenpreis aus (im Mittel unter 10 ct), w&auml;hlt die Einrichtung ihn nicht von selbst vor und weist einmal darauf hin, denn Netzentgelt und Steuern fehlen dann in der Planung. Unter &bdquo;Konfigurieren&ldquo; l&auml;sst sich so ein Preis nicht w&auml;hlen; dort steht ein Verweis auf &bdquo;Neu konfigurieren&ldquo;.
+- **Reihenfolge:** Die Einrichtung fragt zuerst nach Heizung und Warmwasser. Wer bei der Heizung &bdquo;Anders&ldquo; w&auml;hlt, bekommt keine Fragen zum Heizkreis.
+
 ## 1.32.0 (Integration) und 0.35.0 (App)
 
 - **Einrichtung mit Hausakku und W&auml;rmepumpe &uuml;ber Home Assistant:** Am Hausakku und an der W&auml;rmepumpe fragt die Einrichtung jetzt, ob sie &uuml;ber die Hersteller-Integration gestellt werden. Danach w&auml;hlst du je Aufgabe eine Entity und ihren Wert, die passendsten stehen oben. L&auml;sst du die Auswahl ganz leer und gehst zweimal auf Weiter, bleibt es beim bisherigen Weg (den Akku stellt dann niemand, die W&auml;rmepumpe l&auml;uft &uuml;ber ihren Kontakt).
