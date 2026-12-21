@@ -9,12 +9,44 @@ SCHREIB_URL_HA_V1 (07.12.2026, Buendel e4812d, RESTPLAN P4-A2): steht in der Umg
 Dienst-Aufruf (POST /api/services/...) dorthin -- gelesen wird weiter ueber die eigene Adresse (das Lesetor). Ohne SCHREIB_URL (Rechner) wie bisher.
 ZUSTAND_URL_V1 (09.12.2026, Buendel e5412a, Auftrag BAU_2026-12-47 A1): steht in der Umgebung ZUSTAND_URL (nur in der App, nur in einem Lauf, dessen
 Schreiber frei ist: das Schreibtor), geht ein POST /api/states/<eid> dorthin. Ohne ZUSTAND_URL wie bisher. Rueckweg: ein --zurueck e5412a.
+NORM_HA_V1 (20.12.2026, Thread Normierung, doku BAU_2026-12-70): traegt der Standort eine Normierung (anlage.json normierung), sind die
+Norm-Entities (sensor.es_norm_*, binary_sensor.es_norm_*) hier wie HA-Entities lesbar: zustaende() haengt sie an, zustand(eid) rechnet sie aus
+den Quellen, verlauf() bildet ihre Reihen aus den Reihen der Quellen -- nur, wenn die Gegenseite sie nicht schon liefert (das Lesetor rechnet sie
+selbst; dann gilt seine Antwort). Gerechnet wird in basis/norm.py. Ohne Normierung, ohne lesbaren Standort oder mit NORM_HA = False: wie bisher.
 """
 import json
 import os
 import urllib.error
 import urllib.parse
 import urllib.request
+
+NORM_HA = True   # NORM_HA_V1. Rueckweg: sed -i 's/^NORM_HA = True/NORM_HA = False/' basis/ha.py
+
+
+def _norm_spec():
+    """NORM_HA_V1: -> (norm-Modul, {norm_eid: (schluessel, form, eintrag)}) dieses Standorts; (None, {}) ohne Normierung oder ohne Standort.
+    Eine kaputte Normierung gibt {} (die Norm-Entities fehlen dann -- fail-safe; pruefe() nennt den Fehler)."""
+    if not NORM_HA:
+        return None, {}
+    try:
+        try:
+            from . import anlage as _a
+        except ImportError:
+            import anlage as _a
+        _n = getattr(_a, '_norm', None)   # derselbe Lader wie anlage.py (basis/norm.py neben der Datei)
+        if _n is None:
+            return None, {}
+        return _n, _a.norm_quellen()
+    except Exception:
+        return None, {}
+
+
+def _tz(name):
+    try:
+        import zoneinfo
+        return zoneinfo.ZoneInfo(name) if name else None
+    except Exception:
+        return None
 
 
 class HA:
@@ -72,8 +104,7 @@ class HA:
     def konfig(self):
         return self.json('/api/config')
 
-    def zustand(self, eid):
-        """-> dict (state, attributes, last_changed, ...) oder None bei 404."""
+    def _zustand_roh(self, eid):
         try:
             return self.json('/api/states/' + eid)
         except urllib.error.HTTPError as x:
@@ -81,9 +112,45 @@ class HA:
                 return None
             raise
 
+    def zustand(self, eid):
+        """-> dict (state, attributes, last_changed, ...) oder None bei 404. NORM_HA_V1: eine Norm-Entity, die die Gegenseite nicht kennt, aus den Quellen."""
+        z = self._zustand_roh(eid)
+        if z is not None or not str(eid).split('.', 1)[-1].startswith('es_norm_'):
+            return z
+        n, sp = _norm_spec()
+        if eid not in sp:
+            return None
+        k, f, e = sp[eid]
+        Z = {q: self._zustand_roh(q) for q in n.quellen(f)}
+        return n.zustaende_dazu(Z, {eid: sp[eid]}, **self._norm_zeit(n, {eid: sp[eid]}))[eid]
+
+    def _norm_zeit(self, n, sp):
+        """NORM_HA_V1: -> {basis, jetzt, tz} fuer norm.zustaende_dazu (basis nur, wenn ein zaehler tag dabei ist; ein Fehler dabei: ohne basis)."""
+        import datetime as _dt
+        jetzt = _dt.datetime.now(_dt.timezone.utc)
+        tz = None
+        try:
+            tz = _tz((self.konfig() or {}).get('time_zone'))
+        except Exception:
+            tz = None
+        basis = None
+        zq = n.zaehler_quellen(sp)
+        if zq and tz is not None:   # ohne Zeitzone keine Mitternacht: zaehler tag bleibt unavailable
+            try:
+                m = n.mitternacht(jetzt, tz)
+                basis = n.basis_aus_verlauf(self._verlauf_roh(zq, m, m + _dt.timedelta(seconds=1), True, True, False))   # nur der Stand um 00:00 (wie das Lesetor)
+            except Exception:
+                basis = None
+        return {'basis': basis, 'jetzt': jetzt, 'tz': tz}
+
     def zustaende(self):
-        """Sammel-GET: alle Zustaende -> {entity_id: zustand}"""
-        return {z['entity_id']: z for z in (self.json('/api/states') or []) if isinstance(z, dict) and 'entity_id' in z}
+        """Sammel-GET: alle Zustaende -> {entity_id: zustand}. NORM_HA_V1: dazu die Norm-Entities, die die Gegenseite nicht schon liefert."""
+        Z = {z['entity_id']: z for z in (self.json('/api/states') or []) if isinstance(z, dict) and 'entity_id' in z}
+        n, sp = _norm_spec()
+        fehlt = {e: v for e, v in sp.items() if e not in Z}
+        if fehlt:
+            Z.update(n.zustaende_dazu(Z, fehlt, **self._norm_zeit(n, fehlt)))
+        return Z
 
     def setze(self, eid, state, attributes):
         """POST /api/states/<eid> -> Antworttext"""
@@ -98,7 +165,43 @@ class HA:
 
     def verlauf(self, eids, start, ende, minimal=True, ohne_attribute=True, alle_wechsel=False):
         """GET /api/history/period/<start>?filter_entity_id=..&end_time=.. -- start/ende sind zeitzonenbewusste datetime;
-        beide gequotet. -> Liste je Entity (wie HA)."""
+        beide gequotet. -> Liste je Entity (wie HA). NORM_HA_V1: Norm-Entities aus den Reihen ihrer Quellen, wenn die Gegenseite sie nicht liefert."""
+        if isinstance(eids, str):
+            eids = [eids]
+        n, sp = _norm_spec()
+        gefragt = [e for e in eids if e in sp]
+        if not gefragt:
+            return self._verlauf_roh(eids, start, ende, minimal, ohne_attribute, alle_wechsel)
+        a = self._verlauf_roh(eids, start, ende, minimal, ohne_attribute, alle_wechsel)
+        da = {L[0].get('entity_id') for L in a if isinstance(L, list) and L and isinstance(L[0], dict)}
+        if all(e in da for e in gefragt):
+            return a   # die Gegenseite (Lesetor) hat sie gerechnet
+        neu, _ = n.verlauf_eids(eids, sp)
+        b = self._verlauf_roh(neu, start, ende, minimal, ohne_attribute, alle_wechsel)
+        ein = {}
+        for e in gefragt:
+            for q in n.quellen(sp[e][1]):
+                if q not in ein:
+                    z = self._zustand_roh(q)
+                    ein[q] = ((z or {}).get('attributes') or {}).get('unit_of_measurement') if isinstance(z, dict) else None
+        tz = None
+        try:
+            tz = _tz((self.konfig() or {}).get('time_zone'))
+        except Exception:
+            tz = None
+        ab = None
+        tag_ = [e for e in gefragt if (sp[e][1] or {}).get('zaehler') == 'tag']
+        if tag_ and tz is not None:   # zaehler tag: die Quellen ab Mitternacht des ersten Tags (eigene Anfrage), geschnitten bei start
+            qs_ = []
+            for e in tag_:
+                for q in n.quellen(sp[e][1]):
+                    if q not in qs_:
+                        qs_.append(q)
+            b = (b if isinstance(b, list) else []) + (self._verlauf_roh(qs_, n.mitternacht(start, tz), ende, minimal, ohne_attribute, alle_wechsel) or [])
+            ab = start
+        return n.verlauf_bilden(b, eids, sp, ein, minimal, ohne_attribute, tz, ab)
+
+    def _verlauf_roh(self, eids, start, ende, minimal=True, ohne_attribute=True, alle_wechsel=False):
         if isinstance(eids, str):
             eids = [eids]
         teile = ['filter_entity_id=' + ','.join(eids), 'end_time=' + urllib.parse.quote(ende.isoformat())]

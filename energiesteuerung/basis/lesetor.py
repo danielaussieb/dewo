@@ -80,6 +80,34 @@ import time
 import urllib.parse
 
 FASSUNG = 'LESETOR_V3'
+NORM_TOR = True                        # NORM_TOR_V1 (20.12.2026, doku BAU_2026-12-70): --norm-anlage DIR rechnet die Norm-Entities des Standorts
+                                       # (basis/norm.py) bei GET /api/states/<norm-eid>, im Listen-GET und in /api/history. False: wie V3.
+NORM_TOR_FASSUNG = 'NORM_TOR_V1'
+
+
+def _norm_laden():
+    """NORM_V1: basis/norm.py neben dieser Datei -- als Paket-Teil, sonst ueber den Pfad (der Verteiler und Gates laden basis-Dateien per
+    Dateipfad, ohne Paket); fehlt die Datei (allein kopiert), None: ohne Normierung im Standort aendert sich nichts, mit ihr nennt pruefe() es."""
+    try:
+        from . import norm as n
+        return n
+    except ImportError:
+        pass
+    import importlib.util as _ilu
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'norm.py')
+    m = sys.modules.get('es_basis_norm')
+    if m is not None and getattr(m, '__file__', None) == p:
+        return m
+    if not os.path.isfile(p):
+        return None
+    sp = _ilu.spec_from_file_location('es_basis_norm', p)
+    m = _ilu.module_from_spec(sp)
+    sp.loader.exec_module(m)
+    sys.modules['es_basis_norm'] = m
+    return m
+
+
+_norm = _norm_laden()   # NORM_TOR_V1
 ZUGANG_FD = True                       # ZUGANG_FD_V1: --zugang-fd N (False: Option abgewiesen, rc 2 -- wie V2, das sie nicht kannte)
 NICHT_AUSLESBAR = True                 # NICHT_AUSLESBAR_V1: prctl(PR_SET_DUMPABLE, 0) im Dienst (False: wie V2)
 EVCC_LESEN = True                      # EVCC_LESEN_V1: --evcc oeffnet den lesenden evcc-Weg (False: --evcc nicht beachtet, kein Port, wie V2)
@@ -711,11 +739,18 @@ class _EvccServer(_Server):
     grenze = GLEICHZEITIG_EVCC
 
 
+def _hist_start(pfad):
+    """/api/history/period[/<start>] -> start (aware datetime); ohne start wie HA: jetzt minus ein Tag."""
+    r = pfad[len('/api/history/period'):].lstrip('/')
+    t = _norm._zeit(urllib.parse.unquote(r)) if r else None
+    return t if t is not None else dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=1)
+
+
 class Tor:
     """Das Tor im Prozess: zwei Lauscher (Tor fest auf Loopback, Auskunft einstellbar). log: Funktion fuer eine Zeile (Vorgabe stdout)."""
 
     def __init__(self, ziel, token, ablage, port=8771, port_auskunft=8772, bind_auskunft='0.0.0.0', dateien=None, zeitlimit=55, log=None,
-                 overlay=True, evcc=None, evcc_port=EVCC_PORT, zugang_weg=None, evcc_quelle=None, evcc_grund=None):
+                 overlay=True, evcc=None, evcc_port=EVCC_PORT, zugang_weg=None, evcc_quelle=None, evcc_grund=None, norm_anlage=None):
         u = urllib.parse.urlsplit(ziel)
         try:
             u.port                                     # wirft bei ':abc' oder ausserhalb 0..65535
@@ -779,6 +814,15 @@ class Tor:
         self.zugang_weg = zugang_weg          # ZUGANG_FD_V1: 'fd' | 'umgebung' (Dienst); None im Prozess (Selbsttest)
         self._server = []
         self._threads = []
+        # NORM_TOR_V1: der Ordner mit anlage.json und katalog.json des Standorts (nur gelesen); None/Schalter aus: keine Norm-Entities
+        self.norm_dir = os.path.abspath(norm_anlage) if (norm_anlage and NORM_TOR and _norm is not None) else None
+        self._norm_c = {}                      # pfad -> (mtime_ns, groesse, dict)
+        self._norm_basis = {}                  # (eid, datum) -> Stand um Mitternacht
+        self._norm_tz = (0.0, None)            # (Zeit, tzinfo) aus /api/config, eine Stunde gemerkt
+        self.norm = {'fassung': NORM_TOR_FASSUNG, 'an': self.norm_dir is not None, 'eids': [], 'einzeln': 0, 'liste': 0, 'verlauf': 0, 'fehler': 0,
+                     'letzter_fehler': None if (self.norm_dir or not norm_anlage) else
+                     {'zeit': jetzt_iso(), 'grund': 'basis/norm.py fehlt neben dem Lesetor' if _norm is None else 'NORM_TOR aus'}}
+        self.norm_gewollt = bool(norm_anlage)
 
     def __repr__(self):
         return 'Tor(%s)' % self.ziel_host      # nie das Token
@@ -844,7 +888,160 @@ class Tor:
                     'ablage': sorted(self.ablage)[:MAX_ABLAGE_EIDS], 'dateien': sorted(self.dateien), 'overlay': ov,
                     'ws': dict(self.ws, erlaubt=list(WS_LESEN)),
                     'schutz': {'dumpable': ist_auslesbar(), 'zugang_weg': self.zugang_weg},   # NICHT_AUSLESBAR_V1: jetzt nachgelesen
-                    'evcc': dict(self.evcc, letzter=dict(self.evcc['letzter']) if self.evcc['letzter'] else None)}
+                    'evcc': dict(self.evcc, letzter=dict(self.evcc['letzter']) if self.evcc['letzter'] else None),
+                    **({'norm': dict(self.norm, eids=list(self.norm['eids']))} if self.norm_gewollt else {})}   # NORM_TOR_V1: nur mit --norm-anlage
+
+    # -------------------------------------------------- Norm-Entities (NORM_TOR_V1)
+    def _norm_json(self, name):
+        p = os.path.join(self.norm_dir, name)
+        st = os.stat(p)
+        c = self._norm_c.get(p)
+        if c and c[0] == st.st_mtime_ns and c[1] == st.st_size:
+            return c[2]
+        with open(p, encoding='utf-8') as f:
+            d = json.load(f)
+        self._norm_c[p] = (st.st_mtime_ns, st.st_size, d)
+        return d
+
+    def norm_spec(self):
+        """-> {norm_eid: (schluessel, form, eintrag)} des Standorts; {} ohne --norm-anlage, ohne Normierung oder wenn die Dateien nicht lesbar sind
+        (dann fehlen die Norm-Entities: der Leser sieht 404 bzw. keinen Eintrag -- fail-safe, Grund in der Auskunft)."""
+        if not self.norm_dir:
+            return {}
+        try:
+            sp = _norm.spec_aus(self._norm_json('anlage.json'), self._norm_json('katalog.json'))
+        except Exception as e:
+            self.norm_fehler('Standort nicht lesbar (%s)' % type(e).__name__)
+            return {}
+        with self.lock:
+            self.norm['eids'] = sorted(sp)
+        return sp
+
+    def norm_fehler(self, grund):
+        with self.lock:
+            self.norm['fehler'] += 1
+            self.norm['letzter_fehler'] = {'zeit': jetzt_iso(), 'grund': sauber(grund, 160)}
+
+    def _norm_json_holen(self, pfad, query=''):
+        """GET an HA -> JSON oder None (kein 200, kaputt). Wirft wie weiter()."""
+        st, _ct, b = self.weiter('GET', pfad, query, None)
+        if st != 200:
+            return None
+        try:
+            return json.loads(b.decode('utf-8'))
+        except (ValueError, UnicodeError):
+            return None
+
+    def norm_tz(self):
+        t, tz = self._norm_tz
+        if time.time() - t < (3600 if tz is not None else 60):   # Zweitpruefer: eine unbekannte Zone nur kurz merken
+            return tz
+        tz = None
+        try:
+            import zoneinfo
+            c = self._norm_json_holen('/api/config')
+            tz = zoneinfo.ZoneInfo(c['time_zone']) if isinstance(c, dict) and c.get('time_zone') else None
+        except Exception:
+            tz = None
+        self._norm_tz = (time.time(), tz)
+        return tz
+
+    def norm_zeit(self, sp):
+        """-> {basis, jetzt, tz} fuer norm.zustaende_dazu; basis (Stand um Mitternacht) je Tag gemerkt, nur fuer zaehler tag."""
+        jetzt = dt.datetime.now(dt.timezone.utc)
+        tz = self.norm_tz()
+        zq = _norm.zaehler_quellen(sp)
+        basis = None
+        if zq and tz is not None:   # ohne Zeitzone keine Mitternacht: zaehler tag bleibt unavailable (Grund 'Stand um Mitternacht unbekannt')
+            m = _norm.mitternacht(jetzt, tz)
+            tag = m.date().isoformat()
+            fehlt = [q for q in zq if (q, tag) not in self._norm_basis]
+            if fehlt:
+                q_ = 'filter_entity_id=%s&end_time=%s&minimal_response&no_attributes' % (','.join(fehlt), urllib.parse.quote((m + dt.timedelta(seconds=1)).isoformat()))
+                a = self._norm_json_holen('/api/history/period/' + urllib.parse.quote(m.isoformat()), q_)
+                for e, v in _norm.basis_aus_verlauf(a).items():
+                    self._norm_basis[(e, tag)] = v
+                for k in [k for k in self._norm_basis if k[1] != tag]:
+                    del self._norm_basis[k]
+            basis = {q: self._norm_basis.get((q, tag)) for q in zq}
+        return {'basis': basis, 'jetzt': jetzt, 'tz': tz}
+
+    def norm_einzeln(self, eid, sp):
+        """GET /api/states/<norm-eid> -> Bytes des Zustands (aus den Quellen, je eine Anfrage an HA). Wirft wie weiter()."""
+        k, f, e = sp[eid]
+        Z = {}
+        for q in _norm.quellen(f):
+            z = self._norm_json_holen('/api/states/' + q)
+            if isinstance(z, dict):
+                Z[q] = z
+        z = _norm.zustaende_dazu(Z, {eid: sp[eid]}, **self.norm_zeit({eid: sp[eid]}))[eid]
+        with self.lock:
+            self.norm['einzeln'] += 1
+        return json.dumps(z, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
+
+    def norm_liste(self, b, sp):
+        """Listen-Antwort (bytes, schon mit Overlay) -> bytes mit den Norm-Entities hinten angehaengt (nur die, die die Liste nicht traegt);
+        alle anderen Bytes unveraendert. ValueError, wenn die Liste nicht zu lesen ist."""
+        L = json.loads(b.decode('utf-8'))
+        if not isinstance(L, list):
+            raise ValueError('keine Liste')
+        Z = {x['entity_id']: x for x in L if isinstance(x, dict) and isinstance(x.get('entity_id'), str)}
+        neu = _norm.zustaende_dazu(Z, {e: v for e, v in sp.items() if e not in Z}, **self.norm_zeit(sp))
+        if not neu:
+            return b
+        s = b.decode('utf-8').rstrip(' \t\r\n')
+        if not s.endswith(']'):
+            raise ValueError('Liste kaputt')
+        teil = ','.join(json.dumps(neu[e], ensure_ascii=False, separators=(',', ':')) for e in sorted(neu))
+        with self.lock:
+            self.norm['liste'] += 1
+        return (s[:-1] + (',' if Z or L else '') + teil + ']').encode('utf-8')
+
+    def norm_verlauf(self, pfad, query, sp):
+        """GET /api/history/period... mit Norm-Entities in filter_entity_id -> (status, bytes): HA mit den Quellen gefragt, die Reihen der
+        Norm-Entities daraus gebildet; None, wenn keine Norm-Entity gefragt ist. Wirft wie weiter()."""
+        teile = query.split('&') if query else []
+        idx = [i for i, t in enumerate(teile) if t.startswith('filter_entity_id=')]
+        if len(idx) != 1:
+            return None
+        eids = [x for x in urllib.parse.unquote(teile[idx[0]][len('filter_entity_id='):]).split(',') if x]
+        if not any(e in sp for e in eids):
+            return None
+        neu, gefragt = _norm.verlauf_eids(eids, sp)
+        teile[idx[0]] = 'filter_entity_id=' + ','.join(neu)
+        st, _ct, b = self.weiter('GET', pfad, '&'.join(teile), None)
+        if st != 200:
+            return st, b
+        a = json.loads(b.decode('utf-8'))
+        ein = {}
+        for e in gefragt:
+            for q in _norm.quellen(sp[e][1]):
+                if q not in ein:
+                    z = self._norm_json_holen('/api/states/' + q)
+                    ein[q] = ((z.get('attributes') or {}).get('unit_of_measurement')) if isinstance(z, dict) and isinstance(z.get('attributes'), dict) else None
+        flags = {t.split('=', 1)[0] for t in teile}
+        tz = self.norm_tz()
+        ab = None
+        tag_ = [e for e in gefragt if (sp[e][1] or {}).get('zaehler') == 'tag'] if isinstance(gefragt, list) else []
+        if tag_ and tz is not None:   # Zweitpruefer: zaehler tag braucht die Quellen ab Mitternacht des ersten Tags -- eigene Anfrage, die anderen Reihen bleiben wie gefragt
+            ab = _hist_start(pfad)
+            ende = next((urllib.parse.unquote(t[len('end_time='):]) for t in teile if t.startswith('end_time=')), None)
+            ende = _norm._zeit(ende) if ende else ab + dt.timedelta(days=1)   # HA: ohne end_time ein Tag ab start
+            qs_ = []
+            for e in tag_:
+                for q in _norm.quellen(sp[e][1]):
+                    if q not in qs_:
+                        qs_.append(q)
+            m = _norm.mitternacht(ab, tz)
+            t2 = ['filter_entity_id=' + ','.join(qs_), 'end_time=' + urllib.parse.quote(ende.isoformat())] + [t for t in teile if t.split('=', 1)[0] in ('minimal_response', 'no_attributes')]
+            st2, _ct2, b2 = self.weiter('GET', '/api/history/period/' + urllib.parse.quote(m.isoformat()), '&'.join(t2), None)
+            if st2 != 200:
+                return st2, b2
+            a = (a if isinstance(a, list) else []) + json.loads(b2.decode('utf-8'))   # spaeter gewinnt: die Quellen ab Mitternacht
+        V = _norm.verlauf_bilden(a, eids, sp, ein, 'minimal_response' in flags, 'no_attributes' in flags, tz, ab)
+        with self.lock:
+            self.norm['verlauf'] += 1
+        return 200, json.dumps(V, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
     def _wirksam(self, eid, jetzt):
         """(unter self.lock) -> (Zustand, Bytes), die jetzt gelten: nach Ablauf des Verfalls die Form von HA fuer einen abgelaufenen Sensor."""
@@ -1400,6 +1597,29 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                     tor.fehler(m, pfad, 'Overlay verworfen (Inhalt unzulaessig)')
                     return self._antwort(502, {'message': SPIEGEL_TEXT})
                 return self._antwort(200, ob, 'application/json')
+        sp = tor.norm_spec() if (tor.norm_dir and m == 'GET') else {}   # NORM_TOR_V1
+        if sp and (eid in sp or pfad.startswith('/api/history/period')):
+            try:
+                if eid in sp:
+                    r_ = (200, tor.norm_einzeln(eid, sp))
+                else:
+                    r_ = tor.norm_verlauf(pfad, query, sp)
+            except _Spiegel:
+                tor.fehler(m, pfad, 'Antwort verworfen (Inhalt unzulaessig)')
+                return self._antwort(502, {'message': SPIEGEL_TEXT})
+            except (socket.timeout, TimeoutError):
+                tor.fehler(m, pfad, 'Zeitablauf %s s' % tor.zeitlimit)
+                return self._antwort(504, {'message': 'Lesetor: Home Assistant antwortet nicht (Zeitablauf)'})
+            except (OSError, http.client.HTTPException, ValueError, UnicodeError, AttributeError, TypeError, KeyError) as e:
+                tor.norm_fehler('Norm-Entity nicht gebildet: %s' % type(e).__name__)
+                return self._antwort(502, {'message': 'Lesetor: Norm-Entity nicht gebildet (%s)' % type(e).__name__})
+            if r_ is not None:
+                if tor.spiegelt(r_[1]):
+                    tor.fehler(m, pfad, 'Antwort verworfen (Inhalt unzulaessig)')
+                    return self._antwort(502, {'message': SPIEGEL_TEXT})
+                with tor.lock:
+                    tor.zaehler['gelesen'] += 1
+                return self._antwort(r_[0], r_[1], 'application/json')
         body = None
         if m == 'POST':
             body, f = self._koerper(MAX_TEMPLATE)
@@ -1434,6 +1654,22 @@ class _Handler(http.server.BaseHTTPRequestHandler):
                 with tor.lock:
                     tor.ov_zaehler['liste'] += 1
                 b = b2
+        if sp and m == 'GET' and pfad == '/api/states' and st == 200:   # NORM_TOR_V1: die Norm-Entities hinten an die Liste
+            try:
+                b3 = tor.norm_liste(b, sp)
+                if len(b3) > MAX_ANTWORT:
+                    raise ValueError('Liste mit Norm-Entities groesser %d B' % MAX_ANTWORT)
+            except _Spiegel:
+                tor.fehler(m, pfad, 'Antwort verworfen (Inhalt unzulaessig)')
+                return self._antwort(502, {'message': SPIEGEL_TEXT})
+            except (socket.timeout, TimeoutError, OSError, http.client.HTTPException, ValueError, UnicodeError, AttributeError, TypeError, KeyError) as e:
+                tor.norm_fehler('Liste ohne Norm-Entities: %s' % type(e).__name__)   # ohne sie ausliefern hiesse: die Rolle fehlt still
+                return self._antwort(502, {'message': 'Lesetor: Liste nicht mit den Norm-Entities zusammenfuehrbar (%s)' % type(e).__name__})
+            if b3 is not b:
+                if tor.spiegelt(b3):
+                    tor.fehler(m, pfad, 'Antwort verworfen (Inhalt unzulaessig)')
+                    return self._antwort(502, {'message': SPIEGEL_TEXT})
+                b = b3
         return self._antwort(st, b, ct)
 
     def _ws(self):
@@ -1680,7 +1916,7 @@ def dienst(a):
         return 2
     try:
         tor = Tor(a.ziel, tok, a.ablage, a.port, a.port_auskunft, a.bind_auskunft, dat, a.zeitlimit, overlay=not a.kein_overlay,
-                  evcc=evcc, evcc_port=a.evcc_port, zugang_weg=weg, evcc_quelle=quelle, evcc_grund=e_grund)
+                  evcc=evcc, evcc_port=a.evcc_port, zugang_weg=weg, evcc_quelle=quelle, evcc_grund=e_grund, norm_anlage=a.norm_anlage)
         tor.evcc_frist = a.evcc_frist
         tor.start()
     except Exception as e:
@@ -1751,6 +1987,7 @@ class _Attrappe:
         self.log = []
         self.liste, self.liste_status = None, 200
         self.ws_log, self.ws_zugang = [], None      # V2 WS_LESEN_V1: was die WS-Seite der Attrappe sah; der Zugang, den sie annimmt
+        self.zust, self.verlauf = {}, None          # NORM_TOR_V1: Quellen-Zustaende {eid: obj}; Verlauf-Funktion(pfad) -> Liste
         at = self
 
         class H(http.server.BaseHTTPRequestHandler):
@@ -1784,7 +2021,11 @@ class _Attrappe:
                     self.wfile.write(roh[p])
                     self.close_connection = True
                     return
-                if p == '/api/states/sensor.pruef_spiegel':
+                if p.startswith('/api/states/') and p[len('/api/states/'):] in at.zust:   # NORM_TOR_V1
+                    st, out = 200, at.zust[p[len('/api/states/'):]]
+                elif p.startswith('/api/history/period') and at.verlauf is not None:
+                    st, out = 200, at.verlauf(p)
+                elif p == '/api/states/sensor.pruef_spiegel':
                     st, out = 200, {'gesehen': auth}
                 elif p == '/api/states/sensor.pruef_spiegel500':
                     st, out, ct = 500, ('<html>Fehler: Zugang %s</html>' % auth.split(' ')[-1]).encode(), 'text/html'
@@ -3368,6 +3609,108 @@ def selbsttest():
         finally:
             if p.poll() is None:
                 p.kill()
+
+        # ---- NORM_TOR_V1: Norm-Entities aus den Quellen (doku BAU_2026-12-70)
+        na = os.path.join(td, 'norm')
+        os.makedirs(na)
+        kat = {'eintraege': {'netz.w': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'W', 'text': 'Netz'},
+                             'pv.heute_kwh': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': 'kWh', 'text': 'PV heute'}}}
+        anl = {'normierung': {'netz.w': {'paar': ['sensor.q_bezug', 'sensor.q_einsp']}, 'pv.heute_kwh': {'quelle': 'sensor.q_pv_ges', 'zaehler': 'tag'}}}
+        for n_, d_ in (('katalog.json', kat), ('anlage.json', anl)):
+            with open(os.path.join(na, n_), 'w', encoding='utf-8') as f_:
+                json.dump(d_, f_)
+        T0 = '2026-12-20T12:00:00+00:00'
+
+        def zq(e, st_, u):
+            return {'entity_id': e, 'state': st_, 'attributes': {'unit_of_measurement': u}, 'last_changed': T0, 'last_updated': T0}
+        at.zust.update({'sensor.q_bezug': zq('sensor.q_bezug', '1.2', 'kW'), 'sensor.q_einsp': zq('sensor.q_einsp', '300', 'W'),
+                        'sensor.q_pv_ges': zq('sensor.q_pv_ges', '12500', 'Wh')})
+        vl = []
+
+        def verlauf_(p_):
+            vl.append(p_)
+            if 'sensor.q_pv_ges' in p_ and 'end_time' in p_:   # Stand um Mitternacht
+                return [[{'entity_id': 'sensor.q_pv_ges', 'state': '10000', 'last_changed': '2026-12-20T00:00:00+00:00'}]]
+            return [[dict(zq('sensor.q_bezug', '1.0', 'kW'), last_changed='2026-12-20T10:00:00+00:00', last_updated='2026-12-20T10:00:00+00:00'),
+                     {'state': '2.0', 'last_changed': '2026-12-20T11:00:00+00:00'}],
+                    [dict(zq('sensor.q_einsp', '0', 'W'), last_changed='2026-12-20T10:00:00+00:00', last_updated='2026-12-20T10:00:00+00:00')],
+                    [{'entity_id': 'sensor.pruef_da', 'state': '1', 'last_changed': '2026-12-20T10:00:00+00:00'}]]
+        at.verlauf = verlauf_
+        t0_ = Tor('http://127.0.0.1:%d/' % at.port, echt, os.path.join(td, 'ablage_0'), 0, 0, '127.0.0.1', {}, zeitlimit=2, log=logz.append,
+                  overlay=False).start()
+        try:
+            st, h, b = q('GET', '/api/states/sensor.es_norm_netz_w', port=t0_.port)
+            st2, h2, b2 = q('GET', '/lesetor/zustand', port=t0_.port_auskunft)
+            ck('NORM ohne --norm-anlage: Norm-Entity unbekannt (404 von HA durch), keine Norm-Auskunft', st == 404 and st2 == 200
+               and 'norm' not in json.loads(b2), (st, st2))
+        finally:
+            t0_.stop()
+        tn = Tor('http://127.0.0.1:%d/' % at.port, echt, os.path.join(td, 'ablage_n'), 0, 0, '127.0.0.1', {}, zeitlimit=2, log=logz.append,
+                 overlay=False, norm_anlage=na).start()
+        try:
+            PN = tn.port
+            sieh = neu()
+            st, h, b = q('GET', '/api/states/sensor.es_norm_netz_w', port=PN)
+            j = json.loads(b) if st == 200 else {}
+            L = sieh()
+            ck('NORM einzeln paar kW/W: 1,2 kW - 300 W = 900 W', st == 200 and j.get('state') == '900.0' and j['attributes'].get('unit_of_measurement') == 'W'
+               and j.get('entity_id') == 'sensor.es_norm_netz_w', (st, b[:200]))
+            ck('NORM einzeln: an HA nur GET der Quellen (kein Verlauf ohne zaehler tag)', all(x['m'] == 'GET' for x in L)
+               and {x['p'] for x in L} <= {'/api/states/sensor.q_bezug', '/api/states/sensor.q_einsp', '/api/config'}
+               and '/api/states/sensor.es_norm_netz_w' not in {x['p'] for x in L}, [x['p'] for x in L])
+            ck('NORM einzeln: Zeit der Quellen', j.get('last_updated') == T0, j.get('last_updated'))
+            st, h, b = q('GET', '/api/states/sensor.es_norm_pv_heute_kwh', port=PN)
+            j = json.loads(b) if st == 200 else {}
+            ck('NORM zaehler tag Wh: 12500 Wh - 10000 Wh um 00:00 = 2,5 kWh', st == 200 and j.get('state') == '2.5', (st, b[:200]))
+            ck('NORM zaehler tag: Mitternacht per Verlauf gefragt', any('sensor.q_pv_ges' in v and 'end_time' in v for v in vl), vl)
+            n_v = len(vl)
+            st, h, b = q('GET', '/api/states/sensor.es_norm_pv_heute_kwh', port=PN)
+            ck('NORM zaehler tag: Mitternacht je Tag gemerkt (kein zweiter Verlauf)', st == 200 and len(vl) == n_v, vl[n_v:])
+            roh_ = json.dumps([zq('sensor.q_bezug', '1.2', 'kW'), zq('sensor.q_einsp', '300', 'W'), {'entity_id': 'sensor.pruef_da', 'state': '1'}]).encode()
+            at.liste, at.liste_status = roh_, 200
+            st, h, b = q('GET', '/api/states', port=PN)
+            Lj = json.loads(b) if st == 200 else []
+            ids_ = [x.get('entity_id') for x in Lj]
+            ck('NORM Liste: Norm-Entities hinten an, Rest unveraendert', st == 200 and ids_[:3] == ['sensor.q_bezug', 'sensor.q_einsp', 'sensor.pruef_da']
+               and sorted(ids_[3:]) == ['sensor.es_norm_netz_w', 'sensor.es_norm_pv_heute_kwh'] and Lj[:3] == json.loads(roh_), ids_)
+            ck('NORM Liste: Wert aus der Liste (1,2 kW - 300 W)', any(x.get('entity_id') == 'sensor.es_norm_netz_w' and x.get('state') == '900.0' for x in Lj))
+            at.liste = None
+            sieh = neu()
+            hq_ = '/api/history/period/2026-12-20T09%3A00%3A00%2B00%3A00?filter_entity_id=sensor.es_norm_netz_w,sensor.pruef_da&minimal_response&no_attributes'
+            st, h, b = q('GET', hq_, port=PN)
+            V = json.loads(b) if st == 200 else []
+            Lh = [x for x in sieh() if x['p'].startswith('/api/history')]
+            ck('NORM Verlauf: HA mit den Quellen statt der Norm-Entity gefragt', len(Lh) == 1 and 'sensor.q_bezug' in urllib.parse.unquote(Lh[0]['p'])
+               and 'sensor.q_einsp' in urllib.parse.unquote(Lh[0]['p']) and 'es_norm' not in Lh[0]['p'], [x['p'] for x in Lh])
+            vn = [L_ for L_ in V if L_ and L_[0].get('entity_id') == 'sensor.es_norm_netz_w']
+            ck('NORM Verlauf: Reihe der Norm-Entity in W (1000, 2000), Quellen nicht mit, pruef_da durch',
+               len(V) == 2 and len(vn) == 1 and [x['state'] for x in vn[0]] == ['1000.0', '2000.0']
+               and any(L_ and L_[0].get('entity_id') == 'sensor.pruef_da' for L_ in V), V)
+            at.zust['sensor.q_einsp'] = zq('sensor.q_einsp', 'unavailable', 'W')
+            st, h, b = q('GET', '/api/states/sensor.es_norm_netz_w', port=PN)
+            j = json.loads(b) if st == 200 else {}
+            ck('NORM Quelle unavailable: Norm-Entity unavailable mit Grund', st == 200 and j.get('state') == 'unavailable' and j['attributes'].get('grund'), b[:200])
+            at.zust['sensor.q_einsp'] = zq('sensor.q_einsp', echt, 'W')
+            st, h, b = q('GET', '/api/states/sensor.es_norm_netz_w', port=PN)
+            ck('NORM Spiegel: Zugang in einer Quelle -> 502, nicht ausgeliefert', st == 502 and echt.encode() not in b, (st, b[:120]))
+            at.zust['sensor.q_einsp'] = zq('sensor.q_einsp', '300', 'W')
+            st, h, b = q('GET', '/lesetor/zustand', port=tn.port_auskunft)
+            a_ = (json.loads(b) if st == 200 else {}).get('norm') or {}
+            ck('NORM Auskunft: Fassung, eids, Zaehler', a_.get('fassung') == NORM_TOR_FASSUNG and a_.get('an') is True
+               and a_.get('eids') == ['sensor.es_norm_netz_w', 'sensor.es_norm_pv_heute_kwh'] and a_.get('einzeln', 0) >= 3 and a_.get('liste') == 1
+               and a_.get('verlauf') == 1, a_)
+            with open(os.path.join(na, 'anlage.json'), 'w', encoding='utf-8') as f_:
+                f_.write('{kaputt')
+            f0 = tn.norm['fehler']
+            st, h, b = q('GET', '/api/states/sensor.es_norm_netz_w', port=PN)
+            ck('NORM Standort kaputt: Norm-Entity fehlt (404), Fehler gezaehlt', st == 404 and tn.norm['fehler'] > f0, (st, tn.norm))
+            sieh = neu()
+            st, h, b = q('GET', '/api/states/sensor.pruef_da', port=PN)
+            ck('NORM Standort kaputt: sonstiges Lesen unveraendert', st == 200 and len(sieh()) == 1)
+        finally:
+            tn.stop()
+            at.zust.clear()
+            at.verlauf = None
     finally:
         at.stop()
         ev.stop()
@@ -3393,6 +3736,7 @@ def main(argv=None):
     ap.add_argument('--evcc-port', type=int, default=EVCC_PORT)
     ap.add_argument('--evcc-datei', help='Nacharbeit: JSON {"url": "http://host[:port]"} (0600, Eigentuemer = Tor) statt --evcc; unbrauchbar -> ohne evcc')
     ap.add_argument('--evcc-frist', type=float, default=float(EVCC_FRIST_S), help='Gesamtfrist je evcc-Anfrage in s (0.5..60, Vorgabe 10)')
+    ap.add_argument('--norm-anlage', help='NORM_TOR_V1: Ordner mit anlage.json und katalog.json des Standorts -- Norm-Entities (basis/norm.py)')
     a = ap.parse_args(argv)
     if a.selbsttest:
         return selbsttest()

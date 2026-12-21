@@ -4,83 +4,83 @@
     "flow_title": "Energiesteuerung ({adresse})",
     "step": {
       "helfer": {
-        "title": "Fehlende Werte anlegen",
+        "title": "\ud83d\udee0\ufe0f Fehlende Werte anlegen",
         "description": "{text}"
       },
       "stufe1": {
-        "title": "Was gibt es?",
+        "title": "\ud83c\udfe0 Was gibt es?",
         "description": "{rekonf}Was gibt es bei dir? Wo nichts gefunden wurde, ist die erste Antwort schon gew\u00e4hlt ({offen}). Danach fragen wir nur das N\u00f6tige.\n\nZiel (heute nur best\u00e4tigen): {ziele}"
       },
       "stufe2": {
-        "title": "Genauer",
+        "title": "\ud83d\udd0e Genauer",
         "description": "Nur zu dem, was du gew\u00e4hlt hast ({offen}).\n\n{ziele}"
       },
       "strom": {
-        "title": "Strom",
-        "description": "Schritt {nr} von {n}: Netz und PV. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\u2600\ufe0f Strom",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nNetz und PV. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "speicher": {
-        "title": "Speicher",
-        "description": "Schritt {nr} von {n}: Akkus. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\udd0b Speicher",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nAkkus. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "auto": {
-        "title": "Auto",
-        "description": "Schritt {nr} von {n}: Auto an der Wallbox. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\ude97 Auto",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nAuto an der Wallbox. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_waermepumpe": {
-        "title": "W\u00e4rme: W\u00e4rmepumpe",
-        "description": "Schritt {nr} von {n}: W\u00e4rmepumpe. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\udd25 W\u00e4rme: W\u00e4rmepumpe",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nW\u00e4rmepumpe. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_puffer": {
-        "title": "W\u00e4rme: Pufferspeicher",
-        "description": "Schritt {nr} von {n}: Pufferspeicher. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\udd25 W\u00e4rme: Pufferspeicher",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nPufferspeicher. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_warmwasser": {
-        "title": "W\u00e4rme: Warmwasser",
-        "description": "Schritt {nr} von {n}: Warmwasser. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\udd25 W\u00e4rme: Warmwasser",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nWarmwasser. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_heizstab": {
-        "title": "W\u00e4rme: Heizstab",
-        "description": "Schritt {nr} von {n}: Heizstab. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\udd25 W\u00e4rme: Heizstab",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizstab. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_holzkessel": {
-        "title": "W\u00e4rme: Holzkessel",
-        "description": "Schritt {nr} von {n}: Holzkessel. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\udd25 W\u00e4rme: Holzkessel",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nHolzkessel. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_solarthermie": {
-        "title": "W\u00e4rme: Solarthermie",
-        "description": "Schritt {nr} von {n}: Solarthermie. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\udd25 W\u00e4rme: Solarthermie",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nSolarthermie. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_haus": {
-        "title": "W\u00e4rme: Heizkreis Haus",
-        "description": "Schritt {nr} von {n}: Heizkreis Haus. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\udd25 W\u00e4rme: Heizkreis Haus",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizkreis Haus. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_nebengebaeude": {
-        "title": "W\u00e4rme: Heizkreis Nebengeb\u00e4ude",
-        "description": "Schritt {nr} von {n}: Heizkreis Nebengeb\u00e4ude. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\udd25 W\u00e4rme: Heizkreis Nebengeb\u00e4ude",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizkreis Nebengeb\u00e4ude. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "geraete": {
-        "title": "Ger\u00e4te",
-        "description": "Schritt {nr} von {n}: welche Ger\u00e4te haben eine eigene Leistungsmessung? {anzahl} Messungen gefunden, {vorschlag} vorgeschlagen. \u201eSchaltbar\u201c ist nur ein Vermerk f\u00fcr sp\u00e4ter (es wird nichts geschaltet). Unter \u201eStellen\u201c w\u00e4hlst du, welche Einstellung am selben Ger\u00e4t die Steuerung sp\u00e4ter stellen darf (erst nach einer Probe am Ger\u00e4t)."
+        "title": "\ud83d\udd0c Ger\u00e4te",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nWelche Ger\u00e4te haben eine eigene Leistungsmessung? {anzahl} Messungen gefunden, {vorschlag} vorgeschlagen. \u201eSchaltbar\u201c ist nur ein Vermerk f\u00fcr sp\u00e4ter (es wird nichts geschaltet). Unter \u201eStellen\u201c w\u00e4hlst du, welche Einstellung am selben Ger\u00e4t die Steuerung sp\u00e4ter stellen darf (erst nach einer Probe am Ger\u00e4t)."
       },
       "stellen": {
-        "title": "Ger\u00e4t stellen",
+        "title": "\ud83d\udd0c Ger\u00e4t stellen",
         "description": "Einstellung {nr} von {n}: {geraet} \u2013 {einstellung}\n\nWelcher Zustand soll gelten, wenn die Steuerung nichts anderes plant{bereich}? Und nach wie vielen Sekunden soll ein gestellter Wert von selbst dorthin zur\u00fcckgehen?\n\n{hinweis}"
       },
       "umgebung": {
-        "title": "Umgebung",
-        "description": "Schritt {nr} von {n}: Temperaturen au\u00dfen und im Heizraum. {sicher} Ein leeres Feld hei\u00dft: gibt es nicht.\n\n{pruefen}"
+        "title": "\ud83c\udf21\ufe0f Umgebung",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nTemperaturen au\u00dfen und im Heizraum. {sicher} Ein leeres Feld hei\u00dft: gibt es nicht.\n\n{pruefen}"
       },
       "steuerung": {
-        "title": "Steuerung",
-        "description": "Schritt {nr} von {n}: womit die Steuerung Ger\u00e4te einstellt (was du auf der Seite davor mit Ja beantwortet hast, Heizkurve, SG-Ready-Kontakt). {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\u2699\ufe0f Steuerung",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nWomit die Steuerung Ger\u00e4te einstellt (was du auf der Seite davor mit Ja beantwortet hast, Heizkurve, SG-Ready-Kontakt). {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "tarif": {
-        "title": "Strom: Preis und Verbrauch",
+        "title": "\ud83d\udcb6 Strom: Preis und Verbrauch",
         "description": "Zahlen, die die Steuerung nicht messen kann. Ein leeres Feld hei\u00dft: nicht angegeben. In Klammern steht, was m\u00f6glich ist.\n\n{angaben}"
       },
       "abschluss": {
-        "title": "Abschluss",
+        "title": "\u2705 Abschluss",
         "description": "{zusammenfassung}\n\n{pruefung}\n\n{hinweise}\n\n{vorzeichen}\n\n\u201eSenden\u201c speichert nur den Entwurf \u2013 an der Steuerung \u00e4ndert sich dadurch nichts. \u00dcbernommen wird er erst in einem eigenen Schritt, den du ausdr\u00fccklich ausl\u00f6st."
       },
       "hassio_confirm": {
@@ -108,7 +108,12 @@
       "stellen_doppelt": "Bitte je Ger\u00e4t nur eine Einstellung w\u00e4hlen.",
       "stellen_rolle": "Diese Einstellung ist schon einem Wert auf einer Seite davor zugeordnet.",
       "stellen_normal": "Dieser Normalzustand passt nicht zu der Einstellung.",
-      "stellen_ablauf": "Der Ablauf liegt au\u00dferhalb von 30 bis 3600 Sekunden."
+      "stellen_ablauf": "Der Ablauf liegt au\u00dferhalb von 30 bis 3600 Sekunden.",
+      "plausibel": "Dieser Wert passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen.",
+      "plausibel_weich": "Bitte pr\u00fcfen (siehe oben). Noch einmal auf den Knopf unten \u00fcbernimmt ihn so.",
+      "pflicht_leer": "Ohne diesen Wert rechnet die Steuerung hier nicht. Noch einmal auf den Knopf unten l\u00e4sst ihn leer.",
+      "pflicht_hart": "Bitte einen Wert w\u00e4hlen \u2013 oder \u201eGibt es bei mir nicht\u201c.",
+      "preis_hart": "Bitte den Strompreis eintragen (steht auf der Stromrechnung)."
     },
     "abort": {
       "keine_zustaende": "Home Assistant meldet keinen einzigen Zustand.",
@@ -214,12 +219,22 @@
         "title": "Was m\u00f6chtest du einstellen?",
         "description": "Ger\u00e4te pr\u00fcfen und einschalten, die Ziele des Hauses oder die Einstellungen der Steuerung.",
         "menu_options": {
-          "geraete": "Ger\u00e4te",
-          "ziele": "Ziele des Hauses",
-          "einstellungen": "Einstellungen",
-          "uebernehmen": "Entwurf der Einrichtung \u00fcbernehmen",
-          "zugaenge": "Zug\u00e4nge der App (evcc, Tibber)",
-          "meldungen": "Wer bekommt Meldungen?"
+          "geraete": "\ud83d\udd0c Ger\u00e4te",
+          "ziele": "\ud83c\udfaf Ziele des Hauses",
+          "einstellungen": "\u2699\ufe0f Einstellungen",
+          "uebernehmen": "\ud83d\udce5 Entwurf der Einrichtung \u00fcbernehmen",
+          "zugaenge": "\ud83d\udd11 Zug\u00e4nge der App (evcc, Tibber)",
+          "meldungen": "\ud83d\udcf1 Wer bekommt Meldungen?",
+          "anlage": "\ud83c\udfe0 Anlage \u00e4ndern"
+        },
+        "menu_option_descriptions": {
+          "geraete": "Pr\u00fcfen, einschalten, ausschalten",
+          "ziele": "Was die Steuerung erreichen soll",
+          "einstellungen": "Grenzen und Werte der Steuerung",
+          "uebernehmen": "Nach \u201eNeu konfigurieren\u201c: den neuen Stand scharf machen",
+          "zugaenge": "Adressen und Schl\u00fcssel der Datenquellen",
+          "meldungen": "Welche Handys Meldungen bekommen",
+          "anlage": "Sensor austauschen oder etwas hinzuf\u00fcgen"
         }
       },
       "geraete": {
@@ -319,6 +334,39 @@
         "data": {
           "handys": "Handys"
         }
+      },
+      "anlage": {
+        "title": "Anlage \u00e4ndern",
+        "description": "Was willst du \u00e4ndern?",
+        "menu_options": {
+          "anlage_wert": "\ud83d\udd01 Sensor austauschen",
+          "anlage_teil": "\u2795 Neues Ger\u00e4t oder neuen Anlagenteil hinzuf\u00fcgen"
+        },
+        "menu_option_descriptions": {
+          "anlage_wert": "Ein Messwert kommt k\u00fcnftig von einem anderen Sensor",
+          "anlage_teil": "Zum Beispiel W\u00e4rmepumpe, Akku, Wallbox"
+        }
+      },
+      "anlage_wert": {
+        "title": "Welchen Messwert willst du \u00e4ndern?",
+        "description": "Je Zeile: Teil der Anlage \u00b7 Messwert: der Sensor heute und was er gerade misst.",
+        "data": {
+          "wert": "Messwert"
+        }
+      },
+      "anlage_entity": {
+        "title": "{rolle}",
+        "description": "{erwartet}\n\nOben stehen die passendsten Sensoren mit ihrem Wert jetzt. Du kannst auch suchen.\n\n{befund}",
+        "data": {
+          "wert": "Sensor"
+        }
+      },
+      "anlage_teil": {
+        "title": "Was kommt dazu?",
+        "description": "W\u00e4hle den Teil. Danach fragt \u201eNeu konfigurieren\u201c nur ihn.",
+        "data": {
+          "teil": "Teil"
+        }
       }
     },
     "error": {
@@ -331,7 +379,10 @@
       "bereich": "Der gr\u00f6\u00dfte Wert muss \u00fcber dem kleinsten liegen.",
       "flattert": "Der Wert f\u00fcr \u201eaus\u201c muss unter dem Wert f\u00fcr \u201ean\u201c liegen, sonst schaltet das Ger\u00e4t st\u00e4ndig.",
       "uhrzeit": "Bitte als Uhrzeit schreiben, z. B. 18:00.",
-      "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00."
+      "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00.",
+      "anlage_leer": "Bitte einen Sensor w\u00e4hlen.",
+      "anlage_hart": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen.",
+      "anlage_weich": "Bitte pr\u00fcfen (siehe oben). Passt es trotzdem, dieselbe Wahl noch einmal best\u00e4tigen."
     },
     "abort": {
       "erledigt": "{text}",

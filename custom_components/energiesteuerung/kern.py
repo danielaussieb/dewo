@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""kern.py -- KERN_HA_V15: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py, WP_WW_V1) aus
+"""kern.py -- KERN_HA_V17: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py, Bau bau/norm_wahl) aus
 werkzeug/einrichtung.py -- nicht von Hand aendern; das Gate (integration_gate.py) vergleicht jede Funktion und Konstante am Syntaxbaum mit
 dem Original. Einzige gezaehlte Abweichung: abschluss() setzt das Wegwerf-ANLAGE_DIR in _UMG statt in os.environ (in Home Assistant wird die
 Prozess-Umgebung nie geschrieben), und _A() gibt die mitgelieferte Kopie basis/anlage.py (byte-gleich mit LXC 107), deren ordner() auf
@@ -8,7 +8,7 @@ import json, math, os, re, shutil, tempfile, threading
 
 from .basis import anlage as _anlage
 
-KERN_VERSION = 'KERN_HA_V15'
+KERN_VERSION = 'KERN_HA_V17'
 _UMG = {}
 _STANDARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anlage')
 SPERRE = threading.Lock()
@@ -25,7 +25,22 @@ def _A():
     return _anlage
 
 
-VERSION = 'EINRICHTUNG_V17'   # V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+NORM_WAHL = True   # NORM_WAHL_V1 (EINRICHTUNG_V19): Netz aus Bezug + Einspeisung (paar), PV aus mehreren Wechselrichtern (summe) als normierung im Entwurf, ohne Helfer in HA. Rueckweg: sed -i 's/^NORM_WAHL = True/NORM_WAHL = False/' werkzeug/einrichtung.py (und kern.py neu bauen)
+NORM_SUMME = ('pv.w', 'pv.heute_kwh')   # NORM_WAHL_V1: diese Rollen nehmen in der Einrichtung mehrere Entities (eine = wie bisher, mehrere = summe)
+NORM_PAAR = ('netz.w',)   # NORM_WAHL_V1: diese Rolle darf aus zwei positiven Werten entstehen (plus - minus: Bezug - Einspeisung)
+NORM_HINWEIS = {'pv.w': 'Mehrere Wechselrichter? W\u00e4hle alle \u2013 die Einrichtung z\u00e4hlt sie zusammen.',
+                'pv.heute_kwh': 'Mehrere Wechselrichter? W\u00e4hle alle Tagesz\u00e4hler \u2013 die Einrichtung z\u00e4hlt sie zusammen.',
+                'netz.w': 'Bezug und Einspeisung als zwei Werte? Feld leer lassen \u2013 im n\u00e4chsten Schritt fasst die Einrichtung beide zusammen.'}
+VERSION = 'EINRICHTUNG_V19'   # V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+ANGABEN_PFLICHT = (('netz', 'bezug_ct_kwh'), ('netz', 'grundlast_w'), ('netz', 'jahresverbrauch_kwh'))   # NUR_PFLICHT_V1 (20.12.2026): die Angaben, die die Einrichtung immer fragt -- ohne Preis plant die Steuerung nicht, ohne Verbrauch an einem neuen Standort erst nach Tagen (Folge in ANGABEN); die uebrigen nur unter Konfigurieren
+ANGABEN_HART = (('netz', 'bezug_ct_kwh'),)   # NUR_PFLICHT_V1: leer geht nicht (eine Zahl kennt jeder von der Rechnung); die Verbrauchsangabe darf nach einem zweiten Weiter leer bleiben
+FELD_HART = ('fehlt', 'domain', 'einheit', 'keine_zahl')   # PLAUSIBEL_V1: so ist der Wert sicher falsch -- das Feld nimmt ihn nicht
+DOMAIN_TEXT = {'sensor': 'ein Messwert (Sensor)', 'binary_sensor': 'ein Ein/Aus-Melder', 'switch': 'ein Schalter', 'number': 'eine Zahl zum Einstellen', 'select': 'eine Auswahl', 'input_number': 'eine Zahl (Helfer)', 'input_select': 'eine Auswahl (Helfer)', 'input_boolean': 'ein Schalter (Helfer)', 'water_heater': 'ein Warmwasserbereiter', 'climate': 'ein Thermostat', 'device_tracker': 'ein Ortungs-Melder'}   # PLAUSIBEL_V1: die Domain fuer Laien
+KLASSE_TEXT = {'power': 'Leistung', 'energy': 'Energie (Z\u00e4hler)', 'temperature': 'Temperatur', 'battery': 'Akkustand', 'monetary': 'Geldbetrag', 'duration': 'Dauer', 'voltage': 'Spannung', 'current': 'Strom'}   # PLAUSIBEL_V1: Geraeteklasse fuer Laien (Pruefer Laie 3)
+FELD_WEICH = ('kein_wert', 'klasse', 'bereich', 'ohne_einheit')   # bereich weich: ein Augenblickswert (Zweitpruefer K11)   # PLAUSIBEL_V1: verdaechtig -- einmal zeigen, ein zweites Weiter mit demselben Wert nimmt ihn
+TEIL_NAMEN = {'pv': 'Solarmodule (PV)', 'hausakku': 'Akku im Haus', 'zusatzakku': 'Balkon- oder Steckdosenakku', 'auto': 'Wallbox', 'heizung': 'Heizung',
+              'warmwasser': 'Warmwasser', 'puffer': 'Pufferspeicher', 'heizstab': 'Heizstab im Warmwasser', 'solarthermie': 'Solarthermie',
+              'nebengebaeude': 'Zweites Geb\u00e4ude', 'geraete': 'Ger\u00e4te mit eigener Messung'}   # TEIL_V1 (Pruefer Laie 1): kurze Namen fuer das Menue; ohne Namen die Frage
 TOL_W = 100.0          # Rauschen um 0 (gemessen 13.11.: Heizstab -30 W, Gen24-Ausgang -147 W als Hybrid erlaubt)
 KNOTEN_ANTEIL = 0.25   # Knoten: erst deutlich negativ ist ein Hinweis (der Auszug ist kein gleichzeitiger Augenblick)
 ANGEBOT = 10           # so viele Kandidaten bzw. Geraete stehen je Frage im Angebot (rollen_vorschlag: Rang <= 10 traegt 64 von 84)
@@ -153,11 +168,155 @@ STELLEN_STELLER_TEXT = 'Diese Steuerung, \u00fcber Home Assistant'
 STELLEN_ABLAUF_S = 300       # V14: Vorbelegung des Ablaufs (wie die Vorgabe des generischen Entity-Treibers; stellen_gate vergleicht)
 STELLEN_SCHALTER = (('aus', 'off', 'aus'), ('an', 'on', 'an'))   # V14: (Wort, Ziel, Text) eines Schalters; Vorbelegung des Normalzustands = das erste (aus)
 STELLEN_GRUND = 'Stellen: nie vorgewaehlt'
+NORM_EINRICHTUNG = True   # NORM_EINRICHTUNG_V1 (EINRICHTUNG_V18): eine gewaehlte Entity mit umrechenbarer Einheit bekommt still eine normierung im Entwurf. Rueckweg: sed -i 's/^NORM_EINRICHTUNG = True/NORM_EINRICHTUNG = False/' werkzeug/einrichtung.py (und kern.py neu bauen)
+
+
+def norm_wahl(KAT, k, art, quellen):
+    """NORM_WAHL_V1: die Wahl mehrerer Entities fuer eine Rolle (art 'summe': NORM_SUMME, 'paar': NORM_PAAR [plus, minus]) -> (Norm-Entity, Form, [Fehler]);
+    leer = gut. Rein; ohne norm.py oder NORM_WAHL False ein Fehler (dann bleibt die Einzel-Wahl)."""
+    A = _A()
+    e = (KAT.get('eintraege') or {}).get(k)
+    if not NORM_WAHL or getattr(A, '_norm', None) is None or not isinstance(e, dict) or k not in (NORM_SUMME if art == 'summe' else NORM_PAAR if art == 'paar' else ()):
+        return None, None, ['Zusammenfassen geht hier nicht']
+    q = [x for x in (quellen or [])]
+    if len(set(q)) != len(q):
+        return None, None, ['derselbe Wert ist zweimal gew\u00e4hlt']
+    form = {art: q}
+    return A._norm.norm_eid(k, e), form, list(A._norm.pruefe_form(k, form, e))
+
+
+def norm_zustand(KAT, k, form, Z):
+    """NORM_WAHL_V1: der Zustand der Norm-Entity einer Rolle aus den Zustaenden Z ihrer Quellen (wie Lesetor und App ihn bilden) -- fuer Pruefung und
+    Live-Wert in der Einrichtung. Rein."""
+    return _A()._norm.zustand(k, form, KAT['eintraege'][k], Z or {}, anzeige=anzeige(KAT, k))
+
+
+def norm_wahl_eintragen(KAT, S, NF):
+    """NORM_WAHL_V1: Entwurf S + NF {rolle: Form summe|paar} -> Entwurf mit normierung[rolle] fuer jede Rolle, deren Ding auf ihre Norm-Entity zeigt
+    (eine gueltige Form); ein umkehren dieser Rolle faellt weg (es galt der einzelnen Entity). Rein; S bleibt unveraendert."""
+    A = _A()
+    if not NF or getattr(A, '_norm', None) is None:
+        return S
+    K = KAT['eintraege']
+    RJ = rollen_je_platz(KAT)
+    S2 = json.loads(json.dumps(S))
+    NM = dict(S2.get('normierung') or {})
+    U = [x for x in (S2.get('umkehren') or [])]
+    for d in S2.get('dinge') or []:
+        for k in (RJ.get(d.get('platz'), []) if d.get('platz') else []):
+            if k not in NF or not isinstance(NF[k], dict):
+                continue
+            if (d.get('rollen') or {}).get(K[k].get('feld')) != A._norm.norm_eid(k, K[k]) or A._norm.pruefe_form(k, NF[k], K[k]):
+                continue
+            NM[k] = json.loads(json.dumps(NF[k]))
+            while k in U:
+                U.remove(k)
+    if NM:
+        S2['normierung'] = NM
+        if U:
+            S2['umkehren'] = sorted(set(U))
+        else:
+            S2.pop('umkehren', None)
+    return S2
+
+
+def norm_wahl_aus(KAT, S):
+    """NORM_WAHL_V1, fuer Neu konfigurieren: die Formen summe/paar der Rollen aus NORM_SUMME/NORM_PAAR im Entwurf oder Standort S -> {rolle: Form}. Rein."""
+    NM = S.get('normierung') if isinstance(S, dict) and isinstance(S.get('normierung'), dict) else {}
+    K = KAT.get('eintraege') or {}
+    return {k: json.loads(json.dumps(f)) for k, f in sorted(NM.items()) if isinstance(f, dict) and k in K
+            and ((k in NORM_SUMME and isinstance(f.get('summe'), list)) or (k in NORM_PAAR and isinstance(f.get('paar'), list)))}
+
+
+def norm_wahl_text(KAT, NF):
+    """NORM_WAHL_V1: im Abschluss, was zusammengefasst wird -> [Satz]."""
+    L = []
+    for k, f in sorted((NF or {}).items()):
+        if isinstance(f.get('summe'), list):
+            L.append('%s: zusammengez\u00e4hlt aus %s.' % (anzeige(KAT, k), ' + '.join(f['summe'])))
+        elif isinstance(f.get('paar'), list) and len(f['paar']) == 2:
+            L.append('%s: %s minus %s (Plus hei\u00dft Bezug).' % (anzeige(KAT, k), f['paar'][0], f['paar'][1]))
+    return L
+
+
+def hilfe_wahl(KAT, k):
+    """NORM_WAHL_V1: der Hilfetext einer Rolle in der Einrichtung -- wie hilfe(), bei NORM_SUMME statt des Auswegs (Helfer anlegen) der Hinweis, dass mehrere
+    gewaehlt werden duerfen; bei NORM_PAAR der Hinweis dazu."""
+    if not NORM_WAHL or k not in NORM_HINWEIS:
+        return hilfe(KAT, k)
+    e = (KAT.get('eintraege') or {}).get(k)
+    if not isinstance(e, dict) or not isinstance(e.get('hilfe'), dict):
+        return NORM_HINWEIS[k]
+    h = dict(e['hilfe'])
+    h['ausweg'] = (NORM_HINWEIS[k] if k in NORM_SUMME else (h.get('ausweg', '').strip() + ' ' + NORM_HINWEIS[k]).strip())
+    K2 = dict(KAT)
+    K2['eintraege'] = dict(KAT['eintraege'])
+    K2['eintraege'][k] = dict(e, hilfe=h)
+    return hilfe(K2, k)
 
 
 def _maske(t):
     """Fehlertext ohne Entity-Kennung (die Ausgabe geht in den Chat; Zweitpruefer e2211a)."""
     return _ENT.sub('<entity>', str(t))
+
+
+def feld_befund(KAT, k, wert, Z):
+    """PLAUSIBEL_V1 (20.12.2026, Nutzer 18:51: jeder Eintrag vor dem naechsten Schritt auf Plausibilitaet geprueft): die Befunde eines gewaehlten Werts fuer
+    die Rolle k -> [(art, entity, text)], leer = passt. wert: Entity oder Liste (Listen-Rolle). Gleiche Massstaebe wie der Vorschlag (basis.anlage._kandidaten)
+    und die Live-Pruefung (pruefe_live_voll): Domain, Einheit (eine Schreibweise), Zahl, Bereich, Klasse; ohne_wert duldet keinen Wert. art aus FELD_HART
+    (nimmt das Feld nie) oder FELD_WEICH (nach Bestaetigung). Die Richtung (Vorzeichen) braucht alle Werte zugleich: sie prueft der Abschluss. Rein."""
+    e = (KAT.get('eintraege') or {}).get(k)
+    if not isinstance(e, dict):
+        return []
+    B = []
+    for x in (wert if isinstance(wert, list) else [wert]):
+        if x in (None, ''):
+            continue
+        z = Z.get(x) if isinstance(x, str) else None
+        if not isinstance(z, dict):
+            B.append(('fehlt', x, '%s gibt es in Home Assistant nicht' % x)); continue
+        dom = e.get('domain') if isinstance(e.get('domain'), list) else []
+        if dom and x.split('.', 1)[0] not in dom:
+            B.append(('domain', x, '%s passt nicht: hier geht nur %s' % (x, ' oder '.join(DOMAIN_TEXT.get(d_, d_) for d_ in dom)))); continue
+        at = z.get('attributes') if isinstance(z.get('attributes'), dict) else {}
+        st = z.get('state')
+        tot = st is None or str(st).lower() in ('unknown', 'unavailable', 'none', '')
+        soll = e.get('einheit')
+        ist = at.get('unit_of_measurement')
+        if soll is not None and ist is None and tot:
+            pass   # nach einem Neustart meldet HA eine tote Entity oft ohne Einheit -- das sagt nichts ueber die Einheit (Pruefer Fachmann 1)
+        elif soll is not None and ist is None:
+            B.append(('ohne_einheit', x, '%s meldet keine Einheit, gebraucht wird %s \u2013 bitte pr\u00fcfen, ob der Wert in %s ist' % (x, soll, soll))); continue
+        elif soll is not None and _A()._einheit(ist) != _A()._einheit(soll) and not (NORM_EINRICHTUNG and hasattr(_A(), 'norm_umrechenbar') and _A().norm_umrechenbar(k, ist, e) is not None):
+            B.append(('einheit', x, '%s misst in %s, gebraucht wird %s. Tipp: ein Template-Helfer kann umrechnen (Einstellungen \u2192 Ger\u00e4te & Dienste \u2192 Helfer)' % (x, ist, soll))); continue
+        if tot:
+            if e.get('ohne_wert') is not True:
+                B.append(('kein_wert', x, '%s liefert gerade keinen Wert' % x))
+            continue
+        if soll is not None:
+            try:
+                w = float(str(st)); ok = math.isfinite(w)
+            except (TypeError, ValueError):
+                ok = False
+            if not ok:
+                B.append(('keine_zahl', x, '%s liefert keine Zahl (%s)' % (x, str(st)[:30]))); continue
+            f_ = _A().norm_umrechenbar(k, ist, e) if NORM_EINRICHTUNG and hasattr(_A(), 'norm_umrechenbar') and _A()._einheit(ist) != _A()._einheit(soll) else None
+            if f_ is not None:   # NORM_WAHL_V1: der Bereich gilt in der Katalog-Einheit (kW -> W)
+                w = f_(w)
+            b = e.get('bereich')
+            zl = lambda y: isinstance(y, (int, float)) and not isinstance(y, bool)
+            if isinstance(b, list) and len(b) == 2 and all(y is None or zl(y) for y in b) and ((b[0] is not None and w < b[0]) or (b[1] is not None and w > b[1])):
+                B.append(('bereich', x, '%s zeigt %s %s, plausibel ist %s' % (x, _zahl_text(w), soll, ('bis %s' % _zahl_text(b[1])) if b[0] is None else (('ab %s' % _zahl_text(b[0])) if b[1] is None else '%s bis %s' % (_zahl_text(b[0]), _zahl_text(b[1])))))); continue
+        kl = e.get('klasse') if isinstance(e.get('klasse'), dict) else {}
+        if isinstance(kl.get('device_class'), str) and at.get('device_class') not in (None, kl['device_class']):
+            B.append(('klasse', x, '%s ist als %s gemeldet, erwartet %s' % (x, KLASSE_TEXT.get(at.get('device_class'), at.get('device_class')), KLASSE_TEXT.get(kl['device_class'], kl['device_class']))))
+    return B
+
+
+def teil_auswahl(KAT=None):
+    """TEIL_V1 (20.12.2026, Nutzer 18:50: nach der Ersteinrichtung einzeln erweitern): die Knoten des Baums, die einen Teil der Anlage bringen (eine Antwort mit
+    Platz) oder die Geraete -> [(knoten, Frage)] in der Reihenfolge von BAUM. 'speicher' selbst bringt keinen Platz (das tun hausakku/zusatzakku). Rein."""
+    return [(k, TEIL_NAMEN.get(k, t)) for k, _el, t, A in BAUM if k == GERAETE_KNOTEN or any(pl for _w, pl, _f in A)]
 
 
 def _zahl(Z, eid):
@@ -375,7 +534,7 @@ def baum_luecken(antworten):
     return L
 
 
-def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), schaltbar=(), text=None, angabe=None, vorlage_ohne=(), stellen=(), geraete=None):
+def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), schaltbar=(), text=None, angabe=None, vorlage_ohne=(), stellen=(), geraete=None, zustaende=None):
     """EINRICHTUNG_V4: Antworten -> Standort in der Form von anlage.json (ANLAGE_V9), ohne die Marke 'entwurf' (die setzen --aus und die Integration).
     Eine Wahrheit fuer CLI (einrichten: alle Vorbelegungen) und Integration (die Antworten im Dialog). antworten = {knoten: wert}, wahl = {rolle: entity |
     [entity]}, verbraucher = [{'entity', 'platz' (ein Platz der Art verbraucher oder None), 'text'}] in Reihenfolge, schaltbar = Entities mit Schalter am
@@ -480,6 +639,8 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
     ns_ = zweiter_ns(KAT, S, antworten)   # V13 ZWEITER_SCHREIBER_V1: ohne Ja kein Schluessel (Referenzstandort: wie V12)
     if ns_:
         S['nicht_scharf'] = ns_
+    if zustaende is not None:   # NORM_EINRICHTUNG_V1 (EINRICHTUNG_V18): mit den Zustaenden die stille Umrechnung
+        S = normierung_bilden(KAT, zustaende, S)
     return S
 
 
@@ -1508,3 +1669,44 @@ def stellen_im_entwurf(S):
             n = STELLEN_VOR + d['id']
             R[n] = (str(d.get('text') or '').strip() or 'Ger\u00e4t', d['stellweg'], SW.get(n, 'niemand'))
     return R
+
+
+def normierung_bilden(KAT, Z, S):
+    """NORM_EINRICHTUNG_V1: Entwurf S + Zustaende Z -> Entwurf mit normierung: jede Rolle eines Dings, deren gewaehlte Entity eine andere, aber
+    umrechenbare Einheit traegt (basis.anlage.norm_umrechenbar: kW fuer W, Wh fuer kWh ...), zeigt auf ihre Norm-Entity, die Quelle steht in
+    normierung (die Einheit liest die Normierung zur Laufzeit aus HA, nie geraten); ein umkehren dieser Rolle wandert in die Form. Ohne Einheit
+    oder mit anderer Groesse bleibt die Wahl, wie sie ist (der Abschluss nennt den Befund). Rein; S bleibt unveraendert."""
+    A = _A()
+    if not NORM_EINRICHTUNG or not hasattr(A, 'norm_umrechenbar') or getattr(A, '_norm', None) is None or not isinstance(Z, dict):
+        return S
+    K = KAT['eintraege']
+    RJ = rollen_je_platz(KAT)
+    S2 = json.loads(json.dumps(S))
+    NM = dict(S2.get('normierung') or {})
+    U = [x for x in (S2.get('umkehren') or [])]
+    for d in S2.get('dinge') or []:
+        for k in (RJ.get(d.get('platz'), []) if d.get('platz') else []):
+            f = K[k].get('feld')
+            w = (d.get('rollen') or {}).get(f)
+            if not isinstance(w, str) or k in NM or not w.startswith('sensor.') or A._ist_norm(w):
+                continue
+            z = Z.get(w)
+            u = ((z.get('attributes') or {}).get('unit_of_measurement')) if isinstance(z, dict) and isinstance(z.get('attributes'), dict) else None
+            if A.norm_umrechenbar(k, u, K[k]) is None:
+                continue
+            form = {'quelle': w}
+            if k in U:
+                form['umkehren'] = True
+            if A._norm.pruefe_form(k, form, K[k]):
+                continue
+            if k in U:   # erst nach der Pruefung: scheitert die Form, bleibt das umkehren der Rolle
+                U.remove(k)
+            NM[k] = form
+            d['rollen'][f] = A._norm.norm_eid(k, K[k])
+    if NM:
+        S2['normierung'] = NM
+        if U:
+            S2['umkehren'] = sorted(set(U))
+        else:
+            S2.pop('umkehren', None)
+    return S2

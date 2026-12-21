@@ -35,7 +35,8 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V4'   # SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V5'   # SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
 AE, OE, UE, SZ = '\u00e4', '\u00f6', '\u00fc', '\u00df'
@@ -267,6 +268,8 @@ def _einmal(g, z, werte, N):
         return _einmal_planen(g, z, werte, N)
     if SATZ_V2 and z.get('modus') == 'ueberschuss':
         return _ueberschuss(g, z, werte, N)
+    if SATZ_V5 and z.get('modus') == 'fernstart':
+        return _einmal_fernstart(g, z, werte, N)
     fb = _text(z.get('fertig_bis'))
     k = wert(z.get('kwh'), werte)
     s = '%s: die Steuerung sucht die beste Startzeit' % N
@@ -301,11 +304,24 @@ def _einmal_planen(g, z, werte, N):   # SATZ_V2: modus start_planen (E3)
         s += ', fertig bis %s Uhr' % fb
     if k is not None:
         s += ' (etwa %s)' % _mit(k, 'kWh')
+    if SATZ_V5 and z.get('start_erkennen') is True:
+        return s + '. Von Hand gestartet: die Steuerung schaltet den Stecker kurz aus und zur g%snstigsten Zeit wieder ein.' % UE
     return s + '. Ohne Anmeldung bleibt der Stecker an.'
 
 
+def _einmal_fernstart(g, z, werte, N):   # SATZ_V5 HAUSHALT_START_V1: modus fernstart
+    fb = _uhr(z.get('fertig_bis'), werte)
+    k = wert(z.get('kwh'), werte)
+    s = '%s: Programm w%shlen und Fernstart am Ger%st einschalten %s die Steuerung startet es zur g%snstigsten Zeit' % (N, AE, AE, STRICH, UE)
+    if fb:
+        s += ', fertig bis %s Uhr' % fb
+    if k is not None:
+        s += ' (etwa %s)' % _mit(k, 'kWh')
+    return s + '.'
+
+
 def _anmeldung_satz(g, anmeldung):   # SATZ_V2: die laufende Anmeldung als eigener Satz
-    if not (SATZ_V2 and isinstance(anmeldung, dict)) or _d(g.get('ziel')).get('modus') != 'start_planen':
+    if not (SATZ_V2 and isinstance(anmeldung, dict)) or _d(g.get('ziel')).get('modus') not in (('start_planen', 'fernstart') if SATZ_V5 else ('start_planen',)):
         return None
     fb = _uhr(anmeldung.get('fertig_bis'), None) or _uhr(_d(g.get('ziel')).get('fertig_bis'), None)
     return 'Angemeldet%s.' % ((', fertig bis %s Uhr' % fb) if fb else '')
@@ -531,6 +547,19 @@ GRUENDE = [
     (r'laeuft seit ' + GRUND_HM, L_ + ' seit {1} Uhr'),
     (r'fertig(?:: .*)? -- Normalzustand \(an\)', 'fertig ' + STRICH + ' Stecker an'),
     (r'Leistung unlesbar -- fertig nicht erkennbar', 'Leistung nicht lesbar ' + STRICH + ' das Ende ist nicht erkennbar'),
+    # -- Haushaltsgeraet fernstart / Start erkennen (HAUSHALT_START_V1, TREIBER_GERAET_V8)
+    (r'keine Anmeldung -- Normalzustand', 'nicht angemeldet'),
+    (r'keine Anmeldung -- laeuft ohne Steuerung \(Normalzustand(?: \(an\))?\)', L_ + ' ohne Steuerung'),
+    (r'Leistung unlesbar, Start nicht erkennbar', 'Leistung nicht lesbar ' + STRICH + ' Start nicht erkennbar'),
+    (r'fertig(?: \(.*\))? -- Normalzustand', 'fertig'),
+    (r'(?:kein frischer Plan|Plan ohne Startzeit) -- wartet bis spaetestens ' + GRUND_HM, 'wartet auf den Plan ' + STRICH + ' startet sp' + AE + 'testens um {1} Uhr'),
+    (r'Start erkannt(?: \(' + GRUND_N + r' W\))? -- wird angemeldet', 'von Hand gestartet ' + STRICH + ' die Steuerung ' + UE + 'bernimmt'),
+    (r'Start gedrueckt -- wartet auf den Anlauf \(.*\)', 'Start gesendet ' + STRICH + ' wartet, bis das Ger' + AE + 't anl' + AE + 'uft'),
+    (r'gedrueckt um ' + GRUND_HM + ' -- wartet auf den Anlauf', 'Start um {1} Uhr gesendet'),
+    (r'Fernstart \d+-mal gedrueckt, Geraet startet nicht -- bitte am Geraet starten', 'Ger' + AE + 't startet nicht ' + STRICH + ' bitte am Ger' + AE + 't starten'),
+    (r'nicht gestartet: Geraet nicht mehr startbereit -- .*', 'nicht gestartet: Ger' + AE + 't nicht mehr startbereit ' + STRICH + ' bitte Programm w' + AE + 'hlen und Fernstart einschalten'),
+    (r'Frist ' + GRUND_HM + r' erreicht, Geraet nicht startbereit -- .*', 'm' + UE + 'sste jetzt starten, ist aber nicht startbereit ' + STRICH + ' bitte am Ger' + AE + 't starten'),
+    (r'wartet -- Geraet nicht startbereit: .*', 'nicht startbereit ' + STRICH + ' Programm w' + AE + 'hlen und Fernstart am Ger' + AE + 't einschalten'),
     # -- Quellen Akku und Netz (QUELLEN_V1)
     (r'Quelle Akku: ' + GRUND_N + ' % ab ' + GRUND_N + ' %', 'aus dem Akku ({1} %, ab {2} %)'),
     (r'Quelle Netz: ' + GRUND_N + ' ct bis ' + GRUND_N + ' ct', 'aus dem Netz ({1} ct, bis {2} ct)'),
@@ -855,6 +884,31 @@ def selbsttest():
                      ({'phase': 'xyz'}, None), (None, None), ('kaputt', None)):
         ist = probe_klartext(pb)
         pr(ist == soll, 'KLARTEXT_PROBE probe_klartext %r -> %r' % (str(pb)[:60], ist))
+    # (8) SATZ_V5 HAUSHALT_START_V1: die Gruende des Treibers V8 (Fernstart, Start erkennen) -> Klartext, nie 'Regel des Geraets'
+    for roh, soll in (('keine Anmeldung -- Normalzustand', 'Nicht angemeldet'),
+                      ('keine Anmeldung -- laeuft ohne Steuerung (Normalzustand (an))', 'L\u00e4uft ohne Steuerung'),
+                      ('keine Anmeldung -- laeuft ohne Steuerung (Normalzustand)', 'L\u00e4uft ohne Steuerung'),
+                      ('keine Anmeldung -- Normalzustand (an); Leistung unlesbar, Start nicht erkennbar', 'Nicht angemeldet \u2013 Stecker an; Leistung nicht lesbar \u2013 Start nicht erkennbar'),
+                      ('Start erkannt (1450 W) -- wird angemeldet', 'Von Hand gestartet \u2013 die Steuerung \u00fcbernimmt'),
+                      ('Start erkannt -- wird angemeldet', 'Von Hand gestartet \u2013 die Steuerung \u00fcbernimmt'),
+                      ('Start gedrueckt -- wartet auf den Anlauf (Status programmed)', 'Start gesendet \u2013 wartet, bis das Ger\u00e4t anl\u00e4uft'),
+                      ('Start nach Plan; gedrueckt um 13:05 -- wartet auf den Anlauf', 'Startet jetzt (g\u00fcnstigste Zeit); Start um 13:05 Uhr gesendet'),
+                      ('Fernstart 2-mal gedrueckt, Geraet startet nicht -- bitte am Geraet starten', 'Ger\u00e4t startet nicht \u2013 bitte am Ger\u00e4t starten'),
+                      ('nicht gestartet: Geraet nicht mehr startbereit -- bitte Programm waehlen und Fernstart einschalten (Status off)',
+                       'Nicht gestartet: Ger\u00e4t nicht mehr startbereit \u2013 bitte Programm w\u00e4hlen und Fernstart einschalten'),
+                      ('Frist 16:00 erreicht, Geraet nicht startbereit -- bitte am Geraet starten (Start-Knopf nicht bereit)',
+                       'M\u00fcsste jetzt starten, ist aber nicht startbereit \u2013 bitte am Ger\u00e4t starten'),
+                      ('wartet -- Geraet nicht startbereit: Programm waehlen und Fernstart am Geraet einschalten (Status off)',
+                       'Nicht startbereit \u2013 Programm w\u00e4hlen und Fernstart am Ger\u00e4t einschalten'),
+                      ('fertig -- Normalzustand', 'Fertig')):
+        ist = grund_klartext(roh, {})
+        pr(ist == soll, 'SATZ_V5 grund %r -> %s' % (roh[:50], ist))
+    fs_g = {'name': 'Geschirrsp\u00fcler', 'schalten': {'art': 'fernstart'}, 'ziel': {'art': 'einmal', 'modus': 'fernstart', 'fertig_bis': '17:00', 'kwh': 1.0}}
+    st_ = satz(fs_g)
+    pr('Fernstart am Ger\u00e4t einschalten' in st_ and '17:00' in st_ and 'Stecker' not in st_, 'SATZ_V5 Satz fernstart nennt Fernstart und Frist, keinen Stecker (%s)' % st_)
+    pr(_anmeldung_satz(fs_g, {'fertig_bis': '2026-12-20T17:00:00+01:00'}) == 'Angemeldet, fertig bis 17:00 Uhr.', 'SATZ_V5 Anmeldung auch bei fernstart')
+    se_ = satz({'name': 'Trockner', 'schalten': {'art': 'schalter'}, 'ziel': {'art': 'einmal', 'modus': 'start_planen', 'fertig_bis': '18:00', 'start_erkennen': True}})
+    pr('Von Hand gestartet' in se_, 'SATZ_V5 start_erkennen im Satz (%s)' % se_)
     pr(all(isinstance(m, str) and isinstance(t, str) for m, t in GRUENDE) and len(set(m for m, _t in GRUENDE)) == len(GRUENDE), 'GRUENDE: eine Tabelle, jedes Muster einmal')
     sb_ = satz({'name': 'WW', 'ziel': {'art': 'temperatur_halten', 'fuehler': [], 'soll': 55, 'hysterese_k': 5},
                 'schalten': {'art': 'betriebsart', 'normal': 'eco', 'stufen': [{'id': 'wp', 'wert': 'heat_pump'}, {'id': 'hs', 'wert': 'electric'}]}})

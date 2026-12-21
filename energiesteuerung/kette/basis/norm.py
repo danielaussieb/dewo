@@ -1,0 +1,734 @@
+# -*- coding: ascii -*-
+"""basis.norm -- NORM_V1 (20.12.2026, Thread "Eingaenge universell normieren", Schnittstelle doku claude/BAU_2026-12-70_NORMIERUNG.md).
+
+Eine Rolle des Katalogs hat EINE Katalogform (Einheit, Vorzeichen, eine Zahl). Liefert die Entity des Standorts eine andere Form (kW statt W,
+Bezug und Einspeisung getrennt, mehrere Wechselrichter, Gesamtzaehler statt Tageswert, umgekehrtes Vorzeichen), traegt anlage.json eine
+Normierung und die Rolle zeigt auf die abgeleitete Entity sensor.es_norm_<schluessel> (norm_eid). Hier wird sie gerechnet -- an EINER Stelle:
+Lesetor (GET /api/states, Liste, /api/history), basis.anlage (normiere_zustaende/normiere_reihen fuer Leser ohne Tor) und die Integration
+(Vorschau in der Einrichtung) rufen dieselben Funktionen.
+
+Rein: nur Standardbibliothek, kein Netz, keine Datei, keine Uhr (Zeiten kommen als Argument). Wirft nie aus zustand()/reihe(): was nicht
+passt, ergibt den Zustand 'unavailable' mit einem Satz in attributes.grund (nie ein geratener Wert, nie 0 als Ersatz).
+
+Form je Rolle (anlage.json normierung.<schluessel>), genau EINE Quellform:
+  {"quelle": eid} . {"summe": [eid, eid, ...]} (>= 2) . {"paar": [plus, minus]} (Wert = plus - minus)
+dazu wahlweise "einheit" (Einheit der Quelle(n), geht vor unit_of_measurement), "umkehren": true, "nur": "plus"|"minus",
+"zaehler": "tag" (Gesamtzaehler -> Wert seit 00:00 Ortszeit; braucht den Stand um Mitternacht, siehe zustand(basis=...)).
+
+Rueckweg: Schalter NORM in basis/anlage.py auf False (dann gilt keine Normierung; ent() wie vor NORM_V1).
+"""
+import datetime as _dt
+import math
+
+FASSUNG = 'NORM_V1'
+PRAEFIX = 'sensor.es_norm_'
+QUELLFORMEN = ('quelle', 'summe', 'paar')
+SCHLUESSEL = QUELLFORMEN + ('einheit', 'umkehren', 'nur', 'zaehler')
+ZUSTAND_SCHLUESSEL = ('quelle', 'an_wenn', 'an_wenn_text', 'einheit')   # ZUSTAND_V1: an/aus aus einer Zahl oder einem Text (wp.verdichter aus Hz, %, W, Text)
+OPS = ('>', '>=', '<', '<=', '==', '!=')
+# REIHE_V1 (Schnittstelle fuer die Threads Preis/Prognose, doku BAU_2026-12-70 par. 2a): eine Form mit "reihe" rechnet nicht hier, sondern im
+# Modul der Reihe: normiert(zustaende, form, eintrag, jetzt, tz, kennwerte) -> {state, attributes} und pruefe_form(schluessel, form, eintrag) -> [..].
+REIHEN = {'preis': 'preis_quelle', 'pv': 'pv_quelle', 'pv_tag': 'pv_quelle'}
+
+
+def _reihe_modul(art):
+    """REIHE_V1: -> das Modul der Reihe (liegt neben dieser Datei) oder None."""
+    n = REIHEN.get(art)
+    if n is None:
+        return None
+    try:
+        import importlib
+        if __package__:
+            try:
+                return importlib.import_module('.' + n, __package__)
+            except ImportError:
+                pass
+        # REIHE_PFAD_V1 (Preis/PV-Paket): ohne Paket (Verteiler/Gates laden anlage.py und damit norm.py per Pfad) die Datei neben dieser laden --
+        # ein blosses import_module(n) fand sie nur, wenn basis/ zufaellig in sys.path stand
+        import importlib.util as _ilu
+        import os
+        import sys
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), n + '.py')
+        m = sys.modules.get('es_basis_' + n)
+        if m is not None and getattr(m, '__file__', None) == p:
+            return m
+        if not os.path.isfile(p):
+            return None
+        sp = _ilu.spec_from_file_location('es_basis_' + n, p)
+        m = _ilu.module_from_spec(sp)
+        sys.modules['es_basis_' + n] = m
+        sp.loader.exec_module(m)
+        return m
+    except Exception:   # noqa: BLE001   ein kaputtes Modul ist "fehlt" (pruefe_form nennt es), nie ein Absturz
+        return None
+NACHKOMMA = 6
+
+# Einheit -> (Dimension, Faktor, Versatz): Wert in der Grundeinheit = wert * Faktor + Versatz. Grundeinheiten: W, kWh, ct/kWh, C, %, s.
+EINHEITEN = {
+    'W': ('leistung', 1.0, 0.0), 'kW': ('leistung', 1000.0, 0.0), 'MW': ('leistung', 1e6, 0.0),
+    'Wh': ('energie', 0.001, 0.0), 'kWh': ('energie', 1.0, 0.0), 'MWh': ('energie', 1000.0, 0.0),
+    'ct/kWh': ('preis', 1.0, 0.0), 'EUR/kWh': ('preis', 100.0, 0.0), 'EUR/MWh': ('preis', 0.1, 0.0),
+    '\u00b0C': ('temperatur', 1.0, 0.0), 'K': ('temperatur', 1.0, -273.15), '\u00b0F': ('temperatur', 5.0 / 9.0, -32.0 * 5.0 / 9.0),
+    '%': ('anteil', 1.0, 0.0),
+    's': ('dauer', 1.0, 0.0), 'min': ('dauer', 60.0, 0.0), 'h': ('dauer', 3600.0, 0.0),
+}
+# Schreibweisen derselben Einheit (wie anlage.EINHEIT_GLEICH, dazu die von HA und den Integrationen)
+SCHREIBWEISE = {'\u20ac/kWh': 'EUR/kWh', '\u20ac/MWh': 'EUR/MWh', 'Cent/kWh': 'ct/kWh', 'c/kWh': 'ct/kWh', 'ct': 'ct/kWh',
+                'C': '\u00b0C', '\u2103': '\u00b0C', 'F': '\u00b0F', 'kwh': 'kWh', 'KWh': 'kWh', 'wh': 'Wh', 'kw': 'kW', 'w': 'W',
+                'sec': 's', 'Sekunden': 's'}
+LEISTUNG = ('W', 'kW')
+
+
+class NormFehler(ValueError):
+    """Ein Wert laesst sich nicht in die Katalogform bringen (Einheit fremd, andere Dimension, keine Zahl)."""
+
+
+def einheit(u):
+    """Schreibweise -> die eine Schreibweise (None bleibt None)."""
+    if not isinstance(u, str):
+        return None
+    u = u.strip()
+    return SCHREIBWEISE.get(u, u) or None
+
+
+def umrechnen(wert, von, nach):
+    """Zahl in Einheit von -> Zahl in Einheit nach. NormFehler bei fremder Einheit oder anderer Dimension. Auch fuer Reihen (Preis, Prognose)."""
+    a, b = einheit(von), einheit(nach)
+    if a == b and a is not None:
+        return float(wert)
+    if a not in EINHEITEN:
+        raise NormFehler('Einheit %r unbekannt' % (von,))
+    if b not in EINHEITEN:
+        raise NormFehler('Einheit %r unbekannt' % (nach,))
+    da, fa, va = EINHEITEN[a]
+    db, fb, vb = EINHEITEN[b]
+    if da != db:
+        raise NormFehler('%s ist keine %s (%s)' % (a, db, b))
+    return round((float(wert) * fa + va - vb) / fb, 10)   # Gleitkomma-Rest weg (2300 Wh * 0.001 = 2.3, nicht 2.3000000000000003)
+
+
+def norm_eid(schluessel, eintrag=None):
+    """'netz.w' -> 'sensor.es_norm_netz_w'. ZUSTAND_V1: eine Rolle, deren Katalog-Domain binary_sensor ist (ohne sensor), -> binary_sensor.es_norm_..."""
+    d = (eintrag or {}).get('domain') if isinstance(eintrag, dict) else None
+    dom = 'binary_sensor' if isinstance(d, list) and 'binary_sensor' in d and 'sensor' not in d else 'sensor'
+    return dom + '.es_norm_' + ''.join(c if ('a' <= c <= 'z' or '0' <= c <= '9') else '_' for c in str(schluessel).lower())
+
+
+def ist_norm(eid):
+    """ist eid eine Norm-Entity (sensor.es_norm_* oder binary_sensor.es_norm_*)?"""
+    return isinstance(eid, str) and (eid.startswith(PRAEFIX) or eid.startswith('binary_sensor.es_norm_'))
+
+
+def quellen(form):
+    """-> [eid, ...] der Quellen einer (gueltigen) Form, in ihrer Reihenfolge."""
+    if not isinstance(form, dict):
+        return []
+    if isinstance(form.get('quelle'), str):
+        return [form['quelle']]
+    for k in ('summe', 'paar'):
+        if isinstance(form.get(k), list):
+            return [x for x in form[k] if isinstance(x, str)]
+    return []
+
+
+def pruefe_form(schluessel, form, eintrag):
+    """-> Liste der Fehler (leer = gut). eintrag = Katalog-Eintrag der Rolle (dict) oder None."""
+    f = []
+    n = 'normierung %s' % schluessel
+    if not isinstance(eintrag, dict):
+        return ['%s: nicht im Katalog' % n]
+    if eintrag.get('gruppe') != 'rolle' or eintrag.get('liste'):
+        return ['%s: nur Einzel-Rollen lassen sich normieren' % n]
+    if isinstance(form, dict) and ('an_wenn' in form or 'an_wenn_text' in form):   # ZUSTAND_V1
+        return _pruefe_zustand(n, form, eintrag)
+    soll = einheit(eintrag.get('einheit'))
+    if soll not in EINHEITEN:
+        return ['%s: die Rolle hat keine umrechenbare Einheit (%r)' % (n, eintrag.get('einheit'))]
+    if not isinstance(form, dict):
+        return ['%s: keine Form (erwartet ein Objekt)' % n]
+    if 'reihe' in form:   # REIHE_V1: die Form pruefen Modul und Quelle der Reihe
+        m = _reihe_modul(form.get('reihe'))
+        if m is None:
+            return ['%s: reihe %r unbekannt oder ihr Modul fehlt (bekannt: %s)' % (n, form.get('reihe'), ', '.join(sorted(REIHEN)))]
+        if not any(isinstance(form.get(k), (str, list)) for k in ('quelle', 'summe')):
+            return ['%s: reihe braucht quelle oder summe' % n]
+        try:
+            return list(m.pruefe_form(schluessel, form, eintrag))
+        except Exception as x:
+            return ['%s: Pruefung der Reihe scheiterte (%s)' % (n, type(x).__name__)]
+    fremd = sorted(k for k in form if k not in SCHLUESSEL)
+    if fremd:
+        f.append('%s: unbekannt %s (erlaubt: %s)' % (n, ', '.join(fremd), ', '.join(SCHLUESSEL)))
+    qf = [k for k in QUELLFORMEN if k in form]
+    if len(qf) != 1:
+        f.append('%s: genau eine von quelle, summe, paar (hier: %s)' % (n, ', '.join(qf) or 'keine'))
+    else:
+        q = form[qf[0]]
+        if qf[0] == 'quelle' and not (isinstance(q, str) and '.' in q):
+            f.append('%s: quelle ist keine entity_id' % n)
+        if qf[0] == 'summe' and not (isinstance(q, list) and len(q) >= 2 and all(isinstance(x, str) and '.' in x for x in q)):
+            f.append('%s: summe braucht mindestens zwei entity_id' % n)
+        if qf[0] == 'paar' and not (isinstance(q, list) and len(q) == 2 and all(isinstance(x, str) and '.' in x for x in q)):
+            f.append('%s: paar braucht genau zwei entity_id [plus, minus]' % n)
+        qs = quellen(form)
+        if len(set(qs)) != len(qs):
+            f.append('%s: eine Entity doppelt' % n)
+        if any(ist_norm(x) for x in qs):
+            f.append('%s: eine Quelle ist selbst normiert' % n)
+    leist = EINHEITEN[soll][0] == 'leistung'
+    if 'einheit' in form:
+        e = einheit(form['einheit'])
+        if e not in EINHEITEN:
+            f.append('%s: einheit %r unbekannt' % (n, form['einheit']))
+        elif EINHEITEN[e][0] != EINHEITEN[soll][0]:
+            f.append('%s: einheit %s passt nicht zu %s' % (n, e, soll))
+    if 'umkehren' in form and form['umkehren'] not in (True, False):
+        f.append('%s: umkehren ist true oder false' % n)
+    if ('paar' in form or form.get('umkehren') or 'nur' in form) and not leist:
+        f.append('%s: paar, umkehren und nur gibt es nur fuer Leistungen' % n)
+    if 'nur' in form and form['nur'] not in ('plus', 'minus'):
+        f.append('%s: nur ist plus oder minus' % n)
+    if 'zaehler' in form:
+        if form['zaehler'] != 'tag':
+            f.append('%s: zaehler kennt nur tag' % n)
+        elif EINHEITEN[soll][0] != 'energie':
+            f.append('%s: zaehler tag nur fuer Rollen in kWh' % n)
+        elif 'paar' in form:
+            f.append('%s: zaehler tag nicht mit paar' % n)
+    return f
+
+
+def _pruefe_zustand(n, form, eintrag):
+    """ZUSTAND_V1: an/aus-Rolle (Katalog ohne Einheit, Domain binary_sensor) aus quelle + an_wenn {op, wert} bzw. an_wenn_text [..]."""
+    f = []
+    if eintrag.get('einheit') is not None or 'binary_sensor' not in (eintrag.get('domain') or []):
+        return ['%s: an_wenn gibt es nur fuer an/aus-Rollen (Katalog ohne Einheit, Domain binary_sensor)' % n]
+    fremd = sorted(k for k in form if k not in ZUSTAND_SCHLUESSEL)
+    if fremd:
+        f.append('%s: unbekannt %s (erlaubt: %s)' % (n, ', '.join(fremd), ', '.join(ZUSTAND_SCHLUESSEL)))
+    if not (isinstance(form.get('quelle'), str) and '.' in form['quelle']) or ist_norm(form.get('quelle')):
+        f.append('%s: an_wenn braucht quelle (eine entity_id, nicht normiert)' % n)
+    if ('an_wenn' in form) == ('an_wenn_text' in form):
+        f.append('%s: genau eines von an_wenn, an_wenn_text' % n)
+    if 'an_wenn' in form:
+        a = form['an_wenn']
+        if not (isinstance(a, dict) and sorted(a) == ['op', 'wert'] and a.get('op') in OPS and _zahl(a.get('wert')) is not None and not isinstance(a.get('wert'), str)):
+            f.append('%s: an_wenn ist {op (%s), wert (Zahl)}' % (n, ' '.join(OPS)))
+        if 'einheit' in form and einheit(form['einheit']) not in EINHEITEN:
+            f.append('%s: einheit %r unbekannt' % (n, form['einheit']))
+    if 'an_wenn_text' in form:
+        t = form['an_wenn_text']
+        if not (isinstance(t, list) and t and all(isinstance(x, str) and x for x in t)):
+            f.append('%s: an_wenn_text ist eine Liste nicht leerer Texte' % n)
+        if 'einheit' in form:
+            f.append('%s: einheit nicht mit an_wenn_text' % n)
+    return f
+
+
+def _zustand_an(form, z):
+    """ZUSTAND_V1: -> ('on'|'off', None) oder (None, Grund)."""
+    q = form['quelle']
+    if not isinstance(z, dict):
+        return None, '%s fehlt in Home Assistant' % q
+    st = z.get('state')
+    if st in ('unavailable', 'unknown', None, ''):
+        return None, '%s ist %s' % (q, st if st else 'leer')
+    if 'an_wenn_text' in form:
+        g = str(st).strip().lower()
+        return ('on' if g in [x.strip().lower() for x in form['an_wenn_text']] else 'off'), None
+    x = _zahl(st)
+    if x is None:
+        return None, '%s liefert keine Zahl (%r)' % (q, str(st)[:40])
+    a = form['an_wenn']
+    w = float(a['wert'])
+    if form.get('einheit'):   # die Schwelle gilt in form.einheit; die Quelle wird dorthin umgerechnet
+        u = einheit(((z.get('attributes') or {}) if isinstance(z.get('attributes'), dict) else {}).get('unit_of_measurement'))
+        if u is not None:
+            try:
+                x = umrechnen(x, u, form['einheit'])
+            except NormFehler as e:
+                return None, '%s: %s' % (q, e)
+    r = {'>': x > w, '>=': x >= w, '<': x < w, '<=': x <= w, '==': x == w, '!=': x != w}[a['op']]
+    return ('on' if r else 'off'), None
+
+
+def _zahl(s):
+    if isinstance(s, bool) or s is None:
+        return None
+    try:
+        x = float(s)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def _rund(x):
+    r = round(x, NACHKOMMA)
+    return 0.0 if r == 0 else r
+
+
+def _wert_von(eid, z, form, soll):
+    """-> (Wert in Katalog-Einheit, None) oder (None, Grund)."""
+    if not isinstance(z, dict):
+        return None, '%s fehlt in Home Assistant' % eid
+    st = z.get('state')
+    if st in ('unavailable', 'unknown', None, ''):
+        return None, '%s ist %s' % (eid, st if st else 'leer')
+    x = _zahl(st)
+    if x is None:
+        return None, '%s liefert keine Zahl (%r)' % (eid, str(st)[:40])
+    at = z.get('attributes') if isinstance(z.get('attributes'), dict) else {}
+    u = einheit(form.get('einheit')) if form.get('einheit') else einheit(at.get('unit_of_measurement'))
+    if u is None:
+        return None, '%s hat keine Einheit -- in der Einrichtung angeben' % eid
+    try:
+        return umrechnen(x, u, soll), None
+    except NormFehler as e:
+        return None, '%s: %s' % (eid, e)
+
+
+def _rechne(werte, form):
+    """werte in Reihenfolge der Quellen (Katalog-Einheit) -> Wert der Rolle (ohne zaehler)."""
+    if 'paar' in form:
+        v = werte[0] - werte[1]
+    else:
+        v = sum(werte)
+    if form.get('umkehren'):
+        v = -v
+    if form.get('nur') == 'plus':
+        v = max(v, 0.0)
+    elif form.get('nur') == 'minus':
+        v = max(-v, 0.0)
+    return v
+
+
+def _zeit(s):
+    try:
+        t = _dt.datetime.fromisoformat(str(s).replace('Z', '+00:00'))
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=_dt.timezone.utc)
+
+
+def _iso(t):
+    return t.astimezone(_dt.timezone.utc).isoformat()
+
+
+ZITTERN_ANTEIL, ZITTERN_ABS = 0.001, 0.01   # NORM_V1 Zweitpruefer: ein Ruecksprung bis 0,1 % (mind. 0,01 kWh) ist Rundungszittern, kein Reset
+RESET_ANTEIL = 0.5                          # faellt der Zaehler unter die Haelfte des Tagesanfangs, ist er neu gestartet (Tausch, Reset)
+
+
+def tag_wert(w, b):
+    """zaehler tag: Zaehlerstand w gegen den Stand um Mitternacht b (beide Katalog-Einheit) -> (Wert seit Mitternacht, Vermerk, Grund).
+    w >= b: w - b. Wenig darunter (Zittern): 0. Unter der Haelfte von b: Neustart, Wert = w (Vermerk). Dazwischen: kein Wert (Grund) -- nie still falsch."""
+    if w >= b:
+        return w - b, None, None
+    if b - w <= max(ZITTERN_ANTEIL * abs(b), ZITTERN_ABS):
+        return 0.0, None, None
+    if w <= RESET_ANTEIL * b:
+        return max(w, 0.0), 'Zaehler neu gestartet (%s -> %s)' % (_rund(b), _rund(w)), None
+    return None, None, 'Zaehler sprang zurueck (%s -> %s) -- weder Zittern noch Neustart' % (_rund(b), _rund(w))
+
+
+def zustand(schluessel, form, eintrag, zustaende, basis=None, anzeige=None, jetzt=None, tz=None, kennwerte=None):
+    """Rolle -> Zustand der Norm-Entity in der Form von HA (entity_id, state, attributes, last_changed, last_updated, last_reported).
+    zustaende: {eid: HA-Zustand} (mindestens die Quellen). basis: fuer zaehler tag {eid: Stand um 00:00 Ortszeit (in Einheit der Quelle) | None}.
+    anzeige: friendly_name (sonst der Text der Rolle). Wirft nie: eine kaputte Form gibt unavailable mit Grund."""
+    if not isinstance(form, dict):   # Zweitpruefer: ein Tippfehler im Standort nimmt sonst allen Lesern die Liste
+        form = {'kaputt': form}
+    eid_n = norm_eid(schluessel, eintrag)
+    soll = einheit((eintrag or {}).get('einheit'))
+    at = {'unit_of_measurement': (eintrag or {}).get('einheit'), 'friendly_name': anzeige or (eintrag or {}).get('anzeige') or (eintrag or {}).get('text') or schluessel,
+          'norm': form, 'fassung': FASSUNG}
+    qs = quellen(form)
+    at['quellen'] = {q: (zustaende.get(q) or {}).get('state') if isinstance(zustaende.get(q), dict) else None for q in qs}
+    zeiten = [t for t in (_zeit((zustaende.get(q) or {}).get('last_updated')) if isinstance(zustaende.get(q), dict) else None for q in qs) if t]
+    stand = _iso(min(zeiten)) if zeiten and len(zeiten) == len(qs) else _iso(_dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc))
+    ein = zustaende.get(qs[0]) if qs and isinstance(zustaende.get(qs[0]), dict) else {}
+    dc = (ein.get('attributes') or {}).get('device_class') if isinstance(ein.get('attributes'), dict) else None
+    if dc:
+        at['device_class'] = dc
+    at['state_class'] = 'total_increasing' if form.get('zaehler') is None and EINHEITEN.get(soll, ('',))[0] == 'energie' and 'quelle' in form \
+        and ((ein.get('attributes') or {}).get('state_class') == 'total_increasing') else ('total' if form.get('zaehler') == 'tag' else 'measurement')
+    out = {'entity_id': eid_n, 'state': 'unavailable', 'attributes': at, 'last_changed': stand, 'last_updated': stand, 'last_reported': stand}
+    f = pruefe_form(schluessel, form, eintrag)
+    if f:
+        at['grund'] = f[0]
+        return out
+    if 'an_wenn' in form or 'an_wenn_text' in form:   # ZUSTAND_V1
+        at.pop('unit_of_measurement', None)
+        at['state_class'] = None
+        at.pop('state_class')
+        v, g = _zustand_an(form, zustaende.get(form['quelle']))
+        if g:
+            at['grund'] = g
+            return out
+        out['state'] = v
+        return out
+    if 'reihe' in form:   # REIHE_V1: state und attributes aus dem Modul der Reihe; Zeiten und entity_id von hier
+        try:
+            r = _reihe_modul(form['reihe']).normiert(zustaende, form, eintrag, jetzt, tz, kennwerte)
+        except Exception as x:
+            at['grund'] = 'Reihe %s scheiterte (%s)' % (form['reihe'], type(x).__name__)
+            return out
+        if not isinstance(r, dict) or not isinstance(r.get('attributes'), dict) or not isinstance(r.get('state'), str):
+            at['grund'] = 'Reihe %s lieferte keinen Zustand' % form['reihe']
+            return out
+        a2 = dict(r['attributes'])
+        a2.update({'norm': form, 'fassung': FASSUNG, 'quellen': at['quellen']})
+        a2.setdefault('friendly_name', at['friendly_name'])
+        out.update(state=r['state'], attributes=a2)
+        return out
+    werte = []
+    for q in qs:
+        w, g = _wert_von(q, zustaende.get(q), form, soll)
+        if g:
+            at['grund'] = g
+            return out
+        if form.get('zaehler') == 'tag':
+            b = (basis or {}).get(q)
+            bw = None
+            if b is not None:
+                bz = _zahl(b)
+                if bz is not None:
+                    try:
+                        u = einheit(form.get('einheit')) if form.get('einheit') else einheit(((zustaende.get(q) or {}).get('attributes') or {}).get('unit_of_measurement'))
+                        bw = umrechnen(bz, u, soll)
+                    except NormFehler:
+                        bw = None
+            if bw is None:
+                at['grund'] = '%s: Stand um Mitternacht unbekannt' % q
+                return out
+            w, verm, g = tag_wert(w, bw)
+            if g:
+                at['grund'] = '%s: %s' % (q, g)
+                return out
+            if verm:
+                at['vermerk'] = '%s: %s' % (q, verm)
+        werte.append(w)
+    out['state'] = repr(_rund(_rechne(werte, form)))
+    return out
+
+
+def reihe(schluessel, form, eintrag, reihen, einheiten=None, tz=None):
+    """Rolle -> [(zeit (datetime, UTC), wert in Katalog-Einheit oder None)] aus den Reihen der Quellen.
+    reihen: {eid: [(zeit, state), ...]} (zeit datetime oder ISO; state Text oder Zahl), aufsteigend. einheiten: {eid: unit_of_measurement}
+    (Einheit der Quelle, falls form keine nennt). tz: Zeitzone fuer zaehler tag (sonst UTC). Zwischen zwei Meldungen gilt der letzte Wert
+    jeder Quelle (wie HA); ein Zeitpunkt, an dem eine Quelle noch nichts gemeldet hat oder keine Zahl liefert, ergibt None."""
+    soll = einheit((eintrag or {}).get('einheit'))
+    if pruefe_form(schluessel, form, eintrag):
+        return []
+    if form.get('zaehler') == 'tag' and tz is None:   # Zweitpruefer: ohne Zeitzone keine Mitternacht -- lieber keine Reihe als eine verschobene
+        return []
+    qs = quellen(form)
+    ein = {}
+    for q in qs:
+        u = einheit(form.get('einheit')) if form.get('einheit') else einheit((einheiten or {}).get(q))
+        ein[q] = u
+    punkte = []
+    for i, q in enumerate(qs):
+        for p in (reihen or {}).get(q) or []:
+            t = p[0] if isinstance(p[0], _dt.datetime) else _zeit(p[0])
+            if t is None:
+                continue
+            if t.tzinfo is None:
+                t = t.replace(tzinfo=_dt.timezone.utc)
+            punkte.append((t, i, p[1]))
+    punkte.sort(key=lambda x: (x[0], x[1]))
+    letzt = [None] * len(qs)
+    out = []
+    tag, start = None, [None] * len(qs)
+    for t, i, st in punkte:
+        x = _zahl(st)
+        w = None
+        if x is not None and ein[qs[i]] is not None:
+            try:
+                w = umrechnen(x, ein[qs[i]], soll)
+            except NormFehler:
+                w = None
+        if form.get('zaehler') == 'tag':
+            lt = t.astimezone(tz)
+            if lt.date() != tag:   # neuer Tag: Anfang = der Stand, der um Mitternacht galt (der zuletzt gehaltene); der erste Tag beginnt mit seinem ersten Punkt
+                start = list(letzt) if tag is not None else [None] * len(qs)
+                tag = lt.date()
+        letzt[i] = w
+        vals = list(letzt)
+        if form.get('zaehler') == 'tag':
+            for j in range(len(qs)):
+                if start[j] is None and letzt[j] is not None:
+                    start[j] = letzt[j]
+                if letzt[j] is None or start[j] is None:
+                    vals[j] = None
+                    continue
+                v_, verm_, g_ = tag_wert(letzt[j], start[j])
+                if verm_:
+                    start[j] = 0.0   # Neustart: ab dem neuen Anfang
+                vals[j] = v_
+        if any(v is None for v in vals):
+            out.append((t.astimezone(_dt.timezone.utc), None))
+            continue
+        out.append((t.astimezone(_dt.timezone.utc), _rund(_rechne(vals, form))))   # vals: Werte (zaehler tag: seit Mitternacht)
+    # gleiche Zeitpunkte: der letzte gilt
+    dedup = []
+    for t, v in out:
+        if dedup and dedup[-1][0] == t:
+            dedup[-1] = (t, v)
+        else:
+            dedup.append((t, v))
+    return dedup
+
+
+# ---------------------------------------------------------------- HA-Formen fuer Tor und basis/ha.py (VERLAUF_V1)
+def spec_aus(anlage, katalog):
+    """anlage.json und katalog.json (dicts) -> {norm_eid: (schluessel, form, eintrag)} -- fuer Leser ohne basis.anlage (das Lesetor).
+    Nur die Normierung selbst; ob die Rolle auf ihre Norm-Entity zeigt, prueft basis.anlage.pruefe()."""
+    N = anlage.get('normierung') if isinstance(anlage, dict) else None
+    K = (katalog.get('eintraege') if isinstance(katalog, dict) else None) or {}
+    if not isinstance(N, dict):
+        return {}
+    return {norm_eid(k, K.get(k)): (k, f, K.get(k)) for k, f in sorted(N.items())}
+
+
+def zaehler_quellen(spec):
+    """-> sortierte Quellen, die fuer zaehler tag den Stand um Mitternacht brauchen."""
+    return sorted({q for _e, (k, f, _x) in spec.items() if isinstance(f, dict) and f.get('zaehler') == 'tag' for q in quellen(f)})
+
+
+def mitternacht(jetzt, tz=None):
+    """-> 00:00 des Tages von jetzt in tz (aware, UTC-Offset der Zone)."""
+    lt = jetzt.astimezone(tz) if tz is not None else jetzt
+    m = lt.replace(hour=0, minute=0, second=0, microsecond=0)
+    if tz is not None and hasattr(tz, 'utcoffset'):
+        m = m.replace(tzinfo=None)
+        try:
+            m = m.replace(tzinfo=tz)
+        except Exception:
+            pass
+    return m
+
+
+def basis_aus_verlauf(antwort):
+    """HA-Verlauf (Liste je Entity, ab Mitternacht) -> {eid: erster Zustand} (der Stand um Mitternacht; HA liefert ihn als ersten Eintrag); ist er keine Zahl: fehlt."""
+    out = {}
+    for L in antwort if isinstance(antwort, list) else []:
+        if isinstance(L, list) and L and isinstance(L[0], dict) and isinstance(L[0].get('entity_id'), str):
+            if _zahl(L[0].get('state')) is not None:   # Zweitpruefer: nur der Stand UM Mitternacht -- ein spaeterer machte den Tageswert still zu klein
+                out[L[0]['entity_id']] = L[0].get('state')
+    return out
+
+
+def zustaende_dazu(Z, spec, basis=None, jetzt=None, tz=None):
+    """{eid: HA-Zustand} + spec -> {norm_eid: Zustand} fuer jede Norm-Entity, die Z nicht schon (vom Tor gerechnet) traegt."""
+    out = {}
+    for e, (k, f, x) in sorted(spec.items()):
+        if isinstance(Z.get(e), dict) and (Z[e].get('attributes') or {}).get('fassung') == FASSUNG:
+            continue
+        out[e] = zustand(k, f, x, Z, basis=basis, jetzt=jetzt, tz=tz)
+    return out
+
+
+def verlauf_eids(eids, spec):
+    """angefragte eids -> (eids fuer HA: Norm-Entities durch ihre Quellen ersetzt, ohne Doppel, Reihenfolge erhalten; gefragte Norm-Entities)."""
+    neu, norm = [], []
+    for e in eids:
+        if e in spec:
+            norm.append(e)
+            for q in quellen(spec[e][1]):
+                if q not in neu:
+                    neu.append(q)
+        elif e not in neu:
+            neu.append(e)
+    return neu, norm
+
+
+def _hist_zeit(x):
+    return x.get('last_changed') or x.get('last_updated') if isinstance(x, dict) else None
+
+
+def verlauf_bilden(antwort, eids, spec, einheiten=None, minimal=False, ohne_attribute=False, tz=None, ab=None):
+    """HA-Verlauf zu verlauf_eids(eids)[0] -> Verlauf zu eids: die Listen der gefragten Entities wie von HA (gleiche Objekte), dazu je
+    gefragter Norm-Entity eine Liste aus den Reihen ihrer Quellen (erster Eintrag voll, danach mit minimal nur state/last_changed; nur
+    Wechsel). Quellen, die nicht gefragt waren, fallen weg. Reihen-Rollen (reihe) haben keinen Verlauf. einheiten: {eid: unit} der Quellen.
+    ab (datetime): die Norm-Reihen beginnen dort (zaehler tag wird ab Mitternacht gefragt; was davor liegt, gilt als Stand bei ab, wie HA)."""
+    roh = {}
+    for L in antwort if isinstance(antwort, list) else []:
+        if isinstance(L, list) and L and isinstance(L[0], dict) and isinstance(L[0].get('entity_id'), str):
+            roh[L[0]['entity_id']] = L
+    ein = dict(einheiten or {})
+    for q, L in roh.items():
+        if q not in ein:
+            u = (L[0].get('attributes') or {}).get('unit_of_measurement') if isinstance(L[0].get('attributes'), dict) else None
+            if u:
+                ein[q] = u
+    out = []
+    for e in eids:
+        if e not in spec:
+            if e in roh:
+                out.append(roh[e])
+            continue
+        k, f, x = spec[e]
+        if not isinstance(f, dict) or 'reihe' in f:
+            continue
+        if 'an_wenn' in f or 'an_wenn_text' in f:
+            q = f.get('quelle')
+            punkte = []
+            for p in roh.get(q) or []:
+                v, g = _zustand_an(f, {'state': p.get('state'), 'attributes': {'unit_of_measurement': ein.get(q)}})
+                punkte.append((_zeit(_hist_zeit(p)), v if v else 'unavailable'))
+        else:
+            R = {q: [(_hist_zeit(p), p.get('state')) for p in roh.get(q) or [] if _hist_zeit(p)] for q in quellen(f)}
+            punkte = [(t, 'unavailable' if v is None else repr(v)) for t, v in reihe(k, f, x, R, ein, tz)]
+        if ab is not None:
+            vor = [p for p in punkte if p[0] is not None and p[0] < ab]
+            punkte = ([(ab, vor[-1][1])] if vor else []) + [p for p in punkte if p[0] is not None and p[0] >= ab]
+        L2, letzt = [], object()
+        for t, st in punkte:
+            if t is None or st == letzt:
+                continue
+            letzt = st
+            ts = _iso(t)
+            if not L2:
+                at = {} if ohne_attribute else {'unit_of_measurement': (x or {}).get('einheit'), 'friendly_name': (x or {}).get('anzeige') or (x or {}).get('text') or k,
+                                                'fassung': FASSUNG}
+                if not ohne_attribute and at['unit_of_measurement'] is None:
+                    at.pop('unit_of_measurement')
+                L2.append({'entity_id': e, 'state': st, 'attributes': at, 'last_changed': ts, 'last_updated': ts})
+            elif minimal:
+                L2.append({'state': st, 'last_changed': ts})
+            else:
+                L2.append({'entity_id': e, 'state': st, 'attributes': L2[0]['attributes'], 'last_changed': ts, 'last_updated': ts})
+        if L2:
+            out.append(L2)
+    return out
+
+
+def selbsttest():
+    """-> (ok, n, fehler)"""
+    fehl, n = [], [0]
+
+    def ck(b, txt):
+        n[0] += 1
+        if not b:
+            fehl.append(txt)
+    W = {'gruppe': 'rolle', 'einheit': 'W', 'text': 'Netz'}
+    KWH = {'gruppe': 'rolle', 'einheit': 'kWh', 'text': 'PV heute'}
+    CT = {'gruppe': 'rolle', 'einheit': 'ct/kWh', 'text': 'Preis'}
+
+    def z(st, u, t='2026-12-20T12:00:00+00:00', **a):
+        at = dict(a)
+        if u is not None:
+            at['unit_of_measurement'] = u
+        return {'state': st, 'attributes': at, 'last_updated': t}
+    ck(umrechnen(1.5, 'kW', 'W') == 1500.0 and umrechnen(2300, 'Wh', 'kWh') == 2.3 and umrechnen(0.3, '\u20ac/kWh', 'ct/kWh') == 30.0, 'umrechnen')
+    ck(abs(umrechnen(120.0, 'EUR/MWh', 'ct/kWh') - 12.0) < 1e-9 and abs(umrechnen(293.15, 'K', '\u00b0C') - 20.0) < 1e-9, 'MWh, K')
+    try:
+        umrechnen(1, 'kWh', 'W')
+        ck(False, 'andere Dimension wirft')
+    except NormFehler:
+        ck(True, '')
+    ck(norm_eid('netz.w') == 'sensor.es_norm_netz_w' and norm_eid('pv.heute_kwh') == 'sensor.es_norm_pv_heute_kwh', 'norm_eid')
+    # Paar (SMA): Bezug 0, Einspeisung 2900 -> -2900
+    Z = {'sensor.ab': z('0', 'W'), 'sensor.su': z('2900', 'W', '2026-12-20T11:59:00+00:00')}
+    s = zustand('netz.w', {'paar': ['sensor.ab', 'sensor.su']}, W, Z)
+    ck(s['state'] == '-2900.0' and s['last_updated'].startswith('2026-12-20T11:59:00') and s['entity_id'] == 'sensor.es_norm_netz_w', 'paar %s' % s)
+    # kW-Quelle, umkehren (Fronius-artig Einspeisung positiv)
+    s = zustand('netz.w', {'quelle': 'sensor.g', 'umkehren': True}, W, {'sensor.g': z('1.85', 'kW')})
+    ck(s['state'] == '-1850.0' and s['attributes']['unit_of_measurement'] == 'W', 'kW + umkehren %s' % s['state'])
+    # Summe mit gemischten Einheiten
+    s = zustand('pv.w', {'summe': ['sensor.a', 'sensor.b']}, W, {'sensor.a': z('612', 'W'), 'sensor.b': z('5.2', 'kW')})
+    ck(s['state'] == '5812.0', 'summe %s' % s['state'])
+    # eine Quelle tot -> unavailable mit Grund, nie 0
+    s = zustand('pv.w', {'summe': ['sensor.a', 'sensor.b']}, W, {'sensor.a': z('612', 'W'), 'sensor.b': z('unavailable', 'kW')})
+    ck(s['state'] == 'unavailable' and 'sensor.b' in s['attributes']['grund'], 'tot %s' % s)
+    s = zustand('pv.w', {'quelle': 'sensor.a'}, W, {})
+    ck(s['state'] == 'unavailable' and 'fehlt' in s['attributes']['grund'], 'fehlt')
+    # ohne Einheit -> unavailable; mit einheit in der Form -> gerechnet
+    ck(zustand('pv.w', {'quelle': 'sensor.a'}, W, {'sensor.a': z('3', None)})['state'] == 'unavailable', 'ohne Einheit')
+    ck(zustand('pv.w', {'quelle': 'sensor.a', 'einheit': 'kW'}, W, {'sensor.a': z('3', None)})['state'] == '3000.0', 'einheit der Form')
+    # falsche Dimension
+    s = zustand('pv.w', {'quelle': 'sensor.a'}, W, {'sensor.a': z('3', 'kWh')})
+    ck(s['state'] == 'unavailable' and 'leistung' in s['attributes']['grund'], 'Dimension %s' % s['attributes'].get('grund'))
+    # nur plus / minus (Akku mit Vorzeichen, > 0 entlaedt -> lade_w = minus-Teil)
+    ck(zustand('akku.lade_w', {'quelle': 'sensor.b', 'nur': 'minus'}, W, {'sensor.b': z('-1200', 'W')})['state'] == '1200.0', 'nur minus')
+    ck(zustand('akku.lade_w', {'quelle': 'sensor.b', 'nur': 'minus'}, W, {'sensor.b': z('800', 'W')})['state'] == '0.0', 'nur minus 0')
+    # Zaehler tag aus Gesamtzaehler in Wh
+    s = zustand('pv.heute_kwh', {'quelle': 'sensor.t', 'zaehler': 'tag'}, KWH, {'sensor.t': z('45210900', 'Wh')}, basis={'sensor.t': '45192450'})
+    ck(s['state'] == '18.45', 'zaehler tag %s' % s['state'])
+    ck(zustand('pv.heute_kwh', {'quelle': 'sensor.t', 'zaehler': 'tag'}, KWH, {'sensor.t': z('5', 'kWh')})['state'] == 'unavailable', 'ohne Basis')
+    ck(zustand('pv.heute_kwh', {'quelle': 'sensor.t', 'zaehler': 'tag'}, KWH, {'sensor.t': z('2', 'kWh')}, basis={'sensor.t': '900'})['state'] == '2.0', 'Ruecksprung')
+    # Preis in EUR/MWh
+    ck(zustand('preis.x', {'quelle': 'sensor.p'}, CT, {'sensor.p': z('85.3', '\u20ac/MWh')})['state'] == '8.53', 'Preis MWh')
+    # Formfehler
+    ck(pruefe_form('netz.w', {'quelle': 'sensor.a', 'summe': ['sensor.b', 'sensor.c']}, W) != [], 'zwei Formen')
+    ck(pruefe_form('netz.w', {'paar': ['sensor.a']}, W) != [] and pruefe_form('pv.heute_kwh', {'paar': ['sensor.a', 'sensor.b']}, KWH) != [], 'paar falsch')
+    ck(pruefe_form('netz.w', {'quelle': 'sensor.es_norm_pv_w'}, W) != [], 'Quelle normiert')
+    ck(pruefe_form('netz.w', {'quelle': 'sensor.a', 'zaehler': 'tag'}, W) != [], 'zaehler an W')
+    ck(pruefe_form('netz.w', {'quelle': 'sensor.a', 'xx': 1}, W) != [], 'fremder Schluessel')
+    ck(pruefe_form('auto.verbunden', {'quelle': 'sensor.a'}, {'gruppe': 'rolle'}) != [], 'ohne Einheit')
+    ck(pruefe_form('netz.w', {'paar': ['sensor.a', 'sensor.b'], 'umkehren': True}, W) == [], 'gueltig')
+    # ZUSTAND_V1: Verdichter aus Hz bzw. Text
+    VD = {'gruppe': 'rolle', 'domain': ['binary_sensor'], 'einheit': None, 'text': 'Verdichter'}
+    s = zustand('wp.verdichter', {'quelle': 'sensor.hz', 'an_wenn': {'op': '>', 'wert': 5}}, VD, {'sensor.hz': z('38', 'Hz')})
+    ck(s['state'] == 'on' and s['entity_id'] == 'binary_sensor.es_norm_wp_verdichter' and 'unit_of_measurement' not in s['attributes'], 'an_wenn %s' % s)
+    ck(zustand('wp.verdichter', {'quelle': 'sensor.hz', 'an_wenn': {'op': '>', 'wert': 5}}, VD, {'sensor.hz': z('0', 'Hz')})['state'] == 'off', 'an_wenn aus')
+    ck(zustand('wp.verdichter', {'quelle': 'sensor.w', 'an_wenn': {'op': '>=', 'wert': 300}, 'einheit': 'W'}, VD, {'sensor.w': z('0.4', 'kW')})['state'] == 'on', 'an_wenn mit Einheit')
+    ck(zustand('wp.verdichter', {'quelle': 'sensor.t', 'an_wenn_text': ['Heizen', 'Warmwasser']}, VD, {'sensor.t': z('heizen', None)})['state'] == 'on', 'an_wenn_text')
+    ck(zustand('wp.verdichter', {'quelle': 'sensor.t', 'an_wenn_text': ['Heizen']}, VD, {'sensor.t': z('unavailable', None)})['state'] == 'unavailable', 'an_wenn tot')
+    ck(pruefe_form('wp.verdichter', {'quelle': 'sensor.t', 'an_wenn': {'op': '~', 'wert': 1}}, VD) != [] and pruefe_form('netz.w', {'quelle': 'sensor.t', 'an_wenn': {'op': '>', 'wert': 1}}, W) != [], 'an_wenn falsch')
+    ck(pruefe_form('wp.verdichter', {'quelle': 'sensor.t', 'an_wenn': {'op': '>', 'wert': 1}, 'an_wenn_text': ['a']}, VD) != [], 'an_wenn doppelt')
+    ck(norm_eid('netz.w', W) == 'sensor.es_norm_netz_w' and ist_norm('binary_sensor.es_norm_wp_verdichter') and not ist_norm('sensor.netz'), 'ist_norm')
+    # Reihe: Paar mit Schritt-Halten
+    t0 = _dt.datetime(2026, 12, 20, 10, 0, tzinfo=_dt.timezone.utc)
+    R = {'sensor.ab': [(t0, '100'), (t0 + _dt.timedelta(minutes=10), '0')], 'sensor.su': [(t0 + _dt.timedelta(minutes=5), '400')]}
+    r = reihe('netz.w', {'paar': ['sensor.ab', 'sensor.su']}, W, R, {'sensor.ab': 'W', 'sensor.su': 'W'})
+    ck([v for _, v in r] == [None, -300.0, -400.0], 'reihe paar %s' % r)
+    # Reihe: zaehler tag ueber Mitternacht
+    R = {'sensor.t': [(t0.replace(hour=22), '10.0'), (t0.replace(hour=23), '12.0'), (t0 + _dt.timedelta(days=1, hours=-9), '13.5'), (t0 + _dt.timedelta(days=1), '15.0')]}
+    r = reihe('pv.heute_kwh', {'quelle': 'sensor.t', 'zaehler': 'tag'}, KWH, R, {'sensor.t': 'kWh'}, _dt.timezone.utc)
+    ck([v for _, v in r] == [0.0, 2.0, 1.5, 3.0], 'reihe tag: neuer Tag ab dem um Mitternacht gehaltenen Stand %s' % r)
+    ck(reihe('pv.heute_kwh', {'quelle': 'sensor.t', 'zaehler': 'tag'}, KWH, R, {'sensor.t': 'kWh'}) == [], 'reihe tag ohne Zeitzone: keine Reihe')
+    Rz = {'sensor.t': [(t0.replace(hour=1), '45210.9'), (t0.replace(hour=2), '45210.8'), (t0.replace(hour=3), '45215.0'), (t0.replace(hour=4), '40000'), (t0.replace(hour=5), '3')]}
+    rz = [v for _, v in reihe('pv.heute_kwh', {'quelle': 'sensor.t', 'zaehler': 'tag'}, KWH, Rz, {'sensor.t': 'kWh'}, _dt.timezone.utc)]
+    ck(rz[:3] == [0.0, 0.0, 4.1] and rz[3] is None and rz[4] == 3.0, 'reihe tag: Zittern 0, Sprung dazwischen ohne Wert, Neustart ab neu %s' % rz)
+    ck(tag_wert(45210.8, 45210.9)[0] == 0.0 and tag_wert(3.0, 45210.9)[:2] == (3.0, 'Zaehler neu gestartet (45210.9 -> 3.0)') and tag_wert(40000.0, 45210.9)[0] is None
+       and tag_wert(12.0, 10.0)[0] == 2.0, 'tag_wert Zittern/Neustart/Sprung')
+    zk = zustand('netz.w', 'sensor.x', W, {})
+    ck(zk['state'] == 'unavailable' and zk['attributes'].get('grund'), 'zustand mit kaputter Form: unavailable mit Grund, wirft nicht')
+    zr = zustand('pv.heute_kwh', {'quelle': 'sensor.t', 'zaehler': 'tag'}, KWH, {'sensor.t': {'state': '40000', 'attributes': {'unit_of_measurement': 'kWh'}}}, basis={'sensor.t': '45210.9'})
+    ck(zr['state'] == 'unavailable' and 'sprang zurueck' in zr['attributes'].get('grund', ''), 'zustand zaehler tag: Sprung -> unavailable mit Grund %s' % zr['attributes'].get('grund'))
+    # VERLAUF_V1: HA-Formen
+    SP = spec_aus({'normierung': {'netz.w': {'paar': ['sensor.ab', 'sensor.su']}, 'wp.verdichter': {'quelle': 'sensor.hz', 'an_wenn': {'op': '>', 'wert': 5}}}},
+                  {'eintraege': {'netz.w': W, 'wp.verdichter': VD}})
+    ck(sorted(SP) == ['binary_sensor.es_norm_wp_verdichter', 'sensor.es_norm_netz_w'], 'spec_aus %s' % sorted(SP))
+    ck(verlauf_eids(['sensor.x', 'sensor.es_norm_netz_w', 'sensor.ab'], SP) == (['sensor.x', 'sensor.ab', 'sensor.su'], ['sensor.es_norm_netz_w']), 'verlauf_eids')
+    H = [[{'entity_id': 'sensor.x', 'state': '1', 'last_changed': '2026-12-20T10:00:00+00:00'}],
+         [{'entity_id': 'sensor.ab', 'state': '100', 'attributes': {'unit_of_measurement': 'W'}, 'last_changed': '2026-12-20T10:00:00+00:00'},
+          {'state': '0', 'last_changed': '2026-12-20T10:10:00+00:00'}],
+         [{'entity_id': 'sensor.su', 'state': '0.4', 'attributes': {'unit_of_measurement': 'kW'}, 'last_changed': '2026-12-20T10:05:00+00:00'},
+          {'state': '0.4', 'last_changed': '2026-12-20T10:07:00+00:00'}]]
+    V = verlauf_bilden(H, ['sensor.x', 'sensor.es_norm_netz_w'], SP, minimal=True)
+    ck(len(V) == 2 and V[0] is H[0] and [p['state'] for p in V[1]] == ['unavailable', '-300.0', '-400.0'] and V[1][0]['entity_id'] == 'sensor.es_norm_netz_w'
+       and V[1][0]['attributes']['unit_of_measurement'] == 'W' and sorted(V[1][1]) == ['last_changed', 'state'], 'verlauf_bilden %s' % V)
+    Hv = [[{'entity_id': 'sensor.hz', 'state': '0', 'last_changed': '2026-12-20T10:00:00+00:00'}, {'state': '40', 'last_changed': '2026-12-20T10:30:00+00:00'}]]
+    V = verlauf_bilden(Hv, ['binary_sensor.es_norm_wp_verdichter'], SP, ohne_attribute=True)
+    ck([p['state'] for p in V[0]] == ['off', 'on'] and V[0][0]['attributes'] == {}, 'verlauf an_wenn %s' % V)
+    ck(basis_aus_verlauf([[{'entity_id': 'sensor.t', 'state': 'unknown'}, {'state': '12.5'}]]) == {} and
+       basis_aus_verlauf([[{'entity_id': 'sensor.t', 'state': '10.5'}, {'state': '12.5'}]]) == {'sensor.t': '10.5'}, 'basis_aus_verlauf: nur der Stand um Mitternacht')
+    Ht = [[{'entity_id': 'sensor.t', 'state': '100', 'last_changed': '2026-12-20T00:00:00+00:00'}, {'state': '105', 'last_changed': '2026-12-20T09:00:00+00:00'},
+           {'state': '107', 'last_changed': '2026-12-20T10:00:00+00:00'}]]
+    SPt = {'sensor.es_norm_pv_heute_kwh': ('pv.heute_kwh', {'quelle': 'sensor.t', 'zaehler': 'tag'}, KWH)}
+    Vt = verlauf_bilden(Ht, ['sensor.es_norm_pv_heute_kwh'], SPt, {'sensor.t': 'kWh'}, True, True, _dt.timezone.utc, _dt.datetime(2026, 12, 20, 9, 30, tzinfo=_dt.timezone.utc))
+    ck([(p['last_changed'][11:16], p['state']) for p in Vt[0]] == [('09:30', '5.0'), ('10:00', '7.0')], 'verlauf_bilden zaehler tag ab Mitternacht, geschnitten bei ab %s' % Vt)
+    Zd = zustaende_dazu({'sensor.ab': z('0', 'W'), 'sensor.su': z('100', 'W'), 'sensor.hz': z('9', 'Hz')}, SP)
+    ck(Zd['sensor.es_norm_netz_w']['state'] == '-100.0' and Zd['binary_sensor.es_norm_wp_verdichter']['state'] == 'on', 'zustaende_dazu')
+    ck(zustaende_dazu({'sensor.es_norm_netz_w': {'state': '5', 'attributes': {'fassung': FASSUNG}}}, SP).get('sensor.es_norm_netz_w') is None, 'schon gerechnet bleibt')
+    return (not fehl, n[0], fehl)
+
+
+if __name__ == '__main__':
+    import sys
+    ok, n, f = selbsttest()
+    print('NORM_V1 selbsttest: %s %d Pruefungen' % ('OK' if ok else 'FEHL', n))
+    for x in f:
+        print('  FEHL', x)
+    sys.exit(0 if ok else 1)

@@ -1,0 +1,181 @@
+# -*- coding: ascii -*-
+"""basis.pv_ersatz -- PV_ERSATZ_V1 (20.12.2026, Luecke F2/F3 der RECHERCHE_2026-12-70_UNIVERSELL, Bauform BAU_2026-12-70_PREIS_PV).
+
+Die eigene PV-Prognose fuer Standorte ohne Prognose-Dienst (und fuer die Tage hinter dessen Horizont): je Dach die Strahlung auf die
+Modulebene von Open-Meteo (global_tilted_irradiance, W/m2, Mittel der VORANGEHENDEN Stunde laut open-meteo.com/en/docs) mal kWp mal
+Systemfaktor, mit Temperatur-Abschlag der Zellen; Summe der Daecher, hoechstens die AC-Leistung des Wechselrichters.
+
+  Wh(Stunde) = GTI/1000 x kWp x 1000 x (1 - verlust) x (1 + GAMMA x (T_zelle - 25)),  T_zelle = T_luft + GTI x ZELLE_K_JE_W
+
+Die App (start.py PV_ERSATZ_APP_V1) holt je Dach einmal je Stunde die Abfrage aus url() und legt das Ergebnis von zustand() als Overlay
+sensor.es_pv_ersatz ins Lesetor; dessen Attribut wh_period hat die Form, die basis/pv_quelle.py liest (wie Open-Meteo Solar Forecast).
+Der Verteiler kappt Schnee an der Quelle (vt_10 schnee_anwenden) -- hier also nie ein Schnee-Abschlag (sonst doppelt).
+Ausrichtung als Kompass (90 Ost, 180 Sued, 270 West); Open-Meteo zaehlt 0 = Sued, -90 = Ost, 90 = West -> azimut = kompass - 180.
+
+Kennwerte am Ding pv (Katalog, Einrichtung fragt nur ohne Prognose-Dienst): dach1_kwp .. dach3_kwp, dach1_neigung_grad .., dach1_richtung_grad ..,
+pv_verlust_pct (Vorgabe 14), pv_wr_kw (optional, Kappung). Ein Dach zaehlt, wenn sein kWp gesetzt ist; Neigung/Richtung fehlen -> Befund.
+Nur Standardbibliothek, rein (keine Uhr ausser Argument, kein Netz). zustand() wirft nie.
+"""
+import datetime as _dt
+import math
+
+FASSUNG = 'PV_ERSATZ_V1'
+EID = 'sensor.es_pv_ersatz'
+DAECHER = 3
+VERLUST_VORGABE_PCT = 14.0   # Leitungen, Wechselrichter, Verschmutzung, Fehlanpassung: PVGIS-Vorgabe fuer kristalline Module
+GAMMA = -0.0037              # Leistungs-Temperaturkoeffizient je K (kristallines Si, typisch -0,35..-0,40 %/K)
+ZELLE_K_JE_W = 0.03          # Zelle ueber Luft je W/m2 (NOCT-Naeherung: 800 W/m2 -> +24 K)
+TAGE = 8
+OM = 'https://api.open-meteo.com/v1/forecast'
+
+
+def _zahl(x):
+    if isinstance(x, bool):
+        return None
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if math.isfinite(v) else None
+
+
+def daecher(kennwerte):
+    """Kennwerte des Dings pv -> ([{kwp, neigung, azimut, nr}], [Befund]). Ein Dach ohne kWp gibt es nicht; mit kWp braucht es Neigung und Richtung."""
+    k = kennwerte if isinstance(kennwerte, dict) else {}
+    D, B = [], []
+    for i in range(1, DAECHER + 1):
+        kwp = _zahl(k.get('dach%d_kwp' % i))
+        if kwp is None:
+            continue
+        ng, ri = _zahl(k.get('dach%d_neigung_grad' % i)), _zahl(k.get('dach%d_richtung_grad' % i))
+        if not 0 < kwp <= 1000:
+            B.append('Dach %d: Leistung %s kWp ausserhalb 0..1000' % (i, kwp))
+        elif ng is None or not 0 <= ng <= 90:
+            B.append('Dach %d: Neigung fehlt oder ausserhalb 0..90 Grad' % i)
+        elif ri is None or not 0 <= ri <= 360:
+            B.append('Dach %d: Himmelsrichtung fehlt oder ausserhalb 0..360 Grad' % i)
+        else:
+            D.append({'nr': i, 'kwp': kwp, 'neigung': ng, 'azimut': ((ri - 180.0 + 180.0) % 360.0) - 180.0})
+    return D, B
+
+
+def url(lat, lon, dach):
+    """die Abfrage an Open-Meteo fuer ein Dach (eine Zeichenkette, dann formatiert -- Lehre OM_URL_V1)."""
+    return ('%s?latitude=%.2f&longitude=%.2f&hourly=global_tilted_irradiance,temperature_2m&tilt=%.1f&azimuth=%.1f'
+            '&timezone=GMT&timeformat=unixtime&forecast_days=%d' % (OM, float(lat), float(lon), dach['neigung'], dach['azimut'], TAGE))
+
+
+def dach_wh(antwort, dach, verlust_pct=VERLUST_VORGABE_PCT):
+    """Open-Meteo-Antwort (dict, timeformat unixtime) -> {Stundenanfang unix: Wh} oder wirft ValueError mit Grund.
+    Der Wert zum Zeitpunkt t ist das Mittel von [t-1h, t) -> gehoert zur Stunde, die bei t-3600 beginnt."""
+    h = (antwort or {}).get('hourly') if isinstance(antwort, dict) else None
+    if not isinstance(h, dict):
+        raise ValueError('Open-Meteo ohne hourly')
+    t, g, ta = h.get('time'), h.get('global_tilted_irradiance'), h.get('temperature_2m')
+    if not (isinstance(t, list) and isinstance(g, list) and isinstance(ta, list) and len(t) == len(g) == len(ta) and len(t) >= 24):
+        raise ValueError('Open-Meteo: Reihen fehlen oder ungleich lang')
+    f = (1.0 - verlust_pct / 100.0) * dach['kwp']
+    out = {}
+    for ti, gi, tl in zip(t, g, ta):
+        ti, gi, tl = _zahl(ti), _zahl(gi), _zahl(tl)
+        if ti is None:
+            raise ValueError('Open-Meteo: Zeit unlesbar')
+        if gi is None:   # Open-Meteo liefert am Ende des Horizonts null: die Stunde fehlt (nie 0 geraten)
+            continue
+        gi = max(0.0, gi)
+        tz_ = (tl if tl is not None else 25.0) + gi * ZELLE_K_JE_W
+        out[ti - 3600.0] = gi * f * max(0.0, 1.0 + GAMMA * (tz_ - 25.0))
+    if not out:
+        raise ValueError('Open-Meteo: keine Strahlung')
+    return out
+
+
+def zustand(antworten, kennwerte, jetzt, tz):
+    """antworten: {dach_nr: Open-Meteo-dict | Ausnahme} -> {'state', 'attributes'} fuer EID. Fehlt ein Dach, gibt es keine Teil-Prognose. Wirft nie."""
+    def tot(g):
+        return {'state': 'unavailable', 'attributes': {'grund': str(g)[:200], 'unit_of_measurement': 'kWh', 'fassung': FASSUNG}}
+    try:
+        k = kennwerte if isinstance(kennwerte, dict) else {}
+        D, B = daecher(k)
+        if B:
+            return tot(B[0])
+        if not D:
+            return tot('keine Daecher angegeben')
+        vl = _zahl(k.get('pv_verlust_pct'))
+        vl = VERLUST_VORGABE_PCT if vl is None else vl
+        if not 0 <= vl < 100:
+            return tot('Verlust %s %% ausserhalb 0..99' % vl)
+        W = None
+        for d in D:
+            a = (antworten or {}).get(d['nr'])
+            if not isinstance(a, dict):
+                return tot('Dach %d: keine Antwort von Open-Meteo (%s)' % (d['nr'], type(a).__name__ if a is not None else 'fehlt'))
+            w = dach_wh(a, d, vl)
+            W = w if W is None else {h: W[h] + w[h] for h in W if h in w}   # nur Stunden, die alle Daecher haben
+        wr = _zahl(k.get('pv_wr_kw'))
+        if wr is not None and wr > 0:
+            W = {h: min(x, wr * 1000.0) for h, x in W.items()}
+        a0 = _dt.datetime.combine(jetzt.astimezone(tz).date(), _dt.time(0), tzinfo=tz).timestamp()
+        a1 = _dt.datetime.combine(jetzt.astimezone(tz).date() + _dt.timedelta(days=1), _dt.time(0), tzinfo=tz).timestamp()
+        heute = sum(x for h, x in W.items() if a0 <= h < a1) / 1000.0
+        return {'state': '%.3f' % heute,
+                'attributes': {'unit_of_measurement': 'kWh', 'device_class': 'energy', 'friendly_name': 'PV-Prognose (eigene, aus dem Wetter)',
+                               'wh_period': {_dt.datetime.fromtimestamp(h, tz).isoformat(): round(x, 1) for h, x in sorted(W.items())},
+                               'daecher': len(D), 'kwp': round(sum(d['kwp'] for d in D), 2), 'verlust_pct': vl,
+                               'quelle': 'Open-Meteo Strahlung auf die Modulflaeche', 'stand': jetzt.isoformat(timespec='seconds'), 'fassung': FASSUNG}}
+    except Exception as x:   # noqa: BLE001
+        return tot('pv_ersatz: %s: %s' % (type(x).__name__, str(x)[:80]))
+
+
+def selbsttest():
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo('Europe/Berlin')
+    ok, fehl = [0], []
+
+    def ck(b, t):
+        if b:
+            ok[0] += 1
+        else:
+            fehl.append(t)
+            print('FEHL ' + t)
+    u0 = _dt.datetime(2026, 6, 21, tzinfo=tz).astimezone(_dt.timezone.utc).timestamp()
+    n = 24 * TAGE
+
+    def om(g=1000.0, t=25.0, ende_null=0):
+        T = [u0 + 3600.0 * (i + 1) for i in range(n)]   # Wert zum Ende der Stunde
+        G = [g if 10 <= i % 24 < 14 else 0.0 for i in range(n)]
+        for i in range(ende_null):
+            G[-1 - i] = None
+        return {'hourly': {'time': T, 'global_tilted_irradiance': G, 'temperature_2m': [t - g * ZELLE_K_JE_W] * n}}
+    K = {'dach1_kwp': 10, 'dach1_neigung_grad': 30, 'dach1_richtung_grad': 180}
+    jetzt = _dt.datetime(2026, 6, 21, 9, 0, tzinfo=tz)
+    z = zustand({1: om()}, K, jetzt, tz)
+    # 4 h x 1000 W/m2 x 10 kWp x 0,86 bei Zelle 25 C = 34,4 kWh
+    ck(z['state'] == '34.400', 'Sued 10 kWp, 4 h volle Sonne, Zelle 25 C -> 34,4 kWh (%s)' % z['state'])
+    wp = z['attributes']['wh_period']
+    ck(wp.get('2026-06-21T10:00:00+02:00') == 8600.0 and wp.get('2026-06-21T14:00:00+02:00') == 0.0, 'Vorstunde: Wert zum Ende 11:00 gehoert zu 10:00')
+    zw = zustand({1: om(t=35.0)}, K, jetzt, tz)
+    ck(abs(float(zw['state']) - 34.4 * (1 + GAMMA * 10.0)) < 0.01, 'Zelle 35 C -> 3,7 Prozent weniger (%s)' % zw['state'])
+    K2 = dict(K, dach2_kwp=5, dach2_neigung_grad=90, dach2_richtung_grad=90, pv_wr_kw=12)
+    z2 = zustand({1: om(), 2: om()}, K2, jetzt, tz)
+    ck(z2['attributes']['wh_period']['2026-06-21T10:00:00+02:00'] == 12000.0 and z2['attributes']['daecher'] == 2, 'zwei Daecher, Kappung am WR 12 kW')
+    D, B = daecher(K2)
+    ck(D[1]['azimut'] == -90.0 and D[0]['azimut'] == 0.0, 'Kompass -> Open-Meteo: Ost -90, Sued 0')
+    ck('azimuth=-90.0' in url(50.0, 10.0, D[1]) and 'tilt=90.0' in url(50.0, 10.0, D[1]) and 'forecast_days=8' in url(50.0, 10.0, D[1]), 'url je Dach')
+    z3 = zustand({1: om(ende_null=5)}, K, jetzt, tz)
+    ck(len(z3['attributes']['wh_period']) == n - 5, 'null am Ende -> Stunde fehlt, nie 0')
+    # Gegenproben
+    ck(zustand({1: om()}, {'dach1_kwp': 10, 'dach1_richtung_grad': 180}, jetzt, tz)['state'] == 'unavailable', 'Neigung fehlt -> unavailable')
+    ck(zustand({1: om()}, {}, jetzt, tz)['state'] == 'unavailable', 'ohne Dach -> unavailable')
+    ck(zustand({1: om()}, K2, jetzt, tz)['state'] == 'unavailable', 'ein Dach ohne Antwort -> keine Teil-Prognose')
+    ck(zustand({1: ValueError('x')}, K, jetzt, tz)['state'] == 'unavailable', 'Abruf gescheitert -> unavailable')
+    kap = om()
+    kap['hourly']['temperature_2m'] = kap['hourly']['temperature_2m'][:-1]
+    ck(zustand({1: kap}, K, jetzt, tz)['state'] == 'unavailable', 'ungleich lange Reihen -> unavailable')
+    print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, ok[0], len(fehl)))
+    return 0 if not fehl else 1
+
+
+if __name__ == '__main__':
+    import sys
+    sys.exit(selbsttest() if '--selbsttest' in sys.argv else 2)

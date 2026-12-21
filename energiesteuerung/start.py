@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V37, 20.12.2026, App 0.32.0, Paket 27: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45; davor APP_START_V36, 20.12.2026, App 0.31.0, Paket 26: Warmwasser als eigener Speicher im Plan (Verteiler V149, Katalog V44); davor APP_START_V35, 20.12.2026, App 0.30.0, Paket 25: Rahmen fuer evcc im Lauf der App (EVCC_RAHMEN_APP_V1), Motor V26; davor APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V38, 20.12.2026, App 0.33.0, Paket 28: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47); davor APP_START_V37, 20.12.2026, App 0.32.0, Paket 27: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45; davor APP_START_V36, 20.12.2026, App 0.31.0, Paket 26: Warmwasser als eigener Speicher im Plan (Verteiler V149, Katalog V44); davor APP_START_V35, 20.12.2026, App 0.30.0, Paket 25: Rahmen fuer evcc im Lauf der App (EVCC_RAHMEN_APP_V1), Motor V26; davor APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
 fuer den Waechter V13) und Zugaenge ohne Datei (konfig_datei, ZUGANG_APP_V1); sonst Marke der Fassung. Vorher APP_START_V29, 19.12.2026, App 0.24.0, Paket 20b: Marke der Fassung -- Motor V21
 ERNEUERN_APP_V1 und Werkzeug ERNEUERN_V1 erneuern den Schalt-Test eines eingeschalteten Geraets; start.py selbst unveraendert. Vorher APP_START_V28, 19.12.2026, App 0.23.0, Paket 20a P1; Schalter UEBERNAHME_APP unten,
 Rueckweg sed auf False -- dann wie V27):
@@ -424,7 +424,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V37'   # V37 Paket 27 (App 0.32.0: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45); V36 Paket 26 (App 0.31.0: Verteiler V149 WW_SPEICHER_V1, Katalog V44); V35 Paket 25 (App 0.30.0: Rahmen fuer evcc im Lauf der App, Motor V26); V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V38'   # V38 Paket 28 (App 0.33.0: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47)); V37 Paket 27 (App 0.32.0: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45); V36 Paket 26 (App 0.31.0: Verteiler V149 WW_SPEICHER_V1, Katalog V44); V35 Paket 25 (App 0.30.0: Rahmen fuer evcc im Lauf der App, Motor V26); V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -1441,6 +1441,7 @@ _OHNE_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}), _Kein
 
 # ---------------------------------------------------------------- V6 (Vertrag S9R Abschnitt 2)
 KETTE_NUTZER = True   # KETTE_NUTZER_V1: Planungs-Skripte unter dem Nutzer kette. Rueckweg: sed -i 's/^KETTE_NUTZER = True/KETTE_NUTZER = False/' start.py
+NORM_APP = True   # NORM_APP_V1 (20.12.2026, doku BAU_2026-12-70): Norm-Entities im Lesetor. Rueckweg: sed -i 's/^NORM_APP = True/NORM_APP = False/' start.py
 ZUGANG_FD = True      # ZUGANG_FD_V1: Zugang des Lesetors ueber eine Pipe. Rueckweg: sed -i 's/^ZUGANG_FD = True/ZUGANG_FD = False/' start.py
 EVCC_APP = True       # EVCC_APP_V2: evcc.json -> Lesetor --evcc. Rueckweg: sed -i 's/^EVCC_APP = True/EVCC_APP = False/' start.py
 EVCC_MOTOR = True     # EVCC_MOTOR_V1: evcc.json -> EVCC_URL des Motors. Rueckweg: sed -i 's/^EVCC_MOTOR = True/EVCC_MOTOR = False/' start.py
@@ -1858,6 +1859,77 @@ def evcc_quelle_lauf(hole, lege, jetzt, tz):
                 out['eids'].append(eid)
             else:
                 out['gruende'].append('%s: Lesetor HTTP %s' % (eid, c))
+    except Exception as x:   # noqa: BLE001
+        out['fehler'] = type(x).__name__
+    return out
+
+
+PV_ERSATZ_APP = True   # PV_ERSATZ_APP_V1 (20.12.2026, Luecke F2/F3, BAU_2026-12-70_PREIS_PV): steht am Ding pv mindestens ein Dach (Kennwert dach1_kwp ..),
+                       # holt die App je PV_ERSATZ_TAKT_S je Dach die Strahlung von Open-Meteo (basis/pv_ersatz.py) und legt die eigene Prognose als
+                       # Overlay sensor.es_pv_ersatz ins Lesetor (Attribut wh_period, 8 Tage). Gelesen von zeitreihe.py (Stufe 4 und Auffuellen hinter dem
+                       # Horizont eines Dienstes) und ueber Normierungen reihe pv/pv_tag. Ohne Dach: nichts (Referenzstandort zeichengleich).
+                       # Rueckweg: sed -i 's/^PV_ERSATZ_APP = True/PV_ERSATZ_APP = False/' start.py (das Overlay verfaellt nach PV_ERSATZ_VERFALL_S)
+PV_ERSATZ_TAKT_S = 3600
+PV_ERSATZ_NOCHMAL_S = 600
+PV_ERSATZ_VERFALL_S = 4 * 3600
+PV_ERSATZ_KENNWERTE = tuple('dach%d_%s' % (i_, k_) for i_ in (1, 2, 3) for k_ in ('kwp', 'neigung_grad', 'richtung_grad')) + ('pv_verlust_pct', 'pv_wr_kw')
+
+
+def pv_ersatz_kennwerte(ad):
+    """PV_ERSATZ_APP_V1: die Kennwerte des Dings pv (nur PV_ERSATZ_KENNWERTE, gesetzte) aus basis.anlage -> dict; ohne Ding/Katalog/Fehler {}. Wirft nie."""
+    try:
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        os.environ['ANLAGE_DIR'] = ad
+        from basis import anlage as a_
+        a_.neu_laden()
+        out = {}
+        for n_ in PV_ERSATZ_KENNWERTE:
+            try:
+                v_ = a_.kennwert('pv', n_)
+            except KeyError:
+                v_ = None
+            except Exception as x_:   # noqa: BLE001   ein kaputter Kennwert ist ein Grund in der Auskunft, nie still weg
+                out.setdefault('_unlesbar', []).append('%s: %s' % (n_, type(x_).__name__))
+                continue
+            if v_ is not None:
+                out[n_] = v_
+        return out
+    except Exception as x:   # noqa: BLE001
+        return {'_unlesbar': ['anlage: %s' % type(x).__name__]}
+
+
+def pv_ersatz_lauf(kennwerte, hole_ort, hole_om, lege, jetzt, tz):
+    """PV_ERSATZ_APP_V1: hole_ort() -> (lat, lon) aus HA /api/config (wirft); hole_om(url) -> dict (wirft); lege(eid, koerper) -> HTTP-Status.
+    -> {'n', 'eids', 'gruende', 'fehler', 'daecher'}. Ohne Dach: nichts geholt, nichts gelegt. Wirft nie."""
+    out = {'n': 0, 'eids': [], 'gruende': [], 'fehler': None, 'daecher': 0}
+    try:
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        from basis import pv_ersatz as pe_
+        D, B = pe_.daecher(kennwerte)
+        out['daecher'] = len(D)
+        if not D and not B:
+            return out
+        if B:
+            out['gruende'] = B[:3]
+            return out
+        lat, lon = hole_ort()
+        ant = {}
+        for d_ in D:
+            try:
+                ant[d_['nr']] = hole_om(pe_.url(lat, lon, d_))
+            except Exception as x_:   # noqa: BLE001
+                ant[d_['nr']] = x_
+        z = pe_.zustand(ant, kennwerte, jetzt, tz)
+        if z['state'] == 'unavailable':
+            out['gruende'].append(str(z['attributes'].get('grund'))[:120])
+            return out
+        c = lege(pe_.EID, z)
+        if c in (200, 201):
+            out['n'], out['eids'] = 1, [pe_.EID]
+        else:
+            out['gruende'].append('%s: Lesetor HTTP %s' % (pe_.EID, c))
     except Exception as x:   # noqa: BLE001
         out['fehler'] = type(x).__name__
     return out
@@ -3783,6 +3855,7 @@ class Schatten:
         self.le_eids = (None, None)                                   # LESER_V1: (code_md5, {Ziel: entity_id}) der Rollen-Ziele
         self.le_auskunft_um = 0.0                                      # LESER_V1: letzte Auskunft
         self.eq = {'um': 0.0, 'stand': None, 'n': 0, 'eids': [], 'gruende': [], 'fehler': None}   # EVCC_QUELLE_APP_V1: letzter Lauf
+        self.pe = {'um': 0.0, 'stand': None, 'n': 0, 'eids': [], 'gruende': [], 'fehler': None, 'daecher': 0, 'laeuft': False}   # PV_ERSATZ_APP_V1
         self.le_nachholen_minute = None                               # NACHHOLEN_V1: einmal je Minute fragen
         self.le_uhr = time.localtime                                  # LESER_V1: Uhr des Zeitbudgets (Proben setzen eine eigene)
         self.le_auskunft_sperre = threading.Lock()                    # WAECHTER_MELDET_APP_V1: die Auskunft schreiber schreiben zwei Faeden
@@ -3831,6 +3904,8 @@ class Schatten:
                 cmd += ['--evcc-datei', EVCC_DATEI, '--evcc-port', str(EVCC_PORT)]
             self.melde('evcc', 'SCHATTEN evcc an: der Verteiler liest evcc ueber das Lesetor (127.0.0.1:%d, nur GET /api/state)' % EVCC_PORT if u_
                        else 'SCHATTEN evcc aus: %s' % g_)
+        if NORM_APP:   # NORM_APP_V1: das Lesetor rechnet die Norm-Entities des Standorts (anlage.json normierung; nur gelesen, ohne Eintrag nichts)
+            cmd += ['--norm-anlage', os.path.join(DATA, 'anlage')]
         r_ = w_ = None
         if ZUGANG_FD:   # ZUGANG_FD_V1: der Zugang geht ueber eine Pipe, nie ueber die Umgebung (die Kernel-Kopie in /proc/<pid>/environ bleibt leer)
             del env['LESETOR_TOKEN']
@@ -3972,6 +4047,8 @@ class Schatten:
             d['lesetor']['evcc'] = ev_
             if EVCC_QUELLE and self.eq.get('stand'):   # EVCC_QUELLE_APP_V1: was zuletzt aus evcc ins Lesetor ging (nur eids, Zahl, Gruende)
                 d['lesetor']['evcc_quelle'] = {k_: self.eq.get(k_) for k_ in ('stand', 'n', 'eids', 'gruende', 'fehler')}
+        if PV_ERSATZ_APP and self.pe.get('stand'):   # PV_ERSATZ_APP_V1: die eigene PV-Prognose (Daecher, Zahl, Gruende)
+            d['lesetor']['pv_ersatz'] = {k_: self.pe.get(k_) for k_ in ('stand', 'n', 'eids', 'gruende', 'fehler', 'daecher')}
         if GERAETE_APP:   # GERAETE_APP_V1: an/Grund des Starts und das letzte Ergebnis des Motors (nur Status je Stellweg)
             d['geraete'] = geraete_auskunft()
         if ZUGANG_FD:   # ZUGANG_FD_V1 / NICHT_AUSLESBAR_V1 (Tor V3): schutz {dumpable, zugang_weg} aus der Auskunft
@@ -5845,9 +5922,65 @@ class Schatten:
         if r_['fehler'] or not r_['n']:
             self.melde('evcc_quelle', 'EVCC_QUELLE: %s' % (r_['fehler'] or '; '.join(r_['gruende'])[:200] or 'nichts abgelegt'))
 
+    def pv_ersatz_minute(self):
+        """PV_ERSATZ_APP_V1: je PV_ERSATZ_TAKT_S (nach einem Fehlschlag je PV_ERSATZ_NOCHMAL_S) in einem eigenen Faden -- die Abrufe an Open-Meteo
+        halten nie die Sperre des Lesers. Wirft nie; ein Fehler steht in der Auskunft und einmal im Log."""
+        if not PV_ERSATZ_APP or self.pe['laeuft']:
+            return
+        warte_ = PV_ERSATZ_TAKT_S if (self.pe['n'] or not self.pe['stand']) else PV_ERSATZ_NOCHMAL_S
+        if time.time() - self.pe['um'] < warte_:
+            return
+        self.pe['um'] = time.time()
+        kw_ = pv_ersatz_kennwerte(os.path.join(DATA, 'anlage'))
+        unl_ = kw_.pop('_unlesbar', None)
+        if unl_:
+            self.pe.update(gruende=unl_[:3], stand=jetzt_iso())
+            self.melde('pv_ersatz', 'PV_ERSATZ: Kennwert unlesbar %s' % '; '.join(unl_)[:200])
+        if not any(k_.endswith('_kwp') for k_ in kw_):
+            return
+        self.pe['laeuft'] = True
+        try:
+            import zoneinfo
+            tz_ = zoneinfo.ZoneInfo(self.tz) if tz_gueltig(self.tz) else datetime.timezone.utc
+        except Exception:   # noqa: BLE001
+            tz_ = datetime.timezone.utc
+
+        def hole_ort():
+            rq = urllib.request.Request('http://127.0.0.1:%d/api/config' % TOR_PORT, headers={'Authorization': 'Bearer lesetor'})
+            with _OHNE_PROXY.open(rq, timeout=5) as r:
+                c_ = json.loads(r.read(1048576).decode('utf-8') or 'null')
+            return float(c_['latitude']), float(c_['longitude'])
+
+        def hole_om(u):
+            with urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'energiesteuerung'}), timeout=10) as r:
+                return json.loads(r.read(4194304).decode('utf-8'))
+
+        def lege(eid, koerper):
+            rq = urllib.request.Request('http://127.0.0.1:%d/api/states/%s' % (TOR_PORT, eid), data=json.dumps(koerper).encode('utf-8'), method='POST',
+                                        headers={'Authorization': 'Bearer lesetor', 'Content-Type': 'application/json', 'X-Lesetor-Verfall-S': str(PV_ERSATZ_VERFALL_S)})
+            try:
+                with _OHNE_PROXY.open(rq, timeout=2) as r:
+                    return r.status
+            except urllib.error.HTTPError as x:
+                return x.code
+
+        def lauf():
+            try:
+                r_ = pv_ersatz_lauf(kw_, hole_ort, hole_om, lege, datetime.datetime.now(tz_), tz_)
+                self.pe.update(r_, stand=jetzt_iso())
+                if r_['fehler'] or not r_['n']:
+                    self.melde('pv_ersatz', 'PV_ERSATZ: %s' % (r_['fehler'] or '; '.join(r_['gruende'])[:200] or 'nichts abgelegt'))
+            finally:
+                self.pe['laeuft'] = False
+        try:
+            threading.Thread(target=lauf, name='pv_ersatz', daemon=True).start()
+        except Exception as x:   # noqa: BLE001   ohne Faden nie dauerhaft "laeuft"
+            self.pe.update(laeuft=False, fehler=type(x).__name__)
+
     def _leser_minute(self, lt, nun, an):
         """LESER_V1: der Teil von leser_minute unter der Sperre."""
         self.evcc_quelle_minute()   # EVCC_QUELLE_APP_V1
+        self.pv_ersatz_minute()   # PV_ERSATZ_APP_V1
         bild = []
         if not an and MELDEN and self.host is not None:   # Zweitpruefer SOLL 8: nichts an, aber eigene Dateien -- fuehrt der Rechner den Takt wieder, austragen
             eig_ = eigen_lesen()[0]

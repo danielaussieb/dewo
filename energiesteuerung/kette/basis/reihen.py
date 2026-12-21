@@ -54,6 +54,7 @@ import gzip
 import json
 import math
 import os
+import sys
 import time
 import urllib.parse as _up
 import urllib.request as _ur
@@ -67,6 +68,95 @@ _jetzt = time.time   # Uhr des Mitschnitt-Wegs fuer range(start: -Nd) (das Gate 
 _EINS = ('on', 'locked', 'above_horizon', 'open', 'home')
 _NULL = ('off', 'unlocked', 'below_horizon', 'closed', 'not_home')
 _UTC = _dt.timezone.utc
+NORM_REIHEN = True   # NORM_REIHEN_V1 (20.12.2026, doku BAU_2026-12-70). Rueckweg: sed -i 's/^NORM_REIHEN = True/NORM_REIHEN = False/' basis/reihen.py
+_NORM_SPEC = None    # Selbsttest/Gate: {norm_eid: (schluessel, form, eintrag)} fest; sonst aus basis.anlage
+
+
+def _norm_laden():
+    """NORM_V1: basis/norm.py neben dieser Datei -- als Paket-Teil, sonst ueber den Pfad (der Verteiler und Gates laden basis-Dateien per
+    Dateipfad, ohne Paket); fehlt die Datei (allein kopiert), None: ohne Normierung im Standort aendert sich nichts, mit ihr nennt pruefe() es."""
+    try:
+        from . import norm as n
+        return n
+    except ImportError:
+        pass
+    import importlib.util as _ilu
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'norm.py')
+    m = sys.modules.get('es_basis_norm')
+    if m is not None and getattr(m, '__file__', None) == p:
+        return m
+    if not os.path.isfile(p):
+        return None
+    sp = _ilu.spec_from_file_location('es_basis_norm', p)
+    m = _ilu.module_from_spec(sp)
+    sp.loader.exec_module(m)
+    sys.modules['es_basis_norm'] = m
+    return m
+
+
+def _norm():
+    return _norm_laden()
+
+
+def _norm_spec():
+    """NORM_REIHEN_V1: -> {norm_eid: (schluessel, form, eintrag)} des Standorts; {} ohne Normierung, ohne Standort oder bei einem Fehler
+    (dann fehlen die Norm-Reihen -- fail-safe; anlage.pruefe() nennt den Fehler)."""
+    if not NORM_REIHEN:
+        return {}
+    if _NORM_SPEC is not None:
+        return _NORM_SPEC
+    try:
+        if _norm() is None:
+            return {}
+        try:
+            from . import anlage as a
+        except ImportError:
+            import anlage as a
+        return a.norm_quellen()
+    except Exception:
+        return {}
+
+
+def _ortszone():
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo(os.environ.get('TZ') or 'Europe/Berlin')
+    except Exception:
+        return None
+
+
+def _norm_punkte(eid, sp, a, b, o, info):
+    """NORM_REIHEN_V1: Punkte einer Norm-Entity im Bereich [a, b) -> [(t, wert, einheit der Rolle)] aus den Rohpunkten ihrer Quellen
+    (je Punkt nach seiner Einheit umgerechnet; zwischen zwei Punkten gilt der letzte Wert jeder Quelle, wie basis/norm.reihe).
+    zaehler tag liest ab Mitternacht des ersten Tags (sonst fehlte der Anfangsstand). Reihen-Rollen (reihe) und an/aus haben keine Reihe."""
+    n = _norm()
+    k, f, x = sp[eid]
+    if not isinstance(f, dict) or 'reihe' in f or 'an_wenn' in f or 'an_wenn_text' in f:
+        return []
+    soll = n.einheit((x or {}).get('einheit'))
+    tz = _ortszone()
+    a0 = a
+    if f.get('zaehler') == 'tag':
+        a0 = n.mitternacht(_dt.datetime.fromtimestamp(a, _UTC), tz).timestamp()
+    R = {}
+    for q in n.quellen(f):
+        L = []
+        for tag in _tage(a0, b):
+            for t, w, u in _ordner_punkte(q, tag, a0, b, o, info):
+                try:
+                    v = n.umrechnen(w, n.einheit(f.get('einheit') or u), soll)
+                except Exception:
+                    v = None
+                L.append((_dt.datetime.fromtimestamp(t, _UTC), v))
+        L.sort(key=lambda p: p[0])
+        R[q] = L
+    f2 = {kk: vv for kk, vv in f.items() if kk != 'einheit'}
+    out = []
+    for t, v in n.reihe(k, f2, x, R, {q: (x or {}).get('einheit') for q in R}, tz):
+        ts = t.timestamp()
+        if v is not None and a <= ts < b:
+            out.append((ts, float(v), (x or {}).get('einheit')))
+    return out
 
 
 def quelle():
@@ -188,7 +278,7 @@ def entities(oid, start, stop, ordner=None):
     if '.' in oid:
         return [oid]
     o = ordner or ORDNER
-    gef = set()
+    gef = {e for e in _norm_spec() if e.split('.', 1)[-1] == oid}   # NORM_REIHEN_V1: Norm-Entities haben keine eigenen Dateien
     for tag in _tage(_sek(start), _sek(stop)):
         for p in glob.glob(os.path.join(o, tag, '*.' + glob.escape(oid) + '.jsonl')) + \
                 glob.glob(os.path.join(o, tag, '*.' + glob.escape(oid) + '.jsonl.gz')):
@@ -226,6 +316,9 @@ def punkte(entity_id, start, stop, ordner=None, info=None):
     a, b = _sek(start), _sek(stop)
     o = ordner or ORDNER
     info = {} if info is None else info
+    sp = _norm_spec()
+    if entity_id in sp:   # NORM_REIHEN_V1
+        return _norm_punkte(entity_id, sp, a, b, o, info)
     out = []
     for tag in _tage(a, b):
         out.extend(_ordner_punkte(entity_id, tag, a, b, o, info))
@@ -304,8 +397,16 @@ def tabellen(oid, start, stop, every_s, fn, create_empty, time_src='_stop', fill
     o = ordner or ORDNER
     info = {} if info is None else info
     je = {}
+    sp = _norm_spec()
     for eid in entities(oid, a, b, o):
         dom = eid.split('.', 1)[0]
+        if eid in sp:   # NORM_REIHEN_V1: aus den Quellen, eine Serie in der Einheit der Rolle
+            for t, w, u in _norm_punkte(eid, sp, a, b, o, info):
+                m = _messung(u, eid)
+                if messung is not None and m != messung:
+                    continue
+                _einwerfen(je.setdefault((m, dom), {}), t, w, e)
+            continue
         for tag in _tage(a, b):
             for t, w, u in _ordner_punkte(eid, tag, a, b, o, info):
                 m = _messung(u, eid)

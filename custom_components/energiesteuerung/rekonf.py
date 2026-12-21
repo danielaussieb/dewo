@@ -98,6 +98,7 @@ def standort_aus_entwurf(E, KAT):
     if not isinstance(E, dict) or E.get('entwurf') is not True or not isinstance(E.get('dinge'), list):
         return None
     dinge = []
+    NM = E.get('normierung') if isinstance(E.get('normierung'), dict) else {}   # NORM_EINRICHTUNG_V1: die Wahl ist die Quelle, nicht die Norm-Entity
     for d in E['dinge']:
         if not isinstance(d, dict):
             continue
@@ -108,6 +109,8 @@ def standort_aus_entwurf(E, KAT):
             k = None
             if isinstance(p, str):
                 k = next((k_ for k_, e_ in sorted(KAT['eintraege'].items()) if e_.get('gruppe') == 'rolle' and e_.get('platz') == p and e_.get('feld') == f), None)
+            if k in NM and isinstance(NM[k], dict) and isinstance(NM[k].get('quelle'), str) and isinstance(w, str) and '.es_norm_' in w:
+                w = NM[k]['quelle']
             RR[f] = {'schluessel': k, 'entity_ids': w} if isinstance(w, list) else {'schluessel': k, 'entity_id': w}
         dinge.append({'platz': p, 'rollen': RR})
     S = standort_aus_anzeige({'version': 'ANZEIGE_V1', 'dinge': dinge}, KAT)

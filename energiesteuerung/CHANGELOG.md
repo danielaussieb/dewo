@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.33.0
+
+- Eing&auml;nge in jeder Einheit: Werte wie W oder kW rechnet die App selbst um. Mehrere Wechselrichter z&auml;hlt sie zusammen, und getrennte Z&auml;hler f&uuml;r Bezug und Einspeisung fasst sie zum Netz zusammen. In Home Assistant muss daf&uuml;r kein Helfer angelegt werden.
+- Preis und PV-Prognose kommen aus mehr Quellen. Gibt es keine PV-Prognose, rechnet die App aus den Angaben zur Dachfl&auml;che (kWp, Neigung, Richtung) eine eigene.
+- Haushaltsger&auml;te mit Start-Knopf in Home Assistant (zum Beispiel Fernstart) startet die App zur g&uuml;nstigen Zeit selbst. Auf Wunsch erkennt sie den Start am Ger&auml;t und meldet ihn an.
+
 ## 0.32.0
 
 - Die W&auml;rmepumpe l&auml;dt das Warmwasser jetzt mit Vorrang und den Puffer bis zur eingestellten Soll-Temperatur. Im Sommer heizt sie nur das Warmwasser. Sind Zapfzeiten angegeben, zeigt der Weitblick je Tag den Warmwasser-Bedarf; der Zeitstrahl zeigt eine eigene Reihe &bdquo;Warmwasser&ldquo;. Ohne Warmwasser-Angaben rechnet der Plan wie bisher.

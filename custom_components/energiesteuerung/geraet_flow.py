@@ -126,6 +126,16 @@ HINWEIS_AENDERN = '\u00dcbernehmen ersetzt die Werte des Ger\u00e4ts \u2013 das 
 LADESCHALTER = True
 SPEICHER_FRAGE = 'Welcher Speicher wird nachgeladen?'
 SPEICHER_WAHL = '_speicher'   # die Wahl je Vorlage (aus dem Standort, beim Lesen der Vorlagen)
+# FERNSTART_V1 (20.12.2026, HAUSHALT_START_V1, Katalog V46 Modus fernstart): schalten.art fernstart fragt den Start-Knopf (Pflicht) und den Status des
+# Geraets (Pflicht seit ZP_FS_V1: ohne ihn drueckt die Steuerung nie -- ein Knopf allein sagt nicht, ob ein Programm bereit ist); die Zustaende 'bereit' und
+# 'laeuft' kommen aus dem Katalog (Miele: programmed / in_use, pause, rinse_hold). START_ERKENNEN_V1: traegt der Vorschlag ziel.start_erkennen (Modus
+# start_planen), fragt der Schritt ziel 'Start am Geraet erkennen' (ja/nein). Rueckweg: sed -i 's/^FERNSTART = True/FERNSTART = False/' geraet_flow.py
+FERNSTART = True
+DOM_KNOPF = ['button', 'input_button', 'script']
+DOM_STATUS = ['sensor']
+FS_KNOPF = 'Start-Knopf des Ger\u00e4ts in Home Assistant (z. B. \u201eStarten\u201c)'
+FS_STATUS = 'Status des Ger\u00e4ts (z. B. \u201eStatus\u201c)'
+ERKENNEN_FRAGE = 'Start am Ger\u00e4t erkennen \u2013 du dr\u00fcckst nur Start, die Steuerung h\u00e4lt es an und startet zur besten Zeit'
 EINMAL_FELDER = (('dauer_min', 'So lange l\u00e4uft es (Minuten)', 1, 1440, 'min', True),
                  ('fertig_w', 'Fertig, wenn es weniger braucht als (W)', 0, 100000, 'W', False),
                  ('fertig_min', '\u2026 und das so lange (Minuten)', 1, 240, 'min', True))
@@ -427,6 +437,10 @@ def felder_schalten(g, V):
                 w_ = ist.get(_d(x).get('id'))
                 L.append({'id': 'ba_stufe_%d' % i, 'k': _ba_stufe_text(i, _d(x).get('id'), len(vst)) + ('' if i == 0 else OPT), 'art': 'wahl', 'optionen': [(o, o) for o in O],
                           'vor': w_ if w_ in O else None, 'pflicht': i == 0})
+    elif art == 'fernstart' and FERNSTART:   # FERNSTART_V1
+        K0 = (_l(sch.get('kontakte')) or [None])[0]
+        L.append(_f_ent('fs_knopf', FS_KNOPF, _d(K0).get('entity'), DOM_KNOPF, pflicht=True))
+        L.append(_f_ent('fs_status', FS_STATUS, _d(sch.get('status')).get('entity'), DOM_STATUS, pflicht=True))
     elif art == 'zahl':
         b = _l(sch.get('bereich')) or _l(_d(vs['schalten']).get('bereich'))
         L.append(_f_ent('zahl', 'Einstellung in Home Assistant (Zahl)', sch.get('entity'), DOM_ZAHL, pflicht=True))
@@ -507,6 +521,8 @@ def felder_ziel(g, V):
         L.append(_f_zahl('kwh', 'Energie je Lauf (kWh)', z.get('kwh'), lo=0, hi=1000, einheit='kWh'))
         if MODI:   # GERAET_V2: nur, wenn der Vorschlag die Felder traegt
             L += [_f_zahl(k, n, z.get(k, zv.get(k)), lo=lo, hi=hi, einheit=e, ganz=gz) for k, n, lo, hi, e, gz in EINMAL_FELDER if k in zv]
+        if FERNSTART and 'start_erkennen' in zv:   # START_ERKENNEN_V1
+            L.append({'id': 'start_erkennen', 'k': ERKENNEN_FRAGE, 'art': 'bool', 'vor': z.get('start_erkennen', zv.get('start_erkennen')) is True, 'pflicht': False})
     elif art == 'ueberschuss':
         L.append(_f_zahl('budget_tag', 'H\u00f6chstens am Tag (kWh)', z.get('budget_kwh_tag'), lo=0, hi=1000, einheit='kWh'))
     elif art == 'frist':   # FRIST_V1 (Verteiler V147): Aufgabe mit Frist
@@ -719,6 +735,13 @@ def nimm_schalten(g, V, W, F):
                 gesehen.add(w_)
                 S.append({'id': _d(x).get('id'), 'wert': w_})
             sch['stufen'] = S
+    elif art == 'fernstart' and FERNSTART:   # FERNSTART_V1: der Knopf als einziger Kontakt 'start', der Status mit den Zustaenden des Katalogs
+        vk = _l(_d(vs['schalten']).get('kontakte')) or [{'id': 'start', 'entity': None, 'ziel': None}]
+        sch['kontakte'] = [dict(_kopie(_d(vk[0])), entity=W.get('fs_knopf'))] if W.get('fs_knopf') else []
+        vst = _d(_d(vs['schalten']).get('status'))
+        sch['status'] = dict(_kopie(vst), entity=W.get('fs_status')) if W.get('fs_status') else None
+        if not W.get('fs_status'):   # ZP_FS_V1: ohne Status nie ein Druck
+            F.setdefault('fs_status', 'pflicht')
     elif art == 'zahl':
         sch['entity'] = W.get('zahl')
         lo, hi = W.get('zahl_min'), W.get('zahl_max')
@@ -789,6 +812,8 @@ def nimm_ziel(g, V, W, F):
                 if W[k] is None:
                     F.setdefault(k, 'pflicht')
                 z[k] = W[k]
+        if FERNSTART and 'start_erkennen' in W:   # START_ERKENNEN_V1
+            z['start_erkennen'] = W['start_erkennen'] is True
     elif art == 'ueberschuss':
         z['budget_kwh_tag'] = W.get('budget_tag')
     elif art == 'frist':   # FRIST_V1

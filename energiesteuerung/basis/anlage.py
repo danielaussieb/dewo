@@ -255,9 +255,40 @@ ANLAGE_V23 (15.12.2026, Paket 13 Bau 2b Strang A, BAU2B_V1 E1/E3/E5/E6, Katalog 
 """
 import json, math, os, re, sys, unicodedata
 
-VERSION = 'ANLAGE_V27'   # BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+
+def _norm_laden():
+    """NORM_V1: basis/norm.py neben dieser Datei -- als Paket-Teil, sonst ueber den Pfad (der Verteiler und Gates laden basis-Dateien per
+    Dateipfad, ohne Paket); fehlt die Datei (allein kopiert), None: ohne Normierung im Standort aendert sich nichts, mit ihr nennt pruefe() es."""
+    try:
+        from . import norm as n
+        return n
+    except ImportError:
+        pass
+    import importlib.util as _ilu
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'norm.py')
+    m = sys.modules.get('es_basis_norm')
+    if m is not None and getattr(m, '__file__', None) == p:
+        return m
+    if not os.path.isfile(p):
+        return None
+    sp = _ilu.spec_from_file_location('es_basis_norm', p)
+    m = _ilu.module_from_spec(sp)
+    sp.loader.exec_module(m)
+    sys.modules['es_basis_norm'] = m
+    return m
+
+
+_norm = _norm_laden()   # NORM_V1: dieselbe Rechnung wie Lesetor und Integration
+
+
+def _ist_norm(x):
+    return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
+
+
+VERSION = 'ANLAGE_V30'   # V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
+ROLLEN_APP = True    # ANLAGE_V28 ROLLEN_APP_V1: das Overlay der App kann die Entity einer Rolle an einem Ding der Basis tauschen -- Rueckweg sed -i 's/^ROLLEN_APP = True/ROLLEN_APP = False/'
 MERGE_APP = True     # ANLAGE_V23 MERGE_APP_V1: False = merge_app gibt die Basis (mit Overlay: Befund 'abgeschaltet') -- Rueckweg sed -i 's/^MERGE_APP = True/MERGE_APP = False/'
 EINSTELLUNG = True   # ANLAGE_V23 EINSTELLUNG_V1: False = die Werte der App (anlage.json einstellungen) gelten nicht, Rolle > Vorgabe -- Rueckweg sed -i 's/^EINSTELLUNG = True/EINSTELLUNG = False/'
 GERAET_V2 = True     # ANLAGE_V23 GERAET_V2_V1: False = fassung GERAET_V2 ist ein Befund (nur GERAET_V1) -- Rueckweg sed -i 's/^GERAET_V2 = True/GERAET_V2 = False/'
@@ -270,8 +301,10 @@ _KLASSEN = ('device_class', 'state_class')   # ANLAGE_V5: die Klassen-Hinweise d
 _UML = {0xe4: 'a', 0xf6: 'o', 0xfc: 'u', 0xdf: 'ss'}   # ANLAGE_V5: wie HA eine Kennung aus dem Namen bildet
 _C = {}
 UMKEHRBAR = ('akku.entlade_w', 'akku.lade_w', 'akku.w_evcc', 'd2.batterie_w', 'netz.w', 'pv.ac_w', 'wp.el_w')   # ANLAGE_V8: alle Leser auf LXC 107 kehren um (UMKEHREN_V1)
+NORM = True   # NORM_V1 (ANLAGE_V28): Normierung je Rolle (anlage.json normierung). Rueckweg: sed -i 's/^NORM = True/NORM = False/' basis/anlage.py (beide Kopien)
+NORM_KANDIDATEN = True   # NORM_EINRICHTUNG_V1: Kandidaten mit umrechenbarer Einheit (kW fuer eine W-Rolle) statt verworfen. Rueckweg: sed -i 's/^NORM_KANDIDATEN = True/NORM_KANDIDATEN = False/' basis/anlage.py
 UMKEHREN_FREI = ('wp.el_w',)   # ANLAGE_V8: nur diese erlaubt pruefe() heute -- HA liest die anderen roh (Vorlagen hausverbrauch_ac/energie -> haus.grundlast_kw, Stopp-Vorlagen, Waechter, Automation; Zweitpruefer e2311b); wp.el_w nimmt ueberall den Betrag. Frei nach U8c-2 und einem Scan von /config
-_STANDORT_SCHLUESSEL = ('version', 'standort', 'dinge', 'zuordnung', 'bausteine', 'ziele', 'adressen', 'bekannt', 'umkehren', 'entwurf', 'ohne_vorlage', 'stellwege', 'nicht_scharf', 'stellen_sperre', 'einstellungen', 'app_overlay')   # V23: einstellungen, app_overlay (MERGE_APP_V1); ANLAGE_V8 (V20: der Stellweg je Ding steht im Ding; stellen_sperre = STELLEN_SPERRE_V1); V13: ohne_vorlage; V14: stellwege; V19: nicht_scharf
+_STANDORT_SCHLUESSEL = ('version', 'standort', 'dinge', 'zuordnung', 'bausteine', 'ziele', 'adressen', 'bekannt', 'umkehren', 'entwurf', 'ohne_vorlage', 'stellwege', 'nicht_scharf', 'stellen_sperre', 'einstellungen', 'app_overlay', 'normierung')   # V23: einstellungen, app_overlay (MERGE_APP_V1); ANLAGE_V8 (V20: der Stellweg je Ding steht im Ding; stellen_sperre = STELLEN_SPERRE_V1); V13: ohne_vorlage; V14: stellwege; V19: nicht_scharf
 _EINSEITIG = {'pv.w': 'PV ist einseitig -- Verteiler, zeitreihe und lernen rechnen sie nur positiv; ein Zaehler, der PV negativ misst, gehoert in HA korrigiert'}
 
 
@@ -1250,9 +1283,12 @@ GERAET = True   # GERAET_V1 (ANLAGE_V21): False = der Standort liest keine Gerae
 GERAET_FASSUNG = 'GERAET_V1'
 _GERAET_SCHLUESSEL = ('fassung', 'vorlage', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz', 'zeuge', 'umschalten_sperren', 'umschalten_vorlagen')   # zeuge: ZEUGE_BLOCK_V1, umschalten_sperren: UMSCHALTEN_SPERREN_V1 (Strang B, 13.12.); umschalten_vorlagen: UMSCHALTEN_VORLAGEN_V1 (V22)
 _GERAET_PFLICHT = ('fassung', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz')
-_SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige', 'stufen', 'ziel')   # V27 BETRIEBSART_V1: stufen/ziel nur bei art betriebsart
+_SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige', 'stufen', 'ziel', 'status')   # V28 FERNSTART_V1: status nur bei art fernstart   # V27 BETRIEBSART_V1: stufen/ziel nur bei art betriebsart
 _DOMAINS_BETRIEBSART = ('select', 'input_select', 'water_heater')   # V27 BETRIEBSART_V1: eine Entity mit Betriebsarten (Option bzw. operation_mode)
 BA_STUFEN_MAX = 6
+FERNSTART = True   # V28 FERNSTART_V1 (HAUSHALT_START_V1). Rueckweg: sed -i 's/^FERNSTART = True/FERNSTART = False/' basis/anlage.py (dann ist art fernstart ein Befund)
+_DOMAINS_KNOPF = ('button', 'input_button', 'script')   # V28 FERNSTART_V1: der Start-Knopf (Treiber FS_DIENSTE)
+_FS_STATUS_SCHLUESSEL = ('entity', 'bereit', 'laeuft')
 _LEISTUNG_ARTEN = ('fest', 'stufen', 'stufenlos')
 _ZIEL_PFLICHT = {'temperatur_halten': ('fuehler', 'hysterese_k'), 'waerme_verschieben': ('quelle', 'ziel', 'gefaelle_min_k', 'hoechstens'), 'sollwert': (),
                  'einmal': ('fertig_bis', 'kwh'), 'ueberschuss': ('budget_kwh_tag',), 'speicher': (),
@@ -1268,8 +1304,8 @@ _DOMAINS_VORGABE = {'schalter': ['switch', 'input_boolean'], 'zahl': ['number', 
 _HHMM = re.compile(r'^([01][0-9]|2[0-3]):[0-5][0-9]\Z')
 _MD5 = re.compile(r'^[0-9a-f]{32}\Z')   # ANLAGE_V22 UMSCHALTEN_VORLAGEN_V1
 GERAET_FASSUNG_V2 = 'GERAET_V2'   # ANLAGE_V23 GERAET_V2_V1 (BAU2B par. 2): V1 gilt weiter, ohne die neuen Felder
-EINMAL_MODI = ('empfehlung', 'start_planen')   # V23 (BAU2B E3): ziel einmal modus; der erste = ohne Eintrag (wie heute); ueberschuss ist die Regel eigener Schalter (ziel ueberschuss)
-EINMAL_V2 = ('modus', 'dauer_min', 'fertig_w', 'fertig_min')   # V23: Felder des Ziels einmal, die nur GERAET_V2 traegt
+EINMAL_MODI = ('empfehlung', 'start_planen', 'fernstart')   # V28 FERNSTART_V1: fernstart; V23 (BAU2B E3): ziel einmal modus; der erste = ohne Eintrag (wie heute); ueberschuss ist die Regel eigener Schalter (ziel ueberschuss)
+EINMAL_V2 = ('modus', 'dauer_min', 'fertig_w', 'fertig_min', 'start_erkennen', 'anlauf_w')   # V23: Felder des Ziels einmal, die nur GERAET_V2 traegt (V28: start_erkennen, anlauf_w)
 WORAUS_V2 = ('akku_bis_pct', 'netz_bis_ct')   # V23: woraus.gern/noetig -- auch Akku bzw. Netz (null|Zahl|Verweis)
 _SETZT_PFAD = re.compile(r'^[a-z0-9_]+(\.[a-z0-9_]+)*\Z')   # V23: Pfad in modi[].setzt
 _DIENST = re.compile(r'^[a-z_]+\.[a-z0-9_]+\Z')
@@ -1773,8 +1809,34 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
         if fremd:
             f.append('%s: schalten mit unbekannten Schluesseln %s' % (wo, ', '.join(fremd)))
         ka = sch.get('art')
-        if ka not in ('schalter', 'zahl', 'empfehlung', 'betriebsart'):
-            f.append('%s: schalten art %r unbekannt (schalter, zahl, empfehlung, betriebsart)' % (wo, ka))
+        if ka not in ('schalter', 'zahl', 'empfehlung', 'betriebsart') + (('fernstart',) if FERNSTART else ()):
+            f.append('%s: schalten art %r unbekannt (schalter, zahl, empfehlung, betriebsart%s)' % (wo, ka, ', fernstart' if FERNSTART else ''))
+        elif ka == 'fernstart':   # V28 FERNSTART_V1: genau ein Kontakt 'start' (der Start-Knopf), Status optional {entity, bereit, laeuft}
+            K = sch.get('kontakte')
+            if not isinstance(K, list) or len(K) != 1 or not isinstance(K[0], dict) or K[0].get('id') != 'start' or any(x not in ('id', 'entity', 'ziel') for x in K[0]):
+                f.append('%s: art fernstart -- genau ein Kontakt {id start, entity}' % wo); K = [{}]
+            e = K[0].get('entity')
+            if e is None:
+                if not vl:
+                    f.append('%s: Start-Knopf ohne entity (art fernstart)' % wo)
+            elif not _eid_ok(e):
+                f.append('%s: Start-Knopf %r ist keine entity_id' % (wo, e))
+            elif e.split('.', 1)[0] not in _DOMAINS_KNOPF:
+                f.append('%s: Start-Knopf %s nicht aus %s (falsche Domain)' % (wo, e, '/'.join(_DOMAINS_KNOPF)))
+            S_ = sch.get('status')
+            if S_ is not None:
+                if not isinstance(S_, dict) or any(k not in _FS_STATUS_SCHLUESSEL for k in S_):
+                    f.append('%s: schalten status -- null oder {entity, bereit, laeuft}' % wo)
+                else:
+                    if S_.get('entity') is not None and not _eid_ok(S_['entity']):
+                        f.append('%s: schalten status entity %r ist keine entity_id' % (wo, S_['entity']))
+                    for k in ('bereit', 'laeuft'):
+                        if k in S_ and (not isinstance(S_[k], list) or not S_[k] or any(not isinstance(x, str) or not x.strip() for x in S_[k])):
+                            f.append('%s: schalten status %s -- eine Liste von Zustaenden (Text)' % (wo, k))
+            if sch.get('normal') != 'aus':
+                f.append('%s: art fernstart -- schalten normal aus (ohne Plan drueckt die App nie)' % wo)
+            if any(k in sch for k in ('entity', 'bereich', 'schritt', 'bestaetige', 'stufen', 'ziel')) or sch.get('profil') is not None:
+                f.append('%s: art fernstart ohne entity, bereich, schritt, bestaetige, stufen, ziel und profil' % wo)
         elif ka == 'betriebsart':   # V27 BETRIEBSART_V1: eine Entity, je Stufe eine Betriebsart; die App schreibt EINEN Dienst, jede fremde Betriebsart ist Hand
             e = sch.get('entity')
             if e is None:
@@ -1862,6 +1924,8 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                 f.append('%s: schalten art empfehlung stellt nie -- ohne kontakte, entity und profil' % wo)
         if ka in ('schalter', 'zahl', 'empfehlung') and ('stufen' in sch or 'ziel' in sch):
             f.append('%s: schalten stufen/ziel nur bei art betriebsart' % wo)
+        if ka != 'fernstart' and 'status' in sch:   # V28 FERNSTART_V1
+            f.append('%s: schalten status nur bei art fernstart' % wo)
         pr = sch.get('profil')
         if pr is not None and (not isinstance(pr, str) or pr not in _geraete_profile()):
             f.append('%s: unbekanntes Profil %r (Katalog geraete_profile)' % (wo, pr))
@@ -2176,9 +2240,28 @@ def _einmal_v2_fehler(zi, wo, vl, v2, ka, sch, le):
             f.append('%s: ziel modus start_planen -- schalten normal an (ohne Plan laeuft das Geraet wie ohne Steuerung)' % wo)
         if not vl and (not isinstance(le, dict) or le.get('messung') is None):
             f.append('%s: ziel modus start_planen ohne leistung messung -- ohne Messung erkennt die Steuerung nie, dass das Geraet fertig ist' % wo)
+    elif mo == 'fernstart':   # V28 FERNSTART_V1
+        fehlt = [k for k in ('dauer_min', 'fertig_w', 'fertig_min') if k not in zi]
+        if fehlt:
+            f.append('%s: ziel modus fernstart ohne %s' % (wo, ', '.join(fehlt)))
+        if ka != 'fernstart':
+            f.append('%s: ziel modus fernstart drueckt den Start-Knopf -- schalten art fernstart' % wo)
+        elif not vl and not _d_(sch.get('status')).get('entity'):   # ZP_FS_V1: ohne Status erkennt die Steuerung nie sicher, ob ein Programm bereit ist oder laeuft
+            f.append('%s: ziel modus fernstart ohne Status des Geraets (schalten status entity) -- ohne ihn drueckt die Steuerung nie' % wo)
     elif mo == 'empfehlung' and 'modus' in zi and ka != 'empfehlung':
         f.append('%s: ziel modus empfehlung schaltet nie -- schalten art empfehlung' % wo)
+    if 'start_erkennen' in zi:   # V28 START_ERKENNEN_V1: nur am Stecker (start_planen)
+        if not isinstance(zi['start_erkennen'], bool):
+            f.append('%s: ziel start_erkennen %r -- true oder false' % (wo, zi['start_erkennen']))
+        elif zi['start_erkennen'] and mo != 'start_planen':
+            f.append('%s: ziel start_erkennen nur mit modus start_planen' % wo)
+    if 'anlauf_w' in zi:
+        f += _wert_fehler(zi['anlauf_w'], '%s: ziel anlauf_w' % wo, vl, ab0=True)
     return f
+
+
+def _d_(x):   # V28: dict oder {}
+    return x if isinstance(x, dict) else {}
 
 
 def _geraete_katalog_fehler():
@@ -2628,7 +2711,7 @@ def hilfe_text(KAT, k):
 
 # ---------------------------------------------------------------- ANLAGE_V23: Overlay der App, Einstellungen, Ziel optimierung
 APP_FASSUNG = 'ANLAGE_APP_V1'   # MERGE_APP_V1: das Overlay der App (BAU2B par. 1)
-_APP_SCHLUESSEL = ('fassung', 'stand', 'von', 'dinge_dazu', 'stellwege', 'ziele', 'einstellungen')
+_APP_SCHLUESSEL = ('fassung', 'stand', 'von', 'dinge_dazu', 'stellwege', 'ziele', 'einstellungen', 'rollen')   # V28 ROLLEN_APP_V1: rollen
 _APP_DING = ('id', 'platz', 'text', 'rollen', 'geraet')   # ein Ding des Overlays; art ist immer verbraucher (ein Geraet ohne Platz)
 EIN_GRUPPEN = ('W\u00e4rmepumpe', 'Puffer', 'Akku', 'Netz', 'Holz', 'Urlaub', 'Ger\u00e4te', 'Sicherheit')   # EINSTELLUNG_V1 (BAU2B par. 2)
 _EIN_SCHLUESSEL = ('bereich', 'einheit', 'fortgeschritten', 'gruppe', 'hinweis', 'id', 'leser', 'rolle', 'schritt', 'text', 'vorgabe')
@@ -2727,6 +2810,29 @@ def merge_app(basis, overlay, kat=None):
             B.append('Overlay: Ziel %s = %r ist kein Wert des Katalogs -- nicht uebernommen' % (z, zl[z]))
         else:
             M.setdefault('ziele', {})[z] = zl[z]
+    # rollen: ROLLEN_APP_V1 (V28, Betreiber 20.12.: nach der Einrichtung einzeln aendern) -- je Rolle des Katalogs die Entity (Liste bei liste) am Ding ihres
+    # Platzes in der Basis; nie ein neuer Platz, nie ein Geraet der App (die haben ihren Block geraet)
+    if ROLLEN_APP:
+        ro = ov.get('rollen', {}); KR = K.get('eintraege') if isinstance(K.get('eintraege'), dict) else {}
+        if not isinstance(ro, dict):
+            B.append('Overlay: rollen -- {rolle: entity}'); ro = {}
+        for k in sorted(ro, key=str):
+            e = KR.get(k) if isinstance(KR.get(k), dict) else {}
+            v = ro[k]
+            ziel_ = [d for d in (M.get('dinge') or []) if isinstance(d, dict) and e.get('platz') and d.get('platz') == e.get('platz')]
+            if e.get('gruppe') != 'rolle' or not e.get('platz') or not e.get('feld'):
+                B.append('Overlay: Rolle %s nicht im Katalog -- nicht uebernommen' % k)
+            elif len(ziel_) != 1:
+                B.append('Overlay: Rolle %s -- ihr Platz %s steht %s in der Basis, nicht uebernommen' % (k, e.get('platz'), 'nicht' if not ziel_ else 'mehrfach'))
+            elif not ((isinstance(v, list) and v and len(set(v)) == len(v) and all(isinstance(x, str) and len(x) <= 255 and _EID.fullmatch(x) for x in v)) if e.get('liste')
+                      else (isinstance(v, str) and len(v) <= 255 and _EID.fullmatch(v))):
+                B.append('Overlay: Rolle %s = %r -- %s, nicht uebernommen' % (k, v, 'eine Liste von Entities' if e.get('liste') else 'eine Entity'))
+            else:
+                if not isinstance(ziel_[0].get('rollen'), dict):
+                    ziel_[0]['rollen'] = {}
+                ziel_[0]['rollen'][e['feld']] = list(v) if e.get('liste') else v
+    elif 'rollen' in ov:
+        B.append('Overlay: rollen abgeschaltet (ROLLEN_APP = False) -- es gilt die Basis')
     # einstellungen: nur ids des Katalogs, Zahl im Bereich
     if 'einstellungen' in ov:
         E = ov['einstellungen']; KE = _ein_katalog(K)
@@ -2967,6 +3073,7 @@ def pruefe():
     if _entwurf(_lade('anlage.json')):   # ANLAGE_V8: ein Entwurf ist nur dieser Fehler (standort() wirft ihn, jede weitere Pruefung fragte ins Leere)
         return f if ENTWURF_TEXT in f else f + [ENTWURF_TEXT]
     f += _pruefe_umkehren()
+    f += _pruefe_normierung()   # NORM_V1
     f += ['anlage.json: unbekannter Schluessel %s (erlaubt: %s)' % (k_, ', '.join(_STANDORT_SCHLUESSEL)) for k_ in sorted(_lade('anlage.json')) if k_ not in _STANDORT_SCHLUESSEL] if isinstance(_lade('anlage.json'), dict) else []   # ANLAGE_V8: ein vertippter Schluessel (Umkehren) gilt nie still
     try:   # ANLAGE_V13
         ohne_vorlage()
@@ -3208,8 +3315,104 @@ def kehre(v):
     return v
 
 
+def normierung():
+    """NORM_V1: -> {schluessel: form} dieses Standorts (leer ohne Eintrag oder mit NORM = False). ValueError, wenn normierung fehlerhaft ist."""
+    if not NORM:
+        return {}
+    s = _lade('anlage.json')
+    if not isinstance(s, dict) or s.get('normierung') is None:
+        return {}
+    f = _pruefe_normierung()
+    if f:
+        raise ValueError('anlage: normierung fehlerhaft -- %s' % '; '.join(f[:3]))
+    return dict(s['normierung'])
+
+
+def _pruefe_normierung():
+    """NORM_V1: -> die Fehler in normierung (leer ohne Eintrag). Je Schluessel: im Katalog, Form gueltig (norm.pruefe_form), die Rolle zeigt auf
+    ihre Norm-Entity (Zuordnung = norm_eid), nicht zugleich umgekehrt; jede Zuordnung auf eine Norm-Entity hat ihre Normierung."""
+    s = _lade('anlage.json')
+    if not isinstance(s, dict):
+        return []
+    N = s.get('normierung')
+    f = []
+    try:
+        Z = standort().get('zuordnung') or {}
+    except ValueError:
+        Z = {}
+    if N is not None and NORM:
+        if not isinstance(N, dict):
+            return ['normierung: %r ist kein Objekt {schluessel: form}' % (N,)]
+        if _norm is None:
+            return ['normierung: basis/norm.py fehlt neben basis/anlage.py -- die Normierung ist nicht rechenbar']
+        K = katalog()['eintraege']
+        U = s.get('umkehren') if isinstance(s.get('umkehren'), list) else []
+        for k in sorted(N):
+            f += _norm.pruefe_form(k, N[k], K.get(k))
+            if k in K and Z.get(k) != _norm.norm_eid(k, K[k]):
+                f.append('normierung %s: die Rolle zeigt nicht auf %s (Zuordnung %r)' % (k, _norm.norm_eid(k, K[k]), Z.get(k)))
+            if k in U:
+                f.append('normierung %s: zugleich in umkehren -- das Vorzeichen gehoert in die Normierung (umkehren: true)' % k)
+    N = N if isinstance(N, dict) and NORM else {}
+    for k, w in sorted(Z.items()):
+        for x in (w if isinstance(w, list) else [w]):
+            if _ist_norm(x) and not (k in N and x == _norm.norm_eid(k, katalog()['eintraege'].get(k))):
+                f.append('%s: %s ist eine Norm-Entity ohne Normierung dieser Rolle%s' % (k, x, '' if NORM else ' (NORM = False)'))
+    return f
+
+
+def normiere_zustaende(Z, basis=None):
+    """NORM_V1: {entity_id: zustand} (wie /api/states) -> dasselbe mit den Norm-Entities dieses Standorts (aus den Quellen in Z gerechnet).
+    Eine Norm-Entity, die Z schon traegt (das Lesetor hat sie gerechnet), bleibt. basis: {eid: Stand um 00:00} fuer zaehler tag (sonst
+    unavailable mit Grund). Ohne Normierung dasselbe Objekt. ValueError bei fehlerhafter normierung (fail-safe wie umkehren)."""
+    N = normierung()
+    if not N or not isinstance(Z, dict):
+        return Z
+    K = katalog()['eintraege']
+    Z2 = dict(Z)
+    for k in sorted(N):
+        e = _norm.norm_eid(k, K[k])
+        if isinstance(Z2.get(e), dict) and ((Z2[e].get('attributes') or {}).get('fassung') == _norm.FASSUNG):
+            continue
+        Z2[e] = _norm.zustand(k, N[k], K[k], Z, basis=basis, anzeige=K[k].get('anzeige') or K[k].get('text'))
+    return Z2
+
+
+NORM_HILFE_ARTEN = ('jetzt', 'zaehler_tag', 'zaehler')   # NORM_EINRICHTUNG_V1: nur Rollen, deren Leser allein den Zustand lesen (keine Sollwerte, Prognosen, Preise)
+
+
+def norm_umrechenbar(k, u, eintrag=None):
+    """NORM_EINRICHTUNG_V1: -> (Faktor-Funktion x -> Wert in Katalog-Einheit) oder None. Eine Entity mit Einheit u passt zur Rolle k, wenn sie in
+    die Katalog-Einheit umzurechnen ist (gleiche Groesse, andere Schreibweise oder Vorsatz: kW/W, Wh/kWh/MWh, K/Grad C) und die Rolle eine
+    einfache Lese-Rolle ist (sensor, keine Liste, Hilfe-Art jetzt/zaehler_tag/zaehler -- nie Sollwerte, Stellgroessen, Prognosen, Preise:
+    deren Leser brauchen die Attribute oder schreiben). Gleiche Einheit -> None (nichts umzurechnen). Ohne norm.py oder NORM = False: None."""
+    if not NORM or _norm is None or not isinstance(u, str) or not u.strip():
+        return None
+    e = eintrag if isinstance(eintrag, dict) else katalog()['eintraege'].get(k)   # eintrag: der Katalog-Eintrag des Aufrufers (Einrichtung)
+    if not isinstance(e, dict) or e.get('gruppe') != 'rolle' or e.get('liste') or e.get('domain') != ['sensor']:
+        return None
+    if (e.get('hilfe') or {}).get('art') not in NORM_HILFE_ARTEN if isinstance(e.get('hilfe'), dict) else True:
+        return None
+    soll, ist = _norm.einheit(e.get('einheit')), _norm.einheit(u)
+    if soll == ist or soll not in _norm.EINHEITEN or ist not in _norm.EINHEITEN or _norm.EINHEITEN[soll][0] == 'preis':
+        return None
+    try:
+        _norm.umrechnen(1.0, ist, soll)
+    except _norm.NormFehler:
+        return None
+    return lambda x: _norm.umrechnen(x, ist, soll)
+
+
+def norm_quellen():
+    """NORM_V1: -> {norm_eid: (schluessel, form, katalog-eintrag)} dieses Standorts (fuer Lesetor, Mitschnitt, Verlauf)."""
+    K = katalog()['eintraege']
+    return {_norm.norm_eid(k, K[k]): (k, f_, K[k]) for k, f_ in normierung().items()}
+
+
 def umkehren_zustaende(Z):
-    """ANLAGE_V8: {entity_id: {'state': ..}} -> dasselbe mit umgekehrten Zustaenden der umkehr_eids(); ohne Eintrag dasselbe Objekt."""
+    """ANLAGE_V8: {entity_id: {'state': ..}} -> dasselbe mit umgekehrten Zustaenden der umkehr_eids(); ohne Eintrag dasselbe Objekt.
+    NORM_V1: vorher die Norm-Entities dazu (normiere_zustaende) -- jeder Leser, der hier umkehrt, sieht auch die Normierung."""
+    Z = normiere_zustaende(Z)
     U = umkehr_eids()
     if not U:
         return Z
@@ -3279,6 +3482,10 @@ def pruefe_live_voll(zustaende, domains=None):
     Eine kaputte Zuordnung (keine entity_id) meldet pruefe(), hier wird sie uebersprungen; ebenso ein Schluessel mit 'entfaellt'."""
     f, bek, lebt, n = [], [], [], 0
     K = katalog()['eintraege']
+    try:   # NORM_V1: die Norm-Entities aus ihren Quellen (eine kaputte Normierung meldet pruefe())
+        zustaende = normiere_zustaende(zustaende)
+    except ValueError:
+        pass
     B = standort().get('bekannt') or {}
     if not isinstance(B, dict):   # pruefe() meldet es; hier gilt dann kein Eintrag
         B = {}
@@ -3302,7 +3509,8 @@ def pruefe_live_voll(zustaende, domains=None):
             if isinstance(B.get(k), str) and B[k].strip() and not K[k].get('liste'):
                 bek.append('%s: %s ist %s (bekannt: %s)' % (name, w, st, B[k].strip()[:80]))
                 continue
-            f.append('%s: %s ist %s' % (name, w, st))
+            g_ = (s.get('attributes') or {}).get('grund') if isinstance(s.get('attributes'), dict) and _ist_norm(w) else None   # NORM_V1: der Grund aus den Quellen
+            f.append('%s: %s ist %s' % (name, w, st) + (' (%s)' % g_ if g_ else ''))
             continue
         if k in B and not K[k].get('liste'):
             lebt.append('%s: %s liefert wieder (%s) -- den bekannt-Eintrag in anlage.json streichen' % (name, w, st[:20]))
@@ -3539,9 +3747,13 @@ def _kandidaten(zustaende, fach=None):
         for eid, d, at, tot, st, x, name, kennung in E:
             if d not in dom:
                 continue
+            um_ = None
             if soll is not None:
                 if _einheit(at.get('unit_of_measurement')) != _einheit(soll):   # EVCC_ZUERST_V1
-                    continue
+                    um_ = norm_umrechenbar(k, at.get('unit_of_measurement'), e) if NORM_KANDIDATEN else None   # NORM_EINRICHTUNG_V1
+                    if um_ is None:
+                        continue
+                    x = um_(x) if x is not None else None
                 if not tot:
                     if x is None:
                         continue
@@ -3561,6 +3773,8 @@ def _kandidaten(zustaende, fach=None):
                 if treffer:
                     g.append('%s nennt "%s"' % treffer); nw += 1
             c = {'entity': eid, 'gruende': g, 'vermerk': ('ohne Wert (%s)' % st) if tot else None}
+            if um_ is not None:   # NORM_EINRICHTUNG_V1: die Einrichtung rechnet still um (normierung im Entwurf) -- kein Grund, nur ein Vermerk
+                c['umrechnung'] = 'rechnet %s in %s um' % (at.get('unit_of_measurement'), soll)
             ev = kennung.startswith(' evcc ') and any((kennung.endswith(x) and len(kennung) > len(x) + 5) if lp else kennung == ' evcc' + x for lp, x in ev_)   # EVCC_ZUERST_V1
             if ev and fach is not None and fach(eid)[1] not in ('evcc_intg', '-', None):
                 ev = False   # mit Registry: nur, wenn die Entity wirklich von der evcc-Integration kommt (oder ohne Registry-Eintrag)
@@ -3582,6 +3796,8 @@ def _kandidaten(zustaende, fach=None):
                 c['geraet'], c['integration'] = fach(eid)
             dk[(k, eid)] = _deckung(beg, name)
             L.append((c, kp, nw))
+        if any('umrechnung' not in x[0] for x in L):   # NORM_EINRICHTUNG_V1: umgerechnet nur als Ausweg -- traegt eine Entity die Katalog-Einheit, nur diese
+            L = [x for x in L if 'umrechnung' not in x[0]]
         R[k] = L
     stz = _stuetze(R) if fach is not None else {}
     for k, L in R.items():   # ANLAGE_V9: Gruende, Deckung, (mit Geraeten) Stuetze, Kennung
@@ -5511,6 +5727,40 @@ def selftest():
                         ck(b4_ == [] and any('zwei Schreiber' in x_ and 'v23a' in x_ for x_ in p4_), 'V23: Overlay-Geraet am Kontakt eines Basis-Geraets -> pruefe_mit meldet zwei Schreiber %s' % p4_[:1])
                     ck(sch23('MERGE_APP', False, lambda: merge_app(S0, ov23(), KE)) == (S0, ['Overlay: abgeschaltet (MERGE_APP = False) -- es gilt die Basis']) and merge_app(S0, None, KE) == (S0, []),
                        'V23: Schalter MERGE_APP aus -> die Basis, mit Overlay ein Befund')
+                    # ROLLEN_APP_V1 (V28): eine Rolle am Ding der Basis tauschen
+                    KR_ = KE['eintraege']
+                    r1_ = next((k_ for k_, e_ in sorted(KR_.items()) if e_.get('gruppe') == 'rolle' and not e_.get('liste') and e_.get('platz')
+                                and sum(1 for d_ in S0['dinge'] if d_.get('platz') == e_['platz']) == 1), None)
+                    rl_ = next((k_ for k_, e_ in sorted(KR_.items()) if e_.get('gruppe') == 'rolle' and e_.get('liste') and e_.get('platz')
+                                and sum(1 for d_ in S0['dinge'] if d_.get('platz') == e_['platz']) == 1), None)
+                    S0x_ = json.loads(S0_roh); px_ = next((d_['platz'] for d_ in S0x_['dinge'] if d_.get('platz') and d_.get('platz') != (KR_.get(r1_ or '') or {}).get('platz')), None)
+                    S0x_['dinge'] = [d_ for d_ in S0x_['dinge'] if d_.get('platz') != px_]
+                    rx_ = next((k_ for k_, e_ in sorted(KR_.items()) if e_.get('gruppe') == 'rolle' and e_.get('platz') == px_), None)
+                    if r1_:
+                        p1_, f1_ = KR_[r1_]['platz'], KR_[r1_]['feld']
+                        O_ = {'fassung': 'ANLAGE_APP_V1', 'rollen': {r1_: 'sensor.v28_neu'}}
+                        M_, b_ = merge_app(S0, O_, KE)
+                        d1_ = next(d_ for d_ in M_['dinge'] if d_.get('platz') == p1_)
+                        ck(b_ == [] and d1_['rollen'][f1_] == 'sensor.v28_neu' and len(M_['dinge']) == len(S0['dinge'])
+                           and [d_ for d_ in M_['dinge'] if d_.get('platz') != p1_] == [d_ for d_ in S0['dinge'] if d_.get('platz') != p1_]
+                           and {k_: v_ for k_, v_ in d1_['rollen'].items() if k_ != f1_} == {k_: v_ for k_, v_ in (next(d_ for d_ in S0['dinge'] if d_.get('platz') == p1_).get('rollen') or {}).items() if k_ != f1_}
+                           and json.dumps(S0) == S0_roh, 'V28: ROLLEN_APP_V1 -- genau diese Rolle am Ding ihres Platzes, sonst alles wie die Basis %s' % b_[:2])
+                        for v_, m_ in ((['sensor.a'], 'eine Entity'), ('kein_punkt', 'eine Entity'), (None, 'eine Entity'), ('Sensor.A', 'eine Entity'), ('sensor.a\n', 'eine Entity'), ('sensor.' + 'a' * 260, 'eine Entity')):
+                            M3_, b3_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'rollen': {r1_: v_}}, KE)
+                            ck(any(m_ in x_ for x_ in b3_) and M3_['dinge'] == S0['dinge'], 'V28: Rolle %r -> Befund, nicht uebernommen %s' % (v_, b3_[:1]))
+                        ck(sch23('ROLLEN_APP', False, lambda: merge_app(S0, O_, KE))[0]['dinge'] == S0['dinge'], 'V28: Schalter ROLLEN_APP aus -> die Basis')
+                    if rl_:
+                        M_, b_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'rollen': {rl_: ['sensor.v28_a', 'sensor.v28_b']}}, KE)
+                        ck(b_ == [] and next(d_ for d_ in M_['dinge'] if d_.get('platz') == KR_[rl_]['platz'])['rollen'][KR_[rl_]['feld']] == ['sensor.v28_a', 'sensor.v28_b'], 'V28: Listen-Rolle -> die Liste %s' % b_[:1])
+                        for v_ in ('sensor.v28_a', [], ['sensor.a', 'sensor.a'], ['x']):
+                            M3_, b3_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'rollen': {rl_: v_}}, KE)
+                            ck(any('Liste von Entities' in x_ for x_ in b3_) and M3_['dinge'] == S0['dinge'], 'V28: Listen-Rolle %r -> Befund %s' % (v_, b3_[:1]))
+                    if rx_:
+                        M3_, b3_ = merge_app(S0x_, {'fassung': 'ANLAGE_APP_V1', 'rollen': {rx_: 'sensor.v28_x'}}, KE)
+                        ck(any('nicht in der Basis' in x_ for x_ in b3_) and M3_['dinge'] == S0x_['dinge'], 'V28: Rolle ohne ihren Platz in der Basis -> Befund, kein neues Ding %s' % b3_[:1])
+                    M3_, b3_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'rollen': {'gibt.es_nicht': 'sensor.a'}}, KE)
+                    ck(any('nicht im Katalog' in x_ for x_ in b3_) and M3_['dinge'] == S0['dinge'], 'V28: unbekannte Rolle -> Befund')
+                    ck(bool(r1_) and bool(rl_) and bool(rx_), 'V28: der Test-Standort hat eine Rolle, eine Listen-Rolle und einen fehlenden Platz (%s, %s, %s)' % (r1_, rl_, rx_))
                     # OPTIMIERUNG_V1
                     s11(S0); ck(ziel('optimierung') == 'kosten' and 'optimierung' in KK['ziele'], 'V23: ziel(optimierung) ohne Eintrag -> kosten')
                     T_ = json.loads(json.dumps(S0)); T_.setdefault('ziele', {})['optimierung'] = 'netz'; s11(T_); ck(ziel('optimierung') == 'netz' and pruefe() == p0, 'V23: optimierung netz -> netz, kein Befund')
@@ -5564,6 +5814,37 @@ def selftest():
                                                            vorlage_modus('haushaltsgeraet_stecker', 'ueberschuss') == VU_))
                     r2_ = sch23('GERAET_V2', False, lambda: (s11(S0), pruefe()))
                     ck(any('fassung' in x_ for x_ in r_[1]) and r_[2] == 'ValueError' and r_[3] is True and r2_[1] == p0, 'V23: Schalter GERAET_V2 aus -> V2 ein Befund, Modus start_planen wirft, der Katalog bleibt heil %s' % (r_[1:3],))
+                    # V28 FERNSTART_V1 + START_ERKENNEN_V1
+                    VF_ = vorlage_modus('haushaltsgeraet_stecker', 'fernstart')
+                    def f28(**ueber):
+                        b_ = _tief_mischen(VF_, {'name': 'F', 'schalten': {'kontakte': [{'id': 'start', 'entity': 'button.v28_start', 'ziel': None}],
+                                                                          'status': {'entity': 'sensor.v28_status', 'bereit': ['programmed'], 'laeuft': ['in_use']}}})
+                        b_.update(ueber); return b_
+                    s21(g21('v28f', f28())); G28_ = geraet('v28f')
+                    ck(pruefe() == p0 and G28_['schalten']['art'] == 'fernstart' and G28_['ziel']['modus'] == 'fernstart' and G28_['fassung'] == 'GERAET_V2',
+                       'V28: Fernstart aus vorlage_modus mit Knopf und Status -> gueltig %s' % pruefe()[-1:])
+                    s21(g21('v28f', f28(leistung={'art': 'fest', 'w': 2000, 'messung': None})))
+                    ck(pruefe() == p0, 'V28: Fernstart mit Status, ohne Leistungsmessung -> gueltig %s' % pruefe()[-1:])
+                    s21(g21('v23w', w23(ziel={'modus': 'start_planen', 'dauer_min': 120, 'fertig_w': 5, 'fertig_min': 5, 'start_erkennen': True, 'anlauf_w': 10})))
+                    ck(pruefe() == p0 and geraet('v23w')['ziel']['start_erkennen'] is True, 'V28: start_planen mit start_erkennen/anlauf_w -> gueltig %s' % pruefe()[-1:])
+                    sf_ = f28()['schalten']
+                    for G2_, m_ in ((f28(schalten=dict(sf_, kontakte=[{'id': 'start', 'entity': 'switch.v28', 'ziel': None}])), 'falsche Domain'),
+                                    (f28(schalten=dict(sf_, kontakte=[])), 'genau ein Kontakt'), (f28(schalten=dict(sf_, normal='an')), 'normal aus'),
+                                    (f28(schalten=dict(sf_, status={'entity': 'sensor.v28_status', 'bereit': []})), 'Liste von Zustaenden'),
+                                    (f28(schalten=dict(sf_, status={'entity': 'sensor.v28_status', 'x': 1})), 'status -- null oder'),
+                                    (f28(schalten=dict(sf_, status=None), leistung={'art': 'fest', 'w': 2000, 'messung': 'sensor.v28_w'}), 'ohne Status des Geraets'),
+                                    (f28(ziel=dict(f28()['ziel'], modus='start_planen')), 'schalten art schalter'),
+                                    (w23(ziel={'modus': 'fernstart', 'dauer_min': 120, 'fertig_w': 5, 'fertig_min': 5}), 'schalten art fernstart'),
+                                    (w23(schalten={'art': 'schalter', 'kontakte': [{'id': 'stecker', 'entity': 'switch.v23w', 'ziel': None}], 'normal': 'an', 'status': None}), 'status nur bei art fernstart'),
+                                    (w23(ziel={'modus': 'start_planen', 'dauer_min': 120, 'fertig_w': 5, 'fertig_min': 5, 'start_erkennen': 'ja'}), 'true oder false'),
+                                    (f28(ziel=dict(f28()['ziel'], start_erkennen=True)), 'start_erkennen nur mit modus start_planen'),
+                                    (w23(ziel={'modus': 'start_planen', 'dauer_min': 120, 'fertig_w': 5, 'fertig_min': 5, 'anlauf_w': -1}), 'anlauf_w')):
+                        gid_ = 'v23w' if G2_.get('name') == 'W' else 'v28f'
+                        s21(g21(gid_, G2_)); n_ = [x_ for x_ in pruefe() if x_ not in p0]
+                        ck(n_ and any(m_ in x_ for x_ in n_) and wg(geraet, gid_) == 'ValueError', 'V28: kaputt (%s) -> Befund, geraet() wirft %s' % (m_, n_[:2]))
+                    r28_ = sch23('FERNSTART', False, lambda: (s21(g21('v28f', f28())), [x_ for x_ in pruefe() if x_ not in p0]))
+                    ck(any('fernstart' in x_ for x_ in r28_[1]), 'V28: Schalter FERNSTART aus -> art fernstart ist ein Befund %s' % (r28_[1][:1],))
+                    s21(g21('v28f', f28())); s21(g21('v23w', w23()))
                     # modi im Katalog kaputt
                     def km23(fn_):
                         K_ = json.loads(json.dumps(KK)); fn_(K_['geraete_vorlagen']['haushaltsgeraet_stecker']); s11(S0, K_)
@@ -5585,6 +5866,89 @@ def selftest():
             else:
                 os.environ['ANLAGE_DIR'] = alt11
             _sh.rmtree(td11, ignore_errors=True); neu_laden()
+    # NORM_V1: Normierung je Rolle
+    altn = os.environ.get('ANLAGE_DIR'); tdn = tempfile.mkdtemp(prefix='anlage_norm_')
+    try:
+        os.environ['ANLAGE_DIR'] = tdn
+        KN = {'version': 'T', 'eintraege': {
+            'netz.w': {'gruppe': 'rolle', 'domain': ['sensor'], 'pflicht': True, 'einheit': 'W', 'text': 'Netz'},
+            'pv.heute_kwh': {'gruppe': 'rolle', 'domain': ['sensor'], 'pflicht': False, 'einheit': 'kWh', 'text': 'PV heute'},
+            'puffer.oben_c': {'gruppe': 'rolle', 'domain': ['sensor'], 'pflicht': False, 'einheit': '\u00b0C', 'text': 'Puffer oben'}}}
+        json.dump(KN, open(os.path.join(tdn, 'katalog.json'), 'w'))
+
+        def sn(S_):
+            json.dump(S_, open(os.path.join(tdn, 'anlage.json'), 'w')); neu_laden()
+        sn({'zuordnung': {'netz.w': 'sensor.netz'}})
+        Z0 = {'sensor.netz': {'state': '450', 'attributes': {'unit_of_measurement': 'W'}}}
+        ck(normierung() == {} and normiere_zustaende(Z0) is Z0 and umkehren_zustaende(Z0) is Z0, 'NORM_V1: ohne Eintrag dasselbe Objekt')
+        NP = {'netz.w': {'paar': ['sensor.bezug', 'sensor.einsp']}}
+        sn({'zuordnung': {'netz.w': 'sensor.es_norm_netz_w'}, 'normierung': NP})
+        ck(pruefe() == [] and ent('netz.w') == 'sensor.es_norm_netz_w', 'NORM_V1: Paar gueltig, ent() -> Norm-Entity %s' % pruefe())
+        ZP = {'sensor.bezug': {'state': '0', 'attributes': {'unit_of_measurement': 'kW'}, 'last_updated': '2026-12-20T12:00:00+00:00'},
+              'sensor.einsp': {'state': '2.9', 'attributes': {'unit_of_measurement': 'kW'}, 'last_updated': '2026-12-20T12:00:01+00:00'}}
+        Zn = umkehren_zustaende(ZP)
+        ck(Zn['sensor.es_norm_netz_w']['state'] == '-2900.0' and 'sensor.es_norm_netz_w' not in ZP, 'NORM_V1: umkehren_zustaende rechnet die Norm-Entity %s' % Zn.get('sensor.es_norm_netz_w'))
+        ck(pruefe_live(ZP) == [], 'NORM_V1: pruefe_live sieht die Norm-Entity in W %s' % pruefe_live(ZP))
+        lv = pruefe_live(dict(ZP, **{'sensor.einsp': {'state': 'unavailable', 'attributes': {}}}))
+        ck(len(lv) == 1 and 'sensor.einsp' in lv[0], 'NORM_V1: pruefe_live nennt die tote Quelle %s' % lv)
+        ck(pruefe_live(dict(ZP, **{'sensor.einsp': {'state': '2', 'attributes': {'unit_of_measurement': 'kWh'}}})) != [], 'NORM_V1: falsche Dimension ist ein Befund')
+        vorh = dict(ZP, **{'sensor.es_norm_netz_w': {'state': '7', 'attributes': {'fassung': _norm.FASSUNG}}})
+        ck(normiere_zustaende(vorh)['sensor.es_norm_netz_w']['state'] == '7', 'NORM_V1: was das Lesetor schon gerechnet hat, bleibt')
+        sn({'zuordnung': {'netz.w': 'sensor.bezug'}, 'normierung': NP})
+        ck(any('zeigt nicht auf sensor.es_norm_netz_w' in x for x in pruefe()), 'NORM_V1: Normierung ohne Zuordnung auf die Norm-Entity -> Befund')
+        sn({'zuordnung': {'netz.w': 'sensor.es_norm_netz_w'}})
+        ck(any('Norm-Entity ohne Normierung' in x for x in pruefe()), 'NORM_V1: Zuordnung auf Norm-Entity ohne Normierung -> Befund')
+        sn({'zuordnung': {'netz.w': 'sensor.es_norm_netz_w'}, 'normierung': {'netz.w': {'paar': ['sensor.a']}}})
+        ck(any('paar braucht' in x for x in pruefe()), 'NORM_V1: kaputte Form -> Befund')
+        try:
+            normiere_zustaende(ZP); ck(False, 'NORM_V1: kaputte Normierung muss werfen')
+        except ValueError:
+            ck(True, '')
+        sn({'zuordnung': {'netz.w': 'sensor.es_norm_netz_w'}, 'normierung': {'netz.w': {'quelle': 'sensor.g', 'umkehren': True}}, 'umkehren': ['netz.w']})
+        ck(any('zugleich in umkehren' in x for x in pruefe()), 'NORM_V1: Normierung und umkehren zugleich -> Befund')
+        sn({'zuordnung': {'netz.w': 'sensor.es_norm_netz_w'}, 'normierung': {'puffer.x': {'quelle': 'sensor.g'}, 'netz.w': {'quelle': 'sensor.g'}}})
+        ck(any('puffer.x: nicht im Katalog' in x for x in pruefe()), 'NORM_V1: unbekannter Schluessel -> Befund')
+        sn({'zuordnung': {'netz.w': 'sensor.es_norm_netz_w', 'pv.heute_kwh': 'sensor.es_norm_pv_heute_kwh'},
+            'normierung': {'netz.w': {'quelle': 'sensor.g', 'einheit': 'kW'}, 'pv.heute_kwh': {'quelle': 'sensor.t', 'zaehler': 'tag'}}})
+        ck(pruefe() == [] and set(norm_quellen()) == {'sensor.es_norm_netz_w', 'sensor.es_norm_pv_heute_kwh'}, 'NORM_V1: zwei Normierungen %s' % pruefe())
+        Zt = {'sensor.g': {'state': '1.5', 'attributes': {}}, 'sensor.t': {'state': '45210900', 'attributes': {'unit_of_measurement': 'Wh'}}}
+        Zt2 = normiere_zustaende(Zt, basis={'sensor.t': '45192450'})
+        ck(Zt2['sensor.es_norm_netz_w']['state'] == '1500.0' and Zt2['sensor.es_norm_pv_heute_kwh']['state'] == '18.45', 'NORM_V1: einheit der Form, zaehler tag mit Basis')
+        ck(normiere_zustaende(Zt)['sensor.es_norm_pv_heute_kwh']['state'] == 'unavailable', 'NORM_V1: zaehler tag ohne Basis -> unavailable')
+        global NORM, NORM_KANDIDATEN
+        NORM = False
+        try:
+            ck(normierung() == {} and any('NORM = False' in x for x in pruefe()), 'NORM_V1: Schalter aus -> keine Normierung, Zuordnung auf Norm-Entity ist ein Befund')
+        finally:
+            NORM = True
+        # NORM_EINRICHTUNG_V1: Vorschlag nimmt kW fuer eine W-Rolle (Lese-Rolle) mit Grund; Sollwert-Rolle und andere Groesse nie
+        KE = json.loads(json.dumps(KN)); KE['eintraege']['netz.w']['hilfe'] = {'art': 'jetzt'}
+        KE['eintraege']['hk.soll_c'] = {'gruppe': 'rolle', 'domain': ['sensor'], 'pflicht': False, 'einheit': '\u00b0C', 'text': 'Soll', 'hilfe': {'art': 'sollwert'}}
+        json.dump(KE, open(os.path.join(tdn, 'katalog.json'), 'w')); neu_laden()
+        ZE = {'sensor.netz_kw': {'state': '1.5', 'attributes': {'unit_of_measurement': 'kW', 'friendly_name': 'Netz'}},
+              'sensor.netz_kwh': {'state': '1.5', 'attributes': {'unit_of_measurement': 'kWh', 'friendly_name': 'Netz'}},
+              'sensor.soll_k': {'state': '300', 'attributes': {'unit_of_measurement': 'K', 'friendly_name': 'Soll'}}}
+        VE = vorschlag(ZE)
+        ne_ = [c for c in VE.get('netz.w') or [] if c['entity'] == 'sensor.netz_kw']
+        ck(len(ne_) == 1 and ne_[0].get('umrechnung') == 'rechnet kW in W um' and not any(c['entity'] == 'sensor.netz_kwh' for c in VE.get('netz.w') or [])
+           and not VE.get('hk.soll_c'), 'NORM_EINRICHTUNG: kW-Kandidat fuer W-Rolle mit Grund, kWh nie, Sollwert nie umgerechnet %s' % {k_: VE.get(k_) for k_ in ('netz.w', 'hk.soll_c')})
+        VW = vorschlag(dict(ZE, **{'sensor.netz_w': {'state': '1500', 'attributes': {'unit_of_measurement': 'W', 'friendly_name': 'Netz'}}}))
+        ck([c['entity'] for c in VW.get('netz.w') or []] == ['sensor.netz_w'], 'NORM_EINRICHTUNG: mit einer W-Entity nur sie, umgerechnet nur als Ausweg %s' % VW.get('netz.w'))
+        ck(norm_umrechenbar('netz.w', 'kW')(1.5) == 1500.0 and norm_umrechenbar('netz.w', 'W') is None and norm_umrechenbar('netz.w', 'EUR/kWh') is None,
+           'NORM_EINRICHTUNG: norm_umrechenbar rechnet, gleiche Einheit/fremde Groesse None')
+        NORM_KANDIDATEN = False
+        try:
+            ck(not any(c['entity'] == 'sensor.netz_kw' for c in vorschlag(ZE).get('netz.w') or []), 'NORM_EINRICHTUNG: Schalter aus -> kW-Kandidat verworfen wie V27')
+        finally:
+            NORM_KANDIDATEN = True
+    except Exception as x:
+        ck(False, 'NORM_V1: Absturz im Selbsttest %s: %s' % (type(x).__name__, str(x)[:200]))
+    finally:
+        if altn is None:
+            os.environ.pop('ANLAGE_DIR', None)
+        else:
+            os.environ['ANLAGE_DIR'] = altn
+        _sh.rmtree(tdn, ignore_errors=True); neu_laden()
     print('%s SELBSTTEST: %d ok / %d FEHL %s' % (VERSION, ok, len(fe), fe))
     return 0 if not fe else 1
 

@@ -36,12 +36,37 @@ EINZEL = (('haus.grundlast_kw', '15m'), ('pv.heute_kwh', '1h'), ('pv.prognose_he
           ('pv.faktor_7t', '1h'), ('pv.w', '1h'), ('wp.leistung_gemessen_w', '1h'))
 LISTEN = (('pv.zaehler_tag', '1h'), ('pv.prognose_heute_daecher_kwh', '1h'), ('pv.prognose_morgen_daecher_kwh', '1h'))
 
+NORM_MITSCHNITT = True   # NORM_MITSCHNITT_V1 (20.12.2026, doku BAU_2026-12-70). Rueckweg: sed -i 's/^NORM_MITSCHNITT = True/NORM_MITSCHNITT = False/' motor/mitschnitt.py
+
+
+def _quellen(form):
+    """wie basis/norm.quellen: die Quell-Entities einer Normierung (quelle, summe, paar)."""
+    if not isinstance(form, dict):
+        return []
+    if isinstance(form.get('quelle'), str):
+        return [form['quelle']]
+    for k in ('summe', 'paar'):
+        if isinstance(form.get(k), list):
+            return [x for x in form[k] if isinstance(x, str)]
+    return []
+
 
 def reihen_des_standorts(anlage):
     """-> ([{rolle, entity_id, takt}], [Grund je fehlender Rolle]). Eine Entity, die mehrere Rollen traegt, steht einmal da (erste Rolle)."""
     out, fehlt, gesehen = [], [], set()
+    nq = {}
+    if NORM_MITSCHNITT and hasattr(anlage, 'norm_quellen'):
+        try:
+            nq = anlage.norm_quellen() or {}
+        except Exception as ex:
+            fehlt.append('Normierung: %s' % str(ex)[:150])
 
     def dazu(rolle, e, takt):
+        if e in nq:   # NORM_MITSCHNITT_V1: eine Norm-Entity gibt es in HA nicht -- ihre Quellen mitschneiden, reihen.py rechnet beim Lesen
+            for q in _quellen(nq[e][1]):
+                if q not in nq:
+                    dazu('%s<%s' % (rolle, q), q, takt)
+            return
         if e in gesehen:
             return
         gesehen.add(e)
@@ -460,6 +485,17 @@ def selbsttest(ck, tmp):
     ck([x['entity_id'] for x in r] == ['sensor.gs_w', 'sensor.last', 'sensor.pv', 'sensor.z1', 'sensor.z2'] and r[0]['takt'] == '1m'
        and r[1]['takt'] == '15m', 'Mitschnitt: Reihen aus Rollen (Verbraucher nur mit name und w, Entity einmal)')
     ck(len(f) == 6 and any('wp.leistung_gemessen_w' in x for x in f), 'Mitschnitt: fehlende Rollen mit Grund (%d)' % len(f))
+    # NORM_MITSCHNITT_V1: eine Rolle auf einer Norm-Entity -> ihre Quellen (einmal), nie die Norm-Entity selbst
+    an_n = _Anlage([], {'pv.w': 'sensor.es_norm_pv_w', 'haus.grundlast_kw': 'sensor.q_a'}, {})
+    an_n.norm_quellen = lambda: {'sensor.es_norm_pv_w': ('pv.w', {'summe': ['sensor.q_a', 'sensor.q_b']}, {})}
+    r_n, f_n = reihen_des_standorts(an_n)
+    ck([x['entity_id'] for x in r_n] == ['sensor.q_a', 'sensor.q_b'] and r_n[1]['rolle'] == 'pv.w<sensor.q_b',
+       'Mitschnitt NORM: Quellen der Norm-Entity statt ihrer selbst %s' % r_n)
+    an_k = _Anlage([], {'pv.w': 'sensor.es_norm_pv_w'}, {})
+    an_k.norm_quellen = lambda: (_ for _ in ()).throw(ValueError('normierung fehlerhaft'))
+    r_k, f_k = reihen_des_standorts(an_k)
+    ck(any('Normierung' in x for x in f_k) and [x['entity_id'] for x in r_k] == ['sensor.es_norm_pv_w'],
+       'Mitschnitt NORM: kaputte Normierung mit Grund, Rolle wie bisher %s' % f_k)
     t0 = time.mktime(dt.datetime(2026, 11, 24, 10, 0).timetuple())
     uhr = [t0]
     ms = Mitschnitt(home, anlage=an, uhr=lambda: uhr[0], zugang=lambda: ('http://ha:8123', 'k'), grenze_mb=1)

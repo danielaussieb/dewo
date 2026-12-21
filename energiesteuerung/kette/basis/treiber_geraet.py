@@ -1,5 +1,14 @@
 # -*- coding: ascii -*-
-"""basis.treiber_geraet -- TREIBER_GERAET_V7 DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): WP_DECKE_EINE an -- die WP stoppt hart an der
+"""basis.treiber_geraet -- TREIBER_GERAET_V8 FERNSTART_V1 START_ERKENNEN_V1 (20.12.2026, HAUSHALT_START_V1, doku BAU_2026-12-70): Haushaltsgeraete
+starten selbst. FERNSTART_V1 (Schalter FERNSTART): ziel.modus fernstart an schalten.art fernstart {kontakte [{id start, entity Start-Knopf (button/
+input_button/script)}], status {entity, bereit, laeuft} | null} -- die Regel (_entscheide_einmal) sieht einen gedachten Kontakt 'start' ('on' = einmal
+druecken, 'off' = nichts tun); FernstartTeil drueckt nur bei startbereitem, nicht laufendem Geraet, hoechstens FS_DRUECKE-mal je Anmeldung im Abstand
+FS_WIEDER_S, danach FEHLER 'bitte am Geraet starten'; nie stop/pause, Normalzustand/Herzschlag/Rueckzug/Beenden stellen nichts. Ohne Anmeldung meldet
+ein startbereites Geraet Kanal einmal.phase 'erkannt' (der Motor legt die Anmeldung an, MOTOR ERKANNT_V1). START_ERKENNEN_V1 (Schalter ERKENNEN):
+am Stecker mit ziel.start_erkennen -- ohne Anmeldung, nach gesehener Ruhe, Leistung ueber ziel.anlauf_w (Vorgabe 10 W) -> Stecker aus, phase erkannt;
+ohne Anmeldung binnen EINMAL_PLAN_WARTE_MIN oder nach Abmeldung mitten im Warten -> frei (Stecker an, kein Erkennen bis das Geraet ruht); ein Lauf
+ohne gesehene Ruhe (App-Neustart) wird nie abgeschaltet. Ohne diese Felder stellt und meldet der Treiber wie V7.
+Vorher: basis.treiber_geraet -- TREIBER_GERAET_V7 DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): WP_DECKE_EINE an -- die WP stoppt hart an der
 EINEN Decke des Puffers (die des frischen Plans = min(gelernt, Einstellung), hoechstens die Einstellung), wie es DECKE_EINE_V1 unten beschreibt. Das war
 seit DECKE_RATSCHE_V1 aus, weil der Satt-Lerner jeden Stopp an der Decke verlor (Ratsche); modell.py MODELL_V39 DECKE_ZENSIERT_V1 fuehrt diese Stopps jetzt
 als zensierte Faelle (Satt-Punkt >= Dreiklang am Stopp; Klausel decke_plan aus wp_laeufe LAEUFE_V12). Sonst stellt und meldet der Treiber wie V6.
@@ -144,7 +153,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V7'   # V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V8'   # V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -187,6 +196,16 @@ EINMAL_FERTIG_W = 5.0
 EINMAL_FERTIG_MIN = 5.0
 EINMAL_ZUSAETZE = ('start', 'ende', 'kosten_eur')   # EINMAL_V1: Zusatz der Zeilen des Planers (vt_09 V140) -- nur Auskunft, gelesen wird start
 EINMAL_PLAN_WARTE_MIN = 20.0   # EINMAL_V1: so lange haelt der Treiber nach der Anmeldung aus, bis der Plan sie kennt (Wort frei/normal), danach Normalzustand
+FERNSTART = True   # FERNSTART_V1 (HAUSHALT_START_V1). Rueckweg: sed -i 's/^FERNSTART = True/FERNSTART = False/' basis/treiber_geraet.py (ein Geraet fernstart stellt dann nichts: FEHLER schalten.art)
+FS_BEREIT = ('programmed',)   # FERNSTART_V1: Vorgabe schalten.status.bereit (Miele: Programm gewaehlt; waiting_to_start = Startvorwahl am Geraet -> die App laesst es)
+FS_LAEUFT = ('in_use', 'pause', 'rinse_hold')   # FERNSTART_V1: Vorgabe schalten.status.laeuft
+FS_DRUECKE = 2               # FERNSTART_V1: so oft drueckt der Treiber je Anmeldung hoechstens
+FS_WIEDER_S = 180.0          # FERNSTART_V1: so lange wartet er nach einem Druck auf 'laeuft', bevor er noch einmal drueckt
+FS_DIENSTE = {'button': 'press', 'input_button': 'press', 'script': 'turn_on'}   # FERNSTART_V1: Domain des Start-Knopfs -> Dienst
+ERKENNEN = True   # START_ERKENNEN_V1 (HAUSHALT_START_V1). Rueckweg: sed -i 's/^ERKENNEN = True/ERKENNEN = False/' basis/treiber_geraet.py (nur Knopf-Anmeldung wie V7)
+ERKENNEN_ANLAUF_W = 10.0     # START_ERKENNEN_V1: Vorgabe ziel.anlauf_w (Stecker: der Start am Geraet zieht mehr als die Bereitschaft)
+ERKENNEN_RUHE_MIN = 30.0     # ZP_RUHE_V1: erkannt wird nur ein Anlauf nach mindestens so langer ununterbrochener Ruhe (unter anlauf_w) -- eine Pause mitten im Programm ist kuerzer
+ERKENNEN_LUECKE_S = 300.0    # ZP_RUHE_V1: die Ruhe muss bis hoechstens so kurz vor dem Anlauf gesehen sein (App aus, Messung weg -> Ruhe gilt nicht)
 QUELLEN_ROLLEN = {'soc': 'akku.soc', 'untergrenze': 'akku.floor_effektiv', 'preis': 'preis.tibber'}   # QUELLEN_V1: dieselben Rollen wie der Planer (vt_01)
 
 
@@ -841,9 +860,34 @@ def quellen(g, stufe, werte, t, umfeld, hin):   # QUELLEN_V1: -> ['Akku', 'Netz'
 
 
 # ---------------- EINMAL_V1: Haushaltsgeraet mit modus start_planen ----------------
-def ist_einmal(g):   # EINMAL_V1
+def ist_einmal(g):   # EINMAL_V1; FERNSTART_V1: auch modus fernstart an schalten.art fernstart
     z = (g or {}).get('ziel') if isinstance((g or {}).get('ziel'), dict) else {}
-    return z.get('art') == 'einmal' and z.get('modus') == 'start_planen' and ((g or {}).get('schalten') or {}).get('art') == 'schalter'
+    a = ((g or {}).get('schalten') or {}).get('art')
+    if FERNSTART and z.get('art') == 'einmal' and z.get('modus') == 'fernstart' and a == 'fernstart':
+        return True
+    return z.get('art') == 'einmal' and z.get('modus') == 'start_planen' and a == 'schalter'
+
+
+def ist_fernstart(g):   # FERNSTART_V1
+    return bool(FERNSTART and ((g or {}).get('schalten') or {}).get('art') == 'fernstart' and ist_einmal(g))
+
+
+def fernstart_lage(g, werte, w, fw):   # FERNSTART_V1 (rein): -> (aktiv, bereit, text) aus Status (wenn da und lesbar), sonst Knopf + Leistung
+    sch = g.get('schalten') or {}
+    K = sch.get('kontakte') or []
+    knopf = K[0].get('entity') if K and isinstance(K[0], dict) else None
+    kst = _state(werte, knopf) if knopf else None
+    knopf_da = kst is not None and str(kst).lower() not in TOT
+    S = sch.get('status') if isinstance(sch.get('status'), dict) else {}
+    st = _state(werte, S.get('entity')) if S.get('entity') else None
+    mess_aktiv = w is not None and w > fw
+    if st is not None and str(st).lower() not in TOT:
+        L = [str(x) for x in (S.get('laeuft') or FS_LAEUFT)]
+        B = [str(x) for x in (S.get('bereit') or FS_BEREIT)]
+        aktiv = str(st) in L or mess_aktiv
+        return aktiv, (str(st) in B and knopf_da and not aktiv), 'Status %s' % st
+    # ZP_FS_V1: ohne lesbaren Status nie bereit -- ein Knopf, der nach Programmende verfuegbar bleibt, wuerde sonst neu starten (Zweitpruefer 20.12.)
+    return mess_aktiv, False, ('Status %s' % ('fehlt' if not S.get('entity') else 'nicht lesbar'))
 
 
 def _hhmm_text(s, wo):   # EINMAL_V1: 'HH:MM' oder 'HH:MM:SS' (input_datetime nur Zeit) -> (h, m)
@@ -879,8 +923,15 @@ def _iso_lokal(x):
 
 
 def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1 (Vertrag BAU2B_V1 par. 4): die EINE Stelle der Regel fuer start_planen
-    if PROBE and isinstance(az, dict) and az.get('wort') == 'probe':   # PROBE_V1: die Probe wie bei jedem Schalter
+    # FERNSTART_V1 (HAUSHALT_START_V1): modus fernstart -- ein gedachter Kontakt 'start' (der Start-Knopf); 'on' = einmal druecken (FernstartTeil),
+    #   'off' = nichts tun (Normalzustand: nie stop/pause). aktiv/bereit aus dem Status (fernstart_lage). Ohne Anmeldung: bereit -> phase erkannt
+    #   (der Motor meldet an, MOTOR ERKANNT_V1). Wartet und nicht mehr bereit (Tuer auf, Programm weg) -> kein Druck, Grund sagt es.
+    # START_ERKENNEN_V1: am Stecker mit ziel.start_erkennen -- ohne Anmeldung, nach Ruhe (<= fertig_w) zieht das Geraet ueber anlauf_w -> phase
+    #   erkannt, Stecker aus (der Motor meldet an). Keine Anmeldung binnen EINMAL_PLAN_WARTE_MIN oder Abmeldung mitten im Warten -> phase frei
+    #   (Normalzustand, kein neues Erkennen bis das Geraet wieder ruht). Merker g_erkennen.
+    if PROBE and isinstance(az, dict) and az.get('wort') == 'probe' and not ist_fernstart(g):   # PROBE_V1: die Probe wie bei jedem Schalter
         return _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile)
+    fs = ist_fernstart(g)
     sch = g['schalten']
     K = sch.get('kontakte') or []
     ids = [k['id'] for k in K]
@@ -891,66 +942,105 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
     P = _verweise(g, werte, t)
     anm = (umfeld or {}).get('anmeldung') if isinstance((umfeld or {}).get('anmeldung'), dict) else None
     M = zn.get('g_einmal') if isinstance(zn.get('g_einmal'), dict) else None
-
-    def ende(on_ids, grund):
-        soll = dict((k, 'on' if k in on_ids else 'off') for k in ids)
-        teile['einmal'] = None if M is None else {'phase': M.get('phase'), 'start': _iso_lokal(_zahl(M.get('start'))),
-                                                  'fertig_bis': _iso_lokal(_zahl(M.get('fertig_bis')))}
-        return _schutz_takt(g, soll, an, zn, t, jetzt, P, grund, teile)
-    if anm is None:   # ohne Anmeldung: Normalzustand (an) -- das Geraet laeuft wie ohne Steuerung
-        zn.pop('g_einmal', None)
-        M = None
-        return ende(ids, 'keine Anmeldung -- Normalzustand (an)')
-    if M is None or M.get('seit') != anm.get('seit'):   # eine neue Anmeldung beginnt von vorn
-        M = zn['g_einmal'] = {'seit': anm.get('seit'), 'phase': 'wartet', 'wartet_seit': t}
-    M['fertig_bis'] = einmal_fertig_bis(g, anm, werte, t)
-    dauer = verweis(z.get('dauer_min', EINMAL_DAUER_MIN), werte, t, fm, wo='ziel.dauer_min')
-    fw = verweis(z.get('fertig_w', EINMAL_FERTIG_W), werte, t, fm, wo='ziel.fertig_w')
-    fmin = verweis(z.get('fertig_min', EINMAL_FERTIG_MIN), werte, t, fm, wo='ziel.fertig_min')
-    frist = M['fertig_bis'] - dauer * 60.0
     m_ = (g.get('leistung') or {}).get('messung')
     ml = [x for x in (m_ if isinstance(m_, list) else [m_] if m_ else [])]
     mw = [_zahl(_roh(werte, x)) for x in ml]
     w = None if (not ml or any(x is None for x in mw)) else sum(mw)
+    fw = verweis(z.get('fertig_w', EINMAL_FERTIG_W), werte, t, fm, wo='ziel.fertig_w')
+    fmin = verweis(z.get('fertig_min', EINMAL_FERTIG_MIN), werte, t, fm, wo='ziel.fertig_min')
+    bereit, fs_text = False, None
+    if fs:
+        aktiv, bereit, fs_text = fernstart_lage(g, werte, w, fw)
+        an = dict((k, aktiv) for k in ids)
+        teile['fernstart'] = {'aktiv': aktiv, 'bereit': bereit, 'lage': fs_text}
+    erk = bool(ERKENNEN and not fs and z.get('start_erkennen') is True)
+
+    def ende(on_ids, grund):
+        soll = dict((k, 'on' if k in on_ids else 'off') for k in ids)
+        ek_ = zn.get('g_erkennen') if isinstance(zn.get('g_erkennen'), dict) else None
+        if M is None and ek_ and ek_.get('phase') == 'erkannt':   # START_ERKENNEN_V1 / FERNSTART_V1: der Motor meldet an
+            teile['einmal'] = {'phase': 'erkannt', 'start': None, 'fertig_bis': None, 'erkannt': _iso_lokal(_zahl(ek_.get('seit')))}
+        else:
+            teile['einmal'] = None if M is None else {'phase': M.get('phase'), 'start': _iso_lokal(_zahl(M.get('start'))),
+                                                      'fertig_bis': _iso_lokal(_zahl(M.get('fertig_bis')))}
+        if fs:   # FERNSTART_V1: kein Takt-Schutz am Knopf (er haelt nie etwas an)
+            return {'stufe': sum(1 for v in soll.values() if v == 'on'), 'soll': soll, 'grund': grund, 'teile': teile, 'zustand': zn,
+                    'art': 'fernstart', 'fehler': False}
+        return _schutz_takt(g, soll, an, zn, t, jetzt, P, grund, teile)
+    if anm is None:   # ohne Anmeldung: Normalzustand (an) -- das Geraet laeuft wie ohne Steuerung
+        war = M is not None and M.get('phase') != 'fertig'
+        zn.pop('g_einmal', None)
+        M = None
+        if fs or erk:
+            return _ohne_anmeldung_erkennen(fs, erk, z, werte, t, fm, w, fw, fmin, an, bereit, war, zn, ende, ids)
+        return ende(ids, 'keine Anmeldung -- Normalzustand (an)')
+    if fs or erk:
+        zn['g_erkennen'] = {}   # mit Anmeldung ruht das Erkennen
+    if M is None or M.get('seit') != anm.get('seit'):   # eine neue Anmeldung beginnt von vorn
+        M = zn['g_einmal'] = {'seit': anm.get('seit'), 'phase': 'wartet', 'wartet_seit': t}
+    M['fertig_bis'] = einmal_fertig_bis(g, anm, werte, t)
+    dauer = verweis(z.get('dauer_min', EINMAL_DAUER_MIN), werte, t, fm, wo='ziel.dauer_min')
+    frist = M['fertig_bis'] - dauer * 60.0
     teile['einmal_messung_w'] = w
     if M.get('phase') == 'fertig':
-        return ende(ids, 'fertig -- Normalzustand (an)')
+        return ende([] if fs else ids, 'fertig -- Normalzustand%s' % ('' if fs else ' (an)'))
     laeuft_k = any(an.values())
     if M.get('phase') == 'wartet':   # Start erkannt: Messung ueber fertig_w bei Kontakt an, oder Hand (ein fremdes 'an' seit dem Warten)
-        fa = [_zahl(((zn.get('g_kontakte') or {}).get(k) or {}).get('fremd_an')) for k in ids]
-        hand = [x for x in fa if x is not None and x >= _zahl(M.get('wartet_seit')) - 1.0]
-        if laeuft_k and w is not None and w > fw:
-            M.update(phase='laeuft', start=t)
-        elif hand and laeuft_k:
-            M.update(phase='laeuft', start=min(hand), hand=True)
+        if fs:   # FERNSTART_V1: aktiv = gestartet (von uns gedrueckt oder am Geraet)
+            if laeuft_k:
+                dr = [x for x in ((zn.get('g_fernstart') or {}).get('druecke') or []) if isinstance(x, (int, float)) and x >= (_zahl(M.get('wartet_seit')) or t) - 1.0]
+                M.update(phase='laeuft', start=(min(dr) if dr else t), hand=not dr)
+        else:
+            fa = [_zahl(((zn.get('g_kontakte') or {}).get(k) or {}).get('fremd_an')) for k in ids]
+            hand = [x for x in fa if x is not None and x >= _zahl(M.get('wartet_seit')) - 1.0]
+            if laeuft_k and w is not None and w > fw:
+                M.update(phase='laeuft', start=t)
+            elif hand and laeuft_k:
+                M.update(phase='laeuft', start=min(hand), hand=True)
     if M.get('phase') == 'laeuft':   # an bis fertig; nie abschalten, solange es laeuft
-        if w is not None and w > fw:
+        ak = laeuft_k if fs else (w is not None and w > fw)
+        lesbar = (fs_text or '').startswith('Status') or w is not None
+        if fs and not ak and not M.get('ueber') and bereit:   # FERNSTART_V1: gedrueckt, noch nicht angelaufen -> der Knopf bleibt 'on' (FernstartTeil wiederholt)
+            return ende(ids, 'Start gedrueckt -- wartet auf den Anlauf (%s)' % fs_text)
+        if fs and not ak and not M.get('ueber') and not bereit:   # FERNSTART_V1: nie angelaufen und nicht mehr bereit (Tuer auf, abgebrochen) -> wieder warten
+            M.update(phase='wartet')
+            M.pop('start', None)
+            return ende([], 'nicht gestartet: Geraet nicht mehr startbereit -- bitte Programm waehlen und Fernstart einschalten (%s)' % fs_text)
+        if ak:
             M['ueber'] = True
             M.pop('unter_seit', None)
-        elif w is not None and M.get('ueber'):
+        elif lesbar and M.get('ueber'):
             if _zahl(M.get('unter_seit')) is None:
                 M['unter_seit'] = t
             if t - M['unter_seit'] >= fmin * 60.0:
                 M.update(phase='fertig', fertig_t=t)
+                if fs:
+                    return ende([], 'fertig (%s) -- Normalzustand' % fs_text)
                 return ende(ids, 'fertig: %g min unter %g W -- Normalzustand (an)' % (fmin, fw))
         gr = 'laeuft seit %s%s' % (_hhmm(_zahl(M.get('start')) or t), ' (von Hand gestartet)' if M.get('hand') else '')
-        if w is None:
+        if not lesbar:
             gr += '; Leistung unlesbar -- fertig nicht erkennbar'
         return ende(ids, gr)
     # wartet: Freigabe aus / Sperre -> Normalzustand (die Steuerung haelt ein Geraet nie gegen den Nutzer an)
     if sz.get('freigabe'):
         w_, _u, tx = bedingung(sz['freigabe'], werte, t, fm)
         if not w_:
-            return ende(ids, 'aus von Hand: %s -- Normalzustand (an)' % tx)
+            return ende([] if fs else ids, 'aus von Hand: %s -- Normalzustand%s' % (tx, '' if fs else ' (an)'))
     for s in sz.get('sperren') or []:
         w_, _u, tx = bedingung(s, werte, t, fm)
         if w_:
-            return ende(ids, 'gesperrt: %s -- Normalzustand (an)' % tx)
+            return ende([] if fs else ids, 'gesperrt: %s -- Normalzustand%s' % (tx, '' if fs else ' (an)'))
+    if fs and not bereit:   # FERNSTART_V1: ohne Startbereitschaft kein Druck (auch nicht zur Frist)
+        if t >= frist:
+            return ende([], 'Frist %s erreicht, Geraet nicht startbereit -- bitte am Geraet starten (%s)' % (_hhmm(frist), fs_text))
+        return ende([], 'wartet -- Geraet nicht startbereit: Programm waehlen und Fernstart am Geraet einschalten (%s)' % fs_text)
     if t >= frist:   # Frist: spaetestens jetzt starten
         M.update(phase='laeuft', start=t, frist=True)
         return ende(ids, 'Frist: Start spaetestens %s fuer fertig bis %s' % (_hhmm(frist), _hhmm(M['fertig_bis'])))
     wort = az.get('wort') if isinstance(az, dict) else None
     if wort is None:
+        if fs:   # FERNSTART_V1: ohne frischen Plan wartet es bis zur Frist (der Normalzustand drueckt nie)
+            return ende([], 'kein frischer Plan -- wartet bis spaetestens %s' % _hhmm(frist))
         return ende(ids, 'kein frischer Plan -- Normalzustand (an)')
     if wort in ('gern', 'vorladen'):
         M.update(phase='laeuft', start=t)
@@ -960,7 +1050,71 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         return ende([], 'wartet auf den Start %s' % _hhmm(st_) if st_ is not None else 'wartet auf den Start')
     if t - (_zahl(M.get('wartet_seit')) or t) < EINMAL_PLAN_WARTE_MIN * 60.0:   # frei/normal: der Plan kennt die Anmeldung noch nicht
         return ende([], 'wartet auf den Plan')
+    if fs:
+        return ende([], 'Plan ohne Startzeit -- wartet bis spaetestens %s' % _hhmm(frist))
     return ende(ids, 'Plan ohne Startzeit -- Normalzustand (an)')
+
+
+def _ohne_anmeldung_erkennen(fs, erk, z, werte, t, fm, w, fw, fmin, an, bereit, war, zn, ende, ids):   # START_ERKENNEN_V1 + FERNSTART_V1
+    EK = dict(zn.get('g_erkennen')) if isinstance(zn.get('g_erkennen'), dict) else {}
+    zn['g_erkennen'] = EK
+    normal = [] if fs else ids
+    nt = 'Normalzustand' if fs else 'Normalzustand (an)'
+    aktiv = any(an.values()) if fs else (w is not None and w > fw)
+    if war and EK.get('phase') != 'frei':   # abgemeldet/abgelaufen mitten im Warten oder Lauf: das Geraet gehoert dem Nutzer, bis es ruht
+        EK.clear()
+        EK.update(phase='frei', seit=t)
+    if EK.get('phase') == 'erkannt' and t - (_zahl(EK.get('seit')) or t) >= EINMAL_PLAN_WARTE_MIN * 60.0:
+        EK.clear()
+        EK.update(phase='frei', seit=t, grund='keine Anmeldung')
+    if EK.get('phase') == 'frei':   # bis das Geraet ruht: Stecker -- fertig_min unter fertig_w; Fernstart -- weder aktiv noch bereit
+        ruht = (not aktiv and not bereit) if fs else (w is not None and w <= fw)
+        if ruht:
+            if _zahl(EK.get('ruhe_seit')) is None:
+                EK['ruhe_seit'] = t
+            if fs or t - EK['ruhe_seit'] >= fmin * 60.0:
+                EK.clear()   # ZP_RUHE_V1 (Nachpruefer): die Ruhe im Zweig frei zaehlt fuers Erkennen nicht -- sie beginnt ab jetzt neu
+                EK['ruhig_seit'] = t
+                return ende(normal, 'keine Anmeldung -- %s' % nt)
+        else:
+            EK.pop('ruhe_seit', None)
+        return ende(normal, 'keine Anmeldung -- laeuft ohne Steuerung (%s)' % nt)
+    if EK.get('phase') == 'erkannt':
+        return ende([], 'Start erkannt -- wird angemeldet')
+    if fs:
+        if aktiv:   # am Geraet gestartet ohne Anmeldung
+            EK.clear()
+            EK.update(phase='frei', seit=t)
+            return ende([], 'keine Anmeldung -- laeuft ohne Steuerung (%s)' % nt)
+        if bereit:
+            EK.clear()
+            EK.update(phase='erkannt', seit=t)
+            return ende([], 'Start erkannt -- wird angemeldet')
+        EK.clear()
+        EK['ruhig_seit'] = t
+        return ende([], 'keine Anmeldung -- %s' % nt)
+    # Stecker mit start_erkennen
+    an_ = verweis(z.get('anlauf_w', ERKENNEN_ANLAUF_W), werte, t, fm, wo='ziel.anlauf_w')
+    kon = any(an.values())
+    if w is None:
+        EK.pop('ruhe_ab', None)   # ZP_RUHE_V1: Ruhe nicht gesehen -> zaehlt nicht
+        return ende(ids, 'keine Anmeldung -- %s; Leistung unlesbar, Start nicht erkennbar' % nt)
+    ra, rl = _zahl(EK.get('ruhe_ab')), _zahl(EK.get('ruhe_letzt'))
+    if w <= an_:   # ZP_RUHE_V1: Ruhe = unter der Anlauf-Schwelle, ununterbrochen gesehen (Luecke hoechstens ERKENNEN_LUECKE_S)
+        if ra is None or rl is None or t - rl > ERKENNEN_LUECKE_S or not kon:
+            EK['ruhe_ab'] = t
+        EK['ruhe_letzt'] = t
+        return ende(ids, 'keine Anmeldung -- %s' % nt)
+    ruhe_ok = ra is not None and rl is not None and rl - ra >= ERKENNEN_RUHE_MIN * 60.0 and 0 <= t - rl <= ERKENNEN_LUECKE_S
+    if kon and ruhe_ok:   # Anlauf nach langer, frisch gesehener Ruhe: Stecker aus, der Motor meldet an
+        EK.clear()
+        EK.update(phase='erkannt', seit=t, w=w)
+        return ende([], 'Start erkannt (%.0f W) -- wird angemeldet' % w)
+    if w > an_:   # laeuft, ohne dass wir die Ruhe davor sahen (z. B. nach einem Neustart der App): nie mitten im Lauf abschalten
+        EK.clear()
+        EK.update(phase='frei', seit=t)
+        return ende(ids, 'keine Anmeldung -- laeuft ohne Steuerung (%s)' % nt)
+    return ende(ids, 'keine Anmeldung -- %s' % nt)
 
 
 def _schutz_takt(g, soll, an, zn, t, jetzt, P, grund, teile, ohne_fenster=False):   # TAKT_SCHUTZ_V1 + zeitfenster + starts_tag; PROBE_V1: ohne_fenster
@@ -1514,7 +1668,7 @@ class GeraetTeil(object):
             hand = self._lesen_zahl(zustand, t, hin)
             if hand is False:
                 return {'ok': False, 'fehler': 'Zahl %s unlesbar' % self.g['schalten'].get('entity')}
-        elif self.art() in ('schalter', 'empfehlung'):
+        elif self.art() in ('schalter', 'empfehlung') or (FERNSTART and self.art() == 'fernstart' and isinstance(self, FernstartTeil)):   # FERNSTART_V1
             hand = self._lesen_schalter(zustand, t, hin)
             if hand is False:   # KONTAKT_EINZELN_V1: nur wenn KEIN Kontakt lesbar ist
                 return {'ok': False, 'fehler': 'kein Kontakt lesbar: %s' % ', '.join(k['entity'] for k in self.kontakte())}
@@ -2355,6 +2509,82 @@ class BetriebsartTeil(GeraetTeil):
         if not self._unsere_nicht_normal(zustand):
             return {}
         return {self._entity(): _state(self._werte, self._entity())}
+
+
+# ---------------- FERNSTART_V1 (HAUSHALT_START_V1): Haushaltsgeraet mit Start-Knopf in HA (Miele, Home Connect, ...) ----------------
+# schalten {art fernstart, kontakte [{id start, entity <button|input_button|script>}], status {entity, bereit [..], laeuft [..]} | null}. Die Regel
+# (_entscheide_einmal) sieht EINEN gedachten Kontakt 'start': 'on' = einmal druecken, 'off' = nichts tun. Der Treiber drueckt nur, wenn das Geraet
+# startbereit ist und noch nicht laeuft, hoechstens FS_DRUECKE-mal je Anmeldung im Abstand FS_WIEDER_S; danach Grund + Fehler ("bitte am Geraet
+# starten"). Nie stop/pause: Normalzustand, Herzschlag, Rueckzug und Beenden stellen nichts zurueck (ein laufendes Programm gehoert dem Geraet).
+class FernstartTeil(GeraetTeil):
+    """FERNSTART_V1: der Start-Knopf als gedachter Kontakt"""
+
+    def _knopf(self):
+        K = self.kontakte()
+        return K[0].get('entity') if K and isinstance(K[0], dict) else None
+
+    def _lesen_schalter(self, zustand, t, hin):   # der Knopf hat keinen An/Aus-Stand: lesbar = die Entity gibt es in HA
+        zustand.setdefault('g_kontakte', {})
+        self._unlesbar, self._pausiert = [], {}
+        return None if self._knopf() in self._werte else False
+
+    def ist_kurz(self):
+        L = ((self._E or {}).get('teile') or {}).get('fernstart') or {}
+        return {'start': 'laeuft' if L.get('aktiv') else ('bereit' if L.get('bereit') else 'wartet'), 'lage': L.get('lage')}
+
+    def abweichung(self, soll, ist, zustand):
+        E = self.entscheiden(soll, zustand)
+        self._diff = []
+        L = (E.get('teile') or {}).get('fernstart') or {}
+        if E['soll'].get('start') != 'on' or L.get('aktiv') or not L.get('bereit'):
+            return False
+        seit = (zustand.get('g_einmal') or {}).get('seit')
+        F = zustand.get('g_fernstart') if isinstance(zustand.get('g_fernstart'), dict) else {}
+        if F.get('seit') != seit:
+            F = {'seit': seit, 'druecke': []}
+        zustand['g_fernstart'] = F
+        dr = [x for x in F.get('druecke') or [] if isinstance(x, (int, float))]
+        t = self._jetzt or self.uhr()
+        if dr and t - dr[-1] < FS_WIEDER_S:
+            E['grund'] = '%s; gedrueckt um %s -- wartet auf den Anlauf' % (E['grund'], _hhmm(dr[-1]))
+            return False
+        if len(dr) >= FS_DRUECKE:
+            E['grund'] = 'Fernstart %d-mal gedrueckt, Geraet startet nicht -- bitte am Geraet starten' % len(dr)
+            E['fehler'] = True
+            return False
+        self._diff = [(self._knopf(), 'druck', 'start')]
+        return True
+
+    def schreiben(self, soll, ist, zustand):
+        gesendet = []
+        eid = self._knopf()
+        dom = str(eid).split('.', 1)[0]
+        dn = FS_DIENSTE.get(dom)
+        if not dn:
+            return {'ok': False, 'fehler': 'Start-Knopf %s: Domain %s kennt keinen Druck' % (eid, dom), 'gesendet': gesendet}
+        self._frist()
+        self._vor_dienst()   # FREMD_HA_V1: vor JEDEM schreibenden Dienst
+        F = zustand.setdefault('g_fernstart', {'seit': (zustand.get('g_einmal') or {}).get('seit'), 'druecke': []})
+        F.setdefault('druecke', []).append(self.uhr())   # vor dem Senden gemerkt: ein Absturz danach drueckt nie doppelt
+        self.speichern()
+        a = self.ha.dienst(dom, dn, {'entity_id': eid})
+        gesendet.append({'dienst': '%s.%s' % (dom, dn), 'daten': {'entity_id': eid}, 'antwort': str(a or '')[:60]})
+        return {'ok': True, 'gesendet': gesendet}
+
+    def zuruecklesen(self, soll, zustand):   # den Anlauf prueft der naechste Lauf (Status/Leistung), nicht dieser
+        return {'ok': True, 'hinweise': ['Start gedrueckt -- den Anlauf prueft der naechste Lauf']}
+
+    def _unsere_nicht_normal(self, zustand):   # ein Druck steht nicht: nichts zurueckzustellen
+        return []
+
+    def _normal_stellen(self, zustand, liste, grund):
+        return True, []
+
+    def ablauf(self, zustand):
+        return None
+
+    def stellt_hier(self, zustand):
+        return {}
 
 
 class _Alle(list):
@@ -3476,6 +3706,8 @@ def teil_neu(ha, g, name, **k):
     Regel bleibt in der PROFIL_SPERRE_V1)"""
     if ist_wp(g):
         return WpTeil(ha, g, name, **k)
+    if ist_fernstart(g):   # FERNSTART_V1
+        return FernstartTeil(ha, g, name, **k)
     return BetriebsartTeil(ha, g, name, **k) if ist_betriebsart(g) else GeraetTeil(ha, g, name, **k)   # BETRIEBSART_V1
 
 
@@ -3706,6 +3938,8 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
     dev = teil or teil_neu(ha, g, name)
     if ist_wp(g) and not isinstance(dev, WpTeil):   # TREIBER_GERAET_V3: die WP nur mit WpTeil
         dev = WpTeil(ha, g, name, uhr=dev.uhr, schlaf=dev.schlaf, mono=dev.mono, motor_ordner=dev.motor_ordner, max_s=dev.max_s)
+    elif not ist_wp(g) and ist_fernstart(g) != isinstance(dev, FernstartTeil):   # FERNSTART_V1: die Art wechselte (Standort neu)
+        dev = (FernstartTeil if ist_fernstart(g) else GeraetTeil)(ha, g, name, uhr=dev.uhr, schlaf=dev.schlaf, mono=dev.mono, motor_ordner=dev.motor_ordner, max_s=dev.max_s)
     elif not ist_wp(g) and ist_betriebsart(g) != isinstance(dev, BetriebsartTeil):   # BETRIEBSART_V1: die Art wechselte (Standort neu)
         dev = (BetriebsartTeil if ist_betriebsart(g) else GeraetTeil)(ha.ha if isinstance(ha, _BaHa) else ha, g, name, uhr=dev.uhr, schlaf=dev.schlaf, mono=dev.mono,
                                                                      motor_ordner=dev.motor_ordner, max_s=dev.max_s)
@@ -3803,6 +4037,8 @@ def kanal_fertig(dev, d, erg, zl=None):
         b_ = _zahl((z.get('g_zahl') or {}).get('basis')) if (dev.art() == 'zahl' and not dev._fremd) else None   # BASIS_KANAL_V1 (S2); FREMD_REIN_V1: leer
         if EINMAL and ist_einmal(dev.g):   # EINMAL_V1: Kanal einmal {phase, start, fertig_bis} oder null (ohne Anmeldung)
             erg['einmal'] = ((E or {}).get('teile') or {}).get('einmal')
+        if isinstance(dev, FernstartTeil) and (E or {}).get('fehler') and str(erg.get('status')).startswith(('OK', 'SCHATTEN')):   # FERNSTART_V1: Fehlerkanal
+            erg['status'] = 'FEHLER: %s' % E.get('grund')
         erg['basis'] = {dev.g['schalten'].get('entity'): b_} if b_ is not None else {}
         if isinstance(dev, BetriebsartTeil):   # BETRIEBSART_V1: die Entity, ihr Normalwert (Rueckweg des HA-Schutzes) und die Betriebsart jetzt
             erg['betriebsart'] = {'entity': dev._entity(), 'normal': dev.ha.sch.get('normal'), 'ist': _state(dev._werte, dev._entity()) if dev._werte else None,
@@ -4036,6 +4272,8 @@ class HaAttrappe(object):
             neu = str(daten['option'])
         elif dienst == 'set_operation_mode':   # BETRIEBSART_V1 (water_heater)
             neu = str(daten['operation_mode'])
+        elif dienst == 'press':   # FERNSTART_V1 (Start-Knopf: der Stand ist der Zeitpunkt des Drucks)
+            neu = dt.datetime.fromtimestamp(self.t, dt.timezone.utc).isoformat()
         elif dienst == 'increment':   # TREIBER_GERAET_V3 (Stopp-Zaehler)
             neu = str(int(float(self.z[eid]['state'])) + 1)
         else:
@@ -4130,6 +4368,7 @@ def selbsttest():
         _selbsttest_werkzeuge(chk, D, tmp)
         _selbsttest_wp(chk, D, tmp, mo)   # TREIBER_GERAET_V3
         _selbsttest_v5(chk, D, tmp, mo)   # TREIBER_GERAET_V5: EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1
+        _selbsttest_haushalt_start(chk)   # FERNSTART_V1 + START_ERKENNEN_V1 (HAUSHALT_START_V1)
         _selbsttest_frist(chk)   # FRIST_V1
         _selbsttest_betriebsart(chk, tmp, mo)   # BETRIEBSART_V1
     except Exception:
@@ -6015,6 +6254,206 @@ def _selbsttest_v5(chk, D, tmp, mo):   # TREIBER_GERAET_V5 (Vertrag BAU2B_V1 par
     chk('QUELLEN L7b ohne Felder: kein Schluessel rollen im Umfeld', 'rollen' not in (GeraetTeil(hq, B, 'ding_bad_hk').umfeld or {}))
     chk('QUELLEN L8 quellen_rollen: Ziel fehlt -> kosten, kaputt -> netz', quellen_rollen(AnlQ())['optimierung'] == 'kosten'
         and quellen_rollen(type('A', (), {'ent': lambda s, r: None, 'ziel': lambda s, n: (_ for _ in ()).throw(ValueError('x'))})())['optimierung'] == 'netz')
+
+
+def _fs_testgeraet(status=True):   # FERNSTART_V1 (Selbsttest): Geschirrspueler mit Start-Knopf und Status (neutrale Entities)
+    G = _hg_testgeraet()
+    G.update(id='fs', stellweg='ding_fs', name='Test-Spueler',
+             schalten={'art': 'fernstart', 'kontakte': [{'id': 'start', 'entity': 'button.test_fs_start', 'ziel': None}], 'normal': 'aus', 'profil': None,
+                       'status': ({'entity': 'sensor.test_fs_status', 'bereit': ['programmed'], 'laeuft': ['in_use', 'pause']} if status else None)},
+             leistung={'art': 'fest', 'w': 2000, 'messung': 'sensor.test_fs_w'})
+    G['ziel'] = dict(G['ziel'], modus='fernstart')
+    return G
+
+
+def _selbsttest_haushalt_start(chk):   # FERNSTART_V1 + START_ERKENNEN_V1 (Vertrag doku BAU_2026-12-70)
+    G = _fs_testgeraet()
+    t0 = T0.timestamp()
+    ANM = {'seit': rahmen.iso(T0 - dt.timedelta(minutes=2)), 'fertig_bis': None, 'von': 'Test'}
+
+    def fw(st='programmed', knopf='2026-12-12T10:00:00+00:00', w=0.0, t=None):
+        return {'button.test_fs_start': _w(knopf, t=t), 'sensor.test_fs_status': _w(st, t=t), 'sensor.test_fs_w': _w(w, t=t)}
+
+    def ent(g, W, az, zn=None, t=None, anm=ANM):
+        return entscheide(g, W, az, zn or {}, t or T0, {'anmeldung': anm})
+    chk('FS0 ist_einmal/ist_fernstart', ist_einmal(G) and ist_fernstart(G) and not ist_fernstart(_hg_testgeraet()))
+    e = ent(G, fw('off', 'unavailable'), _zeile('frei'), anm=None)
+    chk('FS1 ohne Anmeldung, nicht bereit -> nichts druecken, Kanal einmal null (%s)' % e['grund'], e['soll'] == {'start': 'off'} and e['teile'].get('einmal') is None)
+    e = ent(G, fw('programmed'), _zeile('frei'), anm=None)
+    chk('FS2 ohne Anmeldung, bereit -> phase erkannt (der Motor meldet an), kein Druck (%s)' % e['grund'], e['soll'] == {'start': 'off'}
+        and (e['teile'].get('einmal') or {}).get('phase') == 'erkannt' and e['teile']['einmal'].get('erkannt'))
+    e2 = ent(G, fw('programmed'), _zeile('frei'), e['zustand'], anm=None, t=T0 + dt.timedelta(minutes=EINMAL_PLAN_WARTE_MIN + 1))
+    chk('FS2b erkannt, keine Anmeldung binnen %d min -> frei, Normalzustand (%s)' % (EINMAL_PLAN_WARTE_MIN, e2['grund']), e2['soll'] == {'start': 'off'}
+        and e2['teile'].get('einmal') is None and e2['zustand']['g_erkennen'].get('phase') == 'frei')
+    e3 = ent(G, fw('off', 'unavailable'), _zeile('frei'), e2['zustand'], anm=None, t=T0 + dt.timedelta(minutes=EINMAL_PLAN_WARTE_MIN + 2))
+    e3 = ent(G, fw('programmed'), _zeile('frei'), e3['zustand'], anm=None, t=T0 + dt.timedelta(minutes=EINMAL_PLAN_WARTE_MIN + 3))
+    chk('FS2c nach Ruhe wird ein neues bereit wieder erkannt', (e3['teile'].get('einmal') or {}).get('phase') == 'erkannt')
+    e = ent(G, fw('in_use', w=300.0), _zeile('frei'), anm=None)
+    chk('FS3 ohne Anmeldung am Geraet gestartet -> frei, nichts gedrueckt (%s)' % e['grund'], e['soll'] == {'start': 'off'} and e['zustand']['g_erkennen'].get('phase') == 'frei')
+    st_ = rahmen.iso(T0 + dt.timedelta(hours=2))
+    e = ent(G, fw('programmed'), _zeile('aus', {'start': st_}))
+    chk('FS4 Anmeldung + Wort aus -> wartet auf den Start 14:00, kein Druck (%s)' % e['grund'], e['soll'] == {'start': 'off'} and e['grund'] == 'wartet auf den Start 14:00'
+        and e['teile']['einmal']['phase'] == 'wartet')
+    z4 = e['zustand']
+    e = ent(G, fw('off', 'unavailable'), _zeile('gern'), z4)
+    chk('FS5 Wort gern, aber nicht startbereit -> kein Druck, Grund sagt was zu tun ist (%s)' % e['grund'], e['soll'] == {'start': 'off'} and 'nicht startbereit' in e['grund'])
+    e = ent(G, fw('off', 'unavailable'), _zeile('aus'), z4, t=T0 + dt.timedelta(hours=4))
+    chk('FS5b Frist erreicht, nicht startbereit -> kein Druck, Hinweis am Geraet starten (%s)' % e['grund'], e['soll'] == {'start': 'off'} and 'bitte am Geraet starten' in e['grund'])
+    e = ent(G, fw('programmed'), _zeile('gern'), z4)
+    chk('FS6 Wort gern + bereit -> druecken (soll on), phase laeuft (%s)' % e['grund'], e['soll'] == {'start': 'on'} and e['teile']['einmal']['phase'] == 'laeuft')
+    z6 = e['zustand']
+    e = ent(G, fw('programmed'), _zeile('aus', {'start': st_}), z6, t=T0 + dt.timedelta(minutes=1))
+    chk('FS6b gedrueckt, noch nicht angelaufen -> Knopf bleibt on (der Teil wiederholt) (%s)' % e['grund'], e['soll'] == {'start': 'on'} and 'Anlauf' in e['grund'])
+    e = ent(G, fw('in_use', w=1500.0), _zeile('aus', {'start': st_}), z6, t=T0 + dt.timedelta(minutes=2))
+    chk('FS7 Status in_use -> laeuft, nie stop (%s)' % e['grund'], e['teile']['einmal']['phase'] == 'laeuft' and e['soll'] == {'start': 'on'} and 'laeuft seit' in e['grund'])
+    z7 = e['zustand']
+    e = ent(G, fw('program_ended', w=1.0), _zeile('aus'), z7, t=T0 + dt.timedelta(minutes=80))
+    e = ent(G, fw('program_ended', w=1.0), _zeile('aus'), e['zustand'], t=T0 + dt.timedelta(minutes=86))
+    chk('FS8 Status program_ended 5 min -> fertig, Normalzustand (%s)' % e['grund'], e['teile']['einmal']['phase'] == 'fertig' and e['soll'] == {'start': 'off'})
+    e = ent(G, fw('off', 'unavailable'), _zeile('aus'), z6, t=T0 + dt.timedelta(minutes=2))
+    chk('FS9 gedrueckt, nie angelaufen, Tuer auf (nicht bereit) -> wieder wartet, kein Druck (%s)' % e['grund'], e['soll'] == {'start': 'off'}
+        and e['teile']['einmal']['phase'] == 'wartet' and 'nicht mehr startbereit' in e['grund'])
+    e = ent(G, fw('programmed'), _zeile('aus', {'start': st_}), z4, t=T0 + dt.timedelta(hours=4))
+    chk('FS10 Frist + bereit -> druecken (%s)' % e['grund'], e['soll'] == {'start': 'on'} and e['grund'].startswith('Frist'))
+    e = ent(G, fw('programmed'), None, z4)
+    chk('FS11 kein frischer Plan -> wartet bis zur Frist, kein Druck (%s)' % e['grund'], e['soll'] == {'start': 'off'} and 'kein frischer Plan' in e['grund'])
+    e = ent(G, fw('in_use', w=900.0), _zeile('aus', {'start': st_}), z4)
+    chk('FS12 am Geraet gestartet trotz Anmeldung -> laeuft (von Hand) (%s)' % e['grund'], e['teile']['einmal']['phase'] == 'laeuft' and 'von Hand' in e['grund'])
+    e = ent(G, fw('programmed', 'unavailable'), _zeile('gern'), z4)
+    chk('FS5c Status programmed, aber Start-Knopf nicht verfuegbar (Fernstart am Geraet aus) -> kein Druck (%s)' % e['grund'], e['soll'] == {'start': 'off'}
+        and 'nicht startbereit' in e['grund'])
+    Go = _fs_testgeraet(status=False)
+    e = ent(Go, {'button.test_fs_start': _w('unknown'), 'sensor.test_fs_w': _w(0.0)}, _zeile('gern'), {})
+    chk('FS13 ohne Status: Knopf unknown = nicht bereit -> kein Druck (%s)' % e['grund'], e['soll'] == {'start': 'off'})
+    e = ent(Go, {'button.test_fs_start': _w('2026-12-12T10:00:00+00:00'), 'sensor.test_fs_w': _w(0.0)}, _zeile('gern'), {})
+    chk('FS13b ZP_FS_V1 ohne Status: Knopf verfuegbar ist NICHT bereit -> kein Druck, kein Erkennen', e['soll'] == {'start': 'off'})
+    e = ent(Go, {'button.test_fs_start': _w('2026-12-12T10:00:00+00:00'), 'sensor.test_fs_w': _w(0.0)}, _zeile('frei'), {}, anm=None)
+    chk('FS13c ZP_FS_V1 ohne Status, ohne Anmeldung -> nie erkannt (keine Schleife Anmeldung/Druck)', (e['teile'].get('einmal') or {}).get('phase') != 'erkannt')
+    # --- Teil: Druck, Wiederholung, Grenze, nie stop
+    h = HaAttrappe(t0)
+    h.setze('button.test_fs_start', '2026-12-12T10:00:00+00:00')
+    h.setze('sensor.test_fs_status', 'programmed')
+    h.setze('sensor.test_fs_w', '0.0')
+    dev = teil_neu(h, G, 'ding_fs', uhr=h.uhr, schlaf=h.schlaf, mono=h.uhr)
+    dev.umfeld = {'anmeldung': ANM}
+    chk('FS14 teil_neu -> FernstartTeil', isinstance(dev, FernstartTeil))
+    zu = {}
+    dev.lesen(zu)
+    so = {'quelle': 'Absicht', 'wort': 'gern', 'ab': rahmen.iso(T0), 'bis': rahmen.iso(T0 + dt.timedelta(minutes=15)), 'zusatz': {}}
+    d1 = dev.abweichung(so, None, zu)
+    r1 = dev.schreiben(so, None, zu) if d1 else {}
+    chk('FS15 Teil: gern + bereit -> EIN button.press (%s)' % h.log, d1 and r1.get('ok') and [x[1:3] for x in h.log] == [('button', 'press')])
+    h.t += 60
+    dev.lesen(zu)
+    d2 = dev.abweichung(so, None, zu)
+    chk('FS16 1 min spaeter, nicht angelaufen -> kein zweiter Druck (%s)' % dev._E['grund'], not d2 and len(h.log) == 1 and 'wartet auf den Anlauf' in dev._E['grund'])
+    h.t += FS_WIEDER_S
+    dev.lesen(zu)
+    d3 = dev.abweichung(so, None, zu)
+    if d3:
+        dev.schreiben(so, None, zu)
+    chk('FS17 nach %d s -> zweiter Druck' % FS_WIEDER_S, d3 and len(h.log) == 2)
+    h.t += FS_WIEDER_S + 1
+    dev.lesen(zu)
+    d4 = dev.abweichung(so, None, zu)
+    chk('FS18 nach %d Druecken -> kein weiterer, FEHLER mit Hinweis (%s)' % (FS_DRUECKE, dev._E['grund']), not d4 and len(h.log) == 2 and dev._E['fehler']
+        and 'bitte am Geraet starten' in dev._E['grund'])
+    h.setze('sensor.test_fs_status', 'in_use')
+    h.setze('sensor.test_fs_w', '1500')
+    h.t += 60
+    dev.lesen(zu)
+    d5 = dev.abweichung(dict(so, wort='aus'), None, zu)
+    chk('FS19 laeuft -> nie ein Dienst (kein stop), Nachsorge/Beenden leer', not d5 and len(h.log) == 2 and dev._unsere_nicht_normal(zu) == []
+        and dev.beenden(zu).get('gesendet') == [] and dev.stellt_hier(zu) == {} and dev.ablauf(zu) is None)
+    # ZP_FS_V1: frische Anmeldung, Geraet laeuft schon (Status in_use), null Druecke -> kein Dienst; neue Anmeldung -> wieder genau FS_DRUECKE
+    h2 = HaAttrappe(t0)
+    h2.setze('button.test_fs_start', '2026-12-12T10:00:00+00:00')
+    h2.setze('sensor.test_fs_status', 'in_use')
+    h2.setze('sensor.test_fs_w', '1500')
+    dv2 = teil_neu(h2, G, 'ding_fs', uhr=h2.uhr, schlaf=h2.schlaf, mono=h2.uhr)
+    dv2.umfeld = {'anmeldung': ANM}
+    z2 = {}
+    dv2.lesen(z2)
+    dv2._E = dict(dv2._E or {}, soll={'start': 'on'})
+    d_ = dv2.abweichung(so, None, z2)
+    chk('FS20 laeuft schon (in_use), null Druecke, soll on -> kein Druck', not d_ and h2.log == [])
+    h3 = HaAttrappe(t0)
+    h3.setze('button.test_fs_start', '2026-12-12T10:00:00+00:00')
+    h3.setze('sensor.test_fs_status', 'programmed')
+    h3.setze('sensor.test_fs_w', '0.0')
+    dv3 = teil_neu(h3, G, 'ding_fs', uhr=h3.uhr, schlaf=h3.schlaf, mono=h3.uhr)
+    dv3.umfeld = {'anmeldung': ANM}
+    z3 = {}
+    for _i in range(FS_DRUECKE + 1):
+        dv3.lesen(z3)
+        if dv3.abweichung(so, None, z3):
+            dv3.schreiben(so, None, z3)
+        h3.t += FS_WIEDER_S + 1
+    n1 = len(h3.log)
+    dv3.umfeld = {'anmeldung': dict(ANM, seit=rahmen.iso(T0 + dt.timedelta(minutes=30)))}
+    for _i in range(FS_DRUECKE + 1):
+        dv3.lesen(z3)
+        if dv3.abweichung(so, None, z3):
+            dv3.schreiben(so, None, z3)
+        h3.t += FS_WIEDER_S + 1
+    chk('FS21 je Anmeldung genau %d Druecke, neue Anmeldung wieder %d (%d, %d)' % (FS_DRUECKE, FS_DRUECKE, n1, len(h3.log)), n1 == FS_DRUECKE and len(h3.log) == 2 * FS_DRUECKE)
+    # --- START_ERKENNEN_V1 (Stecker)
+    Gs = _hg_testgeraet()
+    Gs['ziel'] = dict(Gs['ziel'], start_erkennen=True, anlauf_w=10)
+
+    def hw(an='on', w=0.0):
+        return {'switch.test_hg': _w(an), 'sensor.test_hg_w': _w(w)}
+    e = ent(Gs, hw('on', 0.5), _zeile('frei'), {}, anm=None)
+    chk('SE1 ruht (<= anlauf_w) -> an, Ruhe gemerkt (%s)' % e['grund'], e['soll'] == {'stecker': 'on'} and e['zustand']['g_erkennen'].get('ruhe_ab'))
+    zr = e['zustand']
+    e = ent(Gs, hw('on', 40.0), _zeile('frei'), zr, anm=None, t=T0 + dt.timedelta(minutes=1))
+    chk('SE1b ZP_RUHE_V1 Anlauf nach nur 1 min Ruhe -> nie abschalten (Pause mitten im Programm)', e['soll'] == {'stecker': 'on'})
+    for m_ in range(4, int(ERKENNEN_RUHE_MIN) + 5, 4):
+        zr = ent(Gs, hw('on', 0.5), _zeile('frei'), zr, anm=None, t=T0 + dt.timedelta(minutes=m_))['zustand']
+    e = ent(Gs, hw('on', 400.0), _zeile('frei'), zr, anm=None, t=T0 + dt.timedelta(hours=3))
+    chk('SE1c ZP_RUHE_V1 Ruhe gesehen, dann App 3 h weg, jetzt 400 W -> nie abschalten', e['soll'] == {'stecker': 'on'})
+    zg = ent(Gs, hw('on', 0.5), _zeile('frei'), {}, anm=None)['zustand']
+    for m_ in (40, 41, 42):   # App 40 min weg, danach wieder Ruhe -- die Ruhe beginnt neu
+        zg = ent(Gs, hw('on', 0.5), _zeile('frei'), zg, anm=None, t=T0 + dt.timedelta(minutes=m_))['zustand']
+    e = ent(Gs, hw('on', 400.0), _zeile('frei'), zg, anm=None, t=T0 + dt.timedelta(minutes=43))
+    chk('SE1e ZP_RUHE_V1 Luecke in der Ruhe -> sie beginnt neu, 3 min reichen nicht -> nie abschalten', e['soll'] == {'stecker': 'on'})
+    zf = {'g_erkennen': {'phase': 'frei', 'seit': t0}}
+    zf = ent(Gs, hw('on', 0.5), _zeile('frei'), zf, anm=None, t=T0 + dt.timedelta(minutes=1))['zustand']
+    zf = ent(Gs, hw('on', 0.5), _zeile('frei'), zf, anm=None, t=T0 + dt.timedelta(hours=2))['zustand']
+    e = ent(Gs, hw('on', 400.0), _zeile('frei'), zf, anm=None, t=T0 + dt.timedelta(hours=2, minutes=1))
+    chk('SE1f ZP_RUHE_V1 frei: 1 min Ruhe, App 2 h weg, kurz Ruhe, dann 400 W -> nie abschalten', e['soll'] == {'stecker': 'on'})
+    zo = ent(Gs, hw('on', 0.5), _zeile('frei'), {}, anm=None)['zustand']
+    for m_ in range(4, int(ERKENNEN_RUHE_MIN) + 5, 4):
+        zo = ent(Gs, hw('off' if m_ == 16 else 'on', 0.5), _zeile('frei'), zo, anm=None, t=T0 + dt.timedelta(minutes=m_))['zustand']
+    e = ent(Gs, hw('on', 400.0), _zeile('frei'), zo, anm=None, t=T0 + dt.timedelta(minutes=33))
+    chk('SE1g ZP_RUHE_V1 Stecker zwischendurch aus -> die Ruhe beginnt neu -> nie abschalten', e['soll'] == {'stecker': 'on'})
+    zl = dict(zr, g_erkennen=dict(zr['g_erkennen'], ruhe_ab=None))
+    e = ent(Gs, hw('on', 400.0), _zeile('frei'), zl, anm=None, t=T0 + dt.timedelta(minutes=33))
+    chk('SE1d ZP_RUHE_V1 ohne Ruhebeginn -> nie abschalten', e['soll'] == {'stecker': 'on'})
+    e = ent(Gs, hw('on', 40.0), _zeile('frei'), zr, anm=None, t=T0 + dt.timedelta(minutes=33))
+    chk('SE2 Anlauf nach Ruhe (40 W > 10 W) -> Stecker aus, phase erkannt (%s)' % e['grund'], e['soll'] == {'stecker': 'off'}
+        and (e['teile'].get('einmal') or {}).get('phase') == 'erkannt')
+    ze = e['zustand']
+    e = ent(Gs, hw('off', 0.0), _zeile('frei'), ze, anm=None, t=T0 + dt.timedelta(minutes=33 + 3))
+    chk('SE3 erkannt, noch keine Anmeldung -> bleibt aus', e['soll'] == {'stecker': 'off'})
+    e = ent(Gs, hw('off', 0.0), _zeile('frei'), ze, anm=None, t=T0 + dt.timedelta(minutes=33 + EINMAL_PLAN_WARTE_MIN + 2))
+    chk('SE4 keine Anmeldung binnen %d min -> frei, Stecker an (%s)' % (EINMAL_PLAN_WARTE_MIN, e['grund']), e['soll'] == {'stecker': 'on'}
+        and e['zustand']['g_erkennen'].get('phase') == 'frei')
+    e = ent(Gs, hw('on', 400.0), _zeile('frei'), e['zustand'], anm=None, t=T0 + dt.timedelta(minutes=33 + EINMAL_PLAN_WARTE_MIN + 3))
+    chk('SE5 frei und laeuft -> nie abschalten (kein neues Erkennen)', e['soll'] == {'stecker': 'on'} and e['zustand']['g_erkennen'].get('phase') == 'frei')
+    e = ent(Gs, hw('on', 400.0), _zeile('frei'), {}, anm=None)
+    chk('SE6 laeuft ohne gesehene Ruhe (App-Neustart) -> nie abschalten (%s)' % e['grund'], e['soll'] == {'stecker': 'on'} and e['zustand']['g_erkennen'].get('phase') == 'frei')
+    e = ent(Gs, hw('off', 0.0), _zeile('aus', {'start': st_}), ze, t=T0 + dt.timedelta(minutes=33 + 3), anm=dict(ANM, seit=rahmen.iso(T0 + dt.timedelta(minutes=33 + 2))))
+    chk('SE7 Anmeldung (vom Motor) -> wartet, Stecker aus, Erkennen ruht', e['soll'] == {'stecker': 'off'} and e['teile']['einmal']['phase'] == 'wartet'
+        and e['zustand']['g_erkennen'] == {})
+    zw = e['zustand']
+    e = ent(Gs, hw('on', 0.0), _zeile('frei'), zw, anm=None, t=T0 + dt.timedelta(minutes=33 + 4))
+    chk('SE8 Abmeldung mitten im Warten -> frei, Stecker an, kein neues Erkennen', e['soll'] == {'stecker': 'on'} and e['zustand']['g_erkennen'].get('phase') == 'frei')
+    e = ent(Gs, hw('on', 40.0), _zeile('frei'), e['zustand'], anm=None, t=T0 + dt.timedelta(minutes=33 + 5))
+    chk('SE8b ... und das anlaufende Geraet laeuft weiter', e['soll'] == {'stecker': 'on'})
+    e = ent(_hg_testgeraet(), hw('on', 40.0), _zeile('frei'), {}, anm=None)
+    chk('SE9 ohne start_erkennen: wie V7 (keine Anmeldung -- Normalzustand an, kein Merker)', e['soll'] == {'stecker': 'on'} and 'g_erkennen' not in e['zustand']
+        and e['grund'] == 'keine Anmeldung -- Normalzustand (an)')
 
 
 def _selbsttest_werkzeuge(chk, D, tmp):

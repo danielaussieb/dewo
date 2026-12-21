@@ -4,83 +4,83 @@
     "flow_title": "Energiesteuerung ({adresse})",
     "step": {
       "helfer": {
-        "title": "Create missing values",
+        "title": "\ud83d\udee0\ufe0f Create missing values",
         "description": "{text}"
       },
       "stufe1": {
-        "title": "What is there?",
+        "title": "\ud83c\udfe0 What is there?",
         "description": "{rekonf}What do you have? Where nothing was found, the first answer is preset ({offen}). After that we only ask what is needed.\n\nGoal (confirm only): {ziele}"
       },
       "stufe2": {
-        "title": "More detail",
+        "title": "\ud83d\udd0e More detail",
         "description": "Only about what you chose ({offen}).\n\n{ziele}"
       },
       "strom": {
-        "title": "Power",
-        "description": "Step {nr} of {n}: grid and PV. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "title": "\u2600\ufe0f Power",
+        "description": "**Step {nr} of {n}** {punkte}\n\nGrid and PV. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
       },
       "speicher": {
-        "title": "Storage",
-        "description": "Step {nr} of {n}: batteries. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "title": "\ud83d\udd0b Storage",
+        "description": "**Step {nr} of {n}** {punkte}\n\nBatteries. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
       },
       "auto": {
-        "title": "Car",
-        "description": "Step {nr} of {n}: car at the wallbox. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "title": "\ud83d\ude97 Car",
+        "description": "**Step {nr} of {n}** {punkte}\n\nCar at the wallbox. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_waermepumpe": {
-        "title": "Heat: Heat pump",
-        "description": "Step {nr} of {n}: Heat pump. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "title": "\ud83d\udd25 Heat: Heat pump",
+        "description": "**Step {nr} of {n}** {punkte}\n\nHeat pump. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_puffer": {
-        "title": "Heat: Buffer tank",
-        "description": "Step {nr} of {n}: Buffer tank. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "title": "\ud83d\udd25 Heat: Buffer tank",
+        "description": "**Step {nr} of {n}** {punkte}\n\nBuffer tank. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_warmwasser": {
-        "title": "Heat: Hot water",
-        "description": "Step {nr} of {n}: Hot water. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "title": "\ud83d\udd25 Heat: Hot water",
+        "description": "**Step {nr} of {n}** {punkte}\n\nHot water. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_heizstab": {
-        "title": "Heat: Immersion heater",
-        "description": "Step {nr} of {n}: Immersion heater. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "title": "\ud83d\udd25 Heat: Immersion heater",
+        "description": "**Step {nr} of {n}** {punkte}\n\nImmersion heater. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_holzkessel": {
-        "title": "Heat: Wood boiler",
-        "description": "Step {nr} of {n}: Wood boiler. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "title": "\ud83d\udd25 Heat: Wood boiler",
+        "description": "**Step {nr} of {n}** {punkte}\n\nWood boiler. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_solarthermie": {
-        "title": "Heat: Solar thermal",
-        "description": "Step {nr} of {n}: Solar thermal. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "title": "\ud83d\udd25 Heat: Solar thermal",
+        "description": "**Step {nr} of {n}** {punkte}\n\nSolar thermal. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_haus": {
-        "title": "Heat: Heating circuit house",
-        "description": "Step {nr} of {n}: Heating circuit house. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "title": "\ud83d\udd25 Heat: Heating circuit house",
+        "description": "**Step {nr} of {n}** {punkte}\n\nHeating circuit house. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_nebengebaeude": {
-        "title": "Heat: Heating circuit outbuilding",
-        "description": "Step {nr} of {n}: Heating circuit outbuilding. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "title": "\ud83d\udd25 Heat: Heating circuit outbuilding",
+        "description": "**Step {nr} of {n}** {punkte}\n\nHeating circuit outbuilding. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
       },
       "geraete": {
-        "title": "Devices",
-        "description": "Step {nr} of {n}: which devices have their own power measurement? {anzahl} measurements found, {vorschlag} suggested. \u201cSchaltbar\u201d is only a note for later (nothing is switched). Under \u201cStellen\u201d you choose which setting on the same device the control may set later (only after a test on the device)."
+        "title": "\ud83d\udd0c Devices",
+        "description": "**Step {nr} of {n}** {punkte}\n\nWhich devices have their own power measurement? {anzahl} measurements found, {vorschlag} suggested. \u201cSchaltbar\u201d is only a note for later (nothing is switched). Under \u201cStellen\u201d you choose which setting on the same device the control may set later (only after a test on the device)."
       },
       "stellen": {
-        "title": "Control a device",
+        "title": "\ud83d\udd0c Control a device",
         "description": "Setting {nr} of {n}: {geraet} \u2013 {einstellung}\n\nWhich state applies when the control plans nothing else{bereich}? And after how many seconds does a value that was set fall back to it by itself?\n\n{hinweis}"
       },
       "umgebung": {
-        "title": "Surroundings",
-        "description": "Step {nr} of {n}: outside and boiler-room temperatures. {sicher} An empty field means: not there.\n\n{pruefen}"
+        "title": "\ud83c\udf21\ufe0f Surroundings",
+        "description": "**Step {nr} of {n}** {punkte}\n\nOutside and boiler-room temperatures. {sicher} An empty field means: not there.\n\n{pruefen}"
       },
       "steuerung": {
-        "title": "Control",
-        "description": "Step {nr} of {n}: what the control uses to set devices (what you answered yes on the page before, heating curve, SG-Ready contact). {sicher} The best suggestion is preselected; you can type another entity.\n\n{pruefen}"
+        "title": "\u2699\ufe0f Control",
+        "description": "**Step {nr} of {n}** {punkte}\n\nWhat the control uses to set devices (what you answered yes on the page before, heating curve, SG-Ready contact). {sicher} The best suggestion is preselected; you can type another entity.\n\n{pruefen}"
       },
       "tarif": {
-        "title": "Power: price and consumption",
+        "title": "\ud83d\udcb6 Power: price and consumption",
         "description": "Numbers the control cannot measure. An empty field means: not given. The brackets show what is possible.\n\n{angaben}"
       },
       "abschluss": {
-        "title": "Finish",
+        "title": "\u2705 Finish",
         "description": "{zusammenfassung}\n\n{pruefung}\n\n{hinweise}\n\n{vorzeichen}\n\n\u201cSubmit\u201d saves the draft; it is taken over in a separate step."
       },
       "hassio_confirm": {
@@ -108,7 +108,12 @@
       "stellen_doppelt": "Please choose only one setting per device.",
       "stellen_rolle": "This setting is already assigned to a value on an earlier page.",
       "stellen_normal": "This normal state does not fit the setting.",
-      "stellen_ablauf": "The time is outside 30 to 3600 seconds."
+      "stellen_ablauf": "The time is outside 30 to 3600 seconds.",
+      "plausibel": "This value does not fit (see above). Please choose another one.",
+      "plausibel_weich": "Please check (see above). Press the button below once more to keep it.",
+      "pflicht_leer": "Without this value the control cannot calculate here. Press the button below once more to leave it empty.",
+      "pflicht_hart": "Please choose a value, or \"Gibt es bei mir nicht\" (not present).",
+      "preis_hart": "Please enter the electricity price (see your bill)."
     },
     "abort": {
       "keine_zustaende": "Home Assistant reports no state at all.",
@@ -214,12 +219,22 @@
         "title": "What do you want to set?",
         "description": "Check and turn on devices, the goals of the house or the settings of the control.",
         "menu_options": {
-          "geraete": "Devices",
-          "ziele": "Goals of the house",
-          "einstellungen": "Settings",
-          "uebernehmen": "Apply the setup draft",
-          "zugaenge": "Access of the app (evcc, Tibber)",
-          "meldungen": "Who gets messages"
+          "geraete": "\ud83d\udd0c Devices",
+          "ziele": "\ud83c\udfaf House goals",
+          "einstellungen": "\u2699\ufe0f Settings",
+          "uebernehmen": "\ud83d\udce5 Apply the setup draft",
+          "zugaenge": "\ud83d\udd11 App access (evcc, Tibber)",
+          "meldungen": "\ud83d\udcf1 Who gets notifications?",
+          "anlage": "\ud83c\udfe0 Change system"
+        },
+        "menu_option_descriptions": {
+          "geraete": "Check, switch on, switch off",
+          "ziele": "What the control should achieve",
+          "einstellungen": "Limits and values of the control",
+          "uebernehmen": "After \"Reconfigure\": make the new state live",
+          "zugaenge": "Addresses and keys of the data sources",
+          "meldungen": "Which phones get notifications",
+          "anlage": "Swap a sensor or add something"
         }
       },
       "geraete": {
@@ -319,6 +334,39 @@
         "data": {
           "handys": "Phones"
         }
+      },
+      "anlage": {
+        "title": "Change system",
+        "description": "What do you want to change?",
+        "menu_options": {
+          "anlage_wert": "\ud83d\udd01 Swap a sensor",
+          "anlage_teil": "\u2795 Add a new device or system part"
+        },
+        "menu_option_descriptions": {
+          "anlage_wert": "A reading comes from another sensor from now on",
+          "anlage_teil": "For example heat pump, battery, wallbox"
+        }
+      },
+      "anlage_wert": {
+        "title": "Which reading do you want to change?",
+        "description": "Each line: part of the system \u00b7 reading: today's sensor and what it measures now.",
+        "data": {
+          "wert": "Reading"
+        }
+      },
+      "anlage_entity": {
+        "title": "{rolle}",
+        "description": "{erwartet}\n\nThe best-matching sensors are on top with their current value. You can also search.\n\n{befund}",
+        "data": {
+          "wert": "Sensor"
+        }
+      },
+      "anlage_teil": {
+        "title": "What is new?",
+        "description": "Pick the part. \"Reconfigure\" will then ask only about it.",
+        "data": {
+          "teil": "Part"
+        }
       }
     },
     "error": {
@@ -331,7 +379,10 @@
       "bereich": "The largest value must be above the smallest.",
       "flattert": "The value for \u201coff\u201d must be below the value for \u201con\u201d, otherwise the device keeps switching.",
       "uhrzeit": "Please write it as a time, e.g. 18:00.",
-      "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00."
+      "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00.",
+      "anlage_leer": "Please pick a sensor.",
+      "anlage_hart": "This sensor does not fit (see above). Please pick another one.",
+      "anlage_weich": "Please check (see above). If it fits anyway, confirm the same choice again."
     },
     "abort": {
       "erledigt": "{text}",

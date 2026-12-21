@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.30.0 (Integration) und 0.33.0 (App)
+
+- **Einrichtung neu:** Zuerst fragt die Einrichtung nur die Pflichtfelder ab. Jedes Feld wird gleich gepr&uuml;ft, ob Einheit und Wertebereich passen. Jeder Schritt hat ein Symbol und zeigt oben, wo du gerade bist. Unter "Anlage &auml;ndern" tauschst du einen Sensor sp&auml;ter einzeln aus; das geht nur, solange die App gerade nichts stellt.
+- **Mehrere Wechselrichter, getrennte Netzz&auml;hler:** F&uuml;r PV w&auml;hlst du einfach alle Wechselrichter aus. F&uuml;r das Netz gibst du Bezug und Einspeisung getrennt an. Die App rechnet daraus Summe bzw. Differenz und rechnet W und kW selbst um, ohne Helfer in Home Assistant.
+- **Preis und PV-Prognose:** Preis und PV-Prognose kommen aus mehr Quellen. Ohne PV-Prognose rechnet die App aus den Dachangaben (kWp, Neigung, Richtung) eine eigene.
+- **Haushaltsger&auml;te starten:** Ger&auml;te mit Start-Knopf in Home Assistant startet die App zur g&uuml;nstigen Zeit selbst. Der neue Knopf "&lt;Name&gt; jetzt starten" startet sofort. Auf Wunsch erkennt die App einen Start am Ger&auml;t und meldet ihn an.
+- Ohne die neuen Angaben und mit h&ouml;chstens einem angemeldeten Haushaltsger&auml;t rechnet der Plan wie in 0.32.0.
+
 ## 1.29.0 (Integration) und 0.32.0 (App)
 
 - **Warmwasser von der W&auml;rmepumpe:** l&auml;dt die W&auml;rmepumpe Warmwasser und Puffer, plant die App das Warmwasser mit Vorrang und h&auml;lt den Puffer bei der neuen Angabe &bdquo;Soll-Temperatur&ldquo; (35 bis 65 &deg;C, nur auf der Warmwasser-Seite, wenn die W&auml;rmepumpe auch das Warmwasser heizt). Im Sommer heizt sie nur das Warmwasser. Sind Zapfzeiten angegeben, zeigt der Weitblick je Tag den Warmwasser-Bedarf; der Zeitstrahl zeigt eine Reihe &bdquo;Warmwasser&ldquo;. Ohne diese Angaben bleibt der Plan wie in 0.31.0.

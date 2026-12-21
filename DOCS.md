@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.32.0 (App) mit der Integration 1.29.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.33.0 (App) mit der Integration 1.30.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -150,6 +150,13 @@ Mit &bdquo;Nach Preis&ldquo; nimmt die W&auml;rmepumpe Netzstrom nur, wenn die K
 Konfigurieren &rarr; **&bdquo;Zug&auml;nge der App (evcc, Tibber)&ldquo;** &ndash; hier tr&auml;gst Du die Adresse von evcc und den Tibber-Schl&uuml;ssel ein. Die App
 legt sie nur bei sich ab, der Schl&uuml;ssel wird nie wieder angezeigt. Ein leeres Feld l&auml;sst den Eintrag, wie er ist; l&ouml;schen geht &uuml;ber das H&auml;kchen
 daneben. Liegt im Konfigurationsordner der App schon eine Zugangsdatei (`evcc.json`, `tibber.json`), gilt diese.
+
+## Anlage &auml;ndern
+
+Konfigurieren &rarr; **&bdquo;Anlage &auml;ndern&ldquo;** &ndash; die Anlage sp&auml;ter anpassen, ohne alles neu einzurichten:
+
+- **&bdquo;Sensor austauschen&ldquo;**: Je Zeile siehst du den Teil der Anlage, den Messwert, den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Das geht nur, solange die App gerade nichts stellt.
+- **&bdquo;Neues Ger&auml;t oder neuen Anlagenteil hinzuf&uuml;gen&ldquo;**: W&auml;hle den Teil. Danach fragt &bdquo;Neu konfigurieren&ldquo; nur ihn ab.
 
 ## Wer bekommt Meldungen?
 

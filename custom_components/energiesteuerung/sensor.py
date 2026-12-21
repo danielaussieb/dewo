@@ -30,6 +30,7 @@ from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet
 from . import melder as _melder
 
 PARALLEL_UPDATES = 0
+PREIS_AKTION = True   # PREIS_AKTION_V1 (20.12.2026): Preis-Spiegel fuer Tibber/Nord Pool/Green Planet Energy (preis_aktion.py). Rueckweg: sed -i 's/^PREIS_AKTION = True/PREIS_AKTION = False/' sensor.py
 STANDORT_LAGE_ZEIGEN = True   # STANDORT_LAGE_V1 (S3). Rueckweg: sed -i 's/^STANDORT_LAGE_ZEIGEN = True/STANDORT_LAGE_ZEIGEN = False/' sensor.py
 STANDORT_GILT = 'Die \u00c4nderungen von hier (Ger\u00e4te, Ziele, Einstellungen) gelten.'
 STANDORT_GILT_NICHT = 'Die \u00c4nderungen von hier (Ger\u00e4te, Ziele, Einstellungen) gelten gerade nicht \u2013 es gilt die Einrichtung ohne sie. Grund: %s'
@@ -46,6 +47,11 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     k = koordinator(hass, entry)
     async_add_entities([MotorStatus(k), MotorHeartbeat(k)] + [MotorLaeufe(k, *x) for x in LAEUFE])
     async_add_entities([Systemcheck(await _melder.holen(hass, entry))])   # SYSTEMCHECK_V1
+    if PREIS_AKTION:   # PREIS_AKTION_V1: nur, wenn eine der Preis-Integrationen eingerichtet ist
+        from . import preis_aktion as _pa
+        q_ = _pa.quelle_finden(hass)
+        if q_ is not None:
+            async_add_entities([PreisAktion(entry, *q_)])
     bekannt: set[str] = set()   # GERAETE_GESICHT_V1: ids mit Sensor (ein entfernter Sensor nimmt seine id wieder heraus)
     gemeldet: set[str] = set()
 
@@ -231,3 +237,42 @@ class GeraetSensor(CoordinatorEntity[MotorKoordinator], SensorEntity):
                 'steller': t(e.get('steller')), 'scharf': b(e.get('scharf')), 'stellt_hier': geraet_stellt(e.get('stellt_hier')) if e else None, 'zeuge': e.get('zeuge'),
                 'stand': t(e.get('stand')), 'alter_s': al if isinstance(al, (int, float)) and not isinstance(al, bool) else None,
                 **geraet_durch(e), **geraet_mehr(e)}   # SATZ_ANZEIGE_V1: formel, probe, satz aus dem Motor, sonst None; ANMELDEN_V1: grund_klartext, test, anmeldung, quelle
+
+
+class PreisAktion(SensorEntity):
+    """PREIS_AKTION_V1: sensor.energiesteuerung_preis_aktion -- Zustand = Zahl der Preise, Attribute reihe, reihe_einheit, quelle, stand, grund.
+    Nur lesend (die Aktion der Preis-Integration liefert eine Antwort, sie stellt nichts)."""
+    _attr_has_entity_name = False
+    _attr_should_poll = False
+    _attr_icon = 'mdi:cash-clock'
+    _unrecorded_attributes = frozenset({'reihe'})
+
+    def __init__(self, entry, domain: str, dienst: str, entry_id: str) -> None:
+        self._entry, self._q = entry, (domain, dienst, entry_id)
+        self._attr_unique_id = entry.entry_id + '_preis_aktion'
+        self._attr_name = 'Strompreise aus %s' % domain
+        self.entity_id = 'sensor.energiesteuerung_preis_aktion'
+        self._attr_native_value = None
+        self._attr_extra_state_attributes = {'quelle': '%s.%s' % (domain, dienst), 'reihe': [], 'reihe_einheit': None, 'stand': None, 'grund': 'noch nicht geholt'}
+
+    async def async_added_to_hass(self) -> None:
+        from datetime import timedelta
+        from homeassistant.helpers.event import async_track_time_interval
+        from . import preis_aktion as _pa
+        self.async_on_remove(async_track_time_interval(self.hass, self._takt, timedelta(seconds=_pa.TAKT_S)))
+        self.hass.async_create_task(self._takt(None))   # nie das Einrichten aufhalten (die Aktion fragt das Netz)
+
+    async def _takt(self, _jetzt) -> None:
+        from homeassistant.util import dt as dt_util
+        from . import preis_aktion as _pa
+        r, u, g = await _pa.holen(self.hass, *self._q)
+        a = dict(self._attr_extra_state_attributes)
+        if g is None:
+            a.update(reihe=r, reihe_einheit=u, stand=dt_util.now().isoformat(timespec='seconds'), grund=None)
+            self._attr_native_value = len(r)
+        else:   # der letzte gute Stand bleibt nicht stehen: ohne frische Reihe ist der Sensor ohne Wert (preis_quelle: Entity unbekannt)
+            a.update(reihe=[], reihe_einheit=None, grund=g[:200])
+            self._attr_native_value = None
+        self._attr_extra_state_attributes = a
+        self.async_write_ha_state()
+

@@ -22,7 +22,8 @@ Entities (EIDS; Einheit und Form wie die Rollen des Katalogs):
 import datetime as _dt
 import math
 
-FASSUNG = 'EVCC_QUELLE_V1'
+FASSUNG = 'EVCC_QUELLE_V2'   # EVCC_PREIS_FORM_V1 (20.12.2026): heute_/morgen_viertel als [{'t': 'HH:MM', 'ct': x}] statt Zahlen -- schatten_rest.preise_aus_ha
+                           # (zeitreihe.py in der App) las Zahlen als 'Eintrag unlesbar' und rechnete mit 30 ct. Rueckweg: ein --zurueck mit dem Buendel.
 FELDER = ('forecast', 'tariffGrid', 'tariffFeedIn', 'currency', 'timezone')   # die EINZIGEN Felder aus /api/state, die hier gelesen werden
 FORECAST_FELDER = ('solar', 'grid', 'feedin')
 EIDS = {'pv.prognose_heute_kwh': 'sensor.es_evcc_pv_heute_kwh', 'pv.prognose_rest_kwh': 'sensor.es_evcc_pv_rest_kwh',
@@ -147,15 +148,12 @@ def zustaende(state, jetzt, tz):
             if iv is None:
                 G.append('Preisreihe kaputt')
             else:
-                def tagesliste(tag):
-                    L = []
-                    for q in viertel_des_tags(tag, tz):
-                        t = q.timestamp()
-                        w = [x[2] for x in iv if x[0] <= t < x[1]]
-                        if not w:
-                            return None
-                        L.append(round(w[0], 4))
-                    return L
+                def tagesliste(tag):   # EVCC_PREIS_FORM_V1: Tibber-Form {"t", "ct"} wie der Poller (zeitreihe/schatten_rest liest nur diese Form)
+                    try:
+                        from basis import preis_quelle as pq_
+                    except ImportError:   # Selbsttest/Gate aus dem Ordner basis: das Nachbarmodul
+                        import preis_quelle as pq_
+                    return pq_.viertel_liste(iv, tag, tz)[0]
                 h = tagesliste(heute)
                 jt = jetzt.timestamp()
                 jw = [x[2] for x in iv if x[0] <= jt < x[1]]
@@ -210,7 +208,7 @@ def selbsttest():
     ck(Z['sensor.es_evcc_pv_heute_kwh']['attributes']['skala'] == 1.03, 'Skala durchgereicht')
     P = Z['sensor.es_evcc_preis']
     ck(len(P['attributes']['heute_viertel']) == 96 and len(P['attributes']['morgen_viertel']) == 96, 'Preis 96/96 Viertel')
-    ck(abs(P['attributes']['heute_viertel'][1] - 21.0) < 1e-9 and P['state'] == '20.0000', 'Preis in ct/kWh, jetzt = Viertel 13:00 (%s)' % P['state'])
+    ck(P['attributes']['heute_viertel'][1] == {'t': '00:15', 'ct': 21.0} and P['state'] == '20.0000', 'Preis in ct/kWh, jetzt = Viertel 13:00 (%s)' % P['state'])
     # Umstelltag 29.03.2026: 92 Viertel
     t2 = _dt.date(2026, 3, 29)
     S2 = demo(t2)

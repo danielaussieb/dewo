@@ -1,3 +1,8 @@
+# ---------------- V151 (20.12.2026, HAUSHALT_START_V1, doku BAU_2026-12-70): FERNSTART_PLAN_V1 + TEILEN_V1 ----------------
+# FERNSTART_PLAN_V1: ein Geraet mit ziel.modus fernstart (Start-Knopf in HA, Treiber FERNSTART_V1) plant genau wie start_planen (Zeilen aus/gern,
+#   zusatz start/ende/kosten_eur). TEILEN_V1: die angemeldeten Geraete (start_planen und fernstart) werden zusammen geplant -- das groesste (ziel.kwh)
+#   zuerst, sein Lauf geht vom PV-Ueberschuss ab, bevor das naechste waehlt (wie V4 der alten Anmeldung); vorher nahmen zwei Geraete denselben Mittag.
+#   Mit hoechstens einer Anmeldung Byte fuer Byte wie V150. Schalter _GT_TEILEN, Liste _GT_EINMAL_MODI.
 # ---------------- V147 (19.12.2026, Thread C nach 20d, Nutzer 19.12. 15:24/15:25): FRIST_V1 -- Aufgabe mit Frist ----------------
 # Ein Geraet mit ziel.art frist {alle_tage, dauer_min, kwh, fertig_bis 'HH:MM'} (Schalter, Beispiel: die Legionellenschaltung einer
 # Warmwasser-Waermepumpe) muss spaetestens alle alle_tage Tage einmal dauer_min laufen und braucht dafuer kwh. Der Plan legt den Lauf in den
@@ -63,6 +68,8 @@ _GT_FASSUNG = 'GERAET_V1'
 _GT_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # V140: GERAET_V2 (BAU2B_V1 par. 2) gilt wie V1
 _GT_ZWEI_VIERTEL = True   # GERAET_ZWEI_VIERTEL_V1 (V141)
 _GT_LADESCHALTER = True   # NACHLADEN_V1 (V141)
+_GT_EINMAL_MODI = ('start_planen', 'fernstart')   # FERNSTART_PLAN_V1 (V151): fernstart plant wie start_planen (Rueckweg: ('start_planen',))
+_GT_TEILEN = True   # TEILEN_V1 (V151). Rueckweg: sed -i 's/^_GT_TEILEN = True/_GT_TEILEN = False/' verteiler_teile/v151/vt_09_geraete.py (jedes Geraet allein wie V150)
 _EINMAL_PLAN = True   # EINMAL_PLAN_V1 (V140). Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v141/vt_09_geraete.py
 _GT_ANM_DATEI = 'anmeldung.json'     # EINMAL_PLAN_V1: <motor>/anmeldung.json (MOTOR_V16)
 _GT_ANM_FASSUNG = 'ANMELDUNG_V1'
@@ -255,8 +262,33 @@ def _gt_optimierung():
         return 'netz'
 
 
-def _gt_einmal(E, out, a, g, anm):
-    """EINMAL_PLAN_V1: die Zeilen eines Geraets start_planen mit Anmeldung anm -> [Zeile, ...]. Rein (bis auf die Uhr des Plans)."""
+def _gt_einmal_alle(E, out, a, anm):   # TEILEN_V1 (V151): die angemeldeten Geraete gemeinsam -- das groesste (kwh) zuerst, sein Lauf geht vom Ueberschuss ab
+    """-> {stellweg: [Zeilen] | Exception}. Nur Geraete mit ziel.art einmal, modus in _GT_EINMAL_MODI und Anmeldung. Die Eingangsreihe R['export']
+    bleibt unberuehrt (eigene Liste belegt; der Kern laeuft je Plan zweimal)."""
+    L = []
+    for gid, _platz, g, fehler in _gt_geraete():
+        name = g.get('stellweg') or (_GT_DING_VOR + str(gid))
+        zi = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
+        if fehler is None and zi.get('art') == 'einmal' and zi.get('modus') in _GT_EINMAL_MODI and name in anm:
+            try:
+                k_ = float(zi.get('kwh') or 0.0)
+            except (TypeError, ValueError):
+                k_ = 0.0
+            L.append((-k_, str(name), g))
+    L.sort(key=lambda x: (x[0], x[1]))
+    belegt = [0.0] * len(out['q'])
+    r = {}
+    for _k, name, g in L:
+        try:
+            r[name] = _gt_einmal(E, out, a, g, anm[name], belegt)
+        except Exception as e_:
+            r[name] = e_
+    return r
+
+
+def _gt_einmal(E, out, a, g, anm, belegt=None):
+    """EINMAL_PLAN_V1: die Zeilen eines Geraets start_planen mit Anmeldung anm -> [Zeile, ...]. Rein (bis auf die Uhr des Plans).
+    TEILEN_V1 (V151): belegt (Liste je Viertel, kWh) -- die PV, die schon ein anderes angemeldetes Geraet nimmt; der gewaehlte Lauf traegt sich ein."""
     z = g.get('ziel') or {}
     q = out['q']; R = out['R']; pr = out['preis']
     n = len(q)
@@ -280,7 +312,7 @@ def _gt_einmal(E, out, a, g, anm):
             break
         kosten = netz = 0.0
         for k in range(j, j + lq):
-            pv = min(e_q, max(0.0, float(R['export'][k])))
+            pv = min(e_q, max(0.0, float(R['export'][k]) - (belegt[k] if belegt is not None else 0.0)))
             rest = e_q - pv
             kosten += pv * ev + rest * float(pr[k]) / 100.0
             netz += rest
@@ -290,9 +322,15 @@ def _gt_einmal(E, out, a, g, anm):
     zus = lambda st_, en_, ko_: {'start': iso(st_), 'ende': iso(en_), 'kosten_eur': None if ko_ is None else round(ko_, 2)}   # noqa: E731
     if best is None or frist < q0:   # die Frist ist schon vorbei (oder kein Viertel passt): ab jetzt
         en = max(fb, q0 + dt.timedelta(minutes=15))
+        if belegt is not None:   # TEILEN_V1 (Zweitpruefer 20.12.): auch der Lauf ab jetzt nimmt seine PV aus dem Ueberschuss
+            for k in range(0, min(n, lq)):
+                belegt[k] += min(e_q, max(0.0, float(R['export'][k]) - belegt[k]))
         return [{'ab': iso(q0), 'bis': iso(en), 'wort': 'gern', 'zusatz': zus(q0, q0 + dt.timedelta(minutes=dauer), None),
                  'grund': 'Frist: Start jetzt, fertig bis %s' % fb.strftime('%H:%M')}]
     _m, j, ko = best
+    if belegt is not None:   # TEILEN_V1: dieser Lauf nimmt seine PV aus dem Ueberschuss
+        for k in range(j, min(n, j + lq)):
+            belegt[k] += min(e_q, max(0.0, float(R['export'][k]) - belegt[k]))
     st_ = q[j]
     en_ = st_ + dt.timedelta(minutes=dauer)
     Z = zus(st_, en_, ko)
@@ -593,6 +631,7 @@ def geraet_absicht(E, out, a, sw):
     Wort absenken am Stellweg heizkurve, zusatz rang. Ohne Geraete am Standort aendert es nichts. Ein Fehler an einem Geraet: nur dessen Stellweg
     FEHLER. Wirft nur, wenn die Lesestelle wirft (wie dinge()). V140: start_planen mit Anmeldung -> _gt_einmal (mehrere Zeilen)."""
     anm = None   # EINMAL_PLAN_V1: die Anmeldungen, erst gelesen, wenn ein Geraet start_planen sie braucht
+    teil = {}    # TEILEN_V1 (V151): {stellweg: [Zeilen] | Exception} der angemeldeten Geraete, gemeinsam geplant
     for gid, platz, g, fehler in _gt_geraete():
         rang = _gt_rang(g); name = g.get('stellweg') or (_GT_DING_VOR + str(gid))
         if not str(name).startswith(_GT_DING_VOR):   # ein Stellweg des Katalogs: nur heizkurve hat eine Regel (sg_ready: Steller eigen in Bau 1, nichts)
@@ -619,11 +658,18 @@ def geraet_absicht(E, out, a, sw):
             zi = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
             if _GT_LADESCHALTER and 'speicher' in zi:   # NACHLADEN_V1 (V141): der Ladeschalter eines Speichers
                 s['zeilen'].extend(_gt_ladeschalter(E, out, a, g))
-            elif _EINMAL_PLAN and zi.get('art') == 'einmal' and zi.get('modus') == 'start_planen':   # EINMAL_PLAN_V1 (V140)
+            elif _EINMAL_PLAN and zi.get('art') == 'einmal' and zi.get('modus') in _GT_EINMAL_MODI:   # EINMAL_PLAN_V1 (V140); FERNSTART_PLAN_V1 (V151)
                 if anm is None:
                     anm = _gt_anmeldungen()   # einmal je Lauf, nur mit einem Geraet start_planen
+                    if _GT_TEILEN:   # TEILEN_V1 (V151): alle angemeldeten zusammen, das groesste zuerst
+                        teil = _gt_einmal_alle(E, out, a, anm)
                 if name in anm:
-                    s['zeilen'].extend(_gt_einmal(E, out, a, g, anm[name]))
+                    if _GT_TEILEN and name in teil:
+                        if isinstance(teil[name], Exception):
+                            raise teil[name]
+                        s['zeilen'].extend(teil[name])
+                    else:
+                        s['zeilen'].extend(_gt_einmal(E, out, a, g, anm[name]))
                 else:
                     s['zeilen'].append(_gt_zeile(out, 'frei', 'nicht angemeldet'))
             elif zi.get('art') == 'frist':   # FRIST_V1 (V147)

@@ -34,6 +34,7 @@
      "sensor.pruef_pv_prognose_heute_je_dach_kwh_2"
     ],
     "prognose_heute_kwh": "sensor.pruef_pv_prognose_heute_kwh",
+    "prognose_kurve": "sensor.pruef_pv_prognose_kurve",
     "prognose_morgen_je_dach_kwh": [
      "sensor.pruef_pv_prognose_morgen_je_dach_kwh_1",
      "sensor.pruef_pv_prognose_morgen_je_dach_kwh_2"

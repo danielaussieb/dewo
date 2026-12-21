@@ -298,6 +298,26 @@ def tage_aus_pv(pv_wh, jetzt, quelle, profil, tage_max=8):
         pk, status = None, ('FEHLER profil: %s' % ex)[:120]
     return tage, status, pk
 
+PV_TAGE_MAX = 8   # PV_KURVE_ZR_V1
+
+
+def pv_auffuellen(agg, quelle, ersatz, jetzt, tage_max=PV_TAGE_MAX):
+    """PV_KURVE_ZR_V1: ganze Tage hinter dem letzten Tag von agg (bis heute + tage_max - 1) aus ersatz -> (agg, quelle). Rein, wirft nie."""
+    try:
+        if not agg or not ersatz:
+            return agg, quelle
+        letzt = max(t.date() for t in agg)
+        ende = jetzt.date() + dt.timedelta(days=tage_max - 1)
+        dazu = {t: wh for t, wh in ersatz.items() if letzt < t.date() <= ende}
+        if not dazu:
+            return agg, quelle
+        neu = dict(agg)
+        neu.update(dazu)
+        return neu, '%s + eigene Prognose ab %s' % (quelle, min(t.date() for t in dazu).isoformat())
+    except Exception:
+        return agg, quelle
+
+
 # --- LERN_BUCHUNG_V1 (11.10.2026, Betreiber: "Angemeldetes raus" aus dem Lernen) ---
 # Die Stunden einer angemeldeten hohen Last zaehlen nicht ins Lastprofil: der Plan rechnet sie aus der Anmeldung (zusatz_last des
 # Verteilers), im Profil zaehlten sie doppelt. Die Fenster haelt der Kern dauerhaft in ~/modell/buchung.csv (LERN_BUCHUNG_V1,
@@ -649,6 +669,17 @@ def selftest():
     chk('Formfallback -> AUS, keine Tage', tage_aus_pv(_pv, t0, 'FALLBACK-form (grob!)', {})[:2] == ({}, 'AUS: PV-Quelle FALLBACK-form (grob!)'))
     chk('leer -> AUS', tage_aus_pv({}, t0, 'energy/solar_forecast', {})[1].startswith('AUS'))
     chk('kaputt -> FEHLER, wirft nicht', tage_aus_pv({'x': 1}, t0, 'energy/solar_forecast', {})[1].startswith('FEHLER'))
+    # --- PV_KURVE_ZR_V1: Auffuellen hinter dem Horizont der Quelle mit der eigenen Prognose
+    _h0 = t0.replace(hour=0)
+    _q2 = {_h0 + dt.timedelta(hours=i): 500.0 for i in range(48)}            # Dienst: heute + morgen
+    _er = {_h0 + dt.timedelta(hours=i): 100.0 for i in range(24 * 9)}        # eigene: 9 Tage
+    _a, _qq = pv_auffuellen(_q2, 'energy/solar_forecast', _er, t0)
+    chk('Auffuellen: Dienst-Tage bleiben, ab Tag 3 die eigene, hoechstens 8 Tage', _a[_h0 + dt.timedelta(hours=30)] == 500.0
+        and _a[_h0 + dt.timedelta(hours=50)] == 100.0 and max(_a).date() == (_h0 + dt.timedelta(days=7)).date() and len(_a) == 24 * 8
+        and _qq == 'energy/solar_forecast + eigene Prognose ab %s' % (_h0 + dt.timedelta(days=2)).date().isoformat())
+    chk('Auffuellen: ohne eigene Prognose unveraendert (Referenzstandort)', pv_auffuellen(_q2, 'energy/solar_forecast', {}, t0) == (_q2, 'energy/solar_forecast'))
+    _q8 = {_h0 + dt.timedelta(hours=i): 500.0 for i in range(24 * 8)}
+    chk('Auffuellen: Dienst mit 8 Tagen -> nichts dazu', pv_auffuellen(_q8, 'x', _er, t0) == (_q8, 'x'))
     # --- KERN_FAKTOR_V1: ohne 'faktor' rechnet der Pool mit eta (wie bisher); mit faktor skaliert nur der Pool, Laden bleibt x eta
     r3 = [dict(r) for r in reihe]; k3 = simuliere(r3, dict(batt, faktor=batt['eta']))
     chk('Kern-Faktor = eta -> identisch zu ohne Faktor', k3 == k and all(a_['pool_kwh'] == b_['pool_kwh'] for a_, b_ in zip(r3, reihe)))
@@ -946,7 +977,33 @@ STUNDEN = zeiten_ab(JETZT, HORIZONT)
 # ============================================================================
 # PV(h) - dreistufig
 # ============================================================================
+PV_KURVE_ZR = True   # PV_KURVE_ZR_V1 (20.12.2026, Luecke F1-F3, BAU_2026-12-70_PREIS_PV): nach Stufe 1 (Energie-Dashboard) die Kurve der Rolle
+                     # pv.prognose_kurve (basis/pv_quelle.py: Open-Meteo Solar, Solcast, evcc, auch normiert), nach evcc die eigene Prognose der App
+                     # (sensor.es_pv_ersatz, PV_ERSATZ_APP_V1); hinter dem Horizont der gewaehlten Quelle fuellt die eigene Prognose die ganzen
+                     # Tage bis PV_TAGE_MAX auf (Herkunft in PV_QUELLE). Ohne Rolle und ohne eigene Prognose (Referenzstandort): zeichengleich.
+                     # Rueckweg: sed -i 's/^PV_KURVE_ZR = True/PV_KURVE_ZR = False/' zeitreihe.py
+PV_ERSATZ_EID = 'sensor.es_pv_ersatz'
+
+
+def _kurve_aus(eid):
+    """PV_KURVE_ZR_V1: Zustand eid aus S -> ({Stunde lokal: Wh}, Form) oder ({}, Grund). Wirft nie."""
+    try:
+        from basis import pv_quelle as _pq
+        _tz = LOKAL if BERLIN is None else BERLIN
+        r = _pq.kurve(S.get(eid), _tz)
+        if r['form'] is None:
+            return {}, r['grund']
+        # DECKUNG_V1: nur gedeckte, zusammenhaengende Ortstage ab heute -- eine Luecke wird nie 0 Wh im Plan
+        wh = _pq.ganze_tage(r, dt.datetime.now(UTC), _tz, PV_TAGE_MAX)   # echte Zeit: JETZT ist auf die Stunde abgerundet, evcc beginnt am Viertel
+        if not wh:
+            return {}, '%s deckt heute nicht' % r['form']
+        return {ort(dt.datetime.fromtimestamp(h, UTC)): x for h, x in wh.items()}, r['form']
+    except Exception as ex:
+        return {}, 'pv_quelle: %s' % type(ex).__name__
+
+
 def pv_serie():
+    _ers = _kurve_aus(PV_ERSATZ_EID)[0] if PV_KURVE_ZR else {}   # PV_KURVE_ZR_V1
     # 1) Energy-Dashboard-Kurve (wh je Stunde, ueber alle Forecast-Eintraege summiert)
     try:
         res = ws_call({'type': 'energy/solar_forecast'})
@@ -957,9 +1014,19 @@ def pv_serie():
                 t = t.replace(minute=0, second=0, microsecond=0)
                 agg[t] = agg.get(t, 0.0) + float(wh)
         if agg:
-            return {t: wh for t, wh in agg.items()}, 'energy/solar_forecast'
+            return pv_auffuellen({t: wh for t, wh in agg.items()}, 'energy/solar_forecast', _ers, JETZT)   # PV_KURVE_ZR_V1: ohne eigene Prognose unveraendert
     except Exception as ex:
         fehler('  PV-Quelle 1 (energy/solar_forecast): %s' % ex)
+    if PV_KURVE_ZR:   # PV_KURVE_ZR_V1: 1b) die Kurve der Rolle pv.prognose_kurve
+        try:
+            _e = basis_anlage.ent('pv.prognose_kurve')
+        except (basis_anlage.RolleFehlt, KeyError):
+            _e = None
+        if _e is not None:
+            _k, _f = _kurve_aus(_e)
+            if _k:
+                return pv_auffuellen(_k, 'Rolle pv.prognose_kurve (%s)' % _f, _ers, JETZT)
+            fehler('  PV-Quelle 1b (pv.prognose_kurve %s): %s' % (_e, _f))
     # 2) evcc
     if E.get('EVCC_URL'):
         try:
@@ -972,9 +1039,11 @@ def pv_serie():
                 w = float(x.get('value', x.get('price', 0)))
                 agg.setdefault(t, []).append(w)
             if agg:
-                return {t: (sum(v) / len(v)) for t, v in agg.items()}, 'evcc/tariff-solar'
+                return pv_auffuellen({t: (sum(v) / len(v)) for t, v in agg.items()}, 'evcc/tariff-solar', _ers, JETZT)   # PV_KURVE_ZR_V1
         except Exception as ex:
             fehler('  PV-Quelle 2 (evcc): %s' % ex)
+    if _ers:   # PV_KURVE_ZR_V1: 2b) die eigene Prognose der App (Open-Meteo-Strahlung auf die Daecher des Standorts)
+        return dict(_ers), 'eigene Prognose (Open-Meteo, Daecher des Standorts)'
     # 3) Formfallback: Rest heute + morgen sonnenstandsgeformt
     rest = num(_rolle('pv.prognose_rest_kwh'), 0.0)
     if _rest_ohne_rolle():   # PROGNOSE_REST_ZR_V1: ohne Rolle und ohne Stundenprognose kein Ersatz -- Rest heute 0 wie bisher, der Status sagt es
