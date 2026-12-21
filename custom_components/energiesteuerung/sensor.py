@@ -241,7 +241,8 @@ class GeraetSensor(CoordinatorEntity[MotorKoordinator], SensorEntity):
 
 class PreisAktion(SensorEntity):
     """PREIS_AKTION_V1: sensor.energiesteuerung_preis_aktion -- Zustand = Zahl der Preise, Attribute reihe, reihe_einheit, quelle, stand, grund.
-    Nur lesend (die Aktion der Preis-Integration liefert eine Antwort, sie stellt nichts)."""
+    Nur lesend (die Aktion der Preis-Integration liefert eine Antwort, sie stellt nichts). PREIS_AKTION_V2: nach einem Fehlschlag bald neu
+    versuchen (preis_aktion.warten_s), eine Reihe, die die Zeit ab jetzt noch abdeckt, mit ihrem alten `stand` stehen lassen, Grund mit Ausnahme."""
     _attr_has_entity_name = False
     _attr_should_poll = False
     _attr_icon = 'mdi:cash-clock'
@@ -254,25 +255,57 @@ class PreisAktion(SensorEntity):
         self.entity_id = 'sensor.energiesteuerung_preis_aktion'
         self._attr_native_value = None
         self._attr_extra_state_attributes = {'quelle': '%s.%s' % (domain, dienst), 'reihe': [], 'reihe_einheit': None, 'stand': None, 'grund': 'noch nicht geholt'}
+        self._n_fehl, self._nach, self._laeuft, self._weg = 0, None, False, False   # PREIS_AKTION_V2: Fehlschlaege in Folge, geplanter Versuch, Lauf aktiv, entfernt
 
     async def async_added_to_hass(self) -> None:
         from datetime import timedelta
         from homeassistant.helpers.event import async_track_time_interval
         from . import preis_aktion as _pa
         self.async_on_remove(async_track_time_interval(self.hass, self._takt, timedelta(seconds=_pa.TAKT_S)))
+        self.async_on_remove(self._entfernt)   # PREIS_AKTION_V2: kein Versuch nach dem Entfernen
         self.hass.async_create_task(self._takt(None))   # nie das Einrichten aufhalten (die Aktion fragt das Netz)
 
+    @callback
+    def _entfernt(self) -> None:   # PREIS_AKTION_V2: ein Lauf, der beim Entfernen noch wartet, plant danach nichts mehr und schreibt nichts
+        self._weg = True
+        self._nach_abbrechen()
+
+    @callback
+    def _nach_abbrechen(self) -> None:
+        if self._nach is not None:
+            self._nach()
+            self._nach = None
+
     async def _takt(self, _jetzt) -> None:
+        from datetime import timedelta
+        from homeassistant.helpers.event import async_track_point_in_utc_time
         from homeassistant.util import dt as dt_util
         from . import preis_aktion as _pa
-        r, u, g = await _pa.holen(self.hass, *self._q)
+        if self._laeuft or self._weg:   # PREIS_AKTION_V2: Takt und neuer Versuch nie zugleich; entfernt -> nichts
+            return
+        self._laeuft = True
+        try:
+            self._nach_abbrechen()
+            r, u, g = await _pa.holen(self.hass, *self._q)
+        finally:
+            self._laeuft = False
+        if self._weg:   # waehrend des Holens entfernt
+            return
         a = dict(self._attr_extra_state_attributes)
         if g is None:
+            self._n_fehl = 0
             a.update(reihe=r, reihe_einheit=u, stand=dt_util.now().isoformat(timespec='seconds'), grund=None)
             self._attr_native_value = len(r)
-        else:   # der letzte gute Stand bleibt nicht stehen: ohne frische Reihe ist der Sensor ohne Wert (preis_quelle: Entity unbekannt)
-            a.update(reihe=[], reihe_einheit=None, grund=g[:200])
-            self._attr_native_value = None
+        else:
+            self._n_fehl += 1
+            w = _pa.warten_s(self._n_fehl)
+            self._nach = async_track_point_in_utc_time(self.hass, self._takt, dt_util.utcnow() + timedelta(seconds=w))
+            alt = a.get('reihe')
+            if _pa.deckt(alt, dt_util.now()):   # PREIS_AKTION_V2: die gute Reihe deckt die Zeit noch ab -> bleibt, mit ihrem alten stand
+                a.update(grund='es gilt der letzte Stand von %s, neuer Versuch in %d s -- %s' % (str(a.get('stand') or '?')[11:16], w, g[:150]))
+            else:   # nichts mehr abgedeckt: ohne frische Reihe ist der Sensor ohne Wert (preis_quelle: Entity unbekannt) -- nie alte Preise als neu
+                a.update(reihe=[], reihe_einheit=None, grund='neuer Versuch in %d s -- %s' % (w, g[:170]))
+                self._attr_native_value = None
         self._attr_extra_state_attributes = a
         self.async_write_ha_state()
 

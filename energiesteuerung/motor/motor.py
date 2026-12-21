@@ -250,7 +250,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V29'   # V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V30'   # V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -326,6 +326,7 @@ ERKANNT_MAX_S = 1200         # ERKANNT_V1: ein 'erkannt' im Kanal gilt so lange 
 ERKANNT_KANAL_S = 300        # ERKANNT_V1: der Kanal muss so frisch sein
 PLAN_ANMELDUNG = True   # PLAN_ANMELDUNG_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PLAN_ANMELDUNG = True/PLAN_ANMELDUNG = False/' motor/motor.py
 PROBE_KLARTEXT = True   # PROBE_KLARTEXT_V1 (MOTOR_V18). Rueckweg: sed -i 's/^PROBE_KLARTEXT = True/PROBE_KLARTEXT = False/' motor/motor.py
+TEST_ANZEIGE = True   # TEST_ANZEIGE_V1 (MOTOR_V30, Paket 34): an_grund eines Stellwegs, der schon nach Plan stellt, sagt das statt "erst den Test laufen lassen". Rueckweg: sed -i 's/^TEST_ANZEIGE = True/TEST_ANZEIGE = False/' motor/motor.py
 ERNEUERN_APP = True   # ERNEUERN_APP_V1 (MOTOR_V21, Paket 20b). Rueckweg: sed -i 's/^ERNEUERN_APP = True/ERNEUERN_APP = False/' motor/motor.py
 ERNEUERN_EVCC_APP = True   # ERNEUERN_EVCC_APP_V1 (App-Paket nach 22): die Selbst-Erneuerung auch fuer einen Stellweg, den evcc allein stellt (Werkzeug basis/treiber_evcc.py --waerme-test --erneuern; der Treiber pausiert ueber test.json). Rueckweg: sed -i 's/^ERNEUERN_EVCC_APP = True/ERNEUERN_EVCC_APP = False/' motor/motor.py
 ERNEUERN_AB_TAGE = 21              # ERNEUERN_APP_V1: ab diesem Alter des juengsten bestandenen Tests erneuert die App ihn selbst (er gilt TEST_TAGE)
@@ -3546,6 +3547,9 @@ class Motor:
                 ok_, ag = self.an_pruefen(n, e)
             except Exception as x_:
                 ok_, ag = False, 'nicht pruefbar: %s' % str(x_)[:100]
+            if TEST_ANZEIGE and an and not ok_ and 'kein bestandener Test' in str(ag):   # TEST_ANZEIGE_V1 (MOTOR_V30): er stellt schon -- kein "erst den Test"
+                ag = ('%s l\u00e4uft nach Plan, ein g\u00fcltiger Stellweg-Test fehlt (die App f\u00e4hrt ihn selbst, wo sie es kann). Nach \u201enach Plan '
+                      'aus\u201c ginge er erst nach einem bestandenen Test wieder an.' % ANZEIGE.get(n, n))
             st = None
             try:
                 sw_, _g = self.basis[1].stellweg_holen(n, None, self.basis[0])
@@ -8234,8 +8238,13 @@ def selbsttest_schreibweg(ck, tmp):
     ck(post('/api/v1/scharf', {'stellweg': 'sg_ready', 'scharf': False, 'von': 'A'}, kopf=S)[0] == 400
        and post('/api/v1/scharf', {'stellweg': 'gibt_es', 'scharf': False, 'von': 'A'}, kopf=S)[0] == 400
        and post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': 'nein', 'von': 'A'}, kopf=S)[0] == 400, 'Stellweg ohne Test / unbekannt / scharf kein bool -> 400')
+    zs0 = m.zustand()['schutz']['stellwege']['hausakku']   # TEST_ANZEIGE_V1
+    ck(zs0['scharf'] is True and zs0['an_moeglich'] is False and str(zs0['an_grund']).startswith('Hausakku l\u00e4uft nach Plan') and 'erst den Test' not in zs0['an_grund'],
+       'TEST_ANZEIGE_V1: stellt schon, ohne Test -> an_grund sagt "laeuft nach Plan" (%s)' % zs0['an_grund'])
     st, a_ = post('/api/v1/scharf', {'stellweg': 'hausakku', 'scharf': False, 'von': 'Admin'}, kopf=S)
     sd = json.load(open(scp))
+    zs1 = m.zustand()['schutz']['stellwege']['hausakku']
+    ck(zs1['scharf'] is False and 'erst den Test laufen lassen' in str(zs1['an_grund']), 'TEST_ANZEIGE_V1: aus, ohne Test -> an_grund wie bisher (%s)' % zs1['an_grund'])
     ck(st == 200 and sd['fassung'] == SCHARF_FASSUNG and sd['stellwege']['hausakku']['scharf'] is False and sd['stellwege']['hausakku']['von'] == 'Admin'
        and list(sd['stellwege']) == ['hausakku'], 'scharf aus geht immer (ohne Test): Eintrag in scharf.json')
     s1 = sd['stellwege']['hausakku']['seit']

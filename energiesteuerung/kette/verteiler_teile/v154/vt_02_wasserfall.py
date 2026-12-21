@@ -1502,6 +1502,14 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                      'modell': ('Raum tau %.0f h, min %.1f C, unter %.1f ab %s' % (_rv_tau, _rv_min, _rv_g, _rv_unter.strftime('%d.%m. %H:%M') if _rv_unter else '-')) if _rv else '6 h fest'},   # RAUM_VORSCHAU_V1
            'fehl_pv': fehl_pv, 'fehl_wf': fehl_wf, 'rechenzeit_s': round(time.time() - t_start, 3), 'jetzt': jetzt, 'auto0': auto_split, 'auto_info': a_info,
            'auto_offen': max(0.0, float(a_info.get('rest_kwh') or 0.0) - sum(R['auto'])), 'peak': pk, 'last_live': live_info}
+    if 'ww_c' in R:   # WW_WIRKT_V1 (V151): bis wann reicht das Warmwasser? (erstes Viertel, an dessen Ende es unter min_c liegt; None = ueber den Horizont)
+        _wwu = next((k for k in range(N) if R['ww_c'][k] < _wwk['min_c'] - 1e-9), None); _wwe = bool(E.get('ww_ersatz'))
+        out['ww'] = {'min_c': _wwk['min_c'], 'unter': q[_wwu] if (_wwu is not None and not _wwe) else None, 'holz': False, 'ersatz': _wwe}   # Fuehler unlesbar: keine Reichweite aus dem angenommenen Wert
+        if _wwk.get('min_gekappt'): out['ww']['gekappt'] = True   # WW_WIRKT_V1: min_c lag ueber dem, was die Erzeuger schaffen
+        if (WW_HOLZ and _wwk['holz_ww'] and not E['sommer_block'] and not _wwe and _wwu is not None
+                and not (netz_an and _wwu < _nib) and not (urlaub is not None and _uaq <= _wwu < _uiq)):   # WW_WIRKT_V1: laedt das Holz das Warmwasser, ist ein Warmwasser unter min_c
+            # in der Heizzeit ein Grund fuer Holz -- nie vor 'Holz aus bis' (netz_ib) und nie in der Urlaubs-Abwesenheit; holz_ab bleibt die Reichweite des Puffers (Leser: Reichweite, Kacheln)
+            out['ww']['holz'] = True
     if HOLZ_LADUNG: out['_luecke_i'] = _luecke_i   # HOLZ_LADUNG_V1 (Schalter aus: out wie V67)
     if netz_an:   # NETZ_WP_V1 (nur mit aktivem 'Holz aus bis'; sonst out wie V71)
         out['_luecke_d'] = _luecke_d; out['_rv_unter'] = _rv_unter; out['pflicht'] = [k for k in range(N) if _pf[k]]

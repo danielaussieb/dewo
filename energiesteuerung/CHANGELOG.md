@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.38.0
+
+- Die Einrichtung fragt die Heizung als Mehrfachwahl; Gefundenes ist vorgew&auml;hlt.
+- Stellt die App Hausakku, Zusatzakku oder Ladeziel selbst, f&auml;hrt sie deren Stellweg-Test selbst und erneuert ihn ab Tag 21 (Zusatzakku und Ladeziel 10 bis 16 Uhr, Hausakku 17 bis 22 Uhr). Ein fehlender Test steht als Hinweis da, der Weg l&auml;uft weiter.
+- Die Warmwasser-Kachel sagt, bis wann das Warmwasser reicht; Holz wird auch f&uuml;r das Warmwasser geplant, wo der Holzkessel es zuerst l&auml;dt.
+- Haushaltsger&auml;te, die in einem eigenen Ger&auml;te-Fenster angemeldet werden, startet die Steuerung zur empfohlenen Zeit.
+
 ## 0.37.0
 
 - Die Einrichtung fragt jetzt, ob die Steuerung die Heizkurve der Heizung verschieben darf. Das geht nur, wenn der Heizungsregler seine Kurve in Home Assistant zeigt. Bei &bdquo;Nein&ldquo; entfallen alle Fragen zur Heizkurve; im Zweifel w&auml;hlst du &bdquo;Nein&ldquo;.

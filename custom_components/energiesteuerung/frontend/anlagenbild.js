@@ -1,3 +1,5 @@
+// ANLAGENBILD_V13 (21.12.2026): WW_REICHT_V1 -- die Warmwasser-Kachel sagt, bis wann das Warmwasser laut Plan reicht (eigene Ausgabe aus.verteiler, Attribut warmwasser,
+//   nur frischer Plan), mit "Holz noetig", wenn das Holz-Signal vom Warmwasser kommt; orange, wenn es binnen 12 h knapp wird.
 // ANLAGENBILD_V12 (19.12.2026, Integration 1.22.1): PV_OHNE_ZUSATZAKKU_V1 -- die Rolle pv.w (am Referenzstandort die PV-Summe aus evcc) enthaelt den Ausgang des
 //   Wechselrichters am Zusatzakku und damit dessen Abgabe (Nutzer 19.12. 20:14: "PV 501 W liefert", Sonne lange weg, der Zusatzakku entlaedt 521 W).
 //   Wie zeitstrahl.py PV_OHNE_ZUSATZAKKU_V1: hat der Standort ein Ding am Platz pv_zusatzakku und die Rolle d2.batterie_w (> 0 gibt ab), ist
@@ -115,7 +117,7 @@
 // Fehlerkanal: wirft nie in den Rahmen; ein kaputtes anzeige -> eine Zeile Klartext im Element.
 // Reines ASCII: Umlaute und Sonderzeichen als \u-Escapes.
 
-const VERSION = "ANLAGENBILD_V12";   // V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
+const VERSION = "ANLAGENBILD_V13";   // V13 WW_REICHT_V1 (Paket nach 27). V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
 const ANORDNUNG_VERSION = "ANORDNUNG_V1";
 const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
 const AENDERN_TYP = "energiesteuerung/aendern_vormerken";   // AENDERN_V1 (REKONF_V1): nur Admin, merkt die Rolle vor, schreibt nichts
@@ -275,7 +277,7 @@ const PLATZ_QUELLE = [
   ["gebaeude", "haus"], ["gebaeude", "nebengebaeude"],
 ];
 // Ableitungen des Standorts, die eine Kachel als Rolle bekommt: Katalog-Schluessel -> [Ding, Feld]
-const ABLEITUNG_ZU = { "puffer.inhalt_kwh": ["puffer", "inhalt_kwh"], "haus.ac_bus_w": ["#haus", "w"], "haus.grundlast_kw": ["#haus", "grundlast"] };   // GRUNDLAST_KACHEL_V1
+const ABLEITUNG_ZU = { "puffer.inhalt_kwh": ["puffer", "inhalt_kwh"], "haus.ac_bus_w": ["#haus", "w"], "haus.grundlast_kw": ["#haus", "grundlast"], "aus.verteiler": ["warmwasser", "plan"] };   // WW_REICHT_V1: der Plan an der Warmwasser-Kachel (nur gelesen, nie als Wert gezeigt)   // GRUNDLAST_KACHEL_V1
 
 // Bereich eines Dings: zuerst nach Platz, sonst nach Klasse/Seite (unbekannte Plaetze hinten in ihrem Bereich)
 function bereichFuer(d) {
@@ -755,7 +757,8 @@ const KACHEL = {
   warmwasser: { kurz: "Warmwasser", haupt: "unten_c", ersatz: "c", was: "unten", streifen: "temp", form: "tank", kurve: ["oben_c", "mitte_c", "unten_c", "c"],
     fuehler: [["oben_c", "oben"], ["c", "am Kessel", "oben_c"], ["mitte_c", "Mitte"], ["unten_c", "unten"]],   // WW_OBEN_V1: c steht fuer oben, nur ohne oben_c
     zahl: (v) => fC(v.n(v.hf)),
-    wort: () => "",
+    wort: (v) => wwReicht(v).wort,   // WW_REICHT_V1: bis wann das Warmwasser laut Plan reicht
+    ton: (v) => wwReicht(v).ton,
     unter: [] },
   haus: { kurz: "Wohnhaus", haupt: "raum_c", ersatz: "mittel_c", was: "Wohnraum", streifen: "#1c7ed6", bild: "haus", kurve: ["raum_c", "vorlauf_c"],
     zahl: (v) => fC(v.n(v.hf), 1),
@@ -771,6 +774,28 @@ const KACHEL = {
   aussen: { kurz: "au\u00dfen", haupt: "c", kurve: ["c"], zahl: (v) => fC(v.n("c"), 1) },
   heizraum: { kurz: "Heizraum", haupt: "c", kurve: ["c"], zahl: (v) => fC(v.n("c"), 1) },
 };
+// WW_REICHT_V1 (21.12.2026, Plan V151 WW_WIRKT_V1): Attribut warmwasser der eigenen Ausgabe aus.verteiler (Rolle plan aus der Ableitung) {min_c, reicht_bis (ISO | null), holz, geschaetzt}. Nur ein frischer
+// Plan (Attribut stand hoechstens WW_PLAN_MAX_MIN alt) spricht; ohne Attribut (Plan ohne Warmwasser) bleibt das Wort leer. Orange, wenn es binnen WW_KNAPP_H knapp wird.
+const WW_PLAN_MAX_MIN = 45, WW_KNAPP_H = 12;
+function wwReicht(v) {
+  const x = v.hat("plan") ? v.w("plan") : null;
+  const s = x && x.eid && v.aus ? v.aus(x.eid) : null;
+  const a = (s && s.attributes) || {}; const w = a.warmwasser;
+  if (!w || typeof w !== "object") return { wort: "", ton: "" };
+  const alt = a.stand ? (Date.now() - new Date(a.stand).getTime()) / 60000 : NaN;
+  if (!isFinite(alt) || alt > WW_PLAN_MAX_MIN) return { wort: "", ton: "" };
+  if (w.geschaetzt) return { wort: "", ton: "" };   // F\u00fchler unlesbar: keine Reichweite aus einem angenommenen Wert
+  const wt = (d) => ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"][d.getDay()] + " " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+  const holz = w.holz ? " \u00b7 Holz\u00a0n\u00f6tig" : "";
+  if (!w.reicht_bis) {   // \u00fcber den Horizont: dessen Ende nennen, wenn der Plan es sagt
+    const z = Array.isArray(a.zeiten_h) && a.zeiten_h.length ? new Date(a.zeiten_h[a.zeiten_h.length - 1]) : null;
+    return { wort: z && isFinite(z.getTime()) ? "reicht \u00fcber " + wt(z) + " hinaus" : "reicht \u00fcber den Plan hinaus", ton: "" };
+  }
+  const d = new Date(w.reicht_bis); if (!isFinite(d.getTime())) return { wort: "", ton: "" };
+  const h = (d.getTime() - Date.now()) / 3600000;
+  if (h <= 0.25) return { wort: "zu kalt (unter " + Math.round(w.min_c) + "\u00a0\u00b0C)" + holz, ton: "orange" };
+  return { wort: "reicht bis " + wt(d) + holz, ton: h <= WW_KNAPP_H ? "orange" : "" };
+}
 const HAUPT_VORRANG = ["w", "soc", "el_w", "el_phasen_w", "c", "oben_c", "raum_c", "unten_c", "kollektor_c", "abgas_c", "vorlauf_c", "lade_kw"];
 const KURVE_FARBEN = ["#e8820c", "#2f9e44", "#1c7ed6", "#7048e8"];
 
@@ -804,6 +829,8 @@ const FLUSS_ZUM_NETZ = {
   heizstab: (v) => -v.n("el_w"),
 };
 // Waerme: aktiv nach Quelle (bzw. beim Gebaeude nach seinem Heizkreis, wie das alte Bild: Mischer-Soll > 0,5)
+// HAUS_STICH_V1: Plaetze mit eigenem Strom-Stich, die Haus gesamt (Rolle w des Hauses) enthalten kann
+const HAUS_DOPPELT_PLATZ = new Set(["waermepumpe", "heizstab", "auto"]);
 const FLUSS_WAERME = {
   waermepumpe: (q) => wpLaeuft(q),
   heizstab: (q) => q.n("el_w") > SCHWELLE_WORT_GERAET_W,
@@ -1744,6 +1771,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     return {
       hf: def ? def.hf : null,
       hat: (f) => !!(d.rollen[f] && self._ids(d.rollen[f]).length),
+      aus: (eid) => ((self._hass && self._hass.states) || {})[eid] || null,   // WW_REICHT_V1: eine feste eigene Ausgabe (Katalog eigen), z. B. der Plan
       w: w,
       st: (f) => w(f).st,
       n: (f) => { const x = w(f); return x.st === "ok" ? x.n : NaN; },
@@ -3036,9 +3064,10 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       }
       return { p: p, farbe: farbe || "blau", akku: akku };
     }
-    if (k.nach === "#haus") {
+    if (k.nach === "#haus") {   // HAUS_STICH_V1: ohne die Geraete, die Haus gesamt schon enthaelt und die einen eigenen Stich haben
       const x = this._ansicht("#haus");
-      return { p: x ? this._stand(x).p : NaN, farbe: "blau" };
+      const hw = x ? this._stand(x).p : NaN;
+      return { p: isFinite(hw) ? Math.max(0, hw - this._hausDoppelt(x, k, hw)) : NaN, farbe: "blau" };
     }
     if (k.seite === "waerme") {
       const q = this._ansicht(k.von), z = this._ansicht(k.nach);
@@ -3067,9 +3096,68 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     else if (platz === "auto") farbe = "violett";
     return { p: p, farbe: farbe, netz: platz === "netz", akku: platz === "hausakku" || platz === "zusatzakku" };
   }
-  _fluesse(betroffen) {
+  // HAUS_STICH_V1 (21.12.2026, Nutzer: "die Stromflussgrafik passt nicht"; gemessen: Haus gesamt 3,9 kW enthaelt die WP 2,0 kW, die ihren eigenen
+  // Stich hat -> die WP stand zweimal auf der Schiene, der Ausgleich unten stauchte alles, PV schien allein die WP zu speisen): Leistung (W), die
+  // der Stich "Verbrauch" weglassen muss = Summe der Strom-Stiche von WP, Heizstab und Auto, die in Haus gesamt schon stecken. Woher das
+  // bekannt ist: 1. der Grundlast-Rechner nennt in teile.abzug_je, was er von Haus gesamt abzieht (Schluessel der Rolle) -- genau das steckt
+  // darin; 2. ohne ihn die Bilanz der Schiene: abziehen, wenn Haus gesamt ohne die Geraete besser zu dem passt, was die anderen Stiche
+  // einspeisen. Unbekannt -> 0 (wie vorher).
+  _hausDoppelt(x, hk, hw) {
+    if (!(x.ding.rollen.w && this._ids(x.ding.rollen.w).length)) return 0;   // ohne Rolle w: Summe der Haus-Geraete, nie mit WP/Heizstab/Auto
+    const eigen = [];
     for (const k of this._kanten) {
-      if (betroffen && !betroffen.has(k.von) && !betroffen.has(k.nach) && !(k.gruppe && k.gruppe.glieder.some((m) => betroffen.has(m.id)))) {
+      if (k === hk || k.seite !== "strom" || k.gruppe || k.feld) continue;
+      const id = k.von === "hausnetz" ? k.nach : k.nach === "hausnetz" ? k.von : null;
+      const a = id ? this._ansicht(id) : null;
+      if (!a || !a.ding || !HAUS_DOPPELT_PLATZ.has(a.ding.platz)) continue;
+      const z = this._flussZustand(k);
+      const zieht = k.von === "hausnetz" ? z.p : -z.p;   // was das Geraet aus der Schiene nimmt
+      if (isFinite(zieht) && zieht > 0) eigen.push({ ding: a.ding, w: zieht });
+    }
+    if (!eigen.length) return 0;
+    const je = this._hausAbzugJe(x);
+    if (je) {
+      let w = 0;
+      for (const e of eigen) {
+        const r = e.ding.rollen || {};
+        if (Object.keys(r).some((f) => r[f] && typeof r[f].schluessel === "string" && Object.prototype.hasOwnProperty.call(je, r[f].schluessel))) w += e.w;
+      }
+      return w;
+    }
+    // 2. Bilanz: was alle anderen Stiche (ohne Verbrauch) netto einspeisen, muss der Verbrauch nehmen
+    // (nur mit gemessenem Netz: ohne Netz-Stich fehlt der Bilanz eine Quelle)
+    let rest = 0, netz = false;
+    for (const k of this._kanten) {
+      if (k === hk || k.seite !== "strom" || k.inGruppe || (k.von !== "hausnetz" && k.nach !== "hausnetz")) continue;
+      const z = this._flussZustand(k);
+      if (!isFinite(z.p)) return 0;
+      if (z.netz) netz = true;
+      rest += k.nach === "hausnetz" ? z.p : -z.p;
+    }
+    if (!netz) return 0;
+    const g = eigen.reduce((a, e) => a + e.w, 0);
+    if (hw < g) return 0;   // kleiner als die Geraete: kann sie nicht enthalten
+    return Math.abs(rest - (hw - g)) < Math.abs(rest - hw) ? g : 0;
+  }
+  // teile.abzug_je des Grundlast-Rechners (Rolle grundlast des Hauses), ohne die Haus-Geraete ("verbraucher ..."); null, wenn nicht lesbar
+  _hausAbzugJe(x) {
+    if (!x.ding.rollen.grundlast || !this._ids(x.ding.rollen.grundlast).length) return null;
+    const gl = this._wert(x.ding, "grundlast");
+    if (gl.st !== "ok") return null;
+    const o = ((this._hass && this._hass.states) || {})[gl.eid];
+    const at = (o && o.attributes) || {};
+    const je = at.teile && at.teile.abzug_je;
+    if (!je || typeof je !== "object" || Array.isArray(je) || String(at.status || "").indexOf("AUSFALL") >= 0) return null;
+    const o2 = {};
+    for (const k of Object.keys(je)) if (k.indexOf("verbraucher ") !== 0) o2[k] = je[k];
+    return o2;
+  }
+  _fluesse(betroffen) {
+    // HAUS_STICH_V1: der Stich Verbrauch haengt auch an den anderen Strom-Stichen -- neu, sobald einer von ihnen betroffen ist
+    const stromNeu = !!betroffen && this._kanten.some((k) => k.seite === "strom" && k.nach !== "#haus" && (betroffen.has(k.von) || betroffen.has(k.nach)
+      || (k.gruppe && k.gruppe.glieder.some((m) => betroffen.has(m.id)))));
+    for (const k of this._kanten) {
+      if (betroffen && !(stromNeu && k.nach === "#haus") && !betroffen.has(k.von) && !betroffen.has(k.nach) && !(k.gruppe && k.gruppe.glieder.some((m) => betroffen.has(m.id)))) {
         // Waerme-Kanten haengen an beiden Enden; Strom an seinem Ding -- beides ist von/nach
         continue;
       }
@@ -3382,6 +3470,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const felder = Object.keys(d.rollen).filter((f) => this._ids(d.rollen[f]).length);
       felder.sort((a, b) => (a === x.def.hf ? -1 : b === x.def.hf ? 1 : 0));
       for (const f of felder) {
+        if (f === "plan") continue;   // WW_REICHT_V1: der Plan traegt nur das Wort der Kachel, kein eigener Wert
         const r = d.rollen[f];
         const ids = this._ids(r);
         const name = d === x.ding ? (r.anzeige || r.schluessel || f) : (d.name || d.text || d.id);

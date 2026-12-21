@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V42, 21.12.2026, App 0.37.0, Paket 32: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1); davor APP_START_V41, 21.12.2026, App 0.36.0, Paket 31: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1); davor APP_START_V40, 21.12.2026, App 0.35.0, Paket 30: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1); davor APP_START_V39, 20.12.2026, App 0.34.0, Paket 29: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48; davor APP_START_V38, 20.12.2026, App 0.33.0, Paket 28: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47); davor APP_START_V37, 20.12.2026, App 0.32.0, Paket 27: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45; davor APP_START_V36, 20.12.2026, App 0.31.0, Paket 26: Warmwasser als eigener Speicher im Plan (Verteiler V149, Katalog V44); davor APP_START_V35, 20.12.2026, App 0.30.0, Paket 25: Rahmen fuer evcc im Lauf der App (EVCC_RAHMEN_APP_V1), Motor V26; davor APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V43, 21.12.2026, App 0.38.0, Paket 34: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154); davor APP_START_V42, 21.12.2026, App 0.37.0, Paket 32: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1); davor APP_START_V41, 21.12.2026, App 0.36.0, Paket 31: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1); davor APP_START_V40, 21.12.2026, App 0.35.0, Paket 30: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1); davor APP_START_V39, 20.12.2026, App 0.34.0, Paket 29: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48; davor APP_START_V38, 20.12.2026, App 0.33.0, Paket 28: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47); davor APP_START_V37, 20.12.2026, App 0.32.0, Paket 27: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45; davor APP_START_V36, 20.12.2026, App 0.31.0, Paket 26: Warmwasser als eigener Speicher im Plan (Verteiler V149, Katalog V44); davor APP_START_V35, 20.12.2026, App 0.30.0, Paket 25: Rahmen fuer evcc im Lauf der App (EVCC_RAHMEN_APP_V1), Motor V26; davor APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
 fuer den Waechter V13) und Zugaenge ohne Datei (konfig_datei, ZUGANG_APP_V1); sonst Marke der Fassung. Vorher APP_START_V29, 19.12.2026, App 0.24.0, Paket 20b: Marke der Fassung -- Motor V21
 ERNEUERN_APP_V1 und Werkzeug ERNEUERN_V1 erneuern den Schalt-Test eines eingeschalteten Geraets; start.py selbst unveraendert. Vorher APP_START_V28, 19.12.2026, App 0.23.0, Paket 20a P1; Schalter UEBERNAHME_APP unten,
 Rueckweg sed auf False -- dann wie V27):
@@ -424,7 +424,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V42'   # V42 Paket 32 (App 0.37.0: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1)); V41 Paket 31 (App 0.36.0: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1)); V40 Paket 30 (App 0.35.0: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1)); V39 Paket 29 (App 0.34.0: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48); V38 Paket 28 (App 0.33.0: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47)); V37 Paket 27 (App 0.32.0: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45); V36 Paket 26 (App 0.31.0: Verteiler V149 WW_SPEICHER_V1, Katalog V44); V35 Paket 25 (App 0.30.0: Rahmen fuer evcc im Lauf der App, Motor V26); V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V43'   # V43 Paket 34 (App 0.38.0: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154)); V42 Paket 32 (App 0.37.0: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1)); V41 Paket 31 (App 0.36.0: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1)); V40 Paket 30 (App 0.35.0: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1)); V39 Paket 29 (App 0.34.0: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48); V38 Paket 28 (App 0.33.0: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47)); V37 Paket 27 (App 0.32.0: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45); V36 Paket 26 (App 0.31.0: Verteiler V149 WW_SPEICHER_V1, Katalog V44); V35 Paket 25 (App 0.30.0: Rahmen fuer evcc im Lauf der App, Motor V26); V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -776,7 +776,8 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
     for w, dirs, files in os.walk(data_dir):
         marker += sum(1 for f in files + dirs if f == 'SCHARF_OK'   # Zweitpruefer e3412d KANN-3: auch als Ordner/Verweis (motor.py: os.path.exists)
                       and not (STELLEN and f in files and abgeleitet_rel(os.path.join(w, f), os.path.join(data_dir, 'kette'))))   # APP_T4_V5: nur fremde Marker
-        if os.path.basename(w) == 'stellweg_test' and (files or dirs) and not t4_geraete_tests(w, files, dirs, data_dir, g_ger):   # GERAETE_T4_V1
+        if os.path.basename(w) == 'stellweg_test' and (files or dirs) and not t4_geraete_tests(w, files, dirs, data_dir, g_ger,   # GERAETE_T4_V1
+                                                                                               list(g_ein) + ([STELLWEG_APP] if eingerichtet else [])):   # TEST_EIGEN_V1
             tests += 1
     if marker:
         g.append('%d Marker-Dateien SCHARF_OK unter %s' % (marker, data_dir))
@@ -1716,6 +1717,19 @@ TOR_GERAETE_AB = 5                                       # schreibtor.py ab V5 (
 _GERAETE_MARKER = re.compile(r'^treiber/([a-z0-9_]{1,60})/SCHARF_OK\Z')
 GERAETE_MERKER = 'geraete_marker.json'                   # unter /data (ausserhalb des Kettenheims): welche Marker die App angelegt hat
 GERAETE_TEST_KONFIG = 'stellweg_test'                    # GERAETE_TEST_KONFIG_V1: Berichte der Geraete-Tests im Konfigurationsordner (dorthin legt sie der Betreiber)
+TEST_EIGEN = True   # TEST_EIGEN_V1 (APP_START_V43, Paket 34): die App faehrt den Stellweg-Test von d2, hausakku und ladeziel (Steller eigen) selbst und erneuert ihn.
+                    # Rueckweg: sed -i 's/^TEST_EIGEN = True/TEST_EIGEN = False/' start.py (kein Test der App; T4 nimmt die Berichte dann nicht mehr hin)
+TEST_EIGEN_SKRIPT = 'werkzeug/stellweg_test'             # im Kettenheim (code der Stuetze, STUETZE_BILDEN_V13)
+TEST_EIGEN_ORDNER_REL = 'einrichtung/stellweg_test'      # Berichte des Werkzeugs im Kettenheim (BERICHT_VORGABE = ~/einrichtung/stellweg_test)
+TEST_EIGEN_AB_TAGE = 21                                  # ab diesem Alter des juengsten bestandenen Tests (oder ohne einen) faehrt die App ihn neu; er gilt 30 Tage
+TEST_EIGEN_FENSTER = {'d2': (10, 16), 'ladeziel': (10, 16), 'hausakku': (17, 22)}   # Ortsstunden [ab, bis); Hausakku: die Wirkungsprobe braucht Entladung > 200 W
+TEST_EIGEN_MINUTE = 11                                   # nur zu Minute % 15 == 11: nach der Kette (Fenster 7-10). Der Test laeuft 3-14 min im Faden des
+                                                         # Stellers und haelt die Kettensperre: Manager-Laeufe dieser Minuten entfallen (die Manager stehen
+                                                         # waehrend des Tests ohnehin still, test.json), die Kette des naechsten Viertels wartet auf die Sperre
+TEST_EIGEN_ABSTAND_S = 3600                              # hoechstens ein Versuch je Stellweg und Stunde
+TEST_EIGEN_FEHL_S = 4 * 3600                             # nach einem nicht bestandenen Test erst wieder nach 4 h (Zweitpruefer 7: der Test haelt den Steller an)
+TEST_EIGEN_ZEIT_S = 900                                  # Zeitlimit des Werkzeugs: Gesamtfrist 600 s + Zurueckstellen 240 s < test.json bis (15 min)
+TEST_EIGEN_MAX_B = 262144
 TESTS_VERWORFEN = True   # TESTS_VERWORFEN_V1 (APP_START_V20 Nachbesserung). Rueckweg: sed -i 's/^TESTS_VERWORFEN = True/TESTS_VERWORFEN = False/' start.py
 TOR_WNAMEN_AB = 4                                        # schreibtor.py ab V4 (WNAMEN_V1) kennt das Ziel 'wnamen' (--waechter-namen)
 
@@ -2069,6 +2083,102 @@ def geraete_tests_holen(stellwege, konfig=None, ziel=None):
     return n
 
 
+def test_eigen_best(sw, jetzt=None, ordner=None):
+    """TEST_EIGEN_V1: mtime des juengsten bestandenen Tests von sw mit Steller eigen in /data/einrichtung/stellweg_test (Vertrag wie motor.py
+    _test_best: Fassung STELLWEG_TEST_V1, ergebnis bestanden, mtime -300 s .. 30 Tage) -> float oder None. Wirft nie."""
+    z, jetzt = ordner or GERAETE_TEST_ORDNER, time.time() if jetzt is None else jetzt
+    best = None
+    try:
+        namen = sorted(os.listdir(z))
+    except OSError:
+        return None
+    for f in namen:
+        if not f.endswith('_%s_bericht.json' % sw):
+            continue
+        try:
+            st_ = os.lstat(os.path.join(z, f))
+            if not stat.S_ISREG(st_.st_mode) or st_.st_size > TEST_EIGEN_MAX_B:
+                continue
+            with open(os.path.join(z, f), 'rb') as fh:
+                B = json.loads(fh.read(TEST_EIGEN_MAX_B + 1).decode('utf-8'))
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+        if (isinstance(B, dict) and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('stellweg') == sw and B.get('steller') == 'eigen'
+                and B.get('ergebnis') == 'bestanden' and -GERAETE_TEST_VOR_S <= jetzt - st_.st_mtime <= GERAETE_TEST_TAGE * 86400):
+            best = st_.st_mtime if best is None or st_.st_mtime > best else best
+    return best
+
+
+def test_eigen_faellig(sw, lt, jetzt, versuch=None, best=None, abstand=None):
+    """TEST_EIGEN_V1 (rein): ist der Test von sw jetzt dran? Minute % 15 == TEST_EIGEN_MINUTE, Ortsstunde im Fenster, kein Versuch in der letzten
+    Stunde, der juengste bestandene Test fehlt oder ist mindestens TEST_EIGEN_AB_TAGE alt. -> (bool, Grund)"""
+    f_ = TEST_EIGEN_FENSTER.get(sw)
+    if f_ is None:
+        return False, 'kein Test der App fuer %s' % sw
+    if lt.tm_min % 15 != TEST_EIGEN_MINUTE:
+        return False, 'nicht die Minute'
+    if not f_[0] <= lt.tm_hour < f_[1]:
+        return False, 'ausserhalb %d-%d Uhr' % f_
+    if versuch is not None and jetzt - versuch < (TEST_EIGEN_ABSTAND_S if abstand is None else abstand):
+        return False, 'letzter Versuch vor %.0f min' % ((jetzt - versuch) / 60.0)
+    if best is not None and jetzt - best < TEST_EIGEN_AB_TAGE * 86400:
+        return False, 'bestanden vor %.0f Tagen' % ((jetzt - best) / 86400.0)
+    return True, 'kein bestandener Test' if best is None else 'Test %.0f Tage alt' % ((jetzt - best) / 86400.0)
+
+
+def test_eigen_holen(sw, ziel=None, kette=None, seit=None):
+    """TEST_EIGEN_V1: die bestandenen Berichte von sw (Steller eigen) aus dem Kettenheim (TEST_EIGEN_ORDNER_REL, nur <stempel>_<sw>_bericht.json,
+    einfache Datei bis 256 kB, Fassung STELLWEG_TEST_V1, ergebnis bestanden) nach /data/einrichtung/stellweg_test (atomar, mtime der Quelle) --
+    dort liest sie der Motor (test_bestanden). Nie einem Verweis folgen (auch kein Elternglied), nie blockieren (FIFO). seit: nur Berichte mit
+    mtime >= seit (dieser Lauf; Zweitpruefer 3: ein alter oder fremd abgelegter Bericht zaehlt nicht). -> Zahl der neuen. Wirft nie."""
+    z = ziel or GERAETE_TEST_ORDNER
+    q = os.path.join(kette or KETTE, TEST_EIGEN_ORDNER_REL)
+    muster = re.compile(r'^[0-9]{8}_[0-9]{6}_%s_bericht\.json\Z' % re.escape(sw))
+    try:
+        if os.path.islink(q) or not os.path.isdir(q) or os.path.realpath(q) != os.path.join(os.path.realpath(kette or KETTE), TEST_EIGEN_ORDNER_REL):
+            return 0
+        namen = sorted(os.listdir(q))
+    except OSError:
+        return 0
+    n = 0
+    try:   # ein Rest eines abgebrochenen Schreibens in /data haelt sonst T4 an (Zweitpruefer 4)
+        for f in os.listdir(z):
+            if muster.match(f[:-4]) and f.endswith('.neu') and stat.S_ISREG(os.lstat(os.path.join(z, f)).st_mode):
+                os.remove(os.path.join(z, f))
+    except OSError:
+        pass
+    for f in namen:
+        if not muster.match(f):
+            continue
+        try:
+            fd = os.open(os.path.join(q, f), os.O_RDONLY | _O_HEIM)   # O_NOFOLLOW, O_NONBLOCK (Zweitpruefer 1: ein FIFO blockiert nie)
+            with os.fdopen(fd, 'rb') as fh:
+                st_ = os.fstat(fh.fileno())
+                if not stat.S_ISREG(st_.st_mode) or st_.st_size > TEST_EIGEN_MAX_B or st_.st_nlink != 1 or (seit is not None and st_.st_mtime < seit):
+                    continue
+                b = fh.read(TEST_EIGEN_MAX_B + 1)
+            B = json.loads(b.decode('utf-8'))
+            if not (isinstance(B, dict) and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('stellweg') == sw and B.get('steller') == 'eigen'
+                    and B.get('ergebnis') == 'bestanden'):
+                continue
+            zp = os.path.join(z, f)
+            try:
+                zs = os.lstat(zp)
+                if stat.S_ISREG(zs.st_mode) and int(zs.st_mtime) == int(st_.st_mtime) and open(zp, 'rb').read(TEST_EIGEN_MAX_B + 1) == b:
+                    continue
+            except OSError:
+                pass
+            os.makedirs(z, exist_ok=True)
+            with open(zp + '.neu', 'wb') as fh:
+                fh.write(b)
+            os.utime(zp + '.neu', (st_.st_mtime, st_.st_mtime))
+            os.replace(zp + '.neu', zp)
+            n += 1
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+    return n
+
+
 def geraete_tor_noetig(ad=None):
     """RUECKZUG_V1: braucht der Rueckzug das Schreibtor (eigener Standort mit einem Geraet mit Steller ha_profil -- auch mit Schalter aus)? Wirft nie."""
     if not GERAETE_TREIBER:
@@ -2108,11 +2218,23 @@ def t4_geraete(anlage_dir, d):
     return sorted({e['stellweg'] for e in (T or {}).get('geraete') or [] if e.get('app') and e['stellweg'] not in ns} | set(ev))
 
 
-def t4_geraete_tests(w, files, dirs, data_dir, g_ger):
+def t4_geraete_tests(w, files, dirs, data_dir, g_ger, g_eigen=()):
     """GERAETE_T4_V1: liegt im Ordner w nur, was Stellweg-Tests der Geraete-Stellwege g_ger hinterlassen (in data_dir/einrichtung/stellweg_test,
-    einfache Dateien *_<stellweg>_bericht.json|bericht.txt|sicherung.json)? -> bool"""
-    if not g_ger or dirs or os.path.realpath(w) != os.path.realpath(os.path.join(data_dir, 'einrichtung', 'stellweg_test')):
+    einfache Dateien *_<stellweg>_bericht.json|bericht.txt|sicherung.json)? -> bool. TEST_EIGEN_V1: dazu die Tests der App an d2/hausakku/ladeziel
+    (g_eigen, nur die eingerichteten) -- in data_dir/einrichtung/stellweg_test und im Kettenheim (data_dir/kette/einrichtung/stellweg_test, dort auch
+    *_ausgabe.txt des Werkzeugs)."""
+    ke_ = os.path.realpath(w) == os.path.realpath(os.path.join(data_dir, 'kette', TEST_EIGEN_ORDNER_REL)) if TEST_EIGEN else False
+    g_ger = list(g_ger) + ([s_ for s_ in g_eigen if s_ in TEST_EIGEN_FENSTER] if TEST_EIGEN else [])
+    if ke_:
+        g_ger = [s_ for s_ in g_eigen if s_ in TEST_EIGEN_FENSTER]
+    if not g_ger or dirs or not (ke_ or os.path.realpath(w) == os.path.realpath(os.path.join(data_dir, 'einrichtung', 'stellweg_test'))):
         return False
+    if ke_:
+        muster = re.compile(r'^[0-9]{8}_[0-9]{6}_(?:%s)_(?:bericht\.json|bericht\.txt|sicherung\.json|ausgabe\.txt)(?:\.neu)?\Z' % '|'.join(re.escape(x) for x in g_ger))   # .neu: Rest eines abgebrochenen Schreibens (Zweitpruefer 4)
+        try:
+            return all(muster.match(f) and stat.S_ISREG(os.lstat(os.path.join(w, f)).st_mode) for f in files)
+        except OSError:
+            return False
     muster = re.compile(r'^[A-Za-z0-9_.+-]+_(?:%s)_(?:bericht\.json|bericht\.txt|sicherung\.json)\Z' % '|'.join(re.escape(x) for x in g_ger))
     try:
         return all(muster.match(f) and stat.S_ISREG(os.lstat(os.path.join(w, f)).st_mode) for f in files)
@@ -3848,6 +3970,7 @@ class Schatten:
         self.gen24 = {'an': False, 'grund': 'Schreibtor noch nicht gestartet'}   # GRUPPE_GEN24_V1: Gen24-Ziel des Schreibtors beim letzten Start
         self.flock_ok = None                                           # GRUPPE_GEN24_V1: flock -w im Abbild (einmal gemessen)
         self.stellt = False                                            # ZP S2: ein stellender Lauf haelt gerade die scharf-Datei
+        self.te = {}                                                   # TEST_EIGEN_V1: je Stellweg {versuch (epoch), letzt, rc, dauer_s, ergebnis, grund}
         self.le = {n_: {'seit': None, 'lauf': None, 'ausgelassen': 0, 'antritt': False, 'raeumen': False, 'offen': None, 'nachholen_um': 0.0,
                         'hindernisse': ['schalter'], 'grund': None, 'erfolg': False} for n_ in SCHREIBER_NAMEN}   # LESER_V1 je Schreiber
         self.le_schalter = (False, [], None)                          # LESER_V1: (datei da, an, Grund) beim letzten Blick
@@ -4587,6 +4710,8 @@ class Schatten:
                     if GRUPPE:   # GRUPPE_GEN24_V1: die Takte der Gruppe in dieser Minute, nach d2
                         self.gruppe_minute(lt)
                         self.gen24_anmeldeprobe(lt)   # ANMELDEPROBE_V1
+                    if TEST_EIGEN and not self.stopp.is_set():   # TEST_EIGEN_V1: nach d2 und der Gruppe (deren Lage ist frisch)
+                        self.test_eigen_minute(lt)
                     if LESER and not self.stopp.is_set():   # LESER_V1 (3a): nach d2, Gruppe und Anmeldeprobe, VOR dem Kern
                         self.leser_minute(lt)
                     if KERN and not self.stopp.is_set():   # KERN_SCHATTEN_V1: nach den Stellern
@@ -4740,6 +4865,15 @@ class Schatten:
                                               'schreibtor': t_ if isinstance(t_, dict) else None}}}
             if GRUPPE:   # GRUPPE_GEN24_V1: je Stellweg der Gruppe wie d2, dazu 'gruppe'
                 self.gruppe_auskunft(d, t_)
+            if TEST_EIGEN:   # TEST_EIGEN_V1: die Tests der App je Stellweg (letzter Versuch, Ergebnis, juengster bestandener, faellig ab)
+                te_ = {}
+                for s_ in TEST_EIGEN_FENSTER:
+                    b_ = test_eigen_best(s_)
+                    te_[s_] = dict((k_, v_) for k_, v_ in (self.te.get(s_) or {}).items() if k_ != 'versuch')
+                    te_[s_].update(bestanden_am=datetime.datetime.fromtimestamp(b_).astimezone().isoformat(timespec='seconds') if b_ else None,
+                                   faellig_ab=datetime.datetime.fromtimestamp(b_ + TEST_EIGEN_AB_TAGE * 86400).astimezone().isoformat(timespec='seconds') if b_ else 'jetzt',
+                                   fenster='%d-%d Uhr' % TEST_EIGEN_FENSTER[s_])
+                d['tests_eigen'] = te_
             if GERAETE_TREIBER and (self.ge.get('lage') or {}).get('zeigen'):   # GERAETE_TREIBER_V1: nur mit Geraeten oder Schalter an
                 d['geraete'] = dict(self.ge['lage'], lauf=self.ge.get('lauf'), ausgelassen=self.ge['ausgelassen'], laeufe=self.ge['laeufe'])
                 d['geraete'].pop('zeigen', None)
@@ -5320,6 +5454,119 @@ class Schatten:
                        'ruecksetzen': self.rs}   # RUECKSETZEN_V1
 
     # ---- KERN_SCHATTEN_V1 (APP_START_V10): modell, lernen, grundlast im Schatten -- eigenes Heim, kein MQTT, kein Schreibtor, HA nur ueber das Lesetor
+    # ---- TEST_EIGEN_V1 (APP_START_V43, Paket 34): Stellweg-Tests von d2, hausakku und ladeziel in der App (Werkzeug werkzeug/stellweg_test.py)
+    def test_eigen_kandidaten(self):
+        """TEST_EIGEN_V1: die Stellwege, die die App gerade stellt (Lage des letzten Laufs scharf) -- nur sie testet sie selbst. Wirft nie."""
+        try:
+            k = []
+            if STELLEN and (self.st.get('lage') or {}).get('scharf'):
+                k.append(STELLWEG_APP)
+            G = (self.gr.get('lage') or {}).get('stellwege') or {} if GRUPPE else {}
+            k += [s_ for s_ in GRUPPE_KENNT if (G.get(s_) or {}).get('scharf')]
+            return [s_ for s_ in k if s_ in TEST_EIGEN_FENSTER]
+        except Exception:   # noqa: BLE001
+            return []
+
+    def test_eigen_minute(self, lt):
+        """TEST_EIGEN_V1: je Minute (Faden des Stellers): hoechstens EIN faelliger Test (test_eigen_faellig), dann neue Berichte uebernehmen. Wirft nie."""
+        try:
+            jetzt = time.time()
+            for sw in self.test_eigen_kandidaten():
+                t_ = self.te.get(sw) or {}
+                ok_, g_ = test_eigen_faellig(sw, lt, jetzt, t_.get('versuch'), test_eigen_best(sw, jetzt),
+                                             TEST_EIGEN_FEHL_S if t_.get('ergebnis') == 'nicht bestanden' else TEST_EIGEN_ABSTAND_S)
+                if ok_:
+                    self.test_eigen_lauf(sw, g_)   # versuch setzt der Lauf erst, wenn das Werkzeug startet (Zweitpruefer 7)
+                    return
+        except Exception as x:   # noqa: BLE001
+            self.melde('test_eigen', 'TEST Stellweg-Test der App: %s' % type(x).__name__)
+
+    def test_eigen_lauf(self, sw, warum):
+        """TEST_EIGEN_V1: ein Stellweg-Test von sw -- unter der Sperre (kein Manager laeuft zugleich; das Werkzeug haelt den Manager ueber
+        treiber/<sw>/test.json still), nur wenn (a)-(d) wie vor einem Lauf gelten, mit derselben Umgebung wie der Manager (Lesetor, Schreibtor, beim
+        Gen24 dessen Ziel) und der scharf-Datei NUR fuer sw, solange das Werkzeug laeuft. Danach die bestandenen Berichte nach /data. Wirft nie."""
+        rec = {'letzt': jetzt_iso(), 'warum': warum, 'rc': None, 'dauer_s': 0.0, 'ergebnis': None, 'grund': None}
+        if not self.kette_sperre.acquire(timeout=MANAGER_WARTE_S):
+            rec['grund'] = 'ausgelassen: ein anderes Skript lief laenger als %d s' % MANAGER_WARTE_S
+            self.te.setdefault(sw, {}).update(rec)
+            return
+        try:
+            gr_ = []
+            if sw == STELLWEG_APP:
+                L = self.stellen_lage()
+                if not L['scharf']:
+                    gr_.append(L.get('grund') or 'd2 nicht scharf')
+                ok_c, g_c, _sp = lage_motor(DATA)
+                if ok_c:
+                    ok_d, info_d = lage_rechner(self.host, self.port)
+                    if not ok_d:
+                        gr_.append('Rechner: %s' % (info_d or {}).get('grund'))
+                elif g_c:
+                    gr_.append(g_c)
+            else:
+                G = self.gruppe_lage()
+                if not (G['stellwege'].get(sw) or {}).get('scharf'):
+                    gr_.append((G['stellwege'].get(sw) or {}).get('grund') or '%s nicht scharf' % sw)
+                elif not (((self.gr.get('lage') or {}).get('stellwege') or {}).get(sw) or {}).get('scharf'):   # Zweitpruefer 9: der letzte Lauf der Gruppe
+                    gr_.append('%s im letzten Lauf der Gruppe nicht scharf' % sw)                               # (Uebernahme, Save-once) zaehlt mit
+                else:
+                    g_u = self.gruppe_uebernahme()
+                    if g_u:
+                        gr_.append(g_u)
+                    elif sw == 'hausakku' and not original_da():
+                        gr_.append('keine Sicherung %s im Kettenheim (Save-once)' % GRUPPE_ORIGINAL)
+                    elif not self.flock_pruefen():
+                        gr_.append('flock ohne -w im Abbild')
+                ok_c, g_c, _sp = lage_motor_sw(DATA, sw)
+                if not ok_c:
+                    gr_.append(g_c)
+                elif not gr_:
+                    ok_d, info_d = lage_rechner_gruppe(self.host, port=self.port)   # Schluesselwort: der Ausdruck bleibt eindeutig fuer die Mutanten der Gruppe
+                    if not ok_d:
+                        gr_.append('Rechner: %s' % (info_d or {}).get('grund'))
+            if not os.path.isfile(os.path.join(KETTE, TEST_EIGEN_SKRIPT + ".py")):
+                gr_.append('%s.py fehlt im Kettenheim (Stuetze)' % TEST_EIGEN_SKRIPT)
+            if gr_:
+                rec['grund'] = ('kein Test: %s' % '; '.join(str(x) for x in gr_))[:300]
+                return
+            env = skript_umgebung(self.tz, self.ids)
+            env.pop('ES_SCHATTEN', None)   # der Test stellt -- kein Schatten
+            env['SCHREIB_URL'] = 'http://127.0.0.1:%d' % SCHREIBTOR_PORT
+            if sw in GRUPPE_KENNT:
+                env['GEN24_TOR'] = 'http://127.0.0.1:%d' % SCHREIBTOR_PORT
+            try:
+                os.close(_heim_ordner_fd(TEST_EIGEN_ORDNER_REL, anlegen=True))
+                if self.ids:
+                    heim_dem_nutzer(self.ids)   # der Test schreibt seinen Bericht ins Kettenheim
+                self.melde('test_eigen', 'TEST Stellweg-Test %s beginnt (%s)' % (sw, warum), immer=True)
+                scharf_datei_schreiben('Stellweg-Test %s' % sw, stellwege=[sw], bis_s=TEST_EIGEN_ZEIT_S + GRUPPE_BIS_PLUS_S)
+            except Exception as x:   # noqa: BLE001
+                scharf_datei_weg()
+                rec['grund'] = 'scharf-Datei nicht angelegt (%s)' % type(x).__name__
+                return
+            try:
+                self.stellt = True
+                t0_ = time.time()
+                rec['versuch'] = t0_
+                rc, dauer = self.skript(TEST_EIGEN_SKRIPT, TEST_EIGEN_ZEIT_S, 'einrichtung/stellweg_test_%s.log' % sw, 'a', (), ('--stellweg', sw, '--ausfuehren'), env=env)
+            finally:
+                self.stellt = False
+                scharf_datei_weg()   # das Schreibtor ist nur offen, solange das Werkzeug laeuft
+            n = test_eigen_holen(sw, seit=t0_ - 2) if rc == 0 else 0   # Zweitpruefer 3: nur Berichte dieses Laufs, nur bei rc 0
+            rec.update(rc=rc if isinstance(rc, int) else None, dauer_s=dauer, neu=n,
+                       ergebnis='bestanden' if (rc == 0 and n) else 'nicht bestanden',
+                       grund=None if (rc == 0 and n) else ('rc %s' % rc if rc != 0 else 'kein neuer bestandener Bericht'))
+            self.melde('test_eigen', 'TEST Stellweg-Test %s: %s (rc %s, %.0f s)' % (sw, rec['ergebnis'], rc, dauer or 0.0), immer=True)
+        except Exception as x:   # noqa: BLE001 -- nie in den Dienst hinein
+            scharf_datei_weg()
+            rec['grund'] = '%s: %s' % (type(x).__name__, str(x)[:120])
+        finally:
+            try:
+                self.te.setdefault(sw, {}).update(rec)
+            finally:
+                self.kette_sperre.release()   # Zweitpruefer 8: die Sperre geht in jedem Fall frei
+            self.stellen_auskunft()
+
     def kern_start(self):
         """beim Start des Schattens, vor dem Lesetor (kein Skript laeuft): Kernheim anlegen, das Kern-Paket einmal einlesen. Wirft nie."""
         try:

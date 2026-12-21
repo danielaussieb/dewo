@@ -1,3 +1,11 @@
+# ---------------- V153 (21.12.2026, HAUSHALT_POPUP_V1, doku BAU_2026-12-70): POPUP_PLAN_V1 ----------------
+# Ein Geraet einmal (start_planen/fernstart) mit ziel.profil (Name des Profils im bekannten Geraete-Popup, z. B. 'Geschirrspueler'; ohne profil, aber mit
+#   ziel.anmeldung_helfer -- der Anmelde-Schalter des Popups, gewaehlt im Assistenten -- gilt der Name des Geraets als Profil) nimmt seinen Start
+#   aus der Empfehlung des Popups: ist es dort angemeldet (a['geraete'][profil] mit angemeldet True, vt_05 ger_eine im Fenster der Anmeldung, schon
+#   gemeinsam mit den anderen Angemeldeten gerechnet), so plant vt_09 'aus' bis zu diesem Start und 'gern' fuer den Lauf (zusatz start/ende/kosten_eur
+#   aus der Empfehlung) -- eine Wahrheit fuer Popup und Geraet. Ohne Start im Fenster (Fenster zu kurz): 'gern' ab jetzt. Die PV des Laufs geht vom
+#   Ueberschuss ab, bevor die anderen Geraete (TEILEN_V1) waehlen. Ohne ziel.profil oder ohne Anmeldung im Popup wie V152 (Motor-Anmeldung, eigene Suche).
+#   Rueckweg: sed -i 's/^_GT_POPUP = True/_GT_POPUP = False/' verteiler_teile/v153/vt_09_geraete.py (dann wie V152).
 # ---------------- V151 (20.12.2026, HAUSHALT_START_V1, doku BAU_2026-12-70): FERNSTART_PLAN_V1 + TEILEN_V1 ----------------
 # FERNSTART_PLAN_V1: ein Geraet mit ziel.modus fernstart (Start-Knopf in HA, Treiber FERNSTART_V1) plant genau wie start_planen (Zeilen aus/gern,
 #   zusatz start/ende/kosten_eur). TEILEN_V1: die angemeldeten Geraete (start_planen und fernstart) werden zusammen geplant -- das groesste (ziel.kwh)
@@ -70,6 +78,7 @@ _GT_ZWEI_VIERTEL = True   # GERAET_ZWEI_VIERTEL_V1 (V141)
 _GT_LADESCHALTER = True   # NACHLADEN_V1 (V141)
 _GT_EINMAL_MODI = ('start_planen', 'fernstart')   # FERNSTART_PLAN_V1 (V151): fernstart plant wie start_planen (Rueckweg: ('start_planen',))
 _GT_TEILEN = True   # TEILEN_V1 (V151). Rueckweg: sed -i 's/^_GT_TEILEN = True/_GT_TEILEN = False/' verteiler_teile/v151/vt_09_geraete.py (jedes Geraet allein wie V150)
+_GT_POPUP = True   # POPUP_PLAN_V1 (V153). Rueckweg: sed -i 's/^_GT_POPUP = True/_GT_POPUP = False/' verteiler_teile/v153/vt_09_geraete.py
 _EINMAL_PLAN = True   # EINMAL_PLAN_V1 (V140). Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v141/vt_09_geraete.py
 _GT_ANM_DATEI = 'anmeldung.json'     # EINMAL_PLAN_V1: <motor>/anmeldung.json (MOTOR_V16)
 _GT_ANM_FASSUNG = 'ANMELDUNG_V1'
@@ -269,26 +278,77 @@ def _gt_einmal_alle(E, out, a, anm):   # TEILEN_V1 (V151): die angemeldeten Gera
     for gid, _platz, g, fehler in _gt_geraete():
         name = g.get('stellweg') or (_GT_DING_VOR + str(gid))
         zi = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
-        if fehler is None and zi.get('art') == 'einmal' and zi.get('modus') in _GT_EINMAL_MODI and name in anm:
+        if fehler is None and zi.get('art') == 'einmal' and zi.get('modus') in _GT_EINMAL_MODI and (name in anm or _gt_popup(a, g) is not None):
             try:
                 k_ = float(zi.get('kwh') or 0.0)
             except (TypeError, ValueError):
                 k_ = 0.0
-            L.append((-k_, str(name), g))
-    L.sort(key=lambda x: (x[0], x[1]))
+            L.append((0 if _gt_popup(a, g) is not None else 1, -k_, str(name), g))   # POPUP_PLAN_V1: die Popup-Starts stehen fest, sie zuerst
+    L.sort(key=lambda x: (x[0], x[1], x[2]))
     belegt = [0.0] * len(out['q'])
     r = {}
-    for _k, name, g in L:
+    for _p, _k, name, g in L:
         try:
-            r[name] = _gt_einmal(E, out, a, g, anm[name], belegt)
+            r[name] = _gt_einmal(E, out, a, g, anm.get(name) or {'seit': None, 'fertig_bis': None}, belegt)
         except Exception as e_:
             r[name] = e_
     return r
 
 
+def _gt_popup(a, g):
+    """POPUP_PLAN_V1 (V153): die Empfehlung des Popups fuer dieses Geraet, wenn es dort angemeldet ist -> dict | None. Wirft nie."""
+    try:
+        z_ = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}
+        p_ = z_.get('profil')
+        if not p_ and isinstance(z_.get('anmeldung_helfer'), dict) and z_['anmeldung_helfer'].get('entity'):   # angemeldet ueber den Popup-Schalter: Profil = Name des Geraets
+            p_ = g.get('name')
+        if not _GT_POPUP or not isinstance(p_, str) or not p_ or not isinstance(a, dict):
+            return None
+        e_ = (a.get('geraete') or {}).get(p_)
+        return e_ if isinstance(e_, dict) and e_.get('angemeldet') is True else None
+    except Exception:
+        return None
+
+
+def _gt_popup_zeilen(out, g, e, belegt):
+    """POPUP_PLAN_V1 (V153): die Zeilen aus der Empfehlung e des Popups -- 'aus' bis zum Start, 'gern' fuer den Lauf; ohne Start 'gern' ab jetzt."""
+    z = g.get('ziel') or {}
+    q = out['q']; R = out['R']; n = len(q); q0 = q[0]
+    d_ = e.get('dauer_min')
+    dauer = float(d_) if isinstance(d_, (int, float)) and not isinstance(d_, bool) and d_ > 0 else _gt_wert(z.get('dauer_min', _GT_DAUER_MIN), 'ziel.dauer_min')
+    k_ = e.get('energie_kwh')
+    kwh = float(k_) if isinstance(k_, (int, float)) and not isinstance(k_, bool) and k_ >= 0 else _gt_wert(z.get('kwh'), 'ziel.kwh')
+    lq = max(1, int(math.ceil(dauer / 15.0 - 1e-9)))
+    e_q = kwh / lq
+    st_ = dt.datetime.fromisoformat(e['start']).astimezone(TZ) if isinstance(e.get('start'), str) and e.get('start') else None
+    if st_ is None or st_ < q0:
+        st_ = q0
+        gr = 'Start jetzt (Popup: %s)' % (e.get('kurz') or 'kein Start im Fenster')
+    else:
+        gr = 'Start %s laut Popup' % st_.strftime('%H:%M')
+    en_ = st_ + dt.timedelta(minutes=dauer)
+    ko_ = e.get('kosten_eur')
+    Z = {'start': iso(st_), 'ende': iso(en_), 'kosten_eur': round(float(ko_), 2) if isinstance(ko_, (int, float)) and not isinstance(ko_, bool) else None}
+    j = 0
+    while j < n and q[j] + dt.timedelta(minutes=15) <= st_:
+        j += 1
+    if belegt is not None and e.get('fest_quelle') not in ('laeuft', 'gelaufen'):   # TEILEN_V1: dieser Lauf nimmt seine PV aus dem Ueberschuss (Zweitpruefer: nicht, wenn er schon laeuft oder lief)
+        for k in range(j, min(n, j + lq)):
+            belegt[k] += min(e_q, max(0.0, float(R['export'][k]) - belegt[k]))
+    L = []
+    if st_ > q0:
+        L.append({'ab': iso(q0), 'bis': iso(st_), 'wort': 'aus', 'zusatz': dict(Z), 'grund': gr})
+    L.append({'ab': iso(st_), 'bis': iso(max(en_, st_ + dt.timedelta(minutes=15))), 'wort': 'gern', 'zusatz': dict(Z), 'grund': gr})
+    return L
+
+
 def _gt_einmal(E, out, a, g, anm, belegt=None):
     """EINMAL_PLAN_V1: die Zeilen eines Geraets start_planen mit Anmeldung anm -> [Zeile, ...]. Rein (bis auf die Uhr des Plans).
-    TEILEN_V1 (V151): belegt (Liste je Viertel, kWh) -- die PV, die schon ein anderes angemeldetes Geraet nimmt; der gewaehlte Lauf traegt sich ein."""
+    TEILEN_V1 (V151): belegt (Liste je Viertel, kWh) -- die PV, die schon ein anderes angemeldetes Geraet nimmt; der gewaehlte Lauf traegt sich ein.
+    POPUP_PLAN_V1 (V153): im Popup angemeldet (ziel.profil) -> die Zeilen aus seiner Empfehlung."""
+    pe_ = _gt_popup(a, g)
+    if pe_ is not None:
+        return _gt_popup_zeilen(out, g, pe_, belegt)
     z = g.get('ziel') or {}
     q = out['q']; R = out['R']; pr = out['preis']
     n = len(q)
@@ -663,13 +723,13 @@ def geraet_absicht(E, out, a, sw):
                     anm = _gt_anmeldungen()   # einmal je Lauf, nur mit einem Geraet start_planen
                     if _GT_TEILEN:   # TEILEN_V1 (V151): alle angemeldeten zusammen, das groesste zuerst
                         teil = _gt_einmal_alle(E, out, a, anm)
-                if name in anm:
+                if name in anm or _gt_popup(a, g) is not None:   # POPUP_PLAN_V1 (V153): auch im Popup angemeldet
                     if _GT_TEILEN and name in teil:
                         if isinstance(teil[name], Exception):
                             raise teil[name]
                         s['zeilen'].extend(teil[name])
                     else:
-                        s['zeilen'].extend(_gt_einmal(E, out, a, g, anm[name]))
+                        s['zeilen'].extend(_gt_einmal(E, out, a, g, anm.get(name) or {'seit': None, 'fertig_bis': None}))
                 else:
                     s['zeilen'].append(_gt_zeile(out, 'frei', 'nicht angemeldet'))
             elif zi.get('art') == 'frist':   # FRIST_V1 (V147)

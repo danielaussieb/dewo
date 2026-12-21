@@ -982,6 +982,10 @@ def attrs(E, out, status, verletz):
     for k in ('pv', 'haushalt', 'netz', 'wp_el', 'wp_th', 'akku_ein', 'akku_aus', 'ohm', 'export', 'holz'):
         a[k + '_h'], z = stunden(out, k)
     a['zeiten_h'] = z
+    if out.get('ww') is not None:   # WW_WIRKT_V1 (V151): bis wann reicht das Warmwasser (None = ueber den Plan), ab welcher Temperatur, kommt das Holz-Signal von ihm
+        a['warmwasser'] = {'min_c': out['ww']['min_c'], 'reicht_bis': iso(out['ww']['unter']) if out['ww']['unter'] else None, 'holz': out['ww']['holz']}
+        if out['ww'].get('ersatz'): a['warmwasser']['geschaetzt'] = True   # WW_WIRKT_V1: Fuehler unlesbar -- keine Reichweite
+        if out['ww'].get('gekappt'): a['warmwasser']['min_gekappt'] = True   # WW_WIRKT_V1: Angabe min_c ueber dem Erreichbaren -- gerechnet mit 2 K darunter
     if out.get('holz_ladung') is not None: a['holz_ladung'] = out['holz_ladung']   # HOLZ_LADUNG_V1 (nur mit Schalter an)
     if E.get('stellschrauben'): a['stellschrauben'] = E['stellschrauben']   # STELLSCHRAUBEN_V1: eine Zeile < 120 B
     if NETZ_WP and out.get('wp_netz') is not None: a['wp_netz'] = out['wp_netz']   # NETZ_WP_V1: < 300 B (Leser: Waechter, Holz-Popup)

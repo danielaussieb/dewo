@@ -9,7 +9,7 @@
       },
       "stufe1": {
         "title": "\ud83c\udfe0 Was gibt es?",
-        "description": "{rekonf}Was gibt es bei dir? Wo nichts gefunden wurde, ist die erste Antwort schon gew\u00e4hlt ({offen}). Danach fragen wir nur das N\u00f6tige.\n\nZiel (heute nur best\u00e4tigen): {ziele}"
+        "description": "{rekonf}Was gibt es bei dir? Vorgew\u00e4hlt ist, was wir gefunden haben oder du schon gew\u00e4hlt hast \u2013 bitte pr\u00fcfen ({offen}). Danach fragen wir nur das N\u00f6tige.\n\nZiel (heute nur best\u00e4tigen): {ziele}"
       },
       "stufe2": {
         "title": "\ud83d\udd0e Genauer",
@@ -17,47 +17,47 @@
       },
       "strom": {
         "title": "\u2600\ufe0f Strom",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nNetz und PV. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nNetz und PV. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "speicher": {
         "title": "\ud83d\udd0b Speicher",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nAkkus. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nAkkus. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "auto": {
         "title": "\ud83d\ude97 Auto",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nAuto an der Wallbox. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nAuto an der Wallbox. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_waermepumpe": {
         "title": "\ud83d\udd25 W\u00e4rme: W\u00e4rmepumpe",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nW\u00e4rmepumpe. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nW\u00e4rmepumpe. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_puffer": {
         "title": "\ud83d\udd25 W\u00e4rme: Pufferspeicher",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nPufferspeicher. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nPufferspeicher. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_warmwasser": {
         "title": "\ud83d\udd25 W\u00e4rme: Warmwasser",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nWarmwasser. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nWarmwasser. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_heizstab": {
         "title": "\ud83d\udd25 W\u00e4rme: Heizstab",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizstab. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizstab. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_holzkessel": {
         "title": "\ud83d\udd25 W\u00e4rme: Holzkessel",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nHolzkessel. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nHolzkessel. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_solarthermie": {
         "title": "\ud83d\udd25 W\u00e4rme: Solarthermie",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nSolarthermie. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nSolarthermie. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_haus": {
         "title": "\ud83d\udd25 W\u00e4rme: Heizkreis Haus",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizkreis Haus. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizkreis Haus. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_nebengebaeude": {
         "title": "\ud83d\udd25 W\u00e4rme: Heizkreis Nebengeb\u00e4ude",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizkreis Nebengeb\u00e4ude. {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizkreis Nebengeb\u00e4ude. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "geraete": {
         "title": "\ud83d\udd0c Ger\u00e4te",
@@ -73,7 +73,7 @@
       },
       "steuerung": {
         "title": "\u2699\ufe0f Steuerung",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nWomit die Steuerung Ger\u00e4te einstellt (was du auf der Seite davor mit Ja beantwortet hast, Heizkurve, SG-Ready-Kontakt). {sicher} Der beste Vorschlag ist schon gew\u00e4hlt. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nWomit die Steuerung Ger\u00e4te einstellt (was du auf der Seite davor mit Ja beantwortet hast, Heizkurve, SG-Ready-Kontakt). {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "tarif": {
         "title": "\ud83d\udcb6 Strom: Preis und Verbrauch",

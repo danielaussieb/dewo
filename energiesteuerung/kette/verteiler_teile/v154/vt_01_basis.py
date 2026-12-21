@@ -2383,7 +2383,7 @@ WAERMESPEICHER_FUEHRUNG = ('platz', 'grenze', 'masse')
 WAERMESPEICHER_PLATZ = {'puffer': 'platz', 'warmwasser': 'grenze', 'haus': 'masse', 'nebengebaeude': 'masse'}
 WAERMESPEICHER_KERN = ('puffer', 'warmwasser', 'haus')   # die Plaetze, deren Felder der Kern liest (je einer Fuehrung)
 WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'verlust_kw_k': 'masse', 'raum_max_c': 'masse', 'ww_max_c': 'grenze',
-                            'volumen_l': 'grenze', 'max_c': 'grenze', 'zapf_kwh_tag': None, 'zapf_profil': None, 'personen': 'grenze', 'soll_c': 'grenze'}   # WW_SPEICHER_V1 (V149): Groesse, Grenzen und Verbrauch des Warmwassers; zapf_* auch am Puffer (Kombispeicher)   # Kennwert -> nur bei dieser Fuehrung (None: jede); DIREKT_PAAR_V1 (V128): Verlust je Kelvin und die Obergrenzen
+                            'volumen_l': 'grenze', 'max_c': 'grenze', 'zapf_kwh_tag': None, 'zapf_profil': None, 'personen': 'grenze', 'soll_c': 'grenze', 'min_c': 'grenze'}   # WW_SPEICHER_V1 (V149): Groesse, Grenzen und Verbrauch des Warmwassers; zapf_* auch am Puffer (Kombispeicher)   # Kennwert -> nur bei dieser Fuehrung (None: jede); DIREKT_PAAR_V1 (V128): Verlust je Kelvin und die Obergrenzen
 WAERMEERZEUGER_FUEHRUNG = ('plan', 'ueberschuss', 'hand', 'reihe')
 WAERMEERZEUGER_PLATZ = {'waermepumpe': 'plan', 'heizstab': 'ueberschuss', 'holzkessel': 'hand', 'solarthermie': 'reihe'}
 WAERMEERZEUGER_KENNWERTE = {'fuehrung': None, 'speicher': None, 'p_kw': 'ueberschuss', 'ladung_max': 'hand', 'min_lauf_min': 'plan', 'min_pause_min': 'plan', 'cop': 'plan', 'aufnahme_kw': 'plan', 'ww_abschlag_kwh_tag': 'reihe'}   # WW_SPEICHER_V1 (V149): + der Tagesabschlag der Solarthermie (Vorgabe P)   # PAAR_KERN_V1 (V117): + Mindestlauf und Pause der Waermepumpe; DIREKT_PAAR_V1 (V128): + cop, aufnahme_kw
@@ -2401,7 +2401,9 @@ WAERME_KERN_KETTEN = {'waermepumpe': (('puffer',), ('warmwasser', 'puffer')),   
 WW_ZAPF_PROFILE = {'gleich': (), 'morgens': ((6, 9),), 'abends': ((18, 22),), 'morgens_abends': ((6, 9), (18, 22))}   # WW_SPEICHER_V1: Stunden [von, bis) in Ortszeit
 WW_ZAPF_FENSTER_ANTEIL = 0.5   # WW_SPEICHER_V1: so viel des Tagesverbrauchs faellt in die gewaehlten Stunden (der Rest gleich ueber die anderen) -- eine Regel, die die Einrichtung im Klartext nennt
 WW_KWH_JE_L_K = 1.163 / 1000.0   # WW_SPEICHER_V1: Waermekapazitaet von Wasser, kWh je Liter und Kelvin
-_WW_KW_PLATZ = {'volumen_l': 'warmwasser', 'max_c': 'warmwasser', 'zapf_kwh_tag': 'warmwasser', 'personen': 'warmwasser', 'soll_c': 'warmwasser', 'ww_abschlag_kwh_tag': 'solarthermie'}
+_WW_KW_PLATZ = {'volumen_l': 'warmwasser', 'max_c': 'warmwasser', 'zapf_kwh_tag': 'warmwasser', 'personen': 'warmwasser', 'soll_c': 'warmwasser', 'min_c': 'warmwasser', 'ww_abschlag_kwh_tag': 'solarthermie'}
+WW_HOLZ = True   # WW_WIRKT_V1 (V151): Warmwasser unter min_c zaehlt fuer das Holz-Signal, wenn der Kessel das Warmwasser laedt (aus: wie V150)
+WW_MIN_C = 45.0   # WW_WIRKT_V1 (V151): Vorgabe der Mindesttemperatur -- Duschen um 40 C plus Mischverlust; Einstellung je Standort (Kennwert min_c)
 WW_KWH_JE_PERSON_TAG = 5.82 / 3.5   # WW_SPEICHER_V1: DIN 4708 Bedarfskennzahl -- 5,82 kWh je Tag fuer die Normwohnung mit 3,5 Personen (nur Zapfen, ohne Verlust des Speichers)
 
 
@@ -2469,6 +2471,8 @@ def ww_felder(E, sp, er):
             E['ww_max_c'] = ww_['max_c']
         if 'soll_c' in ww_:
             E['ww_soll_c'] = ww_['soll_c']
+        if 'min_c' in ww_:
+            E['ww_min_c'] = ww_['min_c']   # WW_WIRKT_V1 (V151): die Mindesttemperatur des Standorts (sonst WW_MIN_C)
     if pu_ is not None and 'zapf_kwh_tag' in pu_:   # Kombispeicher: das Warmwasser wird im Puffer bereitet, sein Verbrauch zaehlt zum Puffer
         E['kombi_zapf_h'] = ww_zapf_stunden(pu_['zapf_kwh_tag'], pu_.get('zapf_profil'))
     return E
@@ -2495,7 +2499,10 @@ def ww_kern(E, q):
             'heizstab_puffer': k_.get('heizstab') == ('puffer',),
             'wp_ww': k_.get('waermepumpe', ('puffer',))[0] == 'warmwasser' and not E.get('wp_gesperrt'),   # WP_WW_V1: die WP haelt das Warmwasser auf soll_c (ihre eigene Regelung); gesperrt (SG4 tot) wie V149
             'soll_c': E.get('ww_soll_c') if E.get('ww_soll_c') is not None else P['ohm_grenze_c']}
+    d_['min_c'] = E.get('ww_min_c') if E.get('ww_min_c') is not None else WW_MIN_C   # WW_WIRKT_V1 (V151)
     d_['boden'] = d_['soll_c'] if d_['wp_ww'] else 20.0   # WP_WW_V1: darunter faellt das Warmwasser nie (mit WP am Warmwasser haelt sie soll_c)
+    _wtop = d_['soll_c'] if d_['wp_ww'] else d_['max_c']   # WW_WIRKT_V1: so warm machen es die Erzeuger hoechstens -- min_c darueber waere ein Dauer-Alarm ohne Ausweg
+    if d_['min_c'] > _wtop - 2.0: d_['min_c'] = _wtop - 2.0; d_['min_gekappt'] = True   # Widerspruch in den Angaben: 2 K unter dem Erreichbaren, im Attribut genannt
     return d_
 
 
@@ -2579,7 +2586,7 @@ def _waerme_kennwerte(d, fuehrung, erlaubt, was):
         raise ValueError('%s %s: Kennwert zapf_* gilt nur am Warmwasser oder am Puffer' % (was, did))
     if 'zapf_profil' in kw and kw['zapf_profil'] not in WW_ZAPF_PROFILE:   # WW_SPEICHER_V1
         raise ValueError('%s %s: Kennwert zapf_profil = %r -- erwartet %s' % (was, did, kw['zapf_profil'], ' oder '.join(sorted(WW_ZAPF_PROFILE))))
-    for k_ in ('volumen_l', 'max_c', 'zapf_kwh_tag', 'personen', 'soll_c', 'ww_abschlag_kwh_tag'):   # WW_SPEICHER_V1: der Bereich steht nur im Katalog (eine Wahrheit mit pruefe())
+    for k_ in ('volumen_l', 'max_c', 'zapf_kwh_tag', 'personen', 'soll_c', 'min_c', 'ww_abschlag_kwh_tag'):   # WW_SPEICHER_V1: der Bereich steht nur im Katalog (eine Wahrheit mit pruefe())
         if k_ in kw:
             b_ = _ww_bereich(k_); w = kw[k_]
             if isinstance(w, bool) or not isinstance(w, (int, float)) or math.isnan(w) or math.isinf(w) or not (b_[0] <= w <= b_[1]):
@@ -2614,7 +2621,7 @@ def waerme_liste():
         e = {'id': d_.get('id'), 'platz': p_, 'fuehrung': f_, 'kern': p_ in WAERMESPEICHER_KERN}
         if 'decke_kwh' in kw_:
             e['decke_kwh'] = float(kw_['decke_kwh'])
-        for k_ in ('verlust_kw_k', 'raum_max_c', 'ww_max_c', 'volumen_l', 'max_c', 'zapf_kwh_tag', 'personen', 'soll_c'):   # DIREKT_PAAR_V1 (V128); WW_SPEICHER_V1 (V149): + Warmwasser
+        for k_ in ('verlust_kw_k', 'raum_max_c', 'ww_max_c', 'volumen_l', 'max_c', 'zapf_kwh_tag', 'personen', 'soll_c', 'min_c'):   # DIREKT_PAAR_V1 (V128); WW_SPEICHER_V1 (V149): + Warmwasser
             if k_ in kw_:
                 e[k_] = float(kw_[k_])
         if 'zapf_profil' in kw_:   # WW_SPEICHER_V1

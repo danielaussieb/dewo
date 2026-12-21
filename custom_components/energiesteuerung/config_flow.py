@@ -115,6 +115,7 @@ PLAUSIBEL = True     # PLAUSIBEL_V1 (20.12.2026, Nutzer 18:51: jeder Eintrag vor
 GIBT_ES_NICHT = '__gibt_es_nicht__'   # PFLICHT_WAHL_V1 (20.12.2026, Pruefer: nicht ueberspringbar, aber ohne Sackgasse): eine Pflicht ohne Helfer verlangt eine Wahl -- eine Entity oder ausdruecklich "Gibt es bei mir nicht"
 HELFER_ROLLEN = ('pv.heute_kwh', 'netz.w', 'akku.lade_w', 'akku.entlade_w')   # PLAUSIBEL_V1: fehlt eine dieser Pflichten, bietet der Schritt helfer danach einen HA-Helfer an
 HELFER_FRAGE = True   # HELFER_FRAGE_V1 (19.12.2026): fehlt ein Pflichtwert, den ein HA-Helfer bilden kann, fragt der Dialog "Soll ich ihn anlegen?"; Rueckweg False
+VORWAHL_GEFUNDEN = True   # VORWAHL_GEFUNDEN_V1 (21.12.2026): Baum-Fragen und Helfer zeigen das Gefundene vorgewaehlt. Rueckweg: sed -i 's/^VORWAHL_GEFUNDEN = True/VORWAHL_GEFUNDEN = False/' config_flow.py
 H_TAG = 'Gesamtz\u00e4hler der PV'
 H_AKKU = 'Akku-Wert mit Vorzeichen'
 H_PLUS = 'Was hei\u00dft Plus?'
@@ -395,6 +396,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._antw = {}        # Knoten -> Antwort (Stufe 1 und 2)
         self._ziele = {}
         self._wahl = {}        # Rolle -> Entity | [Entity]; die sicher erkannten von Anfang an
+        self._helfer_neu = set()   # ABSCHLUSS_KLAR_V1: Entities, die der Schritt helfer eben angelegt hat (liefern erst ab dem naechsten Messwert)
         self._verbr = []       # gewaehlte Geraete [{'entity', 'platz', 'text'}]
         self._schalt = set()
         self._stellen_wahl = []   # STELLEN_FRAGE_V1: die gewaehlten Einstellungen (Angebot der Frage stellen)
@@ -515,6 +517,10 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 self._ziele.update(S['ziele'])
         if S is not None:
             self._antw = _rekonf.antworten_aus_plaetzen(S['plaetze'], S['geraete'])
+            h_ = _kern.heiz_aus_plaetzen(S['plaetze']) if _kern.HEIZ_WAHL else []   # HEIZ_WAHL_V1: die Haken aus den Plaetzen (WP + Heizstab bleibt WP)
+            if h_:
+                self._antw['heizung'] = _kern.heiz_wert(h_)[0]
+                self._antw[_kern.HEIZ_WAHL_ID] = ','.join(h_)
             K_ = self._KAT['eintraege']
             for f_ in self._E['fragen']:   # STELLWEG_VOR_V1 (20.12.2026, Fund Test Teil): traegt der Standort Rollen eines Stellwegs, steht seine Frage auf dem Steller der Vorgabe -- sonst fielen sie still aus dem Entwurf (stellweg_aus)
                 if f_.get('art') == 'adapter' and f_['id'] not in self._antw and any(K_.get(k, {}).get('adapter') == f_['adapter'] and v not in (None, '', []) for k, v in S['wahl'].items()):
@@ -599,18 +605,59 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             if f.get('art') == 'frage':   # V16: Frage ohne Rolle -- Text und ihr Hinweis (kein Suchergebnis)
                 L.append(('%s \u2013 %s' % (f['text'], f['hinweis']) if f.get('hinweis') else f['text'], f)); continue
             t_ = _kern.anzeige(self._KAT, f['adapter']) if f.get('art') == 'adapter' else f['text']
-            if f.get('stufe') == 'baum' and f.get('hinweis'):   # BAUM_V2: der Satz unter der Frage
+            if self._heiz(f):   # HEIZ_WAHL_V1: der Satz der Mehrfachwahl
+                t_ = '%s \u2013 %s' % (t_, _kern.HEIZ_HINWEIS)
+            elif f.get('stufe') == 'baum' and f.get('hinweis'):   # BAUM_V2: der Satz unter der Frage
                 t_ = '%s \u2013 %s' % (t_, f['hinweis'])
             L.append(('%s (%s)' % (t_, such), f))   # V9: Stellweg-Frage ohne Markennamen
         return L
 
+    @staticmethod
+    def _heiz(f):
+        """HEIZ_WAHL_V1: ist f die Frage nach der Heizung (Mehrfachwahl)?"""
+        return _kern.HEIZ_WAHL and f.get('stufe') == 'baum' and f.get('knoten') == 'heizung' and f.get('art') not in ('adapter', 'frage')
+
+    @staticmethod
+    def _gefunden_vor(f):
+        """VORWAHL_GEFUNDEN_V1 (21.12.2026, Nutzer: Kinderkrankheiten): eine Frage des Baums (nie ein Steller, nie eine Frage ohne Rolle) zeigt die
+        Antwort der Suche vorgewaehlt: Ja, wenn ein Kandidat alle Woerter traegt (gefunden der Einrichtung) -- der Mensch prueft statt zu suchen."""
+        return (VORWAHL_GEFUNDEN and f.get('stufe') == 'baum' and f.get('art') == 'ja_nein' and (f.get('gefunden') or []) == ['ja'])
+
+    @staticmethod
+    def _ohne_vorwahl(f):
+        """HEIZ_WAHL_V1: Heizung und Warmwasser bekommen nie still die erste Antwort -- 'ohne'/'anders' ist dort keine harmlose Vorgabe wie Nein."""
+        return _kern.HEIZ_WAHL and f.get('stufe') == 'baum' and f.get('knoten') in ('heizung', 'warmwasser') and f.get('art') not in ('adapter', 'frage')
+
+    def _n_offen(self, L):
+        """Zahl der Fragen ohne Antwort und ohne Vorwahl (Zweitpruefer: die Heizung zaehlt nur, solange kein Haken steht)."""
+        n = 0
+        for _n, f in L:
+            if self._heiz(f):
+                n += not (_kern.heiz_wahl(self._antw) if 'heizung' in self._antw else _kern.heiz_gefunden(f))   # HEIZ_WAHL_V1, VORWAHL_GEFUNDEN_V1
+            else:
+                n += (self._schl(f) not in self._antw and not self._gefunden_vor(f) and (f['vorbelegung'] != f['werte'][0] or self._ohne_vorwahl(f)))
+        return n
+
     def _baum_schema(self, L, mit_ziel):
         S = {}
         for name, f in L:
-            vor = self._antw.get(self._schl(f)) or (f['werte'][0] if f['vorbelegung'] == f['werte'][0] else None)   # nie 'ja' geraten; V13: der erste Wert ist nein bzw. niemand
+            if self._heiz(f):   # HEIZ_WAHL_V1: Haken nur aus einer Antwort; "gefunden" nur als Hinweis an der Option
+                gef_ = set(_kern.heiz_gefunden(f))
+                vor_ = _kern.heiz_wahl(self._antw) if 'heizung' in self._antw else [k for k, _t in _kern.HEIZ_OPTIONEN if k in gef_]   # VORWAHL_GEFUNDEN_V1: was gefunden ist, steht angehakt
+                key = vol.Optional(name, default=vor_) if vor_ else vol.Optional(name)
+                S[key] = selector.SelectSelector(selector.SelectSelectorConfig(
+                    options=[selector.SelectOptionDict(value=k, label=t + (_kern.HEIZ_GEFUNDEN if k in gef_ else '')) for k, t in _kern.HEIZ_OPTIONEN],
+                    multiple=True, mode=selector.SelectSelectorMode.LIST))
+                continue
+            vor = self._antw.get(self._schl(f)) or (f['werte'][0] if f['vorbelegung'] == f['werte'][0] and not self._ohne_vorwahl(f) else None)   # V13: der erste Wert ist nein bzw. niemand
+            if vor is None and self._gefunden_vor(f):   # VORWAHL_GEFUNDEN_V1: eine Ja/Nein-Frage des Baums nimmt, was die Suche gefunden hat (Steller nie)
+                vor = 'ja'
+            opt_ = list(zip(f['werte'], f['werte_text']))
+            if self._ohne_vorwahl(f):   # HEIZ_WAHL_V1: "ohne Speicher" ans Ende
+                opt_ = opt_[1:] + opt_[:1]
             key = vol.Optional(name, default=vor) if vor else vol.Optional(name)
             S[key] = selector.SelectSelector(selector.SelectSelectorConfig(
-                options=[selector.SelectOptionDict(value=w, label=t) for w, t in zip(f['werte'], f['werte_text'])], mode=selector.SelectSelectorMode.LIST))
+                options=[selector.SelectOptionDict(value=w, label=t) for w, t in opt_], mode=selector.SelectSelectorMode.LIST))
         if mit_ziel:
             for n_, z in self._ziel_namen(mit_ziel).items():
                 d = (self._KAT.get('ziele') or {})[z] or {}
@@ -641,6 +688,22 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         offen = 0
         for name, f in L:
             w = user_input.get(name)
+            if self._heiz(f) and isinstance(w, list):   # HEIZ_WAHL_V1: mindestens ein Haken; intern der eine Wert des Baums
+                w_ = [k for k, _t in _kern.HEIZ_OPTIONEN if k in w]
+                if not w_:
+                    offen += 1
+                    continue
+                wert_, zusatz_ = _kern.heiz_wert(w_)
+                self._antw['heizung'] = wert_
+                self._antw[_kern.HEIZ_WAHL_ID] = ','.join(w_)
+                alt_ = getattr(self, '_heiz_zusatz', None) or {}
+                for k_, v_ in alt_.items():   # ein Zusatz der vorigen Wahl gilt nicht mehr (Zurueck, zweites Absenden)
+                    if k_ not in zusatz_ and self._antw.get(k_) == v_:
+                        self._antw.pop(k_, None)
+                self._heiz_zusatz = {k_: v_ for k_, v_ in zusatz_.items() if k_ not in self._antw or alt_.get(k_) == v_}   # nur, was die Heizung selbst gesetzt hat
+                for k_, v_ in zusatz_.items():
+                    self._antw.setdefault(k_, v_)
+                continue
             if w in f['werte']:
                 self._antw[self._schl(f)] = w
             else:
@@ -663,7 +726,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     return self.async_abort(reason='rechenfehler', description_placeholders={'fehler': '%s: %s' % (type(x).__name__, _kern._maske(x)[:200])})
             if not fehler:
                 return await self.async_step_stufe2()
-        n = sum(1 for _n, f in L if self._schl(f) not in self._antw and f['vorbelegung'] != f['werte'][0])
+        n = self._n_offen(L)
         return self.async_show_form(step_id='stufe1', data_schema=self._baum_schema(L, 1), errors=fehler, description_placeholders={
             'rekonf': self._rekonf_text(),   # REKONF_V1
             'offen': ('noch %d offen' % n) if n else 'alle beantwortet',
@@ -704,7 +767,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 fehler['base'] = 'offen'
             if not fehler:
                 return await self._werte_start()
-        n = sum(1 for _n, f in L if self._schl(f) not in self._antw and f['vorbelegung'] != f['werte'][0])
+        n = self._n_offen(L)
         return self.async_show_form(step_id='stufe2', data_schema=self._baum_schema(L, 2), errors=fehler,
                                     description_placeholders={'offen': ('noch %d offen' % n) if n else 'alle beantwortet',
                                                               'ziele': '\n\n'.join(_kern.anzeige(self._KAT, z) for z in self._ziel_namen(2).values())})
@@ -1049,7 +1112,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         pa = self._angaben_schema(angz, S)   # V13: Zahlenfelder nach den Werten
         return self.async_show_form(step_id=gid, data_schema=vol.Schema(S), errors=fehler, description_placeholders={
             'nr': str(self._i + 1), 'n': str(len(self._seiten)), 'punkte': _punkte(self._i + 1, len(self._seiten)),
-            'sicher': ('%d %s sicher erkannt (steh%s im Entwurf).' % (sicher, 'Wert' if sicher == 1 else 'Werte', 't' if sicher == 1 else 'en')) if sicher else 'Keine Werte sicher erkannt.',   # V9 (Pruefer Laie)
+            'sicher': ('%d %s sicher erkannt (steh%s im Entwurf).' % (sicher, 'Wert' if sicher == 1 else 'Werte', 't' if sicher == 1 else 'en')) if sicher else '',   # V9 (Pruefer Laie); VORWAHL_GEFUNDEN_V1: kein 'Keine Werte sicher erkannt' neben 'vorgewaehlt'
             'pruefen': '\n\n'.join(x for x in (self._rekonf_ziel_text(), self._befund_text(), ((PFLICHT_SATZ + '\n' + '\n'.join(pr)) if pr else ''), (('Als Zahl eintragen (leer hei\u00dft: nicht angegeben):\n' + '\n'.join(pa)) if pa else '')) if x)})
 
     async def _plus_lesen(self, quellen, soc):
@@ -1184,11 +1247,11 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 q = user_input.get(H_TAG)
                 if 'tag' in H and q in H['tag']:
                     r = await _helfer.tageszaehler(self.hass, q, 'PV Erzeugung heute')
-                    self._wahl['pv.heute_kwh'] = r['entity']
+                    self._wahl['pv.heute_kwh'] = r['entity']; self._helfer_neu.add(r['entity'])
                 q = user_input.get(H_TAG_WH)   # HELFER_V2
                 if 'tag_wh' in H and q in H['tag_wh']:
                     r = await _helfer.tageszaehler(self.hass, q, 'PV Erzeugung heute', schon_taeglich=True)
-                    self._wahl['pv.heute_kwh'] = r['entity']
+                    self._wahl['pv.heute_kwh'] = r['entity']; self._helfer_neu.add(r['entity'])
                 qb, qe = user_input.get(H_BEZUG), user_input.get(H_EINSP)
                 if 'netz' in H and qb in H['netz'][0]:
                     if qe not in H['netz'][1] or qe == qb:
@@ -1585,17 +1648,18 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                  and k in K and (K[k].get('platz'), K[k].get('feld')) in drin)
         zus = '%d Teile im Haus \u00b7 %d Werte zugeordnet, davon %d von dir best\u00e4tigt \u00b7 Ziel: %s' % (
             len(E['dinge']), nr, nb, ', '.join('%s %s' % (_kern.anzeige(self._KAT, k).split('?', 1)[0] + '?', wert_anzeige(self._KAT, k, v)) for k, v in sorted(_kern.ziele_sichtbar(E).items())) or '-')   # V9; ABSCHLUSS_KURZ_V1: WP-Ziele nur mit WP
-        pr = ['Pr\u00fcfung des Standorts: %s' % ('in Ordnung' if not AB['pruefe'] else '%d Befunde' % len(AB['pruefe']))]
+        pr = ['Pr\u00fcfung: alles Wichtige ist da.' if not AB['pruefe'] else 'Noch offen (%d):' % len(AB['pruefe'])]   # ABSCHLUSS_KLAR_V1
         schwer = lambda x: 0 if ('keine Zuordnung' in x or x.startswith('Baustein') or 'dieselbe Entity' in x) else 1   # V8 (Pruefer Gegner Nacht 9): die schweren zuerst
         pb = sorted(AB['pruefe'], key=schwer)
-        pr += ['- %s' % _kern.klartext(self._KAT, x) for x in pb[:8]] + (['- \u2026 und %d weitere' % (len(pb) - 8)] if len(pb) > 8 else [])   # V9: Kennungen als Text
+        pr += ['- %s' % _kern.klartext(self._KAT, x).replace(': keine Zuordnung', ': nicht zugeordnet') for x in pb[:8]] + (['- \u2026 und %d weitere' % (len(pb) - 8)] if len(pb) > 8 else [])   # V9: Kennungen als Text
         lv = AB['live']
         lr = [x for x in lv['befunde'] if (K.get(re.sub(r'\[\d+\]$', '', str(x).split(':', 1)[0])) or {}).get('gruppe') == 'rolle']   # Zweitpruefer e2711a: Listen-Rollen melden als schluessel[i]   # V9: nur die Werte des Standorts; was die Steuerung selbst anlegt, zaehlt nur
-        ne = len(lv['befunde']) - len(lr)
-        pr.append('Werte live: %s' % ('alle zugeordneten Werte liefern' if not lr else '%d zugeordnete Werte liefern nicht' % len(lr)))
+        neu_ = [x for x in lr if any(e_ in str(x) for e_ in self._helfer_neu)]   # ABSCHLUSS_KLAR_V1: eben angelegte Helfer liefern erst ab dem naechsten Messwert -- kein Befund
+        lr = [x for x in lr if x not in neu_]
+        pr.append('Alle gew\u00e4hlten Werte liefern gerade.' if not lr else '%d gew\u00e4hlte %s liefer%s gerade nichts:' % (len(lr), 'Wert' if len(lr) == 1 else 'Werte', 't' if len(lr) == 1 else 'n'))
         pr += ['- %s' % _kern.klartext(self._KAT, x).replace(' ist unavailable', ' liefert keinen Wert').replace(' ist unknown', ' liefert keinen Wert') for x in lr[:8]]   # V9 (Pruefer Laie)
-        if ne:
-            pr.append('(%d Werte, die die Steuerung selbst anlegt, fehlen noch in Home Assistant \u2013 kein Fehler der Einrichtung.)' % ne)
+        pr += ['- %s' % _kern.klartext(self._KAT, x).replace(' ist unavailable', ' ist eben neu angelegt \u2013 Werte ab dem n\u00e4chsten Messwert').replace(' ist unknown', ' ist eben neu angelegt \u2013 Werte ab dem n\u00e4chsten Messwert') for x in neu_]
+        # ABSCHLUSS_KLAR_V1: die Werte, die die Steuerung selbst anlegt, verlangen nichts vom Menschen -- keine Zeile mehr (Ueberwachung meldet nur, was faul ist)
         vz = ('Messrichtung pr\u00fcfen: je Hinweis Umkehren oder So lassen (Umkehren nur, wo die Steuerung den Wert \u00fcberall umkehrt).' if self._hinweise else 'Messrichtung: alle Werte zeigen in die erwartete Richtung.')   # V9 (Pruefer Laie)
         hw = _kern.baum_luecken(self._antw) + _kern.norm_wahl_text(self._KAT, self._norm_genutzt()) + self._still_text() + _kern.abschluss_text(self._KAT, E, AB.get('evcc') or (), self._offen())   # V13: wer stellt, Angaben, was fehlt, Vorlagen ohne, evcc -- kein Befund; BAUM_V2: zuerst, was noch nicht geplant wird
         return self.async_show_form(step_id='abschluss', data_schema=vol.Schema(S), errors=fehler, description_placeholders={

@@ -285,7 +285,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V32'   # V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V33'   # V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 ROLLEN_APP = True    # ANLAGE_V28 ROLLEN_APP_V1: das Overlay der App kann die Entity einer Rolle an einem Ding der Basis tauschen -- Rueckweg sed -i 's/^ROLLEN_APP = True/ROLLEN_APP = False/'
@@ -1336,7 +1336,7 @@ _HHMM = re.compile(r'^([01][0-9]|2[0-3]):[0-5][0-9]\Z')
 _MD5 = re.compile(r'^[0-9a-f]{32}\Z')   # ANLAGE_V22 UMSCHALTEN_VORLAGEN_V1
 GERAET_FASSUNG_V2 = 'GERAET_V2'   # ANLAGE_V23 GERAET_V2_V1 (BAU2B par. 2): V1 gilt weiter, ohne die neuen Felder
 EINMAL_MODI = ('empfehlung', 'start_planen', 'fernstart')   # V28 FERNSTART_V1: fernstart; V23 (BAU2B E3): ziel einmal modus; der erste = ohne Eintrag (wie heute); ueberschuss ist die Regel eigener Schalter (ziel ueberschuss)
-EINMAL_V2 = ('modus', 'dauer_min', 'fertig_w', 'fertig_min', 'start_erkennen', 'anlauf_w')   # V23: Felder des Ziels einmal, die nur GERAET_V2 traegt (V28: start_erkennen, anlauf_w)
+EINMAL_V2 = ('modus', 'dauer_min', 'fertig_w', 'fertig_min', 'start_erkennen', 'anlauf_w', 'anmeldung_helfer', 'profil')   # V33: anmeldung_helfer, profil   # V23: Felder des Ziels einmal, die nur GERAET_V2 traegt (V28: start_erkennen, anlauf_w)
 WORAUS_V2 = ('akku_bis_pct', 'netz_bis_ct')   # V23: woraus.gern/noetig -- auch Akku bzw. Netz (null|Zahl|Verweis)
 _SETZT_PFAD = re.compile(r'^[a-z0-9_]+(\.[a-z0-9_]+)*\Z')   # V23: Pfad in modi[].setzt
 _DIENST = re.compile(r'^[a-z_]+\.[a-z0-9_]+\Z')
@@ -2434,6 +2434,18 @@ def _einmal_v2_fehler(zi, wo, vl, v2, ka, sch, le):
             f.append('%s: ziel start_erkennen nur mit modus start_planen' % wo)
     if 'anlauf_w' in zi:
         f += _wert_fehler(zi['anlauf_w'], '%s: ziel anlauf_w' % wo, vl, ab0=True)
+    if 'anmeldung_helfer' in zi or 'profil' in zi:   # V33 HAUSHALT_POPUP_V1
+        if mo not in ('start_planen', 'fernstart'):
+            f.append('%s: ziel anmeldung_helfer/profil nur mit modus start_planen oder fernstart' % wo)
+        h_ = zi.get('anmeldung_helfer')
+        if 'anmeldung_helfer' in zi and h_ is not None and not (_ist_verweis(h_) and set(h_) == {'entity'} and isinstance(h_['entity'], str)
+                                                                 and h_['entity'].split('.')[0] in ('input_boolean', 'switch', 'binary_sensor') and _eid_ok(h_['entity'])):
+            f.append('%s: ziel anmeldung_helfer %r -- {entity: input_boolean.*|switch.*|binary_sensor.*} oder null' % (wo, h_))
+        fb_ = zi.get('fertig_bis')
+        if h_ is not None and not (_ist_verweis(fb_) and isinstance(fb_.get('entity'), str) and fb_['entity'].split('.')[0] == 'input_datetime'):
+            f.append('%s: ziel anmeldung_helfer braucht fertig_bis aus einem Datum-Feld {entity: input_datetime.*, vorgabe} (die Anmeldung gilt bis zu diesem Datum)' % wo)
+        if 'profil' in zi and zi['profil'] is not None and not (isinstance(zi['profil'], str) and 0 < len(zi['profil'].strip()) <= 60):
+            f.append('%s: ziel profil %r -- Name des Profils (Text) oder null' % (wo, zi['profil']))
     return f
 
 
@@ -6130,6 +6142,16 @@ def selftest():
                     ck(pruefe() == p0, 'V28: Fernstart mit Status, ohne Leistungsmessung -> gueltig %s' % pruefe()[-1:])
                     s21(g21('v23w', w23(ziel={'modus': 'start_planen', 'dauer_min': 120, 'fertig_w': 5, 'fertig_min': 5, 'start_erkennen': True, 'anlauf_w': 10})))
                     ck(pruefe() == p0 and geraet('v23w')['ziel']['start_erkennen'] is True, 'V28: start_planen mit start_erkennen/anlauf_w -> gueltig %s' % pruefe()[-1:])
+                    s21(g21('v28f', f28(ziel=dict(f28()['ziel'], anmeldung_helfer={'entity': 'input_boolean.v33_angemeldet'}, profil='Sp\u00fcler',
+                                                  fertig_bis={'entity': 'input_datetime.v33_fertig_bis', 'vorgabe': '18:00'}))))
+                    ck(pruefe() == p0, 'V33: fernstart mit anmeldung_helfer, profil und fertig_bis aus input_datetime -> gueltig %s' % pruefe()[-1:])
+                    s21(g21('v28f', f28()))
+                    for G3_, m3_ in ((f28(ziel=dict(f28()['ziel'], anmeldung_helfer={'entity': 'sensor.v33'})), 'anmeldung_helfer'),
+                                     (f28(ziel=dict(f28()['ziel'], anmeldung_helfer='input_boolean.v33')), 'anmeldung_helfer'),
+                                     (f28(ziel=dict(f28()['ziel'], profil='')), 'ziel profil'),
+                                     (f28(ziel=dict(f28()['ziel'], anmeldung_helfer={'entity': 'input_boolean.v33'})), 'braucht fertig_bis aus einem Datum-Feld'),
+                                     (w23(ziel={'modus': 'empfehlung', 'profil': 'X'}), 'nur mit modus start_planen oder fernstart')):
+                        s21(g21('v33x', G3_)); ck(any(m3_ in x_ for x_ in pruefe()), 'V33: %s -> Befund %s' % (m3_, pruefe()[-1:]))
                     sf_ = f28()['schalten']
                     for G2_, m_ in ((f28(schalten=dict(sf_, kontakte=[{'id': 'start', 'entity': 'switch.v28', 'ziel': None}])), 'falsche Domain'),
                                     (f28(schalten=dict(sf_, kontakte=[])), 'genau ein Kontakt'), (f28(schalten=dict(sf_, normal='an')), 'normal aus'),

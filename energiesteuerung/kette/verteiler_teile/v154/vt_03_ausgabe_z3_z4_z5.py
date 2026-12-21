@@ -76,10 +76,14 @@ def gruende(E, out):
     else: g['akku'] = 'haelt %.1f kWh (Floor %.1f, Deckel %.1f)' % (R['soc'][0], out['floor_kwh'], out['deckel_kwh'])
     g['warmwasser'] = ('Ohmpilot nimmt %.1f kW' % (R['ohm'][0] / DT_H)) if R['ohm'][0] > 0 else ('WW %.0f C >= %.0f: Ohmpilot aus' % (E['ww_c'], P['ohm_grenze_c']) if E['ww_c'] >= P['ohm_grenze_c'] else 'kein Rest-Export fuer den Ohmpilot')
     if E.get('ww_ersatz'): g['warmwasser'] = 'WW-Fuehler unlesbar: WW voll angenommen'   # EINGANG_LETZT_V1: nicht 'WW 52 C' behaupten
+    _wwh = (out.get('ww') or {}); _wwh = _wwh['unter'] if _wwh.get('holz') else None   # WW_WIRKT_V1 (V151): das Warmwasser braucht Holz ab
     if out['holz_ab']:
         g['holz'] = 'noetig ab %s, ~%.0f kWh bis Horizontende' % (out['holz_ab'].strftime('%d.%m. %H:%M'), out['holz_kwh'])
         if (out.get('holz_haus_kwh') or 0.0) > 0.05:   # HOLZ_BRUTTO_V1 (Schalter aus: der Text wie V70)
             g['holz'] += ' (%.0f in den Puffer, %.0f fuers Haus)' % (out['holz_kwh'] - out['holz_haus_kwh'], out['holz_haus_kwh'])
+        if _wwh is not None and _wwh < out['holz_ab']: g['holz'] += '; fuers Warmwasser schon ab %s' % _wwh.strftime('%d.%m. %H:%M')   # WW_WIRKT_V1
+    elif _wwh is not None:   # WW_WIRKT_V1: der Puffer reicht, das Warmwasser nicht
+        g['holz'] = 'noetig ab %s fuer das Warmwasser (unter %.0f C)' % (_wwh.strftime('%d.%m. %H:%M'), out['ww']['min_c'])
     else:
         _hg = out.get('holz_grenze') or {}; _lo = _hg.get('min_kwh', P['kreis_min_kwh']); _hi = _hg.get('max_kwh', P['kreis_min_kwh'])   # HOLZ_D_V1
         g['holz'] = 'nicht noetig bis %s (Puffer bleibt ueber der Holz-Grenze %s kWh)' % (q[-1].strftime('%d.%m. %H:%M'), ('%.0f' % _lo) if _hi - _lo < 0.5 else '%.0f-%.0f' % (_lo, _hi))

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.35.0 (Integration) und 0.38.0 (App)
+
+- **Heizung als Mehrfachwahl:** In der Einrichtung kreuzt du alles an, was heizt. Was die Einrichtung in Home Assistant gefunden hat, ist vorgew&auml;hlt und markiert. Gas, &Ouml;l, Fernw&auml;rme und Strom direkt stehen als eigene Haken da und hei&szlig;en ehrlich &bdquo;plant die App nicht mit&ldquo;. Beim Warmwasser ist nichts mehr still vorgew&auml;hlt. Die Zusammenfassung am Ende kommt ohne Fachw&ouml;rter aus.
+- **Stellweg-Tests erneuern sich selbst:** Stellt die App Hausakku, Zusatzakku oder Ladeziel selbst, f&auml;hrt sie deren Stellweg-Test selbst, bevor er nach 30 Tagen abl&auml;uft (ab Tag 21, im Tagesfenster). Die Anzeige &bdquo;erst Test laufen lassen&ldquo; erscheint nicht mehr, solange der Weg l&auml;uft; ein fehlender Test steht dort als Hinweis.
+- **Warmwasser reicht bis:** Die Kachel Warmwasser sagt, bis wann das Warmwasser laut Plan reicht, und ob Holz daf&uuml;r n&ouml;tig ist. Neue Angabe Mindesttemperatur (Vorgabe 45 &deg;C). Ein Holzkessel, der zuerst das Warmwasser l&auml;dt, wird auch f&uuml;r das Warmwasser geplant.
+- **Haushaltsger&auml;te &uuml;ber das Ger&auml;te-Fenster:** Ein Ger&auml;t, das du in einem eigenen Fenster mit Schalter und &bdquo;fertig bis&ldquo; anmeldest, startet die Steuerung zur empfohlenen Zeit, einmal je Anmeldung.
+- **Preisanzeige (1.34.2):** Liefert die Preis-Integration nach einem Neustart kurz keine Preise, versucht es die Integration nach 60 s erneut und zeigt bis dahin die letzten g&uuml;ltigen Preise.
+
 ## 1.34.0 (Integration) und 0.37.0 (App)
 
 - **Heizkurve als Frage:** Die Einrichtung fragt, ob die Steuerung die Heizkurve der Heizung verschieben darf. Das geht nur, wenn der Heizungsregler seine Kurve in Home Assistant zeigt. Bei &bdquo;Nein&ldquo; entfallen alle Fragen zur Heizkurve. Im Zweifel w&auml;hlst du &bdquo;Nein&ldquo;. Findet die Einrichtung keine Heizkurve, steht &bdquo;Nein&ldquo; schon da, sonst w&auml;hlst du selbst. Unter &bdquo;Neu konfigurieren&ldquo; steht &bdquo;Ja&ldquo;, wenn die Heizkurve schon eingerichtet ist.

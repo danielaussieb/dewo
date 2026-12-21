@@ -136,6 +136,15 @@ DOM_STATUS = ['sensor']
 FS_KNOPF = 'Start-Knopf des Ger\u00e4ts in Home Assistant (z. B. \u201eStarten\u201c)'
 FS_STATUS = 'Status des Ger\u00e4ts (z. B. \u201eStatus\u201c)'
 ERKENNEN_FRAGE = 'Start am Ger\u00e4t erkennen \u2013 du dr\u00fcckst nur Start, die Steuerung h\u00e4lt es an und startet zur besten Zeit'
+# HAUSHALT_POPUP_V1 (21.12.2026, Treiber V11, Anlage V33): ein Geraet, dessen Start die Steuerung plant (start_planen, fernstart), kann zusaetzlich ueber einen
+# Schalter in Home Assistant angemeldet werden (ziel.anmeldung_helfer) und 'fertig bis' aus einem Datum/Uhrzeit-Feld lesen (ziel.fertig_bis als Verweis, die Uhrzeit
+# bleibt Vorgabe, wenn das Feld nicht lesbar ist). Beides optional; der Schalter nur zusammen mit dem Feld (die Anmeldung gilt bis zu dessen Datum). Rueckweg: sed -i 's/^POPUP_FELDER = True/POPUP_FELDER = False/' geraet_flow.py
+POPUP_FELDER = True
+POPUP_MODI = ('start_planen', 'fernstart')
+DOM_ANMELDEN = ['input_boolean', 'switch']
+DOM_FERTIG = ['input_datetime']
+ANMELDEN_FRAGE = 'Anmelden auch \u00fcber einen Schalter in Home Assistant' + OPT
+FERTIG_FELD_FRAGE = '\u201eFertig bis\u201c aus einem Feld in Home Assistant (Datum und Uhrzeit)' + OPT
 EINMAL_FELDER = (('dauer_min', 'So lange l\u00e4uft es (Minuten)', 1, 1440, 'min', True),
                  ('fertig_w', 'Fertig, wenn es weniger braucht als (W)', 0, 100000, 'W', False),
                  ('fertig_min', '\u2026 und das so lange (Minuten)', 1, 240, 'min', True))
@@ -519,7 +528,11 @@ def felder_ziel(g, V):
         L.append(_f_ent('basis_auto', 'Grundwert dem Plan folgen lassen \u2013 Schalter' + OPT, _d(z.get('basis_auto')).get('entity'), DOM_FREIGABE))
     elif art == 'einmal':
         fb = z.get('fertig_bis')
-        L.append({'id': 'fertig_bis', 'k': 'Fertig bis (Uhrzeit, z. B. 18:00)', 'art': 'text', 'vor': fb if isinstance(fb, str) else None, 'pflicht': True})
+        fbv = fb.get('vorgabe') if POPUP_FELDER and isinstance(fb, dict) else fb   # HAUSHALT_POPUP_V1: beim Verweis die Uhrzeit, die als Vorgabe gilt
+        L.append({'id': 'fertig_bis', 'k': 'Fertig bis (Uhrzeit, z. B. 18:00)', 'art': 'text', 'vor': fbv if isinstance(fbv, str) else None, 'pflicht': True})
+        if POPUP_FELDER and z.get('modus') in POPUP_MODI:   # HAUSHALT_POPUP_V1
+            L.append(_f_ent('fertig_feld', FERTIG_FELD_FRAGE, _d(fb).get('entity'), DOM_FERTIG))
+            L.append(_f_ent('anmelde_schalter', ANMELDEN_FRAGE, _d(z.get('anmeldung_helfer')).get('entity'), DOM_ANMELDEN))
         L.append(_f_zahl('kwh', 'Energie je Lauf (kWh)', z.get('kwh'), lo=0, hi=1000, einheit='kWh'))
         if MODI:   # GERAET_V2: nur, wenn der Vorschlag die Felder traegt
             L += [_f_zahl(k, n, z.get(k, zv.get(k)), lo=lo, hi=hi, einheit=e, ganz=gz) for k, n, lo, hi, e, gz in EINMAL_FELDER if k in zv]
@@ -816,6 +829,15 @@ def nimm_ziel(g, V, W, F):
                 z[k] = W[k]
         if FERNSTART and 'start_erkennen' in W:   # START_ERKENNEN_V1
             z['start_erkennen'] = W['start_erkennen'] is True
+        if POPUP_FELDER and z.get('modus') in POPUP_MODI and ('fertig_feld' in W or 'anmelde_schalter' in W):   # HAUSHALT_POPUP_V1
+            if W.get('fertig_feld') and isinstance(z.get('fertig_bis'), str):
+                z['fertig_bis'] = {'entity': W['fertig_feld'], 'vorgabe': z['fertig_bis']}
+            if W.get('anmelde_schalter') and not W.get('fertig_feld'):   # die Anmeldung ueber den Schalter gilt nur bis zum Datum im Feld (anlage V33)
+                F.setdefault('fertig_feld', 'pflicht')
+            if W.get('anmelde_schalter'):
+                z['anmeldung_helfer'] = {'entity': W['anmelde_schalter']}
+            else:
+                z.pop('anmeldung_helfer', None)
     elif art == 'ueberschuss':
         z['budget_kwh_tag'] = W.get('budget_tag')
     elif art == 'frist':   # FRIST_V1

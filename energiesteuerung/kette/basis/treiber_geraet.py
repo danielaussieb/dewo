@@ -153,7 +153,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V10'   # V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V11'   # V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -205,6 +205,7 @@ FS_DIENSTE = {'button': 'press', 'input_button': 'press', 'script': 'turn_on'}  
 ERKENNEN = True   # START_ERKENNEN_V1 (HAUSHALT_START_V1). Rueckweg: sed -i 's/^ERKENNEN = True/ERKENNEN = False/' basis/treiber_geraet.py (nur Knopf-Anmeldung wie V7)
 ERKENNEN_ANLAUF_W = 10.0     # START_ERKENNEN_V1: Vorgabe ziel.anlauf_w (Stecker: der Start am Geraet zieht mehr als die Bereitschaft)
 ERKENNEN_RUHE_MIN = 30.0     # ZP_RUHE_V1: erkannt wird nur ein Anlauf nach mindestens so langer ununterbrochener Ruhe (unter anlauf_w) -- eine Pause mitten im Programm ist kuerzer
+POPUP = True   # HAUSHALT_POPUP_V1. Rueckweg: sed -i 's/^POPUP = True/POPUP = False/' basis/treiber_geraet.py (nur die Anmeldung beim Motor wie V10)
 ERKENNEN_LUECKE_S = 300.0    # ZP_RUHE_V1: die Ruhe muss bis hoechstens so kurz vor dem Anlauf gesehen sein (App aus, Messung weg -> Ruhe gilt nicht)
 QUELLEN_ROLLEN = {'soc': 'akku.soc', 'untergrenze': 'akku.floor_effektiv', 'preis': 'preis.tibber'}   # QUELLEN_V1: dieselben Rollen wie der Planer (vt_01)
 
@@ -901,6 +902,37 @@ def _hhmm_text(s, wo):   # EINMAL_V1: 'HH:MM' oder 'HH:MM:SS' (input_datetime nu
     raise _Fehler('%s %r ist keine Uhrzeit HH:MM' % (wo, s))
 
 
+def popup_schluessel(g, werte, t):   # HAUSHALT_POPUP_V1 (Zweitpruefer 21.12.): die Kennung einer Popup-Anmeldung -> (schluessel, fertig_bis_s) oder (None, None)
+    # Die Kennung ist das Datum 'fertig bis' des Popups (nicht der letzte Wechsel des Schalters -- der springt bei jedem HA-Neustart). Gilt nur, solange
+    # der Schalter an ist und das Datum in der Zukunft liegt (wie das Popup selbst: angemeldet nur mit fertig bis nach jetzt).
+    z = g.get('ziel') or {}
+    h, f = z.get('anmeldung_helfer'), z.get('fertig_bis')
+    if not POPUP or not _ist_verweis(h) or not _ist_verweis(f):
+        return None, None
+    zh, zf = _z(werte, h['entity']), _z(werte, f['entity'])
+    if not zh or str(zh.get('state')).lower() != 'on' or not zf:
+        return None, None   # aus, unlesbar: keine Anmeldung (fail-safe: das Geraet laeuft wie ohne Steuerung)
+    fb = _datum_zeit(zf.get('state'))
+    if fb is None or fb <= t:
+        return None, None   # ohne Datum oder abgelaufen: keine Anmeldung
+    return 'popup:%s' % str(zf.get('state')).strip()[:16], fb
+
+
+def popup_anmeldung(g, werte, t=None, zn=None):   # HAUSHALT_POPUP_V1 (rein): ziel.anmeldung_helfer an + fertig bis (Datum) in der Zukunft -> Anmeldung, sonst None
+    k, fb = popup_schluessel(g, werte, dt.datetime.now().timestamp() if t is None else t)
+    if k is None or (isinstance(zn, dict) and zn.get('g_popup_erledigt') == k):
+        return None   # dieselbe Popup-Anmeldung ist schon gelaufen: nie ein zweites Mal
+    return {'seit': k, 'fertig_bis': _iso_lokal(fb), 'von': 'popup'}
+
+
+def _datum_zeit(v):   # HAUSHALT_POPUP_V1: 'YYYY-MM-DD HH:MM[:SS]' (input_datetime mit Datum, Ortszeit) -> epoch_s oder None
+    try:
+        d = dt.datetime.strptime(str(v).strip()[:16], '%Y-%m-%d %H:%M')
+        return d.timestamp() if len(str(v).strip()) >= 16 else None
+    except (TypeError, ValueError):
+        return None
+
+
 def einmal_fertig_bis(g, anm, werte, t):   # EINMAL_V1: -> epoch_s; die Anmeldung zuerst (fertig_bis iso), sonst ziel.fertig_bis 'HH:MM' nach der Anmeldung
     fb = (anm or {}).get('fertig_bis')
     if isinstance(fb, str) and _t(fb) is not None:
@@ -909,8 +941,12 @@ def einmal_fertig_bis(g, anm, werte, t):   # EINMAL_V1: -> epoch_s; die Anmeldun
     v = verweis(z.get('fertig_bis'), werte, t, zahl=False, wo='ziel.fertig_bis')
     if isinstance(v, str) and _t(v) is not None and 'T' in v:
         return _t(v)
-    h, m = _hhmm_text(v, 'ziel.fertig_bis')
     s0 = _t((anm or {}).get('seit')) or t
+    if POPUP and _datum_zeit(v) is not None:   # HAUSHALT_POPUP_V1: Datum mit Uhrzeit -- nach der Anmeldung gilt es, davor zaehlt nur die Uhrzeit
+        if _datum_zeit(v) > s0:
+            return _datum_zeit(v)
+        v = str(v).strip()[11:16]
+    h, m = _hhmm_text(v, 'ziel.fertig_bis')
     d = dt.datetime.fromtimestamp(s0)
     k = d.replace(hour=h, minute=m, second=0, microsecond=0)
     if k.timestamp() <= s0:
@@ -941,6 +977,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
     fm = _zahl(sz.get('frische_min'))
     P = _verweise(g, werte, t)
     anm = (umfeld or {}).get('anmeldung') if isinstance((umfeld or {}).get('anmeldung'), dict) else None
+    if anm is None and POPUP:   # HAUSHALT_POPUP_V1: die Anmeldung beim Motor zuerst, sonst die im Popup
+        anm = popup_anmeldung(g, werte, t, zn)
     M = zn.get('g_einmal') if isinstance(zn.get('g_einmal'), dict) else None
     m_ = (g.get('leistung') or {}).get('messung')
     ml = [x for x in (m_ if isinstance(m_, list) else [m_] if m_ else [])]
@@ -980,6 +1018,11 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         M = zn['g_einmal'] = {'seit': anm.get('seit'), 'phase': 'wartet', 'wartet_seit': t}
     M['fertig_bis'] = einmal_fertig_bis(g, anm, werte, t)
     dauer = verweis(z.get('dauer_min', EINMAL_DAUER_MIN), werte, t, fm, wo='ziel.dauer_min')
+    if POPUP:   # HAUSHALT_POPUP_V1: die Laufdauer aus der Planzeile (der Plan kennt das gelernte Programm), sonst ziel.dauer_min
+        zu_ = (az or {}).get('zusatz') if isinstance((az or {}).get('zusatz'), dict) else {}
+        a_, e_ = _t(zu_.get('start')), _t(zu_.get('ende'))
+        if a_ is not None and e_ is not None and 0 < e_ - a_ <= 24 * 3600:
+            dauer = (e_ - a_) / 60.0
     frist = M['fertig_bis'] - dauer * 60.0
     teile['einmal_messung_w'] = w
     if M.get('phase') == 'fertig':
@@ -1014,6 +1057,8 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
                 M['unter_seit'] = t
             if t - M['unter_seit'] >= fmin * 60.0:
                 M.update(phase='fertig', fertig_t=t)
+                if POPUP and popup_schluessel(g, werte, t)[0]:   # HAUSHALT_POPUP_V1: die Popup-Anmeldung dieses Laufs ist erledigt (auch, wenn der Motor angemeldet hatte)
+                    zn['g_popup_erledigt'] = popup_schluessel(g, werte, t)[0]
                 if fs:
                     return ende([], 'fertig (%s) -- Normalzustand' % fs_text)
                 return ende(ids, 'fertig: %g min unter %g W -- Normalzustand (an)' % (fmin, fw))
@@ -1050,7 +1095,7 @@ def _entscheide_einmal(g, werte, az, zn, t, jetzt, umfeld, teile):   # EINMAL_V1
         return ende([], 'wartet auf den Start %s' % _hhmm(st_) if st_ is not None else 'wartet auf den Start')
     if t - (_zahl(M.get('wartet_seit')) or t) < EINMAL_PLAN_WARTE_MIN * 60.0:   # frei/normal: der Plan kennt die Anmeldung noch nicht
         return ende([], 'wartet auf den Plan')
-    if fs:
+    if fs or (POPUP and anm.get('von') == 'popup'):   # HAUSHALT_POPUP_V1: im Popup angemeldet -- ohne Startzeit im Plan wartet es bis zur Frist (nie sofort)
         return ende([], 'Plan ohne Startzeit -- wartet bis spaetestens %s' % _hhmm(frist))
     return ende(ids, 'Plan ohne Startzeit -- Normalzustand (an)')
 
@@ -6487,6 +6532,66 @@ def _selbsttest_haushalt_start(chk):   # FERNSTART_V1 + START_ERKENNEN_V1 (Vertr
     e = ent(_hg_testgeraet(), hw('on', 40.0), _zeile('frei'), {}, anm=None)
     chk('SE9 ohne start_erkennen: wie V7 (keine Anmeldung -- Normalzustand an, kein Merker)', e['soll'] == {'stecker': 'on'} and 'g_erkennen' not in e['zustand']
         and e['grund'] == 'keine Anmeldung -- Normalzustand (an)')
+    # --- HAUSHALT_POPUP_V1 (V11): Anmeldung und fertig bis aus dem Geraete-Popup des Standorts
+    Gp = _hg_testgeraet()
+    Gp['ziel'] = dict(Gp['ziel'], anmeldung_helfer={'entity': 'input_boolean.test_hg_angemeldet'},
+                      fertig_bis={'entity': 'input_datetime.test_hg_fertig_bis', 'vorgabe': '18:00'})
+    lok = lambda d_: d_.astimezone().strftime('%Y-%m-%d %H:%M:%S')   # noqa: E731
+
+    def pw(hz='on', fb=None, w=0.0, an='on'):
+        return {'switch.test_hg': _w(an), 'sensor.test_hg_w': _w(w), 'input_boolean.test_hg_angemeldet': _w(hz, lc_alt_s=600),
+                'input_datetime.test_hg_fertig_bis': _w(fb if fb is not None else lok(T0 + dt.timedelta(hours=6)))}
+    chk('PO0 die Popup-Entities gehoeren zum Geraet (werden gelesen)', 'input_boolean.test_hg_angemeldet' in entities_des_geraets(Gp)
+        and 'input_datetime.test_hg_fertig_bis' in entities_des_geraets(Gp))
+    e = ent(Gp, pw('on'), _zeile('aus', {'start': rahmen.iso(T0 + dt.timedelta(hours=2))}), {}, anm=None)
+    chk('PO1 Popup an, keine Anmeldung beim Motor -> angemeldet: wartet, Stecker aus (%s)' % e['grund'], e['soll'] == {'stecker': 'off'}
+        and (e['teile'].get('einmal') or {}).get('phase') == 'wartet')
+    fb1 = (e['teile'].get('einmal') or {}).get('fertig_bis')
+    chk('PO4 fertig bis = Datum mit Uhrzeit aus dem Popup (in 6 h) (%s)' % fb1, fb1 is not None and abs(_t(fb1) - (T0 + dt.timedelta(hours=6)).timestamp()) < 61)
+    e = ent(Gp, pw('off'), _zeile('aus'), {}, anm=None)
+    chk('PO2 Popup aus -> keine Anmeldung, Stecker an (%s)' % e['grund'], e['soll'] == {'stecker': 'on'} and e['teile'].get('einmal') is None)
+    e = ent(Gp, pw('unavailable'), _zeile('aus'), {}, anm=None)
+    chk('PO3 Popup unlesbar -> keine Anmeldung (fail-safe), Stecker an', e['soll'] == {'stecker': 'on'} and e['teile'].get('einmal') is None)
+    e = ent(Gp, pw('on', fb=lok(T0 - dt.timedelta(hours=3))), _zeile('aus'), {}, anm=None)
+    chk('PO5 fertig bis des Popups abgelaufen -> keine Anmeldung, Normalzustand (nie ein Start aus einer alten Anmeldung) (%s)' % e['grund'],
+        e['soll'] == {'stecker': 'on'} and e['teile'].get('einmal') is None)
+    e = ent(Gp, pw('on', fb=lok(T0 + dt.timedelta(hours=26))), _zeile('aus'), {}, anm=None)
+    fb4b = (e['teile'].get('einmal') or {}).get('fertig_bis')
+    chk('PO4b fertig bis uebermorgen frueh (ueber Mitternacht) gilt genau (%s)' % fb4b, fb4b is not None and abs(_t(fb4b) - (T0 + dt.timedelta(hours=26)).timestamp()) < 61)
+    # PO8: Lebenslauf -- ein Lauf aus dem Popup, danach HA-Neustart (Schalter mit neuem Wechsel, dasselbe Datum): nie ein zweiter Start
+    z8 = ent(Gp, pw('on'), _zeile('aus', {'start': rahmen.iso(T0 + dt.timedelta(hours=1))}), {}, anm=None)['zustand']
+    t8 = T0 + dt.timedelta(hours=1)
+    e = ent(Gp, pw('on'), _zeile('gern'), z8, anm=None, t=t8)
+    e = ent(Gp, pw('on', w=400.0), _zeile('gern'), e['zustand'], anm=None, t=t8 + dt.timedelta(minutes=5))
+    e = ent(Gp, pw('on', w=0.0), _zeile('gern'), e['zustand'], anm=None, t=t8 + dt.timedelta(minutes=60))
+    e = ent(Gp, pw('on', w=0.0), _zeile('gern'), e['zustand'], anm=None, t=t8 + dt.timedelta(minutes=60 + EINMAL_FERTIG_MIN + 30))
+    chk('PO8a Lauf aus dem Popup fertig -> erledigt gemerkt (%s)' % e['grund'], (e['teile'].get('einmal') or {}).get('phase') == 'fertig'
+        and str(e['zustand'].get('g_popup_erledigt', '')).startswith('popup:'))
+    W8 = pw('on', w=0.0); W8['input_boolean.test_hg_angemeldet'] = _w('on', lc_alt_s=10)
+    e = ent(Gp, W8, _zeile('gern'), e['zustand'], anm=None, t=t8 + dt.timedelta(minutes=120))
+    chk('PO8b nach HA-Neustart (Schalter frisch gewechselt, dasselbe Datum) -> keine neue Anmeldung, kein zweiter Start (%s)' % e['grund'],
+        e['teile'].get('einmal') is None and e['zustand'].get('g_popup_erledigt'))
+    e = ent(Gp, pw('on', fb=lok(T0 + dt.timedelta(hours=8))), _zeile('aus', {'start': rahmen.iso(T0 + dt.timedelta(hours=4))}), e['zustand'], anm=None,
+            t=t8 + dt.timedelta(minutes=121))
+    chk('PO8c neue Anmeldung im Popup (anderes fertig bis) -> wartet wieder', (e['teile'].get('einmal') or {}).get('phase') == 'wartet')
+    # PO9: Motor und Popup zugleich -- der Motor geht vor (sein fertig bis)
+    A9 = dict(ANM, fertig_bis=rahmen.iso(T0 + dt.timedelta(hours=10)))
+    e = ent(Gp, pw('on'), _zeile('aus', {'start': rahmen.iso(T0 + dt.timedelta(hours=2))}), {}, anm=A9)
+    chk('PO9 Motor und Popup an -> die Anmeldung des Motors gilt (fertig bis in 10 h statt 6 h)', abs(_t((e['teile'].get('einmal') or {}).get('fertig_bis')) - (T0 + dt.timedelta(hours=10)).timestamp()) < 61)
+    e = ent(Gp, pw('off', fb=lok(T0 + dt.timedelta(hours=26))), _zeile('aus', {'start': rahmen.iso(T0 + dt.timedelta(hours=2))}), {}, anm=ANM)
+    chk('PO11 Motor-Anmeldung, fertig bis aus dem Datum-Feld uebermorgen frueh -> genau dieses Datum, nicht die Uhrzeit heute', abs(_t((e['teile'].get('einmal') or {}).get('fertig_bis')) - (T0 + dt.timedelta(hours=26)).timestamp()) < 61)
+    # PO10: im Popup angemeldet, der Plan kennt keine Startzeit -> der Stecker wartet bis zur Frist (nie sofort an)
+    z10 = ent(Gp, pw('on'), _zeile('frei'), {}, anm=None)['zustand']
+    e = ent(Gp, pw('on'), _zeile('frei'), z10, anm=None, t=T0 + dt.timedelta(minutes=EINMAL_PLAN_WARTE_MIN + 2))
+    chk('PO10 Popup ohne Startzeit im Plan -> wartet bis zur Frist, Stecker aus (%s)' % e['grund'], e['soll'] == {'stecker': 'off'} and 'spaetestens' in e['grund'])
+    fb6 = lok(T0 + dt.timedelta(hours=2, minutes=30))
+    e = ent(Gp, pw('on', fb=fb6), _zeile('aus', {'start': rahmen.iso(T0 + dt.timedelta(hours=1)), 'ende': rahmen.iso(T0 + dt.timedelta(hours=4))}), {}, anm=None)
+    chk('PO6 Laufdauer aus der Planzeile (3 h) -> die Frist (fertig bis - 3 h) ist vorbei: Start jetzt (%s)' % e['grund'], e['soll'] == {'stecker': 'on'}
+        and e['grund'].startswith('Frist'))
+    e = ent(Gp, pw('on', fb=fb6), _zeile('aus'), {}, anm=None)
+    chk('PO6b ohne Planzeit gilt ziel.dauer_min (2 h) -> Frist noch nicht da: wartet', e['soll'] == {'stecker': 'off'})
+    e = ent(Gp, pw('off'), _zeile('aus', {'start': rahmen.iso(T0 + dt.timedelta(hours=2))}), {}, anm=ANM)
+    chk('PO7 Anmeldung beim Motor geht vor (Popup aus) -> wartet', (e['teile'].get('einmal') or {}).get('phase') == 'wartet')
 
 
 def _selbsttest_werkzeuge(chk, D, tmp):

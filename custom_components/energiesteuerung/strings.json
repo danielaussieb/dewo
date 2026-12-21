@@ -9,7 +9,7 @@
       },
       "stufe1": {
         "title": "\ud83c\udfe0 What is there?",
-        "description": "{rekonf}What do you have? Where nothing was found, the first answer is preset ({offen}). After that we only ask what is needed.\n\nGoal (confirm only): {ziele}"
+        "description": "{rekonf}What do you have? Preselected is what we found or you already chose \u2013 please check ({offen}). After that we only ask what is needed.\n\nGoal (confirm only): {ziele}"
       },
       "stufe2": {
         "title": "\ud83d\udd0e More detail",
@@ -17,47 +17,47 @@
       },
       "strom": {
         "title": "\u2600\ufe0f Power",
-        "description": "**Step {nr} of {n}** {punkte}\n\nGrid and PV. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "description": "**Step {nr} of {n}** {punkte}\n\nGrid and PV. {sicher} Where we found matching values, they are preselected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
       "speicher": {
         "title": "\ud83d\udd0b Storage",
-        "description": "**Step {nr} of {n}** {punkte}\n\nBatteries. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "description": "**Step {nr} of {n}** {punkte}\n\nBatteries. {sicher} Where we found matching values, they are preselected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
       "auto": {
         "title": "\ud83d\ude97 Car",
-        "description": "**Step {nr} of {n}** {punkte}\n\nCar at the wallbox. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "description": "**Step {nr} of {n}** {punkte}\n\nCar at the wallbox. {sicher} Where we found matching values, they are preselected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_waermepumpe": {
         "title": "\ud83d\udd25 Heat: Heat pump",
-        "description": "**Step {nr} of {n}** {punkte}\n\nHeat pump. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "description": "**Step {nr} of {n}** {punkte}\n\nHeat pump. {sicher} Where we found matching values, they are preselected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_puffer": {
         "title": "\ud83d\udd25 Heat: Buffer tank",
-        "description": "**Step {nr} of {n}** {punkte}\n\nBuffer tank. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "description": "**Step {nr} of {n}** {punkte}\n\nBuffer tank. {sicher} Where we found matching values, they are preselected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_warmwasser": {
         "title": "\ud83d\udd25 Heat: Hot water",
-        "description": "**Step {nr} of {n}** {punkte}\n\nHot water. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "description": "**Step {nr} of {n}** {punkte}\n\nHot water. {sicher} Where we found matching values, they are preselected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_heizstab": {
         "title": "\ud83d\udd25 Heat: Immersion heater",
-        "description": "**Step {nr} of {n}** {punkte}\n\nImmersion heater. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "description": "**Step {nr} of {n}** {punkte}\n\nImmersion heater. {sicher} Where we found matching values, they are preselected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_holzkessel": {
         "title": "\ud83d\udd25 Heat: Wood boiler",
-        "description": "**Step {nr} of {n}** {punkte}\n\nWood boiler. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "description": "**Step {nr} of {n}** {punkte}\n\nWood boiler. {sicher} Where we found matching values, they are preselected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_solarthermie": {
         "title": "\ud83d\udd25 Heat: Solar thermal",
-        "description": "**Step {nr} of {n}** {punkte}\n\nSolar thermal. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "description": "**Step {nr} of {n}** {punkte}\n\nSolar thermal. {sicher} Where we found matching values, they are preselected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_haus": {
         "title": "\ud83d\udd25 Heat: Heating circuit house",
-        "description": "**Step {nr} of {n}** {punkte}\n\nHeating circuit house. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "description": "**Step {nr} of {n}** {punkte}\n\nHeating circuit house. {sicher} Where we found matching values, they are preselected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
       "waerme_nebengebaeude": {
         "title": "\ud83d\udd25 Heat: Heating circuit outbuilding",
-        "description": "**Step {nr} of {n}** {punkte}\n\nHeating circuit outbuilding. {sicher} The best suggestion is already selected. Type in the field to search.\n\n{pruefen}"
+        "description": "**Step {nr} of {n}** {punkte}\n\nHeating circuit outbuilding. {sicher} Where we found matching values, they are preselected \u2013 please check. Type in the field to search.\n\n{pruefen}"
       },
       "geraete": {
         "title": "\ud83d\udd0c Devices",

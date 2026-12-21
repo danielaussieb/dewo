@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.37.0 (App) mit der Integration 1.34.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.38.0 (App) mit der Integration 1.35.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -70,8 +70,22 @@ Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; DEWO Energiesteuerung &rar
    und einem Ausweg, wenn dein Home Assistant ihn so nicht hat. Fehlt ein PV-Tagesz&auml;hler oder getrenntes Laden/Entladen des Akkus, fragt
    die Einrichtung, ob sie ihn als Helfer anlegen soll (nur nach Ja).
 4. **Preis und Verbrauch** &ndash; Zahlen, die die Steuerung nicht messen kann; ein leeres Feld hei&szlig;t &bdquo;nicht angegeben&ldquo;.
+   Beim Warmwasser fragt sie die **Mindesttemperatur** (30 bis 60 &deg;C, ohne Angabe 45 &deg;C): bis dahin reicht das Warmwasser laut Plan.
 5. **Abschluss** &ndash; Zusammenfassung, Pr&uuml;fung, Hinweise. &bdquo;Senden&ldquo; speichert nur den **Entwurf** &ndash; an der Steuerung &auml;ndert sich dadurch
    nichts.
+
+**Heizung:** auf der ersten Seite kreuzt du alles an, was heizt (mehrere Haken gehen): W&auml;rmepumpe, Holzkessel mit Puffer, Heizstab im
+Heizwasser-Puffer, Gas/&Ouml;l/Fernw&auml;rme, Strom direkt. Was die Einrichtung in Home Assistant gefunden hat, ist vorgew&auml;hlt und tr&auml;gt den
+Zusatz &bdquo;in Home Assistant gefunden&ldquo;. Gas, &Ouml;l, Fernw&auml;rme und Strom direkt plant die App nicht mit; Warmwasser und Ger&auml;te plant sie trotzdem.
+
+**Heizkurve:** die Einrichtung fragt, ob die Steuerung die Heizkurve deiner Heizung verschieben darf (so holt sie Sonnenstrom als W&auml;rme
+ins Haus). Das geht nur, wenn der Heizungsregler seine Heizkurve in Home Assistant als einstellbaren Wert zeigt. Bei &bdquo;Nein&ldquo; entfallen alle
+Fragen zur Heizkurve, und die Steuerung fasst sie nie an. Findet die Einrichtung keine Heizkurve, steht &bdquo;Nein&ldquo; schon da; im Zweifel w&auml;hlst
+du &bdquo;Nein&ldquo;. Unter &bdquo;Neu konfigurieren&ldquo; steht &bdquo;Ja&ldquo;, wenn die Heizkurve schon eingerichtet ist.
+
+**Warmwasser:** die Kachel Warmwasser auf der Seite &bdquo;Strom + W&auml;rme&ldquo; sagt, bis wann das Warmwasser laut Plan reicht (&bdquo;reicht bis Mo
+19:34&ldquo;), ob es schon zu kalt ist, und &bdquo;Holz n&ouml;tig&ldquo;, wenn nur der Holzkessel es rechtzeitig wieder warm bekommt. Gibt es einen Holzkessel,
+der zuerst das Warmwasser l&auml;dt (&bdquo;Warmwasser von der Heizung&ldquo;), plant die Steuerung Holz auch f&uuml;r das Warmwasser.
 
 **&Uuml;bernehmen:** der Entwurf liegt danach in `/config/energiesteuerung/anlage_entwurf.json`. Ab dieser Fassung &uuml;bernimmst du ihn in
 der Oberfl&auml;che: Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; Energiesteuerung &rarr; **Konfigurieren** &rarr; **&bdquo;Entwurf der Einrichtung
@@ -94,9 +108,23 @@ Schalt-Test bestanden hat und eingeschaltet ist.
 - **Werte &auml;ndern:** f&uuml;r Ger&auml;te, die mit dem Assistenten in der App angelegt wurden, solange sie ausgeschaltet sind (Konfigurieren &rarr; Ger&auml;te &rarr; das Ger&auml;t).
 - **Einschalten:** erst nach bestandenem Test, mit eigener Best&auml;tigung (nur Admin). &bdquo;Ausschalten&ldquo; nimmt es zur&uuml;ck.
 - Ein Ger&auml;t wird erst nach dem Test geschaltet &ndash; vorher nie.
+- **Haushaltsger&auml;t &uuml;ber das Ger&auml;te-Fenster:** wer Sp&uuml;ler oder Waschmaschine schon in einem eigenen Ger&auml;te-Fenster anmeldet (ein Schalter
+  &bdquo;angemeldet&ldquo; und ein Datum &bdquo;fertig bis&ldquo; in Home Assistant), tr&auml;gt beide im Assistenten ein (&bdquo;Anmelden auch &uuml;ber einen Schalter&ldquo;,
+  &bdquo;Fertig bis aus einem Feld&ldquo;). Die Steuerung startet das Ger&auml;t dann zu der Zeit, die sie dort empfiehlt, einmal je Anmeldung &ndash; auch
+  nach einem Neustart nicht zweimal. Ohne empfohlene Zeit wartet es bis zur Frist.
 - **Aufgabe mit Frist:** die Vorlagen **Warmwasser-W&auml;rmepumpe** und **Legionellen-Schaltung** tragen eine Aufgabe, die sp&auml;testens alle
   paar Tage einmal laufen muss. Der Plan legt den Lauf in die g&uuml;nstigste Zeit bis zur Frist, am liebsten mit Sonne. Erreicht der F&uuml;hler die
   Temperatur schon vorher, z&auml;hlt das als erledigt.
+
+## Stellweg-Tests von Akku, Zusatzakku und Ladeziel
+
+Wo die App selbst den Hausakku, den Zusatzakku oder das Ladeziel des Wechselrichters stellt, braucht jeder dieser Wege einen bestandenen
+Stellweg-Test, der h&ouml;chstens 30 Tage alt ist. Die App f&auml;hrt ihn selbst: ohne g&uuml;ltigen Test oder ab Tag 21 einmal am Tag im Fenster (Zusatzakku und
+Ladeziel 10 bis 16 Uhr, Hausakku 17 bis 22 Uhr, denn die Probe braucht einen entladenden Akku), je Viertelstunde in Minute 11, h&ouml;chstens ein
+Versuch je Stunde. Der Test liest den Ist-Stand, schreibt ihn unver&auml;ndert, setzt kurz einen harmlosen Wert, liest zur&uuml;ck und stellt alles
+zur&uuml;ck; der Plan pausiert daf&uuml;r einige Minuten. Das Ergebnis steht in der Auskunft der App (&bdquo;tests_eigen&ldquo;: letzter Versuch, bestanden am,
+f&auml;llig ab). L&auml;uft ein Weg nach Plan, fehlt aber ein g&uuml;ltiger Test, zeigt die Seite das als Hinweis: der Weg l&auml;uft weiter; erst nach &bdquo;nach
+Plan aus&ldquo; ginge er bis zu einem bestandenen Test nicht wieder an.
 
 <!-- EINSTELLUNGEN_AUTO an: dieser Abschnitt entsteht aus dem Katalog (doku_abdeckung.py --schreiben), nie von Hand -->
 
