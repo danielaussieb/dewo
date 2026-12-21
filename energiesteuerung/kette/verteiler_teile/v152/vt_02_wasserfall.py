@@ -60,6 +60,8 @@ def _stunde_zu_viertel(zeiten_h, werte_h, q, name, teilen=1.0):
     return [letzte if v is None else v for v in out], fehl
 
 PREIS_KEYS = ('ct', 'preis', 'preis_ct', 'total', 'wert', 'value', 'p')
+_PREIS_CT_KEYS = ('ct', 'preis_ct')   # PREIS_CT_V1 (V152): diese Schluessel tragen ct/kWh
+_PREIS_CT = True   # PREIS_CT_V1 (V152). Rueckweg: sed -i 's/^_PREIS_CT = True/_PREIS_CT = False/' verteiler_teile/v152/vt_02_wasserfall.py (dann wie V151: unter 3 mal 100)
 ZEIT_KEYS = ('t', 'zeit', 'start', 'startsAt', 'starts_at', 'ts', 'von')
 
 def preis_wert(v):
@@ -70,7 +72,10 @@ def preis_wert(v):
     elif isinstance(v, dict):
         x = None
         for k in PREIS_KEYS:
-            if k in v and isinstance(v[k], (int, float)) and not isinstance(v[k], bool): x = float(v[k]); break
+            if k in v and isinstance(v[k], (int, float)) and not isinstance(v[k], bool):
+                x = float(v[k])
+                if _PREIS_CT and k in _PREIS_CT_KEYS: return x   # PREIS_CT_V1 (V152): der Schluessel sagt ct -- nie mal 100 (auch 1,5 ct oder -2 ct)
+                break
         if x is None:
             nums = [float(w) for w in v.values() if isinstance(w, (int, float)) and not isinstance(w, bool)]
             if len(nums) != 1: raise RuntimeError('Tibber Viertel-Eintrag unklar, Schluessel %s' % sorted(v.keys()))

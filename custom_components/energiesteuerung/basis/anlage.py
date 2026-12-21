@@ -285,7 +285,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V30'   # V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V31'   # V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 ROLLEN_APP = True    # ANLAGE_V28 ROLLEN_APP_V1: das Overlay der App kann die Entity einer Rolle an einem Ding der Basis tauschen -- Rueckweg sed -i 's/^ROLLEN_APP = True/ROLLEN_APP = False/'
@@ -1004,7 +1004,24 @@ def _pruefe_stellwege():
             f.append('Stellweg %s: Steller %s, aber %s -- der eigene Treiber stellt dann mit (zwei Steller)' % (a_, w, ('Baustein %s an' % b) if b is not None else ('ein Ding am Platz %s' % x['platz'])))
         if w == 'evcc' and not evcc_da:
             f.append('Stellweg %s: Steller evcc, aber Baustein auto aus (kein evcc an diesem Standort)' % a_)
+        if WP_HA and w == 'ha_profil' and a_ == WP_STELLWEG:   # WP_SPERREN_PFLICHT_V1: ohne Griff sperren regelt die Waermepumpe bei gesperrt selbst -- Ziel nie waere nicht durchsetzbar
+            try:
+                ns_ = ziel('netz_fuer_wp') == 'nie'
+            except (KeyError, ValueError):
+                ns_ = False
+            if ns_ and _wp_ohne_sperren(a_):
+                f.append('Stellweg %s: Ziel netz_fuer_wp nie braucht an der Waermepumpe ueber Griffe den Griff sperren (sonst heizt sie aus dem Netz)' % a_)
     return f
+
+
+def _wp_ohne_sperren(name):
+    """WP_SPERREN_PFLICHT_V1: steht am Stellweg name ein heiles Geraet mit schalten art wp ohne Griff sperren? Wirft nie; False ohne Geraete."""
+    try:
+        st = _geraete_stand()
+        return any(e.get('stellweg') == name and not st['fehler'].get(n) and (e.get('schalten') or {}).get('art') == 'wp'
+                   and not ((e.get('schalten') or {}).get('griffe') or {}).get('sperren') for n, e in st['eintraege'].items())
+    except Exception:
+        return False
 
 
 DING_VOR = 'ding_'   # ANLAGE_V20 STELLWEG_DING_V1: der Vorsatz im Namen eines Stellwegs, den ein Ding traegt
@@ -1283,16 +1300,29 @@ GERAET = True   # GERAET_V1 (ANLAGE_V21): False = der Standort liest keine Gerae
 GERAET_FASSUNG = 'GERAET_V1'
 _GERAET_SCHLUESSEL = ('fassung', 'vorlage', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz', 'zeuge', 'umschalten_sperren', 'umschalten_vorlagen')   # zeuge: ZEUGE_BLOCK_V1, umschalten_sperren: UMSCHALTEN_SPERREN_V1 (Strang B, 13.12.); umschalten_vorlagen: UMSCHALTEN_VORLAGEN_V1 (V22)
 _GERAET_PFLICHT = ('fassung', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz')
-_SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige', 'stufen', 'ziel', 'status')   # V28 FERNSTART_V1: status nur bei art fernstart   # V27 BETRIEBSART_V1: stufen/ziel nur bei art betriebsart
+_SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige', 'stufen', 'ziel', 'status', 'griffe', 'bereiche')   # AKKU_HA_V1, WP_HA_V1: griffe/bereiche nur bei art akku und wp   # V28 FERNSTART_V1: status nur bei art fernstart   # V27 BETRIEBSART_V1: stufen/ziel nur bei art betriebsart
 _DOMAINS_BETRIEBSART = ('select', 'input_select', 'water_heater')   # V27 BETRIEBSART_V1: eine Entity mit Betriebsarten (Option bzw. operation_mode)
 BA_STUFEN_MAX = 6
+AKKU_HA = True   # AKKU_HA_V1 (Hausakku ueber HA-Entities): schalten art akku (griffe je Faehigkeit) mit ziel art absicht am Stellweg hausakku. Rueckweg: sed -i 's/^AKKU_HA = True/AKKU_HA = False/' basis/anlage.py (dann ist art akku ein Befund)
+AKKU_GRIFFE = ('halten', 'entladen_grenze', 'nicht_laden', 'laden_grenze', 'netzladen')   # AKKU_HA_V1: gleich basis/akku_ha.py GRIFFE
+AKKU_GRIFF_W = ('entladen_grenze', 'laden_grenze', 'netzladen')   # AKKU_HA_V1: nur diese Griffe nehmen $w (die Leistung der Zeile)
+_AKKU_DOMAINS = {'number': 'zahl', 'input_number': 'zahl', 'select': 'auswahl', 'input_select': 'auswahl', 'switch': 'schalter', 'input_boolean': 'schalter'}
+_AKKU_SETZUNG = ('entity', 'wert', 'einheit', 'nenn_w', 'spannung_v')
+_AKKU_EINHEITEN = ('W', 'kW', 'MW', '%', 'A')
+AKKU_STELLWEG = 'hausakku'
+WP_HA = True   # WP_HA_V1 (Paket 29, basis/wp_ha.py): schalten art wp (griffe anheben/sperren) mit ziel art absicht am Stellweg sg_ready -- die Waermepumpe ueber die
+# Entities ihrer Hersteller-Integration. Rueckweg: sed -i 's/^WP_HA = True/WP_HA = False/' basis/anlage.py (dann ist art wp ein Befund)
+WP_GRIFFE = ('anheben', 'sperren')   # WP_HA_V1: gleich basis/wp_ha.py GRIFFE (anheben Pflicht)
+WP_STELLWEG = 'sg_ready'
+_WP_DOMAINS = dict(_AKKU_DOMAINS, climate='zahl', water_heater='zahl')   # WP_HA_V1: dazu die Soll-Temperatur (climate/water_heater, Attribut temperature)
+_WP_SETZUNG = ('entity', 'wert', 'plus')
 FERNSTART = True   # V28 FERNSTART_V1 (HAUSHALT_START_V1). Rueckweg: sed -i 's/^FERNSTART = True/FERNSTART = False/' basis/anlage.py (dann ist art fernstart ein Befund)
 _DOMAINS_KNOPF = ('button', 'input_button', 'script')   # V28 FERNSTART_V1: der Start-Knopf (Treiber FS_DIENSTE)
 _FS_STATUS_SCHLUESSEL = ('entity', 'bereit', 'laeuft')
 _LEISTUNG_ARTEN = ('fest', 'stufen', 'stufenlos')
 _ZIEL_PFLICHT = {'temperatur_halten': ('fuehler', 'hysterese_k'), 'waerme_verschieben': ('quelle', 'ziel', 'gefaelle_min_k', 'hoechstens'), 'sollwert': (),
                  'einmal': ('fertig_bis', 'kwh'), 'ueberschuss': ('budget_kwh_tag',), 'speicher': (),
-                 'frist': ('alle_tage', 'dauer_min', 'kwh', 'fertig_bis')}   # GERAET_V1 par. 2.3 (speicher: Felder mit Bau 1b); frist: FRIST_V1 (19.12.2026, Verteiler V147)
+                 'frist': ('alle_tage', 'dauer_min', 'kwh', 'fertig_bis'), 'absicht': ()}   # absicht: AKKU_HA_V1 (folgt der Absicht des Stellwegs, nur art akku)   # GERAET_V1 par. 2.3 (speicher: Felder mit Bau 1b); frist: FRIST_V1 (19.12.2026, Verteiler V147)
 FRIST = True   # FRIST_V1: ziel art frist (Aufgabe mit Frist). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/anlage.py (dann ist frist ein Befund)
 _OPS = ('==', '!=', '<', '<=', '>', '>=', 'in', 'nicht_in')   # GERAET_V1 par. 2.6
 _BED_SCHLUESSEL = ('entity', 'attribut', 'op', 'wert', 'seit_min', 'frisch_min', 'unlesbar', 'text')
@@ -1753,6 +1783,135 @@ def _speicher_fehler(zi, wo, vl, sch):
     return f
 
 
+def _akku_fehler(sch, wo, vl):
+    """AKKU_HA_V1: schalten art akku -> Befunde. griffe {griff: [Setzung]}; eine Setzung: entity (null nur in der Vorlage) einer stellbaren Domain,
+    wert eine Zahl (Zahl-Entity), on/off (Schalter), eine Option (Auswahl) oder '$w' (nur Zahl, nur Leistungs-Griffe); einheit W/kW/MW/%/A
+    (% braucht nenn_w, A braucht spannung_v); netzladen braucht eine Setzung mit $w. bereiche {entity: [min, max]} optional."""
+    f = []
+    if any(k in sch for k in ('kontakte', 'entity', 'bereich', 'schritt', 'bestaetige')) or sch.get('profil') is not None:
+        f.append('%s: art akku ohne kontakte, entity, bereich, schritt, bestaetige und profil' % wo)
+    if sch.get('normal') not in (None, 'frei'):
+        f.append('%s: art akku -- schalten normal frei (jede gestellte Entity zurueck auf ihren Grundwert)' % wo)
+    G = sch.get('griffe')
+    if not isinstance(G, dict) or not G:
+        return f + ['%s: schalten griffe -- {griff: [Setzung]} mit mindestens einem Griff (%s)' % (wo, ', '.join(AKKU_GRIFFE))]
+    for n, L in G.items():
+        w_ = '%s: Griff %s' % (wo, n)
+        if n not in AKKU_GRIFFE:
+            f.append('%s unbekannt (%s)' % (w_, ', '.join(AKKU_GRIFFE))); continue
+        if not isinstance(L, list) or not L:
+            f.append('%s -- eine Liste von Setzungen' % w_); continue
+        hat_w = False
+        for i, z in enumerate(L):
+            wz = '%s[%d]' % (w_, i)
+            if not isinstance(z, dict) or 'entity' not in z or 'wert' not in z or any(k not in _AKKU_SETZUNG for k in z):
+                f.append('%s -- {entity, wert[, einheit, nenn_w, spannung_v]}' % wz); continue
+            e, w = z['entity'], z['wert']
+            a = None
+            if e is None:
+                if not vl:
+                    f.append('%s: entity fehlt' % wz)
+            elif not _eid_ok(e) or e.split('.', 1)[0] not in _AKKU_DOMAINS:
+                f.append('%s: entity %r -- aus %s' % (wz, e, '/'.join(_AKKU_DOMAINS)))
+            else:
+                a = _AKKU_DOMAINS[e.split('.', 1)[0]]
+            if w == '$w':
+                hat_w = True
+                if n not in AKKU_GRIFF_W:
+                    f.append('%s: $w nur in %s' % (wz, ', '.join(AKKU_GRIFF_W)))
+                if a not in (None, 'zahl'):
+                    f.append('%s: $w nur an einer Zahl-Entity' % wz)
+            elif a == 'zahl' and not _zahl20(w):
+                f.append('%s: wert %r -- eine Zahl' % (wz, w))
+            elif a == 'schalter' and w not in ('on', 'off'):
+                f.append('%s: wert %r -- on oder off' % (wz, w))
+            elif a == 'auswahl' and (not isinstance(w, str) or not w.strip()):
+                f.append('%s: wert %r -- eine Option' % (wz, w))
+            elif a is None and not (_zahl20(w) or (isinstance(w, str) and w.strip())):
+                f.append('%s: wert %r -- Zahl, on/off, Option oder $w' % (wz, w))
+            ei = z.get('einheit')
+            if ei is not None and ei not in _AKKU_EINHEITEN:
+                f.append('%s: einheit %r -- %s' % (wz, ei, '/'.join(_AKKU_EINHEITEN)))
+            if ei == '%' and not (_zahl20(z.get('nenn_w')) and z['nenn_w'] > 0) and not (vl and z.get('nenn_w') is None):
+                f.append('%s: einheit %% braucht nenn_w > 0' % wz)
+            if ei == 'A' and not (_zahl20(z.get('spannung_v')) and z['spannung_v'] > 0) and not (vl and z.get('spannung_v') is None):
+                f.append('%s: einheit A braucht spannung_v > 0' % wz)
+        if n == 'netzladen' and not hat_w:
+            f.append('%s: braucht eine Setzung mit $w (die Ladeleistung)' % w_)
+    B = sch.get('bereiche')
+    if B is not None:
+        if not isinstance(B, dict):
+            f.append('%s: schalten bereiche -- {entity: [min, max]}' % wo)
+        else:
+            for e, b in B.items():
+                if not _eid_ok(e):
+                    f.append('%s: bereiche %r ist keine entity_id' % (wo, e))
+                f += _paar_fehler(b, '%s: bereiche %s' % (wo, e))
+    return f
+
+
+def _wp_fehler(sch, wo, vl):
+    """WP_HA_V1: schalten art wp -> Befunde. griffe {anheben: [Setzung], sperren?: [Setzung]}; eine Setzung: entity (null nur in der Vorlage) einer
+    stellbaren Domain (dazu climate/water_heater = Soll-Temperatur) und genau eins von wert (Zahl/on|off/Option wie am Akku) oder plus (nur Zahl, ungleich 0:
+    Grundwert + plus). bereiche {entity: [min, max]} optional."""
+    f = []
+    if any(k in sch for k in ('kontakte', 'entity', 'bereich', 'schritt', 'bestaetige')) or sch.get('profil') is not None:
+        f.append('%s: art wp ohne kontakte, entity, bereich, schritt, bestaetige und profil' % wo)
+    if sch.get('normal') not in (None, 'frei'):
+        f.append('%s: art wp -- schalten normal frei (jede gestellte Entity zurueck auf ihren Grundwert)' % wo)
+    G = sch.get('griffe')
+    if not isinstance(G, dict) or 'anheben' not in G:
+        return f + ['%s: schalten griffe -- {anheben: [Setzung], sperren: [Setzung]} (anheben Pflicht)' % wo]
+    for n, L in G.items():
+        w_ = '%s: Griff %s' % (wo, n)
+        if n not in WP_GRIFFE:
+            f.append('%s unbekannt (%s)' % (w_, ', '.join(WP_GRIFFE))); continue
+        if not isinstance(L, list) or not L:
+            f.append('%s -- eine Liste von Setzungen' % w_); continue
+        ents = set()
+        for i, z in enumerate(L):
+            wz = '%s[%d]' % (w_, i)
+            if not isinstance(z, dict) or 'entity' not in z or ('wert' in z) == ('plus' in z) or any(k not in _WP_SETZUNG for k in z):
+                f.append('%s -- {entity, wert} oder {entity, plus}' % wz); continue
+            e = z['entity']
+            a = None
+            if e is None:
+                if not vl:
+                    f.append('%s: entity fehlt' % wz)
+            elif not _eid_ok(e) or e.split('.', 1)[0] not in _WP_DOMAINS:
+                f.append('%s: entity %r -- aus %s' % (wz, e, '/'.join(_WP_DOMAINS)))
+            elif e in ents:
+                f.append('%s: entity %s zweimal im Griff' % (wz, e))
+            else:
+                a = _WP_DOMAINS[e.split('.', 1)[0]]
+                ents.add(e)
+            if 'plus' in z:
+                if a not in (None, 'zahl'):
+                    f.append('%s: plus nur an einer Zahl-Entity' % wz)
+                elif not _zahl20(z['plus']) or z['plus'] == 0:
+                    f.append('%s: plus %r -- eine Zahl ungleich 0' % (wz, z['plus']))
+                continue
+            w = z['wert']
+            if a == 'zahl' and not _zahl20(w):
+                f.append('%s: wert %r -- eine Zahl' % (wz, w))
+            elif a == 'schalter' and w not in ('on', 'off'):
+                f.append('%s: wert %r -- on oder off' % (wz, w))
+            elif a == 'auswahl' and (not isinstance(w, str) or not w.strip()):
+                f.append('%s: wert %r -- eine Option' % (wz, w))
+            elif a is None and not (_zahl20(w) or (isinstance(w, str) and w.strip())):
+                f.append('%s: wert %r -- Zahl, on/off oder Option' % (wz, w))
+    B = sch.get('bereiche')
+    if B is not None:
+        if not isinstance(B, dict):
+            f.append('%s: schalten bereiche -- {entity: [min, max]}' % wo)
+        else:
+            for e, b in B.items():
+                if not _eid_ok(e):
+                    f.append('%s: bereiche %r ist keine entity_id' % (wo, e))
+                f += _paar_fehler(b, '%s: bereiche %s' % (wo, e))
+    return f
+
+
 def _geraet_block_fehler(g, wo, vl=False, ding=None):
     """-> die Befunde des Blocks g (gemischt, GERAET_V1 par. 2); vl = Vorlage des Katalogs (Entities null erlaubt). ding = das Ding (fuer den Platz)."""
     if not isinstance(g, dict):
@@ -1809,8 +1968,16 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
         if fremd:
             f.append('%s: schalten mit unbekannten Schluesseln %s' % (wo, ', '.join(fremd)))
         ka = sch.get('art')
-        if ka not in ('schalter', 'zahl', 'empfehlung', 'betriebsart') + (('fernstart',) if FERNSTART else ()):
-            f.append('%s: schalten art %r unbekannt (schalter, zahl, empfehlung, betriebsart%s)' % (wo, ka, ', fernstart' if FERNSTART else ''))
+        if ka not in ('schalter', 'zahl', 'empfehlung', 'betriebsart') + (('fernstart',) if FERNSTART else ()) + (('akku',) if AKKU_HA else ()) + (('wp',) if WP_HA else ()):
+            f.append('%s: schalten art %r unbekannt (schalter, zahl, empfehlung, betriebsart%s%s%s)' % (wo, ka, ', fernstart' if FERNSTART else '', ', akku' if AKKU_HA else '', ', wp' if WP_HA else ''))
+        elif ka == 'wp':   # WP_HA_V1: Griffe anheben/sperren, je Griff Setzungen {entity, wert} oder {entity, plus}
+            f += _wp_fehler(sch, wo, vl)
+            if g['stellweg'] != WP_STELLWEG:
+                f.append('%s: art wp nur am Stellweg %s' % (wo, WP_STELLWEG))
+        elif ka == 'akku':   # AKKU_HA_V1: Griffe je Faehigkeit, je Griff Setzungen {entity, wert[, einheit, nenn_w, spannung_v]}
+            f += _akku_fehler(sch, wo, vl)
+            if g['stellweg'] != AKKU_STELLWEG:
+                f.append('%s: art akku nur am Stellweg %s' % (wo, AKKU_STELLWEG))
         elif ka == 'fernstart':   # V28 FERNSTART_V1: genau ein Kontakt 'start' (der Start-Knopf), Status optional {entity, bereit, laeuft}
             K = sch.get('kontakte')
             if not isinstance(K, list) or len(K) != 1 or not isinstance(K[0], dict) or K[0].get('id') != 'start' or any(x not in ('id', 'entity', 'ziel') for x in K[0]):
@@ -1922,7 +2089,9 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
         else:   # empfehlung: rechnet und meldet, stellt nie
             if sch.get('kontakte') or sch.get('entity') is not None or sch.get('profil') is not None:
                 f.append('%s: schalten art empfehlung stellt nie -- ohne kontakte, entity und profil' % wo)
-        if ka in ('schalter', 'zahl', 'empfehlung') and ('stufen' in sch or 'ziel' in sch):
+        if ka not in ('akku', 'wp') and ('griffe' in sch or 'bereiche' in sch):   # AKKU_HA_V1, WP_HA_V1
+            f.append('%s: schalten griffe/bereiche nur bei art akku und wp' % wo)
+        if ka in ('schalter', 'zahl', 'empfehlung', 'akku', 'wp') and ('stufen' in sch or 'ziel' in sch):
             f.append('%s: schalten stufen/ziel nur bei art betriebsart' % wo)
         if ka != 'fernstart' and 'status' in sch:   # V28 FERNSTART_V1
             f.append('%s: schalten status nur bei art fernstart' % wo)
@@ -2037,8 +2206,15 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                 elif zi['fuehler'] is not None and not _eid_ok(zi['fuehler']):
                     f.append('%s: ziel fuehler %r ist keine entity_id' % (wo, zi['fuehler']))
                 f += _wert_fehler(zi['erledigt_c'], wo + ': ziel erledigt_c', vl)
+        elif za == 'absicht':   # AKKU_HA_V1: nur der Hausakku folgt der Absicht seines Stellwegs; WP_HA_V1: und die Waermepumpe ueber Griffe
+            if ka not in ('akku', 'wp'):
+                f.append('%s: ziel absicht nur mit schalten art akku oder wp' % wo)
         elif za == 'speicher':   # ANLAGE_V22 SPEICHER_REGEL_V1
             f += _speicher_fehler(zi, wo, vl, sch if ka == 'schalter' else {})
+    if ka == 'akku' and isinstance(zi, dict) and zi.get('art') != 'absicht':   # AKKU_HA_V1
+        f.append('%s: art akku nur mit ziel art absicht' % wo)
+    if ka == 'wp' and isinstance(zi, dict) and zi.get('art') != 'absicht':   # WP_HA_V1
+        f.append('%s: art wp nur mit ziel art absicht' % wo)
     # 2.4 woraus
     wr = g['woraus']
     if not isinstance(wr, dict) or not isinstance(wr.get('noetig'), dict) or not isinstance(wr.get('gern'), dict) or 'budget' not in wr:
@@ -2619,7 +2795,11 @@ def _pflicht_platz_da(e):
     """ANLAGE_V17: Pflicht nur mit einem Ding auch am Platz pflicht_mit_platz (wp.puffer_c: puffer) -- ohne es entfaellt sie nur, wenn das Ding der Rolle
     das Paar ohne Puffer ist wie im Verteiler (DIREKT_PAAR_V1): kein Kennwert speicher oder einer auf ein Ding an haus/warmwasser. Ein Kennwert speicher
     auf ein anderes oder unbekanntes Ding (ein Puffer ohne Platz): Pflicht wie V16, der Verteiler liest die Rolle dort (Nachbesserung B1, Zweitpruefer).
-    Ohne das Feld, an einem Standort mit zuordnung oder an einem unlesbaren Standort: True (wie V16)."""
+    Ohne das Feld, an einem Standort mit zuordnung oder an einem unlesbaren Standort: True (wie V16).
+    WP_HA_V1 (PFLICHT_OHNE_ART_V1): eine Rolle mit pflicht_ohne_art (wp.sg4: wp) ist keine Pflicht, wenn am Stellweg ihres Adapters ein heiles Geraet mit
+    schalten art wp steht (die Waermepumpe ueber die Griffe ihrer Integration; der Plan liest dann ihren Verdichter, Verteiler WP_OHNE_SG4_V1)."""
+    if WP_HA and e.get('pflicht_ohne_art') == 'wp' and _wp_art_da(e.get('adapter')):
+        return False
     p = e.get('pflicht_mit_platz')
     if not isinstance(p, str):
         return True
@@ -2641,6 +2821,20 @@ def _pflicht_platz_da(e):
         return True
 
 
+def _wp_art_da(name):
+    """WP_HA_V1 (PFLICHT_OHNE_ART_V1): steht am Stellweg name ein heiles Geraet mit schalten art wp, und stellt es dort die App (Eintrag stellwege
+    ha_profil; Zweitpruefer: mit eigen oder niemand stellte niemand die Waermepumpe)? Wirft nie; False ohne Geraete oder ohne Namen."""
+    if not isinstance(name, str):
+        return False
+    try:
+        if (standort().get('stellwege') or {}).get(name) != 'ha_profil':
+            return False
+        st = _geraete_stand()
+        return any(e.get('stellweg') == name and not st['fehler'].get(n) and (e.get('schalten') or {}).get('art') == 'wp' for n, e in st['eintraege'].items())
+    except Exception:
+        return False
+
+
 def _pruefe_ersatz():
     """ANLAGE_V17: -> die Fehler der Felder ersatz_eintrag (eine Einzel-Rolle; der Eintrag eine Listen-Rolle am selben Platz oder ein eigener Eintrag) und
     pflicht_mit_platz (eine Rolle; ein Platz des Katalogs) im Katalog."""
@@ -2653,6 +2847,8 @@ def _pruefe_ersatz():
                 f.append('%s: ersatz_eintrag %r ist weder eine Listen-Rolle am selben Platz noch ein eigener Eintrag' % (k, n))
         if 'pflicht_mit_platz' in e and (e.get('gruppe') != 'rolle' or not isinstance(e['pflicht_mit_platz'], str) or e['pflicht_mit_platz'] not in PL):
             f.append('%s: pflicht_mit_platz %r ist kein Platz des Katalogs' % (k, e['pflicht_mit_platz']))
+        if 'pflicht_ohne_art' in e and (e.get('gruppe') != 'rolle' or e['pflicht_ohne_art'] != 'wp' or e.get('adapter') != WP_STELLWEG):   # WP_HA_V1 PFLICHT_OHNE_ART_V1
+            f.append('%s: pflicht_ohne_art %r -- nur wp an einer Rolle mit adapter %s' % (k, e['pflicht_ohne_art'], WP_STELLWEG))
     return f
 
 
@@ -5271,6 +5467,103 @@ def selftest():
                     G_['schutz']['x'] = 1; dinge()[-1]['geraet']['name'] = 'y'; ck('x' not in geraet('v21a')['schutz'] and geraet('v21a')['name'] == 'A', 'V21: geraet() und dinge() geben Kopien')
                     ck(KK['geraete_vorlagen']['eigener_schalter']['vorschlag']['schutz']['min_lauf_min'] != 7, 'V21: das Mischen aendert die Vorlage nicht')
                     s21(g21('v21a', k21(woraus={'gern': {'ueberschuss': None}}))); ck(geraet('v21a')['woraus']['gern']['ueberschuss'] is None and pruefe() == p0, 'V21: null im Geraet ersetzt ein Objekt der Vorlage')
+                    # AKKU_HA_V1: schalten art akku (Griffe) mit ziel absicht am Stellweg hausakku
+                    if AKKU_HA and 'hausakku_ha' in KK['geraete_vorlagen']:
+                        VA = json.loads(json.dumps(KK['geraete_vorlagen']['hausakku_ha']['vorschlag']))
+                        ck(_vorlage_fehler('hausakku_ha', KK['geraete_vorlagen']['hausakku_ha']) == [], 'AKKU_HA_V1: Vorlage hausakku_ha gueltig')
+                        VA['schalten']['griffe'] = {'halten': [{'entity': 'number.t_ent', 'wert': 0}], 'laden_grenze': [{'entity': 'number.t_lad', 'wert': '$w', 'einheit': 'kW'}],
+                                                    'netzladen': [{'entity': 'number.t_netz', 'wert': '$w', 'einheit': '%', 'nenn_w': 5000}, {'entity': 'select.t_modus', 'wert': 'force'}]}
+                        ck(_geraet_block_fehler(VA, 'G', ding={'platz': 'hausakku'}) == [], 'AKKU_HA_V1: voller Block gueltig %s' % _geraet_block_fehler(VA, 'G', ding={'platz': 'hausakku'})[:1])
+                        LA_ = [('$w in halten', {'halten': [{'entity': 'number.t', 'wert': '$w'}]}, '$w nur in'), ('$w an select', {'laden_grenze': [{'entity': 'select.t', 'wert': '$w'}]}, 'nur an einer Zahl'),
+                               ('switch an', {'nicht_laden': [{'entity': 'switch.t', 'wert': 'an'}]}, 'on oder off'), ('netzladen ohne $w', {'netzladen': [{'entity': 'select.t', 'wert': 'x'}]}, 'braucht eine Setzung mit $w'),
+                               ('sensor', {'halten': [{'entity': 'sensor.t', 'wert': 0}]}, 'aus number'), ('% ohne nenn', {'laden_grenze': [{'entity': 'number.t', 'wert': '$w', 'einheit': '%'}]}, 'nenn_w'),
+                               ('A ohne Spannung', {'laden_grenze': [{'entity': 'number.t', 'wert': '$w', 'einheit': 'A'}]}, 'spannung_v'), ('Einheit Wh', {'laden_grenze': [{'entity': 'number.t', 'wert': '$w', 'einheit': 'Wh'}]}, 'einheit'),
+                               ('Zahl-Wert Text', {'halten': [{'entity': 'number.t', 'wert': 'x'}]}, 'eine Zahl'), ('Option leer', {'halten': [{'entity': 'select.t', 'wert': ' '}]}, 'eine Option'),
+                               ('unbekannt', {'zaubern': [{'entity': 'number.t', 'wert': 0}]}, 'unbekannt'), ('entity null', {'halten': [{'entity': None, 'wert': 0}]}, 'entity fehlt'),
+                               ('fremder Schluessel', {'halten': [{'entity': 'number.t', 'wert': 0, 'x': 1}]}, '{entity, wert'), ('leer', {}, 'mindestens einem Griff')]
+                        bad_ = []
+                        for t_, G_, txt_ in LA_:
+                            W_ = json.loads(json.dumps(VA)); W_['schalten']['griffe'] = G_
+                            if not any(txt_ in x_ for x_ in _geraet_block_fehler(W_, 'G', ding={'platz': 'hausakku'})):
+                                bad_.append(t_)
+                        W_ = json.loads(json.dumps(VA)); W_['stellweg'] = None
+                        if not any('nur am Stellweg hausakku' in x_ for x_ in _geraet_block_fehler(W_, 'G')):
+                            bad_.append('Stellweg')
+                        W_ = json.loads(json.dumps(VA)); W_['ziel'] = {'art': 'ueberschuss', 'budget_kwh_tag': 1}
+                        if not any('nur mit ziel art absicht' in x_ for x_ in _geraet_block_fehler(W_, 'G', ding={'platz': 'hausakku'})):
+                            bad_.append('ziel')
+                        W_ = json.loads(json.dumps(VA)); W_['schalten']['bereiche'] = {'number.t_ent': [5, 5]}
+                        if not _geraet_block_fehler(W_, 'G', ding={'platz': 'hausakku'}):
+                            bad_.append('bereiche lo=hi')
+                        W_ = json.loads(json.dumps(VA)); W_['schalten']['normal'] = 'aus'
+                        if not _geraet_block_fehler(W_, 'G', ding={'platz': 'hausakku'}):
+                            bad_.append('normal aus')
+                        Z_ = json.loads(json.dumps(KK['geraete_vorlagen']['eigener_schalter']['vorschlag'])); Z_['ziel'] = {'art': 'absicht'}; Z_['schalten']['kontakte'][0]['entity'] = 'switch.t'
+                        if not any('ziel absicht nur mit schalten art akku' in x_ for x_ in _geraet_block_fehler(Z_, 'G')):
+                            bad_.append('absicht ohne akku')
+                        Z_['ziel'] = {'art': 'ueberschuss', 'budget_kwh_tag': 1}; Z_['schalten']['griffe'] = {'halten': []}
+                        if not any('griffe/bereiche nur bei art akku' in x_ for x_ in _geraet_block_fehler(Z_, 'G')):
+                            bad_.append('griffe am Schalter')
+                        ck(not bad_, 'AKKU_HA_V1: Befunde an %d Lagen %s' % (len(LA_) + 6, bad_))
+                    # WP_HA_V1: schalten art wp (Griffe anheben/sperren) mit ziel absicht am Stellweg sg_ready
+                    if WP_HA and 'waermepumpe_integration' in KK['geraete_vorlagen']:
+                        VW = json.loads(json.dumps(KK['geraete_vorlagen']['waermepumpe_integration']['vorschlag']))
+                        ck(_vorlage_fehler('waermepumpe_integration', KK['geraete_vorlagen']['waermepumpe_integration']) == [], 'WP_HA_V1: Vorlage waermepumpe_integration gueltig %s' % _vorlage_fehler('waermepumpe_integration', KK['geraete_vorlagen']['waermepumpe_integration'])[:1])
+                        VW['schalten']['griffe'] = {'anheben': [{'entity': 'climate.t_hk', 'plus': 3}, {'entity': 'select.t_modus', 'wert': 'komfort'}],
+                                                    'sperren': [{'entity': 'water_heater.t_ww', 'plus': -10}, {'entity': 'switch.t_frei', 'wert': 'off'}]}
+                        VW['schalten']['bereiche'] = {'climate.t_hk': [15, 30]}
+                        ck(_geraet_block_fehler(VW, 'G', ding={'platz': 'waermepumpe'}) == [], 'WP_HA_V1: voller Block gueltig %s' % _geraet_block_fehler(VW, 'G', ding={'platz': 'waermepumpe'})[:1])
+                        LW_ = [('ohne anheben', {'sperren': [{'entity': 'number.t', 'wert': 0}]}, 'anheben Pflicht'), ('unbekannt', {'anheben': [{'entity': 'number.t', 'plus': 1}], 'zaubern': [{'entity': 'number.t', 'wert': 0}]}, 'unbekannt'),
+                               ('leer', {'anheben': []}, 'Liste von Setzungen'), ('wert und plus', {'anheben': [{'entity': 'number.t', 'wert': 1, 'plus': 1}]}, '{entity, wert} oder'),
+                               ('weder wert noch plus', {'anheben': [{'entity': 'number.t'}]}, '{entity, wert} oder'), ('fremder Schluessel', {'anheben': [{'entity': 'number.t', 'plus': 1, 'einheit': 'K'}]}, '{entity, wert} oder'),
+                               ('sensor', {'anheben': [{'entity': 'sensor.t', 'plus': 1}]}, 'aus number'), ('zweimal', {'anheben': [{'entity': 'number.t', 'plus': 1}, {'entity': 'number.t', 'wert': 2}]}, 'zweimal'),
+                               ('plus an select', {'anheben': [{'entity': 'select.t', 'plus': 1}]}, 'plus nur an einer Zahl'), ('plus 0', {'anheben': [{'entity': 'number.t', 'plus': 0}]}, 'ungleich 0'),
+                               ('plus Text', {'anheben': [{'entity': 'climate.t', 'plus': '3'}]}, 'ungleich 0'), ('switch an', {'anheben': [{'entity': 'switch.t', 'wert': 'an'}]}, 'on oder off'),
+                               ('Zahl-Wert Text', {'anheben': [{'entity': 'number.t', 'wert': 'x'}]}, 'eine Zahl'), ('Option leer', {'anheben': [{'entity': 'select.t', 'wert': ' '}]}, 'eine Option'),
+                               ('entity null', {'anheben': [{'entity': None, 'plus': 1}]}, 'entity fehlt')]
+                        bad_ = []
+                        for t_, G_, txt_ in LW_:
+                            W_ = json.loads(json.dumps(VW)); W_['schalten']['griffe'] = G_
+                            if not any(txt_ in x_ for x_ in _geraet_block_fehler(W_, 'G', ding={'platz': 'waermepumpe'})):
+                                bad_.append(t_)
+                        for t_, mach_, txt_ in (('Stellweg', lambda W_: W_.update(stellweg='hausakku'), 'art wp nur am Stellweg sg_ready'),
+                                                ('ziel', lambda W_: W_.update(ziel={'art': 'speicher'}), 'art wp nur mit ziel art absicht'),
+                                                ('kontakte', lambda W_: W_['schalten'].update(kontakte=[{'id': 'k', 'entity': 'switch.t', 'ziel': None}]), 'art wp ohne kontakte'),
+                                                ('profil', lambda W_: W_['schalten'].update(profil='stiebel_wpm_sg4'), 'art wp ohne kontakte'),
+                                                ('normal aus', lambda W_: W_['schalten'].update(normal='aus'), 'schalten normal frei'),
+                                                ('stufen', lambda W_: W_['schalten'].update(stufen={}), 'stufen/ziel nur bei art betriebsart'),
+                                                ('bereiche lo=hi', lambda W_: W_['schalten'].update(bereiche={'climate.t_hk': [5, 5]}), 'bereiche climate.t_hk'),
+                                                ('griffe kein dict', lambda W_: W_['schalten'].update(griffe=[]), 'anheben Pflicht')):
+                            W_ = json.loads(json.dumps(VW)); mach_(W_)
+                            if not any(txt_ in x_ for x_ in _geraet_block_fehler(W_, 'G', ding={'platz': 'waermepumpe'})):
+                                bad_.append(t_)
+                        ck(not bad_, 'WP_HA_V1: Befunde an %d Lagen %s' % (len(LW_) + 8, bad_))
+                        ck(not any('art wp' in x_ for x_ in _geraet_block_fehler(json.loads(json.dumps(KK['geraete_vorlagen']['hausakku_ha']['vorschlag'])), 'G', vl=True)), 'WP_HA_V1: die Vorlage des Hausakkus bleibt ohne Befund zu art wp')
+                        # PFLICHT_OHNE_ART_V1 + WP_SPERREN_PFLICHT_V1 am Standort mit Geraeten: die Waermepumpe ohne SG-Ready-Kontakt, ueber Griffe
+                        fs_ = (KK['eintraege'].get('wp.sg4') or {}).get('feld')
+                        T_ = json.loads(json.dumps(SG)); wd_ = next((d_ for d_ in T_['dinge'] if isinstance(d_.get('geraet'), dict) and d_['geraet'].get('stellweg') == WP_STELLWEG
+                                                                    and fs_ in (d_.get('rollen') or {})), None)
+                        if wd_ is not None and (KK['eintraege'].get('wp.sg4') or {}).get('pflicht_ohne_art') == 'wp' and (T_.get('stellwege') or {}).get(WP_STELLWEG) == 'ha_profil':
+                            s11(T_); pS_ = pruefe()
+                            del wd_['rollen'][fs_]; s11(T_)
+                            ck('wp.sg4: keine Zuordnung' in pruefe(), 'PFLICHT_OHNE_ART_V1: ohne Kontakt und ohne Waermepumpe ueber Griffe bleibt wp.sg4 Pflicht %s' % pruefe()[-1:])
+                            wd_['geraet'] = {'fassung': 'GERAET_V1', 'vorlage': 'waermepumpe_integration', 'schalten': {'griffe': {'anheben': [{'entity': 'climate.t_hk', 'plus': 3}], 'sperren': [{'entity': 'climate.t_hk', 'plus': -5}]}}}
+                            T_.setdefault('ziele', {})['netz_fuer_wp'] = 'nie'; s11(T_)
+                            ck(pruefe() == pS_ and geraet_zu_stellweg(WP_STELLWEG)['schalten']['art'] == 'wp', 'PFLICHT_OHNE_ART_V1: mit Waermepumpe ueber Griffe entfaellt die Pflicht wp.sg4 %s' % pruefe()[-2:])
+                            del wd_['geraet']['schalten']['griffe']['sperren']; s11(T_)
+                            ck(any('braucht an der Waermepumpe ueber Griffe den Griff sperren' in x_ for x_ in pruefe()), 'WP_SPERREN_PFLICHT_V1: Ziel nie ohne Griff sperren -> Befund %s' % pruefe()[-1:])
+                            T_['ziele']['netz_fuer_wp'] = 'grundbedarf'; s11(T_)
+                            ck(not any('Griff sperren' in x_ for x_ in pruefe()), 'WP_SPERREN_PFLICHT_V1: Ziel grundbedarf ohne sperren -> kein Befund %s' % pruefe()[-1:])
+                            T_['stellwege'][WP_STELLWEG] = 'eigen'; s11(T_)
+                            ck('wp.sg4: keine Zuordnung' in pruefe(), 'PFLICHT_OHNE_ART_V1: Steller eigen (niemand stellt die Griffe) -> wp.sg4 bleibt Pflicht %s' % pruefe()[-2:])
+                            T_['stellwege'][WP_STELLWEG] = 'ha_profil'
+                            wd_['geraet']['schalten']['griffe'] = {'anheben': [{'entity': 'sensor.t', 'plus': 3}]}; s11(T_)
+                            ck('wp.sg4: keine Zuordnung' in pruefe(), 'PFLICHT_OHNE_ART_V1: ein Geraet art wp mit Befund hebt die Pflicht nicht auf %s' % pruefe()[-2:])
+                            K_ = json.loads(json.dumps(KK)); K_['eintraege']['wp.verdichter']['pflicht_ohne_art'] = 'wp'; s11(SG, K_)
+                            ck(any('wp.verdichter: pflicht_ohne_art' in x_ for x_ in pruefe()), 'PFLICHT_OHNE_ART_V1: pflicht_ohne_art an einer Rolle ohne adapter sg_ready -> Befund %s' % pruefe()[-1:])
+                            K_ = json.loads(json.dumps(KK)); K_['eintraege']['wp.sg4']['pflicht_ohne_art'] = 'akku'; s11(SG, K_)
+                            ck(any('wp.sg4: pflicht_ohne_art' in x_ for x_ in pruefe()), 'PFLICHT_OHNE_ART_V1: pflicht_ohne_art nicht wp -> Befund %s' % pruefe()[-1:])
+                            s11(S0)
                     s21(g21('v21h', {'vorlage': 'haushaltsgeraet_stecker'})); ck(pruefe() == p0 and geraet('v21h')['schalten']['art'] == 'empfehlung' and geraet('v21h')['fassung'] == 'GERAET_V1', 'V21: nur die Vorlage genannt (Empfehlung) -> gueltig %s' % pruefe()[-1:])
                     s21(g21('v21a', k21(schalten={}))); ck(len(pruefe()) == len(p0) + 1 and any('Kontakt 1 (schalter): ohne entity' in x for x in pruefe()) and wg(geraet, 'v21a') == 'ValueError', 'V21: Entity der Vorlage nicht gefuellt (null) -> Befund')
                     s21(g21('v21a', k21(stellweg=None)), stellwege={'ding_v21a': 'ha_profil'}, nicht_scharf={'ding_v21a': 'ohne Test'})
@@ -5989,6 +6282,12 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     ("        sp = stellen_sperre([d for d in D if ep is None or d.get('platz') != ep], auszug)", "        sp = stellen_sperre(D, auszug)", 'Sperre ohne den eigenen Platz'),
     ("    if s.get('bei_fehler') not in ('abbrechen', 'weiter'):", "    if False:", 'Schritt: bei_fehler'),
     ("    if v['schalten_art'] != v['vorschlag']['schalten'].get('art') or v['ziel_art'] != v['vorschlag']['ziel'].get('art'):", "    if False:", 'Vorlage: Arten = Vorschlag'),
+    ("            if w == '$w':\n                hat_w = True\n                if n not in AKKU_GRIFF_W:", "            if w == '$w':\n                hat_w = True\n                if False:", 'AKKU_HA_V1: $w nur in Leistungs-Griffen'),
+    ("        if n == 'netzladen' and not hat_w:", "        if False:", 'AKKU_HA_V1: netzladen braucht $w'),
+    ("            if g['stellweg'] != AKKU_STELLWEG:", "            if False:", 'AKKU_HA_V1: nur am Stellweg hausakku'),
+    ("    if ka == 'akku' and isinstance(zi, dict) and zi.get('art') != 'absicht':", "    if False:", 'AKKU_HA_V1: akku nur mit ziel absicht'),
+    ("            elif not _eid_ok(e) or e.split('.', 1)[0] not in _AKKU_DOMAINS:", "            elif not _eid_ok(e):", 'AKKU_HA_V1: nur stellbare Domains'),
+    ("            if ei == '%' and not (_zahl20(z.get('nenn_w')) and z['nenn_w'] > 0) and not (vl and z.get('nenn_w') is None):", "            if False:", 'AKKU_HA_V1: % braucht nenn_w'),
     ("        if not GERAET:\n            F[n].append(", "        if False:\n            F[n].append(", 'Rueckweg GERAET = False'),
     ("    dn |= set(_geraet_ding_namen_roh())", "    dn |= set()", 'nicht_scharf kennt ding_<id> eines Geraets'),
     ("        if isinstance(su.get('fremd_aus'), list) and hr & set(x for x in su['fremd_aus'] if isinstance(x, str)):", "        if False:", 'Platzhalter $fremd_aus: Kontakte der Geraete mit fremd_aus'),
@@ -6044,6 +6343,16 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     ("        elif e['nur_rolle'] and e.get('rolle') is None:", "        elif False:", 'NUR_ROLLE_V1: nur_rolle nur mit Rolle'),
     ("    if name == OPTIMIERUNG_ZIEL and not OPTIMIERUNG:", "    if False:", 'V23: Schalter OPTIMIERUNG'),
     ("        if name == OPTIMIERUNG_ZIEL and OPTIMIERUNG_ZIEL not in (standort().get('ziele') or {}):", "        if name == OPTIMIERUNG_ZIEL:", 'V23: Katalog vor V37 nur ohne Eintrag'),
+    ("+ (('wp',) if WP_HA else ()):", "+ ():", 'WP_HA_V1: art wp erlaubt'),
+    ("            if g['stellweg'] != WP_STELLWEG:", "            if False:", 'WP_HA_V1: art wp nur am Stellweg sg_ready'),
+    ("    if ka == 'wp' and isinstance(zi, dict) and zi.get('art') != 'absicht':", "    if False:", 'WP_HA_V1: art wp nur mit ziel absicht'),
+    ("                if a not in (None, 'zahl'):\n                    f.append('%s: plus nur an einer Zahl-Entity' % wz)", "                if False:\n                    f.append('%s: plus nur an einer Zahl-Entity' % wz)", 'WP_HA_V1: plus nur an Zahl'),
+    ("    if not isinstance(G, dict) or 'anheben' not in G:", "    if not isinstance(G, dict):", 'WP_HA_V1: anheben Pflicht'),
+    ("    if WP_HA and e.get('pflicht_ohne_art') == 'wp' and _wp_art_da(e.get('adapter')):", "    if False:", 'PFLICHT_OHNE_ART_V1: Pflicht entfaellt'),
+    ("        if (standort().get('stellwege') or {}).get(name) != 'ha_profil':\n            return False\n        st = _geraete_stand()", "        st = _geraete_stand()", 'PFLICHT_OHNE_ART_V1: nur mit Steller ha_profil'),
+    ("        return any(e.get('stellweg') == name and not st['fehler'].get(n) and (e.get('schalten') or {}).get('art') == 'wp' for n, e in st['eintraege'].items())", "        return any(e.get('stellweg') == name and (e.get('schalten') or {}).get('art') == 'wp' for n, e in st['eintraege'].items())", 'PFLICHT_OHNE_ART_V1: nur ein heiles Geraet'),
+    ("        if 'pflicht_ohne_art' in e and (e.get('gruppe') != 'rolle' or e['pflicht_ohne_art'] != 'wp' or e.get('adapter') != WP_STELLWEG):", "        if False:", 'PFLICHT_OHNE_ART_V1: Katalog-Feld geprueft'),
+    ("            if ns_ and _wp_ohne_sperren(a_):", "            if False:", 'WP_SPERREN_PFLICHT_V1: Ziel nie braucht sperren'),
 ]
 
 
@@ -6061,6 +6370,9 @@ def mutanten():
         try:
             os.makedirs(os.path.join(td, 'basis'))
             open(os.path.join(td, 'basis', 'anlage.py'), 'w', encoding='ascii').write(src.replace(alt, neu, 1))
+            for n_ in ('norm.py',):   # MUTANT_NACHBAR_V1 (Paket 29): ohne die Normierung neben der Kopie war die Grundlinie rot (2 FEHL) -- jeder Mutant zaehlte rot, auch ein zahnloser
+                if os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), n_)):
+                    shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), n_), os.path.join(td, 'basis', n_))
             env = dict(os.environ, ANLAGE_DIR=ordner())
             r = subprocess.run([sys.executable, '-B', os.path.join(td, 'basis', 'anlage.py'), '--selbsttest'], capture_output=True, text=True, env=env, timeout=300)
             z = (r.stdout.strip().splitlines() or [''])[-1]

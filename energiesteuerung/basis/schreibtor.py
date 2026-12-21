@@ -150,7 +150,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 'SCHREIBTOR_V8'   # BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
+VERSION = 'SCHREIBTOR_V10'   # GRIFF_SOLL_TOR_V1 (V10, Paket 29): Griff-Glieder der Waermepumpe (basis/wp_ha.py) auch an climate/water_heater.set_temperature (feld temperature, Wert davor = Attribut temperature); AKKU_TOR_V1 (V9): Glieder eines Hausakkus ueber HA-Entities (teil akku), Rueckzug je Entity auf ihren Grundwert; BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
@@ -239,6 +239,8 @@ VORHER_DATEI = 'geraete_vorher.json'   # RUECKZUG_V2: im Ordner des Tors (--kana
 VORHER_TAGE, VORHER_MAX = 7, 20        # RUECKZUG_V2: gemerkte Vorher-Werte je Stellglied
 RUECKZUG_JE_STUNDE = 3                 # RUECKZUG_V2: Rueckzuege einer Zahl je Stunde und Stellglied
 RUECKZUG_AN = True   # RUECKZUG_AN_V1 (V7). Rueckweg: sed -i 's/^RUECKZUG_AN = True/RUECKZUG_AN = False/' basis/schreibtor.py
+AKKU_TOR = True   # AKKU_TOR_V1 (V9). Rueckweg: sed -i 's/^AKKU_TOR = True/AKKU_TOR = False/' basis/schreibtor.py -- dann kein Glied eines Akku-Geraets
+AKKU_BASIS_DATEI = 'akku_basis.json'   # AKKU_TOR_V1: <--geraete-heim>/treiber/<sw>/akku_basis.json (Eigentuemer basis/akku_ha.py, Fassung AKKU_BASIS_V1)
 RUECKZUG_AN_STRENG = True   # RUECKZUG_AN_STRENG_V1 (V7, S2). Rueckweg: sed -i 's/^RUECKZUG_AN_STRENG = True/RUECKZUG_AN_STRENG = False/' basis/schreibtor.py
 MELDUNG_DOMAIN = 'persistent_notification'   # PROFIL_TOR_V1 (V6): Meldungen gehen nie durch das Tor (WP_GERAET par. 8)
 GERAETE_GLIEDER = True   # GERAETE_GLIEDER_V1 (V5). Rueckweg: sed -i 's/^GERAETE_GLIEDER = True/GERAETE_GLIEDER = False/' basis/schreibtor.py
@@ -755,7 +757,13 @@ def geraete_glieder(anlage_dir, anlage_mod, out):
             continue
         sw = e['stellweg']
         grund = None
-        if sw in eigen or sw in out:
+        akku_ = AKKU_TOR and sw in SCHARF_NAMEN and sw not in STELLGLIEDER and sw not in out and all(g.get('teil') == 'akku' for g in e['glieder'])   # AKKU_TOR_V1
+        # AKKU_TOR_V1: hausakku ueber HA-Entities (Steller ha_profil) -- die Gen24-Gruppe stellt dort nie (start.py: nur Steller eigen)
+        if akku_ and any(g['entity_id'] in belegt for g in e['glieder']):
+            grund = 'Geraet %s: eine Entity ist schon Stellglied -- nie zwei Schreiber' % e['id']
+        elif akku_:
+            pass
+        elif sw in eigen or sw in out:
             grund = 'Geraet %s: Stellweg %s gehoert schon diesem Tor -- nie zwei Schreiber' % (e['id'], sw)
         elif any(g['entity_id'] in belegt for g in e['glieder'] if g.get('teil') != 'fremd_aus'):
             grund = 'Geraet %s: eine Entity ist schon Stellglied -- nie zwei Schreiber' % e['id']
@@ -768,9 +776,11 @@ def geraete_glieder(anlage_dir, anlage_mod, out):
                        'normal': e.get('normal')})   # RUECKZUG_V1
             if g.get('werte') is not None or g.get('teil') is not None:   # PROFIL_TOR_V1 (V6): Werte, Ruhe-Werte und Teil eines Profil-Glieds
                 gl[-1].update(werte=g.get('werte'), ruhe=g.get('ruhe'), teil=g.get('teil'))
-        if sw not in eigen and not grund:
+            if g.get('teil') == 'akku':   # AKKU_WERTE_V1: die Werte der Griffe je Entity
+                gl[-1].update(akku_werte=list(g.get('akku_werte') or []), akku_frei=g.get('akku_frei') is True)
+        if (sw not in eigen or akku_) and not grund:
             belegt |= {g['entity_id'] for g in e['glieder'] if g.get('teil') != 'fremd_aus'}
-        if sw in eigen:
+        if sw in eigen and not akku_:
             continue   # nie einen Stellweg dieses Tors ueberschreiben (der Grund steht dann nur hier nicht in der Auskunft -- kein Glied)
         out[sw] = gl
     return out
@@ -793,6 +803,8 @@ def geraet_wert_pruefen(g, d):
     soll = {'entity_id'} | ({g['feld']} if g['feld'] else set())
     if set(d) != soll:
         return 'Felder: genau %s' % ' und '.join(sorted(soll))
+    if g.get('teil') == 'akku' and g['feld'] == 'option':   # AKKU_TOR_V1: eine Option der Auswahl (welche, prueft der Treiber und HA)
+        return None if wert_pruefen('option', d['option']) is None else 'option: ein Wort ohne Steuerzeichen'
     if g['feld'] and g.get('werte') is not None:   # PROFIL_TOR_V1 (V6): nur die Werte des Profils an dieser Entity
         v = d[g['feld']]
         if g.get('teil') == 'betriebsart':   # BETRIEBSART_V1 (V8): genau ein Name der Betriebsarten des Geraets (auch mit Umlaut, nie Steuerzeichen)
@@ -856,6 +868,18 @@ def rueckzug_pruefen(g, d, heim, sw):
     if not RUECKZUG:
         return False, 'Rueckzug aus'
     n = g.get('normal')
+    if g.get('teil') == 'akku':   # AKKU_TOR_V1: nur auf den Grundwert dieser Entity (akku_basis.json); den Vorher-Wert des Tors prueft _geraet
+        if not AKKU_TOR or n != 'akku_basis':
+            return False, 'Akku: Rueckzug aus oder Normal nicht akku_basis'
+        b, gb = akku_basis_lesen(heim, sw, g['entity_id'])
+        if b is None:
+            return False, gb
+        v = akku_wert(g, d)
+        if isinstance(v, float) and _zahl_ok(b):
+            gut = abs(v - float(b)) <= RUECKZUG_TOL
+        else:
+            gut = isinstance(v, str) and v == b
+        return (True, 'Rueckzug: Grundwert %s' % (b,)) if gut else (False, '%s ist nicht der Grundwert %s' % (v, b))
     if g.get('ruhe') is not None and g.get('feld'):   # RUECKZUG_PROFIL_V1 (V6): ein Profil-Glied mit Wert nur auf einen Ruhe-Wert
         v = d[g['feld']]
         if g['feld'] in ('option', 'operation_mode'):   # BETRIEBSART_V1 (V8): auch die Normal-Betriebsart eines water_heater
@@ -885,6 +909,72 @@ def rueckzug_pruefen(g, d, heim, sw):
     return True, 'Rueckzug: %s auf %s' % (n if n != 'basis' else 'Basis', b)
 
 
+def akku_wert(g, d):
+    """AKKU_TOR_V1: der Wert eines Dienstes an einem Akku-Glied -> float (Zahl) | 'on'/'off' (Schalter) | Option (Text)."""
+    if g['dienst'] in ('turn_on', 'turn_off'):
+        return 'on' if g['dienst'] == 'turn_on' else 'off'
+    if g['feld'] in ('value', 'temperature'):   # GRIFF_SOLL_TOR_V1
+        return float(d[g['feld']])
+    return d[g['feld']]
+
+
+AKKU_WERTE = True   # AKKU_WERTE_V1 (Zweitpruefer 3). Rueckweg: sed -i 's/^AKKU_WERTE = True/AKKU_WERTE = False/' basis/schreibtor.py -- dann jeder Wert im Bereich
+
+
+def akku_soll_pruefen(g, d, heim, sw):
+    """AKKU_WERTE_V1: scharfer Dienst an einem Akku-Glied -> None (passt) | Grund. Erlaubt: ein fester Wert eines Griffs an dieser Entity
+    (Glied akku_werte), eine Zahl, wenn ein Griff die Entity mit $w stellt (akku_frei; den Bereich prueft geraet_wert_pruefen), oder der Grundwert
+    der Entity aus akku_basis.json (der Treiber stellt auch scharf zurueck)."""
+    if not AKKU_WERTE:
+        return None
+    v = akku_wert(g, d)
+    for w in (g.get('akku_werte') or []):
+        if (isinstance(v, float) and _zahl_ok(w) and abs(v - float(w)) <= RUECKZUG_TOL) or (not isinstance(v, float) and v == w):
+            return None
+    if isinstance(v, float) and g.get('akku_frei') is True:
+        return None
+    b, _gb = akku_basis_lesen(heim, sw, g['entity_id'])
+    if b is not None and ((isinstance(v, float) and _zahl_ok(b) and abs(v - float(b)) <= RUECKZUG_TOL) or (not isinstance(v, float) and v == b)):
+        return None
+    return 'Akku: %s ist kein Wert der Griffe und nicht der Grundwert' % (str(v)[:40],)
+
+
+def akku_basis_lesen(heim, sw, eid):
+    """AKKU_TOR_V1: <heim>/treiber/<sw>/akku_basis.json -> (Grundwert der Entity, None) | (None, Grund). Einfache Datei, kein Verweis, hoechstens
+    BASIS_MAX Bytes, Fassung AKKU_BASIS_V1, basis {entity: Zahl | Text}. Wirft nie."""
+    import stat as _st
+    if not heim or not isinstance(sw, str) or not re.match(r'^[a-z0-9_]{1,60}\Z', sw):
+        return None, 'ohne --geraete-heim kein Grundwert'
+    try:
+        teil = heim
+        for n_ in ('treiber', sw):
+            teil = os.path.join(teil, n_)
+            if not _st.S_ISDIR(os.lstat(teil).st_mode):
+                return None, 'Ablage des Treibers ist kein Ordner'
+        fd = os.open(os.path.join(teil, AKKU_BASIS_DATEI), os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+    except OSError as x:
+        return None, '%s nicht lesbar (%s)' % (AKKU_BASIS_DATEI, type(x).__name__)
+    try:
+        if not _st.S_ISREG(os.fstat(fd).st_mode):
+            return None, '%s ist keine einfache Datei' % AKKU_BASIS_DATEI
+        b = os.read(fd, BASIS_MAX + 1)
+    except OSError as x:
+        return None, '%s nicht lesbar (%s)' % (AKKU_BASIS_DATEI, type(x).__name__)
+    finally:
+        os.close(fd)
+    try:
+        d = json.loads(b.decode('utf-8'), parse_constant=_kein_nan) if len(b) <= BASIS_MAX else None
+    except (ValueError, UnicodeDecodeError):
+        d = None
+    B = d.get('basis') if isinstance(d, dict) and d.get('fassung') == 'AKKU_BASIS_V1' else None
+    v = B.get(eid) if isinstance(B, dict) else None
+    if _zahl_ok(v):
+        return float(v), None
+    if isinstance(v, str) and v and wert_pruefen('option', v) is None:
+        return v, None
+    return None, '%s ohne Grundwert fuer %s' % (AKKU_BASIS_DATEI, eid)
+
+
 def vorher_lesen(p):
     """RUECKZUG_V2: <kanal>/geraete_vorher.json -> {'werte': {eid: [{wert, um}]}, 'rueckzug': {eid: [um]}} (kaputt/fehlt: leer). Wirft nie."""
     try:
@@ -893,8 +983,9 @@ def vorher_lesen(p):
     except (OSError, ValueError, UnicodeDecodeError):
         d = None
     if not isinstance(d, dict) or d.get('fassung') != 'GERAETE_VORHER_V1':
-        return {'werte': {}, 'rueckzug': {}}
-    return {'werte': d.get('werte') if isinstance(d.get('werte'), dict) else {}, 'rueckzug': d.get('rueckzug') if isinstance(d.get('rueckzug'), dict) else {}}
+        return {'werte': {}, 'rueckzug': {}, 'texte': {}}
+    return {'werte': d.get('werte') if isinstance(d.get('werte'), dict) else {}, 'rueckzug': d.get('rueckzug') if isinstance(d.get('rueckzug'), dict) else {},
+            'texte': d.get('texte') if isinstance(d.get('texte'), dict) else {}}   # AKKU_TOR_V1: gemerkte Texte (Option, on/off) je Entity
 
 
 def vorher_schreiben(p, V):
@@ -902,7 +993,7 @@ def vorher_schreiben(p, V):
     t = p + '.neu'
     fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, 'w', encoding='ascii') as f:
-        json.dump({'fassung': 'GERAETE_VORHER_V1', 'werte': V['werte'], 'rueckzug': V['rueckzug']}, f, ensure_ascii=True, sort_keys=True)
+        json.dump({'fassung': 'GERAETE_VORHER_V1', 'werte': V['werte'], 'rueckzug': V['rueckzug'], 'texte': V.get('texte') or {}}, f, ensure_ascii=True, sort_keys=True)
     os.chmod(t, 0o600)
     os.replace(t, p)
 
@@ -918,6 +1009,28 @@ def vorher_merken(V, eid, wert, jetzt):
     L.append({'wert': wert, 'um': jetzt})
     V['werte'][eid] = L[-VORHER_MAX:]
     return V
+
+
+def vorher_text_merken(V, eid, wert, jetzt):
+    """AKKU_TOR_V1: den Text vor einem scharfen Dienst an einem Akku-Glied merken (wie vorher_merken, nur Text)."""
+    T = V.setdefault('texte', {})   # AKKU_TOR_V1
+    L = [e for e in T.get(eid) or [] if isinstance(e, dict) and isinstance(e.get('wert'), str) and _zahl_ok(e.get('um'))
+         and 0 <= jetzt - e['um'] <= VORHER_TAGE * 86400 and e['wert'] != wert]
+    L.append({'wert': wert, 'um': jetzt})
+    T[eid] = L[-VORHER_MAX:]
+    return V
+
+
+def vorher_text_rueckzug(V, eid, wert, jetzt):
+    """AKKU_TOR_V1: -> (True, Text) und gezaehlt | (False, Grund): der Text muss ein gemerkter Vorher-Text sein, hoechstens RUECKZUG_JE_STUNDE."""
+    R = [t for t in V['rueckzug'].get(eid) or [] if _zahl_ok(t) and 0 <= jetzt - t < 3600]
+    if len(R) >= RUECKZUG_JE_STUNDE:   # AKKU_TOR_V1
+        return False, 'schon %d Rueckzuege in der letzten Stunde an %s' % (len(R), eid)
+    if not any(isinstance(e, dict) and e.get('wert') == wert and _zahl_ok(e.get('um')) and 0 <= jetzt - e['um'] <= VORHER_TAGE * 86400
+               for e in (V.get('texte') or {}).get(eid) or []):
+        return False, '%s stand vor keinem scharfen Dienst der letzten %d Tage' % (wert, VORHER_TAGE)
+    V['rueckzug'][eid] = R + [jetzt]
+    return True, 'gemerkt'
 
 
 def vorher_rueckzug(V, eid, wert, jetzt, mit_vorher):
@@ -1103,6 +1216,45 @@ class Tor(object):
         except Exception:   # noqa: BLE001
             return None
 
+    def ha_soll(self, eid):
+        """GRIFF_SOLL_TOR_V1 (V10): GET /api/states/<eid> -> die Soll-Temperatur (Attribut temperature) als endliche Zahl, None bei unlesbar/unavailable."""
+        try:
+            rq = urllib.request.Request(self.ziel + '/api/states/' + urllib.parse.quote(eid, safe='._'), method='GET',
+                                        headers={'Authorization': 'Bearer ' + self._zugang})
+            with urllib.request.urlopen(rq, timeout=FRIST_HA) as r:
+                d = json.loads(r.read(1 << 20).decode('utf-8'), parse_constant=_kein_nan)
+            if not isinstance(d, dict) or d.get('state') in ('unavailable', 'unknown', None, ''):
+                return None
+            v = (d.get('attributes') or {}).get('temperature')
+            if isinstance(v, bool):
+                return None
+            v = float(v)
+            return v if math.isfinite(v) else None
+        except Exception:   # noqa: BLE001
+            return None
+
+    def akku_merken(self, eid, g):
+        """AKKU_TOR_V1: vor einem scharfen Dienst an einem Akku-Glied den Zustand lesen und merken (Zahl bzw. Text). -> (True, '') | (False, Grund)."""
+        j_ = time.time()
+        if g['feld'] in ('value', 'temperature'):   # GRIFF_SOLL_TOR_V1: die Soll-Temperatur steht im Attribut, nicht im Zustand
+            v = self.ha_zahl(eid) if g['feld'] == 'value' else self.ha_soll(eid)
+            f_ = (lambda V: vorher_merken(V, eid, v, j_))
+        else:
+            v = self.ha_text(eid)
+            v = None if v in ('unavailable', 'unknown', '') else v
+            f_ = (lambda V: vorher_text_merken(V, eid, v, j_))
+        if v is None:
+            return False, 'Zustand davor unlesbar'
+        p = os.path.join(self.kanal_dir, VORHER_DATEI)
+        try:
+            with self.vorher_lock:
+                V = vorher_lesen(p)
+                f_(V)
+                vorher_schreiben(p, V)
+        except Exception as x:   # noqa: BLE001
+            return False, 'Merken gescheitert (%s)' % type(x).__name__
+        return True, ''
+
     def an_merken(self, eid):
         """RUECKZUG_AN_STRENG_V1: vor einem scharfen turn_off an einem Glied mit Normal 'an' den Zustand lesen, 'on' merken und nachlesen.
         -> (True, '') | (False, Grund). Wirft nie."""
@@ -1252,7 +1404,24 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
         if wg:
             return self._sperre(pfad_k, wg, eid=eid)
         ok, txt = scharf_lage(tor.scharf_datei, sw)   # genau dieser Stellweg, nie eine Gruppe
-        if not ok:   # RUECKZUG_V1: ohne scharf nur der Rueckzug auf den Normalwert
+        akku_ = g.get('teil') == 'akku'
+        if not ok and akku_:   # AKKU_TOR_V1: ohne scharf nur auf den Grundwert, der vor einem scharfen Dienst des Tors stand, hoechstens 3 je Stunde
+            ok_r, txt_r = rueckzug_pruefen(g, d, tor.geraete_heim, sw)
+            if ok_r:
+                v_, j_ = akku_wert(g, d), time.time()
+                ok_r, t2_ = tor.vorher(lambda V: vorher_rueckzug(V, eid, v_, j_, True) if isinstance(v_, float) else vorher_text_rueckzug(V, eid, v_, j_))
+                txt_r = txt_r if ok_r else t2_
+            if not ok_r:   # AKKU_TOR_V1
+                return self._sperre(pfad_k, '%s; kein Rueckzug: %s' % (txt, txt_r), eid=eid)
+            txt = txt_r
+        elif ok and akku_:   # AKKU_TOR_V1: scharf -- den Wert davor lesen und merken; unlesbar oder Merken gescheitert -> gesperrt (sonst kein Rueckzug)
+            wa_ = akku_soll_pruefen(g, d, tor.geraete_heim, sw)   # AKKU_WERTE_V1: nur Werte der Griffe, $w im Bereich oder der Grundwert
+            if wa_:
+                return self._sperre(pfad_k, '%s; gesperrt: %s' % (txt, wa_), eid=eid)
+            ok_m, txt_m = tor.akku_merken(eid, g)
+            if not ok_m:
+                return self._sperre(pfad_k, '%s; gesperrt: %s' % (txt, txt_m), eid=eid)
+        elif not ok:   # RUECKZUG_V1: ohne scharf nur der Rueckzug auf den Normalwert
             ok_r, txt_r = rueckzug_pruefen(g, d, tor.geraete_heim, sw)
             if ok_r and g['dienst'] == 'turn_on':   # RUECKZUG_AN_V1: nur auf ein 'on', das das Tor vor einem scharfen turn_off gemerkt hat, hoechstens 3 je Stunde
                 j_ = time.time()
@@ -1495,7 +1664,8 @@ def selbsttest():
                 return self.do_POST()
             e_ = urllib.parse.unquote(self.path[len('/api/states/'):])
             ha_get.append((e_, self.headers.get('Authorization')))
-            kb = json.dumps({'entity_id': e_, 'state': ha_staende.get(e_, 'unknown')}).encode()
+            v_ = ha_staende.get(e_, 'unknown')   # GRIFF_SOLL_TOR_V1: ein Stand als dict traegt state und attributes
+            kb = json.dumps(dict(v_, entity_id=e_) if isinstance(v_, dict) else {'entity_id': e_, 'state': v_}).encode()
             self.send_response(200)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(kb)))
@@ -1668,6 +1838,8 @@ def selbsttest():
         selbsttest_geraete(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # GERAETE_GLIEDER_V1 (V5)
         selbsttest_profil(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # PROFIL_TOR_V1 (V6)
         selbsttest_rueckzug_an(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # RUECKZUG_AN_V1 (V7)
+        selbsttest_akku(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # AKKU_TOR_V1 (V9)
+        selbsttest_wp(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # GRIFF_SOLL_TOR_V1 (V10)
     except Exception as x:
         import traceback
         traceback.print_exc()
@@ -2608,6 +2780,175 @@ def selbsttest_rueckzug_an(ck, td, ha_url, zug, ha_log):   # RUECKZUG_AN_V1 (V7)
             t.server.server_close()
 
 
+def selbsttest_wp(ck, td, ha_url, zug, ha_log):   # GRIFF_SOLL_TOR_V1 (V10)
+    """die Waermepumpe ueber Griffe am Stellweg sg_ready (Steller ha_profil): climate.set_temperature mit temperature; scharf nur mit gelesener und
+    gemerkter Soll-Temperatur davor (Attribut), ein fester Wert des Griffs oder plus (frei im Bereich); ohne scharf nur der Grundwert."""
+    an = os.path.join(td, 'anlage_wp')
+    heim = os.path.join(td, 'heim_wp')
+    os.makedirs(an)
+    os.makedirs(os.path.join(heim, 'treiber', 'sg_ready'))
+    json.dump({'version': 1, 'eintraege': {}}, open(os.path.join(an, 'katalog.json'), 'w'))
+    G = {'fassung': 'GERAET_V1', 'name': 'Waermepumpe', 'stellweg': 'sg_ready', 'ha_regel': [],
+         'schalten': {'art': 'wp', 'griffe': {'anheben': [{'entity': 'climate.t_wp', 'plus': 3}, {'entity': 'water_heater.t_ww', 'wert': 55}]},
+                      'bereiche': {'climate.t_wp': [10, 30], 'water_heater.t_ww': [40, 60]}}}
+    json.dump({'version': 1, 'dinge': [{'id': 'wp', 'geraet': G}], 'stellwege': {'sg_ready': 'ha_profil'}}, open(os.path.join(an, 'anlage.json'), 'w'))
+    sf = os.path.join(td, 'scharf_wp.json')
+    json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+    kd = os.path.join(td, 'kanal_wp')
+    _GERAETE_ANLAGE[0] = _AnlageAttrappe(an)
+    t = None
+    try:
+        t = Tor(ha_url, zug, an, sf, kd, 0, geraete_heim=heim)
+        threading.Thread(target=t.server.serve_forever, daemon=True).start()
+        gl = t.glieder_frisch().get('sg_ready') or []
+        ck('GRIFF_SOLL_TOR_V1: Glieder am Stellweg sg_ready: climate/water_heater set_temperature, keine Sperre',
+           sorted((g['entity_id'], g['dienst'], g['feld']) for g in gl) == [('climate.t_wp', 'set_temperature', 'temperature'),
+                                                                           ('water_heater.t_ww', 'set_temperature', 'temperature')] and not any(g['grund'] for g in gl), gl)
+
+        def post(pfad, d):
+            n0 = len(ha_log)
+            b = json.dumps(d).encode()
+            a = _roh(t.port, ('POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n' % (pfad, len(b))).encode() + b)
+            return _status(a), ha_log[n0:]
+        CT, WT = '/api/services/climate/set_temperature', '/api/services/water_heater/set_temperature'
+        _HA_STAENDE[0].update({'climate.t_wp': {'state': 'heat', 'attributes': {'temperature': 21}},
+                               'water_heater.t_ww': {'state': 'heat_pump', 'attributes': {'temperature': 48}}})
+        st, neu = post(CT, {'entity_id': 'climate.t_wp', 'temperature': 24})
+        ck('GRIFF_SOLL_TOR_V1: ohne scharf, ohne Grundwert -> 403', st == 403 and not neu, st)
+        json.dump({'fassung': 1, 'stellwege': {'sg_ready': {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'}}}, open(sf, 'w'))
+        r_ = [post(CT, {'entity_id': 'climate.t_wp', 'temperature': 24})[0], post(WT, {'entity_id': 'water_heater.t_ww', 'temperature': 55})[0],
+              post(WT, {'entity_id': 'water_heater.t_ww', 'temperature': 57})[0], post(CT, {'entity_id': 'climate.t_wp', 'temperature': 31})[0],
+              post(CT, {'entity_id': 'climate.t_wp', 'value': 24})[0]]
+        V_ = vorher_lesen(os.path.join(kd, VORHER_DATEI))
+        ck('GRIFF_SOLL_TOR_V1: scharf -- plus frei (24) und fester Wert (55) durch, Soll davor gemerkt (21, 48); 57 kein Wert, 31 ausserhalb, value statt temperature 403',
+           r_ == [200, 200, 403, 403, 403] and [e_['wert'] for e_ in V_['werte'].get('climate.t_wp', [])] == [21.0]
+           and [e_['wert'] for e_ in V_['werte'].get('water_heater.t_ww', [])] == [48.0], (r_, V_))
+        _HA_STAENDE[0]['climate.t_wp'] = {'state': 'unavailable', 'attributes': {'temperature': 21}}
+        st, neu = post(CT, {'entity_id': 'climate.t_wp', 'temperature': 24})
+        ck('GRIFF_SOLL_TOR_V1: scharf, Geraet unavailable -> Soll davor unlesbar -> 403', st == 403 and not neu, st)
+        _HA_STAENDE[0]['climate.t_wp'] = {'state': 'heat', 'attributes': {'temperature': 24}}
+        json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+        json.dump({'fassung': 'AKKU_BASIS_V1', 'basis': {'climate.t_wp': 21, 'water_heater.t_ww': 48}},
+                  open(os.path.join(heim, 'treiber', 'sg_ready', AKKU_BASIS_DATEI), 'w'))
+        r_ = [post(CT, {'entity_id': 'climate.t_wp', 'temperature': 21})[0], post(CT, {'entity_id': 'climate.t_wp', 'temperature': 24})[0],
+              post(WT, {'entity_id': 'water_heater.t_ww', 'temperature': 48})[0]]
+        ck('GRIFF_SOLL_TOR_V1: ohne scharf nur zurueck auf den Grundwert (21, 48), 24 -> 403', r_ == [200, 403, 200], r_)
+    finally:
+        _GERAETE_ANLAGE[0] = None
+        if t is not None:
+            t.server.shutdown()
+
+
+def selbsttest_akku(ck, td, ha_url, zug, ha_log):   # AKKU_TOR_V1 (V9)
+    """ein Hausakku ueber HA-Entities am Stellweg hausakku (Steller ha_profil): Glieder je Entity; scharf nur mit gelesenem und gemerktem Vorher-Wert;
+    ohne scharf nur auf den Grundwert aus akku_basis.json, der vor einem scharfen Dienst des Tors stand, hoechstens 3 je Stunde."""
+    global AKKU_TOR
+    an = os.path.join(td, 'anlage_akku')
+    heim = os.path.join(td, 'heim_akku')
+    os.makedirs(an)
+    os.makedirs(os.path.join(heim, 'treiber', 'hausakku'))
+    json.dump({'version': 1, 'eintraege': {}}, open(os.path.join(an, 'katalog.json'), 'w'))
+    G = {'fassung': 'GERAET_V1', 'name': 'Hausakku', 'stellweg': 'hausakku', 'ha_regel': [],
+         'schalten': {'art': 'akku', 'griffe': {'halten': [{'entity': 'number.t_entladen', 'wert': 0}, {'entity': 'select.t_modus', 'wert': 'hold'}],
+                                                'nicht_laden': [{'entity': 'switch.t_laden', 'wert': 'off'}]},
+                      'bereiche': {'number.t_entladen': [0, 10000]}}}
+    json.dump({'version': 1, 'dinge': [{'id': 'akku', 'geraet': G}], 'stellwege': {'hausakku': 'ha_profil'}}, open(os.path.join(an, 'anlage.json'), 'w'))
+    sf = os.path.join(td, 'scharf_akku.json')
+    json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+    kd = os.path.join(td, 'kanal_akku')
+    _GERAETE_ANLAGE[0] = _AnlageAttrappe(an)
+    t = None
+    try:
+        t = Tor(ha_url, zug, an, sf, kd, 0, geraete_heim=heim)
+        threading.Thread(target=t.server.serve_forever, daemon=True).start()
+        gl = t.glieder_frisch().get('hausakku') or []
+        ck('AKKU_TOR_V1: Glieder am Stellweg hausakku je Entity (Zahl, Auswahl, Schalter an+aus), keine Sperre',
+           sorted((g['entity_id'], g['dienst']) for g in gl) == [('number.t_entladen', 'set_value'), ('select.t_modus', 'select_option'),
+                                                                ('switch.t_laden', 'turn_off'), ('switch.t_laden', 'turn_on')] and not any(g['grund'] for g in gl), gl)
+
+        def post(pfad, d):
+            n0 = len(ha_log)
+            b = json.dumps(d).encode()
+            a = _roh(t.port, ('POST %s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n' % (pfad, len(b))).encode() + b)
+            return _status(a), ha_log[n0:]
+        NV, SO, AUS, EIN = '/api/services/number/set_value', '/api/services/select/select_option', '/api/services/switch/turn_off', '/api/services/switch/turn_on'
+        st, neu = post(NV, {'entity_id': 'number.t_entladen', 'value': 0})
+        ck('AKKU_TOR_V1: ohne scharf, ohne Grundwert -> set_value 403', st == 403 and not neu, st)
+        _HA_STAENDE[0].update({'number.t_entladen': '5000', 'select.t_modus': 'auto', 'switch.t_laden': 'on'})
+        json.dump({'fassung': 1, 'stellwege': {'hausakku': {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'}}}, open(sf, 'w'))
+        st, neu = post(NV, {'entity_id': 'number.t_entladen', 'value': 20000})
+        ck('AKKU_TOR_V1: scharf, Wert ausserhalb schalten.bereiche -> 403', st == 403 and not neu, st)
+        r_ = [post(NV, {'entity_id': 'number.t_entladen', 'value': 0})[0], post(SO, {'entity_id': 'select.t_modus', 'option': 'hold'})[0],
+              post(AUS, {'entity_id': 'switch.t_laden'})[0]]
+        V_ = vorher_lesen(os.path.join(kd, VORHER_DATEI))
+        ck('AKKU_TOR_V1: scharf -> durch, das Tor merkt den Wert davor (Zahl 5000, Option auto, Schalter on)', r_ == [200, 200, 200]
+           and [e_['wert'] for e_ in V_['werte'].get('number.t_entladen', [])] == [5000.0]
+           and [e_['wert'] for e_ in V_['texte'].get('select.t_modus', [])] == ['auto'] and [e_['wert'] for e_ in V_['texte'].get('switch.t_laden', [])] == ['on'], (r_, V_))
+        st, neu = post(SO, {'entity_id': 'select.t_modus', 'option': 'a\nb'})
+        ck('AKKU_TOR_V1: Option mit Steuerzeichen -> 403', st == 403 and not neu, st)
+        t.ha_text = lambda e_: None
+        try:
+            st, neu = post(SO, {'entity_id': 'select.t_modus', 'option': 'hold'})
+        finally:
+            del t.ha_text
+        ck('AKKU_TOR_V1: scharf, Zustand davor unlesbar -> 403, nichts an HA', st == 403 and not neu, st)
+        json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+        st, neu = post(SO, {'entity_id': 'select.t_modus', 'option': 'auto'})
+        ck('AKKU_TOR_V1: ohne scharf, akku_basis.json fehlt -> 403', st == 403 and not neu, st)
+        json.dump({'fassung': 'AKKU_BASIS_V1', 'basis': {'number.t_entladen': 5000, 'select.t_modus': 'auto', 'switch.t_laden': 'on'}},
+                  open(os.path.join(heim, 'treiber', 'hausakku', AKKU_BASIS_DATEI), 'w'))
+        r_ = [post(NV, {'entity_id': 'number.t_entladen', 'value': 5000})[0], post(SO, {'entity_id': 'select.t_modus', 'option': 'auto'})[0],
+              post(EIN, {'entity_id': 'switch.t_laden'})[0]]
+        ck('AKKU_TOR_V1: ohne scharf zurueck auf den Grundwert (Zahl, Option, Schalter) -> durch', r_ == [200, 200, 200], r_)
+        r_ = [post(NV, {'entity_id': 'number.t_entladen', 'value': 0})[0], post(SO, {'entity_id': 'select.t_modus', 'option': 'hold'})[0],
+              post(AUS, {'entity_id': 'switch.t_laden'})[0]]
+        ck('AKKU_TOR_V1: ohne scharf ein anderer Wert als der Grundwert -> 403', r_ == [403, 403, 403], r_)
+        _HA_STAENDE[0].update({'number.t_entladen': '6000', 'select.t_modus': 'eco'})
+        json.dump({'fassung': 1, 'stellwege': {'hausakku': {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'}}}, open(sf, 'w'))
+        r_ = [post(NV, {'entity_id': 'number.t_entladen', 'value': 0})[0], post(SO, {'entity_id': 'select.t_modus', 'option': 'hold'})[0]]
+        json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+        r_ += [post(NV, {'entity_id': 'number.t_entladen', 'value': 6000})[0], post(SO, {'entity_id': 'select.t_modus', 'option': 'eco'})[0]]
+        ck('AKKU_TOR_V1: ohne scharf ein gemerkter Vorher-Wert, der nicht der Grundwert ist -> 403', r_ == [200, 200, 403, 403], r_)
+        json.dump({'fassung': 'AKKU_BASIS_V1', 'basis': {'number.t_entladen': 7000, 'select.t_modus': 'force_charge', 'switch.t_laden': 'on'}},
+                  open(os.path.join(heim, 'treiber', 'hausakku', AKKU_BASIS_DATEI), 'w'))
+        r_ = [post(NV, {'entity_id': 'number.t_entladen', 'value': 7000})[0], post(SO, {'entity_id': 'select.t_modus', 'option': 'force_charge'})[0]]
+        ck('AKKU_TOR_V1: Grundwert in der Ablage, der vor keinem scharfen Dienst stand -> 403 (die Kette allein oeffnet nichts)', r_ == [403, 403], r_)
+        json.dump({'fassung': 'AKKU_BASIS_V1', 'basis': {'number.t_entladen': 5000, 'select.t_modus': 'auto', 'switch.t_laden': 'on'}},
+                  open(os.path.join(heim, 'treiber', 'hausakku', AKKU_BASIS_DATEI), 'w'))
+        r_ = [post(SO, {'entity_id': 'select.t_modus', 'option': 'auto'})[0] for _i in range(3)]
+        ck('AKKU_TOR_V1: hoechstens 3 Rueckzuege je Stunde und Entity (2 weitere, dann 403)', r_ == [200, 200, 403], r_)
+        # AKKU_WERTE_V1 (Zweitpruefer 3): scharf nur Werte der Griffe oder der Grundwert
+        json.dump({'fassung': 1, 'stellwege': {'hausakku': {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'}}}, open(sf, 'w'))
+        r_ = [post(NV, {'entity_id': 'number.t_entladen', 'value': 3000})[0], post(SO, {'entity_id': 'select.t_modus', 'option': 'force_charge'})[0],
+              post(SO, {'entity_id': 'select.t_modus', 'option': 'auto'})[0], post(NV, {'entity_id': 'number.t_entladen', 'value': 5000})[0]]
+        ck('AKKU_WERTE_V1: scharf -- Zahl ohne $w und fremde Option 403, Grundwert (auto, 5000) durch', r_ == [403, 403, 200, 200], r_)
+        AKKU_WERTE_ = globals()['AKKU_WERTE']
+        globals()['AKKU_WERTE'] = False
+        try:
+            r_ = [post(SO, {'entity_id': 'select.t_modus', 'option': 'force_charge'})[0]]
+        finally:
+            globals()['AKKU_WERTE'] = AKKU_WERTE_
+        ck('AKKU_WERTE_V1 Schalter aus: jede Option durch (Rueckweg)', r_ == [200], r_)
+        json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+        V_ = vorher_lesen(os.path.join(kd, VORHER_DATEI))
+        V_['rueckzug'] = {}
+        vorher_schreiben(os.path.join(kd, VORHER_DATEI), V_)
+        AKKU_TOR = False
+        try:
+            t._stand = None
+            gl2 = t.glieder_frisch().get('hausakku')
+            st, neu = post(SO, {'entity_id': 'select.t_modus', 'option': 'auto'})
+        finally:
+            AKKU_TOR = True
+            t._stand = None
+        ck('AKKU_TOR_V1 Schalter aus: kein Glied am Stellweg hausakku, Dienst 403', not gl2 and st == 403 and not neu, (gl2, st))
+    finally:
+        _GERAETE_ANLAGE[0] = None
+        if t is not None:
+            t.server.shutdown()
+            t.server.server_close()
+
+
 class _AnlageProfil(_AnlageAttrappe):
     """PROFIL_TOR_V1 (Selbsttest): dazu profil(id) -> das aufgeloeste Profil (basis/geraete_tabelle.py _profil_fall) fuer die WP."""
     def profil(self, i):
@@ -2769,6 +3110,20 @@ def selbsttest_betriebsart(ck):
     ck('BETRIEBSART_V1: ohne scharf nur zurueck auf die Normal-Betriebsart (water_heater und select)', ok1 and not ok2 and ok3 if RUECKZUG else not (ok1 or ok2 or ok3), t2)
 
 MUTANTEN = [   # GERAETE_GLIEDER_V1 (V5): jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("            v = self.ha_zahl(eid) if g['feld'] == 'value' else self.ha_soll(eid)", "            v = self.ha_zahl(eid)", 'GRIFF_SOLL_TOR_V1: Soll davor aus dem Attribut'),
+    ("            if not isinstance(d, dict) or d.get('state') in ('unavailable', 'unknown', None, ''):\n                return None\n            v = (d.get", "            if False:\n                return None\n            v = (d.get", 'GRIFF_SOLL_TOR_V1: unavailable gilt als unlesbar'),
+    ("and sw not in STELLGLIEDER and sw not in out and all(g.get('teil') == 'akku' for g in e['glieder'])", "and sw not in STELLGLIEDER and sw not in out and False", 'AKKU_TOR_V1: Akku-Glieder am Stellweg hausakku'),
+    ("        return None if wert_pruefen('option', d['option']) is None else 'option: ein Wort ohne Steuerzeichen'", "        return None", 'AKKU_TOR_V1: Option ohne Steuerzeichen'),
+    ("            gut = isinstance(v, str) and v == b\n", "            gut = isinstance(v, str)\n", 'AKKU_TOR_V1: Rueckzug nur auf den Grundwert (Text)'),
+    ("            gut = abs(v - float(b)) <= RUECKZUG_TOL\n        else:\n            gut = isinstance(v, str) and v == b", "            gut = True\n        else:\n            gut = isinstance(v, str) and v == b", 'AKKU_TOR_V1: Rueckzug nur auf den Grundwert (Zahl)'),
+    ("            if not ok_r:   # AKKU_TOR_V1\n                return self._sperre", "            if False:   # AKKU_TOR_V1\n                return self._sperre", 'AKKU_TOR_V1: ohne scharf nur der Rueckzug'),
+    ("    if len(R) >= RUECKZUG_JE_STUNDE:   # AKKU_TOR_V1", "    if False:   # AKKU_TOR_V1", 'AKKU_TOR_V1: Text-Rueckzug hoechstens 3 je Stunde'),
+    ("ok_r, t2_ = tor.vorher(lambda V: vorher_rueckzug(V, eid, v_, j_, True) if isinstance(v_, float) else vorher_text_rueckzug(V, eid, v_, j_))", "ok_r, t2_ = True, ''", 'AKKU_TOR_V1: Rueckzug nur auf einen gemerkten Vorher-Wert, 3 je Stunde'),
+    ("    if not any(isinstance(e, dict) and e.get('wert') == wert and _zahl_ok(e.get('um'))", "    if False and not any(isinstance(e, dict) and e.get('wert') == wert and _zahl_ok(e.get('um'))", 'AKKU_TOR_V1: Text nur als gemerkter Vorher-Text'),
+    ("        if v is None:\n            return False, 'Zustand davor unlesbar'", "        if False:\n            return False, 'Zustand davor unlesbar'", 'AKKU_TOR_V1: scharf nur mit gelesenem Vorher-Wert'),
+    ("    B = d.get('basis') if isinstance(d, dict) and d.get('fassung') == 'AKKU_BASIS_V1' else None", "    B = None", 'AKKU_TOR_V1: Grundwert aus akku_basis.json'),
+    ("            if wa_:\n                return self._sperre(pfad_k, '%s; gesperrt: %s' % (txt, wa_), eid=eid)", "            if False:\n                return self._sperre(pfad_k, '%s; gesperrt: %s' % (txt, wa_), eid=eid)", 'AKKU_WERTE_V1: scharf nur Werte der Griffe'),
+    ("    if isinstance(v, float) and g.get('akku_frei') is True:", "    if isinstance(v, float):", 'AKKU_WERTE_V1: freie Zahl nur mit $w'),
     ("            gut = isinstance(v, str) and 1 <= len(v) <= OPTION_MAX and not any(ord(c) < 32 or ord(c) == 127 for c in v) and v in g['werte']", "            gut = isinstance(v, str)", 'BETRIEBSART_V1: nur die Namen des Geraets'),
     ("        if g['feld'] in ('option', 'operation_mode'):   # BETRIEBSART_V1", "        if g['feld'] in ('option',):   # BETRIEBSART_V1", 'BETRIEBSART_V1: Rueckzug water_heater nur auf Normal'),
     ("                ok_r, t2_ = tor.vorher(lambda V: vorher_rueckzug(V, eid, 1.0, j_, True))", "                ok_r, t2_ = True, ''", 'RUECKZUG_AN_V1: turn_on nur auf ein gemerktes on, 3 je Stunde'),
@@ -2796,7 +3151,7 @@ MUTANTEN = [   # GERAETE_GLIEDER_V1 (V5): jede neue Regel absichtlich kaputt -> 
     ("    if g.get('dienst') == 'increment' and g.get('teil') in ('profil', 'zaehler'):", "    if False:", 'V6: Rueckzug laesst die Zaehler der Folge aus durch'),
     ("                if scharf_lage(self.scharf_datei, sw)[0]:\n                    return sw, g", "                if False:\n                    return sw, g", 'V6: das Glied eines scharfen Stellwegs zuerst'),
     ("            if dom == MELDUNG_DOMAIN:", "            if False:", 'V6: Meldung ausdruecklich gesperrt'),
-    ("        if sw in eigen:\n            continue", "        if False:\n            continue", 'nie einen Stellweg des Tors ueberschreiben'),
+    ("        if sw in eigen and not akku_:\n            continue", "        if False:\n            continue", 'nie einen Stellweg des Tors ueberschreiben'),
     ("        if any(g.get('geraet') and g.get('entity_id') in z_e for g in gl):", "        if False:", 'nie zwei Schreiber: Ziel eines Schreibers'),
     ("            geraete_glieder(anlage_dir, _GERAETE_ANLAGE[0] or A, out)", "            pass", 'ohne Geraete-Glieder kein Durchlass (Gegenprobe der Mechanik)'),
     ("        return (True, 'Rueckzug: aus') if n == 'aus' else", "        return (True, 'Rueckzug: aus') if True else", 'RUECKZUG_V1: turn_off nur bei Normal aus'),
@@ -2806,12 +3161,12 @@ MUTANTEN = [   # GERAETE_GLIEDER_V1 (V5): jede neue Regel absichtlich kaputt -> 
     ("    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):\n        return None, 'basis.json", "    if not isinstance(v, (int, float)):\n        return None, 'basis.json", 'RUECKZUG_V1: Basis endlich, kein bool'),
     ("            if not ok_r:\n                return self._sperre", "            if False:\n                return self._sperre", 'RUECKZUG_V1: ohne scharf nur der Rueckzug'),
     ("    if mit_vorher and not any(", "    if False and not any(", 'RUECKZUG_V2: Basis nur auf einen Vorher-Wert des Tors'),
-    ("    if len(R) >= RUECKZUG_JE_STUNDE:", "    if False:", 'RUECKZUG_V2: hoechstens 3 je Stunde'),
+    ("    if len(R) >= RUECKZUG_JE_STUNDE:\n", "    if False:\n", 'RUECKZUG_V2: hoechstens 3 je Stunde'),
     ("and 0 <= jetzt - e['um'] <= VORHER_TAGE * 86400\n                              and abs(", "\n                              and abs(", 'RUECKZUG_V2: Vorher-Wert hoechstens 7 Tage'),
     ("                tor.vorher(lambda V: vorher_merken(V, eid, c_, j_))", "                pass", 'RUECKZUG_V2: vor scharf merken'),
     ("    V['werte'][eid] = L[-VORHER_MAX:]", "    V['werte'][eid] = L", 'RUECKZUG_V2: hoechstens 20 Vorher-Werte'),
-    ("    fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)\n    with os.fdopen(fd, 'w', encoding='ascii') as f:\n        json.dump({'fassung': 'GERAETE_VORHER_V1', 'werte': V['werte'], 'rueckzug': V['rueckzug']}, f, ensure_ascii=True, sort_keys=True)\n    os.chmod(t, 0o600)",
-     "    fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o666)\n    with os.fdopen(fd, 'w', encoding='ascii') as f:\n        json.dump({'fassung': 'GERAETE_VORHER_V1', 'werte': V['werte'], 'rueckzug': V['rueckzug']}, f, ensure_ascii=True, sort_keys=True)\n    os.chmod(t, 0o644)", 'RUECKZUG_V2: Datei des Tors 0600'),
+    ("    fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)\n    with os.fdopen(fd, 'w', encoding='ascii') as f:\n        json.dump({'fassung': 'GERAETE_VORHER_V1', 'werte': V['werte'], 'rueckzug': V['rueckzug'], 'texte': V.get('texte') or {}}, f, ensure_ascii=True, sort_keys=True)\n    os.chmod(t, 0o600)",
+     "    fd = os.open(t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o666)\n    with os.fdopen(fd, 'w', encoding='ascii') as f:\n        json.dump({'fassung': 'GERAETE_VORHER_V1', 'werte': V['werte'], 'rueckzug': V['rueckzug'], 'texte': V.get('texte') or {}}, f, ensure_ascii=True, sort_keys=True)\n    os.chmod(t, 0o644)", 'RUECKZUG_V2: Datei des Tors 0600'),
 ]
 
 

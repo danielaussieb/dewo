@@ -2076,6 +2076,19 @@ DINGE_PLAETZE = ('pv', 'hausakku', 'puffer', 'waermepumpe', 'heizstab', 'holzkes
 # ohne Waermebedarf -- fail-safe ist WP AUS), und der Status sagt AUSFALL (der Kanal des Waerme-AUSFALL, den main anhaengt und der Waechter liest).
 # Ein lesbarer Schalter (on/off) rechnet wie V117. Kein Schalter; Rueckweg: ein --zurueck.
 SG4_TOT = ('unavailable', 'unknown')
+_WP_OHNE_SG4 = True   # WP_OHNE_SG4_V1 (V152, Paket 29 WP_HA_V1). Rueckweg: sed -i 's/^_WP_OHNE_SG4 = True/_WP_OHNE_SG4 = False/' verteiler_teile/v152/vt_01_basis.py (dann bricht der Plan ohne wp.sg4 ab wie V151)
+
+
+def wp_sg4_lesen(ha):
+    """WP_OHNE_SG4_V1 (V152): der Zustand des SG-Ready-Kontakts (Rolle wp.sg4) wie bis V151. Ist die Rolle hier nicht zugeordnet -- erlaubt nur, wenn die
+    Waermepumpe ueber die Griffe ihrer Hersteller-Integration gestellt wird (anlage.py pflicht_ohne_art wp, WP_HA_V1) --, gilt ihr Verdichter als Kontakt:
+    sie laeuft frei, ihr Lauf zaehlt ab dem Verdichter-Start. Jeder andere Fehler wirft wie bis V151."""
+    try:
+        return ha.state(ent('wp.sg4'))
+    except _VT_ANLAGE.RolleFehlt:
+        if not _WP_OHNE_SG4:
+            raise
+        return ha.state(ent('wp.verdichter'))
 DINGE_NULL_TEXT = 'Groesse null'
 
 
@@ -2888,7 +2901,7 @@ def lese_eingaenge(ha):
         except Exception as e_sb:   # VORLAGE_FREI_V1: nur ohne die Vorlagen der Waermepumpe (auch die des Bedarfs fehlt): keine Sommer-Sperre, der Bedarf kommt aus dem Waermeplan
             if not (ent('wp.bedarf_heute_kwh') in E.get('vorlage_ersetzt', ()) and vorlage_fehlt(ent('wp.sommer_block'), e_sb)): raise   # FEHLT_STANDORT_V1 (V123): Merker statt Text
             E['sommer_block'] = False; E.setdefault('ohne_vorlage', []).append('keine Sommer-Sperre')
-        _sg = ha.state(ent('wp.sg4')); E['sg4'] = _sg['state'] == 'on'   # V9: + seit wann
+        _sg = wp_sg4_lesen(ha); E['sg4'] = _sg['state'] == 'on'   # V9: + seit wann; WP_OHNE_SG4_V1 (V152): ohne Kontakt der Verdichter
         E['sg4_seit'] = parse_iso(_sg['last_changed']) if _sg.get('last_changed') else None
         if _sg['state'] in SG4_TOT: E['sommer_block'] = True; E['sg4_tot'] = str(_sg['state']); E['wp_gesperrt'] = True   # SG4_TOT_V1 (V118): tot ist nicht 'aus' -- gesperrt, AUSFALL unten
         E['verdichter'] = ha.state(ent('wp.verdichter'))['state'] == 'on'
@@ -3290,7 +3303,7 @@ def direkt_lesen(ha, E, wp, sp):
          'tot': None, 'grundlast_kwh': 0.0, 'grundlast_w': None, 'grenze': [], 'frei': False}
     for k_ in ('wp.sg4', 'wp.verdichter'):   # lebt sie? derselbe Stellweg und Zustand, den Referenzstandort liest
         try:
-            s_ = str(ha.state(ent(k_))['state'])
+            s_ = str((wp_sg4_lesen(ha) if k_ == 'wp.sg4' else ha.state(ent(k_)))['state'])   # WP_OHNE_SG4_V1 (V152)
         except Exception as x_:
             s_ = 'unlesbar (%s)' % str(x_)[:60]
         if s_ not in ('on', 'off') and d['tot'] is None:

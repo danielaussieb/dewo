@@ -250,7 +250,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V28'   # V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V29'   # V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -314,6 +314,8 @@ WAECHTER_MELDEN = True   # WAECHTER_LAUFZEIT_V1 (Paket 24): fragt die Integratio
 WMELDE_FASSUNGEN = ('WAERME_WAECHTER_V1',)
 EVCC_RAHMEN_ZUSTAND = True   # RAHMEN_WAECHTER_V1 (Thread B, nach Paket 23): Feld evcc_rahmen {stellweg: {url, wir, seit, stand, alter_s}} fuer den Waechter in Home Assistant -- nur mit Steller eigen am Stellweg evcc_rahmen oder noch unserem Wert in evcc (sonst byte-gleich); fragt die Integration mit rahmen=RAHMEN_WAECHTER_V1, traegt waechter.json rahmen. Rueckweg: sed -i 's/^EVCC_RAHMEN_ZUSTAND = True/EVCC_RAHMEN_ZUSTAND = False/' motor/motor.py (dann hebt der Treiber den Rahmen nie)
 WMELDE_RAHMEN = 'RAHMEN_WAECHTER_V1'
+WMELDE_AKKU = 'AKKU_SCHUTZ_V1'   # AKKU_WAECHTER_V1: fragt die Integration mit akku=AKKU_SCHUTZ_V1 und hat ein Geraet Grundwerte je Entity (Hausakku), traegt waechter.json akku -- erst dann laedt basis/akku_ha.py aus dem Netz
+WMELDE_WP = 'WP_SCHUTZ_V1'   # WP_WAECHTER_V1 (WP_HA_V1, Paket 29): fragt die Integration mit wp=WP_SCHUTZ_V1 und hat ein Geraet art wp Grundwerte je Entity, traegt waechter.json wp -- erst dann hebt basis/wp_ha.py die Waermepumpe an
 WMELDE_DATEI = 'waechter.json'   # unter <Steller-Heim>/treiber (nicht WAECHTER_DATEI: das ist der Waechter-Lauf der Integration)
 WMELDE_TAKT_S = 60
 STANDORT_LAGE_ZUSTAND = True   # STANDORT_LAGE_ZUSTAND_V1 (MOTOR_V16, ZP S3). Rueckweg: sed -i 's/^STANDORT_LAGE_ZUSTAND = True/STANDORT_LAGE_ZUSTAND = False/' motor/motor.py
@@ -384,6 +386,57 @@ def _basis_zahl(x):
     return float(x) if math.isfinite(float(x)) else None
 
 
+AKKU_BASIS_ZUSTAND = True   # AKKU_BASIS_ZUSTAND_V1 (AKKU_HA_V1). Rueckweg: sed -i 's/^AKKU_BASIS_ZUSTAND = True/AKKU_BASIS_ZUSTAND = False/' motor/motor.py -- dann basis None (kein Schutz stellt den Akku)
+
+
+def _akku_wert(x):
+    """AKKU_BASIS_ZUSTAND_V1: Grundwert einer Akku-Entity -> float | Text (1..255 Zeichen, ohne Steuerzeichen) | None"""
+    z = _basis_zahl(x)
+    if z is not None:
+        return z
+    if isinstance(x, str) and 1 <= len(x) <= 255 and not any(ord(c) < 32 or ord(c) == 127 for c in x):
+        return x
+    return None
+
+
+def _akku_ablage(e, heim):
+    """AKKU_BASIS_ZUSTAND_V1: <heim>/treiber/<stellweg>/akku_basis.json (AKKU_BASIS_V1, nie einem Verweis folgend) -> basis-dict | None"""
+    teil = heim
+    for n_ in ('treiber', e['stellweg']):
+        teil = os.path.join(teil, n_)
+        if not stat.S_ISDIR(os.lstat(teil).st_mode):
+            return None
+    fd = os.open(os.path.join(teil, 'akku_basis.json'), os.O_RDONLY | os.O_NONBLOCK | getattr(os, 'O_NOFOLLOW', 0))
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        raw = os.read(fd, 4097)
+    finally:
+        os.close(fd)
+    d = json.loads(raw.decode('utf-8')) if len(raw) <= 4096 else None
+    return d.get('basis') if isinstance(d, dict) and d.get('fassung') == 'AKKU_BASIS_V1' and isinstance(d.get('basis'), dict) else None
+
+
+def akku_basis(e, k, heim):
+    """AKKU_BASIS_ZUSTAND_V1: -> {entity: Grundwert} nur fuer die Entities des Geraets (Tabelle), aus dem Kanal (basis {entity: wert}); fehlt er dort,
+    aus <heim>/treiber/<stellweg>/akku_basis.json. Nichts gemerkt -> {} (AKKU_LEER_V1, Zweitpruefer 2: das Akku-Geraet ist trotzdem da -- so meldet der
+    Motor den Akku-Schutz der Integration auch, wenn noch nichts gestellt ist, sonst gaebe es nie das erste Netzladen). Schalter aus -> None. Wirft nie."""
+    if not AKKU_BASIS_ZUSTAND:
+        return None
+    try:
+        ents = [x for x in (e.get('entities') or []) if isinstance(x, str)]
+        b = k.get('basis') if isinstance(k, dict) and isinstance(k.get('basis'), dict) else None
+        if b is None:
+            try:
+                b = _akku_ablage(e, heim)
+            except (OSError, ValueError, KeyError, TypeError):
+                b = None
+        r = {x: _akku_wert(b.get(x)) for x in ents if x in b} if isinstance(b, dict) else {}
+        return {x: v for x, v in r.items() if v is not None}
+    except Exception:   # noqa: BLE001
+        return {}
+
+
 def geraet_basis(e, k, heim):
     """BASIS_ZUSTAND_V1 (D2: Schutz 'Motor schweigt' stellt eine Zahl auf die Basis): nur Geraete der Art zahl -- Feld basis des Kanals
     ({entity: zahl} TREIBER_GERAET_V1 BASIS_KANAL_V1, oder eine Zahl), sonst <heim>/treiber/<stellweg>/basis.json (Ablage des Treibers, nie
@@ -392,6 +445,8 @@ def geraet_basis(e, k, heim):
         if e.get('art') == 'betriebsart':   # BETRIEBSART_V1: der Name der Normal-Betriebsart (Tabelle: schalten.normal) -- der Schutz stellt dorthin zurueck
             n_ = e.get('normal')
             return n_ if isinstance(n_, str) and n_ else None
+        if e.get('art') in ('akku', 'wp'):   # AKKU_BASIS_ZUSTAND_V1, WP_WAECHTER_V1: je eigene Entity ihr Grundwert (Kanal basis, sonst akku_basis.json der Ablage)
+            return akku_basis(e, k, heim)
         if e.get('art') != 'zahl':
             return None
         b = k.get('basis') if isinstance(k, dict) else None
@@ -1936,7 +1991,7 @@ class Motor:
                 d['standort_lage'] = L_
         return d
 
-    def waechter_melden(self, fassung, rahmen_=None):   # WAECHTER_LAUFZEIT_V1; RAHMEN_WAECHTER_V1: rahmen_ = WMELDE_RAHMEN -> Feld rahmen
+    def waechter_melden(self, fassung, rahmen_=None, akku_=None, wp_=None):   # WP_WAECHTER_V1: wp_ = WMELDE_WP -> Feld wp   # WAECHTER_LAUFZEIT_V1; RAHMEN_WAECHTER_V1: rahmen_ = WMELDE_RAHMEN -> Feld rahmen; AKKU_WAECHTER_V1: akku_ = WMELDE_AKKU -> Feld akku
         """Die Integration meldet ihren Waechter (Fassung aus WMELDE_FASSUNGEN) -> <Steller-Heim>/treiber/waechter.json {fassung, stand}, hoechstens je
         WMELDE_TAKT_S; nur wenn der Ordner treiber da ist, nie ueber einen Verweis. Wirft nie. -> True wenn geschrieben."""
         try:
@@ -1953,7 +2008,9 @@ class Motor:
             if os.path.lexists(tmp):   # Nachpruefer N7: nie ueber einen Verweis (remove nimmt den Verweis selbst)
                 os.remove(tmp)
             with open(tmp, 'x', encoding='ascii') as f:
-                f.write(json.dumps(dict({'fassung': fassung, 'stand': jetzt_iso(t)}, **({'rahmen': WMELDE_RAHMEN} if EVCC_RAHMEN_ZUSTAND and rahmen_ == WMELDE_RAHMEN else {}))))
+                f.write(json.dumps(dict({'fassung': fassung, 'stand': jetzt_iso(t)}, **({'rahmen': WMELDE_RAHMEN} if EVCC_RAHMEN_ZUSTAND and rahmen_ == WMELDE_RAHMEN else {}),
+                                        **({'akku': WMELDE_AKKU} if AKKU_BASIS_ZUSTAND and akku_ == WMELDE_AKKU else {}),
+                                        **({'wp': WMELDE_WP} if AKKU_BASIS_ZUSTAND and wp_ == WMELDE_WP else {}))))
             os.chmod(tmp, 0o644)
             os.replace(tmp, p)
             self._waechter_t = t
@@ -2355,6 +2412,8 @@ class Motor:
                            'stellt_hier': dict(k['stellt_hier']) if isinstance(k, dict) and isinstance(k.get('stellt_hier'), dict) else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1
                            'zeuge': k.get('zeuge') if isinstance(k, dict) and isinstance(k.get('zeuge'), dict) else None,
                            'stand': stand, 'alter_s': alter, 'basis': geraet_basis(e, k, self.steller_home) if isinstance(k, dict) else None}   # BASIS_ZUSTAND_V1
+                if e.get('art') == 'wp':   # WP_WAECHTER_V1: nur die Waermepumpe ueber Griffe traegt art (sonst byte-gleich) -- die Integration erkennt daran ihre Soll-Entities
+                    out[sw]['art'] = 'wp'
                 if GERAETE_FOLGE:   # GERAETE_FOLGE_V1 (V14)
                     out[sw].update(profil=e.get('profil') if isinstance(e.get('profil'), str) else None, folge=geraet_folge(k), meldung=geraet_meldung(k),
                                    ha_regel=[a_ for a_ in (e.get('ha_regel') or []) if isinstance(a_, str)],   # PROFIL_SCHUTZ_FELDER_V1
@@ -4102,8 +4161,12 @@ class Motor:
                         d = dict(basis, ok=True)
                     elif u.path == '/api/v1/zustand':
                         d = motor.zustand()
-                        if WAECHTER_MELDEN and (d.get('evcc_waerme') or d.get('evcc_rahmen')):   # WAECHTER_LAUFZEIT_V1 (Nachpruefer N7: nur mit einem evcc-Stellweg); RAHMEN_WAECHTER_V1
-                            motor.waechter_melden((parse_qs(u.query).get('waechter') or [None])[0], (parse_qs(u.query).get('rahmen') or [None])[0])
+                        ak_ = (parse_qs(u.query).get('akku') or [None])[0] if AKKU_BASIS_ZUSTAND else None   # AKKU_WAECHTER_V1: nur mit einem Akku-Geraet (basis je Entity)
+                        ak_ = ak_ if ak_ == WMELDE_AKKU and any(isinstance(x_, dict) and isinstance(x_.get('basis'), dict) for x_ in (d.get('geraete') or {}).values()) else None
+                        wp_ = (parse_qs(u.query).get('wp') or [None])[0] if AKKU_BASIS_ZUSTAND else None   # WP_WAECHTER_V1: nur mit einer Waermepumpe ueber Griffe
+                        wp_ = wp_ if wp_ == WMELDE_WP and any(isinstance(x_, dict) and x_.get('art') == 'wp' and isinstance(x_.get('basis'), dict) for x_ in (d.get('geraete') or {}).values()) else None
+                        if WAECHTER_MELDEN and (d.get('evcc_waerme') or d.get('evcc_rahmen') or ak_ or wp_):   # WAECHTER_LAUFZEIT_V1 (Nachpruefer N7: nur mit einem evcc-Stellweg); RAHMEN_WAECHTER_V1
+                            motor.waechter_melden((parse_qs(u.query).get('waechter') or [None])[0], (parse_qs(u.query).get('rahmen') or [None])[0], ak_, wp_)
                     elif u.path == '/api/v1/takte':
                         with motor.lock:
                             d = dict(basis, crontab={k: v for k, v in motor.crontab.items() if k != 'fehler'},
@@ -6167,6 +6230,16 @@ def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_
         json.dump({'basis': 25, 'geschrieben': 60}, open(os.path.join(bo, 'basis.json'), 'w'))
         ck(geraet_basis(EZ, {'basis': {}}, bh) == 25.0, 'basis: Kanal ohne Basis -> basis.json der Ablage (25)')
         ck(geraet_basis(dict(EZ, art='schalter'), {'basis': {'input_number.m_hk': 30}}, bh) is None, 'basis: Schalter -> None')
+        EA = dict(EZ, art='akku', entities=['number.m_ent', 'select.m_modus'])
+        ck(geraet_basis(EA, {'basis': {'number.m_ent': 5000, 'select.m_modus': 'auto', 'number.fremd': 1, }}, bh) == {'number.m_ent': 5000.0, 'select.m_modus': 'auto'}
+           and geraet_basis(EA, {'basis': {'number.m_ent': True, 'select.m_modus': 'a\nb'}}, bh) == {}, 'basis: Akku -> je eigene Entity ihr Grundwert, fremde/kaputte weg (AKKU_BASIS_ZUSTAND_V1)')
+        ck(geraet_basis(EA, {'basis': 12}, bh) == {} and isinstance(geraet_basis(EA, {'basis': 12}, bh), dict), 'basis: Akku, Kanal ohne Ablage -> {} (AKKU_LEER_V1: das Geraet ist da, nichts gemerkt)')
+        json.dump({'fassung': 'AKKU_BASIS_V1', 'basis': {'number.m_ent': 4000}}, open(os.path.join(bo, 'akku_basis.json'), 'w'))
+        ck(geraet_basis(EA, {}, bh) == {'number.m_ent': 4000.0}, 'basis: Akku, Kanal ohne basis -> akku_basis.json der Ablage')
+        EW_ = dict(EZ, art='wp', entities=['climate.m_wp', 'number.m_ent'])
+        ck(geraet_basis(EW_, {'basis': {'climate.m_wp': 21, 'number.fremd': 1}}, bh) == {'climate.m_wp': 21.0} and geraet_basis(EW_, {}, bh) == {'number.m_ent': 4000.0},
+           'basis: Waermepumpe ueber Griffe wie der Akku -- je eigene Entity, sonst akku_basis.json (WP_WAECHTER_V1)')
+        os.remove(os.path.join(bo, 'akku_basis.json'))
         ck(geraet_basis(dict(EZ, art='betriebsart', normal='eco'), {}, bh) == 'eco' and geraet_basis(dict(EZ, art='betriebsart', normal=None), {}, bh) is None, 'basis: Betriebsart -> Name der Normal-Betriebsart (BETRIEBSART_V1)')
         os.remove(os.path.join(bo, 'basis.json'))
         json.dump({'basis': 25}, open(os.path.join(bh, 'ziel.json'), 'w'))
@@ -7650,6 +7723,22 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
             ck(m.waechter_melden('WAERME_WAECHTER_V1') is True and not os.path.lexists(ziel_) and not os.path.islink(wp_), 'Nachpruefer N7: .neu als Verweis -> weg, nie hindurch')
             os.remove(wp_)
             m._waechter_t = None
+            ck(m.waechter_melden('WAERME_WAECHTER_V1', None, 'AKKU_SCHUTZ_V1') is True and json.load(open(wp_)).get('akku') == 'AKKU_SCHUTZ_V1',
+               'AKKU_WAECHTER_V1 Meldung mit akku -> waechter.json traegt akku')
+            os.remove(wp_)
+            m._waechter_t = None
+            ck(m.waechter_melden('WAERME_WAECHTER_V1', None, 'AKKU_SCHUTZ_V9') is True and 'akku' not in json.load(open(wp_)),
+               'AKKU_WAECHTER_V1 fremde akku-Fassung -> ohne Feld akku')
+            os.remove(wp_)
+            m._waechter_t = None
+            ck(m.waechter_melden('WAERME_WAECHTER_V1', None, None, 'WP_SCHUTZ_V1') is True and json.load(open(wp_)).get('wp') == 'WP_SCHUTZ_V1'
+               and 'akku' not in json.load(open(wp_)), 'WP_WAECHTER_V1 Meldung mit wp -> waechter.json traegt wp (nicht akku)')
+            os.remove(wp_)
+            m._waechter_t = None
+            ck(m.waechter_melden('WAERME_WAECHTER_V1', None, None, 'WP_SCHUTZ_V9') is True and 'wp' not in json.load(open(wp_)),
+               'WP_WAECHTER_V1 fremde wp-Fassung -> ohne Feld wp')
+            os.remove(wp_)
+            m._waechter_t = None
             ck(m._evcc_allein('sg_ready') is True and m._evcc_allein('hausakku') is False, 'WAERME_TEST_APP_V1 _evcc_allein: allein.evcc + Steller evcc ja, ohne allein nein')
             _AE.st = 'eigen'
             ck(m._evcc_rahmen('evcc_rahmen') is False, 'RAHMEN_APP_V1 _evcc_rahmen: ohne evcc_rahmen im Katalog nein')
@@ -7772,6 +7861,13 @@ def selbsttest_v16(ck, tmp):   # MOTOR_V16 (BAU2B_V1 par. 3): Gleich-Probe, Stan
 
 
 MUTANTEN = [   # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("**({'akku': WMELDE_AKKU} if AKKU_BASIS_ZUSTAND and akku_ == WMELDE_AKKU else {})", "**({'akku': WMELDE_AKKU} if AKKU_BASIS_ZUSTAND else {})", 'AKKU_WAECHTER_V1: akku nur mit der Meldung der Integration'),
+    ("        r = {x: _akku_wert(b.get(x)) for x in ents if x in b}", "        r = {x: _akku_wert(b.get(x)) for x in b}", 'AKKU_BASIS_ZUSTAND_V1: nur die Entities des Geraets'),
+    ("        if e.get('art') in ('akku', 'wp'):   # AKKU_BASIS_ZUSTAND_V1", "        if False:   # AKKU_BASIS_ZUSTAND_V1", 'AKKU_BASIS_ZUSTAND_V1: Akku-Geraet traegt basis je Entity'),
+    ("        if e.get('art') in ('akku', 'wp'):   # AKKU_BASIS_ZUSTAND_V1", "        if e.get('art') == 'akku':   # AKKU_BASIS_ZUSTAND_V1", 'WP_WAECHTER_V1: Waermepumpe ueber Griffe traegt basis je Entity'),
+    ("**({'wp': WMELDE_WP} if AKKU_BASIS_ZUSTAND and wp_ == WMELDE_WP else {})", "**({'wp': WMELDE_WP} if AKKU_BASIS_ZUSTAND else {})", 'WP_WAECHTER_V1: wp nur mit der Meldung der Integration'),
+    ("    if isinstance(x, str) and 1 <= len(x) <= 255 and not any(ord(c) < 32 or ord(c) == 127 for c in x):", "    if isinstance(x, str):", 'AKKU_BASIS_ZUSTAND_V1: Text ohne Steuerzeichen'),
+    ("d.get('fassung') == 'AKKU_BASIS_V1' and isinstance(d.get('basis'), dict) else None", "isinstance(d.get('basis'), dict) and False else None", 'AKKU_BASIS_ZUSTAND_V1: Ablage akku_basis.json'),
     ("        if e.get('art') != 'zahl':\n            return None", "        if False:\n            return None", 'BASIS_ZUSTAND_V1: basis nur fuer Zahl-Geraete'),
     ("            if not (ERNEUERN_FENSTER[0] <= time.localtime(jetzt).tm_hour < ERNEUERN_FENSTER[1]):", "            if False:", 'V21: Erneuern nur im Fenster'),
     ("                if best is not None and jetzt - best[0] < ERNEUERN_AB_TAGE * 86400:\n                    continue", "                if best is not None and jetzt - best[0] < 0:\n                    continue", 'V21: Erneuern erst ab 21 Tagen'),

@@ -87,7 +87,7 @@ def _rolle(schluessel):   # ROLLEN_ZS_V1 (nur B): Schluessel -> entity_id aus ~/
     except basis_anlage.RolleFehlt:   # ROLLEN_ZS_V1 (nur B)
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_ZS_V1 (nur B)
 
-VERSION = 'ZEITSTRAHL_V15'   # WW_SPUR_V1 (20.12.2026, Thread Warmwasser): Plan-Reihe warmwasser (Grad C) aus der Verteiler-Reihe ww_c, nur wo es sie gibt; V14 LADEPUNKTE_ANZEIGE_V1 (19.12.2026, Paket 20c: je Auto-Ladepunkt eine Plan-Reihe auf der Seite); V13 STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
+VERSION = 'ZEITSTRAHL_V16'   # PREIS_EINHEIT_V1 (20.12.2026, Hausakku ueber HA-Entities, Preis-Fix): der Preis der Rolle nach der Einheit der Entity in ct (ct bleibt ct, auch klein oder negativ); ohne Einheit zwischen -3 und 3 EUR. V15 WW_SPUR_V1 (20.12.2026, Thread Warmwasser): Plan-Reihe warmwasser (Grad C) aus der Verteiler-Reihe ww_c, nur wo es sie gibt; V14 LADEPUNKTE_ANZEIGE_V1 (19.12.2026, Paket 20c: je Auto-Ladepunkt eine Plan-Reihe auf der Seite); V13 STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
 EID = _rolle('aus.zeitstrahl')
 SCHRITT = 900                 # 15 min fuer die Messung (der Plan rechnet in Vierteln)
 VOR_H = 24
@@ -188,6 +188,23 @@ def abgabe_abziehen(pv, bat, d2_w):   # PV_OHNE_ZUSATZAKKU_V1 (V10)
     return neu, bat + (pv - neu)
 
 
+PREIS_EINHEIT = True   # PREIS_EINHEIT_V1 (V16). Rueckweg: sed -i 's/^PREIS_EINHEIT = True/PREIS_EINHEIT = False/' ~/zeitstrahl.py -- dann wie V15 (unter 3 mal 100)
+_PREIS_EINHEIT = [None]   # PREIS_EINHEIT_V1: unit_of_measurement der Preis-Entity, je Lauf einmal gelesen (lauf); None = unbekannt
+
+
+def preis_ct(pr, einheit=None):
+    """PREIS_EINHEIT_V1: Preis der Rolle preis.jetzt_eur_kwh -> ct/kWh. Zuerst nach der Einheit der Entity (ct/Cent: bleibt; EUR/€: mal 100);
+    ohne Einheit die Gegenprobe: zwischen -3 und 3 ist es EUR (mal 100), sonst ct -- wie vt_02 preis_wert (V15 nahm jede Zahl unter 3, auch -10 ct)."""
+    if not PREIS_EINHEIT:
+        return pr * 100.0 if pr < 3.0 else pr
+    u = str(einheit or '').lower().replace(' ', '')
+    if 'ct' in u or 'cent' in u:
+        return pr
+    if 'eur' in u or '\u20ac' in u:
+        return pr * 100.0
+    return pr * 100.0 if -3.0 < pr < 3.0 else pr
+
+
 def messung(hist, a, b, d2='standort'):
     """hist {entity: [(epoch, wert)]} -> Reihen je SCHRITT von a bis b (Ist). V10 d2: entity der Rolle d2.batterie_w (Vorgabe: die des Standorts, E_D2) oder None."""
     d2 = E_D2 if d2 == 'standort' else d2   # PV_OHNE_ZUSATZAKKU_V1
@@ -204,7 +221,7 @@ def messung(hist, a, b, d2='standort'):
         haus = max(0.0, max(0.0, pv_h + netz + bat_h) - wp - ger - auto - ohm)
         R['gd'].append(''.join(c for e, c in KURZ.items() if (M[e][i] or 0.0) > 50.0))
         pr = M[E_PREIS][i]
-        R['ct'].append(None if pr is None else (pr * 100.0 if pr < 3.0 else pr))   # V3: EUR/kWh -> ct (ct bleibt ct)
+        R['ct'].append(None if pr is None else preis_ct(pr, _PREIS_EINHEIT[0]))   # V3: EUR/kWh -> ct (ct bleibt ct); PREIS_EINHEIT_V1: nach der Einheit der Entity
         R['hh'].append(M[E_HKH][i]); R['hn'].append(M[E_HKN][i]); R['ta'].append(M[E_TA][i])
         for k, v in (('pv', pv), ('haus', haus), ('ger', ger), ('wp', wp), ('auto', auto), ('bez', max(0.0, netz)),
                      ('soc', M[E_SOC][i]), ('res', M[E_RES][i]), ('puf', M[E_PUF][i]),
@@ -838,6 +855,10 @@ def lauf(apply):
             raise RuntimeError('keine Plan-Datei in ~/verteiler')
         P = json.load(open(neu))
         kap = zahl((ha('/api/states/' + E_KAP) or {}).get('state')) or 19.68
+        try:   # PREIS_EINHEIT_V1: die Einheit der Preis-Entity (fehlt sie oder ist sie unlesbar: die Gegenprobe in preis_ct)
+            _PREIS_EINHEIT[0] = ((ha('/api/states/' + E_PREIS) or {}).get('attributes') or {}).get('unit_of_measurement') if E_PREIS else None
+        except Exception:
+            _PREIS_EINHEIT[0] = None
         hist = verlauf(b - VOR_H * 3600 - 3600, b)   # eine Stunde Vorlauf: der Zustand am Rasteranfang
         try:
             P_alt = json.load(open(alt)) if alt and alt != neu else None   # V3: Prognose gegen Ist
@@ -936,6 +957,9 @@ def selftest():
     In = messung({E_PREIS: [(a - 10, '-0.052')], E_HKH: [(a - 10, 'Ein')]}, a, a + 900)
     chk('negativer Preis -0,052 EUR -> -5,2 ct; ct-Wert (28,5) bleibt ct', abs(In['ct'][0] + 5.2) < 1e-6
         and abs(messung({E_PREIS: [(a - 10, '28.5')]}, a, a + 900)['ct'][0] - 28.5) < 1e-6, In['ct'])
+    chk('PREIS_EINHEIT_V1: Einheit ct bleibt (1,5 und -2), EUR mal 100 (0,25 und 3,5), ohne Einheit -10 bleibt ct, -0,05 mal 100',
+        preis_ct(1.5, 'ct/kWh') == 1.5 and preis_ct(-2.0, 'Cent/kWh') == -2.0 and abs(preis_ct(0.25, 'EUR/kWh') - 25.0) < 1e-9 and abs(preis_ct(3.5, '\u20ac/kWh') - 350.0) < 1e-9
+        and preis_ct(-10.0) == -10.0 and abs(preis_ct(-0.05) + 5.0) < 1e-9 and preis_ct(28.5, None) == 28.5)
     # ---- Plan: zwei Viertel vor b (k0 = 2), alle Reihen steigend ----
     n = 192; K0 = 2; q0 = b - K0 * 900
     P = {'stand': iso(q0 + 360), 'zeiten': [iso(q0 + 900 * i) for i in range(n)], 'preis_ct': [float(i) for i in range(n)],

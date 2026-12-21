@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V5'   # SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V7'   # SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -354,8 +354,24 @@ def _frist(g, z, werte, N):   # FRIST_V1 (19.12.2026): Aufgabe mit Frist
     return s + '.'
 
 
+_AKKU_WORT = (('halten', 'Ladung halten'), ('entladen_grenze', 'Entladen begrenzen'), ('nicht_laden', 'nicht laden'),
+              ('laden_grenze', 'Laden begrenzen'), ('netzladen', 'aus dem Netz laden'))
+
+
+def _absicht(g, z, werte, N):
+    """SATZ_V6 AKKU_HA_V1: der Hausakku folgt dem Plan mit den Griffen, die er hat. SATZ_V7 WP_HA_V1: die Waermepumpe ueber Griffe (schalten art wp)."""
+    G = _d(_d(g.get('schalten')).get('griffe'))
+    if _d(g.get('schalten')).get('art') == 'wp':   # SATZ_V7 WP_HA_V1
+        return ('%s wird bei PV-\u00dcberschuss nach Plan angehoben%s; sonst gelten ihre eigenen Einstellungen.'
+                % (N, ' und gesperrt, wenn sie keinen Netzstrom nehmen soll' if _l(G.get('sperren')) else ''))
+    w = [t for k, t in _AKKU_WORT if _l(G.get(k))]
+    if not w:
+        return '%s folgt dem Plan, soweit seine Einstellungen in Home Assistant es erlauben; sonst gilt der Grundwert.' % N
+    return '%s folgt dem Plan: %s, wenn es sich lohnt; sonst gilt der Grundwert.' % (N, ', '.join(w[:-1]) + (' oder ' if len(w) > 1 else '') + w[-1])
+
+
 ZIEL_ART = {'temperatur_halten': _temperatur_halten, 'waerme_verschieben': _waerme_verschieben, 'sollwert': _sollwert,
-            'speicher': _speicher, 'einmal': _einmal, 'ueberschuss': _ueberschuss, 'frist': _frist}
+            'speicher': _speicher, 'einmal': _einmal, 'ueberschuss': _ueberschuss, 'frist': _frist, 'absicht': _absicht}
 
 
 def _grenzen(g, werte):
@@ -923,11 +939,19 @@ def selbsttest():
     pr('nach 4 Tagen' in s_ and '67' in s_ and 'erledigt' in s_ and 'sensor.' not in s_, 'FRIST_TEMP_V1: Satz mit fruehestens und Fuehler: %s' % s_)
     s_ = satz({'name': 'L', 'ziel': {'art': 'frist', 'alle_tage': 7, 'frueh_tage': 10, 'dauer_min': 120, 'kwh': 3, 'fertig_bis': '17:00'}})
     pr('nach 7 Tagen' in s_ and 'nach 10' not in s_, 'FRIST_TEMP_V1: fruehestens ueber der Spanne -> die Spanne im Satz: %s' % s_)
+    gw_ = {'name': 'W\u00e4rmepumpe', 'ziel': {'art': 'absicht'}, 'schalten': {'art': 'wp', 'griffe': {'anheben': [{'entity': 'climate.t', 'plus': 3}]}}}
+    s_ = satz(gw_)
+    pr('angehoben' in s_ and 'gesperrt' not in s_ and 'Ladung' not in s_ and 'climate.' not in s_, 'SATZ_V7 WP_HA_V1: Waermepumpe nur anheben: %s' % s_)
+    gw_['schalten']['griffe']['sperren'] = [{'entity': 'climate.t', 'plus': -5}]
+    s_ = satz(gw_)
+    pr('angehoben' in s_ and 'gesperrt' in s_ and 'Netzstrom' in s_, 'SATZ_V7 WP_HA_V1: Waermepumpe mit sperren: %s' % s_)
     print('SELBSTTEST %s: %d ok / %d FEHL' % (FASSUNG, ok, fehl))
     return 0 if fehl == 0 else 1
 
 
 MUTANTEN = [   # GERAET_SATZ_V1: jede Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("    if _d(g.get('schalten')).get('art') == 'wp':   # SATZ_V7 WP_HA_V1", "    if False:   # SATZ_V7 WP_HA_V1", 'SATZ_V7: Waermepumpe ueber Griffe'),
+    ("' und gesperrt, wenn sie keinen Netzstrom nehmen soll' if _l(G.get('sperren')) else ''", "' und gesperrt, wenn sie keinen Netzstrom nehmen soll' if _l(G.get('anheben')) else ''", 'SATZ_V7: sperren nur mit Griff'),
     ("    if SATZ_V2 and z.get('modus') == 'start_planen':\n", "    if False:\n", 'SATZ_V2 start_planen ohne eigenen Satz'),
     ("    return 'Angemeldet%s.' %", "    return None and 'Angemeldet%s.' %", 'SATZ_V2 Anmeldung fehlt im Satz'),
     ("        bits += _quellen_bits(gern)\n", "        pass\n", 'SATZ_V2 Quellen fehlen im Satz'),

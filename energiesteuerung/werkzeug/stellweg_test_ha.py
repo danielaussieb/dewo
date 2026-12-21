@@ -72,9 +72,11 @@ sys.path.insert(0, os.path.dirname(HIER))
 from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402
 
+AKKU_TEST = True   # AKKU_TEST_V1. Rueckweg: sed -i 's/^AKKU_TEST = True/AKKU_TEST = False/' werkzeug/stellweg_test_ha.py -- dann kein Test fuer einen Akku (KEIN TEST)
+AKKU_PROBE = ('halten', 'nicht_laden')   # AKKU_TEST_V1: der Griff, den der Test kurz setzt (zuerst halten)
 FASSUNG = 'STELLWEG_TEST_V1'           # Vertrag der Dateien (test.json, Sicherung, Bericht) wie stellweg_test.py
 STAND = 'STELLWEG_TEST_HA_V2'
-STAND_V3 = 'STELLWEG_TEST_HA_V5'   # V5 PROFIL_RUHE_V1 (Paket 9): die WP nur in Ruhe (Kontakt seit RUHE_PROFIL_S aus), vor jedem Senden neu gelesen; V4 PROFIL_TEST_V1 (Bau 1b): Profil-Geraet (WP) nur unveraendert; V3       # TEST_GERAET_V1: Bericht und Sicherung eines Geraets
+STAND_V3 = 'STELLWEG_TEST_HA_V6'   # V6 AKKU_TEST_V1 (Hausakku ueber HA-Entities): je Entity unveraendert, dann den Griff halten (sonst nicht_laden) setzen, nachlesen, zurueck; V5 PROFIL_RUHE_V1 (Paket 9): die WP nur in Ruhe (Kontakt seit RUHE_PROFIL_S aus), vor jedem Senden neu gelesen; V4 PROFIL_TEST_V1 (Bau 1b): Profil-Geraet (WP) nur unveraendert; V3       # TEST_GERAET_V1: Bericht und Sicherung eines Geraets
 BESTAETIGE_S = 150.0                   # TEST_GERAET_V1: so lange darf die Bestaetigung einer Zahl (ETA) brauchen
 RUHE_S = 20.0                          # RUECK_SYNC_RUHE_V1 (Echtfall 13.12. 15:18, Heizkurve): erst zurueckstellen, wenn Zahl UND Bestaetigung so lange
 RUHE_MAX_S = 120.0                     # ruhig auf dem harmlosen Wert stehen -- der Rueck-Sync ETA -> Wunsch (3 s nach der ETA) schrieb sonst den harmlosen
@@ -509,6 +511,21 @@ class Lauf(object):
             return {'art': 'schalter', 'entities': E, 'bestaetige': None, 'schritt': None}
         if sch.get('art') == 'zahl':
             return {'art': 'zahl', 'entities': [{'entity': sch.get('entity')}], 'bestaetige': sch.get('bestaetige'), 'schritt': te._zahl(sch.get('schritt'))}
+        if sch.get('art') == 'akku' and AKKU_TEST:   # AKKU_TEST_V1: alle Entities der Griffe; Probe = Griff halten (Entladen sperren), sonst nicht_laden -- beides harmlos
+            G = sch.get('griffe') if isinstance(sch.get('griffe'), dict) else {}
+            E, ids = [], set()
+            for L in G.values():
+                for z in L if isinstance(L, list) else []:
+                    e = z.get('entity') if isinstance(z, dict) else None
+                    if isinstance(e, str) and e not in ids:
+                        ids.add(e)
+                        E.append({'entity': e, 'kontakt': None})
+            pr = next(((n, G[n]) for n in AKKU_PROBE if isinstance(G.get(n), list) and G[n]), None)
+            if not E or pr is None:
+                raise KeinTest('Akku ohne Griff %s -- nichts Harmloses zu testen' % ' oder '.join(AKKU_PROBE))
+            if any(not isinstance(z, dict) or z.get('wert') == '$w' or not isinstance(z.get('entity'), str) for z in pr[1]):
+                raise KeinTest('Griff %s mit $w oder ohne entity' % pr[0])
+            return {'art': 'akku', 'entities': E, 'bestaetige': None, 'schritt': None, 'probe': (pr[0], [(z['entity'], z['wert']) for z in pr[1]])}
         raise KeinTest('schalten.art %s: nichts zu testen' % sch.get('art'))
 
     def ruhe(self, eid, best, wert):   # RUECK_SYNC_RUHE_V1: -> (ok, Sekunden bis zur Ruhe)
@@ -607,7 +624,7 @@ class Lauf(object):
                 texte.append(tx_r)
             ist0 = {}
             for e in b['entities']:
-                if not isinstance(e['entity'], str) or self._art(e['entity']) not in (('schalter', 'zahl', 'auswahl') if b['art'] == 'profil' else ('schalter', 'zahl')):
+                if not isinstance(e['entity'], str) or self._art(e['entity']) not in (('schalter', 'zahl', 'auswahl') if b['art'] in ('profil', 'akku') else ('schalter', 'zahl')):
                     raise KeinTest('Entity %r ist kein Schalter und keine Zahl' % (e['entity'],))
                 try:
                     ist0[e['entity']] = self.lesen(e['entity'])
@@ -694,6 +711,8 @@ class Lauf(object):
                     if b['art'] == 'profil':   # PROFIL_TEST_V1: kein harmloser Wert an der WP (SG4 an startet eine Sitzung, die Parameter tragen die Heizkurve)
                         schritt(nr, '%s: Profil-Geraet -- nur unveraendert gesendet, kein harmloser Wert' % eid, None)
                         continue
+                    if b['art'] == 'akku':   # AKKU_TEST_V1: der harmlose Schritt ist der Griff (unten), nicht je Entity
+                        continue
                     if b['art'] == 'schalter':
                         if w0 != 'off':
                             schritt(nr, '%s steht an -- harmlos (aus->an->aus) nur, wenn er aus ist' % eid, None)
@@ -743,6 +762,20 @@ class Lauf(object):
                         schritt(nr + 'f', '%s und Bestaetigung ruhig auf %s seit %.0f s (nach %.0f s)' % (eid, w0, RUHE_S, dr), gr)
                         if not gr:
                             raise Abbruch('der Rueckweg kommt nicht zur Ruhe (Rueck-Sync?)')
+                if b['art'] == 'akku':   # AKKU_TEST_V1: Griff setzen (Reihenfolge der Setzungen), nachlesen, je Entity zurueck (umgekehrt)
+                    n_, P_ = b['probe']
+                    for j, (eid, w1) in enumerate(P_):
+                        w1 = te._zahl(w1) if self._art(eid) == 'zahl' else w1
+                        g_, w_, d_ = senden(eid, w1, ist[eid]['attr'])
+                        schritt('4.%d' % (j + 1), 'Griff %s: %s auf %s gesendet, zurueckgelesen %s nach %.1f s' % (n_, eid, w1, w_, d_), g_)
+                        if not g_:
+                            raise Abbruch('Griff %s: %s nicht zurueckgelesen' % (n_, eid))
+                    for j, (eid, _w1) in enumerate(reversed(P_)):
+                        w0 = ist[eid]['wert']
+                        g_, w_, d_ = senden(eid, w0, ist[eid]['attr'])
+                        schritt('4.%dz' % (j + 1), '%s zurueck auf %s, zurueckgelesen %s nach %.1f s' % (eid, w0, w_, d_), g_)
+                        if not g_:
+                            raise Abbruch('%s nicht zurueck' % eid)
             except (Abbruch, Exception) as x:
                 befund = 'ABBRUCH: %s' % rahmen.fehler_text(x, 160)
                 rc = 1
@@ -1135,6 +1168,28 @@ def _selbsttest_geraet(chk, tmp):   # TEST_GERAET_V1: drei Testgeraete (Heizkoer
     chk('PROFIL_TEST_V1: WP -- Kontakt aus unveraendert, Steigung 1, Komfort 5, Betriebsart program je unveraendert, nie an, bestanden (%s)' % seqw,
         rc == 0 and Bw and Bw['ergebnis'] == 'bestanden' and [x[0] for x in seqw] == ['switch.test_wp_kontakt', 'number.test_wp_steigung', 'number.test_wp_komfort', 'select.test_wp_art']
         and all(x[1] != 'turn_on' for x in seqw) and Bw['entities'] == ['switch.test_wp_kontakt', 'number.test_wp_steigung', 'number.test_wp_komfort', 'select.test_wp_art'])
+    # AKKU_TEST_V1 (V6): Hausakku -- je Entity unveraendert, dann Griff halten setzen (Zahl 0, Option hold), nachlesen, umgekehrt zurueck; bestanden
+    h, L, home = welt()
+    h.setze('number.test_a_ent', '5000.0', min=0, max=10000, step=1)
+    h.setze('number.test_a_lad', '3000.0', min=0, max=10000, step=1)
+    h.setze('select.test_a_modus', 'auto')
+    L.app.zustand = lambda: {'geraete': {'hausakku': {'scharf': False}}}
+    GA = {'id': 'akku', 'stellweg': 'hausakku', 'schalten': {'art': 'akku', 'griffe': {
+        'halten': [{'entity': 'number.test_a_ent', 'wert': 0}, {'entity': 'select.test_a_modus', 'wert': 'hold'}],
+        'laden_grenze': [{'entity': 'number.test_a_lad', 'wert': '$w'}]}}}
+    n0 = len(h.log)
+    del ZEILEN[:]
+    rc = L.test_geraet('hausakku', GA, True, os.path.join(home, 'b'))
+    Ba = bericht(home)
+    seqa = [(json.loads(x[3])['entity_id'], json.loads(x[3]).get('value', json.loads(x[3]).get('option'))) for x in h.log[n0:]]
+    chk('AKKU_TEST_V1: unveraendert je Entity, Griff halten (0, hold), zurueck (auto, 5000), bestanden, Stand wie vorher (%s)' % seqa,
+        rc == 0 and Ba and Ba['ergebnis'] == 'bestanden' and seqa == [('number.test_a_ent', 5000.0), ('select.test_a_modus', 'auto'), ('number.test_a_lad', 3000.0),
+                                                                    ('number.test_a_ent', 0), ('select.test_a_modus', 'hold'), ('select.test_a_modus', 'auto'), ('number.test_a_ent', 5000.0)]
+        and h.z['select.test_a_modus']['state'] == 'auto' and float(h.z['number.test_a_ent']['state']) == 5000.0)
+    GB = {'id': 'akku', 'stellweg': 'hausakku', 'schalten': {'art': 'akku', 'griffe': {'laden_grenze': [{'entity': 'number.test_a_lad', 'wert': '$w'}]}}}
+    del ZEILEN[:]
+    chk('AKKU_TEST_V1: ohne Griff halten/nicht_laden -> KEIN TEST (rc 1), nichts gesendet', L.test_geraet('hausakku', GB, True, os.path.join(home, 'b')) == 1
+        and any('KEIN TEST' in z for z in ZEILEN) and len(h.log) == n0 + 7)
     _selbsttest_profil_ruhe(chk, welt, bericht)   # PROFIL_RUHE_V1 (V5)
     _selbsttest_profil_luecke(chk, welt, bericht)   # ZP Paket 9 MUSS
     # APP_MOTOR_V1: in der App -- test.json und Sperre im Heim des Treibers, nicht scharf beim Motor dieser App, Schritt 7 entfaellt
@@ -1423,6 +1478,9 @@ def _selbsttest_geraet(chk, tmp):   # TEST_GERAET_V1: drei Testgeraete (Heizkoer
 
 
 MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot machen
+    ("                    for j, (eid, _w1) in enumerate(reversed(P_)):", "                    for j, (eid, _w1) in enumerate([]):", 'AKKU_TEST_V1: nach dem Griff umgekehrt zurueck'),
+    ("AKKU_PROBE = ('halten', 'nicht_laden')", "AKKU_PROBE = ('nicht_laden',)", 'AKKU_TEST_V1: Probe halten zuerst'),
+    ("                    if b['art'] == 'akku':   # AKKU_TEST_V1: der harmlose Schritt ist der Griff (unten), nicht je Entity\n                        continue", "                    if False:\n                        continue", 'AKKU_TEST_V1: kein harmloser Wert je Entity'),
     ("        return (getattr(self, 'heim_treiber', None) if APP_MOTOR else None) or self.home\n", "        return self.home\n", 'APP_MOTOR_V1: test.json im Heim des Treibers'),
     ("        return '%s (liegt schon dort, wo der Motor ihn zaehlt)' % pfad", "        raise IOError('kein SSH in der App')", 'APP_MOTOR_V1: in der App kein Ablegen per SSH'),
     ("        if u.scheme != 'http' or u.hostname not in ('127.0.0.1', 'localhost') or u.path not in ('', '/') or u.query:", "        if False:", 'APP_MOTOR_V1: nur der Motor auf 127.0.0.1'),

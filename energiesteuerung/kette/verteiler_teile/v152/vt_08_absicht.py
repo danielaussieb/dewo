@@ -31,8 +31,45 @@ def _ab_grund(g):
         return str(g)[:160]
 
 
+_AB_KANN = True   # AKKU_KANN_V1 (V152): die Zeilen am Hausakku tragen nur die Teile, die sein Steller stellen kann (ha_profil: die Griffe des Geraets,
+# evcc: nur halten). Ein Teil, den er nicht kann, faellt weg und steht im Grund -- sonst lehnte der Treiber die ganze Zeile ab (dann gilt frei).
+# Steller eigen und niemand: Byte fuer Byte wie V151; evcc: nur halten (vorher lehnte treiber_evcc die Zeile mit anderen Zusaetzen ganz ab). Rueckweg: sed -i 's/^_AB_KANN = True/_AB_KANN = False/' verteiler_teile/v152/vt_08_absicht.py
+_AB_KANN_EVCC = ('halten',)   # treiber_evcc ABBILD: halten -> hold; Leistungsgrenze, Laden sperren, Laden aus dem Netz nicht verfuegbar
+
+
+def _ab_akku_kann():
+    """AKKU_KANN_V1: -> die Griffe, die der Steller des Hausakkus stellt (set), oder None (alle: eigen, niemand, Standort unlesbar). Ein Geraet mit
+    kaputten Griffen nimmt basis/anlage.py nicht an (geraet() wirft) -> set(): nichts stellbar, wie der Treiber (pruefe lehnt dann alles ab). Wirft nie."""
+    if not _AB_KANN:
+        return None
+    try:
+        st = _VT_ANLAGE.stellweg('hausakku').get('steller')
+    except Exception:
+        return None
+    if st == 'evcc':
+        return set(_AB_KANN_EVCC)
+    if st != 'ha_profil':
+        return None
+    try:
+        g = _VT_ANLAGE.geraet_zu_stellweg('hausakku')
+    except Exception:
+        return set()
+    G = ((g or {}).get('schalten') or {}).get('griffe') if isinstance((g or {}).get('schalten'), dict) else None
+    return {n for n, L in G.items() if isinstance(L, list) and L} if isinstance(G, dict) else set()
+
+
+def _ab_akku_griff(k, v):
+    """AKKU_KANN_V1: Zusatz -> Griff (gleich basis/akku_ha.py teile_der_zeile)"""
+    if k == 'ladeleistung_w':
+        return 'netzladen'
+    if k == 'entladen_max_w':
+        return 'halten' if v == 0 else 'entladen_grenze'
+    return 'nicht_laden' if v == 0 else 'laden_grenze'
+
+
 def _ab_hausakku(E, out, a):
     s = {'platz': 'hausakku', 'status': str(a.get('z4b_viertel_status')), 'zeilen': []}
+    kann = _ab_akku_kann()   # AKKU_KANN_V1
     for e in (a.get('z4b_viertel') or []):
         z = {}
         if e.get('grenze_w') is not None:
@@ -41,10 +78,17 @@ def _ab_hausakku(E, out, a):
             z['laden_max_w'] = e['drossel_w']
         if e.get('netzladen_w') is not None:
             z['ladeleistung_w'] = e['netzladen_w']
+        weg = []
+        if kann is not None:   # AKKU_KANN_V1: nur, was der Akku kann
+            for k_ in [k_ for k_ in ('entladen_max_w', 'laden_max_w', 'ladeleistung_w') if k_ in z]:
+                if _ab_akku_griff(k_, z[k_]) not in kann:
+                    weg.append(_ab_akku_griff(k_, z.pop(k_)))
         wort = 'laden' if 'ladeleistung_w' in z else ('halten' if z.get('entladen_max_w') == 0 else ('nicht_laden' if z.get('laden_max_w') == 0 else 'frei'))
         g = {'laden': e.get('drossel_grund'), 'entladen': e.get('grenze_grund')}
         if 'netzladen_grund' in e:
             g['netzladen'] = e['netzladen_grund']
+        if weg:   # AKKU_KANN_V1
+            g['kann_nicht'] = 'der Akku kann %s nicht -- geplant, nicht gestellt' % ', '.join(weg)
         s['zeilen'].append({'ab': e['t'], 'bis': _ab_plus15(e['t']), 'wort': wort, 'zusatz': z, 'grund': g})
     af = a.get('auto_frei')   # was der Hausakku dem Auto geben darf: ein Zusatz des Stellwegs (Leser heute: byd_manager auto_deckel, EcoFlow live)
     if isinstance(af, dict):

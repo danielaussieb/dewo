@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.34.0
+
+- Hausakku und W&auml;rmepumpe lassen sich jetzt auch &uuml;ber die Entities ihrer Hersteller-Integration in Home Assistant stellen, ohne eigenen Treiber. Wenn die App schweigt, stellt die Integration jeden Wert auf seinen Grundwert zur&uuml;ck. Die W&auml;rmepumpe startet nicht bei Netzbezug.
+- Preise, die in ct angegeben sind, werden zwischen &minus;3 und 3 ct nicht mehr mit 100 malgenommen; bisher waren solche niedrigen oder negativen Preise falsch.
+- Die Zuordnung l&auml;uft noch &uuml;ber die Standort-Datei, der Einrichtungs-Assistent fragt sie noch nicht ab.
+
 ## 0.33.0
 
 - Eing&auml;nge in jeder Einheit: Werte wie W oder kW rechnet die App selbst um. Mehrere Wechselrichter z&auml;hlt sie zusammen, und getrennte Z&auml;hler f&uuml;r Bezug und Einspeisung fasst sie zum Netz zusammen. In Home Assistant muss daf&uuml;r kein Helfer angelegt werden.

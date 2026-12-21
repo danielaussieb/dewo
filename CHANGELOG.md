@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.31.0 (Integration) und 0.34.0 (App)
+
+- **Hausakku &uuml;ber Home Assistant:** Halten, Entladegrenze, Laden sperren, Ladegrenze und Netzladen kann die App jetzt &uuml;ber die Entities der Akku-Integration stellen (Zahl, Auswahl, Schalter). Schweigt die App, setzt die Integration jede dieser Entities auf ihren Grundwert zur&uuml;ck.
+- **W&auml;rmepumpe &uuml;ber die Hersteller-Integration:** Statt eines SG-Ready-Kontakts kann die App die W&auml;rmepumpe &uuml;ber deren Entities anheben oder sperren, auch &uuml;ber die Soll-Temperatur. Bei Netzbezug startet sie nicht, und ein fehlender Messwert z&auml;hlt als Stopp.
+- **Preise unter 3 ct:** Preise, die in ct angegeben sind, werden zwischen &minus;3 und 3 ct nicht mehr mit 100 malgenommen.
+- Die Zuordnung l&auml;uft noch &uuml;ber die Standort-Datei, die Einrichtung fragt sie noch nicht ab. Wer beides nicht eingerichtet hat, bei dem bleibt alles wie in 0.33.0 (au&szlig;er der Preis-Korrektur).
+
 ## 1.30.0 (Integration) und 0.33.0 (App)
 
 - **Einrichtung neu:** Zuerst fragt die Einrichtung nur die Pflichtfelder ab. Jedes Feld wird gleich gepr&uuml;ft, ob Einheit und Wertebereich passen. Jeder Schritt hat ein Symbol und zeigt oben, wo du gerade bist. Unter "Anlage &auml;ndern" tauschst du einen Sensor sp&auml;ter einzeln aus; das geht nur, solange die App gerade nichts stellt.

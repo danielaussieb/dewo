@@ -153,7 +153,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V8'   # V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V10'   # V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -2229,6 +2229,26 @@ WP_DECKE_EINE = True   # DECKE_ZENSIERT_V1 (V7, 17.12.2026, Paket 17 Punkt 2): A
 # Schalter BETRIEBSART (Rueckweg: sed -i 's/^BETRIEBSART = True/BETRIEBSART = False/' basis/treiber_geraet.py -> ein Geraet mit art betriebsart
 # bekommt GeraetTeil und endet mit FEHLER schalten.art, stellt nichts).
 BETRIEBSART = True
+# AKKU_WEICHE_V1 (Paket nach 28, basis/akku_ha.py AKKU_HA_V1): ein Geraet mit schalten.art 'akku' (Hausakku ueber die Entities seiner Integration) fuehrt
+# basis/akku_ha.py -- teil_neu gibt AkkuTeil, geraet_lauf ruft akku_ha.lauf. Rueckweg: sed -i 's/^AKKU_WEICHE = True/AKKU_WEICHE = False/' basis/treiber_geraet.py
+# (dann endet ein Akku-Geraet mit FEHLER schalten.art, stellt nichts; jedes andere Geraet laeuft unveraendert).
+AKKU_WEICHE = True
+# WP_WEICHE_V1 (Paket 29, basis/wp_ha.py WP_HA_V1): ein Geraet mit schalten.art 'wp' (Waermepumpe ueber die Entities ihrer Hersteller-Integration, Stellweg
+# sg_ready) fuehrt basis/wp_ha.py wie der Akku. Eine WP am SG-Ready-Schalter (schalten.art schalter + Profil, WpTeil) trifft das nie. Rueckweg:
+# sed -i 's/^WP_WEICHE = True/WP_WEICHE = False/' basis/treiber_geraet.py (dann endet ein solches Geraet mit FEHLER schalten.art, stellt nichts).
+WP_WEICHE = True
+
+
+def _ist_akku(g):   # AKKU_WEICHE_V1
+    sch = (g or {}).get('schalten') if isinstance((g or {}).get('schalten'), dict) else {}
+    return sch.get('art') == 'akku'
+
+
+def _ist_wp_ha(g):   # WP_WEICHE_V1
+    sch = (g or {}).get('schalten') if isinstance((g or {}).get('schalten'), dict) else {}
+    return sch.get('art') == 'wp'
+
+
 BA_DIENSTE = {'select': ('select_option', 'option'), 'input_select': ('select_option', 'option'), 'water_heater': ('set_operation_mode', 'operation_mode')}
 BA_TRENNER = '#'
 
@@ -3703,7 +3723,13 @@ def _probe_wp_kanal(dev, E, z, status=None):   # PROBE_V1: das Feld probe der WP
 
 def teil_neu(ha, g, name, **k):
     """TREIBER_GERAET_V3: die WP (ist_wp) bekommt WpTeil, jedes andere Geraet GeraetTeil (byte-gleich wie V2; ein Profil-Geraet ohne bekannte
-    Regel bleibt in der PROFIL_SPERRE_V1)"""
+    Regel bleibt in der PROFIL_SPERRE_V1). AKKU_WEICHE_V1: ein Geraet mit schalten.art akku bekommt basis.akku_ha.AkkuTeil."""
+    if AKKU_WEICHE and _ist_akku(g):   # AKKU_WEICHE_V1
+        from basis import akku_ha
+        return akku_ha.AkkuTeil(ha, g, name, **k)
+    if WP_WEICHE and _ist_wp_ha(g):   # WP_WEICHE_V1
+        from basis import wp_ha
+        return wp_ha.WpHaTeil(ha, g, name, **k)
     if ist_wp(g):
         return WpTeil(ha, g, name, **k)
     if ist_fernstart(g):   # FERNSTART_V1
@@ -3929,7 +3955,14 @@ def _darf_vorab(name, scharf, sw, d, anlage_mod, gereicht):
 
 
 def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None, geraete=None, teil=None, rueckzug=False):
-    """ein Lauf fuer ein Geraet: Rahmen-Lauf + Nachsorge (Schutz, RUECKZUG_V1 mit rueckzug oder scharf) + Kanal-Felder. Wirft nie."""
+    """ein Lauf fuer ein Geraet: Rahmen-Lauf + Nachsorge (Schutz, RUECKZUG_V1 mit rueckzug oder scharf) + Kanal-Felder. Wirft nie.
+    AKKU_WEICHE_V1: ein Geraet mit schalten.art akku laeuft ueber basis.akku_ha.lauf (eigene Regel, eigener Kanal, keine Probe)."""
+    if AKKU_WEICHE and _ist_akku(g):   # AKKU_WEICHE_V1
+        from basis import akku_ha
+        return akku_ha.lauf(g, ha, scharf, ordner, absicht, t, anlage_mod, teil, rueckzug)
+    if WP_WEICHE and _ist_wp_ha(g):   # WP_WEICHE_V1
+        from basis import wp_ha
+        return wp_ha.lauf(g, ha, scharf, ordner, absicht, t, anlage_mod, teil, rueckzug)
     ordner = ordner or rahmen.ordner_std()
     t = t or rahmen.jetzt()
     ap = absicht or rahmen.absicht_std()

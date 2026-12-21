@@ -189,7 +189,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V26'   # V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V27'   # V27 (Paket 29): AKKU_SCHUTZ_V1 mit Abfrage (Hausakku ueber HA), WP_SCHUTZ_V1 (WP ueber Hersteller-Integration) . V26: V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -450,7 +450,9 @@ class MotorKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.fehler or not self.adresse:
             raise UpdateFailed(self.fehler or 'motor.json ohne adresse')
         d = await motor_holen(self._session, self.adresse, PFAD_ZUSTAND + (WAERME_FRAGE if WAERME_WAECHTER else '')
-                              + (RAHMEN_FRAGE if RAHMEN_WAECHTER and WAERME_WAECHTER else ''))   # WAECHTER_LAUFZEIT_V1; RAHMEN_WAECHTER_V1
+                              + (RAHMEN_FRAGE if RAHMEN_WAECHTER and WAERME_WAECHTER else '')
+                              + (AKKU_FRAGE if AKKU_SCHUTZ and WAERME_WAECHTER else '')
+                              + (WP_FRAGE if WP_SCHUTZ and WAERME_WAECHTER else ''))   # WAECHTER_LAUFZEIT_V1; RAHMEN_WAECHTER_V1; AKKU_WAECHTER_V1; WP_WAECHTER_V1
         self.juengst = d   # STELLER_AUSSEN_V1: vor der Herzschlag-Pruefung -- eine verworfene Antwort sagt trotzdem, wer stellt
         a = d.get('herzschlag_alter_s')
         if isinstance(a, bool) or not isinstance(a, (int, float)) or not 0 <= a <= HERZ_GRENZE_S:   # NaN und negativ gelten als tot (Zweitpruefer 5)
@@ -1442,6 +1444,47 @@ def geraete_veraltet(d: Any, erledigt: Any) -> tuple[list[str], set[str]]:
     return feuer, neu
 
 
+AKKU_SCHUTZ = True   # AKKU_SCHUTZ_V1 (AKKU_HA_V1): basis des Geraets ist {entity: Grundwert} -> je Entity zurueck auf ihren Grundwert.
+AKKU_FRAGE = '&akku=AKKU_SCHUTZ_V1'   # AKKU_WAECHTER_V1: so sieht der Motor (waechter.json akku), dass dieser Schutz laeuft -- erst dann laedt der Akku-Treiber aus dem Netz
+# Rueckweg: sed -i 's/^AKKU_SCHUTZ = True/AKKU_SCHUTZ = False/' gesicht.py -- dann gilt eine basis-Tabelle als unbekannt (Satz ohne Grundwert, nichts gestellt)
+WP_SCHUTZ = True   # WP_SCHUTZ_V1 (WP_HA_V1, Paket 29): die Waermepumpe ueber Griffe -- wie der Akku je Entity zurueck auf ihren Grundwert, dazu die Soll-Temperatur
+# an climate/water_heater (Attribut temperature, Dienst set_temperature). Rueckweg: sed -i 's/^WP_SCHUTZ = True/WP_SCHUTZ = False/' gesicht.py -- dann bleibt eine
+# Soll-Temperatur ohne Schutz (Satz ohne Grundwert) und die Abfrage meldet den Schutz nicht (die App hebt dann nie an).
+WP_FRAGE = '&wp=WP_SCHUTZ_V1'   # WP_WAECHTER_V1: so sieht der Motor (waechter.json wp), dass dieser Schutz laeuft -- erst dann hebt basis/wp_ha.py an
+GERAET_SOLL = ('climate', 'water_heater')   # WP_SCHUTZ_V1: Soll-Temperatur als Zahl (feld temperature)
+
+
+def geraet_ist(st: Any, z: dict[str, Any]) -> Any:
+    """WP_SCHUTZ_V1: der Wert einer Entity, wie das Ziel ihn meint -- die Soll-Temperatur (Attribut temperature) bei feld temperature, sonst der Zustand."""
+    if z.get('feld') == 'temperature':
+        return (getattr(st, 'attributes', None) or {}).get('temperature')
+    return st.state
+
+
+def akku_ziel(dom: Any, b: Any, wert: Any) -> dict[str, Any] | None:
+    """AKKU_SCHUTZ_V1: eine Entity des Hausakkus -> {dienst, feld, soll, wenn} | {} (steht schon auf dem Grundwert) | None (kein Grundwert, Art unbekannt).
+    Rein."""
+    if dom in GERAET_SCHALTER:
+        if b not in ('on', 'off') or str(wert).lower() not in ('on', 'off'):
+            return None
+        return {} if str(wert).lower() == b else {'dienst': ('turn_on' if b == 'on' else 'turn_off'), 'feld': None, 'soll': b, 'wenn': str(wert).lower()}
+    if dom in GERAET_ZAHL:
+        bz, v = _geraet_zahl(b), _geraet_zahl(wert)
+        if bz is None or v is None:
+            return None
+        return {} if abs(bz - v) < 1e-9 else {'dienst': 'set_value', 'feld': 'value', 'soll': bz, 'wenn': v}
+    if dom in ('select', 'input_select'):
+        if not isinstance(b, str) or not b or not isinstance(wert, str) or not wert:
+            return None
+        return {} if wert == b else {'dienst': 'select_option', 'feld': 'option', 'soll': b, 'wenn': wert}
+    if dom in GERAET_SOLL and WP_SCHUTZ:   # WP_SCHUTZ_V1: die Soll-Temperatur der Waermepumpe zurueck auf ihren Grundwert
+        bz, v = _geraet_zahl(b), _geraet_zahl(wert)
+        if bz is None or v is None:
+            return None
+        return {} if abs(bz - v) < 1e-9 else {'dienst': 'set_temperature', 'feld': 'temperature', 'soll': bz, 'wenn': v}
+    return None
+
+
 def geraete_ziele(d: Any, juengst: Any = None, nur: Any = None) -> tuple[list[dict[str, Any]], list[str]]:
     """GERAETE_GESICHT_V1 Schutz: letzter guter Zustand d des Hauptmotors -> (Ziele fuer geraete_stellen, Saetze fuer Geraete ohne Ziel).
     Nur Geraete, deren stellt_hier ein nicht leeres {entity: wert} ist (die Werte, die die App selbst gestellt hat; ein blosses True: kein Wert
@@ -1470,8 +1513,17 @@ def geraete_ziele(d: Any, juengst: Any = None, nur: Any = None) -> tuple[list[di
             continue
         eigen: list[dict[str, Any]] = []
         satz = ''
+        ab_ = e.get('basis') if AKKU_SCHUTZ and isinstance(e.get('basis'), dict) else None   # AKKU_SCHUTZ_V1: Hausakku -- Grundwert je Entity
         for eid, wert in sorted(gst.items(), key=lambda x: str(x[0])):
             dom = eid.split('.')[0] if isinstance(eid, str) and GERAET_ENTITY.fullmatch(eid) else None
+            if ab_ is not None:   # AKKU_SCHUTZ_V1: jede noch stehende eigene Entity auf ihren Grundwert (Schalter an oder aus, Zahl, Auswahl)
+                z_ = akku_ziel(dom, ab_.get(eid), wert)
+                if z_ is None:   # AKKU_SCHUTZ_V1 (Zweitpruefer 7): nur diese Entity bleibt -- die anderen gehen trotzdem auf ihren Grundwert
+                    satz = GERAET_T_OHNE_BASIS % name
+                    continue
+                if z_:
+                    eigen.append(dict(z_, geraet=name, id=i, entity=eid, domain=dom))
+                continue
             if dom in GERAET_SCHALTER and NORMAL_AN and e.get('normal') == 'an':   # NORMAL_AN_V1: zurueck heisst an, nie aus
                 if str(wert).lower() == 'off':
                     eigen.append({'geraet': name, 'id': i, 'entity': eid, 'domain': dom, 'dienst': 'turn_on', 'feld': None, 'soll': 'on', 'wenn': 'off'})
@@ -1496,6 +1548,8 @@ def geraete_ziele(d: Any, juengst: Any = None, nur: Any = None) -> tuple[list[di
                 break
         if satz:
             saetze.append(satz)
+            if ab_ is not None:   # AKKU_SCHUTZ_V1: der Rest des Hausakkus geht trotzdem zurueck
+                ziele += eigen
         elif eigen:
             ziele += eigen
         else:
@@ -1787,6 +1841,7 @@ def profil_quelle(data: Any, gemerkt: Any) -> tuple[dict[str, Any], bool]:
 # ---- PROFIL_SCHUTZ_V1 Ende rein ------------------------------------------------------------------------------------------------------------------
 GERAET_DIENSTE = (('switch', 'turn_off'), ('input_boolean', 'turn_off'), ('number', 'set_value'), ('input_number', 'set_value'),
                   ('select', 'select_option'), ('input_select', 'select_option'), ('water_heater', 'set_operation_mode'))   # GERAETE_GESICHT_V1: die einzigen Dienste fuer Geraete (V24 BETRIEBSART_V1: Auswahl auf die Normal-Betriebsart)
+GERAET_DIENSTE_SOLL = (('climate', 'set_temperature'), ('water_heater', 'set_temperature'))   # WP_SCHUTZ_V1: nur mit feld temperature (Ziel aus akku_ziel)
 GERAET_DIENSTE_AN = (('switch', 'turn_on'), ('input_boolean', 'turn_on'))   # NORMAL_AN_V1: nur fuer ein Geraet mit normal an (Ziel aus geraete_ziele)
 
 
@@ -1808,7 +1863,8 @@ async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> l
     for z in ziele:
         e: dict[str, Any] = {'geraet': z.get('geraet'), 'entity': z.get('entity'), 'soll': z.get('soll'), 'ist': None, 'ok': False, 'wie': 'fehler'}
         out.append(e)
-        if ((z.get('domain'), z.get('dienst')) not in GERAET_DIENSTE and not (NORMAL_AN and (z.get('domain'), z.get('dienst')) in GERAET_DIENSTE_AN and z.get('soll') == 'on')) \
+        if ((z.get('domain'), z.get('dienst')) not in GERAET_DIENSTE and not (NORMAL_AN and (z.get('domain'), z.get('dienst')) in GERAET_DIENSTE_AN and z.get('soll') == 'on')
+                and not (WP_SCHUTZ and (z.get('domain'), z.get('dienst')) in GERAET_DIENSTE_SOLL and z.get('feld') == 'temperature')) \
                 or str(z.get('entity')).split('.')[0] != z.get('domain'):
             e['ist'] = 'Dienst nicht erlaubt'
             continue
@@ -1816,11 +1872,11 @@ async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> l
         if st is None or st.state in ('unavailable', 'unknown'):
             e['ist'] = 'nicht erreichbar'
             continue
-        e['ist'] = st.state
-        if _gleich(st.state, z['soll']):
+        e['ist'] = geraet_ist(st, z)   # WP_SCHUTZ_V1: bei feld temperature die Soll-Temperatur, sonst der Zustand
+        if _gleich(e['ist'], z['soll']):
             e['ok'], e['wie'] = True, 'schon'
             continue
-        if not _gleich(st.state, z.get('wenn')):   # Hand: der Wert ist nicht mehr der zuletzt von der App gestellte
+        if not _gleich(e['ist'], z.get('wenn')):   # Hand: der Wert ist nicht mehr der zuletzt von der App gestellte
             e['wie'] = 'hand'
             continue
         daten = {'entity_id': z['entity']} if z.get('feld') is None else {'entity_id': z['entity'], z['feld']: z['soll']}
@@ -1832,7 +1888,7 @@ async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> l
             continue
         for _ in range(10):
             st = hass.states.get(z['entity'])
-            e['ist'] = st.state if st is not None else None
+            e['ist'] = geraet_ist(st, z) if st is not None else None
             e['ok'] = _gleich(e['ist'], z['soll'])
             if e['ok']:
                 break

@@ -46,7 +46,7 @@ import re
 import stat
 import sys
 
-FASSUNG = 'GERAETE_TABELLE_V5'   # V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
+FASSUNG = 'GERAETE_TABELLE_V7'   # V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
 GERAET_FASSUNG = 'GERAET_V1'
 GERAET_V2_ZULASSEN = True   # GERAET_V2_FASSUNG_V1 (Paket 13). Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py
 GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # GERAET_V2_FASSUNG_V1: BAU2B_V1 par. 2 -- V1 gilt weiter
@@ -54,7 +54,18 @@ STELLER_APP = 'ha_profil'
 DING_VOR = 'ding_'
 SCHALTER_DOMAINS = ('switch',)                 # GERAETE_TABELLE_V1: Kontakte nur an Schaltern (GERAET_V1 par. 2.1, Bau 1)
 ZAHL_DOMAINS = ('input_number', 'number')      # GERAETE_TABELLE_V1: Zahl nur an Zahl-Helfern bzw. Zahl-Entities
-ARTEN = ('schalter', 'zahl', 'empfehlung', 'betriebsart')   # BETRIEBSART_V1 (Paket 24): eine Auswahl-Entity, je Stufe eine Betriebsart
+ARTEN = ('schalter', 'zahl', 'empfehlung', 'betriebsart', 'akku', 'wp')   # BETRIEBSART_V1 (Paket 24): eine Auswahl-Entity, je Stufe eine Betriebsart; AKKU_HA_V1: Hausakku ueber Griffe
+AKKU_GLIEDER = True   # AKKU_HA_V1 (V6). Rueckweg: sed -i 's/^AKKU_GLIEDER = True/AKKU_GLIEDER = False/' basis/geraete_tabelle.py -- ein Akku-Geraet ohne Glied
+AKKU_DIENSTE = {'number': (('set_value', 'value'),), 'input_number': (('set_value', 'value'),), 'select': (('select_option', 'option'),),
+                'input_select': (('select_option', 'option'),), 'switch': (('turn_on', None), ('turn_off', None)),
+                'input_boolean': (('turn_on', None), ('turn_off', None))}   # AKKU_HA_V1: gleich basis/akku_ha.py DOMAINS
+AKKU_GRIFFE = ('halten', 'entladen_grenze', 'nicht_laden', 'laden_grenze', 'netzladen')   # AKKU_HA_V1: gleich basis/akku_ha.py GRIFFE
+AKKU_BEREICH = [-1000000.0, 1000000.0]   # AKKU_HA_V1: Zahl-Glied ohne schalten.bereiche[entity] -- Grenzen der Entity prueft der Treiber (min/max), HA selbst
+WP_GLIEDER = True   # WP_HA_V1 (V7): die Waermepumpe ueber Griffe (basis/wp_ha.py) -- Glieder wie am Akku (teil akku = Griff-Glied mit Grundwert in
+# akku_basis.json), dazu climate/water_heater.set_temperature (feld temperature). Rueckweg: sed -i 's/^WP_GLIEDER = True/WP_GLIEDER = False/' basis/geraete_tabelle.py
+WP_DIENSTE = dict(AKKU_DIENSTE, climate=(('set_temperature', 'temperature'),), water_heater=(('set_temperature', 'temperature'),))   # gleich basis/wp_ha.py DOMAINS
+WP_GRIFFE = ('anheben', 'sperren')   # WP_HA_V1: gleich basis/wp_ha.py GRIFFE
+AKKU_NORMAL = 'akku_basis'   # AKKU_HA_V1: Rueckzug ohne scharf nur auf den Grundwert je Entity (<heim>/treiber/<sw>/akku_basis.json, Schreibtor AKKU_TOR_V1)
 BA_DIENSTE = {'select': ('select_option', 'option'), 'input_select': ('select_option', 'option'), 'water_heater': ('set_operation_mode', 'operation_mode')}   # BETRIEBSART_V1: gleich basis/treiber_geraet.py
 DATEI_MAX = 4 * 1024 * 1024
 KANAL_MAX = 262144
@@ -108,6 +119,15 @@ def mischen(vorlage, geraet):
 
 def _zahl(v):
     return not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v))
+
+
+def _text_zahl(v):
+    """AKKU_WERTE_V1: ein Text wie "0" oder "-5.5" -> float, sonst None"""
+    try:
+        x = float(v) if isinstance(v, str) else None
+    except ValueError:
+        return None
+    return x if x is not None and math.isfinite(x) else None
 
 
 def _profil_schritte(prof):
@@ -218,6 +238,12 @@ def _glieder(g, prof=None, fremd=()):
         return _profil_glieder(s, prof, set(fremd), [hb] if hb is not None else [])
     if art == 'empfehlung':
         return [], None
+    if art == 'akku':   # AKKU_HA_V1: je Entity der Griffe ihre Dienste (Zahl set_value, Auswahl select_option, Schalter an/aus), teil 'akku'
+        return _akku_glieder(s)
+    if art == 'wp':   # WP_HA_V1 (V7): dieselben Griff-Glieder, Griffe anheben/sperren, Soll-Temperatur dazu
+        if not WP_GLIEDER:
+            return [], 'Waermepumpe ueber Griffe aus (WP_GLIEDER)'
+        return _akku_glieder(s, WP_GRIFFE, WP_DIENSTE)
     if art == 'betriebsart':   # BETRIEBSART_V1: EIN Glied -- Dienst der Domain, Werte = Normal + Stufen, Ruhe = Normal
         e = s.get('entity')
         m = _EID.match(e) if isinstance(e, str) else None
@@ -258,6 +284,48 @@ def _glieder(g, prof=None, fremd=()):
     if not (isinstance(b, list) and len(b) == 2 and _zahl(b[0]) and _zahl(b[1]) and float(b[0]) < float(b[1])):
         return [], 'schalten.bereich [min, max] fehlt oder ist kaputt -- ohne Bereich kein Stellglied'
     return [{'domain': m.group(1), 'dienst': 'set_value', 'feld': 'value', 'entity_id': e, 'bereich': [float(b[0]), float(b[1])], 'kontakt': None}], None
+
+
+def _akku_glieder(s, griffe_=None, dienste_=None):
+    """AKKU_HA_V1: schalten.griffe {griff: [{entity, wert, ...}]} -> (glieder, Grund). Jede Entity einmal, in der Reihenfolge der Griffe.
+    Zahl: bereich aus schalten.bereiche[entity] ([min, max]) oder AKKU_BEREICH. Die Pruefung der Werte (Einheit, min/max, Option) macht der Treiber."""
+    if not AKKU_GLIEDER:
+        return [], 'Hausakku ueber Griffe aus (AKKU_GLIEDER)'
+    AG, AD = griffe_ or AKKU_GRIFFE, dienste_ or AKKU_DIENSTE   # WP_HA_V1: die Griffe und Dienste der Waermepumpe
+    G = s.get('griffe')
+    if not isinstance(G, dict) or not G:
+        return [], 'schalten.griffe fehlt'
+    BE = s.get('bereiche') if isinstance(s.get('bereiche'), dict) else {}
+    out, ids, fest, frei = [], [], {}, set()
+    for n, L in G.items():
+        if n not in AG or not isinstance(L, list) or not L:
+            return [], 'schalten.griffe: Griff %s unbekannt oder leer' % str(n)[:40]
+        for z in L:
+            e = z.get('entity') if isinstance(z, dict) else None
+            m = _EID.match(e) if isinstance(e, str) else None
+            if not m or m.group(1) not in AD:
+                return [], 'Griff %s: Entity nicht stellbar (%s)' % (n, '/'.join(sorted(AD)))
+            if e not in ids:
+                ids.append(e)
+            w_ = z.get('wert')   # AKKU_WERTE_V1 (Zweitpruefer 3): je Entity die festen Werte der Griffe und ob ein Griff sie mit $w (Leistung) stellt
+            if w_ == '$w' or 'plus' in z:   # WP_HA_V1: plus (Grundwert + K) ist wie $w eine freie Zahl im Bereich
+                frei.add(e)
+            elif (isinstance(w_, (int, float)) and not isinstance(w_, bool)) or (m.group(1) in ('number', 'input_number', 'climate', 'water_heater') and _text_zahl(w_) is not None):
+                fest.setdefault(e, []).append(float(w_))   # AKKU_WERTE_V1: an einer Zahl-Entity auch ein Text wie "0" als Zahl (wie akku_ha.griffe)
+            elif isinstance(w_, str):
+                fest.setdefault(e, []).append(w_)
+    for e in ids:
+        d = e.split('.', 1)[0]
+        b = None
+        if AD[d][0][1] in ('value', 'temperature'):
+            b = BE.get(e, AKKU_BEREICH)
+            if not isinstance(b, list) or len(b) != 2 or not all(_zahl(x) for x in b) or float(b[0]) >= float(b[1]):
+                return [], 'schalten.bereiche[%s] [min, max] ist kaputt' % e
+            b = [float(b[0]), float(b[1])]
+        for dn, feld in AD[d]:
+            out.append({'domain': d, 'dienst': dn, 'feld': feld, 'entity_id': e, 'bereich': b, 'kontakt': None, 'werte': None, 'ruhe': None, 'teil': 'akku',
+                        'akku_werte': list(dict.fromkeys(fest.get(e, []))), 'akku_frei': e in frei})   # AKKU_WERTE_V1
+    return out, None
 
 
 def _bloecke(roh, VL, anlage_mod):
@@ -435,6 +503,8 @@ def normal_lesen(s_):
     n = s_.get('normal')
     if s_.get('art') == 'schalter':
         return 'aus' if n in (None, 'aus') else ('an' if n == 'an' and NORMAL_AN_TOR else None)   # NORMAL_AN_TOR_V1 (Strang B): Rueckzug auf 'an' (Schreibtor RUECKZUG_AN_V1)
+    if s_.get('art') in ('akku', 'wp'):   # AKKU_HA_V1, WP_HA_V1: der Grundwert je Entity aus der Ablage des Treibers
+        return AKKU_NORMAL
     if s_.get('art') == 'betriebsart':   # BETRIEBSART_V1: der Name der Normal-Betriebsart
         return n if isinstance(n, str) and n else None
     if s_.get('art') == 'zahl':
@@ -615,6 +685,38 @@ def selbsttest():
                ({'entity': 'switch.test_ww'}, {'normal': None}, {'stufen': [{'id': 'wp', 'wert': None}]}, {'stufen': [{'id': 'wp', 'wert': 'eco'}]},
                 {'stufen': [{'id': 'a', 'wert': 'x'}, {'id': 'b', 'wert': 'x'}]}, {'stufen': []})))
         ck('BETRIEBSART_V1: normal_lesen -> Name der Normal-Betriebsart, sonst None', normal_lesen(SB) == 'eco' and normal_lesen(dict(SB, normal='')) is None)
+        # AKKU_HA_V1 (V6): Hausakku ueber Griffe -- je Entity ihre Dienste, teil akku, Normal akku_basis
+        SA = {'art': 'akku', 'griffe': {'halten': [{'entity': 'number.t_entladen', 'wert': 0}, {'entity': 'select.t_modus', 'wert': 'hold'}],
+                                        'entladen_grenze': [{'entity': 'number.t_entladen', 'wert': '$w'}],
+                                        'nicht_laden': [{'entity': 'switch.t_laden', 'wert': 'off'}]},
+              'bereiche': {'number.t_entladen': [0, 10000]}}
+        gl, gr = _glieder({'schalten': SA})
+        ck('AKKU_HA_V1: Glieder je Entity einmal, Zahl mit Bereich, Auswahl, Schalter an+aus (%s)' % gr,
+           gr is None and [(g['entity_id'], g['dienst'], g['feld'], g['bereich'], g['teil']) for g in gl] == [
+               ('number.t_entladen', 'set_value', 'value', [0.0, 10000.0], 'akku'), ('select.t_modus', 'select_option', 'option', None, 'akku'),
+               ('switch.t_laden', 'turn_on', None, None, 'akku'), ('switch.t_laden', 'turn_off', None, None, 'akku')]
+           and all(g['werte'] is None and g['ruhe'] is None for g in gl))
+        glt, _gr = _glieder({'schalten': {'art': 'akku', 'griffe': {'halten': [{'entity': 'number.t_e', 'wert': '0'}]}}})
+        ck('AKKU_WERTE_V1: fester Text "0" an einer Zahl-Entity -> Zahl 0.0', [g['akku_werte'] for g in glt] == [[0.0]])
+        ck('AKKU_WERTE_V1: je Entity die festen Werte und $w (Zahl 0 + $w, Auswahl hold, Schalter off)', [(g['entity_id'], g['akku_werte'], g['akku_frei']) for g in gl] == [
+               ('number.t_entladen', [0.0], True), ('select.t_modus', ['hold'], False), ('switch.t_laden', ['off'], False), ('switch.t_laden', ['off'], False)])
+        gl, gr = _glieder({'schalten': dict(SA, bereiche={})})
+        ck('AKKU_HA_V1: Zahl ohne bereiche -> AKKU_BEREICH', gr is None and gl[0]['bereich'] == AKKU_BEREICH)
+        ck('AKKU_HA_V1: kaputt -> kein Glied (Griff unbekannt, leer, Domain sensor, Bereich lo>=hi, griffe fehlt)',
+           all(_glieder({'schalten': dict(SA, **x)})[0] == [] and _glieder({'schalten': dict(SA, **x)})[1] for x in
+               ({'griffe': {'zaubern': [{'entity': 'number.t_x', 'wert': 1}]}}, {'griffe': {'halten': []}},
+                {'griffe': {'halten': [{'entity': 'sensor.t_x', 'wert': 1}]}}, {'bereiche': {'number.t_entladen': [5, 5]}}, {'griffe': None})))
+        ck('AKKU_HA_V1: normal_lesen -> akku_basis', normal_lesen(SA) == AKKU_NORMAL)
+        SW = {'art': 'wp', 'griffe': {'anheben': [{'entity': 'climate.t_wp', 'plus': 3}, {'entity': 'water_heater.t_ww', 'wert': 55}],
+                                      'sperren': [{'entity': 'select.t_modus', 'wert': 'standby'}]}}
+        gl, gr = _glieder({'schalten': SW})
+        ck('WP_HA_V1: Glieder set_temperature (feld temperature, plus frei, fester Wert 55), Auswahl; teil akku (%s)' % gr,
+           gr is None and [(g['entity_id'], g['dienst'], g['feld'], g['teil'], g['akku_werte'], g['akku_frei']) for g in gl] == [
+               ('climate.t_wp', 'set_temperature', 'temperature', 'akku', [], True), ('water_heater.t_ww', 'set_temperature', 'temperature', 'akku', [55.0], False),
+               ('select.t_modus', 'select_option', 'option', 'akku', ['standby'], False)])
+        ck('WP_HA_V1: normal_lesen -> akku_basis', normal_lesen(SW) == AKKU_NORMAL)
+        ck('WP_HA_V1: Akku-Griff an der WP und climate am Akku -> kein Glied', not _glieder({'schalten': dict(SW, griffe={'halten': [{'entity': 'number.t', 'wert': 0}]})})[0]
+           and not _glieder({'schalten': dict(SA, griffe={'halten': [{'entity': 'climate.t', 'wert': 20}]})})[0])
         d = copy.deepcopy(d0)
         d['dinge'][3]['geraet']['schalten']['bereich'] = [5, 5]
         ck('Bereich lo == hi: kein Glied', not ge(lauf(d), 'haus')['app'])
@@ -799,6 +901,17 @@ MUTANTEN = [
     ("            if not stat.S_ISDIR(os.lstat(teil).st_mode):", "            if not os.path.isdir(teil):", 'Kanal: nie einem Ordner-Verweis folgen'),
     ("        return 'aus' if n in (None, 'aus') else ('an' if n == 'an' and NORMAL_AN_TOR else None)", "        return 'aus'", 'RUECKZUG_V1: Schalter-Normal nur aus'),
     ("        if isinstance(n, (int, float)) and not isinstance(n, bool) and math.isfinite(float(n)):", "        if isinstance(n, (int, float)):", 'RUECKZUG_V1: Zahl-Normal endlich, kein bool'),
+    ("        if n not in AG or not isinstance(L, list) or not L:", "        if not isinstance(L, list):", 'AKKU_HA_V1: nur bekannte, nicht leere Griffe'),
+    ("            if not m or m.group(1) not in AD:", "            if not m:", 'AKKU_HA_V1: nur stellbare Domains'),
+    ("            if e not in ids:\n                ids.append(e)", "            ids.append(e)", 'AKKU_HA_V1: jede Entity einmal'),
+    ("            b = BE.get(e, AKKU_BEREICH)", "            b = AKKU_BEREICH", 'AKKU_HA_V1: Bereich je Entity'),
+    ("        return _akku_glieder(s, WP_GRIFFE, WP_DIENSTE)", "        return _akku_glieder(s)", 'WP_HA_V1: Griffe und Dienste der Waermepumpe'),
+    ("    if s_.get('art') in ('akku', 'wp'):", "    if s_.get('art') == 'akku':", 'WP_HA_V1: Normal akku_basis'),
+    ("        if not WP_GLIEDER:\n            return [], 'Waermepumpe", "        if True:\n            return [], 'Waermepumpe", 'WP_HA_V1: Rueckweg-Schalter'),
+    ("            if w_ == '$w' or 'plus' in z:", "            if True:", 'AKKU_WERTE_V1: $w nur, wo ein Griff ihn stellt'),
+    ("or float(b[0]) >= float(b[1]):", "or float(b[0]) > float(b[1]):", 'AKKU_HA_V1: Bereich lo < hi'),
+    ("        return AKKU_NORMAL", "        return None", 'AKKU_HA_V1: Normal akku_basis'),
+    ("    if not AKKU_GLIEDER:\n        return [], 'Hausakku", "    if True:\n        return [], 'Hausakku", 'AKKU_HA_V1: Rueckweg-Schalter'),
 ]
 
 

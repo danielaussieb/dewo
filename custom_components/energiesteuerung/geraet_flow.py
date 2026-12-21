@@ -178,6 +178,8 @@ def vorlagen(K):
         vs = _d(v).get('vorschlag')
         if isinstance(vid, str) and _ID.match(vid) and isinstance(vs, dict) and all(isinstance(vs.get(k), dict) for k in ('schalten', 'leistung', 'ziel', 'woraus', 'schutz')) \
                 and vs['schalten'].get('profil') is None:   # mit Profil (Waermepumpe): Schrittfolge an Rollen des Standorts -- nicht ueber den Assistenten
+            if vs['schalten'].get('art') in ('akku', 'wp'):   # AKKU_HA_V1, WP_HA_V1: die Griffe des Hausakkus und der Waermepumpe fragt dieser Assistent (noch) nicht -- sonst entstuende ein Block ohne Entities
+                continue
             V[vid] = v
     return V
 
