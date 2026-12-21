@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.39.0
+
+- Alles, was die Ersteinrichtung fragt, l&auml;sst sich danach unter Konfigurieren &auml;ndern: Angaben zum Haus einzeln, ohne Neustart der App. Sensor tauschen und Entwurf &uuml;bernehmen fragen, ob schaltende Ger&auml;te kurz aus sollen, statt abzubrechen.
+- Nach einem Neustart rechnet die App sofort einen Plan und stellt schneller wieder.
+- Schalt-Test f&uuml;r Ger&auml;te mit Start-Knopf (Fernstart): er pr&uuml;ft nur lesend, ob Knopf und Status da sind, und dr&uuml;ckt nie.
+- Der Rahmen f&uuml;rs Autoladen zeigt richtig an, ob er l&auml;uft; seinen Test erneuert die App selbst.
+
 ## 0.38.3
 
 - Wartungsfassung ohne &Auml;nderung am Programm: Beim Update wird der Standort neu eingerichtet.

@@ -286,7 +286,7 @@
       },
       "ziele": {
         "title": "Goals of the house",
-        "description": "These three questions apply to the whole house.\n\n{hinweise}"
+        "description": "These questions apply to the whole house.\n\n{hinweise}"
       },
       "ziele_netz": {
         "title": "Heat pump: allow power from the grid?",
@@ -355,11 +355,13 @@
         "description": "What do you want to change?",
         "menu_options": {
           "anlage_wert": "\ud83d\udd01 Swap a sensor",
-          "anlage_teil": "\u2795 Add a new device or system part"
+          "anlage_angaben": "\ud83d\udd22 Details of the house",
+          "anlage_teil": "\ud83e\udde9 Add or change a part"
         },
         "menu_option_descriptions": {
           "anlage_wert": "A reading comes from another sensor from now on",
-          "anlage_teil": "For example heat pump, battery, wallbox"
+          "anlage_angaben": "Electricity price, consumption, hot water and other numbers",
+          "anlage_teil": "For example heat pump, battery, wallbox \u2013 or how hot water is heated and who controls a device"
         }
       },
       "anlage_wert": {
@@ -377,11 +379,24 @@
         }
       },
       "anlage_teil": {
-        "title": "What is new?",
-        "description": "Pick the part. \"Reconfigure\" will then ask only about it.",
+        "title": "Which part?",
+        "description": "Choose the part that is added or changes (e.g. how hot water is heated). Then \u201cReconfigure\u201d asks only about it \u2013 including who controls it.",
         "data": {
           "teil": "Part"
         }
+      },
+      "anlage_angaben": {
+        "title": "Details of the house",
+        "description": "The numbers the setup asks for. Leave empty to keep as is. Every number is checked.\n\nStill without a value:\n{ohne}"
+      },
+      "aus": {
+        "title": "Devices are switching on their own right now",
+        "description": "These devices are switching on their own right now: {geraete}.\n\nA new reading or site can change their rules, so they must be off for this. With Yes the control switches them off, makes the change and then asks which ones to switch back on.",
+        "data": {}
+      },
+      "wieder": {
+        "title": "Switch back on?",
+        "description": "The change is saved. You switched these devices off for it. Ticked means: switch back on (the control checks each device)."
       }
     },
     "error": {
@@ -397,7 +412,9 @@
       "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00.",
       "anlage_leer": "Please pick a sensor.",
       "anlage_hart": "This sensor does not fit (see above). Please pick another one.",
-      "anlage_weich": "Please check (see above). If it fits anyway, confirm the same choice again."
+      "anlage_weich": "Please check (see above). If it fits anyway, confirm the same choice again.",
+      "nur_eines": "Please enter only one of the two consumption values.",
+      "vorrang": "Has no effect while the value above is set \u2013 please change that one."
     },
     "abort": {
       "erledigt": "{text}",

@@ -702,8 +702,10 @@ async def motor_senden(session: aiohttp.ClientSession, adresse: str, pfad: str, 
         _prot('MOTOR POST %s %s -> %s' % (pfad, _body_kurz(body), type(x).__name__))
         raise HomeAssistantError('Motor antwortet nicht (%s)' % type(x).__name__) from x
     _prot('MOTOR POST %s %s -> HTTP %s%s' % (pfad, _body_kurz(body), status, (' ' + str(d.get('grund') or d.get('fehler') or '')[:160]) if isinstance(d, dict) and (d.get('grund') or d.get('fehler')) else ''))   # IPROTOKOLL_V1
-    if status == 409 and isinstance(d, dict):
-        return {'ok': False, 'grund': str(d.get('grund') or 'vom Motor abgelehnt')[:300]}
+    if status == 409 and isinstance(d, dict):   # GERAETE_KLAR_V1: die Stellwege, die gerade schalten, fuer den gefuehrten Weg (Konfigurieren)
+        sw_ = [x for x in (d.get('stellwege') or []) if isinstance(x, str) and len(x) <= 80][:20] if isinstance(d.get('stellwege'), list) else []
+        nm_ = {k: str(v)[:60] for k, v in d.get('namen').items() if k in sw_ and isinstance(v, str)} if isinstance(d.get('namen'), dict) else {}   # Name je Stellweg (Motor V31)
+        return dict({'ok': False, 'grund': str(d.get('grund') or 'vom Motor abgelehnt')[:300]}, **({'stellwege': sw_, 'namen': nm_} if sw_ else {}))
     if neu and status == 400 and isinstance(d, dict):   # MOTOR_PFADE_V1: der Motor nennt den Befund (Overlay nicht geschrieben, Form falsch)
         b = d.get('befund') if d.get('befund') is not None else d.get('befunde')
         b = '; '.join(str(x) for x in b) if isinstance(b, list) else b

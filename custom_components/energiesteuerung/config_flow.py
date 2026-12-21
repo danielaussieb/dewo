@@ -60,6 +60,7 @@ from .optionen import OptionenFlow   # OPTIONEN_V1
 from .entwurf import (DATEI_BERICHT, DATEI_ENTWURF, DOMAIN, INTEGRATION_VERSION, ORDNER, _anzeige, _gefunden,
                       schluessel_zu, schreiben, wert_anzeige)
 from .gesicht import ANZEIGE_DATEI, anzeige_lesen   # REKONF_V1: der Standort, wie das Gesicht ihn liest (nur lesen)
+from .gesicht import standort_holen as _standort_holen   # REKONF_HEUTE_V1: heutige Angaben, Steller und Netzladen (GET standort, nur lesen)
 from .gesicht import entwurf_lesen as _entwurf_lesen   # REKONF_ENTWURF_V1 (nur lesen, wie anzeige_lesen)
 
 NEUSTART = True   # NEUSTART_V1 (21.12.2026, Echtfall zweiter Standort): Einrichtung nur mit dem Code, der zu den Texten passt; Rueckweg False
@@ -115,6 +116,7 @@ PLAUSIBEL = True     # PLAUSIBEL_V1 (20.12.2026, Nutzer 18:51: jeder Eintrag vor
 GIBT_ES_NICHT = '__gibt_es_nicht__'   # PFLICHT_WAHL_V1 (20.12.2026, Pruefer: nicht ueberspringbar, aber ohne Sackgasse): eine Pflicht ohne Helfer verlangt eine Wahl -- eine Entity oder ausdruecklich "Gibt es bei mir nicht"
 HELFER_ROLLEN = ('pv.heute_kwh', 'netz.w', 'akku.lade_w', 'akku.entlade_w')   # PLAUSIBEL_V1: fehlt eine dieser Pflichten, bietet der Schritt helfer danach einen HA-Helfer an
 HELFER_FRAGE = True   # HELFER_FRAGE_V1 (19.12.2026): fehlt ein Pflichtwert, den ein HA-Helfer bilden kann, fragt der Dialog "Soll ich ihn anlegen?"; Rueckweg False
+REKONF_HEUTE = True   # REKONF_HEUTE_V1 (21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): Neu konfigurieren zeigt heutige Angaben, Steller und Netzladen vorgewaehlt. Rueckweg: sed -i 's/^REKONF_HEUTE = True/REKONF_HEUTE = False/' config_flow.py
 VORWAHL_GEFUNDEN = True   # VORWAHL_GEFUNDEN_V1 (21.12.2026): Baum-Fragen und Helfer zeigen das Gefundene vorgewaehlt. Rueckweg: sed -i 's/^VORWAHL_GEFUNDEN = True/VORWAHL_GEFUNDEN = False/' config_flow.py
 H_TAG = 'Gesamtz\u00e4hler der PV'
 H_AKKU = 'Akku-Wert mit Vorzeichen'
@@ -521,6 +523,10 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             if h_:
                 self._antw['heizung'] = _kern.heiz_wert(h_)[0]
                 self._antw[_kern.HEIZ_WAHL_ID] = ','.join(h_)
+            if REKONF_HEUTE and self._rekonf.get('quelle') == 'standort':   # REKONF_HEUTE_V1 (21.12.2026): was heute gilt, steht vorgewaehlt -- nie die Vorgabe statt der Wahl
+                st_ = await _standort_holen(self.hass)
+                if st_.get('ok'):
+                    self._heute(st_)
             K_ = self._KAT['eintraege']
             for f_ in self._E['fragen']:   # STELLWEG_VOR_V1 (20.12.2026, Fund Test Teil): traegt der Standort Rollen eines Stellwegs, steht seine Frage auf dem Steller der Vorgabe -- sonst fielen sie still aus dem Entwurf (stellweg_aus)
                 if f_.get('art') == 'adapter' and f_['id'] not in self._antw and any(K_.get(k, {}).get('adapter') == f_['adapter'] and v not in (None, '', []) for k, v in S['wahl'].items()):
@@ -611,6 +617,22 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 t_ = '%s \u2013 %s' % (t_, f['hinweis'])
             L.append(('%s (%s)' % (t_, such), f))   # V9: Stellweg-Frage ohne Markennamen
         return L
+
+    def _heute(self, st_):
+        """REKONF_HEUTE_V1: GET standort -> Angaben der Einrichtung (kern.ANGABEN), wer je Stellweg stellt (Frage adapter.*), Netzladen (Baustein)."""
+        ang_ = {(a_[0], a_[1]) for a_ in _kern.ANGABEN}
+        for p_, kv_ in (st_.get('kennwerte') or {}).items():
+            for k_, v_ in (kv_ or {}).items() if isinstance(kv_, dict) else ():
+                if (p_, k_) in ang_ and isinstance(v_, (int, float)) and not isinstance(v_, bool):
+                    self._angabe.setdefault('%s.%s' % (p_, k_), v_)
+        STL = st_.get('steller') if isinstance(st_.get('steller'), dict) else {}
+        for f_ in self._E['fragen']:
+            if f_.get('art') == 'adapter' and f_['id'] not in self._antw and STL.get(f_.get('adapter')) in (f_.get('werte') or []):
+                self._antw[f_['id']] = STL[f_['adapter']]
+        B_ = st_.get('bausteine') if isinstance(st_.get('bausteine'), dict) else {}
+        for q_ in _kern.FAEHIG_FRAGEN:
+            if q_[1] not in self._antw and isinstance(B_.get(q_[0]), bool):
+                self._antw[q_[1]] = 'ja' if B_[q_[0]] else 'nein'
 
     @staticmethod
     def _heiz(f):

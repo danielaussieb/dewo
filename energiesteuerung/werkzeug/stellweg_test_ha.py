@@ -73,10 +73,14 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402
 
 AKKU_TEST = True   # AKKU_TEST_V1. Rueckweg: sed -i 's/^AKKU_TEST = True/AKKU_TEST = False/' werkzeug/stellweg_test_ha.py -- dann kein Test fuer einen Akku (KEIN TEST)
+FERNSTART_TEST = True   # FERNSTART_TEST_V1 (21.12.2026, HAUSHALT_POPUP_V1): ein Geraet mit Start-Knopf (schalten.art fernstart) testet nur LESEND -- es gibt keinen harmlosen
+# Druck (ein Druck startet die Maschine). Bestanden, wenn der Knopf in HA existiert (nicht verfuegbar ist erlaubt: Miele gibt Start nur frei, wenn ein Programm bereit ist)
+# und der Status lesbar ist; gedrueckt wird erst im Echtfall. Rueckweg: sed -i 's/^FERNSTART_TEST = True/FERNSTART_TEST = False/' werkzeug/stellweg_test_ha.py (dann KEIN TEST)
+FERNSTART_KNOPF_DOM = ('button', 'input_button', 'script')
 AKKU_PROBE = ('halten', 'nicht_laden')   # AKKU_TEST_V1: der Griff, den der Test kurz setzt (zuerst halten)
 FASSUNG = 'STELLWEG_TEST_V1'           # Vertrag der Dateien (test.json, Sicherung, Bericht) wie stellweg_test.py
 STAND = 'STELLWEG_TEST_HA_V2'
-STAND_V3 = 'STELLWEG_TEST_HA_V6'   # V6 AKKU_TEST_V1 (Hausakku ueber HA-Entities): je Entity unveraendert, dann den Griff halten (sonst nicht_laden) setzen, nachlesen, zurueck; V5 PROFIL_RUHE_V1 (Paket 9): die WP nur in Ruhe (Kontakt seit RUHE_PROFIL_S aus), vor jedem Senden neu gelesen; V4 PROFIL_TEST_V1 (Bau 1b): Profil-Geraet (WP) nur unveraendert; V3       # TEST_GERAET_V1: Bericht und Sicherung eines Geraets
+STAND_V3 = 'STELLWEG_TEST_HA_V7'   # V7 FERNSTART_TEST_V1 (21.12.2026): Start-Knopf nur lesend (Knopf vorhanden, Status lesbar), nie gedrueckt; V6 AKKU_TEST_V1 (Hausakku ueber HA-Entities): je Entity unveraendert, dann den Griff halten (sonst nicht_laden) setzen, nachlesen, zurueck; V5 PROFIL_RUHE_V1 (Paket 9): die WP nur in Ruhe (Kontakt seit RUHE_PROFIL_S aus), vor jedem Senden neu gelesen; V4 PROFIL_TEST_V1 (Bau 1b): Profil-Geraet (WP) nur unveraendert; V3       # TEST_GERAET_V1: Bericht und Sicherung eines Geraets
 BESTAETIGE_S = 150.0                   # TEST_GERAET_V1: so lange darf die Bestaetigung einer Zahl (ETA) brauchen
 RUHE_S = 20.0                          # RUECK_SYNC_RUHE_V1 (Echtfall 13.12. 15:18, Heizkurve): erst zurueckstellen, wenn Zahl UND Bestaetigung so lange
 RUHE_MAX_S = 120.0                     # ruhig auf dem harmlosen Wert stehen -- der Rueck-Sync ETA -> Wunsch (3 s nach der ETA) schrieb sonst den harmlosen
@@ -526,6 +530,12 @@ class Lauf(object):
             if any(not isinstance(z, dict) or z.get('wert') == '$w' or not isinstance(z.get('entity'), str) for z in pr[1]):
                 raise KeinTest('Griff %s mit $w oder ohne entity' % pr[0])
             return {'art': 'akku', 'entities': E, 'bestaetige': None, 'schritt': None, 'probe': (pr[0], [(z['entity'], z['wert']) for z in pr[1]])}
+        if sch.get('art') == 'fernstart' and FERNSTART_TEST:   # FERNSTART_TEST_V1: nur lesen
+            k_ = [k.get('entity') for k in sch.get('kontakte') or [] if isinstance(k, dict)]
+            st_ = (sch.get('status') or {}).get('entity') if isinstance(sch.get('status'), dict) else None
+            if len(k_) != 1 or not isinstance(k_[0], str) or k_[0].split('.', 1)[0] not in FERNSTART_KNOPF_DOM or not isinstance(st_, str):
+                raise KeinTest('Fernstart ohne genau einen Start-Knopf oder ohne Status')
+            return {'art': 'fernstart', 'entities': [], 'knopf': k_[0], 'status': st_, 'bestaetige': None, 'schritt': None}
         raise KeinTest('schalten.art %s: nichts zu testen' % sch.get('art'))
 
     def ruhe(self, eid, best, wert):   # RUECK_SYNC_RUHE_V1: -> (ok, Sekunden bis zur Ruhe)
@@ -635,11 +645,20 @@ class Lauf(object):
                     self.lesen(b['bestaetige'])
                 except Exception as x:
                     raise KeinTest('Bestaetigung nicht lesbar: %s' % rahmen.fehler_text(x, 120))
+            if b['art'] == 'fernstart':   # FERNSTART_TEST_V1: der Knopf muss in HA existieren (jeder Zustand), der Status lesbar sein
+                if not isinstance(self.ha.zustand(b['knopf']), dict):
+                    raise KeinTest('Start-Knopf %s fehlt in Home Assistant (bei Miele: Eintrag Start aktivieren)' % b['knopf'])
+                try:
+                    ist0[b['status']] = self.lesen(b['status'])
+                except Exception as x:
+                    raise KeinTest('Status nicht lesbar: %s' % rahmen.fehler_text(x, 120))
         except KeinTest as x:
             say('KEIN TEST: %s' % x)
             return 1
         for t in texte:
             say('  Vorbedingung: %s' % t)
+        if b['art'] == 'fernstart':   # FERNSTART_TEST_V1
+            say('  Start-Knopf %s steht auf %s; Status %s steht auf %s' % (b['knopf'], (self.ha.zustand(b['knopf']) or {}).get('state'), b['status'], ist0[b['status']]['wert']))
         for e in b['entities']:
             say('  Entity %s (%s) steht auf %s%s' % (e['entity'], self._art(e['entity']), ist0[e['entity']]['wert'],
                                                      ('; Bestaetigung %s' % b['bestaetige']) if b['bestaetige'] else ''))
@@ -649,7 +668,7 @@ class Lauf(object):
         stempel = dt.datetime.fromtimestamp(self.uhr(), dt.timezone.utc).astimezone().strftime('%Y%m%d_%H%M%S')
         basis = os.path.join(bericht_ordner, '%s_%s' % (stempel, name))
         B = {'fassung': FASSUNG, 'stand': STAND_V3, 'stellweg': name, 'steller': te.STELLER, 'geraet': g.get('id'),
-             'entities': [e['entity'] for e in b['entities']],
+             'entities': [e['entity'] for e in b['entities']] + ([b['knopf'], b['status']] if b['art'] == 'fernstart' else []),
              'geprueft_am': dt.datetime.fromtimestamp(self.uhr(), dt.timezone.utc).astimezone().isoformat(timespec='seconds'), 'schritte': []}
         sig, alt = [], {}
 
@@ -762,6 +781,13 @@ class Lauf(object):
                         schritt(nr + 'f', '%s und Bestaetigung ruhig auf %s seit %.0f s (nach %.0f s)' % (eid, w0, RUHE_S, dr), gr)
                         if not gr:
                             raise Abbruch('der Rueckweg kommt nicht zur Ruhe (Rueck-Sync?)')
+                if b['art'] == 'fernstart':   # FERNSTART_TEST_V1: nichts senden -- noch einmal lesen
+                    kz_ = self.ha.zustand(b['knopf'])
+                    if not isinstance(kz_, dict):
+                        raise Abbruch('Start-Knopf %s fehlt in Home Assistant' % b['knopf'])
+                    sw_ = self.lesen(b['status'])['wert']
+                    schritt('2', 'Start-Knopf %s vorhanden (%s), Status %s lesbar (%s) -- nichts gedrueckt: ein Druck startet die Maschine, er kommt erst im Echtfall'
+                            % (b['knopf'], kz_.get('state'), b['status'], sw_), True)
                 if b['art'] == 'akku':   # AKKU_TEST_V1: Griff setzen (Reihenfolge der Setzungen), nachlesen, je Entity zurueck (umgekehrt)
                     n_, P_ = b['probe']
                     for j, (eid, w1) in enumerate(P_):
@@ -1190,6 +1216,27 @@ def _selbsttest_geraet(chk, tmp):   # TEST_GERAET_V1: drei Testgeraete (Heizkoer
     del ZEILEN[:]
     chk('AKKU_TEST_V1: ohne Griff halten/nicht_laden -> KEIN TEST (rc 1), nichts gesendet', L.test_geraet('hausakku', GB, True, os.path.join(home, 'b')) == 1
         and any('KEIN TEST' in z for z in ZEILEN) and len(h.log) == n0 + 7)
+    # FERNSTART_TEST_V1 (V7): Start-Knopf nur lesend -- bestanden ohne einen einzigen Dienst; Knopf fehlt oder Status unlesbar -> KEIN TEST
+    h, L, home = welt()
+    h.setze('button.test_fs_start', 'unavailable')
+    h.setze('sensor.test_fs_status', 'off')
+    L.app.zustand = lambda: {'geraete': {'ding_fs': {'scharf': False}}}
+    GF = {'id': 'fs', 'stellweg': 'ding_fs', 'schalten': {'art': 'fernstart', 'normal': 'aus', 'kontakte': [{'id': 'start', 'entity': 'button.test_fs_start', 'ziel': None}],
+                                                       'status': {'entity': 'sensor.test_fs_status', 'bereit': ['programmed'], 'laeuft': ['in_use']}}}
+    n0 = len(h.log)
+    del ZEILEN[:]
+    rc = L.test_geraet('ding_fs', GF, True, os.path.join(home, 'b'))
+    Bf = bericht(home)
+    chk('FERNSTART_TEST_V1: Knopf vorhanden (nicht verfuegbar), Status lesbar -> bestanden, kein Dienst gerufen (%s)' % (h.log[n0:],),
+        rc == 0 and Bf and Bf['ergebnis'] == 'bestanden' and len(h.log) == n0 and Bf['entities'] == ['button.test_fs_start', 'sensor.test_fs_status'])
+    h.z.pop('button.test_fs_start', None)
+    del ZEILEN[:]
+    chk('FERNSTART_TEST_V1: Knopf fehlt in HA -> KEIN TEST (rc 1), kein Dienst', L.test_geraet('ding_fs', GF, True, os.path.join(home, 'b')) == 1
+        and any('KEIN TEST' in z for z in ZEILEN) and len(h.log) == n0)
+    h.setze('button.test_fs_start', 'unknown')
+    h.setze('sensor.test_fs_status', 'unavailable')
+    del ZEILEN[:]
+    chk('FERNSTART_TEST_V1: Status nicht lesbar -> KEIN TEST (rc 1)', L.test_geraet('ding_fs', GF, True, os.path.join(home, 'b')) == 1 and len(h.log) == n0)
     _selbsttest_profil_ruhe(chk, welt, bericht)   # PROFIL_RUHE_V1 (V5)
     _selbsttest_profil_luecke(chk, welt, bericht)   # ZP Paket 9 MUSS
     # APP_MOTOR_V1: in der App -- test.json und Sperre im Heim des Treibers, nicht scharf beim Motor dieser App, Schritt 7 entfaellt

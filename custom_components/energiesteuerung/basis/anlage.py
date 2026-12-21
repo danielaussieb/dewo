@@ -285,9 +285,10 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V33'   # V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V34'   # V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
+KENNWERTE_APP = True   # ANLAGE_V34 KENNWERTE_APP_V1: Overlay kennwerte {platz: {kennwert: Zahl}} -- Rueckweg sed -i 's/^KENNWERTE_APP = True/KENNWERTE_APP = False/'
 ROLLEN_APP = True    # ANLAGE_V28 ROLLEN_APP_V1: das Overlay der App kann die Entity einer Rolle an einem Ding der Basis tauschen -- Rueckweg sed -i 's/^ROLLEN_APP = True/ROLLEN_APP = False/'
 MERGE_APP = True     # ANLAGE_V23 MERGE_APP_V1: False = merge_app gibt die Basis (mit Overlay: Befund 'abgeschaltet') -- Rueckweg sed -i 's/^MERGE_APP = True/MERGE_APP = False/'
 EINSTELLUNG = True   # ANLAGE_V23 EINSTELLUNG_V1: False = die Werte der App (anlage.json einstellungen) gelten nicht, Rolle > Vorgabe -- Rueckweg sed -i 's/^EINSTELLUNG = True/EINSTELLUNG = False/'
@@ -2922,7 +2923,7 @@ def hilfe_text(KAT, k):
 
 # ---------------------------------------------------------------- ANLAGE_V23: Overlay der App, Einstellungen, Ziel optimierung
 APP_FASSUNG = 'ANLAGE_APP_V1'   # MERGE_APP_V1: das Overlay der App (BAU2B par. 1)
-_APP_SCHLUESSEL = ('fassung', 'stand', 'von', 'dinge_dazu', 'stellwege', 'ziele', 'einstellungen', 'rollen')   # V28 ROLLEN_APP_V1: rollen
+_APP_SCHLUESSEL = ('fassung', 'stand', 'von', 'dinge_dazu', 'stellwege', 'ziele', 'einstellungen', 'rollen', 'kennwerte')   # V28 ROLLEN_APP_V1: rollen; V34 KENNWERTE_APP_V1: kennwerte
 _APP_DING = ('id', 'platz', 'text', 'rollen', 'geraet')   # ein Ding des Overlays; art ist immer verbraucher (ein Geraet ohne Platz)
 EIN_GRUPPEN = ('W\u00e4rmepumpe', 'Puffer', 'Akku', 'Netz', 'Holz', 'Urlaub', 'Ger\u00e4te', 'Sicherheit')   # EINSTELLUNG_V1 (BAU2B par. 2)
 _EIN_SCHLUESSEL = ('bereich', 'einheit', 'fortgeschritten', 'gruppe', 'hinweis', 'id', 'leser', 'rolle', 'schritt', 'text', 'vorgabe')
@@ -3044,6 +3045,34 @@ def merge_app(basis, overlay, kat=None):
                 ziel_[0]['rollen'][e['feld']] = list(v) if e.get('liste') else v
     elif 'rollen' in ov:
         B.append('Overlay: rollen abgeschaltet (ROLLEN_APP = False) -- es gilt die Basis')
+    # kennwerte: KENNWERTE_APP_V1 (V34) -- je Platz der Basis (genau ein Ding) Kennwerte des Katalogs mit Bereich, Zahl im Bereich (nie gekappt)
+    if KENNWERTE_APP:
+        kw = ov.get('kennwerte', {}); PLK = K.get('plaetze') if isinstance(K.get('plaetze'), dict) else {}
+        if not isinstance(kw, dict):
+            B.append('Overlay: kennwerte -- {platz: {kennwert: Zahl}}'); kw = {}
+        for p in sorted(kw, key=str):
+            ziel_ = [d for d in (M.get('dinge') or []) if isinstance(d, dict) and d.get('platz') == p]
+            kk = (PLK.get(p) or {}).get('kennwerte') if isinstance((PLK.get(p) or {}).get('kennwerte'), dict) else {}
+            if not isinstance(kw[p], dict) or not kw[p]:
+                B.append('Overlay: kennwerte %s -- {kennwert: Zahl}, nicht uebernommen' % p); continue
+            if len(ziel_) != 1:
+                B.append('Overlay: kennwerte %s -- der Platz steht %s in der Basis, nicht uebernommen' % (p, 'nicht' if not ziel_ else 'mehrfach')); continue
+            for n in sorted(kw[p], key=str):
+                e = kk.get(n) if isinstance(kk.get(n), dict) else {}
+                b_ = e.get('bereich') if isinstance(e.get('bereich'), list) and len(e.get('bereich')) == 2 else None
+                v = kw[p][n]
+                if b_ is None or e.get('wort'):
+                    B.append('Overlay: Kennwert %s.%s nicht als Zahl mit Bereich im Katalog -- nicht uebernommen' % (p, n))
+                elif isinstance(v, bool) or not isinstance(v, (int, float)) or not (b_[0] <= v <= b_[1]) or not math.isfinite(float(v)):   # Bereich vor float (Zweitpruefer: 10**400 wirft OverflowError)
+                    B.append('Overlay: Kennwert %s.%s = %r -- keine Zahl von %s bis %s, nicht uebernommen' % (p, n, v, b_[0], b_[1]))
+                elif n in ('min_lauf_min', 'min_pause_min') and v % 15:   # der Verteiler verlangt ein Vielfaches von 15 (das sagt der Katalog-Bereich nicht)
+                    B.append('Overlay: Kennwert %s.%s = %r -- nur ein Vielfaches von 15, nicht uebernommen' % (p, n, v))
+                else:
+                    if not isinstance(ziel_[0].get('kennwerte'), dict):
+                        ziel_[0]['kennwerte'] = {}
+                    ziel_[0]['kennwerte'][n] = v
+    elif 'kennwerte' in ov:
+        B.append('Overlay: kennwerte abgeschaltet (KENNWERTE_APP = False) -- es gilt die Basis')
     # einstellungen: nur ids des Katalogs, Zahl im Bereich
     if 'einstellungen' in ov:
         E = ov['einstellungen']; KE = _ein_katalog(K)
@@ -6042,6 +6071,29 @@ def selftest():
                         ck(b4_ == [] and any('zwei Schreiber' in x_ and 'v23a' in x_ for x_ in p4_), 'V23: Overlay-Geraet am Kontakt eines Basis-Geraets -> pruefe_mit meldet zwei Schreiber %s' % p4_[:1])
                     ck(sch23('MERGE_APP', False, lambda: merge_app(S0, ov23(), KE)) == (S0, ['Overlay: abgeschaltet (MERGE_APP = False) -- es gilt die Basis']) and merge_app(S0, None, KE) == (S0, []),
                        'V23: Schalter MERGE_APP aus -> die Basis, mit Overlay ein Befund')
+                    # KENNWERTE_APP_V1 (V34): ein Kennwert am Ding seines Platzes, Bereich hart, sonst alles wie die Basis
+                    PLK_ = KE.get('plaetze') or {}
+                    kp_ = next(((d_['platz'], n_, e_['bereich']) for d_ in S0['dinge'] if d_.get('platz') and sum(1 for x_ in S0['dinge'] if x_.get('platz') == d_['platz']) == 1
+                                for n_, e_ in sorted(((PLK_.get(d_['platz']) or {}).get('kennwerte') or {}).items()) if isinstance(e_, dict) and isinstance(e_.get('bereich'), list) and not e_.get('wort')), None)
+                    if kp_:
+                        pk_, nk_, bk_ = kp_
+                        Mk_, bk2_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'kennwerte': {pk_: {nk_: bk_[1]}}}, KE)
+                        dk_ = next(d_ for d_ in Mk_['dinge'] if d_.get('platz') == pk_)
+                        ck(bk2_ == [] and dk_['kennwerte'][nk_] == bk_[1] and [d_ for d_ in Mk_['dinge'] if d_.get('platz') != pk_] == [d_ for d_ in S0['dinge'] if d_.get('platz') != pk_]
+                           and json.dumps(S0) == S0_roh, 'V34: KENNWERTE_APP_V1 -- der Kennwert am Ding seines Platzes %s' % bk2_[:2])
+                        for v_ in (bk_[1] + 1, bk_[0] - 1, True, 'x', float('nan'), 10 ** 400, -10 ** 400):   # Zweitpruefer KANN 7: riesige Ganzzahl nie OverflowError
+                            Mk3_, bk3_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'kennwerte': {pk_: {nk_: v_}}}, KE)
+                            ck(len(bk3_) == 1 and 'nicht uebernommen' in bk3_[0] and Mk3_['dinge'] == S0['dinge'], 'V34: Kennwert %r ausserhalb/keine Zahl -> Befund, nichts gesetzt' % (v_,))
+                        Mk4_, bk4_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'kennwerte': {pk_: {'gibt_es_nicht': 1}, 'kein_platz_v34': {nk_: bk_[0]}}}, KE)
+                        ck(len(bk4_) == 2 and Mk4_['dinge'] == S0['dinge'], 'V34: fremder Kennwert und Platz ohne Ding -> je ein Befund %s' % bk4_)
+                        ck(sch23('KENNWERTE_APP', False, lambda: merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'kennwerte': {pk_: {nk_: bk_[1]}}}, KE))[1] != [], 'V34: Schalter aus -> Befund')
+                        wp_ = [d_ for d_ in S0['dinge'] if d_.get('platz') == 'waermepumpe']   # Zweitpruefer KANN 12: min_lauf/min_pause nur als Vielfaches von 15
+                        if len(wp_) == 1 and 'min_lauf_min' in ((PLK_.get('waermepumpe') or {}).get('kennwerte') or {}):
+                            Mk5_, bk5_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'kennwerte': {'waermepumpe': {'min_lauf_min': 20}}}, KE)
+                            Mk6_, bk6_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'kennwerte': {'waermepumpe': {'min_lauf_min': 30}}}, KE)
+                            ck(len(bk5_) == 1 and 'Vielfaches von 15' in bk5_[0] and Mk5_['dinge'] == S0['dinge'] and bk6_ == [], 'V34: min_lauf_min 20 -> Befund, 30 gilt %s %s' % (bk5_, bk6_))
+                    else:
+                        ck(False, 'V34: kein Platz mit Kennwert-Bereich im Selbsttest-Standort')
                     # ROLLEN_APP_V1 (V28): eine Rolle am Ding der Basis tauschen
                     KR_ = KE['eintraege']
                     r1_ = next((k_ for k_, e_ in sorted(KR_.items()) if e_.get('gruppe') == 'rolle' and not e_.get('liste') and e_.get('platz')

@@ -86,6 +86,11 @@ ANLAGE_AENDERN = True   # ANLAGE_AENDERN_V1 (Betreiber 20.12.: nach der Einricht
 NEUSTART_APP = True   # NEUSTART_APP_V1: nach dem Uebernehmen startet die Integration die App selbst neu (hassio.addon_restart, genau die eine App, die sich
 # bei uns meldet); geht das nicht, steht der Handgriff im Text wie vorher. Rueckweg: sed -i 's/^NEUSTART_APP = True/NEUSTART_APP = False/' optionen.py
 ANLAGE_WAHL = 'wert'
+KONFIG_VOLL = True   # KONFIG_VOLL_V1 (21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): "Angaben zum Haus" (Motor aktion kennwerte),
+# gefuehrtes Ausschalten, wenn Geraete gerade schalten (Sensor tauschen, Uebernehmen), danach Wiedereinschalten anbieten; Ziel Waermequelle.
+# Rueckweg: sed -i 's/^KONFIG_VOLL = True/KONFIG_VOLL = False/' optionen.py -- dann wie 1.35 (Abbruch mit Grund)
+JA_AUS = 'Ja, diese Ger\u00e4te jetzt ausschalten und weitermachen'
+WIEDER_FRAGE = 'Wieder einschalten'
 ERNEUERN = True   # ERNEUERN_APP_V1 (1.21.0). Rueckweg: sed -i 's/^ERNEUERN = True/ERNEUERN = False/' optionen.py -- dann Schalt-Test nur, solange aus
 UEBERNAHME = True   # UEBERNAHME_APP_V1 (1.20.0). Rueckweg: sed -i 's/^UEBERNAHME = True/UEBERNAHME = False/' optionen.py -- dann kein Menuepunkt
 UEB_WAHL = {'uebernehmen': 'Ja, diesen Entwurf als Standort \u00fcbernehmen', 'verwerfen': 'Die letzte \u00dcbernahme verwerfen (vorheriger Stand)'}
@@ -108,6 +113,7 @@ JA_ENTFERNEN = 'Ja, entfernen'
 ZIEL_OPT = 'Worauf soll die Steuerung achten?'
 ZIEL_AKKU = 'Wie viel Akku bleibt immer dem Haus? (%)'
 ZIEL_NIE = 'Was gilt nie?'
+ZIEL_QUELLE = 'Woher holt die W\u00e4rmepumpe ihre W\u00e4rme?'   # KONFIG_VOLL_V1: dieselbe Frage wie die Einrichtung (Katalog ziele.wp_quelle.anzeige)
 ZIEL_OPT_VORGABE = {'kosten': 'M\u00f6glichst g\u00fcnstig', 'netz': 'M\u00f6glichst wenig Strom aus dem Netz'}
 WORT_AN = 'eingeschaltet'
 WORT_AUS = 'aus'
@@ -325,7 +331,7 @@ def einst_katalog(K):
     return E
 
 
-ZIEL_NUR_MIT = {'netz_fuer_wp': ('waermepumpe',)}   # NUR_MIT_V1: ein Ziel nur mit einem dieser Plaetze
+ZIEL_NUR_MIT = {'netz_fuer_wp': ('waermepumpe',), 'wp_quelle': ('waermepumpe',)}   # NUR_MIT_V1: ein Ziel nur mit einem dieser Plaetze; KONFIG_VOLL_V1: wp_quelle
 NUR_MIT = True   # NUR_MIT_V1 (20d). Rueckweg: sed -i 's/^NUR_MIT = True/NUR_MIT = False/' optionen.py -- dann alle Einstellungen wie bisher
 
 
@@ -586,9 +592,13 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
     def _nein(self, grund):
         return self.async_abort(reason='abgelehnt', description_placeholders={'grund': str(grund)[:300]})
 
+    async def _befehl(self, pfad, body):
+        """Der eine Weg zum Motor fuer Handlungen (scharf ueber schutz_befehl, sonst motor_befehl) -> Antwort; HomeAssistantError wie dort."""
+        return await (schutz_befehl(self.hass, pfad, body) if pfad == PFAD_SCHARF else motor_befehl(self.hass, pfad, body))
+
     async def _senden(self, pfad, body, ok_text):
         try:
-            res = await (schutz_befehl(self.hass, pfad, body) if pfad == PFAD_SCHARF else motor_befehl(self.hass, pfad, body))
+            res = await self._befehl(pfad, body)
         except HomeAssistantError as x:
             return self._nein(x)
         if res.get('ok') is False:
@@ -646,26 +656,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             w = user_input.get('was')
             if w not in UEB_WAHL:
                 return self._nein('keine Auswahl')
-            body = {'aktion': w, 'von': await self._von()}
-            if w == 'uebernehmen':
-                body['entwurf'] = self._ueb_E if getattr(self, '_ueb_E', None) is not None else E   # ZP 20a: genau der gezeigte Entwurf
-            try:
-                res = await motor_befehl(self.hass, PFAD_UEBERNEHMEN, body)
-            except HomeAssistantError as x:
-                return self._nein(x)
-            if res.get('ok') is False:
-                return self._nein(res.get('grund'))
-            if w == 'verwerfen':
-                st_ = 'Pr\u00fcfstandort' if res.get('pruefstandort') else (res.get('standort') or '-')
-                if await self._app_neu_starten():   # NEUSTART_APP_V1
-                    return self._fertig('Vorheriger Stand zur\u00fcck (%s). Die App startet jetzt selbst neu (etwa eine Minute).' % st_)
-                return self._fertig('Vorheriger Stand zur\u00fcck (%s). Jetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten.' % st_)
-            if res.get('geschrieben') is False:
-                return self._fertig('Nichts zu tun: der Standort ist schon so.')
-            if await self._app_neu_starten():   # NEUSTART_APP_V1
-                return self._fertig('\u00dcbernommen.\n%s\nDie App startet jetzt selbst neu (etwa eine Minute). Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.' % self._ueb_text(res, E))
-            return self._fertig('\u00dcbernommen.\n%s\nJetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten. '
-                                'Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.' % self._ueb_text(res, E))
+            return await self._ueb_senden(w, self._ueb_E if getattr(self, '_ueb_E', None) is not None else E)   # ZP 20a: genau der gezeigte Entwurf
         try:
             res = await motor_befehl(self.hass, PFAD_UEBERNEHMEN, {'aktion': 'zeigen', 'entwurf': E, 'von': await self._von()})
         except HomeAssistantError as x:
@@ -679,9 +670,37 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             options=[selector.SelectOptionDict(value=k_, label=t_) for k_, t_ in UEB_WAHL.items()], mode=selector.SelectSelectorMode.LIST))}),
             description_placeholders={'text': self._ueb_text(res, E)})
 
+    async def _ueb_senden(self, w, E, nach_aus=False):
+        """Uebernehmen/Verwerfen an den Motor; KONFIG_VOLL_V1: schalten Geraete gerade selbst (409 mit stellwege), erst fragen, ob sie aus sollen."""
+        body = {'aktion': w, 'von': await self._von()}
+        if w == 'uebernehmen':
+            body['entwurf'] = E
+        try:
+            res = await motor_befehl(self.hass, PFAD_UEBERNEHMEN, body)
+        except HomeAssistantError as x:
+            return self._nein(self._mit_aus(x, nach_aus))
+        if res.get('ok') is False:
+            if KONFIG_VOLL and w == 'uebernehmen' and res.get('stellwege') and not nach_aus:
+                return await self._aus_fragen('uebernehmen', res, E)
+            return self._nein(self._mit_aus(res.get('grund'), nach_aus))
+        if w == 'verwerfen':
+            st_ = 'Pr\u00fcfstandort' if res.get('pruefstandort') else (res.get('standort') or '-')
+            if await self._app_neu_starten():   # NEUSTART_APP_V1
+                return self._fertig('Vorheriger Stand zur\u00fcck (%s). Die App startet jetzt selbst neu (etwa eine Minute).' % st_)
+            return self._fertig('Vorheriger Stand zur\u00fcck (%s). Jetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten.' % st_)
+        if res.get('geschrieben') is False:
+            if nach_aus:
+                return await self.async_step_wieder()
+            return self._fertig('Nichts zu tun: der Standort ist schon so.')
+        aus_ = self._aus_zeile() if nach_aus else ''   # Zweitpruefer SOLL 2: die eben ausgeschalteten Geraete beim Namen
+        if await self._app_neu_starten():   # NEUSTART_APP_V1
+            return self._fertig('\u00dcbernommen.\n%s\nDie App startet jetzt selbst neu (etwa eine Minute). Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.%s' % (self._ueb_text(res, E), aus_))
+        return self._fertig('\u00dcbernommen.\n%s\nJetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten. '
+                            'Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.%s' % (self._ueb_text(res, E), aus_))
+
     # ---------------------------------------------------------------- ANLAGE_AENDERN_V1: einen Wert tauschen oder einen Teil hinzufuegen
     async def async_step_anlage(self, user_input=None):
-        return self.async_show_menu(step_id='anlage', menu_options=['anlage_wert', 'anlage_teil'])
+        return self.async_show_menu(step_id='anlage', menu_options=['anlage_wert'] + (['anlage_angaben'] if KONFIG_VOLL else []) + ['anlage_teil'])
 
     async def _anlage_laden(self):
         """-> None oder der Abbruch: Zustaende und Vorschlag wie die Einrichtung (config_flow), der heutige Standort aus anzeige.json (rekonf)."""
@@ -698,7 +717,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         S = _rk.standort_aus_anzeige(res.get('anzeige'), KAT) if res.get('ok') else None
         if S is None:
             return self._nein('Der heutige Stand der Anlage ist gerade nicht lesbar. Bitte in einer Minute noch einmal, sonst beim Eintrag \u22ee \u2192 \u201eNeu konfigurieren\u201c.')
-        self._an = {'Z': Z, 'V': V, 'KAT': KAT, 'S': S}
+        self._an = {'Z': Z, 'V': V, 'KAT': KAT, 'S': S, 'fehlt': (_E or {}).get('fehlt') or ()}
         return None
 
     def _an_rollen(self):
@@ -765,15 +784,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             if not fehler:
                 if w == alt:
                     return self._fertig('Nichts ge\u00e4ndert: %s ist schon so.' % _kern.anzeige(KAT, k))
-                try:
-                    res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'rollen', 'rollen': {k: w}, 'von': await self._von()})
-                except HomeAssistantError as x:
-                    return self._nein(x)
-                if res.get('ok') is False:
-                    return self._nein(res.get('grund') or res.get('befund') or res.get('fehler'))
-                return self._fertig('\u2705 Ge\u00e4ndert: %s ist jetzt %s.\nDer Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart. '
-                                    'Bitte in der Anzeige kurz pr\u00fcfen, ob der Wert stimmt (auch das Vorzeichen).' % (
-                    _kern.anzeige(KAT, k), ', '.join(_cf._wahl_label(Z, x) for x in (w if isinstance(w, list) else [w]))))
+                return await self._rollen_senden(k, w)
         ang = [c['entity'] for c in (V.get(k) or [])[:_kern.ANGEBOT] if isinstance(c, dict) and c.get('entity') in Z]
         for x in (alt if isinstance(alt, list) else [alt]):
             if x and x not in ang:
@@ -785,6 +796,189 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         h = e.get('hilfe') if isinstance(e.get('hilfe'), dict) else {}
         return self.async_show_form(step_id='anlage_entity', data_schema=vol.Schema({key: feld}), errors=fehler, description_placeholders={
             'rolle': _kern.anzeige(KAT, k), 'erwartet': erwartet_text(e.get('einheit'), h.get('beispiel')), 'befund': befund})
+
+
+    async def _rollen_senden(self, k, w, nach_aus=False):
+        """Motor aktion rollen; KONFIG_VOLL_V1: schalten Geraete gerade selbst (409 mit stellwege), erst fragen, ob sie aus sollen."""
+        from . import config_flow as _cf, kern as _kern
+        Z, KAT = self._an['Z'], self._an['KAT']
+        try:
+            res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'rollen', 'rollen': {k: w}, 'von': await self._von()})
+        except HomeAssistantError as x:
+            return self._nein(self._mit_aus(x, nach_aus))
+        if res.get('ok') is False:
+            if KONFIG_VOLL and res.get('stellwege') and not nach_aus:
+                return await self._aus_fragen('rollen', res, (k, w))
+            return self._nein(self._mit_aus(res.get('grund') or res.get('befund') or res.get('fehler'), nach_aus))
+        if nach_aus:
+            return await self.async_step_wieder()
+        return self._fertig('\u2705 Ge\u00e4ndert: %s ist jetzt %s.\nDer Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart. '
+                            'Bitte in der Anzeige kurz pr\u00fcfen, ob der Wert stimmt (auch das Vorzeichen).' % (
+            _kern.anzeige(KAT, k), ', '.join(_cf._wahl_label(Z, x) for x in (w if isinstance(w, list) else [w]))))
+
+    # ---------------------------------------------------------------- KONFIG_VOLL_V1: gefuehrt ausschalten, weitermachen, wieder einschalten
+    async def _aus_fragen(self, art, res, nutz):
+        sw_ = [str(x) for x in res['stellwege']]
+        nm = await self._namen()
+        mn = res.get('namen') if isinstance(res.get('namen'), dict) else {}
+        nm = {sw: nm.get(sw) or (str(mn[sw])[:60] if isinstance(mn.get(sw), str) else None) or 'Ger\u00e4t %d' % (i + 1) for i, sw in enumerate(sw_)}   # nie die Kennung (Zweitpruefer SOLL 4)
+        self._aus = {'art': art, 'stellwege': sw_, 'namen': nm, 'nutz': nutz, 'aus': []}
+        return await self.async_step_aus()
+
+    def _aus_namen(self, L):
+        nm = (getattr(self, '_aus', None) or {}).get('namen') or {}
+        return ', '.join(nm.get(sw, 'ein Ger\u00e4t') for sw in L)
+
+    def _aus_zeile(self):
+        aus = (getattr(self, '_aus', None) or {}).get('aus') or []
+        return ('\nDaf\u00fcr ausgeschaltet: %s \u2013 nach dem Neustart unter \u201eGer\u00e4te\u201c pr\u00fcfen und wieder einschalten.' % self._aus_namen(aus)) if aus else ''
+
+    def _mit_aus(self, grund, nach_aus):
+        """Zweitpruefer MUSS 1: scheitert die Aenderung NACH dem Ausschalten, sagt der Abbruch, welche Geraete jetzt aus sind."""
+        return '%s \u2013 %s' % (grund, self._aus_rest()) if nach_aus else grund
+
+    async def _namen(self):
+        """Stellweg -> Name des Geraets (wie die Geraete-Liste), fuer die Wahl beim Wiedereinschalten."""
+        k = self._k()
+        st = await standort_holen(self.hass)
+        try:
+            L = geraete_wahl(k.data if k is not None else {}, st if st.get('ok') else {})
+        except Exception:   # noqa: BLE001
+            L = []
+        return {x['stellweg']: x['name'] for x in L if isinstance(x, dict) and x.get('stellweg')}
+
+    async def async_step_aus(self, user_input=None):
+        a = getattr(self, '_aus', None)
+        if a is None:
+            return self._fertig('Nichts ge\u00e4ndert.')
+        if user_input is None:
+            return self.async_show_form(step_id='aus', data_schema=vol.Schema({vol.Required(JA_AUS, default=False): selector.BooleanSelector()}),
+                                        description_placeholders={'geraete': self._aus_namen(a['stellwege'])})
+        if user_input.get(JA_AUS) is not True:
+            self._aus = None
+            return self._fertig('Nichts ge\u00e4ndert.')
+        for sw in a['stellwege']:
+            try:
+                res = await self._befehl(PFAD_SCHARF, {'stellweg': sw, 'scharf': False, 'von': await self._von()})
+            except HomeAssistantError as x:
+                return self._nein('%s \u2013 %s' % (x, self._aus_rest()))
+            if res.get('ok') is False:
+                return self._nein('%s \u2013 %s' % (res.get('grund'), self._aus_rest()))
+            a['aus'].append(sw)
+        if a['art'] == 'rollen':
+            return await self._rollen_senden(*a['nutz'], nach_aus=True)
+        return await self._ueb_senden('uebernehmen', a['nutz'], nach_aus=True)
+
+    def _aus_rest(self):
+        aus = (getattr(self, '_aus', None) or {}).get('aus') or []
+        return ('nichts ge\u00e4ndert. Schon ausgeschaltet: %s \u2013 unter \u201eGer\u00e4te\u201c wieder einschalten.' % self._aus_namen(aus)) if aus else 'nichts ge\u00e4ndert.'
+
+    async def async_step_wieder(self, user_input=None):
+        """Nach dem Tausch: die eben ausgeschalteten Geraete wieder einschalten (Wahl, alle vorgewaehlt); der Motor prueft jedes."""
+        a = getattr(self, '_aus', None) or {}
+        aus = list(a.get('aus') or [])
+        if not aus:
+            return self._fertig('\u2705 Ge\u00e4ndert.')
+        nm = a.get('namen') or {}
+        if user_input is None:
+            return self.async_show_form(step_id='wieder', data_schema=vol.Schema({vol.Optional(WIEDER_FRAGE, default=aus): selector.SelectSelector(
+                selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=sw, label=nm.get(sw, 'ein Ger\u00e4t')) for sw in aus], multiple=True,
+                                              mode=selector.SelectSelectorMode.LIST))}))
+        an, nein = [], []
+        for sw in [x for x in (user_input.get(WIEDER_FRAGE) or []) if x in aus]:
+            try:
+                res = await self._befehl(PFAD_SCHARF, {'stellweg': sw, 'scharf': True, 'von': await self._von()})
+                ok, g = res.get('ok') is not False, res.get('grund')
+            except HomeAssistantError as x:
+                ok, g = False, str(x)
+            if ok:
+                an.append(sw)
+            else:
+                nein.append('%s (%s)' % (nm.get(sw, 'ein Ger\u00e4t'), str(g or 'abgelehnt')[:120]))
+        L = ['\u2705 Ge\u00e4ndert.']
+        if an:
+            L.append('Wieder eingeschaltet: %s.' % ', '.join(nm.get(sw, 'ein Ger\u00e4t') for sw in an))
+        if nein:
+            L.append('Nicht wieder eingeschaltet: %s. Unter \u201eGer\u00e4te\u201c pr\u00fcfen und einschalten.' % ', '.join(nein))
+        bleibt = [nm.get(sw, 'ein Ger\u00e4t') for sw in aus if sw not in an and sw not in (user_input.get(WIEDER_FRAGE) or [])]
+        if bleibt:
+            L.append('Bleiben aus: %s.' % ', '.join(bleibt))
+        self._aus = None
+        return self._fertig('\n'.join(L))
+
+    # ---------------------------------------------------------------- KONFIG_VOLL_V1: Angaben zum Haus (die Zahlen der Einrichtung, je einzeln)
+    async def async_step_anlage_angaben(self, user_input=None):
+        from . import kern as _kern, rekonf as _rk
+        if self._an is None:
+            r = await self._anlage_laden()
+            if r is not None:
+                return r
+        if getattr(self, '_ang', None) is None:
+            st = await standort_holen(self.hass)
+            if not st.get('ok'):
+                return self._nein(st.get('grund'))
+            if not isinstance(st.get('kennwerte'), dict):   # Zweitpruefer KANN 11: ohne Auskunft nie alles als leer zeigen (App zu alt oder gerade nicht lesbar)
+                return self._nein('Die App nennt die heutigen Angaben nicht. Bitte die App aktualisieren oder gleich noch einmal versuchen.')
+            KW = st['kennwerte']
+            S, KAT = self._an['S'], self._an['KAT']
+            antw = _rk.antworten_aus_plaetzen(S['plaetze'], S['geraete'])
+            h_ = _kern.heiz_aus_plaetzen(S['plaetze']) if getattr(_kern, 'HEIZ_WAHL', False) else []
+            if h_:
+                antw['heizung'] = _kern.heiz_wert(h_)[0]
+                antw[_kern.HEIZ_WAHL_ID] = ','.join(h_)
+            Q = [q for q in _kern.angaben(KAT, antw, S['wahl'], self._an.get('fehlt') or ()) if q['platz'] in S['plaetze']]
+            self._ang = (Q, KW)
+        Q, KW = self._ang
+        if not Q:
+            return self._fertig('F\u00fcr deine Anlage fragt die Einrichtung keine Angaben ab.')
+        jetzt = lambda q: (KW.get(q['platz']) or {}).get(q['kennwert'])
+        name = lambda q: '%s (%s bis %s)' % (q['text'], _kern._zahl_text(q['bereich'][0]), _kern._zahl_text(q['bereich'][1]))
+        fehler = {}
+        if user_input is not None:
+            neu, gr = {}, {}
+            for q in Q:
+                w = user_input.get(name(q))
+                if w in (None, ''):
+                    continue   # leer = unveraendert (ein Wert der Basis laesst sich hier nicht loeschen)
+                if isinstance(w, float) and w.is_integer():
+                    w = int(w)   # das Feld liefert 4.0 -- ganze Zahlen gehen ganz an die App (Personen, Liter)
+                if _kern.angabe_fehler(self._an['KAT'], q['platz'], q['kennwert'], w):
+                    fehler[name(q)] = 'zahl'
+                    continue
+                if q.get('gruppe'):
+                    gr.setdefault(q['gruppe'], []).append(q)
+                if w != jetzt(q):
+                    neu.setdefault(q['platz'], {})[q['kennwert']] = w
+            for g_, L_ in gr.items():   # wie die Einrichtung: von zwei Angaben einer Gruppe (Verbrauch) gilt eine -- die andere setzt die Steuerung nicht zurueck
+                if len(L_) > 1 and sum(1 for q in L_ if user_input.get(name(q)) != jetzt(q)) > 1:
+                    fehler['base'] = 'nur_eines'
+            for q in Q:   # Zweitpruefer SOLL 3: in einer Gruppe gilt die erste Angabe mit Wert (grundlast_w vor jahresverbrauch_kwh) -- eine spaetere zu aendern, waere wirkungslos
+                if q.get('gruppe') and q['kennwert'] in neu.get(q['platz'], {}):
+                    vor_ = next((x for x in Q if x.get('gruppe') == q['gruppe'] and jetzt(x) is not None), None)
+                    if vor_ is not None and vor_ is not q and Q.index(vor_) < Q.index(q):
+                        fehler[name(q)] = 'vorrang'
+            if not fehler:
+                if not neu:
+                    return self._fertig('Nichts ge\u00e4ndert.')
+                try:
+                    res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'kennwerte', 'kennwerte': neu, 'von': await self._von()})
+                except HomeAssistantError as x:
+                    return self._nein(x)
+                if res.get('ok') is False:
+                    return self._nein(res.get('grund') or res.get('befund') or res.get('fehler'))
+                txt = {(q['platz'], q['kennwert']): q['text'] for q in Q}
+                return self._fertig('\u2705 Gespeichert: %s.\nDer Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart.' % '; '.join(
+                    '%s = %s' % (txt[(p_, k_)], _kern._zahl_text(v_)) for p_, kv_ in neu.items() for k_, v_ in kv_.items()))
+        S_ = {}
+        for q in Q:
+            kf = {'mode': selector.NumberSelectorMode.BOX, 'step': 'any'}
+            if isinstance(q.get('einheit'), str) and q['einheit'].strip():
+                kf['unit_of_measurement'] = q['einheit']
+            v = jetzt(q)
+            S_[vol.Optional(name(q), description={'suggested_value': v} if v is not None else None)] = selector.NumberSelector(selector.NumberSelectorConfig(**kf))
+        ohne = [q for q in Q if jetzt(q) is None]
+        return self.async_show_form(step_id='anlage_angaben', data_schema=vol.Schema(S_), errors=fehler, description_placeholders={
+            'ohne': '\n'.join('- %s: %s' % (q['text'], q['folge']) for q in ohne) if ohne else 'Alle Angaben sind eingetragen.'})
 
     async def async_step_anlage_teil(self, user_input=None):
         """Einen Teil hinzufuegen: der Teil wird fuer diesen Nutzer vorgemerkt (rekonf, 10 min); "Neu konfigurieren" fragt dann nur ihn."""
@@ -1045,7 +1239,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         K, E, st = self._K, self._E, self._st
         ak = akku_einstellung(E)
         F = []
-        for z, frage in (('optimierung', ZIEL_OPT), ('netz_fuer_wp', ZIEL_NIE)):
+        for z, frage in (('optimierung', ZIEL_OPT), ('netz_fuer_wp', ZIEL_NIE)) + ((('wp_quelle', ZIEL_QUELLE),) if KONFIG_VOLL else ()):
             if NUR_MIT and getattr(self, '_plaetze', None) is not None and not any(p_ in self._plaetze for p_ in ZIEL_NUR_MIT.get(z, ())) and z in ZIEL_NUR_MIT:
                 continue   # NUR_MIT_V1: ohne Waermepumpe keine Frage nach ihrem Netzstrom
             W = ziel_werte(K, z)

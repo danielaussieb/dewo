@@ -286,7 +286,7 @@
       },
       "ziele": {
         "title": "Ziele des Hauses",
-        "description": "Diese drei Fragen gelten f\u00fcr das ganze Haus.\n\n{hinweise}"
+        "description": "Diese Fragen gelten f\u00fcr das ganze Haus.\n\n{hinweise}"
       },
       "ziele_netz": {
         "title": "W\u00e4rmepumpe: Strom aus dem Netz erlauben?",
@@ -355,11 +355,13 @@
         "description": "Was willst du \u00e4ndern?",
         "menu_options": {
           "anlage_wert": "\ud83d\udd01 Sensor austauschen",
-          "anlage_teil": "\u2795 Neues Ger\u00e4t oder neuen Anlagenteil hinzuf\u00fcgen"
+          "anlage_angaben": "\ud83d\udd22 Angaben zum Haus",
+          "anlage_teil": "\ud83e\udde9 Teil hinzuf\u00fcgen oder \u00e4ndern"
         },
         "menu_option_descriptions": {
           "anlage_wert": "Ein Messwert kommt k\u00fcnftig von einem anderen Sensor",
-          "anlage_teil": "Zum Beispiel W\u00e4rmepumpe, Akku, Wallbox"
+          "anlage_angaben": "Strompreis, Verbrauch, Warmwasser und andere Zahlen",
+          "anlage_teil": "Zum Beispiel W\u00e4rmepumpe, Akku, Wallbox \u2013 oder wie das Warmwasser warm wird und wer ein Ger\u00e4t stellt"
         }
       },
       "anlage_wert": {
@@ -377,11 +379,24 @@
         }
       },
       "anlage_teil": {
-        "title": "Was kommt dazu?",
-        "description": "W\u00e4hle den Teil. Danach fragt \u201eNeu konfigurieren\u201c nur ihn.",
+        "title": "Welchen Teil?",
+        "description": "W\u00e4hle den Teil, der dazukommt oder sich \u00e4ndert (z. B. wie das Warmwasser warm wird). Danach fragt \u201eNeu konfigurieren\u201c nur ihn \u2013 auch wer ihn stellt.",
         "data": {
           "teil": "Teil"
         }
+      },
+      "anlage_angaben": {
+        "title": "Angaben zum Haus",
+        "description": "Die Zahlen, die die Einrichtung abfragt. Leer lassen hei\u00dft: bleibt, wie es ist. Jede Zahl wird gepr\u00fcft.\n\nNoch ohne Angabe:\n{ohne}"
+      },
+      "aus": {
+        "title": "Ger\u00e4te schalten gerade selbst",
+        "description": "Diese Ger\u00e4te schalten gerade selbst: {geraete}.\n\nEin neuer Messwert oder Standort kann ihre Regeln ver\u00e4ndern. Darum m\u00fcssen sie daf\u00fcr kurz aus. Mit Ja schaltet die Steuerung sie aus, macht die \u00c4nderung und fragt danach, welche wieder an sollen.",
+        "data": {}
+      },
+      "wieder": {
+        "title": "Wieder einschalten?",
+        "description": "Die \u00c4nderung ist gespeichert. Diese Ger\u00e4te hast du daf\u00fcr ausgeschaltet. Angehakt hei\u00dft: wieder einschalten (die Steuerung pr\u00fcft jedes Ger\u00e4t)."
       }
     },
     "error": {
@@ -397,7 +412,9 @@
       "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00.",
       "anlage_leer": "Bitte einen Sensor w\u00e4hlen.",
       "anlage_hart": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen.",
-      "anlage_weich": "Bitte pr\u00fcfen (siehe oben). Passt es trotzdem, dieselbe Wahl noch einmal best\u00e4tigen."
+      "anlage_weich": "Bitte pr\u00fcfen (siehe oben). Passt es trotzdem, dieselbe Wahl noch einmal best\u00e4tigen.",
+      "nur_eines": "Bitte nur eine der beiden Angaben zum Verbrauch eintragen.",
+      "vorrang": "Gilt nicht, solange die Angabe dar\u00fcber eingetragen ist \u2013 bitte dort \u00e4ndern."
     },
     "abort": {
       "erledigt": "{text}",

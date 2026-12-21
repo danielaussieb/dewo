@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.36.0 (Integration) und 0.39.0 (App)
+
+- **Alles aus der Ersteinrichtung auch unter Konfigurieren:** Unter Anlage &auml;ndern &rarr; &bdquo;Angaben zum Haus&ldquo; stehen alle Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Verbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert und lassen sich einzeln &auml;ndern.
+- **Kein Abbruch mehr, wenn Ger&auml;te gerade schalten:** Sensor austauschen und Entwurf &uuml;bernehmen fragen mit den Ger&auml;tenamen, ob sie kurz aus sollen, und bieten danach an, sie wieder einzuschalten.
+- **W&auml;rmequelle der W&auml;rmepumpe** ist unter Ziele &auml;nderbar. &bdquo;Neu konfigurieren&ldquo; zeigt den heutigen Stand vorgew&auml;hlt. &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo; fragt nur den gew&auml;hlten Teil neu.
+- **Fernstart-Ger&auml;te testen:** Der Schalt-Test pr&uuml;ft nur lesend, ob Start-Knopf und Status da sind. Er dr&uuml;ckt den Knopf nie.
+- **Schneller nach einem Neustart:** Die App rechnet meist gleich nach dem Start einen Plan. Die Pause von mehreren Minuten entf&auml;llt.
+- **Rahmen f&uuml;rs Autoladen:** Die Anzeige sagt richtig, ob er l&auml;uft; seinen Test erneuert die App selbst.
+
 ## 1.35.1 (Integration) und 0.38.3 (App)
 
 - **Rahmen f&uuml;rs Autoladen testen:** Unter Konfigurieren &rarr; Ger&auml;te steht jetzt &bdquo;Rahmen f&uuml;rs Autoladen&ldquo; (der Rahmen, den die App evcc gibt), sobald die App ihn selbst f&uuml;hrt. Dort startest du seinen Schalt-Test; ist er bestanden, stellt die App den Rahmen.

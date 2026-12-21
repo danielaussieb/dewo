@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.38.3 (App) mit der Integration 1.35.1 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.39.0 (App) mit der Integration 1.36.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -183,8 +183,9 @@ daneben. Liegt im Konfigurationsordner der App schon eine Zugangsdatei (`evcc.js
 
 Konfigurieren &rarr; **&bdquo;Anlage &auml;ndern&ldquo;** &ndash; die Anlage sp&auml;ter anpassen, ohne alles neu einzurichten:
 
-- **&bdquo;Sensor austauschen&ldquo;**: Je Zeile siehst du den Teil der Anlage, den Messwert, den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Das geht nur, solange die App gerade nichts stellt.
-- **&bdquo;Neues Ger&auml;t oder neuen Anlagenteil hinzuf&uuml;gen&ldquo;**: W&auml;hle den Teil. Danach fragt &bdquo;Neu konfigurieren&ldquo; nur ihn ab.
+- **&bdquo;Sensor austauschen&ldquo;**: Je Zeile siehst du den Teil der Anlage, den Messwert, den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
+- **&bdquo;Angaben zum Haus&ldquo;**: alle Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Verbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
+- **&bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;**: W&auml;hle den Teil, zum Beispiel W&auml;rmepumpe, Akku, Wallbox, wie das Warmwasser warm wird oder wer ein Ger&auml;t stellt. Danach fragt &bdquo;Neu konfigurieren&ldquo; nur ihn ab, mit dem heutigen Stand vorgew&auml;hlt.
 
 ## Wer bekommt Meldungen?
 
