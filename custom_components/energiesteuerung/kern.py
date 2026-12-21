@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""kern.py -- KERN_HA_V19: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_n1.py) aus
+"""kern.py -- KERN_HA_V20: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_n1.py) aus
 werkzeug/einrichtung.py -- nicht von Hand aendern; das Gate (integration_gate.py) vergleicht jede Funktion und Konstante am Syntaxbaum mit
 dem Original. Einzige gezaehlte Abweichung: abschluss() setzt das Wegwerf-ANLAGE_DIR in _UMG statt in os.environ (in Home Assistant wird die
 Prozess-Umgebung nie geschrieben), und _A() gibt die mitgelieferte Kopie basis/anlage.py (byte-gleich mit LXC 107), deren ordner() auf
@@ -8,7 +8,7 @@ import json, math, os, re, shutil, tempfile, threading
 
 from .basis import anlage as _anlage
 
-KERN_VERSION = 'KERN_HA_V19'
+KERN_VERSION = 'KERN_HA_V20'
 _UMG = {}
 _STANDARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anlage')
 SPERRE = threading.Lock()
@@ -31,7 +31,7 @@ NORM_PAAR = ('netz.w',)   # NORM_WAHL_V1: diese Rolle darf aus zwei positiven We
 NORM_HINWEIS = {'pv.w': 'Mehrere Wechselrichter? W\u00e4hle alle \u2013 die Einrichtung z\u00e4hlt sie zusammen.',
                 'pv.heute_kwh': 'Mehrere Wechselrichter? W\u00e4hle alle Tagesz\u00e4hler \u2013 die Einrichtung z\u00e4hlt sie zusammen.',
                 'netz.w': 'Bezug und Einspeisung als zwei Werte? Feld leer lassen \u2013 im n\u00e4chsten Schritt fasst die Einrichtung beide zusammen.'}
-VERSION = 'EINRICHTUNG_V21'   # V21 (21.12.2026, Echtfall zweiter Standort): PREIS_WAHL_V1 -- jede Entity mit Preisreihe fuer heute (preis_quelle.kandidaten) oben im Preisfeld, gewaehlt still normierung reihe preis, geprueft an der normierten Reihe (Boersenpreis weich); WAERME_ZUERST_V1 -- Heizung und Warmwasser oben auf Stufe 1. V20 (GRIFFE_EINRICHTUNG_V1, 21.12.2026, nach Paket 29): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- wer stellt "ueber Home Assistant" (ha_profil) fuer hausakku und sg_ready (neue Frage adapter.sg_ready, Vorgabe eigen), je Griff Entity und Wert (griff_angebot/griff_frage/griff_befund), das Geraet am Ding des Platzes im Entwurf (griff_geraet); ohne ha_profil Entwurf gleich V19. V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+VERSION = 'EINRICHTUNG_V22'   # V22 (21.12.2026, Generalprobe 4a an echtem HA): HK_FRAGE_V1 -- die Heizkurve fragt Werte nur nach Ja auf ihre Frage (Vorgabe ja nur mit gefundener Kurve); ABSCHLUSS_KURZ_V1 -- Abschluss ohne Paketnamen, WP-Ziele nur mit WP. V21 (21.12.2026, Echtfall zweiter Standort): PREIS_WAHL_V1 -- jede Entity mit Preisreihe fuer heute (preis_quelle.kandidaten) oben im Preisfeld, gewaehlt still normierung reihe preis, geprueft an der normierten Reihe (Boersenpreis weich); WAERME_ZUERST_V1 -- Heizung und Warmwasser oben auf Stufe 1. V20 (GRIFFE_EINRICHTUNG_V1, 21.12.2026, nach Paket 29): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- wer stellt "ueber Home Assistant" (ha_profil) fuer hausakku und sg_ready (neue Frage adapter.sg_ready, Vorgabe eigen), je Griff Entity und Wert (griff_angebot/griff_frage/griff_befund), das Geraet am Ding des Platzes im Entwurf (griff_geraet); ohne ha_profil Entwurf gleich V19. V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
 ANGABEN_PFLICHT = (('netz', 'bezug_ct_kwh'), ('netz', 'grundlast_w'), ('netz', 'jahresverbrauch_kwh'))   # NUR_PFLICHT_V1 (20.12.2026): die Angaben, die die Einrichtung immer fragt -- ohne Preis plant die Steuerung nicht, ohne Verbrauch an einem neuen Standort erst nach Tagen (Folge in ANGABEN); die uebrigen nur unter Konfigurieren
 ANGABEN_HART = (('netz', 'bezug_ct_kwh'),)   # NUR_PFLICHT_V1: leer geht nicht (eine Zahl kennt jeder von der Rechnung); die Verbrauchsangabe darf nach einem zweiten Weiter leer bleiben
 FELD_HART = ('fehlt', 'domain', 'einheit', 'keine_zahl')   # PLAUSIBEL_V1: so ist der Wert sicher falsch -- das Feld nimmt ihn nicht
@@ -206,6 +206,11 @@ PREIS_WAHL = True   # PREIS_WAHL_V1 (EINRICHTUNG_V21, 21.12.2026, Echtfall zweit
 PREIS_ROLLE = 'preis.tibber'   # PREIS_WAHL_V1: die Rolle der Preisreihe (Tibber-Form)
 PREIS_TZ = None   # PREIS_WAHL_V1: Zeitzone fuer "heute" (die Integration setzt die von Home Assistant; sonst die des Prozesses)
 PREIS_GRUND = 'tr\u00e4gt eine Reihe von Strompreisen'   # PREIS_WAHL_V1: Grund im Angebot
+HK_FRAGE = True   # HK_FRAGE_V1 (EINRICHTUNG_V22, 21.12.2026, Generalprobe: eine Waermepumpe ohne Heizkurven-Werte in HA musste fuenf Heizkreis-Pflichten wegklicken): die Rollen der Heizkurve (Stellweg ohne Baustein) fallen nach einem Nein auf "Darf die Steuerung die Heizkurve verschieben?" weg (ohne Antwort wie bis V21; Vorbelegung ja nur mit gefundener Kurve). Rueckweg: sed -i 's/^HK_FRAGE = True/HK_FRAGE = False/' werkzeug/einrichtung.py (und kern.py neu bauen)
+HK_FRAGEN = (('heizkurve', 'frage.heizkurve', 'heizung', 'Darf die Steuerung die Heizkurve der Heizung verschieben?'),)   # HK_FRAGE_V1: (Stellweg, Frage-id, Knoten, Text); das Nebengebaeude hat keine Pflicht-Rolle der Kurve (leer lassen genuegt) -- ohne Frage
+HK_HINWEIS = 'Nur, wenn der Heizungsregler seine Heizkurve in Home Assistant zeigt (Kurvenpunkte, Vorlauf-Soll). Nein: keine Fragen zum Heizkreis.'   # HK_FRAGE_V1
+ABSCHLUSS_KURZ = True   # ABSCHLUSS_KURZ_V1 (EINRICHTUNG_V22, 21.12.2026, Generalprobe: der Abschluss nannte interne Paketnamen und WP-Ziele ohne WP): Hilfswerte ohne Vorlage nur als Zahl; Ziele nur, wenn der Dialog sie fragt (ZIEL_NUR_MIT). Rueckweg: sed -i 's/^ABSCHLUSS_KURZ = True/ABSCHLUSS_KURZ = False/' werkzeug/einrichtung.py (und kern.py neu bauen)
+ERSATZ_TEXT = 'Hilfswerte ohne eigenen Sensor (%d): die Steuerung rechnet sie selbst \u2013 kein Zutun n\u00f6tig.'
 
 
 def norm_wahl(KAT, k, art, quellen):
@@ -500,6 +505,10 @@ def stellweg_aus(KAT, antworten):
     AD = KAT.get('adapter') or {}
     an = {a for a, x in AD.items() if isinstance(x, dict) and x.get('baustein') is not None and stellt_selbst(KAT, a, antworten.get('adapter.' + a))}
     aus = {k for k, e in KAT['eintraege'].items() if e.get('adapter') in AD and (AD[e['adapter']] or {}).get('baustein') is not None and e['adapter'] not in an}
+    if HK_FRAGE:   # HK_FRAGE_V1: die Heizkurve nur nach einem Ja auf ihre Frage
+        for a_, fid_, _kn, _t in HK_FRAGEN:
+            if a_ in AD and (antworten or {}).get(fid_) == 'nein':   # ohne Antwort (alte Antworten, CLI-Raten) bleibt die Kurve wie bis V21
+                aus |= {k for k, e in KAT['eintraege'].items() if e.get('adapter') == a_}
     if GRIFFE_EINRICHTUNG and (antworten or {}).get('adapter.sg_ready') == 'ha_profil' and 'sg_ready' in griff_wege(KAT):   # GRIFFE_EINRICHTUNG_V1: die WP ueber ihre Integration -- der Kontakt ist aus (Werte-Seiten und Entwurf)
         aus |= {k for k, e in KAT['eintraege'].items() if e.get('adapter') == 'sg_ready' and set(e.get('domain') or []) - set(LESEN)}
     return aus
@@ -788,7 +797,7 @@ def _w_sensoren(Z, G):
     return sorted(L, key=lambda x: (x[1].lower(), x[0]))
 
 
-def einrichten(Z, G=None, antworten=None):
+def einrichten(Z, G=None, antworten=None, _raten=False):
     """Zustaende (wie basis.ha.HA.zustaende()) und optional der Geraete-Auszug -> {'fragen': [...], 'ohne_frage': [...], 'gruppen': {platz:
     nein|offen|ja}, 'antworten': {knoten: wert} (die Antworten, die der Entwurf annimmt), 'entwurf': anlage.json-Form, 'version'}. Rein, ohne I/O, liest
     den Standort nicht. EINRICHTUNG_V4: Fragen als Baum (BAUM), Werte je Gruppe, Geraete als eine Mehrfachwahl, entdoppelt. V5: antworten {knoten: wert}
@@ -856,7 +865,7 @@ def einrichten(Z, G=None, antworten=None):
     if ww_geraten and antworten.get('warmwasser') == 'wp' and antworten.get('puffer') == 'ja':   # BAUM_V2: die Puffer-Frage kommt nach dem Warmwasser
         antworten['warmwasser'] = 'heizung'
     if antworten_ein is None and erzw:   # BAUM_V2: die Annahme verneint einen Knoten mit Kandidaten -> genau so rechnen, wie der Dialog mit diesen Antworten rechnet (V5 gleich)
-        return einrichten(Z, G, dict(antworten))
+        return einrichten(Z, G, dict(antworten), True)   # HK_FRAGE_V1: auch hier gilt die geratene Vorbelegung der Fragen (Zweitpruefer E10 S3)
     if antworten_ein is not None:   # V5: die Antworten des Dialogs (gueltige Werte an gestellten Knoten) statt der besten Annahme
         _p0, _f0, gest = baum(antworten_ein)
         for kid, _el, _t, aw in BAUM:
@@ -890,6 +899,18 @@ def einrichten(Z, G=None, antworten=None):
                        'grund': 'Vorgabe SG-Ready-Kontakt', 'fest': True})
         w_ = (antworten_ein or {}).get('adapter.sg_ready')
         antworten['adapter.sg_ready'] = w_ if w_ in GRIFF_WP_FRAGE[1] else GRIFF_WP_FRAGE[1][0]
+    if HK_FRAGE:   # HK_FRAGE_V1: je Heizkurve eine Frage neben ihrem Knoten; Vorgabe ja nur, wenn mindestens die Haelfte der Pflicht-Rollen der Kurve einen Kandidaten mit zwei Woertern hat
+        for a_, fid_, kn_, txt_ in HK_FRAGEN:
+            x = AD.get(a_)
+            if not isinstance(x, dict) or kn_ not in vb_baum or not mit_baum.get(x.get('platz')):
+                continue
+            hr_ = [k for k, e in K.items() if e.get('adapter') == a_ and e.get('pflicht', True)]
+            vb_ = 'ja' if hr_ and 2 * sum(1 for k in hr_ if V.get(k) and _nw(V[k][0]) >= min(2, max(1, len(A._begriffe(K[k]))))) >= len(hr_) else 'nein'   # mindestens die Haelfte mit zwei Woertern (ein Wort trifft jeder Temperaturfuehler)
+            fragen.append({'id': fid_, 'stufe': 'steuerung', 'art': 'frage', 'platz': x['platz'], 'knoten': kn_, 'text': txt_, 'hinweis': HK_HINWEIS,
+                           'werte': ['nein', 'ja'], 'werte_text': [ANTWORT['nein'], ANTWORT['ja']], 'vorbelegung': vb_, 'grund': 'Kurve %s' % ('gefunden' if vb_ == 'ja' else 'nicht gefunden')})
+            w_ = (antworten_ein or {}).get(fid_)
+            if kn_ in baum(antworten)[2] and (w_ in ('nein', 'ja') or antworten_ein is None or _raten):   # eine gegebene Antwort; das CLI-Raten nimmt die Vorbelegung; ohne Antwort im Dialog keine (= wie bis V21)
+                antworten[fid_] = w_ if w_ in ('nein', 'ja') else vb_
     # V13: die Fragen ohne Rolle auf Stufe 2 -- Netzladen (FAEHIG_FRAGEN) und der zweite Schreiber je Stellglied (ZWEITER_STELLGLIEDER); Vorgabe nein, nie ja
     kn_von = lambda p_: next((kid for kid, _el, _t, aw in BAUM for _w, pl_, _f in aw if p_ in pl_), None)
     nur_ja = lambda fid_: (antworten_ein or {}).get(fid_) if (antworten_ein or {}).get(fid_) in ('nein', 'ja') else 'nein'
@@ -1499,7 +1520,7 @@ def abschluss_text(KAT, S, evcc=(), offen=()):
         L.append('Nicht angegeben: %s \u2013 %s.' % (q['text'], q['folge']))
     ov = [k for k in (S.get('ohne_vorlage') if isinstance(S.get('ohne_vorlage'), list) else []) if isinstance(k, str)]
     if ov:
-        L.append('Gibt es an deinem Standort nicht; die Steuerung rechnet mit einem Ersatz: %s.' % ', '.join('\u201e%s\u201c' % anzeige(KAT, k) for k in ov))
+        L.append(ERSATZ_TEXT % len(ov) if ABSCHLUSS_KURZ else 'Gibt es an deinem Standort nicht; die Steuerung rechnet mit einem Ersatz: %s.' % ', '.join('\u201e%s\u201c' % anzeige(KAT, k) for k in ov))   # ABSCHLUSS_KURZ_V1: interne Hilfswerte nur als Zahl
     if evcc:
         L.append(EVCC_HINWEIS)
     return L
@@ -2049,3 +2070,12 @@ def preis_befund(Z, eid):
         return [('boerse', eid, '%s: der Preis liegt heute im Mittel unter %d ct/kWh \u2013 das sieht nach dem reinen B\u00f6rsenpreis aus. Netzentgelt und Steuern fehlen dann, '
                  'die Planung wird ungenauer. Passt das trotzdem, noch einmal auf den Knopf unten' % (eid, int(getattr(m, 'NETTO_VERDACHT_CT', 10))))]
     return []
+
+
+def ziele_sichtbar(S):
+    """ABSCHLUSS_KURZ_V1: die Ziele des Entwurfs S, die der Dialog hier fragt (ein Ziel aus ZIEL_NUR_MIT nur mit einem seiner Plaetze) -> {ziel: wert}. Rein."""
+    Z = S.get('ziele') if isinstance(S.get('ziele'), dict) else {}
+    if not ABSCHLUSS_KURZ:
+        return dict(Z)
+    pl = {d.get('platz') for d in S.get('dinge') or [] if isinstance(d, dict)}
+    return {z: w for z, w in Z.items() if z not in ZIEL_NUR_MIT or any(p in pl for p in ZIEL_NUR_MIT[z])}

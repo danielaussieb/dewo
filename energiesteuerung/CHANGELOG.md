@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.37.0
+
+- Die Einrichtung fragt jetzt, ob die Steuerung die Heizkurve der Heizung verschieben darf. Das geht nur, wenn der Heizungsregler seine Kurve in Home Assistant zeigt. Bei &bdquo;Nein&ldquo; entfallen alle Fragen zur Heizkurve; im Zweifel w&auml;hlst du &bdquo;Nein&ldquo;.
+- Die Zusammenfassung am Ende der Einrichtung ist k&uuml;rzer: Hilfswerte stehen dort nur noch als Anzahl, Ziele der W&auml;rmepumpe nur, wenn es eine gibt.
+
 ## 0.36.0
 
 - Im Preisfeld der Einrichtung stehen jetzt auch Entities oben, die die Preise f&uuml;r mehrere Stunden auf einmal liefern. Die App rechnet diese Preise selbst um. Sieht ein Preis nach reinem B&ouml;rsenpreis aus (im Mittel unter 10 ct), w&auml;hlt die Einrichtung ihn nicht von selbst vor und weist einmal darauf hin, denn Netzentgelt und Steuern fehlen dann in der Planung.

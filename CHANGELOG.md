@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.34.0 (Integration) und 0.37.0 (App)
+
+- **Heizkurve als Frage:** Die Einrichtung fragt, ob die Steuerung die Heizkurve der Heizung verschieben darf. Das geht nur, wenn der Heizungsregler seine Kurve in Home Assistant zeigt. Bei &bdquo;Nein&ldquo; entfallen alle Fragen zur Heizkurve. Im Zweifel w&auml;hlst du &bdquo;Nein&ldquo;. Findet die Einrichtung keine Heizkurve, steht &bdquo;Nein&ldquo; schon da, sonst w&auml;hlst du selbst. Unter &bdquo;Neu konfigurieren&ldquo; steht &bdquo;Ja&ldquo;, wenn die Heizkurve schon eingerichtet ist.
+- **K&uuml;rzere Zusammenfassung:** Am Ende der Einrichtung stehen Hilfswerte nur noch als Anzahl, Ziele der W&auml;rmepumpe nur, wenn es eine W&auml;rmepumpe gibt.
+
 ## 1.33.0 (Integration) und 0.36.0 (App)
 
 - **Nach einem Update:** Wurde die Integration aktualisiert, Home Assistant aber nicht neu gestartet, l&auml;uft noch der alte Stand. Die Einrichtung (auch &bdquo;Neu konfigurieren&ldquo;) bricht dann ab und bittet, Home Assistant neu zu starten. Bisher erschienen dann leere oder falsche Texte. Das gilt f&uuml;r k&uuml;nftige Updates ab dieser Fassung; im Men&uuml; &bdquo;Konfigurieren&ldquo; gibt es den Hinweis noch nicht.

@@ -521,6 +521,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     w_ = next((w for w in f_['werte'] if _kern.stellt_selbst(self._KAT, f_['adapter'], w)), None)
                     if w_ is not None:
                         self._antw[f_['id']] = w_
+            for a_, fid_, _kn, _t in (getattr(_kern, 'HK_FRAGEN', ()) if getattr(_kern, 'HK_FRAGE', False) else ()):   # HK_FRAGE_V1: traegt der Standort Rollen der Heizkurve, steht ihre Frage auf ja -- sonst fielen sie still aus dem Entwurf
+                if fid_ not in self._antw and any(K_.get(k, {}).get('adapter') == a_ and v not in (None, '', []) for k, v in S['wahl'].items()):
+                    self._antw[fid_] = 'ja'
             self._wahl.update(_rekonf.wahl_vor(S, self._Z))
             self._geraete_vor = list(S['geraete'])
             self._geraete_platz = dict(S['geraete_platz'])
@@ -1581,7 +1584,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         nb = sum(1 for k, w in self._wahl.items() if w not in (None, '', []) and k not in {o['rolle'] for o in self._E['ohne_frage']}
                  and k in K and (K[k].get('platz'), K[k].get('feld')) in drin)
         zus = '%d Teile im Haus \u00b7 %d Werte zugeordnet, davon %d von dir best\u00e4tigt \u00b7 Ziel: %s' % (
-            len(E['dinge']), nr, nb, ', '.join('%s %s' % (_kern.anzeige(self._KAT, k).split('?', 1)[0] + '?', wert_anzeige(self._KAT, k, v)) for k, v in sorted(E['ziele'].items())) or '-')   # V9
+            len(E['dinge']), nr, nb, ', '.join('%s %s' % (_kern.anzeige(self._KAT, k).split('?', 1)[0] + '?', wert_anzeige(self._KAT, k, v)) for k, v in sorted(_kern.ziele_sichtbar(E).items())) or '-')   # V9; ABSCHLUSS_KURZ_V1: WP-Ziele nur mit WP
         pr = ['Pr\u00fcfung des Standorts: %s' % ('in Ordnung' if not AB['pruefe'] else '%d Befunde' % len(AB['pruefe']))]
         schwer = lambda x: 0 if ('keine Zuordnung' in x or x.startswith('Baustein') or 'dieselbe Entity' in x) else 1   # V8 (Pruefer Gegner Nacht 9): die schweren zuerst
         pb = sorted(AB['pruefe'], key=schwer)
