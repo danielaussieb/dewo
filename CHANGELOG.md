@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.35.1 (Integration) und 0.38.3 (App)
+
+- **Rahmen f&uuml;rs Autoladen testen:** Unter Konfigurieren &rarr; Ger&auml;te steht jetzt &bdquo;Rahmen f&uuml;rs Autoladen&ldquo; (der Rahmen, den die App evcc gibt), sobald die App ihn selbst f&uuml;hrt. Dort startest du seinen Schalt-Test; ist er bestanden, stellt die App den Rahmen.
+- **Wartungsfassung der App:** Am Programm &auml;ndert sich nichts. Beim Update wird der Standort neu eingerichtet.
+
 ## 1.35.0 (Integration) und 0.38.2 (App)
 
 - **Fehlerbehebung:** Der erste Stellweg-Test, den die App selbst f&auml;hrt, legte einen Ordner f&uuml;r seine Berichte an. Die Schutzpr&uuml;fung vor jedem Planlauf hielt ihn f&uuml;r einen fremden Test-Rest, und es entstand kein Plan mehr. Dieser Ordner gilt jetzt als eigener; alles andere pr&uuml;ft sie wie bisher.

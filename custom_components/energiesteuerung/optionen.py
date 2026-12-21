@@ -1,5 +1,8 @@
 # -*- coding: ascii -*-
-"""optionen.py -- OPTIONEN_V8 (19.12.2026, Paket 20c, manifest 1.22.0): ZUGANG_APP_V1 (Schritt zugaenge), MELDER_ZIELE (Schritt meldungen), NUR_MIT_V1
+"""optionen.py -- OPTIONEN_V9 RAHMEN_GERAET_V1 (21.12.2026, Paket 37, manifest 1.35.1; Schalter RAHMEN_GERAET, Rueckweg sed auf False -- dann wie V8):
+Konfigurieren -> Geraete fuehrt den Rahmen fuer evcc, wenn der Motor ihn mit Steller eigen meldet (Feld evcc_rahmen ohne verwaist und
+schutz.stellwege.evcc_rahmen) als "Rahmen fuers Autoladen"; einzige Handlung: Stellweg-Test (POST /api/v1/stellweg_test, der Motor prueft Steller und scharf selbst).
+optionen.py -- OPTIONEN_V8 (19.12.2026, Paket 20c, manifest 1.22.0): ZUGANG_APP_V1 (Schritt zugaenge), MELDER_ZIELE (Schritt meldungen), NUR_MIT_V1
 (Einstellungen und Ziele nur, wo sie wirken), NACH_PREIS_V1; Rueckwege je Schalter unten.
 optionen.py -- OPTIONEN_V7 ERNEUERN_APP_V1 (19.12.2026, Paket 20b, manifest 1.21.0; Schalter ERNEUERN, Rueckweg sed auf False -- dann wie V6):
   ERNEUERN_APP_V1 der Schalt-Test geht auch an einem eingeschalteten Geraet (POST /api/v1/stellweg_test mit erneuern: der Treiber der App
@@ -93,6 +96,8 @@ AKTIONEN = ('selbsttest', 'stellweg_test', 'scharf_an', 'scharf_aus', 'entfernen
 DAUER_SCHALTER_MIN = 3   # = werkzeug/geraet_probe.py DAUER_SCHALTER_MIN
 DAUER_ZAHL_MIN = 4       # = werkzeug/geraet_probe.py DAUER_ZAHL_MIN
 STELLER_APP = 'ha_profil'
+RAHMEN_GERAET = True   # RAHMEN_GERAET_V1 (1.35.1). Rueckweg: sed -i 's/^RAHMEN_GERAET = True/RAHMEN_GERAET = False/' optionen.py
+RAHMEN_SW, RAHMEN_NAME, STELLER_EIGEN = 'evcc_rahmen', 'Rahmen f\u00fcrs Autoladen', 'eigen'   # Name ohne Fachwort (laien_gate: evcc nur im Schritt zugaenge)
 QUELLE_TEXT = {'app': 'hier eingestellt', 'rolle': 'aus Home Assistant', 'vorgabe': 'Vorgabe'}
 GERAET_FRAGE = 'Welches Ger\u00e4t?'
 GRUPPE_FRAGE = 'Welche Einstellungen?'
@@ -265,6 +270,13 @@ def geraete_wahl(zustand, standort):
         pr_ = _d(e.get('probe'))
         if PROBE_ANZEIGE and _d(pr_.get('kanal')).get('phase') in PROBE_PHASEN_ANZEIGE and isinstance(pr_.get('klartext'), str) and pr_['klartext'].strip():
             out[-1]['probe'] = pr_['klartext'].strip()[:120]   # PROBE_ANZEIGE_V1
+    if RAHMEN_GERAET:   # RAHMEN_GERAET_V1: der Rahmen fuer evcc (Steller eigen) -- nur sein Stellweg-Test
+        r_ = _d(_d(_d(zustand).get('evcc_rahmen')).get(RAHMEN_SW))
+        s_ = _d(_d(_d(_d(zustand).get('schutz')).get('stellwege')).get(RAHMEN_SW))
+        if r_ and not r_.get('verwaist') and s_ and not any(x['stellweg'] == RAHMEN_SW for x in out):
+            t_ = _d(s_.get('test'))
+            out.append({'stellweg': RAHMEN_SW, 'id': RAHMEN_SW, 'name': RAHMEN_NAME, 'quelle': 'basis', 'scharf': s_.get('stellt_hier') is True,
+                        'steller': STELLER_EIGEN, 'profil': False, 'zahl': False, 'test': 'bestanden' if t_.get('bestanden_am') else 'keiner', 'block': None})
     return out
 
 
@@ -280,6 +292,8 @@ def geraet_label(x):
 def aktionen(x):
     """ein Eintrag aus geraete_wahl -> die Handlungen, die gehen (Reihenfolge AKTIONEN). Steller der App (ha_profil) fuer Test und Selbsttest; die
     Waermepumpe (Profil) bekommt keinen Selbsttest hier; Entfernen und Werte aendern nur fuer Geraete aus der App, nur aus."""
+    if RAHMEN_GERAET and x.get('stellweg') == RAHMEN_SW and x.get('steller') == STELLER_EIGEN:   # RAHMEN_GERAET_V1: nur der Test (scharf: Marker nach bestandenem Test)
+        return ['stellweg_test']
     A = []
     app = x.get('steller') == STELLER_APP
     if app and x['scharf'] and not x['profil']:
@@ -918,6 +932,9 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             return self._nein('Der Schalt-Test geht nur, solange das Ger\u00e4t nicht eingeschaltet ist.')
 
         async def los():
+            if x.get('steller') == STELLER_EIGEN:   # RAHMEN_GERAET_V1: der Motor prueft scharf und Steller; erneuert sich danach selbst
+                return await self._senden(PFAD_STELLWEG_TEST, {'stellweg': x['stellweg'], 'erneuern': bool(x['scharf']), 'von': await self._von()},
+                                          'Schalt-Test von %s gestartet (einige Minuten). Ist er bestanden, stellt die App den Rahmen danach selbst.' % x['name'])
             if x['scharf']:   # ERNEUERN_APP_V1
                 return await self._senden(PFAD_STELLWEG_TEST, {'stellweg': x['stellweg'], 'erneuern': True, 'von': await self._von()},
                                           'Schalt-Test von %s gestartet. Das Ger\u00e4t pausiert dabei kurz und schaltet danach wieder nach Plan.' % x['name'])

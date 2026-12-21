@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.3
+
+- Wartungsfassung ohne &Auml;nderung am Programm: Beim Update wird der Standort neu eingerichtet.
+
 ## 0.38.2
 
 - Fehlerbehebung: Der Berichtsordner der App-eigenen Stellweg-Tests sperrt den Planlauf nicht mehr (seit dem ersten Test gab es keinen Plan).
