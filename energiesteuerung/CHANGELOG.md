@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.38.2
+
+- Fehlerbehebung: Der Berichtsordner der App-eigenen Stellweg-Tests sperrt den Planlauf nicht mehr (seit dem ersten Test gab es keinen Plan).
+
 ## 0.38.1
 
 - Wartungsfassung ohne &Auml;nderung am Programm: Beim Update wird der Standort neu eingerichtet, damit die App den Rahmen f&uuml;r evcc f&uuml;hren kann (scharf erst nach dem Stellweg-Test).

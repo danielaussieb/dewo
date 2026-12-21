@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.35.0 (Integration) und 0.38.2 (App)
+
+- **Fehlerbehebung:** Der erste Stellweg-Test, den die App selbst f&auml;hrt, legte einen Ordner f&uuml;r seine Berichte an. Die Schutzpr&uuml;fung vor jedem Planlauf hielt ihn f&uuml;r einen fremden Test-Rest, und es entstand kein Plan mehr. Dieser Ordner gilt jetzt als eigener; alles andere pr&uuml;ft sie wie bisher.
+
 ## 1.35.0 (Integration) und 0.38.1 (App)
 
 - **Wartungsfassung:** Am Programm der App &auml;ndert sich nichts. Die neue Fassung richtet beim Update den Standort neu ein, damit der Rahmen f&uuml;r evcc dort von der App gef&uuml;hrt werden kann. Scharf wird er erst nach seinem Stellweg-Test.
