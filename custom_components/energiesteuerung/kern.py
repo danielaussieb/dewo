@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""kern.py -- KERN_HA_V17: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py, Bau bau/norm_wahl) aus
+"""kern.py -- KERN_HA_V18: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_n1.py) aus
 werkzeug/einrichtung.py -- nicht von Hand aendern; das Gate (integration_gate.py) vergleicht jede Funktion und Konstante am Syntaxbaum mit
 dem Original. Einzige gezaehlte Abweichung: abschluss() setzt das Wegwerf-ANLAGE_DIR in _UMG statt in os.environ (in Home Assistant wird die
 Prozess-Umgebung nie geschrieben), und _A() gibt die mitgelieferte Kopie basis/anlage.py (byte-gleich mit LXC 107), deren ordner() auf
@@ -8,7 +8,7 @@ import json, math, os, re, shutil, tempfile, threading
 
 from .basis import anlage as _anlage
 
-KERN_VERSION = 'KERN_HA_V17'
+KERN_VERSION = 'KERN_HA_V18'
 _UMG = {}
 _STANDARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anlage')
 SPERRE = threading.Lock()
@@ -31,7 +31,7 @@ NORM_PAAR = ('netz.w',)   # NORM_WAHL_V1: diese Rolle darf aus zwei positiven We
 NORM_HINWEIS = {'pv.w': 'Mehrere Wechselrichter? W\u00e4hle alle \u2013 die Einrichtung z\u00e4hlt sie zusammen.',
                 'pv.heute_kwh': 'Mehrere Wechselrichter? W\u00e4hle alle Tagesz\u00e4hler \u2013 die Einrichtung z\u00e4hlt sie zusammen.',
                 'netz.w': 'Bezug und Einspeisung als zwei Werte? Feld leer lassen \u2013 im n\u00e4chsten Schritt fasst die Einrichtung beide zusammen.'}
-VERSION = 'EINRICHTUNG_V19'   # V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+VERSION = 'EINRICHTUNG_V20'   # V20 (GRIFFE_EINRICHTUNG_V1, 21.12.2026, nach Paket 29): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- wer stellt "ueber Home Assistant" (ha_profil) fuer hausakku und sg_ready (neue Frage adapter.sg_ready, Vorgabe eigen), je Griff Entity und Wert (griff_angebot/griff_frage/griff_befund), das Geraet am Ding des Platzes im Entwurf (griff_geraet); ohne ha_profil Entwurf gleich V19. V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
 ANGABEN_PFLICHT = (('netz', 'bezug_ct_kwh'), ('netz', 'grundlast_w'), ('netz', 'jahresverbrauch_kwh'))   # NUR_PFLICHT_V1 (20.12.2026): die Angaben, die die Einrichtung immer fragt -- ohne Preis plant die Steuerung nicht, ohne Verbrauch an einem neuen Standort erst nach Tagen (Folge in ANGABEN); die uebrigen nur unter Konfigurieren
 ANGABEN_HART = (('netz', 'bezug_ct_kwh'),)   # NUR_PFLICHT_V1: leer geht nicht (eine Zahl kennt jeder von der Rechnung); die Verbrauchsangabe darf nach einem zweiten Weiter leer bleiben
 FELD_HART = ('fehlt', 'domain', 'einheit', 'keine_zahl')   # PLAUSIBEL_V1: so ist der Wert sicher falsch -- das Feld nimmt ihn nicht
@@ -169,6 +169,37 @@ STELLEN_ABLAUF_S = 300       # V14: Vorbelegung des Ablaufs (wie die Vorgabe des
 STELLEN_SCHALTER = (('aus', 'off', 'aus'), ('an', 'on', 'an'))   # V14: (Wort, Ziel, Text) eines Schalters; Vorbelegung des Normalzustands = das erste (aus)
 STELLEN_GRUND = 'Stellen: nie vorgewaehlt'
 NORM_EINRICHTUNG = True   # NORM_EINRICHTUNG_V1 (EINRICHTUNG_V18): eine gewaehlte Entity mit umrechenbarer Einheit bekommt still eine normierung im Entwurf. Rueckweg: sed -i 's/^NORM_EINRICHTUNG = True/NORM_EINRICHTUNG = False/' werkzeug/einrichtung.py (und kern.py neu bauen)
+GRIFFE_EINRICHTUNG = True   # GRIFFE_EINRICHTUNG_V1 (EINRICHTUNG_V20, 21.12.2026): Hausakku (Vorlage hausakku_ha) und Waermepumpe (waermepumpe_integration) ueber die Entities ihrer Integration -- wer stellt: "ueber Home Assistant", dann je Griff eine Entity und ihr Wert; das Geraet steht am Ding des Platzes im Entwurf. Rueckweg: sed -i 's/^GRIFFE_EINRICHTUNG = True/GRIFFE_EINRICHTUNG = False/'
+GRIFF_VORLAGE = {'hausakku': 'hausakku_ha', 'sg_ready': 'waermepumpe_integration'}   # GRIFFE_EINRICHTUNG_V1: Stellweg (adapter) -> Vorlage des Katalogs (schalten art akku bzw. wp)
+GRIFF_PLATZ = {'hausakku': 'hausakku', 'sg_ready': 'waermepumpe'}
+GRIFF_STELLER_TEXT = {'hausakku': 'Diese Steuerung, \u00fcber die Einstellungen des Akkus in Home Assistant', 'sg_ready': 'Diese Steuerung, \u00fcber die Integration der W\u00e4rmepumpe in Home Assistant'}
+GRIFF_WP_FRAGE = ('Wie schaltet die Steuerung die W\u00e4rmepumpe?', ['eigen', 'ha_profil'], ['\u00dcber den SG-Ready-Kontakt', '\u00dcber ihre Integration in Home Assistant (zum Beispiel Soll-Temperatur anheben)'])
+GRIFF_FELDER = {   # GRIFFE_EINRICHTUNG_V1: je Stellweg die Felder (Griff, Platz in der Liste, Text, Domains, Pflicht) -- Pflicht 'sperren' haengt am Ziel (griff_pflicht)
+    'hausakku': (('halten', 0, 'Entladen stoppen', ('number', 'input_number', 'select', 'input_select', 'switch', 'input_boolean'), False),
+                 ('entladen_grenze', 0, 'Entladen begrenzen (Zahl)', ('number', 'input_number'), False),
+                 ('nicht_laden', 0, 'Laden stoppen', ('number', 'input_number', 'select', 'input_select', 'switch', 'input_boolean'), False),
+                 ('laden_grenze', 0, 'Laden begrenzen (Zahl)', ('number', 'input_number'), False),
+                 ('netzladen', 0, 'Aus dem Netz laden: Ladeleistung (Zahl)', ('number', 'input_number'), False),
+                 ('netzladen', 1, 'Aus dem Netz laden: Betriebsart dazu (nur wenn n\u00f6tig)', ('select', 'input_select', 'switch', 'input_boolean'), False)),
+    'sg_ready': (('anheben', 0, 'Bei Sonnenstrom anheben', ('climate', 'water_heater', 'number', 'input_number', 'select', 'input_select', 'switch', 'input_boolean'), True),
+                 ('sperren', 0, 'Sperren, wenn kein Netzstrom', ('climate', 'water_heater', 'number', 'input_number', 'select', 'input_select', 'switch', 'input_boolean'), False))}
+GRIFF_W = ('entladen_grenze', 'laden_grenze', 'netzladen')   # GRIFFE_EINRICHTUNG_V1: an einer Zahl dieser Griffe steht die Leistung der Zeile ($w); gleich basis.anlage AKKU_GRIFF_W
+GRIFF_EINHEIT_W = {'W': 'W', 'kW': 'kW', 'MW': 'MW', '%': '%', 'A': 'A'}   # GRIFFE_EINRICHTUNG_V1: die Einheiten einer Leistungs-Zahl ($w); % braucht nenn_w, A braucht spannung_v
+GRIFF_PLUS = {'anheben': 3, 'sperren': -5}   # GRIFFE_EINRICHTUNG_V1: Vorschlag in K (Soll-Temperatur bzw. Zahl der Waermepumpe)
+GRIFF_SCHALTER = {'anheben': 'on', 'sperren': 'off'}   # Akku-Griffe: Schalter an (z. B. "Entladen sperren")
+GRIFF_WORTE = {   # GRIFFE_EINRICHTUNG_V1: Woerter fuer die Reihenfolge der Vorschlaege (entity_id und Name, klein); gegen = nach hinten
+    ('halten', 0): ('entlad|discharg', 'grenz|limit|reserve|min_soc|minimum|hold|halten|modus|mode'),
+    ('entladen_grenze', 0): ('entlad|discharg', 'grenz|limit|max|leistung|power|strom|current'),
+    ('nicht_laden', 0): ('lad|charg', 'grenz|limit|sperr|disable|stop|modus|mode'),
+    ('laden_grenze', 0): ('lad|charg', 'grenz|limit|max|leistung|power|strom|current'),
+    ('netzladen', 0): ('netz|grid|force|zwang', 'lad|charg|leistung|power'),
+    ('netzladen', 1): ('modus|mode|betrieb|ems|work', 'netz|grid|force|zwang|lad|charg'),
+    ('anheben', 0): ('soll|target|temperatur|temperature|heiz|heat|komfort|comfort|warmwasser|dhw|sg', 'wp|waermepumpe|w\u00e4rmepumpe|heatpump|heat_pump'),
+    ('sperren', 0): ('soll|target|temperatur|temperature|sperr|block|eco|absenk|aus|off', 'wp|waermepumpe|w\u00e4rmepumpe|heatpump|heat_pump')}
+GRIFF_GEGEN = {'hausakku': 'auto|car|ev_|wallbox|evcc|ladepunkt|loadpoint|fahrzeug|vehicle', 'sg_ready': 'pool|sauna|auto|car|wallbox'}
+GRIFF_HART = ('fehlt', 'domain', 'option', 'bereich_hart', 'kein_griff', 'pflicht', 'einheit', 'angabe')   # GRIFFE_EINRICHTUNG_V1: so geht der Griff nie
+GRIFF_WEICH = ('kein_wert', 'plus_gross', 'plus_einheit', 'doppelt')
+GRIFF_TEMP = ('\u00b0C', '\u00b0F', 'K', None)   # plus an einer Zahl in diesen Einheiten ist eine Temperatur (ohne Einheit: kein Hinweis)   # einmal zeigen, ein zweites Weiter mit derselben Wahl nimmt es
 
 
 def norm_wahl(KAT, k, art, quellen):
@@ -459,7 +490,10 @@ def stellweg_aus(KAT, antworten):
     (er wird nicht gefragt). V12: 'ja' = der Steller der Vorgabe (stellt_selbst)."""
     AD = KAT.get('adapter') or {}
     an = {a for a, x in AD.items() if isinstance(x, dict) and x.get('baustein') is not None and stellt_selbst(KAT, a, antworten.get('adapter.' + a))}
-    return {k for k, e in KAT['eintraege'].items() if e.get('adapter') in AD and (AD[e['adapter']] or {}).get('baustein') is not None and e['adapter'] not in an}
+    aus = {k for k, e in KAT['eintraege'].items() if e.get('adapter') in AD and (AD[e['adapter']] or {}).get('baustein') is not None and e['adapter'] not in an}
+    if GRIFFE_EINRICHTUNG and (antworten or {}).get('adapter.sg_ready') == 'ha_profil' and 'sg_ready' in griff_wege(KAT):   # GRIFFE_EINRICHTUNG_V1: die WP ueber ihre Integration -- der Kontakt ist aus (Werte-Seiten und Entwurf)
+        aus |= {k for k, e in KAT['eintraege'].items() if e.get('adapter') == 'sg_ready' and set(e.get('domain') or []) - set(LESEN)}
+    return aus
 
 
 def baum(antworten):
@@ -534,7 +568,7 @@ def baum_luecken(antworten):
     return L
 
 
-def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), schaltbar=(), text=None, angabe=None, vorlage_ohne=(), stellen=(), geraete=None, zustaende=None):
+def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), schaltbar=(), text=None, angabe=None, vorlage_ohne=(), stellen=(), geraete=None, zustaende=None, griffe=None, geraet_alt=None):
     """EINRICHTUNG_V4: Antworten -> Standort in der Form von anlage.json (ANLAGE_V9), ohne die Marke 'entwurf' (die setzen --aus und die Integration).
     Eine Wahrheit fuer CLI (einrichten: alle Vorbelegungen) und Integration (die Antworten im Dialog). antworten = {knoten: wert}, wahl = {rolle: entity |
     [entity]}, verbraucher = [{'entity', 'platz' (ein Platz der Art verbraucher oder None), 'text'}] in Reihenfolge, schaltbar = Entities mit Schalter am
@@ -556,6 +590,8 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
     pl_baum, faehig, _g = baum(antworten)
     faehig = set(faehig) | faehig_fragen(antworten, pl_baum)   # V13 NETZLADEN_FRAGE_V1
     sw_aus = stellweg_aus(KAT, antworten)   # V6
+    if GRIFFE_EINRICHTUNG and antworten.get('adapter.sg_ready') == 'ha_profil' and 'sg_ready' in griff_wege(KAT):   # GRIFFE_EINRICHTUNG_V1: ueber die Integration -- der Kontakt entfaellt
+        sw_aus = set(sw_aus) | {k for k, e in K.items() if e.get('adapter') == 'sg_ready' and set(e.get('domain') or []) - set(LESEN)}
     kw_baum = baum_kennwerte(antworten, pl_baum)   # BAUM_V2
     sb = set(schaltbar)
     vp, rest = {}, []
@@ -620,6 +656,12 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
         if s not in ('ja', 'nein', 'niemand') and not stellt_selbst(KAT, a, s) and AD[a].get('platz') in da:
             SW[a] = s
     SW.update(SWD)   # V14
+    if GRIFFE_EINRICHTUNG and antworten.get('adapter.sg_ready') == 'ha_profil' and 'sg_ready' in griff_wege(KAT) and GRIFF_PLATZ['sg_ready'] in da:   # GRIFFE_EINRICHTUNG_V1
+        SW['sg_ready'] = 'ha_profil'
+    for a_, G_ in sorted((griffe or {}).items()) if GRIFFE_EINRICHTUNG else ():   # GRIFFE_EINRICHTUNG_V1: das Geraet am Ding seines Platzes (nur mit Steller ha_profil)
+        d_ = next((d for d in D if d['platz'] == GRIFF_PLATZ.get(a_)), None)
+        if d_ is not None and a_ in griff_wege(KAT) and SW.get(a_) == 'ha_profil' and isinstance(G_, dict):
+            d_['geraet'] = griff_geraet(a_, G_, (geraet_alt or {}).get(a_))
     if SWD and geraete is not None:   # STELLEN_SPERRE_V1
         S['stellen_sperre'] = _A().stellen_sperre(D, geraete, KAT)
     if SW:
@@ -829,6 +871,13 @@ def einrichten(Z, G=None, antworten=None):
             antworten['adapter.' + a] = steller(KAT, a, antworten_ein.get('adapter.' + a))
         else:
             antworten['adapter.' + a] = w_a[0] if vb_a == 'nein' else steller(KAT, a, 'ja')
+    if 'sg_ready' in griff_wege(KAT) and mit_baum.get(GRIFF_PLATZ['sg_ready']) and GRIFF_PLATZ['sg_ready'] in baum(antworten)[0]:   # GRIFFE_EINRICHTUNG_V1: die Waermepumpe ueber den Kontakt oder ueber ihre Integration -- nur, wenn der Baum sie traegt
+        kn = next((kid for kid, _el, _t, aw in BAUM for _w, pl_, _f in aw if GRIFF_PLATZ['sg_ready'] in pl_), None)
+        fragen.append({'id': 'adapter.sg_ready', 'stufe': 'steuerung', 'art': 'adapter', 'adapter': 'sg_ready', 'platz': GRIFF_PLATZ['sg_ready'], 'knoten': kn,
+                       'text': GRIFF_WP_FRAGE[0], 'werte': list(GRIFF_WP_FRAGE[1]), 'werte_text': list(GRIFF_WP_FRAGE[2]), 'vorbelegung': GRIFF_WP_FRAGE[1][0],
+                       'grund': 'Vorgabe SG-Ready-Kontakt', 'fest': True})
+        w_ = (antworten_ein or {}).get('adapter.sg_ready')
+        antworten['adapter.sg_ready'] = w_ if w_ in GRIFF_WP_FRAGE[1] else GRIFF_WP_FRAGE[1][0]
     # V13: die Fragen ohne Rolle auf Stufe 2 -- Netzladen (FAEHIG_FRAGEN) und der zweite Schreiber je Stellglied (ZWEITER_STELLGLIEDER); Vorgabe nein, nie ja
     kn_von = lambda p_: next((kid for kid, _el, _t, aw in BAUM for _w, pl_, _f in aw if p_ in pl_), None)
     nur_ja = lambda fid_: (antworten_ein or {}).get(fid_) if (antworten_ein or {}).get(fid_) in ('nein', 'ja') else 'nein'
@@ -1031,7 +1080,7 @@ def einrichten(Z, G=None, antworten=None):
     # V12 wer stellt: das Angebot je Stellweg-Frage, gerechnet am Entwurf mit dieser Antwort (zuerst die Stellwege, die nur evcc stellen kann: an ihnen haengt,
     #   ob evcc anderswo angeboten wird); eine Antwort ausserhalb des Angebots gilt als der erste Wert (niemand) -- nie still ein anderer Steller
     nur_evcc = evcc_wege(KAT)
-    for f in sorted([f for f in fragen if f.get('art') == 'adapter'], key=lambda f: (f['adapter'] not in nur_evcc, f['adapter'])):
+    for f in sorted([f for f in fragen if f.get('art') == 'adapter' and not f.get('fest')], key=lambda f: (f['adapter'] not in nur_evcc, f['adapter'])):
         f['werte'], f['werte_text'] = steller_angebot(Z, KAT, antworten, ziele, rollen_wahl, f['adapter'])
         if antworten.get(f['id']) not in f['werte']:
             antworten[f['id']] = f['werte'][0]
@@ -1265,8 +1314,9 @@ def steller_werte(KAT, a):
     Reihenfolge, jeder nur mit einem Text in STELLER_TEXT. Ohne stellwege.<a>: (nein, ja) wie bis V11. Was davon angeboten wird, rechnet steller_angebot()."""
     if steller(KAT, a, None) == 'nein':
         return ['nein', 'ja'], ['Nein, nur messen', 'Ja']
-    W = ['niemand'] + [s for s in KAT['stellwege'][a]['steller'] if s != 'niemand' and s in STELLER_TEXT]
-    return W, [STELLER_TEXT[s] for s in W]
+    GW = griff_wege(KAT)   # GRIFFE_EINRICHTUNG_V1: ha_profil nur, wo die Einrichtung die Griffe fragt
+    W = ['niemand'] + [s for s in KAT['stellwege'][a]['steller'] if s != 'niemand' and (s in STELLER_TEXT or (s == 'ha_profil' and a in GW))]
+    return W, [STELLER_TEXT[s] if s in STELLER_TEXT else GRIFF_STELLER_TEXT[a] for s in W]
 
 
 def evcc_wege(KAT):
@@ -1312,6 +1362,8 @@ def steller_angebot(Z, KAT, antworten, ziele, wahl, a):
     sw_bef = lambda AB_: {x for x in AB_['pruefe'] if x.startswith('Stellweg ') or x.startswith('stellwege')}
     grund = None
     for s, t in zip(W0, T0):
+        if s == 'ha_profil' and a in griff_wege(KAT) and grund is not None:   # GRIFFE_EINRICHTUNG_V1: ohne Griffe immer ein Befund -- die Griffe fragt die naechste Seite, gepr\u00fcft wird im Abschluss
+            W.append(s); T.append(t); continue
         S = entwurf_bauen(KAT, dict(antworten, **{'adapter.' + a: s}), ziele, wahl)
         AB = abschluss(Z, {'entwurf': S})
         if grund is None:   # der erste Wert (niemand): der Stand, gegen den gemessen wird
@@ -1710,3 +1762,176 @@ def normierung_bilden(KAT, Z, S):
         else:
             S2.pop('umkehren', None)
     return S2
+
+
+def griff_wege(KAT):
+    """GRIFFE_EINRICHTUNG_V1: die Stellwege, deren Vorlage (GRIFF_VORLAGE) der Katalog traegt -> sortierte Namen. Rein."""
+    if not GRIFFE_EINRICHTUNG:
+        return []
+    GV = KAT.get('geraete_vorlagen') if isinstance(KAT.get('geraete_vorlagen'), dict) else {}
+    SW = KAT.get('stellwege') if isinstance(KAT.get('stellwege'), dict) else {}
+    return sorted(a for a, v in GRIFF_VORLAGE.items() if v in GV and 'ha_profil' in ((SW.get(a) or {}).get('steller') or []))
+
+
+def griff_offen(KAT, antworten):
+    """GRIFFE_EINRICHTUNG_V1: die Stellwege, deren Griffe die Einrichtung fragt -> [Name]: Steller ha_profil gewaehlt und ihr Platz im Baum. Rein."""
+    pl = set(baum(antworten_neu(antworten) or {})[0]) | set(IMMER)
+    return [a for a in griff_wege(KAT) if antworten.get('adapter.' + a) == 'ha_profil' and GRIFF_PLATZ[a] in pl]
+
+
+def griff_pflicht(a, griff, ziele):
+    """GRIFFE_EINRICHTUNG_V1: ist der Griff Pflicht? anheben immer; sperren, wenn die Waermepumpe nie Netzstrom nehmen darf (basis.anlage
+    WP_SPERREN_PFLICHT_V1). Rein."""
+    if a == 'sg_ready' and griff == 'sperren':
+        return (ziele or {}).get('netz_fuer_wp') == 'nie'
+    return any(g == griff and p for g, _i, _t, _d, p in GRIFF_FELDER.get(a, ()))
+
+
+def _griff_text(Z, x):
+    z = Z.get(x) if isinstance(x, str) else None
+    at = (z or {}).get('attributes') if isinstance((z or {}).get('attributes'), dict) else {}
+    return ('%s %s' % (x, at.get('friendly_name') or '')).lower()
+
+
+def griff_angebot(Z, a, griff, i, bezug=()):
+    """GRIFFE_EINRICHTUNG_V1: die Entities fuer Griff/Platz i des Stellwegs a -> [entity] (hoechstens ANGEBOT), die passendsten zuerst: erlaubte Domain;
+    Rang nach den Woertern (GRIFF_WORTE, beide Gruppen > eine > keine), gleicher Anfang wie eine Entity des Geraets (bezug: z. B. der Ladezustand), Gegenwort
+    hinten, ohne Wert hinten. Suche ueber alle bleibt im Feld. Rein."""
+    dom = next((d for g, j, _t, d, _p in GRIFF_FELDER.get(a, ()) if g == griff and j == i), ())
+    w1, w2 = GRIFF_WORTE.get((griff, i), ('', ''))
+    gg = GRIFF_GEGEN.get(a, '')
+    pre = [str(b).split('.', 1)[-1] for b in bezug or () if isinstance(b, str)]
+    def rang(x):
+        t = _griff_text(Z, x)
+        h1 = bool(w1) and re.search(w1, t) is not None
+        h2 = bool(w2) and re.search(w2, t) is not None
+        n = x.split('.', 1)[-1]
+        gem = max([len(os.path.commonprefix([n, p_])) for p_ in pre] or [0])
+        tot = (Z.get(x) or {}).get('state') in _TOT
+        if griff in ('entladen_grenze', 'laden_grenze', 'nicht_laden') and re.search('entlad|discharg', t) and griff != 'entladen_grenze':
+            h1 = False   # Laden: ein Entladen-Wort ist kein Laden-Wort
+        return (bool(gg) and re.search(gg, t) is not None, -(2 * h1 + h2), -(gem >= 6), tot, dom.index(x.split('.', 1)[0]) if x.split('.', 1)[0] in dom else 99, x)
+    L = [x for x in Z if isinstance(x, str) and x.split('.', 1)[0] in dom]
+    return sorted(L, key=rang)[:ANGEBOT]
+
+
+def griff_frage(Z, a, griff, i, x):
+    """GRIFFE_EINRICHTUNG_V1: welcher Wert zur Entity x am Griff -> {typ, ...}: fest (wert 0 an einer Zahl zum Stoppen), w (die Leistung der Zeile; einheit
+    aus unit_of_measurement, sonst Frage; % -> nenn_w, A -> spannung_v), plus (Soll-Temperatur bzw. Zahl der Waermepumpe, Vorschlag GRIFF_PLUS), option
+    (eine der Optionen der Entity), schalter (on/off). Rein."""
+    d = x.split('.', 1)[0] if isinstance(x, str) else None
+    z = Z.get(x) if isinstance(x, str) else None
+    at = (z or {}).get('attributes') if isinstance((z or {}).get('attributes'), dict) else {}
+    if d in ('select', 'input_select'):
+        O = [o for o in (at.get('options') or []) if isinstance(o, str)] if isinstance(at.get('options'), list) else []
+        return {'typ': 'option', 'optionen': O[:30], 'vor': None}
+    if d in ('switch', 'input_boolean'):
+        return {'typ': 'schalter', 'vor': GRIFF_SCHALTER.get(griff, 'on')}
+    if a == 'sg_ready':
+        return {'typ': 'plus', 'vor': GRIFF_PLUS.get(griff, 3), 'einheit': at.get('unit_of_measurement') if d in ('number', 'input_number') else '\u00b0C'}
+    if griff in GRIFF_W:
+        ei = GRIFF_EINHEIT_W.get(at.get('unit_of_measurement'))
+        return {'typ': 'w', 'einheit': ei, 'braucht': None if ei in ('W', 'kW', 'MW') else ({'%': 'nenn_w', 'A': 'spannung_v'}.get(ei) or 'einheit')}
+    return {'typ': 'fest', 'wert': 0}
+
+
+def griff_waehlbar(Z, a, griff, i, x):
+    """GRIFFE_EINRICHTUNG_V1 (Zweitpruefer M1/M2): taugt die Entity x fuer den Griff, bevor ein Wert gefragt wird? -> None oder (art, Text). Eine Zahl, die
+    die Steuerung zum Stoppen auf 0 stellt, muss 0 zulassen; eine Auswahl braucht ihre Optionen (sonst gaebe es auf der naechsten Seite nichts zu waehlen). Rein."""
+    f = griff_frage(Z, a, griff, i, x)
+    at = ((Z.get(x) or {}).get('attributes') or {}) if isinstance(x, str) else {}
+    if f['typ'] == 'fest' and isinstance(at.get('min'), (int, float)) and not isinstance(at.get('min'), bool) and at['min'] > 0:
+        return ('griff_null', '%s l\u00e4sst 0 nicht zu (kleinster Wert %s) \u2013 zum Stoppen eine andere Einstellung w\u00e4hlen' % (x, _zahl_text(at['min'])))
+    if f['typ'] == 'option' and not f['optionen']:
+        return ('griff_ohne_wahl', '%s zeigt gerade keine Auswahl \u2013 eine andere w\u00e4hlen oder sp\u00e4ter unter \u201eKonfigurieren\u201c' % x)
+    return None
+
+
+def griff_setzung(f, x, wert=None, einheit=None, angabe=None):
+    """GRIFFE_EINRICHTUNG_V1: Frage (griff_frage) + Eingaben -> die Setzung des Geraets ({entity, wert[, einheit, nenn_w, spannung_v]} bzw. {entity, plus});
+    ein fehlender Wert bleibt None (griff_befund nennt ihn). Rein."""
+    t = f.get('typ')
+    if t == 'plus':
+        return {'entity': x, 'plus': wert}
+    if t in ('option', 'schalter'):
+        return {'entity': x, 'wert': wert}
+    if t == 'w':
+        ei = f.get('einheit') or einheit
+        S = {'entity': x, 'wert': '$w', 'einheit': ei}
+        if ei == '%':
+            S['nenn_w'] = angabe
+        elif ei == 'A':
+            S['spannung_v'] = angabe
+        return S
+    return {'entity': x, 'wert': f.get('wert', 0)}
+
+
+def griff_befund(Z, a, G, ziele=None):
+    """GRIFFE_EINRICHTUNG_V1 (Nutzer 20.12. 18:51: jede Eingabe vor dem naechsten Schritt geprueft): die Griffe G {griff: [Setzung]} des Stellwegs a ->
+    [(art, griff, text)] fuer Laien, leer = passt. art aus GRIFF_HART (nie) oder GRIFF_WEICH (einmal zeigen). Rein."""
+    B = []
+    T = {(g, i): t for g, i, t, _d, _p in GRIFF_FELDER.get(a, ())}
+    dom = {(g, i): d for g, i, _t, d, _p in GRIFF_FELDER.get(a, ())}
+    if a == 'hausakku' and not any(G.get(g) for g in G):
+        B.append(('kein_griff', None, 'Mindestens eine Aufgabe braucht eine Einstellung \u2013 sonst kann die Steuerung den Akku nicht stellen. Ohne: bei \u201eWer stellt\u201c \u201eNiemand\u201c w\u00e4hlen.'))
+    for g in sorted({g for g, _i, _t, _d, _p in GRIFF_FELDER.get(a, ())}):
+        if griff_pflicht(a, g, ziele) and not G.get(g):
+            B.append(('pflicht', g, '\u201e%s\u201c fehlt%s' % (T.get((g, 0), g), ' \u2013 die W\u00e4rmepumpe darf nie Netzstrom nehmen, dann muss die Steuerung sie sperren k\u00f6nnen' if g == 'sperren' else '')))
+    for g, L in sorted(G.items()):
+        for i, S in enumerate(L or []):
+            x = S.get('entity'); t = T.get((g, i), g)
+            z = Z.get(x) if isinstance(x, str) else None
+            if not isinstance(z, dict):
+                B.append(('fehlt', g, '%s: %s gibt es in Home Assistant nicht' % (t, x))); continue
+            d = x.split('.', 1)[0]
+            if d not in dom.get((g, i), ()):
+                B.append(('domain', g, '%s: %s passt nicht \u2013 hier geht nur %s' % (t, x, ' oder '.join(sorted({DOMAIN_TEXT.get(y, y) for y in dom.get((g, i), ())}))))); continue
+            at = z.get('attributes') if isinstance(z.get('attributes'), dict) else {}
+            if z.get('state') in _TOT:
+                B.append(('kein_wert', g, '%s: %s liefert gerade keinen Wert' % (t, x)))
+            if 'plus' in S:
+                p = S['plus']
+                if not isinstance(p, (int, float)) or isinstance(p, bool) or p == 0:
+                    B.append(('bereich_hart', g, '%s: um wie viel? Eine Zahl ungleich 0' % t))
+                elif (g == 'anheben' and p < 0) or (g == 'sperren' and p > 0):
+                    B.append(('bereich_hart', g, '%s: %s ist die falsche Richtung (anheben = mehr, sperren = weniger)' % (t, _zahl_text(p))))
+                elif abs(p) > 10:
+                    B.append(('plus_gross', g, '%s: %s ist viel \u2013 \u00fcblich sind 2 bis 5' % (t, _zahl_text(p))))
+                elif d in ('number', 'input_number') and at.get('unit_of_measurement') not in GRIFF_TEMP:
+                    B.append(('plus_einheit', g, '%s: %s misst in %s, nicht als Temperatur \u2013 passt das Anheben um %s?' % (t, x, at.get('unit_of_measurement') or 'ohne Einheit', _zahl_text(p))))
+                continue
+            w = S.get('wert')
+            if d in ('select', 'input_select'):
+                O = at.get('options') if isinstance(at.get('options'), list) else []
+                if w not in O:
+                    B.append(('option', g, '%s: bitte eine Einstellung von %s w\u00e4hlen' % (t, x)))
+            elif d in ('switch', 'input_boolean'):
+                if w not in ('on', 'off'):
+                    B.append(('option', g, '%s: an oder aus?' % t))
+            elif w == '$w':
+                ei = S.get('einheit')
+                if ei not in GRIFF_EINHEIT_W:
+                    B.append(('einheit', g, '%s: in welcher Einheit stellt %s die Leistung ein?' % (t, x)))
+                elif ei == '%' and not (isinstance(S.get('nenn_w'), (int, float)) and 100 <= S['nenn_w'] <= 100000):
+                    B.append(('angabe', g, '%s: %s stellt in %% \u2013 bitte die Nennleistung des Akkus in W angeben (100 bis 100000)' % (t, x)))
+                elif ei == 'A' and not (isinstance(S.get('spannung_v'), (int, float)) and 12 <= S['spannung_v'] <= 1000):
+                    B.append(('angabe', g, '%s: %s stellt in A \u2013 bitte die Spannung des Akkus in V angeben (12 bis 1000)' % (t, x)))
+            else:
+                lo, hi = at.get('min'), at.get('max')
+                if isinstance(w, (int, float)) and not isinstance(w, bool) and ((isinstance(lo, (int, float)) and w < lo) or (isinstance(hi, (int, float)) and w > hi)):
+                    B.append(('bereich_hart', g, '%s: %s l\u00e4sst nur %s bis %s zu, gebraucht wird %s' % (t, x, _zahl_text(lo), _zahl_text(hi), _zahl_text(w))))
+    if a == 'hausakku':   # Zweitpruefer S5: dieselbe Einstellung zum Entladen und zum Laden -- einmal zeigen
+        ent_ = {S.get('entity') for g in ('halten', 'entladen_grenze') for S in G.get(g) or [] if isinstance(S, dict)}
+        lad_ = {S.get('entity') for g in ('nicht_laden', 'laden_grenze', 'netzladen') for S in G.get(g) or [] if isinstance(S, dict)}
+        for x in sorted(x_ for x_ in ent_ & lad_ if x_):
+            B.append(('doppelt', None, '%s steht beim Entladen und beim Laden \u2013 meist sind das zwei Einstellungen' % x))
+    return B
+
+
+def griff_geraet(a, G, alt=None):
+    """GRIFFE_EINRICHTUNG_V1: Griffe -> der Block geraet am Ding des Platzes (die Vorlage ergaenzt den Rest; basis.anlage mischt). alt = das Geraet aus dem
+    vorigen Entwurf (Neu konfigurieren, Zweitpruefer S9): seine uebrigen Felder bleiben, Vorlage und Griffe kommen neu. Rein."""
+    g = json.loads(json.dumps(alt)) if isinstance(alt, dict) and alt.get('vorlage') == GRIFF_VORLAGE[a] else {}
+    g.update(fassung='GERAET_V1', vorlage=GRIFF_VORLAGE[a])
+    g['schalten'] = dict(g['schalten'] if isinstance(g.get('schalten'), dict) else {}, griffe=json.loads(json.dumps({k: L for k, L in G.items() if L})))
+    return g

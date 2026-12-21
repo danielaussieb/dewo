@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.32.0 (Integration) und 0.35.0 (App)
+
+- **Einrichtung mit Hausakku und W&auml;rmepumpe &uuml;ber Home Assistant:** Am Hausakku und an der W&auml;rmepumpe fragt die Einrichtung jetzt, ob sie &uuml;ber die Hersteller-Integration gestellt werden. Danach w&auml;hlst du je Aufgabe eine Entity und ihren Wert, die passendsten stehen oben. L&auml;sst du die Auswahl ganz leer und gehst zweimal auf Weiter, bleibt es beim bisherigen Weg (den Akku stellt dann niemand, die W&auml;rmepumpe l&auml;uft &uuml;ber ihren Kontakt).
+- **Unter &bdquo;Neu konfigurieren&ldquo;** sind Antwort und gew&auml;hlte Entities vorbelegt, wenn du den Entwurf der Einrichtung schon gesendet hast; sonst nur die Antwort.
+- **Detailansicht (seit 1.31.1):** Ein &bdquo;&amp;&ldquo; in einer Grafik l&auml;sst die Zeichnung nicht mehr wei&szlig; bleiben.
+
 ## 1.31.0 (Integration) und 0.34.0 (App)
 
 - **Hausakku &uuml;ber Home Assistant:** Halten, Entladegrenze, Laden sperren, Ladegrenze und Netzladen kann die App jetzt &uuml;ber die Entities der Akku-Integration stellen (Zahl, Auswahl, Schalter). Schweigt die App, setzt die Integration jede dieser Entities auf ihren Grundwert zur&uuml;ck.

@@ -81,6 +81,16 @@ def _pflicht_sichtbar(e):
 
 NUR_PFLICHT = True   # NUR_PFLICHT_V1 (20.12.2026, Nutzer 18:50: die Ersteinrichtung fragt nur, was wirklich Pflicht ist, der Rest optional unter Konfigurieren): bei der Einrichtung
 #   nur Pflicht-Felder (_pflicht_sichtbar) und Pflicht-Angaben (kern.ANGABEN_PFLICHT); freiwillige Felder behalten still ihren Vorschlag (wie ein Weiter ohne Aenderung), der Abschluss nennt sie. Rueckweg False
+GRIFFE = True   # GRIFFE_EINRICHTUNG_V1 (21.12.2026, vor der Generalprobe): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- nach den Werte-Seiten
+# je Stellweg mit Steller ha_profil zwei Seiten: griffe (je Aufgabe eine Einstellung, Vorschlaege oben) und griffe_wert (der Wert je Einstellung), gepr\u00fcft mit
+# kern.griff_befund wie PLAUSIBEL_V1 (hart nie, weich einmal). Neu konfigurieren belegt aus dem Standort des Motors vor (GET standort griffe). Rueckweg False
+GRIFF_TITEL = {'hausakku': '\U0001F50B Hausakku \u00fcber Home Assistant', 'sg_ready': '\u2668\ufe0f W\u00e4rmepumpe \u00fcber Home Assistant'}
+GRIFF_TEXT = {'hausakku': 'W\u00e4hle je Aufgabe die Einstellung deines Akkus in Home Assistant. Leer lassen, was es nicht gibt: dann plant die Steuerung ohne diese Aufgabe. Mindestens eine.',
+              'sg_ready': 'W\u00e4hle die Einstellung der W\u00e4rmepumpe, die die Steuerung bei Sonnenstrom anhebt (zum Beispiel die Soll-Temperatur). Sperren braucht es, wenn sie nie Netzstrom nehmen darf.'}
+GRIFF_NEU_TEXT = 'Heute stellt die Steuerung das schon \u00fcber Home Assistant. Bitte die Einstellungen noch einmal w\u00e4hlen (die passenden stehen oben).'
+GRIFF_ZURUECK = {'hausakku': 'niemand', 'sg_ready': 'eigen'}   # ohne Einstellung: wer stellt nach einem zweiten Weiter (Akku: niemand, WP: der SG-Ready-Kontakt)
+GRIFF_WERT_TEXT = {'stellung': 'so steht sie, wenn die Steuerung das will', 'plus': 'um so viel anheben bzw. senken (\u00b1)', 'option': 'diese Einstellung', 'schalter': 'Schalter', 'einheit': 'Einheit der Leistung',
+                   'nenn_w': 'Nennleistung des Akkus in W (f\u00fcr %)', 'spannung_v': 'Spannung des Akkus in V (f\u00fcr A)'}
 PLAUSIBEL = True     # PLAUSIBEL_V1 (20.12.2026, Nutzer 18:51: jeder Eintrag vor dem naechsten Schritt geprueft): kern.feld_befund je Feld beim Weiter -- hart nimmt das Feld nie, weich und leere Pflicht nach einem zweiten Weiter. Rueckweg False
 GIBT_ES_NICHT = '__gibt_es_nicht__'   # PFLICHT_WAHL_V1 (20.12.2026, Pruefer: nicht ueberspringbar, aber ohne Sackgasse): eine Pflicht ohne Helfer verlangt eine Wahl -- eine Entity oder ausdruecklich "Gibt es bei mir nicht"
 HELFER_ROLLEN = ('pv.heute_kwh', 'netz.w', 'akku.lade_w', 'akku.entlade_w')   # PLAUSIBEL_V1: fehlt eine dieser Pflichten, bietet der Schritt helfer danach einen HA-Helfer an
@@ -389,11 +399,18 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._teil = None          # TEIL_V1: Neu konfigurieren fuer einen neuen Teil (context dewo_teil = Knoten des Baums) -- nur seine Seiten
         self._nur = None           # NUR_PFLICHT_V1/TEIL_V1: welche Felder gezeigt werden (Funktion Rolle -> bool), None = alle
         self._still = []           # NUR_PFLICHT_V1: [(rolle, Vorschlag)] ohne Frage uebernommen bzw. leer gelassen
+        self._gr_satz = []         # GRIFFE_EINRICHTUNG_V1: Saetze, mit denen die Seite griffe nach einem Befund ohne Feld wiederkommt
+        self._geraet_alt = {}      # GRIFFE_EINRICHTUNG_V1: das Geraet des vorigen Entwurfs je Stellweg (Neu konfigurieren: seine uebrigen Felder bleiben)
+        self._gr_neu = set()   # GRIFFE_EINRICHTUNG_V1: Stellwege, die heute ueber HA stellen, ohne bekannte Griffe (Neu konfigurieren aus dem Zustand)
         self._bestaetigt = set()   # PLAUSIBEL_V1: (rolle, entity) bzw. (rolle,) -- nach einem zweiten Weiter angenommen
         self._befund = []          # PLAUSIBEL_V1: die Saetze der letzten Pruefung auf dieser Seite
         self._seiten_voll = []     # TEIL_V1: die Seiten vor dem Filter
         self._gibt_nicht = set()   # PFLICHT_WAHL_V1: Pflichten, die es am Standort ausdruecklich nicht gibt
         self._teil_neu = set()     # TEIL_V1: die Plaetze des Teils
+        self._griffe = {}          # GRIFFE_EINRICHTUNG_V1: {stellweg: {griff: [Setzung]}} -- fertig gepr\u00fcft
+        self._gr_a = None          # GRIFFE_EINRICHTUNG_V1: der Stellweg der Seite
+        self._gr_ent = {}          # GRIFFE_EINRICHTUNG_V1: {(griff, i): entity} der Seite griffe
+        self._gr_fertig = set()    # GRIFFE_EINRICHTUNG_V1: Stellwege, deren Seiten durch sind
 
     # ---------------------------------------------------------------- DISCOVERY_V1: die App meldet sich
     async def async_step_hassio(self, discovery_info: HassioServiceInfo) -> ConfigFlowResult:
@@ -456,12 +473,14 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         if isinstance(t_, str) and t_ in dict(_kern.teil_auswahl(self._KAT)):
             self._teil = t_
             self._rekonf['rolle'] = None   # ein Teil schlaegt die vorgemerkte Rolle
+        E_g = None   # GRIFFE_EINRICHTUNG_V1: der Entwurf, wenn er vorbelegt
         if REKONF_ENTWURF:   # REKONF_ENTWURF_V1: ein gesendeter Entwurf, juenger als der laufende Stand (oder ohne lesbaren Stand), gewinnt -- die Handwahl bleibt
             E_, um_ = await self.hass.async_add_executor_job(_entwurf_lesen, self.hass.config.path())
             SE = _rekonf.standort_aus_entwurf(E_, self._KAT) if E_ is not None else None
             if SE is not None and (S is None or um_ > (res.get('datei_um') or 0)):
                 S = SE
                 self._rekonf.update(standort=S, quelle='entwurf')
+                E_g = E_
                 if _kern.NORM_WAHL:   # NORM_WAHL_V1: Summe und Paar aus dem Entwurf -- die Wahl zeigt auf die Norm-Entity, ihr Zustand kommt aus den Quellen
                     self._norm_form = _kern.norm_wahl_aus(self._KAT, E_)
                     self._z_norm()
@@ -477,7 +496,37 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             self._wahl.update(_rekonf.wahl_vor(S, self._Z))
             self._geraete_vor = list(S['geraete'])
             self._geraete_platz = dict(S['geraete_platz'])
+        if GRIFFE and hasattr(_kern, 'griff_wege'):   # GRIFFE_EINRICHTUNG_V1: wer stellt Hausakku/WP ueber Home Assistant und ihre Griffe -- nie still verloren
+            self._griffe_vor(E_g)
         return await self.async_step_stufe1()
+
+    def _griffe_vor(self, E_):
+        """GRIFFE_EINRICHTUNG_V1: Neu konfigurieren -- aus dem gesendeten Entwurf (E_) die Antwort ha_profil und die Griffe je Stellweg; sonst aus dem
+        Zustand der App (zustand.geraete: das Geraet am Stellweg mit Steller ha_profil) nur die Antwort -- die Griffe waehlt der Mensch dann neu (Hinweis
+        oben auf der Seite). Liest nur."""
+        for a in _kern.griff_wege(self._KAT):
+            if E_ is not None:
+                if (E_.get('stellwege') or {}).get(a) != 'ha_profil':
+                    continue
+                self._antw['adapter.' + a] = 'ha_profil'
+                d_ = next((d for d in E_.get('dinge') or [] if isinstance(d, dict) and d.get('platz') == _kern.GRIFF_PLATZ[a] and isinstance(d.get('geraet'), dict)
+                           and d['geraet'].get('vorlage') == _kern.GRIFF_VORLAGE[a]), None)
+                G_ = ((d_ or {}).get('geraet') or {}).get('schalten', {}).get('griffe') if d_ else None
+                if d_ is not None:
+                    self._geraet_alt[a] = json.loads(json.dumps(d_['geraet']))
+                else:
+                    self._gr_neu.add(a)   # Zweitpruefer S9: ha_profil ohne lesbares Geraet -- der Hinweis oben
+                if isinstance(G_, dict):
+                    self._griffe[a] = json.loads(json.dumps({g: L for g, L in G_.items() if isinstance(L, list)}))
+                continue
+            try:
+                k_ = (self.hass.data.get(DOMAIN) or {}).get(self._get_reconfigure_entry().entry_id)
+                g_ = ((getattr(k_, 'data', None) or {}).get('geraete') or {}).get(a)
+            except Exception:   # noqa: BLE001 -- ohne Zustand wie die Einrichtung
+                g_ = None
+            if isinstance(g_, dict) and g_.get('steller') == 'ha_profil':
+                self._antw['adapter.' + a] = 'ha_profil'
+                self._gr_neu.add(a)
 
     def _rekonf_ziel_text(self):
         """REKONF_V1: auf der Seite des Einsprungs der Satz, welcher Wert zu aendern ist (er steht oben); sonst leer."""
@@ -733,6 +782,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         if self._i >= len(self._seiten):
             if not self._tarif and self._angaben(_kern.ANGABEN_SEITE):   # V13: die Angaben am Netz, wenn alle Werte feststehen
                 return await self.async_step_tarif()
+            if self._griff_naechster() is not None:   # GRIFFE_EINRICHTUNG_V1
+                return await self.async_step_griffe()
             return await self.async_step_abschluss()
         return await getattr(self, 'async_step_' + self._seiten[self._i][0])()
 
@@ -841,7 +892,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             if not fehler:
                 self._angaben_merken(W)
                 self._tarif = True
-                return await self.async_step_abschluss()
+                return await self._werte_weiter()   # GRIFFE_EINRICHTUNG_V1: nach den Angaben die Griffe (sonst wie vorher der Abschluss)
         S = {}
         pr = self._angaben_schema(ang, S)
         return self.async_show_form(step_id='tarif', data_schema=vol.Schema(S), errors=fehler, description_placeholders={'angaben': '\n'.join(pr)})
@@ -1275,8 +1326,173 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             'einstellung': _anzeige(self._Z, eid), 'bereich': bereich, 'hinweis': _kern.STELLEN_HINWEIS})
 
     # ---------------------------------------------------------------- Abschluss
+    # ---------------------------------------------------------------- GRIFFE_EINRICHTUNG_V1: Hausakku und Waermepumpe ueber ihre Integration
+    def _griff_naechster(self):
+        """-> der naechste Stellweg mit Steller ha_profil, dessen Griffe noch nicht gefragt sind, oder None. Teil: nur der Teil, der ihn traegt."""
+        if not GRIFFE or not hasattr(_kern, 'griff_offen'):
+            return None
+        for a in _kern.griff_offen(self._KAT, self._antw):
+            if a in self._gr_fertig:
+                continue
+            if self._teil is not None and _kern.GRIFF_PLATZ[a] not in self._teil_neu and a in self._griffe:
+                continue   # TEIL_V1: ein anderer Teil -- seine Griffe bleiben vom Standort
+            return a
+        return None
+
+    def _gr_felder(self, a):
+        """-> [(griff, i, Feldname, Domains, Pflicht)] der Seite griffe."""
+        z_ = self._ziele_voll()
+        return [(g, i, t + ('' if _kern.griff_pflicht(a, g, z_) and i == 0 else ' (optional)'), d, _kern.griff_pflicht(a, g, z_) and i == 0) for g, i, t, d, _p in _kern.GRIFF_FELDER[a]]
+
+    async def async_step_griffe(self, user_input=None) -> ConfigFlowResult:
+        a = self._griff_naechster() if self._gr_a is None or self._gr_a in self._gr_fertig else self._gr_a
+        if a is None:
+            return await self.async_step_abschluss()
+        if a != self._gr_a:
+            self._gr_a = a
+            alt = self._griffe.get(a) or {}
+            self._gr_ent = {(g, i): S.get('entity') for g, L in alt.items() for i, S in enumerate(L or []) if isinstance(S, dict)}
+        F = self._gr_felder(a)
+        fehler, satz = {}, []
+        if user_input is not None:
+            E_ = {}
+            for g, i, name, dom, pfl in F:
+                x = user_input.get(name)
+                if x in (None, ''):
+                    if pfl:
+                        fehler[name] = 'griff_pflicht'
+                    continue
+                if not isinstance(x, str) or len(x) > 255 or not _EID.fullmatch(x) or x not in self._Z:
+                    fehler[name] = 'unbekannt'; continue
+                if x.split('.', 1)[0] not in dom:
+                    fehler[name] = 'griff_domain'; continue
+                if i > 0 and not user_input.get(next(n_ for g_, i_, n_, _d, _p in F if g_ == g and i_ == 0)):
+                    fehler[name] = 'griff_ohne_erstes'; continue
+                w_ = _kern.griff_waehlbar(self._Z, a, g, i, x)   # Zweitpruefer M1/M2: was die naechste Seite nicht aendern kann, hier
+                if w_ is not None:
+                    fehler[name] = w_[0]; satz.append(w_[1]); continue
+                E_[(g, i)] = x
+            if not fehler and a == 'hausakku' and not E_:
+                fehler['base'] = 'griff_keiner'
+            leer_ = not any(user_input.get(n_) not in (None, '') for _g, _i, n_, _d, _p in F)
+            if not leer_:
+                self._bestaetigt.discard(('griff_leer', a))
+            if fehler and leer_ and set(fehler.values()) <= {'griff_keiner', 'griff_pflicht'}:   # nie Sackgasse (wie PFLICHT_WAHL_V1): ein zweites Weiter mit leerer Seite -> wer stellt zurueck auf die Vorgabe
+                if ('griff_leer', a) in self._bestaetigt:
+                    self._antw['adapter.' + a] = GRIFF_ZURUECK[a]
+                    self._griffe.pop(a, None)
+                    self._gr_a, self._gr_ent = None, {}
+                    return await self._werte_weiter()
+                self._bestaetigt.add(('griff_leer', a))
+            if not fehler:
+                self._gr_ent = E_
+                return await self.async_step_griffe_wert()
+        S = {}
+        bezug = [w for k, w in self._wahl.items() if isinstance(w, str) and (self._KAT['eintraege'].get(k) or {}).get('platz') == _kern.GRIFF_PLATZ[a]]
+        for g, i, name, dom, pfl in F:
+            ang = _kern.griff_angebot(self._Z, a, g, i, bezug)
+            vor = self._gr_ent.get((g, i))
+            if vor and vor not in ang:
+                ang = [vor] + ang
+            sel = selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in ang],
+                                                                        custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
+            S[vol.Optional(name, description={'suggested_value': vor}) if vor else vol.Optional(name)] = sel
+        return self.async_show_form(step_id='griffe', data_schema=vol.Schema(S), errors=fehler, description_placeholders={
+            'titel': GRIFF_TITEL.get(a, a), 'text': (GRIFF_NEU_TEXT + '\n\n' if a in self._gr_neu and not self._gr_ent else '') + GRIFF_TEXT.get(a, '')
+            + ''.join('\n- ' + t_ for t_ in satz + list(self._gr_satz))})
+
+    async def async_step_griffe_wert(self, user_input=None) -> ConfigFlowResult:
+        a = self._gr_a
+        T = {(g, i): t for g, i, t, _d, _p in _kern.GRIFF_FELDER[a]}
+        alt = {(g, i): S for g, L in (self._griffe.get(a) or {}).items() for i, S in enumerate(L or []) if isinstance(S, dict)}
+        Q = []   # (griff, i, entity, frage, [(Feldname, art, Optionen, Vorschlag)])
+        for (g, i), x in sorted(self._gr_ent.items()):
+            f = _kern.griff_frage(self._Z, a, g, i, x)
+            al = alt.get((g, i)) if (alt.get((g, i)) or {}).get('entity') == x else {}
+            kopf = '%s \u00b7 %s' % (T[(g, i)], _anzeige(self._Z, x))
+            if f['typ'] in ('option', 'schalter'):
+                kopf += ': ' + GRIFF_WERT_TEXT['stellung']
+            fl = []
+            if f['typ'] == 'option':
+                fl.append((kopf, 'wahl', [(o, o) for o in f['optionen']], al.get('wert') if al.get('wert') in f['optionen'] else None))
+            elif f['typ'] == 'schalter':
+                fl.append((kopf, 'wahl', [('on', 'an'), ('off', 'aus')], al.get('wert') if al.get('wert') in ('on', 'off') else f['vor']))
+            elif f['typ'] == 'plus':
+                fl.append(('%s: %s%s' % (kopf, GRIFF_WERT_TEXT['plus'], (' in %s' % f['einheit']) if f.get('einheit') else ''), 'zahl', None, al.get('plus', f['vor'])))
+            elif f['typ'] == 'w' and f.get('braucht') == 'einheit':
+                fl.append(('%s: %s' % (kopf, GRIFF_WERT_TEXT['einheit']), 'wahl', [(e_, e_) for e_ in _kern.GRIFF_EINHEIT_W], al.get('einheit') if al.get('einheit') in _kern.GRIFF_EINHEIT_W else None))
+            elif f['typ'] == 'w' and f.get('braucht') in ('nenn_w', 'spannung_v'):
+                fl.append(('%s: %s' % (kopf, GRIFF_WERT_TEXT[f['braucht']]), 'zahl', None, al.get(f['braucht'])))
+            Q.append((g, i, x, f, fl))
+        fehler, befund = {}, ''
+        if user_input is not None or not any(q[4] for q in Q):
+            G = {}
+            for g, i, x, f, fl in Q:
+                w_ = {}
+                for name, art, opt, _v in fl:
+                    v = (user_input or {}).get(name)
+                    if art == 'zahl' and isinstance(v, str):
+                        try:
+                            v = float(v.replace(',', '.'))
+                        except ValueError:
+                            v = None
+                    if isinstance(v, float) and v.is_integer():
+                        v = int(v)
+                    w_[name] = v
+                vals = [w_[n_] for n_, _a, _o, _v in fl]
+                if f['typ'] == 'w' and f.get('braucht') == 'einheit':
+                    S_ = _kern.griff_setzung(f, x, einheit=vals[0] if vals else None)
+                elif f['typ'] == 'w':
+                    S_ = _kern.griff_setzung(f, x, angabe=vals[0] if vals else None)
+                else:
+                    S_ = _kern.griff_setzung(f, x, wert=vals[0] if vals else None)
+                G.setdefault(g, []).append(S_)
+            B = _kern.griff_befund(self._Z, a, G, self._ziele_voll())
+            hart = [b for b in B if b[0] in _kern.GRIFF_HART]
+            weich = [b for b in B if b[0] in _kern.GRIFF_WEICH and (a, b[2]) not in self._bestaetigt]
+            if hart:
+                fehler['base'] = 'plausibel'
+                befund = '\n'.join('- ' + b[2] for b in hart[:8])
+                ohne_ = {g for g, i, x, f, fl in Q if not fl} & {b[1] for b in hart}
+                if ohne_ or not any(q[4] for q in Q):   # Zweitpruefer M1/S8: ein Befund ohne Feld auf dieser Seite -> zurueck zur Wahl, die uebrigen Entities bleiben
+                    self._gr_ent = {k_: v_ for k_, v_ in self._gr_ent.items() if k_[0] not in (ohne_ or {b[1] for b in hart})}
+                    self._gr_satz = [b[2] for b in hart]
+                    try:
+                        r_ = await self.async_step_griffe()
+                    finally:
+                        self._gr_satz = []
+                    if r_.get('type') == 'form':
+                        r_['errors'] = {'base': 'plausibel'}
+                    return r_
+            elif weich:
+                fehler['base'] = 'plausibel_weich'
+                befund = '\n'.join('- ' + b[2] for b in weich[:8])
+                self._bestaetigt.update((a, b[2]) for b in weich)
+            else:
+                self._griffe[a] = G
+                self._gr_fertig.add(a)
+                self._gr_a = None
+                if self._griff_naechster() is not None:
+                    return await self.async_step_griffe()
+                return await self.async_step_abschluss()
+        S = {}
+        for g, i, x, f, fl in Q:
+            for name, art, opt, vor in fl:
+                if art == 'wahl':
+                    sel = selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=w, label=t) for w, t in opt], mode=selector.SelectSelectorMode.DROPDOWN))
+                    S[vol.Required(name, default=vor) if vor is not None else vol.Required(name)] = sel
+                else:
+                    S[vol.Required(name, description={'suggested_value': vor}) if vor is not None else vol.Required(name)] = selector.NumberSelector(
+                        selector.NumberSelectorConfig(mode=selector.NumberSelectorMode.BOX, step='any'))
+        fest = ['- %s \u00b7 %s: %s' % (T[(g, i)], _anzeige(self._Z, x), 'auf 0' if f['typ'] == 'fest' else 'die geplante Leistung (in %s)' % f.get('einheit'))
+                for g, i, x, f, fl in Q if not fl]
+        return self.async_show_form(step_id='griffe_wert', data_schema=vol.Schema(S), errors=fehler, description_placeholders={
+            'titel': GRIFF_TITEL.get(a, a), 'fest': '\n'.join(fest), 'befund': befund})
+
+
     def _bauen(self, umk):
-        bauen = lambda *a: _kern.entwurf_bauen(*a, stellen=[q for q in self._stellen if q['geraet'] in {v['entity'] for v in self._verbr}], geraete=self._G, zustaende=self._Z)   # STELLEN_FRAGE_V1, STELLEN_SPERRE_V1, NORM_EINRICHTUNG_V1
+        gr_ = {a: G for a, G in self._griffe.items() if a in _kern.griff_offen(self._KAT, self._antw)} if GRIFFE and hasattr(_kern, 'griff_offen') else None   # GRIFFE_EINRICHTUNG_V1
+        bauen = lambda *a: _kern.entwurf_bauen(*a, stellen=[q for q in self._stellen if q['geraet'] in {v['entity'] for v in self._verbr}], geraete=self._G, zustaende=self._Z, griffe=gr_, geraet_alt=self._geraet_alt if gr_ else None)   # STELLEN_FRAGE_V1, STELLEN_SPERRE_V1, NORM_EINRICHTUNG_V1
         S_ = bauen(self._KAT, self._antw, self._ziele_voll(), self._wahl, umk, self._verbr, self._schalt,
                                    'ENTWURF der Integration %s (%s) -- nicht uebernommen' % (DOMAIN, INTEGRATION_VERSION),
                                    dict(self._angabe), _kern.ohne_vorlage(self._KAT, self._E.get('fehlt') or ()))   # V13: Angaben und ohne_vorlage

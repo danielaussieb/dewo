@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.35.0
+
+- Die Einrichtung fragt jetzt, ob Hausakku und W&auml;rmepumpe &uuml;ber ihre Hersteller-Integration in Home Assistant gestellt werden. Dann w&auml;hlst du je Aufgabe die passende Entity und ihren Wert aus, die wahrscheinlichsten stehen oben. Das Ergebnis steht im Entwurf, den du &uuml;bernimmst; die Standort-Datei musst du daf&uuml;r nicht von Hand anpassen.
+
 ## 0.34.0
 
 - Hausakku und W&auml;rmepumpe lassen sich jetzt auch &uuml;ber die Entities ihrer Hersteller-Integration in Home Assistant stellen, ohne eigenen Treiber. Wenn die App schweigt, stellt die Integration jeden Wert auf seinen Grundwert zur&uuml;ck. Die W&auml;rmepumpe startet nicht bei Netzbezug.

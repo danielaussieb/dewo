@@ -285,7 +285,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V31'   # V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V32'   # V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 ROLLEN_APP = True    # ANLAGE_V28 ROLLEN_APP_V1: das Overlay der App kann die Entity einer Rolle an einem Ding der Basis tauschen -- Rueckweg sed -i 's/^ROLLEN_APP = True/ROLLEN_APP = False/'
@@ -1314,6 +1314,7 @@ WP_HA = True   # WP_HA_V1 (Paket 29, basis/wp_ha.py): schalten art wp (griffe an
 # Entities ihrer Hersteller-Integration. Rueckweg: sed -i 's/^WP_HA = True/WP_HA = False/' basis/anlage.py (dann ist art wp ein Befund)
 WP_GRIFFE = ('anheben', 'sperren')   # WP_HA_V1: gleich basis/wp_ha.py GRIFFE (anheben Pflicht)
 WP_STELLWEG = 'sg_ready'
+GRIFFE_EIGEN = True   # GRIFFE_EIGEN_V1 (ANLAGE_V32, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage, statt sich mit ihnen zu mischen -- sonst blieben Griffe der Vorlage ohne Entity stehen (Befund). Rueckweg: sed -i 's/^GRIFFE_EIGEN = True/GRIFFE_EIGEN = False/' basis/anlage.py
 _WP_DOMAINS = dict(_AKKU_DOMAINS, climate='zahl', water_heater='zahl')   # WP_HA_V1: dazu die Soll-Temperatur (climate/water_heater, Attribut temperature)
 _WP_SETZUNG = ('entity', 'wert', 'plus')
 FERNSTART = True   # V28 FERNSTART_V1 (HAUSHALT_START_V1). Rueckweg: sed -i 's/^FERNSTART = True/FERNSTART = False/' basis/anlage.py (dann ist art fernstart ein Befund)
@@ -2516,6 +2517,8 @@ def _geraete_stand():
             F[n].append('%s: unbekannte Vorlage %r (Katalog geraete_vorlagen)' % (wo, vid)); g = json.loads(json.dumps(roh))
         else:
             g = _tief_mischen(V[vid]['vorschlag'], roh) if vid is not None else json.loads(json.dumps(roh))
+            if GRIFFE_EIGEN and vid is not None and isinstance(roh.get('schalten'), dict) and isinstance(roh['schalten'].get('griffe'), dict) and isinstance(g.get('schalten'), dict):
+                g['schalten']['griffe'] = json.loads(json.dumps(roh['schalten']['griffe']))   # GRIFFE_EIGEN_V1: die Griffe des Geraets ersetzen die der Vorlage (was fehlt, plant die App nicht)
         F[n] += [x for x in _geraet_block_fehler(g, wo, ding=d) if x not in F[n]]
         G[n] = g
         if not isinstance(g.get('stellweg'), (str, type(None))):
@@ -5564,6 +5567,13 @@ def selftest():
                             K_ = json.loads(json.dumps(KK)); K_['eintraege']['wp.sg4']['pflicht_ohne_art'] = 'akku'; s11(SG, K_)
                             ck(any('wp.sg4: pflicht_ohne_art' in x_ for x_ in pruefe()), 'PFLICHT_OHNE_ART_V1: pflicht_ohne_art nicht wp -> Befund %s' % pruefe()[-1:])
                             s11(S0)
+                    if AKKU_HA and S0 is not None and 'hausakku_ha' in KK['geraete_vorlagen'] and any(d_.get('platz') == AKKU_STELLWEG for d_ in S0['dinge']):   # GRIFFE_EIGEN_V1
+                        T_ = json.loads(json.dumps(S0)); hd_ = next(d_ for d_ in T_['dinge'] if d_.get('platz') == AKKU_STELLWEG)
+                        hd_['geraet'] = {'fassung': 'GERAET_V1', 'vorlage': 'hausakku_ha', 'schalten': {'griffe': {'halten': [{'entity': 'number.t_ent', 'wert': 0}]}}}
+                        T_.setdefault('stellwege', {})[AKKU_STELLWEG] = 'ha_profil'; s11(T_)
+                        ck(not any('entity fehlt' in x_ for x_ in pruefe()) and geraet_zu_stellweg(AKKU_STELLWEG)['schalten']['griffe'] == {'halten': [{'entity': 'number.t_ent', 'wert': 0}]},
+                           'GRIFFE_EIGEN_V1: nur der Griff halten gewaehlt -> die Griffe der Vorlage ohne Entity fallen weg %s' % pruefe()[-1:])
+                        s11(S0)
                     s21(g21('v21h', {'vorlage': 'haushaltsgeraet_stecker'})); ck(pruefe() == p0 and geraet('v21h')['schalten']['art'] == 'empfehlung' and geraet('v21h')['fassung'] == 'GERAET_V1', 'V21: nur die Vorlage genannt (Empfehlung) -> gueltig %s' % pruefe()[-1:])
                     s21(g21('v21a', k21(schalten={}))); ck(len(pruefe()) == len(p0) + 1 and any('Kontakt 1 (schalter): ohne entity' in x for x in pruefe()) and wg(geraet, 'v21a') == 'ValueError', 'V21: Entity der Vorlage nicht gefuellt (null) -> Befund')
                     s21(g21('v21a', k21(stellweg=None)), stellwege={'ding_v21a': 'ha_profil'}, nicht_scharf={'ding_v21a': 'ohne Test'})
@@ -6247,6 +6257,7 @@ def selftest():
 
 
 MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("            if GRIFFE_EIGEN and vid is not None and isinstance(roh.get('schalten'), dict)", "            if False and vid is not None and isinstance(roh.get('schalten'), dict)", 'GRIFFE_EIGEN_V1: Griffe der Vorlage gemischt'),
     ("            elif e.split('.', 1)[0] not in _DOMAINS_BETRIEBSART:", "            elif False:", 'V27: Betriebsart-Domain ungeprueft'),
     ("                elif v_ == nm_:", "                elif False:", 'V27: Stufe gleich Normal-Betriebsart erlaubt'),
     ("            elif ka == 'betriebsart' and nk and len(w) != nk:", "            elif False:", 'V27: Leistung je Stufe ungezaehlt'),

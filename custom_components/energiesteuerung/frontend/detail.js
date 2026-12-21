@@ -73,11 +73,19 @@ function zustandText(o, attribut) {
   }
   return BIN_WORT[s] || s;
 }
+// SVG_UND_V1 (21.12.2026, Echtfall Nebengebaeude): als data:-URL ist eine Grafik strenges XML -- ein nacktes "&" in einem Text der Vorlage
+// ("ZIELBAND & BEDARF") machte das ganze Bild leer (weisse Flaeche); button-card hatte es geschluckt. Jedes "&", das keine XML-Referenz
+// beginnt (amp lt gt quot apos, &#..; &#x..;), wird "&amp;". Laedt das Bild trotzdem nicht, steht ein Satz da statt einer leeren Flaeche.
+// Grenze: auch in CDATA wird "&" ersetzt (dort steht es dann woertlich als "&amp;"); keine Vorlage des Standorts nutzt CDATA.
+function svgUnd(t) {
+  return t.replace(/&(?!(?:amp|lt|gt|quot|apos|#[0-9]+|#x[0-9a-fA-F]+);)/g, "&amp;");
+}
 // Ausgabe einer Vorlage: SVG -> Bild, sonst Text (Markup wird zu Text, nie eingesetzt)
 function ausgabeSetzen(knoten, wert) {
   if (wert === null || wert === undefined) { knoten.replaceChildren(); return; }
   const s = String(wert);
-  const t = s.trim();
+  const roh = s.trim();
+  const t = roh.indexOf("<svg") === 0 ? svgUnd(roh) : roh;
   if (t.indexOf("<svg") === 0) {
     if (knoten._svg === t) return;
     knoten._svg = t;
@@ -85,6 +93,7 @@ function ausgabeSetzen(knoten, wert) {
     const vb = /viewBox="\s*[-\d.]+\s+[-\d.]+\s+([\d.]+)/.exec(t);   // MASS_V1: hoechstens so breit, wie die Vorlage sie zeichnet
     if (vb && +vb[1] >= 50 && +vb[1] <= 2000) img.style.maxWidth = Math.round(+vb[1]) + "px";
     img.setAttribute("alt", "");
+    img.addEventListener("error", () => { if (knoten._svg === t) knoten.replaceChildren(el("div", "dd-satz", "Grafik nicht lesbar")); }, { once: true });
     img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(t);
     knoten.replaceChildren(img);
     return;
