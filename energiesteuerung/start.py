@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V51, 22.12.2026, App 0.43.0, Paket 42: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56; davor APP_START_V50, App 0.42.0, Paket 41: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54; davor APP_START_V49, App 0.41.0, Paket 40: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51; davor APP_START_V48, App 0.40.0, Paket 39: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); Kern steht nicht mehr, wenn der Motor nebenher schreibt (KERN_AUSSEN_V2); davor APP_START_V47, 21.12.2026, App 0.39.0, Paket 38: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25); davor APP_START_V46, 21.12.2026, App 0.38.3, Paket 37: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete; davor APP_START_V45, 21.12.2026, App 0.38.2, Paket 36: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1); davor APP_START_V44, 21.12.2026, App 0.38.1, Paket 35: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1); davor APP_START_V43, 21.12.2026, App 0.38.0, Paket 34: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154); davor APP_START_V42, 21.12.2026, App 0.37.0, Paket 32: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1); davor APP_START_V41, 21.12.2026, App 0.36.0, Paket 31: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1); davor APP_START_V40, 21.12.2026, App 0.35.0, Paket 30: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1); davor APP_START_V39, 20.12.2026, App 0.34.0, Paket 29: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48; davor APP_START_V38, 20.12.2026, App 0.33.0, Paket 28: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47); davor APP_START_V37, 20.12.2026, App 0.32.0, Paket 27: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45; davor APP_START_V36, 20.12.2026, App 0.31.0, Paket 26: Warmwasser als eigener Speicher im Plan (Verteiler V149, Katalog V44); davor APP_START_V35, 20.12.2026, App 0.30.0, Paket 25: Rahmen fuer evcc im Lauf der App (EVCC_RAHMEN_APP_V1), Motor V26; davor APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V52, 22.12.2026, App 0.44.0, Paket 43: Zeitstrahl klar lesbar (ZEITSTRAHL_V18), je Geraet zuletzt, jetzt und geplant (BAENDER_V1, STELLJOURNAL_V1), was die App gelernt hat samt Ausnehmen (LERNKARTE_V1), ein neues Haus lernt von selbst (LERNT_SELBST_V1), Preisvorhersage (PREIS_PROGNOSE_V1), PV-Faktor der App (PV_FAKTOR_APP_V1), Autos ohne steuerbare Wallbox und Holz-Zeitpunkt ohne Sprung (Verteiler V160), Heizstrom ohne Zaehler nicht doppelt (GRUNDLAST_V10), Verbrauch der Heizung aus der Rechnung (VERBRAUCH_FRAGE_V1), Stufen des Heizstabs nur der Reihe nach (STUFE_FOLGE_V1); Motor V42, Anlage V42, Katalog V57. Davor APP_START_V51, 22.12.2026, App 0.43.0, Paket 42: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56; davor APP_START_V50, App 0.42.0, Paket 41: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54; davor APP_START_V49, App 0.41.0, Paket 40: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51; davor APP_START_V48, App 0.40.0, Paket 39: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); Kern steht nicht mehr, wenn der Motor nebenher schreibt (KERN_AUSSEN_V2); davor APP_START_V47, 21.12.2026, App 0.39.0, Paket 38: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25); davor APP_START_V46, 21.12.2026, App 0.38.3, Paket 37: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete; davor APP_START_V45, 21.12.2026, App 0.38.2, Paket 36: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1); davor APP_START_V44, 21.12.2026, App 0.38.1, Paket 35: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1); davor APP_START_V43, 21.12.2026, App 0.38.0, Paket 34: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154); davor APP_START_V42, 21.12.2026, App 0.37.0, Paket 32: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1); davor APP_START_V41, 21.12.2026, App 0.36.0, Paket 31: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1); davor APP_START_V40, 21.12.2026, App 0.35.0, Paket 30: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1); davor APP_START_V39, 20.12.2026, App 0.34.0, Paket 29: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48; davor APP_START_V38, 20.12.2026, App 0.33.0, Paket 28: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47); davor APP_START_V37, 20.12.2026, App 0.32.0, Paket 27: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45; davor APP_START_V36, 20.12.2026, App 0.31.0, Paket 26: Warmwasser als eigener Speicher im Plan (Verteiler V149, Katalog V44); davor APP_START_V35, 20.12.2026, App 0.30.0, Paket 25: Rahmen fuer evcc im Lauf der App (EVCC_RAHMEN_APP_V1), Motor V26; davor APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
 fuer den Waechter V13) und Zugaenge ohne Datei (konfig_datei, ZUGANG_APP_V1); sonst Marke der Fassung. Vorher APP_START_V29, 19.12.2026, App 0.24.0, Paket 20b: Marke der Fassung -- Motor V21
 ERNEUERN_APP_V1 und Werkzeug ERNEUERN_V1 erneuern den Schalt-Test eines eingeschalteten Geraets; start.py selbst unveraendert. Vorher APP_START_V28, 19.12.2026, App 0.23.0, Paket 20a P1; Schalter UEBERNAHME_APP unten,
 Rueckweg sed auf False -- dann wie V27):
@@ -253,15 +253,18 @@ Neu in V10 (Auftrag BAU_2026-12-46 N3 und N5; Rueckweg: ein --zurueck e5312b, od
                      MANIFEST.json, mitschnitt/<JJJJMMTT>/<entity_id>.jsonl.gz, saat/modell/*, saat/lernen/*). Die App liest es EINMAL beim Start
                      (erst ganz pruefen, dann schreiben; nie ein Auspacken auf die Platte): die Saat ins leere Kernheim, Mitschnitt-Tage nur, wenn
                      sie abgeschlossen, hoechstens 60 Tage alt und kein eigener Tag der App sind. Vermerk /data/kern_paket.json
-                     (KERN_PAKET_VERMERK_V1 {kennung, erzeugt_um, eingelesen_um, fertig, mitschnitt, saat, uebersprungen}). Ohne eingelesenes Paket
-                     laufen modell und lernen nicht (Grund im Status); grundlast braucht es nicht.
+                     (KERN_PAKET_VERMERK_V1 {kennung, erzeugt_um, eingelesen_um, fertig, mitschnitt, saat, uebersprungen}). Gibt es einen Rechner
+                     (stuetze_von oder rechner.json), laufen modell und lernen ohne eingelesenes Paket nicht (Grund im Status); grundlast braucht es nicht.
+                     LERNT_SELBST_V1 (22.12.2026): ohne Rechner und ohne Paket -- jedes neue Haus -- beginnt der Kern leer (Vermerk mit eigen true, nichts
+                     uebernommen, vorhandenes Gelerntes bleibt); modell laeuft das erste Mal im naechsten Slot statt erst 09:41. Vorher liefen modell und
+                     lernen an einem neuen Haus nie, denn das Paket baut nur das Werkzeug des Referenzstandorts.
                      Takte (KERN_JOBS, Faden des Stellers, nach d2 und der Gruppe, unter der einen Sperre): modell.py --cron 09:41, lernen.py
                      --nacht --cron 02:56 (je 16 min nach dem Rechner, ausserhalb der Fenster der Kette; einmal je Tag, bis 30 min nachgeholt;
                      Zeitlimit 300 s), grundlast.py --cron jede Minute (Zeitlimit 40 s; haelt ein anderes Skript die Sperre, faellt die Minute aus).
                      Der Kern laeuft nur, wenn der letzte Abgleich der Stuetze ohne Fehler war, KERN_CODE im Kettenheim liegt und das Lesetor lebt.
                      Auskunft ueber das Lesetor (:8772/lesetor/datei/<Name>): kern_status (KERN_STATUS_V1: heim, gesperrt, paket, laeufe, laeuft,
                      kopien, takte, ruecksetzen), kern_parameter, kern_lernen, kern_grundlast (Kopien der Ergebnisse nach /data/<Name>.json).
-                     Ohne Option stuetze_von, am Pruefstandort und mit STELLEN = False: kein Kern, alles wie V9. ES_KERN_SOFORT=1 (nur Proben).
+                     Am Pruefstandort und mit STELLEN = False: kein Kern; ohne Option stuetze_von seit KETTE_EIGEN_CODE_V1 mit dem Code der App. ES_KERN_SOFORT=1 (nur Proben).
                      TOR_EIN_FADEN_V1: das Lesetor wird nur noch unter der einen Sperre verwaltet (die Wache des Ketten-Fadens laesst eine Runde
                      aus, solange ein Skript laeuft) -- der Faden des Stellers startet es nach einem Tageslauf des Kerns neu.
   RUECKSETZEN_V1     Kein Einmal-Vermerk ohne Ruecksetzweg: <Konfigurationsordner>/ruecksetzen.json {"fassung": "RUECKSETZEN_V1", "kennung":
@@ -430,7 +433,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V51'   # V51 Paket 42 (App 0.43.0: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56); V50 Paket 41 (App 0.42.0: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54); V49 Paket 40 (App 0.41.0: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51); V48 Paket 39 (App 0.40.0: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); KERN_AUSSEN_V2); V47 Paket 38 (App 0.39.0: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25)); V46 Paket 37 (App 0.38.3: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete); V45 Paket 36 (App 0.38.2: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1)); V44 Paket 35 (App 0.38.1: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1)); V43 Paket 34 (App 0.38.0: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154)); V42 Paket 32 (App 0.37.0: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1)); V41 Paket 31 (App 0.36.0: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1)); V40 Paket 30 (App 0.35.0: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1)); V39 Paket 29 (App 0.34.0: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48); V38 Paket 28 (App 0.33.0: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47)); V37 Paket 27 (App 0.32.0: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45); V36 Paket 26 (App 0.31.0: Verteiler V149 WW_SPEICHER_V1, Katalog V44); V35 Paket 25 (App 0.30.0: Rahmen fuer evcc im Lauf der App, Motor V26); V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V52'   # V52 Paket 43 (App 0.44.0: Zeitstrahl klar lesbar (ZEITSTRAHL_V18), je Geraet zuletzt, jetzt und geplant (BAENDER_V1, STELLJOURNAL_V1), was die App gelernt hat samt Ausnehmen (LERNKARTE_V1), ein neues Haus lernt von selbst (LERNT_SELBST_V1), Preisvorhersage (PREIS_PROGNOSE_V1), PV-Faktor der App (PV_FAKTOR_APP_V1), Autos ohne steuerbare Wallbox und Holz-Zeitpunkt ohne Sprung (Verteiler V160), Heizstrom ohne Zaehler nicht doppelt (GRUNDLAST_V10), Verbrauch der Heizung aus der Rechnung (VERBRAUCH_FRAGE_V1), Stufen des Heizstabs nur der Reihe nach (STUFE_FOLGE_V1); Motor V42, Anlage V42, Katalog V57); V51 Paket 42 (App 0.43.0: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56); V50 Paket 41 (App 0.42.0: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54); V49 Paket 40 (App 0.41.0: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51); V48 Paket 39 (App 0.40.0: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); KERN_AUSSEN_V2); V47 Paket 38 (App 0.39.0: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25)); V46 Paket 37 (App 0.38.3: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete); V45 Paket 36 (App 0.38.2: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1)); V44 Paket 35 (App 0.38.1: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1)); V43 Paket 34 (App 0.38.0: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154)); V42 Paket 32 (App 0.37.0: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1)); V41 Paket 31 (App 0.36.0: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1)); V40 Paket 30 (App 0.35.0: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1)); V39 Paket 29 (App 0.34.0: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48); V38 Paket 28 (App 0.33.0: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47)); V37 Paket 27 (App 0.32.0: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45); V36 Paket 26 (App 0.31.0: Verteiler V149 WW_SPEICHER_V1, Katalog V44); V35 Paket 25 (App 0.30.0: Rahmen fuer evcc im Lauf der App, Motor V26); V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -1421,6 +1424,9 @@ KETTE_SCHRITTE = (('zeitreihe', 7, 8, 40, 'zeitreihe/cron.log', 'a', (), ('--cro
 ZULIEFERER = ('zeitreihe', 'waermefelder')   # KETTE_SCHATTEN_V2: laufen nur, wenn die Stuetze BEIDE als code liefert
 KETTE_ZL_ABLAGE = os.path.join(DATA, 'kette_zulieferer_ablage.json')   # ABLAGE_WEG_V1: eids, die die Zulieferer im Lesetor abgelegt haben
 EID_ABLAGE = re.compile(r'^[a-z_]+\.[a-z0-9_]+\Z')
+EIGEN_ABLAGE = re.compile(r'^sensor\.(es_[a-z0-9_]+|pv_faktor_7_tage)\Z')   # EIGEN_ABLAGE_V1 (22.12.2026, Zweitpruefer Paket 43): was die App selbst ins Lesetor legt
+                     # (Preisvorhersage, Boersenpreis, eigene PV-Prognose, PV-Faktor, evcc) -- aus eigenen Faeden, auch mitten in einem Lauf des Kerns. Das ist keine
+                     # Ablage des Kerns und keine eines Zulieferers: sonst sperrte grundlast den Kern bis zum Neustart, und nach modell war die Vorhersage weg.
 ROLLEN_ZULIEFERER = ('aus.zeitreihe_plan_48h', 'aus.waermeplan_48h')   # ABLAGE_WEG_V2: die Rollen, unter denen die Zulieferer ablegen (schatten_rest)
 _ROLLEN_CODE = 'import json, sys\nfrom basis import anlage\nprint(json.dumps([anlage.ent(k) for k in sys.argv[1:]]))\n'
 _LESER_ROLLEN_CODE = ('import json, sys\nfrom basis import anlage\nout = {}\nfor k in sys.argv[1:]:\n    try:\n        out[k] = anlage.ent(k)\n'
@@ -1569,10 +1575,14 @@ KERN_MS = KERN_REL + '/motor/lauf/mitschnitt'            # Mitschnitt des Kerns:
 MS_APP = os.path.join(DATA, 'motor', 'lauf', 'mitschnitt')
 MS_TAGE = 60                                             # wie motor/mitschnitt.py: aeltere Tage fallen
 KERN_PAKET = 'kern_paket.tar'                            # im Konfigurationsordner der App (werkzeug/kern_paket.py --bauen auf dem Rechner)
+LERNT_SELBST = True   # LERNT_SELBST_V1: ohne Rechner und ohne Kern-Paket beginnt der Kern leer. Rueckweg: sed -i 's/^LERNT_SELBST = True/LERNT_SELBST = False/' start.py
+KERN_ERSTER_VERSUCHE = 3                                 # LERNT_SELBST_V1: so viele Slots versucht die App den ersten Lauf von modell, dann erst wieder der Tageslauf
 KERN_VERMERK = os.path.join(DATA, 'kern_paket.json')     # KERN_PAKET_VERMERK_V1, ausserhalb des Kettenheims; Ruecksetzweg: ruecksetzen.json
 KERN_STATUS = os.path.join(DATA, 'kern_status.json')     # Auskunft kern_status (KERN_STATUS_V1)
-KERN_AUSSEN_NEBEN = re.compile(r'treiber/(?:waechter\.json(?:\.neu)?|sperre_[^/]+\.lock|prozess_[^/]+\.lock|[^/]+/(?:prozess\.lock|test\.json|\.test\.json\.[^/]+\.tmp))\Z')
+KERN_AUSSEN_NEBEN = re.compile(r'verteiler/(?:lern_ausnahmen\.json|\.lern_ausnahmen\.json\.[^/]+\.neu)\Z|treiber/(?:waechter\.json(?:\.neu)?|sperre_[^/]+\.lock|prozess_[^/]+\.lock|[^/]+/(?:prozess\.lock|test\.json|\.test\.json\.[^/]+\.tmp))\Z')
                                                          # KERN_AUSSEN_V2: was der Motor und seine Schalt-Tests im Kettenheim nebenher schreiben (ohne die eine Sperre) -- nie ein Werk des Kerns
+LERN_VERSUCHE = 3   # LERN_AUSNAHME_V1: so viele Slots versucht die App es je Aenderung, dann erst wieder der Tageslauf
+LERN_AUSNAHMEN = 'verteiler/lern_ausnahmen.json'         # LERN_AUSNAHME_V1: schreibt der Motor (POST /api/v1/lernen), liest modell.py
 KERN_MERKER = os.path.join(DATA, 'kern_ablage.json')     # Stand der Ablage des Lesetors vor einem Tageslauf (Rest nach einem Absturz)
 KERN_KOPIEN = (('kern_parameter', 'kern/modell/parameter.json'), ('kern_lernen', 'kern/modell/lernen.json'),
                ('kern_grundlast', 'kern/grundlast/schatten.json'))   # Auskunft-Name -> Datei im Kernheim (Kopie nach /data/<Name>.json)
@@ -1973,6 +1983,190 @@ def pv_ersatz_lauf(kennwerte, hole_ort, hole_om, lege, jetzt, tz):
             out['n'], out['eids'] = 1, [pe_.EID]
         else:
             out['gruende'].append('%s: Lesetor HTTP %s' % (pe_.EID, c))
+    except Exception as x:   # noqa: BLE001
+        out['fehler'] = type(x).__name__
+    return out
+
+
+PV_FAKTOR_APP = True   # PV_FAKTOR_APP_V1 (22.12.2026, BAU_2026-12-70_PREIS_PV): fehlt am Standort die HA-Vorlage pv.faktor_7t (anlage.json ohne_vorlage), fuehrt die App den
+                       # 7-Tage-Faktor der PV-Prognose selbst (basis/pv_faktor.py) und legt ihn als Overlay sensor.pv_faktor_7_tage ins Lesetor; der Verteiler liest ihn wie am
+                       # Referenzstandort. Dort lebt die Vorlage: kein Aufruf. Stand: DATA/pv_faktor.json.
+                       # Rueckweg: sed -i 's/^PV_FAKTOR_APP = True/PV_FAKTOR_APP = False/' start.py (das Overlay verfaellt nach PV_FAKTOR_VERFALL_S)
+PV_FAKTOR_TAKT_S = 300      # wie die Vorlage (alle 5 min ein frischer Stand)
+PV_FAKTOR_VERFALL_S = 3600
+
+
+def pv_faktor_standort(ad):
+    """PV_FAKTOR_APP_V1: -> {'plan': eid, 'ist': eid, 'kennung'} oder None (die Vorlage lebt hier, keine PV oder keine Tagesmessung). Ein kaputter Standort -> None. Wirft nie."""
+    try:
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        os.environ['ANLAGE_DIR'] = ad
+        from basis import anlage as a_, pv_faktor as pf_
+        a_.neu_laden()
+        if 'pv.faktor_7t' not in a_.ohne_vorlage() or not a_.hat_platz('pv'):
+            return None
+        with open(os.path.join(ad, 'anlage.json'), encoding='utf-8') as fh:
+            s_ = json.load(fh)
+        return {'plan': a_.ent('aus.zeitreihe_plan_48h'), 'ist': a_.ent('pv.heute_kwh'), 'kennung': pf_.schluessel(s_)}
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def pv_faktor_lauf(standort, pfad, hole, lege, jetzt, tz):
+    """PV_FAKTOR_APP_V1: hole(eid) -> Zustand (dict) oder None (wirft); lege(eid, koerper) -> HTTP-Status. Liest und schreibt den Stand in pfad.
+    -> {'n', 'status', 'faktor', 'fehler'}. Wirft nie."""
+    out = {'n': 0, 'status': None, 'faktor': None, 'fehler': None}
+    try:
+        from basis import pv_faktor as pf_
+        try:
+            with open(pfad, encoding='utf-8') as fh:
+                alt_ = json.load(fh)
+        except (OSError, ValueError):   # fehlt oder kaputt: von vorn
+            alt_ = None
+        w_ = {}
+        for k_ in ('plan', 'ist'):
+            try:
+                w_[k_] = hole(standort[k_])
+            except Exception as x_:   # noqa: BLE001   eine tote Quelle: dieser Aufruf lernt daraus nichts
+                w_[k_] = None
+                out['fehler'] = '%s: %s' % (k_, type(x_).__name__)
+        neu_ = pf_.nachziehen(alt_ if isinstance(alt_, dict) else None, standort['kennung'], w_['plan'], w_['ist'], jetzt, tz)
+        if neu_ != alt_:
+            try:
+                with open(pfad + '.neu', 'w', encoding='utf-8') as fh:
+                    json.dump(neu_, fh, sort_keys=True)
+                os.replace(pfad + '.neu', pfad)
+            except OSError as x_:   # Platte voll: der Faktor von jetzt gilt trotzdem
+                out['fehler'] = 'Stand nicht schreibbar: %s' % type(x_).__name__
+        z_ = pf_.zustand(neu_, jetzt, tz)
+        out.update(status=z_['attributes']['status'], faktor=float(z_['state']))
+        st_ = lege(pf_.EID, z_)
+        if st_ in (200, 201):
+            out['n'] = 1
+        else:
+            out['fehler'] = 'Lesetor HTTP %s' % st_
+    except Exception as x:   # noqa: BLE001
+        out['fehler'] = type(x).__name__
+    return out
+
+
+PREIS_PROGNOSE_APP = True   # PREIS_PROGNOSE_APP_V1 (22.12.2026, BAU_2026-12-70_PREIS_PV Abschn. 6): hinter den bekannten Preisen eine Vorhersage statt der Wiederholung des
+                            # letzten Tags. Nur mit dynamischem Tarif (Rolle preis.tibber) und dem Ziel preis_prognose = epex_predictor (Vorgabe). Die App holt sie vom EPEX
+                            # Predictor (basis/preis_prognose.py), nach aussen gehen nur Preiszone, Tag und Stundenzahl. Sie vergleicht sie laufend mit den echten Preisen; trifft sie schlechter
+                            # als die Wiederholung, gilt diese. Rueckweg: sed -i 's/^PREIS_PROGNOSE_APP = True/PREIS_PROGNOSE_APP = False/' start.py (das Overlay verfaellt)
+PREIS_PROGNOSE_TAKT_S = 300         # neu legen und vergleichen (ohne Netz)
+PREIS_PROGNOSE_HOLEN_S = 3 * 3600   # so oft rechnet der Dienst mit neuem Wetter; hoechstens 8 Abrufe am Tag
+PREIS_PROGNOSE_NOCHMAL_S = 1800     # nach einem Fehlschlag
+PREIS_PROGNOSE_PASST_NICHT_S = 12 * 3600   # der Preis des Hauses folgt der Boerse nicht: nur zweimal am Tag nachsehen
+PREIS_PROGNOSE_VERFALL_S = 3600
+
+
+def preis_prognose_standort(ad):
+    """PREIS_PROGNOSE_APP_V1: -> die Preis-Entity dieses Standorts (Rolle preis.tibber) oder None (fester Tarif, abgewaehlt, kaputter Standort). Wirft nie."""
+    try:
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        os.environ['ANLAGE_DIR'] = ad
+        from basis import anlage as a_
+        from basis import preis_prognose as pp_
+        a_.neu_laden()
+        return a_.ent('preis.tibber') if a_.ziel(pp_.ZIEL) == pp_.AN else None
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def preis_prognose_lauf(eid, pfad, hole_zustand, hole_land, hole, lege, jetzt, tz, mem=None):
+    """PREIS_PROGNOSE_APP_V1: hole_zustand(eid) -> Zustand (wirft), hole_land() -> Land aus HA (wirft), hole(url) -> dict (wirft), lege(eid, koerper) -> HTTP-Status.
+    Der Stand (letzte Antwort, Vergleich) liegt in pfad und uebersteht einen Neustart; mem (dict) haelt ihn, falls pfad nicht schreibbar ist: der Dienst wird nie
+    oefter gefragt. -> {'n', 'gilt', 'grund', 'vergleich', 'abruf', 'fehler'}. Wirft nie."""
+    out = {'n': 0, 'gilt': None, 'grund': None, 'vergleich': None, 'abruf': None, 'fehler': None}
+    try:
+        from basis import preis_prognose as pp_
+        mem = {} if mem is None else mem
+        try:
+            with open(pfad, encoding='utf-8') as fh:
+                alt_ = json.load(fh)
+            alt_ = alt_ if isinstance(alt_, dict) and alt_.get('fassung') == pp_.FASSUNG else {}
+        except (OSError, ValueError):   # fehlt oder kaputt: von vorn
+            alt_ = {}
+        alt_ = mem.get('stand') or alt_
+        neu_ = dict(alt_, fassung=pp_.FASSUNG)
+
+        def merke():
+            if neu_ != mem.get('stand'):
+                mem['stand'] = dict(neu_)
+                try:
+                    with open(pfad + '.neu', 'w', encoding='utf-8') as fh:
+                        json.dump(neu_, fh)
+                    os.replace(pfad + '.neu', pfad)
+                except OSError as x_:   # Platte voll: die Vorhersage von jetzt gilt trotzdem
+                    out['fehler'] = 'Stand nicht schreibbar: %s' % type(x_).__name__
+        E_ = pp_.echte(hole_zustand(eid), jetzt, tz)   # zuerst der Preis des Hauses: ohne ihn wird nicht geholt
+        grund_, land_ = None if E_ else 'Dein Strompreis ist gerade nicht lesbar', None
+        try:
+            land_ = hole_land()
+            neu_['zone'] = pp_.zone(land_)
+            if neu_['zone'] is None:
+                grund_ = 'Keine Vorhersage f\u00fcr dieses Land (%s)' % str(land_)[:8]
+        except Exception:   # noqa: BLE001   Home Assistant antwortet nicht: die Zone von vorher
+            if not neu_.get('zone'):
+                grund_ = 'Land unbekannt, Home Assistant antwortet nicht'
+        kenn_ = '%s|%s' % (neu_.get('zone'), eid)
+        if neu_.get('zone') != alt_.get('zone'):
+            for k_ in ('antwort', 'abruf', 'geholt', 'versuch'):
+                neu_.pop(k_, None)
+        if neu_.get('kennung') != kenn_:   # andere Zone oder andere Preis-Entity: die Umrechnung gilt nicht mehr
+            for k_ in ('umrechnung', 'passt_nicht'):
+                neu_.pop(k_, None)
+            neu_['kennung'] = kenn_
+        um_ = jetzt.timestamp()
+
+        def alter_(k_):
+            w_ = neu_.get(k_)
+            return um_ - w_ if isinstance(w_, (int, float)) and 0 <= um_ - w_ else 1e12
+        if grund_ is None and alter_('geholt') >= (PREIS_PROGNOSE_PASST_NICHT_S if neu_.get('passt_nicht') else PREIS_PROGNOSE_HOLEN_S) and alter_('versuch') >= PREIS_PROGNOSE_NOCHMAL_S:
+            neu_['versuch'] = um_
+            try:
+                a_ = hole(pp_.url(neu_['zone'], jetzt, tz))
+                pp_.reihe(a_)   # wirft, wenn sie nicht taugt: dann gilt die alte weiter
+                neu_.update(antwort={'s': a_['s'], 't': a_['t']}, abruf=jetzt.astimezone(tz).isoformat(timespec='seconds'), geholt=um_, versuch=None)
+                neu_.pop('passt_nicht', None)
+            except Exception as x_:   # noqa: BLE001
+                out['fehler'] = ('Abruf: %s: %s' % (type(x_).__name__, x_))[:120]
+            merke()   # gleich: was danach auch geschieht, der Abruf zaehlt
+        V_, u_ = {}, None
+        if grund_ is None:
+            try:
+                R_ = pp_.reihe(neu_['antwort']) if neu_.get('antwort') and not pp_.zu_alt(neu_.get('abruf'), jetzt) else None
+            except ValueError:   # der gemerkte Stand ist kaputt
+                R_ = None
+            if R_ is None:   # beim naechsten Lauf neu holen (die Sperre nach einem Fehlschlag gilt weiter)
+                neu_.pop('antwort', None); neu_.pop('geholt', None)
+                grund_ = 'Der Vorhersage-Dienst antwortet nicht'
+            elif neu_.get('passt_nicht'):
+                grund_ = pp_.NICHT_GENAU
+            else:
+                ab_ = datetime.datetime.fromisoformat(neu_['abruf']).timestamp()
+                u_ = pp_.umrechnen(R_, E_, ab_, neu_.get('umrechnung'))
+                if 'grund' in u_:
+                    grund_ = u_['grund']
+                    if grund_ == pp_.NICHT_GENAU:   # Zeitzonen-Tarif u. ae.: seltener fragen
+                        neu_['passt_nicht'] = True
+                        neu_.pop('umrechnung', None)
+                else:
+                    neu_['umrechnung'] = u_
+                    V_ = pp_.dahinter(R_, E_, u_)
+        neu_['vergleich'] = pp_.nachziehen(neu_.get('vergleich'), kenn_, E_, V_, tz, datetime.datetime.fromisoformat(neu_['abruf']).timestamp() if V_ else None)
+        merke()
+        ur_ = pp_.urteil(neu_['vergleich'])
+        z_ = pp_.zustand(V_, u_, ur_, neu_.get('abruf'), jetzt, tz, grund_)
+        out.update(gilt=z_['state'] == 'gilt', grund=z_['attributes']['grund'], vergleich=ur_, abruf=neu_.get('abruf'))
+        st_ = lege(pp_.EID, z_)
+        if st_ in (200, 201):
+            out['n'] = 1
+        else:
+            out['fehler'] = 'Lesetor HTTP %s' % st_
     except Exception as x:   # noqa: BLE001
         out['fehler'] = type(x).__name__
     return out
@@ -2938,19 +3132,40 @@ def kern_mitschnitt_lesbar(ids):
     return None
 
 
-def kern_einlesen(ids, jetzt=None):
+def kern_selbst(ids):
+    """LERNT_SELBST_V1 (22.12.2026): ein Standort ohne Rechner und ohne Kern-Paket -- es gibt nichts zu uebernehmen, der Kern faengt von sich aus an.
+    Schreibt nur den Vermerk (eigen true, keine Saat, kein Mitschnitt); was im Kernheim liegt, bleibt, wie es ist. -> wie kern_einlesen."""
+    try:
+        g = kern_heim(ids)
+        if g:
+            raise SchattenFehler(g)
+        kopf = {'fassung': 'KERN_PAKET_VERMERK_V1', 'kennung': None, 'erzeugt_um': None, 'eingelesen_um': jetzt_iso()}
+        _atomar_json(KERN_VERMERK, dict(kopf, fertig=True, eigen=True, mitschnitt={}, saat={}, uebersprungen={}))
+        return {'fertig': True, 'grund': None, 'kennung': None, 'erzeugt_um': None, 'eingelesen_um': kopf['eingelesen_um'], 'n_mitschnitt': 0, 'n_saat': 0,
+                'uebersprungen': {}, 'eigen': True, 'neu': True}
+    except Exception as x:   # noqa: BLE001 -- nie in den Dienst hinein; der naechste Start versucht es wieder
+        return {'fertig': False, 'grund': 'Lernen nicht begonnen: %s -- modell und lernen laufen nicht' % (str(x)[:160] if isinstance(x, SchattenFehler) else type(x).__name__)}
+
+
+def kern_einlesen(ids, jetzt=None, rechner=True):
     """KERN_SCHATTEN_V1: das Kern-Paket (KONFIG/kern_paket.tar) EINMAL einlesen -- die Saat der Lerner ins leere Kernheim, den Mitschnitt des
     Rechners als Vorfuellung in den Mitschnitt des Kerns (nur abgeschlossene Tage der letzten MS_TAGE Tage, fuer die die App keinen eigenen Ordner
     hat). Vermerk KERN_VERMERK (vor dem Schreiben mit fertig false; ein abgebrochenes Einlesen wird beim naechsten Start verworfen und
-    wiederholt). Ruecksetzweg: ruecksetzen.json mit kern_paket. -> {fertig, grund, kennung, ...}. Wirft nie."""
+    wiederholt). Ruecksetzweg: ruecksetzen.json mit kern_paket. -> {fertig, grund, kennung, ...}. Wirft nie.
+    rechner (LERNT_SELBST_V1): gibt es an diesem Standort einen Rechner, der ein Paket liefert? Ohne ihn und ohne Paket beginnt der Kern leer (kern_selbst)."""
     v, g = kern_vermerk_lesen()
     if g:
         return {'fertig': False, 'grund': g}
     if v is not None and v['fertig']:
+        spaet = v.get('eigen') is True and os.path.lexists(os.path.join(KONFIG, KERN_PAKET))   # LERNT_SELBST_V1: nie still uebergehen
         return {'fertig': True, 'grund': None, 'kennung': v.get('kennung'), 'erzeugt_um': v.get('erzeugt_um'), 'eingelesen_um': v.get('eingelesen_um'),
-                'n_mitschnitt': len(v.get('mitschnitt') or {}), 'n_saat': len(v.get('saat') or {}), 'uebersprungen': v.get('uebersprungen')}
+                'n_mitschnitt': len(v.get('mitschnitt') or {}), 'n_saat': len(v.get('saat') or {}), 'uebersprungen': v.get('uebersprungen'),
+                **({'eigen': True} if v.get('eigen') is True else {}),
+                **({'hinweis': '%s liegt da, wird aber nicht eingelesen: die App lernt schon selbst. Weg: ruecksetzen.json mit kern_paket' % KERN_PAKET} if spaet else {})}
     p = os.path.join(KONFIG, KERN_PAKET)
     if not os.path.lexists(p):
+        if LERNT_SELBST and not rechner and v is None:
+            return kern_selbst(ids)
         return {'fertig': False, 'grund': ('Einlesen abgebrochen und ' if v is not None else '') + 'kein Kern-Paket (%s im Konfigurationsordner der App) -- '
                 'modell und lernen laufen nicht' % KERN_PAKET}
     try:
@@ -4045,12 +4260,12 @@ def plan_eigen(vorher, rc):
 
 
 def ablage_stand():
-    """ABLAGE_WEG_V1: {Dateiname: (Groesse, mtime_ns)} der regulaeren <eid>.json in der Ablage des Lesetors"""
+    """ABLAGE_WEG_V1: {Dateiname: (Groesse, mtime_ns)} der regulaeren <eid>.json in der Ablage des Lesetors, ohne die eigenen der App (EIGEN_ABLAGE_V1)"""
     out = {}
     try:
         for x in os.listdir(LT_ABLAGE):
             p = os.path.join(LT_ABLAGE, x)
-            if x.endswith('.json') and not x.startswith('.') and EID_ABLAGE.match(x[:-5]) and os.path.isfile(p) and not os.path.islink(p):
+            if x.endswith('.json') and not x.startswith('.') and EID_ABLAGE.match(x[:-5]) and not EIGEN_ABLAGE.match(x[:-5]) and os.path.isfile(p) and not os.path.islink(p):
                 s_ = os.stat(p)
                 out[x] = (s_.st_size, s_.st_mtime_ns)
     except OSError:
@@ -4133,7 +4348,8 @@ class Schatten:
         self.kette_laeuft = None   # START_KETTE_V1: {seit, warum}, solange die Kette gleich nach dem Start laeuft
         self.gr = {'lage': None, 'laeufe': {}, 'ausgelassen': 0, 'uebernahme': None, 'laeuft': None}   # GRUPPE_GEN24_V1; laeuft: LAEUFT_V1 (V10)
         self.kern = {'heim': None, 'paket': None, 'laeufe': {}, 'ausgelassen': 0, 'tag': {}, 'gesperrt': None, 'laeuft': None,   # KERN_SCHATTEN_V1
-                     'mitschnitt': None, 'kopien': None}
+                     'mitschnitt': None, 'kopien': None, 'erster': 0, 'erster_nein': 0}   # erster: LERNT_SELBST_V1, gestartete erste Laeufe
+        self.lern_versuch = (None, 0)   # LERN_AUSNAHME_V1
         self.kern_sofort = os.environ.get('ES_KERN_SOFORT') == '1'    # nur Proben: modell und lernen gleich nach dem ersten Abgleich
         self.kern_bild = (None, 0.0)
         self.rs = None                                                 # RUECKSETZEN_V1: Ergebnis des Auftrags beim Start
@@ -4151,6 +4367,8 @@ class Schatten:
         self.le_auskunft_um = 0.0                                      # LESER_V1: letzte Auskunft
         self.eq = {'um': 0.0, 'stand': None, 'n': 0, 'eids': [], 'gruende': [], 'fehler': None}   # EVCC_QUELLE_APP_V1: letzter Lauf
         self.pe = {'um': 0.0, 'stand': None, 'n': 0, 'eids': [], 'gruende': [], 'fehler': None, 'daecher': 0, 'laeuft': False}   # PV_ERSATZ_APP_V1
+        self.pp = {'um': 0.0, 'stand': None, 'n': 0, 'gilt': None, 'grund': None, 'vergleich': None, 'abruf': None, 'fehler': None, 'laeuft': False}   # PREIS_PROGNOSE_APP_V1
+        self.pf = {'um': 0.0, 'stand': None, 'n': 0, 'status': None, 'faktor': None, 'fehler': None, 'laeuft': False}   # PV_FAKTOR_APP_V1
         self.bp = {'um': 0.0, 'stand': None, 'n': 0, 'eids': [], 'gruende': [], 'fehler': None, 'geholt': False, 'speicher': None, 'laeuft': False}   # BOERSENPREIS_APP_V1
         self.le_nachholen_minute = None                               # NACHHOLEN_V1: einmal je Minute fragen
         self.le_uhr = time.localtime                                  # LESER_V1: Uhr des Zeitbudgets (Proben setzen eine eigene)
@@ -4345,6 +4563,10 @@ class Schatten:
                 d['lesetor']['evcc_quelle'] = {k_: self.eq.get(k_) for k_ in ('stand', 'n', 'eids', 'gruende', 'fehler')}
         if PV_ERSATZ_APP and self.pe.get('stand'):   # PV_ERSATZ_APP_V1: die eigene PV-Prognose (Daecher, Zahl, Gruende)
             d['lesetor']['pv_ersatz'] = {k_: self.pe.get(k_) for k_ in ('stand', 'n', 'eids', 'gruende', 'fehler', 'daecher')}
+        if PV_FAKTOR_APP and self.pf.get('stand'):   # PV_FAKTOR_APP_V1: der eigene 7-Tage-Faktor der PV-Prognose
+            d['lesetor']['pv_faktor'] = {k_: self.pf.get(k_) for k_ in ('stand', 'n', 'status', 'faktor', 'fehler')}
+        if PREIS_PROGNOSE_APP and self.pp.get('stand'):   # PREIS_PROGNOSE_APP_V1: gilt die Vorhersage, warum nicht, wie gut trifft sie
+            d['lesetor']['preis_prognose'] = {k_: self.pp.get(k_) for k_ in ('stand', 'n', 'gilt', 'grund', 'vergleich', 'abruf', 'fehler')}
         if BOERSENPREIS_APP and self.bp.get('stand'):   # BOERSENPREIS_APP_V1: der eigene Abruf (wann zuletzt geholt, Gruende)
             d['lesetor']['boersenpreis'] = dict({k_: self.bp.get(k_) for k_ in ('stand', 'n', 'eids', 'gruende', 'fehler')}, abruf=(self.bp.get('speicher') or {}).get('abruf'))
         if GERAETE_APP:   # GERAETE_APP_V1: an/Grund des Starts und das letzte Ergebnis des Motors (nur Status je Stellweg)
@@ -4683,7 +4905,7 @@ class Schatten:
                 gut = {x for x in L if isinstance(x, str) and EID_ABLAGE.match(x)}
                 if len(gut) != len(L):
                     hinweis = 'Liste der Ablagen: %d ungueltige Namen ignoriert -- die Rollen-eids werden trotzdem geraeumt' % (len(L) - len(gut))
-                eids |= gut
+                eids |= {x for x in gut if not EIGEN_ABLAGE.match(x)}   # EIGEN_ABLAGE_V1: was die App selbst ablegt, raeumt sie auch selbst
             except (OSError, ValueError, UnicodeDecodeError) as x:
                 hinweis = 'Liste der Ablagen unlesbar (%s) -- ignoriert, die Rollen-eids werden trotzdem geraeumt' % type(x).__name__
         dateien = sorted(e for e in eids if os.path.lexists(os.path.join(LT_ABLAGE, e + '.json')))
@@ -5804,9 +6026,10 @@ class Schatten:
             if self.kern['heim']:
                 self.melde('kern_heim', 'KERN %s' % self.kern['heim'], immer=True)
             else:
-                P = kern_einlesen(self.ids)
+                P = kern_einlesen(self.ids, rechner=self.host is not None or rechner_adresse() is not None)   # LERNT_SELBST_V1
                 self.kern['paket'] = P
-                self.melde('kern_paket', 'KERN Paket %s' % ('%s: kennung %s, %d Mitschnitt-Dateien vorgefuellt, %d Saat-Dateien' % (
+                self.melde('kern_paket', ('KERN lernt an diesem Standort von selbst (kein Kern-Paket, nichts uebernommen)%s' % ', begonnen' if P.get('neu') else ' -- ' + P['hinweis'] if P.get('hinweis') else '') if P.get('eigen')
+                           else 'KERN Paket %s' % ('%s: kennung %s, %d Mitschnitt-Dateien vorgefuellt, %d Saat-Dateien' % (
                     'eingelesen' if P.get('neu') else 'schon eingelesen', P.get('kennung'), P.get('n_mitschnitt') or 0, P.get('n_saat') or 0)
                     if P['fertig'] else P['grund']), immer=True)
         except Exception as x:   # noqa: BLE001
@@ -6021,6 +6244,29 @@ class Schatten:
                 self.kern_auskunft()
         return gestartet
 
+    def lern_eilig(self):
+        """LERN_AUSNAHME_V1: der letzte Lauf von modell kennt die Ausnahmen des Nutzers noch nicht (er nennt in parameter.json die mtime, die er gelesen hat:
+        so faellt auch auf, was waehrend des Laufs kam) -> ihre mtime, sonst None. Je Stand hoechstens LERN_VERSUCHE Laeufe (kern_minute zaehlt). Wirft nie."""
+        try:
+            a = os.lstat(os.path.join(KETTE, LERN_AUSNAHMEN))
+            if not stat.S_ISREG(a.st_mode) or (self.lern_versuch[0] == a.st_mtime_ns and self.lern_versuch[1] >= LERN_VERSUCHE):
+                return None
+            with open(os.path.join(KETTE, KERN_REL, 'modell', 'parameter.json'), encoding='utf-8') as f:
+                return a.st_mtime_ns if json.load(f).get('ausnahmen_ns') != a.st_mtime_ns else None
+        except (OSError, ValueError, AttributeError):
+            return None   # keine Ausnahme oder noch nie gelernt: der Tageslauf reicht
+
+    def kern_erster(self, lt=None):
+        """LERNT_SELBST_V1: hat der Kern an einem Standort, der von selbst lernt, noch nie gerechnet? Dann laeuft modell im naechsten Slot statt erst um
+        09:41 -- hoechstens KERN_ERSTER_VERSUCHE mal je Start der App, danach bleibt der Tageslauf. Nie im Fenster von lernen; startet er
+        KERN_ERSTER_VERSUCHE mal gar nicht erst, versucht er es nur noch im ersten Viertel jeder Stunde. Wirft nie."""
+        if lt is not None:
+            um, ab = lt.tm_hour * 60 + lt.tm_min, KERN_JOBS['lernen'][4][0] * 60 + KERN_JOBS['lernen'][4][1]
+            if ab <= um < ab + KERN_FENSTER_MIN or (self.kern['erster_nein'] >= KERN_ERSTER_VERSUCHE and lt.tm_min >= 15):
+                return False
+        return (LERNT_SELBST and (self.kern.get('paket') or {}).get('eigen') is True and self.kern['erster'] < KERN_ERSTER_VERSUCHE
+                and not os.path.lexists(os.path.join(KETTE, KERN_REL, 'modell', 'parameter.json')))
+
     def kern_minute(self, lt, nun=None):
         """KERN_SCHATTEN_V1: im Faden des Stellers, nach d2 und der Gruppe -- grundlast jede Minute; modell und lernen einmal je Tag ab ihrer
         Minute (nachgeholt im naechsten Slot bis KERN_FENSTER_MIN danach). ZEITBUDGET_V1: lt ist die Minute des Stellers, nun die ECHTE Uhr jetzt
@@ -6035,16 +6281,26 @@ class Schatten:
         for job in ('modell', 'lernen'):
             ab = KERN_JOBS[job][4][0] * 60 + KERN_JOBS[job][4][1]
             nh_ = (MELDEN and job == 'modell' and bool(self.le['modell'].get('nachholen_jetzt')) and not self.le['modell']['hindernisse'])   # NACHHOLEN_V1 (V12)
+            eil_ = self.lern_eilig() if MELDEN and job == 'modell' and not nh_ and not self.le['modell']['hindernisse'] else None   # LERN_AUSNAHME_V1
+            erst_ = job == 'modell' and not nh_ and eil_ is None and self.kern_erster(lt)   # LERNT_SELBST_V1
+            nh_ = nh_ or eil_ is not None or erst_
             if (self.kern_sofort or nh_ or ab <= jetzt < ab + KERN_FENSTER_MIN) and (nh_ or self.kern['tag'].get(job) != tag) and not self.stopp.is_set() \
                     and not tageslauf:
                 z = KERN_JOBS[job][2] if self.kern_sofort else kern_budget(job, nun)   # ES_KERN_SOFORT (nur Proben): ohne Slot
                 if z is None:
                     continue
                 tageslauf = True   # ob gestartet oder nicht: in dieser Minute kein zweiter Tageslauf und keine grundlast mehr (die Zeit ist verplant)
-                if nh_:
+                if eil_ is not None:
+                    self.lern_versuch = (eil_, self.lern_versuch[1] + 1 if self.lern_versuch[0] == eil_ else 1)
+                elif nh_ and not erst_:
                     self.le['modell']['nachholen_jetzt'] = False   # einmal (NACHHOLEN_ABSTAND_S gilt in leser_nachholen)
-                if self.kern_lauf(job, ('Nachholen' if nh_ else 'Takt %02d:%02d' % (lt.tm_hour, lt.tm_min)), zeit=z) and not nh_:
-                    self.kern['tag'][job] = tag
+                if self.kern_lauf(job, ('Ausnahme beim Lernen' if eil_ is not None else 'erster Lauf' if erst_ else 'Nachholen' if nh_ else 'Takt %02d:%02d' % (lt.tm_hour, lt.tm_min)), zeit=z):
+                    if erst_:
+                        self.kern['erster'] += 1
+                    elif not nh_:
+                        self.kern['tag'][job] = tag
+                elif erst_:
+                    self.kern['erster_nein'] += 1
         if self.kern_sofort and all(self.kern['tag'].get(j_) == tag for j_ in ('modell', 'lernen')):
             self.kern_sofort = False   # ES_KERN_SOFORT (nur Proben): bis beide einmal gestartet sind
         if tageslauf or self.stopp.is_set():
@@ -6465,6 +6721,49 @@ class Schatten:
         except Exception as x:   # noqa: BLE001   ohne Faden nie dauerhaft "laeuft"
             self.pe.update(laeuft=False, fehler=type(x).__name__)
 
+    def pv_faktor_minute(self):
+        """PV_FAKTOR_APP_V1: je PV_FAKTOR_TAKT_S in einem eigenen Faden wie pv_ersatz_minute. Wirft nie; ein Fehler steht in der Auskunft und einmal im Log."""
+        if not PV_FAKTOR_APP or self.pf['laeuft'] or 0 <= time.time() - self.pf['um'] < PV_FAKTOR_TAKT_S:
+            return
+        self.pf['um'] = time.time()
+        so_ = pv_faktor_standort(os.path.join(DATA, 'anlage'))
+        if so_ is None:
+            self.pf.update(stand=None, n=0, status=None, faktor=None, fehler=None)
+            return
+        self.pf['laeuft'] = True
+        try:
+            import zoneinfo
+            tz_ = zoneinfo.ZoneInfo(self.tz) if tz_gueltig(self.tz) else datetime.timezone.utc
+        except Exception:   # noqa: BLE001
+            tz_ = datetime.timezone.utc
+
+        def hole(eid):
+            rq = urllib.request.Request('http://127.0.0.1:%d/api/states/%s' % (TOR_PORT, eid), headers={'Authorization': 'Bearer lesetor'})
+            with _OHNE_PROXY.open(rq, timeout=5) as r:
+                return json.loads(r.read(4194304).decode('utf-8') or 'null')
+
+        def lege(eid, koerper):
+            rq = urllib.request.Request('http://127.0.0.1:%d/api/states/%s' % (TOR_PORT, eid), data=json.dumps(koerper).encode('utf-8'), method='POST',
+                                        headers={'Authorization': 'Bearer lesetor', 'Content-Type': 'application/json', 'X-Lesetor-Verfall-S': str(PV_FAKTOR_VERFALL_S)})
+            try:
+                with _OHNE_PROXY.open(rq, timeout=2) as r:
+                    return r.status
+            except urllib.error.HTTPError as x:
+                return x.code
+
+        def lauf():
+            try:
+                r_ = pv_faktor_lauf(so_, os.path.join(DATA, 'pv_faktor.json'), hole, lege, datetime.datetime.now(tz_), tz_)
+                self.pf.update(r_, stand=jetzt_iso())
+                if r_['fehler']:
+                    self.melde('pv_faktor', 'PV_FAKTOR: %s' % r_['fehler'])
+            finally:
+                self.pf['laeuft'] = False
+        try:
+            threading.Thread(target=lauf, name='pv_faktor', daemon=True).start()
+        except Exception as x:   # noqa: BLE001
+            self.pf.update(laeuft=False, stand=jetzt_iso(), fehler=type(x).__name__)
+
     def boersenpreis_minute(self):
         """BOERSENPREIS_APP_V1: je BOERSENPREIS_TAKT_S (nach einem Fehlschlag je BOERSENPREIS_NOCHMAL_S) und sofort, wenn die Normierung neu dazukommt, in einem
         eigenen Faden wie pv_ersatz_minute. Wirft nie; ein Fehler steht in der Auskunft und einmal im Log."""
@@ -6522,11 +6821,73 @@ class Schatten:
         except Exception as x:   # noqa: BLE001
             self.bp.update(laeuft=False, stand=jetzt_iso(), fehler=type(x).__name__)
 
+    def preis_prognose_minute(self):
+        """PREIS_PROGNOSE_APP_V1: je PREIS_PROGNOSE_TAKT_S in einem eigenen Faden wie boersenpreis_minute. Wirft nie; ein Fehler steht in der Auskunft und einmal im Log."""
+        if not PREIS_PROGNOSE_APP or self.pp['laeuft'] or 0 <= time.time() - self.pp['um'] < PREIS_PROGNOSE_TAKT_S:
+            return
+        self.pp['um'] = time.time()
+        eid_ = preis_prognose_standort(os.path.join(DATA, 'anlage'))
+        self.pp['laeuft'] = True
+        try:
+            import zoneinfo
+            tz_ = zoneinfo.ZoneInfo(self.tz) if tz_gueltig(self.tz) else datetime.timezone.utc
+        except Exception:   # noqa: BLE001
+            tz_ = datetime.timezone.utc
+
+        def tor(pfad_):
+            rq = urllib.request.Request('http://127.0.0.1:%d/api/%s' % (TOR_PORT, pfad_), headers={'Authorization': 'Bearer lesetor'})
+            with _OHNE_PROXY.open(rq, timeout=5) as r:
+                return json.loads(r.read(4194304).decode('utf-8') or 'null')
+
+        def hole(u):
+            bis, L, n = time.monotonic() + 90, [], 0   # die Frist gilt fuer die ganze Antwort, nicht je Lesevorgang
+            with urllib.request.urlopen(urllib.request.Request(u, headers={'User-Agent': 'energiesteuerung'}), timeout=60) as r:
+                while True:
+                    b = r.read1(65536)
+                    if not b:
+                        return json.loads(b''.join(L).decode('utf-8'))
+                    L.append(b)
+                    n += len(b)
+                    if n > 4194304 or time.monotonic() > bis:
+                        raise ValueError('Antwort zu gross oder zu langsam')
+
+        def lege(eid, koerper):
+            rq = urllib.request.Request('http://127.0.0.1:%d/api/states/%s' % (TOR_PORT, eid), data=json.dumps(koerper).encode('utf-8'), method='POST',
+                                        headers={'Authorization': 'Bearer lesetor', 'Content-Type': 'application/json', 'X-Lesetor-Verfall-S': str(PREIS_PROGNOSE_VERFALL_S)})
+            try:
+                with _OHNE_PROXY.open(rq, timeout=2) as r:
+                    return r.status
+            except urllib.error.HTTPError as x:
+                return x.code
+
+        def lauf():
+            try:
+                if eid_ is None:   # fester Tarif oder abgewaehlt: nichts holen; eine Vorhersage von vorher sofort zuruecknehmen
+                    if self.pp['n']:
+                        lege('sensor.es_preis_prognose', {'state': 'unavailable', 'attributes': {'grund': 'abgeschaltet'}})
+                    self.pp.update(stand=None, n=0, gilt=None, grund=None, vergleich=None, abruf=None, fehler=None)
+                    return
+                r_ = preis_prognose_lauf(eid_, os.path.join(DATA, 'preis_prognose.json'), lambda e_: tor('states/' + e_), lambda: tor('config').get('country'), hole, lege,
+                                         datetime.datetime.now(tz_), tz_, self.pp.setdefault('mem', {}))
+                self.pp.update(r_, stand=jetzt_iso())
+                if r_['fehler']:
+                    self.melde('preis_prognose', 'PREIS_PROGNOSE: %s' % r_['fehler'])
+            except Exception as x:   # noqa: BLE001
+                self.pp.update(stand=jetzt_iso(), fehler=type(x).__name__)
+            finally:
+                self.pp['laeuft'] = False
+        try:
+            threading.Thread(target=lauf, name='preis_prognose', daemon=True).start()
+        except Exception as x:   # noqa: BLE001
+            self.pp.update(laeuft=False, stand=jetzt_iso(), fehler=type(x).__name__)
+
     def _leser_minute(self, lt, nun, an):
         """LESER_V1: der Teil von leser_minute unter der Sperre."""
         self.evcc_quelle_minute()   # EVCC_QUELLE_APP_V1
         self.pv_ersatz_minute()   # PV_ERSATZ_APP_V1
         self.boersenpreis_minute()   # BOERSENPREIS_APP_V1
+        self.preis_prognose_minute()   # PREIS_PROGNOSE_APP_V1
+        self.pv_faktor_minute()   # PV_FAKTOR_APP_V1
         bild = []
         if not an and MELDEN and self.host is not None:   # Zweitpruefer SOLL 8: nichts an, aber eigene Dateien -- fuehrt der Rechner den Takt wieder, austragen
             eig_ = eigen_lesen()[0]

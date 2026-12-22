@@ -52,8 +52,8 @@ def sterne_stufen():
 
 
 def ein_preis_reihe(q, out):
-    """EINSCHALTEN_V1: Viertelpreis (ct/kWh) je Viertel der Reihe q -- im Plan out['preis'] (nach Zeit), dahinter derselbe
-    Tageszeitpunkt des letzten Plan-Tags. -> (preise, fest, mittel); fest[i] = Preis von Tibber (preis_q heute/morgen), sonst
+    """EINSCHALTEN_V1: Viertelpreis (ct/kWh) je Viertel der Reihe q -- im Plan out['preis'] (nach Zeit), dahinter die
+    Vorhersage (PREIS_PROGNOSE_V1, V159), ohne sie derselbe Tageszeitpunkt des letzten Plan-Tags. -> (preise, fest, mittel); fest[i] = Preis von Tibber (preis_q heute/morgen), sonst
     geschaetzt; mittel = mittlerer Plan-Preis. Wirft, wenn ein Preis fehlt (sterne() faengt)."""
     pq = out.get('preis_q') or []
     nach = {}; hm = {}
@@ -63,9 +63,10 @@ def ein_preis_reihe(q, out):
         lt = t.astimezone(TZ); hm[(lt.hour, lt.minute)] = v
     if not nach:
         raise RuntimeError('Plan ohne Preise')
-    pr = []; fe = []
+    pr = []; fe = []; pg = out.get('preis_prognose') or {}
     for t in q:
         x = nach.get(int(t.timestamp()))
+        if x is None and int(t.timestamp()) in pg: x = (float(pg[int(t.timestamp())]), False)   # PREIS_PROGNOSE_V1 (V159)
         if x is None:
             lt = t.astimezone(TZ); v = hm.get((lt.hour, lt.minute))
             if v is None:

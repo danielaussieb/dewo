@@ -298,13 +298,50 @@ def csv_schreiben(pfad, kopf, zeilen_):
     os.replace(tmp, pfad)
 
 
+# IST_AUS_LEISTUNG_V1 (22.12.2026): ein Haus ohne den Tageszaehler pv.heute_kwh (Rolle nicht zugeordnet) misst den Tag aus der PV-Leistung.
+# Ein Tag zaehlt nur mit der ganzen Kurve: sie faengt klein an, hoert klein auf und hat dazwischen keine unbekannte Minute (minuten() haelt einen Wert
+# bis 90 min; nachts darf der Wechselrichter schweigen). Steckt die Abgabe eines Zusatzakkus in der Leistung und fehlt seine Reihe, zaehlt der
+# Tag nicht. Mit zugeordnetem Zaehler: kein Aufruf, auch wenn er tot ist.
+IST_RAND_ANTEIL = 0.2
+
+
+def ist_fehlt():
+    return IST.startswith("rolle_fehlt_") and not PV_LEISTUNG.startswith("rolle_fehlt_")
+
+
+def ist_aus_leistung(start, stop, runner):
+    """IST_AUS_LEISTUNG_V1: -> ({date: kWh}, Info); wirft wie reihe(), wenn die Leistung keinen Punkt hat"""
+    mw, i = minuten(PV_LEISTUNG, start, stop, runner, LEISTUNG)
+    if PV_OHNE_ZUSATZAKKU and D2_ABGABE:
+        try:
+            ab = minuten(D2_ABGABE, start, stop, runner, LEISTUNG)[0]
+        except RuntimeError as e:
+            return {}, "%s; %s -- Abgabe des Zusatzakkus unbekannt, kein Tag zaehlt" % (i, e)
+        mw = [None if a is None else x for x, a in zip(abgabe_abziehen(mw, ab), ab)]
+    je = {}; s = start.astimezone(timezone.utc)
+    for m, x in enumerate(mw):
+        je.setdefault((s + timedelta(minutes=m)).astimezone(TZ).date(), []).append(x)
+    out = {}
+    for d, xs in je.items():
+        da = [m for m, x in enumerate(xs) if x is not None and x > 0]
+        if not da:
+            continue
+        kurve = xs[da[0]:da[-1] + 1]; rand = IST_RAND_ANTEIL * max(x for x in kurve if x is not None)
+        if kurve[0] <= rand and kurve[-1] <= rand and None not in kurve:
+            out[d] = sum(max(0.0, x) for x in kurve) / 60000.0
+    return out, "%s -- Tagesmenge aus der Leistung, %d ganze Tage" % (i, len(out))
+
+
 def tabelle_tag(ab, bis, runner):
     """Je Tag ab..bis (Ortsdaten, bis einschliesslich) -> {datum: zeile}. Die Prognose fuer den Tag d stammt vom Vortag."""
     start = datetime(ab.year, ab.month, ab.day, tzinfo=TZ) - timedelta(days=3)
     stop = datetime(bis.year, bis.month, bis.day, tzinfo=TZ) + timedelta(days=1, hours=1)
     info = []
-    ist_r, i = reihe(IST, start, stop, runner, ENERGIE); info.append(i)
-    ist = tag_max(ist_r)
+    if ist_fehlt():   # IST_AUS_LEISTUNG_V1
+        ist, i = ist_aus_leistung(start, stop, runner); info.append(i)
+    else:
+        ist_r, i = reihe(IST, start, stop, runner, ENERGIE); info.append(i)
+        ist = tag_max(ist_r)
     zs = []
     for eid in ZAEHLER:
         try:
@@ -564,7 +601,7 @@ def _tag_oder_neu(ab, bis, runner, tag):
     try:
         return tabelle_tag(ab, bis, runner)
     except RuntimeError as e:
-        if tag or str(e) != "%s: keine Punkte" % IST:
+        if tag or str(e) != "%s: keine Punkte" % (PV_LEISTUNG if ist_fehlt() else IST):
             raise
         return {}, ["tag.csv: ZU WENIG: %s -- neuer Standort, noch kein Tag" % e]
 
@@ -724,14 +761,50 @@ def band_status(crps_band, crps_plan):
     return "SCHWACH: Band nicht %d %% besser als 'der Plan stimmt' (CRPS %.3f gegen %.3f)" % (round(100 * BAND_MARGE), crps_band, crps_plan)
 
 
+# FAKTOR_EIGEN_V1 (22.12.2026): ein Haus ohne die HA-Vorlage pv.faktor_7t (anlage.json ohne_vorlage) hat nie eine Reihe f7 -- jeder Tag fiel aus dem
+# PV-Band, es lernte dort nie. Der Faktor des Vorabends kommt dann aus tag.csv selbst, nach der Regel, mit der auch die App ihn fuehrt
+# (basis/pv_faktor.py): Summe Ist / Summe Prognose der letzten 7 vollen Tage, hoechstens 1, unter 3 Tagen 1.
+# Er rechnet mit derselben Tages-Prognose, durch die das Band teilt; springt die App in ihrem Faktor (andere Module, Ausfall), weicht er ein paar Tage ab.
+# Wo die Vorlage lebt, bleibt alles wie es war (fehlt dort f7, faellt der Tag weg).
+def faktor_eigen():
+    """FAKTOR_EIGEN_V1: -> None (die Vorlage lebt hier oder der Standort ist unlesbar), 'roh' oder das Modul basis.pv_faktor"""
+    try:
+        if "pv.faktor_7t" not in basis_anlage.ohne_vorlage():
+            return None
+    except Exception:
+        return None
+    if ist_fehlt():   # ohne Tageszaehler fuehrt auch die App keinen Faktor (start.py pv_faktor_standort): der Plan rechnet roh
+        return "roh"
+    from basis import pv_faktor   # fehlt das Modul im Paket, ist das ein FEHLER des Lerners, nie still roh
+    return pv_faktor
+
+
+def faktor_vorabend(tab, tag, regel):
+    """FAKTOR_EIGEN_V1: tab = {date: (Ist, Prognose vom Vortag)} -> der Faktor, der am Vorabend von tag galt (nur Tage davor); nie 0, das hiesse Ausfall"""
+    if regel == "roh":
+        return 1.0
+    abend = tag - timedelta(days=1)
+    L = [tab[d] for d in sorted(tab) if abend - timedelta(days=regel.ALT_TAGE) <= d < abend and tab[d][1] >= regel.PROG_MIN_KWH][-regel.TAGE:]
+    sp = sum(p for _, p in L)
+    return max(0.0001, min(1.0, sum(i for i, _ in L) / sp)) if len(L) >= regel.MIN_TAGE and sp > 0 else 1.0
+
+
 def lerne_pv_band(ordner, jetzt):
     """PV_BAND_V1: aus tag.csv -> Block (siehe Kopf). Wirft nie."""
     blk = {"version": "PV_BAND_V1", "stand": jetzt.isoformat(timespec="seconds"), "quelle": "%s / (%s x %s)" % (IST, PROG_MORGEN, FAKTOR)}
     try:
         tage = []
         raus = 0; unpl = 0
-        for z in csv_lesen(os.path.join(ordner, "tag.csv"), TAG_KOPF):
+        zeilen_ = csv_lesen(os.path.join(ordner, "tag.csv"), TAG_KOPF)
+        regel = faktor_eigen()
+        tab = {date.fromisoformat(z["datum"]): (zahl(z["ist_kwh"]), zahl(z["prog_morgen_kwh"])) for z in zeilen_} if regel else {}
+        tab = {d: x for d, x in tab.items() if None not in x}
+        if regel:
+            blk["quelle"] = "%s / (%s%s)" % (PV_LEISTUNG if ist_fehlt() else IST, PROG_MORGEN, "" if regel == "roh" else " x Faktor aus tag.csv")
+        for z in zeilen_:
             ist = zahl(z["ist_kwh"]); pm = zahl(z["prog_morgen_kwh"]); f7 = zahl(z["f7"]); zs = zahl(z["zaehler_kwh"])
+            if f7 is None and regel:
+                f7 = faktor_vorabend(tab, date.fromisoformat(z["datum"]), regel)
             if ist is None or pm is None or f7 is None:
                 continue
             if zs is not None and zs > 1.0 and abs(ist / zs - 1.0) > 0.05:
@@ -1357,6 +1430,75 @@ def _selbsttest_rumpf(verteiler=None):
             for x in glob.glob(os.path.join(td2, "*")):
                 os.remove(x)
             os.rmdir(td2)
+        # FAKTOR_EIGEN_V1: ein Haus ohne die Vorlage pv.faktor_7t (nie eine Reihe f7)
+        tde = tempfile.mkdtemp(prefix="lernene_")
+        ov_alt = basis_anlage.ohne_vorlage
+        try:
+            tabelle_nachziehen(start, date(2026, 5, 28), run, tde)
+            pf_ = os.path.join(tde, "tag.csv"); Z_ = csv_lesen(pf_, TAG_KOPF)
+            for z in Z_:
+                z["f7"] = None
+            csv_schreiben(pf_, TAG_KOPF, Z_)
+            basis_anlage.ohne_vorlage = lambda: []
+            ck("FAKTOR_EIGEN_V1: die Vorlage lebt hier und f7 fehlt -> der Tag faellt weg wie bisher", lerne_pv_band(tde, jetzt).get("n") == 0)
+            basis_anlage.ohne_vorlage = lambda: ["pv.faktor_7t"]
+            from basis import pv_faktor as m_
+            be = lerne_pv_band(tde, jetzt)
+            ck("FAKTOR_EIGEN_V1: ohne Vorlage -> gleiche Tage, Quelle nennt die Tabelle, Urteil OK", be.get("n") == b.get("n") and "aus tag.csv" in be["quelle"] and be.get("status") == "OK", bericht_block("pv_band", be))
+            for i_, z in enumerate(Z_):   # die Prognose liegt dauerhaft doppelt zu hoch: der Faktor nimmt es heraus, das Band steht um 1
+                z["ist_kwh"] = float(z["prog_morgen_kwh"] or 0) * (0.48 if i_ % 2 else 0.52); z["zaehler_kwh"] = None
+            csv_schreiben(pf_, TAG_KOPF, Z_)
+            bh = lerne_pv_band(tde, jetzt); fh_ = [x for k in bh.get("klassen", []) for x in k["faktoren"]]
+            ck("FAKTOR_EIGEN_V1: Prognose doppelt zu hoch -> der Faktor traegt es, die Band-Faktoren liegen um 1 statt um 0,5", fh_ and 0.85 < sorted(fh_)[len(fh_) // 2] < 1.15, fh_)
+            T_ = {date(2026, 4, 1) + timedelta(days=i): (6.0 + i, 10.0) for i in range(10)}   # Ist 6..15 bei Prognose 10
+            ck("FAKTOR_EIGEN_V1: der Vorabend zaehlt nur volle Tage davor (4.4. sieht 1.4. und 2.4. -> unter 3 -> 1; 5.4. -> 0,7; 10.4. -> 2.-8.4. = 1,0 gedeckelt)",
+               faktor_vorabend(T_, date(2026, 4, 4), m_) == 1.0 and abs(faktor_vorabend(T_, date(2026, 4, 5), m_) - 0.7) < 1e-9 and faktor_vorabend(T_, date(2026, 4, 10), m_) == 1.0)
+            ck("FAKTOR_EIGEN_V1: alte Tage zaehlen nicht (3 Wochen Luecke -> 1)", faktor_vorabend(T_, date(2026, 5, 5), m_) == 1.0)
+            ck("FAKTOR_EIGEN_V1: eine Woche Ist 0 (Schnee) -> winzig, nie 0; Tage ohne Prognose zaehlen nicht mit", faktor_vorabend({d: (0.0, 9.0) for d in T_}, date(2026, 4, 9), m_) == 0.0001
+               and faktor_vorabend({d: (5.0, 10.0) if d.day < 5 else (1.0, 0.05) for d in T_}, date(2026, 4, 9), m_) == 0.5)
+            # IST_AUS_LEISTUNG_V1: ohne die Rolle pv.heute_kwh zaehlt die Tagesmenge aus der Leistung
+            g_ = globals(); ist_alt, min_alt, d2_a = g_["IST"], g_["minuten"], g_["D2_ABGABE"]
+            ck("IST_AUS_LEISTUNG_V1: mit zugeordnetem Zaehler nie aus der Leistung", not ist_fehlt())
+            try:
+                g_["IST"] = "rolle_fehlt_pv_heute_kwh"; g_["D2_ABGABE"] = None
+                W_ = [max(0.0, math.sin(math.pi * (m - 420) / 600.0)) * 6000.0 if 420 <= m <= 1020 else None for m in range(1440)]   # nachts schweigt er
+                soll = 6000.0 * 600 * 2 / math.pi / 60000.0
+                loch = [None if 600 <= m < 700 else x for m, x in enumerate(W_)]; spaet = [None if m < 600 else x for m, x in enumerate(W_)]
+                ab_ = [None if m > 800 else x for m, x in enumerate(W_)]; neg = [-40.0 if x is None or m in (420, 1020) else x for m, x in enumerate(W_)]; neg[700:760] = [-2000.0] * 60; soll5 = soll - sum(W_[700:760]) / 60000.0
+                g_["minuten"] = lambda eid, a, b, r, e: (W_ + loch + spaet + ab_ + neg + [0.0] * 1440, "x")
+                t_ = ist_aus_leistung(datetime(2026, 4, 1, tzinfo=TZ), datetime(2026, 4, 7, tzinfo=TZ), None)[0]
+                ck("IST_AUS_LEISTUNG_V1: ganze Kurve zaehlt (negative Werte als 0), Loch, spaeter Beginn und fruehes Ende nicht; nur Nullen: kein Tag",
+                   sorted(t_) == [date(2026, 4, 1), date(2026, 4, 5)] and abs(t_[date(2026, 4, 1)] - soll) < 0.05
+                   and abs(t_[date(2026, 4, 5)] - soll5) < 0.05, t_)
+                try:   # der Zusatzakku gibt nachts 600 W ab, sie stecken in der PV-Leistung
+                    g_["D2_ABGABE"] = "attrappe_d2"
+                    N_ = [600.0 if m < 420 or m > 1020 else 0.0 for m in range(1440)]; P_ = [(x or 0.0) + n for x, n in zip(W_, N_)]
+                    lauf_ = lambda d2_: ist_aus_leistung(datetime(2026, 4, 1, tzinfo=TZ), datetime(2026, 4, 2, tzinfo=TZ), d2_)[0]
+                    def min_(eid, a, b, r, e):
+                        if eid == PV_LEISTUNG:
+                            return P_, "x"
+                        if r is None:
+                            raise RuntimeError("attrappe_d2: keine Punkte")
+                        return r, "x"
+                    g_["minuten"] = min_
+                    ck("IST_AUS_LEISTUNG_V1: Abgabe des Zusatzakkus abgezogen; fehlt seine Reihe ganz oder mittags, zaehlt der Tag nicht", abs(lauf_(N_).get(date(2026, 4, 1), 0) - soll) < 0.05
+                       and lauf_(None) == {} and lauf_([None if 600 <= m < 700 else n for m, n in enumerate(N_)]) == {}, lauf_(N_))
+                finally:
+                    g_["D2_ABGABE"] = None
+                g_["minuten"] = lambda eid, a, b, r, e: (W_ * int(round((b - a).total_seconds() / 86400.0)), "x")
+                leer_ = lambda text: ""
+                tt_, _ = tabelle_tag(date(2026, 4, 8), date(2026, 4, 9), leer_)
+                ck("IST_AUS_LEISTUNG_V1: die Tagestabelle nimmt die Leistung", sorted(tt_) == ["2026-04-08", "2026-04-09"] and abs(tt_["2026-04-08"]["ist_kwh"] - soll) < 0.05, tt_)
+                g_["minuten"] = min_alt
+                ck("IST_AUS_LEISTUNG_V1: neues Haus, noch kein Punkt der Leistung -> keine Tage, kein Abbruch", _tag_oder_neu(date(2026, 4, 8), date(2026, 4, 9), leer_, {})[0] == {})
+                ck("IST_AUS_LEISTUNG_V1: ohne Zaehler fuehrt die App keinen Faktor -> roh", faktor_eigen() == "roh")
+            finally:
+                g_["IST"], g_["minuten"], g_["D2_ABGABE"] = ist_alt, min_alt, d2_a
+        finally:
+            basis_anlage.ohne_vorlage = ov_alt
+            for x in glob.glob(os.path.join(tde, "*")):
+                os.remove(x)
+            os.rmdir(tde)
         run4 = attrappe_runner(90, verh, prog, start, duenn=(1, 13))
         td4 = tempfile.mkdtemp(prefix="lernen4_")
         try:

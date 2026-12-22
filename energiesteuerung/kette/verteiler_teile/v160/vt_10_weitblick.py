@@ -166,7 +166,7 @@ def weitblick(E, out, jetzt):
             z['ex'] += float(Rw['export'][i]); z['nv'] += 1
             if i < n:
                 z['pv'] += float(R['pv'][i]); z['ld'] += float(R['haushalt'][i])
-                if i < len(pq) and i < len(pr) and pq[i] != 'wiederholt' and pr[i] is not None:
+                if i < len(pq) and i < len(pr) and pq[i] not in ('wiederholt', 'prognose') and pr[i] is not None:
                     z['pr'].append(float(pr[i]))
             else:
                 z['plan'] = False

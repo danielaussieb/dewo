@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.44.0
+
+- Den W&auml;rmebedarf rechnet die App aus deinem bisherigen Verbrauch (Integration 1.41.0). Ohne Angabe nimmt sie ein &uuml;bliches Haus, auch wenn es keinen Heizwasser-Beh&auml;lter gibt.
+- Heizstab mit mehreren Stufen: Reicht die Sonne nicht f&uuml;r alle, l&auml;uft nie eine gr&ouml;&szlig;ere Stufe allein mit Strom aus dem Netz weiter, weil die erste gerade nicht darf.
+- Die App merkt sich, was sie an deinen Ger&auml;ten &auml;ndert, und zeigt je Ger&auml;t zuletzt, jetzt und geplant (Integration 1.41.0).
+- Ein neues Haus lernt vom ersten Tag an von selbst, auch ohne eigenen Rechner.
+- Tage, die nicht passen, und Ger&auml;te, die es nicht mehr gibt, lassen sich vom Lernen ausnehmen. L&auml;uft ein Ger&auml;t viel l&auml;nger nicht als sonst, plant die App es von selbst nicht mehr ein.
+- Bei einem dynamischen Tarif holt die App eine Preisvorhersage f&uuml;r die Tage, deren Preise noch nicht feststehen. Echte Preise gehen immer vor.
+- Bringt deine Anlage &uuml;ber mehrere Tage weniger als vorhergesagt (Schatten, Schnee), plant die App mit weniger Sonne.
+- L&auml;dt ein Auto am Ladekabel mit Z&auml;hler, sch&auml;tzt die App nach zwei Ladungen, wie lange es noch dauert. Teilen sich zwei Autos eine Wallbox, sagt sie, wann nach der laufenden Ladung noch Sonne f&uuml;r das andere &uuml;brig ist.
+- &bdquo;Holz ab&ldquo; springt nicht mehr zu fr&uuml;h auf &bdquo;jetzt&ldquo;, wenn im Puffer nur noch oben hei&szlig;es Wasser steht. Die Zeit richtet sich danach, wie lange es oben noch reicht.
+- Ist der Boiler schon warm, rechnet der Plan mit weniger W&auml;rme vom Kollektor.
+- Heizt nur die W&auml;rmepumpe das Duschwasser, l&auml;sst der Plan es nicht mehr so weit abk&uuml;hlen.
+- Ohne Z&auml;hler an der W&auml;rmepumpe z&auml;hlt ihr Strom nicht mehr doppelt.
+
 ## 0.43.0
 
 - Die Solar-Prognose kommt aus deinen Modulfl&auml;chen, aus evcc oder aus eigenen Sensoren, wie du es in der Integration w&auml;hlst (Integration 1.40.0).

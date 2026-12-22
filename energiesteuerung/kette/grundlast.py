@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: ascii -*-
-"""grundlast.py -- GRUNDLAST_V9 (22.12.2026, DASHBOARD_SCHEMA_V1, AKKU_NETTO_V1: hat der Hausakku nicht beide eigenen Leistungen (entlade_w und lade_w), gilt auf
+"""grundlast.py -- GRUNDLAST_V10 (22.12.2026, WP_SCHAETZ_V1: hat die Waermepumpe keine Rolle wp.el_w, steckte sie im Lastprofil und der Plan rechnete ihren Strom
+noch einmal dazu; jetzt zieht die Grundlast genau das ab, was der Plan dazurechnet -- Abschnitt WP_SCHAETZ_V1); V9 (22.12.2026, DASHBOARD_SCHEMA_V1, AKKU_NETTO_V1: hat der Hausakku nicht beide eigenen Leistungen (entlade_w und lade_w), gilt auf
 Weg A die der Wallbox-Steuerung (akku.w_evcc, > 0 entlaedt) -- sonst zaehlte sein Laden als Verbrauch des Hauses und sein Entladen fehlte; gemessen an einem Haus
 mit evcc: 3200 statt 700 W beim Laden, 0 statt 500 W nachts); V8 (14.12.2026, Paket 10, ABZUG_JE_V1: das Attribut teile traegt zusaetzlich abzug_je {Teil: W} -- je lesbarem Abzug
 (wp.el_w, heizstab.w, auto.w, verbraucher <id>) die Watt, die nicht in der Grundlast stecken; Zahl, Status und abzug_w gleich V7. Leser: die Kachel
@@ -68,7 +69,7 @@ if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V9'   # AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V10'   # WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -132,6 +133,64 @@ def _still_text(t):
     return None
 
 
+# --- WP_SCHAETZ_V1 (V10, 22.12.2026, BAU_2026-12-81): Waermepumpe ohne Stromzaehler (keine Rolle wp.el_w) ---
+# Der Plan rechnet ihren Strom selbst auf die Grundlast. Ohne Abzug steht er dort zweimal: im gelernten Lastprofil und in der Rechnung. Abgezogen wird,
+# was der Plan dazurechnet (Verteiler direkt_lesen bzw. wp_angabe) -- ein Fehler dieser Schaetzung hebt sich groesstenteils auf, weil das Profil ihn mitlernt:
+#   ohne Puffer   Waermebedarf der laufenden Stunde (aus.waermeplan_48h) / cop, auch wenn sie gerade taktet (nie unter 0)
+#   mit Puffer    im Lauf (wp.verdichter) die Aufnahme im Plan: Kennwert aufnahme_kw, sonst die der Rechnung ohne Angabe
+# Gemessen an 300 nachgebauten Haeusern ohne Puffer (Fehler der Tageslast in Prozent des Heizstroms, ab dem 31. Heiztag): doppelt 103, so 12, mit Zaehler 15;
+# schaltet die Waermepumpe nur ein und aus, so 22 (in ihren Pausen endet der Abzug bei 0).
+# Kennt der Plan sie nicht (kein Waermeplan, Speicherkette nicht im Kern), wird nichts abgezogen: dann traegt sie allein das Profil. Mit wp.el_w unveraendert.
+WP_COP_VORGABE = {'sole': 4.3}; WP_COP_VORGABE_LUFT = 3.4   # = Verteiler WP_COP_VORGABE_V1 (hausbild/wp_schaetz.py vergleicht)
+WP_KW_VORGABE = 2.062   # = Verteiler P wp_pel_a_w + wp_pel_b_w_k x 35 C (ebenso)
+
+
+def wp_schaetz_lesen():
+    """WP_SCHAETZ_V1: -> None (keine Schaetzung) oder {'art': 'direkt', 'cop', 'plan'} | {'art': 'puffer', 'kw', 'laeuft'}. Dieselben Faelle, in denen der
+    Verteiler ihren Strom rechnet (waerme_liste: 'direkt' ohne Puffer, 'kern' mit Puffer)."""
+    wp = next((d for d in basis_anlage.dinge('waermeerzeuger') if d.get('platz') == 'waermepumpe'), None)
+    if wp is None:
+        return None
+    platz = {str(d['id']): d.get('platz') for d in basis_anlage.dinge('waermespeicher')}
+    kw = wp.get('kennwerte') or {}
+    kette = tuple(platz.get(x.strip()) for x in kw['speicher'].split(',')) if isinstance(kw.get('speicher'), str) else None
+    if 'puffer' in platz.values():
+        if kette not in (None, ('puffer',), ('warmwasser', 'puffer')):
+            return None
+        return {'art': 'puffer', 'kw': float(kw.get('aufnahme_kw', WP_KW_VORGABE)), 'laeuft': basis_anlage.ent('wp.verdichter')}
+    if kette not in (None, ('haus',), ('warmwasser',)):
+        return None
+    cop = kw.get('cop')
+    if cop is None:
+        cop = WP_COP_VORGABE.get((basis_anlage.standort().get('ziele') or {}).get('wp_quelle'), WP_COP_VORGABE_LUFT)
+    return {'art': 'direkt', 'cop': float(cop), 'plan': basis_anlage.ent('aus.waermeplan_48h')}
+
+
+def wp_schaetzen(w, Z, jetzt=None):
+    """WP_SCHAETZ_V1: -> (W oder None, Text oder None). None = nichts abziehen, der Text sagt warum (beginnt mit AUSFALL, wenn ein Wert tot ist). Wirft nie."""
+    try:
+        if w['art'] == 'puffer':
+            k = (Z.get(w['laeuft']) or {}).get('state')
+            if k not in ('on', 'off'):
+                return None, 'AUSFALL: Waermepumpe ohne Stromzaehler, Verdichter unlesbar, als 0 gerechnet (Grundlast zu hoch)'
+            return (w['kw'] * 1000.0 if k == 'on' else 0.0), None
+        z = Z.get(w['plan']) or {}
+        if z.get('state') in TOT:
+            return None, 'Waermepumpe ohne Stromzaehler steckt in der Grundlast (kein Waermeplan)'
+        a = z.get('attributes') or {}
+        jetzt = jetzt or dt.datetime.now().astimezone()
+        for t, q in zip(a.get('zeiten') or [], a.get('waermebedarf_kwh') or []):
+            t = dt.datetime.fromisoformat(str(t).replace('Z', '+00:00'))
+            if t <= jetzt < t + dt.timedelta(hours=1):
+                if isinstance(q, bool) or not isinstance(q, (int, float)) or not q >= 0:
+                    break
+                return q / w['cop'] * 1000.0, None
+        return None, 'Waermepumpe ohne Stromzaehler steckt in der Grundlast (Waermeplan ohne diese Stunde)'
+    except Exception as x:
+        return None, ('AUSFALL: Waermepumpe ohne Stromzaehler, Schaetzung %s: %s' % (type(x).__name__, x))[:120]
+# --- /WP_SCHAETZ_V1 ---
+
+
 def standort_lesen():
     """-> dict mit den Entities, die die Rechnung braucht (je Rolle: entity_id, Liste oder None = kein Ding), oder wirft (ValueError mit Grund).
     Ein Standort, an dem pruefe() etwas meldet, ist ein Fehler -- nie ein Standort ohne Dinge."""
@@ -163,10 +222,11 @@ def standort_lesen():
     netto = None if aus and rein else ein('akku.w_evcc')   # AKKU_NETTO_V1: nur eine Richtung gemessen -> die andere fehlte; dann gilt die Leistung mit Vorzeichen allein
     return {'netz': ein('netz.w'), 'ac': li('pv.ac_w'), 'pv': ein('pv.w'), 'akku_aus': None if netto else aus, 'akku_ein': None if netto else rein, 'akku_netto': netto,
             'abzug': [x for x in ab if x[1]], 'sonne': 'sun.sun',
+            'wp_schaetz': None if li('wp.el_w') else wp_schaetz_lesen(),   # WP_SCHAETZ_V1
             'wp_ding': platz('waermepumpe'), 'wp_phasen': li('wp.el_w'), 'wp_laeuft': ein('wp.verdichter')}   # V2
 
 
-def rechne(S, Z):
+def rechne(S, Z, jetzt=None):
     """S = standort_lesen(), Z = {entity_id: zustand} -> dict (w: int oder None, weg, status, teile). Wirft nie."""
     try:
         teile = {}
@@ -215,6 +275,13 @@ def rechne(S, Z):
             a_ = (sum(abs(v) for v in vs) if isinstance(e, list) else max(0.0, vs[0])) * f   # Phasen: Betrag (Einbaurichtung); einzeln: geklemmt
             abz += a_
             je[name] = int(round(a_))   # ABZUG_JE_V1 (V8): je Teil, was nicht in der Grundlast steckt -- die Kachel Verbrauch nennt es als laufendes Geraet
+        geschaetzt = None
+        if S.get('wp_schaetz'):   # WP_SCHAETZ_V1: nicht in abzug_je -- dort stehen gemessene, laufende Geraete
+            g_, geschaetzt = wp_schaetzen(S['wp_schaetz'], Z, jetzt)
+            if g_ is not None:
+                abz += g_
+                teile['wp_geschaetzt_w'] = int(round(g_))
+                geschaetzt = 'Waermepumpe ohne Stromzaehler, geschaetzt %d W abgezogen' % round(g_)
         teile['abzug_w'] = round(abz)
         teile['abzug_je'] = je
         w = int(round(max(0.0, bus - abz)))
@@ -225,6 +292,11 @@ def rechne(S, Z):
             st.append('SPITZE: Knoten %d W negativ, letzter Wert gilt' % round(bus))   # letzten Wert wie die Vorlage (nachrichten sendet keinen Zustand)
         if _still_text(teile):   # NACHT wie V3; V4 DAEMMERUNG_V1: DAEMMERUNG
             st.append(_still_text(teile))
+        if geschaetzt:   # WP_SCHAETZ_V1
+            if geschaetzt.startswith('AUSFALL'):
+                st.insert(0, geschaetzt)
+            else:
+                st.append(geschaetzt if st else 'OK: ' + geschaetzt)
         st = ' . '.join(st) or 'OK'
         return {'w': w, 'weg': weg, 'status': st, 'teile': teile}
     except Exception as x:
@@ -364,7 +436,7 @@ def live_lesen():
         S = standort_lesen()
     except Exception:
         return C, {}
-    eids = [S['netz'], S['pv'], S['akku_aus'], S['akku_ein'], S.get('akku_netto'), S['sonne'], S['wp_laeuft']] + list(S['ac'] or []) + list(S['wp_phasen'] or []) + [x for _, e, _ in S['abzug'] for x in (e if isinstance(e, list) else [e])]
+    eids = [S['netz'], S['pv'], S['akku_aus'], S['akku_ein'], S.get('akku_netto'), S['sonne'], S['wp_laeuft'], (S.get('wp_schaetz') or {}).get('plan')] + list(S['ac'] or []) + list(S['wp_phasen'] or []) + [x for _, e, _ in S['abzug'] for x in (e if isinstance(e, list) else [e])]
     Z = {}
     for e in eids:
         if e and e not in Z:
@@ -395,6 +467,21 @@ def selbsttest():
     ck(r['w'] == 4300 and r['teile']['akku_netto_w'] == -2500 and r_['w'] == 500 and r_['status'] == 'OK', 'V9 Akku nur ueber die Wallbox-Steuerung: laden ist kein Verbrauch, entladen zaehlt %s %s' % (r, r_))
     ck(rechne(N_, dict(Z, kn=st('unavailable')))['w'] is None and 'akku_netto unlesbar' in rechne(N_, dict(Z, kn=st('unavailable')))['status'], 'V9 Akku-Leistung tot -> keine Zahl')
     ck(rechne(dict(N_, akku_netto=None), Z)['teile'].get('akku_netto_w') is None, 'V9 ohne die Rolle wie V8')
+    t0 = dt.datetime(2026, 12, 22, 5, 30, tzinfo=dt.timezone(dt.timedelta(hours=1)))   # WP_SCHAETZ_V1 (V10)
+    D_ = {'netz': 'n', 'ac': None, 'abzug': [], 'sonne': 's', 'wp_schaetz': {'art': 'direkt', 'cop': 3.4, 'plan': 'wp48'}}
+    P_ = {'state': '50', 'attributes': {'zeiten': ['2026-12-22T%02d:00:00+01:00' % h for h in (4, 5, 6)], 'waermebedarf_kwh': [1.7, 3.4, 6.8]}}
+    r = rechne(D_, {'n': st('1500'), 'wp48': P_}, t0)
+    ck(r['w'] == 500 and r['teile']['wp_geschaetzt_w'] == 1000 and r['teile']['abzug_w'] == 1000 and r['teile']['abzug_je'] == {} and r['status'].startswith('OK: Waermepumpe ohne Stromzaehler'),
+       'V10 ohne Puffer: Waermebedarf der Stunde / cop, nicht als laufendes Geraet %s' % r)
+    ck(rechne(D_, {'n': st('300'), 'wp48': P_}, t0)['w'] == 0, 'V10 nie unter 0')
+    for z_, t_ in ((None, 'kein Waermeplan'), (st('unavailable'), 'kein Waermeplan'), (dict(P_, attributes={}), 'ohne diese Stunde'),
+                   (dict(P_, attributes=dict(P_['attributes'], waermebedarf_kwh=[1.7, None, 6.8])), 'ohne diese Stunde')):
+        r = rechne(D_, {'n': st('1500'), 'wp48': z_}, t0)
+        ck(r['w'] == 1500 and 'wp_geschaetzt_w' not in r['teile'] and r['status'].startswith('OK: ') and t_ in r['status'], 'V10 ohne Waermeplan kein Abzug, der Status sagt es %s' % r)
+    M_ = dict(D_, wp_schaetz={'art': 'puffer', 'kw': 2.0, 'laeuft': 'vd'})
+    ck([rechne(M_, {'n': st('2400'), 'vd': st(x)})['w'] for x in ('on', 'off')] == [400, 2400], 'V10 mit Puffer: nur im Lauf')
+    r = rechne(M_, {'n': st('2400'), 'vd': st('unknown')})
+    ck(r['w'] == 2400 and r['status'].startswith('AUSFALL: Waermepumpe ohne Stromzaehler'), 'V10 Verdichter tot -> AUSFALL %s' % r)
     r = rechne(dict(S, ac=None, pv=None, akku_aus=None, akku_ein=None, abzug=[]), Z)
     ck(r['w'] == 800 and r['status'] == 'OK', 'nur Netz (Groesse null fuer alles andere) %s' % r)
     r = rechne(S, dict(Z, n=st('unavailable')))

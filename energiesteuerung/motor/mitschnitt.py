@@ -84,6 +84,11 @@ def reihen_des_standorts(anlage):
             dazu(k, anlage.ent(k), takt)
         except Exception as ex:
             fehlt.append('%s: %s' % (k, str(ex)[:150]))
+    try:   # ABGABE_MITSCHNITT_V1 (22.12.2026): steckt die Abgabe des Zusatzakkus in pv.w (Ding am Platz pv_zusatzakku), zieht lernen.py sie ab -- dazu braucht es die Reihe
+        if hasattr(anlage, 'hat_platz') and anlage.hat_platz('pv_zusatzakku'):
+            dazu('d2.batterie_w', anlage.ent('d2.batterie_w'), '1h')
+    except Exception as ex:
+        fehlt.append('d2.batterie_w: %s' % str(ex)[:150])
     for k, takt in LISTEN:
         try:
             for i, e in enumerate(anlage.liste(k)):
@@ -485,6 +490,12 @@ def selbsttest(ck, tmp):
     ck([x['entity_id'] for x in r] == ['sensor.gs_w', 'sensor.last', 'sensor.pv', 'sensor.z1', 'sensor.z2'] and r[0]['takt'] == '1m'
        and r[1]['takt'] == '15m', 'Mitschnitt: Reihen aus Rollen (Verbraucher nur mit name und w, Entity einmal)')
     ck(len(f) == 6 and any('wp.leistung_gemessen_w' in x for x in f), 'Mitschnitt: fehlende Rollen mit Grund (%d)' % len(f))
+    an_d = _Anlage([], {'d2.batterie_w': 'sensor.d2_b'}, {})
+    an_d.hat_platz = lambda p: p == 'pv_zusatzakku'
+    an_o = _Anlage([], {'d2.batterie_w': 'sensor.d2_b'}, {})
+    an_o.hat_platz = lambda p: False
+    ck([x['entity_id'] for x in reihen_des_standorts(an_d)[0]] == ['sensor.d2_b'] and reihen_des_standorts(an_o)[0] == [],
+       'Mitschnitt ABGABE_MITSCHNITT_V1: die Leistung des Zusatzakkus nur, wenn er in der PV-Leistung steckt')
     # NORM_MITSCHNITT_V1: eine Rolle auf einer Norm-Entity -> ihre Quellen (einmal), nie die Norm-Entity selbst
     an_n = _Anlage([], {'pv.w': 'sensor.es_norm_pv_w', 'haus.grundlast_kw': 'sensor.q_a'}, {})
     an_n.norm_quellen = lambda: {'sensor.es_norm_pv_w': ('pv.w', {'summe': ['sensor.q_a', 'sensor.q_b']}, {})}

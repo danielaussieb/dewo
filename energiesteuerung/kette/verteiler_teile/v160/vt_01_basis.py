@@ -75,7 +75,7 @@ P = {
     'opt_zyklus_eur_kwh': 0.03,    # VERSCHLEISS_3CT_V1 (11.10.2026, vorher 0.05 aus dem Bauch);    # Akku-kWh fuer die WP (= GER_K_ZYK_EUR, Spezifikation Par. 1)
     'opt_min_gewinn_eur': 0.02,    # ein Zug zaehlt erst ab 2 ct (kein Flattern zwischen fast gleichen Plaenen)
     'opt_tag_pv_kwh': 0.05,        # Start nur in Vierteln mit PV (die Live-Startbedingung verlangt Sonne)
-    'opt_max_bewertungen': 600, 'opt_max_s': 8.0,
+    'opt_max_bewertungen': 600, 'opt_max_s': 30.0,
     # V9 -- der echte Platz (gesetzt; der Lauf-Lerner eicht ihn an den Stopps)
     'raum_min_kwh': 8.0,           # ein Lauf lohnt ab ~1 h WP-Waerme (Modell ~8-10 kWh/h)
     'raum_max_luecke_h': 6.0,      # laenger ohne Lauf des Verteilers -> Neustart der Bilanz
@@ -89,6 +89,7 @@ P = {
     'schicht_rest_k': 5.0,         # SCHICHT_START_V1: geschichtet, wenn Mitte + unten zusammen hoechstens so viele K ueber holz_t_bezug_c liegen (aus Dreiklang
                                    # und oben; Chronik 19.11. 03:00 gemessen Mitte 26,1 / unten 23,3 C bei 3,4 K; 12./18.11. abends 3,5-4,2 K)
     'schicht_faktor': 0.5,         # SCHICHT_START_V1: so viel zaehlt das heisse obere Drittel bei Schichtung (aus zwei Naechten: 18.11. 0,65, 12.11. 0,43)
+    'schicht_weich_k': 10.0,       # SCHICHT_WEICH_V1: bis hier blendet der Start von der Bilanz auf die Schichtung ueber (Grenze schicht_rest_k = ganz), kein Sprung
 }
 
 _P_CODE = dict(P)   # PUFFER_LITER_V1 / WP_ANGABE_V1 (V156): die Code-Werte (der Referenzstandort); Angaben eines Standorts rechnen immer von hier, nie von einem schon umgerechneten P
@@ -2064,8 +2065,9 @@ def raum_min_setzen(decke):
 # dem ersten Lauf nie wieder, und stand der Puffer unten auf 33 C, gar nicht (Zweitpruefer 22.12.: 0 kWh, 67 kWh Einspeisung). Ein Haus ohne die Regler des
 # Referenzstandorts bekommt den Abstand START_FREMD_K; dass ein Lauf lohnt, sichert dort der Platz bis zur Decke (raum_min_kwh). Gesetzt, nicht gemessen.
 START_FREMD_K = 3.0          # wie V18 bis V27: Start ab Stopp - 3 K
-STOPP_FREMD_K = 5.0          # STOPP_FREMD_V1 (V156): eine Waermepumpe macht das Wasser je Durchgang rund 5 K waermer, also ist sie am Ladeziel, wenn unten Ladeziel - 5 K ist. Die 7 K des
-#                              Referenzstandorts sind sein Fuehlerabstand; an einem anderen Haus endete der Lauf damit, bevor der Puffer oben warm genug zum Duschen war. Gesetzt, nicht gemessen.
+STOPP_FREMD_K = 3.0          # STOPP_FREMD_V2 (V160): an einem fremden Haus endet der Lauf, wenn unten 3 K unter dem Ladeziel sind; der volle Puffer liegt dann im Mittel 1,5 K darunter (Decke). Mit 5 K (V156, ein Durchgang
+#                              der Waermepumpe) blieb der Puffer oben 2 K kaelter, der Boiler daran kam nie ueber 43 C und wurde nachts kalt. Gemessen im simulierten Haus (24 h, 800 l, Boiler 300 l): 40,2 statt 39,4 C, keine
+#                              Mehrkosten. Die 7 K des Referenzstandorts sind sein Fuehlerabstand. Hoert die Waermepumpe selbst frueher auf, sieht es der naechste Plan am Verdichter.
 _START_RUECKLAUF_K = 2.4     # Abstand Startschranke -> Ruecklauf am Referenzstandort (40,7 zu 38,3)
 
 
@@ -2253,6 +2255,22 @@ def tarif_fest_listen(ct, jetzt):
     h = jetzt.astimezone(TZ).date()
     return {'heute_viertel': [float(ct)] * len(viertel_des_tags(h)), 'morgen_viertel': [float(ct)] * len(viertel_des_tags(h + dt.timedelta(days=1))),
             'viertel_status': 'FESTER TARIF %g ct/kWh (Angabe des Standorts)' % ct, 'viertel_abruf': jetzt.isoformat(timespec='seconds')}
+
+
+def preis_prognose_lesen(ha, jetzt):
+    """PREIS_PROGNOSE_V1 (V159): die Preisvorhersage der App hinter den bekannten Preisen -> {Viertel (unix): ct/kWh} oder {} (keine, abgeschaltet, zu alt,
+    trifft zuletzt schlechter als die Wiederholung, fester Tarif). Wirft nie: ohne sie wiederholt der Plan wie bis V158 den letzten bekannten Tag."""
+    if not _PREIS_PROGNOSE: return {}
+    try:
+        if not _preis_rolle_da(): return {}
+        sp_ = _vt_ilu.spec_from_file_location('vt_preis_prognose', os.path.join(os.path.dirname(_VT_ANLAGE_PY), 'preis_prognose.py'))
+        pp_ = _vt_ilu.module_from_spec(sp_); sp_.loader.exec_module(pp_)
+        return pp_.lesen(ha.state(pp_.EID), jetzt)
+    except Exception:
+        return {}
+
+
+_PREIS_PROGNOSE = True   # PREIS_PROGNOSE_V1 (V159). Rueckweg: sed -i 's/^_PREIS_PROGNOSE = True/_PREIS_PROGNOSE = False/' verteiler_teile/v160/vt_01_basis.py
 
 
 def preis_lesen(ha, E, jetzt):
@@ -2811,6 +2829,7 @@ WW_ZONE_HEIZ = 0.66     # dasselbe, solange das Haus heizt: der Heizkreis mischt
 WW_LUECKE_H = 4.0       # so lange darf das Duschwasser unter der Mindesttemperatur liegen, bevor der Plan Holz oder Netz dafuer nimmt ...
 WW_LUECKE_K = 5.0       # ... und nur, wenn es dabei so weit darunter faellt (45 -> 40 C: keine warme Dusche mehr), bei einer kleineren Mindesttemperatur weniger: ww_luecke_k. Vorher zaehlte auch die Menge (ein Drittel des
                         # Tagesbedarfs unter der Mindesttemperatur): acht Stunden bei 43 C riefen im Juni eine ganze Holzladung, obwohl die Sonne am Mittag gereicht haette (Nachmessung 22.12.)
+WW_LUECKE_NETZ_H = 2.0  # WW_NETZ_STRENG_V1 (V160): darf die Waermepumpe Netz nehmen und gibt es kein Holz, reichen zwei Stunden, in denen es unter WW_DUSCH_C faellt. Gesetzt (Mass der Nachmessung: hoechstens zwei Stunden unter 40 C)
 WW_DUSCH_C = 40.0       # WW_LAU_V1 (V156): darunter ist es kein Duschwasser. Haelt eine Waermepumpe am Puffer ein kleineres Ladeziel (Fussbodenheizung, 35 C), macht es das Holz am selben Puffer warm (ab hier eine Luecke); gibt es keins,
                         # sagt der Plan, wie warm es hoechstens wird (out['ww']['lau']). Vorher galt 2 K unter dem Ladeziel als warm genug: 48 h 25 C und kein Wort (Nachmessung 22.12.)
 WW_HOLZ_MAX_C = 70.0    # WW_HOLZ_MAX_V1 (V156): so warm macht ein Holzkessel, der zuerst das Warmwasser laedt, den Speicher ohne Angabe max_c (Referenzstandort gemessen: 37 -> 72 C); vorher galt die Grenze des Heizstabs (52 C) und der Plan rief zu frueh nach Holz
@@ -2855,14 +2874,15 @@ def ww_merker(E, jetzt, alt, oben_c):
         return float(E['ww_c'])
     k_ = ww_kern(E, [jetzt]); kk = P['ww_kwh_je_k']; unten = max(20.0, min(k_['soll_max'], oben_c - WW_ABSTAND_K))
     try:
-        ww = float(alt['ww_c']); t = parse_iso(alt['stand']); h = (jetzt - t).total_seconds() / 3600.0
+        ww = float(alt['ww_c']); t = parse_iso(alt['stand']).astimezone(dt.timezone.utc); h = (jetzt - t).total_seconds() / 3600.0   # echte Zeit, nicht die Wanduhr (Zeitumstellung)
     except Exception:   # kein Merker (erster Lauf, Datei von vorher): wie warm der Puffer ihn jetzt macht
         return unten
     if not (0.0 <= h <= WW_MERK_MAX_H and 0.0 <= ww <= 100.0):
         return unten
     for quelle, da, mx in (('wf_solar_brutto', k_['solar_ww'], k_['solar_max_c']), ('wf_abbrand', k_['holz_ww'], k_['max_c'])):
         if da and E.get(quelle):
-            ww = max(ww, min(mx, ww + max(0.0, float(E[quelle][0] or 0.0)) * min(h, 1.0) / kk))
+            x_ = float(E[quelle][0] or 0.0) - (E['wf_solar_q'] * max(0.0, ww - E['wf_solar_unten'][0]) if quelle == 'wf_solar_brutto' and E.get('wf_solar_unten') else 0.0)   # SOLAR_BOILER_V1
+            ww = max(ww, min(mx, ww + max(0.0, x_) * min(h, 1.0) / kk))
     while h > 1e-9:   # je Ortsstunde ihr Verbrauch
         x = min(h, DT_H); ww -= (E['ww_zapf_h'][t.astimezone(TZ).hour] if E.get('ww_zapf_h') else P['ww_abfluss_kwh_h']) * x / kk; t += dt.timedelta(hours=x); h -= x
     return max(unten, ww)
@@ -2934,11 +2954,14 @@ def sommer_decke(decke, ziel_oben, anteil, tag_kwh):
     return min(decke, max(WW_ZONE, anteil) * P['holz_kwh_je_k'] * max(0.0, ziel_oben - P['holz_t_bezug_c']) + tag_kwh + P['raum_min_kwh'])
 
 
-def ww_vorschau(ww0, solar, abbrand, wwk, n):
+def ww_vorschau(ww0, solar, abbrand, wwk, n, kalt=None):
     """WW_SPEICHER_V1: das Warmwasser allein ueber den Horizont, ohne Heizstab -- Solar zuerst, dann ein laufender Abbrand, bis max_c, je Viertel der
     Verbrauch ab (nicht unter 20 C wie der Kern). -> (solar ins WW, abbrand ins WW, solar in den Puffer, abbrand in den Puffer), je eine Liste (None,
     wo der Eingang None ist). Ohne Puffer in der Kette geht der Rest verloren (der Kollektor stagniert). Der Heizstab bleibt aussen: die Vorschau
-    ueberschaetzt den Platz im Warmwasser und gibt dem Puffer eher zu wenig (vorsichtig). Rein."""
+    ueberschaetzt den Platz im Warmwasser und gibt dem Puffer eher zu wenig (vorsichtig). kalt (SOLAR_BOILER_V1, V160) = (C je Viertel, kWh je Viertel und K,
+    Zufluss netto je Viertel): gegen diese Temperatur ist die Solar-Reihe gerechnet; der Boiler ist waermer, der Kollektor verliert mehr. Was dabei verloren geht, bekommt auch
+    der Puffer nicht. Reicht die Sonne fuer den Boiler gar nicht, laedt sie den kaelteren Puffer -- mit dem geeichten Zufluss (solar_kwh, mit dem Abschlag fuer
+    schwache Tage), nicht mit brutto. Rein."""
     kk = P['ww_kwh_je_k']; mx = wwk['max_c']; ms = min(mx, wwk.get('solar_max_c', mx)); ww = float(ww0) if ww0 is not None else mx   # SOLAR_WW_BIS_V1 (V156): die Sonne hoechstens bis solar_max_c
     s_ww = [0.0] * n if solar is not None else None; a_ww = [0.0] * n if abbrand is not None else None
     s_p = list(solar) if solar is not None else None; a_p = list(abbrand) if abbrand is not None else None
@@ -2946,8 +2969,9 @@ def ww_vorschau(ww0, solar, abbrand, wwk, n):
         for zu_, an_, rp_, rest_, mx_ in ((solar, s_ww, s_p, wwk['solar_rest'], ms), (abbrand, a_ww, a_p, wwk['holz_rest'], mx)):
             if zu_ is None:
                 continue
-            x = min(max(0.0, zu_[i]), max(0.0, (mx_ - ww) * kk)); ww += x / kk; an_[i] = x
-            rp_[i] = (zu_[i] - x) if rest_ else 0.0
+            da_ = max(0.0, zu_[i] - kalt[1] * max(0.0, ww - kalt[0][i])) if kalt is not None and zu_ is solar else max(0.0, zu_[i])
+            pl_ = max(0.0, (mx_ - ww) * kk); x = min(da_, pl_); ww += x / kk; an_[i] = x
+            rp_[i] = 0.0 if not rest_ else (zu_[i] - x) if da_ == max(0.0, zu_[i]) else min(zu_[i], kalt[2][i]) if da_ <= 0.0 else zu_[i] * (1.0 - x / da_)   # ist der Boiler voll, laedt der Rest der Zeit den kaelteren Puffer
         ww = max(wwk.get('boden', 20.0), ww - wwk['ab_q'][i] / kk)   # WP_WW_V1: mit WP am Warmwasser nie unter soll_c (sonst 20 C wie V149)
     return s_ww, a_ww, (s_p if s_p is not None else solar), (a_p if a_p is not None else abbrand)
 
@@ -3246,6 +3270,15 @@ def puffer_schichtet():
     except Exception: return False
 
 
+def solar_felder(b):
+    """SOLAR_BOILER_V1 (V160): aus dem Waermeplan je Stunde die Temperatur, gegen die der Kollektor gerechnet ist, und was ein K mehr kostet (kWh je Stunde).
+    -> (Liste, Zahl) oder (None, None): fehlt etwas oder ist es unlesbar, rechnet der Plan wie ohne die Felder (nur genauer, nie Pflicht). Wirft nie."""
+    try:
+        u = [f(v, 'solar_unten_c') for v in b['solar_unten_c']]; q = b['solar_verlust_kwh_k']
+        if len(u) == 48 and not isinstance(q, bool) and 0.0 < float(q) < 10.0 and all(-50.0 < v < 150.0 for v in u): return u, float(q)
+    except Exception: pass
+    return None, None
+
 def lese_eingaenge(ha):
     """Liest alles, was der Plan braucht. Jede fehlende Groesse ist ein Abbruch mit Namen (kein float(0)).
     DINGE_NULL_V1 (V110): fuer einen Platz ohne Ding am Standort die neutralen Eingaenge (dinge_null) statt des Lesens.
@@ -3316,6 +3349,7 @@ def lese_eingaenge(ha):
         E['wf_abbrand'] = [f(v, 'abbrand_kwh') for v in b['abbrand_kwh']]
         _sb = b.get('solar_brutto_kwh')   # PLATZ_SOLAR_V1: brutto je Stunde -- den Tagesabschlag rechnet die Platz-Bilanz selbst ab 00:00
         E['wf_solar_brutto'] = [f(v, 'solar_brutto_kwh') for v in _sb] if isinstance(_sb, list) and len(_sb) == 48 else None
+        E['wf_solar_unten'], E['wf_solar_q'] = solar_felder(b)   # SOLAR_BOILER_V1 (V160)
         E['wf_stand'] = parse_iso(b.get('publiziert_um'))
         if not waerme_frei(_wer, 'solarthermie'):
             waerme_gesperrt(E, _wer, 'solarthermie')   # WAERME_LISTE_V1 (V116): ohne Solarthermie an diesem Puffer ist die Solar-Reihe 0 (Groesse null)
@@ -3329,6 +3363,7 @@ def lese_eingaenge(ha):
     tp = preis_lesen(ha, E, now_tz())   # TIBBER_ZWISCHEN_V1; PREIS_FEST_V1 (V125): eine Stelle -- Tibber wie V124 oder der feste Tarif des Standorts
     E['tib_heute'] = tp.get('heute_viertel'); E['tib_morgen'] = tp.get('morgen_viertel')
     E['tib_status'] = str(tp.get('viertel_status')); E['tib_abruf'] = tp.get('viertel_abruf')   # DST_PREIS_V1
+    E['preis_prognose'] = preis_prognose_lesen(ha, now_tz())   # PREIS_PROGNOSE_V1 (V159), wirft nie
     lese_einspeisung(ha, E)   # K08_EINSPEISUNG_V1
     if _da('puffer'):
         E['puffer_kwh'] = vorlage_frei(ha, E, ent('puffer.inhalt_kwh'), 'puffer_waermeinhalt', lambda: f(_wpl.get('puffer_kwh'), 'waermeplan puffer_kwh'),
@@ -3346,7 +3381,7 @@ def lese_eingaenge(ha):
     _wp_da = _da('waermepumpe') and _dwp is None
     if _wp_da and E['stopp_kwh'] < 0.0:   # REGLER_OHNE_HELFER_V1 (V156): ohne den Regler ist die Decke der Waermepumpe ihr Ladeziel in diesem Puffer; die gelernte Decke geht vor (keine Obergrenze von Hand)
         E['ziel_c'] = regler_lesen(ha, E, 'regler.wp_puffer_ziel_temp', 'wp_puffer_ziel_temp', 'wp', _WP_ZIEL_VORGABE_C, 'Ladeziel der W\u00e4rmepumpe %.0f \u00b0C' % _WP_ZIEL_VORGABE_C)
-        P['decke_kwh_fallback'] = max(1.0, E['ziel_c'] - _WP_SATT_UNTER_ZIEL_K - P['holz_t_bezug_c']) * P['holz_kwh_je_k']; raum_min_setzen(P['decke_kwh_fallback'])
+        P['decke_kwh_fallback'] = max(1.0, E['ziel_c'] - 0.5 * STOPP_FREMD_K - P['holz_t_bezug_c']) * P['holz_kwh_je_k']; raum_min_setzen(P['decke_kwh_fallback'])
         E['start_fremd'] = True   # START_FREMD_V1 (gesetzt unten, wenn der Satt-Punkt gelesen ist)
         if E.get('puffer_max_kwh') is None and _da('puffer'): E['puffer_max_kwh'] = max(0.0, PUFFER_MAX_C - P['holz_t_bezug_c']) * P['holz_kwh_je_k']   # PUFFER_LITER_V1: auch ohne Angabe laden Holz und Sonne ueber das Ladeziel der Waermepumpe hinaus
         _dk_l, _dk_q = lese_satt_puffer(); E['stopp_kwh_hand'] = 0.0; E['stopp_kwh'] = _dk_l if _dk_l is not None else P['decke_kwh_fallback']

@@ -565,6 +565,32 @@ def _lauf(name, geraet, scharf, gereicht, schutz_impl, ordner, d, absicht_pfad, 
         sp.lassen()
 
 
+def journal_zeilen(j, sw, test=None):
+    """STELLJOURNAL_V1: -> f(Liste geraet.gestellt, nachgelesen True|False|None = nicht versucht) schreibt je Feld einen Eintrag. Nur Geraete mit gestellt (evcc); was ueber das
+    Schreibtor geht, schreibt das Tor. Wirft nie."""
+    def f(L, gelesen):
+        try:
+            for x in L or []:
+                fe = x.get('fehler') or ('evcc zeigt den neuen Wert nicht' if gelesen is False and not x.get('frei') else None)
+                i = j.eintrag(sw, 'evcc', x['ziel'], x['feld'], x['vorher'], x['gesetzt'], ok=fe is None, fehler=fe, name=x.get('name'), test=test)
+                if gelesen and fe is None:
+                    j.gelesen(i, x['gesetzt'])
+        except Exception:   # noqa: BLE001 -- nie ein Grund, dass ein Lauf scheitert
+            pass
+    return f
+
+
+def _journal(name, geraet, d, absicht_pfad, zurueck=None):
+    try:
+        L = getattr(geraet, 'gestellt', None)
+        if L:
+            from basis import stelljournal as sj
+            journal_zeilen(sj.Journal(d, absicht=absicht_pfad), name)(L, None if zurueck is None else bool(zurueck.get('ok')))
+            geraet.gestellt = []
+    except Exception:   # noqa: BLE001
+        pass
+
+
 def _marker_noch(d):
     return os.path.exists(os.path.join(d, MARKER))
 
@@ -623,6 +649,7 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
             except Exception as e:
                 h = {'ok': False, 'fehler': fehler_text(e)}
             erg['heilen'] = h
+            _journal(name, geraet, d, None)   # STELLJOURNAL_V1
             erg['geschrieben'] = bool(h.get('gesendet'))
             erg['status'] = 'FEHLER: %s -- Heilung %s' % (ist['frist_tot'], 'gelungen: ' + str(h.get('text')) if h.get('ok') else 'gescheitert: %s' % h.get('fehler'))
         else:
@@ -694,6 +721,7 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
     erg['geschrieben'] = bool(w.get('gesendet'))
     if not w.get('ok'):
         erg['status'] = 'FEHLER: Schreiben: %s' % w.get('fehler')
+        _journal(name, geraet, d, absicht_pfad)   # STELLJOURNAL_V1
         return
     zustand['zuletzt'] = {'wort': soll['wort'], 'zusatz': soll['zusatz'], 'zeit': iso(t)}
     # 10. zuruecklesen
@@ -702,6 +730,7 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
     except Exception as e:
         r = {'ok': False, 'fehler': fehler_text(e)}
     erg['zurueck'] = r
+    _journal(name, geraet, d, absicht_pfad, r)   # STELLJOURNAL_V1
     mel.extend(r.get('hinweise') or [])
     if not r.get('ok'):
         erg['status'] = 'FEHLER: Zuruecklesen: %s' % r.get('fehler')
@@ -740,6 +769,7 @@ def beenden(name, geraet, scharf=False, gereicht=None, ordner=None, t=None, anla
                         geraet.zeitgrenze(LAUF_MAX_S)
                     r = geraet.beenden(zustand)
                     erg['beenden'] = r
+                    _journal(name, geraet, d, None)   # STELLJOURNAL_V1: ohne Grund aus dem Plan -- der Rueckzug beim Beenden ist keiner
                     zustand['zuletzt'] = None
                     atomar(zpfad, zustand)
                     erg['geschrieben'] = bool(r.get('gesendet'))
@@ -846,6 +876,18 @@ def selbsttest():
         chk('frische Absicht: halten geschrieben (%s)' % e['status'], e['status'].startswith('OK: halten geschrieben') and g.schreib == 1)
         k, _ = json_lesen(os.path.join(o, 'hausakku', 'kanal.json'))
         chk('Kanal mit echtem Zeitstempel und Sensorfeld', k and parse_iso(k['stand']) == t0 and k['sensor']['state'].startswith('OK'))
+        # STELLJOURNAL_V1: ein Geraet mit gestellt schreibt mit, je Lauf hoechstens einmal; ohne gestellt nichts
+        from basis import stelljournal as sj_
+        chk('STELLJOURNAL_V1 ohne gestellt: kein Journal', not os.path.exists(os.path.join(o, 'hausakku', sj_.DATEI)))
+        for ok_ in (True, False):
+            gj = _Attrappe(); oj, sj2 = neu()
+            gj.zurueck_ok = ok_
+            gj.gestellt = [{'ziel': 'batteryMode', 'feld': 'batteriemodus', 'vorher': 'normal', 'gesetzt': 'hold', 'fehler': None}, {'ziel': 'x', 'feld': 'prio', 'vorher': 1, 'gesetzt': 1, 'fehler': None}]
+            lauf('hausakku', gj, True, sj2, None, oj, ap, t0)
+            lauf('hausakku', gj, True, sj2, None, oj, ap, t0)
+            zj = sj_.lesen([os.path.join(oj, 'hausakku', sj_.DATEI)])
+            chk('STELLJOURNAL_V1 gestellt -> ein Eintrag, nachgelesen nur nach gutem Zuruecklesen (%s)' % zj, [(x_['ziel'], x_['weg'], x_['ok'], x_.get('gelesen')) for x_ in zj] == [
+                ('batteryMode', 'evcc', ok_, 'hold' if ok_ else None)])
         # 2 keine Abweichung -> kein Schreiben
         e = lauf('hausakku', g, True, s, None, o, ap, t0 + _dt.timedelta(minutes=1))
         chk('ohne Abweichung kein Schreiben (%s)' % e['status'], g.schreib == 1 and e['status'].startswith('OK: steht'))

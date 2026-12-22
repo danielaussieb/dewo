@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""basis.lernkarte -- LERNKARTE_V1 (22.12.2026, Nutzer 22.12. 11:18: sehen, was die App gelernt hat, woraus und was es bewirkt; 11:29: einen Tag oder ein
+Geraet vom Lernen ausnehmen und das zuruecknehmen).
+
+karten(heim, jetzt) -> [{id, ...}] fuer die Karte "Was die App gelernt hat". Nur Zahlen und Namen, die Saetze baut die Seite (frontend/lernen.js).
+Liest nur, wirft nie; was es an einem Standort nicht gibt oder nicht gelernt ist, fehlt in der Liste.
+  verbrauch  zeitreihe/lastprofil.json      werktag, wochenende (kWh je Tag), je 24 W-Werte, tage [{d, kwh, wochenende, aus, hoch}], plan_24h
+  geraete    modell/parameter.json haushalt [{name, alle_tage, kwh, letztes, n, zustand laeuft|pause|aus|lernt, plan_kwh}]
+  sonne      der juengste Plan, zeitreihe/log.csv   anteil, faelle (7 Tage)
+  akku, wp, puffer, haus                    wert und faelle aus modell/parameter.json
+faelle = [{d, w}] in der Einheit des Werts, aelteste zuerst.
+
+Ausnahmen: <heim>/verteiler/lern_ausnahmen.json {fassung, tage: {JJJJ-MM-TT: {um, von}}, geraete: {Name: {um, von}}}. Der Motor schreibt sie
+(POST /api/v1/lernen), zeitreihe.py und modell.py lesen sie selbst (ihre Stuetze kennt dieses Modul nicht). Der Ordner verteiler/ ist der eine, den
+Planer und Kern beide sehen. Eine Ausnahme loescht nie eine Messung: beim Zuruecknehmen zaehlt der Tag wieder."""
+import csv
+import datetime as dt
+import glob
+import json
+import math
+import os
+import statistics
+import sys
+
+FASSUNG = 'LERNKARTE_V1'
+AUSNAHME_FASSUNG = 'LERN_AUSNAHME_V1'
+AUSNAHME_REL = os.path.join('verteiler', 'lern_ausnahmen.json')
+AUSNAHME_TAGE = 60        # so lange zurueck kann ein Tag ausgenommen werden; aeltere Eintraege bleiben gueltig, bis sie jemand zuruecknimmt
+AUSNAHME_MAX = 200
+GROSS = 5 * 1024 * 1024
+PLAN_ALT_S = 7200         # aelter: keine Aussage, womit der Plan rechnet
+HOCH_FAKTOR, HOCH_KWH = 1.5, 3.0   # ein Tag faellt auf, wenn er beides ueber dem Mittel seiner Art (Werktag, Wochenende) liegt
+STUNDEN_VOLL = 20
+SONNE_TAGE = 3            # weniger volle Tage: basis/pv_faktor.py lernt noch (MIN_TAGE)
+# Vorlauf und Quelle fuer "1 kWh Strom macht x kWh Waerme" bei 35 C im Puffer: dieselben Zahlen wie P[...] im Verteiler (Pruefung: selbsttest)
+WP_BEI_C, WP_VORLAUF_K, WP_QUELLE_C, WP_MIN, WP_MAX = 35.0, 6.0, 7.5, 2.0, 5.5
+
+
+def _json(pfad):
+    try:
+        if os.path.getsize(pfad) > GROSS:
+            return None
+        with open(pfad, encoding='utf-8') as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _zahl(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        return None
+    return float(v)
+
+
+def _zeit(v):
+    try:
+        t = dt.datetime.fromisoformat(v)
+        return t if t.tzinfo is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def tag_gut(v):
+    """'JJJJ-MM-TT' -> date oder None (genau diese Form)."""
+    try:
+        d = dt.date.fromisoformat(v) if isinstance(v, str) and len(v) == 10 else None
+        return d if d is not None and d.isoformat() == v else None
+    except ValueError:
+        return None
+
+
+def ausnahmen_lesen(heim):
+    """-> {'tage': {...}, 'geraete': {...}}; fehlt oder kaputt: leer. Wirft nie."""
+    d = _json(os.path.join(heim, AUSNAHME_REL))
+    leer = {'tage': {}, 'geraete': {}}
+    if not isinstance(d, dict) or d.get('fassung') != AUSNAHME_FASSUNG:
+        return leer
+    t, g = d.get('tage'), d.get('geraete')
+    return {'tage': {k: v for k, v in t.items() if tag_gut(k) and isinstance(v, dict)} if isinstance(t, dict) else {},
+            'geraete': {k: v for k, v in g.items() if isinstance(v, dict)} if isinstance(g, dict) else {}}
+
+
+def ausnahme_setzen(alt, art, name, an, um, von, bekannt, heute):
+    """-> (neu, None) oder (None, Grund). alt aus ausnahmen_lesen; bekannt = Namen der gelernten Geraete. Rein."""
+    neu = {'tage': dict(alt['tage']), 'geraete': dict(alt['geraete'])}
+    if art == 'tag':
+        d = tag_gut(name)
+        if d is None:
+            return None, 'Tag fehlt (JJJJ-MM-TT)'
+        if an and not dt.timedelta(0) < heute - d <= dt.timedelta(days=AUSNAHME_TAGE):
+            return None, 'Nur vergangene Tage bis %d Tage zur\u00fcck' % AUSNAHME_TAGE
+        ziel = neu['tage']
+    elif art == 'geraet':
+        if not isinstance(name, str) or not name or (an and name not in bekannt):
+            return None, 'Dieses Ger\u00e4t kennt das Lernen nicht'
+        ziel = neu['geraete']
+    else:
+        return None, 'art ist tag oder geraet'
+    if an:
+        if len(ziel) >= AUSNAHME_MAX and name not in ziel:
+            return None, 'Zu viele Ausnahmen'
+        ziel.setdefault(name, {'um': um, 'von': von})
+    else:
+        ziel.pop(name, None)
+    return dict(neu, fassung=AUSNAHME_FASSUNG), None
+
+
+def _faelle(p, feld, mal=1.0):
+    out = []
+    for z in p.get('faelle') or []:
+        w = _zahl(z.get(feld)) if isinstance(z, dict) else None
+        if w is not None:
+            out.append({'d': str(z.get('datum'))[:10], 'w': round(w * mal, 4)})
+    return sorted(out, key=lambda x: x['d'])
+
+
+def _gut(p):
+    return isinstance(p, dict) and str(p.get('status') or '').startswith('OK') and _zahl(p.get('wert')) is not None
+
+
+def cop(guete):
+    v = WP_BEI_C + WP_VORLAUF_K
+    return max(WP_MIN, min(WP_MAX, guete * (v + 273.15) / (v - WP_QUELLE_C)))
+
+
+def plan_juengster(heim, jetzt):
+    """-> attr des juengsten Plans, hoechstens PLAN_ALT_S alt, sonst {}."""
+    for pf in sorted(glob.glob(os.path.join(heim, 'verteiler', 'plan_2*.json')), reverse=True)[:3]:
+        d = _json(pf)
+        t = _zeit(d.get('stand')) if isinstance(d, dict) else None
+        if t is not None and isinstance(d.get('attr'), dict):
+            return dict(d['attr'], _stand=d['stand']) if -300 <= (jetzt - t).total_seconds() <= PLAN_ALT_S else {}
+    return {}
+
+
+def _verbrauch(heim, attr, aus):
+    d = _json(os.path.join(heim, 'zeitreihe', 'lastprofil.json'))
+    if not isinstance(d, dict) or not isinstance(d.get('profil'), dict):
+        return None
+    reihe = {False: [None] * 24, True: [None] * 24}
+    for k, v in d['profil'].items():
+        try:
+            we, h = json.loads(k)
+            reihe[bool(we)][int(h)] = _zahl(v)
+        except (ValueError, TypeError, IndexError):
+            continue
+    if None in reihe[False] and None in reihe[True]:
+        return None
+    tage = []
+    for x in d.get('tage') or []:
+        if isinstance(x, dict) and tag_gut(x.get('d')) and _zahl(x.get('kwh')) is not None and (_zahl(x.get('h')) or 0) >= STUNDEN_VOLL:
+            tage.append({'d': x['d'], 'kwh': round(float(x['kwh']), 1), 'wochenende': tag_gut(x['d']).weekday() >= 5,
+                         'aus': 'hand' if x['d'] in aus['tage'] else ('bekannt' if (_zahl(x.get('ohne_h')) or 0) > 0 else None), 'hoch': False})
+    for we in (False, True):
+        w = [x['kwh'] for x in tage if x['wochenende'] is we and not x['aus']]
+        m = statistics.median(w) if len(w) >= 4 else None
+        for x in tage:
+            if m is not None and x['wochenende'] is we and not x['aus']:
+                x['hoch'] = x['kwh'] >= m * HOCH_FAKTOR and x['kwh'] - m >= HOCH_KWH
+    s = lambda r: round(sum(r) / 1000.0, 1) if None not in r else None
+    g = attr.get('grundlast_plan')
+    return {'id': 'verbrauch', 'werktag': s(reihe[False]), 'wochenende': s(reihe[True]), 'w_werktag': reihe[False], 'w_wochenende': reihe[True],
+            'tage': sorted(tage, key=lambda x: x['d']), 'plan_24h': _zahl(g.get('h24_kwh')) if isinstance(g, dict) else None}
+
+
+def _geraete(par, attr, aus):
+    h = par.get('haushalt')
+    if not isinstance(h, dict) or not isinstance(h.get('geraete'), dict):
+        return None
+    res, hp = {}, attr.get('haushalt')
+    for x in (hp.get('reserve') if isinstance(hp, dict) else None) or []:
+        if isinstance(x, (list, tuple)) and len(x) >= 3 and _zahl(x[2]) is not None:
+            res[str(x[0])] = res.get(str(x[0]), 0.0) + float(x[2])
+    liste = []
+    for name, g in sorted(h['geraete'].items()):
+        if not isinstance(g, dict) or not (g.get('letztes') or name in aus['geraete']):   # nie ein Lauf erkannt: kein Geraet dieses Hauses
+            continue
+        st = str(g.get('status') or '')
+        z = 'aus' if name in aus['geraete'] else 'pause' if st.startswith('PAUSE') else 'laeuft' if st.startswith('OK') else 'lernt'
+        liste.append({'name': str(name), 'alle_tage': _zahl(g.get('alle_tage')), 'kwh': _zahl(g.get('kwh')), 'letztes': g.get('letztes'),
+                      'n': g.get('ereignisse') if isinstance(g.get('ereignisse'), int) else None, 'zustand': z,
+                      'plan_kwh': round(res.get(name, 0.0), 1) if hp is not None else None})
+    return {'id': 'geraete', 'geraete': liste} if liste else None
+
+
+def _sonne(heim, attr, jetzt):
+    pf = attr.get('pv_faktor')
+    if not isinstance(pf, dict) or not str(pf.get('quelle') or '').startswith('OK: 7-Tage') or _zahl(pf.get('wert')) is None:
+        return None
+    tage = {}
+    try:
+        with open(os.path.join(heim, 'zeitreihe', 'log.csv'), encoding='utf-8', errors='replace', newline='') as f:
+            for z in csv.DictReader(f):
+                t = str(z.get('ts') or '')
+                if t[11:13] >= '20':
+                    try:
+                        tage[t[:10]] = (float(z['pv_ist_tag_kwh']), float(z['pv_prog_heute_kwh']))
+                    except (KeyError, TypeError, ValueError):
+                        continue
+    except (OSError, csv.Error):
+        pass
+    ab = (jetzt.date() - dt.timedelta(days=7)).isoformat()
+    f = [{'d': k, 'w': round(i / p, 3), 'ist': round(i, 1), 'soll': round(p, 1)} for k, (i, p) in sorted(tage.items()) if ab <= k < jetzt.date().isoformat() and p >= 0.5
+         and math.isfinite(i) and math.isfinite(p)]
+    if len(f) < SONNE_TAGE and float(pf['wert']) >= 0.995:   # der Faktor der App steht in den ersten Tagen auf 1: gelernt ist da noch nichts
+        return None
+    return {'id': 'sonne', 'anteil': round(float(pf['wert']), 3), 'faelle': f}
+
+
+def karten(heim, jetzt):
+    """-> Liste der Karten (Kopf dieser Datei). Wirft nie."""
+    out = []
+    d = _json(os.path.join(heim, 'modell', 'parameter.json'))
+    par = d.get('parameter') if isinstance(d, dict) else None
+    par = par if isinstance(par, dict) else {}
+    try:
+        attr, aus = plan_juengster(heim, jetzt), ausnahmen_lesen(heim)
+    except Exception:   # noqa: BLE001
+        attr, aus = {}, {'tage': {}, 'geraete': {}}
+
+    def akku():
+        p = par.get('entlade_faktor')
+        k = _zahl(p.get('kap_kwh')) if _gut(p) else None
+        return {'id': 'akku', 'wert': round(k * p['wert'], 1), 'von': round(k, 1), 'faelle': _faelle(p, 'faktor', k)} if k else None
+
+    def wp():
+        p = par.get('guetegrad')
+        return {'id': 'wp', 'wert': round(cop(p['wert']), 1), 'bei_c': WP_BEI_C, 'quelle_c': WP_QUELLE_C, 'faelle': [dict(x, w=round(cop(x['w']), 2)) for x in _faelle(p, 'guete')]} if _gut(p) else None
+
+    def puffer():
+        p = par.get('satt_puffer_kwh')
+        if not _gut(p):
+            return None
+        e = _zahl(attr.get('decke_kwh'))   # der Plan nimmt das Kleinere aus Gelerntem und Einstellung (DECKE_EINE_V1)
+        return {'id': 'puffer', 'wert': round(p['wert'], 0), 'grenze': round(e, 0) if e is not None and e < p['wert'] - 1.0 else None, 'faelle': _faelle(p, 'puffer_kwh')}
+
+    def haus():
+        p = par.get('raum_tau_h')
+        fall = lambda tau: round(15.0 * (1.0 - math.exp(-10.0 / tau)), 2)   # 20 C innen, 5 C aussen, 10 h ohne Heizung
+        return {'id': 'haus', 'wert': round(fall(p['wert']), 1), 'faelle': [dict(x, w=fall(x['w'])) for x in _faelle(p, 'tau_h') if x['w'] > 0]} if _gut(p) and p['wert'] > 0 else None
+
+    for f in (lambda: _verbrauch(heim, attr, aus), lambda: _geraete(par, attr, aus), lambda: _sonne(heim, attr, jetzt), akku, wp, puffer, haus):
+        try:
+            k = f()
+        except Exception:   # noqa: BLE001 -- eine kaputte Quelle kostet ihre Zeile, nie die Seite
+            k = None
+        if k:
+            out.append(k)
+    return out
+
+
+def ohne_lernen(heim):
+    """-> {'hohe_last': n, 'urlaub': n}: Zeiten, die das Lernen von selbst auslaesst (Zeilen der zwei Dateien)."""
+    r = {}
+    for k, rel in (('hohe_last', 'buchung.csv'), ('urlaub', 'urlaub.csv')):
+        try:
+            with open(os.path.join(heim, 'modell', rel), encoding='utf-8', errors='replace', newline='') as f:
+                r[k] = sum(1 for _ in csv.DictReader(f))
+        except (OSError, csv.Error):
+            r[k] = 0
+    return r
+
+
+def selbsttest(verteiler=None):
+    import re
+    import shutil
+    import tempfile
+    f = []
+
+    def ck(ok, text):
+        f.append(bool(ok))
+        print('  %s %s' % ('ok  ' if ok else 'FEHL', text))
+    H = tempfile.mkdtemp(prefix='lernkarte_')
+    try:
+        jetzt = dt.datetime(2026, 12, 22, 11, 0, tzinfo=dt.timezone(dt.timedelta(hours=1)))
+        ck(karten(H, jetzt) == [] and ausnahmen_lesen(H) == {'tage': {}, 'geraete': {}} and ohne_lernen(H) == {'hohe_last': 0, 'urlaub': 0}, 'leeres Haus: keine Karten')
+        for o in ('modell', 'zeitreihe', 'verteiler'):
+            os.makedirs(os.path.join(H, o))
+
+        def w(rel, d):
+            with open(os.path.join(H, rel), 'w', encoding='utf-8') as g:
+                g.write(d if isinstance(d, str) else json.dumps(d))
+        ger = lambda st, l, **k: dict({'status': st, 'letztes': l, 'alle_tage': 2.0, 'kwh': 0.9, 'ereignisse': 4}, **k)
+        P = {'entlade_faktor': {'status': 'OK', 'wert': 0.8, 'kap_kwh': 20.0, 'faelle': [{'datum': '2026-12-02', 'faktor': 0.9}, {'datum': '2026-12-01', 'faktor': 0.7}, {'datum': 'x', 'faktor': None}]},
+             'guetegrad': {'status': 'OK', 'wert': 0.36, 'faelle': [{'datum': '2026-12-02T10:00:00+01:00', 'guete': 0.35}]},
+             'satt_puffer_kwh': {'status': 'ZU WENIG: 3 gueltige Faelle (mind. 5)', 'wert': None}, 'raum_tau_h': {'status': 'OK', 'wert': 200.0, 'faelle': []},
+             'haushalt': {'status': 'OK', 'geraete': {'Sauna': ger('PAUSE: seit 88 Tagen kein Lauf', '2026-09-25T16:45+02:00'), 'Trockner': ger('OK', '2026-12-05T14:24+01:00'),
+                                                      'Ofen': ger('OK', '2026-12-05T14:24+01:00'), 'Nie': ger('ZU WENIG: 0', None)}}}
+        w('modell/parameter.json', {'stand': 'x', 'parameter': P})
+        w('verteiler/plan_20261222_1052.json', {'stand': '2026-12-22T10:52+01:00', 'attr': {'haushalt': {'reserve': [['Trockner', 'x', 0.9, 14], ['Trockner', 'y', 0.9, 14]]}, 'pv_faktor': {'wert': 0.85, 'quelle': 'OK: 7-Tage-Faktor 0.85'}, 'decke_kwh': 150.0,
+                                                                                           'grundlast_plan': {'h24_kwh': 15.7}}})
+        w('verteiler/lern_ausnahmen.json', {'fassung': AUSNAHME_FASSUNG, 'tage': {'2026-12-12': {'um': 'x', 'von': 'y'}, '12.12.': {}}, 'geraete': {'Ofen': {}}})
+        tage = [{'d': '2026-12-%02d' % i, 'kwh': 12.0 + (i % 3) * 0.2, 'h': 24, 'ohne_h': 0} for i in range(1, 22)]
+        tage[13]['kwh'], tage[11]['kwh'], tage[3]['ohne_h'], tage[20]['h'] = 25.0, 40.0, 5, 9   # 14.12. (Montag) hoch, 12.12. ausgenommen, 04.12. hohe Last, 21.12. halb
+        w('zeitreihe/lastprofil.json', {'profil': {json.dumps([we, h]): 1000.0 if we else 500.0 for we in (False, True) for h in range(24)}, 'tage': tage})
+        w('zeitreihe/log.csv', 'ts,pv_ist_tag_kwh,pv_prog_heute_kwh\n2026-12-21T10:00:00+01:00,1,9\n2026-12-21T23:00:00+01:00,8,10\n2026-12-20T23:00:00+01:00,x,10\n2026-12-01T23:00:00+01:00,8,10\n')
+        w('modell/buchung.csv', 'an,aus\na,b\nc,d\n')
+        K = {k['id']: k for k in karten(H, jetzt)}
+        ck(list(K) == ['verbrauch', 'geraete', 'sonne', 'akku', 'wp', 'haus'], 'Reihenfolge; was nicht gelernt ist, fehlt (%s)' % list(K))
+        so = lambda wert: (_sonne(H, {'pv_faktor': {'wert': wert, 'quelle': 'OK: 7-Tage-Faktor %s' % wert}}, jetzt) or {}).get('anteil')
+        eins = so(1.0)
+        w('zeitreihe/log.csv', 'ts,pv_ist_tag_kwh,pv_prog_heute_kwh\n' + ''.join('2026-12-%02dT23:00:00+01:00,10,10\n' % i for i in (18, 19, 20)))
+        ck((so(0.85), eins, so(1.0)) == (0.85, None, 1.0), 'Sonne: steht der Faktor nur auf 1, weil noch nichts gelernt ist, gibt es keine Karte; ab drei vollen Tagen schon')
+        v = K['verbrauch']
+        T = {x['d']: x for x in v['tage']}
+        ck((v['werktag'], v['wochenende'], v['plan_24h'], len(v['w_werktag'])) == (12.0, 24.0, 15.7, 24), 'Verbrauch je Tag und Plan')
+        ck([d_ for d_, x in T.items() if x['hoch']] == ['2026-12-14'] and T['2026-12-12']['aus'] == 'hand' and T['2026-12-04']['aus'] == 'bekannt' and '2026-12-21' not in T, 'auff\u00e4lliger Tag, ausgenommener Tag, halber Tag')
+        G = {x['name']: x for x in K['geraete']['geraete']}
+        ck({n: x['zustand'] for n, x in G.items()} == {'Sauna': 'pause', 'Trockner': 'laeuft', 'Ofen': 'aus'} and G['Trockner']['plan_kwh'] == 1.8 and G['Sauna']['plan_kwh'] == 0.0, 'Ger\u00e4te: Zustand und Menge im Plan')
+        ck(K['sonne'] == {'id': 'sonne', 'anteil': 0.85, 'faelle': [{'d': '2026-12-21', 'w': 0.8, 'ist': 8.0, 'soll': 10.0}]}, 'Sonne: letzter Stand des Tages, 7 Tage')
+        ck((K['akku']['wert'], K['akku']['von'], [x['w'] for x in K['akku']['faelle']]) == (16.0, 20.0, [14.0, 18.0]), 'Akku in kWh, \u00e4lteste zuerst')
+        ck((K['wp']['wert'], K['haus']['wert'], ohne_lernen(H)['hohe_last']) == (3.4, 0.7, 2), 'W\u00e4rmepumpe, Haus, hohe Last')
+        w('modell/parameter.json', {'parameter': dict(P, satt_puffer_kwh={'status': 'OK', 'wert': 161.0, 'faelle': []})})
+        ck([(k['wert'], k['grenze']) for k in karten(H, jetzt) if k['id'] == 'puffer'] == [(161.0, 150.0)] and [k['grenze'] for k in karten(H, jetzt + dt.timedelta(hours=3)) if k['id'] == 'puffer'] == [None], 'Puffer: die kleinere Einstellung gilt')
+        s0 = [k['id'] for k in karten(H, jetzt + dt.timedelta(hours=3))]
+        ck('sonne' not in s0 and 'geraete' in s0 and [x for x in karten(H, jetzt + dt.timedelta(hours=3)) if x['id'] == 'geraete'][0]['geraete'][1]['plan_kwh'] is None, 'alter Plan: keine Aussage zum Plan')
+        w('verteiler/plan_20261222_1055.json', {'stand': '2026-12-22T10:55+01:00', 'attr': {'pv_faktor': {'wert': 1.0, 'quelle': 'OK: keine PV (x)'}}})
+        ck('sonne' not in [k['id'] for k in karten(H, jetzt)], 'Haus ohne PV: keine Zeile Sonnenstrom')
+        os.remove(os.path.join(H, 'verteiler/plan_20261222_1055.json'))
+        for x in ('{', '[]', '{"parameter": 5}', '{"parameter": {"haushalt": {"geraete": {"a": 5}}, "guetegrad": 7, "entlade_faktor": {"status": "OK", "wert": NaN}}}'):
+            w('modell/parameter.json', x)
+            w('zeitreihe/lastprofil.json', x)
+            ck([k['id'] for k in karten(H, jetzt)] == ['sonne'], 'kaputte Datei wirft nie: %s' % x[:20])
+        A = {'tage': {}, 'geraete': {}}
+        h = jetzt.date()
+        n, g = ausnahme_setzen(A, 'tag', '2026-12-14', True, 'u', 'v', (), h)
+        ck(g is None and n['tage'] == {'2026-12-14': {'um': 'u', 'von': 'v'}} and A['tage'] == {} and ausnahme_setzen(n, 'tag', '2026-12-14', False, 'u', 'v', (), h)[0]['tage'] == {}, 'Tag ausnehmen und zur\u00fccknehmen')
+        ck(all(ausnahme_setzen(A, a, x, True, 'u', 'v', ('Sauna',), h)[0] is None for a, x in (('tag', '2026-12-22'), ('tag', '2026-12-23'), ('tag', '2026-10-01'), ('tag', '20261214'), ('tag', None), ('geraet', 'X'), ('geraet', None), ('x', 'y'))), 'Heute, Zukunft, zu alt, Unbekanntes: nein')
+        ck(ausnahme_setzen(A, 'geraet', 'Sauna', True, 'u', 'v', ('Sauna',), h)[0]['geraete'] == {'Sauna': {'um': 'u', 'von': 'v'}} and ausnahme_setzen(dict(A, geraete={'X': {}}), 'geraet', 'X', False, 'u', 'v', (), h)[0]['geraete'] == {}, 'Ger\u00e4t ausnehmen; zur\u00fccknehmen auch, wenn es keiner mehr kennt')
+        if verteiler:
+            q = open(verteiler, encoding='utf-8').read()
+            z = lambda n_: float(re.search(r"'%s': ([0-9.]+)" % n_, q).group(1))
+            ck((z('wp_vorlauf_ueber_isg_k'), z('wp_sole_c'), z('wp_cop_min'), z('wp_cop_max')) == (WP_VORLAUF_K, WP_QUELLE_C, WP_MIN, WP_MAX), 'dieselben Zahlen wie im Verteiler')
+    finally:
+        shutil.rmtree(H, ignore_errors=True)
+    n = sum(1 for x in f if not x)
+    print('%s SELBSTTEST %d ok / %d FEHL' % (FASSUNG, len(f) - n, n))
+    return 1 if n else 0
+
+
+if __name__ == '__main__':
+    sys.exit(selbsttest(sys.argv[1] if len(sys.argv) > 1 else None))

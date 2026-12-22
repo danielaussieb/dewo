@@ -1,3 +1,4 @@
+// ANLAGENBILD_V15 (22.12.2026, Paket 43): STELLJOURNAL_V1 -- im Fenster einer Kachel steht unter "Zuletzt gestellt", was die App dort zuletzt gemacht hat.
 // ANLAGENBILD_V14 (22.12.2026): DASHBOARD_SCHEMA_V1 -- das Bild zeigt das ganze Energieschema, das die Einrichtung versteht (Nutzer 22.12.: "am Ende auf dem
 //   Dashboard das gleiche Prinzip"). Gemessen an vier fremden Haeusern: was keinen Messwert hatte, fehlte samt seinen Linien. Jetzt: OHNE_MESSWERT_V1 -- jedes
 //   Ding hat seine Kachel; ohne zugeordneten Wert steht dort "ohne Messwert" (nie "nicht verfuegbar": das heisst weiter, dass ein zugeordneter Wert tot ist),
@@ -123,7 +124,7 @@
 // Fehlerkanal: wirft nie in den Rahmen; ein kaputtes anzeige -> eine Zeile Klartext im Element.
 // Reines ASCII: Umlaute und Sonderzeichen als \u-Escapes.
 
-const VERSION = "ANLAGENBILD_V14";   // V14 DASHBOARD_SCHEMA_V1. V13 WW_REICHT_V1 (Paket nach 27). V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
+const VERSION = "ANLAGENBILD_V15";   // V15 STELLJOURNAL_V1 ("Zuletzt gestellt" im Fenster einer Kachel). V14 DASHBOARD_SCHEMA_V1. V13 WW_REICHT_V1 (Paket nach 27). V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
 const ANORDNUNG_VERSION = "ANORDNUNG_V1";
 const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
 const AENDERN_TYP = "energiesteuerung/aendern_vormerken";   // AENDERN_V1 (REKONF_V1): nur Admin, merkt die Rolle vor, schreibt nichts
@@ -1430,6 +1431,8 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
   set anzeige(a) { this._sicher(() => { this._anzeige = a; this._bauen(); }); }
   get anzeige() { return this._anzeige; }
   set hass(h) { this._sicher(() => { this._hass = h; if (this._modell) { raffAnstoss = false; this._aktualisieren(false); if (raffAnstoss) { raffAnstoss = false; this._raffenPruefen(); this._planeWege(); } this._werkzeugZeichnen(); this._detailTakt(); } }); }
+  // STELLJOURNAL_V1: von der Rahmen-Seite (stellt.js); ohne sie kein Abschnitt "Zuletzt gestellt"
+  set stellt(s) { this._stellt = s && typeof s.fenster === "function" ? s : null; }
   // DETAIL_V1: Standort-Daten der Fenster; vor dem Modell gesetzt (die Zusatzkacheln entstehen beim Bauen)
   set detailQuelle(q) {
     this._sicher(() => {
@@ -3487,6 +3490,11 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     stand.appendChild(sw);
     stand.appendChild(sa);
     rumpf.appendChild(stand);
+    if (this._stellt && x.art !== "gruppe") {   // STELLJOURNAL_V1: was die App hier zuletzt gestellt hat
+      const ids = [x.ding.id].concat(x.art === "haus" ? x.geraete.map((d) => d.id) : []);
+      const st_ = this._stellt.fenster(ids);
+      if (st_) rumpf.appendChild(st_);
+    }
     // DETAIL_V1: der Inhalt des alten Popups zuerst
     const fd = this._detailQ ? this._detailQ.detail.fenster[x.id] : null;
     let detailOrt = null;

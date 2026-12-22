@@ -228,6 +228,13 @@ Dateien (Eigentuemer motor.py; Leser basis/treiber.py SPERRE_V1 und platte.py; a
 `GET /api/v1/lernen` -> `{schnittstelle, version, um, status OK|FEHLER, grund, lerner: [{name, status OK|LERNT|AUS|FEHLER, text, n, n_min, quelle,
 stand}], lauf}` aus `~/modell/parameter.json` (Feld parameter: status beginnt mit OK -> OK; "ZU WENIG: x gueltige Faelle (mind. y)" -> LERNT mit n=x,
 n_min=y; AUS -> AUS; sonst FEHLER) und `~/lernen/status.txt` (lauf = letzte Zeile). Liest nur; fehlt eine Datei: status FEHLER mit Grund.
+Dazu (LERNKARTE_V1, basis/lernkarte.py): `stand`, `karten: [{id verbrauch|geraete|sonne|akku|wp|puffer|haus, ...}]` (Felder im Kopf der Datei),
+`ohne_lernen: {hohe_last, urlaub}`, `ausnahmen: {tage, geraete}`, `ausnehmen` (true: der POST geht).
+
+`POST /api/v1/lernen` `{"art": "tag"|"geraet", "name": "JJJJ-MM-TT"|Name, "an": bool, "von": str}` (Schluessel wie Abschnitt 7) nimmt einen vergangenen
+Tag (bis 60 Tage) oder ein gelerntes Geraet vom Lernen aus (`an: true`) oder nimmt das zurueck. 200 `{ok: true, ausnahmen}`, 400 mit `grund`, 409 ohne
+Planer. Schreibt nur `<Steller-Heim>/verteiler/lern_ausnahmen.json` (LERN_AUSNAHME_V1); Leser zeitreihe.py und modell.py. Messungen bleiben erhalten.
+Wirkt: Tag im Verbrauch beim naechsten Lauf der Zeitreihe, alles andere mit dem naechsten Lauf von modell (die App stoesst ihn an). Schalter LERNEN_POST.
 
 ## 10 Waechter im Motor, Teil 1 (WAECHTER_KANAL_V1, MOTOR_V6; waechter.py WAECHTER_V1)
 

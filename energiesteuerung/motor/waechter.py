@@ -122,7 +122,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V14'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V15'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V15 OHNE_TEIL_STILL_V1: heizt eine Waermepumpe das Haus, gehoert der Waermeplan immer dazu (Paket 43); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -427,9 +427,14 @@ class Lage:
         return self._c['u63']
 
     def waermebedarf_da(self):
-        """OHNE_TEIL_STILL_V1: nennt der Standort einen Waermebedarf (Kennwert am Haus wie in waermefelder.py verlust_angabe)? Dann gehoert auch ohne Puffer ein Waermeplan dazu. Wirft nie."""
+        """OHNE_TEIL_STILL_V1: gehoert auch ohne Puffer ein Waermeplan dazu? Heizt eine Waermepumpe das Haus, immer (waermefelder.py rechnet ohne Angabe mit dem ueblichen Haus,
+        VORGABE_OHNE_PUFFER_V1), heizt sie nur das Warmwasser, nie; sonst, wenn der Standort einen Waermebedarf nennt. Wirft nie."""
         try:
             D = self.kat.A.dinge('waermespeicher')
+            haus = next((str(d['id']) for d in D if d.get('platz') == 'haus' and d.get('id')), None)
+            wp = next((d for d in self.kat.A.dinge('waermeerzeuger') if d.get('platz') == 'waermepumpe'), None)
+            if haus and wp:
+                return haus in [x.strip() for x in str((wp.get('kennwerte') or {}).get('speicher', haus)).split(',')]
             return any(d.get('platz') == 'haus' and any((d.get('kennwerte') or {}).get(k) is not None for k in ('verlust_kw_k', 'heizwaerme_kwh_jahr')) for d in D)
         except Exception:   # noqa: BLE001 -- unlesbar: keine Meldung, die nur geraten ist
             return False
@@ -3789,12 +3794,12 @@ def selbsttest_ohne_rechner(ck, tmp, j):   # OHNE_RECHNER_V1 (WAECHTER_V13)
                 env={'ES_IN_APP': '1', 'ES_RECHNER': 'nein'})
     ck(d.get('ok') is True and isinstance(d.get('anzeige'), dict) and d['anzeige']['befunde'] == [worte(t) for t in d['stand']['befunde']], 'Datei: anzeige im Lauf')
     zr_ = baue_zustaende(fall_spec(BYR, TAB_TEST), j, TAB_TEST, kat)   # REIF_OHNE_NAME_V1: ohne Tabelle und ohne Freigabe wird ein Befund trotzdem reif, genau einmal neu
-    kw_ = KatAttrappe(); wo_ = []   # OHNE_TEIL_STILL_V1: Waermepumpe ohne Puffer, nie ein Waermeplan -- mit angegebenem Waermebedarf ist das ein Fehler, ohne ihn Absicht
-    for st_, hk_ in (('puffer', 12000), ('puffer', None), ('puffer, waermepumpe', 12000), ('hausakku', None)):
-        kw_.dinge = lambda art=None, hk_=hk_: [{'platz': 'haus', 'kennwerte': {} if hk_ is None else {'heizwaerme_kwh_jahr': hk_}}]
+    kw_ = KatAttrappe(); wo_ = []   # OHNE_TEIL_STILL_V1: Waermepumpe ohne Puffer, nie ein Waermeplan -- heizt sie das Haus, ist das ein Fehler, heizt sie nur das Warmwasser, Absicht
+    for st_, hk_, wp_ in (('puffer', 12000, None), ('puffer', None, None), ('puffer, waermepumpe', 12000, None), ('hausakku', None, None), ('puffer', None, {}), ('puffer', 12000, {'speicher': 'ww'}), ('puffer', None, {'speicher': 'haus, ww'})):
+        kw_.dinge = lambda art=None, hk_=hk_, wp_=wp_: ([{'platz': 'waermepumpe', 'id': 'wp', 'kennwerte': wp_}] if wp_ is not None else []) if art == 'waermeerzeuger' else [{'platz': 'haus', 'id': 'haus', 'kennwerte': {} if hk_ is None else {'heizwaerme_kwh_jahr': hk_}}]
         zw_ = baue_zustaende(fall_spec({'aus.waermeplan_48h': None, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne %s: Groesse null' % st_}}}, TAB_TEST), j, TAB_TEST, Katalog(kw_))
         wo_.append(len(r_waermeplan(Lage(zw_, j, TAB_TEST, Katalog(kw_)))))
-    ck(wo_ == [1, 0, 0, 1], 'waermeplan ohne Puffer: gemeldet wird er nur, wo er hingehoert (%s)' % wo_)
+    ck(wo_ == [1, 0, 0, 1, 1, 0, 1], 'waermeplan ohne Puffer: gemeldet wird er nur, wo er hingehoert (%s)' % wo_)
     nur = {k: w for k, w in TAB_TEST.items() if k != 'namen'}
     nur['namen'] = {k: w for k, w in TAB_TEST['namen'].items() if k != 'systemcheck'}
     neu_, reif_ = [], []
@@ -4184,6 +4189,8 @@ MUTANTEN = [   # GERAET_ZEUGE_V1 (WAECHTER_V6): je Regel kaputt -> --selbsttest 
     ("    if app_fuehrt(L, eb):   # UMSCHALT_STAND_V1", "    if app_fuehrt(L, ea):   # UMSCHALT_STAND_V1", 'V8: Luefter-Automat folgt dem Umschaltstand'),
     ("        return isinstance(e, dict) and e.get('scharf') is True\n", "        return isinstance(e, dict) and bool(e.get('scharf'))\n", 'V8: nur Eintrag true'),
     ("        if os.path.islink(p) or os.path.getsize(p) > 65536:", "        if os.path.getsize(p) > 65536:", 'V8: kein Verweis'),
+    ("            if haus and wp:\n", "            if False:\n", 'V14: Waermeplan auch ohne Angabe erwartet, wenn die Waermepumpe das Haus heizt'),
+    ("                return haus in [x.strip() for", "                return True or haus in [x.strip() for", 'V14: Waermepumpe nur fuers Warmwasser braucht keinen Waermeplan'),
 ]
 
 

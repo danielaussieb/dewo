@@ -1,0 +1,99 @@
+"""vergangenheit.py -- VERGANGENHEIT_V1 (22.12.2026, BAU_2026-12-81 Par. 5): weiss Home Assistant schon, wie viel Waerme das Haus braucht?
+
+Der Gaszaehler steht im Energie-Dashboard von Home Assistant, dort hat ihn der Mensch selbst als Gas benannt -- aus einem Namen wird nichts geschlossen. Dazu die
+Tagesmittel der Aussentemperatur (Rolle aussen der Einrichtung). Beides aus der Langzeit-Statistik, nur lesend. Die Rechnung steht in basis/heizverbrauch.py."""
+from __future__ import annotations
+
+import asyncio
+import logging
+from datetime import timedelta
+
+from .basis import heizverbrauch as _heiz
+
+TAGE = 400          # ein Jahr und etwas: mit den Sommertagen trennt die Rechnung das Warmwasser
+ZEIT_S = 20
+LIEF_W, LIEF_TAGE = 100.0, 14   # waermepumpe_lief: 2,4 kWh am Tag, zwei Wochen lang -- der Probelauf einer neuen zaehlt nicht
+
+
+async def waermepumpe_lief(hass, ids: list[str]) -> bool | None:
+    """Hat die Waermepumpe im letzten Jahr schon geheizt (LIEF_TAGE Tage mit im Mittel mehr als LIEF_W)? None = keine Aufzeichnung ihres Stroms. Nie eine Ausnahme."""
+    try:
+        if not ids or 'recorder' not in hass.config.components:
+            return None
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.statistics import statistics_during_period
+        from homeassistant.util import dt as dt_util
+        ende = dt_util.start_of_local_day()
+        async with asyncio.timeout(ZEIT_S):
+            S = await get_instance(hass).async_add_executor_job(
+                lambda: statistics_during_period(hass, ende - timedelta(days=TAGE), ende, set(ids), 'day', {'power': 'W'}, {'mean'}))
+        tag: dict = {}
+        for i in ids:
+            for r in S.get(i) or []:
+                if r.get('mean') is not None:
+                    tag[r['start']] = tag.get(r['start'], 0.0) + r['mean']
+        return sum(1 for w in tag.values() if w > LIEF_W) >= LIEF_TAGE if tag else None
+    except Exception as x:   # noqa: BLE001 -- dann weiss es niemand
+        logging.getLogger(__name__).info('Einrichtung: Strom der Waermepumpe nicht lesbar (%s)', type(x).__name__)
+        return None
+
+
+async def gas_aus_dashboard(hass) -> list[str]:
+    """-> die Statistik-ids der Gasquellen des Energie-Dashboards ([] ohne Dashboard, ohne Gas)."""
+    if 'energy' not in hass.config.components:
+        return []
+    from homeassistant.components.energy.data import async_get_manager
+    d = (await async_get_manager(hass)).data or {}
+    return [q['stat_energy_from'] for q in d.get('energy_sources') or [] if q.get('type') == 'gas' and q.get('stat_energy_from')]
+
+
+def _doppelt(Z: list[dict]) -> bool:
+    """Derselbe Zaehler steht zweimal im Dashboard (einmal in m3, einmal in kWh): Tag fuer Tag fast dieselbe Menge."""
+    for n, a in enumerate(Z):
+        for b in Z[n + 1:]:
+            v = sorted(a[t] / b[t] for t in a if b.get(t, 0) > 0 and a[t] > 0)
+            if len(v) >= 5 and 0.75 <= v[len(v) // 2] <= 1.33 and v[-1 - len(v) // 10] - v[len(v) // 10] < 0.1:
+                return True
+    return False
+
+
+async def heizwaerme_aus_gas(hass, aussen: str | None, warmwasser: bool) -> dict | None:
+    """-> Ergebnis von heizverbrauch.aus_tagen mit einem brauchbaren Wert, sonst None: dann bleibt die Frage. Nie eine Ausnahme.
+    Der Wert ist ein VORSCHLAG zum Bestaetigen: eine zweite Heizung, die gleichmaessig mitheizt (Ofen), sieht der Gaszaehler nicht."""
+    try:
+        gas = await gas_aus_dashboard(hass)
+        if not gas or not aussen or 'recorder' not in hass.config.components:
+            return None
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.statistics import statistics_during_period
+        from homeassistant.util import dt as dt_util
+        ende = dt_util.start_of_local_day() - timedelta(days=1)   # HA rundet das Ende auf den vollen Tag auf: so endet es mit gestern
+
+        def lesen():
+            a = ende - timedelta(days=TAGE)
+            m3 = statistics_during_period(hass, a, ende, set(gas), 'day', {'volume': 'm\u00b3', 'energy': 'kWh'}, {'change'})
+            return m3, statistics_during_period(hass, a, ende, {aussen}, 'day', {'temperature': '\u00b0C'}, {'mean'}).get(aussen) or []
+
+        def einheiten():
+            from homeassistant.components.recorder.statistics import get_metadata
+            return {i: m[1].get('unit_class') or {'kWh': 'energy', 'Wh': 'energy', 'MWh': 'energy', 'm\u00b3': 'volume'}.get(m[1].get('unit_of_measurement'))
+                    for i, m in get_metadata(hass, statistic_ids=set(gas)).items()}
+        async with asyncio.timeout(ZEIT_S):
+            G, T = await get_instance(hass).async_add_executor_job(lesen)
+            E = await get_instance(hass).async_add_executor_job(einheiten)
+        if any(E.get(i) not in ('energy', 'volume') for i in gas):
+            return None
+        kalt = {r['start']: r['mean'] for r in T if r.get('mean') is not None}
+        je: dict = {}
+        for i in gas:   # m3 in kWh nach Brennwert, damit eine Einheit bleibt; nach einer Luecke traegt der erste Tag die Menge der fehlenden mit, er faellt weg
+            f = 1.0 if E[i] == 'energy' else _heiz.EINHEITEN['gas_m3'][2] / _heiz.EINHEITEN['gas_kwh'][2]
+            R = [r for r in G.get(i) or [] if r.get('change') is not None]
+            je[i] = {b['start']: b['change'] * f for a, b in zip(R, R[1:]) if b['start'] - a['start'] < 26 * 3600}
+        if _doppelt(list(je.values())):
+            return None
+        tage = sorted(t for t in je[gas[0]] if t in kalt and all(t in x for x in je.values()))   # mehrere Zaehler: nur Tage, an denen jeder etwas sagt
+        r = _heiz.aus_tagen([(sum(x[t] for x in je.values()), kalt[t]) for t in tage], 'gas_kwh', warmwasser)
+        return r if r['kwh'] is not None and r['rueckfrage'] is None else None
+    except Exception as x:   # noqa: BLE001 -- ohne Vergangenheit bleibt die Frage
+        logging.getLogger(__name__).info('Einrichtung: Gasverbrauch aus der Statistik nicht lesbar (%s) -- die Frage bleibt', type(x).__name__)
+        return None

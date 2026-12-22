@@ -341,7 +341,7 @@ def pv_ganze_tage(agg, letzt):
 # der Grund steht in PROFIL_META. Nicht Angemeldetes bleibt drin (Median je Stunde).
 # LERN_BUCHUNG_V1 fest seit SCHALTER_FEST_ZR_V1 (06.12.2026, Aufraeumen 3; Rueckweg ein --zurueck)
 BUCHUNG_DATEI = os.path.join(HOME, 'modell', 'buchung.csv')
-PROFIL_VERSION = 'URLAUB_LERN_V1'   # vorher LERN_BUCHUNG_V1
+PROFIL_VERSION = 'LERN_AUSNAHME_V1'   # vorher URLAUB_LERN_V1, LERN_BUCHUNG_V1
 BUCHUNG_MIN_S = 900   # eine Stunde faellt weg, wenn sie mindestens 15 min mit einem Fenster ueberlappt
 
 def buchung_lesen(pfad=None):
@@ -402,8 +402,32 @@ def urlaub_lesen(pfad=None):
     except Exception as e:
         return [], 'fehler', ('Urlaub unlesbar: %s' % e)[:80]
 
+# --- LERN_AUSNAHME_V1 (22.12.2026, Nutzer 22.12. 11:29: einen Tag vom Lernen ausnehmen und das zuruecknehmen) ---
+# ~/verteiler/lern_ausnahmen.json (schreibt der Motor, POST /api/v1/lernen): die Stunden eines ausgenommenen Tages zaehlen wie Urlaub nicht ins
+# Lastprofil; auch wenn fuer eine (Wochenende, Stunde) nur ein anderer Wert bleibt. Die Messung selbst bleibt.
+AUSNAHME_DATEI = os.path.join(HOME, 'verteiler', 'lern_ausnahmen.json')
+
+def ausnahme_tage(pfad=None):
+    """-> (Menge 'JJJJ-MM-TT', signatur). Fehlt oder kaputt: (leer, 'keine'). Wirft nie."""
+    try:
+        with open(pfad or AUSNAHME_DATEI, encoding='utf-8') as f:
+            d = json.load(f)
+        t = {str(x) for x in d['tage']} if d.get('fassung') == 'LERN_AUSNAHME_V1' else set()
+    except Exception:
+        return set(), 'keine'
+    return t, (','.join(sorted(t)) or 'keine')
+
+def tage_summe(roh):
+    """[(Tag, W, ohne)] -> [{d, kwh, h, ohne_h}] je Tag: der gemessene Verbrauch ungekuerzt, h gemessene Stunden, ohne_h davon hohe Last oder Urlaub. Rein."""
+    d = {}
+    for tag, w, ohne in roh:
+        x = d.setdefault(tag, [0.0, 0, 0])
+        x[0] += w / 1000.0; x[1] += 1; x[2] += 1 if ohne else 0
+    return [{'d': k, 'kwh': round(x[0], 2), 'h': x[1], 'ohne_h': x[2]} for k, x in sorted(d.items())]
+# --- /LERN_AUSNAHME_V1 ---
+
 def profil_rechnen(werte):
-    """[(schluessel, W, urlaub)] -> (profil {schluessel: Median}, Anzahl ausgelassener Urlaubsstunden, Schluessel mit Rueckfall).
+    """[(schluessel, W, urlaub: False, True oder 'hand')] -> (profil {schluessel: Median}, Anzahl ausgelassener Urlaubsstunden, Schluessel mit Rueckfall).
     Ohne Urlaubsstunden = LERN_BUCHUNG_V1. Rein."""
     alle, ohne = {}, {}
     for k, w, u in werte:
@@ -414,7 +438,7 @@ def profil_rechnen(werte):
     for k, vals in alle.items():
         v = ohne.get(k) or []
         if len(v) < URLAUB_MIN_WERTE and len(v) < len(vals):
-            v = vals; rueck.append(k)
+            v = [w for q, w, u in werte if q == k and u != 'hand'] or vals; rueck.append(k)   # LERN_AUSNAHME_V1: von Hand Ausgenommenes nur, wenn es sonst nichts gibt
         v = sorted(v)
         profil[k] = round(v[len(v) // 2], 0)   # Median = robust
     return profil, sum(1 for _k, _w, u in werte if u), sorted(rueck)
@@ -778,6 +802,16 @@ def selftest():
             fh.write(b'\xff\xfe\x00kaputt')
         chk('Buchung: unlesbare Datei -> keine Fenster, Grund, kein Absturz', buchung_lesen(_p)[1] == 'fehler' and buchung_lesen(_p)[0] == [])
         # URLAUB_LERN_V1
+        _pa = os.path.join(_td, 'aus.json')   # LERN_AUSNAHME_V1
+        chk('Ausnahme: fehlt die Datei -> keine Tage', ausnahme_tage(_pa) == (set(), 'keine'))
+        for _x in ('{', '[]', '{"fassung": "LERN_AUSNAHME_V1"}', '{"fassung": "X", "tage": {"2026-12-01": {}}}'):
+            open(_pa, 'w').write(_x)
+            chk('Ausnahme: kaputte oder fremde Datei -> keine Tage', ausnahme_tage(_pa) == (set(), 'keine'))
+        open(_pa, 'w').write('{"fassung": "LERN_AUSNAHME_V1", "tage": {"2026-12-02": {}, "2026-12-01": {}}}')
+        _w = [('a', 500.0, False), ('a', 700.0, False), ('a', 2300.0, 'hand'), ('b', 900.0, 'hand'), ('c', 1.0, True), ('c', 2.0, 'hand')]
+        chk('Ausnahme: wirkt auch bei wenigen Werten, nur ohne jeden anderen zaehlt sie mit', profil_rechnen(_w)[0] == {'a': 700.0, 'b': 900.0, 'c': 1.0})
+        chk('Ausnahme: Tage und Signatur', ausnahme_tage(_pa) == ({'2026-12-01', '2026-12-02'}, '2026-12-01,2026-12-02'))
+        chk('Ausnahme: Verbrauch je Tag', tage_summe([('b', 500.0, True), ('a', 1000.0, False), ('b', 3000.0, False)]) == [{'d': 'a', 'kwh': 1.0, 'h': 1, 'ohne_h': 0}, {'d': 'b', 'kwh': 3.5, 'h': 2, 'ohne_h': 1}])
         _pu = os.path.join(_td, 'urlaub.csv')
         with open(_pu, 'w', newline='') as fh:
             fh.write('bis,an,ende,quelle,stand\r\n2026-10-24T12:00:00+01:00,2026-10-17T04:00:00+02:00,2026-10-24T12:00:00+01:00,Saat,x\r\n'
@@ -1188,6 +1222,50 @@ def preis_serie():
 
 PREIS, PREIS_QUELLE, PREIS_Q, PREIS_AUFL = preis_serie()
 PREIS_MITTEL = (sum(PREIS.values()) / len(PREIS)) if PREIS else 0.30
+PREIS_SCHAETZUNG = True   # PREIS_PROGNOSE_ZR_V1 (22.12.2026, BAU_2026-12-70_PREIS_PV Abschn. 6): hinter den bekannten Preisen dieselbe Schaetzung wie der Verteiler (V159):
+                          # die Vorhersage der App (basis/preis_prognose.py), ohne sie der letzte bekannte Tag. Bis hierher stand dort der flache Mittelwert.
+                          # Rueckweg: sed -i 's/^PREIS_SCHAETZUNG = True/PREIS_SCHAETZUNG = False/' zeitreihe.py
+
+
+def _preis_schaetzung():
+    """-> (Funktion Viertel -> EUR/kWh, Herkunft). Wirft nie; ohne bekannte Viertel der Mittelwert wie bisher."""
+    mittel = (lambda t: PREIS_MITTEL), 'Mittelwert'
+    if not (PREIS_SCHAETZUNG and PREIS_Q):
+        return mittel
+    try:
+        from basis import preis_prognose as _pp
+        pg = {} if _fest_tarif() else _pp.lesen(S.get(_pp.EID), dt.datetime.now(UTC))
+    except Exception:
+        pg = {}
+    letzter = max(t.date() for t in PREIS_Q)
+    tag = sorted(((t.hour * 60 + t.minute, p) for t, p in PREIS_Q.items() if t.date() == letzter))
+    if len(tag) < 92:   # der letzte Tag ist nicht ganz bekannt: je Tageszeit der juengste Preis
+        tag = sorted({t.hour * 60 + t.minute: p for t, p in sorted(PREIS_Q.items())}.items())
+
+    def f(t):
+        x = pg.get(int(t.timestamp()))
+        if x is not None:
+            return x / 100.0
+        m = t.hour * 60 + t.minute
+        return min(tag, key=lambda y: abs(y[0] - m))[1]
+    return f, 'Vorhersage' if pg else 'letzter bekannter Tag wiederholt'
+
+
+def _fest_tarif():
+    return tarif_fest_lesen()[0] is not None
+
+
+PREIS_SCHAETZ, PREIS_SCHAETZ_Q = _preis_schaetzung()
+
+
+def preis_std(t):
+    """der bekannte Stundenpreis, sonst das Mittel der geschaetzten Viertel"""
+    return PREIS[t] if t in PREIS else sum(PREIS_SCHAETZ(t + dt.timedelta(minutes=15 * k)) for k in range(4)) / 4.0
+
+
+def preis_vtl(t, th):
+    """der bekannte Viertelpreis, sonst der bekannte Stundenpreis, sonst die Schaetzung"""
+    return PREIS_Q[t] if PREIS_Q.get(t) is not None else PREIS[th] if th in PREIS else PREIS_SCHAETZ(t)
 
 # ============================================================================
 # Last(h) - Stundenprofil aus Langzeitstatistik (Cache 1 Tag)
@@ -1198,7 +1276,8 @@ PROFIL_QUELLE = _rolle('haus.grundlast_kw')   # _stabil ab ~14 Tagen Historie um
 def lastprofil():
     fenster, b_sig, b_hinweis = buchung_lesen()   # LERN_BUCHUNG_V1: eine neue Buchung rechnet das Profil im naechsten Lauf neu
     u_fenster, u_sig, u_hinweis = urlaub_lesen()   # URLAUB_LERN_V1: ein neues Urlaubsfenster ebenso
-    b_sig = '%s/%s' % (b_sig, u_sig)
+    a_tage, a_sig = ausnahme_tage()   # LERN_AUSNAHME_V1
+    b_sig = '%s/%s/%s' % (b_sig, u_sig, a_sig)
     if '--profil-neu' not in sys.argv and os.path.exists(PROFIL_DATEI):
         alter = (dt.datetime.now() - dt.datetime.fromtimestamp(os.path.getmtime(PROFIL_DATEI))).total_seconds()
         if alter < 26 * 3600:
@@ -1211,7 +1290,7 @@ def lastprofil():
                    'period': 'hour', 'statistic_ids': [PROFIL_QUELLE]})
     rows = (res or {}).get(PROFIL_QUELLE, [])
     kalt = len(rows) < PROFIL_MIN_ZEILEN   # KALTSTART_ZR_V1: bis hier ABBRUCH ohne Plan; ab PROFIL_MIN_ZEILEN rechnet alles wie vorher
-    werte = []; n_gebucht = 0
+    werte = []; n_gebucht = 0; roh_ = []; n_aus = 0
     for r in rows:
         ts = r.get('start')
         t = ort(dt.datetime.fromtimestamp(ts / 1000, UTC) if isinstance(ts, (int, float))
@@ -1219,21 +1298,27 @@ def lastprofil():
         m = r.get('mean')
         if m is None:
             continue
-        if fenster and stunde_gebucht(t.timestamp(), fenster):   # LERN_BUCHUNG_V1
+        tag_ = t.date().isoformat(); geb_ = bool(fenster) and stunde_gebucht(t.timestamp(), fenster); url_ = bool(u_fenster) and stunde_gebucht(t.timestamp(), u_fenster)
+        roh_.append((tag_, float(m), geb_ or url_))   # LERN_AUSNAHME_V1: je Tag fuer die Anzeige
+        if geb_:   # LERN_BUCHUNG_V1
             n_gebucht += 1
             continue
+        aus_ = tag_ in a_tage; n_aus += 1 if aus_ and not url_ else 0
         m = min(max(float(m), 80.0), 2500.0)   # Ausreisser-Klipp (Vor-Spike-Guard-Aera)
-        werte.append(((t.weekday() >= 5, t.hour), m, bool(u_fenster) and stunde_gebucht(t.timestamp(), u_fenster)))   # URLAUB_LERN_V1
+        werte.append(((t.weekday() >= 5, t.hour), m, 'hand' if aus_ else url_))   # URLAUB_LERN_V1, LERN_AUSNAHME_V1
     profil, n_urlaub, rueck = profil_rechnen(werte)
     if kalt:   # KALTSTART_ZR_V1: Startprofil (nur neuer Standort, kein Cache: n waechst je Lauf) oder FEHLER rc 1
         return kaltstart(profil, werte, rows)
     meta = '%s, 21d LTS, %d Zeilen, Median je (WE,Stunde), ohne %d h angemeldeter Last%s' % (
         PROFIL_QUELLE, len(rows), n_gebucht, (' (%s)' % b_hinweis) if b_hinweis else '')
+    if n_aus:   # LERN_AUSNAHME_V1
+        meta += ', ohne %d h von Hand ausgenommen' % n_aus
     if u_fenster or u_hinweis:
-        meta += ', ohne %d h Urlaub%s%s' % (n_urlaub, (' (%d Stunden mit Urlaub, zu wenig Alltag)' % len(rueck)) if rueck else '',
+        meta += ', ohne %d h Urlaub%s%s' % (n_urlaub - n_aus, (' (%d Stunden mit Urlaub, zu wenig Alltag)' % len(rueck)) if rueck else '',
                                              (' (%s)' % u_hinweis) if u_hinweis else '')
     with open(PROFIL_DATEI, 'w') as f:
-        json.dump({'meta': meta, 'version': PROFIL_VERSION, 'buchung_sig': b_sig, 'profil': {json.dumps(list(k)): v for k, v in profil.items()}}, f)
+        json.dump({'meta': meta, 'version': PROFIL_VERSION, 'buchung_sig': b_sig, 'profil': {json.dumps(list(k)): v for k, v in profil.items()},
+                   'tage': tage_summe(roh_)}, f)
     return profil, meta
 
 PROFIL, PROFIL_META = lastprofil()
@@ -1278,7 +1363,7 @@ for t in STUNDEN:
                   'pv_w': round(PV_WH.get(t, 0.0), 0),
                   'last_w': last_w(t),
                   'wp_w': wp_w(t),
-                  'preis': PREIS.get(t, PREIS_MITTEL)})
+                  'preis': preis_std(t)})
 K = simuliere(REIHE, BATT)
 
 # --- VIERTEL_V1 (21.09.2026, MASTER Div. 216): der Plan im Abrechnungsraster, SCHATTEN.
@@ -1294,7 +1379,7 @@ try:
         _th = _t.replace(minute=0, second=0, microsecond=0)
         _p = PREIS_Q.get(_t)
         _vq.append({'t': _t, 'pv_w': round(PV_WH.get(_th, 0.0), 0), 'last_w': last_w(_t),
-                    'wp_w': wp_w(_t), 'preis': _p if _p is not None else PREIS.get(_th, PREIS_MITTEL),
+                    'wp_w': wp_w(_t), 'preis': preis_vtl(_t, _th),
                     'echt': _p is not None})
     simuliere(_vq, BATT, 0.25)
     _abw = []
@@ -1316,7 +1401,7 @@ try:
         _th = _t.replace(minute=0, second=0, microsecond=0)
         _p = PREIS_Q.get(_t)
         _vo.append({'t': _t, 'pv_w': round(PV_WH.get(_th, 0.0), 0), 'last_w': last_w(_t),
-                    'wp_w': wp_w(_t), 'preis': _p if _p is not None else PREIS.get(_th, PREIS_MITTEL),
+                    'wp_w': wp_w(_t), 'preis': preis_vtl(_t, _th),
                     'echt': _p is not None})
     simuliere(_vo, BATT, 0.25)
     VQ_BAND = num(_rolle('regler.pv_guete_p25'), None)
@@ -1443,6 +1528,7 @@ plan = {'ts': JETZT.isoformat(), 'pv_quelle': PV_QUELLE, 'preis_quelle': PREIS_Q
         'preis_bis': PF['preis_bis'], 'preis_tier1': PF['preis_tier1'],
         'guete': PF['guete'], 'preis_status': PF['preis_status'],
         'preis_aufloesung': PREIS_AUFL, 'viertel_status': VQ_STATUS,   # VIERTEL_V1
+        **({'preis_schaetzung': PREIS_SCHAETZ_Q} if PREIS_SCHAETZUNG else {}),   # PREIS_PROGNOSE_ZR_V1: woher die Preise hinter preis_bis kommen
         'kosten_viertel_eur': VQ_KOSTEN, 'viertel': VQ_REIHE, 'viertel_band': VQ_BAND,   # VIERTEL_V2
         'reihe': [{'t': r['t'].isoformat(), 'pv_w': r['pv_w'], 'last_w': r['last_w'],
                    'preis': r['preis'], 'pool_kwh': r['pool_kwh'], 'grid_kwh': r['grid_kwh'],
@@ -1595,6 +1681,7 @@ if (E.get('MQTT_USER') or _SCHATTEN) and '--no-mqtt' not in sys.argv:   # SCHATT
                 'preis_status': _pl.get('preis_status'),
                 'preis_quelle': _pl.get('preis_quelle'),
                 'preis_aufloesung': _pl.get('preis_aufloesung'),   # VIERTEL_V1
+                **({'preis_schaetzung': _pl['preis_schaetzung']} if _pl.get('preis_schaetzung') else {}),   # PREIS_PROGNOSE_ZR_V1
                 'viertel_status': _pl.get('viertel_status'),
                 'kosten_viertel_eur': _pl.get('kosten_viertel_eur'),
                 'voll_um': _kz.get('voll_um'), 'engpass': _kz.get('engpass'),

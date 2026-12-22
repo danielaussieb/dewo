@@ -150,7 +150,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 'SCHREIBTOR_V10'   # GRIFF_SOLL_TOR_V1 (V10, Paket 29): Griff-Glieder der Waermepumpe (basis/wp_ha.py) auch an climate/water_heater.set_temperature (feld temperature, Wert davor = Attribut temperature); AKKU_TOR_V1 (V9): Glieder eines Hausakkus ueber HA-Entities (teil akku), Rueckzug je Entity auf ihren Grundwert; BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
+VERSION = 'SCHREIBTOR_V11'   # STELLJOURNAL_V1 (V11): jede Aenderung an einem Geraet mit vorher, gesetzt, nachgelesen und Grund nach <kanal>/stellt.jsonl (basis/stelljournal.py); GRIFF_SOLL_TOR_V1 (V10, Paket 29): Griff-Glieder der Waermepumpe (basis/wp_ha.py) auch an climate/water_heater.set_temperature (feld temperature, Wert davor = Attribut temperature); AKKU_TOR_V1 (V9): Glieder eines Hausakkus ueber HA-Entities (teil akku), Rueckzug je Entity auf ihren Grundwert; BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
@@ -197,6 +197,10 @@ _GEN24_HOST = re.compile(r'^[A-Za-z0-9.-]{1,200}(:[0-9]{1,5})?(/[a-z0-9_]{1,40})
 KOERPER_MAX = 4096
 SCHARF_MAX = 65536
 FRIST_HA = 15.0
+FRIST_VORHER = 2.0   # STELLJOURNAL_V1: Netz-Frist je Lesevorgang des Journals
+WARTEN_VORHER = 0.4   # STELLJOURNAL_V1: so lange haelt das Lesen des Werts davor einen Stellbefehl hoechstens auf, dann geht er ohne
+NACHLESEN_S = (5.0, 25.0, 60.0)   # STELLJOURNAL_V1: Pausen bis zum Nachlesen, bis das Geraet den neuen Wert zeigt
+JOURNAL_G24_ALT_S = 900.0   # STELLJOURNAL_V1: ein gelesener Stand des Gen24 gilt so lange als 'vorher'
 BIS_MAX_S = 1800.0
 WERT_MIN, WERT_MAX = 0.0, 10000.0
 OPTION_MAX = 100
@@ -1073,6 +1077,7 @@ class Tor(object):
         self._stand = None
         self.glieder = {}
         os.makedirs(kanal_dir, exist_ok=True)
+        self._journal_bauen()
         self.server = http.server.ThreadingHTTPServer((HOST, port), Anfrage)
         self.server.daemon_threads = True
         self.server.tor = self
@@ -1192,6 +1197,142 @@ class Tor(object):
                 f.write(json.dumps(z, ensure_ascii=True, sort_keys=True) + '\n')
             self.zustand_schreiben()
 
+    # ---- STELLJOURNAL_V1 (V11): was wurde wann womit verstellt. Nichts hier darf einen Stellbefehl verhindern oder aendern; alles wirft nie.
+    def _journal_bauen(self):
+        self.journal, self.sj, self.j_lock, self.j_letzt, self.g24_stand, self.g24_offen, self.j_faden = None, None, threading.Lock(), {}, {}, {}, threading.local()
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            from basis import stelljournal as sj
+            if sj.STELLJOURNAL:
+                h = self.geraete_heim
+                self.sj = sj
+                self.journal = sj.Journal(self.kanal_dir, absicht=os.path.join(h, 'verteiler', 'absicht.json') if h else None, treiber=os.path.join(h, 'treiber') if h else None)
+        except Exception:   # noqa: BLE001
+            self.journal = None
+
+    def _journal_merken(self, eid, d):
+        """was das Tor fuer seine eigene Pruefung gerade gelesen hat, liest das Journal nicht noch einmal (je Anfrage ein Faden)"""
+        self.j_faden.gelesen = (eid, d)
+
+    @staticmethod
+    def _journal_wert(d, feld):
+        if not isinstance(d, dict):
+            return {}
+        a = d.get('attributes') if isinstance(d.get('attributes'), dict) else {}
+        v = a.get(feld) if feld == 'temperature' or (feld == 'operation_mode' and a.get(feld) is not None) else d.get('state')
+        return {'wert': None if d.get('state') in ('unavailable', 'unknown', '', None) or isinstance(v, (dict, list)) else v, 'name': a.get('friendly_name'),
+                'einheit': '\u00b0C' if feld == 'temperature' else a.get('unit_of_measurement')}
+
+    def journal_stand(self, eid, feld):
+        """-> {wert, name, einheit} der Entity oder {}; wie lange das dauern darf, begrenzt der Rufer"""
+        try:
+            rq = urllib.request.Request(self.ziel + '/api/states/' + urllib.parse.quote(eid, safe='._'), method='GET', headers={'Authorization': 'Bearer ' + self._zugang})
+            with urllib.request.urlopen(rq, timeout=FRIST_VORHER) as r:
+                return self._journal_wert(json.loads(r.read(1 << 20).decode('utf-8'), parse_constant=_kein_nan), feld)
+        except Exception:   # noqa: BLE001
+            return {}
+
+    @staticmethod
+    def journal_glied(sw, g):
+        """gehoert das Glied zu einem Geraet? Helfer, Zeugen und Zaehler der eigenen Rechnung (Gruppe ladeziel/gen24 in HA) sind keine Stellung."""
+        return g.get('dienst') != 'increment' and (g.get('geraet') is not None or sw == 'd2')
+
+    def journal_vor(self, sw, g, eid):
+        g_, self.j_faden.gelesen = getattr(self.j_faden, 'gelesen', None), None
+        if self.journal is None or not self.journal_glied(sw, g):
+            return None
+        if g_ is not None and g_[0] == eid:
+            return self._journal_wert(g_[1], g.get('feld'))
+        try:
+            erg = []
+            f_ = threading.Thread(target=lambda: erg.append(self.journal_stand(eid, g.get('feld'))), daemon=True)
+            f_.start()
+            f_.join(WARTEN_VORHER)
+            return erg[0] if erg and not f_.is_alive() else {}   # zu spaet gelesen kann schon der neue Wert sein
+        except Exception:   # noqa: BLE001
+            return {}
+
+    def journal_nach(self, sw, g, eid, k, vor, st, fehler=None, plan=True):
+        """nach dem Dienst: Eintrag und (im Hintergrund) Nachlesen"""
+        try:
+            if vor is None:
+                return
+            soll = k.get(g['feld']) if g.get('feld') else {'turn_on': 'on', 'turn_off': 'off'}.get(g['dienst'])
+            ok = st is not None and 200 <= st < 300
+            alt = vor.get('wert')
+            with self.j_lock:
+                if alt is None and self.sj.gleich(self.j_letzt.get(eid), soll):   # davor nicht lesbar, aber von uns schon so gestellt
+                    return
+                if ok:
+                    self.j_letzt[eid] = soll
+                else:
+                    self.j_letzt.pop(eid, None)
+            i = self.journal.eintrag(sw, 'ha', eid, g.get('rolle') if g.get('geraet') is None else (g.get('feld') or ('kontakt' if g.get('kontakt') or not g.get('teil') else str(g['teil']))), alt, soll, ok=ok,
+                                     fehler=fehler or (None if ok else 'HTTP %s' % st), name=vor.get('name'), einheit=vor.get('einheit'),
+                                     grund=None if plan else '')   # ein Rueckzug ohne scharf folgt keinem Plan
+            if i is not None and ok:
+                threading.Thread(target=self._journal_nachlesen, args=(i, eid, g.get('feld'), soll), daemon=True).start()
+        except Exception:   # noqa: BLE001
+            pass
+
+    def _journal_nachlesen(self, i, eid, feld, soll):
+        v = None
+        for s_ in NACHLESEN_S:
+            time.sleep(s_)
+            if not self.sj.gleich(self.j_letzt.get(eid), soll):   # inzwischen etwas anderes gestellt: der Wert von jetzt gehoert nicht zu diesem Eintrag
+                break
+            w = self.journal_stand(eid, feld).get('wert')
+            if not self.sj.gleich(self.j_letzt.get(eid), soll):
+                break
+            v = w if w is not None else v
+            if self.sj.gleich(w, soll):
+                break
+        self.journal.gelesen(i, v)
+
+    def journal_gen24(self, methode, rest, daten, st, b, fehler=None):
+        """nach jeder Anfrage an den Gen24: Lesen merkt den Stand (und liest offene Eintraege nach), Schreiben gibt je Feld einen Eintrag"""
+        try:
+            if self.journal is None or rest not in GEN24_SCHREIBEN:
+                return
+            ok = st is not None and 200 <= st < 300
+            j_ = time.time()
+            tou = rest.endswith('timeofuse')
+            if methode == 'GET':
+                if not ok:
+                    return
+                d = json.loads(b.decode('utf-8'))
+                w = {'timeofuse': self.sj.fenster(d)} if tou else {k: d[k] for k in GEN24_FELDER if k in d and not isinstance(d[k], (dict, list))}
+                with self.j_lock:
+                    auf = [(k, self.g24_offen.pop(k)) for k in w if k in self.g24_offen and w[k] is not None]
+                    self.g24_stand.update({k: (v, j_) for k, v in w.items()})
+                for k, i in auf:
+                    self.journal.gelesen(i, w[k])
+                return
+            nein, ja = [], []
+            if ok:   # der Gen24 sagt je Feld, was er angenommen hat
+                try:
+                    a_ = json.loads(b.decode('utf-8'))
+                    nein, ja = list(a_.get('writeFailure') or []), list(a_.get('writeSuccess') or [])
+                except (ValueError, AttributeError, TypeError, UnicodeDecodeError):
+                    pass
+            gut = ok
+            for k, v in ({'timeofuse': self.sj.fenster(daten)} if tou else daten).items():
+                ok = gut and not (nein and k not in ja)
+                if gut and not ok:
+                    fehler = 'vom Wechselrichter abgelehnt'
+                with self.j_lock:
+                    alt, um = self.g24_stand.get(k, (None, 0))
+                    if ok:
+                        self.g24_stand[k] = (v, j_)
+                i = self.journal.eintrag('hausakku' if tou else GEN24_FELDER[k][0], 'wechselrichter', k, k, alt if j_ - um <= JOURNAL_G24_ALT_S else None, v, ok=ok,
+                                         fehler=None if ok else fehler or 'HTTP %s' % st)
+                with self.j_lock:
+                    self.g24_offen.pop(k, None)
+                    if i is not None and ok:
+                        self.g24_offen[k] = i
+        except Exception:   # noqa: BLE001
+            pass
+
     def ha_zahl(self, eid):
         """RUECKZUG_V2: GET /api/states/<eid> mit dem Zugang des Tors -> endliche Zahl oder None. Wirft nie."""
         try:
@@ -1199,6 +1340,7 @@ class Tor(object):
                                         headers={'Authorization': 'Bearer ' + self._zugang})
             with urllib.request.urlopen(rq, timeout=FRIST_HA) as r:
                 d = json.loads(r.read(1 << 20).decode('utf-8'), parse_constant=_kein_nan)
+            self._journal_merken(eid, d)
             v = float(d.get('state'))
             return v if math.isfinite(v) else None
         except Exception:   # noqa: BLE001
@@ -1211,6 +1353,7 @@ class Tor(object):
                                         headers={'Authorization': 'Bearer ' + self._zugang})
             with urllib.request.urlopen(rq, timeout=FRIST_HA) as r:
                 d = json.loads(r.read(1 << 20).decode('utf-8'), parse_constant=_kein_nan)
+            self._journal_merken(eid, d)
             v = d.get('state') if isinstance(d, dict) else None
             return v if isinstance(v, str) else None
         except Exception:   # noqa: BLE001
@@ -1223,6 +1366,7 @@ class Tor(object):
                                         headers={'Authorization': 'Bearer ' + self._zugang})
             with urllib.request.urlopen(rq, timeout=FRIST_HA) as r:
                 d = json.loads(r.read(1 << 20).decode('utf-8'), parse_constant=_kein_nan)
+            self._journal_merken(eid, d)
             if not isinstance(d, dict) or d.get('state') in ('unavailable', 'unknown', None, ''):
                 return None
             v = (d.get('attributes') or {}).get('temperature')
@@ -1384,11 +1528,18 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             ok, txt = scharf_glied(tor.scharf_datei, sw)   # SCHREIBTOR_V2: Stellweg oder Gruppe
             if not ok:
                 return self._sperre(pfad_k, txt, eid=eid)
+            vor = tor.journal_vor(sw, g, eid)   # STELLJOURNAL_V1
+            if vor is not None:   # in der Lesezeit entschaerft (Not-Aus): nicht mehr stellen
+                ok, txt = scharf_glied(tor.scharf_datei, sw)
+                if not ok:
+                    return self._sperre(pfad_k, txt, eid=eid)
             try:
                 st, b = tor.weiter(pfad_k, {'entity_id': eid, g['feld']: d[g['feld']]})
             except Exception as x:
+                tor.journal_nach(sw, g, eid, d, vor, None, 'HA nicht erreichbar')
                 tor.kanal(self.command, pfad_k, eid, 'fehler', 'HA nicht erreichbar (%s)' % type(x).__name__)
                 return self._antwort(502, {'message': 'Schreibtor: HA nicht erreichbar'})
+            tor.journal_nach(sw, g, eid, d, vor, st)
             tor.kanal(self.command, pfad_k, eid, 'durch', '%s %s' % (sw, txt), st)
             return self._antwort(st, roh=b)
         except Exception as x:
@@ -1404,6 +1555,7 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
         if wg:
             return self._sperre(pfad_k, wg, eid=eid)
         ok, txt = scharf_lage(tor.scharf_datei, sw)   # genau dieser Stellweg, nie eine Gruppe
+        scharf_ = ok
         akku_ = g.get('teil') == 'akku'
         if not ok and akku_:   # AKKU_TOR_V1: ohne scharf nur auf den Grundwert, der vor einem scharfen Dienst des Tors stand, hoechstens 3 je Stunde
             ok_r, txt_r = rueckzug_pruefen(g, d, tor.geraete_heim, sw)
@@ -1450,11 +1602,18 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
         k = {'entity_id': eid}
         if g['feld']:
             k[g['feld']] = d[g['feld']]
+        vor = tor.journal_vor(sw, g, eid)   # STELLJOURNAL_V1
+        if vor is not None and scharf_:   # in der Lesezeit entschaerft (Not-Aus): nicht mehr stellen
+            ok, t2_ = scharf_lage(tor.scharf_datei, sw)
+            if not ok:
+                return self._sperre(pfad_k, t2_, eid=eid)
         try:
             st, b = tor.weiter(pfad_k, k)
         except Exception as x:
+            tor.journal_nach(sw, g, eid, k, vor, None, 'HA nicht erreichbar', plan=scharf_)
             tor.kanal(self.command, pfad_k, eid, 'fehler', 'HA nicht erreichbar (%s)' % type(x).__name__)
             return self._antwort(502, {'message': 'Schreibtor: HA nicht erreichbar'})
+        tor.journal_nach(sw, g, eid, k, vor, st, plan=scharf_)
         tor.kanal(self.command, pfad_k, eid, 'durch', '%s %s' % (sw, txt), st)
         return self._antwort(st, roh=b)
 
@@ -1558,8 +1717,10 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
         try:
             st, b = tor.gen24_weiter(self.command, rest, daten)
         except Exception as x:
+            tor.journal_gen24(self.command, rest, daten, None, b'', 'Wechselrichter nicht erreichbar')   # STELLJOURNAL_V1
             tor.kanal(self.command, pfad_k, None, 'fehler', 'Gen24 nicht erreichbar oder Antwort verworfen (%s)' % type(x).__name__)
             return self._antwort(502, {'message': 'Schreibtor: Gen24 nicht erreichbar'})
+        tor.journal_gen24(self.command, rest, daten, st, b)   # STELLJOURNAL_V1
         tor.kanal(self.command, pfad_k, None, 'durch', txt, st)
         return self._antwort(st, roh=b)
 
@@ -1641,6 +1802,8 @@ def selbsttest():
     ha_art = ['ok']
     ha_staende, ha_get = {}, []   # RUECKZUG_V2
     _HA_STAENDE[0], _HA_GET[0] = ha_staende, ha_get
+    global NACHLESEN_S
+    NACHLESEN_S = ()   # STELLJOURNAL_V1: das Nachlesen prueft selbsttest_journal; sonst zaehlt es in die Lese-Kontrollen der anderen Teile
 
     class HA(http.server.BaseHTTPRequestHandler):
         protocol_version = 'HTTP/1.1'
@@ -1840,6 +2003,7 @@ def selbsttest():
         selbsttest_rueckzug_an(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # RUECKZUG_AN_V1 (V7)
         selbsttest_akku(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # AKKU_TOR_V1 (V9)
         selbsttest_wp(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # GRIFF_SOLL_TOR_V1 (V10)
+        selbsttest_journal(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log, ha_art)   # STELLJOURNAL_V1 (V11)
     except Exception as x:
         import traceback
         traceback.print_exc()
@@ -2780,6 +2944,108 @@ def selbsttest_rueckzug_an(ck, td, ha_url, zug, ha_log):   # RUECKZUG_AN_V1 (V7)
             t.server.server_close()
 
 
+def selbsttest_journal(ck, td, ha_url, zug, ha_log, ha_art):   # STELLJOURNAL_V1 (V11)
+    """was gestellt wurde, steht mit vorher, gesetzt, nachgelesen und Grund im Journal; ein Herzschlag nicht; das Journal haelt nie einen Befehl auf"""
+    global NACHLESEN_S
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from basis import stelljournal as SJ
+    an, heim, kd, sf = [os.path.join(td, x) for x in ('anlage_j', 'heim_j', 'kanal_j', 'scharf_j.json')]
+    os.makedirs(an)
+    os.makedirs(os.path.join(heim, 'verteiler'))
+    os.makedirs(os.path.join(heim, 'treiber', 'd2'))
+    json.dump({'version': 1, 'eintraege': dict((r_, {'gruppe': 'rolle', 'domain': [d_], 'text': r_}) for r_, d_ in (('d2.modus', 'select'), ('d2.last_w', 'number'), ('d2.ladegrenze', 'number')))},
+              open(os.path.join(an, 'katalog.json'), 'w'))
+    json.dump({'version': 1, 'zuordnung': {'d2.modus': 'select.j_m', 'd2.last_w': 'number.j_w', 'd2.ladegrenze': 'number.j_g'}}, open(os.path.join(an, 'anlage.json'), 'w'))
+    json.dump({'fassung': 1, 'stellwege': dict((x, {'scharf': True, 'bis': time.time() + 600, 'grund': 'T'}) for x in ('d2', 'hausakku', 'ladeziel'))}, open(sf, 'w'))
+    ab = (SJ.jetzt() - datetime.timedelta(hours=1)).isoformat()
+    json.dump({'stellwege': {'d2': {'zeilen': [{'ab': ab, 'bis': None, 'wort': 'entladen', 'grund': 'liefert ins Haus'}]}}}, open(os.path.join(heim, 'verteiler', 'absicht.json'), 'w'))
+    alt_, t = NACHLESEN_S, None
+    try:
+        NACHLESEN_S = (0.05, 0.4)
+        _HA_STAENDE[0].update({'number.j_w': {'state': '800.0', 'attributes': {'friendly_name': 'Leistung', 'unit_of_measurement': 'W'}}, 'select.j_m': 'Prioritize power storage', 'number.j_g': 'unavailable'})
+        t = Tor(ha_url, zug, an, sf, kd, 0, geraete_heim=heim)
+        threading.Thread(target=t.server.serve_forever, daemon=True).start()
+
+        def post(pfad, d):
+            n0, b = len(ha_log), json.dumps(d).encode()
+            a = _roh(t.port, ('POST /api/services/%s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n' % (pfad, len(b))).encode() + b)
+            return _status(a), len(ha_log) - n0
+
+        def zeilen():
+            return SJ.lesen([os.path.join(kd, SJ.DATEI)])
+        r_ = post('number/set_value', {'entity_id': 'number.j_w', 'value': 800})
+        ck('STELLJOURNAL_V1: derselbe Wert noch einmal -> durch, aber kein Eintrag', r_ == (200, 1) and not zeilen(), (r_, zeilen()))
+        r_ = post('number/set_value', {'entity_id': 'number.j_w', 'value': 400})
+        time.sleep(0.15)
+        _HA_STAENDE[0]['number.j_w'] = {'state': '400.0', 'attributes': {}}
+        time.sleep(0.8)
+        z = zeilen()
+        ck('STELLJOURNAL_V1: 800 -> 400 steht mit Entity, vorher, gesetzt, Name, Einheit, Grund und dem nachgelesenen Wert da', r_ == (200, 1) and len(z) == 1 and (
+            z[0]['ziel'], z[0]['vorher'], z[0]['gesetzt'], z[0]['name'], z[0]['einheit'], z[0]['grund'], z[0].get('gelesen'), z[0]['ok'], z[0]['feld']) == (
+            'number.j_w', '800.0', 400, 'Leistung', 'W', 'liefert ins Haus', '400.0', True, 'd2.last_w'), z)
+        ha_art[0] = '500'
+        r_ = post('select/select_option', {'entity_id': 'select.j_m', 'option': 'Prioritize power supply'})
+        ha_art[0] = 'ok'
+        z = zeilen()
+        ck('STELLJOURNAL_V1: gescheiterter Befehl steht als gescheitert da, ohne Nachlese', r_ == (500, 1) and len(z) == 2 and z[1]['ok'] is False and z[1]['fehler'] == 'HTTP 500' and 'gelesen' not in z[1], z)
+        r_ = [post('number/set_value', {'entity_id': 'number.j_g', 'value': 90}) for _ in range(2)]
+        z = zeilen()
+        ck('STELLJOURNAL_V1: vorher nicht lesbar -> einmal ein Eintrag (vorher unbekannt), derselbe Wert danach nicht noch einmal', r_ == [(200, 1)] * 2 and len(z) == 3 and z[2]['vorher'] is None, z)
+        json.dump({'bis': (SJ.jetzt() + datetime.timedelta(minutes=5)).isoformat()}, open(os.path.join(heim, 'treiber', 'd2', 'test.json'), 'w'))
+        post('number/set_value', {'entity_id': 'number.j_w', 'value': 400})
+        z = zeilen()
+        ck('STELLJOURNAL_V1: waehrend eines Schalt-Tests als Test, auch ohne neuen Wert', len(z) == 4 and z[3].get('test') is True and not any(x.get('test') for x in z[:3]), z[-1:])
+        os.remove(os.path.join(heim, 'treiber', 'd2', 'test.json'))
+        t.journal = SJ.Journal(os.path.join(td, 'gibt_es_nicht'))
+        r_ = post('number/set_value', {'entity_id': 'number.j_w', 'value': 300})
+        t.sj = None
+        ck('STELLJOURNAL_V1: Journal kaputt -> der Befehl geht trotzdem durch', r_ == (200, 1) and post('number/set_value', {'entity_id': 'number.j_w', 'value': 200}) == (200, 1), r_)
+        t._journal_bauen()
+        ck('STELLJOURNAL_V1: Helfer, Zeugen und Zaehler sind keine Stellung', [t.journal_glied(sw_, g_) for sw_, g_ in (
+            ('ladeziel', {'dienst': 'set_value', 'feld': 'value'}), ('d2', {'dienst': 'set_value'}), ('x', {'dienst': 'increment', 'geraet': 'wp'}), ('x', {'dienst': 'turn_on', 'geraet': 'wp'}))] == [False, True, False, True])
+        n = len(zeilen())
+        T, B, J_ = '/api/config/timeofuse', '/api/config/batteries', lambda d: json.dumps(d).encode()
+        F = lambda *a: {'timeofuse': [{'Active': True, 'Power': a[1], 'ScheduleType': a[0], 'TimeTable': {'Start': a[2], 'End': a[3]}}]}
+        gut = J_({'writeFailure': [], 'writeSuccess': ['timeofuse']})
+        t.journal_gen24('GET', T, None, 200, J_({'timeofuse': []}))
+        t.journal_gen24('GET', B, None, 200, J_({'BAT_M0_SOC_MAX': 70, 'BAT_M0_SOC_MIN': 7}))
+        t.journal_gen24('POST', T, F('DISCHARGE_MAX', 0, '05:52', '07:52'), 200, gut)
+        t.journal_gen24('GET', T, None, 200, J_(F('DISCHARGE_MAX', 0, '05:52', '07:52')))
+        t.journal_gen24('POST', T, F('DISCHARGE_MAX', 0, '05:52', '07:52'), 200, gut)
+        t.journal_gen24('POST', B, {'BAT_M0_SOC_MAX': 100, 'BAT_M0_SOC_MIN': 7}, 200, J_({'writeFailure': ['BAT_M0_SOC_MAX'], 'writeSuccess': []}))
+        t.journal_gen24('POST', B, {'BAT_M0_SOC_MAX': 90, 'BAT_M0_SOC_MIN': 9}, 200, J_({'writeFailure': ['BAT_M0_SOC_MAX'], 'writeSuccess': ['BAT_M0_SOC_MIN']}))
+        z = zeilen()[n:]
+        ck('STELLJOURNAL_V1: Wechselrichter -- Fenster mit vorher und nachgelesen, dasselbe Fenster nicht noch einmal, abgelehnte Ladegrenze als gescheitert', [
+            (x['sw'], x['weg'], x['ziel'], x['vorher'], x['gesetzt'], x.get('gelesen'), x['ok']) for x in z] == [
+            ('hausakku', 'wechselrichter', 'timeofuse', [], [['DISCHARGE_MAX', 0.0, '05:52', '07:52']], [['DISCHARGE_MAX', 0.0, '05:52', '07:52']], True),
+            ('ladeziel', 'wechselrichter', 'BAT_M0_SOC_MAX', 70, 100, None, False), ('ladeziel', 'wechselrichter', 'BAT_M0_SOC_MAX', 70, 90, None, False),
+            ('ladeziel', 'wechselrichter', 'BAT_M0_SOC_MIN', 7, 9, None, True)], z)
+        ck('STELLJOURNAL_V1: Solltemperatur ohne Attribut ist unbekannt, nie die Betriebsart', t._journal_wert({'state': 'heat', 'attributes': {}}, 'temperature')['wert'] is None and t._journal_wert(
+            {'state': 'eco', 'attributes': {}}, 'operation_mode')['wert'] == 'eco')
+        st_ = t.journal_stand
+        t.journal_stand = lambda *a: time.sleep(3) or {'wert': 1}
+        t0_ = time.time()
+        r_ = post('number/set_value', {'entity_id': 'number.j_w', 'value': 150})
+        ck('STELLJOURNAL_V1: HA liest langsam -> der Befehl wartet hoechstens WARTEN_VORHER', r_ == (200, 1) and time.time() - t0_ < 2.0 and zeilen()[-1]['vorher'] is None, time.time() - t0_)
+
+        def entschaerft(*a):
+            json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+            return {'wert': 1}
+        t.journal_stand, alt_s = entschaerft, open(sf).read()
+        r_ = post('number/set_value', {'entity_id': 'number.j_w', 'value': 160})
+        open(sf, 'w').write(alt_s)
+        t.journal_stand = st_
+        ck('STELLJOURNAL_V1: waehrend des Lesens entschaerft -> kein Befehl', r_ == (403, 0), r_)
+        t.journal_nach('d2', t.glied_zu('number', 'set_value', 'number.j_w')[1], 'number.j_w', {'value': 170}, {'wert': 160}, 200, plan=False)
+        ck('STELLJOURNAL_V1: ein Rueckzug nennt keinen Grund aus dem Plan', zeilen()[-1]['gesetzt'] == 170 and not zeilen()[-1]['grund'] and not zeilen()[-1]['wort'], zeilen()[-1])
+        ck('STELLJOURNAL_V1: kein Zugang im Journal', zug not in open(os.path.join(kd, SJ.DATEI)).read())
+    finally:
+        NACHLESEN_S = alt_
+        if t is not None:
+            t.server.shutdown()
+            t.server.server_close()
+
+
 def selbsttest_wp(ck, td, ha_url, zug, ha_log):   # GRIFF_SOLL_TOR_V1 (V10)
     """die Waermepumpe ueber Griffe am Stellweg sg_ready (Steller ha_profil): climate.set_temperature mit temperature; scharf nur mit gelesener und
     gemerkter Soll-Temperatur davor (Attribut), ein fester Wert des Griffs oder plus (frei im Bereich); ohne scharf nur der Grundwert."""
@@ -3110,6 +3376,12 @@ def selbsttest_betriebsart(ck):
     ck('BETRIEBSART_V1: ohne scharf nur zurueck auf die Normal-Betriebsart (water_heater und select)', ok1 and not ok2 and ok3 if RUECKZUG else not (ok1 or ok2 or ok3), t2)
 
 MUTANTEN = [   # GERAETE_GLIEDER_V1 (V5): jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("            if alt is None and self.sj.gleich", "            if False and self.sj.gleich", 'STELLJOURNAL_V1: unlesbar davor, schon so gestellt'),
+    ("                ok = gut and not (nein and k not in ja)", "                ok = gut", 'STELLJOURNAL_V1: Ablehnung des Gen24'),
+    ("        return g.get('dienst') != 'increment' and (g.get('geraet') is not None or sw == 'd2')", "        return True", 'STELLJOURNAL_V1: Helfer sind keine Stellung'),
+    ("                for k, i in auf:\n                    self.journal.gelesen(i, w[k])", "                pass", 'STELLJOURNAL_V1: Gen24 nachgelesen'),
+    ("            f_.join(WARTEN_VORHER)", "            f_.join()", 'STELLJOURNAL_V1: Lesen davor begrenzt'),
+    ("            if vor is not None:   # in der Lesezeit entschaerft", "            if False:   # in der Lesezeit entschaerft", 'STELLJOURNAL_V1: nach dem Lesen noch scharf (d2)'),
     ("            v = self.ha_zahl(eid) if g['feld'] == 'value' else self.ha_soll(eid)", "            v = self.ha_zahl(eid)", 'GRIFF_SOLL_TOR_V1: Soll davor aus dem Attribut'),
     ("            if not isinstance(d, dict) or d.get('state') in ('unavailable', 'unknown', None, ''):\n                return None\n            v = (d.get", "            if False:\n                return None\n            v = (d.get", 'GRIFF_SOLL_TOR_V1: unavailable gilt als unlesbar'),
     ("and sw not in STELLGLIEDER and sw not in out and all(g.get('teil') == 'akku' for g in e['glieder'])", "and sw not in STELLGLIEDER and sw not in out and False", 'AKKU_TOR_V1: Akku-Glieder am Stellweg hausakku'),

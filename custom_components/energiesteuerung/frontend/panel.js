@@ -1,4 +1,5 @@
-// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V13 22.12.2026 DASHBOARD_SCHEMA_V1: "Akku-Steuerung anhalten" steht nur in einem Haus mit Akku (oder solange
+// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V14 22.12.2026 Paket 43 BAENDER_V1: unter dem Diagramm je Geraet ein Zeitband (baender.js); alles Weitere zugeklappt: "Fr\u00fchere Tage",
+// "Anhalten und Automatik" (klappt von selbst auf, sobald etwas angehalten ist oder die App schweigt), "F\u00fcr Fachleute"; PANEL_V13 22.12.2026 DASHBOARD_SCHEMA_V1: "Akku-Steuerung anhalten" steht nur in einem Haus mit Akku (oder solange
 // sie angehalten ist), "Waermepumpe anhalten" nur mit Waermepumpe; ohne Anlagenmodell beide wie bisher; ohne Akku, aber mit gesteuerten Geraeten heisst der Knopf
 // "Geraete-Steuerung anhalten" (derselbe Befehl haelt sie an); eine offene Seite uebernimmt ein geaendertes Anlagenmodell im Takt des Plans; PANEL_V12 19.12.2026 Paket 19 PROTOKOLL_KNOPF_V1: ganz unten der Abschnitt "Protokoll" fuer JEDEN
 // angemeldeten Nutzer -- Knopf "Protokoll herunterladen" (7 Tage) und "alles": energiesteuerung/protokoll_link liefert einen signierten Pfad, der Browser
@@ -32,7 +33,9 @@ const FARBE = {
   FEHLER: "var(--error-color, #c62828)",
   unavailable: "var(--error-color, #c62828)",
 };
-const REIHE = ["heartbeat", "scharf", "laeufe_gleich", "laeufe_fehlt", "laeufe_extra", "laeufe_ohne_beleg"];
+const REIHE = ["heartbeat"];
+// BAENDER_V1: Vergleich mit den alten cron-Laeufen und ein fester Wert -- sagen in der App nichts mehr aus, also keine Kachel (die Entities bleiben)
+const OHNE_KACHEL = ["scharf", "laeufe_gleich", "laeufe_fehlt", "laeufe_extra", "laeufe_ohne_beleg"];
 // SCHUTZ_V1: die Schutz-Entities (Not-Aus, Knopf, <Name> nach Plan) stehen in der Zeile Schutz, nie als Kachel. Scheitert ein Befehl, steht der Grund
 // SCHUTZ_FEHLER_MS lang in der Zeile; schweigt der Motor, sagt die Zeile das (nie still).
 const SCHUTZ_FOLGE = ["hausakku", "ladeziel", "d2"];
@@ -190,6 +193,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   disconnectedCallback() {
     window.clearInterval(this._uhr);
     window.clearInterval(this._planUhr);
+    if (this._stellt) this._stellt.ruhe();   // STELLJOURNAL_V1
     document.removeEventListener("visibilitychange", this._aufSicht);
     this._uhr = null;
     this._planUhr = null;
@@ -243,6 +247,8 @@ class EnergiesteuerungPanel extends HTMLElement {
     kopf.appendChild(this._zeile);   // KOMPAKT_V1: neben dem Titel
     this._schutzBauen(kopf);   // SCHUTZ_V1; PANEL_V9: baut den Block Steuerung (im Kopf nichts)
     this._platz = {};
+    this._stelltHinweis = this._el("div", "");   // STELLJOURNAL_V1: laufender oder juengster Schalt-Test, leer ohne
+    seite.appendChild(this._stelltHinweis);
     for (const [name, titel] of [["bild", "Anlage"], ["zeit", "Verlauf und Plan"]]) {
       const box = this._el("section", "teil teil-" + name);
       box.setAttribute("data-teil", name);
@@ -255,20 +261,30 @@ class EnergiesteuerungPanel extends HTMLElement {
     }
     this._stand = this._el("div", "stand", "");
     this._stand.setAttribute("data-rolle", "standort-stand");
-    this._platz.bild.box.appendChild(this._stand);
+    this._stelltOrt = this._el("section", "teil stelltteil");   // STELLJOURNAL_V1: "Was die App geregelt hat"
+    this._baenderBauen(seite);   // BAENDER_V1
+    this._fTage = this._klapp("tage", "Fr\u00fchere Tage", "was die App geregelt hat", this._stelltOrt);
+    this._fTage.style.display = "none";
+    this._fSteuer = this._klapp("steuerung", "Anhalten und Automatik", "", this._steuer);   // PANEL_V9: der Block Steuerung
+    this._lernOrt = this._el("div", "");   // LERNKARTE_V1: zu sehen, sobald die App etwas Gelerntes nennt (lernen.js)
+    this._fLern = this._klapp("gelernt", "Was die App gelernt hat", " ", this._lernOrt);
+    this._fLern.style.display = "none";
+    const fach = this._el("div", "fach");
+    this._fFach = this._klapp("fachleute", "F\u00fcr Fachleute", "Messwerte der App, Lernen, Protokoll", fach);
+    seite.append(this._fTage, this._fLern, this._fSteuer, this._fFach);
     const motor = this._el("section", "teil motorteil");
-    motor.appendChild(this._el("h2", "", "Motor"));
+    motor.appendChild(this._el("h2", "", "App"));
     this._raster = this._el("div", "raster");
     motor.appendChild(this._raster);
-    motor.appendChild(this._steuer);   // PANEL_V9: der Block Steuerung unten nach den Motor-Kacheln
-    seite.appendChild(motor);
+    fach.appendChild(motor);
     const lern = this._el("section", "teil lernteil");   // LERNZUSTAND_V1 (e3212c)
     lern.setAttribute("data-rolle", "lernen");
     lern.appendChild(this._el("h2", "", "Lernen"));
     this._lernListe = this._el("div", "lernliste", "l\u00e4dt \u2026");
     lern.appendChild(this._lernListe);
-    seite.appendChild(lern);
-    seite.appendChild(this._protokollBauen());   // PROTOKOLL_KNOPF_V1 (PANEL_V12)
+    fach.appendChild(lern);
+    fach.appendChild(this._protokollBauen());   // PROTOKOLL_KNOPF_V1 (PANEL_V12)
+    fach.appendChild(this._stand);
     this._seite = seite;
     this.shadowRoot.replaceChildren(this._stil(), seite);
     this._gebaut = true;
@@ -283,15 +299,81 @@ class EnergiesteuerungPanel extends HTMLElement {
     const basis = cfg.static || "/energiesteuerung_static";
     const plan = [["bild", "anlagenbild.js", "energiesteuerung-anlagenbild"], ["zeit", "zeitstrahl.js", "energiesteuerung-zeitstrahl"]];
     const geholt = this._anzeigeHolen();
+    const bv = teile["baender.js"];   // BAENDER_V1: vor dem Zeitstrahl, damit er die Baender unter sein Diagramm haengen kann; fehlt der Teil, bleibt die Seite
+    const baender = bv ? import(basis + "/baender.js?v=" + bv).catch((e) => { this._bHuelle.title = "Zeitb\u00e4nder nicht geladen: " + ((e && e.message) || e); }) : Promise.resolve();
     for (const [name, datei, element] of plan) {
       const v = teile[datei];
       if (!v) { this._satz(name, "Dieser Teil fehlt in dieser Fassung."); continue; }
       import(basis + "/" + datei + "?v=" + v)
+        .then(() => (name === "zeit" ? baender : null))
         .then(() => geholt)
         .then((a) => this._teilEinsetzen(name, element, a))
-        .catch((e) => this._satz(name, "Teil nicht geladen: " + ((e && e.message) || e)));
+        .catch((e) => this._satz(name, "Teil nicht geladen: " + ((e && e.message) || e)))
+        .then(() => { if (name === "zeit") this._baenderSetzen(); });
+    }
+    if (!teile["zeitstrahl.js"]) baender.then(() => this._baenderSetzen());
+    const sv = teile["stellt.js"];
+    if (sv) {   // STELLJOURNAL_V1: fehlt oder scheitert der Teil, bleibt die Seite wie vorher
+      import(basis + "/stellt.js?v=" + sv).then((m) => {
+        this._stellt = new m.Stellt({ hinweis: this._stelltHinweis, ort: this._stelltOrt, huelle: this._fTage, holen: () => this._stelltHolen() });
+        if (this._teile.bild) this._teile.bild.stellt = this._stellt;
+        this._stellt.laden();
+      }).catch((e) => { this._stelltHinweis.title = "Liste nicht geladen: " + ((e && e.message) || e); });
+    }
+    const lv = teile["lernen.js"];
+    if (lv) {   // LERNKARTE_V1: fehlt oder scheitert der Teil, bleibt die Liste unter "Fuer Fachleute"
+      import(basis + "/lernen.js?v=" + lv).then((m) => {
+        this._lernt = new m.Gelerntes({ ort: this._lernOrt, unter: this._fLern.querySelector(".k-unter"), huelle: this._fLern, holen: () => this._lernenFrage(),
+          senden: (art, name, an) => this._hass.callWS({ type: this._domain() + "/lernen_ausnahme", art, name, an }),
+          admin: () => !!(this._hass && this._hass.user && this._hass.user.is_admin) });
+        this._lernt.laden();
+      }).catch((e) => { this._lernListe.title = "Karte nicht geladen: " + ((e && e.message) || e); });
     }
     this._planHolen();
+  }
+
+  // ---- BAENDER_V1: je Geraet ein Zeitband. Der Zeitstrahl haengt sie selbst unter sein Diagramm (gleiche Zeitachse, erkennbar an mitBaendern); kann er es
+  // nicht, stehen sie hier darunter mit eigener Achse. Bedient wird nur hier: das Element meldet "energiesteuerung-baender", die Seite fragt nach wie immer.
+  _klapp(rolle, titel, unter, inhalt) {
+    const d = this._el("details", "teil klapp"), s = this._el("summary", "");
+    d.setAttribute("data-rolle", "klapp-" + rolle);
+    s.appendChild(this._el("b", "", titel));
+    if (unter) s.appendChild(this._el("span", "k-unter", unter));
+    d.append(s, inhalt);
+    return d;
+  }
+  _baenderBauen(seite) {
+    this._bHuelle = this._el("section", "teil teil-baender");
+    this._bHuelle.style.display = "none";
+    seite.appendChild(this._bHuelle);
+    seite.addEventListener("energiesteuerung-baender", (ev) => this._baenderTat(ev.detail || {}));
+  }
+  _baenderSetzen() {
+    const k = customElements.get("energiesteuerung-baender"), z = customElements.get("energiesteuerung-zeitstrahl");
+    if (!k || this._teile.baender || (this._teile.zeit && z && z.mitBaendern === true)) return;
+    const el = document.createElement("energiesteuerung-baender");
+    this._platz.baender = { box: this._bHuelle, satz: null };
+    this._bHuelle.appendChild(el);
+    this._bHuelle.style.display = "";
+    this._teile.baender = el;
+    this._teilSetzen("baender", "hass", this._hass);
+  }
+  _baenderTat(d) {
+    if (d.was === "wp") { if (d.an) this._wAuf.click(); else this._dialogWp(); }   // ein Befehl, eine Stelle: der Knopf im Block Steuerung
+    else if (d.was === "automatik") this._dialogNachPlan(Array.isArray(d.sw) ? d.sw : null);
+    else if (d.was === "verlauf" && this._stellt) { this._fTage.open = true; this._stellt.nur(Array.isArray(d.sw) ? d.sw : []); this._fTage.scrollIntoView({ block: "start" }); }
+  }
+
+  _stelltHolen() {
+    if (!this._hass || !this._hass.callWS) return Promise.resolve({ ok: false, grund: "keine Verbindung" });
+    return this._hass.callWS({ type: this._domain() + "/stellt" })
+      .catch((e) => ({ ok: false, grund: "nicht lesbar (" + ((e && e.message) || e) + ")", alt: !!(e && e.code === "unknown_command") }));
+  }
+  _stelltNeu() {   // ein Schalt-Test beginnt oder endet: gleich nachlesen, nicht erst mit dem Takt
+    const x = this._stellt && this._eigene().find((e) => e.schluessel === "schalt_test");
+    const sig = x ? x.st.state + "|" + ((x.st.attributes || {}).start || "") : "";
+    if (this._stellt && this._stelltSig !== undefined && this._stelltSig !== sig) this._stellt.laden();
+    if (this._stellt) this._stelltSig = sig;
   }
 
   _anzeigeHolen() {
@@ -320,6 +402,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       }
       el.anzeige = a.anzeige;
       if (name === "zeit") el.plan = this._plan;
+      if (name === "bild" && this._stellt) el.stellt = this._stellt;   // STELLJOURNAL_V1: "Zuletzt gestellt" im Fenster
       el.hass = this._hass;
     } catch (e) {
       this._satz(name, "Teil nicht geladen: " + ((e && e.message) || e));
@@ -369,15 +452,19 @@ class EnergiesteuerungPanel extends HTMLElement {
         this._teilSetzen("zeit", "plan", p);
       });
     this._lernenHolen();   // LERNZUSTAND_V1: im selben Takt wie der Plan
+    if (this._stellt) this._stellt.laden();   // STELLJOURNAL_V1
+    if (this._lernt) this._lernt.laden();   // LERNKARTE_V1
   }
 
 
   // ---- LERNZUSTAND_V1 (e3212c, B6): ein Abschnitt "Lernen" unter dem Motor -- je Lerner eine Zeile, Klartext-Namen aus LERNER_NAME ----------------
+  _lernenFrage() {
+    if (!this._hass || !this._hass.callWS) return Promise.resolve({ ok: false, grund: "keine Verbindung" });
+    return this._hass.callWS({ type: this._domain() + "/lernen" }).catch((e) => ({ ok: false, grund: "Lernzustand nicht lesbar (" + ((e && e.message) || e) + ")" }));
+  }
   _lernenHolen() {
     if (!this._hass || !this._hass.callWS || !this._lernListe) return;
-    this._hass.callWS({ type: this._domain() + "/lernen" })
-      .then((p) => p, (e) => ({ ok: false, grund: "Lernzustand nicht lesbar (" + ((e && e.message) || e) + ")" }))
-      .then((p) => this._lernenZeichnen(p));
+    this._lernenFrage().then((p) => this._lernenZeichnen(p));
   }
 
   _lernenZeichnen(p) {
@@ -450,6 +537,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     const menue = this._narrow && !this.hasAttribute("data-karte");   // PANEL_V6: im Dashboard hat die Kopfleiste das Menue
     if (menue && !this._menue.isConnected) this._kopf.insertBefore(this._menue, this._kopf.firstChild);
     if (!menue && this._menue.isConnected) this._menue.remove();
+    this._stelltNeu();
     const eigene = this._eigene();
     const status = eigene.find((x) => x.schluessel === "status");
     const herz = eigene.find((x) => x.schluessel === "heartbeat");
@@ -483,14 +571,19 @@ class EnergiesteuerungPanel extends HTMLElement {
     for (const sp of [this._zWer, this._zGrund, this._zAlter]) sp.style.display = sp.textContent ? "" : "none";
     if (this._zeile.style.borderLeftColor !== farbe) this._zeile.style.borderLeftColor = farbe;
     if (datenStatus) this._zeile.setAttribute("data-status", datenStatus); else this._zeile.removeAttribute("data-status");
+    this._zeile.style.display = datenStatus === "OK" && (customElements.get("energiesteuerung-baender") || {}).zeigt ? "none" : "";   // BAENDER_V1: "Alles in Ordnung" steht mit Stand ueber den Baendern
     this._schutzZeichnen(eigene);   // SCHUTZ_V1
+    const los = this._steuer.style.display !== "none" && ((customElements.get("energiesteuerung-baender") || {}).fehler === true || this._schutz.style.display !== "none" || this._steuer.getAttribute("data-zustand") !== "aus" || /^(aktiv|tot)$/.test(this._wp.style.display === "none" ? "" : this._wp.getAttribute("data-zustand")));
+    this._fSteuer.style.display = this._steuer.style.display;
+    if (los && !this._fSteuerLos) this._fSteuer.open = true;   // einmal je Anlass: wer sie zuklappt, behaelt sie zu
+    this._fSteuerLos = los;
 
     if (this._anzeige && this._anzeige.datei_um) {
       this._setze(this._stand, "Anlagenmodell vom " + uhrzeit(new Date(this._anzeige.datei_um * 1000).toISOString()) +
         " (Standort " + String((this._anzeige.anzeige || {}).standort_md5 || "?").substring(0, 8) + ")");
     }
 
-    const kacheln = eigene.filter((x) => x.schluessel !== "status" && !istSchutz(x.schluessel)).sort((a, b) => {
+    const kacheln = eigene.filter((x) => x.schluessel !== "status" && !istSchutz(x.schluessel) && OHNE_KACHEL.indexOf(x.schluessel) < 0).sort((a, b) => {
       const ia = REIHE.indexOf(a.schluessel), ib = REIHE.indexOf(b.schluessel);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
@@ -875,10 +968,11 @@ class EnergiesteuerungPanel extends HTMLElement {
     box.appendChild(leiste);
   }
 
-  _dialogNachPlan() {
+  _dialogNachPlan(nur) {
     const box = this._dialogOeffnen("nach-plan");
-    box.appendChild(this._el("div", "d-titel", "Akkus nach Plan"));
-    box.appendChild(this._el("div", "d-text", "Aus hei\u00dft: der Akku steht im Grundzustand, der Plan wird nur angezeigt."));
+    this._dlgNur = Array.isArray(nur) ? nur : null;   // BAENDER_V1: nur die Stellwege des angetippten Geraets
+    box.appendChild(this._el("div", "d-titel", "Automatik"));
+    box.appendChild(this._el("div", "d-text", "Aus hei\u00dft: Das Ger\u00e4t bleibt im Grundzustand, der Plan wird nur angezeigt."));
     this._dlgListe = this._el("div", "d-liste");
     box.appendChild(this._dlgListe);
     this._dlgFehler = this._el("div", "s-fehler", "");
@@ -896,7 +990,7 @@ class EnergiesteuerungPanel extends HTMLElement {
 
   _dialogNachPlanFuellen() {
     if (!this._dlgListe) return;
-    const wege = this._wege(this._eigene());
+    const wege = this._wege(this._eigene()).filter((w) => !this._dlgNur || this._dlgNur.indexOf(w.name) >= 0);
     const sig = wege.map((w) => w.id + "=" + w.st.state + "|" + ((w.st.attributes || {}).an_moeglich) + "|" + ((w.st.attributes || {}).an_grund || "")).join(",") +
       "#" + (this._schutzLaeuft ? 1 : 0);
     if (sig === this._dlgSig) {
@@ -947,6 +1041,9 @@ class EnergiesteuerungPanel extends HTMLElement {
       .status:not([data-status="OK"]) { padding: 6px 12px; }
       .status:not([data-status="OK"]) .wort { font-size: 18px; }
       .teil { margin-bottom: 14px; }
+      .klapp { background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, rgba(0,0,0,.12)); border-radius: 12px; margin-bottom: 8px; }
+      .klapp > summary { cursor: pointer; padding: 12px 14px; font-size: 15px; } .klapp > summary b { font-weight: 600; } .klapp > :not(summary) { margin: 0; padding: 0 14px 14px; }
+      .k-unter { margin-left: 8px; font-size: 13px; color: var(--secondary-text-color); } .klapp .sj-karte { border: 0; padding: 0; } .fach .teil { margin: 0 0 14px; }
       .teil h2 { font-size: 16px; font-weight: 500; margin: 0 0 8px; color: var(--secondary-text-color); }
       .satz { padding: 12px 16px; background: var(--card-background-color, #fff); border-radius: 12px;
         border: 1px dashed var(--divider-color, rgba(0,0,0,.2)); font-size: 15px; }

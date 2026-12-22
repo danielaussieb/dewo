@@ -2492,6 +2492,7 @@ def puffer_felder(achse, t_aussen, bedarf, gti, sol):
     return {'puffer_t': p_t, 'puffer_kwh': round(best, 2), 'puffer_quelle': 'aus den Fuehlern, Groesse x %.2f' % f, 'bestand_kwh': [round(x, 2) for x in l['bestand']],
             'stehverlust_kwh': [round(x, 3) for x in l['stehverlust']], 'solar_kwh': [round(x, 3) for x in l['solar']],
             'solar_brutto_kwh': [round(x, 3) for x in l['solar_brutto']], 'solar_abschlag_kwh': [round(x, 3) for x in l['solar_abschlag']],
+            'solar_unten_c': [round(x, 1) for x in l['solar_unten_c']], 'solar_verlust_kwh_k': round(FS.SOLAR_Q * ((sol[0] / SOLAR_REF_M2) if sol else 1.0), 4),   # SOLAR_BOILER_V1: der Verteiler rechnet damit nach, was gegen einen waermeren Boiler uebrig bleibt
             'solar_quelle': 'aus' if not sol else ('gti ' + sol[3]) if g else 'aus (keine Einstrahlung in der Antwort)',
             'abbrand_kwh': ab_uhr, 'abbrand_laeuft': bool(brennt), 'abbrand_rest_h': round(rest, 2),
             'abbrand_uhr': ('ab Stunde 0 + %.2f h' % ab_v) if ab_v is not None else 'wie der Kern (ab jetzt)',
@@ -2510,11 +2511,27 @@ def ohne_puffer_reihe(t_aussen, kw_k, normal_c, warm=None):
     return r
 
 
+def wp_heizt_haus():
+    """VORGABE_OHNE_PUFFER_V1 (22.12.2026, BAU_2026-12-81): heizt ohne Puffer eine Waermepumpe das Haus? Dann fehlte ohne Angabe ihr ganzer Strom im Plan, und
+    das uebliche Haus gilt wie mit Puffer. -> True, False (sie heizt nur das Warmwasser) oder None (keine Waermepumpe, unlesbar). Wirft nie."""
+    try:
+        haus = next((str(d['id']) for d in basis_anlage.dinge('waermespeicher') if d['platz'] == 'haus'), None)
+        wp = next((d for d in basis_anlage.dinge('waermeerzeuger') if d['platz'] == 'waermepumpe'), None)
+        if haus is None or wp is None:
+            return None
+        return haus in [x.strip() for x in str((wp['kennwerte'] or {}).get('speicher', haus)).split(',')]
+    except Exception:
+        return None
+
+
 def ohne_puffer_lauf(mit_puffer=False):
     """WF_OHNE_PUFFER_V1: der Waermeplan ohne Puffer, mit Gebaeude -- Angabe/Lernwert, Prognose, Reihe, --json, --publish.
     mit_puffer (WF_ANGABE_V1): derselbe Lauf an einem Haus mit Puffer ohne die Regler des Referenzstandorts, dazu puffer_felder().
-    Ohne Verlust je Kelvin: AUS (rc 0, nichts publiziert). Fehlende Prognose, toter Fuehler, alter Plan: ABBRUCH wie der Plan mit Puffer."""
+    Ohne Verlust je Kelvin: mit Puffer oder mit Heizungs-Waermepumpe das uebliche Haus, sonst AUS (rc 0, nichts publiziert). Fehlende Prognose, toter Fuehler, alter Plan: ABBRUCH wie der Plan mit Puffer."""
     global E, ERGEBNIS, H, TOK, URL
+    if not mit_puffer and wp_heizt_haus() is False:   # VORGABE_OHNE_PUFFER_V1: der Verteiler buchte den Bedarf des Hauses sonst als Strom dieser Waermepumpe
+        print('AUS: kein Puffer an diesem Standort, die Waermepumpe heizt nur das Warmwasser -- kein Waermeplan, nichts publiziert')
+        return
     kw_k, kq = verlust_angabe(basis_anlage.dinge('waermespeicher'))
     lq = 'der Lernwert gilt nicht (HAUS_KERN aus)'
     if HAUS_KERN:   # der gelernte Wert geht vor, wenn er gilt (dieselbe Pruefung wie mit Puffer)
@@ -2527,7 +2544,7 @@ def ohne_puffer_lauf(mit_puffer=False):
             kw_k, kq = _kl, 'gelernt (Lerner Haus, %s)' % _ql
         else:
             lq = 'Lerner Haus: %s' % _ql[len(kq):].strip(' ()')[:60]
-    if kw_k is None and mit_puffer:   # WF_ANGABE_V1: ohne Zahl fuer das Haus stuende der ganze Plan (Akku, Auto, Haushalt) -- uebliches Haus, sichtbar im Sensor
+    if kw_k is None and (mit_puffer or wp_heizt_haus()):   # WF_ANGABE_V1: ohne Zahl fuer das Haus stuende der ganze Plan (Akku, Auto, Haushalt) -- uebliches Haus, sichtbar im Sensor; VORGABE_OHNE_PUFFER_V1
         kw_k = VERLUST_VORGABE_KW_K
         kq = 'einem ueblichen Haus angenommen (%s)' % kq[:120]
         OHNE_VORLAGE.append('Waermebedarf des Hauses geschaetzt, bitte die Heizwaerme im Jahr eintragen')
@@ -3148,6 +3165,7 @@ def main():
                 # zaehlt zweimal.
                 'solar_brutto_kwh': [round(x, 3) for x in fs_ohne['solar_brutto']],
                 'solar_abschlag_kwh': [round(x, 3) for x in fs_ohne['solar_abschlag']],
+                'solar_unten_c': [round(x, 1) for x in fs_ohne['solar_unten_c']], 'solar_verlust_kwh_k': round(FS.SOLAR_Q, 4),   # SOLAR_BOILER_V1: der Verteiler rechnet damit nach, was gegen einen waermeren Boiler uebrig bleibt
                 'solar_quelle': fs_solar_quelle,
                 'gti_alter_min': fs_gti_alter_min,
             }

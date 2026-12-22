@@ -153,7 +153,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V12'   # V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V13'   # V13 (22.12.2026, Paket 43): STUFE_FOLGE_V1 (Stufen des Heizstabs nie ausser der Reihe). V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -412,6 +412,25 @@ def _verweise(g, werte, t):
         if s.get(k) is not None:
             P['schutz.' + k] = verweis(s[k], werte, t, fm, wo='schutz.' + k)
     return P
+
+
+STUFE_FOLGE = True   # STUFE_FOLGE_V1 (Zweitpruefer Paket 42): reicht der Ueberschuss nicht fuer alle Stufen, zaehlt am selben Fuehler die Reihenfolge der Kontakte. Vorher galt in der
+# Hysterese nur der Kontakt, der gerade an ist: Stufe 2 (4000 W) lief allein mit der Schwelle von Stufe 1 (2000 W) weiter, die Differenz kam aus dem Netz. Kontakte mit eigenem
+# Fuehler (oben/unten) bleiben, wie sie sind. Rueckweg: sed -i 's/^STUFE_FOLGE = True/STUFE_FOLGE = False/' basis/treiber_geraet.py
+
+
+def _mindestlauf_bis(zn, k, t, P):
+    """-> Zeit (s), bis zu der der Kontakt k wegen seines Mindestlaufs an bleibt; None, wenn er ausgehen darf"""
+    ls = _zahl(((zn.get('g_kontakte') or {}).get(k) or {}).get('lauf_start'))
+    bis = None if ls is None else ls + (P.get('schutz.min_lauf_min') or 0.0) * 60.0
+    return bis if bis is not None and t < bis else None
+
+
+def _stufe_folge(berechtigt, K):
+    """-> berechtigte Kontakte in ihrer Reihenfolge, je Fuehler ohne Luecke davor"""
+    ziel = dict((k['id'], k.get('ziel')) for k in K)
+    ids = [k['id'] for k in K]
+    return [i for n, i in enumerate(ids) if i in berechtigt or any(j in berechtigt and ziel[j] == ziel[i] for j in ids[n + 1:])]
 
 
 def ue_stufe(f, ue, n_an):   # GERAET_V1 par. 2.4: Stufe k erlaubt ab aus_w[k-1] (laufen >= k Kontakte), sonst ab ein_w[k-1]
@@ -838,8 +857,13 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
         teile['budget'] = {'heute': heute, 'max': mx}
         if heute is not None and mx is not None and heute >= mx:
             return ende([], 'Tagesbudget erschoepft (%.1f/%.1f kWh)' % (heute, mx))
-    on = berechtigt[:stufe_max]
-    return ende(on, 'laeuft (%s, Stufe %d)' % (quelle, len(on)))
+    folge = STUFE_FOLGE and stufe_max < len(ids)
+    on = (_stufe_folge(berechtigt, K) if folge else berechtigt)[:stufe_max]
+    if folge:   # haelt der Mindestlauf am selben Fuehler noch eine andere Stufe, geht keine dazu an: beide zusammen zoegen mehr, als da ist
+        ziel = dict((k['id'], k.get('ziel')) for k in K)
+        haelt = [ziel[i] for i in ids if an[i] and i not in on and _mindestlauf_bis(zn, i, t, P) is not None]
+        on = [i for i in on if an[i] or ziel[i] not in haelt]
+    return ende(on, 'laeuft (%s, Stufe %d)' % (quelle, len(on) or 1))   # leer: es laeuft nur noch die gehaltene
 
 
 def _probe_schalter(g, pz, ids, an, sz, werte, zn, t, jetzt, fm, P, teile):   # PROBE_V1 (par. 3.2), die Probe in der einen Stelle der Regel
@@ -1326,7 +1350,6 @@ def _ohne_anmeldung_erkennen(fs, erk, z, werte, t, fm, w, fw, fmin, an, bereit, 
 
 def _schutz_takt(g, soll, an, zn, t, jetzt, P, grund, teile, ohne_fenster=False):   # TAKT_SCHUTZ_V1 + zeitfenster + starts_tag; PROBE_V1: ohne_fenster
     sz = g.get('schutz') or {}
-    ml = (P.get('schutz.min_lauf_min') or 0.0) * 60.0
     pa = (P.get('schutz.pause_min') or 0.0) * 60.0
     st = P.get('schutz.starts_tag')
     hm, tag = _hhmm_lokal(jetzt)
@@ -1339,10 +1362,10 @@ def _schutz_takt(g, soll, an, zn, t, jetzt, P, grund, teile, ohne_fenster=False)
     for k in list(soll):
         kz = (zn.get('g_kontakte') or {}).get(k) or {}
         if soll[k] == 'off' and an.get(k):
-            ls = _zahl(kz.get('lauf_start'))
-            if ls is not None and t < ls + ml:
+            bis = _mindestlauf_bis(zn, k, t, P)
+            if bis is not None:
                 soll[k] = 'on'
-                mel.append('%s: Mindestlauf bis %s' % (k, dt.datetime.fromtimestamp(ls + ml).strftime('%H:%M')))
+                mel.append('%s: Mindestlauf bis %s' % (k, dt.datetime.fromtimestamp(bis).strftime('%H:%M')))
         elif soll[k] == 'on' and not an.get(k) and not nan_t:   # TAKT_NORMAL_AN_V1
             a = _zahl(kz.get('aus_seit'))
             if a is not None and t < a + pa:
@@ -6755,6 +6778,28 @@ def _selbsttest_leistung(chk, tmp, mo):   # LEISTUNG_V1, BEZUG_V1, NETZ_ROLLE_V1
     chk('LS30 EIGEN_NENN_V1: ohne Messung zaehlt die Nennleistung der eingeschalteten Kontakte (%s)' % [nenn(gs, x, y) for x, y in (('', -1500), ('a', -500), ('ab', 200), ('ab', 3000))],
         [nenn(gs, x, y) for x, y in (('', -1500), ('a', -500), ('ab', 200), ('ab', 3000))] == [1500.0, 1500.0, 2800.0, 0.0]
         and nenn(dict(gs, leistung={'art': 'fest', 'w': 3000, 'messung': None}), 'ab', 0) == 3000.0)
+    def stufen(w_, verlauf, starts=3, ziele=('ww', 'ww'), tc=48.0, ml=0):   # STUFE_FOLGE_V1: Stufe 2 laeuft, Stufe 1 ist aus; der Speicher steht zwischen den Grenzen der Hysterese
+        gg_ = _ls_testgeraet(schalten={'art': 'schalter', 'kontakte': [dict(k_, ziel=z_) for k_, z_ in zip(K3, ziele)], 'normal': 'aus', 'profil': None},
+                             leistung={'art': 'stufen', 'w': w_, 'messung': None})
+        gg_['ziel'] = {'art': 'temperatur_halten', 'soll': 50, 'hysterese_k': 5, 'fuehler': [{'id': z_, 'entities': ['sensor.test_%s_t' % z_], 'wahl': 'erster', 'bereich': [0, 95]} for z_ in sorted(set(ziele))]}
+        gg_['woraus']['gern']['ueberschuss'] = {'ein_w': [w_[0] + 300, sum(w_) + 600], 'aus_w': [w_[0], sum(w_)], 'netz_w': 'sensor.test_netz_w', 'glaetten_min': 1, 'reserve': 0, 'bezug_zaehlt': True}
+        gg_['schutz'] = dict(gg_.get('schutz') or {}, starts_tag=3, min_lauf_min=ml, pause_min=0)
+        t_, an_, r__ = T0, {'a': False, 'b': True}, []
+        zu_ = {'g_kontakte': {'a': {'starts': [_hhmm_lokal(T0)[1], starts]}, 'b': {'starts': [_hhmm_lokal(T0)[1], 1], 'lauf_start': T0.timestamp()}}}
+        for ueber_ in verlauf:
+            for _ in range(6):
+                W_ = {'switch.a': 'on' if an_['a'] else 'off', 'switch.b': 'on' if an_['b'] else 'off', 'sensor.test_netz_w': sum(x_ for x_, k_ in zip(w_, 'ab') if an_[k_]) - ueber_}
+                W_.update(('sensor.test_%s_t' % z_, tc) for z_ in ziele)
+                W_ = dict((k_, {'state': str(v__), 'attributes': {}, 'last_updated': rahmen.iso(t_), 'last_reported': rahmen.iso(t_)}) for k_, v__ in W_.items())
+                e_ = entscheide(gg_, W_, {'wort': 'gern', 'umfeld': {}}, zu_, t_)
+                zu_, an_, t_ = e_['zustand'], dict((k_, v__ == 'on') for k_, v__ in e_['soll'].items()), t_ + dt.timedelta(minutes=1)
+            r__.append(''.join(k_ for k_ in 'ab' if an_[k_]))
+        return r__
+    r_ = [stufen(w__, (2500, 2500), starts=0, ziele=z__, ml=10, tc=c__) for w__, z__, c__ in (([2000, 4000], ('ww', 'ww'), 48.0), ([2000, 4000], ('ww', 'ww'), 40.0), ([1000, 2000], ('oben', 'unten'), 40.0))]
+    chk('LS63 STUFE_FOLGE_V1: solange der Mindestlauf Stufe 2 noch haelt, geht Stufe 1 nicht dazu an, danach uebernimmt sie; eigene Fuehler wie bisher (%s)' % r_, r_ == [['b', 'a'], ['b', 'a'], ['ab', 'a']])
+    r_ = [stufen([2000, 4000], (9000, 2500)), stufen([2000, 4000], (9000, 2500), starts=0), stufen([2000, 4000], (9000, 2500), tc=56.0), stufen([1000, 2000], (4000, 1500), ziele=('oben', 'unten'))]
+    chk('LS62 STUFE_FOLGE_V1: Stufe 1 hat ihre Starts verbraucht -> mit 2500 W laeuft Stufe 2 (4000 W) nicht allein weiter; sonst uebernimmt Stufe 1; warm genug bleibt aus; eigene Fuehler wie bisher (%s)' % r_,
+        r_ == [['b', ''], ['b', 'a'], ['', ''], ['b', 'b']])
     chk('LS29 nie ueber max der Entity, auch wenn der Block mehr nennt', v_.stellen(8000.0)[1]['daten']['value'] == 3500.0 and v_.stellen(1234.0)[1]['daten']['value'] == 1200.0)
     # Funde des Zweitpruefers (21.12.2026)
     w = Haus(G, 5000.0)
@@ -8883,6 +8928,10 @@ def _selbsttest_probe_wp(chk, mo, welt, lauf, minute, kan, zst, dn, welten, ents
 
 # ---------------- Mutanten ----------------
 MUTANTEN = [
+    ("    folge = STUFE_FOLGE and stufe_max < len(ids)", "    folge = False", 'STUFE_FOLGE_V1: die Folge der Stufen'),
+    ("        on = [i for i in on if an[i] or ziel[i] not in haelt]", "        pass", 'STUFE_FOLGE_V1: keine zweite Stufe zu der, die der Mindestlauf haelt'),
+    ("if an[i] or ziel[i] not in haelt]", "if an[i] or not haelt]", 'STUFE_FOLGE_V1: der Mindestlauf nur am selben Fuehler'),
+    ("if i in berechtigt or any(j in berechtigt and ziel[j] == ziel[i] for", "if i in berechtigt or any(j in berechtigt for", 'STUFE_FOLGE_V1: nur am selben Fuehler'),
     (" if m else eigen_nenn_w(g, werte, t)", " if m else 0.0", 'EIGEN_NENN_V1: ohne Messung Nennleistung'),
     ("        p = math.floor((min(v, f) - L['abstand_w']) / L['schritt_w']) * L['schritt_w']", "        p = math.floor((f - L['abstand_w']) / L['schritt_w']) * L['schritt_w']", 'LEISTUNG_V1: runter sofort'),
     ('        if nicht_rauf and p > ist_w:', '        if False:', 'LEISTUNG_V1: ohne neue Messung nicht rauf'),
@@ -9019,7 +9068,7 @@ MUTANTEN = [
     ("grenze = soll + plus + (h if an[k['id']] else -h)", "grenze = soll + plus + h", 'B4 Hysterese'),
     ("plus = (P.get('ziel.plus_k') or 0.0) if vorladen else 0.0", "plus = 0.0", 'B4 Vorladen plus'),
     ("schwelle = ue['aus_w'][k - 1] if n_an >= k else ue['ein_w'][k - 1]", "schwelle = ue['ein_w'][k - 1]", 'B8 aus_w bei laufenden'),
-    ("on = berechtigt[:stufe_max]", "on = berechtigt[-stufe_max:] if stufe_max else []", 'B9 Vorrang Listenfolge'),
+    ("    on = (_stufe_folge(berechtigt, K) if folge else berechtigt)[:stufe_max]", "    on = (_stufe_folge(berechtigt, K) if folge else berechtigt)[-stufe_max:]", 'B9 Vorrang Listenfolge'),
     ("if heute is not None and mx is not None and heute >= mx:", "if heute is not None and mx is not None and heute > mx:", 'B5 Budget-Grenze'),
     ("mx = P.get('budget.max_kwh_vorladen') if vorladen else P.get('budget.max_kwh')", "mx = P.get('budget.max_kwh')", 'B5 Budget Vorladen'),
     ("        if will and not laeuft:\n            summe += w", "        if will:\n            summe += w", 'B6 Reserve laeuft'),

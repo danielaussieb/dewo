@@ -821,10 +821,10 @@ def auto_gemessen_lesen(ha):
             an_ = {'on': True, 'off': False}.get(str(ha.state(ent('auto.verbunden'))['state']))
         except Exception:
             an_ = None
-    return {'laedt': laedt, 'kw': round(kw_, 2), 'modus': AUTO_MODUS_GEMESSEN, 'angesteckt': laedt if an_ is None else (an_ or laedt)}, kw_ * DT_H if laedt else 0.0
+    return {'laedt': laedt, 'kw': round(kw_, 2), 'modus': AUTO_MODUS_GEMESSEN, 'angesteckt': laedt if an_ is None else (an_ or laedt), 'stecker': an_}, kw_ * DT_H if laedt else 0.0
 
 
-def auto_gemessen_ladung(ha, E):
+def auto_gemessen_ladung(ha, E, jetzt=None):
     """AUTO_GEMESSEN_V1: -> dict wie auto_ladung_lesen. Laedt es und ist die Restmenge lesbar, steht sie mit der gemessenen Leistung im Plan (Modus now: niemand bremst sie).
     Wirft nie."""
     A = {'status': 'RUECKFALL: nur gemessen, Restmenge unbekannt -- nur das laufende Viertel', 'angesteckt': False, 'rest_kwh': 0.0}
@@ -835,16 +835,248 @@ def auto_gemessen_ladung(ha, E):
         A['angesteckt'] = bool(e['angesteckt'])
         if not e['laedt']:
             return dict(A, status='OK: laedt nicht')
-        if _auto_rolle('auto.rest_kwh') is None:
+        r_ = None
+        if _auto_rolle('auto.rest_kwh') is not None:
+            try:
+                r_ = f(ha.state(ent('auto.rest_kwh'))['state'], 'Restmenge')
+            except Exception:
+                r_ = None
+        L_ = {'laedt': True, 'modus': 'now', 'p_max_kw': e['kw'], 'p_min_kw': e['kw'],
+              'fahrzeug': '', 'soc': None, 'ziel': None, 'preisgrenze': None, 'immer': False, 'prio_soc': None, 'plan_von': None, 'plan_bis': None, 'kap_kwh': None}
+        if r_ is None:   # LADUNG_GELERNT_V1 (V158): keine Restmenge -- die bisherigen Ladungen sagen, wie lange es etwa noch laedt
+            return dict(L_, **A) if e['kw'] >= _LG_MIN_KW and lg_schaetzen(A, 'gemessen', jetzt or now_tz()).get('geschaetzt') else A
+        if not 0.0 < r_ <= 200.0:   # der Sensor nennt keine (0 = gleich voll): er gilt, nicht die Schaetzung
             return A
-        r_ = f(ha.state(ent('auto.rest_kwh'))['state'], 'Restmenge')
-        if not 0.0 < r_ <= 200.0:
-            return A
-        A.update({'status': 'OK: noch %.1f kWh mit %.1f kW (gemessen)' % (r_, e['kw']), 'laedt': True, 'modus': 'now', 'rest_kwh': round(r_, 2), 'p_max_kw': e['kw'], 'p_min_kw': e['kw'],
-                  'fahrzeug': '', 'soc': None, 'ziel': None, 'preisgrenze': None, 'immer': False, 'prio_soc': None, 'plan_von': None, 'plan_bis': None, 'kap_kwh': None})
+        A.update(dict(L_, status='OK: noch %.1f kWh mit %.1f kW (gemessen)' % (r_, e['kw']), rest_kwh=round(r_, 2)))
         return A
     except Exception:
         return A
+
+
+# ---------------- V158 (22.12.2026, Thread 'Autos ohne steuerbare Wallbox einplanen', BAU_2026-12-77) ----------------
+# LADUNG_GELERNT_V1: laedt ein Auto und niemand nennt die Restmenge (Ladekabel mit Zaehler, nur gemessene Wallbox, evcc ohne Ladestand des Fahrzeugs), stand bis V157 nur das
+#   laufende Viertel im Plan -- der Rest sah aus wie freie Sonne und voller Akku. Jetzt merkt sich ein scharfer Lauf je Auto die letzten Ladungen (~/verteiler/ladungen.json) und
+#   der Plan nimmt an, dass diese so gross wird wie die mittlere der bisherigen (ab zwei; darueber hinaus die groesste). Gestellt wird nichts. Nennt evcc die Restmenge, gilt evcc.
+#   Ohne die Datei rechnet der Plan wie V157. Eine Ladung endet nach 2 h ohne Strom (Pausen im Sonnenmodus gehoeren dazu); unter 1 kWh zaehlt nicht.
+#   Widerlegt, wenn die geschaetzte Restmenge bei mehr als der Haelfte der Ladungen um mehr als die Haelfte danebenliegt.
+# ZWEITES_AUTO_V1: kennt evcc mehr Autos als Ladepunkte, nennt der Plan, wann nach der laufenden Ladung noch Sonne fuer das andere uebrig ist, und ein Ladeziel des Autos, das
+#   gerade nicht steckt. Nur Text (kein Attribut: die Meldung an HA steht am Referenzstandort an der 16-kB-Grenze), die Rechnung aendert sich nicht: evcc nennt fuer ein nicht angestecktes Auto keinen Ladestand (0.321.1).
+# Rueckweg: sed -i 's/^_LADUNG_GELERNT = True/_LADUNG_GELERNT = False/;s/^_ZWEITES_AUTO = True/_ZWEITES_AUTO = False/' verteiler_teile/v160/vt_03_ausgabe_z3_z4_z5.py
+_LADUNG_GELERNT = True
+_ZWEITES_AUTO = True
+_LG_FASSUNG = 'LADUNGEN_V1'
+_LG_DATEI = None          # None = ~/verteiler/ladungen.json; der Selbsttest setzt einen eigenen Pfad
+_LG_PAUSE_H = 2.0         # so lange ohne Strom: die Ladung ist zu Ende
+_LG_LUECKE_H = 0.75       # laenger als das zwischen zwei Laeufen: die Luecke zaehlt nicht als Ladung
+_LG_MIN_KW = 1.0          # darunter laedt kein Auto (Auslaufen, Dauerverbrauch am Zaehler): weder lernen noch schaetzen
+_LG_MIN_KWH = 1.0         # kleinere Ladungen (Vorheizen, Wackler) zaehlen nicht
+_LG_ZAHL = 10             # so viele Ladungen je Auto
+_LG_AB = 2                # ab so vielen schaetzt der Plan
+_ZA_MIN_KWH = 2.0         # Sonne nach der laufenden Ladung, ab der sich das Umstecken lohnt
+
+
+def lg_pfad():
+    return _LG_DATEI or os.path.join(HOME, 'verteiler', 'ladungen.json')
+
+
+def lg_lesen():
+    """LADUNG_GELERNT_V1: -> {schluessel: {kwh: [..], lauf: {seit, letzt, kwh, lp, ruhe}}} ({} fehlt/kaputt/fremd). Wirft nie."""
+    try:
+        with open(lg_pfad(), encoding='utf-8') as fh:
+            j_ = json.load(fh)
+        if isinstance(j_, dict) and j_.get('fassung') == _LG_FASSUNG and isinstance(j_.get('autos'), dict):
+            return {str(k_): v_ for k_, v_ in j_['autos'].items() if isinstance(v_, dict)}
+    except Exception:
+        pass
+    return {}
+
+
+def lg_lauf(e_, jetzt):
+    """LADUNG_GELERNT_V1: -> die laufende Ladung eines Eintrags {seit, letzt, kwh, lp} oder None (keine, zu Ende, unlesbar). Rein, wirft nie."""
+    try:
+        l_ = e_['lauf']; h_ = (jetzt - dt.datetime.fromisoformat(l_['letzt'])).total_seconds() / 3600.0
+        return {'seit': str(l_['seit']), 'letzt': str(l_['letzt']), 'kwh': max(0.0, float(l_['kwh'])), 'lp': str(l_.get('lp') or ''), 'ruhe': str(l_.get('ruhe') or l_['letzt'])} if 0.0 <= h_ <= _LG_PAUSE_H else None
+    except Exception:
+        return None
+
+
+def lg_kwh(e_):
+    """LADUNG_GELERNT_V1: die abgeschlossenen Ladungen eines Eintrags in kWh. Eine laufende, die laenger als _LG_PAUSE_H her ist, schliesst lg_merken ab."""
+    L_ = e_.get('kwh') if isinstance(e_, dict) else None
+    return [float(x_) for x_ in (L_ if isinstance(L_, list) else []) if isinstance(x_, (int, float)) and not isinstance(x_, bool) and _LG_MIN_KWH <= x_ <= 200.0][-_LG_ZAHL:]
+
+
+def lg_rest(key, jetzt, D=None):
+    """LADUNG_GELERNT_V1: -> (geschaetzte Restmenge kWh, Zahl der Ladungen) oder None. Die laufende Ladung wird so gross wie die mittlere; ist sie das schon, wie die groesste."""
+    e_ = (lg_lesen() if D is None else D).get(str(key)) or {}
+    L_ = sorted(lg_kwh(e_))
+    if not _LADUNG_GELERNT or len(L_) < _LG_AB:
+        return None
+    m_ = L_[len(L_) // 2] if len(L_) % 2 else (L_[len(L_) // 2 - 1] + L_[len(L_) // 2]) / 2.0
+    l_ = lg_lauf(e_, jetzt); da_ = l_['kwh'] if l_ else 0.0
+    r_ = next((x_ - da_ for x_ in (m_, L_[-1]) if x_ - da_ >= 0.5), None)
+    return None if r_ is None else (round(r_, 2), len(L_))
+
+
+def lg_schluessel(A, titel=None):
+    """LADUNG_GELERNT_V1: je Auto ein Schluessel: das Fahrzeug aus evcc, sonst der Ladepunkt."""
+    return 'fzg:%s' % A['fahrzeug'] if A.get('fahrzeug') else 'lp:%s' % (_ladepunkt_slug(str(titel or '')[:40]) or '1')
+
+
+def lg_schaetzen(A, key, jetzt, D=None):
+    """LADUNG_GELERNT_V1: traegt die geschaetzte Restmenge in die Antwort A ein (rest_kwh, status OK, geschaetzt True), sonst bleibt A. Wirft nie."""
+    try:
+        r_ = lg_rest(key, jetzt, D)
+        if r_ is not None:
+            A.update(rest_kwh=r_[0], geschaetzt=True, status='OK: noch etwa %.1f kWh (gesch\u00e4tzt aus %d Ladungen)' % r_)
+    except Exception:
+        pass
+    return A
+
+
+def lg_evcc(A, lp):
+    """LADUNG_GELERNT_V1: evcc fuehrt die Wallbox, kennt aber Auto oder Ladestand nicht. Eine Energiemenge aus evcc (Ladegrenze in kWh, chargeRemainingEnergy in Wh) gilt; sonst die
+    Schaetzung, solange es laedt -- oder evcc eine begonnene Ladung gerade selbst anhaelt (enabled false: Wolke), sonst spraenge der Plan mit jeder Wolke. Wirft nie."""
+    try:
+        r_ = _auto_zahl(lp.get('chargeRemainingEnergy')); kw_ = _auto_zahl(lp.get('chargePower'))
+        if (_auto_zahl(lp.get('limitEnergy')) or 0.0) > 0.0 and r_ is not None and 0.0 < r_ / 1000.0 <= 200.0:
+            A.update(rest_kwh=round(r_ / 1000.0, 2), status='OK: noch %.1f kWh (evcc, ohne Ladestand)' % (r_ / 1000.0), ohne_soc=True)
+            return A
+        key, j_ = lg_schluessel(A, lp.get('title')), now_tz()
+        if A['laedt'] and (kw_ is None or kw_ / 1000.0 >= _LG_MIN_KW) or (not A['laedt'] and lp.get('enabled') is False and A['modus'] in AUTO_MODI_PV and lg_lauf(lg_lesen().get(key) or {}, j_)):
+            return lg_schaetzen(A, key, j_)
+    except Exception:
+        pass
+    return A
+
+
+def lg_autos(E):
+    """LADUNG_GELERNT_V1: -> [(Schluessel, kW jetzt, angesteckt, Ladepunkt)] aller Autos dieses Laufs; angesteckt None, wo es niemand misst. Ein unlesbares Auto fehlt."""
+    if E.get('ladepunkte'):
+        return [(lg_schluessel(e_['ladung'], e_['titel']), float(e_['live']['kw']) if e_['live']['laedt'] else 0.0, bool(e_['live']['angesteckt']), lg_schluessel({}, e_['titel'])) for e_ in E['ladepunkte'] if not e_['fehler']]
+    L_ = [e_ for e_ in last_eintraege(E) if not e_.get('fehler')]
+    if len(L_) != 1:
+        return []
+    e_ = L_[0]; A = E.get('auto_ladung') or {}; kw_ = float(e_['kw']) if e_['laedt'] else 0.0
+    if e_.get('modus') == AUTO_MODUS_GEMESSEN:
+        return [('gemessen', kw_, e_.get('stecker'), 'gemessen')]
+    if 'fahrzeug' not in A:   # evcc nicht gelesen: wessen Ladung das ist, weiss niemand
+        return []
+    return [(lg_schluessel(A, A.get('lp_titel')), kw_, bool(A['angesteckt']), lg_schluessel({}, A.get('lp_titel')))]   # der Stecker aus evcc, nicht aus HA (dort heisst tot auch aus)
+
+
+def lg_ende(e_):
+    """LADUNG_GELERNT_V1: die laufende Ladung eines Eintrags zu den letzten legen."""
+    l_ = e_.pop('lauf', None); neu = []
+    try:
+        neu = [round(float(l_['kwh']), 2)]
+    except Exception:
+        pass
+    e_['kwh'] = lg_kwh({'kwh': lg_kwh(e_) + neu})
+
+
+def lg_merken(E, jetzt):
+    """LADUNG_GELERNT_V1 (nur ein scharfer Lauf): die laufende Ladung fortschreiben, eine beendete zu den letzten legen -> Text. Schreibt nur, wenn sich etwas aendert. Wirft nie."""
+    try:
+        D = lg_lesen(); vorher = json.dumps(D, sort_keys=True); da_ = lg_autos(E)
+        ab_ = {lp_ for _k, kw_, s_, lp_ in da_ if s_ is False and kw_ < _LG_MIN_KW}   # abgesteckt: evcc nennt dann auch das Auto nicht mehr, darum je Ladepunkt
+        for e_ in D.values():   # beendet: 2 h ohne Strom, oder abgesteckt
+            if 'lauf' in e_:
+                l_ = lg_lauf(e_, jetzt)
+                if l_ is None or l_['lp'] in ab_:
+                    lg_ende(e_)
+                elif any(lp_ == l_['lp'] and kw_ < _LG_MIN_KW for _k, kw_, _s, lp_ in da_):
+                    e_['lauf']['ruhe'] = iso(jetzt)   # Pause: die Zeit bis hier zaehlt nicht als Ladung
+        for k_, kw_, _s, lp_ in da_:
+            if kw_ < _LG_MIN_KW:
+                continue
+            if lg_lauf(D.get(k_) or {}, jetzt) is None:   # erkennt evcc das Auto erst nach einer Weile (oder verliert es), bleibt es eine Ladung
+                for a_ in [x_ for x_ in D if x_ != k_ and (lg_lauf(D[x_], jetzt) or {}).get('lp') == lp_]:
+                    if k_.startswith('lp:'):
+                        k_ = a_
+                    elif a_.startswith('lp:'):
+                        D.setdefault(k_, {'kwh': []})['lauf'] = D[a_].pop('lauf')
+                    else:
+                        lg_ende(D[a_])
+                    break
+            e_ = D.setdefault(k_, {'kwh': []}); l_ = lg_lauf(e_, jetzt)
+            h_ = (jetzt - max(dt.datetime.fromisoformat(l_['letzt']), dt.datetime.fromisoformat(l_['ruhe']))).total_seconds() / 3600.0 if l_ else 0.0
+            e_['lauf'] = {'seit': l_['seit'] if l_ else iso(jetzt), 'letzt': iso(jetzt), 'lp': lp_, 'kwh': round((l_['kwh'] if l_ else 0.0) + (kw_ * h_ if h_ <= _LG_LUECKE_H else 0.0), 3)}
+        D = {k_: e_ for k_, e_ in D.items() if 'lauf' in e_ or lg_kwh(e_)}
+        if json.dumps(D, sort_keys=True) == vorher:
+            return 'Ladungen gleich'
+        p_ = lg_pfad(); os.makedirs(os.path.dirname(p_), exist_ok=True)
+        with open(p_ + '.neu', 'w', encoding='utf-8') as fh:
+            json.dump({'fassung': _LG_FASSUNG, 'stand': iso(jetzt), 'autos': D}, fh, ensure_ascii=True, sort_keys=True); fh.write('\n'); fh.flush(); os.fsync(fh.fileno())
+        os.replace(p_ + '.neu', p_)
+        return 'Ladungen gemerkt'
+    except Exception as x_:
+        return ('Ladungen FEHLER: %s' % x_)[:120]
+
+
+def za_weitere(lps, vs, jetzt):
+    """ZWEITES_AUTO_V1: die Autos aus evcc (vehicles), die an keinem Ladepunkt stecken -> [{titel, ziel, bis}] (ziel/bis: das naechste Ladeziel dieses Autos in 36 h, sonst None);
+    [] wenn evcc nicht mehr Autos als Auto-Ladepunkte kennt. Wirft nie."""
+    try:
+        la_ = [l_ for l_ in lps if lp_auto(l_)]
+        if not _ZWEITES_AUTO or not isinstance(vs, dict) or len(vs) <= len(la_):
+            return []
+        steckt = {str(l_.get('vehicleName') or '') for l_ in la_ if l_.get('connected')}
+        if any(l_.get('connected') and not l_.get('vehicleName') for l_ in la_):   # ein unerkanntes Auto steckt: welches fehlt, weiss niemand
+            return []
+        out = []
+        for n_, v_ in sorted(vs.items()):
+            if n_ in steckt or not isinstance(v_, dict):
+                continue
+            Z = []
+            pl_ = v_.get('plan')
+            for r_ in [dict(pl_, einmal=True) if isinstance(pl_, dict) else None] + (v_['repeatingPlans'] if isinstance(v_.get('repeatingPlans'), list) else []):
+                try:   # ein kaputter Eintrag nimmt nur sich selbst weg
+                    if not isinstance(r_, dict) or not _auto_zahl(r_.get('soc')):
+                        continue
+                    if r_.get('einmal'):
+                        Z.append((parse_iso(r_['time']).astimezone(TZ), int(r_['soc'])))
+                    elif r_.get('active') is True:
+                        h_, m_ = [int(x_) for x_ in str(r_.get('time')).split(':')[:2]]
+                        z_ = ZoneInfo(str(r_['tz'])) if r_.get('tz') else TZ   # evcc nennt die Zeitzone je Plan
+                        for t_ in range(-1, 3):
+                            d_ = (jetzt.astimezone(z_) + dt.timedelta(days=t_)).replace(hour=h_, minute=m_, second=0, microsecond=0)
+                            if (d_.weekday() + 1) % 7 in (r_.get('weekdays') or []):   # evcc: 0 = Sonntag
+                                Z.append((d_.astimezone(TZ), int(r_['soc'])))
+                except Exception:
+                    continue
+            Z = sorted(z_ for z_ in Z if jetzt < z_[0] <= jetzt + dt.timedelta(hours=36))
+            out.append({'titel': str(v_.get('title') or n_)[:40], 'ziel': Z[0][1] if Z else None, 'bis': iso(Z[0][0]) if Z else None})
+        return out
+    except Exception:
+        return []
+
+
+def za_text(E, out, jetzt):
+    """ZWEITES_AUTO_V1: -> Text oder ''. Frei wird die Wallbox, wenn die geplante Ladung fertig ist; danach zaehlt die Einspeisung des
+    Plans am ersten Tag mit genug davon, in Vierteln ab der kleinsten Ladeleistung der Wallbox. Steckt nichts, sagt z5_auto schon, wann Laden guenstig ist."""
+    A = E.get('auto_ladung') or {}; W = A.get('weitere') or []
+    if not W or E.get('ladepunkte'):
+        return ''
+    R = out['R']; q = out['q']; T = []
+    namen = ' oder '.join(w_['titel'] for w_ in W[:2]); frei_ab = None
+    if A.get('angesteckt') and A.get('modus') != 'off' and str(A.get('status', '')).startswith('OK'):
+        idx = [i for i in range(N) if R['auto'][i] > 1e-9]
+        if float(A.get('rest_kwh') or 0.0) <= 1e-6 and not idx:
+            frei_ab = 0
+        elif idx and float((out.get('auto_info') or {}).get('rest_kwh') or 0.0) - sum(R['auto']) <= 0.05:
+            frei_ab = idx[-1] + 1
+        ab_kwh = max(Z5_PV_MIN_KWH, float(A.get('p_min_kw') or 0.0) * DT_H); tage = {}
+        for i in range(frei_ab if frei_ab is not None else N, N):
+            if R['export'][i] >= ab_kwh:
+                t_ = tage.setdefault(q[i].astimezone(TZ).date(), [i, 0.0]); t_[1] += R['export'][i]
+        S = next((tage[d_] for d_ in sorted(tage) if tage[d_][1] >= _ZA_MIN_KWH), None)
+        if S is not None:
+            T.append('danach %s anstecken: ab %s ~%s kWh Sonne \u00fcbrig' % (namen, 'jetzt' if S[0] == 0 else ger_zeit(q[S[0]], jetzt), _k(S[1], 0)))
+    for w_ in W:
+        if w_['bis']:
+            T.append('%s soll bis %s auf %d %%, steckt aber nicht' % (w_['titel'], ger_zeit(parse_iso(w_['bis']), jetzt), w_['ziel']))
+    return ' \u00b7 '.join(T)
 
 
 def last_platz_ding():
@@ -1547,6 +1779,10 @@ def auto_ladung_lesen(j, titel=False, lp_=None):
         _fl = _auto_zahl((_vf or {}).get('limitSoc'))
         A['fzg_limit'] = int(round(_fl)) if (_fl is not None and 0 < _fl <= 100) else None
         A['fzg_titel'] = str((_vf or {}).get('title') or '')[:40] or None
+        A['lp_titel'] = str(lp.get('title') or '')[:40]   # LADUNG_GELERNT_V1 (V158)
+        _wt = za_weitere(lps, vs, now_tz())   # ZWEITES_AUTO_V1 (V158)
+        if _wt:
+            A['weitere'] = _wt
         if not A['angesteckt']:
             A['status'] = 'OK: nicht angesteckt'
             return A
@@ -1561,11 +1797,11 @@ def auto_ladung_lesen(j, titel=False, lp_=None):
             return A
         if not A['fahrzeug'] or not A['kap_kwh'] or A['kap_kwh'] <= 0:
             A['status'] = 'RUECKFALL: Fahrzeug unbekannt (%s) -- nur das laufende Viertel' % (A['fahrzeug'] or 'kein Name')
-            return A
+            return lg_evcc(A, lp)   # LADUNG_GELERNT_V1 (V158)
         soc, ziel = A['soc'], A['ziel']
         if soc is None or soc <= 0 or ziel is None or not 0 < ziel <= 100:
             A['status'] = 'RUECKFALL: SoC %s / Ziel %s unbekannt -- nur das laufende Viertel' % (soc, ziel)
-            return A
+            return lg_evcc(A, lp)   # LADUNG_GELERNT_V1 (V158)
         if soc >= ziel:
             A['status'] = 'OK: Ziel erreicht (SoC %.0f %% >= %.0f %%)' % (soc, ziel)
             return A
@@ -1646,8 +1882,8 @@ def auto_ladung_text(E, out, jetzt):
     fertig = (q[idx[-1]] + dt.timedelta(minutes=15)) if idx and offen <= 0.05 else None
     d = {'kwh': round(rest, 1), 'ziel': A.get('ziel'), 'soc': A.get('soc'), 'pv': round(pv_, 1), 'akku': round(ak_, 1), 'netz': round(nz_, 1),
          'fertig': iso(fertig) if fertig else None, 'offen': round(offen, 1)}
-    if A.get('ziel') is None or A.get('soc') is None:   # AUTO_GEMESSEN_V1 (V156): die Restmenge ohne Ladestand
-        t = 'noch ~%s kWh \u00b7 im Plan ~%s aus PV, ~%s Akku, ~%s Netz' % (_k(rest, 0), _k(pv_, 0), _k(ak_, 0), _k(nz_, 0))
+    if A.get('geschaetzt') or A.get('ohne_soc') or A.get('ziel') is None or A.get('soc') is None:   # LADUNG_GELERNT_V1 (V158); AUTO_GEMESSEN_V1 (V156): die Restmenge ohne Ladestand
+        t = 'noch ~%s kWh%s \u00b7 im Plan ~%s aus PV, ~%s Akku, ~%s Netz' % (_k(rest, 0), ' (gesch\u00e4tzt)' if A.get('geschaetzt') else '', _k(pv_, 0), _k(ak_, 0), _k(nz_, 0))
     else:
         t = 'Ladung ~%s kWh bis %s %% (jetzt %s %%) \u00b7 im Plan ~%s aus PV, ~%s Akku, ~%s Netz' % (
             _k(rest, 0), _k(A['ziel'], 0), _k(A['soc'], 0), _k(pv_, 0), _k(ak_, 0), _k(nz_, 0))
@@ -1984,6 +2220,9 @@ def z5_felder(E, out, jetzt, outdir, schreiben):
             g['auto'] = 'kein Auto' if str(z.get('auto_status', '')).startswith('AUS:') else ('evcc' if hat('auto') else 'Wallbox') + ' nicht lesbar \u2013 das Auto fehlt im Plan'
         else:
             a['auto'], g['auto'] = z5_auto(E, out, jetzt, z['auto'])
+            _zt = za_text(E, out, jetzt)   # ZWEITES_AUTO_V1 (V158): nur mit mehr Autos als Ladepunkten in evcc
+            if _zt:
+                g['auto'] += ' \u00b7 ' + _zt
             if z['auto'].get('modus') == AUTO_MODUS_GEMESSEN: g['auto'] = g['auto'].replace(' (Modus %s)' % AUTO_MODUS_GEMESSEN, ' (nur gemessen)')   # AUTO_GEMESSEN_V1 (V156)
         if E.get('ladepunkte'):   # LADEPUNKTE_V1 (V144): ab zwei Auto-Ladepunkten je Ladepunkt ein Eintrag und der Grund aus allen (sonst kein Schluessel: wie V143)
             a['ladepunkte'] = ladepunkte_felder(E, out, jetzt)
@@ -2020,6 +2259,8 @@ def z5_felder(E, out, jetzt, outdir, schreiben):
         a['delta2_status'] = ('FEHLER: %s' % e)[:200]; g['delta2'] = 'Rechenfehler \u2013 siehe delta2_status'
     if schreiben and (_RUHEVERLUST or _NACHLADEN) and E.get('lieferplaene'):   # RUHEVERLUST_V1 (V141): nur ein scharfer Lauf merkt sich die ruhige Strecke und das Feld lade
         E['ruheverlust_status'] = rv_merken(E, jetzt, out)
+    if schreiben and _LADUNG_GELERNT:   # LADUNG_GELERNT_V1 (V158)
+        E['ladungen_status'] = lg_merken(E, jetzt)
     a['_grund'] = g
     kurz = 'Auto %s . Delta 2 %s' % ('laedt' if (z.get('auto') or {}).get('laedt') else '-',
                                      (a['delta2'] or {}).get('auftrag', '-') + ('' if (a['delta2'] or {}).get('gleich', True) else ' (Geraet anders)'))
@@ -2191,7 +2432,7 @@ def ladepunkte_felder(E, out, jetzt):
             else:
                 t = 'nicht angesteckt'
             if ip > 0.05:
-                t += ' \u00b7 im Plan ~%s kWh bis %s' % (_k(ip, 0), ger_zeit(parse_iso(bis), jetzt))
+                t += ' \u00b7 im Plan ~%s kWh%s bis %s' % (_k(ip, 0), ' (gesch\u00e4tzt)' if la.get('geschaetzt') else '', ger_zeit(parse_iso(bis), jetzt))
             elif e['live']['angesteckt'] and not str(la.get('status', '')).startswith('OK'):
                 t += ' \u00b7 nicht im Plan: ' + str(la.get('status', ''))[11:].split(' -- ')[0][:60]
             A.append({'nr': e['nr'], 'titel': e['titel'], 'reihe': rk if e['nr'] in nrs else None, 'modus': Z5_MODUS.get(e['live']['modus'].lower(), e['live']['modus']),

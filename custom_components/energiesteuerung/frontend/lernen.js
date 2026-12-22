@@ -1,0 +1,270 @@
+// Energiesteuerung -- "Was die App gelernt hat" (LERNKARTE_V1 22.12.2026; Nutzer 22.12.: sehen, was gelernt wurde, woraus und was es bewirkt, "mit moeglichst
+// wenig Text"; einen Tag oder ein Geraet ausnehmen und das zuruecknehmen). Je Gelerntem eine Zeile mit kleinem Bild; angetippt: Gelernt, Woraus, Wirkung.
+// Ein Teil der Seite (kein eigenes Element): new Gelerntes({ort, unter, huelle, holen, senden, admin}). holen() -> Antwort von energiesteuerung/lernen,
+// senden(art, name, an) -> {ok, grund}. Ruft HA nie selbst, setzt nur Text (Namen kommen vom Standort). Reines ASCII: Umlaute als \u-Escapes.
+
+export const VERSION = "LERNKARTE_V1";
+const TAG_MS = 86400000, HOCH_TAGE = 7, AUS_TAGE = 60;   // so lange steht ein auffaelliger Tag im Kopf; so weit zurueck laesst sich ein Tag ausnehmen (App)
+const NS = "http://www.w3.org/2000/svg";
+const NAME = { verbrauch: "Hausverbrauch", geraete: "Haushaltsger\u00e4te", sonne: "Sonnenstrom", akku: "Hausakku", wp: "W\u00e4rmepumpe", puffer: "Puffer", haus: "Haus" };
+const EINHEIT = { sonne: "\u00a0%", akku: "\u00a0kWh", wp: "\u00a0kWh W\u00e4rme", puffer: "\u00a0kWh", haus: "\u00a0\u00b0C" };
+const STELLEN = { sonne: 0, akku: 1, wp: 1, puffer: 0, haus: 1 };
+const WOTAG = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+
+function el(tag, klasse, text) {
+  const e = document.createElement(tag);
+  if (klasse) e.className = klasse;
+  if (text !== undefined && text !== null) e.textContent = String(text);
+  return e;
+}
+function svg(tag, attr) {
+  const e = document.createElementNS(NS, tag);
+  for (const k of Object.keys(attr)) e.setAttribute(k, attr[k]);
+  return e;
+}
+function zahl(v, n) { return typeof v === "number" && isFinite(v) ? v.toFixed(n).replace(".", ",") : "?"; }
+function datum(d) { return new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)); }   // "2026-12-22" -> Mitternacht der Ortszeit
+function kurz(d) { return WOTAG[datum(d).getDay()] + " " + d.slice(8, 10) + "." + d.slice(5, 7) + "."; }
+export function vor(d, jetzt) {   // Tag -> "heute" | "gestern" | "vor 5 Tagen"
+  const j = new Date(jetzt), n = Math.round((new Date(j.getFullYear(), j.getMonth(), j.getDate()) - datum(d)) / TAG_MS);
+  return n <= 0 ? "heute" : n === 1 ? "gestern" : "vor " + n + " Tagen";
+}
+function alter(d, jetzt) { return Math.round((jetzt - datum(d)) / TAG_MS - 0.5); }
+function takt(t) { return t < 1.5 ? "jeden Tag" : "alle " + Math.round(t) + " Tage"; }
+function wert(id, w) { return zahl(id === "sonne" ? w * 100 : w, STELLEN[id] === undefined ? 1 : STELLEN[id]) + (EINHEIT[id] || ""); }
+
+// eine Karte der App -> der Satz ihrer Zeile
+export function satz(k) {
+  switch (k.id) {
+    case "verbrauch": return k.werktag === null || k.wochenende === null ? zahl(k.werktag === null ? k.wochenende : k.werktag, 1) + " kWh am Tag"
+      : zahl(k.werktag, 1) + " kWh am Werktag, " + zahl(k.wochenende, 1) + " am Wochenende";
+    case "geraete": {
+      const n = k.geraete.filter((g) => g.zustand === "laeuft").length, p = k.geraete.filter((g) => g.zustand === "pause" || g.zustand === "aus").map((g) => g.name);
+      return (n === 0 ? "keins eingeplant" : n === 1 ? "1 Ger\u00e4t eingeplant" : n + " Ger\u00e4te eingeplant") + (p.length === 1 ? ", " + p[0] + " nicht" : p.length ? ", " + p.length + " nicht" : "");
+    }
+    case "sonne": return k.anteil >= 0.995 ? "liefert so viel wie vorhergesagt" : "liefert " + zahl(k.anteil * 100, 0) + " % der Vorhersage";
+    case "akku": return "voll geladen kommen " + zahl(k.wert, 1) + " von " + zahl(k.von, 1) + "\u00a0kWh heraus";
+    case "wp": return "1 kWh Strom macht " + zahl(k.wert, 1) + "\u00a0kWh W\u00e4rme";
+    case "puffer": return "voll bei " + zahl(k.wert, 0) + " kWh";
+    case "haus": return "k\u00fchlt ohne Heizung nachts etwa " + zahl(k.wert, 1) + "\u00a0\u00b0C ab";
+    default: return "";
+  }
+}
+function wirkung(k) {
+  switch (k.id) {
+    case "verbrauch": return k.plan_24h === null || k.plan_24h === undefined ? "" : "Der Plan rechnet f\u00fcr die n\u00e4chsten 24 Stunden mit " + zahl(k.plan_24h, 1) + " kWh.";
+    case "sonne": return "Sagt die Vorhersage f\u00fcr morgen 10 kWh, plant die App mit " + zahl(k.anteil * 10, 1) + ".";
+    case "akku": return "Aus 10 kWh im Akku plant die App " + zahl((10 * k.wert) / k.von, 1) + " kWh f\u00fcrs Haus ein.";
+    case "wp": return "So viel Strom plant die App f\u00fcr W\u00e4rme ein (bei " + zahl(k.bei_c, 0) + " \u00b0C im Puffer" + (k.quelle_c === undefined ? "" : " und " + zahl(k.quelle_c, 1) + " \u00b0C drau\u00dfen oder im Boden") + "; ist es k\u00e4lter, braucht sie mehr).";
+    case "puffer": return "Die W\u00e4rmepumpe l\u00e4dt den Puffer h\u00f6chstens bis " + zahl(k.grenze || k.wert, 0) + " kWh" + (k.grenze ? ", so ist es eingestellt." : ".");
+    case "haus": return "Z\u00e4hlt, wenn die Heizung pausiert, etwa im Urlaub (Beispiel: au\u00dfen 5 \u00b0C, 10 Stunden).";
+    default: return "";
+  }
+}
+export function auffaellig(karten, jetzt) {   // Tage, die der Mensch ansehen sollte
+  const v = (karten || []).find((k) => k.id === "verbrauch");
+  return v ? v.tage.filter((t) => t.hoch && alter(t.d, jetzt) <= HOCH_TAGE) : [];
+}
+
+export class Gelerntes {
+  constructor(o) { this._o = o; this._d = null; this._auf = null; this._wahl = null; this._sig = ""; this._laeuft = false; this._text = ""; o.ort.replaceChildren(); }
+
+  laden() {
+    return this._o.holen().then((d) => {
+      this._d = d;
+      const da = !!(d && d.ok && Array.isArray(d.karten) && (d.karten.length || this._ausgenommen().length));
+      if (d && d.ok) this._o.huelle.style.display = da ? "" : "none";   // eine App ohne die Karte: der Abschnitt fehlt; kurz keine Antwort: der letzte Stand bleibt
+      if (da) this._zeichnen(false);
+    }).catch(() => {});
+  }
+  _ausgenommen() {
+    const a = (this._d && this._d.ausnahmen) || {};
+    return Object.keys(a.tage || {}).sort().map((n) => ["tag", n]).concat(Object.keys(a.geraete || {}).sort().map((n) => ["geraet", n]));
+  }
+  _darf() { return !!(this._d.ausnehmen && this._o.admin()); }
+  _setzen(art, name, an) {
+    if (this._laeuft) return;
+    this._laeuft = true; this._text = "wird gespeichert \u2026"; this._zeichnen(true);
+    this._o.senden(art, name, an).then((r) => {
+      this._text = r && r.ok ? "Gespeichert. Der Plan rechnet meist binnen einer Stunde damit." : "Nicht gespeichert: " + ((r && (r.grund || r.fehler)) || "keine Antwort");
+    }, (e) => { this._text = "Nicht gespeichert: " + ((e && e.message) || e); })
+      .then(() => { this._laeuft = false; return this.laden(); }).then(() => this._zeichnen(true));
+  }
+  _knopf(text, tat) {
+    const b = el("button", "lk-knopf", text);
+    b.type = "button"; b.disabled = this._laeuft;
+    b.addEventListener("click", tat);
+    return b;
+  }
+
+  _zeichnen(immer) {
+    if (!this._d || !this._d.ok) return;
+    const jetzt = Date.now(), sig = JSON.stringify([this._d.karten, this._d.ausnahmen, this._d.stand, this._d.ausnehmen, this._o.admin(), new Date(jetzt).getDate()]);
+    if (!immer && sig === this._sig) return;
+    this._sig = sig;
+    const H = auffaellig(this._d.karten, jetzt), box = el("div", "lk"), st = this._d.stand ? new Date(this._d.stand) : null;
+    this._o.unter.textContent = H.length ? "Bitte ansehen: " + H.map((t) => kurz(t.d)).join(", ") : "und womit sie rechnet";
+    this._o.unter.classList.toggle("lk-hin", H.length > 0);
+    box.appendChild(stil());
+    for (const k of this._d.karten) box.appendChild(this._zeile(k, H, jetzt));
+    const aus = this._ausgenommen();
+    if (aus.length) {
+      const z = el("div", "lk-aus");
+      z.setAttribute("data-rolle", "lernen-ausgenommen");
+      z.appendChild(el("span", "lk-grau", "Von Hand ausgenommen"));
+      for (const [art, n] of aus) {
+        const p = el("span", "lk-eins", art === "tag" ? kurz(n) : n);
+        if (this._darf()) { const b = this._knopf("zur\u00fccknehmen", () => this._setzen(art, n, false)); b.setAttribute("data-zurueck", n); p.appendChild(b); }
+        z.appendChild(p);
+      }
+      box.appendChild(z);
+    }
+    const o = this._d.ohne_lernen || {}, fuss = [];
+    if (o.hohe_last) fuss.push(o.hohe_last === 1 ? "1 Zeit mit hoher Last" : o.hohe_last + " Zeiten mit hoher Last");
+    if (o.urlaub) fuss.push(o.urlaub === 1 ? "1 Urlaub" : o.urlaub + " Urlaube");
+    const f = el("div", "lk-fuss", fuss.length ? "Von selbst nicht mitgelernt: " + fuss.join(", ") : "");
+    if (st && isFinite(st)) f.appendChild(el("span", "lk-stand", "Stand " + kurz(iso(st)) + " " + ("0" + st.getHours()).slice(-2) + ":" + ("0" + st.getMinutes()).slice(-2)));
+    if (this._text) { const m = el("div", "lk-meldung", this._text); m.setAttribute("role", "status"); box.appendChild(m); }
+    box.appendChild(f);
+    this._o.ort.replaceChildren(box);
+  }
+  _zeile(k, H, jetzt) {
+    const auf = this._auf === k.id, box = el("div", "lk-e"), b = el("button", "lk-kopf"), hin = k.id === "verbrauch" && H.length > 0;
+    box.setAttribute("data-karte", k.id);
+    b.type = "button"; b.setAttribute("aria-expanded", String(auf));
+    const t = el("span", "lk-text");
+    t.append(el("b", "", NAME[k.id] || k.id), el("span", hin ? "lk-hin" : "lk-satz", hin ? kurz(H[H.length - 1].d) + " ungew\u00f6hnlich hoch" : satz(k)));
+    b.append(el("span", "lk-pkt " + (hin ? "lk-y" : "lk-ok"), hin ? "!" : "\u2713"), t, mini(k), el("span", "lk-pfeil", auf ? "\u2304" : "\u203a"));
+    b.firstChild.title = hin ? "bitte ansehen" : "in Ordnung";
+    b.addEventListener("click", () => { this._auf = auf ? null : k.id; this._wahl = null; this._text = ""; this._zeichnen(true); });
+    box.appendChild(b);
+    if (auf) box.appendChild(k.id === "geraete" ? this._geraete(k, jetzt) : this._einzeln(k, jetzt));
+    return box;
+  }
+  _teil(ort, name, ...inhalt) { const z = el("div", "lk-teil"), r = el("div", "lk-rechts"); r.append(...inhalt); z.append(el("span", "lk-grau", name), r); ort.appendChild(z); }
+
+  _einzeln(k, jetzt) {
+    const o = el("div", "lk-det"), v = k.id === "verbrauch";
+    const F = v ? k.tage.map((t) => ({ d: t.d, w: t.kwh, aus: t.aus, hoch: t.hoch, we: t.wochenende })) : k.faelle || [];
+    if (v) this._teil(o, "Gelernt", stunden(k)); else this._teil(o, "Gelernt", el("b", "", satz(k)));
+    if (F.length) {
+      const w = F.find((x) => this._wahl === x.d), z = el("div", "lk-wahl");
+      if (w) {
+        z.appendChild(el("b", "", kurz(w.d) + ": " + (v ? zahl(w.w, 1) + " kWh" : wert(k.id, w.w)) + (w.aus === "hand" ? ", ausgenommen" : w.aus ? ", zum Teil nicht mitgelernt" : "")));
+        const n = alter(w.d, jetzt);
+        if (this._darf() && k.id !== "sonne" && w.aus !== "hand" && n >= 1 && n <= AUS_TAGE) { const b = this._knopf("Diesen Tag nicht mitlernen", () => this._setzen("tag", w.d, true)); b.setAttribute("data-aus", w.d); z.appendChild(b); }
+      } else z.appendChild(el("span", "lk-grau", (v ? F.length + " Tage" : F.length === 1 ? "1 Messung" : F.length + " Messungen") + ", " + kurz(F[0].d) + " bis " + kurz(F[F.length - 1].d) + ". Antippen f\u00fcr Einzelheiten."));
+      this._teil(o, "Woraus", this._saeulen(k, F, v), z);
+    }
+    const t = wirkung(k);
+    if (t) this._teil(o, "Wirkung", el("span", "", t));
+    return o;
+  }
+  // je Fall eine Saeule (Verbrauch) oder ein Punkt (Messungen), jede ein Knopf
+  _saeulen(k, F, v) {
+    const ort = el("div", "lk-saeulen"), W = F.map((x) => x.w), ziel = v ? null : k.id === "sonne" ? k.anteil : k.wert;
+    const lo = v ? 0 : Math.min(...W, ziel), hi = Math.max(...W, v ? 0 : ziel), y = (w) => (v ? 0 : 8) + (hi > lo ? (w - lo) / (hi - lo) : 0.5) * (v ? 100 : 80);
+    if (!v) { const l = el("span", "lk-linie"); l.style.bottom = y(ziel) + "%"; ort.appendChild(l); }
+    for (const x of F) {
+      const b = el("button", "lk-tag" + (this._wahl === x.d ? " lk-an" : "")), m = el("span", v ? "lk-balken" + (x.we ? " lk-we" : "") + (x.aus ? " lk-weg" : "") + (x.hoch ? " lk-hoch" : "") : "lk-punkt");
+      b.type = "button"; b.setAttribute("data-tag", x.d); b.setAttribute("aria-pressed", String(this._wahl === x.d));
+      b.title = kurz(x.d) + ": " + (v ? zahl(x.w, 1) + " kWh" : wert(k.id, x.w)); b.setAttribute("aria-label", b.title);
+      if (v) m.style.height = Math.max(2, y(x.w)) + "%"; else m.style.bottom = y(x.w) + "%";
+      b.appendChild(m);
+      b.addEventListener("click", () => { this._wahl = this._wahl === x.d ? null : x.d; this._text = ""; this._zeichnen(true); });
+      ort.appendChild(b);
+    }
+    return ort;
+  }
+  _geraete(k, jetzt) {
+    const o = el("div", "lk-det lk-gtab"), kopf = el("div", "lk-g lk-grau");
+    kopf.append(el("span", "", ""), el("span", "", "l\u00e4uft"), el("span", "", "je Lauf"), el("span", "", "zuletzt"));
+    o.appendChild(kopf);
+    for (const g of k.geraete) {
+      const b = el("button", "lk-g" + (g.zustand === "laeuft" ? "" : " lk-ruht")), an = this._wahl === g.name;
+      b.type = "button"; b.setAttribute("data-geraet", g.name); b.setAttribute("aria-expanded", String(an));
+      b.append(el("b", "", g.name), el("span", "", g.zustand === "lernt" || g.alle_tage === null ? "lernt noch" : takt(g.alle_tage)), el("span", "", g.kwh === null ? "" : zahl(g.kwh, 1) + " kWh"), el("span", "", g.letztes ? vor(g.letztes, jetzt) : ""));
+      b.addEventListener("click", () => { this._wahl = an ? null : g.name; this._text = ""; this._zeichnen(true); });
+      o.appendChild(b);
+      if (!an && g.zustand !== "pause") continue;
+      const z = el("div", "lk-wahl");
+      z.appendChild(el("span", "", g.zustand === "aus" ? "Von Hand ausgenommen. Eingeplant nur, wenn du es anmeldest."
+        : g.zustand === "pause" ? "Lief lange nicht, deshalb nicht eingeplant. Nach dem n\u00e4chsten Lauf wieder."
+        : g.zustand === "lernt" ? "Noch zu wenige L\u00e4ufe, um damit zu planen."
+        : g.plan_kwh === null ? "" : g.plan_kwh > 0 ? "Der Plan h\u00e4lt daf\u00fcr in den n\u00e4chsten 2 Tagen " + zahl(g.plan_kwh, 1) + " kWh frei." : "In den n\u00e4chsten 2 Tagen nicht eingeplant."));
+      if (this._darf() && an) {
+        const x = this._knopf(g.zustand === "aus" ? "Wieder einplanen" : "Nicht mehr einplanen", () => this._setzen("geraet", g.name, g.zustand !== "aus"));
+        x.setAttribute("data-gaus", g.name); z.appendChild(x);
+      }
+      o.appendChild(z);
+    }
+    return o;
+  }
+}
+
+function iso(t) { return t.getFullYear() + "-" + ("0" + (t.getMonth() + 1)).slice(-2) + "-" + ("0" + t.getDate()).slice(-2); }
+function linie(W, hoch, b, h, klasse) {
+  const n = W.length - 1;
+  return svg("polyline", { points: W.map((w, i) => (w === null ? null : (i * b) / n + "," + (h - 2 - (w / hoch) * (h - 5)).toFixed(1))).filter((x) => x).join(" "), class: klasse, fill: "none", "vector-effect": "non-scaling-stroke" });
+}
+function kurven(k, h) {
+  const hoch = Math.max(1, ...k.w_werktag.concat(k.w_wochenende).map((x) => x || 0)), s = svg("svg", { viewBox: "0 0 240 " + h, preserveAspectRatio: "none", "aria-hidden": "true" });
+  s.append(linie(k.w_werktag, hoch, 240, h, "lk-lw"), linie(k.w_wochenende, hoch, 240, h, "lk-le"));
+  return [s, hoch];
+}
+function mini(k) {
+  const m = el("span", "lk-mini");
+  if (k.id === "verbrauch") m.appendChild(kurven(k, 30)[0]);
+  else if (k.faelle && k.faelle.length) {
+    const W = k.faelle.map((x) => x.w), z = k.id === "sonne" ? k.anteil : k.wert, lo = Math.min(...W, z), hi = Math.max(...W, z), y = (w) => 12 + (hi > lo ? (w - lo) / (hi - lo) : 0.5) * 70;
+    const l = el("span", "lk-linie"); l.style.bottom = y(z) + "%"; m.appendChild(l);
+    W.forEach((w, i) => { const p = el("span", "lk-punkt"); p.style.bottom = y(w) + "%"; p.style.left = ((i + 0.5) * 100) / W.length + "%"; m.appendChild(p); });
+  }
+  return m;
+}
+function stunden(k) {   // der gelernte Tag, Stunde fuer Stunde
+  const o = el("div", "lk-kurve"), [s, hoch] = kurven(k, 110), x = el("div", "lk-achse"), l = el("div", "lk-legende");
+  s.removeAttribute("aria-hidden"); s.setAttribute("role", "img"); s.setAttribute("aria-label", satz(k));
+  for (const u of ["0 Uhr", "6", "12", "18", "24"]) x.appendChild(el("span", "", u));
+  if (k.werktag !== null) l.appendChild(el("span", "lk-kw", "Werktag"));
+  if (k.wochenende !== null) l.appendChild(el("span", "lk-ke", "Wochenende"));
+  l.appendChild(el("span", "lk-grau", "h\u00f6chste Stunde " + zahl(hoch / 1000, 1) + " kWh"));
+  o.append(l, s, x);
+  return o;
+}
+function stil() {
+  const s = document.createElement("style");
+  s.textContent = `
+.lk { --lk-a: #5b7fa6; --lk-b: var(--primary-text-color, #1f2933); --lk-r: var(--divider-color, rgba(0,0,0,.12)); font-size: 14px; }
+.lk button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+.lk-e { border-top: 1px solid var(--lk-r); }
+.lk .lk-kopf { display: grid; grid-template-columns: 20px 1fr 150px 14px; gap: 12px; align-items: center; width: 100%; min-height: 46px; }
+.lk-text { display: grid; grid-template-columns: 160px 1fr; gap: 0 12px; align-items: baseline; min-width: 0; } .lk-text b { font-weight: 600; }
+.lk-satz, .lk-grau, .lk-pfeil { color: var(--secondary-text-color); } .lk-pfeil { font-size: 18px; text-align: right; }
+.lk-hin { color: var(--warning-color, #b26a00) !important; font-weight: 600; }
+.lk-pkt { width: 20px; height: 20px; border-radius: 50%; color: #fff; font: 700 13px/20px Arial, sans-serif; text-align: center; }
+.lk-pkt.lk-ok { background: var(--success-color, #2e7d32); } .lk-pkt.lk-y { background: var(--warning-color, #b26a00); }
+.lk-mini { position: relative; display: block; height: 30px; } .lk svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.lk-lw, .lk-le { stroke-width: 2; stroke-linejoin: round; } .lk-lw { stroke: var(--lk-a); } .lk-le { stroke: var(--lk-b); }
+.lk-linie { position: absolute; left: 0; right: 0; height: 0; border-top: 1.5px solid var(--secondary-text-color); opacity: .6; }
+.lk-punkt { position: absolute; width: 8px; height: 8px; margin: 0 0 -4px -4px; border-radius: 50%; background: var(--lk-a); } .lk-mini .lk-punkt { width: 6px; height: 6px; margin: 0 0 -3px -3px; }
+.lk-det { padding: 2px 0 12px 32px; } .lk-teil { display: grid; grid-template-columns: 76px 1fr; gap: 10px; padding: 8px 0; } .lk-rechts { min-width: 0; max-width: 640px; }
+.lk-kurve svg { height: 110px; } .lk-achse { display: flex; justify-content: space-between; font-size: 12px; color: var(--secondary-text-color); border-top: 1px solid var(--lk-r); padding-top: 2px; }
+.lk-legende { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-bottom: 6px; font-size: 13px; } .lk-kw::before, .lk-ke::before { content: ""; display: inline-block; width: 14px; height: 0; border-top: 3px solid var(--lk-a); margin-right: 6px; vertical-align: middle; } .lk-ke::before { border-color: var(--lk-b); }
+.lk-saeulen { position: relative; display: flex; height: 84px; border-bottom: 1px solid var(--lk-r); }
+.lk .lk-tag { position: relative; flex: 1; min-width: 0; height: 100%; border-radius: 4px 4px 0 0; } .lk .lk-tag:hover, .lk .lk-tag.lk-an { background: var(--secondary-background-color, #eef2f6); }
+.lk-tag .lk-punkt { left: 50%; } .lk-an .lk-punkt { box-shadow: 0 0 0 2px var(--lk-b); }
+.lk-balken { position: absolute; bottom: 0; left: 1px; right: 1px; margin: 0 auto; max-width: 22px; background: var(--lk-a); border-radius: 3px 3px 0 0; box-sizing: border-box; } .lk-we { background: var(--lk-b); }
+.lk-hoch { background: var(--warning-color, #b26a00); } .lk-weg { background: none; border: 1.5px dashed var(--secondary-text-color); border-bottom: 0; }
+.lk-wahl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 6px 0; min-height: 34px; box-sizing: border-box; }
+.lk .lk-knopf { border: 1px solid var(--primary-color, #0288d1); color: var(--primary-color, #0277bd); border-radius: 16px; padding: 4px 12px; font-size: 13px; } .lk .lk-knopf:disabled { opacity: .5; }
+.lk .lk-gtab > .lk-g { display: grid; grid-template-columns: minmax(110px, 180px) 100px 80px 1fr; gap: 8px; width: 100%; padding: 6px 0; align-items: baseline; } .lk-g b { font-weight: 600; overflow-wrap: anywhere; }
+.lk-ruht { opacity: .65; } .lk-aus { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--lk-r); } .lk-eins { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.lk-fuss { display: flex; flex-wrap: wrap; gap: 4px 16px; border-top: 1px solid var(--lk-r); padding-top: 10px; font-size: 13px; color: var(--secondary-text-color); } .lk-stand { margin-left: auto; } .lk-meldung { padding: 8px 0; font-weight: 600; }
+.lk button:focus-visible { outline: 2px solid var(--primary-color, #0288d1); outline-offset: 1px; }
+@media (max-width: 600px) {
+  .lk .lk-kopf { grid-template-columns: 20px 1fr 64px 10px; gap: 9px; min-height: 52px; } .lk-text { grid-template-columns: 1fr; } .lk-satz, .lk-text .lk-hin { font-size: 13px; }
+  .lk-det { padding-left: 0; } .lk-teil { grid-template-columns: 1fr; gap: 2px; } .lk .lk-gtab > .lk-g { grid-template-columns: 1fr 72px 54px 74px; gap: 4px; font-size: 12.5px; }
+}`;
+  return s;
+}

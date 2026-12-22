@@ -83,7 +83,7 @@ APP_OHNE_REGLER = True   # APP_OHNE_REGLER_V1 (OPTIONEN_V3). Rueckweg: sed -i 's
 
 
 # ---- OPTIONEN_V1 rein
-MARKE = 'OPTIONEN_V6'
+MARKE = 'OPTIONEN_V7'   # V7 (22.12.2026): VERBRAUCH_FRAGE_V1
 PUTZ_NACH_ENTFERNEN = True   # PUTZ_NACH_ENTFERNEN_V1. Rueckweg: sed -i 's/^PUTZ_NACH_ENTFERNEN = True/PUTZ_NACH_ENTFERNEN = False/' optionen.py
 PROBE_ANZEIGE = True   # PROBE_ANZEIGE_V1. Rueckweg: sed -i 's/^PROBE_ANZEIGE = True/PROBE_ANZEIGE = False/' optionen.py
 PROBE_PHASEN_ANZEIGE = ('wartet', 'laeuft', 'endet', 'abgelehnt')
@@ -132,6 +132,7 @@ ZIEL_OPT = 'Worauf soll die Steuerung achten?'
 ZIEL_AKKU = 'Wie viel Akku bleibt immer dem Haus? (%)'
 ZIEL_NIE = 'Was gilt nie?'
 ZIEL_QUELLE = 'Woher holt die W\u00e4rmepumpe ihre W\u00e4rme?'   # KONFIG_VOLL_V1: dieselbe Frage wie die Einrichtung (Katalog ziele.wp_quelle.anzeige)
+ZIEL_PREIS = 'Womit rechnet die Steuerung, wenn der Strompreis noch nicht bekannt ist?'   # PREIS_PROGNOSE_V1 (22.12.2026): Katalog ziele.preis_prognose.anzeige; nur mit dynamischem Tarif
 ZIEL_OPT_VORGABE = {'kosten': 'M\u00f6glichst g\u00fcnstig', 'netz': 'M\u00f6glichst wenig Strom aus dem Netz'}
 WORT_AN = 'eingeschaltet'
 WORT_AUS = 'aus'
@@ -631,6 +632,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         self._E = {}
         self._gruppe = None
         self._fort = False
+        self._vb = None   # VERBRAUCH_FRAGE_V1: die Seite zum Jahresverbrauch (verbrauch.Seite)
         self._an = None   # ANLAGE_AENDERN_V1: {'Z', 'V', 'KAT', 'S'} -- Zustaende, Vorschlag, Katalog, heutiger Standort (aus anzeige.json)
         self._an_rolle = None
         self._an_weich = None
@@ -787,7 +789,8 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
     # ---------------------------------------------------------------- ANLAGE_AENDERN_V1: einen Wert tauschen oder einen Teil hinzufuegen
     async def async_step_anlage(self, user_input=None):
         from . import kern as _kern
-        return self.async_show_menu(step_id='anlage', menu_options=['anlage_wert'] + (['anlage_angaben', 'anlage_prognose' if _kern.PROGNOSE_WAHL else 'anlage_dach'] if KONFIG_VOLL else []) + ['anlage_teil'] + (['anlage_schalten'] if KONFIG_VOLL else []))
+        vb_ = KONFIG_VOLL and _kern.VERBRAUCH_FRAGE and await self._verbrauch_da()   # VERBRAUCH_FRAGE_V1: nur, wo der Plan das Haus heizt
+        return self.async_show_menu(step_id='anlage', menu_options=['anlage_wert'] + (['anlage_verbrauch'] if vb_ else []) + (['anlage_angaben', 'anlage_prognose' if _kern.PROGNOSE_WAHL else 'anlage_dach'] if KONFIG_VOLL else []) + ['anlage_teil'] + (['anlage_schalten'] if KONFIG_VOLL else []))
 
     async def _anlage_laden(self):
         """-> None oder der Abbruch: Zustaende und Vorschlag wie die Einrichtung (config_flow), der heutige Standort aus anzeige.json (rekonf)."""
@@ -1193,8 +1196,91 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         return self.async_show_form(step_id='anlage_dach', data_schema=mit_eingabe(vol.Schema(_cf.dach_schema(KAT, self._dach, self._dach_i)), fehler, user_input), errors=fehler,
                                     description_placeholders=_cf.dach_platzhalter(KAT, self._dach, self._dach_i))
 
+    def _antworten_jetzt(self, S, KW, st):
+        """Die Antworten der Einrichtung, wie sie heute gelten (GET standort st, seine Kennwerte KW, der Standort S aus dem Anzeige-Modell)."""
+        from . import rekonf as _rk
+        antw = _rk.antworten_gespeichert(_rk.antworten_heute(S, KW), st, S['plaetze'])   # ANTWORTEN_V1
+        return _rk.hb_antworten(antw, dict(S, ziele=st.get('ziele') if isinstance(st.get('ziele'), dict) else {}), KW, st, st.get('steller'))   # HAUSBILD_V1
+
+    # ---------------------------------------------------------------- VERBRAUCH_FRAGE_V1: der Jahresverbrauch der Heizung, dieselbe Seite wie in der Einrichtung
+    async def _verbrauch_da(self):
+        """Plant die App das Heizen des Hauses, und bewegt die Angabe dort etwas (ein von Hand eingetragener Waermeverlust geht ihr vor)?"""
+        st = await standort_holen(self.hass)
+        KW = st.get('kennwerte') if st.get('ok') and isinstance(st.get('kennwerte'), dict) else {}
+        return isinstance(KW.get('haus'), dict) and KW['haus'].get('verlust_kw_k') is None
+
+    async def _verbrauch_nachziehen(self):
+        """VERBRAUCH_FRAGE_V1: die Bauart der Waermepumpe ist eine andere -- kam die Heizwaerme aus ihrem Strom, gilt sie neu gerechnet. -> Satz oder ''."""
+        from . import kern as _kern, verbrauch as _verbrauch
+        try:
+            st = await standort_holen(self.hass)   # wirft nie
+            if not st.get('ok') or not isinstance(st.get('kennwerte'), dict):
+                return 'Steht unter \u201eAnlage \u00e4ndern\u201c der Strom der W\u00e4rmepumpe als Verbrauch, bitte dort noch einmal best\u00e4tigen: Die App hat gerade nicht geantwortet.'
+            KW = st['kennwerte']
+            heute = (KW.get(_kern.VERBRAUCH[0]) or {}).get(_kern.VERBRAUCH[1])
+            n = _verbrauch.nachziehen((st.get('antworten') or {}).get(_kern.VERBRAUCH_ID), heute, _verbrauch.cop((KW.get('waermepumpe') or {}).get('cop'), (st.get('ziele') or {}).get('wp_quelle')))
+            if n is None:
+                return ''
+            res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'kennwerte', 'kennwerte': {_kern.VERBRAUCH[0]: {_kern.VERBRAUCH[1]: n[0]}}, 'antworten': {_kern.VERBRAUCH_ID: n[1]}, 'von': await self._von()})
+            if res.get('ok') is not False:
+                return _verbrauch.nachgezogen(heute, n[0])
+        except HomeAssistantError:
+            pass
+        return 'Bitte noch einmal unter \u201eAnlage \u00e4ndern\u201c den Verbrauch der Heizung best\u00e4tigen, er h\u00e4ngt an der Bauart der W\u00e4rmepumpe.'
+
+    async def async_step_anlage_verbrauch(self, user_input=None):
+        """VERBRAUCH_FRAGE_V1 (22.12.2026): zeigt, was eingetragen ist, und schickt die neue Heizwaerme mit der Eingabe an die App."""
+        from . import kern as _kern, verbrauch as _verbrauch
+        if self._an is None:
+            r = await self._anlage_laden()
+            if r is not None:
+                return r
+        if self._vb is None:
+            st = await standort_holen(self.hass)
+            if not st.get('ok') or not isinstance(st.get('kennwerte'), dict):
+                return self._nein(st.get('grund') or 'Die App nennt die heutigen Angaben nicht. Bitte die App aktualisieren oder gleich noch einmal versuchen.')
+            KW, S = st['kennwerte'], self._an['S']
+            lage = _kern.verbrauch_lage(self._antworten_jetzt(S, KW, st))
+            self._vb = _verbrauch.Seite((KW.get(_kern.VERBRAUCH[0]) or {}).get(_kern.VERBRAUCH[1]), (st.get('antworten') or {}).get(_kern.VERBRAUCH_ID), lage['warmwasser'],
+                                        _verbrauch.cop((KW.get('waermepumpe') or {}).get('cop'), (st.get('ziele') or {}).get('wp_quelle')), konfig=True)
+            r = await _verbrauch.vorschlag(self.hass, lage, S['wahl']) if self._vb.heute is None and not self._vb.alt else None
+            if r is not None:
+                self._vb.vorschlagen(r)
+                return await self.async_step_anlage_verbrauch_stimmt()
+        if user_input is not None:
+            w = self._vb.eingabe(user_input)
+            if w == 'pruefen':
+                return await self.async_step_anlage_verbrauch_stimmt()
+            if w == 'bleibt':
+                return self._fertig('Nichts ge\u00e4ndert.')
+            if w != 'zeigen':
+                return await self._verbrauch_senden(w)
+        return self.async_show_form(step_id='anlage_verbrauch', **self._vb.formular())
+
+    async def async_step_anlage_verbrauch_stimmt(self, user_input=None):
+        return self.async_show_menu(step_id='anlage_verbrauch_stimmt', menu_options=['anlage_verbrauch_ja', 'anlage_verbrauch'], description_placeholders={'text': self._vb.erg['text']})
+
+    async def async_step_anlage_verbrauch_ja(self, user_input=None):
+        return await self._verbrauch_senden('fertig')
+
+    async def _verbrauch_senden(self, w):
+        """fertig: die Zahl mit der Eingabe; leer: das uebliche Haus (loeschen laesst sich ein Wert der Einrichtung hier nicht, das Haus daraus ist dasselbe)."""
+        from . import kern as _kern, verbrauch as _verbrauch
+        v = self._vb
+        zahl, text = (v.kwh(), v.text()) if w == 'fertig' else (int(_verbrauch._heiz.UEBLICHES_HAUS), '')
+        if zahl == v.heute and v.alt == v.ein:
+            return self._fertig('Nichts ge\u00e4ndert.')
+        try:
+            res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'kennwerte', 'kennwerte': {_kern.VERBRAUCH[0]: {_kern.VERBRAUCH[1]: zahl}}, 'antworten': {_kern.VERBRAUCH_ID: text}, 'von': await self._von()})
+        except HomeAssistantError as x:
+            return self._nein(x)
+        if res.get('ok') is False:
+            return self._nein(res.get('grund') or res.get('befund') or res.get('fehler'))
+        return self._fertig('\u2705 Gespeichert: %s kWh Heizw\u00e4rme im Jahr%s.\nDer Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart.' % (
+            _verbrauch._heiz.wort(zahl), '' if w == 'fertig' else ', ein \u00fcbliches Haus'))
+
     async def async_step_anlage_angaben(self, user_input=None):
-        from . import kern as _kern, rekonf as _rk
+        from . import kern as _kern
         if self._an is None:
             r = await self._anlage_laden()
             if r is not None:
@@ -1207,10 +1293,11 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                 return self._nein('Die App nennt die heutigen Angaben nicht. Bitte die App aktualisieren oder gleich noch einmal versuchen.')
             KW = st['kennwerte']
             S, KAT = self._an['S'], self._an['KAT']
-            antw = _rk.antworten_gespeichert(_rk.antworten_heute(S, KW), st, S['plaetze'])   # ANTWORTEN_V1
-            antw = _rk.hb_antworten(antw, dict(S, ziele=st.get('ziele') if isinstance(st.get('ziele'), dict) else {}), KW, st, st.get('steller'))   # HAUSBILD_V1
-            Q = [q for q in _kern.angaben(KAT, antw, S['wahl'], self._an.get('fehlt') or (), self._an['Z']) if q['platz'] in S['plaetze']]
+            antw = self._antworten_jetzt(S, KW, st)
+            Q = [q for q in _kern.angaben(KAT, antw, S['wahl'], self._an.get('fehlt') or (), self._an['Z']) if q['platz'] in S['plaetze']
+                 and not (_kern.VERBRAUCH_FRAGE and (q['platz'], q['kennwert']) == _kern.VERBRAUCH)]   # VERBRAUCH_FRAGE_V1: eine eigene Seite
             self._ang, self._ang_antw, self._ang_ok = (Q, KW), antw, set()
+            self._ang_vb = ((st.get('antworten') or {}).get(_kern.VERBRAUCH_ID), (st.get('ziele') or {}).get('wp_quelle'))
         Q, KW = self._ang
         if not Q:
             return self._fertig('F\u00fcr deine Anlage fragt die Einrichtung keine Angaben ab.')
@@ -1248,15 +1335,20 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             if not fehler:
                 if not neu:
                     return self._fertig('Nichts ge\u00e4ndert.')
+                c_, vb_, hv_ = (neu.get('waermepumpe') or {}).get('cop'), None, (KW.get(_kern.VERBRAUCH[0]) or {}).get(_kern.VERBRAUCH[1])
+                if c_ is not None:   # VERBRAUCH_FRAGE_V1: der Jahresverbrauch als Strom der Waermepumpe haengt an ihrer Leistungszahl
+                    from . import verbrauch as _verbrauch
+                    vb_ = _verbrauch.nachziehen(self._ang_vb[0], hv_, _verbrauch.cop(c_, self._ang_vb[1]))
+                alle_ = neu if vb_ is None else dict(neu, **{_kern.VERBRAUCH[0]: dict(neu.get(_kern.VERBRAUCH[0]) or {}, **{_kern.VERBRAUCH[1]: vb_[0]})})
                 try:
-                    res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'kennwerte', 'kennwerte': neu, 'von': await self._von()})
+                    res = await motor_befehl(self.hass, PFAD_STANDORT, dict({'aktion': 'kennwerte', 'kennwerte': alle_, 'von': await self._von()}, **({} if vb_ is None else {'antworten': {_kern.VERBRAUCH_ID: vb_[1]}})))
                 except HomeAssistantError as x:
                     return self._nein(x)
                 if res.get('ok') is False:
                     return self._nein(res.get('grund') or res.get('befund') or res.get('fehler'))
                 txt = {(q['platz'], q['kennwert']): q['text'] for q in Q}
-                return self._fertig('\u2705 Gespeichert: %s.\nDer Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart.' % '; '.join(
-                    '%s = %s' % (txt[(p_, k_)], _kern._zahl_text(v_)) for p_, kv_ in neu.items() for k_, v_ in kv_.items()))
+                return self._fertig('\u2705 Gespeichert: %s.%s\nDer Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart.' % ('; '.join(
+                    '%s = %s' % (txt[(p_, k_)], _kern._zahl_text(v_)) for p_, kv_ in neu.items() for k_, v_ in kv_.items()), '' if vb_ is None else '\n' + _verbrauch.nachgezogen(hv_, vb_[0])))
         S_ = {}
         for q in Q:
             kf = {'mode': selector.NumberSelectorMode.BOX, 'step': 'any'}
@@ -1606,6 +1698,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         if NUR_MIT:   # NUR_MIT_V1: Einstellungen ohne ihren Teil im Haus nicht zeigen
             res_ = await self.hass.async_add_executor_job(anzeige_lesen, self.hass.config.path(*ANZEIGE_DATEI))
             self._plaetze = einst_plaetze(res_.get('anzeige')) if res_.get('ok') else None
+            self._preis_dyn = 'preis.tibber' in rollen_aus(res_.get('anzeige')) if res_.get('ok') else False   # PREIS_PROGNOSE_V1
             self._E = einst_filter(self._E, self._plaetze)
         st = await standort_holen(self.hass)
         if not st.get('ok'):
@@ -1656,7 +1749,9 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         K, E, st = self._K, self._E, self._st
         ak = akku_einstellung(E)
         F = []
-        for z, frage in (('optimierung', ZIEL_OPT), ('netz_fuer_wp', ZIEL_NIE)) + ((('wp_quelle', ZIEL_QUELLE),) if KONFIG_VOLL else ()):
+        for z, frage in (('optimierung', ZIEL_OPT), ('netz_fuer_wp', ZIEL_NIE)) + ((('wp_quelle', ZIEL_QUELLE),) if KONFIG_VOLL else ()) + (('preis_prognose', ZIEL_PREIS),):
+            if z == 'preis_prognose' and not getattr(self, '_preis_dyn', False):
+                continue   # PREIS_PROGNOSE_V1: ein fester Tarif braucht keine Vorhersage
             if NUR_MIT and getattr(self, '_plaetze', None) is not None and not any(p_ in self._plaetze for p_ in ZIEL_NUR_MIT.get(z, ())) and z in ZIEL_NUR_MIT:
                 continue   # NUR_MIT_V1: ohne Waermepumpe keine Frage nach ihrem Netzstrom
             W = ziel_werte(K, z)
@@ -1705,6 +1800,8 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             if res.get('ok') is False:
                 return self._nein(res.get('grund'))
             T.append('Ziele gespeichert.')
+            if 'wp_quelle' in ziele and KONFIG_VOLL:
+                T += [x for x in [await self._verbrauch_nachziehen()] if x]
         if AW:
             t, f = await self._einst_schreiben(AW, {f['id']: f for f in akf})
             if f:
@@ -1726,7 +1823,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         if not S:
             return self.async_abort(reason='keine_ziele')
         return self.async_show_form(step_id='ziele', data_schema=mit_eingabe(vol.Schema(S), fehler, user_input), errors=fehler,
-                                    description_placeholders={'hinweise': '\n'.join(x for x in [ziel_hinweise(self._K, 'optimierung'), einst_text(self._E, akf) if akf else ''] if x)})
+                                    description_placeholders={'hinweise': '\n'.join(x for x in [ziel_hinweise(self._K, 'optimierung'), ziel_hinweise(self._K, 'preis_prognose') if any(z == 'preis_prognose' for z, *_r in F) else '', einst_text(self._E, akf) if akf else ''] if x)})
 
     async def async_step_einstellungen(self, user_input=None):
         if user_input is None:

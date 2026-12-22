@@ -87,7 +87,7 @@ def _rolle(schluessel):   # ROLLEN_ZS_V1 (nur B): Schluessel -> entity_id aus ~/
     except basis_anlage.RolleFehlt:   # ROLLEN_ZS_V1 (nur B)
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_ZS_V1 (nur B)
 
-VERSION = 'ZEITSTRAHL_V17'   # V17 DASHBOARD_SCHEMA_V1 (22.12.2026): HEIZSTAB_ANZEIGE_V1 (Plan-Reihe heizstab) und nur Stellwege, die das Haus haben kann. V16 PREIS_EINHEIT_V1 (20.12.2026, Hausakku ueber HA-Entities, Preis-Fix): der Preis der Rolle nach der Einheit der Entity in ct (ct bleibt ct, auch klein oder negativ); ohne Einheit zwischen -3 und 3 EUR. V15 WW_SPUR_V1 (20.12.2026, Thread Warmwasser): Plan-Reihe warmwasser (Grad C) aus der Verteiler-Reihe ww_c, nur wo es sie gibt; V14 LADEPUNKTE_ANZEIGE_V1 (19.12.2026, Paket 20c: je Auto-Ladepunkt eine Plan-Reihe auf der Seite); V13 STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
+VERSION = 'ZEITSTRAHL_V18'   # V18 ZEITSTRAHL_KLAR_V1 (22.12.2026): plan_anzeige.json traegt zusaetzlich die Plan-Reihen akku_leistung (kW, > 0 gibt ab, < 0 laedt; aus akku_aus - akku_ein) und einspeisung (kW, aus export) sowie preis_geschaetzt_ab (ab da gibt es keinen Boersenpreis, der Plan rechnet mit einer Annahme); sensor.zeitstrahl sonst Byte fuer Byte wie V17. V17 DASHBOARD_SCHEMA_V1 (22.12.2026): HEIZSTAB_ANZEIGE_V1 (Plan-Reihe heizstab) und nur Stellwege, die das Haus haben kann. V16 PREIS_EINHEIT_V1 (20.12.2026, Hausakku ueber HA-Entities, Preis-Fix): der Preis der Rolle nach der Einheit der Entity in ct (ct bleibt ct, auch klein oder negativ); ohne Einheit zwischen -3 und 3 EUR. V15 WW_SPUR_V1 (20.12.2026, Thread Warmwasser): Plan-Reihe warmwasser (Grad C) aus der Verteiler-Reihe ww_c, nur wo es sie gibt; V14 LADEPUNKTE_ANZEIGE_V1 (19.12.2026, Paket 20c: je Auto-Ladepunkt eine Plan-Reihe auf der Seite); V13 STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
 EID = _rolle('aus.zeitstrahl')
 SCHRITT = 900                 # 15 min fuer die Messung (der Plan rechnet in Vierteln)
 VOR_H = 24
@@ -727,6 +727,24 @@ def pa_ladepunkte(P, q0, k0):
     return out
 
 
+def pa_akku_netz(R, q0, k0):
+    """ZEITSTRAHL_KLAR_V1 (V18): Akku-Leistung (kW, > 0 gibt ab, < 0 laedt) und Einspeisung (kW) aus den kWh je Viertel des Plans. Vorher rechnete
+    die Seite die Akku-Leistung aus der Bilanz und hielt eingespeisten Strom fuer Laden."""
+    def kw(v):
+        return float(v) * 4.0 if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    aus = []
+    ein, ab, ex = R.get('akku_ein'), R.get('akku_aus'), R.get('export')
+    if isinstance(ein, list) and isinstance(ab, list):
+        pk = [[q0 + (k0 + i) * 900, None if kw(x) is None or kw(y) is None else round(kw(y) - kw(x), 3)] for i, (x, y) in enumerate(zip(ein[k0:], ab[k0:]))]
+        if any(p[1] is not None for p in pk):
+            aus.append({'name': 'akku_leistung', 'einheit': 'kW', 'art': 'linie', 'punkte': pk})
+    if isinstance(ex, list):
+        pk = [[q0 + (k0 + i) * 900, None if kw(x) is None else round(kw(x), 3)] for i, x in enumerate(ex[k0:])]
+        if any(p[1] is not None for p in pk):
+            aus.append({'name': 'einspeisung', 'einheit': 'kW', 'art': 'flaeche', 'punkte': pk})
+    return aus
+
+
 def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_halten=None):
     """-> PLAN_V1 fuer die Seite: Reihen ab dem laufenden Viertel ([epoch s, Wert]), Absicht je Stellweg. Rein (Selbsttest ohne Dateien).
     V10 AKKU_HALTEN_ANZEIGE_V1: akku_halten (pa_akku_halten) steht, wenn gegeben, als eigenes Feld daneben (der Motor reicht die Datei ganz durch)."""
@@ -753,9 +771,13 @@ def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_ha
         pk = [[q0 + (k0 + i) * 900, round(float(v) * 4.0, 3) if isinstance(v, (int, float)) and not isinstance(v, bool) else None] for i, v in enumerate(hs[k0:])]
         if any(x[1] is not None for x in pk):
             reihen.append({'name': 'heizstab', 'einheit': 'kW', 'art': 'linie', 'punkte': pk})
+    reihen.extend(pa_akku_netz(P.get('reihen') or {}, q0, k0))   # ZEITSTRAHL_KLAR_V1 (V18)
     if LADEPUNKTE_ANZEIGE:   # LADEPUNKTE_ANZEIGE_V1 (V14): ab zwei Auto-Ladepunkten je Ladepunkt eine Reihe (Plan, kW), Name in evcc als titel
         reihen.extend(pa_ladepunkte(P, q0, k0))
     roh.update(ok=True, reihen=reihen, absicht=absicht_liste)
+    ge = next((q0 + i * 900 for i, v in enumerate(Pl.get('ctq') or []) if i >= k0 and not v), None)   # ZEITSTRAHL_KLAR_V1: ab hier ist der Preis angenommen
+    if ge is not None:
+        roh['preis_geschaetzt_ab'] = ge
     A_ = P.get('attr') or {}
     dk = A_.get('decke_kwh')   # PUFFER_VOLL_V1 (V12): voll = die Decke des Puffers im Plan, leer = 0 kWh
     if isinstance(dk, (int, float)) and not isinstance(dk, bool) and dk > 0:
@@ -1478,6 +1500,13 @@ def selftest():
     chk('V12 netzladen: kW = kWh je Viertel x 4, ab dem laufenden Viertel (wie pv), None bleibt None, art flaeche, Einheit kW',
         'netzladen' in rn and rn['netzladen']['punkte'][:4] == [[b, 0.0], [b + 900, 1.25], [b + 1800, 1.0], [b + 2700, None]] and len(rn['netzladen']['punkte']) == 7
         and rn['netzladen']['art'] == 'flaeche' and rn['netzladen']['einheit'] == 'kW' and rn['netzladen']['punkte'][0][0] == rn['pv']['punkte'][0][0], rn.get('netzladen'))
+    Pe = json.loads(json.dumps(Pz)); Pe['reihen']['akku_ein'] = [0.0, 0.0, 0.25, 0.0, None, 0.0, 0.0, 0.0]; Pe['reihen']['akku_aus'] = [0.0, 0.1, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]; Pe['reihen']['export'] = [0.0, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 0.0]
+    pe = plan_anzeige(Pe, Pln, jetzt, [], None); re_ = {r['name']: r['punkte'] for r in pe['reihen']}; ke_ = (b - int(dt.datetime.fromisoformat(Pe['zeiten'][0]).timestamp())) // 900
+    chk('V18 akku_leistung = (aus - ein) x 4 (> 0 gibt ab), einspeisung = export x 4, ab dem laufenden Viertel, None bleibt None',
+        re_['akku_leistung'] == [[b + i * 900, v] for i, v in enumerate([0.0, 0.4, -1.0, 0.0, None, 0.0, 0.0, 0.0][ke_:])] and re_['einspeisung'][:3 - ke_][-1] == [b + (2 - ke_) * 900, 2.0], (ke_, re_['akku_leistung'], re_['einspeisung']))
+    chk('V18 ohne diese Reihen im Plan: keine Reihe, kein Fehler', pa_akku_netz({}, 0, 0) == [] and pa_akku_netz({'akku_ein': 'x', 'akku_aus': [1], 'export': [None]}, 0, 0) == [])
+    Pg = dict(Pln, ctq=[1] * (ke_ + 3) + [0] * 5); pg = plan_anzeige(Pe, Pg, jetzt, [], None)
+    chk('V18 preis_geschaetzt_ab = erstes Viertel ohne Boersenpreis; alles echt: kein Feld', pg.get('preis_geschaetzt_ab') == b + 3 * 900 and 'preis_geschaetzt_ab' not in plan_anzeige(Pe, dict(Pln, ctq=[1] * 200), jetzt, [], None), pg.get('preis_geschaetzt_ab'))
     chk('V12 puffer_voll: voll = attr.decke_kwh (gerundet 0,1), leer 0, Quelle aus decke_quelle, Fassung PUFFER_VOLL_V1',
         pn.get('puffer_voll') == {'fassung': 'PUFFER_VOLL_V1', 'voll_kwh': 161.2, 'leer_kwh': 0.0, 'quelle': 'Kern: 161.2 kWh satt gelernt'}, pn.get('puffer_voll'))
     chk('V12 die anderen Reihen gleich V11 (netzladen geht nicht in plan_reihen)', [r for r in pn['reihen'] if r['name'] != 'netzladen'] == pa['reihen'] and Pln == Plz)

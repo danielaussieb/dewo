@@ -57,6 +57,7 @@ from homeassistant.helpers.service_info.hassio import HassioServiceInfo
 from . import geraete as _geraete
 from . import kern as _kern
 from . import rekonf as _rekonf   # REKONF_V1
+from . import verbrauch as _verbrauch   # VERBRAUCH_FRAGE_V1
 from .basis import preis_quelle as _preis_quelle, pv_quelle as _pv_quelle   # noqa: F401 -- basis.norm laedt sie sonst erst beim ersten Preis, mitten in der Ereignisschleife
 from .geraet_flow import SUBENTRY_TYP, GeraetFlow, mit_eingabe   # EINGABE_BLEIBT_V1; GERAET_ASSISTENT_V1
 from .optionen import OptionenFlow   # OPTIONEN_V1
@@ -136,12 +137,13 @@ H_TAG = 'Gesamtz\u00e4hler der PV'
 H_AKKU = 'Akku-Wert mit Vorzeichen'
 H_PLUS = 'Was hei\u00dft Plus?'
 H_NEIN = 'nein'
+HELFER_ROLLE = {'tag': ('pv.heute_kwh',), 'tag_wh': ('pv.heute_kwh',), 'akku': ('akku.lade_w', 'akku.entlade_w'), 'netz': ('netz.w',)}   # HELFER_NEIN_V1 (22.12.2026, Nachmessung an einem fremden Haus)
 H_TAG_WH = 'Tagesz\u00e4hler der PV in Wh'   # HELFER_V2: nur Tageszaehler in Wh da -> umrechnen in kWh
 H_BEZUG = 'Netzbezug (W)'   # HELFER_V2: Netz-Leistung aus Bezug minus Einspeisung
 H_EINSP = 'Einspeisung (W)'
 _H_TAGWORT = re.compile(r'heute|today|daily|\bday\b|(?<![a-z])tag|yieldday|energy_day')
-_H_BEZUG = re.compile(r'bezug|import|consum|purchas|absorb|from.grid|netzbezug')
-_H_EINSP = re.compile(r'einspeis|export|feed|suppl|to.grid|sold')
+_H_BEZUG = re.compile(r'bezug|bezogen|aus.dem.(?:strom)?netz|import|consum|purchas|absorb|from.grid|netzbezug')
+_H_EINSP = re.compile(r'einspeis|eingespeis|r(?:\u00fc|ue?)ck.?(?:speis|liefer)|(?<![a-z])return|inject|export|feed|suppl|to.grid|sold')
 NETZ_PAARE = (('bezug', 'einspeisung'), ('bezugsleistung', 'einspeiseleistung'), ('import', 'export'), ('from_grid', 'to_grid'), ('absorbed', 'supplied'), ('purchased', 'sold'),
               ('import', 'feed_in'), ('consumption', 'feed_in'), ('consumption', 'export'), ('consumption', 'production'), ('consumed', 'produced'), ('delivered', 'returned'))   # NETZ_PAAR_V1: Bezug, Einspeisung im Namen
 NETZ_ALLEIN = ('return', 'returned', 'production', 'produced')   # NETZ_PAAR_V1: nur die Einspeisung traegt das Wort ("..._power", "..._power_production")
@@ -149,6 +151,13 @@ _H_NICHT_NETZ = re.compile(r'pv|solar(?!man|net)|photovolt|heat|w(?:\u00e4|ae)rm
 _H_ERZEUGER = re.compile(r'inverter|wechselrichter|envoy|enphase|microinverter|solarnet')   # NETZ_PAAR_V1: "production" heisst dort die PV
 _H_NETZ = re.compile(r'netz|grid|smart.?meter|zaehler|meter|em\b|3em|(?<![a-z0-9])p1(?![0-9])|dsmr|slimmelezer|pulse')   # P1 = die Kundenschnittstelle des Stromzaehlers (NL, BE, LU)
 _H_PV = re.compile(r'pv|solar|photovoltai|wechselrichter|inverter|erzeugung|production|yield|ertrag|generation')
+_H_NICHT_PV = re.compile(r'berschuss|surplus|eigen.?nutz|self.?(?:use|suffic)|ins.netz|wallbox|import|export|einspeis|bezug|feed|(?:to|from).grid|consum|verbrauch|purchas|sold|charg|(?<![a-z])load|(?<![a-z])(?:ent|be|ge)?lad(?:en|ung|e)|batter|akku|therm|heat|w.rme|bought|(?<![a-z])(?:buy|sell|eps)(?![a-z])|absorb|metering|(?<![a-z])loss|verlust|eigenbedarf|back.?up'
+                          # HELFER_WORTE_V1 (vierter Pruefer 22.12.2026): so uebersetzt Home Assistant Bezug und Einspeisung ins Deutsche, dazu die Namen, die Menschen vergeben
+                          r'|bezogen|eingespeis|r(?:\u00fc|ue?)ck.?(?:speis|liefer)|(?<![a-z])return|inject|verkauf|netzabgabe|selbst.?genutz|(?<![a-z])(?:an|in|ins|aus).(?:das.|dem.)?(?:strom)?netz(?!werk)|to.the.grid'
+                          r'|(?<![a-z])net(?:to)?.?(?:energy.produc|energieerzeug)')   # HELFER_GERAET_V1: so heisst kein Zaehler der Erzeugung, auch nicht am Wechselrichter
+_H_PV_KLAR = re.compile(r'pv|solar(?!.?net|man)|photovoltai|erzeug|produc|yield|ertrag|generat')   # nennt die Erzeugung selbst, nicht nur das Geraet ("Inverter Total energy")
+_H_PV_ANDERS = re.compile(r'grid|netz|meter|z(?:\u00e4|ae)hler|(?<![a-z])(?:haus|home|user)(?!.?(?:inverter|wechselrichter))')   # ohne ein klares Wort daneben zaehlt das etwas anderes (Gartenhaus, "Home Inverter" nicht)
+_H_PV_WORT = re.compile(r'(?<![a-z])(?<!my.)(?<!my)(?:pv|solar(?!.?net|man)|photovoltai)')   # nennt die PV beim Namen; my-PV ist ein Hersteller von Heizstaeben
 _H_AKKU = re.compile(r'batter|akku|speicher')
 _H_WEG = re.compile(r'prognose|forecast|vorhersage|estimated|gesch.tzt|heute|today|daily|\bday\b|(?<![a-z])tag|monat|month|jahr|year|woche|week')   # ZWEIT_V1: 'tag' nur am Wortanfang (nicht Montage), 'day' als Wort
 _H_SPLIT = re.compile(r'entlad|discharg|lad|charg')   # ZWEIT_V1: 'lad' auch mitten im Wort (Akkuladeleistung)
@@ -257,12 +266,32 @@ def netz_paar(Z, eid):
     return None
 
 
-def helfer_quellen(Z, wahl, art):
+def _am_geraet(G, eid):
+    return (((G or {}).get('entities') or {}).get(eid) or {}).get('geraet')
+
+
+def _netzzaehler(Z, G):
+    """HELFER_GERAET_V2 (Pruefer 22.12.2026: DSMR, Tibber und der Messstellenbetreiber nennen die Einspeisung "production"), rein: die Geraete, die Bezug zaehlen und weder
+    eine PV noch einen Wechselrichter nennen -> {Geraet}"""
+    N = {}
+    for eid, z in (Z or {}).items():
+        g = _am_geraet(G, eid) if isinstance(eid, str) and eid.startswith('sensor.') and isinstance(z, dict) else None
+        if g is not None:
+            N.setdefault(g, [((((G or {}).get('geraete') or {}).get(g) or {}).get('name') or '').lower()]).append(_h_text(z, eid))
+    return {g for g, T in N.items() if any(_H_BEZUG.search(t) or 'verbrauch' in t or 'usage' in t for t in T[1:]) and not any(_H_PV_WORT.search(t) or _H_ERZEUGER.search(t) for t in T)}
+
+
+def helfer_quellen(Z, wahl, art, G=None):
     """HELFER_FRAGE_V1, rein: die Quellen, aus denen ein Helfer den fehlenden Wert bildet -> [entity], die wahrscheinlichste zuerst (evcc vorn).
     art 'tag': Gesamtzaehler der PV (kWh/Wh, total_increasing oder total, Zahl, Name nennt PV, kein Tages-/Prognose-Wort);
-    art 'akku': Akku-Leistung mit Vorzeichen (W, Zahl, Name nennt Akku, nicht schon Laden oder Entladen allein). Schon gewaehlte Entities nie."""
+    art 'akku': Akku-Leistung mit Vorzeichen (W, Zahl, Name nennt Akku, nicht schon Laden oder Entladen allein). Schon gewaehlte Entities nie.
+    G (Geraete-Auszug): HELFER_GERAET_V1 -- fuer 'tag' und 'tag_wh' zuerst die Zaehler am Geraet der PV-Leistung; nennt dort keiner die Erzeugung, auch die ohne ein solches Wort
+    ("Total energy"), nur nie vorgewaehlt (_helfer_sicher). An einem Netzzaehler oder der Waermepumpe nur, was die PV ausdruecklich nennt (dort ist "Total production" die Einspeisung oder Waerme)."""
     schon = {v for k, v in (wahl or {}).items() if k != 'akku.w_evcc' and isinstance(v, str) and v}   # HELFER_V2: nur Einzel-Rollen sperren (ein Tageszaehler in der Liste je Wechselrichter bleibt Quelle)   # ZWEIT_V1: der evcc-Akkuwert ist die beste Quelle zum Teilen
     L = []
+    am = lambda *rollen: {_am_geraet(G, x) for r, w in (wahl or {}).items() if r.startswith(rollen) for x in (w if isinstance(w, list) else [w]) if isinstance(x, str)} - {None}
+    dort = am('pv.w') if art in ('tag', 'tag_wh') else set()
+    fremd = (am('netz.w', 'wp.') | _netzzaehler(Z, G)) - dort if art in ('tag', 'tag_wh') else set()
     dazu = {p[1 if art == 'einsp' else 0] for p in (netz_paar(Z, e) for e in Z or {}) if p} if art in ('bezug', 'einsp') else set()   # NETZ_PAAR_V1
     for eid, z in sorted((Z or {}).items()):
         if not isinstance(eid, str) or not eid.startswith('sensor.') or eid in schon or not isinstance(z, dict):
@@ -273,11 +302,13 @@ def helfer_quellen(Z, wahl, art):
         except (TypeError, ValueError):
             continue
         t = _h_text(z, eid)
+        g_ = _am_geraet(G, eid)
+        pv_ = bool(re.search(r'(?<![a-z])(?:pv|solar|photovoltai)', t) if g_ in fremd else _H_PV.search(t) or g_ in dort) and not _H_NICHT_PV.search(t) and bool(_H_PV_KLAR.search(t) or not _H_PV_ANDERS.search(t))
         if art == 'tag':
-            if at.get('unit_of_measurement') not in ('kWh', 'Wh') or at.get('state_class') not in ('total_increasing', 'total') or not _H_PV.search(t) or _H_WEG.search(t):
+            if at.get('unit_of_measurement') not in ('kWh', 'Wh') or at.get('state_class') not in ('total_increasing', 'total') or not pv_ or _H_WEG.search(t):
                 continue
         elif art == 'tag_wh':   # HELFER_V2: schon ein Tageszaehler, nur in Wh (Fronius energy_day, Hoymiles YieldDay)
-            if at.get('unit_of_measurement') != 'Wh' or not _H_PV.search(t) or not _H_TAGWORT.search(t) or re.search(r'prognose|forecast|vorhersage|estimated|gesch.tzt', t):
+            if at.get('unit_of_measurement') != 'Wh' or not pv_ or not _H_TAGWORT.search(t) or re.search(r'prognose|forecast|vorhersage|estimated|gesch.tzt', t):
                 continue
         elif art in ('bezug', 'einsp'):   # HELFER_V2: zwei positive Netz-Werte in W
             if at.get('unit_of_measurement') not in (('W', 'kW') if _kern.NORM_WAHL else ('W',)) or not (eid in dazu or ((_H_BEZUG if art == 'bezug' else _H_EINSP).search(t) and _H_NETZ.search(t))) or _H_WEG.search(t):
@@ -288,15 +319,31 @@ def helfer_quellen(Z, wahl, art):
         else:
             return []
         L.append(eid)
-    L.sort(key=lambda e: (not e.startswith('sensor.evcc_'), e))
+    klar = lambda e: bool(_H_PV_KLAR.search(_h_text(Z[e], e)))
+    if dort and any(klar(e) and _am_geraet(G, e) in dort for e in L):
+        L = [e for e in L if klar(e) or e.startswith('sensor.evcc_')]
+    L.sort(key=lambda e: (not e.startswith('sensor.evcc_'), _am_geraet(G, e) not in dort, e))
     return L[:10]
 
 
-def _helfer_sicher(Z, L):
+def _helfer_sicher(Z, L, art='tag', wahl=None, G=None):
     """HELFER_VOR_V1 (22.12.2026, Klickprobe Haus 4: "Nein, nichts anlegen" stand still da, der Plan rechnete ungenauer), rein: die Quelle, die ohne Zweifel die
-    richtige ist -> entity | None. Eine einzige, oder alle zeigen denselben Wert (Geraet und Anlage), und keine zaehlt nur einen Teil (String, Phase)."""
+    richtige ist -> entity | None. Eine einzige, oder alle zeigen denselben Wert (Geraet und Anlage), und keine zaehlt nur einen Teil (String, Phase). Ein Zaehler der PV
+    (art tag, tag_wh) nur, wenn er sie beim Namen nennt oder am Wechselrichter die Erzeugung zaehlt: "Total production" allein steht auch an Stromzaehlern."""
     w = {(str((Z.get(x) or {}).get('state')), str(((Z.get(x) or {}).get('attributes') or {}).get('unit_of_measurement'))) for x in L}
-    return L[0] if L and len(w) == 1 and not any(re.search(r'(?<![a-z])pv.?\d|string|mppt|tracker|phase|(?<![a-z])l[123](?![0-9a-z])', _h_text(Z.get(x) or {}, x)) for x in L) else None
+    if len(w) != 1 or any(re.search(r'(?<![a-z])pv.?\d|string|mppt|tracker|phase|(?<![a-z])l[123](?![0-9a-z])', _h_text(Z.get(x) or {}, x)) for x in L):
+        return None
+    if len(L) > 1 and re.fullmatch(r'-?[0.]+', next(iter(w))[0]):   # eine neue Anlage: alle stehen auf 0, das macht sie nicht gleich
+        return None
+    if art not in ('tag', 'tag_wh'):
+        return L[0]
+    pv = (wahl or {}).get('pv.w')
+    dort = {_am_geraet(G, x) for x in (pv if isinstance(pv, list) else [pv]) if x} - {None}
+
+    def nennt(x):
+        t = _h_text(Z.get(x) or {}, x)
+        return x.startswith('sensor.evcc_') or bool(_H_PV_WORT.search(t)) or bool(_H_PV_KLAR.search(t) and (_H_ERZEUGER.search(t) or _am_geraet(G, x) in dort))
+    return next((x for x in L if nennt(x)), None)
 
 
 def _wert_jetzt(Z, eid):
@@ -849,6 +896,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._dreh_heute = {}  # RICHTUNG_V1: {rolle: [entity]}, was der Standort heute dreht
         self._richtung = {}    # RICHTUNG_V1: die offenen Fragen {(rolle, entity): Lage}
         self._norm_form = {}   # NORM_WAHL_V1: {rolle: Form summe|paar} -- die Rolle zeigt in der Wahl auf ihre Norm-Entity (Zustand in self._Z gebildet)
+        self._helfer_alt = {}   # HELFER_ERST_PRUEFEN_V1: die Wahl vor der Helfer-Seite
         self._helfer_gefragt = set()   # HELFER_FRAGE_V1: jede Frage hoechstens einmal je Durchlauf
         self._plus = None   # PLUS_VERLAUF_V1: {quelle: laden|entladen|None} aus dem Verlauf
         self._stellen = []        # STELLEN_FRAGE_V1: [{'geraet', 'stellweg'}] fuer kern.entwurf_bauen
@@ -861,6 +909,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._hinweise = []
         self._angabe = {}      # V13: '<platz>.<kennwert>' -> Zahl (die Antworten auf kern.angaben)
         self._tarif = False    # V13: die Seite tarif ist durch
+        self._vb = None        # VERBRAUCH_FRAGE_V1: die Seite zum Jahresverbrauch (verbrauch.Seite), None = noch nicht gezeigt
+        self._vb_fertig = False
         self._dach = None      # DACH_FRAGE_V1: die Modulflaechen (Liste) oder None = noch nicht gefragt
         self._prognose = None      # PROGNOSE_WAHL_V1: die gewaehlte Quelle der Solar-Prognose (kern.prognose_angebot), None = noch nicht gefragt
         self._prognose_l = None    # PROGNOSE_WAHL_V1: was zur Wahl steht
@@ -1459,6 +1509,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         pl = _kern.baum(self._antw)[0] if stufe == 2 else set()
         hb = _kern.hausbild() is not None   # HAUSBILD_V1: alle Ziele auf einer Seite; ob die W\u00e4rmepumpe Netzstrom nehmen darf, haben die Fragen zum Haus gekl\u00e4rt
         for z, d in sorted((self._KAT.get('ziele') or {}).items()):
+            if z in _kern.ZIEL_NUR_KONFIG:   # PREIS_PROGNOSE_V1: steht nur unter Konfigurieren
+                continue
             nm = _kern.ZIEL_NUR_MIT.get(z)
             fehlt = nm is not None and not set(nm) & set(pl)
             if (stufe == 1 or z == 'netz_fuer_wp' or fehlt or (self._teil is not None and z in self._ziele)) if hb else ((stufe == 1) != (nm is None) or (stufe == 2 and fehlt)):
@@ -1530,6 +1582,10 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         pl = set(_kern.baum(self._antw)[0])
         Z = {}
         for z, d in sorted((self._KAT.get('ziele') or {}).items()):
+            if z in _kern.ZIEL_NUR_KONFIG:   # PREIS_PROGNOSE_V1: nur, was von der Vorgabe abweicht (sonst gilt sie ohne Eintrag)
+                if self._ziele.get(z) not in (None, (d or {}).get('vorgabe')):
+                    Z[z] = self._ziele[z]
+                continue
             nm = _kern.ZIEL_NUR_MIT.get(z)
             frei = nm is None or bool(set(nm) & pl)
             Z[z] = self._ziele.get(z, (d or {}).get('vorgabe')) if frei else (d or {}).get('vorgabe')
@@ -1646,6 +1702,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             pl = set(_kern.baum(self._antw)[0])
             hb = self._hb_teil()
             neu = pl - (set((self._stand or {}).get('plaetze') or ()) if hb else set(_kern.baum(dict(self._antw, **{self._teil: 'nein'}))[0]))   # HAUSBILD_V1: gefragt wird, was gegen heute dazukommt
+            neu |= {'auto'} if self._wallbox_neu() else set()
             self._teil_neu = neu
             BO = self._gebraucht = self._baustein_offen(F, None, dict(self._heute_wahl() or self._wahl, **{k: self._wahl.get(k) or (F.get(k) or {}).get('vorbelegung') for k, e in K.items() if e.get('platz') in neu}))   # ein neuer Hausakku braucht an der Wallbox eigene Werte
             self._nur = lambda k: (K.get(k) or {}).get('platz') in neu or (K.get(k) or {}).get('pflicht_mit_platz') in neu or k in BO or (hb is not None and hb[0] == 'hb.vertrag' and k == _kern.PREIS_ROLLE)
@@ -1697,12 +1754,25 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         if self._rekonf is not None:
             self._stand_behalten(self._nur)
 
+    def _wallbox_neu(self):
+        """WALLBOX_NEU_V1: Bisher lud das Auto an einem Kabel mit Z\u00e4hler, jetzt an einer Wallbox (oder umgekehrt)? Dann fragt die Seite neu."""
+        alt = set(str((self._hb_anfang or {}).get(_kern.HB_VOR + 'strom') or '').split(',')) & {'kabel', 'wallbox'}
+        neu = set((self._hb or {}).get('strom') or ()) & {'kabel', 'wallbox'}
+        return len(alt) == len(neu) == 1 and alt != neu
+
+    def _auto_wahl(self, W):
+        """WALLBOX_NEU_V1: Beim Wechsel gelten die Werte von gestern nicht mehr als Vorschlag, sobald es neue gibt: der Z\u00e4hler am Kabel misst die Wallbox vielleicht gar
+        nicht, und der Plan s\u00e4he kein Laden. Steuert niemand die neue Wallbox, bleibt der Z\u00e4hler stehen."""
+        if not self._wallbox_neu() or self._antw.get('adapter.auto') == 'niemand' and 'wallbox' in self._hb['strom']:
+            return W
+        return {k: w for k, w in W.items() if self._KAT['eintraege'][k].get('platz') != 'auto'}
+
     def _rekonf_seiten(self):
         """REKONF_V1, nach dem Neu-Rechnen: die Werte und Geraete des Standorts stehen vor dem Vorschlag; mit vorgemerkter Rolle beginnen die Werte-Seiten
         bei ihrer Seite (rekonf.einsprung) -- die Seiten davor behalten, was vorbelegt ist, wie ein Weiter ohne Aenderung."""
         S = self._rekonf['standort']
         if S is not None:
-            self._wahl.update(_rekonf.wahl_vor(S, self._Z))
+            self._wahl.update(self._auto_wahl(_rekonf.wahl_vor(S, self._Z)))
         if self._geraete_vor is not None:
             qv = next((f for f in self._E['fragen'] if f['id'] == 'verbraucher'), None) or {'angebot': [], 'vorbelegung': []}
             self._verbr = self._verbr_bauen(self._geraete_vor if self._teil not in (None, _kern.GERAETE_KNOTEN, 'hb.strom') else self._geraete_gueltig(self._geraete_vor), qv)   # TEIL_STAND_V1: ein Teil, der nicht nach Geraeten fragt, laesst sie alle stehen
@@ -1763,6 +1833,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_prognose()
             if self._dach is None and (self._teil is None or 'pv' in self._teil_neu) and _kern.dach_gefragt(self._KAT, self._antw, self._wahl, self._z_dach()):   # DACH_FRAGE_V1
                 return await self.async_step_dach()
+            if self._verbrauch_fragen():   # VERBRAUCH_FRAGE_V1
+                return await self.async_step_verbrauch()
             if (self._teil in (None, 'hb.vertrag') or 'netz' in self._teil_neu) and self._preis_lage() is not None and (self._preis or {}).get('quelle') != self._wahl[_kern.PREIS_ROLLE]:   # BOERSE_V1
                 return await self.async_step_preis()
             if not self._tarif and self._angaben(_kern.ANGABEN_SEITE):   # V13: die Angaben am Netz, wenn alle Werte feststehen
@@ -1819,7 +1891,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             wahl = dict({f['rolle']: f['vorbelegung'] for f in self._E['fragen'] if f.get('rolle')}, **wahl)
         weg = _kern.plaetze_weg(self._KAT, self._antw, self._wahl, self._fehlt())
         return [(q, _kern.angabe_name(q))   # ANGABE_NAME_V1
-                for q in _kern.angaben(self._KAT, self._antw, wahl, self._E.get('fehlt') or (), self._z_dach()) if q['seite'] == gid and q['platz'] not in weg and self._angabe_gefragt(q)]
+                for q in _kern.angaben(self._KAT, self._antw, wahl, self._E.get('fehlt') or (), self._z_dach()) if q['seite'] == gid and q['platz'] not in weg and self._angabe_gefragt(q)
+                and not (_kern.VERBRAUCH_FRAGE and (q['platz'], q['kennwert']) == _kern.VERBRAUCH)]   # die hat eine eigene Seite
 
     def _angabe_gefragt(self, q):
         """NUR_PFLICHT_V1: bei der Einrichtung nur die Pflicht-Angaben (kern.ANGABEN_PFLICHT); TEIL_V1: nur die Angaben der Plaetze des Teils -- und immer eine, ohne die
@@ -1970,6 +2043,50 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id='dach', data_schema=mit_eingabe(vol.Schema(dach_schema(self._KAT, self._dach, self._dach_i)), fehler, user_input), errors=fehler,
                                     description_placeholders=dach_platzhalter(self._KAT, self._dach, self._dach_i, any('evcc' in str((x or {}).get('integration')) for x in ((self._G or {}).get('entities') or {}).values())))
 
+    def _verbrauch_fragen(self):
+        """VERBRAUCH_FRAGE_V1: braucht der Plan die Heizwaerme des Hauses, und ist sie noch nicht gefragt? Ein von Hand eingetragener Waermeverlust geht ihr vor, dann bewegt sie nichts."""
+        if not _kern.VERBRAUCH_FRAGE or self._vb_fertig or self._angabe.get('haus.verlust_kw_k') is not None:
+            return False
+        weg = _kern.plaetze_weg(self._KAT, self._antw, self._wahl, self._fehlt())
+        return any((q['platz'], q['kennwert']) == _kern.VERBRAUCH and q['platz'] not in weg and self._angabe_gefragt(q)
+                   for q in _kern.angaben(self._KAT, self._antw, self._wahl, self._E.get('fehlt') or (), self._z_dach()))
+
+    async def async_step_verbrauch(self, user_input=None) -> ConfigFlowResult:
+        """VERBRAUCH_FRAGE_V1 (22.12.2026): der Jahresverbrauch der Heizung in der Einheit der Rechnung; weiss ihn Home Assistant schon, kommt gleich die Rueckfrage."""
+        if self._vb is None:
+            lage = _kern.verbrauch_lage(self._antw)
+            self._vb = _verbrauch.Seite(self._angabe.get('.'.join(_kern.VERBRAUCH)), self._antw.get(_kern.VERBRAUCH_ID), lage['warmwasser'],
+                                        _verbrauch.cop(self._angabe.get('waermepumpe.cop'), self._ziele_voll().get('wp_quelle')))
+            r = await _verbrauch.vorschlag(self.hass, lage, self._wahl) if self._vb.heute is None and not self._vb.alt else None
+            if r is not None:
+                self._vb.vorschlagen(r)
+                return await self.async_step_verbrauch_stimmt()
+        if user_input is not None:
+            w = self._vb.eingabe(user_input)
+            if w == 'pruefen':
+                return await self.async_step_verbrauch_stimmt()
+            if w != 'zeigen':
+                return await self._verbrauch_merken(w)
+        return self.async_show_form(step_id='verbrauch', **self._vb.formular())
+
+    async def async_step_verbrauch_stimmt(self, user_input=None) -> ConfigFlowResult:
+        """VERBRAUCH_FRAGE_V1: was die App verstanden hat, in Klartext; 'Aendern' fuehrt zurueck zur Frage."""
+        return self.async_show_menu(step_id='verbrauch_stimmt', menu_options=['verbrauch_ja', 'verbrauch'], description_placeholders={'text': self._vb.erg['text']})
+
+    async def async_step_verbrauch_ja(self, user_input=None) -> ConfigFlowResult:
+        return await self._verbrauch_merken('fertig')
+
+    async def _verbrauch_merken(self, w):
+        k = '.'.join(_kern.VERBRAUCH)
+        if w == 'fertig':
+            self._angaben_merken({k: self._vb.kwh()})
+            self._antw[_kern.VERBRAUCH_ID] = self._vb.text()
+        elif w == 'leer':
+            self._angaben_merken({k: None})
+            self._antw.pop(_kern.VERBRAUCH_ID, None)
+        self._vb_fertig = True
+        return await self._werte_weiter()
+
     def _preis_lage(self):
         """BOERSE_V1: Mittel und Spanne der gewaehlten Preis-Reihe, None = nichts zu fragen."""
         return _kern.preis_lage(self._Z, self._wahl.get(_kern.PREIS_ROLLE)) if _kern.BOERSE_FRAGE else None
@@ -2083,7 +2200,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
 
     def _helfer_art(self, k, wahl):
         """HELFER_DIREKT_V1 (22.12.2026, Klickprobe Haus 4), rein: bleibt die Pflicht k leer -- womit bildet die n\u00e4chste Seite sie? -> 'tag' | 'tag_wh' | 'netz' | 'akku' | None"""
-        hat = lambda a_: bool(helfer_quellen(self._Z, wahl, a_))
+        hat = lambda a_: bool(helfer_quellen(self._Z, wahl, a_, self._G))
         if not HELFER_FRAGE or {'pv.heute_kwh': 'tag', 'netz.w': 'netz'}.get(k, 'akku') in self._helfer_gefragt:
             return None
         if k == 'pv.heute_kwh':
@@ -2172,9 +2289,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 if HELFER_FRAGE:   # HELFER_FRAGE_V1: fehlt hier ein Wert, den ein Helfer bilden kann, erst fragen
                     H = {}
                     if 'pv.heute_kwh' in hier_ and not self._wahl.get('pv.heute_kwh') and 'tag' not in self._helfer_gefragt:
-                        H['tag_wh'] = helfer_quellen(self._Z, self._wahl, 'tag_wh')   # HELFER_V2: ein Tageszaehler in Wh ist der direkte Weg (nur umrechnen)
+                        H['tag_wh'] = helfer_quellen(self._Z, self._wahl, 'tag_wh', self._G)   # HELFER_V2: ein Tageszaehler in Wh ist der direkte Weg (nur umrechnen)
                         if not H['tag_wh']:
-                            H['tag'] = helfer_quellen(self._Z, self._wahl, 'tag')
+                            H['tag'] = helfer_quellen(self._Z, self._wahl, 'tag', self._G)
                     if 'netz.w' in hier_ and not self._wahl.get('netz.w') and 'netz' not in self._helfer_gefragt:
                         b_, e_ = helfer_quellen(self._Z, self._wahl, 'bezug'), helfer_quellen(self._Z, self._wahl, 'einsp')
                         if b_ and e_:
@@ -2442,53 +2559,56 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         if 'akku' in H and PLUS_VERLAUF and self._plus is None:   # PLUS_VERLAUF_V1: je Quelle das Vorzeichen aus dem Verlauf (unklar: die Frage bleibt)
             self._plus = await self._plus_lesen(H['akku'], self._wahl.get('akku.soc'))
         PL = self._plus or {}
-        if user_input is not None:
-            fehler.update({n_: 'waehlen' for a_, n_ in (('tag', H_TAG), ('tag_wh', H_TAG_WH), ('akku', H_AKKU)) if a_ in H and user_input.get(n_) is None})   # HELFER_VOR_V1: nie still uebergehen
-        if user_input is not None and not fehler:
-            try:
-                q = user_input.get(H_TAG)
-                if 'tag' in H and q in H['tag']:
-                    r = await _helfer.tageszaehler(self.hass, q, 'PV Erzeugung heute')
-                    self._wahl['pv.heute_kwh'] = r['entity']; self._helfer_neu.add(r['entity'])
-                q = user_input.get(H_TAG_WH)   # HELFER_V2
-                if 'tag_wh' in H and q in H['tag_wh']:
-                    r = await _helfer.tageszaehler(self.hass, q, 'PV Erzeugung heute', schon_taeglich=True)
-                    self._wahl['pv.heute_kwh'] = r['entity']; self._helfer_neu.add(r['entity'])
-                qb, qe = user_input.get(H_BEZUG), user_input.get(H_EINSP)
-                if 'netz' in H and qb is None:   # WAHL_OFFEN_V1: nie still uebergehen
-                    fehler[H_BEZUG] = 'waehlen'
-                elif 'netz' in H and qb in H['netz'][0]:
-                    if qe not in H['netz'][1] or qe == qb:
+        if user_input is None:
+            self._helfer_alt = {k_: (self._wahl.get(k_), self._norm_form.get(k_)) for a_ in H for k_ in HELFER_ROLLE.get(a_, ())}
+        else:   # HELFER_ERST_PRUEFEN_V1 (Pruefer 22.12.2026): erst alle Antworten, dann anlegen -- sonst bliebe der Zaehler stehen, zu dem der Mensch nach einem Fehler nebenan Nein sagt
+            fehler.update({n_: 'waehlen' for a_, n_ in (('tag', H_TAG), ('tag_wh', H_TAG_WH), ('netz', H_BEZUG), ('akku', H_AKKU)) if a_ in H and user_input.get(n_) is None})   # HELFER_VOR_V1: nie still uebergehen
+            qb, qe, paar = user_input.get(H_BEZUG), user_input.get(H_EINSP), None
+            if 'netz' in H and qb in H['netz'][0]:
+                if qe not in H['netz'][1] or qe == qb:
+                    fehler[H_EINSP] = 'einsp'
+                elif _kern.NORM_WAHL:   # NORM_WAHL_V1: Bezug minus Einspeisung als normierung im Entwurf -- in Home Assistant wird nichts angelegt
+                    paar = _kern.norm_wahl(self._KAT, 'netz.w', 'paar', [qb, qe])
+                    if paar[2]:
                         fehler[H_EINSP] = 'einsp'
-                    elif _kern.NORM_WAHL:   # NORM_WAHL_V1: Bezug minus Einspeisung als normierung im Entwurf -- in Home Assistant wird nichts angelegt
-                        eid_, form_, f_ = _kern.norm_wahl(self._KAT, 'netz.w', 'paar', [qb, qe])
-                        if f_:
-                            fehler[H_EINSP] = 'einsp'
-                        else:
-                            self._norm_form['netz.w'] = form_
-                            self._z_norm()
-                            self._wahl['netz.w'] = eid_
+            qa, plus = user_input.get(H_AKKU), user_input.get(H_PLUS)
+            if plus not in ('laden', 'entladen') and PL.get(qa) in ('laden', 'entladen'):   # PLUS_VERLAUF_V1: aus dem Verlauf erkannt, die Frage entfaellt
+                plus = PL[qa]
+            if 'akku' in H and qa in H['akku'] and plus not in ('laden', 'entladen'):
+                fehler[H_PLUS] = 'plus'
+        if user_input is not None and not fehler:
+            for k_, alt_ in self._helfer_alt.items():   # ein frueherer Anlauf, der mittendrin scheiterte, zaehlt nicht
+                for D_, w_ in zip((self._wahl, self._norm_form), alt_):
+                    if w_ is None:
+                        D_.pop(k_, None)
                     else:
-                        r = await _helfer.netto(self.hass, qb, qe, 'Netz Leistung')
-                        self._wahl['netz.w'] = r['entity']
-                q, plus = user_input.get(H_AKKU), user_input.get(H_PLUS)
-                if plus not in ('laden', 'entladen') and PL.get(q) in ('laden', 'entladen'):   # PLUS_VERLAUF_V1: aus dem Verlauf erkannt, die Frage entfaellt
-                    plus = PL[q]
-                if 'akku' in H and q in H['akku']:
-                    if plus not in ('laden', 'entladen'):
-                        fehler[H_PLUS] = 'plus'
-                    else:
-                        r = await _helfer.vorzeichen_teilen(self.hass, q, 'Hausakku', plus == 'laden')
-                        self._wahl['akku.lade_w'], self._wahl['akku.entlade_w'] = r['laden'], r['entladen']
+                        D_[k_] = w_
+            try:
+                for a_, n_ in (('tag', H_TAG), ('tag_wh', H_TAG_WH)):   # HELFER_V2: tag_wh ist schon ein Tageszaehler, nur in Wh
+                    q = user_input.get(n_)
+                    if a_ in H and q in H[a_]:
+                        r = await _helfer.tageszaehler(self.hass, q, 'PV Erzeugung heute', schon_taeglich=a_ == 'tag_wh')
+                        self._wahl['pv.heute_kwh'] = r['entity']; self._helfer_neu.add(r['entity'])
+                if paar is not None:
+                    self._norm_form['netz.w'] = paar[1]
+                    self._z_norm()
+                    self._wahl['netz.w'] = paar[0]
+                elif 'netz' in H and qb in H['netz'][0]:
+                    r = await _helfer.netto(self.hass, qb, qe, 'Netz Leistung')
+                    self._wahl['netz.w'] = r['entity']
+                if 'akku' in H and qa in H['akku']:
+                    r = await _helfer.vorzeichen_teilen(self.hass, qa, 'Hausakku', plus == 'laden')
+                    self._wahl['akku.lade_w'], self._wahl['akku.entlade_w'] = r['laden'], r['entladen']
             except _helfer.HelferFehler as x:
                 fehler['base'] = 'helfer'; ph['fehler'] = str(x)[:200]
             if not fehler:
                 self._helfer_gefragt |= set(H) | ({'tag'} if 'tag_wh' in H else set())
+                self._bestaetigt.update((k_,) for a_ in H for k_ in HELFER_ROLLE.get(a_, ()) if not self._wahl.get(k_))   # HELFER_NEIN_V1: "Nein, nichts anlegen" heisst wie zweimal leer: diesen Wert gibt es hier nicht
                 self._helfer = {}
                 self._Z = zustaende(self.hass); self._z_norm()   # NORM_WAHL_V1; die neuen Helfer gehoeren jetzt zu den Zustaenden (Pruefung der Wahl)
                 return await self._werte_weiter()
         S, T = {}, []
-        vor_ = {a_: _helfer_sicher(self._Z, H[a_]) for a_ in ('tag', 'tag_wh', 'akku') if a_ in H}
+        vor_ = {a_: _helfer_sicher(self._Z, H[a_], a_, self._wahl, self._G) for a_ in ('tag', 'tag_wh', 'akku') if a_ in H}
         if 'akku' in vor_ and PL.get(vor_['akku']) not in ('laden', 'entladen'):   # ohne sicheres Vorzeichen bleibt auch die Quelle offen
             vor_['akku'] = None
         bisher = set((self._stand or {}).get('plaetze') or ())   # Neu konfigurieren: das Haus laeuft heute ohne diesen Wert -- so steht es da
@@ -2517,7 +2637,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                       '**Netz: Leistung jetzt** zeigt vielleicht nur den Bezug, die Einspeisung steht daneben.')
                      + ' Ohne sie sieht die App deinen \u00dcberschuss nicht. Soll ich beide verrechnen (Plus = Bezug)?'
                      + ('' if klar_ else ' Nein, wenn der Wert beim Einspeisen selbst ins Minus geht.'))
-            S[vol.Required(H_BEZUG, default=H['netz'][0][0]) if klar_ else vol.Optional(H_BEZUG) if wahl_ else vol.Required(H_BEZUG, default=H_NEIN)] = selector.SelectSelector(selector.SelectSelectorConfig(
+            S[vol.Required(H_BEZUG, default=H_NEIN) if not wahl_ and 'netz' in bisher else vol.Required(H_BEZUG, default=H['netz'][0][0]) if klar_ else vol.Optional(H_BEZUG)] = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in H['netz'][0]] + [selector.SelectOptionDict(value=H_NEIN, label='Nein, so lassen' if wahl_ else 'Nein, nichts anlegen')],
                 mode=selector.SelectSelectorMode.DROPDOWN))
             S[vol.Optional(H_EINSP, description={'suggested_value': H['netz'][1][0]}) if wahl_ or klar_ else vol.Optional(H_EINSP)] = selector.SelectSelector(selector.SelectSelectorConfig(

@@ -136,6 +136,7 @@ class Lauf(object):
         self.ende = None
         self.anzeige = sa.Anzeige(stumm=True)   # SCHALT_TEST_V1: laut nur in der App (main)
         self.felder = {}   # UNVERAENDERT_TEST_V1: {entity: 'operation_mode' | 'temperature'} je Test, aus dem Block
+        self.stelljournal, self.stellweg_name, self.gelesen_zuletzt, self.eintraege = None, None, {}, {}   # STELLJOURNAL_V1
         self.erneuern = False   # ERNEUERN_V1: True nur mit --erneuern (der Motor der App setzt es fuer ein scharfes Geraet)
 
     # --- Lesen und Schreiben an der Entity ---
@@ -146,6 +147,11 @@ class Lauf(object):
         return te.ARTEN.get(eid.split('.', 1)[0])
 
     def lesen(self, eid):
+        r = self._lesen(eid)
+        self.gelesen_zuletzt[eid] = r   # STELLJOURNAL_V1: der Wert vor dem naechsten Stellen
+        return r
+
+    def _lesen(self, eid):
         z = self.ha.zustand(eid)
         if not isinstance(z, dict):
             raise IOError('Entity %s fehlt in HA' % eid)
@@ -178,7 +184,33 @@ class Lauf(object):
             return x is not None and y is not None and abs(x - y) <= max(1e-6, st / 2.0 - 1e-9)
         return a is not None and str(a) == str(b)
 
+    # --- STELLJOURNAL_V1: was der Test stellt, sieht der Nutzer in der App (der Motor nennt den Ordner in ES_STELLT; sonst stumm). Wirft nie. ---
+    def _journal(self, eid, wert, ok, fehler=None):
+        try:
+            if self.stelljournal is None or self.stellweg_name is None:
+                return
+            v = self.gelesen_zuletzt.get(eid) or {}
+            a = v.get('attr') or {}
+            f = self.felder.get(eid)
+            self.eintraege[eid] = self.stelljournal.eintrag(self.stellweg_name, 'ha', eid, f or ('kontakt' if self._art(eid) == 'schalter' else 'wert'), v.get('wert'), wert, ok=ok, fehler=fehler,
+                                                            name=a.get('friendly_name'), einheit='\u00b0C' if f == 'temperature' else a.get('unit_of_measurement'), test=True)
+        except Exception:   # noqa: BLE001
+            pass
+
+    def _nachlese(self, eid, ist):
+        i = self.eintraege.pop(eid, None)
+        if i is not None:
+            self.stelljournal.gelesen(i, ist)
+
     def schreiben(self, eid, wert):
+        try:
+            self._schreiben(eid, wert)
+        except Exception as x:
+            self._journal(eid, wert, False, rahmen.fehler_text(x, 80))
+            raise
+        self._journal(eid, wert, True)
+
+    def _schreiben(self, eid, wert):
         art, dom = self._art(eid), eid.split('.', 1)[0]
         f = self.felder.get(eid)
         if f is not None:   # UNVERAENDERT_TEST_V1
@@ -196,8 +228,10 @@ class Lauf(object):
         while True:
             ist = self.lesen(eid)['wert']
             if self.gleich(eid, ist, wert, attr):
+                self._nachlese(eid, ist)
                 return True, ist, self.uhr() - t0
             if self.uhr() - t0 >= ZURUECK_WARTE_S:
+                self._nachlese(eid, ist)
                 return False, ist, self.uhr() - t0
             self.schlaf(1.0)
 
@@ -1066,6 +1100,17 @@ def anzeige_fuer(argv):   # SCHALT_TEST_V1: laut nur, wenn der Motor der App den
     return sa.Anzeige(stumm=not (APP_MOTOR and os.environ.get('ES_MOTOR_URL') and '--ausfuehren' in argv))
 
 
+def journal_fuer(argv):   # STELLJOURNAL_V1: nur wenn der Motor der App den Test faehrt und den Ordner nennt
+    try:
+        o = os.environ.get('ES_STELLT')
+        if o and '--ausfuehren' in argv:
+            from basis import stelljournal
+            return stelljournal.Journal(o)
+    except Exception:   # noqa: BLE001
+        pass
+    return None
+
+
 def erneuern_aus(argv):   # ERNEUERN_V1: nur das Wort --erneuern schaltet es ein
     return '--erneuern' in argv
 
@@ -1087,6 +1132,7 @@ def main(argv):
     L.heim_treiber = _arg(argv, '--treiber-heim')   # APP_MOTOR_V1: None ohne Argument (Rechner)
     L.erneuern = erneuern_aus(argv)   # ERNEUERN_V1
     L.anzeige = anzeige_fuer(argv)   # SCHALT_TEST_V1
+    L.stelljournal, L.stellweg_name = journal_fuer(argv), _arg(argv, '--stellweg')   # STELLJOURNAL_V1
     if _arg(argv, '--zurueck'):
         return L.zurueck_aus(_arg(argv, '--zurueck'), '--ausfuehren' in argv)
     name, ding = _arg(argv, '--stellweg'), _arg(argv, '--ding')
@@ -1795,6 +1841,8 @@ MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot mach
 
 
 def _selbsttest_anzeige(chk, welt, GA, GF):   # SCHALT_TEST_V1: was die Oberflaeche waehrend des Tests und danach zeigt
+    journal_ = []
+
     def fahre(sw, g=None, vor=None, folgt=True):
         h, L, home = welt(eta_folgt=folgt)
         _s0 = h.setze
@@ -1829,6 +1877,9 @@ def _selbsttest_anzeige(chk, welt, GA, GF):   # SCHALT_TEST_V1: was die Oberflae
             Z.append(z)
             verlauf.append([e['stand'] for e in sa.lesen('\n'.join(Z))])
         L.anzeige = sa.Anzeige(aus=aus, um=lambda: '2026-12-22T08:00:00+01:00')
+        from basis import stelljournal as sj_   # STELLJOURNAL_V1
+        L.stelljournal, L.stellweg_name = sj_.Journal(home), sw
+        journal_.append((sj_, L.stelljournal.pfad))
         if vor:
             vor(h, L)
         del ZEILEN[:]
@@ -1849,6 +1900,15 @@ def _selbsttest_anzeige(chk, welt, GA, GF):   # SCHALT_TEST_V1: was die Oberflae
         chk('SCHALT_TEST_V1 %s: zu jeder Zeit laeuft hoechstens ein Schritt, der Plan steht vor dem ersten Schalten' % sw,
             all(v.count('laeuft') <= 1 for v in V) and max(len(v) for v in V[:4]) == n and any('laeuft' in v[1:] for v in V))
         chk('SCHALT_TEST_V1 %s: Klartext ohne Entity-Namen' % sw, not any(w in e['text'] for e in E for w in ('.test_', 'test.json', 'SCHRITT', 'unavailable')))
+    rc, E, V = fahre('heizkurve')
+    sj_, p_ = journal_[-1]   # STELLJOURNAL_V1: in der App steht, welche Entity der Test von wo nach wo gestellt hat und was sie danach meldete
+    v_ = sj_.vorgaenge(sj_.lesen([p_]), {'heizkurve': 'Heizkurve'})
+    chk('STELLJOURNAL_V1 Test Zahl: ein Vorgang, jeder Schritt mit Entity, vorher, gesetzt und nachgelesen; am Ende wieder der Ausgangswert (%s)' % v_,
+        len(v_) == 1 and v_[0]['art'] == 'test' and len(v_[0]['technik']) >= 2 and all(x['bestaetigt'] and '.' in x['ziel'] and x['vorher'] != 'nicht gelesen' for x in v_[0]['technik'])
+        and v_[0]['technik'][-1]['gesetzt'] == v_[0]['technik'][0]['vorher'])
+    fahre('ding_bad_hk')
+    v_ = sj_.vorgaenge(sj_.lesen([journal_[-1][1]]))
+    chk('STELLJOURNAL_V1 Test Schalter: beide Kontakte stehen da (%s)' % v_, len(v_) == 1 and len(set(x['ziel'] for x in v_[0]['technik'])) == 2)
     rc, E, V = fahre('heizkurve')
     T = [e['text'] for e in E]
     chk('SCHALT_TEST_V1 Zahl: Werte stehen im Text (%s)' % T[2:6], any('60' in t for t in T[2:4]) and any('70' in t for t in T) and T[-2] == 'Alles steht wieder wie vorher')

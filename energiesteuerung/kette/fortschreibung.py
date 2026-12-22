@@ -168,7 +168,8 @@ def lauf(bestand0, bedarf_kwh, t_aussen=None,
     voll = None if max_c is None else max(0.0, max_c - PUFFER_BASIS) * ZONEN * KWH_JE_K * groesse
     _abschlag_rest = {}
     r = {'bestand': [], 'stehverlust': [], 'abbrand': [], 'solar': [],
-         'bedarf': [], 'solar_brutto': [], 'solar_abschlag': []}
+         'bedarf': [], 'solar_brutto': [], 'solar_abschlag': [],
+         'solar_unten_c': []}   # SOLAR_BOILER_V1: gegen welche Temperatur der Kollektor hier gerechnet ist
 
     for h in range(n):
         t_p = t_aus_bestand(bestand / groesse)
@@ -197,6 +198,7 @@ def lauf(bestand0, bedarf_kwh, t_aussen=None,
         if gti_kwh is None:
             sol_brutto = solar_erste_stunde if h == 0 else 0.0
             sol_ab = 0.0
+            _unten = SOLAR_DT_UNTEN
         else:
             # Der Kollektor arbeitet gegen den KALTEN Ruecklauf: die Solarwendel
             # sitzt unten, nicht in der Puffermitte.
@@ -228,6 +230,7 @@ def lauf(bestand0, bedarf_kwh, t_aussen=None,
         r['solar'].append(sol)
         r['solar_brutto'].append(sol_brutto)
         r['solar_abschlag'].append(sol_ab)
+        r['solar_unten_c'].append(t_p - _unten)
         r['bedarf'].append(bed)
     return r
 
@@ -537,7 +540,7 @@ def selftest():
     pruef('Groesse 1 = ohne Angabe, Bit fuer Bit', _g1 == lauf(100.0, groesse=1.0, solar_groesse=1.0, solar_abschlag=SOLAR_ABSCHLAG_KWH_TAG, abbrand_kwh_h=ABBRAND_KWH_H, **_gb))
     _gk = dict(_gb, bedarf_kwh=[0.5] * 30)
     _g4 = lauf(25.0, groesse=0.25, solar_groesse=0.25, solar_abschlag=SOLAR_ABSCHLAG_KWH_TAG * 0.25, abbrand_kwh_h=ABBRAND_KWH_H * 0.25, **_gk)
-    pruef('ein Viertel von allem: jede Reihe ein Viertel', all(_nah(x, y / 4.0, 1e-9) for k in _g1 for x, y in zip(_g4[k], _g1[k])))
+    pruef('ein Viertel von allem: jede Reihe ein Viertel', all(_nah(x, y / (1.0 if k == 'solar_unten_c' else 4.0), 1e-9) for k in _g1 for x, y in zip(_g4[k], _g1[k])))
     pruef('kleiner Puffer, gleiche Temperatur: Stehverlust im selben Verhaeltnis', _nah(lauf(50.0, [0.0], groesse=0.5)['stehverlust'][0], 0.5 * lauf(100.0, [0.0])['stehverlust'][0], 1e-9))
     pruef('doppelte Flaeche: doppelter Bruttoertrag der ersten Stunde', _nah(lauf(100.0, [0.0], t_aussen=[10.0], gti_kwh=[0.8], solar_groesse=2.0)['solar_brutto'][0],
                                                                        2.0 * lauf(100.0, [0.0], t_aussen=[10.0], gti_kwh=[0.8])['solar_brutto'][0], 1e-9))

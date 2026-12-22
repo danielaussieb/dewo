@@ -101,7 +101,11 @@ def hohe_last(ha, E, jetzt, roh=None):
         for _, _, _, _, lst in reihen:
             for k, v in lst.items():
                 alle[k] = alle.get(k, 0.0) + v
-        netto = hl_abzug(alle, abzug)
+        if al.get('geschaetzt'):   # LADUNG_GELERNT_V1 (V158): eine geschaetzte Ladung ist hoechstens die Last, die jetzt schon laeuft -- nie die Sauna am Abend
+            jetzt_ = {k for _, _, v_, _, lst in reihen if v_ <= jetzt + dt.timedelta(seconds=1) for k in lst}
+            netto = dict({k: v for k, v in alle.items() if k not in jetzt_}, **hl_abzug({k: v for k, v in alle.items() if k in jetzt_}, abzug))
+        else:
+            netto = hl_abzug(alle, abzug)
         brutto = sum(alle.values()); offen_ges = sum(netto.values()); ab_ges = brutto - offen_ges
         zus = E.get('zusatz_last') or {}
         for k, v in netto.items():

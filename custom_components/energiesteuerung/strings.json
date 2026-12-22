@@ -103,6 +103,45 @@
         "title": "\u2600\ufe0f Solar panels: area {nr}",
         "description": "With these three numbers the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n\nLeaving it empty means: the app plans without solar power until you add it.\n\n{bisher}"
       },
+      "verbrauch": {
+        "title": "\ud83d\udd25 Heating consumption",
+        "description": "{pruefen}**How much has your heating used per year so far?** The figure is on your last annual bill or fuel bill. From it the app works out how much heat the house needs in cold weather. Leave out wood for a stove you keep using.\n\n{heute}",
+        "data": {
+          "menge": "Amount per year",
+          "einheit": "Unit",
+          "dusche": "Did it include the hot water?",
+          "stimmt": "Amount and unit are correct"
+        },
+        "data_description": {
+          "dusche": "It is heated differently now than at your last entry. Yes, if the heating also made the hot water during that time."
+        },
+        "sections": {
+          "noch": {
+            "name": "Another fuel",
+            "description": "For example oil and wood",
+            "data": {
+              "menge": "Amount per year",
+              "einheit": "Unit"
+            }
+          },
+          "unbekannt": {
+            "name": "Consumption unknown?",
+            "description": "Then living area and year of construction are enough.",
+            "data": {
+              "flaeche": "Living area in m\u00b2",
+              "baujahr": "Year of construction"
+            }
+          }
+        }
+      },
+      "verbrauch_stimmt": {
+        "title": "\ud83d\udd25 Is this about right?",
+        "description": "{text}",
+        "menu_options": {
+          "verbrauch_ja": "Yes, use it",
+          "verbrauch": "Change"
+        }
+      },
       "abschluss": {
         "title": "\u2705 Finish",
         "description": "{zusammenfassung}\n\n{pruefung}\n\n{hinweise}\n\n{vorzeichen}\n\n\u201cSubmit\u201d saves the draft; it is taken over in a separate step."
@@ -173,7 +212,8 @@
       "akku_hart": "Please enter the size of the battery (data sheet or the manufacturer\u2019s app), for example 10.",
       "prognose_offen": "Please choose a source.",
       "prognose_nein": "This sensor does not fit (see above). Please choose another one or clear the field.",
-      "waehlen": "Your answer is still missing here."
+      "waehlen": "Your answer is still missing here.",
+      "verbrauch": "{satz}"
     },
     "abort": {
       "neustart": "Energy control {neu} is installed, but Home Assistant is still running {geladen}. Please restart Home Assistant (Settings \u2192 System \u2192 Restart) and open the setup again.",
@@ -500,6 +540,7 @@
         "description": "What do you want to change?",
         "menu_options": {
           "anlage_wert": "\ud83d\udd01 Swap a sensor",
+          "anlage_verbrauch": "\ud83d\udd25 Heating consumption",
           "anlage_angaben": "\ud83d\udd22 Details of the house",
           "anlage_prognose": "\u2600\ufe0f Solar forecast",
           "anlage_dach": "\u2600\ufe0f Solar panels",
@@ -508,6 +549,7 @@
         },
         "menu_option_descriptions": {
           "anlage_wert": "A reading comes from another sensor from now on",
+          "anlage_verbrauch": "Oil, gas, wood or electricity per year \u2013 the app derives the heat demand from it",
           "anlage_angaben": "Electricity price, consumption, hot water and other numbers",
           "anlage_prognose": "Which forecast the app uses \u2013 and your panels: power, tilt, direction",
           "anlage_dach": "Power, tilt and direction \u2013 for the app's own solar forecast",
@@ -548,6 +590,45 @@
       "anlage_dach": {
         "title": "\u2600\ufe0f Solar panels: area {nr}",
         "description": "With these three numbers the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n\nClearing an area completely means: it does not exist.\n\n{bisher}"
+      },
+      "anlage_verbrauch": {
+        "title": "\ud83d\udd25 Heating consumption",
+        "description": "{pruefen}**How much has your heating used per year so far?** The figure is on your last annual bill or fuel bill. From it the app works out how much heat the house needs in cold weather. Leave out wood for a stove you keep using.\n\n{heute}",
+        "data": {
+          "menge": "Amount per year",
+          "einheit": "Unit",
+          "dusche": "Did it include the hot water?",
+          "stimmt": "Amount and unit are correct"
+        },
+        "data_description": {
+          "dusche": "It is heated differently now than at your last entry. Yes, if the heating also made the hot water during that time."
+        },
+        "sections": {
+          "noch": {
+            "name": "Another fuel",
+            "description": "For example oil and wood",
+            "data": {
+              "menge": "Amount per year",
+              "einheit": "Unit"
+            }
+          },
+          "unbekannt": {
+            "name": "Consumption unknown?",
+            "description": "Then living area and year of construction are enough.",
+            "data": {
+              "flaeche": "Living area in m\u00b2",
+              "baujahr": "Year of construction"
+            }
+          }
+        }
+      },
+      "anlage_verbrauch_stimmt": {
+        "title": "\ud83d\udd25 Is this about right?",
+        "description": "{text}",
+        "menu_options": {
+          "anlage_verbrauch_ja": "Yes, use it",
+          "anlage_verbrauch": "Change"
+        }
       },
       "aus": {
         "title": "Devices are switching on their own right now",
@@ -628,7 +709,8 @@
       "waehlen": "Your answer is still missing here.",
       "braucht_messung": "Without a power reading the app cannot tell when the device has finished. If your plug does not measure: close this window, start again and pick \u201cNur empfehlen\u201d (recommend only).",
       "watt": "That would be very little. Please enter watts, for example 3500 instead of 3.5.",
-      "freigabe_selbst": "This is the switch of the device itself. It is off while the device is not running, so it would never start. Please pick another one or leave it empty."
+      "freigabe_selbst": "This is the switch of the device itself. It is off while the device is not running, so it would never start. Please pick another one or leave it empty.",
+      "verbrauch": "{satz}"
     },
     "abort": {
       "erledigt": "{text}",

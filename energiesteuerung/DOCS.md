@@ -36,19 +36,20 @@
   pr&uuml;ft sie frisch: eingerichtet, Steller &bdquo;eigen&ldquo;, Schl&uuml;ssel des Motors da, &bdquo;nach Plan&ldquo; auf der Seite und der eigene
   Rechner (`stuetze_von`) stellt ihn nicht (keine Antwort z&auml;hlt wie &bdquo;stellt&ldquo;). Geschrieben wird nur &uuml;ber das Schreibtor.
   Den Stand je Stellweg liefert die App unter `:8772/lesetor/datei/stellwege`.
-- **Lerner im Schatten** (neu in 0.9.0, nur mit `stuetze_von`): Modell, Lernen und Grundlast des eigenen Rechners rechnen in der App
+- **Lerner im Schatten** (neu in 0.9.0; ohne eigenen Rechner die Grundlast seit 0.13.0, Modell und Lernen seit 0.44.0): Modell, Lernen und Grundlast rechnen in der App
   mit &ndash; in einem eigenen Ordner, ohne zu stellen und ohne etwas an Home Assistant zu melden. Das Modell l&auml;uft t&auml;glich 09:41, das
   Lernen 02:56, die Grundlast jede Minute &ndash; immer erst nach den Stellern und mit begrenzter Zeit: ein Tageslauf endet vor dem n&auml;chsten
   Viertel, die Grundlast vor dem Ende ihrer Minute, sonst f&auml;llt sie in dieser Minute aus. Dauert ein Tageslauf
   l&auml;nger als eine Minute, setzen die Minutenl&auml;ufe (Zusatzakku, Wecker, Probe der Anmeldung) so lange aus, h&ouml;chstens drei Minuten;
   die Takte alle 5 und 15 Minuten fallen dadurch nicht aus. In den Minuten des Planers l&auml;uft die Grundlast nicht. Der Ordner der Lerner hat eine eigene
-  Gr&ouml;&szlig;engrenze (400 MB); wird sie &uuml;berschritten, ruhen nur die Lerner. Modell und Lernen brauchen einmal das Paket `kern_paket.tar` im Konfigurationsordner der App
-  (das Werkzeug des eigenen Rechners baut und legt es ab; &auml;lter als 36 Stunden wird es abgelehnt). Stand und Ergebnis:
+  Gr&ouml;&szlig;engrenze (400 MB); wird sie &uuml;berschritten, ruhen nur die Lerner. Ohne eigenen Rechner beginnen Modell und Lernen am ersten Tag von selbst und von null. Mit eigenem
+  Rechner brauchen sie einmal das Paket `kern_paket.tar` im Konfigurationsordner der App, damit das dort Gelernte mitkommt
+  (das Werkzeug des Rechners baut und legt es ab; &auml;lter als 36 Stunden wird es abgelehnt). Stand und Ergebnis:
   `:8772/lesetor/datei/kern_status`, `kern_parameter`, `kern_lernen`, `kern_grundlast`.
 - **Zur&uuml;cksetzen** (neu in 0.9.0): eine Datei `ruecksetzen.json` im Konfigurationsordner der App mit
   `{"fassung": "RUECKSETZEN_V1", "kennung": "<frei, je Auftrag neu>", "was": ["kern_paket"]}` (oder `"gruppe_uebernahme"`, oder beide)
   wird beim n&auml;chsten Start der App einmal ausgef&uuml;hrt; dieselbe Kennung wirkt kein zweites Mal. `kern_paket` entfernt den Ordner der
-  Lerner samt eingelesenem Paket (ein neues Paket wird beim selben Start eingelesen). `gruppe_uebernahme` erlaubt eine neue einmalige
+  Lerner samt eingelesenem Paket (ein neues Paket wird beim selben Start eingelesen; ohne eigenen Rechner und ohne Paket lernt die App danach von null). `gruppe_uebernahme` erlaubt eine neue einmalige
   &Uuml;bernahme der Zust&auml;nde von Hausakku und Ladeziel &ndash; nur, wenn der eigene Rechner beide gerade selbst stellt; sonst lehnt die
   App ab und sagt warum. Das Ergebnis steht in der Auskunft (`kern_status`, `stellwege`).
 - **Laufende Hilfsprogramme schreiben** (neu in 0.10.0, nur mit `stuetze_von`): K&auml;lte-Vorschau, Tibber-Preise, Poll-W&auml;chter,
@@ -200,15 +201,28 @@ einem Standort ohne eigenen Rechner, siehe unten). Dazu je Art des Standorts:
 
 ## Daten aus dem Internet
 
-Die App holt zwei Dinge selbst, und nur, wenn dein Zuhause sie braucht und Home Assistant sie nicht liefert:
+Die App holt drei Dinge selbst, und nur, wenn dein Zuhause sie braucht. Solar-Prognose und B&ouml;rsenstrompreis nur, wenn Home Assistant sie nicht liefert:
 
 - **Solar-Prognose** von [Open-Meteo](https://open-meteo.com/) (CC BY 4.0): nur wenn du in der Einrichtung deine Solarmodule eintr&auml;gst. Du kannst stattdessen eine eigene Prognose-Entit&auml;t w&auml;hlen; deine Wahl geht immer vor. Gesendet werden der
   Ort aus Home Assistant, gerundet auf etwa einen Kilometer, und Neigung und Richtung der Module; je Dach eine Abfrage pro Stunde.
 - **B&ouml;rsenstrompreis** von [Energy-Charts](https://www.energy-charts.info/) des Fraunhofer ISE (Daten: Bundesnetzagentur | SMARD.de, CC BY 4.0): nur bei einem
   dynamischen Tarif, dessen Preis die App selbst holen soll. In der Einrichtung zeigt sie ihn dir dazu schon vorher. Nur f&uuml;r Deutschland und Luxemburg. Gesendet werden nur das Datum und die Preiszone.
+- **Preisvorhersage** von [EPEX Predictor](https://github.com/b3nn0/epexpredictor): nur bei einem dynamischen Tarif. Die B&ouml;rse nennt die Preise nur bis morgen; f&uuml;r die Tage
+  danach sch&auml;tzt der Dienst sie aus dem Wetter. Echte Preise gehen immer vor. Gesendet werden nur die Preiszone, der Tag und die Zahl der Stunden, alle drei Stunden, nach einem Fehlschlag
+  fr&uuml;hestens nach einer halben Stunde.
+  Die App vergleicht jeden Tag die Vorhersage mit den echten Preisen. Trifft sie &uuml;ber mehrere Tage schlechter als &bdquo;so wie am letzten bekannten Tag&ldquo; oder f&auml;llt der
+  Dienst l&auml;nger als 26 Stunden aus, plant die App mit dem letzten bekannten Tag. Abschalten kannst du sie unter &bdquo;Konfigurieren&ldquo; bei den Zielen.
+  Bei einem festen Tarif holt die App nichts. Folgt dein Preis nicht genau der B&ouml;rse, etwa mit g&uuml;nstigem Nachttarif, verwirft sie die Vorhersage und fragt nur zweimal am Tag
+  nach. Es gibt sie f&uuml;r Deutschland, Luxemburg, &Ouml;sterreich, Belgien, die Niederlande, Frankreich und Spanien.
 
 F&auml;llt ein Dienst aus, gelten die schon geladenen Strompreise weiter, solange sie reichen (h&ouml;chstens bis zum Ende des letzten bekannten Tages), die Solar-Prognose
 noch vier Stunden. Den Grund nennt die Auskunft.
+
+## Wenn die Solar-Prognose dauerhaft zu hoch liegt
+
+Schatten, Schnee oder falsch eingetragene Module: Die App vergleicht jeden Tag die Prognose vom Vorabend mit dem, was deine Anlage wirklich erzeugt hat. Aus den
+letzten sieben vollen Tagen bildet sie einen Faktor und plant mit entsprechend weniger Sonne. Das beginnt nach drei vollen Tagen. Nach oben korrigiert sie nie.
+Wechselst du die Prognose oder &auml;nderst du die Module, lernt sie neu. Regelt dein Wechselrichter die Anlage oft herunter (Nulleinspeisung), rechnet sie mit etwas zu wenig Sonne.
 
 ## Update und R&uuml;ckweg
 

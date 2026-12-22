@@ -240,6 +240,7 @@ class EvccGeraet(object):
             return False, 'DELETE gescheitert (%s) -- der Modus verfaellt nach 60 s von selbst; Ruhe %.0f s' % (rahmen.fehler_text(e, 80), FOLGE_RUHE_S)
         if code != 200:
             return False, 'DELETE HTTP %s -- der Modus verfaellt nach 60 s von selbst; Ruhe %.0f s' % (code, FOLGE_RUHE_S)
+        self._freigegeben(zustand.get('evcc_modus'))
         zustand['evcc_modus'] = None
         return True, 'geloescht -- evcc befiehlt der Batterie selbst wieder normal; Ruhe %.0f s' % FOLGE_RUHE_S
 
@@ -516,6 +517,19 @@ class EvccGeraet(object):
         return True, text
 
     def schreiben(self, soll, ist, zustand):
+        w, self.gestellt = {'ok': False, 'fehler': 'abgebrochen'}, []
+        try:   # STELLJOURNAL_V1: die Akku-Betriebsart, die gelten soll; dasselbe erneuert (Frist 60 s) ist keine Aenderung
+            w = self._schreiben_spur(soll, ist, zustand)
+            return w
+        finally:
+            vor_ = (ist or {}).get('ext')
+            self.gestellt = [{'ziel': 'batteryMode', 'feld': 'batteriemodus', 'vorher': 'normal' if vor_ in _NICHT_GESETZT else vor_, 'gesetzt': self.modus_fuer(soll['wort']),
+                              'fehler': None if w.get('ok') else str(w.get('fehler'))[:80]}] + self.gestellt
+
+    def _freigegeben(self, unser, fehler=None):   # STELLJOURNAL_V1: unser Modus ist zurueckgenommen
+        self.gestellt = (getattr(self, 'gestellt', None) or []) + [{'ziel': 'batteryMode', 'feld': 'batteriemodus', 'vorher': unser, 'gesetzt': 'normal', 'fehler': fehler, 'frei': True}]
+
+    def _schreiben_spur(self, soll, ist, zustand):
         gesendet = []
         if not FREI_BUDGET:
             return self._schreiben(soll, ist, zustand, gesendet)
@@ -702,6 +716,7 @@ class EvccGeraet(object):
         code, _t = self._senden('DELETE', '/api/batterymode', 'Heilung: Modus ohne Frist', gesendet)
         if code != 200:
             return {'ok': False, 'fehler': 'DELETE HTTP %s' % code, 'gesendet': gesendet}
+        self._freigegeben(unser)
         zustand['evcc_modus'] = None
         zustand.pop('evcc_abgelaufen', None)
         ok, dauer, bm, _e = self._warte_takt(pre.get('batteryMode'))
@@ -725,7 +740,9 @@ class EvccGeraet(object):
             return {'ok': True, 'gesendet': gesendet, 'text': 'evcc traegt nicht mehr unseren Modus (%s) -- nichts geloescht' % ext}
         code, text = self._senden('DELETE', '/api/batterymode', 'geordnetes Beenden', gesendet)
         if code != 200:
+            self._freigegeben(unser, 'HTTP %s' % code)
             return {'ok': False, 'fehler': 'DELETE HTTP %s' % code, 'gesendet': gesendet}
+        self._freigegeben(unser)
         zustand['evcc_modus'] = None
         return {'ok': True, 'gesendet': gesendet}
 
@@ -1220,6 +1237,7 @@ class EvccLadepunkte(object):
 
     def schreiben(self, soll, ist, zustand):
         gesendet, fehler = [], []
+        self.gestellt, L_ = [], (ist or {}).get('roh') or {}   # STELLJOURNAL_V1
         for nr, m in sorted(self._ziel.items()):
             if m not in LP_SENDBAR:   # EVCC_LADEPUNKTE_V1: nie off, nie ein unbekannter Modus -- auch wenn _ziele sich irrt
                 fehler.append('Ladepunkt %s: Modus %r nicht sendbar' % (nr, m)); continue
@@ -1233,8 +1251,11 @@ class EvccLadepunkte(object):
                 zustand['lp'][nr]['wir'] = LP_LADEN if m == LP_LADEN else None
                 zustand['lp'][nr].pop('gesendet', None)
                 gesendet.append('%s->%s' % (nr, m))
+                f_ = None
             except Exception as e:
-                fehler.append('Ladepunkt %s: %s' % (nr, rahmen.fehler_text(e, 80)))
+                f_ = rahmen.fehler_text(e, 80)
+                fehler.append('Ladepunkt %s: %s' % (nr, f_))
+            self.gestellt.append({'ziel': 'Ladepunkt %s' % nr, 'feld': 'modus', 'name': (L_.get(nr) or {}).get('titel'), 'vorher': (L_.get(nr) or {}).get('modus'), 'gesetzt': m, 'fehler': f_})
         self.speichern()
         return {'ok': not fehler, 'gesendet': bool(gesendet), 'text': ', '.join(gesendet), 'fehler': ' . '.join(fehler) or None}
 
@@ -1515,6 +1536,7 @@ class EvccRahmen(object):
         z['gesendet_seit'] = round(float(self.uhr()), 3)   # RAHMEN_WAECHTER_V1: verliert sich die Antwort, ist das der Lauf
         self.speichern()
         gesendet, fehler, ok_ = [], [], {}
+        self.gestellt = []   # STELLJOURNAL_V1
         for k, _feld, pfad in RAHMEN_FELDER:
             if k not in self._ziel:
                 continue
@@ -1527,8 +1549,11 @@ class EvccRahmen(object):
                     raise RuntimeError('HTTP %s, Antwort %s' % (c, txt[:60]))
                 gesendet.append('%s->%.0f' % (k, v))
                 ok_[k] = float(round(v))
+                f_ = None
             except Exception as e:
-                fehler.append('%s: %s' % (k, rahmen.fehler_text(e, 80)))
+                f_ = rahmen.fehler_text(e, 80)
+                fehler.append('%s: %s' % (k, f_))
+            self.gestellt.append({'ziel': _feld, 'feld': k, 'vorher': (getattr(self, '_roh', None) or {}).get(k), 'gesetzt': float(round(v)), 'fehler': f_})
         if not fehler:
             z.pop('gesendet', None)
             z.pop('gesendet_seit', None)
@@ -1615,12 +1640,24 @@ def _schalt_test():   # SCHALT_TEST_V1
     return t_
 
 
+def _test_journal(sw):   # STELLJOURNAL_V1: der Motor nennt den Ordner (ES_STELLT); am Rechner und im Selbsttest ohne: stumm
+    o_ = os.environ.get('ES_STELLT')
+    try:
+        if o_:
+            from basis import stelljournal as sj
+            return rahmen.journal_zeilen(sj.Journal(o_), os.environ.get('ES_STELLT_NAME') or sw, test=True)
+    except Exception:   # noqa: BLE001
+        pass
+    return lambda L, gelesen: None
+
+
 def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=None, sperre_ordner=None, jetzt=None, stellweg='evcc_rahmen', zeige=None):
     """EVCC_RAHMEN_V1 Stellweg-Test: lesen, (nur mit ausfuehren) die Reserve um 100 W anheben, zuruecklesen, den alten Wert zuruecksetzen
     (immer, auch nach einem Fehler oder SIGTERM), zuruecklesen. Nur ohne evcc-Optimierer. RAHMEN_APP_V1: sperre_ordner -> test.json (der scharfe Treiber
     pausiert, ERNEUERN_WARTE_S gewartet); bericht = Ordner: <stempel>_<stellweg>_bericht.json (STELLWEG_TEST_V1, steller eigen; nur nach einem ausgefuehrten
     Test). -> {'ok', 'schritte', 'grund', 'bericht'}. Wirft nie."""
     s = []
+    jr_ = _test_journal(stellweg or 'evcc_rahmen')
     a_ = _anzeige(zeige)   # SCHALT_TEST_V1: je Schritt eine Zeile fuer die Oberflaeche
     a_.plan([('lesen', 'Heutige Werte lesen')] + ([('pause', 'Steuerung des Rahmens anhalten')] if sperre_ordner and RAHMEN_APP else [])
             + [('heben', 'Reserve kurz um 100 W anheben und nachlesen'), ('zurueck', 'Zur\u00fcck auf den alten Wert und nachlesen'), ('bericht', 'Ergebnis speichern')])
@@ -1683,6 +1720,7 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
         gestellt = True
         w = g.schreiben({'wort': 'rahmen'}, {'roh': ist}, z)
         r = g.zuruecklesen({}, z) if w.get('ok') else {'ok': False, 'fehler': w.get('fehler')}
+        jr_(g.gestellt, r.get('ok'))
         s.append('Reserve +100 W: %s' % ('zurueckgelesen' if r.get('ok') else 'FEHLER ' + str(r.get('fehler'))))
         a_.fertig('heben', r.get('ok'), ('Reserve auf %.0f W gestellt und nachgelesen' if r.get('ok') else 'Reserve sollte auf %.0f W, der Wert kam nicht an') % (ist['residual'] + 100))
         if not r.get('ok'):
@@ -1702,6 +1740,7 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
                 g._ziel, g._roh = {'residual': ist['residual']}, dict(ist, residual=ist['residual'] + 100)
                 w = g.schreiben({'wort': 'frei'}, {}, z)
                 r = g.zuruecklesen({}, z) if w.get('ok') else {'ok': False, 'fehler': w.get('fehler')}
+                jr_(g.gestellt, r.get('ok'))
             except Exception as ex:
                 r = {'ok': False, 'fehler': rahmen.fehler_text(ex, 120)}
             s.append('Reserve %.0f W zurueck: %s' % (ist['residual'], 'zurueckgelesen' if r.get('ok') else 'FEHLER ' + str(r.get('fehler'))))
@@ -1755,6 +1794,7 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
     ausfuehren: now senden, zuruecklesen, off senden (IMMER, auch nach einem Fehler), zuruecklesen. bericht = Ordner: <stempel>_sg_ready_bericht.json
     (STELLWEG_TEST_V1, steller evcc; nur nach einem ausgefuehrten Test). -> {'ok', 'schritte', 'grund', 'bericht'}. Wirft nie."""
     s, grund, gestellt, nr = [], None, False, None
+    jr_ = _test_journal(os.path.basename(sperre_ordner) if sperre_ordner else 'sg_ready')
     a_ = _anzeige(zeige)   # SCHALT_TEST_V1
     a_.plan([('lesen', 'Heutigen Stand der W\u00e4rmepumpe lesen')] + ([('pause', 'Steuerung der W\u00e4rmepumpe anhalten')] if sperre_ordner and ERNEUERN_EVCC else [])
             + [('an', 'Freigabe kurz einschalten und nachlesen'), ('aus', 'Freigabe wieder ausschalten und nachlesen'), ('bericht', 'Ergebnis speichern')])
@@ -1770,19 +1810,31 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
         return g._lp(g._state())[1].get('mode')
 
     def senden(m):
-        c, txt = g.http('POST', '%s/api/loadpoints/%d/mode/%s' % (g.url, nr, m), g._rest())
+        try:
+            c, txt = g.http('POST', '%s/api/loadpoints/%d/mode/%s' % (g.url, nr, m), g._rest())
+        except Exception:   # STELLJOURNAL_V1: ohne Antwort weiss niemand, was jetzt gilt
+            jr_([dict(zeile_, vorher=vor_[0], gesetzt=m, fehler='keine Antwort von evcc')], False)
+            vor_[0] = None
+            raise
         if c != 200 or json.loads(txt) != m:
+            jr_([dict(zeile_, vorher=vor_[0], gesetzt=m, fehler='HTTP %s' % c)], False)
             raise RuntimeError('HTTP %s, Antwort %s' % (c, str(txt)[:60]))
 
     def folgt(m):
+        ok = False
         for _ in range(4):
             schlaf(LESE_NACHLAUF_S / 3.0)
             if modus() == m:
-                return True
-        return False
+                ok = True
+                break
+        jr_([dict(zeile_, vorher=vor_[0], gesetzt=m, fehler=None)], ok)   # STELLJOURNAL_V1
+        vor_[0] = m
+        return ok
+    vor_, zeile_ = ['off'], {'ziel': 'Ladepunkt', 'feld': 'modus'}
     try:
         st = g._state()
         nr, lp = g._lp(st)
+        zeile_['ziel'] = 'Ladepunkt %d' % nr
         s.append('gelesen: Waerme-Ladepunkt %d (%s), Modus %s' % (nr, str(lp.get('title') or '-')[:40], lp.get('mode')))
         if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', '') or lp.get('optimizerControlled'):
             a_.scheitert('Die Ladesteuerung (evcc) plant selbst (Optimierer an) \u2013 dort erst ausschalten')
@@ -2131,11 +2183,13 @@ class EvccWaerme(EvccRahmen):
         z['gesendet'] = m
         z['gesendet_seit'] = self.uhr()
         self.speichern()
+        self.gestellt = [{'ziel': 'Ladepunkt %d' % self._nr, 'feld': 'modus', 'vorher': ((ist or {}).get('roh') or {}).get('modus'), 'gesetzt': m, 'fehler': None}]   # STELLJOURNAL_V1
         try:
             c, txt = self.http('POST', '%s/api/loadpoints/%d/mode/%s' % (self.url, self._nr, m), self._rest())
             if c != 200 or json.loads(txt) != m:
                 raise RuntimeError('HTTP %s, Antwort %s' % (c, txt[:60]))
         except Exception as e:
+            self.gestellt[0]['fehler'] = rahmen.fehler_text(e, 80)
             return {'ok': False, 'gesendet': False, 'text': '', 'fehler': 'Modus %s: %s' % (m, rahmen.fehler_text(e, 80))}
         z.pop('gesendet', None)
         z.pop('gesendet_seit', None)
@@ -2727,6 +2781,30 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
     bo = tempfile.mkdtemp(dir=tmp)
     r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=f.http, schlaf=f.schlaf, jetzt=lambda: t)
     B = rahmen.json_lesen(r['bericht'])[0] if r.get('bericht') else {}
+    os.environ['ES_STELLT'], os.environ['ES_STELLT_NAME'] = bo, 'sg_ready'   # STELLJOURNAL_V1
+    try:
+        waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, http=f.http, schlaf=f.schlaf)
+        f_ = _RahmenAttrappe(residual=200.0)
+        os.environ.pop('ES_STELLT_NAME')
+        rahmen_stellweg_test('http://127.0.0.1:7070', True, http=f_.http, schlaf=f_.schlaf)
+    finally:
+        os.environ.pop('ES_STELLT', None)
+        os.environ.pop('ES_STELLT_NAME', None)
+    from basis import stelljournal as sj_
+    Z_ = [(x_['sw'], x_['ziel'], x_['vorher'], x_['gesetzt'], x_.get('gelesen'), x_.get('test')) for x_ in sj_.lesen([os.path.join(bo, sj_.DATEI)])]
+    f.post[2:] = []
+    chk('W14e STELLJOURNAL_V1: die Tests schreiben mit, was sie in evcc stellen (%s)' % Z_, Z_ == [
+        ('sg_ready', 'Ladepunkt 2', 'off', 'now', 'now', True), ('sg_ready', 'Ladepunkt 2', 'now', 'off', 'off', True),
+        ('evcc_rahmen', 'residualPower', 200.0, 300.0, 300.0, True), ('evcc_rahmen', 'residualPower', 300.0, 200.0, 200.0, True)])
+    ge_ = EvccGeraet.__new__(EvccGeraet)   # STELLJOURNAL_V1: die Ruecknahme unseres Akku-Modus steht im Journal, auch die gescheiterte; fremder Modus nicht
+    ge_._state = lambda: {'batteryModeExternal': 'hold'}
+    R_ = []
+    for c_, u_ in ((200, 'hold'), (500, 'hold'), (200, 'charge')):
+        ge_.gestellt = []
+        ge_._senden = lambda *a, c_=c_: (c_, '')
+        ge_.beenden({'evcc_modus': u_})
+        R_.append([(x_['vorher'], x_['gesetzt'], x_['fehler']) for x_ in ge_.gestellt])
+    chk('W14f STELLJOURNAL_V1: Ruecknahme des Akku-Modus (%s)' % R_, R_ == [[('hold', 'normal', None)], [('hold', 'normal', 'HTTP 500')], []])
     chk('W14b ausgefuehrt: now, off, Bericht bestanden steller evcc (%s, %s)' % (f.post, r.get('grund')),
         r['ok'] is True and f.post == [(2, 'now'), (2, 'off')] and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('steller') == 'evcc'
         and B.get('stellweg') == 'sg_ready' and B.get('ergebnis') == 'bestanden')

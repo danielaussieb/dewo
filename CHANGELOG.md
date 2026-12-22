@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.41.0 (Integration) und 0.44.0 (App)
+
+- **Verbrauch der Heizung:** Plant die App deine Heizung mit, fragt die Einrichtung, wie viel die Heizung bisher im Jahr verbraucht hat, in der Einheit deiner Rechnung: Gas, &Ouml;l, Pellets, Holz, Fernw&auml;rme oder Strom der W&auml;rmepumpe. Wohnfl&auml;che und Baujahr gehen auch. Die App rechnet daraus, wie viel W&auml;rme das Haus bei K&auml;lte braucht, und fragt vorher, ob das stimmt. Kennt Home Assistant deinen Gasz&auml;hler, schl&auml;gt sie die Zahl selbst vor. Sp&auml;ter &auml;nderbar unter &bdquo;Konfigurieren &rarr; Anlage &auml;ndern &rarr; Verbrauch der Heizung&ldquo;.
+- **Nichts Falsches vorgew&auml;hlt:** Als Erzeugung deiner Module steht nur noch ein Z&auml;hler da, der sie beim Namen nennt, nie die Einspeisung aus dem Stromz&auml;hler.
+- **&bdquo;Nein, nichts anlegen&ldquo; gilt:** Lehnst du einen Helfer ab, geht die Einrichtung weiter und l&auml;sst sich &uuml;bernehmen.
+- **Panasonic-W&auml;rmepumpen:** Ob der Verdichter l&auml;uft, liest die Einrichtung jetzt aus dem richtigen Wert.
+- **Zeitstrahl klarer:** Links steht je Zeile der Wert und was gerade passiert, zum Beispiel ob der Akku l&auml;dt oder gesperrt ist. Gemessenes ist durchgezogen, Geplantes gestrichelt und blasser. Preise, die noch nicht feststehen, sind als &bdquo;gesch&auml;tzt&ldquo; erkennbar.
+- **Je Ger&auml;t zuletzt, jetzt und geplant:** Unter dem Diagramm hat jedes Ger&auml;t eine Zeile mit einem Zeitband. Ganz oben steht, ob alles in Ordnung ist, und wenn nicht, was du tun kannst.
+- **Was die App geregelt hat:** Unter &bdquo;Fr&uuml;here Tage&ldquo; steht jede &Auml;nderung mit Uhrzeit, altem und neuem Wert und der Antwort des Ger&auml;ts. Dasselbe steht im Fenster einer Kachel unter &bdquo;Zuletzt gestellt&ldquo;.
+- **Was die App gelernt hat:** Du siehst die gelernten Werte, die Messungen dahinter und was der Plan daraus macht. Einen Tag, der nicht passt, oder ein Ger&auml;t, das es nicht mehr gibt, nimmst du dort heraus und jederzeit wieder hinein.
+- **Preise hinter den bekannten Tagen:** Bei einem dynamischen Tarif rechnet die App mit einer Preisvorhersage aus Wetter und Verbrauch, statt den letzten bekannten Tag zu wiederholen. Trifft die Vorhersage schlechter, nimmt sie wieder die Wiederholung. Abschalten geht unter &bdquo;Konfigurieren&ldquo; bei den Zielen.
+- **Autos am Ladekabel:** Nach zwei Ladungen sch&auml;tzt die App, wie lange das Laden noch dauert, und plant darum herum. Teilen sich zwei Autos eine Wallbox, sagt sie, wann Umstecken lohnt.
+- **Vom Ladekabel zur Wallbox:** Kommt sp&auml;ter eine Wallbox dazu, fragt &bdquo;Neu konfigurieren&ldquo; die Werte des Autos neu ab.
+
 ## 1.40.0 (Integration) und 0.43.0 (App)
 
 - **Neue Fragen zum Haus:** Die Einrichtung fragt in Alltagssprache, was bei dir heizt und Strom macht, und zeigt danach ein Bild deines Hauses, so wie die App es versteht. Was nicht stimmt oder fehlt, sagst du dort.

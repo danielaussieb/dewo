@@ -103,6 +103,45 @@
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
         "description": "Mit diesen drei Angaben rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, flach 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n\nLeer lassen hei\u00dft: Die App plant ohne Sonnenstrom, bis du es nachtr\u00e4gst.\n\n{bisher}"
       },
+      "verbrauch": {
+        "title": "\ud83d\udd25 Verbrauch der Heizung",
+        "description": "{pruefen}**Wie viel hat die Heizung bisher im Jahr verbraucht?** Die Zahl steht auf der letzten Jahresabrechnung oder Tankrechnung. Daraus rechnet die App, wie viel W\u00e4rme das Haus bei K\u00e4lte braucht. Holz f\u00fcr einen Ofen, den du weiter nutzt, lass weg.\n\n{heute}",
+        "data": {
+          "menge": "Menge im Jahr",
+          "einheit": "Einheit",
+          "dusche": "War das Duschwasser darin enthalten?",
+          "stimmt": "Zahl und Einheit stimmen so"
+        },
+        "data_description": {
+          "dusche": "Es wird heute anders warm als bei deiner letzten Eingabe. Ja, wenn die Heizung es in dieser Zeit mit erw\u00e4rmt hat."
+        },
+        "sections": {
+          "noch": {
+            "name": "Noch ein Brennstoff",
+            "description": "Zum Beispiel \u00d6l und Holz",
+            "data": {
+              "menge": "Menge im Jahr",
+              "einheit": "Einheit"
+            }
+          },
+          "unbekannt": {
+            "name": "Verbrauch nicht bekannt?",
+            "description": "Dann reichen Wohnfl\u00e4che und Baujahr.",
+            "data": {
+              "flaeche": "Wohnfl\u00e4che in m\u00b2",
+              "baujahr": "Baujahr"
+            }
+          }
+        }
+      },
+      "verbrauch_stimmt": {
+        "title": "\ud83d\udd25 Stimmt das ungef\u00e4hr?",
+        "description": "{text}",
+        "menu_options": {
+          "verbrauch_ja": "Ja, \u00fcbernehmen",
+          "verbrauch": "\u00c4ndern"
+        }
+      },
       "abschluss": {
         "title": "\u2705 Abschluss",
         "description": "{zusammenfassung}\n\n{pruefung}\n\n{hinweise}\n\n{vorzeichen}\n\n**So geht es weiter:** Der Knopf unten speichert nur den Entwurf, noch \u00e4ndert sich nichts. Danach \u00fcbernimmst du ihn: \u201eKonfigurieren\u201c \u2192 \u201eEntwurf der Einrichtung \u00fcbernehmen\u201c."
@@ -173,7 +212,8 @@
       "akku_hart": "Bitte die Gr\u00f6\u00dfe des Akkus eintragen (Datenblatt oder App des Herstellers), zum Beispiel 10.",
       "prognose_offen": "Bitte w\u00e4hle eine Quelle.",
       "prognose_nein": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen oder das Feld leeren.",
-      "waehlen": "Hier fehlt noch deine Antwort."
+      "waehlen": "Hier fehlt noch deine Antwort.",
+      "verbrauch": "{satz}"
     },
     "abort": {
       "neustart": "Auf dem Ger\u00e4t liegt schon die Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
@@ -500,6 +540,7 @@
         "description": "Was willst du \u00e4ndern?",
         "menu_options": {
           "anlage_wert": "\ud83d\udd01 Sensor austauschen",
+          "anlage_verbrauch": "\ud83d\udd25 Verbrauch der Heizung",
           "anlage_angaben": "\ud83d\udd22 Angaben zum Haus",
           "anlage_prognose": "\u2600\ufe0f Solar-Prognose",
           "anlage_dach": "\u2600\ufe0f Solarmodule",
@@ -508,7 +549,8 @@
         },
         "menu_option_descriptions": {
           "anlage_wert": "Ein Messwert kommt k\u00fcnftig von einem anderen Sensor",
-          "anlage_angaben": "Strompreis, Verbrauch, Warmwasser und andere Zahlen",
+          "anlage_verbrauch": "\u00d6l, Gas, Holz oder Strom im Jahr \u2013 daraus rechnet die App den W\u00e4rmebedarf",
+          "anlage_angaben": "Strompreis, Stromverbrauch, Warmwasser und andere Zahlen",
           "anlage_prognose": "Woher sie kommt \u2013 und deine Module: Leistung, Neigung, Richtung",
           "anlage_dach": "Leistung, Neigung und Richtung \u2013 f\u00fcr die eigene Solar-Prognose der App",
           "anlage_teil": "Zum Beispiel W\u00e4rmepumpe, Akku, Wallbox \u2013 oder wie das Warmwasser warm wird",
@@ -548,6 +590,45 @@
       "anlage_dach": {
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
         "description": "Mit diesen drei Angaben rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, flach 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n\nEine Fl\u00e4che ganz leeren hei\u00dft: Es gibt sie nicht.\n\n{bisher}"
+      },
+      "anlage_verbrauch": {
+        "title": "\ud83d\udd25 Verbrauch der Heizung",
+        "description": "{pruefen}**Wie viel hat die Heizung bisher im Jahr verbraucht?** Die Zahl steht auf der letzten Jahresabrechnung oder Tankrechnung. Daraus rechnet die App, wie viel W\u00e4rme das Haus bei K\u00e4lte braucht. Holz f\u00fcr einen Ofen, den du weiter nutzt, lass weg.\n\n{heute}",
+        "data": {
+          "menge": "Menge im Jahr",
+          "einheit": "Einheit",
+          "dusche": "War das Duschwasser darin enthalten?",
+          "stimmt": "Zahl und Einheit stimmen so"
+        },
+        "data_description": {
+          "dusche": "Es wird heute anders warm als bei deiner letzten Eingabe. Ja, wenn die Heizung es in dieser Zeit mit erw\u00e4rmt hat."
+        },
+        "sections": {
+          "noch": {
+            "name": "Noch ein Brennstoff",
+            "description": "Zum Beispiel \u00d6l und Holz",
+            "data": {
+              "menge": "Menge im Jahr",
+              "einheit": "Einheit"
+            }
+          },
+          "unbekannt": {
+            "name": "Verbrauch nicht bekannt?",
+            "description": "Dann reichen Wohnfl\u00e4che und Baujahr.",
+            "data": {
+              "flaeche": "Wohnfl\u00e4che in m\u00b2",
+              "baujahr": "Baujahr"
+            }
+          }
+        }
+      },
+      "anlage_verbrauch_stimmt": {
+        "title": "\ud83d\udd25 Stimmt das ungef\u00e4hr?",
+        "description": "{text}",
+        "menu_options": {
+          "anlage_verbrauch_ja": "Ja, \u00fcbernehmen",
+          "anlage_verbrauch": "\u00c4ndern"
+        }
       },
       "aus": {
         "title": "Ger\u00e4te schalten gerade selbst",
@@ -628,7 +709,8 @@
       "waehlen": "Hier fehlt noch deine Antwort.",
       "braucht_messung": "Ohne Leistungsmessung merkt die App nicht, wann das Ger\u00e4t fertig ist. Misst dein Stecker nicht: Fenster schlie\u00dfen, neu beginnen und \u201eNur empfehlen\u201c w\u00e4hlen.",
       "watt": "Das w\u00e4re sehr wenig. Bitte in Watt eintragen, zum Beispiel 3500 statt 3,5.",
-      "freigabe_selbst": "Das ist der Schalter des Ger\u00e4ts selbst. Er ist aus, solange es nicht l\u00e4uft, also ginge es nie an. Bitte einen anderen w\u00e4hlen oder leer lassen."
+      "freigabe_selbst": "Das ist der Schalter des Ger\u00e4ts selbst. Er ist aus, solange es nicht l\u00e4uft, also ginge es nie an. Bitte einen anderen w\u00e4hlen oder leer lassen.",
+      "verbrauch": "{satz}"
     },
     "abort": {
       "erledigt": "{text}",

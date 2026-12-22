@@ -122,6 +122,9 @@ def text_lauf(e, jetzt):
     return '\n\n'.join(x for x in (kopf, tafel(e, alle=False) or 'Der Test beginnt \u2026', WEITER_LAEUFT) if x)
 
 
+EINZELHEITEN = 'Was dabei genau geschaltet wurde, steht auf der Seite \u201eStrom + W\u00e4rme\u201c unter \u201eWas die App geregelt hat\u201c.'   # STELLJOURNAL_V1
+
+
 def text_ergebnis(e, jetzt, danach=''):
     """was nach dem Test dasteht: Ergebnis mit Uhrzeit und Alter, Grund, Gueltigkeit, die Schritte; danach: was jetzt gilt (ein Satz des Aufrufers)."""
     w = wort(e)
@@ -136,7 +139,7 @@ def text_ergebnis(e, jetzt, danach=''):
         gilt = 'Der letzte bestandene Test gilt noch bis %s.' % bis.astimezone(jetzt.tzinfo).strftime('%d.%m.%Y')
     if gilt and _d(e).get('selbst') is True:
         gilt += ' Die App erneuert ihn rechtzeitig selbst.'
-    return '\n\n'.join(x for x in ('\n'.join(y for y in (kopf, 'Grund: %s' % g if g else '') if y), tafel(e), gilt, danach) if x)
+    return '\n\n'.join(x for x in ('\n'.join(y for y in (kopf, 'Grund: %s' % g if g else '') if y), tafel(e), gilt, EINZELHEITEN if w in ('bestanden', 'fehl') else '', danach) if x)
 
 
 def label(e, jetzt):
@@ -199,15 +202,16 @@ def selbsttest():
            'schritte': [{'text': 'Der Akku folgt: 623 W', 'stand': 'ok'}]}
     t = text_ergebnis(gut, j, 'Danach.')
     ck(t.split('\n\n') == ['\u2705 **Bestanden** \u2013 heute 14:05, vor 5 min', '| | Schritt |\n|:-:|:-|\n| \u2705 | Der Akku folgt: 623 W |',
-                           'Gilt bis 21.01.2027. Die App erneuert ihn rechtzeitig selbst.', 'Danach.'], 'bestanden: %r' % t)
+                           'Gilt bis 21.01.2027. Die App erneuert ihn rechtzeitig selbst.', EINZELHEITEN, 'Danach.'], 'bestanden: %r' % t)
     fehl = {'name': 'L\u00fcfter', 'phase': 'fehl', 'stand': iso(26 * 3600), 'grund': 'Das Ger\u00e4t meldet weiter aus', 'kein_test': False, 'gilt_bis': (j + timedelta(days=3)).isoformat(),
             'schritte': [{'text': 'Einschalten', 'stand': 'fehler'}, {'text': 'Zur\u00fcck', 'stand': 'entfallen'}]}
     t = text_ergebnis(fehl, j)
     ck(t.split('\n\n') == ['\u274c **Nicht bestanden** \u2013 gestern 12:10, vor 26 h\nGrund: Das Ger\u00e4t meldet weiter aus', '| | Schritt |\n|:-:|:-|\n| \u274c | Einschalten |\n| \u2796 | Zur\u00fcck |',
-                           'Der letzte bestandene Test gilt noch bis 25.12.2026.'], 'nicht bestanden: %r' % t)
+                           'Der letzte bestandene Test gilt noch bis 25.12.2026.', EINZELHEITEN], 'nicht bestanden: %r' % t)
     kein = dict(fehl, kein_test=True, grund='Es l\u00e4dt gerade ein Auto', gilt_bis=iso(5))
     t = text_ergebnis(kein, j)
     ck(t.startswith('\u2796 **Nicht gelaufen**') and 'Gilt' not in t and 'gilt' not in t and wort(kein) == 'kein_test', 'nicht gelaufen, abgelaufene Frist: %r' % t)
+    ck(EINZELHEITEN not in t, 'nicht gelaufen: kein Verweis auf Schaltungen')
     ck(text_ergebnis({'phase': 'keiner', 'selbst': True}, j) == NOCH_KEINER + '\n\n' + SELBST and text_ergebnis({'phase': 'keiner', 'selbst': False}, j) == NOCH_KEINER, 'noch keiner')
     ck(glatt('a_b *c* <b>\nd|') == 'a\\_b \\*c\\* \\<b\\> d\\|' and glatt(None) == '' and len(glatt('x' * 999)) == TEXT_MAX, 'glatt')
     ck([alter(iso(s), j) for s in (0, 59, 60, 3599, 3600, 48 * 3600 - 1, 48 * 3600)] == ['gerade eben', 'gerade eben', 'vor 1 min', 'vor 59 min', 'vor 1 h', 'vor 47 h', 'vor 2 Tagen']
