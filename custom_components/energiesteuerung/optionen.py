@@ -1,5 +1,7 @@
 # -*- coding: ascii -*-
-"""optionen.py -- OPTIONEN_V9 RAHMEN_GERAET_V1 (21.12.2026, Paket 37, manifest 1.35.1; Schalter RAHMEN_GERAET, Rueckweg sed auf False -- dann wie V8):
+"""optionen.py -- OPTIONEN_V10 HAUSBILD_V1 (22.12.2026): Teile und Angaben nach den Fragen zum Haus; Gezeigtes (Art gezeigt) schaltet keine Einstellungen
+frei; eine Angabe, die in diesem Haus kaum stimmt, fragt einmal nach.
+optionen.py -- OPTIONEN_V9 RAHMEN_GERAET_V1 (21.12.2026, Paket 37, manifest 1.35.1; Schalter RAHMEN_GERAET, Rueckweg sed auf False -- dann wie V8):
 Konfigurieren -> Geraete fuehrt den Rahmen fuer evcc, wenn der Motor ihn mit Steller eigen meldet (Feld evcc_rahmen ohne verwaist und
 schutz.stellwege.evcc_rahmen) als "Rahmen fuers Autoladen"; einzige Handlung: Stellweg-Test (POST /api/v1/stellweg_test, der Motor prueft Steller und scharf selbst).
 optionen.py -- OPTIONEN_V8 (19.12.2026, Paket 20c, manifest 1.22.0): ZUGANG_APP_V1 (Schritt zugaenge), MELDER_ZIELE (Schritt meldungen), NUR_MIT_V1
@@ -71,7 +73,7 @@ from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
 from . import schalt_anzeige as sa   # SCHALT_TEST_ANZEIGE_V1
-from .geraet_flow import AssistentMixin, _kopie, mit_eingabe, modus_setzen, modus_von
+from .geraet_flow import AssistentMixin, VORHANDEN, _kopie, mit_eingabe, vorhandene
 from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_PROBE, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_UEBERNEHMEN, PFAD_ZUGANG, anzeige_lesen, katalog_lesen, motor_befehl,
                       nutzer_name, putz_nach_entfernen, schalt_test_holen, schutz_befehl, standort_holen)
 
@@ -99,14 +101,14 @@ JA_AUS = 'Ja, diese Ger\u00e4te jetzt ausschalten und weitermachen'
 WIEDER_FRAGE = 'Wieder einschalten'
 ERNEUERN = True   # ERNEUERN_APP_V1 (1.21.0). Rueckweg: sed -i 's/^ERNEUERN = True/ERNEUERN = False/' optionen.py -- dann Schalt-Test nur, solange aus
 UEBERNAHME = True   # UEBERNAHME_APP_V1 (1.20.0). Rueckweg: sed -i 's/^UEBERNAHME = True/UEBERNAHME = False/' optionen.py -- dann kein Menuepunkt
-UEB_WAHL = {'uebernehmen': 'Ja, diesen Entwurf als Standort \u00fcbernehmen', 'verwerfen': 'Die letzte \u00dcbernahme verwerfen (vorheriger Stand)'}
-UEB_ART = {'Platz dazu': 'Teile im Haus neu', 'Platz weg': 'Teile im Haus entfernt', 'Rolle dazu': 'Werte neu zugeordnet', 'Rolle anders': 'Werte anders zugeordnet',
-           'Rolle weg': 'Werte nicht mehr zugeordnet', 'Kennwert dazu': 'Angaben neu', 'Kennwert anders': 'Angaben ge\u00e4ndert', 'Kennwert weg': 'Angaben entfernt',
-           'Geraet ohne Platz dazu': 'Ger\u00e4te neu', 'Baustein anders': 'Bausteine ge\u00e4ndert', 'Ziel anders': 'Ziele ge\u00e4ndert',
-           'fehlt hier dazu': 'Gibt es hier nicht', 'fehlt hier weg': 'Gibt es jetzt doch', 'Antworten anders': 'Antworten der Einrichtung neu',
-           'Umrechnung dazu': 'Wird umgerechnet', 'Umrechnung anders': 'Umrechnung ge\u00e4ndert', 'Umrechnung weg': 'Umrechnung nicht mehr n\u00f6tig',
-           'umkehren dazu': 'Vorzeichen gedreht', 'umkehren weg': 'Vorzeichen nicht mehr gedreht'}
-AKTIONEN = ('selbsttest', 'stellweg_test', 'test_ansehen', 'scharf_an', 'scharf_aus', 'entfernen', 'aendern')
+UEB_WAHL = {'uebernehmen': 'Ja, \u00fcbernehmen', 'verwerfen': 'Zur\u00fcck zum Stand vor der letzten \u00dcbernahme'}   # UEB_KLAR_V1 (22.12.2026, Klickprobe Haus 4)
+OHNE_TEST = 'ohne bestandenen'   # Anfang von basis/uebernahme.py OHNE_TEST_GRUND: dort gibt es einen Schalt-Test, er steht nur noch aus
+UEB_ART = {'Platz dazu': 'Teile im Haus neu', 'Platz weg': 'Teile im Haus entfernt', 'Rolle dazu': 'Werte neu', 'Rolle anders': 'Werte ausgetauscht',
+           'Rolle weg': 'Werte entfernt', 'Kennwert dazu': 'Angaben neu', 'Kennwert anders': 'Angaben ge\u00e4ndert', 'Kennwert weg': 'Angaben entfernt',
+           'Geraet ohne Platz dazu': 'Ger\u00e4te neu', 'Ziel anders': 'Ziele ge\u00e4ndert',
+           'Umrechnung dazu': 'Werte, die die App jetzt umrechnet', 'Umrechnung anders': 'Umrechnungen ge\u00e4ndert', 'Umrechnung weg': 'Werte, die die App nicht mehr umrechnet',
+           'umkehren dazu': 'Vorzeichen gedreht', 'umkehren weg': 'Vorzeichen nicht mehr gedreht'}   # Bausteine, Antworten und Vermerke sind Innenleben: der Mensch hat sie nicht eingegeben
+AKTIONEN = ('selbsttest', 'stellweg_test', 'test_ansehen', 'scharf_an', 'scharf_aus', 'entfernen', 'zuruecksetzen', 'aendern', 'steuern')
 TEST_ZEIGEN = True   # SCHALT_TEST_ANZEIGE_V1 (Paket 39, Nutzer 21.12.: beim Schalt-Test sieht man nichts): der laufende Schalt-Test Schritt fuer Schritt, danach das Ergebnis,
 # und "Schalt-Tests ansehen" jederzeit. Kennt die App den Pfad nicht (vor 0.40.0): Meldung wie bisher. Rueckweg: sed -i 's/^TEST_ZEIGEN = True/TEST_ZEIGEN = False/' optionen.py
 TEST_TAKT_S = 2      # so oft fragt der offene Dialog die App
@@ -125,6 +127,7 @@ FORT_FRAGE = 'Danach die fortgeschrittenen Einstellungen zeigen'
 JA_SCHARF = 'Ja, einschalten \u2013 die Steuerung schaltet das Ger\u00e4t ab jetzt selbst'
 JA_TEST = 'Ja, jetzt pr\u00fcfen (das Ger\u00e4t schaltet dabei kurz)'
 JA_ENTFERNEN = 'Ja, entfernen'
+JA_ZURUECK = 'Ja, zur\u00fccksetzen'
 ZIEL_OPT = 'Worauf soll die Steuerung achten?'
 ZIEL_AKKU = 'Wie viel Akku bleibt immer dem Haus? (%)'
 ZIEL_NIE = 'Was gilt nie?'
@@ -134,6 +137,7 @@ WORT_AN = 'eingeschaltet'
 WORT_AUS = 'aus'
 WORT_APP = 'hier hinzugef\u00fcgt'
 WORT_BASIS = 'aus der Einrichtung'
+WORT_MISST = 'wird nur gemessen'   # GERAET_AN_V1: noch ohne Steuerung
 TEST_TEXT = {'laeuft': 'Schalt-Test l\u00e4uft', 'bestanden': 'Schalt-Test bestanden', 'fehl': 'Schalt-Test nicht bestanden', 'keiner': 'noch kein Schalt-Test',
              'kein_test': 'Schalt-Test nicht gelaufen'}
 _EID = re.compile(r'^(number|input_number)\.[a-z0-9_]+\Z')
@@ -150,11 +154,12 @@ JA_NETZ = 'Ja, die W\u00e4rmepumpe darf Strom aus dem Netz nehmen'
 NETZ_NIE = 'nie'
 # ZUGANG_APP_V1 (20d): Zugaenge der App ohne Datei (evcc-Adresse, Tibber-Zugang, was die App fuehrt) -- POST /api/v1/zugang
 ZUGANG = True   # Rueckweg: sed -i 's/^ZUGANG = True/ZUGANG = False/' optionen.py -- dann kein Menuepunkt (Zugaenge nur als Datei im Konfigurationsordner)
-ZUG_TEILE = {'tibber': 'Strompreise holen (Tibber)', 'verteiler': 'Plan rechnen', 'zeitstrahl': 'Diagramm rechnen', 'modell': 'Lernen (Verbrauch und W\u00e4rme)',
-             'waechter': 'Aufpassen und melden, wenn etwas faul ist', 'wp_laeufe': 'L\u00e4ufe der W\u00e4rmepumpe z\u00e4hlen', 'geraete': 'Ger\u00e4te schalten',
+ZUG_TEILE = {'verteiler': 'Plan rechnen', 'zeitstrahl': 'Diagramm rechnen', 'modell': 'Lernen (Verbrauch und W\u00e4rme)',
+             'waechter': 'Aufpassen und melden, wenn etwas faul ist', 'wp_laeufe': 'L\u00e4ufe der W\u00e4rmepumpe z\u00e4hlen', 'geraete': 'Ger\u00e4te schalten', 'tibber': 'Strompreise holen (Tibber)',
              'kaelte_voraus': 'K\u00e4lte vorausschauen', 'poll_guard': 'Verbindungen zu Ger\u00e4ten wiederbeleben', 'deckel_zeuge': 'Ladeziel des Hausakkus nachf\u00fchren'}
 ZUG_QUELLE = {'konfig': 'steht im Konfigurationsordner der App (hier nicht \u00e4nderbar)', 'app': 'hier eingetragen', None: 'nicht eingetragen'}
 ZUG_NEUSTART = 'Jetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten.'
+ZUG_SELBST = 'Die App startet jetzt selbst neu (etwa eine Minute).'
 ZUG_FASSUNG = 'SCHREIBER_V1'
 # EVCC_VORSCHLAG_V1 (Thread B, nach Paket 23): ist noch keine evcc-Adresse eingetragen, schlaegt der Schritt zugaenge die Adresse aus der evcc-Integration
 # (evcc_intg, Feld host) vor -- nur wenn es genau eine gueltige gibt; der Mensch sieht sie im Feld und speichert sie selbst. Gelesen wird nur host.
@@ -168,10 +173,10 @@ def evcc_vorschlag(daten):
     ein Schraegstrich am Ende faellt weg; https, Pfad, Zugangsdaten oder mehrere verschiedene Adressen -> kein Vorschlag. Rein."""
     out = set()
     for d in daten if isinstance(daten, list) else []:
-        h = str((d or {}).get('host') or '').strip().rstrip('/') if isinstance(d, dict) else ''
+        h = str(d.get('host') or '').strip().rstrip('/') if hasattr(d, 'get') else ''   # entry.data ist in Home Assistant kein dict (MappingProxyType)
         if h and '://' not in h:
             h = 'http://' + h
-        if re.fullmatch(r'http://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?', h):
+        if re.fullmatch(r'http://[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?', h) and not re.match(r'http://(localhost|127\.)', h.lower()):   # dort suchte die App in sich selbst
             out.add(h.lower())
     return out.pop() if len(out) == 1 else ''
 
@@ -204,18 +209,19 @@ def zug_quelle(a, n):
 def zug_text(a):
     """ZUGANG_APP_V1: Klartext des Stands aus der Antwort zeigen (nie ein Geheimnis -- der Motor nennt keins)."""
     Z = a.get('zugaenge') or {}
-    ev, sc = Z.get('evcc') or {}, Z.get('schreiber') or {}
+    ev = Z.get('evcc') or {}
     L = ['evcc: %s%s' % ((ev.get('url') + ', ') if zug_quelle(a, 'evcc') == 'app' and ev.get('url') else '', ZUG_QUELLE[zug_quelle(a, 'evcc')]),
          'Tibber: %s' % ZUG_QUELLE[zug_quelle(a, 'tibber')]]
-    if zug_quelle(a, 'schreiber') == 'app':
-        L.append('Die App f\u00fchrt: %s' % (', '.join(ZUG_TEILE.get(n, n) for n in sc.get('an') or []) or 'nichts'))
-    else:
-        L.append('Was die App f\u00fchrt: %s' % ZUG_QUELLE[zug_quelle(a, 'schreiber')])
+    if zug_quelle(a, 'schreiber') == 'konfig':   # sonst steht es als Liste zum Ankreuzen darunter
+        L.append('Was die App selbst macht: %s' % ZUG_QUELLE['konfig'])
     return '\n'.join(L)
 
 
 def zug_teile(a):
-    return [n for n in (a.get('teile') or []) if n in ZUG_TEILE]
+    """was die App selbst machen kann, das Wichtigste zuerst; was die Vorgabe nicht nennt, gehoert zu einem bestimmten Haus und steht nur da, wo es schon an ist."""
+    an = ((a.get('zugaenge') or {}).get('schreiber') or {}).get('an') or []
+    vor = a.get('vorgabe_ohne_rechner') or []
+    return [n for n in ZUG_TEILE if n in (a.get('teile') or []) and (n in vor or n in an)]
 
 
 def zug_auftraege(a, ui):
@@ -306,7 +312,24 @@ def geraete_wahl(zustand, standort):
     return out
 
 
+def geraete_liste(zustand, standort):
+    """GERAET_AN_V1: geraete_wahl, dazu die gemessenen Geraete ohne Steuerung (gemessen: True), und an den Geraeten der Einrichtung mit eigenem Schaltweg der Block, damit
+    ihre Werte aenderbar sind (basis: True = ohne die Aenderung von hier gilt wieder die Einrichtung)."""
+    L = geraete_wahl(zustand, standort)
+    if VORHANDEN:
+        D = {x['id']: x for x in vorhandene(standort, zustand)}
+        for x in L:
+            d = D.pop(x['id'], None)
+            if d is not None:
+                x.update(an=d['an'], basis=d['basis'], block=x['block'] if x['block'] is not None else d['block'])
+        L += [{'stellweg': 'ding_' + d['id'], 'id': d['id'], 'name': d['name'], 'quelle': 'basis', 'scharf': False, 'steller': None, 'profil': False, 'zahl': False, 'test': 'keiner',
+               'block': None, 'gemessen': True, 'an': True, 'vorhanden': d} for d in D.values() if d['block'] is None]
+    return L
+
+
 def geraet_label(x):
+    if x.get('gemessen'):
+        return '%s \u00b7 %s' % (x['name'], WORT_MISST)
     t = [WORT_AN if x['scharf'] else WORT_AUS, WORT_APP if x['quelle'] == 'app' else WORT_BASIS]
     if x.get('test') in TEST_TEXT and (not x['scharf'] or x['test'] == 'laeuft'):
         t.append(TEST_TEXT[x['test']])
@@ -317,7 +340,10 @@ def geraet_label(x):
 
 def aktionen(x):
     """ein Eintrag aus geraete_wahl -> die Handlungen, die gehen (Reihenfolge AKTIONEN). Steller der App (ha_profil) fuer Test und Selbsttest; die
-    Waermepumpe (Profil) bekommt keinen Selbsttest hier; Entfernen und Werte aendern nur fuer Geraete aus der App, nur aus."""
+    Waermepumpe (Profil) bekommt keinen Selbsttest hier; Entfernen und Werte aendern nur fuer Geraete aus der App (GERAET_AN_V1: Werte aendern auch fuer die der
+    Einrichtung mit eigenem Schaltweg, dort heisst Entfernen Zuruecksetzen), nur aus. Ein nur gemessenes Geraet laesst sich steuern."""
+    if x.get('gemessen'):
+        return ['steuern']
     if RAHMEN_GERAET and x.get('stellweg') == RAHMEN_SW and x.get('steller') == STELLER_EIGEN:   # RAHMEN_GERAET_V1: nur der Test (scharf: Marker nach bestandenem Test)
         return ['stellweg_test'] + (['test_ansehen'] if x.get('ansehen') else [])
     A = []
@@ -330,9 +356,9 @@ def aktionen(x):
         A.append('test_ansehen')
     A.append('scharf_aus' if x['scharf'] else 'scharf_an')
     if x['quelle'] == 'app' and not x['scharf']:
-        A.append('entfernen')
-        if x.get('block') is not None:
-            A.append('aendern')
+        A.append('zuruecksetzen' if x.get('basis') else 'entfernen')
+    if x.get('block') is not None and not x['scharf']:
+        A.append('aendern')
     return [a for a in AKTIONEN if a in A]
 
 
@@ -363,6 +389,8 @@ def einst_plaetze(anzeige):
         return None
     P = set()
     for d in anzeige['dinge']:
+        if _d(d).get('art') == 'gezeigt':   # HAUSBILD_V1: nur im Bild, geplant wird es nicht
+            continue
         for k in ('id', 'platz'):
             if isinstance(_d(d).get(k), str):
                 P.add(d[k])
@@ -371,10 +399,20 @@ def einst_plaetze(anzeige):
 
 def einst_filter(E, plaetze):
     """NUR_MIT_V1: nur die Einstellungen, die an diesem Standort etwas bewirken -- nur_mit [Platz, ...] braucht einen davon (Holz ohne Holzkessel
-    zeigt nichts). plaetze None -> alle (lieber zeigen als verstecken)."""
+    zeigt nichts). plaetze None -> alle (lieber zeigen als verstecken). NUR_WIRKT_V1: nur_alle [Platz, ...] braucht jeden davon."""
     if not NUR_MIT or plaetze is None:
         return E
-    return {i: x for i, x in E.items() if not isinstance(x.get('nur_mit'), list) or any(p in plaetze for p in x['nur_mit'])}
+    return {i: x for i, x in E.items() if (not isinstance(x.get('nur_mit'), list) or any(p in plaetze for p in x['nur_mit']))
+            and all(p in plaetze for p in _l(x.get('nur_alle')))}
+
+
+def einst_regler(E, S, da):
+    """NUR_WIRKT_V1: eine Einstellung mit nur_regler (Urlaub) gehoert zu einem Regler in Home Assistant, den es nur an manchen Haeusern gibt: ohne ihn bewirkt sie
+    nichts und wird nicht gezeigt. S: einst_stand. Unklar (der Motor nennt die Entity nicht oder weiss gerade nicht, ob es sie gibt) -> zeigen, der Grund steht im Feld."""
+    def weg(s):
+        return 'entity' in s and (s['entity'] is None or (s.get('entity_da') is False and not da(s['entity'])))
+    return {i: x for i, x in E.items() if x.get('nur_regler') is not True or not weg(_d(S.get(i)))}
+
 
 
 def einst_gruppen(E):
@@ -645,7 +683,9 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         if MELDER:   # MELDER_ZIELE_V1
             m_.append('meldungen')
         if UEBERNAHME and await self.hass.async_add_executor_job(os.path.isfile, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI)):   # UEBERNAHME_APP_V1
-            m_.append('uebernehmen')
+            res = await self.hass.async_add_executor_job(anzeige_lesen, self.hass.config.path(*ANZEIGE_DATEI))
+            neu_ = not res.get('ok') or await self.hass.async_add_executor_job(os.path.getmtime, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI)) > (res.get('datei_um') or 0)
+            m_.insert(0 if neu_ else len(m_), 'uebernehmen')   # UEB_KLAR_V1: wartet ein Entwurf, steht er vorn -- wie in der Einrichtung juenger als der laufende Stand
         return self.async_show_menu(step_id='init', menu_options=m_)
 
     # ---------------------------------------------------------------- UEBERNAHME_APP_V1: der Entwurf der Einrichtung wird der Standort der App
@@ -663,10 +703,24 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             if sw.startswith('ding_'):
                 return txt.get(sw[5:], sw[5:])
             return str((KS.get(sw) or {}).get('text') or sw).split(':', 1)[0]
-        ns = [name(sw) for sw in sorted(a.get('nicht_scharf') or {})]
-        L = ['Neuer Standort: %s' % (a.get('standort') or '-')]
-        L += ['- %s: %d' % (t, z) for t, z in sorted(n.items())] or ['- keine \u00c4nderung']
-        L.append('Schalten erst nach ihrer Pr\u00fcfung selbst (%d): %s' % (len(ns), ', '.join(ns) or '-'))
+        NS = a.get('nicht_scharf') or {}
+        test = [name(sw) for sw, g in sorted(NS.items()) if str(g).startswith(OHNE_TEST)]
+        nur = [name(sw) for sw in sorted(NS) if name(sw) not in test]
+        gilt = [name(sw) for sw in sorted(a.get('steller') or {}) if sw not in NS]
+        teile = [str(d.get('text') or d.get('id')).split(' (')[0] for d in (E.get('dinge') or []) if isinstance(d, dict)]
+        if a.get('pruefstandort_vorher'):   # UEB_KLAR_V1: das erste Mal -- was die App ab jetzt kennt, nicht der Unterschied zu ihrem leeren Haus
+            L = ['Ab jetzt rechnet die App mit deinem Haus.', '', '- Teile: %s' % ', '.join(teile), '- Werte aus Home Assistant: %d' % n.get(UEB_ART['Rolle dazu'], 0)]
+        else:
+            L = ['Das \u00e4ndert sich:', ''] + ['- %s: %d' % (t, z) for t, z in sorted(n.items())] if n else ['An Teilen, Werten und Angaben \u00e4ndert sich nichts.']
+        zg = a.get('zugang') if isinstance(a.get('zugang'), dict) else {}   # UEB_FUEHRT_V1
+        if zg.get('fuehrt'):
+            L += ['', 'Danach plant und lernt die App von selbst und meldet sich, wenn etwas nicht stimmt.']
+        if zg.get('evcc'):
+            L += ['', 'evcc liest sie unter %s.' % zg['evcc']]
+        elif zg.get('evcc_fehlt'):
+            L += ['', '\u26a0\ufe0f Trag danach noch die Adresse von evcc ein: Konfigurieren \u2192 Zug\u00e4nge der App.']
+        L += [''] + (['Schalt-Test gilt weiter, danach nur noch einschalten: %s.' % ', '.join(gilt)] if gilt else []) + (['Schaltet erst nach einem bestandenen Schalt-Test: %s.' % ', '.join(test)] if test else []) \
+            + (['Hier plant und zeigt die App vorerst nur: %s.' % ', '.join(nur)] if nur else []) + ([] if gilt or test or nur else ['Die App schaltet hier nichts, sie rechnet und zeigt dir ihren Plan.'])
         if a.get('rollen_verworfen'):   # ROLLEN_APP_V2: einzeln getauschte Sensoren gelten danach nicht mehr
             L.append('\u26a0\ufe0f %d einzeln getauschte Sensoren gelten danach nicht mehr, es gilt der Entwurf.' % int(a['rollen_verworfen']))
         return '\n'.join(L)
@@ -678,13 +732,14 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             E = await self.hass.async_add_executor_job(_entwurf_lesen, self.hass.config.path(ENTWURF_ORDNER, ENTWURF_DATEI))
         except (OSError, ValueError) as x:
             return self._nein('Kein lesbarer Entwurf der Einrichtung. Bitte zuerst die Einrichtung durchlaufen.' if x else '')
-        if user_input is not None:
+        fehlt = {'was': 'waehlen'} if user_input is not None and user_input.get('was') is None else {}   # WAHL_OFFEN_V1
+        if user_input is not None and not fehlt:
             w = user_input.get('was')
             if w not in UEB_WAHL:
                 return self._nein('keine Auswahl')
             return await self._ueb_senden(w, self._ueb_E if getattr(self, '_ueb_E', None) is not None else E)   # ZP 20a: genau der gezeigte Entwurf
         try:
-            res = await motor_befehl(self.hass, PFAD_UEBERNEHMEN, {'aktion': 'zeigen', 'entwurf': E, 'von': await self._von()})
+            res = await motor_befehl(self.hass, PFAD_UEBERNEHMEN, dict({'aktion': 'zeigen', 'entwurf': E, 'von': await self._von()}, **self._evcc_mit()))
         except HomeAssistantError as x:
             return self._nein(x)
         if res.get('ok') is False:
@@ -692,15 +747,20 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         self._ueb_E = E
         if not self._K:
             self._K = await self.hass.async_add_executor_job(katalog_lesen) or {}
-        return self.async_show_form(step_id='uebernehmen', data_schema=vol.Schema({vol.Required('was'): selector.SelectSelector(selector.SelectSelectorConfig(
-            options=[selector.SelectOptionDict(value=k_, label=t_) for k_, t_ in UEB_WAHL.items()], mode=selector.SelectSelectorMode.LIST))}),
+        return self.async_show_form(step_id='uebernehmen', errors=fehlt, data_schema=vol.Schema({vol.Optional('was'): selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=k_, label=t_) for k_, t_ in UEB_WAHL.items() if k_ != 'verwerfen' or not res.get('pruefstandort_vorher')], mode=selector.SelectSelectorMode.LIST))}),
             description_placeholders={'text': self._ueb_text(res, E)})
+
+    def _evcc_mit(self):
+        """UEB_FUEHRT_V1: die Adresse aus der evcc-Integration geht mit; der Motor nimmt sie nur, wenn er noch keine hat."""
+        u = evcc_vorschlag([e.data for e in self.hass.config_entries.async_entries(EVCC_VORSCHLAG_DOMAENE)]) if EVCC_VORSCHLAG else ''
+        return {'evcc': u} if u else {}
 
     async def _ueb_senden(self, w, E, nach_aus=False):
         """Uebernehmen/Verwerfen an den Motor; KONFIG_VOLL_V1: schalten Geraete gerade selbst (409 mit stellwege), erst fragen, ob sie aus sollen."""
         body = {'aktion': w, 'von': await self._von()}
         if w == 'uebernehmen':
-            body['entwurf'] = E
+            body.update(self._evcc_mit(), entwurf=E)
         try:
             res = await motor_befehl(self.hass, PFAD_UEBERNEHMEN, body)
         except HomeAssistantError as x:
@@ -719,14 +779,15 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                 return await self.async_step_wieder()
             return self._fertig('Nichts zu tun: der Standort ist schon so.')
         aus_ = self._aus_zeile() if nach_aus else ''   # Zweitpruefer SOLL 2: die eben ausgeschalteten Geraete beim Namen
+        danach = (' Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.' if any(str(g).startswith(OHNE_TEST) for g in (res.get('nicht_scharf') or {}).values()) else '') + ' Den Plan findest du links in der Seitenleiste unter \u201eStrom + W\u00e4rme\u201c.'
         if await self._app_neu_starten():   # NEUSTART_APP_V1
-            return self._fertig('\u00dcbernommen.\n%s\nDie App startet jetzt selbst neu (etwa eine Minute). Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.%s' % (self._ueb_text(res, E), aus_))
-        return self._fertig('\u00dcbernommen.\n%s\nJetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten. '
-                            'Danach je Ger\u00e4t: Pr\u00fcfen, dann Einschalten.%s' % (self._ueb_text(res, E), aus_))
+            return self._fertig('\u00dcbernommen.\n%s\nDie App startet jetzt selbst neu (etwa eine Minute).%s%s' % (self._ueb_text(res, E), danach, aus_))
+        return self._fertig('\u00dcbernommen.\n%s\nJetzt die App neu starten: Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten.%s%s' % (self._ueb_text(res, E), danach, aus_))
 
     # ---------------------------------------------------------------- ANLAGE_AENDERN_V1: einen Wert tauschen oder einen Teil hinzufuegen
     async def async_step_anlage(self, user_input=None):
-        return self.async_show_menu(step_id='anlage', menu_options=['anlage_wert'] + (['anlage_angaben', 'anlage_dach'] if KONFIG_VOLL else []) + ['anlage_teil'] + (['anlage_schalten'] if KONFIG_VOLL else []))
+        from . import kern as _kern
+        return self.async_show_menu(step_id='anlage', menu_options=['anlage_wert'] + (['anlage_angaben', 'anlage_prognose' if _kern.PROGNOSE_WAHL else 'anlage_dach'] if KONFIG_VOLL else []) + ['anlage_teil'] + (['anlage_schalten'] if KONFIG_VOLL else []))
 
     async def _anlage_laden(self):
         """-> None oder der Abbruch: Zustaende und Vorschlag wie die Einrichtung (config_flow), der heutige Standort aus anzeige.json (rekonf)."""
@@ -746,7 +807,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         st = await standort_holen(self.hass)   # ROLLEN_NORM_V1: hinter einem umgerechneten Wert steht seine Quelle, nie die interne Entity
         NM = st.get('normierung') if st.get('ok') and isinstance(st.get('normierung'), dict) else None
         S = _rk.quelle_statt_norm(S, NM, alle=True)
-        self._an = {'Z': Z, 'V': V, 'KAT': KAT, 'S': S, 'norm': NM is not None, 'formen': NM or {}, 'da': bool(st.get('ok')), 'fehlt': (_E or {}).get('fehlt') or ()}
+        self._an = {'Z': Z, 'V': V, 'KAT': KAT, 'E': _E or {}, 'G': _G, 'S': S, 'norm': NM is not None, 'formen': NM or {}, 'da': bool(st.get('ok')), 'fehlt': (_E or {}).get('fehlt') or ()}
         return None
 
     def _an_rollen(self):
@@ -757,6 +818,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         # ein Schaltweg, der hier gar nicht belegt ist, kommt ueber "Neu konfigurieren" dazu (dort steht er erst auf "nur planen", bis seine Probe bestanden ist)
         belegt = {e.get('adapter') for k, e in K.items() if isinstance(e, dict) and S['wahl'].get(k)}
         R = [k for k, e in K.items() if isinstance(e, dict) and e.get('gruppe') == 'rolle' and e.get('platz') in S['plaetze'] and not e.get('entfaellt')
+             and not (_kern.PROGNOSE_WAHL and k in _kern.DACH_PROGNOSE)   # PROGNOSE_WAHL_V1: die wechselt als Ganzes, unter "Solar-Prognose"
              and (e.get('adapter') is None or e['adapter'] in belegt)]
         teil = lambda k: str((PL.get(K[k]['platz']) or {}).get('text') or K[k]['platz'])
         return sorted(R, key=lambda k: (teil(k).lower(), _kern.anzeige(KAT, k).lower())), teil
@@ -777,7 +839,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             zu = _kern.preis_teile(self._an['formen'].get(k))[0] if k == _kern.PREIS_ROLLE else None   # BOERSE_V1
             return ', '.join(_cf._wahl_label(Z, x) for x in (w if isinstance(w, list) else [w])) + (' plus %s ct' % _kern._zahl_text(zu) if zu is not None else '') if w else 'nicht zugeordnet'
         opt = [selector.SelectOptionDict(value=k, label='%s \u00b7 %s: %s' % (teil(k), _kern.anzeige(KAT, k), jetzt(k))) for k in R]
-        return self.async_show_form(step_id='anlage_wert', data_schema=vol.Schema({vol.Required(ANLAGE_WAHL): selector.SelectSelector(
+        return self.async_show_form(step_id='anlage_wert', errors={} if user_input is None else {ANLAGE_WAHL: 'waehlen'}, data_schema=vol.Schema({vol.Optional(ANLAGE_WAHL): selector.SelectSelector(
             selector.SelectSelectorConfig(options=opt, mode=selector.SelectSelectorMode.DROPDOWN))}))
 
     async def async_step_anlage_entity(self, user_input=None):
@@ -791,11 +853,17 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         mehr = liste or (_kern.NORM_WAHL and k in _kern.NORM_SUMME)   # ROLLEN_NORM_V1: mehrere Wechselrichter, wie in der Einrichtung
         paar = _kern.NORM_WAHL and k in _kern.NORM_PAAR
         alt, alt_minus = S['wahl'].get(k), (S.get('minus') or {}).get(k)
-        ent, form, minus = None, None, None
+        ent, form, minus, halb = None, None, None, None
         fehler, befund = {}, ''
         if user_input is not None:
             Z = _cf.zustaende(self.hass) or Z   # SOLL6: der Wert JETZT, nicht der beim Oeffnen
             self._an['Z'] = Z
+        if k == _kern.PREIS_ROLLE and _kern.BOERSE_FRAGE:   # BOERSE_APP_V1: auch der eigene Boersenpreis der App steht zur Wahl
+            if getattr(self, '_an_boerse', None) is None:
+                self._an_boerse = await _cf.boerse_dazu(self.hass) or {}
+            if self._an_boerse:
+                Z = self._an['Z'] = dict(Z, **{_kern.BOERSE_EID: self._an_boerse})
+        if user_input is not None:
             w = user_input.get('wert')
             el = [x for x in (w if isinstance(w, list) else [w]) if x not in (None, '')]
             w = el if liste or len(el) > 1 else (el[0] if el else None)
@@ -816,6 +884,12 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                     bef.append(('fehlt', None, 'daf\u00fcr muss die App umrechnen. Bitte zuerst die App aktualisieren' if self._an['da'] else 'die App antwortet gerade nicht. Bitte in einer Minute noch einmal'))
                 hart = [t for art, _x, t in bef if art in _kern.FELD_HART]
                 weich = [t for art, _x, t in bef if art in _kern.FELD_WEICH]
+                p_ = _cf.netz_paar(Z, el[0]) if paar and len(el) == 1 else None   # NETZ_HALB_V1 (22.12.2026, Klickprobe): nur der Bezug -- die App s\u00e4he nie einen \u00dcberschuss
+                if p_:
+                    bezug = p_[0] == el[0]
+                    halb = p_[1] if bezug else None
+                    weich.append('das ist nur %s. %s' % (('der Bezug', 'Die Einspeisung steht jetzt darunter \u2013 ohne sie sieht die App keinen \u00dcberschuss') if bezug
+                                                         else ('die Einspeisung', 'W\u00e4hle oben den Bezug: \u201e%s\u201c' % _cf._wert_satz(Z, p_[0]))))
                 if hart:
                     fehler['base'], befund = 'anlage_hart', '\n'.join('- ' + _kern.klartext(KAT, t) for t in hart[:6])
                 elif weich and self._an_weich != (k, json.dumps(w)):
@@ -837,16 +911,18 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         for x in (alt if isinstance(alt, list) else [alt]):
             if x and x not in ang:
                 ang.insert(0, x)
+        if k == _kern.PREIS_ROLLE and _kern.BOERSE_EID in Z and _kern.BOERSE_EID not in ang:   # BOERSE_APP_V1
+            ang.append(_kern.BOERSE_EID)
         vor = user_input.get('wert') if user_input is not None else alt
         feld = selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=x, label=_cf._wahl_label(Z, x)) for x in ang],
                                                                      multiple=mehr, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
         if mehr and vor and not isinstance(vor, list):
             vor = [vor]
-        key = vol.Required('wert', description={'suggested_value': vor}) if vor else vol.Required('wert')
+        key = vol.Required('wert', description={'suggested_value': vor}) if vor else vol.Optional('wert')
         S_ = {key: feld}
         if paar:
-            vm = user_input.get('minus') if user_input is not None else alt_minus
-            mo = [x for x in dict.fromkeys(_cf.helfer_quellen(Z, S['wahl'], 'einsp') + ([alt_minus] if alt_minus else [])) if x in Z]
+            vm = (user_input.get('minus') or halb) if user_input is not None else alt_minus
+            mo = [x for x in dict.fromkeys(([halb] if halb else []) + _cf.helfer_quellen(Z, S['wahl'], 'einsp') + ([alt_minus] if alt_minus else [])) if x in Z]
             S_[vol.Optional('minus', description={'suggested_value': vm}) if vm else vol.Optional('minus')] = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=x, label=_cf._wahl_label(Z, x)) for x in mo], custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
         h = e.get('hilfe') if isinstance(e.get('hilfe'), dict) else {}
@@ -860,17 +936,19 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         w, eid, form, ok = self._an_preis
         Z, alt = self._an['Z'], self._an['formen'].get(_kern.PREIS_ROLLE)
         alt = alt if isinstance(alt, dict) and alt.get('quelle') == eid else None
-        lage, fehler = _kern.preis_lage(Z, eid), {}
+        lage, fehler, vor = _kern.preis_lage(Z, eid), {}, _cf.mwst_vor(self.hass)
         if user_input is not None:
-            _art, zusatz, fehler = _cf.preis_weiter(lage, eid, user_input, ok)
+            _art, zusatz, fehler = _cf.preis_weiter(lage, eid, user_input, ok, vor)
             fehler = {n: 'zahl' if t == 'bereich' else t for n, t in fehler.items()}
             if not fehler:
                 form = dict(form, **zusatz)
                 if form == alt:
                     return self._fertig('Nichts ge\u00e4ndert.')
                 return await self._rollen_senden(_kern.PREIS_ROLLE, w, eid, form)
-        return self.async_show_form(step_id='anlage_preis', data_schema=mit_eingabe(vol.Schema(_cf.preis_schema(lage, alt)), fehler, user_input), errors=fehler,
-                                    description_placeholders=_cf.preis_platzhalter(Z, eid, lage, user_input))
+        return self.async_show_form(step_id='anlage_preis_app' if lage.get('app') else 'anlage_preis', data_schema=mit_eingabe(vol.Schema(_cf.preis_schema(lage, alt, vor)), fehler, user_input), errors=fehler,
+                                    description_placeholders=_cf.preis_platzhalter(Z, eid, lage, user_input, vor))
+
+    async_step_anlage_preis_app = async_step_anlage_preis   # BOERSE_APP_V1: dieselbe Seite, eigener Text
 
     async def _richtung_lage(self, k, q):
         """RICHTUNG_V1: {(k, entity): Lage} -- bei einem Sensor, der schon da war, steht vorgewaehlt, was heute gilt, sonst, was der Verlauf oder der Wert jetzt sagt."""
@@ -894,7 +972,8 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                 return self._fertig('Nichts ge\u00e4ndert: %s ist schon so.' % _kern.anzeige(self._an['KAT'], k))
             form = _kern.richtung_form(form or {'quelle': ent}, q, um, q if war else ()) if um or war else form   # was der alte Sensor gedreht hat, gilt nie still fuer den neuen
             return await self._rollen_senden(k, w, ent, form)
-        return self.async_show_form(step_id='anlage_richtung', data_schema=vol.Schema(_cf.richtung_schema(L)), errors={} if user_input is None else {'base': 'pflicht'},
+        return self.async_show_form(step_id='anlage_richtung', data_schema=mit_eingabe(vol.Schema(_cf.richtung_schema(L)), user_input is not None, user_input),
+                                    errors={_cf.richtung_feld(L, x): 'waehlen' for x in L if not user_input.get(_cf.richtung_feld(L, x))} if user_input is not None else {},
                                     description_placeholders={'werte': _cf.richtung_saetze(self._an['Z'], L)})
 
     async def _rollen_senden(self, k, w, ent=None, form=None, nach_aus=False):
@@ -1006,6 +1085,57 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         self._aus = None
         return self._fertig('\n'.join(L))
 
+    # ---------------------------------------------------------------- PROGNOSE_WAHL_V1: woher die Solar-Prognose kommt, und die Module dazu
+    async def async_step_anlage_prognose(self, user_input=None):
+        """PROGNOSE_WAHL_V1 (22.12.2026): dieselbe Frage wie in der Einrichtung, vorgew\u00e4hlt ist, was heute gilt."""
+        from . import config_flow as _cf, kern as _kern
+        if self._an is None:
+            r = await self._anlage_laden()
+            if r is not None:
+                return r
+        S, KAT = self._an['S'], self._an['KAT']
+        KU = _kern.DACH_PROGNOSE[0]
+        if getattr(self, '_pro', None) is None:
+            if 'pv' not in S['plaetze']:
+                return self._fertig('Zu deiner Anlage geh\u00f6ren noch keine Solarmodule. Hinzuf\u00fcgen: Anlage \u00e4ndern \u2192 Teil hinzuf\u00fcgen oder \u00e4ndern.')
+            st = await standort_holen(self.hass)
+            if not st.get('ok') or not isinstance(st.get('kennwerte'), dict) or not st.get('rolle_leer'):   # eine App vor MOTOR_V40 mischte die Tageswerte der alten Quelle mit der neuen
+                return self._nein(st.get('grund') or 'Daf\u00fcr ist deine App zu alt oder gerade nicht erreichbar. Bitte die App aktualisieren oder gleich noch einmal versuchen.')
+            self._pro_heute = {k: S['wahl'].get(k) for k in _kern.DACH_PROGNOSE if S['wahl'].get(k)}
+            self._pro_ok = set()
+            vor = {f['rolle']: f.get('vorbelegung') for f in self._an['E'].get('fragen') or () if f.get('rolle') in _kern.DACH_PROGNOSE}
+            vor.update({o['rolle']: o['entity'] for o in self._an['E'].get('ohne_frage') or () if o['rolle'] in _kern.DACH_PROGNOSE})
+            self._pro = await _cf.prognose_lage(self.hass, KAT, self._an['Z'], self._an['G'], vor, self._pro_heute, self._an['formen'].get(KU), st['kennwerte'].get('pv') or {})
+        L, fehler, saetze = self._pro, {}, []
+        if user_input is not None:
+            x, fehler, saetze = _cf.prognose_weiter(KAT, _cf.zustaende(self.hass) if user_input.get(_cf.PROGNOSE_ANDERE) else self._an['Z'], self._an['G'], L, user_input, self._pro_ok)
+            if not fehler:
+                if x['art'] == 'app':
+                    return await self.async_step_anlage_dach()
+                if x.get('jetzt'):
+                    return self._fertig('Nichts ge\u00e4ndert.')
+                return await self._prognose_senden(x)
+        return self.async_show_form(step_id='anlage_prognose', data_schema=mit_eingabe(vol.Schema(_cf.prognose_schema(L)), fehler, user_input), errors=fehler,
+                                    description_placeholders=_cf.prognose_platzhalter(L, saetze))
+
+    async def _prognose_senden(self, x, tage=None, davor=''):
+        """PROGNOSE_WAHL_V1: alle Prognose-Rollen auf einmal -- die der neuen Quelle, die \u00fcbrigen leer, nie zwei Quellen gemischt."""
+        from . import config_flow as _cf, kern as _kern
+        KU = _kern.DACH_PROGNOSE[0]
+        R = {k: list(w) if isinstance(w, list) else w for k, w in x['rollen'].items() if w}
+        leer = [k for k in _kern.DACH_PROGNOSE if k not in R and self._an['S']['wahl'].get(k)]
+        auf = {'aktion': 'rollen', 'rollen': R, 'leer': leer, 'von': await self._von()}
+        if x.get('form'):
+            R[KU] = sorted(x['form']['summe'])[0] if x['form'].get('summe') else x['form'].get('quelle')
+            auf['normierung'] = {KU: x['form']}
+        try:
+            res = await motor_befehl(self.hass, PFAD_STANDORT, auf)
+        except HomeAssistantError as f:
+            return self._nein('%s%s' % (davor, f))
+        if res.get('ok') is False:
+            return self._nein('%s%s' % (davor, res.get('grund') or res.get('befund') or res.get('fehler')))
+        return self._fertig('\u2705 Ge\u00e4ndert. %s%s Der Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart.' % (davor, _cf.prognose_satz(x, tage)))
+
     # ---------------------------------------------------------------- KONFIG_VOLL_V1: Angaben zum Haus (die Zahlen der Einrichtung, je einzeln)
     async def async_step_anlage_dach(self, user_input=None):
         """DACH_FRAGE_V1 (22.12.2026): die Modulflaechen der Einrichtung -- nur ohne Solar-Prognose in Home Assistant (sonst nimmt die App die)."""
@@ -1018,7 +1148,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         if getattr(self, '_dach', None) is None:
             if 'pv' not in S['plaetze']:
                 return self._fertig('Zu deiner Anlage geh\u00f6ren noch keine Solarmodule. Hinzuf\u00fcgen: Anlage \u00e4ndern \u2192 Teil hinzuf\u00fcgen oder \u00e4ndern.')
-            if not _kern.dach_gefragt(KAT, {'pv': 'ja'}, S['wahl'], self._an['Z']):
+            if not _kern.PROGNOSE_WAHL and not _kern.dach_gefragt(KAT, {'pv': 'ja'}, S['wahl'], self._an['Z']):
                 return self._fertig('Home Assistant hat schon eine Solar-Prognose, die App nimmt diese. Angaben zu den Modulen braucht es nicht.')
             st = await standort_holen(self.hass)
             if not st.get('ok') or not isinstance(st.get('kennwerte'), dict):
@@ -1032,17 +1162,32 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             fehler = {n: 'zahl' if t == 'bereich' else t for n, t in fehler.items()}   # hier heisst 'bereich' etwas anderes
             if fertig:
                 neu = {k: w for k, w in _kern.dach_kennwerte(KAT, self._dach, self._dach_alt).items() if self._dach_kw.get(k) != w}
-                if not neu:
+                ohne = _kern.PROGNOSE_WAHL and not self._dach and getattr(self, '_pro', None) is not None and self._pro_heute.get(_kern.DACH_PROGNOSE[0]) == _kern.PROGNOSE_APP
+                wechsel = _kern.PROGNOSE_WAHL and getattr(self, '_pro', None) is not None and bool(self._dach) and self._pro_heute != {_kern.DACH_PROGNOSE[0]: _kern.PROGNOSE_APP}
+                if not neu and not wechsel:
                     return self._fertig('Nichts ge\u00e4ndert.')
+                if wechsel:   # PROGNOSE_WAHL_V1: erst die Flaechen, dann die Quelle -- umgekehrt gaebe es zwischendurch keine Prognose
+                    if neu:
+                        try:
+                            res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'kennwerte', 'kennwerte': {'pv': neu}, 'von': await self._von()})
+                        except HomeAssistantError as x:
+                            return self._nein(x)
+                        if res.get('ok') is False:
+                            return self._nein(res.get('grund') or res.get('befund') or res.get('fehler'))
+                    tage = (await _cf._prognose_holen(self.hass, dict(self._dach_kw, **_kern.dach_kennwerte(KAT, self._dach, self._dach_alt))))['tage']
+                    return await self._prognose_senden(next(x for x in self._pro['angebot'] if x['art'] == 'app'), tage, 'Module gespeichert. ' if neu else '')
                 try:
                     res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'kennwerte', 'kennwerte': {'pv': neu}, 'von': await self._von()})
+                    if ohne and res.get('ok') is not False:   # PROGNOSE_WAHL_V1: ohne Module rechnet die App keine Prognose mehr, dann soll der Standort sie auch nicht nennen
+                        res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'rollen', 'rollen': {}, 'leer': [_kern.DACH_PROGNOSE[0]], 'von': await self._von()})
                 except HomeAssistantError as x:
                     return self._nein(x)
                 if res.get('ok') is False:
                     return self._nein(res.get('grund') or res.get('befund') or res.get('fehler'))
                 L = ['- Fl\u00e4che %d: %s' % (n + 1, _kern.dach_text(d)) for n, d in enumerate(self._dach)]
-                return self._fertig('\u2705 Gespeichert.\n%s\nDie App holt das Wetter dazu, die Prognose steht in etwa einer Stunde im Plan.' % '\n'.join(L) if L
-                                    else '\u2705 Gespeichert: keine Fl\u00e4chen mehr. ' + _kern.DACH_LUECKE)
+                return self._fertig('\u2705 Gespeichert.\n%s\nDie App holt das Wetter dazu, die Prognose steht in wenigen Minuten im Plan.' % '\n'.join(L) if L
+                                    else '\u2705 Gespeichert: keine Fl\u00e4chen mehr. ' + (_kern.DACH_LUECKE if not any(x['art'] == 'dash' for x in (getattr(self, '_pro', None) or {}).get('angebot') or ())
+                                                                                        else 'Die App nimmt jetzt die Solar-Prognose aus dem Energie-Dashboard.'))
             if not fehler:
                 user_input = None
         return self.async_show_form(step_id='anlage_dach', data_schema=mit_eingabe(vol.Schema(_cf.dach_schema(KAT, self._dach, self._dach_i)), fehler, user_input), errors=fehler,
@@ -1063,14 +1208,15 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             KW = st['kennwerte']
             S, KAT = self._an['S'], self._an['KAT']
             antw = _rk.antworten_gespeichert(_rk.antworten_heute(S, KW), st, S['plaetze'])   # ANTWORTEN_V1
+            antw = _rk.hb_antworten(antw, dict(S, ziele=st.get('ziele') if isinstance(st.get('ziele'), dict) else {}), KW, st, st.get('steller'))   # HAUSBILD_V1
             Q = [q for q in _kern.angaben(KAT, antw, S['wahl'], self._an.get('fehlt') or (), self._an['Z']) if q['platz'] in S['plaetze']]
-            self._ang = (Q, KW)
+            self._ang, self._ang_antw, self._ang_ok = (Q, KW), antw, set()
         Q, KW = self._ang
         if not Q:
             return self._fertig('F\u00fcr deine Anlage fragt die Einrichtung keine Angaben ab.')
         jetzt = lambda q: (KW.get(q['platz']) or {}).get(q['kennwert'])
-        name = lambda q: '%s (%s bis %s)' % (q['text'], _kern._zahl_text(q['bereich'][0]), _kern._zahl_text(q['bereich'][1]))
-        fehler = {}
+        name = _kern.angabe_name   # ANGABE_NAME_V1
+        fehler, satz = {}, []
         if user_input is not None:
             neu, gr = {}, {}
             for q in Q:
@@ -1086,6 +1232,11 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                     gr.setdefault(q['gruppe'], []).append(q)
                 if w != jetzt(q):
                     neu.setdefault(q['platz'], {})[q['kennwert']] = w
+                    t = _kern.angabe_weich(self._ang_antw, q['platz'], q['kennwert'], w, {**{'%s.%s' % (p_, k_): v_ for p_, kv_ in KW.items() if isinstance(kv_, dict) for k_, v_ in kv_.items()}, **{'%s.%s' % (p_, k_): v_ for p_, kv_ in neu.items() for k_, v_ in kv_.items()}})   # HAUSBILD_V1: einmal nachfragen
+                    if t and (q['id'], w) not in self._ang_ok:
+                        self._ang_ok.add((q['id'], w))
+                        fehler[name(q)] = 'plausibel_weich'
+                        satz.append('- %s: %s.' % (q['text'], t))
             for g_, L_ in gr.items():   # wie die Einrichtung: von zwei Angaben einer Gruppe (Verbrauch) gilt eine -- die andere setzt die Steuerung nicht zurueck
                 if len(L_) > 1 and sum(1 for q in L_ if user_input.get(name(q)) != jetzt(q)) > 1:
                     fehler['base'] = 'nur_eines'
@@ -1115,6 +1266,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             S_[vol.Optional(name(q), description={'suggested_value': v} if v is not None else None)] = selector.NumberSelector(selector.NumberSelectorConfig(**kf))
         ohne = [q for q in Q if jetzt(q) is None]
         return self.async_show_form(step_id='anlage_angaben', data_schema=mit_eingabe(vol.Schema(S_), fehler, user_input), errors=fehler, description_placeholders={
+            'pruefen': ('\n\n**Bitte pr\u00fcfen:**\n' + '\n'.join(satz)) if satz else '',
             'ohne': '\n'.join('- %s: %s' % (q['text'], q['folge']) for q in ohne) if ohne else 'Alle Angaben sind eingetragen.'})
 
     async def async_step_anlage_teil(self, user_input=None):
@@ -1135,7 +1287,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             r = await self._anlage_laden()
             if r is not None:
                 return r
-        T = [(x['id'], x['text']) for x in _kern.schalt_teile(self._an['KAT'], self._an['S']['plaetze'])]
+        T = [(x['id'], x['text']) for x in _kern.schalt_teile(self._an['KAT'], self._an['S']['plaetze'], {s_.entity_id: 1 for s_ in self.hass.states.async_all()})]
         if not T:
             return self._nein('Hier gibt es noch nichts, was die Steuerung schalten k\u00f6nnte. Zuerst unter \u201eTeil hinzuf\u00fcgen oder \u00e4ndern\u201c die W\u00e4rmepumpe, den Akku oder die Wallbox angeben.')
         return self._teil_merken('anlage_schalten', T, user_input)
@@ -1149,7 +1301,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                 return self._nein('Nicht vorgemerkt (kein angemeldeter Nutzer). Bitte \u201eNeu konfigurieren\u201c direkt nehmen.')
             return self._fertig('\U0001F4CC Gemerkt (10 Minuten).\n\n1. Beim Eintrag \u22ee (drei Punkte) \u2192 \u201eNeu konfigurieren\u201c: es fragt nur diesen Teil.\n'
                                 '2. Danach hier \u201eEntwurf der Einrichtung \u00fcbernehmen\u201c. Die App startet dann selbst neu (etwa eine Minute).')
-        return self.async_show_form(step_id=sid, data_schema=vol.Schema({vol.Required('teil'): selector.SelectSelector(selector.SelectSelectorConfig(
+        return self.async_show_form(step_id=sid, errors={} if user_input is None else {'teil': 'waehlen'}, data_schema=vol.Schema({vol.Optional('teil'): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=k_, label=t_) for k_, t_ in T], mode=selector.SelectSelectorMode.LIST))}))
 
     async def _app_neu_starten(self):
@@ -1203,7 +1355,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                 if res.get('ok') is False:
                     return self._nein('%s%s' % (res.get('grund'), ('. Schon gespeichert: %s. %s' % (', '.join(ok_), ZUG_NEUSTART)) if ok_ else ''))
                 ok_.append(zug_was(b))
-            return self._fertig('%s.\n%s' % (', '.join(ok_), ZUG_NEUSTART))
+            return self._fertig('%s.\n%s' % (', '.join(ok_), ZUG_SELBST if await self._app_neu_starten() else ZUG_NEUSTART))
         try:
             res = await motor_befehl(self.hass, PFAD_ZUGANG, {'aktion': 'zeigen', 'von': await self._von()})
         except HomeAssistantError as x:
@@ -1225,7 +1377,8 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                 F[vol.Optional('tibber_weg', default=False)] = selector.BooleanSelector()
         if zug_quelle(res, 'schreiber') != 'konfig':
             an = ((res.get('zugaenge') or {}).get('schreiber') or {}).get('an') or []
-            F[vol.Optional('alles', default=False)] = selector.BooleanSelector()
+            if not set(res.get('vorgabe_ohne_rechner') or []) <= set(an):   # UEB_FUEHRT_V1: macht sie schon alles, ist der Schalter nur eine Frage zu viel
+                F[vol.Optional('alles', default=False)] = selector.BooleanSelector()
             F[vol.Optional('teile', default=[n for n in an if n in ZUG_TEILE])] = selector.SelectSelector(selector.SelectSelectorConfig(
                 options=[selector.SelectOptionDict(value=n, label=ZUG_TEILE[n]) for n in zug_teile(res)], multiple=True, mode=selector.SelectSelectorMode.LIST))
         return self.async_show_form(step_id='zugaenge', data_schema=vol.Schema(F), description_placeholders={
@@ -1244,15 +1397,15 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             self._x = next((x for x in self._liste if x['stellweg'] == user_input.get(GERAET_FRAGE)), None)
             if self._x is not None:
                 return await self.async_step_geraet()
-        S = vol.Schema({vol.Required(GERAET_FRAGE): selector.SelectSelector(selector.SelectSelectorConfig(
+        S = vol.Schema({vol.Optional(GERAET_FRAGE): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=x['stellweg'], label=geraet_label(x)) for x in self._liste], mode=selector.SelectSelectorMode.LIST))})
-        return self.async_show_form(step_id='geraete', data_schema=S)
+        return self.async_show_form(step_id='geraete', data_schema=S, errors={} if user_input is None else {GERAET_FRAGE: 'waehlen'})
 
     async def _geraete_laden(self, k):
         await k.async_refresh()
         st = await standort_holen(self.hass)
         self._st = st if st.get('ok') else {}
-        self._liste = geraete_wahl(k.data, self._st)
+        self._liste = geraete_liste(k.data, self._st)
 
     async def async_step_geraet(self, user_input=None):
         x = self._x
@@ -1385,7 +1538,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         if user_input is not None and sa.eintrag(T, user_input.get(TEST_WAHL)) is not None:
             return await self._test_zeigen(user_input[TEST_WAHL], T[user_input[TEST_WAHL]])
         j = dt_util.now()
-        return self.async_show_form(step_id='tests', data_schema=vol.Schema({vol.Required(TEST_WAHL): selector.SelectSelector(selector.SelectSelectorConfig(
+        return self.async_show_form(step_id='tests', errors={} if user_input is None else {TEST_WAHL: 'waehlen'}, data_schema=vol.Schema({vol.Optional(TEST_WAHL): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=sw, label=sa.label(T[sw], j)) for sw in sa.reihe(T)], mode=selector.SelectSelectorMode.LIST))}))
 
     async def async_step_scharf_an(self, user_input=None):
@@ -1425,16 +1578,26 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         r = await self._vorlagen()
         if r is not None:
             return r
-        g = _kopie(x['block'])
-        vid = g.get('vorlage')
-        if vid not in self._V0:
-            return self._nein('Zu diesem Ger\u00e4t gibt es keinen Vorschlag mehr.')
-        g.setdefault('name', x['name'])
-        m = modus_von(g, self._V0)
-        self._V = modus_setzen(self._V0, vid, m) if m else _kopie(self._V0)
-        self._g = g
-        self._aendern = {'id': x['id'], 'name': x['name']}
-        return await self._weiter('user')
+        return await self._aendern_ab(x['id'], x['name'], x['block'], x.get('an') is True)
+
+    async def async_step_steuern(self, user_input=None):
+        """GERAET_AN_V1: ein bisher nur gemessenes Geraet bekommt eine Steuerung -- derselbe Assistent, Name und Messung stehen schon fest."""
+        x = self._x
+        if 'steuern' not in aktionen(x):
+            return self._nein('Dieses Ger\u00e4t hat schon eine Steuerung.')
+        self._an = x['vorhanden']
+        return await self.async_step_user()
+
+    async def async_step_zuruecksetzen(self, user_input=None):
+        """GERAET_AN_V1: die hier geaenderten Werte eines Geraets der Einrichtung verwerfen."""
+        x = self._x
+        if 'zuruecksetzen' not in aktionen(x):
+            return self._nein('Zur\u00fccksetzen geht nur f\u00fcr Ger\u00e4te, deren Werte du hier ge\u00e4ndert hast und die aus sind.')
+
+        async def los():
+            return await self._senden(PFAD_STANDORT, {'aktion': 'geraet_entfernen', 'id': x['id'], 'von': await self._von()},
+                                      '%s nimmt wieder die Werte aus der Einrichtung.' % x['name'])
+        return await self._bestaetigt('zuruecksetzen', JA_ZURUECK, user_input, los)
 
     # ---------------------------------------------------------------- Ziele und Einstellungen
     async def _katalog(self):
@@ -1448,6 +1611,8 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         if not st.get('ok'):
             return self._nein(st.get('grund'))
         self._st = st
+        if NUR_MIT:   # NUR_WIRKT_V1
+            self._E = einst_regler(self._E, einst_stand(st), lambda e_: self.hass.states.get(e_) is not None)
         self._rollen_alt = {} if SCHREIBWEG_MOTOR else await self._rollen()
         return None
 
@@ -1575,9 +1740,9 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             if g in einst_gruppen(self._E):
                 self._gruppe, self._einst_neu, self._einst_felder = g, {}, {}
                 return await self.async_step_einst_grund()
-        S = vol.Schema({vol.Required(GRUPPE_FRAGE): selector.SelectSelector(selector.SelectSelectorConfig(
+        S = vol.Schema({vol.Optional(GRUPPE_FRAGE): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=g, label=g) for g in einst_gruppen(self._E)], mode=selector.SelectSelectorMode.LIST))})
-        return self.async_show_form(step_id='einstellungen', data_schema=S)
+        return self.async_show_form(step_id='einstellungen', data_schema=S, errors={} if user_input is None else {GRUPPE_FRAGE: 'waehlen'})
 
     async def _einst_schritt(self, sid, fort, user_input):
         weg = self._weg()

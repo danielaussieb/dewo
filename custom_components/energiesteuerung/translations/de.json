@@ -11,9 +11,25 @@
         "title": "\ud83c\udfe0 Was gibt es?",
         "description": "{rekonf}Was gibt es bei dir? Vorgew\u00e4hlt ist, was wir gefunden haben oder du schon gew\u00e4hlt hast \u2013 bitte pr\u00fcfen ({offen}). Danach fragen wir nur das N\u00f6tige.\n\nZiel (heute nur best\u00e4tigen): {ziele}"
       },
+      "haus": {
+        "title": "\ud83c\udfe0 Dein Haus",
+        "description": "{rekonf}{schritt}"
+      },
+      "bild": {
+        "title": "\ud83c\udfe0 Stimmt das so?",
+        "description": "{rekonf}So versteht die App dein Haus. Durchgezogen: damit plant sie. Gestrichelt: das zeigt sie nur.\n\n{bild}\n\n{saetze}"
+      },
+      "bild_falsch": {
+        "title": "\ud83c\udfe0 Was stimmt nicht?",
+        "description": "Was du ankreuzt, zeigt die App nur: Sie plant und schaltet es nicht, und auch nichts, was daran h\u00e4ngt."
+      },
+      "bild_fehlt": {
+        "title": "\ud83c\udfe0 Was fehlt?",
+        "description": "Sag uns, was im Bild fehlt. Die App zeigt es dann und rechnet damit, dass es da ist; schalten kann sie es nicht."
+      },
       "stufe2": {
         "title": "\ud83d\udd0e Genauer",
-        "description": "Nur zu dem, was du gew\u00e4hlt hast ({offen}).\n\n{ziele}"
+        "description": "Nur zu dem, was du gew\u00e4hlt hast ({offen})."
       },
       "strom": {
         "title": "\u2600\ufe0f Strom",
@@ -33,7 +49,7 @@
       },
       "waerme_puffer": {
         "title": "\ud83d\udd25 W\u00e4rme: Pufferspeicher",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nPufferspeicher. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nDer Beh\u00e4lter mit Heizwasser (Pufferspeicher). {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_warmwasser": {
         "title": "\ud83d\udd25 W\u00e4rme: Warmwasser",
@@ -52,16 +68,16 @@
         "description": "**Schritt {nr} von {n}** {punkte}\n\nSolarthermie. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_haus": {
-        "title": "\ud83d\udd25 W\u00e4rme: Heizkreis Haus",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizkreis Haus. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\udd25 W\u00e4rme: R\u00e4ume und Heizung",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nRaumtemperaturen und Heizung im Haus. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "waerme_nebengebaeude": {
-        "title": "\ud83d\udd25 W\u00e4rme: Heizkreis Nebengeb\u00e4ude",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nHeizkreis Nebengeb\u00e4ude. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
+        "title": "\ud83d\udd25 W\u00e4rme: Nebengeb\u00e4ude",
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nDie Heizung im Nebengeb\u00e4ude. {sicher} Wo wir passende Werte gefunden haben, sind sie vorgew\u00e4hlt \u2013 bitte pr\u00fcfen. Zum Suchen ins Feld tippen.\n\n{pruefen}"
       },
       "geraete": {
         "title": "\ud83d\udd0c Ger\u00e4te",
-        "description": "**Schritt {nr} von {n}** {punkte}\n\nWelche Ger\u00e4te haben eine eigene Leistungsmessung? {anzahl} Messungen gefunden, {vorschlag} vorgeschlagen. \u201eSchaltbar\u201c ist nur ein Vermerk f\u00fcr sp\u00e4ter (es wird nichts geschaltet). Unter \u201eStellen\u201c w\u00e4hlst du, welche Einstellung am selben Ger\u00e4t die Steuerung sp\u00e4ter stellen darf (erst nach einer Probe am Ger\u00e4t)."
+        "description": "**Schritt {nr} von {n}** {punkte}\n\nWelche Ger\u00e4te haben eine eigene Leistungsmessung? {anzahl} Messungen gefunden, {vorschlag} vorgeschlagen. Soll die Steuerung eines davon auch schalten, richtest du das danach ein: Konfigurieren \u2192 Ger\u00e4te."
       },
       "stellen": {
         "title": "\ud83d\udd0c Ger\u00e4t stellen",
@@ -77,15 +93,19 @@
       },
       "tarif": {
         "title": "\ud83d\udcb6 Strom: Preis und Verbrauch",
-        "description": "Zahlen, die die Steuerung nicht messen kann. Ein leeres Feld hei\u00dft: nicht angegeben. In Klammern steht, was m\u00f6glich ist.\n\n{angaben}"
+        "description": "Zahlen, die die App nicht messen kann. In Klammern steht, was m\u00f6glich ist.\n\n{angaben}"
+      },
+      "prognose": {
+        "title": "\u2600\ufe0f Solar-Prognose",
+        "description": "Damit plant die App, wann Strom vom Dach kommt. Du hast die Wahl. Sp\u00e4ter \u00e4ndern: Konfigurieren \u2192 Anlage \u00e4ndern \u2192 Solar-Prognose.\n\n{befund}"
       },
       "dach": {
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
-        "description": "Home Assistant hat keine Solar-Prognose f\u00fcr heute und morgen. Mit diesen drei Angaben rechnet die App sie selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, flach 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n\nLeer lassen hei\u00dft: Die App plant ohne Sonnenstrom, bis du es nachtr\u00e4gst.\n\n{bisher}"
+        "description": "Mit diesen drei Angaben rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, flach 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n\nLeer lassen hei\u00dft: Die App plant ohne Sonnenstrom, bis du es nachtr\u00e4gst.\n\n{bisher}"
       },
       "abschluss": {
         "title": "\u2705 Abschluss",
-        "description": "{zusammenfassung}\n\n{pruefung}\n\n{hinweise}\n\n{vorzeichen}\n\n\u201eSenden\u201c speichert nur den Entwurf \u2013 an der Steuerung \u00e4ndert sich dadurch nichts. \u00dcbernommen wird er erst in einem eigenen Schritt, den du ausdr\u00fccklich ausl\u00f6st."
+        "description": "{zusammenfassung}\n\n{pruefung}\n\n{hinweise}\n\n{vorzeichen}\n\n**So geht es weiter:** Der Knopf unten speichert nur den Entwurf, noch \u00e4ndert sich nichts. Danach \u00fcbernimmst du ihn: \u201eKonfigurieren\u201c \u2192 \u201eEntwurf der Einrichtung \u00fcbernehmen\u201c."
       },
       "hassio_confirm": {
         "title": "Energiesteuerung gefunden",
@@ -103,6 +123,10 @@
         "title": "\ud83d\udcb6 Strompreis",
         "description": "**{quelle}** zeigt gerade im Mittel {mittel} ct je kWh (von {von} bis {bis}).\n\nDie App muss wissen, was du am Ende je Kilowattstunde zahlst. An der B\u00f6rse kostet der Strom allein nur einen Teil davon. Dazu kommen Netzentgelt, Steuern, Abgaben und der Aufschlag deines Anbieters. Die Summe steht im Vertrag oder auf der Rechnung.\n\nBeim Endpreis bleibt das Feld f\u00fcr den Aufschlag leer. Enth\u00e4lt der B\u00f6rsenpreis die Mehrwertsteuer schon, trage bei ihr 0 ein.\n\n{ergebnis}"
       },
+      "preis_app": {
+        "title": "\ud83d\udcb6 Strompreis",
+        "description": "Deinen B\u00f6rsenpreis holt die App selbst aus dem Internet, du brauchst daf\u00fcr keinen Sensor. {heute}\n\nDazu kommt, was fest je Kilowattstunde auf deiner Rechnung steht: Netzentgelt, Steuern, Abgaben und der Aufschlag deines Anbieters. Trage die Summe mit Mehrwertsteuer ein. Im Schnitt sind es in Deutschland rund 20 Cent (2026), je nach Wohnort mehr oder weniger.\n\n{ergebnis}"
+      },
       "richtung": {
         "title": "\u2195\ufe0f Richtung der Werte",
         "description": "Manche Z\u00e4hler z\u00e4hlen andersherum. Ohne Korrektur hielte die App \u00dcberschuss f\u00fcr Verbrauch.\n\n{werte}"
@@ -113,7 +137,6 @@
       "einsp": "W\u00e4hle die Einspeisung (nicht dieselbe wie der Bezug).",
       "plus": "Bitte w\u00e4hlen, was Plus hei\u00dft.",
       "offen": "Bitte jede Frage beantworten.",
-      "ziel": "Bitte das Ziel best\u00e4tigen oder w\u00e4hlen.",
       "unbekannt": "Diesen Eintrag kennt Home Assistant nicht.",
       "schaltbar": "Schaltbar kann nur ein Ger\u00e4t sein, das oben gew\u00e4hlt ist.",
       "vorzeichen": "Bitte je Hinweis Umkehren oder So lassen w\u00e4hlen.",
@@ -131,7 +154,7 @@
       "stellen_ablauf": "Der Ablauf liegt au\u00dferhalb von 30 bis 3600 Sekunden.",
       "plausibel": "Dieser Wert passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen.",
       "plausibel_weich": "Bitte pr\u00fcfen (siehe oben). Noch einmal auf den Knopf unten \u00fcbernimmt ihn so.",
-      "pflicht_leer": "Noch leer. Noch einmal auf den Knopf unten l\u00e4sst ihn leer.",
+      "pflicht_leer": "Noch leer. Zum \u00dcberspringen noch einmal auf den Knopf unten tippen.",
       "pflicht_hart": "Bitte einen Wert w\u00e4hlen \u2013 oder \u201eGibt es bei mir nicht\u201c.",
       "preis_hart": "Bitte den Strompreis eintragen (steht auf der Stromrechnung).",
       "griff_pflicht": "Diese Einstellung braucht die Steuerung. Bitte eine w\u00e4hlen. Gibt es sie nicht: alles leer lassen und noch einmal auf den Knopf unten \u2013 dann nutzt die App den SG-Ready-Kontakt, wenn es einen gibt. Sonst plant sie die W\u00e4rmepumpe nur.",
@@ -143,9 +166,14 @@
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "dach_fehlt": "Bitte ausf\u00fcllen \u2013 ohne diese Angabe kann die App die Fl\u00e4che nicht rechnen.",
       "preis_aufschlag": "Ohne diesen Wert rechnet die App den Netzstrom viel zu billig. Wei\u00dft du ihn gerade nicht, dr\u00fccke unten noch einmal auf den Knopf und trage ihn sp\u00e4ter nach.",
+      "preis_dazu": "Bitte eintragen, sonst rechnet die App den Netzstrom viel zu billig. Wei\u00dft du es nicht genau, nimm 20 und \u00e4ndere es sp\u00e4ter.",
+      "preis_mwst": "Bitte eintragen: Wie viel Prozent Mehrwertsteuer zahlst du auf Strom? F\u00fcr dein Land kennt die App den Satz nicht.",
       "preis_ende": "Dieses Feld geh\u00f6rt zum B\u00f6rsenpreis. Bitte leer lassen \u2013 oder oben \u201eNur den B\u00f6rsenpreis\u201c w\u00e4hlen.",
       "preis_komisch": "Das erg\u00e4be im Mittel weniger als 10 oder mehr als 100 Cent je kWh. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
-      "akku_hart": "Bitte die Gr\u00f6\u00dfe des Akkus eintragen (Datenblatt oder App des Herstellers), zum Beispiel 10."
+      "akku_hart": "Bitte die Gr\u00f6\u00dfe des Akkus eintragen (Datenblatt oder App des Herstellers), zum Beispiel 10.",
+      "prognose_offen": "Bitte w\u00e4hle eine Quelle.",
+      "prognose_nein": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen oder das Feld leeren.",
+      "waehlen": "Hier fehlt noch deine Antwort."
     },
     "abort": {
       "neustart": "Auf dem Ger\u00e4t liegt schon die Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
@@ -156,7 +184,7 @@
       "discovery_kaputt": "Die App hat eine unvollst\u00e4ndige Meldung geschickt ({grund}). App neu starten; bleibt es so, ihr Protokoll ansehen.",
       "already_configured": "Die Energiesteuerung ist schon eingerichtet.",
       "already_in_progress": "Die Einrichtung l\u00e4uft schon.",
-      "entwurf_geschrieben": "Entwurf gespeichert ({dinge} Teile im Haus). An der Steuerung \u00e4ndert sich dadurch nichts \u2013 \u00fcbernommen wird er erst in einem eigenen Schritt, den du ausdr\u00fccklich ausl\u00f6st.",
+      "entwurf_geschrieben": "Entwurf gespeichert ({dinge} Teile im Haus). Noch \u00e4ndert sich nichts. \u00dcbernehmen: \u201eKonfigurieren\u201c \u2192 \u201eEntwurf der Einrichtung \u00fcbernehmen\u201c.",
       "app_antwortet_nicht": "Die App antwortet gerade nicht. Ohne sie st\u00fcnden hier Vorgaben statt deiner heutigen Einstellungen. Bitte in einer Minute noch einmal versuchen, sonst die App neu starten."
     }
   },
@@ -235,27 +263,35 @@
       "step": {
         "user": {
           "title": "Was ist es?",
-          "description": "W\u00e4hle, was du hinzuf\u00fcgen willst \u2013 vorgeschlagen wird, was sich bei \u00e4hnlichen Ger\u00e4ten bew\u00e4hrt hat, und jeden Wert kannst du in den n\u00e4chsten Schritten anpassen.\n\n{liste}"
+          "description": "Jeden Wert kannst du danach noch anpassen."
+        },
+        "geraet_wahl": {
+          "title": "Welches Ger\u00e4t?",
+          "description": "Diese Ger\u00e4te kennt die App schon. Ist deins dabei, w\u00e4hle es: Name und Messung sind dann schon eingetragen, und es bleibt ein Ger\u00e4t."
+        },
+        "modus": {
+          "title": "Wie soll es gestartet werden?",
+          "description": "Die n\u00e4chste Seite fragt nur, was daf\u00fcr n\u00f6tig ist."
         },
         "schalten": {
-          "title": "Womit wird es geschaltet, und woran sehe ich, dass es l\u00e4uft?",
-          "description": "{name}: der Schalter in Home Assistant, \u00fcber den die Steuerung das Ger\u00e4t sp\u00e4ter ein- und ausschaltet, und \u2013 wenn es eine gibt \u2013 die Leistungsmessung, an der man sieht, dass es l\u00e4uft. Bei Betriebsarten: erst den Schalter w\u00e4hlen und weiter \u2013 dann stehen seine Betriebsarten zur Wahl."
+          "title": "Womit wird es geschaltet?",
+          "description": "{wie}{wahl}"
         },
         "ziel": {
           "title": "Was soll es erreichen?",
-          "description": "{name}: wof\u00fcr das Ger\u00e4t l\u00e4uft; ein Wert kann statt als feste Zahl auch aus einem Regler in Home Assistant kommen \u2013 die Zahl gilt dann, wenn der Regler nichts liefert.\n\n{modi}"
+          "description": "Die Zahlen sind Vorschl\u00e4ge \u2013 trag deine ein.{wahl}"
         },
         "woraus": {
           "title": "Woraus darf es laufen?",
-          "description": "{name}: woher der Strom kommen darf und welches Ger\u00e4t zuerst dran ist \u2013 der Haushalt geht immer vor."
+          "description": "Der Haushalt geht immer vor."
         },
         "schutz": {
-          "title": "Was soll nie passieren?",
-          "description": "{name}: Grenzen, die das Ger\u00e4t schonen, ein Schalter zum Abschalten von Hand und Gr\u00fcnde, bei denen es aus bleibt."
+          "title": "Feineinstellungen",
+          "description": "Nur bei Bedarf \u2013 die Vorschl\u00e4ge passen meistens."
         },
         "satz": {
           "title": "Passt das so?",
-          "description": "So lautet die Regel f\u00fcr {name}:\n\n**{satz}**\n\n{hinweis}"
+          "description": "**{satz}**\n\n{hinweis}"
         }
       },
       "error": {
@@ -271,14 +307,26 @@
         "flattert": "Der Wert f\u00fcr \u201eaus\u201c muss unter dem Wert f\u00fcr \u201ean\u201c liegen, sonst schaltet das Ger\u00e4t st\u00e4ndig.",
         "uhrzeit": "Bitte als Uhrzeit schreiben, z. B. 18:00.",
         "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00.",
-        "betriebsart": "Dieser Schalter nennt keine Betriebsarten (Auswahl oder Warmwasserbereiter) \u2013 bitte einen anderen w\u00e4hlen."
+        "betriebsart": "Dieser Schalter nennt keine Betriebsarten (Auswahl oder Warmwasserbereiter) \u2013 bitte einen anderen w\u00e4hlen.",
+        "eingeschaltet": "Dieses Ger\u00e4t ist gerade eingeschaltet. Erst unter Konfigurieren \u2192 Ger\u00e4te ausschalten, dann \u00e4ndern.",
+        "schon_gesteuert": "An dieser Messung h\u00e4ngt schon ein Ger\u00e4t, das die Steuerung schaltet. \u00c4ndere es unter Konfigurieren \u2192 Ger\u00e4te.",
+        "anmelde_steckdose": "Diese Steckdose ist dauernd an, damit w\u00e4re das Ger\u00e4t immer angemeldet. Bitte einen Schalter nehmen, der nur zum Anmelden da ist (Helfer \u201eSchalter\u201c).",
+        "leistung_kw": "Dieser Sensor z\u00e4hlt in kW. \u00d6ffne ihn in Home Assistant, tippe auf das Zahnrad und stelle die Ma\u00dfeinheit auf W; dann passt er hier.",
+        "messung_anderes": "Mit diesem Sensor wird schon ein anderes Ger\u00e4t gemessen. Bitte den Sensor dieses Ger\u00e4ts w\u00e4hlen oder leer lassen.",
+        "schalter_vergeben": "Das schaltet schon ein anderes Ger\u00e4t der Steuerung. Bitte etwas anderes w\u00e4hlen.",
+        "fernstart_status": "Dieser Status sagt nicht, wann ein Programm bereitsteht (z. B. \u201eready\u201c oder \u201eprogrammed\u201c) \u2013 ohne das dr\u00fcckt die Steuerung nie auf Start. Bitte einen anderen Status w\u00e4hlen. Gibt es keinen: Fenster schlie\u00dfen, neu beginnen und eine andere Schaltart w\u00e4hlen.",
+        "waehlen": "Hier fehlt noch deine Antwort.",
+        "braucht_messung": "Ohne Leistungsmessung merkt die App nicht, wann das Ger\u00e4t fertig ist. Misst dein Stecker nicht: Fenster schlie\u00dfen, neu beginnen und \u201eNur empfehlen\u201c w\u00e4hlen.",
+        "watt": "Das w\u00e4re sehr wenig. Bitte in Watt eintragen, zum Beispiel 3500 statt 3,5.",
+        "freigabe_selbst": "Das ist der Schalter des Ger\u00e4ts selbst. Er ist aus, solange es nicht l\u00e4uft, also ginge es nie an. Bitte einen anderen w\u00e4hlen oder leer lassen."
       },
       "abort": {
         "geraet_entwurf": "Entwurf \u201e{name}\u201c gespeichert ({datei}). Geschaltet wird nichts; \u00fcbernommen wird der Entwurf sp\u00e4ter in einem eigenen Schritt.",
         "schreibfehler": "Der Entwurf konnte nicht gespeichert werden: {fehler}",
         "keine_vorlagen": "Es gibt keine Vorschl\u00e4ge f\u00fcr Ger\u00e4te: {fehler}",
         "geraet_uebernommen": "\u201e{name}\u201c ist \u00fcbernommen \u2013 es schaltet noch nicht. N\u00e4chster Schritt: unter Konfigurieren \u2192 Ger\u00e4te den Schalt-Test starten; ist er bestanden, dort einschalten.",
-        "uebernehmen_fehl": "Nicht \u00fcbernommen: {grund}"
+        "ohne_vorschlag": "Zu \u201e{name}\u201c gibt es keinen Vorschlag mehr. Entferne es und f\u00fcge es neu hinzu.",
+        "geraet_empfehlung": "\u201e{name}\u201c ist \u00fcbernommen. Mit dem n\u00e4chsten Plan zeigt dir die App die beste Startzeit. Sie schaltet nichts."
       }
     }
   },
@@ -302,7 +350,7 @@
           "tests": "Was gerade gepr\u00fcft wird, und die letzten Ergebnisse",
           "ziele": "Was die Steuerung erreichen soll",
           "einstellungen": "Grenzen und Werte der Steuerung",
-          "uebernehmen": "Nach \u201eNeu konfigurieren\u201c: den neuen Stand scharf machen",
+          "uebernehmen": "Erst damit rechnet die App mit deinen Angaben",
           "zugaenge": "Adressen und Schl\u00fcssel der Datenquellen",
           "meldungen": "Welche Handys Meldungen bekommen",
           "anlage": "Sensor austauschen oder etwas hinzuf\u00fcgen"
@@ -322,14 +370,18 @@
           "scharf_an": "Einschalten",
           "scharf_aus": "Ausschalten",
           "entfernen": "Entfernen",
-          "aendern": "Werte \u00e4ndern"
+          "aendern": "Werte \u00e4ndern",
+          "zuruecksetzen": "Zur\u00fccksetzen",
+          "steuern": "Steuerung einrichten"
         },
         "menu_option_descriptions": {
           "selbsttest": "Schaltet kurz ein und wieder zur\u00fcck",
           "stellweg_test": "Pr\u00fcft, ob das Ger\u00e4t der Steuerung folgt",
           "test_ansehen": "Jeder Schritt und das Ergebnis",
           "scharf_an": "Die Steuerung schaltet es ab jetzt",
-          "scharf_aus": "Die Steuerung schaltet es nicht mehr"
+          "scharf_aus": "Die Steuerung schaltet es nicht mehr",
+          "zuruecksetzen": "Wieder die Werte aus der Einrichtung",
+          "steuern": "Name und Messung bleiben, dazu kommt, wie es geschaltet wird"
         }
       },
       "selbsttest": {
@@ -368,6 +420,10 @@
         "title": "Entfernen?",
         "description": "{name} wird aus der Steuerung entfernt. Das Ger\u00e4t selbst bleibt, wie es ist."
       },
+      "zuruecksetzen": {
+        "title": "Zur\u00fccksetzen?",
+        "description": "{name}: Deine \u00c4nderungen fallen weg, es gelten wieder die Werte aus der Einrichtung."
+      },
       "ziele": {
         "title": "Ziele des Hauses",
         "description": "Diese Fragen gelten f\u00fcr das ganze Haus.\n\n{hinweise}"
@@ -389,42 +445,47 @@
         "description": "Diese Werte braucht man selten. Leer lassen hei\u00dft: bleibt, wie es ist.\n\n{felder}"
       },
       "schalten": {
-        "title": "Womit wird es geschaltet, und woran sehe ich, dass es l\u00e4uft?",
-        "description": "{name}: der Schalter in Home Assistant, \u00fcber den die Steuerung das Ger\u00e4t sp\u00e4ter ein- und ausschaltet, und \u2013 wenn es eine gibt \u2013 die Leistungsmessung, an der man sieht, dass es l\u00e4uft."
+        "title": "Womit wird es geschaltet?",
+        "description": "{wie}{wahl}"
       },
       "ziel": {
         "title": "Was soll es erreichen?",
-        "description": "{name}: wof\u00fcr das Ger\u00e4t l\u00e4uft; ein Wert kann statt als feste Zahl auch aus einem Regler in Home Assistant kommen \u2013 die Zahl gilt dann, wenn der Regler nichts liefert.\n\n{modi}"
+        "description": "Die Zahlen sind Vorschl\u00e4ge \u2013 trag deine ein.{wahl}"
       },
       "woraus": {
         "title": "Woraus darf es laufen?",
-        "description": "{name}: woher der Strom kommen darf und welches Ger\u00e4t zuerst dran ist \u2013 der Haushalt geht immer vor."
+        "description": "Der Haushalt geht immer vor."
       },
       "schutz": {
-        "title": "Was soll nie passieren?",
-        "description": "{name}: Grenzen, die das Ger\u00e4t schonen, ein Schalter zum Abschalten von Hand und Gr\u00fcnde, bei denen es aus bleibt."
+        "title": "Feineinstellungen",
+        "description": "Nur bei Bedarf \u2013 die Vorschl\u00e4ge passen meistens."
       },
       "satz": {
         "title": "Passt das so?",
-        "description": "So lautet die Regel f\u00fcr {name}:\n\n**{satz}**\n\n{hinweis}"
+        "description": "**{satz}**\n\n{hinweis}"
       },
       "uebernehmen": {
         "title": "Entwurf \u00fcbernehmen",
-        "description": "Die Einrichtung hat einen Entwurf geschrieben. So w\u00fcrde der Standort der App:\n\n{text}\n\nNichts schaltet dadurch: jedes Ger\u00e4t pr\u00fcfst du danach einzeln und schaltest es dann ein.",
+        "description": "{text}\n\nDurch das \u00dcbernehmen schaltet sich nichts ein oder aus.",
         "data": {
           "was": "Was soll geschehen?"
         }
       },
       "zugaenge": {
         "title": "Zug\u00e4nge der App",
-        "description": "Damit die App ohne eigenen Rechner l\u00e4uft, tr\u00e4gst du hier ein, wo evcc l\u00e4uft, deinen Tibber-Zugang und was die App selbst f\u00fchrt. Gerade gilt:\n\n{text}\n\nLeere Felder bleiben, wie sie sind. Danach die App neu starten.",
+        "description": "Nur n\u00f6tig, wenn du evcc oder Tibber hast. Gerade gilt:\n\n{text}\n\nLeere Felder bleiben, wie sie sind.",
         "data": {
-          "evcc": "Adresse von evcc (zum Beispiel http://homeassistant.local:7070)",
+          "evcc": "Adresse von evcc",
           "evcc_weg": "evcc-Adresse entfernen",
-          "tibber": "Tibber-Zugangsschl\u00fcssel (bleibt verborgen; leer = unver\u00e4ndert)",
+          "tibber": "Tibber-Zugangsschl\u00fcssel",
           "tibber_weg": "Tibber-Zugang entfernen",
-          "alles": "Es gibt keinen eigenen Rechner: die App f\u00fchrt alles",
-          "teile": "Oder einzeln: was f\u00fchrt die App?"
+          "alles": "Die App macht alles selbst (\u00fcblich)",
+          "teile": "Was die App selbst macht"
+        },
+        "data_description": {
+          "evcc": "Zum Beispiel http://homeassistant.local:7070",
+          "tibber": "Von developer.tibber.com. Er bleibt verborgen.",
+          "alles": "Planen, lernen, aufpassen, Ger\u00e4te schalten. Aus nur, wenn ein eigener Rechner das \u00fcbernimmt."
         }
       },
       "meldungen": {
@@ -440,6 +501,7 @@
         "menu_options": {
           "anlage_wert": "\ud83d\udd01 Sensor austauschen",
           "anlage_angaben": "\ud83d\udd22 Angaben zum Haus",
+          "anlage_prognose": "\u2600\ufe0f Solar-Prognose",
           "anlage_dach": "\u2600\ufe0f Solarmodule",
           "anlage_teil": "\ud83e\udde9 Teil hinzuf\u00fcgen oder \u00e4ndern",
           "anlage_schalten": "\ud83c\udf9b\ufe0f Wer schaltet was"
@@ -447,6 +509,7 @@
         "menu_option_descriptions": {
           "anlage_wert": "Ein Messwert kommt k\u00fcnftig von einem anderen Sensor",
           "anlage_angaben": "Strompreis, Verbrauch, Warmwasser und andere Zahlen",
+          "anlage_prognose": "Woher sie kommt \u2013 und deine Module: Leistung, Neigung, Richtung",
           "anlage_dach": "Leistung, Neigung und Richtung \u2013 f\u00fcr die eigene Solar-Prognose der App",
           "anlage_teil": "Zum Beispiel W\u00e4rmepumpe, Akku, Wallbox \u2013 oder wie das Warmwasser warm wird",
           "anlage_schalten": "W\u00e4rmepumpe, Heizkurve, Akku, Wallbox \u2013 oder eine Steuerbox des Netzbetreibers"
@@ -476,11 +539,15 @@
       },
       "anlage_angaben": {
         "title": "Angaben zum Haus",
-        "description": "Die Zahlen, die die Einrichtung abfragt. Leer lassen hei\u00dft: bleibt, wie es ist. Jede Zahl wird gepr\u00fcft.\n\nNoch ohne Angabe:\n{ohne}"
+        "description": "Die Zahlen, die die Einrichtung abfragt. Leer lassen hei\u00dft: bleibt, wie es ist. Jede Zahl wird gepr\u00fcft.{pruefen}\n\nNoch ohne Angabe:\n{ohne}"
+      },
+      "anlage_prognose": {
+        "title": "\u2600\ufe0f Solar-Prognose",
+        "description": "Damit plant die App, wann Strom vom Dach kommt. Du hast die Wahl.\n\n{befund}"
       },
       "anlage_dach": {
         "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
-        "description": "Home Assistant hat keine Solar-Prognose f\u00fcr heute und morgen. Mit diesen drei Angaben rechnet die App sie selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, flach 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n\nEine Fl\u00e4che ganz leeren hei\u00dft: Es gibt sie nicht.\n\n{bisher}"
+        "description": "Mit diesen drei Angaben rechnet die App die Solar-Prognose selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, flach 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n\nEine Fl\u00e4che ganz leeren hei\u00dft: Es gibt sie nicht.\n\n{bisher}"
       },
       "aus": {
         "title": "Ger\u00e4te schalten gerade selbst",
@@ -502,9 +569,21 @@
         "title": "\ud83d\udcb6 Strompreis",
         "description": "**{quelle}** zeigt gerade im Mittel {mittel} ct je kWh (von {von} bis {bis}).\n\nDie App muss wissen, was du am Ende je Kilowattstunde zahlst. An der B\u00f6rse kostet der Strom allein nur einen Teil davon. Dazu kommen Netzentgelt, Steuern, Abgaben und der Aufschlag deines Anbieters. Die Summe steht im Vertrag oder auf der Rechnung.\n\nBeim Endpreis bleibt das Feld f\u00fcr den Aufschlag leer. Enth\u00e4lt der B\u00f6rsenpreis die Mehrwertsteuer schon, trage bei ihr 0 ein.\n\n{ergebnis}"
       },
+      "anlage_preis_app": {
+        "title": "\ud83d\udcb6 Strompreis",
+        "description": "Deinen B\u00f6rsenpreis holt die App selbst aus dem Internet, du brauchst daf\u00fcr keinen Sensor. {heute}\n\nDazu kommt, was fest je Kilowattstunde auf deiner Rechnung steht: Netzentgelt, Steuern, Abgaben und der Aufschlag deines Anbieters. Trage die Summe mit Mehrwertsteuer ein. Im Schnitt sind es in Deutschland rund 20 Cent (2026), je nach Wohnort mehr oder weniger.\n\n{ergebnis}"
+      },
       "anlage_richtung": {
         "title": "\u2195\ufe0f Richtung der Werte",
         "description": "Manche Z\u00e4hler z\u00e4hlen andersherum. Ohne Korrektur hielte die App \u00dcberschuss f\u00fcr Verbrauch.\n\n{werte}"
+      },
+      "user": {
+        "title": "Was ist es?",
+        "description": "Jeden Wert kannst du danach noch anpassen."
+      },
+      "modus": {
+        "title": "Wie soll es gestartet werden?",
+        "description": "Die n\u00e4chste Seite fragt nur, was daf\u00fcr n\u00f6tig ist."
       }
     },
     "progress": {
@@ -531,9 +610,25 @@
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "dach_fehlt": "Bitte ausf\u00fcllen \u2013 ohne diese Angabe kann die App die Fl\u00e4che nicht rechnen.",
       "preis_aufschlag": "Ohne diesen Wert rechnet die App den Netzstrom viel zu billig. Wei\u00dft du ihn gerade nicht, dr\u00fccke unten noch einmal auf den Knopf und trage ihn sp\u00e4ter nach.",
+      "preis_dazu": "Bitte eintragen, sonst rechnet die App den Netzstrom viel zu billig. Wei\u00dft du es nicht genau, nimm 20 und \u00e4ndere es sp\u00e4ter.",
+      "preis_mwst": "Bitte eintragen: Wie viel Prozent Mehrwertsteuer zahlst du auf Strom? F\u00fcr dein Land kennt die App den Satz nicht.",
       "preis_ende": "Dieses Feld geh\u00f6rt zum B\u00f6rsenpreis. Bitte leer lassen \u2013 oder oben \u201eNur den B\u00f6rsenpreis\u201c w\u00e4hlen.",
       "preis_komisch": "Das erg\u00e4be im Mittel weniger als 10 oder mehr als 100 Cent je kWh. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
-      "pflicht_leer": "Noch leer. Noch einmal auf den Knopf unten l\u00e4sst ihn leer."
+      "plausibel_weich": "Bitte pr\u00fcfen (siehe oben). Noch einmal auf den Knopf unten \u00fcbernimmt ihn so.",
+      "pflicht_leer": "Noch leer. Zum \u00dcberspringen noch einmal auf den Knopf unten tippen.",
+      "schon_gesteuert": "An dieser Messung h\u00e4ngt schon ein Ger\u00e4t, das die Steuerung schaltet. \u00c4ndere es unter Konfigurieren \u2192 Ger\u00e4te.",
+      "betriebsart": "Dieser Schalter nennt keine Betriebsarten (Auswahl oder Warmwasserbereiter) \u2013 bitte einen anderen w\u00e4hlen.",
+      "prognose_offen": "Bitte w\u00e4hle eine Quelle.",
+      "prognose_nein": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen oder das Feld leeren.",
+      "anmelde_steckdose": "Diese Steckdose ist dauernd an, damit w\u00e4re das Ger\u00e4t immer angemeldet. Bitte einen Schalter nehmen, der nur zum Anmelden da ist (Helfer \u201eSchalter\u201c).",
+      "leistung_kw": "Dieser Sensor z\u00e4hlt in kW. \u00d6ffne ihn in Home Assistant, tippe auf das Zahnrad und stelle die Ma\u00dfeinheit auf W; dann passt er hier.",
+      "messung_anderes": "Mit diesem Sensor wird schon ein anderes Ger\u00e4t gemessen. Bitte den Sensor dieses Ger\u00e4ts w\u00e4hlen oder leer lassen.",
+      "schalter_vergeben": "Das schaltet schon ein anderes Ger\u00e4t der Steuerung. Bitte etwas anderes w\u00e4hlen.",
+      "fernstart_status": "Dieser Status sagt nicht, wann ein Programm bereitsteht (z. B. \u201eready\u201c oder \u201eprogrammed\u201c) \u2013 ohne das dr\u00fcckt die Steuerung nie auf Start. Bitte einen anderen Status w\u00e4hlen. Gibt es keinen: Fenster schlie\u00dfen, neu beginnen und eine andere Schaltart w\u00e4hlen.",
+      "waehlen": "Hier fehlt noch deine Antwort.",
+      "braucht_messung": "Ohne Leistungsmessung merkt die App nicht, wann das Ger\u00e4t fertig ist. Misst dein Stecker nicht: Fenster schlie\u00dfen, neu beginnen und \u201eNur empfehlen\u201c w\u00e4hlen.",
+      "watt": "Das w\u00e4re sehr wenig. Bitte in Watt eintragen, zum Beispiel 3500 statt 3,5.",
+      "freigabe_selbst": "Das ist der Schalter des Ger\u00e4ts selbst. Er ist aus, solange es nicht l\u00e4uft, also ginge es nie an. Bitte einen anderen w\u00e4hlen oder leer lassen."
     },
     "abort": {
       "erledigt": "{text}",
@@ -542,11 +637,12 @@
       "motor_fehlt": "Die Steuerung ist hier noch nicht verbunden \u2013 erst die App einrichten.",
       "keine_geraete": "Die Steuerung kennt noch kein Ger\u00e4t.",
       "keine_ziele": "F\u00fcr dieses Haus gibt es keine Ziele zum Einstellen.",
-      "keine_einstellungen": "Es gibt noch keine Einstellungen zum \u00c4ndern.",
+      "keine_einstellungen": "An deinem Haus gibt es hier nichts einzustellen. Einstellungen gibt es zum Beispiel f\u00fcr Holzkessel, Pufferspeicher oder Zusatzakku.",
       "keine_vorlagen": "Es gibt keine Vorschl\u00e4ge f\u00fcr Ger\u00e4te: {fehler}",
       "schreibfehler": "Der Entwurf konnte nicht gespeichert werden: {fehler}",
       "geraet_uebernommen": "\u201e{name}\u201c ist \u00fcbernommen \u2013 es schaltet noch nicht. N\u00e4chster Schritt: unter Konfigurieren \u2192 Ger\u00e4te den Schalt-Test starten; ist er bestanden, dort einschalten.",
-      "uebernehmen_fehl": "Nicht \u00fcbernommen: {grund}"
+      "ohne_vorschlag": "Zu \u201e{name}\u201c gibt es keinen Vorschlag mehr. Entferne es und f\u00fcge es neu hinzu.",
+      "geraet_empfehlung": "\u201e{name}\u201c ist \u00fcbernommen. Mit dem n\u00e4chsten Plan zeigt dir die App die beste Startzeit. Sie schaltet nichts."
     }
   }
 }

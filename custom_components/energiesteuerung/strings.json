@@ -11,9 +11,25 @@
         "title": "\ud83c\udfe0 What is there?",
         "description": "{rekonf}What do you have? Preselected is what we found or you already chose \u2013 please check ({offen}). After that we only ask what is needed.\n\nGoal (confirm only): {ziele}"
       },
+      "haus": {
+        "title": "\ud83c\udfe0 Your home",
+        "description": "{rekonf}{schritt}"
+      },
+      "bild": {
+        "title": "\ud83c\udfe0 Is this right?",
+        "description": "{rekonf}This is how the app understands your home. Solid lines: used for planning. Dashed lines: shown only.\n\n{bild}\n\n{saetze}"
+      },
+      "bild_falsch": {
+        "title": "\ud83c\udfe0 What is wrong?",
+        "description": "Whatever you tick is only shown: the app does not plan or switch it, nor anything that depends on it."
+      },
+      "bild_fehlt": {
+        "title": "\ud83c\udfe0 What is missing?",
+        "description": "Tell us what is missing in the picture. The app will then show it and take it into account; it cannot switch it."
+      },
       "stufe2": {
         "title": "\ud83d\udd0e More detail",
-        "description": "Only about what you chose ({offen}).\n\n{ziele}"
+        "description": "Only about what you chose ({offen})."
       },
       "strom": {
         "title": "\u2600\ufe0f Power",
@@ -61,7 +77,7 @@
       },
       "geraete": {
         "title": "\ud83d\udd0c Devices",
-        "description": "**Step {nr} of {n}** {punkte}\n\nWhich devices have their own power measurement? {anzahl} measurements found, {vorschlag} suggested. \u201cSchaltbar\u201d is only a note for later (nothing is switched). Under \u201cStellen\u201d you choose which setting on the same device the control may set later (only after a test on the device)."
+        "description": "**Step {nr} of {n}** {punkte}\n\nWhich devices have their own power measurement? {anzahl} measurements found, {vorschlag} suggested. If the control should also switch one of them, you set that up afterwards: Configure \u2192 Devices."
       },
       "stellen": {
         "title": "\ud83d\udd0c Control a device",
@@ -79,9 +95,13 @@
         "title": "\ud83d\udcb6 Power: price and consumption",
         "description": "Numbers the control cannot measure. An empty field means: not given. The brackets show what is possible.\n\n{angaben}"
       },
+      "prognose": {
+        "title": "\u2600\ufe0f Solar forecast",
+        "description": "The app uses it to plan when your roof delivers power. The choice is yours. Change it later: Configure \u2192 Change system \u2192 Solar forecast.\n\n{befund}"
+      },
       "dach": {
         "title": "\u2600\ufe0f Solar panels: area {nr}",
-        "description": "Home Assistant has no solar forecast for today and tomorrow. With these three numbers the app calculates it from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n\nLeaving it empty means: the app plans without solar power until you add it.\n\n{bisher}"
+        "description": "With these three numbers the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n\nLeaving it empty means: the app plans without solar power until you add it.\n\n{bisher}"
       },
       "abschluss": {
         "title": "\u2705 Finish",
@@ -103,6 +123,10 @@
         "title": "\ud83d\udcb6 Electricity price",
         "description": "**{quelle}** currently shows {mittel} ct per kWh on average (from {von} to {bis}).\n\nThe app needs to know what you pay per kilowatt hour in the end. The exchange price is only part of it. Grid fees, taxes, levies and your supplier's surcharge come on top. You find the sum in your contract or on your bill.\n\nFor the final price, leave the surcharge empty. If the exchange price already includes VAT, enter 0 for it.\n\n{ergebnis}"
       },
+      "preis_app": {
+        "title": "\ud83d\udcb6 Electricity price",
+        "description": "The app fetches your exchange price from the internet itself, you do not need a sensor for it. {heute}\n\nOn top comes what your bill charges per kilowatt hour: grid fees, taxes, levies and your supplier's surcharge. Enter the sum including VAT. The average in Germany is around 20 cents (2026), more or less depending on where you live.\n\n{ergebnis}"
+      },
       "richtung": {
         "title": "\u2195\ufe0f Direction of the values",
         "description": "Some meters count the other way round. Without a correction the app would take surplus for consumption.\n\n{werte}"
@@ -110,10 +134,9 @@
     },
     "error": {
       "helfer": "Could not create it: {fehler}",
-      "einsp": "W\u00e4hle die Einspeisung (nicht dieselbe wie der Bezug).",
+      "einsp": "Choose the feed-in sensor (not the same as the import).",
       "plus": "Please choose what plus means.",
       "offen": "Please answer every question.",
-      "ziel": "Please confirm or choose the goal.",
       "unbekannt": "This entity does not exist in Home Assistant.",
       "schaltbar": "Only a device selected above can be switchable.",
       "vorzeichen": "Please choose Umkehren or So lassen for each hint.",
@@ -143,12 +166,17 @@
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
       "dach_fehlt": "Please fill this in \u2013 without it the app cannot calculate this area.",
       "preis_aufschlag": "Without this value the app treats grid power as far too cheap. If you do not know it right now, press the button below again and add it later.",
+      "preis_dazu": "Please fill this in, otherwise the app treats grid power as far too cheap. If you are not sure, use 20 and change it later.",
+      "preis_mwst": "Please fill this in: how much VAT (in percent) do you pay on electricity? The app does not know the rate for your country.",
       "preis_ende": "This field belongs to the exchange price. Please leave it empty \u2013 or choose the exchange price above.",
       "preis_komisch": "That would be less than 10 or more than 100 cents per kWh on average. If that is right, press the button below again.",
-      "akku_hart": "Please enter the size of the battery (data sheet or the manufacturer\u2019s app), for example 10."
+      "akku_hart": "Please enter the size of the battery (data sheet or the manufacturer\u2019s app), for example 10.",
+      "prognose_offen": "Please choose a source.",
+      "prognose_nein": "This sensor does not fit (see above). Please choose another one or clear the field.",
+      "waehlen": "Your answer is still missing here."
     },
     "abort": {
-      "neustart": "Auf dem Ger\u00e4t liegt schon die Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
+      "neustart": "Energy control {neu} is installed, but Home Assistant is still running {geladen}. Please restart Home Assistant (Settings \u2192 System \u2192 Restart) and open the setup again.",
       "keine_zustaende": "Home Assistant reports no state at all.",
       "rechenfehler": "The setup could not compute: {fehler}",
       "schreibfehler": "The draft could not be written: {fehler}",
@@ -235,27 +263,35 @@
       "step": {
         "user": {
           "title": "What is it?",
-          "description": "Choose what you want to add \u2013 the suggestions are what has worked for similar devices, and you can adjust every value in the next steps.\n\n{liste}"
+          "description": "You can still adjust every value afterwards."
+        },
+        "geraet_wahl": {
+          "title": "Which device?",
+          "description": "The app already knows these devices. If yours is one of them, choose it: name and measurement are then already filled in, and it stays one device."
+        },
+        "modus": {
+          "title": "How should it be started?",
+          "description": "The next page only asks what is needed for that."
         },
         "schalten": {
-          "title": "What switches it, and how can I see that it is running?",
-          "description": "{name}: the switch in Home Assistant through which the control will later turn the device on and off, and \u2013 if there is one \u2013 the power measurement that shows it is running. With operating modes: first pick the entity and continue \u2013 then its modes appear to choose from."
+          "title": "What switches it?",
+          "description": "{wie}{wahl}"
         },
         "ziel": {
           "title": "What should it achieve?",
-          "description": "{name}: what the device runs for; instead of a fixed number a value can also come from a control in Home Assistant \u2013 the number then applies when the control delivers nothing.\n\n{modi}"
+          "description": "The numbers are suggestions \u2013 enter your own.{wahl}"
         },
         "woraus": {
           "title": "What may it run on?",
-          "description": "{name}: where the power may come from and which device goes first \u2013 the household always comes first."
+          "description": "The household always comes first."
         },
         "schutz": {
-          "title": "What must never happen?",
-          "description": "{name}: limits that protect the device, a switch to turn it off by hand and reasons for which it stays off."
+          "title": "Fine tuning",
+          "description": "Only if needed \u2013 the suggestions usually fit."
         },
         "satz": {
-          "title": "Is this right?",
-          "description": "This is the rule for {name}:\n\n**{satz}**\n\n{hinweis}"
+          "title": "Is that right?",
+          "description": "**{satz}**\n\n{hinweis}"
         }
       },
       "error": {
@@ -271,14 +307,26 @@
         "flattert": "The value for \u201coff\u201d must be below the value for \u201con\u201d, otherwise the device keeps switching.",
         "uhrzeit": "Please write it as a time, e.g. 18:00.",
         "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00.",
-        "betriebsart": "This entity lists no operating modes (select options or water heater modes) \u2013 please choose another."
+        "betriebsart": "This entity lists no operating modes (select options or water heater modes) \u2013 please choose another.",
+        "eingeschaltet": "This device is switched on right now. First turn it off under Configure \u2192 Devices, then change it.",
+        "schon_gesteuert": "A device that the control switches already uses this measurement. Change it under Configure \u2192 Devices.",
+        "anmelde_steckdose": "This socket is always on, so the appliance would always count as registered. Please choose a helper of the type switch.",
+        "leistung_kw": "This sensor counts in kW. In Home Assistant open the sensor, tap the cog and set its unit of measurement to W; then it fits here.",
+        "messung_anderes": "Another device is already measured with this sensor. Please choose the one of this device or leave it empty.",
+        "schalter_vergeben": "Another device of the control already switches this. Please choose something else.",
+        "fernstart_status": "This status does not tell when a programme is ready to start (e.g. \u201cready\u201d or \u201cprogrammed\u201d) \u2013 without that the control never presses start. Choose another status. If there is none: close this window, start again and choose another way to switch it.",
+        "waehlen": "Your answer is still missing here.",
+        "braucht_messung": "Without a power reading the app cannot tell when the device has finished. If your plug does not measure: close this window, start again and pick \u201cNur empfehlen\u201d (recommend only).",
+        "watt": "That would be very little. Please enter watts, for example 3500 instead of 3.5.",
+        "freigabe_selbst": "This is the switch of the device itself. It is off while the device is not running, so it would never start. Please pick another one or leave it empty."
       },
       "abort": {
         "geraet_entwurf": "Draft \u201c{name}\u201d saved ({datei}). Nothing is switched; the draft is taken over later in a separate step.",
         "schreibfehler": "The draft could not be saved: {fehler}",
         "keine_vorlagen": "There are no device suggestions: {fehler}",
         "geraet_uebernommen": "\u201c{name}\u201d is taken over \u2013 it does not switch yet. Next step: under Configure \u2192 Devices start the switching test; once it has passed, turn it on there.",
-        "uebernehmen_fehl": "Not taken over: {grund}"
+        "ohne_vorschlag": "There is no suggestion for \u201c{name}\u201d any more. Remove it and add it again.",
+        "geraet_empfehlung": "\u201c{name}\u201d has been added. With the next plan the app shows you the best time to start it. It switches nothing."
       }
     }
   },
@@ -288,24 +336,24 @@
         "title": "What do you want to set?",
         "description": "Check and turn on devices, the goals of the house or the settings of the control.",
         "menu_options": {
-          "geraete": "\ud83d\udd0c Ger\u00e4te",
+          "geraete": "\ud83d\udd0c Devices",
           "tests": "\ud83e\uddea See switching tests",
-          "ziele": "\ud83c\udfaf Ziele des Hauses",
-          "einstellungen": "\u2699\ufe0f Einstellungen",
-          "uebernehmen": "\ud83d\udce5 Entwurf der Einrichtung \u00fcbernehmen",
-          "zugaenge": "\ud83d\udd11 Zug\u00e4nge der App (evcc, Tibber)",
-          "meldungen": "\ud83d\udcf1 Wer bekommt Meldungen?",
-          "anlage": "\ud83c\udfe0 Anlage \u00e4ndern"
+          "ziele": "\ud83c\udfaf House goals",
+          "einstellungen": "\u2699\ufe0f Settings",
+          "uebernehmen": "\ud83d\udce5 Apply the setup draft",
+          "zugaenge": "\ud83d\udd11 App access (evcc, Tibber)",
+          "meldungen": "\ud83d\udcf1 Who gets notifications?",
+          "anlage": "\ud83c\udfe0 Change system"
         },
         "menu_option_descriptions": {
-          "geraete": "Pr\u00fcfen, einschalten, ausschalten",
+          "geraete": "Check, switch on, switch off",
           "tests": "What is being tested right now, and the latest results",
-          "ziele": "Was die Steuerung erreichen soll",
-          "einstellungen": "Grenzen und Werte der Steuerung",
-          "uebernehmen": "Nach \u201eNeu konfigurieren\u201c: den neuen Stand scharf machen",
-          "zugaenge": "Adressen und Schl\u00fcssel der Datenquellen",
-          "meldungen": "Welche Handys Meldungen bekommen",
-          "anlage": "Sensor austauschen oder etwas hinzuf\u00fcgen"
+          "ziele": "What the control should achieve",
+          "einstellungen": "Limits and values of the control",
+          "uebernehmen": "Only then does the app work with your details",
+          "zugaenge": "Addresses and keys of the data sources",
+          "meldungen": "Which phones get notifications",
+          "anlage": "Swap a sensor or add something"
         }
       },
       "geraete": {
@@ -322,14 +370,18 @@
           "scharf_an": "Turn on",
           "scharf_aus": "Turn off",
           "entfernen": "Remove",
-          "aendern": "Change values"
+          "aendern": "Change values",
+          "zuruecksetzen": "Reset",
+          "steuern": "Set up control"
         },
         "menu_option_descriptions": {
           "selbsttest": "Turns on briefly and back",
           "stellweg_test": "Checks whether the device follows the control",
           "test_ansehen": "Every step and the result",
           "scharf_an": "The control switches it from now on",
-          "scharf_aus": "The control no longer switches it"
+          "scharf_aus": "The control no longer switches it",
+          "zuruecksetzen": "Back to the values from the setup",
+          "steuern": "Name and measurement stay, how it is switched is added"
         }
       },
       "selbsttest": {
@@ -368,6 +420,10 @@
         "title": "Remove?",
         "description": "{name} is removed from the control. The device itself stays as it is."
       },
+      "zuruecksetzen": {
+        "title": "Reset?",
+        "description": "{name}: your changes are dropped, the values from the setup apply again."
+      },
       "ziele": {
         "title": "Goals of the house",
         "description": "These questions apply to the whole house.\n\n{hinweise}"
@@ -389,42 +445,47 @@
         "description": "These values are rarely needed. Leaving a field empty means: it stays as it is.\n\n{felder}"
       },
       "schalten": {
-        "title": "What switches it, and how can I see that it is running?",
-        "description": "{name}: the switch in Home Assistant through which the control will later turn the device on and off, and \u2013 if there is one \u2013 the power measurement that shows it is running."
+        "title": "What switches it?",
+        "description": "{wie}{wahl}"
       },
       "ziel": {
         "title": "What should it achieve?",
-        "description": "{name}: what the device runs for; instead of a fixed number a value can also come from a control in Home Assistant \u2013 the number then applies when the control delivers nothing.\n\n{modi}"
+        "description": "The numbers are suggestions \u2013 enter your own.{wahl}"
       },
       "woraus": {
         "title": "What may it run on?",
-        "description": "{name}: where the power may come from and which device goes first \u2013 the household always comes first."
+        "description": "The household always comes first."
       },
       "schutz": {
-        "title": "What must never happen?",
-        "description": "{name}: limits that protect the device, a switch to turn it off by hand and reasons for which it stays off."
+        "title": "Fine tuning",
+        "description": "Only if needed \u2013 the suggestions usually fit."
       },
       "satz": {
-        "title": "Is this right?",
-        "description": "This is the rule for {name}:\n\n**{satz}**\n\n{hinweis}"
+        "title": "Is that right?",
+        "description": "**{satz}**\n\n{hinweis}"
       },
       "uebernehmen": {
-        "title": "Entwurf \u00fcbernehmen",
-        "description": "Die Einrichtung hat einen Entwurf geschrieben. So w\u00fcrde der Standort der App:\n\n{text}\n\nNichts schaltet dadurch: jedes Ger\u00e4t pr\u00fcfst du danach einzeln und schaltest es dann ein.",
+        "title": "Apply draft",
+        "description": "{text}\n\nApplying does not switch anything on or off.",
         "data": {
-          "was": "Was soll geschehen?"
+          "was": "What should happen?"
         }
       },
       "zugaenge": {
         "title": "Access of the app",
-        "description": "So the app runs without its own computer, enter where evcc runs, your Tibber access and what the app runs itself. Now:\n\n{text}\n\nEmpty fields stay as they are. Restart the app afterwards.",
+        "description": "Only needed if you have evcc or Tibber. Now:\n\n{text}\n\nEmpty fields stay as they are.",
         "data": {
-          "evcc": "Address of evcc (for example http://homeassistant.local:7070)",
+          "evcc": "Address of evcc",
           "evcc_weg": "Remove the evcc address",
-          "tibber": "Tibber access token (stays hidden; empty = unchanged)",
+          "tibber": "Tibber access token",
           "tibber_weg": "Remove the Tibber access",
-          "alles": "There is no own computer: the app runs everything",
-          "teile": "Or one by one: what does the app run?"
+          "alles": "The app does everything itself (usual)",
+          "teile": "What the app does itself"
+        },
+        "data_description": {
+          "evcc": "For example http://homeassistant.local:7070",
+          "tibber": "From developer.tibber.com. It stays hidden.",
+          "alles": "Plan, learn, watch, switch devices. Off only if a computer of your own does this."
         }
       },
       "meldungen": {
@@ -435,76 +496,94 @@
         }
       },
       "anlage": {
-        "title": "Anlage \u00e4ndern",
-        "description": "Was willst du \u00e4ndern?",
+        "title": "Change system",
+        "description": "What do you want to change?",
         "menu_options": {
-          "anlage_wert": "\ud83d\udd01 Sensor austauschen",
-          "anlage_angaben": "\ud83d\udd22 Angaben zum Haus",
+          "anlage_wert": "\ud83d\udd01 Swap a sensor",
+          "anlage_angaben": "\ud83d\udd22 Details of the house",
+          "anlage_prognose": "\u2600\ufe0f Solar forecast",
           "anlage_dach": "\u2600\ufe0f Solar panels",
-          "anlage_teil": "\ud83e\udde9 Teil hinzuf\u00fcgen oder \u00e4ndern",
-          "anlage_schalten": "\ud83c\udf9b\ufe0f Wer schaltet was"
+          "anlage_teil": "\ud83e\udde9 Add or change a part",
+          "anlage_schalten": "\ud83c\udf9b\ufe0f Who controls what"
         },
         "menu_option_descriptions": {
-          "anlage_wert": "Ein Messwert kommt k\u00fcnftig von einem anderen Sensor",
-          "anlage_angaben": "Strompreis, Verbrauch, Warmwasser und andere Zahlen",
+          "anlage_wert": "A reading comes from another sensor from now on",
+          "anlage_angaben": "Electricity price, consumption, hot water and other numbers",
+          "anlage_prognose": "Which forecast the app uses \u2013 and your panels: power, tilt, direction",
           "anlage_dach": "Power, tilt and direction \u2013 for the app's own solar forecast",
-          "anlage_teil": "Zum Beispiel W\u00e4rmepumpe, Akku, Wallbox \u2013 oder wie das Warmwasser warm wird",
-          "anlage_schalten": "W\u00e4rmepumpe, Heizkurve, Akku, Wallbox \u2013 oder eine Steuerbox des Netzbetreibers"
+          "anlage_teil": "For example heat pump, battery, wallbox \u2013 or how hot water is heated",
+          "anlage_schalten": "Heat pump, heating curve, battery, wallbox \u2013 or a control box of the grid operator"
         }
       },
       "anlage_wert": {
-        "title": "Welchen Messwert willst du \u00e4ndern?",
-        "description": "Je Zeile: Teil der Anlage \u00b7 Messwert: der Sensor heute und was er gerade misst.",
+        "title": "Which reading do you want to change?",
+        "description": "Each line: part of the system \u00b7 reading: today's sensor and what it measures now.",
         "data": {
-          "wert": "Messwert"
+          "wert": "Reading"
         }
       },
       "anlage_entity": {
         "title": "{rolle}",
-        "description": "{erwartet}\n\nOben stehen die passendsten Sensoren mit ihrem Wert jetzt. Du kannst auch suchen.\n\n{befund}",
+        "description": "{erwartet}\n\nThe best-matching sensors are on top with their current value. You can also search.\n\n{befund}",
         "data": {
           "wert": "Sensor",
           "minus": "Export as its own value (only if import is selected above)"
         }
       },
       "anlage_teil": {
-        "title": "Welchen Teil?",
-        "description": "W\u00e4hle den Teil, der dazukommt oder sich \u00e4ndert (z. B. wie das Warmwasser warm wird). Danach fragt \u201eNeu konfigurieren\u201c nur ihn \u2013 auch wer ihn stellt.",
+        "title": "Which part?",
+        "description": "Choose the part that is added or changes (e.g. how hot water is heated). Then \u201cReconfigure\u201d asks only about it \u2013 including who controls it.",
         "data": {
-          "teil": "Teil"
+          "teil": "Part"
         }
       },
       "anlage_angaben": {
-        "title": "Angaben zum Haus",
-        "description": "Die Zahlen, die die Einrichtung abfragt. Leer lassen hei\u00dft: bleibt, wie es ist. Jede Zahl wird gepr\u00fcft.\n\nNoch ohne Angabe:\n{ohne}"
+        "title": "Details of the house",
+        "description": "The numbers the setup asks for. Leave empty to keep as is. Every number is checked.{pruefen}\n\nStill without a value:\n{ohne}"
+      },
+      "anlage_prognose": {
+        "title": "\u2600\ufe0f Solar forecast",
+        "description": "The app uses it to plan when your roof delivers power. The choice is yours.\n\n{befund}"
       },
       "anlage_dach": {
         "title": "\u2600\ufe0f Solar panels: area {nr}",
-        "description": "Home Assistant has no solar forecast for today and tomorrow. With these three numbers the app calculates it from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n\nClearing an area completely means: it does not exist.\n\n{bisher}"
+        "description": "With these three numbers the app calculates the solar forecast from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n\nClearing an area completely means: it does not exist.\n\n{bisher}"
       },
       "aus": {
-        "title": "Ger\u00e4te schalten gerade selbst",
-        "description": "Diese Ger\u00e4te schalten gerade selbst: {geraete}.\n\nEin neuer Messwert oder Standort kann ihre Regeln ver\u00e4ndern. Darum m\u00fcssen sie daf\u00fcr kurz aus. Mit Ja schaltet die Steuerung sie aus, macht die \u00c4nderung und fragt danach, welche wieder an sollen.",
+        "title": "Devices are switching on their own right now",
+        "description": "These devices are switching on their own right now: {geraete}.\n\nA new reading or site can change their rules, so they must be off for this. With Yes the control switches them off, makes the change and then asks which ones to switch back on.",
         "data": {}
       },
       "wieder": {
-        "title": "Wieder einschalten?",
-        "description": "Die \u00c4nderung ist gespeichert. Diese Ger\u00e4te hast du daf\u00fcr ausgeschaltet. Angehakt hei\u00dft: wieder einschalten (die Steuerung pr\u00fcft jedes Ger\u00e4t)."
+        "title": "Switch back on?",
+        "description": "The change is saved. You switched these devices off for it. Ticked means: switch back on (the control checks each device)."
       },
       "anlage_schalten": {
-        "title": "Wer schaltet was?",
-        "description": "W\u00e4hle, was sich \u00e4ndert. Danach fragt \u201eNeu konfigurieren\u201c nur das. Ein neuer Schaltweg plant zuerst nur; schalten darf er nach bestandener Pr\u00fcfung.",
+        "title": "Who controls what?",
+        "description": "Choose what changes. \u201cReconfigure\u201d then only asks about that. A new control path only plans at first; it may switch once its test has passed.",
         "data": {
-          "teil": "Was \u00e4ndert sich?"
+          "teil": "What changes?"
         }
       },
       "anlage_preis": {
         "title": "\ud83d\udcb6 Electricity price",
         "description": "**{quelle}** currently shows {mittel} ct per kWh on average (from {von} to {bis}).\n\nThe app needs to know what you pay per kilowatt hour in the end. The exchange price is only part of it. Grid fees, taxes, levies and your supplier's surcharge come on top. You find the sum in your contract or on your bill.\n\nFor the final price, leave the surcharge empty. If the exchange price already includes VAT, enter 0 for it.\n\n{ergebnis}"
       },
+      "anlage_preis_app": {
+        "title": "\ud83d\udcb6 Electricity price",
+        "description": "The app fetches your exchange price from the internet itself, you do not need a sensor for it. {heute}\n\nOn top comes what your bill charges per kilowatt hour: grid fees, taxes, levies and your supplier's surcharge. Enter the sum including VAT. The average in Germany is around 20 cents (2026), more or less depending on where you live.\n\n{ergebnis}"
+      },
       "anlage_richtung": {
         "title": "\u2195\ufe0f Direction of the values",
         "description": "Some meters count the other way round. Without a correction the app would take surplus for consumption.\n\n{werte}"
+      },
+      "user": {
+        "title": "What is it?",
+        "description": "You can still adjust every value afterwards."
+      },
+      "modus": {
+        "title": "How should it be started?",
+        "description": "The next page only asks what is needed for that."
       }
     },
     "progress": {
@@ -523,17 +602,33 @@
       "flattert": "The value for \u201coff\u201d must be below the value for \u201con\u201d, otherwise the device keeps switching.",
       "uhrzeit": "Please write it as a time, e.g. 18:00.",
       "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00.",
-      "anlage_leer": "Bitte einen Sensor w\u00e4hlen.",
-      "anlage_hart": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen.",
-      "anlage_weich": "Bitte pr\u00fcfen (siehe oben). Passt es trotzdem, dieselbe Wahl noch einmal best\u00e4tigen.",
+      "anlage_leer": "Please pick a sensor.",
+      "anlage_hart": "This sensor does not fit (see above). Please pick another one.",
+      "anlage_weich": "Please check (see above). If it fits anyway, confirm the same choice again.",
       "nur_eines": "Please enter only one of the two consumption values.",
       "vorrang": "Has no effect while the value above is set \u2013 please change that one.",
       "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
       "dach_fehlt": "Please fill this in \u2013 without it the app cannot calculate this area.",
       "preis_aufschlag": "Without this value the app treats grid power as far too cheap. If you do not know it right now, press the button below again and add it later.",
+      "preis_dazu": "Please fill this in, otherwise the app treats grid power as far too cheap. If you are not sure, use 20 and change it later.",
+      "preis_mwst": "Please fill this in: how much VAT (in percent) do you pay on electricity? The app does not know the rate for your country.",
       "preis_ende": "This field belongs to the exchange price. Please leave it empty \u2013 or choose the exchange price above.",
       "preis_komisch": "That would be less than 10 or more than 100 cents per kWh on average. If that is right, press the button below again.",
-      "pflicht_leer": "Still empty. Press the button below once more to leave it empty."
+      "plausibel_weich": "Please check (see above). Press the button below once more to keep it.",
+      "pflicht_leer": "Still empty. Press the button below once more to leave it empty.",
+      "schon_gesteuert": "A device that the control switches already uses this measurement. Change it under Configure \u2192 Devices.",
+      "betriebsart": "This entity lists no operating modes (select options or water heater modes) \u2013 please choose another.",
+      "prognose_offen": "Please choose a source.",
+      "prognose_nein": "This sensor does not fit (see above). Please choose another one or clear the field.",
+      "anmelde_steckdose": "This socket is always on, so the appliance would always count as registered. Please choose a helper of the type switch.",
+      "leistung_kw": "This sensor counts in kW. In Home Assistant open the sensor, tap the cog and set its unit of measurement to W; then it fits here.",
+      "messung_anderes": "Another device is already measured with this sensor. Please choose the one of this device or leave it empty.",
+      "schalter_vergeben": "Another device of the control already switches this. Please choose something else.",
+      "fernstart_status": "This status does not tell when a programme is ready to start (e.g. \u201cready\u201d or \u201cprogrammed\u201d) \u2013 without that the control never presses start. Choose another status. If there is none: close this window, start again and choose another way to switch it.",
+      "waehlen": "Your answer is still missing here.",
+      "braucht_messung": "Without a power reading the app cannot tell when the device has finished. If your plug does not measure: close this window, start again and pick \u201cNur empfehlen\u201d (recommend only).",
+      "watt": "That would be very little. Please enter watts, for example 3500 instead of 3.5.",
+      "freigabe_selbst": "This is the switch of the device itself. It is off while the device is not running, so it would never start. Please pick another one or leave it empty."
     },
     "abort": {
       "erledigt": "{text}",
@@ -542,11 +637,12 @@
       "motor_fehlt": "The control is not connected here yet \u2013 set up the app first.",
       "keine_geraete": "The control does not know any device yet.",
       "keine_ziele": "There are no goals to set for this house.",
-      "keine_einstellungen": "There are no settings to change yet.",
+      "keine_einstellungen": "There is nothing to set here for your house. Settings exist for example for a wood boiler, a buffer tank or an extra battery.",
       "keine_vorlagen": "There are no device suggestions: {fehler}",
       "schreibfehler": "The draft could not be saved: {fehler}",
       "geraet_uebernommen": "\u201c{name}\u201d is taken over \u2013 it does not switch yet. Next step: under Configure \u2192 Devices start the switching test; once it has passed, turn it on there.",
-      "uebernehmen_fehl": "Not taken over: {grund}"
+      "ohne_vorschlag": "There is no suggestion for \u201c{name}\u201d any more. Remove it and add it again.",
+      "geraet_empfehlung": "\u201c{name}\u201d has been added. With the next plan the app shows you the best time to start it. It switches nothing."
     }
   }
 }

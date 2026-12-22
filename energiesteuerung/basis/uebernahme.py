@@ -12,7 +12,7 @@ import json
 import os
 import re
 
-VERSION = 'UEBERNAHME_V3'   # V3 (KENNWERT_WEG_V1, 22.12.2026): kennwerte_geaendert. V2 (FEHLT_HIER_V1, ANTWORTEN_V1, NORM_UEBERNEHMEN_V1, 21.12.2026): fehlt_hier, antworten, normierung
+VERSION = 'UEBERNAHME_V4'   # V4 (HAUSBILD_V1, 22.12.2026): nur_gezeigt. V3 (KENNWERT_WEG_V1, 22.12.2026): kennwerte_geaendert. V2 (FEHLT_HIER_V1, ANTWORTEN_V1, NORM_UEBERNEHMEN_V1, 21.12.2026): fehlt_hier, antworten, normierung
 ENTWURF_STRENG = True
 TEST_FASSUNG = 'STELLWEG_TEST_V1'
 TEST_TAGE = 30
@@ -295,6 +295,14 @@ def uebernehmen(S0, SE, KAT):
             S['antworten'] = copy.deepcopy(SE['antworten'])
         else:
             S.pop('antworten', None)
+    if SE.get('nur_gezeigt') != S0.get('nur_gezeigt'):   # HAUSBILD_V1: was die App nur zeigt, gehoert zum Entwurf (wie die Antworten); die Form der Eintraege prueft pruefe()
+        if ENTWURF_STRENG and SE.get('nur_gezeigt') is not None and not (isinstance(SE['nur_gezeigt'], list) and all(isinstance(x_, dict) for x_ in SE['nur_gezeigt'])):
+            raise EntwurfAbgelehnt('Entwurf: nur_gezeigt ist %s -- erwartet ist eine Liste von Eintraegen; abgelehnt, nie still uebergangen' % _form(SE['nur_gezeigt']))
+        U.append(('Nur gezeigt anders', 'nur_gezeigt'))
+        if SE.get('nur_gezeigt'):
+            S['nur_gezeigt'] = copy.deepcopy(SE['nur_gezeigt'])
+        else:
+            S.pop('nur_gezeigt', None)
     if 'stellen_sperre' in SE and SE['stellen_sperre'] != S0.get('stellen_sperre'):   # UEBERNEHMEN_V7 STELLEN_SPERRE_V1: der Stand der Geraeteliste aus dem Dialog; die Form prueft pruefe()
         U.append(('Sperre gegen zwei Schreiber dazu' if 'stellen_sperre' not in S0 else 'Sperre gegen zwei Schreiber anders', 'stellen_sperre')); S['stellen_sperre'] = copy.deepcopy(SE['stellen_sperre'])
     return S, U

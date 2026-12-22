@@ -16,19 +16,21 @@ Entities (EIDS; Einheit und Form wie die Rollen des Katalogs):
   sensor.es_evcc_pv_morgen_kwh       pv.prognose_morgen_kwh  forecast.solar.tomorrow.energy / 1000 (nur wenn complete)
   sensor.es_evcc_pv_uebermorgen_kwh  (Weitblick)             forecast.solar.dayAfterTomorrow.energy / 1000 (nur wenn complete)
     Attribute je PV-Entity: einheit kWh, quelle evcc, skala (forecast.solar.scale), stand; an heute dazu reihe [[iso, W], ...] (alle Punkte)
+  sensor.es_pv_evcc                  pv.prognose_kurve       PV_EVCC_KURVE_V1: die ganze Reihe (Attribut reihe [[iso, W], ...]), auch wenn sie erst ab jetzt beginnt; Zustand = kWh von
+                                                              heute, soweit die Reihe reicht. Waehlbar als PV-Prognose (zeitreihe.py), Stundenwerte und Deckung rechnet pv_quelle.py
   sensor.es_evcc_preis               preis.tibber            Zustand = Preis jetzt in ct/kWh; heute_viertel/morgen_viertel in ct/kWh je Viertel
     des Kalendertags (92/96/100), viertel_abruf = jetzt, viertel_status; morgen_viertel nur, wenn der ganze Tag in forecast.grid steht.
 """
 import datetime as _dt
 import math
 
-FASSUNG = 'EVCC_QUELLE_V2'   # EVCC_PREIS_FORM_V1 (20.12.2026): heute_/morgen_viertel als [{'t': 'HH:MM', 'ct': x}] statt Zahlen -- schatten_rest.preise_aus_ha
+FASSUNG = 'EVCC_QUELLE_V3'   # V3 PV_EVCC_KURVE_V1 (22.12.2026): dazu die ganze Reihe als sensor.es_pv_evcc. V2 EVCC_PREIS_FORM_V1 (20.12.2026): heute_/morgen_viertel als [{'t': 'HH:MM', 'ct': x}] statt Zahlen -- schatten_rest.preise_aus_ha
                            # (zeitreihe.py in der App) las Zahlen als 'Eintrag unlesbar' und rechnete mit 30 ct. Rueckweg: ein --zurueck mit dem Buendel.
 FELDER = ('forecast', 'tariffGrid', 'tariffFeedIn', 'currency', 'timezone')   # die EINZIGEN Felder aus /api/state, die hier gelesen werden
 FORECAST_FELDER = ('solar', 'grid', 'feedin')
 EIDS = {'pv.prognose_heute_kwh': 'sensor.es_evcc_pv_heute_kwh', 'pv.prognose_rest_kwh': 'sensor.es_evcc_pv_rest_kwh',
         'pv.prognose_morgen_kwh': 'sensor.es_evcc_pv_morgen_kwh', 'pv.prognose_uebermorgen_kwh': 'sensor.es_evcc_pv_uebermorgen_kwh',
-        'preis.tibber': 'sensor.es_evcc_preis'}
+        'pv.prognose_kurve': 'sensor.es_pv_evcc', 'preis.tibber': 'sensor.es_evcc_preis'}
 VIERTEL_S = 900
 
 
@@ -119,6 +121,11 @@ def zustaende(state, jetzt, tz):
                 G.append('PV-Prognose: Reihe fehlt oder ist kaputt')
             else:
                 a, b = _tag_grenzen(heute, tz)
+                if r[-1][0] > jetzt.timestamp() + 3600.0:   # eine Reihe, die endet, ist keine Prognose mehr
+                    Z[EIDS['pv.prognose_kurve']] = {'state': '%.3f' % (_trapez_wh(r, a, b) / 1000.0),
+                                                    'attributes': dict(basis, device_class='energy', friendly_name='PV-Prognose von evcc', reihe=[[_iso(t, tz), round(w, 1)] for t, w in r])}
+                else:
+                    G.append('PV-Prognose: Reihe endet %s' % _iso(r[-1][0], tz))
                 if r[0][0] > a or r[-1][0] < b - VIERTEL_S:
                     G.append('PV-Prognose: Reihe deckt den Tag nicht (ab %s)' % _iso(r[0][0], tz))
                 else:
@@ -206,6 +213,13 @@ def selbsttest():
     ck(Z['sensor.es_evcc_pv_rest_kwh']['state'] == '2.500' and Z['sensor.es_evcc_pv_morgen_kwh']['state'] == '6.000', 'PV rest/morgen aus evcc')
     ck('sensor.es_evcc_pv_uebermorgen_kwh' not in Z and any('unvollstaendig' in g for g in r['gruende']), 'uebermorgen unvollstaendig -> kein Zustand')
     ck(Z['sensor.es_evcc_pv_heute_kwh']['attributes']['skala'] == 1.03, 'Skala durchgereicht')
+    K = Z['sensor.es_pv_evcc']
+    ck(K['state'] == '6.000' and len(K['attributes']['reihe']) == 384 and K['attributes']['reihe'][0][0] == '2026-12-19T00:00:00+01:00', 'Kurve: alle Punkte (%s)' % K['state'])
+    Sj = demo(tag); Sj['forecast']['solar']['timeseries'] = [p for p in Sj['forecast']['solar']['timeseries'] if p[0] >= jetzt.timestamp()]
+    Zj = zustaende(Sj, jetzt, tz)['zustaende']
+    ck('sensor.es_evcc_pv_heute_kwh' not in Zj and 2.5 < float(Zj['sensor.es_pv_evcc']['state']) < 3.0, 'Kurve: beginnt die Reihe erst jetzt, gibt es sie trotzdem (heute gesamt nicht)')
+    Se = demo(tag, stunden=13)
+    ck('sensor.es_pv_evcc' not in zustaende(Se, jetzt, tz)['zustaende'], 'Kurve: eine Reihe von gestern bis jetzt ist keine Prognose')
     P = Z['sensor.es_evcc_preis']
     ck(len(P['attributes']['heute_viertel']) == 96 and len(P['attributes']['morgen_viertel']) == 96, 'Preis 96/96 Viertel')
     ck(P['attributes']['heute_viertel'][1] == {'t': '00:15', 'ct': 21.0} and P['state'] == '20.0000', 'Preis in ct/kWh, jetzt = Viertel 13:00 (%s)' % P['state'])

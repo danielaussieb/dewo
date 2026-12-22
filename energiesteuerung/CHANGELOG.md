@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.43.0
+
+- Die Solar-Prognose kommt aus deinen Modulfl&auml;chen, aus evcc oder aus eigenen Sensoren, wie du es in der Integration w&auml;hlst (Integration 1.40.0).
+- Den B&ouml;rsenpreis holt die App bei st&uuml;ndlich wechselndem Tarif selbst (Deutschland und Luxemburg).
+- Laden und Entladen des Akkus liest sie auch aus der einen Akku-Leistung von evcc.
+- Was dein Haus hat, die App aber nicht plant, zeigt sie gestrichelt und rechnet damit, dass es da ist.
+- Nach dem &Uuml;bernehmen plant, lernt und &uuml;berwacht die App von selbst; vorher musste man das einzeln einschalten.
+- Sie meldet keinen fehlenden W&auml;rmeplan mehr, wo es keinen geben kann.
+- Elektrische Heizk&ouml;rper mit PV-&Uuml;berschuss laufen erst, wenn er ihre Leistung deckt; ihr eigener Verbrauch z&auml;hlt nicht als &Uuml;berschuss.
+
 ## 0.42.0
 
 - Der Plan rechnet an jedem Haus ohne eigene Hilfswerte in Home Assistant; mit Akku braucht er dessen nutzbare Gr&ouml;&szlig;e.

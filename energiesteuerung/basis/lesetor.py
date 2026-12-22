@@ -971,7 +971,8 @@ class Tor:
         k, f, e = sp[eid]
         Z = {}
         for q in _norm.quellen(f):
-            z = self._norm_json_holen('/api/states/' + q)
+            o = self.overlay_holen(q)   # NORM_OVERLAY_V1 (22.12.2026): eine Quelle der App (sensor.es_boersenpreis) steht nur im Overlay, nie in HA -- wie im Listen-GET
+            z = json.loads(o.decode('utf-8')) if o is not None else self._norm_json_holen('/api/states/' + q)
             if isinstance(z, dict):
                 Z[q] = z
         z = _norm.zustaende_dazu(Z, {eid: sp[eid]}, **self.norm_zeit({eid: sp[eid]}))[eid]

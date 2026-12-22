@@ -1,3 +1,9 @@
+// ZEITSTRAHL_V6 (22.12.2026): DASHBOARD_SCHEMA_V1 -- Verlauf und Plan zeigen dasselbe Energieschema wie Bild und Einrichtung. Gemessen an vier fremden Haeusern:
+//   Akku, Puffer, Waermepumpe, Auto und Solar standen auch dort, wo es sie nicht gibt (der Plan liefert ihre Reihen mit lauter Nullen), der Heizstab fehlte.
+//   SCHEMA_SPUREN_V1: eine Plan-Reihe ohne Messung erscheint nur, wenn das Haus das Ding hat (Feld platz der Reihe); ein Festpreis bekommt keine Preis-Spur.
+//   HEIZSTAB_SPUR_V1: der Heizstab ist eine Lage im Verbrauch (gemessen heizstab.w, Plan-Reihe heizstab) und zaehlt zur Summe Verbrauch; vorher war er nur vom
+//   Haushalt abgezogen. Ohne Vorlage holz.brennt gilt die Abgastemperatur wie im Bild, ohne PV am Haus ist der Haushalt der Netzbezug.
+//   Nach "Konfigurieren" holt die Seite den Verlauf neuer Entities sofort (vorher bis zu 5 min leer).
 // ZEITSTRAHL_V5 (08.12.2026, Buendel e4912a, Nutzer 07.12. 20:59 "die Anzeige mit der Maus liegt ... ausserhalb des Scrollbereichs", "mobil geht
 //   diese Anzeige vermutlich gar nicht", "viele Zahlen; Puffer waere in Prozent hilfreicher", "Netzbezug, waehrend aus dem Netz der Akku geladen
 //   wird, ist als solcher nicht zu erkennen", "insgesamt mal komplett durchdenken"; Rueckweg: ein --zurueck e4912a):
@@ -31,7 +37,7 @@
 // Liest nur: callWS ausschliesslich fuer recorder/* und history/*; keine Regler, kein Schreiben.
 // Reines ASCII: Umlaute als \u-Escapes.
 
-const ZS_VERSION = "ZEITSTRAHL_V5";
+const ZS_VERSION = "ZEITSTRAHL_V6";
 const ZEILEN_MIT_WERT = true;      // ZEILEN_MIT_WERT_V1: die Ablese-Leiste nennt nur, was einen Wert hat
 const ZEIT_GLEICH = true;          // ZEIT_GLEICH_V1: Zeit = Beginn des 5-min-Slots / der Minute / des Viertels, EINE Jetzt-Grenze je Abfrage
 const LIVE_SPITZE = true;          // LIVE_SPITZE_V1 (aus = V3: Live-Wert ueber der Skala bis zum naechsten Bild abgeschnitten)
@@ -51,30 +57,33 @@ const PUFFER_FASSUNG = "PUFFER_VOLL_V1";   // PUFFER_PROZENT_V1: Feld puffer_vol
 
 // Reihen. rollen = Alternativen; jede Alternative = Liste von Rollen-Schluesseln, deren Entities summiert werden ('-' davor: abziehen).
 // Die erste Alternative, die der Standort ganz hat, gilt. spur: strom | preis | akku | puffer | band | intern (nur gerechnet) | null (nur Ablesen).
+// platz: das Ding (Platz des Katalogs), zu dem die Reihe gehoert (SCHEMA_SPUREN_V1; "verbraucher" = irgendein gemessenes Geraet); ab: Schwelle, ab der eine Zahl
+// "an" heisst (zweite Alternative einer Bandreihe).
 // stapel: Lage im Verbrauchs-Stapel (STROM_STAPEL_V1); zeile: Bandzeile (zwei Reihen teilen eine Zeile: hell = frei, dunkel = laeuft).
+const ABGAS_BRENNT_C = 80;           // wie anlagenbild.js: ohne die Vorlage "Holz brennt" gilt der Kessel ab dieser Abgastemperatur als brennend
 const REIHEN = [
-  { name: "pv", titel: "PV", spur: "strom", art: "flaeche", ziel: "kW", rollen: [["pv.w"], ["pv.ac_w"]] },
+  { name: "pv", titel: "PV", platz: ["pv", "pv_zusatzakku"], spur: "strom", art: "flaeche", ziel: "kW", rollen: [["pv.w"], ["pv.ac_w"]] },
   { name: "haus", titel: "Haushalt", spur: "strom", art: "flaeche", stapel: 1, ziel: "kW", abgeleitet: "haus" },
-  { name: "geraete", titel: "Ger\u00e4te", spur: "strom", art: "flaeche", stapel: 2, ziel: "kW", verbraucher: true },
-  { name: "wp", titel: "W\u00e4rmepumpe", spur: "strom", art: "flaeche", stapel: 3, ziel: "kW", betrag: true, rollen: [["wp.el_w"]] },
-  { name: "auto", titel: "Auto", spur: "strom", art: "flaeche", stapel: 4, ziel: "kW", rollen: [["auto.w"]] },
+  { name: "geraete", titel: "Ger\u00e4te", spur: "strom", art: "flaeche", stapel: 2, ziel: "kW", verbraucher: true, platz: "verbraucher" },
+  { name: "wp", titel: "W\u00e4rmepumpe", spur: "strom", art: "flaeche", stapel: 3, ziel: "kW", betrag: true, platz: "waermepumpe", rollen: [["wp.el_w"]] },
+  { name: "auto", titel: "Auto", spur: "strom", art: "flaeche", stapel: 4, ziel: "kW", platz: "auto", rollen: [["auto.w"]] },
+  { name: "heizstab", titel: "Heizstab", spur: "strom", art: "flaeche", stapel: 5, ziel: "kW", platz: "heizstab", rollen: [["heizstab.w"]] },   // HEIZSTAB_SPUR_V1
   { name: "netz", titel: "aus dem Netz", spur: "strom", art: "flaeche", ziel: "kW", nurPositiv: true, unten: true, rollen: [["netz.w"]] },   // NETZ_UNTEN_V1
-  { name: "netzladen", titel: "davon l\u00e4dt den Akku", spur: "strom", art: "flaeche", ziel: "kW", nurPositiv: true, unten: true, abgeleitet: "netzladen" },   // STROM_STAPEL_V1
-  { name: "akku", titel: "Akku", spur: "akku", art: "linie", ziel: "%", rollen: [["akku.soc"]] },
-  { name: "puffer", titel: "Puffer", spur: "puffer", art: "linie", ziel: null,
+  { name: "netzladen", titel: "davon l\u00e4dt den Akku", spur: "strom", art: "flaeche", ziel: "kW", nurPositiv: true, unten: true, platz: "hausakku", abgeleitet: "netzladen" },   // STROM_STAPEL_V1
+  { name: "akku", titel: "Akku", spur: "akku", art: "linie", ziel: "%", platz: "hausakku", rollen: [["akku.soc"]] },
+  { name: "puffer", titel: "Puffer", spur: "puffer", art: "linie", ziel: null, platz: "puffer",
     rollen: [["puffer.inhalt_kwh"], ["puffer.mitte_c"], ["puffer.oben_c"], ["puffer.unten_c"]] },
   { name: "preis", titel: "Strompreis", spur: "preis", art: "stufe", ziel: "ct", rollen: [["preis.jetzt_eur_kwh"]] },
-  { name: "wp_laeuft", titel: "W\u00e4rmepumpe l\u00e4uft", spur: "band", art: "band", zeile: "wp", rollen: [["wp.verdichter"]] },
-  { name: "wp_frei", titel: "W\u00e4rmepumpe darf laufen", spur: "band", art: "band", zeile: "wp", hell: true, rollen: [["wp.sg4"]] },
-  { name: "solar", titel: "Solar liefert", spur: "band", art: "band", zeile: "solar", rollen: [["solar.pumpe_an"], ["solar.pumpe"]] },
-  { name: "holz", titel: "Holz brennt", spur: "band", art: "band", zeile: "holz", rollen: [["holz.brennt"]] },
+  { name: "wp_laeuft", titel: "W\u00e4rmepumpe l\u00e4uft", spur: "band", art: "band", zeile: "wp", platz: "waermepumpe", rollen: [["wp.verdichter"]] },
+  { name: "wp_frei", titel: "W\u00e4rmepumpe darf laufen", spur: "band", art: "band", zeile: "wp", hell: true, platz: "waermepumpe", rollen: [["wp.sg4"]] },
+  { name: "solar", titel: "Solar liefert", spur: "band", art: "band", zeile: "solar", platz: "solarthermie", rollen: [["solar.pumpe_an"], ["solar.pumpe"]] },
+  { name: "holz", titel: "Holz brennt", spur: "band", art: "band", zeile: "holz", platz: "holzkessel", ab: ABGAS_BRENNT_C, rollen: [["holz.brennt"], ["kessel.abgas_c"]] },
   { name: "hk_haus", titel: "Heizkreis Haus an", spur: "band", art: "band", zeile: "hk_haus", rollen: [["hk.pumpe"]] },
   { name: "hk_ng", titel: "Heizkreis Nebengeb\u00e4ude an", spur: "band", art: "band", zeile: "hk_ng", rollen: [["ng.pumpe"]] },
   { name: "aussen", titel: "Au\u00dfen", spur: null, art: "linie", ziel: null, rollen: [["aussen.kessel_c"]] },
-  { name: "warmwasser", titel: "Warmwasser", spur: "extra", art: "linie", ziel: null, rollen: [["ww.unten_c"], ["ww.oben_c"]] },   // WW_SPUR_V1: Messung und Plan (zeitstrahl.py V15)
+  { name: "warmwasser", titel: "Warmwasser", spur: "extra", art: "linie", ziel: null, platz: "warmwasser", rollen: [["ww.unten_c"], ["ww.oben_c"], ["ww.eta_c"]] },   // WW_SPUR_V1: Messung und Plan (zeitstrahl.py V15)
   { name: "_akku", titel: "Akku-Leistung", spur: "intern", ziel: "kW", rollen: [["akku.w_evcc"], ["akku.entlade_w", "-akku.lade_w"]] },
-  { name: "_heizstab", titel: "Heizstab", spur: "intern", ziel: "kW", rollen: [["heizstab.w"]] },
-  { name: "untergrenze", titel: "Untergrenze", spur: "akku", art: "grenze", ziel: "%", rollen: [["akku.floor_wp"]] },   // AKKU_HALTEN_ANZEIGE_V1
+  { name: "untergrenze", titel: "Untergrenze", spur: "akku", art: "grenze", ziel: "%", platz: "hausakku", rollen: [["akku.floor_wp"]] },   // AKKU_HALTEN_ANZEIGE_V1
   { name: "_zusatz", titel: "Zusatzakku-Abgabe", spur: "intern", ziel: "kW", rollen: [["d2.batterie_w"]] },   // PV_OHNE_ZUSATZAKKU_V1 (> 0 gibt ab)
 ];
 // Bandzeilen in dieser Reihenfolge, Beschriftung im Bild
@@ -97,7 +106,7 @@ function netzLaedt(netz, akku) {
 }
 // Farben nach Okabe-Ito (farbenblind-tauglich); die Bedeutung steht zusaetzlich als Form (Linie, Flaeche, Schraffur) oder Wort.
 const FARBE = {
-  pv: "#c99a00", haus: "#0072b2", geraete: "#cc79a7", wp: "#2a9d8f", auto: "#5e3c99", netz: "#d55e00", netzladen: "#d55e00", akku: "#009e73",
+  pv: "#c99a00", haus: "#0072b2", geraete: "#cc79a7", wp: "#2a9d8f", auto: "#5e3c99", heizstab: "#8c4a2f", netz: "#d55e00", netzladen: "#d55e00", akku: "#009e73",
   puffer: "#b03a2e", preis: "#4a5560", wp_laeuft: "#2a9d8f", wp_frei: "#2a9d8f", solar: "#c99a00", holz: "#9c6b30",
   hk_haus: "#4f6d8a", hk_ng: "#8fa6bd", aussen: "#4f6d8a", extra: "#868e96",
 };
@@ -211,7 +220,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   }
 
   // ---- Eigenschaften ----
-  set anzeige(a) { this._anzeige = a || null; this._aufloesen(); this._planEinhaengen(); this._pruefeAbruf(); this._zeichnen(); }
+  set anzeige(a) { this._anzeige = a || null; this._aufloesen(); this._neueIds(); this._planEinhaengen(); this._pruefeAbruf(); this._zeichnen(); }
   get anzeige() { return this._anzeige; }
   set hass(h) {
     const erstes = !this._hass;
@@ -304,6 +313,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .ablese .gz { display: flex; align-items: baseline; gap: 0 4px; white-space: nowrap; min-width: 0; }
       .ablese .gz .wo { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
       .ablese .gz .za, .ablese .gz .za + .neben { flex: none; }
+      .ablese .gz[data-reihe="verbrauch"] .wo { flex: none; }   /* "Verbrauch" bleibt lesbar; reicht der Platz nicht, kuerzt die Aufteilung (sie steht ganz an der Kachel) */
+      .ablese .gz[data-reihe="verbrauch"] .za + .neben { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
       .ablese .gz.breit { white-space: normal; }
       .ablese .gz.breit .wo { overflow: visible; }
       .ablese .gz.leer { color: var(--secondary-text-color); }
@@ -481,6 +492,9 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       if (r.einheit && !einh[r.entity_id]) einh[r.entity_id] = r.einheit;
     }
     this._einheitId = einh;
+    // SCHEMA_SPUREN_V1: was das Haus hat; ohne ein Ding mit Platz (kein Modell) wird nichts weggelassen
+    this._plaetze = new Set(dinge.filter((d) => d && typeof d.platz === "string" && d.platz).map((d) => d.platz));
+    if (dinge.some((d) => d && d.art === "verbraucher")) this._plaetze.add("verbraucher");
     const liste = [];
     for (const def of REIHEN) {
       let terme = null, einheit = null, altIdx = -1;
@@ -511,12 +525,15 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     for (const r of liste) if (r.def.name === "_zusatz" && !this._zusatzAn) r.fehlt = true;
     // Haus braucht PV und Netz; fehlt eins, faellt Haus weg.
     const hat = (n) => liste.some((r) => r.def.name === n && r.terme);
-    for (const r of liste) if (r.def.abgeleitet === "haus" && !(hat("pv") && hat("netz"))) r.fehlt = true;
-    for (const r of liste) if (r.def.abgeleitet === "netzladen" && !(hat("netz") && hat("_akku"))) r.fehlt = true;   // STROM_STAPEL_V1: gemessen nur mit Netz und Akku-Leistung
+    for (const r of liste) if (r.def.abgeleitet === "haus" && !((hat("pv") || this._ohnePv()) && hat("netz"))) r.fehlt = true;
+    for (const r of liste) if (r.def.abgeleitet === "netzladen" && !(hat("netz") && hat("_akku") && this._hatPlatz(r.def.platz))) r.fehlt = true;   // STROM_STAPEL_V1: gemessen nur mit Netz und Akku-Leistung
     this._alleDefs = liste;
     this._reihen = liste.filter((r) => !r.fehlt);
     this._rechnen();
   }
+
+  _hatPlatz(p) { return !p || !this._plaetze || !this._plaetze.size || [].concat(p).some((x) => this._plaetze.has(x)); }   // SCHEMA_SPUREN_V1
+  _ohnePv() { return !!(this._plaetze && this._plaetze.size && !this._plaetze.has("pv") && !this._plaetze.has("pv_zusatzakku")); }
 
   _ids() {
     const s = [];
@@ -555,13 +572,17 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       s += t.vz * f * v;
       n++;
     }
+    if (n && r.def.ab !== undefined && r.altIdx === 1) return s >= r.def.ab ? 1 : 0;   // DASHBOARD_SCHEMA_V1: Abgas statt "brennt"
     return n ? s : NaN;
   }
-  _haus(wert) {
-    const pv = wert("pv"), netz = wert("netz");
+  // akkuTot: die Akku-Leistung ist zugeordnet, fehlt aber gerade -- dann keine Zahl statt einer falschen (Laden gaelte sonst als Haushalt)
+  _haus(wert, akkuTot) {
+    const pv = this._ohnePv() ? 0 : wert("pv"), netz = wert("netz");
     if (!isFinite(pv) || !isFinite(netz)) return NaN;
     const z = (n) => { const v = wert(n); return isFinite(v) ? v : 0; };
-    return Math.max(0, pv + netz + z("_akku") - z("wp") - z("geraete") - z("auto") - z("_heizstab"));
+    const pvR = this._reihen.find((r) => r.def.name === "pv"), ac = pvR && pvR.terme && pvR.altIdx === 1;   // nur die AC-Leistung des Wechselrichters: der Akku steckt darin
+    if (akkuTot && !ac) return NaN;
+    return Math.max(0, pv + netz + (ac ? 0 : z("_akku")) - z("wp") - z("geraete") - z("auto") - z("heizstab"));
   }
 
   // Rohwerte -> Reihen (Messung)
@@ -576,6 +597,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       r.mess = m;
       nach[r.def.name] = r;
     }
+    const akM = nach._akku ? nach._akku.mess : null, akDa = akM ? Math.max(0, akM.findIndex((v) => isFinite(v))) : 0;   // vor dem ersten Wert (Aufzeichnung begann spaeter) wie bisher
+    const akTot = akM ? Array.from(akM, (v, i) => i >= akDa && !isFinite(v)) : null;
     if (this._zusatzAn && nach.pv && nach._zusatz) {   // PV_OHNE_ZUSATZAKKU_V1: Abgabe des Zusatzakkus aus der PV in die Akku-Leistung
       const pv = nach.pv.mess, zu = nach._zusatz.mess;
       if (!nach._akku) nach._akku = { mess: new Float64Array(n).fill(NaN) };
@@ -585,7 +608,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     for (const r of this._reihen) {
       if (r.abgeleitet !== "haus") continue;
       const m = new Float64Array(n).fill(NaN);
-      for (let i = 0; i < n; i++) m[i] = this._haus((nm) => (nach[nm] && nach[nm].mess ? nach[nm].mess[i] : NaN));
+      for (let i = 0; i < n; i++) m[i] = this._haus((nm) => (nach[nm] && nach[nm].mess ? nach[nm].mess[i] : NaN), !!akTot && akTot[i]);
       r.mess = m;
     }
     for (const r of this._reihen) {   // STROM_STAPEL_V1: Netzbezug, der den Akku laedt (nach der Zusatzakku-Korrektur, wie Haus)
@@ -632,6 +655,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         r = { def: def, terme: null, abgeleitet: null, live: [], mess: null, plan: null, pfad: null, nurPlan: true,
           einheit: def.ziel || ein, haupt: null };
         if (def.spur === null) continue;
+        if (!this._hatPlatz(def.platz)) continue;   // SCHEMA_SPUREN_V1: das Haus hat dieses Ding nicht
+        if (def.name === "preis" && pk.length && pk.every((p) => p[1] === pk[0][1])) continue;   // Festpreis: steht an der Kachel Netz, eine Spur sagte nichts
         this._reihen.push(r);
       }
       const f = faktor(pr.einheit, r.def.ziel || r.einheit);
@@ -646,6 +671,9 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   }
 
   // ---- Abruf ----
+  _neueIds() {   // DASHBOARD_SCHEMA_V1: nach "Konfigurieren" kennt das Modell Entities ohne Verlauf -- gleich holen statt bis zu 5 min spaeter
+    if (!this._fehler && this._ids().some((id) => !this._quelleId || this._quelleId[id] === undefined)) this._naechster = 0;
+  }
   _pruefeAbruf() {
     if (!this._hass || !this._anzeige || this._holt || !this.isConnected) return;
     if (document.hidden) return;
@@ -707,6 +735,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       for (const r of this._reihen) r.live = [];
       this._spitze = null;   // LIVE_SPITZE_V1: regulaeres Neuzeichnen -- die Skala folgt wieder den Daten
       this._naechster = jetzt + ABRUF_ALLE;
+      this._neueIds();   // das Modell kann sich waehrend des Abrufs geaendert haben
       this._rechnen();
     } catch (e) {
       const g = (e && (e.message || e.code)) || String(e);
@@ -753,10 +782,12 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const neu = (id) => h.states[id] !== this._alt[id];
     const geaendert = new Set();
     const wert = {};
+    let akkuTot = false;
     for (const r of this._reihen) {
       if (!r.terme) continue;
       const v = this._kombi(r, (id) => (h.states[id] ? zahlAus(h.states[id].state) : NaN));
       wert[r.def.name] = v;
+      if (r.def.name === "_akku") akkuTot = !isFinite(v);
       if (r.terme.some((t) => neu(t.id))) geaendert.add(r);
     }
     const pvR = this._reihen.find((x) => x.def.name === "pv");
@@ -767,8 +798,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     }
     const hatGeaendert = (namen) => this._reihen.some((x) => geaendert.has(x) && namen.indexOf(x.def.name) >= 0);
     for (const r of this._reihen) {
-      if (r.abgeleitet === "haus" && hatGeaendert(["pv", "netz", "_akku", "wp", "geraete", "auto", "_heizstab", "_zusatz"])) {
-        wert.haus = this._haus((nm) => wert[nm]);
+      if (r.abgeleitet === "haus" && hatGeaendert(["pv", "netz", "_akku", "wp", "geraete", "auto", "heizstab", "_zusatz"])) {
+        wert.haus = this._haus((nm) => wert[nm], akkuTot);
         geaendert.add(r);
       }
       if (r.abgeleitet === "netzladen" && hatGeaendert(["netz", "_akku", "_zusatz"])) {   // STROM_STAPEL_V1
@@ -1113,7 +1144,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const schraffur = (f) => "repeating-linear-gradient(135deg, " + f + " 0 2px, transparent 2px 5px)";
     const out = [];
     const st = gruppe("Strom", "strom");
-    const lg = ["haus", "geraete", "wp", "auto"].filter((n) => da(n));
+    const lg = ["haus", "geraete", "wp", "auto", "heizstab"].filter((n) => da(n));
     if (lg.length) satz(st, "Verbrauch \u00fcbereinander:");
     for (const n of lg) chip(st, n, da(n).def.titel, FARBE[n]);
     if (da("pv")) chip(st, "pv", "PV (gelbe Linie; dar\u00fcber hinaus = mehr Sonne als Verbrauch)", FARBE.pv, true);
@@ -1134,8 +1165,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     }
     const wa = gruppe("W\u00e4rme", "waerme");
     const pr = da("puffer");
-    if (pr) chip(wa, "puffer", pr.pzt && this._pVoll > 0 ? "Puffer: 0 % = leer, voll = so weit die W\u00e4rmepumpe l\u00e4dt (dar\u00fcber nur mit Holz/Sonne)" : "Puffer", FARBE.puffer, true);
-    if (da("wp_laeuft") || da("wp_frei")) satz(wa, "Balken: gef\u00fcllt = l\u00e4uft/brennt, Rahmen = W\u00e4rmepumpe darf laufen; rechts von \u201ejetzt\u201c blasser = Plan");
+    if (pr) chip(wa, "puffer", pr.pzt && this._pVoll > 0 ? (this._hatPlatz("waermepumpe") ? "Puffer: 0 % = leer, voll = so weit die W\u00e4rmepumpe l\u00e4dt (dar\u00fcber nur mit Holz/Sonne)" : "Puffer: 0 % = leer, voll = Obergrenze im Plan") : "Puffer", FARBE.puffer, true);
+    if (da("wp_laeuft") || da("wp_frei") || da("holz") || da("solar")) satz(wa, "Balken: gef\u00fcllt = l\u00e4uft/brennt" + (da("wp_frei") || this._hatPlatz("waermepumpe") ? ", Rahmen = W\u00e4rmepumpe darf laufen" : "") + "; rechts von \u201ejetzt\u201c blasser = Plan");
     if (wa.childNodes.length > 1) out.push(wa);
     const ze = gruppe("Zeit", "zeit");
     satz(ze, "links gemessen \u00b7 rechts von \u201ejetzt\u201c grau hinterlegt: Plan");
@@ -1254,7 +1285,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         const a = Math.min(...ev), b = Math.max(...ev), p2 = Math.max(0.5, (b - a) * 0.1);
         sp.yPlan = lin(a - p2, b + p2, sp.y0, sp.y1);
         const er = sicht.find((r) => filter(r) && r.plan && r.plan.eigen);
-        if (zahlen) text(W - R - 4, sp.y0 + 12, "Plan in " + (er.plan.einheit || "?") + ": " + zahlText(a - p2, 0) + "\u2013" + zahlText(b + p2, 0), "t", "end");
+        if (zahlen) text(W - R - 4, sp.y0 - 5, "Plan in " + (er.plan.einheit || "?") + ": " + zahlText(a - p2, 0) + "\u2013" + zahlText(b + p2, 0), "t", "end");
       }
     };
     const pr = sicht.find((r) => r.def.spur === "puffer");
@@ -1514,7 +1545,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       k.push(this._satz(this._planGrund()));
     } else {
       const liste = Array.isArray(this._plan.absicht) ? this._plan.absicht : [];
-      if (!liste.length) k.push(this._satz("keine Absicht im Plan"));
+      if (!liste.length) k.push(this._satz(typeof this._plan.absicht_satz === "string" && this._plan.absicht_satz ? this._plan.absicht_satz : "keine Absicht im Plan"));
       for (const a of liste) {
         if (!a || typeof a !== "object") continue;
         const z = document.createElement("div");
@@ -1628,11 +1659,12 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       if (isFinite(neu) && alt > 15) { out.zeit = "Stand " + hm(neu); out.alt = alt + " min alt"; }
     }
     // Strom
-    const teile = [["haus", "Haushalt"], ["geraete", "Ger\u00e4te"], ["wp", "W\u00e4rmepumpe"], ["auto", "Auto"]].map((p) => [p[1], zk(p[0])]).filter((p) => isFinite(p[1]));
+    const teile = [["haus", "Haushalt"], ["geraete", "Ger\u00e4te"], ["wp", "W\u00e4rmepumpe"], ["auto", "Auto"], ["heizstab", "Heizstab"]].map((p) => [p[1], zk(p[0])]).filter((p) => isFinite(p[1]));
     const verbrauch = teile.length ? teile.reduce((a, p) => a + p[1], 0) : NaN;
-    if (["haus", "geraete", "wp", "auto"].some(hat)) {
-      const gross = teile.filter((p) => p[1] >= KLEIN_KW);
-      if (isFinite(verbrauch)) out.strom.push(["Verbrauch", kw(verbrauch), gross.length > 1 && !k ? gross.map((p) => p[0] + " " + zahlText(p[1], 1)).join(" \u00b7 ") : "", "verbrauch"]);
+    if (["haus", "geraete", "wp", "auto", "heizstab"].some(hat)) {
+      const gross = teile.filter((p) => p[1] >= KLEIN_KW), ganz = !hat("haus") || isFinite(zk("haus"));   // ohne den Haushalt ist die Summe der Geraete nicht der Verbrauch
+      if (!ganz && gross.length && !k) out.strom.push(["Verbrauch", "\u2013", gross.map((p) => p[0] + " " + zahlText(p[1], 1)).join(" \u00b7 "), "verbrauch", true]);
+      else if (ganz && isFinite(verbrauch)) out.strom.push(["Verbrauch", kw(verbrauch), gross.length > 1 && !k ? gross.map((p) => p[0] + " " + zahlText(p[1], 1)).join(" \u00b7 ") : "", "verbrauch"]);
       else leer("strom", "Verbrauch", "verbrauch");
     }
     const pv = zk("pv");
@@ -1680,6 +1712,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       const pu = W("puffer");
       if (pu && isFinite(pu.v)) {
         if (pu.r.pzt && this._pVoll > 0) out.waerme.push(["Puffer", zahlText(pu.v, 0) + " %", zahlText(pu.roh, 0) + " kWh", "puffer"]);
+        else if (pu.plan && pu.r.plan && pu.r.plan.eigen) out.waerme.push(["Puffer", zahlText(pu.v, 0) + " " + pu.r.plan.einheit, "", "puffer"]);   // gemessen in \u00b0C, geplant in kWh: die Einheit des Plans
         else out.waerme.push(["Puffer", zahlText(pu.v) + (pu.r.einheit ? " " + pu.r.einheit : (pu.r.altIdx === 0 ? " kWh" : "")), "", "puffer"]);
       } else leer("waerme", "Puffer", "puffer");
     }
@@ -1694,12 +1727,15 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const ans = [["holz", "Holz brennt"], ["solar", "Solar liefert"], ["hk_haus", "Heizkreis Haus"], ["hk_ng", "Heizkreis Nebengeb\u00e4ude"]].filter((p) => hat(p[0]));
     if (ans.length) {   // ein fehlender Verlauf heisst nie "aus": ohne Wert -> "keine Daten"
       const kurz = (p) => p[0].indexOf("hk_") === 0 ? "Heizkreise" : p[1].split(" ")[0], kurz2 = kurz;
+      const nieGemessen = (n) => { const x = this._reihen.find((y) => y.def.name === n); return !!(x && !x.terme && !x.abgeleitet); };   // nur im Plan: das Haus misst es nicht
       const jaw = ans.filter((p) => an(p[0]) === true).map((p) => p[1] + (p[0].indexOf("hk_") === 0 ? " an" : ""));
-      const nein = [...new Set(ans.filter((p) => an(p[0]) === false).map(kurz))], ohne = [...new Set(ans.filter((p) => an(p[0]) === null).map(kurz2))];
+      const nein = [...new Set(ans.filter((p) => an(p[0]) === false).map(kurz))], ohne = [...new Set(ans.filter((p) => an(p[0]) === null && !nieGemessen(p[0])).map(kurz2))];
+      const ohneSensor = [...new Set(ans.filter((p) => an(p[0]) === null && nieGemessen(p[0])).map(kurz2))];
       const teil = [];
       if (jaw.length) teil.push(jaw.join(" \u00b7 "));
       else if (nein.length) teil.push("aus: " + nein.join(", "));
       if (ohne.length) teil.push("keine Daten: " + ohne.join(", "));
+      if (ohneSensor.length) teil.push("ohne Messwert: " + ohneSensor.join(", "));
       out.waerme.push([teil.join(" \u00b7 "), "", "", "an", !jaw.length && !nein.length]);
     }
     for (const r of this._reihen) if (r.def.spur === "extra") {   // Plan-Reihen, die die Seite nicht kennt
@@ -1764,6 +1800,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         h += "</div>";
       } else {
         for (const [g, titel] of [["strom", "Strom"], ["akku", "Akku"], ["waerme", "W\u00e4rme"]]) {
+          if (!a[g].length && this._plaetze && this._plaetze.size) continue;   // SCHEMA_SPUREN_V1: ohne Akku (ohne Waerme) keine leere Spalte
           h += '<div class="gr" data-gruppe="' + g + '"><span class="gk">' + titel + "</span>";
           for (const e of a[g]) h += eintrag(e);
           h += "</div>";

@@ -127,6 +127,24 @@ def zustand(antworten, kennwerte, jetzt, tz):
         return tot('pv_ersatz: %s: %s' % (type(x).__name__, str(x)[:80]))
 
 
+def vorschau(antworten, kennwerte, jetzt, tz):
+    """PV_VORSCHAU_V1, fuer die Einrichtung: -> ({datum: kWh} fuer heute und morgen (nur Tage, die ganz gedeckt sind), None) oder ({}, Grund). Wirft nie."""
+    z = zustand(antworten, kennwerte, jetzt, tz)
+    if z['state'] == 'unavailable':
+        return {}, z['attributes'].get('grund')
+    try:
+        h, out = jetzt.astimezone(tz).date(), {}
+        for d in (h, h + _dt.timedelta(days=1)):
+            a, e = (_dt.datetime.combine(d + _dt.timedelta(days=n), _dt.time(0), tzinfo=tz).timestamp() for n in (0, 1))
+            L = {u: x for u, x in ((_dt.datetime.fromisoformat(t).timestamp(), x) for t, x in z['attributes']['wh_period'].items()) if a <= u < e}
+            fehlt = [i for i in range(int(round((e - a) / 3600.0))) if a + 3600.0 * i not in L]
+            if all(i < 3 for i in fehlt):   # Open-Meteo beginnt um 00:00 GMT: in Mitteleuropa fehlen die ersten Nachtstunden; eine Luecke am Tag nie still als 0
+                out[d.isoformat()] = round(sum(L.values()) / 1000.0, 2)
+        return out, None if out else 'keine Prognose fuer heute und morgen'
+    except Exception as x:   # noqa: BLE001
+        return {}, 'pv_ersatz: %s' % type(x).__name__
+
+
 def selbsttest():
     from zoneinfo import ZoneInfo
     tz = ZoneInfo('Europe/Berlin')
@@ -164,6 +182,13 @@ def selbsttest():
     ck('azimuth=-90.0' in url(50.0, 10.0, D[1]) and 'tilt=90.0' in url(50.0, 10.0, D[1]) and 'forecast_days=8' in url(50.0, 10.0, D[1]), 'url je Dach')
     z3 = zustand({1: om(ende_null=5)}, K, jetzt, tz)
     ck(len(z3['attributes']['wh_period']) == n - 5, 'null am Ende -> Stunde fehlt, nie 0')
+    vo = vorschau({1: om()}, K, jetzt, tz)
+    ck(vo == ({'2026-06-21': 34.4, '2026-06-22': 34.4}, None), 'vorschau: heute und morgen (%s)' % (vo,))
+    ck(list(vorschau({1: om()}, K, jetzt - _dt.timedelta(days=1), tz)[0]) == ['2026-06-21'], 'vorschau: ein Tag ohne Deckung fehlt, nie 0')
+    lu = om()
+    lu['hourly']['global_tilted_irradiance'][24 + 12] = None
+    ck(list(vorschau({1: lu}, K, jetzt, tz)[0]) == ['2026-06-21'], 'vorschau: eine Luecke am Mittag -> der Tag fehlt, nie zu klein')
+    ck(vorschau({}, K, jetzt, tz)[0] == {} and 'Dach 1' in vorschau({}, K, jetzt, tz)[1], 'vorschau: ohne Antwort der Grund')
     # Gegenproben
     ck(zustand({1: om()}, {'dach1_kwp': 10, 'dach1_richtung_grad': 180}, jetzt, tz)['state'] == 'unavailable', 'Neigung fehlt -> unavailable')
     ck(zustand({1: om()}, {}, jetzt, tz)['state'] == 'unavailable', 'ohne Dach -> unavailable')

@@ -198,6 +198,18 @@ einem Standort ohne eigenen Rechner, siehe unten). Dazu je Art des Standorts:
   (`GET /api/v1/protokoll`) die Tage, Zust&auml;nde, Pl&auml;ne, Standort, Lauf-Logs, Mitschnitte der j&uuml;ngsten Tage und die Fassungen aller
   Code-Dateien mit Pr&uuml;fsumme; Zugangsdateien nie, bekannte Geheimnisse geschw&auml;rzt. Schalter `PROTOKOLL` in `start.py` und `motor/motor.py`.
 
+## Daten aus dem Internet
+
+Die App holt zwei Dinge selbst, und nur, wenn dein Zuhause sie braucht und Home Assistant sie nicht liefert:
+
+- **Solar-Prognose** von [Open-Meteo](https://open-meteo.com/) (CC BY 4.0): nur wenn du in der Einrichtung deine Solarmodule eintr&auml;gst. Du kannst stattdessen eine eigene Prognose-Entit&auml;t w&auml;hlen; deine Wahl geht immer vor. Gesendet werden der
+  Ort aus Home Assistant, gerundet auf etwa einen Kilometer, und Neigung und Richtung der Module; je Dach eine Abfrage pro Stunde.
+- **B&ouml;rsenstrompreis** von [Energy-Charts](https://www.energy-charts.info/) des Fraunhofer ISE (Daten: Bundesnetzagentur | SMARD.de, CC BY 4.0): nur bei einem
+  dynamischen Tarif, dessen Preis die App selbst holen soll. In der Einrichtung zeigt sie ihn dir dazu schon vorher. Nur f&uuml;r Deutschland und Luxemburg. Gesendet werden nur das Datum und die Preiszone.
+
+F&auml;llt ein Dienst aus, gelten die schon geladenen Strompreise weiter, solange sie reichen (h&ouml;chstens bis zum Ende des letzten bekannten Tages), die Solar-Prognose
+noch vier Stunden. Den Grund nennt die Auskunft.
+
 ## Update und R&uuml;ckweg
 
 Kein Auto-Update. Vor jedem Update ein Teil-Backup der App; es ist der einzige R&uuml;ckweg, weil die Daten mit jeder

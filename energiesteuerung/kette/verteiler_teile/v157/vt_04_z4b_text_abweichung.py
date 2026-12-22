@@ -770,6 +770,7 @@ _KLAR = [
     (r'^Mindestlauf aus dem Akku nicht gedeckt \(([\d.]+) kWh noetig, ([\d.]+) frei\)$',   # MINLAUF_AKKU_V1
      lambda m: 'Akku reicht nicht f\u00fcr 30 min Lauf (%s kWh n\u00f6tig, %s kWh %s)' % (_k(m.group(1), 2), _k(m.group(2), 2), _FREI)),
     (r'^Aufnahme nicht ohne Netz deckbar$', lambda m: 'ginge nur mit Netzstrom'),
+    (r'^Haus: Lauf aus dem Netz \(([\d.]+) ct\)$', lambda m: 'das Haus braucht W\u00e4rme: die WP heizt aus dem Netz (%s ct/kWh)' % _k(m.group(1))),   # VORLAUF_FREMD_V1 (V157)
     (r'^Holz aus: Pflicht-Lauf aus dem Netz \(([\d.]+) ct\)$', lambda m: 'Holz aus: die WP heizt aus dem Netz (%s ct/kWh)' % _k(m.group(1))),   # NETZ_WP_V1
     (r'^Tier 2 wartet auf Tier 1 ab (.+?) \(Warmwasser reicht bis dahin\)$', lambda m: 'wartet auf Sonne ab %s, das Warmwasser reicht bis dahin' % _ab_zeit(m.group(1))),   # WW_AUS_PUFFER_V1 (V156)
     (r'^Warmwasser warm genug$', lambda m: 'Warmwasser warm genug'),   # WW_AUS_PUFFER_V1 (V156)
@@ -879,6 +880,7 @@ _KLAR_NEU = {   # KLARTEXT_VOLL_V1: Regex wie in _KLAR -> Satz mit kurzem Kern (
     r'^Ueberschuss ([\d.]+) \+ Tier 2 ([\d.]+) kWh reichen nicht fuer ([\d.]+) kW$':
         lambda m: 'zu wenig Sonne' + _GS + '%s kW PV-\u00dcberschuss und %s kWh %s reichen nicht f\u00fcr %s kW' % (_k(m.group(1)), _k(m.group(2)), _FREI, _k(m.group(3))),
     r'^Aufnahme nicht ohne Netz deckbar$': lambda m: 'br\u00e4uchte Netzstrom',
+    r'^Haus: Lauf aus dem Netz \(([\d.]+) ct\)$': lambda m: 'Haus braucht W\u00e4rme' + _MD + 'WP aus dem Netz (%s ct/kWh)' % _k(m.group(1)),   # VORLAUF_FREMD_V1 (V157)
     r'^Holz aus: Pflicht-Lauf aus dem Netz \(([\d.]+) ct\)$': lambda m: 'Holz aus' + _MD + 'WP aus dem Netz (%s ct/kWh)' % _k(m.group(1)),   # NETZ_WP_V1
     r'^Tier 2 wartet auf Tier 1 ab (.+?) \(Warmwasser reicht bis dahin\)$':   # WW_AUS_PUFFER_V1 (V156)
         lambda m: 'wartet auf Sonne' + _MD + 'ab %s' % _ab_zeit(m.group(1)) + _GS + 'dann reicht der PV-\u00dcberschuss, das Warmwasser reicht bis dahin, der Akku bleibt f\u00fcrs Haus',

@@ -1,4 +1,6 @@
-// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V12 19.12.2026 Paket 19 PROTOKOLL_KNOPF_V1: ganz unten der Abschnitt "Protokoll" fuer JEDEN
+// Energiesteuerung -- Seite "Strom + Waerme" (PANEL_V13 22.12.2026 DASHBOARD_SCHEMA_V1: "Akku-Steuerung anhalten" steht nur in einem Haus mit Akku (oder solange
+// sie angehalten ist), "Waermepumpe anhalten" nur mit Waermepumpe; ohne Anlagenmodell beide wie bisher; ohne Akku, aber mit gesteuerten Geraeten heisst der Knopf
+// "Geraete-Steuerung anhalten" (derselbe Befehl haelt sie an); eine offene Seite uebernimmt ein geaendertes Anlagenmodell im Takt des Plans; PANEL_V12 19.12.2026 Paket 19 PROTOKOLL_KNOPF_V1: ganz unten der Abschnitt "Protokoll" fuer JEDEN
 // angemeldeten Nutzer -- Knopf "Protokoll herunterladen" (7 Tage) und "alles": energiesteuerung/protokoll_link liefert einen signierten Pfad, der Browser
 // (auch die Handy-App) laedt ihn als Datei; ein Fehler steht in der Zeile darunter; PANEL_V11 07.12.2026 e4712a STELLER_STAND_V1: im Block "Steuerung" je Steller-Motor eine Zeile mit seinem
 // Stand (angehalten seit/von, je Akku nach Plan oder Grundzustand, Stand seit), aus dem Attribut steller_stand des Sensors Motor schweigt (GESICHT_V14);
@@ -34,7 +36,9 @@ const REIHE = ["heartbeat", "scharf", "laeufe_gleich", "laeufe_fehlt", "laeufe_e
 // SCHUTZ_V1: die Schutz-Entities (Not-Aus, Knopf, <Name> nach Plan) stehen in der Zeile Schutz, nie als Kachel. Scheitert ein Befehl, steht der Grund
 // SCHUTZ_FEHLER_MS lang in der Zeile; schweigt der Motor, sagt die Zeile das (nie still).
 const SCHUTZ_FOLGE = ["hausakku", "ladeziel", "d2"];
-const OHNE_NOT_AUS = { sg_ready: "W\u00e4rmepumpe", heizkurve: "Heizkurve", heizkurve_ng: "Heizkurve Nebengeb\u00e4ude" };
+const SCHUTZ_PLATZ = { hausakku: "hausakku", ladeziel: "hausakku", d2: "zusatzakku", evcc_rahmen: "auto" };   // DASHBOARD_SCHEMA_V1: das Ding hinter "... nach Plan"
+const WEG_WORT = { evcc_rahmen: "Rahmen f\u00fcrs Autoladen" };   // Sensor ohne eigenen Namen ("evcc_rahmen nach Plan")
+const OHNE_NOT_AUS = { auto: "Wallbox", sg_ready: "W\u00e4rmepumpe", heizkurve: "Heizkurve", heizkurve_ng: "Heizkurve Nebengeb\u00e4ude" };
 const SCHUTZ_FEHLER_MS = 120000;
 function istSchutz(s) { return s === "not_aus" || s === "not_aus_knopf" || s === "schweigt" || s === "wp_angehalten" || s === "wp_anhalten_knopf" || s.indexOf("nach_plan_") === 0; }   // e3212c: schweigt; e3412c: die Waermepumpe
 const LERNER_NAME = { entlade_faktor: "Hausakku: Entladefaktor", satt_ruecklauf_c: "Puffer satt: R\u00fccklauf", satt_unten_c: "Puffer satt: unten",
@@ -114,6 +118,10 @@ function fassungNeuLaden(sig) {
 }
 function sekundenSeit(iso) { return (Date.now() - new Date(iso).getTime()) / 1000; }
 
+function modellSig(a) {   // der Inhalt ohne den Zeitpunkt, zu dem er gebildet wurde
+  try { return JSON.stringify([Object.assign({}, a.anzeige, { erzeugt: null, standort_md5: null, katalog_md5: null }), a.detail || null]); } catch (e) { return ""; }
+}
+
 class EnergiesteuerungPanel extends HTMLElement {
   constructor() {
     super();
@@ -172,6 +180,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   get panel() { return this._panel; }
 
   connectedCallback() {
+    this._modellNachziehen();   // wieder eingehaengt (zurueck von "Konfigurieren")
     this._uhr = window.setInterval(() => { this._zeichnen(); this._fassungNachholen(); }, 10000);   // NEUE_FASSUNG_V1: nach dem Anordnen nachholen
     this._planUhr = window.setInterval(() => { if (document.visibilityState === "visible") this._planHolen(); }, PLAN_TAKT_MS);
     document.addEventListener("visibilitychange", this._aufSicht);
@@ -294,6 +303,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     if (this._teile[name]) return;
     if (!a || !a.ok) { this._satz(name, "Kein Anlagenmodell: " + ((a && a.grund) || "unbekannt")); this._wartet = true; return; }
     this._anzeige = a;
+    this._modellSig = modellSig(a);
     const klasse = customElements.get(element);
     let el = null;
     try {
@@ -331,8 +341,26 @@ class EnergiesteuerungPanel extends HTMLElement {
     });
   }
 
+  // DASHBOARD_SCHEMA_V1: nach "Konfigurieren" (oder einem Sensor-Tausch) zeigt auch eine offene Seite das neue Schema -- im Takt des Plans und beim
+  // Wiederkommen. Nur bei neuem Inhalt, nie mitten im Anordnen; ein Fehler laesst das alte Bild stehen.
+  _modellNachziehen() {
+    if (!this._geladen || this._modellSig === undefined || this._modellLaeuft || !this._hass || !this._hass.callWS) return;
+    this._modellLaeuft = true;
+    this._anzeigeHolen().then((a) => {
+      const sig = a && a.ok ? modellSig(a) : this._modellSig, bild = this._teile.bild;
+      if (sig === this._modellSig || (bild && bild._bearbeiten)) return;
+      this._modellSig = sig;
+      this._anzeige = a;
+      const cfg = this._cfg();
+      this._teilSetzen("bild", "detailQuelle", { detail: a.detail || null, grund: a.detail_grund || "", basis: cfg.static || "/energiesteuerung_static", js: (cfg.teile || {})["detail.js"] || null });
+      for (const n of ["bild", "zeit"]) this._teilSetzen(n, "anzeige", a.anzeige);
+      this._zeichnen();
+    }).finally(() => { this._modellLaeuft = false; });
+  }
+
   _planHolen() {
     this._nachholen();
+    this._modellNachziehen();
     if (!this._hass || !this._hass.callWS) return;
     this._hass.callWS({ type: this._domain() + "/plan" })
       .then((p) => p, (e) => ({ ok: false, grund: "Plan nicht lesbar (" + ((e && e.message) || e) + ")" }))
@@ -546,7 +574,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._sWege = this._el("span", "s-wege", "");
     this._sAuf = this._el("button", "s-knopf", "Akku-Steuerung wieder an");
     this._sAuf.setAttribute("data-rolle", "not-aus-aufheben");
-    this._sAuf.addEventListener("click", () => this._schutzSenden({ type: this._domain() + "/not_aus_aufheben" }, "Akku-Steuerung nicht wieder angeschaltet"));
+    this._sAuf.addEventListener("click", () => this._schutzSenden({ type: this._domain() + "/not_aus_aufheben" }, this._steuerung() + " nicht wieder angeschaltet"));
     this._sFehler = this._el("span", "s-fehler", "");
     this._sFehler.setAttribute("data-rolle", "schutz-fehler");
     z.append(this._sText, this._sWege, this._sAuf, this._sFehler);
@@ -596,8 +624,8 @@ class EnergiesteuerungPanel extends HTMLElement {
       const n = x.schluessel.substring(10);
       const fn = (x.st.attributes && x.st.attributes.friendly_name) || n;
       // Nachbesserung: sperre_wirkt false = Not-Aus/Abschalten erreicht diesen Akku nicht (Freigabe fehlt) -- nie still "im Normalzustand"
-      return { id: x.id, st: x.st, name: n, wort: fn.replace(/ nach Plan$/, ""), wirkt: !(x.st.attributes && x.st.attributes.sperre_wirkt === false) };
-    }).sort((a, b) => {
+      return { id: x.id, st: x.st, name: n, wort: WEG_WORT[n] || fn.replace(/ nach Plan$/, ""), wirkt: !(x.st.attributes && x.st.attributes.sperre_wirkt === false) };
+    }).filter((w) => !SCHUTZ_PLATZ[w.name] || this._hatPlatz(SCHUTZ_PLATZ[w.name])).sort((a, b) => {   // DASHBOARD_SCHEMA_V1: kein "Hausakku: nicht verfuegbar" ohne Hausakku
       const ia = SCHUTZ_FOLGE.indexOf(a.name), ib = SCHUTZ_FOLGE.indexOf(b.name);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || (a.name < b.name ? -1 : 1);
     });
@@ -606,7 +634,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   _wegText(w, notAus) {
     const s = w.st.state;
     if (notAus && !w.wirkt) return w.wort + ": Anhalten wirkt hier nicht (Freigabe fehlt)";
-    if (s === "on") return w.wort + ": nach Plan";
+    if (s === "on") return w.wort + (w.wirkt ? ": nach Plan" : ": steuert die App hier nicht");   // ohne Treiber-Marker stellt hier niemand
     if (s === "off" && !w.wirkt) return w.wort + ": Abschalten wirkt hier nicht (Freigabe fehlt)";
     if (s === "off" && String((w.st.attributes && w.st.attributes.grund) || "").indexOf("Selbsttest:") === 0)   // SELBSTTEST_GERAETE_V1 (e3212c, B5)
       return w.wort + ": Grundzustand nach einem Update, bis ein Test besteht";
@@ -647,10 +675,23 @@ class EnergiesteuerungPanel extends HTMLElement {
     box.style.display = liste.length ? "" : "none";
   }
 
+  // DASHBOARD_SCHEMA_V1: hat das Haus ein Ding an einem dieser Plaetze? Ohne lesbares Modell ja (lieber ein Knopf zu viel als keiner)
+  _hatPlatz(...plaetze) {
+    const m = this._anzeige && this._anzeige.anzeige, d = m && Array.isArray(m.dinge) ? m.dinge : [];
+    return !d.some((x) => x && x.platz) || d.some((x) => x && plaetze.indexOf(x.platz) >= 0);
+  }
+
+  _steuerung() { return this._hatPlatz("hausakku", "zusatzakku") ? "Akku-Steuerung" : "Steuerung"; }   // so heisst der Befehl: ohne Akku haelt er nur Geraete an
+  // HAELT_AN_V1: was der Befehl in diesem Haus wirklich anhaelt, in Worten; null = die App sagt es (noch) nicht
+  _haeltAn(eigene) {
+    const na = eigene.find((x) => x.schluessel === "not_aus"), h = na && na.st.attributes ? na.st.attributes.haelt_an : null;
+    return Array.isArray(h) ? h.filter((x, i) => typeof x === "string" && x && h.indexOf(x) === i) : null;
+  }
+
   _schutzZeichnen(eigene) {
     if (!this._schutz) return;
     const na = eigene.find((x) => x.schluessel === "not_aus");
-    const wege = this._wege(eigene);
+    const wege = this._wege(eigene), h = this._haeltAn(eigene), st = this._steuerung(), akkuDa = this._hatPlatz("hausakku", "zusatzakku");
     if (!na && !wege.length) { this._schutz.style.display = "none"; this._steuer.style.display = "none"; return; }
     const admin = !!(this._hass && this._hass.user && this._hass.user.is_admin);
     const sw = eigene.find((x) => x.schluessel === "schweigt");   // SCHUTZ_AUSSEN_V1 (e3212c): der Motor schweigt >= 18 min -- rote Zeile mit dem Text der Integration
@@ -679,9 +720,10 @@ class EnergiesteuerungPanel extends HTMLElement {
         const w = OHNE_NOT_AUS[n] || n;
         if (ohne.indexOf(w) < 0) ohne.push(w);
       }
-      const namen = wege.length ? wege.filter((w) => w.wirkt).map((w) => w.wort) : ["die Akkus"];   // nur die Akkus, an denen er wirkt
-      this._setze(this._sText, "Akku-Steuerung angehalten seit " + uhrzeit(a.seit || na.st.last_changed) + (a.von ? " (von " + a.von + ")" : "") + " \u2013 " +
-        (namen.length ? aufzaehlung(namen) + " im Grundzustand" : "an keinem Akku wirksam") +
+      let namen = wege.length ? wege.filter((w) => w.wirkt).map((w) => w.wort) : ["die Akkus"];   // nur die Akkus, an denen er wirkt
+      if (h) { namen = h; ohne.length = 0; if (this._hatPlatz("waermepumpe") && !(wpH && wpH.st.state === "on")) ohne.push(OHNE_NOT_AUS.sg_ready); }   // HAELT_AN_V1
+      this._setze(this._sText, st + " angehalten seit " + uhrzeit(a.seit || na.st.last_changed) + (a.von ? " (von " + a.von + ")" : "") + " \u2013 " +
+        (namen.length ? aufzaehlung(namen) + " im Grundzustand" : (akkuDa ? "an keinem Akku wirksam" : "an keinem Ger\u00e4t wirksam")) +
         (ohne.length ? "; " + aufzaehlung(ohne) + (ohne.length > 1 ? " folgen" : " folgt") + " weiter dem Plan" : "") +
         (stAb.length ? "; " + stAb.join("; ") : ""));   // STELLER_STAND_V1: ein Steller-Motor, der nicht mit angehalten ist
     } else if (ab.length || stAb.length) {
@@ -696,14 +738,19 @@ class EnergiesteuerungPanel extends HTMLElement {
     // Block "Steuerung" unten im Abschnitt Motor
     this._steuer.style.display = "";
     if (this._steuer.getAttribute("data-zustand") !== zustand) this._steuer.setAttribute("data-zustand", zustand);
-    this._sKnopf.style.display = zustand === "aus" ? "" : "none";
+    // DASHBOARD_SCHEMA_V1: der Befehl haelt Akkus UND gesteuerte Geraete an (treiber_geraet) -- der Knopf fehlt nur, wo es keins von beiden gibt
+    const akku = akkuDa || (h ? h.length > 0 : eigene.some((x) => x.schluessel === "geraet"));
+    this._setze(this._sKnopf, st + " anhalten");
+    this._setze(this._sAuf, st + " wieder an");
+    this._sKnopf.style.display = zustand === "aus" && akku ? "" : "none";
     const bt = tot ? "Anhalten gerade nicht m\u00f6glich: " + (na && na.st.state === "unknown" && !schweigt ? "der Motor meldet keinen Schutz-Zustand" : "der Motor antwortet nicht") +
-      (na ? " (seit " + uhrzeit(na.st.last_changed) + ")" : "") : (aktiv ? "Akku-Steuerung angehalten" : "");
-    this._setze(this._bText, bt);
-    this._bText.style.display = bt ? "" : "none";
+      (na ? " (seit " + uhrzeit(na.st.last_changed) + ")" : "") : (aktiv ? st + " angehalten" : "");
+    this._setze(this._bText, akku || aktiv ? bt : "");
+    this._bText.style.display = (akku || aktiv) && bt ? "" : "none";
     this._worte(this._bWege, zustand === "aus" ? wege : [], admin && zustand === "aus", false, "block");
     this._stellerZeichnen(stl);   // STELLER_STAND_V1
-    this._wpZeichnen(eigene, admin, schweigt);   // WP_ANHALTEN_V1
+    const wpDa = this._wpZeichnen(eigene, admin, schweigt);   // WP_ANHALTEN_V1
+    if (!akku && !wpDa && !kopf && !stl.length) this._steuer.style.display = "none";   // nichts zum Anhalten im Haus: kein leerer Block
     if (this._dlgArt === "nach-plan") this._dialogNachPlanFuellen();
   }
 
@@ -724,9 +771,9 @@ class EnergiesteuerungPanel extends HTMLElement {
   // WP_ANHALTEN_V1 (PANEL_V10): die Zeile der Waermepumpe im Block "Steuerung" -- normal nur der Knopf; angehalten rot mit seit/von und (Admin) "wieder nach
   // Plan"; Motor tot oder ohne Zustand der Waermepumpe: der Grund statt des Knopfs (nie still)
   _wpZeichnen(eigene, admin, schweigt) {
-    if (!this._wp) return;
+    if (!this._wp) return false;
     const wp = eigene.find((x) => x.schluessel === "wp_angehalten");
-    if (!wp) { this._wp.style.display = "none"; return; }
+    if (!wp || (wp.st.state !== "on" && !this._hatPlatz("waermepumpe"))) { this._wp.style.display = "none"; return false; }   // DASHBOARD_SCHEMA_V1
     this._wp.style.display = "";
     const s = wp.st.state, a = wp.st.attributes || {};
     const tot = schweigt || s === "unavailable" || s === "unknown";
@@ -745,6 +792,7 @@ class EnergiesteuerungPanel extends HTMLElement {
       " (seit " + uhrzeit(wp.st.last_changed) + ")";
     this._setze(this._wText, t);
     this._wText.style.display = t ? "" : "none";
+    return true;
   }
 
   _schutzFehlerSetzen(text) {
@@ -789,8 +837,12 @@ class EnergiesteuerungPanel extends HTMLElement {
 
   _dialogNotAus() {
     const box = this._dialogOeffnen("not-aus");
-    box.appendChild(this._el("div", "d-titel", "Akku-Steuerung anhalten"));
-    box.appendChild(this._el("div", "d-text", "Akku-Steuerung anhalten? Hausakku, Ladeziel und Balkonakku gehen in den Grundzustand; W\u00e4rmepumpe und Heizkurve folgen weiter dem Plan."));
+    const st = this._steuerung(), h = this._haeltAn(this._eigene());
+    const wer = h && h.length ? aufzaehlung(h) + (h.length > 1 ? " gehen" : " geht") + " in den Grundzustand"   // HAELT_AN_V1
+      : (st === "Steuerung" ? "Die gesteuerten Ger\u00e4te gehen in ihren Grundzustand" : "Hausakku, Ladeziel und Balkonakku gehen in den Grundzustand");
+    const wp = !this._hatPlatz("waermepumpe") ? "." : (h ? "; die W\u00e4rmepumpe folgt weiter dem Plan." : "; W\u00e4rmepumpe und Heizkurve folgen weiter dem Plan.");
+    box.appendChild(this._el("div", "d-titel", st + " anhalten"));
+    box.appendChild(this._el("div", "d-text", st + " anhalten? " + wer + wp));
     const leiste = this._el("div", "d-leiste");
     const nein = this._el("button", "s-knopf", "Abbrechen");
     nein.setAttribute("data-rolle", "abbrechen");
@@ -799,7 +851,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     ja.setAttribute("data-rolle", "bestaetigen");
     ja.addEventListener("click", () => {
       this._dialogZu();
-      this._schutzSenden({ type: this._domain() + "/not_aus" }, "Akku-Steuerung nicht angehalten");
+      this._schutzSenden({ type: this._domain() + "/not_aus" }, st + " nicht angehalten");
     });
     leiste.append(nein, ja);
     box.appendChild(leiste);

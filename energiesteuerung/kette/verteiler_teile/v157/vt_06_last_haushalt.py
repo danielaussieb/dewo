@@ -579,7 +579,7 @@ def haus_anzeige(E, out, jetzt):
         sauna = [g for g in je if g in GER_AUSSER_GRUNDLAST and je[g]]
         fest = [g for g in (E.get('_fest') or []) if je.get(g)]   # ANGEMELDET_FEST_V1 (Zweitpruefer B2): geraete() zieht die Angemeldeten selbst ab
         E_a = dict(E, auto_weicht=True) if weicht else E   # V29
-        if out.get('pflicht') or out.get('_netz_ab', -1) >= 0: E_a = dict(E_a, _pflicht_fix=list(out.get('pflicht') or ()), _netz_ab_fix=out.get('_netz_ab', -1))   # NETZ_WP_V1: die WP aus dem Netz wie im Steuerplan (V91: auch mit ANZEIGE_OHNE_WP)
+        if out.get('pflicht') or out.get('_netz_ab', -1) >= 0: E_a = dict(E_a, _pflicht_fix=list(out.get('pflicht') or ()), _netz_ab_fix=out.get('_netz_ab', -1), **({'_holz_fix': out['_lad']} if out.get('_lad') else {}))   # NETZ_WP_V1: die WP aus dem Netz wie im Steuerplan (V91: auch mit ANZEIGE_OHNE_WP)
         o_w = None
         def ow():
             nonlocal o_w

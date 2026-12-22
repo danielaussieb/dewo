@@ -1,5 +1,10 @@
 # -*- coding: ascii -*-
-"""basis/anzeige.py -- ANZEIGE_MODELL_V1 (22.12.2026, HAUSBILD Schritt 1): das Anzeige-Modell ANZEIGE_V1 aus dem Standort, fuer jeden Standort.
+"""basis/anzeige.py -- ANZEIGE_MODELL_V2 (22.12.2026, DASHBOARD_SCHEMA_V1): das Anzeige-Modell ANZEIGE_V1 aus dem Standort, fuer jeden Standort.
+
+V2 DASHBOARD_SCHEMA_V1: die Seite zeigt dasselbe Energieschema, das die Einrichtung versteht. Dazu nennt das Modell (1) NUR_GEZEIGT_V1: die Kaesten, die der
+Plan nicht rechnet (Schluessel nur_gezeigt des Standorts: Therme, Kaminofen, Auto am Ladekabel ...), mit ihren Kanten; (2) AKKU_LEISTUNG_V1: hat der Hausakku
+keine eigene Leistungs-Rolle, die der Wallbox-Steuerung (akku.w_evcc, > 0 entlaedt) als sein netto_w; (3) FESTPREIS_V1: ohne Rolle preis_jetzt den angegebenen
+Preis je kWh. Am Referenzstandort aendert sich nichts davon. V1: Schritt 1.
 
 Bis hier bildete es nur ein(claude)/anzeige_bilden.py am Pruefstand, und die Integration las die gelieferte Datei anzeige.json: ausserhalb des
 Referenzstandorts gab es darum kein Anlagenbild, keinen Zeitstrahl und kein "Anlage aendern". Jetzt gibt es die eine Regel hier: der Motor antwortet damit
@@ -17,7 +22,7 @@ Eine Kante entsteht nur, wenn beide Enden am Standort ein Ding haben.
 """
 import hashlib, os
 
-VERSION = 'ANZEIGE_MODELL_V1'
+VERSION = 'ANZEIGE_MODELL_V2'
 EIGEN_ANZEIGE = ('haus.grundlast_kw', 'aus.verteiler')   # eigene Ausgaben, die eine Kachel braucht: Grundlast (grosse Zahl der Kachel Verbrauch), der Plan (Attribut warmwasser)
 KLASSE = {'quelle': ('quelle', 'strom'), 'stromspeicher': ('speicher', 'strom'), 'verbraucher': ('verbraucher', 'strom'),
           'umgebung': ('umgebung', 'beide')}
@@ -26,6 +31,9 @@ WAERME_PLATZ = {'puffer': ('speicher', 'waerme'), 'warmwasser': ('speicher', 'wa
                 'holzkessel': ('wandler', 'waerme'), 'solarthermie': ('quelle', 'waerme')}
 WAERME_PAAR = (('waermepumpe', 'puffer'), ('heizstab', 'warmwasser'), ('holzkessel', 'puffer'), ('solarthermie', 'puffer'))   # wie WAERME_KERN_PAAR des Verteilers
 AB_PUFFER = ('haus', 'nebengebaeude')
+GEZEIGT_KLASSE = ('quelle', 'wandler', 'speicher', 'verbraucher')
+GEZEIGT_ZIEL = {'haus': 'Wohnhaus', 'warmwasser': 'Warmwasser', 'puffer': 'Pufferspeicher', 'nebengebaeude': 'Nebengeb\u00e4ude'}
+AKKU_LEISTUNG = 'akku.w_evcc'   # AKKU_LEISTUNG_V1
 
 
 def _md5(p):
@@ -65,6 +73,48 @@ def waerme_kanten(D):
     return out
 
 
+def gezeigt(A, ids, je_platz=None):
+    """NUR_GEZEIGT_V1: die Kaesten ohne Plan -> (dinge, kanten). Jeder Eintrag {id, name, nach, grund, haelt, klasse, strom}; ohne klasse und strom gilt: wer
+    etwas heizt, ist ein Wandler, wer nichts heizt, ein Verbraucher am Hausnetz. Heizt etwas ein Ziel, das der Standort nicht plant (die Therme das Haus),
+    steht das Ziel als eigener Kasten gezeigt_<platz> da -- sonst hinge die Therme ohne Linie in der Luft. Ein unbrauchbarer Eintrag faellt weg, nie das
+    ganze Modell. Eintrag mit von = [Kasten im Plan]: diese heizen in Wirklichkeit ihn (ein Heizwasser-Behaelter ohne Fuehler; der Plan rechnet die Waermepumpe
+    dann direkt ins Haus) -> dritte Rueckgabe umweg = {(von, ziel)}: die gerade Linie im Plan, die das Bild durch den Weg ueber den Kasten ersetzt. je_platz:
+    Platz -> id des Dings (von und nach nennen den Platz, das Ding darf anders heissen)."""
+    f = getattr(A, 'nur_gezeigt', None)
+    try:
+        L = f() if callable(f) else None
+    except Exception:   # noqa: BLE001 -- ohne die Liste zeigt die Seite, was der Plan rechnet
+        L = None
+    L = [x for x in L if isinstance(x, dict) and isinstance(x.get('id'), str) and x['id']] if isinstance(L, (list, tuple)) else []
+    dinge, kanten, umweg, je = [], [], set(), je_platz or {}
+    alle = set(ids) | {x['id'] for x in L}
+    ziel = lambda z: z if z in alle else je.get(z) or (GEZEIGT_ZIEL.get(z) and 'gezeigt_' + z)
+    for z in GEZEIGT_ZIEL:
+        if z not in alle and z not in je and any(z in x['nach'] for x in L if isinstance(x.get('nach'), (list, tuple))):
+            dinge.append({'id': 'gezeigt_' + z, 'art': 'gezeigt', 'platz': None, 'text': GEZEIGT_ZIEL[z], 'name': GEZEIGT_ZIEL[z], 'klasse': 'speicher', 'seite': 'waerme',
+                          'rollen': {}, 'grund': None})
+    for x in L:
+        i = x['id']
+        if i in ids or any(d['id'] == i for d in dinge):
+            continue
+        nach = [ziel(z) for z in (x.get('nach') or []) if isinstance(z, str) and z != i and ziel(z)] if isinstance(x.get('nach'), (list, tuple)) else []
+        kl = x['klasse'] if isinstance(x.get('klasse'), str) and x['klasse'] in GEZEIGT_KLASSE else 'wandler' if nach else 'verbraucher'
+        strom = x['strom'] if isinstance(x.get('strom'), bool) else not nach
+        name = x.get('name') if isinstance(x.get('name'), str) and x['name'].strip() else i
+        dinge.append({'id': i, 'art': 'gezeigt', 'platz': None, 'text': name, 'name': name, 'klasse': kl,
+                      'seite': 'strom' if kl == 'verbraucher' or (strom and not nach and kl in ('quelle', 'speicher')) else 'beide' if strom else 'waerme',
+                      'rollen': {}, 'grund': x.get('grund') if isinstance(x.get('grund'), str) else None})
+        if strom:
+            a, b = (i, 'hausnetz') if kl == 'quelle' else ('hausnetz', i)
+            kanten.append({'von': a, 'nach': b, 'seite': 'strom', 'feld': None, 'beide_richtungen': False})
+        kanten += [{'von': i, 'nach': z, 'seite': 'waerme', 'feld': None, 'beide_richtungen': False} for z in nach]
+        for v in (x['von'] if isinstance(x.get('von'), (list, tuple)) else ()):
+            v = v if v in ids else je.get(v) if isinstance(v, str) else None
+            if v and v != i:
+                kanten.append({'von': v, 'nach': i, 'seite': 'waerme', 'feld': None, 'beide_richtungen': False}); umweg |= {(v, z) for z in nach}
+    return dinge, kanten, umweg
+
+
 def bilden(A):
     """basis.anlage (der heutige Standort) -> das Modell ANZEIGE_V1."""
     K = A.katalog()
@@ -96,6 +146,16 @@ def bilden(A):
         kw = d.get('kennwerte') or {}
         dinge.append({'id': d.get('id'), 'art': art, 'platz': platz, 'text': (K.get('plaetze') or {}).get(platz, {}).get('text') or kw.get('name') or d.get('text') or d.get('id'),   # NAME_TEXT_V1
                       'name': kw.get('name'), 'klasse': kl, 'seite': seite, 'rollen': rollen})
+    akku = next((x for x in dinge if x['platz'] == 'hausakku'), None)   # AKKU_LEISTUNG_V1
+    if akku and 'netto_w' not in akku['rollen'] and not {'lade_w', 'entlade_w'} <= set(akku['rollen']):   # nur eine Richtung gemessen: die andere fehlte
+        r = next((r for x in dinge for r in x['rollen'].values() if r.get('schluessel') == AKKU_LEISTUNG and r.get('entity_id')), None)
+        if r:
+            akku['rollen']['netto_w'] = dict(r, ableitung=True)
+    for x, d in zip(dinge, D):   # FESTPREIS_V1
+        if x['platz'] == 'netz' and 'preis_jetzt' not in x['rollen']:
+            ct = (d.get('kennwerte') or {}).get('bezug_ct_kwh')
+            if isinstance(ct, (int, float)) and not isinstance(ct, bool) and ct > 0:
+                x['festpreis_ct'] = ct
     kanten = []
     for x in dinge:
         if not x['platz']:
@@ -110,6 +170,10 @@ def bilden(A):
             kanten.append({'von': 'hausnetz', 'nach': x['id'], 'seite': 'strom', 'feld': None, 'beide_richtungen': False})
     for a, b in waerme_kanten(D):
         kanten.append({'von': a, 'nach': b, 'seite': 'waerme', 'feld': None, 'beide_richtungen': False})
+    je = {x['platz']: x['id'] for x in dinge if x['platz']}
+    je.update({'bwwp': d.get('id') for d in D if 'bwwp' not in je and isinstance(d.get('geraet'), dict) and d['geraet'].get('vorlage') == 'ww_waermepumpe'})   # sie ist ein Geraet und traegt den Namen, den der Mensch ihr gab
+    gd, gk, um = gezeigt(A, {x['id'] for x in dinge}, je)   # NUR_GEZEIGT_V1
+    dinge, kanten = dinge + gd, [k for k in kanten if k['seite'] != 'waerme' or (k['von'], k['nach']) not in um] + gk
     try:
         ohne = set(A.ohne_vorlage() or ())
     except Exception:   # noqa: BLE001 -- ohne die Angabe gelten alle Vorlagen

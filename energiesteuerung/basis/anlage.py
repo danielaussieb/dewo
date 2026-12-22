@@ -253,39 +253,43 @@ ANLAGE_V23 (15.12.2026, Paket 13 Bau 2b Strang A, BAU2B_V1 E1/E3/E5/E6, Katalog 
                  Eintrag im Standort kosten (auch an einem Katalog vor V37). OPTIMIERUNG False: ziel('optimierung') immer kosten, pruefe() nennt einen
                  anderen Eintrag des Standorts. Ohne Overlay, ohne einstellungen, ohne die neuen Felder: jede Funktion Ergebnis fuer Ergebnis wie V22.
 """
-import functools, json, math, os, re, sys, unicodedata
+import contextlib, functools, json, math, os, pickle, re, sys, threading, unicodedata
 
 
-def _norm_laden():
-    """NORM_V1: basis/norm.py neben dieser Datei -- als Paket-Teil, sonst ueber den Pfad (der Verteiler und Gates laden basis-Dateien per
+def _norm_laden(name='norm'):
+    """NORM_V1: basis/norm.py (HAUSBILD_V1: mit name auch hausbild.py) neben dieser Datei -- als Paket-Teil, sonst ueber den Pfad (der Verteiler und Gates laden basis-Dateien per
     Dateipfad, ohne Paket); fehlt die Datei (allein kopiert), None: ohne Normierung im Standort aendert sich nichts, mit ihr nennt pruefe() es."""
     try:
-        from . import norm as n
+        if name == 'hausbild':
+            from . import hausbild as n
+        else:
+            from . import norm as n
         return n
     except ImportError:
         pass
     import importlib.util as _ilu
-    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'norm.py')
-    m = sys.modules.get('es_basis_norm')
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + '.py')
+    m = sys.modules.get('es_basis_' + name)
     if m is not None and getattr(m, '__file__', None) == p:
         return m
     if not os.path.isfile(p):
         return None
-    sp = _ilu.spec_from_file_location('es_basis_norm', p)
+    sp = _ilu.spec_from_file_location('es_basis_' + name, p)
     m = _ilu.module_from_spec(sp)
     sp.loader.exec_module(m)
-    sys.modules['es_basis_norm'] = m
+    sys.modules['es_basis_' + name] = m
     return m
 
 
 _norm = _norm_laden()   # NORM_V1: dieselbe Rechnung wie Lesetor und Integration
+_hausbild = _norm_laden('hausbild')   # HAUSBILD_V1 (ANLAGE_V39): die Fragen der Einrichtung und ihre Zuordnung; None = allein kopiert (der Rechner braucht sie nicht)
 
 
 def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V38'   # V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V41'   # V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 KENNWERTE_APP = True   # ANLAGE_V34 KENNWERTE_APP_V1: Overlay kennwerte {platz: {kennwert: Zahl}} -- Rueckweg sed -i 's/^KENNWERTE_APP = True/KENNWERTE_APP = False/'
@@ -305,7 +309,7 @@ UMKEHRBAR = ('akku.entlade_w', 'akku.lade_w', 'akku.w_evcc', 'd2.batterie_w', 'n
 NORM = True   # NORM_V1 (ANLAGE_V28): Normierung je Rolle (anlage.json normierung). Rueckweg: sed -i 's/^NORM = True/NORM = False/' basis/anlage.py (beide Kopien)
 NORM_KANDIDATEN = True   # NORM_EINRICHTUNG_V1: Kandidaten mit umrechenbarer Einheit (kW fuer eine W-Rolle) statt verworfen. Rueckweg: sed -i 's/^NORM_KANDIDATEN = True/NORM_KANDIDATEN = False/' basis/anlage.py
 UMKEHREN_FREI = ('wp.el_w',)   # ANLAGE_V8: nur diese erlaubt pruefe() heute -- HA liest die anderen roh (Vorlagen hausverbrauch_ac/energie -> haus.grundlast_kw, Stopp-Vorlagen, Waechter, Automation; Zweitpruefer e2311b); wp.el_w nimmt ueberall den Betrag. Frei nach U8c-2 und einem Scan von /config
-_STANDORT_SCHLUESSEL = ('version', 'standort', 'dinge', 'zuordnung', 'bausteine', 'ziele', 'adressen', 'bekannt', 'umkehren', 'entwurf', 'ohne_vorlage', 'stellwege', 'nicht_scharf', 'stellen_sperre', 'einstellungen', 'app_overlay', 'normierung', 'fehlt_hier', 'antworten', 'kennwerte_geaendert')   # KENNWERT_WEG_V1: kennwerte_geaendert (nur im Entwurf); ANTWORTEN_V1: antworten (nur fuer die Einrichtung, kein Rechenweg liest sie); FEHLT_HIER_V1: fehlt_hier; V23: einstellungen, app_overlay (MERGE_APP_V1); ANLAGE_V8 (V20: der Stellweg je Ding steht im Ding; stellen_sperre = STELLEN_SPERRE_V1); V13: ohne_vorlage; V14: stellwege; V19: nicht_scharf
+_STANDORT_SCHLUESSEL = ('version', 'standort', 'dinge', 'zuordnung', 'bausteine', 'ziele', 'adressen', 'bekannt', 'umkehren', 'entwurf', 'ohne_vorlage', 'stellwege', 'nicht_scharf', 'stellen_sperre', 'einstellungen', 'app_overlay', 'normierung', 'fehlt_hier', 'antworten', 'nur_gezeigt', 'kennwerte_geaendert')   # KENNWERT_WEG_V1: kennwerte_geaendert (nur im Entwurf); ANTWORTEN_V1: antworten (nur fuer die Einrichtung, kein Rechenweg liest sie); FEHLT_HIER_V1: fehlt_hier; V23: einstellungen, app_overlay (MERGE_APP_V1); ANLAGE_V8 (V20: der Stellweg je Ding steht im Ding; stellen_sperre = STELLEN_SPERRE_V1); V13: ohne_vorlage; V14: stellwege; V19: nicht_scharf
 _EINSEITIG = {'pv.w': 'PV ist einseitig -- Verteiler, zeitreihe und lernen rechnen sie nur positiv; ein Zaehler, der PV negativ misst, gehoert in HA korrigiert'}
 
 
@@ -669,6 +673,50 @@ def _fehlt_geht(e, z):
 def _ersatz_rolle(schluessel, e, z):
     """FEHLT_HIER_V1: fehlt die Rolle hier ausdruecklich, die Entity ihrer ersten Ersatz-Rolle (Raum statt Mittel, Puffer Mitte statt unten), sonst None."""
     return _ersatz_wert(e, z) if fehlt_hier(schluessel) else None
+
+
+NUR_GEZEIGT_KLASSEN = ('quelle', 'wandler', 'speicher', 'verbraucher')
+
+
+def nur_gezeigt():
+    """HAUSBILD_V1 (22.12.2026): was der Haushalt hat, die App aber weder plant noch schaltet (Gasheizung, Ofen im Raum, Heizstab mit Thermostat, Auto am Ladekabel ohne
+    Messung) -> [{'id', 'name', 'nach': [ids], 'von': [ids], 'grund', 'haelt', 'klasse', 'strom'}], leer ohne Eintrag. id, nach und von nennen den Kasten im Bild; ein Ding des Standorts traegt
+    dieselbe id. von: was die App plant oder schaltet und in diesen Kasten heizt (sein Weg im Plan geht daran vorbei). haelt: er haelt, wohin er liefert, von selbst warm -- fuer diesen Speicher meldet der Plan weder Reichweite noch Luecke. strom: er zieht aus dem Hausnetz.
+    Wirft nie; kaputte Eintraege nennt pruefe()."""
+    try:
+        return nur_gezeigt_aus(standort())
+    except (OSError, ValueError):
+        return []
+
+
+def nur_gezeigt_aus(S):
+    """HAUSBILD_V1: dasselbe aus einem Standort (Woerterbuch), ohne Datei. Rein."""
+    L = (S or {}).get('nur_gezeigt')
+    return [json.loads(json.dumps(x)) for x in L if not _gezeigt_fehler(x)] if isinstance(L, list) else []
+
+
+def _gezeigt_fehler(x):
+    """HAUSBILD_V1: -> None oder was an einem Eintrag von nur_gezeigt nicht stimmt."""
+    if not isinstance(x, dict) or set(x) != {'id', 'name', 'nach', 'von', 'grund', 'haelt', 'klasse', 'strom'}:
+        return 'erwartet sind genau id, name, nach, von, grund, haelt, klasse, strom'
+    if any(not isinstance(x[k], str) or not x[k].strip() for k in ('id', 'name', 'grund')) or not re.fullmatch(r'[a-z0-9_]{1,40}', x['id']):
+        return 'id, name und grund sind Texte (id aus a-z, 0-9, _)'
+    if any(not isinstance(x[k], list) or any(not isinstance(y, str) for y in x[k]) for k in ('nach', 'von')) or not isinstance(x['haelt'], bool) or not isinstance(x['strom'], bool):
+        return 'nach und von sind Listen von ids, haelt und strom sind true oder false'
+    return None if x['klasse'] in NUR_GEZEIGT_KLASSEN else 'klasse %r statt %s' % (x['klasse'], '/'.join(NUR_GEZEIGT_KLASSEN))
+
+
+def _pruefe_gezeigt():
+    """HAUSBILD_V1: -> Befunde im Eintrag nur_gezeigt des Standorts: die Form, doppelte Eintraege, und was zugleich im Plan steht (geplant oder nur gezeigt, nie beides)."""
+    S = standort(); L = S.get('nur_gezeigt')
+    if L is None:
+        return []
+    if not isinstance(L, list):
+        return ['nur_gezeigt: %s statt [Eintrag, ...]' % type(L).__name__]
+    f = ['nur_gezeigt %s: %s' % ((x.get('id') if isinstance(x, dict) else None) or i, _gezeigt_fehler(x)) for i, x in enumerate(L) if _gezeigt_fehler(x)]
+    ids = [x['id'] for x in L if isinstance(x, dict) and isinstance(x.get('id'), str)]
+    da = {d.get(k) for d in S.get('dinge') or [] if isinstance(d, dict) for k in ('id', 'platz')}
+    return f + ['nur_gezeigt %s: steht zweimal da' % i for i in sorted({i for i in ids if ids.count(i) > 1})] + ['nur_gezeigt %s: steht zugleich als Ding im Plan' % i for i in sorted(set(ids) & da)]
 
 
 def _pruefe_fehlt():
@@ -1556,11 +1604,19 @@ def vorlage_mischen(vorschlag, roh):
     if w_eigen:   # eigene Leistung, keine Schwellen: aus der Leistung (wie geraet_flow._schwellen_vorschlag)
         w = le['w'] if isinstance(le['w'], list) else [le['w']] if (n or len(ug.get('ein_w') or [])) == 1 else []
         if w and all(_zahl20(x) for x in w):
-            kum = [sum(w[:i + 1]) for i in range(len(w))]
+            kum = stufen_kumuliert(w, sch.get('kontakte'))
             ug['ein_w'], ug['aus_w'] = [round(k + max(100, 0.1 * k)) for k in kum], [round(k) for k in kum]
         else:
             ug.pop('bezug_zaehlt')
     return g
+
+
+def stufen_kumuliert(w, kontakte):
+    """STUFE_EINZELN_W_V1 (dritter Zweitpruefer 22.12.2026): Leistung, die Stufe k decken muss. Folgen die Kontakte verschiedenen Fuehlern (Heizkoerper oben/unten),
+    kann als Stufe 1 auch der groesste allein laufen -- dort zaehlen die k groessten, sonst die ersten k. Rein; dieselbe Regel hat geraet_flow._w_stufen."""
+    if len({str(k.get('ziel')) for k in (kontakte if isinstance(kontakte, list) else ()) if isinstance(k, dict)}) > 1:   # kaputte kontakte oder ein kaputtes ziel (Liste) sind ein Befund von pruefe(), kein Absturz
+        w = sorted(w, reverse=True)
+    return [sum(w[:i + 1]) for i in range(len(w))]
 
 
 def _pfad3(g, pfad):
@@ -2490,7 +2546,7 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                     f.append('%s: woraus gern ueberschuss bezug_zaehlt -- true oder false' % wo)
                 elif u.get('bezug_zaehlt') is True and isinstance(a_, list) and all(_zahl20(x) for x in a_):   # unter der eigenen Leistung kaeme der Rest dauernd aus dem Netz
                     w_ = (g['leistung'].get('w') if isinstance(g['leistung'], dict) else None)
-                    m_ = [sch.get('min_w') if _zahl20(sch.get('min_w')) else 0] if ka == 'leistung' else [sum(w_[:i_ + 1]) for i_ in range(len(w_))] if isinstance(w_, list) and all(_zahl20(x) for x in w_) else [w_] if _zahl20(w_) and len(a_) == 1 else []
+                    m_ = [sch.get('min_w') if _zahl20(sch.get('min_w')) else 0] if ka == 'leistung' else stufen_kumuliert(w_, sch.get('kontakte')) if isinstance(w_, list) and all(_zahl20(x) for x in w_) else [w_] if _zahl20(w_) and len(a_) == 1 else []
                     if any(x <= 0 for x in a_):   # f >= 0 gilt immer: es ginge nie aus
                         f.append('%s: woraus gern ueberschuss aus_w %r -- mit bezug_zaehlt groesser als 0' % (wo, a_))
                     if any(a_[i_] < m_[i_] - 1 for i_ in range(min(len(a_), len(m_)))):
@@ -3184,10 +3240,10 @@ def hilfe_text(KAT, k):
 # ---------------------------------------------------------------- ANLAGE_V23: Overlay der App, Einstellungen, Ziel optimierung
 APP_FASSUNG = 'ANLAGE_APP_V1'   # MERGE_APP_V1: das Overlay der App (BAU2B par. 1)
 _APP_SCHLUESSEL = ('fassung', 'stand', 'von', 'dinge_dazu', 'stellwege', 'ziele', 'einstellungen', 'rollen', 'kennwerte', 'normierung')   # ROLLEN_NORM_V1 (V35): normierung zu den Rollen des Overlays; V28 ROLLEN_APP_V1: rollen; V34 KENNWERTE_APP_V1: kennwerte
-_APP_DING = ('id', 'platz', 'text', 'rollen', 'geraet')   # ein Ding des Overlays; art ist immer verbraucher (ein Geraet ohne Platz)
+_APP_DING = ('id', 'platz', 'text', 'rollen', 'geraet', 'an')   # ein Ding des Overlays; art ist immer verbraucher (ein Geraet ohne Platz); an: true = haengt sich an das vorhandene Ding (GERAET_AN_V1)
 EIN_GRUPPEN = ('W\u00e4rmepumpe', 'Puffer', 'Akku', 'Netz', 'Holz', 'Urlaub', 'Ger\u00e4te', 'Sicherheit')   # EINSTELLUNG_V1 (BAU2B par. 2)
 _EIN_SCHLUESSEL = ('bereich', 'einheit', 'fortgeschritten', 'gruppe', 'hinweis', 'id', 'leser', 'rolle', 'schritt', 'text', 'vorgabe')
-_EIN_OPTIONAL = ('nur_rolle', 'nur_mit')   # NUR_ROLLE_V1: Felder, die ein Eintrag tragen darf; NUR_MIT_V1 (20d): nur_mit [Platz, ...] -- die Oberflaeche zeigt den Eintrag nur, wenn der Standort einen davon hat
+_EIN_OPTIONAL = ('nur_rolle', 'nur_mit', 'nur_alle', 'nur_regler')   # NUR_WIRKT_V1 (22.12.2026, gemessen an fremden Haeusern): nur_alle [Platz, ...] -- alle davon (der Vorrat im Akku begrenzt nur die Waermepumpe), nur_regler true -- nur, wo Home Assistant den Regler wirklich hat (Urlaub); NUR_ROLLE_V1: Felder, die ein Eintrag tragen darf; NUR_MIT_V1 (20d): nur_mit [Platz, ...] -- die Oberflaeche zeigt den Eintrag nur, wenn der Standort einen davon hat
 _EIN_ID = re.compile(r'^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\Z')
 _MD5_8 = re.compile(r'^[0-9a-f]{8}\Z')
 
@@ -3195,6 +3251,28 @@ _MD5_8 = re.compile(r'^[0-9a-f]{8}\Z')
 def overlay_bytes(overlay):
     """MERGE_APP_V1: die Bytes, als die der Motor das Overlay schreibt (JSON, ASCII, Einzug 1, Zeilenende) -- md5 in app_overlay passt dann zur Datei."""
     return (json.dumps(overlay, ensure_ascii=True, indent=1) + '\n').encode('ascii')
+
+
+ROLLE_LEER = True   # ROLLE_LEER_V1 (ANLAGE_V40): False = eine Rolle ohne Entity im Overlay ist ein Befund (Rueckweg ohne Neubau)
+GERAET_AN = True   # GERAET_AN_V1 (ANLAGE_V39): False = ein Eintrag mit an: true ist ein Befund (Rueckweg ohne Neubau)
+
+
+def geraet_erweiterbar(d, kat=None):
+    """GERAET_AN_V1: -> None oder warum die App an dieses Ding der Basis keine Steuerung haengen darf. Es geht um Geraete: Verbraucher und der Heizstab. Ein Ding, dessen Schaltweg dem
+    Katalog gehoert (Waermepumpe, Akku, Heizkurve) oder das schon einen eigenen Stellweg traegt, bleibt der Einrichtung. Rein."""
+    if not isinstance(d, dict) or not isinstance(d.get('id'), str) or not _DING_ID.match(d['id']):
+        return 'ohne brauchbare id'
+    p = d.get('platz'); K = kat if kat is not None else katalog()
+    art = ((K.get('plaetze') or {}).get(p) or {}).get('art') if isinstance(p, str) else d.get('art')
+    if art != 'verbraucher' and p != 'heizstab':
+        return 'kein Geraet (%s)' % (art or 'ohne Art')
+    if p in {(x or {}).get('platz') for x in (K.get('stellwege') or {}).values()}:
+        return 'sein Platz %s hat einen Schaltweg im Katalog' % p
+    if d.get('stellweg') is not None:
+        return 'es traegt schon einen eigenen Stellweg'
+    if 'geraet' in d and (not isinstance(d['geraet'], dict) or d['geraet'].get('stellweg') is not None):
+        return 'sein Schaltweg gehoert der Basis'
+    return None
 
 
 def merge_app(basis, overlay, kat=None):
@@ -3229,7 +3307,7 @@ def merge_app(basis, overlay, kat=None):
         if ov.get(k) is not None and not isinstance(ov[k], str):
             B.append('Overlay: %s -- ein Text' % k)
     # dinge_dazu: hinten an dinge
-    dd = ov.get('dinge_dazu', []); neu_ids = []
+    dd = ov.get('dinge_dazu', []); neu_ids, an_ids = [], []
     if not isinstance(dd, list):
         B.append('Overlay: dinge_dazu -- eine Liste'); dd = []
     if dd and not isinstance(M.get('dinge'), list):
@@ -3243,8 +3321,16 @@ def merge_app(basis, overlay, kat=None):
         fremd = sorted(str(k) for k in d if k not in _APP_DING)
         if fremd:
             B.append('%s: unbekannte Schluessel %s -- nicht uebernommen' % (wo, ', '.join(fremd))); continue
-        if n in ids:
+        if 'an' in d and (d['an'] is not True or not GERAET_AN):
+            B.append('%s: an %r -- nur true (haengt sich an das vorhandene Ding), nicht uebernommen' % (wo, d['an'])); continue
+        ziel = next((x for x in M['dinge'] if isinstance(x, dict) and x.get('id') == n), None) if GERAET_AN and n not in neu_ids else None   # GERAET_AN_V1; gibt es das Ding nicht mehr, steht das Geraet allein
+        if ziel is not None and not d.get('an'):   # ein Geraet, das frueher allein stand: misst das neue Ding am selben Sensor, ist es dasselbe
+            m_ = ((d.get('geraet') or {}).get('leistung') or {}).get('messung') if isinstance(d.get('geraet'), dict) and isinstance((d.get('geraet') or {}).get('leistung'), dict) else None
+            ziel = ziel if isinstance(m_, str) and m_ in (ziel.get('rollen') or {}).values() and not geraet_erweiterbar(ziel, K) else None
+        if n in ids and ziel is None:
             B.append('%s: die id gibt es schon (Basis oder doppelt) -- nicht uebernommen' % wo); continue
+        if ziel is not None and geraet_erweiterbar(ziel, K):
+            B.append('%s: an das vorhandene Ding geht es nicht: %s -- nicht uebernommen' % (wo, geraet_erweiterbar(ziel, K))); continue
         if d.get('platz') is not None:
             B.append('%s: platz %r -- ein Geraet der App steht ohne Platz (null), nicht uebernommen' % (wo, d.get('platz'))); continue
         g = d.get('geraet')
@@ -3252,6 +3338,9 @@ def merge_app(basis, overlay, kat=None):
             B.append('%s: ohne Block geraet -- nicht uebernommen' % wo); continue
         if g.get('stellweg') is not None:
             B.append('%s: geraet.stellweg %r -- ein Geraet der App hat seinen eigenen Stellweg ding_%s (null), nicht uebernommen' % (wo, g.get('stellweg'), n)); continue
+        if ziel is not None:   # GERAET_AN_V1: die Messung und der Name bleiben am Ding, dazu kommt nur, wie es geschaltet wird
+            ziel['geraet'] = copy.deepcopy(g); neu_ids.append(n); an_ids.append(n)
+            continue
         t = d.get('text') if isinstance(d.get('text'), str) and d.get('text') else (g.get('name') if isinstance(g.get('name'), str) and g.get('name') else n)
         M['dinge'].append({'id': n, 'art': 'verbraucher', 'platz': None, 'text': t, 'rollen': copy.deepcopy(d.get('rollen', {})), 'kennwerte': {},
                            'geraet': copy.deepcopy(g)})
@@ -3263,7 +3352,7 @@ def merge_app(basis, overlay, kat=None):
     if sw and M.get('stellwege') is not None and not isinstance(M.get('stellwege'), dict):
         B.append('Overlay: die Basis hat stellwege, aber kein Objekt -- stellwege nicht uebernommen'); sw = {}
     for a in sorted(sw, key=str):
-        if a in (M.get('stellwege') or {}):
+        if a in (M.get('stellwege') or {}) and a not in [DING_VOR + x for x in an_ids]:
             B.append('Overlay: stellwege %s steht schon in der Basis -- nicht uebernommen' % a)
         elif a not in [DING_VOR + x for x in neu_ids]:
             B.append('Overlay: stellwege %s -- nur ding_<id> eines Geraets aus dinge_dazu, nicht uebernommen' % a)
@@ -3303,6 +3392,16 @@ def merge_app(basis, overlay, kat=None):
                 B.append('Overlay: Rolle %s nicht im Katalog -- nicht uebernommen' % k)
             elif len(ziel_) != 1:
                 B.append('Overlay: Rolle %s -- ihr Platz %s steht %s in der Basis, nicht uebernommen' % (k, e.get('platz'), 'nicht' if not ziel_ else 'mehrfach'))
+            elif v is None and ROLLE_LEER:   # ROLLE_LEER_V1: an diesem Standort liest hier niemand mehr; ob die Rolle fehlen darf, sagt pruefe()
+                if k in nf:
+                    B.append('Overlay: normierung %s -- die Rolle ist leer, nicht uebernommen' % k); continue
+                if isinstance(ziel_[0].get('rollen'), dict):
+                    ziel_[0]['rollen'].pop(e['feld'], None)
+                for x_, y_ in (('normierung', dict), ('umkehren', list)):
+                    if isinstance(M.get(x_), y_) and k in M[x_]:
+                        M[x_] = {a: b for a, b in M[x_].items() if a != k} if y_ is dict else [a for a in M[x_] if a != k]
+                        if not M[x_]:
+                            M.pop(x_)
             elif not ((isinstance(v, list) and v and len(set(v)) == len(v) and all(isinstance(x, str) and len(x) <= 255 and _EID.fullmatch(x) for x in v)) if e.get('liste')
                       else (isinstance(v, str) and len(v) <= 255 and _EID.fullmatch(v))):
                 B.append('Overlay: Rolle %s = %r -- %s, nicht uebernommen' % (k, v, 'eine Liste von Entities' if e.get('liste') else 'eine Entity'))
@@ -3442,10 +3541,13 @@ def _einstellung_fehler(e, K=None):
     i = e.get('id'); wo = 'Einstellung %s' % (i if isinstance(i, str) else repr(i)); f = []
     if sorted(str(k) for k in e if k not in _EIN_OPTIONAL) != list(_EIN_SCHLUESSEL):   # NUR_ROLLE_V1: dazu darf nur_rolle stehen
         f.append('%s: Schluessel %s statt %s' % (wo, ', '.join(sorted(str(k) for k in e)), ', '.join(_EIN_SCHLUESSEL)))
-    if 'nur_mit' in e:   # NUR_MIT_V1 (20d)
-        nm = e['nur_mit']; KP = K.get('plaetze') if isinstance(K.get('plaetze'), dict) else {}
-        if not isinstance(nm, list) or not nm or any(not isinstance(x, str) or x not in KP for x in nm) or len(set(nm)) != len(nm):
-            f.append('%s: nur_mit -- eine Liste verschiedener Plaetze des Katalogs' % wo)
+    for nk in ('nur_mit', 'nur_alle'):   # NUR_MIT_V1 (20d), NUR_WIRKT_V1
+        if nk in e:
+            nm = e[nk]; KP = K.get('plaetze') if isinstance(K.get('plaetze'), dict) else {}
+            if not isinstance(nm, list) or not nm or any(not isinstance(x, str) or x not in KP for x in nm) or len(set(nm)) != len(nm):
+                f.append('%s: %s -- eine Liste verschiedener Plaetze des Katalogs' % (wo, nk))
+    if 'nur_regler' in e and (e['nur_regler'] is not True or e.get('rolle') is None):   # NUR_WIRKT_V1
+        f.append('%s: nur_regler -- true, und nur mit einer Rolle' % wo)
     if 'nur_rolle' in e:   # NUR_ROLLE_V1
         if not isinstance(e['nur_rolle'], bool):
             f.append('%s: nur_rolle -- true oder false' % wo)
@@ -3613,6 +3715,7 @@ def pruefe():
     f += _pruefe_kennwerte()   # ANLAGE_V15
     f += _pruefe_ersatz()   # ANLAGE_V17
     f += _pruefe_fehlt()   # FEHLT_HIER_V1
+    f += _pruefe_gezeigt()   # HAUSBILD_V1
     f += _pruefe_hilfe()   # HILFE_V1
     KB = katalog().get('bausteine') or {}; SB = standort().get('bausteine') or {}; Z0 = standort().get('zuordnung') or {}
     for b in SB:
@@ -4131,10 +4234,28 @@ def _teil_ohne(E):
 
 def _trifft(wort, gefaltet):
     """ANLAGE_V5: beginnt ein Wort des gefalteten Texts mit wort? Unter 4 Zeichen nur das ganze Wort ('soc', 'pv', 'ww')."""
-    w = _falte(wort).strip()
+    m = _muster_anfang(str(wort))
+    return m is not None and m in gefaltet
+
+
+@functools.lru_cache(maxsize=8192)
+def _muster_anfang(wort):
+    """VORSCHLAG_FLOTT_V1 (22.12.2026): was _trifft im Text sucht; None = nichts. Haengt nur am Wort -- vorher je Entity neu gebildet (Millionen Mal je Vorschlag)."""
+    w = _falte_text(wort).strip()
+    return None if not w else ' ' + w + ' ' if len(w) < 4 else ' ' + w
+
+
+@functools.lru_cache(maxsize=8192)
+def _muster_mitte(wort):
+    """VORSCHLAG_FLOTT_V1: was _enthaelt im Text sucht; None = nichts."""
+    w = _falte_text(wort).strip()
     if not w:
-        return False
-    return ((' ' + w + ' ') if len(w) < 4 else (' ' + w)) in gefaltet
+        return None
+    if wort.startswith('='):   # nur das ganze Wort ('=rated': 'generated' ist kein Nennwert)
+        return ' ' + w + ' '
+    if ' ' in w:   # ZWEIT_V1: mehrere Woerter -- als Folge im Text (vorher traf so ein Begriff nie)
+        return ' ' + w
+    return ' ' + w + ' ' if len(w) < 4 else w   # ohne Leerzeichen in w dasselbe wie je Wort
 
 
 EINHEIT_GLEICH = {'\u20ac/kWh': 'EUR/kWh', '\u20ac': 'EUR', 'ct/kWh': 'ct/kWh'}   # EVCC_ZUERST_V1: nur Schreibweisen derselben Einheit (nie ein anderer Massstab)
@@ -4154,14 +4275,8 @@ def _nennt(wort, gefaltet):
 
 def _enthaelt(wort, gefaltet):
     """RANKING_V1: steckt wort in einem Wort des gefalteten Texts (auch mitten drin: 'yieldtotal' enthaelt 'total')? Unter 4 Zeichen nur das ganze Wort."""
-    w = _falte(wort).strip()
-    if not w:
-        return False
-    if wort.startswith('='):   # nur das ganze Wort ('=rated': 'generated' ist kein Nennwert)
-        return (' ' + w + ' ') in gefaltet
-    if ' ' in w:   # ZWEIT_V1: mehrere Woerter -- als Folge im Text (vorher traf so ein Begriff nie)
-        return (' ' + w) in gefaltet
-    return ((' ' + w + ' ') in gefaltet) if len(w) < 4 else w in gefaltet   # ohne Leerzeichen in w dasselbe wie je Wort, ein Drittel der Zeit
+    m = _muster_mitte(wort)
+    return m is not None and m in gefaltet
 
 
 def _gruppen(L):
@@ -4602,7 +4717,36 @@ def _nachlesen(L, R_NAMEN, FN, eig, hinten, k, richtung, liste=False, zweit=None
             c['vorbelegbar'] = False
 
 
+_MERKEN = threading.local()
+
+
+@contextlib.contextmanager
+def kandidaten_merken():
+    """VORSCHLAG_FLOTT_V1 (22.12.2026): im Block rechnet _kandidaten fuer dieselben Objekte zustaende und geraete nur einmal -- die Einrichtung fragt je Seite dreimal
+    dasselbe (vorschlag, vorschlag_geraete, vorschlag). Jeder Aufrufer bekommt eigene Kopien. Bedingung: zustaende, geraete, Katalog und die Schalter
+    dieser Datei (FREMD_NAMEN) aendern sich im Block nicht. Je Faden; verschachtelt gilt der aeussere Block."""
+    if getattr(_MERKEN, 'd', None) is not None:
+        yield
+        return
+    _MERKEN.d = {}
+    try:
+        yield
+    finally:
+        _MERKEN.d = None
+
+
 def _kandidaten(zustaende, fach=None, geraete=None):
+    """Wie _kandidaten_rechnen; in kandidaten_merken() je (zustaende, geraete) nur einmal gerechnet."""
+    d = getattr(_MERKEN, 'd', None)
+    if d is None:
+        return _kandidaten_rechnen(zustaende, fach, geraete)
+    k = (id(zustaende), id(geraete), fach is None)
+    if k not in d:
+        d[k] = (zustaende, geraete, pickle.dumps(_kandidaten_rechnen(zustaende, fach, geraete), pickle.HIGHEST_PROTOCOL))   # die Objekte bleiben gehalten: ihre id gilt weiter
+    return pickle.loads(d[k][2])
+
+
+def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
     """ANLAGE_V6: der Rechenkern von vorschlag() -- {schluessel: [(kandidat, klasse_passt, n_woerter), ...]}, sortiert wie dort.
     klasse_passt: jede Klasse, die der Katalog fuer die Rolle nennt, traegt die Entity (ohne Angabe im Katalog: ja)."""
     K = katalog()['eintraege']
@@ -4639,6 +4783,7 @@ def _kandidaten(zustaende, fach=None, geraete=None):
     RG_ = katalog().get('hilfe_regeln') if isinstance(katalog().get('hilfe_regeln'), dict) else {}   # RANKING_V1
     hinten = {}   # RANKING_V1: (Rolle, Entity) -> (passt nicht, ohne Wert) -- nach hinten
     zahl = lambda y: isinstance(y, (int, float)) and not isinstance(y, bool)
+    TX = {}   # VORSCHLAG_FLOTT_V1: je Entity ihre gefalteten Texte in einem -- ein Suchwort traegt nur a-z, 0-9 und Leerzeichen, trifft also nie ueber den Zeilenwechsel
     R = {}
     for k, e in sorted(K.items()):
         if e.get('gruppe') != 'rolle' or (isinstance(e.get('entfaellt'), str) and e['entfaellt'].strip()):
@@ -4711,14 +4856,17 @@ def _kandidaten(zustaende, fach=None, geraete=None):
                         kp = False
             nw = ne_ = 0
             fn = FN.get(eid) or {'eigen': [name, kennung], 'geraet': [], 'diagnose': False, 'teil': False}
+            if eid not in TX:   # VORSCHLAG_FLOTT_V1
+                TX[eid] = tuple('\n'.join(y) for y in (fn['eigen'], fn['geraet'], [name, kennung], [name, kennung] + (fn['eigen'][2:] + fn['geraet'][3:] if FREMD_NAMEN else [])))
+            t_eig, t_ger, t_nk, t_alle = TX[eid]
             erste_ = False   # FREMD_NAMEN_V1: der Wert selbst nennt die erste Wortgruppe der Rolle (was er ist)
             for i_, gruppe in enumerate(beg):
                 treffer = next((('Name', w) for w in gruppe if _nennt(w, name)), None) or next((('Kennung', w) for w in gruppe if _nennt(w, kennung)), None)
                 if not treffer and FREMD_NAMEN:
-                    treffer = next((('Kennung', w) for w in gruppe if any(_nennt(w, y) for y in fn['eigen'])), None) or next((('Ger\u00e4t', w) for w in gruppe if any(_nennt(w, y) for y in fn['geraet'])), None)
+                    treffer = next((('Kennung', w) for w in gruppe if _nennt(w, t_eig)), None) or next((('Ger\u00e4t', w) for w in gruppe if _nennt(w, t_ger)), None)
                 if treffer:
                     g.append('%s nennt "%s"' % (treffer[0], treffer[1].lstrip('*'))); nw += 1
-                    if any(_nennt(w, y) for w in gruppe for y in fn['eigen']):
+                    if any(_nennt(w, t_eig) for w in gruppe):
                         ne_ += 1; erste_ = erste_ or i_ == 0
             c = {'entity': eid, 'gruende': g, 'vermerk': ('ohne Wert (%s)' % st) if tot else None}
             if um_ is not None:   # NORM_EINRICHTUNG_V1: die Einrichtung rechnet still um (normierung im Entwurf) -- kein Grund, nur ein Vermerk
@@ -4734,12 +4882,12 @@ def _kandidaten(zustaende, fach=None, geraete=None):
             kb = kbq(eid, kennung) and not dach_   # PROGNOSE_QUELLEN_V1: fester Schluessel einer verbreiteten Integration (auch _2, _3 je Dach)
             if kb:
                 g.append('bekannte Quelle'); nw += 1
-            gg_ = [w[0] for w in gegen_ if any(_enthaelt(x, name) or _enthaelt(x, kennung) for x in w)]   # RANKING_V1
+            gg_ = [w[0] for w in gegen_ if any(_enthaelt(x, t_nk) for x in w)]   # RANKING_V1
             if za_ is not None and za_[0].get('einheit') and 'sonst_aus' in e:   # LAEUFT_AUS_LEISTUNG_V1: eine Leistung muss zu diesem Geraet gehoeren (der Kompressor in der Werkstatt ist keine Waermepumpe)
                 sm_ = _gruppen(K[e['sonst_aus']].get('muss_woerter')) if isinstance(K.get(e['sonst_aus']), dict) else []
             else:
                 sm_ = []
-            mf_ = [w[0] for w in sm_ + (_gruppen(e.get('muss_woerter')) if kb and kbi(eid) else muss_) if not any(_enthaelt(x, y) for x in w for y in [name, kennung] + (fn['eigen'][2:] + fn['geraet'][3:] if FREMD_NAMEN else []))]   # die bekannte Integration ist die Art
+            mf_ = [w[0] for w in sm_ + (_gruppen(e.get('muss_woerter')) if kb and kbi(eid) else muss_) if not any(_enthaelt(x, t_alle) for x in w)]   # die bekannte Integration ist die Art
             pn_ = ['nennt "%s"' % x for x in gg_] + ['ohne "%s"' % x for x in mf_]
             if eid in OH_X:   # TEIL_OHNE_V1: den ganzen Wert gibt es auch
                 pn_.append('nur ein Teil davon')
@@ -4750,7 +4898,7 @@ def _kandidaten(zustaende, fach=None, geraete=None):
                 if genau_:   # der Hersteller misst genau das (Zaehler am Hausanschluss)
                     g.append(GENAU); nw += 1; ne_ += 1; erste_ = True
                     pn_ = [x for x in pn_ if not x.startswith('ohne ')]
-                pn_ += ['misst "%s"' % w[0].lstrip('*') for w in gr_ if any(_enthaelt(x, y) for x in w for y in fn['eigen'] + ([] if erste_ else fn['geraet']))]
+                pn_ += ['misst "%s"' % w[0].lstrip('*') for w in gr_ if any(_enthaelt(x, t_eig) or not erste_ and _enthaelt(x, t_ger) for x in w)]
                 if any(x in selbst_ for x in (_falte(y).strip() for y in (fi_.get(i__) or []) if isinstance(y, str))):
                     pn_.append('misst bei diesem Hersteller etwas anderes')
                 if einzeln_ and fn['teil']:
@@ -5178,6 +5326,8 @@ def _selbst_zehn_haeuser(ck):
         ('gesamt am anderen Geraet', 'wp.el_w', [['Heat pump 1', 'foo', 'sensor.a', 'Heat pump Total power', 'W', 'power'], ['Heat pump 2', 'foo', 'sensor.b', 'Heat pump Heating power', 'W', 'power']], ['sensor.b', 'sensor.a']),
         ('Gesamtleistung in einem Wort', 'wp.el_w', [['W\xe4rmepumpe', 'foo', 'sensor.a', 'W\xe4rmepumpe Gesamtleistung', 'W', 'power'], ['W\xe4rmepumpe', 'foo', 'sensor.b', 'W\xe4rmepumpe Heizen Leistung', 'W', 'power']], ['sensor.a']),
         ('Verdichter neben Luefter und Pumpe', 'wp.el_w', [['Heat pump', 'foo', 'sensor.a', 'Heat pump Compressor power', 'W', 'power'], ['Heat pump', 'foo', 'sensor.b', 'Heat pump Fan power', 'W', 'power'], ['Heat pump', 'foo', 'sensor.c', 'Heat pump Loop pump power', 'W', 'power']], ['sensor.a']),
+        ('gerechnete Werte neben den Phasen', 'wp.el_w', [[None, 'template', 'sensor.m', 'WP Leistung Modell', 'W', 'power'], [None, 'template', 'sensor.t', 'WP Leistung theoretisch', 'W', 'power'], [None, 'template', 'sensor.u', 'WP genutzter \xdcberschuss Leistung', 'W', 'power'], [None, 'template', 'sensor.n', 'WP Netzbezug Leistung', 'W', 'power']] + [['Shelly WP Kompressor', 'shelly', 'sensor.x%d' % i, 'Shelly WP Kompressor Phase %d Leistung' % i, 'W', 'power'] for i in (1, 2, 3)], ['sensor.x1', 'sensor.x2', 'sensor.x3']),
+        ('nur der Ueberschuss', 'wp.el_w', [[None, 'template', 'sensor.u', 'W\xe4rmepumpe PV-\xdcberschuss Leistung', 'W', 'power']], []),
         ('Verdichter neben der Stromaufnahme', 'wp.el_w', [['Heat pump', 'foo', 'sensor.a', 'Heat pump Compressor power', 'W', 'power'], ['Heat pump', 'foo', 'sensor.d', 'Heat pump Power consumption', 'W', 'power']], ['sensor.d']),
         ('Gehaeusefuehler der Wallbox ist nicht draussen', 'aussen.kessel_c', [['openevse_mock_config', 'openevse', 'sensor.a', 'openevse_mock_config Ambient temperature', '\u00b0C', 'temperature']], []),
         ('Ecodan: tank temperature ist das Warmwasser', 'ww.oben_c', [['Ecodan', 'melcloud', 'sensor.a', 'Ecodan Tank temperature', '\u00b0C', 'temperature'], ['Ecodan', 'melcloud', 'sensor.b', 'Ecodan Mixing tank temperature', '\u00b0C', 'temperature']], ['sensor.a']),
@@ -5212,6 +5362,9 @@ def _selbst_zehn_haeuser(ck):
         ('zwei Anlagen, anders benannt', 'akku.soc', [['Plant Nord', 'sigen', 'sensor.a', 'Plant Nord Battery SoC', '%', 'battery'], ['Plant Sued', 'sigen', 'sensor.b', 'Plant Sued Akku SoC', '%', 'battery']], []),
         ('Anlage einer anderen Integration, anders benannt', 'akku.soc', [['BYD', 'byd', 'sensor.a', 'BYD Akku SoC', '%', 'battery'], ['Plant', 'sigen', 'sensor.b', 'Plant Battery SoC', '%', 'battery']], []),
         ('zwei Anlagen', 'akku.soc', [['Anlage 1', 'sigen', 'sensor.a', 'Anlage 1 Battery SoC', '%', 'battery'], ['Anlage 2', 'sigen', 'sensor.b', 'Anlage 2 Battery SoC', '%', 'battery']], []),
+        ('zwei Anlagen ohne Nummer', 'akku.soc', [['Site', 'sigen', 'sensor.a', 'Site Battery SoC', '%', 'battery'], ['Plant', 'sigen', 'sensor.b', 'Plant Battery SoC', '%', 'battery']], []),
+        ('Leistung nur neben einem Teil, an einer Liste ohne Nebenwerte', 'pv.ac_w', [['Wechselrichter', 'foo', 'sensor.a', 'Wechselrichter AC Leistung', 'W', 'power'], ['Wechselrichter', 'foo', 'sensor.b', 'Wechselrichter AC Leistung Ost', 'W', 'power']], []),
+        ('Leistung neben beiden Teilen', 'pv.ac_w', [['Wechselrichter', 'foo', 'sensor.a', 'Wechselrichter AC Leistung', 'W', 'power'], ['Wechselrichter', 'foo', 'sensor.b', 'Wechselrichter AC Leistung Ost', 'W', 'power'], ['Wechselrichter', 'foo', 'sensor.c', 'Wechselrichter AC Leistung West', 'W', 'power']], ['sensor.a']),
         ('Anlage einer anderen Integration', 'akku.soc', [['BYD', 'byd', 'sensor.a', 'BYD Battery SoC', '%', 'battery'], ['Plant', 'sigen', 'sensor.b', 'Plant Battery SoC', '%', 'battery']], []),
     ]
     for n, k, z, soll in F + F4 + F5:
@@ -5310,6 +5463,13 @@ def _selbst_v35(ck):
             FEHLT_HIER = True
         st(voll, antworten={'pv': 'ja'}); ck(pruefe() == [], 'ANTWORTEN_V1: kein Befund')
         st(voll, antworten=['pv']); ck(any(x.startswith('antworten') for x in pruefe()), 'ANTWORTEN_V1: falsche Form -> Befund')
+        ng_ = {'id': 'andere', 'name': 'Gas', 'nach': ['haus'], 'von': [], 'grund': 'regelt sich selbst', 'haelt': True, 'klasse': 'wandler', 'strom': False}   # HAUSBILD_V1
+        st(voll); ck(nur_gezeigt() == [], 'HAUSBILD_V1: ohne Eintrag leer')
+        st(voll, nur_gezeigt=[ng_]); ck(pruefe() == [] and nur_gezeigt() == [ng_] and nur_gezeigt()[0] is not standort()['nur_gezeigt'][0], 'HAUSBILD_V1: gut -> kein Befund, eine Kopie %s' % pruefe())
+        for L_, n_ in (({'id': 'andere'}, 0), ([ng_, 7], 1), ([dict(ng_, nach='haus')], 0), ([dict(ng_, von='haus')], 0), ([dict(ng_, haelt='ja')], 0), ([dict(ng_, klasse='erzeuger')], 0), ([dict(ng_, id='Gas Heizung')], 0), ([dict(ng_, grund=' ')], 0),
+                       ([{k: w for k, w in ng_.items() if k != 'strom'}], 0), ([dict(ng_, mehr=1)], 0), ([ng_, ng_], 2)):
+            st(voll, nur_gezeigt=L_); ck(any(x.startswith('nur_gezeigt') for x in pruefe()) and len(nur_gezeigt()) == n_, 'HAUSBILD_V1: kaputt %r -> Befund, Leser nimmt nur Gutes %s' % (L_, pruefe()))
+        st(voll, nur_gezeigt=[dict(ng_, id='netz')], dinge=[{'id': 'netz', 'platz': 'netz'}]); ck(any('zugleich als Ding' in x for x in _pruefe_gezeigt()), 'HAUSBILD_V1: geplant und nur gezeigt -> Befund')
         # ZUSTAND_WAHL_V1
         e = K['eintraege']['wp.verdichter']
         ck(zustand_aus('Hz', e) == ({'an_wenn': {'op': '>', 'wert': 5}}, 0) and zustand_aus('R/min', e)[1] == 1 and zustand_aus('kW', e)[0] == {'an_wenn': {'op': '>', 'wert': 100}, 'einheit': 'W'}
@@ -5974,6 +6134,34 @@ def selftest():
                    and _paarung({'a': ['x', 'y'], 'b': ['x', 'y'], 'c': ['x', 'y']}) == 2 and _paarung({'a': ['x'], 'b': ['x', 'y'], 'c': ['y', 'z']}) == 3,
                    'V6: groesste Paarung -- eine Entity fuellt nur eine Rolle, eine Rolle weicht aus, wenn eine andere ihre Entity braucht')
                 VG = vorschlag_geraete(Z6, G6)
+                n_ = []; kern_ = globals()['_kandidaten_rechnen']   # VORSCHLAG_FLOTT_V1: im Block einmal gerechnet, jeder Aufrufer mit eigener Kopie, danach wieder frisch
+                globals()['_kandidaten_rechnen'] = lambda *a: (n_.append(1), kern_(*a))[1]
+                try:
+                    with kandidaten_merken():
+                        a1 = vorschlag(Z6, G6); a2 = vorschlag_geraete(Z6, G6)
+                        for L_ in a1.values():
+                            for c_ in L_:
+                                c_['gruende'].append('fremd')
+                        a3 = vorschlag(Z6, G6); eins_ = len(n_)
+                        with kandidaten_merken():
+                            a4 = vorschlag(Z6)
+                        a5 = vorschlag({}, G6); drei_ = len(n_)
+                        halt_ = any(x_[0] is Z6 and x_[1] is G6 for x_ in _MERKEN.d.values())   # gehalten, damit ihre id nicht neu vergeben wird
+                        f_ = threading.Thread(target=lambda: vorschlag(Z6, G6)); f_.start(); f_.join(); faden_ = len(n_) - drei_
+                    vorschlag(Z6, G6); vier_ = len(n_) - faden_
+                    try:
+                        with kandidaten_merken():
+                            raise KeyError
+                    except KeyError:
+                        pass
+                    leer_ = getattr(_MERKEN, 'd', None) is None; _MERKEN.d = None
+                finally:
+                    globals()['_kandidaten_rechnen'] = kern_
+                ck((eins_, drei_, vier_) == (1, 3, 4), 'V39: im Block je (Zustaende, Geraete) einmal gerechnet, danach frisch %s' % ((eins_, drei_, vier_),))
+                ck(a2 == VG and a3 == vorschlag(Z6, G6) and a4 == vorschlag(Z6) and not any(a5.values()) and a1 != a3, 'V39: gemerkt = frisch gerechnet, eine Aenderung am Ergebnis trifft nur den, der sie macht')
+                ck(halt_ and faden_ == 1 and leer_, 'V39: Objekte gehalten, ein anderer Faden rechnet selbst, nach einer Ausnahme ist nichts gemerkt %s' % ((halt_, faden_, leer_),))
+                ck([_trifft(w_, ' pv leistung heute ') for w_ in ('pv', 'leist', 'eistung', 'p', '', '=pv')] == [True, True, False, False, False, True]
+                   and [_enthaelt(w_, ' pv leistung heute ') for w_ in ('eistung', '=eistung', '=leistung', 'v', 'pv leist', 'v leist', '', '*heut')] == [True, False, True, False, True, False, False, True], 'V39: Suchmuster')
                 ck(sorted(VG) == sorted(T) and all(VG[t]['rollen'] == T[t]['rollen'] and VG[t]['text'] == T[t]['text'] for t in T), 'V6: je Teil ein Eintrag mit Text und Rollen')
                 kurz = lambda t: [(x['geraet'], x['fuellt'], x['klasse'], x['hinweise']) for x in VG[t]['geraete']]
                 ck(kurz('puffer') == [('d_e1', 3, 3, 6), ('d_e2', 3, 2, 6), ('d_roh', 3, 0, 0), ('d_klein', 2, 2, 4), ('d_zwei', 2, 2, 0), ('d_trick', 2, 2, 0), ('d_eins', 1, 1, 0),
@@ -7275,6 +7463,13 @@ def selftest():
                             K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(nur_mit=nm_)]
                             s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
                             ck((n_ == [] and einstellungen()[0].get('nur_mit') == nm_) if gut_ else (len(n_) == 1 and 'nur_mit' in n_[0]), 'NUR_MIT_V1: nur_mit %r -> %s %s' % (nm_, 'gut' if gut_ else 'Befund', n_[:1]))
+                            K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(nur_alle=nm_)]
+                            s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
+                            ck((n_ == []) if gut_ else (len(n_) == 1 and 'nur_alle' in n_[0]), 'NUR_WIRKT_V1: nur_alle %r -> %s %s' % (nm_, 'gut' if gut_ else 'Befund', n_[:1]))
+                        for w_ in (True, False, 'ja'):
+                            K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(nur_regler=w_)]
+                            s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
+                            ck((n_ == []) if w_ is True and K_['einstellungen'][0].get('rolle') else (len(n_) == 1 and 'nur_regler' in n_[0]), 'NUR_WIRKT_V1: nur_regler %r %s' % (w_, n_[:1]))
                     s11(S0); ck(isinstance(einstellungen(), list) and pruefe() == p0, 'V23: der echte Katalog -> einstellungen() leer oder heil %s' % pruefe()[-1:])
                     # MERGE_APP_V1 mit Overlay
                     def ov23(**ueber):
@@ -7295,6 +7490,29 @@ def selftest():
                     ck(pruefe() == p0 and geraet('v23a')['steller'] == 'ha_profil' and ziel('optimierung') == 'netz' and einstellung('v23.a') == (5, 'app'), 'V23: der gemischte Standort als anlage.json -- Geraet, Ziel, Einstellung gelten')
                     rb_ = (json.dumps(O_, indent=2) + '\n').encode('ascii'); M2_, b2_ = merge_app(S0, rb_, KE)
                     ck(b2_ == [] and M2_['app_overlay']['md5'] == _hl.md5(rb_).hexdigest()[:8] and dict(M2_, app_overlay=None) == dict(M_, app_overlay=None), 'V23: Overlay als Bytes -> md5 genau dieser Bytes')
+                    # GERAET_AN_V1 (V39): an ein vorhandenes, gemessenes Ding haengen statt verdoppeln
+                    D39_ = {'id': 'v39w', 'art': 'verbraucher', 'platz': None, 'text': 'Kocher', 'rollen': {'w': 'sensor.v39_w'}, 'kennwerte': {'name': 'Kocher'}}
+                    S39_ = json.loads(json.dumps(S0)); S39_['dinge'].append(D39_); g39_ = json.loads(json.dumps(O_['dinge_dazu'][0]['geraet']))
+                    o39_ = lambda g_=g39_, i_='v39w', **m_: ov23(dinge_dazu=[dict({'id': i_, 'platz': None, 'geraet': g_, 'an': True}, **m_)], stellwege={'ding_' + i_: 'ha_profil'})
+                    M_, b_ = merge_app(S39_, o39_(), KE); d_ = M_['dinge'][-1]
+                    ck(b_ == [] and len(M_['dinge']) == len(S39_['dinge']) and d_ == dict(D39_, geraet=g39_) and M_['stellwege']['ding_v39w'] == 'ha_profil' and 'geraet' not in S39_['dinge'][-1]
+                       and pruefe_mit(M_, KE) == pruefe_mit(S39_, KE), 'GERAET_AN_V1: haengt am Ding, Messung und Name bleiben, kein Befund %s %s' % (b_[:2], [x_ for x_ in pruefe_mit(M_, KE) if x_ not in p0][:2]))
+                    M_, b_ = merge_app(S0, o39_(), KE)
+                    ck(b_ == [] and M_['dinge'][-1]['id'] == 'v39w' and M_['dinge'][-1]['rollen'] == {} and M_['dinge'][-1]['geraet'] == g39_, 'GERAET_AN_V1: gibt es das Ding nicht mehr, steht das Geraet allein %s' % b_[:1])
+                    gm_ = json.loads(json.dumps(g39_)); gm_.setdefault('leistung', {})['messung'] = 'sensor.v39_w'
+                    for g_, soll_ in ((gm_, 0), (g39_, 1)):   # ohne an: nur derselbe Sensor macht es zum selben Geraet
+                        O3_ = o39_(g_); del O3_['dinge_dazu'][0]['an']; M_, b_ = merge_app(S39_, O3_, KE)
+                        ck(sum('gibt es schon' in x_ for x_ in b_) == soll_ and ('geraet' in M_['dinge'][-1]) == (soll_ == 0), 'GERAET_AN_V1: dieselbe id ohne an, Messung gleich=%s %s' % (soll_ == 0, b_[:1]))
+                    S39b_ = json.loads(json.dumps(S39_)); S39b_['dinge'][-1]['geraet'] = dict(g39_, name='Alt'); S39b_.setdefault('stellwege', {})['ding_v39w'] = 'niemand'
+                    M_, b_ = merge_app(S39b_, o39_(), KE)
+                    ck(b_ == [] and M_['dinge'][-1]['geraet'] == g39_ and M_['stellwege']['ding_v39w'] == 'ha_profil', 'GERAET_AN_V1: ein Geraet der Basis mit eigenem Schaltweg bekommt neue Werte %s' % b_[:1])
+                    for O3_, m_ in ((o39_(an=False), 'nur true'), (o39_(an='ja'), 'nur true'), (o39_(i_=S0['dinge'][0]['id']), 'geht es nicht'), (ov23(dinge_dazu=o39_()['dinge_dazu'] * 2, stellwege={}), 'gibt es schon')):
+                        M_, b_ = merge_app(S39_, O3_, KE); ck(any(m_ in x_ for x_ in b_), 'GERAET_AN_V1: %s -> Befund %s' % (m_, b_[:1]))
+                    e39_ = lambda **m_: geraet_erweiterbar(dict(D39_, **m_), KE)
+                    ck(e39_() is None and e39_(platz='geschirrspueler') is None and e39_(platz='heizstab', art='waermeerzeuger') is None and e39_(geraet=g39_) is None
+                       and all(e39_(**m_) for m_ in ({'platz': 'hausakku'}, {'platz': 'waermepumpe'}, {'platz': 'puffer'}, {'platz': 'haus'}, {'art': 'umgebung'}, {'stellweg': {'art': 'entity'}}, {'geraet': dict(g39_, stellweg='heizkurve')}, {'geraet': 7}, {'id': 'A b'})),
+                       'GERAET_AN_V1: erweiterbar sind Verbraucher und der Heizstab, nie Akku, Waermepumpe, Speicher oder ein fremder Schaltweg')
+                    ck(any('nur true' in x_ for x_ in sch23('GERAET_AN', False, lambda: merge_app(S39_, o39_(), KE))[1]), 'GERAET_AN_V1: Schalter aus -> Befund')
                     d0_ = S0['dinge'][0]['id']
                     B5_ = dict(json.loads(json.dumps(S0)), stellwege=dict(S0.get('stellwege') or {}, v23_basis='niemand'))
                     M5_, b5_ = merge_app(B5_, ov23(stellwege={'ding_v23a': 'ha_profil', 'v23_basis': 'ha_profil'}), KE)
@@ -7377,10 +7595,24 @@ def selftest():
                            and [d_ for d_ in M_['dinge'] if d_.get('platz') != p1_] == [d_ for d_ in S0['dinge'] if d_.get('platz') != p1_]
                            and {k_: v_ for k_, v_ in d1_['rollen'].items() if k_ != f1_} == {k_: v_ for k_, v_ in (next(d_ for d_ in S0['dinge'] if d_.get('platz') == p1_).get('rollen') or {}).items() if k_ != f1_}
                            and json.dumps(S0) == S0_roh, 'V28: ROLLEN_APP_V1 -- genau diese Rolle am Ding ihres Platzes, sonst alles wie die Basis %s' % b_[:2])
-                        for v_, m_ in ((['sensor.a'], 'eine Entity'), ('kein_punkt', 'eine Entity'), (None, 'eine Entity'), ('Sensor.A', 'eine Entity'), ('sensor.a\n', 'eine Entity'), ('sensor.' + 'a' * 260, 'eine Entity')):
+                        for v_, m_ in ((['sensor.a'], 'eine Entity'), ('kein_punkt', 'eine Entity'), ('', 'eine Entity'), ('Sensor.A', 'eine Entity'), ('sensor.a\n', 'eine Entity'), ('sensor.' + 'a' * 260, 'eine Entity')):
                             M3_, b3_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'rollen': {r1_: v_}}, KE)
                             ck(any(m_ in x_ for x_ in b3_) and M3_['dinge'] == S0['dinge'], 'V28: Rolle %r -> Befund, nicht uebernommen %s' % (v_, b3_[:1]))
                         ck(sch23('ROLLEN_APP', False, lambda: merge_app(S0, O_, KE))[0]['dinge'] == S0['dinge'], 'V28: Schalter ROLLEN_APP aus -> die Basis')
+                        # ROLLE_LEER_V1 (V40)
+                        S4_ = json.loads(S0_roh); S4_['umkehren'] = sorted(set(S4_.get('umkehren') or []) | {r1_}); S4_['normierung'] = dict(S4_.get('normierung') or {}, **{r1_: {'quelle': 'sensor.v40_kw'}})
+                        OL_ = {'fassung': 'ANLAGE_APP_V1', 'rollen': {r1_: None}}
+                        M4_, b4_ = merge_app(S4_, OL_, KE); d4_ = next(d_ for d_ in M4_['dinge'] if d_.get('platz') == p1_)
+                        ck(b4_ == [] and f1_ not in d4_['rollen'] and d4_['rollen'] == {k_: v_ for k_, v_ in next(d_ for d_ in S0['dinge'] if d_.get('platz') == p1_)['rollen'].items() if k_ != f1_}
+                           and [d_ for d_ in M4_['dinge'] if d_.get('platz') != p1_] == [d_ for d_ in S0['dinge'] if d_.get('platz') != p1_],
+                           'V40: ROLLE_LEER_V1 -- null nimmt genau diese Entity weg %s' % b4_[:2])
+                        ck(r1_ not in (M4_.get('umkehren') or []) and r1_ not in (M4_.get('normierung') or {}) and M4_.get('umkehren') == S0.get('umkehren') and M4_.get('normierung') == S0.get('normierung'),
+                           'V40: Umkehren und Umrechnung der leeren Rolle gehen mit, die der anderen bleiben (%s, %s)' % (M4_.get('umkehren'), M4_.get('normierung')))
+                        ck(merge_app(M4_, OL_, KE) == (dict(M4_, app_overlay=merge_app(M4_, OL_, KE)[0].get('app_overlay')) if 'app_overlay' in merge_app(M4_, OL_, KE)[0] else M4_, []), 'V40: schon leer -> kein Befund, nichts anders')
+                        M5_, b5_ = merge_app(S0, dict(OL_, normierung={r1_: {'quelle': 'sensor.v40_kw'}}), KE)
+                        ck(any('die Rolle ist leer' in x_ for x_ in b5_) and M5_['dinge'] == S0['dinge'], 'V40: leer und zugleich eine Umrechnung -> Befund %s' % b5_[:1])
+                        M5_, b5_ = sch23('ROLLE_LEER', False, lambda: merge_app(S0, OL_, KE))
+                        ck(any('eine Entity' in x_ for x_ in b5_) and M5_['dinge'] == S0['dinge'], 'V40: Schalter ROLLE_LEER aus -> Befund wie bisher')
                     if rl_:
                         M_, b_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'rollen': {rl_: ['sensor.v28_a', 'sensor.v28_b']}}, KE)
                         ck(b_ == [] and next(d_ for d_ in M_['dinge'] if d_.get('platz') == KR_[rl_]['platz'])['rollen'][KR_[rl_]['feld']] == ['sensor.v28_a', 'sensor.v28_b'], 'V28: Listen-Rolle -> die Liste %s' % b_[:1])
@@ -7521,13 +7753,21 @@ def selftest():
                     r_ = [[ue_(vorlage_mischen(KK['geraete_vorlagen'][v_]['vorschlag'], b_)).get(k_) for k_ in ('ein_w', 'aus_w', 'bezug_zaehlt')] for v_, b_ in (
                         ('eigener_schalter', {'leistung': {'w': 2000}}), ('heizstab_ww', K1_), ('heizstab_ww', dict(K1_, leistung={'art': 'fest', 'w': 6000})),
                         ('heizstab_ww', {'leistung': {'art': 'stufen', 'w': [1000, 500]}}), ('eigener_schalter', {'leistung': {'w': {'entity': 'sensor.x', 'vorgabe': 1}}}),
-                        ('heizstab_stufenlos', {'schalten': {'min_w': 1000}}), ('heizstab_stufenlos', {}))]
-                    ck(r_ == [[[2200], [2000], True], [[3300], [3000], True], [[6600], [6000], True], [[1100, 1650], [1000, 1500], True], [[200], [100], None], [[1300], [1100], True], [[500], [200], True]],
+                        ('heizstab_stufenlos', {'schalten': {'min_w': 1000}}), ('heizstab_stufenlos', {}), ('heizkoerper_elektrisch', {'leistung': {'w': [500, 1500]}}),
+                        ('heizkoerper_elektrisch', {}))]
+                    ck(r_ == [[[2200], [2000], True], [[3300], [3000], True], [[6600], [6000], True], [[1100, 1650], [1000, 1500], True], [[200], [100], None], [[1300], [1100], True], [[500], [200], True], [[1650, 2200], [1500, 2000], True], [[2200, 3300], [2000, 3000], True]],
                        'BEZUG_ERBT_NICHT_V1: eigene Leistung ohne Schwellen -> Schwellen aus der Leistung %r' % (r_,))
                     for w_, aus_, gut_ in ((3000, 3000, True), (3000, 2700, False)):
                         s21(g21('v35b', k21(leistung={'art': 'fest', 'w': w_, 'messung': None}, woraus={'noetig': {'immer': False, 'ohne_plan': False}, 'budget': None, 'gern': {
                             'absicht': True, 'wenn': [], 'ueberschuss': {'ein_w': [3300], 'aus_w': [aus_], 'netz_w': None, 'glaetten_min': 5, 'reserve': 'rang', 'bezug_zaehlt': True}}})))
                         ck((not any('unter der eigenen Leistung' in x_ for x_ in pruefe())) is gut_, 'BEZUG_V1: aus ab %d W bei %d W Leistung -> %s' % (aus_, w_, 'gueltig' if gut_ else 'Befund'))
+                    for z_, gut_ in ((('oben', 'unten'), False), (('oben', 'oben'), True)):   # STUFE_EINZELN_W_V1 auch in pruefe(): mit zwei Fuehlern laeuft der groessere allein
+                        s21(g21('v35b', k21(leistung={'art': 'stufen', 'w': [1000, 2000], 'messung': None}, schalten=dict(k21()['schalten'], kontakte=[
+                            {'id': 'k%d' % i_, 'entity': 'switch.v35_k%d' % i_, 'ziel': x_} for i_, x_ in enumerate(z_)]), woraus={'noetig': {'immer': False, 'ohne_plan': False}, 'budget': None, 'gern': {
+                                'absicht': True, 'wenn': [], 'ueberschuss': {'ein_w': [1100, 3300], 'aus_w': [1000, 3000], 'netz_w': None, 'glaetten_min': 5, 'reserve': 'rang', 'bezug_zaehlt': True}}})))
+                        ck((not any('unter der eigenen Leistung' in x_ for x_ in pruefe())) is gut_, 'STUFE_EINZELN_W_V1: 1000/2000 W, aus ab 1000 W, Fuehler %s -> %s' % (z_, 'gueltig' if gut_ else 'Befund'))
+                    ck(stufen_kumuliert([500, 1500], [{'ziel': ['oben']}, {'ziel': 'unten'}]) == [1500, 2000], 'STUFE_EINZELN_W_V1: ein kaputtes ziel ist kein Absturz')
+                    ck(all(stufen_kumuliert([500, 1500], x) == [500, 2000] for x in (None, 5, True, 'oben', {'ziel': 'oben'}, [5, None])), 'STUFE_EINZELN_W_V1: kaputte kontakte sind kein Absturz')
                     s21(g21('v35b', k21(leistung={'art': 'fest', 'w': 0, 'messung': None}, woraus={'noetig': {'immer': False, 'ohne_plan': False}, 'budget': None, 'gern': {
                         'absicht': True, 'wenn': [], 'ueberschuss': {'ein_w': [100], 'aus_w': [0], 'netz_w': None, 'glaetten_min': 5, 'reserve': 'rang', 'bezug_zaehlt': True}}})))
                     ck(any('groesser als 0' in x_ for x_ in pruefe()), 'BEZUG_V1: aus ab 0 W -> Befund (es ginge nie aus)')
@@ -7700,6 +7940,20 @@ def selftest():
 
 
 MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("    f += _pruefe_gezeigt()", "    f += []", 'V39: nur_gezeigt ungeprueft'),
+    ("if not _gezeigt_fehler(x)] if isinstance(L, list) else []", "] if isinstance(L, list) else []", 'V39: der Leser gibt Kaputtes weiter'),
+    ("for i in sorted(set(ids) & da)]", "for i in ()]", 'V39: geplant und nur gezeigt zugleich'),
+    ("    k = (id(zustaende), id(geraete), fach is None)", "    k = 1", 'V41: gemerkt ohne die Zustaende'),
+    ("    k = (id(zustaende), id(geraete), fach is None)", "    k = (id(zustaende),)", 'V41: gemerkt ohne die Geraete'),
+    ("        _MERKEN.d = None\n", "        pass\n", 'V41: der Block endet nie'),
+    ("    try:\n        yield\n    finally:\n        _MERKEN.d = None\n", "    yield\n    _MERKEN.d = None\n", 'V41: nach einer Ausnahme bleibt gemerkt'),
+    ("_MERKEN = threading.local()", "_MERKEN = type('M', (), {})()", 'V41: alle Faeden teilen'),
+    ("        d[k] = (zustaende, geraete, pickle", "        d[k] = (None, None, pickle", 'V41: Objekte nicht gehalten'),
+    ("    if d is None:\n        return _kandidaten_rechnen(", "    if True:\n        return _kandidaten_rechnen(", 'V41: nie gemerkt'),
+    ("    return pickle.loads(d[k][2])", "    d[k] = d[k] if len(d[k]) > 3 else d[k] + (pickle.loads(d[k][2]),)\n    return d[k][3]", 'V41: alle teilen eine Kopie'),
+    ("    return None if not w else ' ' + w + ' ' if len(w) < 4 else ' ' + w", "    return None if not w else ' ' + w", 'V41: kurze Woerter treffen den Anfang'),
+    ("    if ' ' in w:   # ZWEIT_V1", "    if False:   # ZWEIT_V1", 'V41: Wortfolge mitten im Wort'),
+    ("    if wort.startswith('='):   # nur das ganze Wort", "    if False:   # nur das ganze Wort", 'V41: ganzes Wort ungelesen'),
     ("((katalog()['eintraege'].get(r) or {}).get('baustein_ohne') is not True and ", "(True and ", 'V38: baustein_ohne ungelesen'),
     ("        if 'baustein_ohne' in e and not (", "        if False and not (", 'V38: baustein_ohne ungeprueft'),
     ("    return f + _kennwert_ziel_fehler(D)", "    return f", 'V38: pruefe ohne die Ziele der Kennwerte'),
@@ -7716,6 +7970,9 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     ("    w_eigen = isinstance(roh, dict) and 'w' in _pfad3(roh, ('leistung',))\n", "    w_eigen = False\n", 'BEZUG_ERBT_NICHT_V1 Schwellen aus der Leistung'),
     ('                    if any(x <= 0 for x in a_):', '                    if False:', 'BEZUG_V1 aus ab 0 W'),
     ("        le['w'] = le['w'][:n]\n", "        pass\n", 'BEZUG_ERBT_NICHT_V1 weniger Kontakte'),
+    ("        w = sorted(w, reverse=True)\n", "        pass\n", 'STUFE_EINZELN_W_V1: der groesste kann allein laufen'),
+    ('(kontakte if isinstance(kontakte, list) else ())', '(kontakte or ())', 'STUFE_EINZELN_W_V1: kaputte kontakte stuerzen ab'),
+    ("else stufen_kumuliert(w_, sch.get('kontakte')) if", "else [sum(w_[:i_ + 1]) for i_ in range(len(w_))] if", 'STUFE_EINZELN_W_V1: pruefe zaehlt die Stufen der Reihe nach'),
     ("                    if any(a_[i_] < m_[i_] - 1 for", "                    if False and any(a_[i_] < m_[i_] - 1 for", 'BEZUG_V1: Schwelle unter der eigenen Leistung'),
     ("            if le_.get('art') != 'stufenlos':", "            if False:", 'V35: art leistung ohne stufenlose Leistung'),
     ("                if 'bezug_zaehlt' in u and not isinstance(u['bezug_zaehlt'], bool):", "                if False:", 'V35: bezug_zaehlt ungeprueft'),
@@ -7786,10 +8043,14 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     ("    if 'regel' not in zi:\n        return []", "    if 'regel' not in zi:\n        return ['%s: regel fehlt' % wo]", 'V22: ohne regel wie V21'),
     # ANLAGE_V23 (Paket 13 Strang A): die schreibenden Stellen -- Overlay (merge_app), NORMAL_AN, EINMAL (start_planen), QUELLEN (akku_bis_pct/netz_bis_ct), Einstellung
     ("    M = copy.deepcopy(basis)\n    if overlay is None:", "    M = basis\n    if overlay is None:", 'V23: ohne Overlay eine Kopie'),
-    ("        if n in ids:\n            B.append('%s: die id gibt es schon", "        if False:\n            B.append('%s: die id gibt es schon", 'V23: Overlay-Ding mit id der Basis'),
+    ("        if n in ids and ziel is None:\n            B.append('%s: die id gibt es schon", "        if False:\n            B.append('%s: die id gibt es schon", 'V23: Overlay-Ding mit id der Basis'),
+    ("        if ziel is not None and geraet_erweiterbar(ziel, K):", "        if False:", 'V39: an jedes Ding gehaengt'),
+    ("ziel if isinstance(m_, str) and m_ in (ziel.get('rollen') or {}).values() and not geraet_erweiterbar(ziel, K) else None", "ziel", 'V39: gleiche id genuegt'),
+    ("    if d.get('stellweg') is not None:\n        return 'es traegt schon", "    if False:\n        return 'es traegt schon", 'V39: zwei Schaltwege an einem Ding'),
+    ("    if 'geraet' in d and (not isinstance(d['geraet'], dict) or d['geraet'].get('stellweg') is not None):", "    if False:", 'V39: Schaltweg des Katalogs ersetzt'),
     ("        if d.get('platz') is not None:\n            B.append(", "        if False:\n            B.append(", 'V23: Overlay-Ding ohne Platz'),
     ("        if g.get('stellweg') is not None:\n            B.append(", "        if False:\n            B.append(", 'V23: Overlay-Geraet mit eigenem Stellweg'),
-    ("        if a in (M.get('stellwege') or {}):", "        if False:", 'V23: Overlay-Stellweg nur, wo die Basis keinen hat'),
+    ("        if a in (M.get('stellwege') or {}) and a not in [DING_VOR + x for x in an_ids]:", "        if False:", 'V23: Overlay-Stellweg nur, wo die Basis keinen hat'),
     ("        elif a not in [DING_VOR + x for x in neu_ids]:", "        elif False:", 'V23: Overlay-Stellweg nur fuer dinge_dazu'),
     ("        elif isinstance(zl[z], (dict, list)) or zl[z] not in (KZ[z].get('werte') or []):", "        elif isinstance(zl[z], (dict, list)):", 'V23: Overlay-Ziel nur Werte des Katalogs'),
     ("            elif not _im_bereich(E[i], KE[i]):\n                B.append('Overlay: Einstellung", "            elif False:\n                B.append('Overlay: Einstellung", 'V23: Overlay-Einstellung im Bereich'),
@@ -7879,14 +8140,14 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
 ]
 
 
-def mutanten():
-    """ANLAGE_V21 (V23: dazu die Mutanten des Overlays, der Einstellungen und von GERAET_V2): je Mutant eine Kopie dieser Datei in einem Wegwerf-Ordner (basis/anlage.py), --selbsttest gegen den Katalog und Standort dieses
+def mutanten(nur=None, teil=None):
+    """nur: nur Mutanten, deren Name den Text traegt; teil (k, n): der k-te von n Teilen, damit mehrere Laeufe nebeneinander passen. ANLAGE_V21 (V23: dazu die Mutanten des Overlays, der Einstellungen und von GERAET_V2): je Mutant eine Kopie dieser Datei in einem Wegwerf-Ordner (basis/anlage.py), --selbsttest gegen den Katalog und Standort dieses
     Ordners (ANLAGE_DIR) muss rot sein. Letzte Zeile 'MUTANTEN ANLAGE_V21: n rot / m leben' (rc 0 nur ohne Lebende)."""
     import subprocess, tempfile, shutil
     src = open(os.path.abspath(__file__), encoding='ascii').read()
     kopf = src[:src.index('MUTANTEN = [')]
     rot = leben = 0
-    for alt, neu, was in MUTANTEN:
+    for alt, neu, was in [x for i, x in enumerate(MUTANTEN) if (nur is None or nur in x[2]) and (teil is None or i % teil[1] == teil[0] - 1)]:
         if kopf.count(alt) != 1:
             print('  FEHL Mutant nicht eindeutig (%d): %s' % (kopf.count(alt), was)); leben += 1; continue
         td = tempfile.mkdtemp(prefix='anlage_mut_')
@@ -7914,6 +8175,8 @@ if __name__ == '__main__':
         sys.exit(selftest())
     if sys.argv[1:] == ['--mutanten']:   # ANLAGE_V21
         sys.exit(mutanten())
+    if sys.argv[1:2] == ['--mutanten'] and len(sys.argv) == 4 and sys.argv[2] in ('--nur', '--teil'):
+        sys.exit(mutanten(nur=sys.argv[3]) if sys.argv[2] == '--nur' else mutanten(teil=tuple(int(x) for x in sys.argv[3].split('/'))))
     if sys.argv[1:] == ['--pruefe']:
         p = pruefe_alles()
         kb = sorted(katalog().get('bausteine') or {})

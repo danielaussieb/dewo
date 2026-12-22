@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.40.0 (Integration) und 0.43.0 (App)
+
+- **Neue Fragen zum Haus:** Die Einrichtung fragt in Alltagssprache, was bei dir heizt und Strom macht, und zeigt danach ein Bild deines Hauses, so wie die App es versteht. Was nicht stimmt oder fehlt, sagst du dort.
+- **Solar-Prognose nach Wahl:** aus deinen Modulfl&auml;chen, aus evcc, aus dem Energie-Dashboard von Home Assistant oder aus eigenen Sensoren. Die Einrichtung pr&uuml;ft, ob die Quelle f&uuml;r heute und morgen Werte je Stunde liefert. Sp&auml;ter &auml;nderbar unter &bdquo;Konfigurieren &rarr; Anlage &auml;ndern &rarr; Solar-Prognose&ldquo;.
+- **Ger&auml;t hinzuf&uuml;gen:** Der Assistent zeigt zuerst die Ger&auml;te, die die App schon kennt. Ein vorhandenes Ger&auml;t bekommt eine Steuerung dazu, statt doppelt dazustehen. Der passende Leistungssensor steht oben, mit dem Wert von jetzt. Drei kurze Seiten gen&uuml;gen meist; was du selten brauchst, steht in der Zusammenfassung zum Nachschlagen und &Auml;ndern.
+- **B&ouml;rsenpreis ohne eigenen Sensor:** Bei einem Vertrag mit st&uuml;ndlich wechselndem Preis holt die App den B&ouml;rsenpreis selbst (Deutschland und Luxemburg).
+- **Akku mit evcc:** Laden und Entladen liest die App aus der einen Akku-Leistung, die evcc meldet.
+- **Entwurf &uuml;bernehmen:** Danach plant und lernt die App von selbst und meldet sich, wenn etwas nicht stimmt. Die Seite sagt je Ger&auml;t, ob sein Schalt-Test weiter gilt, ob es einen neuen braucht oder nur geplant wird. Die Adresse von evcc tr&auml;gt sie ein, wenn Home Assistant sie kennt.
+- **Sensor austauschen:** W&auml;hlst du f&uuml;r die Netzleistung nur den Bezug, stellt die Seite die Einspeisung desselben Z&auml;hlers dazu.
+- **Einstellungen:** Unter &bdquo;Konfigurieren&ldquo; steht nur noch, was an deinem Haus etwas bewirkt.
+- **K&uuml;rzere Seiten:** Ein Vorschlag zeigt Name und Wert von jetzt, Zahlenfelder nennen Einheit und Bereich. Offene Fragen stehen leer da, statt eine Antwort vorwegzunehmen.
+- **Keine falschen Meldungen aufs Handy:** An H&auml;usern ohne Puffer oder ohne steuerbare Heizung meldete die App einen fehlenden W&auml;rmeplan, obwohl es dort keinen gibt.
+
 ## 1.39.0 (Integration) und 0.42.0 (App)
 
 - **Wer schaltet was:** Die Einrichtung fragt je Ger&auml;t, wer es schaltet: niemand, die App oder evcc. Sp&auml;ter einzeln &auml;nderbar unter &bdquo;Konfigurieren &rarr; Wer schaltet was&ldquo;.

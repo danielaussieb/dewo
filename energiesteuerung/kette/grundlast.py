@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: ascii -*-
-"""grundlast.py -- GRUNDLAST_V8 (14.12.2026, Paket 10, ABZUG_JE_V1: das Attribut teile traegt zusaetzlich abzug_je {Teil: W} -- je lesbarem Abzug
+"""grundlast.py -- GRUNDLAST_V9 (22.12.2026, DASHBOARD_SCHEMA_V1, AKKU_NETTO_V1: hat der Hausakku nicht beide eigenen Leistungen (entlade_w und lade_w), gilt auf
+Weg A die der Wallbox-Steuerung (akku.w_evcc, > 0 entlaedt) -- sonst zaehlte sein Laden als Verbrauch des Hauses und sein Entladen fehlte; gemessen an einem Haus
+mit evcc: 3200 statt 700 W beim Laden, 0 statt 500 W nachts); V8 (14.12.2026, Paket 10, ABZUG_JE_V1: das Attribut teile traegt zusaetzlich abzug_je {Teil: W} -- je lesbarem Abzug
 (wp.el_w, heizstab.w, auto.w, verbraucher <id>) die Watt, die nicht in der Grundlast stecken; Zahl, Status und abzug_w gleich V7. Leser: die Kachel
 Verbrauch im Anlagenbild nennt sie als laufende Geraete. Rueckweg: ein --zurueck des Buendels); V7 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a MELDEN_APP_V1: mit ES_SCHATTEN=1 UND ES_MELDET=1 -- die App meldet selbst -- sendet --cron per MQTT wie V5 (Zugang nur aus der Umgebung: ohne MQTT_HOST oder MQTT_USER rc 1, nie die Vorgabe-Adresse) UND schreibt dieselbe Datei ~/grundlast/schatten.json wie V6 (rc 1, wenn eines scheitert); ohne ES_MELDET wie V6; Rueckweg: ein --zurueck e5512a; V6 08.12.2026, Buendel e5312a, RESTPLAN P5 N3 SCHATTEN_DATEI_V1: im Schatten der App -- Umgebung ES_SCHATTEN=1, nur dort gesetzt -- sendet --cron nichts per MQTT und schreibt das Ergebnis atomar nach ~/grundlast/schatten.json (GRUNDLAST_SCHATTEN_V1); ohne die Umgebung derselbe Weg wie V5; Rueckweg: ein --zurueck e5312a; V5 18.11.2026, Buendel e0512a DAEMMERUNG_V2: Schwelle 10 statt 5 Grad; V4 15.11.2026, Buendel e0312a DAEMMERUNG_V1: stiller Wechselrichter in der Daemmerung; V3 14.11.2026, Block N3: steuerbare Verbraucher; V2 Block N2 weiche Vorlagen; V1 13.11.2026, Block U8c-1 Zulieferer): die Grundlast des Hauses aus den Rollen
 des Standorts, als eigener Sensor -- V2 dazu Hausverbrauch am AC-Bus und Stromaufnahme der Waermepumpe aus denselben Rollen und derselben Abfrage.
@@ -66,7 +68,7 @@ if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V8'   # ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V9'   # AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -157,7 +159,9 @@ def standort_lesen():
     for d in basis_anlage.dinge('verbraucher'):
         if (d['kennwerte'].get('ausser_grundlast') is True or d['kennwerte'].get('steuerbar') is True) and isinstance(d['rollen'].get('w'), str):   # V3: steuerbar
             ab.append(('verbraucher %s' % d['id'], d['rollen']['w'], 1.0))
-    return {'netz': ein('netz.w'), 'ac': li('pv.ac_w'), 'pv': ein('pv.w'), 'akku_aus': ein('akku.entlade_w'), 'akku_ein': ein('akku.lade_w'),
+    aus, rein = ein('akku.entlade_w'), ein('akku.lade_w')
+    netto = None if aus and rein else ein('akku.w_evcc')   # AKKU_NETTO_V1: nur eine Richtung gemessen -> die andere fehlte; dann gilt die Leistung mit Vorzeichen allein
+    return {'netz': ein('netz.w'), 'ac': li('pv.ac_w'), 'pv': ein('pv.w'), 'akku_aus': None if netto else aus, 'akku_ein': None if netto else rein, 'akku_netto': netto,
             'abzug': [x for x in ab if x[1]], 'sonne': 'sun.sun',
             'wp_ding': platz('waermepumpe'), 'wp_phasen': li('wp.el_w'), 'wp_laeuft': ein('wp.verdichter')}   # V2
 
@@ -196,8 +200,8 @@ def rechne(S, Z):
             bus = netz + summe
         else:
             weg = 'A'; bus = netz
-            for k, sg in (('pv', 1.0), ('akku_aus', 1.0), ('akku_ein', -1.0)):
-                if S[k]:
+            for k, sg in (('pv', 1.0), ('akku_aus', 1.0), ('akku_ein', -1.0), ('akku_netto', 1.0)):
+                if S.get(k):
                     v = _zahl(Z.get(S[k]))
                     if v is None:
                         return {'w': None, 'weg': weg, 'status': 'FEHLER: %s unlesbar (%s)' % (k, S[k]), 'teile': teile}
@@ -360,7 +364,7 @@ def live_lesen():
         S = standort_lesen()
     except Exception:
         return C, {}
-    eids = [S['netz'], S['pv'], S['akku_aus'], S['akku_ein'], S['sonne'], S['wp_laeuft']] + list(S['ac'] or []) + list(S['wp_phasen'] or []) + [x for _, e, _ in S['abzug'] for x in (e if isinstance(e, list) else [e])]
+    eids = [S['netz'], S['pv'], S['akku_aus'], S['akku_ein'], S.get('akku_netto'), S['sonne'], S['wp_laeuft']] + list(S['ac'] or []) + list(S['wp_phasen'] or []) + [x for _, e, _ in S['abzug'] for x in (e if isinstance(e, list) else [e])]
     Z = {}
     for e in eids:
         if e and e not in Z:
@@ -386,6 +390,11 @@ def selbsttest():
     ck(r_['teile']['abzug_je'] == {'wp.el_w': 1200, 'auto.w': 100} and 'heizstab.w unlesbar' in r_['status'], 'V8 abzug_je: Phasen als Betrag, ein toter Teil fehlt (nie 0) %s' % r_['teile'])
     r = rechne(dict(S, ac=None), Z)
     ck(r['w'] == int(800 + 9999 + 9999 - 9999 - 1800) and r['weg'] == 'A', 'Weg A ohne Wechselrichter-Liste %s' % r)
+    N_ = dict(S, ac=None, akku_aus=None, akku_ein=None, akku_netto='kn', abzug=[])   # AKKU_NETTO_V1 (V9)
+    r, r_ = rechne(N_, dict(Z, n=st('-2400'), p=st('9200'), kn=st('-2500'))), rechne(N_, dict(Z, n=st('0'), p=st('0'), kn=st('500')))
+    ck(r['w'] == 4300 and r['teile']['akku_netto_w'] == -2500 and r_['w'] == 500 and r_['status'] == 'OK', 'V9 Akku nur ueber die Wallbox-Steuerung: laden ist kein Verbrauch, entladen zaehlt %s %s' % (r, r_))
+    ck(rechne(N_, dict(Z, kn=st('unavailable')))['w'] is None and 'akku_netto unlesbar' in rechne(N_, dict(Z, kn=st('unavailable')))['status'], 'V9 Akku-Leistung tot -> keine Zahl')
+    ck(rechne(dict(N_, akku_netto=None), Z)['teile'].get('akku_netto_w') is None, 'V9 ohne die Rolle wie V8')
     r = rechne(dict(S, ac=None, pv=None, akku_aus=None, akku_ein=None, abzug=[]), Z)
     ck(r['w'] == 800 and r['status'] == 'OK', 'nur Netz (Groesse null fuer alles andere) %s' % r)
     r = rechne(S, dict(Z, n=st('unavailable')))

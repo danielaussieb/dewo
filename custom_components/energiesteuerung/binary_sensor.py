@@ -55,7 +55,9 @@ class NotAus(SchutzEntity, BinarySensorEntity):
         s = self._schutz() or {}
         n = s.get('not_aus') if isinstance(s.get('not_aus'), dict) else {}
         ni = s.get('nicht_im_not_aus')
+        ha = s.get('haelt_an')   # HAELT_AN_V1: was der Befehl an diesem Standort wirklich anhaelt, in Worten (App vor MOTOR_V36: None)
         return {'seit': n.get('seit'), 'von': n.get('von'), 'grund': n.get('grund'),
+                'haelt_an': [x['wort'] for x in ha if isinstance(x, dict) and isinstance(x.get('wort'), str)] if isinstance(ha, list) else None,
                 'nicht_im_not_aus': [x for x in ni if isinstance(x, str)] if isinstance(ni, list) else None}
 
 

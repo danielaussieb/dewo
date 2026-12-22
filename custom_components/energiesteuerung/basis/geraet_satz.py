@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V8'   # SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V9'   # SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -421,8 +421,8 @@ def _grenzen(g, werte):
     return s[:1].upper() + s[1:] + '.'
 
 
-def _nie(g):
-    """-> 'Nie bei: A, B.' (Freigabe-Schalter und Sperren mit ihrem Text) oder None."""
+def _nie(g, nur_zeit=False):
+    """-> 'Nie bei: A, B.' (Freigabe-Schalter und Sperren mit ihrem Text) oder None. nur_zeit: dort laeuft das Geraet dann wie ohne Steuerung."""
     sz = _d(g.get('schutz'))
     t = []
     if isinstance(sz.get('freigabe'), dict):
@@ -431,7 +431,7 @@ def _nie(g):
         x = _text(_d(s).get('text')) or 'gesperrt'
         if x not in t:
             t.append(x)
-    return ('Nie bei: %s.' % ', '.join(t)) if t else None
+    return (('Die Steuerung mischt sich nicht ein bei: %s.' if nur_zeit else 'Nie bei: %s.') % ', '.join(t)) if t else None
 
 
 def _betriebsart_satz(g):   # BETRIEBSART_V1 (SATZ_V4): welche Betriebsart gilt wann
@@ -463,7 +463,9 @@ def satz(geraet, werte=None, anmeldung=None):
         fn = ZIEL_ART.get(z.get('art'))
         if fn is None:
             return RUECKFALL % N
-        teile = [fn(g, z, werte, N), _betriebsart_satz(g), _leistung_satz(g), _grenzen(g, werte), _nie(g), _anmeldung_satz(g, anmeldung)]
+        nur_zeit = z.get('modus') in ('start_planen', 'fernstart')   # GEPLANT_FRAGEN_V1
+        grenzen = [None, _nie(g, True)] if nur_zeit else [] if _d(g.get('schalten')).get('art') == 'empfehlung' else [_grenzen(g, werte), _nie(g)]
+        teile = [fn(g, z, werte, N), _betriebsart_satz(g), _leistung_satz(g)] + grenzen + [_anmeldung_satz(g, anmeldung)]
         return ' '.join(x for x in teile if x)
     except Exception:   # noqa: BLE001 -- Anzeige: nie werfen
         return RUECKFALL % N
@@ -862,6 +864,10 @@ def selbsttest():
     sz_ = satz(gz)
     pr(sz_ == 'Z l\u00e4uft, nur mit PV-\u00dcberschuss ab 600 W. Zwischen zwei L\u00e4ufen mindestens 5 Minuten Pause, h\u00f6chstens 4 Starts am Tag, '
        'nur von 08:00 bis 18:00 Uhr und von 20:00 bis 22:00 Uhr. Nie bei: A, gesperrt.', 'Pause ohne Mindestlauf, Starts, Zeitfenster, Sperren: ' + sz_)
+    for md_, art_, soll_ in (('start_planen', 'schalter', ' Die Steuerung mischt sich nicht ein bei: A.'), ('fernstart', 'fernstart', ' Die Steuerung mischt sich nicht ein bei: A.'), (None, 'empfehlung', '')):
+        sz_ = satz({'name': 'X', 'schalten': {'art': art_}, 'ziel': dict({'art': 'einmal', 'fertig_bis': '18:00'}, **({'modus': md_} if md_ else {})), 'woraus': {'gern': {'absicht': True}},
+                    'schutz': {'pause_min': 5, 'min_lauf_min': 10, 'zeitfenster': [['08:00', '18:00']], 'freigabe': {'text': 'A'}}})
+        pr('08:00' not in sz_ and 'Pause' not in sz_ and 'Nie bei' not in sz_ and sz_.endswith(soll_), 'GEPLANT_FRAGEN_V1 %s: keine Grenzen, die niemand einhaelt: %s' % (md_ or art_, sz_))
     pr(zahl_text(23.0) == '23' and zahl_text(0.5) == '0,5' and zahl_text(-100) == '-100' and zahl_text(2.25) in ('2,2', '2,3'), 'Zahlen deutsch')
     # (5) SATZ_V2: Modus, Anmeldung, Quellen
     hg = json.loads(json.dumps(_d(_d(VL.get('haushaltsgeraet_stecker')).get('vorschlag')))) or {'name': 'Haushaltsger\u00e4t', 'ziel': {'art': 'einmal'}}
@@ -980,7 +986,9 @@ def selbsttest():
     return 0 if fehl == 0 else 1
 
 
-MUTANTEN = [   # GERAET_SATZ_V1: jede Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+MUTANTEN = [
+    ("[None, _nie(g, True)] if nur_zeit else", "[_grenzen(g, werte), _nie(g)] if nur_zeit else", 'V9: Zeitfenster am geplanten Start'),
+    ("[] if _d(g.get('schalten')).get('art') == 'empfehlung' else", "", 'V9: Grenzen an der Empfehlung'),   # GERAET_SATZ_V1: jede Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
     ("    if _d(g.get('schalten')).get('art') != 'leistung':\n        return ''", "    if False:\n        return ''", 'SATZ_V8: jedes Geraet bekommt den Satz der stufenlosen Leistung'),
     ("', h%schstens %s' % (OE, _mit(w, 'W')) if w is not None", "'' if w is not None", 'SATZ_V8: hoechste Leistung fehlt'),
     ("    if _d(g.get('schalten')).get('art') == 'wp':   # SATZ_V7 WP_HA_V1", "    if False:   # SATZ_V7 WP_HA_V1", 'SATZ_V7: Waermepumpe ueber Griffe'),

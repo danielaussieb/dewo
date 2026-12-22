@@ -122,7 +122,7 @@ import tempfile
 import time
 import traceback
 
-VERSION = 'WAECHTER_V13'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
+VERSION = 'WAECHTER_V14'                     # Code-Fassung (Feld code der Datei, Log-Zeile); V14 REIF_OHNE_NAME_V1, OHNE_TEIL_STILL_V1 (22.12.2026, fremde Haeuser); V13 OHNE_RECHNER_V1; V12 YAML_ABBAU_V1; V11 LADESCHALTER_KURZ_V1 (KANN D); V10 speicher_ladeschalter (LADESCHALTER_KANAL_V1, Verteiler V142); V9 speicher_nachladen (Verteiler V141); V8 UMSCHALT_STAND_V1; V7 GERAET_MELDUNG_V1/FORMEL_ZEUGE_V1; V6 GERAET_ZEUGE_V1
 SENSOR_FASSUNG = 'SYSTEMCHECK_V73'           # WAECHTER_V4: Attribut version des Sensors, den der Motor schreibt (V72 war das YAML)
 DATEI_FASSUNG = 'WAECHTER_V1'                # Dateiform (Feld fassung): unveraendert seit V1 -- motor.py WAECHTER_FASSUNG prueft sie
 NAMEN_DATEI = 'waechter_namen.json'          # neben diesem Skript (live ~/motor/), Standort-Datei
@@ -425,6 +425,21 @@ class Lage:
             b = js(v.attributes.get('delta2_status')) if v is not None else ''
             self._c['u63'] = (a.startswith('OK: kein Hausakku') or a.startswith('OK: kein Akku-Manager'), b.startswith('AUS: kein Zusatzakku'))
         return self._c['u63']
+
+    def waermebedarf_da(self):
+        """OHNE_TEIL_STILL_V1: nennt der Standort einen Waermebedarf (Kennwert am Haus wie in waermefelder.py verlust_angabe)? Dann gehoert auch ohne Puffer ein Waermeplan dazu. Wirft nie."""
+        try:
+            D = self.kat.A.dinge('waermespeicher')
+            return any(d.get('platz') == 'haus' and any((d.get('kennwerte') or {}).get(k) is not None for k in ('verlust_kw_k', 'heizwaerme_kwh_jahr')) for d in D)
+        except Exception:   # noqa: BLE001 -- unlesbar: keine Meldung, die nur geraten ist
+            return False
+
+    def ohne_teile(self):
+        """OHNE_TEIL_STILL_V1: die Teile, die es an diesem Standort nicht gibt -> set der Plaetze, aus dem Status des Verteilers ('OK . ohne puffer, waermepumpe: ...';
+        in HA steht statt des Punktes der Mittelpunkt U+00B7)"""
+        v = self.z(self.n('aus.verteiler'))
+        m = re.match('OK [.\u00b7] ohne ([a-z_, ]+):', js(v.attributes.get('status'))) if v is not None else None
+        return {x.strip() for x in m.group(1).split(',')} if m else set()
 
     def platte(self):
         """-> (Zustand des LXC-Zeugen oder None, Minuten seit publiziert_um oder 9999)"""
@@ -1072,6 +1087,8 @@ def r_auto_deckel_rueckfall(L):   # SYSCHECK_V26 Rueckfall-Zweig + V69 EINE_URSA
 @regel('auto_freigabe', r'^Freigabe fuers Auto: ')
 def r_auto_freigabe(L):   # SYSCHECK_V26/V41
     a = L.a(L.n('aus.verteiler'), 'auto_frei')
+    if 'hausakku' in L.ohne_teile():   # OHNE_TEIL_STILL_V1: ohne Hausakku gibt es nichts freizugeben
+        return []
     return ['Freigabe fuers Auto: ' + js(a.get('auto_fehler'))] if (isinstance(a, dict) and a.get('auto_fehler') != 'OK') else []
 
 
@@ -1524,6 +1541,8 @@ def r_waermeplan(L):   # SYSCHECK_V44 (4), V55
     if L.u55kein():
         return []
     w = L.a(e, 'publiziert_um')
+    if L.z(e) is None and 'puffer' in L.ohne_teile() and ('waermepumpe' in L.ohne_teile() or not L.waermebedarf_da()):
+        return []   # OHNE_TEIL_STILL_V1: ohne Puffer rechnet waermefelder.py nur mit Waermepumpe und Waermebedarf; gab es den Sensor nie, ist das dort Absicht. Verstummt er, sagt es 'still seit'
     if w is None:
         return ['Waermeplan ohne Zeitstempel (' + e + ') -- der Verteiler plant ohne frischen Waermebedarf'] if L.anlauf_min() > S['anlauf_min'] else []
     m = L.min_seit(w)
@@ -3453,12 +3472,12 @@ def lauf(home=None, jetzt=None, lies=None, namen=None, katalog=None, ce=None, se
     v = vergleich(erg, None, L, vorher, herb, None, None)   # V4: kein YAML mehr zum Vergleich (der Sensor ist der eigene)
     pub = {'ok': False, 'grund': None}
     try:
-        eid = L.n('systemcheck')
-        if not (meldet_frei() if frei is None else frei):
+        if not (meldet_frei() if frei is None else frei):   # REIF_OHNE_NAME_V1: erst die Freigabe, dann der Name -- ohne Standort-Tabelle (App ohne Rechner) warf der Name, und nichts wurde je reif
             pub['grund'] = 'nicht freigegeben (%s fehlt) -- rechnet nur' % MELDE_DATEI
         elif yaml_lebt(L0):   # nie zwei Schreiber: steht der Sensor noch aus dem YAML (frisch, ohne quelle motor), schreibt der Motor nicht
             pub['grund'] = 'YAML-Sensor lebt noch -- nicht geschrieben'
         else:
+            eid = L.n('systemcheck')
             zst, at = sensor_attrs(L, stand)
             (setze or ha_setzen)(eid, zst, at)
             pub['ok'] = True
@@ -3769,6 +3788,22 @@ def selbsttest_ohne_rechner(ck, tmp, j):   # OHNE_RECHNER_V1 (WAECHTER_V13)
     d, _ = lauf(home=h_, jetzt=j, lies=lambda: {'x.y': {'state': '1'}}, namen={}, katalog=kat, setze=lambda *a: None, frei=False, geraete=lambda k_, hh: None,
                 env={'ES_IN_APP': '1', 'ES_RECHNER': 'nein'})
     ck(d.get('ok') is True and isinstance(d.get('anzeige'), dict) and d['anzeige']['befunde'] == [worte(t) for t in d['stand']['befunde']], 'Datei: anzeige im Lauf')
+    zr_ = baue_zustaende(fall_spec(BYR, TAB_TEST), j, TAB_TEST, kat)   # REIF_OHNE_NAME_V1: ohne Tabelle und ohne Freigabe wird ein Befund trotzdem reif, genau einmal neu
+    kw_ = KatAttrappe(); wo_ = []   # OHNE_TEIL_STILL_V1: Waermepumpe ohne Puffer, nie ein Waermeplan -- mit angegebenem Waermebedarf ist das ein Fehler, ohne ihn Absicht
+    for st_, hk_ in (('puffer', 12000), ('puffer', None), ('puffer, waermepumpe', 12000), ('hausakku', None)):
+        kw_.dinge = lambda art=None, hk_=hk_: [{'platz': 'haus', 'kennwerte': {} if hk_ is None else {'heizwaerme_kwh_jahr': hk_}}]
+        zw_ = baue_zustaende(fall_spec({'aus.waermeplan_48h': None, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne %s: Groesse null' % st_}}}, TAB_TEST), j, TAB_TEST, Katalog(kw_))
+        wo_.append(len(r_waermeplan(Lage(zw_, j, TAB_TEST, Katalog(kw_)))))
+    ck(wo_ == [1, 0, 0, 1], 'waermeplan ohne Puffer: gemeldet wird er nur, wo er hingehoert (%s)' % wo_)
+    nur = {k: w for k, w in TAB_TEST.items() if k != 'namen'}
+    nur['namen'] = {k: w for k, w in TAB_TEST['namen'].items() if k != 'systemcheck'}
+    neu_, reif_ = [], []
+    for k in range(6):
+        d, _ = lauf(home=os.path.join(tmp, 'reif_ohne_name'), jetzt=j + 300 * k, lies=lambda: zr_, namen=nur, katalog=kat, setze=lambda *a: None, frei=False, geraete=lambda k_, hh: None,
+                    env={'ES_IN_APP': '1', 'ES_RECHNER': 'nein'})
+        neu_.append(sum(1 for t in d['stand']['befund_neu'] if t == BYR_T)); reif_.append(K_BYR in d['stand']['befund_reif'])
+    ck(neu_ == [0, 0, 0, 1, 0, 0] and reif_ == [False] * 3 + [True] * 3 and d['meldet'] is False and d['gesendet']['grund'].startswith('nicht freigegeben'),
+       'ohne Rechner: der Befund wird reif und einmal neu, obwohl kein Name fuer den Sensor da ist (%s %s %s)' % (neu_, reif_, d['gesendet']))
     globals()['OHNE_RECHNER'] = False
     try:
         L = fall_lage({'_vorher': {}}, TAB_TEST, kat, j)
@@ -4510,6 +4545,8 @@ FAELLE = [
     ('auto_deckel', 'Rueckfall ist B', {'aus.byd_manager_modus': {'a': {'auto_deckel_betrieb': 'scharf-rueckfall'}}}, []),
     ('auto_deckel', 'Manager tot', {'aus.byd_manager_modus': {'s': 'unavailable', 'a': {'auto_deckel_betrieb': DEL}}}, []),
     ('auto_freigabe', 'Fehler', {'aus.verteiler': {'a': {'auto_frei': {'auto_fehler': 'Plan alt'}}}}, ['Freigabe fuers Auto: Plan alt']),
+    ('auto_freigabe', 'ohne Hausakku', {'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne hausakku, puffer: Groesse null', 'auto_frei': {'auto_fehler': 'AUSNAHME ValueError'}}}}, []),
+    ('auto_freigabe', 'ohne Puffer, mit Hausakku', {'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne puffer: Groesse null', 'auto_frei': {'auto_fehler': 'Plan alt'}}}}, ['Freigabe fuers Auto: Plan alt']),
     ('auto_freigabe', 'leer', {'aus.verteiler': {'a': {'auto_frei': {}}}}, ['Freigabe fuers Auto: None']),
     ('auto_freigabe', 'kein Objekt', {'aus.verteiler': {'a': {'auto_frei': 'x'}}}, []),
     ('regler_grenze', 'ohne Betrieb', {'aus.byd_manager_modus': {'a': {'regler_betrieb': DEL}}}, ['Regler-Grenze: byd_manager ohne regler_betrieb']),
@@ -4672,6 +4709,12 @@ FAELLE = [
     ('wetter_vorrat', 'kein Plan', {'aus.waermeplan_48h': {'a': {'wetter_quelle': 'Speicher', 'wetter_reicht_bis': '{T+60}'}}, 'aus.verteiler': {'lu': 2760}}, []),
     ('waermeplan', 'ohne Zeitstempel', {'aus.waermeplan_48h': {'a': {'publiziert_um': DEL}}}, ['Waermeplan ohne Zeitstempel ({e:aus.waermeplan_48h})']),
     ('waermeplan', 'ohne Zeitstempel im Anlauf', {'aus.waermeplan_48h': {'a': {'publiziert_um': DEL}}, 'anlauf': {'lc': 900}}, []),
+    ('waermeplan', 'ohne Puffer und Waermepumpe', {'aus.waermeplan_48h': None, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne puffer, waermepumpe, heizstab: Groesse null'}}}, []),
+    ('waermeplan', 'ohne Puffer und Waermepumpe, Punkt statt Mittelpunkt', {'aus.waermeplan_48h': None, 'aus.verteiler': {'a': {'status': 'OK . ohne puffer, waermepumpe: Groesse null'}}}, []),
+    ('waermeplan', 'ohne Puffer, mit Waermepumpe, nie ein Plan', {'aus.waermeplan_48h': None, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne puffer: Groesse null'}}}, []),
+    ('waermeplan', 'ohne Puffer, mit Waermepumpe, Sensor da', {'aus.waermeplan_48h': {'a': {'publiziert_um': DEL}}, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne puffer: Groesse null'}}}, ['Waermeplan ohne Zeitstempel ({e:aus.waermeplan_48h})']),
+    ('waermeplan', 'mit Puffer, nie ein Plan', {'aus.waermeplan_48h': None, 'aus.verteiler': {'a': {'status': 'OK \u00b7 ohne hausakku, waermepumpe: Groesse null'}}}, ['Waermeplan ohne Zeitstempel ({e:aus.waermeplan_48h})']),
+    ('waermeplan', 'still, auch ohne Puffer und Waermepumpe', {'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-3660}'}}, 'aus.verteiler': {'a': {'status': 'OK . ohne puffer, waermepumpe: Groesse null'}}}, ['Waermeplan still seit 61 min (Grenze 60)']),
     ('waermeplan', '60 min', {'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-3600}'}}}, []),
     ('waermeplan', '61 min', {'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-3660}'}}}, ['Waermeplan still seit 61 min (Grenze 60)']),
     ('waermeplan', 'kein Plan', {'aus.waermeplan_48h': {'a': {'publiziert_um': '{T-9999}'}}, 'aus.verteiler': {'a': {'status': 'FEHLER'}}}, []),

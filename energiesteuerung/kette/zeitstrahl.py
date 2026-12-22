@@ -87,7 +87,7 @@ def _rolle(schluessel):   # ROLLEN_ZS_V1 (nur B): Schluessel -> entity_id aus ~/
     except basis_anlage.RolleFehlt:   # ROLLEN_ZS_V1 (nur B)
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_ZS_V1 (nur B)
 
-VERSION = 'ZEITSTRAHL_V16'   # PREIS_EINHEIT_V1 (20.12.2026, Hausakku ueber HA-Entities, Preis-Fix): der Preis der Rolle nach der Einheit der Entity in ct (ct bleibt ct, auch klein oder negativ); ohne Einheit zwischen -3 und 3 EUR. V15 WW_SPUR_V1 (20.12.2026, Thread Warmwasser): Plan-Reihe warmwasser (Grad C) aus der Verteiler-Reihe ww_c, nur wo es sie gibt; V14 LADEPUNKTE_ANZEIGE_V1 (19.12.2026, Paket 20c: je Auto-Ladepunkt eine Plan-Reihe auf der Seite); V13 STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
+VERSION = 'ZEITSTRAHL_V17'   # V17 DASHBOARD_SCHEMA_V1 (22.12.2026): HEIZSTAB_ANZEIGE_V1 (Plan-Reihe heizstab) und nur Stellwege, die das Haus haben kann. V16 PREIS_EINHEIT_V1 (20.12.2026, Hausakku ueber HA-Entities, Preis-Fix): der Preis der Rolle nach der Einheit der Entity in ct (ct bleibt ct, auch klein oder negativ); ohne Einheit zwischen -3 und 3 EUR. V15 WW_SPUR_V1 (20.12.2026, Thread Warmwasser): Plan-Reihe warmwasser (Grad C) aus der Verteiler-Reihe ww_c, nur wo es sie gibt; V14 LADEPUNKTE_ANZEIGE_V1 (19.12.2026, Paket 20c: je Auto-Ladepunkt eine Plan-Reihe auf der Seite); V13 STELLER_ANZEIGE_V1 (08.12.2026, Buendel e5112b, RESTPLAN P4-B; Rueckweg ein --zurueck e5112b bzw. sed -i 's/^STELLER_ANZEIGE = True/STELLER_ANZEIGE = False/' ~/zeitstrahl.py): die Absicht je Stellweg in plan_anzeige.json nimmt fuer einen Stellweg, den laut ~/platte/steller.json (platte.py PLATTE_V13 STELLER_DATEI_V1, hoechstens 20 min alt) die App stellt, deren Kanal und scharf/angehalten statt des stehenden Kanals auf dem Rechner ('Kanal des Treibers N min alt'); fehlt die Datei (in der App immer), ist sie alt oder fremd: der eigene Kanal wie V12; sensor.zeitstrahl Byte fuer Byte wie V12 . NETZLADEN_ANZEIGE_V1 + PUFFER_VOLL_V1 (07./08.12.2026, Buendel e4912a, Betreiber 07.12. 20:59; Rueckweg ein --zurueck e4912a): plan_anzeige.json traegt zusaetzlich die Plan-Reihe netzladen (kW, Netzbezug, der den Akku laedt) und das Feld puffer_voll (voll_kwh = attr.decke_kwh des Plans, leer_kwh 0); sensor.zeitstrahl Byte fuer Byte wie V11 . AKKU_HALTEN_WEIT_V1 (03.12.2026, Buendel e3512b, Betreiber 03.12. 17:44; Rueckweg ein --zurueck e3512b): akku_halten.plan ueber die ganze geplante Haltezeit (attr.z4b_viertel, dahinter halten.liste der Plan-Datei), sensor.zeitstrahl wie V10 . AKKU_HALTEN_ANZEIGE_V1 + PV_OHNE_ZUSATZAKKU_V1 (03.12.2026, Buendel e3412f, Betreiber 03.12. 13:02; Rueckweg ein --zurueck e3412f): plan_anzeige.json mit akku_halten und untergrenze; Mess-PV ohne die Abgabe des Zusatzakkus . PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Betreiber 01.12.: 'motor plan vorschau kommt noch nicht?'): jeder Lauf mit --apply schreibt zusaetzlich ~/zeitstrahl/plan_anzeige.json -- der Plan ab dem laufenden Viertel als Reihen der neuen Seite (dieselben Zahlen wie p_*, aus plan_reihen) und die Absicht je Stellweg aus ~/verteiler/absicht.json (Wort, Zeitraum, Grund, scharf = der Treiber sagt es in seinem Kanal ~/treiber/<stellweg>/kanal.json, letzter Stellweg-Test); der Motor liefert die Datei unter /api/v1/plan aus. Ein Fehler dort kippt sensor.zeitstrahl nie (die Datei sagt ok false mit Grund) . VERBRAUCHER_LISTE_V1 (13.11.2026, Block U3a): die Geraete mit Leistung kommen aus den Dingen der Art verbraucher (Rolle w, Kennwert kurz = Buchstabe; Reihenfolge des Standorts) statt aus fuenf festen Rollen; ein fehlerhafter Standort -> Attribut verbraucher_fehler, keine Geraete . ZS_ABBRAND_V1 (01.11.2026, b0111c): der Plan-Streifen Holz auch fuer den laufenden Abbrand (Waermeplan abbrand_kwh) . ZS_HK_AUS_V1 (30.10.2026, b3010c): die Haus-Leiste im Plan aus, wo der Verteiler den Hauskreis abgesenkt stehen laesst (attr hk_aus, V84) . ZS_PUMPE_V1 (19.10.2026): p_hh/p_hn -- die Heizkreispumpen laut Waermeplan
 EID = _rolle('aus.zeitstrahl')
 SCHRITT = 900                 # 15 min fuer die Messung (der Plan rechnet in Vierteln)
 VOR_H = 24
@@ -486,6 +486,8 @@ def halten_weit(P, grenze, alt_min):
 
 def akku_halten_feld(ak, att, P):   # AKKU_HALTEN_WEIT_V1 (V11): das Feld akku_halten aus Protokoll, Sensor-Attributen (a, b, grenze, n_ist, plan_alt_min) und Plan-Datei
     pw, pq = halten_weit(P, att.get('grenze'), att.get('plan_alt_min'))
+    if ak and str(ak[3]).startswith('FEHLT') and not os.path.exists(BM_LOG) and pa_fremd():   # DASHBOARD_SCHEMA_V1: das Protokoll gibt es nur am Referenzstandort
+        ak = tuple(ak[:3]) + ('OK: ohne Protokoll an diesem Standort',)
     return pa_akku_halten(ak, att['a'], att['b'], pw, att['n_ist'], pq)
 
 
@@ -554,6 +556,19 @@ def pa_steller(t, pfad=None):
         return {}
 
 
+PA_NICHTS_DA = 'Hier ist noch nichts eingerichtet, das die App stellen kann.'
+PA_NICHT_EINGERICHTET = 'nicht eingerichtet: die App schl\u00e4gt es nur vor und stellt nichts'   # DASHBOARD_SCHEMA_V1
+
+
+def pa_fremd():
+    """DASHBOARD_SCHEMA_V1: ein Standort ohne die Vorlagen des Referenzstandorts (anlage.json ohne_vorlage) hat keinen bisherigen Weg neben der App;
+    ein Stellweg ohne Treiber ist dort einfach nicht eingerichtet. Unlesbarer Standort -> False (Satz wie bisher)."""
+    try:
+        return bool(basis_anlage.ohne_vorlage())
+    except Exception:   # noqa: BLE001
+        return False
+
+
 def pa_kanal(stellweg, t, ordner=None, steller=None):
     """der Fehlerkanal des Treibers ~/treiber/<stellweg>/kanal.json (die Manager schreiben ihn je Lauf): -> ('scharf', None) wenn er frisch ist,
     betrieb scharf und Status OK; sonst (Wort, Grund) -- 'kein Treiber', 'Schatten', 'Rueckfall', 'Kanal alt' bzw. 'Kanal nicht lesbar'.
@@ -575,7 +590,7 @@ def pa_kanal(stellweg, t, ordner=None, steller=None):
             return 'Kanal nicht lesbar', ('Kanal der App nicht lesbar (%s)' % type(e).__name__)[:80]
     d_ = os.path.join(ordner or PA_TREIBER, stellweg)
     if not os.path.isdir(d_):
-        return 'kein Treiber', 'kein Treiber liest diese Vorgabe (bisheriger Weg)'
+        return 'kein Treiber', PA_NICHT_EINGERICHTET if pa_fremd() else 'kein Treiber liest diese Vorgabe (bisheriger Weg)'
     try:
         with open(os.path.join(d_, 'kanal.json')) as f:
             k = json.load(f)
@@ -652,9 +667,13 @@ def pa_absicht(t, absicht=None, katalog=None, treiber=None, tests=None, steller=
         d = d if isinstance(d, dict) else {}
         z = pa_zeile(d.get('zeilen'), t) or {}
         kw, kg = pa_kanal(sw, t, treiber, steller)
+        if kw == 'kein Treiber' and sw in PA_NUR_WP and not pa_hat_platz('waermepumpe'):
+            continue   # DASHBOARD_SCHEMA_V1: ohne Waermepumpe gibt es nichts anzuheben, solange niemand den Stellweg eingerichtet hat
         g = pa_grund(z.get('grund')) or ('Status: %s' % d.get('status') if not str(d.get('status', 'OK')).startswith('OK') else '')
-        out.append({'stellweg': sw, 'anzeige': ((sw_kat.get(sw) or {}).get('text') or sw)[:80], 'wort': pa_wort(z), 'scharf': kw == 'scharf',
+        out.append({'stellweg': sw, 'anzeige': ((sw_kat.get(sw) or {}).get('text') or pa_dingname(sw) or sw)[:80], 'wort': pa_wort(z), 'scharf': kw == 'scharf',
                     'ab': z.get('ab'), 'bis': z.get('bis'), 'test': pa_test(sw, tests), 'grund': ((kg + ' \u00b7 ' if kg else '') + g)[:200]})
+    if not out and pa_fremd():
+        return [], PA_NICHTS_DA
     return out, None
 
 
@@ -664,6 +683,29 @@ def pa_absicht(t, absicht=None, katalog=None, treiber=None, tests=None, steller=
 # Summe. Ohne Ladepunkte (ein Auto, Referenzstandort) keine neue Reihe -- die Seite wie V13. Rueckweg: sed -i 's/^LADEPUNKTE_ANZEIGE = True/
 # LADEPUNKTE_ANZEIGE = False/' ~/zeitstrahl.py
 LADEPUNKTE_ANZEIGE = True
+
+
+PA_NUR_WP = ('heizkurve', 'sg_ready')   # DASHBOARD_SCHEMA_V1: Stellwege der Waermepumpe
+
+
+def pa_hat_platz(platz):
+    """DASHBOARD_SCHEMA_V1: hat das Haus ein Ding an diesem Platz? Ein unlesbarer Standort -> True (dann laesst die Seite nichts weg)."""
+    try:
+        return bool(basis_anlage.hat_platz(platz))
+    except Exception:   # noqa: BLE001
+        return True
+
+
+def pa_dingname(sw):
+    """DASHBOARD_SCHEMA_V1: ein Geraet des Standorts (Stellweg ding_<id>) heisst wie in der Einrichtung, nicht wie seine Kennung; None ohne."""
+    try:
+        if sw.startswith('ding_'):
+            for d in basis_anlage.dinge():
+                if d.get('id') == sw[5:]:
+                    return str((d.get('geraet') or {}).get('name') or d.get('name') or '') or None
+    except Exception:   # noqa: BLE001
+        pass
+    return None
 
 
 def pa_ladepunkte(P, q0, k0):
@@ -706,6 +748,11 @@ def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_ha
         pk = [[q0 + (k0 + i) * 900, round(float(v) * 4.0, 3) if isinstance(v, (int, float)) and not isinstance(v, bool) else None] for i, v in enumerate(nl[k0:])]
         if any(x[1] is not None for x in pk):
             reihen.append({'name': 'netzladen', 'einheit': 'kW', 'art': 'flaeche', 'punkte': pk})
+    hs = (P.get('reihen') or {}).get('ohm')   # HEIZSTAB_ANZEIGE_V1 (V17): der Heizstab im Plan (kWh je Viertel -> kW), nur an einem Haus mit Heizstab
+    if isinstance(hs, list) and pa_hat_platz('heizstab'):
+        pk = [[q0 + (k0 + i) * 900, round(float(v) * 4.0, 3) if isinstance(v, (int, float)) and not isinstance(v, bool) else None] for i, v in enumerate(hs[k0:])]
+        if any(x[1] is not None for x in pk):
+            reihen.append({'name': 'heizstab', 'einheit': 'kW', 'art': 'linie', 'punkte': pk})
     if LADEPUNKTE_ANZEIGE:   # LADEPUNKTE_ANZEIGE_V1 (V14): ab zwei Auto-Ladepunkten je Ladepunkt eine Reihe (Plan, kW), Name in evcc als titel
         reihen.extend(pa_ladepunkte(P, q0, k0))
     roh.update(ok=True, reihen=reihen, absicht=absicht_liste)
@@ -898,8 +945,11 @@ def lauf(apply):
                 try:
                     with open(PA_KATALOG) as f_:
                         kat_ = json.load(f_)
-                except Exception:   # noqa: BLE001
-                    kat_ = {}
+                except Exception:   # noqa: BLE001 -- ohne die Datei daneben gilt der Katalog des Standorts (sonst stehen Kennungen statt Namen da)
+                    try:
+                        kat_ = basis_anlage.katalog()
+                    except Exception:   # noqa: BLE001
+                        kat_ = {}
                 Pl_, _k = plan_mit_waerme(P, kap, wpl)
                 al_, as_ = pa_absicht(jetzt.timestamp(), katalog=kat_)
                 try:   # AKKU_HALTEN_ANZEIGE_V1: ein Fehler hier kostet nur das Feld (die Seite zeichnet dann wie V9)
@@ -1233,6 +1283,37 @@ def selftest():
         chk('PLAN_ANZEIGE Absicht: ohne Treiber nicht scharf mit Satz, ohne Zeilen leer, ohne Bericht Test keiner', a_['sg_ready']['scharf'] is False and a_['sg_ready']['wort'] == ''
             and a_['sg_ready']['test'] == 'keiner' and a_['sg_ready']['grund'].startswith('kein Treiber'), a_['sg_ready'])
         kanal_('hausakku', stand=iso(b - 3600))
+        _h0, _o0, _d1 = basis_anlage.hat_platz, basis_anlage.ohne_vorlage, basis_anlage.dinge   # DASHBOARD_SCHEMA_V1 (V17)
+        try:
+            ABw = {'status': 'OK', 'stand': iso(b), 'stellwege': dict(AB['stellwege'], heizkurve={'status': 'OK', 'zeilen': []}, sg_ready={'status': 'OK', 'zeilen': []})}
+            wege_ = lambda: {x_['stellweg']: x_ for x_ in pa_absicht(b + 60, ABw, None, os.path.join(td, 'tr2'), os.path.join(td, 'te'))[0]}
+            basis_anlage.ohne_vorlage = lambda: []
+            basis_anlage.hat_platz = lambda p_: True
+            v17a = wege_()
+            basis_anlage.ohne_vorlage = lambda: ['haus.ac_bus_w']
+            v17b = wege_()
+            basis_anlage.hat_platz = lambda p_: p_ != 'waermepumpe'
+            v17c = wege_(); kanal_('heizkurve'); v17d = {x_['stellweg'] for x_ in pa_absicht(b + 60, ABw, None, os.path.join(td, 'tr'), os.path.join(td, 'te'))[0]}
+            ABl = dict(ABw, stellwege={'heizkurve': {'status': 'OK', 'zeilen': []}})
+            v17f = pa_absicht(b + 60, ABl, None, os.path.join(td, 'tr2'), os.path.join(td, 'te'))
+            basis_anlage.ohne_vorlage = lambda: []
+            v17g = pa_absicht(b + 60, dict(ABl, stellwege={}), None, os.path.join(td, 'tr2'), os.path.join(td, 'te'))
+            basis_anlage.dinge = lambda *a_: [{'id': 'xx', 'name': 'Ding', 'geraet': {'name': 'Fall-Name'}}, {'id': 'zz', 'name': 'Nur Ding'}]
+            v17h = [x_['anzeige'] for x_ in pa_absicht(b + 60, dict(ABl, stellwege={k_: {'status': 'OK', 'zeilen': []} for k_ in ('ding_xx', 'ding_yy', 'ding_zz')}), None,
+                                                       os.path.join(td, 'tr2'), os.path.join(td, 'te'))[0]]
+            def wirft_(*_a): raise ValueError('Standort kaputt')
+            basis_anlage.hat_platz = basis_anlage.ohne_vorlage = wirft_
+            v17e = wege_()
+        finally:
+            basis_anlage.hat_platz, basis_anlage.ohne_vorlage, basis_anlage.dinge = _h0, _o0, _d1
+        chk('V17 Absicht: ohne Treiber am Referenzstandort der Satz wie bisher, an einem fremden Haus "nicht eingerichtet"',
+            all('kein Treiber liest diese Vorgabe (bisheriger Weg)' in x_['grund'] for x_ in v17a.values()) and set(v17b) == set(v17a) == set(ABw['stellwege'])
+            and all(x_['grund'].startswith(PA_NICHT_EINGERICHTET) and x_['scharf'] is False for x_ in v17b.values()), v17b)
+        chk('V17 Absicht: ohne Waermepumpe stehen Heizkurve und SG-Ready nicht da, ausser jemand hat den Stellweg eingerichtet',
+            set(v17c) == set(ABw['stellwege']) - {'heizkurve', 'sg_ready'} and 'heizkurve' in v17d and 'sg_ready' not in v17d, (sorted(v17c), sorted(v17d)))
+        chk('V17 Absicht: bleibt an einem fremden Haus nichts uebrig, steht ein Satz da; am Referenzstandort wie bisher nichts', v17f == ([], PA_NICHTS_DA) and v17g == ([], None), (v17f, v17g))
+        chk('V17 Absicht: ein Geraet heisst wie in der Einrichtung, ein unbekanntes behaelt seine Kennung', v17h == ['Fall-Name', 'ding_yy', 'Nur Ding'], v17h)
+        chk('V17 Absicht: Standort nicht lesbar -> nichts faellt weg, Satz wie bisher', set(v17e) == set(ABw['stellwege']) and v17e == v17a)
         chk('PLAN_ANZEIGE Absicht: Kanal aelter als 45 min -> nicht scharf', pa_absicht(b + 60, AB, None, os.path.join(td, 'tr'))[0][1]['scharf'] is False)
         # STELLER_ANZEIGE_V1 (V13): stellt die App (~/platte/steller.json), gilt ihr Kanal statt des stehenden auf dem Rechner
         t13 = b + 60
@@ -1421,6 +1502,30 @@ def selftest():
     chk('V14 die anderen Reihen gleich', [r for r in pl2['reihen'] if not r['name'].startswith('ladepunkt_')] == pn['reihen'])
     Pk2 = json.loads(json.dumps(Pl2)); Pk2['attr']['ladepunkte'] = 'kaputt'
     chk('V14 kaputtes Attribut -> keine Reihe, kein Fehler', not any(r['name'].startswith('ladepunkt_') for r in plan_anzeige(Pk2, Pln, jetzt, [], None)['reihen']))
+    # ---- V17 DASHBOARD_SCHEMA_V1 ----
+    Ph = json.loads(json.dumps(Pn)); Ph['reihen']['ohm'] = [0.0, 0.5, 0.875, None, 0.0, 0.0, 0.0, 0.0]
+    h0_, o0_ = basis_anlage.hat_platz, basis_anlage.ohne_vorlage
+    try:
+        basis_anlage.hat_platz = lambda p_: p_ == 'heizstab'
+        ph = plan_anzeige(Ph, Pln, jetzt, [], None, 'plan_x.json'); rh = {r['name']: r for r in ph['reihen']}
+        basis_anlage.hat_platz = lambda p_: False
+        ph0 = plan_anzeige(Ph, Pln, jetzt, [], None, 'plan_x.json')
+        akF = (['?'], [None], [None], 'FEHLT: x')
+        stand_ = []
+        for v_ in ([], ['haus.ac_bus_w']):
+            basis_anlage.ohne_vorlage = lambda v_=v_: v_
+            bm_, globals()['BM_LOG'] = BM_LOG, '/gibt/es/nicht.csv'
+            try:
+                stand_.append(str((akku_halten_feld(akF, {'a': b, 'b': b, 'n_ist': 0}, Ph) or {}).get('status')))
+            finally:
+                globals()['BM_LOG'] = bm_
+    finally:
+        basis_anlage.hat_platz, basis_anlage.ohne_vorlage = h0_, o0_
+    chk('V17 Heizstab: Reihe heizstab (kW = kWh je Viertel x 4, ab dem laufenden Viertel), None bleibt None',
+        rh.get('heizstab', {}).get('punkte', [])[:3] == [[b, 2.0], [b + 900, 3.5], [b + 1800, None]] and rh['heizstab']['einheit'] == 'kW', rh.get('heizstab'))
+    chk('V17 Heizstab: ein Haus ohne Heizstab bekommt keine Reihe, die anderen Reihen sind gleich',
+        ph0['reihen'] == pn['reihen'] and [r for r in ph['reihen'] if r['name'] != 'heizstab'] == pn['reihen'])
+    chk('V17 Akku-Protokoll: fehlt es am Referenzstandort, bleibt es ein Fehler; an einem fremden Haus gibt es keins', stand_[0].startswith('FEHLT') and stand_[1].startswith('OK'), stand_)
     print('SELBSTTEST %s: %d ok / %d FEHL' % (VERSION, ok, fehl))
     return 0 if fehl == 0 else 1
 
