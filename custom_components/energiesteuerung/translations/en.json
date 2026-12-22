@@ -79,6 +79,10 @@
         "title": "\ud83d\udcb6 Power: price and consumption",
         "description": "Numbers the control cannot measure. An empty field means: not given. The brackets show what is possible.\n\n{angaben}"
       },
+      "dach": {
+        "title": "\u2600\ufe0f Solar panels: area {nr}",
+        "description": "Home Assistant has no solar forecast for today and tomorrow. With these three numbers the app calculates it from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n\nLeaving it empty means: the app plans without solar power until you add it.\n\n{bisher}"
+      },
       "abschluss": {
         "title": "\u2705 Finish",
         "description": "{zusammenfassung}\n\n{pruefung}\n\n{hinweise}\n\n{vorzeichen}\n\n\u201cSubmit\u201d saves the draft; it is taken over in a separate step."
@@ -94,6 +98,14 @@
       "griffe_wert": {
         "title": "{titel}",
         "description": "Which value applies when the control sets this setting?\n\n{fest}\n\n{befund}"
+      },
+      "preis": {
+        "title": "\ud83d\udcb6 Electricity price",
+        "description": "**{quelle}** currently shows {mittel} ct per kWh on average (from {von} to {bis}).\n\nThe app needs to know what you pay per kilowatt hour in the end. The exchange price is only part of it. Grid fees, taxes, levies and your supplier's surcharge come on top. You find the sum in your contract or on your bill.\n\nFor the final price, leave the surcharge empty. If the exchange price already includes VAT, enter 0 for it.\n\n{ergebnis}"
+      },
+      "richtung": {
+        "title": "\u2195\ufe0f Direction of the values",
+        "description": "Some meters count the other way round. Without a correction the app would take surplus for consumption.\n\n{werte}"
       }
     },
     "error": {
@@ -127,7 +139,13 @@
       "griff_ohne_erstes": "Please fill in the field above first.",
       "griff_keiner": "Please choose at least one setting. If there is none: press the button below again, then nobody sets the battery and the control only plans with it.",
       "griff_null": "This setting does not allow 0 (see above). Please choose another one.",
-      "griff_ohne_wahl": "This setting shows no options right now (see above). Please choose another one."
+      "griff_ohne_wahl": "This setting shows no options right now (see above). Please choose another one.",
+      "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
+      "dach_fehlt": "Please fill this in \u2013 without it the app cannot calculate this area.",
+      "preis_aufschlag": "Without this value the app treats grid power as far too cheap. If you do not know it right now, press the button below again and add it later.",
+      "preis_ende": "This field belongs to the exchange price. Please leave it empty \u2013 or choose the exchange price above.",
+      "preis_komisch": "That would be less than 10 or more than 100 cents per kWh on average. If that is right, press the button below again.",
+      "akku_hart": "Please enter the size of the battery (data sheet or the manufacturer\u2019s app), for example 10."
     },
     "abort": {
       "neustart": "Energy control {neu} is installed, but Home Assistant is still running {geladen}. Please restart Home Assistant (Settings \u2192 System \u2192 Restart) and open the setup again.",
@@ -138,7 +156,8 @@
       "discovery_kaputt": "The app sent an incomplete message ({grund}). Restart the app; if it stays, check its log.",
       "already_configured": "The Energiesteuerung is already set up.",
       "already_in_progress": "The setup is already running.",
-      "entwurf_geschrieben": "Draft saved ({dinge} parts of the house). Nothing changes in the control yet \u2013 it is only taken over in a separate step that you start explicitly."
+      "entwurf_geschrieben": "Draft saved ({dinge} parts of the house). Nothing changes in the control yet \u2013 it is only taken over in a separate step that you start explicitly.",
+      "app_antwortet_nicht": "The app is not answering right now. Without it, defaults would appear here instead of your current settings. Please try again in a minute, otherwise restart the app."
     }
   },
   "entity": {
@@ -421,12 +440,16 @@
         "menu_options": {
           "anlage_wert": "\ud83d\udd01 Swap a sensor",
           "anlage_angaben": "\ud83d\udd22 Details of the house",
-          "anlage_teil": "\ud83e\udde9 Add or change a part"
+          "anlage_dach": "\u2600\ufe0f Solar panels",
+          "anlage_teil": "\ud83e\udde9 Add or change a part",
+          "anlage_schalten": "\ud83c\udf9b\ufe0f Who controls what"
         },
         "menu_option_descriptions": {
           "anlage_wert": "A reading comes from another sensor from now on",
           "anlage_angaben": "Electricity price, consumption, hot water and other numbers",
-          "anlage_teil": "For example heat pump, battery, wallbox \u2013 or how hot water is heated and who controls a device"
+          "anlage_dach": "Power, tilt and direction \u2013 for the app's own solar forecast",
+          "anlage_teil": "For example heat pump, battery, wallbox \u2013 or how hot water is heated",
+          "anlage_schalten": "Heat pump, heating curve, battery, wallbox \u2013 or a control box of the grid operator"
         }
       },
       "anlage_wert": {
@@ -455,6 +478,10 @@
         "title": "Details of the house",
         "description": "The numbers the setup asks for. Leave empty to keep as is. Every number is checked.\n\nStill without a value:\n{ohne}"
       },
+      "anlage_dach": {
+        "title": "\u2600\ufe0f Solar panels: area {nr}",
+        "description": "Home Assistant has no solar forecast for today and tomorrow. With these three numbers the app calculates it from the weather. If your panels face different directions, enter each area separately (at most {max}).\n\n- **Power:** see your bill, for example 9.8 kWp. A balcony system with 800 watts has 0.8 kWp.\n- **Tilt:** normal roof 30 to 45, flat 0, on a wall or railing 90.\n- **Direction:** where the panels face.\n\nClearing an area completely means: it does not exist.\n\n{bisher}"
+      },
       "aus": {
         "title": "Devices are switching on their own right now",
         "description": "These devices are switching on their own right now: {geraete}.\n\nA new reading or site can change their rules, so they must be off for this. With Yes the control switches them off, makes the change and then asks which ones to switch back on.",
@@ -463,6 +490,21 @@
       "wieder": {
         "title": "Switch back on?",
         "description": "The change is saved. You switched these devices off for it. Ticked means: switch back on (the control checks each device)."
+      },
+      "anlage_schalten": {
+        "title": "Who controls what?",
+        "description": "Choose what changes. \u201cReconfigure\u201d then only asks about that. A new control path only plans at first; it may switch once its test has passed.",
+        "data": {
+          "teil": "What changes?"
+        }
+      },
+      "anlage_preis": {
+        "title": "\ud83d\udcb6 Electricity price",
+        "description": "**{quelle}** currently shows {mittel} ct per kWh on average (from {von} to {bis}).\n\nThe app needs to know what you pay per kilowatt hour in the end. The exchange price is only part of it. Grid fees, taxes, levies and your supplier's surcharge come on top. You find the sum in your contract or on your bill.\n\nFor the final price, leave the surcharge empty. If the exchange price already includes VAT, enter 0 for it.\n\n{ergebnis}"
+      },
+      "anlage_richtung": {
+        "title": "\u2195\ufe0f Direction of the values",
+        "description": "Some meters count the other way round. Without a correction the app would take surplus for consumption.\n\n{werte}"
       }
     },
     "progress": {
@@ -485,7 +527,13 @@
       "anlage_hart": "This sensor does not fit (see above). Please pick another one.",
       "anlage_weich": "Please check (see above). If it fits anyway, confirm the same choice again.",
       "nur_eines": "Please enter only one of the two consumption values.",
-      "vorrang": "Has no effect while the value above is set \u2013 please change that one."
+      "vorrang": "Has no effect while the value above is set \u2013 please change that one.",
+      "dach_viel": "That is a lot for a house. Did you mean watts? 800 watts are 0.8 kWp. If the number is right, press the button below once more.",
+      "dach_fehlt": "Please fill this in \u2013 without it the app cannot calculate this area.",
+      "preis_aufschlag": "Without this value the app treats grid power as far too cheap. If you do not know it right now, press the button below again and add it later.",
+      "preis_ende": "This field belongs to the exchange price. Please leave it empty \u2013 or choose the exchange price above.",
+      "preis_komisch": "That would be less than 10 or more than 100 cents per kWh on average. If that is right, press the button below again.",
+      "pflicht_leer": "Still empty. Press the button below once more to leave it empty."
     },
     "abort": {
       "erledigt": "{text}",

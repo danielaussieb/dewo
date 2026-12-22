@@ -112,7 +112,6 @@ E_PV, E_NETZ, E_WP, E_BAT, E_OHM = (_rolle('pv.w'), _rolle('netz.w'), _rolle('wp
 E_AUTO = _rolle('auto.w')   # kW (evcc), alle anderen W
 E_SOC, E_RES, E_PUF = _rolle('akku.soc'), _rolle('akku.floor_wp'), _rolle('puffer.inhalt_kwh')
 E_SG4, E_VERD, E_SOL, E_HOLZ = _rolle('wp.sg4'), _rolle('wp.verdichter'), _rolle('solar.pumpe_an'), _rolle('holz.brennt')
-E_KAP = _rolle('regler.byd_kapazitaet_nutzbar')
 E_PREIS = _rolle('preis.jetzt_eur_kwh')   # V3: EUR/kWh (Tibber), wie blick2 V4
 E_HKH, E_HKN = _rolle('hk.pumpe'), _rolle('ng.pumpe')
 E_TA = _rolle('aussen.kessel_c')
@@ -141,7 +140,7 @@ KURZ = dict(_VB)   # V2: je Geraet ein Buchstabe; VERBRAUCHER_LISTE_V1 (V8): aus
 GRUND = (('Peak', 'P'), ('Reserve in den Akku', 'A'), ('Akku unter Floor', 'A'), ('Akku fuer', 'A'), ('Puffer an der Decke', 'V'),
          ('Platz bis Ziel', 'V'), ('Puffer ueber', 'V'), ('Startrahmen', 'V'), ('unten ', 'V'), ('Ziel unten', 'V'), ('Pause', 'Z'),
          ('Auto', 'K'), ('kein Waermebedarf', 'S'), ('Optimierer: nicht jetzt', 'O'), ('kein Ueberschuss', 'U'), ('Ueberschuss ', 'U'),
-         ('Aufnahme nicht', 'U'), ('Tier 2 wartet', 'U'))
+         ('Aufnahme nicht', 'U'), ('Tier 2 wartet', 'U'), ('Warmwasser ', 'V'))   # WW_AUS_PUFFER_V1 (V156): die Waermepumpe heizt gerade nur fuers Duschwasser, und das ist warm
 PLAN_GLOB = os.path.expanduser('~/verteiler/plan_*.json')
 
 
@@ -854,7 +853,7 @@ def lauf(apply):
         if not neu:
             raise RuntimeError('keine Plan-Datei in ~/verteiler')
         P = json.load(open(neu))
-        kap = zahl((ha('/api/states/' + E_KAP) or {}).get('state')) or 19.68
+        kap = basis_anlage.akku_kap(lambda e: zahl((ha('/api/states/' + e) or {}).get('state')), 19.68)   # REGLER_ANGABE_V1: Angabe des Standorts > Regler
         try:   # PREIS_EINHEIT_V1: die Einheit der Preis-Entity (fehlt sie oder ist sie unlesbar: die Gegenprobe in preis_ct)
             _PREIS_EINHEIT[0] = ((ha('/api/states/' + E_PREIS) or {}).get('attributes') or {}).get('unit_of_measurement') if E_PREIS else None
         except Exception:

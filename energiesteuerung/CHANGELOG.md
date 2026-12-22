@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.42.0
+
+- Der Plan rechnet an jedem Haus ohne eigene Hilfswerte in Home Assistant; mit Akku braucht er dessen nutzbare Gr&ouml;&szlig;e.
+- Ohne Solar-Prognose rechnet die App sie aus bis zu sechs Modulfl&auml;chen.
+- Neu im Plan: Heizstab im Heizungs-Puffer, Duschwasser aus dem Puffer, Laden an einem Ladekabel mit Zwischenz&auml;hler.
+- Die W&auml;rmepumpe wird nur &uuml;ber Werte gesperrt oder angehoben, die an diesem Ger&auml;t wirklich sperren oder anheben.
+- Z&auml;hlt ein Z&auml;hler andersherum, rechnet die App ihn richtig herum (Integration 1.39.0).
+
 ## 0.41.0
 
 - Heizstab: Die App stellt einen Heizstab &uuml;ber Schalter (bis drei Stufen) oder stufenlos &uuml;ber eine Zahl (W, kW oder %), mit PV-&Uuml;berschuss. Netzstrom und die Entladung jedes Akkus z&auml;hlen nicht als &Uuml;berschuss.

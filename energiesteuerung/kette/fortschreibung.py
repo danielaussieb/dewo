@@ -122,7 +122,8 @@ def stehverlust(t_puffer, form='fest20', t_aussen=None):
 
 def lauf(bestand0, bedarf_kwh, t_aussen=None,
          abbrand_rest_h=0.0, solar_erste_stunde=0.0,
-         gti_kwh=None, solar_tage=None, form='fest20'):
+         gti_kwh=None, solar_tage=None, form='fest20',
+         groesse=1.0, solar_groesse=1.0, solar_abschlag=None, abbrand_kwh_h=None, max_c=None):
     """Eine Bilanzzeile ueber len(bedarf_kwh) Stunden.
 
     bestand0            kWh im Puffer jetzt
@@ -136,6 +137,14 @@ def lauf(bestand0, bedarf_kwh, t_aussen=None,
                         Ohne diese Liste rechnet lauf() wie bisher.
     solar_tage[]        Kalendertag-Index je Stunde, fuer den Tagesabschlag.
                         Ohne sie gilt der ganze Lauf als EIN Tag.
+    groesse, solar_groesse, solar_abschlag, abbrand_kwh_h
+                        FS_GROESSE_V1 (22.12.2026): ein anderer Standort als der gemessene --
+                        Puffer (Stehverlust, Inhalt je K) und Kollektorflaeche im Verhaeltnis zum
+                        Referenzstandort, Tagesabschlag und Nettoanstieg je Stunde Abbrand selbst.
+                        Ohne sie (1.0 / None) Bit fuer Bit die Rechnung des Referenzstandorts.
+    max_c               ueber diese Temperatur waermt die Sonne den Puffer nicht (der Kollektor
+                        steht); solar_brutto bleibt, was er braechte. None: ohne Grenze wie bisher
+                        (der grosse Puffer des Referenzstandorts kommt nie so weit).
 
     Rueckgabe: dict mit den Reihen.
     """
@@ -156,20 +165,21 @@ def lauf(bestand0, bedarf_kwh, t_aussen=None,
                              % (len(solar_tage), n))
 
     bestand = float(bestand0)
+    voll = None if max_c is None else max(0.0, max_c - PUFFER_BASIS) * ZONEN * KWH_JE_K * groesse
     _abschlag_rest = {}
     r = {'bestand': [], 'stehverlust': [], 'abbrand': [], 'solar': [],
          'bedarf': [], 'solar_brutto': [], 'solar_abschlag': []}
 
     for h in range(n):
-        t_p = t_aus_bestand(bestand)
-        steh = stehverlust(t_p, form, t_aussen[h] if t_aussen else None)
+        t_p = t_aus_bestand(bestand / groesse)
+        steh = stehverlust(t_p, form, t_aussen[h] if t_aussen else None) * groesse
 
         # --- laufender Abbrand: nie laenger als die Median-Dauer -------------
         if 'kein_abbrand_deckel' in _MUT:
             anteil = 1.0 if abbrand_rest_h > 0 else 0.0
         else:
             anteil = max(0.0, min(1.0, abbrand_rest_h - h))
-        abbr = ABBRAND_KWH_H * anteil
+        abbr = (ABBRAND_KWH_H if abbrand_kwh_h is None else abbrand_kwh_h) * anteil
 
         # --- Doppelzaehlung: der Abbrand-Anstieg ist NETTO -------------------
         # In Abbrandstunden steckt der Hausabzug bereits in den 12,7 kWh/h.
@@ -193,18 +203,20 @@ def lauf(bestand0, bedarf_kwh, t_aussen=None,
             _unten = 0.0 if 'solar_dt_mitte' in _MUT else SOLAR_DT_UNTEN
             _dt = 0.0 if 'solar_kein_dt' in _MUT else (t_p - _unten) - t_aussen[h]
             _q = 0.0 if 'solar_kein_verlust' in _MUT else SOLAR_Q
-            _roh = SOLAR_P * gti_kwh[h] - _q * _dt
+            _roh = (SOLAR_P * gti_kwh[h] - _q * _dt) * solar_groesse
             sol_brutto = _roh if 'solar_kein_max0' in _MUT else max(0.0, _roh)
             # Der Tagesabschlag zehrt an den FRUEHEN Solarstunden. Ein
             # angebrochener Tag traegt ihn voll - das ist die konservative
             # Richtung (Spez 3.1: eine verpasste Gelegenheit kostet mehr).
             _tag = solar_tage[h] if solar_tage is not None else 0
-            _ab_tag = 0.0 if 'solar_kein_abschlag' in _MUT else SOLAR_ABSCHLAG_KWH_TAG
+            _ab_tag = 0.0 if 'solar_kein_abschlag' in _MUT else (SOLAR_ABSCHLAG_KWH_TAG if solar_abschlag is None else solar_abschlag)
             if _tag not in _abschlag_rest:
                 _abschlag_rest[_tag] = _ab_tag
             sol_ab = min(sol_brutto, _abschlag_rest[_tag])
             _abschlag_rest[_tag] -= sol_ab
         sol = sol_brutto - sol_ab
+        if voll is not None:
+            sol = min(sol, max(0.0, voll - (bestand - bed - steh + abbr)))
 
         bestand = bestand - bed - steh + sol + abbr
         if bestand < 0.0:
@@ -517,6 +529,25 @@ def selftest():
         pruef('unbekannte Form bricht hart ab', False)
     except ValueError:
         pruef('unbekannte Form bricht hart ab', True)
+
+    # --- FS_GROESSE_V1: ein anderer Standort im Verhaeltnis zum gemessenen ----
+    _gb = dict(bedarf_kwh=[2.0] * 30, t_aussen=[5.0] * 30, abbrand_rest_h=2.5, gti_kwh=[0.6 if 9 <= h % 24 <= 15 else 0.0 for h in range(30)],
+               solar_tage=[h // 24 for h in range(30)])
+    _g1 = lauf(100.0, **_gb)
+    pruef('Groesse 1 = ohne Angabe, Bit fuer Bit', _g1 == lauf(100.0, groesse=1.0, solar_groesse=1.0, solar_abschlag=SOLAR_ABSCHLAG_KWH_TAG, abbrand_kwh_h=ABBRAND_KWH_H, **_gb))
+    _gk = dict(_gb, bedarf_kwh=[0.5] * 30)
+    _g4 = lauf(25.0, groesse=0.25, solar_groesse=0.25, solar_abschlag=SOLAR_ABSCHLAG_KWH_TAG * 0.25, abbrand_kwh_h=ABBRAND_KWH_H * 0.25, **_gk)
+    pruef('ein Viertel von allem: jede Reihe ein Viertel', all(_nah(x, y / 4.0, 1e-9) for k in _g1 for x, y in zip(_g4[k], _g1[k])))
+    pruef('kleiner Puffer, gleiche Temperatur: Stehverlust im selben Verhaeltnis', _nah(lauf(50.0, [0.0], groesse=0.5)['stehverlust'][0], 0.5 * lauf(100.0, [0.0])['stehverlust'][0], 1e-9))
+    pruef('doppelte Flaeche: doppelter Bruttoertrag der ersten Stunde', _nah(lauf(100.0, [0.0], t_aussen=[10.0], gti_kwh=[0.8], solar_groesse=2.0)['solar_brutto'][0],
+                                                                       2.0 * lauf(100.0, [0.0], t_aussen=[10.0], gti_kwh=[0.8])['solar_brutto'][0], 1e-9))
+    pruef('Abschlag 0: brutto = netto', (lambda r: r['solar'] == r['solar_brutto'] and sum(r['solar_abschlag']) == 0.0)(lauf(100.0, solar_abschlag=0.0, **_gb)))
+
+    _gm = dict(bedarf_kwh=[0.05] * 48, t_aussen=[24.0] * 48, gti_kwh=[0.85 if 8 <= h % 24 <= 17 else 0.0 for h in range(48)], solar_tage=[h // 24 for h in range(48)], groesse=0.125, solar_groesse=0.9)
+    _m0, _m1 = lauf(10.0, **_gm), lauf(10.0, max_c=75.0, **_gm)
+    _tm = lambda r: max(t_aus_bestand(b / 0.125) for b in r['bestand'])
+    pruef('500 l und viel Sonne: hoechstens max_c (ohne die Grenze %.0f C)' % _tm(_m0), _tm(_m0) > 90.0 and 74.0 < _tm(_m1) <= 75.0 + 1e-9 and sum(_m1['solar']) < sum(_m0['solar']))
+    pruef('eine Grenze, die nie erreicht wird, aendert nichts', lauf(100.0, max_c=200.0, **_gb) == _g1)
 
     # --- Gegenproben: sie muessen BEISSEN ------------------------------------
     gegen = []

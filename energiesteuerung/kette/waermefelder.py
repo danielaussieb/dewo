@@ -37,6 +37,16 @@
 #   bedarf_24h_kwh, bedarf_haus_48h_kwh, bedarf_quelle (nennt die Quelle des Verlusts), wetter_*, publiziert_um; OHNE puffer_t,
 #   puffer_kwh, ww_t, guete. Kein Kniff des Puffers (ETA-Pumpe, Fenster, Nachladen, NG-Kreis, Fortschreibung). Mit Puffer (Referenzstandort)
 #   wird der Zweig nie betreten. Rueckweg: ein --zurueck, oder nur die Regel: sed -i 's/^WF_OHNE_PUFFER = True/WF_OHNE_PUFFER = False/' ~/waermefelder.py
+# WF_ANGABE_V1 (22.12.2026, Hausbild Schritt 2, V156): der Waermeplan MIT Puffer an jedem Haus. Der Plan mit Puffer verlangte die drei Regler der
+#   Heizgerade (wp_bedarf_gerade_a/_b, wp_heizgrenze; Gruppe eigen, nur am Referenzstandort): jedes andere Haus mit Puffer bekam 'ABBRUCH: B2-Schraube
+#   nicht lesbar' -- keinen Waermeplan und damit keinen Plan. Jetzt: erklaert der Standort die Vorlage puffer.inhalt_kwh als fehlend (ohne_vorlage) UND
+#   kennt HA einen der drei Regler nicht (HTTP 404), rechnet derselbe Lauf wie ohne Puffer (WF_OHNE_PUFFER_V1), dazu der Puffer: Inhalt aus seinen
+#   Fuehlern mal Groesse (Kennwert volumen_l, puffer_faktor), Stehverlust im selben Verhaeltnis, Solar aus Flaeche, Neigung und Richtung (Kennwerte der
+#   Solarthermie, sonst 10 m2 / 45 Grad / Sued), laufender Abbrand (Abgasfuehler; Kennwerte ladung_kwh, brenn_h). Hausbedarf: verlust_kw_k, sonst
+#   heizwaerme_kwh_jahr / (24 h x 3500 Gradtage), sonst -- nur mit Puffer -- 0,25 kW je Kelvin mit Hinweis im Sensor (ohne Zahl stuende der ganze Plan).
+#   An Tagen ueber der Heizgrenze (Tagesmittel, Kennwert heizgrenze_c, sonst 15 C) kein Bedarf: dieselbe Zaehlung wie die Gradtage. Neu auch ohne
+#   Puffer: Folgetage (weit_tage) und Schnee. Referenzstandort: ohne_vorlage leer -> keine Frage mehr als vorher, Rechnung gleich.
+#   Rueckweg: sed -i 's/^WF_ANGABE = True/WF_ANGABE = False/' ~/waermefelder.py
 # OHNE_VORLAGE_WF_V1 (23.11.2026, EW3 T2 "Vorlagen-Reste aus den Rollen"): die Messung der Stunde 0 liest die Referenzstandort-Vorlage aussen.ehrlich_c
 #   (sensor.wp_aussentemperatur_ehrlich: in Referenzstandort der ETA-Fuehler, ersatzweise die ISG). Fehlt sie ERKLAERT (anlage.json ohne_vorlage nennt sie UND
 #   HA antwortet HTTP 404, FEHLT_STANDORT_V1), gilt die Rolle aussen.kessel_c direkt (der Fuehler am Platz aussen, ohne Auswahl zwischen zwei
@@ -517,10 +527,11 @@ def schnee_decke(stunden, T, G, SF, SD, start=None):
     return aus
 
 
-def weit_felder(omj, tz, tag_q, bedarf, bedarf_b2, jetzt):
+def weit_felder(omj, tz, tag_q, bedarf, bedarf_b2, jetzt, je_tag=None):
     """WEITBLICK_V1 -> {'weit_tage', 'weit_schnee', 'weit_status'} aus der Open-Meteo-Antwort (dieselbe wie die 48 h). jetzt: zeitbewusst
     (die Ortszeit der Tage kommt aus tz, nicht aus der Uhr des Rechners). weit_schnee knapp: je Tag 24 Zeichen, '0' bedeckt (Faktor rest), '1' frei.
-    Die Stunden der Antwort (fester Versatz) werden ueber UTC in die echte Ortsstunde von tz gelegt (Umstellungstage). Wirft nie."""
+    Die Stunden der Antwort (fester Versatz) werden ueber UTC in die echte Ortsstunde von tz gelegt (Umstellungstage). Wirft nie.
+    je_tag (WF_ANGABE_V1): Tagesmittel -> Bedarf des Tages an einem Standort ohne B2-Gerade (sonst tagesbedarf x Verhaeltnis der 48 h)."""
     try:
         if not WEITBLICK:
             return {}
@@ -535,7 +546,7 @@ def weit_felder(omj, tz, tag_q, bedarf, bedarf_b2, jetzt):
             if tag_q.get(d) is None:
                 continue
             tm = float(tag_q[d])
-            tage[d] = {'t': round(tm, 1), 'bedarf_kwh': round(tagesbedarf(tm) * vh, 1)}
+            tage[d] = {'t': round(tm, 1), 'bedarf_kwh': round(tagesbedarf(tm) * vh if je_tag is None else je_tag(tm), 1)}
         f, versatz = om_felder(omj, tz, ('temperature_2m', 'global_tilted_irradiance', 'snow_depth'))
         f['snowfall'] = vorstunde_auf_beginn(om_felder(omj, tz, ('snowfall',))[0]['snowfall'])   # Neuschnee ist die Summe der Vorstunde (wie die Strahlung)
 
@@ -1043,8 +1054,8 @@ def selftest():
     rP = [(z1 - dt.timedelta(hours=80), 'Aus'), (z1 - dt.timedelta(hours=8), 'Ein'), (z1 - dt.timedelta(hours=2), 'Aus'), (z1 - dt.timedelta(hours=1), 'Ein')]
     chk('NG: Pumpenstunden aus der Reihe (6 h + 1 h in 72 h)', abs(pumpen_stunden(rP, z1 - dt.timedelta(hours=72), z1) - 7.0) < 1e-9)
     _src = open(os.path.abspath(__file__), encoding='utf-8').read()
-    chk('FS_WP_V2: kein zweiter Fortschreibungs-Lauf mehr (genau ein FS.lauf, kein mit_wp, kein WP-Feld in FS_ERG)',
-        _src.count('FS.' + 'lauf(') == 1 and ('mit_' + 'wp=') not in _src and ("'wp_" + "kwh_th'") not in _src)
+    chk('FS_WP_V2: kein zweiter Fortschreibungs-Lauf mehr (ein FS.lauf im Hauptlauf, einer in puffer_felder (WF_ANGABE_V1), kein mit_wp, kein WP-Feld in FS_ERG)',
+        _src.count('FS.' + 'lauf(') == 2 and _src.count('fs_ohne = FS.' + 'lauf(') == 1 and ('mit_' + 'wp=') not in _src and ("'wp_" + "kwh_th'") not in _src)
     chk('NG: Rueckweg-Gleichheit -- NG-Pumpe nie an und Winteranteil 0 (mild) = hk_bedarf', hk_bedarf_v2([13.0, 14.0], [1, 1], [0, 0])[0] == hk_bedarf([13.0, 14.0], [1, 1]))
     # Nacht 12./13.10.: gemessene ETA-Temperatur 21:00..09:00, gedaempft (tau 3,5) um 21:00 12,64 C, NG-Pumpe aus; gemessen an ab 03:51
     tN = [10.0, 9.2, 8.6, 8.0, 7.4, 6.9, 6.5, 6.1, 5.8, 5.3, 5.0, 5.0, 5.9]
@@ -1576,9 +1587,58 @@ def selftest():
     chk('MELDEN_APP_V1: beide Publish-Stellen -- Ablage nur ohne ES_MELDET, vor jedem Import von paho die Pruefung des Zugangs',
         _q.count('if _SCHATTEN and not ' + '_MELDET:   # SCHATTEN_REST_V1: kein paho') == 2
         and all(_q.count(_i + _g + chr(10) + _i + 'import paho.mqtt.client as mqtt' + chr(10)) == 1 for _i in (' ' * 8, ' ' * 12)))
+    selftest_angabe(chk)
     print('SELFTEST %s' % ('BESTANDEN' if ok[0] else 'FEHLGESCHLAGEN'))
     sys.exit(0 if ok[0] else 1)
 
+
+
+def selftest_angabe(chk):
+    """WF_ANGABE_V1: Waermebedarf aus der Heizwaerme im Jahr, Heizgrenze, Solar und Regler eines fremden Standorts. Fragt nichts ab."""
+    global basis_anlage, ha, _ohne, _rolle, _zugang
+    H_ = lambda **kw: [{'platz': 'haus', 'id': 'h', 'kennwerte': kw}]
+    v, t = verlust_angabe(H_(heizwaerme_kwh_jahr=21000))
+    chk('WF_ANGABE: 21000 kWh im Jahr = 0,25 kW/K, Quelle genannt', abs(v - 0.25) < 1e-12 and '21000 kWh' in t)
+    chk('WF_ANGABE: der Verlust je Kelvin geht der Heizwaerme vor', verlust_angabe(H_(heizwaerme_kwh_jahr=21000, verlust_kw_k=0.1))[0] == 0.1)
+    chk('WF_ANGABE: Heizwaerme als Text, 0 oder unsinnig gross -> keine Zahl, der Grund genannt', all(verlust_angabe(H_(heizwaerme_kwh_jahr=x))[0] is None and 'ungueltig' in verlust_angabe(H_(heizwaerme_kwh_jahr=x))[1] for x in ('21000', 0, 1e7, True)))
+    chk('WF_ANGABE: ohne beides keine Zahl', verlust_angabe(H_())[0] is None)
+    chk('WF_ANGABE: was die Einrichtung annimmt (500 bis 500000 kWh), rechnet der Plan auch', abs(verlust_angabe(H_(heizwaerme_kwh_jahr=500))[0] - 500 / 84000.0) < 1e-12 and verlust_angabe(H_(heizwaerme_kwh_jahr=500000))[0] > 5.9 and verlust_angabe(H_(heizwaerme_kwh_jahr=499))[0] is None)
+    ax = ['2026-04-01T%02d:00+02:00' % h for h in (22, 23)] + ['2026-04-02T00:00+02:00', '2026-04-03T00:00+02:00']
+    w = warme_tage(ax, {'2026-04-01': 14.9, '2026-04-02': 15.0}, 15.0)
+    chk('WF_ANGABE: Heizgrenze je Kalendertag, ohne Tagesmittel wird geheizt', w == [False, False, True, False])
+    chk('WF_ANGABE: am warmen Tag kein Bedarf, am kalten wie ohne Heizgrenze', ohne_puffer_reihe([5.0] * 4, 0.2, 20.0, w) == [3.0, 3.0, 0.0, 3.0] and ohne_puffer_reihe([5.0] * 4, 0.2, 20.0) == [3.0] * 4)
+    chk('WF_ANGABE: Neigung und Richtung in der Abfrage; ohne sie die des Referenzstandorts', '&tilt=30&azimuth=-90&' in om_url(52, 13, 'Europe/Berlin', 30, -90) and '&tilt=%d&azimuth=%d&' % (SOLAR_TILT, SOLAR_AZIMUT) in om_url(52, 13, 'Europe/Berlin'))
+    alt = basis_anlage, ha, _ohne, _rolle, _zugang
+    try:
+        A = {}; ov = ['puffer.inhalt_kwh']; bef = []; gefragt = []; antwort = {}
+
+        class _B:
+            def angabe(s, p, n, sonst=None): return A.get(n, sonst)
+            def ohne_vorlage(s): return ov
+            def pruefe(s): return bef
+        basis_anlage = _B(); _ohne = lambda p: False; _rolle = lambda k: k; _zugang = lambda: None
+
+        def ha(pfad):
+            gefragt.append(pfad)
+            if antwort.get('aus'):
+                raise SystemExit('ABBRUCH: %s fuer %s' % (antwort['aus'], pfad))
+            return {'state': '1'}
+        chk('WF_ANGABE: Solar ohne Angabe -> Vorgabe, im Text genannt', solar_angabe()[:3] == (10.0, 45.0, 0.0) and 'bitte eintragen' in solar_angabe()[3])
+        A.update(flaeche_m2=8.0, neigung_grad=30.0, richtung_grad=90.0)
+        chk('WF_ANGABE: Solar nach Osten -> Azimut -90', solar_angabe()[:3] == (8.0, 30.0, -90.0) and 'Vorgabe' not in solar_angabe()[3])
+        _ohne = lambda p: p == 'solarthermie'
+        chk('WF_ANGABE: ohne Solarthermie keine', solar_angabe() is None)
+        chk('WF_ANGABE: Regler da -> der Plan des Referenzstandorts', b2_regler_fehlen() is False and len(gefragt) == 3)
+        antwort['aus'] = 'HTTP 404'
+        chk('WF_ANGABE: Regler gibt es nicht (404), Standort erklaert -> aus Angaben', b2_regler_fehlen() is True)
+        antwort['aus'] = 'HTTP 500'
+        chk('WF_ANGABE: Regler tot (500) -> nie "fehlt"', b2_regler_fehlen() is False)
+        antwort['aus'] = 'HTTP 404'; ov = []; del gefragt[:]
+        chk('WF_ANGABE: Referenzstandort (nichts erklaert fehlend): keine Frage an HA, 404 bleibt ein Fehler', b2_regler_fehlen() is False and not gefragt)
+        ov = ['puffer.inhalt_kwh']; bef = ['ein Befund']
+        chk('WF_ANGABE: Standort mit Befund -> nie "fehlt"', b2_regler_fehlen() is False)
+    finally:
+        basis_anlage, ha, _ohne, _rolle, _zugang = alt
 
 
 def selftest_weitblick(chk):
@@ -2040,7 +2100,7 @@ def _b2_helfer(eid, lo, hi):
     if not (lo <= v <= hi):
         raise SystemExit('ABBRUCH: B2-Schraube %s = %s ausserhalb %s..%s. Nichts publiziert.' % (eid, v, lo, hi))
     return v
-def om_url(lat, lon, tz):
+def om_url(lat, lon, tz, neigung=None, azimut=None):
     """OM_URL_V1 (20.12.2026, Befund live seit 19.12. 21:37: mit WEITBLICK_V1 band das % nur an die letzten zwei Literale -> TypeError,
     kein Waermeplan, kein Plan): die Abfrage an Open-Meteo als EINE Zeichenkette, erst dann formatiert. --selftest baut sie mit
     WEITBLICK an und aus. Rueckweg: ein --zurueck mit dem Buendel."""
@@ -2049,7 +2109,7 @@ def om_url(lat, lon, tz):
             '&hourly=%s'
             '&daily=temperature_2m_mean&tilt=%d&azimuth=%d'
             '&timezone=%s&forecast_days=%d'
-            % (lat, lon, felder, SOLAR_TILT, SOLAR_AZIMUT, tz.replace('/', '%2F'), WETTER_TAGE if WETTER_SPEICHER else 4))
+            % (lat, lon, felder, SOLAR_TILT if neigung is None else neigung, SOLAR_AZIMUT if azimut is None else azimut, tz.replace('/', '%2F'), WETTER_TAGE if WETTER_SPEICHER else 4))
 
 
 def om_get(u, was='Open-Meteo'):
@@ -2213,12 +2273,13 @@ def _fs_iso(t):
     return t.isoformat(timespec='minutes') if t is not None else None
 
 
-def _fs_abbrand_rest_h():
+def _fs_abbrand_rest_h(dauer_h=None):
     """Wie lange brennt der Kessel schon? Aus der History, nicht geraten.
     Nur der LAUFENDE Abbrand wird fortgeschrieben, und nie laenger als die
     Median-Dauer. REST-History immer MIT end_time (L38)."""
     jetzt = dt.datetime.now(dt.timezone.utc)
-    start = jetzt - dt.timedelta(hours=FS.ABBRAND_DAUER_H * 2.0)
+    dauer_h = FS.ABBRAND_DAUER_H if dauer_h is None else dauer_h   # WF_ANGABE_V1: Kennwert brenn_h des Kessels
+    start = jetzt - dt.timedelta(hours=dauer_h * 2.0)
     # ABGAS_QUOTE_V1 (15.10.2026, b1510c, Div. 299): beide Zeiten gequotet wie Z. 1421/1477 -- unquotiert liest HA das '+'
     #   in '+00:00' als Leerzeichen und antwortet 400 (M1 d 15.10.: unquotiert 400 / 0 Punkte, gequotet 200 / 40 Punkte);
     #   bis hierher war der Abbrand im Plan deshalb immer 0.
@@ -2239,7 +2300,7 @@ def _fs_abbrand_rest_h():
         return boden        # brennt laenger als das Fenster
     kalt = dt.datetime.fromisoformat(str(letzte_kalt).replace('Z', '+00:00'))
     gelaufen = (jetzt - kalt).total_seconds() / 3600.0
-    return max(boden, FS.ABBRAND_DAUER_H - gelaufen)
+    return max(boden, dauer_h - gelaufen)
 
 
 def abbrand_uhr(kern, brennt, rest_h, achse, kwh_h, jetzt=None):
@@ -2320,6 +2381,16 @@ def _was_waere():
 WF_OHNE_PUFFER = True
 VERLUST_KENNWERT = 'verlust_kw_k'                  # Kennwert am Ding am Platz haus [kW/K], eine Angabe des Standorts
 VERLUST_MIN_KW_K, VERLUST_MAX_KW_K = 0.01, 5.0     # ausserhalb: ungueltig (ein Einheitenfehler W/K statt kW/K faellt auf)
+# WF_ANGABE_V1 (Kopf oben) -- alles gesetzt, nicht gemessen; widerlegt, wenn der Puffer eines Hauses den Bedarf des Plans dauerhaft um mehr als die Haelfte verfehlt
+WF_ANGABE = True
+HEIZWAERME_KENNWERT = 'heizwaerme_kwh_jahr'        # Kennwert am Haus: die Zahl, die ein Bewohner kennt (Abrechnung, Liter, Raummeter)
+HEIZWAERME_GRENZEN = (500.0, 500000.0)               # dieselben Grenzen wie im Katalog: was die Einrichtung annimmt, rechnet der Plan auch
+GRADTAGE_JAHR_KD = 3500.0                          # Gradtagzahl 20/15 eines ueblichen Jahres in Deutschland [K x Tage]
+VERLUST_VORGABE_KW_K = 0.25                        # uebliches Einfamilienhaus: 21.000 kWh im Jahr
+HEIZGRENZE_VORGABE_C = 15.0                        # Tagesmittel, ab dem die Heizung aus bleibt (die 15 der Gradtagzahl)
+PUFFER_MAX_VORGABE_C = 80.0                        # heisser macht die Sonne den Puffer nicht (Angabe max_c am Puffer; dieselbe Vorgabe wie PUFFER_MAX_C im Verteiler)
+SOLAR_REF_M2 = 11.0                                # Apertur der Kollektoren, an denen fortschreibung.SOLAR_P/_Q geeicht sind
+SOLAR_VORGABE = (10.0, 45.0, 180.0)                # Flaeche m2, Neigung, Himmelsrichtung ohne Angabe
 
 
 def ohne_puffer_mit_haus():
@@ -2337,6 +2408,12 @@ def verlust_angabe(speicher):
         if len(d) != 1:
             return None, 'am Platz haus %d Dinge statt eines' % len(d)
         kw = d[0].get('kennwerte') or {}
+        if VERLUST_KENNWERT not in kw and WF_ANGABE and HEIZWAERME_KENNWERT in kw:   # WF_ANGABE_V1: aus der Heizwaerme des Jahres
+            w = kw[HEIZWAERME_KENNWERT]
+            v = w / (24.0 * GRADTAGE_JAHR_KD) if isinstance(w, (int, float)) and not isinstance(w, bool) else float('nan')
+            if not (HEIZWAERME_GRENZEN[0] - 1e-6 <= v * 24.0 * GRADTAGE_JAHR_KD <= HEIZWAERME_GRENZEN[1] + 1e-6):
+                return None, 'Heizwaerme im Jahr ungueltig (Kennwert %s am Ding %s = %r)' % (HEIZWAERME_KENNWERT, d[0].get('id'), w)
+            return v, 'Heizwaerme im Jahr %.0f kWh (Kennwert %s am Ding %s)' % (w, HEIZWAERME_KENNWERT, d[0].get('id'))
         if VERLUST_KENNWERT not in kw:
             return None, 'kein Verlust je Kelvin angegeben (Kennwert %s am Ding %s am Platz haus fehlt)' % (VERLUST_KENNWERT, d[0].get('id'))
         v = kw[VERLUST_KENNWERT]
@@ -2348,18 +2425,94 @@ def verlust_angabe(speicher):
         return None, 'Angabe unlesbar (%s: %s)' % (type(e).__name__, str(e)[:60])
 
 
-def ohne_puffer_reihe(t_aussen, kw_k, normal_c):
-    """WF_OHNE_PUFFER_V1: kWh je Stunde = kw_k x max(0, normal_c - t). Ein fehlender Wert ist nie 0: ValueError. Rein."""
+def b2_regler_fehlen():
+    """WF_ANGABE_V1: gibt es die drei Regler der Heizgerade hier erklaert nicht? Der Standort nennt die Vorlage puffer.inhalt_kwh als fehlend UND HA
+    antwortet auf mindestens einen Regler mit HTTP 404. Ohne die Erklaerung (Referenzstandort) keine Frage an HA. Ein toter Regler ist nie 'fehlt'."""
+    try:
+        if not WF_ANGABE or 'puffer.inhalt_kwh' not in basis_anlage.ohne_vorlage() or basis_anlage.pruefe():
+            return False
+    except Exception:
+        return False
+    _zugang()
+    for k in ('regler.wp_bedarf_gerade_a', 'regler.wp_bedarf_gerade_b', 'regler.wp_heizgrenze'):
+        try:
+            ha('/api/states/' + _rolle(k))
+        except SystemExit as e:
+            if 'HTTP 404' in str(e):
+                return True
+    return False
+
+
+def warme_tage(achse, tag_q, grenze_c):
+    """WF_ANGABE_V1: je Planstunde True, wenn das Tagesmittel ihres Kalendertags (Ortszeit der Achse) an der Heizgrenze oder darueber liegt. Ohne Tagesmittel False. Rein."""
+    return [tag_q.get(str(z)[:10]) is not None and float(tag_q[str(z)[:10]]) >= grenze_c for z in achse]
+
+
+def solar_angabe():
+    """WF_ANGABE_V1: -> (Flaeche m2, Neigung, Azimut nach Open-Meteo (0 Sued, -90 Ost, +90 West), Text) der Solarthermie des Standorts; None ohne Solarthermie."""
+    if _ohne('solarthermie'):
+        return None
+    w = [basis_anlage.angabe('solarthermie', k) for k in ('flaeche_m2', 'neigung_grad', 'richtung_grad')]
+    fl, ne, ri = [v if a is None else a for a, v in zip(w, SOLAR_VORGABE)]
+    return fl, ne, ri - 180.0, '%.0f m2, Neigung %.0f, Richtung %.0f Grad%s' % (fl, ne, ri, ' (Vorgabe, bitte eintragen)' if None in w else '')
+
+
+def puffer_felder(achse, t_aussen, bedarf, gti, sol):
+    """WF_ANGABE_V1: die Felder des Puffers -- Inhalt, Stehverlust, Solar, laufender Abbrand (Rechenkern fortschreibung.lauf mit den Groessen dieses
+    Standorts). Tote Pufferfuehler: ABBRUCH (zahl). gti: W/m2 je Stunde auf der Kollektorebene oder None. -> dict fuer den Sensor."""
+    global FS, FS_ABGAS
+    if HOME not in sys.path:
+        sys.path.insert(0, HOME)
+    import fortschreibung as FS
+    f = basis_anlage.puffer_faktor()
+    p_t = [zahl(e) for e in ETA_PUFFER]
+    best = bestand_kwh(p_t) * f
+    FS_ABGAS = _rolle('kessel.abgas_c')
+    dauer = basis_anlage.angabe('holzkessel', 'brenn_h', FS.ABBRAND_DAUER_H)
+    ladung = basis_anlage.angabe('holzkessel', 'ladung_kwh')
+    if ladung is None:
+        rate = FS.ABBRAND_KWH_H * FS.ABBRAND_DAUER_H / dauer
+    else:   # brutto -> netto wie der Verteiler (HOLZ_ANGABE_V1)
+        rate = max(0.25 * ladung / dauer, ladung / dauer - sum(bedarf[:24]) / 24.0)
+    brennt, rest = False, 0.0
+    if not _ohne('holzkessel'):
+        try:
+            brennt = zahl(FS_ABGAS) > FS.ABGAS_AN_C
+            rest = _fs_abbrand_rest_h(dauer) if brennt else 0.0
+        except (Exception, SystemExit) as ex:
+            print('Abgas nicht lesbar, Abbrand = 0. %s' % str(ex)[:120])
+    zeiten = [naiv(x) for x in achse]
+    g = [x / 1000.0 for x in gti] if (sol and gti) else None
+    ab = basis_anlage.angabe('solarthermie', 'ww_abschlag_kwh_tag', FS.SOLAR_ABSCHLAG_KWH_TAG)
+    l = FS.lauf(best, bedarf, t_aussen=t_aussen, abbrand_rest_h=rest, gti_kwh=g, solar_tage=[d.toordinal() for d in zeiten], groesse=f,
+                solar_groesse=(sol[0] / SOLAR_REF_M2) if sol else 1.0, solar_abschlag=ab, abbrand_kwh_h=rate, max_c=basis_anlage.angabe('puffer', 'max_c', PUFFER_MAX_VORGABE_C))
+    ab_uhr, ab_v = abbrand_uhr(l['abbrand'], brennt, rest, achse, rate)
+    rw = FS.reichweite([b / f for b in l['bestand']], zeiten)
+    gel = FS.letzte_gelegenheit(zeiten, rw['von'])
+    return {'puffer_t': p_t, 'puffer_kwh': round(best, 2), 'puffer_quelle': 'aus den Fuehlern, Groesse x %.2f' % f, 'bestand_kwh': [round(x, 2) for x in l['bestand']],
+            'stehverlust_kwh': [round(x, 3) for x in l['stehverlust']], 'solar_kwh': [round(x, 3) for x in l['solar']],
+            'solar_brutto_kwh': [round(x, 3) for x in l['solar_brutto']], 'solar_abschlag_kwh': [round(x, 3) for x in l['solar_abschlag']],
+            'solar_quelle': 'aus' if not sol else ('gti ' + sol[3]) if g else 'aus (keine Einstrahlung in der Antwort)',
+            'abbrand_kwh': ab_uhr, 'abbrand_laeuft': bool(brennt), 'abbrand_rest_h': round(rest, 2),
+            'abbrand_uhr': ('ab Stunde 0 + %.2f h' % ab_v) if ab_v is not None else 'wie der Kern (ab jetzt)',
+            'reichweite_h': rw['h'], 'reichweite_offen': bool(rw['offen']), 'reichweite_von': _fs_iso(rw['von']), 'reichweite_bis': _fs_iso(rw['bis']),
+            'letzte_gelegenheit': _fs_iso(gel), 'holz_text': FS.holz_text(rw, gel) if not _ohne('holzkessel') else ''}
+
+
+def ohne_puffer_reihe(t_aussen, kw_k, normal_c, warm=None):
+    """WF_OHNE_PUFFER_V1: kWh je Stunde = kw_k x max(0, normal_c - t). Ein fehlender Wert ist nie 0: ValueError. warm (WF_ANGABE_V1): je Stunde True = Tag
+    ueber der Heizgrenze, kein Bedarf. Rein."""
     r = []
     for i, t in enumerate(t_aussen):
         if isinstance(t, bool) or not isinstance(t, (int, float)) or t != t or abs(t) == float('inf'):
             raise ValueError('Aussentemperatur der Stunde %d fehlt (%r)' % (i, t))
-        r.append(round(kw_k * max(0.0, normal_c - t), 3))
+        r.append(0.0 if warm and warm[i] else round(kw_k * max(0.0, normal_c - t), 3))
     return r
 
 
-def ohne_puffer_lauf():
+def ohne_puffer_lauf(mit_puffer=False):
     """WF_OHNE_PUFFER_V1: der Waermeplan ohne Puffer, mit Gebaeude -- Angabe/Lernwert, Prognose, Reihe, --json, --publish.
+    mit_puffer (WF_ANGABE_V1): derselbe Lauf an einem Haus mit Puffer ohne die Regler des Referenzstandorts, dazu puffer_felder().
     Ohne Verlust je Kelvin: AUS (rc 0, nichts publiziert). Fehlende Prognose, toter Fuehler, alter Plan: ABBRUCH wie der Plan mit Puffer."""
     global E, ERGEBNIS, H, TOK, URL
     kw_k, kq = verlust_angabe(basis_anlage.dinge('waermespeicher'))
@@ -2374,13 +2527,17 @@ def ohne_puffer_lauf():
             kw_k, kq = _kl, 'gelernt (Lerner Haus, %s)' % _ql
         else:
             lq = 'Lerner Haus: %s' % _ql[len(kq):].strip(' ()')[:60]
+    if kw_k is None and mit_puffer:   # WF_ANGABE_V1: ohne Zahl fuer das Haus stuende der ganze Plan (Akku, Auto, Haushalt) -- uebliches Haus, sichtbar im Sensor
+        kw_k = VERLUST_VORGABE_KW_K
+        kq = 'einem ueblichen Haus angenommen (%s)' % kq[:120]
+        OHNE_VORLAGE.append('Waermebedarf des Hauses geschaetzt, bitte die Heizwaerme im Jahr eintragen')
     if kw_k is None:
         print('AUS: kein Puffer an diesem Standort -- ohne Puffer: %s und kein gelernter Wert (%s) -- kein Waermeplan, keine erfundene Reihe, '
               'nichts publiziert' % (kq, lq))
         return
     if not HAUS_KERN:
         _zugang()
-    print('== waermefelder ohne Puffer (%s)  %s ==' % ('PUBLISH - schreibt den eigenen MQTT-Sensor' if '--publish' in ARGS else 'DRY RUN, publiziert nichts',
+    print('== waermefelder %s (%s)  %s ==' % ('mit Puffer aus Angaben' if mit_puffer else 'ohne Puffer', 'PUBLISH - schreibt den eigenen MQTT-Sensor' if '--publish' in ARGS else 'DRY RUN, publiziert nichts',
                                                     dt.datetime.now().strftime('%d.%m.%Y %H:%M')))
     plan = ha('/api/states/' + PLAN)['attributes']
     achse = plan.get('zeiten') or []
@@ -2390,10 +2547,8 @@ def ohne_puffer_lauf():
     lat, lon, tz = cfg.get('latitude'), cfg.get('longitude'), cfg.get('time_zone', 'Europe/Berlin')
     if lat is None or lon is None:
         raise SystemExit('ABBRUCH: /api/config liefert keine Koordinaten.')
-    u = ('https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f'
-         '&hourly=temperature_2m,shortwave_radiation,global_tilted_irradiance'
-         '&daily=temperature_2m_mean&tilt=%d&azimuth=%d&timezone=%s&forecast_days=%d'   # dieselbe Abfrage wie mit Puffer (eine Zeile: der Selbsttest zaehlt die des Hauptlaufs)
-         % (lat, lon, SOLAR_TILT, SOLAR_AZIMUT, tz.replace('/', '%2F'), WETTER_TAGE if WETTER_SPEICHER else 4))
+    sol = solar_angabe() if mit_puffer else None   # WF_ANGABE_V1
+    u = om_url(lat, lon, tz, *((sol[1], sol[2]) if sol else ()))   # dieselbe Abfrage wie mit Puffer (seit WF_ANGABE_V1 dieselbe Funktion: auch Schnee)
     try:
         omj, _abruf, wi = om_mit_speicher(u)
     except SystemExit as _ex:
@@ -2404,6 +2559,7 @@ def ohne_puffer_lauf():
             _pk = plan_schluessel(achse, _vs, tz)
             t_aussen = auf_achse(achse, _om['temperature_2m'], 'Open-Meteo temperature_2m', _pk)
             ghi = auf_achse(achse, _om['shortwave_radiation'], 'Open-Meteo shortwave_radiation', _pk)
+            _dd = omj.get('daily') or {}; tag_q = {d_: v_ for d_, v_ in zip(_dd.get('time') or [], _dd.get('temperature_2m_mean') or []) if v_ is not None}   # WF_ANGABE_V1
             ohne_aussen = _ohne('aussen')   # wie WF_DING_V1: ohne Ding am Platz aussen gilt die Prognose der Stunde 0 ungeprueft
             if ohne_aussen:
                 print('Abnahme Stunde 0: ohne Aussenfuehler an diesem Standort (kein Ding am Platz aussen) -- die Prognose gilt ungeprueft')
@@ -2429,17 +2585,29 @@ def ohne_puffer_lauf():
             raise ValueError('%.1f ausserhalb %.0f..%.0f' % (normal, HAUS_NORMAL_MIN, HAUS_NORMAL_MAX))
         nq = 'Regler haus_mittel_normal_c'
     except (Exception, SystemExit) as _e:
-        normal, nq = HAUS_T_REF, 'HAUS_T_REF (Regler: %s)' % str(_e).strip()[:50]
+        normal, nq = HAUS_T_REF, 'Vorgabe' if mit_puffer and 'HTTP 404' in str(_e) else 'HAUS_T_REF (Regler: %s)' % str(_e).strip()[:50]
     try:
-        bedarf = ohne_puffer_reihe(t_aussen, kw_k, normal)
+        grenze = basis_anlage.angabe('haus', 'heizgrenze_c', HEIZGRENZE_VORGABE_C) if WF_ANGABE else 99.0   # WF_ANGABE_V1
+        warm = warme_tage(achse, tag_q, grenze)
+        bedarf = ohne_puffer_reihe(t_aussen, kw_k, normal, warm)
     except ValueError as _e:
         raise SystemExit('ABBRUCH: %s -- keine Reihe, nichts publiziert.' % _e)
     null = [0.0] * 48
     ERGEBNIS = {'lauf': plan.get('lauf'), 'zeiten': achse, 't_aussen': t_aussen, 'ghi': ghi, 'waermebedarf_kwh': bedarf,
                 'stehverlust_kwh': list(null), 'solar_kwh': list(null), 'abbrand_kwh': list(null), 'quelle': 'open-meteo',
                 'bedarf_48h_kwh': round(sum(bedarf), 1), 'bedarf_24h_kwh': round(sum(bedarf[:24]), 1), 'bedarf_haus_48h_kwh': round(sum(bedarf), 1),
-                'bedarf_quelle': ('WF_OHNE_PUFFER_V1: ohne Puffer, Verlust je Kelvin %.3f kW/K aus %s x (Haus-Normal %.1f C aus %s - Aussentemperatur '
-                                  'der Prognose), nie negativ' % (kw_k, kq, normal, nq))[:300]}
+                'bedarf_quelle': ('%s, Verlust je Kelvin %.3f kW/K aus %s x (Haus-Normal %.1f C aus %s - Aussentemperatur '
+                                  'der Prognose), nie negativ%s' % ('WF_ANGABE_V1: mit Puffer aus Angaben' if mit_puffer else 'WF_OHNE_PUFFER_V1: ohne Puffer', kw_k, kq, normal, nq,
+                                                                    ', %d h ueber der Heizgrenze %.0f C ohne Bedarf' % (sum(warm), grenze) if any(warm) else ''))[:300]}
+    if mit_puffer:   # WF_ANGABE_V1: ohne lesbare Einstrahlung kein Solar (keine erfundene Sonne), alles andere rechnet
+        gti = None
+        if sol and not (wi.get('wetter_quelle') == 'Speicher' and wi.get('wetter_alter_h', 0.0) > WETTER_SOLAR_MAX_H):
+            try:
+                gti = auf_achse(achse, _om['global_tilted_irradiance'], 'Open-Meteo global_tilted_irradiance', _pk)
+            except (Exception, SystemExit) as _e:
+                print('Einstrahlung nicht nutzbar, Solar = 0. %s' % str(_e)[:120])
+        ERGEBNIS.update(puffer_felder(achse, t_aussen, bedarf, gti, sol))
+    ERGEBNIS.update(weit_felder(omj, tz, tag_q, bedarf, None, dt.datetime.now(dt.timezone.utc), lambda tm: 0.0 if tm >= grenze else 24.0 * kw_k * max(0.0, normal - tm)) if WF_ANGABE else {})   # WEITBLICK_V1, wirft nie
     ERGEBNIS.update(wi)
     if OHNE_VORLAGE:   # OHNE_VORLAGE_WF_V1: nur mit Ersatz
         ERGEBNIS['ohne_vorlage'] = '; '.join(OHNE_VORLAGE)
@@ -2544,6 +2712,8 @@ def main():
     if _ohne('puffer'):   # WF_DING_V1: ohne Puffer hat der Waermeplan keinen Leser -- keine Frage an HA, keine Datei, nichts publiziert, rc 0
         print('AUS: kein Puffer an diesem Standort -- kein Waermeplan (der Verteiler rechnet ohne Puffer mit Groesse null), nichts gefragt, nichts publiziert')   # WF_DING_V1
         return   # WF_DING_V1
+    if b2_regler_fehlen():   # WF_ANGABE_V1: Haus mit Puffer ohne die Regler des Referenzstandorts
+        return ohne_puffer_lauf(True)
     vorbereiten()
     # Die Winterprobe (--winter) steht seit S7 in ~/werkzeug/winterprobe.py (gleicher Aufruf dort).
     if '--winter' in ARGS:

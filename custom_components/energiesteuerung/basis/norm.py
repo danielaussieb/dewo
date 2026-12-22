@@ -13,7 +13,7 @@ passt, ergibt den Zustand 'unavailable' mit einem Satz in attributes.grund (nie 
 Form je Rolle (anlage.json normierung.<schluessel>), genau EINE Quellform:
   {"quelle": eid} . {"summe": [eid, eid, ...]} (>= 2) . {"paar": [plus, minus]} (Wert = plus - minus)
 dazu wahlweise "einheit" (Einheit der Quelle(n), geht vor unit_of_measurement), "umkehren": true, "nur": "plus"|"minus",
-"zaehler": "tag" (Gesamtzaehler -> Wert seit 00:00 Ortszeit; braucht den Stand um Mitternacht, siehe zustand(basis=...)).
+"gedreht": [eid, ...] (Quellen der summe, die andersherum zaehlen, RICHTUNG_V1), "zaehler": "tag" (Gesamtzaehler -> Wert seit 00:00 Ortszeit; braucht den Stand um Mitternacht, siehe zustand(basis=...)).
 
 Rueckweg: Schalter NORM in basis/anlage.py auf False (dann gilt keine Normierung; ent() wie vor NORM_V1).
 """
@@ -23,7 +23,7 @@ import math
 FASSUNG = 'NORM_V1'
 PRAEFIX = 'sensor.es_norm_'
 QUELLFORMEN = ('quelle', 'summe', 'paar')
-SCHLUESSEL = QUELLFORMEN + ('einheit', 'umkehren', 'nur', 'zaehler')
+SCHLUESSEL = QUELLFORMEN + ('einheit', 'umkehren', 'gedreht', 'nur', 'zaehler')
 ZUSTAND_SCHLUESSEL = ('quelle', 'an_wenn', 'an_wenn_text', 'einheit')   # ZUSTAND_V1: an/aus aus einer Zahl oder einem Text (wp.verdichter aus Hz, %, W, Text)
 OPS = ('>', '>=', '<', '<=', '==', '!=')
 # REIHE_V1 (Schnittstelle fuer die Threads Preis/Prognose, doku BAU_2026-12-70 par. 2a): eine Form mit "reihe" rechnet nicht hier, sondern im
@@ -38,7 +38,10 @@ def _reihe_modul(art):
         return None
     try:
         import importlib
+        import sys
         if __package__:
+            if sys.modules.get(__package__ + '.' + n) is not None:   # schon geladen: Home Assistant meldet sonst jeden Aufruf aus der Ereignisschleife als blockierend
+                return sys.modules[__package__ + '.' + n]
             try:
                 return importlib.import_module('.' + n, __package__)
             except ImportError:
@@ -47,7 +50,6 @@ def _reihe_modul(art):
         # ein blosses import_module(n) fand sie nur, wenn basis/ zufaellig in sys.path stand
         import importlib.util as _ilu
         import os
-        import sys
         p = os.path.join(os.path.dirname(os.path.abspath(__file__)), n + '.py')
         m = sys.modules.get('es_basis_' + n)
         if m is not None and getattr(m, '__file__', None) == p:
@@ -184,6 +186,12 @@ def pruefe_form(schluessel, form, eintrag):
             f.append('%s: einheit %s passt nicht zu %s' % (n, e, soll))
     if 'umkehren' in form and form['umkehren'] not in (True, False):
         f.append('%s: umkehren ist true oder false' % n)
+    if 'gedreht' in form:   # RICHTUNG_V1 (22.12.2026): einzelne Quellen einer Summe zaehlen andersherum (zwei Wechselrichter, ein Messwandler verkehrt herum)
+        g = form['gedreht']
+        if not (isinstance(g, list) and g and isinstance(form.get('summe'), list) and all(isinstance(x, str) and x in form['summe'] for x in g) and len(set(g)) == len(g)):
+            f.append('%s: gedreht nennt Quellen der summe' % n)
+        elif not leist:
+            f.append('%s: gedreht gibt es nur fuer Leistungen' % n)
     if ('paar' in form or form.get('umkehren') or 'nur' in form) and not leist:
         f.append('%s: paar, umkehren und nur gibt es nur fuer Leistungen' % n)
     if 'nur' in form and form['nur'] not in ('plus', 'minus'):
@@ -291,6 +299,8 @@ def _rechne(werte, form):
     """werte in Reihenfolge der Quellen (Katalog-Einheit) -> Wert der Rolle (ohne zaehler)."""
     if 'paar' in form:
         v = werte[0] - werte[1]
+    elif form.get('gedreht'):   # RICHTUNG_V1
+        v = sum(-w if q in form['gedreht'] else w for q, w in zip(quellen(form), werte))
     else:
         v = sum(werte)
     if form.get('umkehren'):
@@ -638,6 +648,11 @@ def selbsttest():
     s = zustand('pv.w', {'summe': ['sensor.a', 'sensor.b']}, W, {'sensor.a': z('612', 'W'), 'sensor.b': z('5.2', 'kW')})
     ck(s['state'] == '5812.0', 'summe %s' % s['state'])
     # eine Quelle tot -> unavailable mit Grund, nie 0
+    g = {'summe': ['sensor.a', 'sensor.b'], 'gedreht': ['sensor.b']}   # RICHTUNG_V1
+    s = zustand('pv.w', g, W, {'sensor.a': z('612', 'W'), 'sensor.b': z('-5.2', 'kW')})
+    ck(s['state'] == '5812.0' and pruefe_form('pv.w', g, W) == [], 'RICHTUNG_V1 eine Quelle der Summe gedreht %s' % s['state'])
+    ck(all(pruefe_form('pv.w', dict(g, **x), W) for x in ({'gedreht': []}, {'gedreht': ['sensor.c']}, {'gedreht': 'sensor.b'}, {'gedreht': ['sensor.b', 'sensor.b']}))
+       and pruefe_form('pv.w', {'quelle': 'sensor.b', 'gedreht': ['sensor.b']}, W) and pruefe_form('pv.heute_kwh', g, dict(W, einheit='kWh')), 'RICHTUNG_V1 gedreht nur fuer Quellen einer Leistungs-Summe')
     s = zustand('pv.w', {'summe': ['sensor.a', 'sensor.b']}, W, {'sensor.a': z('612', 'W'), 'sensor.b': z('unavailable', 'kW')})
     ck(s['state'] == 'unavailable' and 'sensor.b' in s['attributes']['grund'], 'tot %s' % s)
     s = zustand('pv.w', {'quelle': 'sensor.a'}, W, {})

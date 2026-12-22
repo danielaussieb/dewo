@@ -3,7 +3,8 @@
 # Abschnitt 10 seit MOTOR_V6 01.12.2026, e3312d, WAECHTER_KANAL_V1; schutz.wp_angehalten und Feld bereich (Abschnitt 7) seit MOTOR_V8
 # 03.12.2026, e3412c, WP_ANHALTEN_V1; Abschnitt 11 und Feld stuetze seit MOTOR_V9 03.12.2026, e3512e, STUETZE_V1; Abschnitt 12 und Feld
 # geraete seit MOTOR_V13 12./13.12.2026, App 0.15.0, GERAETE_ZUSTAND_V1; profil, folge, meldung je Geraet seit MOTOR_V14 13.12.2026,
-# Bau 1b, GERAETE_FOLGE_V1; Abschnitt 13 und Feld schalt_tests seit MOTOR_V32 22.12.2026, App 0.40.0, SCHALT_TEST_V1; Pfad anzeige seit MOTOR_V34 22.12.2026, ANZEIGE_MODELL_V1)
+# Bau 1b, GERAETE_FOLGE_V1; Abschnitt 13 und Feld schalt_tests seit MOTOR_V32 22.12.2026, App 0.40.0, SCHALT_TEST_V1; Pfad anzeige seit MOTOR_V34 22.12.2026, ANZEIGE_MODELL_V1;
+# GET standort nennt seit MOTOR_V35 22.12.2026 auch Kennwerte in Worten, der Entwurf darf kennwerte_geaendert {platz: [kennwert]} tragen, KENNWERT_WEG_V1; dazu uebernommen_um = Zeit der letzten Uebernahme aus uebernommen.json (auch wenn der Entwurf schon so lief), fehlt ohne Uebernahme)
 
 Der Motor ist EIN Prozess auf LXC 107 (`~/motor/motor.py --dienst`, systemd-Dienst `motor.service`). Er liest, plant spaeter und
 stellt spaeter; in S1 (Leselauf) startet er nichts und schreibt an kein Geraet und nicht an HA. Seit MOTOR_V3 (Betrieb `fuehrt`)

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.39.0 (Integration) und 0.42.0 (App)
+
+- **Wer schaltet was:** Die Einrichtung fragt je Ger&auml;t, wer es schaltet: niemand, die App oder evcc. Sp&auml;ter einzeln &auml;nderbar unter &bdquo;Konfigurieren &rarr; Wer schaltet was&ldquo;.
+- **Ohne Solar-Prognose:** Die App rechnet sie aus deinen Modulfl&auml;chen (kWp, Neigung, Himmelsrichtung). Bei B&ouml;rsenpreisen fragt sie nach Aufschlag und Mehrwertsteuer.
+- **Neu planbar:** Heizstab im Heizungs-Puffer, Duschwasser aus dem Puffer, Laden an einem Ladekabel mit Zwischenz&auml;hler.
+- **Der Plan rechnet auch ohne eigene Hilfswerte:** Bisher brauchte er sie an manchen H&auml;usern mit Akku oder W&auml;rmepumpe und brach sonst ab. Mit Akku fragt die Einrichtung jetzt nach dessen nutzbarer Gr&ouml;&szlig;e.
+- **Z&auml;hler andersherum:** Z&auml;hlt dein Netzz&auml;hler oder Wechselrichter andersherum, erkennt die Einrichtung es am Verlauf oder fragt nach. Bezug und Einspeisung d&uuml;rfen zwei Sensoren sein.
+- **Bessere Vorschl&auml;ge:** Die Vorschl&auml;ge passen zu viel mehr Ger&auml;ten. Ist etwas nicht eindeutig, fragt die Einrichtung, statt zu raten.
+- **Neu konfigurieren &auml;ndert nur, was du &auml;nderst:** Alles andere bleibt, wie es ist. F&auml;llt etwas weg, das heute l&auml;uft, steht es im Abschluss ganz oben.
+
 ## 1.38.0 (Integration) und 0.41.0 (App)
 
 - **Heizstab:** neue Vorlagen &bdquo;Heizstab mit Schalter&ldquo; (bis drei Stufen) und &bdquo;Heizstab stufenlos&ldquo; (Leistung als Zahl in W, kW oder %). Er heizt nur mit PV-&Uuml;berschuss; Strom aus dem Netz oder aus einem Akku z&auml;hlt nicht als &Uuml;berschuss. Beim Heizstab mit Schalter kannst du Akku oder billigen Netzstrom ausdr&uuml;cklich erlauben.

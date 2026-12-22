@@ -2267,8 +2267,8 @@ mm_merke('marken', HAUS5_OK=FLOOR_QUELLE != 'floor_effektiv (HAUS5_OK fehlt)')
 if FLOOR_OV:   # FLOOR_KENNWERT_BM_V1 (v1.23): ohne Vorlage gibt es keine harte Grenze aus ihren Attributen -- der Floor des Haushalts ist derselbe Wert
     FLOOR, FLOOR_QUELLE = FLOOR_EFF, 'ohne Vorlage: Floor %g %% (%s)' % FLOOR_OV
 DECKEL = num(_e('akku.deckel_effektiv'), 100.0)
-KAP = num(_e('regler.byd_kapazitaet_nutzbar'), 19.68)
-ETA = num(_e('regler.byd_wirkungsgrad'), 86.4) / 100.0
+KAP = basis_anlage.regler_angabe('regler.byd_kapazitaet_nutzbar') or num(_e('regler.byd_kapazitaet_nutzbar'), 19.68)   # REGLER_ANGABE_V1: die Angabe des Standorts vor dem Regler
+ETA = (basis_anlage.regler_angabe('regler.byd_wirkungsgrad') or num(_e('regler.byd_wirkungsgrad'), 86.4)) / 100.0   # REGLER_ANGABE_V1
 VERFUEGBAR = True   # KERN_FAKTOR_V1 (30.09.2026): binary_sensor.batterie_verfuegbar stand seit BATTERIE_MODELL_V3 fest auf an (batcontrol weg); Log-Spalte bleibt
 try:   # KERN_FAKTOR_V1: der Pool in denselben Einheiten wie der Verteiler (kap_plan = kap x Entladefaktor des Kerns)
     from kern_faktor import lese_entlade_faktor as _lef

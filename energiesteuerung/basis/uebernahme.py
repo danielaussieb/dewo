@@ -12,7 +12,7 @@ import json
 import os
 import re
 
-VERSION = 'UEBERNAHME_V2'   # V2 (FEHLT_HIER_V1, ANTWORTEN_V1, NORM_UEBERNEHMEN_V1, 21.12.2026): fehlt_hier, antworten, normierung
+VERSION = 'UEBERNAHME_V3'   # V3 (KENNWERT_WEG_V1, 22.12.2026): kennwerte_geaendert. V2 (FEHLT_HIER_V1, ANTWORTEN_V1, NORM_UEBERNEHMEN_V1, 21.12.2026): fehlt_hier, antworten, normierung
 ENTWURF_STRENG = True
 TEST_FASSUNG = 'STELLWEG_TEST_V1'
 TEST_TAGE = 30
@@ -140,6 +140,9 @@ def uebernehmen(S0, SE, KAT):
             raise EntwurfAbgelehnt('Entwurf: stellwege ist %s -- erwartet ist ein Objekt {stellweg: steller}; abgelehnt, nie still uebergangen' % _form(SE['stellwege']))
         if 'nicht_scharf' in SE and not (isinstance(SE['nicht_scharf'], dict) and all(isinstance(v_, str) and v_.strip() for v_ in SE['nicht_scharf'].values())):   # UEBERNEHMEN_V6
             raise EntwurfAbgelehnt('Entwurf: nicht_scharf ist %s -- erwartet ist ein Objekt {stellweg: Grund}; abgelehnt, nie still uebergangen' % _form(SE['nicht_scharf']))
+        if SE.get('kennwerte_geaendert') is not None and not (isinstance(SE['kennwerte_geaendert'], dict) and all(isinstance(p_, str) and isinstance(L_, list) and all(isinstance(k_, str) for k_ in L_) for p_, L_ in SE['kennwerte_geaendert'].items())):   # KENNWERT_WEG_V1
+            raise EntwurfAbgelehnt('Entwurf: kennwerte_geaendert ist %s -- erwartet ist ein Objekt {platz: [kennwert]}; abgelehnt, nie still uebergangen' % _form(SE['kennwerte_geaendert']))
+    kwg = SE['kennwerte_geaendert'] if isinstance(SE.get('kennwerte_geaendert'), dict) else {}
     U, D = [], []
     da = set()
     idmap = {}   # UEBERNEHMEN_V7 STELLEN_FRAGE_V1: id des Dings im Entwurf -> id am Standort (der Name ding_<id> folgt ihr)
@@ -169,6 +172,8 @@ def uebernehmen(S0, SE, KAT):
             if kn not in (n.get('kennwerte') or {}) or n['kennwerte'][kn] != e['kennwerte'][kn]:
                 U.append(('Kennwert dazu' if kn not in (n.get('kennwerte') or {}) else 'Kennwert anders', '%s.%s' % (p, kn)))
                 n.setdefault('kennwerte', {})[kn] = copy.deepcopy(e['kennwerte'][kn])
+        for kn in sorted(k_ for k_ in set(kwg.get(p) or ()) if k_ in kwk(p) and k_ not in (e.get('kennwerte') or {}) and k_ in (n.get('kennwerte') or {})):   # KENNWERT_WEG_V1: Neu konfigurieren hat ihn geaendert und nennt ihn nicht mehr -> er faellt
+            del n['kennwerte'][kn]; U.append(('Kennwert weg', '%s.%s' % (p, kn)))
         if ENTWURF_STRENG:   # ENTWURF_STRENG_V1: ein Kennwert des Entwurfs, den das Uebernehmen nicht nimmt und der vom Standort abweicht, ginge still verloren
             weg_ = [k_ for k_ in sorted(e.get('kennwerte') or {}, key=str) if k_ not in kwk(p) and not (k_ == 'schaltbar' and e['kennwerte'][k_] is True)
                     and (k_ not in (d.get('kennwerte') or {}) or d['kennwerte'][k_] != e['kennwerte'][k_])]
@@ -230,7 +235,7 @@ def uebernehmen(S0, SE, KAT):
     for k_, f_ in noe.items():
         no_[k_] = copy.deepcopy(f_)
         war_ = no0[k_].get('quelle') if isinstance(no0.get(k_), dict) and no0[k_].get('umkehren') is True else (ent_(S0.get('dinge'), k_) if k_ in (S0.get('umkehren') or []) else None)
-        if war_ is not None and war_ == f_.get('quelle'):   # derselbe Zaehler: sein Vorzeichen bleibt gedreht (auch wenn er jetzt in kW misst)
+        if war_ is not None and war_ == f_.get('quelle') and 'umkehren' not in f_:   # RICHTUNG_V1: sagt der Entwurf es selbst, gilt das -- derselbe Zaehler: sein Vorzeichen bleibt gedreht (auch wenn er jetzt in kW misst)
             no_[k_]['umkehren'] = True
     if no_ != no0:
         U += [('Umrechnung dazu' if k_ not in no0 else ('Umrechnung weg' if k_ not in no_ else 'Umrechnung anders'), k_) for k_ in sorted(set(no0) | set(no_)) if no0.get(k_) != no_.get(k_)]
@@ -312,12 +317,14 @@ def leerer_standort(SE=None):
     return {'version': LEER_VERSION, 'standort': n, 'dinge': [], 'bausteine': {}, 'ziele': {}}
 
 
-def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von):
+def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von, heute=None):
     """UEBERNAHME_V1: der Weg der App. basis = die Basis der App (anlage_basis.json), SE = der Entwurf (Marke entwurf: true), KAT = Katalog,
     steller_von(S) -> {stellweg: steller|None} (basis.anlage.steller_mit), bestanden_von(entities) -> {(stellweg, steller)} (bestanden_tests am
     Heim des Motors). -> (S, U) wie der Rechner (uebernehmen + nicht_scharf_bauen). Regeln: (1) der Pruefstandort ist nie S0 -- dort beginnt ein
     leerer Standort und dort stellt heute niemand; (2) Uebernehmen stellt nie: jeder Stellweg mit einem Steller ausser niemand ohne bestandenen
-    Test steht in nicht_scharf (nicht_scharf_bauen); (3) EntwurfAbgelehnt/ValueError: nichts gebaut. Rein bis auf die zwei Funktionen."""
+    Test steht in nicht_scharf (nicht_scharf_bauen); (3) EntwurfAbgelehnt/ValueError: nichts gebaut. Rein bis auf die zwei Funktionen.
+    heute (HEUTE_GILT_V1, 22.12.2026) = die Basis mit den Sensoren, die in der Oberflaeche getauscht sind: gegen sie wird der Entwurf gelesen -- er kommt von dort.
+    Gegen die nackte Basis kaeme ein Vorzeichen zurueck, das der Mensch beim Tausch schon weggenommen hat. Ob ein Test noch gilt, misst weiter die Basis."""
     if not isinstance(SE, dict) or SE.get('entwurf') is not True or not isinstance(SE.get('dinge'), list):
         raise EntwurfAbgelehnt('Entwurf: keine Entwurf-Marke ("entwurf": true) oder keine dinge -- abgelehnt')
     if not isinstance(basis, dict):
@@ -326,7 +333,7 @@ def uebernehmen_app(basis, SE, KAT, steller_von, bestanden_von):
         raise ValueError('Basis: traegt selbst eine Entwurf-Marke')
     pruef = ist_pruefstandort(basis)
     S0 = leerer_standort(SE) if pruef else copy.deepcopy(basis)
-    S, U = uebernehmen(S0, SE, KAT)
+    S, U = uebernehmen(S0 if pruef or heute is None else copy.deepcopy(heute), SE, KAT)
     sw_alt = {} if pruef else dict(steller_von(S0) or {})
     sw_ns = dict(steller_von(S) or {})
     NS, U_ns = nicht_scharf_bauen(KAT, None if pruef else S0.get('nicht_scharf'), SE.get('nicht_scharf'), sw_alt, sw_ns,
@@ -407,20 +414,29 @@ def selftest(kat_pfad=None):
     E4d = json.loads(json.dumps(SE)); E4d['bausteine']['hausakku'] = True
     S4d, _u = uebernehmen_app(B4, E4d, KAT, stv, kein); st4d = stv(S4d).get('hausakku')
     ck(st4d not in (None, 'niemand') and 'hausakku' in (S4d.get('nicht_scharf') or {}), '4 Baustein neu an, sein Stellweg stellt (%s) -> nicht scharf %s' % (st4d, S4d.get('nicht_scharf')))
-    # 5 Ablehnungen aendern nichts
+    # 5 KENNWERT_WEG_V1: ein Kennwert, den der Entwurf nicht nennt, bleibt; steht er in kennwerte_geaendert, faellt er -- nur er, und nie einer, den der Katalog dort nicht kennt
+    pv = lambda **k_: {'id': 'pv', 'art': 'erzeuger', 'platz': 'pv', 'text': 'PV', 'kennwerte': k_, 'rollen': {'w': 'sensor.haus_pv_w'}}
+    B5 = json.loads(json.dumps(S3)); B5['dinge'].append(pv(pv_wr_kw=8, dach1_kwp=5, dach1_neigung_grad=30, dach1_richtung_grad=0, eigenes=1))
+    E5 = dict(json.loads(json.dumps(SE)), dinge=[netz('haus'), dose, pv(dach1_kwp=6)])
+    k5 = lambda **k_: (lambda r_: (next(d_ for d_ in r_[0]['dinge'] if d_.get('platz') == 'pv')['kennwerte'], [u_ for u_ in r_[1] if u_[0] == 'Kennwert weg'], r_[0]))(uebernehmen_app(B5, dict(E5, **k_), KAT, stv, kein))
+    ck(k5()[0] == {'pv_wr_kw': 8, 'dach1_kwp': 6, 'dach1_neigung_grad': 30, 'dach1_richtung_grad': 0, 'eigenes': 1} and k5()[1] == [], '5 ungenannte Kennwerte bleiben %s' % (k5()[:2],))
+    w5 = k5(kennwerte_geaendert={'pv': ['pv_wr_kw', 'dach1_kwp', 'eigenes', 'nie_da'], 'gibt_es_nicht': ['x']})
+    ck(w5[0] == {'dach1_kwp': 6, 'dach1_neigung_grad': 30, 'dach1_richtung_grad': 0, 'eigenes': 1} and w5[1] == [('Kennwert weg', 'pv.pv_wr_kw')] and 'kennwerte_geaendert' not in w5[2], '5 der geaenderte, nicht mehr genannte Kennwert faellt %s' % (w5[:2],))
+    # 6 Ablehnungen aendern nichts
     P0 = json.dumps(P, sort_keys=True); SE0 = json.dumps(SE, sort_keys=True)
     for wie, b_, e_, x_ in (('ohne Marke', P, dict(SE, entwurf=False), EntwurfAbgelehnt), ('ohne dinge', P, dict(SE, dinge=None), EntwurfAbgelehnt),
                             ('kein dict', P, [], EntwurfAbgelehnt), ('stellwege kaputt', P, dict(SE, stellwege=[1]), EntwurfAbgelehnt),
+                            ('kennwerte_geaendert Liste', P, dict(SE, kennwerte_geaendert=['x']), EntwurfAbgelehnt), ('kennwerte_geaendert Text', P, dict(SE, kennwerte_geaendert={'pv': 'x'}), EntwurfAbgelehnt),
                             ('Basis mit Marke', dict(P, entwurf=True), SE, ValueError), ('Basis kein dict', None, SE, ValueError)):
         try:
-            uebernehmen_app(b_, e_, KAT, stv, kein); ck(False, '5 %s -> keine Ablehnung' % wie)
+            uebernehmen_app(b_, e_, KAT, stv, kein); ck(False, '6 %s -> keine Ablehnung' % wie)
         except x_:
             ck(True, '')
         except Exception as y_:   # noqa: BLE001
-            ck(False, '5 %s -> %s statt %s' % (wie, type(y_).__name__, x_.__name__))
-    ck(json.dumps(P, sort_keys=True) == P0 and json.dumps(SE, sort_keys=True) == SE0, '5 Basis und Entwurf bleiben unberuehrt')
-    ck(leerer_standort({'standort': 'Pruefstandort X'})['standort'] == EIGEN_NAME and leerer_standort(None)['standort'] == EIGEN_NAME, '6 leerer Standort heisst nie Pruefstandort')
-    ck(zaehlen([('a', 1), ('b', 2), ('a', 3)]) == [('a', 2), ('b', 1)], '7 zaehlen')
+            ck(False, '6 %s -> %s statt %s' % (wie, type(y_).__name__, x_.__name__))
+    ck(json.dumps(P, sort_keys=True) == P0 and json.dumps(SE, sort_keys=True) == SE0, '6 Basis und Entwurf bleiben unberuehrt')
+    ck(leerer_standort({'standort': 'Pruefstandort X'})['standort'] == EIGEN_NAME and leerer_standort(None)['standort'] == EIGEN_NAME, '7 leerer Standort heisst nie Pruefstandort')
+    ck(zaehlen([('a', 1), ('b', 2), ('a', 3)]) == [('a', 2), ('b', 1)], '8 zaehlen')
     print('UEBERNAHME_SELBSTTEST %d ok / %d FEHL %s' % (ok, len(fe), fe))
     return 0 if not fe else 1
 

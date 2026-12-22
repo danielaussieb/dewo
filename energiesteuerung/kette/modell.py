@@ -171,8 +171,7 @@ def wand(tag, h, mi=0):
 HOME = os.path.expanduser('~'); DIR = os.path.join(HOME, 'modell'); JS = os.path.join(DIR, 'parameter.json')
 E_SOC, E_HAUS, E_NETZ, E_D2 = (_rolle('akku.soc'), _rolle('haus.ac_bus_w'),
                                _rolle('netz.w'), _rolle('d2.batterie_w'))
-E_WP, E_D2SOC, E_D2ST, E_KAP = (_rolle('wp.aufnahme_w'), _rolle('d2.soc'), _rolle('d2.status'),
-                                _rolle('regler.byd_kapazitaet_nutzbar'))
+E_WP, E_D2SOC, E_D2ST = _rolle('wp.aufnahme_w'), _rolle('d2.soc'), _rolle('d2.status')
 MUSTER = {'n_ziel': 14, 'n_min': 5}
 PARAMETER = {
     'entlade_faktor': {'lo': 0.70, 'hi': 1.00, 'start_h': 23, 'dauer_h': 6, 'tage_zurueck': 14,
@@ -2770,6 +2769,17 @@ def _ohne_setzen():
     return f
 
 
+_PUFFER_REF = (SATT['grenzen']['puffer_kwh'], HK['kwh_je_k'])   # PUFFER_LITER_V1: die Werte des Referenz-Puffers (3990 Liter)
+
+
+def _puffer_setzen():
+    """PUFFER_LITER_V1 (V42): Schranken des Satt-Punkts und Waerme je Kelvin im Verhaeltnis des Puffers dieses Standorts zum Referenz-Puffer
+    (basis.anlage puffer_faktor, Angabe volumen_l; ohne Angabe genau 1.0 = Werte wie V41). Einmal je Lauf. -> der Faktor."""
+    f = basis_anlage.puffer_faktor()
+    SATT['grenzen']['puffer_kwh'] = tuple(x * f for x in _PUFFER_REF[0]); HK['kwh_je_k'] = _PUFFER_REF[1] * f
+    return f
+
+
 def _aus(teil):
     """LERNER_DING_V1: None, wenn alle Plaetze aus LERNER_PFLICHT[teil] besetzt sind (oder der Standort unlesbar ist) -- dann rechnet der
     Lerner. Sonst sein Ergebnis 'AUS: ohne <plaetze> ...' in der Form, die lauf() an dieser Stelle erwartet (satt: drei Parameter, keine
@@ -2838,9 +2848,10 @@ def _vorlage_setzen(ha):
 def lauf(schreiben, still):
     ha = HA(); m = Mess(ha); jetzt = fest(dt.datetime.now(TZ))   # M12_NACHT_V1
     _ohne_setzen()   # LERNER_DING_V1: die leeren Plaetze dieses Standorts, einmal je Lauf
+    _puffer_setzen()   # PUFFER_LITER_V1: Groessen nach dem Puffer dieses Standorts, einmal je Lauf
     _ov = _vorlage_setzen(ha)   # VORLAGE_ERSATZ_MO_V1 (e0112f): erklaert fehlende Vorlagen dieses Standorts, einmal je Lauf (Referenzstandort: leer)
     try:   # MODELL_V28 EF_FANG_V1 (Nacht 10 N4, Fund Nacht 8 Nr. 13): ein Fehler beim Entladefaktor kostet seinen Block (FEHLER im Gesamtstatus), nie den ganzen Lauf
-        kap = None if _ohne_platz('hausakku') else _f(ha.get('/api/states/' + E_KAP)['state'])   # LERNER_DING_V1: ohne Hausakku keine Kapazitaet (V25 brach hier ab)
+        kap = None if _ohne_platz('hausakku') else basis_anlage.akku_kap(lambda e: _f(ha.get('/api/states/' + e)['state']))   # LERNER_DING_V1: ohne Hausakku keine Kapazitaet (V25 brach hier ab); REGLER_ANGABE_V1: Angabe des Standorts > Regler
         ef = _aus('entlade_faktor') or param_ef(m, jetzt, kap, schreiben, still)
     except Exception as e:
         kap = None
@@ -4864,6 +4875,18 @@ def selftest_u7(check):
         check('U7: ein unlesbarer Standort ist nie ohne Ding -- jeder Lerner rechnet, nichts liest Ruhe', f == frozenset() and _OHNE == {} and all(_aus(t) is None for t in LERNER_PFLICHT))
         basis_anlage.katalog = lambda: (_ for _ in ()).throw(FileNotFoundError('katalog fehlt'))
         check('U7: Katalog fehlt -> nie ohne Ding', _ohne_setzen() == frozenset() and _OHNE == {})
+        _pf0 = basis_anlage.puffer_faktor
+        try:   # PUFFER_LITER_V1: Schranken und Waerme je Kelvin nach dem Puffer des Standorts, immer von den Werten des Referenz-Puffers
+            basis_anlage.puffer_faktor = lambda: 0.25
+            _puffer_setzen(); _puffer_setzen()
+            check('PUFFER_LITER_V1: ein Viertel des Puffers -> Satt 30..50 kWh, 1,16 kWh je K (zweimal gesetzt = einmal)', SATT['grenzen']['puffer_kwh'] == (30.0, 50.0) and abs(HK['kwh_je_k'] - 4.641 / 4) < 1e-12)
+        finally:
+            basis_anlage.puffer_faktor = _pf0
+        basis_anlage.puffer_faktor = lambda: 1.0
+        try:
+            _puffer_setzen(); check('PUFFER_LITER_V1: ohne Angabe die Werte wie V41', SATT['grenzen']['puffer_kwh'] == (120.0, 200.0) and HK['kwh_je_k'] == 4.641)
+        finally:
+            basis_anlage.puffer_faktor = _pf0
     finally:
         basis_anlage.dinge, basis_anlage.katalog, basis_anlage.pruefe = _d0, _k0, _p0; globals()['_rolle'] = _r0
         _OHNE.clear(); _OHNE.update(_o0); del _FEHLEN[:]; _FEHLEN.extend(_f0)

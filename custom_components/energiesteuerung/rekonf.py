@@ -153,6 +153,23 @@ def antworten_aus_plaetzen(plaetze, geraete=()):
     return {kid: A.get(kid, 'nein') for kid, _el, _t, _aw in _kern.BAUM}
 
 
+def antworten_heute(S, KW):
+    """Die Antworten, die der Standort S traegt (antworten_aus_plaetzen), mit den Haken der Heizung. KW = Kennwerte je Platz (GET standort oder Entwurf):
+    nennt der Heizstab den Puffer als Speicher, ist er der Haken an der Heizung und nicht der im Warmwasser (HEIZSTAB_PUFFER_V1); nennt der Puffer das
+    Warmwasser, laedt er den Boiler (WW_VOM_PUFFER_V1)."""
+    from . import kern as _kern
+    P = set(S['plaetze'])
+    ip = 'puffer' in P and str(((KW or {}).get('heizstab') or {}).get('speicher') or '') == 'puffer'
+    A = antworten_aus_plaetzen(P - {'heizstab'} if ip else P, S['geraete'])
+    h = _kern.heiz_aus_plaetzen(P, ip) if _kern.HEIZ_WAHL else []   # HEIZ_WAHL_V1: die Haken aus den Plaetzen (WP + Heizstab bleibt WP)
+    if h:
+        A['heizung'] = _kern.heiz_wert(h)[0]
+        A[_kern.HEIZ_WAHL_ID] = ','.join(h)
+    if {'puffer', 'warmwasser'} <= P and str(((KW or {}).get('puffer') or {}).get('speicher') or '') == 'warmwasser':
+        A['warmwasser'] = 'puffer'
+    return A
+
+
 def antworten_gespeichert(A, Q, plaetze):
     """ANTWORTEN_V1 (21.12.2026): die gespeicherten Antworten (Q['antworten'], Entwurf oder GET standort) vor den aus den Plaetzen gelesenen A -- nur wenn sie
     genau die Plaetze des Baums ergeben, die der Standort traegt (sonst wurde er anders geaendert, dann gilt A). Antworten zu Stellwegen bleiben aus A."""
@@ -163,6 +180,8 @@ def antworten_gespeichert(A, Q, plaetze):
     weg = {k[4:] for k in G if k.startswith('weg.')}   # Teile, die "Gibt es bei mir nicht" wegnahm: der Mensch hat sie trotzdem genannt
     G = {k: w for k, w in G.items() if k.startswith('frage.') or any(k == b[0] for b in _kern.BAUM)}
     pb = {p for _k, _e, _t, aw in _kern.BAUM for _w, pl, _f in aw for p in pl}
+    if 'heizstab' not in set(plaetze or ()) and _kern.heizstab_puffer(G):   # HEIZSTAB_PUFFER_V1: angekreuzt, als die App ihn neben WP oder Holz noch nicht plante
+        weg.add('heizstab')
     if (set(_kern.baum(G)[0]) & pb) - weg != set(plaetze or ()) & pb:
         return A
     # was der Standort heute zeigt (Heizkurve, Netzladen, Geraete), geht vor einer aelteren Antwort: ein altes Nein naehme sonst gesetzte Werte still weg
@@ -188,12 +207,106 @@ def quelle_statt_norm(S, NM, alle=False):
     return dict(S, wahl=W, minus=minus)
 
 
+def heute_rollen(S, NM):
+    """HEUTE_BLEIBT_V1 (22.12.2026, dritter Blick des Zweitpruefers), rein: die Entities des Standorts S (standort_aus_*; NM seine Umrechnungen) -> {entity: [rolle]}; Quellen
+    statt Norm-Entity, gemessene Geraete mit []."""
+    S = quelle_statt_norm(S, NM, alle=True) or {}
+    E = {x: [] for x in S.get('geraete') or []}
+    for W in (S.get('wahl') or {}, S.get('minus') or {}):
+        for k, w in sorted(W.items()):
+            for x in liste(w):
+                if '.es_norm_' not in x and k not in E.setdefault(x, []):
+                    E[x].append(k)
+    return E
+
+
+def heute_marken(Z, HR, KAT):
+    """HEUTE_BLEIBT_V1: was heute eingerichtet ist, traegt in den Zustaenden Z 'heute' (seine Rollen). Kennt Home Assistant es gerade nicht (Integration entfernt oder noch
+    nicht geladen, Entity umbenannt), steht es wie eine Entity ohne Wert da ('heute_fehlt'): es bleibt waehlbar und vorgewaehlt, statt dass die Suche eine andere
+    an seine Stelle setzt. Aendert Z."""
+    K = KAT['eintraege']
+    for x, L in (HR or {}).items():
+        if x in Z and not Z[x].get('heute_fehlt'):
+            Z[x] = dict(Z[x], heute=list(L))
+            continue
+        e = next((K[k] for k in L if k in K), {'einheit': 'W', 'klasse': {'device_class': 'power'}} if not L else {})
+        at = dict(e.get('klasse') or {})
+        u = next(iter(e.get('zustand_aus') or ()), None) if x.startswith('sensor.') and e.get('zustand_aus') else e.get('einheit')
+        if u is not None:
+            at['unit_of_measurement'] = u
+        Z[x] = {'entity_id': x, 'state': 'unavailable', 'attributes': at, 'last_updated': None, 'heute': list(L), 'heute_fehlt': True}
+    return Z
+
+
+def norm_behalten(S, NM, Z, KAT):
+    """NORM_BEHALTEN_V1 (Zweitpruefer 22.12.2026), rein: Entwurf S; eine Umrechnung von heute (NM) bleibt, wenn der Mensch dieselbe Quelle gewaehlt hat und sie
+    gerade nichts liefert (nach einem Neustart fehlen Einheit und Attribute) -- sonst ginge mit ihr Umrechnung oder Aufschlag verloren."""
+    from copy import deepcopy
+    from . import kern as _kern
+    K, N = KAT['eintraege'], _kern._A()._norm
+    da, neu = dict(S.get('normierung') or {}), {}
+    D = {d.get('platz'): d for d in S.get('dinge') or [] if isinstance(d, dict) and d.get('platz')}
+    for k, f in (NM or {}).items():
+        e = K.get(k) or {}
+        q = f.get('quelle') if isinstance(f, dict) else None
+        d = D.get(e.get('platz'))
+        if k in da or not isinstance(q, str) or d is None or (d.get('rollen') or {}).get(e.get('feld')) != q:
+            continue
+        z = (Z or {}).get(q) or {}
+        if str(z.get('state')).lower() in ('unknown', 'unavailable', 'none', '') or f.get('reihe'):
+            neu[k] = (e['platz'], e['feld'], deepcopy(f))
+    if not neu:
+        return S
+    S = deepcopy(S)
+    D = {d.get('platz'): d for d in S['dinge'] if d.get('platz')}
+    for k, (p, fe, f) in neu.items():
+        D[p]['rollen'][fe] = N.norm_eid(k, K[k])
+        S.setdefault('normierung', {})[k] = f
+        if k in (S.get('umkehren') or []):
+            S['umkehren'] = [x for x in S['umkehren'] if x != k]
+    return S
+
+
+def kennwerte_geaendert(S, stand, antworten, leer=()):
+    """KENNWERT_WEG_V1 (Zweitpruefer 22.12.2026), rein: Entwurf S -> S mit 'kennwerte_geaendert' {platz: [kennwert]} -- was gegen heute (stand: kennwerte,
+    antworten, geaendert) anders ist oder wegfaellt. Das Uebernehmen behaelt sonst jeden Kennwert, den der Entwurf nicht nennt: ein Heizstab, der vom Puffer ins
+    Warmwasser zieht, bliebe im Plan am Puffer. leer: Angaben, die der Mensch geleert hat. Was die Antworten nicht aendern, bleibt wie heute."""
+    from copy import deepcopy
+    from . import kern as _kern
+    # die Plaetze, die es wirklich gibt: ein Puffer ohne Fuehler steht in den Antworten, aber weder am Standort noch im Entwurf
+    baum = lambda a, da: _kern.baum_kennwerte(a, set(_kern.baum(a)[0]) & set(da))
+    alt, neu, KW = baum(stand['antworten'], stand['plaetze']), baum(antworten, {d.get('platz') for d in S.get('dinge') or []}), stand['kennwerte']
+    S = deepcopy(S); W = {}
+    for d in S.get('dinge') or []:
+        p = d.get('platz')
+        if not p:
+            continue
+        H, N = KW.get(p) or {}, d.setdefault('kennwerte', {})
+        L = set(((stand.get('geaendert') or {}).get(p)) or ())
+        for k, w in H.items():
+            a_, n_ = (alt.get(p) or {}).get(k), (neu.get(p) or {}).get(k)
+            if n_ is not None and a_ == n_ and w != n_:   # dieselbe Antwort wie vorher: der Wert des Standorts gilt
+                N[k] = w
+            if (k in N and N[k] != w) or (k not in N and ((a_ is not None and n_ is None and w == a_) or '%s.%s' % (p, k) in leer)):
+                L.add(k)
+        if L:
+            W[p] = sorted(L)
+    if W:
+        S['kennwerte_geaendert'] = W
+    return S
+
+
 def fehlt_gespeichert(Q, KAT):
     """FEHLT_HIER_V1: fehlt_hier (Entwurf oder GET standort) -> set der Rollen des Katalogs, sonst leer."""
     L = (Q or {}).get('fehlt_hier') if isinstance(Q, dict) else None
     A = (Q or {}).get('antworten') if isinstance(Q, dict) else None
     L = (L if isinstance(L, list) else []) + ([x for k, w in A.items() if isinstance(k, str) and k.startswith('weg.') and isinstance(w, str) for x in w.split(',')] if isinstance(A, dict) else [])
     return {k for k in L if isinstance(k, str) and rolle_gueltig(KAT, k)[0]}
+
+
+def liste(w):
+    """Der Wert einer Rolle (Entity, Liste oder nichts) -> [entity]."""
+    return [x for x in (w if isinstance(w, list) else [w]) if isinstance(x, str) and x]
 
 
 def wahl_vor(S, Z):

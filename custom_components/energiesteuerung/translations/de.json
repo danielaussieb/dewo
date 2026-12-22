@@ -79,6 +79,10 @@
         "title": "\ud83d\udcb6 Strom: Preis und Verbrauch",
         "description": "Zahlen, die die Steuerung nicht messen kann. Ein leeres Feld hei\u00dft: nicht angegeben. In Klammern steht, was m\u00f6glich ist.\n\n{angaben}"
       },
+      "dach": {
+        "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
+        "description": "Home Assistant hat keine Solar-Prognose f\u00fcr heute und morgen. Mit diesen drei Angaben rechnet die App sie selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, flach 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n\nLeer lassen hei\u00dft: Die App plant ohne Sonnenstrom, bis du es nachtr\u00e4gst.\n\n{bisher}"
+      },
       "abschluss": {
         "title": "\u2705 Abschluss",
         "description": "{zusammenfassung}\n\n{pruefung}\n\n{hinweise}\n\n{vorzeichen}\n\n\u201eSenden\u201c speichert nur den Entwurf \u2013 an der Steuerung \u00e4ndert sich dadurch nichts. \u00dcbernommen wird er erst in einem eigenen Schritt, den du ausdr\u00fccklich ausl\u00f6st."
@@ -94,6 +98,14 @@
       "griffe_wert": {
         "title": "{titel}",
         "description": "Welcher Wert gilt, wenn die Steuerung die Einstellung stellt?\n\n{fest}\n\n{befund}"
+      },
+      "preis": {
+        "title": "\ud83d\udcb6 Strompreis",
+        "description": "**{quelle}** zeigt gerade im Mittel {mittel} ct je kWh (von {von} bis {bis}).\n\nDie App muss wissen, was du am Ende je Kilowattstunde zahlst. An der B\u00f6rse kostet der Strom allein nur einen Teil davon. Dazu kommen Netzentgelt, Steuern, Abgaben und der Aufschlag deines Anbieters. Die Summe steht im Vertrag oder auf der Rechnung.\n\nBeim Endpreis bleibt das Feld f\u00fcr den Aufschlag leer. Enth\u00e4lt der B\u00f6rsenpreis die Mehrwertsteuer schon, trage bei ihr 0 ein.\n\n{ergebnis}"
+      },
+      "richtung": {
+        "title": "\u2195\ufe0f Richtung der Werte",
+        "description": "Manche Z\u00e4hler z\u00e4hlen andersherum. Ohne Korrektur hielte die App \u00dcberschuss f\u00fcr Verbrauch.\n\n{werte}"
       }
     },
     "error": {
@@ -127,7 +139,13 @@
       "griff_ohne_erstes": "Bitte zuerst das Feld dar\u00fcber f\u00fcllen.",
       "griff_keiner": "Bitte mindestens eine Einstellung w\u00e4hlen. Gibt es keine: noch einmal auf den Knopf unten \u2013 dann stellt niemand den Akku, die Steuerung rechnet ihn nur ein.",
       "griff_null": "Diese Einstellung l\u00e4sst 0 nicht zu (siehe oben). Bitte eine andere w\u00e4hlen.",
-      "griff_ohne_wahl": "Diese Einstellung zeigt gerade keine Auswahl (siehe oben). Bitte eine andere w\u00e4hlen."
+      "griff_ohne_wahl": "Diese Einstellung zeigt gerade keine Auswahl (siehe oben). Bitte eine andere w\u00e4hlen.",
+      "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
+      "dach_fehlt": "Bitte ausf\u00fcllen \u2013 ohne diese Angabe kann die App die Fl\u00e4che nicht rechnen.",
+      "preis_aufschlag": "Ohne diesen Wert rechnet die App den Netzstrom viel zu billig. Wei\u00dft du ihn gerade nicht, dr\u00fccke unten noch einmal auf den Knopf und trage ihn sp\u00e4ter nach.",
+      "preis_ende": "Dieses Feld geh\u00f6rt zum B\u00f6rsenpreis. Bitte leer lassen \u2013 oder oben \u201eNur den B\u00f6rsenpreis\u201c w\u00e4hlen.",
+      "preis_komisch": "Das erg\u00e4be im Mittel weniger als 10 oder mehr als 100 Cent je kWh. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
+      "akku_hart": "Bitte die Gr\u00f6\u00dfe des Akkus eintragen (Datenblatt oder App des Herstellers), zum Beispiel 10."
     },
     "abort": {
       "neustart": "Auf dem Ger\u00e4t liegt schon die Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
@@ -138,7 +156,8 @@
       "discovery_kaputt": "Die App hat eine unvollst\u00e4ndige Meldung geschickt ({grund}). App neu starten; bleibt es so, ihr Protokoll ansehen.",
       "already_configured": "Die Energiesteuerung ist schon eingerichtet.",
       "already_in_progress": "Die Einrichtung l\u00e4uft schon.",
-      "entwurf_geschrieben": "Entwurf gespeichert ({dinge} Teile im Haus). An der Steuerung \u00e4ndert sich dadurch nichts \u2013 \u00fcbernommen wird er erst in einem eigenen Schritt, den du ausdr\u00fccklich ausl\u00f6st."
+      "entwurf_geschrieben": "Entwurf gespeichert ({dinge} Teile im Haus). An der Steuerung \u00e4ndert sich dadurch nichts \u2013 \u00fcbernommen wird er erst in einem eigenen Schritt, den du ausdr\u00fccklich ausl\u00f6st.",
+      "app_antwortet_nicht": "Die App antwortet gerade nicht. Ohne sie st\u00fcnden hier Vorgaben statt deiner heutigen Einstellungen. Bitte in einer Minute noch einmal versuchen, sonst die App neu starten."
     }
   },
   "entity": {
@@ -421,12 +440,16 @@
         "menu_options": {
           "anlage_wert": "\ud83d\udd01 Sensor austauschen",
           "anlage_angaben": "\ud83d\udd22 Angaben zum Haus",
-          "anlage_teil": "\ud83e\udde9 Teil hinzuf\u00fcgen oder \u00e4ndern"
+          "anlage_dach": "\u2600\ufe0f Solarmodule",
+          "anlage_teil": "\ud83e\udde9 Teil hinzuf\u00fcgen oder \u00e4ndern",
+          "anlage_schalten": "\ud83c\udf9b\ufe0f Wer schaltet was"
         },
         "menu_option_descriptions": {
           "anlage_wert": "Ein Messwert kommt k\u00fcnftig von einem anderen Sensor",
           "anlage_angaben": "Strompreis, Verbrauch, Warmwasser und andere Zahlen",
-          "anlage_teil": "Zum Beispiel W\u00e4rmepumpe, Akku, Wallbox \u2013 oder wie das Warmwasser warm wird und wer ein Ger\u00e4t stellt"
+          "anlage_dach": "Leistung, Neigung und Richtung \u2013 f\u00fcr die eigene Solar-Prognose der App",
+          "anlage_teil": "Zum Beispiel W\u00e4rmepumpe, Akku, Wallbox \u2013 oder wie das Warmwasser warm wird",
+          "anlage_schalten": "W\u00e4rmepumpe, Heizkurve, Akku, Wallbox \u2013 oder eine Steuerbox des Netzbetreibers"
         }
       },
       "anlage_wert": {
@@ -455,6 +478,10 @@
         "title": "Angaben zum Haus",
         "description": "Die Zahlen, die die Einrichtung abfragt. Leer lassen hei\u00dft: bleibt, wie es ist. Jede Zahl wird gepr\u00fcft.\n\nNoch ohne Angabe:\n{ohne}"
       },
+      "anlage_dach": {
+        "title": "\u2600\ufe0f Solarmodule: Fl\u00e4che {nr}",
+        "description": "Home Assistant hat keine Solar-Prognose f\u00fcr heute und morgen. Mit diesen drei Angaben rechnet die App sie selbst aus dem Wetter. Zeigen deine Module in verschiedene Richtungen, trage jede Fl\u00e4che einzeln ein (h\u00f6chstens {max}).\n\n- **Leistung:** steht auf der Rechnung, zum Beispiel 9,8 kWp. Ein Balkonkraftwerk mit 800 Watt hat 0,8 kWp.\n- **Neigung:** normales Hausdach 30 bis 45, flach 0, an der Wand oder am Gel\u00e4nder 90.\n- **Himmelsrichtung:** wohin die Module schauen.\n\nEine Fl\u00e4che ganz leeren hei\u00dft: Es gibt sie nicht.\n\n{bisher}"
+      },
       "aus": {
         "title": "Ger\u00e4te schalten gerade selbst",
         "description": "Diese Ger\u00e4te schalten gerade selbst: {geraete}.\n\nEin neuer Messwert oder Standort kann ihre Regeln ver\u00e4ndern. Darum m\u00fcssen sie daf\u00fcr kurz aus. Mit Ja schaltet die Steuerung sie aus, macht die \u00c4nderung und fragt danach, welche wieder an sollen.",
@@ -463,6 +490,21 @@
       "wieder": {
         "title": "Wieder einschalten?",
         "description": "Die \u00c4nderung ist gespeichert. Diese Ger\u00e4te hast du daf\u00fcr ausgeschaltet. Angehakt hei\u00dft: wieder einschalten (die Steuerung pr\u00fcft jedes Ger\u00e4t)."
+      },
+      "anlage_schalten": {
+        "title": "Wer schaltet was?",
+        "description": "W\u00e4hle, was sich \u00e4ndert. Danach fragt \u201eNeu konfigurieren\u201c nur das. Ein neuer Schaltweg plant zuerst nur; schalten darf er nach bestandener Pr\u00fcfung.",
+        "data": {
+          "teil": "Was \u00e4ndert sich?"
+        }
+      },
+      "anlage_preis": {
+        "title": "\ud83d\udcb6 Strompreis",
+        "description": "**{quelle}** zeigt gerade im Mittel {mittel} ct je kWh (von {von} bis {bis}).\n\nDie App muss wissen, was du am Ende je Kilowattstunde zahlst. An der B\u00f6rse kostet der Strom allein nur einen Teil davon. Dazu kommen Netzentgelt, Steuern, Abgaben und der Aufschlag deines Anbieters. Die Summe steht im Vertrag oder auf der Rechnung.\n\nBeim Endpreis bleibt das Feld f\u00fcr den Aufschlag leer. Enth\u00e4lt der B\u00f6rsenpreis die Mehrwertsteuer schon, trage bei ihr 0 ein.\n\n{ergebnis}"
+      },
+      "anlage_richtung": {
+        "title": "\u2195\ufe0f Richtung der Werte",
+        "description": "Manche Z\u00e4hler z\u00e4hlen andersherum. Ohne Korrektur hielte die App \u00dcberschuss f\u00fcr Verbrauch.\n\n{werte}"
       }
     },
     "progress": {
@@ -485,7 +527,13 @@
       "anlage_hart": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen.",
       "anlage_weich": "Bitte pr\u00fcfen (siehe oben). Passt es trotzdem, dieselbe Wahl noch einmal best\u00e4tigen.",
       "nur_eines": "Bitte nur eine der beiden Angaben zum Verbrauch eintragen.",
-      "vorrang": "Gilt nicht, solange die Angabe dar\u00fcber eingetragen ist \u2013 bitte dort \u00e4ndern."
+      "vorrang": "Gilt nicht, solange die Angabe dar\u00fcber eingetragen ist \u2013 bitte dort \u00e4ndern.",
+      "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
+      "dach_fehlt": "Bitte ausf\u00fcllen \u2013 ohne diese Angabe kann die App die Fl\u00e4che nicht rechnen.",
+      "preis_aufschlag": "Ohne diesen Wert rechnet die App den Netzstrom viel zu billig. Wei\u00dft du ihn gerade nicht, dr\u00fccke unten noch einmal auf den Knopf und trage ihn sp\u00e4ter nach.",
+      "preis_ende": "Dieses Feld geh\u00f6rt zum B\u00f6rsenpreis. Bitte leer lassen \u2013 oder oben \u201eNur den B\u00f6rsenpreis\u201c w\u00e4hlen.",
+      "preis_komisch": "Das erg\u00e4be im Mittel weniger als 10 oder mehr als 100 Cent je kWh. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
+      "pflicht_leer": "Noch leer. Noch einmal auf den Knopf unten l\u00e4sst ihn leer."
     },
     "abort": {
       "erledigt": "{text}",

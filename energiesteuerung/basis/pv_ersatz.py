@@ -12,16 +12,16 @@ sensor.es_pv_ersatz ins Lesetor; dessen Attribut wh_period hat die Form, die bas
 Der Verteiler kappt Schnee an der Quelle (vt_10 schnee_anwenden) -- hier also nie ein Schnee-Abschlag (sonst doppelt).
 Ausrichtung als Kompass (90 Ost, 180 Sued, 270 West); Open-Meteo zaehlt 0 = Sued, -90 = Ost, 90 = West -> azimut = kompass - 180.
 
-Kennwerte am Ding pv (Katalog, Einrichtung fragt nur ohne Prognose-Dienst): dach1_kwp .. dach3_kwp, dach1_neigung_grad .., dach1_richtung_grad ..,
-pv_verlust_pct (Vorgabe 14), pv_wr_kw (optional, Kappung). Ein Dach zaehlt, wenn sein kWp gesetzt ist; Neigung/Richtung fehlen -> Befund.
+Kennwerte am Ding pv (Katalog, Einrichtung fragt nur ohne Prognose-Dienst): dach1_kwp .. dach6_kwp, dach1_neigung_grad .., dach1_richtung_grad ..,
+pv_verlust_pct (Vorgabe 14), pv_wr_kw (optional, Kappung). Ein Dach zaehlt, wenn sein kWp gesetzt und nicht 0 ist; Neigung/Richtung fehlen -> Befund.
 Nur Standardbibliothek, rein (keine Uhr ausser Argument, kein Netz). zustand() wirft nie.
 """
 import datetime as _dt
 import math
 
-FASSUNG = 'PV_ERSATZ_V1'
+FASSUNG = 'PV_ERSATZ_V2'
 EID = 'sensor.es_pv_ersatz'
-DAECHER = 3
+DAECHER = 6   # PV_ERSATZ_V2 (21.12.2026): sechs statt drei -- Haeuser mit Ost/West/Sued, Garage und Gaube; je Dach eine Abfrage je Stunde
 VERLUST_VORGABE_PCT = 14.0   # Leitungen, Wechselrichter, Verschmutzung, Fehlanpassung: PVGIS-Vorgabe fuer kristalline Module
 GAMMA = -0.0037              # Leistungs-Temperaturkoeffizient je K (kristallines Si, typisch -0,35..-0,40 %/K)
 ZELLE_K_JE_W = 0.03          # Zelle ueber Luft je W/m2 (NOCT-Naeherung: 800 W/m2 -> +24 K)
@@ -45,7 +45,7 @@ def daecher(kennwerte):
     D, B = [], []
     for i in range(1, DAECHER + 1):
         kwp = _zahl(k.get('dach%d_kwp' % i))
-        if kwp is None:
+        if kwp is None or kwp == 0:   # 0 = die Einrichtung hat diese Flaeche entfernt (DACH_FRAGE_V1)
             continue
         ng, ri = _zahl(k.get('dach%d_neigung_grad' % i)), _zahl(k.get('dach%d_richtung_grad' % i))
         if not 0 < kwp <= 1000:
@@ -167,6 +167,7 @@ def selbsttest():
     # Gegenproben
     ck(zustand({1: om()}, {'dach1_kwp': 10, 'dach1_richtung_grad': 180}, jetzt, tz)['state'] == 'unavailable', 'Neigung fehlt -> unavailable')
     ck(zustand({1: om()}, {}, jetzt, tz)['state'] == 'unavailable', 'ohne Dach -> unavailable')
+    ck(zustand({1: om()}, dict(K2, dach2_kwp=0), jetzt, tz)['attributes'].get('daecher') == 1 and daecher({'dach1_kwp': 0}) == ([], []), 'kWp 0 -> diese Flaeche gibt es nicht, kein Befund')
     ck(zustand({1: om()}, K2, jetzt, tz)['state'] == 'unavailable', 'ein Dach ohne Antwort -> keine Teil-Prognose')
     ck(zustand({1: ValueError('x')}, K, jetzt, tz)['state'] == 'unavailable', 'Abruf gescheitert -> unavailable')
     kap = om()

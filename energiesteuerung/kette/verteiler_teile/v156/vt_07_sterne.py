@@ -338,6 +338,8 @@ def sterne(E, out_a, out_s, jetzt, ger=None, profil_pfad=PROFIL_PFAD, H=None):
         res = (ger or {}).get('geraete') or {}
         geb = E.get('buchung') or {}
         namen = [g for g in sorted(pr) if not pr[g].get('fehler')]
+        if not namen and not pr and not os.path.exists(profil_pfad) and ohne_vorlage_eids():   # REGLER_OHNE_HELFER_V1 (V156): an einem neuen Standort ist noch nichts gelernt -- kein Fehler
+            return {'status': 'AUS: noch kein Geraeteprofil gelernt'}
         if not namen:
             raise RuntimeError('kein Geraeteprofil')
         gr = E.get('_ger_reihe')   # die Reihen der Geraete-Zeilen (geraete(): verlaengert, Angemeldete abgezogen) -- eine Wahrheit

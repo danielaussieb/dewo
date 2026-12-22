@@ -13,8 +13,8 @@ Griffe (schalten.griffe {griff: [setzung]}):
   anheben   Wort frei (Pflicht)       die Waermepumpe heizt mehr: Heizkurve verschieben, Soll anheben, Betriebsart Komfort, Anforderung an ...
   sperren   Wort gesperrt (optional)  die Waermepumpe heizt nicht: Betriebsart Standby/Aus, Anforderung aus; ohne Griff gilt gesperrt wie normal
 Eine Setzung: {entity, wert} (fester Wert: Zahl an number/input_number/climate/water_heater, Option an select/input_select, on|off an
-switch/input_boolean) oder {entity, plus: K} (nur an einer Zahl: Grundwert + K, abgerundet auf den Schritt der Entity, gegen ihr min/max --
-darueber: abgelehnt, nie gekappt). climate und water_heater stellen die Soll-Temperatur (Attribut temperature, Dienst set_temperature).
+switch/input_boolean) oder {entity, plus: K} (nur an einer Zahl: Grundwert + K, abgerundet auf den Schritt der Entity; ragt
+das ueber ihr min/max, gilt der letzte Schritt davor (WP_GRENZE_V1), steht sie schon dort: abgelehnt; ein fester wert ausserhalb: abgelehnt). climate und water_heater stellen die Soll-Temperatur (Attribut temperature, Dienst set_temperature).
 Woerter des Stellwegs sg_ready (wie TREIBER_HA_V3 SgReadyGeraet, fuer den Kontakt gebaut):
   frei      -> anheben. Zusaetze: netz_erlaubt (True = kein Netz-Stopp), schwelle_w (Start nur bei gemessener Einspeisung >= schwelle_w; ohne
                nur ohne Netzbezug ueber STOPP_NETZ_W), gilt_bis (danach normal, kein neuer Start), anhebung (Auskunft), stopp_akku_zuerst (nur
@@ -67,6 +67,7 @@ WAECHTER_WP = 'WP_SCHUTZ_V1'
 ANGEHOBEN_GENAU = True   # ANGEHOBEN_GENAU_V1 (Zweitpruefer 20.12.): angehoben nur mit dem Wert von anheben. Rueckweg: sed -i 's/^ANGEHOBEN_GENAU = True/ANGEHOBEN_GENAU = False/' basis/wp_ha.py
 ROLLEN = (('netz', 'netz.w'),)
 TOL = 1e-6
+WP_GRENZE = True   # WP_GRENZE_V1 (22.12.2026): plus geht hoechstens bis an die Grenze des Geraets. Rueckweg: sed -i 's/^WP_GRENZE = True/WP_GRENZE = False/' basis/wp_ha.py -> ragt es darueber, wird abgelehnt
 
 
 def ist_wp_ha(g):
@@ -143,7 +144,8 @@ def kann(g):
 
 def soll_werte(G, griff, W, basis):
     """-> (ziele {entity: wert}, reihe [entity], fehler|None) fuer einen Griff. Rein. basis {entity: Grundwert} (der Merker; fehlt er, gilt der
-    Wert jetzt). plus: Grundwert + K, abgerundet auf den Schritt (zur Grundwert-Seite hin), gegen min/max -- darueber abgelehnt."""
+    Wert jetzt). plus: Grundwert + K, abgerundet auf den Schritt (zur Grundwert-Seite hin), WP_GRENZE_V1 (22.12.2026, Heizkurve
+    -5 bis 5 auf -1: minus 5 lehnte die Sperre ganz ab): ueber min/max hinaus nur bis zum letzten Schritt davor; ohne Platz fuer einen Schritt abgelehnt."""
     if griff not in G:
         return {}, [], 'Faehigkeit %s fehlt am Geraet (kann: %s)' % (griff, ', '.join(x for x in GRIFFE if x in G) or 'nichts')
     Z, R = {}, []
@@ -158,9 +160,17 @@ def soll_werte(G, griff, W, basis):
             st = st if st > 0 else 1.0
             k = float(s['plus']) / st
             k = math.floor(k + 1e-9) if k > 0 else math.ceil(k - 1e-9)
-            v = round(b + k * st, 6)
             if k == 0:
                 return {}, [], '%s: plus %s kleiner als der Schritt %s' % (eid, s['plus'], st)
+            if WP_GRENZE and k > 0 and hi is not None and b + k * st > hi + TOL:
+                k = math.floor((hi - b) / st + 1e-9)
+                if k <= 0:
+                    return {}, [], '%s: steht mit %s schon am Maximum %s' % (eid, b, hi)
+            elif WP_GRENZE and k < 0 and lo is not None and b + k * st < lo - TOL:
+                k = math.ceil((lo - b) / st - 1e-9)
+                if k >= 0:
+                    return {}, [], '%s: steht mit %s schon am Minimum %s' % (eid, b, lo)
+            v = round(b + k * st, 6)
         elif domain_art(eid) == 'zahl':
             v = _zahl(s['wert'])
             lo, hi, _st = _grenzen(W, eid)
@@ -292,20 +302,28 @@ def _teil_klasse():
                 return 0.0
             return max(0.0, ls + self._min_lauf_s() - self.uhr())
 
+        def _gesperrter_wert(self, eid, basis):
+            """der Wert, den der Griff sperren an dieser Entity stellt, oder None"""
+            G = {'sperren': [s for s in self.G.get('sperren') or [] if s['entity'] == eid]}
+            return soll_werte(G, 'sperren', self._werte, {eid: basis})[0].get(eid)
+
         def _angehoben(self, zustand):
             """steht ein Wert des Griffs anheben, den wir geschrieben haben (nicht der Grundwert)? ANGEHOBEN_GENAU_V1 (Zweitpruefer): nur der Wert, den
             anheben dort stellt -- steht dieselbe Entity auch in sperren, ist ihr gesperrter Wert keine Anhebung (sonst liefe ein Start bei Netzbezug
-            an der Start-Sperre vorbei). Ist der Wert von anheben nicht rechenbar, zaehlt eine Entity, die auch sperren stellt, nie."""
+            an der Start-Sperre vorbei). Bei plus zaehlt jeder geschriebene Wert zwischen Grundwert und Grundwert + plus (die Grenze des Geraets kann sich aendern),
+            ausser dem, den sperren dort stellt (Grundwert 38, plus 5, gesperrt fest 40)."""
             M = zustand.get('g_akku') if isinstance(zustand.get('g_akku'), dict) else {}
-            Z, _r, f = soll_werte(self.G, 'anheben', self._werte, self.basis_kanal(zustand)) if ANGEHOBEN_GENAU else ({}, [], 'aus')
-            sp = set(z_['entity'] for z_ in (self.G.get('sperren') or []))
             for s in self.G.get('anheben') or []:
                 m = M.get(s['entity'])
                 if isinstance(m, dict) and m.get('geschrieben') is not None and not _gleich(m.get('geschrieben'), m.get('basis')) \
                         and _gleich(ak.ist_wert(self._werte, s['entity']), m.get('geschrieben')):
                     if not ANGEHOBEN_GENAU:
                         return True
-                    if (not f and s['entity'] in Z and _gleich(m.get('geschrieben'), Z[s['entity']])) or (f and s['entity'] not in sp):
+                    if 'plus' in s:   # WP_GRENZE_V1: gekappt an der Grenze, und die kann sich seither verschoben haben -- zwischen Grundwert und Grundwert + plus
+                        g, b, k = _zahl(m.get('geschrieben')), _zahl(m.get('basis')), _zahl(s['plus'])
+                        if None not in (g, b, k) and (b < g <= b + k + TOL if k > 0 else b + k - TOL <= g < b) and not _gleich(g, self._gesperrter_wert(s['entity'], b)):
+                            return True
+                    elif _gleich(m.get('geschrieben'), s.get('wert')):
                         return True
             return False
 
@@ -678,7 +696,12 @@ def selbsttest(mut=None):
     chk('plus 1,2 bei Schritt 0,5 -> 1,0 (abgerundet) -> 22', soll_werte(Gs, 'anheben', Wz, {})[0] == {'climate.t_wp': 22.0})
     Gn = {'anheben': [{'entity': 'climate.t_wp', 'plus': -2.7}]}
     chk('plus -2,7 -> -2,5 (zum Grundwert hin) -> 18,5', soll_werte(Gn, 'anheben', Wz, {})[0] == {'climate.t_wp': 18.5})
-    chk('plus 10 ueber max_temp 30 -> abgelehnt, nie gekappt', 'Maximum' in str(soll_werte({'anheben': [{'entity': 'climate.t_wp', 'plus': 10}]}, 'anheben', Wz, {})[2]))
+    chk('fester Wert 40 ueber max_temp 30 -> abgelehnt', 'Maximum' in str(soll_werte({'anheben': [{'entity': 'climate.t_wp', 'wert': 40}]}, 'anheben', Wz, {})[2]))
+    kurve = lambda st, plus, schritt=1, b=None: soll_werte({'sperren': [{'entity': 'number.k', 'plus': plus}]}, 'sperren', {'number.k': {'state': str(st), 'attributes': {'min': -5, 'max': 5, 'step': schritt}}}, b or {})
+    chk('WP_GRENZE_V1: Heizkurve -5 bis 5 auf -1, minus 5 -> -5; auf 3, plus 3 -> 5; auf 0 -> -5', [kurve(-1, -5)[0], kurve(3, 3)[0], kurve(0, -5)[0]] == [{'number.k': -5.0}, {'number.k': 5.0}, {'number.k': -5.0}])
+    chk('WP_GRENZE_V1: der Schritt der Entity gilt auch an der Grenze (0,5 -> 4,5 bzw. -4,5)', [kurve(0.5, 9, 2)[0], kurve(-0.5, -9, 2)[0]] == [{'number.k': 4.5}, {'number.k': -4.5}])
+    chk('WP_GRENZE_V1: schon an der Grenze -> abgelehnt', 'Maximum' in str(kurve(5, 3)[2]) and 'Minimum' in str(kurve(-5, -5)[2]) and 'Maximum' in str(kurve(4.5, 3)[2]))
+    chk('WP_GRENZE_V1: vom Grundwert gerechnet, nicht vom gesperrten Wert', kurve(-5, -5, b={'number.k': -1})[0] == {'number.k': -5.0})
     chk('plus 0,3 unter dem Schritt -> abgelehnt', 'Schritt' in str(soll_werte({'anheben': [{'entity': 'climate.t_wp', 'plus': 0.3}]}, 'anheben', Wz, {})[2]))
     chk('Option, die es nicht gibt -> abgelehnt', 'Option' in str(soll_werte({'sperren': [{'entity': 'select.t_modus', 'wert': 'aus'}]}, 'sperren', Wz, {})[2]))
     Wk = dict(Wz)
@@ -880,6 +903,18 @@ def selbsttest(mut=None):
         frisch()
         e = lauf_('normal', geraet=gs)
         chk('ANGEHOBEN_GENAU_V1: normal nach gesperrt ohne Mindestlauf -> Grundwert 21 (%s)' % e['status'], T('climate.t_wp') == 21.0)
+        dv = WpHaTeil(h, g, 'sg_ready', uhr=h.uhr, schlaf=h.schlaf, mono=h.uhr, motor_ordner=mo)
+
+        def steht(gesch, setz, grund=45.0, ist=None, zu=None):
+            dv.G = {'anheben': [dict(setz, entity='number.k')], 'sperren': [dict(zu or {'plus': -5}, entity='number.k')]}
+            dv._werte = {'number.k': {'state': str(gesch if ist is None else ist), 'attributes': {'min': 20, 'max': 47, 'step': 1}}}
+            return dv._angehoben({'g_akku': {'number.k': {'geschrieben': gesch, 'basis': grund}}})
+        chk('WP_GRENZE_V1: gehoben bis 48, danach max 47 -> bleibt eine Anhebung (sonst griffe der Netz-Stopp nicht)', steht(48.0, {'plus': 5}) and steht(50.0, {'plus': 5}) and steht(41.0, {'plus': -5}))
+        chk('WP_GRENZE_V1: gesperrter Wert, Grundwert, mehr als plus und Hand sind keine', not any([steht(40.0, {'plus': 5}), steht(45.0, {'plus': 5}), steht(51.0, {'plus': 5}), steht(48.0, {'plus': 5}, ist=49), steht(39.0, {'plus': -5}), steht(46.0, {'plus': -5})]))
+        chk('ANGEHOBEN_GENAU_V1: gesperrt fest 40, Grundwert 38, plus 5 -> 40 ist gesperrt, 41 und 43 sind angehoben (auch andersherum und mit sperren plus)', not steht(40.0, {'plus': 5}, 38.0, zu={'wert': 40})
+            and steht(41.0, {'plus': 5}, 38.0, zu={'wert': 40}) and steht(43.0, {'plus': 5}, 38.0, zu={'wert': 40}) and not steht(40.0, {'plus': -5}, 42.0, zu={'wert': 40})
+            and not steht(40.0, {'plus': 5}, 38.0, zu={'plus': 2}) and steht(43.0, {'plus': 5}, 38.0, zu={'plus': 2}))
+        chk('ANGEHOBEN_GENAU_V1: fester Wert von anheben', steht(46.0, {'wert': 46}) and not steht(40.0, {'wert': 46}))
         h.setze('sensor.t_netz', -800, unit_of_measurement='W')
         n = len(h.log)
         e = lauf_('frei', {'netz_erlaubt': True}, scharf=False)
@@ -909,6 +944,17 @@ def mutanten():
     M = [('plus aufgerundet', 'k = math.floor(k + 1e-9) if k > 0 else math.ceil(k - 1e-9)', 'k = math.ceil(k - 1e-9) if k > 0 else math.floor(k + 1e-9)'),
          ('plus vom Wert jetzt', "            b = _zahl((basis or {}).get(eid))\n", "            b = None\n"),
          ('Kappen statt Ablehnen', "            return {}, [], '%s: %s ueber dem Maximum %s' % (eid, v, hi)", "            v = hi"),
+         ('Anhebung an der alten Grenze', "(b < g <= b + k + TOL if k > 0 else b + k - TOL <= g < b)", "g == b + k"),
+         ('gesperrter Wert als Anhebung', "(b < g <= b + k + TOL if k > 0 else b + k - TOL <= g < b)", "True"),
+         ('gesperrter Wert zwischen Grundwert und plus', " and not _gleich(g, self._gesperrter_wert(s['entity'], b)):", ":"),
+         ('Anhebung nach unten', "(b < g <= b + k + TOL if k > 0 else b + k - TOL <= g < b)", "b < g <= b + abs(k)"),
+         ('fester Wert egal', "                    elif _gleich(m.get('geschrieben'), s.get('wert')):", "                    else:"),
+         ('Grenze oben', "            if WP_GRENZE and k > 0 and hi", "            if False and hi"),
+         ('Grenze unten', "            elif WP_GRENZE and k < 0 and lo", "            elif False and lo"),
+         ('Schritt an der Grenze', "                k = math.floor((hi - b) / st + 1e-9)", "                k = (hi - b) / st"),
+         ('Schritt an der unteren Grenze', "                k = math.ceil((lo - b) / st - 1e-9)", "                k = (lo - b) / st"),
+         ('schon oben', "                if k <= 0:", "                if False:"),
+         ('schon unten', "                if k >= 0:", "                if False:"),
          ('Netz-Stopp aus', "            if self._netz_faellig:\n                return True, self._netz_faellig", "            if False:\n                return True, self._netz_faellig"),
          ('Netz-Dauer 0', "                                      if t - seit >= STOPP_NETZ_DAUER_S else None)", "                                      if True else None)"),
          ('toter Netzwert gilt als 0', "            self._netz_faellig = 'Netzleistung nicht lesbar (%s) -- toter Wert gilt nie als 0' % gn", "            self._netz_faellig = None"),

@@ -100,7 +100,7 @@ STEHVERLUST_KWH_H = 0.71   # STAND 1.2, Anker bei 55-57 C
 MIN_VERD_WAERME = 60       # V4: unter 2 h Verdichterzeit misst der Dreiklang Schichtung, keine Energie (23.09.: 32 min -> 'x12,0')
 KERN_PFAD = '~/modell/parameter.json'   # V7: K_STEH und Hauskreis aus dem Kern (modell.py, Div. 264)
 K_STEH_GRENZEN, HK_GRENZEN = (0.005, 0.05), (0.05, 10.0)   # V7: dieselben Schranken wie der Kern (modell.py HK)
-T_ZAEHL_C, KWH_JE_K, T_BEZUG_C = 23.0, 4.641, 20.0          # V7: T_mittel = 23 + kWh/4,641, Bezug 20 C (FORTSCHREIBUNG 2.3)
+T_ZAEHL_C, KWH_JE_K, T_BEZUG_C = 23.0, 4.641 * basis_anlage.puffer_faktor(), 20.0   # V7: T_mittel = 23 + kWh/4,641, Bezug 20 C (FORTSCHREIBUNG 2.3); PUFFER_LITER_V1: x Groesse des Puffers (Angabe volumen_l, sonst genau 1)
 
 E_SG4 = _rolle('wp.sg4')
 E_VERD = _rolle('wp.verdichter')
@@ -119,7 +119,6 @@ E_SGST = _rolle('wp.sg_zustand')
 E_DREI = _rolle('puffer.inhalt_kwh')
 E_DECKE = _rolle('regler.wp_puffer_stopp_kwh')
 E_RESERVE = _rolle('regler.wp_akku_reserve')
-E_KAP = _rolle('regler.byd_kapazitaet_nutzbar')
 E_VT = _rolle('aus.verteiler')
 E_RL = _rolle('wp.ruecklauf_c')
 E_PEL = _rolle('wp.leistung_gemessen_w')
@@ -712,7 +711,7 @@ def rechne(ha, jetzt, alt):
         c = ha.get('/api/config', timeout=20); ort = (float(c['latitude']), float(c['longitude']))
     except Exception as e:
         ort = None; fehler.append('Ort: %s' % e)
-    kap = zahl(ha.state(E_KAP).get('state'))
+    kap = basis_anlage.akku_kap(lambda e: zahl(ha.state(e).get('state')))   # REGLER_ANGABE_V1: Angabe des Standorts > Regler
     kh = kern_heizkreis_lesen(KERN_PFAD)   # V7: einmal je Lauf
     bekannt = bekannt_aus(alt)
     neu = []

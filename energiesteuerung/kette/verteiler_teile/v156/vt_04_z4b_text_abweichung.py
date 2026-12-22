@@ -33,6 +33,14 @@ def platz_besetzt(p_):
         return True
 
 
+def _z4b_fremd(e):
+    """AKKU_RESERVE_FREMD_V1 (V156): fehlt etwas, das nur der Referenzstandort hat? Home Assistant kennt es nicht (HTTP 404) UND der Standort erklaert seine Akku-Vorlagen als fehlend. Wirft nie."""
+    try:
+        return bool(_REGLER_OHNE and 'HTTP 404' in str(e) and ohne_vorlage_eids() & {ent(k_) for k_ in _REGLER_MARKE['akku']})
+    except Exception:
+        return False
+
+
 def lese_z4b(ha, E):
     """V17: was byd_manager gerade tut, dazu die Marge. Wirft NIE; fehlt etwas, steht es im z4b_status (AUSFALL)."""
     z = {'status': 'OK', 'byd': None, 'band': None, 'ladefaktor': None}
@@ -48,11 +56,12 @@ def lese_z4b(ha, E):
                         'fenster_art': (ba.get('fenster') or {}).get('art') if isinstance(ba.get('fenster'), dict) else None}   # NETZLADEN_GLATT_V1: laedt er gerade aus dem Netz?
         except Exception as e:
             z['status'] = ('AUSFALL: byd_manager nicht lesbar (%s)' % e)[:200]
+            if _z4b_fremd(e): z['status'] = 'OK: kein eigener Akku-Manager an diesem Standort'   # AKKU_RESERVE_FREMD_V1 (V156): der Treiber der App folgt den Viertel-Wuenschen selbst
     for k, eid in (('band', ent('regler.pv_guete_p25')),):   # LADEFAKTOR_FEST_V1 (V109, Div. 350): den Helfer input_number.byd_ladefaktor gibt es in HA nicht -- gelesen wurde nie ein Wert; z['ladefaktor'] bleibt None, z4b_marge nimmt dann wie bisher 1,3
         try:
             z[k] = float(ha.state(eid)['state'])
-        except Exception:
-            z[k] = None
+        except Exception as e_b:
+            z[k] = Z4_PV_FAKTOR if _z4b_fremd(e_b) else None   # AKKU_RESERVE_FREMD_V1 (V156): den Regler gibt es nur am Referenzstandort -- dieselbe Vorsicht (25 % der Tage liegen darunter), sonst rechnete die Reserve nie
     E['z4b_in'] = z
     return z
 
@@ -732,7 +741,7 @@ _KLAR = [
     (r'^Ziel unten erreicht \(([\d.]+) >= ([\d.]+) C\)$', lambda m: 'Puffer unten am Ziel (%s \u00b0C)' % _k(m.group(1))),
     (r'^Puffer ueber Startrahmen ([\d.]+) kWh$', lambda m: 'Puffer \u00fcber dem Startrahmen (%s kWh)' % _k(m.group(1), 0)),
     (r'^Startrahmen live: Dreiklang ([\d.]+) >= ([\d.]+) kWh$', lambda m: 'Puffer \u00fcber dem Startrahmen (%s von %s kWh)' % (_k(m.group(1), 0), _k(m.group(2), 0))),
-    (r'^Platz bis Ziel ([\d.]+) kWh < ([\d.]+)', lambda m: 'Puffer fast voll: %s kWh Platz, ein Lauf lohnt erst ab %s kWh' % (_k(m.group(1)), _k(m.group(2), 0))),
+    (r'^Platz bis Ziel ([\d.]+) kWh < ([\d.]+)', lambda m: ('Puffer fast voll' if '.' not in m.group(2) else 'Puffer noch nicht leer genug') + ': %s kWh Platz, ein Lauf lohnt erst ab %s kWh' % (_k(m.group(1)), _k(m.group(2), 1 if '.' in m.group(2) else 0))),
     (r'^unten ([\d.]+) C > Startschranke ([\d.]+) C', lambda m: 'Puffer unten noch zu warm (%s \u00b0C, Start erst ab %s \u00b0C)' % (_k(m.group(1)), _k(m.group(2), 0))),
     (r'^Pause < 30 min$', lambda m: 'Pause nach dem letzten Lauf (30 min)'),
     (r'^Optimierer: nicht jetzt \(Lauf endet\)$', lambda m: 'Lauf endet, sp\u00e4ter g\u00fcnstiger'),
@@ -751,6 +760,10 @@ _KLAR = [
     (r'^Peak: wartet auf die Mittagsspitze ab (\d\d:\d\d) \(Lauf ~(\d+) min, spaetestens (\d\d:\d\d)\)$',   # WP_PEAK_V1
      lambda m: 'wartet auf die Mittagssonne ab %s \u2013 der Lauf (~%s h) passt auch vorsichtig gerechnet, sp\u00e4testens Start %s' % (m.group(1), _k(int(m.group(2)) / 60.0), m.group(3))),
     (r'^kein Ueberschuss und Akku am Floor$', lambda m: 'kein PV-\u00dcberschuss, Akku an der Untergrenze'),
+    (r'^kein Ueberschuss$', lambda m: 'kein PV-\u00dcberschuss'),   # OHNE_AKKU_TEXT_V1 (V156)
+    (r'^Ueberschuss ([\d.]+) reicht nicht fuer ([\d.]+) kW$', lambda m: 'zu wenig PV-\u00dcberschuss: %s kW, die WP braucht %s kW' % (_k(m.group(1)), _k(m.group(2)))),
+    (r'^Ueberschuss reicht nicht fuer einen Mindestlauf$', lambda m: 'der PV-\u00dcberschuss h\u00e4lt keinen Mindestlauf durch'),
+    (r'^Holzfeuer laedt den Puffer$', lambda m: 'das Holzfeuer l\u00e4dt den Puffer'),   # WP_NEBEN_HOLZ_V1 (V156)
     (r'^kein Ueberschuss, Tier 2 leer', lambda m: 'kein PV-\u00dcberschuss, und den Akku braucht das Haus bis zum n\u00e4chsten Vollladen'),
     (r'^Ueberschuss ([\d.]+) \+ Tier 2 ([\d.]+) kWh reichen nicht fuer ([\d.]+) kW$',
      lambda m: 'zu wenig: %s kW PV-\u00dcberschuss und %s kWh %s reichen nicht f\u00fcr %s kW' % (_k(m.group(1)), _k(m.group(2)), _FREI, _k(m.group(3)))),
@@ -758,6 +771,10 @@ _KLAR = [
      lambda m: 'Akku reicht nicht f\u00fcr 30 min Lauf (%s kWh n\u00f6tig, %s kWh %s)' % (_k(m.group(1), 2), _k(m.group(2), 2), _FREI)),
     (r'^Aufnahme nicht ohne Netz deckbar$', lambda m: 'ginge nur mit Netzstrom'),
     (r'^Holz aus: Pflicht-Lauf aus dem Netz \(([\d.]+) ct\)$', lambda m: 'Holz aus: die WP heizt aus dem Netz (%s ct/kWh)' % _k(m.group(1))),   # NETZ_WP_V1
+    (r'^Tier 2 wartet auf Tier 1 ab (.+?) \(Warmwasser reicht bis dahin\)$', lambda m: 'wartet auf Sonne ab %s, das Warmwasser reicht bis dahin' % _ab_zeit(m.group(1))),   # WW_AUS_PUFFER_V1 (V156)
+    (r'^Warmwasser warm genug$', lambda m: 'Warmwasser warm genug'),   # WW_AUS_PUFFER_V1 (V156)
+    (r'^Warmwasser fehlt ([\d.]+) kWh, ein Lauf lohnt ab ([\d.]+)$', lambda m: 'Warmwasser noch nicht leer genug: %s kWh fehlen, ein Lauf lohnt erst ab %s kWh' % (_k(m.group(1)), _k(m.group(2)))),
+    (r'^Warmwasser: Lauf aus dem Netz \(([\d.]+) ct\)$', lambda m: 'Warmwasser: die WP l\u00e4uft daf\u00fcr aus dem Netz (%s ct/kWh)' % _k(m.group(1))),   # WW_AUS_PUFFER_V1 (V156)
     (r'^Urlaub: Notlauf aus dem Netz \(([\d.]+) ct\)$', lambda m: 'Urlaub: die WP heizt aus dem Netz, sonst f\u00e4llt das Haus unter die Notgrenze (%s ct/kWh)' % _k(m.group(1))),   # URLAUB_V1
     (r'^Urlaub: Vorheizen aus dem Netz \(([\d.]+) ct\)$', lambda m: 'Urlaub: Vorheizen vor der R\u00fcckkehr aus dem Netz (%s ct/kWh)' % _k(m.group(1))),   # URLAUB_V1
     (r'^Auto laedt aus dem Netz', lambda m: 'das Auto l\u00e4dt aus dem Netz \u2013 die WP startet nicht'),   # V15
@@ -854,11 +871,20 @@ _KLAR_NEU = {   # KLARTEXT_VOLL_V1: Regex wie in _KLAR -> Satz mit kurzem Kern (
     r'^Tier 2 wartet auf Tier 1 ab (.+?) \(Puffer reicht bis dahin: ([\d.]+) kWh\)$':
         lambda m: 'wartet auf Sonne' + _MD + 'ab %s' % _ab_zeit(m.group(1)) + _GS + 'dann reicht der PV-\u00dcberschuss, der Puffer h\u00e4lt bis dahin, der Akku bleibt f\u00fcrs Haus',
     r'^kein Ueberschuss und Akku am Floor$': lambda m: 'kein PV-\u00dcberschuss' + _GS + 'Akku an der Untergrenze',
+    r'^kein Ueberschuss$': lambda m: 'kein PV-\u00dcberschuss',   # OHNE_AKKU_TEXT_V1 (V156)
+    r'^Ueberschuss ([\d.]+) reicht nicht fuer ([\d.]+) kW$': lambda m: 'zu wenig Sonne' + _GS + '%s kW PV-\u00dcberschuss, die WP braucht %s kW' % (_k(m.group(1)), _k(m.group(2))),
+    r'^Ueberschuss reicht nicht fuer einen Mindestlauf$': lambda m: 'zu wenig Sonne' + _GS + 'der PV-\u00dcberschuss h\u00e4lt keinen Mindestlauf durch',
+    r'^Holzfeuer laedt den Puffer$': lambda m: 'Holzfeuer' + _GS + 'es l\u00e4dt den Puffer, die WP wartet',   # WP_NEBEN_HOLZ_V1 (V156)
     r'^kein Ueberschuss, Tier 2 leer': lambda m: 'kein PV-\u00dcberschuss' + _GS + 'den Akku braucht das Haus bis zum n\u00e4chsten Vollladen',
     r'^Ueberschuss ([\d.]+) \+ Tier 2 ([\d.]+) kWh reichen nicht fuer ([\d.]+) kW$':
         lambda m: 'zu wenig Sonne' + _GS + '%s kW PV-\u00dcberschuss und %s kWh %s reichen nicht f\u00fcr %s kW' % (_k(m.group(1)), _k(m.group(2)), _FREI, _k(m.group(3))),
     r'^Aufnahme nicht ohne Netz deckbar$': lambda m: 'br\u00e4uchte Netzstrom',
     r'^Holz aus: Pflicht-Lauf aus dem Netz \(([\d.]+) ct\)$': lambda m: 'Holz aus' + _MD + 'WP aus dem Netz (%s ct/kWh)' % _k(m.group(1)),   # NETZ_WP_V1
+    r'^Tier 2 wartet auf Tier 1 ab (.+?) \(Warmwasser reicht bis dahin\)$':   # WW_AUS_PUFFER_V1 (V156)
+        lambda m: 'wartet auf Sonne' + _MD + 'ab %s' % _ab_zeit(m.group(1)) + _GS + 'dann reicht der PV-\u00dcberschuss, das Warmwasser reicht bis dahin, der Akku bleibt f\u00fcrs Haus',
+    r'^Warmwasser warm genug$': lambda m: 'Warmwasser warm' + _GS + 'die WP muss jetzt nichts nachladen',   # WW_AUS_PUFFER_V1 (V156)
+    r'^Warmwasser fehlt ([\d.]+) kWh, ein Lauf lohnt ab ([\d.]+)$': lambda m: 'Warmwasser' + _MD + 'ein Lauf lohnt noch nicht' + _GS + 'es fehlen %s kWh, er lohnt erst ab %s kWh' % (_k(m.group(1)), _k(m.group(2))),
+    r'^Warmwasser: Lauf aus dem Netz \(([\d.]+) ct\)$': lambda m: 'Warmwasser' + _MD + 'WP aus dem Netz (%s ct/kWh)' % _k(m.group(1)),   # WW_AUS_PUFFER_V1 (V156)
     r'^Urlaub: Notlauf aus dem Netz \(([\d.]+) ct\)$': lambda m: 'Urlaub' + _MD + 'Notheizen aus dem Netz (%s ct/kWh)' % _k(m.group(1)),   # URLAUB_V1
     r'^Urlaub: Vorheizen aus dem Netz \(([\d.]+) ct\)$': lambda m: 'Urlaub' + _MD + 'Vorheizen aus dem Netz (%s ct/kWh)' % _k(m.group(1)),   # URLAUB_V1
     r'^Mindestlauf aus dem Akku nicht gedeckt \(([\d.]+) kWh noetig, ([\d.]+) frei\)$':   # MINLAUF_AKKU_V1
@@ -986,6 +1012,7 @@ def attrs(E, out, status, verletz):
         a['warmwasser'] = {'min_c': out['ww']['min_c'], 'reicht_bis': iso(out['ww']['unter']) if out['ww']['unter'] else None, 'holz': out['ww']['holz']}
         if out['ww'].get('ersatz'): a['warmwasser']['geschaetzt'] = True   # WW_WIRKT_V1: Fuehler unlesbar -- keine Reichweite
         if out['ww'].get('gekappt'): a['warmwasser']['min_gekappt'] = True   # WW_WIRKT_V1: Angabe min_c ueber dem Erreichbaren -- gerechnet mit 2 K darunter
+        if out['ww'].get('lau'): a['warmwasser']['hinweis'] = lau_text(out['ww']['lau'])   # WW_LAU_V1 (V156)
     if out.get('holz_ladung') is not None: a['holz_ladung'] = out['holz_ladung']   # HOLZ_LADUNG_V1 (nur mit Schalter an)
     if E.get('stellschrauben'): a['stellschrauben'] = E['stellschrauben']   # STELLSCHRAUBEN_V1: eine Zeile < 120 B
     if NETZ_WP and out.get('wp_netz') is not None: a['wp_netz'] = out['wp_netz']   # NETZ_WP_V1: < 300 B (Leser: Waechter, Holz-Popup)

@@ -90,6 +90,8 @@ def hohe_last(ha, E, jetzt, roh=None):
             von_t = dt.datetime.fromtimestamp(max(ab, j), TZ)
             reihen.append((name, kw, von_t, bis_t, lst))
         except Exception as e:
+            if 'HTTP 404' in str(e) and ohne_vorlage_eids():   # REGLER_OHNE_HELFER_V1 (V156): ein Standort ohne die Helfer des Referenzstandorts kennt dieses Fenster nicht -- kein Fehler
+                continue
             E['hohe_last'][name] = {'status': ('FEHLER: %s' % e)[:120]}
             fehl_t.append('FEHLER: %s: %s -- dieses Fenster nicht im Plan' % (name, e))
     if reihen:

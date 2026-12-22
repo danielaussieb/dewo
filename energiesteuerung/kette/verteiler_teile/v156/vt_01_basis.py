@@ -91,6 +91,8 @@ P = {
     'schicht_faktor': 0.5,         # SCHICHT_START_V1: so viel zaehlt das heisse obere Drittel bei Schichtung (aus zwei Naechten: 18.11. 0,65, 12.11. 0,43)
 }
 
+_P_CODE = dict(P)   # PUFFER_LITER_V1 / WP_ANGABE_V1 (V156): die Code-Werte (der Referenzstandort); Angaben eines Standorts rechnen immer von hier, nie von einem schon umgerechneten P
+
 # V71 (21.10.2026): umbenannte Schluessel -- alter Name -> neuer Name. Werkzeuge, die einen Mitschnitt mit alter P abspielen (optlabor V3,
 # Pruefstand b2110a), legen den Wert des alten Namens auf den neuen, wenn der Mitschnitt den neuen nicht kennt.
 P_UMBENANNT = {'holz_fenster_von_h': 'holz_nachlegen_ab_h', 'holz_fenster_bis_h': 'holz_nachlegen_bis_h', 'opt_start_eur': 'wp_start_eur',
@@ -240,6 +242,15 @@ PV_HEUTE_MIN_R = 0.3
 # Listen-Rolle je Dach (pv.prognose_heute_daecher_kwh), steht in PV_HEUTE_E die Liste; pv_heute liest jede Entity und bildet die Summe (ein toter oder
 # unlesbarer Eintrag -> die Ausnahme, wie eine tote Summe: 'RUECKFALL ohne heute'); der Status nennt die Summe ('ohne Vorlage: ...'). Ohne Liste wie
 # ent_o (RolleFehlt bleibt der Abbruch von V109). Mit Summen-Rolle (Referenzstandort) unveraendert. pv.prognose_rest_kwh hat keine Liste: wie V125.
+# PROGNOSE_HEUTE_V1 (V155, 21.12.2026, RECHERCHE_2026-12-73 Abschn. 2a): ein Haus mit PV ohne jede Prognose-Entity in Home Assistant (Kostal, Sofar, Fronius ohne
+# Zusatz-Integration) brach beim Laden ab -- kein Plan, obwohl die 48-h-Reihe die Stundenprognose aus evcc oder der eigenen Prognose der App traegt.
+# Jetzt: weder Summe noch Liste je Dach -> die Marke _REST_STUNDEN; heute = die Tagessumme derselben Stundenprognose (E['plan_tage']), und auch der Rest
+# kommt dann aus ihr, egal ob seine Rolle zugeordnet ist (heute minus Rest braucht EINE Quelle). Nur Formfallback oder kein Tag: 'RUECKFALL ohne heute'.
+# Mit Summen-Rolle oder Liste (Referenzstandort): zeichengleich. Rueckweg: PROGNOSE_HEUTE = False.
+PROGNOSE_HEUTE = True
+_REST_STUNDEN = '#stundenprognose'
+
+
 def summe_o(summe, liste):
     try:
         return ent_o(summe)
@@ -247,10 +258,12 @@ def summe_o(summe, liste):
         try:
             l_ = _VT_ANLAGE.liste(liste)
         except _VT_ANLAGE.RolleFehlt:
-            raise e_s
+            l_ = []
         if not l_:
-            raise e_s
-        return list(l_)
+            if not (PROGNOSE_HEUTE and summe == 'pv.prognose_heute_kwh'):   # PROGNOSE_HEUTE_V1 (V155)
+                raise e_s
+            l_ = _REST_STUNDEN
+        return l_ if isinstance(l_, str) else list(l_)
 
 
 def summe_lesen(ha, L, E):
@@ -273,7 +286,6 @@ def summe_lesen(ha, L, E):
 # Summe heute). Status 'ohne Vorlage: PV-Prognose Rest aus der Stundenprognose' (Kanal ohne_vorlage). Ist die 48-h-Reihe selbst nur der Formfallback
 # (tage_status 'AUS: PV-Quelle FALLBACK...': dort ist die PV von heute aus eben diesem Rest geformt), gibt es keinen Ersatz: die Ausnahme -> 'RUECKFALL ohne
 # heute' wie ein toter Rest. Rolle zugeordnet (Referenzstandort): wie V128, tot bleibt tot. Ohne PV-Ding None wie ent_o. Kein Abbruch beim Laden mehr ohne rest.
-_REST_STUNDEN = '#stundenprognose'
 
 
 def rest_o(schluessel):
@@ -336,6 +348,10 @@ REST_TOLERANZ_KWH = 0.1   # B2_TOLERANZ_V1 (V133): so weit darf der Ersatz-Rest 
 REST_FORM_TEXT = 'PV-Prognose Rest heute 0 (keine Rolle, keine Stundenprognose)'   # REST_FORM_HINWEIS_V1 (V130): derselbe Wortlaut wie zeitreihe.py PROGNOSE_REST_ZR_V1
 
 
+HEUTE_FORM_TEXT = 'PV-Prognose heute unbekannt (nur grobe Form aus dem Rest)'   # PROGNOSE_HEUTE_V1 (V155): Rolle rest da, heute nicht, keine Stundenprognose
+KEINE_PROGNOSE_TEXT = 'keine PV-Prognose: der Plan rechnet ohne Sonne, bitte die Daecher eintragen'   # PROGNOSE_HEUTE_V1 (V155)
+
+
 def rest_tagessumme(E, jetzt):
     """REST_PRUEFEN_V1 (V130): die Tagessumme (kWh) der Stundenprognose fuer den heutigen Tag (E['plan_tage'], die 24 Stunden ab 00:00, vor dem PV-Faktor
     zurueckgerechnet). -> Zahl oder None (keine Tage, Tag fehlt, unlesbar, <= 0)."""
@@ -350,6 +366,25 @@ def rest_tagessumme(E, jetzt):
         return None
 
 
+def heute_aus_stunden(E, jetzt):
+    """PROGNOSE_HEUTE_V1 (V155): die Prognose fuer den ganzen heutigen Tag (kWh) aus der Stundenprognose der 48-h-Reihe. Wirft ohne echte Stundenprognose
+    (Formfallback) und ohne Tagessumme -- der Leser nimmt die Ausnahme wie bei einer toten Summe. Der Ersatz steht im Status (E['ohne_vorlage']). -> Zahl."""
+    if 'FALLBACK' in str(E.get('plan_tage_status') or ''):
+        raise ValueError('ohne Rolle, nur Formfallback')
+    t_ = rest_tagessumme(E, jetzt)
+    if t_ is None:
+        raise ValueError('ohne Rolle, keine Tagessumme der Stundenprognose')
+    # Beginnt die Quelle heute erst ab jetzt (evcc), traegt der Vormittag 0: gemessen / 'bisher' waere viel zu gross und die Kuerzung entfiele. Der erste
+    # Tag mit PV danach sagt, wann die Prognose sonst anfaengt; faengt heute mehr als 1 h spaeter an oder fehlt dieser Tag, gilt heute als unbekannt.
+    h_ = jetzt.astimezone(TZ).strftime('%Y-%m-%d')
+    A_ = {d_: next((i_ for i_, x_ in enumerate(w_) if float(x_) > 0.0), None) for d_, w_ in (E.get('plan_tage') or {}).items() if d_ >= h_}
+    n_ = next((A_[d_] for d_ in sorted(A_) if d_ > h_ and A_[d_] is not None), None)
+    if n_ is None or A_[h_] > n_ + 1:
+        raise ValueError('ohne Rolle, Prognose erst ab jetzt')
+    E.setdefault('ohne_vorlage', []).append('PV-Prognose heute aus der Stundenprognose')
+    return t_
+
+
 def rest_pruefen(E, heute, rest, jetzt):
     """REST_PRUEFEN_V1 / REST_FORM_HINWEIS_V1 (V130): nur ohne Rolle rest (PV_HEUTE_E[2] == _REST_STUNDEN). rest = der Ersatz aus rest_aus_stunden
     oder dessen Ausnahme. Formfallback (B3): der Hinweis REST_FORM_TEXT in ohne_vorlage, rest bleibt (die Ausnahme). Zahl (B2): gegen die Summe heute
@@ -358,7 +393,9 @@ def rest_pruefen(E, heute, rest, jetzt):
     if isinstance(rest, Exception):
         ts_ = str(E.get('plan_tage_status') or '')
         if ts_.startswith('AUS: PV-Quelle FALLBACK'):   # derselbe Test wie rest_aus_stunden
-            E.setdefault('ohne_vorlage', []).append(REST_FORM_TEXT)
+            E.setdefault('ohne_vorlage', []).append(HEUTE_FORM_TEXT if PV_HEUTE_E[1] == _REST_STUNDEN and not _REST_OHNE_ROLLE else REST_FORM_TEXT)
+            if PV_HEUTE_E[1] == _REST_STUNDEN and not any(E.get('pv_roh_quelle') or ()):   # PROGNOSE_HEUTE_V1: angenommen, aber ohne jede Quelle -- der Mensch muss es wissen
+                E['ohne_vorlage'].append(KEINE_PROGNOSE_TEXT)
         return rest
     try:
         h_ = float(heute); r_ = float(rest)
@@ -382,7 +419,11 @@ def rest_pruefen(E, heute, rest, jetzt):
     return ValueError('unstimmig: %s' % u_)
 
 
-PV_HEUTE_E = (ent_o('pv.heute_kwh'), summe_o('pv.prognose_heute_kwh', 'pv.prognose_heute_daecher_kwh'), rest_o('pv.prognose_rest_kwh'))   # PROGNOSE_REST_V1 (V129): ohne Rolle rest die Marke der Stundenprognose; PROGNOSE_SUMME_V1 (V126): ohne Summen-Rolle die Liste je Dach; DINGE_NULL_V1 (V110): ent_o -- ohne PV-Ding None, pv_heute_anwenden meldet dann 'unlesbar' und kuerzt nichts
+PV_HEUTE_E = (ent_o('pv.heute_kwh'), summe_o('pv.prognose_heute_kwh', 'pv.prognose_heute_daecher_kwh'), rest_o('pv.prognose_rest_kwh'))
+_REST_OHNE_ROLLE = PV_HEUTE_E[2] == _REST_STUNDEN
+if PV_HEUTE_E[1] == _REST_STUNDEN:   # PROGNOSE_HEUTE_V1 (V155): heute und Rest aus EINER Quelle
+    PV_HEUTE_E = (PV_HEUTE_E[0], _REST_STUNDEN, _REST_STUNDEN)
+# PV_HEUTE_E: PROGNOSE_REST_V1 (V129): ohne Rolle rest die Marke der Stundenprognose; PROGNOSE_SUMME_V1 (V126): ohne Summen-Rolle die Liste je Dach; DINGE_NULL_V1 (V110): ent_o -- ohne PV-Ding None, pv_heute_anwenden meldet dann 'unlesbar' und kuerzt nichts
 
 def pv_heute_anwenden(E, ist, heute, rest, jetzt):
     """PV_HEUTE_V1: ist/heute/rest = Zustaende (Text, Zahl, None oder die Ausnahme beim Lesen) der drei PV_HEUTE_E. Kuerzt plan_pv_w und
@@ -722,6 +763,8 @@ def lese_pth_max(ha, E):
         E['wp_pth_quelle'] = ('Helfer %.1f kW' % v) + ('' if kw == v else ' -> %.1f (Klemme 5..12)' % kw)
     except Exception as e:
         kw = PTH_RUECKFALL_KW; E['wp_pth_quelle'] = ('RUECKFALL %.1f kW: %s' % (kw, e))[:100]
+        if E.get('wp_groesse') is not None and 'HTTP 404' in str(e):   # WP_ANGABE_V1 (V156): ohne den Helfer waechst die Decke mit der Angabe aufnahme_kw, ohne die Klemme (sie gilt der Referenz-Pumpe)
+            kw = PTH_RUECKFALL_KW * E['wp_groesse']; E['wp_pth_frei'] = True; E['wp_pth_quelle'] = 'Angabe des Standorts: %.1f kW' % kw
     E['wp_pth_max_kw'] = kw
     return kw
 
@@ -731,6 +774,8 @@ def pth_decke_kw(E):
         v = float(E.get('wp_pth_max_kw', PTH_RUECKFALL_KW))
         if math.isnan(v):
             raise ValueError
+        if E.get('wp_pth_frei'):   # WP_ANGABE_V1
+            return v
         return min(PTH_HI_KW, max(PTH_LO_KW, v))
     except (TypeError, ValueError):
         return PTH_RUECKFALL_KW
@@ -796,8 +841,13 @@ def voll_um(R, q, deckel_kwh):
 # bevor der Plan Holz meldet (Reserve hoeher), oder das Haus bei Holz-Signal noch lange warm bleibt (tiefer).
 HOLZ_SCHICHT_P10 = ((10.0, 0.4), (30.0, 3.6), (50.0, 4.9), (70.0, 7.6), (90.0, 4.6), (110.0, 0.7))   # (Bandmitte kWh, K)
 
+def _puffer_f():
+    """PUFFER_LITER_V1 (V156): -> Groesse des Puffers gegen den des Referenzstandorts (P gegen den Code-Wert); ohne Angabe genau 1.0."""
+    return P['holz_kwh_je_k'] / _P_CODE['holz_kwh_je_k']
+
 def holz_schicht_k(c, tab=None):
     pts = tab or HOLZ_SCHICHT_P10
+    c = c / _puffer_f()   # PUFFER_LITER_V1: die Baender sind kWh am Referenz-Puffer; dieselbe Schichtung bei gleicher Temperatur
     if c <= pts[0][0]: return pts[0][1]
     for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
         if c <= x1: return y0 + (y1 - y0) * (c - x0) / (x1 - x0)
@@ -824,7 +874,7 @@ def _holz_grenze_kwh(t_aussen, tab=None):
     """HOLZ_D_V1: Untergrenze (Dreiklang-Skala) bei t_aussen. Eindeutig: die Schichtung steigt je kWh um hoechstens 0,135 K
     (x 4,641 < 1). Begrenzt auf holz_min_kwh..holz_max_kwh."""
     vl = min(P['holz_vl_max_c'], P['holz_vl_a_c'] - P['holz_vl_b_k'] * t_aussen)
-    lo, hi = 0.0, 200.0
+    lo, hi = 0.0, 200.0 * max(1.0, _puffer_f())   # PUFFER_LITER_V1
     for _ in range(60):
         m = (lo + hi) / 2.0
         if m - P['holz_kwh_je_k'] * (vl + P['holz_reserve_k'] - holz_schicht_k(m, tab) - P['holz_t_bezug_c']) > 0: hi = m
@@ -986,7 +1036,7 @@ def holz_grenze2_kwh(E, t, s, tab=None):
 
 def _holz_grenze_ziel(ziel_c, tab=None):
     """HOLZ_D_V2: der Inhalt, bei dem oben = Mittel + Schichtung gerade ziel_c erreicht (wie _holz_grenze_kwh mit vl + Reserve = ziel_c)."""
-    lo, hi = 0.0, 200.0
+    lo, hi = 0.0, 200.0 * max(1.0, _puffer_f())   # PUFFER_LITER_V1
     for _ in range(60):
         m = (lo + hi) / 2.0
         if m - P['holz_kwh_je_k'] * (ziel_c - holz_schicht_k(m, tab) - P['holz_t_bezug_c']) > 0: hi = m
@@ -1848,6 +1898,16 @@ def letzt_laden():
         return {}
 
 
+def rolle_erste(rollen):
+    """WW_FUEHLER_V1 (V156): die Entity der ersten Rolle, die dieser Standort hat; hat er keine, der Fehler der ersten."""
+    for r_ in rollen:
+        try:
+            return ent(r_)
+        except LookupError:
+            pass
+    return ent(rollen[0])
+
+
 def eingang(ha, eid, name, frist_min=None, jetzt=None):
     """EINGANG_LETZT_V1: = f(ha.state(eid)['state'], name); unlesbar (unknown, unavailable, HTTP) -> der letzte gute Wert, wenn er
     0..frist_min (Vorgabe LETZT_FRIST_MIN) alt ist, sonst der Fehler von f() mit dem Grund dahinter."""
@@ -1912,6 +1972,142 @@ def vorlage_frei(ha, E, eid, name, ersatz, text, frist_min=None):   # VORLAGE_FR
         E.setdefault('ohne_vorlage', []).append(text)
         E.setdefault('vorlage_ersetzt', []).append(eid)   # FEHLT_STANDORT_V1 (V123): der Merker der Kopplungen (Sommer-Sperre, Floor) -- nie mehr der Text
         return v
+
+
+# ---------------- V156 (22.12.2026, BAU_2026-12-75 Schritt 2): REGLER_OHNE_HELFER_V1 -- ein Haus ohne die Regler des Referenzstandorts ----------------
+# Sechs Regler (Katalog-Gruppe eigen, feste Namen) las der Verteiler an jedem Standort: byd_kapazitaet_nutzbar, byd_wirkungsgrad, wp_puffer_start_kwh,
+# wp_puffer_stopp_kwh, wp_puffer_ziel_temp, wp_guetegrad. Kein anderes Haus hat sie: jeder Standort mit Hausakku oder mit Waermepumpe am Puffer bekam
+# FEHLER HTTP 404 und keinen Plan. Vorrang jetzt: Angabe des Standorts (Kennwert, basis.anlage.regler_angabe) > Regler > Vorgabe. Die Vorgabe gilt nur, wo
+# der Standort seine Vorlagen erklaert nicht hat (ohne_vorlage, die Marken unten) UND Home Assistant den Regler nicht kennt (HTTP 404): am Referenzstandort
+# bleibt ein toter oder geloeschter Regler ein Fehler. Die Groesse des Hausakkus hat keine Vorgabe (nie geraten): ohne sie kein Plan, mit klarem Grund.
+_REGLER_OHNE = True   # Rueckweg: _REGLER_OHNE = False -- jeder fehlende Regler ist ein Fehler wie V155 (die Angaben gelten weiter)
+_REGLER_MARKE = {'akku': ('akku.floor_wp', 'akku.floor_effektiv'), 'wp': ('wp.bedarf_heute_kwh', 'wp.sommer_block')}
+_WP_ZIEL_VORGABE_C = 50.0     # uebliches Ladeziel eines Puffers mit Waermepumpe; Angabe ziel_c
+_WP_SATT_UNTER_ZIEL_K = 2.3   # am Referenzstandort gemessen: satt bei 161 kWh = 57,7 C im Mittel bei Ziel 60 C
+_AKKU_ETA_VORGABE_PCT = 86.4  # wie der Rueckfall in zeitreihe.py und byd_manager.py
+_GUETEGRAD_VORGABE = 0.40     # Mitte ueblicher Waermepumpen (COP 3,6 bei 43 C Vorlauf und 7,5 C Quelle); der Kern lernt ihn, die Angabe cop geht vor
+
+
+_AKKU_GROESSE_FEHLT = 'Hausakku: seine Gr\u00f6\u00dfe in kWh fehlt -- bitte unter Konfigurieren eintragen, ohne sie kein Plan'
+
+
+def regler_lesen(ha, E, schluessel, name, art, vorgabe, text):
+    """REGLER_OHNE_HELFER_V1: Angabe des Standorts > Regler (eingang, wie V155) > Vorgabe (nur erklaert fehlend, siehe oben). vorgabe None = keine: dann
+    RuntimeError mit text (was fehlt und wo man es eintraegt). Eine genommene Vorgabe steht im Status (E['ohne_vorlage']), text None = still. -> Zahl."""
+    w = _VT_ANLAGE.regler_angabe(schluessel) if schluessel in _VT_ANLAGE.REGLER_ANGABE else None
+    if w is not None:
+        return w
+    try:
+        return eingang(ha, ent(schluessel), name, LETZT_FRIST_REGLER_MIN)
+    except Exception as e:
+        if not (_REGLER_OHNE and 'HTTP 404' in str(e)):
+            raise
+        try:
+            ov_ = set(_VT_ANLAGE.ohne_vorlage()) if OHNE_VORLAGE_EIDS[0] is None else {k_ for k_ in _REGLER_MARKE[art] if ent(k_) in OHNE_VORLAGE_EIDS[0]}
+        except Exception:
+            raise e
+        if not ov_ & set(_REGLER_MARKE[art]):
+            raise
+        if vorgabe is None:
+            raise RuntimeError(text)
+        if text:
+            E.setdefault('ohne_vorlage', []).append(text)
+        return vorgabe
+
+
+def puffer_groesse(E, sp, er):
+    """PUFFER_LITER_V1 (V156): die Angabe volumen_l am Puffer -> alle Groessen, die am Referenz-Puffer (3990 Liter, 4,641 kWh je K) gemessen sind, im selben
+    Verhaeltnis (P, immer von den Code-Werten). Mit volumen_l oder max_c dazu E['puffer_max_kwh'] = Inhalt bei max_c (Vorgabe 80 C): so weit laden Holz und
+    Heizstab; ohne Waermepumpe im Kern ist das die Decke. Ohne beide Angaben nichts (Referenzstandort, alte Standorte: wie V155)."""
+    e = next((x for x in sp if x['platz'] == 'puffer'), None)
+    if e is None or not ('volumen_l' in e or 'max_c' in e):
+        return E
+    if 'volumen_l' in e:
+        f_ = e['volumen_l'] * WW_KWH_JE_L_K / _P_CODE['holz_kwh_je_k']
+        for k_ in ('decke_kwh_fallback', 'kreis_min_kwh', 'holz_kwh_je_k', 'holz_min_kwh', 'holz_max_kwh', 'puffer_kwh_je_k', 'satt_puffer_lo', 'satt_puffer_hi', 'unten_kwh_je_k'):
+            P[k_] = _P_CODE[k_] * f_
+        P['holz_ladung_max'] = max(_P_CODE['holz_ladung_max'], HOLZ_LADUNG_KLEIN if e['volumen_l'] < HOLZ_KLEIN_L else 0)   # HOLZ_LADUNG_KLEIN_V1 (V156): in einen kleinen Puffer passt nur ein kleines Feuer -- im Winter wird dort oefter nachgelegt als dreimal in 48 h (die Angabe ladung_max geht vor: waerme_felder)
+    mx_ = max(0.0, e.get('max_c', PUFFER_MAX_C) - P['holz_t_bezug_c']) * P['holz_kwh_je_k']
+    if 'decke_kwh' in e:   # der Betreiber nennt den nutzbaren Inhalt selbst: er gilt
+        mx_ = e['decke_kwh']; ph_ = (PUFFER_SIEDE_C - P['holz_t_bezug_c']) * P['holz_kwh_je_k']
+        if 'volumen_l' in e and mx_ > ph_:   # ... aber nie mehr, als in diese Liter passt
+            mx_ = e['decke_kwh'] = ph_; E.setdefault('ohne_vorlage', []).append('Puffer h\u00f6chstens %.0f kWh (%.0f Liter)' % (ph_, e['volumen_l']))
+    E['puffer_max_kwh'] = mx_
+    if not waerme_frei(er, 'waermepumpe'):
+        P['decke_kwh_fallback'] = mx_
+    raum_min_setzen(P['decke_kwh_fallback'])
+    return E
+
+
+def holz_netto_kwh_h(brutto, bedarf):
+    """HOLZ_ANGABE_V1 (V156): Waerme der Fuellung je Stunde (brutto) -> was davon im Puffer ankommt: brutto minus mittlerer Waermebedarf der naechsten 24 h,
+    mindestens ein Viertel (sonst waere Holz im kalten Winter wirkungslos). Ohne Waermeplan brutto. Rein."""
+    b_ = [max(0.0, float(x)) for x in (bedarf or [])[:24]]
+    return max(0.25 * brutto, brutto - (sum(b_) / len(b_) if b_ else 0.0))
+
+
+def raum_min_setzen(decke):
+    """PUFFER_LITER_V1: ein Lauf lohnt ab raum_min_kwh Platz -- in einem kleinen Puffer hoechstens ab der halben Decke (sonst liefe die Waermepumpe nie)."""
+    P['raum_min_kwh'] = min(_P_CODE['raum_min_kwh'], 0.5 * decke)
+
+
+# START_FREMD_V1 (V156): die Startschranke unten (Stopp - 13 K) und der Ruecklauf, auf den die untere Schicht nach einem Lauf faellt (38,3 C), sind am
+# Referenzstandort gemessen (Ladeziel 60 C). Mit dem ueblichen Ladeziel 50 C lag die Schranke bei 30 C, unter jedem Ruecklauf: die Waermepumpe lief nach
+# dem ersten Lauf nie wieder, und stand der Puffer unten auf 33 C, gar nicht (Zweitpruefer 22.12.: 0 kWh, 67 kWh Einspeisung). Ein Haus ohne die Regler des
+# Referenzstandorts bekommt den Abstand START_FREMD_K; dass ein Lauf lohnt, sichert dort der Platz bis zur Decke (raum_min_kwh). Gesetzt, nicht gemessen.
+START_FREMD_K = 3.0          # wie V18 bis V27: Start ab Stopp - 3 K
+STOPP_FREMD_K = 5.0          # STOPP_FREMD_V1 (V156): eine Waermepumpe macht das Wasser je Durchgang rund 5 K waermer, also ist sie am Ladeziel, wenn unten Ladeziel - 5 K ist. Die 7 K des
+#                              Referenzstandorts sind sein Fuehlerabstand; an einem anderen Haus endete der Lauf damit, bevor der Puffer oben warm genug zum Duschen war. Gesetzt, nicht gemessen.
+_START_RUECKLAUF_K = 2.4     # Abstand Startschranke -> Ruecklauf am Referenzstandort (40,7 zu 38,3)
+
+
+# OHNE_RAUM_V1 (V156): an einem Standort ohne jeden Raumfuehler sieht niemand das Haus auskuehlen. Der Puffer darf so lange unter seiner Untergrenze bleiben, bis ein Haus
+# mit OHNE_RAUM_TAU_H um OHNE_RAUM_K kaelter waere (mittlere Aussentemperatur der naechsten 24 h; 5 C: 3,75 h), mindestens holz_luecke_h, hoechstens holz_bruecke_max_h. Fest 2 h
+# zuendeten das Holz drei Stunden vor der Sonne, und die Waermepumpe kam an zwei Sonnentagen nicht dran (Nachmessung 22.12.). Gesetzt, nicht gemessen.
+OHNE_RAUM_K = 1.5
+OHNE_RAUM_TAU_H = 45.0
+
+
+def ohne_raum_h(E):
+    """OHNE_RAUM_V1 -> Stunden (in Vierteln), die ein Haus ohne Raumfuehler ohne Waerme auskommt; ohne Aussentemperatur holz_luecke_h. Rein."""
+    t_, _ = holz_t_aussen(E); h_ = P['holz_luecke_h']
+    if t_ is not None: h_ = max(h_, min(stell(E, 'holz_bruecke_max_h'), OHNE_RAUM_K * OHNE_RAUM_TAU_H / max(5.0, URLAUB_T_NORMAL_C - sum(t_[:24]) / 24.0)))
+    return math.floor(h_ / DT_H + 1e-9) * DT_H
+
+
+def start_fremd_setzen(E):
+    """START_FREMD_V1: der Abstand der Startschranke und der Ruecklauf im Plan fuer ein Haus ohne die Messungen des Referenzstandorts (P, von den Code-Werten)."""
+    P['stopp_unten_k'] = STOPP_FREMD_K
+    P['start_unten_k'] = P['stopp_unten_k'] + START_FREMD_K
+    P['rl_c'] = min(_P_CODE['rl_c'], unten_grenzen(E)[1] - _START_RUECKLAUF_K)
+
+
+def wp_angabe(E, er):
+    """WP_ANGABE_V1 (V156): die Groesse der Waermepumpe am Puffer aus der Angabe aufnahme_kw (elektrisch im Lauf): die Gerade des Referenzstandorts
+    P_el = a + b x T im selben Verhaeltnis (Bezug 35 C unten, 2,06 kW). E['wp_groesse'] traegt das Verhaeltnis fuer die Waerme-Decke (lese_pth_max). Ohne
+    Angabe nichts."""
+    e = next((x for x in er if x['platz'] == 'waermepumpe'), None)
+    if e is None or 'aufnahme_kw' not in e:
+        return E
+    g_ = e['aufnahme_kw'] * 1000.0 / (_P_CODE['wp_pel_a_w'] + _P_CODE['wp_pel_b_w_k'] * 35.0)
+    P['wp_pel_a_w'] = _P_CODE['wp_pel_a_w'] * g_; P['wp_pel_b_w_k'] = _P_CODE['wp_pel_b_w_k'] * g_
+    E['wp_groesse'] = g_
+    return E
+
+
+def guetegrad_angabe(er, ziel_c):
+    """WP_ANGABE_V1: die Angabe cop (mittlere Leistungszahl) -> Guetegrad der Form von wp_cop, Bezug = Mitte eines Laufs (Ziel - 13 K unten, + Vorlauf-Abstand),
+    Quelle P['wp_sole_c']; None ohne Angabe."""
+    e = next((x for x in er if x['platz'] == 'waermepumpe'), None)
+    if e is None or 'cop' not in e:
+        return None
+    tv_ = ziel_c - 13.0 + P['wp_vorlauf_ueber_isg_k']
+    return min(P['guete_hi'], max(P['guete_lo'], e['cop'] * max(1.0, tv_ - P['wp_sole_c']) / (tv_ + 273.15)))
+
+
+HOLZ_LADUNG_KLEIN = 6; HOLZ_KLEIN_L = 1500.0   # HOLZ_LADUNG_KLEIN_V1: so viele Ladungen in 48 h plant ein Haus mit weniger Litern (Kennwert ladung_max geht vor)
+PUFFER_SIEDE_C = 95.0   # heisser wird kein Puffer
+PUFFER_MAX_C = 80.0   # PUFFER_LITER_V1: Vorgabe der Hoechsttemperatur durch Holz und Heizstab (Angabe max_c am Puffer)
 
 
 def letzt_merken(pfad=None):
@@ -2184,6 +2380,7 @@ SPEICHER_FELDER = ('soc_pct', 'soc_stand', 'kap_kwh', 'eta', 'entlade_faktor', '
 SPEICHER_MITTEL = ('soc_pct', 'floor_pct', 'haus_floor_pct', 'deckel_pct', 'eta')   # ab 2 Speichern: mit Kapazitaet x Entladefaktor gewichtet (floor_static_pct ebenso, wenn keiner None ist)
 SPEICHER_KENNWERTE = ('kap_kwh', 'wirkungsgrad_pct', 'entladegrenze_pct', 'ladegrenze_pct', 'lade_kw', 'entlade_kw')
 SPEICHER_FUEHRUNG = ('grenzen', 'lieferplan', 'last')   # SPEICHER_FUEHRUNG_V1 (V113): die Arten, einen Stromspeicher zu fuehren; LAST_V1 (V114): + 'last' (das Auto)
+AKKU_ANGABEN = ('floor_pct', 'kap_kwh', 'wirkungsgrad_pct', 'lade_kw', 'entlade_kw')   # AKKU_ANGABE_V1 (V156): die Kennwerte am Platz hausakku (Bereiche im Katalog)
 SPEICHER_P_CODE = (P['akku_p_max_kw'], P['akku_entlade_max_kw'])   # die Code-Werte beim Laden: Lade- und Entladeleistung des Dings am Platz hausakku (nie eine Vorgabe fuer ein Ding ohne Platz)
 
 
@@ -2217,9 +2414,9 @@ def hausspeicher_dinge():
     am = [d_ for d_ in r if d_['platz'] == 'hausakku']
     if len(am) > 1:
         raise ValueError('Speicher %s: %d Dinge am Platz hausakku: genau eines; weitere Hausspeicher tragen platz null und Kennwerte' % (', '.join(str(d_['id']) for d_ in am), len(am)))
-    _kw_am = sorted(str(k_) for k_ in (am[0].get('kennwerte') or {}) if k_ != _VT_ANLAGE.FLOOR_KENNWERT) if am else []   # FLOOR_KENNWERT_V1 (V130): nur floor_pct (Untergrenze ohne Vorlage) ist am Platz-Ding erlaubt
+    _kw_am = sorted(str(k_) for k_ in (am[0].get('kennwerte') or {}) if k_ not in AKKU_ANGABEN) if am else []   # FLOOR_KENNWERT_V1 (V130): floor_pct (Untergrenze ohne Vorlage); AKKU_ANGABE_V1 (V156): Groesse, Wirkungsgrad, Leistung
     if am and _kw_am:
-        raise ValueError('Speicher %s am Platz hausakku liest seine Groessen aus den Reglern des Platzes; Kennwerte gelten nur fuer Speicher ohne Platz (%s)' % (am[0]['id'], ', '.join(_kw_am)))
+        raise ValueError('Speicher %s am Platz hausakku liest seine Groessen aus den Reglern und Angaben des Platzes; andere Kennwerte gelten nur fuer Speicher ohne Platz (%s)' % (am[0]['id'], ', '.join(_kw_am)))
     return r
 
 
@@ -2277,13 +2474,14 @@ def lese_speicher_ding(ha, d):
 
 def speicher_eintrag_platz(E, d):
     """SPEICHER_SUMME_V1: der Eintrag des Dings am Platz hausakku = die eben von lese_eingaenge gelesenen Felder von E (dieselben
-    Objekte, nichts gerechnet); Leistung = die Code-Werte."""
+    Objekte, nichts gerechnet); Leistung = die Angaben lade_kw/entlade_kw (AKKU_ANGABE_V1), ohne sie die Code-Werte."""
     e = {'id': d.get('id'), 'platz': 'hausakku', 'fuehrung': 'grenzen'}
     for k_ in SPEICHER_FELDER:
         e[k_] = E[k_]
     if 'floor_static_fehler' in E:
         e['floor_static_fehler'] = E['floor_static_fehler']
-    e['lade_kw'] = SPEICHER_P_CODE[0]; e['entlade_kw'] = SPEICHER_P_CODE[1]
+    kw_ = d.get('kennwerte') or {}
+    e['lade_kw'], e['entlade_kw'] = (float(_VT_ANLAGE.kennwert('hausakku', k_)) if k_ in kw_ else c_ for k_, c_ in (('lade_kw', SPEICHER_P_CODE[0]), ('entlade_kw', SPEICHER_P_CODE[1])))   # AKKU_ANGABE_V1 (V156): kaputt wirft (ValueError)
     return e
 
 
@@ -2382,11 +2580,12 @@ def speicher_summe(E, eintraege):
 WAERMESPEICHER_FUEHRUNG = ('platz', 'grenze', 'masse')
 WAERMESPEICHER_PLATZ = {'puffer': 'platz', 'warmwasser': 'grenze', 'haus': 'masse', 'nebengebaeude': 'masse'}
 WAERMESPEICHER_KERN = ('puffer', 'warmwasser', 'haus')   # die Plaetze, deren Felder der Kern liest (je einer Fuehrung)
-WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'verlust_kw_k': 'masse', 'raum_max_c': 'masse', 'ww_max_c': 'grenze',
-                            'volumen_l': 'grenze', 'max_c': 'grenze', 'zapf_kwh_tag': None, 'zapf_profil': None, 'personen': 'grenze', 'soll_c': 'grenze', 'min_c': 'grenze'}   # WW_SPEICHER_V1 (V149): Groesse, Grenzen und Verbrauch des Warmwassers; zapf_* auch am Puffer (Kombispeicher)   # Kennwert -> nur bei dieser Fuehrung (None: jede); DIREKT_PAAR_V1 (V128): Verlust je Kelvin und die Obergrenzen
+WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'verlust_kw_k': 'masse', 'heizwaerme_kwh_jahr': 'masse', 'heizgrenze_c': 'masse', 'raum_max_c': 'masse', 'ww_max_c': 'grenze',
+                            'volumen_l': ('grenze', 'platz'), 'max_c': ('grenze', 'platz'), 'zapf_kwh_tag': None, 'zapf_profil': None, 'personen': 'grenze', 'soll_c': 'grenze', 'min_c': 'grenze', 'speicher': 'platz'}   # WW_AUS_PUFFER_V1 (V156): speicher am Puffer = der Warmwasserspeicher, den er heizt   # WW_SPEICHER_V1 (V149): Groesse, Grenzen und Verbrauch des Warmwassers; zapf_* auch am Puffer (Kombispeicher)   # Kennwert -> nur bei dieser Fuehrung (None: jede); DIREKT_PAAR_V1 (V128): Verlust je Kelvin und die Obergrenzen
 WAERMEERZEUGER_FUEHRUNG = ('plan', 'ueberschuss', 'hand', 'reihe')
 WAERMEERZEUGER_PLATZ = {'waermepumpe': 'plan', 'heizstab': 'ueberschuss', 'holzkessel': 'hand', 'solarthermie': 'reihe'}
-WAERMEERZEUGER_KENNWERTE = {'fuehrung': None, 'speicher': None, 'p_kw': 'ueberschuss', 'ladung_max': 'hand', 'min_lauf_min': 'plan', 'min_pause_min': 'plan', 'cop': 'plan', 'aufnahme_kw': 'plan', 'ww_abschlag_kwh_tag': 'reihe'}   # WW_SPEICHER_V1 (V149): + der Tagesabschlag der Solarthermie (Vorgabe P)   # PAAR_KERN_V1 (V117): + Mindestlauf und Pause der Waermepumpe; DIREKT_PAAR_V1 (V128): + cop, aufnahme_kw
+WAERMEERZEUGER_KENNWERTE = {'fuehrung': None, 'speicher': None, 'p_kw': 'ueberschuss', 'ladung_max': 'hand', 'min_lauf_min': 'plan', 'min_pause_min': 'plan', 'cop': 'plan', 'aufnahme_kw': 'plan', 'ziel_c': 'plan', 'ww_abschlag_kwh_tag': 'reihe', 'ww_bis_c': 'reihe',
+                             'flaeche_m2': 'reihe', 'neigung_grad': 'reihe', 'richtung_grad': 'reihe', 'ladung_kwh': 'hand', 'brenn_h': 'hand'}   # WF_ANGABE_V1 (V156): Solarflaeche und Holzladung des Standorts   # WW_SPEICHER_V1 (V149): + der Tagesabschlag der Solarthermie (Vorgabe P)   # PAAR_KERN_V1 (V117): + Mindestlauf und Pause der Waermepumpe; DIREKT_PAAR_V1 (V128): + cop, aufnahme_kw
 WAERME_KERN_PAAR = {'waermepumpe': 'puffer', 'heizstab': 'warmwasser', 'holzkessel': 'puffer', 'solarthermie': 'puffer'}   # Erzeuger-Platz -> Speicher-Platz im Kern
 # WW_SPEICHER_V1 (V149, 20.12.2026, BAU_2026-12-69 Stufe 1): ein Erzeuger traegt im Kennwert speicher eine Liste von Speicher-ids mit Vorrang (Text,
 #   durch Komma getrennt, z. B. 'warmwasser,puffer'): was der erste bis zu seiner Grenze nicht nimmt, geht an den naechsten. Ohne Kennwert gilt sein
@@ -2401,15 +2600,18 @@ WAERME_KERN_KETTEN = {'waermepumpe': (('puffer',), ('warmwasser', 'puffer')),   
 WW_ZAPF_PROFILE = {'gleich': (), 'morgens': ((6, 9),), 'abends': ((18, 22),), 'morgens_abends': ((6, 9), (18, 22))}   # WW_SPEICHER_V1: Stunden [von, bis) in Ortszeit
 WW_ZAPF_FENSTER_ANTEIL = 0.5   # WW_SPEICHER_V1: so viel des Tagesverbrauchs faellt in die gewaehlten Stunden (der Rest gleich ueber die anderen) -- eine Regel, die die Einrichtung im Klartext nennt
 WW_KWH_JE_L_K = 1.163 / 1000.0   # WW_SPEICHER_V1: Waermekapazitaet von Wasser, kWh je Liter und Kelvin
-_WW_KW_PLATZ = {'volumen_l': 'warmwasser', 'max_c': 'warmwasser', 'zapf_kwh_tag': 'warmwasser', 'personen': 'warmwasser', 'soll_c': 'warmwasser', 'min_c': 'warmwasser', 'ww_abschlag_kwh_tag': 'solarthermie'}
+_WW_KW_PLATZ = {'volumen_l': 'warmwasser', 'max_c': 'warmwasser', 'zapf_kwh_tag': 'warmwasser', 'personen': 'warmwasser', 'soll_c': 'warmwasser', 'min_c': 'warmwasser', 'ww_abschlag_kwh_tag': 'solarthermie', 'ww_bis_c': 'solarthermie',
+                'heizwaerme_kwh_jahr': 'haus', 'heizgrenze_c': 'haus', 'flaeche_m2': 'solarthermie', 'neigung_grad': 'solarthermie', 'richtung_grad': 'solarthermie', 'ladung_kwh': 'holzkessel', 'brenn_h': 'holzkessel'}   # WF_ANGABE_V1 (V156): die ersten fuenf liest nur waermefelder.py
 WW_HOLZ = True   # WW_WIRKT_V1 (V151): Warmwasser unter min_c zaehlt fuer das Holz-Signal, wenn der Kessel das Warmwasser laedt (aus: wie V150)
 WW_MIN_C = 45.0   # WW_WIRKT_V1 (V151): Vorgabe der Mindesttemperatur -- Duschen um 40 C plus Mischverlust; Einstellung je Standort (Kennwert min_c)
 WW_KWH_JE_PERSON_TAG = 5.82 / 3.5   # WW_SPEICHER_V1: DIN 4708 Bedarfskennzahl -- 5,82 kWh je Tag fuer die Normwohnung mit 3,5 Personen (nur Zapfen, ohne Verlust des Speichers)
 
 
-def _ww_bereich(name):
-    """WW_SPEICHER_V1: -> (min, max) des Kennwerts name aus dem Katalog (plaetze.<platz>.kennwerte, eine Wahrheit mit pruefe()). ValueError ohne Bereich."""
-    b = ((((_VT_ANLAGE.katalog().get('plaetze') or {}).get(_WW_KW_PLATZ[name]) or {}).get('kennwerte') or {}).get(name) or {}).get('bereich')
+def _ww_bereich(name, platz=None):
+    """WW_SPEICHER_V1: -> (min, max) des Kennwerts name aus dem Katalog (plaetze.<platz>.kennwerte, eine Wahrheit mit pruefe()). ValueError ohne Bereich.
+    PUFFER_LITER_V1 (V156): platz = der Platz des Dings, wenn der Katalog den Kennwert dort eigens nennt (Puffer: volumen_l, max_c), sonst der des Warmwassers."""
+    pl_ = platz if platz in ('puffer',) and name in ('volumen_l', 'max_c') else _WW_KW_PLATZ[name]
+    b = ((((_VT_ANLAGE.katalog().get('plaetze') or {}).get(pl_) or {}).get('kennwerte') or {}).get(name) or {}).get('bereich')
     if not (isinstance(b, list) and len(b) == 2):
         raise ValueError('Kennwert %s: der Katalog nennt keinen Bereich' % name)
     return float(b[0]), float(b[1])
@@ -2458,6 +2660,7 @@ def ww_felder(E, sp, er):
         if kette.get('solarthermie', ('puffer',))[0] == 'warmwasser':   # Solar fuellt das Warmwasser im Kern selbst: kein Tagesabschlag im Plan (nie doppelt)
             E['ww_solar_brutto'] = True
             _sol = next(e for e in er if e['platz'] == 'solarthermie')
+            if 'ww_bis_c' in _sol: E['ww_solar_bis_c'] = _sol['ww_bis_c']   # SOLAR_WW_BIS_V1 (V156): Umschaltventil oder Thermostat -- darueber geht die Sonne in den Puffer, auch wenn Holz oder Heizstab das Warmwasser heisser machen
             if 'ww_abschlag_kwh_tag' not in _sol and ww_ is not None and ww_zapf_tag(ww_) is not None:   # die Platz-Bilanz (gemessen) zieht als Abschlag den Tagesverbrauch des Warmwassers ab
                 P['solar_abschlag_kwh_tag'] = ww_zapf_tag(ww_)
     if ww_ is not None:
@@ -2475,6 +2678,8 @@ def ww_felder(E, sp, er):
             E['ww_min_c'] = ww_['min_c']   # WW_WIRKT_V1 (V151): die Mindesttemperatur des Standorts (sonst WW_MIN_C)
     if pu_ is not None and 'zapf_kwh_tag' in pu_:   # Kombispeicher: das Warmwasser wird im Puffer bereitet, sein Verbrauch zaehlt zum Puffer
         E['kombi_zapf_h'] = ww_zapf_stunden(pu_['zapf_kwh_tag'], pu_.get('zapf_profil'))
+    if ww_aus_puffer(sp, er):   # WW_AUS_PUFFER_V1 (V156)
+        E['ww_aus_puffer'] = True
     return E
 
 
@@ -2490,20 +2695,160 @@ def ww_kern(E, q):
     else:
         ab_q = [P['ww_abfluss_kwh_h'] * DT_H] * len(q)
     d_ = {'ab_q': ab_q, 'kombi_q': [kz[t_.astimezone(TZ).hour] * DT_H for t_ in q] if kz is not None else None,
-            'max_c': E.get('ww_max_c') if E.get('ww_max_c') is not None else P['ohm_grenze_c'],
+            'max_c': E['ww_max_c'] if E.get('ww_max_c') is not None else max(P['ohm_grenze_c'], min(WW_HOLZ_MAX_C, puffer_max_c(E) - WW_ABSTAND_K)) if k_.get('holzkessel', ('puffer',))[0] == 'warmwasser' else P['ohm_grenze_c'],   # WW_HOLZ_MAX_V1 (V156)
             'hs_grenze_c': min(P['ohm_grenze_c'], E['ww_max_c']) if E.get('ww_max_c') is not None else P['ohm_grenze_c'],   # der Heizstab nie ueber max_c
-            'hs_kappe': E.get('ww_max_c') is not None,
+            'hs_kappe': E.get('ww_max_c') is not None or P['ww_kwh_je_k'] != _P_CODE['ww_kwh_je_k'],   # V156: auch mit Angabe volumen_l -- ein grosser Heizstab schoesse in einem kleinen Speicher sonst im letzten Viertel weit ueber die Grenze
             'solar_ww': k_.get('solarthermie', ('puffer',))[0] == 'warmwasser' and bool(E.get('wf_solar_brutto')),   # ohne brutto ist der Abschlag schon abgezogen: dann wie V148
             'holz_ww': k_.get('holzkessel', ('puffer',))[0] == 'warmwasser',
             'solar_rest': 'puffer' in k_.get('solarthermie', ('puffer',)), 'holz_rest': 'puffer' in k_.get('holzkessel', ('puffer',)),
             'heizstab_puffer': k_.get('heizstab') == ('puffer',),
             'wp_ww': k_.get('waermepumpe', ('puffer',))[0] == 'warmwasser' and not E.get('wp_gesperrt'),   # WP_WW_V1: die WP haelt das Warmwasser auf soll_c (ihre eigene Regelung); gesperrt (SG4 tot) wie V149
             'soll_c': E.get('ww_soll_c') if E.get('ww_soll_c') is not None else P['ohm_grenze_c']}
+    d_['solar_max_c'] = min(d_['max_c'], E['ww_solar_bis_c']) if E.get('ww_solar_bis_c') is not None else d_['max_c']   # SOLAR_WW_BIS_V1 (V156)
     d_['min_c'] = E.get('ww_min_c') if E.get('ww_min_c') is not None else WW_MIN_C   # WW_WIRKT_V1 (V151)
-    d_['boden'] = d_['soll_c'] if d_['wp_ww'] else 20.0   # WP_WW_V1: darunter faellt das Warmwasser nie (mit WP am Warmwasser haelt sie soll_c)
-    _wtop = d_['soll_c'] if d_['wp_ww'] else d_['max_c']   # WW_WIRKT_V1: so warm machen es die Erzeuger hoechstens -- min_c darueber waere ein Dauer-Alarm ohne Ausweg
+    d_['aus_puffer'] = bool(E.get('ww_aus_puffer')) and not d_['wp_ww']; d_['wp_puffer'] = False; d_['oben_min'] = d_['oben_soll'] = None; d_['soll_max'] = d_['soll_c']; d_['wp_dusch'] = d_['wp_ww']; d_['wp_oben'] = _lau = _hz = False   # WW_AUS_PUFFER_V1 (V156)
+    if d_['aus_puffer'] or kz is not None:   # das Duschwasser haengt am Puffer: so warm muss er oben sein (oben_min: es reicht noch, oben_soll: Ziel), hoechstens so warm, wie seine Erzeuger ihn machen
+        _wk = k_.get('waermepumpe', ('puffer',)); d_['wp_puffer'] = paar(E, 'plan')['im_kern'] and not E.get('wp_gesperrt') and (_wk[0] == 'puffer' or (kz is not None and 'puffer' in _wk))
+        _mx = puffer_max_c(E); _r = E['ziel_c'] if d_['wp_puffer'] else _mx
+        _lau = _r - WW_ABSTAND_K < WW_DUSCH_C - 1e-9; _hz = _lau and d_['wp_puffer'] and P['holz_ladung_max'] > 0 and ((d_['holz_rest'] and _mx - WW_ABSTAND_K >= WW_DUSCH_C + 2.0 - 1e-9) or (d_['holz_ww'] and kz is None)); d_['wp_oben'] = d_['wp_puffer'] and not _lau; d_['wp_dusch'] = d_['wp_ww'] or d_['wp_oben']   # WW_LAU_V1: wp_oben = sie macht den Puffer oben warm genug zum Duschen, wp_dusch = Puffer oder Speicher
+        if d_['aus_puffer']:
+            d_['soll_max'] = min(d_['soll_c'], _mx - WW_ABSTAND_K); d_['soll_c'] = min(d_['soll_c'], _r - WW_ABSTAND_K)   # soll_max: so warm wird der Speicher, wenn Holz oder Sonne den Puffer ueber das Ladeziel der Waermepumpe heben
+        if kz is not None:
+            d_['oben_soll'] = min(WW_MIN_C + 2.0 * WW_ABSTAND_K, _r); d_['oben_min'] = min(WW_MIN_C + WW_ABSTAND_K, _r - 2.0) if not _hz else WW_DUSCH_C + WW_ABSTAND_K - 2.0
+        if _lau and not _hz: d_['lau'] = {'bis_c': round(_r - WW_ABSTAND_K, 1), 'quelle_c': round(_r, 1), 'von': 'wp' if d_['wp_puffer'] else 'puffer', 'sonne': P['ohm_p_kw'] > 0 or ((d_['solar_ww'] or d_['solar_rest']) and any(x_ > 0.0 for x_ in (E.get('wf_solar_brutto') or E.get('wf_solar') or ())))}   # WW_LAU_V1: niemand hier macht es warm genug zum Duschen -- der Plan sagt es
+    d_['boden'] = d_['soll_c'] if (d_['wp_ww'] or d_['aus_puffer']) else 20.0   # WP_WW_V1: darunter faellt das Warmwasser nie (mit WP am Warmwasser haelt sie soll_c)
+    if _hz and d_['aus_puffer'] and d_['min_c'] > WW_DUSCH_C - 2.0:
+        d_['min_c'] = WW_DUSCH_C - 2.0; d_['min_gekappt'] = E.get('ww_min_c') is not None   # WW_LAU_V1: 2 K darunter reicht noch, wie bei jedem anderen Ladeziel (sonst springt der Plan zwischen 44 und 45 C von Holz auf die Waermepumpe)
+    _wtop = (d_['soll_c'] if not _hz else d_['soll_max']) if (d_['wp_ww'] or d_['aus_puffer']) else d_['max_c']   # WW_WIRKT_V1: so warm machen es die Erzeuger hoechstens -- min_c darueber waere ein Dauer-Alarm ohne Ausweg
     if d_['min_c'] > _wtop - 2.0: d_['min_c'] = _wtop - 2.0; d_['min_gekappt'] = True   # Widerspruch in den Angaben: 2 K unter dem Erreichbaren, im Attribut genannt
+    if d_['aus_puffer']:
+        d_['oben_soll'] = max(d_['oben_soll'] or 0.0, d_['soll_c'] + WW_ABSTAND_K); d_['kombi_min'] = d_['oben_min']; d_['oben_min'] = max(d_['oben_min'] or 0.0, d_['min_c'] + WW_ABSTAND_K)   # beides an einem Puffer: das Waermere
+    d_['oben_wp'] = d_['oben_min'] if not _lau or not d_['wp_puffer'] or d_['oben_min'] is None else min(d_['oben_min'], E['ziel_c'] - 2.0)   # WW_LAU_V1: worauf die Waermepumpe achten kann
     return d_
+
+
+# ---------------- WW_AUS_PUFFER_V1 (V156, 22.12.2026): das Duschwasser haengt am Puffer, auch im Sommer ----------------
+# Zwei Bauarten, die es in sehr vielen Haeusern gibt: ein eigener Warmwasserspeicher, den eine Ladepumpe oder ein Waermetauscher aus dem Puffer heizt
+# (Kennwert speicher am Puffer = die id des Warmwasserspeichers), und der Kombispeicher (Kennwert zapf_kwh_tag am Puffer, WW_SPEICHER_V1). Bis V155 kannte
+# der Plan den ersten Fall gar nicht, und in beiden stand die Waermepumpe den ganzen Sommer ('kein Waermebedarf'): kein Duschwasser im Plan.
+# Jetzt: (1) der Speicher zieht seinen Verbrauch aus dem Puffer, hoechstens bis WW_ABSTAND_K unter 'Puffer oben' (Kern, je Viertel); (2) 'Puffer oben' ist eine
+# eigene Groesse (puffer_oben_start/_weiter): beim Laden steigt sie bis zur Temperatur des Erzeugers, beim Entnehmen bleibt sie, bis die warme Zone auf
+# WW_ZONE (WW_ZONE_HEIZ, solange das Haus heizt) geschrumpft ist -- der Anfang kommt vom Fuehler, jeder Lauf rechnet neu; (3) ohne Heizbedarf laedt die Waermepumpe nur so viel, wie das Duschwasser
+# fuer gut einen Tag braucht (sommer_decke), nicht den ganzen Puffer; (4) reicht es laenger als WW_LUECKE_H nicht und faellt es dabei tief (WW_LUECKE_K), ist das eine Luecke wie beim Heizen:
+# Holz, oder ein Netz-Block, wo der Standort Netz fuer die Waermepumpe erlaubt. Ein Standort ohne diese Kennwerte (Referenzstandort) rechnet wie V155.
+# (5) unter WW_DUSCH_C ist es kein Duschwasser (WW_LAU_V1). Gesetzt, nicht gemessen: WW_ABSTAND_K, WW_ZONE, WW_LUECKE_H, WW_LUECKE_K, WW_DUSCH_C (WW_ZONE_HEIZ kommt aus einer Messung). Widerlegt, wenn an einem Haus mit Fuehlern an Puffer oben und Warmwasser der Speicher nach
+# einem Lauf dauerhaft mehr als 8 K unter 'Puffer oben' bleibt (Abstand zu klein) oder 'Puffer oben' schon faellt, waehrend der Plan sie noch haelt (Zone zu klein).
+WW_ABSTAND_K = 5.0      # der Warmwasserspeicher (bzw. das gezapfte Wasser) wird so viel kaelter als der Puffer oben
+WW_ZONE = 0.5           # so klein wird die warme Zone (Anteil des Puffers) ohne Heizkreis, bevor der Puffer oben kaelter wird (gesetzt)
+WW_ZONE_HEIZ = 0.66     # dasselbe, solange das Haus heizt: der Heizkreis mischt mehr -- aus HOLZ_SCHICHT_P10 (Referenzstandort, 90 % der Messwerte liegen besser): Inhalt / (k x (oben - Bezug)) = 0,64 bis 0,69 bei 30 bis 70 kWh
+WW_LUECKE_H = 4.0       # so lange darf das Duschwasser unter der Mindesttemperatur liegen, bevor der Plan Holz oder Netz dafuer nimmt ...
+WW_LUECKE_K = 5.0       # ... und nur, wenn es dabei so weit darunter faellt (45 -> 40 C: keine warme Dusche mehr), bei einer kleineren Mindesttemperatur weniger: ww_luecke_k. Vorher zaehlte auch die Menge (ein Drittel des
+                        # Tagesbedarfs unter der Mindesttemperatur): acht Stunden bei 43 C riefen im Juni eine ganze Holzladung, obwohl die Sonne am Mittag gereicht haette (Nachmessung 22.12.)
+WW_DUSCH_C = 40.0       # WW_LAU_V1 (V156): darunter ist es kein Duschwasser. Haelt eine Waermepumpe am Puffer ein kleineres Ladeziel (Fussbodenheizung, 35 C), macht es das Holz am selben Puffer warm (ab hier eine Luecke); gibt es keins,
+                        # sagt der Plan, wie warm es hoechstens wird (out['ww']['lau']). Vorher galt 2 K unter dem Ladeziel als warm genug: 48 h 25 C und kein Wort (Nachmessung 22.12.)
+WW_HOLZ_MAX_C = 70.0    # WW_HOLZ_MAX_V1 (V156): so warm macht ein Holzkessel, der zuerst das Warmwasser laedt, den Speicher ohne Angabe max_c (Referenzstandort gemessen: 37 -> 72 C); vorher galt die Grenze des Heizstabs (52 C) und der Plan rief zu frueh nach Holz
+
+
+def ww_luecke_k(min_c):
+    """WW_AUS_PUFFER_V1 -> um so viel darf das Duschwasser unter die Mindesttemperatur fallen, bevor es eine Luecke ist: bis 2 K unter WW_DUSCH_C, mindestens 2 K, hoechstens WW_LUECKE_K. Rein."""
+    return min(WW_LUECKE_K, max(2.0, min_c - (WW_DUSCH_C - 2.0)))
+
+
+def ww_kalt_ab(reihe, grenze, tief, frei=()):
+    """WW_SIGNAL_V1 (V156): das erste Viertel einer Strecke, in der das Duschwasser lang (WW_LUECKE_H) UND tief (tief K) unter der Grenze liegt -- dieselbe Regel, nach der der
+    Kern Holz oder Netz dafuer nimmt; sonst None. frei = Viertel, in denen niemand duscht (Urlaub). Rein."""
+    a = None; t = 0.0
+    for k, w in enumerate(reihe):
+        if w < grenze - 1e-9 and k not in frei:
+            if a is None: a = k; t = 0.0
+            t = max(t, grenze - w)
+            if (k - a + 1) * DT_H >= WW_LUECKE_H - 1e-9 and t >= tief - 1e-9: return a
+        else: a = None
+    return None
+
+
+def ww_aus_puffer(sp, er):
+    """WW_AUS_PUFFER_V1: heizt der Puffer den Warmwasserspeicher (Kennwert speicher am Puffer), und heizt ein Erzeuger im Kern den Puffer? Rein."""
+    pu_ = next((e for e in sp if e['platz'] == 'puffer'), None)
+    if pu_ is None or 'heizt' not in pu_:
+        return False
+    return any(e['kern'] and e['platz'] is not None and str(pu_['id']) in [str(x_) for x_ in (e.get('kette') or [e['speicher']])] for e in er)
+
+
+WW_MERK_MAX_H = 48.0   # so lange nach dem letzten Lauf gilt der gemerkte Stand des Warmwassers noch
+
+
+def ww_merker(E, jetzt, alt, oben_c):
+    """WW_MERKER_V1 (V156): wie warm ist der Warmwasserspeicher am Puffer? Mit Fuehler sein Wert. Ohne (lesbaren) Fuehler der Stand vom vorigen Lauf (alt, raum.json: ww_c, stand)
+    minus dem, was seitdem gezapft wurde, plus Sonne und Abbrand, wo die Kette sie zuerst hierher gibt; mindestens so warm, wie der Puffer ihn jetzt macht. Kuehlt der Puffer ueber
+    Nacht aus, bleibt das Duschwasser warm -- vorher kuehlte es in der Rechnung mit, und der Plan rief 15 h zu frueh Holz. -> C oder None (haengt nicht am Puffer). Rein."""
+    if not E.get('ww_aus_puffer'):
+        return None
+    if E.get('ww_c') is not None and not E.get('ww_ersatz'):
+        return float(E['ww_c'])
+    k_ = ww_kern(E, [jetzt]); kk = P['ww_kwh_je_k']; unten = max(20.0, min(k_['soll_max'], oben_c - WW_ABSTAND_K))
+    try:
+        ww = float(alt['ww_c']); t = parse_iso(alt['stand']); h = (jetzt - t).total_seconds() / 3600.0
+    except Exception:   # kein Merker (erster Lauf, Datei von vorher): wie warm der Puffer ihn jetzt macht
+        return unten
+    if not (0.0 <= h <= WW_MERK_MAX_H and 0.0 <= ww <= 100.0):
+        return unten
+    for quelle, da, mx in (('wf_solar_brutto', k_['solar_ww'], k_['solar_max_c']), ('wf_abbrand', k_['holz_ww'], k_['max_c'])):
+        if da and E.get(quelle):
+            ww = max(ww, min(mx, ww + max(0.0, float(E[quelle][0] or 0.0)) * min(h, 1.0) / kk))
+    while h > 1e-9:   # je Ortsstunde ihr Verbrauch
+        x = min(h, DT_H); ww -= (E['ww_zapf_h'][t.astimezone(TZ).hour] if E.get('ww_zapf_h') else P['ww_abfluss_kwh_h']) * x / kk; t += dt.timedelta(hours=x); h -= x
+    return max(unten, ww)
+
+
+def ww_abfluss_h(E, t, h=None):
+    """WW_AUS_PUFFER_V1: was das Duschwasser in der Ortsstunde von t (oder h) aus dem Puffer zieht (kWh/h) -- Kombispeicher oder eigener Speicher am Puffer, sonst 0.0. Rein."""
+    h = t.astimezone(TZ).hour if h is None else h
+    x_ = E['kombi_zapf_h'][h] if E.get('kombi_zapf_h') else 0.0
+    if E.get('ww_aus_puffer'):
+        x_ += E['ww_zapf_h'][h] if E.get('ww_zapf_h') else P['ww_abfluss_kwh_h']
+    return x_
+
+
+def haus_ruht(E):
+    """WW_AUS_PUFFER_V1: braucht das Haus keine Heizwaerme? Die Sommer-Sperre der Waermepumpe (E['sommer_block'] steht auch, wo es keine gibt oder sie gesperrt ist -- dann sagt
+    sie nichts ueber den Sommer) oder kein Bedarf im ganzen Horizont. Rein."""
+    if E.get('sommer_block') and not E.get('wp_gesperrt') and not E.get('sg4_tot') and paar(E, 'plan')['im_kern']:
+        return True
+    return not (E.get('bedarf_heute', 0) > 0 or sum(E.get('wf_bedarf') or []) > 0)
+
+
+def puffer_max_c(E):
+    """WW_AUS_PUFFER_V1: so warm machen Holz, Heizstab und Solar den Puffer (Angabe max_c, sonst PUFFER_MAX_C)."""
+    return P['holz_t_bezug_c'] + E['puffer_max_kwh'] / P['holz_kwh_je_k'] if E.get('puffer_max_kwh') is not None else PUFFER_MAX_C
+
+
+def puffer_oben_start(E, p0, zone):
+    """WW_AUS_PUFFER_V1 -> (Puffer oben C, Zone, Anteil): der Fuehler (E['kurve'].oben_c), ohne ihn die Schichtung aus HOLZ_SCHICHT_P10; nie unter dem Mittel. Anteil =
+    so viel des Puffers ist so warm wie oben (Inhalt / Inhalt bei ueberall oben), Zone = ab da faellt oben (hoechstens zone; ist sie schon kleiner, die von jetzt). Rein."""
+    k_ = P['holz_kwh_je_k']; b_ = P['holz_t_bezug_c']; p0 = max(0.0, p0); kv = E.get('kurve')
+    o = kv.get('oben_c') if isinstance(kv, dict) else None
+    o = max(b_ + p0 / k_, float(o) if o is not None else b_ + p0 / k_ + holz_schicht_k(p0))
+    an = min(1.0, max(0.15, p0 / (k_ * (o - b_)))) if o > b_ + 1.0 else 1.0
+    return o, min(zone, an), an
+
+
+def puffer_oben_weiter(o, p0, p1, quelle_c, zone):
+    """WW_AUS_PUFFER_V1: 'Puffer oben' nach einem Viertel, in dem der Inhalt von p0 auf p1 geht (kWh ueber dem Bezug). Laden: oben steigt mit dem Anteil der warmen
+    Zone bis quelle_c, danach waechst die Zone. Entnehmen: oben bleibt, bis die Zone auf zone geschrumpft ist. Nie unter dem Mittel. Rein."""
+    k_ = P['holz_kwh_je_k']; b_ = P['holz_t_bezug_c']; p0 = max(0.0, p0); p1 = max(0.0, p1)
+    if p1 >= p0:
+        an = min(1.0, max(zone, p0 / (k_ * (o - b_)))) if o > b_ + 0.5 else 1.0
+        o = max(o, min(quelle_c, b_ + p1 / (k_ * an)))
+    else:
+        o = min(o, b_ + p1 / (k_ * zone))
+    return max(o, b_ + p1 / k_)
+
+
+def sommer_decke(decke, ziel_oben, anteil, tag_kwh):
+    """WW_AUS_PUFFER_V1: so weit laedt die Waermepumpe den Puffer, wenn das Haus keine Waerme braucht: oben auf ziel_oben (mit der Schichtung von jetzt, mindestens
+    die Zone), dazu der Verbrauch eines Tages und ein Lauf, der sich lohnt. Nie ueber der Decke. Rein."""
+    return min(decke, max(WW_ZONE, anteil) * P['holz_kwh_je_k'] * max(0.0, ziel_oben - P['holz_t_bezug_c']) + tag_kwh + P['raum_min_kwh'])
 
 
 def ww_vorschau(ww0, solar, abbrand, wwk, n):
@@ -2511,14 +2856,14 @@ def ww_vorschau(ww0, solar, abbrand, wwk, n):
     Verbrauch ab (nicht unter 20 C wie der Kern). -> (solar ins WW, abbrand ins WW, solar in den Puffer, abbrand in den Puffer), je eine Liste (None,
     wo der Eingang None ist). Ohne Puffer in der Kette geht der Rest verloren (der Kollektor stagniert). Der Heizstab bleibt aussen: die Vorschau
     ueberschaetzt den Platz im Warmwasser und gibt dem Puffer eher zu wenig (vorsichtig). Rein."""
-    kk = P['ww_kwh_je_k']; mx = wwk['max_c']; ww = float(ww0) if ww0 is not None else mx
+    kk = P['ww_kwh_je_k']; mx = wwk['max_c']; ms = min(mx, wwk.get('solar_max_c', mx)); ww = float(ww0) if ww0 is not None else mx   # SOLAR_WW_BIS_V1 (V156): die Sonne hoechstens bis solar_max_c
     s_ww = [0.0] * n if solar is not None else None; a_ww = [0.0] * n if abbrand is not None else None
     s_p = list(solar) if solar is not None else None; a_p = list(abbrand) if abbrand is not None else None
     for i in range(n):
-        for zu_, an_, rp_, rest_ in ((solar, s_ww, s_p, wwk['solar_rest']), (abbrand, a_ww, a_p, wwk['holz_rest'])):
+        for zu_, an_, rp_, rest_, mx_ in ((solar, s_ww, s_p, wwk['solar_rest'], ms), (abbrand, a_ww, a_p, wwk['holz_rest'], mx)):
             if zu_ is None:
                 continue
-            x = min(max(0.0, zu_[i]), max(0.0, (mx - ww) * kk)); ww += x / kk; an_[i] = x
+            x = min(max(0.0, zu_[i]), max(0.0, (mx_ - ww) * kk)); ww += x / kk; an_[i] = x
             rp_[i] = (zu_[i] - x) if rest_ else 0.0
         ww = max(wwk.get('boden', 20.0), ww - wwk['ab_q'][i] / kk)   # WP_WW_V1: mit WP am Warmwasser nie unter soll_c (sonst 20 C wie V149)
     return s_ww, a_ww, (s_p if s_p is not None else solar), (a_p if a_p is not None else abbrand)
@@ -2538,6 +2883,8 @@ def ww_braucht_fuehler(sp, er):
     """WW_SPEICHER_V1: liest der Kern den Fuehler des Warmwassers? Ja, sobald ein Erzeuger im Kern das Warmwasser in seiner Kette hat (V148: genau
     der Heizstab an seinem Warmwasser -- dort dieselbe Antwort)."""
     ids = {str(e['id']): e for e in sp}
+    if ww_aus_puffer(sp, er):   # WW_AUS_PUFFER_V1 (V156): der Puffer heizt es
+        return True
     return any(e['kern'] and e['platz'] is not None and any(ids[x_]['platz'] == 'warmwasser' for x_ in (e.get('kette') or [e['speicher']])) for e in er)
 
 
@@ -2565,8 +2912,8 @@ def _waerme_kennwerte(d, fuehrung, erlaubt, was):
     for k_ in sorted(kw):
         if k_ not in erlaubt:
             raise ValueError('%s %s: unbekannter Kennwert %s (erlaubt: %s)' % (was, did, k_, ', '.join(sorted(erlaubt))))
-        if erlaubt[k_] is not None and erlaubt[k_] != fuehrung:
-            raise ValueError('%s %s: Kennwert %s gilt nur fuer fuehrung %s (hier %s)' % (was, did, k_, erlaubt[k_], fuehrung))
+        if erlaubt[k_] is not None and fuehrung not in (erlaubt[k_] if isinstance(erlaubt[k_], tuple) else (erlaubt[k_],)):   # PUFFER_LITER_V1 (V156): auch mehrere Fuehrungen
+            raise ValueError('%s %s: Kennwert %s gilt nur fuer fuehrung %s (hier %s)' % (was, did, k_, ' oder '.join(erlaubt[k_]) if isinstance(erlaubt[k_], tuple) else erlaubt[k_], fuehrung))
     for k_, ok_, soll_ in (('decke_kwh', lambda w: w > 0, 'eine Zahl > 0'), ('p_kw', lambda w: w > 0, 'eine Zahl > 0'),
                            ('ladung_max', lambda w: float(w).is_integer() and w >= 0, 'eine ganze Zahl >= 0'),
                            ('min_lauf_min', lambda w: float(w).is_integer() and 15 <= w <= NETZ_WP_MAX_H * 60 and w % 15 == 0, 'ganze Minuten, ein Vielfaches von 15, 15 bis %d' % (NETZ_WP_MAX_H * 60)),   # PAAR_KERN_V1 (V117): der Kern rechnet in Vierteln; hoechstens ein Netz-Block (Zweitpruefer: 1440 liefe still)
@@ -2586,9 +2933,9 @@ def _waerme_kennwerte(d, fuehrung, erlaubt, was):
         raise ValueError('%s %s: Kennwert zapf_* gilt nur am Warmwasser oder am Puffer' % (was, did))
     if 'zapf_profil' in kw and kw['zapf_profil'] not in WW_ZAPF_PROFILE:   # WW_SPEICHER_V1
         raise ValueError('%s %s: Kennwert zapf_profil = %r -- erwartet %s' % (was, did, kw['zapf_profil'], ' oder '.join(sorted(WW_ZAPF_PROFILE))))
-    for k_ in ('volumen_l', 'max_c', 'zapf_kwh_tag', 'personen', 'soll_c', 'min_c', 'ww_abschlag_kwh_tag'):   # WW_SPEICHER_V1: der Bereich steht nur im Katalog (eine Wahrheit mit pruefe())
+    for k_ in _WW_KW_PLATZ:   # WW_SPEICHER_V1: der Bereich steht nur im Katalog (eine Wahrheit mit pruefe())
         if k_ in kw:
-            b_ = _ww_bereich(k_); w = kw[k_]
+            b_ = _ww_bereich(k_, 'puffer' if fuehrung == 'platz' else None); w = kw[k_]
             if isinstance(w, bool) or not isinstance(w, (int, float)) or math.isnan(w) or math.isinf(w) or not (b_[0] <= w <= b_[1]):
                 raise ValueError('%s %s: Kennwert %s = %r -- erwartet eine Zahl von %g bis %g' % (was, did, k_, w, b_[0], b_[1]))
     if 'zapf_profil' in kw and 'zapf_kwh_tag' not in kw and 'personen' not in kw and fuehrung != 'grenze':   # WW_SPEICHER_V1: am Puffer (Kombi) braucht das Profil den Verbrauch
@@ -2626,6 +2973,8 @@ def waerme_liste():
                 e[k_] = float(kw_[k_])
         if 'zapf_profil' in kw_:   # WW_SPEICHER_V1
             e['zapf_profil'] = kw_['zapf_profil']
+        if 'speicher' in kw_:   # WW_AUS_PUFFER_V1 (V156): der Puffer heizt den Warmwasserspeicher (geprueft unten, wenn alle Speicher da sind); daneben darf er selbst zapfen (zapf_kwh_tag: Frischwasserstation, zweite Wohnung)
+            e['heizt'] = kw_['speicher'].strip()
         if p_ is None and f_ != 'masse':
             e['fehler'] = 'AUSFALL: Waermespeicher %s ohne Platz: kein Leser (nicht geplant)' % e['id']
         sp.append(e)
@@ -2635,7 +2984,7 @@ def waerme_liste():
         kw_ = _waerme_kennwerte(d_, f_, WAERMEERZEUGER_KENNWERTE, 'Waermeerzeuger')
         e = {'id': d_.get('id'), 'platz': p_, 'fuehrung': f_, 'speicher': None, 'kern': False, 'grund': None}
         kw_je[id(e)] = kw_
-        for k_ in ('cop', 'aufnahme_kw', 'ww_abschlag_kwh_tag'):   # DIREKT_PAAR_V1 (V128); WW_SPEICHER_V1 (V149): + Tagesabschlag der Solarthermie
+        for k_ in ('cop', 'aufnahme_kw', 'ziel_c', 'ww_abschlag_kwh_tag', 'ww_bis_c', 'ladung_kwh', 'brenn_h'):   # DIREKT_PAAR_V1 (V128); WW_SPEICHER_V1 (V149): + Tagesabschlag der Solarthermie
             if k_ in kw_:
                 e[k_] = float(kw_[k_])
         for k_ in ('p_kw', 'ladung_max'):
@@ -2654,6 +3003,9 @@ def waerme_liste():
             if len(ids_) > 1:
                 raise ValueError('%s %s: %d Dinge am Platz %s: genau eines; weitere tragen platz null' % (was_, ', '.join(ids_), len(ids_), p_))
     am = {e['platz']: e for e in sp if e['platz'] is not None}; ids = {str(e['id']): e for e in sp}
+    for e in sp:   # WW_AUS_PUFFER_V1 (V156): nur der Puffer heizt weiter, und nur den Speicher am Platz warmwasser
+        if 'heizt' in e and (e['platz'] != 'puffer' or (ids.get(e['heizt']) or {}).get('platz') != 'warmwasser'):
+            raise ValueError('Waermespeicher %s: Kennwert speicher = %r ist nicht der Warmwasserspeicher dieses Standorts (%s)' % (e['id'], e['heizt'], str((am.get('warmwasser') or {}).get('id')) if 'warmwasser' in am else 'keiner'))
     for e in er:
         kw_ = kw_je[id(e)]
         kette_ = None   # WW_SPEICHER_V1 (V149): die Speicher des Erzeugers in Vorrang-Reihenfolge (Eintraege von sp)
@@ -2712,6 +3064,9 @@ def waerme_felder(E, sp, er):
             P['ohm_p_kw'] = e['p_kw']
         if e['kern'] and 'ladung_max' in e and e['ladung_max'] != P['holz_ladung_max']:   # (c) die Ladungen des Holzkessels
             P['holz_ladung_max'] = e['ladung_max']
+        if e['kern'] and ('ladung_kwh' in e or 'brenn_h' in e):   # HOLZ_ANGABE_V1 (V156): Waerme und Dauer einer Kesselfuellung; der Kern zaehlt netto (HOLZ_BRUTTO_V1: das Haus deckt der Abbrand daneben)
+            _h = e.get('brenn_h', _P_CODE['holz_ladung_h']); P['holz_ladung_h'] = _h
+            P['holz_ladung_kwh_h'] = holz_netto_kwh_h(e['ladung_kwh'] / _h, E.get('wf_bedarf')) if 'ladung_kwh' in e else _P_CODE['holz_ladung_kwh_h'] * _P_CODE['holz_ladung_h'] / _h
     E['waermespeicher'] = sp; E['waermeerzeuger'] = er
     ohne = [str(e['id']) for e in er if e['grund'] == 'ohne Speicher']
     if ohne:   # (b) Erzeuger ohne Speicher: gesperrt, im Status (kein AUSFALL: der Standort hat keinen Speicher fuer ihn)
@@ -2813,6 +3168,7 @@ def lese_eingaenge(ha):
     _leer = plaetze_leer(); _da = lambda p_: p_ not in _leer   # SPEICHER_SUMME_V1: _da fragt den PLATZ (die Leser unten gehoeren zum Ding am Platz); nur bei hausakku von _fehlt verschieden
     _speicher_d = hausspeicher_dinge()   # SPEICHER_SUMME_V1: am Standort gefragt, keine Frage an HA
     _wsp, _wer = waerme_liste()   # WAERME_LISTE_V1 (V116): die Waermespeicher und -erzeuger, am Standort gefragt, keine Frage an HA
+    puffer_groesse(E, _wsp, _wer)   # PUFFER_LITER_V1 (V156): vor jedem Leser von P; ohne Angabe nichts
     plan = ha.state(ent('aus.zeitreihe_plan_48h')); a = plan['attributes']
     for k in ('zeiten', 'pv_w', 'last_w', 'preis'):
         if not isinstance(a.get(k), list) or len(a[k]) != 48:
@@ -2846,9 +3202,9 @@ def lese_eingaenge(ha):
     E['pv_roh_quelle'] = list(E['plan_pv_w_roh'])   # PV_JETZT_V1: die Rohprognose vor PV_HEUTE (der Bezug fuer gemessen / Prognose)
     if PV_HEUTE and _da('pv'):   # PV_HEUTE_V1: der gemessene Tag kuerzt die Plan-PV fuer den Rest von heute
         _ph = []
-        for _e in PV_HEUTE_E:
+        for _i_ph, _e in enumerate(PV_HEUTE_E):
             try:
-                _ph.append(rest_aus_stunden(E, now_tz()) if _e == _REST_STUNDEN else summe_lesen(ha, _e, E) if isinstance(_e, list) else ha.state(_e)['state'])   # PROGNOSE_SUMME_V1 (V126); PROGNOSE_REST_V1 (V129)
+                _ph.append((heute_aus_stunden if _i_ph == 1 else rest_aus_stunden)(E, now_tz()) if _e == _REST_STUNDEN else summe_lesen(ha, _e, E) if isinstance(_e, list) else ha.state(_e)['state'])   # PROGNOSE_SUMME_V1 (V126); PROGNOSE_REST_V1 (V129)
             except Exception as e_ph:
                 _ph.append(e_ph)
         _jph = now_tz()
@@ -2891,15 +3247,29 @@ def lese_eingaenge(ha):
     _dwp = next((e_ for e_ in _wer if e_.get('direkt') is not None), None)   # DIREKT_PAAR_V1 (V128): die Waermepumpe ohne Puffer liest keinen Fuehler und keinen Regler des Puffers
     if _da('waermepumpe') and _dwp is None:
         E['isg_unten_c'] = eingang(ha, ent('wp.puffer_c'), 'isg_unten')
-        E['start_kwh'] = eingang(ha, ent('regler.wp_puffer_start_kwh'), 'wp_puffer_start_kwh', LETZT_FRIST_REGLER_MIN)
-        E['stopp_kwh'] = eingang(ha, ent('regler.wp_puffer_stopp_kwh'), 'wp_puffer_stopp_kwh', LETZT_FRIST_REGLER_MIN)
+        _liter = any(x_['platz'] == 'puffer' and 'volumen_l' in x_ for x_ in _wsp)   # PUFFER_LITER_V1 (V156): nennt der Standort die Liter, gelten die kWh-Regler des Referenz-Puffers nicht (Angabe vor Regler)
+        E['start_kwh'] = -1.0 if _liter else regler_lesen(ha, E, 'regler.wp_puffer_start_kwh', 'wp_puffer_start_kwh', 'wp', -1.0, None)   # REGLER_OHNE_HELFER_V1 (V156): -1 = kein Regler (unten: kein eigener Startrahmen)
+        E['stopp_kwh'] = -1.0 if _liter else regler_lesen(ha, E, 'regler.wp_puffer_stopp_kwh', 'wp_puffer_stopp_kwh', 'wp', -1.0, None)   # -1 = kein Regler (unten: Decke aus Ziel und Groesse, die gelernte geht vor)
     elif _dwp is not None:
         dinge_null(E, 'waermepumpe')   # DIREKT_PAAR_V1 (V128): fuer den Kern gesperrt wie ohne Speicher (V127); gelesen wird in direkt_lesen
     E['raum_tau_h'], E['raum_tau_quelle'] = lese_raum_tau()   # RAUM_TAU_V1, wirft nie
-    E['stopp_kwh_hand'] = E['stopp_kwh']; decke_waehlen(E, *lese_satt_puffer())   # DECKE_KERN_V1 (wirft nie); DECKE_EINE_V1
-    if _da('waermepumpe') and _dwp is None:
-        E['ziel_c'] = eingang(ha, ent('regler.wp_puffer_ziel_temp'), 'wp_puffer_ziel_temp', LETZT_FRIST_REGLER_MIN)
-        guetegrad_waehlen(E, eingang(ha, ent('regler.wp_guetegrad'), 'wp_guetegrad', LETZT_FRIST_REGLER_MIN))   # V57 GUETE_KERN_V1: Kern ab n >= 5, sonst der Helfer (immer lesbar)
+    _wp_da = _da('waermepumpe') and _dwp is None
+    if _wp_da and E['stopp_kwh'] < 0.0:   # REGLER_OHNE_HELFER_V1 (V156): ohne den Regler ist die Decke der Waermepumpe ihr Ladeziel in diesem Puffer; die gelernte Decke geht vor (keine Obergrenze von Hand)
+        E['ziel_c'] = regler_lesen(ha, E, 'regler.wp_puffer_ziel_temp', 'wp_puffer_ziel_temp', 'wp', _WP_ZIEL_VORGABE_C, 'Ladeziel der W\u00e4rmepumpe %.0f \u00b0C' % _WP_ZIEL_VORGABE_C)
+        P['decke_kwh_fallback'] = max(1.0, E['ziel_c'] - _WP_SATT_UNTER_ZIEL_K - P['holz_t_bezug_c']) * P['holz_kwh_je_k']; raum_min_setzen(P['decke_kwh_fallback'])
+        E['start_fremd'] = True   # START_FREMD_V1 (gesetzt unten, wenn der Satt-Punkt gelesen ist)
+        if E.get('puffer_max_kwh') is None and _da('puffer'): E['puffer_max_kwh'] = max(0.0, PUFFER_MAX_C - P['holz_t_bezug_c']) * P['holz_kwh_je_k']   # PUFFER_LITER_V1: auch ohne Angabe laden Holz und Sonne ueber das Ladeziel der Waermepumpe hinaus
+        _dk_l, _dk_q = lese_satt_puffer(); E['stopp_kwh_hand'] = 0.0; E['stopp_kwh'] = _dk_l if _dk_l is not None else P['decke_kwh_fallback']
+        E['decke_quelle'] = _dk_q if _dk_l is not None else 'Ladeziel %.0f C im Puffer: %.0f kWh' % (E['ziel_c'], P['decke_kwh_fallback'])
+    else:
+        E['stopp_kwh_hand'] = E['stopp_kwh']; decke_waehlen(E, *lese_satt_puffer())   # DECKE_KERN_V1 (wirft nie); DECKE_EINE_V1
+    if _wp_da:
+        if 'ziel_c' not in E:
+            E['ziel_c'] = regler_lesen(ha, E, 'regler.wp_puffer_ziel_temp', 'wp_puffer_ziel_temp', 'wp', _WP_ZIEL_VORGABE_C, 'Ladeziel der W\u00e4rmepumpe %.0f \u00b0C' % _WP_ZIEL_VORGABE_C)
+        if E['start_kwh'] < 0.0:   # REGLER_OHNE_HELFER_V1: kein eigener Startrahmen -- es gilt der Platz bis zur Decke
+            E['start_kwh'] = 2.0 * max(E['stopp_kwh'], P['decke_kwh_fallback'])
+        wp_angabe(E, _wer); _ga = guetegrad_angabe(_wer, E['ziel_c'])   # WP_ANGABE_V1 (V156)
+        guetegrad_waehlen(E, _ga if _ga is not None else regler_lesen(ha, E, 'regler.wp_guetegrad', 'wp_guetegrad', 'wp', _GUETEGRAD_VORGABE, 'G\u00fctegrad der W\u00e4rmepumpe %.2f' % _GUETEGRAD_VORGABE))   # V57 GUETE_KERN_V1: Kern ab n >= 5, sonst der Helfer (immer lesbar)
         lese_pth_max(ha, E)   # PTH_DECKE_V1: die Decke der WP-Waerme (wp_kennfeld.yaml), wirft nie
         E['bedarf_heute'] = vorlage_frei(ha, E, ent('wp.bedarf_heute_kwh'), 'wp_bedarf_heute_kwh', lambda: (f(_wpl.get('bedarf_24h_kwh'), 'waermeplan bedarf_24h_kwh') if _wpl is not None else 0.0),
                                          'WP-Bedarf heute aus dem Waermeplan')   # VORLAGE_FREI_V1 (V121): ohne die Vorlage die Summe der naechsten 24 h des Waermeplans (NG_KREIS_V1: dieselbe Zahl)
@@ -2921,10 +3291,11 @@ def lese_eingaenge(ha):
         E['soc_stand'] = parse_iso(_soc.get('last_updated')) if _soc.get('last_updated') else None
     E['auto_frei_kwh'] = None   # V32: rechnet auto_frei_eigen() vor dem Plan (main); None = 0 fuers Auto (wie die Sperre F1)
     if _da('hausakku'):
-        E['kap_kwh'] = eingang(ha, ent('regler.byd_kapazitaet_nutzbar'), 'byd_kapazitaet_nutzbar', LETZT_FRIST_REGLER_MIN)
-        E['eta'] = eingang(ha, ent('regler.byd_wirkungsgrad'), 'byd_wirkungsgrad', LETZT_FRIST_REGLER_MIN) / 100.0
+        E['kap_kwh'] = regler_lesen(ha, E, 'regler.byd_kapazitaet_nutzbar', 'byd_kapazitaet_nutzbar', 'akku', None, _AKKU_GROESSE_FEHLT)   # AKKU_ANGABE_V1 (V156): die Angabe des Standorts geht vor; ohne beide kein Plan (nie geraten)
+        E['eta'] = regler_lesen(ha, E, 'regler.byd_wirkungsgrad', 'byd_wirkungsgrad', 'akku', _AKKU_ETA_VORGABE_PCT, 'Hausakku-Wirkungsgrad %.0f %%' % _AKKU_ETA_VORGABE_PCT) / 100.0
         E['entlade_faktor'], E['entlade_quelle'] = lese_entlade_faktor(E['eta'])   # V20 ENTLADE_FAKTOR_V1, wirft nie
     E['satt_unten_c'], E['satt_quelle'] = lese_satt_unten()   # V23 SATT_UNTEN_V1, wirft nie
+    if E.get('start_fremd'): start_fremd_setzen(E)
     if _da('hausakku'):
         E['floor_pct'] = vorlage_frei(ha, E, ent('akku.floor_wp'), 'batterie_floor_wp', 100.0, 'Floor WP 100 % (die WP bekommt keinen Akku)')   # VORLAGE_FREI_V1 (V121): ohne die Vorlage ihr FAIL-SAFE
         try:   # V30 EINE_RESERVE_V1: die statische Untergrenze (hart + Aufschlag); die Reserve rechnet Tier 2 selbst
@@ -2944,13 +3315,20 @@ def lese_eingaenge(ha):
             if ent('akku.floor_wp') in E.get('vorlage_ersetzt', ()) and vorlage_fehlt(ent('akku.floor_effektiv'), e_hf):   # FEHLT_STANDORT_V1 (V123): Merker statt Text;   # VORLAGE_FREI_V1 (V121): ohne beide Vorlagen die Hardware-Grenze, nie die 100 % der WP
                 _fl, _flq = _VT_ANLAGE.floor_ohne_vorlage()   # FLOOR_KENNWERT_V1 (V130): EIN Wert fuer Zeitreihe, Verteiler und byd_manager -- Kennwert floor_pct am Hausakku, sonst 15 % (vorher die Hardware-Grenze 5 %)
                 E['haus_floor_pct'] = _fl; E['haus_floor_quelle'] = 'OK: %.0f %% (%s, ohne Vorlage)' % (_fl, _flq); E.setdefault('ohne_vorlage', []).append('Haushalt bis %.0f %% (%s)' % (_fl, _flq))
+                if _REGLER_OHNE:   # AKKU_RESERVE_FREMD_V1 (V156): dieselbe Untergrenze ist die statische fuer Waermepumpe und Auto; was das Haus bis zur naechsten Sonne braucht, haelt der Plan selbst zurueck (V30 EINE_RESERVE).
+                    # Bis V155 blieb hier Floor WP 100 % stehen: die Waermepumpe bekam an keinem anderen Haus Strom aus dem Akku, Ueberschuss erst nach dem vollen Akku, und auto_frei war nie lesbar
+                    E['floor_pct'] = E['floor_static_pct'] = max(5.0, float(_fl)); E.pop('floor_static_fehler', None)
+                    E['ohne_vorlage'] = [x_ for x_ in E['ohne_vorlage'] if not x_.startswith('Floor WP 100 %')]
     # EINGANG_LETZT_V1 (fest seit V105): WW bis WW_FRIST_MIN aus dem letzten Lesen, danach WW voll angenommen (ww = ohm_grenze_c); ohm_w ohne Leser
     if ww_braucht_fuehler(_wsp, _wer):   # WAERME_LISTE_V1 (V116): nur ein Heizstab an seinem Warmwasser liest dessen Fuehler; WW_SPEICHER_V1 (V149): jeder Erzeuger im Kern mit dem Warmwasser in der Kette
         try:
-            E['ww_c'] = eingang(ha, ent('ww.unten_c'), 'ohmpilot_temperatur', WW_FRIST_MIN); E['ww_ersatz'] = False
+            _wwf = rolle_erste(('ww.unten_c', 'ww.oben_c'))   # WW_FUEHLER_V1 (V156): viele Speicher haben nur einen Fuehler, und der heisst oft 'oben' -- besser er als 'voll angenommen'
+            E['ww_c'] = eingang(ha, _wwf, 'ohmpilot_temperatur', WW_FRIST_MIN); E['ww_ersatz'] = False
         except Exception as e_ww:
             E['ww_c'] = P['ohm_grenze_c']; E['ww_ersatz'] = True
-            _LETZT['ersatz'].insert(0, ('WW-Fuehler unlesbar, WW voll angenommen (%s)' % e_ww)[:120])   # vorn: das Kuerzen auf 200 Zeichen schneidet ihn nie ab (der Waechter sucht ihn)
+            if ww_aus_puffer(_wsp, _wer): E['ww_geschaetzt'] = True   # WW_AUS_PUFFER_V1 (V156): haengt der Speicher am Puffer, rechnet der Plan ihn aus 'Puffer oben', nicht voll
+            if E.get('ww_geschaetzt') and isinstance(e_ww, LookupError): E.setdefault('ohne_vorlage', []).append('Warmwasser ohne F\u00fchler: aus dem Puffer gesch\u00e4tzt')   # der Standort hat keinen Fuehler: kein Ausfall
+            else: _LETZT['ersatz'].insert(0, ('WW-Fuehler unlesbar, %s (%s)' % ('aus dem Puffer geschaetzt' if E.get('ww_geschaetzt') else 'WW voll angenommen', e_ww))[:120])   # vorn: das Kuerzen auf 200 Zeichen schneidet ihn nie ab (der Waechter sucht ihn)
     elif 'ww_c' not in E:   # WW_SPEICHER_V1: Heizstab im Puffer, kein Erzeuger liest das Warmwasser -- WW voll angenommen (wie gesperrt in V148)
         E['ww_c'] = P['ohm_grenze_c']; E['ww_ersatz'] = False
     if _da('heizstab') and not waerme_frei(_wer, 'heizstab'):   # WW_SPEICHER_V1: eigene Frage (V148: elif -- dieselben Faelle, solange nur der Heizstab das Warmwasser liest)
@@ -3223,7 +3601,7 @@ def ziel_netz_fuer_wp():
 # ihren Grundbedarf selbst, die Anhebung kommt nur aus dem Ueberschuss; ohne Puffer ist die Waermepumpe nie im Kern (paar im_kern False), dort setzt
 # plane() ohnehin keinen (U5c-2). plane() fragt dafuer nur das Ziel, nie den Standort (hat_platz). Referenzstandort (nie, Puffer) unveraendert.
 _ZIEL_NIE_OHNE_PUFFER_TEXT = 'Ziel nie ohne Puffer nicht durchsetzbar: die Waermepumpe regelt ihren Grundbedarf selbst'
-_DIREKT_KW_PLATZ = {'cop': 'waermepumpe', 'aufnahme_kw': 'waermepumpe', 'verlust_kw_k': 'haus', 'raum_max_c': 'haus', 'ww_max_c': 'warmwasser'}
+_DIREKT_KW_PLATZ = {'cop': 'waermepumpe', 'aufnahme_kw': 'waermepumpe', 'ziel_c': 'waermepumpe', 'verlust_kw_k': 'haus', 'raum_max_c': 'haus', 'ww_max_c': 'warmwasser'}
 _DIREKT_IST = {'haus': ('haus.eg_c', 'raum_max_c', 'Raum'), 'warmwasser': ('ww.unten_c', 'ww_max_c', 'Warmwasser')}   # Platz -> (Ist-Rolle, Kennwert, Wort)
 # ---------------- V130 (16.11.2026, Buendel e0412a 'Reste EW4 T2'): drei Nachbesserungen am Paar ohne Puffer (Referenzstandort mit Puffer betritt keinen Zweig) ----------------
 # IST_ALTER_V1 (H6): das Ist der Obergrenze (haus.eg_c, ww.unten_c) zaehlt nur mit einer frischen Meldung (last_reported, sonst last_updated) --
@@ -3302,6 +3680,20 @@ def ziel_wirksam():
     return 'grundbedarf' if ziel_netz_fuer_wp() == 'grundbedarf' or wp_ohne_puffer() else 'nie'
 
 
+# WP_COP_VORGABE_V1 (V156): Fraunhofer ISE, Feldtest an 77 Waermepumpen in bestehenden Wohnhaeusern (Presseinformation 30/2025): Jahresarbeitszahl Luft im Mittel 3,4 (2,6 bis 4,9),
+# Erdreich 4,3 (3,6 bis 5,4). Erdreich nur, wenn der Standort es sagt (Ziel wp_quelle in anlage.json) -- die Vorgabe des Katalogs ist keine Angabe.
+_WP_COP_VORGABE = {'sole': 4.3}; _WP_COP_VORGABE_LUFT = 3.4
+
+
+def wp_cop_vorgabe():
+    """WP_COP_VORGABE_V1: -> (cop, Text) fuer eine Waermepumpe ohne Kennwert cop. Wirft nie."""
+    try:
+        q_ = (_VT_ANLAGE.standort().get('ziele') or {}).get('wp_quelle')
+    except Exception:
+        q_ = None
+    return (_WP_COP_VORGABE[q_], 'angenommen, Erdreich') if q_ in _WP_COP_VORGABE else (_WP_COP_VORGABE_LUFT, 'angenommen')
+
+
 def direkt_lesen(ha, E, wp, sp):
     """DIREKT_PAAR_V1: das Paar ohne Puffer lesen (Kopf dieses Abschnitts) -> E['direkt']; haengt den Grundbedarf an E['plan_last_w'], den Text an
     dinge_hinweis/dinge_status und eine tote Waermepumpe an waerme_ausfall. Wirft nie (jeder Fehler steht im Status)."""
@@ -3316,8 +3708,8 @@ def direkt_lesen(ha, E, wp, sp):
         if s_ not in ('on', 'off') and d['tot'] is None:
             d['tot'] = '%s %s' % (k_, s_)
     try:   # der Grundbedarf als Last (E3)
-        if d['cop'] is None:
-            raise ValueError('ohne Kennwert cop an der Waermepumpe %s' % d['erzeuger'])
+        if d['cop'] is None:   # WP_COP_VORGABE_V1 (V156): ohne Angabe die mittlere Jahresarbeitszahl der Bauart -- ihr Strom fehlte sonst ganz im Plan
+            d['cop'], d['cop_quelle'] = wp_cop_vorgabe()
         w_ = ha.state(ent('aus.waermeplan_48h'))
         if str(w_.get('state')) in SG4_TOT:
             raise ValueError('Waermeplan %s' % w_.get('state'))
@@ -3337,7 +3729,7 @@ def direkt_lesen(ha, E, wp, sp):
         gl_ = [x_ if x_ is not None else 0.0 for x_ in gl_]
         E['plan_last_w'] = [a_ + g_ for a_, g_ in zip(E['plan_last_w'], gl_)]
         d['grundlast_w'] = [round(x_, 1) for x_ in gl_]; d['grundlast_kwh'] = round(sum(gl_) / 1000.0, 2)
-        tx_ = 'Grundbedarf der Waermepumpe %.1f kWh in 48 h als Last (Waermeplan / cop %g)%s' % (d['grundlast_kwh'], d['cop'], (', %d h ohne Waermeplan' % n_) if n_ else '')
+        tx_ = 'Grundbedarf der Waermepumpe %.1f kWh in 48 h als Last (Waermeplan / cop %g%s)%s' % (d['grundlast_kwh'], d['cop'], (' ' + d['cop_quelle']) if d.get('cop_quelle') else '', (', %d h ohne Waermeplan' % n_) if n_ else '')
     except Exception as x_:
         tx_ = ('Grundbedarf der Waermepumpe nicht im Plan: %s' % x_)[:140]
     d['grundlast_text'] = tx_
@@ -3352,7 +3744,7 @@ def direkt_lesen(ha, E, wp, sp):
             g_['grund'] = '%s ohne Kennwert %s' % (s_.get('id'), kn_)
         else:
             try:
-                st_ = ha.state(ent(k_)); ist_ = f(st_['state'], k_); _direkt_ist_frisch(st_, s_.get('platz'))   # IST_ALTER_V1 (V130): ein Ist ohne frische Meldung ist unlesbar
+                st_ = ha.state(ent(k_) if k_ != 'ww.unten_c' else rolle_erste((k_, 'ww.oben_c'))); ist_ = f(st_['state'], k_); _direkt_ist_frisch(st_, s_.get('platz'))   # IST_ALTER_V1 (V130): ein Ist ohne frische Meldung ist unlesbar
                 g_.update(ist_c=ist_, max_c=s_[kn_], frei=ist_ < s_[kn_])
                 g_['grund'] = '%s %.1f %s %.1f C' % (wo_, ist_, '<' if g_['frei'] else '>=', s_[kn_])
             except Exception as x_:   # IST_ALTER_V1 (V130): der Grund nennt das Alter

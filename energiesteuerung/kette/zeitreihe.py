@@ -1061,13 +1061,14 @@ def pv_serie():
         return math.sin(x * math.pi) ** 1.5
     agg = {}
     heute_stunden = [t for t in STUNDEN if t.date() == JETZT.date() and t >= JETZT]
-    a_h = JETZT; s_h = setz if setz.date() == JETZT.date() else JETZT
+    tag = (setz - aufg) if setz > aufg else dt.timedelta(days=1) - (aufg - setz)
+    s_h = setz if setz.date() == JETZT.date() else JETZT; a_h = s_h - tag
     gew = {t: form(t, a_h, s_h) for t in heute_stunden}
     tot = sum(gew.values()) or 1.0
     for t in heute_stunden:
         agg[t] = rest * 1000.0 * gew[t] / tot
     a_m = aufg if aufg.date() > JETZT.date() else aufg + dt.timedelta(days=1)
-    s_m = a_m + (s_h - a_h if s_h > a_h else dt.timedelta(hours=15))
+    s_m = a_m + tag
     morgen_stunden = [t for t in STUNDEN if t.date() == a_m.date()]
     gew = {t: form(t, a_m, s_m) for t in morgen_stunden}
     tot = sum(gew.values()) or 1.0
@@ -1191,10 +1192,10 @@ BATT = {
     'soc': num(_rolle('akku.soc'), 50.0),
     'floor': vorlage_zahl('akku.floor_effektiv', 15.0, _FLOOR_OV[0], 'Floor %g %% (%s)' % _FLOOR_OV, not OHNE_HAUSAKKU),   # OHNE_VORLAGE_ZR_V1; FLOOR_KENNWERT_ZR_V1: der Ersatz aus basis.anlage (vorher _HAUS_FLOOR_HW_PCT 5 %)
     'deckel': vorlage_zahl('akku.deckel_effektiv', 100.0, 100.0, 'Deckel 100 % (kein Deckel)', not OHNE_HAUSAKKU),   # OHNE_VORLAGE_ZR_V1
-    'kap': num(_rolle('regler.byd_kapazitaet_nutzbar'), 19.68),
-    'eta': num(_rolle('regler.byd_wirkungsgrad'), 86.4) / 100.0,
+    'kap': basis_anlage.regler_angabe('regler.byd_kapazitaet_nutzbar') or num(_rolle('regler.byd_kapazitaet_nutzbar'), 19.68),   # REGLER_ANGABE_V1: die Angabe des Standorts vor dem Regler
+    'eta': (basis_anlage.regler_angabe('regler.byd_wirkungsgrad') or num(_rolle('regler.byd_wirkungsgrad'), 86.4)) / 100.0,   # REGLER_ANGABE_V1
     'verfuegbar': True,   # KERN_FAKTOR_V1: binary_sensor.batterie_verfuegbar stand seit BATTERIE_MODELL_V3 fest auf an (batcontrol weg); Feld bleibt fuer Log und simuliere()
-    'max_charge_w': MAX_CHARGE_W,
+    'max_charge_w': basis_anlage.angabe('hausakku', 'lade_kw', MAX_CHARGE_W / 1000.0) * 1000.0,   # REGLER_ANGABE_V1: ohne Angabe MAX_CHARGE_W
 }
 if OHNE_HAUSAKKU:   # ZR_DING_V1: Groesse null -- Kapazitaet 0, die Simulation reicht PV und Last durch
     BATT.update(soc=0.0, floor=0.0, deckel=100.0, kap=0.0, eta=1.0)   # ZR_DING_V1

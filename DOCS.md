@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.41.0 (App) mit der Integration 1.38.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.42.0 (App) mit der Integration 1.39.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -61,9 +61,10 @@ zusammen laufen.
 
 Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; DEWO Energiesteuerung &rarr; **Neu konfigurieren** (oder beim ersten Mal der Dialog der Integration):
 
-1. **Was gibt es?** &ndash; f&uuml;nf Fragen: PV-Anlage, Stromspeicher (Akku), E-Auto an einer Wallbox, mit Strom heizen (W&auml;rmepumpe oder
-   Heizstab), Ger&auml;te mit eigener Leistungsmessung. Wo nichts Passendes gefunden wurde, steht schon &bdquo;Nein&ldquo;.
-2. **Mehr dazu** &ndash; nur zu dem, was du mit Ja beantwortet hast.
+1. **Was gibt es?** &ndash; womit das Haus heizt, wie das Duschwasser warm wird, PV-Anlage, Stromspeicher (Akku), E-Auto an Wallbox oder
+   Ladekabel, Ger&auml;te mit eigener Leistungsmessung. Wo nichts Passendes gefunden wurde, steht schon &bdquo;Nein&ldquo;.
+2. **Mehr dazu** &ndash; nur zu dem, was du angegeben hast, auch **wer was schaltet**: niemand (die App plant nur), die App selbst oder evcc.
+   L&auml;uft evcc bei dir, steht es an der Wallbox schon da.
 3. **Werte zuordnen** &ndash; je Gruppe eine Seite (Strom, Speicher, Auto, W&auml;rme je Teil, Ger&auml;te, Umgebung, Steuerung). Vorbelegt ist der beste
    Vorschlag aus deinem Home Assistant, aber nur, wenn er zum Feld passt; nach den Vorschl&auml;gen bietet jedes Feld alle passenden Entit&auml;ten an.
    Pflichtfelder sind markiert, jede Auswahl zeigt den Live-Wert mit Einheit. Unter jedem Feld steht, welcher Wert hingeh&ouml;rt, mit Beispiel
@@ -72,7 +73,10 @@ Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; DEWO Energiesteuerung &rar
    Gibt es einen Wert in deinem Haus nicht, w&auml;hlst du **&bdquo;Gibt es bei mir nicht&ldquo;**. F&auml;llt dadurch ein ganzer Teil weg, sagt es der Dialog
    sofort; womit die App sonst stattdessen rechnet, steht in der Zusammenfassung am Ende. Die Antwort bleibt gemerkt und steht unter &bdquo;Neu
    konfigurieren&ldquo; wieder da. Ohne dynamischen Strompreis gen&uuml;gt der feste Preis
-   von deiner Rechnung. Ohne PV-Prognose l&auml;sst sich der Entwurf in dieser Fassung noch nicht &uuml;bernehmen.
+   von deiner Rechnung; liefert dein Preis-Sensor B&ouml;rsenpreise, fragt die Einrichtung nach Aufschlag und Mehrwertsteuer. Ohne Solar-Prognose
+   f&uuml;r heute und morgen fragt sie nach deinen Modulfl&auml;chen (kWp, Neigung, Himmelsrichtung), und die App rechnet die Prognose selbst. Mit Akku
+   braucht sie seine nutzbare Gr&ouml;&szlig;e in kWh (steht im Datenblatt): ohne sie gibt es keinen Plan. Soll die App ein Ger&auml;t stellen und fehlt
+   ihr daf&uuml;r ein Wert, fragt sie danach; bleibt er leer, plant sie nur, und der Abschluss sagt es.
 4. **Preis und Verbrauch** &ndash; Zahlen, die die Steuerung nicht messen kann; ein leeres Feld hei&szlig;t &bdquo;nicht angegeben&ldquo;.
    Beim Warmwasser fragt sie die **Mindesttemperatur** (30 bis 60 &deg;C, ohne Angabe 45 &deg;C): bis dahin reicht das Warmwasser laut Plan.
 5. **Abschluss** &ndash; Zusammenfassung, Pr&uuml;fung, Hinweise. &bdquo;Senden&ldquo; speichert nur den **Entwurf** &ndash; an der Steuerung &auml;ndert sich dadurch
@@ -86,6 +90,23 @@ Zusatz &bdquo;in Home Assistant gefunden&ldquo;. Gas, &Ouml;l, Fernw&auml;rme un
 ins Haus). Das geht nur, wenn der Heizungsregler seine Heizkurve in Home Assistant als einstellbaren Wert zeigt. Bei &bdquo;Nein&ldquo; entfallen alle
 Fragen zur Heizkurve, und die Steuerung fasst sie nie an. Findet die Einrichtung keine Heizkurve, steht &bdquo;Nein&ldquo; schon da; im Zweifel w&auml;hlst
 du &bdquo;Nein&ldquo;. Unter &bdquo;Neu konfigurieren&ldquo; steht &bdquo;Ja&ldquo;, wenn die Heizkurve schon eingerichtet ist.
+
+**Duschwasser aus dem Heizungs-Puffer:** zwei Antworten &ndash; &bdquo;Im Heizungs-Puffer&ldquo; (Kombispeicher: das Wasser wird im Puffer selbst warm) und
+&bdquo;Vom Heizungs-Puffer, mit eigenem Boiler&ldquo; (der Puffer l&auml;dt den Boiler). Beim Kombispeicher fragt die Einrichtung, wie viel W&auml;rme das
+Duschen am Tag braucht. L&auml;dt die W&auml;rmepumpe den Puffer auf weniger als 50 &deg;C, wird das Duschwasser nicht 45 &deg;C warm; das sagt der Abschluss.
+
+**E-Auto ohne steuerbare Wallbox:** ein Ladekabel an der Steckdose kann die App nicht schalten. Misst ein Zwischenz&auml;hler das Laden, tr&auml;gst du ihn
+als Ladeleistung ein; dann rechnet der Plan das Laden mit. Ohne ihn fehlt es im Plan.
+
+**Z&auml;hler andersherum:** f&uuml;r die App hei&szlig;t Plus beim Netzz&auml;hler &bdquo;Strom kommt aus dem Netz&ldquo; und bei der PV &bdquo;Erzeugung&ldquo;. Manche Z&auml;hler
+melden es umgekehrt. Die Einrichtung sieht sich den Verlauf der letzten 14 Tage an; ist er nicht eindeutig, fragt sie und sagt, wie du es selbst
+pr&uuml;fst (Wasserkocher einschalten). Hast du Bezug und Einspeisung als zwei Sensoren, w&auml;hlst du beide zusammen. &Auml;ndern kannst du es sp&auml;ter unter
+&bdquo;Sensor austauschen&ldquo;.
+
+**Sp&auml;ter etwas &auml;ndern:** &bdquo;Neu konfigurieren&ldquo; zeigt den Stand von heute. &Auml;nderst du nur einen Teil, bleibt alles andere, wie es ist. Kennt Home
+Assistant einen eingerichteten Sensor gerade nicht (zum Beispiel nach einem Neustart), steht er weiter in seinem Feld, und der Abschluss nennt
+ihn. Gibt es ihn nicht mehr, w&auml;hlst du dort den neuen. F&auml;llt mit deiner &Auml;nderung etwas weg, das heute l&auml;uft, steht es im Abschluss ganz oben. Wartet
+noch ein gesendeter Entwurf auf das &Uuml;bernehmen, sagt es die erste Seite.
 
 **Warmwasser:** die Kachel Warmwasser auf der Seite &bdquo;Strom + W&auml;rme&ldquo; sagt, bis wann das Warmwasser laut Plan reicht (&bdquo;reicht bis Mo
 19:34&ldquo;), ob es schon zu kalt ist, und &bdquo;Holz n&ouml;tig&ldquo;, wenn nur der Holzkessel es rechtzeitig wieder warm bekommt. Gibt es einen Holzkessel,
@@ -199,7 +220,9 @@ Konfigurieren &rarr; **&bdquo;Anlage &auml;ndern&ldquo;** &ndash; die Anlage sp&
 
 - **&bdquo;Sensor austauschen&ldquo;**: Je Zeile siehst du den Teil der Anlage, den Messwert, den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Er darf auch in einer anderen Einheit messen (zum Beispiel kW statt W), die App rechnet ihn um. Einen Schaltweg, den es bisher nicht gab, richtest du unter &bdquo;Neu konfigurieren&ldquo; ein. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
 - **&bdquo;Angaben zum Haus&ldquo;**: alle Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Verbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
-- **&bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;**: W&auml;hle den Teil, zum Beispiel W&auml;rmepumpe, Akku, Wallbox, wie das Warmwasser warm wird oder wer ein Ger&auml;t stellt. Danach fragt &bdquo;Neu konfigurieren&ldquo; nur ihn ab, mit dem heutigen Stand vorgew&auml;hlt.
+- **&bdquo;Solarmodule&ldquo;**: Leistung (kWp), Neigung und Himmelsrichtung je Fl&auml;che. Daraus rechnet die App die Solar-Prognose selbst, wenn Home Assistant keine f&uuml;r heute und morgen hat. Eine Fl&auml;che ganz leeren hei&szlig;t: Es gibt sie nicht.
+- **&bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;**: W&auml;hle den Teil, zum Beispiel W&auml;rmepumpe, Akku, Wallbox oder wie das Warmwasser warm wird. Danach fragt &bdquo;Neu konfigurieren&ldquo; nur ihn ab, mit dem heutigen Stand vorgew&auml;hlt.
+- **&bdquo;Wer schaltet was&ldquo;**: je Ger&auml;t niemand, die App oder evcc, dazu Heizkurve, Netzladen und eine Steuerbox des Netzbetreibers. Gefragt wird nur, was du ausw&auml;hlst. Ein neuer Schaltweg plant zuerst nur; schalten darf er nach bestandenem Schalt-Test.
 
 ## Wer bekommt Meldungen?
 

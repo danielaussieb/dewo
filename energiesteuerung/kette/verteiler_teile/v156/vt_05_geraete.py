@@ -121,6 +121,8 @@ def profil_lesen(pfad=PROFIL_PFAD):
     Je Geraet das Programm mit den meisten Messungen (man waescht nicht zwei gleichzeitig).
     Das Viertelraster ist Pflicht -- fehlt es, traegt das Geraet 'fehler' und wird nicht geplant:
     ein stiller Rueckfall auf die Stunde waere eine zweite Wahrheit ueber dasselbe Raster."""
+    if pfad == PROFIL_PFAD and not os.path.exists(pfad) and ohne_vorlage_eids():   # REGLER_OHNE_HELFER_V1 (V156): die gemessene Datei gibt es nur am Referenzstandort -- hier zaehlen die gelernten Profile (profile_mischen)
+        return {}
     db = json.load(open(pfad))
     out = {}
     for g, v in sorted((db.get('geraete') or {}).items()):
@@ -910,6 +912,9 @@ def geraete(ha, E, out, jetzt, intent=None, profil_pfad=PROFIL_PFAD, out_sauna=N
         pq = None
         if profil_pfad == PROFIL_PFAD:   # V5: nur im Betrieb -- der Selbsttest gibt eigene Pfade und bleibt V4-gleich
             pr, pq = profile_mischen(pr)
+        if not pr and not os.path.exists(profil_pfad) and ohne_vorlage_eids():   # REGLER_OHNE_HELFER_V1 (V156)
+            a['geraete_status'] = 'AUS: noch kein Geraeteprofil gelernt'
+            return a, a['geraete_status']
         if not pr:
             raise RuntimeError('verbraucher_profile.json traegt kein Geraet')
         q = out['q']; eta = E['eta']; floor = out.get('floor_haus_kwh', out['floor_kwh'])   # V19: Geraete sind Haushalt
