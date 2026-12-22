@@ -1014,7 +1014,7 @@ def main(argv):
         sw_ = rahmen._sauber_name(_arg(argv, '--stellweg') or 'evcc_rahmen')
         r = rahmen_stellweg_test(_arg(argv, '--evcc') or (os.environ.get('EVCC_URL') if RAHMEN_APP else None), '--ausfuehren' in argv,
                                  bericht=_arg(argv, '--bericht') if RAHMEN_APP else None, sperre_ordner=os.path.join(th_, 'treiber', sw_) if th_ else None,
-                                 stellweg=sw_)
+                                 stellweg=sw_, zeige=_schalt_test().Anzeige() if '--ausfuehren' in argv else None)   # SCHALT_TEST_V1: live ins Protokoll
         print(json.dumps(r, ensure_ascii=True))
         if r.get('ok') is False:   # der Motor nimmt die letzte Zeile mit BEFUND als Grund (motor.py _test_ende)
             print('BEFUND %s' % str(r.get('grund'))[:280])
@@ -1025,7 +1025,8 @@ def main(argv):
             th_ = _arg(argv, '--treiber-heim') if '--erneuern' in argv else None   # ERNEUERN_EVCC_V1: test.json unter <heim>/treiber/<stellweg>
             sw_ = rahmen._sauber_name(_arg(argv, '--stellweg') or 'sg_ready')   # Zweitpruefer 11: der Name des Stellwegs, nicht fest
             r = waerme_stellweg_test(_arg(argv, '--evcc') or os.environ.get('EVCC_URL'), int(lpw) if lpw else None, '--ausfuehren' in argv, _arg(argv, '--bericht'),
-                                     sperre_ordner=os.path.join(th_, 'treiber', sw_) if th_ else None)
+                                     sperre_ordner=os.path.join(th_, 'treiber', sw_) if th_ else None,
+                                     zeige=_schalt_test().Anzeige() if '--ausfuehren' in argv else None)   # SCHALT_TEST_V1
         except ValueError as e:
             r = {'ok': False, 'schritte': [], 'grund': rahmen.fehler_text(e)}
         print(json.dumps(r, ensure_ascii=True))
@@ -1595,26 +1596,53 @@ class _KeinTest(Exception):   # RAHMEN_APP_V1: die Sperre liess sich nicht setze
     pass
 
 
-def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=None, sperre_ordner=None, jetzt=None, stellweg='evcc_rahmen'):
+def _anzeige(zeige):   # SCHALT_TEST_V1: ohne Anzeige eine stumme
+    if zeige is not None:
+        return zeige
+    return _schalt_test().Anzeige(stumm=True)
+
+
+def _anzeige_probe():   # SCHALT_TEST_V1 (Selbsttest): (Anzeige, Funktion -> Schritte am Ende)
+    sa_, z_ = _schalt_test(), []
+    return sa_.Anzeige(aus=z_.append, um=lambda: '2026-12-22T08:00:00+01:00'), lambda phase: sa_.abschluss(sa_.lesen('\n'.join(z_)), phase)
+
+
+def _schalt_test():   # SCHALT_TEST_V1
+    try:
+        from basis import schalt_anzeige as t_
+    except ImportError:   # als Skript gestartet (basis/ liegt im Suchpfad)
+        import schalt_anzeige as t_
+    return t_
+
+
+def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=None, sperre_ordner=None, jetzt=None, stellweg='evcc_rahmen', zeige=None):
     """EVCC_RAHMEN_V1 Stellweg-Test: lesen, (nur mit ausfuehren) die Reserve um 100 W anheben, zuruecklesen, den alten Wert zuruecksetzen
     (immer, auch nach einem Fehler oder SIGTERM), zuruecklesen. Nur ohne evcc-Optimierer. RAHMEN_APP_V1: sperre_ordner -> test.json (der scharfe Treiber
     pausiert, ERNEUERN_WARTE_S gewartet); bericht = Ordner: <stempel>_<stellweg>_bericht.json (STELLWEG_TEST_V1, steller eigen; nur nach einem ausgefuehrten
     Test). -> {'ok', 'schritte', 'grund', 'bericht'}. Wirft nie."""
     s = []
+    a_ = _anzeige(zeige)   # SCHALT_TEST_V1: je Schritt eine Zeile fuer die Oberflaeche
+    a_.plan([('lesen', 'Heutige Werte lesen')] + ([('pause', 'Steuerung des Rahmens anhalten')] if sperre_ordner and RAHMEN_APP else [])
+            + [('heben', 'Reserve kurz um 100 W anheben und nachlesen'), ('zurueck', 'Zur\u00fcck auf den alten Wert und nachlesen'), ('bericht', 'Ergebnis speichern')])
+    a_.los('lesen')
     schlaf = schlaf or time.sleep
     try:
         g = EvccRahmen(url, http=http, schlaf=schlaf)
     except Exception as ex:
+        a_.scheitert('Die Ladesteuerung (evcc) ist nicht erreichbar')
         return {'ok': False, 'schritte': s, 'grund': rahmen.fehler_text(ex, 120), 'bericht': None}
     try:
         st = g._state()
         ist = rahmen_lage(st)
         s.append('gelesen: Reserve %.0f W, Vorfahrt %.0f %%' % (ist['residual'], ist['prio']))
         if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', ''):
+            a_.scheitert('Die Ladesteuerung (evcc) plant selbst (Optimierer an) \u2013 dort erst ausschalten')
             return {'ok': False, 'schritte': s, 'grund': 'evcc-Optimierer an -- erst in evcc ausschalten', 'bericht': None}
         if not ausfuehren:
             return {'ok': None, 'schritte': s + ['nur gelesen (ohne --ausfuehren)'], 'grund': None, 'bericht': None}
+        a_.fertig('lesen', True, 'Heutige Werte: Reserve %.0f W, Vorfahrt f\u00fcr den Hausakku bis %.0f %%' % (ist['residual'], ist['prio']))
     except Exception as ex:
+        a_.scheitert('Die Ladesteuerung (evcc) antwortet nicht')
         return {'ok': False, 'schritte': s, 'grund': rahmen.fehler_text(ex, 120), 'bericht': None}
     tj = None
     alt_ = {}
@@ -1630,6 +1658,7 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
     gestellt, ergebnis = False, None
     try:
         if sperre_ordner and RAHMEN_APP:   # RAHMEN_APP_V1: der scharfe Treiber pausiert, bevor wir stellen; danach frisch gelesen
+            a_.los('pause', 'Steuerung des Rahmens anhalten (dauert %d s)' % ERNEUERN_WARTE_S)
             try:
                 os.makedirs(sperre_ordner, exist_ok=True)
                 tj = os.path.join(sperre_ordner, 'test.json')
@@ -1644,15 +1673,18 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
                 # Ablauf der Sperre hier den gehobenen Wert -- er nimmt ihn als seinen (nicht als Hand) und der Plan bzw. frei nimmt ihn zurueck
                 rahmen.atomar(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'bis': bis_,
                                    'gesendet': {'residual': ist['residual'] + 100, 'prio': ist['prio']}, 'vorher': dict(ist)})
+                a_.fertig('pause', True, 'Steuerung des Rahmens angehalten')
             except (KeyboardInterrupt, Exception) as ex:   # noqa: BLE001
                 _test_json_weg(tj)
                 tj = None
                 raise _KeinTest(rahmen.fehler_text(ex, 120) if not isinstance(ex, KeyboardInterrupt) else 'abgebrochen (%s)' % ex)
+        a_.los('heben', 'Reserve kurz auf %.0f W stellen' % (ist['residual'] + 100))
         g._ziel, g._roh = {'residual': ist['residual'] + 100}, dict(ist)
         gestellt = True
         w = g.schreiben({'wort': 'rahmen'}, {'roh': ist}, z)
         r = g.zuruecklesen({}, z) if w.get('ok') else {'ok': False, 'fehler': w.get('fehler')}
         s.append('Reserve +100 W: %s' % ('zurueckgelesen' if r.get('ok') else 'FEHLER ' + str(r.get('fehler'))))
+        a_.fertig('heben', r.get('ok'), ('Reserve auf %.0f W gestellt und nachgelesen' if r.get('ok') else 'Reserve sollte auf %.0f W, der Wert kam nicht an') % (ist['residual'] + 100))
         if not r.get('ok'):
             ergebnis = r.get('fehler')
     except _KeinTest as ex:
@@ -1662,7 +1694,10 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
     finally:
         for sg_ in alt_:
             signal.signal(sg_, signal.SIG_IGN)
+        if ergebnis:   # SCHALT_TEST_V1: abgebrochen mitten in einem Schritt
+            a_.scheitert('Beim Anheben der Reserve abgebrochen' if gestellt else 'Die Steuerung lie\u00df sich nicht anhalten')
         if gestellt:
+            a_.los('zurueck', 'Zur\u00fcck auf %.0f W' % ist['residual'])
             try:
                 g._ziel, g._roh = {'residual': ist['residual']}, dict(ist, residual=ist['residual'] + 100)
                 w = g.schreiben({'wort': 'frei'}, {}, z)
@@ -1670,6 +1705,7 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
             except Exception as ex:
                 r = {'ok': False, 'fehler': rahmen.fehler_text(ex, 120)}
             s.append('Reserve %.0f W zurueck: %s' % (ist['residual'], 'zurueckgelesen' if r.get('ok') else 'FEHLER ' + str(r.get('fehler'))))
+            a_.fertig('zurueck', r.get('ok'), ('Zur\u00fcck auf %.0f W, nachgelesen' if r.get('ok') else 'Zur\u00fcckstellen gescheitert \u2013 bitte die Reserve dort von Hand auf %.0f W stellen') % ist['residual'])
             if not r.get('ok'):
                 ergebnis = 'ZURUECKSETZEN GESCHEITERT (residualPower in evcc von Hand auf %.0f stellen): %s' % (ist['residual'], r.get('fehler'))
             elif tj:
@@ -1682,6 +1718,7 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
         return {'ok': False, 'schritte': s, 'grund': ergebnis, 'bericht': None}
     out = {'ok': ergebnis is None, 'schritte': s, 'grund': ergebnis, 'bericht': None}
     if bericht and RAHMEN_APP:
+        a_.los('bericht')
         try:
             t = jetzt() if jetzt else rahmen.jetzt()
             sw_ = rahmen._sauber_name(stellweg or 'evcc_rahmen')
@@ -1690,7 +1727,9 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
             rahmen.atomar(pf, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': sw_, 'steller': 'eigen', 'ergebnis': 'bestanden' if out['ok'] else 'gescheitert',
                                'geprueft_am': rahmen.iso(t), 'pruefer': RAHMEN_FASSUNG, 'schritte': s, 'grund': ergebnis})
             out['bericht'] = pf
+            a_.fertig('bericht', True, 'Ergebnis gespeichert')
         except Exception as ex:   # noqa: BLE001
+            a_.fertig('bericht', False, 'Ergebnis nicht gespeichert')
             out['grund'] = (ergebnis + ' . ' if ergebnis else '') + 'Bericht nicht geschrieben: %s' % rahmen.fehler_text(ex, 80)
             out['ok'] = False
     return out
@@ -1711,14 +1750,19 @@ def _test_json_weg(p):
         pass
 
 
-def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=None, schlaf=None, jetzt=None, sperre_ordner=None):
+def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=None, schlaf=None, jetzt=None, sperre_ordner=None, zeige=None):
     """WAERME_TEST_V1 (EVCC_WAERME_APP_V1) Stellweg-Test sg_ready mit Steller evcc: lesen (Waerme-Ladepunkt, Modus off, kein evcc-Optimierer), nur mit
     ausfuehren: now senden, zuruecklesen, off senden (IMMER, auch nach einem Fehler), zuruecklesen. bericht = Ordner: <stempel>_sg_ready_bericht.json
     (STELLWEG_TEST_V1, steller evcc; nur nach einem ausgefuehrten Test). -> {'ok', 'schritte', 'grund', 'bericht'}. Wirft nie."""
     s, grund, gestellt, nr = [], None, False, None
+    a_ = _anzeige(zeige)   # SCHALT_TEST_V1
+    a_.plan([('lesen', 'Heutigen Stand der W\u00e4rmepumpe lesen')] + ([('pause', 'Steuerung der W\u00e4rmepumpe anhalten')] if sperre_ordner and ERNEUERN_EVCC else [])
+            + [('an', 'Freigabe kurz einschalten und nachlesen'), ('aus', 'Freigabe wieder ausschalten und nachlesen'), ('bericht', 'Ergebnis speichern')])
+    a_.los('lesen')
     try:
         g = EvccWaerme(url, lp_nr=lp_nr, http=http, schlaf=schlaf)
     except Exception as ex:
+        a_.scheitert('Die Ladesteuerung (evcc) ist nicht erreichbar')
         return {'ok': False, 'schritte': s, 'grund': rahmen.fehler_text(ex, 120), 'bericht': None}
     schlaf = schlaf or time.sleep
 
@@ -1741,16 +1785,21 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
         nr, lp = g._lp(st)
         s.append('gelesen: Waerme-Ladepunkt %d (%s), Modus %s' % (nr, str(lp.get('title') or '-')[:40], lp.get('mode')))
         if st.get('optimizer') not in (None, False) or st.get('optimizerAutomatic') not in (None, False, 'off', '') or lp.get('optimizerControlled'):
+            a_.scheitert('Die Ladesteuerung (evcc) plant selbst (Optimierer an) \u2013 dort erst ausschalten')
             return {'ok': False, 'schritte': s, 'grund': 'evcc-Optimierer an -- erst in evcc ausschalten', 'bericht': None}
         if lp.get('mode') != 'off':
+            a_.scheitert('Die W\u00e4rmepumpe ist gerade freigegeben \u2013 der Test geht nur, wenn sie aus ist')
             return {'ok': False, 'schritte': s, 'grund': ('KEIN TEST: Ladepunkt steht auf %s (der Plan heizt gerade) -- n\u00e4chster Versuch sp\u00e4ter' if sperre_ordner and ERNEUERN_EVCC
                                                       else 'Ladepunkt steht auf %s -- erst in evcc auf Aus stellen, dann testen') % lp.get('mode'), 'bericht': None}
         if not ausfuehren:
             return {'ok': None, 'schritte': s + ['nur gelesen (ohne --ausfuehren)'], 'grund': None, 'bericht': None}
+        a_.fertig('lesen', True, 'Heutiger Stand: Freigabe aus')
     except Exception as ex:
+        a_.scheitert('Die Ladesteuerung (evcc) antwortet nicht')
         return {'ok': False, 'schritte': s, 'grund': rahmen.fehler_text(ex, 120), 'bericht': None}
     tj = None
     if sperre_ordner and ERNEUERN_EVCC:   # ERNEUERN_EVCC_V1: der scharfe Treiber pausiert, bevor wir stellen
+        a_.los('pause', 'Steuerung der W\u00e4rmepumpe anhalten (dauert %d s)' % ERNEUERN_WARTE_S)
         try:
             os.makedirs(sperre_ordner, exist_ok=True)
             tj = os.path.join(sperre_ordner, 'test.json')
@@ -1761,9 +1810,12 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
             m_ = modus()
             if m_ != 'off':
                 _test_json_weg(tj)
+                a_.scheitert('Der Plan hat die W\u00e4rmepumpe gerade freigegeben \u2013 n\u00e4chster Versuch sp\u00e4ter')
                 return {'ok': False, 'schritte': s, 'grund': 'KEIN TEST: Ladepunkt steht auf %s (der Plan heizt gerade) -- n\u00e4chster Versuch sp\u00e4ter' % m_, 'bericht': None}
+            a_.fertig('pause', True, 'Steuerung der W\u00e4rmepumpe angehalten')
         except Exception as ex:
             _test_json_weg(tj)
+            a_.scheitert('Die Steuerung lie\u00df sich nicht anhalten')
             return {'ok': False, 'schritte': s, 'grund': 'KEIN TEST: %s' % rahmen.fehler_text(ex, 120), 'bericht': None}
     stopp_ = []
 
@@ -1781,30 +1833,36 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
         if tj:   # ERNEUERN_NOW_V1: stirbt der Test zwischen now und off, nimmt der Treiber das now als seines (und der Plan nimmt es zurueck)
             rahmen.atomar(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'gesendet': 'now',
                                'bis': rahmen.iso((jetzt() if jetzt else rahmen.jetzt()) + rahmen._dt.timedelta(seconds=ERNEUERN_SPERRE_S))})
+        a_.los('an')
         senden('now')
         ok_ = folgt('now')
         s.append('now: %s' % ('zurueckgelesen' if ok_ else 'FEHLER: evcc zeigt nicht now'))
+        a_.fertig('an', ok_, 'Freigabe eingeschaltet und nachgelesen' if ok_ else 'Freigabe eingeschaltet, sie kam nicht an')
         if not ok_:
             grund = 'evcc zeigt nach now nicht now'
     except (Exception, KeyboardInterrupt) as ex:
         grund = 'now: %s' % (('abgebrochen (%s)' % ex) if isinstance(ex, KeyboardInterrupt) else rahmen.fehler_text(ex, 120))
+        a_.scheitert('Beim Einschalten der Freigabe abgebrochen')
     finally:
         for sg_, h_ in alt_.items():   # das Zuruecksetzen laeuft ohne Unterbrechung durch ein zweites Signal
             signal.signal(sg_, signal.SIG_IGN)
         if gestellt:
+            a_.los('aus')
             try:
                 senden('off')
                 ok_ = folgt('off')
             except Exception as ex:
                 ok_, grund = False, 'ZURUECKSETZEN GESCHEITERT (Ladepunkt in evcc von Hand auf Aus): %s' % rahmen.fehler_text(ex, 120)
             s.append('off: %s' % ('zurueckgelesen' if ok_ else 'FEHLER'))
+            a_.fertig('aus', ok_, 'Freigabe wieder aus, nachgelesen' if ok_ else 'Ausschalten gescheitert \u2013 bitte den Ladepunkt der W\u00e4rmepumpe von Hand auf Aus stellen')
         for sg_, h_ in alt_.items():
             signal.signal(sg_, h_)
-            if not ok_ and not (grund or '').startswith('ZURUECKSETZEN'):
-                grund = 'ZURUECKSETZEN GESCHEITERT (Ladepunkt in evcc von Hand auf Aus): evcc zeigt nicht off'
+        if gestellt and not ok_ and not (grund or '').startswith('ZURUECKSETZEN'):   # auch ohne Signale (nicht im Hauptfaden)
+            grund = 'ZURUECKSETZEN GESCHEITERT (Ladepunkt in evcc von Hand auf Aus): evcc zeigt nicht off'
     _test_json_weg(tj)   # ERNEUERN_EVCC_V1: erst nach off -- der Treiber nimmt den Plan wieder auf
     r = {'ok': grund is None, 'schritte': s, 'grund': grund, 'bericht': None}
     if bericht:
+        a_.los('bericht')
         try:
             t = jetzt() if jetzt else rahmen.jetzt()
             os.makedirs(bericht, exist_ok=True)
@@ -1812,7 +1870,9 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
             rahmen.atomar(pf, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': 'sg_ready', 'steller': 'evcc', 'ergebnis': 'bestanden' if r['ok'] else 'gescheitert',
                                'geprueft_am': rahmen.iso(t), 'pruefer': WAERME_FASSUNG, 'ladepunkt': nr, 'schritte': s, 'grund': grund})
             r['bericht'] = pf
+            a_.fertig('bericht', True, 'Ergebnis gespeichert')
         except Exception as ex:
+            a_.fertig('bericht', False, 'Ergebnis nicht gespeichert')
             r['ok'], r['grund'] = False, 'Bericht nicht geschrieben: %s' % rahmen.fehler_text(ex, 120)
     return r
 
@@ -2671,7 +2731,10 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
         r['ok'] is True and f.post == [(2, 'now'), (2, 'off')] and B.get('fassung') == 'STELLWEG_TEST_V1' and B.get('steller') == 'evcc'
         and B.get('stellweg') == 'sg_ready' and B.get('ergebnis') == 'bestanden')
     f = _WaermeAttrappe(modus='pv')
-    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=f.http, schlaf=f.schlaf)
+    az_, ae_ = _anzeige_probe()
+    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=f.http, schlaf=f.schlaf, zeige=az_)
+    E_ = ae_('fehl')
+    chk('W16d SCHALT_TEST_V1: schon freigegeben -> gleich beim Lesen rot (%s)' % E_[0], [e_['stand'] for e_ in E_] == ['fehler'] + ['entfallen'] * 3 and 'freigegeben' in E_[0]['text'])
     chk('W14c Ladepunkt nicht off -> abgelehnt, nichts gesendet (%s)' % f.post, f.post == [] and r['ok'] is False and 'Aus' in r['grund'])
     f = _WaermeAttrappe()
     f.verliere = 1
@@ -2684,7 +2747,10 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
         if m_ == 'POST' and u_.endswith('/off'):
             return 500, ''
         return alt_http(m_, u_, to_)
-    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=http_off_kaputt, schlaf=f.schlaf, jetzt=lambda: t)
+    az_, ae_ = _anzeige_probe()
+    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=http_off_kaputt, schlaf=f.schlaf, jetzt=lambda: t, zeige=az_)
+    E_ = ae_('fehl')
+    chk('W16b SCHALT_TEST_V1: Ausschalten gescheitert -> rot mit dem Handgriff (%s)' % E_[2], [e_['stand'] for e_ in E_] == ['ok', 'ok', 'fehler', 'ok'] and 'von Hand' in E_[2]['text'])
     B = rahmen.json_lesen(r['bericht'])[0] if r.get('bericht') else {}
     chk('W14e off scheitert -> ZURUECKSETZEN GESCHEITERT, Bericht gescheitert (%s)' % r.get('grund'),
         r['ok'] is False and str(r.get('grund')).startswith('ZURUECKSETZEN') and B.get('ergebnis') == 'gescheitert')
@@ -2712,7 +2778,11 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
             da_.append(os.path.exists(tj_))
         return alt_h3(m_, u_, to_)
     t1_ = f.t
-    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=http_merkt, schlaf=f.schlaf, jetzt=lambda: t, sperre_ordner=so_)
+    az_, ae_ = _anzeige_probe()
+    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=http_merkt, schlaf=f.schlaf, jetzt=lambda: t, sperre_ordner=so_, zeige=az_)
+    E_ = ae_('bestanden')
+    chk('W16 SCHALT_TEST_V1: fuenf Schritte, alle ok, Freigabe an und wieder aus im Klartext (%s)' % [e_['text'] for e_ in E_],
+        [e_['stand'] for e_ in E_] == ['ok'] * 5 and 'eingeschaltet' in E_[2]['text'] and 'wieder aus' in E_[3]['text'] and not any(w_ in e_['text'] for e_ in E_ for w_ in ('now', 'off')))
     chk('W15 erneuern: test.json waehrend now/off, gewartet, danach weg, bestanden (%s, %s)' % (da_, r.get('grund')),
         r['ok'] is True and da_ == [True, True] and not os.path.exists(tj_) and f.t - t1_ >= ERNEUERN_WARTE_S and f.post == [(2, 'now'), (2, 'off')])
     f = _WaermeAttrappe()
@@ -2724,7 +2794,10 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
             if n_get[0] >= 2:
                 f.st['loadpoints'][1]['mode'] = 'now'
         return alt_h4(m_, u_, to_)
-    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=http_heizt, schlaf=f.schlaf, jetzt=lambda: t, sperre_ordner=so_)
+    az_, ae_ = _anzeige_probe()
+    r = waerme_stellweg_test('http://127.0.0.1:7070', ausfuehren=True, bericht=bo, http=http_heizt, schlaf=f.schlaf, jetzt=lambda: t, sperre_ordner=so_, zeige=az_)
+    E_ = ae_('fehl')
+    chk('W16c SCHALT_TEST_V1: kein Test -> der Grund am Schritt, der Rest entfaellt (%s)' % E_[1], [e_['stand'] for e_ in E_] == ['ok', 'fehler', 'entfallen', 'entfallen', 'entfallen'] and 'sp\u00e4ter' in E_[1]['text'])
     chk('W15b erneuern: Ladepunkt nach dem Warten auf now -> KEIN TEST, nichts gesendet, test.json weg, kein Bericht (%s)' % r.get('grund'),
         r['ok'] is False and str(r.get('grund')).startswith('KEIN TEST') and f.post == [] and not os.path.exists(tj_) and r.get('bericht') is None)
     f = _WaermeAttrappe(modus='now')
@@ -3084,7 +3157,11 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
     def schlaf_(x):
         gesehen_.append(os.path.exists(os.path.join(so_, 'test.json')))
         schlaf0_(x)
-    r = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=f.http, schlaf=schlaf_, bericht=be_, sperre_ordner=so_)
+    az_, ae_ = _anzeige_probe()
+    r = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=f.http, schlaf=schlaf_, bericht=be_, sperre_ordner=so_, zeige=az_)
+    E_ = ae_('bestanden')
+    chk('R19 SCHALT_TEST_V1: fuenf Schritte, alle ok, die Werte stehen im Text (%s)' % [e_['text'] for e_ in E_],
+        [e_['stand'] for e_ in E_] == ['ok'] * 5 and '300 W' in E_[0]['text'] and '400 W' in E_[2]['text'] and '300 W' in E_[3]['text'])
     bj_ = rahmen.json_lesen(r.get('bericht') or os.path.join(o, 'x'))[0] or {}
     chk('R18 Test mit Sperre: +100 und zurueck, Bericht steller eigen, test.json weg (%s, %s)' % (f.post, bj_.get('steller')),
         r.get('ok') is True and f.post == [('residualpower', 400.0), ('residualpower', 300.0)] and bj_.get('fassung') == 'STELLWEG_TEST_V1'
@@ -3092,7 +3169,10 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
         and gesehen_[:1] == [True])
     f2 = _RahmenAttrappe(residual=300.0, prio=20.0)
     f2.fehl_auf = 'residualpower'
-    r2 = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=f2.http, schlaf=f2.schlaf, bericht=be_)
+    az_, ae_ = _anzeige_probe()
+    r2 = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=f2.http, schlaf=f2.schlaf, bericht=be_, zeige=az_)
+    E_ = ae_('fehl')
+    chk('R19b SCHALT_TEST_V1: Stellen gescheitert -> genau dieser Schritt rot (%s)' % [e_['stand'] for e_ in E_], [e_['stand'] for e_ in E_][:2] == ['ok', 'fehler'] and E_[3]['stand'] == 'ok')
     bj2_ = rahmen.json_lesen(r2.get('bericht') or os.path.join(o, 'x'))[0] or {}
     chk('R18b Test gescheitert -> Bericht gescheitert (%s)' % bj2_.get('ergebnis'), r2.get('ok') is False and bj2_.get('ergebnis') == 'gescheitert')
     f, g, o = neu(residual=300.0, prio=20.0)
@@ -3116,11 +3196,14 @@ def _selbsttest_rahmen(chk, tmp, t):   # EVCC_RAHMEN_V1
             raise KeyboardInterrupt('Signal 15')
         return r_
     try:
-        r = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=http_ab, schlaf=f.schlaf, sperre_ordner=so_)
+        az_, ae_ = _anzeige_probe()
+        r = rahmen_stellweg_test('http://127.0.0.1:7070', True, http=http_ab, schlaf=f.schlaf, sperre_ordner=so_, zeige=az_)
     except KeyboardInterrupt:   # der Abbruch darf nie aus dem Test heraus (sonst kein Ergebnis, kein BEFUND)
         r = {'ok': 'durchgereicht'}
     chk('R18e Signal nach dem Heben -> zurueck auf 300, test.json weg, abgebrochen (%s, %s)' % (f.post, r.get('grund')),
         r.get('ok') is False and 'abgebrochen' in str(r.get('grund')) and f.st['residualPower'] == 300.0 and not os.path.exists(os.path.join(so_, 'test.json')))
+    E_ = ae_('fehl')
+    chk('R19c SCHALT_TEST_V1: Abbruch mitten drin -> rot, das Zurueckstellen gruen (%s)' % [e_['stand'] for e_ in E_], [e_['stand'] for e_ in E_] == ['ok', 'ok', 'fehler', 'ok', 'entfallen'] and 'abgebrochen' in E_[2]['text'])
     # R18f Signal in der Wartezeit -> KEIN TEST, nichts gestellt, test.json weg
     f, g, o = neu(residual=300.0, prio=20.0)
     so_ = os.path.join(o, 'evcc_rahmen')

@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.39.0 (App) mit der Integration 1.36.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.40.0 (App) mit der Integration 1.37.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -103,8 +103,12 @@ Schalt-Test bestanden hat und eingeschaltet ist.
   woraus darf es laufen, was darf nie passieren, und zeigt am Ende die Regel als Satz. **&Uuml;bernehmen** (nur Admin) legt es in der App an &ndash;
   noch nicht eingeschaltet.
 - **Schalt-Test:** Konfigurieren &rarr; Ger&auml;te &rarr; das Ger&auml;t &rarr; **Schalt-Test**. Die Steuerung schaltet es einmal &uuml;ber den echten Weg und stellt
-  es zur&uuml;ck. Das Ergebnis steht am Ger&auml;t (l&auml;uft, bestanden, fehlgeschlagen mit Grund). Ein Test gilt 30 Tage; ab Tag 21 erneuert
+  es zur&uuml;ck. Du siehst dabei jeden Schritt: was gerade l&auml;uft, was das Ger&auml;t meldet, was noch kommt. Das Fenster darfst du schlie&szlig;en, der
+  Test l&auml;uft weiter. Danach steht dort das Ergebnis mit Uhrzeit, bei einem Fehlschlag der Grund, dazu
+  **Einschalten**, **Noch einmal pr&uuml;fen**, **Alle Schalt-Tests ansehen** und **Zum Anfang**. Ein Test gilt 30 Tage; ab Tag 21 erneuert
   die App ihn bei eingeschaltetem Ger&auml;t selbst (tags&uuml;ber, das Ger&auml;t pausiert dabei kurz). Von Hand geht er auch am eingeschalteten Ger&auml;t.
+- **Sp&auml;ter nachsehen:** am Ger&auml;t **&bdquo;Letzten Schalt-Test ansehen&ldquo;**, oder f&uuml;r alle: Konfigurieren &rarr; **&bdquo;Schalt-Tests ansehen&ldquo;**. Das zeigt je Ger&auml;t den laufenden oder letzten Test mit allen Schritten,
+  auch die Tests, die die App selbst f&auml;hrt. Auf dem Dashboard sagt der Sensor **Schalt-Test** dasselbe.
 - **Werte &auml;ndern:** f&uuml;r Ger&auml;te, die mit dem Assistenten in der App angelegt wurden, solange sie ausgeschaltet sind (Konfigurieren &rarr; Ger&auml;te &rarr; das Ger&auml;t).
 - **Einschalten:** erst nach bestandenem Test, mit eigener Best&auml;tigung (nur Admin). &bdquo;Ausschalten&ldquo; nimmt es zur&uuml;ck.
 - Ein Ger&auml;t wird erst nach dem Test geschaltet &ndash; vorher nie.
@@ -116,14 +120,13 @@ Schalt-Test bestanden hat und eingeschaltet ist.
   paar Tage einmal laufen muss. Der Plan legt den Lauf in die g&uuml;nstigste Zeit bis zur Frist, am liebsten mit Sonne. Erreicht der F&uuml;hler die
   Temperatur schon vorher, z&auml;hlt das als erledigt.
 
-## Stellweg-Tests von Akku, Zusatzakku und Ladeziel
+## Schalt-Tests von Hausakku, Zusatzakku und Ladeziel
 
-Wo die App selbst den Hausakku, den Zusatzakku oder das Ladeziel des Wechselrichters stellt, braucht jeder dieser Wege einen bestandenen
-Stellweg-Test, der h&ouml;chstens 30 Tage alt ist. Die App f&auml;hrt ihn selbst: ohne g&uuml;ltigen Test oder ab Tag 21 einmal am Tag im Fenster (Zusatzakku und
+Wo die App selbst den Hausakku, den Zusatzakku (Balkonakku) oder das Ladeziel des Wechselrichters stellt, braucht jeder dieser Wege einen bestandenen
+Schalt-Test, der h&ouml;chstens 30 Tage alt ist. Die App f&auml;hrt ihn selbst: ohne g&uuml;ltigen Test oder ab Tag 21 einmal am Tag im Fenster (Zusatzakku und
 Ladeziel 10 bis 16 Uhr, Hausakku 17 bis 22 Uhr, denn die Probe braucht einen entladenden Akku), je Viertelstunde in Minute 11, h&ouml;chstens ein
 Versuch je Stunde. Der Test liest den Ist-Stand, schreibt ihn unver&auml;ndert, setzt kurz einen harmlosen Wert, liest zur&uuml;ck und stellt alles
-zur&uuml;ck; der Plan pausiert daf&uuml;r einige Minuten. Das Ergebnis steht in der Auskunft der App (&bdquo;tests_eigen&ldquo;: letzter Versuch, bestanden am,
-f&auml;llig ab). L&auml;uft ein Weg nach Plan, fehlt aber ein g&uuml;ltiger Test, zeigt die Seite das als Hinweis: der Weg l&auml;uft weiter; erst nach &bdquo;nach
+zur&uuml;ck; der Plan pausiert daf&uuml;r einige Minuten. Jeden Schritt und das Ergebnis siehst du unter Konfigurieren &rarr; &bdquo;Schalt-Tests ansehen&ldquo;. L&auml;uft ein Weg nach Plan, fehlt aber ein g&uuml;ltiger Test, zeigt die Seite das als Hinweis: der Weg l&auml;uft weiter; erst nach &bdquo;nach
 Plan aus&ldquo; ginge er bis zu einem bestandenen Test nicht wieder an.
 
 <!-- EINSTELLUNGEN_AUTO an: dieser Abschnitt entsteht aus dem Katalog (doku_abdeckung.py --schreiben), nie von Hand -->

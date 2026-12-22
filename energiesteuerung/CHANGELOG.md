@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.40.0
+
+- Schalt-Test zum Zusehen: Die App meldet jeden Schritt mit Wert und Uhrzeit, auch bei den Tests, die sie selbst f&auml;hrt. Zu sehen unter Konfigurieren &rarr; Schalt-Tests ansehen (Integration 1.37.0).
+- Ist Home Assistant beim Schalt-Test nicht erreichbar, steht dort &bdquo;kein Test&ldquo; mit Grund statt eines Fehlschlags.
+- Nach einem Neustart der App stellt die Steuerung schneller wieder.
+- Fehlerbehebung: Lief der Rahmen f&uuml;rs Autoladen, konnte das Lernen von W&auml;rmebedarf und Grundlast bis zum n&auml;chsten Neustart stehen bleiben. Plan und Stellen liefen weiter.
+
 ## 0.39.0
 
 - Alles, was die Ersteinrichtung fragt, l&auml;sst sich danach unter Konfigurieren &auml;ndern: Angaben zum Haus einzeln, ohne Neustart der App. Sensor tauschen und Entwurf &uuml;bernehmen fragen, ob schaltende Ger&auml;te kurz aus sollen, statt abzubrechen.

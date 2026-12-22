@@ -16,7 +16,9 @@ SYSTEMCHECK_V1 (19.12.2026, Bruder-Paket P2, melder.py MELDER_V1): dazu sensor.e
 ampel, text, stand, alter_min, wer_meldet (Klartext), gemeldet; ohne frischen Stand des Waechters unbekannt mit grund. Kein CoordinatorEntity: er
 zeigt gerade dann etwas, wenn der Motor schweigt. Nur lesend; gemeldet wird im Melder (nur ohne Rechner).
 ANMELDEN_V1 (GESICHT_V20, Paket 13): dazu grund_klartext, test, anmeldung, quelle aus zustand.geraete.<stellweg> (geraet_mehr) -- nur die Felder, die
-der Motor liefert; ohne sie sind die Attribute wie V19."""
+der Motor liefert; ohne sie sind die Attribute wie V19.
+SCHALT_TEST_ANZEIGE_V1 (Paket 39): dazu sensor.energiesteuerung_schalt_test -- der laufende, sonst der juengste Schalt-Test aus zustand.schalt_tests:
+Zustand laeuft/bestanden/nicht_bestanden/nicht_gelaufen/keiner, Attribute geraet, schritt, schritte, start, stand, grund, tests. Nur lesend."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -27,11 +29,12 @@ from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .gesicht import GERAET_WORTE, LOGGER, MotorEntity, MotorKoordinator, geraet_durch, geraet_mehr, geraet_name, geraet_stellt, geraet_wort, geraete_liste, koordinator
-from . import melder as _melder
+from . import melder as _melder, schalt_anzeige as _sa
 
 PARALLEL_UPDATES = 0
 PREIS_AKTION = True   # PREIS_AKTION_V1 (20.12.2026): Preis-Spiegel fuer Tibber/Nord Pool/Green Planet Energy (preis_aktion.py). Rueckweg: sed -i 's/^PREIS_AKTION = True/PREIS_AKTION = False/' sensor.py
 STANDORT_LAGE_ZEIGEN = True   # STANDORT_LAGE_V1 (S3). Rueckweg: sed -i 's/^STANDORT_LAGE_ZEIGEN = True/STANDORT_LAGE_ZEIGEN = False/' sensor.py
+SCHALT_TEST_SENSOR = True   # SCHALT_TEST_ANZEIGE_V1 (Paket 39). Rueckweg: sed -i 's/^SCHALT_TEST_SENSOR = True/SCHALT_TEST_SENSOR = False/' sensor.py
 STANDORT_GILT = 'Die \u00c4nderungen von hier (Ger\u00e4te, Ziele, Einstellungen) gelten.'
 STANDORT_GILT_NICHT = 'Die \u00c4nderungen von hier (Ger\u00e4te, Ziele, Einstellungen) gelten gerade nicht \u2013 es gilt die Einrichtung ohne sie. Grund: %s'
 # (Feld in leselauf, Schluessel, Name) -- Woerter fuer alle im Haus (REGELN 11.83), kein Fachwort
@@ -47,6 +50,8 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     k = koordinator(hass, entry)
     async_add_entities([MotorStatus(k), MotorHeartbeat(k)] + [MotorLaeufe(k, *x) for x in LAEUFE])
     async_add_entities([Systemcheck(await _melder.holen(hass, entry))])   # SYSTEMCHECK_V1
+    if SCHALT_TEST_SENSOR:   # SCHALT_TEST_ANZEIGE_V1
+        async_add_entities([SchaltTest(k)])
     if PREIS_AKTION:   # PREIS_AKTION_V1: nur, wenn eine der Preis-Integrationen eingerichtet ist
         from . import preis_aktion as _pa
         q_ = _pa.quelle_finden(hass)
@@ -106,6 +111,47 @@ class MotorStatus(MotorEntity, SensorEntity):
         if STANDORT_LAGE_ZEIGEN:
             a.update(standort_lage(self.coordinator.data))
         return a
+
+
+class SchaltTest(CoordinatorEntity[MotorKoordinator], SensorEntity):
+    """SCHALT_TEST_ANZEIGE_V1: der laufende, sonst der juengste Schalt-Test. Motor tot oder eine App ohne die Auskunft: nicht verfuegbar. Nur lesend."""
+
+    _attr_has_entity_name = False
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = ['laeuft', 'bestanden', 'nicht_bestanden', 'nicht_gelaufen', 'keiner']
+    _attr_icon = 'mdi:clipboard-check-outline'
+    _attr_translation_key = 'schalt_test'
+    _unrecorded_attributes = frozenset({'schritte', 'tests'})
+    WORTE = {'fehl': 'nicht_bestanden', 'kein_test': 'nicht_gelaufen'}
+
+    def __init__(self, k: MotorKoordinator) -> None:
+        super().__init__(k)
+        self._attr_unique_id = 'motor_schalt_test'
+        self._attr_name = 'Schalt-Test'
+        self.entity_id = 'sensor.energiesteuerung_schalt_test'
+
+    def _tests(self) -> dict[str, Any] | None:
+        T = (self.coordinator.data or {}).get('schalt_tests')
+        return T if isinstance(T, dict) else None
+
+    @property
+    def available(self) -> bool:
+        return super().available and self._tests() is not None
+
+    @property
+    def native_value(self) -> str:
+        w = _sa.wort(_sa.juengster(self._tests())[1])
+        return self.WORTE.get(w, w)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        T = self._tests() or {}
+        e = _sa.juengster(T)[1] or {}
+        t = lambda x: x if isinstance(x, str) else None
+        return {'geraet': t(e.get('name')), 'schritt': _sa.aktuell(e), 'schritte': ['%s %s' % (_sa.ZEICHEN[s], x) for s, x in _sa.schritte(e, roh=True)],
+                'start': t(e.get('start')), 'stand': t(e.get('stand')), 'grund': t(e.get('grund')) if _sa.wort(e) in self.WORTE else None,
+                'tests': {str(x.get('name') or sw): {'ergebnis': _sa.WORTE[_sa.wort(x)], 'stand': t(x.get('stand')), 'gilt_bis': t(x.get('gilt_bis'))}
+                          for sw, x in ((sw, _sa.eintrag(T, sw)) for sw in _sa.reihe(T))}}
 
 
 class Systemcheck(SensorEntity):

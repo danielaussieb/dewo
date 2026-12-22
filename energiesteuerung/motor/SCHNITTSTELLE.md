@@ -3,7 +3,7 @@
 # Abschnitt 10 seit MOTOR_V6 01.12.2026, e3312d, WAECHTER_KANAL_V1; schutz.wp_angehalten und Feld bereich (Abschnitt 7) seit MOTOR_V8
 # 03.12.2026, e3412c, WP_ANHALTEN_V1; Abschnitt 11 und Feld stuetze seit MOTOR_V9 03.12.2026, e3512e, STUETZE_V1; Abschnitt 12 und Feld
 # geraete seit MOTOR_V13 12./13.12.2026, App 0.15.0, GERAETE_ZUSTAND_V1; profil, folge, meldung je Geraet seit MOTOR_V14 13.12.2026,
-# Bau 1b, GERAETE_FOLGE_V1)
+# Bau 1b, GERAETE_FOLGE_V1; Abschnitt 13 und Feld schalt_tests seit MOTOR_V32 22.12.2026, App 0.40.0, SCHALT_TEST_V1)
 
 Der Motor ist EIN Prozess auf LXC 107 (`~/motor/motor.py --dienst`, systemd-Dienst `motor.service`). Er liest, plant spaeter und
 stellt spaeter; in S1 (Leselauf) startet er nichts und schreibt an kein Geraet und nicht an HA. Seit MOTOR_V3 (Betrieb `fuehrt`)
@@ -32,6 +32,7 @@ startet er die Takte selbst statt cron (Abschnitt 6); an Geraete und HA schreibt
 | `/api/v1/waechter` | Waechter im Motor, Teil 1: Befunde je Regel und Vergleich mit dem YAML-Waechter (MOTOR_V6, Abschnitt 10) |
 | `/api/v1/stuetze` | Stuetze: Verzeichnis der Dateien der Standort-Datei (MOTOR_V9, Abschnitt 11); ohne Standort-Datei 404 |
 | `/api/v1/stuetze/datei?pfad=P` | Stuetze: eine gelistete Datei als Bytes (`application/octet-stream`, die einzige Antwort ohne JSON; Abschnitt 11) |
+| `/api/v1/schalt_test[?stellweg=S]` | der juengste Schalt-Test je Stellweg, Schritt fuer Schritt (MOTOR_V32, Abschnitt 13) |
 
 ## 2 Zustand (`/api/v1/zustand`, gleicher Inhalt in `~/motor/lauf/zustand.json`, jede Minute neu)
 
@@ -62,6 +63,7 @@ schutz         (MOTOR_V4, SCHREIBWEG_V1) {not_aus, schluessel, stellwege, nicht_
                  selbsttest: (MOTOR_V5) {um, stellwege: {name: {status OK|UNBEKANNT|NICHT PRUEFBAR|NICHT EINGERICHTET, merkmale, grund}}} -- Abschnitt 8
                  wp_angehalten: (MOTOR_V8, WP_ANHALTEN_V1) null | {seit, von, rolle, grund, kaputt} -- ~/motor/wp_anhalten.json (Abschnitt 7);
                              kaputt true: seit/von/rolle null, grund "Waermepumpe angehalten (Datei unlesbar)" -- angehalten (fail-safe)
+schalt_tests   (MOTOR_V32, SCHALT_TEST_V1) {stellweg: Test} -- derselbe Inhalt wie `/api/v1/schalt_test`, Abschnitt 13
 stuetze        (MOTOR_V9, STUETZE_V1) {an, eintraege, dateien, verweigert, grund, gelistet_um, abrufe} -- Abschnitt 11. an: die Standort-Datei
                  ist da und lesbar (und die letzte Auflistung war kein 503); eintraege: Zahl ihrer Eintraege (je Zustand gelesen); dateien,
                  verweigert, gelistet_um: aus der LETZTEN Auflistung (der Zustand liest keine gelistete Datei; null vor der ersten); abrufe:
@@ -338,3 +340,23 @@ Standort gibt es das Feld nicht, und Zustand, Schutz und Schreibweg sind byte-gl
   `an_moeglich`, `kanal`, `marker`); ein Geraet hat keine eigene Freigabe: `freigabe` true, `stellt_hier` = `marker`.
 - Leser des Felds: die Integration (Sensor je Geraet `sensor.energiesteuerung_geraet_<id>`, Schutz-Automation "Motor schweigt"), der Waechter
   (`motor/waechter.py` Regel `geraet_zeuge`, liest den Kanal selbst).
+
+## 13 Schalt-Test ansehen (SCHALT_TEST_V1, MOTOR_V32)
+
+`GET /api/v1/schalt_test` -> `{um, tests: {<stellweg>: Test}}`, nur lesend, ohne Schluessel; `?stellweg=S` nur einer (unbekannt: `tests` leer).
+Schalter `SCHALT_TEST = False` in motor.py: Pfad 404, Feld `schalt_tests` fehlt (wie MOTOR_V31).
+
+```
+stellweg, name  Kennung; Name des Geraets oder Stellwegs
+phase       laeuft | bestanden | fehl | keiner
+start, stand  ISO: Beginn; letzte Aenderung (bei einem beendeten Test sein Ende)
+schritte    [{text, stand: offen|laeuft|ok|fehler|uebersprungen|entfallen, um}] -- der Text nennt den Wert, sobald er da ist
+grund       bei fehl: der Text des roten Schritts (scheitert danach noch das Zurueckstellen: beide); grund_roh: die letzte Zeile des Werkzeugs
+kein_test   true: es wurde nichts geprueft (HA nicht erreichbar, Bedingung fehlt) -- kein Fehlschlag des Geraets
+von         wer ihn gestartet hat; gilt_bis: ISO oder null
+selbst      true: die App faehrt diesen Test von allein (hausakku, d2, ladeziel mit Steller eigen)
+```
+
+Quelle: das Protokoll des Tests (`basis/schalt_anzeige.py`): `ANZEIGE {json}`-Zeilen der Werkzeuge bzw. bei den eigenen Tests die SCHRITT-Zeilen
+in `<Kettenheim>/einrichtung/stellweg_test_<stellweg>.log`. Der Motor schreibt dafuer nichts. Leser: die Integration (Konfigurieren, Sensor
+`Schalt-Test`).

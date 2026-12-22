@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.37.0 (Integration) und 0.40.0 (App)
+
+- **Beim Schalt-Test zusehen:** Startest du ihn, siehst du jeden Schritt, sobald er passiert: was gerade l&auml;uft, was das Ger&auml;t meldet, was noch kommt und seit wann der Test l&auml;uft. Danach steht dort das Ergebnis mit Uhrzeit, bei einem Fehlschlag der Grund. Das Fenster darfst du schlie&szlig;en, der Test l&auml;uft weiter.
+- **Alle Schalt-Tests auf einen Blick:** Konfigurieren &rarr; &bdquo;Schalt-Tests ansehen&ldquo; zeigt je Ger&auml;t den letzten Test, auch die, die die App selbst f&auml;hrt (Hausakku, Balkonakku, Ladeziel). Der neue Sensor &bdquo;Schalt-Test&ldquo; sagt dasselbe auf dem Dashboard.
+- **K&uuml;rzere Pause nach einem Update:** Die Steuerung stellt nach dem Neustart der App schneller wieder.
+- **Das Lernen bleibt nicht mehr stehen:** Mit eingeschaltetem Rahmen f&uuml;rs Autoladen konnte die App das Lernen von W&auml;rmebedarf und Grundlast bis zum n&auml;chsten Neustart anhalten. Geplant und geschaltet hat sie weiter.
+- **Fehlerbehebung:** Die &Uuml;berschrift im Ger&auml;te-Men&uuml; zeigte einen technischen Fehlertext statt &bdquo;Ger&auml;t&ldquo;. Die Men&uuml;zeilen dort sind k&uuml;rzer und passen aufs Handy.
+
 ## 1.36.0 (Integration) und 0.39.0 (App)
 
 - **Alles aus der Ersteinrichtung auch unter Konfigurieren:** Unter Anlage &auml;ndern &rarr; &bdquo;Angaben zum Haus&ldquo; stehen alle Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Verbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert und lassen sich einzeln &auml;ndern.

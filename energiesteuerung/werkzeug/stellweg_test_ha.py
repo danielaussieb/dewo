@@ -1,5 +1,6 @@
 # -*- coding: ascii -*-
-"""werkzeug/stellweg_test_ha.py -- ERNEUERN_V1 (19.12.2026, Paket 20b, P2b: --erneuern -- der Test eines SCHARFEN Geraets in der App;
+"""werkzeug/stellweg_test_ha.py -- SCHALT_TEST_V1 (22.12.2026, Paket 39: in der App je Schritt eine Zeile ANZEIGE in Klartext fuer die Oberflaeche,
+Vertrag basis/schalt_anzeige.py; am Rechner stumm, Ausgabe wie vorher). Vorher ERNEUERN_V1 (19.12.2026, Paket 20b, P2b: --erneuern -- der Test eines SCHARFEN Geraets in der App;
 Vorbedingung dann: der Treiber traegt TEST_SPERRE_V1 und pausiert ueber test.json, die geschrieben wird, bevor die Geraete-Sperre abgewartet
 wird; ohne --erneuern unveraendert "nicht scharf". Rueckweg: Schalter ERNEUERN unten auf False). Vorher APP_MOTOR_V1 (15.12.2026, Paket 13 / Bau 2b Strang B, BAU2B_V1 par. 3: der Stellweg-Test laeuft auch IN der App,
 gestartet vom Motor der App ueber POST /api/v1/stellweg_test; Rueckweg: Schalter APP_MOTOR unten auf False -- dann wie vorher): nur wenn die Umgebung
@@ -71,6 +72,7 @@ HIER = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HIER))
 from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402
+from basis import schalt_anzeige as sa          # noqa: E402  (SCHALT_TEST_V1)
 
 AKKU_TEST = True   # AKKU_TEST_V1. Rueckweg: sed -i 's/^AKKU_TEST = True/AKKU_TEST = False/' werkzeug/stellweg_test_ha.py -- dann kein Test fuer einen Akku (KEIN TEST)
 FERNSTART_TEST = True   # FERNSTART_TEST_V1 (21.12.2026, HAUSHALT_POPUP_V1): ein Geraet mit Start-Knopf (schalten.art fernstart) testet nur LESEND -- es gibt keinen harmlosen
@@ -105,7 +107,9 @@ def say(s=''):
 
 
 class KeinTest(Exception):
-    pass
+    def __init__(self, text, klar=None):   # klar: SCHALT_TEST_V1, der Grund fuer die Oberflaeche (ohne Entity-Namen)
+        Exception.__init__(self, text)
+        self.klar = klar
 
 
 class Abbruch(Exception):
@@ -124,6 +128,7 @@ class Lauf(object):
         self.uhr, self.schlaf = uhr or time.time, schlaf or time.sleep
         self.prozesse = prozesse or self._pgrep
         self.ende = None
+        self.anzeige = sa.Anzeige(stumm=True)   # SCHALT_TEST_V1: laut nur in der App (main)
         self.erneuern = False   # ERNEUERN_V1: True nur mit --erneuern (der Motor der App setzt es fuer ein scharfes Geraet)
 
     # --- Lesen und Schreiben an der Entity ---
@@ -538,8 +543,9 @@ class Lauf(object):
             return {'art': 'fernstart', 'entities': [], 'knopf': k_[0], 'status': st_, 'bestaetige': None, 'schritt': None}
         raise KeinTest('schalten.art %s: nichts zu testen' % sch.get('art'))
 
-    def ruhe(self, eid, best, wert):   # RUECK_SYNC_RUHE_V1: -> (ok, Sekunden bis zur Ruhe)
+    def ruhe(self, eid, best, wert, k=None):   # RUECK_SYNC_RUHE_V1: -> (ok, Sekunden bis zur Ruhe)
         t0 = self.uhr()
+        self.anzeige.los(k or 'ruhe', 'Warten, bis der Wert %s ruhig steht (%d s)' % (sa.wert_text(wert), RUHE_S))   # SCHALT_TEST_V1
         seit = None
         while True:
             try:
@@ -554,13 +560,17 @@ class Lauf(object):
                 return False, self.uhr() - t0
             self.schlaf(2.0)
 
-    def warte_bestaetigung(self, eid, wert):
+    def warte_bestaetigung(self, eid, wert, k=None):
         t0 = self.uhr()
+        gesagt = False   # SCHALT_TEST_V1: der Zwischenstand je geaendertem Wert, nicht je Abfrage
         while True:
             try:
                 ist = self.lesen(eid)['wert']
             except Exception:
                 ist = None
+            if gesagt is False or gesagt != ist:
+                gesagt = ist
+                self.anzeige.los(k or 'best', 'Warten, bis das Ger\u00e4t %s best\u00e4tigt (es meldet %s, h\u00f6chstens %d s)' % (sa.wert_text(wert), sa.wert_text(ist), BESTAETIGE_S))
             if ist is not None and te._zahl(ist) is not None and abs(te._zahl(ist) - te._zahl(wert)) < 1e-6:
                 return True, ist, self.uhr() - t0
             if self.uhr() - t0 >= BESTAETIGE_S:
@@ -581,12 +591,14 @@ class Lauf(object):
         try:
             z = self.app_weg().zustand()
         except Exception as x:
-            raise KeinTest('Motor der App nicht lesbar (%s) -- ohne ihn ist nicht sicher, dass der Treiber der App still ist' % rahmen.fehler_text(x, 80))
+            raise KeinTest('Motor der App nicht lesbar (%s) -- ohne ihn ist nicht sicher, dass der Treiber der App still ist' % rahmen.fehler_text(x, 80),
+                           'Die App antwortet gerade nicht \u2013 bitte gleich noch einmal versuchen')
         e = (z.get('geraete') or {}).get(name) if isinstance(z.get('geraete'), dict) else None
         if isinstance(e, dict) and e.get('scharf') is True and ERNEUERN and self.erneuern:   # ERNEUERN_V1
             return 'Motor der App: %s scharf -- Erneuern: der Treiber der App pausiert ueber test.json (TEST_SPERRE_V1), bis der Test fertig ist' % name
         if isinstance(e, dict) and e.get('scharf') is True:
-            raise KeinTest('der Motor der App zeigt %s scharf -- erst geraet_umschalten.py <id> ha --ausfuehren, dann testen' % name)
+            raise KeinTest('der Motor der App zeigt %s scharf -- erst geraet_umschalten.py <id> ha --ausfuehren, dann testen' % name,
+                           'Das Ger\u00e4t l\u00e4uft gerade nach Plan \u2013 erst ausschalten, dann testen')
         return 'Motor der App: %s nicht scharf (der Treiber der App stellt nicht)' % name
 
     def sperren_geraet(self, g):   # TEST_SPERREN_V1 (M5): geraet.umschalten_sperren -- eine wahre ODER unlesbare Bedingung sperrt
@@ -621,16 +633,21 @@ class Lauf(object):
 
     def test_geraet(self, name, g, ausfuehren, bericht_ordner):
         say('STELLWEG-TEST %s (%s, Geraet %s) %s' % (name, STAND_V3, g.get('id'), 'AUSFUEHREN' if ausfuehren else 'nur pruefen'))
+        A_ = self.anzeige   # SCHALT_TEST_V1
+        A_.plan([('vor', 'Pr\u00fcfen, ob der Test jetzt geht')])
+        A_.los('vor')
         try:
             b = self.beschreibung_geraet(name, g)
             texte = [self.treiber_geraet_pruefen(), self.app_nicht_scharf(name)]
             sp_ = self.sperren_geraet(g)   # TEST_SPERREN_V1
             if sp_:
-                raise KeinTest('jetzt nicht testen: %s (umschalten_sperren)' % '; '.join(sp_))
+                raise KeinTest('jetzt nicht testen: %s (umschalten_sperren)' % '; '.join(sp_),
+                               'Jetzt nicht m\u00f6glich: eine Sperre des Ger\u00e4ts ist aktiv \u2013 sp\u00e4ter noch einmal versuchen')
             if b['art'] == 'profil':   # PROFIL_RUHE_V1: nie neben einer laufenden Sitzung der HA-Regel
                 ok_r, tx_r = self.profil_ruhe(b['entities'][0]['entity'])
                 if not ok_r:
-                    raise KeinTest('jetzt nicht testen: %s (PROFIL_RUHE_V1)' % tx_r)
+                    raise KeinTest('jetzt nicht testen: %s (PROFIL_RUHE_V1)' % tx_r,
+                                   'Die W\u00e4rmepumpe l\u00e4uft oder lief gerade noch \u2013 sie muss %d Minuten stillstehen' % round(RUHE_PROFIL_S / 60.0))
                 texte.append(tx_r)
             ist0 = {}
             for e in b['entities']:
@@ -639,26 +656,34 @@ class Lauf(object):
                 try:
                     ist0[e['entity']] = self.lesen(e['entity'])
                 except Exception as x:
-                    raise KeinTest('Entity nicht lesbar: %s -- tot ist nie "nichts zu sichern"' % rahmen.fehler_text(x, 120))
+                    raise KeinTest('Entity nicht lesbar: %s -- tot ist nie "nichts zu sichern"' % rahmen.fehler_text(x, 120), 'Das Ger\u00e4t ist gerade nicht erreichbar')
             if b['bestaetige']:
                 try:
                     self.lesen(b['bestaetige'])
                 except Exception as x:
-                    raise KeinTest('Bestaetigung nicht lesbar: %s' % rahmen.fehler_text(x, 120))
+                    raise KeinTest('Bestaetigung nicht lesbar: %s' % rahmen.fehler_text(x, 120), 'Die R\u00fcckmeldung des Ger\u00e4ts ist gerade nicht lesbar')
             if b['art'] == 'fernstart':   # FERNSTART_TEST_V1: der Knopf muss in HA existieren (jeder Zustand), der Status lesbar sein
-                if not isinstance(self.ha.zustand(b['knopf']), dict):
-                    raise KeinTest('Start-Knopf %s fehlt in Home Assistant (bei Miele: Eintrag Start aktivieren)' % b['knopf'])
+                try:
+                    kz0 = self.ha.zustand(b['knopf'])
+                except Exception as x:   # HA nicht erreichbar: KEIN TEST statt Absturz ohne Grund (Zweitpruefer Paket 38)
+                    raise KeinTest('Start-Knopf nicht lesbar: %s' % rahmen.fehler_text(x, 120), 'Home Assistant antwortet gerade nicht')
+                if not isinstance(kz0, dict):
+                    raise KeinTest('Start-Knopf %s fehlt in Home Assistant (bei Miele: Eintrag Start aktivieren)' % b['knopf'],
+                                   'Der Start-Knopf fehlt in Home Assistant (bei Miele: Eintrag \u201eStart\u201c aktivieren)')
                 try:
                     ist0[b['status']] = self.lesen(b['status'])
                 except Exception as x:
-                    raise KeinTest('Status nicht lesbar: %s' % rahmen.fehler_text(x, 120))
+                    raise KeinTest('Status nicht lesbar: %s' % rahmen.fehler_text(x, 120), 'Der Zustand des Ger\u00e4ts ist gerade nicht lesbar')
         except KeinTest as x:
             say('KEIN TEST: %s' % x)
+            A_.scheitert(x.klar or 'Der Test geht jetzt nicht')
             return 1
         for t in texte:
             say('  Vorbedingung: %s' % t)
+        A_.fertig('vor', True, 'Der Test geht jetzt')
+        A_.plan(anzeige_plan(b, ist0, self._art))
         if b['art'] == 'fernstart':   # FERNSTART_TEST_V1
-            say('  Start-Knopf %s steht auf %s; Status %s steht auf %s' % (b['knopf'], (self.ha.zustand(b['knopf']) or {}).get('state'), b['status'], ist0[b['status']]['wert']))
+            say('  Start-Knopf %s steht auf %s; Status %s steht auf %s' % (b['knopf'], kz0.get('state'), b['status'], ist0[b['status']]['wert']))
         for e in b['entities']:
             say('  Entity %s (%s) steht auf %s%s' % (e['entity'], self._art(e['entity']), ist0[e['entity']]['wert'],
                                                      ('; Bestaetigung %s' % b['bestaetige']) if b['bestaetige'] else ''))
@@ -682,9 +707,11 @@ class Lauf(object):
         gesichert, rc, befund, zuletzt, alle_ = None, 0, None, {}, {}
         t_start = self.uhr()
 
-        def schritt(nr, text, ok):
+        def schritt(nr, text, ok, klar=None):
             B['schritte'].append({'nr': nr, 'ok': ok, 'zeit_s': round(self.uhr() - t_start, 1), 'text': str(text)[:300]})
             say('SCHRITT %s: %s -- %s' % (nr, {True: 'ok', False: 'FEHLER', None: 'uebersprungen'}[ok], text))
+            if klar:   # SCHALT_TEST_V1: Klartext fuer die Oberflaeche (ohne: der Schritt steht dort nicht)
+                A_.fertig(nr, ok, klar)
             if sig:
                 raise Abbruch('Signal %s' % sig[0])
             if self.uhr() - t_start > GESAMT_GERAET_S:
@@ -710,20 +737,27 @@ class Lauf(object):
             return self.zurueck(eid, w, attr)
         try:
             try:
+                A_.los(0)
                 self.test_json_schreiben(name)
-                schritt(0, 'test.json bis +%d min; %s' % (BIS_MIN, self.warte_geraet(name)), True)
+                schritt(0, 'test.json bis +%d min; %s' % (BIS_MIN, self.warte_geraet(name)), True, 'Steuerung f\u00fcr dieses Ger\u00e4t angehalten')
+                A_.los(1)
                 ist = dict((e['entity'], self.lesen(e['entity'])) for e in b['entities'])
                 gesichert = {'fassung': FASSUNG, 'stand': STAND_V3, 'stellweg': name, 'entities': dict((k, v['wert']) for k, v in ist.items()),
                              'gesichert_am': B['geprueft_am']}
                 os.makedirs(bericht_ordner, exist_ok=True)
                 rahmen.atomar(basis + '_sicherung.json', gesichert)
                 say('RUECKWEG: python3 -B %s --zurueck %s --ausfuehren' % (os.path.abspath(__file__), basis + '_sicherung.json'))
-                schritt(1, 'gesichert: %s' % ', '.join('%s = %s' % (k, v) for k, v in sorted(gesichert['entities'].items())), True)
+                N_ = anzeige_namen(b, ist)   # SCHALT_TEST_V1: der Name aus Home Assistant; bei genau einer Entity keiner
+                schritt(1, 'gesichert: %s' % ', '.join('%s = %s' % (k, v) for k, v in sorted(gesichert['entities'].items())), True,
+                        'Heutiger Stand gemerkt%s' % (': ' + ', '.join('%s%s' % (N_[e_['entity']], sa.wert_text(ist[e_['entity']]['wert'])) for e_ in b['entities'][:4]) if b['entities'] else ''))
                 for i, e in enumerate(b['entities']):
                     eid, w0, at = e['entity'], ist[e['entity']]['wert'], ist[e['entity']]['attr']
                     nr = '2.%d' % (i + 1)
+                    nm, wt = N_[eid], sa.wert_text   # SCHALT_TEST_V1
+                    A_.los(nr)
                     g_, w_, d_ = senden(eid, w0, at)
-                    schritt(nr, '%s unveraendert %s gesendet, zurueckgelesen %s nach %.1f s' % (eid, w0, w_, d_), g_)
+                    schritt(nr, '%s unveraendert %s gesendet, zurueckgelesen %s nach %.1f s' % (eid, w0, w_, d_), g_,
+                            '%s\u201e%s\u201c noch einmal gesendet: %s' % (nm, wt(w0), 'angekommen (%s)' % sa.dauer_text(d_) if g_ else 'zeigt %s' % wt(w_)))
                     if not g_:
                         raise Abbruch('%s unveraendert nicht zurueckgelesen' % eid)
                     nr = '3.%d' % (i + 1)
@@ -734,78 +768,94 @@ class Lauf(object):
                         continue
                     if b['art'] == 'schalter':
                         if w0 != 'off':
-                            schritt(nr, '%s steht an -- harmlos (aus->an->aus) nur, wenn er aus ist' % eid, None)
+                            schritt(nr, '%s steht an -- harmlos (aus->an->aus) nur, wenn er aus ist' % eid, None, '%sKurz einschalten \u00fcbersprungen: ist schon an' % nm)
                             continue
+                        A_.los(nr + 'a')
                         g_, w_, d_ = senden(eid, 'on', at)
-                        schritt(nr + 'a', '%s an gesendet, zurueckgelesen %s nach %.1f s' % (eid, w_, d_), g_)
+                        schritt(nr + 'a', '%s an gesendet, zurueckgelesen %s nach %.1f s' % (eid, w_, d_), g_,
+                                '%sEingeschaltet: %s' % (nm, 'meldet an (%s)' % sa.dauer_text(d_) if g_ else 'meldet %s' % wt(w_)))
+                        A_.los(nr + 'b')
                         g2, w2, d2 = senden(eid, 'off', at)
-                        schritt(nr + 'b', '%s aus gesendet, zurueckgelesen %s nach %.1f s' % (eid, w2, d2), g2)
+                        schritt(nr + 'b', '%s aus gesendet, zurueckgelesen %s nach %.1f s' % (eid, w2, d2), g2,
+                                '%sWieder ausgeschaltet: %s' % (nm, 'meldet aus (%s)' % sa.dauer_text(d2) if g2 else 'meldet %s' % wt(w2)))
                         if not (g_ and g2):
                             raise Abbruch('%s harmlos nicht zurueckgelesen' % eid)
                         continue
                     if b['bestaetige']:
-                        gb, wb, db = self.warte_bestaetigung(b['bestaetige'], w0)
-                        schritt(nr + 'a', 'Bestaetigung %s = %s nach %.0f s (soll %s)' % (b['bestaetige'], wb, db, w0), gb)
+                        gb, wb, db = self.warte_bestaetigung(b['bestaetige'], w0, nr + 'a')
+                        schritt(nr + 'a', 'Bestaetigung %s = %s nach %.0f s (soll %s)' % (b['bestaetige'], wb, db, w0), gb, bestaetigt_text(gb, wb, w0, db))
                         if not gb:
                             raise Abbruch('die Bestaetigung (%s) zeigt den Wert nicht -- der Weg ist nicht bewiesen' % b['bestaetige'])
                     st = b['schritt'] or te._zahl(at.get('step'))
                     mi, ma = te._zahl(at.get('min')), te._zahl(at.get('max'))
                     if not st:
-                        schritt(nr + 'b', 'ohne schritt -- kein harmloser Wert', None)
+                        schritt(nr + 'b', 'ohne schritt -- kein harmloser Wert', None, 'Kurz verstellen \u00fcbersprungen: die Schrittweite fehlt')
                         continue
                     w1 = w0 + st if ma is None or w0 + st <= ma + 1e-9 else w0 - st
                     if mi is not None and w1 < mi - 1e-9:
-                        schritt(nr + 'b', 'Bereich zu eng fuer +-%s' % st, None)
+                        schritt(nr + 'b', 'Bereich zu eng fuer +-%s' % st, None, 'Kurz verstellen \u00fcbersprungen: der Bereich ist zu eng')
                         continue
+                    A_.los(nr + 'b', 'Kurz auf %s stellen' % wt(w1))
                     g_, w_, d_ = senden(eid, w1, at)
-                    schritt(nr + 'b', '%s harmlos %s gesendet, zurueckgelesen %s nach %.1f s' % (eid, w1, w_, d_), g_)
+                    schritt(nr + 'b', '%s harmlos %s gesendet, zurueckgelesen %s nach %.1f s' % (eid, w1, w_, d_), g_,
+                            'Kurz auf %s gestellt: %s' % (wt(w1), 'angekommen (%s)' % sa.dauer_text(d_) if g_ else 'zeigt %s' % wt(w_)))
                     if not g_:
                         raise Abbruch('%s harmlos nicht zurueckgelesen' % eid)
                     if b['bestaetige']:
-                        gb, wb, db = self.warte_bestaetigung(b['bestaetige'], w1)
-                        schritt(nr + 'c', 'Bestaetigung %s = %s nach %.0f s (soll %s)' % (b['bestaetige'], wb, db, w1), gb)
+                        gb, wb, db = self.warte_bestaetigung(b['bestaetige'], w1, nr + 'c')
+                        schritt(nr + 'c', 'Bestaetigung %s = %s nach %.0f s (soll %s)' % (b['bestaetige'], wb, db, w1), gb, bestaetigt_text(gb, wb, w1, db))
                         if not gb:
                             raise Abbruch('die Bestaetigung folgt dem harmlosen Wert nicht')
-                        gr, dr = self.ruhe(eid, b['bestaetige'], w1)   # RUECK_SYNC_RUHE_V1
-                        schritt(nr + 'r', '%s und Bestaetigung ruhig auf %s seit %.0f s (nach %.0f s)' % (eid, w1, RUHE_S, dr), gr)
+                        gr, dr = self.ruhe(eid, b['bestaetige'], w1, nr + 'r')   # RUECK_SYNC_RUHE_V1
+                        schritt(nr + 'r', '%s und Bestaetigung ruhig auf %s seit %.0f s (nach %.0f s)' % (eid, w1, RUHE_S, dr), gr, ruhe_text(gr, w1))
                         if not gr:
                             raise Abbruch('der harmlose Wert kommt nicht zur Ruhe (Rueck-Sync?)')
+                    A_.los(nr + 'd')
                     g_, w_, d_ = senden(eid, w0, at)
-                    schritt(nr + 'd', '%s zurueck auf %s, zurueckgelesen %s nach %.1f s' % (eid, w0, w_, d_), g_)
+                    schritt(nr + 'd', '%s zurueck auf %s, zurueckgelesen %s nach %.1f s' % (eid, w0, w_, d_), g_,
+                            'Zur\u00fcck auf %s: %s' % (wt(w0), 'angekommen (%s)' % sa.dauer_text(d_) if g_ else 'zeigt %s' % wt(w_)))
                     if b['bestaetige']:
-                        gb, wb, db = self.warte_bestaetigung(b['bestaetige'], w0)
-                        schritt(nr + 'e', 'Bestaetigung %s = %s nach %.0f s (soll %s)' % (b['bestaetige'], wb, db, w0), gb)
+                        gb, wb, db = self.warte_bestaetigung(b['bestaetige'], w0, nr + 'e')
+                        schritt(nr + 'e', 'Bestaetigung %s = %s nach %.0f s (soll %s)' % (b['bestaetige'], wb, db, w0), gb, bestaetigt_text(gb, wb, w0, db))
                         if not gb:
                             raise Abbruch('die Bestaetigung kehrt nicht zurueck')
-                        gr, dr = self.ruhe(eid, b['bestaetige'], w0)   # RUECK_SYNC_RUHE_V1 (Zweitpruefer SOLL 4): auch der Rueckweg muss zur Ruhe kommen
-                        schritt(nr + 'f', '%s und Bestaetigung ruhig auf %s seit %.0f s (nach %.0f s)' % (eid, w0, RUHE_S, dr), gr)
+                        gr, dr = self.ruhe(eid, b['bestaetige'], w0, nr + 'f')   # RUECK_SYNC_RUHE_V1 (Zweitpruefer SOLL 4): auch der Rueckweg muss zur Ruhe kommen
+                        schritt(nr + 'f', '%s und Bestaetigung ruhig auf %s seit %.0f s (nach %.0f s)' % (eid, w0, RUHE_S, dr), gr, ruhe_text(gr, w0))
                         if not gr:
                             raise Abbruch('der Rueckweg kommt nicht zur Ruhe (Rueck-Sync?)')
                 if b['art'] == 'fernstart':   # FERNSTART_TEST_V1: nichts senden -- noch einmal lesen
+                    A_.los('2')
                     kz_ = self.ha.zustand(b['knopf'])
                     if not isinstance(kz_, dict):
                         raise Abbruch('Start-Knopf %s fehlt in Home Assistant' % b['knopf'])
                     sw_ = self.lesen(b['status'])['wert']
                     schritt('2', 'Start-Knopf %s vorhanden (%s), Status %s lesbar (%s) -- nichts gedrueckt: ein Druck startet die Maschine, er kommt erst im Echtfall'
-                            % (b['knopf'], kz_.get('state'), b['status'], sw_), True)
+                            % (b['knopf'], kz_.get('state'), b['status'], sw_), True,
+                            'Start-Knopf vorhanden, das Ger\u00e4t meldet \u201e%s\u201c. Gedr\u00fcckt wird nichts: das w\u00fcrde die Maschine starten' % sa.wert_text(sw_))
                 if b['art'] == 'akku':   # AKKU_TEST_V1: Griff setzen (Reihenfolge der Setzungen), nachlesen, je Entity zurueck (umgekehrt)
                     n_, P_ = b['probe']
                     for j, (eid, w1) in enumerate(P_):
                         w1 = te._zahl(w1) if self._art(eid) == 'zahl' else w1
+                        A_.los('4.%d' % (j + 1))
                         g_, w_, d_ = senden(eid, w1, ist[eid]['attr'])
-                        schritt('4.%d' % (j + 1), 'Griff %s: %s auf %s gesendet, zurueckgelesen %s nach %.1f s' % (n_, eid, w1, w_, d_), g_)
+                        schritt('4.%d' % (j + 1), 'Griff %s: %s auf %s gesendet, zurueckgelesen %s nach %.1f s' % (n_, eid, w1, w_, d_), g_,
+                                '%sKurz auf \u201e%s\u201c gestellt: %s' % (N_[eid], sa.wert_text(w1), 'angekommen (%s)' % sa.dauer_text(d_) if g_ else 'zeigt %s' % sa.wert_text(w_)))
                         if not g_:
                             raise Abbruch('Griff %s: %s nicht zurueckgelesen' % (n_, eid))
                     for j, (eid, _w1) in enumerate(reversed(P_)):
                         w0 = ist[eid]['wert']
+                        A_.los('4.%dz' % (j + 1))
                         g_, w_, d_ = senden(eid, w0, ist[eid]['attr'])
-                        schritt('4.%dz' % (j + 1), '%s zurueck auf %s, zurueckgelesen %s nach %.1f s' % (eid, w0, w_, d_), g_)
+                        schritt('4.%dz' % (j + 1), '%s zurueck auf %s, zurueckgelesen %s nach %.1f s' % (eid, w0, w_, d_), g_,
+                                '%sZur\u00fcck auf \u201e%s\u201c: %s' % (N_[eid], sa.wert_text(w0), 'angekommen (%s)' % sa.dauer_text(d_) if g_ else 'zeigt %s' % sa.wert_text(w_)))
                         if not g_:
                             raise Abbruch('%s nicht zurueck' % eid)
             except (Abbruch, Exception) as x:
                 befund = 'ABBRUCH: %s' % rahmen.fehler_text(x, 160)
                 rc = 1
                 say(befund)
+                A_.scheitert()   # SCHALT_TEST_V1: der Schritt, der gerade lief
+            A_.los('5')
             # 5 zurueckstellen (jede gesicherte Entity, FREMD_TEST_V1 je Entity)
             if gesichert is not None:
                 for eid, w0 in sorted(gesichert['entities'].items()):
@@ -834,6 +884,11 @@ class Lauf(object):
                 if rc == 2:
                     say('BEFUND: Zurueckstellen gescheitert -- Rueckweg: python3 -B %s --zurueck %s --ausfuehren; test.json bleibt bis +%d min'
                         % (os.path.abspath(__file__), basis + '_sicherung.json', BIS_MIN))
+            fr_ = befund == 'fremde Aenderung waehrend des Tests' or any(q_.get('nr') == 5 and q_.get('ok') is None for q_ in B['schritte'])   # SCHALT_TEST_V1
+            A_.fertig('5', False if rc == 2 else (None if fr_ else True), 'Zur\u00fcckstellen gescheitert \u2013 bitte das Ger\u00e4t von Hand auf den alten Stand stellen' if rc == 2
+                      else ('Jemand hat das Ger\u00e4t w\u00e4hrend des Tests verstellt \u2013 dieser Stand bleibt' if fr_ else
+                            ('Alles steht wieder wie vorher' if b['entities'] else 'Am Ger\u00e4t wurde nichts ver\u00e4ndert')))
+            A_.los('6')
             if rc != 2:
                 self.test_json_weg(name)
             if sig and rc == 0:
@@ -845,6 +900,7 @@ class Lauf(object):
             with open(basis + '_bericht.txt', 'w') as f:
                 f.write('\n'.join(ZEILEN) + '\n')
             say('SCHRITT 6: test.json %s, Bericht %s' % ('weg' if rc != 2 else 'bleibt', basis + '_bericht.json'))
+            A_.fertig('6', rc != 2, 'Steuerung wieder frei, Ergebnis gespeichert' if rc != 2 else 'Die Steuerung bleibt noch bis zu %d Minuten angehalten' % BIS_MIN)
             if rc == 0:   # APP_WELT_V1: der bestandene Bericht in den Konfigurationsordner der App
                 try:
                     say('SCHRITT 7: ok -- Bericht in der App: %s (sie uebernimmt ihn binnen einer Minute)' % self.app_weg().bericht_ablegen(basis + '_bericht.json'))
@@ -856,6 +912,47 @@ class Lauf(object):
         finally:
             for s_, hd in alt.items():
                 signal.signal(s_, hd)
+
+
+def anzeige_namen(b, ist):   # SCHALT_TEST_V1: {entity: 'Name: '} aus Home Assistant; steht nur eine Entity da, ist klar, welche ('')
+    if len(b['entities']) < 2:
+        return dict((e['entity'], '') for e in b['entities'])
+    out = {}
+    for e in b['entities']:
+        n = ((ist.get(e['entity']) or {}).get('attr') or {}).get('friendly_name')
+        out[e['entity']] = '%s: ' % (n if isinstance(n, str) and n.strip() else e['entity']).strip()
+    return out
+
+
+def anzeige_plan(b, ist, art):   # SCHALT_TEST_V1: die Schritte in der Reihenfolge des Ablaufs (test_geraet), Schluessel = Schritt-Nummern
+    N, P = anzeige_namen(b, ist), [('0', 'Steuerung f\u00fcr dieses Ger\u00e4t anhalten'), ('1', 'Heutigen Stand merken')]
+    for i, e in enumerate(b['entities']):
+        eid, n = e['entity'], i + 1
+        w0 = (ist.get(eid) or {}).get('wert')
+        P.append(('2.%d' % n, '%s\u201e%s\u201c noch einmal senden' % (N[eid], sa.wert_text(w0))))
+        if b['art'] == 'schalter':
+            P += [('3.%d' % n + 'a', '%sKurz einschalten' % N[eid]), ('3.%d' % n + 'b', '%sWieder ausschalten' % N[eid])] if w0 == 'off' else [('3.%d' % n, '%sKurz einschalten' % N[eid])]
+        elif b['art'] == 'zahl':
+            best = [('a', 'Best\u00e4tigung vom Ger\u00e4t abwarten')] if b['bestaetige'] else []
+            P += [('3.%d%s' % (n, k), t) for k, t in best + [('b', 'Kurz verstellen')] + (
+                [('c', 'Best\u00e4tigung vom Ger\u00e4t abwarten'), ('r', 'Warten, bis der Wert ruhig steht')] if b['bestaetige'] else []) + [
+                ('d', 'Zur\u00fcck auf %s' % sa.wert_text(w0))] + ([('e', 'Best\u00e4tigung vom Ger\u00e4t abwarten'), ('f', 'Warten, bis der Wert ruhig steht')] if b['bestaetige'] else [])]
+    if b['art'] == 'fernstart':
+        P.append(('2', 'Start-Knopf und Zustand des Ger\u00e4ts lesen'))
+    if b['art'] == 'akku':
+        G = b['probe'][1]
+        P += [('4.%d' % (j + 1), '%sKurz auf \u201e%s\u201c stellen' % (N.get(e_, ''), sa.wert_text(w_))) for j, (e_, w_) in enumerate(G)]
+        P += [('4.%dz' % (j + 1), '%sZur\u00fcckstellen' % N.get(e_, '')) for j, (e_, _w) in enumerate(reversed(G))]
+    return P + [('5', 'Pr\u00fcfen, ob alles wieder wie vorher steht'), ('6', 'Steuerung wieder freigeben, Ergebnis speichern')]
+
+
+def bestaetigt_text(gut, ist, soll, dauer):   # SCHALT_TEST_V1
+    return 'Das Ger\u00e4t best\u00e4tigt %s (%s)' % (sa.wert_text(soll), sa.dauer_text(dauer)) if gut else 'Das Ger\u00e4t meldet %s statt %s (%s)' % (
+        sa.wert_text(ist), sa.wert_text(soll), sa.dauer_text(dauer))
+
+
+def ruhe_text(gut, wert):   # SCHALT_TEST_V1
+    return ('%s steht ruhig' if gut else '%s kommt nicht zur Ruhe \u2013 etwas anderes verstellt den Wert') % sa.wert_text(wert)
 
 
 class MotorHier(object):   # APP_MOTOR_V1: der Motor der App, in der das Werkzeug laeuft (nur 127.0.0.1, ohne Proxy, nur GET zustand)
@@ -908,6 +1005,10 @@ def ding_aus_standort(anlage_mod, name):   # DING_AUS_STANDORT_V1
     return dict(g), None
 
 
+def anzeige_fuer(argv):   # SCHALT_TEST_V1: laut nur, wenn der Motor der App den Test faehrt (ES_MOTOR_URL) und er wirklich stellt
+    return sa.Anzeige(stumm=not (APP_MOTOR and os.environ.get('ES_MOTOR_URL') and '--ausfuehren' in argv))
+
+
 def erneuern_aus(argv):   # ERNEUERN_V1: nur das Wort --erneuern schaltet es ein
     return '--erneuern' in argv
 
@@ -928,6 +1029,7 @@ def main(argv):
     L = Lauf(ha, anlage, home)
     L.heim_treiber = _arg(argv, '--treiber-heim')   # APP_MOTOR_V1: None ohne Argument (Rechner)
     L.erneuern = erneuern_aus(argv)   # ERNEUERN_V1
+    L.anzeige = anzeige_fuer(argv)   # SCHALT_TEST_V1
     if _arg(argv, '--zurueck'):
         return L.zurueck_aus(_arg(argv, '--zurueck'), '--ausfuehren' in argv)
     name, ding = _arg(argv, '--stellweg'), _arg(argv, '--ding')
@@ -1237,6 +1339,17 @@ def _selbsttest_geraet(chk, tmp):   # TEST_GERAET_V1: drei Testgeraete (Heizkoer
     h.setze('sensor.test_fs_status', 'unavailable')
     del ZEILEN[:]
     chk('FERNSTART_TEST_V1: Status nicht lesbar -> KEIN TEST (rc 1)', L.test_geraet('ding_fs', GF, True, os.path.join(home, 'b')) == 1 and len(h.log) == n0)
+    def _ha_weg(eid):
+        raise IOError('HA nicht erreichbar')
+    h.zustand = _ha_weg
+    del ZEILEN[:]
+    try:
+        rc = L.test_geraet('ding_fs', GF, True, os.path.join(home, 'b'))
+    except Exception as x:
+        rc = repr(x)
+    chk('FERNSTART_TEST_V1: HA nicht erreichbar -> KEIN TEST mit Grund, kein Absturz (%s)' % rc, rc == 1 and any('KEIN TEST: Start-Knopf nicht lesbar' in z for z in ZEILEN)
+        and len(h.log) == n0)
+    _selbsttest_anzeige(chk, welt, GA, GF)   # SCHALT_TEST_V1
     _selbsttest_profil_ruhe(chk, welt, bericht)   # PROFIL_RUHE_V1 (V5)
     _selbsttest_profil_luecke(chk, welt, bericht)   # ZP Paket 9 MUSS
     # APP_MOTOR_V1: in der App -- test.json und Sperre im Heim des Treibers, nicht scharf beim Motor dieser App, Schritt 7 entfaellt
@@ -1525,6 +1638,11 @@ def _selbsttest_geraet(chk, tmp):   # TEST_GERAET_V1: drei Testgeraete (Heizkoer
 
 
 MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot machen
+    ("            A_.scheitert(x.klar or 'Der Test geht jetzt nicht')", "            A_.scheitert('Der Test geht jetzt nicht')", 'SCHALT_TEST_V1: kein Test nennt den Grund'),
+    ("                A_.scheitert()   # SCHALT_TEST_V1", "                pass   # SCHALT_TEST_V1", 'SCHALT_TEST_V1: der Schritt, in dem es brach'),
+    ("            if gesagt is False or gesagt != ist:", "            if True:", 'SCHALT_TEST_V1: Zwischenstand je Wert, nicht je Abfrage'),
+    ("        A_.plan(anzeige_plan(b, ist0, self._art))\n", "", 'SCHALT_TEST_V1: der Plan steht vorher da'),
+    ("    return sa.Anzeige(stumm=not (APP_MOTOR and os.environ.get('ES_MOTOR_URL') and '--ausfuehren' in argv))", "    return sa.Anzeige()", 'SCHALT_TEST_V1: am Rechner stumm'),
     ("                    for j, (eid, _w1) in enumerate(reversed(P_)):", "                    for j, (eid, _w1) in enumerate([]):", 'AKKU_TEST_V1: nach dem Griff umgekehrt zurueck'),
     ("AKKU_PROBE = ('halten', 'nicht_laden')", "AKKU_PROBE = ('nicht_laden',)", 'AKKU_TEST_V1: Probe halten zuerst'),
     ("                    if b['art'] == 'akku':   # AKKU_TEST_V1: der harmlose Schritt ist der Griff (unten), nicht je Entity\n                        continue", "                    if False:\n                        continue", 'AKKU_TEST_V1: kein harmloser Wert je Entity'),
@@ -1554,6 +1672,91 @@ MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot mach
     ("if b['art'] == 'profil' or (cur is not None and eid in zuletzt", "if (cur is not None and b['art'] == 'profil') or (cur is not None and eid in zuletzt", 'PROFIL_RUHE_V1: Schritt 5 nie zurueck, auch unlesbar (ZP Paket 9 MUSS)'),
     ("if b['art'] == 'profil' or (cur is not None and eid in zuletzt", "if (cur is not None and eid in zuletzt", 'PROFIL_RUHE_V1: Schritt 5 schreibt am Profil-Geraet nie zurueck'),
 ]
+
+
+def _selbsttest_anzeige(chk, welt, GA, GF):   # SCHALT_TEST_V1: was die Oberflaeche waehrend des Tests und danach zeigt
+    def fahre(sw, g=None, vor=None, folgt=True):
+        h, L, home = welt(eta_folgt=folgt)
+        _s0 = h.setze
+
+        def _setze(eid, state, *a, **k):   # wie am Standort: jede Entity traegt ihren Namen
+            k.setdefault('friendly_name', eid.split('.')[1].replace('test_', '').replace('_', ' ').title())
+            return _s0(eid, state, *a, **k)
+        h.setze = _setze
+        for e in list(h.z):
+            if isinstance(h.z[e], dict):
+                h.z[e].setdefault('attributes', {}).setdefault('friendly_name', e.split('.')[1].replace('test_', '').replace('_', ' ').title())
+        h.setze('switch.test_wp_kontakt', 'off', lc=h.t - 600)
+        for e, st in (('number.test_a_ent', '5000.0'), ('number.test_a_lad', '3000.0')):
+            h.setze(e, st, min=0, max=10000, step=1, friendly_name='Entladen' if e.endswith('ent') else 'Laden')
+        h.setze('select.test_a_modus', 'auto', friendly_name='Modus')
+        h.setze('button.test_fs_start', 'unavailable')
+        h.setze('sensor.test_fs_status', 'programmed')
+        L.app.zustand = lambda: {'geraete': {sw: {'scharf': False}}}
+        d0 = h.dienst
+
+        def _dienst(domain, dienst, daten):
+            if dienst == 'select_option':
+                h.setze(daten['entity_id'], daten['option'], friendly_name='Modus')
+                return
+            return d0(domain, dienst, daten)
+        h.dienst = _dienst
+        Z = []
+        verlauf = []
+
+        def aus(z):
+            Z.append(z)
+            verlauf.append([e['stand'] for e in sa.lesen('\n'.join(Z))])
+        L.anzeige = sa.Anzeige(aus=aus, um=lambda: '2026-12-22T08:00:00+01:00')
+        if vor:
+            vor(h, L)
+        del ZEILEN[:]
+        rc = L.test_geraet(sw, g or geraet_am_stellweg(L.anlage_mod, sw), True, os.path.join(home, 'b'))
+        E = sa.abschluss(sa.lesen('\n'.join(Z)), 'bestanden' if rc == 0 else 'fehl')
+        if os.environ.get('ANZEIGE_ZEIGEN'):
+            print('--- %s rc %s' % (sw, rc))
+            for e in E:
+                print('    %-13s %s' % (e['stand'], e['text'].encode('ascii', 'replace').decode()))
+        return rc, E, verlauf
+    for sw, g, n in (('ding_bad_hk', None, 10), ('ding_luefter', None, 8), ('heizkurve', None, 13), ('sg_ready', None, 9), ('hausakku', GA, 12), ('ding_fs', GF, 6)):
+        rc, E, V = fahre(sw, g)
+        chk('SCHALT_TEST_V1 %s: bestanden, %d Schritte, jeder fertig, keiner blieb offen (%s)' % (sw, n, [e['stand'] for e in E]),
+            rc == 0 and len(E) == n and all(e['stand'] in ('ok', 'uebersprungen') for e in E) and all(e['text'] and len(e['text']) <= sa.TEXT_MAX for e in E))
+        chk('SCHALT_TEST_V1 %s: zu jeder Zeit laeuft hoechstens ein Schritt, der Plan steht vor dem ersten Schalten' % sw,
+            all(v.count('laeuft') <= 1 for v in V) and max(len(v) for v in V[:4]) == n and any('laeuft' in v[1:] for v in V))
+        chk('SCHALT_TEST_V1 %s: Klartext ohne Entity-Namen' % sw, not any(w in e['text'] for e in E for w in ('.test_', 'test.json', 'SCHRITT', 'unavailable')))
+    rc, E, V = fahre('heizkurve')
+    T = [e['text'] for e in E]
+    chk('SCHALT_TEST_V1 Zahl: Werte stehen im Text (%s)' % T[2:6], any('60' in t for t in T[2:4]) and any('70' in t for t in T) and T[-2] == 'Alles steht wieder wie vorher')
+    zw = []
+    rc, E, V = fahre('heizkurve', folgt=False, vor=lambda h, L: setattr(L.anzeige, '_raus', (lambda r_: (lambda d: (zw.append(d), r_(d))[1]))(L.anzeige._raus)))
+    st = [e['stand'] for e in E]
+    chk('SCHALT_TEST_V1 Bestaetigung bleibt aus: der Schritt ist rot mit Soll und Ist, der Rest entfaellt, das Ende steht da (%s)' % st,
+        rc == 1 and st.count('fehler') == 1 and 'entfallen' in st and st[-2:] == ['ok', 'ok'] and 'statt' in E[st.index('fehler')]['text'])
+    chk('SCHALT_TEST_V1 beim Warten sagt der Test, was er sieht -- je Wert einmal, nicht je Abfrage', 1 <= sum(1 for d in zw if 'es meldet' in str(d.get('text'))) <= 4)
+    rc, E, V = fahre('ding_bad_hk', vor=lambda h, L: setattr(L.app, 'zustand', lambda: {'geraete': {'ding_bad_hk': {'scharf': True}}}))
+    chk('SCHALT_TEST_V1 kein Test: genau ein roter Schritt mit dem Grund (%s)' % E, rc == 1 and [e['stand'] for e in E] == ['fehler'] and 'erst ausschalten' in E[0]['text'])
+    rc, E, V = fahre('ding_fs', GF, vor=lambda h, L: h.z.pop('button.test_fs_start'))
+    chk('SCHALT_TEST_V1 Start-Knopf fehlt: der Grund steht da (%s)' % E, rc == 1 and [e['stand'] for e in E] == ['fehler'] and 'Start-Knopf fehlt' in E[0]['text'])
+    rc, E, V = fahre('sg_ready', vor=lambda h, L: h.setze('switch.test_wp_kontakt', 'on'))
+    chk('SCHALT_TEST_V1 Waermepumpe laeuft: der Grund steht da (%s)' % E, rc == 1 and [e['stand'] for e in E] == ['fehler'] and 'stillstehen' in E[0]['text'])
+
+    def tot(h, L):
+        def kaputt(eid, w):
+            raise IOError('weg')
+        L.schreiben = kaputt
+    rc, E, V = fahre('ding_luefter', vor=tot)
+    chk('SCHALT_TEST_V1 Senden scheitert: der laufende Schritt ist rot (%s)' % [e['stand'] for e in E], rc == 1 and E[3]['stand'] == 'fehler' and E[-1]['stand'] == 'ok'
+        and all(v[3] in ('offen', 'laeuft', 'fehler') for v in V if len(v) > 3) and any(v[3] == 'fehler' and 'laeuft' in v[4:] for v in V if len(v) > 4))
+    alt = os.environ.pop('ES_MOTOR_URL', None)
+    try:
+        leise = anzeige_fuer(['--ausfuehren']).stumm
+        os.environ['ES_MOTOR_URL'] = 'http://127.0.0.1:1'
+        chk('SCHALT_TEST_V1 laut nur in der App und nur beim echten Test', leise and not anzeige_fuer(['--ausfuehren']).stumm and anzeige_fuer([]).stumm)
+    finally:
+        os.environ.pop('ES_MOTOR_URL', None)
+        if alt is not None:
+            os.environ['ES_MOTOR_URL'] = alt
 
 
 def _selbsttest_profil_ruhe(chk, welt, bericht):   # PROFIL_RUHE_V1 (V5, Paket 9): die WP nur in Ruhe, vor jedem Senden neu gelesen
@@ -1663,7 +1866,7 @@ def mutanten():   # TEST_GERAET_V1
         try:
             os.makedirs(os.path.join(td, 'basis'))
             os.makedirs(os.path.join(td, 'werkzeug'))
-            for f in ('__init__.py', 'treiber.py', 'treiber_entity.py', 'treiber_geraet.py'):
+            for f in ('__init__.py', 'treiber.py', 'treiber_entity.py', 'treiber_geraet.py', 'schalt_anzeige.py'):
                 shutil.copy2(os.path.join(root, 'basis', f), os.path.join(td, 'basis', f))
             open(os.path.join(td, 'werkzeug', 'stellweg_test_ha.py'), 'w', encoding='ascii').write(code.replace(alt, neu) + rest)
             r = subprocess.run([sys.executable, '-B', os.path.join(td, 'werkzeug', 'stellweg_test_ha.py'), '--selbsttest'], capture_output=True, text=True, timeout=300)

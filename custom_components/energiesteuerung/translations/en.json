@@ -171,6 +171,39 @@
             "name": "Age in seconds"
           }
         }
+      },
+      "schalt_test": {
+        "name": "Switching test",
+        "state": {
+          "laeuft": "running",
+          "bestanden": "passed",
+          "nicht_bestanden": "not passed",
+          "nicht_gelaufen": "did not run",
+          "keiner": "none yet"
+        },
+        "state_attributes": {
+          "geraet": {
+            "name": "Device"
+          },
+          "schritt": {
+            "name": "Step"
+          },
+          "schritte": {
+            "name": "Steps"
+          },
+          "start": {
+            "name": "Started"
+          },
+          "stand": {
+            "name": "As of"
+          },
+          "grund": {
+            "name": "Reason"
+          },
+          "tests": {
+            "name": "All switching tests"
+          }
+        }
       }
     }
   },
@@ -235,6 +268,7 @@
         "description": "Check and turn on devices, the goals of the house or the settings of the control.",
         "menu_options": {
           "geraete": "\ud83d\udd0c Devices",
+          "tests": "\ud83e\uddea See switching tests",
           "ziele": "\ud83c\udfaf House goals",
           "einstellungen": "\u2699\ufe0f Settings",
           "uebernehmen": "\ud83d\udce5 Apply the setup draft",
@@ -244,6 +278,7 @@
         },
         "menu_option_descriptions": {
           "geraete": "Check, switch on, switch off",
+          "tests": "What is being tested right now, and the latest results",
           "ziele": "What the control should achieve",
           "einstellungen": "Limits and values of the control",
           "uebernehmen": "After \"Reconfigure\": make the new state live",
@@ -257,15 +292,23 @@
         "description": "Choose a device \u2013 then you see what you can do with it."
       },
       "geraet": {
-        "title": "{name}",
+        "title": "Device",
         "description": "{stand}",
         "menu_options": {
-          "selbsttest": "Self test (turns on briefly and back)",
+          "selbsttest": "Self test",
           "stellweg_test": "Switching test",
-          "scharf_an": "Turn on (the control switches it from now on)",
-          "scharf_aus": "Turn off (the control no longer switches it)",
+          "test_ansehen": "See the latest switching test",
+          "scharf_an": "Turn on",
+          "scharf_aus": "Turn off",
           "entfernen": "Remove",
           "aendern": "Change values"
+        },
+        "menu_option_descriptions": {
+          "selbsttest": "Turns on briefly and back",
+          "stellweg_test": "Checks whether the device follows the control",
+          "test_ansehen": "Every step and the result",
+          "scharf_an": "The control switches it from now on",
+          "scharf_aus": "The control no longer switches it"
         }
       },
       "selbsttest": {
@@ -275,6 +318,26 @@
       "stellweg_test": {
         "title": "Switching test",
         "description": "The control checks whether it can switch {name} and whether it returns to its normal state. Only then can it be turned on."
+      },
+      "test_lauf": {
+        "title": "Switching test is running"
+      },
+      "test_ergebnis": {
+        "title": "Switching test",
+        "description": "**{name}**\n\n{stand}",
+        "menu_options": {
+          "scharf_an": "Turn on",
+          "stellweg_test": "Test again",
+          "tests": "See all switching tests",
+          "init": "Back to the start"
+        },
+        "menu_option_descriptions": {
+          "scharf_an": "The control switches it from now on"
+        }
+      },
+      "tests": {
+        "title": "Switching tests",
+        "description": "The switching test checks that a device follows the control and afterwards works as before. Choose one to see every step."
       },
       "scharf_an": {
         "title": "Turn on?",
@@ -398,6 +461,9 @@
         "title": "Switch back on?",
         "description": "The change is saved. You switched these devices off for it. Ticked means: switch back on (the control checks each device)."
       }
+    },
+    "progress": {
+      "schalt_test": "**{name}**\n\n{stand}"
     },
     "error": {
       "pflicht": "Please fill in.",

@@ -49,12 +49,16 @@ optionen.py -- OPTIONEN_V1 (15.12.2026, Paket 13 Bau 2b, Vertrag BAU2B_V1 par. 0
   einstellungen je Gruppe aus katalog.einstellungen: Grundeinstellungen, "Fortgeschritten" als eigener Schritt; je Feld Text, Hinweis, Einheit, Bereich,
                 aktueller Wert und Quelle (GET standort). Schreiben: Rolle zugeordnet (anzeige.json) und die Entity (number/input_number) in HA da ->
                 Dienst set_value an dieser Entity (eine Quelle); sonst POST standort einstellungen {werte} (leer = Wert weg, nur wenn er aus der App kam).
+  tests         SCHALT_TEST_ANZEIGE_V1: alle Schalt-Tests mit Ergebnis und Alter (GET /api/v1/schalt_test), auch die, die die App von allein macht. Ein laufender
+                Test steht Schritt fuer Schritt da (test_lauf, die Fortschrittsseite von HA, alle TEST_TAKT_S gefragt), danach test_ergebnis mit Grund,
+                Schritten und dem naechsten sinnvollen Handgriff. Derselbe Weg folgt auf das Starten eines Schalt-Tests am Geraet.
 Jede Handlung endet mit einem Abbruch, der sagt, was geschah (der Eintrag und seine Optionen bleiben unveraendert, kein Neuladen). Schreibt keine
 Datei; an den Motor nur ueber gesicht.motor_befehl. Der Block zwischen den Marken "rein" ist ohne HA und ohne Datei (Gates fuehren ihn an Lagen aus).
 Schalter OPTIONEN in config_flow.py (Rueckweg: sed ... False -- dann kein Konfigurieren am Eintrag wie 1.14.0).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -64,10 +68,12 @@ import voluptuous as vol
 from homeassistant.config_entries import OptionsFlow
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import selector
+from homeassistant.util import dt as dt_util
 
+from . import schalt_anzeige as sa   # SCHALT_TEST_ANZEIGE_V1
 from .geraet_flow import AssistentMixin, _kopie, modus_setzen, modus_von
 from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_PROBE, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_UEBERNEHMEN, PFAD_ZUGANG, anzeige_lesen, katalog_lesen, motor_befehl,
-                      nutzer_name, putz_nach_entfernen, schutz_befehl, standort_holen)
+                      nutzer_name, putz_nach_entfernen, schalt_test_holen, schutz_befehl, standort_holen)
 
 SCHREIBWEG_MOTOR = True   # SCHREIBWEG_MOTOR_V1 (M2). Rueckweg: sed -i 's/^SCHREIBWEG_MOTOR = True/SCHREIBWEG_MOTOR = False/' optionen.py (Weg aus anzeige.json wie V1)
 NETZ_BESTAETIGEN = True   # NETZ_BESTAETIGEN_V1 (K3). Rueckweg: sed -i 's/^NETZ_BESTAETIGEN = True/NETZ_BESTAETIGEN = False/' optionen.py (ohne eigene Bestaetigung wie V1)
@@ -75,7 +81,7 @@ APP_OHNE_REGLER = True   # APP_OHNE_REGLER_V1 (OPTIONEN_V3). Rueckweg: sed -i 's
 
 
 # ---- OPTIONEN_V1 rein
-MARKE = 'OPTIONEN_V5'
+MARKE = 'OPTIONEN_V6'
 PUTZ_NACH_ENTFERNEN = True   # PUTZ_NACH_ENTFERNEN_V1. Rueckweg: sed -i 's/^PUTZ_NACH_ENTFERNEN = True/PUTZ_NACH_ENTFERNEN = False/' optionen.py
 PROBE_ANZEIGE = True   # PROBE_ANZEIGE_V1. Rueckweg: sed -i 's/^PROBE_ANZEIGE = True/PROBE_ANZEIGE = False/' optionen.py
 PROBE_PHASEN_ANZEIGE = ('wartet', 'laeuft', 'endet', 'abgelehnt')
@@ -97,7 +103,13 @@ UEB_WAHL = {'uebernehmen': 'Ja, diesen Entwurf als Standort \u00fcbernehmen', 'v
 UEB_ART = {'Platz dazu': 'Teile im Haus neu', 'Platz weg': 'Teile im Haus entfernt', 'Rolle dazu': 'Werte neu zugeordnet', 'Rolle anders': 'Werte anders zugeordnet',
            'Rolle weg': 'Werte nicht mehr zugeordnet', 'Kennwert dazu': 'Angaben neu', 'Kennwert anders': 'Angaben ge\u00e4ndert', 'Kennwert weg': 'Angaben entfernt',
            'Geraet ohne Platz dazu': 'Ger\u00e4te neu', 'Baustein anders': 'Bausteine ge\u00e4ndert', 'Ziel anders': 'Ziele ge\u00e4ndert'}
-AKTIONEN = ('selbsttest', 'stellweg_test', 'scharf_an', 'scharf_aus', 'entfernen', 'aendern')
+AKTIONEN = ('selbsttest', 'stellweg_test', 'test_ansehen', 'scharf_an', 'scharf_aus', 'entfernen', 'aendern')
+TEST_ZEIGEN = True   # SCHALT_TEST_ANZEIGE_V1 (Paket 39, Nutzer 21.12.: beim Schalt-Test sieht man nichts): der laufende Schalt-Test Schritt fuer Schritt, danach das Ergebnis,
+# und "Schalt-Tests ansehen" jederzeit. Kennt die App den Pfad nicht (vor 0.40.0): Meldung wie bisher. Rueckweg: sed -i 's/^TEST_ZEIGEN = True/TEST_ZEIGEN = False/' optionen.py
+TEST_TAKT_S = 2      # so oft fragt der offene Dialog die App
+TEST_NEU_S = 6       # so oft zieht er die Zeile 'laeuft seit' nach, auch wenn sich sonst nichts tut
+TEST_STUMM_S = 90    # so lange darf die App schweigen, bis der Dialog aufhoert zu warten (der Test selbst laeuft weiter)
+TEST_WAHL = 'Welcher Schalt-Test?'
 DAUER_SCHALTER_MIN = 3   # = werkzeug/geraet_probe.py DAUER_SCHALTER_MIN
 DAUER_ZAHL_MIN = 4       # = werkzeug/geraet_probe.py DAUER_ZAHL_MIN
 STELLER_APP = 'ha_profil'
@@ -119,7 +131,8 @@ WORT_AN = 'eingeschaltet'
 WORT_AUS = 'aus'
 WORT_APP = 'hier hinzugef\u00fcgt'
 WORT_BASIS = 'aus der Einrichtung'
-TEST_TEXT = {'laeuft': 'Schalt-Test l\u00e4uft', 'bestanden': 'Schalt-Test bestanden', 'fehl': 'Schalt-Test nicht bestanden', 'keiner': 'noch kein Schalt-Test'}
+TEST_TEXT = {'laeuft': 'Schalt-Test l\u00e4uft', 'bestanden': 'Schalt-Test bestanden', 'fehl': 'Schalt-Test nicht bestanden', 'keiner': 'noch kein Schalt-Test',
+             'kein_test': 'Schalt-Test nicht gelaufen'}
 _EID = re.compile(r'^(number|input_number)\.[a-z0-9_]+\Z')
 # SCHREIBWEG_MOTOR_V1: Klartext je Feld, das hier nicht geschrieben wird (ohne Kennung -- die Seite lesen alle im Haus)
 EINST_ALT = 'nicht einstellbar: die App sagt nicht, wo dieser Wert eingestellt wird (sie ist \u00e4lter als diese Seite) \u2013 erst die App aktualisieren'
@@ -283,12 +296,16 @@ def geraete_wahl(zustand, standort):
             t_ = _d(s_.get('test'))
             out.append({'stellweg': RAHMEN_SW, 'id': RAHMEN_SW, 'name': RAHMEN_NAME, 'quelle': 'basis', 'scharf': s_.get('stellt_hier') is True,
                         'steller': STELLER_EIGEN, 'profil': False, 'zahl': False, 'test': 'bestanden' if t_.get('bestanden_am') else 'keiner', 'block': None})
+    for x in out if TEST_ZEIGEN else ():   # SCHALT_TEST_ANZEIGE_V1: die Auskunft der App je Schalt-Test (auch laeuft, nicht gelaufen); ohne sie wie bisher
+        e_ = sa.eintrag(_d(zustand).get('schalt_tests'), x['stellweg'])
+        if e_ is not None:
+            x['test'], x['ansehen'] = sa.wort(e_), sa.wort(e_) != 'keiner'
     return out
 
 
 def geraet_label(x):
     t = [WORT_AN if x['scharf'] else WORT_AUS, WORT_APP if x['quelle'] == 'app' else WORT_BASIS]
-    if x.get('test') in TEST_TEXT and not x['scharf']:
+    if x.get('test') in TEST_TEXT and (not x['scharf'] or x['test'] == 'laeuft'):
         t.append(TEST_TEXT[x['test']])
     if PROBE_ANZEIGE and isinstance(x.get('probe'), str):   # PROBE_ANZEIGE_V1
         t.append(x['probe'])
@@ -299,13 +316,15 @@ def aktionen(x):
     """ein Eintrag aus geraete_wahl -> die Handlungen, die gehen (Reihenfolge AKTIONEN). Steller der App (ha_profil) fuer Test und Selbsttest; die
     Waermepumpe (Profil) bekommt keinen Selbsttest hier; Entfernen und Werte aendern nur fuer Geraete aus der App, nur aus."""
     if RAHMEN_GERAET and x.get('stellweg') == RAHMEN_SW and x.get('steller') == STELLER_EIGEN:   # RAHMEN_GERAET_V1: nur der Test (scharf: Marker nach bestandenem Test)
-        return ['stellweg_test']
+        return ['stellweg_test'] + (['test_ansehen'] if x.get('ansehen') else [])
     A = []
     app = x.get('steller') == STELLER_APP
     if app and x['scharf'] and not x['profil']:
         A.append('selbsttest')
     if app and (not x['scharf'] or ERNEUERN):   # ERNEUERN_APP_V1: auch eingeschaltet (der Treiber pausiert waehrend des Tests)
         A.append('stellweg_test')
+    if x.get('ansehen'):   # SCHALT_TEST_ANZEIGE_V1: es gibt einen Test zum Ansehen
+        A.append('test_ansehen')
     A.append('scharf_aus' if x['scharf'] else 'scharf_an')
     if x['quelle'] == 'app' and not x['scharf']:
         A.append('entfernen')
@@ -578,6 +597,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         self._einst_felder = {}
         self._rollen_alt = {}
         self._netz_offen = None
+        self._t = None   # SCHALT_TEST_ANZEIGE_V1: {sw, e, text, task, gut} -- der Schalt-Test, der gerade gezeigt wird
 
     def _k(self):
         k = (self.hass.data.get(DOMAIN) or {}).get(self.config_entry.entry_id)
@@ -613,7 +633,10 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                 return self.async_abort(reason='nur_admin')
         if self._k() is None:
             return self.async_abort(reason='motor_fehlt')
-        m_ = list(MENUE) + (['anlage'] if ANLAGE_AENDERN else [])   # ANLAGE_AENDERN_V1
+        m_ = list(MENUE)
+        if TEST_ZEIGEN and sa.reihe(_d(self._k().data).get('schalt_tests')):   # SCHALT_TEST_ANZEIGE_V1
+            m_.insert(1, 'tests')
+        m_ += ['anlage'] if ANLAGE_AENDERN else []   # ANLAGE_AENDERN_V1
         if ZUGANG:   # ZUGANG_APP_V1
             m_.append('zugaenge')
         if MELDER:   # MELDER_ZIELE_V1
@@ -1083,10 +1106,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         if k is None:
             return self.async_abort(reason='motor_fehlt')
         if user_input is None:
-            await k.async_refresh()
-            st = await standort_holen(self.hass)
-            self._st = st if st.get('ok') else {}
-            self._liste = geraete_wahl(k.data, self._st)
+            await self._geraete_laden(k)
             if not self._liste:
                 return self.async_abort(reason='keine_geraete')
         else:
@@ -1096,6 +1116,12 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         S = vol.Schema({vol.Required(GERAET_FRAGE): selector.SelectSelector(selector.SelectSelectorConfig(
             options=[selector.SelectOptionDict(value=x['stellweg'], label=geraet_label(x)) for x in self._liste], mode=selector.SelectSelectorMode.LIST))})
         return self.async_show_form(step_id='geraete', data_schema=S)
+
+    async def _geraete_laden(self, k):
+        await k.async_refresh()
+        st = await standort_holen(self.hass)
+        self._st = st if st.get('ok') else {}
+        self._liste = geraete_wahl(k.data, self._st)
 
     async def async_step_geraet(self, user_input=None):
         x = self._x
@@ -1124,8 +1150,22 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         x = self._x
         if 'stellweg_test' not in aktionen(x):
             return self._nein('Der Schalt-Test geht nur, solange das Ger\u00e4t nicht eingeschaltet ist.')
+        if TEST_ZEIGEN:   # SCHALT_TEST_ANZEIGE_V1: laeuft er schon, zeigen statt noch einmal starten; laeuft ein anderer, sagen welcher
+            r_ = await schalt_test_holen(self.hass)
+            sw_, e_ = sa.juengster(r_.get('tests'))
+            if sa.laeuft(e_):
+                return await self._test_zeigen(sw_, e_) if sw_ == x['stellweg'] else self._nein(
+                    'Gerade l\u00e4uft der Schalt-Test von %s. Danach geht es mit %s.' % (sa.glatt(e_.get('name')), x['name']))
 
         async def los():
+            r_ = await senden()
+            if TEST_ZEIGEN and r_.get('reason') == 'erledigt':   # SCHALT_TEST_ANZEIGE_V1: gestartet -> ab hier zeigen; eine App ohne die Auskunft: Meldung wie bisher
+                e_ = sa.eintrag((await schalt_test_holen(self.hass, x['stellweg'])).get('tests'), x['stellweg'])
+                if e_ is not None:
+                    return await self._test_zeigen(x['stellweg'], e_)
+            return r_
+
+        async def senden():
             if x.get('steller') == STELLER_EIGEN:   # RAHMEN_GERAET_V1: der Motor prueft scharf und Steller; erneuert sich danach selbst
                 return await self._senden(PFAD_STELLWEG_TEST, {'stellweg': x['stellweg'], 'erneuern': bool(x['scharf']), 'von': await self._von()},
                                           'Schalt-Test von %s gestartet (einige Minuten). Ist er bestanden, stellt die App den Rahmen danach selbst.' % x['name'])
@@ -1135,6 +1175,87 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             return await self._senden(PFAD_STELLWEG_TEST, {'stellweg': x['stellweg'], 'von': await self._von()},
                                       'Schalt-Test von %s gestartet. Ist er bestanden, kannst du das Ger\u00e4t einschalten.' % x['name'])
         return await self._bestaetigt('stellweg_test', JA_TEST, user_input, los)
+
+    # ---------------------------------------------------------------- SCHALT_TEST_ANZEIGE_V1: zusehen, Ergebnis, Uebersicht (nur lesend)
+    async def _test_zeigen(self, sw, e):
+        self._t = {'sw': sw, 'e': e, 'text': sa.text_lauf(e, dt_util.now()), 'task': None}
+        return await (self.async_step_test_lauf() if sa.laeuft(e) else self.async_step_test_ergebnis())
+
+    async def _test_warten(self, t):
+        """fragt die App, bis es etwas Neues zu zeigen gibt (ein Schritt, ein Wert, das Ende) oder TEST_NEU_S um sind. Schliesst jemand den Dialog, bricht
+        Home Assistant nur diese Aufgabe ab -- der Test in der App laeuft weiter. Schweigt die App laenger als TEST_STUMM_S, hoert der Dialog auf zu warten."""
+        uhr = self.hass.loop.time
+        t0, gut = uhr(), t.setdefault('gut', uhr())
+        while True:
+            await asyncio.sleep(TEST_TAKT_S)
+            e = sa.eintrag((await schalt_test_holen(self.hass, t['sw'])).get('tests'), t['sw'])
+            if e is not None:
+                gut = t['gut'] = uhr()
+            elif uhr() - gut > TEST_STUMM_S:
+                t['stumm'] = True
+                return
+            neu = e is not None and sa.bild(e) != sa.bild(t['e'])
+            t['e'] = e if e is not None else t['e']
+            if neu or uhr() - t0 >= TEST_NEU_S:
+                t['text'] = sa.text_lauf(t['e'], dt_util.now())
+                return
+
+    async def async_step_test_lauf(self, user_input=None):
+        """der laufende Test: HA ruft diesen Schritt nach jedem _test_warten und bei jedem Nachfragen der Oberflaeche -- der Text steht in self._t und aendert
+        sich nur dort (sonst fragte die Oberflaeche ohne Ende nach)."""
+        t = self._t
+        if t['task'] is not None and t['task'].done():
+            t['task'] = None
+        if t['task'] is None:
+            if not sa.laeuft(t['e']) or t.get('stumm'):
+                return self.async_show_progress_done(next_step_id='test_ergebnis')
+            t['task'] = self.hass.async_create_task(self._test_warten(t), 'energiesteuerung schalt_test')
+        return self.async_show_progress(step_id='test_lauf', progress_action='schalt_test', progress_task=t['task'],
+                                        description_placeholders={'name': sa.glatt(t['e'].get('name')), 'stand': t['text']})
+
+    async def async_step_test_ergebnis(self, user_input=None):
+        """nach dem Test (oder aus der Uebersicht): Ergebnis, Grund, Schritte -- und was man jetzt tun kann."""
+        t = self._t
+        if t is None:
+            return await self.async_step_tests()
+        k = self._k()
+        if k is not None:
+            await self._geraete_laden(k)
+        self._x = next((x for x in self._liste if x['stellweg'] == t['sw']), None)
+        x, w, m = self._x, sa.wort(t['e']), []
+        danach = ''
+        if t.get('stumm'):
+            danach = sa.STUMM
+        elif x is not None:
+            A = aktionen(x)
+            if w == 'bestanden' and x['stellweg'] == RAHMEN_SW:
+                danach = 'Die Steuerung stellt ihn danach selbst.'
+            elif w == 'bestanden' and 'scharf_an' in A:
+                m.append('scharf_an')
+                danach = 'Jetzt kannst du das Ger\u00e4t einschalten.'
+            elif w == 'bestanden' and x['scharf']:
+                danach = 'Das Ger\u00e4t schaltet wieder nach Plan.'
+            if w != 'bestanden' and 'stellweg_test' in A:
+                m.append('stellweg_test')
+        text = danach if t.get('stumm') else sa.text_ergebnis(t['e'], dt_util.now(), danach)
+        return self.async_show_menu(step_id='test_ergebnis', menu_options=m + ['tests', 'init'],
+                                    description_placeholders={'name': sa.glatt(t['e'].get('name')), 'stand': text})
+
+    async def async_step_test_ansehen(self, user_input=None):
+        e = sa.eintrag((await schalt_test_holen(self.hass, self._x['stellweg'])).get('tests'), self._x['stellweg'])
+        return self._nein('Die App antwortet gerade nicht. Bitte gleich noch einmal.') if e is None else await self._test_zeigen(self._x['stellweg'], e)
+
+    async def async_step_tests(self, user_input=None):
+        """alle Schalt-Tests, auch die, die die App von allein macht (Hausakku, Ladeziel, Balkonakku)."""
+        r = await schalt_test_holen(self.hass)
+        T = r.get('tests')
+        if not sa.reihe(T):
+            return self._nein('Es gibt gerade nichts anzusehen%s.' % ('' if r.get('ok') else ' \u2013 die App antwortet nicht'))
+        if user_input is not None and sa.eintrag(T, user_input.get(TEST_WAHL)) is not None:
+            return await self._test_zeigen(user_input[TEST_WAHL], T[user_input[TEST_WAHL]])
+        j = dt_util.now()
+        return self.async_show_form(step_id='tests', data_schema=vol.Schema({vol.Required(TEST_WAHL): selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=sw, label=sa.label(T[sw], j)) for sw in sa.reihe(T)], mode=selector.SelectSelectorMode.LIST))}))
 
     async def async_step_scharf_an(self, user_input=None):
         x = self._x
