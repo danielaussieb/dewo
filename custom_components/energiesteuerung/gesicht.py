@@ -160,7 +160,7 @@ Motor tot (Verbindung abgelehnt, Zeitablauf 10 s, HTTP != 200, falsche Schnittst
 -> alle Entities 'nicht verfuegbar' mit dem Zeitpunkt des Ausfalls (last_changed). Schreibt nichts: kein Dienst, keine Datei, kein POST.
 V3 (S6/S7 lesend): die Seite traegt das Anlagenbild (frontend/anlagenbild.js) und den Zeitstrahl (frontend/zeitstrahl.js), je mit
 eigenem Cache-Bust (md5-8 der Datei in der Panel-Konfiguration). Zwei LESENDE WebSocket-Kommandos ohne Admin-Pflicht (Bau-Auftrag T2):
-energiesteuerung/anzeige -> das Anzeige-Modell /config/energiesteuerung/anzeige.json (ANZEIGE_V1, Rolle -> Entity aus dem Standort,
+energiesteuerung/anzeige -> das Anzeige-Modell (ANZEIGE_APP_V1: von der App, sonst /config/energiesteuerung/anzeige.json; ANZEIGE_V1, Rolle -> Entity aus dem Standort,
 vom Buendel geliefert und beim Einspielen gegen den Standort geprueft); energiesteuerung/plan -> GET /api/v1/plan des Motors (heute 404:
 'kommt mit dem naechsten Motor-Stand'). Kein Handler ruft einen Dienst, schreibt eine Datei oder einen Zustand. Der Prototyp (V2) ist weg.
 """
@@ -190,7 +190,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V28'   # V28 (Paket 39): SCHALT_TEST_ANZEIGE_V1 -- schalt_test_holen (GET, nur lesend). V27 (Paket 29): AKKU_SCHUTZ_V1 mit Abfrage (Hausakku ueber HA), WP_SCHUTZ_V1 (WP ueber Hersteller-Integration) . V26: V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V29'   # V29 (HAUSBILD Schritt 1): ANZEIGE_APP_V1 -- das Anzeige-Modell kommt von der App (GET /api/v1/anzeige), die gelieferte Datei ist nur noch der Rueckfall. V28 (Paket 39): SCHALT_TEST_ANZEIGE_V1 -- schalt_test_holen (GET, nur lesend). V27 (Paket 29): AKKU_SCHUTZ_V1 mit Abfrage (Hausakku ueber HA), WP_SCHUTZ_V1 (WP ueber Hersteller-Integration) . V26: V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -246,6 +246,11 @@ _STATIC = DOMAIN + '_static_md5'
 BILD_DATEI = 'anlagenbild.js'
 ZEIT_DATEI = 'zeitstrahl.js'
 ANZEIGE_DATEI = ('energiesteuerung', 'anzeige.json')   # unter /config, nie im statischen Pfad (H2 9.6)
+ANZEIGE_APP = True   # ANZEIGE_APP_V1: das Modell, das die App nennt, geht vor (jeder Standort hat damit Anlagenbild, Zeitstrahl und "Anlage aendern"). Rueckweg: sed -i 's/^ANZEIGE_APP = True/ANZEIGE_APP = False/' gesicht.py (nur anzeige.json, wie V28)
+PFAD_ANZEIGE = '/api/v1/anzeige'   # ANZEIGE_APP_V1: GET lesend (ab MOTOR_V34)
+ANZEIGE_APP_NAME = 'anzeige_app.json'   # ANZEIGE_APP_V1: das zuletzt gelesene Modell der App, neben anzeige.json
+ANZEIGE_APP_ALLE_S = 900   # so oft nachgelesen; sofort nach jeder Aenderung am Standort, beim Oeffnen der Seite und wenn die App wieder antwortet
+_ANZEIGE_SPERRE = asyncio.Lock()   # zwei Abrufe zugleich schreiben nacheinander
 PFAD_PLAN = '/api/v1/plan'
 PFAD_LERNEN = '/api/v1/lernen'   # LERNZUSTAND_V1 (e3212c)
 PLAN_FEHLT = 'kommt mit dem n\u00e4chsten Motor-Stand'
@@ -447,6 +452,7 @@ class MotorKoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.plan_datei: str | None = None   # PLAN_MOTOR_V1: motor.json des Eintrags (Feld plan je Abfrage gelesen); None am Eintrag aus der App
         self.putz_merk: dict[str, float] = {}   # REGISTRY_PUTZ_V1: {unique_id: seit wann ohne Geraet}
         self.putz_sofort: dict[str, float] = {}   # REGISTRY_PUTZ_V1: {id: bis} nach dem eigenen Entfernen
+        self.anzeige_um: float | None = None   # ANZEIGE_APP_V1: wann das Modell der App zuletzt gelesen wurde (None: beim naechsten guten Abruf)
 
     async def _async_update_data(self) -> dict[str, Any]:
         if self.fehler or not self.adresse:
@@ -759,6 +765,8 @@ async def motor_befehl(hass: HomeAssistant, pfad: str, body: dict[str, Any]) -> 
         return await motor_senden(async_get_clientsession(hass), k.adresse, pfad, body, s)
     finally:
         await k.async_request_refresh()
+        if pfad in (PFAD_STANDORT, PFAD_UEBERNEHMEN):   # ANZEIGE_APP_V1: der Standort kann sich geaendert haben
+            await anzeige_frisch(hass, k)
 
 
 async def standort_holen(hass: HomeAssistant) -> dict[str, Any]:
@@ -774,6 +782,44 @@ async def standort_holen(hass: HomeAssistant) -> dict[str, Any]:
     except Exception as x:   # noqa: BLE001
         return {'ok': False, 'grund': 'Motor antwortet nicht (%s)' % type(x).__name__}
     return dict(d, ok=True)
+
+
+async def anzeige_frisch(hass: HomeAssistant, k: MotorKoordinator | None = None) -> None:
+    """ANZEIGE_APP_V1: GET /api/v1/anzeige des Hauptmotors und das Modell neben anzeige.json ablegen. Kennt die App den Pfad nicht (404) oder ist noch keine Anlage
+    uebernommen, geht es weg (dann gilt wieder anzeige.json, wo es sie gibt); antwortet die App nicht, bleibt das zuletzt gelesene. Wirft nie."""
+    k = k or _geladen(hass)
+    if not ANZEIGE_APP or k is None or not k.adresse:
+        return
+    k.anzeige_um = time.monotonic()
+    try:
+        a = await motor_holen(async_get_clientsession(hass), k.adresse, PFAD_ANZEIGE)
+        if a.get('fehler') is True:   # der Standort gilt, nur das Modell ist gerade nicht zu bilden: das zuletzt gelesene bleibt
+            return
+        d = a.get('anzeige')
+    except UpdateFailed as x:
+        if 'HTTP 404' not in str(x):
+            return
+        d = None
+    except Exception as x:   # noqa: BLE001
+        LOGGER.debug('Gesicht: Anzeige-Modell nicht gelesen -- %s', type(x).__name__)
+        return
+    if d is not None and not anzeige_form(d):
+        LOGGER.error('Gesicht: Anzeige-Modell der App in falscher Form -- das bisherige bleibt')
+        return
+    try:
+        async with _ANZEIGE_SPERRE:
+            await hass.async_add_executor_job(anzeige_app_schreiben, hass.config.path(*ANZEIGE_DATEI), d)
+    except OSError as x:
+        LOGGER.error('Gesicht: Anzeige-Modell nicht abgelegt -- %s', type(x).__name__)
+
+
+def anzeige_takt(hass: HomeAssistant, k: MotorKoordinator) -> None:
+    """ANZEIGE_APP_V1: nach jeder Abfrage -- nachlesen, wenn die App nach einem Ausfall wieder antwortet oder ANZEIGE_APP_ALLE_S vorbei sind."""
+    if not k.last_update_success:
+        k.anzeige_um = None
+    elif k.anzeige_um is None or time.monotonic() - k.anzeige_um >= ANZEIGE_APP_ALLE_S:
+        k.anzeige_um = time.monotonic()
+        hass.async_create_task(anzeige_frisch(hass, k))
 
 
 async def schalt_test_holen(hass: HomeAssistant, stellweg: str | None = None) -> dict[str, Any]:
@@ -964,8 +1010,56 @@ def entwurf_lesen(conf_pfad):
     return E, um
 
 
+def anzeige_form(d: Any) -> bool:
+    """ANZEIGE_APP_V1: hat das Modell die Form ANZEIGE_V1 (Dinge und Kanten als Listen)?"""
+    return isinstance(d, dict) and d.get('version') == 'ANZEIGE_V1' and isinstance(d.get('dinge'), list) and isinstance(d.get('kanten'), list)
+
+
+def anzeige_pfad(pfad: str) -> str:
+    """ANZEIGE_APP_V1: welche Datei gilt -- das Modell der App neben anzeige.json, solange es da und lesbar ist, sonst anzeige.json. Liest nur, wirft nie."""
+    p = os.path.join(os.path.dirname(pfad), ANZEIGE_APP_NAME)
+    if not ANZEIGE_APP or os.path.basename(pfad) != ANZEIGE_DATEI[-1] or not os.path.isfile(p):
+        return pfad
+    try:
+        with open(p, encoding='utf-8') as f:
+            return p if anzeige_form(json.load(f)) else pfad
+    except (OSError, ValueError, RecursionError):
+        return pfad
+
+
+def anzeige_app_schreiben(pfad: str, d: dict[str, Any] | None) -> bool:
+    """ANZEIGE_APP_V1: das Modell der App neben anzeige.json ablegen (atomar, nur wenn es sich aendert: der Zeitstempel sagt, seit wann es so ist); None nimmt
+    es weg. -> geaendert? Schreibt genau diese eine Datei."""
+    ordner = os.path.dirname(pfad)
+    p = os.path.join(ordner, ANZEIGE_APP_NAME)
+    if d is None:
+        if not os.path.lexists(p):
+            return False
+        os.remove(p)
+        return True
+    inhalt = json.dumps(d, ensure_ascii=True, indent=1, sort_keys=True) + '\n'
+    try:
+        with open(p, encoding='ascii') as f:
+            if f.read() == inhalt:
+                return False
+    except (OSError, ValueError):
+        pass
+    os.makedirs(ordner, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix='.anzeige_app.', suffix='.tmp', dir=ordner)
+    try:
+        with os.fdopen(fd, 'w', encoding='ascii') as f:
+            f.write(inhalt)
+        os.chmod(tmp, 0o644)   # lesbar wie die Nachbarn im Ordner
+        os.replace(tmp, p)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+    return True
+
+
 def anzeige_lesen(pfad: str) -> dict[str, Any]:
-    """anzeige.json -> {'ok': True, 'anzeige': ..., 'quelle': 'kopie', 'datei_um': ...} oder {'ok': False, 'grund': ...}. Liest nur."""
+    """Das Anzeige-Modell -> {'ok': True, 'anzeige': ..., 'quelle': 'app' (ANZEIGE_APP_V1) | 'kopie', 'datei_um': ...} oder {'ok': False, 'grund': ...}. Liest nur."""
+    pfad = anzeige_pfad(pfad)   # ANZEIGE_APP_V1
     if not os.path.isfile(pfad):
         return {'ok': False, 'grund': 'Anzeige-Modell fehlt (%s)' % os.path.basename(pfad)}
     try:
@@ -976,7 +1070,7 @@ def anzeige_lesen(pfad: str) -> dict[str, Any]:
         return {'ok': False, 'grund': 'Anzeige-Modell unlesbar (%s)' % type(x).__name__}
     if not isinstance(d, dict) or d.get('version') != 'ANZEIGE_V1' or not isinstance(d.get('dinge'), list):
         return {'ok': False, 'grund': 'Anzeige-Modell in falscher Form'}
-    return {'ok': True, 'anzeige': d, 'quelle': 'kopie', 'datei_um': um}
+    return {'ok': True, 'anzeige': d, 'quelle': 'app' if os.path.basename(pfad) == ANZEIGE_APP_NAME else 'kopie', 'datei_um': um}
 
 
 def detail_lesen(pfad: str) -> tuple[dict | None, str]:
@@ -1210,7 +1304,7 @@ def aussen_steller(d: Any, n: str) -> tuple[bool | None, str]:
     return False, STELLER_FREMD
 
 
-def aussen_ziele(anzeige_pfad: str, katalog_pfad: str = KATALOG_DATEI) -> tuple[list[dict[str, Any]], list[str]]:
+def aussen_ziele(modell_pfad: str, katalog_pfad: str = KATALOG_DATEI) -> tuple[list[dict[str, Any]], list[str]]:
     """SCHUTZ_AUSSEN_V1: -> (Ziele [{stellweg, rolle, entity, domain, dienst, feld, soll, wort, fehler}], Stellwege mit Test ohne HA-Stellglied). Liest nur."""
     try:
         with open(katalog_pfad, encoding='utf-8') as f:
@@ -1221,7 +1315,7 @@ def aussen_ziele(anzeige_pfad: str, katalog_pfad: str = KATALOG_DATEI) -> tuple[
         return [{'stellweg': '?', 'rolle': None, 'entity': None, 'soll': None, 'fehler': 'Katalog unlesbar'}], []
     rollen: dict[str, str] | None = {}
     try:
-        with open(anzeige_pfad, encoding='utf-8') as f:
+        with open(anzeige_pfad(modell_pfad), encoding='utf-8') as f:   # ANZEIGE_APP_V1
             anz = json.load(f)
         for ding in anz.get('dinge') or []:
             for r in ((ding or {}).get('rollen') or {}).values():
@@ -1554,7 +1648,7 @@ def geraete_ziele(d: Any, juengst: Any = None, nur: Any = None) -> tuple[list[di
                 if b is None or v is None:
                     satz = GERAET_T_OHNE_BASIS % name
                     break
-                eigen.append({'geraet': name, 'id': i, 'entity': eid, 'domain': dom, 'dienst': 'set_value', 'feld': 'value', 'soll': b, 'wenn': v})
+                eigen.append({'geraet': name, 'id': i, 'entity': eid, 'domain': dom, 'dienst': 'set_value', 'feld': 'value', 'soll': b, 'wenn': v, **({'jeder': True} if e.get('art') == 'leistung' else {})})   # LEISTUNG_V1: der Wert folgt jede Minute dem Ueberschuss, der gelesene ist schnell ueberholt -- zurueck auf 0 von jedem Wert
             elif dom in GERAET_BETRIEBSART:   # BETRIEBSART_V1: Normal-Betriebsart aus basis (der Motor liefert ihren Namen), nur wenn noch die von der App gestellte steht
                 b = e.get('basis')
                 if not isinstance(b, str) or not b or not isinstance(wert, str) or not wert:
@@ -1895,7 +1989,7 @@ async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> l
         if _gleich(e['ist'], z['soll']):
             e['ok'], e['wie'] = True, 'schon'
             continue
-        if not _gleich(e['ist'], z.get('wenn')):   # Hand: der Wert ist nicht mehr der zuletzt von der App gestellte
+        if z.get('jeder') is not True and not _gleich(e['ist'], z.get('wenn')):   # LEISTUNG_V1: jeder; sonst Hand: der Wert ist nicht mehr der zuletzt von der App gestellte
             e['wie'] = 'hand'
             continue
         daten = {'entity_id': z['entity']} if z.get('feld') is None else {'entity_id': z['entity'], z['feld']: z['soll']}
@@ -2538,6 +2632,8 @@ def _ws_anmelden(hass: HomeAssistant) -> None:
         if _geladen(hass) is None:
             connection.send_result(msg['id'], {'ok': False, 'grund': 'Eintrag nicht geladen'})
             return
+        if _geladen(hass).last_update_success:   # ANZEIGE_APP_V1: antwortet die App nicht, wartet die Seite nicht auf sie
+            await anzeige_frisch(hass)
         res = await hass.async_add_executor_job(anzeige_lesen, hass.config.path(*ANZEIGE_DATEI))
         if res.get('ok'):   # ANORDNUNG_V1: die gespeicherte Anordnung des Bildes kommt mit (None = Standard)
             res['anordnung'], res['anordnung_grund'] = await hass.async_add_executor_job(anordnung_lesen, hass.config.path(*ANORDNUNG_DATEI))
@@ -2725,6 +2821,10 @@ async def einrichten(hass: HomeAssistant, entry: ConfigEntry) -> None:
             k2.aussen = AussenWaechter(hass, entry, k2, nur=wege, hoerer=k.aussen.hoerer, name=name)
             k.steller.append((name, k2))
     await hass.config_entries.async_forward_entry_setups(entry, PLATTFORMEN)
+    if ANZEIGE_APP:   # ANZEIGE_APP_V1: gleich beim Laden, danach nach jeder Abfrage geprueft
+        if k.last_update_success:
+            await anzeige_frisch(hass, k)
+        entry.async_on_unload(k.async_add_listener(lambda: anzeige_takt(hass, k)))
     if REGISTRY_PUTZ:   # REGISTRY_PUTZ_V1: nach jeder Abfrage des Hauptmotors (auch beim Laden: die vorhandenen Leichen nach der Karenz)
         entry.async_on_unload(k.async_add_listener(lambda: putz_lauf(hass, entry, k)))
     k.aussen.start()   # SCHUTZ_AUSSEN_V1: zaehlt ab dem ersten Fehlversuch

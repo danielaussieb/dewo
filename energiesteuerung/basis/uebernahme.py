@@ -12,7 +12,7 @@ import json
 import os
 import re
 
-VERSION = 'UEBERNAHME_V1'
+VERSION = 'UEBERNAHME_V2'   # V2 (FEHLT_HIER_V1, ANTWORTEN_V1, NORM_UEBERNEHMEN_V1, 21.12.2026): fehlt_hier, antworten, normierung
 ENTWURF_STRENG = True
 TEST_FASSUNG = 'STELLWEG_TEST_V1'
 TEST_TAGE = 30
@@ -213,10 +213,31 @@ def uebernehmen(S0, SE, KAT):
         if isinstance(SE.get(k), dict) and SE[k] != S0.get(k):
             U += [('%s anders' % k.capitalize().rstrip('e'), x) for x in sorted(set(SE[k]) | set(S0.get(k) or {})) if SE[k].get(x) != (S0.get(k) or {}).get(x)]
             S[k] = copy.deepcopy(SE[k])
-    um = sorted(set(S0.get('umkehren') or []) | set(SE.get('umkehren') or []))
-    if um:
-        U += [('umkehren dazu', x) for x in um if x not in (S0.get('umkehren') or [])]
-        S['umkehren'] = um
+    # NORM_UEBERNEHMEN_V1: Vorzeichen und Umrechnung gehoeren zur Entity. Was der Entwurf nennt, gilt; vom Standort bleibt nur, wessen Entity dieselbe ist
+    ent_ = lambda st, k_: next(((d_.get('rollen') or {}).get((K.get(k_) or {}).get('feld')) for d_ in st or [] if isinstance(d_, dict) and d_.get('platz') and d_.get('platz') == (K.get(k_) or {}).get('platz')), None)
+    um = sorted(set(SE.get('umkehren') or []) | {x for x in S0.get('umkehren') or [] if ent_(S0.get('dinge'), x) == ent_(D, x)})
+    if um != sorted(S0.get('umkehren') or []):
+        U += [('umkehren dazu', x) for x in um if x not in (S0.get('umkehren') or [])] + [('umkehren weg', x) for x in sorted(S0.get('umkehren') or []) if x not in um]
+        if um:
+            S['umkehren'] = um
+        else:
+            S.pop('umkehren', None)
+    no0, noe = S0.get('normierung'), SE.get('normierung')
+    if ENTWURF_STRENG and noe is not None and not (isinstance(noe, dict) and all(isinstance(k_, str) and isinstance(f_, dict) for k_, f_ in noe.items())):
+        raise EntwurfAbgelehnt('Entwurf: normierung ist %s -- erwartet ist ein Objekt {rolle: form}; abgelehnt, nie still uebergangen' % _form(noe))
+    no0 = no0 if isinstance(no0, dict) else {}; noe = noe if isinstance(noe, dict) else {}
+    no_ = {k_: f_ for k_, f_ in no0.items() if k_ not in noe and ent_(S0.get('dinge'), k_) == ent_(D, k_)}
+    for k_, f_ in noe.items():
+        no_[k_] = copy.deepcopy(f_)
+        war_ = no0[k_].get('quelle') if isinstance(no0.get(k_), dict) and no0[k_].get('umkehren') is True else (ent_(S0.get('dinge'), k_) if k_ in (S0.get('umkehren') or []) else None)
+        if war_ is not None and war_ == f_.get('quelle'):   # derselbe Zaehler: sein Vorzeichen bleibt gedreht (auch wenn er jetzt in kW misst)
+            no_[k_]['umkehren'] = True
+    if no_ != no0:
+        U += [('Umrechnung dazu' if k_ not in no0 else ('Umrechnung weg' if k_ not in no_ else 'Umrechnung anders'), k_) for k_ in sorted(set(no0) | set(no_)) if no0.get(k_) != no_.get(k_)]
+        if no_:
+            S['normierung'] = no_
+        else:
+            S.pop('normierung', None)
     # V3 stellwege: je Stellweg mit Frage (adapter mit Baustein und stellwege.<name> im Katalog) sagt der Entwurf mit Baustein und Eintrag, wer stellt -- kein
     #    Eintrag dort heisst Vorgabe oder niemand, ein Eintrag des Standorts faellt dann (genannt); Eintraege anderer Stellwege bleiben
     sw0, swe = S0.get('stellwege'), SE.get('stellwege')
@@ -245,6 +266,30 @@ def uebernehmen(S0, SE, KAT):
         if neu_:
             U += [('ohne_vorlage dazu', k_) for k_ in neu_]
             S['ohne_vorlage'] = list(ov0 or []) + neu_
+    fh0, fhe = S0.get('fehlt_hier'), SE.get('fehlt_hier')   # FEHLT_HIER_V1: was es hier nicht gibt -- Entwurf und Standort zusammen, solange der Platz steht und die Rolle leer ist
+    if ENTWURF_STRENG and fhe is not None and not (isinstance(fhe, list) and all(isinstance(k_, str) for k_ in fhe)):
+        raise EntwurfAbgelehnt('Entwurf: fehlt_hier ist %s -- erwartet ist eine Liste von Katalog-Schluesseln (Texte); abgelehnt, nie still uebergangen' % _form(fhe))
+    dp_ = {d.get('platz'): d for d in D if d.get('platz')}
+    fh_ = {k_ for k_ in set(fh0 if isinstance(fh0, list) else []) | set(fhe or []) if isinstance(k_, str) and (K.get(k_) or {}).get('platz') in dp_
+           and not (dp_[K[k_]['platz']].get('rollen') or {}).get(K[k_].get('feld'))}
+    # vom Standort bleibt nur, ohne was der neue Standort noch rechnet (der Puffer faellt weg: sein Fuehler an der Waermepumpe auch) -- sonst lehnte pruefe() ab
+    wert_ = lambda k_: (dp_.get((K.get(k_) or {}).get('platz')) or {}).get('rollen', {}).get((K.get(k_) or {}).get('feld'))
+    fh_ = sorted(k_ for k_ in fh_ if k_ in (fhe or []) or ((K[k_].get('pflicht_mit_platz') is None or K[k_]['pflicht_mit_platz'] in dp_) and isinstance(K[k_].get('fehlt'), dict)
+                 and (K[k_]['fehlt'].get('ohne_platz') is None or any(wert_(y_) for y_ in K[k_]['fehlt'].get('ersatz') or []))))
+    if fh_ != (fh0 or []):
+        U += [('fehlt hier dazu', k_) for k_ in fh_ if k_ not in (fh0 or [])] + [('fehlt hier weg', k_) for k_ in (fh0 or []) if k_ not in fh_]
+        if fh_:
+            S['fehlt_hier'] = fh_
+        else:
+            S.pop('fehlt_hier', None)
+    if SE.get('antworten') != S0.get('antworten'):   # ANTWORTEN_V1: die Antworten gehoeren zum Entwurf -- nennt er keine, sind die alten ueberholt
+        if ENTWURF_STRENG and SE.get('antworten') is not None and not (isinstance(SE['antworten'], dict) and all(isinstance(a_, str) and isinstance(w_, str) for a_, w_ in SE['antworten'].items())):
+            raise EntwurfAbgelehnt('Entwurf: antworten ist %s -- erwartet ist ein Objekt {frage: antwort} (Texte); abgelehnt, nie still uebergangen' % _form(SE['antworten']))
+        U.append(('Antworten anders', 'antworten'))
+        if SE.get('antworten'):
+            S['antworten'] = copy.deepcopy(SE['antworten'])
+        else:
+            S.pop('antworten', None)
     if 'stellen_sperre' in SE and SE['stellen_sperre'] != S0.get('stellen_sperre'):   # UEBERNEHMEN_V7 STELLEN_SPERRE_V1: der Stand der Geraeteliste aus dem Dialog; die Form prueft pruefe()
         U.append(('Sperre gegen zwei Schreiber dazu' if 'stellen_sperre' not in S0 else 'Sperre gegen zwei Schreiber anders', 'stellen_sperre')); S['stellen_sperre'] = copy.deepcopy(SE['stellen_sperre'])
     return S, U

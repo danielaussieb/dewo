@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.38.0 (Integration) und 0.41.0 (App)
+
+- **Heizstab:** neue Vorlagen &bdquo;Heizstab mit Schalter&ldquo; (bis drei Stufen) und &bdquo;Heizstab stufenlos&ldquo; (Leistung als Zahl in W, kW oder %). Er heizt nur mit PV-&Uuml;berschuss; Strom aus dem Netz oder aus einem Akku z&auml;hlt nicht als &Uuml;berschuss. Beim Heizstab mit Schalter kannst du Akku oder billigen Netzstrom ausdr&uuml;cklich erlauben.
+- **Ger&auml;te aus dem Assistenten sehen den &Uuml;berschuss:** Sie nutzen jetzt die Netzmessung des Hauses. Bisher sahen sie nie &Uuml;berschuss.
+- **Bessere Vorschl&auml;ge in der Einrichtung:** Die Einrichtung erkennt mehr Sensoren anderer Hersteller richtig und schl&auml;gt keine mehr vor, die etwas anderes messen.
+- **&bdquo;Gibt es bei mir nicht&ldquo; wirkt:** Der Dialog sagt, was dadurch wegf&auml;llt oder womit die App stattdessen rechnet, und die Antwort bleibt unter &bdquo;Neu konfigurieren&ldquo; stehen. Nur die PV-Prognose braucht die App in dieser Fassung noch; beim Strompreis gen&uuml;gt der feste Preis von der Rechnung. Nach einem Fehler bleiben alle Eingaben stehen.
+- **Umgerechnete Werte kommen an:** Sensoren in kW und Summen aus mehreren Sensoren gingen beim &Uuml;bernehmen seit Integration 1.30.0 verloren. Auch &bdquo;Sensor austauschen&ldquo; nimmt jetzt Sensoren in anderen Einheiten.
+- **Neue Schaltwege nur mit Pr&uuml;fung:** Ein Schalter, den es bisher nicht gab, kommt &uuml;ber &bdquo;Neu konfigurieren&ldquo; dazu, nicht mehr &uuml;ber &bdquo;Sensor austauschen&ldquo;.
+- **Bild deiner Anlage an jedem Standort:** Die App liefert jetzt selbst, was auf der Seite &bdquo;Strom + W&auml;rme&ldquo; zu zeichnen ist. Bild und Zeitstrahl erscheinen damit auch ohne eigenen Rechner.
+
 ## 1.37.0 (Integration) und 0.40.0 (App)
 
 - **Beim Schalt-Test zusehen:** Startest du ihn, siehst du jeden Schritt, sobald er passiert: was gerade l&auml;uft, was das Ger&auml;t meldet, was noch kommt und seit wann der Test l&auml;uft. Danach steht dort das Ergebnis mit Uhrzeit, bei einem Fehlschlag der Grund. Das Fenster darfst du schlie&szlig;en, der Test l&auml;uft weiter.

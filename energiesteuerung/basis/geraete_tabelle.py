@@ -46,7 +46,7 @@ import re
 import stat
 import sys
 
-FASSUNG = 'GERAETE_TABELLE_V7'   # V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
+FASSUNG = 'GERAETE_TABELLE_V8'   # V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
 GERAET_FASSUNG = 'GERAET_V1'
 GERAET_V2_ZULASSEN = True   # GERAET_V2_FASSUNG_V1 (Paket 13). Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py
 GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # GERAET_V2_FASSUNG_V1: BAU2B_V1 par. 2 -- V1 gilt weiter
@@ -54,7 +54,8 @@ STELLER_APP = 'ha_profil'
 DING_VOR = 'ding_'
 SCHALTER_DOMAINS = ('switch',)                 # GERAETE_TABELLE_V1: Kontakte nur an Schaltern (GERAET_V1 par. 2.1, Bau 1)
 ZAHL_DOMAINS = ('input_number', 'number')      # GERAETE_TABELLE_V1: Zahl nur an Zahl-Helfern bzw. Zahl-Entities
-ARTEN = ('schalter', 'zahl', 'empfehlung', 'betriebsart', 'akku', 'wp')   # BETRIEBSART_V1 (Paket 24): eine Auswahl-Entity, je Stufe eine Betriebsart; AKKU_HA_V1: Hausakku ueber Griffe
+LEISTUNG = True   # LEISTUNG_V1 (V8, 21.12.2026): schalten.art leistung -- EIN Glied set_value, Bereich 0 bis hoechste Leistung, Normal 0. Rueckweg: sed -i 's/^LEISTUNG = True/LEISTUNG = False/' basis/geraete_tabelle.py (dann ohne Glied)
+ARTEN = ('schalter', 'zahl', 'empfehlung', 'betriebsart', 'akku', 'wp', 'leistung')   # BETRIEBSART_V1 (Paket 24): eine Auswahl-Entity, je Stufe eine Betriebsart; AKKU_HA_V1: Hausakku ueber Griffe
 AKKU_GLIEDER = True   # AKKU_HA_V1 (V6). Rueckweg: sed -i 's/^AKKU_GLIEDER = True/AKKU_GLIEDER = False/' basis/geraete_tabelle.py -- ein Akku-Geraet ohne Glied
 AKKU_DIENSTE = {'number': (('set_value', 'value'),), 'input_number': (('set_value', 'value'),), 'select': (('select_option', 'option'),),
                 'input_select': (('select_option', 'option'),), 'switch': (('turn_on', None), ('turn_off', None)),
@@ -260,6 +261,21 @@ def _glieder(g, prof=None, fremd=()):
             return [], 'schalten.stufen: eine Betriebsart doppelt'
         return [{'domain': m.group(1), 'dienst': dn, 'feld': feld, 'entity_id': e, 'bereich': None, 'kontakt': None,
                  'werte': W, 'ruhe': [n], 'teil': 'betriebsart'}], None
+    if art == 'leistung':   # LEISTUNG_V1 (V8): die Leistung als Zahl in der Einheit der Entity; ohne Angabe der Einheit der weiteste Bereich (HA und Treiber pruefen genauer)
+        e = s.get('entity')
+        m = _EID.match(e) if isinstance(e, str) else None
+        le = g.get('leistung') if isinstance(g.get('leistung'), dict) else {}
+        w = le.get('w')
+        if not LEISTUNG:
+            return [], 'Leistungssteller aus (LEISTUNG)'
+        if not m or m.group(1) not in ZAHL_DOMAINS:
+            return [], 'schalten.entity ist keine Zahl (%s)' % '/'.join(ZAHL_DOMAINS)
+        if not _zahl(w) or w <= 0:
+            return [], 'leistung.w (die hoechste Leistung) fehlt'
+        if s.get('einheit') not in (None, 'W', 'kW', '%'):
+            return [], 'schalten.einheit unbekannt (W, kW, %)'
+        oben = {'W': float(w), 'kW': float(w) / 1000.0, '%': 100.0}.get(s.get('einheit'), max(float(w), 100.0))
+        return [{'domain': m.group(1), 'dienst': 'set_value', 'feld': 'value', 'entity_id': e, 'bereich': [0.0, oben], 'kontakt': None}], None
     if art == 'schalter':
         ks = s.get('kontakte')
         if not isinstance(ks, list) or not ks:
@@ -505,6 +521,8 @@ def normal_lesen(s_):
         return 'aus' if n in (None, 'aus') else ('an' if n == 'an' and NORMAL_AN_TOR else None)   # NORMAL_AN_TOR_V1 (Strang B): Rueckzug auf 'an' (Schreibtor RUECKZUG_AN_V1)
     if s_.get('art') in ('akku', 'wp'):   # AKKU_HA_V1, WP_HA_V1: der Grundwert je Entity aus der Ablage des Treibers
         return AKKU_NORMAL
+    if s_.get('art') == 'leistung':   # LEISTUNG_V1 (V8): Normal ist immer Leistung 0
+        return 0.0 if n in (None, 'aus') else None
     if s_.get('art') == 'betriebsart':   # BETRIEBSART_V1: der Name der Normal-Betriebsart
         return n if isinstance(n, str) and n else None
     if s_.get('art') == 'zahl':
@@ -707,6 +725,17 @@ def selbsttest():
                ({'griffe': {'zaubern': [{'entity': 'number.t_x', 'wert': 1}]}}, {'griffe': {'halten': []}},
                 {'griffe': {'halten': [{'entity': 'sensor.t_x', 'wert': 1}]}}, {'bereiche': {'number.t_entladen': [5, 5]}}, {'griffe': None})))
         ck('AKKU_HA_V1: normal_lesen -> akku_basis', normal_lesen(SA) == AKKU_NORMAL)
+        SL = {'art': 'leistung', 'entity': 'number.t_heiz', 'normal': 'aus', 'einheit': 'W'}
+
+        def gl_(w=6000, **x):
+            return _glieder({'schalten': dict(SL, **x), 'leistung': {'art': 'stufenlos', 'w': w}})
+        ck('LEISTUNG_V1: ein Glied set_value, Bereich 0..hoechste Leistung in der Einheit der Entity (W, kW, %, ohne Angabe)',
+           [(g['entity_id'], g['dienst'], g['feld'], g['bereich']) for g in gl_()[0]] == [('number.t_heiz', 'set_value', 'value', [0.0, 6000.0])]
+           and gl_(einheit='kW')[0][0]['bereich'] == [0.0, 6.0] and gl_(einheit='%')[0][0]['bereich'] == [0.0, 100.0]
+           and gl_(einheit=None)[0][0]['bereich'] == [0.0, 6000.0] and gl_(50, einheit=None)[0][0]['bereich'] == [0.0, 100.0])
+        ck('LEISTUNG_V1: kaputt -> kein Glied (Schalter-Entity, ohne hoechste Leistung, 0, bool, fremde Einheit)',
+           all(x[0] == [] and x[1] for x in (gl_(entity='switch.t'), gl_(None), gl_(0), gl_(True), gl_(einheit='A'))))
+        ck('LEISTUNG_V1: normal_lesen -> 0.0, sonst None', normal_lesen(SL) == 0.0 and normal_lesen(dict(SL, normal='an')) is None)
         SW = {'art': 'wp', 'griffe': {'anheben': [{'entity': 'climate.t_wp', 'plus': 3}, {'entity': 'water_heater.t_ww', 'wert': 55}],
                                       'sperren': [{'entity': 'select.t_modus', 'wert': 'standby'}]}}
         gl, gr = _glieder({'schalten': SW})
@@ -868,6 +897,9 @@ def selbsttest():
 
 
 MUTANTEN = [
+    ("        return 0.0 if n in (None, 'aus') else None", "        return None", 'LEISTUNG_V1: Normal 0 (Rueckzug ohne scharf)'),
+    ("'kW': float(w) / 1000.0", "'kW': float(w)", 'LEISTUNG_V1: Bereich in kW'),
+    ("        if not _zahl(w) or w <= 0:", "        if False:", 'LEISTUNG_V1: ohne hoechste Leistung kein Glied'),
     ("        if not m or m.group(1) not in BA_DIENSTE:", "        if not m:", 'BETRIEBSART_V1: nur Auswahl-Domains'),
     ("                 'werte': W, 'ruhe': [n], 'teil': 'betriebsart'}], None", "                 'werte': W, 'ruhe': W, 'teil': 'betriebsart'}], None", 'BETRIEBSART_V1: Ruhe nur die Normal-Betriebsart'),
     ("        if not isinstance(S, list) or not S or any(not isinstance(x, dict) or not isinstance(x.get('wert'), str) or not x['wert'] or x['wert'] == n for x in S):", "        if not isinstance(S, list) or not S:", 'BETRIEBSART_V1: Stufe braucht eigene Betriebsart'),

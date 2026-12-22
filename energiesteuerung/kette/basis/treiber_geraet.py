@@ -153,7 +153,7 @@ from basis import treiber as rahmen          # noqa: E402
 from basis import treiber_entity as te       # noqa: E402  (test_sperre, motor_grund: dieselbe Mechanik, keine zweite)
 
 FRIST = True   # FRIST_V1 (19.12.2026): ziel art frist wie ueberschuss (das Wort des Plans entscheidet). Rueckweg: sed -i 's/^FRIST = True/FRIST = False/' basis/treiber_geraet.py (dann FEHLER am Geraet)
-FASSUNG = 'TREIBER_GERAET_V11'   # V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
+FASSUNG = 'TREIBER_GERAET_V12'   # V12 (21.12.2026, doku BAU_2026-12-74): NETZ_ROLLE_V1, BEZUG_V1, LEISTUNG_V1 (stufenlose Leistung) . V11 (21.12.2026, Thread 'Haushaltsgeraete automatisch starten'): HAUSHALT_POPUP_V1 -- die Anmeldung auch aus dem Geraete-Popup des Standorts (ziel.anmeldung_helfer: ein Schalter in HA, an = angemeldet seit seinem letzten Wechsel), ziel.fertig_bis darf ein Datum mit Uhrzeit sein (input_datetime; liegt es vor der Anmeldung, gilt die Uhrzeit danach), die Laufdauer aus der Planzeile (zusatz start/ende), wenn sie da ist . V10 V10 (21.12.2026, Paket 29): WP_WEICHE_V1 (Waermepumpe ueber Griffe, basis/wp_ha.py) . V9 (20.12.2026, Paket nach 28): AKKU_WEICHE_V1 (Hausakku ueber basis/akku_ha.py) . V8 (20.12.2026, HAUSHALT_START_V1): FERNSTART_V1 (Start-Knopf in HA), START_ERKENNEN_V1 (Stecker); V7 (17.12.2026, Paket 17): WP_DECKE_EINE an (DECKE_ZENSIERT_V1); V6 (17.12.2026, Bau 3 Nacht): PROBE_PAUSE_V1, KLARTEXT_PROBE_V1, DECKE_EINE_V1; V5 (15.12.2026, Paket 13 Strang D): EINMAL_V1, NORMAL_AN_V1, QUELLEN_V1, PROBE_AKKU_START_V3; V4 (14.12.2026, Paket 11): PROBE_V1 (Geraete-Selbsttest mit Rueckweg); V3 (13.12.2026, Bau 1b Strang T): die WP als Geraet (WP_GERAET); FREMD_GRUND_V1 (13.12. abends, Paket 9b): im Schatten steht ein Fehler der Regel im Status statt 'wuerde nichts'; V2 (Paket 7): RANG_AUSKUNFT_V1; V1 (Paket 6)
 BASIS_FASSUNG = 'TREIBER_GERAET_V2'   # basis.json bleibt byte-gleich wie V2 (eine liegende Basis gilt nach dem Tausch weiter)
 STELLER = 'ha_profil'
 TAKT_S = 60.0
@@ -207,6 +207,11 @@ ERKENNEN_ANLAUF_W = 10.0     # START_ERKENNEN_V1: Vorgabe ziel.anlauf_w (Stecker
 ERKENNEN_RUHE_MIN = 30.0     # ZP_RUHE_V1: erkannt wird nur ein Anlauf nach mindestens so langer ununterbrochener Ruhe (unter anlauf_w) -- eine Pause mitten im Programm ist kuerzer
 POPUP = True   # HAUSHALT_POPUP_V1. Rueckweg: sed -i 's/^POPUP = True/POPUP = False/' basis/treiber_geraet.py (nur die Anmeldung beim Motor wie V10)
 ERKENNEN_LUECKE_S = 300.0    # ZP_RUHE_V1: die Ruhe muss bis hoechstens so kurz vor dem Anlauf gesehen sein (App aus, Messung weg -> Ruhe gilt nicht)
+NETZ_ROLLE = True   # NETZ_ROLLE_V1 (V12, 21.12.2026): nennt der Block kein ueberschuss.netz_w, gilt die Rolle netz.w des Standorts -- jede Vorlage traegt null,
+#   und ohne Netz sah ein in der App angelegtes Geraet nie Ueberschuss (max(0, -0) + eigene Aufnahme). Rueckweg: sed -i 's/^NETZ_ROLLE = True/NETZ_ROLLE = False/' basis/treiber_geraet.py
+BEZUG = True   # BEZUG_V1 (V12): traegt der Block ueberschuss.bezug_zaehlt true, zaehlen Netzbezug und Entladung des Hausakkus gegen den Ueberschuss (sonst haelt
+#   sich ein laufender Heizstab mit seiner eigenen Aufnahme selbst an, auch aus Netz oder Akku). Bloecke ohne das Feld rechnen wie V11.
+#   Rueckweg: sed -i 's/^BEZUG = True/BEZUG = False/' basis/treiber_geraet.py
 QUELLEN_ROLLEN = {'soc': 'akku.soc', 'untergrenze': 'akku.floor_effektiv', 'preis': 'preis.tibber'}   # QUELLEN_V1: dieselben Rollen wie der Planer (vt_01)
 
 
@@ -420,13 +425,71 @@ def ue_stufe(f, ue, n_an):   # GERAET_V1 par. 2.4: Stufe k erlaubt ab aus_w[k-1]
     return best
 
 
-def reserve_w(g, werte, t, umfeld, teile):   # GERAET_V1 par. 2.4 reserve 'rang'
+AKKUS_ALLE = True   # AKKUS_ALLE_V1 (V12, Zweitpruefer Paket 40): mit bezug_zaehlt mindert die Entladung JEDES Akkus am Standort den Ueberschuss (ausser dem Auto), nicht nur die
+# des Hausakkus; hat ein Akku keine Entladeleistung in der Einrichtung, bleibt das Geraet aus (Klartext). Rueckweg: sed -i 's/^AKKUS_ALLE = True/AKKUS_ALLE = False/' basis/treiber_geraet.py
+RESERVE_BEZUG = True   # RESERVE_BEZUG_V1 (V12, Zweitpruefer): fragt ein Geraet mit bezug_zaehlt, bleibt fuer eines mit Vorrang frei, was es zum Anlaufen braucht (seine Schwelle
+# ein_w, nicht nur seine Leistung); ein Geraet ohne Leistungsmessung laeuft, wenn es an ist; wer schon warm genug ist, braucht nichts. Andere wie bisher.
+# Rueckweg: sed -i 's/^RESERVE_BEZUG = True/RESERVE_BEZUG = False/' basis/treiber_geraet.py
+
+
+def _reserve_bezug(g2, werte, t, w, laeuft, will, vorladen=False):
+    """-> (w, laeuft, will) des Geraets mit Vorrang; wirft nie"""
+    sch, ue = g2.get('schalten') or {}, ((g2.get('woraus') or {}).get('gern') or {}).get('ueberschuss') or {}
+    K = [k for k in sch.get('kontakte') or [] if isinstance(k, dict)] if sch.get('art') == 'schalter' else []
+    an = [k for k in K if _state(werte, k.get('entity')) == 'on']
+    n = len(an) if K else 1 if ist_leistung(g2) and (_zahl(_state(werte, sch.get('entity'))) or 0.0) > 0 else 0
+    ba = sch.get('art') == 'betriebsart'
+    if ba:   # BETRIEBSART_V1: die Stufe steht in der einen Entity
+        n = ba_stufe(sch, _state(werte, sch.get('entity')))
+        n = n if isinstance(n, int) else 0
+
+    def nenn():
+        w2 = (g2.get('leistung') or {}).get('w')
+        if not ba:
+            return eigen_nenn_w(g2, werte, t)
+        return sum(_zahl(x) or 0.0 for x in w2[:n]) if isinstance(w2, list) else (_zahl(w2) or 0.0) if n else 0.0
+    ein = [_zahl(x) for x in ue.get('ein_w') or []]
+    m = (g2.get('leistung') or {}).get('messung')
+    if not m and not (g2.get('leistung') or {}).get('laeuft'):
+        laeuft = n > 0
+    if ein and ein[0] is not None:
+        w = ein[0] if ist_leistung(g2) or len(ein) > 1 else max(w, ein[0])
+        if laeuft and bezug_zaehlt(ue) and 0 < n < len(ein) and ein[n] is not None:   # es laeuft: frei bleibt, was seine naechste Stufe dazu braucht
+            eig = sum(_zahl(_roh(werte, x)) or 0.0 for x in (m if isinstance(m, list) else [m])) if m else nenn()
+            w, laeuft = max(0.0, ein[n] - eig), False
+    z = g2.get('ziel') or {}
+    if z.get('art') == 'temperatur_halten' and z.get('fuehler'):   # warm genug ist, wer an keinem Kontakt mehr etwas braucht, der noch aus ist
+        try:
+            fm = _zahl((g2.get('schutz') or {}).get('frische_min'))
+            soll, h = verweis(z.get('soll'), werte, t, fm), (verweis(z['hysterese_k'], werte, t, fm) if z.get('hysterese_k') is not None else 0.0)
+            if soll is not None and vorladen and z.get('plus_k') is not None:
+                soll += verweis(z['plus_k'], werte, t, fm) or 0.0
+            offen, laden = [k.get('ziel') for k in K if k not in an], [k.get('ziel') for k in an]
+            F = [gr for gr in z['fuehler'] if not offen or None in offen or gr.get('id') in offen]
+            T = [(gruppe(gr, werte, t)['wert'], n > 0 and (not K or None in laden or gr.get('id') in laden)) for gr in F]
+            if soll is not None and T and all(x is not None and x >= soll + (h if l_ else -h) for x, l_ in T) and not any(isinstance(e, dict) and e.get('soll') is not None for gr in F for e in gr.get('entities') or []):
+                will = False
+        except _Fehler:
+            pass
+    return w, laeuft, will
+
+
+RESERVE_HALT_W = 200.0   # hat es fuer das Geraet mit Vorrang gereicht, reicht es weiter bis so viel unter seiner Schwelle (sonst pendelten beide genau dort)
+
+
+def reserve_w(g, werte, t, umfeld, teile, frei=None, merk=None):   # GERAET_V1 par. 2.4 reserve 'rang'
+    """frei (nur mit bezug_zaehlt): der Ueberschuss samt der eigenen Aufnahme des Fragenden. Reicht er fuer das Geraet mit Vorrang nicht, auch wenn der
+    Fragende aus ginge, bleibt fuer es nichts frei -- sonst ginge der Rest ins Netz, und keines von beiden liefe."""
     if not isinstance(umfeld, dict):
         teile['reserve'] = 'ohne Umfeld: Reserve 0'
         return 0.0
     rang = _zahl(g.get('rang'))
     summe, je = 0.0, []
-    for g2 in umfeld.get('geraete') or []:
+    netto = RESERVE_BEZUG and bezug_zaehlt(((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss'))
+    G2 = umfeld.get('geraete') or []
+    if netto and frei is not None:   # wer Vorrang hat, bekommt den Rest zuerst
+        G2 = sorted((x for x in G2 if isinstance(x, dict)), key=lambda x: _zahl(x.get('rang')) or 0.0)
+    for g2 in G2:
         r2 = _zahl(g2.get('rang'))
         if not isinstance(g2, dict) or g2.get('id') == g.get('id') or r2 is None or rang is None or not r2 < rang:
             continue
@@ -443,6 +506,18 @@ def reserve_w(g, werte, t, umfeld, teile):   # GERAET_V1 par. 2.4 reserve 'rang'
             w = max(_zahl(x) or 0 for x in w) if isinstance(w, list) else (verweis(w, werte, t) or 0.0)
         except _Fehler:
             w = 0.0
+        if netto:   # RESERVE_BEZUG_V1
+            w, laeuft, will = _reserve_bezug(g2, werte, t, w, laeuft, will, 'vorladen' in (ab.get('jetzt'), ab.get('naechste')))
+            reicht = frei is None or summe + w <= frei + (RESERVE_HALT_W if isinstance(merk, dict) and merk.get(g2.get('id')) else 0.0)
+            if isinstance(merk, dict):
+                merk.pop(g2.get('id'), None)
+                if reicht and will and not laeuft:
+                    merk[g2.get('id')] = True
+            if not reicht and will and not laeuft:
+                je.append({'geraet': g2.get('id'), 'will': will, 'laeuft': laeuft, 'w': w, 'reicht': False})
+                continue
+        elif ist_leistung(g2):   # LEISTUNG_V1: wer stufenlos folgt, braucht zum Anlaufen nur seine Schwelle
+            w = _zahl(((((g2.get('woraus') or {}).get('gern') or {}).get('ueberschuss') or {}).get('ein_w') or [w])[0]) or 0.0
         if will and not laeuft:
             summe += w
         je.append({'geraet': g2.get('id'), 'will': will, 'laeuft': laeuft, 'w': w})
@@ -450,10 +525,95 @@ def reserve_w(g, werte, t, umfeld, teile):   # GERAET_V1 par. 2.4 reserve 'rang'
     return summe
 
 
+def bezug_zaehlt(ue):   # BEZUG_V1
+    return bool(BEZUG and isinstance(ue, dict) and ue.get('bezug_zaehlt') is True)
+
+
+def eigen_nenn_w(g, werte, t):   # EIGEN_NENN_V1 (V12): ohne Leistungsmessung gilt die Nennleistung der Kontakte, die an sind
+    """Ohne sie saehe die Regel nach dem Einschalten nur noch den Rest und schaltete wieder aus (an, aus, an ...). Zieht das Geraet weniger (sein eigener
+    Thermostat), wird der Ueberschuss zu gross geschaetzt -- sobald es wieder zieht, zeigt der Netzbezug es, und es geht aus."""
+    w = (g.get('leistung') or {}).get('w')
+    K = (g.get('schalten') or {}).get('kontakte') or []
+    r = 0.0
+    for i, k in enumerate(K):
+        if _state(werte, (k or {}).get('entity')) != 'on':
+            continue
+        try:
+            r += (_zahl(w[i]) or 0.0) if isinstance(w, list) and i < len(w) else 0.0 if isinstance(w, list) else (verweis(w, werte, t) or 0.0) / len(K)
+        except _Fehler:
+            pass
+    return r
+
+
+def _gemeldet(werte, eid, t, minuten):   # BEZUG_V1: wie _frisch, dazu last_reported -- HA meldet damit auch denselben Wert noch einmal
+    lr = _t((_z(werte, eid) or {}).get('last_reported'))
+    return _frisch(werte, eid, t, minuten) or (lr is not None and t - lr <= minuten * 60.0)
+
+
+def _ueberschuss_netto(g, ue, werte, t, zn, umfeld, teile):
+    """BEZUG_V1: Minutenwert v = eigene Aufnahme - Netz (Bezug +, Einspeisung -) - Entladung des Hausakkus - Reserve, nie unter 0; f = Mittel ueber
+    glaetten_min. Netz unlesbar, ohne Entity oder (mit schutz.frische_min) veraltet, die Entladung zugeordnet, aber unlesbar -> None und die Glaettung
+    beginnt neu: ohne Messung laeuft nichts aus Ueberschuss (fail-safe aus). teile traegt ueberschuss_jetzt = v oder den Grund. -> f oder None"""
+    nw = ue.get('netz_w')
+    fm = _zahl((g.get('schutz') or {}).get('frische_min'))
+    R = (umfeld or {}).get('rollen') if isinstance((umfeld or {}).get('rollen'), dict) else {}
+    ae = R.get('akku_entlade_w')
+    netz = _zahl(_roh(werte, nw)) if nw else None
+    if netz is not None and ue.get('netz_faktor') == -1:   # NETZ_ROLLE_V1
+        netz = -netz
+    akku = _zahl(_roh(werte, ae)) if ae else 0.0
+    if akku is not None:
+        akku = max(0.0, akku * (-1.0 if R.get('akku_faktor') == -1 else 1.0))
+    weg = None
+    for e_, f_, n_ in R.get('akku_weitere') or []:   # AKKUS_ALLE_V1
+        x_ = _zahl(_roh(werte, e_))
+        if x_ is None:
+            weg = weg or n_
+        elif akku is not None:
+            akku += max(0.0, x_ * (-1.0 if f_ == -1 else 1.0))
+    grund = None
+    if netz is None:
+        grund = 'Netzleistung unlesbar'
+    elif fm and not _gemeldet(werte, nw, t, fm):
+        grund = 'Netzleistung aelter als %g min' % fm
+    elif akku is None:
+        grund = 'Entladung des Hausakkus unlesbar'
+    elif weg:
+        grund = 'Entladung von %s unlesbar' % weg
+    elif R.get('akku_fehlt'):
+        grund = 'Entladeleistung von %s fehlt in der Einrichtung' % R['akku_fehlt']
+    if grund:
+        zn['g_minuten'] = []
+        teile['ueberschuss_jetzt'], teile['ueberschuss_f'], teile['ueberschuss_n'] = grund, None, 0
+        return None
+    m = (g.get('leistung') or {}).get('messung')
+    eig = sum(_zahl(_roh(werte, x)) or 0.0 for x in (m if isinstance(m, list) else [m])) if m else eigen_nenn_w(g, werte, t)
+    merk = dict(zn['g_reserve']) if isinstance(zn.get('g_reserve'), dict) else {}
+    res = reserve_w(g, werte, t, umfeld, teile, eig - netz - akku, merk) if ue.get('reserve') == 'rang' else (_zahl(ue.get('reserve')) or 0.0)
+    zn.pop('g_reserve', None)
+    if merk:
+        zn['g_reserve'] = merk
+    gl = (_zahl(ue.get('glaetten_min')) or 1.0) * 60.0
+    v = max(0.0, eig - netz - akku - res)
+    L = [p for p in (zn.get('g_minuten') or []) if isinstance(p, list) and len(p) == 2 and _zahl(p[0]) is not None and t - gl < p[0] <= t]
+    if L and t - L[-1][0] < 30.0:
+        L[-1] = [t, v]
+    else:
+        L.append([t, v])
+    zn['g_minuten'] = L
+    f = sum(p[1] for p in L) / len(L)
+    teile['ueberschuss_jetzt'], teile['ueberschuss_f'], teile['ueberschuss_n'] = round(v, 1), round(f, 1), len(L)
+    return f
+
+
 def _ueberschuss(g, ue, werte, t, zn, umfeld, teile):
     """Minutenwert fuehren und f = Mittel ueber glaetten_min (B6/B7). -> f oder None"""
     nw = ue.get('netz_w')
     netz = _zahl(_roh(werte, nw)) if nw else 0.0
+    if netz is not None and ue.get('netz_faktor') == -1:   # NETZ_ROLLE_V1
+        netz = -netz
+    if bezug_zaehlt(ue):   # BEZUG_V1
+        return _ueberschuss_netto(g, ue, werte, t, zn, umfeld, teile)
     m = (g.get('leistung') or {}).get('messung')
     eig = sum(_zahl(_roh(werte, x)) or 0.0 for x in (m if isinstance(m, list) else [m] if m else []))
     res = reserve_w(g, werte, t, umfeld, teile) if ue.get('reserve') == 'rang' else (_zahl(ue.get('reserve')) or 0.0)
@@ -668,6 +828,8 @@ def _entscheide_schalter(g, werte, az, zn, t, jetzt, umfeld, teile):
         teile['ueberschuss_stufe'] = k_
         stufe_max = min(stufe_max, k_)
         if stufe_max == 0:
+            if f is None and bezug_zaehlt(ue):   # BEZUG_V1: der Grund steht im Klartext
+                return ende([], 'aus: %s' % teile.get('ueberschuss_jetzt'))
             return ende([], 'wartet auf Sonne (Ueberschuss %s W)' % (None if f is None else round(f)))
     bud = wo.get('budget')
     if isinstance(bud, dict):
@@ -1437,7 +1599,7 @@ def geraete_holen(anlage_mod=None):   # GERAETE_QUELLE_V1: hier umstellen, sobal
         if isinstance(d, dict) and isinstance(d.get('geraet'), dict):
             b = d['geraet']
             v = V.get(b.get('vorlage')) if isinstance(V, dict) else None
-            m = _mischen(v, b) if isinstance(v, dict) else copy.deepcopy(b)
+            m = _mischen(v, b) if isinstance(v, dict) else copy.deepcopy(b)   # nur ohne basis.anlage.geraete(); dort BEZUG_ERBT_NICHT_V1
             m['id'] = d.get('id')
             m['stellweg'] = m.get('stellweg') or 'ding_%s' % d.get('id')
             L.append(m)
@@ -1526,9 +1688,12 @@ def entities_des_geraets(g, umfeld=None):
     for e_ in ((umfeld or {}).get('rollen') or {}).values():   # QUELLEN_V1: die Rollen Ladestand, Untergrenze, Preis (nur mit den Feldern)
         if isinstance(e_, str) and '.' in e_:
             E.add(e_)
+    E.update(x_[0] for x_ in ((umfeld or {}).get('rollen') or {}).get('akku_weitere') or [])   # AKKUS_ALLE_V1
     for g2 in (umfeld or {}).get('geraete') or []:
         if isinstance(g2, dict) and g2.get('id') != g.get('id'):
             walk({'leistung': g2.get('leistung')})
+            if RESERVE_BEZUG and bezug_zaehlt(((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss')):   # RESERVE_BEZUG_V1: laeuft es, ist es warm genug?
+                walk({'schalten': g2.get('schalten'), 'ziel': g2.get('ziel')})
     z = zeuge_fuer(g)
     if z:
         E.update(z[0])
@@ -1796,6 +1961,9 @@ class GeraetTeil(object):
                     hin.append('%s: Hand vorbei' % k['id'])
                     kz.pop('hand_seit', None)
                     kz.pop('hand', None)
+                    if st == nn and self.uebernahme and bezug_zaehlt(((self.g.get('woraus') or {}).get('gern') or {}).get('ueberschuss')):   # HAND_ENDE_V1 (V12, Zweitpruefer): was noch
+                        kz['geschrieben'], kz['bis'] = st, t + self.ablauf_s()   # laeuft, gilt ab jetzt als unseres -- sonst waere derselbe Wert im naechsten Lauf wieder Hand
+                        kz.setdefault('lauf_start', hs)
                 else:
                     self._pausiert[k['id']] = kz.get('hand') or 'Hand'
                     hin.append('%s: Hand -- ruht %s' % (k['id'], 'bis er wieder aus ist' if hm is None else 'bis %s' % dt.datetime.fromtimestamp(hs + hm * 60.0).strftime('%H:%M')))
@@ -2574,6 +2742,402 @@ class BetriebsartTeil(GeraetTeil):
         if not self._unsere_nicht_normal(zustand):
             return {}
         return {self._entity(): _state(self._werte, self._entity())}
+
+
+# ---------------- LEISTUNG_V1 (21.12.2026, doku BAU_2026-12-74): stufenlose Leistung (schalten.art leistung) ----------------
+# Ein Verbraucher, dessen Leistung EINE Zahl in HA stellt (number/input_number in W, kW oder %), z. B. ein stufenloser Heizstab. schalten {art leistung,
+# entity, einheit null|W|kW|% (null: die Einheit der Entity), min_w (kleinste Leistung), schritt_w (Totband und Raster), abstand_w (so viel Einspeisung
+# bleibt stehen), wiederholen_s (so oft wird der Wert neu gesendet; 0 = nie -- viele Geraete fallen ohne neuen Wert auf 0), normal 'aus' (= 0),
+# ziel (Fuehler-Gruppe)}; leistung {art stufenlos, w = hoechste Leistung in W, messung}. Ob es laeuft, entscheidet die EINE Stelle _entscheide_schalter
+# (Wort, Temperatur, Sperren, Budget, Schwellen, Mindestlauf) an EINEM gedachten Kontakt <entity>#1 ('on' = Wert ueber 0); wie viel, rechnet leistung_soll:
+# min(Ueberschuss jetzt, Mittel) - abstand_w -- runter sofort, rauf gedaempft, nie ueber der Vorgabe w und dem max der Entity, im Lauf nie unter min_w.
+#   - eigene Aufnahme (<entity>#eigen): die Messung; ist sie nach unserem letzten Wert noch nicht neu, der gestellte Wert und bis dahin nie hoeher; ist die
+#     Netzleistung noch nicht neu, die Aufnahme von vorher (Netz und Aufnahme gehoeren zusammen, sonst zaehlt derselbe Ueberschuss zweimal);
+#   - Hand: ein fremder Wert ueber 0 ruht das Geraet (hand_min); 0 ist Normal (die Ablaufzeit des Geraets) -- die Regel entscheidet weiter;
+#   - begrenzt das Geraet den Wert selbst, gilt der gelesene als unserer; Rueckzug, Herzschlag, Beenden, Not-Aus stellen 0.
+# Rueckweg: sed -i 's/^LEISTUNG = True/LEISTUNG = False/' basis/treiber_geraet.py -> ein solches Geraet endet mit FEHLER schalten.art, stellt nichts.
+LEISTUNG = True
+LS_EINHEITEN = ('W', 'kW', '%')
+LS_VORGABE = {'min_w': 0.0, 'schritt_w': 50.0, 'abstand_w': 100.0, 'wiederholen_s': 60.0}
+LS_WARTE_S = 600.0   # so lange nach unserem letzten Wert gilt eine nicht erneuerte Messung als noch nicht neu
+LS_SPAET_S = 600.0   # wie BA_SPAET_S
+LS_PROBE_W = 500.0   # die Probe laeuft mit hoechstens so viel (mindestens min_w)
+
+
+def ist_leistung(g):   # LEISTUNG_V1
+    sch = (g or {}).get('schalten') if isinstance((g or {}).get('schalten'), dict) else {}
+    return bool(LEISTUNG and sch.get('art') == 'leistung')
+
+
+def ls_werte(g):   # LEISTUNG_V1 (rein): die Zahlen des Blocks mit Vorgaben -> {min_w, max_w, schritt_w, abstand_w, wiederholen_s, unten_w}
+    sch = g.get('schalten') or {}
+    r = dict((k, v if _zahl(sch.get(k)) is None else max(0.0, _zahl(sch.get(k)))) for k, v in LS_VORGABE.items())
+    r['schritt_w'] = max(1.0, r['schritt_w'])
+    r['max_w'] = _zahl((g.get('leistung') or {}).get('w')) or 0.0
+    r['unten_w'] = max(r['min_w'], r['schritt_w'])   # im Lauf nie 0 (0 heisst aus)
+    return r
+
+
+def leistung_soll(L, v, f, ist_w, laeuft, nicht_rauf=False):   # LEISTUNG_V1 (rein)
+    """L = ls_werte, v/f = Ueberschuss jetzt/Mittel (W, eigene Aufnahme eingerechnet), ist_w der gestellte Wert -> die Leistung im Lauf (W)"""
+    if v is None or f is None:
+        p = L['unten_w']
+    else:
+        p = math.floor((min(v, f) - L['abstand_w']) / L['schritt_w']) * L['schritt_w']
+    p = min(max(p, L['unten_w']), max(L['max_w'], L['unten_w']))
+    if laeuft and ist_w is not None:
+        if nicht_rauf and p > ist_w:
+            return ist_w
+        if abs(p - ist_w) < L['schritt_w'] and ist_w >= L['unten_w'] - 1e-6:   # Totband
+            return ist_w
+    return p
+
+
+def leistung_virtuell(g):   # LEISTUNG_V1 (rein): der Block, wie die Regel ihn sieht
+    sch = g.get('schalten') or {}
+    v = copy.deepcopy(g)
+    E = sch.get('entity')
+    v['schalten'] = {'art': 'schalter', 'normal': 'aus', 'profil': None, 'kontakte': [{'id': 'leistung', 'entity': '%s#1' % E, 'ziel': sch.get('ziel')}]}
+    v['leistung'] = dict(v.get('leistung') or {}, messung='%s#eigen' % E)
+    v['_leistung'] = copy.deepcopy(sch)
+    return v
+
+
+class _LsHa(object):
+    """LEISTUNG_V1: der Vermittler vor HA -- der gedachte Kontakt und die eigene Aufnahme aus der einen Zahl, alles andere durchgereicht."""
+
+    def __init__(self, ha):
+        self.ha, self.g, self.cache, self.eigen_w = ha, {}, None, None
+        self.einheit_alt = None   # EINHEIT_WEG_V1: die zuletzt gelesene Einheit
+
+    def _e(self):
+        return (self.g.get('schalten') or {}).get('entity')
+
+    def echt(self):
+        if self.cache is not None and 'z' in self.cache:
+            return self.cache['z']
+        z = self.ha.zustand(self._e())
+        if self.cache is not None:
+            self.cache['z'] = z
+        return z
+
+    def einheit(self, z):
+        return (self.g.get('schalten') or {}).get('einheit') or ((z or {}).get('attributes') or {}).get('unit_of_measurement')
+
+    def faktor(self, z):
+        """-> Wert der Entity je Watt; wirft bei fremder Einheit, ohne Einheit oder ohne hoechste Leistung"""
+        mx = _zahl((self.g.get('leistung') or {}).get('w'))
+        if mx is None or mx <= 0:
+            raise IOError('Leistung: hoechste Leistung fehlt')
+        e = self.einheit(z)
+        if e not in LS_EINHEITEN and self.einheit_alt in LS_EINHEITEN:   # EINHEIT_WEG_V1: der Wert bleibt lesbar, gestellt wird nur noch 0 (stellen)
+            e = self.einheit_alt
+        if e not in LS_EINHEITEN:
+            raise IOError('Leistung: Einheit %s an %s unbekannt (W, kW, %%)' % (e, self._e()))
+        return {'W': 1.0, 'kW': 0.001, '%': 100.0 / mx}[e]
+
+    def ist_w(self, z=None):
+        z = z if z is not None else self.echt()
+        w = _zahl(_state({'x': z}, 'x')) if isinstance(z, dict) else None
+        return None if w is None else w / self.faktor(z)
+
+    def tol_w(self, z):   # so ungenau darf der gelesene Wert sein: gut ein halbes Raster der Entity (eine ganze Stufe daneben ist eine Hand), mindestens 1 % der hoechsten Leistung
+        st = _zahl(((z or {}).get('attributes') or {}).get('step')) or 0.0
+        return max(0.6 * st / self.faktor(z), 0.01 * (_zahl((self.g.get('leistung') or {}).get('w')) or 0.0), 1.0)
+
+    def raster_w(self, z):   # ein Schritt der Entity in Watt
+        return (_zahl(((z or {}).get('attributes') or {}).get('step')) or 0.0) / self.faktor(z)
+
+    def zustand(self, eid):
+        E = self._e()
+        if eid == E:
+            return self.echt()
+        if eid == '%s#1' % E:
+            z = self.echt()
+            if not isinstance(z, dict):
+                return None
+            w = self.ist_w(z)
+            return {'entity_id': eid, 'state': 'unavailable' if w is None else ('on' if w > 0.5 else 'off'), 'attributes': {},
+                    'last_changed': z.get('last_changed'), 'last_updated': z.get('last_updated')}
+        if eid == '%s#eigen' % E:
+            return None if self.eigen_w is None else {'entity_id': eid, 'state': str(self.eigen_w), 'attributes': {}, 'last_changed': None, 'last_updated': None}
+        return self.ha.zustand(eid)
+
+    def alle(self, eids):
+        return dict((e, self.zustand(e)) for e in eids if self.zustand(e) is not None)
+
+    def dienst(self, domain, dienst, daten):
+        if '#' in str((daten or {}).get('entity_id')):
+            raise IOError('Leistung: ein gedachter Kontakt wird nie geschaltet')
+        return self.ha.dienst(domain, dienst, daten)
+
+    def stellen(self, p_w):
+        """p_w Watt (0 = aus) -> (Antwort, Dienst, gesendete Watt): im Raster der Entity abgerundet, nie ueber ihrem max; 0 ist immer 0"""
+        E = self._e()
+        dom = E.split('.', 1)[0] if isinstance(E, str) and '.' in E else None
+        if dom not in ('number', 'input_number'):
+            raise IOError('Leistung: %s ist keine Zahl (number, input_number)' % E)
+        w = 0.0
+        if p_w > 0 and self.einheit(self.echt()) not in LS_EINHEITEN and self.einheit_alt in LS_EINHEITEN:   # EINHEIT_WEG_V1: ohne Einheit nur aus
+            p_w = 0.0
+        if p_w > 0:
+            z = self.echt()
+            fa = self.faktor(z)
+            a = (z or {}).get('attributes') or {}
+            w, st, mx = p_w * fa, _zahl(a.get('step')), _zahl(a.get('max'))
+            if (_zahl(a.get('min')) or 0.0) > 0:   # sie laesst sich nicht auf 0 stellen: nie einschalten
+                raise IOError('Leistung: %s kann nicht auf 0 (kleinster Wert %s) -- stellt nichts' % (E, a.get('min')))
+            if mx is not None:
+                w = min(w, mx)
+            if st:
+                w = math.floor(w / st + 1e-6) * st
+            w = round(w, 4)
+            p_w = w / fa
+        daten = {'entity_id': E, 'value': w}
+        return self.ha.dienst(dom, 'set_value', daten), {'dienst': '%s.set_value' % dom, 'daten': dict(daten)}, p_w
+
+
+class LeistungTeil(GeraetTeil):
+    """LEISTUNG_V1: ein Geraet mit stufenloser Leistung -- GeraetTeil mit einem gedachten Kontakt (Kopf oben). Merker g_ls {wert_w (unser bestaetigter Wert),
+    um (wann zuletzt gesendet), verlangt [W, t], eigen_w (Aufnahme des letzten Laufs)}."""
+
+    def __init__(self, ha, geraet, name, **k):
+        super(LeistungTeil, self).__init__(ha if isinstance(ha, _LsHa) else _LsHa(ha), geraet, name, **k)
+
+    def _reset(self):
+        g = self.g0() if callable(self.g0) else self.g0
+        self.g_echt = g if isinstance(g, dict) else {}
+        self.ha.g = self.g_echt
+        super(LeistungTeil, self)._reset()
+        self.g = leistung_virtuell(self.g_echt)
+        self._ls_p, self._ls_nur_wert, self._ls_nicht_rauf, self._ls_ziel, self._ls_unten, self._ls_ra = 0.0, False, False, None, ls_werte(self.g_echt)['unten_w'], 0.0
+
+    def _entity(self):
+        return self.ha._e()
+
+    def _messungen(self):
+        m = (self.g_echt.get('leistung') or {}).get('messung')
+        return [x for x in (m if isinstance(m, list) else [m]) if isinstance(x, str) and x]
+
+    def werte_lesen(self):   # die Entity einmal je Lauf; dazu die eigene Aufnahme
+        self.ha.cache, self.ha.eigen_w = {}, None
+        try:
+            z = self.ha.echt()
+            for k_ in ('g_ls', 'g_kontakte'):   # ein kaputter Merker legt das Geraet nicht still
+                if k_ in self._z and not isinstance(self._z[k_], dict):
+                    self._z.pop(k_)
+            e_ = self.ha.einheit(z) if isinstance(z, dict) else None   # EINHEIT_WEG_V1: die Einheit zum zuletzt gesendeten Wert (_dienst merkt sie)
+            alt_ = self._z['g_ls'].get('einheit') if isinstance(self._z.get('g_ls'), dict) else None   # beim Beenden ist _z leer: dann gilt die des letzten Laufs
+            self.ha.einheit_alt = e_ if e_ in LS_EINHEITEN else alt_ or self.ha.einheit_alt
+            if isinstance(z, dict) and isinstance(self._z.get('g_ls'), dict):
+                self._sendungen_kuerzen(self._z['g_ls'], z)
+            self.ha.eigen_w = self._eigen(z)
+            if isinstance(z, dict) and self.ha.ist_w(z) is not None:
+                self._raster(z)
+            W = super(LeistungTeil, self).werte_lesen()
+            if isinstance(z, dict):
+                W[self._entity()] = z
+            return W
+        finally:
+            self.ha.cache = None
+
+    def _raster(self, z):
+        """die kleinste Leistung liegt auf dem Raster der Entity (sonst wuerde aus wenig Leistung eine 0), und die Schwellen nie darunter: unter der kleinsten
+        Leistung kaeme der Rest aus dem Netz"""
+        ra, L = self.ha.raster_w(z), ls_werte(self.g_echt)
+        self._ls_ra = ra
+        self._ls_unten = min(math.ceil(L['unten_w'] / ra - 1e-6) * ra, max(L['max_w'], L['unten_w'])) if ra > 0 else L['unten_w']
+        u = ((self.g.get('woraus') or {}).get('gern') or {}).get('ueberschuss')
+        if isinstance(u, dict) and bezug_zaehlt(u) and u.get('ein_w') and u.get('aus_w'):
+            u['aus_w'] = [max(_zahl(x) or 0.0, self._ls_unten) for x in u['aus_w']]
+            u['ein_w'] = [max(_zahl(x) or 0.0, self._ls_unten + L['abstand_w']) for x in u['ein_w']]
+
+    def _sendungen_kuerzen(self, L, z):
+        """was wir vor dem Wert gesendet haben, den die Entity nach dem Senden meldet, ist ueberholt: steht es wieder da, war es eine Hand"""
+        S, ist, t = L.get('sendungen') or [], self.ha.ist_w(z), self._jetzt or self.uhr()
+        S = [[_zahl(y) for y in x] for x in S if isinstance(x, list) and len(x) == 2] if isinstance(S, list) else []
+        S = [x for x in S if None not in x and 0 <= t - x[1] <= LS_SPAET_S]
+        wann = [x for x in (_t(z.get('last_reported')), _t(z.get('last_updated'))) if x is not None]
+        if ist is not None and wann:
+            tol = self.ha.tol_w(z)
+            for i in range(len(S) - 1, 0, -1):
+                if S[i][1] <= max(wann) + 2.0 and (abs(ist - S[i][0]) <= tol if S[i][0] > 0.5 else ist <= 0.5):   # 2 s: die Uhren von HA und App
+                    S = S[i:]
+                    break
+        L['sendungen'] = S
+
+    def _eigen(self, z):
+        ist = self.ha.ist_w(z) if isinstance(z, dict) else None
+        L = self._z.get('g_ls') if isinstance(self._z.get('g_ls'), dict) else {}
+        um, t = _zahl(L.get('um')), self._jetzt or self.uhr()
+        um = None if um is not None and um > t else um   # die Uhr wurde zurueckgestellt
+        jung = um is not None and t - um < LS_WARTE_S
+
+        def alt(zz):   # seit unserem letzten Wert nicht erneuert
+            L_ = [x for x in (_t((zz or {}).get('last_reported')), _t((zz or {}).get('last_updated'))) if x is not None]   # last_reported: HA meldet auch denselben Wert
+            return not L_ or max(L_) <= um
+        nw = (((self.g_echt.get('woraus') or {}).get('gern') or {}).get('ueberschuss') or {}).get('netz_w')
+        if um is not None and nw and _zahl(L.get('eigen_w')) is not None and alt(self.ha.zustand(nw)):   # ohne Frist: ein stehengebliebenes Netz erhoeht nie
+            self._ls_nicht_rauf = True
+            return _zahl(L['eigen_w'])
+        M = [self.ha.zustand(x) for x in self._messungen()]
+        W = [_zahl(_state({'x': x}, 'x')) if isinstance(x, dict) else None for x in M]
+        if not M or any(w is None for w in W):
+            return ist
+        if jung and any(alt(x) for x in M):
+            self._ls_nicht_rauf = True
+            return ist
+        if ist is None:
+            return max(0.0, sum(W))
+        hoch = max([ist] + [x[0] for x in L.get('sendungen') or []])   # das Geraet folgt schon, HA zeigt die Zahl noch nicht
+        return min(max(0.0, sum(W)), hoch * 1.1 + 50.0)   # nie mehr, als eingestellt ist: eine stehengebliebene Messung taeuscht sonst Ueberschuss vor
+
+    def schreib_entities(self):
+        return [k['entity'] for k in self.kontakte()] + [self._entity()]
+
+    def _lesen_schalter(self, zustand, t, hin):
+        """wie der Schalter; dazu: ein anderer Wert ueber 0 als der zuletzt von uns bestaetigte ist Hand am Geraet"""
+        z = self._werte.get(self._entity())
+        ist = self.ha.ist_w(z) if isinstance(z, dict) else None
+        k = self.kontakte()[0]
+        kz = zustand.setdefault('g_kontakte', {}).setdefault(k['id'], {})
+        L = zustand.setdefault('g_ls', {})
+        neu_ = not L.get('gesehen')
+        if ist is not None:   # erst ein lesbarer Wert entscheidet, ob der Zustand verloren ging
+            L['gesehen'] = True
+        if isinstance(z, dict):
+            self._sendungen_kuerzen(L, z)
+        tol = self.ha.tol_w(z) if ist is not None else 0.0
+        eigen = self.uebernahme and ist is not None and ist > 0.5 and any(abs(ist - x[0]) <= tol for x in L.get('sendungen') or [])   # nie an einem Geraet, das nicht freigegeben ist
+        if ist is not None and ist > 0.5 and not self._fremd and not kz.get('hand_seit') and kz.get('geschrieben') != 'on' \
+                and (eigen or (neu_ and self.uebernahme and not kz.get('geschrieben'))):   # spaet gemeldet, oder der Zustand ging verloren (eingeschaltet, nie gelesen): unserer
+            kz['geschrieben'], kz['bis'] = 'on', t + self.ablauf_s()
+            kz.setdefault('lauf_start', t)
+            hin.append('Leistung %.0f W ist unsere%s' % (ist, ' (spaet gemeldet)' if eigen else ' (Zustand verloren)'))
+        r = super(LeistungTeil, self)._lesen_schalter(zustand, t, hin)
+        if r is False or self._fremd:
+            return r
+        if ist is None or ist <= 0.5:
+            L.pop('wert_w', None)
+            return r
+        gw = _zahl(L.get('wert_w'))
+        if eigen and not kz.get('hand_seit'):   # einer der letzten eigenen Werte (die Entity meldet spaet): unserer
+            L['wert_w'] = gw = ist
+        if gw is not None and abs(ist - gw) > tol and kz.get('geschrieben') == 'on' and not kz.get('hand_seit'):
+            for x in ('geschrieben', 'verlangt', 'verlangt_wand', 'bis'):
+                kz.pop(x, None)
+            L.pop('wert_w', None)
+            kz['hand_seit'], kz['hand'] = t, '%s steht auf %s (von Hand)' % (self._entity(), _state(self._werte, self._entity()))
+            self._pausiert[k['id']] = kz['hand']
+            self._abgelaufen = []
+            hin.append('Leistung %.0f W von Hand -- das Geraet ruht' % ist)
+        return r
+
+    def ist_kurz(self):
+        return {self._entity(): _zahl(_state(self._werte, self._entity()))}
+
+    def entscheiden(self, soll, zustand):
+        E = super(LeistungTeil, self).entscheiden(soll, zustand)
+        z_ = self._werte.get(self._entity())
+        if isinstance(z_, dict) and self.ha.einheit(z_) not in LS_EINHEITEN and self.ha.einheit_alt in LS_EINHEITEN and E.get('soll'):   # EINHEIT_WEG_V1: aus, mit Grund
+            E['soll'], E['stufe'], E['grund'] = dict((k_, 'off') for k_ in E['soll']), 0, 'aus: Einheit von %s fehlt' % self._entity()
+        te_ = E.setdefault('teile', {})
+        L = dict(ls_werte(self.g_echt), unten_w=self._ls_unten)
+        ist = self.ha.ist_w(self._werte.get(self._entity()))
+        an = (E.get('soll') or {}).get('leistung') == 'on'
+        if not an:
+            self._ls_p = 0.0
+        elif (te_.get('probe') or {}).get('phase') == 'laeuft':
+            self._ls_p = min(max(L['unten_w'], LS_PROBE_W), max(L['max_w'], L['unten_w']))
+        else:
+            v = te_.get('ueberschuss_jetzt')
+            self._ls_p = leistung_soll(L, v if isinstance(v, (int, float)) else None, te_.get('ueberschuss_f'), ist, bool(ist and ist > 0.5), self._ls_nicht_rauf)
+            if self._ls_ra > 0:   # auf dem Raster der Entity: sonst waere der gelesene Wert nie der gewollte
+                self._ls_p = max(math.floor(self._ls_p / self._ls_ra + 1e-6) * self._ls_ra, self._ls_unten)
+        te_['leistung'] = {'soll_w': round(self._ls_p), 'ist_w': None if ist is None else round(ist), 'eigen_w': None if self.ha.eigen_w is None else round(self.ha.eigen_w)}
+        if an:
+            gr, wt = str(E.get('grund')), '%d W' % round(self._ls_p)   # Klartext: basis/geraet_satz.py GRUENDE
+            E['grund'] = gr.replace(', Stufe 1)', ', %s)' % wt, 1) if gr.startswith('laeuft (') and ', Stufe 1)' in gr else '%s; Leistung %s' % (gr, wt)
+        zustand.setdefault('g_ls', {})['eigen_w'] = self.ha.eigen_w
+        return E
+
+    def abweichung(self, soll, ist, zustand):
+        r = super(LeistungTeil, self).abweichung(soll, ist, zustand)
+        self._ls_nur_wert = False
+        k = self.kontakte()[0]
+        if r or (self._E['soll'] or {}).get('leistung') != 'on' or k['id'] in self._pausiert or k['id'] in self._unlesbar:
+            return r
+        L, w = zustand.get('g_ls') or {}, ls_werte(self.g_echt)['wiederholen_s']
+        t, um = self._jetzt or self.uhr(), _zahl(L.get('gesendet_um'))
+        z = self._werte.get(self._entity())
+        neu = abs(self._ls_p - (self.ha.ist_w(z) or 0.0)) > 0.5
+        if neu or (w > 0 and (um is None or t - um >= w - 5.0)):   # neuer Wert, oder derselbe noch einmal (Ablaufzeit am Geraet)
+            kz = (zustand.get('g_kontakte') or {}).get(k['id']) or {}
+            self._diff, self._ls_nur_wert = [(k['entity'], 'on', k['id'])], kz.get('geschrieben') == 'on'
+            return True
+        return False
+
+    def _dienst(self, eid, ziel, gesendet):
+        if '#' not in str(eid):
+            return super(LeistungTeil, self)._dienst(eid, ziel, gesendet)
+        self._frist()
+        self._vor_dienst()   # FREMD_HA_V1: vor JEDEM schreibenden Dienst
+        self._ls_ziel = 0.0 if ziel == 'off' else self._ls_p
+        S = self._z.setdefault('g_ls', {}).setdefault('sendungen', [])
+        self._z['g_ls']['einheit'] = self.ha.einheit_alt   # EINHEIT_WEG_V1
+        S.append([self._ls_ziel, self.uhr()])
+        self.speichern()   # vor dem Dienst: stirbt der Lauf danach, ist der Wert trotzdem unserer
+        a, d, self._ls_ziel = self.ha.stellen(self._ls_ziel)
+        S[-1][0] = self._ls_ziel
+        d['antwort'] = str(a or '')[:60]
+        gesendet.append(d)
+
+    def schreiben(self, soll, ist, zustand):
+        L = zustand.setdefault('g_ls', {})
+        L['gesendet_um'] = self.uhr()
+        ist_ = self.ha.ist_w(self._werte.get(self._entity()))
+        if ist_ is None or abs(ist_ - self._ls_p) > 0.5 or 'um' not in L:   # nur ein NEUER Wert macht die Messung alt, nicht das Wiederholen
+            L['um'] = L['gesendet_um']
+        if not self._ls_nur_wert:
+            return super(LeistungTeil, self).schreiben(soll, ist, zustand)
+        gesendet = []   # nur der Wert: der gedachte Kontakt bleibt an (kein neuer Start, der Mindestlauf laeuft weiter)
+        self.speichern()
+        self._dienst(self._diff[0][0], 'on', gesendet)
+        return {'ok': True, 'gesendet': gesendet}
+
+    def zuruecklesen(self, soll, zustand):
+        ziel, L = self._ls_ziel, zustand.setdefault('g_ls', {})
+        vor = _zahl(L.get('wert_w'))
+        t0 = self.mono()
+        while True:
+            self._frist()
+            z = self.ha.zustand(self._entity())
+            w = self.ha.ist_w(z) if isinstance(z, dict) else None
+            da = w is not None and ziel is not None and (abs(w - ziel) <= self.ha.tol_w(z) if ziel > 0 else w <= 0.5)
+            if da or self.mono() - t0 >= ZURUECK_WARTE_S:
+                break
+            self._warte(0.5)
+        begrenzt = not da and bool(ziel) and w is not None and w > 0.5 and (vor is None or abs(w - vor) > self.ha.tol_w(z))
+        if not da and not begrenzt:
+            return {'ok': False, 'fehler': '%s nach %.0f s nicht auf %.0f W -- wird wiederholt' % (self._entity(), self.mono() - t0, ziel or 0.0)}
+        if ziel:
+            L['wert_w'] = w
+        else:
+            L.pop('wert_w', None)
+        if not self._ls_nur_wert:
+            for d_ in self._diff:
+                kz = zustand.setdefault('g_kontakte', {}).setdefault(d_[2], {})
+                self._bestaetigen_kontakt(kz, d_[1], _zahl(kz.get('verlangt_wand')))
+        return {'ok': True, 'hinweise': ['%s nach %.1f s' % ('das Geraet begrenzt auf %.0f W' % w if begrenzt else 'bestaetigt', self.mono() - t0)]}
+
+    def _normal_stellen(self, zustand, liste, grund):
+        self._ls_nur_wert = False
+        return super(LeistungTeil, self)._normal_stellen(zustand, liste, grund)
+
+    def stellt_hier(self, zustand):
+        if not self._unsere_nicht_normal(zustand):
+            return {}
+        return {self._entity(): _zahl(_state(self._werte, self._entity()))}
 
 
 # ---------------- FERNSTART_V1 (HAUSHALT_START_V1): Haushaltsgeraet mit Start-Knopf in HA (Miele, Home Connect, ...) ----------------
@@ -3779,6 +4343,8 @@ def teil_neu(ha, g, name, **k):
         return WpTeil(ha, g, name, **k)
     if ist_fernstart(g):   # FERNSTART_V1
         return FernstartTeil(ha, g, name, **k)
+    if ist_leistung(g):   # LEISTUNG_V1
+        return LeistungTeil(ha, g, name, **k)
     return BetriebsartTeil(ha, g, name, **k) if ist_betriebsart(g) else GeraetTeil(ha, g, name, **k)   # BETRIEBSART_V1
 
 
@@ -3788,7 +4354,7 @@ def probe_art(g):   # PROBE_V1
     sch = g.get('schalten') if isinstance(g, dict) and isinstance(g.get('schalten'), dict) else {}
     if ist_wp(g):
         return 'wp'
-    if (sch.get('art') == 'schalter' or ist_betriebsart(g)) and not sch.get('profil'):   # BETRIEBSART_V1: die Probe einer Stufe wie am Schalter
+    if (sch.get('art') == 'schalter' or ist_betriebsart(g) or ist_leistung(g)) and not sch.get('profil'):   # BETRIEBSART_V1: die Probe einer Stufe wie am Schalter
         return 'schalter'
     return 'zahl' if sch.get('art') == 'zahl' else None
 
@@ -3965,6 +4531,69 @@ def quellen_rollen(anlage_mod=None):   # QUELLEN_V1: {soc, untergrenze, preis: e
     return R
 
 
+def netz_ergaenzt(g, anlage_mod=None):   # NETZ_ROLLE_V1
+    """-> der Block, bei Ueberschuss ohne netz_w mit der Entity der Rolle netz.w (Kopie); ohne Ueberschuss, mit eigener Entity oder ohne Rolle
+    unveraendert dasselbe Objekt. Wirft nie."""
+    try:
+        ue = ((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss')
+        if not NETZ_ROLLE or not isinstance(ue, dict) or ue.get('netz_w'):
+            return g
+        if anlage_mod is None:
+            from basis import anlage as anlage_mod
+        e = anlage_mod.ent('netz.w')
+        if not isinstance(e, str) or '.' not in e:
+            return g
+        n = copy.deepcopy(g)
+        n['woraus']['gern']['ueberschuss'].update({'netz_w': e, 'netz_faktor': anlage_mod.faktor('netz.w')})   # kehrt der Standort das Vorzeichen um (umkehren), auch hier
+        return n
+    except Exception:
+        return g
+
+
+def akku_entlade_rolle(anlage_mod=None):   # BEZUG_V1
+    """-> {akku_entlade_w: Entity, akku_faktor: 1|-1} der Entladung des Hausakkus oder {} (kein Hausakku am Standort bzw. nicht zugeordnet)"""
+    try:
+        if anlage_mod is None:
+            from basis import anlage as anlage_mod
+        e = anlage_mod.ent('akku.entlade_w')
+        return {'akku_entlade_w': e, 'akku_faktor': anlage_mod.faktor('akku.entlade_w')} if isinstance(e, str) and '.' in e else {}
+    except Exception:
+        return {}
+
+
+def akku_rollen(anlage_mod=None):   # AKKUS_ALLE_V1
+    """-> akku_entlade_rolle, dazu akku_weitere [[Entity, Faktor, Name], ...] der uebrigen Akkus (Feld entlade_w, sonst netto_w: ueber 0 gibt ab) und
+    akku_fehlt: Name eines Akkus ohne Entladeleistung. Das Auto zaehlt nicht. Wirft nie; ein Standort ohne lesbare Dinge hat nur den Hausakku."""
+    R = akku_entlade_rolle(anlage_mod)
+    if not AKKUS_ALLE:
+        return R
+    try:
+        if anlage_mod is None:
+            from basis import anlage as anlage_mod
+        D = anlage_mod.dinge('stromspeicher')
+    except Exception:
+        return R
+    for d in D:
+        if d.get('platz') == 'auto':
+            continue
+        n = str(d.get('text') or d.get('id'))
+        if d.get('platz') == 'hausakku':
+            if 'akku_entlade_w' not in R:
+                R['akku_fehlt'] = n
+            continue
+        r = d.get('rollen') or {}
+        k = next((x for x in ('entlade_w', 'netto_w') if isinstance(r.get(x), str) and '.' in r[x]), None)
+        if k is None:
+            R.setdefault('akku_fehlt', n)
+            continue
+        try:
+            f = anlage_mod.faktor('d2.batterie_w') if d.get('platz') == 'zusatzakku' and k == 'netto_w' else 1
+        except Exception:
+            f = 1
+        R.setdefault('akku_weitere', []).append([r[k], f, n])
+    return R
+
+
 def motor_scharf_grund(name, wp=False):   # SPERRE_V1 + GERAETE_SCHARF_V1 (motor.py MOTOR_V13): ein Geraet ist nur mit Eintrag true an
     """-> None (scharf.json traegt fuer name scharf true, kein Not-Aus) oder der Grund, warum der Stellweg nicht scharf ist. Wirft nie.
     WP_NOT_AUS_V1 (Bau 1b): die WP (wp=True) kennt den Not-Aus der Akku-Steuerung nicht (motor NICHT_IM_NOT_AUS_FEST; heute in HA ebenso) -- sie
@@ -4011,11 +4640,14 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
     ordner = ordner or rahmen.ordner_std()
     t = t or rahmen.jetzt()
     ap = absicht or rahmen.absicht_std()
+    g = netz_ergaenzt(g, anlage_mod)   # NETZ_ROLLE_V1
     name = g.get('stellweg') or 'ding_%s' % g.get('id')
     d = os.path.join(ordner, rahmen._sauber_name(name))
     dev = teil or teil_neu(ha, g, name)
     if ist_wp(g) and not isinstance(dev, WpTeil):   # TREIBER_GERAET_V3: die WP nur mit WpTeil
         dev = WpTeil(ha, g, name, uhr=dev.uhr, schlaf=dev.schlaf, mono=dev.mono, motor_ordner=dev.motor_ordner, max_s=dev.max_s)
+    elif not ist_wp(g) and ist_leistung(g) != isinstance(dev, LeistungTeil):   # LEISTUNG_V1: die Art wechselte (Standort neu)
+        dev = teil_neu(ha.ha if isinstance(ha, (_BaHa, _LsHa)) else ha, g, name, uhr=dev.uhr, schlaf=dev.schlaf, mono=dev.mono, motor_ordner=dev.motor_ordner, max_s=dev.max_s)
     elif not ist_wp(g) and ist_fernstart(g) != isinstance(dev, FernstartTeil):   # FERNSTART_V1: die Art wechselte (Standort neu)
         dev = (FernstartTeil if ist_fernstart(g) else GeraetTeil)(ha, g, name, uhr=dev.uhr, schlaf=dev.schlaf, mono=dev.mono, motor_ordner=dev.motor_ordner, max_s=dev.max_s)
     elif not ist_wp(g) and ist_betriebsart(g) != isinstance(dev, BetriebsartTeil):   # BETRIEBSART_V1: die Art wechselte (Standort neu)
@@ -4046,7 +4678,7 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
     dev.uebernahme = _darf_vorab(name, scharf, sw, d, anlage_mod, sw)
     pm = None
     if PROBE:   # PROBE_V1: der Auftrag je Lauf frisch; er wirkt nur, wenn der Treiber stellen darf
-        dev.probe, pm = probe_lesen(name, probe_art(g), t.timestamp(), len((g.get('schalten') or {}).get('stufen' if ist_betriebsart(g) else 'kontakte') or []))   # BETRIEBSART_V1
+        dev.probe, pm = probe_lesen(name, probe_art(g), t.timestamp(), 1 if ist_leistung(g) else len((g.get('schalten') or {}).get('stufen' if ist_betriebsart(g) else 'kontakte') or []))   # BETRIEBSART_V1
         if PROBE_PAUSE and dev.probe:   # PROBE_PAUSE_V1: die Frist eines wartenden Auftrags (Merker im Zustand, nur gelesen)
             try:
                 zw_, _gw = rahmen.json_lesen(os.path.join(d, 'zustand.json'))
@@ -4061,6 +4693,8 @@ def geraet_lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_m
         dev.umfeld['anmeldung'], am = anmeldung_lesen(name)
     if QUELLEN and hat_quellen(g):   # QUELLEN_V1: die Rollen des Planers und das Ziel, nur fuer ein Geraet mit den Feldern
         dev.umfeld['rollen'] = quellen_rollen(anlage_mod)
+    if bezug_zaehlt(((g.get('woraus') or {}).get('gern') or {}).get('ueberschuss')):   # BEZUG_V1
+        dev.umfeld['rollen'] = dict(dev.umfeld.get('rollen') or {}, **akku_rollen(anlage_mod))
     erg = rahmen.lauf(name, dev, scharf, sw, dev.schutz(), ordner, ap, t, None, anlage_mod)
     if pm:   # PROBE_V1: eine kaputte/fremde probe.json einmal je Lauf im Kanal
         erg['meldungen'].append('PROBE: %s' % pm)
@@ -4118,6 +4752,9 @@ def kanal_fertig(dev, d, erg, zl=None):
         if isinstance(dev, FernstartTeil) and (E or {}).get('fehler') and str(erg.get('status')).startswith(('OK', 'SCHATTEN')):   # FERNSTART_V1: Fehlerkanal
             erg['status'] = 'FEHLER: %s' % E.get('grund')
         erg['basis'] = {dev.g['schalten'].get('entity'): b_} if b_ is not None else {}
+        if isinstance(dev, LeistungTeil):   # LEISTUNG_V1: Grundwert 0 (Rueckweg des HA-Schutzes) und die Leistung in Watt
+            erg['basis'] = {dev._entity(): 0.0}
+            erg['leistung'] = dict(((E or {}).get('teile') or {}).get('leistung') or {}, entity=dev._entity())
         if isinstance(dev, BetriebsartTeil):   # BETRIEBSART_V1: die Entity, ihr Normalwert (Rueckweg des HA-Schutzes) und die Betriebsart jetzt
             erg['betriebsart'] = {'entity': dev._entity(), 'normal': dev.ha.sch.get('normal'), 'ist': _state(dev._werte, dev._entity()) if dev._werte else None,
                                   'soll': ((E or {}).get('teile') or {}).get('betriebsart')}
@@ -4449,6 +5086,7 @@ def selbsttest():
         _selbsttest_haushalt_start(chk)   # FERNSTART_V1 + START_ERKENNEN_V1 (HAUSHALT_START_V1)
         _selbsttest_frist(chk)   # FRIST_V1
         _selbsttest_betriebsart(chk, tmp, mo)   # BETRIEBSART_V1
+        _selbsttest_leistung(chk, tmp, mo)   # LEISTUNG_V1
     except Exception:
         import traceback
         chk('Ausnahme im Selbsttest: %s' % traceback.format_exc()[-900:].replace('\n', ' | '), False)
@@ -5774,6 +6412,560 @@ def _hg_testgeraet():   # EINMAL_V1 + NORMAL_AN_V1: ein Haushaltsgeraet am Steck
             'woraus': {'noetig': {'immer': False, 'ohne_plan': False}, 'gern': {'absicht': True, 'wenn': [], 'ueberschuss': None}, 'budget': None},
             'schutz': {'min_lauf_min': 0, 'pause_min': 0, 'starts_tag': None, 'zeitfenster': None, 'freigabe': None, 'sperren': [], 'hand_min': 60,
                        'frische_min': 15, 'fremd_aus': [], 'ablauf_s': 600}}
+
+
+def _ls_testgeraet(entity='number.test_hs', **k):   # LEISTUNG_V1 (Selbsttest): stufenloser Heizstab 9 kW, neutrale Entities
+    g = {'fassung': 'GERAET_V1', 'id': 'hs', 'stellweg': 'ding_hs', 'name': 'Test-Heizstab', 'rang': 50, 'vorlage': 'heizstab_ww', 'ha_regel': [], 'ha_regel_ids': [],
+         'schalten': {'art': 'leistung', 'entity': entity, 'einheit': None, 'min_w': 0, 'schritt_w': 50, 'abstand_w': 100, 'wiederholen_s': 60, 'normal': 'aus', 'ziel': 'sp',
+                      'profil': None},
+         'leistung': {'art': 'stufenlos', 'w': 9000, 'messung': 'sensor.test_hs_w'},
+         'ziel': {'art': 'temperatur_halten', 'fuehler': [{'id': 'sp', 'entities': ['sensor.test_hs_t'], 'wahl': 'erster', 'bereich': [0, 95]}], 'soll': 70, 'hysterese_k': 3},
+         'woraus': {'noetig': {'immer': False, 'ohne_plan': False}, 'budget': None,
+                    'gern': {'absicht': True, 'wenn': [], 'ueberschuss': {'ein_w': [500], 'aus_w': [200], 'netz_w': None, 'glaetten_min': 3, 'reserve': 0, 'bezug_zaehlt': True}}},
+         'schutz': {'min_lauf_min': 0, 'pause_min': 0, 'starts_tag': None, 'zeitfenster': None, 'freigabe': None, 'sperren': [], 'hand_min': 60,
+                    'frische_min': 15, 'fremd_aus': [], 'ablauf_s': 300}}
+    g.update(k)
+    return g
+
+
+def _selbsttest_leistung(chk, tmp, mo):   # LEISTUNG_V1, BEZUG_V1, NETZ_ROLLE_V1
+    L = ls_werte(_ls_testgeraet())
+    chk('LS1 leistung_soll: 3000/3000 -> 2900, Totband haelt 2900 bei 3030, Mittel daempft rauf, runter sofort, nie ueber 9000, nie unter 50, nicht_rauf haelt',
+        [leistung_soll(L, 3000.0, 3000.0, 0.0, False), leistung_soll(L, 3030.0, 3030.0, 2900.0, True), leistung_soll(L, 6000.0, 4000.0, 2900.0, True),
+         leistung_soll(L, 1000.0, 4000.0, 2900.0, True), leistung_soll(L, 20000.0, 20000.0, 0.0, False), leistung_soll(L, 0.0, 3000.0, 2900.0, True),
+         leistung_soll(L, 6000.0, 6000.0, 2900.0, True, True)] == [2900.0, 2900.0, 3900.0, 900.0, 9000.0, 50.0, 2900.0])
+    chk('LS2 Probe wie Schalter, teil_neu LeistungTeil, ohne Schalter LEISTUNG GeraetTeil', probe_art(_ls_testgeraet()) == 'schalter'
+        and isinstance(teil_neu(HaAttrappe(0), _ls_testgeraet(), 'ding_hs'), LeistungTeil))
+
+    class Anl(object):
+        def __init__(self, steller='ha_profil', akku=None, netz='sensor.test_netz_w'):
+            self.steller, self.r = steller, {'netz.w': netz, 'akku.entlade_w': akku}
+
+        def stellweg(self, n):
+            return {'name': n, 'platz': None, 'steller': self.steller, 'normal': {'wort': 'aus', 'zusatz': {}, 'text': 'aus'}, 'schutz': []}
+
+        def nicht_scharf(self):
+            return {}
+
+        def ent(self, k):
+            if self.r.get(k) is None:
+                raise KeyError(k)
+            return self.r[k]
+
+        def faktor(self, k):
+            return 1
+
+    class Haus(object):
+        """PV minus Haushalt = ueber; der Heizstab nimmt, was gestellt ist (auf=False: sein Thermostat hat getrennt); optional ein Hausakku, der das Netz auf 0 haelt"""
+
+        def __init__(self, g, ueber=5000.0, t_c=50.0, fa=1.0, akku=None, **attr):
+            rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'ding_hs': {'scharf': True, 'seit': rahmen.iso(T0), 'von': 'T'}}})
+            self.g, self.ueber, self.fa, self.auf, self.akku = g, ueber, fa, True, akku
+            self.h = HaAttrappe(T0.timestamp())
+            self.E = g['schalten']['entity']
+            self.h.setze(self.E, 0.0, **dict({'unit_of_measurement': 'W', 'min': 0, 'max': 9000, 'step': 1}, **attr))
+            self.h.setze('sensor.test_hs_t', t_c)
+            self.o = tempfile.mkdtemp(dir=tmp)
+            os.makedirs(os.path.join(self.o, 'ding_hs'))
+            open(os.path.join(self.o, 'ding_hs', rahmen.MARKER), 'w').close()
+            self.anl, self.teil, self.wort, self.messen, self.log = Anl(akku='sensor.test_akku_aus' if akku is not None else None), None, 'gern', True, []
+            self.messung()
+
+        def wert(self):
+            return float(self.h.z[self.E]['state']) / self.fa
+
+        def messung(self):
+            p = self.wert() if self.auf else 0.0
+            n = p - self.ueber
+            if self.akku is not None:
+                aus = min(self.akku, max(0.0, n))
+                self.h.setze('sensor.test_akku_aus', aus)
+                n -= aus
+            self.netz = n
+            if self.messen:
+                self.h.setze('sensor.test_netz_w', n)
+                self.h.setze('sensor.test_hs_w', p)
+
+        def lauf(self, **k):
+            os.makedirs(os.path.join(mo, 'lauf'), exist_ok=True)
+            tt = dt.datetime.fromtimestamp(self.h.t, dt.timezone.utc)
+            rahmen.atomar(os.path.join(mo, 'lauf', 'zustand.json'), {'laeuft': True, 'status': 'OK', 'um': rahmen.iso(tt)})
+            p = os.path.join(self.o, 'absicht.json')
+            rahmen.atomar(p, {'fassung': rahmen.ABSICHT_FASSUNG, 'stand': rahmen.iso(tt), 'status': 'OK', 'plan_status': 'OK', 'stellwege': {'ding_hs': {
+                'platz': None, 'status': 'OK', 'zeilen': [{'ab': rahmen.iso(tt - dt.timedelta(minutes=1)), 'bis': rahmen.iso(tt + dt.timedelta(minutes=29)),
+                                                         'wort': self.wort, 'zusatz': {}, 'grund': 'Test'}]}}})
+            self.teil = self.teil or teil_neu(self.h, self.g, 'ding_hs', uhr=self.h.uhr, schlaf=self.h.schlaf, mono=self.h.uhr)
+            e = geraet_lauf(self.g, self.h, k.get('scharf', True), self.o, p, tt, k.get('anl') or self.anl, None, self.teil, k.get('rueckzug', False))
+            self.k = rahmen.json_lesen(os.path.join(self.o, 'ding_hs', 'kanal.json'))[0] or {}
+            return e
+
+        def minuten(self, n, **k):
+            for _ in range(n):
+                self.h.schlaf(60)
+                self.messung()
+                e = self.lauf(**k)
+            return e
+
+        def werte(self):
+            return [json.loads(x[3])['value'] for x in self.h.log]
+
+    G = _ls_testgeraet()
+    w = Haus(G, 5000.0)
+    e = w.lauf()
+    chk('LS3 5000 W Einspeisung -> EIN set_value 4900 W, OK (%s)' % e['status'][:80], w.werte() == [4900.0] and w.h.log[0][1:3] == ('number', 'set_value') and e['status'].startswith('OK'))
+    chk('LS4 Kanal: stellt_hier und basis {Entity: Zahl}, Leistung in Watt, ablauf (%s)' % json.dumps(w.k.get('leistung')),
+        w.k.get('stellt_hier') == {w.E: 4900.0} and w.k.get('basis') == {w.E: 0.0} and (w.k.get('leistung') or {}).get('soll_w') == 4900 and w.k.get('ablauf'))
+    w.minuten(5)
+    chk('LS5 gleichbleibende Sonne: der Wert bleibt, jede Minute neu gesendet, kein neuer Start (%s)' % w.werte(), set(w.werte()) == {4900.0} and len(w.werte()) == 6
+        and (rahmen.json_lesen(os.path.join(w.o, 'ding_hs', 'zustand.json'))[0]['g_kontakte']['leistung']['starts'][1]) == 1)
+    w.ueber = 1500.0
+    w.minuten(1)
+    chk('LS6 Wolke: nach einem Lauf 1400 W (%s)' % w.werte()[-1], w.werte()[-1] == 1400.0)
+    w.minuten(1)
+    chk('LS7 danach kein Netzbezug (%.0f W)' % w.netz, w.netz <= -99.0 and w.wert() == 1400.0)
+    w.ueber = 6000.0
+    w.minuten(1)
+    a = w.werte()[-1]
+    w.minuten(5)
+    chk('LS8 Sonne zurueck: rauf gedaempft (%s), dann 5900 (%s)' % (a, w.werte()[-1]), 1400.0 < a < 5900.0 and w.werte()[-1] == 5900.0)
+    w.ueber = 0.0
+    w.minuten(4)
+    chk('LS9 keine Sonne -> 0, danach nichts mehr gesendet (%s)' % w.werte()[-3:], w.wert() == 0.0)
+    n = len(w.werte())
+    w.minuten(3)
+    chk('LS9b aus: kein weiterer Dienst', len(w.werte()) == n)
+    # Messung traege: Netz und Aufnahme noch nicht neu -> kein Aufschaukeln
+    w = Haus(G, 3000.0)
+    w.lauf()
+    w.messen = False
+    w.minuten(2)
+    chk('LS10 Messungen noch alt -> der Wert bleibt 2900 (%s)' % w.werte(), set(w.werte()) == {2900.0})
+    w.messen = True
+    w.minuten(3)
+    chk('LS10b danach weiter 2900 (%s)' % w.werte(), set(w.werte()) == {2900.0})
+    # Thermostat am Geraet getrennt: die Vorgabe laeuft nicht weg
+    w = Haus(G, 3000.0)
+    w.lauf()
+    w.auf = False
+    w.minuten(8)
+    chk('LS11 Geraet nimmt nichts: Vorgabe folgt der Einspeisung, laeuft nicht hoch (%s)' % sorted(set(w.werte())), max(w.werte()) <= 2950.0)
+    # Hausakku haelt das Netz auf 0: seine Entladung zaehlt ab
+    w = Haus(G, 5000.0, akku=5000.0)
+    w.lauf()
+    w.ueber = 1000.0
+    w.minuten(2)
+    chk('LS12 Akku speist den Heizstab -> runter auf 900 W (%s)' % w.werte(), w.werte()[-1] == 900.0)
+    alt = json.loads(json.dumps(G))
+    alt['woraus']['gern']['ueberschuss']['bezug_zaehlt'] = False
+    w = Haus(alt, 5000.0)
+    w.lauf()
+    w.ueber = 0.0
+    w.minuten(6)
+    chk('LS12b Gegenprobe ohne bezug_zaehlt: er haelt sich ohne Sonne selbst an (%s)' % w.werte()[-1], w.werte()[-1] > 3000.0)
+    # Fuehler, Plan, Ausfaelle
+    w = Haus(G, 5000.0, t_c=80.0)
+    w.lauf()
+    chk('LS13 Speicher warm -> nichts (%s)' % w.k.get('grund'), w.h.log == [])
+    w = Haus(G, 5000.0)
+    w.lauf()
+    w.h.setze('sensor.test_hs_t', 74.0)
+    w.minuten(1)
+    chk('LS13b Hoechsttemperatur im Lauf -> 0 (%s)' % w.k.get('grund'), w.werte()[-1] == 0.0)
+    w = Haus(G, 5000.0)
+    w.lauf()
+    w.wort = 'aus'
+    w.minuten(1)
+    chk('LS14 Plan aus -> 0', w.werte()[-1] == 0.0)
+    w = Haus(G, 5000.0)
+    w.lauf()
+    w.h.schlaf(60)
+    w.h.setze('sensor.test_netz_w', 'unavailable')
+    w.lauf()
+    chk('LS15 Netz unlesbar -> 0 (%s)' % w.k.get('grund'), w.werte()[-1] == 0.0 and 'Netzleistung unlesbar' in str(w.k.get('grund')))
+    w = Haus(G, 5000.0, akku=5000.0)
+    w.h.setze('sensor.test_akku_aus', 'unknown')
+    w.lauf()
+    chk('LS15b Akku unlesbar -> bleibt aus (%s)' % w.k.get('grund'), w.h.log == [] and 'Hausakku' in str(w.k.get('grund')))
+    w = Haus(G, 5000.0)
+    w.lauf()
+    w.messen = False
+    w.minuten(17)
+    chk('LS15c Netz 17 min nicht erneuert -> 0 (%s)' % w.k.get('grund'), w.wert() == 0.0 and 'aelter als' in str(w.k.get('grund')))
+    w = Haus(G, 5000.0)
+    w.lauf(anl=Anl(netz=None))
+    chk('LS16 keine Netzleistung am Standort -> nichts (%s)' % w.k.get('grund'), w.h.log == [])
+    # Hand, Begrenzung, Ablaufzeit am Geraet
+    w = Haus(G, 5000.0)
+    w.lauf()
+    w.h.schlaf(60)
+    w.h.setze(w.E, 2000.0, **w.h.z[w.E]['attributes'])
+    w.messung()
+    w.lauf()
+    chk('LS17 fremder Wert 2000 -> Hand, kein Dienst (%s)' % w.k.get('grund'), len(w.h.log) == 1 and 'Hand ruht' in str(w.k.get('grund')) and w.k.get('stellt_hier') == {})
+    w.minuten(61)
+    chk('LS17b nach 60 min stellt die Steuerung wieder (%s)' % w.werte()[-1], w.wert() > 4000.0)
+    w = Haus(G, 5000.0)
+    w.lauf()
+    w.h.schlaf(60)
+    w.h.setze(w.E, 0.0, **w.h.z[w.E]['attributes'])
+    w.messung()
+    w.lauf()
+    chk('LS18 das Geraet fiel auf 0 (Ablaufzeit) -> keine Hand, neu gestellt (%s)' % w.werte(), w.wert() > 4000.0)
+    w = Haus(G, 8000.0)
+
+    def grenze(eid, _neu):
+        if eid == w.E and float(w.h.z[eid]['state']) > 3000.0:
+            w.h.z[eid]['state'] = '3000.0'
+    w.h.nach_dienst = grenze
+    e = w.lauf()
+    chk('LS19 das Geraet begrenzt auf 3000 W -> unserer Wert, OK (%s)' % e['status'][:70], e['status'].startswith('OK') and w.k.get('stellt_hier') == {w.E: 3000.0})
+    w.minuten(2)
+    chk('LS19b und keine Hand (%s)' % w.k.get('grund'), 'Hand' not in str(w.k.get('grund')))
+    # Einheiten
+    w = Haus(_ls_testgeraet(), 5000.0, fa=100.0 / 9000.0, unit_of_measurement='%', max=100, step=1)
+    w.lauf()
+    chk('LS20 Prozent: 4900 von 9000 W -> 54 %% (%s)' % w.werte(), w.werte() == [54.0])
+    w = Haus(_ls_testgeraet(), 5000.0, fa=0.001, unit_of_measurement='kW', max=9, step=0.1)
+    w.lauf()
+    chk('LS20b kW: 4.9 (%s)' % w.werte(), w.werte() == [4.9])
+    w = Haus(_ls_testgeraet(), 5000.0, unit_of_measurement='A')
+    e = w.lauf()
+    chk('LS20c fremde Einheit -> FEHLER, nichts (%s)' % e['status'][:80], w.h.log == [] and 'Einheit A' in e['status'])
+    # EINHEIT_WEG_V1: die Entity verliert ihre Einheit bzw. bekommt eine fremde, waehrend er laeuft
+    r_ = []
+    for ein_ in (None, 'A'):
+        for wie_ in ('lauf', 'rueckzug', 'beenden'):
+            w = Haus(_ls_testgeraet(), 5000.0)
+            w.lauf()
+            w.h.schlaf(60)
+            w.h.setze(w.E, 4900.0, **{'unit_of_measurement': ein_, 'min': 0, 'max': 9000, 'step': 1} if ein_ else {'min': 0, 'max': 9000, 'step': 1})
+            if wie_ == 'beenden':
+                w.teil.beenden(rahmen.json_lesen(os.path.join(w.o, 'ding_hs', 'zustand.json'))[0])
+            else:
+                w.lauf(**({'anl': Anl('eigen'), 'rueckzug': True} if wie_ == 'rueckzug' else {}))
+            r_.append((w.wert(), wie_ != 'lauf' or str(w.k.get('grund')) == 'aus: Einheit von %s fehlt' % w.E))
+            if wie_ == 'lauf':   # sie bleibt weg: aus, ohne jede Minute dieselbe 0 zu senden; kommt sie wieder, laeuft er wieder
+                n_ = len(w.h.log)
+                w.minuten(3)
+                still_ = len(w.h.log) - n_
+                w.h.setze(w.E, 0.0, unit_of_measurement='W', min=0, max=9000, step=1)
+                w.minuten(8)
+                r_.append((0.0 if (w.wert() or 0.0) > 1000.0 and still_ == 0 else 1.0, True))
+    chk('LS53 EINHEIT_WEG_V1: Einheit weg oder fremd im Lauf, beim Rueckzug und beim Beenden -> 0 mit Grund, danach wieder an (%s)' % r_, r_ == [(0.0, True)] * 8)
+    # AKKUS_ALLE_V1: jeder Akku ausser dem Auto zaehlt; ein Akku ohne Entladeleistung haelt das Geraet aus
+
+    class Anl2(Anl):
+        def __init__(self, dinge, **k):
+            super(Anl2, self).__init__(**k)
+            self.D = dinge
+
+        def dinge(self, art=None):
+            return self.D
+
+        def faktor(self, k):
+            return -1 if k == 'd2.batterie_w' and self.dreht else 1
+        dreht = False
+    HA_ = {'id': 'hausakku', 'platz': 'hausakku', 'text': 'Hausakku', 'rollen': {}}
+    ZA_ = {'id': 'zusatzakku', 'platz': 'zusatzakku', 'text': 'Balkonakku', 'rollen': {'netto_w': 'sensor.test_za_w'}}
+    DA_ = {'id': 'akku2', 'platz': None, 'text': 'Zweiter Akku', 'rollen': {'entlade_w': 'sensor.test_a2_w', 'netto_w': 'sensor.falsch'}}
+    AU_ = {'id': 'auto', 'platz': 'auto', 'text': 'Auto', 'rollen': {}}
+    a1, a2, a3 = Anl2([HA_, ZA_, DA_, AU_], akku='sensor.test_akku_aus'), Anl2([ZA_]), Anl2([HA_, AU_])
+    a2.dreht = True
+    chk('LS54 AKKUS_ALLE_V1: Rollen aller Akkus, Vorzeichen des Standorts, fehlende genannt, das Auto nie', [akku_rollen(a1), akku_rollen(a2), akku_rollen(a3), akku_rollen(Anl2([AU_])), akku_rollen(Anl())] == [
+        {'akku_entlade_w': 'sensor.test_akku_aus', 'akku_faktor': 1, 'akku_weitere': [['sensor.test_za_w', 1, 'Balkonakku'], ['sensor.test_a2_w', 1, 'Zweiter Akku']]},
+        {'akku_weitere': [['sensor.test_za_w', -1, 'Balkonakku']]}, {'akku_fehlt': 'Hausakku'}, {}, {}])
+    r_ = []
+    for za_, anl_ in ((0.0, a1), (800.0, a1), (-300.0, a1), ('unavailable', a1), (0.0, a3)):
+        w = Haus(G, 3000.0)
+        w.h.setze('sensor.test_akku_aus', 0.0)
+        w.h.setze('sensor.test_a2_w', 0.0)
+        w.h.setze('sensor.test_za_w', za_)
+        w.lauf(anl=anl_)
+        r_.append((w.wert(), str(w.k.get('grund'))))
+    chk('LS55 AKKUS_ALLE_V1: 800 W aus dem Balkonakku sind kein Ueberschuss, Laden aendert nichts, unlesbar oder ohne Zuordnung -> aus (%s)' % r_,
+        [x[0] for x in r_] == [2900.0, 2100.0, 2900.0, 0.0, 0.0] and 'Balkonakku unlesbar' in r_[3][1] and 'Hausakku fehlt in der Einrichtung' in r_[4][1])
+    # Rueckzug, Beenden, Schatten, Probe
+    w = Haus(G, 5000.0)
+    w.lauf()
+    w.h.schlaf(60)
+    e = w.lauf(anl=Anl('eigen'), rueckzug=True)
+    chk('LS21 Rueckzug -> 0 (%s)' % e['status'][:60], w.werte()[-1] == 0.0 and len(w.werte()) == 2)
+    w = Haus(G, 5000.0)
+    w.lauf()
+    z = rahmen.json_lesen(os.path.join(w.o, 'ding_hs', 'zustand.json'))[0]
+    chk('LS22 Beenden -> 0', w.teil.beenden(z).get('ok') and w.werte()[-1] == 0.0)
+    w = Haus(G, 5000.0)
+    w.lauf(scharf=False)
+    chk('LS23 ohne --scharf kein Dienst, Auskunft im Kanal (%s)' % w.k.get('grund'), w.h.log == [])
+    w = Haus(G, 0.0, t_c=80.0)
+    rahmen.atomar(os.path.join(mo, PROBE_DATEI), {'fassung': PROBE_FASSUNG, 'stellwege': {'ding_hs': {'art': 'schalter', 'stufe': None, 'seit': rahmen.iso(T0),
+                                                                                                     'bis': rahmen.iso(T0 + dt.timedelta(minutes=3)), 'von': 'T'}}})
+    try:
+        e = w.lauf()
+        a = w.werte()
+        w.minuten(4)
+        chk('LS24 Probe -> 500 W, danach 0 (%s, %s; %s)' % (a, w.werte()[-1], e['status'][:60]), a == [500.0] and w.werte()[-1] == 0.0)
+    finally:
+        os.remove(os.path.join(mo, PROBE_DATEI))
+    # NETZ_ROLLE_V1 am Schalter, Reserve
+    g2 = _ba_testgeraet()
+    g2['woraus']['gern']['ueberschuss']['netz_w'] = None
+    chk('LS25 NETZ_ROLLE_V1: ohne netz_w die Rolle, eigene Entity bleibt, ohne Rolle unveraendert, Block nicht veraendert',
+        netz_ergaenzt(g2, Anl())['woraus']['gern']['ueberschuss']['netz_w'] == 'sensor.test_netz_w' and g2['woraus']['gern']['ueberschuss']['netz_w'] is None
+        and netz_ergaenzt(_ba_testgeraet(), Anl(netz='sensor.x'))['woraus']['gern']['ueberschuss']['netz_w'] == 'sensor.test_netz_w' and netz_ergaenzt(g2, Anl(netz=None)) is g2)
+    t_ = {}
+    hb = HaAttrappe(T0.timestamp())
+    hb.setze('sensor.test_hs_w', 0)
+    r_ = reserve_w({'id': 'x', 'rang': 60}, hb.alle(['sensor.test_hs_w']), T0.timestamp(), {'geraete': [G], 'absicht': {'ding_hs': {'jetzt': 'gern'}}}, t_)
+    chk('LS26 Reserve fuer den wartenden stufenlosen Heizstab = seine Schwelle (%s)' % r_, r_ == 500.0)
+    try:
+        _LsHa(HaAttrappe(0)).dienst('number', 'set_value', {'entity_id': 'number.x#1'})
+        ok_ = False
+    except IOError:
+        ok_ = True
+    chk('LS27 gedachter Kontakt nie geschaltet', ok_)
+    minus = Anl()
+    minus.faktor = lambda k: -1
+    u_ = netz_ergaenzt(g2, minus)['woraus']['gern']['ueberschuss']
+    zn_, te1, te2 = {}, {}, {}
+    _ueberschuss(_ls_testgeraet(leistung={'art': 'stufenlos', 'w': 9000, 'messung': None}), u_, {'sensor.test_netz_w': {'state': '3000', 'attributes': {}, 'last_updated': dt.datetime.now(dt.timezone.utc).isoformat()}},
+                 time.time(), zn_, {}, te1)
+    chk('LS28 NETZ_ROLLE_V1: kehrt der Standort das Vorzeichen um, ist +3000 W Einspeisung (%s)' % te1.get('ueberschuss_jetzt'), u_.get('netz_faktor') == -1 and te1.get('ueberschuss_jetzt') == 3000.0)
+    h_ = HaAttrappe(0)
+    h_.setze('number.test_hs', '0', min=0, max=3500, step=100, unit_of_measurement='W')
+    v_ = _LsHa(h_)
+    v_.g = _ls_testgeraet()
+    r_ = [v_.stellen(1500.0)[2]]   # EINHEIT_WEG_V1: auch wenn sie erst zwischen Lesen und Senden verschwindet, geht nur 0 hinaus
+    v_.einheit_alt = 'W'
+    h_.setze('number.test_hs', '1500', min=0, max=3500, step=100)
+    x_ = v_.stellen(1500.0)
+    r_ += [x_[2], x_[1]['daten']['value']]
+    chk('LS53b EINHEIT_WEG_V1: Einheit weg beim Senden -> 0 (%s)' % r_, r_ == [1500.0, 0.0, 0.0])
+    h_.setze('number.test_hs', '0', min=0, max=3500, step=100, unit_of_measurement='W')
+    K3 = [{'id': 'a', 'entity': 'switch.a', 'ziel': None}, {'id': 'b', 'entity': 'switch.b', 'ziel': None}]
+    jz = dt.datetime.now(dt.timezone.utc).isoformat()
+
+    def nenn(g_, an, netz):
+        W_ = dict((k_['entity'], {'state': 'on' if k_['id'] in an else 'off', 'attributes': {}, 'last_updated': jz}) for k_ in K3)
+        W_['sensor.test_netz_w'] = {'state': str(netz), 'attributes': {}, 'last_updated': jz}
+        T_ = {}
+        _ueberschuss(g_, dict(g_['woraus']['gern']['ueberschuss'], netz_w='sensor.test_netz_w'), W_, time.time(), {}, {}, T_)
+        return T_.get('ueberschuss_jetzt')
+    gs = _ls_testgeraet(schalten={'art': 'schalter', 'kontakte': K3, 'normal': 'aus', 'profil': None}, leistung={'art': 'stufen', 'w': [1000, 2000], 'messung': None})
+    chk('LS30 EIGEN_NENN_V1: ohne Messung zaehlt die Nennleistung der eingeschalteten Kontakte (%s)' % [nenn(gs, x, y) for x, y in (('', -1500), ('a', -500), ('ab', 200), ('ab', 3000))],
+        [nenn(gs, x, y) for x, y in (('', -1500), ('a', -500), ('ab', 200), ('ab', 3000))] == [1500.0, 1500.0, 2800.0, 0.0]
+        and nenn(dict(gs, leistung={'art': 'fest', 'w': 3000, 'messung': None}), 'ab', 0) == 3000.0)
+    chk('LS29 nie ueber max der Entity, auch wenn der Block mehr nennt', v_.stellen(8000.0)[1]['daten']['value'] == 3500.0 and v_.stellen(1234.0)[1]['daten']['value'] == 1200.0)
+    # Funde des Zweitpruefers (21.12.2026)
+    w = Haus(G, 5000.0)
+    w.lauf()
+    w.h.schlaf(60); w.h.setze(w.E, 2000.0, **w.h.z[w.E]['attributes']); w.messung(); w.lauf()
+    w.minuten(63)
+    a = 'Hand' in str(w.k.get('grund'))
+    w.ueber = 0.0
+    w.minuten(6)
+    chk('LS31 Hand vorbei -> geregelt, bleibt unseres; Sonne weg -> 0 (%s, %s)' % (a, w.k.get('grund')), not a and w.wert() == 0.0)
+    gk = {'id': 'hk', 'stellweg': 'ding_hk', 'schalten': {'art': 'schalter', 'normal': 'aus', 'kontakte': [{'id': 'a', 'entity': 'switch.a', 'ziel': None}]},
+          'schutz': {'hand_min': 60, 'ablauf_s': 300}, 'woraus': {'gern': {'ueberschuss': {'ein_w': [1100], 'aus_w': [1000], 'bezug_zaehlt': True}}}}
+
+    def handende(g__, darf=True):
+        tl_ = GeraetTeil(HaAttrappe(T0.timestamp()), g__, 'ding_hk')
+        tl_._reset()
+        tl_.uebernahme, tl_._fremd, tl_._fz = darf, None, None
+        zu_ = {'g_kontakte': {'a': {'hand_seit': T0.timestamp() - 3601.0, 'hand': 'x'}}}
+        tl_._werte = {'switch.a': {'state': 'on', 'last_changed': rahmen.iso(T0 - dt.timedelta(hours=1))}}
+        for i_ in (0, 60):
+            tl_._lesen_schalter(zu_, T0.timestamp() + i_, [])
+        return zu_['g_kontakte']['a'].get('geschrieben'), 'hand_seit' in zu_['g_kontakte']['a']
+    ga = copy.deepcopy(gk); ga['woraus']['gern']['ueberschuss'].pop('bezug_zaehlt')
+    chk('LS31b HAND_ENDE_V1 am Schalter: danach unserer, keine neue Hand; ohne bezug_zaehlt und ohne Freigabe wie bisher (%s)' % [handende(gk), handende(ga), handende(gk, False)],
+        handende(gk) == ('on', False) and handende(ga) == (None, True) and handende(gk, False) == (None, True))
+    w = Haus(G, 5000.0)
+    w.lauf()
+    os.remove(os.path.join(w.o, 'ding_hs', 'zustand.json')); w.teil, w.ueber = None, 0.0
+    w.minuten(5)
+    chk('LS32 Zustand verloren, eingeschaltet -> der stehende Wert ist unserer, ohne Sonne 0 (%s)' % w.k.get('grund'), w.wert() == 0.0)
+    w = Haus(G, 5000.0)
+    w.h.setze(w.E, 3000.0, **w.h.z[w.E]['attributes']); w.messung()
+    w.lauf(scharf=False)
+    chk('LS32b nicht eingeschaltet: ein stehender Wert ist nie unserer (%s)' % w.k.get('stellt_hier'), w.k.get('stellt_hier') == {} and w.h.log == [])
+    w = Haus(G, 5000.0)   # die Entity meldet 90 s spaet
+    q_ = []
+
+    def spaet(dom, dn, daten):
+        w.h.log.append((w.h.t, dom, dn, json.dumps(daten)))
+        q_.append((w.h.t + 90, float(daten['value'])))
+        return []
+    w.h.dienst = spaet
+    w.lauf()
+    hand_ = []
+    for u_ in [5000.0] * 4 + [4000.0, 3000.0, 2000.0, 1000.0] + [0.0] * 7:
+        w.ueber = u_
+        w.h.schlaf(60)
+        while q_ and q_[0][0] <= w.h.t:
+            w.h.setze(w.E, q_.pop(0)[1], **w.h.z[w.E]['attributes'])
+        w.messung()
+        w.lauf()
+        hand_.append('Hand' in str(w.k.get('grund')))
+    chk('LS33 spaete Rueckmeldung: eigene Werte sind nie Hand, ohne Sonne 0 (%s)' % w.k.get('grund'), not any(hand_) and w.wert() == 0.0)
+    # Funde der zweiten Pruefung (21.12.2026)
+    AT = lambda w_: w_.h.z[w_.E]['attributes']
+
+    def freigabe(ja):
+        rahmen.atomar(os.path.join(mo, 'scharf.json'), {'fassung': rahmen.SCHARF_FASSUNG, 'stellwege': {'ding_hs': {'scharf': ja, 'seit': rahmen.iso(T0), 'von': 'TEST'}}})
+    w = Haus(G, 5000.0)
+    w.lauf(); w.minuten(2)
+    freigabe(False)
+    w.minuten(1, rueckzug=True)
+    n = len(w.h.log)
+    for i_ in range(3):
+        w.h.setze(w.E, 4900.0, **AT(w)); w.minuten(1, rueckzug=True)
+    chk('LS41 nicht freigegeben: was ein anderer Regler stellt, ist nie unseres (%.0f W, %d Dienste)' % (w.wert(), len(w.h.log) - n), w.wert() == 4900.0 and len(w.h.log) == n)
+    freigabe(True)
+    w = Haus(G, 5000.0)
+    w.lauf(); w.minuten(2)
+    w.ueber, bild, zp_, d0 = 3000.0, [], os.path.join(w.o, 'ding_hs', 'zustand.json'), w.h.dienst
+
+    def im_dienst(*x_):
+        with open(zp_) as f_:
+            bild.append(f_.read())
+        return d0(*x_)
+    w.h.dienst = im_dienst
+    w.minuten(1)
+    with open(zp_, 'w') as f_:   # der Lauf stirbt gleich nach dem Dienst: auf der Platte steht der Stand von da
+        f_.write(bild[0])
+    a, w.h.dienst, w.teil, w.ueber = w.wert(), d0, None, 0.0
+    w.minuten(5)
+    chk('LS42 Abbruch gleich nach dem Dienst: der Wert ist unserer, ohne Sonne 0 (%.0f, %.0f, %s)' % (a, w.wert(), w.k.get('grund')), a == 2900.0 and w.wert() == 0.0)
+    w = Haus(G, 3000.0)
+    w.lauf(); w.minuten(1); w.ueber = 5000.0; w.minuten(6)
+    w.h.setze(w.E, 2900.0, **AT(w)); w.minuten(2)
+    chk('LS43 von Hand auf einen Wert, den wir vor Minuten gesendet hatten: Hand (%.0f W, %s)' % (w.wert(), w.k.get('grund')), w.wert() == 2900.0 and 'Hand' in str(w.k.get('grund')))
+
+    class Folgt(Haus):   # der Heizstab folgt sofort, HA zeigt die Zahl erst nach 90 s
+        ph = 0.0
+
+        def messung(self):
+            self.netz = self.ph - self.ueber
+            self.h.setze('sensor.test_netz_w', self.netz); self.h.setze('sensor.test_hs_w', self.ph)
+    w, q_ = Folgt(G, 5000.0), []
+
+    def folgt(dom, dn, daten):
+        w.ph = float(daten['value']); q_.append((w.h.t + 90, w.ph)); w.h.log.append((w.h.t, dom, dn, json.dumps(daten)))
+        return []
+    w.h.dienst, n = folgt, []
+    w.lauf()
+    for i_ in range(10):
+        w.h.schlaf(60)
+        while q_ and q_[0][0] <= w.h.t:
+            w.h.setze(w.E, q_.pop(0)[1], **AT(w))
+        w.messung(); w.lauf(); n.append(w.ph)
+    chk('LS44 HA zeigt die Zahl spaet: die Leistung pendelt nicht (%s)' % n, set(n) == {4900.0})
+    w = Haus(G, 5000.0)
+    w.lauf()
+    os.remove(os.path.join(w.o, 'ding_hs', 'zustand.json')); w.teil, w.ueber, a = None, 0.0, dict(AT(w))
+    w.h.z[w.E]['state'] = 'unavailable'
+    w.h.schlaf(60); w.lauf(); w.h.setze(w.E, 4900.0, **a); w.minuten(5)
+    chk('LS45 Zustand verloren und die Zahl erst spaeter lesbar: trotzdem unserer (%s)' % w.k.get('grund'), w.wert() == 0.0)
+    w, n = Haus(G, 5000.0), []
+    w.lauf()
+    for i_ in range(14):   # das Netz meldet nichts mehr, die Leistungsmessung schon
+        w.h.schlaf(60); w.h.setze('sensor.test_hs_w', w.wert()); w.lauf(); n.append(w.wert())
+    chk('LS46 das Netz meldet nichts mehr: die Leistung steigt nie (%s)' % n, max(n) == 4900.0)
+    w = Haus(G, 5000.0, min=500)
+    e = w.lauf()
+    chk('LS34 die Zahl kann nicht auf 0 -> nie eingeschaltet, FEHLER mit Grund (%s)' % e['status'][:90], w.h.log == [] and 'nicht auf 0' in e['status'])
+    w = Haus(G, 3000.0)
+    w.lauf()
+    m0 = w.h.setze
+
+    def nur_neu(eid, v, **k_):   # wie HA: derselbe Wert erneuert last_updated nicht
+        if eid == w.E or eid not in w.h.z or str(w.h.z[eid]['state']) != str(v):
+            m0(eid, v, **k_)
+    w.h.setze = nur_neu
+    w.minuten(6)
+    w.ueber = 8000.0
+    w.minuten(8)
+    chk('LS35 mehr Sonne nach gleichbleibender Messung -> die Leistung steigt (%.0f W)' % w.wert(), w.wert() == 7900.0)
+    g_ = _ls_testgeraet(); g_['schalten']['min_w'] = 3000
+    w = Haus(g_, 600.0)
+    w.lauf(); w.minuten(5)
+    chk('LS36 kleinste Leistung 3000 W ueber den Schwellen -> kein Start mit 600 W (%s)' % w.werte(), w.h.log == [])
+    w.ueber = 3300.0
+    w.minuten(6)
+    a = w.wert()
+    w.ueber = 2500.0
+    w.minuten(5)
+    chk('LS36b ab der kleinsten Leistung laeuft es, darunter aus (%.0f, %.0f)' % (a, w.wert()), a >= 3000.0 and w.wert() == 0.0)
+    w = Haus(G, 700.0, fa=0.001, unit_of_measurement='kW', max=9, step=0.5)
+    w.lauf(); w.minuten(2)
+    n = w.werte()
+    w.ueber = 550.0; w.minuten(4)
+    chk('LS37 grobes Raster: nie 0 als "laeuft", nie unter dem Raster (%s)' % n, set(n) == {0.5} and str(w.k.get('grund')).startswith('laeuft (gern, 500 W)') and w.wert() == 500.0)
+    w = Haus(G, 0.0)
+    w.h.setze('sensor.test_hs_w', 4900.0); w.messen = False
+    w.h.setze('sensor.test_netz_w', 0.0)
+    w.lauf()
+    chk('LS38 stehengebliebene Leistungsmessung taeuscht keinen Ueberschuss vor (%s)' % w.k.get('grund'), w.h.log == [])
+    z_ = {'sensor.n': {'state': '-1', 'last_updated': rahmen.iso(T0 - dt.timedelta(hours=2)), 'last_reported': rahmen.iso(T0 - dt.timedelta(minutes=1))}}
+    chk('LS39 gleichbleibendes Netz: last_reported zaehlt als Meldung', _gemeldet(z_, 'sensor.n', T0.timestamp(), 15) and not _gemeldet({'sensor.n': dict(z_['sensor.n'], last_reported=None)}, 'sensor.n', T0.timestamp(), 15))
+    v_ = _ls_testgeraet(); v_['rang'] = 51; v_['woraus']['gern']['ueberschuss']['reserve'] = 'rang'
+    vor_ = {'id': 'wp', 'stellweg': 'ding_wp', 'rang': 40, 'schalten': {'art': 'schalter', 'kontakte': [{'id': 'a', 'entity': 'switch.wa', 'ziel': 'ww'}, {'id': 'b', 'entity': 'switch.wb', 'ziel': 'ww'}]},
+            'leistung': {'art': 'stufen', 'w': [2000, 1000], 'messung': None}, 'ziel': {'art': 'temperatur_halten', 'soll': 55, 'hysterese_k': 5, 'fuehler': [{'id': 'ww', 'entities': ['sensor.wt']}]},
+            'woraus': {'gern': {'ueberschuss': {'ein_w': [2200, 3300], 'aus_w': [2000, 3000], 'bezug_zaehlt': True}}}}
+    um_ = {'geraete': [v_, vor_], 'absicht': {'ding_wp': {'jetzt': 'gern'}}}
+
+    def res(a, b, c, g__=v_):
+        return reserve_w(g__, {'switch.wa': {'state': a}, 'switch.wb': {'state': b}, 'sensor.wt': {'state': str(c)}}, T0.timestamp(), um_, {})
+    r_ = [res('off', 'off', 45), res('on', 'off', 52), res('on', 'on', 52), res('off', 'off', 52), res('on', 'off', 61)]
+    chk('LS40 RESERVE_BEZUG_V1: frei bleiben Anlaufschwelle 2200, naechste Stufe 1300, dann 0; warm genug 0 (%s)' % r_, r_ == [2200.0, 1300.0, 0.0, 0.0, 0.0])
+    r_ = [reserve_w(v_, {'switch.wa': {'state': a_}, 'switch.wb': {'state': 'off'}, 'sensor.wt': {'state': '45'}}, T0.timestamp(), um_, {}, f_) for a_, f_ in (('off', 2100.0), ('off', 2300.0), ('on', 1200.0), ('on', 1400.0))]
+    chk('LS47 reicht der Ueberschuss dem Geraet mit Vorrang nicht, bleibt fuer es nichts frei (%s)' % r_, r_ == [0.0, 2200.0, 0.0, 1300.0])
+    r_ = []
+    for netz_ in (-1700.0, -1900.0):   # der Fragende nimmt selbst 400 W auf: 2100 W reichen dem anderen nicht, 2300 W schon
+        T_, jz_ = {}, dt.datetime.now(dt.timezone.utc).isoformat()
+        W_ = dict((k_, {'state': str(x_), 'attributes': {}, 'last_updated': jz_}) for k_, x_ in (('switch.wa', 'off'), ('switch.wb', 'off'), ('sensor.wt', 45), ('sensor.test_hs_w', 400), ('sensor.test_netz_w', netz_)))
+        _ueberschuss(v_, dict(v_['woraus']['gern']['ueberschuss'], netz_w='sensor.test_netz_w'), W_, time.time(), {}, um_, T_)
+        r_.append(T_.get('ueberschuss_jetzt'))
+    chk('LS47b dieselbe Rechnung im Lauf, Netz und eigene Aufnahme eingerechnet (%s)' % r_, r_ == [2100.0, 100.0])
+    ba_ = copy.deepcopy(vor_); ba_['schalten'] = {'art': 'betriebsart', 'entity': 'water_heater.t', 'normal': 'off', 'stufen': [{'id': 'wp', 'wert': 'eco'}, {'id': 'stab', 'wert': 'electric'}]}
+
+    def res3(st_, mess_):
+        ba_['leistung']['messung'] = 'sensor.bw' if mess_ is not None else None
+        return reserve_w(v_, {'water_heater.t': {'state': st_}, 'sensor.wt': {'state': '45'}, 'sensor.bw': {'state': str(mess_)}}, T0.timestamp(), {'geraete': [v_, ba_], 'absicht': {'ding_wp': {'jetzt': 'gern'}}}, {})
+    r_ = [res3('off', 0), res3('eco', 2000), res3('eco', None), res3('electric', None)]
+    chk('LS49 Vorrang mit Betriebsart: Anlaufschwelle, naechste Stufe mit und ohne Messung, dann 0 (%s)' % r_, r_ == [2200.0, 1300.0, 1300.0, 0.0])
+    mk_, r_ = {}, []
+    for f_ in (2100.0, 2250.0, 2050.0, 1950.0, 2100.0):
+        r_.append(reserve_w(v_, {'switch.wa': {'state': 'off'}, 'switch.wb': {'state': 'off'}, 'sensor.wt': {'state': '45'}}, T0.timestamp(), um_, {}, f_, mk_))
+    chk('LS50 an der Schwelle des anderen kein Pendeln: einmal gereicht, gilt es bis 200 W darunter (%s)' % r_, r_ == [0.0, 2200.0, 2200.0, 0.0, 0.0])
+    r_ = []
+    for ein_, a_, b_ in (('kW', 0.5, 0.5), ('kW', 1, 1), ('%', 10, 10)):
+        w = Haus(G, 4000.0, fa=0.001 if ein_ == 'kW' else 100.0 / 9000.0, unit_of_measurement=ein_, max=9 if ein_ == 'kW' else 100, step=a_)
+        w.lauf(); w.minuten(2)
+        n = _zahl(w.h.z[w.E]['state']) + b_
+        w.h.setze(w.E, n, **AT(w)); w.minuten(2)
+        r_.append(_zahl(w.h.z[w.E]['state']) == n and 'Hand' in str(w.k.get('grund')))
+    chk('LS51 von Hand um genau eine Stufe des Rasters: Hand (%s)' % r_, r_ == [True] * 3)
+    r_ = []
+    for kaputt in (None, [], 'x', {'sendungen': 5}, {'sendungen': [['4900', 'x'], None, ['4900']], 'um': T0.timestamp() + 9e6}):
+        w = Haus(G, 5000.0)
+        w.lauf(); w.minuten(1)
+        zp_ = os.path.join(w.o, 'ding_hs', 'zustand.json')
+        z_ = rahmen.json_lesen(zp_)[0]; z_['g_ls'] = kaputt; rahmen.atomar(zp_, z_)
+        w.teil, w.ueber = None, 7000.0
+        w.minuten(8); a = w.wert()
+        w.ueber = 0.0
+        w.minuten(8); r_.append((a, w.wert()))
+    chk('LS52 kaputter Merker: regelt weiter hoch und auf 0 (%s)' % r_, r_ == [(6900.0, 0.0)] * 5)
+    zw_ = copy.deepcopy(vor_); zw_['schalten']['kontakte'][1]['ziel'] = 'ps'; zw_['ziel']['fuehler'].append({'id': 'ps', 'entities': ['sensor.ps']}); zw_['ziel']['plus_k'] = 10
+
+    def res2(an_, ww_, ps_, wort='gern'):
+        return reserve_w(v_, {'switch.wa': {'state': an_}, 'switch.wb': {'state': 'off'}, 'sensor.wt': {'state': str(ww_)}, 'sensor.ps': {'state': str(ps_)}}, T0.timestamp(), {'geraete': [v_, zw_], 'absicht': {'ding_wp': {'jetzt': wort}}}, {})
+    r_ = [res2('on', 45, 65), res2('on', 65, 45), res2('off', 52, 65), res2('off', 52, 65, 'vorladen')]
+    chk('LS48 der Speicher der naechsten Stufe ist warm -> 0; vorladen zaehlt plus_k (%s)' % r_, r_ == [0.0, 1300.0, 0.0, 2200.0])
+    alt_ = copy.deepcopy(v_); alt_['woraus']['gern']['ueberschuss'].pop('bezug_zaehlt')
+    chk('LS40b ein Geraet ohne bezug_zaehlt reserviert wie bisher', res('off', 'off', 52, alt_) == 2000.0 and 'sensor.wt' in entities_des_geraets(v_, um_) and 'sensor.wt' not in entities_des_geraets(alt_, um_))
 
 
 def _ba_testgeraet(entity='water_heater.test_ww', **k):   # BETRIEBSART_V1 (Selbsttest): Warmwasser-WP mit Betriebsarten, neutrale Entities
@@ -7691,6 +8883,59 @@ def _selbsttest_probe_wp(chk, mo, welt, lauf, minute, kan, zst, dn, welten, ents
 
 # ---------------- Mutanten ----------------
 MUTANTEN = [
+    (" if m else eigen_nenn_w(g, werte, t)", " if m else 0.0", 'EIGEN_NENN_V1: ohne Messung Nennleistung'),
+    ("        p = math.floor((min(v, f) - L['abstand_w']) / L['schritt_w']) * L['schritt_w']", "        p = math.floor((f - L['abstand_w']) / L['schritt_w']) * L['schritt_w']", 'LEISTUNG_V1: runter sofort'),
+    ('        if nicht_rauf and p > ist_w:', '        if False:', 'LEISTUNG_V1: ohne neue Messung nicht rauf'),
+    ("    p = min(max(p, L['unten_w']), max(L['max_w'], L['unten_w']))\n    if laeuft", "    p = max(p, L['unten_w'])\n    if laeuft", 'LEISTUNG_V1: nie ueber die hoechste Leistung'),
+    ('        if e not in LS_EINHEITEN:', '        if False:', 'LEISTUNG_V1: fremde Einheit stellt nie'),
+    ("{'W': 1.0, 'kW': 0.001, '%': 100.0 / mx}[e]", "{'W': 1.0, 'kW': 1.0, '%': 100.0 / mx}[e]", 'LEISTUNG_V1: kW'),
+    ("        if gw is not None and abs(ist - gw) > tol and kz.get('geschrieben') == 'on'", "        if False and kz.get('geschrieben') == 'on'", 'LEISTUNG_V1: fremder Wert ist Hand'),
+    ("                    if st == nn and self.uebernahme and bezug_zaehlt(", "                    if False and bezug_zaehlt(", 'HAND_ENDE_V1: danach nicht gleich wieder Hand'),
+    ("(eigen or (neu_ and self.uebernahme and not kz.get('geschrieben')))", "(eigen)", 'LEISTUNG_V1: Zustand verloren'),
+    ("(eigen or (neu_ and self.uebernahme and not kz.get('geschrieben')))", "(eigen or neu_)", 'LEISTUNG_V1: ohne Freigabe nie unserer'),
+    ("        eigen = self.uebernahme and ist is not None and ist > 0.5 and any(", "        eigen = False and any(", 'LEISTUNG_V1: spaet gemeldete eigene Werte'),
+    ("            if (_zahl(a.get('min')) or 0.0) > 0:", "            if False:", 'LEISTUNG_V1: ohne 0 nie einschalten'),
+    ("        if ist_ is None or abs(ist_ - self._ls_p) > 0.5 or 'um' not in L:", "        if True:", 'LEISTUNG_V1: Wiederholen macht die Messung nicht alt'),
+    ("            u['aus_w'] = [max(_zahl(x) or 0.0, self._ls_unten) for x in u['aus_w']]", "            pass", 'LEISTUNG_V1: aus nie unter der kleinsten Leistung'),
+    ("            u['ein_w'] = [max(_zahl(x) or 0.0, self._ls_unten + L['abstand_w']) for x in u['ein_w']]", "            pass", 'LEISTUNG_V1: an nie unter der kleinsten Leistung'),
+    ("math.ceil(L['unten_w'] / ra - 1e-6) * ra", "L['unten_w']", 'LEISTUNG_V1: kleinste Leistung auf dem Raster'),
+    ("min(max(0.0, sum(W)), hoch * 1.1 + 50.0)", "max(0.0, sum(W))", 'LEISTUNG_V1: stehengebliebene Messung'),
+    ("    return _frisch(werte, eid, t, minuten) or (lr is not None", "    return _frisch(werte, eid, t, minuten) or (False and lr is not None", 'BEZUG_V1: last_reported'),
+    ('    if ba:   # BETRIEBSART_V1: die Stufe steht', '    if False:   # BETRIEBSART_V1: die Stufe steht', 'RESERVE_BEZUG_V1: Vorrang mit Betriebsart'),
+    ('if isinstance(w2, list) else (_zahl(w2) or 0.0) if n else 0.0', '* 0 if isinstance(w2, list) else 0.0', 'RESERVE_BEZUG_V1: Nennleistung der Betriebsart'),
+    ("                    merk[g2.get('id')] = True", '                    pass', 'RESERVE_BEZUG_V1: kein Pendeln an der Schwelle'),
+    ('        return max(0.6 * st / self.faktor(z)', '        return max(1.0 * st / self.faktor(z)', 'LEISTUNG_V1: eine Stufe daneben ist Hand'),
+    ('                if k_ in self._z and not isinstance(self._z[k_], dict):', '                if False:', 'LEISTUNG_V1: kaputter Merker'),
+    ('        um = None if um is not None and um > t else um', '        um = um', 'LEISTUNG_V1: Uhr zurueckgestellt'),
+    ('        if netto:   # RESERVE_BEZUG_V1\n', '        if False:\n', 'RESERVE_BEZUG_V1: Anlaufschwelle frei'),
+    ('            if not reicht and will and not laeuft:', '            if False:', 'RESERVE_BEZUG_V1: nur, wenn es reicht'),
+    ('umfeld, teile, eig - netz - akku, merk) if', 'umfeld, teile, eig, merk) if', 'RESERVE_BEZUG_V1: frei ohne Netz'),
+    ("            offen, laden = [k.get('ziel') for k in K if k not in an]", "            offen, laden = [k.get('ziel') for k in K]", 'RESERVE_BEZUG_V1: Speicher der naechsten Stufe'),
+    ("            if soll is not None and vorladen and z.get('plus_k') is not None:", '            if False:', 'RESERVE_BEZUG_V1: vorladen'),
+    ('        eigen = self.uebernahme and ist is not None', '        eigen = ist is not None', 'LEISTUNG_V1: nicht freigegeben -> nie unseres'),
+    ('        S.append([self._ls_ziel, self.uhr()])\n        self.speichern()', '        self.speichern()\n        S.append([self._ls_ziel, self.uhr()])', 'LEISTUNG_V1: Sendung vor dem Dienst gemerkt'),
+    ('                    S = S[i:]\n', '                    pass\n', 'LEISTUNG_V1: ueberholte Sendungen sind Hand'),
+    ("        hoch = max([ist] + [x[0] for x in L.get('sendungen') or []])", '        hoch = ist', 'LEISTUNG_V1: Zahl spaet gezeigt'),
+    ('        if ist is not None:   # erst ein lesbarer Wert entscheidet', '        if True:   # erst ein lesbarer Wert entscheidet', 'LEISTUNG_V1: erst ein lesbarer Wert'),
+    ('        if um is not None and nw and _zahl(', '        if jung and nw and _zahl(', 'LEISTUNG_V1: stehendes Netz erhoeht nie'),
+    ("                will = False\n        except _Fehler:", "                pass\n        except _Fehler:", 'RESERVE_BEZUG_V1: warm genug braucht nichts'),
+    ("            w, laeuft = max(0.0, ein[n] - eig), False", "            pass", 'RESERVE_BEZUG_V1: naechste Stufe'),
+    ('        if neu or (w > 0 and (um is None or t - um >= w - 5.0)):', '        if neu:', 'LEISTUNG_V1: Wert regelmaessig neu senden'),
+    ('            if mx is not None:\n                w = min(w, mx)\n            if st:', '            if st:', 'LEISTUNG_V1: nie ueber max der Entity'),
+    ('                w = math.floor(w / st + 1e-6) * st', '                w = w', 'LEISTUNG_V1: Raster der Entity'),
+    ('    v = max(0.0, eig - netz - akku - res)', '    v = max(0.0, max(0.0, -netz) + eig - res)', 'BEZUG_V1: Bezug und Akku zaehlen ab'),
+    ("            akku += max(0.0, x_ * (-1.0 if f_ == -1 else 1.0))", '            pass', 'AKKUS_ALLE_V1: Entladung der uebrigen Akkus'),
+    ("            weg = weg or n_", '            pass', 'AKKUS_ALLE_V1: unlesbar -> aus'),
+    ("    elif R.get('akku_fehlt'):", '    elif False:', 'AKKUS_ALLE_V1: Akku ohne Entladeleistung -> aus'),
+    ("        if d.get('platz') == 'auto':", '        if False:', 'AKKUS_ALLE_V1: das Auto zaehlt nicht'),
+    ("anlage_mod.faktor('d2.batterie_w') if", '1 if', 'AKKUS_ALLE_V1: Vorzeichen des Standorts'),
+    ("        if e not in LS_EINHEITEN and self.einheit_alt in LS_EINHEITEN:", '        if False:', 'EINHEIT_WEG_V1: der Wert bleibt lesbar'),
+    ("            E['soll'], E['stufe'], E['grund'] = dict((k_, 'off') for k_ in E['soll']), 0, 'aus: Einheit", "            _x = dict((k_, 'off') for k_ in E['soll']), 0, 'aus: Einheit", 'EINHEIT_WEG_V1: aus mit Grund'),
+    ("            p_w = 0.0\n        if p_w > 0:", '            pass\n        if p_w > 0:', 'EINHEIT_WEG_V1: ohne Einheit nur aus'),
+    ('    elif akku is None:\n        grund =', '    elif False:\n        grund =', 'BEZUG_V1: Akku unlesbar -> aus'),
+    ("        n['woraus']['gern']['ueberschuss'].update({'netz_w': e, 'netz_faktor': anlage_mod.faktor('netz.w')})", "        n['woraus']['gern']['ueberschuss'].update({'netz_w': e})", 'NETZ_ROLLE_V1: Vorzeichen des Standorts'),
+    ("        if not NETZ_ROLLE or not isinstance(ue, dict) or ue.get('netz_w'):", '        if True:', 'NETZ_ROLLE_V1: Rolle statt leerem netz_w'),
+    ('        begrenzt = not da and bool(ziel)', '        begrenzt = False and bool(ziel)', 'LEISTUNG_V1: das Geraet begrenzt selbst'),
     ("            an = an and so.get(k['id']) == 'on'", "            an = so.get(k['id']) == 'on'", 'BETRIEBSART_V1: Soll als Praefix'),
     ('(s_ is not None and gw is not None and st != gw)', 'False', 'BETRIEBSART_V1: kleinere Stufe (auch normal) von Hand ist Hand'),
     ('(s_ is not None and gw is not None and st != gw)', '(s_ not in (None, 0) and gw is not None and st != gw)', 'BA_HAND_NORMAL_V1: normal von Hand ist Hand'),
@@ -7718,8 +8963,7 @@ MUTANTEN = [
      "            if t - M['unter_seit'] >= fmin * 6.0:", 'EINMAL fertig zu frueh'),
     ('        elif hand and laeuft_k:',
      '        elif False:', 'EINMAL Hand zaehlt nicht als Start'),
-    ("    if wort is None:\n        return ende(ids, 'kein frischer Plan -- Normalzustand (an)')",
-     "    if wort is None:\n        return ende([], 'kein frischer Plan -- Normalzustand (an)')", 'EINMAL nicht frisch aus statt an'),
+    ("        return ende(ids, 'kein frischer Plan -- Normalzustand (an)')", "        return ende([], 'kein frischer Plan -- Normalzustand (an)')", 'EINMAL nicht frisch aus statt an'),
     ("        dev.umfeld['anmeldung'], am = anmeldung_lesen(name)",
      "        dev.umfeld['anmeldung'], am = None, None", 'EINMAL Anmeldung nie gelesen'),
     ("    if not isinstance(obj, dict) or obj.get('fassung') != ANMELDUNG_FASSUNG or not isinstance(obj.get('stellwege'), dict):\n        return None, 'anmeldung.json fremd",

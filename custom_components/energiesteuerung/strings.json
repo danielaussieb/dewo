@@ -119,10 +119,10 @@
       "stellen_ablauf": "The time is outside 30 to 3600 seconds.",
       "plausibel": "This value does not fit (see above). Please choose another one.",
       "plausibel_weich": "Please check (see above). Press the button below once more to keep it.",
-      "pflicht_leer": "Without this value the control cannot calculate here. Press the button below once more to leave it empty.",
+      "pflicht_leer": "Still empty. Press the button below once more to leave it empty.",
       "pflicht_hart": "Please choose a value, or \"Gibt es bei mir nicht\" (not present).",
       "preis_hart": "Please enter the electricity price (see your bill).",
-      "griff_pflicht": "The control needs this setting. Please choose one. If there is none: leave everything empty and press the button below again, then the control switches the heat pump via the SG-Ready contact.",
+      "griff_pflicht": "The control needs this setting. Please choose one. If there is none: leave everything empty and press the button below again, then the app uses the SG-Ready contact if there is one. Otherwise it only plans the heat pump.",
       "griff_domain": "This kind of entry cannot be set here. Please choose a setting (number, select or switch).",
       "griff_ohne_erstes": "Please fill in the field above first.",
       "griff_keiner": "Please choose at least one setting. If there is none: press the button below again, then nobody sets the battery and the control only plans with it.",
@@ -247,6 +247,8 @@
         "doppelt": "The same entry is chosen twice.",
         "zahl": "This number is outside the possible range.",
         "bereich": "The largest value must be above the smallest.",
+        "netzbezug": "Below this the rest would come from the grid: the value must be at least the power of the device.",
+        "kein_null": "This number cannot be set to 0 (its minimum is above 0) \u2013 the controller could not switch the device off.",
         "flattert": "The value for \u201coff\u201d must be below the value for \u201con\u201d, otherwise the device keeps switching.",
         "uhrzeit": "Please write it as a time, e.g. 18:00.",
         "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00.",
@@ -438,7 +440,8 @@
         "title": "{rolle}",
         "description": "{erwartet}\n\nOben stehen die passendsten Sensoren mit ihrem Wert jetzt. Du kannst auch suchen.\n\n{befund}",
         "data": {
-          "wert": "Sensor"
+          "wert": "Sensor",
+          "minus": "Export as its own value (only if import is selected above)"
         }
       },
       "anlage_teil": {
@@ -473,6 +476,8 @@
       "doppelt": "The same entry is chosen twice.",
       "zahl": "This number is outside the possible range.",
       "bereich": "The largest value must be above the smallest.",
+      "netzbezug": "Below this the rest would come from the grid: the value must be at least the power of the device.",
+      "kein_null": "This number cannot be set to 0 (its minimum is above 0) \u2013 the controller could not switch the device off.",
       "flattert": "The value for \u201coff\u201d must be below the value for \u201con\u201d, otherwise the device keeps switching.",
       "uhrzeit": "Please write it as a time, e.g. 18:00.",
       "zeitfenster": "Please write it like this: 08:00-18:00, 20:00-22:00.",

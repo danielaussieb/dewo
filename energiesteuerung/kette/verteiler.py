@@ -67,7 +67,7 @@ def ent_o(schluessel):   # DINGE_NULL_V1 (V110): wie ent(), aber None statt Roll
             ohne_ = isinstance(pl_, str) and not _VT_ANLAGE.hat_platz(pl_)
         except ValueError:   # fehlerhafte dinge: main meldet sie ueber dinge_fehlen() als FEHLER
             return None
-        if ohne_:
+        if ohne_ or getattr(_VT_ANLAGE, 'fehlt_hier', lambda _k: False)(schluessel):   # FEHLT_HIER_V1: der Standort sagt ausdruecklich, dass es diese Rolle nicht gibt (und der Katalog, dass der Plan ohne sie rechnet)
             return None
         raise
 hat_platz = lambda n: _VT_ANLAGE.hat_platz(n)   # DINGE_NULL_V1 (V110): steht an diesem Platz ein Ding? erst beim Aufruf aufgeloest; fehlerhafte dinge werfen (ValueError) -> FEHLER, kein Plan

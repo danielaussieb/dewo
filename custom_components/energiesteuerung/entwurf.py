@@ -76,6 +76,9 @@ def _anzeige(Z, eid):
 
 
 def _gefunden(grund):
+    m = re.match(r'^\d+ von \d+ Rollen mit Kandidaten, (\d+) passend', str(grund or ''))   # JA_BELEGT_V1: gezaehlt wird, was auch vorbelegt wuerde
+    if m:
+        return {'0': 'nichts Passendes gefunden', '1': '1 passender Wert gefunden'}.get(m.group(1), '%s passende Werte gefunden' % m.group(1))
     m = re.match(r'^(\d+) von (\d+) (Rollen|Stellgliedern)', str(grund or ''))   # V9: auch die Stellweg-Fragen
     if not m:
         return str(grund or '')

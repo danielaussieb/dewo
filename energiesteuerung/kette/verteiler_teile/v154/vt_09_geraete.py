@@ -204,6 +204,18 @@ def _gt_ww_wp(E, out, a, g):
     return _gt_zeile(out, 'gern' if w_ >= ein else 'frei', gr)
 
 
+def _gt_heizstab(E, out, a, g):
+    """HEIZSTAB_V1 (21.12.2026): Vorlage heizstab_ww (Heizstab im Warmwasser- oder Pufferspeicher: Kontakt, Stufen oder stufenlos) -- gern: er nimmt, was
+    sonst eingespeist wuerde; wie viel das JETZT ist, misst der Treiber (Netz und Akku), wie warm der Speicher ist, auch. aus nur, wenn die Waermepumpe
+    im laufenden Viertel den Ueberschuss bekommt (out['anhebung'], HEIZSTAB_WEICHT_V1: Waermepumpe vor Heizstab) und fuer ihn nichts bleibt."""
+    an = out.get('anhebung') if isinstance(out.get('anhebung'), dict) else {}
+    vi, hs = an.get('viertel') or [0], an.get('heizstab_kwh')
+    if vi[0] and not (isinstance(hs, list) and hs and hs[0] > 1e-6):
+        return _gt_zeile(out, 'aus', 'Plan: der \u00dcberschuss geht jetzt an die W\u00e4rmepumpe', {'grund': 'W\u00e4rmepumpe zuerst'})
+    kw = float((hs or out['R'].get('ohm') or [0.0])[0]) * 4.0
+    return _gt_zeile(out, 'gern', ('Plan: jetzt %.1f kW f\u00fcr den Heizstab' % kw) if kw >= 0.05 else 'Plan: nimmt, was sonst eingespeist w\u00fcrde')
+
+
 def _gt_motor_ordner():
     """EINMAL_PLAN_V1: der Ordner des Motors wie der Treiber (TREIBER_MOTOR_ORDNER), in der App sonst neben ANLAGE_DIR, sonst ~/motor."""
     e_ = os.environ.get('TREIBER_MOTOR_ORDNER')
@@ -633,7 +645,7 @@ def _gt_frei(E, out, a, g):
     return _gt_zeile(out, 'frei', 'Vorlage %s: keine Regel des Planers (Bau 1)' % g.get('vorlage'))
 
 
-_GT_REGEL = {'heizkoerper_elektrisch': _gt_heizkoerper, 'luefter_abwaerme': _gt_luefter, 'ww_waermepumpe': _gt_ww_wp}   # WW_WP_V1 (V147)   # GERAET_V1 par. 3: eine Funktion je Vorlage
+_GT_REGEL = {'heizkoerper_elektrisch': _gt_heizkoerper, 'luefter_abwaerme': _gt_luefter, 'ww_waermepumpe': _gt_ww_wp, 'heizstab_ww': _gt_heizstab, 'heizstab_stufenlos': _gt_heizstab}   # WW_WP_V1 (V147)   # GERAET_V1 par. 3: eine Funktion je Vorlage
 
 
 def _gt_ts(s):

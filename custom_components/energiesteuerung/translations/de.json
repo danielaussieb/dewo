@@ -119,10 +119,10 @@
       "stellen_ablauf": "Der Ablauf liegt au\u00dferhalb von 30 bis 3600 Sekunden.",
       "plausibel": "Dieser Wert passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen.",
       "plausibel_weich": "Bitte pr\u00fcfen (siehe oben). Noch einmal auf den Knopf unten \u00fcbernimmt ihn so.",
-      "pflicht_leer": "Ohne diesen Wert rechnet die Steuerung hier nicht. Noch einmal auf den Knopf unten l\u00e4sst ihn leer.",
+      "pflicht_leer": "Noch leer. Noch einmal auf den Knopf unten l\u00e4sst ihn leer.",
       "pflicht_hart": "Bitte einen Wert w\u00e4hlen \u2013 oder \u201eGibt es bei mir nicht\u201c.",
       "preis_hart": "Bitte den Strompreis eintragen (steht auf der Stromrechnung).",
-      "griff_pflicht": "Diese Einstellung braucht die Steuerung. Bitte eine w\u00e4hlen. Gibt es sie nicht: alles leer lassen und noch einmal auf den Knopf unten \u2013 dann schaltet die Steuerung die W\u00e4rmepumpe \u00fcber den SG-Ready-Kontakt.",
+      "griff_pflicht": "Diese Einstellung braucht die Steuerung. Bitte eine w\u00e4hlen. Gibt es sie nicht: alles leer lassen und noch einmal auf den Knopf unten \u2013 dann nutzt die App den SG-Ready-Kontakt, wenn es einen gibt. Sonst plant sie die W\u00e4rmepumpe nur.",
       "griff_domain": "Diese Art Eintrag l\u00e4sst sich hier nicht stellen. Bitte eine Einstellung (Zahl, Auswahl oder Schalter) w\u00e4hlen.",
       "griff_ohne_erstes": "Bitte zuerst das Feld dar\u00fcber f\u00fcllen.",
       "griff_keiner": "Bitte mindestens eine Einstellung w\u00e4hlen. Gibt es keine: noch einmal auf den Knopf unten \u2013 dann stellt niemand den Akku, die Steuerung rechnet ihn nur ein.",
@@ -247,6 +247,8 @@
         "doppelt": "Derselbe Eintrag ist zweimal gew\u00e4hlt.",
         "zahl": "Diese Zahl liegt au\u00dferhalb des m\u00f6glichen Bereichs.",
         "bereich": "Der gr\u00f6\u00dfte Wert muss \u00fcber dem kleinsten liegen.",
+        "netzbezug": "Darunter k\u00e4me der Rest aus dem Netz: Der Wert muss mindestens so hoch sein wie die Leistung des Ger\u00e4ts.",
+        "kein_null": "Diese Zahl l\u00e4sst sich nicht auf 0 stellen (ihr kleinster Wert liegt dar\u00fcber) \u2013 die Steuerung k\u00f6nnte das Ger\u00e4t nicht ausschalten.",
         "flattert": "Der Wert f\u00fcr \u201eaus\u201c muss unter dem Wert f\u00fcr \u201ean\u201c liegen, sonst schaltet das Ger\u00e4t st\u00e4ndig.",
         "uhrzeit": "Bitte als Uhrzeit schreiben, z. B. 18:00.",
         "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00.",
@@ -438,7 +440,8 @@
         "title": "{rolle}",
         "description": "{erwartet}\n\nOben stehen die passendsten Sensoren mit ihrem Wert jetzt. Du kannst auch suchen.\n\n{befund}",
         "data": {
-          "wert": "Sensor"
+          "wert": "Sensor",
+          "minus": "Einspeisung als eigener Wert (nur wenn oben der Bezug steht)"
         }
       },
       "anlage_teil": {
@@ -473,6 +476,8 @@
       "doppelt": "Derselbe Eintrag ist zweimal gew\u00e4hlt.",
       "zahl": "Diese Zahl liegt au\u00dferhalb des m\u00f6glichen Bereichs.",
       "bereich": "Der gr\u00f6\u00dfte Wert muss \u00fcber dem kleinsten liegen.",
+      "netzbezug": "Darunter k\u00e4me der Rest aus dem Netz: Der Wert muss mindestens so hoch sein wie die Leistung des Ger\u00e4ts.",
+      "kein_null": "Diese Zahl l\u00e4sst sich nicht auf 0 stellen (ihr kleinster Wert liegt dar\u00fcber) \u2013 die Steuerung k\u00f6nnte das Ger\u00e4t nicht ausschalten.",
       "flattert": "Der Wert f\u00fcr \u201eaus\u201c muss unter dem Wert f\u00fcr \u201ean\u201c liegen, sonst schaltet das Ger\u00e4t st\u00e4ndig.",
       "uhrzeit": "Bitte als Uhrzeit schreiben, z. B. 18:00.",
       "zeitfenster": "Bitte so schreiben: 08:00-18:00, 20:00-22:00.",

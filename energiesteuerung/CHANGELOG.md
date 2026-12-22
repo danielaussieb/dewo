@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.41.0
+
+- Heizstab: Die App stellt einen Heizstab &uuml;ber Schalter (bis drei Stufen) oder stufenlos &uuml;ber eine Zahl (W, kW oder %), mit PV-&Uuml;berschuss. Netzstrom und die Entladung jedes Akkus z&auml;hlen nicht als &Uuml;berschuss.
+- Ger&auml;te aus dem Assistenten nutzen die Netzmessung des Hauses und sehen damit den &Uuml;berschuss.
+- Fehlt an einem Haus ein Messwert (au&szlig;er der PV-Prognose), l&auml;sst die App den Teil weg oder rechnet mit Ersatz, statt das &Uuml;bernehmen abzulehnen.
+- &Uuml;bernehmen und Sensor austauschen tragen Umrechnungen (kW, Summen, Bezug und Einspeisung getrennt) in den Standort.
+- Die App liefert das Bild der Anlage selbst (Integration 1.38.0).
+
 ## 0.40.0
 
 - Schalt-Test zum Zusehen: Die App meldet jeden Schritt mit Wert und Uhrzeit, auch bei den Tests, die sie selbst f&auml;hrt. Zu sehen unter Konfigurieren &rarr; Schalt-Tests ansehen (Integration 1.37.0).

@@ -153,6 +153,49 @@ def antworten_aus_plaetzen(plaetze, geraete=()):
     return {kid: A.get(kid, 'nein') for kid, _el, _t, _aw in _kern.BAUM}
 
 
+def antworten_gespeichert(A, Q, plaetze):
+    """ANTWORTEN_V1 (21.12.2026): die gespeicherten Antworten (Q['antworten'], Entwurf oder GET standort) vor den aus den Plaetzen gelesenen A -- nur wenn sie
+    genau die Plaetze des Baums ergeben, die der Standort traegt (sonst wurde er anders geaendert, dann gilt A). Antworten zu Stellwegen bleiben aus A."""
+    from . import kern as _kern
+    G = (Q or {}).get('antworten') if isinstance(Q, dict) else None
+    if not isinstance(G, dict) or not all(isinstance(k, str) and isinstance(w, str) for k, w in G.items()):
+        return A
+    weg = {k[4:] for k in G if k.startswith('weg.')}   # Teile, die "Gibt es bei mir nicht" wegnahm: der Mensch hat sie trotzdem genannt
+    G = {k: w for k, w in G.items() if k.startswith('frage.') or any(k == b[0] for b in _kern.BAUM)}
+    pb = {p for _k, _e, _t, aw in _kern.BAUM for _w, pl, _f in aw for p in pl}
+    if (set(_kern.baum(G)[0]) & pb) - weg != set(plaetze or ()) & pb:
+        return A
+    # was der Standort heute zeigt (Heizkurve, Netzladen, Geraete), geht vor einer aelteren Antwort: ein altes Nein naehme sonst gesetzte Werte still weg
+    G = {k: w for k, w in G.items() if k == _kern.HEIZ_WAHL_ID or not (k in A and (k.startswith('frage.') or (w == 'nein' and A[k] != 'nein')))}
+    return dict({k: w for k, w in A.items() if k not in G or k.startswith('adapter.')}, **G)
+
+
+def quelle_statt_norm(S, NM, alle=False):
+    """ROLLEN_NORM_V1 (21.12.2026): S (standort_aus_anzeige) mit der Quelle statt der internen Norm-Entity (NM = normierung des Standorts, GET standort).
+    alle: auch Summe (Liste der Quellen) und Paar (Bezug; die Einspeisung in S['minus']) -- sonst bleiben sie, der Dialog fuehrt ihre Form selbst."""
+    if S is None or not isinstance(NM, dict):
+        return S
+    W, minus = dict(S.get('wahl') or {}), {}
+    for k, f in NM.items():
+        if not isinstance(f, dict) or not isinstance(W.get(k), str) or '.es_norm_' not in W[k]:
+            continue
+        if isinstance(f.get('quelle'), str):
+            W[k] = f['quelle']
+        elif alle and isinstance(f.get('summe'), list):
+            W[k] = list(f['summe'])
+        elif alle and isinstance(f.get('paar'), list) and len(f['paar']) == 2:
+            W[k], minus[k] = f['paar']
+    return dict(S, wahl=W, minus=minus)
+
+
+def fehlt_gespeichert(Q, KAT):
+    """FEHLT_HIER_V1: fehlt_hier (Entwurf oder GET standort) -> set der Rollen des Katalogs, sonst leer."""
+    L = (Q or {}).get('fehlt_hier') if isinstance(Q, dict) else None
+    A = (Q or {}).get('antworten') if isinstance(Q, dict) else None
+    L = (L if isinstance(L, list) else []) + ([x for k, w in A.items() if isinstance(k, str) and k.startswith('weg.') and isinstance(w, str) for x in w.split(',')] if isinstance(A, dict) else [])
+    return {k for k in L if isinstance(k, str) and rolle_gueltig(KAT, k)[0]}
+
+
 def wahl_vor(S, Z):
     """Die Zuordnung des Standorts, soweit Home Assistant die Entities kennt -> {rolle: entity | [entity]} (eine Liste nur mit bekannten Entities)."""
     out = {}

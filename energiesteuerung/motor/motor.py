@@ -250,7 +250,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-VERSION = 'MOTOR_V32'   # V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
+VERSION = 'MOTOR_V34'   # V34 (ANZEIGE_MODELL_V1, 22.12.2026): GET anzeige -- das Anzeige-Modell des heutigen Standorts (Anlagenbild, Zeitstrahl, "Anlage aendern" an jedem Standort) . V33 (FEHLT_HIER_V1, ANTWORTEN_V1, ROLLEN_NORM_V1, 21.12.2026): GET standort nennt fehlt_hier, antworten und normierung (Neu konfigurieren zeigt sie wieder), POST rollen nimmt normierung (ein getauschter Sensor in kW wird umgerechnet); SCHALTWEG_NEU_V1: ein neuer Schaltweg nur ueber Neu konfigurieren. V32 (SCHALT_TEST_V1, 22.12.2026, Paket 39): GET schalt_test und zustand.schalt_tests -- was ein Schalt-Test gerade tut, Schritt fuer Schritt in Klartext . V31 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): POST standort aktion kennwerte, GET standort kennwerte, Uebernehmen nimmt Kennwerte, die der Entwurf nennt, aus dem Overlay; GERAETE_KLAR_V1: 409 nennt Geraete im Klartext und die Stellwege. V30 (Paket 34): TEST_ANZEIGE_V1 (an_grund eines schon stellenden Stellwegs ohne Test sagt, dass er stellt) . V29: V29 (Paket 29): AKKU_BASIS_ZUSTAND_V1/AKKU_LEER_V1 (Hausakku ueber HA) + WP_WAECHTER_V1 (WP ueber Hersteller-Integration) . V28: V28 (Paket 28, Zusammenfuehrung) = beide V27: ERKANNT_V1 (V27, 20.12.2026, HAUSHALT_START_V1: erkannter Start -> Anmeldung; Anmelden auch bei modus fernstart) . ROLLEN_APP_V2 (V27, bau/E7: aktion rollen -- eine Rolle einzeln tauschen, nur solange kein Stellweg stellt; Uebernehmen nimmt rollen aus dem Overlay); RAHMEN_TEST_APP (V26, Paket 25: Stellweg-Test auch fuer evcc_rahmen mit Steller eigen); EVCC_RAHMEN_ZUSTAND/RAHMEN_WAECHTER_V1 (V25, Paket 24: Feld evcc_rahmen fuer den Rahmen-Waechter, waechter.json rahmen); BETRIEBSART_V1, ADRESSE_RAUS_V1 (V24, Paket 24: Probe/Grundzustand fuer Geraete mit Betriebsarten; zustand.json und Export ohne evcc-Adresse); WAERME_TEST_APP_V1, EVCC_WAERME_ZUSTAND_V1 (V23, Paket 22: Stellweg-Test und Zustand fuer einen Stellweg, den evcc allein stellt); ZUGANG_APP_V1 (V22, Paket 20c: POST /api/v1/zugang, Zugaenge der App ohne Datei); ERNEUERN_APP_V1 (V21); UEBERNAHME_APP_V1 (V20); PROTOKOLL_EXPORT_V1 (V19); PLAN_ANMELDUNG_V1, PROBE_KLARTEXT_V1 (V18); PLAN_ANSTOSS_V1 (V17); STANDORT_APP_V1, STELLWEG_TEST_APP_V1, ANMELDUNG_V1, KLARTEXT_ZUSTAND_V1 (V16); PROBE_V1 (V15); GERAETE_FOLGE_V1 (V14); GERAETE_ZUSTAND_V1, GERAETE_SCHARF_V1 (V12: EVCC_STAND_V1, GERAETE_APP_V1; V11: PLAN_STELLER_HEIM_V1; V10: MARKER_V1; V9: STUETZE_V1; V8: WP_ANHALTEN_V1; V7: GEN24_FELDER_V1; V6: e3312d WAECHTER_KANAL_V1; V5: SELBSTTEST_GERAETE_V1, LERNZUSTAND_V1; V4: SCHREIBWEG_V1; V3: FUEHRT_V1)
 # PLAN_ANZEIGE_V1 (01.12.2026, Buendel e3112b = e1912c, Nutzer 01.12.: 'motor plan vorschau kommt noch nicht?'): GET /api/v1/plan liefert die Datei
 #   ~/zeitstrahl/plan_anzeige.json aus (zeitstrahl.py V9 schreibt sie je Lauf: Plan-Reihen ab dem laufenden Viertel, Absicht je Stellweg). Liest nur;
 #   fehlt sie, ist sie kaputt, nicht ok oder aelter als PLAN_ALTER_MAX_S -> 200 mit ok false und Grund (die Seite zeigt den Grund).
@@ -306,6 +306,7 @@ PROTOKOLL_OHNE_SCHLUESSEL = True   # PROTOKOLL_EXPORT_V1: liegt am Motor KEIN Sc
 # Export auch ohne Kopf (nur LAN wie jedes GET) -- gerade dann braucht man das Protokoll; mit Schluessel nur mit dem Schluessel. Rueckweg sed auf False (503).
 KLARTEXT_ZUSTAND = True   # KLARTEXT_ZUSTAND_V1 (MOTOR_V16). Rueckweg: sed -i 's/^KLARTEXT_ZUSTAND = True/KLARTEXT_ZUSTAND = False/' motor/motor.py
 KENNWERTE_APP = True   # KENNWERTE_APP_V1 (MOTOR_V31): aktion kennwerte, GET kennwerte -- Rueckweg sed -i 's/^KENNWERTE_APP = True/KENNWERTE_APP = False/' motor/motor.py
+SCHALTWEG_NEU = True   # SCHALTWEG_NEU_V1 (MOTOR_V33, Zweitpruefer 21.12.2026). Rueckweg: sed -i 's/^SCHALTWEG_NEU = True/SCHALTWEG_NEU = False/' motor/motor.py
 ROLLEN_APP = True   # ROLLEN_APP_V1 (MOTOR_V25, Betreiber 20.12.: nach der Einrichtung einzeln aendern): POST /api/v1/standort aktion rollen; beim Uebernehmen faellt rollen aus dem Overlay (der Entwurf traegt sie). Rueckweg: sed -i 's/^ROLLEN_APP = True/ROLLEN_APP = False/' motor/motor.py
 ERSETZEN_TEST = True   # ERSETZEN_TEST_V1 (MOTOR_V16, ZP M3). Rueckweg: sed -i 's/^ERSETZEN_TEST = True/ERSETZEN_TEST = False/' motor/motor.py
 EINSTELLUNG_ROLLE = True   # EINSTELLUNG_ROLLE_V1 (MOTOR_V16, ZP M2). Rueckweg: sed -i 's/^EINSTELLUNG_ROLLE = True/EINSTELLUNG_ROLLE = False/' motor/motor.py
@@ -375,6 +376,8 @@ RAHMEN_TEST_APP = True   # RAHMEN_APP_V1 (Thread B, nach Paket 24): POST /api/v1
 SCHALT_TEST = True   # SCHALT_TEST_V1 (MOTOR_V32, Paket 39, Nutzer 21.12.: beim Schalt-Test sieht man nicht, was passiert): GET /api/v1/schalt_test[?stellweg=<sw>]
 # und zustand.schalt_tests: je Stellweg der juengste Schalt-Test mit seinen Schritten in Klartext, laufend und danach. Rueckweg: sed -i 's/^SCHALT_TEST = True/SCHALT_TEST = False/' motor/motor.py
 SCHALT_TEST_PFAD = '/api/v1/schalt_test'   # lesend, ohne Schluessel (wie zustand)
+ANZEIGE_APP = True   # ANZEIGE_MODELL_V1 (MOTOR_V34): GET /api/v1/anzeige {anzeige: ANZEIGE_V1 | null, grund} -- basis/anzeige.py am Standort mit Overlay. Rueckweg: sed -i 's/^ANZEIGE_APP = True/ANZEIGE_APP = False/' motor/motor.py
+ANZEIGE_PFAD = '/api/v1/anzeige'   # lesend, ohne Schluessel (wie standort)
 SCHALT_TEST_LESEN_B = 65536                # vom Protokoll eines Tests hoechstens das Ende
 SCHALT_TEST_EIGEN = ('hausakku', 'ladeziel', 'd2')   # die App testet sie selbst (start.py TEST_EIGEN_V1); Protokoll im Kettenheim einrichtung/stellweg_test_<sw>.log
 SCHALT_TEST_EIGEN_S = 16 * 60              # laenger laeuft ein eigener Test nie (start.py TEST_EIGEN_ZEIT_S 900): danach gilt er als abgebrochen
@@ -458,6 +461,8 @@ def geraet_basis(e, k, heim):
             return n_ if isinstance(n_, str) and n_ else None
         if e.get('art') in ('akku', 'wp'):   # AKKU_BASIS_ZUSTAND_V1, WP_WAECHTER_V1: je eigene Entity ihr Grundwert (Kanal basis, sonst akku_basis.json der Ablage)
             return akku_basis(e, k, heim)
+        if e.get('art') == 'leistung':   # LEISTUNG_V1: der Schutz stellt einen Leistungssteller auf 0
+            return 0.0
         if e.get('art') != 'zahl':
             return None
         b = k.get('basis') if isinstance(k, dict) else None
@@ -550,7 +555,7 @@ def probe_art(G):   # PROBE_V1: wie basis/treiber_geraet.py probe_art
     z = G.get('ziel') if isinstance(G, dict) and isinstance(G.get('ziel'), dict) else {}
     if sch.get('profil'):
         return 'wp' if z.get('art') == 'speicher' and z.get('regel') in PROBE_WP_REGELN else None
-    if sch.get('art') == 'betriebsart':   # BETRIEBSART_V1: Probe wie am Schalter, Stufe = Betriebsart
+    if sch.get('art') in ('betriebsart', 'leistung'):   # BETRIEBSART_V1: Probe wie am Schalter, Stufe = Betriebsart; LEISTUNG_V1: eine Stufe, kleine Leistung (LS_PROBE_W)
         return 'schalter'
     return sch.get('art') if sch.get('art') in ('schalter', 'zahl') else None
 
@@ -599,7 +604,7 @@ def overlay_lesen(ad):   # STANDORT_APP_V1
         return None, 'anlage_app.json unlesbar (%s)' % type(x).__name__
     if not isinstance(d, dict) or d.get('fassung') != OVERLAY_FASSUNG:
         return None, 'anlage_app.json: Fassung nicht %s' % OVERLAY_FASSUNG
-    for k_, t_ in (('dinge_dazu', list), ('stellwege', dict), ('ziele', dict), ('einstellungen', dict), ('rollen', dict), ('kennwerte', dict)):   # ROLLEN_APP_V1: rollen; KENNWERTE_APP_V1
+    for k_, t_ in (('dinge_dazu', list), ('stellwege', dict), ('ziele', dict), ('einstellungen', dict), ('rollen', dict), ('kennwerte', dict), ('normierung', dict)):   # ROLLEN_NORM_V1: normierung; ROLLEN_APP_V1: rollen; KENNWERTE_APP_V1
         if k_ in d and not isinstance(d[k_], t_):
             return None, 'anlage_app.json: %s hat die falsche Form' % k_
     return d, ''
@@ -2431,8 +2436,8 @@ class Motor:
                            'stellt_hier': dict(k['stellt_hier']) if isinstance(k, dict) and isinstance(k.get('stellt_hier'), dict) else {},   # RUECKZUG_V1, STELLT_HIER_ALT_V1
                            'zeuge': k.get('zeuge') if isinstance(k, dict) and isinstance(k.get('zeuge'), dict) else None,
                            'stand': stand, 'alter_s': alter, 'basis': geraet_basis(e, k, self.steller_home) if isinstance(k, dict) else None}   # BASIS_ZUSTAND_V1
-                if e.get('art') == 'wp':   # WP_WAECHTER_V1: nur die Waermepumpe ueber Griffe traegt art (sonst byte-gleich) -- die Integration erkennt daran ihre Soll-Entities
-                    out[sw]['art'] = 'wp'
+                if e.get('art') in ('wp', 'leistung'):   # WP_WAECHTER_V1: nur die Waermepumpe ueber Griffe und die stufenlose Leistung (LEISTUNG_V1) tragen art (sonst byte-gleich) -- die Integration erkennt daran, wie sie zuruecknimmt
+                    out[sw]['art'] = e['art']
                 if GERAETE_FOLGE:   # GERAETE_FOLGE_V1 (V14)
                     out[sw].update(profil=e.get('profil') if isinstance(e.get('profil'), str) else None, folge=geraet_folge(k), meldung=geraet_meldung(k),
                                    ha_regel=[a_ for a_ in (e.get('ha_regel') or []) if isinstance(a_, str)],   # PROFIL_SCHUTZ_FELDER_V1
@@ -2667,12 +2672,26 @@ class Motor:
                 ein_ = [v_ for v_ in R_.values() if isinstance(v_, str)]
                 if len(ein_) != len(set(ein_)):
                     return 400, {'ok': False, 'befund': 'dieselbe Entity zweimal', 'grund': 'dieselbe Entity f\u00fcr zwei Messwerte -- nichts geschrieben'}
-                neu.setdefault('rollen', {})
+                NF_ = body.get('normierung', {})   # ROLLEN_NORM_V1: die Form je Rolle, deren Entity anders misst (kW, Wh, Hz, Summe, Paar); ohne = die Entity selbst
+                if not isinstance(NF_, dict) or set(NF_) - set(R_) or not all(isinstance(f_, dict) and len(json.dumps(f_)) <= 4000 for f_ in NF_.values()):
+                    return 400, {'ok': False, 'fehler': 'normierung ({rolle: form}, nur zu den genannten Rollen) hat die falsche Form'}
+                if any(f_.get(x_) is not None and not isinstance(f_[x_], list) for f_ in NF_.values() for x_ in ('paar', 'summe')):
+                    return 400, {'ok': False, 'fehler': 'normierung: paar und summe sind Listen'}
+                q_ = [x_ for k_, v_ in R_.items() for x_ in ([NF_[k_]['quelle']] if isinstance(NF_.get(k_), dict) and isinstance(NF_[k_].get('quelle'), str) else
+                                                             list(NF_[k_].get('paar') or NF_[k_].get('summe') or ()) if isinstance(NF_.get(k_), dict) else [v_] if isinstance(v_, str) else [])]
+                if len(q_) != len(set(map(str, q_))):   # auch hinter einer Umrechnung nie zweimal derselbe Zaehler
+                    return 400, {'ok': False, 'befund': 'dieselbe Entity zweimal', 'grund': 'dieselbe Entity f\u00fcr zwei Messwerte -- nichts geschrieben'}
+                neu.setdefault('rollen', {}); neu.setdefault('normierung', {})
                 for k_, v_ in R_.items():
+                    neu['normierung'].pop(k_, None)
                     if v_ is None:
                         neu['rollen'].pop(k_, None)
                     else:
                         neu['rollen'][k_] = v_
+                        if k_ in NF_:
+                            neu['normierung'][k_] = NF_[k_]
+                if not neu['normierung']:
+                    neu.pop('normierung')
                 if not neu['rollen']:
                     neu.pop('rollen')
             elif aktion == 'kennwerte':   # KENNWERTE_APP_V1: {platz: {kennwert: Zahl | null}} -- null = zurueck auf die Basis; Bereich prueft merge_app (Befund = nichts geschrieben)
@@ -2725,6 +2744,18 @@ class Motor:
                 return 500, {'ok': False, 'fehler': 'Pr\u00fcfung gescheitert: %s' % str(x)[:160]}
             if bef:
                 return 400, {'ok': False, 'befunde': bef[:20], 'befund': '; '.join(bef[:20])[:1000], 'grund': 'neuer Befund -- nichts geschrieben'}
+            if aktion == 'rollen' and SCHALTWEG_NEU:   # SCHALTWEG_NEU_V1: ein Stellglied an einem Stellweg, den hier bisher niemand stellt, naehme ihn ohne Probe in Betrieb
+                try:
+                    m_alt_ = A.merge_app(basis, A.overlay_bytes(alt) if hasattr(A, 'overlay_bytes') else alt)[0] if alt is not None else basis
+                    P_ = self._pruef_instanz(A)
+                    with self.lock:
+                        s0_, s1_ = P_.steller_mit(m_alt_, kat=K_), P_.steller_mit(merged, kat=K_)
+                except Exception as x:   # noqa: BLE001 -- fail-safe: unklar, wer danach stellt -> nichts schreiben
+                    return 500, {'ok': False, 'fehler': 'Pr\u00fcfung gescheitert: %s' % str(x)[:160]}
+                neu_sw = [n_ for n_, w_ in sorted(s1_.items()) if w_ not in (None, 'niemand') and s0_.get(n_) in (None, 'niemand')]
+                if neu_sw:
+                    return 400, {'ok': False, 'befund': 'neuer Stellweg %s' % ', '.join(neu_sw)[:200], 'grund': 'Damit k\u00e4me ein neuer Schaltweg dazu (%s). Bitte \u00fcber \u201eNeu konfigurieren\u201c einrichten. '
+                                 'Dort schaltet er erst, wenn seine Probe bestanden ist.' % ', '.join(self._geraete_namen(K_, merged, neu_sw)[:4])}
             if aktion == 'geraet_uebernehmen' and ersetzt and ERSETZEN_TEST:   # ERSETZEN_TEST_V1 (M3): der alte Test gilt nicht fuer das neue Geraet
                 try:
                     self._tests_wegraeumen(sw, von)
@@ -2944,7 +2975,7 @@ class Motor:
             ov_rollen = ROLLEN_APP and aktion == 'uebernehmen' and isinstance(alt_ov, dict) and 'rollen' in alt_ov   # ROLLEN_APP_V1: der Entwurf traegt sie
             n_rv = len(alt_ov.get('rollen') or {}) if ROLLEN_APP and aktion in ('uebernehmen', 'zeigen') and isinstance(alt_ov, dict) and isinstance(alt_ov.get('rollen'), dict) else 0   # ROLLEN_APP_V2: so viele Tausche gelten danach nicht mehr
             if ov_rollen:
-                alt_ov = {k_: v_ for k_, v_ in alt_ov.items() if k_ != 'rollen'}
+                alt_ov = {k_: v_ for k_, v_ in alt_ov.items() if k_ not in ('rollen', 'normierung')}   # ROLLEN_NORM_V1: die Form gehoert zur Rolle
             KAT = A.katalog()
             P = self._pruef_instanz(A)
             scharf_ = self._aktiv_scharf(A, P, KAT, basis, scharf_lesen(self.ort))
@@ -3203,8 +3234,11 @@ class Motor:
                 KS_ = A.katalog().get('stellwege') or {}
                 out['steller'] = {n_: w_ for n_, w_ in sorted((st_ or {}).items()) if n_ in KS_ and isinstance(w_, str)}
                 out['bausteine'] = {n_: v_ for n_, v_ in sorted((M_.get('bausteine') or {}).items()) if isinstance(v_, bool)} if isinstance(M_.get('bausteine'), dict) else {}
+                out['normierung'] = M_['normierung'] if isinstance(M_.get('normierung'), dict) else {}   # ROLLEN_NORM_V1 (MOTOR_V33): die Quellen hinter umgerechneten Werten
+                out['fehlt_hier'] = [k_ for k_ in M_.get('fehlt_hier') or [] if isinstance(k_, str)] if isinstance(M_.get('fehlt_hier'), list) else []   # FEHLT_HIER_V1 (MOTOR_V33): was es hier nicht gibt
+                out['antworten'] = {k_: v_ for k_, v_ in sorted(M_['antworten'].items()) if isinstance(k_, str) and isinstance(v_, str)} if isinstance(M_.get('antworten'), dict) else {}   # ANTWORTEN_V1 (MOTOR_V33): die Antworten der Einrichtung
             except Exception as x:   # noqa: BLE001 -- ohne kennwerte (nie {}: "Angaben zum Haus" zeigte sonst alles als leer)
-                for k_ in ('kennwerte', 'steller', 'bausteine'):
+                for k_ in ('kennwerte', 'steller', 'bausteine', 'normierung', 'fehlt_hier', 'antworten'):
                     out.pop(k_, None)
                 out['fehler'] = 'kennwerte: %s' % str(x)[:120]
         if g_:
@@ -3322,6 +3356,27 @@ class Motor:
         if not isinstance(e, dict) or e.get('phase') not in TEST_PHASEN:
             return {'phase': 'keiner', 'stand': None, 'grund': None}
         return {'phase': e['phase'], 'stand': e.get('stand'), 'grund': e.get('grund')}
+
+    def anzeige_modell(self):   # ANZEIGE_MODELL_V1: GET /api/v1/anzeige
+        """-> {anzeige: das Modell ANZEIGE_V1 des Standorts, der gerade gilt | None, grund: Klartext | None}, dazu fehler: True, wenn es eins gaebe, es aber
+        nicht zu bilden ist (die Integration behaelt dann das letzte). Vor dem Uebernehmen keins: der Pruefstandort der App
+        ist erfunden und saehe wie die eigene Anlage aus. Wirft nie."""
+        b = self._basis_holen()
+        if b is None:
+            return {'anzeige': None, 'grund': self.basis_fehler, 'fehler': True}
+        if self._am_pruefstandort():
+            return {'anzeige': None, 'grund': 'noch keine Anlage \u00fcbernommen'}
+        try:
+            try:
+                from basis import anzeige as AZ
+            except ImportError:
+                w_ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                if w_ not in sys.path:
+                    sys.path.append(w_)
+                from basis import anzeige as AZ
+            return {'anzeige': AZ.bilden(b[0]), 'grund': None}
+        except Exception as x:   # noqa: BLE001
+            return {'anzeige': None, 'grund': 'Anzeige-Modell nicht gebildet (%s: %s)' % (type(x).__name__, str(x)[:120]), 'fehler': True}
 
     def _schalt_modul(self):   # SCHALT_TEST_V1: basis/schalt_anzeige.py wie basis/geraete_tabelle.py geladen
         try:
@@ -3932,7 +3987,7 @@ class Motor:
             if art is None:
                 return 400, {'ok': False, 'fehler': 'Ger\u00e4t %s kennt keine Probe (Art)' % e.get('id')}
             dauer, stufe, delta, trotz = body.get('dauer_min'), body.get('stufe'), body.get('delta'), body.get('trotz_sperre', False)
-            nk = len((G.get('schalten') or {}).get('stufen') or []) if (G.get('schalten') or {}).get('art') == 'betriebsart' else len((G.get('schalten') or {}).get('kontakte') or [])   # BETRIEBSART_V1
+            nk = len((G.get('schalten') or {}).get('stufen') or []) if (G.get('schalten') or {}).get('art') == 'betriebsart' else 1 if (G.get('schalten') or {}).get('art') == 'leistung' else len((G.get('schalten') or {}).get('kontakte') or [])   # BETRIEBSART_V1, LEISTUNG_V1
             if not isinstance(dauer, int) or isinstance(dauer, bool) or not 1 <= dauer <= PROBE_DAUER_MAX_MIN:
                 return 400, {'ok': False, 'fehler': 'dauer_min ganze Zahl 1..%d' % PROBE_DAUER_MAX_MIN}
             if stufe is not None and (art != 'schalter' or not isinstance(stufe, int) or isinstance(stufe, bool) or not 1 <= stufe <= nk):
@@ -4401,6 +4456,8 @@ class Motor:
                         d = dict(basis, **waechter_lesen(motor.home, motor.uhr()))
                     elif STANDORT_APP and u.path == STANDORT_PFAD:   # STANDORT_APP_V1 (V16)
                         d = dict(basis, **motor.standort_lesen())
+                    elif ANZEIGE_APP and u.path == ANZEIGE_PFAD:   # ANZEIGE_MODELL_V1
+                        d = dict(basis, **motor.anzeige_modell())
                     elif u.path == '/api/v1/stuetze':   # STUETZE_V1
                         code, s_, _i = motor.stuetze_sicher()
                         if code != 200:
@@ -6444,6 +6501,7 @@ def selbsttest_geraete_zustand(ck, tmp):   # GERAETE_ZUSTAND_V1, GERAETE_SCHARF_
            'basis: Waermepumpe ueber Griffe wie der Akku -- je eigene Entity, sonst akku_basis.json (WP_WAECHTER_V1)')
         os.remove(os.path.join(bo, 'akku_basis.json'))
         ck(geraet_basis(dict(EZ, art='betriebsart', normal='eco'), {}, bh) == 'eco' and geraet_basis(dict(EZ, art='betriebsart', normal=None), {}, bh) is None, 'basis: Betriebsart -> Name der Normal-Betriebsart (BETRIEBSART_V1)')
+        ck(geraet_basis(dict(EZ, art='leistung'), {}, bh) == 0.0, 'basis: Leistungssteller -> 0 (LEISTUNG_V1)')
         os.remove(os.path.join(bo, 'basis.json'))
         json.dump({'basis': 25}, open(os.path.join(bh, 'ziel.json'), 'w'))
         os.symlink(os.path.join(bh, 'ziel.json'), os.path.join(bo, 'basis.json'))
@@ -6676,7 +6734,7 @@ def selbsttest_probe(ck, tmp):   # PROBE_V1 (MOTOR_V15)
             ck(pr(stellweg='heizkurve', dauer_min=4, delta=d_)[0] == 400, 'PROBE_V1 Zahl delta %r -> 400' % (d_,))
         ck(pr(stellweg='heizkurve', dauer_min=4, stufe=1)[0] == 400, 'PROBE_V1 stufe an der Zahl -> 400')
         ck(pr(stellweg='heizkurve', dauer_min=4, delta=-20)[0] == 200 and datei()['stellwege']['heizkurve']['delta'] == -20, 'PROBE_V1 Zahl delta -20 -> 200')
-        ck(probe_art(dict(G_W, ziel={'art': 'speicher', 'regel': 'unbekannt_v9'})) is None and probe_art(G_W) == 'wp' and probe_art(G_H) == 'zahl'
+        ck(probe_art(dict(G_W, ziel={'art': 'speicher', 'regel': 'unbekannt_v9'})) is None and probe_art(G_W) == 'wp' and probe_art(G_H) == 'zahl' and probe_art({'schalten': {'art': 'leistung'}}) == 'schalter'
            and probe_art(G_E) is None and probe_art({'schalten': {'art': 'betriebsart', 'stufen': [{'id': 'a', 'wert': 'x'}]}}) == 'schalter', 'PROBE_V1 Art: WP nur mit bekannter Regel, Empfehlung keine, Betriebsart wie Schalter')
         ck(pr(stellweg='ding_bad', dauer_min=3)[0] == 409, 'PROBE_V1 zwei Kontakte, nicht scharf -> 409 (Reihenfolge: Werte vor scharf egal, scharf gilt)')
         st, a_ = pr(stellweg='sg_ready', dauer_min=50)
@@ -7051,7 +7109,7 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
     import http.client
     import importlib.util
     import secrets
-    global UEBERNAHME_APP, ROLLEN_APP, KENNWERTE_APP
+    global UEBERNAHME_APP, ROLLEN_APP, KENNWERTE_APP, SCHALTWEG_NEU, ANZEIGE_APP
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     qa, qu, qk = (os.path.join(root, 'basis', 'anlage.py'), os.path.join(root, 'basis', 'uebernahme.py'), os.path.join(root, 'anlage', 'katalog.json'))
     if not all(os.path.isfile(x_) for x_ in (qa, qu, qk)):
@@ -7104,9 +7162,17 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
             c.close()
             return out
         lesen = lambda p_: open(p_, 'rb').read() if os.path.exists(p_) else None
+
+        def modell():   # ANZEIGE_MODELL_V1: GET /api/v1/anzeige -> (Status, Antwort, {Ding: {Feld: Entity}})
+            c = http.client.HTTPConnection('127.0.0.1', port, timeout=30)
+            c.request('GET', ANZEIGE_PFAD)
+            r_ = c.getresponse(); d_ = json.loads(r_.read().decode('utf-8')); c.close()
+            return r_.status, d_, {x_['id']: {f_: w_.get('entity_id') for f_, w_ in x_['rollen'].items()} for x_ in (d_.get('anzeige') or {}).get('dinge') or []}
         st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'uebernehmen', 'entwurf': SE})
         ck(st == 409 and lesen(pb) is None and lesen(pa) == PB, 'UEBERNAHME_APP_V1 ohne anlage_basis.json (Rechner) -> 409, nichts geschrieben (%s %s)' % (st, a_.get('grund')))
         open(pb, 'wb').write(PB)
+        st, a_, _d = modell()
+        ck(st == 200 and a_.get('anzeige') is None and '\u00fcbernommen' in str(a_.get('grund')), 'ANZEIGE_MODELL_V1 am Pruefstandort: kein Modell, mit Grund (nie eine erfundene Anlage) (%s %s)' % (st, a_))
         st, a_ = post(STANDORT_PFAD, {'aktion': 'ziele', 'ziele': {'optimierung': 'netz'}})
         ck(st == 409 and 'Pr\u00fcfstandort' in str(a_.get('grund')) and not os.path.exists(os.path.join(an, OVERLAY_DATEI)), 'UEBERNAHME_APP_V1 am Pruefstandort: anderer POST -> 409 (%s %s)' % (st, a_))
         st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'uebernehmen', 'entwurf': SE}, kopf=False)
@@ -7177,6 +7243,20 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
            'UEBERNAHME_APP_V1 nach dem Uebernehmen: bis zum Neustart 409, danach kein Pruefstandort mehr, die anderen Pfade wie bisher (%s)' % (st_n,))
         st, a_ = post(UEBERNEHMEN_PFAD, {'aktion': 'uebernehmen', 'entwurf': SE})
         ck(st == 200 and a_.get('geschrieben') is False and a_.get('grund') == 'schon so' and len(os.listdir(sd)) == 1, 'UEBERNAHME_APP_V1 derselbe Entwurf noch einmal -> schon so, keine neue Sicherung (%s %s)' % (st, a_.get('grund')))
+        st, a_, d_ = modell()
+        ck(st == 200 and a_.get('grund') is None and a_['anzeige']['version'] == 'ANZEIGE_V1' and d_ == {'netz': {'w': 'sensor.haus_netz_w'}, 'dose': {'w': 'sensor.dose_w'}}
+           and {'von': 'netz', 'nach': 'hausnetz', 'seite': 'strom', 'feld': 'w', 'beide_richtungen': True} in a_['anzeige']['kanten'],
+           'ANZEIGE_MODELL_V1 nach dem Uebernehmen: das Modell des eigenen Hauses, ohne Schluessel lesbar (%s %s)' % (st, d_ or a_))
+        ANZEIGE_APP = False
+        st = modell()[0]; ANZEIGE_APP = True
+        ck(st == 404, 'ANZEIGE_MODELL_V1 Schalter aus -> 404 wie MOTOR_V33 (%s)' % st)
+        from basis import anzeige as AZ_
+        bi_, AZ_.bilden = AZ_.bilden, lambda *_a: {}['weg']
+        try:
+            st, a_, _d = modell()
+        finally:
+            AZ_.bilden = bi_
+        ck(st == 200 and a_.get('anzeige') is None and a_.get('fehler') is True and 'nicht gebildet' in str(a_.get('grund')) and 'fehler' not in modell()[1], 'ANZEIGE_MODELL_V1 nicht zu bilden -> fehler, nie als kein Modell (%s %s)' % (st, a_))
         # ROLLEN_APP_V1 (MOTOR_V25): eine Rolle einzeln tauschen, ohne Neustart; Uebernehmen nimmt rollen aus dem Overlay
         opf = os.path.join(an, OVERLAY_DATEI)
         st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'netz.w': 'sensor.tausch_netz_w'}})
@@ -7184,6 +7264,7 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
         ck(st == 200 and next(d_ for d_ in ga_['dinge'] if d_.get('id') == 'netz')['rollen']['w'] == 'sensor.tausch_netz_w' and lesen(pb) == nb
            and json.load(open(opf, encoding='utf-8')).get('rollen') == {'netz.w': 'sensor.tausch_netz_w'} and m.neustart_noetig is False,
            'ROLLEN_APP_V1 rollen -> 200, anlage.json mit der neuen Entity, Basis unveraendert, kein Neustart (%s %s)' % (st, a_))
+        ck(modell()[2].get('netz') == {'w': 'sensor.tausch_netz_w'}, 'ANZEIGE_MODELL_V1 nach dem Tausch traegt das Modell die neue Entity (Overlay)')
         for b_, c_, w_ in (({'aktion': 'rollen', 'rollen': {'netz.w': 'kein punkt'}}, 400, 'Befund'), ({'aktion': 'rollen', 'rollen': {'gibt.es_nicht': 'sensor.a'}}, 400, 'Befund'),
                            ({'aktion': 'rollen', 'rollen': {}}, 400, 'fehlt'), ({'aktion': 'rollen', 'rollen': ['netz.w']}, 400, 'fehlt')):
             vo_ = lesen(opf); st, a_ = post(STANDORT_PFAD, b_)
@@ -7212,6 +7293,49 @@ def selbsttest_uebernahme(ck, tmp):   # MOTOR_V20 UEBERNAHME_APP_V1: mit dem ech
                 ck(st == 400 and lesen(opf) == vo_, 'ROLLEN_APP_V2 %s -> 400, nichts geschrieben (%s %s)' % (w_, st, str(a_)[:120]))
             ad_ = [(d_.get('id'), f_, w_) for d_ in json.load(open(pa, encoding='utf-8'))['dinge'] for f_, w_ in (d_.get('rollen') or {}).items()
                    if isinstance(w_, str) and d_.get('id') != 'netz']
+            # ROLLEN_NORM_V1: die Form geht mit der Entity, ohne Form faellt die alte weg; fremde Rolle oder keine Form -> 400
+            st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'netz.w': 'sensor.zwei_kw'}, 'normierung': {'netz.w': {'quelle': 'sensor.zwei_kw'}}})
+            ga_ = json.load(open(pa, encoding='utf-8'))
+            ck(st == 200 and next(d_ for d_ in ga_['dinge'] if d_.get('id') == 'netz')['rollen']['w'] == 'sensor.es_norm_netz_w' and ga_.get('normierung') == {'netz.w': {'quelle': 'sensor.zwei_kw'}}
+               and json.load(open(opf, encoding='utf-8')).get('normierung') == {'netz.w': {'quelle': 'sensor.zwei_kw'}} and lesen(pb) == nb, 'ROLLEN_NORM_V1 kW-Sensor mit Form -> 200, die Anlage liest die umgerechnete Entity (%s %s)' % (st, str(a_)[:160]))
+            vn_ = lesen(opf)
+            for n_, w_ in (({'pv.w': {'quelle': 'sensor.zwei_kw'}}, 'fremde Rolle'), (['netz.w'], 'Liste'), ({'netz.w': 'x'}, 'keine Form'), ({'netz.w': {'quelle': 'sensor.anders'}}, 'andere Entity'), ({'netz.w': {'paar': 7}}, 'paar keine Liste')):
+                st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'netz.w': 'sensor.zwei_kw'}, 'normierung': n_})
+                ck(st == 400 and lesen(opf) == vn_, 'ROLLEN_NORM_V1 %s -> 400, nichts geschrieben (%s %s)' % (w_, st, str(a_)[:120]))
+            st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'netz.w': 'sensor.tausch_netz_w'}})
+            ga_ = json.load(open(pa, encoding='utf-8'))
+            ck(st == 200 and 'normierung' not in json.load(open(opf, encoding='utf-8')) and not ga_.get('normierung') and lesen(opf) == vo_, 'ROLLEN_NORM_V1 zurueck auf einen W-Sensor -> die Form ist weg (%s %s)' % (st, str(a_)[:160]))
+            # SCHALTWEG_NEU_V1 (Zweitpruefer 21.12.2026): dieselbe Entity auch hinter zwei Formen nie doppelt; ein Stellglied, das einen Schaltweg erst schafft, kommt nicht am Test vorbei
+            st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'netz.w': 'sensor.zwei_w', 'akku.w': 'sensor.drei_w'}, 'normierung': {'netz.w': {'paar': ['sensor.zwei_w', 'sensor.drei_w']}}})
+            ck(st == 400 and lesen(opf) == vo_ and a_.get('befund') == 'dieselbe Entity zweimal', 'SCHALTWEG_NEU_V1 dieselbe Entity hinter einer Form und einzeln -> 400, nichts geschrieben (%s %s)' % (st, str(a_)[:120]))
+            alt_a_, alt_b_ = lesen(pa), lesen(pb)
+            Sw_ = json.loads(alt_b_.decode('utf-8'))
+            Sw_['dinge'] += [{'id': 'haus', 'art': 'waermespeicher', 'platz': 'haus', 'text': 'Haus', 'kennwerte': {}, 'rollen': {'raum_c': 'sensor.w_raum'}},
+                             {'id': 'waermepumpe', 'art': 'waermeerzeuger', 'platz': 'waermepumpe', 'text': 'WP', 'kennwerte': {'speicher': 'haus'}, 'rollen': {'laeuft': 'binary_sensor.w_an'}}]
+            Sw_['fehlt_hier'] = ['haus.mittel_c', 'hk.kurve_a', 'hk.kurve_b', 'hk.mischer_soll_c', 'hk.schieber', 'hk.vorlauf_max_c', 'wp.sg4']
+            for n_ in ('sg_ready', 'heizkurve'):   # in der Basis steht fuer sie kein Merker: der Mensch hatte sie nicht
+                (Sw_.get('nicht_scharf') or {}).pop(n_, None)
+            Swb_ = (json.dumps(Sw_, ensure_ascii=False, indent=1) + '\n').encode('utf-8')
+            try:
+                open(pb, 'wb').write(Swb_)
+                st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'haus.eg_c': 'sensor.w_raum2'}})
+                ck(st == 200, 'SCHALTWEG_NEU_V1 ein Messwert an diesem Standort geht (%s %s)' % (st, str(a_)[:200]))
+                vs_, va_ = lesen(opf), lesen(pa)
+                st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'wp.sg4': 'switch.w_kontakt'}})
+                ck(st == 400 and str(a_.get('befund')).startswith('neuer Stellweg sg_ready') and 'Neu konfigurieren' in str(a_.get('grund')) and 'sg_ready' not in str(a_.get('grund')) and lesen(opf) == vs_ and lesen(pa) == va_,
+                   'SCHALTWEG_NEU_V1 der Kontakt der Waermepumpe, die hier niemand stellt -> 400 mit Weg im Klartext, nichts geschrieben (%s %s)' % (st, str(a_)[:240]))
+                SCHALTWEG_NEU = False
+                st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'wp.sg4': 'switch.w_kontakt'}})
+                SCHALTWEG_NEU = True
+                ck(st == 200, 'SCHALTWEG_NEU_V1 Rueckweg: Schalter aus -> wie bisher (%s %s)' % (st, str(a_)[:160]))
+                st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'wp.sg4': 'switch.w_kontakt2'}})
+                ck(st == 200 and next(d_ for d_ in json.load(open(pa, encoding='utf-8'))['dinge'] if d_.get('id') == 'waermepumpe')['rollen'].get('freigabe') == 'switch.w_kontakt2',
+                   'SCHALTWEG_NEU_V1 am bestehenden Schaltweg laesst sich der Kontakt tauschen (%s %s)' % (st, str(a_)[:160]))
+            finally:
+                SCHALTWEG_NEU = True
+                open(pb, 'wb').write(alt_b_); open(pa, 'wb').write(alt_a_)
+                open(opf, 'wb').write(vo_) if vo_ is not None else (os.remove(opf) if os.path.exists(opf) else None)
+                A.neu_laden()
             if ad_:
                 st, a_ = post(STANDORT_PFAD, {'aktion': 'rollen', 'rollen': {'netz.w': ad_[0][2]}})
                 ck(st == 400 and lesen(opf) == vo_ and 'dieselbe Entity' in str(a_.get('befund')), 'ROLLEN_APP_V2 Entity eines anderen Messwerts -> 400 (Befund von merge_app) (%s %s)' % (st, str(a_)[:120]))
@@ -8259,6 +8383,10 @@ MUTANTEN = [
     ("                and os.path.exists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK')):   # wie marker", "                and os.path.lexists(os.path.join(self.steller_home, 'treiber', n, 'SCHARF_OK')):   # wie marker", 'RAHMEN_STELLT_V1: toter Verweis zaehlt nicht'),
     ("        if RAHMEN_STELLT and isinstance(sws, dict) and n not in sws and self._evcc_rahmen(n) \\\n", "        if False and isinstance(sws, dict) and n not in sws and self._evcc_rahmen(n) \\\n", 'RAHMEN_STELLT_V1: Marker zaehlt als scharf'),
     ("isinstance(sws, dict) and n not in sws and self._evcc_rahmen(n)", "isinstance(sws, dict) and self._evcc_rahmen(n)", 'RAHMEN_STELLT_V1: ein Eintrag von Hand gilt'),
+    # SCHALTWEG_NEU_V1 (MOTOR_V33)
+    ("                if neu_sw:\n", "                if False:\n", 'SCHALTWEG_NEU_V1: ein neuer Schaltweg geht nur ueber Neu konfigurieren'),
+    ("if w_ not in (None, 'niemand') and s0_.get(n_) in (None, 'niemand')]", "if w_ not in (None, 'niemand')]", 'SCHALTWEG_NEU_V1: am bestehenden Schaltweg geht der Tausch'),
+    ("                if len(q_) != len(set(map(str, q_))):", "                if False:", 'SCHALTWEG_NEU_V1: dieselbe Entity hinter einer Form'),
     # GERAETE_ZUSTAND_V1 / GERAETE_SCHARF_V1 (MOTOR_V13): je Regel kaputt -> --selbsttest rot (Lauf: --mutanten)
     ("**({'akku': WMELDE_AKKU} if AKKU_BASIS_ZUSTAND and akku_ == WMELDE_AKKU else {})", "**({'akku': WMELDE_AKKU} if AKKU_BASIS_ZUSTAND else {})", 'AKKU_WAECHTER_V1: akku nur mit der Meldung der Integration'),
     ("        r = {x: _akku_wert(b.get(x)) for x in ents if x in b}", "        r = {x: _akku_wert(b.get(x)) for x in b}", 'AKKU_BASIS_ZUSTAND_V1: nur die Entities des Geraets'),
@@ -8267,6 +8395,7 @@ MUTANTEN = [
     ("**({'wp': WMELDE_WP} if AKKU_BASIS_ZUSTAND and wp_ == WMELDE_WP else {})", "**({'wp': WMELDE_WP} if AKKU_BASIS_ZUSTAND else {})", 'WP_WAECHTER_V1: wp nur mit der Meldung der Integration'),
     ("    if isinstance(x, str) and 1 <= len(x) <= 255 and not any(ord(c) < 32 or ord(c) == 127 for c in x):", "    if isinstance(x, str):", 'AKKU_BASIS_ZUSTAND_V1: Text ohne Steuerzeichen'),
     ("d.get('fassung') == 'AKKU_BASIS_V1' and isinstance(d.get('basis'), dict) else None", "isinstance(d.get('basis'), dict) and False else None", 'AKKU_BASIS_ZUSTAND_V1: Ablage akku_basis.json'),
+    ("        if e.get('art') == 'leistung':   # LEISTUNG_V1", "        if False:   # LEISTUNG_V1", 'LEISTUNG_V1: Schutz stellt auf 0'),
     ("        if e.get('art') != 'zahl':\n            return None", "        if False:\n            return None", 'BASIS_ZUSTAND_V1: basis nur fuer Zahl-Geraete'),
     ("            if not (ERNEUERN_FENSTER[0] <= time.localtime(jetzt).tm_hour < ERNEUERN_FENSTER[1]):", "            if False:", 'V21: Erneuern nur im Fenster'),
     ("                if best is not None and jetzt - best[0] < ERNEUERN_AB_TAGE * 86400:\n                    continue", "                if best is not None and jetzt - best[0] < 0:\n                    continue", 'V21: Erneuern erst ab 21 Tagen'),
@@ -8345,6 +8474,11 @@ MUTANTEN = [
     # MOTOR_V16 Nachbesserung ZP: ERSETZEN_TEST_V1, ENTFERNEN_RUECKZUG_V1, EINSTELLUNG_ROLLE_V1, STANDORT_LAGE_ZUSTAND_V1, ANMELDUNG_ABLAUF_V1
     ("            if aktion == 'geraet_uebernehmen' and ersetzt and ERSETZEN_TEST:", "            if False:", 'ZP M3: Ersetzen verwirft die Berichte des Tests'),
     ("        if UEBERNAHME_APP and pfad != '/api/v1/not_aus' and self._am_pruefstandort():", "        if False:", 'V20: am Pruefstandort nur Uebernehmen'),
+    ("        if self._am_pruefstandort():\n            return {'anzeige': None", "        if False:\n            return {'anzeige': None", 'V34: der Pruefstandort hat kein Anzeige-Modell'),
+    ("            return {'anzeige': AZ.bilden(b[0]), 'grund': None}", "            return {'anzeige': AZ.bilden(self.basis[0]) if self.basis_stand is None else {}, 'grund': None}", 'V34: das Modell des Standorts, nicht leer'),
+    ("str(x)[:120]), 'fehler': True}", "str(x)[:120])}", 'V34: ein Fehler am Modell heisst fehler'),
+    ("for x_ in ('paar', 'summe')):", "for x_ in ()):", 'V34: paar und summe sind Listen'),
+    ("elif ANZEIGE_APP and u.path == ANZEIGE_PFAD:", "elif u.path == ANZEIGE_PFAD:", 'V34: Schalter aus -> 404'),
     ("        g_r = self._rechner_da()\n", "        g_r = None\n", 'V20: mit Rechner verweigert'),
     ("            if aktion != 'zeigen' and scharf_:", "            if False:", 'V20: nie bei scharfem Stellweg'),
     ("            if bef:\n                return 400, dict(aw, ok=False, befund=", "            if False:\n                return 400, dict(aw, ok=False, befund=", 'V20: Befund am Ergebnis -> nichts geschrieben'),

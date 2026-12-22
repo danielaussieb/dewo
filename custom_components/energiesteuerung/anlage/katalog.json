@@ -1,5 +1,5 @@
 {
- "version": "ANLAGE_KATALOG_V50",
+ "version": "ANLAGE_KATALOG_V51",
  "hinweis": "BEREINIGT_V1 (01.12.2026): Texte ohne Ort und Person . E1 (OPTIMIEREN 4 Schritt 3): rolle = je Standort zuordnen (anlage.json), darf fehlen nur mit pflicht false; eigen = Regler und Ausgaben mit festem Namen; ableitung = heute HA-Vorlage, wandert mit E5 in den Rechner . E2 (V106): bausteine = Teile, die ein Standort haben kann oder nicht (anlage.json bausteine true/false); ihre Rollen sind dann Pflicht bzw. bleiben leer . V3 (byd v1.15, ROLLEN_BM_V1): die Rollen des byd-Managers; die evcc-Lesungen gehoeren zum Baustein auto . V4 (e0911h): Rollen von EcoFlow- und Deckel-Manager . V6 (w0911): Rollen des W\u00e4rmeplans (waermefelder.py) . V7 (Nacht 10.11., e1011a-g): Rollen von zeitreihe, modell, wp_laeufe, poll_guard, deckel_zeuge, kaelte_voraus, platte, gen24_*, zeitstrahl (takt nutzt vorhandene) . V8 (10.11., e1011k, E3 Stufe 1): auto.w in kW wie evcc liefert und alle Leser rechnen (byd x 1000, zeitstrahl, vt_03 kw) . V9 (10.11., e1011l, E3 Stufe 2 und OPTIMIEREN 4 (b)/(c)): ohne_wert (die Quelle liefert nur zeitweise: Wallbox ohne Ladung, die schlafende Delta 2, Wechselrichter-Zaehler nachts), bereich [min, max] und die fehlenden Einheiten aus der Messung 10.11.; Listen-Rollen (liste: true) fuer die PV-Zaehler und die Prognose je Dach; adressen (Geraete-Basis-URL je Standort) und ziele (Vorgabe netz_fuer_wp nie); wp.bilanz_rest_kwh entfaellt, regler.byd_ladefaktor traegt entfaellt (Div. 350: beide Helfer gibt es in HA nicht mehr, den Ladefaktor fragen byd und Verteiler noch) . V10 (10.11., e1011p, E3 Stufe 3): klasse {device_class, state_class} und woerter [Begriff, ...] je Rolle -- nur Hinweise fuer die Reihenfolge im Zuordnungs-Vorschlag (basis.anlage.vorschlag), nie Filter, nie Zuordnung; klasse nach der Groesse, wie HA sie vorsieht (auch wo die Entity des Referenzstandorts sie nicht traegt); woerter nur aus dem Text der Rolle, deutsch und englisch, ohne Marke, Ort, Geraetekennung und ohne den Wortlaut einer Integration . V11 (10.11., e1011q): regler.byd_ladefaktor entfaellt ganz (Div. 350 zu: byd v1.18 rechnet mit der Konstante 1,3, der Verteiler V109 fragt ihn nicht mehr) . V12 (10.11., e1011r, E3 Stufe 4): teile {name: {text}} und je Rolle teil -- die Rollen, die ihrem Text nach am selben Anlagenteil gemessen werden (Hausakku, Heizkreis, W\u00e4rmepumpe ...); ein Teil ist eine Frage an den Menschen (welches Ger\u00e4t ist das?), die Antwort kann ein Ger\u00e4t sein oder mehrere; eine Rolle ohne teil ist ihr eigener. Gruppiert nach dem Wortlaut der Rolle, nie danach, wie die Integrationen eines Standorts ihre Ger\u00e4te schneiden (basis.anlage.vorschlag_geraete sortiert die Ger\u00e4te eines Teils erst nach Tatsachen -- wie viele Rollen des Teils ein Ger\u00e4t f\u00fcllen kann --, dann nach den W\u00f6rtern; gemessen am Referenzstandort tragen bei Teilen mit wenigen Rollen die W\u00f6rter die Reihenfolge) . V13 (11.11., Block U1): arten {name: {text, kern, felder: {feld: {einheit, text[, liste][, stellt]}}}} -- ein Standort ist eine Liste von Dingen, jedes Ding hat eine Art; die f\u00fcnf Arten des Kerns (quelle, stromspeicher, waermespeicher, waermeerzeuger, verbraucher) und umgebung (keine Art des Kerns: Messwerte um die Anlage herum). Je Rolle art, platz und feld: was sie misst (feld) an welcher Art von Ding, geschnitten nach dem Wortlaut der Rolle, nie nach dem Ger\u00e4t, das sie an einem Standort liefert. plaetze {name: {art, text}} -- die festen Pl\u00e4tze des heutigen Rechners: seine Schl\u00fcssel (akku.soc, d2.soc, hk.pumpe) fragen je genau ein Ding; ein Ding am Standort (anlage.json dinge) nennt seinen Platz, daraus bildet basis.anlage die Zuordnung. Die Pl\u00e4tze tragen noch den Zuschnitt des ersten Standorts (zwei Heizkreise mit den Feldern ihres Reglers am Platz haus: kurve_a_c, kurve_b_c, schieber, schieber_stellwert, vorlauf_max_c; nennheizlast_w nur am nebengebaeude; f\u00fcnf benannte Ger\u00e4te; der Platz pv_zusatzakku; lade_kw neben lade_w; laden_aus_hausakku_ab) und fallen je Block weg, sobald der Kern die Liste einer Art liest (U3 Verbraucher, U4 Stromspeicher, U5 W\u00e4rme). Pflicht gilt je Ding: eine Pflicht-Rolle fehlt nur, wenn der Standort ein Ding an ihrem Platz hat. stellt: true = die Rolle ist ein Stellweg (Domain switch/number/select) . V15 (13.11., e2111a, Block U8c-1): pv.ac_w (Listen-Rolle, AC-Leistung je Wechselrichter-Ausgang) und wp.el_w (Listen-Rolle, elektrische Leistung der W\u00e4rmepumpe je Phase) f\u00fcr die Knotenbilanz der Grundlast im Rechner (grundlast.py); aus.grundlast = ihr Sensor . V16 (14.11., e2211b, Block N2): aus.hausverbrauch_bus und aus.wp_aufnahme = die zwei weiteren Sensoren von grundlast.py V2 (aus denselben Rollen; die Vorlagen haus.ac_bus_w und wp.aufnahme_w bleiben, bis ein Leser umgeschaltet wird) . V17 (17.11.2026, Nacht 8 N2 \"Messen und Stellen getrennt\", Nutzer 13.11. 20:10): adapter = die Stellwege eines Platzes {name: {text, platz[, baustein]}}; je Rolle adapter = der Stellweg, dem sie dient (Stellglied oder nur fuer ihn gemessen); ohne adapter misst die Rolle universell. Ein Baustein (auto, d2) nennt weiter alles, was sein Stellweg braucht (auch die Messwerte); ist er aus, duerfen die Messwerte des Platzes zugeordnet bleiben (ANLAGE_V10: \"aus, trotzdem zugeordnet\" nur fuer Rollen mit adapter) -- ein Zusatzakku oder ein Auto, das nur gemessen wird, ist ein gueltiger Standort (der Verteiler rechnet ihn mit Groesse null). heizkurve, heizkurve_ng und sg_ready haben keinen Baustein: ohne sie rechnet der Verteiler heute nicht (gemessen 13.11.), die Einrichtung fragt sie nicht ab, sondern zeigt sie auf der Seite Steuerung. . V19 (20.11.2026, Tag 11 T1): Stellweg und Baustein hausakku -- der Hausakku wird am Wechselrichter gestellt (Lade- und Entladefenster, Grenzen), ohne Rolle in HA; der Baustein haengt am Platz des Stellwegs. Ist er aus, wird der Hausakku nur gemessen: byd_manager und deckel_manager enden mit AUS, nichts wird geschrieben. Ein Stellweg ohne Rolle ist keine Faehigkeit des Baums, ihn traegt die Frage adapter.hausakku (Vorbelegung offen). . V20 (21.11.2026, EW1 T1, Plan \"ein Weg\"): aus.absicht = der eigene Sensor der Absicht (Verteiler V124 ABSICHT_V1: je Stellweg eine Reihe je Viertel mit Wort, Zusaetzen, ab/bis, Grund); die Attribute von sensor.verteiler bleiben, kein Leser in V124. . V21 (22.11.2026, EW2 T1, Plan \"ein Weg\", STELLER_V1): stellwege = je Stellweg, wer stellen kann (steller: eigen = der eigene Treiber dieser Steuerung, evcc, ha_profil = eine Entity oder ein Dienst in Home Assistant, niemand = nur Empfehlung), die Vorgabe, wenn der Standort nichts sagt und der Stellweg hier laeuft (vorgabe; sonst niemand), der Normalzustand ohne frische Absicht (normal: wort, zusatz, text; Woerter ausserhalb der Absicht V124: normal = das Geraet bzw. die Steuerung am Standort regelt selbst, unveraendert = nichts schreiben) und die Schutzregeln des Treibers (schutz: name, text). Namen = die Stellwege aus adapter, dazu ladeziel (am Baustein hausakku). Wer an einem Standort stellt, sagt anlage.json stellwege {name: steller} (der Referenzstandort traegt keinen Eintrag, der Stand ergibt sich); basis.anlage.stellweg(name) gibt beides zusammen. Kein Leser in den Managern: sie fragen weiter den Baustein. . V22 (23.11.2026, EW3 T1 Preis ohne Tibber): plaetze.netz.kennwerte = die Angaben, die ein Standort am Ding am Platz netz machen darf {name: {einheit, bereich, text, anzeige}} -- bezug_ct_kwh (fester Tarif, 5..200 ct/kWh), einspeisung_ct_kwh (0..50 ct/kWh, gilt nur ohne den Helfer regler.einspeiseverguetung), grundlast_w und jahresverbrauch_kwh (Startprofil der 48-h-Reihe, KALTSTART_ZR_V1); basis.anlage ANLAGE_V15 prueft Name, Zahl und Bereich an jedem Platz mit dieser Liste (ohne Liste bleiben Kennwerte frei). preis.tibber traegt ersatz_kennwert bezug_ct_kwh: die Pflicht-Rolle fehlt nur, wenn auch der feste Tarif fehlt (Verteiler V125 PREIS_FEST_V1 und zeitreihe.py PREIS_FEST_ZR_V1 rechnen ohne Tibber mit ihm). . V23 (24.11.2026, EW4 T1 Ziel am Standort): ziele.netz_fuer_wp traegt den zweiten Wert grundbedarf (die Waermepumpe regelt ihren Grundbedarf selbst und darf dafuer Netz nehmen; nur die Anhebung kommt aus dem Ueberschuss; Vorgabe bleibt nie) und werte_anzeige {wert: Klartext} -- die Einrichtung zeigt die Werte einer Ziel-Frage als Klartext (Integration INTEGRATION_V12). Verteiler V127 ZIEL_GRUNDBEDARF_V1: mit grundbedarf traegt die Absicht am Waermeerzeuger normal statt gesperrt, der Plan rechnet noch wie nie. stellwege.sg_ready.normal.text nennt beide Ziele (Wort normal unveraendert). . V24 (27.11.2026, EW4 T2 Paar ohne Puffer): plaetze.waermepumpe, plaetze.haus und plaetze.warmwasser tragen kennwerte wie netz -- cop, aufnahme_kw, min_lauf_min, min_pause_min (W\u00e4rmepumpe), verlust_kw_k und raum_max_c (Haus), ww_max_c (Warmwasser), je mit einheit, bereich, text, anzeige; fuehrung und speicher sind Wort-Kennwerte (wort: true statt bereich, basis.anlage ANLAGE_V16 prueft einen Text). Verteiler V128 DIREKT_PAAR_V1 liest sie (der Bereich steht nur hier), waermefelder.py liest verlust_kw_k wie bisher. . V25 (28.11.2026, Buendel e0312c Prognose-Summen zu Ende): ersatz_eintrag = ein anderer Eintrag des Katalogs, der eine Pflicht-Rolle ersetzt (Muster ersatz_kennwert): sie fehlt nur, wenn auch er fehlt -- pv.prognose_heute_kwh: die Liste je Dach pv.prognose_heute_daecher_kwh (zugeordnet, nicht leer); pv.prognose_rest_kwh: die Stundenprognose aus.zeitreihe_plan_48h (Attribut pv_w, eigener Eintrag, immer da; Verteiler V129 PROGNOSE_REST_V1 rechnet den Rest daraus). pflicht_mit_platz = die Pflicht gilt nur mit einem Ding auch an diesem Platz -- wp.puffer_c: puffer (ohne Puffer liest V128 sie nicht). basis.anlage ANLAGE_V17. V26 (16.11.2026, Buendel e0412a): plaetze.hausakku.kennwerte floor_pct (%, 5..50) = die Untergrenze des Hausakkus, wenn die Floor-Vorlage akku.floor_effektiv am Standort fehlt (ohne_vorlage): zeitreihe.py, Verteiler und byd_manager rechnen damit, ohne Kennwert 15 % (basis.anlage ANLAGE_V18 floor_ohne_vorlage); am Ding des Hausakkus ist nur dieser Kennwert erlaubt. aus.absicht: anzeige ohne Fachwort. . V27 (20.11.2026, Buendel e0112e, U8c-2 Umschalten): haus.grundlast_kw zeigt auf den eigenen Rechner sensor.grundlast_rechner (grundlast.py, Gruppe eigen; vorher eine HA-Vorlage der Gruppe ableitung) -- alle Leser (zeitreihe, Verteiler, modell, lernen, takt) folgen dem Schluessel; aus.grundlast entfaellt (zwei Schluessel duerfen nicht dieselbe Entity tragen). . V28 (20.11.2026, Buendel e0712d, Div. 352 Entscheidung 4): regler.d2_reserve_pct = input_number.ecoflow_ost_reserve_pct (HAOS-Paket ecoflow_ost.yaml, 10..60 %, Vorgabe 30): die Reserve des Zusatzakkus in % der Anzeige -- darunter liefert der Plan nur, wenn ein Viertel der Prognose seiner eigenen PV ihn bis zum naechsten Abend wieder darueber bringt (Verteiler V132 D2_PERSPEKTIVE_V1); unlesbar oder ausserhalb 10..60 gilt 30 mit Grund. . V29 (24.11.2026, S4 Teil A1 NICHT_SCHARF_V1): stellwege.<name>.test = die Steller, f\u00fcr die es einen Stellweg-Test gibt (werkzeug/stellweg_test.py); ohne bestandenen Test oder ohne Test wird ein Stellweg als nicht scharf \u00fcbernommen (anlage.json nicht_scharf {stellweg: Grund}: geplant und angezeigt, niemand schreibt) . V31 (01.12.2026, WW_OBEN_V1): ww.oben_c = der obere Fuehler des Warmwasserspeichers (Feld oben_c der Art waermespeicher, nicht Pflicht); am Referenzstandort der ISG-Fuehler wie im alten Bild (der Fuehler am Holzkessel ww.eta_c ist seit Juli tot und bleibt fuer den Waermeplan) . V32 (01.12.2026, Buendel e3312a, GEN24_ADRESSE_V1): adressen.gen24 = die Basis-URL des Wechselrichters Fronius Gen24 (nicht Pflicht); basis.gen24 nimmt GEN24_HOST aus der Umgebung, sonst diese Adresse, sonst scheitert es laut -- keine Adresse im Code . V33 (07.12.2026, Buendel e4812a, RESTPLAN P4-0, ROLLEN_POLL_V1): regler.byd_soh und regler.byd_kapazitaet_ist = die zwei weiteren Ausgaben von byd_fronius_poll.py (Gesundheit und Kapazitaet des Hausakkus, vom Wechselrichter gelesen); damit schreibt der Poll alle vier Helfer ueber Rollen . V34 (09.12.2026, Buendel e5412a, BAU_2026-12-47 A1): regler.tibber_rest_max_ct, regler.tibber_rest_max_stunde, regler.tibber_min12_ct, regler.tibber_min12_stunde = die vier Helfer von tibber_peak_poll.py (feste Namen, --setup legt sie an); das Schreibtor V3 erlaubt dem Leser tibber set_value nur an genau diesen vier -- als eigen gehoeren die Namen zum Wortschatz des Pakets . V35 (11.12.2026, Buendel e5912c, RESTPLAN Q1, STELLWEG_DING_V1): stellweg_arten = Arten von Stellwegen, die ein Standort je Ding anlegt (kein fester Name im Katalog): entity = eine Entity in Home Assistant (Schalter switch/input_boolean, Zahl number/input_number, Auswahl select/input_select) an einem Ding der Art verbraucher, Steller ha_profil (der generische Entity-Treiber) oder niemand, Vorgabe niemand. Das Ding traegt in anlage.json stellweg {art, entity, woerter, normal {wort, text}, ablauf_s[, min_lauf_s, min_pause_s]}; der Stellweg heisst ding_<id des Dings>, wer stellt sagt anlage.json stellwege {ding_<id>: steller}, nicht scharf wie jeder Stellweg (nicht_scharf). Der Plan kennt dafuer keine Absicht: es gilt der Normalzustand des Dings. basis.anlage ANLAGE_V20; kein Standort traegt heute einen solchen Eintrag . V36 (12.12.2026, Bau 1 Geraetekern, GERAET_V1): geraete_vorlagen {id: {text, anzeige, schalten_art, ziel_art, vorschlag}} = Vorlagen fuer den Block geraet eines Dings (vorschlag = ein vollstaendiger Block mit Vorschlagswerten, Entities null; das Ding nennt vorlage und gewinnt beim tiefen Mischen); geraete_profile {id: {text, quelle, schritt, ein, aus, halten {ein, aus}}} = Schrittfolgen beim Einschalten, Ausschalten und Halten (stiebel_wpm_sg4 woertlich aus der WP-Automation des Referenzstandorts, geschuetzte Mechanik); stellwege.heizkurve.test um ha_profil (der Stellweg-Test des Geraete-Treibers); Profile nennen keine Entity, sondern Platzhalter ($kontakt, $fremd_aus, $rolle:<schluessel>), dazu die Rollen wp.heizkurve_steigung, wp.komfort_hk_c, wp.komfort_ww_c, wp.eco_ww_c, wp.betriebsart (Felder der Art waermeerzeuger; die Stopp-Zaehler sind die eigenen zaehler.wp_stopp_*). basis.anlage ANLAGE_V21 . V37 (15.12.2026, Paket 13 Bau 2b Strang A, Vertrag BAU2B_V1): ziele.optimierung (Worauf optimieren: kosten = Vorgabe = wie bisher, netz = wenig Netzstrom; je Wert werte_anzeige und werte_hinweis); geraete_vorlagen.haushaltsgeraet_stecker.modi (empfehlung = Vorgabe = der Vorschlag wie bisher, start_planen = der Stecker schaltet zur geplanten Startzeit, GERAET_V2, ueberschuss = die Regel eigener Schalter); einstellungen [] (Liste {id, gruppe, text, hinweis, einheit, bereich, schritt, vorgabe, rolle, fortgeschritten, leser}; den Inhalt liefert Strang F). basis.anlage ANLAGE_V23 . V38 (17.12.2026, Verteiler V141 SPEICHER_SCHUTZ_V1/NACHLADEN_V1): Einstellungen schutz_pct (Schutzgrenze jedes Speichers mit Lieferplan, Vorgabe 20) und netzladen_max_ct (Bereichsende 100 = ohne Grenze), je Ding als Kennwert; Feld ac_in_w der Art stromspeicher (Rolle d2.ac_in_w: Leistung am AC-Eingang, Fehlerkanal des Nachladens); Kennwert-Liste am Platz zusatzakku (ruheverlust_w = Saat des gelernten Ruheverlusts, schutz_pct, netzladen_max_ct, lade_wirkungsgrad, ladeleistung_w); Vorlage ladeschalter_speicher (ziel.speicher = id des Speichers) . HILFE_V1 (19.12.2026, Rollenhilfe fuer Laien): jede Rolle traegt hilfe {art, beispiel[, nicht][, ausweg]}; art aus hilfe_arten (Wort fuer die Oberflaeche); der Dialog zeigt sie an jedem Feld . RANKING_V1 (19.12.2026): hilfe_regeln {art: {gegen, muss}} und je Rolle gegen_woerter -- Begriffe, die eine Entity fuer die Rolle unpassend machen (gegen) bzw. die sie tragen muss (muss); so eine Entity steht hinten im Angebot und wird nie vorbelegt; vorbelegt wird nur, was mindestens ein Wort der Rolle traegt; muss_woerter je Rolle wie muss; summe_von = die Liste je Dach, deren Summe die Rolle ist (im Vorschlag schlaegt die Summe die Liste; ersatz_eintrag wirkt ebenso) EVCC_ZUERST_V1 (19.12.2026): evcc an einer Rolle = die festen Schluessel der evcc-Integration (evcc_intg); eine solche Entity steht vorn und gilt als Namenstreffer. PROGNOSE_QUELLEN_V1 (19.12.2026): bekannt an einer Rolle = feste Entity-Schluessel verbreiteter Prognose-Integrationen (Forecast.Solar, Open-Meteo Solar Forecast: energy_production_*; Solcast: forecast_*), auch mit _2, _3 je Dach; ein Treffer gilt als Prognose. KURZ_V1 (19.12.2026, Betreiber 22:52 knapp und eindeutig): frage = kurzer Feldname im Dialog (hoechstens 45 Zeichen, eindeutig); Hilfe als eine kurze Zeile. WW_SPEICHER_V1 (V44, 20.12.2026, BAU_2026-12-69): plaetze.warmwasser + volumen_l, max_c, min_c, zapf_kwh_tag, zapf_profil; plaetze.puffer.kennwerte (decke_kwh, zapf_* fuer den Kombispeicher, fuehrung); solarthermie, holzkessel, heizstab je speicher (Wort: ids mit Komma in Vorrang-Reihenfolge) und ihre Kennwerte (ww_abschlag_kwh_tag, ladung_max, p_kw, fuehrung); Leser Verteiler V149. . WP_WW_V1 (V45, 20.12.2026): Kennwert soll_c am Warmwasser; die Waermepumpe darf speicher = warmwasser,puffer tragen (Vorrang Warmwasser). . PREIS_PV_V1 (V46, 20.12.2026, BAU_2026-12-70_PREIS_PV): Rolle pv.prognose_kurve (Kurve ueber mehrere Tage, basis/pv_quelle.py; zeitreihe.py Stufe 1b); plaetze.pv.kennwerte dach1..3 (kWp, Neigung, Richtung als Kompass), pv_verlust_pct, pv_wr_kw fuer die eigene PV-Prognose (basis/pv_ersatz.py, App PV_ERSATZ_APP_V1). . HAUSHALT_START_V1 (Haushaltsgeraete-Paket, als V46 gebaut, zusammengefuehrt in V47): Modus fernstart (Start-Knopf in Home Assistant), Start erkennen (ziel.start_erkennen), ziel.fertig_min.",
  "eintraege": {
   "akku.deckel_effektiv": {
@@ -23,8 +23,8 @@
     "device_class": "power"
    },
    "woerter": [
-    "entlad|discharg",
-    "akku|batter|hausakku"
+    "*entlad|*discharg",
+    "akku|batter|hausakku|speicher|storage"
    ],
    "teil": "hausakku",
    "art": "stromspeicher",
@@ -39,7 +39,21 @@
    "gegen_woerter": [
     "auto|wallbox|fahrzeug|vehicle|car"
    ],
-   "frage": "Hausakku: Entladeleistung"
+   "frage": "Hausakku: Entladeleistung",
+   "muss_woerter": [
+    "entlad|discharg"
+   ],
+   "gegen_groesse": [
+    "signed|vorzeichen|charge discharge|laden entladen|lade entlade",
+    "limit|grenz|nenn|=rated|peak|spitze|begrenz|kapazit|capacity|schwelle|threshold|referenz|reference|reactive|apparent|blindleistung|scheinleistung|leistungsfaktor|power factor",
+    "start|forced|force|erzwung|netz|grid|dauer|zeit",
+    "pack|modul|module|zelle|cell|cluster",
+    "from pv|aus pv|von pv"
+   ],
+   "genuegt": 1,
+   "geraet_nie": [
+    "kilometer|odometer|mileage|reichweite|range|reifen|tire"
+   ]
   },
   "akku.floor_effektiv": {
    "gruppe": "ableitung",
@@ -67,8 +81,8 @@
     "device_class": "power"
    },
    "woerter": [
-    "lade|charg",
-    "akku|batter|hausakku"
+    "*lade|*ladung|*laden|*charg",
+    "akku|batter|hausakku|speicher|storage"
    ],
    "teil": "hausakku",
    "art": "stromspeicher",
@@ -83,7 +97,24 @@
    "gegen_woerter": [
     "auto|wallbox|fahrzeug|vehicle|car"
    ],
-   "frage": "Hausakku: Ladeleistung"
+   "frage": "Hausakku: Ladeleistung",
+   "muss_woerter": [
+    "lade|ladung|laden|charg"
+   ],
+   "gegen_groesse": [
+    "entlad|discharg|signed|vorzeichen",
+    "limit|grenz|nenn|=rated|peak|spitze|begrenz|kapazit|capacity|schwelle|threshold|referenz|reference|reactive|apparent|blindleistung|scheinleistung|leistungsfaktor|power factor",
+    "start|forced|force|erzwung|netz|grid|dauer|zeit",
+    "pack|modul|module|zelle|cell|cluster",
+    "from pv|aus pv|von pv"
+   ],
+   "genuegt": 1,
+   "geraet_braucht": [
+    "akku|batter|speicher|storage|lade|laden|ladung|charg|entlad|soc"
+   ],
+   "geraet_nie": [
+    "kilometer|odometer|mileage|reichweite|range|reifen|tire"
+   ]
   },
   "akku.soc": {
    "gruppe": "rolle",
@@ -101,8 +132,8 @@
     "device_class": "battery"
    },
    "woerter": [
-    "ladezustand|soc|state of charge",
-    "akku|batter|hausakku"
+    "ladezustand|soc|state of charge|ladestand|charge level|battery level|akkustand|batteriestand|speicherstand|f\u00fcllstand|fuellstand|ladung|charge",
+    "akku|batter|hausakku|speicher|storage"
    ],
    "teil": "hausakku",
    "art": "stromspeicher",
@@ -119,7 +150,32 @@
    "evcc": [
     "battery_soc"
    ],
-   "frage": "Hausakku: Ladestand"
+   "frage": "Hausakku: Ladestand",
+   "gegen_groesse": [
+    "reserv",
+    "max|min|maxim|minim|limit|grenz|cut off|abschalt|schwelle",
+    "pack|modul|module|zelle|cell|cluster",
+    "soh|health|gesundheit|nutzbar|usable|design|nominal|installed|installiert|wirkungsgrad|efficiency",
+    "handy|phone|tablet|remote|fernbedienung|watch",
+    "puffer|buffer|boiler|kessel|pellet|warmwasser|w\u00e4rmespeicher|waermespeicher|dhw|tank"
+   ],
+   "genuegt": 1,
+   "geraet_braucht": [
+    "akku|batter|speicher|storage|lade|laden|ladung|charg|entlad"
+   ],
+   "eindeutig": [
+    "soc|state of charge|ladezustand"
+   ],
+   "geraet_nie": [
+    "kilometer|odometer|mileage|reichweite|range|reifen|tire"
+   ],
+   "gegen_integration": [
+    "mobile_app"
+   ],
+   "fehlt": {
+    "folge": "Ohne den Ladezustand kann die App den Akku nicht planen. Sie l\u00e4sst ihn weg.",
+    "ohne_platz": "immer"
+   }
   },
   "akku.w_evcc": {
    "gruppe": "rolle",
@@ -151,7 +207,11 @@
    "evcc": [
     "battery_power"
    ],
-   "frage": "Hausakku: Leistung laut Wallbox-Steuerung"
+   "frage": "Hausakku: Leistung laut Wallbox-Steuerung",
+   "muss_woerter": [
+    "evcc"
+   ],
+   "pflicht_mit_platz": "hausakku"
   },
   "aus.absicht": {
    "gruppe": "eigen",
@@ -310,7 +370,13 @@
    "evcc": [
     "*charging"
    ],
-   "frage": "Auto: l\u00e4dt gerade"
+   "frage": "Auto: l\u00e4dt gerade",
+   "muss_woerter": [
+    "auto|fahrzeug|wallbox|car|vehicle|ladepunkt|loadpoint|ladestation|charger|evse|ev|evcc|elektroauto"
+   ],
+   "gegen_groesse": [
+    "akku|batter|speicher|storage|hausakku"
+   ]
   },
   "auto.modus": {
    "gruppe": "rolle",
@@ -322,7 +388,7 @@
    "text": "Auto, Lademodus",
    "baustein": "auto",
    "woerter": [
-    "modus|mode|lademodus",
+    "modus|mode|lademodus|betriebsart",
     "auto|fahrzeug|wallbox|car|vehicle|lade|charg"
    ],
    "teil": "wallbox",
@@ -338,7 +404,13 @@
    "evcc": [
     "*mode"
    ],
-   "frage": "Wallbox: Lademodus"
+   "frage": "Wallbox: Lademodus",
+   "muss_woerter": [
+    "auto|fahrzeug|wallbox|car|vehicle|ladepunkt|loadpoint|ladestation|charger|evse|ev|evcc|elektroauto"
+   ],
+   "gegen_groesse": [
+    "akku|batter|speicher|storage|hausakku"
+   ]
   },
   "auto.puffer_soc": {
    "gruppe": "rolle",
@@ -366,7 +438,11 @@
    "evcc": [
     "buffer_soc"
    ],
-   "frage": "Wallbox: Auto l\u00e4dt aus Hausakku ab"
+   "frage": "Wallbox: Auto l\u00e4dt aus Hausakku ab",
+   "muss_woerter": [
+    "auto|fahrzeug|wallbox|car|vehicle|ladepunkt|loadpoint|ladestation|charger|evse|ev|evcc|elektroauto"
+   ],
+   "pflicht_mit_platz": "hausakku"
   },
   "auto.rest_dauer": {
    "gruppe": "rolle",
@@ -397,7 +473,13 @@
    "evcc": [
     "*charge_remaining_duration"
    ],
-   "frage": "Auto: Restdauer bis fertig"
+   "frage": "Auto: Restdauer bis fertig",
+   "muss_woerter": [
+    "auto|fahrzeug|wallbox|car|vehicle|ladepunkt|loadpoint|ladestation|charger|evse|ev|evcc|elektroauto"
+   ],
+   "gegen_groesse": [
+    "akku|batter|speicher|storage|hausakku"
+   ]
   },
   "auto.rest_kwh": {
    "gruppe": "rolle",
@@ -428,7 +510,13 @@
    "evcc": [
     "*charge_remaining_energy"
    ],
-   "frage": "Auto: noch fehlende Energie"
+   "frage": "Auto: noch fehlende Energie",
+   "muss_woerter": [
+    "auto|fahrzeug|wallbox|car|vehicle|ladepunkt|loadpoint|ladestation|charger|evse|ev|evcc|elektroauto"
+   ],
+   "gegen_groesse": [
+    "akku|batter|speicher|storage|hausakku"
+   ]
   },
   "auto.verbunden": {
    "gruppe": "rolle",
@@ -454,7 +542,13 @@
    "evcc": [
     "*connected"
    ],
-   "frage": "Auto: angesteckt"
+   "frage": "Auto: angesteckt",
+   "muss_woerter": [
+    "auto|fahrzeug|wallbox|car|vehicle|ladepunkt|loadpoint|ladestation|charger|evse|ev|evcc|elektroauto"
+   ],
+   "gegen_groesse": [
+    "akku|batter|speicher|storage|hausakku"
+   ]
   },
   "auto.w": {
    "gruppe": "rolle",
@@ -488,7 +582,13 @@
    "evcc": [
     "*charge_power"
    ],
-   "frage": "Auto: Ladeleistung"
+   "frage": "Auto: Ladeleistung",
+   "muss_woerter": [
+    "auto|fahrzeug|wallbox|car|vehicle|ladepunkt|loadpoint|ladestation|charger|evse|ev|evcc|elektroauto"
+   ],
+   "gegen_groesse": [
+    "akku|batter|speicher|storage|hausakku"
+   ]
   },
   "bad.ueberschuss_frei_mittel_w": {
    "gruppe": "ableitung",
@@ -524,6 +624,13 @@
    "frage": "Zusatzakku: Batterieleistung",
    "gegen_woerter": [
     "auto|wallbox|fahrzeug|vehicle|car"
+   ],
+   "muss_woerter": [
+    "zusatzakku|zweitakku|balkon|fassade|steckersolar|powerstation|power station|portable"
+   ],
+   "gegen_groesse": [
+    "limit|grenz|nenn|=rated|peak|spitze|begrenz|kapazit|capacity|schwelle|threshold|referenz|reference|reactive|apparent|blindleistung|scheinleistung|leistungsfaktor|power factor",
+    "pack|modul|module|zelle|cell|cluster"
    ]
   },
   "d2.ac_in_w": {
@@ -556,7 +663,10 @@
     "beispiel": "0 W ohne Netzladen, 800 W Laden aus Netz",
     "nicht": "Z\u00e4hler in kWh"
    },
-   "frage": "Zusatzakku: Netzladeleistung"
+   "frage": "Zusatzakku: Netzladeleistung",
+   "muss_woerter": [
+    "zusatzakku|zweitakku|balkon|fassade|steckersolar|powerstation|power station|portable"
+   ]
   },
   "d2.ladegrenze": {
    "gruppe": "rolle",
@@ -586,7 +696,10 @@
     "beispiel": "100 %",
     "nicht": "Ladestand jetzt"
    },
-   "frage": "Zusatzakku: obere Ladegrenze"
+   "frage": "Zusatzakku: obere Ladegrenze",
+   "muss_woerter": [
+    "zusatzakku|zweitakku|balkon|fassade|steckersolar|powerstation|power station|portable"
+   ]
   },
   "d2.last_w": {
    "gruppe": "rolle",
@@ -619,7 +732,10 @@
     "beispiel": "200 W",
     "nicht": "gemessene Leistung"
    },
-   "frage": "Zusatzakku: Ausgangsleistung einstellen"
+   "frage": "Zusatzakku: Ausgangsleistung einstellen",
+   "muss_woerter": [
+    "zusatzakku|zweitakku|balkon|fassade|steckersolar|powerstation|power station|portable"
+   ]
   },
   "d2.min_pct": {
    "gruppe": "rolle",
@@ -649,7 +765,10 @@
     "beispiel": "10 %",
     "nicht": "Ladestand jetzt"
    },
-   "frage": "Zusatzakku: untere Entladegrenze"
+   "frage": "Zusatzakku: untere Entladegrenze",
+   "muss_woerter": [
+    "zusatzakku|zweitakku|balkon|fassade|steckersolar|powerstation|power station|portable"
+   ]
   },
   "d2.modus": {
    "gruppe": "rolle",
@@ -674,7 +793,10 @@
     "art": "stellen",
     "beispiel": "Auswahl der Betriebsart"
    },
-   "frage": "Zusatzakku: Betriebsart"
+   "frage": "Zusatzakku: Betriebsart",
+   "muss_woerter": [
+    "zusatzakku|zweitakku|balkon|fassade|steckersolar|powerstation|power station|portable"
+   ]
   },
   "d2.pv_morgen_kwh": {
    "gruppe": "rolle",
@@ -784,7 +906,17 @@
     "beispiel": "350 W mittags, 0 W nachts",
     "nicht": "Z\u00e4hler in kWh"
    },
-   "frage": "Zusatzakku-PV: Leistung jetzt"
+   "frage": "Zusatzakku-PV: Leistung jetzt",
+   "muss_woerter": [
+    "zusatzakku|zweitakku|balkon|fassade|steckersolar|powerstation|power station|portable"
+   ],
+   "gegen_groesse": [
+    "verbrauch|consum|last|load|home power|power home|hausleistung",
+    "netz|grid|einspeis|eingespeis|export|import|feed|bezug|bezogen",
+    "akku|batter|speicher|lade|laden|ladung|charg|storage",
+    "limit|grenz|nenn|=rated|peak|spitze|begrenz|kapazit|capacity|schwelle|threshold|referenz|reference|reactive|apparent|blindleistung|scheinleistung|leistungsfaktor|power factor",
+    "string|mppt|optimi|phase|pv1|pv2|pv3|pv4"
+   ]
   },
   "d2.pv_heute_kwh": {
    "gruppe": "rolle",
@@ -856,6 +988,21 @@
    "frage": "Zusatzakku: Ladestand",
    "gegen_woerter": [
     "auto|wallbox|fahrzeug|vehicle|car"
+   ],
+   "gegen_groesse": [
+    "reserv",
+    "max|min|maxim|minim|limit|grenz|cut off|abschalt|schwelle",
+    "pack|modul|module|zelle|cell|cluster",
+    "soh|health|gesundheit|kapazit|capacity|wirkungsgrad|efficiency",
+    "handy|phone|tablet|remote|fernbedienung|watch",
+    "puffer|buffer|boiler|kessel|pellet|warmwasser|w\u00e4rmespeicher|waermespeicher|dhw|tank"
+   ],
+   "muss_woerter": [
+    "zusatzakku|zweitakku|balkon|fassade|steckersolar|powerstation|power station|portable"
+   ],
+   "genuegt": 1,
+   "gegen_integration": [
+    "mobile_app"
    ]
   },
   "d2.status": {
@@ -881,7 +1028,10 @@
     "art": "zustand",
     "beispiel": "online oder offline"
    },
-   "frage": "Zusatzakku: erreichbar"
+   "frage": "Zusatzakku: erreichbar",
+   "muss_woerter": [
+    "zusatzakku|zweitakku|balkon|fassade|steckersolar|powerstation|power station|portable"
+   ]
   },
   "geraet.geschirrspueler_w": {
    "gruppe": "rolle",
@@ -1059,7 +1209,13 @@
     "beispiel": "21,5 \u00b0C",
     "nicht": "Solltemperatur"
    },
-   "frage": "Haus: Raumtemperatur Bezugsraum"
+   "frage": "Haus: Raumtemperatur Bezugsraum",
+   "fehlt": {
+    "folge": "Die App plant die Heizung dann nur nach dem Wetter, ohne Raumtemperatur.",
+    "ersatz": [
+     "haus.mittel_c"
+    ]
+   }
   },
   "haus.grundlast_kw": {
    "gruppe": "eigen",
@@ -1094,7 +1250,13 @@
     "beispiel": "21 \u00b0C",
     "nicht": "Solltemperatur"
    },
-   "frage": "Haus: Mitteltemperatur aller R\u00e4ume"
+   "frage": "Haus: Mitteltemperatur aller R\u00e4ume",
+   "fehlt": {
+    "folge": "Die App nimmt daf\u00fcr die Temperatur des Bezugsraums. Gibt es die auch nicht, plant sie nur nach dem Wetter.",
+    "ersatz": [
+     "haus.eg_c"
+    ]
+   }
   },
   "heizraum.c": {
    "gruppe": "rolle",
@@ -1149,7 +1311,10 @@
     "beispiel": "3000 W an, 0 W aus",
     "nicht": "Z\u00e4hler in kWh"
    },
-   "frage": "Heizstab: Leistung"
+   "frage": "Heizstab: Leistung",
+   "fehlt": {
+    "folge": "Die App rechnet den Heizstab mit seiner angegebenen Leistung. Was er wirklich zieht, sieht sie nicht."
+   }
   },
   "hk.kurve_a": {
    "gruppe": "rolle",
@@ -1168,7 +1333,8 @@
    },
    "woerter": [
     "heizkurve|heating curve|heat curve",
-    "haus|house|wohnhaus"
+    "haus|house|wohnhaus",
+    "vorlauf bei|flow at|supply at|punkt|point"
    ],
    "teil": "heizkreis_haus",
    "art": "waermespeicher",
@@ -1181,7 +1347,10 @@
     "beispiel": "Vorlauf bei -10 \u00b0C au\u00dfen, z. B. 35 \u00b0C",
     "nicht": "gemessene Temperatur"
    },
-   "frage": "Heizkreis Haus: Heizkurve Punkt 1"
+   "frage": "Heizkreis Haus: Heizkurve Punkt 1",
+   "fehlt": {
+    "folge": "Die App verstellt die Heizkurve dann nicht."
+   }
   },
   "hk.kurve_b": {
    "gruppe": "rolle",
@@ -1200,7 +1369,8 @@
    },
    "woerter": [
     "heizkurve|heating curve|heat curve",
-    "haus|house|wohnhaus"
+    "haus|house|wohnhaus",
+    "vorlauf bei|flow at|supply at|punkt|point"
    ],
    "teil": "heizkreis_haus",
    "art": "waermespeicher",
@@ -1213,7 +1383,10 @@
     "beispiel": "Vorlauf bei +10 \u00b0C au\u00dfen, z. B. 25 \u00b0C",
     "nicht": "gemessene Temperatur"
    },
-   "frage": "Heizkreis Haus: Heizkurve Punkt 2"
+   "frage": "Heizkreis Haus: Heizkurve Punkt 2",
+   "fehlt": {
+    "folge": "Die App verstellt die Heizkurve dann nicht."
+   }
   },
   "hk.mischer_soll_c": {
    "gruppe": "rolle",
@@ -1246,7 +1419,10 @@
     "beispiel": "33 \u00b0C",
     "nicht": "gemessene Vorlauftemperatur"
    },
-   "frage": "Heizkreis Haus: Vorlauf-Soll"
+   "frage": "Heizkreis Haus: Vorlauf-Soll",
+   "fehlt": {
+    "folge": "Die App verstellt die Heizkurve dann nicht."
+   }
   },
   "hk.pumpe": {
    "gruppe": "rolle",
@@ -1294,7 +1470,10 @@
     "art": "sollwert",
     "beispiel": "0 % normal, 20 % angehoben"
    },
-   "frage": "Heizkreis Haus: Kurvenverschiebung (Ist)"
+   "frage": "Heizkreis Haus: Kurvenverschiebung (Ist)",
+   "fehlt": {
+    "folge": "Die App verstellt die Heizkurve dann nicht."
+   }
   },
   "hk.schieber_stellwert": {
    "gruppe": "rolle",
@@ -1349,7 +1528,10 @@
     "beispiel": "32 \u00b0C",
     "nicht": "Sollwert des Vorlaufs"
    },
-   "frage": "Heizkreis Haus: Vorlauf jetzt"
+   "frage": "Heizkreis Haus: Vorlauf jetzt",
+   "gegen_groesse": [
+    "heizkurve|kurve|curve"
+   ]
   },
   "hk.vorlauf_max_c": {
    "gruppe": "rolle",
@@ -1382,7 +1564,10 @@
     "beispiel": "45 \u00b0C",
     "nicht": "gemessene Temperatur"
    },
-   "frage": "Heizkreis Haus: h\u00f6chster Vorlauf"
+   "frage": "Heizkreis Haus: h\u00f6chster Vorlauf",
+   "fehlt": {
+    "folge": "Die App verstellt die Heizkurve dann nicht."
+   }
   },
   "holz.brennt": {
    "gruppe": "ableitung",
@@ -1429,7 +1614,7 @@
     "device_class": "power"
    },
    "woerter": [
-    "netz|hausanschluss|bezug|grid"
+    "netz|hausanschluss|bezug|grid|pcc|smart meter|hauptz\u00e4hler|hauptzaehler|stromz\u00e4hler|stromzaehler|net power|nettostrom|nettoleistung"
    ],
    "art": "quelle",
    "platz": "netz",
@@ -1443,7 +1628,47 @@
    "evcc": [
     "grid_power"
    ],
-   "frage": "Netz: Leistung jetzt"
+   "frage": "Netz: Leistung jetzt",
+   "gegen_groesse": [
+    "pv|solar|photovoltai|erzeugung|production|generation|wechselrichter|inverter",
+    "akku|batter|speicher|lade|laden|ladung|charg|storage",
+    "last|load|home power|power home|hausleistung|hausverbrauch",
+    "limit|grenz|nenn|=rated|peak|spitze|begrenz|kapazit|capacity|schwelle|threshold|referenz|reference|reactive|apparent|blindleistung|scheinleistung|leistungsfaktor|power factor",
+    "w\u00e4rme|waerme|heat|heiz|thermal|warmwasser|dhw|k\u00fchl|kuehl|cooling|gas|pellet",
+    "einsparung|selbstverbrauch|eigenverbrauch|self consum|autark|co2|kosten|cost|verlust|loss|wirkungsgrad|efficiency",
+    "off grid|offgrid|notstrom|backup|ersatzstrom|bypass|eps|netzfrei|netzunabh\u00e4ng|netzunabhaeng|inselbetrieb|insel",
+    "passive|balanced|ausgeglichen|tarif|geb\u00fchr|gebuehr|phase|frequenz|frequency",
+    "grid input|input power|eingangsleistung",
+    "netzteil|netzwerk|network|netzschalter|power supply"
+   ],
+   "richtung": [
+    "bezug|import|absorbed|draw|bezogen|entnahme|from grid|consum|aufnahme|eingang|input|=buy|purchas|zukauf",
+    "einspeis|eingespeis|export|supplied|feed|to grid|injection|abgabe|return|ausgang|output|=sell|=sold|verkauf|uberschuss|surplus|ruckspeis|rucklieferung|teruglever|retour"
+   ],
+   "bekannt_je": {
+    "powerfox": [
+     "power",
+     "leistung"
+    ],
+    "iometer": [
+     "power",
+     "leistung"
+    ],
+    "powerwall": [
+     "site power",
+     "standort leistung",
+     "standortleistung"
+    ]
+   },
+   "gegen_je": {
+    "sma": [
+     "grid power",
+     "netzleistung"
+    ]
+   },
+   "fehlt": {
+    "folge": "Ohne diesen Wert sieht die App den \u00dcberschuss nicht. Sie plant nach der Prognose; Ger\u00e4te, die nach \u00dcberschuss schalten, bleiben aus."
+   }
   },
   "ng.kurve_a": {
    "gruppe": "rolle",
@@ -1462,7 +1687,8 @@
    },
    "woerter": [
     "heizkurve|heating curve|heat curve",
-    "nebengeb\u00e4ude|nebenhaus|outbuilding|annex"
+    "nebengeb\u00e4ude|nebengebaeude|nebenhaus|outbuilding|annex",
+    "vorlauf bei|flow at|supply at|punkt|point"
    ],
    "teil": "heizkreis_ng",
    "art": "waermespeicher",
@@ -1494,7 +1720,8 @@
    },
    "woerter": [
     "heizkurve|heating curve|heat curve",
-    "nebengeb\u00e4ude|nebenhaus|outbuilding|annex"
+    "nebengeb\u00e4ude|nebengebaeude|nebenhaus|outbuilding|annex",
+    "vorlauf bei|flow at|supply at|punkt|point"
    ],
    "teil": "heizkreis_ng",
    "art": "waermespeicher",
@@ -1621,7 +1848,12 @@
    "evcc": [
     "tariff_grid"
    ],
-   "frage": "Strompreis: jetzt"
+   "frage": "Strompreis: jetzt",
+   "gegen_groesse": [
+    "high|hoch|highest|low|lowest|niedrig|niedertarif|nebentarif|haupttarif|peak|offpeak|ht|nt|t1|t2|tarif 1|tarif 2|tariff 1|tariff 2|nacht|night|dal|piek|normal",
+    "einspeis|feed|export|return|sell|verkauf|vergut|erlos|injection|delivery|gas|wasser|water|warme|heat|co2|benzin|diesel|fuel|session|ladevorgang",
+    "mittel|average|durchschnitt|avg|mean|max|min|maxim|minim|gunstigst|teuerst|cheapest|expensive|gestern|yesterday|monat|month|jahr|year|next|nachst|morgen|tomorrow|prognose|forecast"
+   ]
   },
   "preis.tibber": {
    "gruppe": "rolle",
@@ -1648,7 +1880,12 @@
     "beispiel": "28 ct/kWh jetzt, Preise in Attributen",
     "nicht": "Durchschnittspreis, Monatskosten"
    },
-   "frage": "Strompreis: heute und morgen"
+   "frage": "Strompreis: heute und morgen",
+   "gegen_groesse": [
+    "high|hoch|highest|low|lowest|niedrig|niedertarif|nebentarif|haupttarif|peak|offpeak|ht|nt|t1|t2|tarif 1|tarif 2|tariff 1|tariff 2|nacht|night|dal|piek|normal",
+    "einspeis|feed|export|return|sell|verkauf|vergut|erlos|injection|delivery|gas|wasser|water|warme|heat|co2|benzin|diesel|fuel|session|ladevorgang",
+    "mittel|average|durchschnitt|avg|mean|max|min|maxim|minim|gunstigst|teuerst|cheapest|expensive|gestern|yesterday|monat|month|jahr|year"
+   ]
   },
   "puffer.inhalt_kwh": {
    "gruppe": "ableitung",
@@ -1683,7 +1920,15 @@
     "beispiel": "55 \u00b0C",
     "nicht": "Sollwert"
    },
-   "frage": "Puffer: Temperatur Mitte"
+   "frage": "Puffer: Temperatur Mitte",
+   "fehlt": {
+    "folge": "Die App rechnet den Puffer mit den \u00fcbrigen F\u00fchlern. Ohne einen einzigen plant sie ihn nicht.",
+    "ersatz": [
+     "puffer.oben_c",
+     "puffer.unten_c"
+    ],
+    "ohne_platz": "ohne_ersatz"
+   }
   },
   "puffer.oben_c": {
    "gruppe": "rolle",
@@ -1713,7 +1958,15 @@
     "beispiel": "70 \u00b0C",
     "nicht": "Sollwert"
    },
-   "frage": "Puffer: Temperatur oben"
+   "frage": "Puffer: Temperatur oben",
+   "fehlt": {
+    "folge": "Die App rechnet den Puffer mit den \u00fcbrigen F\u00fchlern. Ohne einen einzigen plant sie ihn nicht.",
+    "ersatz": [
+     "puffer.mitte_c",
+     "puffer.unten_c"
+    ],
+    "ohne_platz": "ohne_ersatz"
+   }
   },
   "puffer.unten_c": {
    "gruppe": "rolle",
@@ -1743,7 +1996,15 @@
     "beispiel": "35 \u00b0C",
     "nicht": "Sollwert"
    },
-   "frage": "Puffer: Temperatur unten"
+   "frage": "Puffer: Temperatur unten",
+   "fehlt": {
+    "folge": "Die App rechnet den Puffer mit den \u00fcbrigen F\u00fchlern. Ohne einen einzigen plant sie ihn nicht.",
+    "ersatz": [
+     "puffer.mitte_c",
+     "puffer.oben_c"
+    ],
+    "ohne_platz": "ohne_ersatz"
+   }
   },
   "pv.ac_w": {
    "gruppe": "rolle",
@@ -1773,7 +2034,45 @@
     "beispiel": "4200 W mittags, 0 W nachts",
     "nicht": "Z\u00e4hler in kWh"
    },
-   "frage": "PV: Leistung je Wechselrichter"
+   "frage": "PV: Leistung je Wechselrichter",
+   "gegen_woerter": [
+    "stromz\u00e4hler|smart meter|smartmeter|hauptz\u00e4hler|electricity meter|p1 meter|zweirichtung|tibber|dsmr"
+   ],
+   "gegen_integration": [
+    "tibber",
+    "tibber_local",
+    "dsmr",
+    "dsmr_reader",
+    "homewizard",
+    "p1_monitor",
+    "iometer",
+    "powerfox",
+    "powerfox_local",
+    "discovergy",
+    "inexogy",
+    "sml"
+   ],
+   "muss_woerter": [
+    "wechselrichter|inverter|pv|solar|photovoltai",
+    "ac|ausgang|output"
+   ],
+   "gegen_groesse": [
+    "verbrauch|consum|last|load|home power|power home|hausleistung",
+    "netz|grid|einspeis|eingespeis|export|import|feed|bezug|bezogen",
+    "akku|batter|speicher|lade|laden|ladung|charg|storage",
+    "limit|grenz|nenn|=rated|peak|spitze|begrenz|kapazit|capacity|schwelle|threshold|referenz|reference|reactive|apparent|blindleistung|scheinleistung|leistungsfaktor|power factor",
+    "w\u00e4rme|waerme|heat|heiz|thermal|warmwasser|dhw|k\u00fchl|kuehl|cooling|gas|pellet",
+    "einsparung|selbstverbrauch|eigenverbrauch|self consum|autark|co2|kosten|cost|verlust|loss|wirkungsgrad|efficiency",
+    "string|mppt|optimi|phase|pv1|pv2|pv3|pv4",
+    "dc|ct|extern|external",
+    "my pv|mypv|elwa|thor|ohmpilot|heizstab"
+   ],
+   "genuegt": 2,
+   "nur_ein_hersteller": [
+    "pv.w",
+    "pv.heute_kwh",
+    "pv.zaehler_tag"
+   ]
   },
   "pv.faktor_7t": {
    "gruppe": "ableitung",
@@ -1797,9 +2096,9 @@
     "state_class": "total_increasing"
    },
    "woerter": [
-    "pv|solar|photovoltaik",
-    "heute|tag|today|day|daily",
-    "erzeugung|ertrag|produktion|production|yield"
+    "pv|solar|photovoltai",
+    "heute|tag|today|day|daily|tages|yieldday",
+    "*erzeugung|*ertrag|produktion|production|yield|generation|*erzeugt|energy|energie"
    ],
    "teil": "pv_anlage",
    "art": "quelle",
@@ -1811,7 +2110,48 @@
     "nicht": "Leistung in W, Gesamtz\u00e4hler, Vorhersage",
     "ausweg": "Nur ein Gesamtz\u00e4hler? Die Einrichtung legt den Tagesz\u00e4hler auf Wunsch an."
    },
-   "frage": "PV: Erzeugung heute"
+   "frage": "PV: Erzeugung heute",
+   "gegen_woerter": [
+    "stromz\u00e4hler|smart meter|smartmeter|hauptz\u00e4hler|electricity meter|p1 meter|zweirichtung|tibber|dsmr"
+   ],
+   "gegen_integration": [
+    "tibber",
+    "tibber_local",
+    "dsmr",
+    "dsmr_reader",
+    "homewizard",
+    "p1_monitor",
+    "iometer",
+    "powerfox",
+    "powerfox_local",
+    "discovergy",
+    "inexogy",
+    "sml"
+   ],
+   "muss_woerter": [
+    "pv|solar|photovoltai|erzeug|ertrag|produktion|production|yield|generation|wechselrichter|inverter",
+    "heute|today|daily|tag|day|t\u00e4glich|taeglich|tages|yieldday"
+   ],
+   "gegen_groesse": [
+    "verbrauch|consum|last|load|home power|power home|hausleistung",
+    "netz|grid|einspeis|eingespeis|export|import|feed|bezug|bezogen",
+    "akku|batter|speicher|lade|laden|ladung|charg|storage",
+    "monat|month|jahr|year|woche|week|gestern|yesterday|vortag|stunde|hour|lebensdauer|lifetime|kumul|cumul|tomorrow",
+    "w\u00e4rme|waerme|heat|heiz|thermal|warmwasser|dhw|k\u00fchl|kuehl|cooling|gas|pellet",
+    "einsparung|selbstverbrauch|eigenverbrauch|self consum|autark|co2|kosten|cost|verlust|loss|wirkungsgrad|efficiency",
+    "string|mppt|optimi|phase|pv1|pv2|pv3|pv4",
+    "from pv|aus pv|von pv",
+    "my pv|mypv|elwa|thor|ohmpilot|heizstab"
+   ],
+   "genuegt": 2,
+   "fehlt": {
+    "folge": "Die App vergleicht die Prognose dann nicht mit dem, was heute schon kam. Der Plan f\u00fcr den Rest des Tages ist ungenauer."
+   },
+   "nebenwert": {
+    "selbst": "pv|solar|photovoltai|*erzeug|*ertrag|*produ|*yield|*generation",
+    "nie": "ac|ausgang|output",
+    "einzeln": "mikro|micro|modul|panel|optimi"
+   }
   },
   "pv.prognose_heute_daecher_kwh": {
    "gruppe": "rolle",
@@ -1859,7 +2199,11 @@
     "forecast_solar",
     "open_meteo_solar_forecast",
     "solcast_solar"
-   ]
+   ],
+   "muss_woerter": [
+    "heute|today"
+   ],
+   "genuegt": 2
   },
   "pv.prognose_heute_kwh": {
    "gruppe": "rolle",
@@ -1908,7 +2252,11 @@
     "forecast_solar",
     "open_meteo_solar_forecast",
     "solcast_solar"
-   ]
+   ],
+   "muss_woerter": [
+    "heute|today"
+   ],
+   "genuegt": 2
   },
   "pv.prognose_morgen_daecher_kwh": {
    "gruppe": "rolle",
@@ -1956,7 +2304,11 @@
     "forecast_solar",
     "open_meteo_solar_forecast",
     "solcast_solar"
-   ]
+   ],
+   "muss_woerter": [
+    "morgen|tomorrow"
+   ],
+   "genuegt": 2
   },
   "pv.prognose_morgen_kwh": {
    "gruppe": "rolle",
@@ -2005,7 +2357,11 @@
     "forecast_solar",
     "open_meteo_solar_forecast",
     "solcast_solar"
-   ]
+   ],
+   "muss_woerter": [
+    "morgen|tomorrow"
+   ],
+   "genuegt": 2
   },
   "pv.prognose_rest_kwh": {
    "gruppe": "rolle",
@@ -2055,7 +2411,8 @@
     "forecast_solar",
     "open_meteo_solar_forecast",
     "solcast_solar"
-   ]
+   ],
+   "genuegt": 2
   },
   "pv.prognose_kurve": {
    "gruppe": "rolle",
@@ -2118,7 +2475,7 @@
     "device_class": "power"
    },
    "woerter": [
-    "pv|solar|photovoltaik",
+    "pv|solar|photovoltai|*erzeugung|*production|*generation|total dc|power dc|dc leistung|dc power",
     "leistung|power"
    ],
    "teil": "pv_anlage",
@@ -2133,12 +2490,52 @@
     "ausweg": "Mehrere Wechselrichter? Lege einen Helfer \u201eGruppe\u201c (Typ Summe) an."
    },
    "muss_woerter": [
-    "pv|solar|photovoltaik|wechselrichter|inverter|erzeugung|production|generation"
+    "pv|solar|photovoltai|wechselrichter|inverter|erzeugung|production|generation|total dc"
    ],
    "evcc": [
     "pv_power"
    ],
-   "frage": "PV: Leistung jetzt gesamt"
+   "frage": "PV: Leistung jetzt gesamt",
+   "gegen_woerter": [
+    "stromz\u00e4hler|smart meter|smartmeter|hauptz\u00e4hler|electricity meter|p1 meter|zweirichtung|tibber|dsmr"
+   ],
+   "gegen_integration": [
+    "tibber",
+    "tibber_local",
+    "dsmr",
+    "dsmr_reader",
+    "homewizard",
+    "p1_monitor",
+    "iometer",
+    "powerfox",
+    "powerfox_local",
+    "discovergy",
+    "inexogy",
+    "sml"
+   ],
+   "gegen_groesse": [
+    "verbrauch|consum|last|load|home power|power home|hausleistung",
+    "netz|grid|einspeis|eingespeis|export|import|feed|bezug|bezogen",
+    "akku|batter|speicher|lade|laden|ladung|charg|storage",
+    "limit|grenz|nenn|=rated|peak|spitze|begrenz|kapazit|capacity|schwelle|threshold|referenz|reference|reactive|apparent|blindleistung|scheinleistung|leistungsfaktor|power factor",
+    "w\u00e4rme|waerme|heat|heiz|thermal|warmwasser|dhw|k\u00fchl|kuehl|cooling|gas|pellet",
+    "einsparung|selbstverbrauch|eigenverbrauch|self consum|autark|co2|kosten|cost|verlust|loss|wirkungsgrad|efficiency",
+    "string|mppt|optimi|phase|pv1|pv2|pv3|pv4",
+    "ct|extern|external",
+    "my pv|mypv|elwa|thor|ohmpilot|heizstab"
+   ],
+   "genuegt": 1,
+   "bekannt_je": {
+    "saj": [
+     "current power"
+    ]
+   },
+   "nebenwert": {
+    "selbst": "pv|solar|photovoltai|*erzeug|*production|*generation|total dc|power dc|dc power|dc leistung|dc",
+    "nie": "ac|ausgang|output|wirkleistung|active power",
+    "neben": "akku|batter|speicher|storage",
+    "einzeln": "mikro|micro|modul|panel|optimi"
+   }
   },
   "pv.zaehler_tag": {
    "gruppe": "rolle",
@@ -2155,8 +2552,8 @@
     "state_class": "total_increasing"
    },
    "woerter": [
-    "tag|heute|day|daily|today",
-    "energie|ertrag|erzeugung|energy|yield|production",
+    "tag|heute|day|daily|today|tages|yieldday",
+    "energie|*ertrag|*erzeugung|energy|yield|production",
     "pv|solar|wechselrichter|inverter"
    ],
    "teil": "pv_anlage",
@@ -2170,7 +2567,50 @@
     "nicht": "Leistung in W, Gesamtz\u00e4hler, Vorhersage",
     "ausweg": "Nur ein Gesamtz\u00e4hler? Lege darauf einen Helfer \u201eVerbrauchsz\u00e4hler\u201c (t\u00e4glich) an."
    },
-   "frage": "PV: Erzeugung heute je Wechselrichter"
+   "frage": "PV: Erzeugung heute je Wechselrichter",
+   "gegen_woerter": [
+    "stromz\u00e4hler|smart meter|smartmeter|hauptz\u00e4hler|electricity meter|p1 meter|zweirichtung|tibber|dsmr"
+   ],
+   "gegen_integration": [
+    "tibber",
+    "tibber_local",
+    "dsmr",
+    "dsmr_reader",
+    "homewizard",
+    "p1_monitor",
+    "iometer",
+    "powerfox",
+    "powerfox_local",
+    "discovergy",
+    "inexogy",
+    "sml"
+   ],
+   "muss_woerter": [
+    "pv|solar|photovoltai|erzeug|ertrag|produktion|production|yield|generation|wechselrichter|inverter",
+    "heute|today|daily|tag|day|t\u00e4glich|taeglich|tages|yieldday"
+   ],
+   "gegen_groesse": [
+    "verbrauch|consum|last|load|home power|power home|hausleistung",
+    "netz|grid|einspeis|eingespeis|export|import|feed|bezug|bezogen",
+    "akku|batter|speicher|lade|laden|ladung|charg|storage",
+    "monat|month|jahr|year|woche|week|gestern|yesterday|vortag|stunde|hour|lebensdauer|lifetime|kumul|cumul|tomorrow",
+    "w\u00e4rme|waerme|heat|heiz|thermal|warmwasser|dhw|k\u00fchl|kuehl|cooling|gas|pellet",
+    "einsparung|selbstverbrauch|eigenverbrauch|self consum|autark|co2|kosten|cost|verlust|loss|wirkungsgrad|efficiency",
+    "string|mppt|optimi|phase|pv1|pv2|pv3|pv4",
+    "from pv|aus pv|von pv",
+    "my pv|mypv|elwa|thor|ohmpilot|heizstab"
+   ],
+   "genuegt": 2,
+   "nur_ein_hersteller": [
+    "pv.w",
+    "pv.heute_kwh",
+    "pv.ac_w"
+   ],
+   "nebenwert": {
+    "selbst": "pv|solar|photovoltai|*erzeug|*ertrag|*produ|*yield|*generation",
+    "nie": "ac|ausgang|output",
+    "einzeln": "mikro|micro|modul|panel|optimi"
+   }
   },
   "regler.byd_kapazitaet_ist": {
    "gruppe": "eigen",
@@ -2561,8 +3001,8 @@
     "device_class": "power"
    },
    "woerter": [
-    "waermepumpe|w\u00e4rmepumpe|heat pump|heatpump",
-    "strom|aufnahme|electric|leistung|power"
+    "w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|wp",
+    "strom|aufnahme|electric|leistung|power|eingang|input"
    ],
    "teil": "waermepumpe",
    "art": "waermeerzeuger",
@@ -2575,7 +3015,22 @@
     "nicht": "Z\u00e4hler in kWh, Phasen und Summe zugleich",
     "ausweg": "Trage alle Phasen ein oder nur ein Summen-Messger\u00e4t, nicht beides."
    },
-   "frage": "W\u00e4rmepumpe: Stromaufnahme"
+   "frage": "W\u00e4rmepumpe: Stromaufnahme",
+   "gegen_groesse": [
+    "produced|production|output|erzeugt|erzeugung|abgabe|ausgang|thermal|thermisch|w\u00e4rmeleistung|waermeleistung|heizleistung|w\u00e4rmemenge|waermemenge",
+    "limit|grenz|nenn|=rated|peak|spitze|begrenz|kapazit|capacity|schwelle|threshold|referenz|reference|reactive|apparent|blindleistung|scheinleistung|leistungsfaktor|power factor",
+    "heizstab|rod|backup heater|zuheizer"
+   ],
+   "muss_woerter": [
+    "w\u00e4rmepumpe|waermepumpe|heat pump|heatpump|wp"
+   ],
+   "bekannt_je": {
+    "vicare": [
+     "power consumption",
+     "leistungsaufnahme",
+     "stromverbrauch"
+    ]
+   }
   },
   "wp.leistung_gemessen_w": {
    "gruppe": "ableitung",
@@ -2611,7 +3066,16 @@
     "beispiel": "45 \u00b0C",
     "nicht": "Solltemperatur"
    },
-   "frage": "W\u00e4rmepumpe: Puffertemperatur"
+   "frage": "W\u00e4rmepumpe: Puffertemperatur",
+   "fehlt": {
+    "folge": "Die App nimmt daf\u00fcr die F\u00fchler des Puffers.",
+    "ersatz": [
+     "puffer.unten_c",
+     "puffer.mitte_c",
+     "puffer.oben_c"
+    ],
+    "ohne_platz": "ohne_ersatz"
+   }
   },
   "wp.puffer_soll_c": {
    "gruppe": "rolle",
@@ -2693,7 +3157,10 @@
     "art": "stellen",
     "beispiel": "an = Einschaltbefehl, aus = normal"
    },
-   "frage": "W\u00e4rmepumpe: SG-Ready-Kontakt"
+   "frage": "W\u00e4rmepumpe: SG-Ready-Kontakt",
+   "fehlt": {
+    "folge": "Die App schaltet die W\u00e4rmepumpe dann nicht. Sie plant sie und zeigt, wann sie laufen sollte."
+   }
   },
   "wp.sg_zustand": {
    "gruppe": "rolle",
@@ -2754,7 +3221,11 @@
     "nicht": "Tagesz\u00e4hler, Leistung in W, Vorhersage",
     "ausweg": "Nur Leistung in W? Lege einen Helfer \u201eIntegralsensor\u201c an (Pr\u00e4fix k, Stunden)."
    },
-   "frage": "W\u00e4rmepumpe: Stromz\u00e4hler Heizen"
+   "frage": "W\u00e4rmepumpe: Stromz\u00e4hler Heizen",
+   "gegen_groesse": [
+    "produced|production|output|erzeugt|erzeugung|abgabe|thermal|w\u00e4rmemenge|waermemenge",
+    "monat|month|jahr|year|woche|week|gestern|yesterday|vortag|stunde|hour|lebensdauer|lifetime|kumul|cumul|tomorrow|heute|today|daily|tag|day|t\u00e4glich|taeglich|tages|yieldday"
+   ]
   },
   "wp.verdichter": {
    "gruppe": "rolle",
@@ -2773,10 +3244,24 @@
    "feld": "laeuft",
    "hilfe": {
     "art": "zustand",
-    "beispiel": "an, solange der Verdichter l\u00e4uft",
+    "beispiel": "an, solange der Verdichter l\u00e4uft; auch Frequenz (Hz) oder Drehzahl",
     "nicht": "nur Umw\u00e4lzpumpe an, Betriebsart"
    },
-   "frage": "W\u00e4rmepumpe: Verdichter l\u00e4uft"
+   "frage": "W\u00e4rmepumpe: Verdichter l\u00e4uft",
+   "fehlt": {
+    "folge": "Ohne diesen Wert wei\u00df die App nicht, ob die W\u00e4rmepumpe l\u00e4uft, und kann sie nicht planen. Sie l\u00e4sst sie weg.",
+    "ohne_platz": "immer"
+   },
+   "zustand_aus": {
+    "Hz": 5,
+    "rpm": 100,
+    "%": 1,
+    "W": 100,
+    "A": 0.5
+   },
+   "gegen_groesse": [
+    "stunden|hours|laufzeit|runtime|starts|anzahl|count|counter|temperatur|temperature|max|min|limit|grenze|soll|target|set"
+   ]
   },
   "wp.waerme_heizen_kwh": {
    "gruppe": "rolle",
@@ -2807,7 +3292,11 @@
     "beispiel": "31050 kWh",
     "nicht": "Tagesz\u00e4hler, Strom statt W\u00e4rme"
    },
-   "frage": "W\u00e4rmepumpe: W\u00e4rmez\u00e4hler Heizen"
+   "frage": "W\u00e4rmepumpe: W\u00e4rmez\u00e4hler Heizen",
+   "gegen_groesse": [
+    "consum|verbrauch|strom|electric|used",
+    "monat|month|jahr|year|woche|week|gestern|yesterday|vortag|stunde|hour|lebensdauer|lifetime|kumul|cumul|tomorrow|heute|today|daily|tag|day|t\u00e4glich|taeglich|tages|yieldday"
+   ]
   },
   "ww.eta_c": {
    "gruppe": "rolle",
@@ -2874,7 +3363,10 @@
    "gegen_woerter": [
     "luft|air|aussen|outdoor|verdampf"
    ],
-   "frage": "Warmwasser: Temperatur unten"
+   "frage": "Warmwasser: Temperatur unten",
+   "fehlt": {
+    "folge": "Die App plant das Warmwasser dann nach dem \u00fcblichen Verbrauch, nicht nach der Temperatur."
+   }
   },
   "ww.oben_c": {
    "gruppe": "rolle",
@@ -2906,7 +3398,11 @@
    "gegen_woerter": [
     "luft|air|aussen|outdoor|verdampf"
    ],
-   "frage": "Warmwasser: Temperatur oben"
+   "frage": "Warmwasser: Temperatur oben",
+   "muss_woerter": [
+    "warmwasser|brauchwasser|ww|hot water|dhw|domestic water"
+   ],
+   "genuegt": 1
   },
   "zaehler.wp_stopp_hart": {
    "gruppe": "eigen",
@@ -4817,14 +5313,14 @@
    }
   },
   "heizstab_ww": {
-   "text": "Heizstab im Warmwasserspeicher (ein Kontakt): h\u00e4lt eine Warmwassertemperatur nur aus \u00dcberschuss, beim Vorladen h\u00f6her",
-   "anzeige": "Heizstab Warmwasser",
+   "text": "Heizstab im Warmwasser- oder Pufferspeicher an einem Schalter je Stufe (bis zu drei): heizt nur aus \u00dcberschuss bis zur Wunschtemperatur",
+   "anzeige": "Heizstab mit Schalter",
    "schalten_art": "schalter",
    "ziel_art": "temperatur_halten",
    "vorschlag": {
     "fassung": "GERAET_V1",
     "vorlage": "heizstab_ww",
-    "name": "Heizstab Warmwasser",
+    "name": "Heizstab mit Schalter",
     "stellweg": null,
     "ha_regel": [],
     "ha_regel_ids": [],
@@ -4836,14 +5332,28 @@
        "id": "heizstab",
        "entity": null,
        "ziel": "ww"
+      },
+      {
+       "id": "stufe2",
+       "entity": null,
+       "ziel": "ww"
+      },
+      {
+       "id": "stufe3",
+       "entity": null,
+       "ziel": "ww"
       }
      ],
      "normal": "aus",
      "profil": null
     },
     "leistung": {
-     "art": "fest",
-     "w": 3000,
+     "art": "stufen",
+     "w": [
+      3000,
+      3000,
+      3000
+     ],
      "messung": null
     },
     "ziel": {
@@ -4865,11 +5375,7 @@
       "entity": null,
       "vorgabe": 55
      },
-     "hysterese_k": 3,
-     "plus_k": {
-      "entity": null,
-      "vorgabe": 10
-     }
+     "hysterese_k": 3
     },
     "woraus": {
      "noetig": {
@@ -4881,14 +5387,108 @@
       "wenn": [],
       "ueberschuss": {
        "ein_w": [
-        3300
+        3300,
+        6600,
+        9900
        ],
        "aus_w": [
-        2700
+        3000,
+        6000,
+        9000
        ],
        "netz_w": null,
        "glaetten_min": 5,
-       "reserve": "rang"
+       "reserve": "rang",
+       "bezug_zaehlt": true
+      }
+     },
+     "budget": null
+    },
+    "schutz": {
+     "min_lauf_min": 5,
+     "pause_min": 5,
+     "starts_tag": null,
+     "zeitfenster": null,
+     "freigabe": null,
+     "sperren": [],
+     "hand_min": 60,
+     "frische_min": 15,
+     "fremd_aus": [],
+     "ablauf_s": 300
+    }
+   }
+  },
+  "heizstab_stufenlos": {
+   "text": "Heizstab im Warmwasser- oder Pufferspeicher mit stufenloser Leistung (eine Zahl in Home Assistant): die Leistung folgt dem \u00dcberschuss, bis zur Wunschtemperatur",
+   "anzeige": "Heizstab stufenlos",
+   "schalten_art": "leistung",
+   "ziel_art": "temperatur_halten",
+   "vorschlag": {
+    "fassung": "GERAET_V1",
+    "vorlage": "heizstab_stufenlos",
+    "name": "Heizstab stufenlos",
+    "stellweg": null,
+    "ha_regel": [],
+    "ha_regel_ids": [],
+    "rang": 51,
+    "schalten": {
+     "art": "leistung",
+     "kontakte": [],
+     "entity": null,
+     "einheit": null,
+     "min_w": 0,
+     "schritt_w": 50,
+     "abstand_w": 100,
+     "wiederholen_s": 60,
+     "normal": "aus",
+     "ziel": "ww",
+     "profil": null
+    },
+    "leistung": {
+     "art": "stufenlos",
+     "w": null,
+     "messung": null
+    },
+    "ziel": {
+     "art": "temperatur_halten",
+     "fuehler": [
+      {
+       "id": "ww",
+       "entities": [
+        null
+       ],
+       "wahl": "erster",
+       "bereich": [
+        0,
+        95
+       ]
+      }
+     ],
+     "soll": {
+      "entity": null,
+      "vorgabe": 55
+     },
+     "hysterese_k": 3
+    },
+    "woraus": {
+     "noetig": {
+      "immer": false,
+      "ohne_plan": false
+     },
+     "gern": {
+      "absicht": true,
+      "wenn": [],
+      "ueberschuss": {
+       "ein_w": [
+        500
+       ],
+       "aus_w": [
+        200
+       ],
+       "netz_w": null,
+       "glaetten_min": 3,
+       "reserve": "rang",
+       "bezug_zaehlt": true
       }
      },
      "budget": null
@@ -4956,11 +5556,7 @@
       "entity": null,
       "vorgabe": 55
      },
-     "hysterese_k": 5,
-     "plus_k": {
-      "entity": null,
-      "vorgabe": 5
-     }
+     "hysterese_k": 5
     },
     "woraus": {
      "noetig": {
@@ -4975,11 +5571,12 @@
         600
        ],
        "aus_w": [
-        200
+        500
        ],
        "netz_w": null,
        "glaetten_min": 10,
-       "reserve": "rang"
+       "reserve": "rang",
+       "bezug_zaehlt": true
       }
      },
      "budget": null
@@ -5031,11 +5628,11 @@
       ],
       "woraus.gern.ueberschuss.ein_w": [
        600,
-       2300
+       2200
       ],
       "woraus.gern.ueberschuss.aus_w": [
-       200,
-       1500
+       500,
+       2000
       ]
      }
     }
@@ -5273,14 +5870,15 @@
       "ziel.budget_kwh_tag": 2,
       "woraus.gern.ueberschuss": {
        "ein_w": [
-        150
+        2200
        ],
        "aus_w": [
-        50
+        2000
        ],
        "netz_w": null,
        "glaetten_min": 5,
-       "reserve": "rang"
+       "reserve": "rang",
+       "bezug_zaehlt": true
       },
       "schutz.min_lauf_min": 5,
       "schutz.pause_min": 5
@@ -5335,11 +5933,12 @@
         600
        ],
        "aus_w": [
-        400
+        500
        ],
        "netz_w": null,
        "glaetten_min": 10,
-       "reserve": "rang"
+       "reserve": "rang",
+       "bezug_zaehlt": true
       }
      },
      "budget": null
@@ -5402,14 +6001,15 @@
       "wenn": [],
       "ueberschuss": {
        "ein_w": [
-        150
+        200
        ],
        "aus_w": [
-        50
+        100
        ],
        "netz_w": null,
        "glaetten_min": 5,
-       "reserve": "rang"
+       "reserve": "rang",
+       "bezug_zaehlt": true
       }
      },
      "budget": null
@@ -6529,7 +7129,9 @@
    "gegen": [
     "prognose|forecast|vorhersage|estimated|geschatzt|solcast",
     "mittel|average|durchschnitt|avg|mean",
-    "max|maximum|min|minimum"
+    "max|maximum|min|minimum",
+    "maxim|minim",
+    "soll|target|setpoint|set point|zielwert|command|vorgabe|request|anforder|override"
    ]
   },
   "zaehler_tag": {
@@ -6549,5 +7151,26 @@
     "prognose|forecast|vorhersage|estimated|geschatzt|solcast"
    ]
   }
+ },
+ "integrationen": {
+  "ecoflow_cloud": "zusatzakku powerstation",
+  "solaredge": "pv",
+  "saj": "pv wechselrichter",
+  "solarlog": "pv",
+  "enphase_envoy": "pv",
+  "autarco": "pv",
+  "solax": "pv",
+  "omnik_inverter": "pv wechselrichter",
+  "kostal_plenticore": "pv wechselrichter",
+  "weheat": "w\u00e4rmepumpe",
+  "aquarea": "w\u00e4rmepumpe",
+  "nibe_heatpump": "w\u00e4rmepumpe",
+  "myuplink": "w\u00e4rmepumpe",
+  "stiebel_eltron": "w\u00e4rmepumpe",
+  "stiebel_eltron_isg": "w\u00e4rmepumpe",
+  "luxtronik2": "w\u00e4rmepumpe",
+  "idm_heatpump": "w\u00e4rmepumpe",
+  "daikin_altherma": "w\u00e4rmepumpe",
+  "lambda_heat_pumps": "w\u00e4rmepumpe"
  }
 }

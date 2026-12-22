@@ -31,7 +31,7 @@ from .entwurf import DATEI_ENTWURF, INTEGRATION_VERSION, ORDNER
 
 DIAGNOSE_VERSION = 'DIAGNOSE_V5'   # V5 MELDER_V1 (Teil melder, Bruder-Paket P2). V4 (02.12., Abnahme e3312b live rot, LERNER_OHNE_TEXT_V1): je Lerner kein Text mehr -- er wird aus Notizen der Daten gebaut (Quelle eines Startwerts mit dem Namen einer Person, die HA nicht kennt; Schwaerzen findet sie nicht); status, n, n_min, stand bleiben. V3 (Nachpruefer e3312b, VORSILBE_V1): Stichwort auch mit Vorsilbe/Endung (db_passwort=, mqtt_pw:, motor_schluessel=, kennwort=), mit Schema (Authorization: Bearer|Basic ...), in JSON-Form ("token": ...), Wert in Anfuehrungszeichen (auch offen bis Zeilenende, mit maskiertem Zeichen) und Wert bis zum naechsten Leerraum (auch ueber , und ;). V2 (Zweitpruefer e3312b): alle Texte durch schwaerzen(), Rollen-Schluessel nur aus dem Katalog, mehr Stichwoerter, UUID
 DIAGNOSE_PFADE = ('/api/v1/gesund', '/api/v1/zustand', '/api/v1/takte', '/api/v1/lernen')   # lesend (SCHNITTSTELLE.md Abschnitt 1), sonst keiner
-DATEIEN = ('motor.json', 'anzeige.json', 'detail.json', 'anordnung.json', '.motor_schluessel', DATEI_ENTWURF)   # nur: liegt sie da?
+DATEIEN = ('motor.json', 'anzeige.json', 'anzeige_app.json', 'detail.json', 'anordnung.json', '.motor_schluessel', DATEI_ENTWURF)   # nur: liegt sie da?
 SCHWARZ = {'adresse', 'url', 'host', 'port', 'entity_id', 'entity_ids', 'entry_id', 'unique_id', 'device_id', 'config_entry_id', 'von', 'user_id',
            'name_by_user', 'latitude', 'longitude', 'token', 'password', 'pfad', 'befehl', 'kurz', 'plan', 'belege', 'reihen', 'abweichungen', 'merkmale'}
 TEXT_MAX = 300

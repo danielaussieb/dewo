@@ -35,6 +35,7 @@ Der Block zwischen den Marken "rein" ist ohne HA und ohne Datei (das Gate fuehrt
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import re
@@ -79,6 +80,14 @@ BA_OPTIONEN_MAX = 30
 BA_ENTITY = 'Betriebsart in Home Assistant (Auswahl oder Warmwasserbereiter)'
 BA_NORMAL = 'Gewohnte Betriebsart (gilt ohne die Steuerung)'
 BA_STUFE = {'wp': 'Betriebsart bei \u00dcberschuss (W\u00e4rmepumpe)', 'heizstab': 'Betriebsart bei viel \u00dcberschuss (mit Heizstab)'}
+# LEISTUNG_V1 (21.12.2026, Katalog Vorlage heizstab_stufenlos): schalten.art leistung -- eine Zahl traegt die Leistung (W, kW oder %). Gefragt wird die
+# Einheit nur, wenn die gewaehlte Zahl in Home Assistant keine davon nennt. BEZUG_V1: rechnet ein Geraet seinen eigenen Verbrauch heraus (ueberschuss
+# bezug_zaehlt), folgen die Schwellen der Leistung, solange niemand sie von Hand geaendert hat (_schwellen_vorschlag).
+LS_EINHEITEN = ('W', 'kW', '%')
+LS_ENTITY = 'Leistung in Home Assistant (Zahl in W, kW oder %)'
+LS_EINHEIT = 'In welcher Einheit steht die Zahl?'
+LS_MAX = 'H\u00f6chste Leistung (W)'
+LS_MIN = 'Kleinste Leistung, die es kann (W)'
 DOM_REGLER = ['input_number', 'number', 'sensor']
 DOM_FUEHLER = ['sensor']
 DOM_FREIGABE = ['input_boolean', 'switch']
@@ -92,6 +101,8 @@ REGLER = ' \u2013 aus einem Regler in Home Assistant (optional)'
 QUELLE = (('plan_ueberschuss', 'Wenn der Plan es will und genug PV-\u00dcberschuss da ist'),
           ('ueberschuss', 'Nur mit PV-\u00dcberschuss, auch ohne Plan (nie aus dem Netz)'),
           ('plan', 'Wenn der Plan es will'))
+NUR_SONNE = ('heizstab_ww', 'heizstab_stufenlos')   # NUR_SONNE_V1 (Paket 40): fuer den Heizstab heisst der Plan nur "er darf"; wie viel Sonne gerade da ist, misst
+# der Treiber. "Wenn der Plan es will" allein hiesse Strom aus Netz und Akku und steht dort nicht zur Wahl
 SPEICHERN = 'speichern'
 ZURUECK = 'zurueck_'
 WIE_WEITER = 'Wie weiter?'
@@ -458,16 +469,24 @@ def felder_schalten(g, V):
         L.append(_f_zahl('zahl_min', 'kleinster Wert', b[0] if len(b) == 2 else None, lo=-100000, hi=100000))
         L.append(_f_zahl('zahl_max', 'gr\u00f6\u00dfter Wert', b[1] if len(b) == 2 else None, lo=-100000, hi=100000))
         L.append(_f_zahl('zahl_schritt', 'Schrittweite', sch.get('schritt', _d(vs['schalten']).get('schritt')), lo=0.001, hi=100000))
+    elif art == 'leistung':   # LEISTUNG_V1
+        L.append(dict(_f_ent('ls_entity', LS_ENTITY, sch.get('entity'), DOM_ZAHL, pflicht=True), null=True))
+        if sch.get('entity') and (_d(V.get(g.get('vorlage'))).get('_ls_ohne_einheit') == sch['entity'] or sch.get('einheit') in LS_EINHEITEN):
+            L.append({'id': 'ls_einheit', 'k': LS_EINHEIT, 'art': 'wahl', 'optionen': [(x, x) for x in LS_EINHEITEN],
+                      'vor': sch.get('einheit') if sch.get('einheit') in LS_EINHEITEN else None, 'pflicht': True})
+        L.append(_f_zahl('ls_max', LS_MAX, _d(g.get('leistung')).get('w'), lo=1, hi=100000, einheit='W'))
+        L.append(_f_zahl('ls_min', LS_MIN + OPT, sch.get('min_w') or None, pflicht=False, lo=0, hi=100000, einheit='W'))
     le, lv = _d(g.get('leistung')), _d(vs.get('leistung'))
+    lo = 1 if _d(_d(_d(vs.get('woraus')).get('gern')).get('ueberschuss')).get('bezug_zaehlt') is True else 0   # BEZUG_V1: mit 0 W ginge es nie aus
     if lv.get('art') == 'stufen':
         vk = _l(_d(vs['schalten']).get('stufen' if art == 'betriebsart' else 'kontakte'))   # BETRIEBSART_V1: je Betriebsart eine Stufe
-        w = _l(le.get('w'))
+        w = _l(le.get('w')) if isinstance(le.get('w'), list) else [le['w']] if _zahl(le.get('w')) is not None else []
         wv = _l(lv.get('w'))
         for i in range(max(len(vk), 1)):
             L.append(_f_zahl('leistung_%d' % i, ('Leistung Stufe %d (W)' % (i + 1)) if art != 'betriebsart' or i == 0 else ('Leistung Stufe %d zus\u00e4tzlich (W)' % (i + 1)), w[i] if i < len(w) else (wv[i] if i < len(wv) else None),
-                             pflicht=(i == 0), lo=0, hi=100000, einheit='W'))
+                             pflicht=(i == 0), lo=lo if i == 0 else 0, hi=100000, einheit='W'))
     elif lv.get('art') == 'fest':
-        L += _f_wert('leistung', 'Leistung (W)', le.get('w'), lv.get('w'), 0, 100000, 'W')
+        L += _f_wert('leistung', 'Leistung (W)', le.get('w'), lv.get('w'), lo, 100000, 'W')
     m = le.get('messung')
     pm = _d(vs.get('ziel')).get('modus') == 'start_planen'   # GERAET_V2: start_planen erkennt am Strom, wann das Geraet fertig ist (ANLAGE_V23)
     L.append(_f_ent('messung', 'Leistungsmessung in W \u2013 daran sieht man, dass es l\u00e4uft' + ('' if pm else OPT), m if isinstance(m, str) else None, ['sensor'], pflicht=pm, w=True))
@@ -574,6 +593,29 @@ def _w_stufen(g):
     return [sum(L[:i + 1]) for i in range(n)]
 
 
+def _schwellen_vorschlag(g):
+    """BEZUG_V1: die Schwellen zur Leistung, wenn der eigene Verbrauch mitzaehlt -- ein: die Leistung der Stufe und 10 %, mindestens 100 W, darueber;
+    aus: sobald sie selbst nicht mehr gedeckt ist. Stufenlos: knapp ueber der kleinsten Leistung."""
+    if _d(g.get('schalten')).get('art') == 'leistung':
+        m = _zahl(_d(g.get('schalten')).get('min_w')) or 0
+        return [round(max(500, m + 300))], [round(max(200, m + 100))]
+    kum = _w_stufen(g)
+    return [round(k + max(100, 0.1 * k)) for k in kum], [round(k) for k in kum]
+
+
+def _schwellen_folgen(alt, g, neu_bezug=False):
+    """BEZUG_V1: standen die Schwellen von alt auf dem Vorschlag zu seiner Leistung (niemand hat sie geaendert), bekommt g den zu seiner.
+    neu_bezug: die Vorlage rechnet den eigenen Verbrauch heraus, das Geraet stammt von vorher -- beim Aendern stellt es um, mit frischen Schwellen."""
+    ua, u = _d(_d(_d(alt.get('woraus')).get('gern')).get('ueberschuss')), _d(_d(_d(g.get('woraus')).get('gern')).get('ueberschuss'))
+    if neu_bezug and u and u.get('bezug_zaehlt') is not True:
+        u['bezug_zaehlt'] = True
+        ein, aus, (vein, vaus) = _l(u.get('ein_w')), _l(u.get('aus_w')), _schwellen_vorschlag(g)
+        if not (len(ein) == len(aus) == len(vaus) and all((_zahl(a) or 0) >= v and (_zahl(e) or 0) >= (_zahl(a) or 0) for e, a, v in zip(ein, aus, vaus))):
+            u['ein_w'], u['aus_w'] = vein, vaus   # eigene Schwellen, die die Leistung decken, bleiben
+    elif ua.get('bezug_zaehlt') is True and u.get('bezug_zaehlt') is True and (ua.get('ein_w'), ua.get('aus_w')) == _schwellen_vorschlag(alt):
+        u['ein_w'], u['aus_w'] = _schwellen_vorschlag(g)
+
+
 def _schwellen(g, V):
     """-> (ein_w, aus_w) mit n Stufen: das Geraet, sonst die Vorlage, sonst aus der Leistung (ein = Leistung, aus = 70 %)."""
     n = max(_stufen(g), 1)
@@ -593,8 +635,10 @@ def felder_woraus(g, V):
     wv = _d(vs.get('woraus'))
     za = _d(vs.get('ziel')).get('art')
     lade = LADESCHALTER and 'speicher' in _d(vs.get('ziel'))   # LADESCHALTER_V1: nur nach Plan -- keine Quelle, keine Schwellen, kein Akku/Netz
-    if _d(g.get('schalten')).get('art') in ('schalter', 'betriebsart') and za != 'speicher' and not lade:   # BETRIEBSART_V1: wie ein Schalter mit Stufen
-        L.append({'id': 'quelle', 'k': 'Woraus darf es laufen?', 'art': 'wahl', 'optionen': list(QUELLE), 'vor': _modus(g), 'pflicht': True})
+    if _d(g.get('schalten')).get('art') in ('schalter', 'betriebsart', 'leistung') and za != 'speicher' and not lade:   # BETRIEBSART_V1: wie ein Schalter mit Stufen
+        nur_sonne = g['schalten']['art'] == 'leistung' or g.get('vorlage') in NUR_SONNE   # LEISTUNG_V1: ohne Ueberschuss keine Leistung
+        L.append({'id': 'quelle', 'k': 'Woraus darf es laufen?', 'art': 'wahl', 'vor': _modus(g), 'pflicht': True,
+                  'optionen': [o for o in QUELLE if o[0] != 'plan' or not nur_sonne]})
         ein, aus = _schwellen(g, V)
         n = len(ein)
         for i in range(n):
@@ -667,6 +711,8 @@ def _pruefe_feld(f, w, lies, F):
                 F[f['id']] = 'keine_leistung'; return None
         if len(set(L)) != len(L):
             F[f['id']] = 'doppelt'; return None
+        if f.get('null') and any((_zahl(_d(_d(lies(e)).get('attributes')).get('min')) or 0) > 0 for e in L):   # LEISTUNG_V1: ohne 0 kein Ausschalten
+            F[f['id']] = 'kein_null'; return None
         return list(L) if f.get('viele') else L[0]
     if f['art'] == 'zahl':
         z = _zahl(w)
@@ -714,7 +760,7 @@ def nimm_user(g, V, W, F):
 
 
 def nimm_schalten(g, V, W, F):
-    g = _kopie(g)
+    alt, g = g, _kopie(g)
     vs = _vs(g, V)
     sch = g['schalten']
     art = _d(vs.get('schalten')).get('art')
@@ -764,6 +810,14 @@ def nimm_schalten(g, V, W, F):
             F.setdefault('zahl_max', 'bereich')
         sch['bereich'] = [lo, hi]
         sch['schritt'] = W.get('zahl_schritt')
+    elif art == 'leistung':   # LEISTUNG_V1
+        sch['entity'], sch['kontakte'] = W.get('ls_entity'), []
+        sch['einheit'] = W.get('ls_einheit') if W.get('ls_einheit') in LS_EINHEITEN else None
+        lo, hi = W.get('ls_min'), W.get('ls_max')
+        if lo is not None and hi is not None and not lo < hi:
+            F.setdefault('ls_min', 'bereich')
+        sch['min_w'] = lo or 0
+        g['leistung']['w'] = hi
     le, lv = g['leistung'], _d(vs.get('leistung'))
     if lv.get('art') == 'stufen':
         ba = art == 'betriebsart'   # BETRIEBSART_V1
@@ -775,10 +829,12 @@ def nimm_schalten(g, V, W, F):
             if W.get('leistung_%d' % i) is None:
                 F.setdefault('leistung_%d' % i, 'pflicht')
             w.append(W.get('leistung_%d' % i))
-        le['w'] = w
+        le.update(art='stufen', w=w)   # ein Block von vorher trug eine einzelne Zahl (art fest)
     elif lv.get('art') == 'fest':
         le['w'] = _wert_pflicht(W, F, 'leistung')
     le['messung'] = W.get('messung')
+    if not F:
+        _schwellen_folgen(alt, g, _d(_d(_d(vs.get('woraus')).get('gern')).get('ueberschuss')).get('bezug_zaehlt') is True)   # BEZUG_V1
     return g, F   # die Schwellen je Kontakt bildet der Schritt woraus neu (_schwellen)
 
 
@@ -879,8 +935,14 @@ def nimm_woraus(g, V, W, F):
                 if ein[i] is not None and aus[i] is not None and aus[i] > ein[i]:
                     F.setdefault('aus_%d' % i, 'flattert')
             u0 = _d(ge.get('ueberschuss')) or _d(_d(wv.get('gern')).get('ueberschuss'))
+            if u0.get('bezug_zaehlt') is True:   # BEZUG_V1: unter der eigenen Leistung kaeme der Rest aus dem Netz
+                mind = [_zahl(_d(g.get('schalten')).get('min_w')) or 0] if _d(g.get('schalten')).get('art') == 'leistung' else _w_stufen(g)
+                for i in range(len(aus)):
+                    if aus[i] is not None and i < len(mind) and aus[i] < max(1, round(mind[i])):
+                        F.setdefault('aus_%d' % i, 'netzbezug')
             ge['ueberschuss'] = {'ein_w': ein, 'aus_w': aus, 'netz_w': u0.get('netz_w'), 'glaetten_min': u0.get('glaetten_min') or 5,
-                                 'reserve': u0.get('reserve', 'rang') if u0.get('reserve', 'rang') in ('rang', 0) else 'rang'}
+                                 'reserve': u0.get('reserve', 'rang') if u0.get('reserve', 'rang') in ('rang', 0) else 'rang',
+                                 **({'bezug_zaehlt': True} if u0.get('bezug_zaehlt') is True else {})}   # BEZUG_V1
             ge['absicht'] = mod == 'plan_ueberschuss'
         else:
             ge['ueberschuss'] = None
@@ -1045,6 +1107,28 @@ def _ist_admin_sync(u):
     return u is not None and bool(getattr(u, 'is_admin', False))
 
 
+EINGABE_BLEIBT = True   # EINGABE_BLEIBT_V1. Rueckweg: sed -i 's/^EINGABE_BLEIBT = True/EINGABE_BLEIBT = False/' geraet_flow.py
+
+
+def mit_eingabe(schema, fehler, eingabe):
+    """EINGABE_BLEIBT_V1 (21.12.2026, am Frontend gelesen): nach einem Befund baut die Oberflaeche das Formular neu und fuellt es aus dem Schema -- ohne das
+    hier staenden wieder die Vorschlaege da, jede Wahl der Seite waere weg und ein zweites Weiter naehme sie nie. -> Schema mit der Eingabe als Vorschlag;
+    ein geleertes Feld bleibt leer. Ohne Befund oder Eingabe das Schema selbst."""
+    if not EINGABE_BLEIBT or not fehler or not isinstance(eingabe, dict):
+        return schema
+    S = {}
+    for key, feld in schema.schema.items():
+        if isinstance(key, vol.Marker):
+            neu = copy.copy(key)
+            h = {k: v for k, v in (key.description or {}).items() if k != 'suggested_value'}
+            if eingabe.get(key.schema) is not None:
+                h['suggested_value'] = eingabe[key.schema]
+            neu.description = h or None
+            key = neu
+        S[key] = feld
+    return vol.Schema(S)
+
+
 class AssistentMixin:
     """GERAET_ASSISTENT_V1 + GERAET_UEBERNEHMEN_V1: die Schritte des Assistenten fuer jeden Flow (Subentry und Optionen). Braucht self.hass,
     self.context, async_show_form, async_abort. self._aendern: None (neues Geraet) oder {'id', 'name'} (Werte aendern eines Geraets aus der App)."""
@@ -1122,6 +1206,17 @@ class AssistentMixin:
                     self._g['schalten']['entity'] = e_
                     return await self._schritt(sid, None)
             W, F = lesen(L, {f['id']: user_input.get(f['k']) for f in L}, self._lies)
+            if sid == 'schalten' and W.get('ls_entity') and 'ls_entity' not in F:   # LEISTUNG_V1: nennt die Zahl keine Einheit, wird sie gefragt -- was schon eingetragen ist, bleibt
+                e_ = W['ls_entity']
+                ohne = e_ if _d(_d(self._lies(e_)).get('attributes')).get('unit_of_measurement') not in LS_EINHEITEN else None
+                vid = self._g['vorlage']
+                if ohne != self._V[vid].get('_ls_ohne_einheit') or (ohne is None and 'ls_einheit' in W):
+                    self._V[vid]['_ls_ohne_einheit'] = ohne
+                    W.pop('ls_einheit', None)
+                    F.pop('ls_einheit', None)
+                    if ohne:
+                        self._g, _f = NIMM[sid](self._g, self._V, W, {})
+                        return await self._schritt(sid, None)
             W.pop('modus', None)
             vorher_vid = (self._g or {}).get('vorlage')
             g, F = NIMM[sid](self._g, self._V, W, F)
@@ -1135,7 +1230,7 @@ class AssistentMixin:
                 return await self._weiter(sid)
             k = {f['id']: f['k'] for f in L}
             fehler = {k.get(i, 'base'): c for i, c in F.items()}
-        return self.async_show_form(step_id=sid, data_schema=self._schema(L), errors=fehler, description_placeholders=self._platz(sid))
+        return self.async_show_form(step_id=sid, data_schema=mit_eingabe(self._schema(L), fehler, user_input), errors=fehler, description_placeholders=self._platz(sid))
 
     async def _weiter(self, sid):
         for s in SCHRITTE[SCHRITTE.index(sid) + 1:]:

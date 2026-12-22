@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V7'   # SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V8'   # SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -446,6 +446,13 @@ def _betriebsart_satz(g):   # BETRIEBSART_V1 (SATZ_V4): welche Betriebsart gilt 
     return 'Daf%sr stellt die Steuerung die Betriebsart auf %s; sonst gilt \u201e%s\u201c.' % (UE, st, n)
 
 
+def _leistung_satz(g):   # LEISTUNG_V1 (SATZ_V8): die Leistung folgt dem Ueberschuss
+    if _d(g.get('schalten')).get('art') != 'leistung':
+        return ''
+    w = _zahl(_d(g.get('leistung')).get('w'))
+    return 'Die Leistung folgt dem %s%s.' % (UEBERSCHUSS, ', h%schstens %s' % (OE, _mit(w, 'W')) if w is not None and w > 0 else '')
+
+
 def satz(geraet, werte=None, anmeldung=None):
     """GERAET_SATZ_V1/SATZ_V2: Block geraet (+ werte {entity: state}, + anmeldung {seit, fertig_bis} des Motors) -> ein bis vier kurze Saetze.
     Wirft nie."""
@@ -456,7 +463,7 @@ def satz(geraet, werte=None, anmeldung=None):
         fn = ZIEL_ART.get(z.get('art'))
         if fn is None:
             return RUECKFALL % N
-        teile = [fn(g, z, werte, N), _betriebsart_satz(g), _grenzen(g, werte), _nie(g), _anmeldung_satz(g, anmeldung)]
+        teile = [fn(g, z, werte, N), _betriebsart_satz(g), _leistung_satz(g), _grenzen(g, werte), _nie(g), _anmeldung_satz(g, anmeldung)]
         return ' '.join(x for x in teile if x)
     except Exception:   # noqa: BLE001 -- Anzeige: nie werfen
         return RUECKFALL % N
@@ -482,6 +489,17 @@ GRUENDE = [
     # -- jede Regel (Schalter)
     (r'laeuft \(gern, Stufe (\d+)\)', L_ + ' nach Plan (Stufe {1})'),
     (r'laeuft \(noetig, Stufe (\d+)\)', L_ + ', weil es n' + OE + 'tig ist (Stufe {1})'),
+    # -- stufenlose Leistung und eigener Verbrauch (LEISTUNG_V1, BEZUG_V1)
+    (r'laeuft \(gern, (\d+) W\)', L_ + ' mit {1} W'),
+    (r'laeuft \(noetig, (\d+) W\)', L_ + ', weil es n' + OE + 'tig ist, mit {1} W'),
+    (r'Leistung (\d+) W', 'jetzt {1} W'),
+    (r'Leistung (\d+) W von Hand -- das Geraet ruht', 'von Hand auf {1} W gestellt ' + STRICH + ' die Steuerung wartet'),
+    (r'aus: Netzleistung unlesbar', 'Aus: die Netzleistung ist nicht lesbar'),
+    (r'aus: Netzleistung aelter als (\d+) min', 'aus: die Netzleistung ist ' + AE + 'lter als {1} Minuten'),
+    (r'aus: Entladung des Hausakkus unlesbar', 'Aus: die Leistung des Hausakkus ist nicht lesbar'),
+    (r'aus: Entladung von (.+) unlesbar', 'Aus: die Leistung von {1} ist nicht lesbar'),
+    (r'aus: Entladeleistung von (.+) fehlt in der Einrichtung', 'Aus: f' + UE + 'r {1} fehlt in der Einrichtung die Entladeleistung'),
+    (r'aus: Einheit von \S+ fehlt', 'Aus: die Leistung hat in Home Assistant gerade keine Einheit (W, kW oder %)'),
     (r'wartet auf Sonne \(Ueberschuss None W\)', 'wartet auf ' + UEBERSCHUSS),
     (r'wartet auf Sonne \(Ueberschuss ' + GRUND_N + r' W\)', 'wartet auf ' + UEBERSCHUSS + ' (jetzt {1} W)'),
     (r'Plan: aus(?: \(.*\))?', 'der Plan braucht es gerade nicht'),
@@ -945,11 +963,26 @@ def selbsttest():
     gw_['schalten']['griffe']['sperren'] = [{'entity': 'climate.t', 'plus': -5}]
     s_ = satz(gw_)
     pr('angehoben' in s_ and 'gesperrt' in s_ and 'Netzstrom' in s_, 'SATZ_V7 WP_HA_V1: Waermepumpe mit sperren: %s' % s_)
+    gl_ = {'name': 'Heizstab', 'ziel': {'art': 'ueberschuss'}, 'schalten': {'art': 'leistung', 'entity': 'number.x'}, 'leistung': {'art': 'stufenlos', 'w': 3500}}
+    s_ = satz(gl_)
+    pr(s_.endswith('Die Leistung folgt dem PV-\u00dcberschuss, h\u00f6chstens 3500 W.') and 'number.' not in s_, 'SATZ_V8 LEISTUNG_V1: Satz der stufenlosen Leistung: %s' % s_)
+    gl_['schalten'] = {'art': 'schalter'}
+    pr('folgt dem' not in satz(gl_), 'SATZ_V8 ein Schalter bekommt den Satz nicht')
+    for gr_, t_ in (('laeuft (gern, 1450 W)', 'L\u00e4uft mit 1450 W'), ('leistung: Mindestlauf bis 12:30; Leistung 0 W', 'L\u00e4uft mindestens bis 12:30 Uhr; jetzt 0 W'),
+                    ('Probe: Stufe 1; Leistung 100 W', 'Test l\u00e4uft (Stufe 1); jetzt 100 W'), ('aus: Netzleistung unlesbar', 'Aus: die Netzleistung ist nicht lesbar'),
+                    ('aus: Netzleistung aelter als 15 min', 'Aus: die Netzleistung ist \u00e4lter als 15 Minuten'),
+                    ('aus: Entladung des Hausakkus unlesbar', 'Aus: die Leistung des Hausakkus ist nicht lesbar'),
+                    ('aus: Entladung von Balkonakku unlesbar', 'Aus: die Leistung von Balkonakku ist nicht lesbar'),
+                    ('aus: Entladeleistung von Hausakku fehlt in der Einrichtung', 'Aus: f\u00fcr Hausakku fehlt in der Einrichtung die Entladeleistung'),
+                    ('aus: Einheit von number.stab fehlt', 'Aus: die Leistung hat in Home Assistant gerade keine Einheit (W, kW oder %)')):
+        pr(grund_klartext(gr_, gl_) == t_, 'SATZ_V8 Klartext %s -> %s' % (gr_, grund_klartext(gr_, gl_)))
     print('SELBSTTEST %s: %d ok / %d FEHL' % (FASSUNG, ok, fehl))
     return 0 if fehl == 0 else 1
 
 
 MUTANTEN = [   # GERAET_SATZ_V1: jede Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ("    if _d(g.get('schalten')).get('art') != 'leistung':\n        return ''", "    if False:\n        return ''", 'SATZ_V8: jedes Geraet bekommt den Satz der stufenlosen Leistung'),
+    ("', h%schstens %s' % (OE, _mit(w, 'W')) if w is not None", "'' if w is not None", 'SATZ_V8: hoechste Leistung fehlt'),
     ("    if _d(g.get('schalten')).get('art') == 'wp':   # SATZ_V7 WP_HA_V1", "    if False:   # SATZ_V7 WP_HA_V1", 'SATZ_V7: Waermepumpe ueber Griffe'),
     ("' und gesperrt, wenn sie keinen Netzstrom nehmen soll' if _l(G.get('sperren')) else ''", "' und gesperrt, wenn sie keinen Netzstrom nehmen soll' if _l(G.get('anheben')) else ''", 'SATZ_V7: sperren nur mit Griff'),
     ("    if SATZ_V2 and z.get('modus') == 'start_planen':\n", "    if False:\n", 'SATZ_V2 start_planen ohne eigenen Satz'),

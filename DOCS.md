@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.40.0 (App) mit der Integration 1.37.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.41.0 (App) mit der Integration 1.38.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -69,6 +69,10 @@ Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; DEWO Energiesteuerung &rar
    Pflichtfelder sind markiert, jede Auswahl zeigt den Live-Wert mit Einheit. Unter jedem Feld steht, welcher Wert hingeh&ouml;rt, mit Beispiel
    und einem Ausweg, wenn dein Home Assistant ihn so nicht hat. Fehlt ein PV-Tagesz&auml;hler oder getrenntes Laden/Entladen des Akkus, fragt
    die Einrichtung, ob sie ihn als Helfer anlegen soll (nur nach Ja).
+   Gibt es einen Wert in deinem Haus nicht, w&auml;hlst du **&bdquo;Gibt es bei mir nicht&ldquo;**. F&auml;llt dadurch ein ganzer Teil weg, sagt es der Dialog
+   sofort; womit die App sonst stattdessen rechnet, steht in der Zusammenfassung am Ende. Die Antwort bleibt gemerkt und steht unter &bdquo;Neu
+   konfigurieren&ldquo; wieder da. Ohne dynamischen Strompreis gen&uuml;gt der feste Preis
+   von deiner Rechnung. Ohne PV-Prognose l&auml;sst sich der Entwurf in dieser Fassung noch nicht &uuml;bernehmen.
 4. **Preis und Verbrauch** &ndash; Zahlen, die die Steuerung nicht messen kann; ein leeres Feld hei&szlig;t &bdquo;nicht angegeben&ldquo;.
    Beim Warmwasser fragt sie die **Mindesttemperatur** (30 bis 60 &deg;C, ohne Angabe 45 &deg;C): bis dahin reicht das Warmwasser laut Plan.
 5. **Abschluss** &ndash; Zusammenfassung, Pr&uuml;fung, Hinweise. &bdquo;Senden&ldquo; speichert nur den **Entwurf** &ndash; an der Steuerung &auml;ndert sich dadurch
@@ -116,6 +120,13 @@ Schalt-Test bestanden hat und eingeschaltet ist.
   &bdquo;angemeldet&ldquo; und ein Datum &bdquo;fertig bis&ldquo; in Home Assistant), tr&auml;gt beide im Assistenten ein (&bdquo;Anmelden auch &uuml;ber einen Schalter&ldquo;,
   &bdquo;Fertig bis aus einem Feld&ldquo;). Die Steuerung startet das Ger&auml;t dann zu der Zeit, die sie dort empfiehlt, einmal je Anmeldung &ndash; auch
   nach einem Neustart nicht zweimal. Ohne empfohlene Zeit wartet es bis zur Frist.
+- **Heizstab:** zwei Vorlagen. **Heizstab mit Schalter** f&uuml;r bis zu drei Stufen, jede &uuml;ber einen eigenen Schalter. **Heizstab stufenlos**, wenn
+  Home Assistant seine Leistung als Zahl stellen kann (W, kW oder %); die Leistung folgt dann der &uuml;brigen Sonne. Beide heizen nur mit
+  PV-&Uuml;berschuss: Zieht das Haus Strom aus dem Netz oder aus einem Akku, geht der Heizstab zur&uuml;ck oder aus. Hat ein Akku in der
+  Einrichtung keine Entladeleistung, bleibt der Heizstab aus und nennt den Grund. Das gilt f&uuml;r jedes Ger&auml;t, das nur mit PV-&Uuml;berschuss
+  laufen darf. Nur beim Heizstab mit Schalter kannst du zus&auml;tzlich Strom
+  aus dem Akku oder billigen Netzstrom erlauben; ohne Eintrag passiert das nie. Stellt schon ein anderes Ger&auml;t
+  die Leistung (zum Beispiel der Wechselrichter), schalte dort die Regelung ab, bevor du ihn hier einschaltest.
 - **Aufgabe mit Frist:** die Vorlagen **Warmwasser-W&auml;rmepumpe** und **Legionellen-Schaltung** tragen eine Aufgabe, die sp&auml;testens alle
   paar Tage einmal laufen muss. Der Plan legt den Lauf in die g&uuml;nstigste Zeit bis zur Frist, am liebsten mit Sonne. Erreicht der F&uuml;hler die
   Temperatur schon vorher, z&auml;hlt das als erledigt.
@@ -186,7 +197,7 @@ daneben. Liegt im Konfigurationsordner der App schon eine Zugangsdatei (`evcc.js
 
 Konfigurieren &rarr; **&bdquo;Anlage &auml;ndern&ldquo;** &ndash; die Anlage sp&auml;ter anpassen, ohne alles neu einzurichten:
 
-- **&bdquo;Sensor austauschen&ldquo;**: Je Zeile siehst du den Teil der Anlage, den Messwert, den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
+- **&bdquo;Sensor austauschen&ldquo;**: Je Zeile siehst du den Teil der Anlage, den Messwert, den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Er darf auch in einer anderen Einheit messen (zum Beispiel kW statt W), die App rechnet ihn um. Einen Schaltweg, den es bisher nicht gab, richtest du unter &bdquo;Neu konfigurieren&ldquo; ein. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
 - **&bdquo;Angaben zum Haus&ldquo;**: alle Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Verbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
 - **&bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;**: W&auml;hle den Teil, zum Beispiel W&auml;rmepumpe, Akku, Wallbox, wie das Warmwasser warm wird oder wer ein Ger&auml;t stellt. Danach fragt &bdquo;Neu konfigurieren&ldquo; nur ihn ab, mit dem heutigen Stand vorgew&auml;hlt.
 

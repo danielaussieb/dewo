@@ -71,7 +71,7 @@ from homeassistant.helpers import selector
 from homeassistant.util import dt as dt_util
 
 from . import schalt_anzeige as sa   # SCHALT_TEST_ANZEIGE_V1
-from .geraet_flow import AssistentMixin, _kopie, modus_setzen, modus_von
+from .geraet_flow import AssistentMixin, _kopie, mit_eingabe, modus_setzen, modus_von
 from .gesicht import (ANZEIGE_DATEI, DOMAIN, PFAD_PROBE, PFAD_SCHARF, PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_UEBERNEHMEN, PFAD_ZUGANG, anzeige_lesen, katalog_lesen, motor_befehl,
                       nutzer_name, putz_nach_entfernen, schalt_test_holen, schutz_befehl, standort_holen)
 
@@ -102,7 +102,10 @@ UEBERNAHME = True   # UEBERNAHME_APP_V1 (1.20.0). Rueckweg: sed -i 's/^UEBERNAHM
 UEB_WAHL = {'uebernehmen': 'Ja, diesen Entwurf als Standort \u00fcbernehmen', 'verwerfen': 'Die letzte \u00dcbernahme verwerfen (vorheriger Stand)'}
 UEB_ART = {'Platz dazu': 'Teile im Haus neu', 'Platz weg': 'Teile im Haus entfernt', 'Rolle dazu': 'Werte neu zugeordnet', 'Rolle anders': 'Werte anders zugeordnet',
            'Rolle weg': 'Werte nicht mehr zugeordnet', 'Kennwert dazu': 'Angaben neu', 'Kennwert anders': 'Angaben ge\u00e4ndert', 'Kennwert weg': 'Angaben entfernt',
-           'Geraet ohne Platz dazu': 'Ger\u00e4te neu', 'Baustein anders': 'Bausteine ge\u00e4ndert', 'Ziel anders': 'Ziele ge\u00e4ndert'}
+           'Geraet ohne Platz dazu': 'Ger\u00e4te neu', 'Baustein anders': 'Bausteine ge\u00e4ndert', 'Ziel anders': 'Ziele ge\u00e4ndert',
+           'fehlt hier dazu': 'Gibt es hier nicht', 'fehlt hier weg': 'Gibt es jetzt doch', 'Antworten anders': 'Antworten der Einrichtung neu',
+           'Umrechnung dazu': 'Wird umgerechnet', 'Umrechnung anders': 'Umrechnung ge\u00e4ndert', 'Umrechnung weg': 'Umrechnung nicht mehr n\u00f6tig',
+           'umkehren dazu': 'Vorzeichen gedreht', 'umkehren weg': 'Vorzeichen nicht mehr gedreht'}
 AKTIONEN = ('selbsttest', 'stellweg_test', 'test_ansehen', 'scharf_an', 'scharf_aus', 'entfernen', 'aendern')
 TEST_ZEIGEN = True   # SCHALT_TEST_ANZEIGE_V1 (Paket 39, Nutzer 21.12.: beim Schalt-Test sieht man nichts): der laufende Schalt-Test Schritt fuer Schritt, danach das Ergebnis,
 # und "Schalt-Tests ansehen" jederzeit. Kennt die App den Pfad nicht (vor 0.40.0): Meldung wie bisher. Rueckweg: sed -i 's/^TEST_ZEIGEN = True/TEST_ZEIGEN = False/' optionen.py
@@ -740,7 +743,10 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         S = _rk.standort_aus_anzeige(res.get('anzeige'), KAT) if res.get('ok') else None
         if S is None:
             return self._nein('Der heutige Stand der Anlage ist gerade nicht lesbar. Bitte in einer Minute noch einmal, sonst beim Eintrag \u22ee \u2192 \u201eNeu konfigurieren\u201c.')
-        self._an = {'Z': Z, 'V': V, 'KAT': KAT, 'S': S, 'fehlt': (_E or {}).get('fehlt') or ()}
+        st = await standort_holen(self.hass)   # ROLLEN_NORM_V1: hinter einem umgerechneten Wert steht seine Quelle, nie die interne Entity
+        NM = st.get('normierung') if st.get('ok') and isinstance(st.get('normierung'), dict) else None
+        S = _rk.quelle_statt_norm(S, NM, alle=True)
+        self._an = {'Z': Z, 'V': V, 'KAT': KAT, 'S': S, 'norm': NM is not None, 'da': bool(st.get('ok')), 'fehlt': (_E or {}).get('fehlt') or ()}
         return None
 
     def _an_rollen(self):
@@ -748,7 +754,10 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         KAT, S = self._an['KAT'], self._an['S']
         K, PL = KAT['eintraege'], KAT.get('plaetze') or {}
         from . import kern as _kern
-        R = [k for k, e in K.items() if isinstance(e, dict) and e.get('gruppe') == 'rolle' and e.get('platz') in S['plaetze'] and not e.get('entfaellt')]
+        # ein Schaltweg, der hier gar nicht belegt ist, kommt ueber "Neu konfigurieren" dazu (dort steht er erst auf "nur planen", bis seine Probe bestanden ist)
+        belegt = {e.get('adapter') for k, e in K.items() if isinstance(e, dict) and S['wahl'].get(k)}
+        R = [k for k, e in K.items() if isinstance(e, dict) and e.get('gruppe') == 'rolle' and e.get('platz') in S['plaetze'] and not e.get('entfaellt')
+             and (e.get('adapter') is None or e['adapter'] in belegt)]
         teil = lambda k: str((PL.get(K[k]['platz']) or {}).get('text') or K[k]['platz'])
         return sorted(R, key=lambda k: (teil(k).lower(), _kern.anzeige(KAT, k).lower())), teil
 
@@ -778,25 +787,32 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
         Z, KAT, V, S = self._an['Z'], self._an['KAT'], self._an['V'], self._an['S']
         e = KAT['eintraege'][k]
         liste = bool(e.get('liste'))
-        alt = S['wahl'].get(k)
+        mehr = liste or (_kern.NORM_WAHL and k in _kern.NORM_SUMME)   # ROLLEN_NORM_V1: mehrere Wechselrichter, wie in der Einrichtung
+        paar = _kern.NORM_WAHL and k in _kern.NORM_PAAR
+        alt, alt_minus = S['wahl'].get(k), (S.get('minus') or {}).get(k)
+        ent, form, minus = None, None, None
         fehler, befund = {}, ''
         if user_input is not None:
             Z = _cf.zustaende(self.hass) or Z   # SOLL6: der Wert JETZT, nicht der beim Oeffnen
             self._an['Z'] = Z
             w = user_input.get('wert')
             el = [x for x in (w if isinstance(w, list) else [w]) if x not in (None, '')]
-            w = el if liste else (el[0] if el else None)
+            w = el if liste or len(el) > 1 else (el[0] if el else None)
+            minus = (user_input.get('minus') or None) if paar else None
+            el = el + ([minus] if minus and el else [])
             andere = {x for r_, v_ in S['wahl'].items() if r_ != k and not (KAT['eintraege'].get(r_) or {}).get('liste') for x in (v_ if isinstance(v_, list) else [v_]) if x}
             if not el:
                 fehler['base'] = 'anlage_leer'
             elif any(not isinstance(x, str) or len(x) > 255 or not _cf._EID.fullmatch(x) or x not in Z for x in el):
                 fehler['base'] = 'unbekannt'
-            elif not liste and el[0] in andere:
+            elif (not liste and any(x in andere for x in el)) or len(set(el)) != len(el):
                 fehler['base'] = 'doppelt'
-            elif k == getattr(_kern, 'PREIS_ROLLE', None) and _kern.preis_form(Z, el[0]) is not None:   # PREIS_WAHL_V1 (Zweitpruefer M1): hier wird nichts umgerechnet
-                fehler['base'], befund = 'anlage_hart', '- %s tr\u00e4gt die Preise in einer anderen Form. Bitte \u00fcber \u201eNeu konfigurieren\u201c w\u00e4hlen \u2013 dort rechnet die Einrichtung sie um.' % el[0]
             else:
-                bef = _kern.feld_befund(KAT, k, w, Z)
+                bef = _kern.feld_befund(KAT, k, el if len(el) > 1 else w, Z)
+                ent, form, fe = _kern.rollen_form(KAT, Z, k, w, minus)   # ROLLEN_NORM_V1: kW, Wh, Hz, Summe, Bezug - Einspeisung, Preisreihe in fremder Form
+                bef += [('fehlt', None, t) for t in fe]
+                if form is not None and not self._an['norm'] and not fe:   # eine App vor MOTOR_V33 speicherte den Wert ohne Umrechnung (kW als W)
+                    bef.append(('fehlt', None, 'daf\u00fcr muss die App umrechnen. Bitte zuerst die App aktualisieren' if self._an['da'] else 'die App antwortet gerade nicht. Bitte in einer Minute noch einmal'))
                 hart = [t for art, _x, t in bef if art in _kern.FELD_HART]
                 weich = [t for art, _x, t in bef if art in _kern.FELD_WEICH]
                 if hart:
@@ -805,39 +821,47 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                     self._an_weich = (k, json.dumps(w))
                     fehler['base'], befund = 'anlage_weich', '\n'.join('- ' + _kern.klartext(KAT, t) for t in weich[:6])
             if not fehler:
-                if w == alt:
+                if w == alt and minus == alt_minus:
                     return self._fertig('Nichts ge\u00e4ndert: %s ist schon so.' % _kern.anzeige(KAT, k))
-                return await self._rollen_senden(k, w)
+                return await self._rollen_senden(k, w, ent, form)
         ang = [c['entity'] for c in (V.get(k) or [])[:_kern.ANGEBOT] if isinstance(c, dict) and c.get('entity') in Z]
         for x in (alt if isinstance(alt, list) else [alt]):
             if x and x not in ang:
                 ang.insert(0, x)
         vor = user_input.get('wert') if user_input is not None else alt
         feld = selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=x, label=_cf._wahl_label(Z, x)) for x in ang],
-                                                                     multiple=liste, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
+                                                                     multiple=mehr, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
+        if mehr and vor and not isinstance(vor, list):
+            vor = [vor]
         key = vol.Required('wert', description={'suggested_value': vor}) if vor else vol.Required('wert')
+        S_ = {key: feld}
+        if paar:
+            vm = user_input.get('minus') if user_input is not None else alt_minus
+            mo = [x for x in dict.fromkeys(_cf.helfer_quellen(Z, S['wahl'], 'einsp') + ([alt_minus] if alt_minus else [])) if x in Z]
+            S_[vol.Optional('minus', description={'suggested_value': vm}) if vm else vol.Optional('minus')] = selector.SelectSelector(selector.SelectSelectorConfig(
+                options=[selector.SelectOptionDict(value=x, label=_cf._wahl_label(Z, x)) for x in mo], custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
         h = e.get('hilfe') if isinstance(e.get('hilfe'), dict) else {}
-        return self.async_show_form(step_id='anlage_entity', data_schema=vol.Schema({key: feld}), errors=fehler, description_placeholders={
+        return self.async_show_form(step_id='anlage_entity', data_schema=vol.Schema(S_), errors=fehler, description_placeholders={
             'rolle': _kern.anzeige(KAT, k), 'erwartet': erwartet_text(e.get('einheit'), h.get('beispiel')), 'befund': befund})
 
 
-    async def _rollen_senden(self, k, w, nach_aus=False):
+    async def _rollen_senden(self, k, w, ent=None, form=None, nach_aus=False):
         """Motor aktion rollen; KONFIG_VOLL_V1: schalten Geraete gerade selbst (409 mit stellwege), erst fragen, ob sie aus sollen."""
         from . import config_flow as _cf, kern as _kern
         Z, KAT = self._an['Z'], self._an['KAT']
         try:
-            res = await motor_befehl(self.hass, PFAD_STANDORT, {'aktion': 'rollen', 'rollen': {k: w}, 'von': await self._von()})
+            res = await motor_befehl(self.hass, PFAD_STANDORT, dict({'aktion': 'rollen', 'rollen': {k: w if form is None else ent}, 'von': await self._von()}, **({'normierung': {k: form}} if form is not None else {})))
         except HomeAssistantError as x:
             return self._nein(self._mit_aus(x, nach_aus))
         if res.get('ok') is False:
             if KONFIG_VOLL and res.get('stellwege') and not nach_aus:
-                return await self._aus_fragen('rollen', res, (k, w))
+                return await self._aus_fragen('rollen', res, (k, w, ent, form))
             return self._nein(self._mit_aus(res.get('grund') or res.get('befund') or res.get('fehler'), nach_aus))
         if nach_aus:
             return await self.async_step_wieder()
         return self._fertig('\u2705 Ge\u00e4ndert: %s ist jetzt %s.\nDer Plan rechnet ab seiner n\u00e4chsten Runde damit (wenige Minuten), ohne Neustart. '
-                            'Bitte in der Anzeige kurz pr\u00fcfen, ob der Wert stimmt (auch das Vorzeichen).' % (
-            _kern.anzeige(KAT, k), ', '.join(_cf._wahl_label(Z, x) for x in (w if isinstance(w, list) else [w]))))
+                            'Bitte in der Anzeige kurz pr\u00fcfen, ob der Wert stimmt (auch das Vorzeichen).%s' % (
+            _kern.anzeige(KAT, k), ', '.join(_cf._wahl_label(Z, x) for x in (w if isinstance(w, list) else [w])), '' if form is None else ' Umgerechnet wird automatisch.'))
 
     # ---------------------------------------------------------------- KONFIG_VOLL_V1: gefuehrt ausschalten, weitermachen, wieder einschalten
     async def _aus_fragen(self, art, res, nutz):
@@ -949,6 +973,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             if h_:
                 antw['heizung'] = _kern.heiz_wert(h_)[0]
                 antw[_kern.HEIZ_WAHL_ID] = ','.join(h_)
+            antw = _rk.antworten_gespeichert(antw, st, S['plaetze'])   # ANTWORTEN_V1
             Q = [q for q in _kern.angaben(KAT, antw, S['wahl'], self._an.get('fehlt') or ()) if q['platz'] in S['plaetze']]
             self._ang = (Q, KW)
         Q, KW = self._ang
@@ -1000,7 +1025,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             v = jetzt(q)
             S_[vol.Optional(name(q), description={'suggested_value': v} if v is not None else None)] = selector.NumberSelector(selector.NumberSelectorConfig(**kf))
         ohne = [q for q in Q if jetzt(q) is None]
-        return self.async_show_form(step_id='anlage_angaben', data_schema=vol.Schema(S_), errors=fehler, description_placeholders={
+        return self.async_show_form(step_id='anlage_angaben', data_schema=mit_eingabe(vol.Schema(S_), fehler, user_input), errors=fehler, description_placeholders={
             'ohne': '\n'.join('- %s: %s' % (q['text'], q['folge']) for q in ohne) if ohne else 'Alle Angaben sind eingetragen.'})
 
     async def async_step_anlage_teil(self, user_input=None):
@@ -1382,7 +1407,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             ziele = {z: user_input.get(frage) for z, frage, W, vor in F if user_input.get(frage) in [w for w, _t in W] and user_input.get(frage) != vor}
             AW, AF = einst_lesen(akf, user_input)
             if AF:
-                return self._form_ziele(F, akf, AF)
+                return self._form_ziele(F, akf, AF, user_input)
             if NETZ_BESTAETIGEN and netz_bestaetigen(ziele, ziel_vorgabe(self._K, 'netz_fuer_wp', self._st)):   # NETZ_BESTAETIGEN_V1: von nie weg nur mit eigener Bestaetigung
                 self._netz_offen = (ziele, AW, akf)
                 return await self.async_step_ziele_netz()
@@ -1416,7 +1441,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
             T.append(t)
         return self._fertig(' '.join(T) or 'Nichts ge\u00e4ndert.')
 
-    def _form_ziele(self, F, akf, fehler):
+    def _form_ziele(self, F, akf, fehler, user_input=None):
         S = {}
         for z, frage, W, vor in F:
             key = vol.Optional(frage, default=vor) if vor is not None else vol.Optional(frage)
@@ -1429,7 +1454,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                 selector.NumberSelectorConfig(mode=selector.NumberSelectorMode.BOX, step='any', unit_of_measurement='%'))
         if not S:
             return self.async_abort(reason='keine_ziele')
-        return self.async_show_form(step_id='ziele', data_schema=vol.Schema(S), errors=fehler,
+        return self.async_show_form(step_id='ziele', data_schema=mit_eingabe(vol.Schema(S), fehler, user_input), errors=fehler,
                                     description_placeholders={'hinweise': '\n'.join(x for x in [ziel_hinweise(self._K, 'optimierung'), einst_text(self._E, akf) if akf else ''] if x)})
 
     async def async_step_einstellungen(self, user_input=None):
@@ -1476,7 +1501,7 @@ class OptionenFlow(AssistentMixin, OptionsFlow):
                 selector.NumberSelectorConfig(**kf))
         if mehr:
             S[vol.Optional(FORT_FRAGE, default=False)] = selector.BooleanSelector()
-        return self.async_show_form(step_id=sid, data_schema=vol.Schema(S), errors=fehler,
+        return self.async_show_form(step_id=sid, data_schema=mit_eingabe(vol.Schema(S), fehler, user_input), errors=fehler,
                                     description_placeholders={'gruppe': self._gruppe, 'felder': einst_text(self._E, L)})
 
     async def async_step_einst_grund(self, user_input=None):
