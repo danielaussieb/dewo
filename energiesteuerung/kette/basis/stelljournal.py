@@ -324,6 +324,8 @@ GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und 
     (re.compile(r'^frei: Vorrat deckt'), lambda m: 'Der Vorrat reicht'),
     (re.compile(r'^frei: Bagatelle|^frei: Vorrat reicht nicht'), lambda m: 'Aufheben lohnt sich nicht mehr'),
     (re.compile(r'^frei: der Akku gibt hier'), lambda m: 'Der Akku ist leer'),
+    (re.compile(r'^Laden wartet: Platz'), lambda m: 'Der Akku h\u00e4lt Platz f\u00fcr Sonnenstrom, der sonst nichts einbringt'),
+    (re.compile(r'^Laden frei: hier bringt|^Laden nach dem Wert'), lambda m: 'Der Akku l\u00e4dt jetzt, weil Einspeisen gerade wenig bringt'),
     (re.compile(r'^Plan knapp'), lambda m: 'Die Sonne reicht heute knapp, der Akku l\u00e4dt ungebremst'),
     (re.compile(r'^speichert: ([\d.,]+) kWh frei'), lambda m: 'Nur noch %s kWh \u00fcber der Reserve' % _de(m.group(1).replace(',', '.'))),
     (re.compile(r'^(kein PV-\u00dcberschuss \u2013 den Akku braucht das Haus)'), lambda m: 'Kein Sonnenstrom \u00fcbrig, der Akku ist zuerst dran'),

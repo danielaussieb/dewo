@@ -30,6 +30,26 @@ def gewollt(normierung):
     return isinstance(normierung, dict) and any(isinstance(f, dict) and f.get('quelle') == EID for f in normierung.values())
 
 
+def fuer_einspeisung(anlage):
+    """EINSPEISE_WERT_V1: traegt der Standort (anlage.json) am Platz netz die Angabe einspeisung_null_negativ? Dann braucht der Plan den Boersenpreis, auch bei festem Tarif."""
+    return any(isinstance(d, dict) and d.get('platz') == 'netz' and (d.get('kennwerte') or {}).get('einspeisung_null_negativ') == 1 for d in (anlage or {}).get('dinge') or [])
+
+
+def negativ(zustand):
+    """EINSPEISE_WERT_V1: {Viertelanfang unix} mit negativem Boersenpreis aus dem Zustand von EID. ValueError ohne brauchbare Reihe."""
+    R = ((zustand or {}).get('attributes') or {}).get('reihe')
+    if not isinstance(R, list) or not R:
+        raise ValueError('Boersenpreis ohne Reihe')
+    out = set()
+    for a, b, ct in R:
+        t, e = (_dt.datetime.fromisoformat(x).timestamp() for x in (a, b))
+        if not 0 < e - t <= 7200 or t % 900 or e % 900:
+            raise ValueError('Boersenpreis mit unbekanntem Raster')
+        if float(ct) < 0.0:
+            out.update(range(int(t), int(e), 900))
+    return out
+
+
 def land_fehler(land):
     """Land aus HA /api/config -> None (passt oder unbekannt) oder der Grund."""
     return None if land in LAENDER or land in (None, '') else 'Boersenpreis nur fuer Deutschland und Luxemburg (Land in Home Assistant: %s)' % str(land)[:8]
@@ -167,6 +187,17 @@ def selbsttest():
        and wirft(antw((2026, 12, 22), f=lambda i: None), 'keine Preise') and wirft(None, 'keine Antwort') and wirft(antw((2026, 12, 22), interval_minutes=7), 'Raster'), 'Gegenproben werfen')
     hl = heute_lage(R, J, tz)
     ck(hl and abs(hl['jetzt'] - 15.6) < 1e-9 and abs(hl['mittel'] - 14.75) < 1e-9 and hl['von'] == 10.0 and abs(hl['bis'] - 19.5) < 1e-9 and heute_lage([], J, tz) is None, 'heute_lage nur aus heute (%s)' % hl)
+    N = zustand(reihe(antw((2026, 12, 22), f=lambda i: -10.0 if 40 <= i < 44 else 0.0 if i == 44 else 50.0)), J, tz)
+    ng = negativ(N)
+    ck(sorted(ng) == [int(_dt.datetime(2026, 12, 22, 10, 0, tzinfo=tz).timestamp()) + 900 * i for i in range(4)], 'negativ: genau die Viertel unter null, die Null zaehlt nicht (%s)' % sorted(ng))
+    for z_ in (None, {'state': 'unavailable'}, {'attributes': {'reihe': []}}, {'attributes': {'reihe': [['2026-12-22T10:00:00+01:00', '2026-12-22T10:10:00+01:00', -1.0]]}}):
+        try:
+            negativ(z_)
+            ck(False, 'negativ nimmt %s' % z_)
+        except ValueError:
+            ck(True, '')
+    ck([fuer_einspeisung({'dinge': [{'platz': 'netz', 'kennwerte': k_}]}) for k_ in ({'einspeisung_null_negativ': 1}, {'einspeisung_null_negativ': 0}, {}, None)] == [True, False, False, False]
+       and not fuer_einspeisung(None) and not fuer_einspeisung({'dinge': [{'platz': 'pv', 'kennwerte': {'einspeisung_null_negativ': 1}}]}), 'fuer_einspeisung nur mit der Angabe am Platz netz')
     ck(land_fehler('DE') is None and land_fehler(None) is None and 'FR' in (land_fehler('FR') or ''), 'Land')
     ck(gewollt({'preis.tibber': {'reihe': 'preis', 'quelle': EID}}) and not gewollt({'preis.tibber': {'reihe': 'preis', 'quelle': 'sensor.epex'}}) and not gewollt({}) and not gewollt(None), 'nur wenn der Standort sie nennt')
     try:

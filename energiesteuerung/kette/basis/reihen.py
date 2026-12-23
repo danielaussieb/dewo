@@ -131,7 +131,7 @@ def _norm_punkte(eid, sp, a, b, o, info):
     zaehler tag liest ab Mitternacht des ersten Tags (sonst fehlte der Anfangsstand). Reihen-Rollen (reihe) und an/aus haben keine Reihe."""
     n = _norm()
     k, f, x = sp[eid]
-    if not isinstance(f, dict) or 'reihe' in f or 'an_wenn' in f or 'an_wenn_text' in f:
+    if not isinstance(f, dict) or 'reihe' in f or 'an_wenn' in f or 'an_wenn_text' in f or 'attribut' in f:   # ATTRIBUT_V1: gespeichert ist nur der Zustand ("eco"), nie die Temperatur
         return []
     soll = n.einheit((x or {}).get('einheit'))
     tz = _ortszone()

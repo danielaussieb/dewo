@@ -1039,7 +1039,14 @@ class Tor:
             if st2 != 200:
                 return st2, b2
             a = (a if isinstance(a, list) else []) + json.loads(b2.decode('utf-8'))   # spaeter gewinnt: die Quellen ab Mitternacht
-        V = _norm.verlauf_bilden(a, eids, sp, ein, 'minimal_response' in flags, 'no_attributes' in flags, tz, ab)
+        qa_, voll = _norm.attribut_quellen(gefragt, sp), None
+        if qa_:   # ATTRIBUT_V1: die Temperatur steht in den Attributen jedes Punkts -- eigene Anfrage ohne die Sparschalter, die anderen Reihen bleiben wie gefragt
+            t3 = ['filter_entity_id=' + ','.join(qa_)] + [t for i, t in enumerate(teile) if i != idx[0] and t.split('=', 1)[0] not in ('minimal_response', 'no_attributes')]
+            st3, _ct3, b3 = self.weiter('GET', pfad, '&'.join(t3), None)
+            if st3 != 200:
+                return st3, b3
+            voll = json.loads(b3.decode('utf-8'))
+        V = _norm.verlauf_bilden(a, eids, sp, ein, 'minimal_response' in flags, 'no_attributes' in flags, tz, ab, voll)
         with self.lock:
             self.norm['verlauf'] += 1
         return 200, json.dumps(V, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
@@ -3700,6 +3707,34 @@ def selbsttest():
             ck('NORM Auskunft: Fassung, eids, Zaehler', a_.get('fassung') == NORM_TOR_FASSUNG and a_.get('an') is True
                and a_.get('eids') == ['sensor.es_norm_netz_w', 'sensor.es_norm_pv_heute_kwh'] and a_.get('einzeln', 0) >= 3 and a_.get('liste') == 1
                and a_.get('verlauf') == 1, a_)
+            # ATTRIBUT_V1: die Temperatur eines Boilers steht nur in einer Zusatzangabe; Home Assistant laesst sie im Verlauf mit no_attributes weg
+            kat2 = {'eintraege': dict(kat['eintraege'], **{'ww.oben_c': {'gruppe': 'rolle', 'domain': ['sensor'], 'einheit': '\u00b0C', 'text': 'Warmwasser'}})}
+            anl2 = {'normierung': dict(anl['normierung'], **{'ww.oben_c': {'quelle': 'water_heater.q_boiler', 'attribut': 'current_temperature', 'einheit': '\u00b0C'}})}
+            for n_, d_ in (('katalog.json', kat2), ('anlage.json', anl2)):
+                with open(os.path.join(na, n_), 'w', encoding='utf-8') as f_:
+                    json.dump(d_, f_)
+            wh_ = lambda st_, c_, lu_: {'entity_id': 'water_heater.q_boiler', 'state': st_, 'attributes': {'current_temperature': c_}, 'last_changed': '2026-12-20T09:00:00+00:00', 'last_updated': lu_}
+            at.zust['water_heater.q_boiler'] = wh_('eco', 47.5, T0)
+            vb = []
+
+            def verlauf_wh(p_):
+                vb.append(p_)
+                L_ = [wh_('eco', 40, '2026-12-20T10:00:00+00:00'), wh_('eco', 44, '2026-12-20T11:00:00+00:00')] if 'water_heater.q_boiler' in p_ else []
+                aus_ = [[{k_: v_ for k_, v_ in x_.items() if k_ != 'attributes' or 'no_attributes' not in p_} for x_ in L_]] if L_ else []
+                return aus_ + (verlauf_(p_) if 'sensor.q_bezug' in p_ else [])
+            at.verlauf = verlauf_wh
+            st, h, b = q('GET', '/api/states/sensor.es_norm_ww_oben_c', port=PN)
+            j = json.loads(b) if st == 200 else {}
+            ck('ATTRIBUT_V1 einzeln: 47,5 Grad aus der Zusatzangabe', st == 200 and j.get('state') == '47.5' and j['attributes'].get('unit_of_measurement') == '\u00b0C', (st, b[:200]))
+            st, h, b = q('GET', '/api/states', port=PN)
+            j = {x_.get('entity_id'): x_ for x_ in json.loads(b)} if st == 200 else {}
+            ck('ATTRIBUT_V1 Liste: traegt die Norm-Entity', 'sensor.es_norm_ww_oben_c' in j, sorted(j))
+            hq_ = '/api/history/period/2026-12-20T09%3A00%3A00%2B00%3A00?filter_entity_id=sensor.es_norm_ww_oben_c,sensor.es_norm_netz_w&end_time=2026-12-20T12%3A00%3A00%2B00%3A00&minimal_response&no_attributes'
+            st, h, b = q('GET', hq_, port=PN)
+            j = {L_[0].get('entity_id'): L_ for L_ in json.loads(b)} if st == 200 else {}
+            w_ = [(x_['last_changed'][11:16], x_['state']) for x_ in j.get('sensor.es_norm_ww_oben_c') or []]
+            ck('ATTRIBUT_V1 Verlauf: Zusatzangabe mit eigener Zeit, die anderen Reihen wie gefragt', w_ == [('10:00', '40.0'), ('11:00', '44.0')] and [x_['state'] for x_ in j.get('sensor.es_norm_netz_w') or []] == ['1000.0', '2000.0'], (st, b[:300]))
+            ck('ATTRIBUT_V1 Verlauf: genau eine eigene Anfrage ohne Sparschalter, nur nach dem Boiler, mit demselben Ende', len(vb) == 2 and sum('no_attributes' not in v_ and 'minimal_response' not in v_ and 'q_bezug' not in v_ and 'end_time=' in v_ for v_ in vb) == 1, vb)
             with open(os.path.join(na, 'anlage.json'), 'w', encoding='utf-8') as f_:
                 f_.write('{kaputt')
             f0 = tn.norm['fehler']

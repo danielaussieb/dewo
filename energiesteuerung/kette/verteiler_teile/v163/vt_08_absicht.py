@@ -185,7 +185,34 @@ def _ab_sg_ready(E, out, a):
             s['zeilen'].append({'ab': iso(q[k]), 'bis': _ab_plus15(iso(q[k])), 'wort': _ab_wp_wort(R['wp_an'][k]), 'zusatz': {}, 'grund': _ab_grund(R['grund_wp'][k])})
     if isinstance(out.get('anhebung'), dict):   # DIREKT_PAAR_V1 (V128, E6): die Anhebung ohne Puffer -- nur die Absicht
         _ab_anhebung(s, out)
+    if E.get('wp_min_anteil') or (E.get('direkt') or {}).get('min_anteil', 1.0) < 1.0: _ab_leistung(s, E, out)   # WP_STUFENLOS_V1 (V163)
     return s
+
+
+def _ab_leistung(s, E, out):
+    """WP_STUFENLOS_V1 (V163): die Leistung (W) in die freien Zeilen des Stellwegs sg_ready: leistung_w = wie der Plan, dazu die Grenzen, in denen der Treiber der
+    Sonne folgt. Nur, wo die App der Waermepumpe die Leistung vorgibt; eine Zeile mit Netzstrom traegt keine (sie laeuft mit ihrer eigenen)."""
+    R = out['R']; q = out['q']; a_ = out['anhebung'] if isinstance(out.get('anhebung'), dict) else {}
+    for z in s['zeilen']:
+        x_ = z.get('zusatz') or {}
+        if z.get('wort') != 'frei' or x_.get('netz_erlaubt') is True:
+            continue
+        try:
+            k = q.index(dt.datetime.fromisoformat(str(z.get('ab'))))
+        except ValueError:
+            continue
+        if x_.get('anhebung') and a_.get('leistung_w'):
+            w_, (lo_, hi_) = a_['leistung_w'][k], a_['grenzen_w']
+        elif (R.get('wp_max_kw') or [0.0] * N)[k] > 0.0:
+            w_, lo_, hi_ = (int(round(R[n_][k] * 1000.0)) for n_ in ('wp_pel_kw', 'wp_min_kw', 'wp_max_kw'))
+        else:
+            continue
+        z['zusatz'] = dict(x_, leistung_w=w_, leistung_min_w=lo_, leistung_max_w=hi_)
+        if E.get('wp_groesse') is None and not x_.get('anhebung'):   # ohne die Angabe aufnahme_kw rechnet der Plan mit der Referenz-Pumpe: wie stark sie hoechstens laeuft, sagt dann ihre eigene Zahl
+            del z['zusatz']['leistung_max_w']
+        ak_ = int(round((R.get('wp_akku') or [0.0] * N)[k] / DT_H * 1000.0))
+        if ak_ > 0:   # so viel gibt ihr der Hausakku nach Plan: der Treiber zaehlt es wie Sonne
+            z['zusatz']['leistung_akku_w'] = ak_
 
 
 def _ab_anhebung(s, out):
@@ -235,7 +262,9 @@ def _ab_heizkurve(E, out, a):
     if isinstance(e, str):
         an = e.startswith('an +')
         ab0 = iso(out['q'][0])
-        s['zeilen'].append({'ab': ab0, 'bis': _ab_plus15(ab0), 'wort': 'anheben' if an else 'normal', 'zusatz': {'stufe': _ab_stufe(e)} if an else {}, 'grund': e})
+        # HEIZKURVE_ZWEI_VIERTEL_V1 (V163): die Zeile traegt bis zum Ende des naechsten Viertels, wie GERAET_ZWEI_VIERTEL_V1 (vt_09). Der naechste Plan kommt erst um
+        # :07/:22/:37/:52; bis dahin fand der Treiber keine Zeile und stellte die Kurve zurueck (Referenzstandort 23.12.2026: 22-mal in einer Nacht statt 2-mal)
+        s['zeilen'].append({'ab': ab0, 'bis': _ab_plus15(_ab_plus15(ab0)), 'wort': 'anheben' if an else 'normal', 'zusatz': {'stufe': _ab_stufe(e)} if an else {}, 'grund': e})
     return s
 
 

@@ -203,9 +203,25 @@ PEAK_VORHER_MIN = 60    # PEAK_MITTEL_V1: der Vorplan hoechstens 60 min alt (vie
 # Ladeziel rechnet roh x Band p25 (nicht f x p25), Tier 2 roh x min(f, Band) (= roh x Band wie V38, solange f >= Band), tage.pv_roh.
 PV_FAKTOR_MIN = 0.2
 
-def pv_faktor_anwenden(E, roh):
+# LERN_AUS_V1 (V163, 22.12.2026, BAU_2026-12-84 Regel 10): auf der Karte "Was die App gelernt hat" kann der Mensch das Lernen anhalten, einzeln oder ganz. Akku, Waermepumpe, Puffer und Haus
+# haelt modell.py an (Status ohne OK, hier gilt der Rueckfallwert); den Sonnen-Faktor misst eine Vorlage in Home Assistant oder die App, darum fragt ihn der Verteiler selbst.
+LERN_AUS_DATEI = os.path.join(HOME, 'verteiler', 'lern_ausnahmen.json')
+LERN_AUS_TEXT = 'AUS: von Hand angehalten'   # wie basis/lernregel.py AUS_STATUS (ein/claude/lerner_gate.py haelt beide gleich)
+
+def lern_aus(name, pfad=None):
+    """LERN_AUS_V1: True = der Mensch hat das Lernen dieses Werts angehalten (werte.<name>.aus oder werte.alles.aus). Fehlende oder kaputte Datei: False. Wirft nie."""
+    try:
+        with open(pfad or LERN_AUS_DATEI, encoding='utf-8') as fh:
+            j = json.load(fh)
+        w = j['werte'] if j.get('fassung') == 'LERN_AUSNAHME_V1' else {}
+        return any(bool(w[k].get('aus')) for k in ('alles', name) if isinstance(w.get(k), dict))
+    except Exception:
+        return False
+
+def pv_faktor_anwenden(E, roh, aus=False):
     """PV_FAKTOR_V1: roh = Zustand von sensor.pv_faktor_7_tage (Text, Zahl, None oder die Ausnahme beim Lesen). Setzt E['pv_faktor']
-    = {'wert', 'quelle'}, E['plan_pv_w_roh'] und die Plan-PV (plan_pv_w, plan_tage) x f. Wirft nie. -> f"""
+    = {'wert', 'quelle'}, E['plan_pv_w_roh'] und die Plan-PV (plan_pv_w, plan_tage) x f. Wirft nie. -> f
+    aus (LERN_AUS_V1): das Lernen ist angehalten -> f = 1,0, der gelernte Wert steht nur in 'gelernt'."""
     try:
         if isinstance(roh, Exception):
             raise ValueError(str(roh)[:60])
@@ -218,6 +234,9 @@ def pv_faktor_anwenden(E, roh):
         q = ('OK: 7-Tage-Faktor %.4f' % v) + ('' if fx == v else ' -> %.2f (Klemme %.1f..1,0)' % (fx, PV_FAKTOR_MIN))
     except Exception as e:
         fx = 1.0; q = 'RUECKFALL 1,0 (Prognose roh): %s' % e
+    gelernt = fx if aus and q.startswith('OK') else None
+    if aus:
+        fx = 1.0; q = LERN_AUS_TEXT
     E['plan_pv_w_roh'] = list(E['plan_pv_w'])
     E['plan_pv_w'] = [w * fx for w in E['plan_pv_w_roh']]
     if isinstance(E.get('plan_tage'), dict) and fx != 1.0:   # V33 Sauna-Woche: dieselbe Wahrheit hinter dem Plan-Ende
@@ -225,7 +244,7 @@ def pv_faktor_anwenden(E, roh):
             E['plan_tage'] = {d: [float(x) * fx for x in v] for d, v in E['plan_tage'].items()}
         except Exception:
             q += ' . tage roh (unlesbar)'
-    E['pv_faktor'] = {'wert': round(fx, 4), 'quelle': q[:100]}
+    E['pv_faktor'] = dict({'wert': round(fx, 4), 'quelle': q[:100]}, **({'gelernt': round(gelernt, 4)} if gelernt is not None else {}))
     return fx
 
 # PV_HEUTE_V1 (15.10.2026, Betreiber 17:09: "die 3,8kwh die ich eingespeist habe profilaktisch in den akku"): am 15.10. lieferte die PV
@@ -613,7 +632,7 @@ def lese_pv_live(ha, E, jetzt):
         m, deck = stufen_mittel(hist, a, jetzt)
         mw = minuten_werte(hist, a, jetzt)
         if m is None or deck < LIVE_DECKUNG or len(mw) < LIVE_ROBUST_MIN_N:
-            E['pv_live'] = {'status': 'AUSFALL: %s nur zu %.0f %% gedeckt (%d volle Minuten)' % (eid, deck * 100.0, len(mw))}
+            E['pv_live'] = {'status': ('AUSFALL: %s nur zu %.0f %% gedeckt (%d volle Minuten)' % (eid, deck * 100.0, len(mw))) if mw else 'AUSFALL: %s liefert keinen Wert' % eid}   # GRUND_KLAR_V1
             return
         kw = robust_wert(mw) * fak / 1000.0; mk = m * fak / 1000.0
         if not (-0.05 <= kw <= 100.0 and -0.05 <= mk <= 100.0):
@@ -621,14 +640,14 @@ def lese_pv_live(ha, E, jetzt):
             return
         E['pv_live'] = {'status': 'OK', 'kw': max(0.0, kw), 'mittel_kw': max(0.0, mk), 'min': PV_LIVE_FENSTER_MIN, 'n': len(mw)}
     except Exception as e:
-        E['pv_live'] = {'status': ('AUSFALL: %s' % e)[:100]}
+        E['pv_live'] = {'status': ('AUSFALL: %s' % grund_klar(e))[:120]}
 
 def _pv_live_anwenden(E, jetzt, melde):
     """PV_LIVE_V1 (aus pv_jetzt_anwenden): die Stunden von heute nach der Messung der letzten 6 min. -> r oder None. Wirft nicht (der
     Aufrufer faengt)."""
     pl = E.get('pv_live') or {}
     if pl.get('status') != 'OK':
-        melde('OK: keine PV-Messung (%s) -- wie bisher' % str(pl.get('status') or 'nicht gelesen')[:60])
+        melde('OK: keine PV-Messung (%s) -- wie bisher' % str(pl.get('status') or 'nicht gelesen')[:120])
         return None
     roh = E.get('pv_roh_quelle') or E.get('plan_pv_w_roh') or list(E['plan_pv_w'])
     tag = jetzt.astimezone(TZ).date()
@@ -826,6 +845,117 @@ def pth_decke_kw(E):
     except (TypeError, ValueError):
         return PTH_RUECKFALL_KW
 
+# EINSPEISE_WERT_V1 (V163, 23.12.2026, BAU_2026-12-70 Abschn. 10): was die Einspeisung je Viertel wert ist. Neue PV-Anlagen duerfen nur einen Teil ihrer Leistung
+# einspeisen (Kennwert netz.einspeise_grenze_kw am Hausanschluss; was darueber liegt, regelt der Wechselrichter weg) und bekommen fuer Viertel mit negativem
+# Boersenpreis nichts (Kennwert netz.einspeisung_null_negativ = 1, Par. 51 EEG). Dann laedt der Akku zuerst aus dem, was sonst verloren waere, und haelt morgens
+# Platz dafuer; Geraete nehmen Sonne, die nichts einbringt, zum Wert 0. Ohne die beiden Angaben ist E['einsp'] None und alles rechnet wie V162.
+# Unbekannter Boersenpreis (Dienst weg, uebermorgen) = die normale Verguetung. R['export'] bleibt der ganze Ueberschuss ohne Platz (auch der abgeregelte Teil).
+# Der Akku wartet nur, solange das Ladeziel auch dann noch erreicht wird, wenn vom Rest des Tages nur EINSP_VORSICHT der erwarteten Sonne kommt; unter seiner Untergrenze gilt die alte Regel.
+# Rueckweg: sed -i 's/^_EINSP_WERT = True/_EINSP_WERT = False/' verteiler_teile/v163/vt_01_basis.py
+_EINSP_WERT = True
+_EINSP_KEINE_KW = 1000.0   # so speichert die Einrichtung 'Keine Grenze' (loeschen laesst sich ein Kennwert dort nicht)
+_EINSP_VORSICHT = 0.3   # gerechnet 23.12.2026 (BAU_2026-12-70 Abschn. 10): bricht die Sonne ab 11 Uhr auf 30 % ein, ist der Akku abends so voll wie ohne die Angabe; bei 15 % fehlen an grossen Anlagen bis zu 9 Prozentpunkte
+
+
+def lese_einsp_wert(ha, E):
+    """EINSPEISE_WERT_V1: -> E['einsp'] = None | {'max_kw': kW oder None, 'null': {Viertelanfang unix}, 'status'}. Wirft nie."""
+    E['einsp'] = None
+    if not _EINSP_WERT:
+        return None
+    try:
+        g = _VT_ANLAGE.kennwert('netz', 'einspeise_grenze_kw'); n_ = _VT_ANLAGE.kennwert('netz', 'einspeisung_null_negativ')
+    except Exception:   # alter Katalog, Attrappe oder kaputter Kennwert (den nennt pruefe()): wie ohne Angabe
+        return None
+    if g is not None and g >= _EINSP_KEINE_KW: g = None
+    if g is None and not n_:
+        return None
+    null = set(); st = 'OK'
+    if n_:
+        try:
+            sp_ = _vt_ilu.spec_from_file_location('vt_boersenpreis', os.path.join(os.path.dirname(os.path.dirname(_VT_ANLAGE_PY)), 'basis', 'boersenpreis.py'))   # die App holt den Preis, sobald der Standort die Angabe traegt
+            bp_ = _vt_ilu.module_from_spec(sp_); sp_.loader.exec_module(bp_)
+            null = bp_.negativ(ha.state(bp_.EID))
+        except Exception as e_:
+            null = set(); st = ('B\u00f6rsenpreis fehlt (%s): Verg\u00fctung wie ohne negative Preise' % grund_klar(e_))[:120]
+    E['einsp'] = {'max_kw': g, 'null': null, 'status': st}
+    E['einspeisung_quelle'] = ('%s%s%s' % (E.get('einspeisung_quelle') or '', '' if g is None else ' . h\u00f6chstens %g kW ins Netz' % g, '' if not n_ else ' . %s' % ('0 ct bei negativem B\u00f6rsenpreis (%.4g h bekannt)' % (len(null) * DT_H) if st == 'OK' else st)))[:240]
+    return E['einsp']
+
+
+def einsp_plan(E, q):
+    """EINSPEISE_WERT_V1: -> None | {'gq': kWh je Viertel, die hoechstens ins Netz duerfen, 'v': [EUR/kWh je Viertel]} fuer die Viertel q"""
+    x = E.get('einsp')
+    if not x:
+        return None
+    return {'gq': float('inf') if x['max_kw'] is None else x['max_kw'] * DT_H, 'v': [0.0 if int(t.timestamp()) in x['null'] else P['einspeisung_eur'] for t in q]}
+
+
+def einsp_eur(ei, i, kwh):
+    """was kwh Ueberschuss im Viertel i einbringen (EUR)"""
+    if ei is None or i >= len(ei['v']):
+        return kwh * P['einspeisung_eur']
+    return min(max(0.0, kwh), ei['gq']) * ei['v'][i]
+
+
+def einsp_entgang(ei, i, ex, x):
+    """was x kWh kosten, die ein Geraet im Viertel i aus dem Ueberschuss ex nimmt: die Einspeisung, die dafuer entfaellt (EUR)"""
+    return x * P['einspeisung_eur'] if ei is None else einsp_eur(ei, i, ex) - einsp_eur(ei, i, ex - x)
+
+
+def einsp_summe(ei, ex):
+    return sum(ex) * P['einspeisung_eur'] if ei is None else sum(einsp_eur(ei, i, x) for i, x in enumerate(ex))
+
+
+def einsp_laden(ei, ueb, k, soll, p_max, pv=None):
+    """EINSPEISE_WERT_V1: Ladeleistung (kW) des Akkus im Viertel k, wenn bis zur Nacht soll kWh (Wechselstrom) hinein sollen: zuerst, was ueber der Grenze laege, dann die
+    Viertel ohne Verguetung, dann der Rest gleichmaessig nach dem Ueberschuss. ueb = Ueberschuss (kW) ab Viertel 0, pv = Sonne (kW; None = ohne Vorsicht).
+    Nie langsamer als noetig: reicht wenig Sonne spaeter nicht mehr, laedt er mindestens anteilig wie ohne die Angabe. None = keine Wahl (ueberall derselbe Wert)."""
+    F = []; luecke = 0
+    for i in range(k, len(ueb)):
+        if ueb[i] <= Z4B_UEB_MIN_KW:
+            luecke += 1
+            if luecke >= Z4B_LUECKE_VIERTEL: break
+            continue
+        luecke = 0; F.append(i)
+    g = ei['gq'] / DT_H
+    teile = {}
+    for i in F:
+        zu = max(0.0, ueb[i] - g)
+        if zu > 1e-9: teile.setdefault(-1.0, {})[i] = zu
+        if ueb[i] - zu > 1e-9: teile.setdefault(ei['v'][i], {})[i] = ueb[i] - zu
+    if len(teile) < 2 or k not in F:
+        return None
+    spaeter = sum(min(p_max, max(0.0, ueb[i] - (1.0 - _EINSP_VORSICHT) * (pv[i] if pv is not None else 0.0))) for i in F if i > k) * DT_H   # was auch bei wenig Sonne noch hineinpasst
+    alle = sum(ueb[i] for i in F) * DT_H
+    jetzt_ = min(ueb[k] * min(1.0, soll / alle), p_max, max(0.0, soll - spaeter) / DT_H)   # hoechstens die alte Regel: sonst verloere der sonnige Tag, was der truebe gewinnt
+    nimm = {}; rest = soll
+    for w in sorted(teile):
+        T = {i: min(x, max(0.0, p_max - nimm.get(i, 0.0))) for i, x in teile[w].items()}
+        s = sum(T.values()) * DT_H
+        a = 1.0 if s <= rest else rest / s
+        for i, x in T.items(): nimm[i] = nimm.get(i, 0.0) + x * a
+        rest -= s * a
+        if rest <= 1e-9: break
+    return max(nimm.get(k, 0.0), jetzt_)
+
+
+def einsp_drossel(ei, ueb, k, soll, pv=None):
+    """-> (gilt, watt|None): die Lade-Grenze im Viertel k in Watt; None = frei. gilt False: die Regel ohne EINSPEISE_WERT_V1. Morgens warten kann nur ein Akku, dessen
+    Steller die Ladeleistung begrenzen kann."""
+    if ei is None:
+        return False, None
+    kann = _ab_akku_kann()
+    if kann is not None and 'laden_grenze' not in kann:   # nur sperren hiesse alle Viertel an und aus (gerechnet: bis zu zehnmal am Tag) -- dann die alte Regel
+        return False, None
+    x = einsp_laden(ei, ueb, k, soll, P['akku_p_max_kw'], pv)
+    if x is None:
+        return False, None
+    if x >= min(ueb[k], P['akku_p_max_kw']) * 0.98:
+        return True, None
+    w = round(x * 10.0) * 100.0
+    return True, (max(Z4B_DROSSEL_MIN_W, w) if w > 0 or kann is None or 'nicht_laden' not in kann else 0.0)   # 0 W nur, wo der Akku das Laden sperren kann (byd_manager liest 0 als 'keine Drossel')
+
+
 # DROSSEL_IM_PLAN_V1 (Review Punkt 7 / E-07): Schritt 4 lud bis zum Ladeziel mit voller Leistung (8 kW); real laedt der Akku mit der
 # Proportional-Drossel (z4b_drossel -> z4b_viertel -> byd_manager v1.8 hinter VERTEILER_OK, CHARGE_MAX). byd_manager nimmt JEDES Viertel den
 # Wunsch fuer sein Viertel, der Verteiler rechnet ihn jedes Viertel neu aus dem SoC von dann: die Regel wirkt in jedem Ladeviertel des
@@ -836,11 +966,13 @@ def pth_decke_kw(E):
 # Schritt 2 (Akku bis zur WP-Untergrenze + Reserve) wird nicht gekuerzt -- das gaebe der WP morgens den Ueberschuss (Betriebsentscheidung);
 # er zaehlt aber in die Drossel: Schritt 4 laedt nur, was bis zur Drossel des Viertels fehlt.
 class DrosselPlan:
-    def __init__(self, E, R1, kap):
+    def __init__(self, E, R1, kap, ei=None):
+        self.ei = ei   # EINSPEISE_WERT_V1
         z = E.get('z4b_in') or {}
         self.f_ = z4b_marge(z.get('band'), E['eta'], z.get('ladefaktor'))[0]   # dieselbe Marge wie z4b_felder
         self.E = E; self.kap = kap; self.s = {}; self.w = [None] * N
         self.ueb = [(R1['akku_ein'][i] + R1['ohm'][i] + R1['export'][i]) / DT_H for i in range(N)]
+        self.pv = None if ei is None else [x / DT_H for x in R1['pv']]; self.unter = None if ei is None else R1['floor_eff']   # EINSPEISE_WERT_V1
 
     def fenster(self, k):
         """= z4b_drossel: Ueberschuss ab Viertel k bis zur Luecke von 3 h, in derselben Summenfolge."""
@@ -866,6 +998,11 @@ class DrosselPlan:
         s = self.fenster(k); u0 = self.ueb[k]
         if s <= 0.05 or u0 <= Z4B_UEB_MIN_KW:
             return None
+        _g, _w = einsp_drossel(self.ei if self.ei is None or soc >= self.unter[k] - 1e-6 else None,   # unter der Untergrenze wartet er nicht: die alte Regel
+                               self.ueb, k, rest_dc * self.f_, self.pv)   # EINSPEISE_WERT_V1
+        if _g:
+            self.w[k] = _w
+            return None if _w is None else _w / 1000.0 * DT_H
         anteil = min(1.0, rest_dc * self.f_ / s)
         if anteil >= 0.999:
             return None
@@ -1012,7 +1149,7 @@ def lese_kurve(ha, E, jetzt=None):
         try:
             kv[k] = _kurve_zahl(ha.state(eid), lo, hi)
         except Exception as e_:
-            kv[k] = None; kv[k + '_q'] = ('unlesbar: %s' % e_)[:60]
+            kv[k] = None; kv[k + '_q'] = ('unlesbar: %s' % grund_klar(e_))[:90]
     if kv.get('oben_c') is not None:   # Frische: der juengste der drei Puffer-Fuehler
         try:
             al = []
@@ -1026,7 +1163,7 @@ def lese_kurve(ha, E, jetzt=None):
             if not al or min(al) > KURVE_LIVE_MAX_MIN:
                 raise ValueError('Puffer-Fuehler still seit %s min' % ('?' if not al else '%.0f' % min(al)))
         except Exception as e_:
-            kv['oben_c'] = None; kv['oben_c_q'] = ('unlesbar: %s' % e_)[:60]
+            kv['oben_c'] = None; kv['oben_c_q'] = ('unlesbar: %s' % grund_klar(e_))[:60]
     if E.get('vorlauf_frost_c') is not None: kurve_fremd(E, kv)   # VORLAUF_FREMD_V1 (V157)
     kv['t_d0'] = kurve_t_jetzt(kv)
     kv['zeile'] = kurve_zeile(kv)
@@ -1447,16 +1584,16 @@ def lese_haus_mittel(ha, E, jetzt=None):
             raise ValueError('still seit %s min' % ('?' if alter is None else '%.0f' % alter))
         E['haus_mittel_c'] = v; g_.append('Abluft %.1f C' % v)
     except LookupError as e_:
-        g_.append(str(e_) if HAUS_MITTEL_EID is None else 'Abluft unlesbar: %s' % e_)
+        g_.append(str(e_) if HAUS_MITTEL_EID is None else 'Raumtemperatur fehlt: %s' % grund_klar(e_))
     except Exception as e_:
-        g_.append('Abluft unlesbar: %s' % e_)
+        g_.append('Raumtemperatur fehlt: %s' % grund_klar(e_))   # GRUND_KLAR_V1: an einem fremden Haus ist es ein Raumthermometer, keine Abluft
     try:
         n_ = float(ha.state(HAUS_NORMAL_EID)['state'])
         if not (HAUS_NORMAL_MIN <= n_ <= HAUS_NORMAL_MAX):
             raise ValueError('%g ausserhalb %g..%g' % (n_, HAUS_NORMAL_MIN, HAUS_NORMAL_MAX))
         E['haus_normal_c'] = n_; g_.append('normal %.1f C' % n_)
     except Exception as e_:
-        g_.append('normal unlesbar: %s' % e_)
+        g_.append('normal unlesbar: %s' % grund_klar(e_))
     E['haus_mittel_quelle'] = (' . '.join(g_))[:160]
     try:   # BASIS_AUTO_V1: des Betreibers Schalter; fehlt er oder ist er nicht 'on' -> aus (Handbetrieb wie bisher)
         E['basis_auto_an'] = str(ha.state(BASIS_SCHALTER_EID).get('state')) == 'on'
@@ -1917,6 +2054,20 @@ def f(x, name):
     except Exception:
         raise RuntimeError('Eingang %s unlesbar: %r' % (name, x))
 
+# GRUND_KLAR_V1 (V162, PRUEFBERICHT_GESAMT C4): Gruende, die ein Mensch liest, ohne die rohen Woerter aus Home Assistant und Python ("could not convert string to float: 'unavailable'").
+_EINGANG_WORT = {'byd_ladezustand': 'Ladestand des Hausakkus', 'ohmpilot_temperatur': 'Temperatur des Warmwassers', 'isg_unten': 'F\u00fchler der W\u00e4rmepumpe am Puffer', 'puffer_waermeinhalt': 'W\u00e4rmeinhalt des Puffers',
+                 'meins_main_battery_level': 'Ladestand des Zusatzakkus', 'ostfassade_min_discharge_level': 'Entladegrenze des Zusatzakkus', 'ostfassade_custom_load_power_settings': 'Leistung des Zusatzakkus'}
+_TOT_STATE = ('unavailable', 'unknown', 'None', '')
+
+
+def grund_klar(t):
+    """GRUND_KLAR_V1: Text eines Fehlers -> Klartext; was es nicht kennt, bleibt wie es ist. Rein, wirft nie."""
+    import re as _re
+    t = _re.sub(r"could not convert string to float: '(?:unavailable|unknown|None|)'", 'kein Wert', str(t))
+    t = _re.sub(r"Eingang ([\w.]+) unlesbar: (?:'(?:unavailable|unknown|None|)'|None)", lambda m: '%s: kein Wert' % _EINGANG_WORT.get(m.group(1), m.group(1)), t)
+    return _re.sub(r'\b([a-z_]+\.[a-z0-9_]+): HTTP 404', r'\1 gibt es in Home Assistant nicht', t)
+
+
 def parse_iso(s):
     t = dt.datetime.fromisoformat(str(s).replace('Z', '+00:00'))
     if t.tzinfo is None: t = t.replace(tzinfo=TZ)
@@ -2179,19 +2330,50 @@ def grenze_fremd(E):
         E['grenze_max_kwh'] = P['decke_kwh_fallback'] - P['raum_min_kwh']; E['kurve']['zeile'] = ('RUECKFALL Grenze: %s' % e_)[:119]
 
 
+def wp_darf_netz(E):
+    """Darf die Waermepumpe an einem fremden Haus jetzt Netzstrom nehmen (Ziel nach_preis, nicht gesperrt, nicht angehalten)? Rein."""
+    return bool(E.get('start_fremd')) and ziel_netz_fuer_wp() == 'nach_preis' and not (E.get('wp_gesperrt') or E.get('wp_angehalten'))
+
+
 def ohne_raum_h(E):
     """OHNE_RAUM_V1 -> Stunden (in Vierteln), die ein Haus ohne Raumfuehler ohne Waerme auskommt; ohne Aussentemperatur holz_luecke_h. Rein."""
-    if E.get('start_fremd') and ziel_netz_fuer_wp() == 'nach_preis' and not (E.get('wp_gesperrt') or E.get('wp_angehalten')): return OHNE_RAUM_NETZ_H   # VORLAUF_FREMD_V1 (V157)
+    if wp_darf_netz(E): return OHNE_RAUM_NETZ_H   # VORLAUF_FREMD_V1 (V157)
     t_, _ = holz_t_aussen(E); h_ = P['holz_luecke_h']
     if t_ is not None: h_ = max(h_, min(stell(E, 'holz_bruecke_max_h'), OHNE_RAUM_K * OHNE_RAUM_TAU_H / max(5.0, URLAUB_T_NORMAL_C - sum(t_[:24]) / 24.0)))
     return math.floor(h_ / DT_H + 1e-9) * DT_H
 
 
+FUEHLER_HOCH_K = {'oben': 4.0, 'mitte': 2.0}   # EIN_FUEHLER_V1 (V163): fehlt dem Puffer der untere Fuehler, liest der Plan den naechsthoeheren als 'unten'. Dort ist es beim Laden schon warm, wenn unten noch der kalte Ruecklauf steht: der Lauf
+#                              endete 5 K unter dem Ladeziel bei halb vollem Puffer. Oben zaehlt 1 K unter dem Ladeziel, in der Mitte 3 K. Gerechnet an 20 kalten Haeusern (48 h), nicht gemessen; hoert die Waermepumpe selbst frueher auf, sieht es der naechste Plan
+
+
+def wp_fuehler_lage():
+    """EIN_FUEHLER_V1 (V163): in welcher Hoehe sitzt der Fuehler, den der Plan als 'Puffer unten' liest? 'mitte' oder 'oben', wenn dem Haus die Fuehler darunter fehlen (Ersatz-Rolle),
+    sonst 'unten' (auch ein eigener Fuehler der Waermepumpe). Wirft nie."""
+    try:
+        w = ent('wp.puffer_c'); z = _VT_ANLAGE.standort().get('zuordnung') or {}
+        return next((k for k in ('unten', 'mitte', 'oben') if z.get('puffer.%s_c' % k) == w), 'unten')
+    except Exception: return 'unten'
+
+
 def start_fremd_setzen(E):
     """START_FREMD_V1: der Abstand der Startschranke und der Ruecklauf im Plan fuer ein Haus ohne die Messungen des Referenzstandorts (P, von den Code-Werten)."""
-    P['stopp_unten_k'] = STOPP_FREMD_K
+    P['stopp_unten_k'] = STOPP_FREMD_K - FUEHLER_HOCH_K.get(wp_fuehler_lage(), 0.0)   # EIN_FUEHLER_V1
     P['start_unten_k'] = P['stopp_unten_k'] + START_FREMD_K
     P['rl_c'] = min(_P_CODE['rl_c'], unten_grenzen(E)[1] - _START_RUECKLAUF_K)
+
+
+WP_STUFENLOS = True   # WP_STUFENLOS_V1 (V163): gibt die App der Waermepumpe ihre Leistung vor (Griff leistung), plant der Verteiler sie mit so viel Leistung, wie die Sonne traegt. Rueckweg: False (volle Aufnahme wie V161)
+WP_MIN_ANTEIL = 0.3   # WP_STUFENLOS_V1: ohne Angabe aufnahme_min_kw so weit herunter (gemessene Geraete: 17 bis 42 % der groessten Leistung)
+
+
+def wp_min_anteil(e):
+    """WP_STUFENLOS_V1 (V163): kleinste / volle Aufnahme der Waermepumpe e (waerme_liste), 1.0 = nicht stufenlos. Nur, wo die App ihr die Leistung vorgibt
+    (Griff leistung, basis/anlage.py wp_leistung): sonst liefe sie mit ihrer eigenen Leistung, und der Plan rechnete mit einer, die es nicht gibt."""
+    if not WP_STUFENLOS or e is None or not getattr(_VT_ANLAGE, 'wp_leistung', lambda: False)():
+        return 1.0
+    v_ = e.get('aufnahme_kw') or (_P_CODE['wp_pel_a_w'] + _P_CODE['wp_pel_b_w_k'] * 35.0) / 1000.0
+    return min(1.0, max(0.1, e['aufnahme_min_kw'] / v_)) if e.get('aufnahme_min_kw') else WP_MIN_ANTEIL
 
 
 def wp_angabe(E, er):
@@ -2199,6 +2381,7 @@ def wp_angabe(E, er):
     P_el = a + b x T im selben Verhaeltnis (Bezug 35 C unten, 2,06 kW). E['wp_groesse'] traegt das Verhaeltnis fuer die Waerme-Decke (lese_pth_max). Ohne
     Angabe nichts."""
     e = next((x for x in er if x['platz'] == 'waermepumpe'), None)
+    if wp_min_anteil(e) < 1.0: E['wp_min_anteil'] = wp_min_anteil(e)   # WP_STUFENLOS_V1 (V163)
     if e is None or 'aufnahme_kw' not in e:
         return E
     g_ = e['aufnahme_kw'] * 1000.0 / (_P_CODE['wp_pel_a_w'] + _P_CODE['wp_pel_b_w_k'] * 35.0)
@@ -2308,6 +2491,20 @@ def tarif_fest_listen(ct, jetzt):
             'viertel_status': 'FESTER TARIF %g ct/kWh (Angabe des Standorts)' % ct, 'viertel_abruf': jetzt.isoformat(timespec='seconds')}
 
 
+_VT_PQ = []
+
+
+def preis_fenster(zonen, t):
+    """ZONEN_V1 (V163): Zu- oder Abschlag (ct/kWh) der Fenster 'Preis nach Uhrzeit' im Viertel t (basis/preis_quelle.py, ohne Kopie der Regel). Wirft nie: unlesbar -> 0."""
+    try:
+        if not _VT_PQ:
+            sp_ = _vt_ilu.spec_from_file_location('vt_preis_quelle', os.path.join(os.path.dirname(os.path.dirname(_VT_ANLAGE_PY)), 'basis', 'preis_quelle.py'))
+            pq_ = _vt_ilu.module_from_spec(sp_); sp_.loader.exec_module(pq_); _VT_PQ.append(pq_)
+        return _VT_PQ[0].zuschlag(zonen, t.timestamp(), TZ)
+    except Exception:
+        return 0.0
+
+
 def preis_prognose_lesen(ha, jetzt):
     """PREIS_PROGNOSE_V1 (V159): die Preisvorhersage der App hinter den bekannten Preisen -> {Viertel (unix): ct/kWh} oder {} (keine, abgeschaltet, zu alt,
     trifft zuletzt schlechter als die Wiederholung, fester Tarif). Wirft nie: ohne sie wiederholt der Plan wie bis V158 den letzten bekannten Tag."""
@@ -2321,7 +2518,7 @@ def preis_prognose_lesen(ha, jetzt):
         return {}
 
 
-_PREIS_PROGNOSE = True   # PREIS_PROGNOSE_V1 (V159). Rueckweg: sed -i 's/^_PREIS_PROGNOSE = True/_PREIS_PROGNOSE = False/' verteiler_teile/v161/vt_01_basis.py
+_PREIS_PROGNOSE = True   # PREIS_PROGNOSE_V1 (V159). Rueckweg: sed -i 's/^_PREIS_PROGNOSE = True/_PREIS_PROGNOSE = False/' verteiler_teile/v163/vt_01_basis.py
 
 
 def preis_lesen(ha, E, jetzt):
@@ -2338,6 +2535,63 @@ def preis_lesen(ha, E, jetzt):
     return tp
 
 
+# PREIS_OHNE_V1 (V162, 22.12.2026, PRUEFBERICHT_GESAMT B8): fiel der wechselnde Preis aus und gab es keinen brauchbaren Zwischenspeicher (oder war er zu alt), gab es gar keinen Plan --
+# auch nicht fuer PV, Akku und Waerme, die ohne Preis richtig zu planen sind. Jetzt plant er weiter, jedes Viertel zaehlt als geschaetzt (Kennung 'wiederholt', die Oberflaeche zeigt
+# 'geschaetzt ab jetzt'), und der Status sagt es. Woher der Preis kommt: die letzten bekannten Preise, hoechstens _PREIS_OHNE_TAGE alt, Tageszeit fuer Tageszeit; sonst ein gleich
+# bleibender Preis. Mit ihm lohnt sich nichts, was nur wegen eines Preisunterschieds geschaehe (Akku aus dem Netz laden oder halten). Seine Hoehe: der Mittelwert der alten Liste, sonst der Kennwert bezug_ct_kwh, sonst
+# _PREIS_OHNE_CT wie in zeitreihe.py. Nie gemerkt (tib_quelle 'GESCHAETZT'). Ein Standort ganz ohne Preisangabe und ein kaputter Kennwert bleiben der Fehler wie bis V161.
+# Aus geschaetzten Preisen laedt der Plan den Akku nie aus dem Netz (vt_04 netzladen_im_plan).
+# Rueckweg: sed -i 's/^_PREIS_OHNE = True/_PREIS_OHNE = False/' verteiler_teile/v163/vt_01_basis.py
+_PREIS_OHNE = True
+_PREIS_OHNE_TAGE = 7
+_PREIS_OHNE_CT = 30.0
+
+
+def _preis_brauchbar(tp, jetzt):
+    """PREIS_OHNE_V1: ist der Preis fuer jetzt bekannt? (derselbe Leser wie der Plan). Wirft, wenn aus den Listen kein einziges Viertel zu lesen ist."""
+    return tibber_viertel([floor_q(jetzt)], tp.get('heute_viertel'), tp.get('morgen_viertel'), str(tp.get('viertel_status')), tp.get('viertel_abruf'))[1][0] != 'wiederholt'
+
+
+def _preis_vom(tp):
+    return 'Strompreis nicht verf\u00fcgbar, gesch\u00e4tzt aus den Preisen vom %s' % parse_iso(tp['viertel_abruf']).strftime('%d.%m.')
+
+
+def preis_geschaetzt(jetzt):
+    """PREIS_OHNE_V1: -> (dict wie die Attribute des Preis-Sensors, Text fuer den Status). Der Abruf liegt immer so weit zurueck, dass kein Viertel als bekannt zaehlt. Wirft nie."""
+    ct = None
+    try:
+        with open(TIB_DATEI) as fh:
+            z = json.load(fh)
+        t = parse_iso(z['viertel_abruf']); _preis_brauchbar(z, jetzt); alt = (jetzt.date() - t.date()).days
+        if 0 < alt <= _PREIS_OHNE_TAGE:
+            return dict(z, viertel_status='GESCHAETZT aus den Preisen vom %s' % t.strftime('%d.%m.')), _preis_vom(z)
+        w = [preis_wert(v) for v in z['heute_viertel'] if v is not None]; ct = max(3.0, round(sum(w) / len(w), 1))   # unter 3 laese preis_wert Euro
+    except Exception:
+        pass
+    try: ct = _VT_ANLAGE.kennwert('netz', _PREIS_FEST_KW) or ct   # die Angabe des Standorts geht der Hoehe alter Preise vor
+    except Exception: pass
+    if ct is None: ct = _PREIS_OHNE_CT
+    tp = tarif_fest_listen(ct, jetzt - dt.timedelta(days=2))
+    tp['viertel_status'] = 'GESCHAETZT %g ct/kWh' % ct
+    return tp, 'Strompreis nicht verf\u00fcgbar, gerechnet mit %s ct/kWh rund um die Uhr' % ('%g' % ct).replace('.', ',')
+
+
+def preis_sicher(ha, E, jetzt):
+    """PREIS_OHNE_V1: preis_lesen(), und wo die Quelle des Hauses nichts liefert, die Schaetzung mit E['preis_ohne'] = Text fuer den Status."""
+    try:
+        tp = preis_lesen(ha, E, jetzt)
+        if _PREIS_OHNE and not _preis_brauchbar(tp, jetzt):   # die Quelle steht still: der Plan wiederholt wie bis V161, jetzt sagt er es; nach sieben Tagen gilt auch sie nicht mehr
+            try: alt = (jetzt.date() - parse_iso(tp['viertel_abruf']).date()).days; E['preis_ohne'] = _preis_vom(tp)
+            except Exception: alt = 0; E['preis_ohne'] = 'Strompreis f\u00fcr jetzt fehlt, gesch\u00e4tzt aus den letzten Preisen'
+            if alt > _PREIS_OHNE_TAGE: raise RuntimeError('Preise %d Tage alt' % alt)
+        return tp
+    except Exception:
+        if not (_PREIS_OHNE and _preis_rolle_da()): raise
+    tp, E['preis_ohne'] = preis_geschaetzt(jetzt)
+    E.pop('tib_roh', None); E['tib_quelle'] = 'GESCHAETZT'; E['preis_flach'] = 'vom' not in tp['viertel_status']
+    return tp
+
+
 def tibber_lesen(ha, E, jetzt):
     """TIBBER_ZWISCHEN_V1: die Attribute des Preis-Sensors (Rolle preis.tibber); ein gutes Lesen (heute_viertel als Liste) merkt sich E['tib_roh'].
     Fehlt der Sensor oder traegt er keine heute_viertel: die Listen aus TIB_DATEI, wenn ihr Abruf von heute ist oder von gestern
@@ -2347,6 +2601,7 @@ def tibber_lesen(ha, E, jetzt):
         if not (isinstance(tp.get('heute_viertel'), list) and tp.get('heute_viertel')):
             raise RuntimeError((ent('preis.tibber') + ': heute_viertel leer'))
         E['tib_roh'] = {k: tp.get(k) for k in ('heute_viertel', 'morgen_viertel', 'viertel_status', 'viertel_abruf')}
+        if tp.get('zonen'): E['tib_roh']['zonen'] = tp['zonen']   # ZONEN_V1
         E['tib_quelle'] = 'HA'
         return tp
     except Exception as e:
@@ -2754,7 +3009,7 @@ WAERMESPEICHER_KENNWERTE = {'fuehrung': None, 'decke_kwh': 'platz', 'verlust_kw_
                             'volumen_l': ('grenze', 'platz'), 'max_c': ('grenze', 'platz'), 'zapf_kwh_tag': None, 'zapf_profil': None, 'personen': 'grenze', 'soll_c': 'grenze', 'min_c': 'grenze', 'speicher': 'platz'}   # WW_AUS_PUFFER_V1 (V156): speicher am Puffer = der Warmwasserspeicher, den er heizt   # WW_SPEICHER_V1 (V149): Groesse, Grenzen und Verbrauch des Warmwassers; zapf_* auch am Puffer (Kombispeicher)   # Kennwert -> nur bei dieser Fuehrung (None: jede); DIREKT_PAAR_V1 (V128): Verlust je Kelvin und die Obergrenzen
 WAERMEERZEUGER_FUEHRUNG = ('plan', 'ueberschuss', 'hand', 'reihe')
 WAERMEERZEUGER_PLATZ = {'waermepumpe': 'plan', 'heizstab': 'ueberschuss', 'holzkessel': 'hand', 'solarthermie': 'reihe'}
-WAERMEERZEUGER_KENNWERTE = {'fuehrung': None, 'speicher': None, 'p_kw': 'ueberschuss', 'ladung_max': 'hand', 'min_lauf_min': 'plan', 'min_pause_min': 'plan', 'cop': 'plan', 'aufnahme_kw': 'plan', 'ziel_c': 'plan', 'ww_abschlag_kwh_tag': 'reihe', 'ww_bis_c': 'reihe',
+WAERMEERZEUGER_KENNWERTE = {'fuehrung': None, 'speicher': None, 'p_kw': 'ueberschuss', 'ladung_max': 'hand', 'min_lauf_min': 'plan', 'min_pause_min': 'plan', 'cop': 'plan', 'aufnahme_kw': 'plan', 'aufnahme_min_kw': 'plan', 'ziel_c': 'plan', 'ww_abschlag_kwh_tag': 'reihe', 'ww_bis_c': 'reihe',
                              'flaeche_m2': 'reihe', 'neigung_grad': 'reihe', 'richtung_grad': 'reihe', 'ladung_kwh': 'hand', 'brenn_h': 'hand'}   # WF_ANGABE_V1 (V156): Solarflaeche und Holzladung des Standorts   # WW_SPEICHER_V1 (V149): + der Tagesabschlag der Solarthermie (Vorgabe P)   # PAAR_KERN_V1 (V117): + Mindestlauf und Pause der Waermepumpe; DIREKT_PAAR_V1 (V128): + cop, aufnahme_kw
 WAERME_KERN_PAAR = {'waermepumpe': 'puffer', 'heizstab': 'warmwasser', 'holzkessel': 'puffer', 'solarthermie': 'puffer'}   # Erzeuger-Platz -> Speicher-Platz im Kern
 # WW_SPEICHER_V1 (V149, 20.12.2026, BAU_2026-12-69 Stufe 1): ein Erzeuger traegt im Kennwert speicher eine Liste von Speicher-ids mit Vorrang (Text,
@@ -2881,17 +3136,19 @@ def ww_kern(E, q):
     if d_['aus_puffer'] or kz is not None:   # das Duschwasser haengt am Puffer: so warm muss er oben sein (oben_min: es reicht noch, oben_soll: Ziel), hoechstens so warm, wie seine Erzeuger ihn machen
         _wk = k_.get('waermepumpe', ('puffer',)); d_['wp_puffer'] = paar(E, 'plan')['im_kern'] and not E.get('wp_gesperrt') and (_wk[0] == 'puffer' or (kz is not None and 'puffer' in _wk))
         _mx = puffer_max_c(E); _r = E['ziel_c'] if d_['wp_puffer'] else _mx
+        _rh = _r - 0.5 * STOPP_FREMD_K + 1.0 if d_['wp_puffer'] and unten_netto(E) and P['holz_ladung_max'] <= 0 else _r   # WW_HALTBAR_V1 (V163): so warm haelt die Waermepumpe den vollen Puffer wirklich (sein Mittel liegt 2,5 K unter dem Ladeziel), und 1 K darunter muss reichen. Die Untergrenze lag vorher genau an dem, was sie gerade noch schafft: sie lief die ganze Nacht aus dem Netz, und das Duschwasser wurde davon kaum waermer. Gibt es Holz am Puffer, bleibt die Grenze: das macht es waermer
         _lau = _r - WW_ABSTAND_K < WW_DUSCH_C - 1e-9; _hz = _lau and d_['wp_puffer'] and P['holz_ladung_max'] > 0 and ((d_['holz_rest'] and _mx - WW_ABSTAND_K >= WW_DUSCH_C + 2.0 - 1e-9) or (d_['holz_ww'] and kz is None)); d_['wp_oben'] = d_['wp_puffer'] and not _lau; d_['wp_dusch'] = d_['wp_ww'] or d_['wp_oben']   # WW_LAU_V1: wp_oben = sie macht den Puffer oben warm genug zum Duschen, wp_dusch = Puffer oder Speicher
         if d_['aus_puffer']:
             if E.get('ww_max_c') is None and (E.get('ww_ersatz') or E.get('ww_c') is None): d_['max_c'] = min(d_['max_c'], d_['soll_c'])   # WW_VORSICHT_V1: ohne eigenen Fuehler sieht niemand, wie warm das Holz ihn wirklich macht -- hoechstens seine Ladetemperatur (vorher 70 C: das Haus hatte 52, das Duschwasser wurde kalt)
             d_['soll_max'] = min(d_['soll_c'], _mx - WW_ABSTAND_K); d_['soll_c'] = min(d_['soll_c'], _r - WW_ABSTAND_K)   # soll_max: so warm wird der Speicher, wenn Holz oder Sonne den Puffer ueber das Ladeziel der Waermepumpe heben
         if kz is not None:
-            d_['oben_soll'] = min(WW_MIN_C + 2.0 * WW_ABSTAND_K, _r); d_['oben_min'] = min(WW_MIN_C + WW_ABSTAND_K, _r - 2.0) if not _hz else WW_DUSCH_C + WW_ABSTAND_K - 2.0
+            d_['oben_soll'] = min(WW_MIN_C + 2.0 * WW_ABSTAND_K, _r); d_['oben_min'] = min(WW_MIN_C + WW_ABSTAND_K, _rh - 2.0) if not _hz else WW_DUSCH_C + WW_ABSTAND_K - 2.0
         if _lau and not _hz: d_['lau'] = {'bis_c': round(_r - WW_ABSTAND_K, 1), 'quelle_c': round(_r, 1), 'von': 'wp' if d_['wp_puffer'] else 'puffer', 'sonne': P['ohm_p_kw'] > 0 or ((d_['solar_ww'] or d_['solar_rest']) and any(x_ > 0.0 for x_ in (E.get('wf_solar_brutto') or E.get('wf_solar') or ())))}   # WW_LAU_V1: niemand hier macht es warm genug zum Duschen -- der Plan sagt es
     d_['boden'] = d_['soll_c'] if (d_['wp_ww'] or d_['aus_puffer']) else 20.0   # WP_WW_V1: darunter faellt das Warmwasser nie (mit WP am Warmwasser haelt sie soll_c)
     if _hz and d_['aus_puffer'] and d_['min_c'] > WW_DUSCH_C - 2.0:
         d_['min_c'] = WW_DUSCH_C - 2.0; d_['min_gekappt'] = E.get('ww_min_c') is not None   # WW_LAU_V1: 2 K darunter reicht noch, wie bei jedem anderen Ladeziel (sonst springt der Plan zwischen 44 und 45 C von Holz auf die Waermepumpe)
     _wtop = (d_['soll_c'] if not _hz else d_['soll_max']) if (d_['wp_ww'] or d_['aus_puffer']) else d_['max_c']   # WW_WIRKT_V1: so warm machen es die Erzeuger hoechstens -- min_c darueber waere ein Dauer-Alarm ohne Ausweg
+    if d_['aus_puffer'] and not _hz: _wtop = min(_wtop, _rh - WW_ABSTAND_K)   # WW_HALTBAR_V1
     if d_['min_c'] > _wtop - 2.0: d_['min_c'] = _wtop - 2.0; d_['min_gekappt'] = True   # Widerspruch in den Angaben: 2 K unter dem Erreichbaren, im Attribut genannt
     if d_['aus_puffer']:
         d_['oben_soll'] = max(d_['oben_soll'] or 0.0, d_['soll_c'] + WW_ABSTAND_K); d_['kombi_min'] = d_['oben_min']; d_['oben_min'] = max(d_['oben_min'] or 0.0, d_['min_c'] + WW_ABSTAND_K)   # beides an einem Puffer: das Waermere
@@ -2918,6 +3175,7 @@ WW_LUECKE_H = 4.0       # so lange darf das Duschwasser unter der Mindesttempera
 WW_LUECKE_K = 5.0       # ... und nur, wenn es dabei so weit darunter faellt (45 -> 40 C: keine warme Dusche mehr), bei einer kleineren Mindesttemperatur weniger: ww_luecke_k. Vorher zaehlte auch die Menge (ein Drittel des
                         # Tagesbedarfs unter der Mindesttemperatur): acht Stunden bei 43 C riefen im Juni eine ganze Holzladung, obwohl die Sonne am Mittag gereicht haette (Nachmessung 22.12.)
 WW_LUECKE_NETZ_H = 2.0  # WW_NETZ_STRENG_V1 (V160): darf die Waermepumpe Netz nehmen und gibt es kein Holz, reichen zwei Stunden, in denen es unter WW_DUSCH_C faellt. Gesetzt (Mass der Nachmessung: hoechstens zwei Stunden unter 40 C)
+WW_RAND_K = 0.5         # WW_STRENG_HOLZ_V1 (V163): so genau rechnet der Plan nicht. Er sah das Duschwasser die ganze Nacht bei 40,04 C und startete nicht, im Haus waren es 39,6. Gesetzt
 _WW_LAUF = (1.0, 0.5, 4.0)   # WW_LAUF_V1 (V161): laeuft sie schon, hoert sie nur auf, wenn das Duschwasser deutlich reicht -- eine Stunde (statt WW_LUECKE_NETZ_H) auf halbem Weg zwischen Mindesttemperatur und WW_DUSCH_C genuegt,
                         # solange die Strecke in den naechsten vier Stunden beginnt. Mit einer Schwelle fuer An und Aus endete der Lauf, sobald der Plan knapp reichte, und begann eine halbe Stunde spaeter neu (10 Starts in 30 h). Gesetzt
 WW_DUSCH_C = 40.0       # WW_LAU_V1 (V156): darunter ist es kein Duschwasser. Haelt eine Waermepumpe am Puffer ein kleineres Ladeziel (Fussbodenheizung, 35 C), macht es das Holz am selben Puffer warm (ab hier eine Luecke); gibt es keins,
@@ -2928,6 +3186,18 @@ WW_HOLZ_MAX_C = 70.0    # WW_HOLZ_MAX_V1 (V156): so warm macht ein Holzkessel, d
 def ww_luecke_k(min_c):
     """WW_AUS_PUFFER_V1 -> um so viel darf das Duschwasser unter die Mindesttemperatur fallen, bevor es eine Luecke ist: bis 2 K unter WW_DUSCH_C, mindestens 2 K, hoechstens WW_LUECKE_K. Rein."""
     return min(WW_LUECKE_K, max(2.0, min_c - (WW_DUSCH_C - 2.0)))
+
+
+WW_KLEIN = 0.25          # WW_KLEIN_V1 (V163): so viel vom Platz eines Mindestlaufs reicht fuer einen Lauf, ohne den der Boiler am Puffer zu kalt wuerde. Gesetzt, nicht gemessen
+WW_DIREKT_MAX = 40       # WW_DIREKT_V1 (V163): so viele Laeufe sucht ein Plan hoechstens fuer den Boiler (48 h)
+
+
+def ww_direkt_an(k_):
+    """WW_DIREKT_V1 (V163): ein Boiler, den die Waermepumpe selbst laedt -> (ab dieser Temperatur laesst der Plan nachladen, so kalt soll er nicht werden). Nachgeladen wird 5 K unter soll_c (so weit
+    laesst ihn auch ihr eigener Regler fallen), moeglichst 1 K ueber WW_DUSCH_C, nie ueber der Mindesttemperatur; zu kalt ist er knapp ueber WW_DUSCH_C, bei einem kleinen soll_c 1 K darunter. Vorher sah der Plan
+    diesen Boiler immer auf soll_c und nannte nur den Puffer voll: er fiel nachts und abends auf 36 C. Rein."""
+    an = min(k_['min_c'], max(k_['soll_c'] - WW_LUECKE_K, min(WW_DUSCH_C + 1.0, k_['soll_c'] - 4.0)))
+    return an, min(an - 1.0, WW_DUSCH_C + 0.5)
 
 
 def ww_kalt_ab(reihe, grenze, tief, frei=()):
@@ -2951,6 +3221,7 @@ def ww_aus_puffer(sp, er):
     return any(e['kern'] and e['platz'] is not None and str(pu_['id']) in [str(x_) for x_ in (e.get('kette') or [e['speicher']])] for e in er)
 
 
+WW_MERK_SONNE = 0.8     # WW_MERK_SONNE_V1 (V163): ohne Fuehler im Boiler zaehlt nur so viel der vorhergesagten Sonne. Brachte sie 30 % weniger, hielt der Plan ihn die ganze Nacht fuer 2,7 K waermer, als er war, und startete zu spaet. Gesetzt
 WW_MERK_MAX_H = 48.0   # so lange nach dem letzten Lauf gilt der gemerkte Stand des Warmwassers noch
 
 
@@ -2972,6 +3243,7 @@ def ww_merker(E, jetzt, alt, oben_c):
     for quelle, da, mx in (('wf_solar_brutto', k_['solar_ww'], k_['solar_max_c']), ('wf_abbrand', k_['holz_ww'], k_['max_c'])):
         if da and E.get(quelle):
             x_ = float(E[quelle][0] or 0.0) - (E['wf_solar_q'] * max(0.0, ww - E['wf_solar_unten'][0]) if quelle == 'wf_solar_brutto' and E.get('wf_solar_unten') else 0.0)   # SOLAR_BOILER_V1
+            if quelle == 'wf_solar_brutto': x_ *= WW_MERK_SONNE
             ww = max(ww, min(mx, ww + max(0.0, x_) * min(h, 1.0) / kk))
     while h > 1e-9:   # je Ortsstunde ihr Verbrauch
         x = min(h, DT_H); ww -= (E['ww_zapf_h'][t.astimezone(TZ).hour] if E.get('ww_zapf_h') else P['ww_abfluss_kwh_h']) * x / kk; t += dt.timedelta(hours=x); h -= x
@@ -3181,7 +3453,7 @@ def waerme_liste():
         kw_ = _waerme_kennwerte(d_, f_, WAERMEERZEUGER_KENNWERTE, 'Waermeerzeuger')
         e = {'id': d_.get('id'), 'platz': p_, 'fuehrung': f_, 'speicher': None, 'kern': False, 'grund': None}
         kw_je[id(e)] = kw_
-        for k_ in ('cop', 'aufnahme_kw', 'ziel_c', 'ww_abschlag_kwh_tag', 'ww_bis_c', 'ladung_kwh', 'brenn_h'):   # DIREKT_PAAR_V1 (V128); WW_SPEICHER_V1 (V149): + Tagesabschlag der Solarthermie
+        for k_ in ('cop', 'aufnahme_kw', 'aufnahme_min_kw', 'ziel_c', 'ww_abschlag_kwh_tag', 'ww_bis_c', 'ladung_kwh', 'brenn_h'):   # DIREKT_PAAR_V1 (V128); WW_SPEICHER_V1 (V149): + Tagesabschlag der Solarthermie
             if k_ in kw_:
                 e[k_] = float(kw_[k_])
         for k_ in ('p_kw', 'ladung_max'):
@@ -3408,7 +3680,7 @@ def lese_eingaenge(ha):
             _pf = e_pf
             if vorlage_fehlt(ent('pv.faktor_7t'), e_pf):   # OHNE_VORLAGE_V126: erklaert fehlend (ohne_vorlage UND HTTP 404) -> Faktor 1,0 im Status, nie 'RUECKFALL'
                 _pf = 1.0; E.setdefault('ohne_vorlage', []).append('PV-Faktor 1,0'); E.setdefault('vorlage_ersetzt', []).append(ent('pv.faktor_7t'))
-        pv_faktor_anwenden(E, _pf)
+        pv_faktor_anwenden(E, _pf, lern_aus('sonne'))   # LERN_AUS_V1
         if ent('pv.faktor_7t') in E.get('vorlage_ersetzt', ()):   # OHNE_VORLAGE_V126
             E['pv_faktor']['quelle'] = 'ohne Vorlage: PV-Faktor 1,0'
     E['pv_roh_quelle'] = list(E['plan_pv_w_roh'])   # PV_JETZT_V1: die Rohprognose vor PV_HEUTE (der Bezug fuer gemessen / Prognose)
@@ -3452,11 +3724,12 @@ def lese_eingaenge(ha):
         except Exception:
             E['wf_haus_anteil'] = None
     schnee_anwenden(E, _wpl, now_tz())   # WEITBLICK_V1 (V146, vt_10): Folgetage und PV unter Schnee aus dem Waermeplan, einmal an der Quelle, wirft nie
-    tp = preis_lesen(ha, E, now_tz())   # TIBBER_ZWISCHEN_V1; PREIS_FEST_V1 (V125): eine Stelle -- Tibber wie V124 oder der feste Tarif des Standorts
+    tp = preis_sicher(ha, E, now_tz())   # PREIS_OHNE_V1 (V162); TIBBER_ZWISCHEN_V1; PREIS_FEST_V1 (V125): eine Stelle -- Tibber wie V124 oder der feste Tarif des Standorts
     E['tib_heute'] = tp.get('heute_viertel'); E['tib_morgen'] = tp.get('morgen_viertel')
-    E['tib_status'] = str(tp.get('viertel_status')); E['tib_abruf'] = tp.get('viertel_abruf')   # DST_PREIS_V1
-    E['preis_prognose'] = preis_prognose_lesen(ha, now_tz())   # PREIS_PROGNOSE_V1 (V159), wirft nie
+    E['tib_status'] = str(tp.get('viertel_status')); E['tib_abruf'] = tp.get('viertel_abruf'); E['tib_zonen'] = tp.get('zonen')   # DST_PREIS_V1; ZONEN_V1
+    E['preis_prognose'] = {} if E.get('preis_flach') else preis_prognose_lesen(ha, now_tz())   # PREIS_PROGNOSE_V1 (V159), wirft nie; neben einem angenommenen gleichen Preis (PREIS_OHNE_V1) waere ihre andere Hoehe ein erfundener Preisabstand
     lese_einspeisung(ha, E)   # K08_EINSPEISUNG_V1
+    lese_einsp_wert(ha, E)   # EINSPEISE_WERT_V1 (V163)
     if _da('puffer'):
         E['puffer_kwh'] = vorlage_frei(ha, E, ent('puffer.inhalt_kwh'), 'puffer_waermeinhalt', lambda: f(_wpl.get('puffer_kwh'), 'waermeplan puffer_kwh'),
                                        'Pufferinhalt aus dem Waermeplan')   # EINGANG_LETZT_V1 (wie f(), ein Aussetzer ueberbrueckt); VORLAGE_FREI_V1 (V121): ohne die Vorlage der Inhalt, den waermefelder.py aus denselben Fuehlern rechnet
@@ -3550,7 +3823,7 @@ def lese_eingaenge(ha):
             E['ww_c'] = P['ohm_grenze_c']; E['ww_ersatz'] = True
             if ww_aus_puffer(_wsp, _wer): E['ww_geschaetzt'] = True   # WW_AUS_PUFFER_V1 (V156): haengt der Speicher am Puffer, rechnet der Plan ihn aus 'Puffer oben', nicht voll
             if E.get('ww_geschaetzt') and isinstance(e_ww, LookupError): E.setdefault('ohne_vorlage', []).append('Warmwasser ohne F\u00fchler: aus dem Puffer gesch\u00e4tzt')   # der Standort hat keinen Fuehler: kein Ausfall
-            else: _LETZT['ersatz'].insert(0, ('WW-Fuehler unlesbar, %s (%s)' % ('aus dem Puffer geschaetzt' if E.get('ww_geschaetzt') else 'WW voll angenommen', e_ww))[:120])   # vorn: das Kuerzen auf 200 Zeichen schneidet ihn nie ab (der Waechter sucht ihn)
+            else: _LETZT['ersatz'].insert(0, ('WW-Fuehler unlesbar, %s (%s)' % ('aus dem Puffer geschaetzt' if E.get('ww_geschaetzt') else 'WW voll angenommen', grund_klar(e_ww)))[:120])   # vorn: das Kuerzen auf 200 Zeichen schneidet ihn nie ab (der Waechter sucht ihn)
     elif 'ww_c' not in E:   # WW_SPEICHER_V1: Heizstab im Puffer, kein Erzeuger liest das Warmwasser -- WW voll angenommen (wie gesperrt in V148)
         E['ww_c'] = P['ohm_grenze_c']; E['ww_ersatz'] = False
     if _da('heizstab') and not waerme_frei(_wer, 'heizstab'):   # WW_SPEICHER_V1: eigene Frage (V148: elif -- dieselben Faelle, solange nur der Heizstab das Warmwasser liest)
@@ -3577,6 +3850,8 @@ def lese_eingaenge(ha):
         _ov = ' . ohne Vorlage: ' + ', '.join(E['ohne_vorlage']); E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _ov; E['dinge_status'] = E.get('dinge_status', '') + _ov
     if E.get('tarif_fest'):   # PREIS_FEST_V1 (V125): der feste Tarif steht im Status wie ein Ersatz ohne Vorlage (main: 'OK . ...'), nie still
         _tf = ' . ' + E['tarif_fest']; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _tf; E['dinge_status'] = E.get('dinge_status', '') + _tf
+    if E.get('preis_ohne'):   # PREIS_OHNE_V1 (V162): derselbe Weg, der Plan steht und sagt es
+        _po = ' . ' + E['preis_ohne']; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _po; E['dinge_status'] = E.get('dinge_status', '') + _po
     if ziel_netz_fuer_wp() == 'grundbedarf':   # ZIEL_GRUNDBEDARF_V1 (V127): das Ziel steht im Status (main: 'OK . ...'), nie still; nie (Referenzstandort) traegt nichts
         _zg = ' . ' + _ZIEL_GRUNDBEDARF_TEXT; E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _zg; E['dinge_status'] = E.get('dinge_status', '') + _zg
     elif ziel_netz_fuer_wp() == 'nach_preis' and not wp_ohne_puffer():   # NACH_PREIS_V1: einmal im Status (ohne Puffer gilt der Satz darunter)
@@ -3924,7 +4199,7 @@ def wp_cop_vorgabe():
 def direkt_lesen(ha, E, wp, sp):
     """DIREKT_PAAR_V1: das Paar ohne Puffer lesen (Kopf dieses Abschnitts) -> E['direkt']; haengt den Grundbedarf an E['plan_last_w'], den Text an
     dinge_hinweis/dinge_status und eine tote Waermepumpe an waerme_ausfall. Wirft nie (jeder Fehler steht im Status)."""
-    d = {'erzeuger': wp.get('id'), 'speicher': list(wp.get('direkt') or []), 'cop': wp.get('cop'), 'aufnahme_kw': wp.get('aufnahme_kw'),
+    d = {'erzeuger': wp.get('id'), 'speicher': list(wp.get('direkt') or []), 'cop': wp.get('cop'), 'aufnahme_kw': wp.get('aufnahme_kw'), 'min_anteil': wp_min_anteil(wp),
          'min_lauf_viertel': wp.get('min_lauf_viertel', P['wp_min_lauf_viertel']), 'min_pause_viertel': wp.get('min_pause_viertel', P['wp_min_pause_viertel']),
          'tot': None, 'grundlast_kwh': 0.0, 'grundlast_w': None, 'grenze': [], 'frei': False}
     for k_ in ('wp.sg4', 'wp.verdichter'):   # lebt sie? derselbe Stellweg und Zustand, den Referenzstandort liest
@@ -4025,7 +4300,7 @@ def direkt_anhebung(E, out):
     elif not any(fm_):   # URLAUB_DIREKT_V1 (V130): ohne Urlaub = not d['frei'] wie V129
         a['status'] = ('AUS: kein Speicher unter seiner Obergrenze (%s)%s' % ('; '.join(str(g_.get('grund')) for g_ in d.get('grenze') or []), (' . ' + um_['text']) if um_ is not None else ''))[:200]
     else:
-        fz, ft = z4_pv_faktor(E); roh = out.get('pv_roh_q') or R['pv']; bed = akw * DT_H
+        fz, ft = z4_pv_faktor(E); roh = out.get('pv_roh_q') or R['pv']; bed = akw * d.get('min_anteil', 1.0) * DT_H   # WP_STUFENLOS_V1 (V163): es genuegt die kleinste Leistung
         ok_ = [min(R['pv'][k], roh[k] * fz) - R['haushalt'][k] - R['auto'][k] - R['akku_ein'][k] >= bed - 1e-9 for k in range(n_)]
         ok_ = [x_ and fm_[k_] for k_, x_ in enumerate(ok_)]   # URLAUB_DIREKT_V1 (V130): je Viertel die dann geltende Obergrenze
         lf = _direkt_laeufe(ok_, d['min_lauf_viertel'], d['min_pause_viertel'])
@@ -4033,11 +4308,13 @@ def direkt_anhebung(E, out):
             for k_ in range(s_, s_ + l_):
                 fr[k_] = 1
         a['laeufe'] = [[iso(out['q'][s_]), l_] for s_, l_ in lf]; a['kwh'] = round(sum(fr) * bed, 2)
+        el_ = [0.0] * n_   # WP_STUFENLOS_V1 (V163): was die Anhebung je Viertel nimmt (kWh)
         oh_ = R.get('ohm') or [0.0] * n_; hs_ = list(oh_)   # HEIZSTAB_WEICHT_V1 (V130): WP vor Heizstab -- im Viertel mit Anhebung bekommt der Heizstab nur den Rest
         for k_ in range(n_):
             if fr[k_]:
                 ue_ = min(R['pv'][k_], roh[k_] * fz) - R['haushalt'][k_] - R['auto'][k_] - R['akku_ein'][k_]
-                hs_[k_] = min(oh_[k_], max(0.0, ue_ - bed))
+                el_[k_] = min(akw * DT_H, max(bed, ue_)); hs_[k_] = min(oh_[k_], max(0.0, ue_ - el_[k_]))
+        if d.get('min_anteil', 1.0) < 1.0: a['kwh'] = round(sum(el_), 2); a['leistung_w'] = [int(round(x_ / DT_H * 1000.0)) for x_ in el_]; a['grenzen_w'] = [int(round(bed / DT_H * 1000.0)), int(round(akw * 1000.0))]
         a['heizstab_kwh'] = hs_; a['heizstab_weicht_kwh'] = round(sum(oh_) - sum(hs_), 2)
         a['status'] = ('OK: %d Viertel in %d Laeufen, %.1f kWh (vorsichtige PV: %s)' % (sum(fr), len(lf), a['kwh'], ft)
                        + (' . Heizstab weicht %.1f kWh' % a['heizstab_weicht_kwh'] if a['heizstab_weicht_kwh'] > 0 else '') + ((' . ' + um_['text']) if um_ is not None else ''))[:200]   # HEIZSTAB_WEICHT_V1, URLAUB_DIREKT_V1
@@ -4050,7 +4327,7 @@ def anhebung_attr(out):
     a = out['anhebung']; tage = {}
     for k_, x_ in enumerate(a['viertel']):
         if x_:
-            t_ = out['q'][k_].strftime('%Y-%m-%d'); tage[t_] = round(tage.get(t_, 0.0) + (a['kwh'] / max(1, sum(a['viertel']))), 2)
+            t_ = out['q'][k_].strftime('%Y-%m-%d'); tage[t_] = round(tage.get(t_, 0.0) + (a['leistung_w'][k_] * DT_H / 1000.0 if a.get('leistung_w') else a['kwh'] / max(1, sum(a['viertel']))), 2)
     r_ = {'status': a['status'], 'viertel': sum(a['viertel']), 'kwh': a['kwh'], 'tage': tage, 'laeufe': a['laeufe'][:6]}
     if a.get('heizstab_weicht_kwh'):   # HEIZSTAB_WEICHT_V1 (V130): was der Heizstab der Anhebung abgibt (nur, wenn er abgibt)
         r_['heizstab_weicht_kwh'] = a['heizstab_weicht_kwh']

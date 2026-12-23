@@ -11,9 +11,13 @@ Integration lesen dieselbe Form).
 
 Griffe (schalten.griffe {griff: [setzung]}):
   anheben   Wort frei (Pflicht)       die Waermepumpe heizt mehr: Heizkurve verschieben, Soll anheben, Betriebsart Komfort, Anforderung an ...
+  leistung  Wort frei (optional)      WP_LEISTUNG_V1: eine Zahl, die der Waermepumpe ihre elektrische Leistung vorgibt (Setzung {entity, wert '$w', einheit W|kW|%,
+                                      bei % nenn_w), dazu anheben. Zusaetze der Zeile: leistung_w (Plan), leistung_min_w, leistung_max_w. Im Lauf ohne netz_erlaubt
+                                      folgt sie der Sonne (leistung_ziel): bei Netzbezug sofort herunter, bei Einspeisung hoechstens alle LEISTUNG_HOCH_S herauf;
+                                      der Netz-Stopp wartet, solange sie noch herunter kann. Mit netz_erlaubt oder ohne die Zusaetze gilt der Grundwert.
   sperren   Wort gesperrt (optional)  die Waermepumpe heizt nicht: Betriebsart Standby/Aus, Anforderung aus; ohne Griff gilt gesperrt wie normal
 Eine Setzung: {entity, wert} (fester Wert: Zahl an number/input_number/climate/water_heater, Option an select/input_select, on|off an
-switch/input_boolean) oder {entity, plus: K} (nur an einer Zahl: Grundwert + K, abgerundet auf den Schritt der Entity; ragt
+switch/input_boolean, GRIFF_MODUS_V1: ein Text an climate/water_heater ist ihre Betriebsart, z. B. 'off') oder {entity, plus: K} (nur an einer Zahl: Grundwert + K, abgerundet auf den Schritt der Entity; ragt
 das ueber ihr min/max, gilt der letzte Schritt davor (WP_GRENZE_V1), steht sie schon dort: abgelehnt; ein fester wert ausserhalb: abgelehnt). climate und water_heater stellen die Soll-Temperatur (Attribut temperature, Dienst set_temperature).
 Woerter des Stellwegs sg_ready (wie TREIBER_HA_V3 SgReadyGeraet, fuer den Kontakt gebaut):
   frei      -> anheben. Zusaetze: netz_erlaubt (True = kein Netz-Stopp), schwelle_w (Start nur bei gemessener Einspeisung >= schwelle_w; ohne
@@ -30,6 +34,10 @@ Waechter (WP_WAECHTER_V1): Integrations-Werte laufen nie von selbst ab -- anhebe
   wp WP_SCHUTZ_V1 traegt (die Integration stellt ohne App jede eigene Entity auf ihren Grundwert, GESICHT WP_SCHUTZ_V1); sonst ABGELEHNT.
 fail-safe: der Grundzustand (Grundwerte) -- die Waermepumpe regelt selbst. Ein Standort mit Ziel netz_fuer_wp nie braucht den Griff sperren
   (anlage.pruefe), sonst ist das Ziel dort nicht durchsetzbar.
+THERMOSTAT_V1 (STROMHEIZUNG_V1, 22.12.2026): dieselbe Mechanik fuer eine elektrische Heizung mit eigenem Thermostat (schalten.art 'thermostat', eine
+  climate-Entity, Stellweg ding_<id>, mehrere je Haus): Wort vorladen -> Soll-Temperatur = Grundwert + waerme.plus_k, jedes andere Wort und keine
+  Absicht -> Grundwert. Netzbezug ist erlaubt (kein Netz-Stopp). Steht das Thermostat auf off, stellt die App nichts; angehoben wird nur, wenn es heizt.
+  Der Not-Aus gilt (Grundwert). Waechterpflicht wie oben.
 Schalter WP_HA (Rueckweg: sed -i 's/^WP_HA = True/WP_HA = False/' basis/wp_ha.py -> ein Geraet mit art wp endet mit FEHLER, stellt nichts).
 Aufruf: python3 -B ~/basis/wp_ha.py --selbsttest | --mutanten     (ohne Netz, nur Temp-Ordner)
 """
@@ -48,10 +56,13 @@ FASSUNG = 'WP_HA_V1'
 WP_HA = True
 ART = 'wp'
 STELLWEG = 'sg_ready'
-GRIFFE = ('anheben', 'sperren')
+GRIFFE = ('anheben', 'sperren', 'leistung')
 WOERTER = ('frei', 'gesperrt', 'normal')
 AUS = ('gesperrt', 'normal')
-ZUSAETZE = ['schwelle_w', 'netz_erlaubt', 'stopp_akku_zuerst', 'gilt_bis', 'anhebung']
+ART_T = 'thermostat'   # THERMOSTAT_V1
+WOERTER_T = ('frei', 'gern', 'aus', 'normal', 'vorladen')   # nur vorladen hebt an
+HEIZT_T = ('heat', 'auto', 'heat_cool')   # Betriebsarten, in denen eine hoehere Soll-Temperatur mehr heizt
+ZUSAETZE = ['schwelle_w', 'netz_erlaubt', 'stopp_akku_zuerst', 'gilt_bis', 'anhebung', 'leistung_w', 'leistung_min_w', 'leistung_max_w', 'leistung_akku_w']
 AUSKUNFT = ['startschranke_c', 'akku_untergrenze_pct']
 SCHUTZ = ('stopp_bei_netzbezug', 'mindestlauf', 'totmann_schalter')
 DOMAINS = dict(ak.DOMAINS, climate='zahl', water_heater='zahl')   # GRIFF_SOLL_V1: Soll-Temperatur als Zahl
@@ -64,8 +75,20 @@ ABLAUF_S_VORGABE = 900.0
 HAND_PAUSE_S_VORGABE = 900.0
 WAECHTER_PFLICHT = True   # WP_WAECHTER_V1. Rueckweg: sed -i 's/^WAECHTER_PFLICHT = True/WAECHTER_PFLICHT = False/' basis/wp_ha.py -- nie ohne Grund
 WAECHTER_WP = 'WP_SCHUTZ_V1'
+WAECHTER_MODUS = 'MODUS_SCHUTZ_V1'   # GRIFF_MODUS_V1: waechter.json modus
 ANGEHOBEN_GENAU = True   # ANGEHOBEN_GENAU_V1 (Zweitpruefer 20.12.): angehoben nur mit dem Wert von anheben. Rueckweg: sed -i 's/^ANGEHOBEN_GENAU = True/ANGEHOBEN_GENAU = False/' basis/wp_ha.py
-ROLLEN = (('netz', 'netz.w'),)
+ROLLEN = (('netz', 'netz.w'), ('eigen', 'wp.el_w'), ('entlade', 'akku.entlade_w'))
+LEISTUNG = True   # WP_LEISTUNG_V1. Rueckweg: sed -i 's/^LEISTUNG = True/LEISTUNG = False/' basis/wp_ha.py -> die Leistung bleibt auf dem Grundwert
+LEISTUNG_HOCH_S = 300.0       # so lange braucht ein Verdichter, bis er der neuen Vorgabe folgt. Gesetzt, nicht gemessen
+LEISTUNG_WIRKT_S = 120.0      # so lange braucht eine kleinere Vorgabe, bis sie am Netzzaehler ankommt. Gesetzt, nicht gemessen
+LEISTUNG_LUFT_W = 50.0        # so viel Einspeisung bleibt stehen
+LEISTUNG_STUFE_W = 100.0      # kleinere Aenderungen lohnen kein Schreiben
+LEISTUNG_RASTER_W = 300.0     # so weit darf der gemeldete Wert neben dem gesendeten liegen (Geraete runden) und gilt trotzdem als unserer
+LEISTUNG_RASTER_ANTEIL = 0.15  # und hoechstens so viel ihrer groessten Leistung: bei einer kleinen Pumpe sind 300 W schon eine Hand
+LEISTUNG_OHNE_ANGABE_W = 2060.0   # ohne Angabe ihrer Groesse und ohne eigenen Stromzaehler: die Referenz-Pumpe des Plans, nicht das Ende der Zahl
+LEISTUNG_UNTERWEGS_S = 600.0  # so lange kann eine gesendete Zahl noch ankommen und gilt als unsere
+LEISTUNG_NOCHMAL_S = 180.0    # solange wartet ein spaet meldendes Geraet, bevor dieselbe Zahl noch einmal gesendet wird
+LEISTUNG_NETZ_MAX_S = 900.0   # so lange darf der Netz-Stopp hoechstens auf die kleinere Leistung warten
 TOL = 1e-6
 WP_GRENZE = True   # WP_GRENZE_V1 (22.12.2026): plus geht hoechstens bis an die Grenze des Geraets. Rueckweg: sed -i 's/^WP_GRENZE = True/WP_GRENZE = False/' basis/wp_ha.py -> ragt es darueber, wird abgelehnt
 
@@ -79,6 +102,8 @@ _zahl, _state, _attr, _gleich = ak._zahl, ak._state, ak._attr, ak._gleich
 
 
 def domain_art(eid):
+    if ak.ist_modus(eid):   # GRIFF_MODUS_V1
+        return ak.domain_art(eid)
     return DOMAINS.get(str(eid).split('.', 1)[0]) if isinstance(eid, str) and '.' in eid else None
 
 
@@ -110,11 +135,20 @@ def griffe(g):
             if not isinstance(s, dict) or not isinstance(s.get('entity'), str):
                 F.append('Griff %s: Setzung ohne entity' % n)
                 continue
-            a = domain_art(s['entity'])
+            k = ak.schluessel(s)   # GRIFF_MODUS_V1
+            a = domain_art(k)
             w, p = s.get('wert'), s.get('plus')
             if a is None:
                 F.append('Griff %s: %s -- Domain nicht stellbar' % (n, s['entity']))
-            elif s['entity'] in ents:
+            elif n == 'leistung' or w == '$w':   # WP_LEISTUNG_V1
+                if n != 'leistung' or w != '$w' or a != 'zahl' or s['entity'].split('.', 1)[0] in ak.SOLL_DOMAINS or 'plus' in s or len(L) != 1:
+                    F.append('Griff leistung: genau eine Zahl mit wert $w, und $w nur dort (%s)' % s['entity'])
+                elif s.get('einheit') not in ('W', 'kW', '%') or (s['einheit'] == '%' and not (_zahl(s.get('nenn_w')) or 0) > 0):
+                    F.append('Griff leistung: Einheit W, kW oder % (mit nenn_w)')
+                else:
+                    ok.append(dict(s))
+                    ents.add(s['entity'])
+            elif k in ents:
                 F.append('Griff %s: %s zweimal' % (n, s['entity']))
             elif ('wert' in s) == ('plus' in s):
                 F.append('Griff %s: %s braucht genau eins von wert oder plus' % (n, s['entity']))
@@ -128,12 +162,22 @@ def griffe(g):
                 F.append('Griff %s: %s braucht eine Option' % (n, s['entity']))
             else:
                 ok.append(dict(s))
-                ents.add(s['entity'])
+                ents.add(k)
         if ok and len(ok) == len(L):
             G[n] = ok
+    if 'leistung' in G and G['leistung'][0]['entity'] in [s['entity'] for n in ('anheben', 'sperren') for s in G.get(n) or []]:
+        F.append('Griff leistung: %s steht auch in einem anderen Griff' % G.pop('leistung')[0]['entity'])
     if 'anheben' not in G and not any(x.startswith('Griff anheben') for x in F):
         F.append('Griff anheben fehlt (Pflicht)')
     return G, F
+
+
+def griffe_thermostat(g):
+    """THERMOSTAT_V1: -> (griffe, fehler) wie griffe(): der eine Griff anheben aus schalten.entity und waerme.plus_k"""
+    e, p = ((g or {}).get('schalten') or {}).get('entity'), _zahl(((g or {}).get('waerme') or {}).get('plus_k'))
+    if not isinstance(e, str) or not e.startswith('climate.') or p is None or p <= 0:
+        return {}, ['schalten.entity (climate.*) oder waerme.plus_k fehlt']
+    return {'anheben': [{'entity': e, 'plus': p}]}, []
 
 
 def kann(g):
@@ -150,7 +194,7 @@ def soll_werte(G, griff, W, basis):
         return {}, [], 'Faehigkeit %s fehlt am Geraet (kann: %s)' % (griff, ', '.join(x for x in GRIFFE if x in G) or 'nichts')
     Z, R = {}, []
     for s in G[griff]:
-        eid = s['entity']
+        eid = ak.schluessel(s)
         if 'plus' in s:
             b = _zahl((basis or {}).get(eid))
             b = ak.ist_wert(W, eid) if b is None else b
@@ -181,7 +225,7 @@ def soll_werte(G, griff, W, basis):
         if hi is not None and v > hi + TOL:
             return {}, [], '%s: %s ueber dem Maximum %s' % (eid, v, hi)
         if domain_art(eid) == 'auswahl':
-            o = _attr(W, eid, 'options')
+            o = _attr(W, eid, ak.MODUS_DIENST[eid.split('.', 1)[0]][2] if ak.ist_modus(eid) else 'options')
             if isinstance(o, list) and v not in o:
                 return {}, [], '%s: Option %s gibt es nicht (%s)' % (eid, v, ', '.join(str(x) for x in o)[:80])
         Z[eid] = v
@@ -189,7 +233,40 @@ def soll_werte(G, griff, W, basis):
     return Z, R, None
 
 
-def wp_waechter(ordner, jetzt):
+def leistung_ziel(plan, lo, hi, netz, eigen, letzt, alter, entlade=0.0, akku=0.0):
+    """WP_LEISTUNG_V1: die Leistung, die der Waermepumpe jetzt vorgegeben wird (W). Rein. plan, lo, hi aus der Zeile; netz W (> 0 Bezug, None unlesbar); eigen ihre
+    gemessene Aufnahme (None: die letzte Vorgabe); letzt die letzte Vorgabe dieses Laufs (None: Start), alter ihre Dauer in s; entlade W aus dem Hausakku, akku W, die der Plan ihr aus dem Akku gibt."""
+    if letzt is None:   # Start: der Plan, aber nicht mehr, als gerade da ist
+        return min(hi, max(lo, plan if netz is None else min(plan, (eigen or 0.0) - netz + akku)))
+    bleibt = min(hi, max(lo, letzt))
+    if netz is None:
+        return bleibt
+    e = letzt if eigen is None else eigen   # gemessen: Aufnahme minus Bezug traegt die Sonne, auch solange sie einer kleineren Vorgabe noch nachlaeuft
+    if netz > LEISTUNG_LUFT_W:
+        z = max(lo, min(bleibt, e - netz))
+        if eigen is None and alter < LEISTUNG_WIRKT_S:   # ohne ihren Zaehler erst sehen, was die letzte Vorgabe brachte: derselbe Bezug zaehlt nicht zweimal
+            return bleibt
+        return z if bleibt - z >= LEISTUNG_LUFT_W or z <= lo else bleibt
+    if alter < LEISTUNG_HOCH_S:
+        return bleibt
+    z = min(hi, max(lo, e - netz - max(0.0, entlade - akku) - LEISTUNG_LUFT_W))   # was der Akku ueber den Plan hinaus gibt, ist keine Sonne
+    return z if abs(z - letzt) >= LEISTUNG_STUFE_W else bleibt
+
+
+def leistung_wert(s, w, W):
+    """WP_LEISTUNG_V1: W -> der Wert der Entity (abgerundet auf ihren Schritt, in ihren Grenzen), None = ihre Einheit ist eine andere. Rein."""
+    eid = s['entity']
+    lo, hi, st = _grenzen(W, eid)
+    st = st if st > 0 else 1.0
+    u = _attr(W, eid, 'unit_of_measurement')
+    if u and u != s['einheit']:
+        return None
+    x = {'W': w, 'kW': w / 1000.0, '%': w / float(s.get('nenn_w') or 1) * 100.0}[s['einheit']]
+    x = round(math.floor(x / st + 1e-9) * st, 6)
+    return lo if lo is not None and x < lo else hi if hi is not None and x > hi else x
+
+
+def wp_waechter(ordner, jetzt, modus=False):
     """WP_WAECHTER_V1: -> (frisch, grund). <ordner>/waechter.json {fassung WAERME_WAECHTER_V1, stand, wp WP_SCHUTZ_V1} hoechstens
     ak.WAECHTER_FRISCH_S alt; nie ueber einen Verweis. Wirft nie."""
     p = os.path.join(ordner or '', 'waechter.json')
@@ -204,6 +281,8 @@ def wp_waechter(ordner, jetzt):
             return False, 'waechter.json: fremde Fassung'
         if d.get('wp') != WAECHTER_WP:
             return False, 'die Integration schuetzt die Waermepumpe nicht (ohne %s)' % WAECHTER_WP
+        if modus and d.get('modus') != WAECHTER_MODUS:   # GRIFF_MODUS_V1: die Integration muss auch eine Betriebsart zurueckstellen koennen
+            return False, 'die Integration kann die Betriebsart nicht zurueckstellen (ohne %s) -- Integration aktualisieren' % WAECHTER_MODUS
         a = jetzt - dt.datetime.fromisoformat(d['stand']).timestamp()
         if not -60 <= a <= ak.WAECHTER_FRISCH_S:
             return False, 'der Waechter in Home Assistant meldet sich seit %.0f s nicht' % a
@@ -259,10 +338,11 @@ def _teil_klasse():
         def _reset(self):
             tg.GeraetTeil._reset(self)
             self.G, self.G_fehler = griffe(self.g)
-            self._ziele, self._reihe, self._teile, self._soll_fehler = {}, [], [], None
+            self._ziele, self._reihe, self._teile, self._soll_fehler, self._erneuern = {}, [], [], None, set()
             self._schutz_grund = None
             self.rollen = getattr(self, 'rollen', None) or {}
             self._an, self._netz, self._netz_grund, self._netz_faellig = False, None, None, None
+            self._leistung_hin = None
             self._gilt_bis, self._frei_nein = None, None   # _ohne_absicht setzt lauf() vor dem Rahmen (bleibt ueber _reset)
 
         def art(self):
@@ -270,13 +350,165 @@ def _teil_klasse():
 
         def werte_lesen(self):
             W = Basis.werte_lesen(self)
-            e = self.rollen.get('netz')
-            if e and e not in W:
-                self._frist()
-                z = self.ha.zustand(e)
-                if isinstance(z, dict):
-                    W[e] = z
+            self._leistung_weg = None
+            if 'leistung' in self.G and ak.ist_wert(W, self.G['leistung'][0]['entity']) is None:   # eine unlesbare Leistung haelt Anheben und Sperren nicht auf; ihr Merker bleibt
+                self._leistung_weg = self.G['leistung'][0]['entity']
+                self.G = dict((k, v) for k, v in self.G.items() if k != 'leistung')
+            for k, _r in ROLLEN if 'leistung' in self.G or self._leistung_weg else ROLLEN[:1]:
+                e = self.rollen.get(k)
+                if e and e not in W:
+                    self._frist()
+                    z = self.ha.zustand(e)
+                    if isinstance(z, dict):
+                        W[e] = z
             return W
+
+        @property
+        def folgt(self):
+            s = (self.G.get('leistung') or [{}])[0].get('entity') or getattr(self, '_leistung_weg', None)
+            return [s] if s else []
+
+        # --- die Zahl der Leistung folgt jede Minute; Geraete runden sie oder melden sie spaet ---
+        def _l_setzung(self, eid):
+            s = (self.G.get('leistung') or [{}])[0]
+            return s if s.get('entity') == eid else None
+
+        def _merk_behalten(self, eid):
+            return eid == getattr(self, '_leistung_weg', None)
+
+        def _angekommen(self, eid, ist, ziel):
+            s = self._l_setzung(eid)
+            a, b = _zahl(ist), _zahl(ziel)
+            if s is None or a is None or b is None:
+                return Basis._angekommen(self, eid, ist, ziel)
+            je_w = {'W': 1.0, 'kW': 0.001, '%': 100.0 / float(s.get('nenn_w') or 1)}[s['einheit']]
+            _lo, hi, schritt = _grenzen(self._werte, eid)
+            tol = LEISTUNG_RASTER_W * je_w if not hi else min(LEISTUNG_RASTER_W * je_w, LEISTUNG_RASTER_ANTEIL * hi)
+            return abs(a - b) <= max(tol, schritt) + TOL
+
+        def _nachfuehren(self, eid, m, ist):
+            if self._l_setzung(eid) is None or 'basis' not in m or _gleich(ist, m.get('geschrieben')):
+                return
+            unsere = [x for x, um in m.get('sendungen') or [] if self.uhr() - um < LEISTUNG_UNTERWEGS_S]
+            if any(self._angekommen(eid, ist, x) for x in unsere) or self._begrenzt(m, ist):
+                m['geschrieben'] = ist   # unsere Zahl, gerundet oder von einer frueheren Sendung -- keine Hand, der Grundwert bleibt
+                if m.get('bis') is None:
+                    m['bis'] = self.uhr() + self.ablauf_s()
+
+        def _begrenzt(self, m, ist):
+            """kurz nach einer neuen Zahl steht sie zwischen der alten und der neuen: das Geraet ist an seiner eigenen Grenze stehen geblieben"""
+            alt, neu, i = _zahl(m.get('geschrieben')), _zahl(m.get('letzt')), _zahl(ist)
+            Q = [x for x in [neu] if x is not None]
+            if alt is None:   # noch nie gefolgt: es kann auch die erste, sehr spaete Meldung sein
+                alt, frist, ab = _zahl(m.get('basis')), LEISTUNG_NETZ_MAX_S, self._taub_seit()
+                Q += [x for x, _um in m.get('sendungen') or []]   # die Meldung kann zu jeder frueheren Zahl gehoeren
+            else:
+                frist, ab = LEISTUNG_NOCHMAL_S, max(_zahl(m.get('seit')) or 0.0, _zahl(m.get('begrenzt')) or 0.0)   # faehrt es langsam nach, zaehlt der letzte Schritt
+            if None in (alt, neu, i) or not min([alt] + Q) < i < max([alt] + Q) or self.uhr() - ab >= frist:
+                return False
+            m['begrenzt'] = self.uhr()
+            return True
+
+        def _taub_seit(self):
+            """seit wann kommt keine Zahl von uns an? (jetzt, wenn unbekannt)"""
+            Q = self._P().get('leistung_offen')
+            t = _zahl(Q.get('seit')) if isinstance(Q, dict) else None
+            return self.uhr() if t is None else t
+
+        def _sicher_fremd(self, eid, m, ist):
+            return self._l_setzung(eid) is not None and bool(m.get('raus')) and 'basis' in m and not _gleich(ist, m['basis'])   # was von uns kommt, auch die erste spaete Meldung, hat _nachfuehren schon erkannt
+
+        def _ablage_werte(self, eid, m):
+            r = Basis._ablage_werte(self, eid, m)
+            return r + [x for x, _um in m.get('sendungen') or [] if x not in r] if eid in self.folgt else r
+
+        def _ablage_merker(self, eid, basis, gs):
+            """Zustand verloren, waehrend die Leistung unlesbar oder die erste Sendung noch unterwegs ist: der Grundwert bleibt gemerkt"""
+            ist = ak.ist_wert(self._werte, eid)
+            fremd = [x for x in gs or [] if not _gleich(x, basis)] if isinstance(gs, list) else []
+            if eid not in self.folgt or not fremd or not (ist is None or _gleich(ist, basis)):
+                return None
+            return {'basis': basis, 'sendungen': [[x, self.uhr()] for x in fremd][-6:], 'um': self.uhr(), 'wand': self.uhr(), 'raus': True}
+
+        def _unterwegs(self, m, ist):
+            """steht die Zahl noch (oder wieder) auf dem Grundwert, obwohl eine Sendung von uns noch ankommen kann?"""
+            return 'basis' in m and _gleich(ist, m['basis']) and any(not _gleich(x, m['basis']) and self.uhr() - um < LEISTUNG_UNTERWEGS_S for x, um in (m.get('sendungen') or [])[-1:])
+
+        def stellt_hier(self, zustand):
+            r = Basis.stellt_hier(self, zustand)
+            for e in self.folgt:   # auch solange sie unlesbar oder die Zahl noch unterwegs ist: faellt die App jetzt aus, muss der Schutz sie kennen
+                m = (zustand.get('g_akku') or {}).get(e) if isinstance(zustand.get('g_akku'), dict) else None
+                ist = ak.ist_wert(self._werte, e)
+                x = (m.get('letzt') if m.get('letzt') is not None else m.get('geschrieben') if m.get('geschrieben') is not None else (m.get('sendungen') or [[None]])[-1][0]) if isinstance(m, dict) else None
+                if e not in r and x is not None and 'basis' in m and not _gleich(x, m['basis']) and (ist is None or self._unterwegs(m, ist)):
+                    r[e] = x
+            return r
+
+        def _darf_warten(self, eid, m, _ziel):
+            return self._l_setzung(eid) is not None and self.uhr() - (_zahl(m.get('seit')) or self.uhr()) < LEISTUNG_NOCHMAL_S
+
+        def _setzen(self, zustand, eid, ziel, gesendet, zurueck=False):
+            if self._l_setzung(eid) is not None:   # jede Sendung zaehlt, auch die der Nachsorge und beim Beenden: kommt sie spaet an, ist sie keine Hand
+                m = self._M(zustand).setdefault(eid, {})
+                if not _gleich(m.get('letzt'), ziel):
+                    m['seit'] = self.uhr()
+                m['letzt'], m['um'] = ziel, self.uhr()
+                Q = self._P().setdefault('leistung_offen', {'seit': self.uhr()})   # bis eine Zahl ankommt; ueberlebt den Merker
+                Q.update(w=ziel, um=self.uhr())
+                m['sendungen'] = (list(m.get('sendungen') or []) + [[ziel, self.uhr()]])[-6:]
+            return Basis._setzen(self, zustand, eid, ziel, gesendet, zurueck)
+
+        def _leistung(self, zusatz):
+            """WP_LEISTUNG_V1: -> (entity, wert) fuer den Griff leistung oder None (dann gilt der Grundwert). Merkt Vorgabe und Uhrzeit, je Lauf einmal gerechnet."""
+            P = self._P()
+            lo, hi, plan = (_zahl(zusatz.get('leistung_%s' % k)) for k in ('min_w', 'max_w', 'w'))
+            if LEISTUNG and 'leistung' in self.G and hi is None and plan is not None:   # der Plan kennt ihre volle Leistung nicht: bis zum Groessten der Zahl
+                s_ = self.G['leistung'][0]
+                hi = _grenzen(self._werte, s_['entity'])[1]
+                hi = 0.0 if hi is None else hi * {'W': 1.0, 'kW': 1000.0, '%': float(s_.get('nenn_w') or 0) / 100.0}[s_['einheit']]
+                if netz_w(self._werte, self.rollen.get('eigen'), 1, self._jetzt)[0] is None:   # ohne ihren Zaehler merkte niemand, dass sie laengst voll laeuft
+                    hi = min(hi, LEISTUNG_OHNE_ANGABE_W)
+                hi = max(plan, lo or 0.0, hi)
+            if not LEISTUNG or 'leistung' not in self.G or None in (lo, hi, plan) or not 0 < lo <= hi or zusatz.get('netz_erlaubt') is True:
+                P.pop('leistung', None)
+                return None
+            t, s = self._jetzt, self.G['leistung'][0]
+            L = P.get('leistung') if isinstance(P.get('leistung'), dict) else {}
+            letzt = _zahl(L.get('w'))
+            if letzt is None or L.get('lauf') != t:
+                eigen = netz_w(self._werte, self.rollen.get('eigen'), 1, t)[0]
+                entlade = netz_w(self._werte, self.rollen.get('entlade'), 1, t)[0]
+                w = leistung_ziel(plan, lo, hi, self._netz, eigen, letzt, t - (_zahl(L.get('um')) or t), entlade or 0.0, _zahl(zusatz.get('leistung_akku_w')) or 0.0)
+                if letzt is None or abs(w - letzt) >= 1.0:
+                    L = {'w': round(w, 1), 'um': t, 'ab': t if letzt is not None and w < letzt else L.get('ab')}
+                L = dict(L, min=lo, lauf=t)
+            x = leistung_wert(s, L['w'], self._werte)
+            if x is None:
+                P.pop('leistung', None)
+                return None
+            P['leistung'] = L
+            m = self._M(self._z).get(s['entity']) if isinstance(self._z, dict) else None
+            ist = ak.ist_wert(self._werte, s['entity'])
+            self._leistung_hin = None
+            Q = P.get('leistung_offen') if isinstance(P.get('leistung_offen'), dict) else {}
+            zu = t - (_zahl(Q.get('seit')) or t)   # so lange nimmt sie schon nichts an (0: angekommen)
+            if zu >= LEISTUNG_NOCHMAL_S and not self._angekommen(s['entity'], ist, Q.get('w')):
+                self._leistung_hin = 'die Waermepumpe nimmt %s nicht an (steht auf %s)' % (Q.get('w'), ist)
+            if isinstance(m, dict) and _gleich(m.get('letzt'), x) and not _gleich(ist, x):   # schon gesendet: gerundet angekommen -> so lassen; noch nicht da -> erst nach LEISTUNG_NOCHMAL_S wieder
+                da = self._angekommen(s['entity'], ist, x) and (not _gleich(ist, m.get('basis')) or t - (_zahl(m.get('seit')) or t) >= LEISTUNG_NOCHMAL_S)   # auch auf den Grundwert gerundet
+                if da or t - (_zahl(m.get('um')) or 0.0) < LEISTUNG_NOCHMAL_S:
+                    x = ist
+            if zu >= LEISTUNG_NETZ_MAX_S and t - (_zahl(Q.get('um')) or 0.0) < LEISTUNG_NETZ_MAX_S:   # nimmt seit einer Viertelstunde nichts an: nur noch alle Viertelstunde versuchen
+                x = ist
+            return s['entity'], x
+
+        def _leistung_wartet(self, seit):
+            """WP_LEISTUNG_V1: kann die Waermepumpe noch herunter oder kam die kleinere Vorgabe gerade erst? Dann wartet der Netz-Stopp."""
+            L = self._P().get('leistung')
+            if not isinstance(L, dict) or self._jetzt - seit >= LEISTUNG_NETZ_MAX_S:
+                return False
+            w, lo, ab = _zahl(L.get('w')), _zahl(L.get('min')), _zahl(L.get('ab'))
+            return w is not None and lo is not None and (w > lo + 1.0 or (ab is not None and self._jetzt - ab < LEISTUNG_HOCH_S))
 
         def faehigkeiten(self):
             return {'woerter': list(WOERTER), 'zusaetze': list(ZUSAETZE), 'auskunft': list(AUSKUNFT),
@@ -304,24 +536,35 @@ def _teil_klasse():
 
         def _gesperrter_wert(self, eid, basis):
             """der Wert, den der Griff sperren an dieser Entity stellt, oder None"""
-            G = {'sperren': [s for s in self.G.get('sperren') or [] if s['entity'] == eid]}
+            G = {'sperren': [s for s in self.G.get('sperren') or [] if ak.schluessel(s) == eid]}
             return soll_werte(G, 'sperren', self._werte, {eid: basis})[0].get(eid)
+
+        def _leistung_steht(self, zustand):
+            """steht an der Zahl der Leistung ein Wert von uns, nicht ihr Grundwert?"""
+            s = (self.G.get('leistung') or [None])[0]
+            m = (zustand.get('g_akku') or {}).get(s['entity']) if s and isinstance(zustand.get('g_akku'), dict) else None
+            return isinstance(m, dict) and 'basis' in m and m.get('geschrieben') is not None and not _gleich(ak.ist_wert(self._werte, s['entity']), m['basis'])
 
         def _angehoben(self, zustand):
             """steht ein Wert des Griffs anheben, den wir geschrieben haben (nicht der Grundwert)? ANGEHOBEN_GENAU_V1 (Zweitpruefer): nur der Wert, den
             anheben dort stellt -- steht dieselbe Entity auch in sperren, ist ihr gesperrter Wert keine Anhebung (sonst liefe ein Start bei Netzbezug
             an der Start-Sperre vorbei). Bei plus zaehlt jeder geschriebene Wert zwischen Grundwert und Grundwert + plus (die Grenze des Geraets kann sich aendern),
             ausser dem, den sperren dort stellt (Grundwert 38, plus 5, gesperrt fest 40)."""
+            if self._leistung_steht(zustand):   # anheben steht schon auf seinem Wert (zum Beispiel ein Schalter, der immer an ist): der Lauf ist an der Leistung zu erkennen
+                Z = soll_werte(self.G, 'anheben', self._werte, self.basis_kanal(zustand))[0]
+                if Z and all(_gleich(ak.ist_wert(self._werte, e), v) for e, v in Z.items()):
+                    return True
             M = zustand.get('g_akku') if isinstance(zustand.get('g_akku'), dict) else {}
             for s in self.G.get('anheben') or []:
-                m = M.get(s['entity'])
+                k_ = ak.schluessel(s)
+                m = M.get(k_)
                 if isinstance(m, dict) and m.get('geschrieben') is not None and not _gleich(m.get('geschrieben'), m.get('basis')) \
-                        and _gleich(ak.ist_wert(self._werte, s['entity']), m.get('geschrieben')):
+                        and _gleich(ak.ist_wert(self._werte, k_), m.get('geschrieben')):
                     if not ANGEHOBEN_GENAU:
                         return True
                     if 'plus' in s:   # WP_GRENZE_V1: gekappt an der Grenze, und die kann sich seither verschoben haben -- zwischen Grundwert und Grundwert + plus
                         g, b, k = _zahl(m.get('geschrieben')), _zahl(m.get('basis')), _zahl(s['plus'])
-                        if None not in (g, b, k) and (b < g <= b + k + TOL if k > 0 else b + k - TOL <= g < b) and not _gleich(g, self._gesperrter_wert(s['entity'], b)):
+                        if None not in (g, b, k) and (b < g <= b + k + TOL if k > 0 else b + k - TOL <= g < b) and not _gleich(g, self._gesperrter_wert(k_, b)):
                             return True
                     elif _gleich(m.get('geschrieben'), s.get('wert')):
                         return True
@@ -335,11 +578,20 @@ def _teil_klasse():
                 return r
             t = self._jetzt
             P = self._P()
+            M = self._M(zustand)
+            for e in self.folgt:   # wieder auf dem Grundwert und keine Sendung mehr unterwegs: vergessen, sonst gaelte der naechste Griff des Menschen als Hand gegen uns
+                m, ist_ = M.get(e), ak.ist_wert(self._werte, e)
+                if ist_ is not None and not (isinstance(m, dict) and _gleich(ist_, m.get('basis'))) and (m or not self._P().get('leistung')):
+                    P.pop('leistung_offen', None)
+                if isinstance(m, dict) and _gleich(ist_, m.get('basis')) and t - (_zahl(m.get('um')) or t) > 2 * LEISTUNG_NETZ_MAX_S:
+                    M.pop(e)
+                    self._ablage_sync()
             self._an = self._angehoben(zustand)
             if self._an:
                 P.setdefault('lauf_start', t)
             else:
                 P.pop('lauf_start', None)
+                P.pop('leistung', None)
             w, gn = netz_w(self._werte, self.rollen.get('netz'), getattr(self, 'faktor_netz', None) or 1, t)
             self._netz, self._netz_grund = w, gn
             if w is None:
@@ -348,7 +600,7 @@ def _teil_klasse():
             elif w > STOPP_NETZ_W:
                 seit = P.setdefault('netz_ueber_seit', t)
                 self._netz_faellig = ('Netzbezug %.0f W seit %.0f s (Schwelle %.0f W, %.0f s)' % (w, t - seit, STOPP_NETZ_W, STOPP_NETZ_DAUER_S)
-                                      if t - seit >= STOPP_NETZ_DAUER_S else None)
+                                      if t - seit >= STOPP_NETZ_DAUER_S and not self._leistung_wartet(seit) else None)
             else:
                 P.pop('netz_ueber_seit', None)
                 self._netz_faellig = None
@@ -377,10 +629,17 @@ def _teil_klasse():
             if wort != 'frei':
                 return 'Wort %s unbekannt' % wort
             f = self._frei_grund(zusatz)
-            if f and self._an:
+            if f and (self._an or self._leistung_steht(self._z or {})):   # auch eine kleine Leistung bleibt nicht stehen, waehrend der Start wartet
                 self._frei_nein = f
                 return None
             return f
+
+        def _aus_gehalten(self):
+            """GRIFF_MODUS_V1: halten wir gerade eine Betriebsart an climate/water_heater (aus)? Dann zeigt sie Soll-Temperatur und Grenzen oft nicht oder falsch
+            (Aquarea: Minimum = Maximum = Ist) -- erst wieder einschalten, angehoben wird im Lauf danach."""
+            M = self._M(self._z)
+            aus = dict((ak.schluessel(s), s.get('wert')) for s in self.G.get('sperren') or [])   # nur was sperren stellt: eine Betriebsart zum Anheben bleibt stehen
+            return any(ak.ist_modus(k) and self._haelt(M, k) and k in aus and _gleich(M[k].get('geschrieben'), aus[k]) for k in M)
 
         def _frei_grund(self, zusatz):
             for k in ('netz_erlaubt', 'stopp_akku_zuerst', 'anhebung'):
@@ -393,13 +652,17 @@ def _teil_klasse():
                     self._gilt_bis = rahmen.iso(rahmen.parse_iso(zusatz['gilt_bis']))
                 except Exception:
                     return 'Zusatz gilt_bis=%r ist kein Zeitstempel mit Zeitzone' % (zusatz['gilt_bis'],)
+            for k in ('leistung_w', 'leistung_min_w', 'leistung_max_w', 'leistung_akku_w'):
+                if zusatz.get(k) is not None and (_zahl(zusatz[k]) is None or _zahl(zusatz[k]) < 0):
+                    return 'Zusatz %s=%r ist keine Leistung >= 0' % (k, zusatz[k])
             sw_ = None
             if 'schwelle_w' in zusatz:
                 sw_ = _zahl(zusatz['schwelle_w'])
                 if sw_ is None or sw_ < 0:
                     return 'Zusatz schwelle_w=%r ist keine Leistung >= 0' % (zusatz['schwelle_w'],)
+            erst_an = self._aus_gehalten()
             _z, _r, f = soll_werte(self.G, 'anheben', self._werte, self.basis_kanal(self._z or {}))
-            if f:
+            if f and not erst_an:
                 return f
             wg = self._waechter_grund()
             if wg:
@@ -408,16 +671,20 @@ def _teil_klasse():
                 w = self._netz
                 if w is None:
                     return 'Start wartet: Netzleistung nicht lesbar (%s)' % self._netz_grund
+                if sw_ is not None and LEISTUNG and 'leistung' in self.G and None not in (_zahl(zusatz.get('leistung_w')), _zahl(zusatz.get('leistung_min_w'))):   # stufenlos genuegt zum Start die Sonne fuer die kleinste Leistung
+                    sw_ = max(0.0, sw_ - max(0.0, _zahl(zusatz['leistung_w']) - _zahl(zusatz['leistung_min_w'])))
                 if sw_ is not None and -w < sw_:
                     return 'Start wartet: Einspeisung %.0f W unter der Schwelle %.0f W' % (-w, sw_)
                 if sw_ is None and w > STOPP_NETZ_W:
                     return 'Start wartet: Netzbezug %.0f W ueber %.0f W' % (w, STOPP_NETZ_W)
+            if erst_an:
+                self._frei_nein = 'die Waermepumpe wird erst wieder eingeschaltet, angehoben im naechsten Lauf'
             return None
 
         def _waechter_grund(self):
             if not WAECHTER_PFLICHT:
                 return None
-            ok, g = wp_waechter(os.path.dirname(self.ablage) if getattr(self, 'ablage', None) else None, self.uhr())
+            ok, g = wp_waechter(os.path.dirname(self.ablage) if getattr(self, 'ablage', None) else None, self.uhr(), any(ak.ist_modus(k) for k in ak.entities(self.G)))
             return None if ok else 'Waermepumpe nur mit dem Waechter in Home Assistant: %s' % g
 
         def schutz(self):
@@ -463,6 +730,14 @@ def _teil_klasse():
                     else:
                         teile = [griff]
                         grund = 'Absicht ab %s: %s' % (str(soll.get('ab'))[11:16], griff)
+                        lw = self._leistung(soll.get('zusatz') or {}) if griff == 'anheben' else None   # WP_LEISTUNG_V1
+                        if lw:
+                            Z[lw[0]] = lw[1]
+                            R.insert(0, lw[0])
+                            teile.append('leistung')
+                            grund += ', Leistung %.0f W' % self._P()['leistung']['w'] + (' -- %s' % self._leistung_hin if self._leistung_hin else '')
+                        elif self._leistung_weg:
+                            grund += ', Leistung nicht lesbar (%s)' % self._leistung_weg
                 else:
                     grund = grund_wert = 'gesperrt ohne Griff sperren -- Grundwerte (die Waermepumpe regelt selbst)'
             else:
@@ -501,7 +776,125 @@ def _teil_klasse():
     return WpHaTeil
 
 
+def _teil_klasse_thermostat():   # THERMOSTAT_V1
+    from basis import treiber_geraet as tg
+    if not _KLASSE:
+        _KLASSE.append(_teil_klasse())
+    Basis = _KLASSE[0]
+
+    class ThermostatTeil(Basis):
+        """eine Heizung mit eigenem Thermostat: die App hebt nur die Soll-Temperatur an und stellt sie auf den Grundwert zurueck"""
+
+        def _reset(self):
+            Basis._reset(self)
+            self.G, self.G_fehler = griffe_thermostat(self.g)
+            self.rollen = {}
+            self._heizt_nicht = None   # Text, wenn nicht angehoben wird
+            self._aus = False   # off: die App stellt gar nichts
+
+        def art(self):
+            return ART_T
+
+        def faehigkeiten(self):
+            return {'woerter': list(WOERTER_T), 'zusaetze': list(tg.GERAET_ZUSAETZE) + list(tg.WAERME_ZUSAETZE), 'auskunft': list(tg.GERAET_AUSKUNFT), 'nicht_verfuegbar': []}
+
+        def schutz(self):
+            return tg.GeraetTeil.schutz(self)
+
+        def _min_lauf_s(self):
+            return max(0.0, _zahl((self.g.get('schutz') or {}).get('min_lauf_min')) or 0.0) * 60.0
+
+        def _betriebsart(self):
+            e = (self.g.get('schalten') or {}).get('entity')
+            return _state(self._werte, e) if isinstance(self._werte, dict) else None
+
+        def lesen(self, zustand):
+            r = Basis.lesen(self, zustand)
+            b = self._betriebsart()
+            if not WP_HA or self.G_fehler or b in ak.UNLESBAR:
+                return r
+            self._aus = b == 'off'
+            self._heizt_nicht = None if b in HEIZT_T else 'Thermostat ist aus -- die App stellt nichts' if self._aus else 'Thermostat heizt gerade nicht -- eigene Soll-Temperatur'
+            if self._aus and not r.get('ok') and ak.ist_wert(self._werte, self.G['anheben'][0]['entity']) is None:   # aus nennen viele keine Soll-Temperatur: kein Fehler, der Merker bleibt
+                self._ok = True
+                return {'ok': True, 'wort': (zustand.get('zuletzt') or {}).get('wort'), 'roh': {'ist': self.ist_kurz()}, 'zweiter': None, 'hand': None,
+                        'frist_tot': None, 'stellbar': self._fremd is None, 'grund': self._fremd, 'hinweise': []}
+            return r
+
+        def pruefe(self, wort, zusatz):
+            """wie WpHaTeil.pruefe: abgelehnt wird nur, was noch nicht angehoben ist -- sonst gehen die Grundwerte hinaus (FREI_NEIN_V1)"""
+            if self.G_fehler:
+                return 'Thermostat fehlerhaft: %s' % '; '.join(self.G_fehler)[:200]
+            self._frei_nein = None
+            if self._heizt_nicht:
+                return None
+            if wort != 'vorladen':
+                rest = self._mindestlauf_rest()
+                if rest > 0 and not (self._motor or self._abgelaufen or self._waechter_grund()):
+                    return 'Mindestlauf: %s erst ab %s' % (wort, _hhmm(self.uhr() + rest))
+                return None
+            f = soll_werte(self.G, 'anheben', self._werte, self.basis_kanal(self._z or {}))[2] or self._waechter_grund()
+            if f and self._an:
+                self._frei_nein = f
+                return None
+            return f
+
+        def _waechter_grund(self):
+            g = Basis._waechter_grund(self)
+            return g.replace('Waermepumpe', 'Soll-Temperatur', 1).replace('die Waermepumpe', 'Thermostate') if g else None
+
+        def entscheiden(self, soll, zustand):
+            plan = bool(soll) and soll.get('quelle') == 'Absicht'
+            wort = soll.get('wort') if plan else None
+            hebt = wort == 'vorladen' and not self._heizt_nicht
+            E = Basis.entscheiden(self, dict(soll, wort='frei' if hebt else 'normal') if plan else soll, zustand)
+            if self._aus:
+                self._ziele, self._reihe, self._teile = {}, [], []
+                E.update(soll={}, stufe=0)
+                E['teile']['griffe'] = []
+            if self._heizt_nicht:
+                self._schutz_grund = E['grund'] = self._heizt_nicht
+            elif self._teile:
+                e = self._reihe[0]
+                b = _zahl(self.basis_kanal(zustand).get(e))
+                b = ak.ist_wert(self._werte, e) if b is None else b
+                E['grund'] = 'Soll-Temperatur angehoben: %.1f + %.1f Grad' % (b, self._ziele[e] - b)
+            elif self._frei_nein:
+                E['grund'] = self._schutz_grund = 'Anheben nicht mehr stellbar (%s) -- eigene Soll-Temperatur' % self._frei_nein
+            elif not self._schutz_grund:
+                E['grund'] = 'eigene Soll-Temperatur' if plan else 'keine frische Absicht -- eigene Soll-Temperatur'
+            return E
+
+        def _ist_aus(self):
+            try:
+                return ((self.ha.zustand((self.g.get('schalten') or {}).get('entity')) or {}).get('state')) == 'off'
+            except Exception:   # noqa: BLE001
+                return False
+
+        def nachsorge(self, name, erg, d, ordner, rueckzug=False):   # aus bleibt unberuehrt -- der Merker bleibt, zurueckgestellt wird nach dem Einschalten
+            return erg if self._aus else Basis.nachsorge(self, name, erg, d, ordner, rueckzug)
+
+        def beenden(self, zustand):
+            return {'ok': True, 'gesendet': [], 'text': 'Thermostat ist aus'} if self._ist_aus() else Basis.beenden(self, zustand)
+
+        def stellt_hier(self, zustand):
+            return {} if self._aus else Basis.stellt_hier(self, zustand)
+
+    return ThermostatTeil
+
+
 _KLASSE = []
+_KLASSE_T = []
+
+
+def ThermostatTeil(*a, **k):   # THERMOSTAT_V1
+    if not _KLASSE_T:
+        _KLASSE_T.append(_teil_klasse_thermostat())
+    return _KLASSE_T[0](*a, **k)
+
+
+def ist_thermostat_teil(dev):
+    return bool(_KLASSE_T) and isinstance(dev, _KLASSE_T[0])
 
 
 def WpHaTeil(*a, **k):
@@ -511,7 +904,7 @@ def WpHaTeil(*a, **k):
 
 
 def ist_teil(dev):
-    return bool(_KLASSE) and isinstance(dev, _KLASSE[0])
+    return bool(_KLASSE) and isinstance(dev, _KLASSE[0]) and not ist_thermostat_teil(dev)
 
 
 def rollen_holen(anlage_mod=None):
@@ -531,47 +924,53 @@ def rollen_holen(anlage_mod=None):
 
 
 def lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None, teil=None, rueckzug=False):
-    """WP_HA_V1: ein Lauf fuer die Waermepumpe ueber Griffe (statt treiber_geraet.geraet_lauf): Rahmen-Lauf + Nachsorge + Kanal. Wirft nie."""
+    """WP_HA_V1: ein Lauf fuer die Waermepumpe ueber Griffe (statt treiber_geraet.geraet_lauf): Rahmen-Lauf + Nachsorge + Kanal. Wirft nie.
+    THERMOSTAT_V1: ebenso fuer ein Geraet mit schalten.art thermostat."""
     from basis import treiber_geraet as tg
+    th = ((g.get('schalten') or {}).get('art')) == ART_T   # THERMOSTAT_V1
+    neu, passt, art = (ThermostatTeil, ist_thermostat_teil, ART_T) if th else (WpHaTeil, ist_teil, ART)
     ordner = ordner or rahmen.ordner_std()
     t = t or rahmen.jetzt()
     ap = absicht or rahmen.absicht_std()
     name = g.get('stellweg') or 'ding_%s' % g.get('id')
     d = os.path.join(ordner, rahmen._sauber_name(name))
-    if teil is not None and ist_teil(teil):
+    if teil is not None and passt(teil):
         dev = teil
     elif teil is not None:
-        dev = WpHaTeil(ha, g, name, uhr=teil.uhr, schlaf=teil.schlaf, mono=teil.mono, motor_ordner=teil.motor_ordner, max_s=teil.max_s)
+        dev = neu(ha, g, name, uhr=teil.uhr, schlaf=teil.schlaf, mono=teil.mono, motor_ordner=teil.motor_ordner, max_s=teil.max_s)
     else:
-        dev = WpHaTeil(ha, g, name)
+        dev = neu(ha, g, name)
     dev.g0 = g
     dev.ablage = d
-    dev.rollen = rollen_holen(anlage_mod)
+    dev.rollen = {} if th else rollen_holen(anlage_mod)
     try:
         dev.faktor_netz = anlage_mod.faktor('netz.w') if anlage_mod is not None and hasattr(anlage_mod, 'faktor') else None
     except Exception:
         dev.faktor_netz = None
     try:
-        if name != STELLWEG:
+        if th and not name.startswith('ding_'):
+            raise ValueError('ein Thermostat hat seinen eigenen Stellweg, nicht %s' % name)
+        if not th and name != STELLWEG:
             raise ValueError('eine Waermepumpe ueber Griffe steht am Stellweg %s, nicht %s' % (STELLWEG, name))
         sw = tg.stellweg_des_geraets(name, g, anlage_mod)
     except Exception as e:
         erg = {'fassung': FASSUNG, 'stellweg': name, 'treiber': tg.STELLER, 'stand': rahmen.iso(t), 'betrieb': 'schatten', 'meldungen': [],
                'status': 'FEHLER: Standort: %s -- stellt nichts' % rahmen.fehler_text(e, 120), 'soll': None, 'ist': None, 'geschrieben': False,
-               'wuerde_schreiben': False, 'art': ART}
+               'wuerde_schreiben': False, 'art': art}
         os.makedirs(d, exist_ok=True)
         rahmen._kanal(d, erg)
         return erg
     dev._normal_wort = sw['normal']['wort']
     hm = _zahl((g.get('schutz') or {}).get('hand_min'))
     sw['hand_pause_s'] = hm * 60.0 if hm is not None and hm >= 0 else HAND_PAUSE_S_VORGABE
-    motor_aus = tg.motor_scharf_grund(name, True)
-    dev.motor_sofort = tg.motor_sofort(name, True)
+    motor_aus = tg.motor_scharf_grund(name, not th)   # der Not-Aus laesst nur die Waermepumpe weiterlaufen, ein Thermostat geht auf seinen Grundwert
+    dev.motor_sofort = tg.motor_sofort(name, not th)
     if motor_aus:
         sw['nicht_scharf'] = 'Motor: %s' % motor_aus
     a, _ga = rahmen.absicht_lesen(ap, t)
     zl = rahmen.soll_aus_absicht(a, name, t)[0] if a is not None else None
     dev._zeile = zl.get('ab') if zl else None
+    dev.fehlt_normal = th   # THERMOSTAT_V1: fehlt es im Plan, gilt der Grundwert
     dev.umfeld = {}
     dev.uebernahme = tg._darf_vorab(name, scharf, sw, d, anlage_mod, sw)
     dev._ohne_absicht = zl is None
@@ -582,10 +981,13 @@ def lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None
         erg['status'] = 'FEHLER: Nachsorge: %s (Lauf: %s)' % (rahmen.fehler_text(e, 100), str(erg.get('status'))[:100])
     erg = ak.kanal_fertig(dev, d, erg)
     try:   # die Felder, die fuer die Waermepumpe anders heissen (art, kann) -- derselbe Kanal, einmal neu geschrieben
-        erg['art'] = ART
+        erg['art'] = art
         erg['fassung_wp'] = FASSUNG
         erg.pop('fassung_akku', None)
         erg['kann'] = [n for n in GRIFFE if n in dev.G]
+        st_ = str(erg.get('status'))
+        if th and dev._E is None and st_.startswith(('PAUSE', 'ABGELEHNT')):   # THERMOSTAT_V1: der Grund fuer die Bewohner
+            erg['grund'] = 'Soll-Temperatur von Hand verstellt -- die App wartet' if st_.startswith('PAUSE') else 'Anheben wartet -- eigene Soll-Temperatur'
         rahmen._kanal(d, erg)
     except Exception as e:
         erg.setdefault('meldungen', []).append('Kanal WP: %s' % rahmen.fehler_text(e, 100))
@@ -712,6 +1114,37 @@ def selbsttest(mut=None):
     Wk['sensor.t_netz'] = dict(Wk['sensor.t_netz'], state='unavailable')
     chk('netz_w: unavailable -> unlesbar (nie 0)', netz_w(Wk, 'sensor.t_netz', 1, 1e9)[0] is None)
     chk('netz_w: Rolle fehlt -> unlesbar', netz_w(Wk, None, 1, 1e9)[0] is None)
+    # --- WP_LEISTUNG_V1, rein ---
+    def gl(*L, **k):
+        x = _geraet()
+        x['schalten']['griffe']['leistung'] = list(L)
+        x['schalten']['griffe'].update(k)
+        return griffe(x)
+    lw = {'entity': 'number.t_leistung', 'wert': '$w', 'einheit': 'W'}
+    chk('Leistung: Zahl mit $w in W ist gueltig, kann() nennt sie', gl(lw)[1] == [] and gl(lw)[0].get('leistung') == [lw] and gl(dict(lw, einheit='%', nenn_w=3000))[1] == [])
+    schlecht = [gl(dict(lw, wert=5)), gl(dict(lw, einheit='A')), gl(dict(lw, einheit='%')), gl(dict(lw, entity='climate.t_wp')), gl(dict(lw, entity='select.x')),
+                gl(lw, dict(lw, entity='number.y')), gl(lw, sperren=[{'entity': 'number.t_leistung', 'wert': 0}])]
+    chk('Leistung: fester Wert, A, %% ohne Nennleistung, climate, select, zwei Zahlen, auch in sperren -> je Fehler, kein Griff (%s)' % [x[1] for x in schlecht],
+        all(x[1] and 'leistung' not in x[0] for x in schlecht))
+    chk('$w in anheben -> Fehler', any('$w nur dort' in x for x in gl(anheben=[lw])[1]))
+    Z_ = leistung_ziel
+    chk('Leistung Start: Planwert, begrenzt auf kleinste und groesste und auf das, was gerade da ist', [Z_(p_, 600, 2000, -900, None, None, 0) for p_ in (700, 100, 9000)] == [700, 600, 900]
+        and Z_(9000, 600, 2000, None, None, None, 0) == 2000 and Z_(2000, 600, 2000, -900, None, None, 0, 0, 500) == 1400 and Z_(2000, 600, 2000, -200, 1000, None, 0) == 1200)
+    chk('Leistung: 400 W Bezug -> sofort 400 herunter, nie unter die kleinste', Z_(1500, 600, 2000, 400, 1500, 1500, 10) == 1100 and Z_(1500, 600, 2000, 1500, 1500, 1500, 10) == 600)
+    chk('Leistung: Bezug, WP laeuft der kleineren Vorgabe noch nach -> derselbe Bezug zaehlt nicht zweimal (gemessen 1900, Bezug 400, Vorgabe 1500 -> 1500)', Z_(1500, 600, 2000, 400, 1900, 1500, 10) == 1500
+        and Z_(1500, 600, 2000, 400, None, 1500, 10) == 1500 and Z_(1500, 600, 2000, 400, None, 1500, 120) == 1100)
+    chk('Leistung: Bezug, eine Aenderung unter 50 W wird nicht geschrieben, die kleinste schon', Z_(1500, 600, 2000, 60, 1520, 1500, 10) == 1500 and Z_(1500, 600, 2000, 90, 680, 630, 10) == 600)
+    chk('Leistung: Bezug, WP nimmt weniger als vorgegeben -> vom Gemessenen gerechnet', Z_(1500, 600, 2000, 200, 1000, 1500, 10) == 800)
+    chk('Leistung: Einspeisung 900 -> erst nach 300 s herauf, 50 W bleiben', Z_(700, 600, 2000, -900, 700, 700, 299) == 700 and Z_(700, 600, 2000, -900, 700, 700, 300) == 1550)
+    chk('Leistung: was der Hausakku ueber den Plan hinaus abgibt, ist keine Sonne', Z_(700, 600, 2000, -900, 700, 700, 300, 900) == 700 and Z_(700, 600, 2000, -900, 700, 700, 300, 900, 500) == 1150)
+    chk('Leistung: Aenderung unter 100 W bleibt liegen', Z_(700, 600, 2000, -140, 700, 700, 900) == 700 and Z_(700, 600, 2000, -150, 700, 700, 900) == 800)
+    chk('Leistung: ausgeglichen, Plan will mehr -> bleibt, der Plan ist keine Sonne; aus dem Akku nur, was der Plan vorsieht; Netz unlesbar -> bleibt', Z_(1500, 600, 2000, -20, 700, 700, 900) == 700
+        and Z_(2000, 600, 2000, 0, 2000, 2000, 900, 800) == 1150 and Z_(2000, 600, 2000, 0, 2000, 2000, 900, 800, 800) == 2000 and Z_(1500, 600, 2000, None, 700, 700, 900) == 700)
+    chk('Leistung: neue Grenzen gelten sofort', Z_(1500, 800, 2000, -20, 700, 700, 10) == 800 and Z_(1500, 600, 1000, -20, 1500, 1500, 10) == 1000)
+    We = {'number.x': {'state': '1', 'attributes': {'min': 20, 'max': 100, 'step': 5, 'unit_of_measurement': '%'}}, 'number.k': {'state': '1', 'attributes': {'min': 0, 'max': 3, 'step': 0.1, 'unit_of_measurement': 'kW'}}}
+    sx, sk = {'entity': 'number.x', 'einheit': '%', 'nenn_w': 2000}, {'entity': 'number.k', 'einheit': 'kW'}
+    chk('Leistung: W -> % der Nennleistung und kW, abgerundet, in den Grenzen der Entity', [leistung_wert(sx, w_, We) for w_ in (1290, 100, 9000)] == [60, 20, 100] and [leistung_wert(sk, w_, We) for w_ in (1290, 9000)] == [1.2, 3])
+    chk('Leistung: Entity in anderer Einheit -> nicht stellen', leistung_wert(dict(sk, einheit='W'), 1000, We) is None)
     # --- Lauf ---
     tmp = tempfile.mkdtemp(prefix='wp_ha_')
     mo = os.path.join(tmp, 'motor')
@@ -903,6 +1336,73 @@ def selbsttest(mut=None):
         frisch()
         e = lauf_('normal', geraet=gs)
         chk('ANGEHOBEN_GENAU_V1: normal nach gesperrt ohne Mindestlauf -> Grundwert 21 (%s)' % e['status'], T('climate.t_wp') == 21.0)
+        # --- WP_LEISTUNG_V1, ganzer Lauf ---
+        gz = _geraet()
+        gz['schalten']['griffe']['leistung'] = [{'entity': 'number.t_leistung', 'wert': '$w', 'einheit': 'W'}]
+        gz['zugang'] = dict(gz.get('zugang') or {})
+        h.setze('number.t_leistung', 3000, min=300, max=3000, step=10, unit_of_measurement='W')
+        zl = {'leistung_w': 900, 'leistung_min_w': 600, 'leistung_max_w': 2000}
+
+        def takt(netz, sek=60, wort='frei', z=zl):
+            h.schlaf(sek)
+            frisch()
+            h.setze('sensor.t_netz', netz, unit_of_measurement='W')
+            return lauf_(wort, z, geraet=gz)
+
+        def L_():
+            return _zahl(T('number.t_leistung'))
+        e = takt(-1000, 2000)
+        chk('Leistung: Start mit dem Planwert 900, dazu anheben (%s)' % e['status'], L_() == 900 and T('climate.t_wp') == 24.0 and 'Leistung 900 W' in str(e.get('grund')))
+        chk('Leistung steht vor dem Anheben im Protokoll, Grundwert 3000 im Kanal', [x[1] for x in h.log[-3:]][0] == 'set_value' and e['basis'].get('number.t_leistung') == 3000.0 and e.get('folgt') == ['number.t_leistung'])
+        e = takt(-700, 120)
+        chk('Leistung: Einspeisung nach 2 min -> bleibt', L_() == 900)
+        e = takt(-700, 200)
+        chk('Leistung: Einspeisung nach 5 min -> 900 + 700 - 50 = 1550 (%s)' % L_(), L_() == 1550)
+        e = takt(500)
+        chk('Leistung: Bezug 500, die Vorgabe ist eine Minute alt -> noch 1550', L_() == 1550)
+        e = takt(500)
+        chk('Leistung: Bezug 500 nach zwei Minuten -> 1050 (%s)' % L_(), L_() == 1050 and T('climate.t_wp') == 24.0)
+        e = takt(900, 120)
+        chk('Leistung: Bezug 900 -> kleinste 600', L_() == 600)
+        e = takt(900, 150)
+        chk('Netz-Stopp wartet, solange die kleinere Leistung noch nicht wirken kann (%s)' % e['status'], T('climate.t_wp') == 24.0)
+        e = takt(900, 200)
+        chk('Bezug trotz kleinster Leistung -> Stopp, Leistung zurueck auf den Grundwert (%s)' % e['status'], T('climate.t_wp') == 21.0 and L_() == 3000.0)
+        h.setze('sensor.t_netz', -1000, unit_of_measurement='W')
+        zg = dict(zl, leistung_w=2000, leistung_min_w=100)
+        e = takt(-1000, 2000, z=zg)
+        for i in range(12):   # ein Verbraucher im Haus waechst mit: die Leistung sinkt je Lauf, der Bezug hoert aber nie auf
+            e = takt(STOPP_NETZ_W + 20, 100, z=zg)
+            if T('climate.t_wp') == 21.0:
+                break
+        chk('Dauerbezug bei noch senkbarer Leistung -> Stopp nach hoechstens 15 min (%d Laeufe)' % (i + 1), T('climate.t_wp') == 21.0 and 7 <= i + 1 <= 11)
+        e = takt(-1000, 2000)
+        h.alt['sensor.t_netz'] = 700
+        h.schlaf(60)
+        frisch()
+        e = lauf_('frei', zl, geraet=gz)
+        chk('toter Netzwert -> Stopp sofort, auch mit senkbarer Leistung', T('climate.t_wp') == 21.0 and L_() == 3000.0)
+        h.alt.clear()
+        e = takt(-1000, 2000)
+        chk('Leistung: neuer Lauf beginnt beim Planwert, nicht bei der Vorgabe des letzten', L_() == 900)
+        e = takt(-1000, 60, z=dict(zl, netz_erlaubt=True))
+        chk('Leistung: netz_erlaubt -> Grundwert, WP bleibt angehoben (%s)' % L_(), L_() == 3000.0 and T('climate.t_wp') == 24.0)
+        e = takt(-1000, 60, z={})
+        chk('Leistung: Zeile ohne Leistung -> Grundwert', L_() == 3000.0 and T('climate.t_wp') == 24.0)
+        e = takt(-1000, 60, z=dict(zl, leistung_w='viel'))
+        chk('Leistung: Zusatz ist keine Zahl -> Grundwerte, Status sagt es (%s)' % e['status'], 'leistung_w' in str(e['status']) and T('climate.t_wp') == 21.0)
+        e = takt(-1000, 2000)
+        for i in range(4):
+            e = takt(-1000, 500)
+        e = takt(-1000, 60, wort='gesperrt')
+        chk('gesperrt: Leistung zurueck auf dem Grundwert', L_() == 3000.0 and T('select.t_modus') == 'standby')
+        for i in range(4):
+            e = takt(-1000, 500, wort='normal')
+        chk('Leistung an einem Geraet ohne den Griff -> nichts gestellt', lauf_('frei', zl, geraet=g) and L_() == 3000.0 and T('climate.t_wp') == 24.0)
+        for i in range(5):
+            h.schlaf(500)
+            frisch()
+            lauf_('normal', geraet=g)
         dv = WpHaTeil(h, g, 'sg_ready', uhr=h.uhr, schlaf=h.schlaf, mono=h.uhr, motor_ordner=mo)
 
         def steht(gesch, setz, grund=45.0, ist=None, zu=None):
@@ -927,26 +1427,595 @@ def selbsttest(mut=None):
         gx['stellweg'] = 'hausakku'
         e = lauf(gx, h, True, tr, ap, dt.datetime.fromtimestamp(h.t, dt.timezone.utc).astimezone(), an)
         chk('Stellweg nicht sg_ready -> FEHLER, stellt nichts', str(e['status']).startswith('FEHLER') and len(h.log) == n)
+        # --- GRIFF_MODUS_V1: sperren ueber "Ausschalten" am Thermostat (Panasonic-Cloud, SmartThings) ---
+        class _HaAus(_Ha):
+            """Aquarea: ausgeschaltet zeigt der Thermostat als Minimum, Maximum und Soll die Ist-Temperatur"""
+            def zustand(self, eid):
+                z = _Ha.zustand(self, eid)
+                if eid == 'climate.t_wp' and isinstance(z, dict) and z['state'] == 'off':
+                    z['attributes'] = dict(z['attributes'], temperature=33, min_temp=33, max_temp=33)
+                return z
+        an.st = 'ha_profil'
+        hx = _HaAus(h.t)
+        hx.setze('climate.t_wp', 'heat', temperature=21, min_temp=10, max_temp=30, target_temp_step=1, hvac_modes=['off', 'heat', 'cool'])
+        hx.setze('sensor.t_netz', -800, unit_of_measurement='W')
+        gm = _geraet()
+        gm['schalten']['griffe'] = {'anheben': [{'entity': 'climate.t_wp', 'plus': 3}], 'sperren': [{'entity': 'climate.t_wp', 'wert': 'off'}]}
+        trm = tempfile.mkdtemp(prefix='wp_modus_', dir=tmp)
+        os.makedirs(os.path.join(trm, 'sg_ready'))
+        open(os.path.join(trm, 'sg_ready', rahmen.MARKER), 'w').close()
+
+        def modus_lauf(wort, zus=None, modus=True, nach=60):
+            hx.t += nach
+            _absicht(ap, hx.t, wort, zus)
+            rahmen.atomar(os.path.join(mo, 'lauf', 'zustand.json'), {'laeuft': True, 'um': rahmen.iso(dt.datetime.fromtimestamp(hx.t, dt.timezone.utc).astimezone())})
+            w = {'fassung': 'WAERME_WAECHTER_V1', 'wp': WAECHTER_WP, 'stand': rahmen.iso(dt.datetime.fromtimestamp(hx.t, dt.timezone.utc).astimezone())}
+            if modus:
+                w['modus'] = WAECHTER_MODUS
+            rahmen.atomar(os.path.join(trm, 'waechter.json'), w)
+            n0 = len(hx.log)
+            dv = WpHaTeil(hx, gm, 'sg_ready', uhr=hx.uhr, schlaf=hx.schlaf, mono=hx.uhr, motor_ordner=mo)
+            e_ = lauf(gm, hx, True, trm, ap, dt.datetime.fromtimestamp(hx.t, dt.timezone.utc).astimezone(), an, teil=dv)
+            return e_, [(x[1], json.loads(x[2]).get('hvac_mode', json.loads(x[2]).get('temperature'))) for x in hx.log[n0:]]
+        e, L = modus_lauf('gesperrt', modus=False)
+        chk('GRIFF_MODUS_V1: ohne neuen Waechter wird nichts ausgeschaltet (%s %s)' % (e['status'], L), L == [] and WAECHTER_MODUS in e['status'] and hx.z['climate.t_wp']['state'] == 'heat')
+        e, L = modus_lauf('gesperrt')
+        chk('GRIFF_MODUS_V1: gesperrt schaltet aus (%s %s)' % (e['status'], L), str(e['status']).startswith('OK') and L == [('set_hvac_mode', 'off')])
+        chk('GRIFF_MODUS_V1: Grundwert ist die Betriebsart, eigener Schluessel (%s)' % e.get('basis'), e.get('basis') == {'climate.t_wp@modus': 'heat'})
+        e, L = modus_lauf('frei', {'netz_erlaubt': True})
+        chk('GRIFF_MODUS_V1: frei -- erst nur einschalten (%s)' % L, L == [('set_hvac_mode', 'heat')])
+        e, L = modus_lauf('frei', {'netz_erlaubt': True})
+        chk('GRIFF_MODUS_V1: im naechsten Lauf angehoben, vom echten Soll aus (%s)' % L, L == [('set_temperature', 24)])
+        e, L = modus_lauf('normal', nach=3600)
+        chk('GRIFF_MODUS_V1: normal stellt die 21 zurueck (%s)' % L, L == [('set_temperature', 21)] and hx.z['climate.t_wp']['state'] == 'heat')
+        chk('GRIFF_MODUS_V1: eine Betriebsart, die das Geraet nicht hat, ist ein Fehler',
+            soll_werte({'sperren': [{'entity': 'climate.t_wp', 'wert': 'standby'}]}, 'sperren', {'climate.t_wp@modus': hx.zustand('climate.t_wp')}, {})[2] is not None)
+        # Funde der Zweitpruefung: angehoben -> ausschalten; Soll kurz nicht gemeldet; Betriebsart zum Anheben
+        for _i in range(35):   # ueber den Mindestlauf
+            modus_lauf('frei', {'netz_erlaubt': True})
+        e, L = modus_lauf('gesperrt')
+        chk('GRIFF_MODUS_V1: angehoben, dann gesperrt -- erst die 21 zurueck, dann aus, keine Hand (%s %s)' % (e['status'], L), str(e['status']).startswith('OK') and L == [('set_temperature', 21), ('set_hvac_mode', 'off')])
+        e, L = modus_lauf('gesperrt')
+        chk('GRIFF_MODUS_V1: die Soll-Temperatur eines ausgeschalteten Geraets ist keine Hand (%s %s)' % (e['status'], L), str(e['status']).startswith('OK') and L == [])
+        modus_lauf('normal', nach=3600)
+        chk('GRIFF_MODUS_V1: danach heizt sie wieder mit 21', hx.z['climate.t_wp']['state'] == 'heat' and hx.z['climate.t_wp']['attributes']['temperature'] == 21)
+        SO = []
+        for i in range(3):
+            hx.z['climate.t_wp']['attributes']['temperature'] = SO[-1] if SO else 21
+            modus_lauf('frei', {'netz_erlaubt': True})
+            SO.append(hx.z['climate.t_wp']['attributes']['temperature'])
+            hx.z['climate.t_wp']['attributes']['temperature'] = None
+            modus_lauf('frei', {'netz_erlaubt': True})
+        hx.z['climate.t_wp']['attributes']['temperature'] = SO[-1]
+        e, L = modus_lauf('normal', nach=3600)
+        chk('GRIFF_MODUS_V1: fehlt die Soll-Temperatur zwischendurch, schaukelt sie sich nicht hoch (%s, zurueck %s)' % (SO, L), SO == [24, 24, 24] and hx.z['climate.t_wp']['attributes']['temperature'] == 21)
+        gm['schalten']['griffe'] = {'anheben': [{'entity': 'climate.t_wp', 'wert': 'cool'}, {'entity': 'climate.t_wp', 'plus': 3}], 'sperren': [{'entity': 'climate.t_wp', 'wert': 'off'}]}
+        for _i in range(3):
+            modus_lauf('frei', {'netz_erlaubt': True})
+        hx.z['climate.t_wp']['attributes']['temperature'] = 18
+        e, L = modus_lauf('frei', {'netz_erlaubt': True})
+        chk('GRIFF_MODUS_V1: neben einer Betriebsart zum Anheben zaehlt die Hand an der Soll-Temperatur (%s %s)' % (e['status'], L), 'Hand' in str(e['status']) and L == [])
+        hx.z['climate.t_wp']['attributes']['temperature'] = 21
+        hx.z['climate.t_wp']['state'] = 'heat'
+        modus_lauf('normal', nach=3600)
+        gm['schalten']['griffe'] = {'anheben': [{'entity': 'climate.t_wp', 'wert': 'cool'}], 'sperren': [{'entity': 'climate.t_wp', 'wert': 'off'}]}
+        LL = [modus_lauf('frei', {'netz_erlaubt': True})[1] for _i in range(4)]
+        chk('GRIFF_MODUS_V1: eine Betriebsart zum Anheben bleibt stehen, kein Hin und Her (%s)' % LL, LL == [[('set_hvac_mode', 'cool')], [], [], []])
+        modus_lauf('normal', nach=3600)
         dev = WpHaTeil(h, g, 'sg_ready')
         chk('Faehigkeiten: frei/gesperrt/normal, Zusaetze wie SG-Ready', dev.faehigkeiten()['woerter'] == ['frei', 'gesperrt', 'normal']
             and 'schwelle_w' in dev.faehigkeiten()['zusaetze'] and 'startschranke_c' in dev.faehigkeiten()['auskunft'])
     finally:
         tg.motor_scharf_grund, tg.motor_sofort = tg_alt
         os.environ.pop(rahmen.MOTOR_ORDNER_ENV, None)
+    _selbsttest_leistung(chk)   # WP_LEISTUNG_V1: Geraete, die runden, spaet melden, ablehnen
+    _selbsttest_thermostat(chk)   # THERMOSTAT_V1
     print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, ok[0], len(fehl)))
     return 0 if not fehl else 1
+
+
+class _HaTraege(_Ha):
+    """number.t_leistung rundet auf rund_w und meldet eine neue Zahl erst nach spaet_s"""
+    rund_w, spaet_s = 0.0, 0.0
+
+    def zustand(self, eid):
+        for x in list(getattr(self, 'kommt', [])):
+            if x[0] <= self.t:
+                self.kommt.remove(x)
+                self.z[x[1]]['state'] = x[2]
+        return _Ha.zustand(self, eid)
+
+    def dienst(self, domain, dienst, daten):
+        eid = daten.get('entity_id')
+        if domain != 'number' or eid != 'number.t_leistung':
+            return _Ha.dienst(self, domain, dienst, daten)
+        vor = self.z[eid]['state']
+        r = _Ha.dienst(self, domain, dienst, daten)
+        neu = self.z[eid]['state']
+        if self.rund_w and neu != vor:
+            neu = str(round(float(neu) / self.rund_w) * self.rund_w)
+        self.z[eid]['state'] = vor if self.spaet_s else neu
+        if self.spaet_s:
+            self.kommt = getattr(self, 'kommt', []) + [(self.t + self.spaet_s, eid, neu)]
+        return r
+
+
+def _selbsttest_leistung(chk):   # WP_LEISTUNG_V1
+    from basis import treiber_geraet as tg
+    tg_alt = tg.motor_scharf_grund, tg.motor_sofort
+    tg.motor_scharf_grund, tg.motor_sofort = (lambda n, wp=False: None), (lambda n, wp=False: False)
+
+    class Welt(object):
+        """eine frische Anlage: takt() = eine Minute, T() = Soll-Temperatur, L() = Zahl der Leistung"""
+
+        def __init__(self, grund=3000, rund=0, spaet=0, anheben=None, ohne=False):
+            tmp = tempfile.mkdtemp(prefix='wp_ha_l_')
+            self.mo, self.tr, self.ap = (os.path.join(tmp, x) for x in ('motor', 'treiber', 'absicht.json'))
+            os.makedirs(os.path.join(self.mo, 'lauf'))
+            os.makedirs(os.path.join(self.tr, 'sg_ready'))
+            open(os.path.join(self.tr, 'sg_ready', rahmen.MARKER), 'w').close()
+            self.h = _HaTraege(1798714800.0 + 60)
+            self.h.z.update(_welt(0).z)
+            self.h.rund_w, self.h.spaet_s = rund, spaet
+            self.h.setze('number.t_leistung', grund, min=300, max=3000, step=10, unit_of_measurement='W')
+            self.h.setze('switch.t_immer', 'on')
+            self.g = _geraet()
+            if not ohne:
+                self.g['schalten']['griffe']['leistung'] = [{'entity': 'number.t_leistung', 'wert': '$w', 'einheit': 'W'}]
+            if anheben:
+                self.g['schalten']['griffe']['anheben'] = anheben
+            self.z = {'leistung_w': 900, 'leistung_min_w': 600, 'leistung_max_w': 2000}
+
+        def takt(self, netz, sek=60, wort='frei', z=None, vorher=None, motor=True):
+            self.h.schlaf(sek)
+            jetzt_ = rahmen.iso(dt.datetime.fromtimestamp(self.h.t, dt.timezone.utc).astimezone())
+            rahmen.atomar(os.path.join(self.mo, 'lauf', 'zustand.json'), {'laeuft': True, 'um': jetzt_})
+            rahmen.atomar(os.path.join(self.tr, 'waechter.json'), {'fassung': 'WAERME_WAECHTER_V1', 'stand': jetzt_, 'wp': WAECHTER_WP})
+            self.h.setze('sensor.t_netz', netz, unit_of_measurement='W')
+            _absicht(self.ap, self.h.t, wort, self.z if z is None else z)
+            os.environ[rahmen.MOTOR_ORDNER_ENV] = self.mo
+            dev = WpHaTeil(self.h, self.g, 'sg_ready', uhr=self.h.uhr, schlaf=self.h.schlaf, mono=self.h.uhr, motor_ordner=self.mo)
+            self.e = lauf(self.g, self.h, True, self.tr, self.ap, dt.datetime.fromtimestamp(self.h.t, dt.timezone.utc).astimezone(), _Anlage(), teil=dev)
+            return self.e
+
+        def aus(self):
+            """ausgeschaltet: der Rahmen stellt zurueck (beenden)"""
+            dev = WpHaTeil(self.h, self.g, 'sg_ready', uhr=self.h.uhr, schlaf=self.h.schlaf, mono=self.h.uhr, motor_ordner=self.mo)
+            dev.ablage = os.path.join(self.tr, 'sg_ready')
+            return rahmen.beenden('sg_ready', dev, True, None, self.tr, dt.datetime.fromtimestamp(self.h.t, dt.timezone.utc).astimezone(), _Anlage())
+
+        def T(self):
+            return self.h.z['climate.t_wp']['attributes']['temperature']
+
+        def L(self):
+            return _zahl(self.h.z['number.t_leistung']['state'])
+
+        def sendungen(self):
+            return [json.loads(x[2])['value'] for x in self.h.log if x[1] == 'set_value' and 't_leistung' in x[2]]
+    try:
+        w = Welt(grund=2800, rund=400)
+        w.takt(-1000, 2000)
+        r_ = [w.L()]
+        for i in range(8):
+            w.takt(-900 if i < 5 else -20, 100)
+            r_.append(w.L())
+        chk('LEISTUNG_TRAEGE rundet auf 400 W: folgt weiter der Sonne, Grundwert bleibt 2800 im Kanal (%s)' % r_, r_[0] == 800 and max(r_) >= 1600 and w.e['basis'].get('number.t_leistung') == 2800.0 and w.T() == 24.0)
+        n = len(w.sendungen())
+        for i in range(10):
+            w.takt(-20)
+        chk('LEISTUNG_TRAEGE gerundet angekommen -> nicht neu gesendet (%d, %d)' % (n, len(w.sendungen()) - n), len(w.sendungen()) == n and n <= 3)
+        w.takt(-1000, 2000, wort='normal')
+        chk('LEISTUNG_TRAEGE rundet: Rueckzug stellt den Grundwert 2800 (%s)' % w.L(), w.L() == 2800 and w.T() == 21.0)
+
+        w = Welt(spaet=45)
+        w.takt(-1000, 2000)
+        r_, st_ = [], [str(w.e['status'])[:6]]
+        for i in range(14):
+            w.takt(-900 if i < 9 else -20)
+            r_.append(w.L())
+            st_.append(str(w.e['status'])[:6])
+        chk('LEISTUNG_TRAEGE meldet 45 s spaeter: WP laeuft, folgt der Sonne, keine Hand (%s)' % r_, r_[0] == 900 and r_[-1] > 1500 and not [x for x in st_ if x[:2] != 'OK'] and w.T() == 24.0 and w.e['basis'].get('number.t_leistung') == 3000.0)
+        for i in range(3):
+            w.takt(-20, 1000, wort='normal')
+        chk('LEISTUNG_TRAEGE meldet spaeter: Rueckzug stellt den Grundwert (%s)' % w.L(), w.L() == 3000 and w.T() == 21.0)
+
+        w = Welt(spaet=400)
+        w.takt(-1000, 2000)
+        r_, st_ = [], []
+        for i in range(20):
+            w.takt(-900 if i < 8 else -20)
+            r_.append(w.L())
+            st_.append(str(w.e['status'])[:6])
+        chk('LEISTUNG_TRAEGE meldet erst, wenn schon die naechste Zahl gesendet ist: keine Hand (%s %s)' % (r_, sorted(set(st_))), 900 in r_ and r_[-1] > 1500 and st_[-1][:2] == 'OK' and 'PAUSE:' not in st_ and w.e['basis'].get('number.t_leistung') == 3000.0)
+
+        w = Welt()
+        w.h.klebt.add('number.t_leistung')
+        for i in range(12):
+            w.takt(-1000, 2000 if not i else 60)
+        n = len(w.sendungen())
+        chk('LEISTUNG nimmt keine Zahl an: gesendet hoechstens alle drei Minuten (%d in 12), WP bleibt angehoben, Grund sagt es (%s)' % (n, w.e.get('grund')), 2 <= n <= 6 and w.T() == 24.0 and 'nicht an' in str(w.e.get('grund')))
+
+        w = Welt()
+        w.takt(-1000, 2000)
+        w.h.setze('climate.t_wp', 'heat', temperature=22.5, min_temp=10, max_temp=30, target_temp_step=0.5, current_temperature=20.5)
+        w.takt(-1000)
+        w.takt(-1000)
+        r_ = []
+        for i in range(70):
+            w.takt(500)
+            r_.append(w.L())
+        i = r_.index(3000) if 3000 in r_ else None
+        chk('LEISTUNG Hand an der Soll-Temperatur: die kleine Leistung bleibt danach nicht stehen (nach %s min, %s)' % (i, w.T()), i is not None and i <= 62 and w.L() == 3000 and w.T() == 22.5)
+
+        w = Welt(spaet=200)
+        w.takt(-1000, 2000)
+        r_ = []
+        for i, n_ in enumerate([-20] * 6 + [-1500] + [3000] * 3 + [-20] * 12):   # 2000 kommt erst an, als schon wieder 600 gesendet ist
+            w.takt(n_)
+            r_.append((w.L(), str(w.e['status'])[:6]))
+        chk('LEISTUNG_TRAEGE eine ueberholte Zahl von uns kommt spaet an: keine Hand (%s)' % r_, 2000 in [x[0] for x in r_] and r_[-1] == (600, 'OK: st') and 'PAUSE:' not in [x[1] for x in r_]
+            and w.e['basis'].get('number.t_leistung') == 3000.0)
+
+        w = Welt(spaet=90)
+        w.z = {'leistung_w': 2800, 'leistung_min_w': 600, 'leistung_max_w': 3000}
+        w.takt(-5000, 2000)
+        r_ = []
+        for i in range(6):
+            w.takt(-20)
+            r_.append((w.L(), str(w.e['status'])[:6]))
+        b = w.e['basis'].get('number.t_leistung')
+        for i in range(40):
+            w.takt(-20, 60, wort='normal')
+        chk('LEISTUNG_TRAEGE Vorgabe nahe am Grundwert, spaet gemeldet: keine Hand, Grundwert bleibt (%s %s %s)' % (r_, b, w.L()), r_[-1][0] == 2800 and 'PAUSE:' not in [x[1] for x in r_] and b == 3000 and w.L() == 3000)
+
+        w = Welt(rund=1000)   # 2800 wird 3000, der Grundwert
+        w.z = {'leistung_w': 2800, 'leistung_min_w': 600, 'leistung_max_w': 3000}
+        w.takt(-5000, 2000)
+        st_ = []
+        for i in range(12):
+            w.takt(-20)
+            st_.append(str(w.e['status'])[:6])
+        chk('LEISTUNG_TRAEGE auf den Grundwert gerundet: keine Hand, danach Ruhe (%s, %d)' % (st_, len(w.sendungen())), 'PAUSE:' not in st_ and st_[-1] == 'OK: st' and len(w.sendungen()) <= 3)
+
+        w = Welt(rund=1000)
+        w.z = {'leistung_w': 2000, 'leistung_min_w': 600, 'leistung_max_w': 3000}
+        w.takt(-5000, 2000)
+        st_ = [w.L()]
+        for i in range(12):
+            w.takt(-850 if i < 6 else -20)
+            st_.append((w.L(), str(w.e['status'])[:6]))
+        chk('LEISTUNG_TRAEGE mitten im Lauf auf den Grundwert gerundet: keine Hand (%s)' % st_, st_[0] == 2000 and st_[-1] == (3000, 'OK: st') and 'PAUSE:' not in [x[1] for x in st_[1:]])
+
+        # dritter Pruefer 23.12.2026: Neustart, bevor das Geraet den Grundwert meldet; eigene Ruecknahme kommt spaet; eigene Grenze des Geraets; Hand
+        def laeuft(**k):
+            w = Welt(**k)
+            w.takt(-1000, 2000)
+            for i in range(12):
+                w.takt(-700 if i < 7 else -20)
+            return w
+        for nach in (5, 30):
+            w = laeuft(spaet=45)
+            lief = w.L()
+            w.aus()
+            w.takt(-1000, nach)
+            w.takt(-1000)
+            b = w.e['basis'].get('number.t_leistung')
+            for i in range(40):
+                w.takt(-20, wort='normal')
+            chk('BEENDEN_BESTAETIGT_V1 Neustart nach %d s: der Grundwert bleibt (lief %s, %s, %s)' % (nach, lief, b, w.L()), lief != 3000 and b == 3000 and w.L() == 3000)
+        w = laeuft()
+        w.aus()
+        chk('BEENDEN_BESTAETIGT_V1 bestaetigt: nichts bleibt gemerkt', not (rahmen.json_lesen(os.path.join(w.tr, 'sg_ready', 'zustand.json'))[0] or {}).get('g_akku'))
+
+        w = laeuft(spaet=90)
+        w.aus()
+        st_ = []
+        for i in range(8):
+            w.takt(-1000)
+            st_.append(str(w.e['status'])[:6])
+        for i in range(40):
+            w.takt(-20, wort='normal')
+        chk('LEISTUNG aus und gleich wieder an, spaet gemeldet: der eigene Grundwert ist keine Hand (%s %s)' % (st_, w.L()), 'PAUSE:' not in st_ and w.L() == 3000)
+
+        w = Welt()
+        w.takt(-1000, 2000, z=dict(w.z, leistung_w=1500))
+        dienst_ = w.h.dienst
+
+        def unten(domain, dn, daten):   # geht nicht unter 1200 W, sagt es aber nicht
+            return dienst_(domain, dn, dict(daten, value=max(1200, daten['value'])) if domain == 'number' else daten)
+        w.h.dienst = unten
+        st_ = []
+        for i in range(30):
+            w.takt(1200)
+            st_.append(str(w.e['status'])[:6])
+        chk('LEISTUNG eigene Grenze des Geraets ist keine Hand, bei Bezug endet die Anhebung (%s %s %s)' % (sorted(set(st_)), w.L(), w.T()), 'PAUSE:' not in st_ and w.L() == 3000 and w.T() == 21.0)
+
+        w = Welt(spaet=240)   # dieselbe Grenze gleich bei der ersten Zahl, und die Meldung kommt nach vier Minuten
+        dienst_ = w.h.dienst
+        w.h.dienst = unten
+        st_ = []
+        for i in range(60):
+            w.takt(-1000 if i == 0 else -20, 2000 if i == 0 else 60, wort='frei' if i < 30 else 'normal')
+            st_.append(str(w.e['status'])[:6])
+        chk('LEISTUNG erste Meldung spaet und an der Grenze des Geraets: keine Hand, Grundwert bleibt (%s %s)' % (sorted(set(st_)), w.L()), 'PAUSE:' not in st_ and w.L() == 3000)
+
+        w = Welt(spaet=330)   # die Meldung gehoert zur ersten Zahl, inzwischen ist eine andere gesendet
+        dienst_, soll_ = w.h.dienst, []
+
+        def unten_(domain, dn, daten):
+            if domain == 'number':
+                soll_.append(daten['value'])
+            return unten(domain, dn, daten)
+        w.h.dienst = unten_
+        st_ = []
+        for i in range(60):
+            w.takt((-300, -300, -2500, -2500, 300, 300)[min(i // 2, 5)], 2000 if i == 0 else 60, wort='frei' if i < 22 else 'normal', z=dict(w.z, leistung_w=2000))
+            st_.append(str(w.e['status'])[:6])
+        chk('LEISTUNG spaete Meldung zu einer frueheren Zahl: keine Hand, Grundwert bleibt (%s %s %s)' % (soll_[:3], sorted(set(st_)), w.L()), soll_[0] < 1200 < soll_[2] and 'PAUSE:' not in st_ and w.L() == 3000)
+
+        w = Welt()   # faehrt nur 100 W je Minute nach
+        dienst_, soll_ = w.h.dienst, []
+
+        def rampe(domain, dn, daten):
+            if domain != 'number':
+                return dienst_(domain, dn, daten)
+            soll_[:] = [daten['value']]
+            return []
+        w.h.dienst = rampe
+        st_ = []
+        for i in range(70):
+            if soll_:
+                i_ = w.L()
+                w.h.z['number.t_leistung']['state'] = str(i_ + max(-100, min(100, soll_[0] - i_)))
+            w.takt(-1000 if i == 0 else -20, 2000 if i == 0 else 60, wort='frei' if i < 35 else 'normal')
+            st_.append(str(w.e['status'])[:6])
+        chk('LEISTUNG faehrt langsam nach: keine Hand, Grundwert bleibt (%s %s)' % (sorted(set(st_)), w.L()), 'PAUSE:' not in st_ and w.L() == 3000)
+
+        w = Welt()
+        w.h.klebt.add('number.t_leistung')
+        w.takt(-1000, 2000)
+        for i in range(20):
+            w.takt(-20)
+        w.h.z['number.t_leistung']['state'] = '2500'
+        w.h.klebt.clear()
+        for i in range(40):
+            w.takt(-20, wort='normal' if i > 4 else 'frei')
+        chk('LEISTUNG nie angekommen, dann stellt der Mensch 2500: sein Wert bleibt (%s)' % w.L(), w.L() == 2500)
+
+        w = laeuft()
+        for i in range(12):
+            w.takt(-20)
+        g_ = w.L()
+        w.h.z['number.t_leistung']['state'] = str(g_ - 200)
+        w.takt(-20)
+        chk('LEISTUNG laengst angekommen, dann 200 W daneben: das ist der Mensch (%s)' % w.e['status'][:20], str(w.e['status']).startswith('PAUSE') and w.L() == g_ - 200)
+
+        def wirft(w):
+            alt_ = w.h.dienst
+
+            def dienst(domain, dienst_, daten):
+                if daten.get('entity_id') == 'number.t_leistung':
+                    w.h.log.append((domain, dienst_, json.dumps(daten)))
+                    raise IOError('HTTP 500')
+                return alt_(domain, dienst_, daten)
+            w.h.dienst = dienst
+        w = Welt()
+        w.takt(-1000, 2000)
+        wirft(w)
+        for i in range(30):
+            w.takt(1500)
+            if w.T() == 21.0:
+                break
+        a = i, w.T(), str(w.e['status'])
+        chk('LEISTUNG der Dienst der Zahl wirft: die Anhebung geht trotzdem zurueck, der Fehler steht im Status (%s)' % (a,), a[0] <= 16 and a[1] == 21.0 and a[2].startswith('FEHLER') and '500' in a[2])
+        w = Welt()
+        w.takt(-1000, 2000)
+        wirft(w)
+        z_ = rahmen.json_lesen(os.path.join(w.tr, 'sg_ready', 'zustand.json'))[0]
+        dev = WpHaTeil(w.h, w.g, 'sg_ready', uhr=w.h.uhr, schlaf=w.h.schlaf, mono=w.h.uhr, motor_ordner=w.mo)
+        e = dev.beenden(z_)
+        chk('LEISTUNG Beenden, der Dienst der Zahl wirft: Temperatur zurueck, nicht ok, der Grundwert bleibt gemerkt (%s)' % e, w.T() == 21.0 and e['ok'] is False and z_['g_akku']['number.t_leistung']['basis'] == 3000.0)
+
+        for unlesbar in (True, False):   # Zustand verloren, waehrend die Zahl unlesbar bzw. die erste Sendung noch unterwegs ist
+            w = Welt(spaet=0 if unlesbar else 150)
+            w.takt(-1000, 2000)
+            if unlesbar:
+                w.h.z['number.t_leistung']['state'] = 'unavailable'
+                w.takt(-1000)
+            a = w.e['stellt_hier'].get('number.t_leistung')
+            os.remove(os.path.join(w.tr, 'sg_ready', 'zustand.json'))
+            w.takt(-1000)
+            if unlesbar:
+                w.h.z['number.t_leistung']['state'] = '900'
+            for i in range(60):
+                w.takt(-20, 60, wort='normal')
+            chk('LEISTUNG Zustand verloren, Zahl %s: Grundwert kommt aus der Ablage zurueck, der Schutz kennt die Zahl (%s, %s)' % ('unlesbar' if unlesbar else 'unterwegs', w.L(), a), w.L() == 3000 and a == 900)
+
+        w = Welt(grund=1000)
+        w.h.z['number.t_leistung']['attributes']['max'] = 1000
+        w.z = {'leistung_w': 450, 'leistung_min_w': 300, 'leistung_max_w': 1000}
+        w.takt(-460, 2000)
+        w.takt(-20)
+        w.h.z['number.t_leistung']['state'] = '700'
+        w.takt(-20)
+        a = str(w.e['status'])[:6]
+        w = Welt()
+        for n_ in (-1000, -900, -900):
+            w.takt(n_, 2000 if n_ == -1000 else 400)
+        for i in range(12):
+            w.takt(-20)
+        b = w.L()
+        w.h.z['number.t_leistung']['state'] = '900'
+        w.takt(-20)
+        chk('LEISTUNG Hand: an einer kleinen Pumpe 250 W daneben, an einer grossen eine lange ueberholte Zahl (%s, %s, %s)' % (a, b, str(w.e['status'])[:6]), a == 'PAUSE:' and b > 1200 and str(w.e['status'])[:6] == 'PAUSE:')
+
+        w = Welt()
+        w.h.klebt.add('number.t_leistung')
+        for i in range(90):
+            w.takt(-1000, 2000 if not i else 60)
+        a = len(w.sendungen())
+        for i in range(60):
+            w.takt(-1000)
+        chk('LEISTUNG nimmt nie eine Zahl an: bald nur noch alle Viertelstunde versucht (%d in der letzten Stunde)' % (len(w.sendungen()) - a), 1 <= len(w.sendungen()) - a <= 5)
+
+        w = Welt(anheben=[{'entity': 'climate.t_wp', 'plus': 3}])
+        w.h.klebt.add('climate.t_wp')
+        w.takt(-1000, 2000)
+        a = w.L()
+        w.takt(800)
+        w.takt(800)
+        chk('LEISTUNG Anheben wird nicht angenommen: die kleine Leistung bleibt nicht stehen, waehrend der Start wartet (%s, %s)' % (a, w.L()), a == 900 and w.L() == 3000)
+
+        w = Welt(anheben=[{'entity': 'switch.t_immer', 'wert': 'on'}])
+        w.takt(-1000, 2000)
+        r_ = [w.L()]
+        w.takt(500, 130)
+        r_.append(w.L())
+        for i in range(4):
+            w.takt(900, 200)
+        chk('LEISTUNG anheben steht schon auf seinem Wert: folgt und stoppt trotzdem (%s, %s)' % (r_, w.L()), r_ == [900, 600] and w.L() == 3000)
+
+        w = Welt()
+        zs = dict(w.z, schwelle_w=2000, leistung_w=2000)
+        w.takt(-900, 2000, z=zs)
+        chk('LEISTUNG Start genuegt die Sonne fuer die kleinste Leistung (Schwelle 2000, da sind 900): %s' % w.L(), w.T() == 24.0 and w.L() == 900)
+        w = Welt()
+        w.takt(-500, 2000, z=zs)
+        a = w.T()
+        w = Welt(ohne=True)
+        w.takt(-900, 2000, z=zs)
+        chk('LEISTUNG unter der kleinsten kein Start, ohne die Zahl gilt die volle Schwelle', a == 21.0 and w.T() == 21.0)
+
+        w = Welt()
+        w.takt(-1000, 2000)
+        w.h.z['number.t_leistung']['state'] = 'unavailable'
+        w.takt(-1000)
+        a = w.T(), 'nicht lesbar' in str(w.e.get('grund'))
+        for i in range(8):
+            w.takt(-1000, 500, wort='gesperrt')
+        b = w.h.z['select.t_modus']['state']
+        w.h.z['number.t_leistung']['state'] = '900'
+        w.takt(-1000, 60, wort='gesperrt')
+        chk('LEISTUNG nicht lesbar: Anheben und Sperren gehen weiter, danach Grundwert (%s %s %s)' % (a, b, w.L()), a == (24.0, True) and b == 'standby' and w.L() == 3000)
+        w = Welt()
+        w.takt(-5000, 2000, z={'leistung_w': 1800, 'leistung_min_w': 600})
+        a = w.L()
+        w.takt(-900, 400, z={'leistung_w': 1800, 'leistung_min_w': 600})
+        chk('LEISTUNG Plan kennt die volle Leistung nicht -> ohne ihren Zaehler hoechstens die Referenz-Pumpe (%s, %s)' % (a, w.L()), a == 1800 and w.L() == 2060)
+    finally:
+        tg.motor_scharf_grund, tg.motor_sofort = tg_alt
+        os.environ.pop(rahmen.MOTOR_ORDNER_ENV, None)
+
+
+def _selbsttest_thermostat(chk):   # THERMOSTAT_V1
+    from basis import treiber_geraet as tg
+    tmp = tempfile.mkdtemp(prefix='wp_ha_t_')
+    mo, tr, ap = (os.path.join(tmp, x) for x in ('motor', 'treiber', 'absicht.json'))
+    os.makedirs(os.path.join(mo, 'lauf'))
+    os.environ[rahmen.MOTOR_ORDNER_ENV] = mo
+    h = _Ha(1798714800.0 + 60)
+    GG, aus_ = {}, {}
+    for i in ('bad', 'flur'):
+        GG[i] = {'fassung': 'GERAET_V1', 'id': i, 'stellweg': 'ding_' + i, 'name': i, 'schalten': {'art': 'thermostat', 'entity': 'climate.t_' + i, 'normal': 'frei', 'profil': None},
+                 'ziel': {'art': 'absicht'}, 'schutz': {'ablauf_s': 600, 'min_lauf_min': 0, 'hand_min': 60}, 'waerme': {'bauart': 'raum', 'kw': 2, 'plus_k': 1.5}}
+        h.setze('climate.t_' + i, 'heat', temperature=21 if i == 'bad' else 18, min_temp=5, max_temp=30, target_temp_step=0.5)
+        os.makedirs(os.path.join(tr, 'ding_' + i))
+        open(os.path.join(tr, 'ding_' + i, rahmen.MARKER), 'w').close()
+
+    class An(_Anlage):
+        def stellweg(self, name):
+            return {'name': name, 'platz': None, 'steller': self.st, 'normal': {'wort': 'normal', 'zusatz': {}, 'text': 'x'}, 'schutz': [{'name': 'herzschlag', 'text': 'x'}, {'name': 'fremder_wert', 'text': 'x'}]}
+    an = An()
+    alt_ = tg.motor_scharf_grund, tg.motor_sofort
+    tg.motor_scharf_grund = lambda n, wp=False: None if wp else aus_.get('grund')
+    tg.motor_sofort = lambda n, wp=False: bool(aus_.get('grund')) and not wp
+
+    def lauf_(worte=None, minuten=1, wp=WAECHTER_WP, plan=True):
+        """alle Thermostate, je Minute einmal -> (Soll bad, Soll flur)"""
+        for _ in range(minuten):
+            t = dt.datetime.fromtimestamp(h.t, dt.timezone.utc).astimezone()
+            rahmen.atomar(os.path.join(mo, 'lauf', 'zustand.json'), {'laeuft': True, 'um': rahmen.iso(t)})
+            rahmen.atomar(os.path.join(tr, 'waechter.json'), dict({'fassung': 'WAERME_WAECHTER_V1', 'stand': rahmen.iso(t)}, **({'wp': wp} if wp else {})))
+            Z = {'bauart': 'raum', 'inhalt_pct': 0, 'kw': 2.0}
+            sw = dict(('ding_' + i, {'platz': None, 'status': 'OK', 'zusatz': dict(Z, rang=20), 'zeilen': [{'ab': rahmen.iso(t - dt.timedelta(minutes=1)), 'bis': rahmen.iso(t + dt.timedelta(minutes=20)),
+                                                                                                         'wort': w, 'zusatz': Z, 'grund': {'text': 'test'}}]}) for i, w in (worte or {}).items())
+            rahmen.atomar(ap, {'fassung': rahmen.ABSICHT_FASSUNG, 'verteiler': 'TEST', 'stand': rahmen.iso(t if plan else t - dt.timedelta(hours=9)), 'status': 'OK', 'plan_status': 'OK', 'stellwege': sw})
+            for i, g in GG.items():
+                dev = tg.teil_neu(h, g, 'ding_' + i, uhr=h.uhr, schlaf=lambda s_: None, mono=h.uhr, motor_ordner=mo)
+                K[i] = tg.geraet_lauf(g, h, True, tr, ap, t, an, list(GG.values()), dev)
+            h.t += 60
+        return T()
+
+    def T():
+        return tuple(h.z['climate.t_' + i]['attributes'].get('temperature') for i in ('bad', 'flur'))
+    K = {}
+    try:
+        r_ = [lauf_({'bad': 'vorladen', 'flur': 'frei'}), K['bad']['grund'], K['flur']['grund'], lauf_({'bad': 'vorladen', 'flur': 'vorladen'}), lauf_({'bad': 'frei', 'flur': 'vorladen'}), lauf_({'bad': 'gern', 'flur': 'aus'})]
+        chk('TH1 zwei Thermostate zugleich: vorladen hebt um 1,5 an, frei/gern/aus -> Grundwert (%s)' % r_, r_ == [(22.5, 18), 'Soll-Temperatur angehoben: 21.0 + 1.5 Grad', 'eigene Soll-Temperatur', (22.5, 19.5), (21.0, 19.5), (21.0, 18.0)])
+        chk('TH2 nur set_temperature an der eigenen Entity, ohne Netzwert, Art thermostat (%s)' % K['bad']['status'], set(x[:2] for x in h.log) == {('climate', 'set_temperature')} and K['bad']['art'] == 'thermostat')
+        lauf_({'bad': 'vorladen'}, 30); r_ = [T(), K['bad']['stellt_hier'], K['bad']['basis'], lauf_({}), K['bad']['grund']]
+        chk('TH3 Herzschlag haelt ueber 30 min, vom Grundwert statt immer hoeher; ohne Absicht -> Grundwert (%s)' % r_,
+            r_ == [(22.5, 18.0), {'climate.t_bad': 22.5}, {'climate.t_bad': 21.0}, (21.0, 18.0), 'keine frische Absicht -- eigene Soll-Temperatur'])
+        lauf_({'bad': 'vorladen'}); r_ = lauf_({'bad': 'vorladen'}, plan=False)
+        chk('TH4 alter Plan -> Grundwert (%s)' % (r_,), r_[0] == 21.0)
+        lauf_({'bad': 'vorladen'}); h.z['climate.t_bad']['attributes']['temperature'] = 19.0
+        r_ = [lauf_({'bad': 'vorladen'}, 55), K['bad']['status'][:5], K['bad']['grund'], lauf_({'bad': 'vorladen'}, 10), lauf_({'bad': 'frei'})]
+        chk('TH5 von Hand 19 gilt eine Stunde, danach ist 19 der Grundwert (%s)' % r_, r_ == [(19.0, 18.0), 'PAUSE', 'Soll-Temperatur von Hand verstellt -- die App wartet', (20.5, 18.0), (19.0, 18.0)])
+        n = len(h.log); h.z['climate.t_bad']['state'] = 'off'; r_ = [lauf_({'bad': 'vorladen'}, 3), K['bad']['grund'], K['bad']['status'][:19]]
+        chk('TH6 Thermostat aus wird nie angehoben und nie gestellt (%s)' % r_, r_ == [(19.0, 18.0), 'Thermostat ist aus -- die App stellt nichts', 'OK: Normalzustand --'[:19]] and len(h.log) == n)
+        h.z['climate.t_bad']['state'] = 'heat'; lauf_({'bad': 'vorladen'}); n = len(h.log)
+        h.z['climate.t_bad'].update(state='off', attributes=dict(h.z['climate.t_bad']['attributes'], temperature=None)); lauf_({'bad': 'vorladen'}, 20)
+        r_ = [K['bad']['status'][:3], K['bad']['stellt_hier'], len(h.log) - n]
+        h.z['climate.t_bad'].update(state='heat', attributes=dict(h.z['climate.t_bad']['attributes'], temperature=20.5)); r_.append(lauf_({'bad': 'frei'}))
+        chk('TH7 angehoben, dann ausgeschaltet (ohne Soll-Temperatur): kein Fehler, nichts gestellt; wieder an -> Grundwert (%s)' % r_, r_ == ['OK:', {}, 0, (19.0, 18.0)])
+        h.z['climate.t_bad']['state'] = 'cool'; r_ = [lauf_({'bad': 'vorladen'}), K['bad']['grund']]
+        chk('TH8 beim Kuehlen nie angehoben (%s)' % r_, r_ == [(19.0, 18.0), 'Thermostat heizt gerade nicht -- eigene Soll-Temperatur'])
+        h.z['climate.t_bad']['state'] = 'heat'; lauf_({'bad': 'vorladen'}); h.z['climate.t_bad']['state'] = 'cool'; r_ = lauf_({'bad': 'vorladen'})
+        chk('TH8b angehoben, dann auf Kuehlen gestellt -> Grundwert (%s)' % (r_,), r_[0] == 19.0)
+        h.z['climate.t_bad']['state'] = 'heat'; r_ = [lauf_({'bad': 'vorladen'}, wp=''), K['bad']['status'][:9], K['bad']['grund'], lauf_({'bad': 'vorladen'}), lauf_({'bad': 'vorladen'}, wp='')]
+        chk('TH9 ohne den Schutz in Home Assistant nie angehoben; faellt er weg -> Grundwert (%s)' % r_, r_ == [(19.0, 18.0), 'ABGELEHNT', 'Anheben wartet -- eigene Soll-Temperatur', (20.5, 18.0), (19.0, 18.0)])
+        lauf_({'bad': 'vorladen'}); aus_['grund'] = 'Not-Aus'; r_ = lauf_({'bad': 'vorladen'}); aus_.clear()
+        chk('TH10 Not-Aus -> Grundwert (%s)' % K['bad']['status'], r_[0] == 19.0 and 'RUECKZUG' in K['bad']['status'])
+        lauf_({'bad': 'vorladen'}); h.z['climate.t_bad']['state'] = 'off'; n = len(h.log); aus_['grund'] = 'Not-Aus'; lauf_({'bad': 'vorladen'}); aus_.clear()
+        dev = ThermostatTeil(h, GG['bad'], 'ding_bad', uhr=h.uhr)
+        chk('TH11 aus: auch Not-Aus und Beenden schalten es nicht ein', len(h.log) == n and dev.beenden({'g_akku': {'climate.t_bad': {'basis': 19.0, 'geschrieben': 20.5}}})['gesendet'] == [] and len(h.log) == n)
+        h.z['climate.t_bad']['state'] = 'heat'; lauf_({'bad': 'frei'}); lauf_({'bad': 'vorladen'}); h.t += 1200; r_ = lauf_({'bad': 'vorladen'})
+        chk('TH12 nach 20 min ohne Lauf erst zurueck auf den Grundwert (%s)' % K['bad']['status'], r_[0] == 19.0)
+        lauf_({'bad': 'vorladen'}); z_, _g = rahmen.json_lesen(os.path.join(tr, 'ding_bad', 'zustand.json')); r_ = dev.beenden(z_)
+        chk('TH13 Beenden -> Grundwert (%s)' % (T(),), T()[0] == 19.0 and r_['ok'])
+        h.z['climate.t_bad']['state'] = 'unavailable'; lauf_({'bad': 'vorladen'})
+        chk('TH14 nicht erreichbar -> FEHLER, nichts gestellt (%s)' % K['bad']['status'], K['bad']['status'].startswith('FEHLER'))
+        chk('TH15 ohne plus_k oder an einem Schalter -> Fehler; der Teil der Waermepumpe ist kein Thermostat', griffe_thermostat({'schalten': {'entity': 'climate.t'}})[1] and griffe_thermostat({'schalten': {'entity': 'switch.t'}, 'waerme': {'plus_k': 1}})[1]
+            and not ist_teil(dev) and ist_thermostat_teil(dev) and not ist_thermostat_teil(WpHaTeil(h, _geraet(), 'sg_ready')))
+        e = lauf(dict(GG['bad'], stellweg='sg_ready'), h, True, tr, ap, None, an)
+        chk('TH16 am Stellweg der Waermepumpe -> FEHLER (%s)' % e['status'], e['status'].startswith('FEHLER') and 'eigenen Stellweg' in e['status'] and e['art'] == 'thermostat')
+    finally:
+        tg.motor_scharf_grund, tg.motor_sofort = alt_
+        os.environ.pop(rahmen.MOTOR_ORDNER_ENV, None)
 
 
 def mutanten():
     """jede Mutante muss mindestens einen Selbsttest-Fall kippen"""
     import subprocess
     quelle = open(os.path.abspath(__file__)).read()
-    M = [('plus aufgerundet', 'k = math.floor(k + 1e-9) if k > 0 else math.ceil(k - 1e-9)', 'k = math.ceil(k - 1e-9) if k > 0 else math.floor(k + 1e-9)'),
+    M = [('Thermostat: frei hebt an', "wort == 'vorladen' and not self._heizt_nicht", "wort is not None and not self._heizt_nicht"),
+         ('Thermostat aus wird angehoben', "None if b in HEIZT_T else", "None if True else"),
+         ('Thermostat aus wird gestellt', "            self._aus = b == 'off'", "            self._aus = False"),
+         ('Thermostat aus ist ein Fehler', "            if self._aus and not r.get('ok') and", "            if False and"),
+         ('Thermostat: Not-Aus gilt nicht', "tg.motor_scharf_grund(name, not th)", "tg.motor_scharf_grund(name, True)"),
+         ('Thermostat: Schutz egal', "[2] or self._waechter_grund()\n", "[2]\n"),
+         ('Thermostat: Schutz faellt weg, bleibt oben', "                self._frei_nein = f\n                return None\n            return f\n\n        def _waechter_grund(self):\n            g =", "                return None\n            return f\n\n        def _waechter_grund(self):\n            g ="),
+         ('Thermostat: fehlt im Plan, bleibt oben', "    dev.fehlt_normal = th", "    dev.fehlt_normal = False"),
+         ('Thermostat: Beenden schaltet ein', "if self._ist_aus() else Basis.beenden", "if False else Basis.beenden"),
+         ('Thermostat: Nachsorge schaltet ein', "return erg if self._aus else Basis.nachsorge", "return erg if False else Basis.nachsorge"),
+         ('Thermostat: Zusaetze abgelehnt', " + list(tg.WAERME_ZUSAETZE)", ""),
+         ('Thermostat am Stellweg der Waermepumpe', "        if th and not name.startswith('ding_'):", "        if False:"),
+         ('plus aufgerundet', 'k = math.floor(k + 1e-9) if k > 0 else math.ceil(k - 1e-9)', 'k = math.ceil(k - 1e-9) if k > 0 else math.floor(k + 1e-9)'),
          ('plus vom Wert jetzt', "            b = _zahl((basis or {}).get(eid))\n", "            b = None\n"),
          ('Kappen statt Ablehnen', "            return {}, [], '%s: %s ueber dem Maximum %s' % (eid, v, hi)", "            v = hi"),
          ('Anhebung an der alten Grenze', "(b < g <= b + k + TOL if k > 0 else b + k - TOL <= g < b)", "g == b + k"),
          ('gesperrter Wert als Anhebung', "(b < g <= b + k + TOL if k > 0 else b + k - TOL <= g < b)", "True"),
-         ('gesperrter Wert zwischen Grundwert und plus', " and not _gleich(g, self._gesperrter_wert(s['entity'], b)):", ":"),
+         ('gesperrter Wert zwischen Grundwert und plus', " and not _gleich(g, self._gesperrter_wert(k_, b)):", ":"),
          ('Anhebung nach unten', "(b < g <= b + k + TOL if k > 0 else b + k - TOL <= g < b)", "b < g <= b + abs(k)"),
          ('fester Wert egal', "                    elif _gleich(m.get('geschrieben'), s.get('wert')):", "                    else:"),
          ('Grenze oben', "            if WP_GRENZE and k > 0 and hi", "            if False and hi"),
@@ -956,7 +2025,7 @@ def mutanten():
          ('schon oben', "                if k <= 0:", "                if False:"),
          ('schon unten', "                if k >= 0:", "                if False:"),
          ('Netz-Stopp aus', "            if self._netz_faellig:\n                return True, self._netz_faellig", "            if False:\n                return True, self._netz_faellig"),
-         ('Netz-Dauer 0', "                                      if t - seit >= STOPP_NETZ_DAUER_S else None)", "                                      if True else None)"),
+         ('Netz-Dauer 0', "if t - seit >= STOPP_NETZ_DAUER_S and not self", "if not self"),
          ('toter Netzwert gilt als 0', "            self._netz_faellig = 'Netzleistung nicht lesbar (%s) -- toter Wert gilt nie als 0' % gn", "            self._netz_faellig = None"),
          ('Netz-Alter egal', "    if alter > NETZ_MAX_ALTER_S:", "    if False:"),
          ('Start ohne Netz-Sperre', "            if not self._an and zusatz.get('netz_erlaubt') is not True:", "            if False:"),
@@ -966,16 +2035,69 @@ def mutanten():
          ('Waechter ohne wp', "        if d.get('wp') != WAECHTER_WP:", "        if False:"),
          ('Waechter alt', "        if not -60 <= a <= ak.WAECHTER_FRISCH_S:", "        if not -60 <= a:"),
          ('Waechter nie gefragt', "            wg = self._waechter_grund()\n            if wg:\n                return wg", "            wg = None\n            if wg:\n                return wg"),
-         ('FREI_NEIN aus (Anhebung bleibt)', "            if f and self._an:\n                self._frei_nein = f\n                return None", "            if False:\n                return None"),
+         ('FREI_NEIN aus (Anhebung bleibt)', "            f = self._frei_grund(zusatz)\n            if f and (self._an or self._leistung_steht(self._z or {})):   # auch eine kleine Leistung bleibt nicht stehen, waehrend der Start wartet\n                self._frei_nein = f\n                return None", "            f = self._frei_grund(zusatz)\n            if False:\n                return None"),
          ('sperren ohne Waechter', "wort == 'gesperrt' and 'sperren' in self.G and self._waechter_grund():", "wort == 'gesperrt' and False:"),
          ('gilt_bis aus', "            return True, 'Freigabe gilt_bis %s vorbei' % self._gilt_bis", "            return False, 'Freigabe gilt_bis %s vorbei' % self._gilt_bis"),
          ('gesperrt ohne Griff hebt an', "                    grund = grund_wert = 'gesperrt ohne Griff sperren", "                    Z, R, _f = soll_werte(self.G, 'anheben', self._werte, {})\n                    grund = grund_wert = 'gesperrt ohne Griff sperren"),
-         ('Stellweg egal', "        if name != STELLWEG:", "        if False:"),
+         ('Stellweg egal', "        if not th and name != STELLWEG:", "        if False:"),
          ('angehoben ungenau (gesperrter Wert)', "                    if not ANGEHOBEN_GENAU:\n                        return True", "                    if True:\n                        return True"),
-         ('Mindestlauf schlaegt fehlenden Waechter', "self._abgelaufen or self._waechter_grund()):", "self._abgelaufen):"),
-         ('Mindestlauf schlaegt Laufluecke', "self._motor or self._abgelaufen or self._waechter_grund()", "self._motor or self._waechter_grund()"),
+         ('Mindestlauf schlaegt fehlenden Waechter', "self._netz_faellig or self._motor or self._abgelaufen or self._waechter_grund()):", "self._netz_faellig or self._motor or self._abgelaufen):"),
+         ('Mindestlauf schlaegt Laufluecke', "self._netz_faellig or self._motor or self._abgelaufen or self._waechter_grund()", "self._netz_faellig or self._motor or self._waechter_grund()"),
          ('gilt_bis schlaegt Mindestlauf', "            if rest > 0:\n                return False, 'gilt_bis vorbei", "            if False:\n                return False, 'gilt_bis vorbei"),
          ('min_lauf_min des Geraets egal', "            s = (ml if ml is not None and ml > 0 else MIN_LAUF_MIN_VORGABE) * 60.0", "            s = MIN_LAUF_MIN_VORGABE * 60.0"),
+         ('GRIFF_MODUS_V1 Waechter egal', "        if modus and d.get('modus') != WAECHTER_MODUS:", "        if False:"),
+         ('GRIFF_MODUS_V1 jede Betriebsart gilt als aus', " and k in aus and _gleich(M[k].get('geschrieben'), aus[k]) for k in M)", " for k in M)"),
+         ('GRIFF_MODUS_V1 aus und anheben zugleich', "            return any(ak.ist_modus(k) and self._haelt(M, k) and k in aus and _gleich(M[k].get('geschrieben'), aus[k]) for k in M)", "            return False"),
+         ('Leistung: Rampe egal', "    if alter < LEISTUNG_HOCH_S:", "    if False:"),
+         ('Leistung: Akku zaehlt als Sonne', "max(0.0, entlade - akku) - LEISTUNG_LUFT_W", "0.0 - LEISTUNG_LUFT_W"),
+         ('Leistung: Plan-Akku egal', "max(0.0, entlade - akku) - LEISTUNG_LUFT_W", "max(0.0, entlade) - LEISTUNG_LUFT_W"),
+         ('Leistung: Bezug senkt nicht', "        z = max(lo, min(bleibt, e - netz))", "        z = bleibt"),
+         ('Leistung: kleinste egal', "        z = max(lo, min(bleibt, e - netz))", "        z = min(bleibt, e - netz)"),
+         ('Leistung: Bezug zweimal gezaehlt', "    e = letzt if eigen is None else eigen ", "    e = letzt if eigen is None else min(eigen, letzt) "),
+         ('Leistung: ohne Zaehler zweimal gezaehlt', "        if eigen is None and alter < LEISTUNG_WIRKT_S:", "        if False:"),
+         ('Leistung: Start ohne Sonne voll', "plan if netz is None else min(plan, (eigen or 0.0) - netz + akku)", "plan"),
+         ('Leistung: Start ohne Plan-Akku', "(eigen or 0.0) - netz + akku)", "(eigen or 0.0) - netz)"),
+         ('Leistung: Plan als Untergrenze', "    z = min(hi, max(lo, e - netz - max(", "    z = min(hi, max(lo, plan, e - netz - max("),
+         ('Leistung: kleinste Schritte nach unten', "        return z if bleibt - z >= LEISTUNG_LUFT_W or z <= lo else bleibt", "        return z"),
+         ('Leistung: kleinste bleibt liegen', "        return z if bleibt - z >= LEISTUNG_LUFT_W or z <= lo else bleibt", "        return z if bleibt - z >= LEISTUNG_LUFT_W else bleibt"),
+         ('Leistung: Schwelle haengt am Planwert', "                    sw_ = max(0.0, sw_ - max(", "                    sw_ = max(sw_, sw_ - max("),
+         ('Leistung: gerundeter Wert ist Hand', "            je_w = {'W': 1.0, 'kW': 0.001, '%'", "            return _gleich(a, b)\n            je_w = {'W': 1.0, 'kW': 0.001, '%'"),
+         ('Leistung: nur die letzte Sendung zaehlt', "            unsere = [x for x, um in m.get('sendungen') or [] if", "            unsere = [x for x, um in (m.get('sendungen') or [])[-1:] if"),
+         ('Leistung: spaete Meldung ist ein Fehler', "        def _darf_warten(self, eid, m, _ziel):\n            return ", "        def _darf_warten(self, eid, m, _ziel):\n            return False and "),
+         ('Leistung: jede Minute neu gesendet', "                if da or t - (_zahl(m.get('um')) or 0.0) < LEISTUNG_NOCHMAL_S:", "                if False:"),
+         ('Leistung: Ablehnung stumm', "                self._leistung_hin = 'die Waermepumpe nimmt", "                _egal = 'die Waermepumpe nimmt"),
+         ('Leistung: kleine Leistung bleibt ohne Anheben', "            if f and (self._an or self._leistung_steht(self._z or {})):", "            if f and self._an:"),
+         ('Leistung: anheben steht schon, kein Lauf', "            if self._leistung_steht(zustand):", "            if False:"),
+         ('Leistung: unlesbar haelt alles auf', "if 'leistung' in self.G and ak.ist_wert(W, self.G['leistung'][0]['entity']) is None:", "if False:"),
+         ('Leistung: unlesbar verliert den Grundwert', "            return eid == getattr(self, '_leistung_weg', None)", "            return False"),
+         ('Leistung: eigene Grenze gilt als Hand', " or self._begrenzt(m, ist):", ":"),
+         ('Leistung: erste spaete Meldung gilt als Hand', "LEISTUNG_NETZ_MAX_S, self._taub_seit()\n", "LEISTUNG_NOCHMAL_S, self._taub_seit()\n"),
+         ('Leistung: spaete Meldung nur zur letzten Zahl', "                Q += [x for x, _um in", "                Q += [x for x, _um in () and"),
+         ('Leistung: langsames Nachfahren gilt als Hand', ", _zahl(m.get('begrenzt')) or 0.0)", ", 0.0)"),
+         ('Leistung: Hand am tauben Geraet uebersehen', "            return self._l_setzung(eid) is not None and bool(m.get('raus'))", "            return False and bool(m.get('raus'))"),
+         ('Leistung: Naehe zur alten Zahl ohne Frist', " if self.uhr() - um < LEISTUNG_UNTERWEGS_S]\n            if any(", "]\n            if any("),
+         ('Leistung: Ruecknahme zaehlt nicht als Sendung', "            if self._l_setzung(eid) is not None:   # jede Sendung", "            if self._l_setzung(eid) is not None and not zurueck:   # jede Sendung"),
+         ('Leistung: Grundwert gilt als angekommen', "            if any(self._angekommen(eid, ist, x) for x in unsere)", "            if not _gleich(ist, m['basis']) and any(self._angekommen(eid, ist, x) for x in unsere)"),
+         ('Leistung: Zustand verloren, Grundwert auch', "            return {'basis': basis, 'sendungen': [[x,", "            return None and {'basis': basis, 'sendungen': [[x,"),
+         ('Leistung: Schutz kennt sie unterwegs nicht', "and (ist is None or self._unterwegs(m, ist)):", "and False:"),
+         ('Leistung: Raster egal bei kleiner Pumpe', "min(LEISTUNG_RASTER_W * je_w, LEISTUNG_RASTER_ANTEIL * hi)", "LEISTUNG_RASTER_W * je_w"),
+         ('Leistung: ohne Angabe bis zum Ende der Zahl', "                    hi = min(hi, LEISTUNG_OHNE_ANGABE_W)", "                    pass"),
+         ('Leistung: versucht es ewig', "            if zu >= LEISTUNG_NETZ_MAX_S and", "            if False and"),
+         ('Leistung: auf den Grundwert gerundet, nie Ruhe', " or t - (_zahl(m.get('seit')) or t) >= LEISTUNG_NOCHMAL_S)   # auch", ")   # auch"),
+         ('Leistung: folgt fehlt im Kanal', "            return [s] if s else []", "            return []"),
+         ('Leistung: Plan ohne Obergrenze', "            if LEISTUNG and 'leistung' in self.G and hi is None and plan is not None:", "            if False:"),
+         ('Leistung: Messwert egal', "    e = letzt if eigen is None else eigen ", "    e = letzt "),
+         ('Leistung: Stufe egal', "abs(z - letzt) >= LEISTUNG_STUFE_W", "True"),
+         ('Leistung: fremde Einheit', "    if u and u != s['einheit']:", "    if False:"),
+         ('Leistung: aufgerundet', "    x = round(math.floor(x / st + 1e-9) * st, 6)", "    x = round(math.ceil(x / st - 1e-9) * st, 6)"),
+         ('Leistung: Entity-Grenze', "    return lo if lo is not None and x < lo else hi if hi is not None and x > hi else x", "    return x"),
+         ('Leistung: Stopp wartet nie', "and not self._leistung_wartet(seit) else None)", "else None)"),
+         ('Leistung: Stopp wartet ewig', " or self._jetzt - seit >= LEISTUNG_NETZ_MAX_S:", ":"),
+         ('Leistung: Wirkzeit egal', "and self._jetzt - ab < LEISTUNG_HOCH_S))", "and False))"),
+         ('Leistung: auch mit Netzerlaubnis', " or zusatz.get('netz_erlaubt') is True:\n                P.pop('leistung', None)", ":\n                P.pop('leistung', None)"),
+         ('Leistung: Merker bleibt nach dem Lauf', "                P.pop('lauf_start', None)\n                P.pop('leistung', None)\n", "                P.pop('lauf_start', None)\n"),
+         ('Leistung: Zusatz ungeprueft', "                if zusatz.get(k) is not None and (_zahl(zusatz[k]) is None or _zahl(zusatz[k]) < 0):", "                if False:"),
+         ('Leistung: zwei Griffe an einer Zahl', "    if 'leistung' in G and G['leistung'][0]['entity'] in", "    if False and G['leistung'][0]['entity'] in"),
          ('Netz-Faktor ignoriert', "    return w * (faktor or 1), None", "    return w, None")]
     M = [('Kontrolle (unveraendert, darf nicht kippen)', "FASSUNG = 'WP_HA_V1'", "FASSUNG = 'WP_HA_V1'")] + M
     gekippt, kontrolle = 0, False

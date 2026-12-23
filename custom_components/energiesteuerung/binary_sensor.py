@@ -20,6 +20,9 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
     k = koordinator(hass, entry)
     async_add_entities([MotorScharf(k), NotAus(k)] + [NachPlan(k, n) for n in k.stellwege] + [MotorSchweigt(k), WpAngehalten(k)])   # WP_ANHALTEN_V1: + WpAngehalten
     async_add_entities([SystemcheckProblem(await _melder.holen(hass, entry))])   # SYSTEMCHECK_V1
+    if entry.options.get('ohmpilot'):   # OHMPILOT_V1
+        from . import ohmpilot_ha as _ohm
+        async_add_entities(_ohm.binaere(hass, entry))
 
 
 class MotorScharf(MotorEntity, BinarySensorEntity):

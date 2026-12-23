@@ -131,6 +131,8 @@ def standort_aus_entwurf(E, KAT):
                 continue
             if k in NM and isinstance(NM[k], dict) and isinstance(NM[k].get('quelle'), str) and isinstance(w, str) and '.es_norm_' in w:
                 w = NM[k]['quelle']
+            if isinstance(w, list) and isinstance(NM.get(k), dict) and any('.es_norm_' in str(x) for x in w):   # LISTE_NORM_V1: wie quelle_statt_norm
+                w = quellen_liste(NM[k])
             RR[f] = {'schluessel': k, 'entity_ids': w} if isinstance(w, list) else {'schluessel': k, 'entity_id': w}
         dinge.append({'platz': p, 'rollen': RR})
     S = standort_aus_anzeige({'version': 'ANZEIGE_V1', 'dinge': dinge}, KAT)
@@ -239,7 +241,8 @@ def hb_antworten(A, S, KW, Q, steller=None):
     if not gut:
         am = {k for k, w in S['wahl'].items() if k.startswith('auto.') and w not in (None, '', [])}
         pr = S['wahl'].get(_kern.PREIS_ROLLE)
-        mehr = {'geraete': bool(S['geraete']), 'vertrag': 'dynamisch' if pr else 'fest' if (KW.get('netz') or {}).get('bezug_ct_kwh') is not None else None,
+        fest = _kern.preis_zonen_heute(Q.get('normierung'))[0]   # PREIS_ZEITEN_V1: die Preisreihe bildet die App aus festen Preisen
+        mehr = {'geraete': bool(S['geraete']), 'vertrag': ('zeiten' if _kern.zeiten_aus(fest) else 'fest') if fest else 'dynamisch' if pr else 'fest' if (KW.get('netz') or {}).get('bezug_ct_kwh') is not None else None,
                 'stab_app': False, 'kabel': 'auto' in P and st.get('auto') == 'niemand' and am <= {'auto.w'}, 'neu': not ng and not T}
         T = HB.zu_text(HB.aus_standort(P, kw, ng, S.get('ziele') or {}, mehr, ohne))
     alt = {b[0] for b in _kern.BAUM} | {_kern.HEIZ_WAHL_ID}
@@ -253,6 +256,12 @@ def _halb(KAT, NM):
     return _kern.akku_halb_heute(KAT, NM)
 
 
+def quellen_liste(f):
+    """LISTE_NORM_V1, rein: Form einer Listen-Rolle -> [Quelle, ...], [] wenn sie keine Liste traegt."""
+    f = f if isinstance(f, dict) else {}
+    return [f['quelle']] if isinstance(f.get('quelle'), str) else [x for x in f.get('summe') or () if isinstance(x, str)]
+
+
 def quelle_statt_norm(S, NM, alle=False, KAT=None):
     """ROLLEN_NORM_V1 (21.12.2026): S (standort_aus_anzeige) mit der Quelle statt der internen Norm-Entity (NM = normierung des Standorts, GET standort).
     alle: auch Summe (Liste der Quellen) und Paar (Bezug; die Einspeisung in S['minus']) -- sonst bleiben sie, der Dialog fuehrt ihre Form selbst. Ebenso (KAT) Laden und Entladen
@@ -262,10 +271,13 @@ def quelle_statt_norm(S, NM, alle=False, KAT=None):
     W, minus = dict(S.get('wahl') or {}), {}
     halb = _halb(KAT, NM) if KAT is not None else {}
     for k, f in NM.items():
+        if isinstance(f, dict) and isinstance(W.get(k), list) and any('.es_norm_' in str(x) for x in W[k]):   # LISTE_NORM_V1: die Quellen einer Liste, auch ohne alle -- die Form entsteht beim Bauen neu
+            W[k] = quellen_liste(f)
+            continue
         if not isinstance(f, dict) or not isinstance(W.get(k), str) or '.es_norm_' not in W[k]:
             continue
         if k in halb:
-            W[k] = f['quelle'] if alle else W[k]
+            W[k] = (f['quelle'] if isinstance(f.get('quelle'), str) else list(f.get('summe') or ())) if alle else W[k]   # AKKU_MEHRERE_V1
         elif f.get('nur'):   # AKKU_EVCC_V1: eine Haelfte eines Werts mit Vorzeichen waehlt niemand -- kern.akku_teilen setzt sie beim Bauen wieder
             del W[k]
         elif isinstance(f.get('quelle'), str):
@@ -280,11 +292,14 @@ def quelle_statt_norm(S, NM, alle=False, KAT=None):
 def heute_rollen(S, NM, KAT=None):
     """HEUTE_BLEIBT_V1 (22.12.2026, dritter Blick des Zweitpruefers), rein: die Entities des Standorts S (standort_aus_*; NM seine Umrechnungen) -> {entity: [rolle]}; Quellen
     statt Norm-Entity, gemessene Geraete mit []."""
+    from . import kern as _kern
     S = quelle_statt_norm(S, NM, alle=True, KAT=KAT) or {}
     E = {x: [] for x in S.get('geraete') or []}
     for W in (S.get('wahl') or {}, S.get('minus') or {}):
         for k, w in sorted(W.items()):
             for x in liste(w):
+                if x == _kern.preis_fest_eid():   # PREIS_ZEITEN_V1: gibt es in Home Assistant nie
+                    continue
                 if '.es_norm_' not in x and k not in E.setdefault(x, []):
                     E[x].append(k)
     return E
@@ -308,6 +323,12 @@ def heute_marken(Z, HR, KAT):
     return Z
 
 
+def _ohne_wert(z):
+    """Home Assistant kennt die Entity nicht, sie liefert gerade nichts oder nennt keine Einheit."""
+    z = z if isinstance(z, dict) else {}
+    return str(z.get('state')).lower() in ('unknown', 'unavailable', 'none', '') or bool(z.get('heute_fehlt')) or not (z.get('attributes') or {}).get('unit_of_measurement')
+
+
 def norm_behalten(S, NM, Z, KAT):
     """NORM_BEHALTEN_V1 (Zweitpruefer 22.12.2026), rein: Entwurf S; eine Umrechnung von heute (NM) bleibt, wenn der Mensch dieselbe Quelle gewaehlt hat und sie
     gerade nichts liefert (nach einem Neustart fehlen Einheit und Attribute) -- sonst ginge mit ihr Umrechnung oder Aufschlag verloren."""
@@ -323,6 +344,10 @@ def norm_behalten(S, NM, Z, KAT):
         z = ((Z or {}).get(q) or {}) if isinstance(q, str) else {}
         if k in da and 'zustand_aus' in e and z.get('heute_fehlt') and isinstance(da[k], dict) and da[k].get('quelle') == q:   # ZUSTAND_TEXT_V1: Home Assistant kennt sie gerade nicht -- geraten ist die Einheit, gewusst die Form von heute
             neu[k] = (e['platz'], e['feld'], deepcopy(f)); continue
+        if e.get('liste') and k not in da and d is not None and quellen_liste(f) and (d.get('rollen') or {}).get(e.get('feld')) == quellen_liste(f):   # LISTE_NORM_V1: fehlt eine Quelle gerade, fehlt ihre Einheit
+            if any(_ohne_wert((Z or {}).get(x)) for x in quellen_liste(f)):
+                neu[k] = (e['platz'], e['feld'], deepcopy(f))
+            continue
         if k in da or not isinstance(q, str) or d is None or (d.get('rollen') or {}).get(e.get('feld')) != q:
             continue
         if str(z.get('state')).lower() in ('unknown', 'unavailable', 'none', '') or f.get('reihe') or f.get('an_wenn_text'):   # ZUSTAND_TEXT_V1: auch, wenn er gerade einen Text zeigt, den die App nicht kennt
@@ -335,7 +360,7 @@ def norm_behalten(S, NM, Z, KAT):
     S = deepcopy(S)
     D = {d.get('platz'): d for d in S['dinge'] if d.get('platz')}
     for k, (p, fe, f) in neu.items():
-        D[p]['rollen'][fe] = N.norm_eid(k, K[k])
+        D[p]['rollen'][fe] = N.rolle_wert(k, K[k])
         S.setdefault('normierung', {})[k] = f
         if k in (S.get('umkehren') or []):
             S['umkehren'] = [x for x in S['umkehren'] if x != k]

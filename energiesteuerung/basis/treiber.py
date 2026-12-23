@@ -632,6 +632,8 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
         if soll is None:
             mel.append(gs)
             ga = gs
+            if getattr(geraet, 'fehlt_normal', False):   # STROMHEIZUNG_V1: eine Heizung regelt weiter, auch wenn der Plan sie nicht nennt -- sonst bliebe sie stehen, wie sie ist
+                fehlt = False
     if soll is None and not fehlt:
         soll = normal_soll(sw, ga)
     erg['soll'] = soll

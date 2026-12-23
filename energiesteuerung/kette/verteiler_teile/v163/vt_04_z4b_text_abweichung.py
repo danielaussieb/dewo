@@ -41,7 +41,7 @@ def _z4b_fremd(e):
         return False
 
 
-_AKKU_EIGEN = True   # AKKU_EIGEN_V1 (V161). Rueckweg: sed -i 's/^_AKKU_EIGEN = True/_AKKU_EIGEN = False/' verteiler_teile/v161/vt_04_z4b_text_abweichung.py
+_AKKU_EIGEN = True   # AKKU_EIGEN_V1 (V161). Rueckweg: sed -i 's/^_AKKU_EIGEN = True/_AKKU_EIGEN = False/' verteiler_teile/v163/vt_04_z4b_text_abweichung.py
 
 
 def akku_auftrag(ab, jetzt):
@@ -95,7 +95,19 @@ def lese_z4b(ha, E):
         except Exception as e_b:
             z[k] = Z4_PV_FAKTOR if _z4b_fremd(e_b) else None   # AKKU_RESERVE_FREMD_V1 (V156): den Regler gibt es nur am Referenzstandort -- dieselbe Vorsicht (25 % der Tage liegen darunter), sonst rechnete die Reserve nie
     E['z4b_in'] = z
+    lese_anschluss(E)   # ANSCHLUSS_V1
     return z
+
+
+def lese_anschluss(E):
+    """ANSCHLUSS_V1 (BAU_2026-12-90): E['anschluss_kw'] = mehr soll das Haus nicht aus dem Netz ziehen, wenn der Akku daraus laedt (Einstellung netz_max_kw);
+    None = nicht eingetragen, gerechnet wie ohne. Wirft nie: unlesbar -> 0 kW, der Akku laedt nicht aus dem Netz, der Grund steht in anschluss_status."""
+    E['anschluss_kw'], E['anschluss_status'] = None, 'OK'
+    try:
+        from basis import anschluss as _an
+        E['anschluss_kw'] = _an.grenze_kw(_VT_ANLAGE)
+    except Exception as e_:
+        E['anschluss_kw'], E['anschluss_status'] = 0.0, ('AUSFALL: Grenze am Hausanschluss nicht lesbar (%s)' % e_)[:120]
 
 
 def z4b_marge(band, eta, ladefaktor):
@@ -120,7 +132,7 @@ def z4b_drossel(E, out, f_, k=0):
     bleibt (Akku-Laden + Heizstab + Export). Rest x f verteilt sich auf den Ueberschuss bis zur Nacht; der Mittag laedt am meisten.
     V22: k = Viertel ab jetzt; ab k >= 1 gilt der SoC des Plans am Anfang des Viertels und die Reihe ab k."""
     R = out['R']
-    if NETZ_WP and k in set(out.get('pflicht') or ()) and R['wp_el'][k] > 1e-9:   # NETZ_WP_V1: Grenze 0 W hat Vorrang (byd_manager: Drossel ueberstimmt sie)
+    if NETZ_WP and k in set(out.get('pflicht') or ()) and R['wp_el'][k] > 1e-9 and k not in (out.get('_akku_wp') or ()):   # NETZ_WP_V1: Grenze 0 W hat Vorrang (byd_manager: Drossel ueberstimmt sie)
         return None, 'frei: Pflicht-Lauf aus dem Netz, der Akku haelt'
     soc_pct = E['soc_pct'] if k == 0 else R['soc'][k - 1] / kap_plan(E) * 100.0
     rest_dc = max(0.0, E['deckel_pct'] - soc_pct) / 100.0 * E['kap_kwh']
@@ -137,6 +149,12 @@ def z4b_drossel(E, out, f_, k=0):
         luecke = 0; s += u * DT_H
     if s <= 0.05 or ueb[0] <= Z4B_UEB_MIN_KW:
         return None, 'kein Ueberschuss-Fenster - keine Drossel'
+    _ei = out.get('einsp')   # EINSPEISE_WERT_V1
+    if _ei is not None and (soc_pct / 100.0 * kap_plan(E) if k == 0 else R['soc'][k - 1]) < R['floor_eff'][k] - 1e-6: _ei = None   # unter der Untergrenze wartet er nicht: die alte Regel
+    _g, _w = einsp_drossel(_ei, [0.0] * k + ueb, k, rest_dc * f_, None if _ei is None else [x / DT_H for x in R['pv']])   # EINSPEISE_WERT_V1
+    if _g:
+        return _w, ('Laden frei: hier bringt Einspeisen am wenigsten' if _w is None else 'Laden wartet: Platz fuer die Sonne, die sonst nichts einbringt' if _w == 0.0 else
+                    'Laden nach dem Wert der Einspeisung: %.0f W von %.1f kW jetzt' % (_w, ueb[0]))
     anteil = min(1.0, rest_dc * f_ / s)
     if anteil >= 0.999:
         return None, 'Plan knapp (Rest %.1f kWh x f%.2f >= %.1f kWh Ueberschuss) - ungedrosselt laden' % (rest_dc, f_, s)
@@ -276,7 +294,8 @@ def _z4b_grenze_einzeln(E, out, k=0):
     Vorrat = Akku ueber der Untergrenze des Plans. None = frei (kein Fenster) -- der harmlose Zustand, wie im Regler.
     V22: k = Viertel ab jetzt; ab k >= 1 ist der Vorrat am Anfang der SoC des Plans nach Viertel k - 1, die Reihen ab k."""
     R = out['R']; pr = [p_ / 100.0 for p_ in out['preis'][k:]]
-    if NETZ_WP and k in set(out.get('pflicht') or ()) and R['wp_el'][k] > 1e-9:   # NETZ_WP_V1: im Pflicht-Viertel haelt der Akku (WP und Haushalt aus dem Netz)
+    _abw = k in (out.get('_akku_wp') or ())   # AKKU_NEBEN_WP_V1: 'nach Preis' -- der Lauf ist ein Verbraucher wie jeder andere
+    if NETZ_WP and not _abw and k in set(out.get('pflicht') or ()) and R['wp_el'][k] > 1e-9:   # NETZ_WP_V1: im Pflicht-Viertel haelt der Akku (WP und Haushalt aus dem Netz)
         return 0.0, 'GRENZE 0 W: Pflicht-Lauf aus dem Netz (Holz aus)'
     fl = out.get('floor_haus_kwh', out['floor_kwh'])   # Z4B_HAUSFLOOR_V1: Vorrat des Haushalts bis zur harten Grenze (wie byd_manager HAUS5_OK), nicht bis zur WP-Untergrenze -- 02.10. 06:17 sperrte sonst die WP-Reserve den Akku fuers Haus
     pool0 = max(0.0, (kap_plan(E) * E['soc_pct'] / 100.0 if k == 0 else R['soc'][k - 1]) - fl)   # V20: in Plan-Einheiten wie fl
@@ -285,7 +304,7 @@ def _z4b_grenze_einzeln(E, out, k=0):
     p = Z4B_ENTLADE
     if defizit[0] <= 1e-9:
         return None, 'frei: kein Defizit in diesem Viertel'
-    if HALTEN_IM_PLAN and R['wp_el'][k] > 1e-9:   # HALTEN_IM_PLAN_V1: Halten zoege Netz, waehrend die WP laeuft (Netz-Stopp, Regel: kein Netz fuer die WP)
+    if HALTEN_IM_PLAN and R['wp_el'][k] > 1e-9 and not _abw:   # HALTEN_IM_PLAN_V1: Halten zoege Netz, waehrend die WP laeuft (Netz-Stopp, Regel: kein Netz fuer die WP)
         return None, 'frei: die WP laeuft im Plan (kein Halten)'
     if HALTEN_IM_PLAN and R['auto'][k] > 1e-9:   # HALTEN_IM_PLAN_V1: im Auto-Viertel regelt der Auto-Deckel des byd_manager
         return None, 'frei: das Auto laedt im Plan (Auto-Deckel)'
@@ -400,6 +419,38 @@ def z4b_grenze(E, out, k=0, nachbarn=None):
         return w, g   # fail-safe: frei wie V135
 
 
+def _wp_teile(o):
+    """AKKU_NEBEN_WP_V1: nach dem Halten und Netzladen neu aufteilen, was die Waermepumpe je Viertel aus dem Akku und aus dem Netz bekommt (ihr PV-Anteil bleibt; der Akku traegt
+    zuerst Haushalt und Auto), und die Summen im Attribut wp_netz. Aendert o['R'] und o['wp_netz']; ohne Netz-Lauf nichts."""
+    import re
+    R = o['R']
+    if 'wp_netz' not in R: return
+    wa = list(R['wp_akku']); wn = list(R['wp_netz']); nl = R.get('netzladen') or [0.0] * N
+    for k in range(N):
+        d = wa[k] + wn[k]
+        if d <= 1e-9: continue
+        wn[k] = min(d, max(0.0, R['netz'][k] - nl[k] - R['auto_netz'][k])); wa[k] = d - wn[k]
+    R['wp_akku'] = wa; R['wp_netz'] = wn; w = o.get('wp_netz'); g = list(R['grund_wp'])
+    for k in range(N):   # der Satz am Lauf sagt, woher der Strom wirklich kommt
+        d = wa[k] + wn[k]
+        if d > 1e-9 and wa[k] >= 0.1 * d: g[k] = re.sub(r'(Lauf|lauf|Vorheizen) (?:aus dem Netz|aus dem Akku|aus Akku und Netz) \((?:Netz )?([\d.]+ ct)\)$', r'\1 %s (Netz \2)' % ('aus dem Akku' if wn[k] <= 0.1 * d else 'aus Akku und Netz'), g[k])
+        elif d > 1e-9: g[k] = re.sub(r'(Lauf|lauf|Vorheizen) aus (?:dem Akku|Akku und Netz) \(Netz ([\d.]+ ct)\)$', r'\1 aus dem Netz (\2)', g[k])
+    R['grund_wp'] = g
+    if isinstance(w, dict) and 'kwh_48h' in w:
+        h = [k for k in range(N) if o['q'][k].astimezone(TZ).date() == o['q'][0].astimezone(TZ).date()]; eur = lambda ks: round(sum(wn[k] * o['preis'][k] for k in ks) / 100.0, 2)
+        o['wp_netz'] = dict(w, kwh_48h=round(sum(wn), 1), eur_48h=eur(range(N)), kwh_heute=round(sum(wn[k] for k in h), 1), eur_heute=eur(h))
+        m = re.match(r'\d+ (?:Block|Bloecke) aus dem Netz (bis .*)$', w.get('grund') or '')   # Bloecke, die der Akku ganz traegt, sind keine aus dem Netz
+        if m:
+            pf = set(o.get('pflicht') or ()); b = []
+            for k in range(N):
+                if k not in pf or not R['wp_an'][k]: continue
+                if b and b[-1][1] == k: b[-1][1] = k + 1
+                else: b.append([k, k + 1])
+            b = [x for x in b if sum(wn[x[0]:x[1]]) >= 0.05]
+            o['wp_netz']['viertel'] = ['%s-%s' % (o['q'][i].strftime('%d.%m. %H:%M'), (o['q'][j - 1] + dt.timedelta(minutes=15)).strftime('%H:%M')) for i, j in b][:3]
+            o['wp_netz']['grund'] = ('%d %s aus dem Netz %s' % (len(b), 'Block' if len(b) == 1 else 'Bloecke', m.group(1)) if b else 'kein Netz noetig ' + m.group(1))[:80]
+
+
 def halten_im_plan(E, out):
     """HALTEN_IM_PLAN_V1 (09.10.2026, Betreiber: "warum laesst er den Akku am Anfang leer gehen, wo Netz noch guenstiger ist"):
     die Reihen des Plans entluden den Akku chronologisch; das Halten (z4b_grenze -> byd_manager DISCHARGE_MAX) entstand erst danach
@@ -424,6 +475,7 @@ def halten_im_plan(E, out):
         s_start = kap_plan(E) * E['soc_pct'] / 100.0
         soc_orig = list(R0['soc'])
         n_h = 0; kwh_h = 0.0; erstes = None; liste = []   # HALTEN_LISTE_V1 (V135)
+        _abw = set(out.get('_akku_wp') or ())   # AKKU_NEBEN_WP_V1
         gehalten = {}   # HALTEN_GLATT_V1 (V136): k -> Grenze W der gezaehlten Halte-Viertel
 
         def nachrechnen(k):   # SoC ab Viertel k neu; laedt der Akku spaeter an den Deckel, laedt er weniger als im Plan (Rest Export)
@@ -445,7 +497,7 @@ def halten_im_plan(E, out):
 
         def nachher(k):   # HALTEN_GLATT_V1: Grenze W von Viertel k + 1, wenn k frei bleibt (None = haelt nicht); rechnet auf R und stellt es wieder her
             j = k + 1
-            if j >= N or R['wp_el'][j] > 1e-9 or R['auto'][j] > 1e-9:
+            if j >= N or (R['wp_el'][j] > 1e-9 and j not in _abw) or R['auto'][j] > 1e-9:
                 return None
             sich = dict((x, list(R[x])) for x in ('akku_aus', 'netz', 'akku_ein', 'export', 'soc'))
             try:
@@ -460,7 +512,7 @@ def halten_im_plan(E, out):
             wv = _glatt_ist(E, o) if k == 0 else gehalten.get(k - 1)
             return wv, (nachher(k) if wv is not None or (E.get('z4b_in') or {}).get('eigen') else None)   # HALTEN_KURZ_V1 fragt auch danach, wenn davor frei ist
         for k in range(N):
-            if R['wp_el'][k] > 1e-9 or R['auto'][k] > 1e-9:
+            if (R['wp_el'][k] > 1e-9 and k not in _abw) or R['auto'][k] > 1e-9:
                 continue
             zurueck(k)
             w, _g = z4b_grenze(E, o, k, nachbarn=lambda k=k: nachbarn(k))   # (2) dieselbe Entscheidung wie live; HALTEN_GLATT_V1: mit den Nachbarn des rollenden Plans
@@ -475,6 +527,7 @@ def halten_im_plan(E, out):
             gehalten[k] = w   # HALTEN_GLATT_V1
             if erstes is None: erstes = k
         kwh_h = sum(max(0.0, R['netz'][i] - R0['netz'][i]) for i in range(N))
+        if '_akku_wp' in out: _wp_teile(o)
         o['halten'] = {'status': 'OK', 'viertel': n_h, 'kwh': round(kwh_h, 2), 'erstes': iso(o['q'][erstes]) if erstes is not None else None, 'liste': liste}
         return o
     except Exception as e:
@@ -493,24 +546,33 @@ def _netzladen_rechnen(E, out, sperre, cap=None, marge_ct=None):
     e_max = P['akku_entlade_max_kw'] * DT_H
     if not (0.5 <= eta <= 1.0):
         raise ValueError('Wirkungsgrad %.3f unplausibel' % eta)
+    _abw = set(out.get('_akku_wp') or ())   # AKKU_NEBEN_WP_V1: laden auch neben einem Lauf in billigen Vierteln, liefern auch fuer einen Lauf in teuren
     def frei_i(i):   # darf in i aus dem Netz geladen werden?
-        return (i not in sperre and R['wp_el'][i] <= 1e-9 and R['wp_an'][i] == 0 and R['auto'][i] <= 1e-9 and R['export'][i] <= 1e-6
+        return (i not in sperre and (i in _abw or (R['wp_el'][i] <= 1e-9 and R['wp_an'][i] == 0)) and R['auto'][i] <= 1e-9 and R['export'][i] <= 1e-6
                 and R['ohm'][i] <= 1e-6 and R['akku_aus'][i] <= 1e-9)
+    ak = E.get('anschluss_kw')   # ANSCHLUSS_V1
+    if ak is not None:
+        from basis import anschluss as _an
+        ak = _an.plan_kw(ak)   # Luft fuer das Auf und Ab im Haus
+    def p_i(i):   # hoechstens so viel Netzladung in i: Leistung des Akkus, Blockleistung, Hausanschluss
+        p = p_max if cap is None else min(p_max, cap.get(i, p_max))
+        return p if ak is None else max(0.0, min(p, ak * DT_H - (R['netz'][i] - R['netzladen'][i])))
     gewinn = 0.0
     for j in sorted(range(1, N), key=lambda x: (-pr[x], x)):
-        for _ in range(N):
+        zu = set()   # NETZLADEN_WEITER_V1: Viertel, die fuer dieses Ziel nichts mehr aufnehmen (die Sonne laedt dort schon mit voller Leistung, oder der Akku ist dazwischen voll) -- bis V162 endete die Suche beim ersten davon
+        for _ in range(2 * N):
             bedarf = R['netz'][j] - R['auto_netz'][j]   # was der Haushalt in j aus dem Netz zieht (die WP zieht nie Netz)
-            if bedarf <= 1e-6 or R['wp_an'][j] or R['akku_aus'][j] >= e_max - 1e-9:
+            if bedarf <= 1e-6 or (R['wp_an'][j] and j not in _abw) or R['akku_aus'][j] >= e_max - 1e-9:
                 break
-            kand = [i for i in range(0, j) if frei_i(i) and pr[j] * eta - pr[i] - zyk * eta >= marge - 1e-12
-                    and R['netzladen'][i] < ((p_max - 1e-9) if cap is None else (min(p_max, cap.get(i, p_max)) - 1e-6))]   # GLATT: ein Rest unter 1 Wh ist kein Platz (sonst bricht g <= 1e-6 die Suche fuer dieses Ziel ab)
+            kand = [i for i in range(0, j) if i not in zu and frei_i(i) and pr[j] * eta - pr[i] - zyk * eta >= marge - 1e-12
+                    and R['netzladen'][i] < (p_i(i) - (1e-9 if cap is None else 1e-6))]   # GLATT: ein Rest unter 1 Wh ist kein Platz (sonst bricht g <= 1e-6 die Suche fuer dieses Ziel ab)
             if not kand:
                 break
             i = min(kand, key=lambda x: (pr[x], -x))   # das billigste, bei Gleichstand das spaeteste (kuerzer gespeichert)
             platz = min(deckel - R['soc'][t] for t in range(i, j)) / eta
-            g = min(bedarf / eta, (e_max - R['akku_aus'][j]) / eta, (p_max if cap is None else min(p_max, cap.get(i, p_max))) - R['netzladen'][i], p_max - R['akku_ein'][i], platz)
+            g = min(bedarf / eta, (e_max - R['akku_aus'][j]) / eta, p_i(i) - R['netzladen'][i], p_max - R['akku_ein'][i], platz)
             if g <= 1e-6:
-                break
+                zu.add(i); continue
             R['netzladen'][i] += g; R['netz'][i] += g; R['akku_ein'][i] += g
             for t in range(i, j):
                 R['soc'][t] += g * eta
@@ -533,6 +595,10 @@ def netzladen_im_plan(E, out):
             o = dict(out, R=dict(R0, netzladen=[0.0] * N))
             o['netzladen'] = dict(leer, status='aus: Ziel wenig Netzstrom (optimierung netz)')
             return o
+        if E.get('preis_ohne'):   # PREIS_OHNE_V1 (V162): der Preis fuer jetzt ist nur geschaetzt -- daraus wird kein Strom gekauft, der Verlust waere sicher, der Gewinn geraten
+            o = dict(out, R=dict(R0, netzladen=[0.0] * N))
+            o['netzladen'] = dict(leer, status='aus: Strompreis nur geschaetzt')
+            return o
         sperre = set()
         for _ in range(60 if 'eigen' in (E.get('z4b_in') or {}) else 6):   # NETZLADEN_RUHE_V1 (V161, nur fremde Haeuser): die Restmenge unter dem Mindestmass wandert je Runde ein Viertel weiter; mit 6 fiel dann die ganze Ladung weg
             R, gewinn = _netzladen_rechnen(E, out, sperre)
@@ -544,7 +610,8 @@ def netzladen_im_plan(E, out):
             R, gewinn = dict(R0, netzladen=[0.0] * N), 0.0   # findet keine Ruhe -> lieber keine Netzladung
         if NETZLADEN_GLATT:   # NETZLADEN_GLATT_V1: zusammenhaengend, gleiche Leistung, Beginn und Ende kosten
             R, gewinn = netzladen_glatt(E, out, set(), R, gewinn)   # ohne die Sperren der Kleinst-Viertel: die Luecken darf der Block fuellen
-        o = dict(out, R=R)
+        o = dict(out, R=R, _soc_ohne_nl=[s_ if a_ <= 1e-9 else math.inf for s_, a_ in zip(R0['soc'], R0['akku_aus'])])   # NETZLADEN_UNTEN_V1 (V163): fuer pruefe -- der Ladestand ohne Netzladung (nicht, wo der Akku schon ohne sie entlaedt)
+        if '_akku_wp' in out: _wp_teile(o)   # AKKU_NEBEN_WP_V1
         nz = [i for i in range(N) if R['netzladen'][i] >= NETZLADEN_MIN_KWH]
         o['netzladen'] = {'status': 'OK', 'kwh': round(sum(R['netzladen']), 2), 'eur': round(gewinn, 2), 'viertel': len(nz),
                           'erstes': iso(o['q'][nz[0]]) if nz else None}
@@ -819,11 +886,16 @@ _KLAR = [
      lambda m: 'Akku reicht nicht f\u00fcr 30 min Lauf (%s kWh n\u00f6tig, %s kWh %s)' % (_k(m.group(1), 2), _k(m.group(2), 2), _FREI)),
     (r'^Aufnahme nicht ohne Netz deckbar$', lambda m: 'ginge nur mit Netzstrom'),
     (r'^Haus: Lauf aus dem Netz \(([\d.]+) ct\)$', lambda m: 'das Haus braucht W\u00e4rme: die WP heizt aus dem Netz (%s ct/kWh)' % _k(m.group(1))),   # VORLAUF_FREMD_V1 (V157)
+    (r'^Haus: Lauf (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$', lambda m: 'das Haus braucht W\u00e4rme: die WP heizt %s (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2)))),   # AKKU_NEBEN_WP_V1 (V163)
+    (r'^Warmwasser: Lauf (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$', lambda m: 'Warmwasser: die WP l\u00e4uft daf\u00fcr %s (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2)))),   # AKKU_NEBEN_WP_V1
     (r'^Holz aus: Pflicht-Lauf aus dem Netz \(([\d.]+) ct\)$', lambda m: 'Holz aus: die WP heizt aus dem Netz (%s ct/kWh)' % _k(m.group(1))),   # NETZ_WP_V1
     (r'^Tier 2 wartet auf Tier 1 ab (.+?) \(Warmwasser reicht bis dahin\)$', lambda m: 'wartet auf Sonne ab %s, das Warmwasser reicht bis dahin' % _ab_zeit(m.group(1))),   # WW_AUS_PUFFER_V1 (V156)
     (r'^Warmwasser warm genug$', lambda m: 'Warmwasser warm genug'),   # WW_AUS_PUFFER_V1 (V156)
     (r'^Warmwasser fehlt ([\d.]+) kWh, ein Lauf lohnt ab ([\d.]+)$', lambda m: 'Warmwasser noch nicht leer genug: %s kWh fehlen, ein Lauf lohnt erst ab %s kWh' % (_k(m.group(1)), _k(m.group(2)))),
     (r'^Warmwasser: Lauf aus dem Netz \(([\d.]+) ct\)$', lambda m: 'Warmwasser: die WP l\u00e4uft daf\u00fcr aus dem Netz (%s ct/kWh)' % _k(m.group(1))),   # WW_AUS_PUFFER_V1 (V156)
+    (r'^Holz aus: Pflicht-Lauf (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$', lambda m: 'Holz aus: die WP heizt %s (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2)))),   # AKKU_NEBEN_WP_V1
+    (r'^Urlaub: Notlauf (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$', lambda m: 'Urlaub: die WP heizt %s, sonst f\u00e4llt das Haus unter die Notgrenze (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2)))),   # AKKU_NEBEN_WP_V1
+    (r'^Urlaub: Vorheizen (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$', lambda m: 'Urlaub: Vorheizen vor der R\u00fcckkehr %s (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2)))),   # AKKU_NEBEN_WP_V1
     (r'^Urlaub: Notlauf aus dem Netz \(([\d.]+) ct\)$', lambda m: 'Urlaub: die WP heizt aus dem Netz, sonst f\u00e4llt das Haus unter die Notgrenze (%s ct/kWh)' % _k(m.group(1))),   # URLAUB_V1
     (r'^Urlaub: Vorheizen aus dem Netz \(([\d.]+) ct\)$', lambda m: 'Urlaub: Vorheizen vor der R\u00fcckkehr aus dem Netz (%s ct/kWh)' % _k(m.group(1))),   # URLAUB_V1
     (r'^Auto laedt aus dem Netz', lambda m: 'das Auto l\u00e4dt aus dem Netz \u2013 die WP startet nicht'),   # V15
@@ -929,12 +1001,17 @@ _KLAR_NEU = {   # KLARTEXT_VOLL_V1: Regex wie in _KLAR -> Satz mit kurzem Kern (
         lambda m: 'zu wenig Sonne' + _GS + '%s kW PV-\u00dcberschuss und %s kWh %s reichen nicht f\u00fcr %s kW' % (_k(m.group(1)), _k(m.group(2)), _FREI, _k(m.group(3))),
     r'^Aufnahme nicht ohne Netz deckbar$': lambda m: 'br\u00e4uchte Netzstrom',
     r'^Haus: Lauf aus dem Netz \(([\d.]+) ct\)$': lambda m: 'Haus braucht W\u00e4rme' + _MD + 'WP aus dem Netz (%s ct/kWh)' % _k(m.group(1)),   # VORLAUF_FREMD_V1 (V157)
+    r'^Haus: Lauf (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$': lambda m: 'Haus braucht W\u00e4rme' + _MD + 'WP %s (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2))),   # AKKU_NEBEN_WP_V1 (V163)
+    r'^Warmwasser: Lauf (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$': lambda m: 'Warmwasser' + _MD + 'WP %s (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2))),   # AKKU_NEBEN_WP_V1
     r'^Holz aus: Pflicht-Lauf aus dem Netz \(([\d.]+) ct\)$': lambda m: 'Holz aus' + _MD + 'WP aus dem Netz (%s ct/kWh)' % _k(m.group(1)),   # NETZ_WP_V1
     r'^Tier 2 wartet auf Tier 1 ab (.+?) \(Warmwasser reicht bis dahin\)$':   # WW_AUS_PUFFER_V1 (V156)
         lambda m: 'wartet auf Sonne' + _MD + 'ab %s' % _ab_zeit(m.group(1)) + _GS + 'dann reicht der PV-\u00dcberschuss, das Warmwasser reicht bis dahin, der Akku bleibt f\u00fcrs Haus',
     r'^Warmwasser warm genug$': lambda m: 'Warmwasser warm' + _GS + 'die WP muss jetzt nichts nachladen',   # WW_AUS_PUFFER_V1 (V156)
     r'^Warmwasser fehlt ([\d.]+) kWh, ein Lauf lohnt ab ([\d.]+)$': lambda m: 'Warmwasser' + _MD + 'ein Lauf lohnt noch nicht' + _GS + 'es fehlen %s kWh, er lohnt erst ab %s kWh' % (_k(m.group(1)), _k(m.group(2))),
     r'^Warmwasser: Lauf aus dem Netz \(([\d.]+) ct\)$': lambda m: 'Warmwasser' + _MD + 'WP aus dem Netz (%s ct/kWh)' % _k(m.group(1)),   # WW_AUS_PUFFER_V1 (V156)
+    r'^Holz aus: Pflicht-Lauf (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$': lambda m: 'Holz aus' + _MD + 'WP %s (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2))),   # AKKU_NEBEN_WP_V1
+    r'^Urlaub: Notlauf (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$': lambda m: 'Urlaub' + _MD + 'Notheizen %s (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2))),   # AKKU_NEBEN_WP_V1
+    r'^Urlaub: Vorheizen (aus dem Akku|aus Akku und Netz) \(Netz ([\d.]+) ct\)$': lambda m: 'Urlaub' + _MD + 'Vorheizen %s (Netz %s ct/kWh)' % (m.group(1), _k(m.group(2))),   # AKKU_NEBEN_WP_V1
     r'^Urlaub: Notlauf aus dem Netz \(([\d.]+) ct\)$': lambda m: 'Urlaub' + _MD + 'Notheizen aus dem Netz (%s ct/kWh)' % _k(m.group(1)),   # URLAUB_V1
     r'^Urlaub: Vorheizen aus dem Netz \(([\d.]+) ct\)$': lambda m: 'Urlaub' + _MD + 'Vorheizen aus dem Netz (%s ct/kWh)' % _k(m.group(1)),   # URLAUB_V1
     r'^Mindestlauf aus dem Akku nicht gedeckt \(([\d.]+) kWh noetig, ([\d.]+) frei\)$':   # MINLAUF_AKKU_V1
@@ -1087,6 +1164,7 @@ def attrs(E, out, status, verletz):
     a['akku_reicht'] = akku_reicht(E, out)   # AKKU_REICHT_V1
     a['last_live'] = out.get('last_live')   # LAST_LIVE_V1
     a['netzladen'] = out.get('netzladen')   # NETZLADEN_V1
+    if E.get('anschluss_kw') is not None: a['anschluss'] = {'max_kw': E['anschluss_kw'], 'status': E.get('anschluss_status')}   # ANSCHLUSS_V1: nur mit Eintrag
     a['auto_frei'] = E.get('auto_frei_info')   # V32: fuer byd_manager (auto_deckel) und die Kachel -- Schluessel wie der Regler
     a['pv_faktor'] = E.get('pv_faktor') or {'wert': 1.0, 'quelle': 'nicht gelesen (Plan-PV roh)'}   # PV_FAKTOR_V1: der Faktor der Plan-PV und seine Quelle
     a['wp_pth_max'] = {'kw': pth_decke_kw(E), 'quelle': E.get('wp_pth_quelle') or 'nicht gelesen -> %.1f kW' % PTH_RUECKFALL_KW}   # PTH_DECKE_V1

@@ -73,6 +73,9 @@ async def async_setup_entry(hass, entry, async_add_entities) -> None:
             async_add_entities([GeraetSensor(k, i, bekannt) for i in neu])
     neue_geraete()
     entry.async_on_unload(k.async_add_listener(neue_geraete))
+    if entry.options.get('ohmpilot'):   # OHMPILOT_V1
+        from . import ohmpilot_ha as _ohm
+        async_add_entities(_ohm.sensoren(hass, entry))
 
 
 def standort_lage(z: Any) -> dict[str, Any]:

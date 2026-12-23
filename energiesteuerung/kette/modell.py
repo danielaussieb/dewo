@@ -146,7 +146,7 @@ Dateien: ~/modell/parameter.json (atomar) . ~/modell/<parameter>.csv (je Fall ei
 #   Namen. Rechnung gleich.
 import os, sys, time, io, re, csv, json, glob, math, shutil, bisect, hashlib, tempfile, statistics, unicodedata, datetime as dt, urllib.request as ur, urllib.parse as up
 from basis import anlage as basis_anlage   # ROLLEN_MO_V1 (nur B)
-from basis import heizlerner, norm as basis_norm   # HEIZ_ROH_V1
+from basis import boersenpreis, heizlerner, lernregel, norm as basis_norm, nutzen, zeugnis   # HEIZ_ROH_V1, ZEUGNIS_V1, LERN_AUS_V1, KOSTEN_V1
 def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/anlage; Rolle fehlt am Standort -> eine Entity, die es nicht gibt (Lesen scheitert wie bei einem toten Sensor)
     try:   # ROLLEN_MO_V1 (nur B)
         return basis_anlage.ent(schluessel)   # ROLLEN_MO_V1 (nur B)
@@ -154,7 +154,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V43'   # HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'MODELL_V44'   # KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -528,7 +528,7 @@ def param_profile(schreiben, still, pfad=None, cfg_pfad=None, holen=None, jetzt=
 # einen ausgenommenen Tag faellt, zaehlt in keinem Lerner (ergebnis, ergebnis_zensiert, Nachlauf); ein ausgenommenes Geraet wird nicht mehr erwartet.
 # Die Zeugen-Dateien bleiben, wie sie sind: nimmt der Nutzer die Ausnahme zurueck, zaehlt der Fall wieder. Eine Buchung bleibt immer im Plan.
 AUSNAHME_DATEI = os.path.join(HOME, 'verteiler', 'lern_ausnahmen.json')
-AUSNAHME = {'tage': set(), 'geraete': set(), 'ns': None}   # je Lauf gesetzt (ausnahmen_setzen)
+AUSNAHME = {'tage': set(), 'geraete': set(), 'werte': {}, 'ns': None}   # je Lauf gesetzt (ausnahmen_setzen)
 
 def ausnahmen_setzen(pfad=None):
     """liest die Ausnahmen in AUSNAHME; fehlt die Datei oder ist sie kaputt: keine. Wirft nie."""
@@ -539,10 +539,20 @@ def ausnahmen_setzen(pfad=None):
             d = json.load(fh)
         if d.get('fassung') != 'LERN_AUSNAHME_V1':
             raise ValueError
-        AUSNAHME['tage'], AUSNAHME['geraete'] = {str(x) for x in d['tage']}, {str(x) for x in d['geraete']}
+        AUSNAHME['tage'], AUSNAHME['geraete'] = {str(x) for x in d.get('tage') or ()}, {str(x) for x in d.get('geraete') or ()}
+        AUSNAHME['werte'] = d['werte'] if isinstance(d.get('werte'), dict) else {}   # LERN_AUS_V1
     except Exception:
-        AUSNAHME['tage'], AUSNAHME['geraete'] = set(), set()
+        AUSNAHME['tage'], AUSNAHME['geraete'], AUSNAHME['werte'] = set(), set(), {}
     return AUSNAHME
+
+def lernen_anhalten(par):
+    """LERN_AUS_V1 (22.12.2026, BAU_2026-12-84 Regel 10): Lernwerte, die der Mensch angehalten hat (Karte "Was die App gelernt hat"), gelten nicht: wert None und ein
+    Status ohne OK, dann rechnet jeder Leser mit seinem Rueckfallwert. Gemessen wird weiter; was gelernt waere, steht in 'gelernt'. Aendert par an Ort und Stelle."""
+    for n, p_ in par.items():
+        zeile = lernregel.LERNER.get(n, (None, None))[1]
+        if isinstance(p_, dict) and zeile in lernregel.ANHALTEN and n != 'heizbedarf' and lernregel.lern_aus(AUSNAHME['werte'], zeile) and p_.get('wert') is not None:
+            p_.update({'gelernt': p_['wert'], 'wert': None, 'status': lernregel.AUS_STATUS})   # heizbedarf haelt heizlerner.auswerten() selbst an
+    return par
 
 def ausgenommen(z):
     """faellt der Fall z (datum = Tag oder Zeit des Beginns) auf einen ausgenommenen Tag?"""
@@ -681,8 +691,9 @@ class HA:
         u = os.environ['HASS_URL'].rstrip('/')
         self.u = u[:-4] if u.endswith('/api') else u
         self.k = {'Authorization': 'Bearer ' + os.environ['HASS_TOKEN'], 'Content-Type': 'application/json'}
+    zeit_s = 120.0   # so lange darf eine Abfrage haengen; ZgHoler kuerzt es auf den Rest seiner Frist
     def get(self, p):
-        return json.load(ur.urlopen(ur.Request(self.u + p, headers=self.k), timeout=120))
+        return json.load(ur.urlopen(ur.Request(self.u + p, headers=self.k), timeout=self.zeit_s))
     def post(self, p, d):
         ur.urlopen(ur.Request(self.u + p, data=json.dumps(d).encode(), headers=self.k, method='POST'), timeout=30).read()
     def delete(self, p):
@@ -1968,6 +1979,382 @@ def param_heizbedarf(m, jetzt, schreiben, still, dirpfad=None, heim=None):
     return {'wert': None, 'n': n, 'neu': len(neu), 'quelle': q, 'status': 'OK', 'text': 'Heizbedarf: %d Tage gemessen (%s)' % (n, q)}
 
 
+# ---------------- V44 ZEUGNIS_V1: was der erste Plan des Tages erwartet hat, neben dem, was die Zaehler sagen ----------------
+# 22.12.2026 (Nutzer 14:14 und 14:27; BAU_2026-12-83 B, BAU_2026-12-84 Regel 11). Je Stunde des vergangenen Tages eine Zeile zeugnis.KOPF_ROH in
+# ~/modell/zeugnis.csv. Gedeutet wird hier nichts: das tut basis/zeugnis.py (Leser: lernkarte.py, heizlerner.py). Stellt nichts, der Plan liest es nicht.
+# Netz, Akku und die Lasten ausserhalb der Grundlast kommen aus grundlast.standort_lesen(): was die Grundlast abzieht, geht auch hier vom Bedarf ab.
+ZEUGNIS = True   # Rueckweg: sed -i 's/^ZEUGNIS = True/ZEUGNIS = False/' ~/modell.py -- die Datei wird nicht mehr laenger, nach vier Tagen fehlt die Karte
+ZG = {'tage_zurueck': 2,      # so weit reichen die Plan-Dateien (200 Stueck)
+      'zeit_s': 40, 'fehlt_min': 5.0,
+      'steht_w': 50.0, 'steht_min': 90.0}   # wie lernen.py HALTE_AKTIV: ein Wert im Betrieb, der so lange exakt steht, ist ein haengender Zaehler
+
+
+def zg_leistung(r, f_, a, b, steht=True, schritt=3600.0):
+    """Verlauf [(Zeit, Zustand)] und Faktor auf W -> je volle Stunde (oder schritt Sekunden) ab a (positive kWh, negative kWh) oder None (laenger als fehlt_min je Stunde
+    unbekannt). Rein."""
+    n = int(round((b - a).total_seconds() / schritt))
+    if f_ >= 1000.0 and not any(re.search(r'\.\d\d', str(x)) for _t, x in r):   # ein kW-Zaehler mit hoechstens einer Nachkommastelle steht nachts von selbst stundenlang gleich
+        steht = False
+    pos, neg, da = [0.0] * n, [0.0] * n, [0.0] * n
+    for (t, x), (u, _) in zip(r, r[1:] + [(b, None)]):
+        w = _f(x)
+        if w is None or not math.isfinite(w) or (steht and abs(w * f_) > ZG['steht_w'] and (u - t).total_seconds() > ZG['steht_min'] * 60.0):
+            continue
+        s0, s1 = max(0.0, (t - a).total_seconds()), min((b - a).total_seconds(), (u - a).total_seconds())
+        while s0 < s1:
+            i = int(s0 // schritt); e_ = min(s1, (i + 1) * schritt)
+            da[i] += e_ - s0
+            if w * f_ >= 0:
+                pos[i] += w * f_ * (e_ - s0) / 3.6e6
+            else:
+                neg[i] -= w * f_ * (e_ - s0) / 3.6e6
+            s0 = e_
+    return [(p, q) if d >= schritt * (1.0 - ZG['fehlt_min'] / 60.0) else None for p, q, d in zip(pos, neg, da)]
+
+
+def zg_spitze(r, f_, a, b, vz=1.0):
+    """wie zg_leistung -> je Stunde (hoechster Wert in kW, wie viele der 12 Proben hoechstens zeugnis.BAND darunter liegen) in Richtung vz oder None. Rein."""
+    out, w = [], [(t, _f(x)) for t, x in r]
+    for i in range(int(round((b - a).total_seconds() / 3600.0))):
+        P = [wert_an(w, a + dt.timedelta(hours=i, minutes=5 * k + 2.5)) for k in range(12)]
+        P = [max(0.0, vz * x * f_ / 1000.0) for x in P if x is not None and math.isfinite(x)]
+        out.append((max(P), sum(x >= max(P) * (1.0 - zeugnis.BAND) for x in P) if max(P) > 0.05 else 0) if len(P) >= 10 else None)
+    return out
+
+
+def zg_plaene(heute, verzeichnis=None, dirpfad=None, schreiben=True):
+    """Der erste Plan von heute und der letzten tage_zurueck Tage -> {Tag: (Name, Stunden)}. Sie werden gemerkt (zeugnis_plan.json): der Verteiler behaelt nur 200 Plaene, ein
+    Tag, dessen Zaehler HA heute nicht nennt, laesst sich morgen nur so noch vergleichen."""
+    pf = os.path.join(dirpfad or DIR, 'zeugnis_plan.json')
+    try:
+        with open(pf) as fh:
+            alt = json.load(fh)
+        alt = {d: (str(v[0]), {int(t): dict(x) for t, x in v[1].items()}) for d, v in alt.items()}
+    except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError):
+        alt = {}
+    neu = {}
+    for i in range(ZG['tage_zurueck'] + 1):
+        t = heute - dt.timedelta(days=i)
+        name, P = zg_plan(t, verzeichnis)
+        if P:
+            neu[t.isoformat()] = (name, P)
+        elif t.isoformat() in alt:
+            neu[t.isoformat()] = alt[t.isoformat()]
+    if schreiben and neu != alt:
+        os.makedirs(os.path.dirname(pf), exist_ok=True)
+        with open(pf + '.tmp', 'w') as fh:
+            json.dump(neu, fh)
+        os.replace(pf + '.tmp', pf)
+    return neu
+
+
+def zg_plan(tag, verzeichnis=None):
+    """Der erste Plan des Tages (Stand 00:xx) -> (Name, {Stunde in s seit 1970: {feld: kWh}}) oder (None, {}). Eine Stunde zaehlt nur mit vier Vierteln."""
+    L = sorted(glob.glob(os.path.join(verzeichnis or os.path.join(HOME, 'verteiler'), 'plan_%s_00*.json' % tag.strftime('%Y%m%d'))))
+    if not L:
+        return None, {}
+    with open(L[0]) as fh:
+        p = json.load(fh)
+    r = p['reihen']; fx = _f(((p.get('attr') or {}).get('pv_faktor') or {}).get('wert')) or 1.0
+    je = {}
+    for i, x in enumerate(p['zeiten']):
+        je.setdefault(int(dt.datetime.fromisoformat(x).timestamp()) // 3600 * 3600, []).append(i)
+    s = lambda k, ix: sum(float(r[k][i]) for i in ix) if k in r else 0.0
+    out = {}
+    for t, ix in je.items():
+        if len(ix) == 4:   # die Zuschlaege der Messung um Mitternacht (live) sind keine Prognose, wie in plan_summen
+            pv = s('pv', ix)
+            out[t] = {'pv_roh': pv / fx, 'pv_plan': pv, 'haus_plan': s('haushalt', ix) - s('live', ix), 'wp_plan': s('wp_el', ix), 'bezug_plan': s('netz', ix), 'einsp_plan': s('export', ix), 'auto_plan': s('auto', ix)}
+    return os.path.basename(L[0])[5:-5], out
+
+
+def zg_quellen():
+    """Der Standort -> {Groesse: [Messung, ...]}; [] = gibt es hier nicht (0), None = nicht messbar (leer). Messung: e (entity_id), art plus | minus | netto | betrag
+    (welcher Teil der Leistung zaehlt), steht (ein Wert, der im Betrieb lange exakt steht, ist ein haengender Zaehler). soc, pv_ab: entity_id oder None."""
+    import grundlast
+    S = grundlast.standort_lesen()
+    x = lambda e, art='plus', steht=False: {'e': e, 'art': art, 'steht': steht}
+    q = lambda e, art='plus', steht=True: [x(e, art, steht)] if e else None
+    akku, A = not _ohne_platz('hausakku'), [(n, e) for n, e, _f_ in S['abzug'] if n != 'wp.el_w']
+    Q = {'netz': q(S['netz'], 'netto'), 'pv': [] if _ohne_platz('pv') else q(S['pv']), 'haus': q(hb_da('haus.grundlast_kw')),
+         # der Akku darf stundenlang gleich stark laden: das ist sein Anschlag, kein haengender Zaehler
+         'laden': [] if not akku else q(S['akku_ein'], steht=False) or q(S['akku_netto'], 'minus', False), 'entladen': [] if not akku else q(S['akku_aus'], steht=False) or q(S['akku_netto'], steht=False),
+         'wp': [] if _ohne_platz('waermepumpe') else [x(e, 'betrag') for e in S.get('wp_phasen') or []] or None,
+         'auto': [] if _ohne_platz('auto') else q(next((e for n, e in A if n == 'auto.w'), None), steht=False),
+         'stab': [x(e) for n, e in A if n != 'auto.w'], 'zusatz': [], 'soc': hb_da('akku.soc') if akku else None, 'pv_ab': None}
+    if not _ohne_platz('heizstab') and 'heizstab.w' not in [n for n, _e in A]:
+        Q['stab'] = None   # ein Heizstab ohne Messung: niemand weiss, was er sich geholt hat
+    for d in basis_anlage.dinge('stromspeicher'):
+        R = d.get('rollen') or {}
+        if d.get('platz') in ('hausakku', 'auto'):
+            continue
+        if not isinstance(R.get('netto_w'), str):
+            Q['zusatz'] = None
+            break
+        if d.get('platz') == 'zusatzakku' and basis_anlage.hat_platz('pv_zusatzakku'):   # er laedt aus seiner eigenen PV, das sieht das Hausnetz nicht; und
+            Q['pv_ab'] = R['netto_w']                                                      # seine Abgabe steckt in pv.w (lernen.py PV_OHNE_ZUSATZAKKU_V1)
+            Q['zusatz'] += [x(R['netto_w'])] + ([dict(x(R['ac_in_w']), mal=-1.0)] if isinstance(R.get('ac_in_w'), str) else [])
+        else:
+            Q['zusatz'].append(x(R['netto_w'], 'netto'))
+    return Q
+
+
+class ZgSpaet(Exception):
+    """HA antwortet zu langsam: das Zeugnis ist nur Anzeige und darf den Lauf nicht aufhalten"""
+
+
+class ZgHoler:
+    """Die Verlaeufe eines Zeitraums aus HA, je Entity einmal geholt -- im selben Lauf auch fuer den naechsten Holer desselben Zeitraums (m.zg_verlauf, gesetzt in lauf()).
+    Wirft ZgSpaet, wenn die Frist (time.monotonic) vor einer Abfrage um ist; laenger als ihr Rest haengt auch die einzelne nicht."""
+    TEIL = {'plus': lambda v: v[0], 'minus': lambda v: v[1], 'netto': lambda v: v[0] - v[1], 'betrag': lambda v: v[0] + v[1]}
+
+    def __init__(self, m, a, b, frist=None, schritt=3600.0):
+        self.m, self.a, self.b, self.frist, self.schritt = m, a, b, frist, schritt
+        self.roh = getattr(m, 'zg_verlauf', {}).setdefault((a, b), {})
+        self.n = int(round((b - a).total_seconds() / schritt)); self.leer = [None] * self.n
+
+    def rechtzeitig(self):
+        if self.frist is None:
+            return
+        rest = self.frist - time.monotonic()
+        if rest <= 0.0:
+            raise ZgSpaet('HA antwortet zu langsam, der Tag kommt morgen dran')
+        self.m.ha.zeit_s = max(1.0, min(HA.zeit_s, rest))
+
+    def hole(self, e):   # -> (Verlauf, Faktor auf W oder None)
+        if e not in self.roh:
+            self.rechtzeitig()
+            f_ = hb_mal(self.m, e, 'W')
+            self.roh[e] = (reihe(self.m.ha, e, self.a, self.b) if f_ is not None else [], f_)
+        return self.roh[e]
+
+    def zahlen(self, e):   # -> [(Zeit, Zahl oder None)] ohne Umrechnung (Ladestand)
+        if ('zahl', e) not in self.roh:
+            self.rechtzeitig()
+            self.roh['zahl', e] = [(t, _f(x)) for t, x in reihe(self.m.ha, e, self.a, self.b)]
+        return self.roh['zahl', e]
+
+    def fluss(self, e, steht):   # je Schritt (positive kWh, negative kWh) oder None
+        r, f_ = self.hole(e)
+        return self.leer if f_ is None else zg_leistung(r, f_, self.a, self.b, steht, self.schritt)
+
+    def summe(self, L):   # Messungen aus zg_quellen() -> je Schritt kWh oder None
+        if L is None:
+            return self.leer
+        R = [[None if v is None else self.TEIL[x['art']](v) * x.get('mal', 1.0) for v in self.fluss(x['e'], x['steht'])] for x in L]
+        return [None if any(r[i] is None for r in R) else sum(r[i] for r in R) for i in range(self.n)]
+
+
+def zg_tag(m, tag, Q, plan, frist=None):
+    """Ein Kalendertag, sein erster Plan (Name, Stunden) -> ([Zeile zeugnis.KOPF_ROH] je Stunde, [Groessen, die es hier gibt, die aber den ganzen Tag fehlen]).
+    Was nicht messbar ist, bleibt leer. Wirft, wenn HA nicht antwortet, und ZgSpaet, wenn die Frist (time.monotonic) vor einer Abfrage um ist."""
+    name, P = plan
+    a, b = wand(tag, 0), wand(tag + dt.timedelta(days=1), 0)
+    H = ZgHoler(m, a, b, frist); n, leer, summe = H.n, H.leer, H.summe
+
+    def spitze(L):
+        if not L:
+            return leer
+        r, f_ = H.hole(L[0]['e'])
+        return leer if f_ is None else zg_spitze(r, f_, a, b, -1.0 if L is Q['netz'] or L[0]['art'] == 'minus' else 1.0)
+    I = {k + '_ist': summe(Q[k]) for k in ('pv', 'haus', 'wp', 'laden', 'entladen', 'auto', 'stab', 'zusatz')}
+    netz = H.fluss(Q['netz'][0]['e'], True) if Q['netz'] else leer
+    I['bezug_ist'], I['einsp_ist'] = [v and v[0] for v in netz], [v and v[1] for v in netz]
+    if Q['pv_ab'] and Q['pv']:
+        I['pv_ist'] = [None if p is None or x is None else max(0.0, p - x[0]) for p, x in zip(I['pv_ist'], H.fluss(Q['pv_ab'], False))]
+    ex, la = spitze(Q['netz']), spitze(Q['laden'])
+    soc = H.zahlen(Q['soc']) if Q['soc'] else []
+    Z = []
+    for i in range(n):
+        t = a + dt.timedelta(hours=i); p = P.get(int(t.timestamp())) or {}
+        z = {'stunde': t.astimezone(TZ).isoformat(timespec='seconds'), 'plan': name, 'soc_ist': _r(wert_an(soc, t + dt.timedelta(hours=1)), 1),
+             'einsp_spitze': _r(ex[i] and ex[i][0], 3), 'einsp_dort': '' if ex[i] is None else ex[i][1], 'laden_dort': '' if la[i] is None else la[i][1]}
+        z.update({k: _r(p.get(k), 4) for k in zeugnis.PLAN}); z.update({k: _r(I[k][i], 4) for k in zeugnis.IST})
+        Z.append(z)
+    return Z, [k for k in ('netz', 'pv', 'haus', 'wp', 'laden', 'entladen', 'auto', 'stab', 'zusatz') if Q[k] and all(v is None for v in I[{'netz': 'bezug'}.get(k, k) + '_ist'])]
+
+
+def param_zeugnis(m, jetzt, schreiben, still, dirpfad=None, verzeichnis=None):
+    """Die vollen Kalendertage der letzten tage_zurueck -> zeugnis.csv, jeder Tag einmal; aelter als TAGE_MAX faellt heraus. Ein Tag, dessen erster Plan fehlt, fehlt auch hier.
+    Nennt HA eine Groesse den ganzen Tag nicht, wartet der Tag, solange er sich noch holen laesst; ein Tag ganz ohne Zaehler wird nie abgelegt."""
+    if not ZEUGNIS:
+        return {'wert': None, 'n': 0, 'status': 'AUS: ZEUGNIS = False', 'text': 'AUS'}
+    pf = os.path.join(dirpfad or DIR, 'zeugnis.csv')
+    heute = fest(jetzt).date()
+    alt = [z for z in zeugnis.roh_lesen(pf) if str(z.get('stunde'))[:10] >= (heute - dt.timedelta(days=zeugnis.TAGE_MAX)).isoformat()]
+    da = {z['stunde'][:10] for z in alt}
+    neu, Q, frist, grund, st = [], None, time.monotonic() + ZG['zeit_s'], [], 'OK'
+    PL = zg_plaene(heute, verzeichnis, dirpfad, schreiben)
+    for i in range(ZG['tage_zurueck'], 0, -1):
+        t = (heute - dt.timedelta(days=i)).isoformat()
+        if t in da or t not in PL:
+            continue
+        try:
+            Q = Q or zg_quellen()
+            Z, tot = zg_tag(m, heute - dt.timedelta(days=i), Q, PL[t], frist)
+        except ZgSpaet as e:
+            grund.append(str(e))
+            break
+        except Exception as e:   # noqa: BLE001 -- was schon gemessen ist, bleibt
+            st = 'FEHLER: %s' % (str(e) or type(e).__name__)[:120]
+            break
+        if tot and (i == 1 or len(tot) == sum(1 for k in Q if k not in ('soc', 'pv_ab') and Q[k])):
+            grund.append('%s: %s fehlt den ganzen Tag' % (t, ', '.join(tot)))
+            continue
+        neu += Z
+    if neu and schreiben:
+        os.makedirs(os.path.dirname(pf), exist_ok=True)
+        with open(pf + '.tmp', 'w', newline='') as fh:
+            w = csv.DictWriter(fh, zeugnis.KOPF_ROH, extrasaction='ignore', restval=''); w.writeheader()
+            for z in sorted(alt + neu, key=lambda z: z['stunde'][:10]):
+                w.writerow(z)
+        os.replace(pf + '.tmp', pf)
+    T = zeugnis.ordnen(alt + neu); G, tor = zeugnis.guete(T, heute), zeugnis.tor(T, (), heute)
+    k = lambda x: ('%.1f' % x).replace('.', ',')
+    t_ = '; '.join('%s %s kWh daneben (%s je Tag)' % (n_, k(g['fehler']), k(g['ist'])) for n_, g in G.items())
+    return {'wert': None, 'n': len(T), 'neu': len(neu), 'status': st if st != 'OK' or T else 'ZU WENIG: noch kein Tag', 'guete': G, 'tor': tor,
+            'text': 'Plan gegen Zaehler: %d Tage%s . Netz-Tor %s (%s kWh je Tag, n %d)%s' % (len(T), ' . ' + t_ if t_ else '', 'offen' if tor['offen'] else 'zu', '-' if tor['mittel'] is None else k(tor['mittel']), tor['n'], ''.join(' . ' + g for g in grund))}
+
+
+# ---------------- V44 KOSTEN_V1: was der Strom je Viertelstunde des Vortags gekostet hat ----------------
+# 23.12.2026 (Nutzer 22.12. 22:54, RECHERCHE_2026-12-74_ENDZIEL Punkt 3, BAU_2026-12-92). Zeilen nutzen.KOPF_ROH in ~/modell/kosten.csv: Zaehler wie das Zeugnis, der Preis
+# aus den Plaenen des Verteilers (nur echte Preise, nie die Vorhersage). Gerechnet wird hier nichts: das tut basis/nutzen.py (Leser: motor.py). Stellt nichts, der Plan liest es nicht.
+KOSTEN = True   # Rueckweg: sed -i 's/^KOSTEN = True/KOSTEN = False/' ~/modell.py -- es kommt kein Tag mehr dazu
+KO = {'schritt_s': 900.0, 'zeit_s': 40, 'dazu_s': 15,   # dazu_s: so viel laenger als das Zeugnis; dessen Verlaeufe sind schon geholt
+      'tage_zurueck': 2, 'folgt_t': 2,   # folgt_t: so viele Tage nach dem letzten Stellbefehl gilt ein Geraet noch als gesteuert
+      'geraten': ('prognose', 'wiederholt')}   # preis_quelle des Plans, die kein Preis des Versorgers ist
+
+
+def ko_verguetung(text):
+    """Attribut einspeisung_quelle des Plans ('Helfer 0.1050 EUR/kWh', 'Kennwert ... 8 ct/kWh ...', 'RUECKFALL ...') -> [ct/kWh, womit der Plan rechnet, oder None; 1: nur
+    angenommen, 0: angegeben]. Rein."""
+    t = re.search(r'(\d+(?:\.\d+)?) (EUR|ct)/kWh', str(text or ''))
+    return [None if not t else float(t.group(1)) * (100.0 if t.group(2) == 'EUR' else 1.0), int(str(text or '').startswith('RUECKFALL'))]
+
+
+def ko_null(m):
+    """Viertelstunden (Beginn in s seit 1970), fuer die es nichts gibt, weil der Boersenpreis negativ ist (Kennwert netz.einspeisung_null_negativ) -- dieselbe Quelle wie im Plan
+    (Verteiler EINSPEISE_WERT_V1). Sie nennt nur heute und morgen: ko_preise merkt es sich. Unbekannt = die normale Verguetung, wie im Plan. Wirft nie."""
+    try:
+        return boersenpreis.negativ(m.ha.get('/api/states/' + boersenpreis.EID)) if basis_anlage.kennwert('netz', 'einspeisung_null_negativ') == 1 else set()
+    except Exception:   # noqa: BLE001 -- alter Katalog, kein Boersenpreis
+        return set()
+
+
+def ko_preise(heute, verzeichnis=None, dirpfad=None, schreiben=True, null=()):
+    """-> {Tag: {Beginn der Viertelstunde in s seit 1970: [ct/kWh, Verguetung ct/kWh, 1: angenommen]}} fuer heute und die letzten tage_zurueck Tage. Sie werden gemerkt (kosten_preis.json): der
+    Verteiler behaelt nur 200 Plaene, und um Mitternacht nennt der Plan des Vortags den Preis der ersten Viertelstunde. null: aus ko_null(), dort 0 ct Verguetung."""
+    pf, vz = os.path.join(dirpfad or DIR, 'kosten_preis.json'), verzeichnis or os.path.join(HOME, 'verteiler')
+    try:
+        with open(pf) as fh:
+            alt = {d: {int(t): [float(v[0]), None if v[1] is None else float(v[1]), int(v[2])] for t, v in P.items()} for d, P in json.load(fh).items()}
+    except (OSError, ValueError, TypeError, AttributeError, IndexError, KeyError):
+        alt = {}
+    neu = {}
+    for i in range(KO['tage_zurueck'] + 1):
+        t = heute - dt.timedelta(days=i)
+        a, b = int(wand(t, 0).timestamp()), int(wand(t + dt.timedelta(days=1), 0).timestamp())
+        P = dict(alt.get(t.isoformat(), {}))
+        L = lambda d: sorted(glob.glob(os.path.join(vz, 'plan_%s_*.json' % d.strftime('%Y%m%d'))))
+        for n in L(t)[:4] + L(t - dt.timedelta(days=1))[-2:]:
+            if len(P) >= (b - a) // 900:
+                break
+            try:
+                with open(n) as fh:
+                    p = json.load(fh)
+                ve = ko_verguetung((p.get('attr') or {}).get('einspeisung_quelle'))
+                for x, ct, q in zip(p['zeiten'], p['preis_ct'], p['preis_quelle']):
+                    z = int(dt.datetime.fromisoformat(x).timestamp())
+                    if a <= z < b and q not in KO['geraten'] and _f(ct) is not None:
+                        P.setdefault(z, [float(ct)] + ve)
+            except (OSError, ValueError, TypeError, AttributeError, KeyError):   # ein halb geschriebener Plan: der naechste
+                continue
+        if P:
+            neu[t.isoformat()] = {z: [v[0], 0.0, 0] if z in null else v for z, v in P.items()}
+    if schreiben and neu != alt:
+        os.makedirs(os.path.dirname(pf), exist_ok=True)
+        with open(pf + '.tmp', 'w') as fh:
+            json.dump(neu, fh)
+        os.replace(pf + '.tmp', pf)
+    return neu
+
+
+def ko_stellt(roh, tag):
+    """ES_APP_STELLT ({Platz: [Tage, an denen die App ihn stellt]}, von start.py aus dem Stelljournal) -> Buchstaben nutzen.STELLT fuer diesen Tag. Wirft nie."""
+    try:
+        D = json.loads(roh or '{}')
+        return ''.join(z for platz, z in sorted(nutzen.STELLT.items()) if any(0 <= (tag - dt.date.fromisoformat(str(x)[:10])).days <= KO['folgt_t'] for x in D.get(platz) or []))
+    except (ValueError, TypeError, AttributeError):
+        return ''
+
+
+def ko_tag(m, tag, Q, P, stellt='', frist=None):
+    """Ein Kalendertag, Zaehler Q aus zg_quellen(), Preise P -> ([Zeile nutzen.KOPF_ROH] je Viertelstunde, [Groessen, die es hier gibt, die aber den ganzen Tag fehlen]). Was nicht
+    messbar ist, bleibt leer. Wirft wie zg_tag."""
+    a, b = wand(tag, 0), wand(tag + dt.timedelta(days=1), 0)
+    H = ZgHoler(m, a, b, frist, KO['schritt_s'])
+    netz = H.fluss(Q['netz'][0]['e'], True) if Q['netz'] else H.leer
+    I = dict({k: H.summe(Q[k]) for k in ('laden', 'entladen', 'wp', 'pv')}, bezug=[v and v[0] for v in netz], einsp=[v and v[1] for v in netz],
+             geregelt=H.summe(None if None in (Q['auto'], Q['stab'], Q['zusatz']) else [dict(x, art='betrag', mal=1.0) for x in Q['auto'] + Q['stab'] + Q['zusatz']]))
+    soc = H.zahlen(Q['soc']) if Q['soc'] else []
+    Z = []
+    for i in range(H.n):
+        t = a.astimezone(UTC) + dt.timedelta(seconds=KO['schritt_s'] * i)
+        pr = P.get(int(t.timestamp())) or [None, None, None]
+        Z.append(dict({k: _r(I[k][i], 4) for k in nutzen.FLUSS}, viertel=t.astimezone(TZ).isoformat(timespec='minutes'), preis_ct=_r(pr[0], 3), verg_ct=_r(pr[1], 3), verg_ang=pr[2] or '',
+                      soc=_r(wert_an(soc, t + dt.timedelta(seconds=KO['schritt_s'])), 1), stellt=stellt))
+    tot = [k for k, n in (('netz', 'bezug'), ('laden', 'laden'), ('entladen', 'entladen'), ('wp', 'wp')) if Q[k] and all(v is None for v in I[n])]
+    return Z, tot + (['soc'] if Q['soc'] and all(z['soc'] == '' for z in Z) else [])
+
+
+def param_kosten(m, jetzt, schreiben, still, dirpfad=None, verzeichnis=None, stellt=None):
+    """Die vollen Kalendertage der letzten tage_zurueck -> kosten.csv, jeder Tag einmal; aelter als nutzen.TAGE_MAX faellt heraus. Ohne Netzzaehler oder Preis kein Tag. Nennt HA
+    sonst eine Groesse den ganzen Tag nicht, wartet der Tag, solange er sich noch holen laesst."""
+    if not KOSTEN:
+        return {'wert': None, 'n': 0, 'status': 'AUS: KOSTEN = False', 'text': 'AUS'}
+    pf = os.path.join(dirpfad or DIR, 'kosten.csv')
+    heute = fest(jetzt).date()
+    alt = [z for z in nutzen.roh_lesen(pf) if str(z.get('viertel'))[:10] >= (heute - dt.timedelta(days=nutzen.TAGE_MAX)).isoformat()]
+    da = {z['viertel'][:10] for z in alt}
+    neu, Q, grund, st = [], None, [], 'OK'
+    frist = min(time.monotonic() + KO['zeit_s'], getattr(m, 'zg_frist', math.inf) + KO['dazu_s'])   # zusammen mit dem Zeugnis: der Lauf hat nur zwei Minuten
+    PR = ko_preise(heute, verzeichnis, dirpfad, schreiben, ko_null(m))
+    stellt = os.environ.get('ES_APP_STELLT') if stellt is None else stellt
+    for i in range(KO['tage_zurueck'], 0, -1):
+        tag = heute - dt.timedelta(days=i); t = tag.isoformat()
+        if t in da:
+            continue
+        if t not in PR:
+            grund.append('%s: kein Preis bekannt' % t)
+            continue
+        try:
+            Q = Q or zg_quellen()
+            if not Q['netz']:
+                grund.append('kein Netzzaehler')
+                break
+            Z, tot = ko_tag(m, tag, Q, PR[t], ko_stellt(stellt, tag), frist)
+        except ZgSpaet as e:
+            grund.append(str(e))
+            break
+        except Exception as e:   # noqa: BLE001 -- was schon gemessen ist, bleibt
+            st = 'FEHLER: %s' % (str(e) or type(e).__name__)[:120]
+            break
+        if tot and (i == 1 or 'netz' in tot):
+            grund.append('%s: %s fehlt den ganzen Tag' % (t, ', '.join(tot)))
+            continue
+        neu += Z
+    if neu and schreiben:
+        os.makedirs(os.path.dirname(pf), exist_ok=True)
+        with open(pf + '.tmp', 'w', newline='') as fh:
+            w = csv.DictWriter(fh, nutzen.KOPF_ROH, extrasaction='ignore', restval=''); w.writeheader()
+            for z in sorted(alt + neu, key=lambda z: z['viertel'][:10]):
+                w.writerow(z)
+        os.replace(pf + '.tmp', pf)
+    T = nutzen.ordnen(alt + neu); L = nutzen.rechnen({d: T[d] for d in list(T)[-1:]})
+    return {'wert': None, 'n': len(T), 'neu': len(neu), 'status': st if st != 'OK' or T else 'ZU WENIG: noch kein Tag',
+            'text': 'Stromkosten: %d Tage%s%s' % (len(T), ''.join(' . %s %.2f EUR' % (x['d'], x['ist']) for x in L), ''.join(' . ' + g for g in grund))}
+
+
 # ---------------- V23 RAUM_TAU_V1: Zeitkonstante des Wohnhauses aus Naechten ohne Waerme ----------------
 # 19.10.2026 (Betreiber B: Holz-Ueberbrueckung aus der Raum-Vorschau, Verteiler RAUM_VORSCHAU_V1). Je Nacht 19 -> 08 Uhr die laengste
 # Strecke, in der der Dreiklang zu jeder vollen Stunde unter puffer_max_kwh lag (der Hauskreis liefert kaum), mind. min_h Stunden;
@@ -3118,8 +3505,8 @@ def _aus(teil):
 
 
 def _gut(s):
-    """LERNER_DING_V1: ein Status, der nichts meldet -- OK oder ein Lerner ohne sein Ding ('AUS: ohne ...'). Rein."""
-    return str(s).startswith('OK') or str(s).startswith('AUS: ohne ')
+    """LERNER_DING_V1: ein Status, der nichts meldet -- OK, ein Lerner ohne sein Ding ('AUS: ohne ...') oder von Hand angehalten (LERN_AUS_V1). Rein."""
+    return str(s).startswith('OK') or str(s).startswith('AUS: ohne ') or str(s) == lernregel.AUS_STATUS
 
 
 # ---------------- Lauf ----------------
@@ -3162,6 +3549,26 @@ def _vorlage_setzen(ha):
             continue   # ohne Rechner kein Ersatz: wie vorher
         _VORLAGE_ERSATZ[e] = (eq, txt)
     return [t for _, t in _VORLAGE_ERSATZ.values()]
+
+
+def js_schreiben(doc):
+    with open(JS + '.tmp', 'w') as fh:
+        json.dump(doc, fh)
+    os.replace(JS + '.tmp', JS)
+
+
+def zeugnis_kosten(m, jetzt, schreiben, still):
+    """V44 ZEUGNIS_V1 (Leser: lernkarte.py, heizlerner.py ueber basis/zeugnis.py) und KOSTEN_V1 (Leser: motor.py ueber basis/nutzen.py) -> (zeugnis, kosten). Nur Anzeige: laufen
+    zuletzt, wenn die Lernwerte schon geschrieben sind. Beide lesen dieselben Zaehler, geholt wird einmal, mit gemeinsamer Frist. Wirft nie."""
+    m.zg_verlauf, m.zg_frist, m.ha.zeit_s = {}, time.monotonic() + ZG['zeit_s'], KO['dazu_s']
+    out = []
+    for f, text in ((param_zeugnis, 'Plan gegen Zaehler nicht gemessen'), (param_kosten, 'Stromkosten nicht gemessen')):
+        try:
+            out.append(f(m, jetzt, schreiben, still))
+        except Exception as e:   # noqa: BLE001
+            out.append({'wert': None, 'status': 'FEHLER: %s' % str(e)[:120], 'n': 0, 'text': text})
+    m.zg_verlauf, m.ha.zeit_s = {}, HA.zeit_s   # Platz frei
+    return tuple(out)
 
 
 def lauf(schreiben, still):
@@ -3268,7 +3675,7 @@ def lauf(schreiben, still):
         teile.append(('urlaub', ur_['status']))
     if str(pz['status']).startswith('FEHLER'):   # V3: ZU WENIG ist kein Befund, nur ein Rechenfehler zaehlt
         teile.append(('platz_faktor', pz['status']))
-    for n_, r_ in (('k_steh_kwh_h_k', hv), ('hk_haus_nacht_kwh_h', hh), ('guetegrad', gu), ('ng_kreis_kwh_h', ngk), ('haus_kw_k', hkw), ('raum_tau_h', rtau), ('heizbedarf', hbr)):   # V4/V5/V9/V20: nur ein Rechenfehler zaehlt
+    for n_, r_ in (('k_steh_kwh_h_k', hv), ('hk_haus_nacht_kwh_h', hh), ('guetegrad', gu), ('ng_kreis_kwh_h', ngk), ('haus_kw_k', hkw), ('raum_tau_h', rtau), ('heizbedarf', hbr)):   # V4/V5/V9, sein Fehler steht in seinem Status und auf der Seite/V20: nur ein Rechenfehler zaehlt
         if str(r_['status']).startswith('FEHLER'):
             teile.append((n_, r_['status']))
     teile.append(('puffer_morgen', pmo['status']))   # V19: PRUEFEN und FEHLER zaehlen
@@ -3278,6 +3685,7 @@ def lauf(schreiben, still):
     par = {'entlade_faktor': ef}; par.update(sp); par['platz_faktor'] = pz; par['k_steh_kwh_h_k'] = hv; par['hk_haus_nacht_kwh_h'] = hh; par['haushalt'] = hs; par['profile'] = pf; par['haushalt_abw_kwh'] = nh; par['guetegrad'] = gu; par['ng_kreis_kwh_h'] = ngk; par['puffer_morgen'] = pmo; par['haus_kw_k'] = hkw; par['raum_tau_h'] = rtau; par['last_nachlauf'] = nl; par['buchung'] = {k: bu.get(k) for k in ('n', 'neu', 'status', 'text')}; par['urlaub'] = {k: ur_.get(k) for k in ('n', 'neu', 'status', 'text')}
     if not hbr['status'].startswith('AUS'):   # HEIZ_ROH_V1: am Referenzstandort bleibt parameter.json wie V42
         par['heizbedarf'] = hbr
+    lernen_anhalten(par)
     doc = {'version': VERSION, 'stand': jetzt.isoformat(timespec='seconds'), 'status': gesamt,
            'parameter': par, 'nachtbilanz': nb, 'laufbilanz': lb, 'ausnahmen_ns': AUSNAHME['ns']}   # LERN_AUSNAHME_V1
     if _ov:   # VORLAGE_ERSATZ_MO_V1
@@ -3306,10 +3714,7 @@ def lauf(schreiben, still):
         print('  urlaub:         %s . %s' % (ur_['status'], ur_.get('text')))
     if schreiben:
         sw = lambda n: sp[n].get('wert') if str(sp[n]['status']).startswith('OK') else None
-        os.makedirs(DIR, exist_ok=True); tmp = JS + '.tmp'
-        with open(tmp, 'w') as fh:
-            json.dump(doc, fh)
-        os.replace(tmp, JS)
+        os.makedirs(DIR, exist_ok=True); js_schreiben(doc)
         try:
             sensor_melden(ha, '/api/states/' + _rolle('aus.modell'), {'state': gesamt[:250], 'attributes': {
                 'friendly_name': 'Modell (Messen und Lernen)', 'icon': 'mdi:chart-bell-curve', 'version': VERSION, 'stand': doc['stand'],
@@ -3339,6 +3744,14 @@ def lauf(schreiben, still):
             print('HINWEIS: sensor.modell nicht gesetzt: %s' % e, file=sys.stderr)
             if meldet():   # MELDEN_APP_V1: meldet die App, ist ein gescheiterter POST rc 1 (main) -- nie still
                 MELDEN_FEHL.append(str(e)[:200])   # MELDEN_APP_V1
+    zgn, kos = zeugnis_kosten(m, jetzt, schreiben, still)   # zuletzt: haengt HA hier, sind die Lernwerte des Tages schon geschrieben
+    par['zeugnis'] = zgn
+    par['kosten'] = kos
+    if not still:
+        print('  zeugnis:        %s . %s' % (zgn['status'], zgn.get('text')))
+        print('  kosten:         %s . %s' % (kos['status'], kos.get('text')))
+    if schreiben:
+        js_schreiben(doc)
     return doc
 
 
@@ -4699,6 +5112,150 @@ def _selftest_kern():
             HB['zeit_s'] = hz_
     finally:
         G_['hb_da'], G_['_ohne_platz'], G_['hb_quelle'], G_['hb_aus'] = alt_; shutil.rmtree(td43, ignore_errors=True)
+    # ---- V44 ZEUGNIS_V1 ----
+    za4, zb4 = zeit_(0), zeit_(24)
+    l4 = zg_leistung(lp_((0, '1000'), (0.5, '-500'), (1, 'unavailable'), (1.05, '40'), (3, '60'), (4, 'x'), (4.5, '1')), 1.0, za4, zb4)
+    check('zeugnis: Bezug und Einspeisung getrennt, 3 min tot zaehlt noch, 30 min nicht', l4[0] == (0.5, 0.25) and abs(l4[1][0] - 0.038) < 1e-9 and l4[2] == (0.04, 0.0) and l4[3] == (0.06, 0.0) and l4[4] is None and len(l4) == 24, l4[:6])
+    check('zeugnis: ein Zaehler, der im Betrieb zwei Stunden exakt steht, haengt; ein Auto darf das', zg_leistung(lp_((0, '700')), 1.0, za4, zb4) == [None] * 24 and zg_leistung(lp_((0, '700')), 1.0, za4, zb4, False)[23] == (0.7, 0.0) and zg_leistung([], 1.0, za4, zb4) == [None] * 24)
+    check('zeugnis: Tag der Umstellung hat 25 Stunden', len(zg_leistung(lp_((0, '1')), 1.0, wand(dt.date(2026, 10, 25), 0), wand(dt.date(2026, 10, 26), 0))) == 25)
+    td44 = tempfile.mkdtemp(); alt44 = (G_['hb_da'], G_['_ohne_platz'], G_['zg_quellen'], basis_anlage.dinge, basis_anlage.hat_platz)
+    import grundlast as _gl; alt_gl = _gl.standort_lesen
+    try:
+        vt_ = os.path.join(td44, 'verteiler'); os.makedirs(vt_)
+        def pl4_(name_, ab_, n_v, **k_):
+            z_ = [(ab_ + dt.timedelta(minutes=15 * i_)).isoformat() for i_ in range(n_v)]
+            r_ = dict({'pv': [0.45] * n_v, 'haushalt': [0.15] * n_v, 'live': [0.05] * n_v, 'wp_el': [0.2] * n_v, 'netz': [0.0] * n_v, 'export': [0.1] * n_v}, **k_)
+            json.dump({'zeiten': z_, 'reihen': r_, 'attr': {'pv_faktor': {'wert': 0.9}}}, open(os.path.join(vt_, 'plan_%s.json' % name_), 'w'))
+        pl4_('20261011_0006', za4, 200, auto=[0.5] * 200); pl4_('20261011_0021', za4 + dt.timedelta(minutes=15), 200, pv=[9.0] * 200); pl4_('20261010_2351', za4, 200, pv=[8.0] * 200)
+        n4, p4_ = zg_plan(za4.date(), vt_)
+        check('zeugnis: der erste Plan des Tages, PV mit und ohne Faktor, ohne Zuschlag von jetzt', n4 == '20261011_0006' and {k_: round(v_, 3) for k_, v_ in p4_[int(za4.timestamp())].items()} == {'pv_roh': 2.0, 'pv_plan': 1.8, 'haus_plan': 0.4, 'wp_plan': 0.8, 'bezug_plan': 0.0, 'einsp_plan': 0.4, 'auto_plan': 2.0}, p4_[int(za4.timestamp())])
+        check('zeugnis: ohne Plan dieses Tages nichts', zg_plan(dt.date(2026, 10, 12), vt_) == (None, {}) and zg_plaene(dt.date(2026, 10, 20), vt_, td44, False) == {})
+        pl4_('20261012_0021', zeit_(24.25), 96)
+        check('zeugnis: beginnt der Plan 00:15, fehlt die erste Stunde', int(zb4.timestamp()) not in zg_plan(dt.date(2026, 10, 12), vt_)[1] and int(zeit_(25).timestamp()) in zg_plan(dt.date(2026, 10, 12), vt_)[1])
+        w4_ = lambda x_: [(h_, str(x_ + h_ % 2)) for h_ in range(24)]   # bewegt sich jede Stunde
+        E4 = {'netz': ('W', [(h_, '-300' if h_ % 2 else '-301') for h_ in range(24)]), 'pv': ('kW', [(h_, '1.5' if h_ % 2 else '1.501') for h_ in range(24)]), 'haus': ('kW', [(h_, '0.4' if h_ % 2 else '0.401') for h_ in range(24)]), 'bat': ('W', [(h_, '-200' if h_ % 2 else '-201') for h_ in range(24)]),
+              'wp1': ('W', [(0, '-300')]), 'wp2': ('W', [(0, '200')]), 'auto': ('kW', [(0, '0'), (1, '11'), (3, '0')]), 'stab': ('W', [(0, '-3'), (12, '500'), (13, '0')]), 'bad': ('W', [(0, '100')]), 'd2': ('W', [(0, '50'), (12, '-400')]), 'ac': ('W', [(0, '0'), (20, '300')]),
+              'soc': ('%', [(0, '40'), (12, '99')]), 'fremd': ('bar', [(0, '1')])}
+        class _HA44(_HA43):
+            ein_ = E4
+        class _M44:
+            ha = _HA44()
+        P4_ = {'netz', 'pv', 'hausakku', 'waermepumpe', 'auto', 'heizstab', 'zusatzakku', 'pv_zusatzakku'}
+        S4_ = {'netz': 'netz', 'pv': 'pv', 'akku_aus': None, 'akku_ein': None, 'akku_netto': 'bat', 'wp_phasen': ['wp1', 'wp2'], 'abzug': [('wp.el_w', ['wp1', 'wp2'], 1.0), ('heizstab.w', 'stab', 1.0), ('auto.w', 'auto', 1000.0), ('verbraucher bad', 'bad', 1.0)]}
+        D4_ = [{'platz': 'hausakku', 'rollen': {}}, {'platz': 'auto', 'rollen': {}}, {'platz': 'zusatzakku', 'rollen': {'netto_w': 'd2', 'ac_in_w': 'ac'}}]
+        G_['hb_da'] = {'haus.grundlast_kw': 'haus', 'akku.soc': 'soc'}.get; G_['_ohne_platz'] = lambda p_: p_ not in P4_
+        _gl.standort_lesen = lambda: S4_; basis_anlage.dinge = lambda art=None: D4_; basis_anlage.hat_platz = lambda p_: p_ in P4_
+        t4_ = lambda i_, **k_: {a_: v_ for a_, v_ in zg_tag(_M44(), za4.date(), zg_quellen(), zg_plan(za4.date(), vt_))[0][i_].items() if a_.endswith('_ist')}
+        z4 = t4_(1)
+        check('zeugnis: eine Stunde mit allem', {k_: (round(v_, 3) if v_ != '' else '') for k_, v_ in z4.items()} == {'soc_ist': 40.0, 'pv_ist': 1.45, 'haus_ist': 0.4, 'wp_ist': 0.5, 'bezug_ist': 0.0, 'einsp_ist': 0.3, 'laden_ist': 0.2, 'entladen_ist': 0.0, 'auto_ist': 11.0, 'stab_ist': 0.1, 'zusatz_ist': 0.05}, z4)
+        z4 = t4_(21); check('zeugnis: der Zusatzakku laedt aus eigener PV, nur sein Netzanschluss zaehlt', (z4['zusatz_ist'], z4['pv_ist'], z4['soc_ist'], t4_(12)['stab_ist']) == (-0.3, 1.5, 99.0, 0.6), z4)
+        P4_.discard('pv_zusatzakku'); check('zeugnis: ohne eigene PV zaehlt sein Laden ganz', (t4_(21)['zusatz_ist'], t4_(1)['pv_ist']) == (-0.4, 1.5)); P4_.add('pv_zusatzakku')
+        D4_.append({'platz': None, 'rollen': {'soc': 'x'}}); S4_['abzug'] = [x_ for x_ in S4_['abzug'] if x_[0] != 'heizstab.w']; S4_['wp_phasen'] = None; S4_['netz'] = 'fremd'
+        z4 = t4_(5); check('zeugnis: was es gibt, aber niemand misst, bleibt leer', [z4[k_] for k_ in ('zusatz_ist', 'stab_ist', 'wp_ist', 'bezug_ist', 'einsp_ist')] == [''] * 5 and z4['laden_ist'] == 0.2, z4)
+        del D4_[2:]; P4_.clear(); P4_.update({'netz', 'pv'}); S4_.update(abzug=[], akku_netto=None, netz='netz')
+        z4 = t4_(5); check('zeugnis: was es nicht gibt, ist null', [z4[k_] for k_ in ('zusatz_ist', 'stab_ist', 'wp_ist', 'auto_ist', 'laden_ist', 'entladen_ist', 'soc_ist')] == [0.0] * 6 + [''], z4)
+        j4_ = zeit_(24 + 9.4); r4 = param_zeugnis(_M44(), j4_, True, True, dirpfad=td44, verzeichnis=vt_); L4 = lese_csv(os.path.join(td44, 'zeugnis.csv'))
+        check('zeugnis: Lauf schreibt den Tag, ein zweiter nichts', (r4['neu'], r4['n'], r4['status'], len(L4), list(L4[0]) == zeugnis.KOPF_ROH) == (24, 1, 'OK', 24, True) and param_zeugnis(_M44(), j4_, True, True, dirpfad=td44, verzeichnis=vt_)['neu'] == 0, r4)
+        T4 = zeugnis.ordnen([dict(z_, einsp_dort='3') for z_ in L4])   # hier speist das Haus den ganzen Tag gleich viel ein; das saehe sonst wie eine Einspeisegrenze aus
+        d4 = zeugnis.tag_d(T4['2026-10-11'], (1.0, 9.0, True))
+        check('zeugnis: gemessener Bedarf gegen Plan ohne Sonnen-Faktor', abs(d4 - 24 * ((-0.3 - 0.0) - (0.4 + 0.8 - 2.0))) < 0.1, d4)
+        # die Obergrenzen: eine halbe Stunde an 800 W, dann 500 W; ein Akku, der gleichmaessig laedt
+        check('zeugnis: hoechste Einspeisung und wie lange sie dort steht', zg_spitze(lp_((0, '-800'), (0.5, '-500'), (1, '300'), (2, 'x'), (3, '-810'), (3.25, '-800')), 1.0, za4, zb4, -1.0)[:4] == [(0.8, 6), (0.0, 0), None, (0.81, 12)]
+              and [L4[1][k_] for k_ in ('einsp_spitze', 'einsp_dort', 'laden_dort')] == ['0.3', '12', ''], L4[1])
+        P4_.add('hausakku'); S4_['akku_netto'] = 'bat'; z4 = zg_tag(_M44(), za4.date(), zg_quellen(), zg_plan(za4.date(), vt_))[0][5]
+        check('zeugnis: der Akku laedt mit 200 W, zwoelf Proben gleich', (z4['laden_dort'], z4['laden_ist']) == (12, 0.2), z4); P4_.discard('hausakku'); S4_['akku_netto'] = None
+        check('zeugnis: 0,1 kW mit einer Nachkommastelle steht nachts lange gleich und haengt doch nicht', zg_leistung(lp_((0, '0.1')), 1000.0, za4, zb4)[5] == (0.1, 0.0) and zg_leistung(lp_((0, '0.10')), 1000.0, za4, zb4)[5] is None)
+        # HA schweigt, ist langsam oder faellt aus: der Tag wartet auf morgen, auch wenn der Verteiler den Plan dann schon geloescht hat
+        td45 = os.path.join(td44, 'b'); lauf_ = lambda M_, j_, v_: param_zeugnis(M_, j_, True, True, dirpfad=td45, verzeichnis=v_)
+        echt_, zs_ = E4['netz'], ZG['zeit_s']; E4['netz'] = ('W', [])
+        r5 = lauf_(_M44(), j4_, vt_); E4['netz'] = echt_
+        check('zeugnis: der Netzzaehler fehlt den ganzen Tag -> der Tag wartet, der Grund steht da', r5['neu'] == 0 and r5['n'] == 0 and 'netz fehlt den ganzen Tag' in r5['text'], r5)
+        ZG['zeit_s'] = -1; r5 = lauf_(_M44(), j4_, vt_); ZG['zeit_s'] = zs_
+        check('zeugnis: HA zu langsam -> kein Fehler, der Tag wartet', r5['neu'] == 0 and 'zu langsam' in r5['text'] and not r5['status'].startswith('FEHLER'), r5)
+        class _M45:
+            class ha:
+                @staticmethod
+                def get(p_):
+                    raise OSError('timed out')
+        r5 = lauf_(_M45(), j4_, vt_); check('zeugnis: HA faellt aus -> FEHLER im Status, wirft nicht', r5['status'] == 'FEHLER: timed out' and r5['neu'] == 0, r5)
+        r5 = lauf_(_M44(), j4_ + dt.timedelta(days=1), os.path.join(td44, 'leer')); check('zeugnis: am naechsten Tag nachgeholt, mit dem gemerkten Plan', r5['neu'] == 24 and [z_['stunde'][:10] for z_ in lese_csv(os.path.join(td45, 'zeugnis.csv'))] == ['2026-10-11'] * 24, r5)
+        E4['netz'] = ('W', []); E4['pv'] = ('kW', []); E4['haus'] = ('kW', []); os.remove(os.path.join(td45, 'zeugnis.csv'))
+        r5 = lauf_(_M44(), j4_ + dt.timedelta(days=1), vt_); check('zeugnis: ein Tag ganz ohne Zaehler wird nie abgelegt', r5['neu'] == 0 and not os.path.exists(os.path.join(td45, 'zeugnis.csv')), r5)
+        E4['netz'] = echt_; r5 = lauf_(_M44(), j4_ + dt.timedelta(days=1), vt_); check('zeugnis: fehlt am letzten Tag nur ein Teil, zaehlt der Rest', r5['neu'] == 24 and lese_csv(os.path.join(td45, 'zeugnis.csv'))[0]['pv_ist'] == '', r5)
+        open(os.path.join(td45, 'zeugnis.csv'), 'wb').write(b'stunde,plan\n' + b'9' * 200000); r5 = lauf_(_M44(), j4_ + dt.timedelta(days=1), vt_); check('zeugnis: eine unlesbare Datei wird neu angelegt', r5['status'] == 'OK' and len(lese_csv(os.path.join(td45, 'zeugnis.csv'))) == 24, r5)
+        open(os.path.join(td45, 'zeugnis_plan.json'), 'w').write('[1]'); check('zeugnis: kaputter Plan-Merker wird neu geschrieben', list(zg_plaene(dt.date(2026, 10, 12), vt_, td45)) == ['2026-10-12', '2026-10-11'])
+        r4 = param_zeugnis(_M44(), j4_ + dt.timedelta(days=zeugnis.TAGE_MAX + 1), True, True, dirpfad=td44, verzeichnis=vt_)
+        check('zeugnis: alte Tage zaehlen nicht mehr', r4['n'] == 0 and r4['status'].startswith('ZU WENIG'), r4)
+        ZEUGNIS_ = G_['ZEUGNIS']; G_['ZEUGNIS'] = False
+        check('zeugnis: Schalter aus', param_zeugnis(None, j4_, True, True)['status'].startswith('AUS')); G_['ZEUGNIS'] = ZEUGNIS_
+        # ---- V44 KOSTEN_V1 ---- derselbe Tag, je Viertelstunde, mit Preis
+        check('kosten: Verguetung aus dem Satz des Plans', [ko_verguetung(x_) for x_ in ('Helfer 0.1050 EUR/kWh', 'Kennwert einspeisung_ct_kwh 8 ct/kWh (Angabe des Standorts, Helfer fehlt)', 'RUECKFALL 0.105 EUR/kWh (Helfer: 404)', None, 'x')] == [[10.5, 0], [8.0, 0], [10.5, 1], [None, 0], [None, 0]])
+        v5 = zg_leistung(lp_((0, '1000'), (0.5, '-500'), (1, 'x'), (1.02, '40'), (2, 'x'), (2.1, '40')), 1.0, za4, zb4, True, 900.0)
+        check('kosten: Viertelstunden, 72 s tot zaehlt noch, 6 min nicht', len(v5) == 96 and v5[:3] == [(0.25, 0.0), (0.25, 0.0), (0.0, 0.125)] and v5[4] is not None and v5[8] is None and v5[9] is not None, v5[:10])
+        vk_ = os.path.join(td44, 'kosten'); os.makedirs(vk_); tk_ = os.path.join(td44, 'k')
+        def pk_(name_, ab_, ct_, q_='heute', n_v=192, ve_='Helfer 0.1000 EUR/kWh'):
+            json.dump({'zeiten': [(ab_ + dt.timedelta(minutes=15 * i_)).isoformat() for i_ in range(n_v)], 'preis_ct': [ct_] * n_v, 'preis_quelle': [q_] * n_v, 'attr': {'einspeisung_quelle': ve_}}, open(os.path.join(vk_, 'plan_%s.json' % name_), 'w'))
+        pk_('20261010_2352', za4 - dt.timedelta(minutes=15), 20.0, 'morgen'); pk_('20261011_0007', za4 + dt.timedelta(minutes=15), 30.0); pk_('20261012_0007', zb4, 99.0, 'prognose')
+        PR_ = ko_preise(dt.date(2026, 10, 12), vk_, tk_); p5 = PR_.get('2026-10-11') or {}
+        check('kosten: der Preis des Tages, die erste Viertelstunde aus dem Plan des Vortags, eine Vorhersage ist kein Preis', {k_: len(v_) for k_, v_ in PR_.items()} == {'2026-10-10': 1, '2026-10-11': 96, '2026-10-12': 96} and 99.0 not in [v_[0] for v_ in PR_['2026-10-12'].values()], {k_: len(v_) for k_, v_ in PR_.items()})
+        check('kosten: 96 Viertelstunden mit Preis und Verguetung', len(p5) == 96 and p5[int(za4.timestamp())] == [20.0, 10.0, 0] and p5[int(za4.timestamp()) + 900] == [30.0, 10.0, 0])
+        check('kosten: die Preise werden gemerkt, der Verteiler darf seine Plaene loeschen', ko_preise(dt.date(2026, 10, 12), os.path.join(td44, 'leer'), tk_) == PR_)
+        z0_ = int(za4.timestamp()); bo_ = {'attributes': {'reihe': [[(za4 + dt.timedelta(hours=h_)).isoformat(), (za4 + dt.timedelta(hours=h_ + 1)).isoformat(), -1.0 if h_ == 12 else 5.0] for h_ in range(24)]}}
+        class _M47:
+            def __init__(self, x_): self.ha, self.x = self, x_
+            def get(self, p_):
+                if self.x is None or p_ != '/api/states/sensor.es_boersenpreis': raise RuntimeError('404')
+                return self.x
+        echt_kw_ = basis_anlage.kennwert; kw_ = {'einspeisung_null_negativ': 1.0}; basis_anlage.kennwert = lambda platz_, name_: kw_.get(name_) if platz_ == 'netz' else echt_kw_(platz_, name_)
+        try:
+            n1_, n2_ = ko_null(_M47(bo_)), ko_null(_M47(None)); kw_.clear(); n3_ = ko_null(_M47(bo_))
+        finally:
+            basis_anlage.kennwert = echt_kw_
+        check('kosten: negativer Boersenpreis -> diese Viertel ohne Verguetung, nur mit der Angabe des Standorts', n1_ == {z0_ + 12 * 3600 + 900 * i_ for i_ in range(4)} and n2_ == n3_ == set(), (len(n1_), n2_, n3_))
+        tk2_ = os.path.join(td44, 'k2'); p6 = ko_preise(dt.date(2026, 10, 12), vk_, tk2_, null=n1_)['2026-10-11']; p7 = ko_preise(dt.date(2026, 10, 12), vk_, tk2_)['2026-10-11']
+        check('kosten: dort 0 ct, gemerkt fuer morgen, der Preis bleibt', p6 == p7 and p6[z0_ + 12 * 3600] == [30.0, 0.0, 0] and p6[z0_ + 13 * 3600] == [30.0, 10.0, 0] and sum(1 for v_ in p6.values() if v_[1] == 0.0) == 4, p6.get(z0_ + 12 * 3600))
+        check('kosten: gestellt gilt am Tag selbst und zwei Tage danach', [ko_stellt(x_, za4.date()) for x_ in ('{"hausakku": ["2026-10-11"], "waermepumpe": ["2026-10-09"]}', '{"hausakku": ["2026-10-08", "2026-10-12"]}', None, '[1', '{"hausakku": 3}')] == ['AW', '', '', '', ''])
+        P4_.update({'hausakku', 'waermepumpe'}); S4_.update(akku_netto='bat', wp_phasen=['wp1', 'wp2'])
+        E4['netz'] = ('W', [(h_, '-300' if h_ % 2 else '801') for h_ in range(24)]); st_ = '{"hausakku": ["2026-10-11"]}'
+        k5 = lambda M_, j_, **k_: param_kosten(M_, j_, True, True, dirpfad=tk_, verzeichnis=vk_, stellt=st_)
+        E4['wp1'] = ('W', []); r5 = k5(_M44(), j4_); E4['wp1'] = ('W', [(0, '-300')])
+        check('kosten: ein Zaehler fehlt den ganzen Tag -> der Tag wartet', r5['neu'] == 0 and 'wp fehlt den ganzen Tag' in r5['text'], r5)
+        r5 = k5(_M44(), j4_); L5 = lese_csv(os.path.join(tk_, 'kosten.csv')) if r5['neu'] else [{}] * 5
+        check('kosten: Lauf schreibt den Tag, ein zweiter nichts', (r5['neu'], r5['n'], r5['status'], list(L5[0]) == nutzen.KOPF_ROH) == (96, 1, 'OK', True) and k5(_M44(), j4_)['neu'] == 0, r5)
+        check('kosten: eine Viertelstunde mit allem', L5[0] == {'viertel': '2026-10-11T00:00+02:00', 'preis_ct': '20.0', 'verg_ct': '10.0', 'bezug': '0.2003', 'einsp': '0.0', 'laden': '0.0503', 'entladen': '0.0', 'wp': '0.125', 'pv': '', 'geregelt': '0', 'soc': '40.0', 'verg_ang': '', 'stellt': 'A'}
+              and (L5[4]['bezug'], L5[4]['einsp'], L5[4]['preis_ct']) == ('0.0', '0.075', '30.0'), (L5[0], L5[4]))
+        gr_ = [ko_tag(_M44(), za4.date(), dict(zg_quellen(), zusatz=x_), p5)[0][0]['geregelt'] for x_ in ([{'e': 'wp1', 'art': 'netto', 'steht': False}], None)]
+        check('kosten: was ein zweiter Akku nimmt oder gibt, zaehlt als geregelt; ohne Messung leer', gr_ == [0.075, ''], gr_)
+        g5 = nutzen.rechnen(nutzen.ordnen(L5)); i5 = 12 * (0.801 * 0.30 - 0.3 * 0.10) - 0.20025 * 0.10
+        check('kosten: gemessen, was der Tag gekostet hat; der Akku ist zu wenig bewegt fuer einen Vergleich', len(g5) == 1 and abs(g5[0]['ist'] - i5) < 0.002 and g5[0]['ohne'] is None, (g5, i5))
+        E4['netz'] = ('W', []); os.remove(os.path.join(tk_, 'kosten.csv')); r5 = k5(_M44(), j4_ + dt.timedelta(days=1))
+        check('kosten: ohne Netzzaehler nie ein Tag', r5['neu'] == 0 and not os.path.exists(os.path.join(tk_, 'kosten.csv')) and 'netz fehlt' in r5['text'], r5)
+        E4['netz'] = echt_; r5 = k5(_M45(), j4_); check('kosten: HA faellt aus -> FEHLER im Status, wirft nicht', r5['status'] == 'FEHLER: timed out', r5)
+        r5 = k5(_M44(), j4_ + dt.timedelta(days=9)); check('kosten: ohne Preis kein Tag, der Grund steht da', r5['neu'] == 0 and 'kein Preis bekannt' in r5['text'] and r5['status'].startswith('ZU WENIG'), r5)
+        class _Z44:   # zaehlt die Abfragen
+            def __init__(self): self.n = 0
+            def get(self, p_): self.n += 1; return _HA44().get(p_)
+        class _M46:
+            def __init__(self): self.ha, self.zg_verlauf = _Z44(), {}
+        mz_ = _M46(); zg_tag(mz_, za4.date(), zg_quellen(), zg_plan(za4.date(), vt_)); nz_ = mz_.ha.n; r5 = ko_tag(mz_, za4.date(), zg_quellen(), p5)
+        check('kosten: was das Zeugnis geholt hat, holt niemand noch einmal', nz_ > 5 and mz_.ha.n == nz_ and r5 == ko_tag(_M44(), za4.date(), zg_quellen(), p5), (nz_, mz_.ha.n))
+        mz_ = _M46(); mz_.zg_frist = time.monotonic() - KO['dazu_s'] - 1; os.remove(os.path.join(tk_, 'kosten.csv')) if os.path.exists(os.path.join(tk_, 'kosten.csv')) else None; r5 = k5(mz_, j4_)
+        check('kosten: die Frist gilt fuer Zeugnis und Kosten zusammen', r5['neu'] == 0 and mz_.ha.n == 0 and 'zu langsam' in r5['text'], (r5, mz_.ha.n))
+        mz_ = _M46(); H_ = ZgHoler(mz_, za4, zb4, time.monotonic() + 7.0); H_.hole('wp1'); t7_ = mz_.ha.zeit_s; H_.frist += 1000.0; H_.zahlen('bat')
+        check('kosten: eine einzelne Abfrage haengt hoechstens so lange, wie die Frist noch laeuft', 5.0 < t7_ <= 7.0 and mz_.ha.zeit_s == HA.zeit_s == 120.0, (t7_, mz_.ha.zeit_s))
+        import inspect
+        q_ = inspect.getsource(lauf); check('kosten: Zeugnis und Kosten laufen, wenn die Lernwerte geschrieben und gemeldet sind', 0 < q_.index('js_schreiben(doc)') < q_.index('sensor_melden(') < q_.index('zeugnis_kosten(m, jetzt') < q_.rindex('js_schreiben(doc)'))
+        zk_ = {k_: G_[k_] for k_ in ('param_zeugnis', 'param_kosten')}; G_['param_zeugnis'] = lambda *a_: 1 / 0; G_['param_kosten'] = lambda *a_: {'status': 'OK'}
+        try:
+            mz_ = _M46(); mz_.ha.zeit_s = 3.0; r5 = zeugnis_kosten(mz_, j4_, False, True)
+        finally:
+            G_.update(zk_)
+        check('kosten: scheitert das eine, laeuft das andere, danach gilt wieder die normale Zeitgrenze', r5[0]['status'].startswith('FEHLER') and r5[1] == {'status': 'OK'} and mz_.ha.zeit_s == 120.0, r5)
+        KOSTEN_ = G_['KOSTEN']; G_['KOSTEN'] = False
+        check('kosten: Schalter aus', param_kosten(None, j4_, True, True)['status'].startswith('AUS')); G_['KOSTEN'] = KOSTEN_
+    finally:
+        G_['hb_da'], G_['_ohne_platz'], G_['zg_quellen'], basis_anlage.dinge, basis_anlage.hat_platz = alt44; _gl.standort_lesen = alt_gl
+        shutil.rmtree(td44, ignore_errors=True)
     zz21 = [dict(z21, datum='2026-10-%02d' % d_) for d_ in range(1, 6)]
     check('tag: 5 gueltige Tage -> OK = Median, Grenzen wie V20', ergebnis(zz21, HT['grenzen'][0], HT['grenzen'][1], 'haus_kw_k')['status'] == 'OK')
     # ---- V21 PM_LEER_V1 ----
@@ -4833,6 +5390,12 @@ def _selftest_kern():
         check('ausnahme: ein Lauf am Tag zaehlt nicht fuer die Menge, bleibt aber der letzte', _g6['kwh'] == 1.0 and _g6['letztes'][:10] == '2026-12-06' and _g6['wochentag_w'] == geraet_modell(_ev6[:2], None)['wochentag_w'])
         check('ausnahme: Stand der Datei fuer die App', AUSNAHME['ns'] == os.lstat(_pa).st_mtime_ns)
         check('ausnahme: Geraet von Hand', geraet_pause('Ofen', _gs(1, [1, 2]), _j) == 'PAUSE: von Hand ausgenommen')
+        _pw = lambda: {'entlade_faktor': {'status': 'OK', 'wert': 0.8, 'n': 9}, 'satt_puffer_kwh': {'status': 'OK', 'wert': 150.0}, 'platz_faktor': {'status': 'ZU WENIG: 1', 'wert': None}, 'k_steh_kwh_h_k': {'status': 'OK', 'wert': 0.01}, 'haushalt': {'status': 'OK', 'geraete': {}}, 'heizbedarf': {'status': 'OK', 'wert': None}}
+        _an = lambda w_: (open(_pa, 'w').write(json.dumps({'fassung': 'LERN_AUSNAHME_V1', 'tage': {}, 'geraete': {}, 'werte': w_})), ausnahmen_setzen(_pa), lernen_anhalten(_pw()))[2]
+        check('lernen aus: einzeln, der Rest gilt weiter', _an({'akku': {'aus': {'um': 'x'}}}) == dict(_pw(), entlade_faktor={'status': 'AUS: von Hand angehalten', 'wert': None, 'gelernt': 0.8, 'n': 9}))
+        _al = _an({'alles': {'aus': {'um': 'x'}}})
+        check('lernen aus: alles, nur was der Plan als Lernwert liest', [_al[k_]['status'][:3] for k_ in ('entlade_faktor', 'satt_puffer_kwh', 'platz_faktor', 'k_steh_kwh_h_k', 'haushalt', 'heizbedarf')] == ['AUS', 'AUS', 'ZU ', 'OK', 'OK', 'OK'], _al)
+        check('lernen aus: zurueckgenommen gilt alles wieder', _an({'akku': {}, 'wp': 5}) == _pw() and _an([]) == _pw())
         open(_pa, 'w').write('{'); ausnahmen_setzen(_pa)
         check('ausnahme: kaputte Datei -> keine; zurueckgenommen zaehlt der Tag wieder', (AUSNAHME['tage'], AUSNAHME['geraete']) == (set(), set()) and ergebnis(_zf, 0.5, 1.0) == _w0)
     finally:

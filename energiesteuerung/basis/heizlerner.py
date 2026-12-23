@@ -20,9 +20,10 @@ import math
 import os
 
 try:
-    from basis import lernregel
+    from basis import lernregel, zeugnis
 except ImportError:
     import lernregel
+    import zeugnis
 
 FASSUNG = 'HEIZLERNER_V1'
 RAHMEN_FASSUNG = 'HEIZRAHMEN_V1'
@@ -33,7 +34,6 @@ GRADSTUNDEN = 84000.0     # 3500 Gradtage x 24 h, wie waermefelder.py (WF_ANGABE
 HEIZGRENZE_C = 15.0
 STUNDEN_MIN = 22          # so viele Stunden eines Tages muessen gemessen sein
 GRAD_MIN = 240.0          # Gradstunden: im Mittel 10 Grad unter 20; an milderen Tagen heizen Sonne und Bewohner so viel mit, dass der Wert zu klein kaeme
-NETZ_TOR = False          # niemand misst es bisher (lernregel.netz_tor braucht den Plan mit Startwerten je Tag). Solange gilt nichts von selbst, nur das Ja des Menschen
 RUHE_T = 45               # so viele Tage nach einem Ja kommt kein neuer Vorschlag
 FREMD_MIN = 60.0          # Minuten Solarthermie, ab denen ihre Waerme fehlt
 JE_K = (0.01, 5.0)        # kW/K, dieselben Grenzen wie VERLUST_MIN_KW_K, VERLUST_MAX_KW_K
@@ -245,14 +245,17 @@ def auswerten(heim, heute, rahmen=None):
     if R is None:
         return None
     A = _json(os.path.join(heim, AUSNAHME_REL)) or {}
-    w = (A.get('werte') if isinstance(A.get('werte'), dict) else {}).get('heizbedarf') or {}
+    A = A if A.get('fassung') == 'LERN_AUSNAHME_V1' else {}   # wie Verteiler, modell.py und Karte: eine fremde Fassung sagt nichts
+    W = A.get('werte') if isinstance(A.get('werte'), dict) else {}
+    w = W.get('heizbedarf') or {}
     T = tage(_csv(os.path.join(heim, ROH_REL)), R)
     aus = set(A.get('tage') or ()) | urlaub_tage(_csv(os.path.join(heim, URLAUB_REL)))
-    e = lernen(T, T[-1]['quelle'] if T else None, float(R['angabe']), heute, w.get('ja'), aus, tor=NETZ_TOR, ausgesetzt=w.get('ausgesetzt'),
+    tor = 'heizbedarf' in lernregel.VON_SELBST and zeugnis.tor(zeugnis.lesen(heim), aus, heute)['offen']   # sonst gilt nichts von selbst, nur das Ja des Menschen
+    e = lernen(T, T[-1]['quelle'] if T else None, float(R['angabe']), heute, w.get('ja'), aus, tor=tor, ausgesetzt=w.get('ausgesetzt'),
                cop=_z(R['rechnung'].get('cop')), geschaetzt=bool(R.get('geschaetzt')))
     e['geschaetzt'], e['cop'] = bool(R.get('geschaetzt')), None if e['quelle'] == 'waerme' else _z(R['rechnung'].get('cop'))
     e['letzter_grund'] = T[-1]['grund'] if T else None
-    if w.get('aus'):
+    if lernregel.lern_aus(W, 'heizbedarf'):
         e.update({'wert': e['start'], 'kwh_jahr': int(round(e['start'] * GRADSTUNDEN, -2)), 'zustand': 'aus', 'vorschlag': None, 'vorschlag_kwh_jahr': None})
     return e
 
@@ -320,8 +323,25 @@ def selbsttest():
         x = auswerten(H_, H); ck(x['zustand'] == 'tor_zu' and x['wert'] == 0.2 and x['vorschlag'] and len(x['faelle']) == 30, 'aus den Dateien %s' % {k: v for k, v in x.items() if k != 'faelle'})
         for w, soll in (({'aus': {'um': 'x'}}, ('aus', 0.2)), ({'ja': {'wert': 0.3, 'bei': 0.2, 'um': '2026-11-30T10:00'}}, ('startwert', 0.3)), ({'ausgesetzt': {'bis': None, 'grund': 'x'}}, ('ausgesetzt', 0.2))):
             with open(os.path.join(H_, AUSNAHME_REL), 'w') as f_:
-                json.dump({'werte': {'heizbedarf': w}}, f_)
+                json.dump({'fassung': 'LERN_AUSNAHME_V1', 'werte': {'heizbedarf': w}}, f_)
             x = auswerten(H_, H); ck(abs(x['wert'] - soll[1]) < 0.003 and x['zustand'] in (soll[0], 'lernt', 'tor_zu') and x['vorschlag'] is None, '%s -> %s %s' % (w, x['zustand'], x['wert']))
+        with open(os.path.join(H_, AUSNAHME_REL), 'w') as f_:
+            json.dump({'fassung': 'LERN_AUSNAHME_V1', 'werte': {'alles': {'aus': {'um': 'x'}}}}, f_)
+        ck(auswerten(H_, H)['zustand'] == 'aus', 'das ganze Lernen angehalten')
+        with open(os.path.join(H_, AUSNAHME_REL), 'w') as f_:
+            json.dump({'fassung': 'X', 'werte': {'alles': {'aus': {'um': 'x'}}}}, f_)
+        ck(auswerten(H_, H)['zustand'] == 'tor_zu', 'eine fremde Fassung haelt nichts an')
+        os.remove(os.path.join(H_, AUSNAHME_REL))
+        alt_ = (lernregel.VON_SELBST, zeugnis.tor)
+        try:   # von selbst nur mit beidem: die Richtung ist belegt UND der Netzzaehler zeigt, dass der Plan zu mutig war
+            soll = []
+            for vs in (frozenset(), frozenset({'heizbedarf'})):
+                for offen in (False, True):
+                    lernregel.VON_SELBST, zeugnis.tor = vs, lambda T_, aus_=(), heute_=None, offen=offen: {'offen': offen}
+                    soll.append(auswerten(H_, H)['zustand'])
+            ck(soll == ['tor_zu', 'tor_zu', 'tor_zu', 'gilt'], 'Tor und Freigabe %s' % soll)
+        finally:
+            lernregel.VON_SELBST, zeugnis.tor = alt_
         for kaputt in ('{', '[]', '{"fassung": "HEIZRAHMEN_V1", "angabe": "x"}'):
             with open(os.path.join(H_, RAHMEN_REL), 'w') as f_:
                 f_.write(kaputt)

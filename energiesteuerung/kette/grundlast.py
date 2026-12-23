@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: ascii -*-
-"""grundlast.py -- GRUNDLAST_V11 (22.12.2026, AKKU_FEHLT_V1: misst niemand Laden oder Entladen des Hausakkus, sagt der Status das; die Zahl ist dieselbe wie
+"""grundlast.py -- GRUNDLAST_V12 (22.12.2026, AKKU_FEHLT_V1: misst niemand Laden oder Entladen des Hausakkus, sagt der Status das; die Zahl ist dieselbe wie
 in V10); V10 (22.12.2026, WP_SCHAETZ_V1: hat die Waermepumpe keine Rolle wp.el_w, steckte sie im Lastprofil und der Plan rechnete ihren Strom
 noch einmal dazu; jetzt zieht die Grundlast genau das ab, was der Plan dazurechnet -- Abschnitt WP_SCHAETZ_V1); V9 (22.12.2026, DASHBOARD_SCHEMA_V1, AKKU_NETTO_V1: hat der Hausakku nicht beide eigenen Leistungen (entlade_w und lade_w), gilt auf
 Weg A die der Wallbox-Steuerung (akku.w_evcc, > 0 entlaedt) -- sonst zaehlte sein Laden als Verbrauch des Hauses und sein Entladen fehlte; gemessen an einem Haus
@@ -71,7 +71,7 @@ if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V11'   # AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V12'   # STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -225,8 +225,19 @@ def standort_lesen():
     return {'netz': ein('netz.w'), 'ac': li('pv.ac_w'), 'pv': ein('pv.w'), 'akku_aus': None if netto else aus, 'akku_ein': None if netto else rein, 'akku_netto': netto,
             'abzug': [x for x in ab if x[1]], 'sonne': 'sun.sun',
             'akku_fehlt': None if li('pv.ac_w') or netto or (aus and rein) or platz('hausakku') is not True else 'Entladen' if rein else 'Laden' if aus else 'Leistung',   # AKKU_FEHLT_V1
+            'schon': [x for _n, e, _f in ab if e for x in (e if isinstance(e, list) else [e])],   # STROMHEIZUNG_PLAN_V1
             'wp_schaetz': None if li('wp.el_w') else wp_schaetz_lesen(),   # WP_SCHAETZ_V1
             'wp_ding': platz('waermepumpe'), 'wp_phasen': li('wp.el_w'), 'wp_laeuft': ein('wp.verdichter')}   # V2
+
+
+def stromheizung_abzug(Z, schon, jetzt=None):
+    """STROMHEIZUNG_PLAN_V1 (22.12.2026, BAU_2026-12-88): [(Name, W oder None, wie)] je elektrischer Heizung im Plan: gemessen, sonst Nennleistung bei geschlossenem
+    Schalter. Ohne solches Geraet []. Wirft nie (dann bleibt der Strom in der Grundlast)."""
+    try:
+        from basis import stromheizung
+        return stromheizung.abzug(basis_anlage, Z, schon, os.path.expanduser('~'), jetzt)
+    except Exception:
+        return []
 
 
 def rechne(S, Z, jetzt=None):
@@ -284,6 +295,12 @@ def rechne(S, Z, jetzt=None):
                 abz += g_
                 teile['wp_geschaetzt_w'] = int(round(g_))
                 geschaetzt = 'Waermepumpe ohne Stromzaehler, geschaetzt %d W abgezogen' % round(g_)
+        heizt = stromheizung_abzug(Z, S.get('schon') or (), jetzt)   # STROMHEIZUNG_PLAN_V1: der Plan rechnet diese Heizungen selbst dazu
+        for name, v, _wie in heizt:
+            if v is None:
+                aus.append(name); continue
+            abz += v
+            je[name] = int(round(v))
         teile['abzug_w'] = round(abz)
         teile['abzug_je'] = je
         w = int(round(max(0.0, bus - abz)))

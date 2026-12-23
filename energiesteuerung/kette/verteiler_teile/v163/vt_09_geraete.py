@@ -1,3 +1,10 @@
+# ---------------- V163 (23.12.2026, doku BAU_2026-12-88 Teil A): STROMHEIZUNG_PLAN_V1 -- Infrarot, Nachtspeicher und Klimageraet im Plan ----------------
+# Ein Geraet mit Block waerme (Vorlagen nachtspeicher, stromheizung_raum, stromheizung_thermostat) bekommt sein Wort aus basis/stromheizung.py. Vor der Optimierung
+#   (stromheizung_einplanen, main) rechnet ein Vorlauf plane() ohne diese Geraete Ueberschuss und Preis; daraus waehlt jedes Geraet seine Viertel, und seine Last steht
+#   in E['zusatz_last'] -- Akku, Auto und Haushaltsgeraete planen damit. Dazu kommt sie nur, wenn die Grundlast das Geraet abzieht (gemessen oder am Schalter
+#   erkennbar), sonst steckt sie im gelernten Hausverbrauch. Stellt die App das Geraet nicht, traegt die Last, was es von selbst tut. Ohne Wetter oder bei
+#   einem Fehler: Stellweg FEHLER, der Treiber haelt den Grundzustand (Nachtspeicher an, Raum auf Soll). Ohne solches Geraet Byte fuer Byte wie V162.
+#   Rueckweg: sed -i 's/^_GT_STROMHEIZUNG = True/_GT_STROMHEIZUNG = False/' in diesem Teil.
 # ---------------- GELERNT_VOR_SCHAETZUNG_V1 (22.12.2026, doku BAU_2026-12-70; Nutzer: 'wird die Energie noch gelernt oder nicht?') ----------------
 # Ein Geraet einmal ohne Anmeldung im Popup (Miele meldet sich selbst an, Knopf) plant mit der gelernten Energie und Dauer (a['geraete'][Name], vt_05: aus den
 #   Laeufen am Zwischenstecker), nicht mehr mit der Schaetzung aus dem Assistenten (ziel.kwh, ziel.dauer_min). Ohne gelerntes Programm gilt die Schaetzung.
@@ -88,6 +95,7 @@ _GT_POPUP = True   # POPUP_PLAN_V1 (V153). Rueckweg: sed -i 's/^_GT_POPUP = True
 _GT_GELERNT = True   # GELERNT_VOR_SCHAETZUNG_V1
 _GT_FRIST_FELD = True   # FRIST_FELD_V1
 _GT_FRIST_REGEL = True   # FRIST_REGEL_V1: ziel.fertig_regeln. Rueckweg: sed -i 's/^_GT_FRIST_REGEL = True/_GT_FRIST_REGEL = False/' in diesem Teil
+_GT_STROMHEIZUNG = True   # STROMHEIZUNG_PLAN_V1
 _EINMAL_PLAN = True   # EINMAL_PLAN_V1 (V140). Rueckweg: sed -i 's/^_EINMAL_PLAN = True/_EINMAL_PLAN = False/' verteiler_teile/v141/vt_09_geraete.py
 _GT_ANM_DATEI = 'anmeldung.json'     # EINMAL_PLAN_V1: <motor>/anmeldung.json (MOTOR_V16)
 _GT_ANM_FASSUNG = 'ANMELDUNG_V1'
@@ -223,6 +231,63 @@ def _gt_heizstab(E, out, a, g):
         return _gt_zeile(out, 'aus', 'Plan: der \u00dcberschuss geht jetzt an die W\u00e4rmepumpe', {'grund': 'W\u00e4rmepumpe zuerst'})
     kw = float((hs or out['R'].get('ohm') or [0.0])[0]) * 4.0
     return _gt_zeile(out, 'gern', ('Plan: jetzt %.1f kW f\u00fcr den Heizstab' % kw) if kw >= 0.05 else 'Plan: nimmt, was sonst eingespeist w\u00fcrde')
+
+
+def stromheizung_einplanen(ha, E, jetzt, schreiben=False, heim=None):
+    """STROMHEIZUNG_PLAN_V1: E['stromheizung'] {Stellweg: Auskunft}, E['stromheizung_status'] und die Last in E['zusatz_last']. Wirft nie. Ohne solches Geraet nichts."""
+    if not _GT_STROMHEIZUNG:
+        return
+    try:
+        from basis import stromheizung as sh
+        L = sh.geraete(_VT_ANLAGE)
+        if not L:
+            return
+        E['stromheizung'] = {}; heim = heim or HOME
+        Z = {}
+        for e_ in sorted(set(x_ for d_ in L for x_ in d_['messung'] + d_['kontakte'] + [d_['thermostat'], d_['fuehler'], d_['soll'].get('entity') if isinstance(d_['soll'], dict) else None] if x_)):
+            try:
+                Z[e_] = ha.state(e_)
+            except Exception:   # tot ist kein Fehler des Plans: die Rechnung kommt ohne den Wert aus, der Treiber meldet ihn
+                pass
+        wf_ = ha.state(ent('aus.waermeplan_48h')); w_ = wf_.get('attributes') or {}
+        st_ = parse_iso(w_['publiziert_um']) if w_.get('publiziert_um') else None
+        if str(wf_.get('state')) in ('unknown', 'unavailable') or st_ is None or (jetzt - st_).total_seconds() > 6 * 3600:
+            raise ValueError('kein frisches Wetter')
+        E0 = dict(E, auto_frei_kwh=0.0, wf_weit_tage=w_.get('weit_tage'))
+        o_ = plane(E0, jetzt)
+        S = sh.schritte(o_['q'], o_['preis'], o_['R']['export'], w_, weitblick(E0, o_, jetzt).get('tage'), TZ)
+        if o_.get('einsp') is not None:   # EINSPEISE_WERT_V1: was der Strom, den die Heizungen dort naehmen, sonst eingebracht haette (ueber der Grenze und bei 0 ct nichts)
+            kwh_ = sum(d_['kw'] for d_ in L) * 0.25
+            for k_, x_ in enumerate(o_['R']['export']):
+                n_ = min(max(0.0, float(x_)), kwh_)
+                if n_ > 1e-6:
+                    S[k_]['verg'] = einsp_entgang(o_['einsp'], k_, float(x_), n_) / n_
+        A, M = sh.rechnen(L, Z, sh.merker_lesen(heim), jetzt, S, float(P.get('einspeisung_eur') or 0.0), len(o_['q']), _ss_scharf)
+        zus = dict(E.get('zusatz_last') or {}); qe = _q_epochen(o_['q'])
+        for a_ in A.values():
+            for t_, x_ in zip(qe, a_['last'] or []):
+                if x_ > 0:
+                    zus[t_] = zus.get(t_, 0.0) + x_
+        E['zusatz_last'] = zus
+        E['stromheizung'] = dict((a_['stellweg'], a_) for a_ in A.values())
+        E['stromheizung_status'] = 'OK: %d Ger\u00e4te, %.1f kWh in 48 h' % (len(A), sum(a_['kwh_48h'] for a_ in A.values()))
+        if schreiben:
+            sh.merker_schreiben(heim, {'fassung': sh.FASSUNG, 'dinge': M})
+    except Exception as e_:
+        E['stromheizung_status'] = ('FEHLER: %s: %s' % (type(e_).__name__, e_))[:160]
+
+
+def _gt_stromheizung(E, out, a, g):
+    """STROMHEIZUNG_PLAN_V1: zwei Zeilen (dieses Viertel, das naechste, jede mit ihrem Satz) aus stromheizung_einplanen. Ohne Rechnung wirft es (Stellweg FEHLER, Grundzustand)."""
+    a_ = (E.get('stromheizung') or {}).get(g.get('stellweg'))
+    if a_ is None:
+        raise ValueError(E.get('stromheizung_status') or 'nicht gerechnet')
+    zus = dict((k_, a_[k_]) for k_ in ('bauart', 'inhalt_pct', 'kw', 'kwh_48h', 'sonne_kwh_48h', 'fehlt_kwh_48h', 'bedarf_quelle', 'gezaehlt'))
+    z1 = _gt_zeile(out, a_['wort'], a_['grund'], zus)
+    if a_['naechstes'] == a_['wort'] or not _GT_ZWEI_VIERTEL:
+        return z1
+    m_ = _ab_plus15(z1['ab'])
+    return [dict(z1, bis=m_), dict(_gt_zeile(out, a_['naechstes'], a_['naechster_grund'], dict(zus)), ab=m_)]
 
 
 def _gt_motor_ordner():
@@ -444,9 +509,10 @@ def _gt_einmal(E, out, a, g, anm, belegt=None):
             break
         kosten = netz = 0.0
         for k in range(j, j + lq):
-            pv = min(e_q, max(0.0, float(R['export'][k]) - (belegt[k] if belegt is not None else 0.0)))
+            ex_ = max(0.0, float(R['export'][k]) - (belegt[k] if belegt is not None else 0.0)); pv = min(e_q, ex_)
             rest = e_q - pv
-            kosten += pv * ev + rest * float(pr[k]) / 100.0
+            kosten += (pv * ev if out.get('einsp') is None else einsp_entgang(out['einsp'], k, ex_, pv)) +   \
+                rest * float(pr[k]) / 100.0
             netz += rest
         m = (round(netz, 6), round(kosten, 6)) if opt == 'netz' else (round(kosten, 6),)
         if best is None or m < best[0]:
@@ -650,6 +716,12 @@ def _gt_frist(E, out, a, g, name):
     opt = _gt_optimierung()
     ev = float(P.get('einspeisung_eur') or 0.0)
 
+    ev_h = {}   # EINSPEISE_WERT_V1: je Stunde des Plans, was eine kWh Einspeisung dort im Mittel bringt; ohne Angabe leer = ueberall ev
+    if out.get('einsp') is not None:
+        for i_, t_ in enumerate(out['q']):
+            x_ = max(0.0, float(out['R']['export'][i_])); z_ = ev_h.setdefault(t_.astimezone(TZ).replace(minute=0, second=0, microsecond=0), [0.0, 0.0])
+            z_[0] += einsp_eur(out['einsp'], i_, x_); z_[1] += x_
+
     def waehle(S):
         bek = [x[2] for x in S if x[2] is not None]
         p_m = (sum(bek) / len(bek)) if bek else float(sum(out['preis']) / len(out['preis']))
@@ -666,7 +738,7 @@ def _gt_frist(E, out, a, g, name):
             ged = kosten = 0.0
             for b, ue, pr, gu in w:
                 g_ = min(e_h, ue) * _FR_GUETE.get(gu, 0.75)
-                ged += g_; kosten += g_ * ev + (e_h - g_) * (p_m if pr is None else pr) / 100.0
+                ged += g_; kosten += g_ * (ev if ev_h.get(b, (0, 0))[1] <= 0 else ev_h[b][0] / ev_h[b][1]) + (e_h - g_) * (p_m if pr is None else pr) / 100.0
             C.append((st_, ged, kosten))
         if not C:
             return None
@@ -705,7 +777,8 @@ def _gt_frei(E, out, a, g):
     return _gt_zeile(out, 'frei', 'Vorlage %s: keine Regel des Planers (Bau 1)' % g.get('vorlage'))
 
 
-_GT_REGEL = {'heizkoerper_elektrisch': _gt_heizkoerper, 'luefter_abwaerme': _gt_luefter, 'ww_waermepumpe': _gt_ww_wp, 'heizstab_ww': _gt_heizstab, 'heizstab_stufenlos': _gt_heizstab}   # WW_WP_V1 (V147)   # GERAET_V1 par. 3: eine Funktion je Vorlage
+_GT_REGEL = {'heizkoerper_elektrisch': _gt_heizkoerper, 'luefter_abwaerme': _gt_luefter, 'ww_waermepumpe': _gt_ww_wp, 'heizstab_ww': _gt_heizstab, 'heizstab_stufenlos': _gt_heizstab,
+             'nachtspeicher': _gt_stromheizung, 'stromheizung_raum': _gt_stromheizung, 'stromheizung_thermostat': _gt_stromheizung}   # WW_WP_V1 (V147)   # GERAET_V1 par. 3: eine Funktion je Vorlage
 
 
 def _gt_ts(s):
@@ -809,7 +882,8 @@ def geraet_absicht(E, out, a, sw):
             elif _EINMAL_PLAN and zi.get('art') == 'einmal' and zi.get('modus') == 'ueberschuss':   # EINMAL_PLAN_V1: die Regel des eigenen Schalters
                 s['zeilen'].append(_GT_REGEL.get('eigener_schalter', _gt_frei)(E, out, a, dict(g, vorlage='eigener_schalter')))
             else:
-                s['zeilen'].append(_GT_REGEL.get(g.get('vorlage'), _gt_frei)(E, out, a, g))
+                z_ = _GT_REGEL.get(g.get('vorlage'), _gt_frei)(E, out, a, g)
+                s['zeilen'].extend(z_ if isinstance(z_, list) else [z_])   # STROMHEIZUNG_PLAN_V1: eine Regel darf zwei Zeilen nennen
         except Exception as e_:
             s['status'] = _gt_fehler(e_); s['zeilen'] = []
         if rang is not None:

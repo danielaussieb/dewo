@@ -158,7 +158,7 @@ HK_LEITUNG_KW = 0.5            # GEBAEUDE_V1: die Nahwaermeleitung verliert ~0,4
 #   HAUS_NACH_K x d (hoechstens HAUS_NACH_MAX_KW) -- so viel mehr gibt die Fussbodenheizung an ein kaelteres Haus ab. Gemessen 30./31.10.:
 #   Vorheiz-Nacht >= 4,6 kW aus dem Puffer bei ~3 K unter normal (der Plan rechnete 3,4; K >= 0,57). [C, K gesetzt; widerlegt, wenn die Puffer-
 #   Entnahme nach einer Absenk-Nacht oder nach dem Urlaub mehr als 30 % neben dem Plan liegt.] Regler unlesbar/nicht gesetzt oder
-#   Abluft unlesbar -> kein gemessener Fehlbetrag (die Fenster-Rechnung bleibt), Grund in hk_fenster.
+#   Raumtemperatur fehlt -> kein gemessener Fehlbetrag (die Fenster-Rechnung bleibt), Grund in hk_fenster.
 #   Rueckweg: sed -i 's/^HAUS_NACHLADEN = True/HAUS_NACHLADEN = False/' ~/waermefelder.py
 HAUS_NACHLADEN = True
 HAUS_MITTEL_EID = _rolle('haus.mittel_c')
@@ -747,11 +747,11 @@ def haus_fehl_k(mittel_state, mittel_alter_min, normal_state):
     try:
         m = float(mittel_state)
     except (TypeError, ValueError):
-        return 0.0, 'Abluft unlesbar (%s)' % str(mittel_state)[:20]
+        return 0.0, 'Raumtemperatur fehlt'
     if not (5.0 <= m <= 35.0):
-        return 0.0, 'Abluft %.1f C unplausibel' % m
+        return 0.0, 'Raumtemperatur %.1f C unplausibel' % m
     if mittel_alter_min is not None and mittel_alter_min > HAUS_MITTEL_ALT_MIN:
-        return 0.0, 'Abluft %.0f min alt' % mittel_alter_min
+        return 0.0, 'Raumtemperatur %.0f min alt' % mittel_alter_min
     d = max(0.0, n - m - HAUS_NACH_TOTBAND_K)
     return round(d, 2), 'Haus %.1f C, normal %.1f C' % (m, n)
 
@@ -997,12 +997,44 @@ def selftest():
             except Exception as ex:
                 u = 'FEHLER %s: %s' % (type(ex).__name__, ex)
             chk('OM_URL_V1: Abfrage mit WEITBLICK=%s baut (Koordinaten, Felder, Neigung, Zeitzone, Tage)' % WEITBLICK,
-                u.startswith('https://api.open-meteo.com/v1/forecast?latitude=51.8500&longitude=13.4900&hourly=temperature_2m,shortwave_radiation,global_tilted_irradiance')
+                u.startswith('https://api.open-meteo.com/v1/forecast?latitude=51.85&longitude=13.49&hourly=temperature_2m,shortwave_radiation,global_tilted_irradiance')
                 and ((',snowfall,snow_depth&daily=' in u) == WEITBLICK)
                 and ('&tilt=%d&azimuth=%d' % (SOLAR_TILT, SOLAR_AZIMUT)) in u
                 and '&timezone=Europe%2FBerlin&forecast_days=' in u and '%' not in u.replace('%2F', ''))
     finally:
         WEITBLICK = _wb
+    # ---- ORT_GRUND_V1: der Ort geht nur auf rund einen Kilometer genau hinaus ----
+    import re as _re, tempfile as _tf
+    _grob = lambda u: _re.findall(r'(?:latitude|longitude)=(-?[0-9]+\.[0-9]*)(?=&)', u)
+    _arch = []
+    _om_get = globals()['om_get']
+    globals()['om_get'] = lambda u, was='': _arch.append(u) or (_ for _ in ()).throw(SystemExit('Probe'))
+    try:
+        om_holen('https://archive-api.open-meteo.com/v1/archive', 51.123456, -7.987654, 'Europe/Berlin', 'start_date=x')
+    except SystemExit:
+        pass
+    finally:
+        globals()['om_get'] = _om_get
+    chk('ORT_GRUND_V1: Vorhersage und Archiv nennen den Ort mit zwei Nachkommastellen (%s)' % _arch, [_grob(u) for u in [om_url(51.123456, -7.987654, 'Europe/Berlin')] + _arch] == [['51.12', '-7.99']] * 2)
+    with _tf.TemporaryDirectory() as _d:
+        _f = os.path.join(_d, 'om.json'); _u = om_url(51.123456, 13.987654, 'Europe/Berlin'); _alt = _u.replace('51.12&', '51.1235&').replace('13.99&', '13.9877&')
+        _jz = dt.datetime.now().astimezone()
+        json.dump({'version': 'WETTER_SPEICHER_V1', 'url': _alt, 'abruf': _jz.isoformat(), 'antwort': {'hourly': {'time': ['2026-12-25T00:00']}, 'utc_offset_seconds': 3600}}, open(_f, 'w'))
+
+        def _tot(u, was):
+            raise SystemExit('aus')
+        try:
+            _r = om_mit_speicher(_u, _tot, _f, _jz)[2]['wetter_quelle']
+        except SystemExit as ex:
+            _r = str(ex)
+        chk('ORT_GRUND_V1: der Speicher mit dem genauen Ort gilt nach dem Umstellen weiter, auch wenn Open-Meteo gerade ausfaellt (%s)' % _r, _r == 'Speicher')
+        _s = json.load(open(_f))
+        chk('ORT_GRUND_V1: danach steht der genaue Ort nicht mehr in der Datei, die Abrufzeit bleibt', _s['url'] == _u and _s['abruf'] == _jz.isoformat() and os.listdir(_d) == ['om.json'])
+        try:
+            _r = om_mit_speicher(om_url(51.14, 13.99, 'Europe/Berlin'), _tot, _f, _jz)[2]['wetter_quelle']
+        except SystemExit as ex:
+            _r = str(ex)
+        chk('ORT_GRUND_V1: das Wetter eines anderen Orts gilt nicht (%s)' % _r, 'anderen Abfrage' in _r)
     # ---- HK_MODELL_V1 ----
     import math
     z0 = dt.datetime(2026, 10, 7, 12, 0, tzinfo=dt.timezone.utc)
@@ -1218,7 +1250,7 @@ def selftest():
     chk3('NACHLADEN: ohne Fehlbetrag und ohne Absenken -> 0 (= wie bisher)', _m4 == [0.0] * 5)
     chk3('NACHLADEN: Fehlbetrag 21,5 normal / 20,0 Abluft -> 1,2 K (Totband 0,3); normal 15 (nicht gesetzt), unlesbar, Abluft alt -> 0 mit Grund',
         haus_fehl_k('20.0', 5, '21.5')[0] == 1.2 and haus_fehl_k('20.0', 5, '15.0') == (0.0, 'normal nicht gesetzt (15.0)')
-        and haus_fehl_k('20.0', 5, 'unknown')[0] == 0.0 and haus_fehl_k('unavailable', 5, '21.5')[0] == 0.0 and haus_fehl_k('20.0', 1500, '21.5')[1].startswith('Abluft 1500')
+        and haus_fehl_k('20.0', 5, 'unknown')[0] == 0.0 and haus_fehl_k('unavailable', 5, '21.5')[0] == 0.0 and haus_fehl_k('20.0', 1500, '21.5')[1].startswith('Raumtemperatur 1500') and haus_fehl_k('unavailable', 5, '21.5')[1] == 'Raumtemperatur fehlt'
         and haus_fehl_k('20.0', 600, '21.5')[0] == 1.2)
     chk3('NACHLADEN: Haus waermer als normal -> 0', haus_fehl_k('22.0', 5, '21.5')[0] == 0.0)
     chk3('FENSTER: Budget in der Kette 18 s ab Start (2 s -> 12, 10 s -> 8, 17 s -> 1, 30 s -> 0), ausserhalb 12',
@@ -1421,8 +1453,8 @@ def selftest():
     # ---- b0211w: WETTER_SPEICHER_V1 -- om_mit_speicher, wetter_merken, wetter_reicht_bis aus der eigenen Datei, mit Attrappen (fragt nichts ab, schreibt nur in ein Temp-Verzeichnis)
     import ast as _ast2, tempfile as _tf, shutil as _sh
     _q2 = open(os.path.abspath(__file__), encoding='utf-8').read()
-    _fw = [n for n in _ast2.parse(_q2).body if isinstance(n, _ast2.FunctionDef) and n.name in ('om_mit_speicher', 'wetter_merken', 'wetter_reicht_bis')]
-    chk('WETTER_SPEICHER_V1: om_mit_speicher, wetter_merken, wetter_reicht_bis in der Datei', len(_fw) == 3)
+    _fw = [n for n in _ast2.parse(_q2).body if isinstance(n, _ast2.FunctionDef) and n.name in ('om_mit_speicher', 'wetter_merken', 'wetter_reicht_bis', 'om_ort_grob', 'wetter_ort_grob')]
+    chk('WETTER_SPEICHER_V1: om_mit_speicher, wetter_merken, wetter_reicht_bis in der Datei', len(_fw) == 5)
     chk('WETTER_SPEICHER_V1: der Hauptlauf holt ueber om_mit_speicher (Abruf + Rueckgriff), nicht mehr direkt ueber om_get; Proben nur ohne --publish',
         _q2.count('= om_mit_speicher(' + 'OM, holen=_om_holen)') == 2 and _q2.count("om = om_get(" + "OM, 'Open-Meteo')") == 0
         and _q2.count("raise SystemExit('ABBRUCH: --ohne-om nur ohne " + "--publish.')") == 1 and _q2.count("raise SystemExit('ABBRUCH: --om-luecke nur ohne " + "--publish.')") == 1)
@@ -1735,7 +1767,7 @@ def selftest_heizlerner(chk):
             r = heiz_lerner(0.2, 'Angabe', True, om, jetzt, False)
             chk('HEIZ_LERNER: 30 Tage gemessen -> Vorschlag, der Plan rechnet ohne Ja weiter mit der Angabe', r[0] == 0.2 and 23000 <= r[2]['vorschlag_kwh_jahr'] <= 27000)
             with open(os.path.join(heim, heizlerner.AUSNAHME_REL), 'w') as f:
-                json.dump({'werte': {'heizbedarf': {'ja': {'wert': 0.3, 'bei': 0.2, 'um': tag(1)}}}}, f)
+                json.dump({'fassung': 'LERN_AUSNAHME_V1', 'werte': {'heizbedarf': {'ja': {'wert': 0.3, 'bei': 0.2, 'um': tag(1)}}}}, f)   # so schreibt es der Motor (lernkarte.py)
             r = heiz_lerner(0.2, 'Angabe', True, om, jetzt, False)
             chk('HEIZ_LERNER: nach dem Ja plant er mit der Messung und sagt es', abs(r[0] - 0.3) < 0.01 and 'bestaetigten Messung' in r[1] and r[2]['angenommen'])
             HEIZ_LERNER = False
@@ -2295,7 +2327,7 @@ def om_url(lat, lon, tz, neigung=None, azimut=None):
     kein Waermeplan, kein Plan): die Abfrage an Open-Meteo als EINE Zeichenkette, erst dann formatiert. --selftest baut sie mit
     WEITBLICK an und aus. Rueckweg: ein --zurueck mit dem Buendel."""
     felder = 'temperature_2m,shortwave_radiation,global_tilted_irradiance' + (',snowfall,snow_depth' if WEITBLICK else '')   # WEITBLICK_V1: Schnee aus demselben Abruf
-    return ('https://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f'
+    return ('https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f'   # ORT_GRUND_V1: nach aussen nur auf rund einen Kilometer, wie basis/pv_ersatz.py
             '&hourly=%s'
             '&daily=temperature_2m_mean&tilt=%d&azimuth=%d'
             '&timezone=%s&forecast_days=%d'
@@ -2345,14 +2377,45 @@ def wetter_reicht_bis(j):
         return None
 
 
+def om_ort_grob(u):
+    """ORT_GRUND_V1: eine Abfrage mit genauem Ort -> dieselbe mit zwei Nachkommastellen"""
+    import re as _re   # der Selbsttest faehrt diese Funktion allein
+    return _re.sub(r'(latitude|longitude)=(-?[0-9.]+)', lambda m: '%s=%.2f' % (m.group(1), float(m.group(2))), u)
+
+
+def wetter_ort_grob(datei):
+    """ORT_GRUND_V1: im Wetter-Speicher aelterer Fassungen steht die Abfrage mit genauem Ort, und die Datei geht in den Protokoll-Download. Sie bekommt die grobe
+    Adresse; die Vorhersage und ihre Abrufzeit bleiben, sie gilt damit weiter, wenn Open-Meteo gerade ausfaellt. Wirft nie."""
+    try:
+        with open(datei) as f:
+            s = json.load(f)
+        g = om_ort_grob(s['url'])
+        if g == s['url']:
+            return
+    except (OSError, ValueError, TypeError, KeyError):   # kein oder kaputter Speicher: das sagt om_mit_speicher
+        return
+    tmp = '%s.%d.tmp' % (datei, os.getpid())
+    try:
+        with open(tmp, 'w') as f:
+            json.dump(dict(s, url=g), f)
+        os.replace(tmp, datei)
+    except OSError as ex:
+        print('ORT_GRUND_V1: Wetter-Speicher nicht umgeschrieben (%s)' % ex)
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
 def om_mit_speicher(u, holen=None, datei=None, jetzt=None):
     """WETTER_SPEICHER_V1: Open-Meteo ueber om_get. Scheitert der Abruf (SystemExit aus om_get, kaputtes JSON, keine
     Zeitachse), gilt die gespeicherte Antwort -- nur fuer genau dieselbe Abfrage (u). Kein, fremder oder kaputter Speicher
-    -> SystemExit mit beiden Gruenden. Schreibt nichts (das macht wetter_merken, wenn die Antwort die Planstunden deckt).
+    -> SystemExit mit beiden Gruenden. Schreibt nur einen genauen Ort grob (wetter_ort_grob); die Antwort merkt sich wetter_merken, wenn sie die Planstunden deckt.
     -> (antwort, abruf naiv in Ortszeit, info-dict fuer den Sensor)."""
     holen = holen or om_get
     datei = datei or WETTER_DATEI
     jetzt = jetzt or dt.datetime.now().astimezone()
+    wetter_ort_grob(datei)   # ORT_GRUND_V1
     try:
         j = holen(u, 'Open-Meteo').json()
         if not isinstance(j, dict) or not (j.get('hourly') or {}).get('time'):
@@ -2413,7 +2476,7 @@ def wetter_merken(u, j, stand, datei=None):
 
 
 def om_holen(basis, lat, lon, tz, extra):
-    u = ('%s?latitude=%.4f&longitude=%.4f&hourly=temperature_2m,shortwave_radiation'
+    u = ('%s?latitude=%.2f&longitude=%.2f&hourly=temperature_2m,shortwave_radiation'   # ORT_GRUND_V1
          '&daily=temperature_2m_mean&timezone=%s&%s'
          % (basis, lat, lon, tz.replace('/', '%2F'), extra))
     # OM_RETRY_V5: der Retry lebt jetzt in om_get - eine Stelle, nicht zwei.
@@ -2745,17 +2808,28 @@ def heiz_lerner(kw_k, text, geschaetzt, omj, jetzt, schreiben):
         return kw_k, text, {'zustand': 'fehler', 'grund': type(ex).__name__}
 
 
-def ohne_puffer_lauf(mit_puffer=False):
+def nur_wetter():
+    """STROMHEIZUNG_PLAN_V1 (22.12.2026, BAU_2026-12-88): hat der Standort eine elektrische Heizung im Plan (geraet.waerme)? Dann braucht der Verteiler die
+    Aussentemperatur auch ohne zentrale Heizung: ein Waermeplan mit Bedarf 0. Wirft nie."""
+    try:
+        from basis import stromheizung
+        return bool(stromheizung.geraete(basis_anlage))
+    except Exception:
+        return False
+
+
+def ohne_puffer_lauf(mit_puffer=False, wetter=False):
     """WF_OHNE_PUFFER_V1: der Waermeplan ohne Puffer, mit Gebaeude -- Angabe/Lernwert, Prognose, Reihe, --json, --publish.
     mit_puffer (WF_ANGABE_V1): derselbe Lauf an einem Haus mit Puffer ohne die Regler des Referenzstandorts, dazu puffer_felder().
     Ohne Verlust je Kelvin: mit Puffer oder mit Heizungs-Waermepumpe das uebliche Haus, sonst AUS (rc 0, nichts publiziert). Fehlende Prognose, alter Plan: ABBRUCH wie der Plan mit Puffer; ein toter Fuehler: WF_FUEHLER_TOT_V1."""
     global E, ERGEBNIS, H, TOK, URL
-    if not mit_puffer and wp_heizt_haus() is False:   # VORGABE_OHNE_PUFFER_V1: der Verteiler buchte den Bedarf des Hauses sonst als Strom dieser Waermepumpe
+    wetter = wetter or (not mit_puffer and wp_heizt_haus() is False and nur_wetter())   # STROMHEIZUNG_PLAN_V1
+    if not wetter and not mit_puffer and wp_heizt_haus() is False:   # VORGABE_OHNE_PUFFER_V1: der Verteiler buchte den Bedarf des Hauses sonst als Strom dieser Waermepumpe
         print('AUS: kein Puffer an diesem Standort, die Waermepumpe heizt nur das Warmwasser -- kein Waermeplan, nichts publiziert')
         return
-    kw_k, kq = verlust_angabe(basis_anlage.dinge('waermespeicher'))
+    kw_k, kq = (0.0, 'keiner zentralen Heizung (nur Wetter fuer die Stromheizung)') if wetter else verlust_angabe(basis_anlage.dinge('waermespeicher'))
     geschaetzt, lq = False, 'der Lernwert gilt nicht (HAUS_KERN aus)'
-    if HAUS_KERN:   # der gelernte Wert geht vor, wenn er gilt (dieselbe Pruefung wie mit Puffer)
+    if HAUS_KERN and not wetter:   # der gelernte Wert geht vor, wenn er gilt (dieselbe Pruefung wie mit Puffer)
         _zugang()
         try:
             _kl, _ql = haus_kern_wert(ha('/api/states/' + _rolle('aus.modell')).get('attributes') or {}, (kw_k, kq))
@@ -2770,11 +2844,13 @@ def ohne_puffer_lauf(mit_puffer=False):
         kq = 'einem ueblichen Haus angenommen (%s)' % kq[:120]
         geschaetzt = True
         OHNE_VORLAGE.append('Waermebedarf des Hauses geschaetzt, bitte die Heizwaerme im Jahr eintragen')
+    if kw_k is None and nur_wetter():   # STROMHEIZUNG_PLAN_V1: ohne Angabe zum Haus trotzdem das Wetter
+        wetter, kw_k, kq = True, 0.0, 'keiner Angabe (nur Wetter fuer die Stromheizung)'
     if kw_k is None:
         print('AUS: kein Puffer an diesem Standort -- ohne Puffer: %s und kein gelernter Wert (%s) -- kein Waermeplan, keine erfundene Reihe, '
               'nichts publiziert' % (kq, lq))
         return
-    if not HAUS_KERN:
+    if not HAUS_KERN or wetter:
         _zugang()
     print('== waermefelder %s (%s)  %s ==' % ('mit Puffer aus Angaben' if mit_puffer else 'ohne Puffer', 'PUBLISH - schreibt den eigenen MQTT-Sensor' if '--publish' in ARGS else 'DRY RUN, publiziert nichts',
                                                     dt.datetime.now().strftime('%d.%m.%Y %H:%M')))
@@ -2828,7 +2904,7 @@ def ohne_puffer_lauf(mit_puffer=False):
     try:
         grenze = basis_anlage.angabe('haus', 'heizgrenze_c', HEIZGRENZE_VORGABE_C) if WF_ANGABE else 99.0   # WF_ANGABE_V1
         from zoneinfo import ZoneInfo
-        kw_k, kq, heiz = heiz_lerner(kw_k, kq, geschaetzt, omj, dt.datetime.now(ZoneInfo(tz)), '--publish' in ARGS)   # HEIZ_LERNER_V1
+        kw_k, kq, heiz = (kw_k, kq, None) if wetter else heiz_lerner(kw_k, kq, geschaetzt, omj, dt.datetime.now(ZoneInfo(tz)), '--publish' in ARGS)   # HEIZ_LERNER_V1
         warm = warme_tage(achse, tag_q, grenze)
         bedarf = ohne_puffer_reihe(t_aussen, kw_k, normal, warm)
     except ValueError as _e:
@@ -2954,6 +3030,8 @@ def main():
         return
     if _ohne('puffer') and ohne_puffer_mit_haus():   # WF_OHNE_PUFFER_V1: ohne Puffer, mit Gebaeude -- Waermebedarf aus Verlust je Kelvin (sonst AUS wie unten)
         return ohne_puffer_lauf()   # WF_OHNE_PUFFER_V1
+    if _ohne('puffer') and nur_wetter():   # STROMHEIZUNG_PLAN_V1
+        return ohne_puffer_lauf(wetter=True)
     if _ohne('puffer'):   # WF_DING_V1: ohne Puffer hat der Waermeplan keinen Leser -- keine Frage an HA, keine Datei, nichts publiziert, rc 0
         print('AUS: kein Puffer an diesem Standort -- kein Waermeplan (der Verteiler rechnet ohne Puffer mit Groesse null), nichts gefragt, nichts publiziert')   # WF_DING_V1
         return   # WF_DING_V1
@@ -2990,7 +3068,7 @@ def main():
     TZ = cfg.get('time_zone', 'Europe/Berlin')
     if LAT is None or LON is None:
         raise SystemExit('ABBRUCH: /api/config liefert keine Koordinaten.')
-    print('Standort aus HA: %.4f / %.4f  Zeitzone %s' % (LAT, LON, TZ))
+    print('Standort aus HA: %.2f / %.2f  Zeitzone %s' % (LAT, LON, TZ))
 
     # 3) Open-Meteo: Temperatur, Einstrahlung und das echte Tagesmittel in einem Aufruf
     OM = om_url(LAT, LON, TZ)   # OM_URL_V1: eine Funktion, die --selftest mitrechnet

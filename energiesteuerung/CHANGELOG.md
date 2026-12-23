@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.46.0
+
+- Nach dem ersten Einrichten startet die App wieder. Bisher ging sie nach dem Neustart sofort aus, wenn sie im Haus nicht jedes Ger&auml;t stellt.
+- Fehlt der Strompreis, rechnet der Plan mit gesch&auml;tzten Preisen weiter und sagt es. Aus dem Netz l&auml;dt der Akku dann nicht.
+- Was die App neu stellen kann (Akku und W&auml;rmepumpe &uuml;ber Home Assistant, elektrische Heizungen, Ohmpilot), muss erst seinen Test bestehen. Es steht im Verlauf und l&auml;sst sich anhalten wie alles andere.
+- F&auml;llt die App aus, endet ein Laden aus dem Netz von selbst.
+- Hebt der Plan die Heizkurve an, bleibt sie bis zum n&auml;chsten Plan oben. Bisher sprang sie jede Viertelstunde f&uuml;r einige Minuten zur&uuml;ck.
+- Lernen l&auml;sst sich je Wert anhalten; der Plan rechnet dann mit festen Werten statt mit dem Gelernten. Gemessen wird weiter.
+- Mehrere Akkus und eine W&auml;rmepumpe, die in kW misst, rechnet die App selbst um (Integration 1.43.0).
+- Darf die W&auml;rmepumpe Strom aus dem Netz nehmen, l&auml;sst der Plan das Haus nicht mehr bis zur Untergrenze ausk&uuml;hlen und h&auml;lt das Duschwasser &uuml;ber 40 Grad, soweit sie es schafft.
+- Darf die W&auml;rmepumpe nach Preis heizen, tr&auml;gt der Hausakku sie in den teuren Stunden mit.
+
 ## 0.45.0
 
 - Ein Ger&auml;t mit Fernstart l&auml;uft durch die ganze App: gew&auml;hltes Programm merken, wecken, einmal starten, Lauf best&auml;tigen. Startet es nicht, bleibt der Fehler sichtbar (Integration 1.42.0).

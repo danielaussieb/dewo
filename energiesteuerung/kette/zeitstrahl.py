@@ -509,7 +509,7 @@ def pa_zeile(zeilen, t):
 
 
 PA_ZUSATZ = (('ladeziel_pct', 'bis %d %%'), ('entladeleistung_w', '%d W'), ('ladeleistung_w', 'Laden %d W'), ('laden_max_w', 'Laden max. %d W'),
-             ('entladen_max_w', 'Entladen max. %d W'), ('schwelle_w', 'Schwelle %d W'), ('stufe', 'Stufe %s'))
+             ('entladen_max_w', 'Entladen max. %d W'), ('leistung_w', 'Leistung %d W'), ('schwelle_w', 'Schwelle %d W'), ('stufe', 'Stufe %s'))
 
 
 def pa_wort(z):

@@ -13,13 +13,56 @@ keinen Zustand, der kaputtgehen oder haengen bleiben kann, und ein zurueckgenomm
   5 Sprung            sprung_n Faelle in Folge weit neben dem Bisherigen: sperre_t Tage Startwert, und die App fragt nach.
   6 Tor               eines fuer alle Lernwerte (netz_tor): von selbst gilt etwas nur, solange der Netzzaehler zeigt, dass der Plan mit den Startwerten insgesamt zu mutig
                       war. Zu: Startwert, im Hintergrund wird weiter gelernt und dem Menschen vorgeschlagen.
-  7 Aussetzen         von aussen gesetzt (Vergleichshaus: der Wert hat geschadet): Startwert bis zu einem Tag oder bis ein Mensch ihn freigibt."""
+  7 Aussetzen         von aussen gesetzt (Vergleichshaus: der Wert hat geschadet): Startwert bis zu einem Tag oder bis ein Mensch ihn freigibt.
+LERNER ist das Verzeichnis aller Lerner, deren Wert der Plan liest: je Groesse genau einer (Regel 7 der BAU 84; zwei Lerner auf derselben Groesse rechneten im Modell 37 von
+60 Haeusern dauerhaft schlechter). ein/claude/lerner_gate.py haelt es gegen den Code. lern_aus(): der Mensch hat das Lernen angehalten, einzeln oder ganz."""
 import datetime as dt
 import math
 
 FASSUNG = 'LERNREGEL_V1'
 REGEL = {'grenzen': (1.0, 1.15), 'schritt': 0.05, 'fenster': 21, 'fenster_t': 60, 'wert_n': 5, 'beweis_n': 10, 'beweis_se': 2.0, 'verfall_t': 7,
          'sprung_n': 4, 'sprung': (0.67, 1.5), 'sperre_t': 60, 'vorschlag_n': 21, 'vorschlag_ab': 0.10, 'vorschlag_q': 0.75}   # vorschlag_q: nach unten schlaegt er nicht die Mitte vor, sondern was an drei von vier Tagen gereicht haette
+
+
+# Lernwerte, die ohne Ja des Menschen wirken duerfen (BAU 84 Regel 3). Bevor hier der erste steht: seine vorsichtige Richtung am echten Verteiler gemessen, und das Tor
+# rechnet gegen den Plan mit STARTWERTEN. Heute kennt es nur den Plan mit den geltenden Werten (haus_plan, wp_plan); wirkt ein Lernwert von selbst, ginge das Tor mit
+# seinem Erfolg wieder zu. Dafuer braucht jeder Plan den Bedarf mit Startwerten (Spalte bedarf_start in zeugnis.KOPF_ROH) und der Kipp-Test diese Tor-Regel. lerner_gate prueft es.
+# Dazu: zwei Wechselrichter, von denen nur einer auf null regelt, erkennt kein Zaehler (Pruefer 22.12.: Tor 18 von 18 falsch offen). Solche Haeuser brauchen eine Angabe in der Anlage.
+VON_SELBST = frozenset()
+
+# Lerner: (Groesse, die er beschreibt; Zeile der Lernkarte oder None; wo er entsteht). Ein zweiter Lerner auf derselben Groesse braucht in ENTWEDER ein Paar, das nie zusammen gilt.
+LERNER = {
+    'lastprofil': ('Verbrauch des Haushalts je Stunde', 'verbrauch', 'zeitreihe.py'),
+    'haushalt': ('Laeufe der Haushaltsgeraete', 'geraete', 'modell.py'),
+    'last_nachlauf': ('Dauer hoher Last', 'alles', 'modell.py'),   # keine eigene Zeile: haelt nur 'alles' an
+    'pv_faktor': ('PV-Ertrag gegen Prognose', 'sonne', 'basis/pv_faktor.py'),
+    'pv_band': ('Streuung des PV-Ertrags', 'sonne', 'lernen.py'),
+    'entlade_faktor': ('nutzbarer Anteil des Hausakkus', 'akku', 'modell.py'),
+    'guetegrad': ('Leistungszahl der Waermepumpe', 'wp', 'modell.py'),
+    'satt_ruecklauf_c': ('Ruecklauf, wenn die Waermepumpe satt ist', 'puffer', 'modell.py'),
+    'satt_unten_c': ('Puffer unten, wenn die Waermepumpe satt ist', 'puffer', 'modell.py'),
+    'satt_puffer_kwh': ('Inhalt des vollen Puffers', 'puffer', 'modell.py'),
+    'platz_faktor': ('Platz bis zum vollen Puffer', 'puffer', 'modell.py'),
+    'raum_tau_h': ('Auskuehlen des Hauses', 'haus', 'modell.py'),
+    'haus_kw_k': ('Heizbedarf des Hauses', 'heizbedarf', 'modell.py'),
+    'heizbedarf': ('Heizbedarf des Hauses', 'heizbedarf', 'modell.py'),
+    'ng_kreis_kwh_h': ('Heizbedarf des Nebengebaeudes', 'heizbedarf', 'modell.py'),
+    'profile': ('Stromverlauf der Haushaltsgeraete', None, 'modell.py'),
+    'ruheverlust': ('Ruheverlust der Speicher', 'alles', 'verteiler.py'),
+    'ladungen': ('Groesse der Autoladungen', 'alles', 'verteiler.py'),
+    'stromheizung': ('Heizbedarf der Raeume mit elektrischer Heizung', 'alles', 'basis/stromheizung.py'),   # je Geraet, nur mit Leistungsmessung
+    'preis_prognose': ('Boersenpreis hinter dem bekannten Ende', None, 'basis/preis_prognose.py')}
+ENTWEDER = (('haus_kw_k', 'heizbedarf'),)   # modell.py hb_aus(): wo haus_kw_k misst, ist heizbedarf aus
+# modell.py misst sie, der Plan rechnet nicht damit
+NUR_MESSUNG = ('k_steh_kwh_h_k', 'hk_haus_nacht_kwh_h', 'haushalt_abw_kwh', 'puffer_morgen', 'zeugnis', 'kosten', 'buchung', 'urlaub')
+ANHALTEN = ('alles', 'sonne', 'akku', 'wp', 'puffer', 'heizbedarf', 'haus')   # Zeilen der Karte, deren Lernen der Mensch anhalten kann. Der Hausverbrauch nicht: er ist die Messung selbst
+AUS_STATUS = 'AUS: von Hand angehalten'
+
+
+def lern_aus(werte, name):
+    """werte aus lern_ausnahmen.json: hat der Mensch das Lernen dieses Werts angehalten, einzeln oder ueber 'alles'?"""
+    W = werte if isinstance(werte, dict) else {}
+    return any(bool((W.get(k) if isinstance(W.get(k), dict) else {}).get('aus')) for k in ('alles', name))
 
 
 def _zahl(v):
@@ -62,15 +105,19 @@ def _beweis(D, R):
     return m > 0 and m > R['beweis_se'] * se, False
 
 
-def netz_tor(d_kwh, n_max=21, n_min=14):
+TOR_N = (21, 14)   # Fenster und Mindestzahl der gezaehlten Tage
+TOR_KWH = 0.3      # so viel muss je Tag gefehlt haben, damit es aufgeht: darunter ist es ein Fehler der Zaehler, kein Mehrbedarf
+
+
+def netz_tor(d_kwh, n_max=TOR_N[0], n_min=TOR_N[1]):
     """d_kwh: je heilem Tag (kein Urlaub, keine Luecke), aelteste zuerst: gemessener Bedarf am Netz minus Bedarf laut Plan mit Startwerten, in kWh (Bezug - Einspeisung -
-    Akkuladung + Akkuentladung gegen Haushalt + Heizstrom - PV). -> True (offen) | False. Auf ueber 1 Standardfehler, zu erst bei 0 oder darunter. Rein."""
+    Akkuladung + Akkuentladung gegen Haushalt + Heizstrom - PV). -> True (offen) | False. Auf ueber 1 Standardfehler und ueber TOR_KWH, zu erst bei 0 oder darunter. Rein."""
     D, offen = [x for x in (_zahl(v) for v in d_kwh or []) if x is not None], False
     for i in range(n_min, len(D) + 1):
         F = D[max(0, i - n_max):i]
         m = sum(F) / len(F)
         se = math.sqrt(sum((x - m) ** 2 for x in F) / (len(F) - 1) / len(F))
-        offen = m > (0.0 if offen else se)
+        offen = m > (0.0 if offen else max(se, TOR_KWH))
     return offen
 
 
@@ -169,7 +216,7 @@ def selbsttest():
     x = N(F(0.30), tor=False); ck(x['wert'] == 0.2 and x['zustand'] == 'tor_zu' and abs(x['vorschlag'] - 0.30) < 0.01, 'Tor zu: Startwert, der Vorschlag bleibt %s' % x)
     x = N(F(0.226), tor=False); ck(x['wert'] == 0.2 and x['vorschlag'], 'Tor zu: auch 13 Prozent mehr nur als Vorschlag %s' % x)
     ck([N(F(0.30), ausgesetzt=a)['zustand'] for a in (None, {'bis': None}, {'bis': '2026-11-11'}, {'bis': '2026-11-10'}, {'bis': 'x'})] == ['gilt', 'ausgesetzt', 'ausgesetzt', 'gilt', 'ausgesetzt'], 'ausgesetzt')
-    ck([netz_tor(d) for d in ([], [1, 2] * 6, [1, 2] * 7, [-1, 1.1] * 10, [1, 2] * 7 + [-1, 0] * 7, [1, 2] * 7 + [-9] * 12, [-1, -2] * 9)] == [False, False, True, False, True, False, False], 'Netz-Tor: 14 Tage, auf ueber 1 Standardfehler, zu unter 0')
+    ck([netz_tor(d) for d in ([], [1, 2] * 6, [1, 2] * 7, [-1, 1.1] * 10, [1, 2] * 7 + [-1, 0] * 7, [1, 2] * 7 + [-9] * 12, [-1, -2] * 9, [0.2, 0.25] * 10, [0.3, 0.4] * 10)] == [False, False, True, False, True, False, False, False, True], 'Netz-Tor: 14 Tage, auf ueber 1 Standardfehler und 0,3 kWh, zu unter 0')
     x = N(F(0.14)); ck(x['wert'] == 0.2 and 0.14 < x['vorschlag'] < 0.16, '30 Prozent weniger: nur Vorschlag %s' % x)
     x = N(F(0.19)); ck(x['wert'] == 0.2 and x['vorschlag'] is None, '5 Prozent weniger: nichts')
     ck(N(F(0.30, 9), h=T0 + dt.timedelta(days=9))['wert'] == 0.2, 'vor 10 Vergleichen kein Beweis')
@@ -186,6 +233,8 @@ def selbsttest():
     ck(N(F(0.22) + F(0.4, 5, 41))['wert'] == N(F(0.22))['wert'], 'Faelle ab heute zaehlen nicht')
     ck(N(F(0.14), grenzen=(0.5, 1.15))['wert'] < 0.15, 'Gegenprobe: mit weiten Grenzen ginge er nach unten')
     ck(N(list(reversed(F(0.22)))) == N(F(0.22)), 'Reihenfolge egal')
+    ck([lern_aus(w, 'akku') for w in (None, {}, {'akku': {'aus': {'um': 'x'}}}, {'wp': {'aus': {'um': 'x'}}}, {'alles': {'aus': {'um': 'x'}}}, {'akku': {'ja': {}}}, {'akku': 5})] == [False, False, True, False, True, False, False], 'Lernen angehalten: einzeln, ganz')
+    ck({z for _g, z, _w in LERNER.values()} - {None} - set(ANHALTEN) == {'verbrauch', 'geraete'}, 'jede Zeile der Karte laesst sich anhalten, ausser Hausverbrauch und Geraeten (die nimmt man einzeln aus)')
     print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, ok[0], len(fehl)))
     return 0 if not fehl else 1
 

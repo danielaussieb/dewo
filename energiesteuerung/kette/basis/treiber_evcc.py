@@ -763,7 +763,8 @@ def _schutz_totmann(soll, lage):
 
 
 SCHUTZ_IMPL = {'netzladen_gesperrt_bei_wp': _schutz_kein_netzladen, 'netzladen_gesperrt_bei_auto': _schutz_kein_netzladen,
-               'netzladen_gesperrt_ohne_ladestand': _schutz_kein_netzladen, 'totmann_je_fenster': _schutz_totmann}
+               'netzladen_gesperrt_ohne_ladestand': _schutz_kein_netzladen, 'netzladen_gesperrt_bei_netzgrenze': _schutz_kein_netzladen,   # ANSCHLUSS_V1
+               'totmann_je_fenster': _schutz_totmann}
 
 
 # ---------------- prozessweite Sperre (PROZESS_SPERRE_V1) ----------------
@@ -4252,17 +4253,17 @@ def selbsttest():
                     arten(f, marke['n']) == ['POST normal', 'DELETE'] and any('OK: frei geschrieben (Normalzustand)' in x for x in aus_) and f.ext == 'unknown'
                     and f.ablaeufe == 0)
             absicht('halten', HA)
-            # S6 Schutzregeln des Stellwegs: die vier des Katalogs sind bekannt (kein Dauer-Normalzustand); eine unbekannte -> Normalzustand
+            # S6 Schutzregeln des Stellwegs: die des Katalogs sind bekannt (kein Dauer-Normalzustand); eine unbekannte -> Normalzustand
             vier = [{'name': n_, 'text': n_} for n_ in ('netzladen_gesperrt_bei_wp', 'netzladen_gesperrt_bei_auto', 'netzladen_gesperrt_ohne_ladestand',
-                                                         'totmann_je_fenster')]
+                                                         'netzladen_gesperrt_bei_netzgrenze', 'totmann_je_fenster')]
             f, g, o, s = neu()
             s['schutz'] = list(vier)
             quellen = []
             rc, aus_ = schl(f, g, o, s, 70, 5.0, lambda e_: quellen.append((e_.get('soll') or {}).get('quelle')))
-            chk('S6 Schleife mit den vier Schutzregeln des Katalogs, 70 s: in JEDEM Lauf halten aus der Absicht, nie Normalzustand (%d Laeufe; %s)' % (
+            chk('S6 Schleife mit den Schutzregeln des Katalogs, 70 s: in JEDEM Lauf halten aus der Absicht, nie Normalzustand (%d Laeufe; %s)' % (
                 len(quellen), arten(f)), 'OK: halten geschrieben (Absicht)' in aus_[0] and len(quellen) >= 10 and set(quellen) == {'Absicht'}
                 and arten(f) == ['DELETE', 'POST hold', 'POST hold', 'POST hold', 'DELETE'] and not any('Normalzustand' in x or 'Schutz' in x for x in aus_))
-            chk('S6 SCHUTZ_IMPL kennt genau diese vier', sorted(SCHUTZ_IMPL) == sorted(x['name'] for x in vier))
+            chk('S6 SCHUTZ_IMPL kennt genau diese', sorted(SCHUTZ_IMPL) == sorted(x['name'] for x in vier))
             f, g, o, s = neu()
             s['schutz'] = vier + [{'name': 'neue_regel', 'text': 'x'}]
             quellen = []

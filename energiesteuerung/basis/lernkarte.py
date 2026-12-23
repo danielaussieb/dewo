@@ -9,9 +9,12 @@ Liest nur, wirft nie; was es an einem Standort nicht gibt oder nicht gelernt ist
   geraete    modell/parameter.json haushalt [{name, alle_tage, kwh, letztes, n, zustand laeuft|pause|aus|lernt, plan_kwh}]
   sonne      der juengste Plan, zeitreihe/log.csv   anteil, faelle (7 Tage)
   akku, wp, puffer, haus                    wert und faelle aus modell/parameter.json
+  zeugnis    modell/zeugnis.csv             wie gut der Plan die Zaehler traf (basis/zeugnis.py): werte [{id, fehler, schief, ist, n, ohne, schlechter, ohne_auto}]
+aus: der Mensch hat das Lernen dieses Werts angehalten (werte.<id>.aus oder werte.alles.aus): wert ist dann, was gelernt waere, im_plan, womit der Plan rechnet (wo er es sagt).
+folgt: wieder erlaubt, aber der Plan rechnet bis zum naechsten Lauf noch ohne den Wert.
 faelle = [{d, w}] in der Einheit des Werts, aelteste zuerst.
 
-Ausnahmen: <heim>/verteiler/lern_ausnahmen.json {fassung, tage: {JJJJ-MM-TT: {um, von}}, geraete: {Name: {um, von}}, werte: {heizbedarf: {ja, aus, ausgesetzt}}}. Der Motor schreibt sie
+Ausnahmen: <heim>/verteiler/lern_ausnahmen.json {fassung, tage: {JJJJ-MM-TT: {um, von}}, geraete: {Name: {um, von}}, werte: {<id> oder alles: {ja, aus, ausgesetzt}}}. Der Motor schreibt sie
 (POST /api/v1/lernen), zeitreihe.py und modell.py lesen sie selbst (ihre Stuetze kennt dieses Modul nicht). Der Ordner verteiler/ ist der eine, den
 Planer und Kern beide sehen. Eine Ausnahme loescht nie eine Messung: beim Zuruecknehmen zaehlt der Tag wieder."""
 import csv
@@ -24,15 +27,16 @@ import statistics
 import sys
 
 try:
-    from basis import heizlerner, lernregel   # HEIZ_LERNER_V1
+    from basis import heizlerner, lernregel, zeugnis   # HEIZ_LERNER_V1, ZEUGNIS_V1
 except ImportError:
     import heizlerner
     import lernregel
+    import zeugnis
 
-FASSUNG = 'LERNKARTE_V2'   # V2: Karte Heizbedarf mit Vorschlag, Ja und Aus (HEIZ_LERNER_V1)
+FASSUNG = 'LERNKARTE_V3'   # V3: Zeugnis, jedes Lernen laesst sich anhalten (LERN_AUS_V1). V2: Karte Heizbedarf mit Vorschlag, Ja und Aus (HEIZ_LERNER_V1)
 AUSNAHME_FASSUNG = 'LERN_AUSNAHME_V1'
 AUSNAHME_REL = os.path.join('verteiler', 'lern_ausnahmen.json')
-WERTE = ('heizbedarf',)   # HEIZ_LERNER_V1: Lernwerte, zu denen der Mensch Ja, Nein oder Aus sagt
+WERTE_JA = ('heizbedarf',)   # HEIZ_LERNER_V1: Lernwerte, zu denen der Mensch Ja oder Nein sagt; anhalten kann er alle aus lernregel.ANHALTEN
 AUSNAHME_TAGE = 60        # so lange zurueck kann ein Tag ausgenommen werden; aeltere Eintraege bleiben gueltig, bis sie jemand zuruecknimmt
 AUSNAHME_MAX = 200
 GROSS = 5 * 1024 * 1024
@@ -87,12 +91,12 @@ def ausnahmen_lesen(heim):
     t, g, w = d.get('tage'), d.get('geraete'), d.get('werte')
     return {'tage': {k: v for k, v in t.items() if tag_gut(k) and isinstance(v, dict)} if isinstance(t, dict) else {},
             'geraete': {k: v for k, v in g.items() if isinstance(v, dict)} if isinstance(g, dict) else {},
-            'werte': {k: v for k, v in w.items() if k in WERTE and isinstance(v, dict) and v} if isinstance(w, dict) else {}}
+            'werte': {k: v for k, v in w.items() if k in lernregel.ANHALTEN and isinstance(v, dict) and v} if isinstance(w, dict) else {}}
 
 
 def _wert_setzen(alt, art, name, an, um, von, vorschlag, gesehen=None):
     """HEIZ_LERNER_V1: art wert = den Vorschlag annehmen (an) oder zur Angabe zurueck; art lernen = diesen Wert nicht mehr lernen (an) oder wieder."""
-    if name not in WERTE:
+    if name not in (WERTE_JA if art == 'wert' else lernregel.ANHALTEN):
         return None, 'Diesen Wert kennt das Lernen nicht'
     w = dict(alt.get('werte', {}).get(name) or {})
     if art == 'wert' and an:
@@ -152,6 +156,13 @@ def _faelle(p, feld, mal=1.0):
 
 def _gut(p):
     return isinstance(p, dict) and str(p.get('status') or '').startswith('OK') and _zahl(p.get('wert')) is not None
+
+
+def _lernwert(p):
+    """Parameter aus modell.py -> sein Wert, auch wenn der Mensch das Lernen angehalten hat (dann, was gelernt waere); sonst None."""
+    if isinstance(p, dict) and p.get('status') == lernregel.AUS_STATUS:
+        return _zahl(p.get('gelernt'))
+    return p['wert'] if _gut(p) else None
 
 
 def cop(guete):
@@ -221,7 +232,10 @@ def _geraete(par, attr, aus):
 
 def _sonne(heim, attr, jetzt):
     pf = attr.get('pv_faktor')
-    if not isinstance(pf, dict) or not str(pf.get('quelle') or '').startswith('OK: 7-Tage') or _zahl(pf.get('wert')) is None:
+    if not isinstance(pf, dict):
+        return None
+    w = _zahl(pf.get('gelernt') if str(pf.get('quelle')) == lernregel.AUS_STATUS else pf.get('wert') if str(pf.get('quelle') or '').startswith('OK: 7-Tage') else None)
+    if w is None:
         return None
     tage = {}
     try:
@@ -238,9 +252,9 @@ def _sonne(heim, attr, jetzt):
     ab = (jetzt.date() - dt.timedelta(days=7)).isoformat()
     f = [{'d': k, 'w': round(i / p, 3), 'ist': round(i, 1), 'soll': round(p, 1)} for k, (i, p) in sorted(tage.items()) if ab <= k < jetzt.date().isoformat() and p >= 0.5
          and math.isfinite(i) and math.isfinite(p)]
-    if len(f) < SONNE_TAGE and float(pf['wert']) >= 0.995:   # der Faktor der App steht in den ersten Tagen auf 1: gelernt ist da noch nichts
+    if len(f) < SONNE_TAGE and w >= 0.995:   # der Faktor der App steht in den ersten Tagen auf 1: gelernt ist da noch nichts
         return None
-    return {'id': 'sonne', 'anteil': round(float(pf['wert']), 3), 'faelle': f}
+    return {'id': 'sonne', 'anteil': round(w, 3), 'faelle': f}
 
 
 def _heizbedarf(heim, jetzt):
@@ -283,31 +297,41 @@ def karten(heim, jetzt):
 
     def akku():
         p = par.get('entlade_faktor')
-        k = _zahl(p.get('kap_kwh')) if _gut(p) else None
-        return {'id': 'akku', 'wert': round(k * p['wert'], 1), 'von': round(k, 1), 'faelle': _faelle(p, 'faktor', k)} if k else None
+        w, k = _lernwert(p), _zahl(p.get('kap_kwh')) if isinstance(p, dict) else None
+        e = _zahl(attr.get('entlade_faktor'))
+        return {'id': 'akku', 'wert': round(k * w, 1), 'von': round(k, 1), 'im_plan': round(k * e, 1) if e else None, 'faelle': _faelle(p, 'faktor', k)} if w and k else None
 
     def wp():
         p = par.get('guetegrad')
-        return {'id': 'wp', 'wert': round(cop(p['wert']), 1), 'bei_c': WP_BEI_C, 'quelle_c': WP_QUELLE_C, 'faelle': [dict(x, w=round(cop(x['w']), 2)) for x in _faelle(p, 'guete')]} if _gut(p) else None
+        w, e = _lernwert(p), _zahl(attr.get('guetegrad'))
+        return {'id': 'wp', 'wert': round(cop(w), 1), 'im_plan': round(cop(e), 1) if e else None, 'bei_c': WP_BEI_C, 'quelle_c': WP_QUELLE_C, 'faelle': [dict(x, w=round(cop(x['w']), 2)) for x in _faelle(p, 'guete')]} if w is not None else None
 
     def puffer():
         p = par.get('satt_puffer_kwh')
-        if not _gut(p):
+        w = _lernwert(p)
+        if w is None:
             return None
         e = _zahl(attr.get('decke_kwh'))   # der Plan nimmt das Kleinere aus Gelerntem und Einstellung (DECKE_EINE_V1)
-        return {'id': 'puffer', 'wert': round(p['wert'], 0), 'grenze': round(e, 0) if e is not None and e < p['wert'] - 1.0 else None, 'faelle': _faelle(p, 'puffer_kwh')}
+        return {'id': 'puffer', 'wert': round(w, 0), 'im_plan': round(e, 0) if e else None, 'grenze': round(e, 0) if e is not None and e < w - 1.0 else None, 'faelle': _faelle(p, 'puffer_kwh')}
 
     def haus():
         p = par.get('raum_tau_h')
+        w = _lernwert(p)
         fall = lambda tau: round(15.0 * (1.0 - math.exp(-10.0 / tau)), 2)   # 20 C innen, 5 C aussen, 10 h ohne Heizung
-        return {'id': 'haus', 'wert': round(fall(p['wert']), 1), 'faelle': [dict(x, w=fall(x['w'])) for x in _faelle(p, 'tau_h') if x['w'] > 0]} if _gut(p) and p['wert'] > 0 else None
+        return {'id': 'haus', 'wert': round(fall(w), 1), 'faelle': [dict(x, w=fall(x['w'])) for x in _faelle(p, 'tau_h') if x['w'] > 0]} if w is not None and w > 0 else None
 
-    for f in (lambda: _verbrauch(heim, attr, aus), lambda: _geraete(par, attr, aus), lambda: _sonne(heim, attr, jetzt), akku, wp, puffer, lambda: _heizbedarf(heim, jetzt), haus):
+    frei = lambda: set(aus['tage']) | heizlerner.urlaub_tage(heizlerner._csv(os.path.join(heim, heizlerner.URLAUB_REL)))
+    for f in (lambda: zeugnis.karte(heim, jetzt.date(), frei()), lambda: _verbrauch(heim, attr, aus), lambda: _geraete(par, attr, aus), lambda: _sonne(heim, attr, jetzt), akku, wp, puffer, lambda: _heizbedarf(heim, jetzt), haus):
         try:
             k = f()
         except Exception:   # noqa: BLE001 -- eine kaputte Quelle kostet ihre Zeile, nie die Seite
             k = None
         if k:
+            if k['id'] in lernregel.ANHALTEN:   # LERN_AUS_V1
+                k['aus'] = lernregel.lern_aus(aus.get('werte'), k['id'])
+                p = {'akku': par.get('entlade_faktor'), 'wp': par.get('guetegrad'), 'puffer': par.get('satt_puffer_kwh'), 'haus': par.get('raum_tau_h'), 'sonne': attr.get('pv_faktor')}.get(k['id'])
+                if not k['aus'] and isinstance(p, dict) and lernregel.AUS_STATUS in (p.get('status'), p.get('quelle')):   # wieder erlaubt, der naechste Lauf uebernimmt es erst
+                    k['folgt'] = True
             out.append(k)
     return out
 
@@ -322,6 +346,15 @@ def ohne_lernen(heim):
         except (OSError, csv.Error):
             r[k] = 0
     return r
+
+
+def zeugnis_probe(heute, tage=20):
+    """Zeugnis-Rohwerte zum Pruefen: tage volle Tage ohne PV, der Plan erwartet je Stunde 0,1 kWh zu wenig"""
+    L = []
+    for i in range(tage, 0, -1):
+        d = heute - dt.timedelta(days=i)
+        L += [dict(dict.fromkeys(zeugnis.KOPF_ROH, 0), stunde='%sT%02d' % (d, h), plan='x', haus_plan=0.5, bezug_plan=0.5, haus_ist=0.6, bezug_ist=0.6, soc_ist='') for h in range(24)]
+    return ','.join(zeugnis.KOPF_ROH) + '\n' + ''.join(','.join(str(z[k]) for k in zeugnis.KOPF_ROH) + '\n' for z in L)
 
 
 def selbsttest(verteiler=None):
@@ -370,11 +403,31 @@ def selbsttest(verteiler=None):
         ck([d_ for d_, x in T.items() if x['hoch']] == ['2026-12-14'] and T['2026-12-12']['aus'] == 'hand' and T['2026-12-04']['aus'] == 'bekannt' and '2026-12-21' not in T, 'auff\u00e4lliger Tag, ausgenommener Tag, halber Tag')
         G = {x['name']: x for x in K['geraete']['geraete']}
         ck({n: x['zustand'] for n, x in G.items()} == {'Sauna': 'pause', 'Trockner': 'laeuft', 'Ofen': 'aus'} and G['Trockner']['plan_kwh'] == 1.8 and G['Sauna']['plan_kwh'] == 0.0, 'Ger\u00e4te: Zustand und Menge im Plan')
-        ck(K['sonne'] == {'id': 'sonne', 'anteil': 0.85, 'faelle': [{'d': '2026-12-21', 'w': 0.8, 'ist': 8.0, 'soll': 10.0}]}, 'Sonne: letzter Stand des Tages, 7 Tage')
+        ck(K['sonne'] == {'id': 'sonne', 'aus': False, 'anteil': 0.85, 'faelle': [{'d': '2026-12-21', 'w': 0.8, 'ist': 8.0, 'soll': 10.0}]}, 'Sonne: letzter Stand des Tages, 7 Tage')
         ck((K['akku']['wert'], K['akku']['von'], [x['w'] for x in K['akku']['faelle']]) == (16.0, 20.0, [14.0, 18.0]), 'Akku in kWh, \u00e4lteste zuerst')
         ck((K['wp']['wert'], K['haus']['wert'], ohne_lernen(H)['hohe_last']) == (3.4, 0.7, 2), 'W\u00e4rmepumpe, Haus, hohe Last')
         w('modell/parameter.json', {'parameter': dict(P, satt_puffer_kwh={'status': 'OK', 'wert': 161.0, 'faelle': []})})
         ck([(k['wert'], k['grenze']) for k in karten(H, jetzt) if k['id'] == 'puffer'] == [(161.0, 150.0)] and [k['grenze'] for k in karten(H, jetzt + dt.timedelta(hours=3)) if k['id'] == 'puffer'] == [None], 'Puffer: die kleinere Einstellung gilt')
+        # LERN_AUS_V1: angehalten bleibt die Zeile stehen (sonst kaeme niemand zurueck) und sagt, was gelernt waere und womit der Plan rechnet
+        g_ = lambda **k_: dict({'status': lernregel.AUS_STATUS, 'wert': None}, **k_)
+        w('modell/parameter.json', {'parameter': {'entlade_faktor': g_(gelernt=0.8, kap_kwh=20.0), 'guetegrad': g_(gelernt=0.36), 'satt_puffer_kwh': g_(gelernt=161.0), 'raum_tau_h': g_(gelernt=200.0), 'haushalt': P['haushalt']}})
+        w('verteiler/plan_20261222_1055.json', {'stand': '2026-12-22T10:55+01:00', 'attr': {'pv_faktor': {'wert': 1.0, 'gelernt': 0.85, 'quelle': lernregel.AUS_STATUS}, 'entlade_faktor': 0.95, 'guetegrad': 0.4, 'decke_kwh': 150.0}})
+        w('verteiler/lern_ausnahmen.json', {'fassung': AUSNAHME_FASSUNG, 'tage': {}, 'geraete': {}, 'werte': {'alles': {'aus': {'um': 'x'}}}})
+        ka = {k['id']: k for k in karten(H, jetzt)}
+        ck({n: (k.get('wert', k.get('anteil')), k.get('im_plan'), k['aus']) for n, k in ka.items() if n not in ('verbrauch', 'geraete')} == {
+            'sonne': (0.85, None, True), 'akku': (16.0, 19.0, True), 'wp': (3.4, 3.8, True), 'puffer': (161.0, 150.0, True), 'haus': (0.7, None, True)}
+           and 'aus' not in ka['verbrauch'] and 'aus' not in ka['geraete'], 'Lernen angehalten: jede Zeile bleibt, mit Gelerntem und dem Wert im Plan %s' % {n: (k.get('wert', k.get('anteil')), k.get('im_plan'), k.get('aus')) for n, k in ka.items()})
+        w('verteiler/lern_ausnahmen.json', {'fassung': AUSNAHME_FASSUNG, 'tage': {}, 'geraete': {}, 'werte': {'akku': {'aus': {'um': 'x'}}}})
+        ck({n for n, k in ((k['id'], k) for k in karten(H, jetzt)) if k.get('aus')} == {'akku'}, 'Lernen angehalten: nur der Akku')
+        ck({k['id'] for k in karten(H, jetzt) if k.get('folgt')} == {'sonne', 'wp', 'puffer', 'haus'} and not any(k.get('folgt') for k in ka.values()), 'wieder erlaubt, der Plan folgt noch: %s' % {k['id']: k.get('folgt') for k in karten(H, jetzt)})
+        os.remove(os.path.join(H, 'verteiler/plan_20261222_1055.json'))
+        w('verteiler/lern_ausnahmen.json', {'fassung': AUSNAHME_FASSUNG, 'tage': {'2026-12-12': {'um': 'x', 'von': 'y'}, '12.12.': {}}, 'geraete': {'Ofen': {}}})
+        w('modell/parameter.json', {'parameter': P})
+        zr = zeugnis_probe(jetzt.date())
+        w('modell/zeugnis.csv', zr)
+        kz = karten(H, jetzt)[0]
+        ck(kz['id'] == 'zeugnis' and {x['id'] for x in kz['werte']} >= {'verbrauch', 'netz'} and 'aus' not in kz, 'Zeugnis steht oben: %s' % kz)
+        os.remove(os.path.join(H, 'modell/zeugnis.csv'))
         s0 = [k['id'] for k in karten(H, jetzt + dt.timedelta(hours=3))]
         ck('sonne' not in s0 and 'geraete' in s0 and [x for x in karten(H, jetzt + dt.timedelta(hours=3)) if x['id'] == 'geraete'][0]['geraete'][1]['plan_kwh'] is None, 'alter Plan: keine Aussage zum Plan')
         w('verteiler/plan_20261222_1055.json', {'stand': '2026-12-22T10:55+01:00', 'attr': {'pv_faktor': {'wert': 1.0, 'quelle': 'OK: keine PV (x)'}}})
@@ -400,7 +453,7 @@ def selbsttest(verteiler=None):
             n, g = ausnahme_setzen(ausnahmen_lesen(H), art, 'heizbedarf', an_, '2026-12-22T11:00:00+01:00', 'v', (), h, vorschlaege(H, h) if art == 'wert' else None)
             ck(g is None and 'Ofen' in n['geraete'], 'Heizbedarf: %s %s %s' % (art, an_, g)); w('verteiler/lern_ausnahmen.json', n); k = hz()
             ck(abs(k['wert'] - soll[0]) <= 600 and k['angenommen'] is soll[1] and (k['zustand'] == 'aus') is (soll[2] == 'aus') and (k['vorschlag'] is not None) is (art == 'lernen' and not an_), 'Heizbedarf: %s %s -> %s' % (art, an_, {a: b for a, b in k.items() if a != 'faelle'}))
-        ck(ausnahmen_lesen(H)['werte'] == {} and ausnahme_setzen(A, 'wert', 'heizbedarf', True, 'u', 'v', (), h)[1] == 'Es gibt gerade keinen Vorschlag' and ausnahme_setzen(A, 'lernen', 'x', True, 'u', 'v', (), h)[0] is None, 'Heizbedarf: zurueckgenommen, ohne Vorschlag kein Ja, fremder Name')
+        ck(ausnahmen_lesen(H)['werte'] == {} and ausnahme_setzen(A, 'wert', 'heizbedarf', True, 'u', 'v', (), h)[1] == 'Es gibt gerade keinen Vorschlag' and [bool(ausnahme_setzen(A, a_, n_, True, 'u', 'v', (), h)[0]) for a_, n_ in (('lernen', 'x'), ('lernen', 'verbrauch'), ('wert', 'akku'), ('lernen', 'akku'), ('lernen', 'alles'))] == [False, False, False, True, True], 'Heizbedarf: zurueckgenommen, ohne Vorschlag kein Ja; anhalten geht nur bei Lernwerten, Ja nur beim Heizbedarf')
         ck(hz() and not [1 for k in karten(H, jetzt + dt.timedelta(days=3)) if k['id'] == 'heizbedarf'], 'Heizbedarf: alter Rahmen, keine Karte')
         ck(vorschlaege(H, h + dt.timedelta(days=3)) == {}, 'Heizbedarf: alter Rahmen, kein Ja')
         n, g = ausnahme_setzen(A, 'tag', '2026-12-14', True, 'u', 'v', (), h)

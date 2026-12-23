@@ -8,17 +8,22 @@ def pruefe(E, out):
     if pfl and nb is None: v.append('Pflicht-Viertel ohne aktives Datum (Holz aus bis)')
     _wn_p = R.get('wp_netz'); _duld = 5.0 if E.get('puffer_max_kwh') is None else max(5.0, 1.5 * paar(E, 'plan')['pth_kw'] * DT_H)   # PUFFER_LITER_V1 (V156): ein Lauf aus Sonne und Akku darf in ein Pflicht-Viertel reichen (der Akku haelt nur, wo Netz fliesst); in einem kleinen Puffer schiesst das letzte Viertel einer grossen Waermepumpe weiter ueber die Decke, und Holz oder Sonne im selben Viertel sind kein Fehler der Waermepumpe
     _fremdw = (lambda i_: 0.0) if E.get('puffer_max_kwh') is None else (lambda i_: R['holz'][i_] + R['solar'][i_])
+    _abw = set(out.get('_akku_wp') or ())   # AKKU_NEBEN_WP_V1: in diesen Vierteln darf der Akku neben der Waermepumpe liefern und in einem billigen Viertel auch halten
+    _ak, _nl = E.get('anschluss_kw'), R.get('netzladen')   # ANSCHLUSS_V1
+    _wwl = out.get('_ww_lauf') or ()   # WW_DIREKT_V1: hier laeuft sie fuer den Boiler, wie voll der Puffer ist, zaehlt dann nicht
     for i in range(N):
+        if _ak is not None and _nl and _nl[i] > 1e-6 and R['netz'][i] > _ak * DT_H + 1e-6: v.append('Netzladen ueber der Grenze am Hausanschluss (%.2f kWh) um %s' % (R['netz'][i], iso(out['q'][i])))
         if R['wp_an'][i] and R['netz'][i] > 1e-6 and i not in pfl: v.append('Netz %.2f kWh bei WP an um %s' % (R['netz'][i], iso(out['q'][i])))
-        if i in pfl and R['wp_an'][i] and R['akku_aus'][i] > 1e-9 and (_wn_p is None or _wn_p[i] > 1e-9): v.append('Akku entlaedt %.2f kWh im Pflicht-Viertel um %s' % (R['akku_aus'][i], iso(out['q'][i])))
+        if i in pfl and i not in _abw and R['wp_an'][i] and R['akku_aus'][i] > 1e-9 and (_wn_p is None or _wn_p[i] > 1e-9): v.append('Akku entlaedt %.2f kWh im Pflicht-Viertel um %s' % (R['akku_aus'][i], iso(out['q'][i])))
         if i in pfl and nb is not None and out['q'][i] + dt.timedelta(minutes=15) > nb: v.append('Pflicht-Viertel nach der Frist um %s' % iso(out['q'][i]))
         if i in pfl and out.get('_netz_sperre') and out['_netz_sperre'][0] <= i < out['_netz_sperre'][1]: v.append('Pflicht-Viertel vor dem Absenken (Urlaub ab) um %s' % iso(out['q'][i]))   # URLAUB_V1
         _fh = out.get('floor_haus_kwh', out['floor_kwh'])   # V19: der Haushalt bis zur harten Grenze, die WP nie unter ihre Untergrenze
+        if out.get('_soc_ohne_nl'): _fh = min(_fh, out['_soc_ohne_nl'][i])   # NETZLADEN_UNTEN_V1: steht der Akku schon ohne Netzladung unter der Grenze, darf heraus, was eigens dafuer geladen wurde, nie mehr. Vorher galt der ganze Plan als Regelbruch, und der Akku bekam keinen Auftrag
         if R['soc'][i] < _fh - 1e-6 and R['akku_aus'][i] > 0: v.append('SoC %.2f unter Floor %.2f um %s' % (R['soc'][i], _fh, iso(out['q'][i])))
         _wf = (out.get('wp_floor_q') or [out['floor_kwh']] * N)[i]   # V30: jetzt die Live-, spaeter die statische Untergrenze
-        if R['wp_akku'][i] > 1e-9 and R['soc'][i] < _wf - 1e-6: v.append('WP aus dem Akku unter der WP-Untergrenze %.2f (SoC %.2f) um %s' % (_wf, R['soc'][i], iso(out['q'][i])))
+        if R['wp_akku'][i] > 1e-9 and R['soc'][i] < (_wf if i not in _abw else _fh) - 1e-6: v.append('WP aus dem Akku unter der WP-Untergrenze %.2f (SoC %.2f) um %s' % (_wf, R['soc'][i], iso(out['q'][i])))
         if R['soc'][i] > out['deckel_kwh'] + 1e-6: v.append('SoC %.2f ueber Deckel %.2f um %s' % (R['soc'][i], out['deckel_kwh'], iso(out['q'][i])))
-        if R['wp_an'][i] and R['puffer'][i] - _fremdw(i) > out['decke'] + _duld and not out.get('_konto'): v.append('WP an bei Puffer %.1f > Decke %.1f um %s' % (R['puffer'][i], out['decke'], iso(out['q'][i])))
+        if R['wp_an'][i] and R['puffer'][i] - (out['_heiss'][i + 1] if out.get('_heiss') else 0.0) - _fremdw(i) > out['decke'] + _duld and not out.get('_konto') and i not in _wwl: v.append('WP an bei Puffer %.1f > Decke %.1f um %s' % (R['puffer'][i], out['decke'], iso(out['q'][i])))
     return v
 
 # ---------------- Tageszahlen + Gruende ----------------
@@ -250,7 +255,7 @@ def z4_stufe_werte(E, o):
     R = o['R']; pr = o['preis']; n = len(R['netz'])
     lief = bool(E.get('sg4') and E.get('verdichter'))
     st = sum(1 for i in range(n) if R['wp_an'][i] and not (R['wp_an'][i - 1] if i else lief))
-    return {'netz_eur': sum(R['netz'][i] * pr[i] / 100.0 for i in range(n)), 'exp': sum(R['export']), 'aus': sum(R['akku_aus']), 'starts': st,
+    return {'netz_eur': sum(R['netz'][i] * pr[i] / 100.0 for i in range(n)), 'exp': sum(R['export']), 'exp_eur': einsp_summe(o.get('einsp'), R['export']), 'aus': sum(R['akku_aus']), 'starts': st,
             'holz': sum(R['holz']), 'lad': len((o.get('holz_ladung') or {}).get('ladungen') or ()), 'defi': sum(R.get('defizit') or ()),
             'pend': R['puffer'][-1], 'ohm': sum(R['ohm']), 'wth': sum(R['wp_th'])}
 
@@ -261,12 +266,12 @@ def z4_waerme(E, wunsch, sw):
     try:
         b = sw[wunsch]
         ww = float(P['waerme_wert_eur_kwh']); we = float(E.get('waerme_ende_eur', P['opt_waerme_eur_kwh']))
-        ex = float(P['einspeisung_eur']); zy = float(P['opt_zyklus_eur_kwh']); se = float(stell(E, 'wp_start_eur'))
+        zy = float(P['opt_zyklus_eur_kwh']); se = float(stell(E, 'wp_start_eur'))
         ga = float(P['holz_gang_eur']) if PREIS_GETRENNT else 0.0
         wd = ww
 
         def wert(x):
-            return (-x['netz_eur'] + ex * x['exp'] - zy * x['aus'] - se * x['starts'] - ww * x['holz'] - ga * x['lad'] - wd * x['defi']
+            return (-x['netz_eur'] + x.get('exp_eur', x['exp'] * P['einspeisung_eur']) - zy * x['aus'] - se * x['starts'] - ww * x['holz'] - ga * x['lad'] - wd * x['defi']
                     + we * x['pend'] + ww * x['ohm'])
         v0 = wert(b); eur, kwh = {}, {}
         for s_ in Z4_STUFEN:
@@ -669,6 +674,22 @@ def ss_schwanz(sc):
     return (' \u00b7 Schutz %g %%' % sc.get('pct', 0) + (' (%s)' % t_[:100] if t_ else ''))[:120]
 
 
+class _WertFehlt(RuntimeError):
+    """GRUND_KLAR_V1: Home Assistant kennt die Entity, hat aber keinen Wert, oder kennt sie nicht (HTTP 404)."""
+
+
+def auto_frage(ha, rolle, was):
+    """GRUND_KLAR_V1: Zustand der Rolle; ohne Wert _WertFehlt mit einem Satz, den ein Mensch versteht. Jeder andere Fehler bleibt, wie er ist."""
+    e_ = ent(rolle); satz = 'die Wallbox meldet nicht, %s' % was if was.startswith('ob ') else '%s der Wallbox fehlt' % was
+    try:
+        w_ = ha.state(e_)['state']
+    except RuntimeError as x_:
+        if 'HTTP 404' not in str(x_): raise
+        raise _WertFehlt('%s (%s gibt es in Home Assistant nicht)' % (satz, e_))
+    if w_ is None or w_ in _TOT_STATE: raise _WertFehlt(satz)
+    return w_
+
+
 def lese_z5(ha, E):
     """V15: Auto (evcc) und Delta 2 lesen -> E['z5_in'], E['auto_kwh0']. Wirft NIE: fehlt etwas, rechnet der Plan ohne Auto
     (wie V14) und der Grund steht im Status (AUSFALL). V106 ANLAGE_BAUSTEINE_V1: ohne den Baustein auto bzw. d2 wird nichts gelesen,
@@ -681,7 +702,6 @@ def lese_z5(ha, E):
     _zd = None
     _ad = None; last_ = []   # LAST_V1 (V114): das Auto als Eintrag der Liste, angehaengt am Ende (grenzen, lieferplan, last)
     E['auto_kwh0'] = 0.0
-    tot = ('unavailable', 'unknown', 'None', '')
     try:
         if not hat('auto') and auto_nur_gemessen():   # AUTO_GEMESSEN_V1 (V156)
             _ad = last_platz_ding(); live_, kwh_ = auto_gemessen_lesen(ha)
@@ -689,13 +709,12 @@ def lese_z5(ha, E):
         if not hat('auto'):
             raise _OhneBaustein('AUS: kein Auto an diesem Standort (Baustein auto)')
         _ad = last_platz_ding()   # LAST_V1 (V114): am Standort gefragt, keine Frage an HA
-        ch = ha.state(ent('auto.laedt'))['state']
-        kw = ha.state(ent('auto.w'))['state']
-        mo = ha.state(ent('auto.modus'))['state']
-        co = ha.state(ent('auto.verbunden'))['state']
-        if ch in tot or kw in tot:
-            raise RuntimeError('evcc meldet charging=%s, Leistung=%s' % (ch, kw))
-        kw_f = f(kw, 'evcc_hof_charge_power')
+        ch, kw = auto_frage(ha, 'auto.laedt', 'ob das Auto l\u00e4dt'), auto_frage(ha, 'auto.w', 'die Ladeleistung')
+        try: mo = auto_frage(ha, 'auto.modus', '')
+        except _WertFehlt: mo = 'unbekannt'   # GRUND_KLAR_V1: ohne den Lademodus steht das Auto trotzdem im Plan; bis V161 fiel es weg oder hiess "Modus unavailable"
+        try: co = auto_frage(ha, 'auto.verbunden', '')
+        except _WertFehlt: co = ch; E['auto_stecker_fehlt'] = ch != 'on'   # was laedt, ist angesteckt; sonst ist es unbekannt
+        kw_f = f(kw, 'Ladeleistung')
         if not 0.0 <= kw_f <= 25.0:
             raise RuntimeError('Ladeleistung %s kW ausserhalb 0..25' % kw)
         laedt = ch == 'on' and kw_f > 0.05
@@ -703,7 +722,7 @@ def lese_z5(ha, E):
     except _OhneBaustein as e:
         z['auto_status'] = str(e)
     except Exception as e:
-        z['auto_status'] = ('AUSFALL: %s -- Plan ohne Auto' % e)[:200]
+        z['auto_status'] = ('AUSFALL: %s -- Plan ohne Auto' % grund_klar(e))[:200]
         last_.append({'id': (_ad or {}).get('id') or 'auto', 'platz': 'auto', 'fuehrung': 'last', 'fehler': z['auto_status']})   # LAST_V1 (V114): tot ist nicht fehlend
     try:
         if not hat('d2'):
@@ -736,7 +755,7 @@ def lese_z5(ha, E):
     except _OhneBaustein as e:
         z['delta2_status'] = str(e)
     except Exception as e:
-        z['delta2_status'] = ('AUSFALL: %s' % e)[:200]
+        z['delta2_status'] = ('AUSFALL: %s' % grund_klar(e))[:200]
         E['speicher'].append({'id': (_zd or {}).get('id') or 'zusatzakku', 'platz': 'zusatzakku', 'fuehrung': 'lieferplan', 'fehler': z['delta2_status']})   # tot ist nicht fehlend
     aus_ = []
     try:
@@ -861,7 +880,7 @@ def auto_gemessen_ladung(ha, E, jetzt=None):
 #   Widerlegt, wenn die geschaetzte Restmenge bei mehr als der Haelfte der Ladungen um mehr als die Haelfte danebenliegt.
 # ZWEITES_AUTO_V1: kennt evcc mehr Autos als Ladepunkte, nennt der Plan, wann nach der laufenden Ladung noch Sonne fuer das andere uebrig ist, und ein Ladeziel des Autos, das
 #   gerade nicht steckt. Nur Text (kein Attribut: die Meldung an HA steht am Referenzstandort an der 16-kB-Grenze), die Rechnung aendert sich nicht: evcc nennt fuer ein nicht angestecktes Auto keinen Ladestand (0.321.1).
-# Rueckweg: sed -i 's/^_LADUNG_GELERNT = True/_LADUNG_GELERNT = False/;s/^_ZWEITES_AUTO = True/_ZWEITES_AUTO = False/' verteiler_teile/v161/vt_03_ausgabe_z3_z4_z5.py
+# Rueckweg: sed -i 's/^_LADUNG_GELERNT = True/_LADUNG_GELERNT = False/;s/^_ZWEITES_AUTO = True/_ZWEITES_AUTO = False/' verteiler_teile/v163/vt_03_ausgabe_z3_z4_z5.py
 _LADUNG_GELERNT = True
 _ZWEITES_AUTO = True
 _LG_FASSUNG = 'LADUNGEN_V1'
@@ -908,6 +927,8 @@ def lg_kwh(e_):
 
 def lg_rest(key, jetzt, D=None):
     """LADUNG_GELERNT_V1: -> (geschaetzte Restmenge kWh, Zahl der Ladungen) oder None. Die laufende Ladung wird so gross wie die mittlere; ist sie das schon, wie die groesste."""
+    if D is None and lern_aus('alles'):   # LERN_AUS_V1: das ganze Lernen ist angehalten
+        return None
     e_ = (lg_lesen() if D is None else D).get(str(key)) or {}
     L_ = sorted(lg_kwh(e_))
     if not _LADUNG_GELERNT or len(L_) < _LG_AB:
@@ -1402,7 +1423,7 @@ def rv_schreiben(D, jetzt):
 
 def rv_wert(did, saat_w, D=None):
     """RUHEVERLUST_V1: -> (W, Quelle) fuer das Ding did: gelernt (n >= 1) vor Saat (Kennwert) vor None (Code-Werte)."""
-    e_ = (rv_lesen() if D is None else D).get(str(did)) or {}
+    e_ = ({} if D is None and lern_aus('alles') else rv_lesen() if D is None else D).get(str(did)) or {}   # LERN_AUS_V1
     if _ss_zahl(e_.get('w')) and 0.0 <= e_['w'] <= _RV_W_MAX and isinstance(e_.get('n'), int) and e_['n'] >= 1:
         return float(e_['w']), 'gelernt (n %d, %s)' % (e_['n'], str(e_.get('stand'))[:16])
     if saat_w is not None:
@@ -1940,7 +1961,7 @@ def z5_auto(E, out, jetzt, au):
         teile.append('in 48 h keine Einspeisung \u00fcber 1 kW')
     if bst:
         teile.append('billigste Netzstunde %s (%s ct)' % (ger_zeit(parse_iso(bst['von']), jetzt), _k(bst['ct'])))
-    txt = ('angesteckt, l\u00e4dt nicht (Modus %s)' % modus) if au['angesteckt'] else 'nicht angesteckt'
+    txt = ('angesteckt, l\u00e4dt nicht (Modus %s)' % modus) if au['angesteckt'] else ('Stecker unbekannt' if E.get('auto_stecker_fehlt') else 'nicht angesteckt')
     _st = str((E.get('auto_ladung') or {}).get('status', ''))
     if au['angesteckt'] and _st.startswith('RUECKFALL'):   # V29: warum die Ladung nicht im Plan steht
         txt += ' \u00b7 Ladung nicht im Plan: ' + _st[11:].split(' -- ')[0][:70]

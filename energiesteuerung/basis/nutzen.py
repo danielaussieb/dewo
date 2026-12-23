@@ -1,0 +1,547 @@
+#!/usr/bin/env python3
+# -*- coding: ascii -*-
+"""basis.nutzen -- NUTZEN_V1 (23.12.2026, RECHERCHE_2026-12-74_ENDZIEL Punkt 3): was der Strom je Tag gekostet hat, und was er ohne Steuerung gekostet haette.
+
+Zwei Beteiligte, wie beim Zeugnis:
+  modell.py      schreibt je Viertelstunde des vergangenen Tages ab, was die Zaehler sagen und was der Strom gekostet hat (~/modell/kosten.csv, KOPF_ROH). Deutet nichts.
+                 Eine leere Zelle heisst: nicht messbar. 0 heisst: gibt es an diesem Haus nicht, oder es war null.
+  dieses Modul   rechnet, jedes Mal neu aus den Rohwerten. Leser: motor/motor.py (GET /api/v1/kosten). Stellt nichts.
+
+GEMESSEN ist, was der Tag gekostet hat: Netzbezug mal Preis der Viertelstunde minus Einspeisung mal Verguetung. Grundgebuehren stehen nicht darin.
+GERECHNET ist der Tag ohne Steuerung: dieselbe Sonne, derselbe Verbrauch, dieselben Preise, aber
+  Hausakku       er speichert nur, was von der Sonne uebrig ist, und gibt es ab, sobald das Haus Strom braucht. Er laedt nie aus dem Netz und haelt nie etwas zurueck. So laeuft
+                 er von Werk aus. Groesse, Verluste und Regelfehler sind die GEMESSENEN dieses Akkus, soweit sie sich messen lassen (kennlinie). Wie tief er geht, sagt die
+                 Messung nicht: der Boden der App ist nicht der des Geraets (_boden).
+  Waermepumpe    dieselbe Strommenge am selben Tag, gleichmaessig verteilt, als gaebe es keine Zeitschaltung. Ihr Tagesgang von vor der App waere kein besserer Massstab: im
+                 Sommer macht sie nur warmes Wasser, im Winter heizt sie, und nach TAGE_MAX kennt ihn niemand mehr.
+Beides zaehlt nur an Tagen, an denen die App das Geraet gestellt hat (Spalte stellt); sonst ist der Tag ohne Steuerung der gemessene.
+Darf die Anlage nicht oder kaum einspeisen und regelt Sonnenstrom ab, fehlt in den Zaehlern, was ein anderer Akku noch geladen haette: kein Vergleich (_null). Bei einer
+Einspeisegrenze fehlt nur der Teil darueber: bei 60 Prozent der Anlage liegt das im Rahmen der Genauigkeit, bei einer viel tieferen nicht immer. Solche Tage wegzulassen waere
+schlimmer, dann fehlten genau die sonnigen.
+Alles andere (Autos, Haushaltsgeraete, Heizstab, zweiter Akku) bleibt, wie es gemessen wurde: was die App dort spart, zaehlt hier nicht mit.
+Der gedachte Akku laeuft von Tag zu Tag durch. Was abends mehr oder weniger im echten Akku ist als im gedachten, steht zum mittleren Preis des Tages in 'ohne': ein Tag, an dem
+die App fuer morgen laedt, sieht sonst teuer aus, und der naechste zu billig. In einer Viertelstunde ohne Messung geht der gedachte Akku denselben Weg wie der echte.
+Im Zweifel gegen die App: was niemand weiss (Boden des Geraets, Verlust im Wechselrichter), ist so angenommen, dass eher zu wenig als zu viel gespart dasteht.
+Geprueft am simulierten Haus (BAU_2026-12-92): laeuft es wirklich ohne Steuerung, kommt fuer den Akku nichts heraus."""
+import csv
+import datetime as dt
+import json
+import math
+import os
+import shutil
+import sys
+import tempfile
+import time
+
+FASSUNG = 'NUTZEN_V1'
+ROH_REL = os.path.join('modell', 'kosten.csv')
+KAP_REL = os.path.join('modell', 'parameter.json')
+FLUSS = ('bezug', 'einsp', 'laden', 'entladen', 'wp', 'pv', 'geregelt')   # kWh je Viertelstunde
+KOPF_ROH = ['viertel', 'preis_ct', 'verg_ct'] + list(FLUSS) + ['soc', 'verg_ang', 'stellt']   # viertel: Beginn, Ortszeit mit Versatz; soc: Prozent am Ende, leer ohne Hausakku;
+#   geregelt: was Autos und Heizstab nahmen und ein zweiter Akku nahm oder gab; verg_ang: 1 = die Verguetung ist angenommen, der Standort nennt keine
+STELLT = {'hausakku': 'A', 'waermepumpe': 'W'}   # Spalte stellt: was die App an diesem Tag gestellt hat
+TAGE_MAX = 120        # so viele Tage bleiben in der Datei
+LUECKE = 4            # so viele Viertelstunden eines Tages duerfen ungemessen sein; sie fehlen dann auf beiden Seiten
+ZEITRAUM = 30         # Tage der Seite
+TAGE_MIN = 7          # vorher keine Summe im Vergleich: einzelne Tage treffen die gerechnete Waermepumpe auf Zehntel Euro, erst im Mittel stimmt sie (BAU_2026-12-92)
+MESS_TAGE = 3         # so viele Tage in Folge nicht messbar: es liegt nicht an einem einzelnen Tag
+HUB_PCT = 20.0        # so weit muss sich der Ladestand an einem Tag bewegen, damit der Tag die Groesse des Hausakkus zeigt; weniger sagt zu wenig, wo er grob gemeldet wird
+HUB_N = 3             # so viele Tage braucht es, bis die eigene Kennlinie gilt
+HUB_LETZTE = 20       # und nur die letzten so vielen zaehlen: ein Akku wird erweitert
+KAP_AB = 0.65         # kleiner als so viel der angegebenen Groesse: der Ladestand gehoert nur zu einem von mehreren Akkus, dann gilt die Angabe
+FAHRT_PCT = 200.0     # so viele Prozentpunkte muss er geladen haben, bis auch seine Verluste gemessen sind (was hineinging gegen das, was herauskam)
+FOLGT_MAX = 0.05      # hoechster Regelfehler je Viertelstunde in kWh; mehr heisst: der Akku folgt gerade nicht (Netzladen, Leistungsgrenze, gehalten)
+BODEN_PCT = 5.0       # ohne Angabe: so weit leert sich ein Hausakku von Werk aus (die meisten 5 bis 10); der tiefere Wert spricht gegen die App
+WR = 0.96             # ein Akku am Hybrid-Wechselrichter wird am Gleichstrom gemessen: so viel kommt von einer kWh am anderen Ende an. Ein Akku am Wechselstrom haette 1.0 (UNSICHER)
+TAGS = (6, 22)        # Gegenannahme zur gleichmaessigen Waermepumpe: sie laeuft nur in diesen Stunden
+SPRUNG_PCT = 15.0     # springt der Ladestand so weit und ist binnen SPRUNG_N Viertelstunden wieder da, war es keine Fahrt, sondern ein Aussetzer
+SPRUNG_N = 4
+NULL_KWH = 0.03       # so gut wie nichts in einer Viertelstunde; manche Anlage regelt auf 100 W Bezug
+SPEIST_KWH = 0.5      # so viel an einem Tag, an zwei Tagen: das Haus speist ein. Weniger rutscht auch einer Anlage durch, die nicht einspeisen soll
+ABR_VIERTEL = 6       # so viele Viertelstunden am Tag, in denen das Haus tags bei Sonne weder kauft noch einspeist und der Akku voll ist: die Anlage regelt ab
+DECKEL_KWH = 0.4      # ueberschreitet die Einspeisung das nie (1,6 kW je Viertelstunde) und steht sie an zwei Tagen DECKEL_VIERTEL Viertelstunden lang an ihrem Hoechstwert:
+DECKEL_VIERTEL = 12   # die Anlage darf kaum einspeisen, der Vergleich waere geschoent. Bei klarem Himmel steht eine Anlage hoechstens 9 so nah am Hoechstwert
+KW_MIN = 3.0          # ohne Angabe: so viel schafft ein Hausakku mindestens
+# So weit kann die Rechnung danebenliegen (BAU_2026-12-92, acht simulierte Haeuser, die wirklich ohne Steuerung liefen, und die Haeuser des Zweitpruefers). Streuung je Tag, die
+# sich im Mittel aufhebt: wp_kwh in EUR je kWh der Waermepumpe, akku_tag in EUR. Was sich nicht aufhebt: akku_fest in EUR je Tag (Verluste, die die Angabe nicht nennt), wr: so weit
+# kann WR danebenliegen, wp_fest in EUR je kWh und wp_tag in EUR je Tag (niemand weiss, wann die Waermepumpe ohne App liefe); mehr, wenn schon
+# eine Nachtabsenkung (TAGS) mehr ausmacht.
+UNSICHER = {'wp_kwh': 0.02, 'akku_tag': 0.08, 'akku_fest': 0.023, 'wr': 0.05, 'wp_fest': 0.03, 'wp_tag': 0.05}
+
+
+def _z(v):
+    if isinstance(v, str):
+        try:
+            v = float(v)
+        except ValueError:
+            return None
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+
+
+def _mitte(L, sonst=0.0):
+    L = sorted(L)
+    return sonst if not L else L[len(L) // 2] if len(L) % 2 else (L[len(L) // 2 - 1] + L[len(L) // 2]) / 2.0
+
+
+def roh_lesen(pf):
+    """kosten.csv -> [Zeile mit viertel]; fehlt sie oder ist sie nicht zu lesen: [], der naechste Lauf legt sie neu an."""
+    try:
+        with open(pf, encoding='utf-8', errors='replace', newline='') as f:
+            return [z for z in csv.DictReader(f) if z.get('viertel')]
+    except (OSError, csv.Error):
+        return []
+
+
+def ordnen(roh):
+    """-> {JJJJ-MM-TT: [Zeile mit Zahlen oder None]}, je Viertelstunde eine, nach der Zeit; Unlesbares faellt weg. Wirft nie."""
+    je = {}
+    for z in roh:
+        s = str(z.get('viertel') or '')
+        try:
+            u = dt.datetime.fromisoformat(s).timestamp()
+        except ValueError:
+            continue
+        je.setdefault(s[:10], {})[u] = dict({k: _z(z.get(k)) for k in KOPF_ROH[1:-1]}, viertel=s, stellt=str(z.get('stellt') or ''))
+    T = {d: [je[d][u] for u in sorted(je[d])] for d in sorted(je)}
+    Z, v = [z for d in T for z in T[d] if z['soc'] is not None], None   # Aussetzer des Ladestands (60, 0, 60) sind keine Messung
+    for i, z in enumerate(Z):
+        if v is not None and abs(z['soc'] - v) > SPRUNG_PCT and any(abs(y['soc'] - v) <= SPRUNG_PCT / 3 for y in Z[i + 1:i + 1 + SPRUNG_N]):
+            z['soc'] = None
+        else:
+            v = z['soc']
+    return T
+
+
+def kap_lesen(heim):
+    """nutzbare Groesse des Hausakkus in kWh, mit der der Lernkern rechnet (modell/parameter.json: Angabe des Standorts, sonst sein Regler), oder None. Wirft nie."""
+    try:
+        with open(os.path.join(heim, KAP_REL), encoding='utf-8') as f:
+            k = _z(json.load(f)['parameter']['entlade_faktor']['kap_kwh'])
+        return k if k and k > 0.0 else None
+    except (OSError, ValueError, LookupError, TypeError):
+        return None
+
+
+def heil(z):
+    """ist bekannt, was diese Viertelstunde gekostet hat?"""
+    return None not in (z['preis_ct'], z['verg_ct'], z['bezug'], z['einsp'])
+
+
+def zaehlt(Z):
+    """ein ganzer Tag (Zeitumstellung: 92 oder 100 Viertelstunden) mit hoechstens LUECKE Loechern"""
+    return len(Z) >= 92 and sum(1 for z in Z if not heil(z)) <= LUECKE
+
+
+def _da(Z, *felder):
+    """sind diese Fluesse an dem Tag gemessen, bis auf hoechstens LUECKE Viertelstunden?"""
+    return sum(1 for z in Z if any(z[k] is None for k in felder)) <= LUECKE
+
+
+def _hat_akku(z):
+    return None not in (z['laden'], z['entladen'])
+
+
+def _boden(T, angabe):
+    """Wie tief der Hausakku ohne die App ginge, in Prozent: die Untergrenze, die der Standort angibt, sonst BODEN_PCT. War er schon einmal tiefer, gilt das. Wo er stehen blieb,
+    sagt nichts: das kann die App gewesen sein."""
+    S = sorted(z['soc'] for d in T for z in T[d] if z['soc'] is not None)
+    return min([BODEN_PCT if angabe is None else angabe] + S[int(0.01 * len(S)):][:1])
+
+
+def _platz(z):
+    """Viertelstunde des Tages, Ortszeit: 0..95"""
+    return int(z['viertel'][11:13]) * 4 + int(z['viertel'][14:16]) // 15
+
+
+def _null(T):
+    """Darf die Anlage nicht oder kaum einspeisen, und regelt sie deshalb ab? Kaum: DECKEL_KWH. Nicht: das Haus speist nie ein, und an zwei Tagen kauft es laengere Zeit nichts,
+    obwohl die Sonne liefert, der Akku voll ist und weder Auto noch Heizstab noch ein zweiter Akku das Netz bei null halten"""
+    P = [z['pv'] for Z in T.values() for z in Z if z['pv'] is not None]
+    if P and max(P) <= DECKEL_KWH:   # eine kleine Anlage (Balkonkraftwerk): nicht die Grenze am Netz, ihr Wechselrichter gibt nicht mehr her
+        return False
+    if sum(1 for Z in T.values() if sum(z['einsp'] or 0.0 for z in Z) >= SPEIST_KWH) >= 2:
+        E = {d: [z['einsp'] for z in Z if z['einsp'] and 32 <= _platz(z) < 68 and (z['entladen'] or 0.0) < NULL_KWH] for d, Z in T.items()}   # aus der Sonne, nicht aus dem Akku
+        e = (sorted((x for L in E.values() for x in L), reverse=True) + [0.0] * DECKEL_VIERTEL)[DECKEL_VIERTEL - 1]   # einzelne Ausreisser hat jede Regelung
+        return 0.0 < e <= DECKEL_KWH and sum(1 for L in E.values() if sum(1 for x in L if x >= 0.97 * e) >= DECKEL_VIERTEL) >= 2
+    hoch = max([z['soc'] for Z in T.values() for z in Z if z['soc'] is not None] or [0.0])
+    ab = lambda z: heil(z) and max(z['bezug'], z['einsp'], *(z[k] or 0.0 for k in ('laden', 'entladen', 'geregelt'))) < NULL_KWH and (z['soc'] is None or z['soc'] >= hoch - 3.0) \
+        and 32 <= _platz(z) < 68 and (z['pv'] is None or z['pv'] >= 0.005)
+    return sum(1 for Z in T.values() if sum(1 for z in Z if ab(z)) >= ABR_VIERTEL) >= 2
+
+
+def _huebe(T):
+    """Der Hausakku aus seinen Zaehlern -> ([(Hub des Ladestands, [(kWh hinein, kWh heraus) je Viertelstunde])] der letzten HUB_LETZTE lueckenlosen Tage ab HUB_PCT, (Aenderung des Ladestands, kWh hinein,
+    kWh heraus) ueber alle Zeit ohne Luecke)."""
+    H, ges, v, ab = [], [0.0, 0.0, 0.0], None, None   # v: letzter Ladestand, ab: der am Anfang dieses Stuecks
+    for d in T:
+        S, F = [] if v is None else [v], []
+        for z in T[d]:
+            if None in (z['laden'], z['entladen']):
+                ges[0] += v - ab if None not in (v, ab) else 0.0
+                S, F, v, ab = [], None, None, None
+                continue
+            if ab is not None:
+                ges[1] += z['laden']; ges[2] += z['entladen']
+            if F is not None:
+                F.append((z['laden'], z['entladen']))
+            if z['soc'] is not None:
+                S.append(z['soc']); v = z['soc']; ab = v if ab is None else ab
+        if F and S and max(S) - min(S) >= HUB_PCT:
+            H.append((max(S) - min(S), F))
+    ges[0] += v - ab if None not in (v, ab) else 0.0
+    return H[-HUB_LETZTE:], ges
+
+
+def _spanne(F, eta):
+    """groesste Spanne des Inhalts an einem Tag, in kWh am Zaehler beim Laden. Verglichen wird Spanne mit Spanne: ein Ladestand, der nachlaeuft, verschiebt sie nur."""
+    c = tief = hoch = 0.0
+    for l, e in F:
+        c += l - e / eta
+        tief, hoch = min(tief, c), max(hoch, c)
+    return hoch - tief
+
+
+def kennlinie(T, akku=None):
+    """Der Hausakku, wie die Zaehler ihn zeigen -> {rein, raus (kWh am Zaehler je Prozentpunkt beim Laden und Entladen), min_pct, lade, entlade (kWh je Viertelstunde),
+    folgt (Regelfehler: Bezug und Einspeisung, waehrend er das Haus versorgt bzw. laedt), gemessen} oder None ohne Hausakku. akku: Angaben des Standorts
+    {kap_kwh, eta, lade_kw, entlade_kw, min_pct}, alle duerfen fehlen. Sie gelten, solange die Messung nicht reicht; min_pct siehe _boden."""
+    A = {k: _z((akku or {}).get(k)) for k in ('kap_kwh', 'eta', 'lade_kw', 'entlade_kw', 'min_pct')}
+    lv, ev = [], []
+    for d in T:
+        for z in T[d]:
+            if heil(z) and None not in (z['soc'], z['laden'], z['entladen']):
+                if z['entladen'] >= 0.05 and z['laden'] < 0.01:
+                    ev.append((z['bezug'], z['einsp'], z['entladen']))
+                elif z['laden'] >= 0.05 and z['entladen'] < 0.01 and z['soc'] < 97.0:
+                    lv.append((z['bezug'], z['einsp'], z['laden']))
+    H, (ds, l, e) = _huebe(T)
+    eta0 = eta = A['eta'] if A['eta'] and 0.5 < A['eta'] <= 1.0 else 0.9
+    r = None
+    if len(H) >= HUB_N:
+        for _ in range(4):   # Groesse aus den Tagesspannen, Verluste aus dem, was in der ganzen Zeit hinein- und herausging
+            r = _mitte([_spanne(F, eta) / x for x, F in H])
+            if r > 0.0 and l >= FAHRT_PCT * r and l > ds * r and 0.65 < e / (l - ds * r) <= 1.02:
+                eta = min(1.0, e / (l - ds * r))
+    gemessen = bool(r and r > 0.0) and not r < KAP_AB * (A['kap_kwh'] or 0.0) / 100.0
+    if not gemessen:   # die Messung reicht nicht: die Angabe
+        if not (A['kap_kwh'] and A['kap_kwh'] > 0.0 and any(z['soc'] is not None for d in T for z in T[d])):
+            return None
+        r, eta = A['kap_kwh'] / 100.0, eta0
+    hoechst = lambda L, kw: max([x[2] for x in L] + [(kw if kw else KW_MIN) / 4.0])
+    folgt = lambda L: tuple(_mitte([x[i] for x in L if max(x[0], x[1]) <= FOLGT_MAX]) for i in (0, 1))   # nur, waehrend er wirklich folgt
+    return {'rein': r, 'raus': r * eta, 'min_pct': _boden(T, A['min_pct']), 'lade': hoechst(lv, A['lade_kw']), 'entlade': hoechst(ev, A['entlade_kw']),
+            'folgt': (folgt(ev), folgt(lv)), 'gemessen': gemessen}
+
+
+def ohne_akku(z, K):
+    """Was das Haus in dieser Viertelstunde ohne Akku ueber die Sonne hinaus gebraucht haette, in kWh am Netzzaehler. Rein. Aus dem Netz geladen: der Wechselrichter zieht mehr, als im
+    Akku ankommt. Aus der Sonne geladen: eingespeist waere weniger angekommen."""
+    n = z['bezug'] - z['einsp']
+    if K:
+        netz = min(z['laden'], z['bezug'])
+        n += z['entladen'] * WR - netz / WR - (z['laden'] - netz) * WR
+    return n
+
+
+def _tag(Z, G, K, s, v, loch, W):
+    """Ein Tag ohne Steuerung aus seinen messbaren Viertelstunden G (Menge der Stellen in Z) -> (EUR, Ladestand am Ende in Prozent, was WR daran ausmacht, endet der Tag in
+    einer Luecke). s: sein Ladestand am Anfang, v: der des echten, loch: davor fehlte die Messung. W: {Stelle: kWh der Waermepumpe} statt der
+    gemessenen, oder None. K None: kein Hausakku."""
+    eur, um = 0.0, 0.0
+    mit = lambda s, d: max(min(s, K['min_pct']), min(100.0, s + d))   # ungemessen hat sich der echte Akku um d bewegt: der gedachte geht mit
+    for i, z in enumerate(Z):
+        if i not in G:
+            loch = True
+            if K and z['soc'] is not None:
+                s, v = mit(s, z['soc'] - v), z['soc']
+            continue
+        if K and z['soc'] is not None:
+            d = z['soc'] - v - z['laden'] / K['rein'] + z['entladen'] / K['raus']
+            if loch and abs(d) > 1.5:   # waehrend der Luecke stand auch der Ladestand still und springt jetzt
+                s = mit(s, d)
+            v, loch = z['soc'], False
+        n = ohne_akku(z, K) + (W[i] - z['wp'] if W else 0.0)
+        b, e = max(0.0, n), max(0.0, -n)
+        if K:   # l: kWh in den Akku (negativ: heraus). Folgt er, bleibt am Zaehler sein Regelfehler; an der Leistungsgrenze, voll oder leer bleibt der ganze Rest
+            f = K['folgt'][1 if n < 0 else 0]
+            l = (f[0] - f[1] - n) / WR
+            kann = min(K['lade'], max(0.0, 100.0 - s) * K['rein']) if n < 0 else min(K['entlade'], max(0.0, s - K['min_pct']) * K['raus'])
+            if abs(n) > 0.05 and l * n < 0 and abs(l) <= kann:
+                b, e = f
+            else:
+                l = -math.copysign(min(abs(n) / WR, kann), n)
+                b, e = max(0.0, n + l * WR), max(0.0, -n - l * WR)
+            s += l / K['rein'] if l > 0 else l / K['raus']
+            um -= l * (z['verg_ct'] if l > 0 else z['preis_ct']) / 100.0
+        eur += (b * z['preis_ct'] - e * z['verg_ct']) / 100.0
+    return eur, s, um, loch
+
+
+def rechnen(T, akku=None):
+    """{Tag: Zeilen} aus ordnen() -> [{'d', 'ist' (EUR, gemessen), 'akku', 'wp' (EUR: was die Steuerung des Hausakkus und der Waermepumpe an diesem Tag gebracht hat, gerechnet; None:
+    nicht gestellt oder nicht messbar), 'ohne' (EUR = ist + akku + wp; None, wenn beide None sind), 'bezug', 'einsp' (kWh, gemessen), 'wp_kwh' (verglichener Strom der Waermepumpe),
+    'wp_tags' (EUR: um so viel aenderte sich wp mit der Gegenannahme TAGS),
+    'um' (EUR: um so viel aenderte sich akku, waere WR um eins kleiner), 'fehlt' (Buchstaben STELLT: gestellt, aber nicht messbar)}] je zaehlendem Tag, der aelteste zuerst."""
+    K, null, out, vor = kennlinie(T, akku), _null(T), [], None
+    # drei gedachte Haeuser: 0 ohne Steuerung des Akkus, 1 dazu ohne die der Waermepumpe, 2 wie 1 mit der Gegenannahme TAGS. vor: Stand am Abend davor
+    for d in sorted(T):
+        Z = T[d]
+        if not zaehlt(Z):
+            continue
+        tag, G = dt.date.fromisoformat(d), {i for i, z in enumerate(Z) if heil(z)}
+        ist = sum(Z[i]['bezug'] * Z[i]['preis_ct'] - Z[i]['einsp'] * Z[i]['verg_ct'] for i in G) / 100.0
+        x = {'d': d, 'ist': ist, 'akku': None, 'wp': None, 'ohne': None, 'bezug': sum(Z[i]['bezug'] for i in G), 'einsp': sum(Z[i]['einsp'] for i in G), 'wp_kwh': 0.0, 'wp_tags': 0.0,
+             'um': 0.0, 'fehlt': ''}
+        out.append(x)
+        soc = [z['soc'] for z in Z if z['soc'] is not None]
+        st = {b for z in Z for b in z['stellt']}
+        if null:
+            continue
+        hat = bool(K and soc) and _da(Z, 'laden', 'entladen', 'soc')
+        if not hat and (soc or any(z['laden'] != 0 or z['entladen'] != 0 for z in Z)):   # es gibt einen Hausakku, aber er ist nicht messbar: kein Vergleich, auch nicht fuer die Waermepumpe
+            x['fehlt'] = STELLT['hausakku'] if st else ''
+            continue
+        g_akku, g_wp = hat and STELLT['hausakku'] in st, STELLT['waermepumpe'] in st and _da(Z, 'wp')
+        x['fehlt'] = STELLT['waermepumpe'] if STELLT['waermepumpe'] in st and not g_wp else ''
+        G = {i for i in G if (not g_wp or Z[i]['wp'] is not None) and (not hat or _hat_akku(Z[i]))}
+        if vor is None or (tag - vor['tag']).days != 1:   # neuer Anfang: der gedachte Akku steht, wo der echte steht
+            erst = next(i for i, z in enumerate(Z) if z['soc'] is not None) if hat else 0
+            s0 = soc[0] - (Z[erst]['laden'] or 0.0) / K['rein'] + (Z[erst]['entladen'] or 0.0) / K['raus'] if hat else 0.0   # ein Ladestand steht am Ende seiner Viertelstunde
+            vor = {'s': [s0] * 3, 'rest': [0.0] * 3, 'v': s0, 'loch': False}
+        p, wege = sum(Z[i]['preis_ct'] for i in G) / len(G) / 100.0, [None] * 3
+        if g_wp:
+            m = sum(Z[i]['wp'] for i in G)
+            tags = {i for i in G if TAGS[0] * 4 <= _platz(Z[i]) < TAGS[1] * 4}
+            wege[1:] = {i: m / len(G) for i in G}, {i: m / len(tags) if i in tags else 0.0 for i in G}
+        R = [_tag(Z, G, K if hat else None, vor['s'][0], vor['v'], vor['loch'], None)]
+        R += [_tag(Z, G, K if hat else None, vor['s'][j], vor['v'], vor['loch'], wege[j]) for j in (1, 2)] if g_wp else [R[0]] * 2
+        rest = [(soc[-1] - y[1]) * K['raus'] * WR * p if hat else 0.0 for y in R]
+        teil = sum(Z[i]['bezug'] * Z[i]['preis_ct'] - Z[i]['einsp'] * Z[i]['verg_ct'] for i in G) / 100.0   # dieselben Viertelstunden wie in der Rechnung
+        mehr = [y[0] - teil + a - b for y, a, b in zip(R, rest, vor['rest'])]
+        if g_akku:
+            netz = {i: min(Z[i]['laden'], Z[i]['bezug']) for i in G}
+            x['akku'], x['um'] = mehr[0], sum((Z[i]['entladen'] + netz[i]) * Z[i]['preis_ct'] - (Z[i]['laden'] - netz[i]) * Z[i]['verg_ct'] for i in G) / 100.0 - R[0][2]
+        if g_wp:
+            x['wp'], x['wp_tags'], x['wp_kwh'] = mehr[1] - mehr[0], mehr[2] - mehr[1], m
+        if g_akku or g_wp:
+            x['ohne'] = ist + (x['akku'] or 0.0) + (x['wp'] or 0.0)
+        ende = soc[-1] if hat else 0.0
+        weiter = g_akku or g_wp or not hat   # an einem Tag ohne Steuerung faengt der gedachte Akku neu beim echten an
+        vor = {'tag': tag, 's': [y[1] for y in R] if weiter else [ende] * 3, 'rest': rest if weiter else [0.0] * 3, 'v': ende, 'loch': R[0][3]}
+    return out
+
+
+def summe(L):
+    """Tage aus rechnen() -> {'n' (Tage), 'ist', 'm' (Tage mit Vergleich), 'ist_m', 'ohne', 'akku', 'wp', 'genau'} oder None; ist_m, ohne, akku und wp nur ueber die Tage mit
+    Vergleich, genau: so viele EUR kann der Vergleich danebenliegen."""
+    if not L:
+        return None
+    M = [x for x in L if x['ohne'] is not None]
+    A, W = [x for x in M if x['akku'] is not None], [x for x in M if x['wp'] is not None]
+    s = lambda X, k: sum(x[k] for x in X)
+    return {'n': len(L), 'ist': s(L, 'ist'), 'm': len(M), 'ist_m': s(M, 'ist'), 'ohne': s(M, 'ohne'), 'akku': s(A, 'akku') if A else None, 'wp': s(W, 'wp') if W else None,
+            'genau': math.sqrt(sum((UNSICHER['wp_kwh'] * x['wp_kwh']) ** 2 for x in W) + len(A) * UNSICHER['akku_tag'] ** 2) + len(A) * UNSICHER['akku_fest']
+            + UNSICHER['wr'] * abs(s(A, 'um')) + max(UNSICHER['wp_fest'] * s(W, 'wp_kwh'), abs(s(W, 'wp_tags'))) + UNSICHER['wp_tag'] * len(W)}
+
+
+def anzeige(pf, akku=None, heute=None):
+    """kosten.csv -> {'tage': [{'d', 'ist', 'ohne', 'bezug', 'einsp'}] der letzten ZEITRAUM Tage, 'summe': summe() darueber, 'vergleich': gibt es genug Tage
+    fuer den Vergleich, 'noch': so viele fehlen dafuer (None: die App stellt weder Akku noch Waermepumpe, oder was sie stellt, ist nicht messbar), 'fehlt': die Geraete, die die App
+    stellt, deren Vergleich aber an keinem der letzten MESS_TAGE Tage messbar war (STELLT), oder 'akku_groesse': der Hausakku ist messbar, hat sich aber noch zu wenig bewegt, 'luecken': Tage darin ohne vollstaendige Messung (gestern erst, wenn der Tag geholt ist),
+    'verg_ct': womit eine eingespeiste kWh gerechnet ist, 'verg_ang': das ist nur angenommen, 'null': die Anlage darf nicht oder kaum einspeisen und regelt ab, es gibt
+    keinen Vergleich, 'min_pct': so tief geht der gedachte Hausakku, 'grund': Satz, wenn es nichts zu
+    zeigen gibt}. heute: date (Ortszeit)."""
+    heute = heute or dt.date.today()
+    T = ordnen(roh_lesen(pf))
+    ab = (heute - dt.timedelta(days=ZEITRAUM)).isoformat()
+    L = [x for x in rechnen(T, akku) if ab <= x['d'] < heute.isoformat()]
+    if not L:
+        return {'tage': [], 'summe': None, 'vergleich': False, 'noch': None, 'fehlt': [], 'null': False, 'luecken': 0, 'verg_ct': None, 'verg_ang': False, 'min_pct': None, 'grund': 'noch kein ganzer Tag gemessen'}
+    c = lambda x: None if x is None else round(x, 2)
+    S, K = summe(L), kennlinie(T, akku)
+    ve = max((z for z in T[L[-1]['d']] if z['verg_ct'] is not None), key=lambda z: z['verg_ct'], default=None)   # bei negativem Boersenpreis kann sie viertelstundenweise null sein
+    fehlt = sorted(k for k, b in STELLT.items() if len(L) >= MESS_TAGE and all(b in x['fehlt'] for x in L[-MESS_TAGE:]))
+    stellt = {b for z in T[max(T)] for b in z['stellt']}
+    null = _null(T) and bool(stellt)
+    Z = T[L[-1]['d']]
+    if STELLT['hausakku'] in L[-1]['fehlt'] and any(z['soc'] is not None for z in Z) and _da(Z, 'laden', 'entladen', 'soc'):   # alles kommt an, nur seine Groesse kennt niemand
+        fehlt = ['akku_groesse']
+    vergleichbar = S['m'] > 0 or bool(stellt) and not null and not ({'hausakku', 'akku_groesse'} & set(fehlt) or stellt <= {STELLT[k] for k in fehlt})
+    bis = heute if max(T) >= (heute - dt.timedelta(days=1)).isoformat() else heute - dt.timedelta(days=1)
+    return {'tage': [{k: c(x[k]) if k != 'd' else x[k] for k in ('d', 'ist', 'ohne', 'bezug', 'einsp')} for x in L], 'summe': {k: x if k in ('n', 'm') else c(x) for k, x in S.items()},
+            'vergleich': S['m'] >= TAGE_MIN, 'noch': max(0, TAGE_MIN - S['m']) if vergleichbar else None, 'fehlt': fehlt, 'null': null,
+            'luecken': max(0, (bis - dt.date.fromisoformat(max(min(T), ab))).days - len(L)), 'verg_ct': ve and ve['verg_ct'], 'verg_ang': bool(ve and ve['verg_ang']),
+            'min_pct': K and round(K['min_pct']), 'grund': None}
+
+
+def selbsttest():
+    n = [0, 0]
+
+    def ck(ok, was, x=''):
+        n[0 if ok else 1] += 1
+        print('  %s  %s %s' % ('ok  ' if ok else 'FEHL', was, '' if ok else x))
+    D0 = dt.date(2026, 12, 1)
+
+    def welt(tage=10, st='', preis=lambda h: 30.0, last=lambda h: 0.1, sonne=lambda h: 0.5 if 10 <= h < 14 else 0.0, wp=lambda h: 0.0, regel=None, kap=10.0, s=40.0, eta=0.9, wolken=True, **leer):
+        """ein Haus, dessen Akku sich verhaelt wie von Werk aus (regel None) oder wie regel(h, n, s) -> kWh in den Akku (negativ: heraus)"""
+        Z = []
+        for q in range(96 * tage):
+            t = dt.datetime.combine(D0, dt.time()) + dt.timedelta(minutes=15 * q); h = t.hour + t.minute / 60.0
+            n_ = last(h) + wp(h) - (sonne(h) + (0.02 * (-1) ** q if sonne(h) and wolken else 0.0))   # ganz glatt steht nur eine Einspeisegrenze
+            x = -n_ if regel is None else regel(h, n_, s)
+            x = max(-(s - 10.0) / 100.0 * kap * eta, min((100.0 - s) / 100.0 * kap, max(-1.0, min(1.0, x)))) if kap else 0.0
+            s += (x if x > 0 else x / eta) / kap * 100.0 if kap else 0.0
+            g = n_ + x
+            z = dict(viertel=t.isoformat() + '+01:00', preis_ct=preis(h), verg_ct=8.0, bezug=max(0.0, g), einsp=max(0.0, -g), laden=max(0.0, x), entladen=max(0.0, -x), wp=wp(h), soc=s if kap else '', stellt=st)
+            z.update({k: v(q) if callable(v) else v for k, v in leer.items()})
+            Z.append(z)
+        return Z
+    lauf = lambda Z, A=None: rechnen(ordnen(Z), A)
+    # gemessen
+    L = lauf(welt(3, kap=0))
+    ck(len(L) == 3 and abs(L[0]['ist'] - (80 * 0.1 * 0.30 - 16 * 0.4 * 0.08)) < 1e-9 and L[0]['ohne'] is None, 'gemessen: Bezug mal Preis minus Einspeisung mal Verguetung, ohne gestelltes Geraet kein Vergleich', L[:1])
+    ck([len(lauf(welt(1, kap=0, preis_ct=lambda q: '' if q < k else 30.0))) for k in (4, 5)] == [1, 0], 'vier ungemessene Viertelstunden duerfen fehlen, fuenf nicht')
+    ck(lauf(welt(1, kap=0)[:91]) == [] and len(lauf(welt(1, kap=0)[:92])) == 1, 'ein Tag hat mindestens 92 Viertelstunden')
+    # der Akku: wer nichts steuert, spart nichts; wer teuer entlaedt und billig laedt, spart
+    pr = lambda h: 15.0 if h < 6 else 45.0 if 17 <= h < 21 else 30.0
+    L = lauf(welt(10, 'A', pr))
+    ck(len(L) == 10 and all(abs(x['akku']) < 0.02 for x in L) and L[3]['wp'] is None, 'Gegenprobe: ein Akku wie von Werk aus bringt an keinem Tag etwas', [round(x['akku'], 3) for x in L])
+    schlau = lambda h, n_, s_: 0.4 if h < 6 else -n_ if n_ < 0 or 17 <= h < 21 else 0.0
+    laden = welt(10, 'A', pr, regel=schlau, sonne=lambda h: 0.0); L = lauf(laden, {'kap_kwh': 10, 'eta': 0.9})
+    ck(sum(x['akku'] for x in L[2:]) > 0.5 and all(abs(x['ohne'] - x['ist'] - x['akku']) < 1e-9 for x in L), 'billig laden und teuer liefern spart', [round(x['akku'], 3) for x in L])
+    dumm = lambda h, n_, s_: -0.4 if h < 6 else 0.4 if 17 <= h < 21 else 0.0
+    ck(sum(x['akku'] for x in lauf(welt(10, 'A', pr, regel=dumm, sonne=lambda h: 0.0))) < -0.5, 'teuer laden kostet, und das steht auch da')
+    voll = lambda h, n_, s_: 0.3   # laedt den ersten Tag voll und haelt
+    L = lauf(welt(2, 'A', regel=voll, sonne=lambda h: 0.0, s=30.0), {'kap_kwh': 10, 'eta': 0.9})
+    ck(abs(L[0]['akku'] + 7.0 * (1 / WR - 0.9 * WR) * 0.30) < 0.01 and abs(L[1]['akku']) < 0.02, 'was abends im Akku steht, zaehlt zum Preis des Tages: fuer morgen geladen kostet nur die Verluste', [round(x['akku'], 3) for x in L])
+    Z = welt(10, 'A', pr, regel=schlau, sonne=lambda h: 0.0)
+    ck(lauf([dict(z, stellt='') for z in Z], {'kap_kwh': 10})[3]['ohne'] is None, 'nicht gestellt: kein Vergleich')
+    ck(lauf(welt(3, 'A', soc=''))[0]['ohne'] is None and lauf(welt(3, 'AW', laden='', entladen=''))[0]['ohne'] is None, 'Hausakku nicht messbar: Kosten ja, Vergleich nein')
+    ck(lauf(welt(2, 'A', sonne=lambda h: 0.0, last=lambda h: 0.0, regel=lambda *a: 0.0))[0]['ohne'] is None, 'ohne Angabe und ohne genug Fahrt kein Vergleich')
+    # Zweitpruefer 23.12.: der Boden der App und das Laden aus dem Netz sagen nichts ueber das Geraet, eine Luecke schenkt keinen Strom
+    nacht = lambda h, n_, s_: 0.4 if h < 5 and s_ < 60 else 0.0 if n_ > 0 and s_ <= 30 else -n_
+    sonnig = lambda h: 0.45 if 9 <= h < 15 else 0.0
+    Z = welt(12, 'A', pr, regel=nacht, sonne=sonnig)
+    K = kennlinie(ordnen(Z)); ck(K['min_pct'] == BODEN_PCT and kennlinie(ordnen(Z), {'min_pct': 20})['min_pct'] == 20, 'der tiefste Stand eines gestellten Akkus ist nicht der Boden des Geraets; die Angabe gilt', K)
+    ck(kennlinie(ordnen([dict(z, soc=z['soc'] - 9.0) for z in Z if z['soc']]), {'min_pct': 45})['min_pct'] < 37.0, 'war er schon einmal tiefer als die Angabe, gilt das', min(z['soc'] for z in Z))
+    K = kennlinie(ordnen(welt(12, 'A', pr, regel=lambda h, n_, s_: 0.6 if h < 6 else -n_, sonne=lambda h: 0.0)), {'kap_kwh': 10})
+    ck(K['folgt'][1] == (0.0, 0.0), 'aus dem Netz laden ist kein Regelfehler', K['folgt'])
+    kurz = welt(10, 'A', pr, regel=lambda h, n_, s_: max(-0.15, min(0.3, -n_)), last=lambda h: 0.2 if h >= 17 else 0.1, sonne=lambda h: 0.5 if 10 <= h < 12 else 0.3 if 12 <= h < 16 else 0.0)
+    kurz = [dict(z, bezug=z['bezug'] + 0.02 * (0.05 < z['entladen'] < 0.149), einsp=z['einsp'] + 0.02 * (0.05 < z['laden'] < 0.299)) for z in kurz]   # folgt er, bleibt er 20 Wh daneben
+    L = lauf(kurz, {'entlade_kw': 0.6, 'lade_kw': 1.2})
+    ck(all(abs(x['akku']) < 0.005 for x in L[1:]), 'ein kleiner Akku an seiner Leistungsgrenze zahlt keinen Regelfehler', [round(x['akku'], 3) for x in L])
+    A = {'kap_kwh': 10, 'eta': 0.9}; Z = welt(12, 'A', pr, regel=schlau, sonne=lambda h: 0.0, s=10.0); g = lambda X: sum(x['akku'] for x in lauf(X, A))
+    loch = lambda k: k % 96 in (0, 1, 2)
+    weg = [dict(z, bezug='', einsp='', laden='', entladen='') if loch(k) else z for k, z in enumerate(Z)]
+    steht = [dict(z, soc=Z[max(0, k - 1 - k % 96)]['soc']) if loch(k) else z for k, z in enumerate(weg)]
+    ck(all(0.5 * g(Z) < g(X) < 1.1 * g(Z) for X in (weg, steht)), 'laedt der Akku, waehrend die Messung fehlt, ist das kein Gewinn; auch nicht, wenn der Ladestand solange stehen bleibt', [round(g(X), 2) for X in (Z, weg, steht)])
+    dc = [dict(z, bezug=z['bezug'] + z['laden'] * (1 / WR - 1) + z['entladen'] * (1 - WR)) for z in Z]
+    soll = sum(0.1 * pr(q / 4.0) for q in range(96)) / 100.0
+    ck(all(abs(x['ohne'] - soll) < 0.01 for x in lauf(dc, A)[1:]), 'was im Wechselrichter verloren geht, haette das Haus ohne Steuerung nicht verbraucht', (soll, [round(x['ohne'], 3) for x in lauf(dc, A)]))
+    # die Kennlinie des Akkus aus den Zaehlern
+    K = kennlinie(ordnen(welt(10, 'A')), {'kap_kwh': 7, 'eta': 0.7})
+    ck(K['gemessen'] and abs(K['rein'] - 0.1) < 1e-6 and abs(K['raus'] - 0.09) < 1e-6 and K['min_pct'] < 10.5, 'Kennlinie gemessen: Groesse und Verluste aus den Zaehlern, die Angabe zaehlt dann nicht', K)
+    K = kennlinie(ordnen(welt(1, 'A')[:40]), {'kap_kwh': 7, 'eta': 0.7})
+    ck(not K['gemessen'] and abs(K['rein'] - 0.07) < 1e-9 and abs(K['raus'] - 0.049) < 1e-9, 'zu wenig bewegt: die Angabe', K)
+    K = kennlinie(ordnen(welt(4, regel=lambda h, n_, s_: -n_, bezug=lambda q: 0.02)), None)
+    ck(abs(K['folgt'][0][0] - 0.02) < 1e-9 and K['folgt'][0][1] == 0.0, 'der Regelfehler wird mitgerechnet', K)
+    # die Waermepumpe
+    w = lambda h: 0.6 if 10 <= h < 14 else 0.0
+    L = lauf(welt(4, 'W', kap=0, sonne=lambda h: 0.6 if 10 <= h < 14 else 0.0, wp=w))
+    ck(L[0]['wp'] > 1.0 and L[0]['akku'] is None and abs(L[0]['wp_kwh'] - 9.6) < 1e-9, 'die Waermepumpe in der Sonne statt gleichmaessig ueber den Tag spart', L[:1])
+    soll = 80 * (0.1 + 0.1) * 0.30 - 16 * (0.6 - 0.1 - 0.1) * 0.08
+    ck(abs(L[0]['ohne'] - soll) < 1e-9, 'und zwar genau so viel', (L[0]['ohne'], soll))
+    ck(all(abs(x['wp']) < 1e-9 for x in lauf(welt(4, 'W', kap=0, wp=lambda h: 0.1))), 'Gegenprobe: laeuft sie schon gleichmaessig, bringt sie nichts')
+    ck(lauf([dict(z, wp='') for z in welt(2, 'W', kap=0, wp=w)])[0]['ohne'] is None, 'Waermepumpe nicht messbar: kein Vergleich')
+    L = lauf(welt(6, 'AW', pr, sonne=lambda h: 0.9 if 10 <= h < 14 else 0.0, wp=w), {'kap_kwh': 10, 'eta': 0.9})
+    ck(all(abs(x['akku']) < 0.02 for x in L) and all(abs(x['ohne'] - x['ist'] - x['akku'] - x['wp']) < 1e-9 for x in L), 'beide: der Anteil des Akkus bleibt null, wenn er wie von Werk aus laeuft', [(round(x['akku'], 3), round(x['wp'], 3)) for x in L])
+    # Zweitpruefer 23.12., zweite Runde
+    gl = welt(8, 'W', pr, wp=lambda h: 0.1, regel=lambda h, n_, s_: 0.3 if h < 6 else -n_ if h >= 21 else 0.0, sonne=lambda h: 0.0)
+    ck(all(abs(x['wp']) < 1e-9 and x['akku'] is None for x in lauf(gl, A)), 'stellt die App nur die Waermepumpe, schenkt der Akku ihr nichts', [x['wp'] for x in lauf(gl, A)])
+    ww = lambda st: [x['wp'] for x in lauf(welt(8, st, pr, wp=lambda h: 0.5 if 10 <= h < 14 else 0.0, sonne=lambda h: 0.9 if 10 <= h < 14 else 0.0, last=lambda h: 0.05), A)]
+    ck(max(abs(x - y) for x, y in zip(ww('W'), ww('AW'))) < 0.02 and sum(ww('W')) > 0.5, 'laeuft der Akku wie von Werk aus, ist es fuer die Waermepumpe gleich, ob die App ihn stellt', (ww('W'), ww('AW')))
+    ck(abs(_spanne([(0.0, 0.9)] * 4 + [(1.0, 0.0)] * 2, 0.9) - 4.0) < 1e-9, 'was herauskam, war im Akku mehr')
+    zu = lambda Z, e=0.0: [dict(z, einsp=min(e, z['einsp'])) for z in Z]   # was uebrig ist, regelt der Wechselrichter weg
+    hell = lambda h: 0.9 if 9 <= h < 15 else 0.0
+    N0 = lambda Z: _null(ordnen([dict({'pv': hell(int(z['viertel'][11:13]))}, **z) for z in Z]))
+    Z = zu(welt(4, 'A', sonne=hell))
+    ck(N0(Z) and _null(ordnen(Z)) and all(x['ohne'] is None for x in lauf(Z, A)), 'Nulleinspeisung: kein Vergleich, auch wenn die Sonne nicht gemessen ist')
+    ck(N0(zu(welt(4, 'A', sonne=hell, kap=0))) and N0([dict(z, einsp=0.04 if k % 12 == 0 else 0.0) for k, z in enumerate(Z)]) and N0([dict(z, bezug=z['bezug'] + 0.025) for z in Z]), 'auch ohne Akku, wenn wenig durchrutscht oder die Anlage auf 100 W Bezug regelt')
+    ck(not N0(welt(4, 'A', sonne=hell)) and not N0(welt(4, 'A', sonne=lambda h: 0.9 if 9 <= h < 12 else 0.1 if 12 <= h < 15 else 0.0, wolken=False)),
+       'wer einspeist, ist es nicht, auch wenn bei vollem Akku die Sonne gerade das Haus deckt')
+    ck(not N0(zu(welt(4, 'A', sonne=lambda h: 0.12 if 9 <= h < 15 else 0.0))) and not N0(zu(welt(4, 'A', sonne=lambda h: 0.1 if 9 <= h < 15 else 0.0, wolken=False))),
+       'ein Akku, der im Winter alles nimmt, ist keine Nulleinspeisung; auch nicht, wenn die Sonne gerade das Haus deckt')
+    ck(not N0([dict(z, geregelt=0.3) for z in Z]) and not N0(welt(4, 'W', sonne=lambda h: 0.0, last=lambda h: 0.01, kap=0, pv=lambda q: 0.9 * (q % 96 == 40))), 'haelt ein Heizstab das Netz bei null oder scheint gerade keine Sonne, auch nicht')
+    ck(not N0(zu(welt(1, 'A', sonne=hell))), 'ein Tag ist noch kein Befund')
+    glocke = lambda g: lambda h: max(0.0, g * math.cos((h - 12.0) * math.pi / 12.0))
+    ck(N0(zu(welt(4, 'A', sonne=hell), 0.2)) and not N0(zu(welt(4, 'A', sonne=hell), 0.6)) and not N0(zu(welt(1, 'A', sonne=hell), 0.2)), 'mit 0,8 kW Einspeisegrenze kein Vergleich, mit 2,4 kW schon')
+    ck(N0([dict(z, einsp=z['einsp'] * 1.1 if k == 150 else z['einsp']) for k, z in enumerate(zu(welt(4, 'A', sonne=hell), 0.2))]), 'ein Ausreisser ueber die Grenze aendert daran nichts')
+    ck(not N0(welt(4, 'A', sonne=glocke(0.45), kap=0, wolken=False)), 'eine kleine Anlage bei klarem Himmel ist nicht begrenzt')
+    bk = lambda h: 0.2 if 9 <= h < 15 else 0.0
+    ck(not N0(welt(4, 'W', sonne=bk, kap=0, wolken=False, last=lambda h: 0.03, pv=lambda q: bk(q % 96 / 4.0))), 'ein Balkonkraftwerk am Anschlag seines Wechselrichters auch nicht')
+    gut = welt(10, 'A'); K0 = kennlinie(ordnen(gut))
+    aus = [dict(z, soc=0.0 if k % 160 in (70, 71) else z['soc']) for k, z in enumerate(gut)]
+    spaet_ = [dict(z, soc=gut[max(0, k - 4)]['soc']) for k, z in enumerate(gut)]
+    ck(all(abs(kennlinie(ordnen(X))[k] / K0[k] - 1.0) < 0.03 for X in (aus, spaet_) for k in ('rein', 'raus')) and kennlinie(ordnen(aus))['min_pct'] == K0['min_pct'],
+       'ein Ladestand, der aussetzt oder eine Stunde nachlaeuft, macht den Akku nicht groesser und nicht kleiner', [kennlinie(ordnen(X)) for X in (gut, aus, spaet_)])
+    klein = welt(30, 'A', kap=5.0); K = kennlinie(ordnen(welt(40, 'A', kap=5.0)[:96 * 30] + [dict(z, viertel=v['viertel']) for z, v in zip(welt(20, 'A'), welt(50)[96 * 30:])]), {'kap_kwh': 5})
+    ck(abs(kennlinie(ordnen(klein))['rein'] - 0.05) < 1e-6 and abs(K['rein'] - 0.1) < 1e-3, 'wird der Akku erweitert, zaehlt nach drei Wochen der neue', K)
+    K = kennlinie(ordnen(klein), {'kap_kwh': 10, 'eta': 0.8}); ck(not K['gemessen'] and abs(K['rein'] - 0.1) < 1e-9 and abs(K['raus'] - 0.08) < 1e-9, 'der Ladestand gehoert nur zu einem von zwei Akkus: die Angabe gilt, mit ihren Verlusten', K)
+    ein = [dict(z, soc=5.0 + 90.0 * (k % 2) if k // 96 == 4 else 40.0 + z['soc'] / 4.0 if k // 96 == 7 else z['soc']) for k, z in enumerate(gut)]
+    ck(abs(kennlinie(ordnen(ein))['rein'] - 0.1) < 1e-3, 'zwei wirre Tage aendern nichts', kennlinie(ordnen(ein)))
+    # Summen und Anzeige
+    x = {'d': '', 'ist': 1.0, 'ohne': 2.0, 'akku': 0.5, 'wp': 0.5, 'wp_kwh': 10.0, 'wp_tags': 0.1, 'um': 3.0}; U = UNSICHER
+    ck(abs(summe([x, x])['genau'] - (math.sqrt(2 * (10 * U['wp_kwh']) ** 2 + 2 * U['akku_tag'] ** 2) + 2 * (U['akku_fest'] + U['wr'] * 3.0 + U['wp_fest'] * 10.0 + U['wp_tag']))) < 1e-12, 'Genauigkeit: was sich aufhebt, waechst mit der Wurzel der Tage, der Rest mit den Tagen')
+    ck(abs(summe([dict(x, wp_tags=1.0)])['genau'] - summe([x])['genau'] - (1.0 - U['wp_fest'] * 10.0)) < 1e-12, 'macht eine Nachtabsenkung mehr aus, gilt sie')
+    td = tempfile.mkdtemp()
+    try:
+        pf = os.path.join(td, 'kosten.csv')
+
+        def ab(Z):
+            with open(pf, 'w', newline='') as f:
+                x = csv.DictWriter(f, KOPF_ROH, extrasaction='ignore'); x.writeheader(); x.writerows(Z)
+            return anzeige(pf, {'kap_kwh': 10, 'eta': 0.9}, D0 + dt.timedelta(days=len(Z) // 96))
+        a = ab(laden)
+        ck(a['vergleich'] and a['noch'] == 0 and len(a['tage']) == 10 and a['summe']['n'] == 10 and a['summe']['m'] == 10 and a['verg_ct'] == 8.0 and a['luecken'] == 0 and a['grund'] is None, 'Anzeige: Tage, Summen, Vergleich', a['summe'])
+        ck(abs(a['summe']['ohne'] - a['summe']['ist_m'] - a['summe']['akku']) < 0.02 and 0.2 < a['summe']['genau'] < 1.0 and a['summe']['wp'] is None, 'Summe: ohne = gezahlt + gespart, mit Genauigkeit', a['summe'])
+        a = ab(welt(4, 'A', pr)); ck(not a['vergleich'] and a['noch'] == 3, 'vor sieben Tagen kein Vergleich, aber wie lange noch', a['noch'])
+        a = ab(welt(10)); ck(not a['vergleich'] and a['noch'] is None and a['summe']['m'] == 0 and a['summe']['ist'] == round(sum(x['ist'] for x in lauf(welt(10))), 2), 'die App stellt nichts: nur die Kosten', a['summe'])
+        a = ab([z for z in welt(10) if '2026-12-05' not in z['viertel']] + [{}] * 96); ck(a['luecken'] == 1 and a['summe']['n'] == 9, 'ein fehlender Tag wird genannt', (a['luecken'], a['summe']))
+        a = ab([dict(z, wp='') for z in welt(10, 'W', kap=0)]); ck(a['fehlt'] == ['waermepumpe'] and a['noch'] is None and not a['vergleich'], 'Waermepumpe ohne Stromzaehler: das sagen, nicht ewig herunterzaehlen', (a['noch'], a['fehlt']))
+        a = ab([dict(z, wp='') for z in welt(10, 'AW', pr)]); ck(a['fehlt'] == ['waermepumpe'] and a['vergleich'] and a['summe']['wp'] is None, 'der Akku wird trotzdem verglichen', (a['noch'], a['fehlt'], a['summe']))
+        a = ab(welt(10, 'AW', pr, soc='')); ck(a['fehlt'] == ['hausakku'] and a['noch'] is None, 'Hausakku ohne Ladestand: gar kein Vergleich, und das steht da', (a['noch'], a['fehlt']))
+        # Zweitpruefer 23.12.: am Standort ohne Angabe der Groesse stand dort, die Messwerte fehlten
+        still = dict(sonne=lambda h: 0.0, regel=lambda *a: 0.0)
+        X = []
+        for tage_ in (1, 2, 10):
+            ab(welt(tage_, 'A', **still)); X.append(anzeige(pf, None, D0 + dt.timedelta(days=tage_)))
+        ck(all((a['fehlt'], a['noch'], a['vergleich']) == (['akku_groesse'], None, False) for a in X), 'niemand kennt die Groesse des Akkus, und er bewegt sich kaum: das steht da, nicht fehlende Messwerte', [(a['fehlt'], a['noch']) for a in X])
+        a = ab(welt(10, 'A', **still)); ck(a['fehlt'] == [] and a['vergleich'], 'mit ihr geht der Vergleich', (a['fehlt'], a['noch']))
+        ab(welt(3, 'A', soc='')); a = anzeige(pf, None, D0 + dt.timedelta(days=3)); ck(a['fehlt'] == ['hausakku'], 'kommt der Ladestand nicht an, fehlt der, nicht die Groesse', a['fehlt'])
+        ab(welt(3, '', **still)); a = anzeige(pf, None, D0 + dt.timedelta(days=3)); ck(a['fehlt'] == [] and a['noch'] is None, 'stellt die App nichts, fehlt auch nichts', a['fehlt'])
+        os.makedirs(os.path.join(td, 'modell'))
+        X = []
+        for t in ('{"parameter": {"entlade_faktor": {"kap_kwh": 19.68, "wert": 0.8}}}', '{"parameter": {"entlade_faktor": {"kap_kwh": null}}}', '{"parameter": {"entlade_faktor": {"kap_kwh": 0}}}', '{"parameter": []}', '[]', '{'):
+            with open(os.path.join(td, KAP_REL), 'w') as f:
+                f.write(t)
+            X.append(kap_lesen(td))
+        ck(X == [19.68] + [None] * 5 and kap_lesen(os.path.join(td, 'x')) is None, 'die Groesse aus dem Lernkern; ohne sie None, nie ein Fehler', X)
+        a = ab(zu(welt(10, 'A', sonne=hell))); ck(a['null'] is True and a['noch'] is None and not a['vergleich'] and a['fehlt'] == [] and not ab(zu(welt(10, '', sonne=hell)))['null'], 'Nulleinspeisung steht auf der Seite, wenn die App etwas stellt', a)
+        a = ab(welt(2, 'A', soc='')); ck(a['fehlt'] == [] and a['noch'] == 7, 'zwei schlechte Tage sind noch kein Befund', (a['noch'], a['fehlt']))
+        ab(welt(10, 'A', pr)); a = [anzeige(pf, None, D0 + dt.timedelta(days=k))['luecken'] for k in (10, 11, 12)]; ck(a == [0, 0, 1], 'gestern fehlt nicht, bevor der Lauf am Vormittag es geholt hat', a)
+        a = ab(welt(8, 'A', pr, verg_ct=lambda q: 0.0 if q % 96 > 90 else 8.0)); ck(a['verg_ct'] == 8.0, 'genannt ist die normale Verguetung, auch wenn sie zuletzt null war', a['verg_ct'])
+        a = ab(welt(8, 'A', pr, verg_ang='1')); ck(a['verg_ang'] is True and not ab(welt(8, 'A', pr))['verg_ang'] and a['min_pct'] == 5, 'angenommene Verguetung ist gekennzeichnet, der Boden des gedachten Akkus genannt', (a['verg_ang'], a['min_pct']))
+        ck(anzeige(os.path.join(td, 'x'))['grund'] == 'noch kein ganzer Tag gemessen', 'ohne Datei ein Satz, kein Fehler')
+        open(pf, 'wb').write(b'viertel,preis_ct\n\xff\xfe,1\n' + b'9' * 200000); ck(anzeige(pf)['tage'] == [], 'eine kaputte Datei ist leer, kein Fehler')
+        json.dumps(ab(laden), allow_nan=False)
+        open(pf, 'w').write('2026-12-01T00:00+01:00,30,8,0,0,0,0,0,50,,A\n' * 3); ck(roh_lesen(pf) == [], 'ohne Kopfzeile keine Zeilen, sonst stuende die Anzeige fuer immer still')
+        t0 = time.monotonic(); ab(welt(TAGE_MAX, 'AW', pr, wp=w)); t0 = time.monotonic() - t0
+        ck(t0 < 8.0, 'vier Monate rechnen dauert %.1f s' % t0, t0)
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
+    print('SELBSTTEST %s: %d ok / %d FEHL' % (FASSUNG, n[0], n[1]))
+    return 1 if n[1] else 0
+
+
+if __name__ == '__main__':
+    sys.exit(selbsttest() if '--selbsttest' in sys.argv or '--selftest' in sys.argv else 2)

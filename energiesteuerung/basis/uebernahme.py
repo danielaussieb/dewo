@@ -16,13 +16,13 @@ VERSION = 'UEBERNAHME_V4'   # V4 (HAUSBILD_V1, 22.12.2026): nur_gezeigt. V3 (KEN
 ENTWURF_STRENG = True
 TEST_FASSUNG = 'STELLWEG_TEST_V1'
 TEST_TAGE = 30
-STELLER_TEXT = {'eigen': 'Diese Steuerung', 'evcc': 'evcc', 'niemand': 'Niemand, nur messen'}
+STELLER_TEXT = {'eigen': 'Die App', 'evcc': 'evcc', 'niemand': 'Niemand, nur messen'}
 OHNE_TEST_GRUND = 'ohne bestandenen Stellweg-Test (Steller %s)'
 KEIN_TEST_GRUND = 'f\u00fcr den Steller %s gibt es keinen Stellweg-Test'
 STELLEN_ART = 'entity'
 STELLEN_VOR = 'ding_'
 STELLEN_STELLER = 'ha_profil'
-STELLEN_STELLER_TEXT = 'Diese Steuerung, \u00fcber Home Assistant'
+STELLEN_STELLER_TEXT = 'Die App, \u00fcber Home Assistant'
 GLEICH_MIT_EINRICHTUNG = ('ENTWURF_STRENG', 'TEST_FASSUNG', 'TEST_TAGE', 'STELLER_TEXT', 'OHNE_TEST_GRUND', 'KEIN_TEST_GRUND', 'STELLEN_ART',
                           'STELLEN_VOR', 'STELLEN_STELLER', 'STELLEN_STELLER_TEXT')
 FUNKTIONEN_WIE_EINRICHTUNG = ('stellen_im_entwurf', 'stellen_entities', 'nicht_scharf_bauen', 'bestanden_tests', '_form', 'EntwurfAbgelehnt', 'uebernehmen')
@@ -75,7 +75,7 @@ def nicht_scharf_bauen(KAT, ns0, nse, sw_alt, sw_neu, bestanden, ent_alt=None, e
             NS[a] = KEIN_TEST_GRUND % tx
         elif (a, st) not in (bestanden or set()):
             NS[a] = OHNE_TEST_GRUND % tx
-    U = [('nicht scharf dazu' if a not in ns0 else 'nicht scharf anders', a) for a in sorted(NS) if ns0.get(a) != NS[a]]
+    U = [('nicht scharf dazu' if a not in ns0 else 'nicht scharf anders', a) for a in sorted(NS) if str(ns0.get(a)).replace('Diese Steuerung', 'Die App') != NS[a]]   # derselbe Grund im Wortlaut vor V33
     U += [('nicht scharf weg', a) for a in sorted(ns0) if a not in NS]
     return NS, U
 

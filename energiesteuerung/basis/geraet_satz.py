@@ -35,7 +35,7 @@ import math
 import os
 import sys
 
-FASSUNG = 'GERAET_SATZ_V10'   # SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
+FASSUNG = 'GERAET_SATZ_V11'   # SATZ_V11 STROMHEIZUNG_V1 (22.12.2026): Nachtspeicher, Heizung mit Raumfuehler, Thermostat; WP_LEISTUNG_V1 (23.12.2026): die Leistung der Waermepumpe folgt der Sonne. SATZ_V10 NAME_KLAR_V1 (22.12.2026, Paket 44): Namen mit Umlauten, eine Stelle fuer alle Anzeigen; SATZ_V9 GEPLANT_FRAGEN_V1 (22.12.2026): wo die Steuerung nur die Startzeit plant (Start planen, Fernstart) oder nur empfiehlt, nennt der Satz keine Zeitfenster und Grenzen -- der Treiber haelt dort nie eine ein; Freigabe aus heisst dort: sie mischt sich nicht ein. SATZ_V8 LEISTUNG_V1 (21.12.2026, Paket nach 38): Satz und Klartext fuer die stufenlose Leistung, Netz und Hausakku als Gegenrechnung; SATZ_V7 WP_HA_V1 (20.12.2026, Paket 29): Satz fuer die Waermepumpe ueber Griffe (anheben/sperren); SATZ_V6 AKKU_HA_V1 (20.12.2026, Paket nach 28): Satz fuer ziel absicht (Hausakku ueber die Griffe seiner Integration); SATZ_V5 HAUSHALT_START_V1 (20.12.2026): Satz fuer modus fernstart, Start erkennen, Klartext der Fernstart-Gruende; SATZ_V4 BETRIEBSART_V1 (20.12.2026, Paket 24): ein Satz zu den Betriebsarten; SATZ_V3 KLARTEXT_PROBE_V1 (17.12.2026, Bau 3 Nacht); SATZ_V2 GRUND_KLARTEXT_V1 (15.12.2026, Paket 13); V1 (14.12.2026, Paket 11)
 SATZ_V5 = True   # SATZ_V5 HAUSHALT_START_V1: Satz und Klartext fuer modus fernstart und Start erkennen. Rueckweg: sed -i 's/^SATZ_V5 = True/SATZ_V5 = False/' basis/geraet_satz.py
 SATZ_V2 = True   # SATZ_V2 (Paket 13). Rueckweg: sed -i 's/^SATZ_V2 = True/SATZ_V2 = False/' basis/geraet_satz.py (Satz wie V1; grund_klartext bleibt)
 
@@ -152,6 +152,8 @@ def _freigabe(g):
         if not immer:
             nb = _quellen_bits(_d(wo.get('noetig')))
             bits += [b for b in nb if b not in bits]
+    if len(bits) == 1 and bits[0].startswith('aus dem Netz, ') and not isinstance(gern.get('ueberschuss'), dict):   # nur der Preis gibt es frei
+        bits = [bits[0][len('aus dem Netz, '):]]
     f = ' oder '.join(bits) if bits else None
     ue = gern.get('ueberschuss')
     ut = None
@@ -182,6 +184,22 @@ def _wann(f, immer, ut):
     if not f and not ut:
         s = ' (ohne Freigabe l' + AE + 'uft es nie)'
     return s
+
+
+def _waerme_satz(g, z, werte, N):   # SATZ_V11 STROMHEIZUNG_V1: elektrische Heizungen (Block waerme); None = keine
+    w = _d(g.get('waerme'))
+    p = _zahl(w.get('plus_k'))
+    if w.get('bauart') == 'speicher':
+        s = '%s l%sdt nach Plan in den g%snstigen Stunden. Ohne Plan bleibt der Strom an' % (N, AE, UE)
+        L = [x for x in _l(w.get('laden')) if isinstance(x, list) and len(x) == 2 and all(isinstance(y, str) for y in x)]
+        return s + ('. Strom zum Laden kommt nur ' + ' und '.join('von %s bis %s Uhr' % (a, b) for a, b in L) if L else '') + '.'
+    if w.get('bauart') != 'raum':
+        return None
+    if _d(g.get('schalten')).get('art') == 'thermostat':
+        return '%s h%slt die am Thermostat eingestellte Temperatur. In g%snstigen Stunden stellt die Steuerung sie %s h%sher.' % (N, AE, UE, _mit(p, GRAD_C) if p else 'etwas', OE)
+    t = wert(z.get('soll'), werte)
+    return '%s h%slt %s im Raum. In g%snstigen Stunden heizt sie %s vor.' % (
+        N, AE, _mit(t, GRAD_C) if t is not None else 'eine einstellbare Temperatur', UE, ('bis ' + _mit(t + p, GRAD_C)) if p and t is not None else 'etwas')
 
 
 def _temperatur_halten(g, z, werte, N):
@@ -373,8 +391,9 @@ def _absicht(g, z, werte, N):
     """SATZ_V6 AKKU_HA_V1: der Hausakku folgt dem Plan mit den Griffen, die er hat. SATZ_V7 WP_HA_V1: die Waermepumpe ueber Griffe (schalten art wp)."""
     G = _d(_d(g.get('schalten')).get('griffe'))
     if _d(g.get('schalten')).get('art') == 'wp':   # SATZ_V7 WP_HA_V1
-        return ('%s wird bei PV-\u00dcberschuss nach Plan angehoben%s; sonst gelten ihre eigenen Einstellungen.'
-                % (N, ' und gesperrt, wenn sie keinen Netzstrom nehmen soll' if _l(G.get('sperren')) else ''))
+        return ('%s wird bei PV-\u00dcberschuss nach Plan angehoben%s%s; sonst gelten ihre eigenen Einstellungen.'
+                % (N, ', ihre Leistung folgt der Sonne' + (',' if _l(G.get('sperren')) else '') if _l(G.get('leistung')) else '',   # WP_LEISTUNG_V1
+                   ' und gesperrt, wenn sie keinen Netzstrom nehmen soll' if _l(G.get('sperren')) else ''))
     w = [t for k, t in _AKKU_WORT if _l(G.get(k))]
     if not w:
         return '%s folgt dem Plan, soweit seine Einstellungen in Home Assistant es erlauben; sonst gilt der Grundwert.' % N
@@ -476,7 +495,7 @@ def satz(geraet, werte=None, anmeldung=None):
             return RUECKFALL % N
         nur_zeit = z.get('modus') in ('start_planen', 'fernstart')   # GEPLANT_FRAGEN_V1
         grenzen = [None, _nie(g, True)] if nur_zeit else [] if _d(g.get('schalten')).get('art') == 'empfehlung' else [_grenzen(g, werte), _nie(g)]
-        teile = [fn(g, z, werte, N), _betriebsart_satz(g), _leistung_satz(g)] + grenzen + [_anmeldung_satz(g, anmeldung)]
+        teile = [_waerme_satz(g, z, werte, N) or fn(g, z, werte, N), _betriebsart_satz(g), _leistung_satz(g)] + grenzen + [_anmeldung_satz(g, anmeldung)]
         return ' '.join(x for x in teile if x)
     except Exception:   # noqa: BLE001 -- Anzeige: nie werfen
         return RUECKFALL % N
@@ -502,6 +521,19 @@ GRUENDE = [
     # -- jede Regel (Schalter)
     (r'laeuft \(gern, Stufe (\d+)\)', L_ + ' nach Plan (Stufe {1})'),
     (r'laeuft \(noetig, Stufe (\d+)\)', L_ + ', weil es n' + OE + 'tig ist (Stufe {1})'),
+    # -- Heizen mit Strom (STROMHEIZUNG_V1)
+    (r'Speicherheizung laedt nach Plan', 'l' + AE + 'dt nach Plan'),
+    (r'Speicherheizung bleibt an', 'bleibt an'),
+    (r'heizt auf ' + GRUND_N + ' Grad', 'heizt auf {1} ' + GRAD_C),
+    (r'heizt vor auf ' + GRUND_N + ' Grad', 'g' + UE + 'nstige Stunde ' + STRICH + ' heizt vor auf {1} ' + GRAD_C),
+    (r'Raumfuehler liefert keine Temperatur -- heizt nicht', 'heizt nicht: der F' + UE + 'hler im Raum meldet keine Temperatur'),
+    (r'Soll-Temperatur angehoben: ' + GRUND_N + r' \+ ' + GRUND_N + ' Grad', 'g' + UE + 'nstige Stunde ' + STRICH + ' heizt vor, eingestellt {1} ' + GRAD_C + ' plus {2} ' + GRAD_C),
+    (r'eigene Soll-Temperatur', 'es gilt die am Thermostat eingestellte Temperatur'),
+    (r'keine frische Absicht -- eigene Soll-Temperatur', 'kein aktueller Plan ' + STRICH + ' es gilt die am Thermostat eingestellte Temperatur'),
+    (r'Thermostat ist aus -- die App stellt nichts', 'das Thermostat ist aus ' + STRICH + ' die Steuerung l' + AE + 'sst es in Ruhe'),
+    (r'Thermostat heizt gerade nicht -- eigene Soll-Temperatur', 'das Thermostat heizt gerade nicht ' + STRICH + ' die Steuerung wartet'),
+    (r'Soll-Temperatur von Hand verstellt -- die App wartet', 'von Hand verstellt ' + STRICH + ' die Steuerung wartet'),
+    (r'Anheben (?:wartet|nicht mehr stellbar.*) -- eigene Soll-Temperatur', 'Vorheizen geht gerade nicht ' + STRICH + ' es gilt die am Thermostat eingestellte Temperatur'),
     # -- stufenlose Leistung und eigener Verbrauch (LEISTUNG_V1, BEZUG_V1)
     (r'laeuft \(gern, (\d+) W\)', L_ + ' mit {1} W'),
     (r'laeuft \(noetig, (\d+) W\)', L_ + ', weil es n' + OE + 'tig ist, mit {1} W'),
@@ -612,10 +644,12 @@ GRUENDE = [
     (r'Start um ' + GRUND_HM + r' gesendet, kein Lauf gesehen -- bitte am Geraet nachsehen \(.*\)', 'Start um {1} Uhr gesendet, aber kein Lauf zu sehen ' + STRICH + ' bitte am Ger' + AE + 't nachsehen'),
     (r'Start um ' + GRUND_HM + ' gesendet, kein Lauf gesehen -- beendet', 'Anmeldung beendet'),
     (r'Start um ' + GRUND_HM + ' blieb ohne Lauf', 'der Start um {1} Uhr hat nicht geklappt ' + STRICH + ' bitte am Ger' + AE + 't nachsehen'),
+    (r'bis ' + GRUND_HM + ' nicht gestartet, die App konnte in der Zeit nicht', 'bis {1} Uhr nicht gestartet, die App konnte in der Zeit nicht starten'),
     (r'bis ' + GRUND_HM + ' nicht gestartet, Geraet war nicht startbereit', 'bis {1} Uhr nicht gestartet, das Ger' + AE + 't war nicht startbereit'),
     (r'Frist ' + GRUND_HM + ' vorbei -- Anmeldung beendet', 'Anmeldung beendet'),
     (r'geweckt um ' + GRUND_HM + ' -- wartet auf das Geraet', 'Ger' + AE + 't um {1} Uhr eingeschaltet'),
     (r'Geraet laesst sich nicht wecken \(\d+-mal versucht\) -- bitte am Geraet starten', 'Ger' + AE + 't l' + AE + 'sst sich nicht einschalten ' + STRICH + ' bitte am Ger' + AE + 't starten'),
+    (r'wieder ab der naechsten Wahl am Geraet', 'geplant wird wieder ab der n' + AE + 'chsten Wahl am Ger' + AE + 't'),
     (r'zeigt nur sein Standardprogramm', 'das Standardprogramm steht am Ger' + AE + 't; soll es geplant laufen, bitte hier anmelden'),
     # -- Quellen Akku und Netz (QUELLEN_V1)
     (r'Quelle Akku: ' + GRUND_N + ' % ab ' + GRUND_N + ' %', 'aus dem Akku ({1} %, ab {2} %)'),
@@ -741,6 +775,11 @@ ERWARTET_VORLAGE = {
                     'mindestens 5 Grad Unterschied. L\u00e4uft mindestens 5 Minuten am St\u00fcck, danach mindestens 5 Minuten Pause.',
     'haushaltsgeraet_stecker': 'Haushaltsger\u00e4t: die Steuerung sucht die beste Startzeit, fertig bis 18:00 Uhr (etwa 1 kWh) \u2013 sie empfiehlt nur '
                                'und schaltet nicht selbst.',
+    'nachtspeicher': 'Nachtspeicherheizung l\u00e4dt nach Plan in den g\u00fcnstigen Stunden. Ohne Plan bleibt der Strom an. L\u00e4uft mindestens 10 Minuten am St\u00fcck, '
+                     'danach mindestens 10 Minuten Pause.',
+    'stromheizung_raum': 'Stromheizung h\u00e4lt 20 \u00b0C im Raum. In g\u00fcnstigen Stunden heizt sie bis 21,5 \u00b0C vor. L\u00e4uft mindestens 5 Minuten am St\u00fcck, '
+                         'danach mindestens 5 Minuten Pause.',
+    'stromheizung_thermostat': 'Stromheizung h\u00e4lt die am Thermostat eingestellte Temperatur. In g\u00fcnstigen Stunden stellt die Steuerung sie 1,5 \u00b0C h\u00f6her.',
     'pool_entfeuchter': 'Entfeuchter l\u00e4uft, wenn der Plan es will \u2013 nur mit PV-\u00dcberschuss ab 600 W. L\u00e4uft mindestens 15 Minuten am '
                         'St\u00fcck, danach mindestens 10 Minuten Pause, h\u00f6chstens 6 kWh am Tag.',
 }
@@ -890,6 +929,18 @@ def selbsttest():
                     'schutz': {'pause_min': 5, 'min_lauf_min': 10, 'zeitfenster': [['08:00', '18:00']], 'freigabe': {'text': 'A'}}})
         pr('08:00' not in sz_ and 'Pause' not in sz_ and 'Nie bei' not in sz_ and sz_.endswith(soll_), 'GEPLANT_FRAGEN_V1 %s: keine Grenzen, die niemand einhaelt: %s' % (md_ or art_, sz_))
     pr(zahl_text(23.0) == '23' and zahl_text(0.5) == '0,5' and zahl_text(-100) == '-100' and zahl_text(2.25) in ('2,2', '2,3'), 'Zahlen deutsch')
+    # (4b) STROMHEIZUNG_V1: Saetze mit Verweis und Ladezeit, jeder Grund des Treibers im Klartext
+    sr_ = {'name': 'Bad', 'schalten': {'art': 'schalter'}, 'ziel': {'art': 'temperatur_halten', 'soll': {'entity': 'input_number.t', 'vorgabe': 20}}, 'waerme': {'bauart': 'raum', 'plus_k': 2}}
+    pr(satz(sr_, {'input_number.t': '22'}) == 'Bad h\u00e4lt 22 \u00b0C im Raum. In g\u00fcnstigen Stunden heizt sie bis 24 \u00b0C vor.', 'Raum mit Soll aus Home Assistant: ' + satz(sr_, {'input_number.t': '22'}))
+    s_ = satz({'name': 'S', 'ziel': {'art': 'absicht'}, 'waerme': {'bauart': 'speicher', 'laden': [['22:00', '06:00'], ['13:00', '15:00']]}})
+    pr(s_.endswith('Strom zum Laden kommt nur von 22:00 bis 06:00 Uhr und von 13:00 bis 15:00 Uhr.'), 'Nachtspeicher mit Ladezeiten: ' + s_)
+    for gr_, soll_ in (('heizt auf 20.0 Grad; h: Mindestpause bis 11:05', 'Heizt auf 20 \u00b0C; Pause bis 11:05 Uhr'), ('heizt vor auf 21.5 Grad', 'G\u00fcnstige Stunde \u2013 heizt vor auf 21,5 \u00b0C'),
+                       ('Raumfuehler liefert keine Temperatur -- heizt nicht', 'Heizt nicht: der F\u00fchler im Raum meldet keine Temperatur'), ('Speicherheizung bleibt an', 'Bleibt an'), ('Speicherheizung laedt nach Plan', 'L\u00e4dt nach Plan'),
+                       ('Soll-Temperatur angehoben: 21.0 + 1.5 Grad', 'G\u00fcnstige Stunde \u2013 heizt vor, eingestellt 21 \u00b0C plus 1,5 \u00b0C'), ('eigene Soll-Temperatur', 'Es gilt die am Thermostat eingestellte Temperatur')):
+        pr(grund_klartext(gr_) == soll_, 'Grund: ' + grund_klartext(gr_))
+    for gr_ in ('keine frische Absicht -- eigene Soll-Temperatur', 'Thermostat ist aus -- die App stellt nichts', 'Thermostat heizt gerade nicht -- eigene Soll-Temperatur', 'Soll-Temperatur von Hand verstellt -- die App wartet',
+                'Anheben wartet -- eigene Soll-Temperatur', 'Anheben nicht mehr stellbar (x) -- eigene Soll-Temperatur'):
+        pr(GRUND_SONST not in grund_klartext(gr_), 'Grund: ' + grund_klartext(gr_))
     # (5) SATZ_V2: Modus, Anmeldung, Quellen
     hg = json.loads(json.dumps(_d(_d(VL.get('haushaltsgeraet_stecker')).get('vorschlag')))) or {'name': 'Haushaltsger\u00e4t', 'ziel': {'art': 'einmal'}}
     hg['ziel'] = dict(_d(hg.get('ziel')), art='einmal', fertig_bis='18:00', kwh=1.0)
@@ -972,6 +1023,8 @@ def selbsttest():
                       ('Geraet laesst sich nicht wecken (2-mal versucht) -- bitte am Geraet starten', 'Ger\u00e4t l\u00e4sst sich nicht einschalten \u2013 bitte am Ger\u00e4t starten'),
                       ('keine Anmeldung -- Normalzustand; zeigt nur sein Standardprogramm',
                        'Nicht angemeldet; das Standardprogramm steht am Ger\u00e4t; soll es geplant laufen, bitte hier anmelden'),
+                      ('keine Anmeldung -- Normalzustand; wieder ab der naechsten Wahl am Geraet', 'Nicht angemeldet; geplant wird wieder ab der n\u00e4chsten Wahl am Ger\u00e4t'),
+                      ('fertig -- Normalzustand; bis 12:00 nicht gestartet, die App konnte in der Zeit nicht', 'Fertig; bis 12:00 Uhr nicht gestartet, die App konnte in der Zeit nicht starten'),
                       ('fertig -- Normalzustand', 'Fertig')):
         ist = grund_klartext(roh, {})
         pr(ist == soll, 'SATZ_V5 grund %r -> %s' % (roh[:50], ist))
@@ -1001,6 +1054,9 @@ def selbsttest():
     gw_['schalten']['griffe']['sperren'] = [{'entity': 'climate.t', 'plus': -5}]
     s_ = satz(gw_)
     pr('angehoben' in s_ and 'gesperrt' in s_ and 'Netzstrom' in s_, 'SATZ_V7 WP_HA_V1: Waermepumpe mit sperren: %s' % s_)
+    gw_['schalten']['griffe']['leistung'] = [{'entity': 'number.t', 'wert': '$w', 'einheit': 'W'}]
+    s2_ = satz(gw_)
+    pr('Leistung' not in s_ and 'angehoben, ihre Leistung folgt der Sonne, und gesperrt' in s2_, 'SATZ_V11 WP_LEISTUNG_V1: %s' % s2_)
     gl_ = {'name': 'Heizstab', 'ziel': {'art': 'ueberschuss'}, 'schalten': {'art': 'leistung', 'entity': 'number.x'}, 'leistung': {'art': 'stufenlos', 'w': 3500}}
     s_ = satz(gl_)
     pr(s_.endswith('Die Leistung folgt dem PV-\u00dcberschuss, h\u00f6chstens 3500 W.') and 'number.' not in s_, 'SATZ_V8 LEISTUNG_V1: Satz der stufenlosen Leistung: %s' % s_)
@@ -1019,10 +1075,14 @@ def selbsttest():
 
 
 MUTANTEN = [
+    ('_waerme_satz(g, z, werte, N) or fn(', 'fn(', 'SATZ_V11: Heizung wie ein Schalter'),
+    ("    if _d(g.get('schalten')).get('art') == 'thermostat':\n", '    if False:\n', 'SATZ_V11: Thermostat wie der Raumfuehler'),
+    ("('bis ' + _mit(t + p, GRAD_C))", "('bis ' + _mit(p, GRAD_C))", 'SATZ_V11: Vorheizen bis Soll plus'),
     ("[None, _nie(g, True)] if nur_zeit else", "[_grenzen(g, werte), _nie(g)] if nur_zeit else", 'V9: Zeitfenster am geplanten Start'),
     ("[] if _d(g.get('schalten')).get('art') == 'empfehlung' else", "", 'V9: Grenzen an der Empfehlung'),   # GERAET_SATZ_V1: jede Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
     ("    if _d(g.get('schalten')).get('art') != 'leistung':\n        return ''", "    if False:\n        return ''", 'SATZ_V8: jedes Geraet bekommt den Satz der stufenlosen Leistung'),
     ("', h%schstens %s' % (OE, _mit(w, 'W')) if w is not None", "'' if w is not None", 'SATZ_V8: hoechste Leistung fehlt'),
+    (" if _l(G.get('leistung')) else '',   # WP_LEISTUNG_V1", " if False else '',   # WP_LEISTUNG_V1", 'SATZ_V11: Leistung folgt der Sonne'),
     ("    if _d(g.get('schalten')).get('art') == 'wp':   # SATZ_V7 WP_HA_V1", "    if False:   # SATZ_V7 WP_HA_V1", 'SATZ_V7: Waermepumpe ueber Griffe'),
     ("' und gesperrt, wenn sie keinen Netzstrom nehmen soll' if _l(G.get('sperren')) else ''", "' und gesperrt, wenn sie keinen Netzstrom nehmen soll' if _l(G.get('anheben')) else ''", 'SATZ_V7: sperren nur mit Griff'),
     ("    if SATZ_V2 and z.get('modus') == 'start_planen':\n", "    if False:\n", 'SATZ_V2 start_planen ohne eigenen Satz'),

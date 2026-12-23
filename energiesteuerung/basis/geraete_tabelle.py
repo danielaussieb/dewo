@@ -55,7 +55,7 @@ try:
 except ImportError:   # direkt aufgerufen
     from geraet_satz import name_klar
 
-FASSUNG = 'GERAETE_TABELLE_V9'   # V9 (22.12.2026, Paket 44): NAME_KLAR_V1, FERNSTART_TOR_V1 . V8: LEISTUNG_V1 . V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
+FASSUNG = 'GERAETE_TABELLE_V10'   # V10 (22.12.2026): STROMHEIZUNG_V1 (schalten.art thermostat) . V9 (22.12.2026, Paket 44): NAME_KLAR_V1, FERNSTART_TOR_V1 . V8: LEISTUNG_V1 . V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
 GERAET_FASSUNG = 'GERAET_V1'
 GERAET_V2_ZULASSEN = True   # GERAET_V2_FASSUNG_V1 (Paket 13). Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py
 GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # GERAET_V2_FASSUNG_V1: BAU2B_V1 par. 2 -- V1 gilt weiter
@@ -67,19 +67,24 @@ LEISTUNG = True   # LEISTUNG_V1 (V8, 21.12.2026): schalten.art leistung -- EIN G
 FERNSTART = True   # FERNSTART_TOR_V1 (V9): der Start-Knopf eines Haushaltsgeraets. Rueckweg: sed -i 's/^FERNSTART = True/FERNSTART = False/' basis/geraete_tabelle.py (dann ohne Glied)
 START_AKTION = True   # START_AKTION_V1 (22.12.2026): Programm + Start in einem Befehl, dazu Wecken. Rueckweg: sed -i 's/^START_AKTION = True/START_AKTION = False/' basis/geraete_tabelle.py (dann ohne Glied)
 START_AKTIONEN = {('miele', 'set_program'): ('device_id', 'program_id')}   # die einzigen Dienste ohne entity_id: Feld des Geraets, Feld der Nummer (wie treiber_geraet FS_AKTIONEN)
+START_OHNE_NUMMER = {('home_connect', 'start_selected_program'): 'device_id'}   # START_WEGE_V1 (schalten.aktion): startet das am Geraet Gewaehlte (wie treiber_geraet FS_STARTAKTIONEN)
+START_AUSWAHL = ('select', 'input_select')   # START_WEGE_V1: eine Auswahl, deren option das Geraet startet (Samsung run, LG start)
 _HEX32 = re.compile(r'^[0-9a-f]{32}\Z')
 KNOPF_DIENSTE = {'button': 'press', 'input_button': 'press', 'script': 'turn_on'}   # wie treiber_geraet FS_DIENSTE
-ARTEN = ('schalter', 'zahl', 'empfehlung', 'betriebsart', 'akku', 'wp', 'leistung', 'fernstart')   # BETRIEBSART_V1 (Paket 24): eine Auswahl-Entity, je Stufe eine Betriebsart; AKKU_HA_V1: Hausakku ueber Griffe
+ARTEN = ('schalter', 'zahl', 'empfehlung', 'betriebsart', 'akku', 'wp', 'leistung', 'fernstart', 'thermostat')   # BETRIEBSART_V1 (Paket 24): eine Auswahl-Entity, je Stufe eine Betriebsart; AKKU_HA_V1: Hausakku ueber Griffe
 AKKU_GLIEDER = True   # AKKU_HA_V1 (V6). Rueckweg: sed -i 's/^AKKU_GLIEDER = True/AKKU_GLIEDER = False/' basis/geraete_tabelle.py -- ein Akku-Geraet ohne Glied
 AKKU_DIENSTE = {'number': (('set_value', 'value'),), 'input_number': (('set_value', 'value'),), 'select': (('select_option', 'option'),),
                 'input_select': (('select_option', 'option'),), 'switch': (('turn_on', None), ('turn_off', None)),
-                'input_boolean': (('turn_on', None), ('turn_off', None))}   # AKKU_HA_V1: gleich basis/akku_ha.py DOMAINS
+                'input_boolean': (('turn_on', None), ('turn_off', None)), 'button': (('press', None),), 'input_button': (('press', None),)}   # AKKU_HA_V1: gleich basis/akku_ha.py DOMAINS; KNOPF_V1 (22.12.2026): dazu der Knopf, der Zahlen uebernimmt
+MODUS_DIENSTE = {'climate': ('set_hvac_mode', 'hvac_mode'), 'water_heater': ('set_operation_mode', 'operation_mode')}   # GRIFF_MODUS_V1: gleich basis/akku_ha.py MODUS_DIENST
 AKKU_GRIFFE = ('halten', 'entladen_grenze', 'nicht_laden', 'laden_grenze', 'netzladen')   # AKKU_HA_V1: gleich basis/akku_ha.py GRIFFE
 AKKU_BEREICH = [-1000000.0, 1000000.0]   # AKKU_HA_V1: Zahl-Glied ohne schalten.bereiche[entity] -- Grenzen der Entity prueft der Treiber (min/max), HA selbst
 WP_GLIEDER = True   # WP_HA_V1 (V7): die Waermepumpe ueber Griffe (basis/wp_ha.py) -- Glieder wie am Akku (teil akku = Griff-Glied mit Grundwert in
 # akku_basis.json), dazu climate/water_heater.set_temperature (feld temperature). Rueckweg: sed -i 's/^WP_GLIEDER = True/WP_GLIEDER = False/' basis/geraete_tabelle.py
 WP_DIENSTE = dict(AKKU_DIENSTE, climate=(('set_temperature', 'temperature'),), water_heater=(('set_temperature', 'temperature'),))   # gleich basis/wp_ha.py DOMAINS
-WP_GRIFFE = ('anheben', 'sperren')   # WP_HA_V1: gleich basis/wp_ha.py GRIFFE
+WP_GRIFFE = ('anheben', 'sperren', 'leistung')   # WP_HA_V1: gleich basis/wp_ha.py GRIFFE; WP_LEISTUNG_V1: leistung stellt eine Zahl mit $w
+THERMOSTAT = True   # STROMHEIZUNG_V1 (V10): EIN Glied climate.set_temperature, Grundwert in akku_basis.json wie bei der Waermepumpe ueber Griffe. Rueckweg: sed -i 's/^THERMOSTAT = True/THERMOSTAT = False/' basis/geraete_tabelle.py (dann ohne Glied)
+THERMOSTAT_BEREICH = [0.0, 40.0]
 AKKU_NORMAL = 'akku_basis'   # AKKU_HA_V1: Rueckzug ohne scharf nur auf den Grundwert je Entity (<heim>/treiber/<sw>/akku_basis.json, Schreibtor AKKU_TOR_V1)
 BA_DIENSTE = {'select': ('select_option', 'option'), 'input_select': ('select_option', 'option'), 'water_heater': ('set_operation_mode', 'operation_mode')}   # BETRIEBSART_V1: gleich basis/treiber_geraet.py
 DATEI_MAX = 4 * 1024 * 1024
@@ -259,7 +264,10 @@ def _glieder(g, prof=None, fremd=()):
         ks = s.get('kontakte')
         k = ks[0] if isinstance(ks, list) and len(ks) == 1 and isinstance(ks[0], dict) else {}
         m = _EID.match(k['entity']) if isinstance(k.get('entity'), str) else None
-        if k.get('id') != 'start' or not m or m.group(1) not in KNOPF_DIENSTE:
+        ak = s.get('aktion')
+        o = k.get('option')
+        wahl = bool(START_AKTION and m and m.group(1) in START_AUSWAHL and isinstance(o, str) and 0 < len(o) <= 60 and all(32 <= ord(c) != 127 for c in o))
+        if k.get('id') != 'start' or not m or not (m.group(1) in KNOPF_DIENSTE or wahl or ak is not None):
             return [], 'schalten.kontakte: genau ein Start-Knopf (%s)' % '/'.join(sorted(KNOPF_DIENSTE))
         W = []
         if s.get('wecken') is not None:   # START_AKTION_V1: das schlafende Geraet einschalten, nie ausschalten
@@ -268,6 +276,12 @@ def _glieder(g, prof=None, fremd=()):
             if not mw or mw.group(1) != 'switch':
                 return [], 'schalten.wecken: kein Schalter'
             W = [{'domain': 'switch', 'dienst': 'turn_on', 'feld': None, 'entity_id': we, 'bereich': None, 'kontakt': None, 'teil': 'wecken'}]
+        if ak is not None:   # START_WEGE_V1: nur bekannte Dienste, genau dieses Geraet, nie zugleich ein Programm
+            d = tuple(ak['dienst'].split('.', 1)) if isinstance(ak, dict) and isinstance(ak.get('dienst'), str) else None
+            if not START_AKTION or d not in START_OHNE_NUMMER or s.get('programm') is not None or not isinstance(ak.get('geraet'), str) or not _HEX32.match(ak['geraet']):
+                return [], 'schalten.aktion: unbekannt, ohne Geraete-Kennung oder neben einem Programm'
+            return [{'domain': d[0], 'dienst': d[1], 'feld': None, 'entity_id': 'geraet:' + ak['geraet'], 'ziel_feld': START_OHNE_NUMMER[d], 'ziel': ak['geraet'], 'bereich': None,
+                     'kontakt': 'start', 'teil': 'start'}] + W, None
         if s.get('programm') is not None:   # START_AKTION_V1: die Aktion des Herstellers setzt das Programm und startet -- sie ersetzt den Knopf (je Start ein Befehl)
             p = s['programm'] if isinstance(s['programm'], dict) else {}
             a = p.get('aktion') if isinstance(p.get('aktion'), dict) else {}
@@ -282,6 +296,8 @@ def _glieder(g, prof=None, fremd=()):
             zf, pf = START_AKTIONEN[d]
             return [{'domain': d[0], 'dienst': d[1], 'feld': pf, 'entity_id': 'geraet:' + a['geraet'], 'ziel_feld': zf, 'ziel': a['geraet'], 'bereich': None, 'kontakt': 'start',
                      'werte': sorted(set(N.values())), 'ruhe': None, 'teil': 'start'}] + W, None
+        if wahl:
+            return [{'domain': m.group(1), 'dienst': 'select_option', 'feld': 'option', 'entity_id': k['entity'], 'bereich': None, 'kontakt': 'start', 'werte': [o], 'ruhe': None, 'teil': 'start'}] + W, None
         return [{'domain': m.group(1), 'dienst': KNOPF_DIENSTE[m.group(1)], 'feld': None, 'entity_id': k['entity'], 'bereich': None, 'kontakt': 'start', 'teil': 'start'}] + W, None
     if art == 'akku':   # AKKU_HA_V1: je Entity der Griffe ihre Dienste (Zahl set_value, Auswahl select_option, Schalter an/aus), teil 'akku'
         return _akku_glieder(s)
@@ -289,6 +305,16 @@ def _glieder(g, prof=None, fremd=()):
         if not WP_GLIEDER:
             return [], 'Waermepumpe ueber Griffe aus (WP_GLIEDER)'
         return _akku_glieder(s, WP_GRIFFE, WP_DIENSTE)
+    if art == 'thermostat':   # STROMHEIZUNG_V1: nur die Soll-Temperatur, nie die Betriebsart
+        e = s.get('entity')
+        p = (g.get('waerme') or {}).get('plus_k') if isinstance(g.get('waerme'), dict) else None
+        if not THERMOSTAT:
+            return [], 'Thermostat aus (THERMOSTAT)'
+        if not isinstance(e, str) or not _EID.match(e) or not e.startswith('climate.'):
+            return [], 'schalten.entity ist kein Thermostat (climate)'
+        if not _zahl(p) or p <= 0:
+            return [], 'waerme.plus_k fehlt'
+        return _akku_glieder({'griffe': {'anheben': [{'entity': e, 'plus': p}]}, 'bereiche': {e: THERMOSTAT_BEREICH}}, WP_GRIFFE, WP_DIENSTE)
     if art == 'betriebsart':   # BETRIEBSART_V1: EIN Glied -- Dienst der Domain, Werte = Normal + Stufen, Ruhe = Normal
         e = s.get('entity')
         m = _EID.match(e) if isinstance(e, str) else None
@@ -365,6 +391,8 @@ def _akku_glieder(s, griffe_=None, dienste_=None):
             m = _EID.match(e) if isinstance(e, str) else None
             if not m or m.group(1) not in AD:
                 return [], 'Griff %s: Entity nicht stellbar (%s)' % (n, '/'.join(sorted(AD)))
+            if m.group(1) in MODUS_DIENSTE and isinstance(z.get('wert'), str) and _text_zahl(z['wert']) is None:   # GRIFF_MODUS_V1: ein Text dort ist die Betriebsart -- eigenes Glied
+                e = e + '@modus'
             if e not in ids:
                 ids.append(e)
             w_ = z.get('wert')   # AKKU_WERTE_V1 (Zweitpruefer 3): je Entity die festen Werte der Griffe und ob ein Griff sie mit $w (Leistung) stellt
@@ -374,9 +402,13 @@ def _akku_glieder(s, griffe_=None, dienste_=None):
                 fest.setdefault(e, []).append(float(w_))   # AKKU_WERTE_V1: an einer Zahl-Entity auch ein Text wie "0" als Zahl (wie akku_ha.griffe)
             elif isinstance(w_, str):
                 fest.setdefault(e, []).append(w_)
-    for e in ids:
-        d = e.split('.', 1)[0]
+    for k in ids:
+        e, d = k.split('@', 1)[0], k.split('.', 1)[0]
         b = None
+        if k != e:   # GRIFF_MODUS_V1
+            out.append({'domain': d, 'dienst': MODUS_DIENSTE[d][0], 'feld': MODUS_DIENSTE[d][1], 'entity_id': e, 'bereich': None, 'kontakt': None, 'werte': None, 'ruhe': None, 'teil': 'akku',
+                        'akku_werte': list(dict.fromkeys(fest.get(k, []))), 'akku_frei': False})
+            continue
         if AD[d][0][1] in ('value', 'temperature'):
             b = BE.get(e, AKKU_BEREICH)
             if not isinstance(b, list) or len(b) != 2 or not all(_zahl(x) for x in b) or float(b[0]) >= float(b[1]):
@@ -563,7 +595,7 @@ def normal_lesen(s_):
     n = s_.get('normal')
     if s_.get('art') == 'schalter':
         return 'aus' if n in (None, 'aus') else ('an' if n == 'an' and NORMAL_AN_TOR else None)   # NORMAL_AN_TOR_V1 (Strang B): Rueckzug auf 'an' (Schreibtor RUECKZUG_AN_V1)
-    if s_.get('art') in ('akku', 'wp'):   # AKKU_HA_V1, WP_HA_V1: der Grundwert je Entity aus der Ablage des Treibers
+    if s_.get('art') in ('akku', 'wp', 'thermostat'):   # AKKU_HA_V1, WP_HA_V1, STROMHEIZUNG_V1: der Grundwert je Entity aus der Ablage des Treibers
         return AKKU_NORMAL
     if s_.get('art') == 'leistung':   # LEISTUNG_V1 (V8): Normal ist immer Leistung 0
         return 0.0 if n in (None, 'aus') else None
@@ -794,6 +826,13 @@ def selbsttest():
         ck('START_AKTION_V1: kaputt -> kein Glied', all(_glieder({'schalten': SF(('start', 'button.a'), **x_)})[0] == [] for x_ in (
             {'wecken': {'entity': 'light.s'}}, {'wecken': {}}, {'wecken': 'switch.s'}, {'programm': dict(PA, aktion={'dienst': 'homeassistant.turn_on', 'geraet': 'a' * 32})},
             {'programm': dict(PA, aktion={'dienst': 'miele.set_program', 'geraet': 'x'})}, {'programm': dict(PA, nummern={})}, {'programm': dict(PA, nummern={'eco': True})}, {'programm': dict(PA, nummern={'eco': 0})}, {'programm': 'eco'})))
+        S_W = lambda e_='select.a', o_='run', **m_: SF(kontakte=[dict({'id': 'start', 'entity': e_}, **({} if o_ is None else {'option': o_}))], **m_)   # noqa: E731  START_WEGE_V1
+        AK = {'dienst': 'home_connect.start_selected_program', 'geraet': 'b' * 32}
+        ck('START_WEGE_V1: Auswahl mit ihrer Option, Dienst des Herstellers mit seinem Geraet', [[(g_['domain'], g_['dienst'], g_['feld'], g_['entity_id'], g_['teil'], g_.get('werte'), g_.get('ziel'))
+            for g_ in _glieder({'schalten': x_})[0]] for x_ in (S_W(), S_W('sensor.st', None, aktion=AK))] == [
+            [('select', 'select_option', 'option', 'select.a', 'start', ['run'], None)], [('home_connect', 'start_selected_program', None, 'geraet:' + 'b' * 32, 'start', None, 'b' * 32)]])
+        ck('START_WEGE_V1: kaputt -> kein Glied', all(_glieder({'schalten': x_})[0] == [] for x_ in (S_W(o_=None), S_W(o_=''), S_W(o_='a\n'), S_W(o_=1), S_W('switch.a'), S_W('sensor.a'),
+            S_W('sensor.a', None, aktion=dict(AK, geraet='x')), S_W('sensor.a', None, aktion=dict(AK, dienst='homeassistant.restart')), S_W('sensor.a', None, aktion='x'), S_W('button.a', None, aktion=AK, programm=PA))))
         ck('FERNSTART_TOR_V1: kein Normalwert (ein Druck ist kein Rueckzug)', normal_lesen(SF(('start', 'button.a'))) is None)
         ck('LEISTUNG_V1: normal_lesen -> 0.0, sonst None', normal_lesen(SL) == 0.0 and normal_lesen(dict(SL, normal='an')) is None)
         SW = {'art': 'wp', 'griffe': {'anheben': [{'entity': 'climate.t_wp', 'plus': 3}, {'entity': 'water_heater.t_ww', 'wert': 55}],
@@ -803,7 +842,22 @@ def selbsttest():
            gr is None and [(g['entity_id'], g['dienst'], g['feld'], g['teil'], g['akku_werte'], g['akku_frei']) for g in gl] == [
                ('climate.t_wp', 'set_temperature', 'temperature', 'akku', [], True), ('water_heater.t_ww', 'set_temperature', 'temperature', 'akku', [55.0], False),
                ('select.t_modus', 'select_option', 'option', 'akku', ['standby'], False)])
+        gl, gr = _glieder({'schalten': {'art': 'wp', 'griffe': {'anheben': [{'entity': 'climate.t_wp', 'plus': 3}], 'sperren': [{'entity': 'climate.t_wp', 'wert': 'off'}, {'entity': 'water_heater.t_ww', 'wert': 'off'}]}}})
+        ck('GRIFF_MODUS_V1: ein Text an climate/water_heater ist die Betriebsart -- eigenes Glied neben der Soll-Temperatur (%s)' % gr,
+           gr is None and [(g['domain'], g['dienst'], g['feld'], g['entity_id'], g['akku_werte'], g['akku_frei'], g['bereich'], g['teil']) for g in gl if g['dienst'] != 'set_temperature'] == [
+               ('climate', 'set_hvac_mode', 'hvac_mode', 'climate.t_wp', ['off'], False, None, 'akku'), ('water_heater', 'set_operation_mode', 'operation_mode', 'water_heater.t_ww', ['off'], False, None, 'akku')]
+           and [(g['entity_id'], g['akku_werte'], g['akku_frei']) for g in gl if g['dienst'] == 'set_temperature'] == [('climate.t_wp', [], True)])
+        gl, gr = _glieder({'schalten': dict(SA, griffe={'halten': [{'entity': 'number.t_entladen', 'wert': 0}, {'entity': 'button.t_neu', 'wert': 'press'}]})})
+        ck('KNOPF_V1: der Knopf ist ein Glied button.press am Akku (%s)' % gr, gr is None and [(g['entity_id'], g['dienst'], g['feld'], g['teil']) for g in gl] == [
+            ('number.t_entladen', 'set_value', 'value', 'akku'), ('button.t_neu', 'press', None, 'akku')])
         ck('WP_HA_V1: normal_lesen -> akku_basis', normal_lesen(SW) == AKKU_NORMAL)
+        gl, gr = _glieder({'schalten': dict(SW, griffe=dict(SW['griffe'], leistung=[{'entity': 'number.t_kw', 'wert': '$w', 'einheit': 'kW'}]))})
+        ck('WP_LEISTUNG_V1: die Leistung ist ein Glied mit freier Zahl (%s)' % gr, gr is None and [(g['entity_id'], g['dienst'], g['akku_frei']) for g in gl][-1] == ('number.t_kw', 'set_value', True))
+        ST = {'schalten': {'art': 'thermostat', 'entity': 'climate.t_bad', 'normal': 'frei', 'profil': None}, 'waerme': {'bauart': 'raum', 'kw': 2, 'plus_k': 1.5}}
+        gl, gr = _glieder(ST)
+        ck('STROMHEIZUNG_V1: Thermostat -> ein Glied set_temperature, Grundwert akku_basis (%s)' % gr, gr is None and [(g['entity_id'], g['dienst'], g['feld'], g['teil'], g['akku_frei'], g['bereich']) for g in gl] == [
+            ('climate.t_bad', 'set_temperature', 'temperature', 'akku', True, [0.0, 40.0])] and normal_lesen(ST['schalten']) == AKKU_NORMAL)
+        ck('STROMHEIZUNG_V1: falsche Entity oder ohne plus_k -> kein Glied', not _glieder(dict(ST, schalten=dict(ST['schalten'], entity='water_heater.t')))[0] and not _glieder(dict(ST, waerme={'plus_k': 0}))[0] and not _glieder(dict(ST, waerme=None))[0])
         ck('WP_HA_V1: Akku-Griff an der WP und climate am Akku -> kein Glied', not _glieder({'schalten': dict(SW, griffe={'halten': [{'entity': 'number.t', 'wert': 0}]})})[0]
            and not _glieder({'schalten': dict(SA, griffe={'halten': [{'entity': 'climate.t', 'wert': 20}]})})[0])
         d = copy.deepcopy(d0)
@@ -958,12 +1012,19 @@ def selbsttest():
 
 
 MUTANTEN = [
+    ("                e = e + '@modus'", "                pass", 'GRIFF_MODUS_V1: Betriebsart als eigenes Glied'),
+    ("'feld': MODUS_DIENSTE[d][1], 'entity_id': e", "'feld': MODUS_DIENSTE[d][1], 'entity_id': k", 'GRIFF_MODUS_V1: das Glied nennt die Entity'),
+    ("'input_boolean': (('turn_on', None), ('turn_off', None)), 'button': (('press', None),), 'input_button': (('press', None),)}", "'input_boolean': (('turn_on', None), ('turn_off', None))}", 'KNOPF_V1: der Knopf ist ein Glied'),
+    ("d not in START_OHNE_NUMMER or ", "d is None or ", 'START_WEGE_V1: nur bekannte Dienste'),
+    ("or s.get('programm') is not None or not isinstance(ak", "or not isinstance(ak", 'START_WEGE_V1: nie neben einem Programm'),
+    ("(m.group(1) in KNOPF_DIENSTE or wahl or ak is not None)", "m", 'START_WEGE_V1: Auswahl nur mit Option'),
+    ("'werte': [o], 'ruhe': None, 'teil': 'start'", "'werte': None, 'ruhe': None, 'teil': 'start'", 'START_WEGE_V1: nur die eine Option'),
     ("d not in START_AKTIONEN:", "d is None:", 'START_AKTION_V1: nur bekannte Aktionen'),
     ("not _HEX32.match(a['geraet'])", "not a['geraet']", 'START_AKTION_V1: Kennung des Geraets'),
     ("if not mw or mw.group(1) != 'switch':", "if not mw:", 'START_AKTION_V1: Wecken nur am Schalter'),
-    ("        if k.get('id') != 'start' or not m or m.group(1) not in KNOPF_DIENSTE:", "        if not m or m.group(1) not in KNOPF_DIENSTE:", 'FERNSTART_TOR_V1: nur der Kontakt start'),
+    ("        if k.get('id') != 'start' or not m or not (", "        if not m or not (", 'FERNSTART_TOR_V1: nur der Kontakt start'),
     ("len(ks) == 1 and isinstance(ks[0], dict)", "isinstance(ks[0], dict)", 'FERNSTART_TOR_V1: genau ein Knopf'),
-    ("'kontakt': 'start', 'teil': 'start'}] + W, None", "'kontakt': 'start', 'teil': None}] + W, None", 'FERNSTART_TOR_V1: teil start (das Schreibtor laesst ein Skript sonst als Rueckzug an durch)'),
+    ("k['entity'], 'bereich': None, 'kontakt': 'start', 'teil': 'start'}] + W", "k['entity'], 'bereich': None, 'kontakt': 'start', 'teil': None}] + W", 'FERNSTART_TOR_V1: teil start (das Schreibtor laesst ein Skript sonst als Rueckzug an durch)'),
     ("        return 0.0 if n in (None, 'aus') else None", "        return None", 'LEISTUNG_V1: Normal 0 (Rueckzug ohne scharf)'),
     ("'kW': float(w) / 1000.0", "'kW': float(w)", 'LEISTUNG_V1: Bereich in kW'),
     ("        if not _zahl(w) or w <= 0:", "        if False:", 'LEISTUNG_V1: ohne hoechste Leistung kein Glied'),
@@ -1004,12 +1065,16 @@ MUTANTEN = [
     ("            if not m or m.group(1) not in AD:", "            if not m:", 'AKKU_HA_V1: nur stellbare Domains'),
     ("            if e not in ids:\n                ids.append(e)", "            ids.append(e)", 'AKKU_HA_V1: jede Entity einmal'),
     ("            b = BE.get(e, AKKU_BEREICH)", "            b = AKKU_BEREICH", 'AKKU_HA_V1: Bereich je Entity'),
+    ("WP_GRIFFE = ('anheben', 'sperren', 'leistung')", "WP_GRIFFE = ('anheben', 'sperren')", 'WP_LEISTUNG_V1: Griff leistung'),
     ("        return _akku_glieder(s, WP_GRIFFE, WP_DIENSTE)", "        return _akku_glieder(s)", 'WP_HA_V1: Griffe und Dienste der Waermepumpe'),
-    ("    if s_.get('art') in ('akku', 'wp'):", "    if s_.get('art') == 'akku':", 'WP_HA_V1: Normal akku_basis'),
+    ("    if s_.get('art') in ('akku', 'wp', 'thermostat'):", "    if s_.get('art') in ('akku', 'thermostat'):", 'WP_HA_V1: Normal akku_basis'),
     ("        if not WP_GLIEDER:\n            return [], 'Waermepumpe", "        if True:\n            return [], 'Waermepumpe", 'WP_HA_V1: Rueckweg-Schalter'),
     ("            if w_ == '$w' or 'plus' in z:", "            if True:", 'AKKU_WERTE_V1: $w nur, wo ein Griff ihn stellt'),
     ("or float(b[0]) >= float(b[1]):", "or float(b[0]) > float(b[1]):", 'AKKU_HA_V1: Bereich lo < hi'),
     ("        return AKKU_NORMAL", "        return None", 'AKKU_HA_V1: Normal akku_basis'),
+    ("    if s_.get('art') in ('akku', 'wp', 'thermostat'):", "    if s_.get('art') in ('akku', 'wp'):", 'STROMHEIZUNG_V1: Normal akku_basis'),
+    ("or not e.startswith('climate.'):\n            return [], 'schalten.entity ist kein Thermostat", "or False:\n            return [], 'schalten.entity ist kein Thermostat", 'STROMHEIZUNG_V1: nur climate'),
+    ("        if not _zahl(p) or p <= 0:", "        if False:", 'STROMHEIZUNG_V1: plus_k Pflicht'),
     ("    if not AKKU_GLIEDER:\n        return [], 'Hausakku", "    if True:\n        return [], 'Hausakku", 'AKKU_HA_V1: Rueckweg-Schalter'),
 ]
 

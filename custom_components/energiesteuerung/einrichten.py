@@ -262,9 +262,32 @@ def stab_setzen(x, name, nur=('titel', 'text', 'hilfe', 'label', 'abgelehnt', 'f
     return x.replace(STAB_BEIDE, name) if hier and isinstance(x, str) else x
 
 
+OHNE_PV = (   # in einem Haus ohne eigenen Strom faellt weg, was nur mit PV oder Akku etwas sagt
+    (', egal ob der Strom aus dem Netz oder von der eigenen PV kommt', ''),
+    (', -2500 W, wenn du einspeist', ''),
+    ('sieht die App den \u00dcberschuss nicht. Sie plant nach der Prognose; Ger\u00e4te, die nach \u00dcberschuss schalten, bleiben aus.', 'kennt die App deinen Verbrauch von jetzt nicht.'),
+    ('auf die sonnigsten Stunden', 'auf die g\u00fcnstigsten Stunden'),
+)
+
+
+def ohne_pv_setzen(x, nur=('titel', 'text', 'hilfe', 'label', 'name', 'satz'), hier=False):
+    if isinstance(x, dict):
+        return {k: ohne_pv_setzen(v, nur, k in nur or hier and k != 'value') for k, v in x.items()}
+    if isinstance(x, list):
+        return [ohne_pv_setzen(v, nur, hier) for v in x]
+    if hier and isinstance(x, str):
+        for a, b in OHNE_PV:
+            x = x.replace(a, b)
+    return x
+
+
 async def seite_json(hass, s, r, sprache, abgelehnt=None):
     aus = await _seite_json(hass, s, r, sprache, abgelehnt)
     antw = getattr(s.flow, '_antw', None)
+    from .geraet_flow import ohne_pv
+    o = ohne_pv(antw)
+    if _daten(hass).get('ohne_pv') if o is None else o:
+        aus = ohne_pv_setzen(aus, ('titel', 'text', 'hilfe', 'label', 'fehler', 'abgelehnt'))
     n = stab_name(antw) if antw else _daten(hass).get('stab')   # die Geraeteseiten kennen die Antworten nicht, die Uebersicht hat sie gelesen
     return stab_setzen(aus, n, ('titel', 'text', 'hilfe', 'label', 'abgelehnt', 'fehler')) if n else aus   # name bleibt: das ist die Kennung des Felds
 
@@ -349,7 +372,7 @@ async def _haus(hass):
     if S is None:
         return []
     st = await _op.standort_holen(hass)
-    S = _rk.quelle_statt_norm(S, st.get('normierung') if st.get('ok') and isinstance(st.get('normierung'), dict) else None, alle=True)
+    S = _rk.quelle_statt_norm(S, st.get('normierung') if st.get('ok') and isinstance(st.get('normierung'), dict) else None, alle=True, KAT=KAT)
     f = _op.OptionenFlow()
     f._an = {'KAT': KAT, 'S': S}   # noqa: SLF001 -- dieselbe Liste wie "Sensor austauschen"
     R, teil = f._an_rollen()       # noqa: SLF001
@@ -404,6 +427,14 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         aus = set() if da & {'pv', 'pv_zusatzakku'} else {'anlage_prognose'}
         if KAT and not _kern.schalt_teile(KAT, da, {z.entity_id: 1 for z in hass.states.async_all()}):
             aus.add('anlage_schalten')
+        if 'anlage_prognose' in aus and 'pv' not in da and not hass.config_entries.async_get_entry(eintrag).options.get('ohmpilot'):   # er nimmt nur Ueberschuss
+            aus.add('ohmpilot')
+        z = next((m for m in mehr if m['id'] == 'ziele'), None)
+        if z and not da & {'pv', 'pv_zusatzakku', 'hausakku', 'zusatzakku', 'waermepumpe'}:   # ob es hier etwas einzustellen gibt, weiss die Seite selbst
+            s, r = await beginnen(hass, nutzer, eintrag, 'opt', z['pfad'], merken=False)
+            _weg(_daten(hass), s)
+            if (await seite_json(hass, s, r, sprache))['art'] != 'form':
+                aus.add('ziele')
         mehr = [m for m in mehr if m['id'] not in aus]
     neu = False
     if not haus and not fehler:   # noch nie eingerichtet, oder nur gerade nicht lesbar? Das weiss die App.
@@ -415,6 +446,9 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         t = ' '.join(str((hass.states.get(e).attributes if hass.states.get(e) else {}).get('friendly_name') or '') + ' ' + e for x in haus if STAB_BEIDE in x['name'] for w in x['werte'] for e in w.get('ids') or ()).lower()
         n = 'Heizstab' if ('heizstab' in t or 'heizpatrone' in t) and 'boiler' not in t else None
     _daten(hass)['stab'] = n
+    _daten(hass)['ohne_pv'] = _gf.ohne_pv(st.get('antworten')) if st.get('ok') else None
+    if _daten(hass)['ohne_pv']:
+        haus, G, mehr = (ohne_pv_setzen(x) for x in (haus, G, mehr))
     if n:
         haus, G, mehr = stab_setzen(haus, n, ('name',)), stab_setzen(G, n, ('name', 'text')), stab_setzen(mehr, n, ('text',))
     strom = str((st.get('antworten') or {}).get('hb.strom') or '').split(',')

@@ -9,6 +9,8 @@ Echte Preise gehen immer vor: die Reihe beginnt erst hinter dem letzten bekannte
 Umrechnung auf den Preis des Hauses (umrechnen): Preis = a x Boerse + b aus den Vierteln, deren Boersenpreis beim Abruf sicher feststand (der Tag des
 Abrufs) -- gegen eine Schaetzung angepasst waere sie falsch. Sind es zu wenige, gilt die letzte gute Umrechnung. Passt die Gerade nicht (fester Tarif,
 Zeitzonen-Netzentgelt, falsche Zone), gibt es keine Vorhersage, der Plan wiederholt wie bisher den letzten bekannten Tag.
+Preis nach Uhrzeit (ZONEN_V1, basis/preis_quelle.py; zeitvariables Netzentgelt): die Fenster stehen am Preis-Sensor. Sie werden vor dem Umrechnen abgezogen und hinter den
+bekannten Preisen wieder dazugerechnet; ohne das passte keine Gerade.
 Laufender Vergleich (nachziehen): einmal je Tag wird fuer den ersten Tag ohne Preis beides festgehalten, Vorhersage und Wiederholung; ist der Preis da, zaehlt
 der mittlere Fehler je Stunde. Trifft die Vorhersage ueber die letzten TAGE Tage (ab MIN_TAGE) schlechter als die Wiederholung, gilt die Wiederholung, bis sich das dreht.
 Rein (kein Netz, keine Dateien, keine Uhr ausser Argument), nur Standardbibliothek. start.py holt und legt zustand() als Overlay EID ins Lesetor;
@@ -162,6 +164,30 @@ def umrechnen(R, E, abruf, letzte=None):
         return dict(letzte, stunden=bool(letzte.get('stunden')))
     u = anpassen(R, E)   # noch keine Umrechnung: stand morgen beim Abruf schon fest, passt sie auch darueber
     return {'grund': 'Noch zu wenige bekannte Preise zum Umrechnen'} if u.get('grund') == NICHT_GENAU else u
+
+
+def zonen(zustand):
+    """ZONEN_V1: die Fenster am Preis-Sensor oder None (keine, kaputt)"""
+    Z = ((zustand or {}).get('attributes') or {}).get('zonen')
+    return Z if Z is not None and not _pq().zonen_fehler(Z) else None
+
+
+def _pq():
+    """basis/preis_quelle.py neben dieser Datei (der Verteiler laedt diese Datei per Pfad; er braucht nur lesen())"""
+    import importlib.util as ilu
+    import os
+    sp = ilu.spec_from_file_location('es_basis_preis_quelle', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'preis_quelle.py'))
+    m = ilu.module_from_spec(sp)
+    sp.loader.exec_module(m)
+    return m
+
+
+def mit_zonen(W, Z, tz, vz=1):
+    """ZONEN_V1: {Viertel: ct} plus (vz 1) oder minus (vz -1) die Fenster; ohne Fenster dasselbe Objekt"""
+    if not Z or not W:
+        return W
+    zu = _pq().zuschlag
+    return {s: round(w + vz * zu(Z, s, tz), 4) for s, w in W.items()}
 
 
 def dahinter(R, E, u):
@@ -356,6 +382,17 @@ def selbsttest():
     for k_ in ({'offen': {'x': {}}}, {'offen': [1]}, {'tage': {'2026-12-20': [None, 1]}}, {'offen': {'2026-12-23': {}}}, {'tage': 3}):
         ck(urteil(nachziehen(dict({'kennung': 'DE'}, **k_), 'DE', E, V, tz, ab))['gilt'], 'kaputter Vergleich %s' % k_)
     ck(urteil(laufe(lambda i: 1.0, aus=(3, 4)))['tage'] >= 4 and len(laufe(lambda i: 1.0, aus=(3, 4))['offen']) == 1, 'Tage ohne App zaehlen nicht')
+    # ZONEN_V1
+    Z3 = [{'von': '16:45', 'bis': '20:15', 'ct': 3.6}, {'von': '23:45', 'bis': '04:45', 'ct': -5.87}]
+    zu_ = _pq().zuschlag
+    Hz = haus(f=lambda s: 1.19 * (bo(s) + 14.0) + zu_(Z3, s, tz))
+    Hz['attributes']['zonen'] = Z3
+    Ez = echte(Hz, J, tz)
+    Eo = mit_zonen(Ez, zonen(Hz), tz, -1)
+    ck('grund' in umrechnen(R, Ez, ab) and abs(umrechnen(R, Eo, ab)['a'] - 1.19) < 1e-3, 'Fenster: ohne Abzug passt keine Gerade, mit Abzug die richtige')
+    Vz = mit_zonen(dahinter(R, Eo, umrechnen(R, Eo, ab)), Z3, tz)
+    ck(min(Vz) == max(Ez) + 900 and all(abs(w - 1.19 * (bo(s) + 14) - zu_(Z3, s, tz)) < 0.03 for s, w in Vz.items()), 'Fenster: die Vorhersage traegt sie wieder')
+    ck(zonen(haus()) is None and zonen({'attributes': {'zonen': [{}]}}) is None and zonen(None) is None and mit_zonen(E, None, tz) is E, 'ohne oder mit kaputten Fenstern: nichts')
     for t_ in (_dt.date(2027, 3, 27), _dt.date(2027, 10, 30)):   # der Tag danach ist der Umstelltag
         j = _dt.datetime.combine(t_, _dt.time(14), tzinfo=tz)
         H = lambda t: {'attributes': {'heute_viertel': [1.19 * bo(s) + 17 for s in _viertel(t, tz)], 'morgen_viertel': [], 'viertel_abruf': _dt.datetime.combine(t, _dt.time(9), tzinfo=tz).isoformat()}}   # noqa: E731

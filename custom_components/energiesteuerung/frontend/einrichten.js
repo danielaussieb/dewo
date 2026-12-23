@@ -44,6 +44,7 @@ const SPEICHERT = ["ziele", "einst_fort", "anlage_angaben", "zugaenge", "meldung
 
 const NOCHMAL = "tippe auf \u201eTrotzdem weiter\u201c";
 const WEGE = [   // die Texte kommen aus dem Dialog; hier heissen die Wege anders
+  [/Mehrere Zeiten mit Komma trennen: [\d:, -]+\. Es gehen nur Viertelstunden\./g, "Es gehen nur Viertelstunden."],
   [/Ab jetzt rechnet die App mit deinem Haus\./g, "Nach dem \u201e\u00dcbernehmen\u201c rechnet die App mit deinem Haus."],
   [/ Genauer geht es in Grad am Kompass[^.]*\./g, ""], [/ \(Ziel \u201enach Preis\u201c\)/g, ""],
   [/, nichts vorgew\u00e4hlt\./g, "."], [/ \(bis 1000\)/g, ""], [/: Temperatur am Kesself\u00fchler/g, ": Temperatur"],
@@ -177,10 +178,14 @@ export function sensorTeile(label, id) {   // "Geschirrspueler Leistung \u00b7 0
   const j = kopf.lastIndexOf(" \u00b7 ");
   return { name: j < 0 ? kopf : kopf.slice(0, j), wert: j < 0 ? "" : kopf.slice(j + 3), von };
 }
+export function lesbar(v) {   // "22:00-06:00, 13:00-15:00"? Alles andere (und ein ganzer Tag) bleibt Text, damit nichts verloren geht
+  const T = String(v || "").split(",").map((t) => t.trim()).filter(Boolean);
+  return T.every((t) => /^\d\d?:\d\d\s*[-\u2013]\s*\d\d?:\d\d$/.test(t) && !/^0?0:00\s*[-\u2013]\s*(24|00):00$/.test(t));
+}
 export function feldName(t) {   // "Groesse des Hausakkus, nutzbar (0,5 bis 500 kWh)" -> {name, zusatz, frei, pflicht, min, max, einheit}
   for (const [a, b] of [...ANDERS, ...STUFEN]) t = t.replace(a, b);
   const aus = { frei: /\((optional|freiwillig)\)/.test(t), pflicht: /\(Pflicht\)/.test(t) };
-  let n = t.replace(/\s*\((optional|freiwillig|Pflicht)\)/g, "").replace(/\s*\(Uhrzeit[^)]*\)/, "").replace(/^(Nur zu diesen Zeiten), .*$/, "$1");
+  let n = t.replace(/\s*\((optional|freiwillig|Pflicht)\)/g, "").replace(/\s*\(Uhrzeit[^)]*\)/, "").replace(/^(Nur zu diesen Zeiten), .*$/, "$1").replace(/ gilt von bis \(z\. B\. [^)]*\)/, " gilt");
   const m = /\s*\((-?[\d.,]+) bis (-?[\d.,]+)\s*([^)]*)\)/.exec(n), e = m ? null : /\s*\((k?Wh|k?W|EUR|\u00b0C|K|Minuten|Tage|Liter|ct\/kWh|%|h|Uhr)\)$/.exec(n);
   if (m) { aus.min = zahl(m[1]); aus.max = zahl(m[2]); aus.einheit = m[3]; aus.bereich = m[1] + " bis " + m[2]; n = n.replace(m[0], ""); }
   if (e) { aus.einheit = e[1]; n = n.replace(e[0], ""); }
@@ -565,6 +570,7 @@ class Einrichtung extends HTMLElement {
   _haus(i, meldung) {
     this._ende();
     const H = this._u.haus, h = H[i];
+    if (!h) { this._zurUebersicht(); return; }   // die Uebersicht hat sich inzwischen geaendert
     this._ort = { art: "haus", i };
     this._teile.classList.add("auf");
     if (this._schmalJetzt()) this._wache();
@@ -1201,7 +1207,7 @@ class Einrichtung extends HTMLElement {
       ort.replaceChildren(b);
     } else if (art === "text") {
       if (/^Fertig bis/.test(f.titel) && this._ort.r.schritt === "ziel") { this._zeiten(x, ort, kopf, v, (this._ort.r.text || "") + f.titel); if (f.hilfe) ort.append(this._hilfe(f.hilfe)); ort.append(rot); x.fehler(fehler); return x; }
-      if (/^Nur zu diesen Zeiten/.test(f.titel)) { this._fenster(x, ort, v); if (f.hilfe) ort.append(this._hilfe(f.hilfe)); ort.append(rot); x.fehler(fehler); return x; }
+      if (/^Nur zu diesen Zeiten/.test(f.titel) || (/gilt von bis/.test(f.titel) && lesbar(v))) { this._fenster(x, ort, v, /gilt von bis/.test(f.titel)); if (f.hilfe) ort.append(this._hilfe(f.hilfe)); ort.append(rot); x.fehler(fehler); return x; }
       const i = el("input"), uhr = UHR.test(vorgabe(f)) || /Uhrzeit/.test(f.titel);
       i.type = uhr ? "time" : c.type === "password" ? "password" : c.type === "url" ? "url" : "text";
       i.value = uhr && UHR.test(v) ? String(v).padStart(5, "0") : v;
@@ -1290,17 +1296,18 @@ class Einrichtung extends HTMLElement {
   }
 
   // "08:00-18:00, 20:00-22:00": je Zeitraum zwei Uhrzeiten statt einer Zeile zum Tippen
-  _fenster(x, ort, v) {
-    const R = String(v || "").split(",").map((t) => /(\d\d?:\d\d)\s*[-\u2013]\s*(\d\d?:\d\d)/.exec(t)).filter(Boolean).map((m) => [m[1].padStart(5, "0"), m[2].padStart(5, "0")]);
+  _fenster(x, ort, v, preis) {   // preis: Zeiten eines Strompreises, in Viertelstunden, und ohne Zeit gilt er nie
+    const R = String(v || "").split(",").map((t) => /(\d\d?:\d\d)\s*[-\u2013]\s*(\d\d?:\d\d)/.exec(t)).filter(Boolean).map((m) => [m[1].padStart(5, "0"), m[2].padStart(5, "0").replace("24:00", "00:00")]);
+    if (preis && !R.length) R.push(["", ""]);
     const k = el("div", "k"), zeilen = el("div"), dazu = knopf("link", () => { R.push(["", ""]); mal(); });
-    const feld = (z, n, name) => { const i = el("input"); i.type = "time"; i.value = z[n]; i.setAttribute("aria-label", name); i.addEventListener("change", () => { z[n] = i.value; x.fehler(""); }); return el("label", "", name, i); };
+    const feld = (z, n, name) => { const i = el("input"); i.type = "time"; if (preis) i.step = 900; i.value = z[n]; i.setAttribute("aria-label", name); i.addEventListener("change", () => { z[n] = i.value; x.fehler(""); }); return el("label", "", name, i); };
     const mal = () => {
-      zeilen.replaceChildren(...(R.length ? R.map((z, i) => { const weg = knopf("link", () => { R.splice(i, 1); mal(); ort.dispatchEvent(new Event("input")); }, "Weg"); weg.setAttribute("aria-label", "Zeitraum " + (i + 1) + " entfernen"); return el("div", "regel", feld(z, 0, "Von"), feld(z, 1, "Bis"), weg); }) : [el("small", "", "Zu jeder Zeit")]));
+      zeilen.replaceChildren(...(R.length ? R.map((z, i) => { const weg = knopf("link", () => { R.splice(i, 1); mal(); ort.dispatchEvent(new Event("input")); }, "Weg"); weg.setAttribute("aria-label", "Zeitraum " + (i + 1) + " entfernen"); weg.hidden = !!preis && R.length === 1; return el("div", "regel", feld(z, 0, "Von"), feld(z, 1, "Bis"), weg); }) : [el("small", "", preis ? "Noch keine Zeit" : "Zu jeder Zeit")]));
       dazu.textContent = R.length ? "Noch ein Zeitraum" : "Zeitraum angeben";
     };
     k.append(zeilen, dazu); ort.append(k); mal();
     x.wert = x.roh = () => R.filter((z) => z[0] || z[1]).map((z) => z[0] + "-" + z[1]).join(", ");
-    x.pruefen = () => (R.some((z) => !z[0] !== !z[1]) ? "Hier fehlt noch eine Uhrzeit." : R.some((z) => z[0] && z[0] === z[1]) ? "Beginn und Ende sind gleich." : "");
+    x.pruefen = () => (R.some((z) => !z[0] !== !z[1]) ? "Hier fehlt noch eine Uhrzeit." : R.some((z) => z[0] && z[0] === z[1]) ? "Beginn und Ende sind gleich." : preis && R.some((z) => [z[0], z[1]].some((t) => t && +t.slice(3) % 15)) ? "Es gehen nur Viertelstunden, zum Beispiel 22:15." : "");
   }
 
   // der erste Satz steht da, der Rest hinter "Mehr dazu"

@@ -1692,7 +1692,7 @@ def r_rollen(L):   # SYSCHECK_V62 ROLLEN_V1
     return ['Rollen: ' + js(p.attributes.get('rollen_status'))[:100] + ' -- welche, steht nicht im Zeugen (platte.py)']
 
 
-NACH_V68 = ('evcc_hut', 'ausfall', 'eingang_tot', 'ecoflow_schreibt', 'ha_fehler', 'lastprofil', 'motor_schweigt')   # im YAML hinter V68: nicht in ns.b, wenn V68 rechnet
+NACH_V68 = ('evcc_hut', 'ausfall', 'eingang_tot', 'netz_grenze', 'ecoflow_schreibt', 'ha_fehler', 'lastprofil', 'motor_schweigt')   # im YAML hinter V68: nicht in ns.b, wenn V68 rechnet
 
 
 @regel('treiber_kanal', r'^Vorgabe aus dem Plan: ', r'^Die Vorgabe aus dem Plan kommt nicht an', r'^.*: ob die Vorgabe aus dem Plan befolgt wird',
@@ -1815,8 +1815,8 @@ EINGANG_TEILE = ((EINGANG_NETZ, 'die Steuerung sieht weder Netzbezug noch Einspe
                  (EINGANG_PROGNOSE, 'der Plan rechnet mit einem Ersatzwert', ('pv.prognose_rest_kwh', 'pv.prognose_heute_kwh', 'pv.prognose_morgen_kwh')),
                  ('Waermepumpe', 'die Steuerung sieht nicht, ob sie arbeitet', ('wp.verdichter',)),
                  ('Raumthermometer', 'der Plan kennt die Raumtemperatur nicht', ('haus.eg_c',)),
-                 ('Strompreis', 'der Plan kennt die Preise nicht', ('preis.tibber',)),
-                 (EINGANG_WALLBOX, 'das Auto fehlt im Plan', ('auto.verbunden', 'auto.laedt', 'auto.w', 'auto.modus')))
+                 ('Strompreis', 'der Plan rechnet mit geschaetzten Preisen', ('preis.tibber',)),
+                 (EINGANG_WALLBOX, 'der Plan kennt das Auto nicht oder nur unvollstaendig', ('auto.verbunden', 'auto.laedt', 'auto.w', 'auto.modus')))
 EINGANG_SCHLAEFT_MIT = (EINGANG_AKKU, EINGANG_AKKU_W, EINGANG_NETZ)   # misst mancher Wechselrichter selbst: sie verstummen abends mit ihm
 EINGANG_FOLGE = {n: f for n, f, _r in EINGANG_TEILE}
 EINGANG_WARTET = ('Waermepumpe', EINGANG_WALLBOX)   # nach einem Neustart stehen ihre Werte gesund auf unknown, bis sich etwas aendert: erst nach EINGANG_WARTET_MIN
@@ -2137,6 +2137,23 @@ def _eingang_kap(L):
         return next(float(d['kennwerte']['kap_kwh']) for d in L.kat.A.dinge('stromspeicher') if d.get('platz') == 'hausakku' and float(d['kennwerte']['kap_kwh']) > 0)
     except Exception:   # noqa: BLE001 -- ohne lesbare Angabe die Vorgabe
         return 10.0
+
+
+@regel('netz_grenze', r'^Das Haus zieht mehr Strom')
+def r_netz_grenze(L):   # ANSCHLUSS_V1 (23.12.2026, BAU_2026-12-90): nur mit eingetragener Grenze am Hausanschluss, und nur wo sie wirkt (anschluss.grenze_kw); eine einzelne Spitze meldet nie (reif_min), wiederholte schon
+    if 'netz_max_kw' in L.extra:
+        g = L.extra['netz_max_kw']
+    else:
+        oben = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        if oben not in sys.path:
+            sys.path.insert(0, oben)
+        from basis import anschluss
+        g = anschluss.grenze_kw(L.kat.A)
+    w = _eingang_w(L.z(L.n('netz.w'))) if g else None
+    if w is None or not w > g * 1000 + 100:   # ein toter Zaehler steht in eingang_tot
+        return []
+    return ['Das Haus zieht mehr Strom, als du am Hausanschluss erlaubt hast: %s kW, eingestellt sind %s kW -- bitte starke Geraete nacheinander laufen lassen, sonst springt vielleicht die Hauptsicherung heraus'
+            % tuple(('%.1f' % x).replace('.', ',') for x in (w / 1000, g))]
 
 
 SPEICHER_NACHLADEN = True   # WAECHTER_V9: Rueckweg sed -i 's/^SPEICHER_NACHLADEN = True/SPEICHER_NACHLADEN = False/' motor/waechter.py
@@ -3030,7 +3047,7 @@ def h_verteiler_akku(L):   # SYSCHECK_V35 (3)
     v = L.z(L.n('aus.verteiler'))
     if v is not None and not L.u55kein():
         q = js(v.attributes.get('entlade_quelle'))
-        if not q.startswith('OK'):
+        if not q.startswith('OK') and 'AUS: von Hand angehalten' not in q:   # LERN_AUS_V1: das hat jemand so gewollt (basis/lernregel.py AUS_STATUS)
             return ['Verteiler-Akku im Rueckfall: ' + q[:160]]
     return []
 
@@ -5678,6 +5695,12 @@ _NT = {'netz_takt': {'ab': '{E-200000}', 'sendet': {'neu': '{E-660}', 'pausen': 
 _PE = lambda art, seit: {'aus.zeitreihe_plan_48h': {'a': {'pv_ersatz': {'art': art, 'seit': seit}}}}
 _DA = {'evcc': '{E-60}'}
 FAELLE += [   # EINGANG_TOT_V1 (WAECHTER_V16)
+    ('netz_grenze', 'ohne Eintrag', {'netz.w': {'s': '30000'}}, []),
+    ('netz_grenze', 'Eintrag 20 kW, 19 kW', {'netz.w': {'s': '19000'}, '_extra': {'netz_max_kw': 20.0}}, []),
+    ('netz_grenze', 'Eintrag 20 kW, 21,34 kW', {'netz.w': {'s': '21340'}, '_extra': {'netz_max_kw': 20.0}}, ['Das Haus zieht mehr Strom, als du am Hausanschluss erlaubt hast: 21,3 kW, eingestellt sind 20,0 kW']),
+    ('netz_grenze', 'Zaehler in kW', {'netz.w': {'s': '21.34', 'a': _KW}, '_extra': {'netz_max_kw': 20.0}}, ['Das Haus zieht mehr Strom']),
+    ('netz_grenze', 'Einspeisung', {'netz.w': {'s': '-25000'}, '_extra': {'netz_max_kw': 20.0}}, []),
+    ('netz_grenze', 'Zaehler tot', {'netz.w': {'s': 'unavailable'}, '_extra': {'netz_max_kw': 20.0}}, []),
     ('eingang_tot', 'gesund bei Nacht', _et(), []),
     ('eingang_tot', 'gesund am Tag', _et(hell=400), []),
     ('eingang_tot', 'mit Rechner still', _et({'akku.soc': _U}, wer='rechner'), []),
@@ -5929,6 +5952,7 @@ FAELLE_H = [
     ('h_kern', 'FEHLER ohne hinweis', {'aus.modell': {'s': 'FEHLER: x', 'a': {'nacht_text': 'Influx'}}}, ['Kern: FEHLER: x -- Influx']),
     ('h_kern', 'FEHLER ohne Text, fremd', {'aus.modell': {'s': 'FEHLER', 'a': {'version': 'X'}}}, ['Kern: FEHLER -- -', 'Kern: fremde Version X']),
     ('h_verteiler_akku', 'Rueckfall', _ve(entlade_quelle='RUECKFALL 0,9'), ['Verteiler-Akku im Rueckfall: RUECKFALL 0,9']),
+    ('h_verteiler_akku', 'Lernen von Hand angehalten', _ve(entlade_quelle='Rueckfall 0.950 = byd_wirkungsgrad: Lerner-Status AUS: von Hand angehalten'), []),
     ('h_verteiler_akku', 'ohne Plan still', {'aus.verteiler': {'a': {'entlade_quelle': 'X', 'status': 'FEHLER'}}}, []),
     ('h_kurzlauf', 'Quelle fehlt', {'wp_letzter_verdichterlauf': None}, ['Kurzlauf-Quelle fehlt: {e:wp_letzter_verdichterlauf}']),
     ('h_kurzlauf', 'Sitzung 20 min, 67 min her', _KZ, ['WP heute Kurzlauf: Sitzung 20.0 min um 10:08 (Grenze 30 min)']),

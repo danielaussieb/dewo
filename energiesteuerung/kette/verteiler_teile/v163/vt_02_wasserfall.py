@@ -109,29 +109,30 @@ def viertel_des_tags(tag):
 
 _TIB = {}
 
-def tibber_viertel(q, heute, morgen, status, abruf=None, info=None, prognose=None):
+def tibber_viertel(q, heute, morgen, status, abruf=None, info=None, prognose=None, zonen=None):
     """MERKEN_V1: dieselben Eingaben (repr aller Argumente) -> dasselbe Ergebnis aus dem Speicher (Kopien der Listen, hinweis wie gerechnet)."""
     if _VB is not None:   # PLAN_SCHNELL_V1: die Kennung je Lauf einmal bilden (dieselben Listen-Objekte, dasselbe Raster)
-        schl = _vb_hol(('tr', q[0], len(q), id(heute), id(morgen), status, repr(abruf), id(prognose)), lambda: repr((q, heute, morgen, status, abruf, prognose)))
+        schl = _vb_hol(('tr', q[0], len(q), id(heute), id(morgen), status, repr(abruf), id(prognose), repr(zonen)), lambda: repr((q, heute, morgen, status, abruf, prognose, zonen)))
     else:
-        schl = repr((q, heute, morgen, status, abruf, prognose))
+        schl = repr((q, heute, morgen, status, abruf, prognose, zonen))
     if schl not in _TIB:
         if len(_TIB) > 20:
             _TIB.clear()
         _i = {}
-        r = _tibber_viertel(q, heute, morgen, status, abruf, _i, prognose)   # wirft er, wird nichts gemerkt
+        r = _tibber_viertel(q, heute, morgen, status, abruf, _i, prognose, zonen)   # wirft er, wird nichts gemerkt
         _TIB[schl] = (r, _i.get('hinweis'))
     (pr, qu), hw = _TIB[schl]
     if info is not None and hw is not None: info['hinweis'] = hw
     return list(pr), list(qu)
 
-def _tibber_viertel(q, heute, morgen, status, abruf=None, info=None, prognose=None):
+def _tibber_viertel(q, heute, morgen, status, abruf=None, info=None, prognose=None, zonen=None):
     """ct/kWh je Viertel. DST_PREIS_V1 (Review 05.10., M-01/R-13): der Tag von heute_viertel ist der Tag des Abrufs
     (viertel_abruf des Pollers), nicht der Tag von q[0] -- um 00:06 ist das noch gestern. Jede Liste traegt die Viertel
     ihres Kalendertags (92/96/100) in echter Zeit ab lokaler Mitternacht; ein 'HH:MM' im Eintrag muss dazu passen, sonst
     faellt die Liste weg. Ein Eintrag mit voller Zeit (ISO) zaehlt nach seiner Zeit. Hinter dem letzten bekannten Viertel:
     PREIS_PROGNOSE_V1 (V159) die Vorhersage prognose {Viertel (unix): ct} (markiert 'prognose'), ohne sie derselbe Tageszeitpunkt des juengsten
-    bekannten Tags (markiert 'wiederholt'). info (dict) bekommt 'hinweis'."""
+    bekannten Tags (markiert 'wiederholt'). info (dict) bekommt 'hinweis'. zonen (ZONEN_V1, V163): die Fenster 'Preis nach Uhrzeit' in den Listen -- sie haengen
+    an Wochentag und Quartal, die Wiederholung tauscht deshalb das alte Fenster gegen das des Viertels."""
     q0d = q[0].date(); hinw = []
     tag_h = None
     if abruf:
@@ -140,7 +141,7 @@ def _tibber_viertel(q, heute, morgen, status, abruf=None, info=None, prognose=No
     if tag_h is None:
         tag_h = q0d; hinw.append('Tag aus der Uhr')
     elif tag_h != q0d:
-        hinw.append('Abruf vom %s' % tag_h.strftime('%d.%m.'))
+        if not str(status).startswith('GESCHAETZT'): hinw.append('Abruf vom %s' % tag_h.strftime('%d.%m.'))
     nach_zeit = {}
     for tagname, arr, tag in (('heute', heute, tag_h), ('morgen', morgen, tag_h + dt.timedelta(days=1))):
         if not isinstance(arr, list) or not arr: continue
@@ -173,6 +174,7 @@ def _tibber_viertel(q, heute, morgen, status, abruf=None, info=None, prognose=No
             mt = t.hour * 60 + t.minute
             alt = sorted(nach_zeit.items(), key=lambda zw: (abs(zw[0].hour * 60 + zw[0].minute - mt), -zw[0].timestamp()))
             v = alt[0][1] if alt else None
+            if v is not None and zonen: v = float(v) + preis_fenster(zonen, t) - preis_fenster(zonen, alt[0][0])   # ZONEN_V1
             tag = 'wiederholt'
         if v is None: raise RuntimeError('Tibber Viertel fehlt fuer %s (status %s%s)' % (iso(t), status, (' . ' + ' . '.join(hinw)) if hinw else ''))
         preise.append(float(v)); quelle.append(tag)
@@ -885,6 +887,20 @@ def schicht_start(E, p, t0=None, abbrand=True):
     except Exception:
         s, t = schicht_lage(E, t0, abbrand); return s, t, s   # ohne lesbare Untergrenze wie SCHICHT_START_V1
 
+HEISS_HUB_K = 50.0   # HEISS_OBEN_V1: um so viel waermer legt ein Feuer das Wasser von unten oben hinein (hoechstens die Hoechsttemperatur des Puffers)
+
+def heiss_oben(E, decke):
+    """HEISS_OBEN_V1 (V163): Waerme ueber der Ladetemperatur der Waermepumpe (nach Holz, Heizstab oder Solar oben im Puffer) nimmt ihr keinen Platz weg -- unten kann er
+    trotzdem kalt sein. Vorher galt ein Puffer mit 65 C oben und 40 C unten als voll, und mittags ging die Sonne ins Netz. -> (diese Waerme in kWh, Puffer oben C);
+    (0, None) am Referenzstandort, ohne je einen Fuehler oben und unten oder ohne lesbare Werte. Rein, wirft nie."""
+    try:
+        if not unten_netto(E) or not E.get('puffer_schicht') or decke <= 0.0: return 0.0, None
+        kz = P['holz_kwh_je_k'] / 3.0; b = P['holz_t_bezug_c']; o = float(E['kurve']['oben_c']); u = float(E['isg_unten_c']); g = b + decke / P['holz_kwh_je_k']
+        m = min(max(o, u), max(min(o, u), float(E['puffer_kwh']) / kz + 3.0 * b - o - u)); x = kz * sum(max(0.0, t - g) for t in (o, m, u))   # die Mitte aus dem Inhalt
+        return (x, o) if math.isfinite(x) else (0.0, None)
+    except Exception:
+        return 0.0, None
+
 def puffer_start(E, decke, raum, t0, zuschlag=False):
     """SCHICHT_START_V1: der Puffer, mit dem der Plan startet -- V130 max(Decke - Platz, Dreiklang), ohne Platz der Dreiklang; bei Schichtung
     hoechstens schicht_kwh, mit SCHICHT_WEICH_V1 dazu der Zuschlag, solange oben reicht. Eine Formel fuer _plane_kern und raum_fortschreiben.
@@ -894,7 +910,15 @@ def puffer_start(E, decke, raum, t0, zuschlag=False):
     x = min(p, s) if s is not None else p
     return (x, x - min(x, c) if s is not None else 0.0) if zuschlag else x
 
+STUFENLOS_LAUF_H = 1.0   # WP_STUFENLOS_V1 (V163): so lange soll eine stufenlose Waermepumpe noch laufen koennen, bevor der Speicher voll ist
+STUFENLOS_KNAPP_H = 2.0   # WP_STUFENLOS_V1 (V163): liegt im Speicher weniger, als das Haus in dieser Zeit braucht, fehlt Waerme: dann so stark wie Sonne und freier Akku hergeben, nicht so sparsam wie moeglich
 WW_KALT_LUECKE_H = 2.0   # WW_KALT_SEIT_V1: fehlten dazwischen laenger die Laeufe, weiss niemand, ob das Duschwasser die ganze Zeit zu kalt war
+
+def holz_boiler(E, k_):
+    """HOLZ_BOILER_V1 (V163): heizt nur der Holzkessel den Warmwasserspeicher (nicht die Waermepumpe, nicht der Puffer; ein Heizstab aus der Sonne darf daneben stehen)? Dann ruft zu kaltes
+    Duschwasser im Plan eine Ladung Holz. Vorher sagte nur das Signal 'Holz noetig', im Plan stand keine Ladung, und niemand wusste, wann. Nur mit lesbarem Fuehler am
+    Speicher (eine angenommene Temperatur ruft kein Holz) und nicht am Referenzstandort. k_ = ww_kern(E, q). Rein."""
+    return unten_netto(E) and k_['holz_ww'] and not k_['wp_ww'] and not k_['aus_puffer'] and P['holz_ladung_max'] > 0 and E.get('ww_c') is not None and not E.get('ww_ersatz')
 
 def ww_kalt_seit(alt, jetzt):
     """WW_KALT_SEIT_V1: seit wann ist das Duschwasser zu kalt? Der Merker des vorigen Laufs (alt, raum.json), wenn er lesbar ist, nicht in der Zukunft liegt und
@@ -922,7 +946,7 @@ def schicht_attr(E, out):
     except Exception as e:
         return {'status': ('Schichtung ungeprueft: %s' % e)[:100]}
 
-def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=None, netz_an=False, netz_ab=-1, netz_ib=None, urlaub=None):
+def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=None, netz_an=False, netz_ab=-1, netz_ib=None, urlaub=None, ww_ab=-1, ww_klein=()):
     """V8: wunsch=None -> die Regel (erste passende Viertelstunde, wie V7). wunsch = Liste 0/1 je Viertel -> der Optimierer
     schlaegt vor, die Regeln entscheiden weiter: Decke, Startrahmen kWh, Startschranke UNTEN, Pause, Mindestlauf, kein Netz,
     Tier 2 nur ueber dem Floor und nur, was der Haushalt bis zum naechsten Vollstand nicht braucht (Betreiber 23.09.:
@@ -1012,6 +1036,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         if _wwk['holz_ww']: abbrand = list(_wa)
     else:
         _ww_sol = _ww_abb = None
+    _wkalt = 0.0
     if _wwk['wp_ww']:   # WP_WW_V1: das Warmwasser zieht an der WP -- was sie je Viertel nachladen muss (Zapfung nach Solar/Abbrand ins Warmwasser, ein Nachladen bis
         # soll_c; Waerme darueber verbraucht sich zuerst, ww_nachlade) kommt zum Bedarf des Puffers, gewichtet mit dem schlechteren COP bei Warmwasser-Temperatur
         # (gleicher Strom). Annahmen: COP des Puffers am Fuehler jetzt (E['isg_unten_c']), der Heizstab bleibt aussen (eher zu viel WP). Ein unlesbarer Fuehler gilt
@@ -1023,6 +1048,9 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         _wn = ww_nachlade(_ww0, _ww_sol, _ww_abb, _wwk, N)
         if _nur_ww: _wfehl = min(_wn[0], max(0.0, _wwk['soll_c'] - _ww0) * P['ww_kwh_je_k']); _wn[0] -= _wfehl   # WP_WW_V1 (V156): was jetzt schon fehlt, fehlt dem Konto ab dem ersten Viertel (sonst sagte jeder Plan 'jetzt warm genug, gleich nicht mehr' und gaebe die Waermepumpe nie frei)
         bedarf = [b_ + _wn[k] * _wf[k] for k, b_ in enumerate(bedarf)]
+        if unten_netto(E) and not _nur_ww: _wkalt = min(_wn[0], max(0.0, _wwk['soll_c'] - _ww0) * P['ww_kwh_je_k']) * _wf[0]   # WW_JETZT_V1 (V163): was dem Boiler jetzt fehlt (Waerme an der Waermepumpe), steht im Bedarf dieses Viertels; die Startfrage unten sah nur den Puffer: war der voll, startete sie nie, und das Duschwasser blieb kalt
+    _wdir = _wwk['wp_ww'] and not _nur_ww and unten_netto(E) and _pp['im_kern'] and E.get('ww_c') is not None and not E.get('ww_ersatz')   # WW_DIREKT_V1 (V163): die Waermepumpe laedt Boiler und Puffer, und jemand misst den Boiler
+    _wdan, _wdtief = ww_direkt_an(_wwk); _wdst = (_wwk['soll_c'] - _wdan) * P['ww_kwh_je_k']   # ab hier wird nachgeladen; so kalt darf er nicht werden; so viel fehlt ihm dann (kWh)
     _wn_p = None; _kombi_min = None if _wwk['kombi_q'] is None else _wwk['kombi_min'] if _wwk['aus_puffer'] else _wwk['oben_min']   # so warm muss der Puffer oben fuer sein eigenes Duschwasser sein
     if _wwk['aus_puffer']:   # WW_AUS_PUFFER_V1: was der Speicher je Viertel aus dem Puffer zieht, wenn der warm genug ist -- der Kern unten rechnet mit dem, was wirklich geht
         _wn_p = ww_nachlade(_wwk['soll_c'] if _ww_f is None else _ww_f, _ww_sol, _ww_abb, _wwk, N)
@@ -1040,7 +1068,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
             kmin_q = [holz_grenze2_kwh(E, _utd[k], URLAUB_SCHIEBER) if _uaq <= k < _uvq else kmin_q[k] for k in range(N)]
         else:
             kmin_q = [holz_grenze_kwh(_utq[k] + _uvl / P['holz_vl_b_k']) if _uaq <= k < _uvq else kmin_q[k] for k in range(N)]
-    _ti = {}; preis, preis_q = tibber_viertel(q, E['tib_heute'], E['tib_morgen'], E['tib_status'], E.get('tib_abruf'), _ti, E.get('preis_prognose'))
+    _ti = {}; preis, preis_q = tibber_viertel(q, E['tib_heute'], E['tib_morgen'], E['tib_status'], E.get('tib_abruf'), _ti, E.get('preis_prognose'), E.get('tib_zonen'))
     E['tib_hinweis'] = _ti.get('hinweis') or ''   # DST_PREIS_V1: je Lauf neu (plane() laeuft mehrmals auf demselben E), sichtbar in tibber_status
 
     kap = kap_plan(E); eta = E['eta']   # V20: Plan-Kapazitaet = nutzbar x Entladefaktor
@@ -1099,7 +1127,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         puffer = _konto0 = _konto_w(0, _ww0); _sx0 = 0.0
         kmin_x = [max(0.0, decke - (_wwk['soll_c'] - _wwk['min_c']) * x_) for x_ in _kj]; _rmin = min(_rmin, max(_pp['pth_kw'] * DT_H, 0.5 * (_wwk['soll_c'] - _wwk['min_c']) * _kj[0]), 0.8 * (_wwk['soll_c'] - _wwk['min_c']) * _kj[0])   # hoechstens 0,8 der Spanne: vor min_c darf sie immer starten, auch wenn ein Viertel einer grossen Waermepumpe mehr gibt als der kleine Speicher fasst
     traeg_q0 = 0   # TRAEG_V1: Viertel, die der Puffer vor diesem Plan schon unter der Holz-Grenze lag
-    _ww_nw = netz_an and unten_netto(E) and P['holz_ladung_max'] <= 0   # WW_NETZ_STRENG_V1 (V160): nur die Waermepumpe heizt hier, und sie darf Netz nehmen -- dann bleibt es warm; wo sonst Holz brennen muesste, gilt die groessere Toleranz
+    _ww_nw = netz_an and unten_netto(E) and (P['holz_ladung_max'] <= 0 or _wwk['wp_dusch'])   # WW_NETZ_STRENG_V1 (V160): die Waermepumpe macht es warm genug zum Duschen, und sie darf Netz nehmen -- dann bleibt es warm; wo nur Holz hilft, gilt die groessere Toleranz. WW_STRENG_HOLZ_V1 (V163): auch neben einem Holzkessel (vorher galt dort immer die groessere: 1,25 h unter 40 C, mit dem eigenen Regler der Waermepumpe nie)
     _ww_kq = 0   # WW_KALT_SEIT_V1: Viertel, die das Duschwasser beim Planbeginn schon zu kalt ist (raum.json) -- ohne den Merker begann jede Rechnung alle 15 min bei null, der Lauf rutschte immer weiter nach hinten
     if E.get('ww_kalt_seit'):
         try:
@@ -1136,8 +1164,11 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
     _raum_ok = _ht is None or _ht >= _hg   # nicht lesbar -> Ueberbrueckung wie V67
     _raum_da = P['holz_raum_eid'] is not None or HAUS_MITTEL_EID is not None
     _raum_nie = _ht is None and (not _raum_da or unten_netto(E))   # RAUM_TOT_V1 (V157): an einem fremden Haus gilt ein toter Raumfuehler wie keiner -- vorher blieb die lange Ueberbrueckung, und das Haus wurde kaelter als ganz ohne Fuehler. OHNE_RAUM_V1 (V156): ein Standort ganz ohne Raumfuehler -- niemand saehe das Haus auskuehlen, also keine 6 h auf Verdacht (bei 45 h Zeitkonstante waeren es 2,5 K); es bleibt ohne_raum_h
+    _raum_netz = _ht is not None and urlaub is None and unten_netto(E) and wp_darf_netz(E)   # RAUM_NETZ_V1 (V163): mit Netzstrom muss kein Haus auskuehlen, um auf die Sonne zu warten. Die Ueberbrueckung (bis 1,5 K unter normal, hoechstens 6 h) spart ein Feuer, keinen Strom: bei festem Preis schob jeder neue Plan
+    # den Lauf bis an die Raumgrenze hinaus, das Haus wurde 0,5 K kaelter als mit einem Thermostaten (Test 23.12.2026). Dann gilt dasselbe wie ohne Raumfuehler
+    _raum_nie = _raum_nie or _raum_netz
     _lk_h = P['holz_luecke_h'] if not _raum_nie else ohne_raum_h(E)
-    _rv = bool(RAUM_VORSCHAU and HOLZ_LADUNG and _ht is not None); _rv_ta = None   # RAUM_VORSCHAU_V1: Raum nicht lesbar -> 6 h fest
+    _rv = bool(RAUM_VORSCHAU and HOLZ_LADUNG and _ht is not None and not _raum_netz); _rv_ta = None   # RAUM_VORSCHAU_V1: Raum nicht lesbar -> 6 h fest
     _rv_g = _hg
     _rv_gq = [urlaub['not_c'] + _hoff if _uaq <= k < _uvq else _rv_g for k in range(N)]   # URLAUB_V1: in den Absenk-Vierteln die Notgrenze (ohne Urlaub ueberall _rv_g); HOLZ_HAUS_V1: des Betreibers Notgrenze gilt am EG (Waechter V49), auf die Skala des Hausmittels verschoben wie URLAUB_T_NORMAL_C
     _rv_tau = E.get('raum_tau_h') or P['raum_tau_h']   # RAUM_TAU_V1: Kern, sonst fest
@@ -1156,7 +1187,9 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         ww = min(_wwk['soll_max'], _po0 - WW_ABSTAND_K) if _ww_f is None else _ww_f
     if _nur_ww:   # WP_WW_V1 (V156): ohne Fuehler soll_c
         ww = _ww0
+    _hww = holz_boiler(E, _wwk) and not _nur_ww   # HOLZ_BOILER_V1
     _unetto = unten_netto(E); _ohne_akku = 'hausakku' in (E.get('dinge_null') or ())   # UNTEN_NETTO_V1; OHNE_AKKU_TEXT_V1 (V156): wo es keinen Akku gibt, nennt kein Grund einen
+    _abw = akku_neben_wp(E)   # AKKU_NEBEN_WP_V1
     _rm1 = _rmin if not _unetto or _nur_ww else min(_rmin, max(2.0, _pp['pth_kw'] * DT_H * _mn))   # LAUF_KLEIN_V1 (V160): fehlt Waerme (Pflicht-Viertel) oder reicht der Ueberschuss, lohnt an fremden Haeusern schon ein Mindestlauf
     _feuer = None   # WP_NEBEN_HOLZ_V1 (V156): brennt das Holz in den Puffer oder beginnt es, bevor ihr Mindestlauf um waere, startet die Waermepumpe nicht (und hoert danach auf) -- das Feuer hebt den Puffer ueber ihr Ladeziel. Nur an
     # einem fremden Haus (wie UNTEN_NETTO_V1); der Referenzstandort heizt dort seltener zugleich und rechnet wie V155. Laedt sie den Warmwasserspeicher direkt, stoert das Feuer im Puffer nicht
@@ -1164,6 +1197,15 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         _fs = 0.25 * P['holz_ladung_kwh_h'] * DT_H; _fz = [abbrand[k] + _lad_q[k] - (bedarf_p[k] if _lad_q[k] <= 0 or not HOLZ_BRUTTO else 0.0) - steh[k] for k in range(N)]
         _feuer = [feuer_zu([a_ + l_ >= _fs for a_, l_ in zip(abbrand, _lad_q)], _fz, k, _pp['min_lauf_viertel']) for k in range(N)]   # je Viertel: so viel hebt das Feuer den Puffer bis zu seinem Ende (None: keins)
         _feuer[0] = feuer_zu([a_ >= _fs for a_ in abbrand], [a_ - b_ - s_ for a_, b_, s_ in zip(abbrand, bedarf_p, steh)], 0, _pp['min_lauf_viertel'])   # jetzt zaehlt nur ein Feuer, das wirklich brennt: eine geplante Ladung zuendet erst jemand an -- ist niemand da, staende die Waermepumpe sonst bei jedem neuen Plan wieder still, mitten in der Sonne
+    _hs0, _hto = heiss_oben(E, decke) if not (_nur_ww or _ww_so) else (0.0, None); _heiss = _hto is not None   # HEISS_OBEN_V1 (V163): _hs = Waerme im Puffer ueber der Ladetemperatur der Waermepumpe; fuer ihre Fragen zaehlt nur _pk = puffer - _hs
+    _hs0 = max(0.0, min(_hs0, puffer if raum0 is None else puffer - max(0.0, decke - raum0))); _hs = _hs0; _tdk = P['holz_t_bezug_c'] + decke / P['holz_kwh_je_k']
+    if _heiss and (ladungen or any(a_ > 0 for a_ in abbrand)): _hto = max(_hto, puffer_max_c(E) - 8.0)
+    _hx = min(0.8, max(0.0, (_hto - _tdk) / max(5.0, _hto - P['rl_c']))) if _heiss else 0.0   # was oben heraus geht, kommt zu diesem Teil aus dem heissen Vorrat (der Ruecklauf fuellt unten kalt nach)
+    _feuk = None
+    if _heiss and _feuer is not None:   # wie _feuer, nur fuer _pk: so viel eines Feuers legt sich unter die Ladetemperatur
+        _hfu = min(1.0, max(0.0, (_tdk - E['isg_unten_c']) / HEISS_HUB_K)); _fz = [_hfu * (abbrand[k] + _lad_q[k]) + solar[k] - (1.0 - _hx) * (bedarf_p[k] + steh[k]) for k in range(N)]
+        _feuk = [feuer_zu([a_ + l_ >= _fs for a_, l_ in zip(abbrand, _lad_q)], _fz, k, _pp['min_lauf_viertel']) for k in range(N)]
+        _feuk[0] = feuer_zu([a_ >= _fs for a_ in abbrand], [_hfu * abbrand[k] + solar[k] - (1.0 - _hx) * (bedarf_p[k] + steh[k]) for k in range(N)], 0, _pp['min_lauf_viertel'])
     _pmax = E.get('puffer_max_kwh')   # PUFFER_LITER_V1 (V156): Solar und Abbrand waermen den Puffer hoechstens bis zu seiner Hoechsttemperatur (der Kollektor steht dann); ohne die Angabe wie V155
     wp_an = E['sg4'] and E['verdichter']; _wp0 = bool(wp_an) and preis[0] - min(preis[:int(_WW_LAUF[2] / DT_H)]) <= stell(E, 'wp_start_eur') * 100.0 / (_WW_LAUF[0] * max(0.3, wp_pel_kw(E.get('isg_unten_c') or 40.0)))   # WW_LAUF_V1: laeuft sie beim Planbeginn, und kostet eine Stunde Weiterlaufen hoechstens einen Start mehr als in der billigsten Viertelstunde der naechsten vier Stunden?
     lauf = 0; pause = 99
@@ -1171,7 +1213,8 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         lauf = max(0, min(999, int((jetzt - E['sg4_seit']).total_seconds() // 900)))
     _nrest = min(max(0, _pp['min_lauf_viertel'] - lauf), _nib, _ugap[0] if _ugap is not None else N) if wp_an and netz_an and _unetto else 0   # NETZ_WEITER_V1 (V156): der Rest ihres Mindestlaufs -- wo Netz fuer sie erlaubt ist, bricht der naechste Plan ihn nicht ab, nur weil Sonne und Akku nicht reichen; nie ueber die Frist (netz_ib) oder in die Spanne vor dem Urlaub, in der Netz gesperrt ist (_ugap)
     p_max = P['akku_p_max_kw'] * DT_H; e_max = P['akku_entlade_max_kw'] * DT_H
-    opt = wunsch is not None
+    opt = wunsch is not None; _stl = E.get('wp_min_anteil') or 1.0   # WP_STUFENLOS_V1 (V163)
+    _rms = min(_rm1, max(1.0, _pp['pth_kw'] * _stl * DT_H * _mn)) if _stl < 1.0 and _unetto and not _nur_ww else _rm1   # ein Mindestlauf bei kleinster Leistung braucht weniger Platz; nur fuer einen Lauf aus der Sonne -- ein Pflicht-Lauf aus dem Netz laeuft voll und taktete damit (Haus 112: 24 statt 14 Starts)
     t_u = E['isg_unten_c']                                   # V8: die untere Schicht als eigene Groesse (ISG am WP-Ruecklauf)
     stopp_u, schranke = unten_grenzen(E)                     # V23 SATT_UNTEN_V1 (Rueckfall: Ziel - 7 / Ziel - 10 K)
     auto0 = max(0.0, float(E.get('auto_kwh0') or 0.0))            # V15 (Z5): das Auto im laufenden Viertel (kWh)
@@ -1298,15 +1341,16 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
 
     # DROSSEL_IM_PLAN_V1: Durchgang 1 wie bisher; Durchgang 2 nur, wenn Durchgang 1 in Schritt 4 laedt (sonst gleich) -- vom selben Anfangszustand
     _start = (soc, puffer, ww, wp_an, lauf, pause, t_u, auto_split, af_rest, a_rest_w)
+    _hsq = [0.0] * N   # HEISS_OBEN_V1: je Viertel am Ende (netz_block, pruefe)
     _dr = None; _R1 = None; _n_gedr = 0; _x4 = 0.0
     for _dg in range(2):
         pk_vor = pk_vor0   # PEAK_MITTEL_V1: jeder Durchgang beginnt beim Vorplan, danach haelt er seine eigene Wahl
         if _dg == 1:
             if _x4 <= 1e-9:
                 break
-            _R1 = R; _dr = DrosselPlan(E, R, kap)
+            _R1 = R; _dr = DrosselPlan(E, R, kap, einsp_plan(E, q))
             soc, puffer, ww, wp_an, lauf, pause, t_u, auto_split, af_rest, a_rest_w = _start
-        _x4 = 0.0; _sx = _sx0
+        _x4 = 0.0; _sx = _sx0; _hs = _hs0; _neb = []   # _neb: AKKU_NEBEN_WP_V1, die Viertel, in denen der Akku neben der Waermepumpe liefern, halten und laden darf
         R = {k: [0.0] * N for k in ('pv', 'haushalt', 'netz', 'akku_ein', 'akku_aus', 'wp_el', 'wp_th', 'ohm', 'export', 'holz', 'solar', 'bedarf')}
         R['tier2'] = [0.0] * N
         R['auto'] = [0.0] * N     # V15: Auto (kWh je Viertel); V29: ueber die ganze Ladung
@@ -1323,6 +1367,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         if _ww_abb is not None: R['ww_abbrand'] = [0.0] * N   # WW_SPEICHER_V1: laufender Abbrand ins Warmwasser (kWh), nur mit dieser Kette
         if _wwk['aus_puffer']: R['ww_puffer'] = [0.0] * N   # WW_AUS_PUFFER_V1: aus dem Puffer ins Warmwasser (kWh)
         if _ww_pu: R['puffer_oben'] = [0.0] * N   # WW_AUS_PUFFER_V1: Puffer oben am Ende jedes Viertels (Grad C)
+        _wb = float(_ww0) if _wdir else 0.0; _wsch = 0.0; _wd = 0.0; _wd_q = [0.0] * N; _wdt = False; _vorl = _nrest if _wwk['aus_puffer'] else 0; _wwl = set(); _wwb = None   # WW_KLEIN_V1: _vorl = Rest des Mindestlaufs, den der vorige Plan begann; WW_DIREKT_V1: der Boiler, je Durchgang vom Anfang: Temperatur, was ihm fehlt (kWh, je Viertel), laeuft sie fuer ihn, in welchen Vierteln, ab wann er zu kalt ist
         _pr = _pr0 if _nur_ww else None; _po = _po0; _wl_i = None; _wl_n = 0; _wl_t = 0.0; _wl_w = [False, False]; _wl_s = 0.0; _wl_0 = False; _ww_l = None; _kz = [0.0] * N   # WP_WW_V1 (V156): der echte Puffer neben dem Konto, je Durchgang vom Anfang; WW_AUS_PUFFER_V1: Puffer oben; die Strecke, in der das Duschwasser nicht reicht
         R['defizit'] = [0.0] * N   # UEBERBRUECKUNG_PREIS_V1: Waerme, die der Plan-Puffer nicht liefern kann (das Haus zehrt von seiner Masse)
         if netz_an: R['wp_netz'] = [0.0] * N   # NETZ_WP_V1: der Netzanteil der WP je Viertel (nur im Pflicht-Viertel > 0)
@@ -1382,9 +1427,16 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                 avw_fehlt = fw - soc
                 x = min(s, avw_fehlt / eta, max(0.0, p_max - a_ein)); a_ein += x; soc += x * eta; s -= x
             # 3 WP bis Decke (Tier 1 + Tier 2) -- V8: Start und Stopp an der unteren Schicht
-            t_isg = t_u
-            pel = wp_pel_kw(t_isg) * DT_H
+            t_isg = t_u; _pk = puffer - _hs   # HEISS_OBEN_V1
+            pel = wp_pel_kw(t_isg) * DT_H; pel_v = pel
+            if _stl < 1.0 and not _pf[i]:   # WP_STUFENLOS_V1 (V163): so viel, wie die Sonne traegt und in STUFENLOS_LAUF_H noch in den Speicher passt (sonst taktet sie am vollen Puffer), mindestens die kleinste Leistung; ein Pflicht-Lauf aus dem Netz laeuft voll
+                pel_v = wp_pel_kw(max(t_isg, 35.0)) * DT_H; _pmin = pel_v * _stl   # die Nennaufnahme: die Gerade der Referenz-Pumpe faellt bei kaltem Ruecklauf, ein Verdichter mit vorgegebener Leistung nicht
+                _kn = max(0, min(N, i + int(STUFENLOS_KNAPP_H / DT_H))); _knapp = puffer <= sum(_kd[i:_kn] if _nur_ww else [max(0.0, bedarf_p[k] + steh[k] - solar[k] - abbrand[k]) for k in range(i, _kn)])
+                pel_v = min(pel_v, max(_pmin, (max(0.0, decke - _pk) * DT_H / STUFENLOS_LAUF_H + max(0.0, _kd[i] if _nur_ww else bedarf_p[i] + steh[i] - solar[i] - abbrand[i])) / wp_cop(t_isg, E['guetegrad'], _tq(E, q, i))))
+                pel = min(pel_v, max(_pmin, s + (min(tier2_frei(i, soc), e_max) if _knapp else 0.0)))
             will = False; g = ''; tier2 = 0.0
+            if _wdir: _wd = _wd_q[i] = max(0.0, (_wwk['soll_c'] - _wb) * P['ww_kwh_je_k'] + _wwk['ab_q'][i])
+            _wj = wp_an and lauf < _mn and (_wdt or i < _vorl) or _wdir and (_wd >= 0.5 if wp_an else _wd >= min(_rm1, _wdst) - 1e-9 and (i == 0 or _pf[i] or s >= pel))   # WW_DIREKT_V1: der Boiler ist kalt genug fuer einen eigenen Lauf (oder im Lauf noch nicht fertig): dann zaehlt nicht, wie voll der Puffer ist
             if wp_fix is not None:   # V26: Anzeige-Plan -- die WP wie im Steuerplan (nur die Aufnahme muss ohne Netz gehen)
                 tier2 = max(0.0, soc - floor_kwh); R['tier2'][i] = tier2
                 will = bool(wp_fix[i]); g = 'Anzeige: WP wie im Steuerplan (%s)' % ('an' if will else 'aus')
@@ -1393,27 +1445,27 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                 g = 'kein Waermebedarf (Sommer-Block/Bedarf 0)'
             elif E.get('wp_angehalten') is not None and not (wp_an and lauf < _mn):   # WP_ANHALTEN_V1 (V134): kein Start; ein Lauf endet nach dem Mindestlauf (auch ein Pflicht-Lauf aus dem Netz: bis dahin wie ohne Sperre, danach aus; der einzige Zweig der Sperre)
                 g = E['wp_angehalten']['text'].replace(' (', ' \u00b7 ', 1).rstrip(')')   # die Kachel nimmt den Teil vor dem Mittelpunkt
-            elif puffer >= decke:
+            elif _pk >= decke and not _wj:   # WW_JETZT_V1
                 g = 'Puffer an der Decke' if not (_ww_so or _nur_ww) else 'Warmwasser warm genug'   # WW_AUS_PUFFER_V1: geladen wird nur fuers Duschwasser
             elif auto_q > 0 and netz > 1e-6 and not (_pf[i] and _unetto):   # AUTO_NEBEN_WP_V1: wo die Waermepumpe Netz nehmen darf, gilt ihr Block auch neben dem Auto -- sonst fror ein Haus, das jede Nacht laedt, in genau den billigen Stunden
                 g = 'Auto laedt aus dem Netz (die WP startet nicht)'
-            elif _feuer is not None and _feuer[i] is not None and puffer + _feuer[i] > decke - _rmin and not (wp_an and lauf < _mn):   # WP_NEBEN_HOLZ_V1: nach dem Feuer waere fuer sie kein Platz mehr (ein kleiner Ofen an einem grossen Haus fuellt den Puffer nie: dann laeuft sie daneben)
+            elif not (_wj and not _wwk['holz_ww']) and _feuer is not None and _feuer[i] is not None and (puffer + _feuer[i] > decke - _rmin if _feuk is None else _pk + _feuk[i] > decke - (_rm1 if _pf[i] or s >= pel else _rmin) or (_pmax is not None and puffer + _feuer[i] + _rm1 > _pmax)) and not (wp_an and lauf < _mn):   # WP_NEBEN_HOLZ_V1: nach dem Feuer waere fuer sie kein Platz mehr (ein kleiner Ofen an einem grossen Haus fuellt den Puffer nie: dann laeuft sie daneben)
                 g = 'Holzfeuer laedt den Puffer'
-            elif wp_an and lauf >= _mn and t_u >= stopp_u and not _nur_ww:
+            elif wp_an and lauf >= _mn and t_u >= stopp_u and not _nur_ww and not _wj:
                 g = 'Ziel unten erreicht (%.1f >= %.0f C)' % (t_u, stopp_u)
-            elif (not wp_an) and raum0 is None and puffer >= start and not _nur_ww:
+            elif (not wp_an) and raum0 is None and _pk >= start and not _nur_ww and not _wj:
                 g = 'Puffer ueber Startrahmen %.0f kWh' % start
-            elif (not wp_an) and raum0 is not None and i == 0 and E['puffer_kwh'] >= start and not _nur_ww:
+            elif (not wp_an) and raum0 is not None and i == 0 and E['puffer_kwh'] - _hs >= start and not _nur_ww and not _wj:
                 g = 'Startrahmen live: Dreiklang %.0f >= %.0f kWh' % (E['puffer_kwh'], start)
-            elif (not wp_an) and (raum0 is not None or _nur_ww) and decke - puffer < (_rm1 if _pf[i] or s >= pel else _rmin):   # LAUF_KLEIN_V1
-                g = (('Platz bis Ziel %.1f kWh < %.0f (ein Lauf lohnt nicht)' if _rmin >= 5.0 and not _unetto else 'Platz bis Ziel %.1f kWh < %.1f (ein Lauf lohnt nicht)') if not (_ww_so or _nur_ww) else 'Warmwasser fehlt %.1f kWh, ein Lauf lohnt ab %.1f') % (decke - puffer, _rmin)
-            elif (not wp_an) and t_u > schranke and not _nur_ww:
+            elif (not wp_an) and not _wj and (raum0 is not None or _nur_ww) and decke - (_pk if i or _wkalt <= 0.0 else min(_pk, decke) - _wkalt) < (_rm1 * WW_KLEIN if i in ww_klein else _rm1 if _pf[i] else _rms if s >= pel else _rmin):   # LAUF_KLEIN_V1
+                g = (('Platz bis Ziel %.1f kWh < %.0f (ein Lauf lohnt nicht)' if _rmin >= 5.0 and not _unetto else 'Platz bis Ziel %.1f kWh < %.1f (ein Lauf lohnt nicht)') if not (_ww_so or _nur_ww) else 'Warmwasser fehlt %.1f kWh, ein Lauf lohnt ab %.1f') % (decke - _pk, _rmin)
+            elif (not wp_an) and t_u > schranke and not _nur_ww and not _wj:
                 g = 'unten %.1f C > Startschranke %.0f C (kein Platz fuer die WP)' % (t_u, schranke)
             elif (not wp_an) and pause < _pp['min_pause_viertel']:
                 g = 'Pause < 30 min'
             elif _pf[i] and (wp_an or _pf_rest[i] >= _mn):   # NETZ_WP_V1: Pflicht-Block (Holz aus) -- eine Regel, der Optimierer schaltet ihn nicht ab
                 will = True; pfl = True; g = ('Urlaub: Notlauf aus dem Netz (%.1f ct)' if _uaq <= i < _uvq else 'Urlaub: Vorheizen aus dem Netz (%.1f ct)' if _uvq <= i < _uiq
-                                              else 'Warmwasser: Lauf aus dem Netz (%.1f ct)' if _ww_so or _nur_ww
+                                              else 'Warmwasser: Lauf aus dem Netz (%.1f ct)' if _ww_so or _nur_ww or (_wdt if wp_an else _wj and decke - _pk < _rm1)
                                               else 'Haus: Lauf aus dem Netz (%.1f ct)' if _unetto   # VORLAUF_FREMD_V1 (V157): ein fremdes Haus kennt den Schalter 'Holz aus bis' nicht
                                               else 'Holz aus: Pflicht-Lauf aus dem Netz (%.1f ct)') % preis[i]   # URLAUB_V1: dieselbe Regel, eigener Text
                 if (_ww_so or _nur_ww or _unetto) and s >= pel: g = 'Tier 1: Ueberschuss %.2f kW >= Aufnahme %.2f kW' % (s / DT_H, pel / DT_H)   # WW_AUS_PUFFER_V1: der Block liegt in der Sonne; V161: auch fuers Haus (vorher stand 'aus dem Netz' an Laeufen, die nur Sonne brauchten)
@@ -1424,7 +1476,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
             else:
                 tier2 = tier2_frei(i, soc); R['tier2'][i] = tier2
                 pk_j = None
-                if s >= pel and pk_pv25 is not None and not wp_an:   # WP_PEAK_V1: erst fragen, ob ein spaeterer Start sicher und besser ist
+                if s >= pel and pk_pv25 is not None and not wp_an and not _wj:   # WW_JETZT_V1: kaltes Duschwasser wartet nicht auf die Mittagsspitze; WP_PEAK_V1: erst fragen, ob ein spaeterer Start sicher und besser ist
                     pk_j, pk_x = peak_waehle(i, q, puffer, pv_kwh, pk_pv25, last_kwh, a_plan, pk_zu, kmin_x, decke, pk_pel, pk_th, vorher=pk_vor, mn=_mn)
                     if pk_j is not None: pk_vor = q[pk_j]   # PEAK_MITTEL_V1: die spaeteren Viertel desselben Plans halten diese Wahl
                     if i == 0:
@@ -1457,7 +1509,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
             if will:
                 cop = wp_cop(t_isg, E['guetegrad'], _tq(E, q, i)); _wa = 1.0
                 if _pmax is not None:   # PUFFER_LITER_V1 (V156): in einem kleinen Puffer oder Speicher ist sie mitten im Viertel fertig -- gebucht wird der Teil bis zur Decke (gefragt wurde nach der vollen Aufnahme)
-                    _wa = decke - puffer + (_kd[i] if _nur_ww else bedarf_p[i] + steh[i] - solar[i] - abbrand[i]); _wa = min(1.0, max(0.2, _wa / max(1e-9, min(pel * cop, pth_q if pth_q is not None else pel * cop))))
+                    _wa = decke - (_pk if i or _wkalt <= 0.0 else min(_pk, decke)) + (_kd[i] if _nur_ww else bedarf_p[i] + steh[i] - solar[i] - abbrand[i]); _wa = max(_wa, _wd * _wf[i] if _wdir else _wa); _wa = min(1.0, max(0.2, _wa / max(1e-9, min(pel * cop, pth_q if pth_q is not None else pel * cop))))
                 aus_pv = min(s, pel * _wa); rest = pel * _wa - aus_pv
                 aus_akku = 0.0 if pfl else min(rest, tier2, max(0.0, soc - wp_floor_q[i]), e_max - a_aus)   # V30: jetzt Live-, spaeter statische Untergrenze; NETZ_WP_V1: im Pflicht-Viertel nie aus dem Akku
                 if rest - aus_akku > 1e-6 and not pfl:
@@ -1465,7 +1517,10 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                 else:
                     s -= aus_pv; soc -= aus_akku; a_aus += aus_akku
                     R['wp_akku'][i] = aus_akku   # V6
-                    if pfl:   # NETZ_WP_V1: der Rest der Aufnahme aus dem Netz; der Akku haelt -- was Haushalt und Auto in Schritt 1 aus ihm nahmen, kommt aus dem Netz
+                    if pfl and _abw and R['auto'][i] <= 1e-9:   # AKKU_NEBEN_WP_V1 (laedt das Auto, haelt der Akku wie bisher: es steht im billigsten Strom): der Akku traegt Haushalt und Waermepumpe, solange er kann; in den billigen Vierteln haelt ihn danach halten_im_plan
+                        aus_akku = min(rest, max(0.0, soc - floor_haus), max(0.0, e_max - a_aus)); soc -= aus_akku; a_aus += aus_akku
+                        R['wp_akku'][i] = aus_akku; netz += rest - aus_akku; R['wp_netz'][i] = rest - aus_akku; _neb.append(i)
+                    elif pfl:   # NETZ_WP_V1: der Rest der Aufnahme aus dem Netz; der Akku haelt -- was Haushalt und Auto in Schritt 1 aus ihm nahmen, kommt aus dem Netz
                         netz += rest; R['wp_netz'][i] = rest
                         if a_aus > 1e-12:
                             soc += a_aus; netz += a_aus
@@ -1476,7 +1531,10 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                     wp_el = pel * _wa; wp_th = wp_el * cop
                     if pth_q is not None and wp_th > pth_q * _wa:   # PTH_DECKE_V1: hoechstens die Decke des Kennfelds, P_el bleibt
                         wp_th = pth_q * _wa
+                    if _stl < 1.0: R.setdefault('wp_pel_kw', [0.0] * N)[i] = pel / DT_H; R.setdefault('wp_max_kw', [0.0] * N)[i] = pel_v / DT_H; R.setdefault('wp_min_kw', [0.0] * N)[i] = (min(pel_v, _pmin) if not _pf[i] else pel) / DT_H   # WP_STUFENLOS_V1 (V163)
                     if not wp_an: start_um = start_um or q[i]
+                    if _wj: _wdt = _wdt or not wp_an; _wwl.add(i)
+                    elif not wp_an: _wdt = i in ww_klein   # WW_KLEIN_V1: auch der kleine Start haelt seinen Mindestlauf
                     wp_an = True; lauf += 1; pause = 0
             if not will:
                 if wp_an: pause = 0
@@ -1493,7 +1551,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
             # 4 Akku bis Deckel
             if s > 0 and soc < deckel_kwh:
                 x = min(s, (deckel_kwh - soc) / eta, p_max - a_ein)
-                if _dr is not None and R['auto'][i] <= 1e-9 and not pfl:   # DROSSEL_IM_PLAN_V1 (NETZ_WP_V1: im Pflicht-Viertel keine Drossel): das Laden des Viertels hoechstens die Drossel (Auto laedt: keine)
+                if _dr is not None and R['auto'][i] <= 1e-9 and (not pfl or i in _neb):   # DROSSEL_IM_PLAN_V1 (NETZ_WP_V1: im Pflicht-Viertel keine Drossel, ausser der Akku steht neben ihr): das Laden des Viertels hoechstens die Drossel (Auto laedt: keine)
                     _kq = _dr.kappe(i, _soc0)
                     if _kq is not None and x > _kq - a_ein:
                         x = max(0.0, _kq - a_ein); _n_gedr += 1
@@ -1534,6 +1592,9 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                 puffer_neu += ohm_p
             if _w_sz or _w_az:   # WW_SPEICHER_V1: was im Warmwasser keinen Platz fand (sonst 0, V148 unveraendert)
                 puffer_neu += _w_sz + _w_az
+            if _wdir:   # WW_DIREKT_V1: der Bedarf des Boilers steht im Viertel, in dem er abkuehlt. Ist der Puffer dann leer, bleibt es seine Schuld: die Waermepumpe zahlt sie, sobald sie laeuft (vorher wurde sie vergessen, und ihre Waerme zaehlte im Boiler und im Puffer)
+                x = min(_wsch, wp_th); puffer_neu -= x; _wsch -= x
+                x = min(max(0.0, -puffer_neu), _wn[i] * _wf[i]); puffer_neu += x; _wsch += x
             _w_ab = 0.0
             if _wn_p is not None:   # WW_AUS_PUFFER_V1: im Bedarf steht, was der Speicher ziehen wollte (_wn_p) -- der Puffer verliert, was er wirklich gab; im Abbrand deckt das Holz denselben Anteil wie beim Haus
                 _w_ab = _w_pu - _wn_p[i]; R['ww_puffer'][i] = _w_pu
@@ -1604,7 +1665,7 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                     holz_kwh += holz
             else:
                 unter_q = 0
-            if _ww_pu or _nur_ww:   # WW_AUS_PUFFER_V1 / WP_WW_V1 (V156): reicht das Duschwasser? _kalt = was zu kalt gezapft wuerde (kWh), _kt = wie weit es fehlt (Anteil von ww_luecke_k)
+            if _ww_pu or _nur_ww or _hww:   # HOLZ_BOILER_V1; WW_AUS_PUFFER_V1 / WP_WW_V1 (V156): reicht das Duschwasser? _kalt = was zu kalt gezapft wuerde (kWh), _kt = wie weit es fehlt (Anteil von ww_luecke_k)
                 _kalt = _kt = 0.0
                 if _ww_pu:   # Puffer oben nach diesem Viertel (laedt die Waermepumpe den Speicher direkt, der echte Puffer): sie macht ihn hoechstens ziel_c warm, andere Waerme hebt ihn darueber, so weit sie reicht
                     _p0, _p1 = (puffer, puffer_neu) if not _nur_ww else (_pra, _pr); _qx = holz + abbrand[i] + solar[i] + _w_sz + _w_az + ohm_p; _qm = puffer_max_c(E)
@@ -1612,9 +1673,9 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                     if _ng_pu and _wwk['oben_min'] is not None: _po = max(_po, _wwk['oben_min'])   # NACHGEHEIZT_V1
                     R['puffer_oben'][i] = _po
                     if _wwk['kombi_q'] is not None and _po < _kombi_min - 1e-9:
-                        _kalt += _wwk['kombi_q'][i]; _kt = max(_kt, (_kombi_min - _po) / ww_luecke_k(_kombi_min - WW_ABSTAND_K)); _wl_s = max(_wl_s, (_kombi_min - _po) / max(0.5, _kombi_min - WW_ABSTAND_K - WW_DUSCH_C)); _wl_w[0] |= _wwk['wp_oben'] and not _nur_ww; _wl_w[1] = True
-                if (_wwk['aus_puffer'] or _nur_ww) and ww < _wwk['min_c'] - 1e-9:
-                    _kalt += _wwk['ab_q'][i]; _kt = max(_kt, (_wwk['min_c'] - ww) / ww_luecke_k(_wwk['min_c'])); _wl_s = max(_wl_s, (_wwk['min_c'] - ww) / max(0.5, _wwk['min_c'] - WW_DUSCH_C)); _wl_w[0] |= _nur_ww or _wwk['wp_dusch']; _wl_w[1] |= _wwk['aus_puffer'] or _wwk['holz_ww']
+                        _kalt += _wwk['kombi_q'][i]; _kt = max(_kt, (_kombi_min - _po) / ww_luecke_k(_kombi_min - WW_ABSTAND_K)); _wl_s = max(_wl_s, (_kombi_min - _po) / max(0.5, _kombi_min - WW_ABSTAND_K - WW_DUSCH_C - WW_RAND_K)); _wl_w[0] |= _wwk['wp_oben'] and not _nur_ww; _wl_w[1] = True
+                if (_wwk['aus_puffer'] or _nur_ww or _hww) and ww < _wwk['min_c'] - 1e-9:
+                    _kalt += _wwk['ab_q'][i]; _kt = max(_kt, (_wwk['min_c'] - ww) / ww_luecke_k(_wwk['min_c'])); _wl_s = max(_wl_s, (_wwk['min_c'] - ww) / max(0.5, _wwk['min_c'] - WW_DUSCH_C - WW_RAND_K)); _wl_w[0] |= _nur_ww or _wwk['wp_dusch']; _wl_w[1] |= _wwk['aus_puffer'] or _wwk['holz_ww']
                 if urlaub is not None and _uaq <= i < _uiq: _kt = 0.0   # URLAUB_V1: in der Abwesenheit duscht niemand -- gezaehlt wird ab der Ankunft
                 if _kt > 0.0:
                     R['defizit'][i] += _kalt   # zu kaltes Duschwasser kostet wie eine kalte Heizung
@@ -1633,7 +1694,10 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
             if urlaub is not None and _rv:   # URLAUB_V1
                 if _uaq <= i < _uvq: _urv_min = _rv_t if _urv_min is None else min(_urv_min, _rv_t)
                 if i == _uiq - 1: _urv_an = _rv_t
-            if puffer_neu >= decke - 0.01 and decke_um is None: decke_um = q[i]
+            if _heiss:   # HEISS_OBEN_V1: das Feuer legt den groesseren Teil ueber ihre Ladetemperatur, was entnommen wird, kommt anteilig von dort
+                _hfe = abbrand[i] + holz + _w_az; _hab = max(0.0, puffer + wp_th + solar[i] + _w_sz + ohm_p + _hfe - puffer_neu)
+                _hs = min(max(0.0, puffer_neu), max(0.0, _pmax - decke) if _pmax is not None else math.inf, _hs - min(_hs, _hx * _hab) + (1.0 - min(1.0, max(0.0, (_tdk - t_u) / HEISS_HUB_K))) * _hfe); _hsq[i] = _hs
+            if puffer_neu - _hs >= decke - 0.01 and decke_um is None: decke_um = q[i]
             _pu_alt = puffer; puffer = puffer_neu; _kz[i] = puffer - _pu_alt - wp_th   # _kz: Zu- und Abfluss des Kontos ohne die Waermepumpe
             # V8: untere Schicht -- die WP hebt sie, der Heizkreis-Ruecklauf zieht sie nach dem Stopp auf seine Temperatur
             if _ww_so:   # WW_AUS_PUFFER_V1: ohne Heizkreis hebt und senkt sich der ganze Puffer -- unten folgt dem Inhalt
@@ -1649,10 +1713,17 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
                 t_u = max(P['rl_c'], t_u - max(0.0, bedarf[i] + _w_ab + steh[i]) / P['unten_kwh_je_k'])
             elif i in _uruhe and t_u > P['rl_c']:   # URLAUB_HK_AUS_V1: ohne Kreis kuehlt die untere Schicht langsam aus
                 t_u = P['rl_c'] + (t_u - P['rl_c']) * P['rl_faktor_ruhe_viertel']
-            if _unetto and not _nur_ww: t_u = min(t_u, unten_mitte(puffer_neu))   # UNTEN_NETTO_V1
+            if _unetto and not _nur_ww: t_u = min(t_u, unten_mitte(puffer_neu - _hs))   # UNTEN_NETTO_V1
             R['pv'][i] = pv; R['haushalt'][i] = haus; R['netz'][i] = netz; R['akku_ein'][i] = a_ein; R['akku_aus'][i] = a_aus
             R['wp_el'][i] = wp_el; R['wp_th'][i] = wp_th; R['ohm'][i] = ohm; R['export'][i] = exp_; R['holz'][i] = holz
-            if 'ww_c' in R: R['ww_c'][i] = ww   # WW_SPEICHER_V1
+            if _wdir:   # WW_DIREKT_V1: was der Boiler bekommt und was gezapft wird; die Waermepumpe laedt ihn zuerst (das Konto des Puffers zahlt ihn ueber den Bedarf)
+                _wb = max(20.0, _wb + (sum(R[k_][i] for k_ in ('ww_solar', 'ww_abbrand', 'ww_holz') if k_ in R) + (ohm - ohm_p) - _wwk['ab_q'][i]) / P['ww_kwh_je_k']); _wb += min(max(0.0, _wwk['soll_c'] - _wb), wp_th / _wf[i] / P['ww_kwh_je_k'])
+                _wsch = min(_wsch, max(0.0, _wwk['soll_c'] - _wb) * P['ww_kwh_je_k'] * _wf[i])   # was Sonne und Holz ihm geben, schuldet er nicht mehr
+                if _wb < _wdtief - 1e-9 and not (urlaub is not None and _uaq <= i < _uiq):   # im Urlaub duscht niemand
+                    R['defizit'][i] += _wwk['ab_q'][i] * _wf[i]   # zu kaltes Duschwasser kostet wie eine kalte Heizung, sonst schoebe optimiere den Boiler auf
+                    if _wwb is None and netz_an and i > ww_ab: _wwb = i
+                if i == N - 1: R['defizit'][i] += _wsch   # was er am Planende noch schuldet, ist nicht bezahlt
+            if 'ww_c' in R: R['ww_c'][i] = ww if not _wdir else min(ww, _wb)   # WW_SPEICHER_V1
             R['solar'][i] = (solar[i] + _w_sz) if _w_sz else solar[i]
             if _zv: R['solar'][i] = max(0.0, R['solar'][i] - _zv)
             R['bedarf'][i] = (bedarf[i] + _w_ab) if _w_ab else bedarf[i]; R['puffer'][i] = puffer if not _nur_ww else _pr; _konto[i] = puffer; R['soc'][i] = soc; R['unten'][i] = t_u
@@ -1671,26 +1742,27 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
         res_info.update({'frei0_kwh': round(_f0, 2), 'reserviert0_kwh': round(_r0, 2), 'untergrenze0_pct': round(fs_pct + _r0 / kap * 100.0, 1)})
         if RESERVE_WEIT: res_info['weit'] = (('%s, %.0f h' % (_rw_txt, len(_rw_pv) * RESERVE_WEIT_SCHRITT * DT_H)) if _rw_txt == 'OK' else _rw_txt)[:60]   # RESERVE_WEIT_V1 (aus: kein Feld = V82)
     if AKKU_VOR_WP: res_info['vor_wp'] = _avw_txt[:80]   # AKKU_VOR_WP_V1 (aus: kein Feld = V88)
-    out = {'q': q, 'R': R, 'preis': preis, 'preis_q': preis_q, 'preis_prognose': E.get('preis_prognose') or {}, 'floor_kwh': floor_kwh, 'floor_haus_kwh': floor_haus, 'deckel_kwh': deckel_kwh,
+    out = {'q': q, 'R': R, 'einsp': einsp_plan(E, q), 'preis': preis, 'preis_q': preis_q, 'preis_prognose': E.get('preis_prognose') or {}, 'floor_kwh': floor_kwh, 'floor_haus_kwh': floor_haus, 'deckel_kwh': deckel_kwh,
            'wp_floor_q': wp_floor_q, 'wp_reserve': res_info,
            'decke': decke if not _nur_ww else _decke_r, 'start': start, 'schranke': schranke, 'stopp_u': stopp_u, 'raum0': raum0, 'holz_ab': holz_ab, 'holz_kwh': holz_kwh, 'kmin_q': kmin_q, 'holz_grenze': holz_info, 'decke_um': decke_um, 'start_um': start_um,
-           'traeg': {'status': ('aus (TRAEG = False)' if not TRAEG else ('aus (kein Raumfuehler an diesem Standort)' if not _raum_da else 'aus (Raumfuehler nicht lesbar)') if _raum_nie else 'OK'), 'max_h': 0.0 if _raum_nie else TRAEG_H, 'vorher_h': round(traeg_q0 * DT_H, 2),
+           'traeg': {'status': ('aus (TRAEG = False)' if not TRAEG else ('aus (Netzstrom erlaubt)' if _raum_netz else 'aus (kein Raumfuehler an diesem Standort)' if not _raum_da else 'aus (Raumfuehler nicht lesbar)') if _raum_nie else 'OK'), 'max_h': 0.0 if _raum_nie else TRAEG_H, 'vorher_h': round(traeg_q0 * DT_H, 2),
                      'bis': iso(traeg_bis + dt.timedelta(minutes=15)) if traeg_bis else None,   # TRAEG_V1
-                     'modell': ('Raum tau %.0f h, min %.1f C, unter %.1f ab %s' % (_rv_tau, _rv_min, _rv_g, _rv_unter.strftime('%d.%m. %H:%M') if _rv_unter else '-')) if _rv else 'ohne Raumfuehler hoechstens %.2g h' % _lk_h if _raum_nie else '6 h fest'},   # RAUM_VORSCHAU_V1
+                     'modell': ('Raum tau %.0f h, min %.1f C, unter %.1f ab %s' % (_rv_tau, _rv_min, _rv_g, _rv_unter.strftime('%d.%m. %H:%M') if _rv_unter else '-')) if _rv else '%s hoechstens %.2g h' % ('Netzstrom erlaubt:' if _raum_netz else 'ohne Raumfuehler', _lk_h) if _raum_nie else '6 h fest'},   # RAUM_VORSCHAU_V1
            'fehl_pv': fehl_pv, 'fehl_wf': fehl_wf, 'rechenzeit_s': round(time.time() - t_start, 3), 'jetzt': jetzt, 'auto0': auto_split, 'auto_info': a_info,
            'auto_offen': max(0.0, float(a_info.get('rest_kwh') or 0.0) - sum(R['auto'])), 'peak': pk, 'last_live': live_info}
     if 'ww_c' in R:   # WW_WIRKT_V1 (V151): bis wann reicht das Warmwasser? (erstes Viertel, an dessen Ende es unter min_c liegt; None = ueber den Horizont)
         _wwu = next((k for k in range(N) if R['ww_c'][k] < _wwk['min_c'] - 1e-9), None); _wwe = bool(E.get('ww_ersatz')) and not _wwk['aus_puffer']   # am Puffer ist es geschaetzt, nicht voll angenommen: dort gilt die Reichweite
+        if _wdir: _wwk['min_c'] = _wdtief; _wwu = next((k for k in range(N) if R['ww_c'][k] < _wdtief - 1e-9 and not (urlaub is not None and _uaq <= k < _uiq)), None)   # WW_DIREKT_V1: sie laedt ihn unterwegs nach; gemeldet wird erst, wenn er zu kalt zum Duschen wird, und nicht, solange alle weg sind
         out['ww'] = {'min_c': _wwk['min_c'], 'unter': q[_wwu] if (_wwu is not None and not _wwe) else None, 'holz': False, 'ersatz': _wwe}   # Fuehler unlesbar: keine Reichweite aus dem angenommenen Wert
         if _wwk.get('min_gekappt'): out['ww']['gekappt'] = True   # WW_WIRKT_V1: min_c lag ueber dem, was die Erzeuger schaffen
         if _wwk['aus_puffer']: out['ww']['aus_puffer'] = True   # WW_AUS_PUFFER_V1
         if _wwk['aus_puffer'] and _wwk.get('lau'): out['ww']['lau'] = _wwk['lau']   # WW_LAU_V1
-        if (WW_HOLZ and _wwk['holz_ww'] and not (E['sommer_block'] and paar(E, 'plan')['im_kern']) and not _wwe and _wwu is not None
+        if (WW_HOLZ and _wwk['holz_ww'] and not _wdir and not (E['sommer_block'] and paar(E, 'plan')['im_kern']) and not _wwe and _wwu is not None
                 and not (netz_an and _wwu < _nib) and not (urlaub is not None and _uaq <= _wwu < _uiq)):   # WW_WIRKT_V1: laedt das Holz das Warmwasser, ist ein Warmwasser unter min_c
             # in der Heizzeit ein Grund fuer Holz -- nie vor 'Holz aus bis' (netz_ib) und nie in der Urlaubs-Abwesenheit; holz_ab bleibt die Reichweite des Puffers (Leser: Reichweite, Kacheln)
             out['ww']['holz'] = True
         _wfr = range(_uaq, _uiq) if urlaub is not None else ()   # in der Abwesenheit duscht niemand
-        if _wwk['aus_puffer'] or _nur_ww:   # WW_SIGNAL_V1 (V156): hier nimmt der Plan 1 K zu wenig oder eine kurze Delle hin -- dann ruft auch das Signal kein Holz (vorher: 'noetig fuer das Warmwasser' ohne jede Ladung im Plan)
+        if _wwk['aus_puffer'] or _nur_ww or _hww:   # WW_SIGNAL_V1 (V156): hier nimmt der Plan 1 K zu wenig oder eine kurze Delle hin -- dann ruft auch das Signal kein Holz (vorher: 'noetig fuer das Warmwasser' ohne jede Ladung im Plan)
             _wka = ww_kalt_ab(R['ww_c'], _wwk['min_c'], ww_luecke_k(_wwk['min_c']), _wfr) if WW_HOLZ and P['holz_ladung_max'] > 0 and (_wwk['holz_ww'] or _wwk['aus_puffer']) else None
             out['ww']['holz'] = _wka is not None and not (netz_an and _wka < _nib)
             if out['ww']['holz']: out['ww']['holz_um'] = q[_wka]
@@ -1710,13 +1782,17 @@ def _plane_kern(E, jetzt=None, wunsch=None, wp_fix=None, ladungen=None, pflicht=
     if _ww_pu or _nur_ww: out['_kmin_ww'] = kmin_x; out['ww_sommer'] = _ww_so or _nur_ww   # WW_AUS_PUFFER_V1: die Untergrenze fuer den Netz-Block (netz_block); laeuft die Waermepumpe nur fuers Duschwasser?
     if HOLZ_LADUNG: out['_luecke_i'] = _luecke_i   # HOLZ_LADUNG_V1 (Schalter aus: out wie V67)
     if HOLZ_LADUNG and _unetto: out['_fehlt'] = _fehlt   # LAUF_LANG_V1
-    if _unetto: out['_rm1'] = _rm1   # LAUF_KLEIN_V1
-    if _feuer is not None: out['_feuer'] = _feuer   # WP_NEBEN_HOLZ_V1: auch der Netz-Block wartet darauf
+    if _unetto: out['_rm1'] = _rm1; out['_ww_aus_pu'] = _wwk['aus_puffer']   # LAUF_KLEIN_V1, WW_KLEIN_V1
+    if _abw: out['_akku_wp'] = _neb   # AKKU_NEBEN_WP_V1: diese Viertel; daneben gilt wie bisher: laeuft sie aus Sonne und freiem Akku, wird er weder gehalten noch geladen
+    if _feuer is not None: out['_feuer'] = _feuer if _feuk is None else _feuk   # WP_NEBEN_HOLZ_V1: auch der Netz-Block wartet darauf
+    if _unetto: out['_ww_lauf'] = _wwl   # WW_DIREKT_V1, WW_KLEIN_V1: fuer pruefe
+    if _wdir: out['_ww_d'] = _wd_q; out['_ww_d_an'] = _wdst; out['_ww_kalt_i'] = _wwb   # WW_DIREKT_V1: fuer ww_block
+    if _heiss: out['_heiss'] = [_hs0] + _hsq   # HEISS_OBEN_V1: am Beginn jedes Viertels
     out['_ww_kalt0'] = _wl_0
     if _ww_l is not None: out['_ww_luecke'] = _ww_l   # WW_AUS_PUFFER_V1 (V156): die Luecke ist zu kaltes Duschwasser -- hilft Netz (Waermepumpe), hilft Holz?
     if netz_an:   # NETZ_WP_V1 (nur mit aktivem 'Holz aus bis'; sonst out wie V71)
         if _raum_nie: out['_ohne_raum_q'] = int(round(_lk_h / DT_H)) - 1   # OHNE_RAUM_V1: so viele Viertel darf die Strecke dauern (netz_block)
-        out['_luecke_d'] = _luecke_d; out['_rv_unter'] = _rv_unter; out['pflicht'] = [k for k in range(N) if _pf[k] or (k < _nrest and R['wp_netz'][k] > 0.0)]
+        out['_luecke_d'] = _luecke_d; out['_rv_unter'] = _rv_unter; out['pflicht'] = [k for k in range(N) if _pf[k] or (k < _nrest and (R['wp_netz'][k] > 0.0 or k in _neb))]
         _bz = bedarf_p if _wn_p is None else [b_ + (R['ww_puffer'][k] - _wn_p[k]) * (b_ / bedarf[k] if bedarf[k] > 1e-9 else 1.0) for k, b_ in enumerate(bedarf_p)]   # ZU_ECHT_V1 (V157): was der Boiler dem Puffer wirklich nahm, nicht was er wollte -- sonst fehlten im ersten Viertel mehrere kWh, die niemand entnahm, ein Lauf ab sofort reichte nie, und jeder Plan brach den laufenden ab und setzte ihn eine halbe Stunde spaeter neu an
         out['_zu'] = [solar[k] + abbrand[k] - _bz[k] - steh[k] for k in range(N)] if not _nur_ww else _kz   # Zu- und Abfluss des Puffers je Viertel ohne WP und Holz (netz_block)
         out['_p0'] = _start[1]   # der Puffer am Planbeginn (netz_block, Start im ersten Viertel)
@@ -1754,6 +1830,13 @@ def unten_netto(E):
     kleinen Puffer nimmt das Haus einen grossen Teil davon sofort: dort steigt sie nur um das, was im Puffer bleibt. Vorher galt ein 500-l-Puffer mit 4 kW Heizbedarf nach
     30 min als durchgeladen, halb leer -- 40 kurze Laeufe statt weniger langer, und das Duschwasser blieb kalt. Dazu ist sie nie waermer als der Puffer im Mittel (unten_mitte). -> True an einem Haus ohne die Regler oder mit Angaben zum Puffer. Rein."""
     return bool(E.get('start_fremd')) or E.get('puffer_max_kwh') is not None
+
+def akku_neben_wp(E):
+    """AKKU_NEBEN_WP_V1 (V163): 'nach Preis' heisst, die Waermepumpe darf Netz nehmen, wenn es billig ist -- der Hausakku hielt dann aber bei jedem solchen Lauf still (die Regel stammt
+    aus 'Holz aus bis' am Referenzstandort), und Haushalt und Waermepumpe kauften auch in den teuersten Stunden. Hier gilt fuer beide zusammen, was ohne Waermepumpe gilt: der
+    Akku gibt seinen Vorrat in den teuersten Vierteln ab (z4b_grenze). -> True an einem fremden Haus mit Hausakku und Ziel nach_preis. Rein, wirft nie."""
+    try: return unten_netto(E) and 'hausakku' not in (E.get('dinge_null') or ()) and ziel_netz_fuer_wp() == 'nach_preis'
+    except Exception: return False
 
 def unten_mitte(inhalt):
     """UNTEN_NETTO_V1: die mittlere Temperatur des Puffers bei diesem Inhalt (kWh ueber dem Bezug) -- waermer ist die untere Schicht nie. Rein."""
@@ -1793,6 +1876,7 @@ def netz_block(out, E, d, ib, pfl, raum=False, fort=False, ab=0, mq_q=None):
     su = out['stopp_u']; sr = out['schranke']; pq = _pp['pth_kw'] * DT_H; ukk = P['unten_kwh_je_k']; _un = unten_netto(E)
     gesetzt = set(pfl); best = None; _fe = out.get('_feuer')
     unter = out.get('_fehlt') or [max(0.0, km[k] - x) for k, x in enumerate(R['puffer'])]   # LAUF_LANG_V1 (V157)
+    _hq = out.get('_heiss') or [0.0] * (N + 1)   # HEISS_OBEN_V1
     _wl = _un and bool(E['sg4'] and E['verdichter']); _st = stell(E, 'wp_start_eur') if _un else 0.0   # NETZ_WEITER_V1 (V156): laeuft sie schon, darf der Block hier weitergehen (sie muss nicht neu starten koennen), und ein neuer Start kostet, was der Regler sagt -- sonst beendete jeder neue Plan den Lauf und setzte den Block spaeter neu an (26 Starts zu 15 min in 36 h)
     _bl = 0.0 if not _wl else NETZ_BLEIBT_WW_EUR if out.get('_ww_kalt0') else NETZ_BLEIBT_EUR   # NETZ_BLEIBT_V1 (V157)
     faellig = d < mn or fort; rmin = (out.get('_konto') or {}).get('raum_min', out.get('_rm1', P['raum_min_kwh']))   # WP_WW_V1 (V156)
@@ -1805,7 +1889,8 @@ def netz_block(out, E, d, ib, pfl, raum=False, fort=False, ab=0, mq_q=None):
         pu = []; aw = []; ae = []; aq = []
         for k in range(j, bis_k + 1):
             pf = j <= k < j + L or k in gesetzt
-            if pf and lv < dk and not (an and n >= mn and u >= su) and (an or (u <= sr and dk - lv >= rmin)) and not (_fe is not None and _fe[k] is not None and lv + _fe[k] > dk - rmin and (not an or n >= mn)):
+            lk = lv - min(lv, _hq[k])
+            if pf and lk < dk and not (an and n >= mn and u >= su) and (an or (u <= sr and dk - lk >= rmin)) and not (_fe is not None and _fe[k] is not None and lk + _fe[k] > dk - rmin and (not an or n >= mn)):
                 pel = wp_pel_kw(u) * DT_H; th = min(pel * wp_cop(u, E['guetegrad'], _tq(E, out['q'], k)), pq)
                 lv = lv + th + zu[k]; u += (th if not _un else min(th, max(0.0, th + zu[k]))) / ukk; an = True; n += 1
             else:
@@ -1815,7 +1900,7 @@ def netz_block(out, E, d, ib, pfl, raum=False, fort=False, ab=0, mq_q=None):
                 elif k in E.get('_uruhe_q', ()) and u > P['rl_c']:   # URLAUB_HK_AUS_V1
                     u = P['rl_c'] + (u - P['rl_c']) * P['rl_faktor_ruhe_viertel']
             pu.append(lv if _un else max(0.0, lv)); lv = max(0.0, lv); aw.append(an); ae.append(pel); aq.append(th)   # LAUF_LANG_V1: an fremden Haeusern vor dem Abschneiden
-            if _un: u = min(u, unten_mitte(lv))
+            if _un: u = min(u, unten_mitte(lv - min(lv, _hq[k + 1])))
         return pu, aw, ae, aq
     for j in range(ab, min(de, ib - mn) + 1):
         if j in gesetzt:
@@ -1857,6 +1942,21 @@ def netz_block(out, E, d, ib, pfl, raum=False, fort=False, ab=0, mq_q=None):
             if fehl < best[1] - 1e-9 or (abs(fehl - best[1]) <= 1e-9 and wert <= best[2] + 1e-12):
                 best = (ok, fehl, wert, j, L, _bw)
     return (best[3], best[4], best[0], best[5][0], best[5][1]) if best else None   # NACH_PREIS_V1: + EUR, Waerme kWh (die Aufrufer bis V144 lesen [:3])
+
+def ww_block(out, E, bis, ib, pfl, ab, frei):
+    """WW_DIREKT_V1 (V163): der Pflicht-Lauf fuer einen Boiler, den die Waermepumpe selbst laedt (neben dem Puffer) -> (Beginn, Laenge) oder None. bis = das Viertel, an dessen Ende er zu kalt zum Duschen ist.
+    Der Lauf beginnt fruehestens, wenn sie ihn von selbst nachladen wuerde (ww_direkt_an), spaetestens in bis; dazwischen im billigsten Viertel (Netzstrom je kWh Aufnahme, bei Gleichstand das spaetere).
+    ab = nur danach; frei(k): darf sie dort Netz nehmen? Wie voll der Puffer ist, zaehlt nicht. Rein."""
+    R = out['R']; D = out['_ww_d']; _pp = paar(E, 'plan'); mn = _pp['min_lauf_viertel']; pq = _pp['pth_kw'] * DT_H; pr = out['preis']; best = None; s0 = bis
+    while s0 - 1 > ab and D[s0 - 1] >= out['_ww_d_an'] - 1e-9: s0 -= 1
+    for j in range(s0, min(bis, ib - mn, N - mn) + 1):
+        if j in pfl or R['wp_an'][j] or not all(frei(k) for k in range(j, j + mn)): continue
+        u = R['unten'][j - 1] if j else E['isg_unten_c']; pel = wp_pel_kw(u) * DT_H; th = min(pel * wp_cop(u, E['guetegrad'], _tq(E, out['q'], j)), pq)
+        L = max(mn, min(int(math.ceil(D[j] / max(1e-6, th))), ib - j)); L = next((x for x in range(mn, L) if not frei(j + x)), L)
+        w = sum(max(0.0, pel - (R['export'][k] + R['akku_ein'][k] + R['ohm'][k])) * pr[k] for k in range(j, j + L)) / (pel * L)
+        if best is None or w <= best[0] + 1e-12: best = (w, j, L)
+    return best[1:] if best else None
+
 
 def netz_info(out, aktiv, bis, n_grund, nw):
     """NETZ_WP_V1 -> Attribut wp_netz (< 300 B). Rein."""
@@ -2023,15 +2123,23 @@ def plane(E, jetzt=None, wunsch=None, wp_fix=None):
         if not (out['_ww_luecke']['netz'] and 0 <= d_ < ib_): return None
         o_ = dict(out, kmin_q=out['_kmin_ww']); so_ = w_ is not None
         frei = lambda k: next((x for x in range(k, N) if (out['R']['auto_netz'][x] <= 1e-9 or unten_netto(E)) and x not in pfl), N)
-        b_ = netz_block(o_, E, d_, ib_, pfl, True, so_, frei(ab_) if so_ else ab_, mq_q=N)
-        return b_ if b_ is not None or so_ else netz_block(o_, E, d_, ib_, pfl, True, True, frei(max(ab_, d_)), mq_q=N)
+        def _suche(o_):
+            b_ = netz_block(o_, E, d_, ib_, pfl, True, so_, frei(ab_) if so_ else ab_, mq_q=N)
+            return b_ if b_ is not None or so_ else netz_block(o_, E, d_, ib_, pfl, True, True, frei(max(ab_, d_)), mq_q=N)
+        b_ = _suche(o_)
+        if unten_netto(E) and out.get('_ww_aus_pu') and (b_ is None or b_[0] > d_):   # WW_KLEIN_V1 (V163): der Boiler zieht aus dem Puffer und wird zu kalt, bevor Platz fuer einen ganzen Mindestlauf ist (800 l, 45 C oben: 4 kWh Platz, ein Lauf braucht 4,5; der Boiler lag vier
+            # Stunden unter 40 C). Dann startet sie auch in den kleineren Platz; ihr Regler haelt an, wenn der Puffer warm ist, wie ohne diese Steuerung
+            k_ = _suche(dict(o_, _rm1=out['_rm1'] * WW_KLEIN))
+            if k_ is not None and (b_ is None or k_[0] < b_[0]) and (k_[0] <= d_ or min(out['R']['ww_c'][k_[0]:N if b_ is None else b_[0] + 1]) < out['ww']['min_c'] - 1e-9): b_ = k_; klein.add(k_[0])   # nur, wenn er bis zum ganzen Lauf wirklich zu kalt ist (war er es am Planbeginn, bleibt d_ = 0)
+        return b_
     _pz = 0; _pend = ''; _pmax_d = _PLANE_MAX_DURCHGAENGE * (2 if unten_netto(E) else 1)   # PLANE_ENDET_V1 (V135): Durchgaenge der Schleife; _pend = der Hinweis, wenn der Guertel greift
+    wab = -1; _wv = _wf_n = 0; _wbl = None; klein = set()   # WW_DIREKT_V1: bis hier ist der Boiler versorgt; Versuche, davon vergeblich; der zuletzt gesetzte Lauf
     while True:
         _pz += 1
         if _pz > _pmax_d:   # PLANE_ENDET_V1: nie haengen -- der letzte Kern-Plan gilt, sichtbar im Status (main) und in wp_netz
             _pend = 'Plan: Netz-/Holz-Suche nach %d Durchgaengen beendet' % _pmax_d; nw = nw or _pend; break
         pfl = sorted(set(pfx) | set(k for j_, L_ in blk for k in range(j_, j_ + L_)))
-        out = _plane_kern(E, jetzt, wunsch, wp_fix, list(lad), pfl if aktiv else None, aktiv, nab, ib, uk)
+        out = _plane_kern(E, jetzt, wunsch, wp_fix, list(lad), pfl if aktiv else None, aktiv, nab, ib, uk, wab, klein)
         if aktiv and ib is None:   # NETZ_WP_V1: das erste Viertel, das nicht ganz vor der Frist liegt
             ib = next((k for k in range(N) if out['q'][k] + dt.timedelta(minutes=15) > bis), N)
         while warte:   # HOLZ_SOFORT_V1: endet der Lauf vor dem Holz und ist es dann noch zu kalt, im Anschluss weiter
@@ -2040,7 +2148,15 @@ def plane(E, jetzt=None, wunsch=None, wp_fix=None):
             blk.append((_r, warte[-1][1] - _r)); nb += 1; break
         if warte: continue
         li = out.get('_luecke_i')
-        if li is None: break
+        if li is None:   # WW_DIREKT_V1: erst das Haus, dann der Boiler. Ist er irgendwann zu kalt, laedt ihn vorher ein Lauf; er nimmt keiner Luecke des Hauses den Platz und ruft kein Holz
+            if wp_fix is not None or not _wpn or _wph: break
+            if _wbl is not None and not out['R']['wp_an'][_wbl[0]]: blk.remove(_wbl); _wf_n += 1   # sie konnte dort nicht starten
+            _wi = out.get('_ww_kalt_i'); _wbl = None
+            if _wi is None or _wf_n > 4 or _wv >= WW_DIREKT_MAX: break
+            _wv += 1; _pz -= 1; _wbl = ww_block(out, E, _wi, ib, pfl, wab, (lambda k: k < ib) if uk is None else (lambda k: k < ib and _nz(k)))
+            if _wbl is None: wab = _wi
+            else: blk.append(_wbl); wab = _wbl[0]
+            continue
         if uk is not None:   # URLAUB_V1 (Zweitpruefung 22.10. F1/N1): Netz oder Holz, an einem Viertel entschieden; ohne Urlaub der Weg darunter wie V74
             tx = out['q'][li].strftime('%d.%m. %H:%M'); _dk = out.get('_luecke_d'); _dk = li if _dk is None else _dk   # _dk: das Viertel, in dem die Luecke faellig wird
             _rl = (out.get('_bruecke') or {}).get('ausloeser') == 'Raum' and out.get('_rv_unter') is not None
@@ -2067,7 +2183,8 @@ def plane(E, jetzt=None, wunsch=None, wp_fix=None):
                 if b_[2] and d_ < _pmn and not out.get('_ww_luecke'):   # zu kaltes Duschwasser meldet der Kern nur weiter, wenn der Block nicht reichte
                     nab = max(nab, d_, li); faell.append((li, min(N - 1, max(d_, int(round(stell(E, 'holz_bruecke_max_h') / DT_H))))))
                 return True
-            if wp_fix is None and d < ib and _nz(d):   # im Netz-Fenster faellig: vor der Holz-aus-Frist oder ab dem Absenken
+            _nurh = bool(out.get('_ww_luecke')) and out['_ww_luecke']['holz'] and not out['_ww_luecke']['netz']   # HOLZ_BOILER_V1: diesem Boiler hilft nur das Holz, kein Block aus dem Netz
+            if wp_fix is None and d < ib and _nz(d) and not (_nurh and unten_netto(E)):   # im Netz-Fenster faellig: vor der Holz-aus-Frist oder ab dem Absenken
                 if nb >= NETZ_WP_MAX_BLOECKE:
                     nw = nw or 'Luecke ab %s, schon %d Versuche' % (tx, nb); break
                 if _netz_versuch(d): continue
@@ -2117,6 +2234,9 @@ def plane(E, jetzt=None, wunsch=None, wp_fix=None):
                             nab = max(nab, d, li); continue
                         w = w or [li, d, _ls]   # er reicht nicht: im Anschluss weiter
                 if nb >= NETZ_WP_MAX_BLOECKE * (6 if _wwl or unten_netto(E) else 1):   # ein kleiner Puffer oder Speicher braucht alle paar Stunden einen Lauf
+                    _jh = holz_ladung_start(out['q'], li, lad, stell(E, 'holz_nachlegen_ab_h'), stell(E, 'holz_nachlegen_bis_h'), _npr) if _npr is not None and unten_netto(E) and (not _wwl or _wwl['holz']) and len(lad) < P['holz_ladung_max'] else None
+                    if _jh is not None and _jh not in lad:   # VERSUCHE_HOLZ_V1 (V163): sind die Versuche fuer die Waermepumpe verbraucht (winziger Puffer, viele kurze Laeufe), hilft das Holz -- vorher endete der Plan hier ohne
+                        lad.append(_jh); lad_ww |= bool(_wwl); grund = ''; nab = max(nab, d, li); continue
                     nw = nw or 'Luecke ab %s, schon %d Versuche' % (tx, nb); break
                 if _wwl: b_ = _ww_netz(d, ib, w, w[2] if w is not None else 0)
                 elif b_ is None: b_ = netz_block(out, E, d, ib, pfl, _rg, w is not None, w[2] if w is not None else 0) if d >= 0 else None
@@ -2141,6 +2261,9 @@ def plane(E, jetzt=None, wunsch=None, wp_fix=None):
                     if b_[2] and d < _pmn and not _wwl and not unten_netto(E):   # faellig (die Strecke lief schon vor dem Plan zu lang): der Kern meldet sie weiter -- versorgt, Pruefung am Ende
                         nab = max(nab, d, li); faell.append((li, min(N - 1, max(d, int(round(stell(E, 'holz_bruecke_max_h') / DT_H))))))
                     continue
+                if _wwl and _wwl['holz'] and not _wwl['netz'] and _npr is not None and d < _npr and len(lad) < P['holz_ladung_max'] and out['R']['ww_c'][min(_npr, N - 1)] < out['ww']['min_c'] - 1e-9:   # HOLZ_BOILER_V1: 'Holz aus bis' laeuft noch, danach ist der Boiler weiter kalt -- Holz gleich nach der Frist (mit nach_preis endet das Netz-Fenster nie, sonst riefe ihn niemand)
+                    j_ = holz_ladung_start(out['q'], li, lad, stell(E, 'holz_nachlegen_ab_h'), stell(E, 'holz_nachlegen_bis_h'), _npr)
+                    if j_ is not None and j_ not in lad: lad.append(j_); lad_ww = True; grund = ''; nab = max(nab, d, li); continue
                 nab = max(nab, d, li); nw = nw or ('Luecke ab %s: die WP schafft es nicht allein' % tx if w is not None else 'Luecke ab %s, kein Block vor der Frist' % tx)   # die Strecke loest erst ab der Frist wieder aus (dann Holz)
                 continue
         if out.get('_ww_luecke') and not out['_ww_luecke']['holz']:   # WP_WW_V1 (V156): es fehlt nur Warmwasser, und das Holz heizt es nicht
@@ -2173,7 +2296,7 @@ def plane(E, jetzt=None, wunsch=None, wp_fix=None):
                 if _b is None:
                     ugr = ('Puffer bei Ankunft %.0f/%.0f kWh' % (_pe, _ziel)) if URLAUB_FUELL_MAX > 0 else ('Puffer bei Ankunft %.0f kWh' % _pe); break   # V81: ohne Fuellziel ohne '/Ziel'
                 blk.append(_b); pfl = sorted(set(pfx) | set(k for j_, L_ in blk for k in range(j_, j_ + L_)))
-                out = _plane_kern(E, jetzt, wunsch, wp_fix, list(lad), pfl, aktiv, nab, ib, uk)
+                out = _plane_kern(E, jetzt, wunsch, wp_fix, list(lad), pfl, aktiv, nab, ib, uk, wab, klein)
     rc, _hg, _hz_ = holz_paar(E)   # HOLZ_HAUS_V1: raum_c/grenze_c = das Paar der Holz-Planung; quelle Haus (Hausmittel) oder EG (Rueckfall bzw. V94)
     out['holz_ladung'] = {'ladungen': [out['q'][j].strftime('%d.%m. %H:%M') for j in lad], 'kwh': round(out['holz_kwh'], 1),
                           'grund': (grund or '%d Ladung(en)' % len(lad))[:80],
@@ -2214,9 +2337,10 @@ def plane(E, jetzt=None, wunsch=None, wp_fix=None):
 # ---------------- KONTO_FUEHLER_V1: an einem anderen Haus gelten die Fuehler des Puffers ----------------
 # Am Referenzstandort zeigen die Fuehler im Lauf und kurz danach zu wenig, dort fuehrt die Bilanz (V9). In einem kleineren Puffer lief sie den Fuehlern davon, sobald das Haus mehr nahm als
 # geplant: die Waermepumpe stand bei voller Sonne mit 'Puffer voll' (46/45/43 C, Ladeziel 50), das Duschwasser blieb lau, und eine Stunde Lauf fehlte (Test 22.12.2026, 800 l). Wo oben und unten
-# je ein eigener Fuehler sitzt, ist die Bilanz ihnen hoechstens KONTO_VORAUS der Decke voraus. Ein einziger Fuehler merkt das Laden erst spaet: er gilt
-# erst KONTO_RUHE_H nach dem Stopp (KONTO_EINZELN_V1). Dann ist kein Wasser im Puffer waermer als das oben, ohne Zugabe; ohne diese Grenze stand die Waermepumpe 1,5 h bei 28 C oben, weil die Bilanz
-# noch 6 kWh zaehlte (Test 22.12.2026, 500 l, ein Fuehler).
+# je ein eigener Fuehler sitzt, ist die Bilanz ihnen hoechstens KONTO_VORAUS der Decke voraus. Ein einziger Fuehler gilt ohne Zugabe (KONTO_EINZELN_V1).
+# Sitzt er oben oder in der Mitte, gilt er immer (EIN_FUEHLER_V1, V163): kein Wasser im Puffer ist waermer als das oben. Vorher galt er erst eine Stunde nach dem Stopp; bei Frost dauern die Pausen
+# kuerzer, das Konto wurde nie wieder geerdet, der Puffer galt mit 39 C oben als voll (Ladeziel 48), und der Raum fiel auf 18,7 C (Test 23.12.2026, 500 l, ein Fuehler oben, -8 C).
+# Sitzt er unten, merkt er das Laden zuletzt: er gilt erst KONTO_RUHE_H nach dem Stopp. Immer gueltig machte er in 19 kalten Haeusern 273 statt 219 Starts und nichts waermer (23.12.2026).
 KONTO_RUHE_H = 1.0          # Stunden nach dem Stopp. Gesetzt, nicht gemessen
 KONTO_VORAUS = 0.05         # Anteil der Decke (rund 1,2 K im Mittel). Gesetzt, nicht gemessen
 
@@ -2315,10 +2439,11 @@ def raum_fortschreiben(E, jetzt, pfad, schreiben):
             raum = max(0.0, decke - E['puffer_kwh'])
             quelle = 'Neustart: Dreiklang (letzter Stopp unbekannt oder WP laeuft)'
             anker = 0.0; kalt_um = None   # PLATZ_ANKER_V1: beim Neustart wie V85 (auch im Lauf ist der Dreiklang kein Anker)
+    _vor = KONTO_VORAUS if E.get('puffer_schicht') else 0.0; _hs = heiss_oben(E, decke)[0]   # HEISS_OBEN_V1
     _ruht = not lauf and (stopp_um is None or (jetzt - parse_iso(stopp_um)).total_seconds() >= KONTO_RUHE_H * 3600.0)   # KONTO_EINZELN_V1
-    _vor = KONTO_VORAUS if E.get('puffer_schicht') else 0.0
-    if (E.get('puffer_schicht') or (_ruht and E.get('puffer_schicht') is False)) and unten_netto(E) and not (lauf and t_isg >= stopp_isg) and raum < (1.0 - _vor) * decke - E['puffer_kwh']:   # KONTO_FUEHLER_V1
-        raum = (1.0 - _vor) * decke - E['puffer_kwh']; quelle = (quelle[:110] + ' . Fuehler: noch Platz %.1f kWh' % raum)
+    _gilt = E.get('puffer_schicht') or (E.get('puffer_schicht') is False and (_ruht or wp_fuehler_lage() != 'unten'))   # EIN_FUEHLER_V1
+    if _gilt and unten_netto(E) and not (lauf and t_isg >= stopp_isg) and raum < (1.0 - _vor) * decke - E['puffer_kwh'] + _hs:   # KONTO_FUEHLER_V1
+        raum = (1.0 - _vor) * decke - E['puffer_kwh'] + _hs; quelle = (quelle[:110] + ' . Fuehler: noch Platz %.1f kWh' % raum)
     raum = min(max(raum, 0.0), rmax)
     # TRAEG_V1: seit wann liegt der Puffer (wie ihn der Plan startet) unter der Holz-Grenze -- die Ueberbrueckung zaehlt ab da, nicht je Lauf neu
     p0 = puffer_start(E, decke, raum, jetzt)   # SCHICHT_START_V1 (V131): derselbe Start wie der Plan (_plane_kern)
@@ -2338,6 +2463,8 @@ def raum_fortschreiben(E, jetzt, pfad, schreiben):
     if E.get('ww_aus_puffer'):   # WW_MERKER_V1 (V156)
         E['ww_merk_c'] = ww_merker(E, jetzt, alt, puffer_oben_start(E, p0, WW_ZONE)[0]); neu['ww_c'] = round(E['ww_merk_c'], 2)
         E['ww_kalt_seit'] = neu['ww_kalt_seit'] = ww_kalt_seit(alt, jetzt) if E['ww_merk_c'] < ww_kern(E, [jetzt])['min_c'] - 1e-9 else None   # WW_KALT_SEIT_V1
+    elif holz_boiler(E, ww_kern(E, [jetzt])):   # HOLZ_BOILER_V1
+        E['ww_kalt_seit'] = neu['ww_kalt_seit'] = ww_kalt_seit(alt, jetzt) if E['ww_c'] < ww_kern(E, [jetzt])['min_c'] - 1e-9 else None
     if schreiben:
         tmp = pfad + '.tmp'
         with open(tmp, 'w') as fh:
@@ -2521,7 +2648,7 @@ def weitsicht(E, basis):
 def bewerte(E, out):
     R = out['R']; pr = out['preis']
     netz = sum(R['netz'][i] * pr[i] / 100.0 for i in range(N))
-    exp_ = sum(R['export']) * P['einspeisung_eur']
+    exp_ = einsp_summe(out.get('einsp'), R['export'])   # EINSPEISE_WERT_V1
     zyk = sum(R['wp_akku']) * P['opt_zyklus_eur_kwh']
     lief = bool(E['sg4'] and E['verdichter'])
     starts = sum(1 for i in range(N) if R['wp_an'][i] and not (R['wp_an'][i - 1] if i else lief))
@@ -2602,7 +2729,7 @@ def posten(E, out):
     ao = float(out.get('auto_offen') or 0.0)
     dfz = sum(R.get('defizit') or ()); _pe = konto_sicht(out)['R']['puffer'][-1]
     return {'netz': (sum(R['netz'][i] * pr[i] / 100.0 for i in range(N)), sum(R['netz'])),
-            'export': (-sum(R['export']) * P['einspeisung_eur'], sum(R['export'])),
+            'export': (-einsp_summe(out.get('einsp'), R['export']), sum(R['export'])),
             'akku_wp': (sum(R['wp_akku']) * P['opt_zyklus_eur_kwh'], sum(R['wp_akku'])),
             'starts': (starts * stell(E, 'wp_start_eur'), starts),
             'holz': (sum(R['holz']) * P['waerme_wert_eur_kwh'], sum(R['holz'])),
@@ -2815,8 +2942,10 @@ def lern_block(name, jetzt, pfad=None, wort=None):
     except Exception as e:
         return None, ('FEHLER: %s: %s' % (type(e).__name__, e))[:80]
 
-def pv_band_lesen(jetzt, pfad=None):
-    """MITTE_V1: das gelernte PV-Band (LERNEN_V1, Block pv_band) -> (Block oder None, Status). Wirft nie."""
+def pv_band_lesen(jetzt, pfad=None, aus=False):
+    """MITTE_V1: das gelernte PV-Band (LERNEN_V1, Block pv_band) -> (Block oder None, Status). Wirft nie. aus (LERN_AUS_V1): das Lernen beim Sonnenstrom ist angehalten."""
+    if aus:
+        return None, LERN_AUS_TEXT
     b, st = lern_block('pv_band', jetzt, pfad, 'Band')
     if b is None:
         return None, st

@@ -130,6 +130,7 @@ def normformen(A, E, dinge, ableitungen):
     except Exception:   # noqa: BLE001 -- eine kaputte Normierung meldet pruefe(); das Bild bleibt
         N = {}
     wo = {r['entity_id']: r for x in dinge for r in x['rollen'].values() if r.get('entity_id')}
+    wo.update({x: r for d in dinge for r in d['rollen'].values() for x in r.get('entity_ids') or ()})   # LISTE_NORM_V1: Stromaufnahme der Waermepumpe in kW
     wo.update({r['entity_id']: r for r in ableitungen.values()})
     out = {}
     for k, form in sorted(N.items()):

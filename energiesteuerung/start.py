@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V53, 23.12.2026, App 0.45.0, Paket 44: Fernstart durch die ganze App (FERNSTART_TOR_V1: ein Startknopf wird genau einmal gedrueckt; Journal nennt es 'gestartet'), Geschirrspueler wecken und mit dem gewaehlten Programm starten (START_AKTION_V1), Waechter fuer jedes Haus (WAECHTER_V16), Heizbedarf aus den eigenen Tagen (Heizlerner), Solar-Prognose mit letztem Stand (PV_LETZTE_V1), wer den Boiler heizt einzeln aenderbar (WAERME_WEG_V1), Plan V161; Motor V43, Anlage V43, Katalog V57, TREIBER_GERAET_V14. Davor APP_START_V52, 22.12.2026, App 0.44.0, Paket 43: Zeitstrahl klar lesbar (ZEITSTRAHL_V18), je Geraet zuletzt, jetzt und geplant (BAENDER_V1, STELLJOURNAL_V1), was die App gelernt hat samt Ausnehmen (LERNKARTE_V1), ein neues Haus lernt von selbst (LERNT_SELBST_V1), Preisvorhersage (PREIS_PROGNOSE_V1), PV-Faktor der App (PV_FAKTOR_APP_V1), Autos ohne steuerbare Wallbox und Holz-Zeitpunkt ohne Sprung (Verteiler V160), Heizstrom ohne Zaehler nicht doppelt (GRUNDLAST_V10), Verbrauch der Heizung aus der Rechnung (VERBRAUCH_FRAGE_V1), Stufen des Heizstabs nur der Reihe nach (STUFE_FOLGE_V1); Motor V42, Anlage V42, Katalog V57. Davor APP_START_V51, 22.12.2026, App 0.43.0, Paket 42: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56; davor APP_START_V50, App 0.42.0, Paket 41: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54; davor APP_START_V49, App 0.41.0, Paket 40: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51; davor APP_START_V48, App 0.40.0, Paket 39: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); Kern steht nicht mehr, wenn der Motor nebenher schreibt (KERN_AUSSEN_V2); davor APP_START_V47, 21.12.2026, App 0.39.0, Paket 38: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25); davor APP_START_V46, 21.12.2026, App 0.38.3, Paket 37: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete; davor APP_START_V45, 21.12.2026, App 0.38.2, Paket 36: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1); davor APP_START_V44, 21.12.2026, App 0.38.1, Paket 35: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1); davor APP_START_V43, 21.12.2026, App 0.38.0, Paket 34: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154); davor APP_START_V42, 21.12.2026, App 0.37.0, Paket 32: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1); davor APP_START_V41, 21.12.2026, App 0.36.0, Paket 31: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1); davor APP_START_V40, 21.12.2026, App 0.35.0, Paket 30: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1); davor APP_START_V39, 20.12.2026, App 0.34.0, Paket 29: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48; davor APP_START_V38, 20.12.2026, App 0.33.0, Paket 28: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47); davor APP_START_V37, 20.12.2026, App 0.32.0, Paket 27: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45; davor APP_START_V36, 20.12.2026, App 0.31.0, Paket 26: Warmwasser als eigener Speicher im Plan (Verteiler V149, Katalog V44); davor APP_START_V35, 20.12.2026, App 0.30.0, Paket 25: Rahmen fuer evcc im Lauf der App (EVCC_RAHMEN_APP_V1), Motor V26; davor APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V54, 23.12.2026, App 0.46.0, Paket 45: Hausakku und Waermepumpe ueber Home Assistant fuer mehr Geraete, Waermepumpe mit einstellbarer Leistung (WP_LEISTUNG_V1), elektrische Heizungen im Plan (STROMHEIZUNG_V1), Ohmpilot direkt, Grenze am Hausanschluss, Preis nach Uhrzeit und Grenze der Einspeisung (PREIS_ZEITEN_V1), Tageskosten (KOSTEN_V1), Lernen anhalten, Haushaltsgeraete anderer Marken; Plan V163; Motor V44, Anlage V44, Katalog V59, TREIBER_GERAET_V15. Davor APP_START_V53, 23.12.2026, App 0.45.0, Paket 44: Fernstart durch die ganze App (FERNSTART_TOR_V1: ein Startknopf wird genau einmal gedrueckt; Journal nennt es 'gestartet'), Geschirrspueler wecken und mit dem gewaehlten Programm starten (START_AKTION_V1), Waechter fuer jedes Haus (WAECHTER_V16), Heizbedarf aus den eigenen Tagen (Heizlerner), Solar-Prognose mit letztem Stand (PV_LETZTE_V1), wer den Boiler heizt einzeln aenderbar (WAERME_WEG_V1), Plan V161; Motor V43, Anlage V43, Katalog V57, TREIBER_GERAET_V14. Davor APP_START_V52, 22.12.2026, App 0.44.0, Paket 43: Zeitstrahl klar lesbar (ZEITSTRAHL_V18), je Geraet zuletzt, jetzt und geplant (BAENDER_V1, STELLJOURNAL_V1), was die App gelernt hat samt Ausnehmen (LERNKARTE_V1), ein neues Haus lernt von selbst (LERNT_SELBST_V1), Preisvorhersage (PREIS_PROGNOSE_V1), PV-Faktor der App (PV_FAKTOR_APP_V1), Autos ohne steuerbare Wallbox und Holz-Zeitpunkt ohne Sprung (Verteiler V160), Heizstrom ohne Zaehler nicht doppelt (GRUNDLAST_V10), Verbrauch der Heizung aus der Rechnung (VERBRAUCH_FRAGE_V1), Stufen des Heizstabs nur der Reihe nach (STUFE_FOLGE_V1); Motor V42, Anlage V42, Katalog V57. Davor APP_START_V51, 22.12.2026, App 0.43.0, Paket 42: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56; davor APP_START_V50, App 0.42.0, Paket 41: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54; davor APP_START_V49, App 0.41.0, Paket 40: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51; davor APP_START_V48, App 0.40.0, Paket 39: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); Kern steht nicht mehr, wenn der Motor nebenher schreibt (KERN_AUSSEN_V2); davor APP_START_V47, 21.12.2026, App 0.39.0, Paket 38: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25); davor APP_START_V46, 21.12.2026, App 0.38.3, Paket 37: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete; davor APP_START_V45, 21.12.2026, App 0.38.2, Paket 36: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1); davor APP_START_V44, 21.12.2026, App 0.38.1, Paket 35: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1); davor APP_START_V43, 21.12.2026, App 0.38.0, Paket 34: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154); davor APP_START_V42, 21.12.2026, App 0.37.0, Paket 32: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1); davor APP_START_V41, 21.12.2026, App 0.36.0, Paket 31: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1); davor APP_START_V40, 21.12.2026, App 0.35.0, Paket 30: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1); davor APP_START_V39, 20.12.2026, App 0.34.0, Paket 29: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48; davor APP_START_V38, 20.12.2026, App 0.33.0, Paket 28: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47); davor APP_START_V37, 20.12.2026, App 0.32.0, Paket 27: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45; davor APP_START_V36, 20.12.2026, App 0.31.0, Paket 26: Warmwasser als eigener Speicher im Plan (Verteiler V149, Katalog V44); davor APP_START_V35, 20.12.2026, App 0.30.0, Paket 25: Rahmen fuer evcc im Lauf der App (EVCC_RAHMEN_APP_V1), Motor V26; davor APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
 fuer den Waechter V13) und Zugaenge ohne Datei (konfig_datei, ZUGANG_APP_V1); sonst Marke der Fassung. Vorher APP_START_V29, 19.12.2026, App 0.24.0, Paket 20b: Marke der Fassung -- Motor V21
 ERNEUERN_APP_V1 und Werkzeug ERNEUERN_V1 erneuern den Schalt-Test eines eingeschalteten Geraets; start.py selbst unveraendert. Vorher APP_START_V28, 19.12.2026, App 0.23.0, Paket 20a P1; Schalter UEBERNAHME_APP unten,
 Rueckweg sed auf False -- dann wie V27):
@@ -376,7 +376,8 @@ Neu in V3 (e3412d):
   APP_T4_V3          T4 kennt zwei Arten: der Pruefstandort aus Attrappen (wie V1/V2) und ein eigener Standort -- der nur im LESELAUF:
                      motor.json (wirksam: Vorgabe + /data) "betrieb" leselauf, "selbsttest_geraete" false (der Motor fragt nie ein Geraet,
                      auch den Gen24 nicht), Mitschnitt-Grenze hoechstens 300 MB, keine Geraeteadresse im Standort (adressen leer, keine
-                     IP und keine URL im Text). Fuer beide: jeder Stellweg in nicht_scharf mit Grund, kein SCHARF_OK, kein Stellweg-Test, kein
+                     IP und keine URL im Text). Fuer beide: jeder Stellweg in nicht_scharf mit Grund (am eigenen Standort ausser denen, die dort
+                     niemand stellt: T4_NIEMAND_V1), kein SCHARF_OK, kein Stellweg-Test, kein
                      Schluessel des Schreibwegs (/data/motor/.schluessel -- ohne ihn antwortet jeder POST des Motors 503).
   DISCOVERY_OPTION_V1 Option discovery (Vorgabe an): aus -> die App meldet sich nicht bei der Integration (kein "entdeckt" in HA).
   WAECHTER_TAKT_V1   eigener Standort mit Standort-Tabelle: der Waechter des Motors (motor/waechter.py --cron, lesend: ein GET /api/states)
@@ -433,7 +434,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V53'   # V53 Paket 44 (App 0.45.0: Fernstart durch die ganze App (FERNSTART_TOR_V1: ein Startknopf wird genau einmal gedrueckt; Journal nennt es "gestartet"), Geschirrspueler wecken und mit dem gewaehlten Programm starten (START_AKTION_V1), Waechter fuer jedes Haus (WAECHTER_V16), Heizbedarf aus den eigenen Tagen (Heizlerner), Solar-Prognose mit letztem Stand (PV_LETZTE_V1), wer den Boiler heizt einzeln aenderbar (WAERME_WEG_V1), Plan V161; Motor V43, Anlage V43, Katalog V57, TREIBER_GERAET_V14); V52 Paket 43 (App 0.44.0: Zeitstrahl klar lesbar (ZEITSTRAHL_V18), je Geraet zuletzt, jetzt und geplant (BAENDER_V1, STELLJOURNAL_V1), was die App gelernt hat samt Ausnehmen (LERNKARTE_V1), ein neues Haus lernt von selbst (LERNT_SELBST_V1), Preisvorhersage (PREIS_PROGNOSE_V1), PV-Faktor der App (PV_FAKTOR_APP_V1), Autos ohne steuerbare Wallbox und Holz-Zeitpunkt ohne Sprung (Verteiler V160), Heizstrom ohne Zaehler nicht doppelt (GRUNDLAST_V10), Verbrauch der Heizung aus der Rechnung (VERBRAUCH_FRAGE_V1), Stufen des Heizstabs nur der Reihe nach (STUFE_FOLGE_V1); Motor V42, Anlage V42, Katalog V57); V51 Paket 42 (App 0.43.0: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56); V50 Paket 41 (App 0.42.0: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54); V49 Paket 40 (App 0.41.0: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51); V48 Paket 39 (App 0.40.0: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); KERN_AUSSEN_V2); V47 Paket 38 (App 0.39.0: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25)); V46 Paket 37 (App 0.38.3: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete); V45 Paket 36 (App 0.38.2: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1)); V44 Paket 35 (App 0.38.1: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1)); V43 Paket 34 (App 0.38.0: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154)); V42 Paket 32 (App 0.37.0: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1)); V41 Paket 31 (App 0.36.0: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1)); V40 Paket 30 (App 0.35.0: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1)); V39 Paket 29 (App 0.34.0: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48); V38 Paket 28 (App 0.33.0: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47)); V37 Paket 27 (App 0.32.0: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45); V36 Paket 26 (App 0.31.0: Verteiler V149 WW_SPEICHER_V1, Katalog V44); V35 Paket 25 (App 0.30.0: Rahmen fuer evcc im Lauf der App, Motor V26); V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V54'   # V54 Paket 45 (App 0.46.0: Hausakku und Waermepumpe ueber Home Assistant fuer mehr Geraete, Waermepumpe mit einstellbarer Leistung (WP_LEISTUNG_V1), elektrische Heizungen im Plan (STROMHEIZUNG_V1), Ohmpilot direkt, Grenze am Hausanschluss, Preis nach Uhrzeit und Grenze der Einspeisung (PREIS_ZEITEN_V1), Tageskosten (KOSTEN_V1), Lernen anhalten, Haushaltsgeraete anderer Marken; Plan V163; Motor V44, Anlage V44, Katalog V59, TREIBER_GERAET_V15); V53 Paket 44 (App 0.45.0: Fernstart durch die ganze App (FERNSTART_TOR_V1: ein Startknopf wird genau einmal gedrueckt; Journal nennt es "gestartet"), Geschirrspueler wecken und mit dem gewaehlten Programm starten (START_AKTION_V1), Waechter fuer jedes Haus (WAECHTER_V16), Heizbedarf aus den eigenen Tagen (Heizlerner), Solar-Prognose mit letztem Stand (PV_LETZTE_V1), wer den Boiler heizt einzeln aenderbar (WAERME_WEG_V1), Plan V161; Motor V43, Anlage V43, Katalog V57, TREIBER_GERAET_V14); V52 Paket 43 (App 0.44.0: Zeitstrahl klar lesbar (ZEITSTRAHL_V18), je Geraet zuletzt, jetzt und geplant (BAENDER_V1, STELLJOURNAL_V1), was die App gelernt hat samt Ausnehmen (LERNKARTE_V1), ein neues Haus lernt von selbst (LERNT_SELBST_V1), Preisvorhersage (PREIS_PROGNOSE_V1), PV-Faktor der App (PV_FAKTOR_APP_V1), Autos ohne steuerbare Wallbox und Holz-Zeitpunkt ohne Sprung (Verteiler V160), Heizstrom ohne Zaehler nicht doppelt (GRUNDLAST_V10), Verbrauch der Heizung aus der Rechnung (VERBRAUCH_FRAGE_V1), Stufen des Heizstabs nur der Reihe nach (STUFE_FOLGE_V1); Motor V42, Anlage V42, Katalog V57); V51 Paket 42 (App 0.43.0: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56); V50 Paket 41 (App 0.42.0: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54); V49 Paket 40 (App 0.41.0: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51); V48 Paket 39 (App 0.40.0: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); KERN_AUSSEN_V2); V47 Paket 38 (App 0.39.0: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25)); V46 Paket 37 (App 0.38.3: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete); V45 Paket 36 (App 0.38.2: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1)); V44 Paket 35 (App 0.38.1: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1)); V43 Paket 34 (App 0.38.0: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154)); V42 Paket 32 (App 0.37.0: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1)); V41 Paket 31 (App 0.36.0: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1)); V40 Paket 30 (App 0.35.0: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1)); V39 Paket 29 (App 0.34.0: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48); V38 Paket 28 (App 0.33.0: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47)); V37 Paket 27 (App 0.32.0: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45); V36 Paket 26 (App 0.31.0: Verteiler V149 WW_SPEICHER_V1, Katalog V44); V35 Paket 25 (App 0.30.0: Rahmen fuer evcc im Lauf der App, Motor V26); V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -770,7 +771,8 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
         if '://' in text:
             g.append('%d URLs im Text von anlage.json (eigener Standort: keine Geraeteadresse)' % text.count('://'))
     SW = sorted((k.get('stellwege') or {}) if isinstance(k, dict) else {})
-    NS = d.get('nicht_scharf')
+    NS = t4_nicht_scharf(d, anlage_dir)
+    niem = t4_niemand(anlage_dir, SW) if art == 'eigen' else []   # T4_NIEMAND_V1: was hier niemand stellt, braucht keinen Grund
     eingerichtet = STELLEN and art == 'eigen' and t4_eingerichtet(d, k)   # APP_T4_V5: d2 darf in der App stellen (Steller eigen)
     g_ein = t4_gruppe(d, k) if (STELLEN and GRUPPE and art == 'eigen') else []   # GRUPPE_GEN24_V1: eingerichtete Stellwege der Gruppe
     g_ger = t4_geraete(anlage_dir, d) if art == 'eigen' else []   # GERAETE_T4_V1: Geraete-Stellwege mit Steller ha_profil
@@ -779,15 +781,17 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
     else:
         offen = [s for s in SW if not (isinstance(NS.get(s), str) and NS[s].strip()) and s not in g_ein and not (eingerichtet and s == STELLWEG_APP)]
         offen = [s for s in offen if s not in g_ger]   # GERAETE_T4_V1: ein Geraete-Stellweg mit Steller ha_profil darf fehlen
+        offen = [s for s in offen if s not in niem]
         if offen:
             g.append('nicht_scharf: %d von %d Stellwegen ohne Eintrag mit Grund (%s)' % (len(offen), len(SW), ', '.join(offen)))
     if not SW:
         g.append('Katalog ohne stellwege')
+    ohne_r = T4_BERICHTE and eigen_schluessel_lage(d)[0]   # T4_BERICHTE_V1
     marker, tests = 0, 0
     for w, dirs, files in os.walk(data_dir):
         marker += sum(1 for f in files + dirs if f == 'SCHARF_OK'   # Zweitpruefer e3412d KANN-3: auch als Ordner/Verweis (motor.py: os.path.exists)
                       and not (STELLEN and f in files and abgeleitet_rel(os.path.join(w, f), os.path.join(data_dir, 'kette'))))   # APP_T4_V5: nur fremde Marker
-        if os.path.basename(w) == 'stellweg_test' and (files or dirs) and not t4_geraete_tests(w, files, dirs, data_dir, g_ger,   # GERAETE_T4_V1
+        if os.path.basename(w) == 'stellweg_test' and (files or dirs) and not (ohne_r and t4_berichte(w, files, dirs, data_dir, SW)) and not t4_geraete_tests(w, files, dirs, data_dir, g_ger,   # GERAETE_T4_V1
                                                                                                list(g_ein) + ([STELLWEG_APP] if eingerichtet else [])):   # TEST_EIGEN_V1
             tests += 1
     if marker:
@@ -799,6 +803,39 @@ def t4_lage(anlage_dir, data_dir, cfg=None):
             and not ((art == 'eigen' or (UEBERNAHME_APP and art == 'pruefstandort')) and eigen_schluessel_t4(d, data_dir))):   # UEBERNAHME_APP_V1   # EIGEN_SCHLUESSEL_V1: der eigene Schluessel am Standort ohne Rechner   # APP_T4_V3; V5/GRUPPE_GEN24_V1: erlaubt, wenn d2 oder die Gruppe in der App stellen darf
         g.append('Schluessel des Schreibwegs unter %s/motor vorhanden' % data_dir)
     return art, g
+
+
+def t4_nicht_scharf(d, anlage_dir):
+    """T4_NIEMAND_V1: der Eintrag nicht_scharf des Standorts d. Hat die App den Standort selbst uebernommen (Marke uebernommen.json), heisst ein
+    fehlender Eintrag {}: so schreibt ihn das Uebernehmen (basis/uebernahme.py), wenn kein Stellweg einen Grund hat, und so liest ihn basis.anlage.
+    Sonst der Wert selbst (None, kaputt) -- streng: app_standort.py schreibt ihn immer."""
+    if not isinstance(d, dict):
+        return None
+    if 'nicht_scharf' not in d and t4_art(d) == 'eigen' and os.path.lexists(os.path.join(anlage_dir, UEB_MARKE)):
+        return {}
+    return d.get('nicht_scharf')
+
+
+def t4_niemand(anlage_dir, SW):
+    """T4_NIEMAND_V1 (Gesamtpruefung P7-A1, 23.12.2026): -> die Stellwege aus SW, die an diesem Standort laut basis.anlage niemand stellt. Das Uebernehmen
+    gibt ihnen keinen Grund in nicht_scharf; bis APP_START_V53 startete die App deshalb an keinem fremden Haus. Ein Steller, der sich nicht lesen
+    laesst, ist nicht dabei (der Stellweg braucht dann weiter seinen Grund)."""
+    out = []
+    try:
+        os.environ['ANLAGE_DIR'] = anlage_dir
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        from basis import anlage as a_
+        a_.neu_laden()
+        for s_ in SW:
+            try:
+                if a_.stellweg(s_).get('steller') == 'niemand':
+                    out.append(s_)
+            except (KeyError, ValueError, TypeError, AttributeError):
+                continue
+    except Exception:   # noqa: BLE001 -- ohne basis.anlage zaehlt keiner
+        return []
+    return out
 
 
 def abgeleitet_rel(pfad, kette):
@@ -1667,7 +1704,7 @@ KETTE_EIGEN = os.path.join(DATA, 'kette_eigen.json')    # ausserhalb des Kettenh
 EIGEN_DATEIEN = {'verteiler': ('zeitreihe/lastprofil.json', 'waermefelder_eta.json'),
                  'modell': ('modell/parameter.json', 'modell/lernen.json', 'modell/buchung.csv', 'modell/urlaub.csv', 'verbraucher_gelernt.json'),
                  'wp_laeufe': ('wp_laeufe/laeufe.csv', 'wp_laeufe/energie.csv')}
-KERN_DAZU = ('modell/heizbedarf.csv',)   # HEIZ_LERNER_V1: geht mit ins Kettenheim, steht aber nicht in kette_eigen.json (der Rechner hat sie nie; eine aeltere App hielte die Datei sonst fuer fremd)
+KERN_DAZU = ('modell/heizbedarf.csv', 'modell/zeugnis.csv', 'modell/kosten.csv')   # HEIZ_LERNER_V1, ZEUGNIS_V1, KOSTEN_V1: geht mit ins Kettenheim, steht aber nicht in kette_eigen.json (der Rechner hat sie nie; eine aeltere App hielte die Datei sonst fuer fremd)
 KERN_ANZEIGE = ('lernen/status.txt',)                    # KERN_MELDET_V1: liest der Motor der App fuer /api/v1/lernen (Steller-Heim) -- nach jedem lernen mit rc 0
                                                          # ins Kettenheim, auch im Schatten (nur Anzeige; kein Planer liest sie)
 MOTOR_WP = os.path.join(DATA, 'motor', 'wp_anhalten.json')   # WP_BRUECKE_V1: die Sperre, die der Motor der App schreibt (HOME=/data)
@@ -1763,6 +1800,8 @@ TEST_EIGEN_SKRIPT = 'werkzeug/stellweg_test'             # im Kettenheim (code d
 TEST_EIGEN_ORDNER_REL = 'einrichtung/stellweg_test'      # Berichte des Werkzeugs im Kettenheim (BERICHT_VORGABE = ~/einrichtung/stellweg_test)
 TEST_EIGEN_HEIM = True                                   # TEST_EIGEN_HEIM_V1 (APP_START_V45): heim_pruefen laesst genau diesen Ordner zu (seit 21.12. 18:11 sperrte er jede Kette)
 TEST_EIGEN_AB_TAGE = 21                                  # ab diesem Alter des juengsten bestandenen Tests (oder ohne einen) faehrt die App ihn neu; er gilt 30 Tage
+T4_BERICHTE = True   # T4_BERICHTE_V1 (23.12.2026): am Haus ohne Rechner sperren Berichte des Schalt-Tests den Start nie -- bis dahin startete die App nicht mehr, sobald ein Geraet
+                     # geprueft, aber noch nicht eingeschaltet war. Rueckweg: sed -i 's/^T4_BERICHTE = True/T4_BERICHTE = False/' start.py
 TEST_EIGEN_FENSTER = {'d2': (10, 16), 'ladeziel': (10, 16), 'hausakku': (17, 22)}   # Ortsstunden [ab, bis); Hausakku: die Wirkungsprobe braucht Entladung > 200 W
 TEST_EIGEN_MINUTE = 11                                   # nur zu Minute % 15 == 11: nach der Kette (Fenster 7-10). Der Test laeuft 3-14 min im Faden des
                                                          # Stellers und haelt die Kettensperre: Manager-Laeufe dieser Minuten entfallen (die Manager stehen
@@ -2113,7 +2152,8 @@ def preis_prognose_lauf(eid, pfad, hole_zustand, hole_land, hole, lege, jetzt, t
                     os.replace(pfad + '.neu', pfad)
                 except OSError as x_:   # Platte voll: die Vorhersage von jetzt gilt trotzdem
                     out['fehler'] = 'Stand nicht schreibbar: %s' % type(x_).__name__
-        E_ = pp_.echte(hole_zustand(eid), jetzt, tz)   # zuerst der Preis des Hauses: ohne ihn wird nicht geholt
+        zh_ = hole_zustand(eid); zo_ = pp_.zonen(zh_)   # ZONEN_V1: Preis nach Uhrzeit, z. B. zeitvariables Netzentgelt
+        E_ = pp_.echte(zh_, jetzt, tz)   # zuerst der Preis des Hauses: ohne ihn wird nicht geholt
         grund_, land_ = None if E_ else 'Dein Strompreis ist gerade nicht lesbar', None
         try:
             land_ = hole_land()
@@ -2123,7 +2163,7 @@ def preis_prognose_lauf(eid, pfad, hole_zustand, hole_land, hole, lege, jetzt, t
         except Exception:   # noqa: BLE001   Home Assistant antwortet nicht: die Zone von vorher
             if not neu_.get('zone'):
                 grund_ = 'Land unbekannt, Home Assistant antwortet nicht'
-        kenn_ = '%s|%s' % (neu_.get('zone'), eid)
+        kenn_ = '%s|%s' % (neu_.get('zone'), eid) + ('|' + json.dumps(zo_, sort_keys=True) if zo_ else '')
         if neu_.get('zone') != alt_.get('zone'):
             for k_ in ('antwort', 'abruf', 'geholt', 'versuch'):
                 neu_.pop(k_, None)
@@ -2159,7 +2199,8 @@ def preis_prognose_lauf(eid, pfad, hole_zustand, hole_land, hole, lege, jetzt, t
                 grund_ = pp_.NICHT_GENAU
             else:
                 ab_ = datetime.datetime.fromisoformat(neu_['abruf']).timestamp()
-                u_ = pp_.umrechnen(R_, E_, ab_, neu_.get('umrechnung'))
+                Eo_ = pp_.mit_zonen(E_, zo_, tz, -1)
+                u_ = pp_.umrechnen(R_, Eo_, ab_, neu_.get('umrechnung'))
                 if 'grund' in u_:
                     grund_ = u_['grund']
                     if grund_ == pp_.NICHT_GENAU:   # Zeitzonen-Tarif u. ae.: seltener fragen
@@ -2167,7 +2208,7 @@ def preis_prognose_lauf(eid, pfad, hole_zustand, hole_land, hole, lege, jetzt, t
                         neu_.pop('umrechnung', None)
                 else:
                     neu_['umrechnung'] = u_
-                    V_ = pp_.dahinter(R_, E_, u_)
+                    V_ = pp_.mit_zonen(pp_.dahinter(R_, Eo_, u_), zo_, tz)
         neu_['vergleich'] = pp_.nachziehen(neu_.get('vergleich'), kenn_, E_, V_, tz, datetime.datetime.fromisoformat(neu_['abruf']).timestamp() if V_ else None)
         merke()
         ur_ = pp_.urteil(neu_['vergleich'])
@@ -2196,8 +2237,15 @@ def boersenpreis_normierung(ad):
     """BOERSENPREIS_APP_V1: die Normierung des Standorts ad (dict) oder {}; ein kaputter Standort -> {} (den Befund nennt pruefe()). Wirft nie."""
     try:
         with open(os.path.join(ad, 'anlage.json'), encoding='utf-8') as f:
-            n_ = json.load(f).get('normierung')
-        return n_ if isinstance(n_, dict) else {}
+            A_ = json.load(f)
+        n_ = A_.get('normierung')
+        n_ = n_ if isinstance(n_, dict) else {}
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        from basis import boersenpreis as bp_
+        if bp_.fuer_einspeisung(A_):   # EINSPEISE_WERT_V1: der Plan braucht die Viertel mit negativem Preis auch bei festem Tarif
+            n_ = dict(n_, _einspeisung={'quelle': bp_.EID})
+        return n_
     except Exception:   # noqa: BLE001
         return {}
 
@@ -2584,6 +2632,21 @@ def t4_geraete(anlage_dir, d):
     ns = d.get('nicht_scharf') if isinstance(d.get('nicht_scharf'), dict) else {}
     ev = [s_ for s_ in evcc_waerme_stellwege(anlage_dir) if s_ not in ns]   # EVCC_WAERME_APP_V1: ein Stellweg, den evcc allein stellt, zaehlt wie ein Geraet
     return sorted({e['stellweg'] for e in (T or {}).get('geraete') or [] if e.get('app') and e['stellweg'] not in ns} | set(ev))
+
+
+def t4_berichte(w, files, dirs, data_dir, SW):
+    """T4_BERICHTE_V1: liegt im Ordner der Schalt-Tests (der App oder der Kette) nur, was ein Schalt-Test an einem Stellweg des Katalogs oder an einem Geraet
+    hinterlaesst? Am Haus ohne Rechner prueft der Mensch, bevor er einschaltet, und kann danach zuruecknehmen: dann steht der Stellweg in nicht_scharf und sein Bericht
+    liegt da. Ein Bericht allein gibt nichts frei -- das tun nur nicht_scharf, der Schalter und der Marker. Wirft nie."""
+    try:
+        ke_ = os.path.realpath(w) == os.path.realpath(os.path.join(data_dir, 'kette', TEST_EIGEN_ORDNER_REL))
+        if dirs or not (ke_ or os.path.realpath(w) == os.path.realpath(os.path.join(data_dir, 'einrichtung', 'stellweg_test'))):
+            return False
+        namen = [re.escape(x) for x in TEST_EIGEN_FENSTER] if ke_ else [re.escape(x) for x in SW] + ['ding_[a-z0-9_]+']   # im Kettenheim legt nur der eigene Test Berichte ab
+        muster = re.compile(r'^[A-Za-z0-9_.+-]+_(?:%s)_(?:bericht\.json|bericht\.txt|sicherung\.json|ausgabe\.txt)(?:\.neu|\.[A-Za-z0-9_]+\.tmp)?\Z' % '|'.join(namen))   # .neu, .tmp: Rest eines Schreibens, das ein Stromausfall abbrach
+        return all(muster.match(f) and stat.S_ISREG(os.lstat(os.path.join(w, f)).st_mode) for f in files)
+    except (OSError, TypeError):
+        return False
 
 
 def t4_geraete_tests(w, files, dirs, data_dir, g_ger, g_eigen=()):
@@ -3173,6 +3236,33 @@ def kern_app_starts(ad, jetzt=None):
                 for m_ in M[e_['sw']]:
                     out.setdefault(m_, []).append(e_['um'])
         return {k_: v_[-APP_STARTS_MAX:] for k_, v_ in out.items()}
+    except Exception:   # noqa: BLE001
+        return {}
+
+
+APP_STELLT_TAGE = 6   # modell.py holt zwei Tage nach und sieht davon zwei zurueck (KO folgt_t)
+APP_STELLT_PLATZ = {'hausakku': 'hausakku', 'ladeziel': 'hausakku', 'sg_ready': 'waermepumpe'}   # Stellweg -> Platz (anlage/katalog.json stellwege)
+
+
+def kern_app_stellt(jetzt=None):
+    """KOSTEN_V1 (23.12.2026, Paket 45): an welchen der letzten Tage (Ortszeit) die App den Hausakku und die Waermepumpe wirklich gestellt hat -- {Platz: [JJJJ-MM-TT]} aus dem
+    Stelljournal des Schreibtors und der Treiber, ohne Schalt-Tests und gescheiterte Befehle. Ein Befehl wirkt weiter, auch wenn tagelang keiner folgt: ist der Stellweg freigegeben
+    (SCHARF_OK), zaehlt jeder Tag seit dem ersten. modell.py schreibt es an den Tag: nur dort vergleicht die App mit ohne Steuerung (basis/nutzen.py). Wirft nie."""
+    try:
+        if APP not in sys.path:
+            sys.path.insert(0, APP)
+        from basis import stelljournal as sj_
+        T_ = os.path.join(KETTE, 'treiber')
+        pf_ = [os.path.join(SCHREIBTOR_DIR, sj_.DATEI)] + [os.path.join(T_, x, sj_.DATEI) for x in APP_STELLT_PLATZ if not os.path.islink(T_) and not os.path.islink(os.path.join(T_, x))]
+        heute_ = (jetzt or datetime.datetime.now(datetime.timezone.utc)).astimezone().date()
+        T7_, je_, out = [heute_ - datetime.timedelta(days=i_) for i_ in range(APP_STELLT_TAGE, -1, -1)], {}, {}
+        for e_ in sj_.lesen(pf_):
+            if e_.get('test') is not True and e_.get('ok') is True and e_.get('sw') in APP_STELLT_PLATZ:
+                je_.setdefault(e_['sw'], set()).add(e_['_t'].astimezone().date())
+        for sw_, tage_ in je_.items():
+            frei_ = os.path.exists(os.path.join(T_, sw_, 'SCHARF_OK'))
+            out.setdefault(APP_STELLT_PLATZ[sw_], set()).update(t_.isoformat() for t_ in T7_ if t_ in tage_ or frei_ and t_ >= min(tage_))
+        return {k_: sorted(v_) for k_, v_ in out.items() if v_}
     except Exception:   # noqa: BLE001
         return {}
 
@@ -6230,6 +6320,9 @@ class Schatten:
                 starts_ = kern_app_starts(os.path.join(DATA, 'anlage'))   # APP_START_LERN_V1
                 if starts_:
                     env['ES_APP_STARTS'] = json.dumps(starts_)
+                stellt_ = kern_app_stellt()   # KOSTEN_V1
+                if stellt_:
+                    env['ES_APP_STELLT'] = json.dumps(stellt_)
             if MELDEN and STELLEN and LESER:   # KERN_MELDET_V1 (V12): der Kern meldet, wenn der Schreiber modell frei ist
                 if job == 'grundlast':   # jede Minute: die Lage dieser Minute (leser_minute lief eben davor; Takte des Rechners hoechstens 60 s alt)
                     frei = (not self.le['modell']['hindernisse'] and 0 <= time.time() - float(self.le['modell'].get('lage_um') or 0.0) < GL_LAGE_S
@@ -7637,7 +7730,7 @@ def lage_eingerichtet(ad):
     """(a) d2 nicht in nicht_scharf des App-Standorts, (b) Steller eigen (basis.anlage.stellweg) -> (bool, Grund oder None)."""
     try:
         d = json.load(open(os.path.join(ad, 'anlage.json'), encoding='utf-8'))
-        ns = d.get('nicht_scharf') if isinstance(d, dict) else None
+        ns = t4_nicht_scharf(d, ad)   # T4_NIEMAND_V1
         if not isinstance(d, dict) or not isinstance(ns, dict):
             return False, 'Standort ohne nicht_scharf'
         if STELLWEG_APP in ns:
@@ -7907,7 +8000,7 @@ def schluessel_ableiten(ad, data=None, konfig=None):
                 return weg(txt_)
             EIGEN_LAGE['an'] = True
             return txt_
-        if not (isinstance(d, dict) and isinstance(k, dict) and isinstance(d.get('nicht_scharf'), dict) and t4_art(d) == 'eigen'
+        if not (isinstance(d, dict) and isinstance(k, dict) and isinstance(t4_nicht_scharf(d, ad), dict) and t4_art(d) == 'eigen'
                 and (t4_eingerichtet(d, k) or (GRUPPE and t4_gruppe(d, k)))):   # ZP K2; GRUPPE_GEN24_V1: auch fuer die Gruppe: ohne nicht_scharf-Objekt verweigert T4 ohnehin -- dann auch kein Schluessel
             return weg('d2 ist in der App nicht eingerichtet')
         q = os.path.join(konfig, '.motor_schluessel')
@@ -8024,7 +8117,7 @@ def lage_eingerichtet_sw(ad, sw):
             return False, '%s kennt das Schreibtor nicht' % sw
         d = json.load(open(os.path.join(ad, 'anlage.json'), encoding='utf-8'))
         k = json.load(open(os.path.join(ad, 'katalog.json'), encoding='utf-8'))
-        ns = d.get('nicht_scharf') if isinstance(d, dict) else None
+        ns = t4_nicht_scharf(d, ad)   # T4_NIEMAND_V1
         if not isinstance(d, dict) or not isinstance(ns, dict):
             return False, 'Standort ohne nicht_scharf'
         if t4_art(d) != 'eigen':

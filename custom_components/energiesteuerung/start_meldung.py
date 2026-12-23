@@ -5,6 +5,8 @@ startbereit da, niemand hat es angemeldet), sagt sie es aufs Handy: "PowerWash, 
 
 Warum: der Fernstart bleibt am Geraet dauerhaft an. Ohne diese Nachricht merkte niemand, dass die App den Start uebernommen hat.
 Woher: geraete.<stellweg>.anmeldung {seit, von 'erkannt'} und .einmal {phase, geplant, fertig_bis, programm} aus dem Zustand des Motors (Koordinator).
+STECKER_V1: am Stecker mit erkanntem Start haelt die App die Maschine an, abmelden laesst sie sofort laufen: der Knopf heisst dann "Jetzt starten".
+UNBEREIT_V1: ist das wartende Geraet nicht mehr startbereit (ausgeschaltet, Fernstart aus, Tuer offen), sagt sie es (hoechstens zweimal je Anmeldung).
 Regeln (meldungen(), rein): je Anmeldung hoechstens eine Nachricht; sie wartet bis WARTE_S auf die geplante Startzeit des Plans; wer sich selbst
 angemeldet hat, bekommt keine; laeuft das Geraet oder ist die Anmeldung weg, verschwindet die Nachricht (ihr Knopf gilt dann nicht mehr).
 Knopf: Ereignis mobile_app_notification_action -> POST /api/v1/anmeldung {an: false} ueber gesicht.motor_befehl, nur solange genau diese Anmeldung
@@ -23,6 +25,7 @@ WARTE_S = 600          # so lange wartet die Nachricht auf die Startzeit aus dem
 AB_PRUEF_S = 180       # so lange nach "Nicht starten" darf das Geraet noch als wartend dastehen, bevor die Nachricht zum Popup kommt
 STORE_KEY = 'energiesteuerung.start_meldung'
 STORE_FASSUNG = 1
+UNBEREIT_MAX = 2       # je Anmeldung
 KNOPF = 'DEWO_NICHT_STARTEN'
 EREIGNIS = 'mobile_app_notification_action'
 NAMEN = {'power_wash': 'PowerWash', 'comfort_wash': 'ComfortWash', 'comfort_wash_plus': 'ComfortWash+', 'extra_quiet': 'ExtraLeise', 'solar_save': 'SolarSpar',
@@ -85,18 +88,40 @@ def meldungen(L: dict[str, dict[str, Any]], merk: dict[str, Any], jetzt: float, 
             if da or jetzt - (_ts(s) or jetzt) >= WARTE_S:
                 a.append({'art': 'start', 'id': i, 'seit': s, 'titel': '%s startet von allein' % _name(e, i), 'text': text(e, jetzt, tz)})
                 neu[i] = {'seit': s, 'offen': True}
+        elif s is not None and bool(e['einmal'].get('unbereit')) != bool(m.get('unbereit')) and (m.get('unbereit') or (m.get('n') or 0) < UNBEREIT_MAX):   # UNBEREIT_V1
+            if m.get('unbereit'):   # wieder da: die Nachricht mit der Startzeit steht wieder
+                a.append({'art': 'start', 'id': i, 'seit': s, 'titel': '%s startet von allein' % _name(e, i), 'text': text(e, jetzt, tz)})
+                neu[i] = dict(m, unbereit=False, offen=True)
+            else:
+                a.append({'art': 'unbereit', 'id': i, 'titel': '%s ist nicht mehr startbereit' % _name(e, i),
+                          'text': _unbereit_text(e, jetzt, tz)})
+                neu[i] = dict(m, unbereit=True, offen=True, n=(m.get('n') or 0) + 1)
         elif s is None and _gerade_gestartet(e, jetzt) and m.get('seit') != e['anmeldung']['seit']:   # der Plan sagte sofort jetzt: wenigstens Bescheid
             a.append({'art': 'start', 'id': i, 'seit': None, 'titel': '%s ist gestartet' % _name(e, i), 'text': text(e, jetzt, tz)})
             neu[i] = {'seit': e['anmeldung']['seit'], 'offen': False}
         elif s is None and m.get('offen') and _vorbei(e, m.get('seit')):
             a.append({'art': 'weg', 'id': i})
             m = neu[i] = dict(m, offen=False)
+        o = (e.get('einmal') or {}).get('ohne_lauf') if e.get('scharf') is True and isinstance(e.get('anmeldung'), dict) else None
+        if o and (neu.get(i) or {}).get('ohne') != o:   # OHNE_LAUF_V1, auch wenn er selbst angemeldet hat
+            a.append({'art': 'ohne_lauf', 'id': i, 'titel': '%s ist nicht angelaufen' % _name(e, i), 'text': 'Der Strom ist an, die Maschine l\u00e4uft aber nicht. Bitte am Ger\u00e4t starten, die App h\u00e4lt sie dann nicht an.'
+                      if stecker(e) else 'Der Start ist gesendet, das Ger\u00e4t l\u00e4uft aber nicht. Bitte am Ger\u00e4t nachsehen.'})
+            m = neu[i] = dict(neu.get(i) or {}, ohne=o, ohne_da=True)
+        elif not o and (neu.get(i) or {}).get('ohne_da') and (e.get('einmal') or {}).get('phase') == 'laeuft':   # sie laeuft doch
+            a.append({'art': 'weg', 'id': i})
+            m = neu[i] = dict(neu[i], ohne_da=False)
         if m.get('ab') is not None and jetzt - m['ab'] >= AB_PRUEF_S:
             if (e.get('einmal') or {}).get('phase') == 'wartet' and not e.get('anmeldung'):
                 a.append({'art': 'popup', 'id': i, 'titel': '%s ist noch angemeldet' % _name(e, i),
-                          'text': 'Im Popup des Ger\u00e4ts steht noch eine Anmeldung. Bitte dort abmelden, sonst startet es.'})
+                          'text': 'Im Popup des Ger\u00e4ts steht noch eine Anmeldung. Bitte dort abmelden, sonst %s.' % ('wartet es weiter' if stecker(e) else 'startet es')})
             neu[i] = {k: v for k, v in neu[i].items() if k != 'ab'}
     return a, neu
+
+
+def _unbereit_text(e: dict[str, Any], jetzt: float, tz: Any = None) -> str:
+    g = _ts((e.get('einmal') or {}).get('geplant'))
+    return ('Vielleicht hat es sich ausgeschaltet, dann kann die App es nicht starten. Bitte %s noch einmal Programm und Fernstart einschalten und die T\u00fcr schlie\u00dfen '
+            'oder es gleich selbst starten.' % ('kurz vor %s' % zeit_text(g, jetzt, tz) if g and g > jetzt + 1800 else 'jetzt'))
 
 
 def _vorbei(e: dict[str, Any], seit: Any) -> bool:
@@ -109,6 +134,10 @@ def _gerade_gestartet(e: dict[str, Any], jetzt: float) -> bool:
     a, m = e.get('anmeldung'), e.get('einmal')
     st = _ts(m.get('start')) if isinstance(m, dict) and m.get('phase') == 'laeuft' else None
     return isinstance(a, dict) and a.get('von') == 'erkannt' and _ts(a.get('seit')) is not None and e.get('scharf') is True and st is not None and 0 <= jetzt - st < WARTE_S
+
+
+def stecker(e: Any) -> bool:
+    return isinstance(e, dict) and e.get('modus') == 'start_planen'
 
 
 def _name(e: dict[str, Any], i: str) -> str:
@@ -177,7 +206,7 @@ class StartMelder:
                         self._wieder[x['id']] = _jetzt() + WARTE_S
                 elif x['art'] == 'weg':
                     await self._weg(x['id'])
-                elif x['art'] == 'popup':
+                elif x['art'] in ('popup', 'unbereit', 'ohne_lauf'):
                     await self._senden(x['id'], x['titel'], x['text'], notiz=True)
             if neu != self.merk:
                 self.merk = neu
@@ -198,7 +227,8 @@ class StartMelder:
         tag = 'energiesteuerung_start_%s' % i
         daten: dict[str, Any] = {'tag': tag}
         if seit:
-            daten['actions'] = [{'action': knopf(i, seit), 'title': 'Nicht starten'}]
+            st = stecker(self._liste().get(i))
+            daten['actions'] = [{'action': knopf(i, seit), 'title': 'Jetzt starten' if st else 'Nicht starten'}]
         zl, gut = self._ziele(), 0
         for n in zl:
             try:
@@ -208,7 +238,7 @@ class StartMelder:
                 _prot('START_MELDUNG %s nicht zugestellt: %s' % (n, type(x).__name__))
         if notiz or not zl:   # immer dazu: ob ein Handy sie wirklich zeigt, erfaehrt Home Assistant nicht
             await self.hass.services.async_call('persistent_notification', 'create', {'notification_id': tag, 'title': titel, 'message': txt + (
-                '. Soll es nicht starten, bitte im Ger\u00e4t auf \u201eabmelden\u201c dr\u00fccken.' if seit else '')}, blocking=True)
+                ('. Soll es sofort laufen, bitte im Ger\u00e4t auf \u201eabmelden\u201c dr\u00fccken.' if st else '. Soll es nicht starten, bitte im Ger\u00e4t auf \u201eabmelden\u201c dr\u00fccken.') if seit else '')}, blocking=True)
         _prot('START_MELDUNG %s: %s (%d von %d Handys)' % (i, txt, gut, len(zl)))
         return bool(gut or not self._gewaehlt())
 
@@ -248,9 +278,9 @@ class StartMelder:
             self.merk = dict(self.merk, **{i: {'seit': seit, 'offen': False, 'ab': _jetzt()}})
             await self.store.async_save(self.merk)
             await self._notiz_weg(i)
-            await self._senden(i, _name(e, i), 'Startet nicht mehr von allein.')
+            await self._senden(i, _name(e, i), 'Strom ist an. L\u00e4uft sie nicht, bitte am Ger\u00e4t noch einmal starten.' if stecker(e) else 'Startet nicht mehr von allein.')
         else:
-            await self._senden(i, _name(e, i), 'Das hat nicht geklappt (%s). Bitte noch einmal dr\u00fccken oder die T\u00fcr \u00f6ffnen, dann startet es nicht.' % (gr or 'keine Antwort'), seit)
+            await self._senden(i, _name(e, i), 'Das hat nicht geklappt (%s). Bitte noch einmal dr\u00fccken %s.' % (gr or 'keine Antwort', 'oder unter Ger\u00e4te auf \u201eabmelden\u201c tippen' if stecker(e) else 'oder die T\u00fcr \u00f6ffnen, dann startet es nicht'), seit)
 
 
 def _prot(t: str) -> None:

@@ -190,7 +190,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity, DataUpda
 
 from . import rekonf as _rekonf   # REKONF_V1: nur rolle_gueltig und merken (der Rechenkern bleibt ungeladen)
 
-VERSION = 'GESICHT_V34'   # V34 (Paket 44, 23.12.2026): STELLT_ECHT_V1: was die App gerade in der Hand hat. V33 (Paket 43, 22.12.2026): stellt, baender (lesend), lernen_ausnahme (nur Admin). V32 (ERSTKONTAKT_V1, PROGNOSE_WAHL_V1, 22.12.2026): anlage_da (hat die App schon eine Anlage?), prognose_holen je Quelle. V31 (BOERSE_APP_V1, 22.12.2026): boerse_holen. V30 (Paket 41): standort_holen nennt ohne_motor, wenn keine Adresse eingerichtet ist. V29 (HAUSBILD Schritt 1): ANZEIGE_APP_V1 -- das Anzeige-Modell kommt von der App (GET /api/v1/anzeige), die gelieferte Datei ist nur noch der Rueckfall. V28 (Paket 39): SCHALT_TEST_ANZEIGE_V1 -- schalt_test_holen (GET, nur lesend). V27 (Paket 29): AKKU_SCHUTZ_V1 mit Abfrage (Hausakku ueber HA), WP_SCHUTZ_V1 (WP ueber Hersteller-Integration) . V26: V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
+VERSION = 'GESICHT_V36'   # V36 (Paket 45, 23.12.2026): STELLT_MERK_V1: startet Home Assistant neu, waehrend die App schweigt, gehen Akku, Waermepumpe, Thermostat und Schalter aus dem Merk-Stand zurueck; nicht Erreichbares alle fuenf Minuten wieder. V35 (Paket 45, 23.12.2026): KOSTEN_V1: Tageskosten mit und ohne Steuerung. V34 (Paket 44, 23.12.2026): STELLT_ECHT_V1: was die App gerade in der Hand hat. V33 (Paket 43, 22.12.2026): stellt, baender (lesend), lernen_ausnahme (nur Admin). V32 (ERSTKONTAKT_V1, PROGNOSE_WAHL_V1, 22.12.2026): anlage_da (hat die App schon eine Anlage?), prognose_holen je Quelle. V31 (BOERSE_APP_V1, 22.12.2026): boerse_holen. V30 (Paket 41): standort_holen nennt ohne_motor, wenn keine Adresse eingerichtet ist. V29 (HAUSBILD Schritt 1): ANZEIGE_APP_V1 -- das Anzeige-Modell kommt von der App (GET /api/v1/anzeige), die gelieferte Datei ist nur noch der Rueckfall. V28 (Paket 39): SCHALT_TEST_ANZEIGE_V1 -- schalt_test_holen (GET, nur lesend). V27 (Paket 29): AKKU_SCHUTZ_V1 mit Abfrage (Hausakku ueber HA), WP_SCHUTZ_V1 (WP ueber Hersteller-Integration) . V26: V26 HAUSHALT_START_V1 SOFORT_V1 (Paket HAUSHALT_START): Knoepfe Anmelden/Abmelden auch fuer modus fernstart, dritter Knopf "<Name> jetzt starten" (Anmeldung mit Frist in 3 min). V25 V25 RAHMEN_WAECHTER_V1 (nach Paket 23): schweigt die App 5 min oder steht der Kanal des Stellwegs evcc_rahmen, setzt die Integration residualPower/prioritySoc in evcc vom noch stehenden eigenen Wert auf den Wert des Menschen zurueck (neunte Ausnahme rahmen_zurueck). V24 BETRIEBSART_V1 (Paket 24, 1.26.0): Schutz Motor schweigt stellt ein Geraet mit Betriebsarten auf die Normal-Betriebsart (basis), nur wenn noch die von der App gestellte steht. WAERME_WAECHTER_V1: schweigt die App 5 min oder steht der Kanal des evcc-Stellwegs, stellt die Integration den Waerme-Ladepunkt in evcc einmal von unserem now auf off (achte Ausnahme waerme_aus). V23 IPROTOKOLL_V1 (Paket 19, 1.19.0): jeder POST an den Motor eine Zeile im Protokoll der Integration (Pfad, was, HTTP-Status, Grund; nie ein Wert). V22 REGISTRY_PUTZ_V1 (Paket 17): Entities je Geraet ohne Geraet im Zustand des Motors gehen aus der Registry (Karenz 10 min, nach eigenem Entfernen sofort). V21 SCHLUESSEL_APP_V1 (Paket 14): meldet die App unter der Adresse des Hauptmotors einen eigenen Schluessel (Discovery, Feld schluessel), gilt er und steht in .motor_schluessel; ohne Feld wie V20. V20 MOTOR_PFADE_V1 NORMAL_AN_V1 ANMELDEN_V1 (Paket 13): vier Motor-Pfade mehr (Standort, Schalt-Test, Anmeldung, Selbsttest), Schutz stellt Geraete mit normal an auf an, Knoepfe Anmelden/Abmelden. V19 SATZ_ANZEIGE_V1 (Paket 11): formel, probe, satz am Sensor je Geraet (durchgereicht). V18 PROFIL_MERK_V1 (Paket 9): Schutz-Kandidaten im HA-Store, nach einem HA-Start ohne Motor-Antwort aus dem gemerkten Stand. V17 PROFIL_SCHUTZ_V1 (Bau 1b): halten.aus des Profils (WP) ohne App, alle 5 min, nie ein. V16 GERAETE_GESICHT_V1 (Bau 1): Sensor je Geraet aus zustand.geraete, Schutz Motor schweigt auch fuer Geraete (nur eigene Werte, Hand bleibt). V15 PLAN_MOTOR_V1 (e5512b): motor.json plan -> Plan und Lernzustand von diesem Motor. V14 STELLER_STAND_V1 (e4712a): Attribut steller_stand am Sensor Motor schweigt -- Schutz-Stand je Steller-Motor. V13 STELLER_MOTOR_V1 (e4512b): motor.json steller -> zweiter Motor je Stellweg. V12 STELLER_AUSSEN_V1 (e4412c): Waechter stellt nur, was sein Motor zuletzt selbst stellte (stellt_hier). V11 WP_ANHALTEN_V1 (e3412c): Feld bereich an not_aus/not_aus_aufheben, Knopf und binary_sensor der Waermepumpe. V10 REKONF_V1 (e3312b): energiesteuerung/aendern_vormerken (nur Admin, nur im Speicher). V9 SCHUTZ_AUSSEN_V1 + LERNZUSTAND_V1 (e3212c). V8 SCHUTZ_V1 (e3212a): Schreibweg an den Motor (Not-Aus, nach Plan an/aus). V7 KARTE_V1 (e2612a): frontend/karte.js als Modul fuer alle Dashboards (custom:energiesteuerung-karte)
 DOMAIN = 'energiesteuerung'
 PROFIL_STORE = DOMAIN + '.profil_schutz'   # PROFIL_MERK_V1: /config/.storage/energiesteuerung.profil_schutz
 PROFIL_STORE_FASSUNG = 1
@@ -226,6 +226,7 @@ PFAD_PROBE = '/api/v1/probe'                # POST {stellweg, dauer_min, von} | 
 PFAD_UEBERNEHMEN = '/api/v1/uebernehmen'    # UEBERNAHME_APP_V1 (1.20.0): POST {aktion zeigen|uebernehmen|verwerfen, entwurf?, von} (nur Admin, Optionen)
 PFAD_ZUGANG = '/api/v1/zugang'              # ZUGANG_APP_V1 (20d): POST {aktion zeigen|setzen|loeschen, name?, wert?, von} (nur Admin, Optionen; nie ein Wert im Protokoll)
 PFAD_BAENDER = '/api/v1/baender'   # BAENDER_V1: GET lesend, ohne Schluessel; nie in PFADE_NEU
+PFAD_KOSTEN = '/api/v1/kosten'   # KOSTEN_V1: GET lesend, ohne Schluessel; nie in PFADE_NEU
 PFAD_STELLT = '/api/v1/stellt'   # STELLJOURNAL_V1: GET lesend, ohne Schluessel -- was die App in den letzten Tagen gestellt hat; nie in PFADE_NEU
 PFAD_SCHALT_TEST = '/api/v1/schalt_test'     # SCHALT_TEST_ANZEIGE_V1 (Paket 39): GET lesend, ohne Schluessel -- was ein Schalt-Test gerade tut; nie in PFADE_NEU
 PFADE_NEU = (PFAD_STANDORT, PFAD_STELLWEG_TEST, PFAD_ANMELDUNG, PFAD_PROBE, PFAD_UEBERNEHMEN, PFAD_ZUGANG, '/api/v1/lernen')   # LERNKARTE_V1: POST = einen Tag oder ein Geraet vom Lernen ausnehmen
@@ -267,6 +268,7 @@ DETAIL_DATEI = ('energiesteuerung', 'detail.json')   # DETAIL_V1: Standort-Daten
 DETAIL_JS = 'detail.js'
 BAENDER_JS = 'baender.js'   # BAENDER_V1: je Geraet ein Zeitband (Rueckschau, jetzt, Vorschau)
 LERNEN_JS = 'lernen.js'   # LERNKARTE_V1: "Was die App gelernt hat"
+KOSTEN_JS = 'kosten.js'   # KOSTEN_V1: "Was der Strom gekostet hat"
 STELLT_JS = 'stellt.js'   # STELLJOURNAL_V1: Liste "Was die App geregelt hat" und "Zuletzt gestellt"
 DETAIL_VERSION = 'DETAIL_V1'
 DETAIL_MAX_BYTES = 2 * 1024 * 1024
@@ -947,6 +949,23 @@ async def baender_holen(hass: HomeAssistant) -> dict[str, Any]:
     return {'ok': True, 'lage': d['lage'], 'plan': d.get('plan'), 'zeilen': d['zeilen'], 'stand': d.get('stand')}
 
 
+async def kosten_holen(hass: HomeAssistant) -> dict[str, Any]:
+    """KOSTEN_V1: GET /api/v1/kosten des Hauptmotors (nur lesend) -> {ok: True, tage, summe, vergleich, ... (basis/nutzen.py anzeige)} oder {ok: False, grund, alt: kennt
+    die App den Pfad nicht (404)}. Wirft nie."""
+    k = _geladen(hass)
+    if k is None or not k.adresse:
+        return {'ok': False, 'grund': 'Motor nicht eingerichtet', 'alt': False}
+    try:
+        d = await motor_holen(async_get_clientsession(hass), k.adresse, PFAD_KOSTEN)
+    except UpdateFailed as x:
+        return {'ok': False, 'grund': str(x)[:200], 'alt': 'HTTP 404' in str(x)}
+    except Exception as x:   # noqa: BLE001
+        return {'ok': False, 'grund': 'Motor antwortet nicht (%s)' % type(x).__name__, 'alt': False}
+    if d.get('fehler') or not isinstance(d.get('tage'), list):
+        return {'ok': False, 'grund': 'Die App kann die Stromkosten gerade nicht lesen', 'alt': False}
+    return dict({n: d.get(n) for n in ('tage', 'summe', 'vergleich', 'noch', 'fehlt', 'luecken', 'verg_ct', 'verg_ang', 'min_pct', 'null', 'grund')}, ok=True)
+
+
 def steller_betrifft(pfad: str, body: dict[str, Any], wege: list[str]) -> bool:
     """STELLER_MOTOR_V1: betrifft der Befehl einen Steller dieser Stellwege? Akku-Not-Aus und sein Aufheben immer, nach Plan nur den Stellweg, WP nie."""
     if pfad in (PFAD_NOT_AUS, PFAD_NOT_AUS_AUFHEBEN):
@@ -1089,7 +1108,7 @@ async def _seite(hass: HomeAssistant, entry: ConfigEntry) -> None:
 def _teile_md5() -> dict[str, str | None]:
     """md5-8 je Teil der Seite (Cache-Bust); fehlt ein Teil, None -- die Seite zeigt dann an seiner Stelle einen Satz."""
     out: dict[str, str | None] = {}
-    for n in (BILD_DATEI, ZEIT_DATEI, DETAIL_JS, STELLT_JS, BAENDER_JS, LERNEN_JS):
+    for n in (BILD_DATEI, ZEIT_DATEI, DETAIL_JS, STELLT_JS, BAENDER_JS, LERNEN_JS, KOSTEN_JS):
         p = os.path.join(ORDNER_JS, n)
         out[n] = _md5_8(p) if os.path.isfile(p) else None
     return out
@@ -1673,7 +1692,9 @@ AKKU_FRAGE = '&akku=AKKU_SCHUTZ_V1'   # AKKU_WAECHTER_V1: so sieht der Motor (wa
 WP_SCHUTZ = True   # WP_SCHUTZ_V1 (WP_HA_V1, Paket 29): die Waermepumpe ueber Griffe -- wie der Akku je Entity zurueck auf ihren Grundwert, dazu die Soll-Temperatur
 # an climate/water_heater (Attribut temperature, Dienst set_temperature). Rueckweg: sed -i 's/^WP_SCHUTZ = True/WP_SCHUTZ = False/' gesicht.py -- dann bleibt eine
 # Soll-Temperatur ohne Schutz (Satz ohne Grundwert) und die Abfrage meldet den Schutz nicht (die App hebt dann nie an).
-WP_FRAGE = '&wp=WP_SCHUTZ_V1'   # WP_WAECHTER_V1: so sieht der Motor (waechter.json wp), dass dieser Schutz laeuft -- erst dann hebt basis/wp_ha.py an
+WP_FRAGE = '&wp=WP_SCHUTZ_V1&modus=MODUS_SCHUTZ_V1'   # WP_WAECHTER_V1: so sieht der Motor (waechter.json wp), dass dieser Schutz laeuft -- erst dann hebt basis/wp_ha.py an
+GERAET_MODUS = {'climate': ('set_hvac_mode', 'hvac_mode'), 'water_heater': ('set_operation_mode', 'operation_mode')}   # MODUS_SCHUTZ_V1 (GRIFF_MODUS_V1, 22.12.2026): die Betriebsart (Schluessel <entity>@modus), z. B. eine ausgeschaltete Waermepumpe
+GERAET_KNOPF = ('button', 'input_button')   # KNOPF_V1: uebernimmt die zurueckgestellten Zahlen (Sofar ueber SolaX-Modbus)
 GERAET_SOLL = ('climate', 'water_heater')   # WP_SCHUTZ_V1: Soll-Temperatur als Zahl (feld temperature)
 
 
@@ -1738,6 +1759,14 @@ def geraete_ziele(d: Any, juengst: Any = None, nur: Any = None) -> tuple[list[di
         satz = ''
         ab_ = e.get('basis') if AKKU_SCHUTZ and isinstance(e.get('basis'), dict) else None   # AKKU_SCHUTZ_V1: Hausakku -- Grundwert je Entity
         for eid, wert in sorted(gst.items(), key=lambda x: str(x[0])):
+            if ab_ is not None and WP_SCHUTZ and isinstance(eid, str) and eid.endswith('@modus'):   # MODUS_SCHUTZ_V1
+                ent, b_ = eid[:-6], ab_.get(eid)
+                m_ = GERAET_MODUS.get(ent.split('.')[0]) if GERAET_ENTITY.fullmatch(ent) else None
+                if m_ is None or not isinstance(b_, str) or not b_ or not isinstance(wert, str) or not wert:
+                    satz = GERAET_T_OHNE_BASIS % name
+                elif wert != b_:
+                    eigen.append({'geraet': name, 'id': i, 'entity': ent, 'domain': ent.split('.')[0], 'dienst': m_[0], 'feld': m_[1], 'soll': b_, 'wenn': wert})
+                continue
             dom = eid.split('.')[0] if isinstance(eid, str) and GERAET_ENTITY.fullmatch(eid) else None
             if ab_ is not None:   # AKKU_SCHUTZ_V1: jede noch stehende eigene Entity auf ihren Grundwert (Schalter an oder aus, Zahl, Auswahl)
                 z_ = akku_ziel(dom, ab_.get(eid), wert)
@@ -1745,7 +1774,8 @@ def geraete_ziele(d: Any, juengst: Any = None, nur: Any = None) -> tuple[list[di
                     satz = GERAET_T_OHNE_BASIS % name
                     continue
                 if z_:
-                    eigen.append(dict(z_, geraet=name, id=i, entity=eid, domain=dom))
+                    fo_ = e.get('folgt')   # WP_LEISTUNG_V1: die vorgegebene Leistung der Waermepumpe folgt jede Minute -- von jedem Wert zurueck
+                    eigen.append(dict(z_, geraet=name, id=i, entity=eid, domain=dom, **({'jeder': True} if isinstance(fo_, list) and eid in fo_ else {})))
                 continue
             if dom in GERAET_SCHALTER and NORMAL_AN and e.get('normal') == 'an':   # NORMAL_AN_V1: zurueck heisst an, nie aus
                 if str(wert).lower() == 'off':
@@ -1769,6 +1799,15 @@ def geraete_ziele(d: Any, juengst: Any = None, nur: Any = None) -> tuple[list[di
             else:
                 satz = GERAET_T_ART % name
                 break
+        steht = e.get('steht') if isinstance(e.get('steht'), dict) else {}
+        for z_ in eigen:   # STELLT_MERK_V1: unser Dienst ging hier schon durch -- noch einmal nur, wenn seitdem niemand etwas geaendert hat
+            k_ = '%s|%s' % (z_['entity'], z_.get('feld'))
+            if k_ in steht:
+                z_['wenn'] = steht[k_]
+                z_.pop('jeder', None)
+        if ab_ is not None and any(z_.get('feld') == 'value' for z_ in eigen):   # KNOPF_V1: zuletzt uebernehmen
+            eigen += [{'geraet': name, 'id': i, 'entity': k_, 'domain': k_.split('.')[0], 'dienst': 'press', 'feld': None, 'soll': None, 'wenn': None}
+                      for k_ in (e.get('knopf') if isinstance(e.get('knopf'), list) else []) if isinstance(k_, str) and GERAET_ENTITY.fullmatch(k_) and k_.split('.')[0] in GERAET_KNOPF]
         if satz:
             saetze.append(satz)
             if ab_ is not None:   # AKKU_SCHUTZ_V1: der Rest des Hausakkus geht trotzdem zurueck
@@ -1795,9 +1834,9 @@ def geraete_saetze(ziele: list[dict[str, Any]], erg: list[dict[str, Any]]) -> li
         elif 'hand' in wie:
             aus.append(GERAET_T_TEIL % name if 'gestellt' in wie else GERAET_T_HAND % name)
         else:
-            zahl = [z for z, _e in paare if z.get('feld') is not None]
+            zahl = sorted((z for z, _e in paare if z.get('feld') is not None), key=lambda z: isinstance(z.get('soll'), str))   # eine Zahl vor einem Wort
             an = [z for z, _e in paare if z.get('dienst') == 'turn_on']   # NORMAL_AN_V1
-            aus.append(GERAET_T_GRUND % (name, '%g' % zahl[0]['soll']) if zahl else (GERAET_T_AN % name if an else GERAET_T_AUS % name))
+            aus.append(GERAET_T_GRUND % (name, zahl[0]['soll'] if isinstance(zahl[0]['soll'], str) else '%g' % zahl[0]['soll']) if zahl else (GERAET_T_AN % name if an else GERAET_T_AUS % name))
     return aus
 # ---- GERAETE_GESICHT_V1 Ende rein ----------------------------------------------------------------------------------------------------------------
 
@@ -2050,9 +2089,11 @@ def profil_geladen(x: Any) -> dict[str, Any]:
     jede andere Form -> leer (dann schuetzt nach einem HA-Start nichts aus dem Merk-Stand -- wie V17). Rein, wirft nie."""
     g = x.get('geraete') if isinstance(x, dict) else None
     if not isinstance(g, dict) or not all(isinstance(e, dict) and set(e) <= set(PROFIL_MERK_FELDER) for e in g.values()):
-        return {'geraete': {}}
+        g = {}
     k = profil_kandidaten({'geraete': g})
-    return {'geraete': dict(g)} if len(k) == len(g) else {'geraete': {}}
+    ev, st = evcc_geladen(x), geraete_geladen(x)   # EVCC_MERK_V1, STELLT_MERK_V1: ein kaputter Teil nimmt den anderen nicht mit
+    fe = fertig_merk(fertig_geladen(x))
+    return dict({'geraete': dict(g) if len(k) == len(g) else {}}, **({'evcc': ev} if ev else {}), **({'stellt': st} if st else {}), **({'stellt_fertig': fe} if fe else {}))
 
 
 def profil_quelle(data: Any, gemerkt: Any) -> tuple[dict[str, Any], bool]:
@@ -2061,10 +2102,150 @@ def profil_quelle(data: Any, gemerkt: Any) -> tuple[dict[str, Any], bool]:
     if isinstance(data, dict):
         return data, False
     return profil_geladen(gemerkt), True
+# EVCC_MERK_V1 (22.12.2026, BAU_65 Grenzen): schwieg die App und startete dann Home Assistant neu, wusste der Waechter nicht mehr, was die App in evcc gestellt hatte: ein "Schnell" am
+# Waerme-Ladepunkt lief weiter, und der Rahmen blieb stehen. Im selben Merk-Stand liegt jetzt, was der Waechter dafuer braucht, dazu fertig (evcc stand schon richtig, oder der Mensch
+# fuehrt): auch ueber einen Neustart wird ein Lauf nur einmal zurueckgenommen. Nur am Hauptmotor. Aeltere Fassungen lesen das Feld nicht. Rueckweg: EVCC_MERK = False.
+EVCC_MERK = True
+EVCC_MERK_S = 24 * 3600
+EVCC_MERK_FELDER = {'evcc_waerme': ('url', 'nr', 'wir', 'seit'), 'evcc_rahmen': ('url', 'wir', 'seit')}
+
+
+def evcc_merk(d: Any, waerme: Any, rahmen: Any) -> dict[str, Any]:
+    """EVCC_MERK_V1: zustand und die beiden Laeufe des Waechters -> {evcc_waerme|evcc_rahmen: {stellweg: {EVCC_MERK_FELDER, fertig}}}, nur wo die App etwas gestellt hat. Rein."""
+    out: dict[str, Any] = {}
+    for feld, stand in (('evcc_waerme', waerme), ('evcc_rahmen', rahmen)):
+        q = d.get(feld) if EVCC_MERK and isinstance(d, dict) else None
+        for sw, e in (q.items() if isinstance(q, dict) else ()):
+            if not isinstance(e, dict) or 'wir' not in e or e['wir'] is False:
+                continue
+            s = (stand or {}).get(sw)
+            n = {k: e[k] for k in EVCC_MERK_FELDER[feld] if k in e}
+            if isinstance(s, dict) and s.get('fertig') is True and s.get('k') == [sw, e.get('seit')]:
+                n['fertig'] = True
+            out.setdefault(feld, {})[sw] = n
+    return out
+
+
+def evcc_geladen(x: Any) -> dict[str, Any]:
+    """EVCC_MERK_V1: gelesener Merk-Stand -> sein Teil evcc; jede andere Form -> leer (Adresse und Werte prueft vor jedem Senden waerme_ziele bzw. rahmen_ziele). Rein, wirft nie."""
+    ev = x.get('evcc') if EVCC_MERK and isinstance(x, dict) else None
+    ok = isinstance(ev, dict) and all(f in EVCC_MERK_FELDER and isinstance(q, dict) and all(
+        isinstance(sw, str) and isinstance(e, dict) and 'wir' in e and set(e) <= set(EVCC_MERK_FELDER[f]) | {'fertig'} for sw, e in q.items()) for f, q in ev.items())
+    return dict(ev) if ok else {}
+
+
+def evcc_quelle(data: Any, gemerkt: Any, jetzt: float) -> Any:
+    """EVCC_MERK_V1: der letzte gute Zustand des Motors gewinnt; ohne ihn (seit dem HA-Start nie eine gute Antwort) der gemerkte Teil. Ein gemerktes "Schnell" am
+    Waerme-Ladepunkt gilt hoechstens EVCC_MERK_S ab seinem Beginn: lag Home Assistant laenger still, kann es laengst das eines Menschen sein (beim Rahmen entscheidet der Wertvergleich). Rein."""
+    if isinstance(data, dict):
+        return data
+    ev = evcc_geladen(gemerkt)
+    w = {sw: e for sw, e in (ev.get('evcc_waerme') or {}).items() if isinstance(e.get('seit'), (int, float)) and 0 <= jetzt - e['seit'] <= EVCC_MERK_S}
+    return dict({f: q for f, q in ev.items() if f != 'evcc_waerme'}, **({'evcc_waerme': w} if w else {}))
+
+
+def evcc_stand(gemerkt: Any, feld: str) -> dict[str, Any]:
+    """EVCC_MERK_V1: die vor dem Neustart fertigen Laeufe -> Anfangsstand fuer waerme_faellig bzw. rahmen_faellig. Rein."""
+    return {sw: {'k': [sw, e.get('seit')], 'fertig': True, 't': None} for sw, e in (evcc_geladen(gemerkt).get(feld) or {}).items() if e.get('fertig') is True}
+# STELLT_MERK_V1 (23.12.2026, Zweitpruefer Paket 45 B1): schwieg die App und startete dann Home Assistant neu, blieb stehen, was sie an Akku, Waermepumpe, Thermostat oder Schalter gestellt
+# hatte. Im selben Merk-Stand liegt jetzt je Geraet, was geraete_ziele dafuer braucht. Dazu: was beim Zurueckstellen nicht erreichbar war, kommt alle PROFIL_TAKT_S wieder dran, bis es
+# sitzt; was erledigt ist (gestellt, stand schon, der Mensch fuehrt), nie wieder -- auch nicht nach einem Neustart. Aeltere Fassungen lesen das Feld nicht. Rueckweg: STELLT_MERK = False.
+STELLT_MERK = True
+STELLT_MERK_FELDER = ('id', 'name', 'stellt_hier', 'basis', 'folgt', 'knopf', 'normal', 'art', 'steht')   # steht: {entity|feld: was nach unserem Dienst dort stand}
+STELLT_MODUS = ('hvac_mode', 'operation_mode')
+
+
+def geraete_merk(d: Any, gemerkt: Any) -> dict[str, Any]:
+    """STELLT_MERK_V1: zustand -> {stellweg: {STELLT_MERK_FELDER}} der Geraete, an denen Werte der App stehen (ohne Schrittfolge: die merkt profil_merk). Ein Wert, der jede Minute folgt
+    und von jedem Stand zurueckgeht, behaelt den zuerst gemerkten -- sonst schriebe er den Speicher jede Minute neu. Rein, wirft nie."""
+    out: dict[str, Any] = {}
+    alt = geraete_geladen(gemerkt)
+    for e in (geraete_liste(d)[0] or {}).values() if STELLT_MERK else ():
+        sh, sw, b = e.get('stellt_hier'), e['stellweg'], e.get('basis')
+        if e.get('profil') or not isinstance(sh, dict) or not sh or not isinstance(sw, str):
+            continue
+        a = alt.get(sw) or {}
+        ash = a.get('stellt_hier') if a.get('id') == e.get('id') else None
+        fo = e.get('folgt') if isinstance(e.get('folgt'), list) else []
+        w = {k: (ash[k] if (k in fo or e.get('art') == 'leistung') and isinstance(ash, dict) and k in ash and ash[k] != (b.get(k) if isinstance(b, dict) else b) else v) for k, v in sh.items()}
+        out[sw] = dict({k: e[k] for k in STELLT_MERK_FELDER if k in e}, stellt_hier=w)
+    return out
+
+
+def geraete_geladen(x: Any) -> dict[str, Any]:
+    """STELLT_MERK_V1: gelesener Merk-Stand -> sein Teil stellt; jede andere Form -> leer (Ziele und Dienste prueft geraete_ziele bzw. geraete_stellen). Rein, wirft nie."""
+    st = x.get('stellt') if STELLT_MERK and isinstance(x, dict) else None
+    ok = isinstance(st, dict) and all(isinstance(e, dict) and set(e) <= set(STELLT_MERK_FELDER) and isinstance(e.get('stellt_hier'), dict) for e in st.values())
+    return dict(st) if ok else {}
+
+
+def geraete_quelle(data: Any, gemerkt: Any, fertig: Any, steht: Any = None) -> Any:
+    """STELLT_MERK_V1: der letzte gute Zustand des Motors, ohne ihn (seit dem HA-Start nie eine gute Antwort) der gemerkte -- ohne die Werte, die in diesem Ausfall schon erledigt sind
+    (fertig: {id: {(entity, feld)}}). steht {id: {entity|feld: wert}}: dort ging unser Dienst schon durch; weiter nur, solange noch steht, was danach dort stand. Rein."""
+    d = data if isinstance(data, dict) else {'geraete': geraete_geladen(gemerkt)}
+    if not STELLT_MERK or not (fertig or steht) or not isinstance(d.get('geraete'), dict):
+        return d
+    aus = {}
+    for sw, e in d['geraete'].items():
+        i = e.get('id') if isinstance(e, dict) and isinstance(e.get('id'), str) else None
+        F, S = (fertig or {}).get(i), (steht or {}).get(i)
+        if S:
+            e = dict(e, steht=dict(e.get('steht') or {}, **S))
+        if F and isinstance(e.get('stellt_hier'), dict):
+            je = isinstance(e.get('basis'), dict)   # Hausakku, Waermepumpe: eine Entity kann zwei Werte tragen (Soll-Temperatur und @modus)
+            weg = {(n + '@modus' if je and f in STELLT_MODUS else n) for n, f in F}
+            e = dict(e, stellt_hier={k: v for k, v in e['stellt_hier'].items() if k not in weg})
+        aus[sw] = e
+    return dict(d, geraete=aus)
+
+
+def geraete_fertig(fertig: dict[str, set[Any]], ziele: list[dict[str, Any]], erg: list[dict[str, Any]]) -> bool:
+    """STELLT_MERK_V1: traegt die erledigten Ziele in fertig ein -> alles erledigt? Ging der Knopf eines Geraets nicht, bleiben seine Zahlen offen (er uebernimmt sie) --
+    ausser der Mensch fuehrt sie. Rein bis auf fertig."""
+    ohne = {z.get('id') for z, e in zip(ziele, erg) if z.get('dienst') == 'press' and e.get('wie') == 'fehler'}
+    for z, e in zip(ziele, erg):
+        if e.get('wie') != 'fehler' and z.get('dienst') != 'press' and not (z.get('id') in ohne and z.get('feld') == 'value' and e.get('wie') != 'hand'):
+            fertig.setdefault(z['id'], set()).add((z['entity'], z.get('feld')))
+    return all(e.get('wie') != 'fehler' for e in erg)
+
+
+def geraet_da(st: Any) -> bool:
+    """STELLT_MERK_V1: meldet die Entity gerade einen Wert? Rein."""
+    return st is not None and st.state not in ('unavailable', 'unknown')
+
+
+def geraete_steht(steht: dict[str, dict[str, Any]], ziele: list[dict[str, Any]], erg: list[dict[str, Any]]) -> None:
+    """STELLT_MERK_V1: merkt je Ziel, was nach unserem Dienst dort stand (rundet das Geraet oder meldet es spaet, gilt das Ziel als offen). Rein bis auf steht."""
+    for z, e in zip(ziele, erg):
+        if e.get('steht') is not None:
+            steht.setdefault(z['id'], {})['%s|%s' % (z['entity'], z.get('feld'))] = e['steht']
+
+
+def fertig_geladen(x: Any) -> dict[str, set[Any]]:
+    """STELLT_MERK_V1: aus dem gelesenen Merk-Stand, was schon erledigt war: {id: {(entity, feld)}}; jede andere Form -> leer. Rein, wirft nie."""
+    f = x.get('stellt_fertig') if STELLT_MERK and isinstance(x, dict) else None
+    ok = isinstance(f, dict) and all(isinstance(i, str) and isinstance(L, list) and all(
+        isinstance(p, (list, tuple)) and len(p) == 2 and isinstance(p[0], str) and (p[1] is None or isinstance(p[1], str)) for p in L) for i, L in f.items())
+    return {i: {(p[0], p[1]) for p in L} for i, L in f.items() if L} if ok else {}
+
+
+def fertig_merk(fertig: dict[str, set[Any]]) -> dict[str, Any]:
+    """STELLT_MERK_V1: fertig -> die Form im Merk-Stand (sortiert, damit nur eine Aenderung schreibt). Rein."""
+    return {i: sorted(([n, f] for n, f in F), key=str) for i, F in sorted(fertig.items()) if F}
+
+
+def geraete_dazu(alt: Any, ziele: list[dict[str, Any]], erg: list[dict[str, Any]]) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """STELLT_MERK_V1: die Paare (Ziel, Ergebnis) des Ausfalls, ein neuer Versuch ersetzt seinen alten. Rein."""
+    def k(z: dict[str, Any]) -> tuple[Any, ...]:
+        return z.get('id'), z.get('entity'), z.get('dienst')
+    neu = {k(z): (z, e) for z, e in zip(ziele, erg)}
+    return [neu.pop(k(p[0]), p) for p in alt] + list(neu.values())
 # ---- PROFIL_SCHUTZ_V1 Ende rein ------------------------------------------------------------------------------------------------------------------
 GERAET_DIENSTE = (('switch', 'turn_off'), ('input_boolean', 'turn_off'), ('number', 'set_value'), ('input_number', 'set_value'),
                   ('select', 'select_option'), ('input_select', 'select_option'), ('water_heater', 'set_operation_mode'))   # GERAETE_GESICHT_V1: die einzigen Dienste fuer Geraete (V24 BETRIEBSART_V1: Auswahl auf die Normal-Betriebsart)
 GERAET_DIENSTE_SOLL = (('climate', 'set_temperature'), ('water_heater', 'set_temperature'))   # WP_SCHUTZ_V1: nur mit feld temperature (Ziel aus akku_ziel)
+GERAET_DIENSTE_MODUS = (('climate', 'set_hvac_mode', 'hvac_mode'),)   # MODUS_SCHUTZ_V1 (water_heater.set_operation_mode steht oben)
+GERAET_DIENSTE_KNOPF = (('button', 'press'), ('input_button', 'press'))   # KNOPF_V1
 GERAET_DIENSTE_AN = (('switch', 'turn_on'), ('input_boolean', 'turn_on'))   # NORMAL_AN_V1: nur fuer ein Geraet mit normal an (Ziel aus geraete_ziele)
 
 
@@ -2078,28 +2259,32 @@ def _katalog_lesen() -> dict[str, Any]:
         return {}
 
 
-async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> list[dict[str, Any]]:
+async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]], weiter: Any = None) -> list[dict[str, Any]]:
     """GERAETE_GESICHT_V1: die zweite Stelle mit HA-Diensten -- nur die vier Dienste der Geraete, nur fuer die reinen Ziele oben; unmittelbar vor dem Dienst
     gelesen: steht schon der Grundzustand -> nichts (schon); ist der Wert nicht mehr der zuletzt von der App gestellte -> nichts (hand); danach
-    zuruecklesen (bis 10 s). -> [{geraet, entity, soll, ist, ok, wie}] mit wie gestellt | schon | hand | fehler."""
+    zuruecklesen (bis 10 s). weiter: vor jedem Ziel gefragt, nein -> Schluss (die App spricht wieder). -> [{geraet, entity, soll, ist, ok, wie}] mit wie gestellt | schon | hand | fehler."""
     out: list[dict[str, Any]] = []
     for z in ziele:
+        if weiter is not None and not weiter():   # STELLT_MERK_V1: nie zwei Schreiber
+            break
         e: dict[str, Any] = {'geraet': z.get('geraet'), 'entity': z.get('entity'), 'soll': z.get('soll'), 'ist': None, 'ok': False, 'wie': 'fehler'}
         out.append(e)
         if ((z.get('domain'), z.get('dienst')) not in GERAET_DIENSTE and not (NORMAL_AN and (z.get('domain'), z.get('dienst')) in GERAET_DIENSTE_AN and z.get('soll') == 'on')
+                and not (WP_SCHUTZ and (z.get('domain'), z.get('dienst'), z.get('feld')) in GERAET_DIENSTE_MODUS) and (z.get('domain'), z.get('dienst')) not in GERAET_DIENSTE_KNOPF
                 and not (WP_SCHUTZ and (z.get('domain'), z.get('dienst')) in GERAET_DIENSTE_SOLL and z.get('feld') == 'temperature')) \
                 or str(z.get('entity')).split('.')[0] != z.get('domain'):
             e['ist'] = 'Dienst nicht erlaubt'
             continue
         st = hass.states.get(z['entity'])
-        if st is None or st.state in ('unavailable', 'unknown'):
+        knopf = z.get('dienst') == 'press'   # KNOPF_V1: 'unknown' heisst nie gedrueckt; er hat keinen Wert zum Nachlesen
+        if st is None or st.state == 'unavailable' or (st.state == 'unknown' and not knopf):
             e['ist'] = 'nicht erreichbar'
             continue
         e['ist'] = geraet_ist(st, z)   # WP_SCHUTZ_V1: bei feld temperature die Soll-Temperatur, sonst der Zustand
-        if _gleich(e['ist'], z['soll']):
+        if not knopf and _gleich(e['ist'], z['soll']):
             e['ok'], e['wie'] = True, 'schon'
             continue
-        if z.get('jeder') is not True and not _gleich(e['ist'], z.get('wenn')):   # LEISTUNG_V1: jeder; sonst Hand: der Wert ist nicht mehr der zuletzt von der App gestellte
+        if not knopf and z.get('jeder') is not True and not _gleich(e['ist'], z.get('wenn')):   # LEISTUNG_V1: jeder; sonst Hand: der Wert ist nicht mehr der zuletzt von der App gestellte
             e['wie'] = 'hand'
             continue
         daten = {'entity_id': z['entity']} if z.get('feld') is None else {'entity_id': z['entity'], z['feld']: z['soll']}
@@ -2109,6 +2294,9 @@ async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> l
         except Exception as x:   # noqa: BLE001  -- jeder Fehler steht im Ergebnis, nie still
             e['ist'] = 'nicht gestellt (%s)' % type(x).__name__
             continue
+        if knopf:
+            e['ok'], e['wie'] = True, 'gestellt'
+            continue
         for _ in range(10):
             st = hass.states.get(z['entity'])
             e['ist'] = geraet_ist(st, z) if st is not None else None
@@ -2116,6 +2304,7 @@ async def geraete_stellen(hass: HomeAssistant, ziele: list[dict[str, Any]]) -> l
             if e['ok']:
                 break
             await asyncio.sleep(1)
+        e['steht'] = e['ist'] if geraet_da(st) else None   # STELLT_MERK_V1: faellt das Geraet dabei aus, steht dort nichts -- sonst hielte der naechste Versuch es fuer die Hand eines Menschen
         e['wie'] = 'gestellt' if e['ok'] else 'fehler'
         if not e['ok']:
             e['ist'] = 'zeigt danach %s' % str(e['ist'])[:40]
@@ -2445,6 +2634,13 @@ class AussenWaechter:
         self.erledigt = False
         self.gestellt: list[dict[str, Any]] = []
         self.geraete: list[dict[str, Any]] = []   # GERAETE_GESICHT_V1: Ergebnisse von geraete_stellen (nur Hauptmotor)
+        self.fertig: dict[str, set[Any]] = fertig_geladen(k.profil_merk) if nur is None else {}   # STELLT_MERK_V1: je Geraet, was in diesem Ausfall erledigt ist (auch vor einem Neustart)
+        self.steht: dict[str, dict[str, Any]] = {   # STELLT_MERK_V1: je Geraet, was nach unserem Dienst dort stand (auch vor einem Neustart)
+            e['id']: dict(e['steht']) for e in geraete_geladen(k.profil_merk).values() if nur is None and isinstance(e.get('id'), str) and isinstance(e.get('steht'), dict)}
+        self.paare: list[Any] = []                  # STELLT_MERK_V1: Ziele und Ergebnisse dieses Ausfalls
+        self.teile: list[str] = []                  # STELLT_MERK_V1: die Saetze davor (Stellwege)
+        self.geraete_um: float | None = None        # STELLT_MERK_V1: letzter Versuch, solange etwas offen ist
+        self.alt_offen: dict[str, float] = {}       # STELLT_MERK_V1: dasselbe je Geraet mit zu altem Stand
         self.alt_erledigt: set[str] = set()   # GERAETE_ALT_V1: Geraete, deren zu alter Stand schon behandelt ist
         self.alt_text: dict[str, str] = {}    # GERAETE_ALT_V1: je Geraet der Satz (am Sensor des Geraets im Grund)
         self.profil_schweigt: float | None = None   # PROFIL_SCHUTZ_V1: letzter Lauf (monotonic), solange der Motor schweigt
@@ -2454,9 +2650,9 @@ class AussenWaechter:
         self.profil_gemeldet: set[str] = set()      # PROFIL_SCHUTZ_V1: einmal je Ausfall eine Zeile im Log
         self.merk_laeuft = False                    # PROFIL_MERK_V1: ein Speicherlauf zur Zeit
         self.text = ''
-        self.waerme_stand: dict[str, Any] = {}      # WAERME_NOCHMAL_V1: je Stellweg der Lauf (seit), ob fertig, letzter Versuch (monotonic)
+        self.waerme_stand: dict[str, Any] = evcc_stand(k.profil_merk, 'evcc_waerme')      # WAERME_NOCHMAL_V1: je Stellweg der Lauf (seit), ob fertig, letzter Versuch (monotonic)
         self.waerme_text = ''                       # WAERME_WAECHTER_V1: der letzte Satz (Attribut waerme_schutz)
-        self.rahmen_stand: dict[str, Any] = {}      # RAHMEN_WAECHTER_V1: je Stellweg der Lauf (seit), ob fertig, letzter Versuch
+        self.rahmen_stand: dict[str, Any] = evcc_stand(k.profil_merk, 'evcc_rahmen')      # RAHMEN_WAECHTER_V1: je Stellweg der Lauf (seit), ob fertig, letzter Versuch
         self.rahmen_text = ''                       # RAHMEN_WAECHTER_V1: der letzte Satz (Attribut rahmen_schutz)
         self.hoerer: list[Any] = hoerer if hoerer is not None else []   # STELLER_MOTOR_V1: ein Steller-Waechter meldet ueber den Sensor des Hauptmotors
         self._minuten = 0
@@ -2478,6 +2674,7 @@ class AussenWaechter:
             weg = self.ausfall is not None or self.an
             self.ausfall, self.an, self.erledigt, self.gestellt, self.text, self._minuten = None, False, False, [], '', 0
             self.geraete = []   # GERAETE_GESICHT_V1
+            self.paare, self.geraete_um = [], None   # STELLT_MERK_V1
             self.letzt_ok = self._jetzt()
             if self.nur is None:   # GERAETE_ALT_V1: Motor lebt, aber der Kanal eines Geraets ist zu alt (Treiber steht) -> eigene Werte zurueck
                 self._alt_pruefen()
@@ -2513,14 +2710,19 @@ class AussenWaechter:
             self.erledigt = True
             self.an = True
             self.hass.async_create_task(self._stellen())
+        elif self.geraete_um is not None and STELLT_MERK and profil_faellig(self.geraete_um, time.monotonic()):   # STELLT_MERK_V1: was nicht erreichbar war, noch einmal
+            self.geraete_um = time.monotonic()
+            self.hass.async_create_task(self._geraete_nochmal())
         if WAERME_WAECHTER and m >= WAERME_N_MIN:   # WAERME_WAECHTER_V1: aus dem letzten guten Zustand, je Lauf bis es sitzt (WAERME_NOCHMAL_V1)
-            zw, self.waerme_stand = waerme_faellig(self.k.data, self.nur, True, self.waerme_stand, time.monotonic())
+            zw, self.waerme_stand = waerme_faellig(evcc_quelle(self.k.data, self.k.profil_merk, time.time()), self.nur, True, self.waerme_stand, time.monotonic())
             if zw:
                 self.hass.async_create_task(self._waerme('Motor schweigt', zw))
         if RAHMEN_WAECHTER and m >= RAHMEN_N_MIN:   # RAHMEN_WAECHTER_V1: aus dem letzten guten Zustand, je Lauf bis es sitzt
-            zr, self.rahmen_stand = rahmen_faellig(self.k.data, self.nur, True, self.rahmen_stand, time.monotonic())
+            zr, self.rahmen_stand = rahmen_faellig(evcc_quelle(self.k.data, self.k.profil_merk, time.time()), self.nur, True, self.rahmen_stand, time.monotonic())
             if zr:
                 self.hass.async_create_task(self._rahmen('Motor schweigt', zr))
+        if self.nur is None:   # EVCC_MERK_V1: ein im Schweigen erledigter Lauf bleibt auch nach einem Neustart von Home Assistant erledigt
+            self._merken_still()
         if self.nur is None and m >= AUSSEN_N_MIN and profil_faellig(self.profil_schweigt, time.monotonic()):   # PROFIL_SCHUTZ_V1: je 5 min, bis der Motor spricht
             self.profil_schweigt = time.monotonic()
             self.hass.async_create_task(self._profil('schweigt', None))
@@ -2529,7 +2731,6 @@ class AussenWaechter:
             self._melden()
 
     async def _stellen(self) -> None:
-        from homeassistant.util import dt as dt_util
         ziele, ohne = await self.hass.async_add_executor_job(aussen_ziele, self.hass.config.path(*ANZEIGE_ROLLEN))
         if self.nur is not None:   # STELLER_MOTOR_V1: nur die Stellwege dieses Steller-Motors; das Verfallen meldet der Hauptmotor
             ziele, ohne = [z for z in ziele if z['stellweg'] in self.nur], []
@@ -2564,12 +2765,43 @@ class AussenWaechter:
         if ohne:
             teile.append('%s %s von selbst' % (_aufzaehlung([SCHUTZ_NAMEN.get(n, n) for n in ohne]), 'verfallen' if len(ohne) > 1 else 'verf\u00e4llt'))
         if self.nur is None:   # GERAETE_GESICHT_V1: die Geraete des Hauptmotors (Motor der App) -- nur eigene Werte (stellt_hier, gestellt), Hand bleibt
-            gz, gs = geraete_ziele(self.k.data, self.k.juengst)
-            self.geraete = await geraete_stellen(self.hass, gz)
-            teile += geraete_saetze(gz, self.geraete) + gs
+            self.teile = list(teile)
+            teile += await self._geraete_zurueck()
+        self._satz(teile)
+
+    async def _geraete_zurueck(self) -> list[str]:
+        """GERAETE_GESICHT_V1, STELLT_MERK_V1: aus dem letzten guten (oder gemerkten) Stand zurueck, was noch offen ist -> die Saetze aller Geraete dieses Ausfalls."""
+        gz, gs = geraete_ziele(geraete_quelle(self.k.data, self.k.profil_merk, self.fertig, self.steht), self.k.juengst)
+        lauf = self.ausfall
+        erg = await geraete_stellen(self.hass, gz, lambda: self.ausfall is lauf)
+        if self.ausfall is not lauf:   # die App spricht wieder: nichts merken, sie fuehrt
+            return []
+        geraete_steht(self.steht, gz, erg)
+        self.paare = geraete_dazu(self.paare, gz, erg)
+        self.geraete = [e for _z, e in self.paare]
+        self.geraete_um = None if geraete_fertig(self.fertig, gz, erg) else time.monotonic()
+        return geraete_saetze([z for z, _e in self.paare], self.geraete) + gs
+
+    async def _geraete_nochmal(self) -> None:
+        """STELLT_MERK_V1: der naechste Versuch im selben Ausfall."""
+        self._satz(self.teile + await self._geraete_zurueck())
+
+    def _merken_still(self) -> None:
+        """EVCC_MERK_V1, STELLT_MERK_V1: der Merk-Stand, solange die App schweigt -- ohne das, was der Waechter schon zurueckgestellt hat."""
+        self._merken({'geraete': self.k.profil_merk.get('geraete') or {}}, evcc_quelle(self.k.data, self.k.profil_merk, time.time()))
+
+    def _satz(self, teile: list[str]) -> None:
+        from homeassistant.util import dt as dt_util
+        if self.ausfall is None:   # der Motor spricht wieder
+            self.geraete, self.paare, self.geraete_um = [], [], None
+            return
+        if self.nur is None:   # gleich, nicht erst mit dem naechsten Takt: sonst stellte ein Neustart in diesem Moment noch einmal
+            self._merken_still()
         seit = dt_util.as_local(self.ausfall[1]).strftime('%H:%M') if self.ausfall else '?'
-        self.text = '%s antwortet nicht seit %s -- %s' % (self.name or 'Motor', seit, '; '.join(teile) if teile else 'nichts zu stellen')
-        LOGGER.info('Gesicht: %s', self.text)
+        neu = '%s antwortet nicht seit %s -- %s' % (self.name or 'Motor', seit, '; '.join(teile) if teile else 'nichts zu stellen')
+        if neu != self.text:   # eine Zeile im Log je neuem Satz, nicht je Wiederholung
+            LOGGER.info('Gesicht: %s', neu)
+        self.text = neu
         self._melden()
 
     def _waerme_alt_pruefen(self) -> None:
@@ -2627,6 +2859,12 @@ class AussenWaechter:
         feuer, self.alt_erledigt = geraete_veraltet(self.k.data, self.alt_erledigt)
         for i in [i for i in self.alt_text if i not in self.alt_erledigt]:
             self.alt_text.pop(i, None)
+        jetzt = time.monotonic()
+        for q in (self.fertig, self.steht, self.alt_offen):   # STELLT_MERK_V1: frisch -> vergessen
+            for i in [i for i in q if i not in self.alt_erledigt]:
+                q.pop(i, None)
+        feuer += [i for i, t in self.alt_offen.items() if i not in feuer and STELLT_MERK and profil_faellig(t, jetzt)]
+        self.alt_offen.update({i: jetzt for i in feuer})
         if feuer:
             self.hass.async_create_task(self._alt_stellen(feuer))
 
@@ -2634,11 +2872,20 @@ class AussenWaechter:
         from homeassistant.util import dt as dt_util
         um = dt_util.as_local(dt_util.utcnow()).strftime('%H:%M')
         for i in feuer:   # je Geraet fuer sich: Ziele, Dienste, Satz
-            gz, gs = geraete_ziele(self.k.data, None, [i])
-            erg = await geraete_stellen(self.hass, gz)
+            gz, gs = geraete_ziele(geraete_quelle(self.k.data, None, self.fertig, self.steht), None, [i])
+            erg = await geraete_stellen(self.hass, gz, lambda: i in self.alt_erledigt)
+            if i not in self.alt_erledigt:   # STELLT_MERK_V1: sein Stand ist wieder frisch, die App fuehrt
+                continue
+            geraete_steht(self.steht, gz, erg)
+            if geraete_fertig(self.fertig, gz, erg):
+                self.alt_offen.pop(i, None)
             s = geraete_saetze(gz, erg) + gs
-            self.alt_text[i] = GERAET_T_ALT_SCHUTZ % (um, '; '.join(s) if s else 'nichts zu stellen')
-            LOGGER.info('Gesicht: %s', self.alt_text[i])
+            neu = '; '.join(s) if s else 'nichts zu stellen'
+            if not self.alt_text.get(i, '').endswith(neu):   # eine Zeile im Log je neuem Satz, nicht je Wiederholung
+                LOGGER.info('Gesicht: %s', GERAET_T_ALT_SCHUTZ % (um, neu))
+            self.alt_text[i] = GERAET_T_ALT_SCHUTZ % (um, neu)
+        if self.k.last_update_success:   # STELLT_MERK_V1: gleich gemerkt, sonst stellte ein Neustart noch einmal
+            self._merken(profil_merk(self.k.data), self.k.data)
         self._melden()
 
     def _profil_neu(self) -> None:
@@ -2646,10 +2893,7 @@ class AussenWaechter:
         if self.profil_schweigt is not None:
             self.profil_schweigt = None
             self.profil_gemeldet.discard('schweigt')
-        merk = profil_merk(self.k.data)   # PROFIL_MERK_V1: je guter Antwort; geschrieben nur bei Aenderung (auch der leere Stand)
-        if merk != self.k.profil_merk and self.k.profil_store is not None and not self.merk_laeuft:
-            self.merk_laeuft = True
-            self.hass.async_create_task(self._merk_speichern(merk))
+        self._merken(profil_merk(self.k.data), self.k.data)   # PROFIL_MERK_V1: je guter Antwort
         alt = profil_veraltet(self.k.data)
         for i in [i for i in self.profil_alt if i not in alt]:
             self.profil_alt.pop(i, None)
@@ -2665,6 +2909,21 @@ class AussenWaechter:
             for i in faellig:
                 self.profil_alt[i] = jetzt
             self.hass.async_create_task(self._profil('alt', faellig))
+
+    def _merken(self, merk: dict[str, Any], quelle: Any) -> None:
+        """PROFIL_MERK_V1, EVCC_MERK_V1: der Merk-Stand, geschrieben nur bei Aenderung (auch der leere Stand)."""
+        ev = evcc_merk(quelle, self.waerme_stand, self.rahmen_stand)
+        if ev:
+            merk = dict(merk, evcc=ev)
+        st = geraete_merk(geraete_quelle(self.k.data, self.k.profil_merk, self.fertig, self.steht), self.k.profil_merk)   # STELLT_MERK_V1
+        if st:
+            merk = dict(merk, stellt=st)
+        fe = fertig_merk(self.fertig) if STELLT_MERK else {}
+        if fe:
+            merk = dict(merk, stellt_fertig=fe)
+        if merk != self.k.profil_merk and self.k.profil_store is not None and not self.merk_laeuft:
+            self.merk_laeuft = True
+            self.hass.async_create_task(self._merk_speichern(merk))
 
     async def _merk_speichern(self, merk: dict[str, Any]) -> None:
         """PROFIL_MERK_V1 (Zweitpruefer Paket 9 SOLL 2): erst nach gelungenem Speichern gilt der Stand als gemerkt; scheitert es, versucht die naechste
@@ -2773,6 +3032,11 @@ def _ws_anmelden(hass: HomeAssistant) -> None:
             connection.send_error(msg['id'], 'motor', str(x))
             return
         connection.send_result(msg['id'], res)
+
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/kosten'})
+    @websocket_api.async_response
+    async def ws_kosten(hass, connection, msg) -> None:   # KOSTEN_V1: lesend, ohne Admin
+        connection.send_result(msg['id'], await kosten_holen(hass))
 
     @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/baender'})
     @websocket_api.async_response
@@ -2901,6 +3165,7 @@ def _ws_anmelden(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_lernen_ausnahme)   # LERNKARTE_V1
     websocket_api.async_register_command(hass, ws_stellt)   # STELLJOURNAL_V1
     websocket_api.async_register_command(hass, ws_baender)   # BAENDER_V1
+    websocket_api.async_register_command(hass, ws_kosten)   # KOSTEN_V1
     websocket_api.async_register_command(hass, ws_detail_texte)
     websocket_api.async_register_command(hass, ws_anordnung_speichern)
     websocket_api.async_register_command(hass, ws_not_aus)

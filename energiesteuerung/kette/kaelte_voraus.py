@@ -36,8 +36,8 @@ TIMEOUT_S = 45
 
 
 def prognose(om_basis, lat, lon, timeout=TIMEOUT_S):
-    u = ("%s?latitude=%s&longitude=%s&hourly=temperature_2m&forecast_days=4"
-         "&timezone=Europe%%2FBerlin" % (om_basis, lat, lon))
+    u = ("%s?latitude=%.2f&longitude=%.2f&hourly=temperature_2m&forecast_days=4"
+         "&timezone=Europe%%2FBerlin" % (om_basis, float(lat), float(lon)))   # ORT_GRUND_V1: nach aussen nur auf rund einen Kilometer
     d = web.hole_json(u, timeout)
     zt = d.get("hourly", {}).get("time", [])
     tw = d.get("hourly", {}).get("temperature_2m", [])
@@ -91,7 +91,7 @@ def lauf(url, tok, om_basis=None, apply=False):
         lat, lon = cfg.get("latitude"), cfg.get("longitude")
         if lat is None or lon is None:
             raise ValueError("HA /api/config ohne Koordinaten")
-        attr["koordinaten"] = "%s,%s" % (lat, lon)
+        attr["koordinaten"] = "%.2f,%.2f" % (float(lat), float(lon))   # ORT_GRUND_V1
         zt, tw = prognose(om_basis or OM, lat, lon)
         attr.update(rechne(zt, tw, jetzt))
         state = attr["t_mittel_48h"]

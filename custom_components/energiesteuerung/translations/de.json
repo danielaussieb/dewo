@@ -162,6 +162,10 @@
         "title": "{titel}",
         "description": "{text}"
       },
+      "griffe_rezept": {
+        "title": "{titel}",
+        "description": "{text}"
+      },
       "griffe_wert": {
         "title": "{titel}",
         "description": "Welcher Wert gilt, wenn die App die Einstellung stellt?\n\n{fest}\n\n{befund}"
@@ -177,6 +181,14 @@
       "richtung": {
         "title": "\u2195\ufe0f Richtung der Werte",
         "description": "Manche Z\u00e4hler z\u00e4hlen andersherum. Ohne Korrektur hielte die App \u00dcberschuss f\u00fcr Verbrauch.\n\n{werte}"
+      },
+      "zeiten": {
+        "title": "\ud83d\udcb6 Tag- und Nachtpreis",
+        "description": "Beide Preise stehen auf der Stromrechnung oder im Vertrag, oft als HT und NT. Bitte mit Mehrwertsteuer eintragen.\n\nMehrere Zeiten mit Komma trennen: 22:00-06:00, 13:00-15:00. Es gehen nur Viertelstunden."
+      },
+      "netzentgelt": {
+        "title": "\ud83d\udcb6 Zeitvariables Netzentgelt (Modul 3)",
+        "description": "Freiwillig, und nur, wenn du es bei deinem Netzbetreiber angemeldet hast. Preise und Zeiten stehen in seinem Preisblatt. Springt der Preis deines Anbieters genau zu diesen Zeiten, steckt es schon darin. Bitte mit Mehrwertsteuer eintragen.\n\nDie Felder unter der Frage brauchst du nur bei \u201eJa, die App soll es dazurechnen\u201c.{pruefen}"
       }
     },
     "error": {
@@ -206,9 +218,11 @@
       "pflicht_hart": "Bitte einen Wert w\u00e4hlen \u2013 oder \u201eGibt es bei mir nicht\u201c.",
       "preis_hart": "Bitte den Strompreis eintragen, er steht auf der Stromrechnung. Wei\u00dft du ihn nicht, dr\u00fccke unten noch einmal auf den Knopf: Dann rechnet die App vorerst mit 37 Cent, dem Durchschnitt in Deutschland.",
       "griff_pflicht": "Diese Einstellung braucht die App. Bitte eine w\u00e4hlen. Gibt es sie nicht: alles leer lassen und noch einmal auf den Knopf unten \u2013 dann nutzt die App den SG-Ready-Kontakt, wenn es einen gibt. Sonst plant sie die W\u00e4rmepumpe nur.",
+      "nenn_w": "Bitte eine Leistung zwischen 100 und 100000 W eintragen oder das Feld leer lassen.",
       "griff_domain": "Diese Art Eintrag l\u00e4sst sich hier nicht stellen. Bitte eine Einstellung (Zahl, Auswahl oder Schalter) w\u00e4hlen.",
       "griff_ohne_erstes": "Bitte zuerst das Feld dar\u00fcber f\u00fcllen.",
       "griff_keiner": "Bitte mindestens eine Einstellung w\u00e4hlen. Gibt es keine: noch einmal auf den Knopf unten \u2013 dann stellt niemand den Akku, die App rechnet ihn nur ein.",
+      "griff_einheit": "Diese Einstellung ist keine Leistung (siehe oben). Bitte eine andere w\u00e4hlen.",
       "griff_null": "Diese Einstellung l\u00e4sst 0 nicht zu (siehe oben). Bitte eine andere w\u00e4hlen.",
       "griff_ohne_wahl": "Diese Einstellung zeigt gerade keine Auswahl (siehe oben). Bitte eine andere w\u00e4hlen.",
       "dach_viel": "Das ist viel f\u00fcr ein Wohnhaus. Meinst du Watt? 800 Watt sind 0,8 kWp. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
@@ -229,7 +243,14 @@
       "allein": "\u201e{allein}\u201c geht nur allein. Bitte entweder das ankreuzen oder die anderen Antworten.",
       "preis_euro": "Das ist weniger als 1 Cent. Meinst du Euro? 0,18 Euro sind 18 Cent. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "zweiter_allein": "\u201eNichts davon\u201c geht nur allein. Bitte entweder das ankreuzen oder die Ger\u00e4te.",
-      "stab_woher": "Bitte noch ankreuzen, woher das Warmwasser kommt. Der Heizstab allein sagt das nicht."
+      "stab_woher": "Bitte noch ankreuzen, woher das Warmwasser kommt. Der Heizstab allein sagt das nicht.",
+      "zeiten_leer": "Bitte eintragen. Wei\u00dft du es gerade nicht genau, nimm einen ungef\u00e4hren Wert und \u00e4ndere ihn sp\u00e4ter unter Konfigurieren.",
+      "netz_leer": "Bitte eintragen. Der Wert steht im Preisblatt deines Netzbetreibers.",
+      "cent": "Bitte in Cent eintragen: 0,32 Euro sind 32 Cent.",
+      "zeiten_text": "Das l\u00e4sst sich nicht lesen. Bitte so: 22:00-06:00, in Viertelstunden. Mehrere Zeiten mit Komma trennen.",
+      "zeiten_doppelt": "Zwei Zeiten \u00fcberschneiden sich.",
+      "zeiten_gleich": "Beide Preise sind gleich. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
+      "zeiten_teurer": "Der Nachtpreis ist h\u00f6her als der Tagpreis. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf."
     },
     "abort": {
       "neustart": "Auf dem Ger\u00e4t liegt schon die Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
@@ -241,7 +262,10 @@
       "already_configured": "Die Energiesteuerung ist schon eingerichtet.",
       "already_in_progress": "Die Einrichtung l\u00e4uft schon.",
       "entwurf_geschrieben": "Gespeichert ({dinge} Teile im Haus). Noch \u00e4ndert sich nichts. Wirksam wird es erst mit \u201eEntwurf der Einrichtung \u00fcbernehmen\u201c.",
-      "app_antwortet_nicht": "Die App antwortet gerade nicht. Ohne sie st\u00fcnden hier Vorgaben statt deiner heutigen Einstellungen. Bitte in einer Minute noch einmal versuchen, sonst die App neu starten."
+      "app_antwortet_nicht": "Die App antwortet gerade nicht. Ohne sie st\u00fcnden hier Vorgaben statt deiner heutigen Einstellungen. Bitte in einer Minute noch einmal versuchen, sonst die App neu starten.",
+      "netzentgelt_zeiten": "Zusammen mit einem Tag- und Nachtpreis rechnet die App das zeitvariable Netzentgelt nicht.",
+      "app_zu_alt": "Das kann deine App noch nicht rechnen. Bitte zuerst die App \u201eDEWO Energiesteuerung\u201c aktualisieren.",
+      "netzentgelt_ohne_preis": "Daf\u00fcr braucht die App zuerst deinen Strompreis. Bitte unter \u201eStromvertrag\u201c einrichten."
     }
   },
   "entity": {
@@ -379,6 +403,8 @@
         "messung_anderes": "Mit diesem Sensor wird schon ein anderes Ger\u00e4t gemessen. Bitte den Sensor dieses Ger\u00e4ts w\u00e4hlen oder leer lassen.",
         "schalter_vergeben": "Das schaltet schon {wer}. Bitte etwas anderes w\u00e4hlen.",
         "fernstart_status": "Dieser Status sagt nicht, wann ein Programm bereitsteht (z. B. \u201eready\u201c oder \u201eprogrammed\u201c) \u2013 ohne das dr\u00fcckt die App nie auf Start. Bitte einen anderen Status w\u00e4hlen. Gibt es keinen: Fenster schlie\u00dfen, neu beginnen und eine andere Schaltart w\u00e4hlen.",
+        "fernstart_start": "Diese Entity startet das Ger\u00e4t nicht. Bitte den Start-Knopf w\u00e4hlen, bei Samsung und LG die Auswahl f\u00fcr den Betrieb, bei Bosch und Siemens den Betriebszustand.",
+        "fernstart_frei": "Home Assistant zeigt an diesem Ger\u00e4t nicht, ob der Fernstart erlaubt ist \u2013 ohne das startet die App nie. Unter Einstellungen \u2192 Ger\u00e4te \u2192 dein Ger\u00e4t den Eintrag f\u00fcr den Fernstart aktivieren.",
         "waehlen": "Hier fehlt noch deine Antwort.",
         "braucht_messung": "Ohne Leistungsmessung merkt die App nicht, wann das Ger\u00e4t fertig ist. Misst dein Stecker nicht: Fenster schlie\u00dfen, neu beginnen und \u201eNur empfehlen\u201c w\u00e4hlen.",
         "watt": "Das w\u00e4re sehr wenig. Bitte in Watt eintragen, zum Beispiel 3500 statt 3,5.",
@@ -498,6 +524,10 @@
         "title": "W\u00e4rmepumpe: Strom aus dem Netz erlauben?",
         "description": "Bisher gilt: die W\u00e4rmepumpe nimmt nie Strom aus dem Netz, nur eigenen Strom aus PV und Akku.\n\nNeu: **{neu}**\n\n{erklaerung}\n\nDas hei\u00dft: die W\u00e4rmepumpe kann ab jetzt Strom aus dem Netz kaufen, auch nachts und ohne Sonne. Zur\u00fcck geht es jederzeit hier mit \u201eNie\u201c."
       },
+      "ziele_nie": {
+        "title": "W\u00e4rmepumpe: wirklich nie Strom aus dem Netz?",
+        "description": "Bei dir heizt au\u00dfer der W\u00e4rmepumpe keine andere Heizung das ganze Haus.\n\nMit \u201eNie\u201c l\u00e4uft sie nur mit eigenem Strom aus PV und Akku. An tr\u00fcben Wintertagen reicht der meist nicht: **Dann wird das Haus kalt, und das Warmwasser kann ausbleiben.**\n\nWillst du nur wenig Netzstrom kaufen, lass den Haken weg und w\u00e4hle bei den Zielen eine der anderen Antworten."
+      },
       "einstellungen": {
         "title": "Einstellungen",
         "description": "W\u00e4hle, welche Einstellungen du sehen willst."
@@ -584,7 +614,8 @@
           "anlage_prognose": "\u2600\ufe0f Solar-Prognose",
           "anlage_dach": "\u2600\ufe0f Solarmodule",
           "anlage_teil": "\ud83e\udde9 Teil hinzuf\u00fcgen oder \u00e4ndern",
-          "anlage_schalten": "\ud83c\udf9b\ufe0f Wer schaltet was"
+          "anlage_schalten": "\ud83c\udf9b\ufe0f Wer schaltet was",
+          "ohmpilot": "\u2668\ufe0f Ohmpilot direkt verbinden"
         },
         "menu_option_descriptions": {
           "anlage_wert": "Ein Messwert kommt k\u00fcnftig von einem anderen Sensor",
@@ -594,7 +625,8 @@
           "anlage_prognose": "Woher sie kommt \u2013 und deine Module: Leistung, Neigung, Richtung",
           "anlage_dach": "Leistung, Neigung und Richtung \u2013 f\u00fcr die eigene Solar-Prognose der App",
           "anlage_teil": "Zum Beispiel W\u00e4rmepumpe, Akku, Wallbox \u2013 oder wie das Warmwasser warm wird",
-          "anlage_schalten": "W\u00e4rmepumpe, Heizkurve, Akku, Wallbox \u2013 oder eine Steuerbox des Netzbetreibers"
+          "anlage_schalten": "W\u00e4rmepumpe, Heizkurve, Akku, Wallbox \u2013 oder eine Steuerbox des Netzbetreibers",
+          "ohmpilot": "Fronius-Heizstab ohne Umweg \u00fcber den Wechselrichter lesen und stellen"
         }
       },
       "anlage_wert": {
@@ -720,6 +752,28 @@
       "modus": {
         "title": "Wie soll es gestartet werden?",
         "description": "Die n\u00e4chste Seite fragt nur, was daf\u00fcr n\u00f6tig ist."
+      },
+      "ohmpilot": {
+        "title": "Ohmpilot direkt verbinden",
+        "description": "Dein Fronius Ohmpilot wird direkt im Heimnetz gelesen. Gestellt wird erst, wenn du danach am Ger\u00e4t \u201eLeistung stellen\u201c einschaltest.\n\nSolange der Wechselrichter den Ohmpilot regelt, bleibt es beim Lesen. Trennst du ihn dort, heizt er nur noch, wenn die App l\u00e4uft.",
+        "data": {
+          "adresse": "Adresse des Ohmpiloten",
+          "entfernen": "Verbindung entfernen"
+        },
+        "data_description": {
+          "adresse": "Die IP-Adresse im Heimnetz: vier Zahlen mit Punkten dazwischen. Du findest sie im Router.",
+          "entfernen": "Das Ger\u00e4t Ohmpilot verschwindet dann aus Home Assistant."
+        }
+      },
+      "ohmpilot_ok": {
+        "title": "Ohmpilot gefunden",
+        "description": "Ger\u00e4t: {modell}\nH\u00f6chste Leistung: {nenn}\nTemperatur: {temp}\nLeistung jetzt: {leistung}\n\nStimmt das? Dann speichern.",
+        "data": {
+          "nenn_w": "H\u00f6chste Leistung des Heizstabs"
+        },
+        "data_description": {
+          "nenn_w": "Steht auf dem Typenschild des Heizstabs. Mehr wird nie eingestellt."
+        }
       }
     },
     "progress": {
@@ -762,11 +816,19 @@
       "messung_anderes": "Mit diesem Sensor wird schon ein anderes Ger\u00e4t gemessen. Bitte den Sensor dieses Ger\u00e4ts w\u00e4hlen oder leer lassen.",
       "schalter_vergeben": "Das schaltet schon {wer}. Bitte etwas anderes w\u00e4hlen.",
       "fernstart_status": "Dieser Status sagt nicht, wann ein Programm bereitsteht (z. B. \u201eready\u201c oder \u201eprogrammed\u201c) \u2013 ohne das dr\u00fcckt die App nie auf Start. Bitte einen anderen Status w\u00e4hlen. Gibt es keinen: Fenster schlie\u00dfen, neu beginnen und eine andere Schaltart w\u00e4hlen.",
+      "fernstart_start": "Diese Entity startet das Ger\u00e4t nicht. Bitte den Start-Knopf w\u00e4hlen, bei Samsung und LG die Auswahl f\u00fcr den Betrieb, bei Bosch und Siemens den Betriebszustand.",
+      "fernstart_frei": "Home Assistant zeigt an diesem Ger\u00e4t nicht, ob der Fernstart erlaubt ist \u2013 ohne das startet die App nie. Unter Einstellungen \u2192 Ger\u00e4te \u2192 dein Ger\u00e4t den Eintrag f\u00fcr den Fernstart aktivieren.",
       "waehlen": "Hier fehlt noch deine Antwort.",
       "braucht_messung": "Ohne Leistungsmessung merkt die App nicht, wann das Ger\u00e4t fertig ist. Misst dein Stecker nicht: Fenster schlie\u00dfen, neu beginnen und \u201eNur empfehlen\u201c w\u00e4hlen.",
       "watt": "Das w\u00e4re sehr wenig. Bitte in Watt eintragen, zum Beispiel 3500 statt 3,5.",
       "freigabe_selbst": "Das ist der Schalter des Ger\u00e4ts selbst. Er ist aus, solange es nicht l\u00e4uft, also ginge es nie an. Bitte einen anderen w\u00e4hlen oder leer lassen.",
       "verbrauch": "{satz}",
+      "ohm_form": "Das ist keine g\u00fcltige Adresse. Gib die vier Zahlen mit Punkten dazwischen ein, zum Beispiel 192.168.1.50.",
+      "ohm_nicht_privat": "Diese Adresse liegt nicht in deinem Heimnetz. Bitte die Adresse aus dem Router nehmen.",
+      "ohm_weg": "Dort antwortet nichts. Ist der Ohmpilot eingeschaltet und im Heimnetz, und stimmt die Adresse?",
+      "ohm_belegt": "Das Ger\u00e4t ist da, nimmt aber keine Verbindung an. Vermutlich h\u00e4lt der Wechselrichter sie. Trenne den Ohmpilot am Wechselrichter und versuche es noch einmal.",
+      "ohm_anders": "Dort antwortet ein anderes Ger\u00e4t, kein Ohmpilot. Bitte die Adresse pr\u00fcfen.",
+      "ohm_nenn": "Bitte die h\u00f6chste Leistung in Watt eintragen, zwischen 100 und 20000.",
       "preis_euro": "Das ist weniger als 1 Cent. Meinst du Euro? 0,18 Euro sind 18 Cent. Stimmt die Zahl, dr\u00fccke unten noch einmal auf den Knopf.",
       "evcc_adresse": "Diese Adresse passt nicht. Sie beginnt mit http:// und nennt den Rechner, auf dem evcc l\u00e4uft (nicht localhost)."
     },

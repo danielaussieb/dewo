@@ -113,7 +113,7 @@ FRAGEN = (   # WORT_V2 (22.12.2026, Nutzer: uebliche Begriffe statt Umschreibung
     ('strom', 'Was davon gibt es bei dir?', 'Alles ankreuzen. Eine PV-Anlage, deren Strom du ganz verkaufst (Volleinspeisung), nicht.', True,
      (('pv', 'Photovoltaik (PV), auch ein Balkonkraftwerk', None), ('akku', 'Hausakku, fest eingebaut', None), ('steck', 'Zusatzakku f\u00fcr die Steckdose (Balkonspeicher, Powerstation)', None), ('wallbox', 'Wallbox', None),
       ('kabel', 'E-Auto am Ladekabel ohne Wallbox (Steckdose, auch Drehstrom)', None), ('geraete', 'Messsteckdosen, die den Verbrauch einzelner Ger\u00e4te messen', None)), lambda a: True),
-    ('vertrag', 'Welchen Stromtarif hast du?', '', False, (('fest', 'Fester Preis (im Zweifel das)', None), ('zeiten', 'Tag- und Nachtpreis (die App rechnet vorerst mit dem Durchschnitt)', None), ('dynamisch', 'Dynamischer Tarif, der Preis wechselt st\u00fcndlich oder viertelst\u00fcndlich (zum Beispiel Tibber)', None)), lambda a: True),
+    ('vertrag', 'Welchen Stromtarif hast du?', '', False, (('fest', 'Fester Preis (im Zweifel das)', None), ('zeiten', 'Tag- und Nachtpreis', None), ('dynamisch', 'Dynamischer Tarif, der Preis wechselt st\u00fcndlich oder viertelst\u00fcndlich (zum Beispiel Tibber)', None)), lambda a: True),
     ('steck_pv', 'Hat der Zusatzakku eigene Solarmodule?', 'Module, die direkt am Akku angeschlossen sind.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)), lambda a: 'steck' in (a.get('strom') or ())),
     ('kabel_misst', 'Wird der Ladestrom des Autos gemessen?', 'Zum Beispiel von einer Messsteckdose oder einem Zwischenz\u00e4hler, den Home Assistant kennt.', False, (('nein', 'Nein', None), ('ja', 'Ja', None)),
      lambda a: 'kabel' in (a.get('strom') or ()) and 'wallbox' not in (a.get('strom') or ())),   # der Plan kennt einen Platz fuer das Laden (V156 AUTO_GEMESSEN): mit Messung zaehlt es im Plan, gestellt wird nichts
@@ -825,8 +825,6 @@ def saetze(H, gleich=()):
     n = {'pv': 'PV', 'hausakku': 'Hausakku' + (' (die App misst ihn nur, in Home Assistant l\u00e4sst er sich nicht steuern)' if D.get('hausakku', {}).get('regelt') == 'misst' else ''), 'zusatzakku': 'Zusatzakku' + (' mit eigenen Solarmodulen' if 'pv_zusatzakku' in D else '') + (' (die App misst ihn nur)' if D.get('zusatzakku', {}).get('regelt') == 'misst' else ''), 'auto': 'Wallbox' if D.get('auto', {}).get('regelt') != 'hand' else 'E-Auto am Ladekabel (gemessen)', 'auto_kabel': 'E-Auto am Ladekabel (die App sagt nur, wann es g\u00fcnstig ist)'}
     n.update({i: D[i]['name'] for i in D if i.startswith('fehlt') and D[i]['seite'] == 'strom'})
     da = [n[i] + (' (nur gezeigt)' if g[i] and i != 'auto_kabel' else '') for i in n if i in D]; v = D['netz']['groesse'] or 'Vertrag offen'
-    if v == 'Tag/Nacht-Preis':   # ZWEI_PREISE_V1
-        v += ' (die App rechnet mit dem Durchschnitt)'
     L.append('Strom: %s%s.' % (v[:1].upper() + v[1:], '; ' + ', '.join(da) if da else ''))
     N = noch_offen(H)
     G = [x[:1].lower() + x[1:].split('. ', 1)[0] for k, x in N.items() if k in gleich and k in GROESSE]

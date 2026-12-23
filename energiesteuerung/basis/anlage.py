@@ -289,7 +289,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V43'   # V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V44'   # V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 KENNWERTE_APP = True   # ANLAGE_V34 KENNWERTE_APP_V1: Overlay kennwerte {platz: {kennwert: Zahl}} -- Rueckweg sed -i 's/^KENNWERTE_APP = True/KENNWERTE_APP = False/'
@@ -1508,25 +1508,32 @@ def _pruefe_stellweg_dinge():
 
 GERAET = True   # GERAET_V1 (ANLAGE_V21): False = der Standort liest keine Geraete (jedes ist ein Befund 'abgeschaltet', geraete()/geraet() werfen, stellweg('ding_<id>') eines Geraets KeyError) -- nie still; der Rueckweg des Standorts ist anlage.json ohne Geraete (ohne_geraete())
 GERAET_FASSUNG = 'GERAET_V1'
-_GERAET_SCHLUESSEL = ('fassung', 'vorlage', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz', 'zeuge', 'umschalten_sperren', 'umschalten_vorlagen')   # zeuge: ZEUGE_BLOCK_V1, umschalten_sperren: UMSCHALTEN_SPERREN_V1 (Strang B, 13.12.); umschalten_vorlagen: UMSCHALTEN_VORLAGEN_V1 (V22)
+_GERAET_SCHLUESSEL = ('fassung', 'vorlage', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz', 'zeuge', 'umschalten_sperren', 'umschalten_vorlagen', 'waerme')   # waerme: WAERME_V1 (V43); zeuge: ZEUGE_BLOCK_V1, umschalten_sperren: UMSCHALTEN_SPERREN_V1 (Strang B, 13.12.); umschalten_vorlagen: UMSCHALTEN_VORLAGEN_V1 (V22)
 _GERAET_PFLICHT = ('fassung', 'name', 'stellweg', 'ha_regel', 'ha_regel_ids', 'rang', 'schalten', 'leistung', 'ziel', 'woraus', 'schutz')
-_SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige', 'stufen', 'ziel', 'status', 'griffe', 'bereiche', 'einheit', 'min_w', 'schritt_w', 'abstand_w', 'wiederholen_s', 'programm', 'wecken')   # LEISTUNG_V1: die letzten fuenf nur bei art leistung   # AKKU_HA_V1, WP_HA_V1: griffe/bereiche nur bei art akku und wp   # V28 FERNSTART_V1: status nur bei art fernstart   # V27 BETRIEBSART_V1: stufen/ziel nur bei art betriebsart
+_SCHALTEN_SCHLUESSEL = ('art', 'kontakte', 'entity', 'bereich', 'schritt', 'normal', 'profil', 'bestaetige', 'stufen', 'ziel', 'status', 'griffe', 'bereiche', 'einheit', 'min_w', 'schritt_w', 'abstand_w', 'wiederholen_s', 'programm', 'wecken', 'aktion')   # LEISTUNG_V1: die letzten fuenf nur bei art leistung   # AKKU_HA_V1, WP_HA_V1: griffe/bereiche nur bei art akku und wp   # V28 FERNSTART_V1: status nur bei art fernstart   # V27 BETRIEBSART_V1: stufen/ziel nur bei art betriebsart
 _DOMAINS_BETRIEBSART = ('select', 'input_select', 'water_heater')   # V27 BETRIEBSART_V1: eine Entity mit Betriebsarten (Option bzw. operation_mode)
 BA_STUFEN_MAX = 6
 AKKU_HA = True   # AKKU_HA_V1 (Hausakku ueber HA-Entities): schalten art akku (griffe je Faehigkeit) mit ziel art absicht am Stellweg hausakku. Rueckweg: sed -i 's/^AKKU_HA = True/AKKU_HA = False/' basis/anlage.py (dann ist art akku ein Befund)
 AKKU_GRIFFE = ('halten', 'entladen_grenze', 'nicht_laden', 'laden_grenze', 'netzladen')   # AKKU_HA_V1: gleich basis/akku_ha.py GRIFFE
 AKKU_GRIFF_W = ('entladen_grenze', 'laden_grenze', 'netzladen')   # AKKU_HA_V1: nur diese Griffe nehmen $w (die Leistung der Zeile)
-_AKKU_DOMAINS = {'number': 'zahl', 'input_number': 'zahl', 'select': 'auswahl', 'input_select': 'auswahl', 'switch': 'schalter', 'input_boolean': 'schalter'}
-_AKKU_SETZUNG = ('entity', 'wert', 'einheit', 'nenn_w', 'spannung_v')
+_AKKU_DOMAINS = {'number': 'zahl', 'input_number': 'zahl', 'select': 'auswahl', 'input_select': 'auswahl', 'switch': 'schalter', 'input_boolean': 'schalter', 'button': 'knopf', 'input_button': 'knopf'}   # KNOPF_V1 (22.12.2026): ein Knopf uebernimmt die Zahlen desselben Griffs
+_AKKU_SETZUNG = ('entity', 'wert', 'einheit', 'nenn_w', 'spannung_v', 'weich', 'erneuern_s')   # weich: gibt nach, wenn ein zweiter Griff dieselbe Zahl begrenzt; erneuern_s: so oft neu senden (basis/akku_ha.py)
 _AKKU_EINHEITEN = ('W', 'kW', 'MW', '%', 'A')
 AKKU_STELLWEG = 'hausakku'
 WP_HA = True   # WP_HA_V1 (Paket 29, basis/wp_ha.py): schalten art wp (griffe anheben/sperren) mit ziel art absicht am Stellweg sg_ready -- die Waermepumpe ueber die
 # Entities ihrer Hersteller-Integration. Rueckweg: sed -i 's/^WP_HA = True/WP_HA = False/' basis/anlage.py (dann ist art wp ein Befund)
-WP_GRIFFE = ('anheben', 'sperren')   # WP_HA_V1: gleich basis/wp_ha.py GRIFFE (anheben Pflicht)
+WP_GRIFFE = ('anheben', 'sperren', 'leistung')   # WP_HA_V1: gleich basis/wp_ha.py GRIFFE (anheben Pflicht; leistung = WP_LEISTUNG_V1, die elektrische Leistung einer stufenlosen Waermepumpe)
 WP_STELLWEG = 'sg_ready'
 GRIFFE_EIGEN = True   # GRIFFE_EIGEN_V1 (ANLAGE_V32, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage, statt sich mit ihnen zu mischen -- sonst blieben Griffe der Vorlage ohne Entity stehen (Befund). Rueckweg: sed -i 's/^GRIFFE_EIGEN = True/GRIFFE_EIGEN = False/' basis/anlage.py
-_WP_DOMAINS = dict(_AKKU_DOMAINS, climate='zahl', water_heater='zahl')   # WP_HA_V1: dazu die Soll-Temperatur (climate/water_heater, Attribut temperature)
+_WP_DOMAINS = dict({k: v for k, v in _AKKU_DOMAINS.items() if v != 'knopf'}, climate='zahl', water_heater='zahl')   # WP_HA_V1: dazu die Soll-Temperatur (climate/water_heater, Attribut temperature)
 _WP_SETZUNG = ('entity', 'wert', 'plus')
+WAERME = True   # WAERME_V1 (ANLAGE_V43, STROMHEIZUNG_V1): geraet.waerme beschreibt eine elektrische Heizung fuer den Plan -- Nachtspeicher (Schalter, normal an),
+# Raum am Schalter (Fuehler, ziel temperatur_halten) oder Raum am Thermostat (schalten art thermostat). Rueckweg: sed -i 's/^WAERME = True/WAERME = False/' basis/anlage.py (dann ist waerme ein Befund)
+WAERME_VORLAGEN = {'nachtspeicher': 'speicher', 'stromheizung_raum': 'raum', 'stromheizung_thermostat': 'raum'}   # Vorlage -> bauart; hier ist waerme Pflicht
+_WAERME_ZAHLEN = {'kw': (0.1, 30), 'voll_h': (1, 24), 'cop': (1, 6), 'plus_k': (0.5, 5), 'norm_c': (-25, 5)}
+_WAERME_NUR = {'voll_h': 'speicher', 'laden': 'speicher', 'plus_k': 'raum'}
+WAERME_KONTAKTE_MAX = 3
+WAERME_SOLL = (5, 30)   # Wunschtemperatur eines Raums: 90 waere ein Tippfehler, der dauerhaft heizt
 LEISTUNG = True   # LEISTUNG_V1 (ANLAGE_V35, 21.12.2026, Heizstab universell): schalten art leistung -- eine Zahl-Entity, die die Leistung eines Geraets
 # stufenlos vorgibt (Heizstab mit Leistungssteller), Einheit W, kW oder % der hoechsten Leistung. Rueckweg: sed -i 's/^LEISTUNG = True/LEISTUNG = False/' basis/anlage.py (dann ist art leistung ein Befund)
 _LS_SCHLUESSEL = ('einheit', 'min_w', 'schritt_w', 'abstand_w', 'wiederholen_s')
@@ -1534,6 +1541,8 @@ _LS_EINHEITEN = ('W', 'kW', '%')   # gleich basis/treiber_geraet.py LS_EINHEITEN
 FERNSTART = True   # V28 FERNSTART_V1 (HAUSHALT_START_V1). Rueckweg: sed -i 's/^FERNSTART = True/FERNSTART = False/' basis/anlage.py (dann ist art fernstart ein Befund)
 _DOMAINS_KNOPF = ('button', 'input_button', 'script')   # V28 FERNSTART_V1: der Start-Knopf (Treiber FS_DIENSTE)
 _FS_STATUS_SCHLUESSEL = ('entity', 'bereit', 'laeuft', 'schlaf', 'nur_wenn')   # FS_PROGRAMM_V1: schlaf (Zustaende, in denen es sich ausgeschaltet hat), nur_wenn (Tuer zu, Fernstart an)
+FS_START_NAMEN = ('home_connect.start_selected_program',)   # START_WEGE_V1: wie treiber_geraet FS_STARTAKTIONEN und geraete_tabelle START_OHNE_NUMMER
+_DOMAINS_START_WAHL = ('select', 'input_select')   # START_WEGE_V1: eine Auswahl, deren option das Geraet startet
 FS_AKTIONEN_NAMEN = ('miele.set_program',)   # FS_PROGRAMM_V1: wie treiber_geraet FS_AKTIONEN und geraete_tabelle START_AKTIONEN
 _HEX32 = re.compile(r'^[0-9a-f]{32}\Z')
 _LEISTUNG_ARTEN = ('fest', 'stufen', 'stufenlos')
@@ -1589,6 +1598,7 @@ def vorlage_mischen(vorschlag, roh):
     der Zeit davor -- er erbt es nicht (die alten Schwellen liegen unter der Leistung des Geraets, das hiesse Netzbezug auf Dauer). Nennt er seine Leistung,
     aber keine Schwellen, kommen sie aus der Leistung statt aus der Vorlage."""
     g = _tief_mischen(vorschlag, roh)
+    _waerme_ableiten(g, roh)   # WAERME_V1
     u = roh
     for k in ('woraus', 'gern', 'ueberschuss'):
         u = u.get(k) if isinstance(u, dict) else None
@@ -1618,12 +1628,39 @@ def vorlage_mischen(vorschlag, roh):
     return g
 
 
+def _waerme_ableiten(g, roh):
+    """WAERME_V1: eine Zahl, eine Quelle -- nennt der Block nur waerme.kw oder nur leistung.w (ebenso waerme.plus_k / ziel.plus_k), folgt das andere daraus
+    statt aus der Vorlage. Ohne waerme unveraendert."""
+    wa, le, zi = (_pfad3(g, (k,)) for k in ('waerme', 'leistung', 'ziel'))
+    if not wa:
+        return
+    rwa, rle, rzi = (_pfad3(roh, (k,)) for k in ('waerme', 'leistung', 'ziel'))
+    if _zahl20(rwa.get('kw')) and 'w' not in rle and le:
+        le['w'] = round(rwa['kw'] * 1000)
+    elif 'kw' not in rwa and 'w' in rle:
+        w = rle['w'] if isinstance(rle['w'], list) else [rle['w']]
+        if w and all(_zahl20(x) for x in w):
+            wa['kw'] = round(sum(w) / 1000.0, 3)
+    if zi.get('art') == 'temperatur_halten':
+        if 'plus_k' in rwa and 'plus_k' not in rzi:
+            zi['plus_k'] = rwa['plus_k']
+        elif 'plus_k' in rzi and 'plus_k' not in rwa:
+            wa['plus_k'] = rzi['plus_k']
+
+
 def stufen_kumuliert(w, kontakte):
     """STUFE_EINZELN_W_V1 (dritter Zweitpruefer 22.12.2026): Leistung, die Stufe k decken muss. Folgen die Kontakte verschiedenen Fuehlern (Heizkoerper oben/unten),
     kann als Stufe 1 auch der groesste allein laufen -- dort zaehlen die k groessten, sonst die ersten k. Rein; dieselbe Regel hat geraet_flow._w_stufen."""
     if len({str(k.get('ziel')) for k in (kontakte if isinstance(kontakte, list) else ()) if isinstance(k, dict)}) > 1:   # kaputte kontakte oder ein kaputtes ziel (Liste) sind ein Befund von pruefe(), kein Absturz
         w = sorted(w, reverse=True)
     return [sum(w[:i + 1]) for i in range(len(w))]
+
+
+def _tief_setzen(g, pfad, wert):
+    """nur fuer den Selbsttest: g[pfad...] = wert"""
+    for k in pfad[:-1]:
+        g = g[k]
+    g[pfad[-1]] = wert
 
 
 def _pfad3(g, pfad):
@@ -1962,6 +1999,8 @@ def _schreib_entities(g, prof=None):
             r.append((k['entity'], 'kontakt', None))
     if _eid_ok(sch.get('entity')):
         r.append((sch['entity'], 'entity', None))
+    for n_, L_ in sorted((sch.get('griffe') if isinstance(sch.get('griffe'), dict) else {}).items(), key=str):   # GRIFF_SCHREIBER_V1: Akku und Waermepumpe ueber Griffe
+        r += [(s_['entity'], 'griff', None) for s_ in (L_ if isinstance(L_, list) else []) if isinstance(s_, dict) and _eid_ok(s_.get('entity')) and (s_['entity'], 'griff', None) not in r]
     p = prof if prof is not None else (_geraete_profile().get(sch.get('profil')) if isinstance(sch.get('profil'), str) else None)
     zi = g.get('ziel') if isinstance(g.get('ziel'), dict) else {}   # ANLAGE_V22: Schluessel in ziel.e, die das Geraet schreibt (zaehler_heartbeat)
     R_ = SPEICHER_REGELN.get(zi.get('regel')) if zi.get('art') == 'speicher' and isinstance(zi.get('regel'), str) else None
@@ -2068,6 +2107,8 @@ def _akku_fehler(sch, wo, vl):
         if not isinstance(L, list) or not L:
             f.append('%s -- eine Liste von Setzungen' % w_); continue
         hat_w = False
+        if all(isinstance(z, dict) and str(z.get('entity')).split('.', 1)[0] in ('button', 'input_button') for z in L):
+            f.append('%s: nur ein Knopf -- er hat keinen Zustand' % w_)
         for i, z in enumerate(L):
             wz = '%s[%d]' % (w_, i)
             if not isinstance(z, dict) or 'entity' not in z or 'wert' not in z or any(k not in _AKKU_SETZUNG for k in z):
@@ -2087,6 +2128,9 @@ def _akku_fehler(sch, wo, vl):
                     f.append('%s: $w nur in %s' % (wz, ', '.join(AKKU_GRIFF_W)))
                 if a not in (None, 'zahl'):
                     f.append('%s: $w nur an einer Zahl-Entity' % wz)
+            elif a == 'knopf':
+                if w != 'press':
+                    f.append('%s: wert %r -- ein Knopf nimmt nur press' % (wz, w))
             elif a == 'zahl' and not _zahl20(w):
                 f.append('%s: wert %r -- eine Zahl' % (wz, w))
             elif a == 'schalter' and w not in ('on', 'off'):
@@ -2095,6 +2139,10 @@ def _akku_fehler(sch, wo, vl):
                 f.append('%s: wert %r -- eine Option' % (wz, w))
             elif a is None and not (_zahl20(w) or (isinstance(w, str) and w.strip())):
                 f.append('%s: wert %r -- Zahl, on/off, Option oder $w' % (wz, w))
+            if z.get('weich') is not None and z['weich'] is not True:
+                f.append('%s: weich %r -- true' % (wz, z['weich']))
+            if z.get('erneuern_s') is not None and not (_zahl20(z['erneuern_s']) and 60 <= z['erneuern_s'] <= 86400):
+                f.append('%s: erneuern_s %r -- 60 bis 86400' % (wz, z['erneuern_s']))
             ei = z.get('einheit')
             if ei is not None and ei not in _AKKU_EINHEITEN:
                 f.append('%s: einheit %r -- %s' % (wz, ei, '/'.join(_AKKU_EINHEITEN)))
@@ -2113,6 +2161,26 @@ def _akku_fehler(sch, wo, vl):
                 if not _eid_ok(e):
                     f.append('%s: bereiche %r ist keine entity_id' % (wo, e))
                 f += _paar_fehler(b, '%s: bereiche %s' % (wo, e))
+    return f
+
+
+def _wp_leistung_fehler(z, L, G, wz, vl):
+    """WP_LEISTUNG_V1: der Griff leistung -> Befunde. Genau eine Setzung {entity, wert: '$w', einheit: W|kW|%, nenn_w (nur bei %)} an einer Zahl-Entity, die in keinem
+    anderen Griff steht."""
+    if not isinstance(z, dict) or 'entity' not in z or z.get('wert') != '$w' or z.get('einheit') not in ('W', 'kW', '%') or any(k not in ('entity', 'wert', 'einheit', 'nenn_w') for k in z):
+        return ['%s -- {entity, wert: $w, einheit: W, kW oder %%}' % wz]
+    f = []; e = z['entity']
+    if len(L) != 1:
+        f.append('%s: genau eine Zahl gibt die Leistung vor' % wz)
+    if (z['einheit'] == '%') != (_zahl20(z.get('nenn_w')) and z['nenn_w'] > 0):
+        f.append('%s: nenn_w (W) genau bei Einheit %%' % wz)
+    if e is None:
+        if not vl:
+            f.append('%s: entity fehlt' % wz)
+    elif not _eid_ok(e) or _AKKU_DOMAINS.get(e.split('.', 1)[0]) != 'zahl':
+        f.append('%s: entity %r -- aus number/input_number' % (wz, e))
+    elif any(isinstance(x, dict) and x.get('entity') == e for n, M in G.items() if n != 'leistung' and isinstance(M, list) for x in M):
+        f.append('%s: entity %s steht auch in einem anderen Griff' % (wz, e))
     return f
 
 
@@ -2137,6 +2205,10 @@ def _wp_fehler(sch, wo, vl):
         ents = set()
         for i, z in enumerate(L):
             wz = '%s[%d]' % (w_, i)
+            if n == 'leistung':   # WP_LEISTUNG_V1
+                f += _wp_leistung_fehler(z, L, G, wz, vl); continue
+            if isinstance(z, dict) and z.get('wert') == '$w':
+                f.append('%s: $w nur im Griff leistung' % wz); continue
             if not isinstance(z, dict) or 'entity' not in z or ('wert' in z) == ('plus' in z) or any(k not in _WP_SETZUNG for k in z):
                 f.append('%s -- {entity, wert} oder {entity, plus}' % wz); continue
             e = z['entity']
@@ -2146,11 +2218,13 @@ def _wp_fehler(sch, wo, vl):
                     f.append('%s: entity fehlt' % wz)
             elif not _eid_ok(e) or e.split('.', 1)[0] not in _WP_DOMAINS:
                 f.append('%s: entity %r -- aus %s' % (wz, e, '/'.join(_WP_DOMAINS)))
-            elif e in ents:
-                f.append('%s: entity %s zweimal im Griff' % (wz, e))
             else:
-                a = _WP_DOMAINS[e.split('.', 1)[0]]
-                ents.add(e)
+                mo_ = e.split('.', 1)[0] in ('climate', 'water_heater') and isinstance(z.get('wert'), str) and bool(z['wert'].strip())   # GRIFF_MODUS_V1: ein Text dort ist die Betriebsart (z. B. off)
+                if (e, mo_) in ents:
+                    f.append('%s: entity %s zweimal im Griff' % (wz, e))
+                else:
+                    a = 'auswahl' if mo_ else _WP_DOMAINS[e.split('.', 1)[0]]
+                    ents.add((e, mo_))
             if 'plus' in z:
                 if a not in (None, 'zahl'):
                     f.append('%s: plus nur an einer Zahl-Entity' % wz)
@@ -2175,6 +2249,79 @@ def _wp_fehler(sch, wo, vl):
                 if not _eid_ok(e):
                     f.append('%s: bereiche %r ist keine entity_id' % (wo, e))
                 f += _paar_fehler(b, '%s: bereiche %s' % (wo, e))
+    return f
+
+
+def _waerme_fehler(g, wo, vl):
+    """WAERME_V1 (V43): geraet.waerme {bauart, kw, voll_h?, cop?, plus_k?, norm_c?, laden?} -> Befunde: Grenzen und ob der Rest des Blocks dazu passt."""
+    vid, wa = g.get('vorlage'), g.get('waerme')
+    soll = WAERME_VORLAGEN.get(vid) if isinstance(vid, str) else None
+    sch, zi = _d_(g['schalten']), _d_(g['ziel'])
+    if not WAERME:
+        return ['%s: waerme -- die Stromheizung ist abgeschaltet (WAERME = False)' % wo] if wa is not None or soll or sch.get('art') == 'thermostat' else []
+    if wa is None and 'waerme' not in g:
+        return ['%s: waerme fehlt -- {bauart, kw, ...} (Heizen mit Strom)' % wo] if soll or sch.get('art') == 'thermostat' else []
+    if not isinstance(wa, dict):
+        return ['%s: waerme -- {bauart, kw, ...}' % wo]
+    f, w_ = [], wo + ': waerme'
+    fremd = sorted(str(k) for k in wa if k not in _WAERME_ZAHLEN and k not in ('bauart', 'laden'))
+    if fremd:
+        f.append('%s mit unbekannten Schluesseln %s' % (w_, ', '.join(fremd)))
+    ba = wa.get('bauart')
+    if ba not in ('speicher', 'raum'):
+        return f + ['%s bauart %r -- speicher oder raum' % (w_, ba)]
+    if soll and ba != soll:
+        f.append('%s bauart %s passt nicht zur Vorlage %s (%s)' % (w_, ba, vid, soll))
+    if 'kw' not in wa:
+        f.append('%s kw fehlt (Leistung der Heizung)' % w_)
+    for k, (lo, hi) in _WAERME_ZAHLEN.items():
+        if k in wa and (not _zahl20(wa[k]) or not lo <= wa[k] <= hi):
+            f.append('%s %s %r -- eine Zahl von %s bis %s' % (w_, k, wa[k], lo, hi))
+    for k, b_ in _WAERME_NUR.items():
+        if k in wa and b_ != ba:
+            f.append('%s %s nur bei bauart %s' % (w_, k, b_))
+    L = wa.get('laden')
+    if L is not None and (not isinstance(L, list) or not L or any(not isinstance(p, list) or len(p) != 2 or not all(isinstance(x, str) and _HHMM.match(x) for x in p) or p[0] == p[1] for p in L)):
+        f.append('%s laden -- [["HH:MM", "HH:MM"], ...] oder null (immer)' % w_)
+    w = _d_(g['leistung']).get('w')
+    w = w if isinstance(w, list) else [w]
+    if _zahl20(wa.get('kw')) and all(_zahl20(x) for x in w) and abs(sum(w) - wa['kw'] * 1000.0) > max(1.0, 10.0 * wa['kw']):
+        f.append('%s kw %s und leistung w %s widersprechen sich' % (w_, wa['kw'], sum(w)))
+    if g['stellweg'] is not None:
+        f.append('%s: eine Stromheizung hat ihren eigenen Stellweg -- stellweg null' % wo)
+    art, K = sch.get('art'), [k for k in (sch.get('kontakte') if isinstance(sch.get('kontakte'), list) else []) if isinstance(k, dict)]
+    no = _d_(_d_(g['woraus']).get('noetig'))
+    if sch.get('profil') is not None:
+        f.append('%s: eine Stromheizung hat kein Profil' % wo)
+    if len(K) > WAERME_KONTAKTE_MAX:
+        f.append('%s: eine Stromheizung hat hoechstens %d Schalter' % (wo, WAERME_KONTAKTE_MAX))
+    if ba == 'raum' and _zahl20(zi.get('soll')) and not WAERME_SOLL[0] <= zi['soll'] <= WAERME_SOLL[1]:
+        f.append('%s: Wunschtemperatur %s -- ein Raum hat %s bis %s Grad' % (wo, zi['soll'], *WAERME_SOLL))
+    if ba == 'speicher':
+        if art != 'schalter':
+            f.append('%s: ein Nachtspeicher haengt an Schaltern -- schalten art schalter' % wo)
+        elif sch.get('normal') != 'an':
+            f.append('%s: ein Nachtspeicher bleibt ohne die App an -- schalten normal an (fassung %s)' % (wo, GERAET_FASSUNG_V2))
+        if zi.get('art') != 'absicht':
+            f.append('%s: ein Nachtspeicher folgt dem Plan -- ziel art absicht' % wo)
+        if no.get('immer') is not True:
+            f.append('%s: ein Nachtspeicher bleibt ohne Vorgabe des Plans an -- woraus noetig immer true' % wo)
+    elif art == 'schalter':
+        G = zi.get('fuehler') if isinstance(zi.get('fuehler'), list) else []
+        if sch.get('normal') != 'aus':
+            f.append('%s: eine Heizung mit Raumfuehler ist ohne die App aus -- schalten normal aus (niemand misst dann die Temperatur)' % wo)
+        if zi.get('art') != 'temperatur_halten' or len(G) != 1:
+            f.append('%s: eine Heizung mit Raumfuehler braucht ziel temperatur_halten mit genau einer Fuehlergruppe' % wo)
+        elif any(k.get('ziel') != _d_(G[0]).get('id') for k in K):
+            f.append('%s: jeder Schalter der Heizung folgt der einen Fuehlergruppe -- kontakte ziel %r' % (wo, _d_(G[0]).get('id')))
+        elif _zahl20(wa.get('plus_k')) and zi.get('plus_k') != wa['plus_k']:
+            f.append('%s plus_k %s und ziel plus_k %r sind verschieden -- der Plan und die Regel brauchen dieselbe Zahl' % (w_, wa['plus_k'], zi.get('plus_k')))
+        if no.get('immer') is not True or no.get('ohne_plan') is not True:
+            f.append('%s: eine Heizung mit Raumfuehler haelt ihre Temperatur auch ohne Plan -- woraus noetig immer und ohne_plan true' % wo)
+        if _d_(_d_(g['woraus']).get('gern')).get('ueberschuss') is not None or _d_(g['woraus']).get('budget') is not None:
+            f.append('%s: eine Heizung mit Raumfuehler haelt die Temperatur immer -- ohne ueberschuss und budget' % wo)
+    elif art != 'thermostat':
+        f.append('%s: waerme bauart raum nur mit schalten art schalter oder thermostat' % wo)
     return f
 
 
@@ -2234,8 +2381,8 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
         if fremd:
             f.append('%s: schalten mit unbekannten Schluesseln %s' % (wo, ', '.join(fremd)))
         ka = sch.get('art')
-        if ka not in ('schalter', 'zahl', 'empfehlung', 'betriebsart') + (('fernstart',) if FERNSTART else ()) + (('akku',) if AKKU_HA else ()) + (('wp',) if WP_HA else ()) + (('leistung',) if LEISTUNG else ()):
-            f.append('%s: schalten art %r unbekannt (schalter, zahl, empfehlung, betriebsart%s%s%s%s)' % (wo, ka, ', leistung' if LEISTUNG else '', ', fernstart' if FERNSTART else '', ', akku' if AKKU_HA else '', ', wp' if WP_HA else ''))
+        if ka not in ('schalter', 'zahl', 'empfehlung', 'betriebsart') + (('fernstart',) if FERNSTART else ()) + (('akku',) if AKKU_HA else ()) + (('wp',) if WP_HA else ()) + (('leistung',) if LEISTUNG else ()) + (('thermostat',) if WAERME else ()):
+            f.append('%s: schalten art %r unbekannt (schalter, zahl, empfehlung, betriebsart%s%s%s%s%s)' % (wo, ka, ', thermostat' if WAERME else '', ', leistung' if LEISTUNG else '', ', fernstart' if FERNSTART else '', ', akku' if AKKU_HA else '', ', wp' if WP_HA else ''))
         elif ka == 'leistung':   # LEISTUNG_V1: eine Zahl-Entity = die Leistung; 0 = aus; jeder fremde Wert ist Hand
             e = sch.get('entity'); dom = _domains('zahl')
             if e is None:
@@ -2266,6 +2413,15 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                 f.append('%s: art leistung folgt dem Ueberschuss -- woraus gern ueberschuss fehlt' % wo)
             if any(isinstance(wr_.get(t_), dict) and wr_[t_].get(k_) is not None for t_ in ('noetig', 'gern') for k_ in WORAUS_V2) or (isinstance(wr_.get('noetig'), dict) and wr_['noetig'].get('immer') is True):
                 f.append('%s: art leistung laeuft nur aus Ueberschuss -- ohne akku_bis_pct, netz_bis_ct und noetig immer' % wo)
+        elif ka == 'thermostat':   # WAERME_V1: ein Thermostat, die App hebt nur seine Soll-Temperatur um waerme.plus_k
+            e = sch.get('entity')
+            if e is None:
+                if not vl:
+                    f.append('%s: schalten entity fehlt (art thermostat)' % wo)
+            elif not _eid_ok(e) or not e.startswith('climate.'):
+                f.append('%s: schalten entity %r -- ein Thermostat climate.*' % (wo, e))
+            if any(k in sch for k in _SCHALTEN_SCHLUESSEL if k not in ('art', 'entity', 'normal', 'profil')) or sch.get('normal') != 'frei':
+                f.append('%s: art thermostat -- nur entity und normal frei (die Soll-Temperatur geht zurueck auf ihren Grundwert)' % wo)
         elif ka == 'wp':   # WP_HA_V1: Griffe anheben/sperren, je Griff Setzungen {entity, wert} oder {entity, plus}
             f += _wp_fehler(sch, wo, vl)
             if g['stellweg'] != WP_STELLWEG:
@@ -2276,7 +2432,7 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                 f.append('%s: art akku nur am Stellweg %s' % (wo, AKKU_STELLWEG))
         elif ka == 'fernstart':   # V28 FERNSTART_V1: genau ein Kontakt 'start' (der Start-Knopf), Status optional {entity, bereit, laeuft}
             K = sch.get('kontakte')
-            if not isinstance(K, list) or len(K) != 1 or not isinstance(K[0], dict) or K[0].get('id') != 'start' or any(x not in ('id', 'entity', 'ziel') for x in K[0]):
+            if not isinstance(K, list) or len(K) != 1 or not isinstance(K[0], dict) or K[0].get('id') != 'start' or any(x not in ('id', 'entity', 'ziel', 'option') for x in K[0]):
                 f.append('%s: art fernstart -- genau ein Kontakt {id start, entity}' % wo); K = [{}]
             e = K[0].get('entity')
             if e is None:
@@ -2284,7 +2440,9 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                     f.append('%s: Start-Knopf ohne entity (art fernstart)' % wo)
             elif not _eid_ok(e):
                 f.append('%s: Start-Knopf %r ist keine entity_id' % (wo, e))
-            elif e.split('.', 1)[0] not in _DOMAINS_KNOPF:
+            elif sch.get('aktion') is not None:
+                pass   # START_WEGE_V1: der Dienst startet, die Entity ist der Status (_fs_wege_fehler)
+            elif e.split('.', 1)[0] not in _DOMAINS_KNOPF + _DOMAINS_START_WAHL:
                 f.append('%s: Start-Knopf %s nicht aus %s (falsche Domain)' % (wo, e, '/'.join(_DOMAINS_KNOPF)))
             S_ = sch.get('status')
             if S_ is not None:
@@ -2300,7 +2458,7 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                     for k in ('bereit', 'laeuft', 'schlaf'):
                         if k in S_ and (not isinstance(S_[k], list) or not S_[k] or any(not isinstance(x, str) or not x.strip() for x in S_[k])):
                             f.append('%s: schalten status %s -- eine Liste von Zustaenden (Text)' % (wo, k))
-            f += _fs_programm_fehler(sch, wo)
+            f += _fs_programm_fehler(sch, wo) + _fs_wege_fehler(sch, K[0], wo)
             if sch.get('normal') != 'aus':
                 f.append('%s: art fernstart -- schalten normal aus (ohne Plan drueckt die App nie)' % wo)
             if any(k in sch for k in ('entity', 'bereich', 'schritt', 'bestaetige', 'stufen', 'ziel')) or sch.get('profil') is not None:
@@ -2398,8 +2556,8 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
             f.append('%s: schalten stufen nur bei art betriebsart' % wo)
         if ka != 'leistung' and any(k in sch for k in _LS_SCHLUESSEL):   # LEISTUNG_V1
             f.append('%s: schalten %s nur bei art leistung' % (wo, ', '.join(k for k in _LS_SCHLUESSEL if k in sch)))
-        if ka != 'fernstart' and ('programm' in sch or 'wecken' in sch):   # FS_PROGRAMM_V1
-            f.append('%s: schalten programm/wecken nur mit art fernstart' % wo)
+        if ka != 'fernstart' and ('programm' in sch or 'wecken' in sch or 'aktion' in sch):   # FS_PROGRAMM_V1, START_WEGE_V1
+            f.append('%s: schalten programm/wecken/aktion nur mit art fernstart' % wo)
         if ka != 'fernstart' and 'status' in sch:   # V28 FERNSTART_V1
             f.append('%s: schalten status nur bei art fernstart' % wo)
         pr = sch.get('profil')
@@ -2514,7 +2672,7 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                     f.append('%s: ziel fuehler %r ist keine entity_id' % (wo, zi['fuehler']))
                 f += _wert_fehler(zi['erledigt_c'], wo + ': ziel erledigt_c', vl)
         elif za == 'absicht':   # AKKU_HA_V1: nur der Hausakku folgt der Absicht seines Stellwegs; WP_HA_V1: und die Waermepumpe ueber Griffe
-            if ka not in ('akku', 'wp'):
+            if ka not in ('akku', 'wp') and not (WAERME and (ka == 'thermostat' or ka == 'schalter' and _d_(g.get('waerme')).get('bauart') == 'speicher')):
                 f.append('%s: ziel absicht nur mit schalten art akku oder wp' % wo)
         elif za == 'speicher':   # ANLAGE_V22 SPEICHER_REGEL_V1
             f += _speicher_fehler(zi, wo, vl, sch if ka == 'schalter' else {})
@@ -2522,6 +2680,9 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
         f.append('%s: art akku nur mit ziel art absicht' % wo)
     if ka == 'wp' and isinstance(zi, dict) and zi.get('art') != 'absicht':   # WP_HA_V1
         f.append('%s: art wp nur mit ziel art absicht' % wo)
+    if ka == 'thermostat' and _d_(zi).get('art') != 'absicht':   # WAERME_V1
+        f.append('%s: art thermostat nur mit ziel art absicht' % wo)
+    f += _waerme_fehler(g, wo, vl)   # WAERME_V1
     # 2.4 woraus
     wr = g['woraus']
     if not isinstance(wr, dict) or not isinstance(wr.get('noetig'), dict) or not isinstance(wr.get('gern'), dict) or 'budget' not in wr:
@@ -2623,6 +2784,8 @@ def _vorlage_fehler(vid, v):
     wo = 'Vorlage %s' % vid
     if not isinstance(v, dict) or sorted(k for k in v if k != 'modi') != ['anzeige', 'schalten_art', 'text', 'vorschlag', 'ziel_art'] or any(not isinstance(v[k], str) or not v[k].strip() for k in ('text', 'anzeige')):
         return ['%s: {text, anzeige, schalten_art, ziel_art, vorschlag[, modi]}' % wo]
+    if WAERME and vid in WAERME_VORLAGEN and _d_(v['vorschlag']).get('fassung') == GERAET_FASSUNG_V2 and not GERAET_V2:
+        return []   # WAERME_V1: abgeschaltet -- die Vorlage ist nicht waehlbar (das Geraet meldet es), der Katalog bleibt heil
     f = _geraet_block_fehler(v['vorschlag'], wo + ' vorschlag', vl=True)
     if f:
         return f
@@ -2710,6 +2873,25 @@ def vorlage_modus(vid, modus=None):
     if B.get('fassung') == GERAET_FASSUNG_V2 and not GERAET_V2:
         raise ValueError('anlage: Modus %s der Vorlage %s braucht %s (abgeschaltet: GERAET_V2 = False)' % (m['id'], vid, GERAET_FASSUNG_V2))
     return B
+
+
+def _fs_wege_fehler(sch, k, wo):   # START_WEGE_V1: ohne Start-Knopf -- eine Auswahl mit option (Samsung, LG) oder schalten.aktion {dienst, geraet} (Home Connect)
+    f, S, a, e, o = [], _d_(sch.get('status')), sch.get('aktion'), k.get('entity'), k.get('option')
+    wahl = isinstance(e, str) and e.split('.', 1)[0] in _DOMAINS_START_WAHL
+    if a is not None:
+        if not isinstance(a, dict) or set(a) != {'dienst', 'geraet'} or a['dienst'] not in FS_START_NAMEN or not isinstance(a['geraet'], str) or not _HEX32.match(a['geraet']):
+            f.append('%s: schalten aktion -- {dienst: %s, geraet: Kennung des Geraets in Home Assistant}' % (wo, '|'.join(FS_START_NAMEN)))
+        if sch.get('programm') is not None or sch.get('wecken') is not None:
+            f.append('%s: schalten aktion startet das am Geraet Gewaehlte -- ohne programm und wecken' % wo)
+        if e is not None and e != S.get('entity'):
+            f.append('%s: schalten aktion -- der Kontakt start nennt dieselbe Entity wie der Status' % wo)
+    elif wahl and (not isinstance(o, str) or not 0 < len(o) <= 60 or any(ord(c) < 32 or ord(c) == 127 for c in o)):
+        f.append('%s: Start ueber die Auswahl %s ohne option -- welcher Eintrag startet?' % (wo, e))
+    if o is not None and (a is not None or not wahl):
+        f.append('%s: option nur an einer Auswahl' % wo)
+    if (a is not None or wahl) and not S.get('nur_wenn'):
+        f.append('%s: Start ohne Knopf braucht status nur_wenn -- ohne Freigabe am Geraet (Fernstart an) startet die App nie' % wo)
+    return f
 
 
 def _fs_programm_fehler(sch, wo):   # FS_PROGRAMM_V1: schalten.programm {entity, standard, aktion {dienst, geraet}, nummern {name: nummer}}, schalten.wecken {entity}
@@ -2943,6 +3125,7 @@ def _geraete_stand():
             if pr is not None:
                 st['profile'][n] = pr
     schreiber = {}
+    rahmen_ = (standort().get('stellwege') or {}).get('evcc_rahmen') == 'eigen'   # GRIFF_EVCC_V1
     for d in D:
         n = d['id']
         if n not in G:
@@ -2955,7 +3138,9 @@ def _geraete_stand():
                 F[n].append('Geraet %s: zwei Schreiber -- %s ist zugleich der Stellweg je Ding von %s' % (n, e, v20e[e]))
             elif e in v20e:
                 F[n].append('Geraet %s: zwei Schreiber -- %s ist zugleich sein Stellweg je Ding' % (n, e))
-            if e in rollen:
+            if woher == 'griff' and rahmen_ and re.search(r'^[a-z_]+\.evcc_.*(priority_?soc|residual_?power)', e):   # GRIFF_EVCC_V1: die stellt der Rahmen direkt in evcc
+                F[n].append('Geraet %s: zwei Schreiber -- %s stellt die App schon selbst in evcc (Stellweg evcc_rahmen)' % (n, e))
+            if e in rollen and woher != 'griff':   # eine Soll-Temperatur darf zugleich der Messwert sein (water_heater)
                 rd, feld = rollen[e]
                 frei = (eigen_platz is not None and rd.get('platz') == eigen_platz) or (rd['id'] == n and (rd.get('platz') is None or rd['platz'] not in pl))
                 if not frei:
@@ -2970,7 +3155,7 @@ def _geraete_stand():
                 gs.append(n)
         if len(gs) < 2:
             continue
-        besitzer = [n for n in gs if any(w_ in ('kontakt', 'entity') for n_, w_, _d in W if n_ == n)]
+        besitzer = [n for n in gs if any(w_ in ('kontakt', 'entity', 'griff') for n_, w_, _d in W if n_ == n)]
         if len(besitzer) != 1:
             for n in gs:
                 F[n].append('Geraet %s: zwei Schreiber -- %s gehoert zugleich den Geraeten %s' % (n, e, ', '.join(x for x in gs if x != n)))
@@ -3083,6 +3268,8 @@ def _stellweg_geraet(name):
     art = (e.get('schalten') or {}).get('art')
     nm = {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die gemerkte Basis'} if art == 'zahl' else \
          {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die Normal-Betriebsart'} if art == 'betriebsart' else \
+         {'wort': 'normal', 'zusatz': {}, 'text': 'zurueck auf die gemerkte Soll-Temperatur'} if art == 'thermostat' else \
+         {'wort': 'normal', 'zusatz': {}, 'text': 'an (alle Kontakte an)'} if art == 'schalter' and _d_(e.get('waerme')).get('bauart') == 'speicher' else \
          {'wort': 'aus', 'zusatz': {}, 'text': 'aus (alle Kontakte aus)' if art == 'schalter' else 'aus (Leistung 0)' if art == 'leistung' else 'aus (eine Empfehlung stellt nie)'}
     platz = next((d['platz'] for d in _dinge_stand()[1] if d['id'] == n), None)
     return {'name': name, 'platz': platz, 'steller': e['steller'], 'normal': nm,
@@ -3121,7 +3308,7 @@ def _pruefe_stellen_geraete(D, auszug):
             continue
         sw = e.get('stellweg'); ep = (KS.get(sw) or {}).get('platz') if sw in KS else None
         sp = stellen_sperre([d for d in D if ep is None or d.get('platz') != ep], auszug)
-        for eid in sorted(set(x for x, _w, _d in _schreib_entities(e, st['profile'].get(n)))):
+        for eid in sorted(set(x for x, w_, _d in _schreib_entities(e, st['profile'].get(n)) if w_ != 'griff')):
             fk = stellen_fakten(eid, auszug)
             if not fk.get('integration') and eid.split('.', 1)[0] in _HELFER_DOMAINS:   # ein Helfer (auch aus YAML, ohne Registry) haengt nie an einem Geraet
                 continue
@@ -3215,6 +3402,18 @@ def _wp_art_da(name):
         return False
 
 
+def wp_leistung(name=WP_STELLWEG):
+    """WP_LEISTUNG_V1: gibt die App der Waermepumpe am Stellweg name ihre Leistung vor (heiles Geraet art wp mit Griff leistung, Steller ha_profil)? Nur dann plant
+    der Verteiler sie stufenlos. Wirft nie; False ohne Geraete."""
+    try:
+        if not WP_HA or not _wp_art_da(name):
+            return False
+        st = _geraete_stand()
+        return any(e.get('stellweg') == name and not st['fehler'].get(n) and 'leistung' in ((e.get('schalten') or {}).get('griffe') or {}) for n, e in st['eintraege'].items())
+    except Exception:
+        return False
+
+
 def _pruefe_ersatz():
     """ANLAGE_V17: -> die Fehler der Felder ersatz_eintrag (eine Einzel-Rolle; der Eintrag eine Listen-Rolle am selben Platz oder ein eigener Eintrag) und
     pflicht_mit_platz (eine Rolle; ein Platz des Katalogs) im Katalog."""
@@ -3297,7 +3496,7 @@ _APP_SCHLUESSEL = ('fassung', 'stand', 'von', 'dinge_dazu', 'stellwege', 'ziele'
 _APP_DING = ('id', 'platz', 'text', 'rollen', 'geraet', 'an')   # ein Ding des Overlays; art ist immer verbraucher (ein Geraet ohne Platz); an: true = haengt sich an das vorhandene Ding (GERAET_AN_V1)
 EIN_GRUPPEN = ('W\u00e4rmepumpe', 'Puffer', 'Akku', 'Netz', 'Holz', 'Urlaub', 'Ger\u00e4te', 'Sicherheit')   # EINSTELLUNG_V1 (BAU2B par. 2)
 _EIN_SCHLUESSEL = ('bereich', 'einheit', 'fortgeschritten', 'gruppe', 'hinweis', 'id', 'leser', 'rolle', 'schritt', 'text', 'vorgabe')
-_EIN_OPTIONAL = ('nur_rolle', 'nur_mit', 'nur_alle', 'nur_regler')   # NUR_WIRKT_V1 (22.12.2026, gemessen an fremden Haeusern): nur_alle [Platz, ...] -- alle davon (der Vorrat im Akku begrenzt nur die Waermepumpe), nur_regler true -- nur, wo Home Assistant den Regler wirklich hat (Urlaub); NUR_ROLLE_V1: Felder, die ein Eintrag tragen darf; NUR_MIT_V1 (20d): nur_mit [Platz, ...] -- die Oberflaeche zeigt den Eintrag nur, wenn der Standort einen davon hat
+_EIN_OPTIONAL = ('nur_rolle', 'nur_mit', 'nur_alle', 'nur_regler', 'nur_baustein')   # NUR_WIRKT_V1 (22.12.2026, gemessen an fremden Haeusern): nur_alle [Platz, ...] -- alle davon (der Vorrat im Akku begrenzt nur die Waermepumpe), nur_regler true -- nur, wo Home Assistant den Regler wirklich hat (Urlaub); NUR_ROLLE_V1: Felder, die ein Eintrag tragen darf; NUR_MIT_V1 (20d): nur_mit [Platz, ...] -- die Oberflaeche zeigt den Eintrag nur, wenn der Standort einen davon hat
 _EIN_ID = re.compile(r'^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\Z')
 _MD5_8 = re.compile(r'^[0-9a-f]{8}\Z')
 
@@ -3468,9 +3667,9 @@ def merge_app(basis, overlay, kat=None):
                     if um and isinstance(form, dict) and 'quelle' in form and 'umkehren' not in form:   # RICHTUNG_V1: sagt die Form es selbst, gilt das -- Bezug minus Einspeisung und eine Summe haben ihr Vorzeichen schon
                         form['umkehren'] = True
                     fe = ['basis/norm.py fehlt'] if _norm is None or not NORM else _norm.pruefe_form(k, form, e)
-                    if fe or e.get('liste') or v not in _norm.quellen(form):
+                    if fe or (v != _norm.quellen(form) if e.get('liste') else v not in _norm.quellen(form)):   # LISTE_NORM_V1: eine Liste nennt alle ihre Quellen
                         B.append('Overlay: normierung %s -- %s, nicht uebernommen' % (k, fe[0] if fe else 'nennt die Entity der Rolle nicht')); continue
-                    NM = dict(NM, **{k: form}); v = _norm.norm_eid(k, e); um = False
+                    NM = dict(NM, **{k: form}); v = _norm.rolle_wert(k, e); um = False
                 else:
                     NM = {x: y for x, y in NM.items() if x != k}
                 if NM or 'normierung' in M:
@@ -3527,6 +3726,10 @@ def merge_app(basis, overlay, kat=None):
                     if not isinstance(ziel_[0].get('kennwerte'), dict):
                         ziel_[0]['kennwerte'] = {}
                     ziel_[0]['kennwerte'][n] = v
+                    for k_, f_ in list((M.get('normierung') if isinstance(M.get('normierung'), dict) else {}).items()):   # PREIS_ZEITEN_V1: ein fester Preis mit Zeitfenstern steht auch in der Form -- ein Preis, eine Zahl
+                        e_ = (K.get('eintraege') or {}).get(k_) or {}
+                        if isinstance(f_, dict) and f_.get('fest_ct') is not None and e_.get('platz') == p and e_.get('ersatz_kennwert') == n:
+                            M['normierung'][k_] = dict(f_, fest_ct=v)
     elif 'kennwerte' in ov:
         B.append('Overlay: kennwerte abgeschaltet (KENNWERTE_APP = False) -- es gilt die Basis')
     # antworten: VERBRAUCH_FRAGE_V1 (V42) -- was der Mensch unter Konfigurieren zu einem Kennwert gesagt hat (nur frage.*, kein Rechenweg liest es)
@@ -3622,6 +3825,8 @@ def _einstellung_fehler(e, K=None):
             nm = e[nk]; KP = K.get('plaetze') if isinstance(K.get('plaetze'), dict) else {}
             if not isinstance(nm, list) or not nm or any(not isinstance(x, str) or x not in KP for x in nm) or len(set(nm)) != len(nm):
                 f.append('%s: %s -- eine Liste verschiedener Plaetze des Katalogs' % (wo, nk))
+    if 'nur_baustein' in e and (not isinstance(e['nur_baustein'], str) or e['nur_baustein'] not in (K.get('bausteine') or {})):   # ANSCHLUSS_V1: die Oberflaeche zeigt sie nur, wo dieser Baustein an ist
+        f.append('%s: nur_baustein -- ein Baustein des Katalogs' % wo)
     if 'nur_regler' in e and (e['nur_regler'] is not True or e.get('rolle') is None):   # NUR_WIRKT_V1
         f.append('%s: nur_regler -- true, und nur mit einer Rolle' % wo)
     if 'nur_rolle' in e:   # NUR_ROLLE_V1
@@ -4061,7 +4266,7 @@ def _pruefe_normierung():
         U = s.get('umkehren') if isinstance(s.get('umkehren'), list) else []
         for k in sorted(N):
             f += _norm.pruefe_form(k, N[k], K.get(k))
-            if k in K and Z.get(k) != _norm.norm_eid(k, K[k]):
+            if k in K and Z.get(k) != _norm.rolle_wert(k, K[k]):
                 f.append('normierung %s: die Rolle zeigt nicht auf %s (Zuordnung %r)' % (k, _norm.norm_eid(k, K[k]), Z.get(k)))
             if k in U:
                 f.append('normierung %s: zugleich in umkehren -- das Vorzeichen gehoert in die Normierung (umkehren: true)' % k)
@@ -4126,6 +4331,12 @@ def _an_waermepumpe(eid, name, kennung, FN, UM, fach):
     return any(_enthaelt(w, y) for w in _WP_WORT for y in T)
 
 
+@functools.lru_cache(maxsize=8192)
+def _text_fein(text):
+    """VORSCHLAG_FLOTT_V2: ein Zustandstext bzw. Wort des Katalogs gefaltet, gemerkt -- jeder Sensor fragt dieselben."""
+    return ' %s ' % ' '.join(re.sub(r'[^0-9a-z]+', ' ', _falte(text)).split())
+
+
 def zustand_text(z, e):
     """ZUSTAND_TEXT_V1, rein: macht ein Sensor, der den Betrieb als Text meldet, die an/aus-Rolle e (Katalog zustand_text = {an: [Worte], aus: [Worte], offen: [Worte], bekannt: [Texte]})?
     z: der HA-Zustand. -> ({an_wenn_text}, [Texte fuer aus], [Texte, die die App nicht kennt]) oder None. Nennt der Sensor seine moeglichen Texte (options), zaehlt jeder fuer
@@ -4137,10 +4348,10 @@ def zustand_text(z, e):
         return None
 
     def art(x):
-        y = ' %s ' % ' '.join(re.sub(r'[^0-9a-z]+', ' ', _falte(str(x))).split())
+        y = _text_fein(str(x))
         if any(w in y for w in _TEXT_NICHT):
             return 'aus'
-        n = next((n for n in ('aus', 'offen', 'an') if any(' %s ' % ' '.join(re.sub(r'[^0-9a-z]+', ' ', _falte(w)).split()) in y for w in T.get(n) or ())), None)
+        n = next((n for n in ('aus', 'offen', 'an') if any(_text_fein(str(w)) in y for w in T.get(n) or ())), None)
         return n if n != 'offen' else None
     L = list(dict.fromkeys(x for x in at['options'] if isinstance(x, str) and x.strip())) if isinstance(at.get('options'), list) else None
     if L is None:
@@ -4154,12 +4365,12 @@ def zustand_text(z, e):
 def norm_umrechenbar(k, u, eintrag=None):
     """NORM_EINRICHTUNG_V1: -> (Faktor-Funktion x -> Wert in Katalog-Einheit) oder None. Eine Entity mit Einheit u passt zur Rolle k, wenn sie in
     die Katalog-Einheit umzurechnen ist (gleiche Groesse, andere Schreibweise oder Vorsatz: kW/W, Wh/kWh/MWh, K/Grad C) und die Rolle eine
-    einfache Lese-Rolle ist (sensor, keine Liste, Hilfe-Art jetzt/zaehler_tag/zaehler -- nie Sollwerte, Stellgroessen, Prognosen, Preise:
+    einfache Lese-Rolle ist (sensor, eine Liste nur nach norm.liste_geht, Hilfe-Art jetzt/zaehler_tag/zaehler -- nie Sollwerte, Stellgroessen, Prognosen, Preise:
     deren Leser brauchen die Attribute oder schreiben). Gleiche Einheit -> None (nichts umzurechnen). Ohne norm.py oder NORM = False: None."""
     if not NORM or _norm is None or not isinstance(u, str) or not u.strip():
         return None
     e = eintrag if isinstance(eintrag, dict) else katalog()['eintraege'].get(k)   # eintrag: der Katalog-Eintrag des Aufrufers (Einrichtung)
-    if not isinstance(e, dict) or e.get('gruppe') != 'rolle' or e.get('liste') or e.get('domain') != ['sensor']:
+    if not isinstance(e, dict) or e.get('gruppe') != 'rolle' or (e.get('liste') and not _norm.liste_geht(e)) or e.get('domain') != ['sensor']:
         return None
     if (e.get('hilfe') or {}).get('art') not in NORM_HILFE_ARTEN if isinstance(e.get('hilfe'), dict) else True:
         return None
@@ -4171,6 +4382,30 @@ def norm_umrechenbar(k, u, eintrag=None):
     except _norm.NormFehler:
         return None
     return lambda x: _norm.umrechnen(x, ist, soll)
+
+
+def temperatur_einheit(Z):
+    """ATTRIBUT_V1: water_heater und climate nennen keine Einheit; Home Assistant zeigt ihre Temperatur in der des Hauses -- der der meisten Temperatur-Sensoren (sonst Grad C)."""
+    n = {}
+    for z in (Z or {}).values():
+        at = z.get('attributes') if isinstance(z, dict) and isinstance(z.get('attributes'), dict) else {}
+        u = _norm.einheit(at.get('unit_of_measurement')) if at.get('device_class') == 'temperature' else None
+        if u in ('\u00b0C', '\u00b0F'):
+            n[u] = n.get(u, 0) + 1
+    return '\u00b0F' if n.get('\u00b0F', 0) > n.get('\u00b0C', 0) else '\u00b0C'
+
+
+def attribut_form(k, eid, Z, eintrag=None):
+    """ATTRIBUT_V1, rein: die Form der Normierung, wenn eid (water_heater, climate) ihren Messwert nur als Zusatzangabe traegt und die Rolle k eine einfache Temperatur-Lese-Rolle
+    ist (wie norm_umrechenbar: ein Sensor, keine Liste, Hilfe-Art jetzt), sonst None."""
+    if not NORM or _norm is None or not isinstance(eid, str):
+        return None
+    e = eintrag if isinstance(eintrag, dict) else katalog()['eintraege'].get(k)
+    a = _norm.attribut_von(eid)
+    if a is None or not isinstance(e, dict) or e.get('domain') != ['sensor'] or not isinstance(e.get('hilfe'), dict) or e['hilfe'].get('art') != 'jetzt':
+        return None
+    f = {'quelle': eid, 'attribut': a, 'einheit': temperatur_einheit(Z)}
+    return None if _norm.pruefe_form(k, f, e) else f
 
 
 def norm_quellen():
@@ -4867,6 +5102,71 @@ def _kandidaten(zustaende, fach=None, geraete=None):
     return pickle.loads(d[k][2])
 
 
+ATTRIBUT_VOR = {'ww.oben_c': 'water_heater'}   # ATTRIBUT_V1: vorgewaehlt wird nur hier -- ein water_heater ist von Home Assistant aus der Warmwasserspeicher; ein climate sagt nie, ob es Raum, Vorlauf oder Auto ist
+_ATTRIBUT_GEGEN = ('durchlauferhitzer', 'tankless', 'instantaneous', 'wasserkocher', 'kettle', 'teekocher', 'kaffee', 'coffee', 'pool', 'whirlpool', 'spa', 'hot tub', 'jacuzzi', 'aquarium', 'puffer', 'pufferspeicher', 'buffer',
+                   'heizkreis', 'heating circuit', 'central heating', 'space heating', 'fussbodenheizung', 'underfloor')
+_ATTRIBUT_NICHT = ('incomfort',)   # ihr water_heater zeigt ausserhalb des Zapfens das Heizungswasser
+
+
+def _attribut_dazu(R, zustaende, fach, geraete):
+    """ATTRIBUT_V1 (22.12.2026, fuenf fremde Haeuser: die Temperatur des Boilers gibt es nur an water_heater.*): Entities, deren Temperatur nur eine Zusatzangabe ist, als
+    Kandidaten der Temperatur-Lese-Rollen -- hinter jedem Sensor, der die Rolle selbst nennt, vor denen, die sie nicht nennen. Vorgewaehlt nur nach ATTRIBUT_VOR, wenn
+    kein Sensor sie nennt und genau ein solches Geraet da ist. Aendert R."""
+    if not NORM_KANDIDATEN or not NORM or _norm is None:
+        return
+    K, E = katalog()['eintraege'], []
+    u = temperatur_einheit(zustaende)
+    for eid in sorted(x for x in zustaende if isinstance(x, str)):
+        a = _norm.attribut_von(eid)
+        z = _norm.attribut_sicht(zustaende[eid], a, u) if a and _EID.match(eid) else None
+        if not isinstance(z, dict) or z.get('state') is None:   # ohne Zusatzangabe misst sie nichts
+            continue
+        try:
+            x = float(z['state'])
+            x = x if math.isfinite(x) else None
+        except ValueError:
+            x = None
+        if x is None and z['state'] not in _TOT:
+            continue
+        n = z['attributes'].get('friendly_name')
+        E.append((eid, eid.split('.', 1)[0], z['attributes'], x is None, str(z['state']), x, _falte_name(n) if isinstance(n, str) else ' ', _falte_name(eid.split('.', 1)[1])))
+    if not E:
+        return
+    FN = _eigen(E, geraete) if FREMD_NAMEN else {}
+    for k, L in R.items():
+        e = K[k]
+        if attribut_form(k, E[0][0], zustaende, e) is None:
+            continue
+        b, gr_ = e.get('bereich'), _begriffe(e)
+        gegen_ = _gruppen(e.get('gegen_woerter')) + _gruppen(e.get('gegen_groesse')) + _gruppen(e.get('geraet_nie'))
+        N = []
+        for eid, d, at, tot, st, x, name, kennung in E:
+            um_ = norm_umrechenbar(k, u, e)
+            w = um_(x) if um_ is not None and x is not None else x
+            if w is not None and isinstance(b, list) and len(b) == 2 and ((b[0] is not None and w < b[0]) or (b[1] is not None and w > b[1])):
+                continue
+            ger, integ = fach(eid) if fach is not None else (None, None)
+            T = [name, kennung] + list((FN.get(eid) or {}).get('geraet') or ()) + ([' warmwasser '] if d == 'water_heater' else [])
+            g = ['Name nennt "%s"' % y.lstrip('*') for y in (next((w_ for w_ in gruppe if any(_nennt(w_, t) for t in T)), None) for gruppe in gr_) if y]
+            pn = ['nennt "%s"' % y for y in (next((w_ for w_ in gruppe if any(_enthaelt(w_, t) for t in T)), None) for gruppe in gegen_) if y]
+            pn += ['ohne "%s"' % gruppe[0] for gruppe in _gruppen(e.get('muss_woerter')) if not any(_enthaelt(w_, t) for w_ in gruppe for t in T)]
+            if ATTRIBUT_VOR.get(k) == d and (integ in _ATTRIBUT_NICHT or any(_enthaelt(w_, t) for w_ in _ATTRIBUT_GEGEN for t in T)) or integ in (e.get('gegen_integration') or ()):
+                pn.append('ein anderes Ger\u00e4t')
+            c = {'entity': eid, 'gruende': g, 'vermerk': ('ohne Wert (%s)' % st) if tot else None, 'attribut': True, 'vorbelegbar': False}
+            if pn:
+                c['passt_nicht'] = pn
+            if fach is not None:
+                c['geraet'], c['integration'] = ger, integ
+            N.append((c, True, len(g)))
+        gut = [i for i, (c, _kp, nw) in enumerate(L) if c.get('vorbelegbar') or nw and not c.get('passt_nicht')]
+        V = [c for c, _kp, nw in N if nw and not c.get('passt_nicht')]
+        if k in ATTRIBUT_VOR and not gut and len(V) == 1 and V[0]['entity'].startswith(ATTRIBUT_VOR[k] + '.') and not V[0]['vermerk']:
+            V[0]['vorbelegbar'] = True
+        i = gut[-1] + 1 if gut else 0
+        L[i:i] = [x for x in N if x[2] and not x[0].get('passt_nicht')]
+        L += [x for x in N if not (x[2] and not x[0].get('passt_nicht'))]
+
+
 def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
     """ANLAGE_V6: der Rechenkern von vorschlag() -- {schluessel: [(kandidat, klasse_passt, n_woerter), ...]}, sortiert wie dort.
     klasse_passt: jede Klasse, die der Katalog fuer die Rolle nennt, traegt die Entity (ohne Angabe im Katalog: ja)."""
@@ -5075,6 +5375,10 @@ def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
             L.append((c, kp, nw))
         if FREMD_NAMEN:
             _nachlesen(L, R_NAMEN={x[0]: x for x in E}, FN=FN, eig=eig, hinten=hinten, k=k, richtung=ri_, liste=bool(e.get('liste')), zweit=nb_ if 'nebenwert' in e else None, reicht=reicht_, einzeln=einzeln_ and 'nur_ein_geraet' not in e, geraete=geraete, summe=bool(e.get('liste')) and 'nebenwert' in e, teil_ohne=OH)
+            if e.get('liste') and any(c.get('vorbelegbar') and 'umrechnung' not in c for c, _kp, _nw in L):   # LISTE_NORM_V1: dieselbe Leistung in W und in kW zaehlte doppelt
+                for c, _kp, _nw in L:
+                    if 'umrechnung' in c:
+                        c['vorbelegbar'] = False
         elif any('umrechnung' not in x[0] for x in L):   # NORM_EINRICHTUNG_V1: umgerechnet nur als Ausweg -- traegt eine Entity die Katalog-Einheit, nur diese
             L = [x for x in L if 'umrechnung' not in x[0]]
         R[k] = L
@@ -5128,6 +5432,7 @@ def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
                 if c['entity'] in gut:
                     c['vorn'] = gut.index(c['entity'])
             R[k].sort(key=lambda x: x[0].get('vorn', len(gut)))
+    _attribut_dazu(R, zustaende, fach, geraete)   # ATTRIBUT_V1: ganz am Schluss -- an den Sensoren aendert sich nichts
     return R
 
 
@@ -5161,21 +5466,41 @@ def platz_erkannt(zustaende, geraete=None):
     return R
 
 
+@functools.lru_cache(maxsize=1024)
+def _begriffe_flach(woerter):
+    """VORSCHLAG_FLOTT_V2: alle Schreibweisen einer Rolle hintereinander, gemerkt je Wortliste (nur Texte)."""
+    return tuple(x for g in _begriffe({'woerter': list(woerter)}) for x in g)
+
+
+@functools.lru_cache(maxsize=16384)
+def _wort_gesagt(beg, w, _fremd):
+    """VORSCHLAG_FLOTT_V2: nennt eine der Schreibweisen (Wort fuer Wort) das Wort w? Gemerkt, denn Namen teilen sich ihre Woerter. _fremd: der Schalter
+    FREMD_NAMEN, von dem _nennt abhaengt."""
+    return any(_nennt(x, ' ' + w + ' ') for z in beg for x in z.split())
+
+
+@functools.lru_cache(maxsize=16384)
+def _wort_deckt(sw, w):
+    """VORSCHLAG_FLOTT_V2: der Vergleich aus _deckung fuer ein Wort, gemerkt."""
+    return any((w == x) if len(x) < 4 else w.startswith(x) for x in sw)
+
+
 def _beiwerk(e, fn):
     """GLEICHSTAND_V1: wie viele Woerter im eigenen Namen des Werts sagt die Rolle nicht? "Buffer top" vor "Buffer stage 1 top": der schlichtere Name meint das
     Ganze. Nur fuer die Reihenfolge bei sonst Gleichen."""
-    beg = [x for g in _begriffe(e) for x in g]
+    w_ = e.get('woerter')
+    beg = _begriffe_flach(tuple(w_)) if isinstance(w_, list) and all(isinstance(x, str) for x in w_) else tuple(x for g in _begriffe(e) for x in g)
     if not any(_nennt(x, y) for x in beg for y in (fn or {}).get('eigen', [])):
         return 0   # sagt der Name nichts zur Rolle, ordnet er auch nichts
-    return min([sum(1 for w in y.split() if not any(_nennt(x, ' ' + w + ' ') for z in beg for x in z.split())) for y in (fn or {}).get('eigen', [])[:2] if y.strip()] or [99])
+    return min([sum(1 for w in y.split() if not _wort_gesagt(beg, w, FREMD_NAMEN)) for y in (fn or {}).get('eigen', [])[:2] if y.strip()] or [99])
 
 
 def _deckung(beg, gefaltet):
     """ANLAGE_V9: wie viele Woerter des gefalteten Namens eine Schreibweise der Rolle trifft (wie _trifft: das Wort beginnt damit, unter 4 Zeichen genau
     gleich); eine Schreibweise aus mehreren Woertern zaehlt mit ihrem ersten Wort. Nur fuer die Reihenfolge bei gleich vielen Gruenden."""
     sw = [x for x in (_falte(y).split() for gruppe in beg for y in gruppe) if x]
-    sw = [x[0] for x in sw]
-    return sum(1 for w in gefaltet.split() if any((w == x) if len(x) < 4 else w.startswith(x) for x in sw))
+    sw = tuple(x[0] for x in sw)
+    return sum(1 for w in gefaltet.split() if _wort_deckt(sw, w))
 
 
 def _stuetze(R):
@@ -5254,6 +5579,8 @@ def vorschlag_geraete(zustaende, geraete):
         je = {}
         for k in T['rollen']:
             for c, kp, nw in KD.get(k, []):
+                if c.get('attribut') and not c.get('vorbelegbar'):   # ATTRIBUT_V1: ein Thermostat macht sein Geraet nicht zum Teil des Hauses
+                    continue
                 je.setdefault(c['geraet'], {}).setdefault(k, []).append((c, kp, nw))
         L = []
         for g, rk in je.items():
@@ -5635,6 +5962,11 @@ def _selbst_v35(ck):
         ck(b == [] and M['normierung'] == {'netz.w': {'quelle': 'sensor.neu_kw', 'umkehren': False}} and 'umkehren' not in M, 'RICHTUNG_V1: ein ausdrueckliches Nein gewinnt gegen das Umkehren von gestern %s %s' % (b, M.get('normierung')))
         M, b = merge_app(B, ov(rollen={'netz.w': 'sensor.neu_w'}), K)
         ck(b == [] and M['dinge'][0]['rollen']['w'] == 'sensor.neu_w' and 'normierung' not in M and M['umkehren'] == ['netz.w'], 'ROLLEN_NORM_V1: gleiche Einheit -> die alte Form faellt weg, Umkehren bleibt %s %s' % (b, M.get('umkehren')))
+        KW_ = json.loads(json.dumps(K)); KW_['eintraege']['wp.el_w'] = {'gruppe': 'rolle', 'platz': 'waermepumpe', 'feld': 'el_phasen_w', 'domain': ['sensor'], 'einheit': 'W', 'liste': True, 'pflicht': False, 'text': 'x', 'hilfe': {'art': 'jetzt'}}
+        M, b = merge_app(B, ov(rollen={'wp.el_w': ['sensor.a', 'sensor.b']}, normierung={'wp.el_w': {'summe': ['sensor.a', 'sensor.b']}}), KW_)
+        ck(b == [] and M['dinge'][1]['rollen']['el_phasen_w'] == ['sensor.es_norm_wp_el_w'] and M['normierung']['wp.el_w'] == {'summe': ['sensor.a', 'sensor.b']}, 'LISTE_NORM_V1: Overlay an einer Liste %s %s' % (b, M.get('normierung')))
+        M, b = merge_app(B, ov(rollen={'wp.el_w': ['sensor.a', 'sensor.b']}, normierung={'wp.el_w': {'quelle': 'sensor.a'}}), KW_)
+        ck(len(b) == 1 and 'nennt die Entity der Rolle nicht' in b[0] and 'el_phasen_w' not in M['dinge'][1]['rollen'], 'LISTE_NORM_V1: die Form nennt alle Quellen %s' % b)
         M, b = merge_app(B, ov(rollen={'wp.verdichter': 'sensor.hz'}, normierung={'wp.verdichter': {'quelle': 'sensor.hz', 'an_wenn': {'op': '>', 'wert': 5}}}), K)
         ck(b == [] and M['dinge'][1]['rollen']['laeuft'] == 'binary_sensor.es_norm_wp_verdichter' and set(M['normierung']) == {'netz.w', 'wp.verdichter'}, 'ROLLEN_NORM_V1: Verdichter aus Hz, die uebrigen Formen bleiben %s' % b)
         for kw, t in (({'rollen': {'netz.w': 'sensor.a'}, 'normierung': {'netz.w': {'quelle': 'sensor.b'}}}, 'nennt die Entity der Rolle nicht'), ({'rollen': {'netz.w': 'sensor.a'}, 'normierung': {'netz.w': {'paar': ['sensor.a']}}}, 'paar'),
@@ -7113,12 +7445,17 @@ def selftest():
                                ('A ohne Spannung', {'laden_grenze': [{'entity': 'number.t', 'wert': '$w', 'einheit': 'A'}]}, 'spannung_v'), ('Einheit Wh', {'laden_grenze': [{'entity': 'number.t', 'wert': '$w', 'einheit': 'Wh'}]}, 'einheit'),
                                ('Zahl-Wert Text', {'halten': [{'entity': 'number.t', 'wert': 'x'}]}, 'eine Zahl'), ('Option leer', {'halten': [{'entity': 'select.t', 'wert': ' '}]}, 'eine Option'),
                                ('unbekannt', {'zaubern': [{'entity': 'number.t', 'wert': 0}]}, 'unbekannt'), ('entity null', {'halten': [{'entity': None, 'wert': 0}]}, 'entity fehlt'),
-                               ('fremder Schluessel', {'halten': [{'entity': 'number.t', 'wert': 0, 'x': 1}]}, '{entity, wert'), ('leer', {}, 'mindestens einem Griff')]
+                               ('fremder Schluessel', {'halten': [{'entity': 'number.t', 'wert': 0, 'x': 1}]}, '{entity, wert'), ('leer', {}, 'mindestens einem Griff'),
+                               ('weich', {'halten': [{'entity': 'number.t', 'wert': 0, 'weich': 1}]}, 'weich'), ('erneuern_s', {'halten': [{'entity': 'number.t', 'wert': 0, 'erneuern_s': 5}]}, 'erneuern_s'),
+                               ('nur ein Knopf', {'halten': [{'entity': 'button.t', 'wert': 'press'}]}, 'nur ein Knopf'), ('Knopf an', {'halten': [{'entity': 'number.t', 'wert': 0}, {'entity': 'button.t', 'wert': 'on'}]}, 'nimmt nur press'),
+                               ('$w am Knopf', {'laden_grenze': [{'entity': 'number.t', 'wert': '$w'}, {'entity': 'button.t', 'wert': '$w'}]}, 'nur an einer Zahl')]
                         bad_ = []
                         for t_, G_, txt_ in LA_:
                             W_ = json.loads(json.dumps(VA)); W_['schalten']['griffe'] = G_
                             if not any(txt_ in x_ for x_ in _geraet_block_fehler(W_, 'G', ding={'platz': 'hausakku'})):
                                 bad_.append(t_)
+                        W_ = json.loads(json.dumps(VA)); W_['schalten']['griffe'] = {'halten': [{'entity': 'number.t', 'wert': 0}, {'entity': 'button.t', 'wert': 'press'}]}
+                        ck(_geraet_block_fehler(W_, 'G', ding={'platz': 'hausakku'}) == [], 'KNOPF_V1: Zahl und Knopf im Griff gueltig %s' % _geraet_block_fehler(W_, 'G', ding={'platz': 'hausakku'})[:1])
                         W_ = json.loads(json.dumps(VA)); W_['stellweg'] = None
                         if not any('nur am Stellweg hausakku' in x_ for x_ in _geraet_block_fehler(W_, 'G')):
                             bad_.append('Stellweg')
@@ -7153,7 +7490,21 @@ def selftest():
                                ('plus an select', {'anheben': [{'entity': 'select.t', 'plus': 1}]}, 'plus nur an einer Zahl'), ('plus 0', {'anheben': [{'entity': 'number.t', 'plus': 0}]}, 'ungleich 0'),
                                ('plus Text', {'anheben': [{'entity': 'climate.t', 'plus': '3'}]}, 'ungleich 0'), ('switch an', {'anheben': [{'entity': 'switch.t', 'wert': 'an'}]}, 'on oder off'),
                                ('Zahl-Wert Text', {'anheben': [{'entity': 'number.t', 'wert': 'x'}]}, 'eine Zahl'), ('Option leer', {'anheben': [{'entity': 'select.t', 'wert': ' '}]}, 'eine Option'),
-                               ('entity null', {'anheben': [{'entity': None, 'plus': 1}]}, 'entity fehlt')]
+                               ('entity null', {'anheben': [{'entity': None, 'plus': 1}]}, 'entity fehlt'),
+                               ('Knopf an der WP', {'anheben': [{'entity': 'number.t', 'plus': 1}, {'entity': 'button.t', 'wert': 'press'}]}, 'aus number'),
+                               ('Betriebsart zweimal', {'anheben': [{'entity': 'climate.t', 'wert': 'heat'}, {'entity': 'climate.t', 'wert': 'auto'}]}, 'zweimal'),
+                               ('Betriebsart leer', {'anheben': [{'entity': 'climate.t', 'wert': ' '}]}, 'eine Zahl')]
+                        AN_ = {'anheben': [{'entity': 'number.t', 'plus': 1}]}; LS_ = {'entity': 'number.l', 'wert': '$w', 'einheit': 'W'}   # WP_LEISTUNG_V1
+                        LW_ += [('Leistung ' + t_, dict(AN_, leistung=x_), txt_) for t_, x_, txt_ in (
+                            ('fester Wert', [dict(LS_, wert=5)], 'wert: $w'), ('Einheit', [dict(LS_, einheit='A')], 'einheit: W'), ('Prozent ohne Nennleistung', [dict(LS_, einheit='%')], 'nenn_w'),
+                            ('Watt mit Nennleistung', [dict(LS_, nenn_w=100)], 'nenn_w'), ('Auswahl', [dict(LS_, entity='select.l')], 'aus number'), ('Soll-Temperatur', [dict(LS_, entity='climate.l')], 'aus number'),
+                            ('zwei', [LS_, dict(LS_, entity='number.m')], 'genau eine Zahl'), ('auch in anheben', [dict(LS_, entity='number.t')], 'anderen Griff'), ('entity null', [dict(LS_, entity=None)], 'entity fehlt'))]
+                        LW_ += [('$w in anheben', {'anheben': [{'entity': 'number.t', 'wert': '$w'}]}, 'nur im Griff leistung')]
+                        for x_ in (LS_, dict(LS_, einheit='%', nenn_w=3000), dict(LS_, einheit='kW')):
+                            W_ = json.loads(json.dumps(VW)); W_['schalten']['griffe']['leistung'] = [x_]
+                            ck(_geraet_block_fehler(W_, 'G', ding={'platz': 'waermepumpe'}) == [], 'WP_LEISTUNG_V1: Griff leistung in %s gueltig' % x_['einheit'])
+                        W_ = json.loads(json.dumps(VW)); W_['schalten']['griffe'] = {'anheben': [{'entity': 'climate.t', 'wert': 'heat'}, {'entity': 'climate.t', 'plus': 2}], 'sperren': [{'entity': 'climate.t', 'wert': 'off'}, {'entity': 'water_heater.t', 'wert': 'off'}]}
+                        ck(_geraet_block_fehler(W_, 'G', ding={'platz': 'waermepumpe'}) == [], 'GRIFF_MODUS_V1: Betriebsart und Soll-Temperatur derselben Entity gueltig %s' % _geraet_block_fehler(W_, 'G', ding={'platz': 'waermepumpe'})[:1])
                         bad_ = []
                         for t_, G_, txt_ in LW_:
                             W_ = json.loads(json.dumps(VW)); W_['schalten']['griffe'] = G_
@@ -7190,6 +7541,12 @@ def selftest():
                             T_['stellwege'][WP_STELLWEG] = 'eigen'; s11(T_)
                             ck('wp.sg4: keine Zuordnung' in pruefe(), 'PFLICHT_OHNE_ART_V1: Steller eigen (niemand stellt die Griffe) -> wp.sg4 bleibt Pflicht %s' % pruefe()[-2:])
                             T_['stellwege'][WP_STELLWEG] = 'ha_profil'
+                            wd_['geraet']['schalten']['griffe']['leistung'] = [{'entity': 'number.t_wp', 'wert': '$w', 'einheit': 'W'}]
+                            wl_ = []
+                            for st_ in ('ha_profil', 'eigen', 'niemand'):
+                                T_['stellwege'][WP_STELLWEG] = st_; s11(T_); wl_.append(wp_leistung())
+                            T_['stellwege'][WP_STELLWEG] = 'ha_profil'; del wd_['geraet']['schalten']['griffe']['leistung']; s11(T_); wl_.append(wp_leistung())
+                            ck(wl_ == [True, False, False, False], 'WP_LEISTUNG_V1: stufenlos geplant nur, wenn die App stellt und der Griff leistung da ist %s' % wl_)
                             wd_['geraet']['schalten']['griffe'] = {'anheben': [{'entity': 'sensor.t', 'plus': 3}]}; s11(T_)
                             ck('wp.sg4: keine Zuordnung' in pruefe(), 'PFLICHT_OHNE_ART_V1: ein Geraet art wp mit Befund hebt die Pflicht nicht auf %s' % pruefe()[-2:])
                             K_ = json.loads(json.dumps(KK)); K_['eintraege']['wp.verdichter']['pflicht_ohne_art'] = 'wp'; s11(SG, K_)
@@ -7197,6 +7554,58 @@ def selftest():
                             K_ = json.loads(json.dumps(KK)); K_['eintraege']['wp.sg4']['pflicht_ohne_art'] = 'akku'; s11(SG, K_)
                             ck(any('wp.sg4: pflicht_ohne_art' in x_ for x_ in pruefe()), 'PFLICHT_OHNE_ART_V1: pflicht_ohne_art nicht wp -> Befund %s' % pruefe()[-1:])
                             s11(S0)
+                    # WAERME_V1 (V43): Block waerme, die drei Vorlagen der Stromheizung
+                    if WAERME and set(WAERME_VORLAGEN) <= set(KK['geraete_vorlagen']):
+                        bad_ = [(v_, _vorlage_fehler(v_, KK['geraete_vorlagen'][v_])[:1]) for v_ in WAERME_VORLAGEN if _vorlage_fehler(v_, KK['geraete_vorlagen'][v_])]
+                        ck(not bad_, 'WAERME_V1: die drei Vorlagen gueltig %s' % bad_)
+
+                        def wa_(v_, mach_=None, **roh_):
+                            W_ = vorlage_mischen(KK['geraete_vorlagen'][v_]['vorschlag'], dict({'vorlage': v_}, **roh_))
+                            for i_, k_ in enumerate(W_['schalten'].get('kontakte') or []):
+                                k_['entity'] = k_.get('entity') or 'switch.t%d' % i_
+                            if W_['schalten']['art'] == 'thermostat':
+                                W_['schalten']['entity'] = W_['schalten'].get('entity') or 'climate.t'
+                            for gr_ in W_['ziel'].get('fuehler') or []:
+                                gr_['entities'] = [dict(x_, entity=x_.get('entity') or 'sensor.t') for x_ in gr_['entities']]
+                            if mach_:
+                                mach_(W_)
+                            return W_
+                        NS_, RA_, TH_ = 'nachtspeicher', 'stromheizung_raum', 'stromheizung_thermostat'
+                        bad_ = [(v_, _geraet_block_fehler(wa_(v_), 'G')[:1]) for v_ in (NS_, RA_, TH_) if _geraet_block_fehler(wa_(v_), 'G')]
+                        ck(not bad_, 'WAERME_V1: mit Entities gueltig %s' % bad_)
+                        gut_ = [wa_(NS_, waerme={'kw': 0.1, 'voll_h': 1, 'cop': 1, 'norm_c': -25, 'laden': [['22:00', '06:00'], ['13:00', '15:00']]}), wa_(NS_, waerme={'kw': 30, 'voll_h': 24, 'cop': 6, 'norm_c': 5}),
+                                wa_(RA_, waerme={'plus_k': 0.5}), wa_(TH_, waerme={'plus_k': 5, 'cop': 3.2}),
+                                wa_(NS_, schalten={'kontakte': [{'id': i_, 'entity': 'switch.' + i_, 'ziel': None} for i_ in ('a', 'b', 'c')]})]
+                        ck(not [x_ for W_ in gut_ for x_ in _geraet_block_fehler(W_, 'G')], 'WAERME_V1: die Grenzen selbst gelten %s' % [x_ for W_ in gut_ for x_ in _geraet_block_fehler(W_, 'G')][:1])
+                        W1_, W2_, W3_ = wa_(RA_, waerme={'kw': 1.4, 'plus_k': 2}), wa_(NS_, leistung={'art': 'stufen', 'w': [1000, 1500]}), wa_(RA_, ziel={'plus_k': 1})
+                        ck(W1_['leistung']['w'] == 1400 and W1_['ziel']['plus_k'] == 2 and W2_['waerme']['kw'] == 2.5 and W3_['waerme']['plus_k'] == 1 and wa_(RA_)['leistung']['w'] == 2000,
+                           'WAERME_V1: Leistung und plus_k folgen der genannten Zahl')
+                        s_ = lambda *p_: (lambda W_: _tief_setzen(W_, p_[:-1], p_[-1]))   # noqa: E731
+                        LW_ = [(NS_, s_('waerme', 'kw', 0.05), 'kw 0.05 -- eine Zahl'), (NS_, s_('waerme', 'kw', 31), 'kw 31 -- eine Zahl'), (NS_, s_('waerme', 'kw', True), 'kw True'), (NS_, lambda W_: W_['waerme'].pop('kw'), 'kw fehlt'),
+                               (NS_, s_('waerme', 'voll_h', 25), 'voll_h'), (NS_, s_('waerme', 'cop', 0.9), 'cop'), (NS_, s_('waerme', 'norm_c', 6), 'norm_c'), (RA_, s_('waerme', 'plus_k', 5.5), 'plus_k 5.5 -- eine Zahl'),
+                               (RA_, s_('waerme', 'plus_k', 0.4), 'plus_k 0.4 -- eine Zahl'), (NS_, s_('waerme', 'plus_k', 1), 'plus_k nur bei bauart raum'), (RA_, s_('waerme', 'voll_h', 8), 'voll_h nur bei bauart speicher'),
+                               (RA_, s_('waerme', 'laden', None), 'laden nur bei bauart speicher'), (NS_, s_('waerme', 'laden', [['22:00', '22:00']]), 'waerme laden'), (NS_, s_('waerme', 'laden', []), 'waerme laden'),
+                               (NS_, s_('waerme', 'laden', [['22', '06:00']]), 'waerme laden'), (NS_, s_('waerme', 'x', 1), 'unbekannten Schluesseln x'), (NS_, s_('waerme', 'bauart', 'ofen'), 'speicher oder raum'),
+                               (NS_, s_('waerme', 'bauart', 'raum'), 'passt nicht zur Vorlage'), (NS_, s_('waerme', None), 'waerme -- {bauart'), (NS_, lambda W_: W_.pop('waerme'), 'waerme fehlt'), (TH_, lambda W_: W_.pop('waerme'), 'waerme fehlt'),
+                               (NS_, s_('leistung', 'w', 2000), 'widersprechen sich'), (NS_, s_('stellweg', 'sg_ready'), 'stellweg null'), (NS_, s_('schalten', 'normal', 'aus'), 'bleibt ohne die App an'),
+                               (NS_, s_('ziel', {'art': 'ueberschuss', 'budget_kwh_tag': 1}), 'folgt dem Plan'), (NS_, s_('woraus', 'noetig', 'immer', False), 'noetig immer true'),
+                               (NS_, s_('schalten', 'kontakte', [{'id': i_, 'entity': 'switch.' + i_, 'ziel': None} for i_ in 'abcd']), 'hoechstens 3 Schalter'), (NS_, s_('fassung', 'GERAET_V1'), 'ein Schalter ist normal aus'),
+                               (RA_, lambda W_: (s_('fassung', 'GERAET_V2')(W_), s_('schalten', 'normal', 'an')(W_)), 'ist ohne die App aus'), (RA_, lambda W_: W_['ziel']['fuehler'].append(dict(W_['ziel']['fuehler'][0], id='b')), 'genau einer Fuehlergruppe'),
+                               (RA_, s_('schalten', 'kontakte', [{'id': 'a', 'entity': 'switch.a', 'ziel': None}]), 'folgt der einen Fuehlergruppe'), (RA_, s_('ziel', 'plus_k', 3), 'dieselbe Zahl'),
+                               (RA_, s_('woraus', 'noetig', 'immer', False), 'auch ohne Plan'), (RA_, s_('woraus', 'noetig', 'ohne_plan', False), 'auch ohne Plan'), (RA_, s_('woraus', 'budget', {'heute_kwh': 0, 'max_kwh': 1, 'max_kwh_vorladen': 1}), 'ohne ueberschuss und budget'),
+                               (TH_, s_('schalten', 'entity', 'switch.t'), 'ein Thermostat climate'), (TH_, s_('schalten', 'entity', None), 'entity fehlt'), (TH_, s_('schalten', 'normal', 'aus'), 'normal frei'), (TH_, s_('schalten', 'griffe', {}), 'nur entity und normal frei'),
+                               (TH_, s_('ziel', {'art': 'ueberschuss', 'budget_kwh_tag': 1}), 'art thermostat nur mit ziel'), (TH_, s_('stellweg', 'sg_ready'), 'stellweg null')]
+                        bad_ = []
+                        for v_, mach_, txt_ in LW_:
+                            f_ = _geraet_block_fehler(wa_(v_, mach_), 'G')
+                            if not any(txt_ in x_ for x_ in f_):
+                                bad_.append((v_, txt_, f_[:1]))
+                        ck(not bad_, 'WAERME_V1: Befunde an %d Lagen %s' % (len(LW_), bad_))
+                        s21(g21('v21n', {'vorlage': NS_, 'schalten': {'kontakte': [{'id': 'speicher', 'entity': 'switch.v21n', 'ziel': None}]}, 'waerme': {'kw': 4}})); p_, n_ = pruefe(), stellweg('ding_v21n')['normal']
+                        ck(p_ == p0 and geraet('v21n')['leistung']['w'] == 4000 and n_ == {'wort': 'normal', 'zusatz': {}, 'text': 'an (alle Kontakte an)'}, 'WAERME_V1: Nachtspeicher am Standort gueltig, Normalzustand an %s' % p_[-1:])
+                        s21(g21('v21t', {'vorlage': TH_, 'schalten': {'entity': 'climate.v21t'}})); p_, n_ = pruefe(), stellweg('ding_v21t')['normal']
+                        ck(p_ == p0 and n_['wort'] == 'normal' and 'Soll-Temperatur' in n_['text'], 'WAERME_V1: Thermostat am Standort gueltig, Normalzustand die gemerkte Soll-Temperatur %s' % p_[-1:])
+                        s21(g21('v21t', {'vorlage': TH_})); ck(any('entity fehlt' in x_ for x_ in pruefe()), 'WAERME_V1: Thermostat ohne Entity -> Befund')
                     if AKKU_HA and S0 is not None and 'hausakku_ha' in KK['geraete_vorlagen'] and any(d_.get('platz') == AKKU_STELLWEG for d_ in S0['dinge']):   # GRIFFE_EIGEN_V1
                         T_ = json.loads(json.dumps(S0)); hd_ = next(d_ for d_ in T_['dinge'] if d_.get('platz') == AKKU_STELLWEG)
                         hd_['geraet'] = {'fassung': 'GERAET_V1', 'vorlage': 'hausakku_ha', 'schalten': {'griffe': {'halten': [{'entity': 'number.t_ent', 'wert': 0}]}}}
@@ -7310,6 +7719,14 @@ def selftest():
                     SWd = {'art': 'entity', 'entity': 'switch.v21_d', 'woerter': {'aus': 'off', 'an': 'on'}, 'normal': {'wort': 'aus', 'text': 'aus'}, 'ablauf_s': 300, 'integration': 'test'}
                     s21(g21('v21a', k21(), stellweg=SWd), stellen_sperre={'integrationen': [], 'geraete': []}); ck(any('Stellweg ding_v21a doppelt' in x for x in pruefe()) and wg(stellweg, 'ding_v21a') == 'ValueError', 'V21: Stellweg je Ding und Geraet am selben Ding -> doppelt, stellweg() wirft')
                     # zwei Schreiber
+                    GW_ = {'art': 'wp', 'griffe': {'anheben': [{'entity': 'climate.v21', 'plus': 3}], 'sperren': [{'entity': 'climate.v21', 'wert': 'off'}]}}
+                    ck(_schreib_entities({'schalten': GW_}) == [('climate.v21', 'griff', None)], 'GRIFF_SCHREIBER_V1: ein Griff zaehlt als geschrieben, einmal je Entity')
+                    s21(g21('v21a', b21({'entity': 'water_heater.v21w'})), g21('v21b', k21(ha_regel=[], ha_regel_ids=[], schalten={'art': 'wp', 'kontakte': [], 'griffe': {'anheben': [{'entity': 'water_heater.v21w', 'wert': 55}]}})))
+                    ck(sum(1 for x in pruefe() if 'zwei Schreiber -- water_heater.v21w gehoert zugleich' in x) == 2, 'GRIFF_SCHREIBER_V1: Griff der Waermepumpe = Entity eines anderen Geraets -> Befund an beiden %s' % pruefe()[-3:])
+                    for r_, n_ in (('eigen', 1), ('evcc', 0), (None, 0)):   # GRIFF_EVCC_V1: nur, solange die App den Rahmen selbst stellt
+                        s21(g21('v21b', k21(ha_regel=[], ha_regel_ids=[], schalten={'art': 'wp', 'kontakte': [], 'griffe': {'anheben': [{'entity': 'number.evcc_residualpower', 'wert': 55}]}})),
+                            **({'stellwege': {'evcc_rahmen': r_}} if r_ else {}))
+                        ck(sum(1 for x in pruefe() if 'number.evcc_residualpower stellt die App schon selbst in evcc' in x) == n_, 'GRIFF_EVCC_V1: Griff auf ein Feld, das der Rahmen stellt (%s) -> %d Befund' % (r_, n_))
                     s21(g21('v21a', k21()), g21('v21b', k21(ha_regel=[], ha_regel_ids=[]))); ck(sum(1 for x in pruefe() if 'zwei Schreiber -- switch.v21a gehoert zugleich' in x) == 2, 'V21: dieselbe Kontakt-Entity an zwei Geraeten -> Befund an beiden')
                     s21(g21('v21a', k21()), {k_: v_ for k_, v_ in g21('v21d', None, stellweg=dict(SWd, entity='switch.v21a')).items() if k_ != 'geraet'}, stellen_sperre={'integrationen': [], 'geraete': []})
                     ck(any('Geraet v21a: zwei Schreiber -- switch.v21a ist zugleich der Stellweg je Ding von v21d' in x for x in pruefe()), 'V21: Kontakt = Entity eines Stellwegs je Ding -> zwei Schreiber')
@@ -7602,6 +8019,10 @@ def selftest():
                             K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(nur_alle=nm_)]
                             s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
                             ck((n_ == []) if gut_ else (len(n_) == 1 and 'nur_alle' in n_[0]), 'NUR_WIRKT_V1: nur_alle %r -> %s %s' % (nm_, 'gut' if gut_ else 'Befund', n_[:1]))
+                        for w_, gut_ in ([(sorted(KK['bausteine'])[0], True)] if KK.get('bausteine') else []) + [('kein_baustein_x', False), (['netzladen'], False)]:
+                            K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(nur_baustein=w_)]
+                            s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
+                            ck((n_ == []) if gut_ else (len(n_) == 1 and 'nur_baustein' in n_[0]), 'ANSCHLUSS_V1: nur_baustein %r %s' % (w_, n_[:1]))
                         for w_ in (True, False, 'ja'):
                             K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(nur_regler=w_)]
                             s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
@@ -7700,6 +8121,11 @@ def selftest():
                         dk_ = next(d_ for d_ in Mk_['dinge'] if d_.get('platz') == pk_)
                         ck(bk2_ == [] and dk_['kennwerte'][nk_] == bk_[1] and [d_ for d_ in Mk_['dinge'] if d_.get('platz') != pk_] == [d_ for d_ in S0['dinge'] if d_.get('platz') != pk_]
                            and json.dumps(S0) == S0_roh, 'V34: KENNWERTE_APP_V1 -- der Kennwert am Ding seines Platzes %s' % bk2_[:2])
+                    fp_ = next(((k_, e_) for k_, e_ in KE['eintraege'].items() if e_.get('ersatz_kennwert') == 'bezug_ct_kwh'), None)   # PREIS_ZEITEN_V1: ein Preis, eine Zahl
+                    if fp_ and any(d_.get('platz') == fp_[1]['platz'] for d_ in S0['dinge']):
+                        Sf_ = json.loads(S0_roh); Sf_['normierung'] = dict(Sf_.get('normierung') or {}, **{fp_[0]: {'reihe': 'preis', 'quelle': 'sensor.es_festpreis', 'fest_ct': 30, 'zonen': [{'von': '22:00', 'bis': '06:00', 'ct': -5}]}})
+                        Mf_ = [merge_app(Sf_, {'fassung': 'ANLAGE_APP_V1', 'kennwerte': {fp_[1]['platz']: {n_: w_}}}, KE)[0]['normierung'][fp_[0]] for n_, w_ in (('bezug_ct_kwh', 28), ('einspeisung_ct_kwh', 8))]
+                        ck([f_['fest_ct'] for f_ in Mf_] == [28, 30] and Mf_[0]['zonen'] == Sf_['normierung'][fp_[0]]['zonen'], 'PREIS_ZEITEN_V1: der feste Preis unter Konfigurieren gilt auch in der Form %s' % Mf_)
                         for v_ in (bk_[1] + 1, bk_[0] - 1, True, 'x', float('nan'), 10 ** 400, -10 ** 400):   # Zweitpruefer KANN 7: riesige Ganzzahl nie OverflowError
                             Mk3_, bk3_ = merge_app(S0, {'fassung': 'ANLAGE_APP_V1', 'kennwerte': {pk_: {nk_: v_}}}, KE)
                             ck(len(bk3_) == 1 and 'nicht uebernommen' in bk3_[0] and Mk3_['dinge'] == S0['dinge'], 'V34: Kennwert %r ausserhalb/keine Zahl -> Befund, nichts gesetzt' % (v_,))
@@ -7861,6 +8287,18 @@ def selftest():
                                            'programm': {'entity': 'sensor.v44_prog', 'standard': 'eco', 'aktion': {'dienst': 'miele.set_program', 'geraet': 'a' * 32}, 'nummern': {'eco': 200}}}, **x_)))
                     s21(g21('v28f', PG_()))
                     ck(pruefe() == p0, 'FS_PROGRAMM_V1: Programm, Wecken, Freigabe -> gueltig %s' % pruefe()[-2:])
+                    WG_ = lambda k_, **x_: f28(schalten=dict(f28()['schalten'], kontakte=[dict({'id': 'start', 'ziel': None}, **k_)], **dict({'status': {'entity': 'sensor.v45_st', 'bereit': ['ready'], 'laeuft': ['run'],   # noqa: E731  START_WEGE_V1
+                                              'nur_wenn': [{'entity': 'binary_sensor.v45_fern', 'zustand': 'on'}]}}, **x_)))
+                    AK_ = {'dienst': 'home_connect.start_selected_program', 'geraet': 'b' * 32}
+                    for b_ in (WG_({'entity': 'sensor.v45_st'}, aktion=AK_), WG_({'entity': 'select.v45_b', 'option': 'run'})):
+                        s21(g21('v28f', b_))
+                        ck(pruefe() == p0, 'START_WEGE_V1: Home Connect bzw. Auswahl -> gueltig %s' % pruefe()[-2:])
+                    for b_, t_ in ((WG_({'entity': 'sensor.v45_x'}, aktion=AK_), 'dieselbe Entity'), (WG_({'entity': 'sensor.v45_st'}, aktion=dict(AK_, geraet='x')), 'schalten aktion --'),
+                                   (WG_({'entity': 'sensor.v45_st'}, aktion=dict(AK_, dienst='homeassistant.restart')), 'schalten aktion --'), (WG_({'entity': 'sensor.v45_st'}, aktion=AK_, wecken={'entity': 'switch.a'}), 'ohne programm und wecken'),
+                                   (WG_({'entity': 'select.v45_b'}), 'ohne option'), (WG_({'entity': 'button.v45_b', 'option': 'run'}), 'option nur an einer Auswahl'), (WG_({'entity': 'sensor.v45_st'}), 'falsche Domain'),
+                                   (WG_({'entity': 'select.v45_b', 'option': 'run'}, status={'entity': 'sensor.v45_st'}), 'braucht status nur_wenn')):
+                        s21(g21('v28f', b_))
+                        ck(any(t_ in x_ for x_ in pruefe() if x_ not in p0), 'START_WEGE_V1: %s -> Befund %s' % (t_, [x_ for x_ in pruefe() if x_ not in p0][:2]))
                     P_ = PG_()['schalten']['programm']
                     for x_, t_ in (({'programm': None}, 'wecken ohne programm'), ({'wecken': {'entity': 'light.x'}}, 'schalten wecken --'), ({'programm': dict(P_, nummern={})}, 'nummern'), ({'programm': dict(P_, nummern={'eco': True})}, 'nummern'),
                                    ({'programm': dict(P_, aktion={'dienst': 'homeassistant.restart', 'geraet': 'a' * 32})}, 'aktion'), ({'programm': dict(P_, aktion={'dienst': 'miele.set_program', 'geraet': 'x'})}, 'aktion'),
@@ -8033,6 +8471,16 @@ def selftest():
             ck(normierung() == {} and any('NORM = False' in x for x in pruefe()), 'NORM_V1: Schalter aus -> keine Normierung, Zuordnung auf Norm-Entity ist ein Befund')
         finally:
             NORM = True
+        KL = json.loads(json.dumps(KN)); KL['eintraege']['wp.el_w'] = {'gruppe': 'rolle', 'domain': ['sensor'], 'pflicht': False, 'liste': True, 'einheit': 'W', 'text': 'WP', 'hilfe': {'art': 'jetzt'}}   # LISTE_NORM_V1
+        json.dump(KL, open(os.path.join(tdn, 'katalog.json'), 'w'))
+        sn({'zuordnung': {'netz.w': 'sensor.netz', 'wp.el_w': ['sensor.es_norm_wp_el_w']}, 'normierung': {'wp.el_w': {'quelle': 'sensor.wp_kw'}}})
+        Zl = normiere_zustaende(dict(Z0, **{'sensor.wp_kw': {'state': '1.85', 'attributes': {'unit_of_measurement': 'kW'}}}))
+        ck([x for x in pruefe() if 'hilfe_arten' not in x] == [] and liste('wp.el_w') == ['sensor.es_norm_wp_el_w'] and Zl['sensor.es_norm_wp_el_w']['state'] == '1850.0', 'LISTE_NORM_V1: Stromaufnahme in kW, als Liste mit einem Element %s %s' % (pruefe(), Zl.get('sensor.es_norm_wp_el_w')))
+        for z_ in ('sensor.es_norm_wp_el_w', ['sensor.es_norm_wp_el_w', 'sensor.l2'], ['sensor.l2']):
+            sn({'zuordnung': {'netz.w': 'sensor.netz', 'wp.el_w': z_}, 'normierung': {'wp.el_w': {'quelle': 'sensor.wp_kw'}}})
+            ck(any('zeigt nicht auf' in x for x in pruefe()), 'LISTE_NORM_V1: die Liste traegt nur ihre Norm-Entity, nie eine Phase daneben (%s)' % z_)
+        ck(norm_umrechenbar('wp.el_w', 'kW')(2) == 2000 and norm_umrechenbar('wp.el_w', 'W') is None and norm_umrechenbar('wp.el_w', 'kWh') is None, 'LISTE_NORM_V1: kW an der Liste umrechenbar')
+        json.dump(KN, open(os.path.join(tdn, 'katalog.json'), 'w')); neu_laden()
         # FREMD_NAMEN_V1: Namen fremder Geraete
         global FREMD_NAMEN
         KF = {'version': 'T', 'integrationen': {'marke_a': 'pv wechselrichter'}, 'eintraege': {
@@ -8108,6 +8556,33 @@ def selftest():
         ck([c['entity'] for c in VW.get('netz.w') or []] == ['sensor.netz_w', 'sensor.netz_kw'], 'NORM_EINRICHTUNG/FREMD_NAMEN_V1: die W-Entity vor der umgerechneten; beide bleiben waehlbar %s' % VW.get('netz.w'))
         ck(norm_umrechenbar('netz.w', 'kW')(1.5) == 1500.0 and norm_umrechenbar('netz.w', 'W') is None and norm_umrechenbar('netz.w', 'EUR/kWh') is None,
            'NORM_EINRICHTUNG: norm_umrechenbar rechnet, gleiche Einheit/fremde Groesse None')
+        # ATTRIBUT_V1: Boiler und Thermostat, deren Temperatur nur eine Zusatzangabe ist
+        KA = json.loads(json.dumps(KE)); lesen_ = lambda t, wo, **x: dict({'gruppe': 'rolle', 'domain': ['sensor'], 'pflicht': False, 'einheit': '\u00b0C', 'text': t, 'bereich': [0, 110], 'woerter': wo, 'hilfe': {'art': 'jetzt'}}, **x)
+        KA['eintraege']['ww.oben_c'] = lesen_('Warmwasser', ['warmwasser|hot water|dhw', 'oben|top'], muss_woerter=['warmwasser|hot water|dhw'], genuegt=1)
+        KA['eintraege']['haus.eg_c'] = lesen_('Raum', ['raum|wohn|living'], bereich=[0, 45])
+        json.dump(KA, open(os.path.join(tdn, 'katalog.json'), 'w')); neu_laden()
+        z_ = lambda st, c, n, **a: {'state': st, 'attributes': dict({'current_temperature': c, 'friendly_name': n}, **a)}
+        ZA = {'water_heater.b': z_('eco', 47, 'Boiler'), 'climate.w': z_('heat', 21.5, 'Wohnzimmer'), 'climate.a': z_('off', 19, 'Auto'), 'water_heater.leer': z_('eco', None, 'Leer')}
+        s_ = lambda st, n, u='\u00b0C': {'state': st, 'attributes': {'unit_of_measurement': u, 'device_class': 'temperature', 'friendly_name': n}}
+        va_ = lambda Z, k='ww.oben_c': [(c['entity'], c['vorbelegbar']) for c in vorschlag(Z).get(k) or []]
+        ck(va_(ZA)[0] == ('water_heater.b', True) and sum(v for _e, v in va_(ZA)) == 1 and not any(e == 'water_heater.leer' for e, _v in va_(ZA)), 'ATTRIBUT_V1: der Boiler traegt das Warmwasser, ein Thermostat nie, ohne Temperatur kein Kandidat %s' % va_(ZA))
+        ck(va_(ZA, 'haus.eg_c')[0] == ('climate.w', False) and not any(v for _e, v in va_(ZA, 'haus.eg_c')), 'ATTRIBUT_V1: der Raumthermostat steht zur Wahl, vorgewaehlt nie %s' % va_(ZA, 'haus.eg_c'))
+        ck(not vorschlag(ZA).get('hk.soll_c'), 'ATTRIBUT_V1: nie ein Sollwert')
+        ck(va_(dict(ZA, **{'sensor.w': s_('46', 'Warmwasser oben')}))[:2] == [('sensor.w', True), ('water_heater.b', False)], 'ATTRIBUT_V1: der Sensor geht vor %s' % va_(dict(ZA, **{'sensor.w': s_('46', 'Warmwasser oben')})))
+        ck(va_(dict(ZA, **{'sensor.x': s_('8', 'Keller')}))[:1] == [('water_heater.b', True)], 'ATTRIBUT_V1: ein Fuehler, der die Rolle nicht nennt, steht dahinter')
+        ck(not any(v for _e, v in va_(dict(ZA, **{'water_heater.c': z_('eco', 50, 'Boiler Keller')}))), 'ATTRIBUT_V1: zwei Boiler -- der Mensch waehlt')
+        for n_ in ('Durchlauferhitzer Bad', 'Pool', 'Wasserkocher', 'Puffer', 'Heizkreis 1'):
+            ck(not any(v for _e, v in va_({'water_heater.b': z_('eco', 47, n_)})), 'ATTRIBUT_V1: %s ist kein Warmwasser' % n_)
+        ck(not any(v for _e, v in va_({'water_heater.b': z_('unavailable', None, 'Boiler')})) and not va_({'water_heater.b': z_('eco', 400, 'Boiler')}), 'ATTRIBUT_V1: nicht erreichbar nie vorgewaehlt, unmoegliche Temperatur nie')
+        ck(attribut_form('ww.oben_c', 'water_heater.b', ZA) == {'quelle': 'water_heater.b', 'attribut': 'current_temperature', 'einheit': '\u00b0C'}
+           and attribut_form('ww.oben_c', 'water_heater.b', {'sensor.t': s_('70', 'x', '\u00b0F')})['einheit'] == '\u00b0F'
+           and [attribut_form(*x, ZA) for x in (('netz.w', 'water_heater.b'), ('hk.soll_c', 'water_heater.b'), ('ww.oben_c', 'sensor.x'), ('ww.oben_c', None))] == [None] * 4, 'ATTRIBUT_V1: die Form, mit der Einheit des Hauses')
+        _norm.ATTRIBUT = False
+        try:
+            ck(not va_(ZA) and attribut_form('ww.oben_c', 'water_heater.b', ZA) is None, 'ATTRIBUT_V1: Schalter aus -> wie vorher')
+        finally:
+            _norm.ATTRIBUT = True
+        json.dump(KE, open(os.path.join(tdn, 'katalog.json'), 'w')); neu_laden()
         NORM_KANDIDATEN = False
         try:
             ck(not any(c['entity'] == 'sensor.netz_kw' for c in vorschlag(ZE).get('netz.w') or []), 'NORM_EINRICHTUNG: Schalter aus -> kW-Kandidat verworfen wie V27')
@@ -8125,7 +8600,39 @@ def selftest():
     return 0 if not fe else 1
 
 
-MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+MUTANTEN = [   # GRIFF_MODUS_V1, KNOPF_V1
+    ("                    a = 'auswahl' if mo_ else _WP_DOMAINS", "                    a = _WP_DOMAINS", 'GRIFF_MODUS_V1: Text an climate ist die Betriebsart'),
+    ("                if (e, mo_) in ents:", "                if e in [x_[0] for x_ in ents]:", 'GRIFF_MODUS_V1: Betriebsart neben der Soll-Temperatur'),
+    ("        if all(isinstance(z, dict) and str(z.get('entity')).split('.', 1)[0] in ('button', 'input_button') for z in L):", "        if False:", 'KNOPF_V1: nur ein Knopf ist kein Griff'),
+    ("                if w != 'press':", "                if False:", 'KNOPF_V1: ein Knopf nimmt nur press'),
+    ("for k, v in _AKKU_DOMAINS.items() if v != 'knopf'}", "for k, v in _AKKU_DOMAINS.items()}", 'KNOPF_V1: an der Waermepumpe kein Knopf'),
+    # ATTRIBUT_V1
+    ("if k in ATTRIBUT_VOR and not gut and len(V) == 1 and", "if k in ATTRIBUT_VOR and len(V) == 1 and", 'ATTRIBUT_V1: Boiler neben dem Sensor vorgewaehlt'),
+    ("not gut and len(V) == 1 and V[0]", "not gut and V and V[0]", 'ATTRIBUT_V1: einer von zwei Boilern geraten'),
+    ("(integ in _ATTRIBUT_NICHT or any(_enthaelt(w_, t) for w_ in _ATTRIBUT_GEGEN for t in T))", "integ in _ATTRIBUT_NICHT", 'ATTRIBUT_V1: der Pool wird Warmwasser'),
+    ("    return '\\u00b0F' if n.get(", "    return '\\u00b0C' if n.get(", 'ATTRIBUT_V1: Fahrenheit als Celsius gelesen'),
+    # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --selbsttest rot (Lauf: --mutanten)
+    ('    _waerme_ableiten(g, roh)   # WAERME_V1\n', '', 'WAERME_V1: die Zahlen folgen nicht'),
+    ("        le['w'] = round(rwa['kw'] * 1000)", '        pass', 'WAERME_V1: Leistung folgt kw nicht'),
+    ("            wa['kw'] = round(sum(w) / 1000.0, 3)", '            pass', 'WAERME_V1: kw folgt der Leistung nicht'),
+    ("            zi['plus_k'] = rwa['plus_k']", '            pass', 'WAERME_V1: plus_k der Regel folgt nicht'),
+    ('    if k in wa and (not _zahl20(wa[k]) or not lo <= wa[k] <= hi):', '    if False:', 'WAERME_V1: Grenzen egal'),
+    ('    if k in wa and (not _zahl20(wa[k]) or not lo <= wa[k] <= hi):', '    if k in wa and (not _zahl20(wa[k]) or not lo < wa[k] < hi):', 'WAERME_V1: Grenzwert selbst gilt'),
+    ('        if k in wa and b_ != ba:', '        if False:', 'WAERME_V1: Schluessel der anderen Bauart'),
+    (' or p[0] == p[1] for p in L)):', ' for p in L)):', 'WAERME_V1: leeres Ladefenster'),
+    ("] if soll or sch.get('art') == 'thermostat' else []\n    if not isinstance(wa, dict):", '] if False else []\n    if not isinstance(wa, dict):', 'WAERME_V1: waerme ist Pflicht'),
+    ('    if soll and ba != soll:', '    if False:', 'WAERME_V1: Vorlage und Bauart'),
+    (" > max(1.0, 10.0 * wa['kw']):", ' > 1e9:', 'WAERME_V1: kw und Leistung widersprechen sich'),
+    ("        elif sch.get('normal') != 'an':\n            f.append('%s: ein Nachtspeicher", "        elif False:\n            f.append('%s: ein Nachtspeicher", 'WAERME_V1: Nachtspeicher ohne normal an'),
+    ("        if no.get('immer') is not True:\n", '        if False:\n', 'WAERME_V1: Nachtspeicher ohne immer'),
+    ("        if sch.get('normal') != 'aus':\n            f.append('%s: eine Heizung mit Raumfuehler ist", "        if False:\n            f.append('%s: eine Heizung mit Raumfuehler ist", 'WAERME_V1: Raum normal an'),
+    ("        if zi.get('art') != 'temperatur_halten' or len(G) != 1:", "        if zi.get('art') != 'temperatur_halten':", 'WAERME_V1: zwei Fuehlergruppen'),
+    ("        if no.get('immer') is not True or no.get('ohne_plan') is not True:", "        if no.get('immer') is not True:", 'WAERME_V1: Raum ohne ohne_plan'),
+    ("zi.get('plus_k') != wa['plus_k']:", 'False:', 'WAERME_V1: zwei verschiedene plus_k'),
+    ("not e.startswith('climate.'):", 'False:', 'WAERME_V1: Thermostat an jeder Entity'),
+    ('    if len(K) > WAERME_KONTAKTE_MAX:', '    if False:', 'WAERME_V1: beliebig viele Schalter'),
+    ("if art == 'schalter' and _d_(e.get('waerme')).get('bauart') == 'speicher' else", 'if False else', 'WAERME_V1: Normalzustand des Nachtspeichers'),
+    (" or ka == 'schalter' and _d_(g.get('waerme')).get('bauart') == 'speicher')):", " or ka == 'schalter')):", 'WAERME_V1: ziel absicht an jedem Schalter'),
     ("            if not ev and e.get('art') == 'stromspeicher' and kennung.startswith(' evcc ')", "            if False and kennung.startswith(' evcc ')", 'LADEPUNKT_V1 Ladepunkt als Hausakku'),
     ("and ' battery ' not in kennung and any(kennung.endswith(x) for x in lade_):", "and any(kennung.endswith(x) for x in lade_):", 'LADEPUNKT_V1 Akku aus evcc nie'),
     ("            M['antworten'] = dict(M['antworten'] if isinstance(M.get('antworten'), dict) else {}, **aw)", "            M['antworten'] = dict(aw)", 'VERBRAUCH_FRAGE_V1: die uebrigen Antworten gehen verloren'),
@@ -8137,7 +8644,7 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     ("                        ziel_[0]['kennwerte'].pop('speicher', None)\n", "                        pass\n", 'VERKNUEPFT_V1: abgewaehlt bleibt stehen'),
     ("{x for x, y in J_.items() if len(y) == 1 and isinstance(y[0], str)}", "set(J_)", 'VERKNUEPFT_V1: Platz mit zwei Dingen'),
     ("    f += _pruefe_gezeigt()", "    f += []", 'V39: nur_gezeigt ungeprueft'),
-    (" if HB is not None and hasattr(HB, 'heutig') else L", " if False else L", 'WORT_V2: ein \u00e4lterer Standort zeigt die alten Woerter'),
+    (" if HB is not None and hasattr(HB, 'heutig') and not roh else L", " if False else L", 'WORT_V2: ein \u00e4lterer Standort zeigt die alten Woerter'),
     ("if not _gezeigt_fehler(x)] if isinstance(L, list) else []", "] if isinstance(L, list) else []", 'V39: der Leser gibt Kaputtes weiter'),
     ("for i in sorted(set(ids) & da)]", "for i in ()]", 'V39: geplant und nur gezeigt zugleich'),
     ("    k = (id(zustaende), id(geraete), fach is None)", "    k = 1", 'V41: gemerkt ohne die Zustaende'),
@@ -8219,6 +8726,9 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     ("                        neu += [dict(b, entity=x) for x in fa]", "                        neu += [b]", 'Platzhalter $fremd_aus in nur_wenn: je Entity eine Bedingung'),
     ("            if not L:\n                return None   # nichts abzuwerfen", "            if False:\n                return None   # nichts abzuwerfen", 'Platzhalter $fremd_aus leer: Schritt entfaellt'),
     ("            return _PLATZHALTER_TEXT.sub(lambda m: eins('$' + m.group(1)), v)", "            return v", 'Platzhalter im Text einer Meldung'),
+    ("        r += [(s_['entity'], 'griff', None) for s_ in", "        r += [(s_['entity'], 'griff', None) for s_ in () and", 'Griffe zaehlen als Schreiber'),
+    ("if woher == 'griff' and rahmen_ and re.search", "if False and re.search", 'Griff auf ein Feld des Rahmens (GRIFF_EVCC_V1)'),
+    ("in ('kontakt', 'entity', 'griff') for n_", "in ('kontakt', 'entity') for n_", 'Griff ist Besitzer'),
     ("        for e, woher, dienst in _schreib_entities(g, st['profile'].get(n)):", "        for e, woher, dienst in _schreib_entities(g):", 'zwei Schreiber mit dem aufgeloesten Profil'),
     ("        if x not in K_:\n            f.append('%s: Platzhalter $rolle:%s", "        if False:\n            f.append('%s: Platzhalter $rolle:%s", 'Platzhalter $rolle: Schluessel des Katalogs'),
     ("            if k is None or not _eid_ok(k.get('entity')):", "            if k is None:", 'Platzhalter $kontakt unaufloesbar -> Befund'),
@@ -8256,7 +8766,7 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     ("            if sch.get('normal') != 'aus' and not (v2 and sch.get('normal') == 'an'):", "            if sch.get('normal') != 'aus' and not (sch.get('normal') == 'an'):", 'V23: normal an nur GERAET_V2'),
     ("    if not v2:\n        return ['%s: ziel %s nur mit fassung %s'", "    if False:\n        return ['%s: ziel %s nur mit fassung %s'", 'V23: Felder einmal nur GERAET_V2'),
     ("        if ka != 'schalter':\n            f.append('%s: ziel modus start_planen", "        if False:\n            f.append('%s: ziel modus start_planen", 'V23: start_planen braucht einen Schalter'),
-    ("        elif sch.get('normal') != 'an':\n            f.append(", "        elif False:\n            f.append(", 'V23: start_planen normal an'),
+    ("        elif sch.get('normal') != 'an':\n            f.append('%s: ziel modus start_planen", "        elif False:\n            f.append('%s: ziel modus start_planen", 'V23: start_planen normal an'),
     ("        if not vl and (not isinstance(le, dict) or le.get('messung') is None):", "        if False:", 'V23: start_planen braucht eine Messung'),
     ("                    if k_ == 'akku_bis_pct' and _zahl20(wr[t_][k_]) and wr[t_][k_] > 100:", "                    if False:", 'V23: akku_bis_pct hoechstens 100'),
     ("                if not v2:\n                    f.append('%s: woraus %s %s nur mit fassung %s'", "                if False:\n                    f.append('%s: woraus %s %s nur mit fassung %s'", 'V23: akku_bis_pct/netz_bis_ct nur GERAET_V2'),
@@ -8276,6 +8786,13 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     ("            if g['stellweg'] != WP_STELLWEG:", "            if False:", 'WP_HA_V1: art wp nur am Stellweg sg_ready'),
     ("    if ka == 'wp' and isinstance(zi, dict) and zi.get('art') != 'absicht':", "    if False:", 'WP_HA_V1: art wp nur mit ziel absicht'),
     ("                if a not in (None, 'zahl'):\n                    f.append('%s: plus nur an einer Zahl-Entity' % wz)", "                if False:\n                    f.append('%s: plus nur an einer Zahl-Entity' % wz)", 'WP_HA_V1: plus nur an Zahl'),
+    ("            if n == 'leistung':   # WP_LEISTUNG_V1", "            if False:", 'WP_LEISTUNG_V1: Griff leistung'),
+    ("    if len(L) != 1:\n        f.append('%s: genau eine Zahl gibt", "    if False:\n        f.append('%s: genau eine Zahl gibt", 'WP_LEISTUNG_V1: genau eine Zahl'),
+    ("    if (z['einheit'] == '%') != (", "    if False != (", 'WP_LEISTUNG_V1: Prozent braucht die Nennleistung'),
+    ("_AKKU_DOMAINS.get(e.split('.', 1)[0]) != 'zahl':\n        f.append('%s: entity %r -- aus number/input_number' % (wz, e))", "False:\n        f.append('%s: entity %r -- aus number/input_number' % (wz, e))", 'WP_LEISTUNG_V1: nur Zahl-Entity'),
+    ("    elif any(isinstance(x, dict) and x.get('entity') == e for n, M in G.items() if n != 'leistung'", "    elif any(False for n, M in G.items() if n != 'leistung'", 'WP_LEISTUNG_V1: Entity nur in einem Griff'),
+    ("            if isinstance(z, dict) and z.get('wert') == '$w':", "            if False:", 'WP_LEISTUNG_V1: $w nur in leistung'),
+    ("        if not WP_HA or not _wp_art_da(name):", "        if not WP_HA:", 'WP_LEISTUNG_V1: nur wenn die App stellt'),
     ("    if not isinstance(G, dict) or 'anheben' not in G:", "    if not isinstance(G, dict):", 'WP_HA_V1: anheben Pflicht'),
     ("    if WP_HA and e.get('pflicht_ohne_art') == 'wp' and _wp_art_da(e.get('adapter')):", "    if False:", 'PFLICHT_OHNE_ART_V1: Pflicht entfaellt'),
     ("        if (standort().get('stellwege') or {}).get(name) != 'ha_profil':\n            return False\n        st = _geraete_stand()", "        st = _geraete_stand()", 'PFLICHT_OHNE_ART_V1: nur mit Steller ha_profil'),
@@ -8331,7 +8848,7 @@ MUTANTEN = [   # ANLAGE_V21 GERAET_V1: jede neue Regel absichtlich kaputt -> --s
     (" and not (at['device_class'] == 'connectivity' and e.get('feld') == 'verbunden'):", ":", 'FREMD_ZEHN_V1: Fahrzeug verbunden'),
     (" and not all(str(o).strip().isdigit() for o in at['options']):", ":", 'FREMD_ZEHN_V1: Auswahl in Zahlen'),
     ("UMDREHBAR = ('pv.w',)", "UMDREHBAR = ()", 'FREMD_ZEHN_V1: PV als Minus gar nicht zur Wahl'),
-    ("            if minus_:\n                c['vorbelegbar'] = False\n", "", 'FREMD_ZEHN_V1: PV als Minus vorgewaehlt'),
+    ("            if minus_ or (zt_ is not None", "            if (zt_ is not None", 'FREMD_ZEHN_V1: PV als Minus vorgewaehlt'),
     ("'quelle' in form and 'umkehren' not in form:", "'quelle' in form:", 'FREMD_ZEHN_V1: das Nein zur Richtung geht verloren'),
     (" or ort in luft or x[0] in luft:", ":", 'FREMD_ZEHN_V1: Klimageraet'),
 ]
@@ -8344,20 +8861,25 @@ def mutanten(nur=None, teil=None):
     src = open(os.path.abspath(__file__), encoding='ascii').read()
     kopf = src[:src.index('MUTANTEN = [')]
     rot = leben = 0
-    for alt, neu, was in [x for i, x in enumerate(MUTANTEN) if (nur is None or nur in x[2]) and (teil is None or i % teil[1] == teil[0] - 1)]:
-        if kopf.count(alt) != 1:
+    for alt, neu, was in [('', '', None)] + [x for i, x in enumerate(MUTANTEN) if (nur is None or nur in x[2]) and (teil is None or i % teil[1] == teil[0] - 1)]:
+        if was is not None and kopf.count(alt) != 1:
             print('  FEHL Mutant nicht eindeutig (%d): %s' % (kopf.count(alt), was)); leben += 1; continue
         td = tempfile.mkdtemp(prefix='anlage_mut_')
         try:
             os.makedirs(os.path.join(td, 'basis'))
             open(os.path.join(td, 'basis', 'anlage.py'), 'w', encoding='ascii').write(src.replace(alt, neu, 1))
-            for n_ in ('norm.py',):   # MUTANT_NACHBAR_V1 (Paket 29): ohne die Normierung neben der Kopie war die Grundlinie rot (2 FEHL) -- jeder Mutant zaehlte rot, auch ein zahnloser
+            for n_ in ('norm.py', 'hausbild.py'):   # MUTANT_NACHBAR_V1 (Paket 29; hausbild.py 23.12.2026): fehlt ein Nachbar, ist schon die Kopie ohne Mutant rot
                 if os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), n_)):
                     shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), n_), os.path.join(td, 'basis', n_))
             env = dict(os.environ, ANLAGE_DIR=ordner())
             r = subprocess.run([sys.executable, '-B', os.path.join(td, 'basis', 'anlage.py'), '--selbsttest'], capture_output=True, text=True, env=env, timeout=300)
             z = (r.stdout.strip().splitlines() or [''])[-1]
-            if r.returncode != 0 and ' 0 FEHL' not in z:
+            if was is None:   # KONTROLLE_V1 (23.12.2026): die unveraenderte Kopie muss gruen sein, sonst zaehlt kein Mutant
+                if r.returncode != 0:
+                    print('  FEHL Kontrolle: die Kopie ohne Mutant ist rot (%s)' % z[:200])
+                    print('MUTANTEN %s: 0 rot / 1 leben' % VERSION)
+                    return 1
+            elif r.returncode != 0 and ' 0 FEHL' not in z:
                 rot += 1; print('  rot   %s' % was)
             else:
                 leben += 1; print('  LEBT  %s (%s)' % (was, z[:120]))

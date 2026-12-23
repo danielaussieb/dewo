@@ -152,7 +152,7 @@ def ger_gebucht(E, out, g, b, jetzt):
     Rm = mit['R']   # direkt aus PV nur, was in den gebuchten Vierteln ueber dem uebrigen Haushalt liegt
     pv = sum(min(lst.get(int(q[i].timestamp()), 0.0), max(0.0, Rm['pv'][i] - (Rm['haushalt'][i] - lst.get(int(q[i].timestamp()), 0.0)))) for i in idx)
     nz = max(0.0, min(netz, b['kwh_offen'] - pv)); ak = max(0.0, b['kwh_offen'] - pv - nz)
-    eur = eur_n + max(0.0, exp_) * P['einspeisung_eur']   # Netz + die Einspeisung, die danach fehlt (der Akku laedt aus PV nach)
+    eur = eur_n + (max(0.0, exp_) * P['einspeisung_eur'] if out.get('einsp') is None else max(0.0, einsp_summe(ohne.get('einsp'), ohne['R']['export']) - einsp_summe(mit.get('einsp'), mit['R']['export'])))   # Netz + die Einspeisung, die danach fehlt (der Akku laedt aus PV nach)
     d.update({'start': iso(q[idx[0]]), 'ende': b['bis'], 'aus_pv_kwh': round(pv, 2), 'aus_akku_kwh': round(ak, 2), 'aus_netz_kwh': round(nz, 2),
               'kosten_eur': round(eur, 3), 'kosten_frueheste_eur': round(eur, 3), 'ersparnis_eur': 0.0,
               'deckung_pct': round(100.0 * (pv + ak) / max(1e-9, b['kwh_offen']))})

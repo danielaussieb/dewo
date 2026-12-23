@@ -116,16 +116,21 @@ GRIFFE = True   # GRIFFE_EINRICHTUNG_V1 (21.12.2026, vor der Generalprobe): Haus
 # je Stellweg mit Steller ha_profil zwei Seiten: griffe (je Aufgabe eine Einstellung, Vorschlaege oben) und griffe_wert (der Wert je Einstellung), gepr\u00fcft mit
 # kern.griff_befund wie PLAUSIBEL_V1 (hart nie, weich einmal). Neu konfigurieren belegt aus dem Standort des Motors vor (GET standort griffe). Rueckweg False
 GRIFF_TITEL = {'hausakku': '\U0001F50B Hausakku \u00fcber Home Assistant', 'sg_ready': '\u2668\ufe0f W\u00e4rmepumpe \u00fcber Home Assistant'}
-GRIFF_TEXT = {'hausakku': 'Womit l\u00e4sst sich dein Akku in Home Assistant bremsen? W\u00e4hle mindestens ein Feld. Was es nicht gibt, bleibt leer.\n\n- **Stoppen:** ein Schalter, eine Betriebsart oder eine Zahl, die auf 0 geht\n- **Begrenzen:** eine Zahl in Watt, Ampere oder Prozent',
+GRIFF_TEXT = {'hausakku': 'Womit l\u00e4sst sich dein Akku in Home Assistant bremsen? W\u00e4hle mindestens ein Feld. Was es nicht gibt, bleibt leer.\n\n- **Stoppen:** ein Schalter, eine Betriebsart oder eine Zahl, die auf 0 geht\n- **Begrenzen:** eine Zahl in Watt, Ampere oder Prozent\n- **Betriebsart:** nur, wenn die anderen Einstellungen sonst nicht wirken (zum Beispiel \u201eFernsteuerung\u201c)',
               'sg_ready': 'W\u00e4hle die Einstellung der W\u00e4rmepumpe, die die App bei Solarstrom anhebt (zum Beispiel die Soll-Temperatur). Sperren braucht es, wenn sie nie Netzstrom nehmen darf: am besten ihr Ein/Aus-Schalter oder eine Betriebsart wie \u201eAus\u201c.'}
+GRIFF_LEISTUNG_TEXT = '\n\n**Leistung vorgeben:** nur, wenn sie ihre Leistung stufenlos \u00e4ndern kann. Dann l\u00e4uft sie so stark, wie gerade Solarstrom da ist. Gemeint ist der Strom, den sie aufnimmt, nicht ihre Heizleistung.'   # WP_LEISTUNG_V1: nur, wenn es so eine Zahl gibt
 GRIFF_NETZ_TEXT = '\n- **Aus dem Netz laden:** die Ladeleistung. Eine Betriebsart nur, wenn dein Akku sie daf\u00fcr braucht'   # NETZLADEN_NUR_WECHSEL_V1: nur, wenn der Akku aus dem Netz laden darf
+GRIFF_REZEPTE = True   # GRIFF_REZEPT_V1 (22.12.2026): ein bekannter Akku kommt fertig eingestellt (Seite griffe_rezept). Rueckweg: sed -i 's/^GRIFF_REZEPTE = True/GRIFF_REZEPTE = False/' config_flow.py
+GRIFF_REZEPT_FELD = 'Wie soll die App ihn stellen?'
+GRIFF_REZEPT_WAHL = (('lassen', 'So lassen, wie es heute eingestellt ist'), ('fertig', 'Fertige Einstellung nehmen (empfohlen)'), ('selbst', 'Selbst ausw\u00e4hlen'))
+GRIFF_REZEPT_NENN = 'Nennleistung des Akkus in W (optional, zum Begrenzen)'
 GRIFF_NICHTS = {'hausakku': '\n\nPasst nichts? Alles leer lassen und zweimal auf OK. Dann rechnet die App den Akku nur mit ein.'}
 FELDER_KNAPP = True    # FELDER_KNAPP_V1: Neu konfigurieren zeigt keine leeren freiwilligen Felder. Rueckweg False
 GRIFF_NEU_TEXT = 'Heute stellt die App das schon \u00fcber Home Assistant. Bitte die Einstellungen noch einmal w\u00e4hlen (die passenden stehen oben).'
 GRIFF_LEER_TEXT = 'Heute stellt die App das schon \u00fcber Home Assistant. L\u00e4sst du alles leer, bleibt es so. Zum \u00c4ndern hier neu w\u00e4hlen.'   # GRIFF_LEER_BLEIBT_V1
 GRIFF_ZURUECK = {'hausakku': 'niemand', 'sg_ready': 'eigen'}   # ohne Einstellung: wer stellt nach einem zweiten Weiter (Akku: niemand, WP: der SG-Ready-Kontakt)
 GRIFF_WERT_TEXT = {'stellung': 'so steht sie, wenn die App das will', 'plus': 'um so viel anheben bzw. senken (\u00b1)', 'option': 'diese Einstellung', 'schalter': 'Schalter', 'einheit': 'Einheit der Leistung',
-                   'nenn_w': 'Nennleistung des Akkus in W (f\u00fcr %)', 'spannung_v': 'Spannung des Akkus in V (f\u00fcr A)'}
+                   'aus': 'so sperrt die App sie', 'nenn_w': 'Nennleistung des Akkus in W (f\u00fcr %)', 'spannung_v': 'Spannung des Akkus in V (f\u00fcr A)', 'nenn_w_wp': 'so viel Strom nimmt sie bei 100 % (in W)'}
 PLAUSIBEL = True     # PLAUSIBEL_V1 (20.12.2026, Nutzer 18:51: jeder Eintrag vor dem naechsten Schritt geprueft): kern.feld_befund je Feld beim Weiter -- hart nimmt das Feld nie, weich und leere Pflicht nach einem zweiten Weiter. Rueckweg False
 GIBT_ES_NICHT = '__gibt_es_nicht__'   # PFLICHT_WAHL_V1 (20.12.2026, Pruefer: nicht ueberspringbar, aber ohne Sackgasse): eine Pflicht ohne Helfer verlangt eine Wahl -- eine Entity oder ausdruecklich "Gibt es bei mir nicht"
 HELFER_ROLLEN = ('pv.heute_kwh', 'netz.w', 'akku.lade_w', 'akku.entlade_w')   # PLAUSIBEL_V1: fehlt eine dieser Pflichten, bietet der Schritt helfer danach einen HA-Helfer an
@@ -391,6 +396,8 @@ def helfer_quellen(Z, wahl, art, G=None):
     G (Geraete-Auszug): HELFER_GERAET_V1 -- fuer 'tag' und 'tag_wh' zuerst die Zaehler am Geraet der PV-Leistung; nennt dort keiner die Erzeugung, auch die ohne ein solches Wort
     ("Total energy"), nur nie vorgewaehlt (_helfer_sicher). An einem Netzzaehler oder der Waermepumpe nur, was die PV ausdruecklich nennt (dort ist "Total production" die Einspeisung oder Waerme)."""
     schon = {v for k, v in (wahl or {}).items() if k != 'akku.w_evcc' and isinstance(v, str) and v}   # HELFER_V2: nur Einzel-Rollen sperren (ein Tageszaehler in der Liste je Wechselrichter bleibt Quelle)   # ZWEIT_V1: der evcc-Akkuwert ist die beste Quelle zum Teilen
+    if art == 'akku':   # AKKU_KOSTEN_V1: der Ausgang des Wechselrichters und die PV stehen in Listen; an seinem Geraet waeren sie sonst "vielleicht" der Akku
+        schon |= {x for w in (wahl or {}).values() if isinstance(w, list) for x in w}
     L = []
     am = lambda *rollen: {_am_geraet(G, x) for r, w in (wahl or {}).items() if r.startswith(rollen) for x in (w if isinstance(w, list) else [w]) if isinstance(x, str)} - {None}
     dort = am('pv.w') if art in ('tag', 'tag_wh') else set()
@@ -431,6 +438,42 @@ def helfer_quellen(Z, wahl, art, G=None):
     return L[:10]
 
 
+def app_kann(st):
+    """KANN_V1, rein: GET standort -> {was die laufende App kann}. Ohne Antwort alles: dann prueft erst das Uebernehmen."""
+    return {x for x in st.get('kann') or () if isinstance(x, str)} if st.get('ok') else {'preis_zeiten', 'liste_norm'}
+
+
+def befund(KAT, k, w, Z, kann):
+    """kern.feld_befund, dazu LISTE_NORM_V1: eine Liste in kW nimmt eine aeltere App nicht an."""
+    B = _kern.feld_befund(KAT, k, w, Z)
+    if (KAT['eintraege'].get(k) or {}).get('liste') and kann is not None and 'liste_norm' not in kann and not any(b[0] in _kern.FELD_HART for b in B) and _kern.rollen_form(KAT, Z, k, w)[1]:
+        B = B + [('einheit', x, '%s misst nicht in %s. Umrechnen kann das erst eine neuere App. Bitte zuerst die App \u201eDEWO Energiesteuerung\u201c aktualisieren oder das Feld leer lassen' % (
+            x, KAT['eintraege'][k].get('einheit'))) for x in _rekonf.liste(w)[:1]]
+    return B
+
+
+def zusammen_label(Z, x):
+    """AKKU_MEHRERE_V1: eine Quelle oder mehrere (mit + verbunden) in der Auswahl."""
+    return 'Zusammen: %s' % ' + '.join(_anzeige(Z, y) for y in x.split('+')) if '+' in x else _wahl_label(Z, x)
+
+
+def akku_mehrere(Z, G, L, soc=None):
+    """AKKU_MEHRERE_V1 (23.12.2026, Pruefbericht B11), rein: stehen in L mehrere Akkus derselben Bauart nebeneinander ("battery_1_power", "battery_2_power"), die zusammen den ganzen
+    Hausakku ergeben? -> ihre Kennungen mit + verbunden oder None. Nie, wenn es ihre Summe schon gibt, und nie bei Phasen."""
+    if any(_H_GESAMT.search(_h_text(Z.get(x) or {}, x)) for x in L):
+        return None
+    N = {}
+    for x in L:
+        if _akku_wert(Z, G, x, soc) == 'ja' and not x.startswith('sensor.evcc_') and not re.search(r'phase|(?<![a-z])l[123](?![0-9a-z])', _h_text(Z.get(x) or {}, x)):
+            N.setdefault(re.sub(r'\d+', '#', x), []).append(x)
+    for x in [y for y in N if '#' not in y]:   # das zweite baugleiche Geraet nennt Home Assistant "..._2", das erste traegt keine Nummer
+        zw = N.get(x + '_#') or []
+        if zw and {y[len(x) + 1:] for y in zw} == {str(i + 2) for i in range(len(zw))}:
+            zw += N.pop(x)
+    M = [sorted(g) for g in N.values() if 2 <= len(g) <= 6]
+    return '+'.join(M[0]) if len(M) == 1 else None
+
+
 def _helfer_sicher(Z, L, art='tag', wahl=None, G=None):
     """HELFER_VOR_V1 (22.12.2026, Klickprobe Haus 4: "Nein, nichts anlegen" stand still da, der Plan rechnete ungenauer), rein: die Quelle, die ohne Zweifel die
     richtige ist -> entity | None. Eine einzige, oder alle zeigen denselben Wert (Geraet und Anlage), und keine zaehlt nur einen Teil (String, Phase). Ein Zaehler der PV
@@ -467,7 +510,7 @@ def _helfer_sicher(Z, L, art='tag', wahl=None, G=None):
 def _wert_jetzt(Z, eid):
     """PFLICHT_LIVE_V1: der Wert einer Entity jetzt fuer die Auswahl -- Zahl mit Komma und Einheit, sonst der Zustand; '' ohne Zustand. Wirft nie."""
     try:
-        z = Z.get(eid) or {}
+        z = _kern.attribut_lesen(Z, eid) or {}   # ATTRIBUT_V1: am Boiler die Temperatur, nicht "eco"
         st = z.get('state')
         if st in (None, ''):
             return ''
@@ -553,7 +596,7 @@ def rechne_vorschlag(Z, ER, DR):
         A.neu_laden()
         with A.kandidaten_merken():   # VORSCHLAG_FLOTT_V1: dieselbe Rechnung einmal statt dreimal
             E = _kern.einrichten(Z, G)
-            V = A.vorschlag(Z, G)
+            V = A.vorschlag(_kern.ohne_eigene(Z, G), G)
         return E, V, G, json.loads(json.dumps(A.katalog()))
 
 
@@ -880,7 +923,22 @@ def richtung_saetze(Z, L, akku=True):
     return '\n\n'.join(A)
 
 
+ZEITEN_FELD = {'tag': 'Preis am Tag in Cent je kWh (5 bis 200)', 'nacht': 'Preis in der Nacht in Cent je kWh (0 bis 200)', 'fenster': 'Nachtpreis gilt von bis (z. B. 22:00-06:00)',
+               'wochenende': 'Am Wochenende gilt den ganzen Tag der Nachtpreis'}   # PREIS_ZEITEN_V1
+ZEITEN_FEHLER = {'leer': 'zeiten_leer', 'euro': 'cent', 'fenster': 'zeiten_text', 'ueberschneiden': 'zeiten_doppelt', 'gleich': 'zeiten_gleich', 'nacht_teurer': 'zeiten_teurer'}
+NETZENTGELT_FELD = {'art': 'Hast du ein zeitvariables Netzentgelt?', 'std': 'Standardtarif in Cent je kWh (0 bis 50)', 'hoch': 'Hochtarif in Cent je kWh (0 bis 50)', 'nied': 'Niedrigtarif in Cent je kWh (0 bis 50)',
+                    'fh': 'Hochtarif gilt von bis (z. B. 17:00-20:00)', 'fn': 'Niedrigtarif gilt von bis (z. B. 01:00-05:00)', 'q': 'Gilt nur in diesen Monaten (leer = das ganze Jahr)'}
 PREIS_FELD = {'art': 'Was zeigt dieser Preis?', 'aufschlag': 'Was kommt je kWh dazu? In Cent, mit Mehrwertsteuer (0 bis 80)', 'mwst': 'Mehrwertsteuer in Prozent (Deutschland 19, erlaubt 0 bis 30)'}
+
+
+def _fenster_schoen(t):
+    """rein: '17 bis 20 Uhr' -> '17:00-20:00'; was die Seite schon liest oder niemand lesen kann, bleibt, wie es ist."""
+    if re.fullmatch(r'\s*\d\d?:\d\d\s*-\s*\d\d?:\d\d\s*(,\s*\d\d?:\d\d\s*-\s*\d\d?:\d\d\s*)*', t):
+        return t
+    try:
+        return ', '.join('%s-%s' % z for z in _kern._preis_modul().fenster_text(t))   # noqa: SLF001
+    except ValueError:
+        return t
 
 
 async def boerse_dazu(hass):
@@ -945,6 +1003,11 @@ def preis_platzhalter(Z, eid, lage, ein=None, vor=None):
         return {'heute': 'Gerade ist er nicht abrufbar, das holt die App nach.' if lage['mittel'] is None else 'Heute liegt er im Mittel bei %s ct je kWh (von %s bis %s, ohne Mehrwertsteuer).%s' % (
             z(lage['mittel']), z(lage['von']), z(lage['bis']), ' Quelle: %s.' % q if q else ''), 'ergebnis': erg}
     return {'quelle': _anzeige(Z, eid), 'mittel': z(lage['mittel']), 'von': z(lage['von']), 'bis': z(lage['bis']), 'ergebnis': erg}
+
+
+def _ganz(w):
+    """Zahl aus einem Zahlenfeld: 32.0 -> 32; leer -> None."""
+    return None if w in (None, '') or isinstance(w, bool) else int(w) if float(w).is_integer() else float(w)
 
 
 def _worum(gid, plaetze):
@@ -1053,6 +1116,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._AB = None
         self._entwurf = None
         self._hinweise = []
+        self._angabe_heute = {}   # ZAHL_UEBLICH_V1: Neu konfigurieren -- die Zahlen des laufenden Standorts
         self._angabe = {}      # V13: '<platz>.<kennwert>' -> Zahl (die Antworten auf kern.angaben)
         self._tarif = False    # V13: die Seite tarif ist durch
         self._vb = None        # VERBRAUCH_FRAGE_V1: die Seite zum Jahresverbrauch (verbrauch.Seite), None = noch nicht gezeigt
@@ -1064,6 +1128,11 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._dach_i = 0       # die Flaeche, die gerade auf der Seite steht
         self._preis = None     # BOERSE_V1: {'quelle', 'art', 'zusatz'} der beantworteten Frage zum dynamischen Preis
         self._preis_alt = {}   # BOERSE_V1: die Form der Preis-Reihe, die heute gilt (Neu konfigurieren) -- ohne Frage bleibt sie
+        self._zeiten = None    # PREIS_ZEITEN_V1: die Form des Tag- und Nachtpreises (kern.zeiten_form), None = noch nicht gefragt
+        self._zeiten_alt, self._zonen_alt = None, []   # PREIS_ZEITEN_V1: was heute gilt (kern.preis_zonen_heute)
+        self._kann = None   # KANN_V1: was die laufende App kann (GET standort: kann), None = noch nicht gefragt
+        self._zeiten_ok = None   # PREIS_ZEITEN_V1: kann die App damit rechnen? None = noch nicht gefragt
+        self._netz_fertig = False   # PREIS_ZEITEN_V1: die Seite zum zeitvariablen Netzentgelt ist durch
         self._adresse = None   # DISCOVERY_V1: die Adresse aus der Meldung der App
         self._app_ger = []     # GERAET_NAME_V1: [{'id', 'messung'}] der Geraete, die die App schaltet
         self._erst = False     # ERSTKONTAKT_V1: Neu konfigurieren am Eintrag der App, aber eingerichtet ist noch nichts
@@ -1092,6 +1161,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         self._gibt_nicht = set()   # PFLICHT_WAHL_V1: Pflichten, die es am Standort ausdruecklich nicht gibt
         self._teil_neu = set()     # TEIL_V1: die Plaetze des Teils
         self._griffe = {}          # GRIFFE_EINRICHTUNG_V1: {stellweg: {griff: [Setzung]}} -- fertig gepr\u00fcft
+        self._gr_rez = {}          # GRIFF_REZEPT_V1: {stellweg: 'fertig' | 'selbst'} -- die Wahl auf der Seite griffe_rezept
         self._gr_a = None          # GRIFFE_EINRICHTUNG_V1: der Stellweg der Seite
         self._gr_ent = {}          # GRIFFE_EINRICHTUNG_V1: {(griff, i): entity} der Seite griffe
         self._gr_fertig = set()    # GRIFFE_EINRICHTUNG_V1: Stellwege, deren Seiten durch sind
@@ -1261,7 +1331,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         """Die Fragen: mit dem Hausbild Seite f\u00fcr Seite (haus), dann das Bild (bild); sonst der Baum (stufe1)."""
         if _kern.hausbild() is None:
             return await self.async_step_stufe1()
-        return await (self.async_step_haus() if self._hb_seite() else self.async_step_bild())
+        return await (self.async_step_haus() if self._hb_seite() or (self._teil == 'hb.netzentgelt' and self._stand is not None) else self.async_step_bild())
 
     def _hb_teil(self):
         """Die Gruppe von Fragen dieses Teils (kern.HB_TEILE) oder None."""
@@ -1279,13 +1349,17 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
     def _nur_eins(self):
         """NUR_DIE_FRAGE_V1 (22.12.2026, Leser: vor jedem Punkt unter "Wer schaltet was" kamen vier andere Fragen und das ganze Bild): dort und am Stromvertrag steht nur das Gew\u00e4hlte.
         Was der App aus einer \u00e4lteren Einrichtung fehlt, bleibt, wie es ist -- danach fragt sein eigener Punkt."""
-        return self._stand is not None and (self._sw_teil is not None or self._teil == 'hb.vertrag')
+        return self._stand is not None and (self._sw_teil is not None or self._am_vertrag())
+
+    def _am_vertrag(self):
+        """Geht es nur um den Stromvertrag? PREIS_ZEITEN_V1: das zeitvariable Netzentgelt ist ein eigener Punkt daran."""
+        return self._teil in ('hb.vertrag', 'hb.netzentgelt')
 
     def _hb_seite(self):
         """Die Fragen der n\u00e4chsten Seite, [] wenn alles beantwortet ist."""
         b = self._hb_bisher()
         if self._nur_eins():
-            return [f for f in _kern.hausbild().FRAGEN if f[0] in (self._hb_teil() or (0, 0, ()))[2] and b.get(f[0]) is None]
+            return [f for f in _kern.hausbild().FRAGEN if f[0] in ((self._hb_teil() or (0, 0, ()))[2] or (('vertrag',) if self._am_vertrag() else ())) and b.get(f[0]) is None]
         return _kern.hausbild().runde(b)
 
     @staticmethod
@@ -1354,7 +1428,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 self._hb_fertig |= set(W)
                 b, L, user_input = self._hb_bisher(), self._hb_seite(), None
         if not L:
-            if self._teil == 'hb.vertrag' and self._stand is not None:   # TEIL_NUR_SEINS_V1: der Stromvertrag \u00e4ndert am Bild des Hauses nichts
+            if self._am_vertrag() and self._stand is not None:   # TEIL_NUR_SEINS_V1: der Stromvertrag \u00e4ndert am Bild des Hauses nichts
                 b, H = self._hb_haus()
                 r = await self._bild_ja(b, H, bool(HB.runde(b) or HB.pruefe(H)))
                 if isinstance(r, dict):
@@ -1389,6 +1463,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             return rueck
         if self._antw.get(_kern.HB_VOR + 'vertrag') == 'dynamisch':   # BOERSE_APP_V1
             await self._boerse_laden()
+        await self._zeiten_laden()
         try:
             self._E = await self.hass.async_add_executor_job(rechne_antworten, self._Z, self._G, dict(self._E0['antworten'], **self._antw))
         except Exception as x:   # noqa: BLE001
@@ -1627,9 +1702,13 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             for k_, v_ in (kv_ or {}).items() if isinstance(kv_, dict) else ():
                 if (p_, k_) in ang_ and isinstance(v_, (int, float)) and not isinstance(v_, bool):
                     self._angabe.setdefault('%s.%s' % (p_, k_), v_)
+                    self._angabe_heute.setdefault('%s.%s' % (p_, k_), v_)
         self._angenommen.update(_kern.annahmen_heute(st_, st_.get('kennwerte')))   # ANNAHME_MERKEN_V1
         NM_ = st_.get('normierung') if isinstance(st_.get('normierung'), dict) else {}
-        self._preis_alt = dict(NM_[_kern.PREIS_ROLLE]) if isinstance(NM_.get(_kern.PREIS_ROLLE), dict) else {}   # BOERSE_V1
+        self._zeiten_alt, self._zonen_alt = _kern.preis_zonen_heute(NM_)   # PREIS_ZEITEN_V1
+        if self._zeiten_alt:
+            self._angabe['.'.join(_kern.PREIS_FEST)] = self._zeiten_alt['fest_ct']
+        self._preis_alt = {k: w for k, w in NM_[_kern.PREIS_ROLLE].items() if k != 'zonen'} if isinstance(NM_.get(_kern.PREIS_ROLLE), dict) and not self._zeiten_alt else {}   # BOERSE_V1
         STL = st_.get('steller') if isinstance(st_.get('steller'), dict) else {}
         evcc_ = {f_.get('adapter') for f_ in self._E['fragen'] if f_.get('gefunden_steller')}
         for a_, w_ in sorted(STL.items()):   # HEUTE_BLEIBT_V1: aus dem Katalog, nicht aus den Fragen der ersten Rechnung -- die raet die Heizung und stellt manche Frage noch nicht
@@ -1804,7 +1883,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     Z[z] = self._ziele[z]
                 continue
             nm = _kern.ZIEL_NUR_MIT.get(z)
-            frei = nm is None or bool(set(nm) & pl)
+            frei = nm is None or bool(set(nm) & pl) or z == 'optimierung' and z in self._ziele   # was jemand gewaehlt hat, bleibt
             if self._nur_eins() and z in _kern.ZIEL_OHNE_VORBELEGUNG and z not in self._ziele:   # NUR_DIE_FRAGE_V1: nie beantwortet und hier nicht gefragt -- es bleibt offen
                 continue
             Z[z] = self._ziele.get(z, (d or {}).get('vorgabe')) if frei else (d or {}).get('vorgabe')
@@ -2040,7 +2119,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             vb = da(k)
             if e.get('pflicht', True) and vb in (None, '', []):
                 return True   # Pflicht mit Ersatz/pflicht_mit_platz ohne Wert: fragen (der Ersatz sagt sonst nichts)
-            return bool(vb) and bool(_kern.feld_befund(self._KAT, k, vb, self._Z))   # ein verdaechtiger Vorschlag geht nie still durch
+            return bool(vb) and bool(befund(self._KAT, k, vb, self._Z, self._kann))   # ein verdaechtiger Vorschlag geht nie still durch
         if self._rekonf is None:
             return lambda k: k in BO or (_kern.feld_passt(k, self._antw) and nur(k))   # ein Haus ohne Pufferspeicher hat keine Puffertemperatur
         ziel = (self._rekonf.get('ziel') or (None,))[0]
@@ -2129,6 +2208,10 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_verbrauch()
             if (self._teil in (None, 'hb.vertrag') or 'netz' in self._teil_neu) and self._preis_lage() is not None and (self._preis or {}).get('quelle') != self._wahl[_kern.PREIS_ROLLE]:   # BOERSE_V1
                 return await self.async_step_preis()
+            if self._antw.get('hb.vertrag') == 'zeiten' and self._zeiten_ok and self._zeiten is None and (self._teil in (None, 'hb.vertrag') or 'netz' in self._teil_neu):   # PREIS_ZEITEN_V1
+                return await self.async_step_zeiten()
+            if self._teil == 'hb.netzentgelt' and not self._netz_fertig:   # PREIS_ZEITEN_V1
+                return await self.async_step_netzentgelt()
             if not self._tarif and self._angaben(_kern.ANGABEN_SEITE):   # V13: die Angaben am Netz, wenn alle Werte feststehen
                 return await self.async_step_tarif()
             if self._griff_naechster() is not None:   # GRIFFE_EINRICHTUNG_V1
@@ -2181,6 +2264,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         wahl = self._wahl
         if gid != _kern.ANGABEN_SEITE:   # DACH_FRAGE_V1: auf einer Werte-Seite gilt, was dort vorgeschlagen steht, sonst fragt sie neben einer gefundenen Solar-Prognose nach dem Wechselrichter
             wahl = dict({f['rolle']: f['vorbelegung'] for f in self._E['fragen'] if f.get('rolle')}, **wahl)
+        wahl = self._mit_zeiten(wahl)
         weg = _kern.plaetze_weg(self._KAT, self._antw, self._wahl, self._fehlt())
         return [(q, _kern.angabe_name(q))   # ANGABE_NAME_V1
                 for q in _kern.angaben(self._KAT, self._antw, wahl, self._E.get('fehlt') or (), self._z_dach()) if q['seite'] == gid and q['platz'] not in weg and self._angabe_gefragt(q)
@@ -2193,7 +2277,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             if self._teil == 'hb.vertrag' and q['platz'] == 'netz' and q['kennwert'].endswith('_ct_kwh'):   # HAUSBILD_V1
                 return True
             return (q['platz'] in self._teil_neu and self._angabe_noetig(q)) or q['id'] in self._teil_angaben() or ((q['platz'], q['kennwert']) in _kern.ANGABEN_HART and self._angabe.get('%s.%s' % (q['platz'], q['kennwert']), self._hart_alt) is self._hart_alt)
-        if _kern.hausbild() is not None and (q['platz'], q['kennwert']) in _kern.ANGABEN_MEHR and self._angabe.get('%s.%s' % (q['platz'], q['kennwert'])) is None:   # fuer Fachleute: Konfigurieren, Angaben zum Haus
+        if _kern.hausbild() is not None and (q['platz'], q['kennwert']) in _kern.ANGABEN_MEHR and _kern.angabe_heute(q['platz'], q['kennwert'], self._angabe.get('%s.%s' % (q['platz'], q['kennwert']))) is None:   # fuer Fachleute: Konfigurieren, Angaben zum Haus
             return False
         return self._angabe_noetig(q)
 
@@ -2244,7 +2328,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         saetze = []
         for q, name in ang if PLAUSIBEL else ():
             kq = '%s.%s' % (q['platz'], q['kennwert'])
-            t = _kern.angabe_weich(self._antw, q['platz'], q['kennwert'], W.get(kq), dict(self._angabe, **W)) if name not in fehler else None   # HAUSBILD_V1: einmal nachfragen
+            t = _kern.angabe_weich(self._antw, q['platz'], q['kennwert'], W.get(kq), dict(self._angabe, **W), self._angabe_heute) if name not in fehler else None   # HAUSBILD_V1: einmal nachfragen
             if t and ('weich', kq, W[kq]) not in self._bestaetigt:
                 self._bestaetigt.add(('weich', kq, W[kq]))
                 fehler[name] = 'plausibel_weich'
@@ -2455,6 +2539,84 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
 
     async_step_preis_app = async_step_preis   # BOERSE_APP_V1: dieselbe Seite, eigener Text
 
+    # ---------------------------------------------------------------- PREIS_ZEITEN_V1 (23.12.2026): der Strompreis h\u00e4ngt von der Uhrzeit ab
+    async def _zeiten_laden(self):
+        """Kann die App einen Preis nach Uhrzeit rechnen (und eine Liste in kW lesen)? Eine \u00e4ltere n\u00e4hme den Entwurf nicht an, dann gilt wie bisher der Durchschnitt. Antwortet sie nicht
+        (erste Einrichtung), ja."""
+        if self._kann is None and (self._am_vertrag() or self._antw.get('hb.vertrag') == 'zeiten' or 'waermepumpe' in _kern.baum(self._antw)[0]):
+            self._kann = app_kann((self._rekonf or {}).get('st') or await _standort_holen(self.hass))
+            self._zeiten_ok = _kern.zeiten_da() and 'preis_zeiten' in self._kann
+
+    def _preis_zeiten(self):
+        """Was der Entwurf zum Preis nach Uhrzeit tr\u00e4gt -> (Form des festen Preises mit Fenstern oder None, Fenster zur Preisreihe). Was niemand ge\u00e4ndert hat, bleibt wie heute."""
+        v, tn = self._antw.get('hb.vertrag'), _kern.zeiten_aus(self._zeiten_alt)
+        if v == 'zeiten':
+            return self._zeiten or (self._zeiten_alt if tn else None), []
+        E = _kern.netzentgelt_lesen(self._antw.get(_kern.NETZENTGELT_ID))
+        Z = _kern.netzentgelt_zonen(E)[0] if E else [] if tn else self._zonen_alt
+        p = self._angabe.get('.'.join(_kern.PREIS_FEST))
+        return (_kern.preis_fest_form(p, Z) if v == 'fest' and Z and p is not None else None), Z if v not in ('fest', None) else []
+
+    def _mit_zeiten(self, wahl):
+        """Mit Tag- und Nachtpreis ist der feste Preis keine eigene Angabe mehr."""
+        return dict(wahl, **{_kern.PREIS_ROLLE: _kern.preis_fest_eid()}) if self._antw.get('hb.vertrag') == 'zeiten' and (self._zeiten_ok or self._preis_zeiten()[0]) and _kern.preis_fest_eid() else wahl
+
+    async def async_step_zeiten(self, user_input=None) -> ConfigFlowResult:
+        """Tag- und Nachtpreis: zwei Preise und wann der Nachtpreis gilt."""
+        N, fehler, vor = ZEITEN_FELD, {}, _kern.zeiten_aus(self._zeiten or self._zeiten_alt) or {}
+        if user_input is not None:
+            e = [_ganz(user_input.get(N['tag'])), _ganz(user_input.get(N['nacht'])), user_input.get(N['fenster']) or '', bool(user_input.get(N['wochenende']))]
+            form, F = _kern.zeiten_form(*e)
+            if form is not None and ('zeiten', *e) in self._bestaetigt:
+                F = {}
+            self._bestaetigt.add(('zeiten', *e))
+            if not F:
+                self._zeiten = form
+                self._angabe['.'.join(_kern.PREIS_FEST)] = form['fest_ct']
+                self._angenommen.pop('.'.join(_kern.PREIS_FEST), None)
+                return await self._werte_weiter()
+            fehler = {N[k]: ZEITEN_FEHLER.get(a, a) for k, a in F.items()}
+        zahl = selector.NumberSelector(selector.NumberSelectorConfig(mode=selector.NumberSelectorMode.BOX, step='any'))
+        feld = lambda k: vol.Optional(N[k], description={'suggested_value': vor[k]}) if vor.get(k) not in (None, '') else vol.Optional(N[k])
+        return self.async_show_form(step_id='zeiten', errors=fehler, data_schema=mit_eingabe(vol.Schema({
+            feld('tag'): zahl, feld('nacht'): zahl, feld('fenster'): selector.TextSelector(), vol.Optional(N['wochenende'], default=bool(vor.get('wochenende'))): selector.BooleanSelector()}), fehler, user_input))
+
+    async def async_step_netzentgelt(self, user_input=None) -> ConfigFlowResult:
+        """Zeitvariables Netzentgelt (Par. 14a EnWG, Modul 3), wie es im Preisblatt des Netzbetreibers steht. Nur unter Konfigurieren."""
+        if self._antw.get('hb.vertrag') == 'zeiten':
+            return self.async_abort(reason='netzentgelt_zeiten')
+        if not self._zeiten_ok:
+            return self.async_abort(reason='app_zu_alt')
+        if self._antw.get('hb.vertrag') != 'fest' and not (self._wahl.get(_kern.PREIS_ROLLE) or (self._heute_wahl() or {}).get(_kern.PREIS_ROLLE)):
+            return self.async_abort(reason='netzentgelt_ohne_preis')
+        N, fehler, satz, vor = NETZENTGELT_FELD, {}, [], _kern.netzentgelt_lesen(self._antw.get(_kern.NETZENTGELT_ID))
+        vor = dict(vor, **{k: _fenster_schoen(vor[k]) for k in ('fh', 'fn') if vor.get(k)})
+        if user_input is not None:
+            E = {k: _ganz(user_input.get(N[k])) if k in ('std', 'hoch', 'nied') else user_input.get(N[k]) for k in N}
+            E['q'] = sorted(int(x) for x in E.get('q') or () if str(x) in {str(i) for i, _t in _kern.QUARTALE})
+            if E['art'] not in [w for w, _t in _kern.NETZENTGELT_ARTEN]:
+                fehler[N['art']] = 'waehlen'
+            else:
+                _Z, H, F = _kern.netzentgelt_zonen(E)
+                text = _kern.netzentgelt_schreiben(E)
+                if 'satz' in F:
+                    satz, fehler['base'] = [F['satz']], 'plausibel'
+                elif F:
+                    fehler = {N[k]: {'leer': 'netz_leer'}.get(a) or ZEITEN_FEHLER.get(a, a) for k, a in F.items()}
+                elif H and ('netzentgelt', text) not in self._bestaetigt:
+                    self._bestaetigt.add(('netzentgelt', text))
+                    satz, fehler['base'] = H, 'plausibel_weich'
+                else:
+                    self._antw[_kern.NETZENTGELT_ID] = text
+                    self._netz_fertig = True
+                    return await self._werte_weiter()
+        zahl = selector.NumberSelector(selector.NumberSelectorConfig(mode=selector.NumberSelectorMode.BOX, step='any'))
+        wahl = lambda L, **k: selector.SelectSelector(selector.SelectSelectorConfig(options=[selector.SelectOptionDict(value=str(w), label=t) for w, t in L], mode=selector.SelectSelectorMode.LIST, **k))
+        feld = lambda k, v: vol.Optional(N[k], description={'suggested_value': v}) if v not in (None, '', []) else vol.Optional(N[k])
+        return self.async_show_form(step_id='netzentgelt', errors=fehler, description_placeholders={'pruefen': '\n\n**Bitte pr\u00fcfen:**\n' + '\n'.join('- %s' % x for x in satz) if satz else ''}, data_schema=mit_eingabe(vol.Schema({
+            feld('art', vor.get('art')): wahl(_kern.NETZENTGELT_ARTEN), **{feld(k, vor.get(k)): zahl for k in ('std', 'hoch', 'nied')}, **{feld(k, vor.get(k)): selector.TextSelector() for k in ('fh', 'fn')},
+            feld('q', [str(x) for x in vor.get('q') or ()]): wahl(_kern.QUARTALE, multiple=True)}), fehler, user_input))
+
     async def async_step_tarif(self, user_input=None) -> ConfigFlowResult:   # V13: die Angaben am Netz (fester Preis, Einspeisung, Verbrauch), nach den Werten
         ang = self._angaben(_kern.ANGABEN_SEITE)
         fehler, leer = {}, []
@@ -2486,6 +2648,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         O = {o['rolle'] for o in self._E['ohne_frage']}   # REKONF_V1: eine sicher erkannte Rolle steht nur durch den Einsprung als Feld da
         L, gesehen = [], set()
         feld_ = {kk for _g3, rr, _s3 in (self._seiten_voll if self._teil is not None else self._seiten) for kk in rr}
+        teil_ = {v: K[kk].get('platz') for kk, v in self._wahl.items() if kk in K and kk in feld_ and isinstance(v, str) and v} if self._rekonf is None else {}   # LISTE_DOPPELT_V1
         belegt = doppelt_gegen(self._wahl, set(rollen), feld_) | {self._wahl[x] for x in rollen if isinstance(self._wahl.get(x), str)}   # VORSCHLAG_FREI_V1
         for k in rollen:
             e = K[k]
@@ -2508,6 +2671,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 grund = ', '.join(x for x in ('Ausgang: heute ohne' if 'hausakku' in _kern.baum(self._antw)[0] else '', grund) if x)
             elif isinstance(vb, str) and vb in belegt:   # VORSCHLAG_FREI_V1: traegt schon eine andere Rolle -- die Seite naehme ihn nicht an
                 vb = None
+            elif isinstance(vb, list):
+                vb = [x for x in vb if teil_.get(x) in (None, e.get('platz'))]
             if _kern.NORM_WAHL and k in _kern.NORM_SUMME and not liste:   # NORM_WAHL_V1: mehrere Wechselrichter waehlbar; die Summe zeigt ihre Quellen
                 liste = True
                 f_ = self._norm_form.get(k) or {}
@@ -2557,6 +2722,17 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         w = self._wahl if wahl is None else wahl
         return _kern.akku_leistung_fehlt(self._KAT, self._Z, _kern.baum(self._antw)[0], {k: x for k, x in w.items() if k != 'pv.ac_w'} if self._ac_weg(w) else w)
 
+    def _akku_frei(self):
+        """AKKU_KOSTEN_V1 (23.12.2026, Messung an 76 fremden Haeusern): den Verbrauch des Hauses rechnet die App ueber den Ausgang des Wechselrichters, der Akku steckt darin. Laden und
+        Entladen fehlen ihr dann trotzdem -- fuer den Vergleich der Tageskosten (basis/nutzen.py) und den Weg des Stroms im Bild. Freiwillig, darum nur, wo das Haus neu dazukommt.
+        Nie, wenn die PV-Leistung selbst so ein Ausgang ist: der Akku zaehlte sonst doppelt."""
+        w = self._wahl
+        pv = set(_kern.richtung_quellen(w.get('pv.w'), self._norm_form.get('pv.w')))
+        if pv & (set(w.get('pv.ac_w') or ()) | _kern.ausgang_mit_akku(self._V, self._G, w.get('akku.soc'))):
+            return False
+        return bool(w.get('pv.ac_w')) and not w.get('akku.lade_w') and not w.get('akku.entlade_w') and not self._ac_laeuft() and not self._akku_fehlt() and _kern.akku_leistung_fehlt(
+            self._KAT, self._Z, _kern.baum(self._antw)[0], {k: x for k, x in w.items() if k != 'pv.ac_w'})
+
     def _akku_ein_wert(self, info, ui):
         """AKKU_RICHTUNG_V1: der Mensch nimmt fuer Laden oder Entladen (oder fuer beide) einen Wert, der beides zeigt -> entity, sonst None. Sein Name sagt nicht, dass er nur eine
         Richtung zeigt, oder er steht gerade im Minus. Was heute schon so eingerichtet ist, bleibt ohne Frage."""
@@ -2601,8 +2777,14 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             user_input = {n_: (None if v_ == GIBT_ES_NICHT else v_) for n_, v_ in user_input.items()}
             gew = {a['entity'] for a in self._verbr}   # V10: die Geraete stehen fest, sobald die Geraete-Seite durch ist
             hier_ = {k for k, *_r in info}
+            K_ = self._KAT['eintraege']
             feld_ = {kk for _g3, rr, _s3 in (self._seiten_voll if self._teil is not None else self._seiten) for kk in rr}   # TEIL_V1 (Zweitpruefer M2): die Rollen des Standorts bleiben Felder -- doppelt statt still frei   # ZWEIT_V1: nur Rollen mit einem Feld -- eine still zugeordnete laesst sich nirgends loesen
             sonst_ = doppelt_gegen(self._wahl, hier_, feld_)   # DOPPELT_V1: die Einzel-Wahl der anderen Seiten
+            heute_ = {} if self._rekonf is None else self._heute_wahl()   # beim Aendern zaehlt nur, was hier neu gewaehlt ist; None: niemand weiss, was heute gilt
+            allein_, summe_ = {}, {}   # LISTE_DOPPELT_V1 (23.12.2026): Entity -> Teil des Hauses. Derselbe Wert allein fuer einen Teil und in der Summe eines anderen: die Summe fiele am Ende still weg
+            for kk, v in self._wahl.items():
+                if kk in K_ and kk in feld_ and kk not in hier_:
+                    (allein_ if isinstance(v, str) else summe_).update({x: K_[kk].get('platz') for x in ([v] if isinstance(v, str) else v or ())})
             ein_ = self._akku_ein_wert(info, user_input)   # AKKU_RICHTUNG_V1: ein Wert fuer Laden und Entladen -- die naechste Seite fragt, was Plus heisst
             n2_ = [name for k, name, *_r in info if ein_ and k in _kern.AKKU_HALB and user_input.get(name) == ein_]
             for n_ in n2_[1:]:
@@ -2616,8 +2798,11 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     fehler[name] = 'schon_geraet'   # V10 (Fund Nacht 9 Nr. 6)
                 elif not liste and any(x in sonst_ for x in el):
                     fehler[name] = 'doppelt'   # DOPPELT_V1 (19.12.2026, Fund zweiter Standort): eine Entity traegt hoechstens eine Einzel-Rolle (Listen duerfen sie mittragen: ein Wechselrichter allein ist Summe und Glied)
+                elif heute_ is not None and any((allein_ if liste else summe_).get(x) not in (None, K_[k].get('platz')) and x not in _rekonf.liste(heute_.get(k)) for x in el):
+                    fehler[name] = 'doppelt'
                 if not liste:
                     sonst_.update(el)
+                (summe_ if liste else allein_).update({x: K_[k].get('platz') for x in el})
             if PLAUSIBEL:   # PLAUSIBEL_V1: jeder Eintrag geprueft, bevor es weitergeht
                 self._befund = self._plausibel(info, user_input, fehler, gn_, ein_)
             W = self._angaben_lesen(angz, user_input, fehler)   # V13
@@ -2667,8 +2852,10 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     self._akku_ein, self._akku_zwei = ein_, len(n2_) > 1
                     if ein_:
                         H['akku'] = [ein_]
-                    elif {'akku.lade_w', 'akku.soc'} & hier_ and self._wahl.get('akku.soc') and 'akku' not in self._helfer_gefragt and self._akku_fehlt():   # AKKU_RICHTUNG_V1: auch, wenn die Einrichtung die Felder gar nicht zeigt
+                    elif {'akku.lade_w', 'akku.soc'} & hier_ and self._wahl.get('akku.soc') and 'akku' not in self._helfer_gefragt and (self._akku_fehlt() or self._akku_frei()):   # AKKU_KOSTEN_V1; AKKU_RICHTUNG_V1: auch, wenn die Einrichtung die Felder gar nicht zeigt
                         H['akku'] = helfer_quellen(self._Z, self._wahl, 'akku', self._G)
+                        if not self._akku_fehlt() and not any(_akku_wert(self._Z, self._G, x, self._wahl.get('akku.soc')) == 'ja' for x in H['akku']):   # nur fuer den Vergleich: dann muss einer der Werte den Akku nennen
+                            H['akku'] = []
                     self._helfer = {a_: L_ for a_, L_ in H.items() if L_}
                     if self._helfer:
                         return await self.async_step_helfer()
@@ -2689,7 +2876,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             dom_ = set(self._KAT['eintraege'][k].get('domain') or [])   # ALLE_WAHL_V1 (19.12.2026, Fund zweiter Standort): nach den Vorschlaegen jede Entity der Domain -- Tippen findet alles, nicht nur den Filter
             da_ = {o['value'] for o in opt}
             zahl_ = lambda x: x.startswith('sensor.') and 'zustand_aus' in self._KAT['eintraege'][k] and (_kern._A().zustand_aus(((self._Z[x] or {}).get('attributes') or {}).get('unit_of_measurement'), self._KAT['eintraege'][k]) is not None or _kern._A().zustand_text(self._Z[x], self._KAT['eintraege'][k]) is not None)   # ZUSTAND_WAHL_V1, ZUSTAND_TEXT_V1
-            opt += sorted((selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in self._Z if (x.split('.', 1)[0] in dom_ or zahl_(x)) and x not in da_ and '.es_norm_' not in x), key=lambda o: (o['label'].lower(), o['value']))
+            opt += sorted((selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in self._Z if (x.split('.', 1)[0] in dom_ or zahl_(x) or _kern._A().attribut_form(k, x, self._Z, self._KAT['eintraege'][k]) is not None) and x not in da_ and '.es_norm_' not in x), key=lambda o: (o['label'].lower(), o['value']))
             sel = selector.SelectSelector(selector.SelectSelectorConfig(options=opt, multiple=liste, custom_value=True, mode=selector.SelectSelectorMode.DROPDOWN))
             S[vol.Optional(name, description={'suggested_value': vb}) if vb else vol.Optional(name)] = sel   # vorgeschlagen, nicht default: ein geleertes Feld bleibt leer (Zweitpruefer e2311a)
         pr = ['- **%s**%s' % (name, self._feld_zeile(k_, (roh_ if roh_ is not None else {name: vb}).get(name), name in fehler, g, roh_ is None, name in gibt)) for k_, name, vb, _a, _l, g in info]   # V9: Klartext statt Programmgrund; REKONF_V1: ohne Grund nur der Name; HILFE_V1
@@ -2699,6 +2886,10 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             'was': _worum(gid, {self._KAT['eintraege'][k_].get('platz') for k_, *_r in info}),
             'sicher': ('%d %s sicher erkannt (steh%s im Entwurf).' % (sicher, 'Wert' if sicher == 1 else 'Werte', 't' if sicher == 1 else 'en')) if sicher else '',   # V9 (Pruefer Laie); VORWAHL_GEFUNDEN_V1: kein 'Keine Werte sicher erkannt' neben 'vorgewaehlt'
             'pruefen': '\n\n'.join(x for x in (self._rekonf_ziel_text(), self._befund_text(), ((PFLICHT_SATZ + '\n' + '\n'.join(pr)) if pr else ''), '\n'.join(pa)) if x)})
+
+    def _akku_alle(self, L):
+        """AKKU_MEHRERE_V1: was die Seite anbietet, und was daneben noch nach dem Hausakku aussieht (der Mensch hat nur einen von zweien genommen)."""
+        return list(L) + [x for x in helfer_quellen(self._Z, {k: w for k, w in self._wahl.items() if k not in _kern.AKKU_HALB}, 'akku', self._G) if x not in L]
 
     async def _plus_lesen(self, quellen, soc):
         return await plus_lesen(self.hass, self._Z, quellen, soc)
@@ -2775,7 +2966,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     fehler[name] = 'pflicht_leer'
                     saetze.append('%s: leer%s %s' % (_kern.anzeige(self._KAT, k), ('. ' + fo_) if fo_ else ' \N{EN DASH} ohne diesen Wert rechnet die App hier nicht.', 'Gibt es ihn nicht, noch einmal auf den Knopf unten.'))
                 continue
-            B = _kern.feld_befund(self._KAT, k, el if liste else el[0], Z_)
+            B = befund(self._KAT, k, el if liste else el[0], Z_, self._kann)
             if _kern.NORM_WAHL and k in _kern.NORM_SUMME and len(el) >= 2:   # NORM_WAHL_V1: die Summe selbst muss gehen (verschieden, gleiche Groesse)
                 B += [('summe', None, t_) for t_ in _kern.norm_wahl(self._KAT, k, 'summe', el)[2]]
                 if any(isinstance(x, str) and '.es_norm_' in x for x in el):
@@ -2848,6 +3039,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         aus = _kern.stellweg_aus(self._KAT, self._antw)
         N = ['\N{DOUBLE LOW-9 QUOTATION MARK}%s\N{LEFT DOUBLE QUOTATION MARK} (%s)' % (_kern.anzeige(self._KAT, k), ', '.join(_rekonf.liste(w))) for k, w in sorted(H.items())
              if k in K and K[k].get('platz') in da and not da[K[k]['platz']].get(K[k].get('feld')) and k not in aus and k not in self._gibt_nicht and any(self._unbekannt(x) for x in _rekonf.liste(w))]
+        if self._antw.get('hb.vertrag') == 'zeiten' and (self._zonen_alt and not _kern.zeiten_aus(self._zeiten_alt)):   # PREIS_ZEITEN_V1
+            L = L + ['Das zeitvariable Netzentgelt rechnet die App neben einem Tag- und Nachtpreis nicht. Es gilt mit diesem Entwurf nicht mehr.']
         gew = {d['rollen'].get('w') for d in self._entwurf['dinge'] if d.get('art') == 'verbraucher'}
         N += ['Ger\N{LATIN SMALL LETTER A WITH DIAERESIS}t %s' % x for x in sorted(self._geraete_platz) if x not in gew and self._unbekannt(x)]
         return L + (['War eingerichtet und fehlt in diesem Entwurf, weil es das in Home Assistant gerade nicht gibt: %s.' % ', '.join(N)] if N else [])
@@ -2888,6 +3081,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             L.append('Wie viel Leistung der Hausakku gerade aufnimmt oder abgibt, ist nicht eingetragen. ' + (
                 'Der Verbrauch deines Hauses stimmt nur, wenn der Akku am selben Wechselrichter h\u00e4ngt wie die PV.' if self._ac_weg() else
                 'Der Verbrauch deines Hauses stimmt darum nicht, solange er l\u00e4dt oder entl\u00e4dt.') + ' Nachtragen kannst du es unter \u201eSensor austauschen\u201c.')
+        elif 'akku' in self._helfer_gefragt and self._akku_frei() and any(d_.get('platz') == 'hausakku' for d_ in (self._entwurf or {}).get('dinge') or []):   # AKKU_KOSTEN_V1
+            L.append('Laden und Entladen des Hausakkus sind nicht eingetragen: Darum zeigt die App nicht, was dir die Steuerung spart. Nachtragen kannst du sie unter \u201eSensor austauschen\u201c.')
         if (self._heute_wahl() or {}).get('pv.ac_w') and self._ac_weg() and not any((d_.get('rollen') or {}).get('ac_w') for d_ in (self._entwurf or {}).get('dinge') or [] if d_.get('platz') == 'pv'):   # AKKU_RICHTUNG_V1: der Akku kam dazu
             L.append('Den Verbrauch deines Hauses rechnet die App jetzt aus Netz, PV und Hausakku. \u201e%s\u201c braucht sie daf\u00fcr nicht mehr und l\u00e4sst den Wert weg.' % _kern.anzeige(self._KAT, 'pv.ac_w'))
         if any((f_ or {}).get('nur') for k_, f_ in NM_.items() if k_ not in _kern.akku_halb_heute(self._KAT, NM_)):   # AKKU_EVCC_V1
@@ -2905,12 +3100,19 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         H = self._helfer
         fehler, ph = {}, {'fehler': ''}
         if 'akku' in H and PLUS_VERLAUF and self._plus is None:   # PLUS_VERLAUF_V1: je Quelle das Vorzeichen aus dem Verlauf (unklar: die Frage bleibt)
-            self._plus = await self._plus_lesen(H['akku'], self._wahl.get('akku.soc'))
-        PL = self._plus or {}
+            self._plus = await self._plus_lesen(self._akku_alle(H['akku']), self._wahl.get('akku.soc'))
+        PL, AK = dict(self._plus or {}), list(H.get('akku') or ())
+        zus_ = akku_mehrere(self._Z, self._G, self._akku_alle(AK), self._wahl.get('akku.soc')) if AK and _kern.NORM_WAHL else None   # AKKU_MEHRERE_V1
+        if zus_ and set(AK) & set(zus_.split('+')):
+            pl_ = {PL.get(x) for x in zus_.split('+')}
+            PL[zus_] = next(iter(pl_)) if len(pl_) == 1 else None
+            AK = [zus_] + AK
         if user_input is None:
             self._helfer_alt = {k_: (self._wahl.get(k_), self._norm_form.get(k_)) for a_ in H for k_ in HELFER_ROLLE.get(a_, ())}
         else:   # HELFER_ERST_PRUEFEN_V1 (Pruefer 22.12.2026): erst alle Antworten, dann anlegen -- sonst bliebe der Zaehler stehen, zu dem der Mensch nach einem Fehler nebenan Nein sagt
             fehler.update({n_: 'waehlen' for a_, n_ in (('tag', H_TAG), ('tag_wh', H_TAG_WH), ('netz', H_BEZUG), ('akku', H_AKKU)) if a_ in H and user_input.get(n_) is None})   # HELFER_VOR_V1: nie still uebergehen
+            if 'akku' in H and not self._akku_ein and self._akku_frei() and user_input.get(H_PLUS) in (None, *PL.values()):   # AKKU_KOSTEN_V1: freiwillig, leer heisst "Keiner davon"
+                fehler.pop(H_AKKU, None)
             qb, qe, paar = user_input.get(H_BEZUG), user_input.get(H_EINSP), None
             if 'netz' in H and qb in H['netz'][0]:
                 if qe not in H['netz'][1] or qe == qb:
@@ -2922,7 +3124,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             qa, plus = user_input.get(H_AKKU), user_input.get(H_PLUS)
             if plus not in ('laden', 'entladen') and PL.get(qa) in ('laden', 'entladen'):   # PLUS_VERLAUF_V1: aus dem Verlauf erkannt, die Frage entfaellt
                 plus = PL[qa]
-            if 'akku' in H and qa in H['akku'] and plus not in ('laden', 'entladen'):
+            if 'akku' in H and qa in AK and plus not in ('laden', 'entladen'):
                 fehler[H_PLUS] = 'plus'
             if 'akku' in H and self._akku_ein and qa in (H_NEIN, H_NEIN_E) and _im_minus(self._Z, self._akku_ein):
                 fehler[H_AKKU] = 'akku_minus'
@@ -2946,7 +3148,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 elif 'netz' in H and qb in H['netz'][0]:
                     r = await _helfer.netto(self.hass, qb, qe, 'Netz Leistung')
                     self._wahl['netz.w'] = r['entity']
-                if 'akku' in H and qa in H['akku'] and (_kern.akku_halb(self._KAT, qa, plus) if _kern.NORM_WAHL else None):   # AKKU_RICHTUNG_V1: zwei Umrechnungen im Entwurf, in Home Assistant wird nichts angelegt
+                if 'akku' in H and qa in AK and (_kern.akku_halb(self._KAT, qa, plus) if _kern.NORM_WAHL else None):   # AKKU_RICHTUNG_V1: zwei Umrechnungen im Entwurf, in Home Assistant wird nichts angelegt
                     self._norm_form.update(_kern.akku_halb(self._KAT, qa, plus))
                     self._z_norm()
                     self._wahl.update({k_: _kern._A()._norm.norm_eid(k_, self._KAT['eintraege'][k_]) for k_ in _kern.AKKU_HALB})
@@ -2971,7 +3173,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         vor_ = {a_: H_NEIN if {'akku': 'hausakku'}.get(a_, 'pv') in bisher else w_ for a_, w_ in vor_.items()}
         ein_ = self._akku_ein if 'akku' in H else None   # AKKU_RICHTUNG_V1: der Mensch hat ihn eben gewaehlt
         if ein_:
-            vor_['akku'] = ein_ if PL.get(ein_) or _im_minus(self._Z, ein_) else None
+            vor_['akku'] = ein_ if (PL.get(ein_) or _im_minus(self._Z, ein_)) and AK == H['akku'] else None   # AKKU_MEHRERE_V1: neben einem zweiten Akku entscheidet der Mensch
         feld_ = lambda n_, a_: vol.Required(n_, default=vor_[a_]) if vor_[a_] else vol.Optional(n_)
         welcher = lambda a_: ' Der passende steht unten schon da.' if vor_[a_] not in (None, H_NEIN) else ' W\u00e4hle den, der alle deine Module z\u00e4hlt.' if len(H[a_]) > 1 else ''
         if 'tag' in H:
@@ -3008,6 +3210,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 'H\u00e4ngt der Akku am selben Wechselrichter wie die PV, w\u00e4hle \u201eKeiner davon\u201c: Dann steckt er schon in ihrer Leistung.' if self._ac_weg() and self._ac_zweifel() else
                 'Ohne ihn stimmt der Verbrauch deines Hauses nur, wenn der Akku am selben Wechselrichter h\u00e4ngt wie die PV.' if self._ac_weg() else 'Ohne ihn h\u00e4lt die App das Laden f\u00fcr Verbrauch im Haus.')
             nein_ = 'Keiner davon'
+            frei_ = not ein_ and self._akku_frei()
+            if frei_:   # AKKU_KOSTEN_V1
+                was_ = '**Hausakku:** Es gibt einen Wert mit Plus und Minus f\u00fcr Laden und Entladen. Mit ihm siehst du, was der Akku gerade tut und was die Steuerung dir spart. '
             if ein_:
                 nein_ = 'Nein, er zeigt nur das %s' % ('Laden' if self._akku_zwei or self._wahl.get('akku.lade_w') == ein_ else 'Entladen')
                 was_ = '**Hausakku:** Zeigt dein Wert Laden und Entladen in einem, mit Plus und Minus? Dann liest die App beides aus ihm. '
@@ -3019,11 +3224,15 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                          'Das Vorzeichen habe ich aus dem Verlauf erkannt (unten vorgew\u00e4hlt, du kannst es \u00e4ndern): %s.' % '; '.join('%s: Plus hei\u00dft %s' % (_wahl_label(self._Z, x), 'L\u00e4dt' if PL[x] == 'laden' else 'Entl\u00e4dt') for x in klar))
             else:
                 T.append(was_ + 'Welcher ist es, und was hei\u00dft Plus? Schau auf den Wert jetzt: Steht da ein Plus und der Akku l\u00e4dt gerade, hei\u00dft Plus \u201el\u00e4dt\u201c.')
+            if frei_:
+                T.append('Im Zweifel leer lassen: Nachtragen kannst du ihn unter \u201eSensor austauschen\u201c.')
             S[feld_(H_AKKU, 'akku')] = selector.SelectSelector(selector.SelectSelectorConfig(
-                options=[selector.SelectOptionDict(value=x, label=_wahl_label(self._Z, x)) for x in H['akku']] + [selector.SelectOptionDict(value=H_NEIN, label=nein_)] + (
+                options=[selector.SelectOptionDict(value=x, label=zusammen_label(self._Z, x)) for x in AK] + [selector.SelectOptionDict(value=H_NEIN, label=nein_)] + (
                     [selector.SelectOptionDict(value=H_NEIN_E, label='Nein, er zeigt nur das Entladen')] if ein_ and self._akku_zwei else []),
                 mode=selector.SelectSelectorMode.DROPDOWN))
-            pv_ = {PL.get(x) for x in H['akku']}   # vorgewaehlt nur, wenn es fuer jede angebotene Quelle dasselbe ist (sonst passt es nicht zur gewaehlten)
+            if AK != H['akku']:
+                T.append('Hast du mehrere Akkus, nimm die Zeile \u201eZusammen\u201c. ' + ('Sonst fehlt der andere.' if frei_ else 'Sonst z\u00e4hlt der andere als Verbrauch deines Hauses.'))
+            pv_ = {PL.get(x) for x in AK}   # vorgewaehlt nur, wenn es fuer jede angebotene Quelle dasselbe ist (sonst passt es nicht zur gewaehlten)
             vor = (next(iter(pv_)) if len(pv_) == 1 and None not in pv_ else None) or ('entladen' if H['akku'][0].startswith('sensor.evcc_') else None)   # evcc: Plus heisst Entladen (nur vorgeschlagen; angelegt wird erst nach der Wahl einer Quelle)
             # Zweitpruefer 13: das Feld bleibt, auch wenn der Verlauf das Vorzeichen kennt -- vorgewaehlt, aenderbar
             S[vol.Optional(H_PLUS, description={'suggested_value': vor}) if vor else vol.Optional(H_PLUS)] = selector.SelectSelector(selector.SelectSelectorConfig(
@@ -3163,8 +3372,12 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
     def _gr_felder(self, a):
         """-> [(griff, i, Feldname, Domains, Pflicht)] der Seite griffe."""
         z_ = self._ziele_voll()
-        F = [(g, i, t, d, _kern.griff_pflicht(a, g, z_) and i == 0) for g, i, t, d, _p in _kern.GRIFF_FELDER[a] if g != 'netzladen' or self._gr_netzladen()]
+        F = [(g, i, t, d, _kern.griff_pflicht(a, g, z_) and i == 0) for g, i, t, d, _p in _kern.GRIFF_FELDER[a] if (g != 'netzladen' or self._gr_netzladen()) and (g != 'leistung' or self._gr_leistung(a))]
         return [(g, i, t + (' (optional)' if not pf and any(x[4] for x in F) else ''), d, pf) for g, i, t, d, pf in F]   # ohne Pflicht auf der Seite sagt es der Text darueber
+
+    def _gr_leistung(self, a):
+        """WP_LEISTUNG_V1: gibt es an der Waermepumpe eine Zahl fuer ihre Leistung (oder ist schon eine gewaehlt)? Sonst fragt die Seite nicht danach."""
+        return any(g == 'leistung' for g, _i in self._gr_ent) or bool((self._griffe.get(a) or {}).get('leistung')) or bool(_kern.griff_angebot(self._Z, a, 'leistung', 0, self._griff_bezug(a), self._G))
 
     def _gr_netzladen(self):
         """NETZLADEN_NUR_WECHSEL_V1: darf der Hausakku aus dem Netz laden (oder steht dafuer schon eine Einstellung)? Sonst fragt die Seite nicht danach."""
@@ -3175,12 +3388,14 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         if a is None:
             return await self.async_step_abschluss()
         if a != self._gr_a:
+            if a == 'hausakku' and a not in self._gr_rez and (self._griff_rezept() is not None or not _kern.griff_felder_passt(self._griffe.get(a))):
+                return await self.async_step_griffe_rezept()
             self._gr_a = a
-            alt = self._griffe.get(a) or {}
-            self._gr_ent = {(g, i): S.get('entity') for g, L in alt.items() for i, S in enumerate(L or []) if isinstance(S, dict)}
+            alt = self._griff_einzeln(a)
+            self._gr_ent = {(g, i): S.get('entity') for g, L in alt.items() for i, S in enumerate(L or []) if isinstance(S, dict) and (g, i) in {f_[:2] for f_ in _kern.GRIFF_FELDER[a]}}
         F = self._gr_felder(a)
         fehler, satz = {}, []
-        tot_ = _kern.griffe_tot(self._Z, self._griffe.get(a))   # GRIFF_TOT_V1
+        tot_ = _kern.griffe_tot(self._Z, self._griff_einzeln(a))   # GRIFF_TOT_V1
         if user_input is not None:
             E_ = {}
             for g, i, name, dom, pfl in F:
@@ -3199,7 +3414,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 if w_ is not None:
                     fehler[name] = w_[0]; satz.append(w_[1]); continue
                 E_[(g, i)] = x
-            if not fehler and a == 'hausakku' and not E_:
+            if not fehler and a == 'hausakku' and not any(g_ != 'dazu' for g_, _i in E_):   # die gemeinsame Betriebsart allein ist keine Aufgabe
                 fehler['base'] = 'griff_keiner'
             leer_ = not any(user_input.get(n_) not in (None, '') for _g, _i, n_, _d, _p in F)
             if not leer_:
@@ -3230,8 +3445,77 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             S[vol.Optional(name, description={'suggested_value': vor}) if vor else vol.Optional(name)] = sel
         return self.async_show_form(step_id='griffe', data_schema=mit_eingabe(vol.Schema(S), fehler, user_input), errors=fehler, description_placeholders={
             'titel': GRIFF_TITEL.get(a, a), 'text': ((GRIFF_NEU_TEXT if self._griff_dazu(a) else GRIFF_LEER_TEXT) + '\n\n' if a in self._gr_neu and not self._gr_ent else '') + GRIFF_TEXT.get(a, '')
-            + (GRIFF_NETZ_TEXT if any(f_[0] == 'netzladen' for f_ in F) else '') + GRIFF_NICHTS.get(a, '')
+            + (GRIFF_NETZ_TEXT if any(f_[0] == 'netzladen' for f_ in F) else '') + (GRIFF_LEISTUNG_TEXT if any(f_[0] == 'leistung' for f_ in F) else '') + GRIFF_NICHTS.get(a, '')
             + ''.join('\n- ' + t_ for t_ in satz + list(self._gr_satz))})
+
+    def _griff_einzeln(self, a):
+        """die Griffe des Stellwegs a, wie die Seiten sie zeigen (GRIFF_DAZU_V1: die gemeinsame Betriebsart in ihrem eigenen Feld)."""
+        G = self._griffe.get(a) or {}
+        return _kern.griff_dazu_trennen(G) if a == 'hausakku' else G
+
+    @staticmethod
+    def _griff_ohne_tote(B, tot):
+        """GRIFF_TOT_V1: was Home Assistant gerade nicht liest, laesst sich nicht beurteilen -> die Befunde B ohne die der unveraenderten, ausgefallenen Setzungen."""
+        return [b for b in B if b[0] in ('kein_wert', 'doppelt', 'pflicht', 'kein_griff') or not any(S['entity'] in b[2] for S in tot.values())]
+
+    def _griff_rezept(self, nenn_w=None):
+        """GRIFF_REZEPT_V1: die fertige Einstellung fuer den gefundenen Akku -- nur, wenn es genau eine gibt."""
+        L = _kern.griff_rezepte(self._Z, self._gr_netzladen(), nenn_w) if GRIFF_REZEPTE else []
+        return L[0] if len(L) == 1 else None
+
+    async def async_step_griffe_rezept(self, user_input=None) -> ConfigFlowResult:
+        """GRIFF_REZEPT_V1: "Erkannt: Sungrow" -- fertig eingestellt oder selbst waehlen. Neu konfigurieren: vorgewaehlt ist, was heute gilt; was heute gilt und weder die
+        fertige Einstellung ist noch in die einzelnen Felder passt (der Akku wird nicht mehr erkannt), bleibt mit "so lassen" ganz, wie es ist."""
+        R = self._griff_rezept()
+        alt, fehler = self._griffe.get('hausakku') or {}, {}
+        gleich = R is not None and (_kern.griff_rezept_passt(alt, R) or _kern.griff_rezept_passt(alt, self._griff_rezept(1) or R))
+        tot = _kern.griffe_tot(self._Z, alt)
+        aus = bool(alt) and len(tot) == sum(len(L or []) for L in alt.values())   # GRIFF_TOT_V1: der ganze Akku ist gerade ausgefallen (einzelne Werte fehlen auch im Betrieb, bis ihre Betriebsart steht)
+        if aus and not gleich:
+            R = None   # ohne Einheiten und Auswahl waere die fertige Einstellung nur halb
+        heute = not alt and 'hausakku' in self._gr_neu and not self._griff_dazu('hausakku')   # GRIFF_LEER_BLEIBT_V1: die App stellt ihn schon, nennt aber nicht womit
+        fremd = heute or bool(alt) and not gleich and not _kern.griff_felder_passt(alt)
+        weg = [b[2] for b in self._griff_ohne_tote(_kern.griff_befund(self._Z, 'hausakku', alt, self._ziele_voll(), self._G, self._griff_bezug('hausakku')), tot) if b[0] in _kern.GRIFF_HART] if fremd and alt else []
+        W = [(w, t) for w, t in GRIFF_REZEPT_WAHL if (R is not None or w != 'fertig') and (w != 'lassen' or (fremd and not weg))]
+        if R is None and (heute or not fremd):
+            self._gr_rez['hausakku'] = 'selbst'
+            return await self.async_step_griffe()
+        if user_input is not None:
+            w, nw = user_input.get(GRIFF_REZEPT_FELD), user_input.get(GRIFF_REZEPT_NENN)
+            if w not in dict(W):
+                fehler[GRIFF_REZEPT_FELD] = 'waehlen'
+            elif w == 'fertig' and nw is not None and not (isinstance(nw, (int, float)) and 100 <= nw <= 100000):
+                fehler[GRIFF_REZEPT_NENN] = 'nenn_w'
+            if not fehler:
+                self._gr_rez['hausakku'] = w
+                if w == 'fertig':
+                    self._griffe['hausakku'] = self._griff_rezept(int(nw) if nw is not None else None)['griffe']
+                if w in ('fertig', 'lassen'):
+                    self._gr_fertig.add('hausakku')
+                elif gleich or fremd:   # die Teile passen nicht in die einzelnen Felder
+                    self._griffe.pop('hausakku', None)
+                return await self.async_step_griffe()
+        nenn = next((S['nenn_w'] for L in alt.values() for S in L or [] if isinstance(S, dict) and S.get('nenn_w')), None)
+        vor = 'fertig' if R is not None and (gleich or not alt and not heute) else 'lassen' if 'lassen' in dict(W) else 'selbst'
+        S = {vol.Required(GRIFF_REZEPT_FELD, default=vor): selector.SelectSelector(selector.SelectSelectorConfig(
+            options=[selector.SelectOptionDict(value=w, label=t) for w, t in W], mode=selector.SelectSelectorMode.LIST))}
+        if R is not None and R['nenn']:
+            S[vol.Optional(GRIFF_REZEPT_NENN, description={'suggested_value': nenn}) if nenn else vol.Optional(GRIFF_REZEPT_NENN)] = selector.NumberSelector(
+                selector.NumberSelectorConfig(mode=selector.NumberSelectorMode.BOX, step='any'))
+        text = []
+        if fremd:
+            text.append('Heute stellt die App deinen Akku schon.' if heute else 'Dein Akku ist schon eingerichtet, Home Assistant kann ihn gerade nicht lesen. Mit \u201eSo lassen\u201c bleibt alles, wie es ist.' if aus and not weg else 'Dein Akku ist schon eingerichtet, aber die Einrichtung erkennt ihn nicht mehr eindeutig.' if not weg else 'Die bisherige Einstellung passt nicht mehr:\n' + '\n'.join('- ' + x for x in weg[:8]))
+            if any(w_ == 'selbst' for w_, _t in W):
+                text.append('Bei \u201eSelbst ausw\u00e4hlen\u201c beginnst du mit leeren Feldern.')
+            if self._gr_netzladen() and alt and not alt.get('netzladen'):
+                text.append('**Aus dem Netz laden** kann die App damit nicht.')
+        if R is not None:
+            T = {(g, i): t for g, i, t, _d, _p in _kern.GRIFF_FELDER['hausakku']}
+            kann = [T[(g, 0)].split(' (')[0].split(':')[0] for g, _i, _t, _d, _p in _kern.GRIFF_FELDER['hausakku'] if _i == 0 and g in (self._griff_rezept(1) if R['nenn'] else R)['griffe']]
+            text.append('Erkannt: **%s**. Die passenden Einstellungen in Home Assistant sind schon hinterlegt.' % R['name'])
+            text.append('Das kann die App dann: %s%s.' % (', '.join(kann), '. **Aus dem Netz laden** ist hier nicht dabei' if self._gr_netzladen() and 'netzladen' not in R['griffe'] else ''))
+        return self.async_show_form(step_id='griffe_rezept', data_schema=mit_eingabe(vol.Schema(S), fehler, user_input), errors=fehler, description_placeholders={
+            'titel': GRIFF_TITEL['hausakku'], 'text': '\n\n'.join(text)})
 
     def _griff_bezug(self, a):
         """die schon gewaehlten Werte am Platz des Stellwegs a (GRIFF_GERAET_V1: ihr Geraet traegt seine Griffe)."""
@@ -3241,8 +3525,8 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_griffe_wert(self, user_input=None) -> ConfigFlowResult:
         a = self._gr_a
         T = {(g, i): t for g, i, t, _d, _p in _kern.GRIFF_FELDER[a]}
-        alt = {(g, i): S for g, L in (self._griffe.get(a) or {}).items() for i, S in enumerate(L or []) if isinstance(S, dict)}
-        tot_ = {k_: S_ for k_, S_ in _kern.griffe_tot(self._Z, self._griffe.get(a)).items() if self._gr_ent.get(k_) == S_['entity']}   # GRIFF_TOT_V1
+        alt = {(g, i): S for g, L in self._griff_einzeln(a).items() for i, S in enumerate(L or []) if isinstance(S, dict)}
+        tot_ = {k_: S_ for k_, S_ in _kern.griffe_tot(self._Z, self._griff_einzeln(a)).items() if self._gr_ent.get(k_) == S_['entity']}   # GRIFF_TOT_V1
         Q = []   # (griff, i, entity, frage, [(Feldname, art, Optionen, Vorschlag)])
         for (g, i), x in sorted(self._gr_ent.items()):
             if (g, i) in tot_:
@@ -3257,12 +3541,16 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 fl.append((kopf, 'wahl', [(o, o) for o in f['optionen']], al.get('wert') if al.get('wert') in f['optionen'] else None))
             elif f['typ'] == 'schalter':
                 fl.append((kopf, 'wahl', [('on', 'an'), ('off', 'aus')], al.get('wert') if al.get('wert') in ('on', 'off') else f['vor']))
+            elif f['typ'] == 'aus':   # GRIFF_AUS_V1
+                p_ = al.get('plus') if isinstance(al.get('plus'), (int, float)) and al['plus'] < 0 else f['plus']
+                f = dict(f, plus=p_)
+                fl.append(('%s: %s' % (kopf, GRIFF_WERT_TEXT['aus']), 'wahl', [(w_, t_ % _kern._zahl_text(-p_) if '%s' in t_ else t_) for w_, t_ in _kern.GRIFF_AUS_WAHL], 'absenken' if 'plus' in al else f['vor']))
             elif f['typ'] == 'plus':
                 fl.append(('%s: %s%s' % (kopf, GRIFF_WERT_TEXT['plus'], (' in %s' % f['einheit']) if f.get('einheit') else ''), 'zahl', None, al.get('plus', f['vor'])))
             elif f['typ'] == 'w' and f.get('braucht') == 'einheit':
-                fl.append(('%s: %s' % (kopf, GRIFF_WERT_TEXT['einheit']), 'wahl', [(e_, e_) for e_ in _kern.GRIFF_EINHEIT_W], al.get('einheit') if al.get('einheit') in _kern.GRIFF_EINHEIT_W else None))
+                fl.append(('%s: %s' % (kopf, GRIFF_WERT_TEXT['einheit']), 'wahl', [(e_, e_) for e_ in f.get('einheiten') or _kern.GRIFF_EINHEIT_W], al.get('einheit') if al.get('einheit') in (f.get('einheiten') or _kern.GRIFF_EINHEIT_W) else None))
             elif f['typ'] == 'w' and f.get('braucht') in ('nenn_w', 'spannung_v'):
-                fl.append(('%s: %s' % (kopf, GRIFF_WERT_TEXT[f['braucht']]), 'zahl', None, al.get(f['braucht'])))
+                fl.append(('%s: %s' % (kopf, GRIFF_WERT_TEXT['nenn_w_wp' if a == 'sg_ready' and f['braucht'] == 'nenn_w' else f['braucht']]), 'zahl', None, al.get(f['braucht'])))
             Q.append((g, i, x, f, fl))
         fehler, befund = {}, ''
         leer = {n_ for q in Q for n_, _a, _o, _v in q[4] if (user_input or {}).get(n_) in (None, '')} if user_input is not None else set()
@@ -3295,7 +3583,7 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                     S_ = _kern.griff_setzung(f, x, wert=vals[0] if vals else None)
                 G.setdefault(g, []).append(S_)
             B = _kern.griff_befund(self._Z, a, G, self._ziele_voll(), self._G, self._griff_bezug(a))
-            B = [b for b in B if b[0] in ('kein_wert', 'doppelt', 'pflicht', 'kein_griff') or not any(S_['entity'] in b[2] for S_ in tot_.values())]   # GRIFF_TOT_V1: was Home Assistant gerade nicht liest, laesst sich nicht beurteilen
+            B = self._griff_ohne_tote(B, tot_)
             hart = [b for b in B if b[0] in _kern.GRIFF_HART]
             weich = [b for b in B if b[0] in _kern.GRIFF_WEICH and (a, b[2]) not in self._bestaetigt]
             if hart:
@@ -3317,7 +3605,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
                 befund = '\n'.join('- ' + b[2] for b in weich[:8])
                 self._bestaetigt.update((a, b[2]) for b in weich)
             else:
-                self._griffe[a] = G
+                alt_ = self._griffe.get(a) or {}
+                neu_ = _kern.griff_dazu_einrechnen(self._Z, G) if a == 'hausakku' else G   # GRIFF_DAZU_V1
+                self._griffe[a] = {g: alt_[g] if sorted(map(str, alt_.get(g) or [])) == sorted(map(str, L)) else L for g, L in neu_.items()}   # GRIFF_TOT_V1: Unveraendertes behaelt auch seine Reihenfolge
                 self._gr_fertig.add(a)
                 self._gr_a = None
                 if self._griff_naechster() is not None:
@@ -3364,11 +3654,11 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         S_ = _kern.richtung_eintragen(self._KAT, S_, self._richtung_d(), self._dreh_heute)   # RICHTUNG_V1
         zu_ = self._preis['zusatz'] if self._preis is not None else {k: w for k, w in self._preis_alt.items() if k not in ('reihe', 'quelle')}
         S_ = _kern.annahmen_merken(S_, {k for k, w in self._angabe.items() if self._angenommen.get(k) != w})   # ANNAHME_MERKEN_V1
-        return _kern.preis_zusatz_eintragen(self._KAT, S_, (self._preis or self._preis_alt).get('quelle'), zu_)   # BOERSE_V1
+        return _kern.preis_zeiten_eintragen(self._KAT, _kern.preis_zusatz_eintragen(self._KAT, S_, (self._preis or self._preis_alt).get('quelle'), zu_), *self._preis_zeiten())   # BOERSE_V1, PREIS_ZEITEN_V1
 
     def _offen(self):
         """V13: die Angaben, die fuer diese Antworten und diese Wahl gefragt sind (was davon fehlt, sagt kern.abschluss_text)."""
-        return _kern.angaben(self._KAT, self._antw, self._wahl, self._E.get('fehlt') or (), self._z_dach())
+        return _kern.angaben(self._KAT, self._antw, self._mit_zeiten(self._wahl), self._E.get('fehlt') or (), self._z_dach())
 
     async def async_step_abschluss(self, user_input=None) -> ConfigFlowResult:
         if self._AB is None:
@@ -3472,11 +3762,16 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
         ri_, klar_ = _kern.richtung_text({k: [dict(self._dreh.get((k, e)) or {}, name=_anzeige(self._Z, e)) for e in d['q']] for k, d in self._richtung_d().items()})   # RICHTUNG_V1
         if ri_:
             vz = (vz if self._hinweise or klar_ else 'Messrichtung:') + ' ' + ' '.join(ri_)
+        hp_, hp_gut = _kern.haus_probe(self._KAT, E, self._Z)   # HAUS_PROBE_V1
+        if not hp_gut:
+            pr = [x for x in pr if x != 'Pr\u00fcfung: alles Wichtige ist da.'] + ['**Bitte pr\u00fcfen:** ' + hp_]
+        elif hp_:
+            vz += ' ' + hp_
         # zuerst, was heute laeuft und mit diesem Entwurf wegfiele, dann, was noch nicht stellt oder nicht geplant wird
         bo_ = _kern.baustein_offen_text(self._KAT, self._antw, self._wahl, self._fehlt(), (self._stand or {}).get('steller'))
         hs_ = (self._stand or {}).get('steller')
         hw = bo_ + _kern.steller_weg_text(self._KAT, self._entwurf, hs_, set(_kern.baustein_offen(self._KAT, self._antw, self._wahl, self._fehlt()))) + _kern.netzladen_text(self._entwurf, self._antw) + self._weg_text() + _kern.plaetze_weg_text(
-            self._KAT, self._antw, self._wahl, self._fehlt()) + _kern.baum_luecken(self._antw) + [x for x in [self._preis_satz()] if x not in (None, _kern.PREIS_LUECKE)] + _kern.norm_wahl_text(self._KAT, self._norm_genutzt()) + self._still_text() + _kern.abschluss_text(self._KAT, E, AB.get('evcc') or (), self._offen(), True)   # V13: wer stellt, Angaben, was fehlt, Vorlagen ohne, evcc -- kein Befund; BAUM_V2: was noch nicht geplant wird
+            self._KAT, self._antw, self._wahl, self._fehlt()) + _kern.baum_luecken(self._antw) + [x for x in [self._preis_satz()] if x not in (None, _kern.PREIS_LUECKE)] + _kern.zeiten_text(self._entwurf) + _kern.norm_wahl_text(self._KAT, self._norm_genutzt()) + self._still_text() + _kern.abschluss_text(self._KAT, E, AB.get('evcc') or (), self._offen(), True)   # V13: wer stellt, Angaben, was fehlt, Vorlagen ohne, evcc -- kein Befund; BAUM_V2: was noch nicht geplant wird
         if bo_:   # dort steht schon, was dem Schaltweg noch fehlt
             hw = [x for x in hw if x != _kern.NICHTS_SCHALTET]
         faellt = _kern.steller_weg_text(self._KAT, self._entwurf, hs_, set(_kern.baustein_offen(self._KAT, self._antw, self._wahl, self._fehlt()))) + self._weg_text()
@@ -3494,8 +3789,9 @@ class EnergiesteuerungFlow(ConfigFlow, domain=DOMAIN):
             ['Ohne Messwert nicht im Plan: **%s**.' % ', '.join(weg_n)] if weg_n else []) + (
             ['%s gerade nichts, siehe Einzelheiten.' % ('Ein gew\u00e4hlter Wert liefert' if tot_ == 1 else '%d gew\u00e4hlte Werte liefern' % tot_)] if tot_ else []) + (
             ['Ohne deinen Stromverbrauch plant die App erst nach ein paar Tagen.'] if ohne_v else []) + (
+            [] if hp_gut else ['**Bitte pr\u00fcfen:** ' + hp_]) + (
             ['%s noch offen, siehe Einzelheiten.' % ('Ein Punkt ist' if n_ == 1 else '%d Punkte sind' % n_)] if n_ else []) + (
-            ['**Achtung:** Etwas, das heute l\u00e4uft, f\u00e4llt damit weg, siehe Einzelheiten.'] if faellt else [])) or 'Alles Wichtige ist da.')
+            (['**Achtung:** Etwas, das heute l\u00e4uft, f\u00e4llt damit weg, siehe Einzelheiten.'] if self._rekonf is not None else ['Ein Wert z\u00e4hlt nur an einer Stelle, siehe Einzelheiten.']) if faellt else [])) or 'Alles Wichtige ist da.')
         kurz += self._danach()
         kurz.append(('Bitte beantworte noch, was unten gefragt wird. Danach' if self._hinweise else 'Danach') + ' kommt nur noch **\u00dcbernehmen**, dann arbeitet die App damit.')
         return self.async_show_form(step_id='abschluss', data_schema=vol.Schema(S), errors=fehler, description_placeholders={

@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.43.0 (Integration) und 0.46.0 (App)
+
+- **Akku und W&auml;rmepumpe ohne evcc:** F&uuml;r verbreitete Ger&auml;te gibt es fertige Einstellungen (Sungrow, Sofar, SolarEdge, Tesla). Alles andere stellst du &uuml;ber seine Schalter und Zahlen in Home Assistant ein. Was heute gilt, bleibt beim Durchklicken stehen.
+- **W&auml;rmepumpe mit einstellbarer Leistung:** Ihre Leistung folgt der Sonne, statt nur an oder aus zu gehen.
+- **Elektrische Heizungen:** Nachtspeicher, Infrarot- und Elektroheizungen und Klimager&auml;te lassen sich als Ger&auml;t anlegen. Die App plant sie mit Wetter, Sonne und Strompreis und heizt in g&uuml;nstigen Stunden vor.
+- **Fronius Ohmpilot direkt:** Du kannst ihn ohne Umweg verbinden. Zuerst liest die App nur mit; stellen darf sie ihn erst, wenn du es einschaltest.
+- **Grenze am Hausanschluss:** L&auml;dt der Hausakku aus dem Netz, bleibt das ganze Haus unter der Leistung, die du eintr&auml;gst. Ohne Angabe &auml;ndert sich nichts.
+- **Strompreis nach Uhrzeit und Einspeisung:** Tag- und Nachttarif, zeitabh&auml;ngiges Netzentgelt, eine Grenze f&uuml;r die Einspeisung und &bdquo;nichts bei negativem B&ouml;rsenpreis&ldquo; lassen sich eintragen.
+- **Was der Strom gekostet hat:** Je Tag, was du bezahlt hast (gemessen), und was es ohne Steuerung gekostet h&auml;tte (gerechnet). Der Vergleich erscheint nach sieben Tagen.
+- **Plan und Messung:** Nach f&uuml;nf Tagen siehst du, wie gut der Plan zuletzt gestimmt hat. Du kannst das Lernen je Wert oder ganz anhalten.
+- **Haushaltsger&auml;te anderer Marken:** Home Connect, Samsung, LG und Electrolux/AEG erkennt die Einrichtung von selbst. Bei Waschmaschine und Trockner startet die App genau das, was du am Ger&auml;t gew&auml;hlt hast.
+- **Mehrere Akkus:** Zeigen zwei Akkus ihre Leistung einzeln, steht ihre Summe zur Wahl.
+- **Gegenprobe am Ende:** Die Einrichtung rechnet nach, wie viel dein Haus gerade braucht, und sagt, wenn ein Wert andersherum z&auml;hlt.
+- **W&auml;rmepumpe in kW:** Ihr Stromverbrauch darf jetzt auch in kW gemessen sein.
+- **Hausakku am Hybrid-Wechselrichter:** Die Einrichtung fragt auch hier nach Laden und Entladen, damit die App die Kosten vergleichen kann.
+- **Gefundene Ger&auml;te:** Meldungen der App selbst z&auml;hlen nicht mehr als Ger&auml;t. Bisher stand &bdquo;W&auml;rmepumpe angehalten&ldquo; auch in H&auml;usern ohne W&auml;rmepumpe als gefunden.
+- **R&uuml;ckfragen:** Heizt nur die W&auml;rmepumpe, fragt die App nach, bevor sie nie Strom aus dem Netz nimmt. Bei auff&auml;lligen Zahlen, zum Beispiel 100 kWh f&uuml;r den Hausakku, fragt sie einmal nach.
+
 ## 1.42.0 (Integration) und 0.45.0 (App)
 
 - **Geschirrsp&uuml;ler startet von selbst mit deinem Programm:** Einr&auml;umen, am Ger&auml;t das Programm w&auml;hlen, T&uuml;r zu. Die App merkt sich das Programm, weckt das Ger&auml;t zur g&uuml;nstigsten Zeit und startet es genau einmal. &bdquo;Fertig bis&ldquo; kann von der Tageszeit abh&auml;ngen, zum Beispiel abends bis 6 Uhr. Gebaut f&uuml;r Ger&auml;te mit Fernstart; das Programm setzt sie bei Miele.

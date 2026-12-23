@@ -121,8 +121,13 @@ REGLER = ' \u2013 aus einem Regler in Home Assistant (optional)'
 QUELLE = (('plan_ueberschuss', 'Wenn die App es f\u00fcr g\u00fcnstig h\u00e4lt und genug PV-\u00dcberschuss da ist'),
           ('ueberschuss', 'Nur mit PV-\u00dcberschuss, auch ohne Plan (nie aus dem Netz)'),
           ('plan', 'Wenn die App es f\u00fcr g\u00fcnstig h\u00e4lt'))
+QUELLE_PREIS = ('preis', 'Nur, wenn der Strom billig genug ist')   # OHNE_PV_V1: so laeuft ein Geraet, das ohne PV eingerichtet wurde
 NUR_SONNE = ('heizstab_ww', 'heizstab_stufenlos')   # NUR_SONNE_V1 (Paket 40): fuer den Heizstab heisst der Plan nur "er darf"; wie viel Sonne gerade da ist, misst
 # der Treiber. "Wenn der Plan es will" allein hiesse Strom aus Netz und Akku und steht dort nicht zur Wahl
+OHNE_PV_HAUS = '_ohne_pv_haus'
+OHNE_PV = '_ohne_pv'   # OHNE_PV_V1 (Nutzer 22.12.2026: was nicht da ist, wird nicht gefragt), Marke je Vorlage: 'preis' = keine PV, kein Akku, dynamischer Tarif; 'fest' = ein anderer: die Preisgrenze am Geraet braucht den Preis je Viertelstunde
+SONNE_ZEILE = re.compile(' \u2013 .*(?:Solar|PV)-\u00dcberschuss$')
+PREIS_BIS = 'Laufen, wenn die kWh h\u00f6chstens so viel kostet (ct)'
 SPEICHERN = 'speichern'
 ZURUECK = 'zurueck_'
 WIE_WEITER = 'Wie weiter?'
@@ -180,6 +185,18 @@ DOM_ANMELDEN = ['input_boolean', 'switch']
 DOM_FERTIG = ['input_datetime']
 ANMELDEN_FRAGE = 'Anmelden auch \u00fcber einen Schalter in Home Assistant' + OPT
 FERTIG_FELD_FRAGE = '\u201eFertig bis\u201c aus einem Feld in Home Assistant (Datum und Uhrzeit)' + OPT
+# STROMHEIZUNG_FRAGEN_V1 (23.12.2026, Katalog V58, Verteiler V163, BAU_2026-12-88): Heizen mit Strom. Traegt der Vorschlag einen Block waerme, fragt der Schritt schalten den
+# Schalter je Ofen bzw. das Thermostat (climate) und die Leistung aller zusammen, der Schritt ziel nur, was der Plan nicht wissen kann: wann der Nachtstrom fliesst und wie lange
+# eine volle Ladung dauert; den Fuehler und die Wunschtemperatur; ob es ein Klimageraet ist. Schwellen, Akku und Netz fragt niemand: der Plan entscheidet nach Sonne und Preis.
+W_LADEN = 'Wann flie\u00dft der Nachtstrom? Zum Beispiel 22:00-06:00. Leer hei\u00dft: jederzeit'
+W_VOLL = 'So lange l\u00e4dt eine leere Heizung, bis sie voll ist (Stunden)'
+W_PLUS = 'So viel w\u00e4rmer darf es werden, wenn Strom g\u00fcnstig ist (Grad)'
+W_ART = 'Was f\u00fcr eine Heizung ist es?'
+W_ARTEN = (('1', 'Heizt direkt mit Strom (Infrarot, Konvektor)'), ('3', 'Klimager\u00e4t'))
+W_THERMOSTAT = 'Thermostat des Ger\u00e4ts (nicht eines Heizk\u00f6rpers der Zentralheizung)'
+W_STROM = 'Stromverbrauch beim Heizen in W (nicht die Heizleistung)'
+W_GRENZEN = {'watt': (100, 30000), 'norm': (-25, 5), 'soll': (5, 30)}   # wie basis/anlage.py _WAERME_ZAHLEN und WAERME_SOLL (der Test vergleicht sie)
+DOM_THERMOSTAT = ['climate']
 RANG = True   # GERAET_WAHL_V1: Rueckweg sed -i 's/^RANG = True/RANG = False/' geraet_flow.py (dann wie 1.39.0: jede Entity der Domain nach Namen, ohne Wert)
 VORHANDEN = True   # GERAET_AN_V1: Rueckweg sed -i 's/^VORHANDEN = True/VORHANDEN = False/' geraet_flow.py (dann legt der Assistent immer ein neues Geraet an)
 WAHL_FRAGE = 'Welches Ger\u00e4t?'
@@ -197,7 +214,7 @@ MELDER_ART = ('smoke', 'gas', 'carbon_monoxide', 'moisture', 'motion', 'door', '
 KEIN_SCHALTER = {'herzschlag', 'heartbeat', 'kindersicherung', 'statusanzeige', 'indicator', 'alarm', 'sirene', 'siren', 'summer', 'buzzer', 'led'}   # geglaettet
 NICHT_GEMEINT = {'licht', 'lampe', 'led', 'light'}   # GERAET_GENAU_V1: "Boiler Raum Licht" ist nicht der Boiler
 ORT_WORTE = {'eg', 'og', 'ug', 'dg', 'kg'}
-FS_BEREIT = ('programmed', 'ready')   # FERNSTART_STATUS_V1: so melden die Hersteller 'ein Programm steht bereit' (Miele: programmed, Home Connect: ready) und 'es l\u00e4uft oder ist schon gestartet'
+FS_BEREIT = ('programmed', 'ready', 'ready_to_start')   # FERNSTART_STATUS_V1: so melden die Hersteller 'ein Programm steht bereit' (Miele: programmed, Home Connect: ready) und 'es l\u00e4uft oder ist schon gestartet'
 FS_LAEUFT = ('in_use', 'pause', 'rinse_hold', 'run', 'running', 'paused', 'delayedstart', 'delayed_start', 'actionrequired', 'action_required')
 ANMELDE_WORTE = {'angemeldet', 'anmeldung', 'anmelden'}   # GERAET_WAHL_V2, geglaettet
 FERTIG_NIE = {'fruhestens', 'ab', 'von', 'start', 'starten', 'beginn'}
@@ -302,6 +319,9 @@ GERAET_ART = (('haushaltsgeraet_stecker', 'Waschmaschine, Geschirrsp\u00fcler, T
               ('heizstab_ww', 'Heizstab an einem Schalter \u2013 heizt mit Solar-\u00dcberschuss'),
               ('heizstab_stufenlos', 'Heizstab mit regelbarer Leistung \u2013 folgt dem Solar-\u00dcberschuss'),
               ('ww_waermepumpe', 'Warmwasser-W\u00e4rmepumpe \u2013 l\u00e4dt bei PV-\u00dcberschuss'),
+              ('nachtspeicher', 'Nachtspeicherheizung \u2013 l\u00e4dt, wenn Strom g\u00fcnstig ist'),
+              ('stromheizung_raum', 'Infrarot- oder Elektroheizung am Schalter \u2013 heizt g\u00fcnstig vor'),
+              ('stromheizung_thermostat', 'Klimager\u00e4t, Heizung mit Thermostat \u2013 heizt g\u00fcnstig vor'),
               ('heizkoerper_elektrisch', 'Elektrischer Heizk\u00f6rper \u2013 heizt mit Solar-\u00dcberschuss'),
               ('pool_entfeuchter', 'Entfeuchter \u2013 l\u00e4uft mit Solar-\u00dcberschuss'),
               ('eigener_schalter', 'Anderes Ger\u00e4t an einem Schalter \u2013 l\u00e4uft mit Solar-\u00dcberschuss'),
@@ -313,11 +333,39 @@ GERAET_ART = (('haushaltsgeraet_stecker', 'Waschmaschine, Geschirrsp\u00fcler, T
               ('heizkurve', 'Heizkurve \u2013 stellt die Heizung w\u00e4rmer oder k\u00fchler'))
 
 
-def art_wahl(V):
-    """[(Vorlage, Zeile zur Auswahl)]. Den Ladeschalter gibt es nur mit einem Zusatzakku (LADESCHALTER_V1: seine Wahl steht an der Vorlage)."""
+def ohne_pv(antworten):
+    """OHNE_PV_V1, rein -> True, wenn dieses Haus nach seinen Antworten weder PV noch einen Akku hat; None, wenn es dazu keine gibt."""
+    w = _d(antworten).get('hb.strom')
+    return None if w is None else not {'pv', 'steck', 'akku'} & set(w if isinstance(w, list) else str(w).split(','))
+
+
+def ohne_sonne(antworten):
+    """OHNE_PV_V1, rein -> True, wenn dieses Haus keine PV hat. Ein Akku allein macht keinen Ueberschuss; einer fuer die Steckdose nur mit eigenen Modulen."""
+    w = _d(antworten).get('hb.strom')
+    if w is None:
+        return None
+    w = set(w if isinstance(w, list) else str(w).split(','))
+    return 'pv' not in w and not ('steck' in w and _d(antworten).get('hb.steck_pv') != 'nein')
+
+
+def ohne_pv_marke(V, antworten):
+    """OHNE_PV_V1: setzt die Marke an jede Vorlage, die von Ueberschuss lebt."""
+    if ohne_sonne(antworten):
+        for v in V.values():
+            v[OHNE_PV_HAUS] = 'ganz' if ohne_pv(antworten) else 'akku'
+            if _d(_d(_d(_d(v.get('vorschlag')).get('woraus')).get('gern')).get('ueberschuss')):
+                v[OHNE_PV] = 'preis' if _d(antworten).get('hb.vertrag') == 'dynamisch' else 'fest'
+    return V
+
+
+def art_wahl(V, ist=None):
+    """[(Vorlage, Zeile zur Auswahl)]. Den Ladeschalter gibt es nur mit einem Zusatzakku (LADESCHALTER_V1: seine Wahl steht an der Vorlage).
+    OHNE_PV_V1: was nur von Ueberschuss lebt, gibt es ohne PV nicht; mit wechselndem Preis laeuft es stattdessen, wenn Strom billig ist. ist: diese Vorlage bleibt immer."""
     A = dict(GERAET_ART)
     O = [vid for vid, _t in GERAET_ART if vid in V] + [vid for vid in V if vid not in A]
-    return [(vid, A.get(vid) or anzeige(V[vid], vid)) for vid in O if vid != 'ladeschalter_speicher' or V[vid].get(SPEICHER_WAHL) != []]
+    O = [vid for vid in O if vid == ist or not V[vid].get(OHNE_PV) or V[vid][OHNE_PV] == 'preis' and vid not in NUR_SONNE + ('ww_waermepumpe', 'heizkoerper_elektrisch')]   # die gibt der Plan nur mit Einspeisung oder geheiztem Puffer frei
+    return [(vid, SONNE_ZEILE.sub(' \u2013 l\u00e4uft, wenn Strom billig ist', A.get(vid) or anzeige(V[vid], vid)) if V[vid].get(OHNE_PV) else A.get(vid) or anzeige(V[vid], vid))
+            for vid in O if vid != 'ladeschalter_speicher' or V[vid].get(SPEICHER_WAHL) != []]
 
 
 def geraet_id(name, belegt):
@@ -334,7 +382,7 @@ def geraet_id(name, belegt):
 
 
 LEISTUNG_OFFEN = ('eigener_schalter',)
-WATT_AB = {'heizstab_ww': 50, 'heizkoerper_elektrisch': 50, 'ww_waermepumpe': 50, 'waermepumpe_speicher': 50, 'ww_legionellen': 50, 'aufgabe_frist': 10, 'eigener_schalter': 10,
+WATT_AB = {'nachtspeicher': 200, 'stromheizung_raum': 100, 'stromheizung_thermostat': 100, 'heizstab_ww': 50, 'heizkoerper_elektrisch': 50, 'ww_waermepumpe': 50, 'waermepumpe_speicher': 50, 'ww_legionellen': 50, 'aufgabe_frist': 10, 'eigener_schalter': 10,
            'pool_entfeuchter': 10, 'haushaltsgeraet_stecker': 50}   # darunter ist keine Leistung in Watt gemeint: 3,5 waere ein Heizstab mit 3500 W, der ab 104 W Ueberschuss liefe
 
 
@@ -483,11 +531,14 @@ def popup_paar(Z, R, name):
     return {i: L[0] for i, L in P.items()} if all(len(L) == 1 for L in P.values()) else {}
 
 
-def fs_zustaende(st):
+def fs_zustaende(st, r=None):
     """FERNSTART_STATUS_V1: Zustand des Status-Sensors -> (bereit, laeuft): welche seiner Zustaende 'ein Programm steht bereit' und 'es laeuft' heissen; None, wenn er sie nicht aufzaehlt."""
     o = _d(_d(st).get('attributes')).get('options')
     if not isinstance(o, list) or not o:
         return None
+    m = _prog.zustaende(_d(r).get('platt'), _d(r).get('tk'), o)   # MARKEN_V1
+    if m is not None:
+        return m
     return tuple([x for x in map(str, o) if x.lower().replace(' ', '_') in W] for W in (FS_BEREIT, FS_LAEUFT))
 
 
@@ -497,14 +548,19 @@ def passt(f, e, Z, R, vs):
     u, k = a.get('unit_of_measurement'), a.get('device_class')
     if i == 'messung':
         return (1 if set(_eigen(e, Z, R).split()) & set(TEIL_WORTE) else 2) if u == 'W' else 0
+    if i == 'fs_knopf' and e.split('.', 1)[0] in ('select', 'sensor'):   # MARKEN_V1: nur, was wirklich startet, und nur ohne Start-Knopf am selben Geraet
+        r = _d(R.get(e))
+        return 2 if _prog.startet(r.get('platt'), r.get('tk'), e, a.get('options') or []) and not any(x.startswith('button.') and _d(R.get(x)).get('geraet') == r.get('geraet') and passt(f, x, Z, R, vs) == 2 for x in Z) else 0
     if i == 'fs_knopf':
         return 0 if k in ('restart', 'identify', 'update') else 1 if set(_eigen(e, Z, R).split()) & {'neu', 'restart', 'neustart'} else 2 if _eigen(e, Z, R) in START_WORTE or any(_eigen(e, Z, R).endswith(' ' + x) for x in START_WORTE[:2]) else 1
     if i == 'fs_status':
-        return 2 if all(fs_zustaende(Z.get(e)) or (0,)) else 1 if u is None else 0
+        return 2 if all(fs_zustaende(Z.get(e), R.get(e)) or (0,)) else 1 if u is None else 0
     if i.startswith('kontakt_'):
         g = _d(R.get(e)).get('geraet')   # Kindersicherung, LED, Herzschlag: Einstellungen des Geraets, nicht sein Schalter; und an einem Rauch- oder Wassermelder haengt nie ein Verbraucher
         melder = g is not None and any(_d(R.get(x)).get('geraet') == g and _d(_d(Z.get(x)).get('attributes')).get('device_class') in MELDER_ART for x in Z if x.startswith('binary_sensor.'))
         return 1 if _d(R.get(e)).get('kat') or melder or set(_name_von(e, Z, {}).split()) & KEIN_SCHALTER else 2
+    if i == 'thermostat':   # ein Heizkoerper-Thermostat der Zentralheizung ist auch climate.*: erst, was Kuehlen kann oder nach Strom klingt
+        return 2 if set(map(str, _l(a.get('hvac_modes')))) & {'cool', 'heat_cool'} or misst_leistung(e, Z, R) else 1
     if i == 'ls_entity':
         return 2 if u in LS_EINHEITEN else 1
     if i == 'ba_entity':
@@ -532,6 +588,8 @@ def angebot(f, Z, R, name, nah, vs):
     L, W = [], worte(name) or worte(re.sub(r'[()]', ' ', str(name or '')))   # noch ohne eigenen Namen: "Haushaltsgeraet (Waschmaschine, Spuelmaschine)" reiht die Spuelmaschine nach vorn
     for e in Z:
         if e.split('.', 1)[0] not in (f.get('dom') or ()) or '.es_norm_' in e:
+            continue
+        if f['id'] == 'fs_knopf' and e.split('.', 1)[0] in ('select', 'sensor') and not passt(f, e, Z, R, vs):
             continue
         n = _name_von(e, Z, R)
         n_ = sum(any((' ' + x) in (' ' + n) or (len(x) > 5 and x in n) for x in g) for g in W)
@@ -593,7 +651,7 @@ def dieselbe_messung(da, W, F, eigen=None):
     return x
 
 
-SCHALT_FELDER = ('kontakt_', 'zahl', 'ls_entity', 'ba_entity', 'fs_knopf')
+SCHALT_FELDER = ('kontakt_', 'thermostat', 'zahl', 'ls_entity', 'ba_entity', 'fs_knopf')
 
 
 def schon_geschaltet(da, W, F, eigen=None):
@@ -876,7 +934,7 @@ def belegt_aus(standort, zustand):
 # ---- Felder je Schritt: [Feld] (rein; der Flow macht daraus das Formular)
 def felder_user(g, V, an=None):
     p = _d(an).get('platz')   # GERAET_AN_V1: an einem vorhandenen Geraet steht der Name schon fest
-    O = [(vid, t_) for vid, t_ in art_wahl(V) if p != 'heizstab' or vid in HEIZSTAB_VORLAGEN]
+    O = [(vid, t_) for vid, t_ in art_wahl(V, (g or {}).get('vorlage') or PLATZ_VORLAGE.get(p)) if p != 'heizstab' or vid in HEIZSTAB_VORLAGEN]
     vor = (g or {}).get('vorlage') or PLATZ_VORLAGE.get(p)
     nam = (g or {}).get('name')
     nam = None if g and nam == anzeige(_d(V.get(g.get('vorlage'))), g.get('vorlage')) else nam   # NAME_FREI_V1: wer nichts eintippt, bekommt den Namen der Vorlage, auch nach einem Wechsel
@@ -892,6 +950,8 @@ def felder_modus(g, V):
     n = g.get('name') or ''
     if WASCHT.search(n) and n != anzeige(_d(V.get(g.get('vorlage'))), g.get('vorlage')):
         M = [m for m in M if m['id'] != 'ueberschuss' or ist == 'ueberschuss']
+    if ist != 'ueberschuss' and _d(V.get(g.get('vorlage'))).get(OHNE_PV_HAUS):
+        M = [m for m in M if m['id'] != 'ueberschuss']
     return [{'id': 'modus', 'k': MODUS_FRAGE, 'art': 'wahl', 'optionen': [(m['id'], m['text']) for m in M], 'vor': ist, 'pflicht': True}] if M else []
 
 
@@ -903,8 +963,10 @@ def felder_schalten(g, V):
         vk = _l(_d(vs['schalten']).get('kontakte'))
         ist = {k.get('id'): k.get('entity') for k in _l(sch.get('kontakte')) if isinstance(k, dict)}
         for i, k in enumerate(vk):
-            n = 'Schalter' if len(vk) == 1 else ('Schalter Stufe %d' % (i + 1) + ('' if i == 0 else OPT))
+            n = ('Schalter' if i == 0 else 'Schalter der %d. Heizung' % (i + 1) + OPT) if _d(vs.get('waerme')) else 'Schalter' if len(vk) == 1 else ('Schalter Stufe %d' % (i + 1) + ('' if i == 0 else OPT))
             L.append(_f_ent('kontakt_%d' % i, n, ist.get(_d(k).get('id')), DOM_SCHALTER, pflicht=(i == 0)))
+    elif art == 'thermostat':   # STROMHEIZUNG_FRAGEN_V1
+        L.append(_f_ent('thermostat', W_THERMOSTAT, sch.get('entity'), DOM_THERMOSTAT, pflicht=True))
     elif art == 'betriebsart' and BETRIEBSART:   # BETRIEBSART_V1: erst die Entity, dann ihre Betriebsarten zur Wahl
         L.append(_f_ent('ba_entity', BA_ENTITY, sch.get('entity'), DOM_BETRIEBSART, pflicht=True))
         bo = _d(_d(V.get(g.get('vorlage'))).get('_ba_optionen'))
@@ -919,7 +981,7 @@ def felder_schalten(g, V):
                           'vor': w_ if w_ in O else None, 'pflicht': i == 0})
     elif art == 'fernstart' and FERNSTART:   # FERNSTART_V1
         K0 = (_l(sch.get('kontakte')) or [None])[0]
-        L.append(_f_ent('fs_knopf', FS_KNOPF, _d(K0).get('entity'), DOM_KNOPF, pflicht=True))
+        L.append(_f_ent('fs_knopf', FS_KNOPF, _d(K0).get('entity'), DOM_KNOPF + _prog.DOM_START, pflicht=True))
         L.append(_f_ent('fs_status', FS_STATUS, _d(sch.get('status')).get('entity'), DOM_STATUS, pflicht=True))
     elif art == 'zahl':
         b = _l(sch.get('bereich')) or _l(_d(vs['schalten']).get('bereich'))
@@ -944,10 +1006,12 @@ def felder_schalten(g, V):
             L.append(_f_zahl('leistung_%d' % i, ('Leistung Stufe %d (W)' % (i + 1)) if art != 'betriebsart' or i == 0 else ('Leistung Stufe %d zus\u00e4tzlich (W)' % (i + 1)), w[i] if i < len(w) else (wv[i] if i < len(wv) else None),
                              pflicht=(i == 0), lo=lo if i == 0 else 0, hi=100000, einheit='W'))
     elif lv.get('art') == 'fest':
-        L += _f_wert('leistung', 'Leistung (W)', le.get('w'), lv.get('w'), lo, 100000, 'W')
+        mehrere = len(_l(_d(vs['schalten']).get('kontakte'))) > 1
+        L += _f_wert('leistung', W_STROM if art == 'thermostat' else 'Leistung aller zusammen (W)' if mehrere else 'Leistung (W)', le.get('w'), lv.get('w'), lo, W_GRENZEN['watt'][1] if _d(vs.get('waerme')) else 100000, 'W')
     m = le.get('messung')
     pm = _d(vs.get('ziel')).get('modus') == 'start_planen'   # GERAET_V2: start_planen erkennt am Strom, wann das Geraet fertig ist (ANLAGE_V23)
-    L.append(_f_ent('messung', 'Leistungsmessung in W' + ('' if pm else OPT), m if isinstance(m, str) else None, ['sensor'], pflicht=pm, w=True))
+    alle = ' (optional, nur wenn sie alle zusammen misst)' if _d(vs.get('waerme')) and len(_l(_d(vs['schalten']).get('kontakte'))) > 1 else OPT
+    L.append(_f_ent('messung', 'Leistungsmessung in W' + ('' if pm else alle), m if isinstance(m, str) else None, ['sensor'], pflicht=pm, w=True))
     return L
 
 
@@ -986,10 +1050,11 @@ def felder_ziel(g, V):
             if isinstance(v0, dict) and 'soll' in v0:
                 L += _f_wert('soll_%s' % gid, 'Wunschtemperatur' + _gruppe_name(gr, len(G)) + ' (\u00b0C)', _d(e0).get('soll', v0['soll']), v0['soll'], *((5, 35) if str(g.get('vorlage')).startswith('heizkoerper') else (-50, 120)), '\u00b0C')   # ein Raum: 90 Grad sind ein Tippfehler
         if 'soll' in zv:
-            L += _f_wert('soll', 'Wunschtemperatur (\u00b0C)', z.get('soll', zv['soll']), zv['soll'], -50, 120, '\u00b0C')
-        L.append(_f_zahl('hysterese', 'Schaltabstand (Grad)', z.get('hysterese_k'), lo=0, hi=20))
+            L += _f_wert('soll', 'Wunschtemperatur (\u00b0C)', z.get('soll', zv['soll']), zv['soll'], *(W_GRENZEN['soll'] if _d(vs.get('waerme')) else (-50, 120)), '\u00b0C')
+        if not _d(vs.get('waerme')):   # STROMHEIZUNG_FRAGEN_V1: dort steht er bei den Feineinstellungen
+            L.append(_f_zahl('hysterese', 'Schaltabstand (Grad)', z.get('hysterese_k'), lo=0, hi=20))
         if 'plus_k' in zv:
-            L += _f_wert('plus', 'Bei viel PV-Strom w\u00e4rmer heizen um (Grad)', z.get('plus_k', zv['plus_k']), zv['plus_k'], 0, 50, 'K')
+            L += [] if _d(V.get(g.get('vorlage'))).get(OHNE_PV) and not _d(vs.get('waerme')) else _f_wert('plus', W_PLUS if _d(vs.get('waerme')) else 'Bei viel PV-Strom w\u00e4rmer heizen um (Grad)', z.get('plus_k', zv['plus_k']), zv['plus_k'], 0, 50, 'K')
     elif art == 'waerme_verschieben':
         for t, n in (('quelle', 'F\u00fchler der warmen Seite'), ('ziel', 'F\u00fchler der kalten Seite')):
             L.append(_f_ent(t, n, [x for x in _l(_d(z.get(t)).get('entities')) if isinstance(x, str)] or None, DOM_FUEHLER, pflicht=True, viele=True))
@@ -1023,6 +1088,14 @@ def felder_ziel(g, V):
         L.append(_f_zahl('frueh_tage', 'Fr\u00fchestens nach (Tagen)', z.get('frueh_tage', zv.get('frueh_tage')), pflicht=False, lo=1, hi=60, einheit='Tage', ganz=True))
         L.append(_f_ent('fuehler', 'Temperatur-F\u00fchler: erreicht er die Temperatur, z\u00e4hlt das als erledigt' + OPT, z.get('fuehler'), DOM_FUEHLER))
         L.append(_f_zahl('erledigt_c', 'Erledigt ab (\u00b0C)', z.get('erledigt_c', 60), pflicht=False, lo=30, hi=95, einheit='\u00b0C'))
+    wv, w = _d(vs.get('waerme')), _d(g.get('waerme'))   # STROMHEIZUNG_FRAGEN_V1
+    if wv.get('bauart') == 'speicher':
+        la = w.get('laden')
+        L.append({'id': 'w_laden', 'k': W_LADEN, 'art': 'text', 'vor': ', '.join('%s-%s' % tuple(p) for p in la) if isinstance(la, list) and la else None, 'pflicht': False})
+        L.append(_f_zahl('w_voll', W_VOLL, w.get('voll_h', wv.get('voll_h')), lo=1, hi=24, einheit='h'))
+    elif wv.get('bauart') == 'raum' and art != 'temperatur_halten':
+        L.append({'id': 'w_art', 'k': W_ART, 'art': 'wahl', 'optionen': list(W_ARTEN), 'vor': None if w.get('cop') is None else '3' if (_zahl(w.get('cop')) or 1) > 1.5 else '1', 'pflicht': True})
+        L.append(_f_zahl('w_plus', W_PLUS, w.get('plus_k', wv.get('plus_k')), lo=0.5, hi=5, einheit='K'))
     if LADESCHALTER and 'speicher' in zv:   # LADESCHALTER_V1: welcher Speicher (genau einer: vorbelegt)
         o = [tuple(x) for x in _l(_d(V.get(g.get('vorlage'))).get(SPEICHER_WAHL))]
         vor = z.get('speicher') if z.get('speicher') in [x[0] for x in o] else (o[0][0] if len(o) == 1 else None)
@@ -1051,7 +1124,7 @@ def _modus(g):
     ge = _d(_d(g.get('woraus')).get('gern'))
     if isinstance(ge.get('ueberschuss'), dict):
         return 'plan_ueberschuss' if ge.get('absicht') is True else 'ueberschuss'
-    return 'plan'
+    return 'preis' if ge.get('absicht') is False and ge.get('netz_bis_ct') is not None else 'plan'
 
 
 def _w_stufen(g):
@@ -1102,6 +1175,11 @@ def _schwellen(g, V):
     return ein, aus
 
 
+def _nur_preis(g, V):
+    """OHNE_PV_V1: lebt das Geraet von Ueberschuss, den dieses Haus nicht hat? Dann zaehlt nur die Preisgrenze."""
+    return _d(V.get(g.get('vorlage'))).get(OHNE_PV) == 'preis' and _modus(g) != 'plan' and _d(g.get('schalten')).get('art') in ('schalter', 'betriebsart')
+
+
 def felder_woraus(g, V):
     vs = _vs(g, V)
     L = []
@@ -1109,12 +1187,13 @@ def felder_woraus(g, V):
     za = _d(vs.get('ziel')).get('art')
     lade = LADESCHALTER and 'speicher' in _d(vs.get('ziel'))   # LADESCHALTER_V1: nur nach Plan -- keine Quelle, keine Schwellen, kein Akku/Netz
     geplant = nur_geplant(vs)
-    if geplant:   # GERAET_KURZ_V1: bliebe nur die Reihenfolge -- sie steht bei den Feineinstellungen
+    preis = _nur_preis(g, V)
+    if geplant or _d(vs.get('waerme')):   # GERAET_KURZ_V1: bliebe nur die Reihenfolge -- sie steht bei den Feineinstellungen
         return []
-    if _d(g.get('schalten')).get('art') in ('schalter', 'betriebsart', 'leistung') and za != 'speicher' and not lade and not geplant:   # BETRIEBSART_V1: wie ein Schalter mit Stufen
+    if _d(g.get('schalten')).get('art') in ('schalter', 'betriebsart', 'leistung') and za != 'speicher' and not lade and not geplant and not preis:   # BETRIEBSART_V1: wie ein Schalter mit Stufen
         nur_sonne = g['schalten']['art'] == 'leistung' or g.get('vorlage') in NUR_SONNE   # LEISTUNG_V1: ohne Ueberschuss keine Leistung
         L.append({'id': 'quelle', 'k': 'Woraus darf es laufen?', 'art': 'wahl', 'vor': _modus(g), 'pflicht': True,
-                  'optionen': [o for o in QUELLE if o[0] != 'plan' or not nur_sonne]})
+                  'optionen': [o for o in QUELLE if o[0] != 'plan' or not nur_sonne] + ([QUELLE_PREIS] if _modus(g) == 'preis' else [])})
         ein, aus = _schwellen(g, V)
         n = len(ein)
         for i in range(n):
@@ -1131,12 +1210,12 @@ def felder_woraus(g, V):
     if isinstance(bv, dict):
         b = _d(_d(g.get('woraus')).get('budget'))
         L += _f_wert('budget_max', 'H\u00f6chstens am Tag (kWh)', b.get('max_kwh', bv.get('max_kwh')), bv.get('max_kwh'), 0, 1000, 'kWh')
-        L += _f_wert('budget_vorladen', 'Bei viel PV-Strom h\u00f6chstens am Tag (kWh)', b.get('max_kwh_vorladen', bv.get('max_kwh_vorladen')), bv.get('max_kwh_vorladen'), 0, 1000, 'kWh')
+        L += [] if preis else _f_wert('budget_vorladen', 'Bei viel PV-Strom h\u00f6chstens am Tag (kWh)', b.get('max_kwh_vorladen', bv.get('max_kwh_vorladen')), bv.get('max_kwh_vorladen'), 0, 1000, 'kWh')
         L.append(_f_ent('budget_zaehler', 'Z\u00e4hler der kWh von heute (nur mit ihm wirkt die Tagesgrenze)' + OPT, _wert_vor(b.get('heute_kwh'))[1], ['sensor']))
     if QUELLEN and _d(g.get('schalten')).get('art') in ('schalter', 'zahl', 'betriebsart') and not lade and not geplant:   # GERAET_V2: auch aus dem Akku / dem Netz (optional)
         ge, gv = _d(_d(g.get('woraus')).get('gern')), _d(wv.get('gern'))
-        L += _f_wert('akku_bis', AKKU_BIS, ge.get('akku_bis_pct', gv.get('akku_bis_pct')), gv.get('akku_bis_pct'), 0, 100, '%', pflicht=False)
-        L += _f_wert('netz_bis', NETZ_BIS, ge.get('netz_bis_ct', gv.get('netz_bis_ct')), gv.get('netz_bis_ct'), 0, 200, 'ct', pflicht=False)
+        L += [] if preis and _d(V.get(g.get('vorlage'))).get(OHNE_PV_HAUS) != 'akku' else _f_wert('akku_bis', AKKU_BIS, ge.get('akku_bis_pct', gv.get('akku_bis_pct')), gv.get('akku_bis_pct'), 0, 100, '%', pflicht=False)
+        L += _f_wert('netz_bis', PREIS_BIS if preis else NETZ_BIS, ge.get('netz_bis_ct', gv.get('netz_bis_ct')), gv.get('netz_bis_ct'), 0, 200, 'ct', pflicht=preis)
     return L + [_f_rang(g)]
 
 
@@ -1151,6 +1230,13 @@ def felder_schutz(g, V):
         z, zv = _d(g.get('ziel')), _d(vs.get('ziel'))
         return (_felder_einmal(z, zv, ('fertig_w', 'fertig_min')) if MODI else []) + ([] if _popup_da(z) else _felder_popup(z)) + [_f_rang(g)] \
             + ([] if _d(vs.get('schalten')).get('art') == 'empfehlung' else _felder_sperren(s, sv, True))   # empfohlen: geschaltet wird nie
+    if _d(vs.get('waerme')):   # STROMHEIZUNG_FRAGEN_V1: Zeiten und Schwellen rechnet der Plan
+        kann = _d(vs.get('schalten')).get('art') == 'schalter'
+        return ([_f_zahl('hysterese', 'Schaltabstand (Grad)', _d(g.get('ziel')).get('hysterese_k'), lo=0.1, hi=3)] if 'hysterese_k' in _d(vs.get('ziel')) else []) \
+            + (_f_wert('min_lauf', 'Mindestens am St\u00fcck laufen (Minuten)', s.get('min_lauf_min'), sv.get('min_lauf_min'), 0, 240, 'min')
+               + [_f_zahl('pause', 'Pause zwischen zwei L\u00e4ufen (Minuten)', s.get('pause_min'), lo=0, hi=240, einheit='min')] if kann else []) \
+            + [_f_zahl('w_norm', 'K\u00e4ltester Tag, f\u00fcr den die Heizung ausgelegt ist (\u00b0C)', _d(g.get('waerme')).get('norm_c'), lo=W_GRENZEN['norm'][0], hi=W_GRENZEN['norm'][1], einheit='\u00b0C'), _f_rang(g)] \
+            + _felder_sperren(s, sv, True)
     L = _f_wert('min_lauf', 'Mindestens am St\u00fcck laufen (Minuten)', s.get('min_lauf_min'), sv.get('min_lauf_min'), 0, 1440, 'min')
     L.append(_f_zahl('pause', 'Pause zwischen zwei L\u00e4ufen (Minuten)', s.get('pause_min'), lo=0, hi=1440, einheit='min'))
     L.append(_f_zahl('starts', 'H\u00f6chstens Starts am Tag' + OPT, s.get('starts_tag'), pflicht=False, lo=1, hi=100, ganz=True))
@@ -1225,6 +1311,13 @@ def lesen(felder, eingabe, lies):
     return W, F
 
 
+def _waerme(g, vs):
+    """der Block waerme zum Schreiben; fehlt er (von Hand angelegt), gilt die Vorlage"""
+    if not isinstance(g.get('waerme'), dict):
+        g['waerme'] = _kopie(vs['waerme'])
+    return g['waerme']
+
+
 def _wert_pflicht(W, F, id_, pflicht=True):
     """Zahl + Regler -> Wert; beides leer -> Fehler pflicht an der Zahl."""
     z, e = W.get(id_), W.get(id_ + '_e')
@@ -1266,6 +1359,8 @@ def nimm_schalten(g, V, W, F):
             ist = {gr.get('id'): gr for gr in _l(g['ziel'].get('fuehler')) if isinstance(gr, dict)}
             g['ziel']['fuehler'] = [ist.get(gr.get('id'), _kopie(gr)) for gr in _l(vs['ziel'].get('fuehler')) if isinstance(gr, dict)
                                     and (gr.get('id') in refs or gr.get('id') not in refs_v)]
+    elif art == 'thermostat':
+        sch['entity'] = W.get('thermostat')
     elif art == 'betriebsart':   # BETRIEBSART_V1: Entity, Normal-Betriebsart, je Stufe eine andere (leere Stufen fallen weg)
         sch['entity'] = W.get('ba_entity')
         sch['kontakte'] = []
@@ -1332,6 +1427,8 @@ def nimm_schalten(g, V, W, F):
         le['w'] = _wert_pflicht(W, F, 'leistung')
         if W.get('leistung') is not None and W['leistung'] < WATT_AB.get(g.get('vorlage'), 0):
             F.setdefault('leistung', 'watt')
+    if _d(vs.get('waerme')) and _zahl(le.get('w')):   # STROMHEIZUNG_FRAGEN_V1: der Plan rechnet mit derselben Leistung
+        _waerme(g, vs)['kw'] = _ganz(round(le['w'] / 1000.0, 3))
     le['messung'] = W.get('messung')
     if F.get('messung') == 'pflicht':   # start_planen: ohne Messung geht dieser Weg nicht -- sagen, welcher geht
         F['messung'] = 'braucht_messung'
@@ -1379,12 +1476,21 @@ def nimm_ziel(g, V, W, F):
                 gr['entities'] = [dict({k: _kopie(_d(VE[i] if i < len(VE) else None)[k]) for k in ('max_alter_h', 'alter_attribut') if k in _d(VE[i] if i < len(VE) else None)},
                                        entity=e, soll=_kopie(s)) for i, e in enumerate(ents)]
             else:
-                gr['entities'] = list(ents)
+                al = {k: v0[k] for k in ('max_alter_h', 'alter_attribut') if k in v0} if isinstance(v0, dict) else {}   # FUEHLER_LEBT_V1: das Alter auch dort, wo die Wunschtemperatur am Ziel steht
+                gr['entities'] = [dict(al, entity=e) for e in ents] if al else list(ents)
         if 'soll' in zv:
             z['soll'] = _wert_pflicht(W, F, 'soll')
-        z['hysterese_k'] = W.get('hysterese')
+        if 'hysterese' in W:
+            z['hysterese_k'] = W.get('hysterese')
         if 'plus_k' in zv:
-            z['plus_k'] = _wert_pflicht(W, F, 'plus')
+            if 'plus' in W or 'plus_e' in W or not _d(V.get(g.get('vorlage'))).get(OHNE_PV) or _d(vs.get('waerme')):
+                z['plus_k'] = _wert_pflicht(W, F, 'plus')
+            elif _wert_vor(z.get('plus_k'))[1] is None:   # OHNE_PV_V1: nicht gefragt, also die Zahl der Vorlage ohne Regler
+                z['plus_k'] = _wert_bau(_wert_vor(z.get('plus_k', zv['plus_k']))[0], None)
+            if _d(vs.get('waerme')):   # derselbe Wert fuer Plan und Treiber
+                if z['plus_k'] is not None and not 0.5 <= (_wert_vor(z['plus_k'])[0] or 0) <= 5:
+                    F.setdefault('plus', 'zahl')
+                _waerme(g, vs)['plus_k'] = _wert_vor(z['plus_k'])[0]
     elif art == 'waerme_verschieben':
         for t in ('quelle', 'ziel'):
             z[t]['entities'] = list(W.get(t) or [])
@@ -1431,6 +1537,15 @@ def nimm_ziel(g, V, W, F):
             z['fuehler'] = W.get('fuehler'); z['erledigt_c'] = W.get('erledigt_c') if W.get('erledigt_c') is not None else 60
         else:
             z.pop('fuehler', None); z.pop('erledigt_c', None)
+    if 'w_voll' in W:   # STROMHEIZUNG_FRAGEN_V1
+        la = _fenster(W['w_laden']) if W.get('w_laden') else None
+        if la is not None and all(a == b for a, b in la):
+            la = None   # 00:00-00:00: jederzeit
+        elif W.get('w_laden') and (la is None or any(a == b for a, b in la)):
+            F.setdefault('w_laden', 'zeitfenster')
+        _waerme(g, vs).update(voll_h=W.get('w_voll'), laden=la)
+    if 'w_art' in W:
+        _waerme(g, vs).update(cop=_ganz(_zahl(W.get('w_art'))), plus_k=W.get('w_plus'))
     if LADESCHALTER and 'speicher' in zv:   # LADESCHALTER_V1
         z['speicher'] = W.get('speicher')
     return g, F
@@ -1441,7 +1556,10 @@ def nimm_woraus(g, V, W, F):
     vs = _vs(g, V)
     wr, wv = g['woraus'], _d(vs.get('woraus'))
     ge = wr['gern']
-    if 'quelle' in W:
+    preis = _nur_preis(g, V)
+    if preis or W.get('quelle') == 'preis':   # OHNE_PV_V1: allein die Preisgrenze gibt es frei
+        preis, ge['ueberschuss'], ge['absicht'] = True, None, False
+    elif 'quelle' in W:
         mod = W.get('quelle')
         if mod in ('plan_ueberschuss', 'ueberschuss'):
             ein, aus = _schwellen(g, V)
@@ -1469,12 +1587,13 @@ def nimm_woraus(g, V, W, F):
         wr['noetig'] = {'immer': W['noetig'] is True, 'ohne_plan': W['noetig'] is True}   # gekoppelt: noetig ohne Plan heisst auch immer
     ge['wenn'] = [dict(_kopie(b), entity=W['wenn_%d' % i]) for i, b in enumerate(_l(_d(wv.get('gern')).get('wenn'))) if W.get('wenn_%d' % i)]
     if isinstance(wv.get('budget'), dict):
-        mx, mv = _wert_pflicht(W, F, 'budget_max'), _wert_pflicht(W, F, 'budget_vorladen')
+        mx = _wert_pflicht(W, F, 'budget_max')
+        mv = _wert_bau(_wert_vor(_d(_d(g['woraus']).get('budget')).get('max_kwh_vorladen', wv['budget'].get('max_kwh_vorladen')))[0], None) if preis and 'budget_vorladen' not in W else _wert_pflicht(W, F, 'budget_vorladen')
         e = W.get('budget_zaehler')
         wr['budget'] = {'heute_kwh': {'entity': e, 'attribut': None, 'vorgabe': 0}, 'max_kwh': mx, 'max_kwh_vorladen': mv} if e else None
     for k, f in (('akku_bis_pct', 'akku_bis'), ('netz_bis_ct', 'netz_bis')):   # GERAET_V2: nur, wenn das Feld gezeigt wurde
         if f in W or f + '_e' in W:
-            w = _wert_pflicht(W, F, f, pflicht=False)
+            w = _wert_pflicht(W, F, f, pflicht=f == 'netz_bis' and preis)
             if w is None:
                 ge.pop(k, None)   # leer: kein Schluessel (ein V1-Block kennt ihn nicht)
             else:
@@ -1502,7 +1621,13 @@ def nimm_schutz(g, V, W, F):
     g = _kopie(g)
     vs = _vs(g, V)
     s, sv = g['schutz'], _d(vs.get('schutz'))
-    if not nur_geplant(vs):   # GEPLANT_FRAGEN_V1: was nicht gefragt wurde, bleibt
+    if _d(vs.get('waerme')):   # STROMHEIZUNG_FRAGEN_V1
+        if 'min_lauf' in W:
+            s['min_lauf_min'], s['pause_min'] = _wert_pflicht(W, F, 'min_lauf'), W.get('pause')
+        if 'hysterese' in W:
+            g['ziel']['hysterese_k'] = W['hysterese']
+        _waerme(g, vs)['norm_c'], g['rang'] = W.get('w_norm'), W.get('rang')
+    elif not nur_geplant(vs):   # GEPLANT_FRAGEN_V1: was nicht gefragt wurde, bleibt
         s['min_lauf_min'] = _wert_pflicht(W, F, 'min_lauf')
         s['pause_min'] = W.get('pause')
         if 'starts_tag' in s or W.get('starts') is not None:
@@ -1739,6 +1864,7 @@ class AssistentMixin:
     _aendern = None
     _da = None        # GERAET_AN_V1: was die App schon kennt (None = noch nicht gefragt)
     _name = None      # GERAET_AN_V1: der Name vor dem Fund an der Messung
+    _nochmal = frozenset()   # Seiten, die noch einmal gezeigt werden, weil eine fruehere Antwort sie aendert
     _dran = None      # GERAET_KURZ_V1: die Seiten, die der Mensch schon hatte
     _umgestellt = False   # GERAET_KURZ_V1: ein anderer Weg (Modus) ist gewaehlt, dessen Fragen er noch nicht kennt
     _an = None        # GERAET_AN_V1: das vorhandene Geraet, das die Steuerung bekommt
@@ -1762,8 +1888,11 @@ class AssistentMixin:
                 return self.async_abort(reason='keine_vorlagen', description_placeholders={'fehler': GRUND_KATALOG})
             if not self._V0:
                 return self.async_abort(reason='keine_vorlagen', description_placeholders={'fehler': GRUND_KEINE})
+            st = await standort_holen(self.hass)
+            app_kann_lesen(st)
+            if st.get('ok'):
+                ohne_pv_marke(self._V0, st.get('antworten'))
             self._V = _kopie(self._V0)
-            app_kann_lesen(await standort_holen(self.hass))
         return None
 
     async def async_step_user(self, user_input=None):
@@ -1780,7 +1909,9 @@ class AssistentMixin:
         if not await self._darf_uebernehmen():
             return []
         k = (self.hass.data.get(DOMAIN) or {}).get(self._eintrag_id())
-        return vorhandene(await standort_holen(self.hass), getattr(k, 'data', None))
+        L = vorhandene(await standort_holen(self.hass), getattr(k, 'data', None))
+        ohne = any(_d(_d(self._V0).get(v)).get(OHNE_PV) for v in HEIZSTAB_VORLAGEN)   # OHNE_PV_V1: ein nur gemessener Heizstab laesst sich ohne PV nicht dazunehmen
+        return [x for x in L if x['block'] is not None or x['platz'] != 'heizstab' or not ohne]
 
     async def async_step_geraet_wahl(self, user_input=None):
         """GERAET_AN_V1: ist es eines der Geraete, die die App schon kennt?"""
@@ -1934,8 +2065,17 @@ class AssistentMixin:
                     self._g = _kopie(self._g)
                     self._g['schalten'].update(entity=e_, einheit=None)
                     return await self._schritt(sid, None, {k: v for k, v in user_input.items() if k != LS_EINHEIT})
+            if sid == 'schalten' and str(W.get('fs_knopf')).split('.', 1)[0] in ('select', 'sensor'):   # MARKEN_V1
+                t_ = _prog.teile(self.hass, W['fs_knopf'])
+                if not t_ or not (t_['option'] or t_['dienst_start']):
+                    F.setdefault('fs_knopf', 'fernstart_start')
+                elif not t_['fern']:
+                    F.setdefault('fs_knopf', 'fernstart_frei')
+                elif t_['dienst_start']:   # hier ist der Status selbst der Start: beide Felder meinen dieselbe Entity
+                    W['fs_status'] = W['fs_knopf']
+                    F.pop('fs_status', None)
             if sid == 'schalten' and W.get('fs_status') and (self._urs is None or W['fs_status'] != _d(_d(_d(self._urs[0]).get('schalten')).get('status')).get('entity')):
-                W['_fs_zustaende'] = fs_zustaende(self._lies(W['fs_status']))   # FERNSTART_STATUS_V1
+                W['_fs_zustaende'] = fs_zustaende(self._lies(W['fs_status']), _d(self._reg).get(W['fs_status']))   # FERNSTART_STATUS_V1
             vorher_vid = (self._g or {}).get('vorlage')
             e_ = W.get('anmelde_schalter')
             if RANG and isinstance(e_, str) and 'anmelde_schalter' not in F and e_ != _d(_d(self._g.get('ziel')).get('anmeldung_helfer')).get('entity'):   # GERAET_WAHL_V2
@@ -1973,6 +2113,11 @@ class AssistentMixin:
                     self._name = None   # NAME_FREI_V1: umbenannt gilt der neue Name
                 if sid == 'user' and self._an is not None and self._an['w'] and not _d(g.get('leistung')).get('messung') and _d(_d(self._lies(self._an['w'])).get('attributes')).get('unit_of_measurement') == 'W':
                     g['leistung'] = dict(_d(g.get('leistung')), messung=self._an['w'])
+                if sid == 'schalten' and W.get('thermostat') and W['thermostat'] != _d(_d(self._g).get('schalten')).get('entity'):   # STROMHEIZUNG_FRAGEN_V1: was kuehlen kann, ist ein Klimageraet
+                    modi_ = _l(_d(_d(self._lies(W['thermostat'])).get('attributes')).get('hvac_modes'))
+                    if modi_:
+                        _waerme(g, _vs(g, self._V))['cop'] = 3 if {'cool', 'heat_cool'} & set(map(str, modi_)) else 1
+                    self._nochmal = {'ziel'}   # die Art der Heizung sieht der Mensch, auch wenn er die Seite schon hatte
                 self._g = g
                 if sid == 'schalten' and _d(g.get('schalten')).get('art') == 'fernstart':   # PROGRAMM_FRAGE_V1
                     self._g = dict(g, schalten=_prog.ergaenzen(g['schalten'], self._fs()))
@@ -1986,10 +2131,10 @@ class AssistentMixin:
 
     def _name_da(self, W):
         """NAME_DA_V1: ohne eigenen Namen heisst das Geraet wie in Home Assistant: der Schalter, sonst das Geraet hinter dem Knopf oder der Messung."""
-        for i in ('kontakt_0', 'fs_knopf', 'ls_entity', 'ba_entity', 'messung'):
+        for i in ('kontakt_0', 'thermostat', 'fs_knopf', 'ls_entity', 'ba_entity', 'messung'):
             e = W.get(i)
             if isinstance(e, str):
-                n = _d(_d(self._lies(e)).get('attributes')).get('friendly_name') if i == 'kontakt_0' else _d((self._reg or {}).get(e)).get('gname')
+                n = _d(_d(self._lies(e)).get('attributes')).get('friendly_name') if i in ('kontakt_0', 'thermostat') else _d((self._reg or {}).get(e)).get('gname')
                 if isinstance(n, str) and n.strip():
                     return n.strip()[:NAME_MAX]
         return self._name
@@ -2004,11 +2149,11 @@ class AssistentMixin:
         Z = _cf.zustaende(self.hass)
         if self._reg is None:
             ER, DR = _cf.registry(self.hass)
-            G = {d['id']: d for d in DR}
+            G, tk_ = {d['id']: d for d in DR}, _prog.kennungen(self.hass)
             self._reg = {}
             for e in ER:
                 d = G.get(e['device_id']) or {}
-                self._reg[e['entity_id']] = {'geraet': e['device_id'], 'gname': d.get('name_by_user') or d.get('name'), 'marke': d.get('manufacturer'), 'kat': e['entity_category']}
+                self._reg[e['entity_id']] = {'platt': e.get('platform'), 'tk': tk_.get(e['entity_id']), 'geraet': e['device_id'], 'gname': d.get('name_by_user') or d.get('name'), 'marke': d.get('manufacturer'), 'kat': e['entity_category']}
         R = self._reg
         neu_da = {f['id'] for f in F} - set(self._gezeigt or ())
         self._gezeigt = set(self._gezeigt or ()) | {f['id'] for f in F}
@@ -2045,11 +2190,12 @@ class AssistentMixin:
                 continue
             if KURZ and s in self._dran and s in ('user', 'modus', 'schalten'):   # haengen von keiner spaeteren Seite ab
                 continue
-            if KURZ and (s in FEIN or s in self._dran or self._aendern and not self._umgestellt):
+            if KURZ and s not in self._nochmal and (s in FEIN or s in self._dran or self._aendern and not self._umgestellt):
                 g, F = self._still(s)
                 if not F:
                     self._g = g
                     continue
+            self._nochmal = set(self._nochmal) - {s}
             return await getattr(self, 'async_step_' + s)()
         return await self.async_step_satz()
 

@@ -13,6 +13,8 @@ import sys
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.translation import async_get_translations
 
+from .basis import anlage as _anlage
+
 LOGGER = logging.getLogger(__name__)
 
 PROGRAMM = True   # Rueckweg: sed -i 's/^PROGRAMM = True/PROGRAMM = False/' programm.py -- dann fragt der Assistent beim Fernstart nur Knopf und Status
@@ -20,7 +22,17 @@ FERN_AUS, TUER_AUF = 'Fernstart am Ger\u00e4t ist aus', 'T\u00fcr ist offen'
 MARKEN = {   # Integration -> die Teile: (Domain, translation_key oder None, device_class oder None)
     'miele': {'fern': ('binary_sensor', 'mobile_start', None), 'tuer': ('binary_sensor', None, 'door'), 'programm': ('sensor', 'program_id', None),
               'wecken': ('switch', 'power', None), 'schlaf': ['off'], 'dienst': 'miele.set_program', 'liste': ('miele', 'get_programs'), 'nur': 'DISHWASHER'},
+    # MARKEN_V1 (START_WEGE_V1, HA-Core der jeweiligen Integration): start = (die Entity, die startet, ihre Option), dienst_start = startet das am Geraet Gewaehlte ohne Knopf (die Entity
+    # ist dann der Status), fern_wert = so heisst 'Fernstart erlaubt'. bereit/ruht: nur wo die ueblichen Worte (geraet_flow FS_BEREIT) nicht reichen; was weder bereit noch ruht, laeuft.
+    # Home Connect ohne Tuer: 'locked' heisst dort auch zu, und das Oeffnen nimmt den Fernstart ohnehin weg.
+    'home_connect': {'fern': ('binary_sensor', 'remote_start', None), 'start': ('sensor', 'operation_state', None), 'dienst_start': 'home_connect.start_selected_program'},
+    'smartthings': {'fern': ('binary_sensor', 'remote_control', None), 'tuer': ('binary_sensor', None, 'door'), 'start': ('select', 'operating_state', 'run'),
+                    'status': ('dishwasher_machine_state', 'washer_machine_state', 'dryer_machine_state'), 'bereit': ('stop',), 'ruht': ()},
+    'lg_thinq': {'fern': ('binary_sensor', 'remote_control_enabled', None), 'tuer': ('binary_sensor', None, 'door'), 'start': ('select', 'operation_mode', 'start'),
+                 'status': ('current_state',), 'bereit': ('initial',), 'ruht': ('power_off', 'power_on', 'end', 'sleep', 'error', 'power_fail', 'lock', 'complete', 'done', 'cleaning_is_done', 'standby', 'firmware', 'fota')},
+    'electrolux': {'fern': ('sensor', 'remote_control', None), 'fern_wert': 'enabled'},
 }
+DOM_START = ['select', 'sensor'] if hasattr(_anlage, 'FS_START_NAMEN') else []   # MARKEN_V1: Samsung und LG starten ueber eine Auswahl, Bosch und Siemens ueber den Dienst (gewaehlt wird ihr Status)
 # nur: set_program schickt allein die Nummer. Temperatur, Schleudern und Trockenstufe, am Geraet eingestellt, gingen verloren (HA-Core miele/services.py) -- bei Waesche ein Schaden.
 # Waschmaschine, Trockner und Waschtrockner startet darum nur der Knopf, so wie sie eingestellt sind.
 NIE = ('no_program', 'maintenance', 'rinse_salt')   # kein Lauf mit Geschirr oder Waesche: Maschinenpflege, Salz nachspuelen
@@ -37,14 +49,39 @@ def teile(hass, knopf):
         return None
     aus = {'marke': k.platform, 'geraet': k.device_id}
     for t in ('fern', 'tuer', 'programm', 'wecken'):
+        aus[t] = None
+        if t not in M:
+            continue
         dom, tk, dc = M[t]
         L = [e.entity_id for e in er.async_entries_for_device(R, k.device_id) if e.platform == k.platform and e.domain == dom and (tk is None or e.translation_key == tk)
              and (dc is None or (e.device_class or e.original_device_class) == dc)]
         aus[t] = L[0] if len(L) == 1 else None   # zwei Tueren: nicht raten
-    aus['nur_knopf'] = _andere_art(hass, R, aus, M['nur'])
+    s = startet(k.platform, k.translation_key, knopf)
+    aus['option'], aus['dienst_start'] = (s[1], M.get('dienst_start')) if s else (None, None)
+    aus['nur_knopf'] = _andere_art(hass, R, aus, M['nur']) if 'nur' in M else True
     if aus['nur_knopf']:
         aus['wecken'] = None
     return aus
+
+
+def startet(marke, tk, entity, optionen=None):
+    """MARKEN_V1: startet diese Auswahl oder dieser Status-Sensor das Geraet (statt eines Knopfs)? -> (Domain, Option oder None) oder None."""
+    s = (MARKEN.get(marke) or {}).get('start') if hasattr(_anlage, 'FS_START_NAMEN') else None   # die App kennt Starts ohne Knopf ab diesem Vertrag
+    if not s or str(entity).split('.', 1)[0] != s[0] or tk != s[1] or (s[2] and optionen is not None and s[2] not in optionen):
+        return None
+    return s[0], s[2]
+
+
+def zustaende(marke, tk, optionen):
+    """MARKEN_V1: -> (bereit, laeuft) fuer einen Status, dessen Worte nur diese Marke so meint, sonst None."""
+    M = MARKEN.get(marke) or {}
+    if tk not in M.get('status', ()) or not isinstance(optionen, list):
+        return None
+    return [x for x in optionen if x in M['bereit']], [x for x in optionen if x not in M['bereit'] + M['ruht']]
+
+
+def kennungen(hass):
+    return {e.entity_id: e.translation_key for e in er.async_get(hass).entities.values()}
 
 
 def _listen(marke):
@@ -65,7 +102,7 @@ def _andere_art(hass, R, t, nur):
 
 
 def freigaben(t):
-    return ([{'entity': t['fern'], 'zustand': 'on', 'text': FERN_AUS}] if t['fern'] else []) + ([{'entity': t['tuer'], 'zustand': 'off', 'text': TUER_AUF}] if t['tuer'] else [])
+    return ([{'entity': t['fern'], 'zustand': MARKEN[t['marke']].get('fern_wert', 'on'), 'text': FERN_AUS}] if t['fern'] else []) + ([{'entity': t['tuer'], 'zustand': 'off', 'text': TUER_AUF}] if t['tuer'] else [])
 
 
 def ergaenzen(sch, t):
@@ -80,6 +117,14 @@ def ergaenzen(sch, t):
         sch['status'] = dict(sch['status'], **({'nur_wenn': F} if F else {}), **({'schlaf': list(MARKEN[t['marke']]['schlaf'])} if t['wecken'] else {}))
         if t['nur_knopf']:
             sch['status'].pop('schlaf', None)
+    sch.pop('aktion', None)
+    K = [{x: w for x, w in k.items() if x != 'option'} if isinstance(k, dict) else k for k in sch.get('kontakte') or []]
+    if t is not None and K and t.get('option'):   # START_WEGE_V1
+        K[0]['option'] = t['option']
+    if t is not None and K and t.get('dienst_start'):
+        sch['aktion'] = {'dienst': t['dienst_start'], 'geraet': t['geraet']}
+    if 'kontakte' in sch:
+        sch['kontakte'] = K
     return sch
 
 

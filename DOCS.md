@@ -1,6 +1,6 @@
 # DEWO Energiesteuerung &ndash; Anleitung
 
-Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.45.0 (App) mit der Integration 1.42.0 aus
+Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant. Diese Anleitung gilt f&uuml;r die Fassung 0.46.0 (App) mit der Integration 1.43.0 aus
 demselben Repository. Sie ist f&uuml;r jemanden geschrieben, der die Steuerung bei sich einrichtet, ohne dass ein anderer Zugang zu
 seinem Home Assistant hat. An einem fremden Standort ist diese Fassung ein **Pilot**.
 
@@ -89,8 +89,19 @@ Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; DEWO Energiesteuerung &rar
 6. **Abschluss** &ndash; drei Zeilen: was die App kennt, was noch fehlt, wie es weitergeht; alles andere steht unter &bdquo;Einzelheiten&ldquo;. &bdquo;Senden&ldquo; speichert nur den **Entwurf** &ndash; an der Steuerung &auml;ndert sich dadurch
    nichts.
 
-**Heizung:** auf der ersten Seite kreuzt du alles an, was heizt (mehrere Haken gehen). Gas, &Ouml;l, Pellets, Fernw&auml;rme und Strom direkt plant die
+**Heizung:** auf der ersten Seite kreuzt du alles an, was heizt (mehrere Haken gehen). Gas, &Ouml;l, Pellets und Fernw&auml;rme plant die
 App nicht mit; sie stehen gestrichelt im Bild, und die App rechnet damit, dass sie da sind. Warmwasser und Ger&auml;te plant sie trotzdem.
+
+**Elektrische Heizung (Nachtspeicher, Infrarot, Konvektor, Klimager&auml;t):** nach der Einrichtung legst du jede Heizung mit &bdquo;Ger&auml;t hinzuf&uuml;gen&ldquo; an.
+Die Nachtspeicherheizung l&auml;dt dann in den g&uuml;nstigsten Stunden f&uuml;r den n&auml;chsten Tag; hat deine Heizung eigene Ladezeiten, l&auml;dt sie nur darin.
+Eine Raumheizung h&auml;lt die Wunschtemperatur (am Schalter mit Raumf&uuml;hler die, die du eintr&auml;gst; am Thermostat die, die dort eingestellt ist) und heizt
+h&ouml;chstens um die Grad vor, die du erlaubst, wenn die Sonne scheint oder der Strom bald teurer wird.
+Wie viel W&auml;rme der Raum braucht, sch&auml;tzt die App aus der Heizleistung. Mit einer Leistungsmessung lernt sie es nach einigen Tagen genau.
+Nimm hier keine Thermostate an Heizk&ouml;rpern der Zentralheizung. Lass die App nur Heizungen schalten, die ohne Aufsicht laufen d&uuml;rfen: kein Heizl&uuml;fter neben Vorh&auml;ngen oder M&ouml;beln.
+
+**Fronius Ohmpilot direkt:** unter &bdquo;Konfigurieren&ldquo; &rarr; &bdquo;Anlage &auml;ndern&ldquo; &rarr; &bdquo;Ohmpilot direkt verbinden&ldquo; tr&auml;gst du seine Adresse im Heimnetz ein. Danach siehst du
+Leistung, Temperatur und Energie. Gestellt wird erst, wenn du am Ger&auml;t &bdquo;Leistung stellen&ldquo; einschaltest **und** den Ohmpilot am Wechselrichter getrennt hast; solange noch jemand anders regelt, liest die App nur.
+Danach regelt der Wechselrichter den Heizstab nicht mehr: ohne laufende App bleibt er aus. L&auml;sst sich der letzte Wert nicht auf 0 stellen, meldet Home Assistant das.
 
 **Heizkurve:** die Einrichtung fragt, ob die Steuerung die Heizkurve deiner Heizung verschieben darf (so holt sie Sonnenstrom als W&auml;rme
 ins Haus). Das geht nur, wenn der Heizungsregler seine Heizkurve in Home Assistant als einstellbaren Wert zeigt. Bei &bdquo;Nein&ldquo; entfallen alle
@@ -117,6 +128,22 @@ gibt. Hast du so etwas, tr&auml;gst du es unter &bdquo;Konfigurieren&ldquo; &rar
 melden es umgekehrt. Die Einrichtung sieht sich den Verlauf der letzten 14 Tage an; ist er nicht eindeutig, fragt sie und sagt, wie du es selbst
 pr&uuml;fst (Wasserkocher einschalten). Hast du Bezug und Einspeisung als zwei Sensoren, w&auml;hlst du beide zusammen. &Auml;ndern kannst du es sp&auml;ter unter
 &bdquo;Sensor austauschen&ldquo;.
+
+**Tag- und Nachtpreis:** W&auml;hlst du beim Stromvertrag den Tag- und Nachttarif, fragt die Einrichtung beide Preise und von wann bis wann der Nachtpreis gilt. Gilt er am Wochenende
+den ganzen Tag, kreuzt du das an. Die App legt Laden und Haushaltsger&auml;te dann in die billigere Zeit.
+
+**Zeitvariables Netzentgelt (Modul 3):** Wer das bei seinem Netzbetreiber gew&auml;hlt hat, tr&auml;gt es unter &bdquo;Konfigurieren&ldquo; &rarr; &bdquo;Anlage &auml;ndern&ldquo; &rarr; &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo; ein: Standard-, Hoch- und
+Niedrigtarif in Cent, die Zeiten und die Monate, in denen sie gelten. Alles steht auf dem Preisblatt des Netzbetreibers. Die erste Einrichtung fragt nicht danach. Zusammen mit einem Tag- und Nachtpreis
+rechnet die App es nicht.
+
+**Einspeisung:** Darf deine Anlage nur begrenzt einspeisen oder bekommst du bei negativem B&ouml;rsenpreis nichts, tr&auml;gst du das unter &bdquo;Konfigurieren&ldquo; &rarr; &bdquo;Anlage &auml;ndern&ldquo; &rarr; &bdquo;Angaben zum Haus&ldquo; beim
+Strom ein. Die App legt Ger&auml;te dann in die Mittagssonne und h&auml;lt dem Akku daf&uuml;r Platz frei, wenn sie seine Ladeleistung begrenzen kann. Ein leeres Feld hei&szlig;t: keine Grenze.
+
+**Mehrere Akkus:** Zeigen zwei Akkus ihre Leistung einzeln und gibt es keinen Gesamtwert, steht die Summe zur Wahl. Am Ende rechnet die Einrichtung nach, wie viel dein Haus gerade verbraucht; kommt dabei etwas
+Unm&ouml;gliches heraus, sagt sie, was wahrscheinlich andersherum z&auml;hlt.
+
+**Akku am Hybrid-Wechselrichter:** Den Verbrauch deines Hauses kennt die App dort schon aus dem Ausgang des Wechselrichters. Laden und Entladen braucht sie trotzdem, um die Kosten mit und
+ohne Steuerung zu vergleichen. Darum fragt die Einrichtung nach dem Wert; die Antwort ist freiwillig und l&auml;sst sich unter &bdquo;Sensor austauschen&ldquo; nachtragen.
 
 **Sp&auml;ter etwas &auml;ndern:** &bdquo;Neu konfigurieren&ldquo; zeigt den Stand von heute, dazu nur Felder, die n&ouml;tig sind; freiwillige Sensoren tr&auml;gst du unter
 &bdquo;Konfigurieren&ldquo; &rarr; &bdquo;Anlage &auml;ndern&ldquo; nach. Zahlen, die du nicht angegeben hast, stehen als angenommen da. &Auml;nderst du nur einen Teil, bleibt alles andere, wie es ist. Kennt Home
@@ -207,6 +234,31 @@ einem Satz und, wenn der Plan ihn nennt, dem Grund, die neueste zuerst. Oben w&a
 - **Nicht in der Liste:** was Home Assistant selbst abschaltet, weil die App nicht antwortet. Das steht im Logbuch von Home Assistant.
 - Steht dort **Ger&auml;t folgt nicht**, hat das Ger&auml;t den Befehl angenommen, zeigt danach aber noch den alten Wert.
 
+## Was der Strom gekostet hat
+
+Dieser Abschnitt auf der Seite zeigt f&uuml;r die letzten 30 Tage, was dein Strom gekostet hat, und vergleicht es mit demselben Haus ohne Steuerung. Er erscheint nach dem
+ersten vollen Tag. Tippst du einen Tag im Bild an, steht darunter, was er gekostet hat.
+
+- **Bezahlt** ist gemessen: gekaufter Strom mal Preis der Viertelstunde, minus die Verg&uuml;tung f&uuml;r eingespeisten Strom. Die Grundgeb&uuml;hr steht nicht darin.
+  Hast du eingetragen, dass du bei negativem B&ouml;rsenpreis nichts bekommst, z&auml;hlt eingespeister Strom dort null.
+- **Ohne Steuerung** ist gerechnet, messen kann das niemand. Wetter, Verbrauch und Preise bleiben gleich, aber der Hausakku speichert nur &uuml;brigen Sonnenstrom und gibt ihn
+  ab, sobald das Haus Strom braucht. Er l&auml;dt nie aus dem Netz. Er leert sich bis zu der Untergrenze, die du f&uuml;r den Hausakku eingetragen hast, ohne Eintrag bis auf 5 %.
+  War er schon einmal tiefer, z&auml;hlt das.
+  Die W&auml;rmepumpe verbraucht am Tag gleich viel Strom, aber gleichm&auml;&szlig;ig &uuml;ber den Tag verteilt, als g&auml;be es keine Zeitschaltung. L&auml;uft sie bei dir auch ohne die App
+  nach einer Zeitschaltung, die zu Sonne oder Preis passt, z&auml;hlt das als gespart mit. Braucht sie mit der App mehr Strom, weil sie einen
+  Speicher w&auml;rmer macht, sieht der Vergleich das nicht. Er ist bei ihr ungenauer als beim Akku.
+- Autos, Haushaltsger&auml;te, Heizstab und ein zweiter Akku bleiben im Vergleich, wie sie wirklich gelaufen sind. Was die App dort spart, z&auml;hlt nicht mit.
+  Ist der zweite Akku gro&szlig; und l&auml;dt die App den Hausakku nachts aus dem Netz, kann der Vergleich zu gut aussehen.
+- Was abends mehr oder weniger im Hausakku ist, rechnet die App zum mittleren Preis des Tages ein.
+- Den Vergleich gibt es ab sieben Tagen, an denen die App den Hausakku oder die W&auml;rmepumpe gestellt hat. Einzelne Tage k&ouml;nnen danebenliegen; wie genau die Summe ist,
+  steht dabei. Ist der Unterschied kleiner, steht dort &bdquo;Kaum ein Unterschied&ldquo;. War es mit Steuerung teurer, steht auch das da.
+- Ein Tag, an dem Messwerte oder Preise l&auml;nger als eine Stunde fehlten, z&auml;hlt nicht mit; k&uuml;rzere L&uuml;cken fehlen auch im Betrag. Hat die W&auml;rmepumpe keinen Stromz&auml;hler, fehlt sie im Vergleich. Kennt die App den Ladestand des Hausakkus
+  nicht, gibt es gar keinen Vergleich. Beides steht dann da. Ist keine Gr&ouml;&szlig;e des Hausakkus eingetragen, misst die App sie erst; das braucht drei Tage, an denen er sich deutlich bewegt.
+- Darf deine Anlage nicht oder kaum einspeisen und regelt Sonnenstrom ab, gibt es ebenfalls keinen Vergleich: Wie viel ein Haus ohne Steuerung davon genutzt h&auml;tte, zeigt kein
+  Z&auml;hler. Bei einer Grenze von 60 % der Anlage f&auml;llt das kaum ins Gewicht. Liegt sie bei einem Drittel oder darunter, kann der Vergleich zu gut aussehen.
+- Stellt die App ein Ger&auml;t nicht mehr, z&auml;hlen noch zwei Tage danach als gesteuert.
+- Steht hinter der Verg&uuml;tung **angenommen**, ist f&uuml;r dein Haus keine eingetragen.
+
 ## Was die App gelernt hat
 
 Dieser Abschnitt auf der Seite zeigt, was die App &uuml;ber dein Haus gelernt hat: Verbrauch, Haushaltsger&auml;te, Sonnenstrom, Akku, W&auml;rmepumpe, Puffer
@@ -216,7 +268,17 @@ und Haus. Tippst du eine Zeile an, siehst du den gelernten Wert, die Messungen d
   Beim Sonnenstrom gibt es den Knopf nicht: Dort z&auml;hlen immer die letzten sieben Tage.
 - **Ein Ger&auml;t gibt es nicht mehr?** Antippen, dann &bdquo;Nicht mehr einplanen&ldquo;.
 - **Zur&uuml;cknehmen** geht jederzeit unten im selben Abschnitt.
+- **Soll die App mit einem gelernten Wert nicht rechnen?** Zeile antippen, dann &bdquo;Nicht lernen&ldquo;. Der Plan nimmt daf&uuml;r wieder einen festen Wert, die App
+  misst weiter, und die Zeile zeigt beides. Zur&uuml;ck geht es in derselben Zeile mit &bdquo;Wieder lernen&ldquo;. Beim Hausverbrauch und bei den
+  Haushaltsger&auml;ten gibt es das nicht: Dort nimmst du einzelne Tage oder Ger&auml;te aus.
+- **Alles Lernen anhalten** steht ganz unten und gilt f&uuml;r alle Zeilen auf einmal, dazu f&uuml;r die &uuml;bliche Menge einer Autoladung, den Verlust deiner
+  Speicher im Stillstand und wie lange ein hoher Verbrauch anh&auml;lt. Gemessen wird weiter, und nach &bdquo;Wieder lernen&ldquo; gilt das Gelernte wieder. Nur Hausverbrauch,
+  Haushaltsger&auml;te und Strompreise lernt die App weiter und plant damit.
 - **Lange nicht gelaufen:** Bleibt ein Ger&auml;t viel l&auml;nger aus als sonst, plant die App es von selbst nicht mehr ein. Nach dem n&auml;chsten Lauf ist es wieder dabei.
+
+Die erste Zeile, **Plan und Messung**, zeigt, wie weit der Plan zuletzt neben den Z&auml;hlern lag: Sonnenstrom, Hausverbrauch, W&auml;rmepumpe und Netzbezug, im Mittel
+der letzten 14 Tage. Beim Netzbezug sind die Autos abgezogen: Wann sie laden, bestimmt nicht der Plan. Verglichen wird, was der Plan um Mitternacht f&uuml;r den Tag erwartet hat. Sie erscheint nach f&uuml;nf gemessenen Tagen. Traf die reine Vorhersage beim
+Sonnenstrom zuletzt besser als der gelernte Wert, steht dort ein Hinweis; entscheiden musst du.
 
 &Auml;ndern darf nur ein Administrator. Der Plan rechnet meist binnen einer Stunde damit, sp&auml;testens am n&auml;chsten Tag.
 
@@ -257,6 +319,10 @@ Konfigurieren &rarr; **Einstellungen** &rarr; Gruppe. Jede Einstellung hat eine 
 - **Zusatzakku: Schutzgrenze, unter die er nie geliefert wird** (fortgeschritten): 0 bis 60 %, Vorgabe 20 %. Zu hoch nutzt den Zusatzakku weniger, zu niedrig l&auml;uft er im Winter leer und geht offline; mit Ladeschalter wird er darunter aus dem Netz nachgeladen.
 - **Zusatzakku: Nachladen aus dem Netz h&ouml;chstens bis zu diesem Preis** (fortgeschritten): 0 bis 100 ct/kWh, Vorgabe 100 ct/kWh. 100 hei&szlig;t ohne Grenze (Vorgabe: der Schutz geht vor den Preis, geladen wird ohnehin in den g&uuml;nstigsten Viertelstunden); zu niedrig l&auml;dt im Winter nicht nach.
 
+### Netz
+
+- **Hausanschluss: So viel darf das Haus aus dem Netz ziehen, w&auml;hrend der Hausakku l&auml;dt** (fortgeschritten): 0 bis 100 kW, Vorgabe 0 kW. 0 hei&szlig;t ohne Grenze. Zieht das Haus schon viel, l&auml;dt der Akku weniger, sp&auml;ter oder macht Pause. Andere Ger&auml;te bremst die App damit nicht. Zieht das Haus l&auml;nger mehr, bekommst du eine Meldung.
+
 <!-- EINSTELLUNGEN_AUTO aus -->
 
 ## Ziele des Hauses
@@ -279,12 +345,13 @@ planen, lernen, aufpassen, Ger&auml;te schalten. Nach dem &Uuml;bernehmen ist al
 Konfigurieren &rarr; **&bdquo;Anlage &auml;ndern&ldquo;** &ndash; die Anlage sp&auml;ter anpassen, ohne alles neu einzurichten:
 
 - **&bdquo;Sensor austauschen&ldquo;**: Je Zeile siehst du den Teil der Anlage, den Messwert, den Sensor von heute und was er gerade misst. W&auml;hle einen neuen Sensor. Er darf auch in einer anderen Einheit messen (zum Beispiel kW statt W), die App rechnet ihn um. W&auml;hlst du f&uuml;r die Netzleistung nur den Bezug, stellt die Seite die Einspeisung desselben Z&auml;hlers dazu. Zeigt dein Akku Laden und Entladen in einem Wert, fragt sie, was Plus hei&szlig;t, und liest beides daraus. Ob die W&auml;rmepumpe l&auml;uft, darf ein Ein/Aus-Melder sagen, ein Text (&bdquo;heating&ldquo;, &bdquo;standby&ldquo;) oder ein Wert in Hz, U/min, %, W oder A. Einen Schaltweg, den es bisher nicht gab, richtest du unter &bdquo;Neu konfigurieren&ldquo; ein. Schalten gerade Ger&auml;te, fragt die Integration mit ihren Namen, ob sie kurz aus sollen, und bietet danach an, sie wieder einzuschalten.
-- **&bdquo;Angaben zum Haus&ldquo;**: die &uuml;brigen Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Stromverbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
+- **&bdquo;Angaben zum Haus&ldquo;**: die &uuml;brigen Zahlen der Einrichtung (Strompreis, Einspeiseverg&uuml;tung, Grenze der Einspeisung, Stromverbrauch, Warmwasser, Akku-Reserve, W&auml;rmepumpe) mit dem heutigen Wert. &Auml;ndere einzelne Werte; die App nimmt sie ohne Neustart.
 - **&bdquo;Verbrauch der Heizung&ldquo;**: was die Heizung bisher im Jahr verbraucht hat, in der Einheit der Rechnung, oder Wohnfl&auml;che und Baujahr. Zu sehen, wenn die App deine Heizung mitplant. Machte die alte Heizung auch das Warmwasser und heute etwas anderes, fragt die Seite, ob es in der Rechnung steckt.
 - **&bdquo;Was den Warmwasserspeicher heizt&ldquo;**: W&auml;rmepumpe, Holzkessel oder Pufferspeicher, und was die Solarthermie heizt. Zu sehen, wenn dein Haus hier etwas zu w&auml;hlen hat; was mehr &auml;ndert, geht unter &bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;. Gilt ohne Neustart, Ger&auml;te d&uuml;rfen dabei weiter schalten.
 - **&bdquo;Solar-Prognose&ldquo;**: woher die Prognose kommt: aus deinen Modulfl&auml;chen, aus evcc, aus dem Energie-Dashboard von Home Assistant oder aus eigenen Sensoren. Angeboten wird nur, was Werte je Stunde f&uuml;r heute und morgen liefert.
 - **&bdquo;Solarmodule&ldquo;**: Leistung (kWp), Neigung und Himmelsrichtung je Fl&auml;che. Daraus rechnet die App die Solar-Prognose selbst, wenn du sie unter &bdquo;Solar-Prognose&ldquo; gew&auml;hlt hast oder deine Quelle keine Stundenwerte f&uuml;r heute und morgen hat. Eine Fl&auml;che ganz leeren hei&szlig;t: Es gibt sie nicht.
 - **&bdquo;Teil hinzuf&uuml;gen oder &auml;ndern&ldquo;**: W&auml;hle den Teil, zum Beispiel W&auml;rmepumpe, Akku, Wallbox oder wie das Warmwasser warm wird. Danach fragt &bdquo;Neu konfigurieren&ldquo; nur ihn ab, mit dem heutigen Stand vorgew&auml;hlt.
+- **&bdquo;Ohmpilot direkt verbinden&ldquo;**: den Fronius Ohmpilot &uuml;ber seine Adresse im Heimnetz lesen und auf Wunsch stellen; Einzelheiten stehen oben bei der Einrichtung.
 - **&bdquo;Wer schaltet was&ldquo;**: je Ger&auml;t niemand, die App oder evcc, dazu Heizkurve, Netzladen und ob etwas anderes mitsteuert (zum Beispiel ein Energiemanager oder eine Steuerbox des Netzbetreibers). Gefragt wird nur, was du ausw&auml;hlst. Ein neuer Schaltweg plant zuerst nur; schalten darf er nach bestandenem Schalt-Test.
 
 ## Wer bekommt Meldungen?

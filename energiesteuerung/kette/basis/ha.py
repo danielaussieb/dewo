@@ -199,7 +199,9 @@ class HA:
                         qs_.append(q)
             b = (b if isinstance(b, list) else []) + (self._verlauf_roh(qs_, n.mitternacht(start, tz), ende, minimal, ohne_attribute, alle_wechsel) or [])
             ab = start
-        return n.verlauf_bilden(b, eids, sp, ein, minimal, ohne_attribute, tz, ab)
+        qa_ = n.attribut_quellen(gefragt, sp)   # ATTRIBUT_V1: die Temperatur steht in den Attributen jedes Punkts (wie das Lesetor)
+        voll = self._verlauf_roh(qa_, start, ende, False, False, alle_wechsel) if qa_ else None
+        return n.verlauf_bilden(b, eids, sp, ein, minimal, ohne_attribute, tz, ab, voll)
 
     def _verlauf_roh(self, eids, start, ende, minimal=True, ohne_attribute=True, alle_wechsel=False):
         if isinstance(eids, str):

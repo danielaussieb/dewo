@@ -84,11 +84,15 @@ UNVERAENDERT_TEST = True   # UNVERAENDERT_TEST_V1 (V8, 21.12.2026): ein Geraet m
 # 'nichts zu testen', ein solches Geraet kam nie durch den Test und liess sich nie einschalten. Rueckweg: sed -i 's/^UNVERAENDERT_TEST = True/UNVERAENDERT_TEST = False/' werkzeug/stellweg_test_ha.py
 LEISTUNG_TEST = True   # LEISTUNG_TEST_V1 (V8): stufenloser Leistungssteller (art leistung): unveraendert, dann -- nur wenn er auf 0 steht -- kurz die kleinste Leistung und zurueck auf 0.
 # Rueckweg: sed -i 's/^LEISTUNG_TEST = True/LEISTUNG_TEST = False/' werkzeug/stellweg_test_ha.py (dann KEIN TEST)
-FERNSTART_KNOPF_DOM = ('button', 'input_button', 'script')
+FERNSTART_KNOPF_DOM = ('button', 'input_button', 'script', 'select', 'input_select')   # START_WEGE_V1: Auswahl mit option; mit schalten.aktion ist der Kontakt der Status
+WIRKUNG_TEST = True   # WIRKUNG_TEST_V1 (22.12.2026): waehrend der Griff steht, muss die gemessene Leistung des Akkus folgen. Rueckweg: sed -i 's/^WIRKUNG_TEST = True/WIRKUNG_TEST = False/' werkzeug/stellweg_test_ha.py
+WIRKUNG_WARTE_S = 90.0   # so lange wartet der Test auf die Messung
+WIRKUNG_AB_W = 300.0     # darunter ruht der Akku, dann ist nichts zu messen
+SPAET_WARTE_S = 40.0     # SPAET_V1: so lange wartet der Test, bis eine Einstellung nach dem Umschalten da ist
 AKKU_PROBE = ('halten', 'nicht_laden')   # AKKU_TEST_V1: der Griff, den der Test kurz setzt (zuerst halten)
 FASSUNG = 'STELLWEG_TEST_V1'           # Vertrag der Dateien (test.json, Sicherung, Bericht) wie stellweg_test.py
 STAND = 'STELLWEG_TEST_HA_V2'
-STAND_V3 = 'STELLWEG_TEST_HA_V8'   # V8 UNVERAENDERT_TEST_V1 (Betriebsarten, WP ueber Griffe), LEISTUNG_TEST_V1 (21.12.2026); V7 FERNSTART_TEST_V1 (21.12.2026): Start-Knopf nur lesend (Knopf vorhanden, Status lesbar), nie gedrueckt; V6 AKKU_TEST_V1 (Hausakku ueber HA-Entities): je Entity unveraendert, dann den Griff halten (sonst nicht_laden) setzen, nachlesen, zurueck; V5 PROFIL_RUHE_V1 (Paket 9): die WP nur in Ruhe (Kontakt seit RUHE_PROFIL_S aus), vor jedem Senden neu gelesen; V4 PROFIL_TEST_V1 (Bau 1b): Profil-Geraet (WP) nur unveraendert; V3       # TEST_GERAET_V1: Bericht und Sicherung eines Geraets
+STAND_V3 = 'STELLWEG_TEST_HA_V9'   # V9 WIRKUNG_TEST_V1, KNOPF_V1, SPAET_V1, GRIFF_MODUS_V1 (22.12.2026): der Griff muss am Akku wirken, wenn er gerade arbeitet; V8 UNVERAENDERT_TEST_V1 (Betriebsarten, WP ueber Griffe), LEISTUNG_TEST_V1 (21.12.2026); V7 FERNSTART_TEST_V1 (21.12.2026): Start-Knopf nur lesend (Knopf vorhanden, Status lesbar), nie gedrueckt; V6 AKKU_TEST_V1 (Hausakku ueber HA-Entities): je Entity unveraendert, dann den Griff halten (sonst nicht_laden) setzen, nachlesen, zurueck; V5 PROFIL_RUHE_V1 (Paket 9): die WP nur in Ruhe (Kontakt seit RUHE_PROFIL_S aus), vor jedem Senden neu gelesen; V4 PROFIL_TEST_V1 (Bau 1b): Profil-Geraet (WP) nur unveraendert; V3       # TEST_GERAET_V1: Bericht und Sicherung eines Geraets
 BESTAETIGE_S = 150.0                   # TEST_GERAET_V1: so lange darf die Bestaetigung einer Zahl (ETA) brauchen
 RUHE_S = 20.0                          # RUECK_SYNC_RUHE_V1 (Echtfall 13.12. 15:18, Heizkurve): erst zurueckstellen, wenn Zahl UND Bestaetigung so lange
 RUHE_MAX_S = 120.0                     # ruhig auf dem harmlosen Wert stehen -- der Rueck-Sync ETA -> Wunsch (3 s nach der ETA) schrieb sonst den harmlosen
@@ -140,8 +144,14 @@ class Lauf(object):
         self.erneuern = False   # ERNEUERN_V1: True nur mit --erneuern (der Motor der App setzt es fuer ein scharfes Geraet)
 
     # --- Lesen und Schreiben an der Entity ---
+    def _feld(self, eid):
+        """GRIFF_MODUS_V1: <entity>@modus ist die Betriebsart eines climate/water_heater (auch fuer --zurueck aus der Sicherung)"""
+        if isinstance(eid, str) and eid.endswith('@modus'):
+            return 'hvac_mode' if eid.startswith('climate.') else 'operation_mode'
+        return self.felder.get(eid)
+
     def _art(self, eid):
-        f = self.felder.get(eid)   # UNVERAENDERT_TEST_V1: water_heater/climate -- Betriebsart (Zustand) oder Solltemperatur (Attribut)
+        f = self._feld(eid)   # UNVERAENDERT_TEST_V1: water_heater/climate -- Betriebsart (Zustand) oder Solltemperatur (Attribut)
         if f is not None:
             return 'zahl' if f == 'temperature' else 'auswahl'
         return te.ARTEN.get(eid.split('.', 1)[0])
@@ -152,7 +162,7 @@ class Lauf(object):
         return r
 
     def _lesen(self, eid):
-        z = self.ha.zustand(eid)
+        z = self.ha.zustand(eid.split('@', 1)[0])
         if not isinstance(z, dict):
             raise IOError('Entity %s fehlt in HA' % eid)
         st = z.get('state')
@@ -191,8 +201,8 @@ class Lauf(object):
                 return
             v = self.gelesen_zuletzt.get(eid) or {}
             a = v.get('attr') or {}
-            f = self.felder.get(eid)
-            self.eintraege[eid] = self.stelljournal.eintrag(self.stellweg_name, 'ha', eid, f or ('kontakt' if self._art(eid) == 'schalter' else 'wert'), v.get('wert'), wert, ok=ok, fehler=fehler,
+            f = self._feld(eid)
+            self.eintraege[eid] = self.stelljournal.eintrag(self.stellweg_name, 'ha', eid.split('@', 1)[0], f or ('kontakt' if self._art(eid) == 'schalter' else 'wert'), v.get('wert'), wert, ok=ok, fehler=fehler,
                                                             name=a.get('friendly_name'), einheit='\u00b0C' if f == 'temperature' else a.get('unit_of_measurement'), test=True)
         except Exception:   # noqa: BLE001
             pass
@@ -212,9 +222,9 @@ class Lauf(object):
 
     def _schreiben(self, eid, wert):
         art, dom = self._art(eid), eid.split('.', 1)[0]
-        f = self.felder.get(eid)
+        f = self._feld(eid)
         if f is not None:   # UNVERAENDERT_TEST_V1
-            self.ha.dienst(dom, 'set_temperature' if f == 'temperature' else 'set_operation_mode', {'entity_id': eid, f: wert})
+            self.ha.dienst(dom, 'set_temperature' if f == 'temperature' else 'set_hvac_mode' if f == 'hvac_mode' else 'set_operation_mode', {'entity_id': eid.split('@', 1)[0], f: wert})
         elif art == 'schalter':
             self.ha.dienst(dom, 'turn_' + wert, {'entity_id': eid})
         elif art == 'zahl':
@@ -234,6 +244,53 @@ class Lauf(object):
                 self._nachlese(eid, ist)
                 return False, ist, self.uhr() - t0
             self.schlaf(1.0)
+
+    # --- Akku: spaete Einstellungen, Knopf, Wirkung ---
+    def spaet(self, b, eid):
+        """SPAET_V1: steht in einem Griff davor ein Oeffner, der lesbar ist? (wie basis/akku_ha.py)"""
+        try:
+            from basis import akku_ha as ak
+            for o in ak.oeffner(b.get('griffe') or {}, eid):
+                try:
+                    self.lesen(o)
+                    return True
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        return False
+
+    def warte_da(self, eid, max_s):
+        """-> gelesener Wert, None = da, aber ohne Wert ('unknown'); wirft, wenn sie nicht kommt"""
+        t0 = self.uhr()
+        while True:
+            try:
+                return self.lesen(eid)
+            except Exception:
+                z = self.ha.zustand(eid)
+                if self.uhr() - t0 >= max_s:
+                    if isinstance(z, dict) and z.get('state') == 'unknown':
+                        return None
+                    raise
+            self.schlaf(1.0)
+
+    def druecken(self, knoepfe):   # KNOPF_V1
+        for k in knoepfe:
+            self.ha.dienst(k.split('.', 1)[0], 'press', {'entity_id': k})
+
+    def akku_leistung(self, griff):
+        """WIRKUNG_TEST_V1: -> W, die der Griff abstellen soll (halten: Abgabe, nicht_laden: Aufnahme), oder None (nicht gemessen)"""
+        ro = 'akku.entlade_w' if griff == 'halten' else 'akku.lade_w'
+        try:
+            from basis import norm
+            am = self.anlage_mod or __import__('basis.anlage', fromlist=['ent'])
+            z = self.ha.zustand(am.ent(ro))
+            w = te._zahl((z or {}).get('state'))
+            u = ((z or {}).get('attributes') or {}).get('unit_of_measurement') or 'W'
+            w = w if w is None or u == 'W' else norm.umrechnen(w, u, 'W')
+            return None if w is None else w * (am.faktor(ro) if hasattr(am, 'faktor') else 1)
+        except Exception:
+            return None
 
     # --- Test-Datei und Treiber ---
     def treiber_heim(self):   # APP_MOTOR_V1: --treiber-heim (App: das Kettenheim), sonst HOME
@@ -499,8 +556,14 @@ class Lauf(object):
             say('KEIN RUECKWEG: Sicherung nicht aus den letzten %.0f h' % SICHERUNG_MAX_H)
             return 1
         rc = 0
-        for eid, w in sorted(s['entities'].items()):
-            ist = self.lesen(eid)
+        for eid, w in sorted(s['entities'].items(), key=lambda q_: (0 if q_[0] in (s.get('spaet') or ()) else 1, q_[0])):   # erst was nur nach dem Umschalten da ist
+            try:
+                ist = self.lesen(eid)
+            except IOError as e:
+                if eid in (s.get('spaet') or ()):   # mit ihrem Schalter schon wieder weg
+                    say('RUECKWEG %s: nicht mehr da (%s)' % (eid, e))
+                    continue
+                raise
             say('RUECKWEG %s: steht auf %s, gesichert %s' % (eid, ist['wert'], w))
             if ausfuehren and not self.gleich(eid, ist['wert'], w, ist['attr']):
                 self.schreiben(eid, w)
@@ -579,7 +642,7 @@ class Lauf(object):
             for L in G.values():
                 for z in L if isinstance(L, list) else []:
                     e = z.get('entity') if isinstance(z, dict) else None
-                    if isinstance(e, str) and e not in ids:
+                    if isinstance(e, str) and e not in ids and e.split('.', 1)[0] not in ('button', 'input_button'):   # KNOPF_V1: ein Knopf hat keinen Wert
                         ids.add(e)
                         E.append({'entity': e, 'kontakt': None})
             pr = next(((n, G[n]) for n in AKKU_PROBE if isinstance(G.get(n), list) and G[n]), None)
@@ -587,7 +650,7 @@ class Lauf(object):
                 raise KeinTest('Akku ohne Griff %s -- nichts Harmloses zu testen' % ' oder '.join(AKKU_PROBE))
             if any(not isinstance(z, dict) or z.get('wert') == '$w' or not isinstance(z.get('entity'), str) for z in pr[1]):
                 raise KeinTest('Griff %s mit $w oder ohne entity' % pr[0])
-            return {'art': 'akku', 'entities': E, 'bestaetige': None, 'schritt': None, 'probe': (pr[0], [(z['entity'], z['wert']) for z in pr[1]])}
+            return {'art': 'akku', 'entities': E, 'bestaetige': None, 'schritt': None, 'probe': (pr[0], [(z['entity'], z['wert']) for z in pr[1]]), 'griffe': G}
         if sch.get('art') == 'betriebsart' and UNVERAENDERT_TEST:   # UNVERAENDERT_TEST_V1
             e = sch.get('entity')
             if isinstance(e, str) and e.split('.', 1)[0] == 'water_heater':
@@ -598,13 +661,24 @@ class Lauf(object):
             for L in (sch.get('griffe') if isinstance(sch.get('griffe'), dict) else {}).values():
                 for z in L if isinstance(L, list) else []:
                     e = z.get('entity') if isinstance(z, dict) else None
+                    if isinstance(e, str) and e.split('.', 1)[0] in ('climate', 'water_heater') and isinstance(z.get('wert'), str) and te._zahl(z['wert']) is None:   # GRIFF_MODUS_V1
+                        e = e + '@modus'
                     if isinstance(e, str) and e not in [x['entity'] for x in E]:
                         E.append({'entity': e, 'kontakt': None})
-                        if e.split('.', 1)[0] in ('climate', 'water_heater'):
+                        if e.split('.', 1)[0] in ('climate', 'water_heater') and '@' not in e:
                             self.felder[e] = 'temperature'
             if not E:
                 raise KeinTest('Waermepumpe ohne Griffe')
             return {'art': 'wp', 'entities': E, 'bestaetige': None, 'schritt': None}
+        if sch.get('art') == 'thermostat' and UNVERAENDERT_TEST:   # STROMHEIZUNG_V1: nur die bestehende Soll-Temperatur noch einmal senden, nie an einem ausgeschalteten Thermostat
+            e = sch.get('entity')
+            if not isinstance(e, str) or e.split('.', 1)[0] != 'climate':
+                raise KeinTest('Thermostat ohne climate-Entity')
+            z = self.ha.zustand(e)
+            if (z or {}).get('state') == 'off':
+                raise KeinTest('Thermostat %s ist aus' % e, 'Das Thermostat ist aus \u2013 bitte einschalten und noch einmal versuchen')
+            self.felder[e] = 'temperature'
+            return {'art': 'thermostat', 'entities': [{'entity': e}], 'bestaetige': None, 'schritt': None}
         if sch.get('art') == 'leistung' and LEISTUNG_TEST:   # LEISTUNG_TEST_V1: die kleinste Leistung des Treibers, in der Einheit der Entity, aufs Raster gehoben
             e, V = sch.get('entity'), tg._LsHa(self.ha)
             V.g = g
@@ -621,7 +695,7 @@ class Lauf(object):
         if sch.get('art') == 'fernstart' and FERNSTART_TEST:   # FERNSTART_TEST_V1: nur lesen
             k_ = [k.get('entity') for k in sch.get('kontakte') or [] if isinstance(k, dict)]
             st_ = (sch.get('status') or {}).get('entity') if isinstance(sch.get('status'), dict) else None
-            if len(k_) != 1 or not isinstance(k_[0], str) or k_[0].split('.', 1)[0] not in FERNSTART_KNOPF_DOM or not isinstance(st_, str):
+            if len(k_) != 1 or not isinstance(k_[0], str) or (sch.get('aktion') is None and k_[0].split('.', 1)[0] not in FERNSTART_KNOPF_DOM) or not isinstance(st_, str):
                 raise KeinTest('Fernstart ohne genau einen Start-Knopf oder ohne Status')
             neben = [(x.get('entity'), t_) for x, t_ in [(sch.get('programm'), 'Das Programm'), (sch.get('wecken'), 'Der Schalter zum Einschalten')]   # START_AKTION_V1: nur lesen
                      + [(b_, 'Die Freigabe am Ger\u00e4t') for b_ in sch['status'].get('nur_wenn') or []] if isinstance(x, dict)]
@@ -736,12 +810,16 @@ class Lauf(object):
                 texte.append(tx_r)
             ist0 = {}
             for e in b['entities']:
-                if not isinstance(e['entity'], str) or self._art(e['entity']) not in (('schalter', 'zahl', 'auswahl') if b['art'] in ('profil', 'akku', 'betriebsart', 'wp') else ('schalter', 'zahl')):
+                if not isinstance(e['entity'], str) or self._art(e['entity']) not in (('schalter', 'zahl', 'auswahl') if b['art'] in ('profil', 'akku', 'betriebsart', 'wp', 'thermostat') else ('schalter', 'zahl')):
                     raise KeinTest('Entity %r ist kein Schalter und keine Zahl' % (e['entity'],))
                 try:
                     ist0[e['entity']] = self.lesen(e['entity'])
                 except Exception as x:
+                    if b['art'] == 'akku' and self.spaet(b, e['entity']):   # SPAET_V1: erst nach dem Umschalten da
+                        continue
                     raise KeinTest('Entity nicht lesbar: %s -- tot ist nie "nichts zu sichern"' % rahmen.fehler_text(x, 120), 'Das Ger\u00e4t ist gerade nicht erreichbar')
+            if b['art'] == 'akku':
+                b['entities'] = [e for e in b['entities'] if e['entity'] in ist0]
             if b['bestaetige']:
                 try:
                     self.lesen(b['bestaetige'])
@@ -796,7 +874,7 @@ class Lauf(object):
                 alt[s_] = signal.signal(s_, _sig)
             except ValueError:
                 pass
-        gesichert, rc, befund, zuletzt, alle_ = None, 0, None, {}, {}
+        gesichert, rc, befund, zuletzt, alle_, spaet_ = None, 0, None, {}, {}, []
         t_start = self.uhr()
 
         def schritt(nr, text, ok, klar=None):
@@ -856,7 +934,7 @@ class Lauf(object):
                     if b['art'] == 'profil':   # PROFIL_TEST_V1: kein harmloser Wert an der WP (SG4 an startet eine Sitzung, die Parameter tragen die Heizkurve)
                         schritt(nr, '%s: Profil-Geraet -- nur unveraendert gesendet, kein harmloser Wert' % eid, None)
                         continue
-                    if b['art'] in ('betriebsart', 'wp'):   # UNVERAENDERT_TEST_V1
+                    if b['art'] in ('betriebsart', 'wp', 'thermostat'):   # UNVERAENDERT_TEST_V1
                         schritt(nr, '%s: nur unveraendert gesendet -- ein anderer Wert waere hier nicht harmlos' % eid, None)
                         continue
                     if b['art'] == 'leistung' and w0 != 0:   # LEISTUNG_TEST_V1
@@ -932,22 +1010,64 @@ class Lauf(object):
                             'Start-Knopf vorhanden, das Ger\u00e4t meldet \u201e%s\u201c. Gedr\u00fcckt wird nichts: das w\u00fcrde die Maschine starten' % sa.wert_text(sw_))
                 if b['art'] == 'akku':   # AKKU_TEST_V1: Griff setzen (Reihenfolge der Setzungen), nachlesen, je Entity zurueck (umgekehrt)
                     n_, P_ = b['probe']
+                    KN_ = [k_ for k_, _w in P_ if k_.split('.', 1)[0] in ('button', 'input_button')]   # KNOPF_V1
+                    NA_ = lambda x_: N_.get(x_) if x_ in N_ else '%s: ' % x_
+                    vor_ = self.akku_leistung(n_) if WIRKUNG_TEST else None
                     for j, (eid, w1) in enumerate(P_):
+                        nr = '4.%d' % (j + 1)
+                        A_.los(nr)
+                        if eid in KN_:
+                            self.druecken([eid])
+                            schritt(nr, 'Griff %s: %s gedrueckt' % (n_, eid), True, 'Werte \u00fcbernehmen: gedr\u00fcckt')
+                            continue
                         w1 = te._zahl(w1) if self._art(eid) == 'zahl' else w1
-                        A_.los('4.%d' % (j + 1))
+                        if eid not in ist:   # SPAET_V1
+                            v_ = self.warte_da(eid, SPAET_WARTE_S)
+                            ist[eid] = v_ if v_ is not None else {'wert': None, 'attr': {}}
+                            if v_ is not None and v_['wert'] is not None:   # auch sie gehoert zur Sicherung (Zweitpruefer B4)
+                                gesichert['entities'][eid] = v_['wert']
+                                spaet_.insert(0, eid)
+                                gesichert['spaet'] = list(spaet_)
+                                rahmen.atomar(basis + '_sicherung.json', gesichert)
                         g_, w_, d_ = senden(eid, w1, ist[eid]['attr'])
-                        schritt('4.%d' % (j + 1), 'Griff %s: %s auf %s gesendet, zurueckgelesen %s nach %.1f s' % (n_, eid, w1, w_, d_), g_,
-                                '%sKurz auf \u201e%s\u201c gestellt: %s' % (N_[eid], sa.wert_text(w1), 'angekommen (%s)' % sa.dauer_text(d_) if g_ else 'zeigt %s' % sa.wert_text(w_)))
+                        schritt(nr, 'Griff %s: %s auf %s gesendet, zurueckgelesen %s nach %.1f s' % (n_, eid, w1, w_, d_), g_,
+                                '%sKurz auf \u201e%s\u201c gestellt: %s' % (NA_(eid), sa.wert_text(w1), 'angekommen (%s)' % sa.dauer_text(d_) if g_ else 'zeigt %s' % sa.wert_text(w_)))
                         if not g_:
                             raise Abbruch('Griff %s: %s nicht zurueckgelesen' % (n_, eid))
+                    if WIRKUNG_TEST:   # WIRKUNG_TEST_V1
+                        A_.los('4w')
+                        tut = 'gibt keinen Strom mehr ab' if n_ == 'halten' else 'l\u00e4dt nicht mehr'
+                        if vor_ is None or vor_ < WIRKUNG_AB_W:
+                            schritt('4w', 'Wirkung nicht messbar: Leistung davor %s W' % ('?' if vor_ is None else '%.0f' % vor_), None,
+                                    'Ob der Akku folgt, war nicht zu messen: %s' % ('seine Leistung ist nicht zugeordnet' if vor_ is None else 'er war gerade in Ruhe'))
+                        else:
+                            t0_, w_ = self.uhr(), vor_
+                            while self.uhr() - t0_ < WIRKUNG_WARTE_S:
+                                w_ = self.akku_leistung(n_)
+                                if w_ is not None and w_ < WIRKUNG_AB_W / 2.0:
+                                    break
+                                self.schlaf(3.0)
+                            gut_ = w_ is not None and w_ < WIRKUNG_AB_W / 2.0
+                            schritt('4w', 'Wirkung: davor %.0f W, jetzt %s W nach %.0f s' % (vor_, '?' if w_ is None else '%.0f' % w_, self.uhr() - t0_), gut_,
+                                    'Der Akku %s' % tut if gut_ else 'Die Einstellung steht, aber der Akku folgt nicht (noch %s W) \u2013 unter \u201eKonfigurieren\u201c eine andere Einstellung w\u00e4hlen' % ('?' if w_ is None else '%.0f' % w_))
+                            if not gut_:
+                                raise Abbruch('Griff %s steht, der Akku folgt nicht' % n_)
                     for j, (eid, _w1) in enumerate(reversed(P_)):
+                        nr = '4.%dz' % (j + 1)
+                        A_.los(nr)
+                        if eid in KN_ or ist[eid]['wert'] is None:
+                            schritt(nr, '%s: nichts zurueckzustellen' % eid, None, 'Zur\u00fcckstellen: hier nicht n\u00f6tig')
+                            continue
                         w0 = ist[eid]['wert']
-                        A_.los('4.%dz' % (j + 1))
                         g_, w_, d_ = senden(eid, w0, ist[eid]['attr'])
-                        schritt('4.%dz' % (j + 1), '%s zurueck auf %s, zurueckgelesen %s nach %.1f s' % (eid, w0, w_, d_), g_,
-                                '%sZur\u00fcck auf \u201e%s\u201c: %s' % (N_[eid], sa.wert_text(w0), 'angekommen (%s)' % sa.dauer_text(d_) if g_ else 'zeigt %s' % sa.wert_text(w_)))
+                        schritt(nr, '%s zurueck auf %s, zurueckgelesen %s nach %.1f s' % (eid, w0, w_, d_), g_,
+                                '%sZur\u00fcck auf \u201e%s\u201c: %s' % (NA_(eid), sa.wert_text(w0), 'angekommen (%s)' % sa.dauer_text(d_) if g_ else 'zeigt %s' % sa.wert_text(w_)))
                         if not g_:
                             raise Abbruch('%s nicht zurueck' % eid)
+                        if eid in spaet_:   # steht wieder wie vorher; mit dem Schalter davor ist sie gleich wieder weg
+                            spaet_.remove(eid)
+                            gesichert['entities'].pop(eid)
+                    self.druecken(KN_)
             except (Abbruch, Exception) as x:
                 befund = 'ABBRUCH: %s' % rahmen.fehler_text(x, 160)
                 rc = 1
@@ -956,7 +1076,7 @@ class Lauf(object):
             A_.los('5')
             # 5 zurueckstellen (jede gesicherte Entity, FREMD_TEST_V1 je Entity)
             if gesichert is not None:
-                for eid, w0 in sorted(gesichert['entities'].items()):
+                for eid, w0 in sorted(gesichert['entities'].items(), key=lambda q_: (spaet_.index(q_[0]) if q_[0] in spaet_ else len(spaet_), q_[0])):   # was erst mit dem Umschalten da war, zuerst
                     try:
                         cur = self.lesen(eid)
                     except Exception:
@@ -982,6 +1102,12 @@ class Lauf(object):
                 if rc == 2:
                     say('BEFUND: Zurueckstellen gescheitert -- Rueckweg: python3 -B %s --zurueck %s --ausfuehren; test.json bleibt bis +%d min'
                         % (os.path.abspath(__file__), basis + '_sicherung.json', BIS_MIN))
+            if b['art'] == 'akku' and rc != 0:   # KNOPF_V1: nach dem Abbruch auch die zurueckgestellten Zahlen uebernehmen
+                try:
+                    self.druecken([k_ for k_, _w in b['probe'][1] if k_.split('.', 1)[0] in ('button', 'input_button')])
+                except Exception as x:
+                    say('SCHRITT 5: FEHLER -- Knopf nicht gedrueckt (%s)' % rahmen.fehler_text(x, 80))
+                    rc = 2
             fr_ = befund == 'fremde Aenderung waehrend des Tests' or any(q_.get('nr') == 5 and q_.get('ok') is None for q_ in B['schritte'])   # SCHALT_TEST_V1
             A_.fertig('5', False if rc == 2 else (None if fr_ else True), 'Zur\u00fcckstellen gescheitert \u2013 bitte das Ger\u00e4t von Hand auf den alten Stand stellen' if rc == 2
                       else ('Jemand hat das Ger\u00e4t w\u00e4hrend des Tests verstellt \u2013 dieser Stand bleibt' if fr_ else
@@ -1041,7 +1167,8 @@ def anzeige_plan(b, ist, art):   # SCHALT_TEST_V1: die Schritte in der Reihenfol
         P.append(('2', 'Start-Knopf und Zustand des Ger\u00e4ts lesen'))
     if b['art'] == 'akku':
         G = b['probe'][1]
-        P += [('4.%d' % (j + 1), '%sKurz auf \u201e%s\u201c stellen' % (N.get(e_, ''), sa.wert_text(w_))) for j, (e_, w_) in enumerate(G)]
+        P += [('4.%d' % (j + 1), 'Werte \u00fcbernehmen' if w_ == 'press' else '%sKurz auf \u201e%s\u201c stellen' % (N.get(e_, ''), sa.wert_text(w_))) for j, (e_, w_) in enumerate(G)]
+        P += [('4w', 'Messen, ob der Akku folgt')] if WIRKUNG_TEST else []
         P += [('4.%dz' % (j + 1), '%sZur\u00fcckstellen' % N.get(e_, '')) for j, (e_, _w) in enumerate(reversed(G))]
     return P + [('5', 'Pr\u00fcfen, ob alles wieder wie vorher steht'), ('6', 'Steuerung wieder freigeben, Ergebnis speichern')]
 
@@ -1430,6 +1557,51 @@ def _selbsttest_geraet(chk, tmp):   # TEST_GERAET_V1: drei Testgeraete (Heizkoer
     del ZEILEN[:]
     chk('AKKU_TEST_V1: ohne Griff halten/nicht_laden -> KEIN TEST (rc 1), nichts gesendet', L.test_geraet('hausakku', GB, True, os.path.join(home, 'b')) == 1
         and any('KEIN TEST' in z for z in ZEILEN) and len(h.log) == n0 + 7)
+    # KNOPF_V1, SPAET_V1, WIRKUNG_TEST_V1 (V9): Homevolt (Betriebsart erst nach Local mode da), Sofar (Knopf uebernimmt), die Messung sagt, ob der Akku folgt
+    GH = {'id': 'akku', 'stellweg': 'hausakku', 'schalten': {'art': 'akku', 'griffe': {'halten': [{'entity': 'switch.test_h_lokal', 'wert': 'on'}, {'entity': 'select.test_h_art', 'wert': 'solar'}]}}}
+    GS = {'id': 'akku', 'stellweg': 'hausakku', 'schalten': {'art': 'akku', 'griffe': {'halten': [
+        {'entity': 'number.test_s_min', 'wert': 0}, {'entity': 'button.test_s_update', 'wert': 'press'}, {'entity': 'select.test_s_art', 'wert': 'passiv'}]}}}
+    for nam, G_, folgt, leer, soll_rc in (('spaet', GH, True, False, 0), ('knopf', GS, True, False, 0), ('folgt nicht', GH, False, False, 1), ('ruht', GH, False, True, 0)):
+        h, L, home = welt()
+        h.setze('switch.test_h_lokal', 'off')
+        h.setze('select.test_h_art', 'idle')
+        h.setze('number.test_s_min', '-5000.0', min=-9000, max=9000, step=1)
+        h.setze('button.test_s_update', 'unknown')
+        h.setze('select.test_s_art', 'selbst')
+        L.app.zustand = lambda: {'geraete': {'hausakku': {'scharf': False}}}
+        am0, z0_ = L.anlage_mod, h.zustand
+
+        class _AM(object):
+            def __getattr__(self, n_, am0=am0):
+                return getattr(am0, n_)
+
+            def ent(self, r_, am0=am0):
+                return 'sensor.test_leistung' if r_ in ('akku.entlade_w', 'akku.lade_w') else am0.ent(r_)
+        L.anlage_mod = _AM()
+
+        def _zust(eid, h=h, z0_=z0_, folgt=folgt, leer=leer):
+            if eid == 'sensor.test_leistung':
+                gestellt = h.z['select.test_h_art']['state'] == 'solar' or h.z['select.test_s_art']['state'] == 'passiv'
+                return {'state': '40' if leer or (folgt and gestellt) else '1.8', 'attributes': {'unit_of_measurement': 'W' if leer or (folgt and gestellt) else 'kW'}}
+            z_ = z0_(eid)
+            return dict(z_, state='unavailable') if eid == 'select.test_h_art' and h.z['switch.test_h_lokal']['state'] != 'on' else z_
+        h.zustand = _zust
+        n0 = len(h.log)
+        del ZEILEN[:]
+        rc = L.test_geraet('hausakku', G_, True, os.path.join(home, 'b'))
+        sq = [(json.loads(x[3])['entity_id'].split('.')[0], x[2], json.loads(x[3]).get('option', json.loads(x[3]).get('value'))) for x in h.log[n0:]]
+        zu = {'spaet': [('switch', 'turn_off', None), ('switch', 'turn_on', None), ('select', 'select_option', 'solar'), ('select', 'select_option', 'idle'), ('switch', 'turn_off', None)],
+              'knopf': [('number', 'set_value', -5000.0), ('select', 'select_option', 'selbst'), ('number', 'set_value', 0), ('button', 'press', None), ('select', 'select_option', 'passiv'),
+                        ('select', 'select_option', 'selbst'), ('number', 'set_value', -5000.0), ('button', 'press', None)]}.get(nam, sq)
+        t4 = ' '.join(z_ for z_ in ZEILEN if 'SCHRITT 4w' in z_)
+        chk('AKKU_TEST %s: rc %s, Reihenfolge, alles zurueck (%s | %s)' % (nam, rc, sq, t4[:90]), rc == soll_rc and sq == zu and h.z['switch.test_h_lokal']['state'] == 'off' and h.z['select.test_h_art']['state'] == 'idle'
+            and h.z['select.test_s_art']['state'] == 'selbst' and float(h.z['number.test_s_min']['state']) == -5000.0
+            and {'spaet': ': ok', 'knopf': ': ok', 'folgt nicht': 'FEHLER', 'ruht': 'uebersprungen'}[nam] in t4)
+        if nam == 'folgt nicht':   # Rueckweg aus der Datei: was mit seinem Schalter schon wieder weg ist, haelt die anderen nicht auf
+            h.setze('number.test_s_min', '7', min=-9000, max=9000, step=1)
+            rc = L.zurueck_aus_geraet({'gesichert_am': rahmen.iso(dt.datetime.fromtimestamp(L.uhr(), dt.timezone.utc)), 'spaet': ['select.test_h_art'],
+                                       'entities': {'number.test_s_min': '-5000.0', 'select.test_h_art': 'idle', 'switch.test_h_lokal': 'off'}}, True)
+            chk('AKKU_TEST Rueckweg aus der Datei: die spaete Einstellung ist weg, der Rest geht zurueck (rc %s)' % rc, rc == 0 and float(h.z['number.test_s_min']['state']) == -5000.0)
     # FERNSTART_TEST_V1 (V7): Start-Knopf nur lesend -- bestanden ohne einen einzigen Dienst; Knopf fehlt oder Status unlesbar -> KEIN TEST
     h, L, home = welt()
     h.setze('button.test_fs_start', 'unavailable')
@@ -1794,6 +1966,11 @@ def _selbsttest_unveraendert(chk, welt, bericht):   # UNVERAENDERT_TEST_V1, LEIS
         and [x[1] for x in log[1:]] == ['set_value', 'turn_off'] and float(log[1][2]['value']) == 35.0)
     rc, log, be, zl, h = lauf('sg_ready', W, lambda h: wset(h, temperature=None))
     chk('UNVERAENDERT_TEST_V1: ohne Solltemperatur -> KEIN TEST mit Grund', rc == 1 and not log and any('keine Solltemperatur' in z for z in zl))
+    TH = {'id': 'th', 'stellweg': 'ding_th', 'schalten': {'art': 'thermostat', 'entity': 'climate.t_th', 'normal': 'frei', 'profil': None}, 'waerme': {'bauart': 'raum', 'kw': 2, 'plus_k': 1.5}}
+    rc, log, be, zl, h = lauf('ding_th', TH, lambda h: h.setze('climate.t_th', 'heat', temperature=20.5, min_temp=5, max_temp=30))
+    chk('STROMHEIZUNG_V1: Thermostat -> bestanden, genau einmal die bestehende Soll-Temperatur (%s)' % (log,), rc == 0 and be['ergebnis'] == 'bestanden' and len(log) == 1 and log[0][1] == 'set_temperature' and log[0][2]['temperature'] == 20.5)
+    rc, log, be, zl, h = lauf('ding_th', TH, lambda h: h.setze('climate.t_th', 'off', temperature=20.5, min_temp=5, max_temp=30))
+    chk('STROMHEIZUNG_V1: Thermostat aus -> KEIN TEST, nichts gesendet', rc == 1 and not log and any('KEIN TEST' in z for z in zl))
     H = {'id': 'hz', 'stellweg': 'ding_hz', 'leistung': {'art': 'stufenlos', 'w': 6000}, 'schalten': {'art': 'leistung', 'entity': 'number.t_hz', 'normal': 'aus', 'einheit': None, 'min_w': 0, 'schritt_w': 50}}
     rc, log, be, zl, h = lauf('ding_hz', H, lambda h: h.setze('number.t_hz', '0', min=0, max=6000, step=100, unit_of_measurement='W'))
     chk('LEISTUNG_TEST_V1: von 0 -> unveraendert 0, kleinste Leistung aufs Raster (100 W), zurueck auf 0 (%s)' % (log,),
@@ -1809,7 +1986,8 @@ def _selbsttest_unveraendert(chk, welt, bericht):   # UNVERAENDERT_TEST_V1, LEIS
 
 
 MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot machen
-    ("                    if b['art'] in ('betriebsart', 'wp'):   # UNVERAENDERT_TEST_V1", "                    if False:   # UNVERAENDERT_TEST_V1", 'UNVERAENDERT_TEST_V1: an der Waermepumpe nie ein anderer Wert'),
+    ("            if (z or {}).get('state') == 'off':\n                raise KeinTest('Thermostat", "            if False:\n                raise KeinTest('Thermostat", 'STROMHEIZUNG_V1: ausgeschaltetes Thermostat nie anfassen'),
+    ("                    if b['art'] in ('betriebsart', 'wp', 'thermostat'):   # UNVERAENDERT_TEST_V1", "                    if False:   # UNVERAENDERT_TEST_V1", 'UNVERAENDERT_TEST_V1: an der Waermepumpe nie ein anderer Wert'),
     ("                    if b['art'] == 'leistung' and w0 != 0:", "                    if False:", 'LEISTUNG_TEST_V1: im Lauf nur unveraendert'),
     ("round(math.ceil(w / st - 1e-9) * st, 4) if st", "round(w, 4) if st", 'LEISTUNG_TEST_V1: kleinste Leistung aufs Raster'),
     ("                raise IOError('%s nennt keine Solltemperatur (steht auf %s)' % (eid, st))", "                w = 20.0", 'UNVERAENDERT_TEST_V1: ohne Solltemperatur kein Test'),
@@ -1819,6 +1997,11 @@ MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot mach
     ("        A_.plan(anzeige_plan(b, ist0, self._art))\n", "", 'SCHALT_TEST_V1: der Plan steht vorher da'),
     ("    return sa.Anzeige(stumm=not (APP_MOTOR and os.environ.get('ES_MOTOR_URL') and '--ausfuehren' in argv))", "    return sa.Anzeige()", 'SCHALT_TEST_V1: am Rechner stumm'),
     ("                    for j, (eid, _w1) in enumerate(reversed(P_)):", "                    for j, (eid, _w1) in enumerate([]):", 'AKKU_TEST_V1: nach dem Griff umgekehrt zurueck'),
+    ("                            if not gut_:\n", "                            if False:\n", 'WIRKUNG_TEST_V1: folgt der Akku nicht, ist der Test nicht bestanden'),
+    ("                    if b['art'] == 'akku' and self.spaet(b, e['entity']):", "                    if False:", 'SPAET_V1: erst nach dem Umschalten da'),
+    ("                                gesichert['entities'][eid] = v_['wert']\n", "", 'SPAET_V1: was erst mit dem Umschalten da ist, geht nach einem Abbruch zurueck'),
+    ("                if eid in (s.get('spaet') or ()):   # mit", "                if False:   # mit", 'SPAET_V1: Rueckweg aus der Datei haengt an der verschwundenen Einstellung'),
+    ("                    self.druecken(KN_)\n", "                    pass\n", 'KNOPF_V1: nach dem Zurueckstellen druecken'),
     ("AKKU_PROBE = ('halten', 'nicht_laden')", "AKKU_PROBE = ('nicht_laden',)", 'AKKU_TEST_V1: Probe halten zuerst'),
     ("                    if b['art'] == 'akku':   # AKKU_TEST_V1: der harmlose Schritt ist der Griff (unten), nicht je Entity\n                        continue", "                    if False:\n                        continue", 'AKKU_TEST_V1: kein harmloser Wert je Entity'),
     ("        return (getattr(self, 'heim_treiber', None) if APP_MOTOR else None) or self.home\n", "        return self.home\n", 'APP_MOTOR_V1: test.json im Heim des Treibers'),
@@ -1902,7 +2085,7 @@ def _selbsttest_anzeige(chk, welt, GA, GF):   # SCHALT_TEST_V1: was die Oberflae
     GW_ = {'id': 'ba', 'stellweg': 'ding_ba', 'schalten': {'art': 'betriebsart', 'entity': 'select.test_a_modus', 'normal': 'auto', 'stufen': [{'id': 'wp', 'wert': 'hold'}]}}
     GP_ = {'id': 'wph', 'stellweg': 'sg_ready', 'schalten': {'art': 'wp', 'normal': 'frei', 'griffe': {'anheben': [{'entity': 'number.test_a_ent', 'plus': 2}, {'entity': 'select.test_a_modus', 'wert': 'hold'}]}}}
     GL_ = {'id': 'hz', 'stellweg': 'ding_hz', 'leistung': {'art': 'stufenlos', 'w': 6000}, 'schalten': {'art': 'leistung', 'entity': 'number.test_a_hz', 'normal': 'aus', 'einheit': 'W'}}
-    for sw, g, n in (('ding_ba', GW_, 6), ('sg_ready', GP_, 7), ('ding_hz', GL_, 8), ('ding_bad_hk', None, 10), ('ding_luefter', None, 8), ('heizkurve', None, 13), ('sg_ready', None, 9), ('hausakku', GA, 12), ('ding_fs', GF, 6)):
+    for sw, g, n in (('ding_ba', GW_, 6), ('sg_ready', GP_, 7), ('ding_hz', GL_, 8), ('ding_bad_hk', None, 10), ('ding_luefter', None, 8), ('heizkurve', None, 13), ('sg_ready', None, 9), ('hausakku', GA, 13), ('ding_fs', GF, 6)):
         rc, E, V = fahre(sw, g)
         chk('SCHALT_TEST_V1 %s: bestanden, %d Schritte, jeder fertig, keiner blieb offen (%s)' % (sw, n, [e['stand'] for e in E]),
             rc == 0 and len(E) == n and all(e['stand'] in ('ok', 'uebersprungen') for e in E) and all(e['text'] and len(e['text']) <= sa.TEXT_MAX for e in E))

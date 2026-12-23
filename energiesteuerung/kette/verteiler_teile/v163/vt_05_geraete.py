@@ -181,7 +181,7 @@ def ger_kosten(out, i0, kwh, eta, floor_kwh, budget0, spur=None):
         r = float(e)
         x = min(r, max(0.0, R['export'][i]))
         if x > 0:
-            pv += x; eur += x * P['einspeisung_eur']; r -= x
+            pv += x; eur += einsp_entgang(out.get('einsp'), i, R['export'][i], x); r -= x   # EINSPEISE_WERT_V1
         if r > 1e-9 and netz_haus(R, i) <= 1e-9 and budget > 1e-9:
             y = min(r, budget)
             akku += y; budget -= y; eur += y * akku_satz; r -= y
@@ -931,13 +931,13 @@ def geraete(ha, E, out, jetzt, intent=None, profil_pfad=PROFIL_PFAD, out_sauna=N
         # ist der Rest der Plan selbst, das Ergebnis also V3-gleich (Selbsttest).
         R0 = out['R']
         rest = {'R': {'export': list(R0['export']), 'netz': list(R0['netz']), 'soc': list(R0['soc']),
-                      'ohm': list(R0.get('ohm') or [0.0] * len(q))}, 'preis': out['preis']}   # V24: + Heizstab (netzfrei-Rechnung)
+                      'ohm': list(R0.get('ohm') or [0.0] * len(q))}, 'preis': out['preis'], 'einsp': out.get('einsp')}   # V24: + Heizstab (netzfrei-Rechnung)
         if out_sauna is None or out_sauna is out:   # V26: die Sauna-Abende ohne die Erwartung der Sauna (haus_anzeige)
             rest_s = rest
         else:
             R1 = out_sauna['R']
             rest_s = {'R': {'export': list(R1['export']), 'netz': list(R1['netz']), 'soc': list(R1['soc']),
-                            'ohm': list(R1.get('ohm') or [0.0] * len(q))}, 'preis': out_sauna['preis']}
+                            'ohm': list(R1.get('ohm') or [0.0] * len(q))}, 'preis': out_sauna['preis'], 'einsp': out_sauna.get('einsp')}
         ql = list(q)
         if GER_LANG:   # GER_LANG_V1 (V91): export/soc/ohm laenger als der Plan; netz bleibt Plan-Laenge (nur ger_kosten liest es, im Fenster)
             for rr in ((rest, rest_s) if rest_s is not rest else (rest,)):
