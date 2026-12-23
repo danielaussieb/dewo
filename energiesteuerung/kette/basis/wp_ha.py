@@ -64,6 +64,7 @@ WOERTER_T = ('frei', 'gern', 'aus', 'normal', 'vorladen')   # nur vorladen hebt 
 HEIZT_T = ('heat', 'auto', 'heat_cool')   # Betriebsarten, in denen eine hoehere Soll-Temperatur mehr heizt
 ZUSAETZE = ['schwelle_w', 'netz_erlaubt', 'stopp_akku_zuerst', 'gilt_bis', 'anhebung', 'leistung_w', 'leistung_min_w', 'leistung_max_w', 'leistung_akku_w']
 AUSKUNFT = ['startschranke_c', 'akku_untergrenze_pct']
+AM_GERAET_AUS = 'steht auf aus, das war nicht die App -- die App schaltet nicht wieder ein'   # GERAET_AUS_V1 (Klartext: basis/geraet_satz.py)
 SCHUTZ = ('stopp_bei_netzbezug', 'mindestlauf', 'totmann_schalter')
 DOMAINS = dict(ak.DOMAINS, climate='zahl', water_heater='zahl')   # GRIFF_SOLL_V1: Soll-Temperatur als Zahl
 STOPP_NETZ_W = 100.0          # wie TREIBER_HA_V3
@@ -328,6 +329,13 @@ def _hhmm(t):
 
 
 # ---------------- das Geraet ----------------
+def angehalten_absicht(t, w):
+    """WP_STEHT_V1: die Absicht einer angehaltenen Waermepumpe, eine Zeile je Viertel wie im Plan"""
+    ab = t.replace(minute=t.minute - t.minute % 15, second=0, microsecond=0)
+    return {'fassung': rahmen.ABSICHT_FASSUNG, 'stand': rahmen.iso(t), 'status': 'OK', 'plan_status': 'OK', 'stellwege': {STELLWEG: {'platz': 'waermepumpe', 'status': 'OK', 'zeilen': [
+        {'ab': rahmen.iso(ab), 'bis': rahmen.iso(ab + dt.timedelta(minutes=15)), 'wort': 'gesperrt', 'zusatz': {}, 'grund': {'text': w['grund']}}]}}}
+
+
 def _teil_klasse():
     from basis import treiber_geraet as tg
     Basis = ak._teil_klasse() if not ak._KLASSE else ak._KLASSE[0]
@@ -612,8 +620,29 @@ def _teil_klasse():
             self._ablage_sync()
             return r
 
+        def sperre_steht(self, basis, stellt_hier):
+            """haelt die App die Waermepumpe gerade gesperrt? Jede Setzung von sperren steht am Geraet, mindestens eine davon von uns -- auch solange ein Start wartet, die Hand pausiert oder
+            ein Lauf misslingt. Leser: motor/waechter.py (WAERME_FEHLT_V1). Wirft nie."""
+            try:
+                Z = soll_werte(self.G, 'sperren', self._werte, basis)[0]
+                return all(_gleich(ak.ist_wert(self._werte, e), x) for e, x in Z.items()) and bool(set(Z) & set(stellt_hier or {}))
+            except Exception:
+                return False
+
+        def am_geraet_aus(self, stellt_hier):
+            """GERAET_AUS_V1 (P1-B33): hat jemand anders die Waermepumpe am Geraet ausgeschaltet? Jede Setzung von sperren steht, keine davon ist von uns. Nur mit festen
+            Werten (eine um 5 Grad tiefere Soll-Temperatur ist kein Aus) und nur, wo die App sie nicht selbst mit anheben wieder einschaltet. Wirft nie."""
+            try:
+                L = self.G.get('sperren') or []
+                Z = dict((ak.schluessel(s), s['wert']) for s in L if 'wert' in s and not (domain_art(ak.schluessel(s)) == 'zahl'))
+                if not L or len(Z) != len(L) or set(Z) & set(ak.schluessel(s) for s in self.G.get('anheben') or []):
+                    return False
+                return all(_gleich(ak.ist_wert(self._werte, e), x) for e, x in Z.items()) and not set(Z) & set(stellt_hier or {})
+            except Exception:
+                return False
+
         def pruefe(self, wort, zusatz):
-            """ABGELEHNT (nichts geschrieben) nur, wo das harmlos ist: ein Start, der wartet (Grundwert steht), und der Mindestlauf eines
+            """ABGELEHNT (nichts geschrieben) nur, wo das harmlos ist: ein Start, der wartet (es steht der Grundwert, nach einer Sperre der Sperrwert: so laeuft sie nicht mit Netzstrom an), und der Mindestlauf eines
             angehobenen Laufs. Was einen stehenden angehobenen Lauf nicht mehr traegt (Waechter weg, Zusatz kaputt, nicht stellbar), lehnt hier
             nicht ab -- entscheiden stellt dann die Grundwerte (FREI_NEIN_V1: nie bleibt eine Anhebung stehen, weil eine Pruefung nein sagt)."""
             if self.G_fehler:
@@ -687,6 +716,12 @@ def _teil_klasse():
             ok, g = wp_waechter(os.path.dirname(self.ablage) if getattr(self, 'ablage', None) else None, self.uhr(), any(ak.ist_modus(k) for k in ak.entities(self.G)))
             return None if ok else 'Waermepumpe nur mit dem Waechter in Home Assistant: %s' % g
 
+        def vorrang(self, a, ga, t):
+            """WP_STEHT_V1: hat ein Mensch die Waermepumpe angehalten, gilt gesperrt -- gleich im naechsten Lauf und auch, wo der Plan sie nie sperrt (ohne Puffer, Ziel
+            grundbedarf) oder gerade keiner da ist. Ohne Griff sperren bleibt es beim Grundwert; dann bietet der Motor das Anhalten nicht an (motor.py _wp_haelt)."""
+            w = rahmen.wp_anhalten_lesen()
+            return (a, ga) if w is None else (angehalten_absicht(t, w), w['grund'])
+
         def schutz(self):
             return {'stopp_bei_netzbezug': self._schutz_netz, 'mindestlauf': self._schutz_mindestlauf, 'totmann_schalter': self._schutz_totmann}
 
@@ -741,7 +776,8 @@ def _teil_klasse():
                 else:
                     grund = grund_wert = 'gesperrt ohne Griff sperren -- Grundwerte (die Waermepumpe regelt selbst)'
             else:
-                grund = 'Normalzustand (%s)' % ((soll or {}).get('quelle') or 'ohne Absicht')
+                q_ = (soll or {}).get('quelle') or 'ohne Absicht'
+                grund = q_ if q_.startswith('Normalzustand') else 'Normalzustand (%s)' % q_   # P1-C18: nie 'Normalzustand (Normalzustand)'
             schutz = None
             if self._motor:
                 schutz = '%s -- nur der Normalzustand' % self._motor
@@ -968,12 +1004,15 @@ def lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None
     if motor_aus:
         sw['nicht_scharf'] = 'Motor: %s' % motor_aus
     a, _ga = rahmen.absicht_lesen(ap, t)
+    if not th:
+        a, _ga = dev.vorrang(a, _ga, t)   # WP_STEHT_V1
     zl = rahmen.soll_aus_absicht(a, name, t)[0] if a is not None else None
     dev._zeile = zl.get('ab') if zl else None
-    dev.fehlt_normal = th   # THERMOSTAT_V1: fehlt es im Plan, gilt der Grundwert
+    dev.fehlt_normal = True   # THERMOSTAT_V1, FEHLT_FREI_V1 (Zweitpruefer 3 C1): fehlt es im Plan, gilt der Grundwert -- sonst bliebe die Waermepumpe gesperrt oder angehoben
     dev.umfeld = {}
     dev.uebernahme = tg._darf_vorab(name, scharf, sw, d, anlage_mod, sw)
     dev._ohne_absicht = zl is None
+    vor_ = rahmen.json_lesen(os.path.join(d, 'kanal.json'))[0] if not th else None   # GERAET_AUS_V1: seit wann
     erg = rahmen.lauf(name, dev, scharf, sw, dev.schutz(), ordner, ap, t, None, anlage_mod)
     try:
         erg = dev.nachsorge(name, erg, d, ordner, rueckzug)
@@ -983,11 +1022,20 @@ def lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None
     try:   # die Felder, die fuer die Waermepumpe anders heissen (art, kann) -- derselbe Kanal, einmal neu geschrieben
         erg['art'] = art
         erg['fassung_wp'] = FASSUNG
+        if not th:   # WAERME_FEHLT_V1
+            erg['sperre_steht'] = dev.sperre_steht(erg.get('basis'), erg.get('stellt_hier'))
+            if erg['sperre_steht'] is True:   # WORT_WAHR_V1: das Wort der Anzeige -- aus der Stufe (Zahl der Griffe) wuerde 'laeuft'
+                erg['wort'] = 'gesperrt'
+            aus_ = dev.am_geraet_aus(erg.get('stellt_hier'))   # GERAET_AUS_V1: Leser Anzeige (motor, gesicht) und motor/waechter.py
+            alt_ = vor_.get('am_geraet_aus') if isinstance(vor_, dict) else None
+            erg['am_geraet_aus'] = (alt_ if isinstance(alt_, str) and alt_ else rahmen.iso(t)) if aus_ else None
+            if aus_:
+                erg['wort'], erg['grund'] = 'aus', AM_GERAET_AUS
         erg.pop('fassung_akku', None)
         erg['kann'] = [n for n in GRIFFE if n in dev.G]
         st_ = str(erg.get('status'))
         if th and dev._E is None and st_.startswith(('PAUSE', 'ABGELEHNT')):   # THERMOSTAT_V1: der Grund fuer die Bewohner
-            erg['grund'] = 'Soll-Temperatur von Hand verstellt -- die App wartet' if st_.startswith('PAUSE') else 'Anheben wartet -- eigene Soll-Temperatur'
+            erg['grund'] = ('Soll-Temperatur verstellt, waehrend die App aus war -- die App wartet' if erg.get('weg_min') else 'Soll-Temperatur von Hand verstellt -- die App wartet') if st_.startswith('PAUSE') else 'Anheben wartet -- eigene Soll-Temperatur'
         rahmen._kanal(d, erg)
     except Exception as e:
         erg.setdefault('meldungen', []).append('Kanal WP: %s' % rahmen.fehler_text(e, 100))
@@ -1065,6 +1113,131 @@ def _absicht(pfad, t, wort, zusatz=None):
          'status': 'OK', 'plan_status': 'OK', 'stellwege': {'sg_ready': {'platz': 'waermepumpe', 'status': 'OK', 'zeilen': [z],
                                                                           'zusatz': {'startschranke_c': 30.0}}}}
     rahmen.atomar(pfad, a)
+
+
+class Probelauf(object):
+    """der echte Treiber an der HA-Attrappe, Minute fuer Minute, mit seiner echten kanal.json: fuer den Selbsttest hier und den der Leser (motor/waechter.py)"""
+
+    def __init__(self, ordner, geraet=None, netz_w=500):
+        from basis import treiber_geraet as tg
+        self.o, self.g, self.h, self.an, self.tg = ordner, geraet or _geraet(), _welt(1798714860.0), _Anlage(), tg
+        self.mo, self.tr = os.path.join(ordner, 'motor'), os.path.join(ordner, 'treiber')
+        os.makedirs(os.path.join(self.mo, 'lauf')); os.makedirs(os.path.join(self.tr, 'sg_ready'))
+        open(os.path.join(self.tr, 'sg_ready', rahmen.MARKER), 'w').close()
+        self.h.setze('sensor.t_netz', netz_w, unit_of_measurement='W')
+
+    def minuten(self, n, wort, zusatz=None, schutz=True, plan=True):
+        """n Laeufe im Abstand einer Minute -> der Kanal, wie er nach dem letzten auf der Platte steht"""
+        alt, env = (self.tg.motor_scharf_grund, self.tg.motor_sofort), os.environ.get(rahmen.MOTOR_ORDNER_ENV)
+        self.tg.motor_scharf_grund, self.tg.motor_sofort = (lambda n_, wp=False: None), (lambda n_, wp=False: False)
+        os.environ[rahmen.MOTOR_ORDNER_ENV] = self.mo
+        try:
+            for _ in range(n):
+                self.h.t += 60
+                t = dt.datetime.fromtimestamp(self.h.t, dt.timezone.utc).astimezone()
+                rahmen.atomar(os.path.join(self.mo, 'lauf', 'zustand.json'), {'laeuft': True, 'um': rahmen.iso(t)})
+                wj = os.path.join(self.tr, 'waechter.json')
+                if schutz:
+                    rahmen.atomar(wj, {'fassung': 'WAERME_WAECHTER_V1', 'stand': rahmen.iso(t), 'wp': WAECHTER_WP, 'modus': WAECHTER_MODUS})
+                elif os.path.exists(wj):
+                    os.remove(wj)
+                ap = os.path.join(self.o, 'absicht.json')
+                if plan:
+                    _absicht(ap, self.h.t, wort, zusatz)
+                lauf(self.g, self.h, True, self.tr, ap, t, self.an, teil=WpHaTeil(self.h, self.g, 'sg_ready', uhr=self.h.uhr, schlaf=self.h.schlaf, mono=self.h.uhr, motor_ordner=self.mo))
+        finally:
+            self.tg.motor_scharf_grund, self.tg.motor_sofort = alt
+            os.environ.pop(rahmen.MOTOR_ORDNER_ENV, None)
+            if env is not None:
+                os.environ[rahmen.MOTOR_ORDNER_ENV] = env
+        return rahmen.json_lesen(os.path.join(self.tr, 'sg_ready', 'kanal.json'))[0]
+
+
+def _selbsttest_sperre(chk):   # WAERME_FEHLT_V1: das Feld sperre_steht im Kanal, an jedem Zustand des echten Treibers
+    import copy
+    import shutil
+    T = tempfile.mkdtemp()
+    try:
+        neu = lambda name, **k: Probelauf(os.path.join(T, name), **k)
+        steht = lambda k: (k or {}).get('sperre_steht')
+        p = neu('a')
+        chk('SPERRE: geschrieben, nach 1 min, nach 20 min', [steht(p.minuten(n, 'gesperrt')) for n in (1, 1, 20)] == [True] * 3 and p.h.z['select.t_modus']['state'] == 'standby')
+        k = p.minuten(1, 'gesperrt')
+        chk('WORT_WAHR_V1: gesperrt heisst in der Anzeige gesperrt, nicht laeuft (%s, Stufe %s)' % (k.get('wort'), k.get('stufe')), k.get('wort') == 'gesperrt' and k.get('stufe') == 1)
+        k = p.minuten(1, 'frei', {'netz_erlaubt': False})
+        chk('SPERRE: der Plan gibt frei, aber der Start wartet auf Sonne: der Sperrwert steht noch, und das steht da (%s)' % k['status'][:60], steht(k) is True and p.h.z['select.t_modus']['state'] == 'standby')
+        k = p.minuten(3, 'frei', {'netz_erlaubt': True})
+        chk('SPERRE: frei mit Netz -> nein', steht(k) is False and 'wort' not in k and p.h.z['select.t_modus']['state'] == 'auto')
+        p.h.setze('sensor.t_netz', -800, unit_of_measurement='W'); k = p.minuten(1, 'gesperrt')
+        chk('SPERRE: der Mindestlauf haelt sie an -> nein (%s)' % k['status'][:40], steht(k) is False)
+        p.minuten(45, 'gesperrt'); k = p.minuten(1, 'gesperrt', schutz=False)
+        chk('SPERRE: ohne Schutz in Home Assistant stellt er den Grundwert -> nein, auch wenn das Wort der Zeile gesperrt bleibt', steht(k) is False and (k.get('absicht_soll') or {}).get('wort') == 'gesperrt' and p.h.z['select.t_modus']['state'] == 'auto')
+        p.minuten(3, 'gesperrt'); p.h.setze('select.t_modus', 'auto', options=['auto', 'standby']); k = p.minuten(1, 'gesperrt')
+        chk('SPERRE: der Mensch schaltet sie wieder ein -> nein (%s)' % k['status'][:40], steht(k) is False)
+        p = neu('b'); p.h.setze('select.t_modus', 'standby', options=['auto', 'standby'])
+        chk('SPERRE: der Mensch hat sie selbst auf Bereitschaft gestellt: nicht die App', steht(p.minuten(20, 'gesperrt')) is False)
+        # GERAET_AUS_V1 (P1-B33)
+        aus = lambda k: (k.get('am_geraet_aus'), k.get('wort'))
+        q = neu('aus1'); k0 = q.minuten(40, 'frei', {'netz_erlaubt': True}); q.h.setze('select.t_modus', 'standby', options=['auto', 'standby'])
+        k1 = q.minuten(1, 'frei', {'netz_erlaubt': True}); k2 = q.minuten(59, 'frei', {'netz_erlaubt': True})
+        chk('AUS: am Geraet ausgeschaltet, der Plan will sie: aus statt laeuft, seit der ersten Minute, nicht wieder eingeschaltet (%s, %s)' % (aus(k1), aus(k2)),
+            aus(k0) == (None, None) and k1.get('stufe') == 1 and aus(k1) == aus(k2) == (k1['stand'], 'aus') and k2['grund'] == AM_GERAET_AUS and q.h.z['select.t_modus']['state'] == 'standby')
+        q.h.setze('select.t_modus', 'auto', options=['auto', 'standby']); k = q.minuten(1, 'frei', {'netz_erlaubt': True})
+        chk('AUS: wieder ein -> weg (%s)' % (aus(k),), aus(k) == (None, None))
+        q.h.z['select.t_modus']['state'] = 'unavailable'
+        chk('AUS: nicht lesbar -> nein', aus(q.minuten(1, 'frei', {'netz_erlaubt': True}))[0] is None)
+        q = neu('ruhe'); k = q.minuten(3, 'frei', plan=False)
+        chk('GRUND: ohne Plan steht der Normalzustand nur einmal da (%s)' % k.get('grund'), str(k.get('grund')).count('Normalzustand') == 1)
+        q = neu('aus2'); k = q.minuten(5, 'gesperrt')
+        chk('AUS: unsere Sperre ist kein Aus am Geraet (%s)' % (aus(k),), aus(k) == (None, 'gesperrt'))
+        ga = copy.deepcopy(_geraet()); ga['schalten']['griffe']['sperren'] = [{'entity': 'climate.t_wp', 'plus': -5}]
+        q = neu('aus3', geraet=ga); q.h.setze('climate.t_wp', 'heat', temperature=10, min_temp=10, max_temp=30, target_temp_step=0.5, current_temperature=20.5)
+        chk('AUS: tief gestellt ist nicht aus', aus(q.minuten(3, 'normal'))[0] is None)
+        ga['schalten']['griffe']['sperren'] = [{'entity': 'select.t_modus', 'wert': 'standby'}, {'entity': 'switch.t_haupt', 'wert': 'off'}]
+        q = neu('aus4', geraet=ga); q.h.setze('switch.t_haupt', 'on'); q.h.setze('select.t_modus', 'standby', options=['auto', 'standby'])
+        chk('AUS: nur eine von zwei Stellungen -> nein', aus(q.minuten(3, 'normal'))[0] is None)
+        ga['schalten']['griffe'] = {'anheben': [{'entity': 'switch.t_haupt', 'wert': 'on'}], 'sperren': [{'entity': 'switch.t_haupt', 'wert': 'off'}]}
+        q = neu('aus5', geraet=ga); q.h.setze('switch.t_haupt', 'off')
+        chk('AUS: ein Schalter, den die App zum Laufen einschaltet: aus ist sein Normalzustand', aus(q.minuten(3, 'normal'))[0] is None)
+        p = neu('c', geraet=_geraet(False), netz_w=-3000); k = [p.minuten(3, 'gesperrt'), p.minuten(3, 'frei', {'netz_erlaubt': True})]
+        chk('SPERRE: ohne Griff sperren -> nein, auch nicht, wenn sie anhebt (%s)' % k[1]['stellt_hier'], [steht(x) for x in k] == [False, False] and bool(k[1]['stellt_hier']))
+        g = copy.deepcopy(_geraet()); g['schalten']['griffe']['sperren'] = [{'entity': 'climate.t_wp', 'plus': -5}]
+        p = neu('d', geraet=g); chk('SPERRE: abgesenkt um 5 Grad', steht(p.minuten(3, 'gesperrt')) is True and p.h.z['climate.t_wp']['attributes']['temperature'] == 16)
+        g['schalten']['griffe']['sperren'].append({'entity': 'select.t_modus', 'wert': 'standby'}); p = neu('e', geraet=g); p.minuten(3, 'gesperrt')
+        p.h.setze('climate.t_wp', 'heat', temperature=21, min_temp=10, max_temp=30, target_temp_step=0.5, current_temperature=20.5)
+        chk('SPERRE: steht nur eine von zwei Setzungen, heizt sie noch', steht(p.minuten(1, 'gesperrt')) is False)
+        p = neu('h', geraet=g); p.h.setze('select.t_modus', 'standby', options=['auto', 'standby'])
+        chk('SPERRE: eine der zwei Setzungen stand schon, die andere stellte die App', steht(p.minuten(3, 'gesperrt')) is True and p.h.z['climate.t_wp']['attributes']['temperature'] == 16)
+        p = neu('f'); p.minuten(3, 'gesperrt'); p.h.z['select.t_modus']['state'] = 'unavailable'
+        chk('SPERRE: am Geraet nicht lesbar -> nein', steht(p.minuten(1, 'gesperrt')) is False)
+        p = neu('i'); p.minuten(3, 'gesperrt')
+
+        def wirft(*_a, **_k):
+            raise IOError('HTTP 500')
+        p.h.dienst = wirft; k = p.minuten(1, 'frei', {'netz_erlaubt': True})
+        chk('SPERRE: die Freigabe kommt am Geraet nicht an, die Sperre steht noch (%s)' % k['status'][:50], k['status'].startswith('FEHLER') and steht(k) is True)
+        def halt(q, n, wort='normal', datei=True, **k):   # WP_STEHT_V1
+            f_ = os.path.join(q.mo, rahmen.WP_DATEI)
+            if datei:
+                rahmen.atomar(f_, {'fassung': rahmen.WP_FASSUNG, 'seit': '2026-12-31T10:00:00+01:00', 'von': 'Jo', 'rolle': 'Nutzer'})
+            elif os.path.exists(f_):
+                os.remove(f_)
+            return q.minuten(n, wort, **k)
+        p = neu('w1'); k = [halt(p, 1, w_) for w_ in ('normal', 'frei')]
+        chk('ANHALTEN: der Plan sagt normal oder frei, angehalten geht vor (%s)' % k[0]['status'][:40], [steht(x) for x in k] == [True, True] and p.h.z['select.t_modus']['state'] == 'standby')
+        k = halt(p, 60, plan=False)
+        chk('ANHALTEN: ohne frischen Plan bleibt sie stehen (%s)' % k['status'][:40], steht(k) is True and 'angehalten' in str(k.get('absicht')))
+        k = halt(p, 2, datei=False); chk('ANHALTEN: wieder nach Plan -> Grundwert', steht(k) is False and p.h.z['select.t_modus']['state'] == 'auto')
+        p = neu('w2', netz_w=-3000); p.minuten(3, 'frei'); k = halt(p, 1)
+        chk('ANHALTEN: ein Lauf endet erst nach dem Mindestlauf (%s)' % k['status'][:50], 'Mindestlauf' in k['status'] and steht(k) is False)
+        chk('ANHALTEN: ... danach steht sie', steht(halt(p, 40)) is True)
+        p = neu('w3', geraet=_geraet(False)); k = halt(p, 3)
+        chk('ANHALTEN: ohne Griff sperren kann die App sie nicht anhalten, und der Kanal sagt es (%s)' % k['status'][:60], steht(k) is False and not k['stellt_hier'])
+        p = neu('g', geraet=dict(_geraet(), ha_regel=['input_boolean.t_regel'])); p.h.setze('input_boolean.t_regel', 'off')
+        da = steht(p.minuten(3, 'gesperrt')); p.h.setze('input_boolean.t_regel', 'on'); k = p.minuten(1, 'gesperrt')
+        chk('SPERRE: eine Regel in Home Assistant uebernimmt -> nein (%s)' % k['status'][:50], da is True and steht(k) is False and p.h.z['select.t_modus']['state'] == 'standby')
+    finally:
+        shutil.rmtree(T, ignore_errors=True)
 
 
 def selbsttest(mut=None):
@@ -1247,6 +1420,13 @@ def selbsttest(mut=None):
         chk('nach 31 min: normal -> Grundwerte (%s)' % e['status'], T('climate.t_wp') == 21.0 and T('water_heater.t_ww') == 48.0)
         e = lauf_('gesperrt')
         chk('gesperrt: Modus standby (%s)' % e['status'], T('select.t_modus') == 'standby' and T('climate.t_wp') == 21.0)
+        rahmen.atomar(ap, dict(json.load(open(ap)), stellwege={}))
+        e = lauf_()
+        n = len(h.log)
+        e2 = lauf_()
+        chk('FEHLT_FREI_V1: fehlt die Waermepumpe in der guten Absicht, endet die Sperre; danach geht nichts mehr hinaus (%s)' % e['status'],
+            T('select.t_modus') == 'auto' and e.get('stellt_hier') == {} and str(e2['status']).startswith('OK') and len(h.log) == n)
+        e = lauf_('gesperrt')
         e = lauf_('frei')
         chk('frei nach gesperrt: Modus zurueck auf auto, anheben (%s)' % e['status'], T('select.t_modus') == 'auto' and T('climate.t_wp') == 24.0)
         frisch(wp='')
@@ -1510,6 +1690,7 @@ def selbsttest(mut=None):
         os.environ.pop(rahmen.MOTOR_ORDNER_ENV, None)
     _selbsttest_leistung(chk)   # WP_LEISTUNG_V1: Geraete, die runden, spaet melden, ablehnen
     _selbsttest_thermostat(chk)   # THERMOSTAT_V1
+    _selbsttest_sperre(chk)   # WAERME_FEHLT_V1
     print('%s SELBSTTEST: %d ok / %d FEHL' % (FASSUNG, ok[0], len(fehl)))
     return 0 if not fehl else 1
 
@@ -1985,6 +2166,9 @@ def _selbsttest_thermostat(chk):   # THERMOSTAT_V1
         chk('TH13 Beenden -> Grundwert (%s)' % (T(),), T()[0] == 19.0 and r_['ok'])
         h.z['climate.t_bad']['state'] = 'unavailable'; lauf_({'bad': 'vorladen'})
         chk('TH14 nicht erreichbar -> FEHLER, nichts gestellt (%s)' % K['bad']['status'], K['bad']['status'].startswith('FEHLER'))
+        h.z['climate.t_bad']['state'] = 'heat'; lauf_({'bad': 'frei'}, 70); lauf_({'bad': 'vorladen'}, 2); h.t += 1560; h.z['climate.t_bad']['attributes']['temperature'] = 17.0; lauf_({'bad': 'vorladen'}, 2)
+        chk('TH15 RUECKKEHR_V1: umgestellt, waehrend die App aus war: Pause wie sonst, aber nicht von Hand genannt (%s . %s)' % (K['bad']['status'], K['bad']['grund']), K['bad']['status'].startswith('PAUSE: die Steuerung war 2')
+            and 'Hand' not in K['bad']['status'] and K['bad']['grund'] == 'Soll-Temperatur verstellt, waehrend die App aus war -- die App wartet' and T()[0] == 17.0)
         chk('TH15 ohne plus_k oder an einem Schalter -> Fehler; der Teil der Waermepumpe ist kein Thermostat', griffe_thermostat({'schalten': {'entity': 'climate.t'}})[1] and griffe_thermostat({'schalten': {'entity': 'switch.t'}, 'waerme': {'plus_k': 1}})[1]
             and not ist_teil(dev) and ist_thermostat_teil(dev) and not ist_thermostat_teil(WpHaTeil(h, _geraet(), 'sg_ready')))
         e = lauf(dict(GG['bad'], stellweg='sg_ready'), h, True, tr, ap, None, an)
@@ -1998,14 +2182,27 @@ def mutanten():
     """jede Mutante muss mindestens einen Selbsttest-Fall kippen"""
     import subprocess
     quelle = open(os.path.abspath(__file__)).read()
-    M = [('Thermostat: frei hebt an', "wort == 'vorladen' and not self._heizt_nicht", "wort is not None and not self._heizt_nicht"),
+    M = [('Am Geraet aus: auch unsere Sperre', " and not set(Z) & set(stellt_hier or {})", ""),
+         ('Am Geraet aus: eine Setzung genuegt', "return all(_gleich(ak.ist_wert(self._werte, e), x) for e, x in Z.items()) and not", "return any(_gleich(ak.ist_wert(self._werte, e), x) for e, x in Z.items()) and not"),
+         ('Am Geraet aus: auch abgesenkt', "if not L or len(Z) != len(L) or", "if not L or"),
+         ('Am Geraet aus: auch, wo anheben sie einschaltet', " or set(Z) & set(ak.schluessel(s) for s in self.G.get('anheben') or [])", ""),
+         ('Am Geraet aus: seit jeder Minute neu', "(alt_ if isinstance(alt_, str) and alt_ else rahmen.iso(t))", "rahmen.iso(t)"),
+         ('Anzeige: gesperrt heisst laeuft', "                erg['wort'] = 'gesperrt'\n", "                pass\n"),
+         ('Anzeige: immer gesperrt', "if erg['sperre_steht'] is True:", "if True:"),
+         ('Sperre: eine Setzung genuegt', "return all(_gleich(ak.ist_wert(self._werte, e), x)", "return any(_gleich(ak.ist_wert(self._werte, e), x)"),
+         ('Sperre: auch von Menschenhand', " and bool(set(Z) & set(stellt_hier or {}))", ""),
+         ('Sperre: ein misslungener Lauf zaehlt nicht', "= dev.sperre_steht(erg.get('basis'), erg.get('stellt_hier'))", "= not str(erg.get('status')).startswith('FEHLER') and dev.sperre_steht(erg.get('basis'), erg.get('stellt_hier'))"),
+         ('Sperre: jede Setzung muss von uns sein', "bool(set(Z) & set(stellt_hier or {}))", "set(Z) <= set(stellt_hier or {})"),
+         ('Sperre: das Wort der Zeile genuegt', "= dev.sperre_steht(erg.get('basis'), erg.get('stellt_hier'))", "= (erg.get('absicht_soll') or {}).get('wort') == 'gesperrt'"),
+         ('Thermostat: frei hebt an', "wort == 'vorladen' and not self._heizt_nicht", "wort is not None and not self._heizt_nicht"),
          ('Thermostat aus wird angehoben', "None if b in HEIZT_T else", "None if True else"),
          ('Thermostat aus wird gestellt', "            self._aus = b == 'off'", "            self._aus = False"),
          ('Thermostat aus ist ein Fehler', "            if self._aus and not r.get('ok') and", "            if False and"),
          ('Thermostat: Not-Aus gilt nicht', "tg.motor_scharf_grund(name, not th)", "tg.motor_scharf_grund(name, True)"),
          ('Thermostat: Schutz egal', "[2] or self._waechter_grund()\n", "[2]\n"),
          ('Thermostat: Schutz faellt weg, bleibt oben', "                self._frei_nein = f\n                return None\n            return f\n\n        def _waechter_grund(self):\n            g =", "                return None\n            return f\n\n        def _waechter_grund(self):\n            g ="),
-         ('Thermostat: fehlt im Plan, bleibt oben', "    dev.fehlt_normal = th", "    dev.fehlt_normal = False"),
+         ('Thermostat: fehlt im Plan, bleibt oben', "    dev.fehlt_normal = True ", "    dev.fehlt_normal = not th "),
+         ('FEHLT_FREI_V1 aus', "    dev.fehlt_normal = True ", "    dev.fehlt_normal = th "),
          ('Thermostat: Beenden schaltet ein', "if self._ist_aus() else Basis.beenden", "if False else Basis.beenden"),
          ('Thermostat: Nachsorge schaltet ein', "return erg if self._aus else Basis.nachsorge", "return erg if False else Basis.nachsorge"),
          ('Thermostat: Zusaetze abgelehnt', " + list(tg.WAERME_ZUSAETZE)", ""),
@@ -2036,6 +2233,7 @@ def mutanten():
          ('Waechter alt', "        if not -60 <= a <= ak.WAECHTER_FRISCH_S:", "        if not -60 <= a:"),
          ('Waechter nie gefragt', "            wg = self._waechter_grund()\n            if wg:\n                return wg", "            wg = None\n            if wg:\n                return wg"),
          ('FREI_NEIN aus (Anhebung bleibt)', "            f = self._frei_grund(zusatz)\n            if f and (self._an or self._leistung_steht(self._z or {})):   # auch eine kleine Leistung bleibt nicht stehen, waehrend der Start wartet\n                self._frei_nein = f\n                return None", "            f = self._frei_grund(zusatz)\n            if False:\n                return None"),
+         ('WP_STEHT_V1: angehalten zaehlt nicht', "return (a, ga) if w is None else", "return (a, ga) if True else"),
          ('sperren ohne Waechter', "wort == 'gesperrt' and 'sperren' in self.G and self._waechter_grund():", "wort == 'gesperrt' and False:"),
          ('gilt_bis aus', "            return True, 'Freigabe gilt_bis %s vorbei' % self._gilt_bis", "            return False, 'Freigabe gilt_bis %s vorbei' % self._gilt_bis"),
          ('gesperrt ohne Griff hebt an', "                    grund = grund_wert = 'gesperrt ohne Griff sperren", "                    Z, R, _f = soll_werte(self.G, 'anheben', self._werte, {})\n                    grund = grund_wert = 'gesperrt ohne Griff sperren"),

@@ -2,7 +2,7 @@
 # Betreiber 03.11.: "ich will ja am ende nur wissen mitn bissl vorschau wann waere es wirklich am besten ... 3 sterne oder 0 sterne",
 # "diese sterne vorschau gleich pauschal fuer alle hausgeraete", "wenn man einfach die sterne fuer den ganzen tag vergibt? ... dann
 # meld ich sie an dem tag an und dann ists auch egal ob ausm akku oder direkt", "die ueblichen zeiten sind doch statistisch erfasst",
-# "auch meine frau soll aufm erstn blick klar erkennen wann ist was am sinnvollsten".
+# jeder im Haus soll auf den ersten Blick erkennen, wann was am sinnvollsten ist.
 # Rechnung: dieselbe Netzfrei-Pruefung wie je Geraet (ger_netz_sim, ger_ist_netzfrei) auf den Anzeige-Plaenen (haus_anzeige: ohne
 # die eigene Erwartung, seit V91 'Haushalt vor WP' -- die WP weicht, ANZEIGE_OHNE_WP_V1), hinter dem Plan-Ende verlaengert wie die
 # Sauna-Woche (woche_reihe: PV je Stunde aus PLAN48 tage, Haushalt aus profil_kw, ohne WP).

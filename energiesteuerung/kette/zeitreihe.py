@@ -94,6 +94,7 @@ def melden_fehlt(umg=None):   # MELDEN_APP_V1: '' wenn MQTT_HOST und MQTT_USER i
     f = [k for k in ('MQTT_HOST', 'MQTT_USER') if not str(u.get(k) or '').strip()]   # MELDEN_APP_V1
     return ('MELDEN_APP_V1: ES_MELDET ohne %s in der Umgebung -- keine Vorgabe-Adresse, nichts gesendet' % ' und '.join(f)) if f else ''   # MELDEN_APP_V1
 _MELDET = meldet()   # MELDEN_APP_V1: die App meldet (MQTT per paho statt Ablage beim Tor)
+_UEBER_TOR = _MELDET and os.environ.get('ES_MELDEWEG') == 'tor'   # MELDEWEG_V1 (Paket 46): das Haus hat keinen MQTT-Broker -- dieselben Zustaende durch das Schreibtor der App
 HOME = os.path.expanduser('~')
 DIR = os.path.join(HOME, 'zeitreihe')
 os.makedirs(DIR, exist_ok=True)
@@ -965,7 +966,7 @@ def selftest():
     chk('MELDEN_APP_V1: Zugang nur aus der Umgebung -- ohne MQTT_HOST oder MQTT_USER (auch leer) ein Grund, nie eine Vorgabe-Adresse',
         melden_fehlt({'MQTT_HOST': 'h', 'MQTT_USER': 'u'}) == '' and 'ohne MQTT_HOST in' in melden_fehlt({'MQTT_USER': 'u'})
         and 'ohne MQTT_USER in' in melden_fehlt({'MQTT_HOST': 'h', 'MQTT_USER': ' '}) and 'ohne MQTT_HOST und MQTT_USER in' in melden_fehlt({}))
-    _q = open(os.path.abspath(__file__), encoding='utf-8').read().split('if _SCHATTEN and not ' + '_MELDET:')
+    _q = open(os.path.abspath(__file__), encoding='utf-8').read().split('if _SCHATTEN and (not ' + '_MELDET or _UEBER_TOR):')
     chk('MELDEN_APP_V1: MQTT-Block -- Ablage nur ohne ES_MELDET, sonst paho; ohne Zugang wirft er vor dem Import von paho, der Schluss gibt rc 1',
         len(_q) == 2 and -1 < _q[1].find('raise RuntimeError(' + 'melden_fehlt())') < _q[1].find('import paho.mqtt.client') < _q[1].find('(Nacharbeit B1)')
         and 0 < _q[1].find('sys.exit(1)', _q[1].find('(Nacharbeit B1)')) - _q[1].find('(Nacharbeit B1)') < 200)
@@ -991,7 +992,8 @@ def _ohne_hausakku():   # ZR_DING_V1: kein Ding am Platz hausakku -- nur an eine
     except Exception:   # ZR_DING_V1
         return False   # ZR_DING_V1
 OHNE_HAUSAKKU = _ohne_hausakku()   # ZR_DING_V1
-MUST = ([] if OHNE_HAUSAKKU else [_rolle('akku.soc'), _rolle('akku.floor_effektiv')]) + [   # ZR_DING_V1
+MUST = ([] if OHNE_HAUSAKKU else [_rolle('akku.floor_effektiv')]) + [   # AKKU_BLIND_ZR_V1: der Ladestand fehlt hier, ein Akku ohne ihn ist kein Abbruch (BATT)
+          # ZR_DING_V1
         _rolle('haus.grundlast_kw'), 'sun.sun']
 if not OHNE_HAUSAKKU and vorlage_fehlt_hier('akku.floor_effektiv', S):   # OHNE_VORLAGE_ZR_V1: erklaert fehlend -> nicht in MUST, der Floor ist die Hardware-Grenze (BATT)
     MUST.remove(_rolle('akku.floor_effektiv'))
@@ -1397,6 +1399,8 @@ BATT = {
     'verfuegbar': True,   # KERN_FAKTOR_V1: binary_sensor.batterie_verfuegbar stand seit BATTERIE_MODELL_V3 fest auf an (batcontrol weg); Feld bleibt fuer Log und simuliere()
     'max_charge_w': basis_anlage.angabe('hausakku', 'lade_kw', MAX_CHARGE_W / 1000.0) * 1000.0,   # REGLER_ANGABE_V1: ohne Angabe MAX_CHARGE_W
 }
+if not OHNE_HAUSAKKU and not 0.0 <= num(_rolle('akku.soc'), -1.0) <= 100.0:   # AKKU_BLIND_ZR_V1 (Paket 46): ohne Ladestand keine freie Energie statt still 50 %
+    BATT['soc'] = BATT['floor']; say('Ladestand des Hausakkus fehlt: gerechnet ohne freien Akkustrom')
 if OHNE_HAUSAKKU:   # ZR_DING_V1: Groesse null -- Kapazitaet 0, die Simulation reicht PV und Last durch
     BATT.update(soc=0.0, floor=0.0, deckel=100.0, kap=0.0, eta=1.0)   # ZR_DING_V1
 try:   # KERN_FAKTOR_V1: derselbe Faktor wie im Verteiler (kap_plan); fehlt das Modul, rechnet der Pool wie vorher mit eta
@@ -1618,7 +1622,7 @@ with open(logdatei, 'a', newline='') as f:
 # ============================================================================
 if (E.get('MQTT_USER') or _SCHATTEN) and '--no-mqtt' not in sys.argv:   # SCHATTEN_REST_V1: im Schatten ohne MQTT-Zugang
     try:
-        if _SCHATTEN and not _MELDET:   # SCHATTEN_REST_V1: kein paho, keine Verbindung -- der Client legt beim disconnect beim Tor ab; MELDEN_APP_V1: nur ohne ES_MELDET
+        if _SCHATTEN and (not _MELDET or _UEBER_TOR):   # SCHATTEN_REST_V1: kein paho, keine Verbindung -- der Client legt beim disconnect beim Tor ab; MELDEN_APP_V1: nur ohne ES_MELDET; MELDEWEG_V1: oder ohne MQTT-Broker durch das Schreibtor
             import schatten_rest as mqtt   # SCHATTEN_REST_V1
             cl = mqtt.Client()   # SCHATTEN_REST_V1
         else:   # SCHATTEN_REST_V1: der Rechner wie bisher

@@ -965,6 +965,15 @@ def einsp_drossel(ei, ueb, k, soll, pv=None):
 # weiter hinunter (Heizstab, Export). Laedt das Auto im Viertel, gilt keine Drossel (byd_manager: Auto-Deckel und Drossel nie zusammen).
 # Schritt 2 (Akku bis zur WP-Untergrenze + Reserve) wird nicht gekuerzt -- das gaebe der WP morgens den Ueberschuss (Betriebsentscheidung);
 # er zaehlt aber in die Drossel: Schritt 4 laedt nur, was bis zur Drossel des Viertels fehlt.
+LADEN_FREI = True          # LADEN_FREI_V1 (V164). Rueckweg: False (gestreckt laden wie am Referenzstandort)
+
+
+def laden_frei(E):
+    """LADEN_FREI_V1 (V164): an einem fremden Haus laedt der Hausakku, sobald die Sonne reicht. Gestreckt bis zum Abend (Referenzstandort, byd_manager) verlor er bei jeder Wolke, was der Vormittag
+    haette bringen koennen (64 Zufallshaeuser, zwei Tage mit Wolken: 227 statt 245 EUR, Boiler 198 statt 208 h unter 40 C, 23 Haeuser besser, 2 schlechter). Dafuer steht er laenger voll. Eine Einspeisegrenze oder negative Preise gehen vor (einsp_drossel), dort wartet er fuer die Mittagsspitze. Rein."""
+    return bool(LADEN_FREI and 'eigen' in (E.get('z4b_in') or {}))
+
+
 class DrosselPlan:
     def __init__(self, E, R1, kap, ei=None):
         self.ei = ei   # EINSPEISE_WERT_V1
@@ -1003,6 +1012,8 @@ class DrosselPlan:
         if _g:
             self.w[k] = _w
             return None if _w is None else _w / 1000.0 * DT_H
+        if laden_frei(E):   # LADEN_FREI_V1
+            return None
         anteil = min(1.0, rest_dc * self.f_ / s)
         if anteil >= 0.999:
             return None
@@ -2682,6 +2693,25 @@ def wp_sg4_lesen(ha):
 _WP_MELDUNG = True
 
 
+def wp_seit(s_, z_, e_, t_):
+    """LAUF_SEIT_V1 (V164, Gesamtpruefung P1-B34): seit wann der Verdichter so steht. Umgerechnet aus einer Zahl oder einem Text (basis/norm.py an_wenn) traegt der Zustand die Zeit der letzten
+    Meldung der Quelle, bei einer Frequenz also immer eben: der Plan hielt die laufende Waermepumpe bei jedem Lauf neu fuer frisch gestartet und sperrte sie nie. Dann zaehlt der
+    gemerkte Beginn weiter, solange der letzte Lauf (hoechstens LETZT_FRIST_MIN her) denselben Zustand sah. Eine direkte Meldung kennt ihren Beginn selbst. Wirft nie."""
+    neu = s_.get('last_changed')
+    try:
+        form = (s_.get('attributes') or {}).get('norm')
+        if not isinstance(form, dict) or not ('an_wenn' in form or 'an_wenn_text' in form):
+            return neu
+        if _LETZT['alt'] is None:
+            _LETZT['alt'] = letzt_laden()
+        a_ = _LETZT['alt'][e_]; m_ = (t_ - parse_iso(a_['t'])).total_seconds() / 60.0
+        if 0.0 <= m_ <= LETZT_FRIST_MIN and (float(a_['v']) > 0.5) == (z_ == 'on') and (neu is None or parse_iso(a_['seit']) < parse_iso(neu)):
+            return a_['seit']
+    except Exception:
+        pass
+    return neu
+
+
 def wp_lauf_lesen(ha, jetzt=None):
     """WP_MELDUNG_TOT_V1 (V161): -> (sg4, seit, verdichter, meldung). sg4 = Zustand des Stellwegs ('on', 'off' oder tot), seit = last_changed oder None, verdichter = laeuft er, meldung = ''
     oder was an der Meldung des Verdichters fehlt (nur ohne Kontakt; sg4 ist dann nie tot). Mit Kontakt wie bis V160."""
@@ -2697,8 +2727,9 @@ def wp_lauf_lesen(ha, jetzt=None):
             except Exception as x_:
                 s_ = {}; z_ = ('unlesbar (%s)' % x_)[:60]
             if z_ in ('on', 'off'):
-                _LETZT['neu'][e_] = {'v': 1.0 if z_ == 'on' else 0.0, 't': t_.isoformat(timespec='seconds'), 'seit': s_.get('last_changed')}
-                return z_, s_.get('last_changed'), z_ == 'on', ''
+                b_ = wp_seit(s_, z_, e_, t_)
+                _LETZT['neu'][e_] = {'v': 1.0 if z_ == 'on' else 0.0, 't': t_.isoformat(timespec='seconds'), 'seit': b_}
+                return z_, b_, z_ == 'on', ''
             if _LETZT['alt'] is None:
                 _LETZT['alt'] = letzt_laden()
             try:
@@ -2874,24 +2905,63 @@ def speicher_kennwerte(d):
     return r
 
 
+# ---------------- AKKU_BLIND_V1 (V164, 23.12.2026, Paket 46, Abgleich L1) ----------------
+# Faellt der Ladestand eines Hausspeichers aus, gab es bis hier gar keinen Plan: Waermepumpe, Auto und Geraete standen mit still (Hybrid-Wechselrichter, deren
+# Ladestand nachts mitschlaeft, sogar jeden Abend). Jetzt rechnet der Plan wie ein Haus ohne diesen Speicher: kein Strom aus ihm ist verplant, geladen wird er nicht.
+# Nie der letzte Wert (er gaebe Strom frei, der laengst verbraucht sein kann). Am Platz hausakku traegt die Absicht 'frei': der Akku regelt sich selbst, sein
+# Ladeziel bleibt, wie es ist. Kommt der Wert wieder, gilt mit dem naechsten Lauf der Plan mit Akku. Ein Fehler des Standorts (Rolle oder Kennwert fehlt) bleibt FEHLER.
+AKKU_BLIND_KURZ = 'Ladestand fehlt: der Akku regelt sich selbst'
+
+
+class SpeicherBlind(RuntimeError):
+    """Der Ladestand eines Hausspeichers fehlt (Entity weg, ohne Zahl, ausserhalb 0..100)."""
+
+
+def ladestand_lesen(ha, eid, name):
+    """-> (Prozent, Zeitstempel); SpeicherBlind, wenn es keinen brauchbaren Wert gibt."""
+    try:
+        z_ = ha.state(eid); w_ = f(z_['state'], name)
+    except Exception as e_:
+        raise SpeicherBlind(str(e_)[:160])
+    if not (0.0 <= w_ <= 100.0):
+        raise SpeicherBlind('%s %.1f ausserhalb 0..100' % (name, w_))
+    return w_, parse_iso(z_.get('last_updated')) if z_.get('last_updated') else None
+
+
+def akku_blind_text(E):
+    """-> der Satz fuer Status und Kacheln oder None (alle Ladestaende da)"""
+    b_ = [e for e in (E.get('speicher') or []) if e.get('blind')]
+    if not b_:
+        return None
+    n_ = sum(1 for e in E['speicher'] if e.get('fuehrung') == 'grenzen')
+    return 'Der Ladestand %s fehlt, der Plan rechnet solange ohne %s' % (('des Hausakkus', 'ihn') if n_ == 1 else ('eines Hausakkus', 'ihn') if len(b_) == 1 else ('der Hausakkus', 'sie'))
+
+
+def akku_nicht_stellen(E):
+    """AKKU_BLIND_V1: die Stellwege (Viertel-Wuensche, Ladeziel, Budget fuers Auto) meinen den Akku am Platz -- blind ist er selbst oder alles"""
+    return bool(E.get('akku_blind_platz')) or akku_ganz_blind(E)
+
+
+def akku_ganz_blind(E):
+    """Kein Hausspeicher mit Ladestand: der Kern rechnet mit Groesse null (dinge_null)."""
+    return bool(E.get('akku_blind')) and 'hausakku' in (E.get('dinge_null') or ())
+
+
 def lese_speicher_ding(ha, d):
     """SPEICHER_SUMME_V1: ein Hausspeicher OHNE Platz -> sein Eintrag fuer E['speicher']. Ladezustand ueber die Rolle soc des Dings
     (eine Frage an HA), nie aus dem letzten Lesen und ohne stillen Ersatz (wie der Hausakku: der Plan gaebe sonst Akku frei, der leer sein
-    kann); alles andere aus den Kennwerten. Wirft mit der Ding-id im Text (ValueError: Kennwerte; RuntimeError: Rolle fehlt, Entity tot
-    oder unlesbar, Wert ausserhalb 0..100) -> main meldet FEHLER, kein Plan. Die 5-%-Plausibilitaet der statischen Untergrenze gilt nur
+    kann; fehlt er: Eintrag mit 'blind', AKKU_BLIND_V1); alles andere aus den Kennwerten. Wirft mit der Ding-id im Text (ValueError: Kennwerte; RuntimeError: Rolle fehlt) -> main meldet FEHLER, kein Plan. Die 5-%-Plausibilitaet der statischen Untergrenze gilt nur
     fuer die Vorlage des Platz-Dings; der Kern verlangt nur floor_static_pct <= floor_pct."""
     did = d.get('id'); kw = speicher_kennwerte(d)
     eid = (d.get('rollen') or {}).get('soc')
     if not isinstance(eid, str) or not eid:
         raise RuntimeError('Speicher %s: Rolle soc fehlt (Ladezustand)' % did)
     try:
-        _soc = ha.state(eid); soc = f(_soc['state'], 'Ladezustand')
-    except Exception as e_s:
-        raise RuntimeError(('Speicher %s: Ladezustand unlesbar (%s)' % (did, e_s))[:200])
-    if not (0.0 <= soc <= 100.0):
-        raise RuntimeError('Speicher %s: Ladezustand %.1f ausserhalb 0..100' % (did, soc))
+        soc, _stand = ladestand_lesen(ha, eid, 'Ladezustand')
+    except SpeicherBlind as e_s:   # AKKU_BLIND_V1
+        return {'id': did, 'platz': None, 'fuehrung': 'grenzen', 'blind': ('Speicher %s: Ladezustand unlesbar (%s)' % (did, e_s))[:200]}
     eta = kw['wirkungsgrad_pct'] / 100.0; fl = kw['entladegrenze_pct']
-    return {'id': did, 'platz': None, 'fuehrung': 'grenzen', 'soc_pct': soc, 'soc_stand': parse_iso(_soc.get('last_updated')) if _soc.get('last_updated') else None,
+    return {'id': did, 'platz': None, 'fuehrung': 'grenzen', 'soc_pct': soc, 'soc_stand': _stand,
             'kap_kwh': kw['kap_kwh'], 'eta': eta, 'entlade_faktor': eta, 'entlade_quelle': 'Kennwert des Speichers: Wirkungsgrad',
             'floor_pct': fl, 'floor_static_pct': fl, 'haus_floor_pct': fl, 'haus_floor_quelle': 'OK: %s entladegrenze_pct %.0f %% (Speicher %s)' % ('Kennwert' if 'entladegrenze_pct' in d['kennwerte'] else 'Vorgabe', fl, did),
             'deckel_pct': kw['ladegrenze_pct'], 'lade_kw': kw['lade_kw'], 'entlade_kw': kw['entlade_kw']}
@@ -2900,6 +2970,8 @@ def lese_speicher_ding(ha, d):
 def speicher_eintrag_platz(E, d):
     """SPEICHER_SUMME_V1: der Eintrag des Dings am Platz hausakku = die eben von lese_eingaenge gelesenen Felder von E (dieselben
     Objekte, nichts gerechnet); Leistung = die Angaben lade_kw/entlade_kw (AKKU_ANGABE_V1), ohne sie die Code-Werte."""
+    if E.get('akku_blind_platz'):   # AKKU_BLIND_V1
+        return {'id': d.get('id'), 'platz': 'hausakku', 'fuehrung': 'grenzen', 'blind': E['akku_blind_platz']}
     e = {'id': d.get('id'), 'platz': 'hausakku', 'fuehrung': 'grenzen'}
     for k_ in SPEICHER_FELDER:
         e[k_] = E[k_]
@@ -2919,7 +2991,7 @@ def speicher_summe(E, eintraege):
     ohne_f = [e for e in E['speicher'] if e.get('fuehrung') not in SPEICHER_FUEHRUNG]
     if ohne_f:
         raise ValueError('Speicher %s: Eintrag ohne gueltige Fuehrung (%r)' % (', '.join(str(e.get('id')) for e in ohne_f), ohne_f[0].get('fuehrung')))
-    eintraege = [e for e in E['speicher'] if e['fuehrung'] == 'grenzen']; n = len(eintraege)
+    eintraege = [e for e in E['speicher'] if e['fuehrung'] == 'grenzen' and not e.get('blind')]; n = len(eintraege)   # AKKU_BLIND_V1: ohne Ladestand nicht in der Summe
     if n == 0:
         dinge_null(E, 'hausakku')
         return E
@@ -3779,10 +3851,11 @@ def lese_eingaenge(ha):
         E['wp_quelle'] = wp_quelle_lesen(ha, bool(E['sg4'] and E['verdichter'])) if _da('puffer') else None   # QUELLE_V1 (V148): Art der Quelle und Fuehler unter Last (nur das Paar mit Puffer rechnet mit wp_cop); gerechnet in vt_02 wp_quelle_reihe
         if not waerme_frei(_wer, 'waermepumpe'): E['sommer_block'] = True; E['wp_gesperrt'] = True   # WAERME_LISTE_V1 (V116): eine Waermepumpe, deren Paar der Kern nicht rechnet (ohne Speicher: dinge_hinweis; an einem anderen: waerme_ausfall), ist gesperrt -- ihre Fuehler gelesen wie V115
     if _da('hausakku'):
-        _soc = ha.state(ent('akku.soc'))   # V32: direkt (bis V31 ueber den Entlade-Regler, soc_byd)
-        E['soc_pct'] = f(_soc['state'], 'byd_ladezustand')   # EINGANG_LETZT_V1: nie aus dem letzten Lesen -- 20 min bei 8 kW Entladung = bis ~13 Prozentpunkte, der Plan gaebe Akku frei, der am Floor sein kann (Zweitpruefer b0811a); Abbruch wie V98
-        if not (0.0 <= E['soc_pct'] <= 100.0): raise RuntimeError('byd_ladezustand %.1f ausserhalb 0..100' % E['soc_pct'])
-        E['soc_stand'] = parse_iso(_soc.get('last_updated')) if _soc.get('last_updated') else None
+        _akku_eid = ent('akku.soc')   # V32: direkt (bis V31 ueber den Entlade-Regler, soc_byd)
+        try:
+            E['soc_pct'], E['soc_stand'] = ladestand_lesen(ha, _akku_eid, 'byd_ladezustand')   # EINGANG_LETZT_V1: nie aus dem letzten Lesen -- 20 min bei 8 kW Entladung = bis ~13 Prozentpunkte, der Plan gaebe Akku frei, der am Floor sein kann (Zweitpruefer b0811a)
+        except SpeicherBlind as e_sb_:   # AKKU_BLIND_V1: Plan ohne diesen Akku statt gar keiner
+            E['soc_pct'] = 0.0; E['soc_stand'] = None; E['akku_blind_platz'] = grund_klar(e_sb_)[:200]
     E['auto_frei_kwh'] = None   # V32: rechnet auto_frei_eigen() vor dem Plan (main); None = 0 fuers Auto (wie die Sperre F1)
     if _da('hausakku'):
         E['kap_kwh'] = regler_lesen(ha, E, 'regler.byd_kapazitaet_nutzbar', 'byd_kapazitaet_nutzbar', 'akku', None, _AKKU_GROESSE_FEHLT)   # AKKU_ANGABE_V1 (V156): die Angabe des Standorts geht vor; ohne beide kein Plan (nie geraten)
@@ -3840,7 +3913,13 @@ def lese_eingaenge(ha):
             E['deckel_pct'] = 100.0; E.setdefault('ohne_vorlage', []).append('ohne Deckel-Manager Deckel 100 %')
         else:   # VORLAGE_FREI_V1
             E['deckel_pct'] = deckel_lesen(ha, os.path.join(HOME, 'deckel_manager', 'log.csv'), E)   # DECKEL_SPIEGEL_V1 (V137): der Wechselrichter, das Log als Gegenprobe
+    _deckel_ist = E.get('deckel_pct')   # AKKU_BLIND_V1: Groesse null setzt ihn auf 100
     speicher_summe(E, [speicher_eintrag_platz(E, _d) if _d['platz'] == 'hausakku' else lese_speicher_ding(ha, _d) for _d in _speicher_d])   # SPEICHER_SUMME_V1: nach allen Fragen von V110; ein Ding ohne Platz = eine Frage (soc)
+    E['akku_blind'] = akku_blind_text(E)   # AKKU_BLIND_V1: steht im Status (main: 'OK . ...'), nie still
+    if E['akku_blind']:
+        E['deckel_blind'] = _deckel_ist; _bl = ' . ' + E['akku_blind']
+        E['dinge_hinweis'] = E.get('dinge_hinweis', '') + _bl; E['dinge_status'] = E.get('dinge_status', '') + _bl
+        if all(e_.get('blind') for e_ in E['speicher']): E['dinge_null'] = tuple(E['dinge_null']) + ('hausakku',); E['entlade_quelle'] = E['haus_floor_quelle'] = 'OK: ' + AKKU_BLIND_KURZ
     waerme_felder(E, _wsp, _wer)   # WAERME_LISTE_V1 (V116): die Listen, die Kennwerte in P, Hinweis und AUSFALL -- nach allen Fragen von V115
     E['ww_im_plan'] = ww_braucht_fuehler(_wsp, _wer)   # WW_SPUR_V1 (V150): die Reihe ww_c nur, wo ein Erzeuger im Kern das Warmwasser heizt
     ww_felder(E, _wsp, _wer)   # WW_SPEICHER_V1 (V149): Kette, Verbrauch und Grenzen des Warmwassers -- ohne Kennwerte nichts (Referenzstandort wie V148)

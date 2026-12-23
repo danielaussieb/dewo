@@ -532,7 +532,9 @@ GRUENDE = [
     (r'keine frische Absicht -- eigene Soll-Temperatur', 'kein aktueller Plan ' + STRICH + ' es gilt die am Thermostat eingestellte Temperatur'),
     (r'Thermostat ist aus -- die App stellt nichts', 'das Thermostat ist aus ' + STRICH + ' die Steuerung l' + AE + 'sst es in Ruhe'),
     (r'Thermostat heizt gerade nicht -- eigene Soll-Temperatur', 'das Thermostat heizt gerade nicht ' + STRICH + ' die Steuerung wartet'),
+    (r'steht auf aus, das war nicht die App -- die App schaltet nicht wieder ein', 'steht auf aus, das war nicht die App ' + STRICH + ' sie schaltet nicht wieder ein'),   # GERAET_AUS_V1
     (r'Soll-Temperatur von Hand verstellt -- die App wartet', 'von Hand verstellt ' + STRICH + ' die Steuerung wartet'),
+    (r'Soll-Temperatur verstellt, waehrend die App aus war -- die App wartet', 'umgestellt, w' + AE + 'hrend die Steuerung aus war ' + STRICH + ' die Steuerung wartet'),   # RUECKKEHR_V1
     (r'Anheben (?:wartet|nicht mehr stellbar.*) -- eigene Soll-Temperatur', 'Vorheizen geht gerade nicht ' + STRICH + ' es gilt die am Thermostat eingestellte Temperatur'),
     # -- stufenlose Leistung und eigener Verbrauch (LEISTUNG_V1, BEZUG_V1)
     (r'laeuft \(gern, (\d+) W\)', L_ + ' mit {1} W'),
@@ -560,6 +562,9 @@ GRUENDE = [
     (r'gesperrt: (.+) -- Normalzustand \(an\)', 'gesperrt ({1}) ' + STRICH + ' das Ger' + AE + 't bleibt an'),
     (r'gesperrt: (.+)', 'gesperrt ({1})'),
     (r'\w+ unlesbar', 'ein Temperaturf' + UE + 'hler ist nicht lesbar'),
+    (r'FEHLER: Geraet nicht lesbar.*', 'das Ger' + AE + 't antwortet nicht ' + STRICH + ' die App kann gerade nichts stellen'),   # NICHTS_GESTELLT_V1: wo nichts geschrieben wurde, weiss die App nicht, wie es steht
+    (r'FEHLER: Schreiben: .*', 'der Befehl kam nicht an ' + STRICH + ' die App versucht es wieder'),
+    (r'FEHLER: .* -- (?:nichts geschrieben|stellt nichts)', 'Fehler ' + STRICH + ' die App stellt gerade nichts'),
     (r'FEHLER: .*', 'Fehler in der Regel ' + STRICH + ' das Ger' + AE + 't steht im Grundzustand'),
     (r'Regel: .* -- keine Entscheidung', 'Fehler in der Regel ' + STRICH + ' keine Entscheidung'),
     (r'Herzschlag: Ablauf vorbei.*', 'Steuerung war unterbrochen ' + STRICH + ' zur' + UE + 'ck im Grundzustand'),
@@ -650,6 +655,7 @@ GRUENDE = [
     (r'geweckt um ' + GRUND_HM + ' -- wartet auf das Geraet', 'Ger' + AE + 't um {1} Uhr eingeschaltet'),
     (r'Geraet laesst sich nicht wecken \(\d+-mal versucht\) -- bitte am Geraet starten', 'Ger' + AE + 't l' + AE + 'sst sich nicht einschalten ' + STRICH + ' bitte am Ger' + AE + 't starten'),
     (r'wieder ab der naechsten Wahl am Geraet', 'geplant wird wieder ab der n' + AE + 'chsten Wahl am Ger' + AE + 't'),
+    (r'startbereit, aber sein Start-Knopf ist gesperrt', 'das Ger' + AE + 't ist startbereit, l' + AE + 'sst sich so aber nicht aus der Ferne starten ' + STRICH + ' bitte T' + UE + 'r schlie' + SZ + 'en und Fernstart am Ger' + AE + 't einschalten; ist beides schon so, unter Konfigurieren nachsehen, was noch fehlt'),   # KNOPF_ZU_V1
     (r'zeigt nur sein Standardprogramm', 'das Standardprogramm steht am Ger' + AE + 't; soll es geplant laufen, bitte hier anmelden'),
     # -- Quellen Akku und Netz (QUELLEN_V1)
     (r'Quelle Akku: ' + GRUND_N + ' % ab ' + GRUND_N + ' %', 'aus dem Akku ({1} %, ab {2} %)'),
@@ -662,6 +668,40 @@ GRUENDE = [
     (r'Netz als Quelle aus: Ziel wenig Netzstrom', 'kein Netzstrom (Ziel: wenig Netzstrom)'),
     (r'Netz als Quelle aus: Grenze unlesbar', 'Einstellung ' + '\u201e' + 'aus dem Netz bis' + '\u201c' + ' nicht lesbar'),
     (r'Strompreis ' + GRUND_N + ' ct ueber ' + GRUND_N + ' ct', 'Strompreis {1} ct ' + UE + 'ber {2} ct'),
+    # -- Waermepumpe und Hausakku ueber Home Assistant (ABSICHT_KLAR_V1, P1-B35: basis/wp_ha.py, basis/akku_ha.py); 'Absicht: <Griff>' trennt grund_teile
+    (r'Absicht: anheben', 'W' + AE + 'rme angehoben'),
+    (r'Absicht: sperren', 'angehalten'),
+    (r'Absicht: Leistung ' + GRUND_N + r' W(?: -- .*)?', 'mit {1} W'),
+    (r'Absicht: Leistung nicht lesbar.*', 'Leistung nicht lesbar'),
+    (r'Absicht: frei', 'der Akku arbeitet von selbst'),
+    (r'Absicht: halten', 'h' + AE + 'lt den Strom ' + F_ + ' sp' + AE + 'ter zur' + UE + 'ck'),
+    (r'Absicht: entladen_grenze', 'gibt nur begrenzt Strom ab'),
+    (r'Absicht: nicht_laden', 'l' + AE + 'dt gerade nicht, der Platz bleibt ' + F_ + ' sp' + AE + 'ter frei'),
+    (r'Absicht: laden_grenze', 'l' + AE + 'dt nur begrenzt'),
+    (r'Absicht: netzladen', 'l' + AE + 'dt aus dem Netz'),
+    (r'Normalzustand(?: \((?:Absicht|ohne Absicht)\))?', 'die App greift gerade nicht ein'),
+    (r'Normalzustand \(Schutz stopp_bei_netzbezug\)', 'angehalten: zu viel Strom aus dem Netz oder Netzleistung nicht lesbar'),
+    (r'Normalzustand \(Schutz netzladen_gesperrt_bei_wp\)', 'kein Laden aus dem Netz, solange die ' + WP_ + ' ' + L_),
+    (r'Normalzustand \(Schutz netzladen_gesperrt_bei_auto\)', 'kein Laden aus dem Netz, solange das Auto l' + AE + 'dt'),
+    (r'Normalzustand \(Schutz netzladen_gesperrt_ohne_ladestand\)', 'kein Laden aus dem Netz: Akku-Ladestand nicht lesbar'),
+    (r'Normalzustand \(Schutz netzladen_gesperrt_bei_netzgrenze\)', 'kein Laden aus dem Netz: der Hausanschluss ist ausgelastet'),
+    (r'Normalzustand \(Schutz totmann_\w+\)', 'kein aktueller Plan ' + STRICH + ' Grundzustand'),
+    (r'Normalzustand \(.*\)', 'eine Schutzregel h' + AE + 'lt den Grundzustand'),
+    (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: Netzbezug ' + GRUND_N + ' W ueber ' + GRUND_N + ' W.*', 'startet noch nicht: {1} W aus dem Netz, erlaubt sind {2} W'),
+    (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: Einspeisung ' + GRUND_N + ' W unter der Schwelle ' + GRUND_N + ' W.*', 'startet noch nicht: {1} W ' + UE + 'brig, n' + OE + 'tig sind {2} W'),
+    (r'(?:ABGELEHNT: |frei nicht mehr stellbar: )Start wartet: .*', 'startet noch nicht: die Netzleistung ist nicht lesbar'),
+    (r'ABGELEHNT: Mindestlauf: \w+ erst ab ' + GRUND_HM + '.*', L_ + ' noch bis {1} Uhr (Mindestlaufzeit)'),
+    (r'(?:ABGELEHNT|frei nicht mehr stellbar|sperren nicht stellbar|nicht stellbar): .*nur mit dem Waechter in Home Assistant.*', 'wartet auf die Schutz-Automatik in Home Assistant'),
+    (r'frei nicht mehr stellbar: die Waermepumpe wird erst wieder eingeschaltet.*', 'wird gerade wieder eingeschaltet'),
+    (r'gesperrt ohne Griff sperren -- .*', 'der Plan braucht sie gerade nicht ' + STRICH + ' sie arbeitet von selbst'),
+    (r'(?:ABGELEHNT|frei nicht mehr stellbar|sperren nicht stellbar|nicht stellbar): .*', 'l' + AE + 'sst sich gerade nicht wie geplant stellen'),
+    (r'\S+ wird nach dem Umschalten nicht bedienbar -- naechster Versuch in (\d+) min', 'das Ger' + AE + 't nimmt den Wert nicht an ' + STRICH + ' n' + AE + 'chster Versuch in {1} Minuten'),
+    (r'PAUSE: Handvorrang -- .*', 'von Hand verstellt ' + STRICH + ' die Steuerung wartet'),
+    (r'PAUSE: die Steuerung war .* aus, in der Zeit wurde das Geraet umgestellt', 'umgestellt, w' + AE + 'hrend die Steuerung aus war'),
+    (r'sie wartet noch -- .*', 'die Steuerung wartet'),
+    (r'(?:SCHUTZ: )?Herzschlag: Ablauf vorbei.*', 'die Steuerung war unterbrochen ' + STRICH + ' zur' + UE + 'ck auf den Grundwert'),
+    (r'die Zeile ab \S+ hat der Ablauf schon beendet -- .*', 'die Steuerung war unterbrochen ' + STRICH + ' weiter mit dem n' + AE + 'chsten Schritt des Plans'),
+    (r'(?:STOPP: )?FREMD: .*', 'die App stellt hier gerade nicht: etwas anderes ist zust' + AE + 'ndig'),
 ]
 _GRUENDE_RE = None
 
@@ -695,7 +735,17 @@ def grund_teile(grund):
             out.append(grund[a:i])
             a = i + 2
     out.append(grund[a:])
-    return [x.strip() for x in out]
+    return [y for x in out for y in _absicht_teile(x.strip())]
+
+
+def _absicht_teile(teil):
+    """ABSICHT_KLAR_V1: 'Absicht ab 12:00: halten, nicht_laden' -> ['Absicht: halten', 'Absicht: nicht_laden'] (je Griff ein Eintrag); anderes unveraendert"""
+    if not (teil.startswith('Absicht ab ') and teil[16:18] == ': '):
+        return [teil]
+    was, strich, hin = teil[18:].partition(' -- ')
+    L = ['Absicht: ' + x for x in was.split(', ')]
+    L[-1] += strich + hin
+    return L
 
 
 KLARTEXT_PROBE = True   # KLARTEXT_PROBE_V1 (SATZ_V3). Rueckweg: sed -i 's/^KLARTEXT_PROBE = True/KLARTEXT_PROBE = False/' basis/geraet_satz.py
@@ -726,9 +776,10 @@ def probe_klartext(probe):
         return None
 
 
-def grund_klartext(grund, geraet=None):
+def grund_klartext(grund, geraet=None, plan=None):
     """GRUND_KLARTEXT_V1 (E7): Grund des Treibers -> Klartext (Teile an '; ' getrennt, je ein Eintrag der Tabelle GRUENDE). Ein Teil ohne Eintrag
-    zeigt 'Regel des Geraets' (nie roh). Wirft nie. geraet: der Block (fuer kuenftige Eintraege mit dem Namen; heute nicht gebraucht)."""
+    zeigt 'Regel des Geraets' (nie roh). Wirft nie. geraet: der Block (fuer kuenftige Eintraege mit dem Namen; heute nicht gebraucht).
+    plan (ABSICHT_KLAR_V1): warum der Plan das will, schon Klartext -- steht dahinter, wenn der Grund die Absicht ist."""
     try:
         if not isinstance(grund, str) or not grund.strip():
             return GRUND_SONST
@@ -745,6 +796,8 @@ def grund_klartext(grund, geraet=None):
             if t and t not in out:
                 out.append(t)
         s = '; '.join(out) or GRUND_SONST
+        if isinstance(plan, str) and plan.strip() and GRUND_SONST not in out and grund.startswith(('Absicht ab ', 'Normalzustand (Absicht)')):
+            s += ': ' + plan.strip()
         return s[:1].upper() + s[1:]
     except Exception:   # noqa: BLE001 -- Anzeige: nie werfen
         return GRUND_SONST
@@ -938,7 +991,11 @@ def selbsttest():
                        ('Raumfuehler liefert keine Temperatur -- heizt nicht', 'Heizt nicht: der F\u00fchler im Raum meldet keine Temperatur'), ('Speicherheizung bleibt an', 'Bleibt an'), ('Speicherheizung laedt nach Plan', 'L\u00e4dt nach Plan'),
                        ('Soll-Temperatur angehoben: 21.0 + 1.5 Grad', 'G\u00fcnstige Stunde \u2013 heizt vor, eingestellt 21 \u00b0C plus 1,5 \u00b0C'), ('eigene Soll-Temperatur', 'Es gilt die am Thermostat eingestellte Temperatur')):
         pr(grund_klartext(gr_) == soll_, 'Grund: ' + grund_klartext(gr_))
-    for gr_ in ('keine frische Absicht -- eigene Soll-Temperatur', 'Thermostat ist aus -- die App stellt nichts', 'Thermostat heizt gerade nicht -- eigene Soll-Temperatur', 'Soll-Temperatur von Hand verstellt -- die App wartet',
+    for gr_, soll_ in (('FEHLER: Geraet nicht lesbar: unlesbar: switch.sg -- nichts geschrieben', 'Das Ger\u00e4t antwortet nicht \u2013 die App kann gerade nichts stellen'),   # NICHTS_GESTELLT_V1
+                       ('FEHLER: Schreiben: switch.sg: OSError: HTTP 500', 'Der Befehl kam nicht an \u2013 die App versucht es wieder'), ('FEHLER: Standort: ValueError: x -- stellt nichts', 'Fehler \u2013 die App stellt gerade nichts'),
+                       ('FEHLER: Regel: ValueError: x', 'Fehler in der Regel \u2013 das Ger\u00e4t steht im Grundzustand')):
+        pr(grund_klartext(gr_) == soll_, 'NICHTS_GESTELLT_V1: ' + grund_klartext(gr_))
+    for gr_ in ('keine frische Absicht -- eigene Soll-Temperatur', 'Thermostat ist aus -- die App stellt nichts', 'Thermostat heizt gerade nicht -- eigene Soll-Temperatur', 'Soll-Temperatur von Hand verstellt -- die App wartet', 'Soll-Temperatur verstellt, waehrend die App aus war -- die App wartet',
                 'Anheben wartet -- eigene Soll-Temperatur', 'Anheben nicht mehr stellbar (x) -- eigene Soll-Temperatur'):
         pr(GRUND_SONST not in grund_klartext(gr_), 'Grund: ' + grund_klartext(gr_))
     # (5) SATZ_V2: Modus, Anmeldung, Quellen
@@ -978,6 +1035,12 @@ def selbsttest():
         pr(ist == soll, 'GRUND_KLARTEXT %r -> %s' % (str(roh)[:50], ist))
     pr(grund_teile('a (x; y); b') == ['a (x; y)', 'b'], 'GRUND_KLARTEXT Teile nur ausserhalb von Klammern')
     pr(grund_klartext(_Boese()) == GRUND_SONST, 'GRUND_KLARTEXT wirft nie')
+    for gr_, pl_, soll_ in (('Absicht ab 14:00: halten', None, 'H\u00e4lt den Strom f\u00fcr sp\u00e4ter zur\u00fcck'), ('Absicht ab 14:00: halten, nicht_laden', None, 'H\u00e4lt den Strom f\u00fcr sp\u00e4ter zur\u00fcck; l\u00e4dt gerade nicht, der Platz bleibt f\u00fcr sp\u00e4ter frei'),
+                            ('Absicht ab 14:00: sperren', 'Puffer voll', 'Angehalten: Puffer voll'), ('Absicht ab 14:00: anheben, Leistung 900 W -- die Waermepumpe nimmt 900.0 nicht an (x)', 'Haus braucht W\u00e4rme', 'W\u00e4rme angehoben; mit 900 W: Haus braucht W\u00e4rme'),
+                            ('ABGELEHNT: Start wartet: Einspeisung 800 W unter der Schwelle 1000 W (Absicht) -- nichts geschrieben', 'Puffer voll', 'Startet noch nicht: 800 W \u00fcbrig, n\u00f6tig sind 1000 W'),
+                            ('ABGELEHNT: Mindestlauf: gesperrt erst ab 14:28 (Lauf seit 17 min, Mindestlauf 30 min) (Absicht) -- nichts geschrieben', None, 'L\u00e4uft noch bis 14:28 Uhr (Mindestlaufzeit)'),
+                            ('Normalzustand', 'x', 'Die App greift gerade nicht ein'), ('Absicht ab 14:00: neu', 'Puffer voll', GRUND_SONST)):   # ABSICHT_KLAR_V1
+        pr(grund_klartext(gr_, None, pl_) == soll_, 'ABSICHT_KLAR_V1: ' + grund_klartext(gr_, None, pl_))
     # (7) KLARTEXT_PROBE_V1 (SATZ_V3): Gruende des Treibers V6 und je Phase ein Klartext
     for roh, soll in (('Probe abgelehnt -- schalter: Mindestpause bis 20:30', 'Test abgelehnt: Pause bis 20:30 Uhr'),
                       ('Probe abgelehnt -- aus von Hand: Freigabe aus', 'Test abgelehnt: Steuerung von Hand aus (Freigabe aus)'),
@@ -1021,6 +1084,8 @@ def selbsttest():
                        'Anmeldung beendet; bis 15:00 Uhr nicht gestartet, das Ger\u00e4t war nicht startbereit'),
                       ('Start nach Plan; geweckt um 02:10 -- wartet auf das Geraet', 'Startet jetzt (g\u00fcnstigste Zeit); Ger\u00e4t um 02:10 Uhr eingeschaltet'),
                       ('Geraet laesst sich nicht wecken (2-mal versucht) -- bitte am Geraet starten', 'Ger\u00e4t l\u00e4sst sich nicht einschalten \u2013 bitte am Ger\u00e4t starten'),
+                      ('keine Anmeldung -- Normalzustand; startbereit, aber sein Start-Knopf ist gesperrt',
+                       'Nicht angemeldet; das Ger\u00e4t ist startbereit, l\u00e4sst sich so aber nicht aus der Ferne starten \u2013 bitte T\u00fcr schlie\u00dfen und Fernstart am Ger\u00e4t einschalten; ist beides schon so, unter Konfigurieren nachsehen, was noch fehlt'),
                       ('keine Anmeldung -- Normalzustand; zeigt nur sein Standardprogramm',
                        'Nicht angemeldet; das Standardprogramm steht am Ger\u00e4t; soll es geplant laufen, bitte hier anmelden'),
                       ('keine Anmeldung -- Normalzustand; wieder ab der naechsten Wahl am Geraet', 'Nicht angemeldet; geplant wird wieder ab der n\u00e4chsten Wahl am Ger\u00e4t'),
@@ -1075,6 +1140,7 @@ def selbsttest():
 
 
 MUTANTEN = [
+    ("(r'FEHLER: Geraet nicht lesbar.*',", "(r'FEHLER: Geraet nie lesbar.*',", 'NICHTS_GESTELLT_V1: nicht erreichbar heisst Grundzustand'),
     ('_waerme_satz(g, z, werte, N) or fn(', 'fn(', 'SATZ_V11: Heizung wie ein Schalter'),
     ("    if _d(g.get('schalten')).get('art') == 'thermostat':\n", '    if False:\n', 'SATZ_V11: Thermostat wie der Raumfuehler'),
     ("('bis ' + _mit(t + p, GRAD_C))", "('bis ' + _mit(p, GRAD_C))", 'SATZ_V11: Vorheizen bis Soll plus'),

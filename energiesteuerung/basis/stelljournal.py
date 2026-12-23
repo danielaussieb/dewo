@@ -202,32 +202,44 @@ class Journal(object):
 
 
 # ---------------- lesen (Motor) ----------------
-def lesen(pfade, ab=None):
-    """Dateien (je mit .1) -> Eintraege nach Zeit, die Nachlese steht als 'gelesen' und 'gelesen_um' darin. ab = datetime. Wirft nie."""
+def lesen(pfade, ab=None, fehler=None):
+    """Dateien (je mit .1) -> Eintraege nach Zeit, die Nachlese steht als 'gelesen' und 'gelesen_um' darin. ab = datetime.
+    fehler (Liste oder None): bekommt je Datei, die da ist, aber nicht oder nicht ganz lesbar, einen Satz (eine fehlende Datei ist keiner). Wirft nie."""
     E, N = {}, {}
+    fehler = [] if fehler is None else fehler
     for p in pfade:
         for q in (p + '.1', p):
+            kurz, kaputt = '/'.join(q.split(os.sep)[-2:]), 0
             try:
                 fd = os.open(q, os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
                 with os.fdopen(fd, 'rb') as f:
-                    roh = f.read(2 * DATEI_MAX + ZEILE_MAX) if stat.S_ISREG(os.fstat(fd).st_mode) else b''
-            except OSError:
+                    if not stat.S_ISREG(os.fstat(fd).st_mode):
+                        raise OSError('keine einfache Datei')
+                    roh = f.read(2 * DATEI_MAX + ZEILE_MAX)
+            except (FileNotFoundError, NotADirectoryError):   # neben den Ordnern der Stellwege liegen auch Dateien (waechter.json, Sperren)
+                continue
+            except OSError as x:
+                fehler.append('%s nicht lesbar (%s)' % (kurz, type(x).__name__))
                 continue
             for z in roh.decode('utf-8', 'replace').splitlines():
+                if not z.strip():
+                    continue
                 try:
                     d = json.loads(z)
                 except ValueError:   # halbe Zeile
+                    kaputt += 1
                     continue
-                if not isinstance(d, dict):
-                    continue
-                t = zeit(d.get('um'))
+                t = zeit(d.get('um')) if isinstance(d, dict) else None
                 if t is None:
+                    kaputt += 1
                     continue
                 if isinstance(d.get('zu'), str):
                     N[d['zu']] = d
                 elif isinstance(d.get('id'), str) and isinstance(d.get('sw'), str) and isinstance(d.get('ziel'), str) and (ab is None or t >= ab):
                     d['_t'] = t
                     E[d['id']] = d
+            if kaputt:
+                fehler.append('%s: %d Zeilen nicht lesbar' % (kurz, kaputt))
     for i, d in N.items():
         if i in E:
             E[i].update(gelesen=d.get('gelesen'), gelesen_um=d.get('um'))
@@ -303,6 +315,9 @@ def satz(L):
                 'holdcharge': 'l\u00e4dt, gibt aber nichts ab'}.get(F['batteriemodus'].get('gesetzt'), 'auf \u201e%s\u201c gestellt' % w('batteriemodus'))
     S = [d for d in L if d.get('gesetzt') in ('on', 'off') and not str(d.get('ziel')).startswith('automation.')]
     S = [d for d in S if d.get('feld') == 'kontakt'] or S   # bei der WP zaehlt der Freigabe-Kontakt, nicht die Nebenschalter ihres Profils
+    if S and all(d.get('feld') == 'fremd_aus' and d['gesetzt'] == 'off' for d in S):   # ABSENDER_V1: die WP macht Platz und schaltet ein ANDERES Geraet aus, nicht sich
+        N = sorted({str(d['name']) for d in S if d.get('name')})
+        return 'schaltet %s aus' % (' und '.join('\u201e%s\u201c' % n for n in N) if N else 'ein anderes Ger\u00e4t')
     if S:
         an = {d['ziel']: d['gesetzt'] == 'on' for d in S}
         if len(set(an.values())) == 1:
@@ -330,7 +345,8 @@ GRUENDE = (   # Rechensprache des Planers -> Klartext; was hier nicht steht und 
     (re.compile(r'^speichert: ([\d.,]+) kWh frei'), lambda m: 'Nur noch %s kWh \u00fcber der Reserve' % _de(m.group(1).replace(',', '.'))),
     (re.compile(r'^(kein PV-\u00dcberschuss \u2013 den Akku braucht das Haus)'), lambda m: 'Kein Sonnenstrom \u00fcbrig, der Akku ist zuerst dran'),
     (re.compile(r'^Plan: ([\d.,]+) kWh Einspeisung in 48 h'), lambda m: 'In den n\u00e4chsten zwei Tagen gehen %s kWh ins Netz' % _de(m.group(1).replace(',', '.'))),
-    (re.compile(r'^(aus|an): Haus ([\d.]+) C, Grenze ([\d.]+) C'), lambda m: 'Im Haus sind es %s \u00b0C, die Grenze ist %s \u00b0C' % (_de(m.group(2)), _de(m.group(3)))),
+    (re.compile(r'^aus: Haus ([\d.]+) C, Grenze ([\d.]+) C'), lambda m: 'Keine Extra-W\u00e4rme: Im Haus sind es %s \u00b0C, ab %s \u00b0C gibt die App keine dazu' % (_de(m.group(1)), _de(m.group(2)))),
+    (re.compile(r'^an: Haus ([\d.]+) C, Grenze ([\d.]+) C'), lambda m: 'Im Haus sind es %s \u00b0C, bis %s \u00b0C darf die App Extra-W\u00e4rme geben' % (_de(m.group(1)), _de(m.group(2)))),
 )
 _ROH = re.compile(r'(>=|<=|[a-z]_[a-z]|\bfuer\b|\bueber|\blaedt\b|\bkeine Regel des Planers\b| x f?\d)')
 
@@ -581,6 +597,8 @@ def selbsttest():
         ck(grund_text('Rest 13.9 kWh x f1.39 >= 3.0') is None and grund_text('frei: kein Defizit in diesem Viertel') == 'Das Haus braucht den Akku gerade nicht' and grund_text(None) is None
            and grund_text('kein PV-\u00dcberschuss \u2013 den Akku braucht das Haus') == 'Kein Sonnenstrom \u00fcbrig, der Akku ist zuerst dran'
            and grund_text('speichert: 0,02 kWh frei, bis zum Netz-Viertel bleibt keine volle Leistungsstufe') == 'Nur noch 0,02 kWh \u00fcber der Reserve', 'Rechensprache wird nie gezeigt')
+        ck(grund_text('aus: Haus 23.2 C, Grenze 23.0 C') == 'Keine Extra-W\u00e4rme: Im Haus sind es 23,2 \u00b0C, ab 23 \u00b0C gibt die App keine dazu'
+           and grund_text('an: Haus 21.8 C, Grenze 23.0 C') == 'Im Haus sind es 21,8 \u00b0C, bis 23 \u00b0C darf die App Extra-W\u00e4rme geben', 'Raumgrenze: aus und an sagen Verschiedenes')
         v = vorgaenge([K('switch.a', 'on'), K('switch.z', 'off', feld='profil')], klartext=lambda s_, g_: 'nie')[0]
         ck(v['satz'] == 'eingeschaltet' and v['grund'] is None and vorgaenge([K('switch.a', 'on', grund='an: x')], klartext=lambda s_, g_: 'Klar')[0]['grund'] == 'Klar'
            and vorgaenge([K('Ladepunkt 1', 'now', feld='modus', name='Kona')])[0]['name'] == 'Kona', 'Freigabe-Kontakt z\u00e4hlt, \u00dcbersetzer der Ger\u00e4te, Name des Autos')
@@ -620,6 +638,9 @@ def selbsttest():
         ck(os.path.exists(J.pfad + '.1') and len(lesen([J.pfad])) == n + 1, 'volle Datei wandert nach .1, gelesen werden beide')
         ck(fenster({'timeofuse': [{'Active': True, 'Power': 0, 'ScheduleType': 'DISCHARGE_MAX', 'TimeTable': {'Start': '01:00', 'End': '02:00'}}, {'Active': False}]}) == [['DISCHARGE_MAX', 0.0, '01:00', '02:00']]
            and fenster({}) is None and fenster({'timeofuse': []}) == [], 'Fenster des Wechselrichters')
+        fa = lambda z, n=None: dict({'ziel': z, 'feld': 'fremd_aus', 'gesetzt': 'off', 'vorher': 'on'}, **({'name': n} if n else {}))
+        ck([satz([fa('switch.b', 'Heizk\u00f6rper Bad')]), satz([fa('switch.b')]), satz([fa('switch.b', 'B'), fa('switch.c', 'A')]), satz([fa('switch.b', 'B'), dict(fa('switch.wp'), feld='kontakt', gesetzt='on')])]
+           == ['schaltet \u201eHeizk\u00f6rper Bad\u201c aus', 'schaltet ein anderes Ger\u00e4t aus', 'schaltet \u201eA\u201c und \u201eB\u201c aus', 'eingeschaltet'], 'ABSENDER_V1: macht die WP nur Platz, steht das Geraet da, das ausging')
         global STELLJOURNAL
         STELLJOURNAL = False
         ck(J.eintrag('d2', 'ha', 'a.b', 'x', 1, 2) is None, 'Schalter aus: kein Eintrag')

@@ -130,6 +130,12 @@ RUECKZUG_PROFIL_V1: ohne scharf an einem Profil-Glied wie RUECKZUG_V1 turn_off (
 der Entity in den Folgen aus/halten.aus -- der Normalwert eines Profil-Glieds; Grund: die Lauf-Parameter duerfen nach einem Rueckzug nicht stehen
 bleiben, harte Grenze kein Netzstrom fuer die WP), counter.increment an den Zaehlern des Profils und am Zaehler des Zweigs C (ziel.e.zaehler_heartbeat,
 Strang T: der Rueckzug faehrt die Folge aus samt Stopp-Zaehler), je hoechstens RUECKZUG_JE_STUNDE je Stunde und Glied; nie turn_on, nie ein Lauf-Wert.
+
+SCHREIBTOR_V14 (23.12.2026, Paket 46): MELDEWEG_V1 -- die Sensoren, die sonst ueber einen MQTT-Broker nach HA kommen (Schreiber zulieferer: Zeitreihe und
+Waermeplan; grundlast: Grundlast, Verbrauch am Bus, Aufnahme der Waermepumpe), gehen an einem Haus ohne Broker durch dieses Tor. Zwei Regeln nur fuer diese
+Schreiber (NUR_EIGENE): (1) vor jedem POST liest das Tor den Zustand; steht dort etwas ohne herkunft 'app' (der Sensor eines Brokers, auch unavailable, oder ein
+fremder), bleibt er unberuehrt (403); unlesbar -> 502, nie geraten. (2) Kopf X-Schreibtor-Verfall-S (1..9999999) wie expire_after bei MQTT: kommt so lange kein
+neuer Wert, setzt das Tor den Zustand auf unavailable (nur, wenn er noch da und von der App ist); gemerkt in <kanal>/verfall.json, ueberlebt den Neustart.
 """
 import argparse
 import datetime
@@ -150,7 +156,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-VERSION = 'SCHREIBTOR_V13'   # V13 (Paket 45): GRUNDWERT_BLEIBT_V1 (der gemerkte Grundwert wird weder verdraengt noch zu alt, solange der Eingriff steht); V12 (Paket 44): START_KNOPF_JOURNAL_V1 (ein Druck auf den Start-Knopf steht als Start im Journal, ohne Wert und Nachlesen), FERNSTART_TOR_V1 (nie ein Druck ohne scharf), jeder Start ueber ein Skript steht im Journal; STELLJOURNAL_V1 (V11): jede Aenderung an einem Geraet mit vorher, gesetzt, nachgelesen und Grund nach <kanal>/stellt.jsonl (basis/stelljournal.py); GRIFF_SOLL_TOR_V1 (V10, Paket 29): Griff-Glieder der Waermepumpe (basis/wp_ha.py) auch an climate/water_heater.set_temperature (feld temperature, Wert davor = Attribut temperature); AKKU_TOR_V1 (V9): Glieder eines Hausakkus ueber HA-Entities (teil akku), Rueckzug je Entity auf ihren Grundwert; BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
+ABSENDER = True   # ABSENDER_V1. Rueckweg: sed -i 's/^ABSENDER = True/ABSENDER = False/' basis/schreibtor.py
+VERSION = 'SCHREIBTOR_V14'   # V14 (Paket 46): MELDEWEG_V1 (melden ohne MQTT-Broker), WORT_UMLAUT_V1 (Optionen mit Umlaut), der gemerkte Grundwert uebersteht Uhrsprung, gescheiterten Rueckweg und den Umstieg von einer alten Fassung; ABSENDER_V1 (nennt der Treiber im Kopf X-Stellweg, wer stellt, steht der Eintrag im Journal unter diesem Geraet; durchlassen oder sperren entscheidet das Tor wie bisher); V13 (Paket 45): GRUNDWERT_BLEIBT_V1 (der gemerkte Grundwert wird weder verdraengt noch zu alt, solange der Eingriff steht); V12 (Paket 44): START_KNOPF_JOURNAL_V1 (ein Druck auf den Start-Knopf steht als Start im Journal, ohne Wert und Nachlesen), FERNSTART_TOR_V1 (nie ein Druck ohne scharf), jeder Start ueber ein Skript steht im Journal; STELLJOURNAL_V1 (V11): jede Aenderung an einem Geraet mit vorher, gesetzt, nachgelesen und Grund nach <kanal>/stellt.jsonl (basis/stelljournal.py); GRIFF_SOLL_TOR_V1 (V10, Paket 29): Griff-Glieder der Waermepumpe (basis/wp_ha.py) auch an climate/water_heater.set_temperature (feld temperature, Wert davor = Attribut temperature); AKKU_TOR_V1 (V9): Glieder eines Hausakkus ueber HA-Entities (teil akku), Rueckzug je Entity auf ihren Grundwert; BETRIEBSART_V1 (V8, Paket 24): Glied set_operation_mode/select_option eines Geraets mit Betriebsarten; RUECKZUG_AN_V1 (V7); PROFIL_TOR_V1 (V6); GERAETE_GLIEDER_V1 (V5); WNAMEN_V1 (V4); ZUSTAND_V1 (V3)
 HOST = '127.0.0.1'                      # fest: nie ein anderes Netz
 PORT = 8773
 STELLGLIEDER = {'d2': (('d2.modus', 'select', 'select_option', 'option'),
@@ -218,7 +225,14 @@ ZUSTAENDE = {'kaelte_voraus': (('rolle', 'aus.kaelte_voraus'),),
              'tibber': (('rolle', 'preis.tibber'),),   # ROLLE_PREISE_V1: tibber_peak_poll.py schreibt die Entity der Rolle (kein fester Name im Repository)
              'verteiler': (('rolle', 'aus.verteiler'), ('rolle', 'aus.verteiler_woche'), ('rolle', 'aus.absicht')),   # erst mit Paket 2 an
              'modell': (('rolle', 'aus.modell'),),   # erst mit Paket 2 an
+             'zulieferer': (('rolle', 'aus.zeitreihe_plan_48h'), ('rolle', 'aus.waermeplan_48h')),   # MELDEWEG_V1 (V14): zeitreihe.py, waermefelder.py -- nur ohne MQTT-Broker an
+             'grundlast': (('rolle', 'haus.grundlast_kw'), ('rolle', 'aus.hausverbrauch_bus'), ('rolle', 'aus.wp_aufnahme')),   # MELDEWEG_V1 (V14): grundlast.py -- nur ohne MQTT-Broker an
              'waechter': (('wnamen', 'systemcheck'),)}   # WNAMEN_V1 (V4): namen.systemcheck der Standort-Tabelle des Waechters
+NUR_EIGENE = ('zulieferer', 'grundlast')   # MELDEWEG_V1 (V14): schreiben nur, wo nichts steht oder ein Zustand der App (herkunft)
+VERFALL_KOPF = 'X-Schreibtor-Verfall-S'   # MELDEWEG_V1 (V14): Frist in s wie expire_after bei MQTT
+VERFALL_DATEI, VERFALL_TAKT_S = 'verfall.json', 10.0
+VERFALL_BLEIBT = ('state_class', 'unit_of_measurement', 'device_class', 'icon', 'friendly_name')   # was HA an einem abgelaufenen Sensor stehen laesst
+_VERFALL = re.compile(r'[1-9][0-9]{0,6}')
 # ZUSTAND_V1 Regel D: Schreiber -> ((art, schluessel, domain, dienst, wertfeld|None), ...); Koerper genau entity_id (+ wertfeld)
 LESER_DIENSTE = {'tibber': (('eid', 'input_number.tibber_rest_max_ct', 'input_number', 'set_value', 'value'),
                             ('eid', 'input_number.tibber_rest_max_stunde', 'input_number', 'set_value', 'value'),
@@ -363,6 +377,10 @@ def koerper_lesen(b):
     if not isinstance(d, dict):
         return None, (403, 'Koerper ist kein Objekt')
     return d, None
+
+
+def _wort_ok(v):   # WORT_UMLAUT_V1 (23.12.2026): eine Option am eingerichteten Geraet darf Umlaute tragen (Auswahl aus eigener YAML oder MQTT, etwa 'Ueberschuss laden' mit Umlaut), nie Steuerzeichen
+    return isinstance(v, str) and 1 <= len(v) <= OPTION_MAX and not any(ord(c) < 32 or 127 <= ord(c) < 160 for c in v)
 
 
 def wert_pruefen(feld, v, domain=None):
@@ -818,13 +836,13 @@ def geraet_wert_pruefen(g, d):
     if set(d) != soll:
         return 'Felder: genau %s' % ' und '.join(sorted(soll))
     if g.get('teil') == 'akku' and g['feld'] in ('option', 'hvac_mode', 'operation_mode'):   # AKKU_TOR_V1: eine Option der Auswahl (welche, prueft der Treiber und HA); GRIFF_MODUS_V1
-        return None if wert_pruefen('option', d[g['feld']]) is None else '%s: ein Wort ohne Steuerzeichen' % g['feld']
+        return None if _wort_ok(d[g['feld']]) else '%s: ein Wort ohne Steuerzeichen' % g['feld']
     if g['feld'] and g.get('werte') is not None:   # PROFIL_TOR_V1 (V6): nur die Werte des Profils an dieser Entity
         v = d[g['feld']]
         if g.get('teil') == 'betriebsart':   # BETRIEBSART_V1 (V8): genau ein Name der Betriebsarten des Geraets (auch mit Umlaut, nie Steuerzeichen)
-            gut = isinstance(v, str) and 1 <= len(v) <= OPTION_MAX and not any(ord(c) < 32 or ord(c) == 127 for c in v) and v in g['werte']
+            gut = _wort_ok(v) and v in g['werte']
         elif g['feld'] == 'option':
-            gut = isinstance(v, str) and wert_pruefen('option', v) is None and v in g['werte']
+            gut = _wort_ok(v) and v in g['werte']
         else:
             try:
                 gut = not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)) and any(
@@ -1006,7 +1024,7 @@ def akku_basis_lesen(heim, sw, eid):
     v = B.get(eid) if isinstance(B, dict) else None
     if _zahl_ok(v):
         return float(v), None
-    if isinstance(v, str) and v and wert_pruefen('option', v) is None:
+    if _wort_ok(v):
         return v, None
     return None, '%s ohne Grundwert fuer %s' % (AKKU_BASIS_DATEI, eid)
 
@@ -1049,8 +1067,8 @@ def _ist_wert(e, bleibt):
 
 
 def _frisch(e, jetzt):
-    """hoechstens VORHER_TAGE alt -- der als Grundwert markierte verfaellt nicht, solange der Eingriff steht (GRUNDWERT_BLEIBT_V1)"""
-    return 0 <= jetzt - e['um'] and (jetzt - e['um'] <= VORHER_TAGE * 86400 or e.get('grund') is True)
+    """hoechstens VORHER_TAGE alt -- der als Grundwert markierte verfaellt nicht, solange der Eingriff steht (GRUNDWERT_BLEIBT_V1), auch nicht, wenn die Uhr zurueckspringt"""
+    return e.get('grund') is True or 0 <= jetzt - e['um'] <= VORHER_TAGE * 86400
 
 
 def _kuerzen(L, bleibt):
@@ -1063,10 +1081,35 @@ def _kuerzen(L, bleibt):
 
 
 def _zurueck_erneuern(L, jetzt):
-    """GRUNDWERT_BLEIBT_V1: der Rueckweg ist gegangen -- die Marke faellt, ab jetzt gelten wieder VORHER_TAGE (scheitert er in Home Assistant, bleibt er moeglich)"""
+    """GRUNDWERT_BLEIBT_V1: Home Assistant hat den Rueckweg angenommen -- die Marke faellt, ab jetzt gelten wieder VORHER_TAGE. Vorher nie: scheitert er tagelang, bleibt er moeglich.
+    -> fiel eine Marke?"""
+    n = 0
     for e in L or []:
         if isinstance(e, dict) and e.pop('grund', None) is True:
             e['um'] = jetzt
+            n += 1
+    return n > 0
+
+
+def marken_nachtragen(V, glieder, heim):
+    """GRUNDWERT_BLEIBT_V1, beim Start des Tors: SCHREIBTOR_V12 kannte keine Marke -- steht ein Eingriff beim Umstieg schon laenger als VORHER_TAGE, liesse das Tor seinen Rueckweg nicht
+    mehr durch. Markiert wird nur, was das Tor selbst vor einem scharfen Dienst gelesen hat, was heute der Grundwert ist und wohin seitdem kein Rueckweg ging. -> Zahl der Marken"""
+    n = 0
+    for sw, L in glieder.items():
+        for g in L:
+            if g.get('geraet') is None or not g.get('entity_id'):
+                continue
+            an = g.get('teil') != 'akku' and g.get('normal') == 'an'   # RUECKZUG_AN_V1: 1.0 heisst an
+            b = 1.0 if an else grundwert_lesen(g, heim, sw)
+            E = [e for e in (V['werte'] if _zahl_ok(b) else V['texte']).get(g['entity_id']) or [] if isinstance(e, dict) and _zahl_ok(e.get('um'))]
+            R = [t for t in V['rueckzug'].get(akku_schluessel(g) if isinstance(b, str) else g['entity_id']) or [] if _zahl_ok(t)]
+            if any(e.get('grund') is True for e in E):
+                continue
+            for e in E:
+                if _ist_wert(e, b) and not any(t >= e['um'] for t in R):
+                    e['grund'] = True
+                    n += 1
+    return n
 
 
 def vorher_merken(V, eid, wert, jetzt, bleibt=None):
@@ -1099,7 +1142,6 @@ def vorher_text_rueckzug(V, eid, wert, jetzt, zaehl=None):
     if not any(isinstance(e, dict) and e.get('wert') == wert and _zahl_ok(e.get('um')) and _frisch(e, jetzt)
                for e in (V.get('texte') or {}).get(eid) or []):
         return False, '%s stand vor keinem scharfen Dienst der letzten %d Tage' % (wert, VORHER_TAGE)
-    _zurueck_erneuern((V.get('texte') or {}).get(eid), jetzt)
     V['rueckzug'][zaehl] = R + [jetzt]
     return True, 'gemerkt'
 
@@ -1112,7 +1154,6 @@ def vorher_rueckzug(V, eid, wert, jetzt, mit_vorher):
     if mit_vorher and not any(isinstance(e, dict) and _zahl_ok(e.get('wert')) and _zahl_ok(e.get('um')) and _frisch(e, jetzt)
                               and abs(float(e['wert']) - wert) <= RUECKZUG_TOL for e in V['werte'].get(eid) or []):
         return False, 'value %s stand vor keinem scharfen set_value der letzten %d Tage' % (wert, VORHER_TAGE)
-    _zurueck_erneuern(V['werte'].get(eid), jetzt)
     V['rueckzug'][eid] = R + [jetzt]
     return True, 'gemerkt'
 
@@ -1151,7 +1192,10 @@ class Tor(object):
         self.server.tor = self
         self.port = self.server.server_address[1]
         self.glieder_frisch()
+        self.marken_start()   # GRUNDWERT_BLEIBT_V1
+        self.v_lock, self.verfall = threading.Lock(), self._verfall_laden()   # MELDEWEG_V1
         self.zustand_schreiben()
+        threading.Thread(target=self._verfall_faden, daemon=True).start()
 
     def _anlage_stand(self):
         st = []
@@ -1190,6 +1234,18 @@ class Tor(object):
                 if scharf_lage(self.scharf_datei, sw)[0]:
                     return sw, g
         return tr[0] if tr else (None, None)
+
+    def absender_glied(self, domain, dienst, eid, name, sw, g, scharf):
+        """ABSENDER_V1, nur fuers Journal: gehoert der Schalter mehreren Geraeten, das Glied dessen, der stellt -> (sw, g, plan).
+        name = Kopf X-Stellweg; er zaehlt nur, wenn dieser Stellweg hier wirklich ein Glied hat. Sonst das Glied, mit dem das Tor entschieden hat."""
+        try:
+            if ABSENDER and isinstance(name, str) and name != sw:
+                for h in self.glieder_frisch().get(name) or []:
+                    if h['domain'] == domain and h['dienst'] == dienst and h['entity_id'] is not None and h['entity_id'] == eid and h.get('geraet') is not None:
+                        return name, h, scharf_lage(self.scharf_datei, name)[0]
+        except Exception:   # noqa: BLE001 -- das Journal haelt nie eine Stellung auf
+            pass
+        return sw, g, scharf
 
     def schreiber_ziel(self, eid, dienst_=None):
         """ZUSTAND_V1: -> (name, ziel) des Schreibers, dem eid gehoert (dienst_ None: ZUSTAENDE, sonst 'domain/dienst' der Leser-Dienste)."""
@@ -1419,6 +1475,73 @@ class Tor(object):
         except Exception:   # noqa: BLE001
             return None
 
+    # ---- MELDEWEG_V1 (V14): Sensoren ohne MQTT-Broker
+    def ha_zustand(self, eid):
+        """-> (True, dict) da | (True, None) gibt es nicht (404) | (False, None) unlesbar. Wirft nie."""
+        try:
+            rq = urllib.request.Request(self.ziel + '/api/states/' + urllib.parse.quote(eid, safe='._'), method='GET',
+                                        headers={'Authorization': 'Bearer ' + self._zugang})
+            with urllib.request.urlopen(rq, timeout=FRIST_HA) as r:
+                d = json.loads(r.read(ZUSTAND_MAX * 2).decode('utf-8'))
+            return (True, d) if isinstance(d, dict) and isinstance(d.get('attributes'), dict) else (False, None)
+        except urllib.error.HTTPError as x:
+            return x.code == 404, None
+        except Exception:   # noqa: BLE001
+            return False, None
+
+    def _verfall_laden(self):
+        try:
+            with open(os.path.join(self.kanal_dir, VERFALL_DATEI), encoding='ascii') as f:
+                d = json.load(f)
+            return dict((k, float(v)) for k, v in d.items() if _EID.match(k) and not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(v))
+        except Exception:   # noqa: BLE001 -- keine oder kaputte Datei: der naechste POST merkt neu
+            return {}
+
+    def verfall_setzen(self, eid, ab):
+        """(unter v_lock) ab: Zeitpunkt (epoch s) oder None (kein Verfall mehr). Wirft nie: der Zustand steht schon in HA."""
+        if ab is None:
+            self.verfall.pop(eid, None)
+        else:
+            self.verfall[eid] = ab
+        try:
+            p = os.path.join(self.kanal_dir, VERFALL_DATEI)
+            with open(p + '.neu', 'w', encoding='ascii') as f:
+                json.dump(self.verfall, f)
+            os.replace(p + '.neu', p)
+        except OSError:
+            pass
+
+    def verfall_pruefen(self, jetzt=None):
+        """abgelaufene Sensoren auf unavailable setzen; HA unlesbar: beim naechsten Mal wieder."""
+        t = time.time() if jetzt is None else jetzt
+        for eid in sorted(e for e, ab in list(self.verfall.items()) if ab <= t):
+            with self.v_lock:
+                if self.verfall.get(eid, t + 1) > t:   # inzwischen ein neuer Wert
+                    continue
+                name, _z = self.schreiber_ziel(eid)
+                ok, d = self.ha_zustand(eid) if name in NUR_EIGENE else (True, None)
+                if not ok:
+                    continue
+                if d is not None and d['attributes'].get('herkunft') == 'app' and d.get('state') != 'unavailable':
+                    at = dict((k, d['attributes'][k]) for k in VERFALL_BLEIBT if k in d['attributes'])
+                    try:
+                        st, _b = self.weiter('/api/states/' + eid, {'state': 'unavailable', 'attributes': dict(at, herkunft='app')})
+                    except Exception:   # noqa: BLE001
+                        continue
+                    self.kanal('POST', '/api/states/' + eid, eid, 'durch', '%s Verfall: kein neuer Wert' % name, st, schreiber=name)
+                    if st not in (200, 201):
+                        continue
+                self.verfall_setzen(eid, None)
+
+    def _verfall_faden(self):
+        while True:
+            time.sleep(VERFALL_TAKT_S)
+            try:
+                if self.verfall:
+                    self.verfall_pruefen()
+            except Exception:   # noqa: BLE001 -- der Faden stirbt nie
+                pass
+
     def ha_text(self, eid):
         """RUECKZUG_AN_V1: GET /api/states/<eid> mit dem Zugang des Tors -> Zustand (Text) oder None. Wirft nie."""
         try:
@@ -1502,6 +1625,29 @@ class Tor(object):
             r = fn(V)
             vorher_schreiben(p, V)
             return r
+
+    def zurueck_da(self, eid, art):
+        """GRUNDWERT_BLEIBT_V1: der Rueckweg dieses Glieds ist angenommen (art: werte | texte). Scheitert das Merken, bleibt die Marke -- wirft nie, der Dienst ist schon gegangen."""
+        p = os.path.join(self.kanal_dir, VORHER_DATEI)
+        try:
+            with self.vorher_lock:
+                V = vorher_lesen(p)
+                if _zurueck_erneuern(V[art].get(eid), time.time()):
+                    vorher_schreiben(p, V)
+        except Exception:   # noqa: BLE001
+            pass
+
+    def marken_start(self):
+        """GRUNDWERT_BLEIBT_V1: marken_nachtragen an der Datei des Tors (keine Datei: nichts). Wirft nie."""
+        p = os.path.join(self.kanal_dir, VORHER_DATEI)
+        try:
+            with self.vorher_lock:
+                if os.path.exists(p):
+                    V = vorher_lesen(p)
+                    if marken_nachtragen(V, self.glieder, self.geraete_heim):
+                        vorher_schreiben(p, V)
+        except Exception:   # noqa: BLE001 -- dann gilt weiter VORHER_TAGE
+            pass
 
     def weiter(self, pfad, d):
         """-> (status, bytes) von HA; wirft bei Netz-/Zeitfehler."""
@@ -1679,7 +1825,8 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
         k = {g['ziel_feld']: g['ziel']} if g.get('ziel_feld') else {'entity_id': eid}   # START_AKTION_V1
         if g['feld']:
             k[g['feld']] = d[g['feld']]
-        vor = tor.journal_vor(sw, g, eid)   # STELLJOURNAL_V1
+        jsw, jg, jplan = tor.absender_glied(g['domain'], g['dienst'], eid, self.headers.get('X-Stellweg'), sw, g, scharf_)   # ABSENDER_V1: nur fuers Journal
+        vor = tor.journal_vor(jsw, jg, eid)   # STELLJOURNAL_V1
         if vor is not None and scharf_:   # in der Lesezeit entschaerft (Not-Aus): nicht mehr stellen
             ok, t2_ = scharf_lage(tor.scharf_datei, sw)
             if not ok:
@@ -1687,10 +1834,12 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
         try:
             st, b = tor.weiter(pfad_k, k)
         except Exception as x:
-            tor.journal_nach(sw, g, eid, k, vor, None, 'HA nicht erreichbar', plan=scharf_)
+            tor.journal_nach(jsw, jg, eid, k, vor, None, 'HA nicht erreichbar', plan=jplan)
             tor.kanal(self.command, pfad_k, eid, 'fehler', 'HA nicht erreichbar (%s)' % type(x).__name__)
             return self._antwort(502, {'message': 'Schreibtor: HA nicht erreichbar'})
-        tor.journal_nach(sw, g, eid, k, vor, st, plan=scharf_)
+        if not scharf_ and 200 <= st < 300 and g['dienst'] != 'press':   # GRUNDWERT_BLEIBT_V1: erst jetzt faellt die Marke
+            tor.zurueck_da(eid, 'texte' if akku_ and isinstance(akku_wert(g, d), str) else 'werte')
+        tor.journal_nach(jsw, jg, eid, k, vor, st, plan=jplan)
         tor.kanal(self.command, pfad_k, eid, 'durch', '%s %s' % (sw, txt), st)
         return self._antwort(st, roh=b)
 
@@ -1709,7 +1858,8 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
             tor.kanal(self.command, pfad_k, eid, 'fehler', 'HA nicht erreichbar (%s)' % type(x).__name__, schreiber=name)
             return self._antwort(502, {'message': 'Schreibtor: HA nicht erreichbar'})
         tor.kanal(self.command, pfad_k, eid, 'durch', '%s %s' % (name, txt), st, schreiber=name)
-        return self._antwort(st, roh=b)
+        self._antwort(st, roh=b)
+        return st   # MELDEWEG_V1: der Status fuer _melden
 
     def _zustand(self, tor, pfad_k, eid):
         """ZUSTAND_V1 Regel Z: POST /api/states/<eid> (eid schon nach _ZUSTAND geprueft)."""
@@ -1733,7 +1883,25 @@ class Anfrage(http.server.BaseHTTPRequestHandler):
         ok, txt = self._schreiber_frei(tor, name)
         if not ok:
             return self._sperre(pfad_k, txt, eid=eid, schreiber=name)
+        if name in NUR_EIGENE:
+            return self._melden(tor, pfad_k, eid, name, k, txt)
         return self._weiter_schreiber(tor, pfad_k, eid, name, k, txt)
+
+    def _melden(self, tor, pfad_k, eid, name, k, txt):
+        """MELDEWEG_V1 (V14): nur ueber nichts oder einen Zustand der App; danach die Frist."""
+        vk = self.headers.get_all(VERFALL_KOPF) or []
+        if vk and (len(vk) != 1 or not _VERFALL.fullmatch(vk[0].strip())):
+            return self._sperre(pfad_k, 'Kopf %s unbrauchbar' % VERFALL_KOPF, 400, eid=eid, schreiber=name)
+        with tor.v_lock:
+            da, d = tor.ha_zustand(eid)
+            if not da:
+                tor.kanal(self.command, pfad_k, eid, 'fehler', 'Zustand davor unlesbar', schreiber=name)
+                return self._antwort(502, {'message': 'Schreibtor: HA nicht erreichbar'})
+            if d is not None and d['attributes'].get('herkunft') != 'app':
+                return self._sperre(pfad_k, 'die Entity gehoert nicht der App (MQTT oder fremd)', eid=eid, schreiber=name)
+            st = self._weiter_schreiber(tor, pfad_k, eid, name, k, txt)
+            if st in (200, 201):
+                tor.verfall_setzen(eid, time.time() + int(vk[0].strip()) if vk else None)
 
     def _leser(self, tor, pfad_k, d, eid, name, lz):
         """ZUSTAND_V1 Regel D: ein Dienst eines Lesers; Koerper genau entity_id (+ Wertfeld)."""
@@ -1856,11 +2024,18 @@ def _roh(port, daten, warte=10):
         s.close()
 
 
+def _wirft_io():
+    raise IOError('Attrappe weg')
+
+
 def _status(antwort):
     try:
         return int(antwort.split(b' ', 2)[1])
     except Exception:
         return None
+
+
+_UM = '\u00dcberschuss laden'   # WORT_UMLAUT_V1: nur fuer den Selbsttest
 
 
 def selbsttest():
@@ -1891,7 +2066,7 @@ def selbsttest():
         def do_POST(self):
             n = int(self.headers.get('Content-Length') or 0)
             b = self.rfile.read(n)
-            ha_log.append({'pfad': self.path, 'auth': self.headers.get('Authorization'), 'ct': self.headers.get('Content-Type'), 'koerper': b})
+            ha_log.append({'pfad': self.path, 'auth': self.headers.get('Authorization'), 'ct': self.headers.get('Content-Type'), 'koerper': b, 'absender': self.headers.get('X-Stellweg')})
             st, kb = (500, b'{"message":"kaputt"}') if ha_art[0] == '500' else (200, b'[{"entity_id":"attrappe"}]')
             self.send_response(st)
             self.send_header('Content-Type', 'application/json')
@@ -2073,6 +2248,7 @@ def selbsttest():
             tor = None
         selbsttest_betriebsart(ck)   # BETRIEBSART_V1 (V8)
         selbsttest_gen24(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # SCHREIBTOR_V2
+        selbsttest_meldeweg(ck, td)   # MELDEWEG_V1 (V14)
         selbsttest_zustand(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log, ha_art)   # ZUSTAND_V1
         selbsttest_wnamen(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # WNAMEN_V1 (V4)
         selbsttest_geraete(ck, td, 'http://%s:%d' % (HOST, ha.server_address[1]), zug, ha_log)   # GERAETE_GLIEDER_V1 (V5)
@@ -2312,6 +2488,117 @@ def selbsttest_gen24(ck, td, ha_url, zug, ha_log):
             t.server.shutdown()
             t.server.server_close()
         att.stop()
+
+
+def selbsttest_meldeweg(ck, td):
+    """MELDEWEG_V1 (V14): Sensoren ohne MQTT-Broker -- nur ueber eigene, Verfall, Neustart; gegen eine eigene HA-Attrappe, die Zustaende haelt."""
+    Z, art = {}, ['ok']
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def aus(self, c, d):
+            b = json.dumps(d).encode('ascii')
+            self.send_response(c)
+            self.send_header('Content-Length', str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def do_GET(self):
+            e = self.path.rsplit('/', 1)[1]
+            self.aus(500, {}) if art[0] == 'weg' else self.aus(200, Z[e]) if e in Z else self.aus(404, {'message': 'Entity not found.'})
+
+        def do_POST(self):
+            e, d = self.path.rsplit('/', 1)[1], json.loads(self.rfile.read(int(self.headers['Content-Length'])).decode('ascii'))
+            if art[0] == 'weg':
+                return self.aus(500, {})
+            neu = e not in Z
+            Z[e] = {'entity_id': e, 'state': str(d['state']), 'attributes': d['attributes']}
+            self.aus(201 if neu else 200, Z[e])
+    ha = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+    ha.daemon_threads = True
+    threading.Thread(target=ha.serve_forever, daemon=True).start()
+    an, kd = os.path.join(td, 'anlage_mw'), os.path.join(td, 'kanal_mw')
+    os.makedirs(an)
+    eig = {'aus.zeitreihe_plan_48h': 'sensor.m_zr', 'aus.waermeplan_48h': 'sensor.m_wf', 'haus.grundlast_kw': 'sensor.m_gl', 'aus.hausverbrauch_bus': 'sensor.m_bus',
+           'aus.wp_aufnahme': 'sensor.m_wp', 'aus.verteiler': 'sensor.m_vt'}
+    json.dump({'version': 1, 'eintraege': dict((k, {'gruppe': 'eigen', 'eid': v, 'text': k}) for k, v in eig.items())}, open(os.path.join(an, 'katalog.json'), 'w'))
+    json.dump({'version': 1, 'zuordnung': {}}, open(os.path.join(an, 'anlage.json'), 'w'))
+    sf, wf = os.path.join(td, 'scharf_mw.json'), os.path.join(td, 'schreiber_mw.json')
+    json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+
+    def an_(*namen):
+        json.dump({'fassung': 1, 'schreiber': dict((n, {'an': True, 'bis': time.time() + 600, 'grund': 'Test'}) for n in namen)}, open(wf, 'w'))
+
+    def neu():
+        t = Tor('http://127.0.0.1:%d' % ha.server_address[1], 'zug', an, sf, kd, 0, schreiber_datei=wf)
+        threading.Thread(target=t.server.serve_forever, daemon=True).start()
+        return t
+
+    def post(t, eid, state, kopf='', at=None):
+        b = json.dumps({'state': state, 'attributes': dict(at or {}, unit_of_measurement='W', stand='x')}).encode('ascii')
+        a = _roh(t.port, ('POST /api/states/%s HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n%s\r\n' % (eid, len(b), kopf)).encode('ascii') + b)
+        with t.v_lock:   # der Eintrag der Frist folgt der Antwort
+            return _status(a), a
+    t = neu()
+    try:
+        an_('grundlast')
+        st, _a = post(t, 'sensor.m_gl', '400', VERFALL_KOPF + ': 300\r\n')
+        ck('meldeweg: neuer Sensor -> in HA, herkunft app, Frist gemerkt', st == 201 and Z['sensor.m_gl']['state'] == '400' and Z['sensor.m_gl']['attributes']['herkunft'] == 'app'
+           and 290 < t.verfall['sensor.m_gl'] - time.time() <= 300 and json.load(open(os.path.join(kd, VERFALL_DATEI))) == t.verfall, (st, Z, t.verfall))
+        ck('meldeweg: der eigene Zustand wird erneuert', post(t, 'sensor.m_gl', '410', VERFALL_KOPF + ': 300\r\n')[0] == 200 and Z['sensor.m_gl']['state'] == '410')
+        ck('meldeweg: Schreiber zulieferer nicht an -> 403', post(t, 'sensor.m_zr', '3')[0] == 403 and 'sensor.m_zr' not in Z)
+        for zst in ('733', 'unavailable'):
+            Z['sensor.m_bus'] = {'entity_id': 'sensor.m_bus', 'state': zst, 'attributes': {'friendly_name': 'vom Broker'}}
+            st, a = post(t, 'sensor.m_bus', '1')
+            ck('meldeweg: der Sensor eines Brokers (%s) bleibt unberuehrt -> 403' % zst, st == 403 and b'gehoert nicht der App' in a and Z['sensor.m_bus']['state'] == zst, a[:200])
+        art[0] = 'weg'
+        ck('meldeweg: Zustand davor unlesbar -> 502, nichts geschrieben', post(t, 'sensor.m_wp', '1')[0] == 502 and 'sensor.m_wp' not in Z)
+        art[0] = 'ok'
+        for k in ('0', '-1', 'x', '3.5', '99999999'):
+            ck('meldeweg: Frist %r -> 400' % k, post(t, 'sensor.m_wp', '1', '%s: %s\r\n' % (VERFALL_KOPF, k))[0] == 400 and 'sensor.m_wp' not in Z)
+        ck('meldeweg: Frist doppelt -> 400', post(t, 'sensor.m_wp', '1', (VERFALL_KOPF + ': 3\r\n') * 2)[0] == 400)
+        ck('meldeweg: ohne Frist kein Verfall', post(t, 'sensor.m_wp', '1')[0] == 201 and 'sensor.m_wp' not in t.verfall)
+        j = time.time()
+        t.verfall_pruefen(j + 200)
+        ck('meldeweg: vor Ablauf bleibt der Wert', Z['sensor.m_gl']['state'] == '410')
+        art[0] = 'weg'
+        t.verfall_pruefen(j + 400)
+        ck('meldeweg: HA weg beim Ablauf -> die Frist bleibt gemerkt', 'sensor.m_gl' in t.verfall and Z['sensor.m_gl']['state'] == '410')
+        art[0] = 'ok'
+        t2 = neu()
+        try:
+            t2.verfall_pruefen(j + 400)
+            ck('meldeweg: nach dem Neustart des Tors laeuft die Frist weiter -> unavailable, Einheit bleibt, der Rest geht', Z['sensor.m_gl']['state'] == 'unavailable'
+               and Z['sensor.m_gl']['attributes'] == {'unit_of_measurement': 'W', 'herkunft': 'app'} and t2.verfall == {}, (Z['sensor.m_gl'], t2.verfall))
+            ck('meldeweg: danach meldet der Sensor wieder', post(t2, 'sensor.m_gl', '420', VERFALL_KOPF + ': 300\r\n')[0] == 200 and Z['sensor.m_gl']['state'] == '420')
+            Z['sensor.m_gl'] = {'entity_id': 'sensor.m_gl', 'state': '5', 'attributes': {}}
+            t2.verfall_pruefen(j + 900)
+            ck('meldeweg: gehoert der Sensor beim Ablauf nicht mehr der App, bleibt er', Z['sensor.m_gl']['state'] == '5' and t2.verfall == {})
+            t2.verfall['sensor.m_wp'] = j
+            del Z['sensor.m_wp']
+            t2.verfall_pruefen(j + 1)
+            ck('meldeweg: ein verschwundener Sensor (Neustart von HA) entsteht durch den Ablauf nicht neu', 'sensor.m_wp' not in Z and t2.verfall == {})
+            t2.verfall['sensor.fremd'] = j
+            Z['sensor.fremd'] = {'entity_id': 'sensor.fremd', 'state': '5', 'attributes': {'herkunft': 'app'}}
+            t2.verfall_pruefen(j + 1)
+            ck('meldeweg: der Ablauf fasst nur Ziele dieser Schreiber an', Z['sensor.fremd']['state'] == '5' and t2.verfall == {})
+        finally:
+            t2.server.shutdown()
+            t2.server.server_close()
+        an_('verteiler')
+        Z['sensor.m_vt'] = {'entity_id': 'sensor.m_vt', 'state': '5', 'attributes': {}}
+        ck('meldeweg: die anderen Schreiber wie V13 (kein Lesen davor, keine Frist)', post(t, 'sensor.m_vt', '6', VERFALL_KOPF + ': 9\r\n')[0] == 200 and Z['sensor.m_vt']['state'] == '6'
+           and 'sensor.m_vt' not in t.verfall)
+        with open(os.path.join(kd, VERFALL_DATEI), 'w') as f:
+            f.write('{"sensor.m_gl": "x", "a b": 1, "sensor.m_wf": 5.0, "sensor.m_zr": true}')
+        ck('meldeweg: eine kaputte Merkdatei wird gefiltert', t._verfall_laden() == {'sensor.m_wf': 5.0})
+    finally:
+        t.server.shutdown()
+        t.server.server_close()
+        ha.shutdown()
+        ha.server_close()
 
 
 def selbsttest_zustand(ck, td, ha_url, zug, ha_log, ha_art):
@@ -2832,9 +3119,9 @@ def selbsttest_geraete(ck, td, ha_url, zug, ha_log):
         st, neu = post('/api/services/input_number/set_value', {'entity_id': 'input_number.g_hk', 'value': 30})
         ck('GRUNDWERT_BLEIBT_V1: der Grundwert verfaellt nicht, auch wenn der Eingriff acht Tage steht -> durch', st == 200 and len(neu) == 1, st)
         g1_, g2_ = [{'werte': {'e': [dict({'wert': 1.0, 'um': 0.0}, **x_)]}, 'rueckzug': {}} for x_ in ({'grund': True}, {})]
-        r_ = [vorher_rueckzug(g1_, 'e', 1.0, 200 * 86400.0, True)[0], vorher_rueckzug(g1_, 'e', 1.0, 200 * 86400.0 + 60, True)[0], vorher_rueckzug(g1_, 'e', 1.0, 210 * 86400.0, True)[0],
+        r_ = [vorher_rueckzug(g1_, 'e', 1.0, 200 * 86400.0, True)[0], _zurueck_erneuern(g1_['werte']['e'], 200 * 86400.0), vorher_rueckzug(g1_, 'e', 1.0, 200 * 86400.0 + 60, True)[0], vorher_rueckzug(g1_, 'e', 1.0, 210 * 86400.0, True)[0],
               vorher_rueckzug(g2_, 'e', 1.0, 200 * 86400.0, True)[0], [e_.get('grund') for e_ in vorher_merken({'werte': {'e': [{'wert': 1.0, 'um': 0.0, 'grund': True}]}, 'rueckzug': {}}, 'e', 7.0, 60.0, 7.0)['werte']['e']]]
-        ck('GRUNDWERT_BLEIBT_V1: nur der markierte Eintrag, nach dem Rueckweg noch 7 Tage; ein neuer Grundwert nimmt dem alten die Marke', r_ == [True, True, False, False, [None, True]], r_)
+        ck('GRUNDWERT_BLEIBT_V1: nur der markierte Eintrag, nach dem Rueckweg noch 7 Tage; ein neuer Grundwert nimmt dem alten die Marke', r_ == [True, True, True, False, False, [None, True]], r_)
         ck('RUECKZUG_V2: ein anderer Vorher-Wert gilt hoechstens 7 Tage', vorher_rueckzug({'werte': {'e': [{'wert': 1.0, 'um': 0.0}]}, 'rueckzug': {}}, 'e', 1.0, 8 * 86400.0, True)[0] is False
            and vorher_rueckzug({'werte': {'e': [{'wert': 1.0, 'um': 0.0}]}, 'rueckzug': {}}, 'e', 1.0, 6 * 86400.0, True)[0] is True)
         V0 = {'werte': {}, 'rueckzug': {}}
@@ -3284,6 +3571,9 @@ def selbsttest_akku(ck, td, ha_url, zug, ha_log):   # AKKU_TOR_V1 (V9)
         r_ = [post(NV, {'entity_id': 'number.t_entladen', 'value': 0})[0], post(SO, {'entity_id': 'select.t_modus', 'option': 'hold'})[0],
               post(AUS, {'entity_id': 'switch.t_laden'})[0]]
         ck('AKKU_TOR_V1: ohne scharf ein anderer Wert als der Grundwert -> 403', r_ == [403, 403, 403], r_)
+        ub_ = tempfile.mkdtemp(prefix='wort_'); os.makedirs(os.path.join(ub_, 'treiber', 'hausakku'))   # WORT_UMLAUT_V1: ein Grundwert mit Umlaut ist lesbar, einer mit Steuerzeichen nicht
+        json.dump({'fassung': 'AKKU_BASIS_V1', 'basis': {'select.a': _UM, 'select.b': 'a\nb'}}, open(os.path.join(ub_, 'treiber', 'hausakku', AKKU_BASIS_DATEI), 'w'))
+        ck('WORT_UMLAUT_V1: Grundwert mit Umlaut -> der Rueckweg kennt ihn', akku_basis_lesen(ub_, 'hausakku', 'select.a') == (_UM, None) and akku_basis_lesen(ub_, 'hausakku', 'select.b')[0] is None)
         _HA_STAENDE[0].update({'number.t_entladen': '6000', 'select.t_modus': 'eco'})
         json.dump({'fassung': 1, 'stellwege': {'hausakku': {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'}}}, open(sf, 'w'))
         r_ = [post(NV, {'entity_id': 'number.t_entladen', 'value': 0})[0], post(SO, {'entity_id': 'select.t_modus', 'option': 'hold'})[0]]
@@ -3320,6 +3610,44 @@ def selbsttest_akku(ck, td, ha_url, zug, ha_log):   # AKKU_TOR_V1 (V9)
                   post(SO, {'entity_id': 'select.t_modus', 'option': 'auto'})[0], post(NV, {'entity_id': 'number.t_entladen', 'value': 350})[0]]
             ck('GRUNDWERT_BLEIBT_V1: nach 26 Werten (Eingriff seit %d Tagen) und ohne Freigabe geht es auf den Grundwert, sonst nirgendwohin' % tage_,
                r_ == [VORHER_MAX, VORHER_MAX, 200, 200, 403], r_)
+        # GRUNDWERT_BLEIBT_V1 (Zweitpruefer 6 C3): die Uhr springt zurueck, der Rueckweg scheitert tagelang, der Eingriff stand schon vor dem Umstieg
+        def merk_(alter_tage, marke, rueck=None):
+            j_ = time.time()
+            e_ = lambda w_: [dict({'wert': w_, 'um': j_ - alter_tage * 86400}, **({'grund': True} if marke else {})), {'wert': 'x' if w_ == 'auto' else 777.0, 'um': j_ - 3600}]
+            vorher_schreiben(p_, {'werte': {'number.t_entladen': e_(5000.0)}, 'texte': {'select.t_modus': e_('auto')},
+                                  'rueckzug': {} if rueck is None else {'number.t_entladen': [j_ - rueck * 86400], 'select.t_modus': [j_ - rueck * 86400]}})
+        marke_ = lambda: [any(e_.get('grund') for e_ in L_) for L_ in (vorher_lesen(p_)['werte']['number.t_entladen'], vorher_lesen(p_)['texte']['select.t_modus'])]
+        beide_ = lambda: [post(NV, {'entity_id': 'number.t_entladen', 'value': 5000})[0], post(SO, {'entity_id': 'select.t_modus', 'option': 'auto'})[0]]
+        merk_(-3, True)   # gemerkt, als die Uhr drei Tage vorging
+        json.dump({'fassung': 1, 'stellwege': {'hausakku': {'scharf': True, 'bis': time.time() + 600, 'grund': 'Test'}}}, open(sf, 'w'))
+        _HA_STAENDE[0].update({'number.t_entladen': '800', 'select.t_modus': 'eco'})
+        r_ = [post(NV, {'entity_id': 'number.t_entladen', 'value': 0})[0], post(SO, {'entity_id': 'select.t_modus', 'option': 'hold'})[0]]
+        json.dump({'fassung': 1, 'stellwege': {}}, open(sf, 'w'))
+        ck('GRUNDWERT_BLEIBT_V1: springt die Uhr zurueck und geht dann ein scharfer Dienst hinaus, bleibt der Grundwert gemerkt', r_ + beide_() == [200] * 4, r_)
+        merk_(9, True)
+        echt_, r_ = t.weiter, []
+        for antwort_ in ((500, b'{}'), None):
+            t.weiter = lambda p__, d__, a_=antwort_: a_ if a_ else 1 / 0
+            r_ += beide_()
+        t.weiter = echt_
+        r_ += marke_()
+        V_ = vorher_lesen(p_)
+        V_['rueckzug'] = {}
+        vorher_schreiben(p_, V_)
+        r_ += beide_() + marke_()
+        ck('GRUNDWERT_BLEIBT_V1: die Marke faellt erst, wenn Home Assistant den Rueckweg angenommen hat', r_ == [500, 500, 502, 502, True, True, 200, 200, False, False], r_)
+        r_ = []
+        for alter_, rueck_ in ((9, None), (9, 8), (9, 10)):   # nie zurueckgestellt; danach zurueckgestellt; zurueckgestellt, dann neu eingegriffen
+            merk_(alter_, False, rueck_)
+            r_ += beide_()
+            t.marken_start()
+            r_ += beide_() + [post(NV, {'entity_id': 'number.t_entladen', 'value': 777})[0]]
+        ck('GRUNDWERT_BLEIBT_V1: ein Eingriff von vor dem Umstieg (ohne Marke, neun Tage alt) kommt nach dem Start des Tors zurueck, ein schon beendeter nicht',
+           r_ == [403, 403, 200, 200, 403, 403, 403, 403, 403, 403, 403, 403, 200, 200, 403], r_)
+        merk_(9, False)
+        t3_ = Tor(ha_url, zug, an, sf, kd, 0, geraete_heim=heim)
+        t3_.server.server_close()
+        ck('GRUNDWERT_BLEIBT_V1: der Start des Tors traegt die Marke nach', marke_() == [True, True], marke_())
         V_ = vorher_lesen(p_)
         V_['rueckzug'] = {}
         vorher_schreiben(p_, V_)
@@ -3458,6 +3786,47 @@ def selbsttest_profil(ck, td, ha_url, zug, ha_log):
         ck('profil: Bad scharf -> sein Kontakt AN durch; WP nicht scharf -> Kontakt AN 403', st == 200 and len(neu) == 1 and st2 == 403 and not neu2, (st, st2))
         st, neu = post('/api/services/switch/turn_off', {'entity_id': 'switch.test_bad_unten'})
         ck('profil: dasselbe AUS mit Bad scharf -> durch ueber das Glied des Bads', st == 200 and letzte()['grund'].startswith('ding_bad '), letzte())
+        # ABSENDER_V1: beide scharf an demselben Schalter -- das Tor entscheidet wie bisher, die Liste nennt den, der stellt
+        scharf('sg_ready', 'ding_bad')
+        merk_ = []
+
+        def j_abs(kopf, eid='switch.test_bad_oben', dienst_='turn_off'):
+            del merk_[:]
+            b_ = json.dumps({'entity_id': eid}).encode()
+            a_ = _status(_roh(t.port, ('POST /api/services/switch/%s HTTP/1.1\r\nHost: x\r\n%sContent-Length: %d\r\n\r\n' % (dienst_, kopf, len(b_))).encode() + b_))
+            return a_, merk_[-1] if merk_ else None, letzte()['grund'].split(' ')[0] if a_ == 200 else None
+        t.journal_nach = lambda sw_, g_, *a_, **k_: merk_.append((sw_, g_.get('teil'), k_.get('plan')))
+        t.journal_vor = lambda sw_, g_, eid_: {}
+        weg_ = t.weiter
+        try:
+            t.weiter = lambda *a_: _wirft_io()
+            z_ = [j_abs(k_)[:2] for k_ in ('X-Stellweg: ding_bad\r\n', 'X-Stellweg: sg_ready\r\n')]
+            t.weiter = weg_
+            ck('ABSENDER_V1: auch ein gescheiterter Versuch steht unter dem, der stellen wollte', [(x_[0], x_[1][0]) for x_ in z_] == [(502, 'ding_bad'), (502, 'sg_ready')], z_)
+            r_ = {n_: j_abs(k_) for n_, k_ in (('ohne', ''), ('bad', 'X-Stellweg: ding_bad\r\n'), ('wp', 'X-Stellweg: sg_ready\r\n'), ('fremd', 'X-Stellweg: gibtsnicht\r\n'))}
+            ck('ABSENDER_V1: beide scharf -- stellt das Bad, steht es unter dem Bad, stellt die WP, unter der WP', r_['bad'][1][0] == 'ding_bad' and r_['bad'][1][1] != 'fremd_aus'
+               and r_['bad'][1][2] is True and r_['wp'][1] == ('sg_ready', 'fremd_aus', True), r_)
+            ck('ABSENDER_V1: ohne Kopf oder mit fremdem Namen wie bisher; der Kanal nennt immer das Glied, mit dem das Tor entschied', r_['fremd'] == r_['ohne'] and r_['ohne'][1][0] == r_['ohne'][2]
+               and len({x_[2] for x_ in r_.values()}) == 1 and all(x_[0] == 200 for x_ in r_.values()), r_)
+            from basis import ha as ha_mod   # derselbe Weg wie der Treiber: HA.fuer(...).dienst ueber SCHREIB_URL
+            alt_, erg_, n0_ = os.environ.get('SCHREIB_URL'), [], len(ha_log)
+            try:
+                for su_, wer_ in (('http://%s:%d' % (HOST, t.port), 'ding_bad'), ('http://%s:%d' % (HOST, t.port), 'sg_ready'), ('', 'ding_bad')):
+                    del merk_[:]
+                    os.environ['SCHREIB_URL'] = su_
+                    ha_mod.HA(ha_url, 'x', timeout=5).fuer(wer_).dienst('switch', 'turn_off', {'entity_id': 'switch.test_bad_oben'})
+                    erg_.append(merk_[-1][0] if merk_ else None)
+            finally:
+                os.environ.pop('SCHREIB_URL') if alt_ is None else os.environ.__setitem__('SCHREIB_URL', alt_)
+            ck('ABSENDER_V1: der Treiber-Zugang nennt den Stellweg am Tor; an Home Assistant geht der Kopf nie (weder durchs Tor noch direkt)',
+               erg_ == ['ding_bad', 'sg_ready', None] and len(ha_log) == n0_ + 3 and not any(x_['absender'] for x_ in ha_log), (erg_, len(ha_log) - n0_))
+            scharf('ding_bad')
+            z_ = j_abs('X-Stellweg: ding_bad\r\n', 'switch.test_sg4', 'turn_on')
+            ck('ABSENDER_V1: der Kopf oeffnet nichts -- Kontakt der WP im Namen des Bads, WP nicht scharf -> 403, kein Eintrag', z_[:2] == (403, None), z_)
+            z_ = j_abs('X-Stellweg: sg_ready\r\n')
+            ck('ABSENDER_V1: der Kopf sperrt nichts -- nur das Bad scharf, die WP wirft ab -> durch, Eintrag unter der WP ohne Plan-Grund', z_ == (200, ('sg_ready', 'fremd_aus', False), 'ding_bad'), z_)
+        finally:
+            del t.journal_nach, t.journal_vor
         # RUECKZUG_PROFIL_V1: nichts scharf
         scharf()
         for name, pfad, d, soll in (('Kontakt aus', '/api/services/switch/turn_off', {'entity_id': 'switch.test_sg4'}, 200),
@@ -3519,12 +3888,16 @@ def selbsttest_betriebsart(ck):
     ck('START_AKTION_V1: genau dieses Geraet mit einem Programm der Liste, sonst nichts', geraet_wert_pruefen(ga, {'device_id': 'a' * 32, 'program_id': 204}) is None and all(geraet_wert_pruefen(ga, d_) for d_ in (
         {'device_id': 'b' * 32, 'program_id': 204}, {'device_id': 'a' * 32, 'program_id': 215}, {'device_id': 'a' * 32, 'program_id': 204.0}, {'device_id': 'a' * 32, 'program_id': '204'},
         {'device_id': 'a' * 32}, {'device_id': 'a' * 32, 'program_id': 204, 'x': 1}, {'device_id': ['a' * 32], 'program_id': 204}, {'entity_id': 'button.a', 'program_id': 204})))
+    gk = {'domain': 'select', 'dienst': 'select_option', 'feld': 'option', 'entity_id': 'select.a', 'bereich': None, 'normal': 'akku_basis', 'teil': 'akku'}   # AKKU_TOR_V1
+    ck('WORT_UMLAUT_V1: Auswahl mit Umlaut am Akku, am Profil und am Start -> passt; Steuerzeichen, leer, zu lang, kein Text -> nie', [geraet_wert_pruefen(x_, {'entity_id': 'select.a', 'option': _UM}) for x_ in (gk, dict(gk, teil=None, werte=[_UM]), dict(gk, teil='start', werte=[_UM]))] == [None] * 3
+       and all(geraet_wert_pruefen(x_, {'entity_id': 'select.a', 'option': v_}) for v_ in ('a\nb', '\x00', 'a\x7f', 'a\x85', '', 'x' * (OPTION_MAX + 1), 1, None, ['a']) for x_ in (gk, dict(gk, teil='start', werte=[v_]))))
     gh = {'domain': 'home_connect', 'dienst': 'start_selected_program', 'feld': None, 'entity_id': 'geraet:' + 'b' * 32, 'ziel_feld': 'device_id', 'ziel': 'b' * 32, 'teil': 'start'}   # START_WEGE_V1
     go = {'domain': 'select', 'dienst': 'select_option', 'feld': 'option', 'entity_id': 'select.t', 'bereich': None, 'werte': ['run'], 'ruhe': None, 'teil': 'start', 'normal': 'aus'}
     ck('START_WEGE_V1: genau dieses Geraet ohne Zusatz, genau die eine Option', geraet_wert_pruefen(gh, {'device_id': 'b' * 32}) is None and geraet_wert_pruefen(go, {'entity_id': 'select.t', 'option': 'run'}) is None
        and all(geraet_wert_pruefen(gh, d_) for d_ in ({'device_id': 'a' * 32}, {'device_id': 'b' * 32, 'start_in_relative': 1}, {}, {'entity_id': 'x'}))
        and all(geraet_wert_pruefen(go, d_) for d_ in ({'entity_id': 'select.t', 'option': 'stop'}, {'entity_id': 'select.t'}, {'entity_id': 'select.t', 'option': 'run', 'x': 1})))
     ck('START_WEGE_V1: ohne scharf nie', [rueckzug_pruefen(*x_)[0] for x_ in ((gh, {'device_id': 'b' * 32}, None, 'ding_t'), (go, {'entity_id': 'select.t', 'option': 'run'}, None, 'ding_t'))] == [False] * 2)
+    ck('START_AKTION_V1: Wecken faellt an seiner eigenen Regel, auch wenn der Normalwert passt', 'geweckt' in rueckzug_pruefen(dict(ga, domain='switch', dienst='turn_on', feld=None, teil='wecken', normal='an'), {'entity_id': 'switch.t'}, None, 'ding_t')[1])
     ck('START_AKTION_V1: ohne scharf nie starten, nie wecken', [rueckzug_pruefen(x_, {}, None, 'ding_t')[0] for x_ in (ga, dict(ga, domain='switch', dienst='turn_on', feld=None, teil='wecken', normal='an'))] == [False] * 2)
     ck('FERNSTART_TOR_V1: ohne scharf wird ein Start-Knopf nie gedrueckt, egal welcher Dienst und welcher Normalwert', [rueckzug_pruefen(
         {'domain': d_, 'dienst': s_, 'feld': None, 'entity_id': d_ + '.t', 'kontakt': 'start', 'teil': 'start', 'normal': n_}, {'entity_id': d_ + '.t'}, None, 'ding_t')[0]
@@ -3536,6 +3909,16 @@ def selbsttest_betriebsart(ck):
     ck('BETRIEBSART_V1: ohne scharf nur zurueck auf die Normal-Betriebsart (water_heater und select)', ok1 and not ok2 and ok3 if RUECKZUG else not (ok1 or ok2 or ok3), t2)
 
 MUTANTEN = [   # START_AKTION_V1
+    ("        if name in NUR_EIGENE:\n            return self._melden(", "        if False:\n            return self._melden(", 'MELDEWEG: ohne die eigene Regel'),   # MELDEWEG_V1
+    ("            if d is not None and d['attributes'].get('herkunft') != 'app':\n", "            if False:\n", 'MELDEWEG: ueberschreibt den Sensor des Brokers'),
+    ("            return x.code == 404, None\n", "            return True, None\n", 'MELDEWEG: unlesbar gilt als nicht da'),
+    ("if self.verfall.get(eid, t + 1) > t:", "if True:", 'MELDEWEG: kein Verfall'),
+    ("self.ha_zustand(eid) if name in NUR_EIGENE else (True, None)", "self.ha_zustand(eid)", 'MELDEWEG: Verfall fremder Ziele'),
+    ("d['attributes'].get('herkunft') == 'app' and d.get('state') != 'unavailable':", "d.get('state') != 'unavailable':", 'MELDEWEG: Verfall am Sensor des Brokers'),
+    ("threading.Lock(), self._verfall_laden()", "threading.Lock(), {}", 'MELDEWEG: Frist ueberlebt den Neustart nicht'),
+    ("            if ABSENDER and isinstance(name, str) and name != sw:", "            if False:", 'ABSENDER_V1: der Absender steht im Journal'),
+    ("        vor = tor.journal_vor(jsw, jg, eid)   # STELLJOURNAL_V1", "        vor, sw = tor.journal_vor(jsw, jg, eid), jsw", 'ABSENDER_V1: der Kanal behaelt das Glied des Tors'),
+    ("                        return name, h, scharf_lage(self.scharf_datei, name)[0]", "                        return name, h, scharf", 'ABSENDER_V1: ohne eigenes scharf kein Plan-Grund'),
     ("            return None if d == {g['ziel_feld']: g.get('ziel')} else", "            return None if g['ziel_feld'] in d else", 'START_WEGE_V1: nur das eigene Geraet, kein weiteres Feld'),
     ("    if g.get('teil') == 'wecken':   # START_AKTION_V1", "    if False:   # START_AKTION_V1", 'START_AKTION_V1: Wecken ist nie ein Rueckzug'),
     ("        gut = d[g['ziel_feld']] == g.get('ziel') and isinstance", "        gut = isinstance", 'START_AKTION_V1: nur das eigene Geraet'),
@@ -3553,7 +3936,8 @@ MUTANTEN = [   # START_AKTION_V1
     ("            v = self.ha_zahl(eid) if g['feld'] == 'value' else self.ha_soll(eid)", "            v = self.ha_zahl(eid)", 'GRIFF_SOLL_TOR_V1: Soll davor aus dem Attribut'),
     ("            if not isinstance(d, dict) or d.get('state') in ('unavailable', 'unknown', None, ''):\n                return None\n            v = (d.get", "            if False:\n                return None\n            v = (d.get", 'GRIFF_SOLL_TOR_V1: unavailable gilt als unlesbar'),
     ("and sw not in STELLGLIEDER and sw not in out and all(g.get('teil') == 'akku' for g in e['glieder'])", "and sw not in STELLGLIEDER and sw not in out and False", 'AKKU_TOR_V1: Akku-Glieder am Stellweg hausakku'),
-    ("        return None if wert_pruefen('option', d[g['feld']]) is None else '%s: ein Wort ohne Steuerzeichen' % g['feld']", "        return None", 'AKKU_TOR_V1: Option ohne Steuerzeichen'),
+    ("    if _wort_ok(v):\n        return v, None", "    if wert_pruefen('option', v) is None:\n        return v, None", 'WORT_UMLAUT_V1: Grundwert mit Umlaut'),
+    ("        return None if _wort_ok(d[g['feld']]) else '%s: ein Wort ohne Steuerzeichen' % g['feld']", "        return None", 'AKKU_TOR_V1: Option ohne Steuerzeichen'),
     ("            gut = isinstance(v, str) and v == b\n", "            gut = isinstance(v, str)\n", 'AKKU_TOR_V1: Rueckzug nur auf den Grundwert (Text)'),
     ("            gut = abs(v - float(b)) <= RUECKZUG_TOL\n        else:\n            gut = isinstance(v, str) and v == b", "            gut = True\n        else:\n            gut = isinstance(v, str) and v == b", 'AKKU_TOR_V1: Rueckzug nur auf den Grundwert (Zahl)'),
     ("            if not ok_r:   # AKKU_TOR_V1\n                return self._sperre", "            if False:   # AKKU_TOR_V1\n                return self._sperre", 'AKKU_TOR_V1: ohne scharf nur der Rueckzug'),
@@ -3569,7 +3953,7 @@ MUTANTEN = [   # START_AKTION_V1
     ("    B = d.get('basis') if isinstance(d, dict) and d.get('fassung') == 'AKKU_BASIS_V1' else None", "    B = None", 'AKKU_TOR_V1: Grundwert aus akku_basis.json'),
     ("            if wa_:\n                return self._sperre(pfad_k, '%s; gesperrt: %s' % (txt, wa_), eid=eid)", "            if False:\n                return self._sperre(pfad_k, '%s; gesperrt: %s' % (txt, wa_), eid=eid)", 'AKKU_WERTE_V1: scharf nur Werte der Griffe'),
     ("    if isinstance(v, float) and g.get('akku_frei') is True:", "    if isinstance(v, float):", 'AKKU_WERTE_V1: freie Zahl nur mit $w'),
-    ("            gut = isinstance(v, str) and 1 <= len(v) <= OPTION_MAX and not any(ord(c) < 32 or ord(c) == 127 for c in v) and v in g['werte']", "            gut = isinstance(v, str)", 'BETRIEBSART_V1: nur die Namen des Geraets'),
+    ("(auch mit Umlaut, nie Steuerzeichen)\n            gut = _wort_ok(v) and v in g['werte']", "\n            gut = isinstance(v, str)", 'BETRIEBSART_V1: nur die Namen des Geraets'),
     ("        if g['feld'] in ('option', 'operation_mode'):   # BETRIEBSART_V1", "        if g['feld'] in ('option',):   # BETRIEBSART_V1", 'BETRIEBSART_V1: Rueckzug water_heater nur auf Normal'),
     ("                ok_r, t2_ = tor.vorher(lambda V: vorher_rueckzug(V, eid, 1.0, j_, True))", "                ok_r, t2_ = True, ''", 'RUECKZUG_AN_V1: turn_on nur auf ein gemerktes on, 3 je Stunde'),
     ("        if z != 'on':\n            return False, 'Zustand davor", "        if False:\n            return False, 'Zustand davor", 'RUECKZUG_AN_V1: nur ein gelesenes on merken'),
@@ -3585,7 +3969,7 @@ MUTANTEN = [   # START_AKTION_V1
     ("        elif any(g['entity_id'] in belegt_tor for g in e['glieder'] if g.get('teil') == 'fremd_aus'):", "        elif False:", 'V6: $fremd_aus nie an einem Stellglied des Tors'),
     ("            belegt |= {g['entity_id'] for g in e['glieder'] if g.get('teil') != 'fremd_aus'}", "            belegt |= {g['entity_id'] for g in e['glieder']}", 'V6: $fremd_aus belegt nichts'),
     ("    if g['feld'] and g.get('werte') is not None:", "    if False:", 'V6: nur die Werte des Profils'),
-    ("            gut = isinstance(v, str) and wert_pruefen('option', v) is None and v in g['werte']", "            gut = isinstance(v, str)", 'V6: select nur die Woerter des Profils'),
+    ("        elif g['feld'] == 'option':\n            gut = _wort_ok(v) and v in g['werte']", "        elif g['feld'] == 'option':\n            gut = isinstance(v, str)", 'V6: select nur die Woerter des Profils'),
     ("                    _zahl_ok(w) and abs(float(v) - float(w)) <= RUECKZUG_TOL for w in g['werte'])", "                    True for w in g['werte'])", 'V6: Zahl nur die Werte des Profils'),
     ("not isinstance(v, bool) and isinstance(v, (int, float)) and math.isfinite(float(v)) and any(", "isinstance(v, (int, float)) and any(", 'V6: bool ist kein Profilwert'),
     ("    if g.get('ruhe') is not None and g.get('feld'):", "    if False:", 'V6: Rueckzug eines Profil-Glieds nur Ruhe-Werte'),
@@ -3610,8 +3994,13 @@ MUTANTEN = [   # START_AKTION_V1
     ("                tor.vorher(lambda V: vorher_merken(V, eid, c_, j_, gw_))", "                pass", 'RUECKZUG_V2: vor scharf merken'),
     ("    V['werte'][eid] = _kuerzen(L, bleibt)", "    V['werte'][eid] = L[-VORHER_MAX:]", 'GRUNDWERT_BLEIBT_V1: Zahl wird nicht verdraengt'),
     ("    T[eid] = _kuerzen(L, bleibt)", "    T[eid] = L[-VORHER_MAX:]", 'GRUNDWERT_BLEIBT_V1: Text wird nicht verdraengt'),
-    (" or e.get('grund') is True)", ")", 'GRUNDWERT_BLEIBT_V1: der Grundwert verfaellt nicht'),
-    ("return 0 <= jetzt - e['um'] and (jetzt - e['um'] <= VORHER_TAGE * 86400 or e.get('grund') is True)", "return True", 'RUECKZUG_V2: Vorher-Wert hoechstens 7 Tage'),
+    ("return e.get('grund') is True or 0 <=", "return 0 <=", 'GRUNDWERT_BLEIBT_V1: der Grundwert verfaellt nicht'),
+    ("return e.get('grund') is True or 0 <= jetzt - e['um'] <=", "return 0 <= jetzt - e['um'] and e.get('grund') is True or 0 <= jetzt - e['um'] <=", 'GRUNDWERT_BLEIBT_V1: die Uhr springt zurueck'),
+    ("return e.get('grund') is True or 0 <= jetzt - e['um'] <= VORHER_TAGE * 86400", "return True", 'RUECKZUG_V2: Vorher-Wert hoechstens 7 Tage'),
+    ("        if not scharf_ and 200 <= st < 300 and g['dienst'] != 'press':", "        if not scharf_ and g['dienst'] != 'press':", 'GRUNDWERT_BLEIBT_V1: die Marke faellt erst nach der Annahme'),
+    ("            tor.zurueck_da(eid, ", "            (lambda *_a: None)(eid, ", 'GRUNDWERT_BLEIBT_V1: die Marke faellt nach der Annahme'),
+    ("        self.marken_start()   # GRUNDWERT_BLEIBT_V1\n", "", 'GRUNDWERT_BLEIBT_V1: Marke beim Start nachgetragen'),
+    ("                if _ist_wert(e, b) and not any(t >= e['um'] for t in R):", "                if _ist_wert(e, b):", 'GRUNDWERT_BLEIBT_V1: ein beendeter Eingriff bekommt keine Marke'),
     ("        if isinstance(e, dict) and e.pop('grund', None) is True:", "        if False:", 'GRUNDWERT_BLEIBT_V1: nach dem Rueckweg faellt die Marke'),
     ("if k != 'grund'}", "}", 'GRUNDWERT_BLEIBT_V1: ein neuer Grundwert loest den alten ab'),
     ("tor.akku_merken(eid, g, grundwert_lesen(g, tor.geraete_heim, sw))", "tor.akku_merken(eid, g)", 'GRUNDWERT_BLEIBT_V1: das Tor kennt den Grundwert beim Merken'),

@@ -1,3 +1,8 @@
+// ZEITSTRAHL_V8 (23.12.2026): HANDY_KLAR_V1 -- am Handy liegt nichts mehr uebereinander (Nutzer 23.12.: "am handy ist teilweise bissl ueberlagert"): Linien fuer
+//   jetzt, Ablesen, Tage und Stunden laufen nur durch Kopf und Spuren, nie durch Namen, Werte und Liste, und liegen unter den Woertern; die Uhrzeit-Marke
+//   verdraengt Rueckschau/Vorschau; schmale Handys (unter 326 px Seite) werden nicht mehr gestaucht. NETZ_ANTEIL_V1 -- am Verbrauch steht, wie viel aus dem Netz kommt.
+//   dazu HAUS_AC_V1 -- der Haushalt stimmt auch, wenn ein Akku ohne Leistung und zwei PV-Werte da sind (P6-B1); "Was die App vorhat"
+//   statt "Absicht je Stellweg", nur Dinge, die das Haus hat (P6-C6, C7); am Handy verdeckt nichts mehr "Plan in kWh" (P6-C2, C4).
 // ZEITSTRAHL_V7 (22.12.2026): ZEITSTRAHL_KLAR_V1 -- dasselbe Bild, leichter zu lesen (Nutzer 22.12. 09:55-09:57: "hellgruen und ueber Untergrenze verstehe ich
 //   nicht", "wenn er geladen wird, sieht man am Akku selber nicht", "leicht erfassbar und trotzdem stark an Informationen", an das Bisherige angelehnt).
 //   Links an jeder Zeile stehen Name, Wert und Zustand zur gewaehlten Zeit; die Teile von "Strom" tragen dort ihre Farbe (Legende und Ablese-Leiste in einem).
@@ -46,7 +51,7 @@
 // Liest nur: callWS ausschliesslich fuer recorder/* und history/*; keine Regler, kein Schreiben.
 // Reines ASCII: Umlaute als \u-Escapes.
 
-const ZS_VERSION = "ZEITSTRAHL_V7";
+const ZS_VERSION = "ZEITSTRAHL_V8";
 const ZEILEN_MIT_WERT = true;      // ZEILEN_MIT_WERT_V1: die Ablese-Leiste nennt nur, was einen Wert hat
 const ZEIT_GLEICH = true;          // ZEIT_GLEICH_V1: Zeit = Beginn des 5-min-Slots / der Minute / des Viertels, EINE Jetzt-Grenze je Abfrage
 const LIVE_SPITZE = true;          // LIVE_SPITZE_V1 (aus = V3: Live-Wert ueber der Skala bis zum naechsten Bild abgeschnitten)
@@ -94,6 +99,7 @@ const REIHEN = [
   { name: "warmwasser", titel: "Warmwasser", spur: "extra", art: "linie", ziel: null, platz: "warmwasser", rollen: [["ww.unten_c"], ["ww.oben_c"], ["ww.eta_c"]] },   // WW_SPUR_V1: Messung und Plan (zeitstrahl.py V15)
   { name: "_akku", titel: "Akku-Leistung", spur: "intern", ziel: "kW", rollen: [["akku.w_evcc"], ["akku.entlade_w", "-akku.lade_w"]] },
   { name: "_hausakku", titel: "Hausakku-Leistung", spur: "intern", ziel: "kW", rollen: [["akku.w_evcc"], ["akku.entlade_w", "-akku.lade_w"]] },   // ZUSTAND_BAND_V1: ohne die Abgabe des Zusatzakkus
+  { name: "_pv_ac", titel: "Wechselrichter-Ausgang", spur: "intern", ziel: "kW", rollen: [["pv.ac_w"]] },   // HAUS_AC_V1: nur fuer den Haushalt, wenn die Akku-Leistung fehlt
   { name: "_zusatz", titel: "Zusatzakku-Abgabe", spur: "intern", ziel: "kW", rollen: [["d2.batterie_w"]] },   // PV_OHNE_ZUSATZAKKU_V1 (> 0 gibt ab)
 ];
 // Bandzeilen in dieser Reihenfolge, Beschriftung im Bild
@@ -309,7 +315,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (window.ResizeObserver && !this._ro) {
       this._ro = new ResizeObserver(() => {
         const b = Math.round(this.clientWidth || 0);
-        if (b && Math.abs(b - this._breite) > 16) this._zeichnen();
+        if (b && Math.abs(b - this._breite) > 2) this._zeichnen();
       });
       this._ro.observe(this);
     }
@@ -358,6 +364,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .alt { color: var(--error-color, #c62828); font-weight: 600; }
       .fehler { font-size: 14px; color: var(--error-color, #c62828); margin: 0 0 6px; }
       .fehler:empty { display: none; }
+      .fehler.hinweis { color: var(--secondary-text-color); }
       .flaeche, .bw { position: relative; }
       .ablese { position: absolute; left: 0; top: 0; width: 196px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; box-sizing: border-box; min-height: 42px; }
       .ablese .zeit { flex: 1 1 auto; min-width: 0; }
@@ -370,6 +377,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .schmal .ablese { position: static; width: auto; min-height: 36px; flex-direction: row; align-items: center; }
       .schmal .ablese .los { min-height: 34px; }
       .schmal .ablese .tipp { display: inline; margin-left: 8px; }
+      .schmal .ablese .zeit { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .links { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 1; }
       .zl { position: absolute; left: 0; width: 200px; box-sizing: border-box; padding-left: 26px; font-size: 13px; line-height: 17px; }
       .zl > svg { position: absolute; left: 0; top: 1px; width: 19px; height: 19px; }
@@ -393,6 +401,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .schmal .zl > svg { width: 17px; height: 17px; }
       .schmal .zl .kopfz { display: flex; align-items: baseline; gap: 0 7px; white-space: nowrap; overflow: hidden; height: 20px; }
       .schmal .zl .kz b { font-size: 15px; }
+      .schmal .zl .kopfz > * { flex: none; }
+      .schmal .zl .kopfz .zu { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
       .schmal .zl .kopfz { width: max-content; max-width: 100%; background: var(--card-background-color, #fff); border-radius: 4px; padding-right: 6px; }
       .zl .qu { font-size: 12px; color: var(--secondary-text-color); height: 18px; }
       .zl .heizen { display: flex; align-items: center; gap: 3px; color: inherit; font-weight: 600; white-space: nowrap; }
@@ -405,6 +415,9 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .schmal .zl .heizen .wann { display: none; }
       .schmal .zl .raster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin-left: -22px; font-size: 12px; }
       .schmal .zl .sz { height: 16px; }
+      .schmal .zl .sz .wo { margin-right: 4px; }
+      .schmal.eng .zl .raster { gap: 0 10px; font-size: 11px; }
+      .schmal.eng .zl .sz i { margin-right: 4px; }
       .schmal .zl.bz { padding-left: 0; font-size: 12px; line-height: 14px; }
       .schmal .zl.bz .na { flex: none; }
       .legende { font-size: 12px; color: var(--secondary-text-color); margin-top: 4px; }
@@ -412,6 +425,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       .bild { width: 100%; outline: none; }
       .bild:focus-visible { box-shadow: 0 0 0 2px var(--primary-color, #03a9f4); border-radius: 4px; }
       .bild svg { display: block; width: 100%; height: auto; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+      svg text.t, svg text.tl, svg text.tw { paint-order: stroke; stroke: var(--card-background-color, #fff); stroke-width: 3px; stroke-opacity: .75; stroke-linejoin: round; }
       svg .t { fill: var(--secondary-text-color, #66727f); font-size: 11px; }
       svg .tl { fill: var(--primary-text-color, #2b3440); font-size: 12px; font-weight: 600; }
       svg .tz { fill: var(--secondary-text-color, #66727f); font-size: 12px; }
@@ -598,6 +612,11 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     // PV_OHNE_ZUSATZAKKU_V1: die Korrektur nur mit einem Ding am Platz pv_zusatzakku UND der Rolle d2.batterie_w; sonst wird sie nicht gelesen.
     this._zusatzAn = dinge.some((d) => d && d.platz === ZUSATZ_PLATZ) && liste.some((r) => r.def.name === "_zusatz" && r.terme);
     for (const r of liste) if (r.def.name === "_zusatz" && !this._zusatzAn) r.fehlt = true;
+    // HAUS_AC_V1 (P6-B1): ein Akku ohne gemessene Leistung steckt in pv.w (Gleichstrom) unsichtbar drin -- dann rechnet der Haushalt mit dem Ausgang des
+    // Wechselrichters, wie der Grundlast-Rechner. Sonst wird die Reihe nicht gelesen.
+    const reihe = (n) => liste.find((r) => r.def.name === n && r.terme);
+    this._hausAc = !!(this._plaetze.has("hausakku") && !reihe("_akku") && reihe("_pv_ac") && (reihe("pv") || {}).altIdx === 0);
+    for (const r of liste) if (r.def.name === "_pv_ac" && !this._hausAc) r.fehlt = true;
     // Haus braucht PV und Netz; fehlt eins, faellt Haus weg.
     const hat = (n) => liste.some((r) => r.def.name === n && r.terme);
     for (const r of liste) if (r.def.abgeleitet === "haus" && !((hat("pv") || this._ohnePv()) && hat("netz"))) r.fehlt = true;
@@ -653,10 +672,10 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   }
   // akkuTot: die Akku-Leistung ist zugeordnet, fehlt aber gerade -- dann keine Zahl statt einer falschen (Laden gaelte sonst als Haushalt)
   _haus(wert, akkuTot) {
-    const pv = this._ohnePv() ? 0 : wert("pv"), netz = wert("netz");
+    const pv = this._ohnePv() ? 0 : wert(this._hausAc ? "_pv_ac" : "pv"), netz = wert("netz");
     if (!isFinite(pv) || !isFinite(netz)) return NaN;
     const z = (n) => { const v = wert(n); return isFinite(v) ? v : 0; };
-    const pvR = this._reihen.find((r) => r.def.name === "pv"), ac = pvR && pvR.terme && pvR.altIdx === 1;   // nur die AC-Leistung des Wechselrichters: der Akku steckt darin
+    const pvR = this._reihen.find((r) => r.def.name === "pv"), ac = this._hausAc || (pvR && pvR.terme && pvR.altIdx === 1);   // nur die AC-Leistung des Wechselrichters: der Akku steckt darin
     if (akkuTot && !ac) return NaN;
     return Math.max(0, pv + netz + (ac ? 0 : z("_akku")) - z("wp") - z("geraete") - z("auto") - z("heizstab"));
   }
@@ -883,7 +902,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     }
     const hatGeaendert = (namen) => this._reihen.some((x) => geaendert.has(x) && namen.indexOf(x.def.name) >= 0);
     for (const r of this._reihen) {
-      if (r.abgeleitet === "haus" && hatGeaendert(["pv", "netz", "_akku", "wp", "geraete", "auto", "heizstab", "_zusatz"])) {
+      if (r.abgeleitet === "haus" && hatGeaendert(["pv", "_pv_ac", "netz", "_akku", "wp", "geraete", "auto", "heizstab", "_zusatz"])) {
         wert.haus = this._haus((nm) => wert[nm], akkuTot);
         geaendert.add(r);
       }
@@ -1181,6 +1200,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._schmal = schmal;
     this._kopfZeichnen();
     this._absichtZeichnen(schmal);
+    this._elAbsicht.hidden = this._mitBaendern();   // nie kurz beim Laden
     if (!this._anzeige) {
       this._elLegende.replaceChildren();
       if (this._elBaender) { this._elBaender.remove(); this._elBaender = null; }
@@ -1232,7 +1252,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     } else {
       this._elPlanStand.textContent = "Plan: " + this._planGrund();
     }
-    this._elFehler.textContent = this._fehler ? "Verlauf nicht lesbar: " + this._fehler.grund + " (" + hm(this._fehler.um) + ")" : "";
+    this._elFehler.classList.toggle("hinweis", !this._fehler);
+    this._elFehler.textContent = this._fehler ? "Verlauf nicht lesbar: " + this._fehler.grund + " (" + hm(this._fehler.um) + ")" : this._planOk() && typeof this._plan.hinweis === "string" ? this._plan.hinweis : "";   // AKKU_BLIND_ANZEIGE_V1: was dem Plan fehlt, in einem Satz
   }
 
   // ZEITSTRAHL_KLAR_V1: unter dem Bild steht nur noch, was nicht stimmt -- Farben und Muster erklaeren sich links an der Zeile und im Band selbst
@@ -1405,9 +1426,9 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   }
 
   _bildZeichnen(schmal) {
-    const W = Math.max(300, Math.round(this.clientWidth || (schmal ? 380 : 1000)) - 26);
+    const W = Math.max(220, Math.round(this.clientWidth || (schmal ? 380 : 1000)) - 26);
     this._breite = Math.round(this.clientWidth || 0);
-    const baender = !!customElements.get(BAENDER) && !(this._elBaender && this._elBaender.leer);   // die Geraetebaender (baender.js) zeichnen ihre Zeilen selbst; ohne Stand von der App bleiben die Balken
+    const baender = this._mitBaendern();   // die Geraetebaender (baender.js) zeichnen ihre Zeilen selbst; ohne Stand von der App bleiben die Balken
     this._baenderDa = baender;
     const L = schmal ? RAND_SCHMAL : RAND, R = baender && !schmal ? 26 : 8;   // links Name, Wert und Zustand jeder Zeile (am Handy ueber der Spur), daneben die Achsenzahlen
     const jetzt = this._jetzt;
@@ -1522,10 +1543,13 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       if (sp.y(lo + pad) - sp.y(hi - pad) > 12) text(L - 5, sp.y(lo + pad) + 4, rund(lo + pad), "t", "end");
       const ev = sammeln(filter, true);
       if (ev.length) {
-        const a = Math.min(...ev), b = Math.max(...ev), p2 = Math.max(0.5, (b - a) * 0.1);
-        sp.yPlan = lin(a - p2, b + p2, sp.y0, sp.y1);
         const er = sicht.find((r) => filter(r) && r.plan && r.plan.eigen);
-        text(W - R - 4, sp.y0 - 5, "Plan in " + (er.plan.einheit || "?") + ": " + zahlText(a - p2, 0) + "\u2013" + zahlText(b + p2, 0), "t", "end");
+        const a = Math.min(...ev), b = Math.max(...ev), p2 = Math.max(0.5, (b - a) * 0.1);
+        const u = a >= 0 && er.plan.einheit === "kWh" ? Math.max(0, a - p2) : a - p2;   // eine Waermemenge ist nie negativ
+        sp.yPlan = lin(u, b + p2, sp.y0, sp.y1);
+        const ende = er.plan.punkte.filter((p) => p[0] < g.T1).slice(-24).map((p) => sp.yPlan(p[1])), mitte = (sp.y0 + sp.y1) / 2;
+        const ty = !schmal ? sp.y0 - 5 : ende.length && Math.max(...ende) > mitte ? sp.y0 + 11 : sp.y1 - 5;   // am Handy steht oben schon "Holz anheizen": im Feld, wo die Linie nicht ist
+        text(W - R - 4, ty, "Plan in " + (er.plan.einheit || "?") + ": " + zahlText(u, 0) + "\u2013" + zahlText(b + p2, 0), "t", "end");
       }
     };
     const pr = sicht.find((r) => r.def.spur === "puffer");
@@ -1549,7 +1573,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       });
     }
     // Zeitraster: Stunden (6 h) und Mitternacht; oben Tage und Stunden, unten noch einmal die Stunden
-    let tage = "", ersterTag = NaN;
+    let tage = "", senk = "", ersterTag = NaN;
     const belegt = [], std = [];   // Tagesnamen gehen vor Stunden
     for (let t = Math.ceil(g.T0 / 3600000) * 3600000; t <= g.T1; t += 3600000) {
       const d = new Date(t);
@@ -1558,21 +1582,26 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       if (d.getHours() === 0) {
         tage += "M" + xx + ",26V" + (unten + 2);
         if (isNaN(ersterTag)) ersterTag = x;
-        if (x < W - R - 40) { const n = this._tagName(t, jetzt); text(x + 4, 38, n, "tl", null, "tag"); belegt.push([x, x + 8 + n.length * 7]); }
+        if (x < W - R - 42) { const n = this._tagName(t, jetzt); text(x + 4, 38, n, "tl", null, "tag"); belegt.push([x, x + 8 + n.length * 7]); }
       } else if (d.getHours() % 6 === 0) {
-        gitter += "M" + xx + "," + KOPF + "V" + unten;
+        senk += "M" + xx + "," + KOPF + "V" + unten;
         if (x > L + 8 && x < W - R - 8) { std.push([x, "" + d.getHours()]); text(x, unten + 13, "" + d.getHours(), "t", "middle", "stunde"); }
       }
     }
     if (ersterTag > L + 60) { const n = this._tagName(g.T0, jetzt); text(L + 2, 38, n, "tl", null, "tag"); belegt.push([L, L + 6 + n.length * 7]); }
-    for (const q of std) if (!belegt.some((b) => q[0] > b[0] - 8 && q[0] < b[1] + 8)) text(q[0], 38, q[1], "t", "middle", "stunde");
     const xj = this._x(jetzt);
-    svg += '<defs><pattern id="zsN" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fbe3d6"/><rect width="2.4" height="6" fill="' + FARBE.netz + '"/></pattern>' +
+    for (const q of std) if (Math.abs(q[0] - xj) > 9 && !belegt.some((b) => q[0] > b[0] - 8 && q[0] < b[1] + 8)) text(q[0], 38, q[1], "t", "middle", "stunde");
+    // HANDY_KLAR_V1: am Handy stehen Name, Werte und Liste UEBER der Spur -- alles Senkrechte (Gitter, Tag, jetzt, Ablese-Linie, Vorschau-Grund) nur in Kopf und Spuren
+    const bahn = schmal ? [[19, KOPF]].concat(Object.keys(g.spuren).map((n) => { const s = g.spuren[n]; return [s.y0 - 2, (s.band ? s.band + BAND : s.y1) + 2]; })) : [[0, H]];
+    if (g.spuren.band && schmal) { bahn.pop(); for (const z of g.zeilen) bahn.push([z.y + 15, z.y + 26]); }
+    const nurBahn = (s) => '<g clip-path="url(#zsB)">' + s + "</g>";
+    svg += '<defs><clipPath id="zsB">' + bahn.map((b) => '<rect x="0" y="' + b[0].toFixed(1) + '" width="' + W + '" height="' + (b[1] - b[0]).toFixed(1) + '"/>').join("") + "</clipPath>" +
+      '<pattern id="zsN" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#fbe3d6"/><rect width="2.4" height="6" fill="' + FARBE.netz + '"/></pattern>' +
       '<pattern id="zsP" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="6" fill="#5f6b78" opacity=".75"/></pattern>' +
       '<pattern id="zsE" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#fff"/><circle cx="2.5" cy="2.5" r="1.3" fill="' + FARBE.einspeisung + '"/></pattern></defs>';
-    svg += '<rect class="zukunft" x="' + xj.toFixed(1) + '" y="26" width="' + (W - R - xj).toFixed(1) + '" height="' + (unten - 24) + '"/>';
+    svg += nurBahn('<rect class="zukunft" x="' + xj.toFixed(1) + '" y="26" width="' + (W - R - xj).toFixed(1) + '" height="' + (unten - 24) + '"/>');
     svg += this._preisFarbe(g, text);   // PREIS_FARBE_V1
-    svg += '<path class="gitter" d="' + gitter + '"/><path class="tag" d="' + tage + '"/>';
+    svg += '<path class="gitter" d="' + gitter + '"/>' + nurBahn('<path class="gitter" d="' + senk + '"/><path class="tag" d="' + tage + '"/>');
     if (strich) svg += '<path class="voll" d="' + strich + '" stroke="var(--secondary-text-color, #66727f)" stroke-opacity=".5" stroke-dasharray="2 3" fill="none"/>';
     if (g.spuren.akku) svg += this._unterKurve("akku", g.spuren.akku);
     // Reihen: je Reihe EIN Pfad fuer Messung (und beim Stapel auch Plan), Linien mit eigenem gestrichelten Plan-Pfad
@@ -1600,6 +1629,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       svg += r.nurPlan ? pfad(r, 'class="r plan" stroke-dasharray="5 3" stroke-opacity=".8" ' + a) : pfad(r, 'class="r" ' + a, this._d(r, false, "m")) + '<path class="r plan" data-plan="' + esc(r.def.name) + '" ' + a + ' stroke-dasharray="5 3" stroke-opacity=".8" d="' + this._d(r, false, "p") + '"/>';
     }
     svg += nullLinie;
+    // die Linien fuer jetzt und Ablesen liegen unter den Woertern, nie darueber
+    svg += nurBahn('<line class="jetzt" x1="' + xj.toFixed(1) + '" x2="' + xj.toFixed(1) + '" y1="19" y2="' + (unten + 2) + '"/><line class="mauslinie" x1="0" x2="0" y1="19" y2="' + (unten + 2) + '" style="display:none"/>');
     for (const n of ["akku", "puffer", "warmwasser"]) { const sp = g.spuren[n === "warmwasser" ? "x_warmwasser" : n]; if (sp && sp.band) svg += this._bandZeichnen(n, sp.band, BAND); }
     if (!this._planOk()) {
       const sp = g.spuren.strom || g.spuren.akku || { y0: 40, y1: 80 };
@@ -1613,14 +1644,13 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     text(xj - 44, 14, schmal ? "R\u00fcckschau" : "R\u00fcckschau (gemessen)", "tz", "end", "kopf-gemessen");
     text(xj + 44, 14, schmal ? "Vorschau" : "Vorschau (geplant)", "tz", null, "kopf-plan");
     svg += achse.join("");
-    svg += '<line class="jetzt" x1="' + xj.toFixed(1) + '" x2="' + xj.toFixed(1) + '" y1="19" y2="' + (unten + 2) + '"/>';
     svg += '<g class="jetztp" data-rolle="kopf-jetzt"><rect x="' + (xj - 37).toFixed(1) + '" y="1" width="74" height="18" rx="9"/><text x="' + xj.toFixed(1) + '" y="14" text-anchor="middle">jetzt ' + hm(jetzt) + "</text></g>";
-    svg += '<line class="mauslinie" x1="0" x2="0" y1="19" y2="' + (unten + 2) + '" style="display:none"/>';
     svg += '<g class="fahne" data-y="1" style="display:none"><rect x="-24" y="0" width="48" height="18" rx="9"/><text x="0" y="13" text-anchor="middle"></text></g>';
     this._elBild.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="Zeitstrahl">' + svg + "</svg>";
     this._svg = this._elBild.firstChild;
     this._elJetzt = this._svg.querySelector("line.jetzt");
     this._elLinie = this._svg.querySelector("line.mauslinie");
+    this._elKopf = Array.from(this._svg.querySelectorAll('[data-rolle^="kopf-"]'));
     this._elFahnen = Array.from(this._svg.querySelectorAll("g.fahne"));
     this._pvFlaeche = this._svg.querySelector("path.pvf");
     for (const r of this._reihen) r.pfad = null;
@@ -1631,6 +1661,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     this._baenderSetzen(g, !!customElements.get(BAENDER));
   }
   // Die Geraetebaender (eigenes Element, baender.js) haengen direkt darunter auf derselben Zeitachse
+  _mitBaendern() { return !!customElements.get(BAENDER) && !(this._elBaender && this._elBaender.leer); }
   _baenderSetzen(g, da) {
     if (!da) { if (this._elBaender) { this._elBaender.remove(); this._elBaender = null; } this._elAbsicht.hidden = false; return; }
     if (!this._elBaender) { this._elBaender = document.createElement(BAENDER); this._elAbsicht.before(this._elBaender); }
@@ -1713,8 +1744,9 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const im = seg.filter((q) => q[1] > g.T0 && q[0] < g.T1);
     if (!im.length) return "";
     // je Viertel ein Wert: Messung = Mittel der Slots im Viertel, Plan = sein Wert je ueberdecktem Viertel
-    const vt = {};
-    for (const q of im) for (let t = Math.max(q[0], g.T0); t < Math.min(q[1], g.T1); t = (Math.floor(t / 900000) + 1) * 900000) {
+    // PREIS_WORT_V1: verglichen wird mit dem Tag davor und danach, am Handy wie am Computer -- sonst hiesse derselbe Preis hier "teuer" und dort "mittel"
+    const vt = {}, von = Math.max(g.T0, this._jetzt - VOR_SCHMAL_MS), bis = Math.min(g.T1, this._jetzt + NACH_SCHMAL_MS);
+    for (const q of im) for (let t = Math.max(q[0], von); t < Math.min(q[1], bis); t = (Math.floor(t / 900000) + 1) * 900000) {
       const k = Math.floor(t / 900000);
       (vt[k] = vt[k] || []).push(q[2]);
     }
@@ -1738,10 +1770,15 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       else { aus(); lauf = [q[0], q[1], f, u, q[3], q[2], gs]; }
     }
     aus();
-    const marke = (q) => { const x = (this._x(q[0]) + this._x(q[1])) / 2; text(Math.max(g.L + 16, Math.min(g.W - g.R - 16, x)), y(q[2]) - 4, zahlText(q[2], 0) + " ct", "tk", "middle", "preis-marke"); };
+    const voll = [];   // [x von, x bis, y] der gesetzten Marken
+    const marke = (q) => { const x = Math.max(g.L + 16, Math.min(g.W - g.R - 16, (this._x(q[0]) + this._x(q[1])) / 2)); voll.push([x - 18, x + 18, y(q[2]) - 4]); text(x, y(q[2]) - 4, zahlText(q[2], 0) + " ct", "tk", "middle", "preis-marke"); };
     marke(hoch);
     if (hoch[2] - tief[2] >= 1) marke(tief);
-    if (ge < g.T1 && this._x(g.T1) - this._x(ge) > 60) text(Math.max(this._x(ge), this._x(this._jetzt)) + 5, sp.y0 + 11, "gesch\u00e4tzt", "tk", null, "preis-geschaetzt");
+    if (ge < g.T1) {   // an den Anfang des geschaetzten Teils, sonst daneben; ist kein Platz, sagt es die Zeile darueber
+      const xg = Math.max(this._x(ge), this._x(this._jetzt)) + 4, b = 49, frei = (x) => x + b <= g.W - g.R && !voll.some((m) => x < m[1] && x + b > m[0] && Math.abs(m[2] - sp.y0 - 11) < 12);
+      const x = [xg].concat(voll.map((m) => m[1] + 3)).filter((x) => x >= xg).find(frei);
+      if (x !== undefined) text(x, sp.y0 + 11, "gesch\u00e4tzt", "tk", null, "preis-geschaetzt");
+    }
     return '<g class="preisfarbe" pointer-events="none">' + s + '<path data-reihe="preis"' + (r.haupt ? ' data-haupt="' + esc(r.haupt) + '"' : "") + ' fill="none" stroke="#4a5560" stroke-width="1.6" d="' + linie + '"/></g>';
   }
 
@@ -1757,7 +1794,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
   _absichtZeichnen(schmal) {
     const k = [];
     const h3 = document.createElement("h3");
-    h3.textContent = "Absicht je Stellweg";
+    h3.textContent = "Was die App vorhat";
     if (this._planOk()) {
       const s = document.createElement("span");
       s.textContent = "Stand " + zeitText(isoMs(this._plan.um));
@@ -1767,8 +1804,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     if (!this._planOk()) {
       k.push(this._satz(this._planGrund()));
     } else {
-      const liste = Array.isArray(this._plan.absicht) ? this._plan.absicht : [];
-      if (!liste.length) k.push(this._satz(typeof this._plan.absicht_satz === "string" && this._plan.absicht_satz ? this._plan.absicht_satz : "keine Absicht im Plan"));
+      const liste = (Array.isArray(this._plan.absicht) ? this._plan.absicht : []).filter((a) => a && !/AUS: kein [^\u00b7]* an diesem Standort/.test(a.grund || ""));   // was das Haus nicht hat, steht nicht da
+      if (!liste.length) k.push(this._satz(typeof this._plan.absicht_satz === "string" && this._plan.absicht_satz ? this._plan.absicht_satz : "Die App stellt hier gerade nichts."));
       for (const a of liste) {
         if (!a || typeof a !== "object") continue;
         const z = document.createElement("div");
@@ -1777,11 +1814,11 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         const sp = (kl, t) => { const e = document.createElement("span"); e.className = kl; e.textContent = t; z.appendChild(e); };
         sp("name", a.anzeige || a.stellweg || "?");
         sp("wort", a.wort || "\u2013");
-        sp(a.scharf === true ? "scharf" : "nicht", a.scharf === true ? "scharf" : "nicht scharf");
+        sp(a.scharf === true ? "scharf" : "nicht", a.scharf === true ? "schaltet" : "zeigt nur");
         const ab = isoMs(a.ab), bis = isoMs(a.bis);
         const zeit = (isFinite(ab) ? "ab " + zeitText(ab) : "") + (isFinite(bis) ? (isFinite(ab) ? " " : "") + "bis " + zeitText(bis) : "");
-        sp("zeit klein", (zeit || "ohne Zeitraum") + " \u00b7 Test: " + (a.test ? a.test : "keiner"));
-        sp("grund", a.grund || "");
+        sp("zeit klein", zeit);
+        sp("grund", String(a.grund || "").replace(/ *\(Baustein [^)]*\)/g, ""));
         k.push(z);
       }
     }
@@ -1848,6 +1885,13 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     return Math.max(Math.floor(nun) + 1, Math.floor(t / VIERTEL) * VIERTEL);
   }
 
+  // NETZ_ANTEIL_V1: wie viel vom Verbrauch aus dem Netz kommt (ohne das, was in den Akku geht) -- ein paar Watt Bezug sollen nicht wie Netzstrom aussehen
+  _netzAnteil(verbrauch, netz, laden) {
+    if (!(verbrauch >= KLEIN_KW) || !isFinite(netz)) return "";
+    const w = Math.max(0, netz - (isFinite(laden) ? laden : 0)), p = w >= KLEIN_KW ? Math.round(Math.min(1, w / verbrauch) * 100) : 0;   // dieselbe Schwelle wie die Liste
+    if (p < 1) return netz >= KLEIN_KW ? "" : "ohne Netz";   // laedt das Netz nur den Akku, steht das schon in der Liste
+    return (p <= 25 ? "nur " : "") + p + " % aus dem Netz";
+  }
   // Was die Zeilen links zur Zeit t sagen: {t, zeit, art (jetzt | gemessen | Plan), strom: [...], akku: [...], waerme: [...]}; je Eintrag
   // [Wort, Zahl mit Einheit oder "", Zusatz oder "", Platz, leer]. FESTE PLAETZE (nach dem Blick 08.12.: nichts huepft): Strom verbrauch, die
   // Teile des Verbrauchs, pv, einspeisung, netz, netzladen, preis; Akku akku, akku_leistung; Waerme puffer, puffer_zustand, warmwasser,
@@ -1885,7 +1929,8 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const teile = vt.map((n) => zk(n)).filter((v) => isFinite(v));
     const ganz = !hat("haus") || isFinite(zk("haus"));   // ohne den Haushalt ist die Summe der Geraete nicht der Verbrauch
     if (vt.length) {
-      if (ganz && teile.length) out.strom.push(["Verbrauch", kw(teile.reduce((a, v) => a + v, 0)), "", "verbrauch"]); else leer("strom", "Verbrauch", "verbrauch");
+      const summe = teile.reduce((a, v) => a + v, 0);
+      if (ganz && teile.length) out.strom.push(["Verbrauch", kw(summe), hat("haus") && (hat("pv") || hat("akku")) ? this._netzAnteil(summe, zk("netz"), zk("netzladen")) : "", "verbrauch"]); else leer("strom", "Verbrauch", "verbrauch");
     }
     const lp = this._reihen.filter((r) => r.def.spur === "strom" && lpFarbe(r.def.name)).map((r) => r.def.name);
     for (const n of vt.concat(lp, ["pv", "einspeisung", "netz", "netzladen"].filter(hat))) {
@@ -1924,7 +1969,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       if (pu && isFinite(pu.v)) {
         if (pu.r.pzt && this._pVoll > 0) out.waerme.push(["Puffer", zahlText(pu.v, 0) + " %", zahlText(pu.roh, 0) + " kWh", "puffer"]);
         else if (pu.plan && pu.r.plan && pu.r.plan.eigen) out.waerme.push(["Puffer", zahlText(pu.v, 0) + " " + pu.r.plan.einheit, "", "puffer"]);   // gemessen in \u00b0C, geplant in kWh: die Einheit des Plans
-        else out.waerme.push(["Puffer", zahlText(pu.v) + (pu.r.einheit ? " " + pu.r.einheit : (pu.r.altIdx === 0 ? " kWh" : "")), "", "puffer"]);
+        else out.waerme.push(["Puffer", zahlText(pu.v) + (pu.r.einheit ? " " + pu.r.einheit : (pu.r.altIdx === 0 ? " kWh" : "")) + (["", " Mitte", " oben", " unten"][pu.r.altIdx] || ""), "", "puffer"]);   // welcher Fuehler, wie an der Kachel (P6-C1)
       } else leer("waerme", "Puffer", "puffer");
       const k = zustand("puffer");
       if (k) out.waerme.push([ZUSTAND[k].w[0], "", jetzt ? this._anheizen() : "", "puffer_zustand", false, k]);
@@ -1975,12 +2020,19 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
     const t = z ? this._werteZeit(z.t, nun) : nun;
     const schl = (z ? Math.floor(t / 60000) + "|" + (z.fest ? 1 : 0) + "|" + (t > nun ? "p" : "m") : "jetzt|" + Math.floor(nun / 60000)) + "|" + (this._datenStand || 0) + "|" + (this._schmal ? 1 : 0);
     if (this._elLinie) {
+      // HANDY_KLAR_V1: was die Uhrzeit-Marke im Kopf verdecken wuerde (Rueckschau, Vorschau, jetzt), tritt solange zurueck
+      const xf = z ? Math.max(g.L + 24, Math.min(g.W - g.R - 24, this._x(z.t))) : NaN, xj = this._x(this._jetzt);
+      for (const k of this._elKopf) {
+        const n = k.getAttribute("data-rolle"), b = k.textContent.length * 6.6;
+        const [a, e] = n === "kopf-jetzt" ? [xj - 37, xj + 37] : n === "kopf-plan" ? [xj + 44, xj + 44 + b] : [xj - 44 - b, xj - 44];
+        k.style.display = xf + 27 > a && xf - 27 < e ? "none" : "";
+      }
       if (z) {
         const x = this._x(z.t);
         this._elLinie.setAttribute("x1", x.toFixed(1)); this._elLinie.setAttribute("x2", x.toFixed(1)); this._elLinie.style.display = "";
         for (const f of this._elFahnen) {   // Uhrzeit oben an der Ablese-Linie, im Bild gehalten
           f.style.display = "";
-          f.setAttribute("transform", "translate(" + Math.max(g.L + 24, Math.min(g.W - g.R - 24, x)).toFixed(1) + "," + f.getAttribute("data-y") + ")");
+          f.setAttribute("transform", "translate(" + xf.toFixed(1) + "," + f.getAttribute("data-y") + ")");
           f.querySelector("text").textContent = hm(this._werteZeit(z.t, nun));
         }
       } else {
@@ -2004,6 +2056,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
 
   // Links je Zeile: Symbol, Name (Knopf = Verlauf), Wert, Zustand; bei "Strom" die Teile mit ihrer Farbe -- das ist zugleich die Legende
   _linksZeichnen(a, g, schmal) {
+    const eng = schmal && g.W < 290;   // kleinste Handys: kuerzere Worte statt abgeschnittener
     const alle = a.strom.concat(a.akku, a.waerme), e = (p) => alle.find((x) => x[3] === p);
     const nameVon = (n, wort) => { const r = this._name(n); return r && r.haupt ? '<button type="button" class="na" data-reihe="' + esc(n) + '" data-haupt="' + esc(r.haupt) + '" title="Verlauf">' + esc(wort) + "</button>" : '<span class="na" data-reihe="' + esc(n) + '">' + esc(wort) + "</span>"; };
     const feld = (x) => '<b class="za" data-wert="' + esc(x[3]) + '">' + esc(x[1]) + "</b>";
@@ -2025,9 +2078,9 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
         if (!x) continue;
         if (offen && VERBRAUCH.indexOf(n) < 0 && !lpFarbe(n)) { offen = false; l += '<div class="sz qu">' + (g.eintraege.indexOf("pv") >= 0 ? "Sonne und Netz" : "Netz") + '</div>'; }
         const f = n === "netzladen" ? "repeating-linear-gradient(135deg," + FARBE.netz + " 0 2px,#fbe3d6 2px 5px)" : n === "einspeisung" ? "radial-gradient(" + FARBE.einspeisung + " 35%, #fff 40%) 0 0/4px 4px;border:1px solid " + FARBE.einspeisung : (FARBE[n] || lpFarbe(n));
-        l += '<div class="sz' + (x[4] || x[1] === "0,0 kW" ? " null" : "") + '"><i style="background:' + f + '"></i><span class="wo">' + nameVon(n, x[0]) + "</span>" + '<span class="za" data-wert="' + esc(n) + '">' + esc(x[1]) + "</span></div>";
+        l += '<div class="sz' + (x[4] || x[1] === "0,0 kW" ? " null" : "") + '"><i style="background:' + f + '"></i><span class="wo">' + nameVon(n, schmal && g.W < 350 && n === "netzladen" ? "in den Akku" : x[0]) + "</span>" + '<span class="za" data-wert="' + esc(n) + '">' + esc(x[1]) + "</span></div>";
       }
-      h += zeile(g.spuren.strom, SYMBOL.strom, '<div class="kz' + (schmal ? " kopfz" : "") + '"><span class="na">' + (vb ? "Verbrauch" : "Strom") + "</span>" + (vb ? feld(vb) : "") + "</div>" + (schmal ? '<div class="raster">' + l + "</div>" : l));
+      h += zeile(g.spuren.strom, SYMBOL.strom, '<div class="kz' + (schmal ? " kopfz" : "") + '"><span class="na">' + (vb ? "Verbrauch" : "Strom") + "</span>" + (vb ? feld(vb) : "") + (schmal && vb && vb[2] ? '<span class="neben" data-rolle="netz-anteil">' + esc(eng ? vb[2].replace("aus dem ", "") : vb[2]) + "</span>" : "") + "</div>" + (schmal ? '<div class="raster">' + l + "</div>" : l));
     }
     const ak = e("akku");
     if (g.spuren.akku && ak) {
@@ -2036,7 +2089,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       h += block(g.spuren.akku, symAkku(soc), "akku", "Akku", ak, "", zust(e("akku_leistung")));
     }
     const pu = e("puffer");
-    if (g.spuren.puffer && pu) h += block(g.spuren.puffer, SYMBOL.puffer, "puffer", "Puffer", pu, schmal ? "" : pu[2], (pz ? zust(pz.slice(0, 2).concat(["", pz[3], pz[4], pz[5]])) : "") + heizen);
+    if (g.spuren.puffer && pu) h += block(g.spuren.puffer, SYMBOL.puffer, "puffer", "Puffer", pu, schmal ? "" : pu[2], (pz ? zust([heizen && eng ? "" : heizen && schmal && g.W < 330 ? ZUSTAND[pz[5]].w[1] || pz[0] : pz[0], pz[1]].concat(["", pz[3], pz[4], pz[5]])) : "") + heizen);
     for (const n of Object.keys(g.spuren)) if (n.indexOf("x_") === 0) {
       const x = e(n.slice(2));
       if (x) h += block(g.spuren[n], n === "x_warmwasser" ? SYMBOL.warmwasser : "", n.slice(2), x[0], x, "", zust(e(n.slice(2) + "_zustand")));
@@ -2048,6 +2101,7 @@ class EnergiesteuerungZeitstrahl extends HTMLElement {
       else if (r) { const w = this._wertBei(r, a.art === "jetzt" ? Math.min(a.t, this._jetzt - 1) : a.t); wort = !isFinite(w.v) ? (a.art === "Plan" ? "kein Plan" : r.terme && !r.nurPlan ? "keine Daten" : "ohne Messwert") : w.v > 0 ? (zl.z === "holz" && w.plan ? "anheizen" : zl.z === "holz" ? "brennt" : zl.z === "solar" ? "liefert" : "an") : "aus"; }
       h += '<div class="zl bz" style="top:' + Math.round(zl.y) + 'px">' + nameVon(r ? r.def.name : zl.z, zl.titel) + '<span class="neben" data-wert="' + esc(zl.z) + '">' + esc(wort) + "</span></div>";
     }
+    this._karte.classList.toggle("eng", eng);
     this._elLinks.style.setProperty("--zsb", (g.W - g.R) + "px");
     if (h !== this._linksAlt || !this._elLinks.firstChild) { this._linksAlt = h; this._elLinks.innerHTML = h; }
   }

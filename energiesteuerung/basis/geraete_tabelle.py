@@ -55,7 +55,7 @@ try:
 except ImportError:   # direkt aufgerufen
     from geraet_satz import name_klar
 
-FASSUNG = 'GERAETE_TABELLE_V10'   # V10 (22.12.2026): STROMHEIZUNG_V1 (schalten.art thermostat) . V9 (22.12.2026, Paket 44): NAME_KLAR_V1, FERNSTART_TOR_V1 . V8: LEISTUNG_V1 . V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
+FASSUNG = 'GERAETE_TABELLE_V11'   # V11 (Paket 46, 24.12.2026): START_NIE_V1 (Programme, die niemand aus der Ferne startet). V10 (22.12.2026): STROMHEIZUNG_V1 (schalten.art thermostat) . V9 (22.12.2026, Paket 44): NAME_KLAR_V1, FERNSTART_TOR_V1 . V8: LEISTUNG_V1 . V7 (21.12.2026, Paket 29): WP_HA_V1 . V6 (20.12.2026): AKKU_HA_V1 . V5 (20.12.2026): BETRIEBSART_V1 . V4 (19.12.2026): GERAET_OHNE_HA_V1 . V3 (15.12.2026, Paket 13): GERAET_V2_FASSUNG_V1
 GERAET_FASSUNG = 'GERAET_V1'
 GERAET_V2_ZULASSEN = True   # GERAET_V2_FASSUNG_V1 (Paket 13). Rueckweg: sed -i 's/^GERAET_V2_ZULASSEN = True/GERAET_V2_ZULASSEN = False/' basis/geraete_tabelle.py
 GERAET_FASSUNGEN = ('GERAET_V1', 'GERAET_V2')   # GERAET_V2_FASSUNG_V1: BAU2B_V1 par. 2 -- V1 gilt weiter
@@ -66,6 +66,8 @@ ZAHL_DOMAINS = ('input_number', 'number')      # GERAETE_TABELLE_V1: Zahl nur an
 LEISTUNG = True   # LEISTUNG_V1 (V8, 21.12.2026): schalten.art leistung -- EIN Glied set_value, Bereich 0 bis hoechste Leistung, Normal 0. Rueckweg: sed -i 's/^LEISTUNG = True/LEISTUNG = False/' basis/geraete_tabelle.py (dann ohne Glied)
 FERNSTART = True   # FERNSTART_TOR_V1 (V9): der Start-Knopf eines Haushaltsgeraets. Rueckweg: sed -i 's/^FERNSTART = True/FERNSTART = False/' basis/geraete_tabelle.py (dann ohne Glied)
 START_AKTION = True   # START_AKTION_V1 (22.12.2026): Programm + Start in einem Befehl, dazu Wecken. Rueckweg: sed -i 's/^START_AKTION = True/START_AKTION = False/' basis/geraete_tabelle.py (dann ohne Glied)
+START_NIE = {('miele', 'set_program'): (214, 215)}   # START_NIE_V1 (Zweitpruefer Paket 44): Maschinenpflege und Salz nachspuelen eines Geschirrspuelers (nur ihn startet die App mit Nummer) -- auch das Schreibtor laesst sie nie durch, selbst wenn sie in der Liste stehen
+START_NIE_NAMEN = ('no_program', 'maintenance', 'rinse_salt')   # wie programm.py NIE
 START_AKTIONEN = {('miele', 'set_program'): ('device_id', 'program_id')}   # die einzigen Dienste ohne entity_id: Feld des Geraets, Feld der Nummer (wie treiber_geraet FS_AKTIONEN)
 START_OHNE_NUMMER = {('home_connect', 'start_selected_program'): 'device_id'}   # START_WEGE_V1 (schalten.aktion): startet das am Geraet Gewaehlte (wie treiber_geraet FS_STARTAKTIONEN)
 START_AUSWAHL = ('select', 'input_select')   # START_WEGE_V1: eine Auswahl, deren option das Geraet startet (Samsung run, LG start)
@@ -293,9 +295,12 @@ def _glieder(g, prof=None, fremd=()):
                 return [], 'schalten.programm: Geraete-Kennung fehlt'
             if not isinstance(N, dict) or not N or any(isinstance(x, bool) or not isinstance(x, int) or not 0 < x <= 99999 for x in N.values()):
                 return [], 'schalten.programm: keine Programmnummern'
+            gut = sorted({x for n, x in N.items() if n not in START_NIE_NAMEN and x not in START_NIE.get(d, ())})   # START_NIE_V1
+            if not gut:
+                return [], 'schalten.programm: keine Programmnummern'
             zf, pf = START_AKTIONEN[d]
             return [{'domain': d[0], 'dienst': d[1], 'feld': pf, 'entity_id': 'geraet:' + a['geraet'], 'ziel_feld': zf, 'ziel': a['geraet'], 'bereich': None, 'kontakt': 'start',
-                     'werte': sorted(set(N.values())), 'ruhe': None, 'teil': 'start'}] + W, None
+                     'werte': gut, 'ruhe': None, 'teil': 'start'}] + W, None
         if wahl:
             return [{'domain': m.group(1), 'dienst': 'select_option', 'feld': 'option', 'entity_id': k['entity'], 'bereich': None, 'kontakt': 'start', 'werte': [o], 'ruhe': None, 'teil': 'start'}] + W, None
         return [{'domain': m.group(1), 'dienst': KNOPF_DIENSTE[m.group(1)], 'feld': None, 'entity_id': k['entity'], 'bereich': None, 'kontakt': 'start', 'teil': 'start'}] + W, None
@@ -822,6 +827,9 @@ def selbsttest():
         ck('START_AKTION_V1: Aktion statt Knopf, dazu Wecken nur turn_on', [(g_['domain'], g_['dienst'], g_['entity_id'], g_['teil'], g_.get('ziel'), g_.get('werte'))
             for g_ in _glieder({'schalten': SF(('start', 'button.a'), programm=PA, wecken={'entity': 'switch.s'})})[0]]
             == [('miele', 'set_program', 'geraet:' + 'a' * 32, 'start', 'a' * 32, [200, 204]), ('switch', 'turn_on', 'switch.s', 'wecken', None, None)])
+        W_ = lambda **N_: [g_.get('werte') for g_ in _glieder({'schalten': SF(('start', 'button.a'), programm=dict(PA, nummern=N_))})[0]]   # noqa: E731
+        ck('START_NIE_V1: Maschinenpflege und Salz kommen nie ans Tor, nach Name und nach Nummer', (W_(eco=200, maintenance=214, rinse_salt=215), W_(eco=200, a=214, b=215), W_(eco=200, maintenance=999), W_(maintenance=214), W_(a=215))
+           == ([[200]], [[200]], [[200]], [], []))
         ck('START_AKTION_V1: Wecken auch ohne Programm', [g_['teil'] for g_ in _glieder({'schalten': SF(('start', 'button.a'), wecken={'entity': 'switch.s'})})[0]] == ['start', 'wecken'])
         ck('START_AKTION_V1: kaputt -> kein Glied', all(_glieder({'schalten': SF(('start', 'button.a'), **x_)})[0] == [] for x_ in (
             {'wecken': {'entity': 'light.s'}}, {'wecken': {}}, {'wecken': 'switch.s'}, {'programm': dict(PA, aktion={'dienst': 'homeassistant.turn_on', 'geraet': 'a' * 32})},
@@ -1012,6 +1020,8 @@ def selbsttest():
 
 
 MUTANTEN = [
+    (' if n not in START_NIE_NAMEN and x not in', ' if x not in', 'START_NIE_V1: nach dem Namen'), (' and x not in START_NIE.get(d, ())})', '})', 'START_NIE_V1: nach der Nummer'),
+    ("            if not gut:", "            if False:", 'START_NIE_V1: nichts uebrig -> kein Glied'),
     ("                e = e + '@modus'", "                pass", 'GRIFF_MODUS_V1: Betriebsart als eigenes Glied'),
     ("'feld': MODUS_DIENSTE[d][1], 'entity_id': e", "'feld': MODUS_DIENSTE[d][1], 'entity_id': k", 'GRIFF_MODUS_V1: das Glied nennt die Entity'),
     ("'input_boolean': (('turn_on', None), ('turn_off', None)), 'button': (('press', None),), 'input_button': (('press', None),)}", "'input_boolean': (('turn_on', None), ('turn_off', None))}", 'KNOPF_V1: der Knopf ist ein Glied'),

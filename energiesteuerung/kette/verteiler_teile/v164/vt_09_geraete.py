@@ -183,15 +183,37 @@ def _gt_ladeschalter(E, out, a, g):
 
 def _gt_heizkoerper(E, out, a, g):
     """Vorlage heizkoerper_elektrisch: die Stufe aus waerme_signal.stufe des Plans (PLAN_SPIEGEL_V1, vt_03): 0 -> aus, 1 -> gern, >= 2 -> vorladen.
-    Ohne Stufe im Plan wirft es (der Stellweg traegt dann FEHLER)."""
+    Ohne Stufe im Plan wirft es (der Stellweg traegt dann FEHLER). Haus ohne Puffer: heizkoerper_wetter."""
     ws = a.get('waerme_signal')
     st = ws.get('stufe') if isinstance(ws, dict) else None
     if isinstance(st, bool) or not isinstance(st, int):
         raise ValueError('waerme_signal.stufe %r im Plan (%s)' % (st, a.get('plan_spiegel_status')))
     gr = str(ws.get('text') or 'waerme_signal %d' % st)
+    if st <= 0 and 'puffer' in (E.get('dinge_null') or ()):   # HEIZKOERPER_FREMD_V1: ohne Puffer kennt der Plan keine Heizung und keinen Winter, das Wetter schon
+        if E.get('heizkoerper_c') is None:
+            raise ValueError(E.get('heizkoerper_status') or 'kein frisches Wetter')
+        from basis import stromheizung as sh
+        st = 1 if E['heizkoerper_c'] < sh.GRENZE_C else 0; gr = 'Heizsaison \u2013 nur Komfort' if st else SIGNAL_TEXT[0]
     if st <= 0:
         return _gt_zeile(out, 'aus', gr, {'grund': gr})
     return _gt_zeile(out, 'gern' if st == 1 else 'vorladen', gr)
+
+
+def heizkoerper_wetter(ha, E, jetzt):
+    """HEIZKOERPER_FREMD_V1: E['heizkoerper_c'] = mittlere Aussentemperatur der naechsten 24 h aus dem Waermeplan, E['heizkoerper_status']. Nur in einem Haus ohne Puffer
+    mit einem elektrischen Heizkoerper, sonst bleibt E unveraendert. Wirft nie."""
+    try:
+        if 'puffer' not in (E.get('dinge_null') or ()) or not any(g.get('vorlage') == 'heizkoerper_elektrisch' for _i, _p, g, _f in _gt_geraete()):
+            return
+        E['heizkoerper_c'] = None; E['heizkoerper_status'] = 'kein frisches Wetter'
+        wf_ = ha.state(ent('aus.waermeplan_48h')); w_ = wf_.get('attributes') or {}; st_ = parse_iso(w_['publiziert_um'])
+        if str(wf_.get('state')) in ('unknown', 'unavailable') or (jetzt - st_).total_seconds() > 6 * 3600:
+            return
+        t_ = [float(x_) for z_, x_ in zip(w_['zeiten'], w_['t_aussen']) if -3600 < (parse_iso(z_) - jetzt).total_seconds() < 23 * 3600]
+        if len(t_) >= 12:
+            E['heizkoerper_c'] = sum(t_) / len(t_); E['heizkoerper_status'] = 'OK: %.1f Grad im Mittel der naechsten 24 h' % E['heizkoerper_c']
+    except Exception as e_:
+        E['heizkoerper_status'] = ('kein frisches Wetter: %s: %s' % (type(e_).__name__, e_))[:160]
 
 
 def _gt_luefter(E, out, a, g):

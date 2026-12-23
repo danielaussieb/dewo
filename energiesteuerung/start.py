@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V54, 23.12.2026, App 0.46.0, Paket 45: Hausakku und Waermepumpe ueber Home Assistant fuer mehr Geraete, Waermepumpe mit einstellbarer Leistung (WP_LEISTUNG_V1), elektrische Heizungen im Plan (STROMHEIZUNG_V1), Ohmpilot direkt, Grenze am Hausanschluss, Preis nach Uhrzeit und Grenze der Einspeisung (PREIS_ZEITEN_V1), Tageskosten (KOSTEN_V1), Lernen anhalten, Haushaltsgeraete anderer Marken; Plan V163; Motor V44, Anlage V44, Katalog V59, TREIBER_GERAET_V15. Davor APP_START_V53, 23.12.2026, App 0.45.0, Paket 44: Fernstart durch die ganze App (FERNSTART_TOR_V1: ein Startknopf wird genau einmal gedrueckt; Journal nennt es 'gestartet'), Geschirrspueler wecken und mit dem gewaehlten Programm starten (START_AKTION_V1), Waechter fuer jedes Haus (WAECHTER_V16), Heizbedarf aus den eigenen Tagen (Heizlerner), Solar-Prognose mit letztem Stand (PV_LETZTE_V1), wer den Boiler heizt einzeln aenderbar (WAERME_WEG_V1), Plan V161; Motor V43, Anlage V43, Katalog V57, TREIBER_GERAET_V14. Davor APP_START_V52, 22.12.2026, App 0.44.0, Paket 43: Zeitstrahl klar lesbar (ZEITSTRAHL_V18), je Geraet zuletzt, jetzt und geplant (BAENDER_V1, STELLJOURNAL_V1), was die App gelernt hat samt Ausnehmen (LERNKARTE_V1), ein neues Haus lernt von selbst (LERNT_SELBST_V1), Preisvorhersage (PREIS_PROGNOSE_V1), PV-Faktor der App (PV_FAKTOR_APP_V1), Autos ohne steuerbare Wallbox und Holz-Zeitpunkt ohne Sprung (Verteiler V160), Heizstrom ohne Zaehler nicht doppelt (GRUNDLAST_V10), Verbrauch der Heizung aus der Rechnung (VERBRAUCH_FRAGE_V1), Stufen des Heizstabs nur der Reihe nach (STUFE_FOLGE_V1); Motor V42, Anlage V42, Katalog V57. Davor APP_START_V51, 22.12.2026, App 0.43.0, Paket 42: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56; davor APP_START_V50, App 0.42.0, Paket 41: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54; davor APP_START_V49, App 0.41.0, Paket 40: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51; davor APP_START_V48, App 0.40.0, Paket 39: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); Kern steht nicht mehr, wenn der Motor nebenher schreibt (KERN_AUSSEN_V2); davor APP_START_V47, 21.12.2026, App 0.39.0, Paket 38: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25); davor APP_START_V46, 21.12.2026, App 0.38.3, Paket 37: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete; davor APP_START_V45, 21.12.2026, App 0.38.2, Paket 36: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1); davor APP_START_V44, 21.12.2026, App 0.38.1, Paket 35: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1); davor APP_START_V43, 21.12.2026, App 0.38.0, Paket 34: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154); davor APP_START_V42, 21.12.2026, App 0.37.0, Paket 32: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1); davor APP_START_V41, 21.12.2026, App 0.36.0, Paket 31: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1); davor APP_START_V40, 21.12.2026, App 0.35.0, Paket 30: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1); davor APP_START_V39, 20.12.2026, App 0.34.0, Paket 29: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48; davor APP_START_V38, 20.12.2026, App 0.33.0, Paket 28: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47); davor APP_START_V37, 20.12.2026, App 0.32.0, Paket 27: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45; davor APP_START_V36, 20.12.2026, App 0.31.0, Paket 26: Warmwasser als eigener Speicher im Plan (Verteiler V149, Katalog V44); davor APP_START_V35, 20.12.2026, App 0.30.0, Paket 25: Rahmen fuer evcc im Lauf der App (EVCC_RAHMEN_APP_V1), Motor V26; davor APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
+"""start.py -- Startskript der App "DEWO Energiesteuerung" (APP_START_V55, 24.12.2026, App 0.47.0, Paket 46: Hausakku kauft guenstig nach, wo Netzstrom erlaubt ist (NACHKAUF_V1), der gute Teil einer Netzladung bleibt (NETZLADEN_RUHE_V2), Waechter meldet zu lange Pausen der Waermepumpe (WAERME_FEHLT_V1), Stromkosten je Monat (KOSTEN_JAHR_V1), Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h, Plan auch ohne MQTT-Broker (MELDEWEG_V1, PLAN_LAGE_V1) und ohne Ladestand des Hausakkus (AKKU_BLIND_V1), Hausakku laedt, sobald die Sonne reicht (LADEN_FREI_V1), Meldung Laden fehlt (LADEN_FEHLT_V1), Waermepumpe anhalten haelt sie an (WP_STEHT_V1), Protokoll ohne Namen (WEITERGABE_V1), angesagte Holz-Zeit bleibt ruhig (HOLZ_HALTEN_V1), Hausakku ueber evcc laden und halten (EVCC_NETZLADEN_V1), Waermepumpe ueber Relais oder evcc (SG_RELAIS_V1, WP_EVCC_V1); Plan V164; Motor V45, Anlage V45, Waechter V18, Schreibtor V14, Treiber V16, Tabelle V11. Davor APP_START_V54, 23.12.2026, App 0.46.0, Paket 45: Hausakku und Waermepumpe ueber Home Assistant fuer mehr Geraete, Waermepumpe mit einstellbarer Leistung (WP_LEISTUNG_V1), elektrische Heizungen im Plan (STROMHEIZUNG_V1), Ohmpilot direkt, Grenze am Hausanschluss, Preis nach Uhrzeit und Grenze der Einspeisung (PREIS_ZEITEN_V1), Tageskosten (KOSTEN_V1), Lernen anhalten, Haushaltsgeraete anderer Marken; Plan V163; Motor V44, Anlage V44, Katalog V59, TREIBER_GERAET_V15. Davor APP_START_V53, 23.12.2026, App 0.45.0, Paket 44: Fernstart durch die ganze App (FERNSTART_TOR_V1: ein Startknopf wird genau einmal gedrueckt; Journal nennt es 'gestartet'), Geschirrspueler wecken und mit dem gewaehlten Programm starten (START_AKTION_V1), Waechter fuer jedes Haus (WAECHTER_V16), Heizbedarf aus den eigenen Tagen (Heizlerner), Solar-Prognose mit letztem Stand (PV_LETZTE_V1), wer den Boiler heizt einzeln aenderbar (WAERME_WEG_V1), Plan V161; Motor V43, Anlage V43, Katalog V57, TREIBER_GERAET_V14. Davor APP_START_V52, 22.12.2026, App 0.44.0, Paket 43: Zeitstrahl klar lesbar (ZEITSTRAHL_V18), je Geraet zuletzt, jetzt und geplant (BAENDER_V1, STELLJOURNAL_V1), was die App gelernt hat samt Ausnehmen (LERNKARTE_V1), ein neues Haus lernt von selbst (LERNT_SELBST_V1), Preisvorhersage (PREIS_PROGNOSE_V1), PV-Faktor der App (PV_FAKTOR_APP_V1), Autos ohne steuerbare Wallbox und Holz-Zeitpunkt ohne Sprung (Verteiler V160), Heizstrom ohne Zaehler nicht doppelt (GRUNDLAST_V10), Verbrauch der Heizung aus der Rechnung (VERBRAUCH_FRAGE_V1), Stufen des Heizstabs nur der Reihe nach (STUFE_FOLGE_V1); Motor V42, Anlage V42, Katalog V57. Davor APP_START_V51, 22.12.2026, App 0.43.0, Paket 42: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56; davor APP_START_V50, App 0.42.0, Paket 41: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54; davor APP_START_V49, App 0.41.0, Paket 40: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51; davor APP_START_V48, App 0.40.0, Paket 39: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); Kern steht nicht mehr, wenn der Motor nebenher schreibt (KERN_AUSSEN_V2); davor APP_START_V47, 21.12.2026, App 0.39.0, Paket 38: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25); davor APP_START_V46, 21.12.2026, App 0.38.3, Paket 37: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete; davor APP_START_V45, 21.12.2026, App 0.38.2, Paket 36: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1); davor APP_START_V44, 21.12.2026, App 0.38.1, Paket 35: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1); davor APP_START_V43, 21.12.2026, App 0.38.0, Paket 34: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154); davor APP_START_V42, 21.12.2026, App 0.37.0, Paket 32: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1); davor APP_START_V41, 21.12.2026, App 0.36.0, Paket 31: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1); davor APP_START_V40, 21.12.2026, App 0.35.0, Paket 30: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1); davor APP_START_V39, 20.12.2026, App 0.34.0, Paket 29: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48; davor APP_START_V38, 20.12.2026, App 0.33.0, Paket 28: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47); davor APP_START_V37, 20.12.2026, App 0.32.0, Paket 27: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45; davor APP_START_V36, 20.12.2026, App 0.31.0, Paket 26: Warmwasser als eigener Speicher im Plan (Verteiler V149, Katalog V44); davor APP_START_V35, 20.12.2026, App 0.30.0, Paket 25: Rahmen fuer evcc im Lauf der App (EVCC_RAHMEN_APP_V1), Motor V26; davor APP_START_V34, 20.12.2026, App 0.29.0, Paket 24: Rahmen-Waechter fuer evcc, Motor V25; davor APP_START_V33, 20.12.2026, App 0.28.0, Paket 23: Geraete mit Betriebsarten, Akku-Vorzeichen aus dem Verlauf, Lerner-Quelle, Waechter fuer Waerme ueber evcc, Motor V24; davor APP_START_V32, 20.12.2026, App 0.27.0, Paket 22: EVCC_WAERME_APP_V1 -- Stellwege, die evcc allein stellt, laufen im Minutenlauf mit eigenem Treiber; Kette mit Verteiler V148 (Quelle) und Motor V23; davor APP_START_V31, 20.12.2026, App 0.26.0, Paket 21: Marke der neuen Kette -- Verteiler V147 mit Aufgabe mit Frist, lernen V8, treiber_evcc Waerme -- ohne Aenderung am Startskript; davor APP_START_V30, 19.12.2026, App 0.25.0, Paket 20c: WAECHTER_OHNE_TABELLE_V1 (Umgebung ES_RECHNER
 fuer den Waechter V13) und Zugaenge ohne Datei (konfig_datei, ZUGANG_APP_V1); sonst Marke der Fassung. Vorher APP_START_V29, 19.12.2026, App 0.24.0, Paket 20b: Marke der Fassung -- Motor V21
 ERNEUERN_APP_V1 und Werkzeug ERNEUERN_V1 erneuern den Schalt-Test eines eingeschalteten Geraets; start.py selbst unveraendert. Vorher APP_START_V28, 19.12.2026, App 0.23.0, Paket 20a P1; Schalter UEBERNAHME_APP unten,
 Rueckweg sed auf False -- dann wie V27):
@@ -180,6 +180,8 @@ Neu in V12 (10.12.2026, App 0.11.0, Auftrag BAU_2026-12-48 P2-1/P2-2, Vertrag SC
                      waermefelder.py, verteiler.py bzw. modell.py, lernen.py, grundlast.py; dazu Hindernis zugang ohne Broker) -> der Schritt
                      meldet: Umgebung der Kette (ES_SCHATTEN=1 bleibt) + ES_MELDET=1, ES_IN_APP=1, ZUSTAND_URL/SCHREIB_URL = Schreibtor; die
                      Zulieferer dazu MQTT_* vom Supervisor; der verteiler mit der Schreiber-Datei 'verteiler' fuer die Dauer des Schritts.
+  GRUNDLAST_ZUERST_V1  vor der ersten Zeitreihe nach einem Start der App rechnet und meldet die Grundlast einmal (grundlast_vorab), sonst
+                     faellt der erste Planlauf aus, wenn die App in Minute 5 bis 14 eines Viertels startet.
   KERN_MELDET_V1     Ist 'modell' frei: modell meldet ueber das Schreibtor (Schreiber-Datei 'modell'), grundlast ueber MQTT (Lage der Minute),
                      lernen rechnet wie im Schatten; nach modell und lernen mit rc 0 gehen ihre Dateien aus dem Kernheim ins Kettenheim.
   EIGEN_V1           /data/kette_eigen.json: Dateien, die die App selbst fortschreibt (EIGEN_DATEIEN) -- die Stuetze holt sie nie und loescht sie
@@ -434,7 +436,7 @@ import urllib.parse
 import urllib.request
 from urllib.parse import urlsplit
 
-VERSION = 'APP_START_V54'   # V54 Paket 45 (App 0.46.0: Hausakku und Waermepumpe ueber Home Assistant fuer mehr Geraete, Waermepumpe mit einstellbarer Leistung (WP_LEISTUNG_V1), elektrische Heizungen im Plan (STROMHEIZUNG_V1), Ohmpilot direkt, Grenze am Hausanschluss, Preis nach Uhrzeit und Grenze der Einspeisung (PREIS_ZEITEN_V1), Tageskosten (KOSTEN_V1), Lernen anhalten, Haushaltsgeraete anderer Marken; Plan V163; Motor V44, Anlage V44, Katalog V59, TREIBER_GERAET_V15); V53 Paket 44 (App 0.45.0: Fernstart durch die ganze App (FERNSTART_TOR_V1: ein Startknopf wird genau einmal gedrueckt; Journal nennt es "gestartet"), Geschirrspueler wecken und mit dem gewaehlten Programm starten (START_AKTION_V1), Waechter fuer jedes Haus (WAECHTER_V16), Heizbedarf aus den eigenen Tagen (Heizlerner), Solar-Prognose mit letztem Stand (PV_LETZTE_V1), wer den Boiler heizt einzeln aenderbar (WAERME_WEG_V1), Plan V161; Motor V43, Anlage V43, Katalog V57, TREIBER_GERAET_V14); V52 Paket 43 (App 0.44.0: Zeitstrahl klar lesbar (ZEITSTRAHL_V18), je Geraet zuletzt, jetzt und geplant (BAENDER_V1, STELLJOURNAL_V1), was die App gelernt hat samt Ausnehmen (LERNKARTE_V1), ein neues Haus lernt von selbst (LERNT_SELBST_V1), Preisvorhersage (PREIS_PROGNOSE_V1), PV-Faktor der App (PV_FAKTOR_APP_V1), Autos ohne steuerbare Wallbox und Holz-Zeitpunkt ohne Sprung (Verteiler V160), Heizstrom ohne Zaehler nicht doppelt (GRUNDLAST_V10), Verbrauch der Heizung aus der Rechnung (VERBRAUCH_FRAGE_V1), Stufen des Heizstabs nur der Reihe nach (STUFE_FOLGE_V1); Motor V42, Anlage V42, Katalog V57); V51 Paket 42 (App 0.43.0: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56); V50 Paket 41 (App 0.42.0: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54); V49 Paket 40 (App 0.41.0: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51); V48 Paket 39 (App 0.40.0: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); KERN_AUSSEN_V2); V47 Paket 38 (App 0.39.0: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25)); V46 Paket 37 (App 0.38.3: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete); V45 Paket 36 (App 0.38.2: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1)); V44 Paket 35 (App 0.38.1: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1)); V43 Paket 34 (App 0.38.0: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154)); V42 Paket 32 (App 0.37.0: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1)); V41 Paket 31 (App 0.36.0: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1)); V40 Paket 30 (App 0.35.0: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1)); V39 Paket 29 (App 0.34.0: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48); V38 Paket 28 (App 0.33.0: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47)); V37 Paket 27 (App 0.32.0: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45); V36 Paket 26 (App 0.31.0: Verteiler V149 WW_SPEICHER_V1, Katalog V44); V35 Paket 25 (App 0.30.0: Rahmen fuer evcc im Lauf der App, Motor V26); V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
+VERSION = 'APP_START_V55'   # V55 Paket 46 (App 0.47.0: Hausakku kauft guenstig nach, wo Netzstrom erlaubt ist (NACHKAUF_V1), der gute Teil einer Netzladung bleibt (NETZLADEN_RUHE_V2), Waechter meldet zu lange Pausen der Waermepumpe (WAERME_FEHLT_V1), Stromkosten je Monat (KOSTEN_JAHR_V1), Nachtspeicher rechnet mit dem Bedarf der naechsten 24 h, Plan auch ohne MQTT-Broker (MELDEWEG_V1, PLAN_LAGE_V1) und ohne Ladestand des Hausakkus (AKKU_BLIND_V1), Hausakku laedt, sobald die Sonne reicht (LADEN_FREI_V1), Meldung Laden fehlt (LADEN_FEHLT_V1), Waermepumpe anhalten haelt sie an (WP_STEHT_V1), Protokoll ohne Namen (WEITERGABE_V1), angesagte Holz-Zeit bleibt ruhig (HOLZ_HALTEN_V1), Hausakku ueber evcc laden und halten (EVCC_NETZLADEN_V1), Waermepumpe ueber Relais oder evcc (SG_RELAIS_V1, WP_EVCC_V1); Plan V164; Motor V45, Anlage V45, Waechter V18, Schreibtor V14, Treiber V16, Tabelle V11); V54 Paket 45 (App 0.46.0: Hausakku und Waermepumpe ueber Home Assistant fuer mehr Geraete, Waermepumpe mit einstellbarer Leistung (WP_LEISTUNG_V1), elektrische Heizungen im Plan (STROMHEIZUNG_V1), Ohmpilot direkt, Grenze am Hausanschluss, Preis nach Uhrzeit und Grenze der Einspeisung (PREIS_ZEITEN_V1), Tageskosten (KOSTEN_V1), Lernen anhalten, Haushaltsgeraete anderer Marken; Plan V163; Motor V44, Anlage V44, Katalog V59, TREIBER_GERAET_V15); V53 Paket 44 (App 0.45.0: Fernstart durch die ganze App (FERNSTART_TOR_V1: ein Startknopf wird genau einmal gedrueckt; Journal nennt es "gestartet"), Geschirrspueler wecken und mit dem gewaehlten Programm starten (START_AKTION_V1), Waechter fuer jedes Haus (WAECHTER_V16), Heizbedarf aus den eigenen Tagen (Heizlerner), Solar-Prognose mit letztem Stand (PV_LETZTE_V1), wer den Boiler heizt einzeln aenderbar (WAERME_WEG_V1), Plan V161; Motor V43, Anlage V43, Katalog V57, TREIBER_GERAET_V14); V52 Paket 43 (App 0.44.0: Zeitstrahl klar lesbar (ZEITSTRAHL_V18), je Geraet zuletzt, jetzt und geplant (BAENDER_V1, STELLJOURNAL_V1), was die App gelernt hat samt Ausnehmen (LERNKARTE_V1), ein neues Haus lernt von selbst (LERNT_SELBST_V1), Preisvorhersage (PREIS_PROGNOSE_V1), PV-Faktor der App (PV_FAKTOR_APP_V1), Autos ohne steuerbare Wallbox und Holz-Zeitpunkt ohne Sprung (Verteiler V160), Heizstrom ohne Zaehler nicht doppelt (GRUNDLAST_V10), Verbrauch der Heizung aus der Rechnung (VERBRAUCH_FRAGE_V1), Stufen des Heizstabs nur der Reihe nach (STUFE_FOLGE_V1); Motor V42, Anlage V42, Katalog V57); V51 Paket 42 (App 0.43.0: Fragen zum Haus und Bild des Hauses (HAUSBILD_V1), Geraet hinzufuegen in drei Seiten, Solar-Prognose nach Wahl (PV_WAHL_V1), Boersenpreis aus der App (BOERSE_APP_V1), Plan-Regeln fuer fremde Haeuser (Verteiler V157), Dashboard aus dem Energieschema (ANZEIGE_MODELL_V2), Neustart wartet laufende Stellweg-Tests ab (TEST_LAEUFT_V1); Motor V41, Anlage V41, Katalog V56); V50 Paket 41 (App 0.42.0: Plan ohne die Hilfswerte des Referenzstandorts (Verteiler V156), eigene PV-Prognose aus den Modulflaechen (PV_ERSATZ_V2), wer schaltet was (SCHALT_TEILE_V1), Richtung der Zaehler (RICHTUNG_V1), Stellweg-Tests der App zaehlen beim Bau des Standorts (TEST_APP_V1, TEST_SCHLECHT_V1); Motor V35, Anlage V38, Katalog V54); V49 Paket 40 (App 0.41.0: Heizstab mit Schalter oder stufenlos (HEIZSTAB_V1, LEISTUNG_V1), Einrichtung an fremden Haeusern (FEHLT_HIER_V1, FREMD_NAMEN_V1, NORM_UEBERNEHMEN_V1), Anzeige-Modell aus der App (ANZEIGE_MODELL_V1); Motor V34, Anlage V36, Katalog V51); V48 Paket 39 (App 0.40.0: Schalt-Test Schritt fuer Schritt sichtbar (SCHALT_TEST_V1, Motor V32); kurzer Neustart (WAECHTER_ANTRITT_V1); KERN_AUSSEN_V2); V47 Paket 38 (App 0.39.0: Alles aus der Ersteinrichtung auch unter Konfigurieren (KENNWERTE_APP_V1, Motor V31, Anlage V34, Einrichtung V25)); V46 Paket 37 (App 0.38.3: Wartungsfassung: Standort neu (Holzkessel laedt Warmwasser vor dem Puffer), Integration 1.35.1 mit Rahmen-Test unter Geraete); V45 Paket 36 (App 0.38.2: Berichtsordner der App-eigenen Stellweg-Tests sperrt die Kette nicht mehr (TEST_EIGEN_HEIM_V1)); V44 Paket 35 (App 0.38.1: evcc-Rahmen am Standort: Standort der App mit evcc_rahmen Steller eigen (RAHMEN_SCHARF_V1)); V43 Paket 34 (App 0.38.0: Stellweg-Tests von d2, Hausakku und Ladeziel faehrt die App selbst und erneuert sie (TEST_EIGEN_V1); Haushalt-Popup (Verteiler V153) und Warmwasser wirkt (V154)); V42 Paket 32 (App 0.37.0: Befunde der Generalprobe: Heizkurven-Frage (HK_FRAGE_V1), kuerzerer Abschluss (ABSCHLUSS_KURZ_V1)); V41 Paket 31 (App 0.36.0: Korrekturen aus dem Echtlauf am zweiten Standort (NEUSTART_V1, PREIS_WAHL_V1, WAERME_ZUERST_V1)); V40 Paket 30 (App 0.35.0: Einrichtung fragt Hausakku und Waermepumpe ueber die Hersteller-Integration (GRIFFE_EINRICHTUNG_V1)); V39 Paket 29 (App 0.34.0: Hausakku ueber HA-Entities (AKKU_HA_V1), Waermepumpe ueber Hersteller-Integration (WP_HA_V1), Verteiler V152, Motor V29, Katalog V48); V38 Paket 28 (App 0.33.0: Einrichtung mit Pflichtfeldern und Pruefung, Normierung der Eingaenge, Preis und PV-Prognose aus jeder Quelle, Haushaltsgeraete starten (Verteiler V151, Motor V28, Katalog V47)); V37 Paket 27 (App 0.32.0: Warmwasser Stufe 2 (Verteiler V150 WP_WW_V1, Weitblick, Zeitstrahl V15), Katalog V45); V36 Paket 26 (App 0.31.0: Verteiler V149 WW_SPEICHER_V1, Katalog V44); V35 Paket 25 (App 0.30.0: Rahmen fuer evcc im Lauf der App, Motor V26); V34 Paket 24 (App 0.29.0: Rahmen-Waechter evcc, Motor V25); V33 Paket 23 (App 0.28.0: Betriebsarten, Motor V24, Katalog V43); V32 Paket 22 (App 0.27.0: EVCC_WAERME_APP_V1, Verteiler V148 QUELLE_V1, Motor V23); V31 Paket 21 (App 0.26.0: Frist, Hilfe, Waerme ueber evcc, lernen V8); V30 Paket 20c (App 0.25.0: B evcc, C Einstellungen/Zugaenge, D Weitblick, E Waechter ohne Rechner); V29 Marke der App 0.24.0 (Paket 20b: Schalt-Test erneuert sich selbst, Motor V21); V28 UEBERNAHME_APP_V1 (Paket 20a, App 0.23.0); V27 Marke der App 0.22.1 (YAML-Abbau: Waechter V12, ANLAGE_V24); V26 PROTOKOLL_V1 (Paket 19, App 0.22.0); V25 Marke der App 0.21.0 (Paket 18, Verteiler V143, Waechter V11); V24 GUTER_PLAN_V1 (Paket 17, App 0.20.0): ein Auftrag des Motors gilt erst durch einen meldenden verteiler-Lauf mit rc 0 als erledigt; V23 (Bau 3 Nacht, App 0.19.0): Marke des Pakets (Code der Kette neu, start.py unveraendert); V22 PLAN_NACH_GERAET_V1 (Bau 3, App 0.18.2): nach Uebernehmen/Einschalten eines Geraets sofort ein Plan; V21 EIGEN_SCHLUESSEL_V1 (Paket 14, App 0.18.1): am Standort ohne Rechner legt die App den Schluessel des Schreibwegs selbst an und gibt ihn mit der Discovery an die Integration; V20 MERGE_APP_V1 (Paket 13 / Bau 2b, App 0.18.0): Standort = merge_app(Basis, Overlay der Oberflaeche); V19 T4_PROFIL_V1 (Paket 8, App 0.16.1): T4, Tor-Bedarf und Marker der App lesen die Geraete-Tabelle mit basis.anlage -- ein Geraet mit Profil (die WP) war ohne sie kein Geraet der App, C2 verweigerte den Standort (Echtfall 13.12. 17:38); V18 WP_GERAET_V1 (Paket 8, App 0.16.0): die App fuehrt die Waermepumpe ueber den Geraete-Treiber (Code der Kette: treiber_geraet V3, wp_regel V1, schreibtor V6, motor V14) -- start.py selbst unveraendert, die Fassung ist die Marke des Pakets; V17 LOG_ENDE_V1 (Paket 7, App 0.15.1); V16 GERAETE_TREIBER_V1, GERAETE_T4_V1 (Bau 1, D1); V15 EVCC_MOTOR_V1, GERAETE_APP_V1 (Paket 5 Q2); V14 KETTE_EIGEN_CODE_V1, EIGEN_QUELLE_V1, ETA_KONFIG_V1, OHNE_RECHNER_V1, STARTWERTE_KONFIG_V1, KONFIG_RAEUMEN_V1, OHNE_RECHNER_V3 (A7/U4); V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, SCHNITT_49); V12 MELDEN_APP_V1: KETTE_MELDET_V1, KERN_MELDET_V1, EIGEN_V1, ABWEICHUNG_APP_V1, WP_BRUECKE_V1, RAND_KERN_V1 (Paket 2, SCHNITT_48); V11 LESER_V1 mit ANTRITT_V1 und NACHHOLEN_V1 (e5412c); V10 KERN_SCHATTEN_V1 mit ZEITBUDGET_V1 und KERN_GRENZE_V1, RUECKSETZEN_V1 (VERMERK_ZUERST_V1), ANMELDEPROBE_V1, NETZLADEN_BEDINGT_V1 (e5312b); V9 GRUPPE_GEN24_V1 (e4812d); V8 SCHLUESSEL_APP_V1 (e4512a); V7 STELLEN_V1 (e4412d); V6 S9-Rest (e3712d): KETTE_NUTZER_V1, ZUGANG_FD_V1, EVCC_APP_V2, HEIM_FD_V1; V5 (e3612c): KETTE_SCHATTEN_V2; V4 (e3512f): KETTE_SCHATTEN_V1, APP_T4_V4; V3 (e3412d): EIGEN_STANDORT_V1, APP_T4_V3, DISCOVERY_OPTION_V1, WAECHTER_TAKT_V1
 APP = os.environ.get('ES_APP') or os.path.dirname(os.path.abspath(__file__))
 DATA = os.environ.get('ES_DATA') or '/data'
 KONFIG = os.environ.get('ES_KONFIG') or '/config'   # EIGEN_STANDORT_V1: map addon_config (nur lesend) -- hier legt der Standort seine Dateien ab
@@ -1100,12 +1102,33 @@ def _kopie_atomar(quelle, ziel):
     return True
 
 
+PRUEF_SELBST = os.path.join(DATA, 'pruefstandort_selbst')   # PRUEF_SELBST_V1: der Pruefstandort in /data kam von der App (nicht aus einer Sicherung)
+
+
+def pruef_selbst(ad, zb, ueb):
+    """PRUEF_SELBST_V1 (P7-B3): gibt es gar keinen Standort, geht die App von selbst in den Pruefstandort (nur Attrappen, schaltet nie), statt den
+    Start zu verweigern. Nur an einem wirklich leeren Haus: liegt noch etwas von einem Standort (uebernommen, Einstellungen der App, gemischte
+    Fassung) ohne seine Basis, ist das ein Schaden -- dann weiter VERWEIGERT. Bei spaeteren Starts bleibt die selbst geschriebene Attrappe aktuell
+    (sie folgt dem Katalog), bis ein Standort uebernommen ist. -> bool. Wirft nie."""
+    if ueb or os.path.isfile(os.path.join(KONFIG, 'anlage.json')):
+        return False
+    if os.path.isfile(zb):
+        if not os.path.isfile(PRUEF_SELBST):
+            return False
+        try:
+            with open(zb, 'rb') as f:
+                return t4_art(json.loads(f.read().decode('utf-8'))) == 'pruefstandort'
+        except (OSError, ValueError, UnicodeDecodeError, AttributeError):
+            return False
+    return not any(os.path.lexists(os.path.join(ad, n)) for n in (UEB_MARKE, OVERLAY_DATEI, 'anlage.json'))
+
+
 def standort(o, ad):
     """DEWO_V1: /data/anlage vorbereiten. -> None (weiter) oder Grund (VERWEIGERT). Der Katalog ist Teil der App (dieselbe Datei wie der Motor
     sie kennt) und wird bei jedem Start aktuell gehalten; der Standort (anlage.json) gehoert dem Nutzer -- mit der Option pruefstandort
     ist er der Pruefstandort der App und wird dann ebenfalls aktuell gehalten (die Attrappe folgt dem Katalog: jeder Stellweg nicht scharf).
     EIGEN_STANDORT_V1: ohne die Option kommt er aus dem Konfigurationsordner der App (KONFIG/anlage.json, dazu KONFIG/waechter_namen.json),
-    sonst bleibt der in /data; ohne beides VERWEIGERT."""
+    sonst bleibt der in /data; ohne beides von selbst der Pruefstandort (pruef_selbst), an einem beschaedigten Standort VERWEIGERT."""
     zb = os.path.join(ad, BASIS_DATEI if MERGE_APP else 'anlage.json')   # MERGE_APP_V1: die Quelle wird die Basis; anlage.json = merge_app(Basis, Overlay)
     if MERGE_APP and o.get('pruefstandort') is not True and not os.path.isfile(os.path.join(KONFIG, 'anlage.json')) and daten_ist_basis(ad):
         _kopie_atomar(os.path.join(ad, 'anlage.json'), zb)   # MERGE_APP_V1: ohne Konfigurationsordner ist ein Standort in /data ohne app_overlay die Basis (wie V19)
@@ -1116,6 +1139,13 @@ def standort(o, ad):
     elif o.get('pruefstandort') is True:
         if _kopie_atomar(os.path.join(APP, 'pruefstandort_attrappe', 'anlage.json'), zb):
             log('Pruefstandort der App nach %s geschrieben (Option pruefstandort)' % ad)
+        _bytes_atomar(PRUEF_SELBST, b'1')
+    elif pruef_selbst(ad, zb, ueb_):   # PRUEF_SELBST_V1
+        if _kopie_atomar(os.path.join(APP, 'pruefstandort_attrappe', 'anlage.json'), zb):
+            log('Noch kein Standort: die App startet mit ihrem Pruefstandort (Attrappen, sie schaltet nichts). Weiter in Home Assistant: '
+                'Energiesteuerung einrichten und uebernehmen')
+        _bytes_atomar(PRUEF_SELBST, b'1')
+        o['pruefstandort'] = True   # nur fuer diesen Lauf, wie mit der Option
     else:
         if os.path.isfile(os.path.join(KONFIG, 'anlage.json')):
             if _kopie_atomar(os.path.join(KONFIG, 'anlage.json'), zb):
@@ -1697,14 +1727,26 @@ MELDEN = True   # Rueckweg: sed -i 's/^MELDEN = True/MELDEN = False/' start.py (
 MELDE_SKRIPT = {'zeitstrahl': 'zeitstrahl', 'verteiler': 'verteiler', 'modell': 'modell'}
 MELDE_TAKT_RE = {'verteiler': re.compile(TAKT_WORT % r'(?:takt|zeitreihe|waermefelder|verteiler)\.py'),
                  'modell': re.compile(TAKT_WORT % r'(?:modell|lernen|grundlast)\.py')}
-MELDE_MQTT = ('verteiler', 'modell')                     # brauchen den Broker (Hindernis zugang ohne ihn)
+MELDE_MQTT = ('verteiler', 'modell')                     # melden Sensoren ueber den Broker oder, ohne ihn, durch das Schreibtor (MELDEWEG_V1); Hindernis zugang nur, solange keiner der Wege feststeht
+# MELDEWEG_V1 (V55, Paket 46): ein Haus ohne MQTT-Broker plant genauso. Fuenf Sensoren (Zeitreihe, Waermeplan, Grundlast, Verbrauch am Bus, Aufnahme der
+# Waermepumpe) gehen dann nicht ueber MQTT, sondern wie die uebrigen Zustaende durch das Schreibtor nach HA. Der Weg wird EINMAL gewaehlt und bleibt:
+#   'tor'   der Supervisor nennt keinen brauchbaren Broker (oder HA hat keine Integration mqtt) UND keine der fuenf Entities gehoert schon jemand anderem;
+#           bleibt auch, wenn spaeter ein Broker dazukommt -- sonst legte HA dieselben Sensoren neben den vorhandenen ein zweites Mal an (Endung _2)
+#   'mqtt'  Broker da und Integration mqtt laeuft (wie bisher). Ist der Broker voruebergehend weg, bleibt der Weg: die Entities stehen dann noch
+#           in HA. Erst wenn auch sie weg sind (MQTT entfernt), MELDEWEG_RUHE_S lang, gilt 'tor'
+# Unklar (Supervisor oder HA antwortet nicht, HA startet noch) -> kein Weg, der Grund steht in der Auskunft; nie geraten.
+MELDEWEG_DATEI = os.path.join(DATA, 'meldeweg.json')
+MELDEWEG_ROLLEN = ('haus.grundlast_kw', 'aus.hausverbrauch_bus', 'aus.wp_aufnahme', 'aus.zeitreihe_plan_48h', 'aus.waermeplan_48h')
+MELDEWEG_RUHE_S, MELDEWEG_FRAGEN_S = 600.0, 20.0
+MELDEWEG_PRUEFEN_S = 600.0   # so oft sieht der Weg tor nach, ob die Sensoren inzwischen MQTT gehoeren
+MQTT_KEINER, MQTT_TLS = 'MQTT: der Supervisor nennt keinen Broker', 'MQTT: Broker nur mit TLS -- der Manager meldet ohne MQTT'
 # EIGEN_V1: Dateien, die die App selbst fortschreibt, sobald ihr Schreiber frei ist -- die Stuetze holt sie dann nie und loescht sie nie (sonst
 # ueberschriebe der alte Stand des Rechners den eigenen). Eingetragen beim Freiwerden, ausgetragen nur, wenn der Rechner den Takt wieder fuehrt.
 KETTE_EIGEN = os.path.join(DATA, 'kette_eigen.json')    # ausserhalb des Kettenheims: {rel: Schreiber}
 EIGEN_DATEIEN = {'verteiler': ('zeitreihe/lastprofil.json', 'waermefelder_eta.json'),
                  'modell': ('modell/parameter.json', 'modell/lernen.json', 'modell/buchung.csv', 'modell/urlaub.csv', 'verbraucher_gelernt.json'),
                  'wp_laeufe': ('wp_laeufe/laeufe.csv', 'wp_laeufe/energie.csv')}
-KERN_DAZU = ('modell/heizbedarf.csv', 'modell/zeugnis.csv', 'modell/kosten.csv')   # HEIZ_LERNER_V1, ZEUGNIS_V1, KOSTEN_V1: geht mit ins Kettenheim, steht aber nicht in kette_eigen.json (der Rechner hat sie nie; eine aeltere App hielte die Datei sonst fuer fremd)
+KERN_DAZU = ('modell/heizbedarf.csv', 'modell/zeugnis.csv', 'modell/kosten.csv', 'modell/kosten_tage.csv')   # HEIZ_LERNER_V1, ZEUGNIS_V1, KOSTEN_V1, KOSTEN_JAHR_V1: geht mit ins Kettenheim, steht aber nicht in kette_eigen.json (der Rechner hat sie nie; eine aeltere App hielte die Datei sonst fuer fremd)
 KERN_ANZEIGE = ('lernen/status.txt',)                    # KERN_MELDET_V1: liest der Motor der App fuer /api/v1/lernen (Steller-Heim) -- nach jedem lernen mit rc 0
                                                          # ins Kettenheim, auch im Schatten (nur Anzeige; kein Planer liest sie)
 MOTOR_WP = os.path.join(DATA, 'motor', 'wp_anhalten.json')   # WP_BRUECKE_V1: die Sperre, die der Motor der App schreibt (HOME=/data)
@@ -1712,6 +1754,7 @@ WP_BRUECKE_REL = 'motor/wp_anhalten.json'                # ... und wo der Planer
 WP_BRUECKE_MERKER = os.path.join(DATA, 'wp_bruecke.json')   # md5 der zuletzt gebrachten Kopie (ausserhalb des Kettenheims)
 WP_BRUECKE_MAX = 65536
 KERN_UEBERGABE_MAX = 5 * 1024 * 1024                     # KERN_MELDET_V1: groesste Datei, die aus dem Kernheim ins Kettenheim geht (wie STUETZE_DATEI_MAX)
+GL_VORAB_S, GL_DA_S = 20, 5.0                             # GRUNDLAST_ZUERST_V1: Zeitlimit des Laufs vor der Kette, Warten auf den Sensor in HA
 GL_LAGE_S = 60.0                                         # KERN_MELDET_V1 (Zweitpruefer SOLL 3, Nachpruefung SOLL 2): grundlast meldet nur, wenn die Lage UND die Takte
                                                          # des Rechners darin hoechstens so alt sind (eine Lage dieser Minute)
 GL_TAKTE_S = 75.0                                        # ... die Takte des Rechners: gemerkt bis LESER_TAKTE_MERKEN_S (60 s) + Rand (sonst fiele jede zweite Minute aus)
@@ -1750,7 +1793,7 @@ ETA_DATEI = 'eta.json'                                  # ETA_KONFIG_V1: {"url":
 ETA_SCHRITTE = ('waermefelder',)                        # ETA_KONFIG_V1: nur diese Skripte bekommen ETA_URL
 
 # ---------------------------------------------------------------- V13 WAECHTER_MELDET_APP_V1 (Paket 3 Teil 3a, Vertrag SCHNITT_49 Abschnitt 1, Uebergabe U-W)
-WAECHTER_OHNE_TABELLE = True   # WAECHTER_OHNE_TABELLE_V1 (Bruder-Paket P2). Rueckweg: sed -i 's/^WAECHTER_OHNE_TABELLE = True/WAECHTER_OHNE_TABELLE = False/' start.py (ohne Tabelle kein Waechter, wie vorher)
+WAECHTER_OHNE_TABELLE = True   # WAECHTER_OHNE_TABELLE_V1 (Paket P2). Rueckweg: sed -i 's/^WAECHTER_OHNE_TABELLE = True/WAECHTER_OHNE_TABELLE = False/' start.py (ohne Tabelle kein Waechter, wie vorher)
 WAECHTER_MELDET = True   # Rueckweg: sed -i 's/^WAECHTER_MELDET = True/WAECHTER_MELDET = False/' start.py (der Waechter rechnet dann wieder nur, wie V12)
 WAECHTER = 'waechter'                                    # Name des Schreibers in schreiber.json
 WAECHTER_TAKT_RE = re.compile(TAKT_WORT % r'waechter\.py')   # Regel d: ein Takt des Rechners startet motor/waechter.py (waechter_tag.py zaehlt nicht)
@@ -1788,6 +1831,30 @@ EVCC_RAHMEN_APP = True   # EVCC_RAHMEN_APP_V1 (Thread B, nach Paket 24): der Ste
 EVCC_RAHMEN_STELLWEG, EVCC_RAHMEN_STELLER = 'evcc_rahmen', 'eigen'
 EVCC_RAHMEN_MARKEN = ('\nRAHMEN_APP = True', 'RAHMEN_WAECHTER_V1')   # dazu fuer den Rahmen: --einmal ohne Beenden (der Schalter selbst, Zweitpruefer 5: nach dem
                                                                       # Rueckweg RAHMEN_APP = False im Treiber nie --scharf), Rahmen nur mit Waechter in HA
+AKKU_EVCC_APP = True   # AKKU_EVCC_APP_V1 (23.12.2026, Paket 46): der Hausakku mit Steller evcc -- bis dahin startete die App den Treiber dafuer nie, auch das Halten
+                       # stand nur im Plan. Ein Modus verfaellt in evcc nach 60 s; ein Lauf je Minute reicht deshalb nicht: scharf (Marker, Test mit Steller evcc,
+                       # Lage frei) laeuft der Treiber als Dauerlauf und erneuert ihn, sonst wie die anderen je Minute --einmal im Schatten.
+                       # Rueckweg: sed -i 's/^AKKU_EVCC_APP = True/AKKU_EVCC_APP = False/' start.py (kein Lauf; ein stehender Modus verfaellt in evcc)
+AKKU_EVCC_STELLWEG = 'hausakku'
+AKKU_EVCC_MARKEN = ("\nAKKU_APP = 'AKKU_EVCC_APP_V1'",)
+AKKU_EVCC_LOG = 'treiber/evcc_akku.log'                  # im Kettenheim
+AKKU_EVCC_TAKT_S = 10                                    # der Treiber erneuert dann nach 20 s (evcc laesst den Modus nach 60 s fallen)
+AKKU_EVCC_ENDE_S = 12                                    # so lange darf er zum Zuruecknehmen brauchen (je Anfrage an evcc 8 s), dann SIGKILL
+AKKU_EVCC_FRISCH_S = 180                                 # aelter ist sein Kanal nie, solange er lebt; sonst Neustart
+_DAUER_PIDS = set()   # NUTZER_RESTE_V1 nimmt genau diese Prozesse aus: der Dauerlauf, den die App selbst haelt und beendet
+# Der Dauerlauf laeuft mit euid = Nutzer der Kette (seine Dateien gehoeren ihm), aber ruid und suid einer sonst unbenutzten uid: so trifft ihn kill(-1) als
+# Nutzer der Kette nicht. setresuid erst hier im Starter -- execve setzte suid sonst wieder auf euid. argv: uid gid fremd Skript Argumente...
+# Aufruf mit -I -S aus /: bis dahin ist er root und darf nichts laden, was dem Nutzer der Kette gehoert (sitecustomize ueber PYTHONPATH, Arbeitsordner).
+_DAUER_STARTER = ('import os,sys\n'
+                  'u,g,f=[int(x) for x in sys.argv[1:4]]\n'
+                  'os.setgroups([]);os.setresgid(g,g,g);os.umask(0o022);os.setresuid(f,u,f)\n'
+                  'assert os.getresuid()==(f,u,f) and 0 not in (u,f)\n'
+                  'sys.argv=sys.argv[4:]\n'
+                  'os.chdir(os.environ["HOME"])\n'
+                  'import runpy,site\n'
+                  'sys.path[:0]=[os.path.dirname(sys.argv[0]),os.environ["PYTHONPATH"]]\n'
+                  'site.main()\n'
+                  'runpy.run_path(sys.argv[0],run_name="__main__")\n')
 GERAETE_TEST_ORDNER = os.path.join(DATA, 'einrichtung', 'stellweg_test')   # wie motor.py test_bestanden (HOME des Motors der App = /data)
 GERAETE_TEST_TAGE, GERAETE_TEST_VOR_S = 30, 300          # wie motor.py TEST_TAGE, TEST_VOR_S
 TOR_GERAETE_AB = 5                                       # schreibtor.py ab V5 (GERAETE_GLIEDER_V1) kennt die Glieder der Geraete
@@ -2316,6 +2383,10 @@ def evcc_waerme_stellwege(ad):
             bef = a_.pruefe() if bef is None else bef
             b_ = [x for x in bef if x.startswith('Stellweg %s:' % EVCC_RAHMEN_STELLWEG)]
             out[EVCC_RAHMEN_STELLWEG] = (ns.get(EVCC_RAHMEN_STELLWEG) if isinstance(ns, dict) else None) or (b_[0][:200] if len(b_) else None)
+        if AKKU_EVCC_APP and isinstance(K.get(AKKU_EVCC_STELLWEG), dict) and a_.stellweg(AKKU_EVCC_STELLWEG).get('steller') == EVCC_WAERME_STELLER:   # AKKU_EVCC_APP_V1
+            bef = a_.pruefe() if bef is None else bef
+            b_ = [x for x in bef if x.startswith('Stellweg %s:' % AKKU_EVCC_STELLWEG)]
+            out[AKKU_EVCC_STELLWEG] = (ns.get(AKKU_EVCC_STELLWEG) if isinstance(ns, dict) else None) or (b_[0][:200] if len(b_) else None)
         return out
     except Exception:   # noqa: BLE001
         return {}
@@ -2347,6 +2418,44 @@ def geraet_test_bestanden(sw, ordner=None, jetzt=None, steller=None):
                 and B.get('steller') == (steller or GERAETE_STELLER) and -GERAETE_TEST_VOR_S <= jetzt - st_.st_mtime <= GERAETE_TEST_TAGE * 86400):   # EVCC_WAERME_APP_V1: steller
             best = st_.st_mtime if best is None or st_.st_mtime > best else best
     return datetime.datetime.fromtimestamp(best).astimezone().isoformat(timespec='seconds') if best is not None else None
+
+
+def motor_eintrag_an(sw, ordner=None):
+    """AKKU_EVCC_APP_V1: hat der Betreiber den Stellweg sw eingeschaltet (scharf.json des Motors, Eintrag true)? Fehlt oder unlesbar: nein. Wirft nie."""
+    try:
+        with open(os.path.join(ordner or GERAETE_MOTOR_ORDNER, 'scharf.json'), 'rb') as f:
+            e = json.loads(f.read(262145).decode('utf-8'))['stellwege'].get(sw)
+        return isinstance(e, dict) and e.get('scharf') is True
+    except Exception:   # noqa: BLE001
+        return False
+
+
+def treiber_ordner_fremd(uid):
+    """AKKU_EVCC_APP_V1: gehoert treiber/ oder ein Ordner darin nicht dem Nutzer der Kette (eben erst als root angelegt)?"""
+    w = os.path.join(KETTE, 'treiber')
+    return any(os.lstat(p).st_uid != uid for p in [w] + [os.path.join(w, n) for n in os.listdir(w)] if not os.path.islink(p) and os.path.isdir(p))
+
+
+def akku_laden_geprueft(ordner=None, jetzt=None):
+    """AKKU_EVCC_APP_V1: sagt der juengste Schalt-Test des Hausakkus ueber evcc, der etwas darueber sagt, dass er aus dem Netz laedt? Wirft nie."""
+    ordner, jetzt, best = ordner or GERAETE_TEST_ORDNER, time.time() if jetzt is None else jetzt, (None, None)
+    try:
+        for n_ in os.listdir(ordner):
+            q = os.path.join(ordner, n_)
+            try:
+                st_ = os.lstat(q)
+                if not n_.endswith('.json') or not stat.S_ISREG(st_.st_mode) or not -GERAETE_TEST_VOR_S <= jetzt - st_.st_mtime <= GERAETE_TEST_TAGE * 86400:
+                    continue
+                with open(q, 'rb') as f:
+                    B = json.loads(f.read(262145).decode('utf-8'))
+                if (B.get('fassung'), B.get('stellweg'), B.get('steller')) == ('STELLWEG_TEST_V1', AKKU_EVCC_STELLWEG, 'evcc') and B.get('laden') in ('bestanden', 'gescheitert', 'kann nicht') \
+                        and (best[0] is None or st_.st_mtime > best[0]):
+                    best = (st_.st_mtime, B['laden'])
+            except Exception:   # noqa: BLE001
+                continue
+    except OSError:
+        pass
+    return best[1] == 'bestanden'
 
 
 def geraete_merker(kette=None):
@@ -3445,6 +3554,8 @@ def _prozesse_von(uid):
             continue
         if st_.get('State', '').strip().startswith('Z'):
             continue
+        if int(x) in _DAUER_PIDS:   # AKKU_EVCC_APP_V1
+            continue
         if uid in [int(v) for v in st_.get('Uid', '').split()[:4] if v.isdigit()]:
             out.append(int(x))
     return out
@@ -4462,7 +4573,7 @@ class Schatten:
         self.kind = None
         self.sperre = threading.Lock()
         self.stuetze = {'von': ('%s:%d' % (host, port)) if host is not None else PAKET_QUELLE,   # KETTE_EIGEN_CODE_V1: ohne stuetze_von der Code aus dem Paket
-                        'stand': None, 'code_md5': None, 'n_code': 0, 'n_wert': 0, 'n_saat': 0, 'fehler': 'noch kein Abgleich'}
+                        'stand': None, 'code_md5': None, 'n_code': 0, 'n_wert': 0, 'n_saat': 0, 'fehler': KEIN_ABGLEICH}
         self.eta = {'an': None, 'grund': 'noch kein Lauf von waermefelder'}   # ETA_KONFIG_V1
         self.startwerte = {'an': None, 'grund': 'noch kein Abgleich'}   # STARTWERTE_KONFIG_V1
         self.schritte = {}
@@ -4474,12 +4585,15 @@ class Schatten:
         self.zyklus = {'begonnen': 0, 'fertig': 0}                    # KETTE_SCHATTEN_V2: Ketten-Durchgaenge (int)
         self.ids, self.nutzer, self.gesperrt = (nutzer_bestimmen() if KETTE_NUTZER else (None, None, None))   # KETTE_NUTZER_V1
         self.probe_pid = None
+        self.ae = {'p': None, 'schluessel': None, 'seit': None, 'starts': 0, 'halten': False}   # AKKU_EVCC_APP_V1: der Dauerlauf am Hausakku
         self.evcc = None                                               # EVCC_APP_V2: {an, grund} beim letzten Start des Tors
         self.kette_sperre = threading.RLock()                          # STELLEN_V1: ein Skript des Nutzers zugleich (Kette ODER Manager)
         self.st = {'lage': None, 'manager': None, 'ausgelassen': 0, 'mqtt': None, 'schreibtor': None}   # STELLEN_V1
         self.st_tor = None                                             # STELLEN_V1: Prozess des Schreibtors
         self.st_tor_start, self.st_tor_pause = 0.0, TOR_NEUSTART_S
         self.mqtt_cache = (0.0, None, None)                            # STELLEN_V1: (Zeit, env, Grund)
+        self.seit_mono, self.pl_letzt = time.monotonic(), (None, 0.0)   # PLAN_LAGE_V1
+        self.mw = {'weg': meldeweg_lesen(), 'um': 0.0, 'grund': None, 'ohne_seit': None}   # MELDEWEG_V1
         self.kette_laeuft = None   # START_KETTE_V1: {seit, warum}, solange die Kette gleich nach dem Start laeuft
         self.gr = {'lage': None, 'laeufe': {}, 'ausgelassen': 0, 'uebernahme': None, 'laeuft': None}   # GRUPPE_GEN24_V1; laeuft: LAEUFT_V1 (V10)
         self.kern = {'heim': None, 'paket': None, 'laeufe': {}, 'ausgelassen': 0, 'tag': {}, 'gesperrt': None, 'laeuft': None,   # KERN_SCHATTEN_V1
@@ -4948,6 +5062,8 @@ class Schatten:
             self.stuetze['heim_mb'] = mb
             vorher = plaene_jetzt() if name == 'verteiler' else None
             ab_vorher = ablage_stand() if name in ZULIEFERER else None
+            if name == 'zeitreihe':
+                self.grundlast_vorab()   # GRUNDLAST_ZUERST_V1
             le_env = self.leser_zeitstrahl_env(zeit) if (STELLEN and LESER and name == 'zeitstrahl') else None   # LESER_V1 (3a): frei -> dieser Schritt schreibt
             km_ = STELLEN and LESER and MELDEN and name in ('zeitreihe', 'waermefelder', 'verteiler')
             if km_:   # KETTE_MELDET_V1 (V12): frei -> dieser Schritt meldet (MQTT bzw. Schreibtor), sonst wie bisher im Schatten
@@ -4962,7 +5078,7 @@ class Schatten:
             if le_env is not None and name in ('zeitstrahl', 'verteiler'):   # LESER_V1: der Lauf steht auch in der Auskunft der Schreiber (V12: verteiler)
                 self.leser_vermerk(name, 'Kette', rc, dauer, zeit)
             elif le_env is not None:   # KETTE_MELDET_V1: ein Zulieferer meldete -- im Status des Schritts sichtbar
-                self.melde('melde_' + name, 'KETTE %s meldet (MQTT): rc %s' % (name, rc))
+                self.melde('melde_' + name, 'KETTE %s meldet (%s): rc %s' % (name, 'Schreibtor' if le_env.get('ES_MELDEWEG') == 'tor' else 'MQTT', rc))
             ende = jetzt_iso()
             zg = None
             if not isinstance(rc, int):   # Zeitlimit: rc bleibt eine Zahl oder null (Pflicht-Zahlen des Vergleichs), der Grund steht in fehler
@@ -5239,7 +5355,7 @@ class Schatten:
         """aus dem Signal-Handler (blockiert nicht): laufendes Skript (Prozessgruppe) und Tor bekommen SIGTERM."""
         with self.sperre:
             k = self.kind
-        for p_, gruppe in ((k, True), (self.tor, False), (self.st_tor, False)):   # STELLEN_V1: das Schreibtor mit
+        for p_, gruppe in ((k, True), (self.ae['p'], False), (self.tor, False), (self.st_tor, False)):   # STELLEN_V1: das Schreibtor mit; AKKU_EVCC_APP_V1
             if p_ is not None and p_.poll() is None:
                 try:
                     if gruppe:
@@ -5255,6 +5371,7 @@ class Schatten:
         with self.sperre:
             pass   # ein Start, der gerade laeuft, sieht danach stopp und startet nichts mehr
         self.beende_kind()
+        self.akku_evcc_aus('App-Ende')   # vor dem Lesetor: der Treiber nimmt seinen Modus zurueck
         if STELLEN:   # STELLEN_V1: nie scharf zuruecklassen
             self.stellen_raeumen('App-Ende', alle=True)
             self.st_tor_stoppen()
@@ -5290,6 +5407,7 @@ class Schatten:
                         self.test_eigen_minute(lt)
                     if LESER and not self.stopp.is_set():   # LESER_V1 (3a): nach d2, Gruppe und Anmeldeprobe, VOR dem Kern
                         self.leser_minute(lt)
+                        self.plan_lage()   # PLAN_LAGE_V1
                     if KERN and not self.stopp.is_set():   # KERN_SCHATTEN_V1: nach den Stellern
                         self.kern_minute(lt)
                 self.stopp.wait(0.5)
@@ -5355,10 +5473,41 @@ class Schatten:
     def stellen_mqtt(self):
         """STELLEN_V1 (N4 Variante 1): Zugang des Brokers vom Supervisor (services: mqtt) -> (env oder {}, Grund oder None); hoechstens alle MQTT_NEU_S."""
         t_, env_, g_ = self.mqtt_cache
-        if env_ is None and g_ is None or time.time() - t_ > MQTT_NEU_S:
+        if env_ is None and g_ is None or time.time() - t_ > (MQTT_NEU_S if env_ or g_ in (MQTT_KEINER, MQTT_TLS) else 60):   # MELDEWEG_V1: eine unklare Antwort gilt nur eine Minute
             env_, g_ = mqtt_zugang(self.tk)
             self.mqtt_cache = (time.time(), env_, g_)
         return dict(env_ or {}), g_
+
+    def melde_weg(self):
+        """MELDEWEG_V1: -> ('mqtt'|'tor'|None, Grund). Der gewaehlte Weg steht in /data/meldeweg.json; ohne ihn wird hoechstens alle MELDEWEG_FRAGEN_S gefragt."""
+        M = self.mw
+        if M['weg'] == 'tor' and 0 <= time.time() - M['um'] < MELDEWEG_PRUEFEN_S:
+            return 'tor', None
+        env_, g_ = self.stellen_mqtt()
+        if env_ and M['weg'] == 'mqtt':
+            M['ohne_seit'] = None
+            return 'mqtt', None
+        if 0 <= time.time() - M['um'] < MELDEWEG_FRAGEN_S and M['grund']:
+            return None, M['grund']
+        if env_ or g_ not in (MQTT_KEINER, MQTT_TLS):
+            M['ohne_seit'] = None
+        elif M['ohne_seit'] is None:
+            M['ohne_seit'] = time.monotonic()
+
+        def lage():
+            m_ = self.leser_ziel_eids()
+            return ha_sensoren_lage(self.tk, [m_[r_] for r_ in MELDEWEG_ROLLEN if m_.get(r_)])
+        try:
+            frueher = 'verteiler' in eigen_lesen()[0].values() and not (M['weg'] is None and os.path.lexists(MELDEWEG_DATEI))   # Merkdatei kaputt: HA fragen, nicht raten
+            weg, g = meldeweg_waehlen(M['weg'], frueher, bool(env_), g_, lage, time.monotonic() - M['ohne_seit'] if M['ohne_seit'] is not None else 0)
+            if weg and weg != M['weg']:
+                _atomar_json(MELDEWEG_DATEI, {'fassung': 'MELDEWEG_V1', 'weg': weg, 'seit': jetzt_iso(), 'vorher': M['weg'], 'grund': g_})
+                self.melde('meldeweg', 'MELDEWEG %s (vorher %s)%s' % (weg, M['weg'] or '-', ': ' + g_ if g_ else ''), immer=True)
+                M['weg'] = weg
+        except Exception as x:   # noqa: BLE001 -- nie geraten
+            weg, g = ('tor', None) if M['weg'] == 'tor' else (None, 'Meldeweg nicht bestimmbar (%s)' % type(x).__name__)
+        M.update(um=time.time(), grund=g)
+        return weg, g
 
     def stellen_lauf(self, art):
         """STELLEN_V1: ein Lauf des Managers (art cron|live) -- nur unter der Sperre, nur wenn die frische Lage scharf ist."""
@@ -5483,7 +5632,7 @@ class Schatten:
             app = [e for e in (T or {}).get('geraete') or [] if e.get('app')]
             EV = evcc_waerme_stellwege(ad)   # EVCC_WAERME_APP_V1: Stellwege, die evcc allein stellt -- im selben Lauf, eigener Treiber
             for sw_, ns_ in EV.items():
-                G['geraete'][sw_] = {'id': 'evcc_' + sw_, 'name': 'W\u00e4rmepumpe \u00fcber evcc' if sw_ == 'sg_ready' else 'Rahmen f\u00fcr evcc' if sw_ == EVCC_RAHMEN_STELLWEG else '%s \u00fcber evcc' % sw_,
+                G['geraete'][sw_] = {'id': 'evcc_' + sw_, 'name': 'W\u00e4rmepumpe \u00fcber evcc' if sw_ == 'sg_ready' else 'Rahmen f\u00fcr evcc' if sw_ == EVCC_RAHMEN_STELLWEG else 'Hausakku \u00fcber evcc' if sw_ == AKKU_EVCC_STELLWEG else '%s \u00fcber evcc' % sw_,
                                      'steller': evcc_steller(sw_), 'marker': False, 'test': None, 'grund': ns_ and 'nicht_scharf: %s' % ns_ or None}
             if EV:   # ZP 7: ohne evcc-Stellweg kein Schluessel (Auskunft wie vorher)
                 G['evcc'] = sorted(EV)
@@ -5560,6 +5709,8 @@ class Schatten:
                     E['grund'] = G['evcc_grund']
                 elif E['test'] is None:
                     E['grund'] = 'kein bestandener Stellweg-Test (Steller %s, %d Tage) -- der Treiber rechnet im Schatten' % (evcc_steller(sw_), GERAETE_TEST_TAGE)
+                elif sw_ == AKKU_EVCC_STELLWEG and not motor_eintrag_an(sw_):   # AKKU_EVCC_APP_V1: wie ein Geraet -- an nur nach dem Test UND von Hand
+                    E['grund'] = 'noch nicht eingeschaltet -- der Treiber rechnet im Schatten'
                 else:
                     E['marker'] = True
                     G['marker'].append(sw_)
@@ -5611,6 +5762,116 @@ class Schatten:
                           'RUECKZUG_V1 blieben eigene Werte nach dem Wegfall des Markers stehen) -- er laeuft nur im Schatten' % ' und '.join(fehlt))
         return M
 
+    def akku_evcc_marken(self):
+        """AKKU_EVCC_APP_V1: wie evcc_marken, fuer den Dauerlauf am Hausakku"""
+        M = self.evcc_marken()
+        try:
+            b = _heim_lesen(EVCC_WAERME_SKRIPT + '.py')[:4 * 1024 * 1024]
+            fehlt = [m_ for m_ in AKKU_EVCC_MARKEN if m_.encode('ascii') not in b]
+        except (OSError, SchattenFehler):
+            fehlt = list(AKKU_EVCC_MARKEN)
+        if M['scharf'] and fehlt:
+            M = dict(M, scharf=False, grund='der evcc-Treiber kennt den Dauerlauf am Hausakku nicht (AKKU_EVCC_APP_V1) -- er laeuft nur im Schatten')
+        return M
+
+    def akku_evcc_lebt(self):
+        p = self.ae['p']
+        return p is not None and p.poll() is None
+
+    def akku_evcc_aus(self, warum):
+        """AKKU_EVCC_APP_V1: den Dauerlauf geordnet beenden (SIGTERM: der Treiber nimmt seinen Modus in evcc zurueck). Wirft nie."""
+        p = self.ae['p']
+        if p is None:
+            return
+        rc = p.poll()
+        if rc is None:
+            try:
+                p.terminate()
+                rc = p.wait(timeout=AKKU_EVCC_ENDE_S)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                rc = p.wait()
+            except OSError:
+                pass
+        _DAUER_PIDS.discard(p.pid)
+        self.ae.update(p=None, schluessel=None, seit=None)
+        log('GERAETE Hausakku ueber evcc: Dauerlauf beendet (%s, rc %s)' % (warum, rc))
+
+    def akku_evcc_an(self, env, url):
+        """AKKU_EVCC_APP_V1: der Dauerlauf laeuft mit genau diesem Code, dieser Adresse und dieser Umgebung -- sonst neu starten. Aufrufer: geraete_lauf (haelt
+        die Kettensperre, Marker liegt). -> rc wie skript: 0 laeuft, sonst Text."""
+        import hashlib
+        h = hashlib.md5(repr(sorted(env.items())).encode('utf-8'))
+        for n_ in sorted(x for x in os.listdir(os.path.join(KETTE, 'basis')) if x.endswith('.py')):
+            h.update(n_.encode('utf-8') + _heim_lesen('basis/' + n_))
+        k_ = h.hexdigest()
+        if self.akku_evcc_lebt():
+            alt = None
+            if self.ae['schluessel'] != k_:
+                alt = 'neuer Code oder neue Adresse'
+            elif time.time() - self.ae['seit'] > AKKU_EVCC_FRISCH_S:
+                try:
+                    if time.time() - os.lstat(os.path.join(KETTE, 'treiber', AKKU_EVCC_STELLWEG, 'kanal.json')).st_mtime > AKKU_EVCC_FRISCH_S:
+                        alt = 'sein Kanal steht still'
+                except OSError:
+                    alt = 'sein Kanal fehlt'
+            if alt is None:
+                self.akku_evcc_log()
+                return 0
+            self.akku_evcc_aus(alt)
+        elif self.ae['p'] is not None:
+            self.akku_evcc_aus('er endete von selbst')
+        if self.stopp.is_set():
+            return 'gestoppt'
+        try:
+            fd = _heim_datei_fd(AKKU_EVCC_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, anlegen=True)
+        except (OSError, SchattenFehler):
+            _heim_weg(AKKU_EVCC_LOG)
+            fd = _heim_datei_fd(AKKU_EVCC_LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, anlegen=True)
+        try:
+            if self.ids:
+                os.fchown(fd, self.ids[0], self.ids[1])
+            skript_ = [os.path.join(KETTE, EVCC_WAERME_SKRIPT + '.py'), '--lauf', '--stellweg', AKKU_EVCC_STELLWEG, '--scharf', '--takt', str(AKKU_EVCC_TAKT_S), '--mit-eltern']
+            vor_ = []
+            if self.ids:
+                belegt = {self.ids[0], os.getuid()}
+                try:
+                    belegt |= {x.pw_uid for x in pwd.getpwall()}
+                except Exception:   # noqa: BLE001
+                    pass
+                fremd = next(x for x in range(64100, 64200) if x not in belegt)
+                vor_ = ['-u', '-I', '-S', '-c', _DAUER_STARTER, str(self.ids[0]), str(self.ids[1]), str(fremd)]
+            with self.sperre:
+                if self.stopp.is_set():
+                    return 'gestoppt'
+                p = subprocess.Popen([PY, '-B'] + vor_ + skript_, env=env, cwd='/' if vor_ else KETTE, stdout=fd, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+                _DAUER_PIDS.add(p.pid)
+                self.ae.update(p=p, schluessel=k_, seit=time.time(), starts=self.ae['starts'] + 1)
+        finally:
+            os.close(fd)
+        self.akku_evcc_log()
+        log('GERAETE Hausakku ueber evcc: Dauerlauf gestartet (Start %d)' % self.ae['starts'])
+        try:   # endet er gleich wieder (Sperre, falscher Aufruf), steht das in diesem Lauf
+            return 'Dauerlauf endete sofort (rc %s)' % p.wait(timeout=1.5)
+        except subprocess.TimeoutExpired:
+            return 0
+
+    def akku_evcc_log(self):
+        """das Log des Dauerlaufs bleibt unter LOG_MAX_B (er haengt an, auch nach dem Kuerzen)"""
+        try:
+            fd = _heim_datei_fd(AKKU_EVCC_LOG, os.O_RDWR)
+            with os.fdopen(fd, 'r+b') as f:
+                n = os.fstat(f.fileno()).st_size
+                if n > LOG_MAX_B:
+                    f.seek(-LOG_REST_B, 2)
+                    rest = f.read()
+                    rest = rest[rest.find(b'\n') + 1:]
+                    f.seek(0)
+                    f.truncate()
+                    f.write(('[energiesteuerung] GEKUERZT %s: %d B vorne weg\n' % (time.strftime('%Y-%m-%dT%H:%M:%S%z'), n - len(rest))).encode('ascii') + rest)
+        except (OSError, SchattenFehler):
+            pass
+
     def evcc_marken(self, rahmen_=False):
         """EVCC_WAERME_APP_V1: traegt basis/treiber_evcc.py im Kettenheim EVCC_WAERME_MARKEN (mit dem Rahmen, EVCC_RAHMEN_APP_V1: auch EVCC_RAHMEN_MARKEN)?
         -> {scharf, rueckzug, grund}. Wirft nie."""
@@ -5631,7 +5892,19 @@ class Schatten:
         """GERAETE_TREIBER_V1: ein Lauf des Geraete-Treibers (Faden des Stellers, nach d2) -- Schalter frisch, unter der Sperre (hoechstens
         GERAETE_WARTE_S) die frische Lage, Marker, scharf-Datei, Lauf, Aufraeumen. RUECKZUG_V1: ist der Lauf technisch moeglich (Lage rueckzug), ruft
         die App den Treiber JEDE Minute mit --alle --einmal --rueckzug (eigene Werte einmal zurueck auf normal), --scharf und Marker nur, wenn alles
-        frei ist und der Treiber beide Marken traegt; ohne RUECKZUG_V1 im Treiber wie bisher (Schalter an: Schatten, sonst kein Lauf). Wirft nie."""
+        frei ist und der Treiber beide Marken traegt; ohne RUECKZUG_V1 im Treiber wie bisher (Schalter an: Schatten, sonst kein Lauf). Wirft nie.
+        AKKU_EVCC_APP_V1: der Dauerlauf am Hausakku bleibt nur, wenn dieser Lauf ihn bestaetigt (oder wegen der Sperre ausfiel)."""
+        self.ae['halten'] = False
+        try:
+            self._geraete_lauf()
+        finally:
+            if not self.ae['halten']:
+                try:
+                    self.akku_evcc_aus('nicht mehr frei: %s' % str((self.ge.get('lage') or {}).get('grund') or 'siehe Lage der Geraete')[:160])
+                except Exception as x:   # noqa: BLE001
+                    log('GERAETE Hausakku ueber evcc: Ende gescheitert (%s)' % type(x).__name__)
+
+    def _geraete_lauf(self):
         an, g_s = geraete_schalter()
         if not an:   # wie SCHALTER_LEER_V1: ohne Geraet mit Steller ha_profil keine Anfrage an Tore oder Rechner
             self.ge['lage'] = self.geraete_lage(False, g_s)
@@ -5648,6 +5921,7 @@ class Schatten:
         rec = {'letzt': jetzt_iso(), 'rc': None, 'dauer_s': 0.0, 'fehler': None, 'marker': [], 'schatten': []}
         if not self.kette_sperre.acquire(timeout=GERAETE_WARTE_S):
             self.ge['ausgelassen'] += 1
+            self.ae['halten'] = True   # die Lage ist unbekannt, nicht schlecht; Marker, nicht_scharf und Not-Aus prueft der Treiber je Lauf selbst
             rec['fehler'] = 'ausgelassen: ein anderes Skript hielt die Sperre laenger als %d s' % GERAETE_WARTE_S
             self.ge['lauf'] = rec
             self.stellen_auskunft()
@@ -5671,12 +5945,13 @@ class Schatten:
             ok_m = bool(G['laeuft'] and M['einmal'] and M['rueckzug'])
             ok_e = bool(G['laeuft'] and ME['scharf'])   # EVCC_WAERME_APP_V1: der evcc-Treiber traegt alle drei Marken
             ok_r = bool(G['laeuft'] and MR['scharf'])   # EVCC_RAHMEN_APP_V1: fuer den Rahmen dazu seine Marken
-            ok_ev = {s_: (ok_r if s_ == EVCC_RAHMEN_STELLWEG else ok_e) for s_ in EV}
+            MA = self.akku_evcc_marken() if AKKU_EVCC_STELLWEG in EV else ME   # AKKU_EVCC_APP_V1
+            ok_ev = {s_: (ok_r if s_ == EVCC_RAHMEN_STELLWEG else bool(G['laeuft'] and MA['scharf']) if s_ == AKKU_EVCC_STELLWEG else ok_e) for s_ in EV}
             weg_ = [s_ for s_ in G['marker'] if (s_ in EV and not ok_ev[s_]) or (s_ not in EV and not ok_m)]
             if weg_:   # ohne Marken bzw. ohne freie Lage nie scharf: keine Marker, kein --scharf, keine scharf-Datei (je Treiber)
                 G['schatten'], G['marker'] = sorted(set(G['schatten']) | set(weg_)), [s_ for s_ in G['marker'] if s_ not in weg_]
             if (ha_ and not ok_m) or (EV and not all(ok_ev.values())):   # ZP 6: der Grund wie vorher, auch ohne Marker zum Raeumen
-                G['scharf_grund'] = ((M['grund'] if (ha_ and not ok_m) else ME['grund'] if not ME['scharf'] else MR['grund']) or '-') if G['laeuft'] else 'nur Rueckzug: %s' % (G['grund'] or '-')
+                G['scharf_grund'] = ((M['grund'] if (ha_ and not ok_m) else ME['grund'] if not ME['scharf'] else MR['grund'] or MA['grund']) or '-') if G['laeuft'] else 'nur Rueckzug: %s' % (G['grund'] or '-')
             bleibt = self.geraete_marker(G['marker'])
             if bleibt:
                 raise SchattenFehler('Marker nicht weggeraeumt: %s' % ', '.join(bleibt)[:120])
@@ -5710,8 +5985,22 @@ class Schatten:
                 else:
                     env_e = dict(env, EVCC_URL=u_)   # die Adresse nie auf der Kommandozeile (wie EVCC_DATEI_V1 des Lesetors)
                     env_e.pop('SCHREIB_URL', None)
+                    if self.ids and treiber_ordner_fremd(self.ids[0]):   # AKKU_EVCC_APP_V1: eben erst als root angelegt (neues Haus, vor der ersten Kette) -- der Treiber legte seinen Kanal dort nicht an
+                        heim_dem_nutzer(self.ids)
+                    if AKKU_EVCC_STELLWEG in EV:
+                        env_e['EVCC_AKKU_LADEN'] = 'ja' if akku_laden_geprueft() else 'nein'   # ein neuer Test wechselt die Umgebung: der Dauerlauf startet damit neu
                     for sw_ in EV:
-                        arg_e = ('--lauf', '--stellweg', sw_, '--einmal', '--rueckzug') + (('--scharf',) if ok_ev[sw_] else ())
+                        if sw_ == AKKU_EVCC_STELLWEG and sw_ in G['marker']:   # AKKU_EVCC_APP_V1: scharf im Dauerlauf
+                            rc_e = self.akku_evcc_an(env_e, u_)
+                            self.ae['halten'] = rc_e == 0
+                            rec.setdefault('evcc', {})[sw_] = rc_e
+                            if rc_e != 0:
+                                rec['evcc_fehler'] = 'evcc: Hausakku: %s' % rc_e
+                                rc = rc if rc != 0 else 1
+                            continue
+                        if sw_ == AKKU_EVCC_STELLWEG:   # nie zwei Treiber an einem evcc: erst der Dauerlauf zu Ende, dann der Schatten
+                            self.akku_evcc_aus('kein Marker')
+                        arg_e = ('--lauf', '--stellweg', sw_, '--einmal', '--rueckzug') + (('--scharf',) if ok_ev[sw_] and sw_ != AKKU_EVCC_STELLWEG else ())
                         rc_e, d_e = self.skript(EVCC_WAERME_SKRIPT, GERAETE_ZEIT_S, EVCC_WAERME_LOG, 'a', (), arg_e, env=env_e)
                         dauer = (dauer or 0.0) + (d_e or 0.0)
                         rec.setdefault('evcc', {})[sw_] = rc_e if isinstance(rc_e, int) else str(rc_e)
@@ -6323,6 +6612,7 @@ class Schatten:
                 stellt_ = kern_app_stellt()   # KOSTEN_V1
                 if stellt_:
                     env['ES_APP_STELLT'] = json.dumps(stellt_)
+                env['ES_APP_KOSTEN_TAGE'] = os.path.join(KETTE, 'modell', 'kosten_tage.csv')   # KOSTEN_JAHR_V1: die Kopie im Kettenheim; aus ihr holt ein neues Kernheim die alten Tage
             if MELDEN and STELLEN and LESER:   # KERN_MELDET_V1 (V12): der Kern meldet, wenn der Schreiber modell frei ist
                 if job == 'grundlast':   # jede Minute: die Lage dieser Minute (leser_minute lief eben davor; Takte des Rechners hoechstens 60 s alt)
                     frei = (not self.le['modell']['hindernisse'] and 0 <= time.time() - float(self.le['modell'].get('lage_um') or 0.0) < GL_LAGE_S
@@ -6345,11 +6635,14 @@ class Schatten:
             gestartet = True
             if meldet and job == 'modell':
                 schreiber_datei_schreiben('modell', zeit + LESER_BIS_PLUS_S)   # nur fuer die Dauer des Laufs und nur fuer modell
+            tor_gl = meldet and env.get('ES_MELDEWEG') == 'tor'   # MELDEWEG_V1: grundlast ohne MQTT-Broker
+            if tor_gl:
+                schreiber_datei_schreiben('grundlast', zeit + LESER_BIS_PLUS_S)
             try:
                 rc, dauer = self.skript(skript, zeit, logrel, 'a', (), argumente, env=env)
             finally:
                 self.kern['laeuft'] = None
-                if meldet and job == 'modell':
+                if meldet and job == 'modell' or tor_gl:
                     schreiber_datei_weg()
             rec.update(rc=rc if isinstance(rc, int) else None, dauer_s=dauer,
                        fehler=None if rc == 0 else ('gestoppt' if rc == 'gestoppt' else 'Zeitlimit %d s' % zeit if not isinstance(rc, int) else 'rc %s' % rc))
@@ -6388,6 +6681,42 @@ class Schatten:
                     self.kern_bild = (bild, time.time())
                 self.kern_auskunft()
         return gestartet
+
+    def grundlast_vorab(self):
+        """GRUNDLAST_ZUERST_V1 (23.12.2026): nach einem Start der App in Minute 5 bis 14 kommt der erste Abgleich erst mit der Kette in Minute 7. Bis dahin
+        darf die Grundlast nicht rechnen, und ihr Sensor ist abgelaufen (expire_after 300 s) oder fehlt an einem neuen Haus noch: die Zeitreihe brach ab,
+        der Plan kam 15 min spaeter. Darum rechnet und meldet die Grundlast hier einmal, nach dem Abgleich und vor der Zeitreihe -- nur, solange sie seit dem
+        Start noch nie gemeldet hat und der Kern melden darf; im Alltag geschieht nichts. Laeuft unter der Sperre der Kette (RLock).
+        -> True, wenn sie gelaufen ist. Wirft nie."""
+        try:
+            L = self.kern['laeufe'].get('grundlast') or {}
+            if not (KERN and STELLEN and LESER and MELDEN) or (L.get('rc') == 0 and L.get('meldet')) or not self.melde_frei('modell', 'Kette'):
+                return False
+            if not self.kern_lauf('grundlast', 'vor der Kette', zeit=GL_VORAB_S):
+                return False
+            L = self.kern['laeufe'].get('grundlast') or {}
+            if L.get('rc') == 0 and L.get('meldet'):
+                self.grundlast_warten()
+            return True
+        except Exception as x:   # noqa: BLE001 -- die Kette laeuft weiter, die Zeitreihe nennt selbst, was ihr fehlt
+            self.melde('gl_vorab', 'KERN grundlast vor der Kette: %s' % type(x).__name__)
+            return False
+
+    def grundlast_warten(self):
+        """GRUNDLAST_ZUERST_V1: ueber den Broker braucht HA einen Augenblick, bis der Sensor steht -- hoechstens GL_DA_S warten. -> True, wenn er eine Zahl traegt."""
+        eid, ende = self.leser_ziel_eids().get('haus.grundlast_kw'), time.monotonic() + GL_DA_S
+        while eid and not self.stopp.is_set():
+            try:
+                rq = urllib.request.Request('http://127.0.0.1:%d/api/states/%s' % (TOR_PORT, eid), headers={'Authorization': 'Bearer lesetor'})
+                with _OHNE_PROXY.open(rq, timeout=2) as r:
+                    float(json.loads(r.read(1048576).decode('utf-8'))['state'])
+                return True
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+            if time.monotonic() >= ende:
+                break
+            self.stopp.wait(0.5)
+        return False
 
     def lern_eilig(self):
         """LERN_AUSNAHME_V1: der letzte Lauf von modell kennt die Ausnahmen des Nutzers noch nicht (er nennt in parameter.json die mtime, die er gelesen hat:
@@ -6526,9 +6855,10 @@ class Schatten:
             skript = MELDE_SKRIPT[name] if name in MELDE_SKRIPT else LESER_JOBS[name][0]   # V12: zeitstrahl, verteiler, modell sind keine LESER_JOBS
             if name in MELDE_TAKT_RE and not MELDEN:   # MELDEN_APP_V1: Rueckweg-Schalter -- Kette und Kern nur im Schatten
                 nein('gesperrt', 'MELDEN aus (start.py) -- %s rechnet nur im Schatten' % name)
-            if name in MELDE_MQTT:   # MELDEN_APP_V1: die Zulieferer und grundlast melden ueber den Broker -- ohne ihn meldet keiner (nie ein halber Weg)
-                if not self.stellen_mqtt()[0]:
-                    nein('zugang', self.stellen_mqtt()[1] or 'MQTT: kein Zugang vom Supervisor')
+            if name in MELDE_MQTT:   # MELDEN_APP_V1: nie ein halber Weg; MELDEWEG_V1: MQTT oder Schreibtor, solange keiner feststeht, meldet keiner
+                weg_, gw_ = self.melde_weg()
+                if not weg_:
+                    nein('zugang', gw_ or 'MQTT: kein Zugang vom Supervisor')
             if name == 'verteiler':   # Zweitpruefer SOLL 6: ohne die Zulieferer meldete der Planer ohne 48-h-Reihe und Waermeplan
                 for z_ in ZULIEFERER:
                     try:
@@ -6738,6 +7068,12 @@ class Schatten:
                 if not eid:
                     continue
                 st_, _d = hole('/api/states/' + eid)
+                if n_ == 'verteiler' and self.mw['weg'] == 'tor':   # MELDEWEG_V1: nach einem Neustart von HA fehlen auch die Sensoren der Zulieferer
+                    m_ = self.leser_ziel_eids()
+                    if st_ == 200 and m_.get('aus.zeitreihe_plan_48h'):
+                        st_, _d = hole('/api/states/' + m_['aus.zeitreihe_plan_48h'])
+                    if st_ == 404 and m_.get('haus.grundlast_kw') and hole('/api/states/' + m_['haus.grundlast_kw'])[0] != 200:
+                        continue   # die Kette braucht zuerst die Grundlast (laeuft jede Minute)
                 if st_ != 404:
                     continue
                 st2, c_ = hole('/api/config')
@@ -6746,6 +7082,56 @@ class Schatten:
                     self.melde('leser_nachholen_' + n_, 'LESER %s: %s fehlt in Home Assistant (404, HA laeuft) -- Lauf im naechsten Slot' % (n_, eid), immer=True)
             except Exception:   # noqa: BLE001
                 continue
+
+    def ha_laeuft(self):
+        """PLAN_LAGE_V1: meldet HA sich fertig gestartet? Unklar = nein. Wirft nie."""
+        try:
+            return http_json(SUP + '/core/api/config', tk=self.tk, zeit=5)[1].get('state') == 'RUNNING'
+        except Exception:   # noqa: BLE001
+            return False
+
+    def plan_lage(self):
+        """PLAN_LAGE_V1: warum gerade kein Plan entsteht, als ein Satz nach /data/plan_lage.json. Fragt HA nur nach einem gescheiterten Schritt. Wirft nie."""
+        try:
+            E, wann, tot, hinweis, schritt = self.le['verteiler'], plan_lage_naechster(time.localtime()), [], None, None
+            schritt = next((s_ for s_ in KETTE_SCHRITTE if (self.schritte.get(s_[0]) or {}).get('fehler')), None)
+            hind_, grund_ = E['hindernisse'], str(E['grund'] or '')
+            if self.stuetze.get('stand') is None and self.stuetze.get('fehler') in (None, KEIN_ABGLEICH) and time.monotonic() - self.seit_mono < PLAN_LAGE_START_S * 2:
+                # ANLAUF_V1: vor dem ersten Lauf der Kette (Minute 7 des Viertels) fehlen Code, Tor und Meldeweg immer -- das ist kein Ausfall von Home Assistant
+                hind_, grund_, t_ = ['anlauf'], '', time.time()
+                wann = plan_lage_naechster(time.localtime(t_ + (180 if time.localtime(t_).tm_min % 15 in (8, 9) else 0)))   # Minute 8 und 9: diese Kette ist schon vorbei
+            if schritt is not None:
+                eigen, text = set(), ' '.join(log_ende(schritt[4]))
+                try:
+                    eigen = {e for e in self.leser_ziel_eids().values() if e}
+                    with open(os.path.join(KETTE, 'kern', 'grundlast', 'schatten.json'), encoding='ascii') as f:
+                        g_ = json.loads(f.read(65536))
+                    if g_.get('w') is None:   # die Grundlast ist die erste Zahl des Plans: ihr Status nennt den toten Messwert
+                        text = str(g_.get('status') or '') + ' ' + text
+                except Exception:   # noqa: BLE001
+                    pass
+                for eid in dict.fromkeys(_PLAN_LAGE_EID.findall(text)):
+                    if eid in eigen or EIGEN_ABLAGE.match(eid) or len(tot) >= 6:
+                        continue
+                    try:
+                        _c, z = http_json(SUP + '/core/api/states/' + eid, tk=self.tk, zeit=5)
+                        if str(z.get('state')) in ('unavailable', 'unknown', ''):
+                            tot.append((str((z.get('attributes') or {}).get('friendly_name') or eid)[:60], 'tot'))
+                    except urllib.error.HTTPError as x:
+                        if x.code == 404:
+                            tot.append((eid[:80], 'fehlt'))
+                if any(x_[1] == 'fehlt' for x_ in tot) and not self.ha_laeuft():   # waehrend HA startet, fehlt vieles nur kurz
+                    tot, hind_, grund_ = [], ['zugang'], 'Home Assistant startet noch'
+                hinweis = 'verbrauch' if 'kein Lastprofil' in text and 'Angabe des Standorts' in text else 'verlauf' if 'unknown_command' in text and 'recorder/' in text else \
+                    'wetter' if 'Open-Meteo' in text else 'preis' if re.search(r'Tibber|Preis', text) else None
+            satz = plan_lage_satz(hind_, grund_, schritt[0] if schritt else None, tot, hinweis, time.monotonic() - self.seit_mono, wann)
+            genau = bool(tot or hinweis or 'zugang' in hind_)   # der Satz nennt die Ursache; start: gleich nach dem Start ist ohne Plan nichts faul (beides fuer den Waechter)
+            if satz != self.pl_letzt[0] or not 0 <= time.time() - self.pl_letzt[1] < 300:   # der Motor nimmt ihn bis 15 min alt
+                _atomar_json(PLAN_LAGE_DATEI, {'fassung': 'PLAN_LAGE_V1', 'um': time.time(), 'grund': satz, 'schritt': schritt[0] if schritt else None,
+                                              'genau': genau, 'start': not genau and time.monotonic() - self.seit_mono < PLAN_LAGE_START_S * 3})
+                self.pl_letzt = (satz, time.time())
+        except Exception as x:   # noqa: BLE001
+            self.melde('plan_lage', 'PLAN_LAGE nicht geschrieben (%s)' % type(x).__name__)
 
     def leser_minute(self, lt, nun=None):
         """LESER_V1 (3a): im Faden des Stellers nach d2, Gruppe und Anmeldeprobe, vor dem Kern. Schalter frisch, Lage je Schreiber, NACHHOLEN_V1,
@@ -7115,7 +7501,9 @@ class Schatten:
             return None   # ES_MELDET gilt nur zusammen mit ES_SCHATTEN (Vertrag) -- nie ein Lauf ohne die Weichen der App
         tor_ = 'http://127.0.0.1:%d' % SCHREIBTOR_PORT
         env = dict(env, ES_MELDET='1', ES_IN_APP='1', ZUSTAND_URL=tor_, SCHREIB_URL=tor_)
-        if mqtt:
+        if mqtt and self.melde_weg()[0] == 'tor':   # MELDEWEG_V1: kein MQTT_* -- dieselben Zustaende durch das Schreibtor
+            env['ES_MELDEWEG'] = 'tor'
+        elif mqtt:
             menv, _g = self.stellen_mqtt()
             if not menv:
                 return None
@@ -7156,6 +7544,8 @@ class Schatten:
                 return None
             if name == 'verteiler':
                 schreiber_datei_schreiben('verteiler', zeit + LESER_BIS_PLUS_S)
+            elif env.get('ES_MELDEWEG') == 'tor':   # MELDEWEG_V1
+                schreiber_datei_schreiben('zulieferer', zeit + LESER_BIS_PLUS_S)
             return env
         except Exception as x:   # noqa: BLE001
             schreiber_datei_weg()
@@ -7507,7 +7897,7 @@ class Schatten:
             _atomar_json(SCHREIBER_STATUS, {'fassung': 'APP_SCHREIBER_V1', 'stand': jetzt_iso(), 'version': VERSION,
                                             'schalter': {'datei': bool(da), 'an': list(an), 'grund': sg}, 'schreiber': S, 'rollen': R,
                                             'melden': {'an': bool(MELDEN), 'abweichung': dict(self.abw), 'plan_nach_geraet': dict(self.pg),   # V12 MELDEN_APP_V1, ABWEICHUNG_APP_V1, EIGEN_V1; V22 PLAN_NACH_GERAET_V1
-                                                       'eigen': sorted(eig_), 'eigen_grund': eg_}})
+                                                       'eigen': sorted(eig_), 'eigen_grund': eg_, 'weg': self.mw['weg']}})   # weg: MELDEWEG_V1
             self.le_auskunft_um = time.time()
         except Exception as x:   # noqa: BLE001
             self.melde('leser_auskunft', 'LESER Auskunft nicht geschrieben (%s)' % type(x).__name__)
@@ -7781,7 +8171,7 @@ def evcc_da():
 
 
 def rechner_da(o):
-    """WAECHTER_OHNE_TABELLE_V1 (Bruder-Paket P2): gibt es an diesem Standort einen Rechner? -> 'ja' (Option stuetze_von gesetzt oder KONFIG/rechner.json
+    """WAECHTER_OHNE_TABELLE_V1 (Paket P2): gibt es an diesem Standort einen Rechner? -> 'ja' (Option stuetze_von gesetzt oder KONFIG/rechner.json
     liegt, auch kaputt -- dann meldet der Rechner, nie zwei Melder) | 'nein' (die Integration meldet). Geht als ES_RECHNER an motor/waechter.py (V13)."""
     return 'ja' if str(o.get('stuetze_von') or '').strip() or rechner_adresse() is not None else 'nein'
 
@@ -8281,13 +8671,131 @@ def mqtt_zugang(tk):
             d = json.loads(r.read(65536).decode('utf-8'))
         m = d.get('data') if isinstance(d, dict) else None
         if not isinstance(m, dict) or not m.get('host') or not m.get('username'):
-            return None, 'MQTT: der Supervisor nennt keinen Broker'
+            return None, MQTT_KEINER
         if m.get('ssl'):
-            return None, 'MQTT: Broker nur mit TLS -- der Manager meldet ohne MQTT'
+            return None, MQTT_TLS
         return {'MQTT_HOST': str(m['host']), 'MQTT_PORT': str(int(m.get('port') or 1883)), 'MQTT_USER': str(m['username']),
                 'MQTT_PASS': str(m.get('password') or '')}, None
     except Exception as x:   # noqa: BLE001
+        if getattr(x, 'code', None) == 400:   # MELDEWEG_V1: so antwortet der Supervisor, wenn kein Add-on den Dienst mqtt anbietet -- und solange er selbst noch startet
+            try:
+                bereit = b'not ready' not in x.read(4096).lower()
+            except Exception:   # noqa: BLE001
+                bereit = False
+            if bereit:
+                return None, MQTT_KEINER
         return None, 'MQTT: keine Antwort des Supervisors (%s)' % type(x).__name__
+
+
+def meldeweg_lesen():
+    """MELDEWEG_V1: der gewaehlte Weg ('mqtt', 'tor') oder None. Wirft nie."""
+    try:
+        with open(MELDEWEG_DATEI, encoding='ascii') as f:
+            w = json.loads(f.read(4096)).get('weg')
+        return w if w in ('mqtt', 'tor') else None
+    except Exception:   # noqa: BLE001
+        return None
+
+
+# PLAN_LAGE_V1 (V55, Paket 46): solange kein Plan da ist, sagt die Seite in Klartext, warum. Die App schreibt den Satz jede Minute nach
+# /data/plan_lage.json; der Motor (plan_lesen, MOTOR_V45) liefert ihn nur dann aus, wenn er wirklich keinen Plan hat.
+PLAN_LAGE_DATEI = os.path.join(DATA, 'plan_lage.json')
+KEIN_ABGLEICH = 'noch kein Abgleich'   # so steht self.stuetze['fehler'] vom Start der App bis zum ersten Lauf der Kette
+PLAN_LAGE_START_S = 600   # so lange nach dem Start sind fehlende Teile der App (Tore, Code) normal
+_PLAN_LAGE_EID = re.compile(r'\b((?:sensor|binary_sensor|number|input_number|weather|sun|switch|climate|water_heater)\.[a-z0-9_]+)')
+
+
+def plan_lage_naechster(lt):
+    """PLAN_LAGE_V1: wann der naechste Plan da sein sollte (die Kette beginnt in Minute 7 des Viertels, die Anzeige ist in Minute 10 fertig) -> 'HH:MM'."""
+    m = lt.tm_hour * 60 + lt.tm_min
+    q = m - m % 15 + 10
+    q += 15 if q <= m else 0
+    return '%02d:%02d' % (q // 60 % 24, q % 60)
+
+
+def plan_lage_satz(hind, grund, schritt, tot, hinweis, alter_s, wann):
+    """PLAN_LAGE_V1, rein: hind/grund = Hindernisse des Planers; schritt = erster gescheiterter Schritt der Kette oder None; tot = [(Name, 'fehlt'|'tot')] der
+    Messwerte, an denen er scheiterte; hinweis = 'verbrauch'|'verlauf'|'wetter'|'preis'|None; alter_s seit dem Start der App; wann 'HH:MM' -> ein Satz fuer Laien."""
+    if 'anlauf' in hind:
+        return 'Die App startet noch. Der erste Plan kommt gegen %s Uhr.' % wann
+    if 'zugang' in hind:
+        if 'startet noch' in grund:
+            return 'Home Assistant startet noch. Sobald es l\u00e4uft, kommt der Plan.'
+        if 'kommt noch von MQTT' in grund or 'ohne ihn' in grund:
+            return 'Der MQTT-Broker ist gerade nicht erreichbar, dar\u00fcber meldet die App ihre Messwerte. Starte ihn in Home Assistant neu, dann kommt der Plan.'
+        return 'Home Assistant antwortet der App gerade nicht. Sie fragt jede Minute neu.'
+    if 'schalter' in hind:
+        return 'Das Planen ist in der App abgeschaltet. Solange gibt es keinen Plan.'
+    if 'rechner_takt' in hind:
+        return 'Den Plan rechnet dein eigener Rechner. Von dort kam zuletzt keiner.'
+    if hind and set(hind) != {'rechner_unbekannt'} and not (schritt and (tot or hinweis)):
+        if alter_s < PLAN_LAGE_START_S:
+            return 'Die App startet noch. Der erste Plan kommt gegen %s Uhr.' % wann
+        return 'Die App kann gerade nicht planen: Ein Teil von ihr l\u00e4uft nicht. Starte die App in Home Assistant neu.'
+    if tot:
+        n = ' und '.join('\u201e%s\u201c' % x[0] for x in tot[:2]) + (' und %d weitere' % (len(tot) - 2) if len(tot) > 2 else '')
+        viele = len(tot) > 1
+        if all(x[1] == 'fehlt' for x in tot):
+            return '%s gibt es in Home Assistant nicht mehr. Ordne %s unter Konfigurieren neu zu, dann kommt der Plan.' % (n, 'die Werte' if viele else 'den Wert')
+        return 'Der Plan wartet: %s %s gerade keinen Wert. Sobald er wieder da ist, kommt der Plan von selbst.' % (n, 'liefern' if viele else 'liefert')
+    if schritt and hinweis == 'verbrauch':
+        return 'F\u00fcr den Plan fehlt, wie viel Strom dein Haus braucht. Trage unter Konfigurieren bei \u201eAngaben zum Haus\u201c den Stromverbrauch im Jahr ein.'
+    if schritt and hinweis == 'verlauf':
+        return 'Home Assistant zeichnet keinen Verlauf auf (Recorder ist aus). Ohne ihn kann die App nicht planen. Schalte ihn wieder ein.'
+    if schritt and hinweis == 'wetter':
+        return 'Die Wettervorhersage aus dem Internet fehlt gerade. Der n\u00e4chste Versuch ist gegen %s Uhr.' % wann
+    if schritt and hinweis == 'preis':
+        return 'Der Strompreis fehlt gerade. Der n\u00e4chste Versuch ist gegen %s Uhr.' % wann
+    if schritt and alter_s >= PLAN_LAGE_START_S * 3:
+        return 'Der letzte Plan ist nicht zustande gekommen. Der n\u00e4chste Versuch ist gegen %s Uhr. Warum, steht im Protokoll der App.' % wann
+    return 'Der erste Plan kommt gegen %s Uhr.' % wann if alter_s < PLAN_LAGE_START_S * 3 else 'Der n\u00e4chste Plan kommt gegen %s Uhr.' % wann
+
+
+def ha_sensoren_lage(tk, eids):
+    """MELDEWEG_V1: direkt bei HA (nie ueber das Lesetor: dort kann eine Ablage liegen) -> (laeuft, mqtt, {eid: 'frei'|'app'|'fremd'}) oder None (HA
+    antwortet nicht sicher). Wirft nie."""
+    try:
+        code, d = http_json(SUP + '/core/api/config', tk=tk, zeit=5)
+        k = d.get('components') if code == 200 and isinstance(d, dict) else None
+        if not isinstance(k, list) or not k:
+            return None
+        L = {}
+        for eid in eids:
+            try:
+                _c, z = http_json(SUP + '/core/api/states/' + eid, tk=tk, zeit=5)
+                L[eid] = 'app' if (z.get('attributes') or {}).get('herkunft') == 'app' else 'fremd'
+            except urllib.error.HTTPError as x:
+                if x.code != 404:
+                    return None
+                L[eid] = 'frei'
+        return d.get('state') == 'RUNNING', 'mqtt' in k, L
+    except Exception:   # noqa: BLE001
+        return None
+
+
+def meldeweg_waehlen(weg, frueher, broker, grund, lage, ruhe_s):
+    """MELDEWEG_V1, rein: weg bisher gewaehlt oder None; frueher: diese App hat schon ueber MQTT gemeldet; broker: Zugang da; grund: warum nicht; lage: Aufruf
+    -> ha_sensoren_lage; ruhe_s: so lange steht 'kein Broker' schon. -> (Weg oder None, Grund oder None)."""
+    if weg == 'tor':   # bleibt -- ausser alle vorhandenen Sensoren gehoeren schon MQTT (Rueckweg auf eine alte Fassung, alte Discovery): dann schriebe das Tor nie mehr
+        L = lage() if broker else None
+        if L is not None and L[0] and L[1] and 'fremd' in L[2].values() and 'app' not in L[2].values():
+            return 'mqtt', None
+        return 'tor', None
+    if broker and (weg == 'mqtt' or frueher):
+        return 'mqtt', None
+    if not broker and grund not in (MQTT_KEINER, MQTT_TLS):
+        return None, grund or 'MQTT: kein Zugang vom Supervisor'
+    L = lage()
+    if L is None or not L[0]:
+        return None, 'Home Assistant startet noch oder antwortet nicht'
+    fremd = sorted(e for e, x in L[2].items() if x == 'fremd')
+    if broker and L[1] and 'app' not in L[2].values():
+        return 'mqtt', None
+    if fremd:
+        return None, ('%s -- %s kommt noch von MQTT' % (grund or 'MQTT: die Integration MQTT laeuft nicht', fremd[0]))
+    if (weg == 'mqtt' or frueher) and ruhe_s < MELDEWEG_RUHE_S:
+        return None, '%s -- seit %d s, nach %d s meldet die App ohne ihn' % (grund, ruhe_s, MELDEWEG_RUHE_S)
+    return 'tor', None
 
 
 # ---------------------------------------------------------------- Dienst

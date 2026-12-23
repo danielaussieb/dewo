@@ -217,9 +217,10 @@
       "pflicht_leer": "Still empty. Press the button below once more to leave it empty.",
       "pflicht_hart": "Please choose a value, or \"Gibt es bei mir nicht\" (not present).",
       "preis_hart": "Please enter the electricity price, it is on your bill. If you do not know it, press the button below again: the app then uses 37 cents for now, the average in Germany.",
-      "griff_pflicht": "The control needs this setting. Please choose one. If there is none: leave everything empty and press the button below again, then the app uses the SG-Ready contact if there is one. Otherwise it only plans the heat pump.",
+      "griff_pflicht": "The control needs this setting. Please choose one. If there is none: leave everything empty and press the button below again, then the app only plans the heat pump.",
       "nenn_w": "Please enter a power between 100 and 100000 W or leave the field empty.",
       "griff_domain": "This kind of entry cannot be set here. Please choose a setting (number, select or switch).",
+      "griff_fremd": "This setting already belongs to something else (see above). Please choose another one.",
       "griff_ohne_erstes": "Please fill in the field above first.",
       "griff_keiner": "Please choose at least one setting. If there is none: press the button below again, then nobody sets the battery and the control only plans with it.",
       "griff_einheit": "This setting is not a power value (see above). Please choose another one.",
@@ -250,7 +251,10 @@
       "zeiten_text": "This cannot be read. Please write it like this: 22:00-06:00, in quarter hours. Separate several periods with a comma.",
       "zeiten_doppelt": "Two periods overlap.",
       "zeiten_gleich": "Both prices are the same. If that is right, press the button below again.",
-      "zeiten_teurer": "The night price is higher than the day price. If that is right, press the button below again."
+      "zeiten_teurer": "The night price is higher than the day price. If that is right, press the button below again.",
+      "griff_relais": "Only a relay works here, that is a switch from Home Assistant.",
+      "relais_gleich": "This is the same relay as above. Blocking needs a second one.",
+      "relais_sperre": "Blocking needs a second relay. If you have none: clear both fields and press the button below twice, then the app only plans the heat pump."
     },
     "abort": {
       "neustart": "Energy control {neu} is installed, but Home Assistant is still running {geladen}. Please restart Home Assistant (Settings \u2192 System \u2192 Restart) and open the setup again.",
@@ -400,6 +404,7 @@
         "schon_gesteuert": "A device that the control switches already uses this measurement. Change it under Configure \u2192 Devices.",
         "anmelde_steckdose": "This socket is always on, so the appliance would always count as registered. Please choose a helper of the type switch.",
         "leistung_kw": "This sensor counts in kW. In Home Assistant open the sensor, tap the cog and set its unit of measurement to W; then it fits here.",
+        "eigene_entity": "This belongs to the app itself. Please choose the one that comes from the device, for example from Miele.",
         "messung_anderes": "Another device is already measured with this sensor. Please choose the one of this device or leave it empty.",
         "schalter_vergeben": "{wer} already switches this. Please choose something else.",
         "fernstart_status": "This status does not tell when a programme is ready to start (e.g. \u201cready\u201d or \u201cprogrammed\u201d) \u2013 without that the control never presses start. Choose another status. If there is none: close this window, start again and choose another way to switch it.",
@@ -506,7 +511,7 @@
       },
       "scharf_an": {
         "title": "Turn on?",
-        "description": "From now on the control switches {name} itself. You can go back at any time with Turn off."
+        "description": "From now on the control switches {name} itself. {aus}"
       },
       "entfernen": {
         "title": "Remove?",
@@ -631,7 +636,7 @@
       },
       "anlage_wert": {
         "title": "Which reading do you want to change?",
-        "description": "Each line: part of the system \u00b7 reading: today's sensor and what it measures now.",
+        "description": "Each line: the reading, then today's sensor and what it measures now.",
         "data": {
           "wert": "Reading"
         }
@@ -813,6 +818,7 @@
       "prognose_nein": "This sensor does not fit (see above). Please choose another one or clear the field.",
       "anmelde_steckdose": "This socket is always on, so the appliance would always count as registered. Please choose a helper of the type switch.",
       "leistung_kw": "This sensor counts in kW. In Home Assistant open the sensor, tap the cog and set its unit of measurement to W; then it fits here.",
+      "eigene_entity": "This belongs to the app itself. Please choose the one that comes from the device, for example from Miele.",
       "messung_anderes": "Another device is already measured with this sensor. Please choose the one of this device or leave it empty.",
       "schalter_vergeben": "{wer} already switches this. Please choose something else.",
       "fernstart_status": "This status does not tell when a programme is ready to start (e.g. \u201cready\u201d or \u201cprogrammed\u201d) \u2013 without that the control never presses start. Choose another status. If there is none: close this window, start again and choose another way to switch it.",

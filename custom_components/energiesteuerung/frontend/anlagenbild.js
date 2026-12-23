@@ -1,3 +1,6 @@
+// ANLAGENBILD_V16 (23.12.2026): NETZ_WENIG_V1 -- kommt aus Sonne und Akkus mindestens das Vierfache des Bezugs (bis 500 W), sagt die Netz-Kachel "wenig Bezug" und ist nicht rot.
+//   dazu AUTO_LEISTUNG_V1 -- meldet die Wallbox nur ihre Leistung, sagt die Auto-Kachel "laedt", sobald sie fliesst (P6-B3); lange Namen
+//   brechen an der Silbe (P6-C3).
 // ANLAGENBILD_V15 (22.12.2026, Paket 43): STELLJOURNAL_V1 -- im Fenster einer Kachel steht unter "Zuletzt gestellt", was die App dort zuletzt gemacht hat.
 // ANLAGENBILD_V14 (22.12.2026): DASHBOARD_SCHEMA_V1 -- das Bild zeigt das ganze Energieschema, das die Einrichtung versteht (Nutzer 22.12.: "am Ende auf dem
 //   Dashboard das gleiche Prinzip"). Gemessen an vier fremden Haeusern: was keinen Messwert hatte, fehlte samt seinen Linien. Jetzt: OHNE_MESSWERT_V1 -- jedes
@@ -124,7 +127,7 @@
 // Fehlerkanal: wirft nie in den Rahmen; ein kaputtes anzeige -> eine Zeile Klartext im Element.
 // Reines ASCII: Umlaute und Sonderzeichen als \u-Escapes.
 
-const VERSION = "ANLAGENBILD_V15";   // V15 STELLJOURNAL_V1 ("Zuletzt gestellt" im Fenster einer Kachel). V14 DASHBOARD_SCHEMA_V1. V13 WW_REICHT_V1 (Paket nach 27). V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
+const VERSION = "ANLAGENBILD_V16";   // V16 NETZ_WENIG_V1. V15 STELLJOURNAL_V1 ("Zuletzt gestellt" im Fenster einer Kachel). V14 DASHBOARD_SCHEMA_V1. V13 WW_REICHT_V1 (Paket nach 27). V12 PV_OHNE_ZUSATZAKKU_V1 (1.22.1). V11 GRUND_KLARTEXT_V1 (Paket 13). V10:   // V10 SATZ_ANZEIGE_V1 (V9 GRUNDLAST_KACHEL_V1 trug die Konstante noch als V8)
 const ANORDNUNG_VERSION = "ANORDNUNG_V1";
 const SPEICHERN_TYP = "energiesteuerung/anordnung_speichern";
 const AENDERN_TYP = "energiesteuerung/aendern_vormerken";   // AENDERN_V1 (REKONF_V1): nur Admin, merkt die Rolle vor, schreibt nichts
@@ -144,6 +147,8 @@ const HOCH_UNTER_PX = 760;         // eigene Breite darunter: Hochformat (Handy)
 const QUER_JE_STROM_PX = 134;      // ... oder wenn die Strom-Kacheln nebeneinander schmaler wuerden als etwa 118 px
 const SCHWELLE_W = 25;             // Fluss sichtbar ab |Leistung| > 25 W (altes Bild: BUS_SICHTBAR_W)
 const SCHWELLE_AKKU_FLUSS_W = 50;  // Akku-Stich wie im alten Bild erst ueber 50 W (passt zum Wort 'Ruhe')
+const NETZ_WENIG_FAKTOR = 4;   // NETZ_WENIG_V1 (23.12.2026): kommt aus Sonne und Akkus mindestens das Vierfache, ist es "wenig Bezug" ohne Rot -- ein paar Watt Nachregeln sind kein Netzbezug auf den ersten Blick
+const NETZ_WENIG_MAX_W = 500;   // darueber ist Bezug Bezug, auch neben viel Sonne
 const SCHWELLE_NETZ_BEZUG_W = 50;  // Netzbezug zaehlt erst ueber 50 W (altes Bild: BUS_NETZ_W, Netz-Kachel 'kein Bezug')
 const SCHWELLE_WORT_AKKU_W = 50;   // Akku-Wort 'l\u00e4dt'/'entl\u00e4dt' erst ueber 50 W (altes Bild: akkuLage)
 const SCHWELLE_WORT_GERAET_W = 20; // Heizstab/Geraete 'aus' bis 20 W (altes Bild: Heizstab- und Bad-Strang)
@@ -688,6 +693,7 @@ function ladeW(v) {
   if (v.hat("netto_w")) return -v.n("netto_w");
   return v.n("lade_w") - (v.hat("entlade_w") ? v.n("entlade_w") : 0);
 }
+function netzWenig(v) { const p = v.n("w"); return p <= NETZ_WENIG_MAX_W && v.eigen() >= NETZ_WENIG_FAKTOR * p; }   // NETZ_WENIG_V1
 function zusatzPvLiest(v) { return v.hat("w"); }   // Rolle da = Messung zeigen (tot -> "nicht verfuegbar" wie ueberall)   // ZUSATZ_PV_V1
 const FUEHLER_WORT = { oben_c: "oben", mitte_c: "Mitte", unten_c: "unten" };
 // ---- Kacheln je Platz: kurz (Name), haupt (Rolle der Zahl), zahl, was (kleines Wort an der Zahl), wort (Zustand), unter (bis 3 Zeilen),
@@ -696,8 +702,8 @@ const FUEHLER_WORT = { oben_c: "oben", mitte_c: "Mitte", unten_c: "unten" };
 const KACHEL = {
   netz: { kurz: "Netz", haupt: "w", streifen: "#868e96", bild: "netz", kurve: ["w"],
     zahl: (v) => { const p = v.n("w"); return Math.abs(p) > SCHWELLE_NETZ_BEZUG_W ? fW(p) : Math.round(Math.max(0, p)) + " W"; },
-    wort: (v) => { const p = v.n("w"); return p > SCHWELLE_NETZ_BEZUG_W ? "Bezug" : p < -SCHWELLE_NETZ_BEZUG_W ? "Einspeisung" : "kein Bezug"; },
-    ton: (v) => { const p = v.n("w"); return p > SCHWELLE_NETZ_BEZUG_W ? "rot" : p < -SCHWELLE_NETZ_BEZUG_W ? "gruen" : ""; },
+    wort: (v) => { const p = v.n("w"); return p > SCHWELLE_NETZ_BEZUG_W ? (netzWenig(v) ? "wenig Bezug" : "Bezug") : p < -SCHWELLE_NETZ_BEZUG_W ? "Einspeisung" : "kein Bezug"; },
+    ton: (v) => { const p = v.n("w"); return p > SCHWELLE_NETZ_BEZUG_W ? (netzWenig(v) ? "" : "rot") : p < -SCHWELLE_NETZ_BEZUG_W ? "gruen" : ""; },
     unter: [(v) => v.t("preis_jetzt", (w) => "Preis " + fCt(w.n, w.einheit), "Preis") || (v.ding && v.ding.festpreis_ct > 0 ? "Preis fest " + fCt(v.ding.festpreis_ct, "ct/kWh") : null)] },   // FESTPREIS_V1
   pv: { kurz: "PV", haupt: "w", ersatz: "ac_w", streifen: "#eab308", bild: "pv", kurve: ["#haupt"],
     zahl: (v) => fW(v.n(v.hf)),
@@ -733,12 +739,12 @@ const KACHEL = {
       const vb = v.s("verbunden");
       if (v.hat("verbunden") && vb !== "on" && vb !== "off") return "nicht erreichbar";
       if (vb === "off") return "kein Auto";
-      if (v.s("laedt") === "on" && v.n("lade_kw") > 0.05) return "l\u00e4dt";
+      if (autoLaedt(v)) return "l\u00e4dt";
       if (v.s("betriebsart") === "off") return "Laden aus";
-      return "wartet";
+      return v.hat("verbunden") || v.hat("laedt") ? "wartet" : "l\u00e4dt nicht";   // ohne beide weiss niemand, ob ein Auto da steht
     },
-    ton: (v) => (v.s("laedt") === "on" && v.n("lade_kw") > 0.05 ? "violett" : ""),
-    unter: [(v) => (v.s("betriebsart") === null ? v.t("betriebsart", () => "", "Modus") : (AUTO_MODUS[v.s("betriebsart")] || v.s("betriebsart"))),
+    ton: (v) => (autoLaedt(v) ? "violett" : ""),
+    unter: [(v) => (v.s("betriebsart") === null ? v.t("betriebsart", () => "", "Modus") : "Lademodus " + (AUTO_MODUS[v.s("betriebsart")] || v.s("betriebsart"))),
             (v) => (v.s("verbunden") === "on" ? v.t("rest_kwh", (w) => "noch " + kwhT(w.n) + " kWh", "Rest") : null),
             (v) => (v.s("verbunden") === "on" ? v.t("rest_dauer", (w) => "fertig in " + fDauer(w.n), "Restdauer") : null)] },
   waermepumpe: { kurz: "W\u00e4rmepumpe", haupt: "el_phasen_w", ersatz: "el_w", was: "Strom", streifen: "#e8820c", bild: "wp", kurve: ["#haupt"],
@@ -785,13 +791,14 @@ const KACHEL = {
     ton: (v) => (pumpeAn(v) ? "orange" : ""),
     ohne: (v) => heizkreisWort(v, true),
     unter: [(v) => (v.hf === "mittel_c" ? null : v.t("mittel_c", (w) => "Mittel aller R\u00e4ume " + fC(w.n, 1), "Mittel aller R\u00e4ume")),
-            (v) => v.t("vorlauf_soll_c", (w) => "Ziel Vorlauf " + fC(w.n), "Ziel Vorlauf")] },
+            (v) => (pumpeAn(v) && Math.abs(v.n("vorlauf_soll_c") - v.n("vorlauf_c")) < 1 || v.n("vorlauf_soll_c") <= 0.5 ? null : v.t("vorlauf_soll_c", (w) => "Ziel Vorlauf " + fC(w.n), "Ziel Vorlauf"))] },   // KREIS_AUS_V1: das Ziel nur, wo es etwas anderes sagt als der Heizkreis
   nebengebaeude: { kurz: "Nebengeb\u00e4ude", haupt: "vorlauf_soll_c", was: "Ziel Vorlauf", streifen: "#1c7ed6", bild: "geb", kurve: ["vorlauf_soll_c"],
     zahl: (v) => fC(v.n("vorlauf_soll_c")),
+    aus: (v) => (v.n("vorlauf_soll_c") <= 0.5 && !pumpeAn(v) ? "Heizkreis aus" : ""),   // KREIS_AUS_V1: 0 Grad Ziel heisst abgeschaltet, nie eine Temperatur
     wort: (v) => heizkreisWort(v, false),
     ton: (v) => (pumpeAn(v) ? "orange" : ""),
     ohne: (v) => heizkreisWort(v, false),
-    unter: [(v) => v.t("nennheizlast_w", (w) => "Nennheizlast " + fW(w.n), "Nennheizlast")] },
+    unter: [] },
   aussen: { kurz: "au\u00dfen", haupt: "c", kurve: ["c"], zahl: (v) => fC(v.n("c"), 1) },
   heizraum: { kurz: "Heizraum", haupt: "c", kurve: ["c"], zahl: (v) => fC(v.n("c"), 1) },
 };
@@ -813,16 +820,20 @@ function wwReicht(v) {
   const holz = w.holz ? " \u00b7 Holz\u00a0n\u00f6tig" : "";
   if (!w.reicht_bis) {   // \u00fcber den Horizont: dessen Ende nennen, wenn der Plan es sagt
     const z = Array.isArray(a.zeiten_h) && a.zeiten_h.length ? new Date(a.zeiten_h[a.zeiten_h.length - 1]) : null;
-    return { wort: z && isFinite(z.getTime()) ? "reicht \u00fcber " + wt(z) + " hinaus" : "reicht \u00fcber den Plan hinaus", ton: "" };
+    return { wort: z && isFinite(z.getTime()) ? "reicht wohl \u00fcber " + wt(z) + " hinaus" : "reicht \u00fcber den Plan hinaus", ton: "" };
   }
   const d = new Date(w.reicht_bis); if (!isFinite(d.getTime())) return { wort: "", ton: "" };
   const h = (d.getTime() - Date.now()) / 3600000;
   if (h <= 0.25) return { wort: "zu kalt (unter " + Math.round(w.min_c) + "\u00a0\u00b0C)" + etwa + holz, ton: "orange" };
-  return { wort: "reicht bis " + wt(d) + etwa + holz, ton: h <= WW_KNAPP_H ? "orange" : "" };
+  // KLAR_WORT_V1 (23.12.2026): weit voraus ist die Uhrzeit nicht zu halten (im Pruefhaus um Stunden daneben, kurz vorher unter einer) -- dann nur die Tageszeit
+  const tz = (x) => ["fr\u00fch", "morgens", "mittags", "nachmittags", "abends"][x < 5 ? 0 : x < 11 ? 1 : x < 14 ? 2 : x < 18 ? 3 : 4];
+  return { wort: (h > WW_KNAPP_H ? "reicht wohl bis " + wt(d).slice(0, 2) + " " + tz(d.getHours()) : "reicht bis " + wt(d)) + etwa + holz, ton: h <= WW_KNAPP_H ? "orange" : "" };
 }
 const HAUPT_VORRANG = ["w", "soc", "el_w", "el_phasen_w", "c", "oben_c", "raum_c", "unten_c", "kollektor_c", "abgas_c", "vorlauf_c", "lade_kw"];
 const KURVE_FARBEN = ["#e8820c", "#2f9e44", "#1c7ed6", "#7048e8"];
 
+// AUTO_LEISTUNG_V1: "Auto laedt" entscheidet; ohne diesen Sensor (oder solange er nichts sagt) die Leistung allein.
+function autoLaedt(v) { return v.n("lade_kw") > 0.05 && (v.s("laedt") === null || v.s("laedt") === "on"); }
 function akkuWort(p) {   // p > 0 laedt
   if (!isFinite(p)) return "";
   return p > SCHWELLE_WORT_AKKU_W ? "l\u00e4dt " + fW(p) : p < -SCHWELLE_WORT_AKKU_W ? "entl\u00e4dt " + fW(p) : "Ruhe";
@@ -1179,6 +1190,8 @@ dialog::backdrop { background: rgba(0,0,0,.35); }
 `;
 
 const SVGNS = "http://www.w3.org/2000/svg";
+// Trennstellen im Namen: Grossgeschriebenes trennt der Browser nicht von selbst an der Silbe
+function trennbar(n) { return String(n == null ? "" : n).replace(/\//g, "/\u200b").replace(/(durchlauf)(erhitzer)/gi, "$1\u00ad$2"); }
 function el(tag, klasse, text) {
   const e = document.createElement(tag);
   if (klasse) e.className = klasse;
@@ -1807,6 +1820,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       ding: d,
       hat: (f) => !!(d.rollen[f] && self._ids(d.rollen[f]).length),
       aus: (eid) => ((self._hass && self._hass.states) || {})[eid] || null,   // WW_REICHT_V1: eine feste eigene Ausgabe (Katalog eigen), z. B. der Plan
+      eigen: () => self._eigenW(),   // NETZ_WENIG_V1
       w: w,
       st: (f) => w(f).st,
       n: (f) => { const x = w(f); return x.st === "ok" ? x.n : NaN; },
@@ -1845,13 +1859,14 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (x.def.streifen && x.def.streifen !== "temp") k.style.setProperty("--es-streifen", x.def.streifen);
     if (x.def.zf) k.style.setProperty("--es-zf", x.def.zf);
     const kopf = el("div", "k-kopf");
-    kopf.appendChild(el("span", "k-name", x.def.name));
+    kopf.appendChild(el("span", "k-name", trennbar(x.def.name)));
     const sb = this._sinnbild(x.def.bild);
     if (sb) kopf.appendChild(sb);
     const zahl = el("div", "k-zahl");
     const z = el("span", "z", "\u2013");
     zahl.appendChild(z);
-    if (x.def.was) zahl.appendChild(el("span", "was", x.def.was));
+    const wasE = x.def.was ? el("span", "was", x.def.was) : null;
+    if (wasE) zahl.appendChild(wasE);
     const wort = el("div", "k-wort", "\u00a0");
     let pegel = null;
     if (x.def.pegel) { pegel = el("div", "k-pegel"); pegel.setAttribute("data-rolle", "pegel"); pegel.appendChild(el("i")); }   // ZUSATZ_PEGEL_V1
@@ -1867,7 +1882,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     alt.setAttribute("data-rolle", "alt");
     k.appendChild(alt);
     k.appendChild(alter);
-    x.el = { streifen: streifen, z: z, wort: wort, unter: unter, alter: alter, alt: alt, pegel: pegel };
+    x.el = { streifen: streifen, z: z, wasE: wasE, wort: wort, unter: unter, alter: alter, alt: alt, pegel: pegel };
     x.tonAlt = "";
     this._antippbar(k, x);
     return k;
@@ -1935,7 +1950,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     k.style.setProperty("--es-streifen", x.def.streifen);
     k.style.setProperty("--es-zf", x.def.zf);
     const kopf = el("div", "k-kopf");
-    kopf.appendChild(el("span", "k-name", x.def.name));
+    kopf.appendChild(el("span", "k-name", trennbar(x.def.name)));
     const sb = this._sinnbild(x.def.bild);
     if (sb) kopf.appendChild(sb);
     const zahl = el("div", "k-zahl");
@@ -2115,7 +2130,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     k.setAttribute("data-gruppe", gl.map((m) => m.id).join(","));
     const streifen = el("div", "streifen");
     const kopf = el("div", "k-kopf");
-    kopf.appendChild(el("span", "k-name", def.name));
+    kopf.appendChild(el("span", "k-name", trennbar(def.name)));
     const sb = this._sinnbild(def.bild);
     if (sb) kopf.appendChild(sb);
     const zahl = el("div", "k-zahl");
@@ -2716,7 +2731,9 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (alle) for (const x of this._modell.ansichten) betroffen.add(x.id);   // DETAIL_V1: auch Ansichten ohne Entity (Zusatzkachel ohne Hauptwert)
     const gNeu = this._dlg ? this._geraetNeu() : false;   // SATZ_ANZEIGE_V1: die Sensoren je Geraet stehen nicht in _eidZu
     if (!betroffen.size) { if (gNeu) this._dialogWerte(); this._altTakt(false); return; }
-    for (const x of this._modell.ansichten) if (betroffen.has(x.id)) this._zeichneAnsicht(x);
+    for (const x of this._modell.ansichten) {
+      if (betroffen.has(x.id) || (x.ding && x.ding.platz === "netz" && x.el.wort && this._stand(x).wort !== x.el.wort.textContent)) this._zeichneAnsicht(x);   // NETZ_WENIG_V1: das Wort am Netz haengt auch an Sonne und Akkus
+    }
     for (const g of this._gruppen) if (g.glieder.some((m) => betroffen.has(m.id))) this._zeichneAnsicht(g.x);
     this._fluesse(alle ? null : betroffen);
     if (this._dlg) this._dialogWerte();
@@ -2757,7 +2774,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
       const wort = (!x.geraete.length && !hatGl) || (hatGl && !sicher) ? "" : laufen.length === 0 ? "kein Ger\u00e4t l\u00e4uft" : laufen.length === 1 ? "1 Ger\u00e4t l\u00e4uft" : laufen.length + " Ger\u00e4te laufen";
       if (hatGl) {   // eine Wahrheit je Groesse: gross die Grundlast, darunter das Haus gesamt (Rolle w), wenn lesbar
         return { st: gl.st, zahl: gl.st === "ok" ? fWs(gl.n) : (WORT[gl.st] || gl.st),
-          was: "Grundlast" + (hatRolle && hw.st === "ok" ? " \u00b7 Haus gesamt " + fW(hw.n) : ""), wort: wort, laufen: laufen, lc: gl.lc, p: hatRolle && hw.st === "ok" ? hw.n : NaN };
+          was: "Grundlast" + (hatRolle && hw.st === "ok" && !(gl.st === "ok" && hw.n - gl.n < Math.max(20, 0.03 * hw.n)) ? " \u00b7 Haus gesamt " + fW(hw.n) : ""), wort: wort, laufen: laufen, lc: gl.lc, p: hatRolle && hw.st === "ok" ? hw.n : NaN };
       }
       return { st: hw.st, zahl: hw.st === "ok" ? fWs(hw.n) : (WORT[hw.st] || hw.st), was: hatRolle ? "" : "gemessene Ger\u00e4te", wort: wort, laufen: laufen,
         lc: hatRolle ? hw.lc : lc, p: hw.st === "ok" ? hw.n : NaN };
@@ -2766,8 +2783,9 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const def = x.def, v = this._v(x.ding, def);
     if (!v.hat(def.hf)) return this._ohneMesswert(x, def, v);
     const hw = v.w(def.hf);
-    const ok = hw.st === "ok";
-    return { st: hw.st, zahl: ok ? def.zahl(v) : (WORT[hw.st] || hw.st), wort: ok && def.wort ? def.wort(v) : "", lc: hw.lc, v: v,
+    const ok = hw.st === "ok", aus = ok && def.aus ? def.aus(v) : "";
+    if (aus) return { st: "ohne", zahl: aus, was: "", wort: "", lc: hw.lc, v: v, ton: "" };
+    return { st: hw.st, was: def.was, zahl: ok ? def.zahl(v) : (WORT[hw.st] || hw.st), wort: ok && def.wort ? def.wort(v) : "", lc: hw.lc, v: v,
       ton: def.ton ? def.ton(v) : "" };
   }
   // OHNE_MESSWERT_V1: dem Ding fehlt der Messwert fuer die grosse Zahl. "ohne Messwert" heisst: nie zugeordnet. Ein zugeordneter Sensor, der gerade
@@ -2815,6 +2833,7 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     if (x.el.z.classList.contains("leer") !== leer) x.el.z.classList.toggle("leer", leer);
     setzeText(x.el.alter, s.st === "fehlt" ? "Wert fehlt" : s.ohneAlter ? "" : alterT(s.lc));
     if (x.art === "chip") return;
+    if (x.el.wasE) setzeText(x.el.wasE, s.was === undefined ? x.def.was : s.was);
     setzeText(x.el.wort, s.wort);   // ohne Hauptwert kein Wort (nie ein falsches 'kein Bezug')
     if (x.art === "haus") {
       setzeText(x.el.was, s.was);
@@ -3158,6 +3177,16 @@ class EnergiesteuerungAnlagenbild extends HTMLElement {
     const o = ((this._hass && this._hass.states) || {})[gl.eid], t = o && o.attributes && o.attributes.teile;
     const n = gl.st === "ok" && t && typeof t === "object" && typeof t.bus_w === "number" ? t.bus_w : NaN;
     return isFinite(n) ? { st: "ok", n: Math.max(0, n), lc: gl.lc } : null;
+  }
+  // NETZ_WENIG_V1: was Sonne und Akkus gerade in die Schiene geben (W); unbekannte Stiche zaehlen nicht mit, Gruppen je Teil
+  _eigenW() {
+    let s = 0;
+    for (const k of this._kanten || []) {
+      if (k.seite !== "strom" || k.gruppe || k.nach === "#haus" || (k.von !== "hausnetz" && k.nach !== "hausnetz")) continue;
+      const z = this._flussZustand(k), p = k.nach === "hausnetz" ? z.p : -z.p;
+      if (!z.netz && p > 0) s += p;
+    }
+    return s;
   }
   _hausDoppelt(x, hk, hw) {
     if (!this._hausGesamt(x)) return 0;   // ohne Rolle w: Summe der Haus-Geraete, nie mit WP/Heizstab/Auto

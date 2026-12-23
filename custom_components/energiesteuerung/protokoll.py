@@ -12,6 +12,9 @@ herunterladen, ohne LXC oder Zugang, Knopf fuer jeden angemeldeten Nutzer).
     FEHLT.txt. Ist die App nicht erreichbar, kommt der Teil der Integration trotzdem (FEHLT nennt den Grund).
 (3) WebSocket energiesteuerung/protokoll_link {tage}: ein signierter Pfad (2 min gueltig) fuer den Knopf der Seite -- ein normaler Download, auch
     in der Handy-App. Ohne require_admin.
+IPROTOKOLL_V2 (23.12.2026, Paket 46, WEITERGABE_V1): das Paket laesst sich weitergeben. Namen und Standort raus wie in der App (basis/weitergabe.py,
+byte-gleich): die Integration kennt die Namen (Nutzer, Personen, Bereiche, Tibber-Wohnung) und die Koordinaten, nennt sie der App im Kopf
+X-Protokoll-Namen und geht zuletzt selbst ueber alles, auch ueber den Teil einer aelteren App.
 Schwaerzen wie die App (bekannter Schluessel, JWT, Bearer, token/password=...). Schreibt nur unter /config/energiesteuerung/protokoll/.
 Schalter PROTOKOLL in __init__.py (Rueckweg sed auf False: kein Protokoll, kein Pfad, kein Kommando -- wie 1.18.0).
 """
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import gzip
 import hashlib
 import io
 import json
@@ -29,9 +33,15 @@ import queue
 import re
 import tarfile
 import time
+import zlib
 from typing import Any
 
-VERSION = 'IPROTOKOLL_V1'
+try:
+    from .basis import weitergabe as _w
+except ImportError:   # ausserhalb von HA (Gates): als einzelne Datei
+    from basis import weitergabe as _w
+
+VERSION = 'IPROTOKOLL_V2'
 DOMAIN = 'energiesteuerung'
 ORDNER = ('energiesteuerung', 'protokoll')
 DATEI = 'integration.log'
@@ -41,9 +51,10 @@ BACKUPS = 9
 URL = '/api/energiesteuerung/protokoll'
 LINK_S = 120
 MOTOR_PFAD = '/api/v1/protokoll'
-MOTOR_ZEIT_S = 240
+MOTOR_ZEIT_S = 600   # 'alles' (30 Tage) dauert auf einem kleinen Rechner Minuten
 MOTOR_MAX_B = 100 * 1024 * 1024   # Zweitpruefer e7512b MUSS 1: das Paket liegt bis zu dreimal im Speicher von HA -- 7 Tage messen ~11 MB
 TAGE_MAX = 400
+MOTOR_TEILE = ('app/daten/motor/', 'app/zustand/')   # dort nennt "von" die Person, die bedient hat (wie basis/protokoll.py VON_ORDNER)
 PROT_LOGGER = 'energiesteuerung_protokoll'
 HAUPT_LOGGER = 'custom_components.energiesteuerung'
 DATA_KEY = 'energiesteuerung_protokoll'
@@ -174,15 +185,53 @@ def fassungen(ordner: str) -> list[tuple[str, str, str, int]]:
     return aus
 
 
+def _app_glied(w: _w.Weitergabe, name: str, b: bytes, neu: dict[str, tuple[str, int, str] | None]) -> tuple[str, bytes] | None:
+    """WEITERGABE_V1: ein Glied der App ohne Namen und genauen Standort (eine App ab PROTOKOLL_V2 hat das schon getan, dann aendert sich nichts).
+    INDEX.tsv und MD5SUMS stehen im Paket der App zuletzt: ihre Zeilen folgen den Aenderungen. None: ein Mitschnitt, den niemand lesen kann."""
+    kurz = name[4:]
+    if kurz in ('INDEX.tsv', 'MD5SUMS'):
+        z = []
+        for x in b.decode('utf-8', 'replace').splitlines():
+            t = x.split('\t') if kurz == 'INDEX.tsv' else x.split('  ', 1)
+            k = t[0] if kurz == 'INDEX.tsv' else t[-1]
+            n = neu.get(k)
+            if k in neu and n is None:
+                continue
+            if n and kurz == 'INDEX.tsv':
+                t = [n[0], str(n[1]), n[2]] + [w.text(y) for y in t[3:]]
+            elif n:
+                t = [n[2], n[0]]
+            z.append(('\t' if kurz == 'INDEX.tsv' else '  ').join(t))
+        b2 = ('\n'.join(z) + '\n').encode('utf-8')
+    elif name.endswith('.gz'):
+        try:
+            roh = gzip.decompress(b)
+            r2 = w.binaer(roh)
+        except (OSError, EOFError, zlib.error, ValueError):
+            neu[kurz] = None
+            return None
+        b2 = b if r2 == roh else gzip.compress(r2, 6, mtime=0)
+    else:
+        b2 = w.text(b.decode('utf-8', 'replace'), von=name.startswith(MOTOR_TEILE)).encode('utf-8')
+    n2 = name if kurz in ('INDEX.tsv', 'MD5SUMS') else w.text(name)
+    if b2 != b or n2 != name:
+        neu[kurz] = (n2[4:], len(b2), hashlib.md5(b2).hexdigest())
+        return n2, b2
+    return name, b
+
+
 def paket_bauen(app_tgz: bytes | None, app_grund: str | None, app_info: dict, prot_ordner: str, int_ordner: str, ha: dict,
-                werte: tuple[str, ...], jetzt: float) -> tuple[bytes, dict]:
-    """Das eine tgz (Executor). -> (bytes, info)."""
+                werte: tuple[str, ...], jetzt: float, w: _w.Weitergabe | None = None) -> tuple[bytes, dict]:
+    """Das eine tgz (Executor). w: Namen und Standort, die nicht hinein duerfen. -> (bytes, info)."""
+    w = w or _w.Weitergabe()
     buf = io.BytesIO()
     idx: list[tuple[str, int, str]] = []
     fehlt: list[str] = []
     n_geschw = 0
     with tarfile.open(fileobj=buf, mode='w:gz', compresslevel=6) as t:
-        def dazu(name: str, b: bytes, mt: float | None = None) -> None:
+        def dazu(name: str, b: bytes, mt: float | None = None, frei: bool = False) -> None:
+            if not frei:   # WEITERGABE_V1: jedes Glied ohne Namen und genauen Standort (frei: schon gelaufen oder nur Pruefsummen)
+                name, b = w.text(name), w.text(b.decode('utf-8', 'replace')).encode('utf-8')
             ti = tarfile.TarInfo(name)
             ti.size = len(b)
             ti.mtime = int(mt or jetzt)
@@ -193,14 +242,23 @@ def paket_bauen(app_tgz: bytes | None, app_grund: str | None, app_info: dict, pr
         if app_tgz is not None:
             try:
                 with tarfile.open(fileobj=io.BytesIO(app_tgz), mode='r:gz') as a:
-                    for m in a.getmembers():
+                    neu: dict[str, tuple[str, int, str] | None] = {}   # Pfad unter app/ -> (Pfad, Bytes, md5), wenn hier noch etwas zu schwaerzen war
+                    glieder = a.getmembers()
+                    for m in glieder:   # zuerst: wer in den Dateien des Motors steht (eine aeltere App hat ihn noch in ihren Logs)
+                        if m.isfile() and m.name.startswith(MOTOR_TEILE) and not m.name.endswith('.gz'):
+                            w.sammeln(a.extractfile(m).read().decode('utf-8', 'replace'), von=True)
+                    for m in glieder:
                         if not m.isfile() or not m.name.startswith('app/') or '..' in m.name.split('/'):
                             continue
-                        b = a.extractfile(m).read()
-                        if m.name == 'app/UEBERSICHT.txt':
+                        g = _app_glied(w, m.name, a.extractfile(m).read(), neu)
+                        if g is None:
+                            fehlt.append('%s: herausgenommen -- nicht lesbar (beschaedigt)' % m.name)
+                            continue
+                        name, b = g
+                        if name == 'app/UEBERSICHT.txt':
                             app_ueb = b.decode('utf-8', 'replace')
-                        dazu(m.name, b, m.mtime)
-            except (tarfile.TarError, OSError, EOFError) as x:
+                        dazu(name, b, m.mtime, frei=True)
+            except (tarfile.TarError, OSError, EOFError, zlib.error) as x:
                 fehlt.append('app/: Paket der App nicht lesbar (%s)' % type(x).__name__)
                 app_grund = app_grund or 'Paket nicht lesbar'
         else:
@@ -253,23 +311,75 @@ def paket_bauen(app_tgz: bytes | None, app_grund: str | None, app_info: dict, pr
              'Integration: %s (%s) . App: %s' % (ha.get('integration_version'), VERSION, 'erreicht' if app_tgz is not None else 'NICHT erreicht -- ' + str(app_grund)),
              'Uhrvergleich App - HA: %s' % ('%+.1f s%s' % (uhr, ' (mehr als 60 s: Uhren pruefen)' if abs(uhr) > 60 else '') if uhr is not None else 'nicht gemessen'),
              'HA-Starts laut Protokoll der Integration: %s' % (', '.join(sorted(starts)[-15:]) or 'keine'),
-             'Geschwaerzte Stellen (Integration): %d' % n_geschw, '',
+             'Geschwaerzte Stellen (Integration): %d' % n_geschw,
+             'Zum Weitergeben: Personen heissen Nutzer 1, Nutzer 2, ..., der Standort steht nur auf rund 10 km genau' + _w.allein_satz(w.allein) if not w.ohne else
+             'VOR DEM WEITERGEBEN DURCHSEHEN: Namen koennen noch darin stehen (nicht gelesen: %s)' % ', '.join(w.ohne), '',
              'Aufbau: app/ (Protokoll und Daten der App, darin app/UEBERSICHT.txt) . integration/protokoll/ (Protokoll der Integration, rotierend) .',
              'integration/einrichtung/ (Entwurf der Einrichtung, wenn gesendet) .',
              'integration/FASSUNGEN.tsv . integration/ha.json . FEHLT.txt . INDEX.tsv . MD5SUMS', '']
         if fehlt:
             z += ['Was fehlt:'] + ['  ' + x for x in fehlt] + ['']
         if app_ueb:
-            z += ['---------------- Teil der App ----------------', app_ueb]
+            z += ['---------------- Teil der App ----------------', app_ueb if not w.ohne else app_ueb.replace('Zum Weitergeben:', 'Im Teil der App:')]
         dazu('UEBERSICHT.txt', '\n'.join(z).encode('utf-8'))
         dazu('FEHLT.txt', ('\n'.join(fehlt) + '\n' if fehlt else 'nichts\n').encode('utf-8'))
-        dazu('INDEX.tsv', ('pfad\tbytes\tmd5\n' + ''.join('%s\t%d\t%s\n' % x for x in idx)).encode('utf-8'))
-        dazu('MD5SUMS', ''.join('%s  %s\n' % (x[2], x[0]) for x in idx if x[0] != 'INDEX.tsv').encode('utf-8'))
+        dazu('INDEX.tsv', ('pfad\tbytes\tmd5\n' + ''.join('%s\t%d\t%s\n' % x for x in idx)).encode('utf-8'), frei=True)
+        dazu('MD5SUMS', ''.join('%s  %s\n' % (x[2], x[0]) for x in idx if x[0] != 'INDEX.tsv').encode('utf-8'), frei=True)
     b = buf.getvalue()
-    return b, {'bytes': len(b), 'glieder': len(idx), 'app': app_tgz is not None, 'geschwaerzt': n_geschw}
+    return b, {'bytes': len(b), 'glieder': len(idx), 'app': app_tgz is not None, 'geschwaerzt': n_geschw, 'namen_ersetzt': w.n}
 
 
-async def app_holen(hass, tage: str) -> tuple[bytes | None, str | None, dict]:
+def _namen_im_protokoll(prot_ordner: str, w: _w.Weitergabe) -> None:
+    """wer im eigenen Protokoll steht, aber nicht mehr in Home Assistant (umbenannt, geloescht). Executor."""
+    try:
+        for n in sorted(x for x in os.listdir(prot_ordner) if x.startswith(DATEI)):
+            with open(os.path.join(prot_ordner, n), 'rb') as f:
+                w.sammeln(f.read(MAX_B * 2).decode('utf-8', 'replace'))
+    except OSError:
+        pass
+
+
+async def wer_und_wo(hass) -> _w.Weitergabe:
+    """WEITERGABE_V1: was Home Assistant ueber die Bewohner und den Ort weiss -- nur zum Weglassen. Wirft nie: faellt eine Quelle aus, steht sie in
+    w.ohne (und in der UEBERSICHT), die anderen gelten."""
+    from homeassistant.util import slugify   # so heissen die Namen in Entities, auch aus anderen Schriften
+    w = _w.Weitergabe()
+
+    async def nutzer():
+        for u in await hass.auth.async_get_users():
+            if not u.system_generated:
+                w.name_dazu(u.name, 'nutzer', slugify(u.name or ''))
+
+    async def personen():
+        for s in hass.states.async_all('person'):
+            w.name_dazu(s.attributes.get('friendly_name'), 'nutzer', slugify(str(s.attributes.get('friendly_name') or '')))
+
+    async def orte():
+        w.ort_dazu(hass.config.latitude, hass.config.longitude)
+        w.name_dazu(hass.config.location_name, 'ort', slugify(hass.config.location_name or ''))
+        for s in hass.states.async_all('zone'):
+            w.name_dazu(s.attributes.get('friendly_name'), 'ort', slugify(str(s.attributes.get('friendly_name') or '')))
+            w.ort_dazu(s.attributes.get('latitude'), s.attributes.get('longitude'))
+
+    async def tibber():   # die Wohnung heisst dort oft wie die Strasse
+        from homeassistant.helpers import device_registry as dr
+        for e in hass.config_entries.async_entries('tibber'):
+            for d in dr.async_entries_for_config_entry(dr.async_get(hass), e.entry_id):
+                for x in (d.name, d.name_by_user):
+                    w.name_dazu(x, 'adresse', slugify(x or ''))
+
+    async def protokoll():
+        await hass.async_add_executor_job(_namen_im_protokoll, hass.config.path(*ORDNER), w)
+    for f in (nutzer, personen, orte, tibber, protokoll):
+        try:
+            await f()
+        except Exception as x:   # noqa: BLE001
+            w.ohne.append(f.__name__)
+            prot('WEITERGABE: %s nicht gelesen (%s)' % (f.__name__, type(x).__name__))
+    return w
+
+
+async def app_holen(hass, tage: str, w: _w.Weitergabe) -> tuple[bytes | None, str | None, dict]:
     """GET /api/v1/protokoll des Hauptmotors mit dem Schluessel (ohne, wenn hier keiner liegt) -> (tgz | None, Grund, info). Wirft nie."""
     import aiohttp
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -284,6 +394,7 @@ async def app_holen(hass, tage: str) -> tuple[bytes | None, str | None, dict]:
         return None, 'Schluessel nicht lesbar (%s)' % type(x).__name__, {}
     # ohne Schluessel (Pruefstandort): ohne Kopf fragen -- der Motor gibt den Export dann nur, wenn auch ER keinen Schluessel hat (MOTOR_V19)
     kopf = {G.SCHLUESSEL_KOPF: s} if s else {}
+    kopf[_w.KOPF] = _w.kopf_bauen(w.liste, w.orte)   # WEITERGABE_V1: dieselben Nummern in beiden Teilen
     t0 = time.time()
     try:
         async with asyncio.timeout(MOTOR_ZEIT_S):
@@ -325,7 +436,8 @@ def _tage(q: str | None) -> str | None:
 
 async def antwort_bauen(hass, user, tage: str) -> tuple[bytes, str]:
     from homeassistant.const import __version__ as ha_version
-    app_tgz, grund, info = await app_holen(hass, tage)
+    w = await wer_und_wo(hass)
+    app_tgz, grund, info = await app_holen(hass, tage, w)
     werte: tuple[str, ...] = ()
     try:
         from . import gesicht as G
@@ -339,7 +451,7 @@ async def antwort_bauen(hass, user, tage: str) -> tuple[bytes, str]:
           'nutzer': getattr(user, 'name', None) or '-', 'nutzer_admin': bool(getattr(user, 'is_admin', False)),
           'motor_adresse': getattr(k, 'adresse', None), 'app_info': info}
     jetzt = time.time()
-    b, i = await hass.async_add_executor_job(paket_bauen, app_tgz, grund, info, hass.config.path(*ORDNER), os.path.dirname(__file__), ha, werte, jetzt)
+    b, i = await hass.async_add_executor_job(paket_bauen, app_tgz, grund, info, hass.config.path(*ORDNER), os.path.dirname(__file__), ha, werte, jetzt, w)
     prot('EXPORT %s Tage fuer %s: %d B, App %s' % (tage, ha['nutzer'], len(b), 'ja' if app_tgz is not None else 'nein (%s)' % grund))
     return b, 'dewo_protokoll_%s.tgz' % time.strftime('%Y%m%d_%H%M', time.localtime(jetzt))
 

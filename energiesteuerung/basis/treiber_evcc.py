@@ -1,5 +1,6 @@
 # -*- coding: ascii -*-
-"""basis.treiber_evcc -- TREIBER_EVCC_V5 (19.12.2026, Paket 20c: EVCC_LADEPUNKTE_V1 -- Stellweg auto mit Steller eigen stellt die Auto-Ladepunkte
+"""basis.treiber_evcc -- TREIBER_EVCC_V6 (23.12.2026, EVCC_NETZLADEN_V1: Wort laden = Modus charge, wenn evcc ihn fuer den Akku nennt; Ende am
+Ladeziel der Zeile; Schutzregeln Waermepumpe, Auto, Ladestand, Hausanschluss; AKKU_TEST_V1: Schalt-Test des Hausakkus). V5 (19.12.2026, Paket 20c: EVCC_LADEPUNKTE_V1 -- Stellweg auto mit Steller eigen stellt die Auto-Ladepunkte
 (laden = Modus now, frei = Modus des Menschen; nie off; Hand, zweiter Schreiber evcc-Optimierer, Stellweg-Test --lp-test NR [--ausfuehren]));
 V4 (01.12.2026, Nacht-Auftrag 8, Buendel e3312f, NICHT_SCHARF_FRISCH_V1); V3 (EW2 par. 2, T2; Sitzung EW1-4,
 14.11.2026; V2 nach dem Gegner; V3 21.11.2026, Buendel e0912c: die vier Punkte vor dem ersten Scharfschalten): Geraeteteil fuer einen Stromspeicher ueber den externen Batteriemodus von evcc, Bindung
@@ -11,7 +12,7 @@ V3 (je ein Schalter am Zeilenanfang, aus = V2):
                       wenn es die Batterie stellen konnte: core/site_battery.go 0.319.0, updateBatteryMode). Folgt er nicht: FEHLER im Kanal,
                       DELETE (der harmlose Zustand: kein externer Modus von uns, evcc befiehlt der Batterie von selbst wieder normal und
                       versucht das je Takt weiter), danach FOLGE_RUHE_S nichts stellen (STOPP im Kanal). Erlaubt und gemeldet ist nur
-                      FOLGE_ERLAUBT: extern charge, batteryMode hold (HEMS gedimmt, par. 14a) -- der Treiber sendet charge nie.
+                      FOLGE_ERLAUBT: extern charge, batteryMode hold (HEMS gedimmt, par. 14a) -- seit V6 auch holddischarge.
   FREI_BUDGET_V1      frei = normal senden, Wirkung abwarten, DELETE -- das DELETE kommt immer bei laufender 60-s-Frist: dauert die Wirkung
                       laenger als ERNEUERN_S, wird normal erneuert; jede Anfrage hat ihre Gesamtzeit; kam das DELETE spaeter als LUECKE_S
                       nach der letzten Sendung an, gilt der Modus als abgelaufen (Zeitregel der Loesch-Regel). Die Laufluecke zaehlt ab dem
@@ -27,7 +28,7 @@ V3 (je ein Schalter am Zeilenanfang, aus = V2):
                       UNSEREN externen Modus, nimmt der Treiber ihn sofort zurueck (geraet.beenden: DELETE nur auf unseren Modus) -- der
                       Normalzustand (evcc regelt selbst) gleich statt nach der 60-s-Frist; ein fremder Modus bleibt. Status 'NICHT SCHARF: <grund>
                       -- Normalzustand: ...' im Kanal. Schalter aus = V3.
-  SCHLEIFE_SCHUTZ_V1  die Schleife reicht dem Rahmen die Schutzregeln des Stellwegs (SCHUTZ_IMPL; ohne sie galt jede Regel als unbekannt =
+  SCHLEIFE_SCHUTZ_V1  die Schleife reicht dem Rahmen die Schutzregeln des Stellwegs (schutz() des Geraets; ohne sie galt jede Regel als unbekannt =
                       immer Normalzustand), liest --wer-stellt je Lauf neu, nimmt nur --takt TAKT_MIN_S..TAKT_MAX_S und erneuert so, dass
                       zwischen zwei Sendungen 20-30 s liegen; ein Lauf, der wirft, beendet die Schleife nicht.
 
@@ -44,6 +45,8 @@ Was er tut (Auflagen EW2 par. 2 und Nachbesserung):
     ein Takt gesehen = batteryMode hat den alten Wert verlassen), hoechstens 3 Intervalle + 2 s; kommt es nicht: FEHLER, NICHT setzen.
     Ist der Takt unsichtbar (batteryMode war 'normal' oder 'unknown'): frisch gestartetes evcc (Feld fehlt vor und nach dem DELETE) hat
     keine Frist offen -> sofort; nach einem Ablauf unseres 'normal' Zeitregel bis Ablauf + 3 Intervalle + 5 s; sonst ein Intervall + 1 s.
+  - laden (V6): POST charge und Erneuern wie halten. evcc laedt immer mit der vollen Leistung des Akkus und hoert nur an dessen eigener Grenze auf;
+    deshalb verlangt die Zeile laden_bis_pct, und ist der Ladestand erreicht, gilt bis zum Ende der Zeile halten. ladeleistung_w ist nur Auskunft.
   - frei: IMMER aktiv -- POST normal (mit derselben Loesch-Regel), warten bis batteryMode 'normal' zeigt (= evcc hat der Batterie normal
     befohlen), dann DELETE bei laufender Frist (gibt evccs eigene Logik frei, laesst keinen Modus ablaufen). Wiederholt nach jedem Start
     des Treibers, jedem evcc-Neustart (Feld fehlt) und jeder Laufluecke > LUECKE_S; dazwischen steht nichts, was ablaufen koennte.
@@ -61,8 +64,9 @@ Was er tut (Auflagen EW2 par. 2 und Nachbesserung):
   - Schreibt nie Einstellungen an evcc: nur POST/DELETE auf /api/batterymode. Die evcc-Adresse ist ein Argument (kein Katalog-Eintrag).
 Aufruf:
   python3 -B ~/basis/treiber_evcc.py --selbsttest                    (ohne evcc, ohne Netz, schreibt nur in einen Temp-Ordner)
+  python3 -B ~/basis/treiber_evcc.py --akku-test [--ausfuehren] [--bericht DIR] [--erneuern --treiber-heim DIR]   (Adresse aus EVCC_URL)
   python3 -B ~/basis/treiber_evcc.py --lauf --evcc http://HOST:7070 --stellweg NAME [--wer-stellt DATEI.json] [--scharf]
-          [--ordner DIR] [--absicht DATEI] [--takt S] [--dauer S] [--einmal] [--rueckzug]
+          [--ordner DIR] [--absicht DATEI] [--takt S] [--dauer S] [--einmal] [--rueckzug] [--mit-eltern]
     Schleife alle --takt s (Vorgabe 5, erlaubt 1-10) bis SIGTERM/SIGINT oder --dauer; am Ende geordnetes Beenden. Scharf nur mit --scharf
     UND Marker <ordner>/<stellweg>/SCHARF_OK UND Steller evcc am Standort; sonst Schatten ('wuerde schreiben'). rc 0 Ende, 2 Aufruf
     falsch, 3 ein anderer Treiber-Prozess laeuft schon (prozessweite Sperre).
@@ -84,7 +88,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from basis import treiber as rahmen   # noqa: E402
 
-FASSUNG = 'TREIBER_EVCC_V5'   # EVCC_LADEPUNKTE_V1 (V4: NICHT_SCHARF_FRISCH_V1 e3312f; V3: e0912c)
+FASSUNG = 'TREIBER_EVCC_V6'   # EVCC_LADEPUNKTE_V1 (V4: NICHT_SCHARF_FRISCH_V1 e3312f; V3: e0912c)
 
 
 def evcc_kennung(url):
@@ -111,14 +115,23 @@ FOLGE_KARENZ_S = 10.0    # FOLGE_PRUEFEN_V1: batteryMode muss ein Intervall + so
                          # evcc 0.319.0 mit Intervall 30 s: bis 30.3 s; der Batterie-Schritt kommt nach den Zaehlern des Takts)
 FOLGE_WARTE_MAX_S = 20.0 # FOLGE_PRUEFEN_V1: so lange wartet das Zuruecklesen hoechstens im Lauf; den Rest prueft der naechste Lauf
 FOLGE_RUHE_S = 900.0     # FOLGE_PRUEFEN_V1: nach einem Folge-Befund so lange nichts stellen (wie die Ruhe nach einem Handgriff)
-FOLGE_ERLAUBT = (('charge', 'hold'),)   # (extern, batteryMode): evcc haelt statt zu laden, wenn das HEMS dimmt (par. 14a); gemeldet
+FOLGE_ERLAUBT = (('charge', 'hold'), ('charge', 'holddischarge'))   # (extern, batteryMode): evcc haelt statt zu laden, wenn das HEMS dimmt (par. 14a); gemeldet
 HTTP_TIMEOUT_S = 8.0     # Gesamtzeit je Anfrage (auch bei tropfender Antwort)
 INTERVALL_RUECKFALL_S = 30.0   # traegt /api/state kein interval: evccs Vorgabe; gemeldet
 INTERVALL_MAX_S = 120.0
 WIRKUNG_W = 100.0        # Wirkungsprobe 'halten': entlaedt die Batterie mehr (evcc: + = Entladung), ist die Wirkung fraglich
 ABBILD = (('frei', ('normal',)), ('halten', ('hold', 'holddischarge')))   # Kandidaten je Wort; welcher gilt, sagt evcc (modes)
 AUSKUNFT = ['auto_budget_kwh', 'auto_hart_pct', 'auto_status', 'auto_stand', 'auto_soc_pct', 'auto_version']   # ABSICHT_V1 hausakku: Auskunft
-NICHT_VERFUEGBAR = ['Leistungsgrenze', 'Ladeziel', 'laden mit Ladeleistung', 'nicht_laden']
+KANN = (('laden', ('charge',)),)   # EVCC_NETZLADEN_V1: Woerter, die nur manche Batterie kann -- evcc nennt charge in modes; fehlt es, gibt es das Wort nicht (nie ein Ersatz)
+NETZLADEN = True          # EVCC_NETZLADEN_V1 (23.12.2026): laden -> charge, bis der Ladestand laden_bis_pct der Zeile erreicht ist, dann halten bis zum Ende der Zeile.
+                          # Rueckweg: sed -i 's/^NETZLADEN = True/NETZLADEN = False/' ~/basis/treiber_evcc.py (dann kennt er nur frei und halten, der Plan rechnet kein Netzladen)
+LADE_EINMAL_S = 12 * 3600.0       # eine einzelne Messung ueber der eingetragenen Ladeleistung gilt fuer diese Nacht
+LADE_BESTAETIGT_S = 7 * 86400.0    # eine nach ueber einer Stunde bestaetigte gilt eine Woche
+KANN_FRISCH_S = 3600.0
+ZIEL_WIEDER_PCT = 3.0     # so weit muss der Ladestand unter das erreichte Ladeziel fallen, bis derselbe Block noch einmal laedt
+HA_FRISCH_S = 15.0        # so lange gilt eine gelesene Rolle (Waermepumpe, Auto) fuer die Schutzregeln
+AKKU_APP = 'AKKU_EVCC_APP_V1'   # Marke fuer die App: dieser Treiber darf am Hausakku als Dauerlauf stellen (start.py prueft sie)
+NICHT_VERFUEGBAR = ['Leistungsgrenze', 'Ladeziel im Geraet', 'Ladeleistung (evcc laedt mit der vollen Leistung des Akkus)', 'nicht_laden']
 _URL = re.compile(r'^https?://[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]{1,5})?\Z')
 _NICHT_GESETZT = (None, '', 'unknown')
 
@@ -165,10 +178,14 @@ def modes_aus(state):
 class EvccGeraet(object):
     treiber = 'evcc'
 
-    def __init__(self, basis_url, http=None, uhr=None, schlaf=None, mono=None):
+    def __init__(self, basis_url, http=None, uhr=None, schlaf=None, mono=None, ha=None, anlage_mod=None):
         if not isinstance(basis_url, str) or not _URL.match(basis_url.rstrip('/')):
             raise ValueError('evcc-Adresse muss http://host[:port] sein (ohne Pfad, ohne Zugangsdaten)')
         self.url = basis_url.rstrip('/')
+        self._ha, self._anlage, self._rollen_zuletzt, self._lage, self._z = ha, anlage_mod, {}, {}, None   # EVCC_NETZLADEN_V1
+        self.ablage = None   # <ordner>/<stellweg> (setzt schleife) -- dort test.json des Schalt-Tests
+        self.halt = None     # AKKU_EVCC_APP_V1 (setzt schleife): () -> None | Grund, warum gerade nichts mehr gesetzt werden darf (Ende, Marker weg, Not-Aus)
+        self.laden_geprueft = None   # None: ohne App | True | False: hat der Schalt-Test das Laden aus dem Netz bestanden (EVCC_AKKU_LADEN der App)?
         self.sperre_name = 'evcc_' + evcc_kennung(self.url)   # ADRESSE_RAUS_V1: nie die Adresse im Dateinamen
         self.http = http or http_std
         self.uhr = uhr or time.time          # Wanduhr: nur fuer Fristen ueber Prozessgrenzen
@@ -262,7 +279,7 @@ class EvccGeraet(object):
         return d
 
     def modus_fuer(self, wort):
-        for w, kandidaten in ABBILD:
+        for w, kandidaten in ABBILD + (KANN if NETZLADEN else ()):
             if w == wort:
                 for k in kandidaten:
                     if k in (self._modes or []):
@@ -270,15 +287,18 @@ class EvccGeraet(object):
         return None   # kein Modus -> Ablehnung (nie ein Ersatz)
 
     def wort_fuer(self, modus):
-        for w, _k in ABBILD:
+        for w, _k in ABBILD + (KANN if NETZLADEN else ()):
             if modus is not None and self.modus_fuer(w) == modus:
                 return w
         return None
 
     # --- Schnittstelle zum Rahmen ---
     def faehigkeiten(self):
-        return {'woerter': [w for w, _k in ABBILD if self.modus_fuer(w)], 'zusaetze': ['entladen_max_w'], 'auskunft': list(AUSKUNFT),
-                'nicht_verfuegbar': list(NICHT_VERFUEGBAR), 'modi_evcc': list(self._modes or [])}
+        laden = bool(self.modus_fuer('laden')) and self.laden_geprueft is not False   # nie ein Laden, das der Schalt-Test nicht gesehen hat
+        return {'woerter': [w for w, _k in ABBILD + (KANN if NETZLADEN else ()) if self.modus_fuer(w) and (w != 'laden' or laden)],
+                'zusaetze': ['entladen_max_w'] + (['ladeleistung_w', 'laden_bis_pct'] if laden else []), 'auskunft': list(AUSKUNFT),
+                'nicht_verfuegbar': list(NICHT_VERFUEGBAR), 'modi_evcc': list(self._modes or []),
+                'laden_ungeprueft': bool(self.modus_fuer('laden')) and self.laden_geprueft is False}   # LADEN_OFFEN_TEXT_V1: evcc kann es, der Schalt-Test hat es noch nicht bestaetigt
 
     def pruefe(self, wort, zusatz):
         for k in sorted(zusatz):
@@ -287,10 +307,168 @@ class EvccGeraet(object):
                 continue
             if k == 'entladen_max_w' and wort == 'halten' and v == 0:
                 continue
+            if wort == 'laden' and k in ('ladeleistung_w', 'laden_bis_pct') and _zahl(v) and v > 0 and (k != 'laden_bis_pct' or v <= 100):   # EVCC_NETZLADEN_V1: die Leistung ist Auskunft
+                continue
             return 'Leistungsgrenze nicht verfuegbar (%s=%s): evcc stellt nur Modi' % (k, v)
+        if wort == 'laden' and zusatz.get('laden_bis_pct') is None:   # ohne Ziel luede evcc mit voller Leistung bis zum Ende der Zeile
+            return 'Laden aus dem Netz ohne Ladeziel (laden_bis_pct fehlt)'
         return None
 
+    # --- EVCC_NETZLADEN_V1 ---
+    def soll_anpassen(self, soll, ist, zustand):
+        """Vom Rahmen nach den Schutzregeln gerufen: ist das Ladeziel der Zeile erreicht, gilt bis zu ihrem Ende halten (evcc selbst kennt nur seine eigene
+        obere Grenze). -> (soll, Meldung | None)"""
+        if soll.get('wort') != 'laden':
+            zustand.pop('evcc_ladeziel', None)
+            return soll, None
+        ziel, soc = (soll.get('zusatz') or {}).get('laden_bis_pct'), self._lage.get('soc')
+        m = zustand.get('evcc_ladeziel') if isinstance(zustand.get('evcc_ladeziel'), dict) else {}
+        if not (_zahl(ziel) and _zahl(soc)):   # die Schutzregel haette schon gegriffen
+            return dict(soll, wort='frei', zusatz={}, quelle='Normalzustand (Ladestand oder Ladeziel unlesbar)'), 'Ladestand oder Ladeziel unlesbar -- laedt nicht'
+        if soc >= ziel or (m.get('erreicht') and soc > ziel - ZIEL_WIEDER_PCT):
+            zustand['evcc_ladeziel'] = {'ziel': ziel, 'erreicht': m.get('erreicht') or self.uhr()}
+            w = 'halten' if self.modus_fuer('halten') else 'frei'
+            return dict(soll, wort=w, zusatz={'entladen_max_w': 0} if w == 'halten' else {}, quelle='%s (Ladeziel erreicht)' % soll.get('quelle')), \
+                'Ladeziel erreicht: %.0f %% (Ladestand %.0f %%) -- %s' % (ziel, soc, w)   # 'Ladeziel erreicht' liest auch motor/waechter.py (WAECHTER_V18)
+        zustand['evcc_ladeziel'] = {'ziel': ziel, 'erreicht': None}
+        return soll, None
+
+    def _lage_lesen(self, st, bat):
+        """aus /api/state, was die Schutzregeln und das Ladeziel brauchen; was fehlt, ist None. Leistungen in W: netz > 0 Bezug, akku > 0 Entladung."""
+        def z(v):
+            return float(v) if _zahl(v) else None
+        devs = [d for d in (bat.get('devices') or []) if isinstance(d, dict) and d.get('controllable') is True] if isinstance(bat.get('devices'), list) else []
+        S = [(z(d.get('soc')), z(d.get('capacity'))) for d in devs]   # nur was evcc steuert: nur das laedt; nach Kapazitaet, wo jeder Akku sie nennt
+        soc = None
+        if S and all(s_ is not None and 0 <= s_ <= 100 for s_, _k in S):   # evcc zeigt in battery.soc 0, wenn kein Geraet einen Ladestand nennt
+            G = [k_ for _s, k_ in S] if all(k_ is not None and k_ > 0 for _s, k_ in S) else [1.0] * len(S)
+            soc = round(sum(s_ * g_ for (s_, _k), g_ in zip(S, G)) / sum(G), 2)
+        L = {'soc': soc,
+             'netz': z(st['grid'].get('power')) if isinstance(st.get('grid'), dict) else z(st.get('gridPower')), 'akku': z(bat.get('power')), 'auto': None, 'waerme': None}
+        P = [z(d.get('power')) for d in devs]
+        L['akku_steuerbar'] = sum(P) if P and all(p_ is not None for p_ in P) else L['akku']
+        for lp in st.get('loadpoints') if isinstance(st.get('loadpoints'), list) else []:
+            if isinstance(lp, dict) and lp.get('charging') is True:
+                k = 'waerme' if lp.get('chargerFeatureHeating') is True else 'auto'
+                L[k] = str(lp.get('title') or 'Ladepunkt')[:40]
+        return L
+
+    def _rolle(self, name):
+        """-> (zugeordnet, Zustand als Text | None): eine Rolle des Standorts aus Home Assistant, HA_FRISCH_S lang gemerkt. Wirft nie."""
+        alt = self._rollen_zuletzt.get(name)
+        if alt and 0 <= self.mono() - alt[0] < HA_FRISCH_S:
+            return alt[1]
+        try:
+            if self._anlage is None:
+                from basis import anlage as _a
+                self._anlage = _a
+            eid = self._anlage.ent(name)
+        except LookupError:   # ROLLE_FEHLT_V1: anlage wirft RolleFehlt (LookupError, kein KeyError), wo es das Geraet nicht gibt -- mit KeyError lud der Akku ohne SG-Ready-Kontakt nie
+            eid = None
+        except Exception:
+            return True, None   # der Standort ist unlesbar: nie als 'nicht zugeordnet' durchwinken
+        w = (False, None)
+        if eid:
+            try:
+                if self._ha is None:
+                    from basis.ha import HA
+                    from basis import zugang
+                    self._ha = HA(*zugang.ha_zugang(), timeout=5)
+                z = self._ha.zustand(eid)
+                w = (True, str(z.get('state')) if isinstance(z, dict) else None)
+            except Exception:
+                w = (True, None)
+        self._rollen_zuletzt[name] = (self.mono(), w)
+        return w
+
+    def schutz(self):
+        """die Schutzregeln des Stellwegs hausakku. Sie greifen nur, wenn die Zeile aus dem Netz laden will."""
+        def nur_laden(f):
+            def g(soll, lage):
+                if (soll or {}).get('wort') != 'laden':
+                    return False, 'kein Netzladen'
+                return f(soll)
+            return g
+
+        def an_aus(rolle, eigen, text):
+            def f(soll):
+                if self._lage.get(eigen):
+                    return True, '%s (evcc: %s)' % (text, self._lage[eigen])
+                da, st = self._rolle(rolle)
+                if not da:
+                    return False, 'Rolle nicht zugeordnet'
+                return (True, text) if st == 'on' else (False, '%s %s' % (rolle, st)) if st == 'off' else (True, '%s unlesbar (%s)' % (rolle, st))
+            return nur_laden(f)
+
+        def ladestand(soll):
+            s = self._lage.get('soc')
+            return (True, 'Ladestand nicht lesbar') if s is None else (False, 'Ladestand %.0f %%' % s)
+        return {'netzladen_gesperrt_bei_wp': an_aus('wp.sg4', 'waerme', 'die Waermepumpe ist freigegeben'),
+                'netzladen_gesperrt_bei_auto': an_aus('auto.laedt', 'auto', 'das Auto laedt'),
+                'netzladen_gesperrt_ohne_ladestand': nur_laden(ladestand),
+                'netzladen_gesperrt_bei_netzgrenze': nur_laden(self._netzgrenze), 'totmann_je_fenster': _schutz_totmann}
+
+    def _netzgrenze(self, soll):
+        """ANSCHLUSS_V1 mit evcc: gerechnet wird mit der vollen Ladeleistung des Akkus, denn evcc laedt nie mit weniger."""
+        from basis import anschluss
+        try:
+            if self._anlage is None:
+                from basis import anlage as _a
+                self._anlage = _a
+            grenze = anschluss.grenze_kw(self._anlage)
+        except Exception:
+            grenze = 0.0   # Standort unlesbar: der Akku laedt nicht aus dem Netz
+        voll = _zahl_oder((soll.get('zusatz') or {}).get('ladeleistung_w'), 0.0)
+        try:
+            voll = max(voll, 1000.0 * _zahl_oder(self._anlage.kennwert('hausakku', 'lade_kw'), 8.0))
+        except Exception:
+            voll = max(voll, 8000.0)
+        a, st_ = self._lage.get('akku'), self._lage.get('akku_steuerbar', self._lage.get('akku'))   # steuerbar: nur das laedt, wenn wir laden
+        a, st_ = (None, None) if a is None or st_ is None else (a, st_)
+        z = self._z if isinstance(self._z, dict) else {}
+        laeuft = z.get('evcc_modus') == 'charge' and st_ is not None and st_ < -WIRKUNG_W
+        voll = max(voll, self._lade_gemessen(z, -st_ if laeuft and -st_ > voll else None))
+        return anschluss.akku_urteil(z.setdefault('evcc_netz', {}), self.uhr(), grenze, voll, self._lage.get('netz'),
+                                     None if a is None else max(0.0, -st_), laeuft, None if a is None else max(0.0, st_) + max(0.0, a - st_))
+
+    def _lade_gemessen(self, z, w):
+        """-> W: so viel hat der Akku schon mehr geladen, als der Standort nennt (z. B. mehrere Akkus an einem evcc); 0 ohne. w: eben gemessen, sonst None.
+        Eine einzelne Messung gilt LADE_EINMAL_S (ein Ausreisser sperrt das Laden nicht fuer immer), eine spaeter bestaetigte LADE_BESTAETIGT_S."""
+        t, m = self.uhr(), z.get('evcc_lade_max') if isinstance(z.get('evcc_lade_max'), dict) else {}
+        gilt = _zahl(m.get('w')) and _zahl(m.get('wand')) and 0 <= t - m['wand'] <= (LADE_BESTAETIGT_S if m.get('n') == 2 else LADE_EINMAL_S)
+        if w is not None:
+            kennt = _zahl(m.get('w')) and _zahl(m.get('wand')) and 0 <= t - m['wand'] <= LADE_BESTAETIGT_S   # solange sie gilt, laedt er nicht: bestaetigt wird sie erst danach
+            if kennt and 0.8 * m['w'] <= w <= 1.25 * m['w']:
+                if t - m['wand'] > 3600.0:
+                    m['n'], m['wand'] = 2, t
+                m['w'] = max(m['w'], w)
+            elif not gilt or w > m['w']:
+                m = {'w': w, 'wand': t, 'n': 1}
+            z['evcc_lade_max'], gilt = m, True
+        return m['w'] if gilt else 0.0
+
     def lesen(self, zustand):
+        """wie _lesen; dazu die zuletzt gelesenen Modi (hoechstens KANN_FRISCH_S alt): ein Aussetzer von evcc oder der Schalt-Test nimmt dem Plan nicht das Laden"""
+        r = self._lesen(zustand)
+        if r.get('ok') and 'test' not in (r.get('roh') or {}):
+            zustand['evcc_modi'] = {'modi': list(self._modes or []), 'wand': self.uhr()}
+            return r
+        m = zustand.get('evcc_modi') if isinstance(zustand.get('evcc_modi'), dict) else {}
+        if _zahl(m.get('wand')) and 0 <= self.uhr() - m['wand'] <= KANN_FRISCH_S:
+            vor, self._modes = self._modes, m.get('modi') or []
+            r['faehigkeiten'] = self.faehigkeiten()
+            self._modes = vor
+        return r
+
+    def _lesen(self, zustand):
+        self._z = zustand
+        if ERNEUERN_EVCC and self.ablage:   # AKKU_TEST_V1: waehrend des Schalt-Tests stellt der Treiber nichts (wie die Waerme); sein Modus verfaellt in evcc
+            from basis import treiber_entity as te_
+            gilt, text = te_.test_sperre(os.path.basename(self.ablage), self.ablage)
+            if gilt:
+                self._lage, self._frei_ok = {}, False
+                return {'ok': True, 'fehler': None, 'wort': None, 'roh': {'test': text}, 'zweiter': None, 'hand': None, 'frist_tot': None,
+                        'stellbar': False, 'grund': text, 'hinweise': []}
         try:
             st = self._state()
         except Exception as e:
@@ -400,8 +578,9 @@ class EvccGeraet(object):
         elif gesetzt and bm != ext:
             hinweise.append('batteryMode %s, batteryModeExternal %s (Dimmen o. a.; erlaubt)' % (bm, ext))
         bat = st.get('battery') if isinstance(st.get('battery'), dict) else {}
+        self._lage = self._lage_lesen(st, bat)
         roh = {'batteryMode': bm, 'batteryModeExternal': ext if gesetzt else ('fehlt' if feld_fehlt else 'nicht gesetzt'),
-               'interval': self._interval, 'battery_power_w': bat.get('power'), 'modes': modes, 'optimizer': opt, 'optimizerAutomatic': oa,
+               'interval': self._interval, 'battery_power_w': bat.get('power'), 'battery_soc_pct': self._lage['soc'], 'modes': modes, 'optimizer': opt, 'optimizerAutomatic': oa,
                'batteryGridChargeLimit': 'nicht gesetzt' if gcl is None else gcl, 'batteryDischargeControl': st.get('batteryDischargeControl')}
         if frist_tot:
             self._heil_folge = None      # der Waechter (Modus ohne Frist) geht vor
@@ -498,6 +677,9 @@ class EvccGeraet(object):
             ok, text = self._loeschen_und_takt(warum, zustand, gesendet)
             if not ok:
                 return False, 'Loesch-Regel (%s): %s -- nicht gesetzt' % (warum, text)
+            halt = self.halt() if self.halt is not None and modus != 'normal' else None
+            if halt:   # die Loesch-Regel wartete einen Takt (bis rund 30 s): was inzwischen gesperrt ist, geht nicht mehr hinaus
+                return False, '%s -- nicht gesetzt' % halt
         zustand['evcc_geplant'] = {'modus': modus, 'wand': self.uhr()}
         self.speichern()
         tw, tm = self.uhr(), self.mono()       # Zeitstempel VOR dem Senden
@@ -695,6 +877,8 @@ class EvccGeraet(object):
                 hinweise.append('Wirkungsprobe: Batterieleistung nicht lesbar')
             elif soll['wort'] == 'halten' and p > WIRKUNG_W:
                 hinweise.append('Wirkungsprobe FRAGLICH: Batterie entlaedt %.0f W trotz halten' % p)
+            elif soll['wort'] == 'laden' and p > -WIRKUNG_W:
+                hinweise.append('Wirkungsprobe: Batterie laedt noch nicht (%.0f W)' % p)
             else:
                 hinweise.append('Wirkungsprobe: Batterieleistung %.0f W' % p)
         return {'ok': True, 'hinweise': hinweise, 'antwort': a}
@@ -748,26 +932,18 @@ class EvccGeraet(object):
 
 
 # ---------------- Schutzregeln des Stellwegs (SCHLEIFE_SCHUTZ_V1) ----------------
-def _schutz_kein_netzladen(soll, lage):
-    """Regeln 'kein Laden aus dem Netz, solange ...': der evcc-Treiber kennt nur frei und halten und laedt nie aus dem Netz; evccs eigene
-    Netzladegrenze ist ein zweiter Schreiber (STOPP). Die Regel greift nur, wenn doch ein Laden verlangt waere."""
-    if soll.get('wort') == 'laden' or (soll.get('zusatz') or {}).get('ladeleistung_w') is not None:
-        return True, 'Laden aus dem Netz stellt der evcc-Treiber nie'
-    return False, ''
-
-
 def _schutz_totmann(soll, lage):
     """Regel 'laeuft von selbst ab, wenn es nicht erneuert wird': das leistet evcc (60 s nach der letzten Sendung); der Waechter frist_tot
     meldet und heilt einen Modus ohne Frist. Die Regel aendert das Soll nie."""
     return False, ''
 
 
-SCHUTZ_IMPL = {'netzladen_gesperrt_bei_wp': _schutz_kein_netzladen, 'netzladen_gesperrt_bei_auto': _schutz_kein_netzladen,
-               'netzladen_gesperrt_ohne_ladestand': _schutz_kein_netzladen, 'netzladen_gesperrt_bei_netzgrenze': _schutz_kein_netzladen,   # ANSCHLUSS_V1
-               'totmann_je_fenster': _schutz_totmann}
-
-
 # ---------------- prozessweite Sperre (PROZESS_SPERRE_V1) ----------------
+def _schutzregeln(geraet):
+    """die Schutzregeln, die das Geraet selbst pruefen kann; ein Name des Katalogs, der hier fehlt, haelt den Rahmen im Normalzustand"""
+    return geraet.schutz() if hasattr(geraet, 'schutz') else {'totmann_je_fenster': _schutz_totmann}
+
+
 class ProzessSperre(object):
     """flock fuer die ganze Laufzeit des Prozesses auf <ordner>/<stellweg>/prozess.lock (derselbe Stellweg) UND
     <ordner>/prozess_<evcc>.lock (dasselbe evcc unter anderem Stellweg-Namen). Ohne Warten: wer sie nicht bekommt, stellt nichts."""
@@ -852,6 +1028,7 @@ def normal_bei_nicht_scharf(name, geraet, ordner, e, rueckzug=False):   # NICHT_
         z, _g = rahmen.json_lesen(zp)
         # ZP-Nr. 4: Rahmen und Waerme haben in evcc keine Ablaufzeit -- unser Wert geht auch bei fehlendem Marker zurueck (nur eigene Werte)
         ohne_ablauf = isinstance(z, dict) and any(isinstance(z.get(k_), dict) and (z[k_].get('wir') or z[k_].get('gesendet')) for k_ in ('rahmen', 'waerme'))
+        ohne_ablauf = ohne_ablauf or (isinstance(z, dict) and bool(z.get('evcc_modus')))   # AKKU_EVCC_APP_V1: auch der Akku gleich, nicht erst nach 60 s (Laden aus dem Netz)
         if ohne_ablauf and (sp.get('scharf_aufruf') or rueckzug) and sp.get('steller_passt') and (ns or not sp.get('marker')):
             ns = ns or 'Marker fehlt'
         elif not ns or not (sp.get('scharf_aufruf') and sp.get('marker') and sp.get('steller_passt')):
@@ -886,9 +1063,27 @@ def normal_bei_nicht_scharf(name, geraet, ordner, e, rueckzug=False):   # NICHT_
     return e
 
 
+def akku_halt(ablage, name, home=None):
+    """AKKU_EVCC_APP_V1: darf am Hausakku jetzt noch etwas gesetzt werden? -> None | Grund. Fragt Marker, Not-Aus und die Freigabe der Seite. Wirft nie."""
+    if ablage and not os.path.exists(os.path.join(ablage, rahmen.MARKER)):
+        return 'Freigabe zurueckgenommen'
+    sp = rahmen.sperre_lesen(home)
+    g = sp['not_aus']['grund'] if sp.get('not_aus') else sp.get('alle_aus') or (sp.get('aus') or {}).get(name)
+    return str(g) if g else None
+
+
+def akku_ende(name, geraet, scharf, ordner, b):
+    """AKKU_EVCC_APP_V1: Ende des scharfen Dauerlaufs am Hausakku. Hat die App vorher den Marker entfernt oder stellt ihn im Standort jemand anders,
+    nahm rahmen.beenden nichts zurueck -- was noch von uns in evcc steht, geht trotzdem gleich zurueck (DELETE nur bei unserem Modus). -> b"""
+    if not (NICHT_SCHARF_FRISCH and scharf and type(geraet) is EvccGeraet and b.get('betrieb') == 'schatten'):
+        return b
+    b['sperre'] = {'scharf_aufruf': True, 'steller_passt': True, 'marker': False, 'nicht_scharf': None}
+    return normal_bei_nicht_scharf(name, geraet, ordner, b)
+
+
 # ---------------- Schleife ----------------
 def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer=None, einmal=False, aus=print, wer_pfad=None,
-             uhr=None, schlaf=None, jetzt=None, beobachter=None, rueckzug=False):
+             uhr=None, schlaf=None, jetzt=None, beobachter=None, rueckzug=False, eltern=None):
     """Die Schleife und der Einzellauf (--einmal) gehen denselben Weg: je Lauf rahmen.lauf mit den Schutzregeln des Stellwegs.
     wer_pfad: die Datei von --wer-stellt, je Lauf neu gelesen; uhr/schlaf/jetzt/beobachter nur fuer Pruefungen. -> rc (0, 2 Aufruf, 3 Sperre)"""
     if not PROZESS_SPERRE and not SCHLEIFE_SCHUTZ:
@@ -903,8 +1098,10 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
         geraet.takt_s = float(takt)
     if isinstance(geraet, EvccWaerme):   # ERNEUERN_EVCC_V1
         geraet.ablage = os.path.join(ordner, rahmen._sauber_name(name))
-    elif type(geraet) is EvccRahmen:   # RAHMEN_WAECHTER_V1
+    elif type(geraet) in (EvccRahmen, EvccGeraet):   # RAHMEN_WAECHTER_V1, AKKU_TEST_V1
         geraet.ablage = os.path.join(ordner, rahmen._sauber_name(name))
+    if type(geraet) is EvccGeraet and os.environ.get('EVCC_AKKU_LADEN') in ('ja', 'nein'):   # AKKU_EVCC_APP_V1
+        geraet.laden_geprueft = os.environ['EVCC_AKKU_LADEN'] == 'ja'
     sperre = None
     if PROZESS_SPERRE:
         sperre = ProzessSperre(ordner, name, geraet)
@@ -929,6 +1126,8 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
             pass
     ende = None if dauer is None else uhr() + dauer
     letztes = None
+    if type(geraet) is EvccGeraet:   # AKKU_EVCC_APP_V1
+        geraet.halt = lambda: 'Ende des Treibers' if stopp[0] else akku_halt(geraet.ablage, name)
 
     def wer():
         """SCHLEIFE_SCHUTZ_V1: --wer-stellt je Lauf neu -- ein Wechsel des Stellers gilt im naechsten Lauf, nicht erst nach einem Neustart"""
@@ -940,11 +1139,14 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
         return w
     try:
         while not stopp[0]:
+            if eltern is not None and os.getppid() != eltern:   # AKKU_EVCC_APP_V1: ohne die App, die ihn haelt, endet der Dauerlauf (und nimmt seinen Modus zurueck)
+                aus('%s Elternprozess weg -- Ende' % rahmen.iso(rahmen.jetzt()))
+                break
             w = wer()
             if NICHT_SCHARF_FRISCH:   # NICHT_SCHARF_FRISCH_V1
                 standort_frisch()
             try:
-                e = rahmen.lauf(name, geraet, scharf, w, (geraet.schutz() if isinstance(geraet, EvccWaerme) else SCHUTZ_IMPL) if SCHLEIFE_SCHUTZ else None, ordner, absicht, jetzt() if jetzt else None,
+                e = rahmen.lauf(name, geraet, scharf, w, _schutzregeln(geraet) if SCHLEIFE_SCHUTZ else None, ordner, absicht, jetzt() if jetzt else None,
                                 {'treiber': 'evcc'})
             except Exception as ex:      # rahmen.lauf wirft nie; wenn doch, endet die Schleife nicht
                 e = {'stand': rahmen.iso(rahmen.jetzt()), 'status': 'FEHLER: Schleife: %s' % rahmen.fehler_text(ex)}
@@ -968,10 +1170,11 @@ def schleife(geraet, name, scharf, gereicht, ordner, absicht, takt=TAKT_S, dauer
         try:
             if NICHT_SCHARF_FRISCH:   # NICHT_SCHARF_FRISCH_V1
                 standort_frisch()
-            if einmal and EINMAL_OHNE_BEENDEN and (isinstance(geraet, EvccWaerme) or (RAHMEN_APP and type(geraet) is EvccRahmen)):   # EINMAL_OHNE_BEENDEN_V1 (ZP 9; RAHMEN_APP_V1: der Rahmen im App-Lauf je Minute ebenso)
+            if einmal and EINMAL_OHNE_BEENDEN and (isinstance(geraet, EvccWaerme) or (RAHMEN_APP and type(geraet) is EvccRahmen) or (type(geraet) is EvccGeraet and not scharf)):   # EINMAL_OHNE_BEENDEN_V1 (ZP 9; RAHMEN_APP_V1: der Rahmen im App-Lauf je Minute ebenso; AKKU_EVCC_APP_V1: der Akku im Schatten -- sein Kanal nennt dem Plan, was evcc kann)
                 aus('%s einmal: ohne Beenden' % rahmen.iso(rahmen.jetzt()))
             else:
                 b = rahmen.beenden(name, geraet, scharf, wer(), ordner, jetzt() if jetzt else None)
+                b = akku_ende(name, geraet, scharf, ordner, b)
                 aus('%s %s' % (b['stand'], b['status']))
         finally:
             for s, h in alt.items():
@@ -1037,6 +1240,19 @@ def main(argv):
         if r.get('ok') is False:   # der Motor nimmt die letzte Zeile mit BEFUND als Grund (motor.py _test_ende)
             print('BEFUND %s' % str(r.get('grund'))[:280])
         return 0 if r.get('ok') is not False else 1
+    if '--akku-test' in argv:   # AKKU_TEST_V1: Schalt-Test des Hausakkus ueber evcc (ohne --ausfuehren nur lesen)
+        th_ = _arg(argv, '--treiber-heim')   # auch der erste Test sperrt: sonst hielte der Lauf je Minute ihn fuer eine fremde Hand
+        if '--erneuern' in argv and not th_:
+            print('BEFUND --erneuern ohne Sperre (--treiber-heim fehlt) -- kein Test')
+            return 1
+        sw_ = rahmen._sauber_name(_arg(argv, '--stellweg') or 'hausakku')
+        r = akku_stellweg_test(_arg(argv, '--evcc') or os.environ.get('EVCC_URL'), '--ausfuehren' in argv, _arg(argv, '--bericht'),
+                               sperre_ordner=os.path.join(th_, 'treiber', sw_) if th_ else None, stellweg=sw_, erneuern='--erneuern' in argv,
+                               zeige=_schalt_test().Anzeige() if '--ausfuehren' in argv else None)   # SCHALT_TEST_V1
+        print(json.dumps(r, ensure_ascii=True))
+        if r.get('ok') is False:   # der Motor nimmt die letzte Zeile mit BEFUND als Grund (motor.py _test_ende)
+            print('BEFUND %s' % str(r.get('grund'))[:280])
+        return 0 if r.get('ok') is not False else 1
     if '--waerme-test' in argv:   # WAERME_TEST_V1: Stellweg-Test sg_ready mit Steller evcc (ohne --ausfuehren nur lesen)
         lpw = _arg(argv, '--ladepunkt')
         try:
@@ -1083,7 +1299,8 @@ def main(argv):
         print('FEHLER: %s' % rahmen.fehler_text(e))
         return 2
     return schleife(geraet, name, '--scharf' in argv, gereicht, _arg(argv, '--ordner'), _arg(argv, '--absicht'), takt, dauer, '--einmal' in argv,
-                    wer_pfad=ws, rueckzug='--rueckzug' in argv)   # RUECKZUG_V1
+                    wer_pfad=ws, rueckzug='--rueckzug' in argv,   # RUECKZUG_V1
+                    eltern=os.getppid() if '--mit-eltern' in argv else None)
 
 
 # ---------------- Ladepunkte (EVCC_LADEPUNKTE_V1, V5, 19.12.2026, Paket 20c evcc voll) ----------------
@@ -1360,6 +1577,10 @@ def _wir_setzen(z, neu, jetzt):
 
 def _zahl(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool) and x == x
+
+
+def _zahl_oder(x, sonst):
+    return float(x) if _zahl(x) else sonst
 
 
 def rahmen_lage(state):
@@ -1702,14 +1923,14 @@ def rahmen_stellweg_test(url, ausfuehren=False, http=None, schlaf=None, bericht=
                 tj = os.path.join(sperre_ordner, 'test.json')
                 t0 = jetzt() if jetzt else rahmen.jetzt()
                 bis_ = rahmen.iso(t0 + rahmen._dt.timedelta(seconds=ERNEUERN_SPERRE_S))
-                rahmen.atomar(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'bis': bis_})
+                _test_json(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'bis': bis_})
                 s.append('erneuern: Treiber pausiert (test.json), %d s gewartet' % ERNEUERN_WARTE_S)
                 schlaf(ERNEUERN_WARTE_S)
                 ist = rahmen_lage(g._state())
                 z = {'rahmen': {'mensch': dict(ist), 'wir': None}}
                 # RAHMEN_TEST_SPUR_V1 (Zweitpruefer 2, wie ERNEUERN_NOW_V1): stirbt der Test zwischen Heben und Zuruecksetzen, findet der Treiber nach
                 # Ablauf der Sperre hier den gehobenen Wert -- er nimmt ihn als seinen (nicht als Hand) und der Plan bzw. frei nimmt ihn zurueck
-                rahmen.atomar(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'bis': bis_,
+                _test_json(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'bis': bis_,
                                    'gesendet': {'residual': ist['residual'] + 100, 'prio': ist['prio']}, 'vorher': dict(ist)})
                 a_.fertig('pause', True, 'Steuerung des Rahmens angehalten')
             except (KeyboardInterrupt, Exception) as ex:   # noqa: BLE001
@@ -1857,7 +2078,7 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
             os.makedirs(sperre_ordner, exist_ok=True)
             tj = os.path.join(sperre_ordner, 'test.json')
             t0 = jetzt() if jetzt else rahmen.jetzt()
-            rahmen.atomar(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'bis': rahmen.iso(t0 + rahmen._dt.timedelta(seconds=ERNEUERN_SPERRE_S))})
+            _test_json(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'bis': rahmen.iso(t0 + rahmen._dt.timedelta(seconds=ERNEUERN_SPERRE_S))})
             s.append('erneuern: Treiber pausiert (test.json), %d s gewartet' % ERNEUERN_WARTE_S)
             schlaf(ERNEUERN_WARTE_S)
             m_ = modus()
@@ -1884,7 +2105,7 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
     try:
         gestellt = True
         if tj:   # ERNEUERN_NOW_V1: stirbt der Test zwischen now und off, nimmt der Treiber das now als seines (und der Plan nimmt es zurueck)
-            rahmen.atomar(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'gesendet': 'now',
+            _test_json(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'gesendet': 'now',
                                'bis': rahmen.iso((jetzt() if jetzt else rahmen.jetzt()) + rahmen._dt.timedelta(seconds=ERNEUERN_SPERRE_S))})
         a_.los('an')
         senden('now')
@@ -1930,6 +2151,223 @@ def waerme_stellweg_test(url, lp_nr=None, ausfuehren=False, bericht=None, http=N
     return r
 
 
+AKKU_TEST = 'AKKU_TEST_V1'
+
+
+def _test_json(pfad, obj):
+    """test.json der Schalt-Tests: der Test laeuft in der App als root, der Treiber als Nutzer der Kette -- er muss sie lesen koennen, sonst pausiert er nicht."""
+    rahmen.atomar(pfad, obj, 0o644)
+
+
+def akku_stellweg_test(url, ausfuehren=False, bericht=None, http=None, schlaf=None, jetzt=None, sperre_ordner=None, stellweg='hausakku', zeige=None,
+                       netzladen=None, ha=None, anlage_mod=None, uhr=None, mono=None, erneuern=True, home=None):
+    """AKKU_TEST_V1 (EVCC_NETZLADEN_V1) Schalt-Test des Hausakkus mit Steller evcc: lesen (steuerbar, kein zweiter Schreiber, kein fremder Modus), nur mit
+    ausfuehren: halten senden und nachlesen; darf der Akku aus dem Netz laden (netzladen; Vorgabe der Baustein des Standorts) und kennt er in evcc das
+    Laden, auch laden senden und nachlesen -- nur wenn keine Schutzregel dagegen spricht. Am Ende IMMER DELETE, auch nach einem Fehler; stirbt der Test,
+    verfaellt der Modus in evcc nach 60 s von selbst. bericht = Ordner: <stempel>_<stellweg>_bericht.json (STELLWEG_TEST_V1, steller evcc; nur nach einem
+    ausgefuehrten Test). -> {'ok', 'schritte', 'grund', 'bericht', 'laden'}. Wirft nie."""
+    s, grund, gestellt, laden_ = [], None, False, 'nicht erlaubt'
+    schlaf_, uhr_ = schlaf or time.sleep, mono or time.monotonic
+    jr_ = _test_journal(stellweg)
+    zeile_ = {'ziel': 'batteryMode', 'feld': 'batteriemodus'}
+    if netzladen is None:
+        try:
+            if anlage_mod is None:
+                from basis import anlage as anlage_mod
+            netzladen = bool(anlage_mod.hat('netzladen'))
+        except Exception:   # noqa: BLE001 -- Standort unlesbar: das Laden wird nicht probiert
+            netzladen = False
+    sperren = bool(sperre_ordner and ERNEUERN_EVCC)
+    pause = sperren and erneuern
+    a_ = _anzeige(zeige)   # SCHALT_TEST_V1
+    a_.plan([('lesen', 'Heutigen Stand des Hausakkus lesen')] + ([('pause', 'Steuerung des Hausakkus anhalten')] if pause else [])
+            + [('halten', 'Entladen kurz sperren und nachlesen')] + ([('laden', 'Kurz aus dem Netz laden und nachlesen')] if netzladen else [])
+            + [('zurueck', 'Hausakku wieder an evcc \u00fcbergeben und nachlesen'), ('bericht', 'Ergebnis speichern')])
+    a_.los('lesen')
+
+    alt_ = {}
+
+    def _halt(_s, _f):   # SIGTERM/SIGINT: test.json muss weg und ein gesetzter Modus zurueck
+        raise KeyboardInterrupt('Signal %s' % _s)
+
+    def signale_zurueck():
+        for sg_, h_ in alt_.items():
+            signal.signal(sg_, h_)
+        alt_.clear()
+
+    def aus(g_, text, ok=False):
+        signale_zurueck()
+        a_.scheitert(text)
+        return {'ok': ok, 'schritte': s, 'grund': g_, 'bericht': None, 'laden': None}
+    try:
+        g = EvccGeraet(url, http=http, schlaf=schlaf, mono=mono, uhr=uhr, ha=ha, anlage_mod=anlage_mod)
+        ist = g.lesen({})
+    except Exception as ex:
+        return aus(rahmen.fehler_text(ex, 120), 'Die Ladesteuerung (evcc) ist nicht erreichbar')
+    if not ist.get('ok'):
+        return aus(ist.get('fehler'), 'Die Ladesteuerung (evcc) ist nicht erreichbar')
+    s.append('gelesen: Modi %s, Ladestand %s %%' % (', '.join(g._modes or []) or 'keine', g._lage.get('soc')))
+    if not ist.get('stellbar') or not g.modus_fuer('halten'):
+        return aus('evcc kann diesen Akku nicht steuern (%s)' % (ist.get('grund') or 'kein Halten in den Modi'), 'evcc kann diesen Akku nicht steuern')
+    if ist.get('zweiter'):
+        return aus('zweiter Schreiber: %s -- erst in evcc ausschalten' % ist['zweiter'], 'In evcc steuert schon etwas anderes den Hausakku \u2013 dort erst ausschalten')
+
+    def fremd(z):
+        return z.get('hand') if z.get('gesetzt') else None
+    if fremd(ist) and not pause:
+        return aus('KEIN TEST: %s -- n\u00e4chster Versuch sp\u00e4ter' % ist['hand'], 'Der Hausakku wird gerade von anderer Stelle gesteuert \u2013 n\u00e4chster Versuch sp\u00e4ter')
+    if not ausfuehren:
+        return {'ok': None, 'schritte': s + ['nur gelesen (ohne --ausfuehren)'], 'grund': None, 'bericht': None, 'laden': None}
+    a_.fertig('lesen', True, 'evcc kann den Hausakku steuern')
+    tj = None
+    for sg_ in (signal.SIGTERM, signal.SIGINT):   # vor test.json: sonst bliebe der Treiber nach einem Abbruch in der Pause gesperrt
+        try:
+            alt_[sg_] = signal.signal(sg_, _halt)
+        except ValueError:   # nicht im Hauptfaden (Pruefung)
+            pass
+    if pause:   # der scharfe Treiber pausiert; sein Modus verfaellt in evcc von selbst
+        warten_ = int(max(ERNEUERN_WARTE_S, FRIST_S + 2 * g.intervall_s() + 15.0))   # ein Lauf, der gerade schreibt, braucht bis zu zwei Takte von evcc
+        a_.los('pause', 'Steuerung des Hausakkus anhalten (dauert %d s)' % warten_)
+        try:
+            os.makedirs(sperre_ordner, exist_ok=True)
+            tj = os.path.join(sperre_ordner, 'test.json')
+            t0 = jetzt() if jetzt else rahmen.jetzt()
+            _test_json(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner), 'bis': rahmen.iso(t0 + rahmen._dt.timedelta(seconds=ERNEUERN_SPERRE_S))})
+            schlaf_(warten_)
+            s.append('erneuern: Treiber pausiert (test.json), %d s gewartet' % warten_)
+            ist = g.lesen({})
+            if not ist.get('ok') or fremd(ist) or ist.get('zweiter'):
+                _test_json_weg(tj)
+                return aus('KEIN TEST: %s -- n\u00e4chster Versuch sp\u00e4ter' % (ist.get('fehler') or ist.get('zweiter') or ist.get('hand')),
+                           'Der Hausakku wird gerade von anderer Stelle gesteuert \u2013 n\u00e4chster Versuch sp\u00e4ter')
+            a_.fertig('pause', True, 'Steuerung des Hausakkus angehalten')
+        except (Exception, KeyboardInterrupt) as ex:
+            _test_json_weg(tj)
+            return aus('KEIN TEST: %s' % (ex if isinstance(ex, KeyboardInterrupt) else rahmen.fehler_text(ex, 120)), 'Die Steuerung lie\u00df sich nicht anhalten')
+    elif sperren:   # der erste Test: der Treiber stellt noch nichts, soll ihn aber nicht fuer eine fremde Hand halten
+        tj = os.path.join(sperre_ordner, 'test.json')
+        try:
+            os.makedirs(sperre_ordner, exist_ok=True)
+            _test_json(tj, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': os.path.basename(sperre_ordner),
+                            'bis': rahmen.iso((jetzt() if jetzt else rahmen.jetzt()) + rahmen._dt.timedelta(seconds=ERNEUERN_SPERRE_S))})
+        except (Exception, KeyboardInterrupt) as ex:
+            _test_json_weg(tj)
+            return aus('KEIN TEST: %s' % (ex if isinstance(ex, KeyboardInterrupt) else rahmen.fehler_text(ex, 120)), 'Die Steuerung lie\u00df sich nicht anhalten')
+    warte_s = 2 * g.intervall_s() + 15.0   # evcc uebernimmt den Modus im naechsten eigenen Takt
+    vor_ = ['normal']
+
+    def stelle(m):
+        """POST m, bis batteryMode folgt (die 60-s-Frist wird dabei erneuert). -> True | False; wirft, wenn evcc ablehnt oder Not-Aus kommt"""
+        t0, letzte = uhr_(), None
+        ok = False
+        while True:
+            na_ = rahmen.sperre_lesen(home).get('not_aus')
+            if na_:
+                raise RuntimeError('Not-Aus -- %s' % na_['grund'])
+            if letzte is None or uhr_() - letzte >= ERNEUERN_S:
+                letzte = uhr_()
+                c, txt = g.http('POST', g.url + '/api/batterymode/' + m, HTTP_TIMEOUT_S)
+                if c != 200:
+                    jr_([dict(zeile_, vorher=vor_[0], gesetzt=m, fehler='HTTP %s' % c)], False)
+                    raise RuntimeError('evcc lehnt %s ab (HTTP %s)' % (m, c))
+            schlaf_(1.0)
+            st = g._state()
+            if st.get('batteryModeExternal') == m and st.get('batteryMode') == m:
+                ok = True
+                break
+            if uhr_() - t0 > warte_s:
+                break
+        jr_([dict(zeile_, vorher=vor_[0], gesetzt=m, fehler=None)], ok)
+        vor_[0] = m
+        return ok
+
+    def frei():
+        c, txt = g.http('DELETE', g.url + '/api/batterymode', HTTP_TIMEOUT_S)
+        if c != 200:
+            raise RuntimeError('HTTP %s' % c)
+        t0 = uhr_()
+        while True:
+            schlaf_(1.0)
+            st = g._state()
+            if st.get('batteryModeExternal') in _NICHT_GESETZT and st.get('batteryMode') not in ('holddischarge', 'hold', 'charge'):
+                jr_([dict(zeile_, vorher=vor_[0], gesetzt='normal', fehler=None)], True)
+                return True
+            if uhr_() - t0 > warte_s:
+                jr_([dict(zeile_, vorher=vor_[0], gesetzt='normal', fehler=None)], False)
+                return False
+    ok_ = False
+    try:
+        gestellt = True
+        a_.los('halten')
+        if not ist.get('feld_fehlt'):   # Loesch-Regel: ein POST zwischen einem Ablauf und dem naechsten Takt gilt ohne Frist -- erst loeschen, einen Takt warten
+            g.http('DELETE', g.url + '/api/batterymode', HTTP_TIMEOUT_S)
+            schlaf_(g.intervall_s() + 1.0)
+        ok_ = stelle(g.modus_fuer('halten'))
+        s.append('halten: %s' % ('zurueckgelesen' if ok_ else 'FEHLER: batteryMode folgt nicht'))
+        a_.fertig('halten', ok_, 'Entladen gesperrt und nachgelesen' if ok_ else 'Entladen gesperrt, es kam beim Akku nicht an')
+        if not ok_:
+            grund = 'evcc uebernimmt das Halten nicht'
+        elif netzladen:
+            a_.los('laden')
+            if not g.modus_fuer('laden'):
+                laden_ = 'kann nicht'
+                a_.fertig('laden', None, 'Dieser Akku kann \u00fcber evcc nicht aus dem Netz laden \u2013 die App plant es auch nicht')
+            else:
+                g.lesen({})   # frische Lage fuer die Schutzregeln
+                soll = {'wort': 'laden', 'zusatz': {}}
+                halt = [t for n, f in sorted(g.schutz().items()) if n != 'totmann_je_fenster' for greift, t in (f(soll, {}),) if greift]
+                if _zahl(g._lage.get('soc')) and g._lage['soc'] >= 95:
+                    halt.append('der Akku ist fast voll')
+                if halt:
+                    laden_ = 'uebersprungen: %s' % '; '.join(halt)
+                    a_.fertig('laden', None, 'Laden aus dem Netz jetzt nicht probiert: %s' % halt[0])
+                else:
+                    ok_ = stelle(g.modus_fuer('laden'))
+                    laden_ = 'bestanden' if ok_ else 'gescheitert'
+                    a_.fertig('laden', ok_, 'Laden aus dem Netz gestartet und nachgelesen' if ok_ else 'Laden aus dem Netz kam beim Akku nicht an')
+                    if not ok_:
+                        grund = 'evcc uebernimmt das Laden aus dem Netz nicht'
+            s.append('laden: %s' % laden_)
+    except (Exception, KeyboardInterrupt) as ex:
+        grund = 'abgebrochen (%s)' % ex if isinstance(ex, KeyboardInterrupt) else rahmen.fehler_text(ex, 120)
+        a_.scheitert('Beim Stellen abgebrochen')
+    finally:
+        for sg_ in alt_:   # das Zuruecknehmen laeuft ohne Unterbrechung durch ein zweites Signal
+            signal.signal(sg_, signal.SIG_IGN)
+        if gestellt:
+            a_.los('zurueck')
+            zu_ = None
+            for _ in range(3):   # eine einzelne verlorene Antwort laesst den Akku nicht laden
+                try:
+                    zu_ = frei()
+                    break
+                except Exception as ex:
+                    zu_ = rahmen.fehler_text(ex, 120)
+                    schlaf_(1.0)
+            ok_ = zu_ is True
+            if not ok_:
+                grund = 'ZURUECKNEHMEN GESCHEITERT (der Modus verfaellt in evcc nach 60 s): %s' % (zu_ or 'evcc zeigt weiter unseren Modus')
+            s.append('frei: %s' % ('zurueckgelesen' if ok_ else 'FEHLER'))
+            a_.fertig('zurueck', ok_, 'evcc regelt den Hausakku wieder selbst' if ok_ else 'Zur\u00fcckgeben nicht best\u00e4tigt \u2013 evcc gibt den Akku nach einer Minute von selbst frei')
+        _test_json_weg(tj)   # vor den Signalen: ein Abbruch genau dazwischen liesse sie liegen
+        signale_zurueck()
+    r = {'ok': grund is None, 'schritte': s, 'grund': grund, 'bericht': None, 'laden': laden_}
+    if bericht:
+        a_.los('bericht')
+        try:
+            t = jetzt() if jetzt else rahmen.jetzt()
+            os.makedirs(bericht, exist_ok=True)
+            pf = os.path.join(bericht, '%s_%s_bericht.json' % (t.strftime('%Y%m%d_%H%M%S'), stellweg))
+            rahmen.atomar(pf, {'fassung': 'STELLWEG_TEST_V1', 'stellweg': stellweg, 'steller': 'evcc', 'ergebnis': 'bestanden' if r['ok'] else 'gescheitert',
+                               'geprueft_am': rahmen.iso(t), 'pruefer': AKKU_TEST, 'laden': laden_, 'schritte': s, 'grund': grund})
+            r['bericht'] = pf
+            a_.fertig('bericht', True, 'Ergebnis gespeichert')
+        except Exception as ex:
+            a_.fertig('bericht', False, 'Ergebnis nicht gespeichert')
+            r['ok'], r['grund'] = False, 'Bericht nicht geschrieben: %s' % rahmen.fehler_text(ex, 120)
+    return r
+
+
 # ---------------- EVCC_WAERME_V1 (Nutzer 19.12.2026: Waerme ueber evcc -- evcc nur als Treiber, die Regeln rechnet die App) ----------------
 # Stellweg sg_ready mit Steller evcc: die App schaltet den Waerme-Ladepunkt von evcc (chargerFeatureHeating, z. B. SG-Ready-Relais) NUR an/aus:
 #   frei     -> Modus 'now'  (evcc: Enable(true) = SG-Ready Boost / Anhebung)
@@ -1945,7 +2383,7 @@ FREMD_AB_N = 2                   # ab so vielen Handgriffen im Fenster ist es ke
 
 
 def fremd_wiederholt(z, uhr, neu):
-    """FREMD_WIEDERHOLT_V1 (Bruder-YAML 19.12.: eine Automation schreibt prioritySoc/bufferSoc je 15 min): merkt Handgriffe im Zustand z
+    """FREMD_WIEDERHOLT_V1 (19.12.: es gibt Haeuser, da schreibt eine Automation prioritySoc/bufferSoc je 15 min): merkt Handgriffe im Zustand z
     (neu True = eben einer) -> Text des zweiten Schreibers oder None. Ruhe FREMD_FENSTER_S lang hebt es von selbst auf."""
     t = uhr()
     L = [x for x in (z.get('hand_log') if isinstance(z.get('hand_log'), list) else []) if _zahl(x) and t - x < FREMD_FENSTER_S]
@@ -1956,6 +2394,7 @@ def fremd_wiederholt(z, uhr, neu):
         return ('%d Aenderungen von aussen in %d h -- ein zweiter Schreiber (z. B. eine Automation) stellt dieselben Werte; erst abschalten'
                 % (len(L), FREMD_FENSTER_S / 3600))
     return None
+WAERME_AUSKUNFT = ('startschranke_c', 'akku_untergrenze_pct')   # wie wp_ha.AUSKUNFT: nennt der Plan, sobald das Haus einen Puffer oder Akku hat -- fehlten sie, war jede Zeile ABGELEHNT
 WAERME_WOERTER = ('frei', 'gesperrt', 'normal')
 WAERME_MODUS = {'frei': 'now', 'normal': 'off', 'gesperrt': 'off'}
 WAERME_SENDBAR = ('now', 'off')
@@ -2010,6 +2449,7 @@ def waechter_frisch(ordner, jetzt):
 
 class EvccWaerme(EvccRahmen):
     """EVCC_WAERME_V1: der Waerme-Ladepunkt von evcc als Schalter der Waermepumpe (oder eines Heizstabs). Nur an ('now') und aus ('off')."""
+    treiber = 'evcc'   # WAERME_STELLT_V1 (P1-B32): der Standort nennt an sg_ready evcc; geerbt war 'eigen' -- jeder Lauf endete mit FREMD und stellte nichts
 
     def __init__(self, basis_url, lp_nr=None, http=None, uhr=None, schlaf=None, mono=None, totmann_aussen=None):
         EvccRahmen.__init__(self, basis_url, http=http, uhr=uhr, schlaf=schlaf, mono=mono)
@@ -2054,7 +2494,7 @@ class EvccWaerme(EvccRahmen):
         return nr, lp
 
     def faehigkeiten(self):
-        return {'woerter': list(WAERME_WOERTER), 'zusaetze': ['netz_erlaubt', 'schwelle_w', 'gilt_bis', 'anhebung', 'stopp_akku_zuerst'], 'auskunft': [],
+        return {'woerter': list(WAERME_WOERTER), 'zusaetze': ['netz_erlaubt', 'schwelle_w', 'gilt_bis', 'anhebung', 'stopp_akku_zuerst'], 'auskunft': list(WAERME_AUSKUNFT),
                 'nicht_verfuegbar': ['Sperren der Waermepumpe (gesperrt wirkt wie normal)', 'Temperatur-Startschranke', 'Akku-Untergrenze']}
 
     def pruefe(self, wort, zusatz):
@@ -2310,6 +2750,7 @@ class EvccAttrappe(object):
         self.eingefroren = False
         self.batterie_tot, self.langsam, self.spaet, self.haengt = False, {}, {}, ()
         self.ablaeufe, self.loeschen_frist = 0, []
+        self.soc, self.netz, self.laedt_w, self.lps = 49, 300, 0, []   # EVCC_NETZLADEN_V1: laedt_w > 0 -> bei charge laedt der Akku damit
         self.traege, self._vorher = 0.0, None      # _vorher: (bis wann, externer Modus vor der letzten Sendung)
         self.log, self.befehle = [], []
         self.aufzahlung = list(self.AUFZAHLUNG) + [m for m in self.modes if m not in self.AUFZAHLUNG]
@@ -2371,8 +2812,10 @@ class EvccAttrappe(object):
 
     def _antwort(self, methode, pfad):
         if methode == 'GET' and pfad == '/api/state':
-            st = {'battery': {'power': self.power, 'capacity': 13.4, 'soc': 49,
-                              'devices': [{'name': 'battery', 'power': self.power, 'capacity': 13.4, 'soc': 49, 'minSoc': 0, 'maxSoc': 100,
+            pw = -self.laedt_w if self.laedt_w and self.bm == 'charge' else self.power
+            st = {'grid': {'power': self.netz + (self.laedt_w if self.bm == 'charge' else 0)}, 'loadpoints': self.lps,
+                  'battery': {'power': pw, 'capacity': 13.4, 'soc': self.soc,
+                              'devices': [{'name': 'battery', 'power': pw, 'capacity': 13.4, 'soc': self.soc, 'minSoc': 0, 'maxSoc': 100,
                                            'controllable': self.steuerbar, 'modes': list(self.modes) if self.steuerbar else []}]},
                   'batteryMode': self.bm, 'batteryGridChargeLimit': self.netzgrenze, 'batteryDischargeControl': self.entladesperre,
                   'optimizer': self.optimizer, 'optimizerAutomatic': self.automatik}
@@ -2561,14 +3004,13 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
         letzte[0] = (wort, zs)
         z = {'ab': rahmen.iso(t - rahmen._dt.timedelta(minutes=5)), 'bis': rahmen.iso(t + rahmen._dt.timedelta(hours=3)), 'wort': wort, 'zusatz': zs}
         rahmen.atomar(ap, {'fassung': 'ABSICHT_V1', 'verteiler': 'VERTEILER_V145', 'stand': rahmen.iso(t + rahmen._dt.timedelta(seconds=dt_s)), 'status': 'OK',
-                           'plan_status': 'OK', 'stellwege': {'sg_ready': {'platz': 'waermepumpe', 'status': 'OK', 'zeilen': [z]}}})
+                           'plan_status': 'OK', 'stellwege': {'sg_ready': {'platz': 'waermepumpe', 'status': 'OK', 'zusatz': {'startschranke_c': 45.0, 'akku_untergrenze_pct': 20}, 'zeilen': [z]}}})
 
     def neu(totmann=True, lp_nr=None, **kw):
         o = tempfile.mkdtemp(dir=tmp)
         os.makedirs(os.path.join(o, 'sg_ready')); open(os.path.join(o, 'sg_ready', rahmen.MARKER), 'w').close()
         f = _WaermeAttrappe(**kw)
         g = EvccWaerme('http://127.0.0.1:7070', lp_nr=lp_nr, http=f.http, uhr=f.uhr, schlaf=f.schlaf, mono=f.uhr, totmann_aussen=totmann)
-        g.treiber = 'evcc'
         return f, g, o
 
     def lauf(f, g, o, dt_s=0):
@@ -2576,6 +3018,10 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
         absicht(letzte[0][0], dt_s, **letzte[0][1])
         return rahmen.lauf('sg_ready', g, True, sw, g.schutz(), o, ap, t + rahmen._dt.timedelta(seconds=dt_s), anlage_mod=_Ohne())
 
+    from basis import wp_ha as wh_
+    f_ = EvccWaerme('http://127.0.0.1:7070').faehigkeiten()
+    fehlen_ = sorted((set(wh_.AUSKUNFT) - set(f_['auskunft'])) | (set(x_ for x_ in wh_.ZUSAETZE if not x_.startswith('leistung_')) - set(f_['zusaetze'])))
+    chk('WAERME_STELLT_V1 der evcc-Treiber versteht jeden Zusatz, den der Plan an sg_ready schreibt, wie wp_ha (ohne die Leistung, die nur dessen Griff kennt): fehlen %s' % fehlen_, not fehlen_)
     chk('WAERME_WAECHTER_V1 Totmann aussen ab Paket 24 an (Waechter in HA)', EvccWaerme('http://127.0.0.1:7070').totmann_aussen is True)
     # W1 ohne Totmann ausserhalb: frei -> Schutz totmann_schalter, nie now
     f, g, o = neu(totmann=False)
@@ -2708,7 +3154,6 @@ def _selbsttest_waerme(chk, tmp, t):   # EVCC_WAERME_V1
     f.st['grid']['power'] = 900.0
     for i_ in (60, 120):
         g = EvccWaerme('http://127.0.0.1:7070', http=f.http, uhr=f.uhr, schlaf=f.schlaf, mono=f.uhr, totmann_aussen=True)
-        g.treiber = 'evcc'
         lauf(f, g, o, i_)
     chk('W4f --einmal: zweimal Netzbezug -> off (%s)' % f.post, f.post == [(2, 'now'), (2, 'off')])
     # W5c FREMD_WIEDERHOLT_V1: zweimal von aussen auf off -> STOPP zweiter Schreiber
@@ -3525,6 +3970,320 @@ def _selbsttest_ladepunkte(chk, tmp, t):   # EVCC_LADEPUNKTE_V1
     chk('LP21 zurueck auf pv, evcc sagt smart -> ok (%s)' % r, r.get('ok') is True and g.zuruecklesen({}, z_).get('ok') is True)
 
 
+class _AnlageAttrappe(object):   # EVCC_NETZLADEN_V1
+    """Standort fuer die Schutzregeln: rollen {Rolle: Entity}, lade_kw, Hausanschluss in kW (None: keiner genannt)"""
+
+    def __init__(self, rollen=None, lade_kw=5.0, netz_max_kw=None, netzladen=True, kaputt=False):
+        self.rollen, self.lade_kw, self.netz_max_kw, self.netzladen, self.kaputt = rollen or {}, lade_kw, netz_max_kw, netzladen, kaputt
+
+    def ent(self, name):
+        if self.kaputt:
+            raise ValueError('Standort kaputt')
+        if name not in self.rollen:   # wie der echte Standort: RolleFehlt ist kein KeyError
+            from basis.anlage import RolleFehlt
+            raise RolleFehlt('anlage: Rolle %s ist hier nicht zugeordnet' % name)
+        return self.rollen[name]
+
+    def kennwert(self, platz, name):
+        return self.lade_kw
+
+    def einstellung(self, name):
+        if self.kaputt:
+            raise ValueError('Standort kaputt')
+        return self.netz_max_kw, None
+
+    def stellweg(self, name):
+        return {'steller': 'evcc'}
+
+    def hat(self, name):
+        return self.netzladen
+
+
+class _HaAttrappe(object):
+    def __init__(self, z=None):
+        self.z, self.n = z or {}, 0
+
+    def zustand(self, eid):
+        self.n += 1
+        if self.z.get(eid) is None:
+            raise IOError('HTTP 404')
+        return {'state': self.z[eid]}
+
+
+def _selbsttest_akku_laden(chk, tmp, t, absicht, geraet, neu, lauf, arten, vier):   # EVCC_NETZLADEN_V1, AKKU_TEST_V1
+    L = {'ladeleistung_w': 3000, 'laden_bis_pct': 60}
+
+    def netz(rollen=None, ha=None, **kw):
+        a = {k: kw.pop(k) for k in ('lade_kw', 'netz_max_kw', 'kaputt', 'netzladen') if k in kw}
+        f, g, o, s = neu(**kw)
+        g._anlage, g._ha = _AnlageAttrappe(rollen, **a), _HaAttrappe(ha)
+        f.laedt_w = 5000
+        return f, g, o, dict(s, schutz=list(vier))
+
+    def lf(g, o, s):
+        return rahmen.lauf('akku', g, True, s, _schutzregeln(g), o, os.path.join(tmp, 'absicht.json'), t + rahmen._dt.timedelta(seconds=g.uhr() - 1000.0))
+
+    def lade(z=None):
+        absicht('laden', L if z is None else z)
+    lade()
+    f, g, o, s = netz()
+    e = lf(g, o, s)
+    chk('N1 laden -> charge (%s; %s)' % (e['status'], arten(f)), e['status'] == 'OK: laden geschrieben (Absicht)' and arten(f) == ['DELETE', 'POST charge'])
+    f.schlaf(26)
+    e = lf(g, o, s)
+    chk('N1 erneuert nach 26 s', arten(f, 2) == ['POST charge'] and f.ext == 'charge' and f.bm == 'charge')
+    f.soc = 60
+    f.schlaf(5)
+    e = lf(g, o, s)
+    chk('N2 Ladeziel erreicht -> halten, mit festem Wort in Status und Meldung (%s)' % e['status'], f.ext == 'hold' and 'Ladeziel erreicht' in e['status']
+        and any(m.startswith('Ladeziel erreicht') for m in e['meldungen']))
+    f.soc = 58
+    f.schlaf(5)
+    e = lf(g, o, s)
+    chk('N2 2 Punkte darunter: weiter halten', f.ext == 'hold')
+    f.soc = 57
+    f.schlaf(5)
+    e = lf(g, o, s)
+    chk('N2 3 Punkte darunter: laedt wieder', f.ext == 'charge' and e['status'].startswith('OK: laden'))
+    f, g, o, s = netz(modes=('normal', 'charge'))
+    f.soc = 80
+    e = lf(g, o, s)
+    chk('N2 Ladeziel erreicht, Akku kann nicht halten -> frei (%s)' % e['status'], 'POST charge' not in arten(f) and e['status'].startswith('OK: frei'))
+    f, g, o, s = netz(modes=('normal', 'hold'))
+    e = lf(g, o, s)
+    chk('N3 evcc nennt kein charge -> ABGELEHNT, nichts gesendet (%s)' % e['status'], e['status'].startswith('ABGELEHNT') and arten(f) == [])
+    for text, z in (('ohne Ladeziel', {'ladeleistung_w': 3000}), ('Ladeziel 0', dict(L, laden_bis_pct=0)), ('Ladeziel 101', dict(L, laden_bis_pct=101)),
+                    ('Ladeziel als Text', dict(L, laden_bis_pct='60')), ('mit Entladegrenze', dict(L, entladen_max_w=0))):
+        lade(z)
+        f, g, o, s = netz()
+        e = lf(g, o, s)
+        chk('N3 laden %s -> nichts gesendet (%s)' % (text, e['status'][:90]), 'POST charge' not in arten(f) and not e['status'].startswith('OK: laden'))
+    lade()
+
+    def gesperrt(e, name):
+        return ('Schutz %s' % name) in e['status']
+    AUTO = [{'title': 'Carport', 'charging': True, 'chargerFeatureHeating': False}]
+    WP = [{'title': 'Heat pump', 'charging': True, 'chargerFeatureHeating': True}]
+    R_ = {'wp.sg4': 'sensor.wp', 'auto.laedt': 'binary_sensor.auto'}
+    for text, regel, kw, lps in (
+            ('Waermepumpe frei (HA)', 'netzladen_gesperrt_bei_wp', dict(rollen=R_, ha={'sensor.wp': 'on', 'binary_sensor.auto': 'off'}), []),
+            ('Waermepumpe unlesbar', 'netzladen_gesperrt_bei_wp', dict(rollen=R_, ha={'binary_sensor.auto': 'off'}), []),
+            ('Waermepumpe unavailable', 'netzladen_gesperrt_bei_wp', dict(rollen=R_, ha={'sensor.wp': 'unavailable', 'binary_sensor.auto': 'off'}), []),
+            ('Waermepumpe laeuft (evcc)', 'netzladen_gesperrt_bei_wp', {}, WP),
+            ('Auto laedt (HA)', 'netzladen_gesperrt_bei_auto', dict(rollen=R_, ha={'sensor.wp': 'off', 'binary_sensor.auto': 'on'}), []),
+            ('Auto laedt (evcc)', 'netzladen_gesperrt_bei_auto', {}, AUTO),
+            ('Standort kaputt', 'netzladen_gesperrt_bei', dict(kaputt=True), []),
+            ('Hausanschluss 5 kW, Haus 0,3 kW, Akku 5 kW', 'netzladen_gesperrt_bei_netzgrenze', dict(netz_max_kw=5.0), [])):
+        f, g, o, s = netz(**kw)
+        f.lps = lps
+        e = lf(g, o, s)
+        chk('N4 %s -> Normalzustand (%s)' % (text, e['status'][:110]), gesperrt(e, regel) and 'POST charge' not in arten(f))
+        absicht('halten', {'entladen_max_w': 0})
+        f, g, o, s = netz(**kw)
+        f.lps = lps
+        e = lf(g, o, s)
+        chk('N4 %s: halten bleibt erlaubt, HA wird nicht gefragt' % text, f.ext == 'hold' and g._ha.n == 0)
+        lade()
+    f, g, o, s = netz(rollen=R_, ha={'sensor.wp': 'off', 'binary_sensor.auto': 'off'}, netz_max_kw=11.0)
+    e = lf(g, o, s)
+    chk('N4 Gegenprobe: alles frei, Anschluss 11 kW -> laedt (%s)' % e['status'], f.ext == 'charge' and g._ha.n == 2)
+    f.lps = AUTO
+    f.schlaf(5)
+    e = lf(g, o, s)
+    chk('N4 Auto beginnt beim Laden: sofort frei (%s)' % e['status'], gesperrt(e, 'netzladen_gesperrt_bei_auto') and f.ext != 'charge')
+    f, g, o, s = netz(netz_max_kw=11.0)
+    lf(g, o, s)
+    f.schlaf(5)
+    e = lf(g, o, s)
+    chk('N4 Hausanschluss: das eigene Laden zaehlt nicht doppelt', f.ext == 'charge')
+    f.netz = 7000
+    f.schlaf(5)
+    e = lf(g, o, s)
+    chk('N4 Hausanschluss: das Haus zieht 7 kW dazu -> frei (%s)' % e['status'], gesperrt(e, 'netzladen_gesperrt_bei_netzgrenze') and f.ext != 'charge')
+    f, g, o, s = netz()
+    f.soc = None
+    e = lf(g, o, s)
+    chk('N5 kein Ladestand -> Normalzustand (%s)' % e['status'], gesperrt(e, 'netzladen_gesperrt_ohne_ladestand') and 'POST charge' not in arten(f))
+    f, g, o, s = netz()
+    lf(g, o, s)
+    f.weg = True
+    f.schlaf(61)
+    lf(g, o, s)
+    f.weg = False
+    f._fort()
+    chk('N6 evcc nicht erreichbar: der Modus verfaellt von selbst', f.ext == 'unknown')
+
+    f, g, o, s = netz()
+    aus_ = []
+    schleife(g, 'akku', False, s, o, os.path.join(tmp, 'absicht.json'), einmal=True, aus=aus_.append, uhr=f.uhr, schlaf=f.schlaf, jetzt=lambda: t)
+    K = rahmen.json_lesen(os.path.join(o, 'akku', 'kanal.json'))[0] or {}
+    chk('N7 --einmal im Schatten: nichts gesendet, der Kanal nennt danach die Faehigkeiten (%s)' % K.get('status'), f.schreibt() == [] and 'laden' in ((K.get('faehigkeiten') or {}).get('woerter') or []))
+
+    f, g, o, s = netz()
+    lf(g, o, s)
+    da = f.ext
+    os.unlink(os.path.join(o, 'akku', rahmen.MARKER))
+    b = akku_ende('akku', g, True, o, rahmen.beenden('akku', g, True, s, o, t))
+    chk('N8 Marker weg, waehrend er laedt: evcc regelt sofort wieder selbst, nicht erst nach dem Ablauf (%s; %s)' % (b['status'], arten(f)), da == 'charge' and arten(f)[-1] == 'DELETE' and f.ext == 'unknown')
+
+    # N9 Freigabe weg, Not-Aus oder Ende, waehrend die Loesch-Regel einen Takt wartet: nichts geht mehr hinaus
+    heim = tempfile.mkdtemp(dir=tmp)
+    os.makedirs(os.path.join(heim, 'motor'))
+    f, g, o, s = netz(interval=30)
+    f.ext = 'unknown'   # das Feld ist da: die Loesch-Regel wartet einen Takt
+    g.ablage = os.path.join(o, 'akku')
+    g.halt = lambda: akku_halt(g.ablage, 'akku', heim)
+    alt_schlaf = g.schlaf
+
+    def weg(x):
+        if os.path.exists(os.path.join(g.ablage, rahmen.MARKER)):
+            os.unlink(os.path.join(g.ablage, rahmen.MARKER))
+        alt_schlaf(x)
+    chk('N9 akku_halt: frei', g.halt() is None)
+    g.schlaf = weg
+    e = lf(g, o, s)
+    chk('N9 Marker weg in der Loesch-Wartezeit: kein charge (%s; %s)' % (e['status'], arten(f)), 'POST charge' not in arten(f) and 'Freigabe' in e['status'])
+    rahmen.atomar(os.path.join(heim, 'motor', 'not_aus.json'), {'fassung': rahmen.NOT_AUS_FASSUNG, 'seit': rahmen.iso(rahmen.jetzt()), 'von': 'T'})
+    chk('N9 akku_halt: Not-Aus', 'Not-Aus' in str(akku_halt(None, 'akku', heim)))
+    na_heim = heim
+
+    # N10 der Schalt-Test hat das Laden nicht gesehen: nicht angeboten, nicht gestellt
+    f, g, o, s = netz()
+    g.laden_geprueft = False
+    e = lf(g, o, s)
+    chk('N10 Laden ungeprueft: nicht im Kanal, nichts gesendet (%s)' % e['status'], 'laden' not in e['faehigkeiten']['woerter'] and 'halten' in e['faehigkeiten']['woerter'] and 'POST charge' not in arten(f))
+    r_ = [e['faehigkeiten'].get('laden_ungeprueft')]
+    for w_ in (True, None):
+        g.laden_geprueft = w_
+        r_.append(g.faehigkeiten()['laden_ungeprueft'])
+    g.laden_geprueft, g._modes = False, [x_ for x_ in g._modes if x_ != 'charge']
+    chk('N10 LADEN_OFFEN_TEXT_V1: ungeprueft nur, wenn evcc laden kann und der Test es nicht gesehen hat (%s)' % r_, r_ == [True, False, False] and g.faehigkeiten()['laden_ungeprueft'] is False)
+    # N11 ein Aussetzer von evcc nimmt dem Plan das Laden nicht, nach einer Stunde schon
+    f, g, o, s = netz()
+    lf(g, o, s)
+    f.weg = True
+    f.schlaf(40)
+    e = lf(g, o, s)
+    chk('N11 evcc kurz weg: der Kanal nennt laden weiter', e['status'].startswith('FEHLER') and 'laden' in (e.get('faehigkeiten') or {}).get('woerter', []))
+    f.schlaf(KANN_FRISCH_S)
+    e = lf(g, o, s)
+    chk('N11 nach einer Stunde nicht mehr', not e.get('faehigkeiten'))
+    # N12 mehrere Akkus: nur was evcc steuert, nach Kapazitaet; ohne Ladestand eines gesteuerten keiner
+    dev = lambda soc, kap, st=True: {'soc': soc, 'capacity': kap, 'controllable': st}   # noqa: E731
+    for text, D, erw in (('der zweite nicht steuerbar', [dev(95, 5), dev(20, 5, False)], 95.0), ('nach Kapazitaet', [dev(90, 15), dev(30, 5)], 75.0), ('ohne Kapazitaet', [dev(90, 0), dev(30, 5)], 60.0),
+                         ('einer ohne Ladestand', [dev(90, 5), dev(None, 5)], None), ('keiner steuerbar', [dev(90, 5, False)], None)):
+        chk('N12 Ladestand: %s' % text, g._lage_lesen({}, {'soc': 57.5, 'devices': D})['soc'] == erw)
+    f, g, o, s = netz(netz_max_kw=11.0, lade_kw=5.0)
+    g._z, g._lage = {'evcc_modus': 'charge'}, {'akku': -10000.0, 'netz': 13000.0}
+    soll_ = {'wort': 'laden', 'zusatz': {}}
+    chk('N12 zwei Akkus laden 10 statt 5 kW: gesperrt', g._netzgrenze(soll_)[0] is True)
+    g._z['evcc_netz'], g._z['evcc_modus'], g._lage = {}, None, {'akku': 0.0, 'netz': 3000.0}
+    chk('N12 und danach zaehlt die gemessene Leistung, nicht die eingetragene', g._netzgrenze(soll_)[0] is True)
+    f.schlaf(LADE_EINMAL_S + 60)
+    g._z.pop('evcc_netz')
+    chk('N12 eine einzelne Messung (Ausreisser) sperrt nur diese Nacht', g._netzgrenze(soll_)[0] is False)
+    g._lade_gemessen(g._z, 9500.0)   # in der naechsten Nacht wieder
+    f.schlaf(3700)
+    f.schlaf(5 * 86400)
+    chk('N12 bestaetigt gilt sie eine Woche', g._lade_gemessen(g._z, None) == 10000.0)
+    g._lade_gemessen(g._z, 60000.0)
+    f.schlaf(LADE_EINMAL_S + 60)
+    chk('N12 ein Ausreisser wird durch die alte Bestaetigung nicht haltbar', g._lade_gemessen(g._z, None) == 0.0)
+    L_ = g._lage_lesen({'grid': {'power': 9000}}, {'power': -10000.0, 'devices': [dict(dev(50, 5), power=-4000.0), dict(dev(50, 5, False), power=-6000.0)]})
+    g._z, g._lage = {'evcc_modus': 'charge'}, L_
+    g._netzgrenze(soll_)
+    chk('N12 ein zweiter, nicht steuerbarer Akku zaehlt nicht als eigene Ladeleistung', L_['akku_steuerbar'] == -4000.0 and 'evcc_lade_max' not in g._z)
+
+    # AKKU_TEST_V1
+    def test(f, anl=None, ha=None, **kw):
+        a_, st_ = _anzeige_probe()
+        r = akku_stellweg_test('http://127.0.0.1:7070', True, http=f.http, schlaf=f.schlaf, mono=f.uhr, uhr=f.uhr, zeige=a_,
+                               anlage_mod=anl or _AnlageAttrappe(), ha=ha or _HaAttrappe(), **kw)
+        return r, [x['stand'] for x in st_('bestanden' if r['ok'] else 'fehl')]
+    bd = tempfile.mkdtemp(dir=tmp)
+    f = EvccAttrappe()
+    r, st_ = test(f, bericht=bd)
+    B = rahmen.json_lesen(r['bericht'])[0]
+    chk('T1 Schalt-Test: halten, laden, zurueck, Bericht (%s; %s; %s)' % (arten(f), r['grund'], st_), r['ok'] is True and arten(f) == ['POST hold', 'POST charge', 'DELETE']
+        and B['stellweg'] == 'hausakku' and B['steller'] == 'evcc' and B['ergebnis'] == 'bestanden' and B['laden'] == 'bestanden' and set(st_) == {'ok'})
+    f = EvccAttrappe(interval=30)
+    r, st_ = test(f)
+    chk('T1 Takt 30 s ebenso, nie laenger als 60 s ohne Erneuern (%s)' % arten(f), r['ok'] is True and f.ablaeufe == 0 and arten(f)[-1] == 'DELETE')
+    for text, f, anl, erw in (('Netzladen nicht erlaubt', EvccAttrappe(), _AnlageAttrappe(netzladen=False), 'nicht erlaubt'),
+                              ('Akku kann es nicht', EvccAttrappe(modes=('normal', 'hold')), None, 'kann nicht'),
+                              ('Hausanschluss zu klein', EvccAttrappe(), _AnlageAttrappe(netz_max_kw=5.0), 'uebersprungen')):
+        r, st_ = test(f, anl)
+        chk('T2 %s: bestanden ohne Laden (%s; %s)' % (text, r['laden'], arten(f)), r['ok'] is True and r['laden'].startswith(erw) and arten(f) == ['POST hold', 'DELETE'])
+    for text, f in (('fremder Modus', EvccAttrappe()), ('Optimierer', EvccAttrappe(optimizer=True)), ('Netzladegrenze', EvccAttrappe(netzgrenze=0.2)),
+                    ('nicht steuerbar', EvccAttrappe(steuerbar=False)), ('evcc weg', EvccAttrappe(weg=True))):
+        if text == 'fremder Modus':
+            f.http('POST', 'http://x:1/api/batterymode/charge', 1)
+        n = len(f.schreibt())
+        r, st_ = test(f, bericht=bd)
+        chk('T3 %s: kein Test, nichts gesendet, kein Bericht (%s)' % (text, r['grund']), r['ok'] is False and len(f.schreibt()) == n and r['bericht'] is None)
+    f = EvccAttrappe()
+    f.batterie_tot = True
+    r, st_ = test(f, bericht=bd)
+    chk('T4 der Akku folgt nicht: gescheitert, zurueckgenommen (%s; %s)' % (r['grund'], arten(f)), r['ok'] is False and arten(f)[-1] == 'DELETE' and 'POST charge' not in arten(f)
+        and rahmen.json_lesen(r['bericht'])[0]['ergebnis'] == 'gescheitert' and 'fehler' in st_)
+    f = EvccAttrappe(post_code=409)
+    r, st_ = test(f)
+    chk('T4 evcc lehnt ab: gescheitert, DELETE (%s)' % r['grund'], r['ok'] is False and arten(f)[-1] == 'DELETE')
+    f = EvccAttrappe(interval=30)
+    f.http('POST', 'http://x:1/api/batterymode/hold', 1)
+    f.bis_ablauf()
+    r, st_ = test(f)
+    chk('T4 Start gleich nach einem Ablauf: erst loeschen, der Modus traegt eine Frist (%s)' % arten(f, 1), r['ok'] is True and not f.tot and arten(f, 1)[:2] == ['DELETE', 'POST hold'])
+    # T6 Not-Aus: vor dem Test nichts, mittendrin sofort zurueck
+    f = EvccAttrappe()
+    r, st_ = test(f, home=na_heim)
+    chk('T6 Not-Aus: kein Modus gesendet (%s; %s)' % (r['grund'], arten(f)), r['ok'] is False and 'Not-Aus' in r['grund'] and not [x for x in arten(f) if x.startswith('POST')])
+    f, nh = EvccAttrappe(interval=30), tempfile.mkdtemp(dir=tmp)
+    os.makedirs(os.path.join(nh, 'motor'))
+    t0_ = f.uhr()
+
+    def aus_bei(x):
+        f.schlaf(x)
+        if f.uhr() - t0_ > 5:
+            rahmen.atomar(os.path.join(nh, 'motor', 'not_aus.json'), {'fassung': rahmen.NOT_AUS_FASSUNG, 'seit': rahmen.iso(rahmen.jetzt()), 'von': 'T'})
+    r = akku_stellweg_test('http://127.0.0.1:7070', True, http=f.http, schlaf=aus_bei, mono=f.uhr, uhr=f.uhr, anlage_mod=_AnlageAttrappe(), ha=_HaAttrappe(), home=nh)
+    chk('T6 Not-Aus waehrend des Tests: kein Laden mehr, zurueckgenommen (%s; %s)' % (r['grund'], arten(f)), r['ok'] is False and 'POST charge' not in arten(f) and arten(f)[-1] == 'DELETE')
+    # T7 der erste Test sperrt den Lauf je Minute: der haelt ihn nicht fuer eine Hand
+    f, g, o, s = netz()
+    g.ablage = os.path.join(o, 'akku')
+    os.unlink(os.path.join(g.ablage, rahmen.MARKER))
+    sch_, rechte = [], []
+
+    def neben(x):
+        if f.ext in ('hold', 'charge'):
+            sch_.append(rahmen.lauf('akku', g, False, s, _schutzregeln(g), o, os.path.join(tmp, 'absicht.json'), t + rahmen._dt.timedelta(seconds=f.uhr() - 1000.0))['status'])
+            rechte.append(os.stat(os.path.join(g.ablage, 'test.json')).st_mode & 0o777)
+        f.schlaf(x)
+    r = akku_stellweg_test('http://127.0.0.1:7070', True, http=f.http, schlaf=neben, mono=f.uhr, uhr=f.uhr, anlage_mod=_AnlageAttrappe(), ha=_HaAttrappe(), sperre_ordner=g.ablage,
+                           stellweg='akku', erneuern=False)
+    chk('T7 erster Test: ohne Wartezeit, der Nebenlauf sieht TEST statt Hand (%s)' % sorted(set(sch_)), r['ok'] is True and sch_ and all('TEST:' in x for x in sch_)
+        and not (rahmen.json_lesen(os.path.join(g.ablage, 'zustand.json'))[0] or {}).get('hand_seit') and not os.path.exists(os.path.join(g.ablage, 'test.json')))
+    chk('T7 test.json ist fuer den Nutzer der Kette lesbar', set(rechte) == {0o644})
+    # erneuern: der scharfe Treiber pausiert, sein Modus verfaellt, der Test laeuft, test.json ist danach weg
+    absicht('halten', {'entladen_max_w': 0})
+    f, g, o, s = netz()
+    g.ablage = os.path.join(o, 'akku')
+    lf(g, o, s)
+    n, pausen = len(f.schreibt()), []
+
+    def schlaf(x):
+        if x >= ERNEUERN_WARTE_S:
+            pausen.append(lf(g, o, s)['status'])
+        f.schlaf(x)
+    a_, st_ = _anzeige_probe()
+    r = akku_stellweg_test('http://127.0.0.1:7070', True, http=f.http, schlaf=schlaf, mono=f.uhr, uhr=f.uhr, zeige=a_, anlage_mod=_AnlageAttrappe(), ha=_HaAttrappe(),
+                           sperre_ordner=g.ablage, stellweg='akku')
+    chk('T5 erneuern: Treiber pausiert (%s), Test %s, %s' % (pausen, r['grund'], arten(f, n)), r['ok'] is True and arten(f, n) == ['DELETE', 'POST hold', 'POST charge', 'DELETE']
+        and len(pausen) == 1 and 'TEST:' in pausen[0] and not os.path.exists(os.path.join(g.ablage, 'test.json')))
+    e = lf(g, o, s)
+    chk('T5 danach stellt der Treiber wieder, keine Hand (%s)' % e['status'], e['status'].startswith('OK: halten') and f.ext == 'hold')
+
+
 def selbsttest():
     ok, fehl = [0], []
 
@@ -3595,9 +4354,12 @@ def selbsttest():
             arten(f1b, n) == ['DELETE', 'POST hold'] and f1b.schreibt()[n + 1][0] >= 1003.0)
         chk('Zuruecklesen: batteryMode hold und Wirkungsprobe', any('batteryMode hold nach' in m for m in e['meldungen'])
             and any('Wirkungsprobe' in m for m in e['meldungen']) and f.bm == 'hold')
-        chk('Faehigkeiten: Leistungsgrenze und Ladeziel nicht verfuegbar, auto_* nur Auskunft', 'Leistungsgrenze' in e['faehigkeiten']['nicht_verfuegbar']
-            and 'Ladeziel' in e['faehigkeiten']['nicht_verfuegbar'] and e['faehigkeiten']['woerter'] == ['frei', 'halten']
-            and 'auto_budget_kwh' in e['faehigkeiten']['auskunft'] and e['faehigkeiten']['zusaetze'] == ['entladen_max_w'])
+        chk('Faehigkeiten: laden, weil evcc charge nennt; Leistungsgrenze nicht verfuegbar, auto_* nur Auskunft', 'Leistungsgrenze' in e['faehigkeiten']['nicht_verfuegbar']
+            and e['faehigkeiten']['woerter'] == ['frei', 'halten', 'laden']
+            and 'auto_budget_kwh' in e['faehigkeiten']['auskunft'] and e['faehigkeiten']['zusaetze'] == ['entladen_max_w', 'ladeleistung_w', 'laden_bis_pct'])
+        fk, gk, ok_, sk = neu(modes=('normal', 'hold'))
+        e = lauf(gk, ok_, sk)
+        chk('Faehigkeiten: ohne charge kein laden', e['faehigkeiten']['woerter'] == ['frei', 'halten'] and e['faehigkeiten']['zusaetze'] == ['entladen_max_w'])
         # E2 / E3 nichts, dann Erneuern direkt
         f.schlaf(10)
         e = lauf(g, o, s)
@@ -4263,7 +5025,7 @@ def selbsttest():
             chk('S6 Schleife mit den Schutzregeln des Katalogs, 70 s: in JEDEM Lauf halten aus der Absicht, nie Normalzustand (%d Laeufe; %s)' % (
                 len(quellen), arten(f)), 'OK: halten geschrieben (Absicht)' in aus_[0] and len(quellen) >= 10 and set(quellen) == {'Absicht'}
                 and arten(f) == ['DELETE', 'POST hold', 'POST hold', 'POST hold', 'DELETE'] and not any('Normalzustand' in x or 'Schutz' in x for x in aus_))
-            chk('S6 SCHUTZ_IMPL kennt genau diese', sorted(SCHUTZ_IMPL) == sorted(x['name'] for x in vier))
+            chk('S6 schutz() kennt genau diese', sorted(neu()[1].schutz()) == sorted(x['name'] for x in vier))
             f, g, o, s = neu()
             s['schutz'] = vier + [{'name': 'neue_regel', 'text': 'x'}]
             quellen = []
@@ -4271,9 +5033,8 @@ def selbsttest():
             chk('S6 unbekannte Schutzregel: in jedem Lauf Normalzustand, gemeldet (%s; %d Laeufe)' % (aus_[0][26:90], len(quellen)),
                 'Normalzustand (Schutz neue_regel)' in aus_[0] and 'POST hold' not in arten(f) and len(quellen) >= 6
                 and set(quellen) == {'Normalzustand (Schutz neue_regel)'})
-            chk('S6 Netzlade-Regel greift, wenn doch Laden verlangt waere', _schutz_kein_netzladen({'wort': 'laden', 'zusatz': {}}, None)[0] is True
-                and _schutz_kein_netzladen({'wort': 'halten', 'zusatz': {'ladeleistung_w': 100}}, None)[0] is True
-                and _schutz_kein_netzladen({'wort': 'halten', 'zusatz': {'entladen_max_w': 0}}, None)[0] is False and _schutz_totmann({}, None)[0] is False)
+            _selbsttest_akku_laden(chk, tmp, t, absicht, geraet, neu, lauf, arten, vier)
+            absicht('halten', HA)
             # S7 --wer-stellt je Lauf neu: Steller wechselt auf niemand -> nicht mehr stellen; Datei kaputt -> FEHLER mit Grund
             for text, inhalt, muster in (('niemand', 'niemand', ' EMPFEHLUNG: Steller niemand'), ('unlesbar', None, ' FEHLER: wer stellt')):
                 f, g, o, s = neu()

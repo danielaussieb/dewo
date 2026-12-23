@@ -307,6 +307,22 @@ def _plan(e, W, jetzt):
     return va, _va, _vf, _nab, _nx
 
 
+def _soc(e, W):
+    """AKKU_BLIND_V1 (Paket 46): der Ladestand in 0..100 %, sonst None -- wie der Verteiler ihn liest (255 % ist keiner)"""
+    x = zahl(states(W, e.get('soc')), None)
+    return x if x is not None and 0.0 <= x <= 100.0 else None
+
+
+def _akku_blind(e, W, va, _vf):
+    """AKKU_BLIND_V1: der Ladestand dieses Akkus fehlt, und der frische Plan weiss es und rechnet ohne ihn (nur ein anderer Akku blind: die Regel wie immer)"""
+    return bool(_vf and va.get('akku_blind')) and _soc(e, W) is None
+
+
+def _netz_unlesbar(e, W, jetzt):
+    _nz = _zustand(W, e.get('netz_w'))
+    return (_nz is None or (jetzt - _w_ts(_nz.get('last_updated') or _nz.get('last_changed'))) > NETZ_FRISCH_S) or states(W, e.get('netz_w')) in UNLESBAR
+
+
 def _netz(e, w, W, jetzt, va, _vf, _nx):
     _hab = zahl(state_attr(W, e.get('holz_aus_bis'), 'timestamp'), 0)
     _uab = zahl(state_attr(W, e.get('urlaub_bis'), 'timestamp'), 0)
@@ -338,10 +354,10 @@ def start_bedingung(e, w, W, t, vorher_an):
     deadband = _wv(w, 'start_deadband')
     laeuft = is_state(W, e.get('kontakt'), 'on') or bool(vorher_an)
     eff_limit = (limit - deadband) if laeuft else limit
-    soc = zahl(states(W, e.get('soc')), 0)
+    _s = _soc(e, W); soc = 0 if _s is None else _s   # 0.0 bleibt 0.0, wie in der Vorlage
     res = zahl(states(W, e.get('floor')), FLOOR_LEER)
     _kap = _wv(w, 'kap')
-    _akku_ok = _kap is not None and (soc - res) * _kap / 100 >= AKKU_START_KWH
+    _akku_ok = _kap is not None and _s is not None and (soc - res) * _kap / 100 >= AKKU_START_KWH   # ohne Ladestand traegt kein Akku den Start
     _hab, _uab, _uba, _jetzt, _netz_ok = _netz(e, w, W, jetzt, va, _vf, _nx)
     standard = (_fr == 'an') and (ueber > eff_limit or _akku_ok or _netz_ok)
     _isg = zahl(states(W, e.get('isg_unten')), None)
@@ -349,6 +365,7 @@ def start_bedingung(e, w, W, t, vorher_an):
     _isg_ok = _isg is not None and _isg <= (_schr if _schr is not None else _wv(w, 'puffer_ziel_temp') - ZIEL_OHNE_PLAN_K)
     _halt = is_state(W, e.get('angehalten'), 'on')
     erg = aktiv and not block and _isg_ok and not _halt and (standard if _vf else export > hart)
+    if _akku_blind(e, W, va, _vf) and _netz_unlesbar(e, W, jetzt): erg = False   # AKKU_BLIND_V1: sonst startete sie nach Plan und stop_bedingung hielte sie gleich wieder an (Takten)
     teile = {'aktiv': aktiv, 'block': block, 'export': export, 'hart': hart, 'glatt': glatt, 'ohm': ohm, 'ueber': ueber, '_va': _va,
              '_vf': _vf, '_nab': _nab, '_nx': _nx, '_fr': _fr, '_vs': _vs, 'limit': limit, 'deadband': deadband, 'laeuft': laeuft,
              'eff_limit': eff_limit, 'soc': soc, 'res': res, '_kap': _kap, '_akku_ok': _akku_ok, '_hab': _hab, '_uab': _uab,
@@ -364,7 +381,7 @@ def stop_bedingung(e, w, W, t):
     netz = zahl(states(W, e.get('netz_w')), 0)
     lad = zahl(states(W, e.get('lade_w')), 0)
     entlad = zahl(states(W, e.get('entlade_w')), 0)
-    soc = zahl(states(W, e.get('soc')), 0)
+    soc = _soc(e, W); soc = 0 if soc is None else soc   # 0.0 bleibt 0.0, wie in der Vorlage
     res = zahl(states(W, e.get('floor')), FLOOR_LEER)
     ohm = zahl(states(W, e.get('ohm')), 0)
     bezug_echt = netz - lad - ohm
@@ -394,12 +411,9 @@ def stop_bedingung(e, w, W, t):
         and (((_w_ts(_vd.get('last_changed')) - _w_ts(_s4.get('last_changed'))) >= FLANKE_S and _sz)
              or (jetzt - _w_ts(_vd.get('last_changed')) >= PEGEL_S and jetzt - _w_ts(_s4.get('last_changed')) >= PEGEL_S))
     stop_ziel = sg4 and ((_rls is not None and rl is not None and rl >= _rls) or satt)
-    _nz = _zustand(W, e.get('netz_w'))
-    blind = (_nz is None or (jetzt - _w_ts(_nz.get('last_updated') or _nz.get('last_changed'))) > NETZ_FRISCH_S) \
-        or states(W, e.get('netz_w')) in UNLESBAR \
-        or states(W, e.get('lade_w')) in UNLESBAR \
-        or states(W, e.get('entlade_w')) in UNLESBAR \
-        or states(W, e.get('soc')) in UNLESBAR
+    _ab = _akku_blind(e, W, va, _vf)
+    blind = _netz_unlesbar(e, W, jetzt) or not _ab and (_soc(e, W) is None or any(states(W, e.get(k_)) in UNLESBAR for k_ in ('lade_w', 'entlade_w')))
+    if _ab and _netz_ok: stop_soc = False   # AKKU_BLIND_V1: ein Lauf, dem der Plan Netzstrom erlaubt, endet nicht am unbekannten Ladestand
     _halt = is_state(W, e.get('angehalten'), 'on')
     erg = stop_netz or stop_soc or stop_plan or stop_akku or stop_ziel or blind or _halt
     teile = {'netz': netz, 'lad': lad, 'entlad': entlad, 'soc': soc, 'res': res, 'ohm': ohm, 'bezug_echt': bezug_echt,
@@ -407,6 +421,7 @@ def stop_bedingung(e, w, W, t):
              '_plan_an': _plan_an, '_hab': _hab, '_uab': _uab, '_uba': _uba, '_jetzt': _jetzt, '_netz_ok': _netz_ok,
              'stop_plan': stop_plan, '_sa': _sa, 'stop_akku': stop_akku, 'sg4': sg4, '_rls': _rls, 'rl': rl, '_sz': _sz,
              'satt': satt, 'stop_ziel': stop_ziel, 'blind': blind, '_halt': _halt}
+    if _ab: teile['akku_blind'] = True   # AKKU_BLIND_V1 (Leser: treiber_geraet.py, Akku hart)
     return bool(erg), teile
 
 
@@ -579,6 +594,24 @@ def _selbsttest(M, laut=True):
     fall(st, False, 'S54 wp_freigabe aus', plan(wp_freigabe='aus'), vorher_an=False)
     fall(st, True, 'S55 Zeiten als Epoche in W', {'kontakt': {'last_changed': t - 60, 'last_updated': t - 60}}, vorher_an=False)
 
+    # AKKU_BLIND_V1: der Plan rechnet ohne den Hausakku, dessen Ladestand fehlt -- sie laeuft nach Plan, ohne zu takten
+    B_ = plan(akku_blind='Der Ladestand des Hausakkus fehlt'); tot_ = {'soc': 'unavailable'}
+    fall(st, True, 'B1 Start nach Plan ohne Ladestand', dict(B_, **tot_), vorher_an=False)
+    fall(sp, False, 'B2 kein Stopp ohne Ladestand, wenn der Plan es weiss', dict(B_, **tot_))
+    fall(sp, True, 'B3 ohne das Wort des Plans wie bisher: Stopp', dict(tot_))
+    fall(sp, False, 'B4 auch ohne Akkuleistung kein Stopp', dict(B_, lade_w='unavailable', entlade_w='unavailable', **tot_))
+    fall(st, False, 'B5 Netzzaehler tot: kein Start', dict(B_, netz_w='unavailable', **tot_), vorher_an=False)
+    fall(st, False, 'B6 ohne Ladestand traegt kein Akku den Start (unsinnige Kapazitaet)', {'ueber_glatt': '0', 'soc': 'nan'}, {'kap': float('inf')}, vorher_an=False)
+    fall(st, False, 'B7 ohne Ladestand traegt kein Akku den Start (unsinnige Untergrenze)', {'ueber_glatt': '0', 'soc': 'unavailable', 'floor': '-30'}, {'kap': 10.0}, vorher_an=False)
+    fall(sp, True, 'B6 Netzzaehler tot: Stopp', dict(B_, netz_w='unavailable', **tot_))
+    fall(sp, True, 'B7 der Akku entlaedt fuer sie: Stopp', dict(B_, entlade_w='1500', **tot_))
+    fall(sp, False, 'B8 im Lauf mit erlaubtem Netzstrom kein Stopp am unbekannten Ladestand', dict(plan(akku_blind='x', wp_freigabe_netz='ja'), entlade_w='1500', netz_w='500', holz_aus_bis={'attributes': {'timestamp': t + 3600}}, **tot_))
+
+    fall(st, False, 'B9 255 % ist kein Ladestand: kein Start auf Akkustrom', dict(B_, soc='255', ueber_glatt='0'), vorher_an=False)
+    fall(sp, False, 'B10 255 %: der Plan weiss es, kein Stopp', dict(B_, soc='255'))
+    tl = fall(sp, False, 'B11 nur ein anderer Akku ist blind: die Regel wie immer', dict(B_))
+    ok(tl is not None and 'akku_blind' not in tl, 'B11 Teile')
+
     # --- Stopp ---
     tl = fall(sp, False, 'T1 Basis')
     ok(tl is not None and tl['_plan_an'] is True and tl['blind'] is False and tl['_gw'] == 0.0, 'T1 Teile %r' % (tl,))
@@ -682,6 +715,12 @@ def _selbsttest(M, laut=True):
 _WEG = object()
 
 MUTANTEN = [
+    ("va.get('akku_blind')) and _soc(e, W) is None", "va.get('akku_blind'))"),
+    ("0.0 <= x <= 100.0 else None", "x == x else None"),
+    ("_kap is not None and _s is not None and", "_kap is not None and"),
+    ("return bool(_vf and va.get('akku_blind')) and", "return False and"),
+    ("    if _akku_blind(e, W, va, _vf) and _netz_unlesbar(e, W, jetzt): erg = False", "    if False: erg = False"),
+    ("    if _ab and _netz_ok: stop_soc = False", "    if False: stop_soc = False"),
     ("_va <= PLAN_FRISCH_MIN", "_va < PLAN_FRISCH_MIN"),
     ("(standard if _vf else export > hart)", "(standard if _vf else export >= hart)"),
     ("* _kap / 100 >= AKKU_START_KWH", "* _kap / 100 > AKKU_START_KWH"),

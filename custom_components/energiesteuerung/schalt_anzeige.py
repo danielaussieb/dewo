@@ -139,7 +139,7 @@ def text_ergebnis(e, jetzt, danach=''):
         gilt = 'Der letzte bestandene Test gilt noch bis %s.' % bis.astimezone(jetzt.tzinfo).strftime('%d.%m.%Y')
     if gilt and _d(e).get('selbst') is True:
         gilt += ' Die App erneuert ihn rechtzeitig selbst.'
-    return '\n\n'.join(x for x in ('\n'.join(y for y in (kopf, 'Grund: %s' % g if g else '') if y), tafel(e), gilt, EINZELHEITEN if w in ('bestanden', 'fehl') else '', danach) if x)
+    return '\n\n'.join(x for x in ('\n'.join(y for y in (kopf, 'Grund: %s' % g if g else '') if y), tafel(e), gilt, EINZELHEITEN if w in ('bestanden', 'fehl') and schritte(e) else '', danach) if x)
 
 
 def label(e, jetzt):

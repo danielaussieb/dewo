@@ -394,7 +394,7 @@ async def _haus(hass):
 
 
 async def uebersicht(hass, nutzer, eintrag, sprache):
-    from . import geraet_flow as _gf, gesicht as _g, optionen as _op
+    from . import geraet_flow as _gf, gesicht as _g, optionen as _op, programm as _prog
     k = hass.data[DOMAIN][eintrag]
     await k.async_refresh()
     st = await _op.standort_holen(hass)
@@ -405,7 +405,10 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         return {'state': z.state, 'attributes': dict(z.attributes)} if z is not None else None
     G = []
     for x in _op.geraete_liste(k.data, st if st.get('ok') else {}):
-        G.append({'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'aus',
+        sch = (x.get('block') or {}).get('schalten')
+        K = (sch.get('kontakte') or [None])[0] if isinstance(sch, dict) and sch.get('art') == 'fernstart' else None
+        G.append({'fehlt': _op.es_fehlt(k.data, x, isinstance(K, dict) and _prog.fehlt(sch, _prog.teile(hass, K.get('entity')))),   # ES_FEHLT_V1
+                  'id': x['stellweg'], 'ding': x['stellweg'][5:] if x['stellweg'].startswith('ding_') else None, 'name': x['name'], 'stand': _op.geraet_label(x)[len(x['name']) + 3:], 'art': 'messen' if x.get('gemessen') else 'an' if x['scharf'] else 'aus',
                   'test': x.get('test'), 'gelernt': L.get(x['name']), 'satz': _gf.satz_text(x['block'], lies) if isinstance(x.get('block'), dict) else None, 'kurz': _gf.kurz(x['block'], lies) if isinstance(x.get('block'), dict) else []})
     mehr, wartet = [], False
     for m in UEBER_MENUE:
@@ -415,6 +418,8 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         if j['art'] == 'menu' and j['schritt'] == m:
             wartet = wartet or m == 'init' and bool(j['wahl']) and j['wahl'][0]['id'] == 'uebernehmen'   # vorn steht er nur, wenn der Entwurf noch wartet (optionen.py init)
             mehr += [{'pfad': ([] if m == 'init' else [{'next_step_id': m}]) + [{'next_step_id': w['id']}], 'id': w['id'], 'text': w['text']} for w in j['wahl'] if w['id'] not in EIGENE_STELLE]
+    if _op.ES_FEHLT and any(g['art'] == 'an' for g in G) and _op.MELDER_SCHLUESSEL not in hass.config_entries.async_get_entry(eintrag).options:   # nie gefragt; wer ohne Handy gespeichert hat, wollte es so
+        mehr = [dict(m, fehlt=True) if m['id'] == 'meldungen' else m for m in mehr]
     try:
         haus, fehler = await _haus(hass), None
     except Exception:   # noqa: BLE001 -- die Geraete und alles andere bleiben erreichbar
@@ -425,7 +430,8 @@ async def uebersicht(hass, nutzer, eintrag, sprache):
         da = {x['platz'] for x in haus}
         KAT = await hass.async_add_executor_job(_op.katalog_lesen) or {}
         aus = set() if da & {'pv', 'pv_zusatzakku'} else {'anlage_prognose'}
-        if KAT and not _kern.schalt_teile(KAT, da, {z.entity_id: 1 for z in hass.states.async_all()}):
+        stl = (await _op.standort_holen(hass)).get('steller') or {}
+        if KAT and not _kern.schalt_teile(KAT, da, {z.entity_id: {'state': z.state, 'attributes': dict(z.attributes)} for z in hass.states.async_all()}, stl):
             aus.add('anlage_schalten')
         if 'anlage_prognose' in aus and 'pv' not in da and not hass.config_entries.async_get_entry(eintrag).options.get('ohmpilot'):   # er nimmt nur Ueberschuss
             aus.add('ohmpilot')

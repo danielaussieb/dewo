@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.47.0
+
+- Darf der Hausakku aus dem Netz laden, kauft er in der g&uuml;nstigsten Stunde nach und versorgt davor das Haus, statt teuren Strom zu kaufen und seinen eigenen aufzuheben. Der Plan &uuml;bernimmt das nur, wenn der ganze Plan dadurch g&uuml;nstiger wird.
+- Die App meldet, wenn sie die W&auml;rmepumpe zu lange angehalten hat und dem Haus W&auml;rme fehlt. Das gilt f&uuml;r W&auml;rmepumpen, die direkt &uuml;ber Home Assistant gesteuert werden und den Pufferspeicher heizen.
+- Der Hausakku l&auml;dt jetzt, sobald die Sonne reicht, statt sich das Laden bis zum Abend einzuteilen. Bei einer Einspeisegrenze oder negativen Preisen h&auml;lt er weiter Platz f&uuml;r die Mittagssonne.
+- Hausakku &uuml;ber evcc: Die App h&auml;lt ihn dort jetzt wirklich vor dem Entladen zur&uuml;ck und kann ihn aus dem Netz laden, sofern evcc das bei deinem Akku kann.
+- Holz: Eine angesagte Zeit springt nicht mehr hin und her. Braucht es das Holz fr&uuml;her, sagt es die App sofort. Braucht es das Holz sp&auml;ter, bleibt die Zeit, bis das sicher ist.
+- Auto und Hausakku: L&auml;dt das Auto, rechnet der Plan den Strom mit, den es dabei aus dem Hausakku zieht. H&auml;lt evcc den Akku beim Laden selbst zur&uuml;ck, wei&szlig; der Plan das noch nicht.
+- Laden aus dem Netz plant die App nur noch, wenn sie es an diesem Haus auch ausl&ouml;sen kann.
+- Elektrische Heizk&ouml;rper mit einem gew&ouml;hnlichen Temperaturf&uuml;hler schaltet die App jetzt ein. Melden sich alle F&uuml;hler l&auml;nger als drei Stunden nicht, sagt sie es.
+- Ist ein Haushaltsger&auml;t startbereit, l&auml;sst sich aber nicht aus der Ferne starten, steht das jetzt dort, auch im Schalt-Test. Bisher hie&szlig; es nur &bdquo;Nicht angemeldet&ldquo;.
+- &Auml;nderst du an einem Ger&auml;t nur die Zeiten &bdquo;fertig bis&ldquo;, gilt der bestandene Schalt-Test weiter, auch bei mehreren Zeiten am Tag.
+- Maschinenpflege und Salz nachf&uuml;llen startet die App bei Geschirrsp&uuml;lern grunds&auml;tzlich nicht.
+- Nachtspeicher rechnen beim Vorheizen genauer.
+- Ein Ger&auml;t, das schon ein anderer Teil der App stellt, f&auml;llt beim Einrichten auf statt erst beim Schalten.
+- Kein MQTT-Broker n&ouml;tig: Die App plant jetzt auch ohne ihn.
+- Solange kein Plan da ist, sagt die Seite meist in einem Satz, warum und was zu tun ist.
+- Seite Strom + W&auml;rme: Bestandene Schalt-Tests stehen mit ihrem Datum da, auch &auml;ltere. Die geplanten Zeiten des Zusatzakkus stimmen. Doppelte Zahlen sind weg, und mehrere S&auml;tze sind klarer.
+- Einfacher Start: Der Schalter pruefstandort ist vor der Einrichtung nicht mehr n&ouml;tig.
+- Meldet der Hausakku keinen Ladestand, plant die App ohne ihn weiter und sagt es auf der Seite. Vorher gab es so lange keinen Plan.
+- &bdquo;W&auml;rmepumpe anhalten&ldquo; h&auml;lt sie jetzt wirklich an, wo die App das kann. Sonst steht dort statt des Knopfs, warum es nicht geht.
+- Will der Plan den Hausakku g&uuml;nstig aus dem Netz laden und er l&auml;dt nicht, meldet die App es und sagt, woran es liegt.
+- Der Systemcheck bleibt gr&uuml;n, wenn an deiner Anlage nichts fehlt. Bisher stand er an vielen H&auml;usern ohne Grund auf Gelb.
+- Steht ein Messwert still, obwohl er sich l&auml;ngst h&auml;tte &auml;ndern m&uuml;ssen, sagt es der Systemcheck. Auch ein unm&ouml;glicher Ladestand des Hausakkus wird gemeldet.
+- Folgt die W&auml;rmepumpe oder der Hausakku &uuml;ber evcc dem Plan nicht, sagt es der Systemcheck nach wenigen Minuten.
+- Die Liste &bdquo;Was die App geregelt hat&ldquo; nennt das Ger&auml;t, das wirklich gestellt hat.
+- Benutzer hei&szlig;en im heruntergeladenen Protokoll &bdquo;Nutzer 1&ldquo;, und der Standort steht nur noch auf rund 10 km genau.
+- Die Stromkosten je Monat rechnet die App selbst zusammen (Integration 1.44.0).
+
 ## 0.46.0
 
 - Nach dem ersten Einrichten startet die App wieder. Bisher ging sie nach dem Neustart sofort aus, wenn sie im Haus nicht jedes Ger&auml;t stellt.

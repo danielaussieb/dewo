@@ -112,9 +112,9 @@ def gruende(E, out):
     _nu = E.get('dinge_null') or (); _wwd = out.get('ww') or {}
     if E.get('direkt'): g['wp'] = 'heizt das Haus direkt, nach ihrer eigenen Regelung'
     elif 'waermepumpe' in _nu: g['wp'] = 'keine W\u00e4rmepumpe'
-    if 'hausakku' in _nu: g['akku'] = 'kein Akku'
+    if 'hausakku' in _nu: g['akku'] = 'kein Akku' if not E.get('akku_blind') else AKKU_BLIND_KURZ   # AKKU_BLIND_V1
     if ('heizstab' in _nu and not E.get('ww_ersatz')) or E.get('ww_geschaetzt'):
-        g['warmwasser'] = ('' if not E.get('ww_geschaetzt') else 'aus dem Puffer gesch\u00e4tzt: ') + ('kein Warmwasser im Plan' if not _wwd else 'warm genug bis zum Ende des Plans' if _wwd.get('unter') is None else 'reicht bis %s (unter %.0f \u00b0C)' % (_wwd['unter'].strftime('%d.%m. %H:%M'), _wwd['min_c']))
+        g['warmwasser'] = ('' if not E.get('ww_geschaetzt') else 'aus dem Puffer gesch\u00e4tzt: ') + ('kein Warmwasser im Plan' if not _wwd else 'warm genug bis zum Ende des Plans' if _wwd.get('unter') is None else 'reicht etwa bis %s (unter %.0f \u00b0C)' % (_wwd['unter'].strftime('%d.%m. %H:%M'), _wwd['min_c']))
     if _wwd.get('lau'): g['warmwasser'] = lau_text(_wwd['lau'])   # WW_LAU_V1
     if 'holzkessel' in _nu: g['holz'] = 'kein Holzkessel' if not out['holz_ab'] or 'puffer' in _nu else 'kein Holzkessel \u2013 ab %s fehlt W\u00e4rme' % out['holz_ab'].strftime('%d.%m. %H:%M')
     if 'puffer' in _nu and exp48 > 0.05: g['export'] = '%.1f kWh geplant \u2013 PV-\u00dcberschuss' % exp48
@@ -420,6 +420,9 @@ def z4_deckel(E, jetzt, outdir, schreiben):
         a.update({'deckel_wunsch': wunsch, 'deckel_ist': ist, 'deckel_kennlinie': {str(s): k[s] for s in Z4_STUFEN},
                   'deckel_holz': {str(s): hz[s] for s in Z4_STUFEN},   # V56 Z4_HOLZ_V1
                   'deckel_grund': grund if 'hausakku' not in (E.get('dinge_null') or ()) else 'kein Akku', 'deckel_morgen': mg})   # GRUND_OHNE_GERAET_V1 (V156)
+        if akku_nicht_stellen(E):   # AKKU_BLIND_V1: ohne Ladestand rechnet niemand ein Ladeziel aus -- es bleibt, wie es ist; auch keine Zeile in z4_deckel.csv
+            ist = int(round(E['deckel_blind'])) if E.get('deckel_blind') is not None else None; schreiben = False
+            a.update({'deckel_wunsch': ist, 'deckel_ist': ist, 'deckel_kennlinie': None, 'deckel_grund': 'Ladestand fehlt: das Ladeziel bleibt'})
         a['deckel_pv'] = {'faktor': round(fz, 3), 'quelle': fz_t}   # PV_FAKTOR_V1: woher der Faktor der vorsichtigen PV kommt
         if schreiben:
             pf = os.path.join(outdir, 'z4_deckel.csv')
@@ -428,6 +431,7 @@ def z4_deckel(E, jetzt, outdir, schreiben):
                 w = csv.writer(fh)
                 if neu: w.writerow(Z4_KOPF)
                 w.writerow([iso(jetzt), ist, wunsch] + [k[s] for s in Z4_STUFEN])
+        if akku_nicht_stellen(E): return a, 'Deckel bleibt %s (%s)' % ('--' if ist is None else ist, AKKU_BLIND_KURZ)   # AKKU_BLIND_V1
         return a, 'Deckel Wunsch %d / ist %d%s' % (wunsch, ist, '' if wunsch == ist else ' -- ABWEICHUNG')
     except Exception as e:
         a['z4_status'] = ('FEHLER: %s' % e)[:200]
@@ -1886,7 +1890,7 @@ def auto_ladung_evcc(ha, roh=None):
             roh.append(j_)
         return auto_ladung_lesen(j_)
     except Exception as e:
-        return {'status': ('RUECKFALL: evcc nicht lesbar (%s) -- nur das laufende Viertel' % e)[:160], 'angesteckt': False, 'rest_kwh': 0.0}
+        return {'status': ('RUECKFALL: evcc nicht lesbar (%s) -- nur das laufende Viertel' % (e if isinstance(e, RuntimeError) else 'keine Verbindung' if 'Connect' in type(e).__name__ else 'keine Antwort' if 'Timeout' in type(e).__name__ else 'unlesbare Antwort'))[:160], 'angesteckt': False, 'rest_kwh': 0.0}
 
 
 def auto_ladung_text(E, out, jetzt):
@@ -1952,7 +1956,7 @@ def z5_auto(E, out, jetzt, au):
         d.update({'aus_pv_kw': round(s_[0] / DT_H, 2), 'aus_akku_kw': round(s_[1] / DT_H, 2), 'aus_netz_kw': round(s_[2] / DT_H, 2)})
         txt = 'l\u00e4dt %s kW (Modus %s) \u00b7 jetzt aus PV-\u00dcberschuss %s, Akku %s, Netz %s kW' % (
             _k(au['kw']), modus, _k(d['aus_pv_kw']), _k(d['aus_akku_kw']), _k(d['aus_netz_kw']))
-        txt += (' \u00b7 der Akku darf f\u00fcrs Auto noch %s kWh geben' % _k(frei)) if frei is not None else ' \u00b7 Akku-Anteil unbekannt (Freigabe fuers Auto)'
+        txt += '' if auto_am_akku(E) else (' \u00b7 der Akku darf f\u00fcrs Auto noch %s kWh geben' % _k(frei)) if frei is not None else ' \u00b7 Akku-Anteil unbekannt (Freigabe fuers Auto)'
         return d, txt
     teile = []
     if pvf:
@@ -2152,7 +2156,7 @@ def z5_delta2(out, jetzt, d2, belegt=None, liefert=None, spitze=True, hausspeich
         auftrag, txt = 'storage', 'speichert: %s kWh frei, bis zum Netz-Viertel bleibt keine volle Leistungsstufe' % _k(frei, 2)
     else:
         auftrag = 'storage'
-        txt = 'speichert f\u00fcr %s (%s ct) \u00b7 %s kWh frei' % (ger_zeit(q[zug[0]], jetzt), _k(pr[zug[0]]), _k(frei, 2))
+        txt = 'speichert f\u00fcr %s (%s ct) \u00b7 %s kWh frei' % (ger_zeit(q[min(zug)], jetzt), _k(pr[min(zug)]), _k(frei, 2))
         if sb_ is not None:   # V67 D2_STANDBY_V1: Ruheverlust bis zum letzten Liefer-Viertel
             _sbz = d2_standby_kwh(d2['soc'], (max(zug) + 0.5) * DT_H, K)
             if _sbz >= 0.005:
@@ -2223,7 +2227,7 @@ def d2_ladegrenze(R, q, jetzt):
     netz = sum(netz_haus(R, i) for i in range(i_pv, bis))
     if netz >= Z5_D2_BEDARF_KWH:
         i_n = next(i for i in range(i_pv, bis) if netz_haus(R, i) > 1e-6)
-        return Z5_D2_VOLL_PCT, netz, 'l\u00e4dt bis %d %% (Netz %s kWh ab %s)' % (Z5_D2_VOLL_PCT, _k(netz, 1), ger_zeit(q[i_n], jetzt))
+        return Z5_D2_VOLL_PCT, netz, 'l\u00e4dt mit Sonne bis %d %%, sonst braucht das Haus ab %s %s kWh aus dem Netz' % (Z5_D2_VOLL_PCT, ger_zeit(q[i_n], jetzt), _k(netz, 1))   # KLAR_WORT_V1 (V164): '(Netz 5,7 kWh ab 19:30)' las sich wie Netzladen
     return Z5_D2_RUHE_PCT, netz, 'l\u00e4dt bis %d %% (kein Bedarf)' % Z5_D2_RUHE_PCT
 
 
@@ -2290,7 +2294,7 @@ def z5_felder(E, out, jetzt, outdir, schreiben):
 
 
 # ---------------- V144 LADEPUNKTE_V1 (19.12.2026, Paket 20c "evcc voll", Thread B; BAU_2026-12-65) ----------------
-# Betreiber 19.12. 13:09: beim Bruder laden zwei Autos fast taeglich -- jede Ladung gehoert in den Plan und ins Diagramm. Bisher kannte der Kern EIN
+# In manchen Haeusern laden zwei Autos fast taeglich -- jede Ladung gehoert in den Plan und ins Diagramm. Bisher kannte der Kern EIN
 # Auto (LAST_V1: ab 2 Autos 'Plan ohne Auto'). Jetzt: hat evcc ab ZWEI Auto-Ladepunkte, liest lese_auto_ladung (dieselbe eine Frage an evcc) je
 # Ladepunkt die Ladung wie V29 (auto_ladung_lesen mit lp_), dazu die Live-Werte (laedt, kW, Modus, angesteckt) und die Viertel, in denen evcc
 # nach seinem Plan laden will (Feld plan: start/end) -> E['ladepunkte']. Der Kern rechnet je Ladepunkt auto_profil (unveraendert) in evccs

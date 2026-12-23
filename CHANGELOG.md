@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.44.0 (Integration) und 0.47.0 (App)
+
+- **Stromkosten je Monat:** Was der Strom gekostet hat, siehst du jetzt auch je Monat, bis zu zw&ouml;lf Monate zur&uuml;ck. Umschalten kannst du, sobald es Tage aus zwei Monaten gibt.
+- **Zur&uuml;ckstellen von Hand:** Der Knopf &bdquo;&Uuml;bernehmen&ldquo; wartet, bis deine Zahl gespeichert ist. Lehnt ein Ger&auml;t einen Wert immer wieder ab, versucht die App es nur noch st&uuml;ndlich.
+- **Sensoren doppelt gew&auml;hlt:** Steckt derselbe Sensor schon in der Summe eines anderen Teils, sagt es die Einrichtung sofort.
+- **Hausakku &uuml;ber evcc:** Die App h&auml;lt ihn jetzt auch &uuml;ber evcc zur&uuml;ck und l&auml;dt ihn nachts g&uuml;nstig, wenn du das willst und evcc deinen Akku steuern kann. Der Schalt-Test pr&uuml;ft es.
+- **W&auml;rmepumpe &uuml;ber ein Relais:** H&auml;ngt ein Relais am SG-Ready-Eingang, kann die App die W&auml;rmepumpe jetzt dar&uuml;ber schalten.
+- **evcc und Vorrang:** Auf Wunsch sagt die App evcc, wann Hausakku und W&auml;rmepumpe Vorrang vor dem Auto haben. Ein- und ausschalten kannst du das unter Konfigurieren &rarr; Ger&auml;te.
+- **W&auml;rmepumpe &uuml;ber evcc:** Ist die W&auml;rmepumpe in evcc eingerichtet und darf sie Strom aus dem Netz nehmen, kann die App sie dort freigeben.
+- **Akku am Hybrid-Wechselrichter:** Die Einrichtung merkt, wenn ein Wert den Akku schon enth&auml;lt, und z&auml;hlt ihn nicht doppelt.
+- **Sensor austauschen:** Die Liste zeigt Name und Wert statt technischer Kennungen.
+- **Teil wieder dazunehmen:** Was du weggenommen hast und sp&auml;ter wieder eintr&auml;gst, ist wieder richtig vorgew&auml;hlt.
+- **Holz und Raumtemperatur:** Die Raumgrenze f&uuml;r Holz steht nur noch dort, wo sie etwas bewirkt.
+- **Bild vom Haus:** Die Linien kreuzen sich nur noch, wo es nicht anders geht.
+- **Zeitplan am Handy:** Namen, Werte und Linien liegen nicht mehr &uuml;bereinander. Beim Verbrauch steht, wie viel davon aus dem Netz kommt.
+- **Netz:** Kommt fast alles aus Sonne und Akkus, steht am Netz &bdquo;wenig Bezug&ldquo; statt eines roten &bdquo;Bezug&ldquo;.
+- **Ohne Angabe zum Verbrauch:** L&auml;sst du den Haushaltsstrom leer, plant die App trotzdem sofort, vorerst mit 3.500 kWh im Jahr.
+- **Neu konfigurieren:** Was es bei dir nicht gibt, bleibt angekreuzt.
+- **Hausakku steuern:** Zur Wahl steht nur noch, was zum Akku geh&ouml;rt. Bei der W&auml;rmepumpe steht das Passende oben.
+- **Automatik einschalten:** Es steht dabei, was passiert, wenn du ein Ger&auml;t von Hand ausschaltest.
+- **Protokoll zum Weitergeben:** Benutzer hei&szlig;en im heruntergeladenen Protokoll &bdquo;Nutzer 1&ldquo;, und der Standort steht nur noch auf rund 10 km genau. Neu darin: was die App wann verstellt hat und warum.
+- **Kein MQTT-Broker n&ouml;tig:** Die App plant jetzt auch ohne ihn.
+- **W&auml;rmepumpe:** H&auml;lt die App sie an, steht dort &bdquo;gesperrt&ldquo; statt &bdquo;l&auml;uft&ldquo;. Greift die App nicht ein, steht &bdquo;regelt selbst&ldquo; statt &bdquo;aus&ldquo;, auch beim Hausakku.
+- **W&auml;rmepumpe steht auf aus, und das war nicht die App:** Wo die App sie sperren kann, steht das jetzt auf der Seite, mit einem Hinweis im Systemcheck. Die App schaltet sie nicht wieder ein.
+- **Warum gerade so:** Im Fenster von W&auml;rmepumpe und Hausakku steht jetzt, warum der Plan das gerade will.
+- **Sensoren &bdquo;nach Plan&ldquo;:** Sie stehen nur noch auf &bdquo;an&ldquo;, wenn die App das Ger&auml;t wirklich stellt. Wo niemand den Hausakku stellt, gibt es daf&uuml;r keinen Sensor mehr.
+- **Geschirrsp&uuml;ler von selbst starten:** War er schon l&auml;nger eingerichtet, fragt &bdquo;Werte &auml;ndern&ldquo; jetzt nach dem Programm. Ohne diese Angabe konnte die App ihn nicht starten.
+- **Was noch fehlt:** Die Einrichtung zeigt bei jedem Ger&auml;t den n&auml;chsten Schritt, bis es nach Plan schaltet: Programm, Schalt-Test, Einschalten. Ist der Schalt-Test bestanden und du gehst, ohne einzuschalten, fragt sie einmal nach. Hat noch niemand ein Handy f&uuml;r Meldungen gew&auml;hlt, steht das oben.
+- **Schalter und Sensoren w&auml;hlen:** Die Einrichtung bietet Kn&ouml;pfe und Werte, die der App selbst geh&ouml;ren, nicht mehr als Start-Knopf oder Messung an.
+- **Betriebsarten mit Umlaut:** Hei&szlig;t eine Einstellung zum Beispiel &bdquo;K&uuml;hlen&ldquo;, kann die App sie jetzt stellen und zur&uuml;ckstellen.
+
 ## 1.43.0 (Integration) und 0.46.0 (App)
 
 - **Akku und W&auml;rmepumpe ohne evcc:** F&uuml;r verbreitete Ger&auml;te gibt es fertige Einstellungen (Sungrow, Sofar, SolarEdge, Tesla). Alles andere stellst du &uuml;ber seine Schalter und Zahlen in Home Assistant ein. Was heute gilt, bleibt beim Durchklicken stehen.

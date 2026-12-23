@@ -64,6 +64,15 @@ def teile(hass, knopf):
     return aus
 
 
+def eigene(hass, e):
+    """EIGENE_NIE_V1: ist die Entity eine der App selbst (Knopf, Anzeige)? Was diese Integration nur weitergibt, ist keine: die umgerechneten Messwerte (es_norm) und die Zahl
+    und die Messwerte des direkt verbundenen Ohmpilot (ohmpilot_ha.py); sein Schalter "Leistung stellen" bleibt der App."""
+    k = er.async_get(hass).async_get(e) if isinstance(e, str) else None
+    if k is None or k.platform != 'energiesteuerung' or '.es_norm_' in e:
+        return False
+    return not (str(k.unique_id).startswith('ohmpilot_') and k.domain in ('number', 'sensor'))
+
+
 def startet(marke, tk, entity, optionen=None):
     """MARKEN_V1: startet diese Auswahl oder dieser Status-Sensor das Geraet (statt eines Knopfs)? -> (Domain, Option oder None) oder None."""
     s = (MARKEN.get(marke) or {}).get('start') if hasattr(_anlage, 'FS_START_NAMEN') else None   # die App kennt Starts ohne Knopf ab diesem Vertrag
@@ -131,6 +140,12 @@ def ergaenzen(sch, t):
 def moeglich(t):
     """kann die App hier ein Programm waehlen? Ohne Freigabe am Geraet startet sie nie eines (Vertrag)."""
     return bool(t and t['programm'] and t['fern'] and t['nur_knopf'] is False)
+
+
+def fehlt(sch, t):
+    """PROGRAMM_NACH_V1: koennte die App hier ein Programm starten, aber gefragt wurde noch nie? sch: schalten, t: teile(). Auch fuer die Uebersicht.
+    programm: None heisst bewusst ohne ("Ohne Programme weiter") und zaehlt nicht als fehlend."""
+    return moeglich(t) and isinstance(sch, dict) and sch.get('art') == 'fernstart' and 'programm' not in sch
 
 
 async def nummern(hass, t):

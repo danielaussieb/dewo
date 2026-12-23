@@ -58,7 +58,7 @@ schutz         (MOTOR_V4, SCHREIBWEG_V1) {not_aus, schluessel, stellwege, nicht_
                  not_aus: null | {seit, von, grund} (Datei kaputt: seit/von null, grund "Not-Aus-Datei unlesbar" -- aktiv)
                  schluessel: true, wenn ~/motor/.schluessel in der richtigen Form da ist (der Wert steht nirgends)
                  stellwege: {name: {scharf, seit, von, grund, kanal: {status, stand, betrieb}, test: {bestanden_am, gilt_bis},
-                             an_moeglich, an_grund, marker, freigabe, sperre_wirkt}} -- die Stellwege des Katalogs mit Test (stellwege.<n>.test nicht leer),
+                             an_moeglich, an_grund, marker, freigabe, sperre_wirkt, steller (NACH_PLAN_ECHT_V1: niemand = hier stellt nie jemand)}} -- die Stellwege des Katalogs mit Test (stellwege.<n>.test nicht leer),
                              marker: ~/treiber/<name>/SCHARF_OK da; freigabe: die Freigabe des Managers da (hausakku ~/byd_manager/SCHARF_OK,
                              d2 ~/ecoflow_ost_manager/SCHARF_OK, ladeziel ohne eigene: true); sperre_wirkt = marker (ohne Treiber-Marker liest
                              der Manager den Plan ueber den alten Weg -- Not-Aus und "aus" erreichen ihn nicht; platte.py meldet das),
@@ -71,6 +71,7 @@ schutz         (MOTOR_V4, SCHREIBWEG_V1) {not_aus, schluessel, stellwege, nicht_
                  selbsttest: (MOTOR_V5) {um, stellwege: {name: {status OK|UNBEKANNT|NICHT PRUEFBAR|NICHT EINGERICHTET, merkmale, grund}}} -- Abschnitt 8
                  wp_angehalten: (MOTOR_V8, WP_ANHALTEN_V1) null | {seit, von, rolle, grund, kaputt} -- ~/motor/wp_anhalten.json (Abschnitt 7);
                              kaputt true: seit/von/rolle null, grund "Waermepumpe angehalten (Datei unlesbar)" -- angehalten (fail-safe)
+                 wp_haelt: (WP_STEHT_V1) null | {kann, wie aus|tiefer, warum, steht true|false|null, wartet}: kann die App die Waermepumpe hier anhalten, steht sie; steht false mit warum: was sie gerade hindert; kann false: not_aus mit bereich wp -> 409 {grund};
 schalt_tests   (MOTOR_V32, SCHALT_TEST_V1) {stellweg: Test} -- derselbe Inhalt wie `/api/v1/schalt_test`, Abschnitt 13
 stuetze        (MOTOR_V9, STUETZE_V1) {an, eintraege, dateien, verweigert, grund, gelistet_um, abrufe} -- Abschnitt 11. an: die Standort-Datei
                  ist da und lesbar (und die letzte Auflistung war kein 503); eintraege: Zahl ihrer Eintraege (je Zustand gelesen); dateien,

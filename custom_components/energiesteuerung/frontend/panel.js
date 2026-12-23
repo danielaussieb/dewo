@@ -41,6 +41,7 @@ const OHNE_KACHEL = ["scharf", "laeufe_gleich", "laeufe_fehlt", "laeufe_extra", 
 // SCHUTZ_FEHLER_MS lang in der Zeile; schweigt der Motor, sagt die Zeile das (nie still).
 const SCHUTZ_FOLGE = ["hausakku", "ladeziel", "d2"];
 const SCHUTZ_PLATZ = { hausakku: "hausakku", ladeziel: "hausakku", d2: "zusatzakku", evcc_rahmen: "auto" };   // DASHBOARD_SCHEMA_V1: das Ding hinter "... nach Plan"
+const NUR_AKKU = /^(Hausakku|Ladeziel|Zusatzakku)$/;   // die Woerter der App (haelt_an) fuer alles, was zum Akku gehoert
 const WEG_WORT = { evcc_rahmen: "Rahmen f\u00fcrs Autoladen" };   // Sensor ohne eigenen Namen ("evcc_rahmen nach Plan")
 const OHNE_NOT_AUS = { auto: "Wallbox", sg_ready: "W\u00e4rmepumpe", heizkurve: "Heizkurve", heizkurve_ng: "Heizkurve Nebengeb\u00e4ude" };
 const SCHUTZ_FEHLER_MS = 120000;
@@ -50,7 +51,7 @@ const LERNER_NAME = { entlade_faktor: "Hausakku: Entladefaktor", satt_ruecklauf_
   hk_haus_nacht_kwh_h: "Hauskreis nachts", haushalt: "Haushalt: Ger\u00e4te", profile: "Ger\u00e4te-Profile", haushalt_abw_kwh: "Haushalt nachts gegen Plan",
   guetegrad: "W\u00e4rmepumpe: G\u00fctegrad", ng_kreis_kwh_h: "Nebengeb\u00e4ude-Kreis nachts", puffer_morgen: "Puffer am Morgen",
   haus_kw_k: "Haus: W\u00e4rme je Grad", raum_tau_h: "Haus: Zeitkonstante", last_nachlauf: "Nachlauf hoher Last", buchung: "Buchungen hoher Last",
-  urlaub: "Urlaub", heizbedarf: "Heizbedarf", zeugnis: "Plan und Messung" };   // LERNZUSTAND_V1: unbekannter Schluessel = der Schluessel selbst
+  urlaub: "Urlaub", heizbedarf: "Heizbedarf", zeugnis: "Plan und Messung", kosten: "Stromkosten" };   // LERNZUSTAND_V1: unbekannter Schluessel = der Schluessel selbst
 function lernText(l) {
   const n = Number.isInteger(l.n) ? l.n : null, m = Number.isInteger(l.n_min) ? l.n_min : null;
   if (l.status === "OK") return "gelernt" + (n !== null ? " (" + n + (n === 1 ? " Fall)" : " F\u00e4lle)") : "");
@@ -726,21 +727,21 @@ class EnergiesteuerungPanel extends HTMLElement {
       this._zeile.title = "";
       this._setze(this._zAlter, "");
     } else if (status.st.state === "unavailable") {
-      this._setze(this._zWer, "Motor");
+      this._setze(this._zWer, "App");
       this._setze(this._zWort, WORT.unavailable);
-      this._setze(this._zGrund, "Motor antwortet nicht seit " + uhrzeit(status.st.last_changed));
+      this._setze(this._zGrund, "Die App antwortet nicht seit " + uhrzeit(status.st.last_changed));
       this._zeile.title = "";
       this._setze(this._zAlter, "");
       datenStatus = "unavailable";
     } else {
       const wort = status.st.state === "unknown" ? WORT.unknown : status.st.state;
-      this._setze(this._zWer, "Motor");
-      this._setze(this._zWort, wort);
+      this._setze(this._zWer, "App");
+      this._setze(this._zWort, wort === "OK" ? "l\u00e4uft" : wort);
       const grund = (status.st.attributes && status.st.attributes.grund) || "";
       this._setze(this._zGrund, wort === "OK" ? "" : grund);   // KOMPAKT_V1: der Grund steht nur, wenn etwas nicht OK ist
       if (this._zeile.title !== grund) this._zeile.title = grund;
       this._setze(this._zAlter, herz && herz.st.state !== "unavailable" && herz.st.state !== "unknown"
-        ? "Heartbeat vor " + alterText(sekundenSeit(herz.st.state)) : "");
+        ? "zuletzt gemeldet vor " + alterText(sekundenSeit(herz.st.state)) : "");
       farbe = FARBE[wort] || FARBE.unavailable;
       datenStatus = wort;
     }
@@ -759,7 +760,7 @@ class EnergiesteuerungPanel extends HTMLElement {
         " (Standort " + String((this._anzeige.anzeige || {}).standort_md5 || "?").substring(0, 8) + ")");
     }
 
-    const kacheln = eigene.filter((x) => x.schluessel !== "status" && !istSchutz(x.schluessel) && OHNE_KACHEL.indexOf(x.schluessel) < 0).sort((a, b) => {
+    const kacheln = eigene.filter((x) => x.schluessel !== "status" && !istSchutz(x.schluessel) && OHNE_KACHEL.indexOf(x.schluessel) < 0 && x.id.indexOf("button.") !== 0).sort((a, b) => {
       const ia = REIHE.indexOf(a.schluessel), ib = REIHE.indexOf(b.schluessel);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
     });
@@ -805,7 +806,7 @@ class EnergiesteuerungPanel extends HTMLElement {
     this._pAlles = this._el("button", "s-knopf", "alles");
     this._pAlles.setAttribute("data-rolle", "protokoll-alles");
     this._pAlles.addEventListener("click", () => this._protokollHolen("alles"));
-    this._pText = this._el("span", "s-text", "eine Datei mit dem Protokoll von App und Integration (ohne Zugangsdaten) \u2013 zum Weiterschicken");
+    this._pText = this._el("span", "s-text", "eine Datei mit dem Protokoll von App und Integration (ohne Zugangsdaten und genauen Standort, Benutzer als \u201eNutzer 1\u201c) \u2013 zum Weiterschicken");
     this._pText.setAttribute("data-rolle", "protokoll-text");
     z.append(this._pKnopf, this._pAlles, this._pText);
     p.appendChild(z);
@@ -892,8 +893,10 @@ class EnergiesteuerungPanel extends HTMLElement {
     return eigene.filter((x) => x.schluessel.indexOf("nach_plan_") === 0).map((x) => {
       const n = x.schluessel.substring(10);
       const fn = (x.st.attributes && x.st.attributes.friendly_name) || n;
+      // NACH_PLAN_ECHT_V1: der Sensor ist auch aus, wo die App nichts stellt -- hier zaehlt der Umschalter (scharf), dass sie nichts stellt, sagt das Wort
+      const at = x.st.attributes || {}, st = x.st.state === "off" && at.scharf === true ? Object.assign({}, x.st, { state: "on" }) : x.st;
       // Nachbesserung: sperre_wirkt false = Not-Aus/Abschalten erreicht diesen Akku nicht (Freigabe fehlt) -- nie still "im Normalzustand"
-      return { id: x.id, st: x.st, name: n, wort: WEG_WORT[n] || fn.replace(/ nach Plan$/, ""), wirkt: !(x.st.attributes && x.st.attributes.sperre_wirkt === false) };
+      return { id: x.id, st: st, name: n, stellt: at.stellt !== false, wort: WEG_WORT[n] || fn.replace(/ nach Plan$/, ""), wirkt: !(x.st.attributes && x.st.attributes.sperre_wirkt === false) };
     }).filter((w) => !SCHUTZ_PLATZ[w.name] || this._hatPlatz(SCHUTZ_PLATZ[w.name])).sort((a, b) => {   // DASHBOARD_SCHEMA_V1: kein "Hausakku: nicht verfuegbar" ohne Hausakku
       const ia = SCHUTZ_FOLGE.indexOf(a.name), ib = SCHUTZ_FOLGE.indexOf(b.name);
       return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || (a.name < b.name ? -1 : 1);
@@ -903,7 +906,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   _wegText(w, notAus) {
     const s = w.st.state;
     if (notAus && !w.wirkt) return w.wort + ": Anhalten wirkt hier nicht (Freigabe fehlt)";
-    if (s === "on") return w.wort + (w.wirkt ? ": nach Plan" : ": steuert die App hier nicht");   // ohne Treiber-Marker stellt hier niemand
+    if (s === "on") return w.wort + (w.wirkt && w.stellt ? ": nach Plan" : ": steuert die App hier nicht");   // ohne Treiber-Marker stellt hier niemand
     if (s === "off" && !w.wirkt) return w.wort + ": Abschalten wirkt hier nicht (Freigabe fehlt)";
     if (s === "off" && String((w.st.attributes && w.st.attributes.grund) || "").indexOf("Selbsttest:") === 0)   // SELBSTTEST_GERAETE_V1 (e3212c, B5)
       return w.wort + ": Grundzustand nach einem Update, bis ein Test besteht";
@@ -950,7 +953,11 @@ class EnergiesteuerungPanel extends HTMLElement {
     return !d.some((x) => x && x.platz) || d.some((x) => x && plaetze.indexOf(x.platz) >= 0);
   }
 
-  _steuerung() { return this._hatPlatz("hausakku", "zusatzakku") ? "Akku-Steuerung" : "Steuerung"; }   // so heisst der Befehl: ohne Akku haelt er nur Geraete an
+  // so heisst der Befehl: "Akku-Steuerung" nur, wenn er allein Akkus anhaelt; sobald Heizkurve, Wallbox oder Geraete dazugehoeren, "Steuerung" (E235, P8-C1)
+  _steuerung() {
+    const h = this._haeltAn(this._eigene());
+    return this._hatPlatz("hausakku", "zusatzakku") && !(h && h.some((x) => !NUR_AKKU.test(x))) ? "Akku-Steuerung" : "Steuerung";
+  }
   // HAELT_AN_V1: was der Befehl in diesem Haus wirklich anhaelt, in Worten; null = die App sagt es (noch) nicht
   _haeltAn(eigene) {
     const na = eigene.find((x) => x.schluessel === "not_aus"), h = na && na.st.attributes ? na.st.attributes.haelt_an : null;
@@ -1049,14 +1056,18 @@ class EnergiesteuerungPanel extends HTMLElement {
     const an = !tot && s === "on";
     const z = tot ? "tot" : (an ? "aktiv" : "aus");
     if (this._wp.getAttribute("data-zustand") !== z) this._wp.setAttribute("data-zustand", z);
-    this._wKnopf.style.display = z === "aus" ? "" : "none";
+    const nein = a.kann === false;   // WP_STEHT_V1: hier kann die App sie nicht anhalten -- der Grund statt des Knopfs
+    this._wKnopf.style.display = z === "aus" && !nein ? "" : "none";
     this._wAuf.style.display = an && admin ? "" : "none";
     this._wKnopf.disabled = !!this._schutzLaeuft;
     this._wAuf.disabled = !!this._schutzLaeuft;
     let t = "";
-    if (an && a.kaputt === true) t = "W\u00e4rmepumpe angehalten (Sperre unlesbar) \u2013 sie startet nicht, bis ein Admin sie wieder nach Plan schaltet";
-    else if (an) t = "W\u00e4rmepumpe angehalten seit " + uhrzeit(a.seit || wp.st.last_changed) + (a.von ? " (von " + a.von + ")" : "") +
-      " \u2013 sie startet nicht aus dem Plan; Akkus und Heizkurve folgen weiter dem Plan";
+    if (!tot && nein) t = (an ? "W\u00e4rmepumpe angehalten, sie regelt sich aber selbst. " : "W\u00e4rmepumpe anhalten geht hier nicht. ") + String(a.warum || "");
+    else if (an && a.steht === false) t = a.wartet ? "W\u00e4rmepumpe wird angehalten: Sie heizt noch bis zum Ende ihrer Mindestlaufzeit" : a.warum ? "W\u00e4rmepumpe nicht angehalten. " + String(a.warum) : "W\u00e4rmepumpe steht noch nicht still. Bleibt es l\u00e4nger als zehn Minuten so, bitte am Ger\u00e4t nachsehen";
+    else if (an && a.kaputt === true) t = "W\u00e4rmepumpe angehalten (Sperre unlesbar) \u2013 sie startet nicht, bis ein Admin sie wieder nach Plan schaltet";
+    else if (an) t = (a.steht === true && a.wie === "tiefer" ? "W\u00e4rmepumpe abgesenkt seit " : "W\u00e4rmepumpe angehalten seit ") + uhrzeit(a.seit || wp.st.last_changed) + (a.von ? " (von " + a.von + ")" : "") +
+      (a.steht === true ? (a.wie === "tiefer" ? " \u2013 so weit, wie es eingerichtet ist, bis ein Admin sie wieder nach Plan schaltet" : " \u2013 sie heizt nicht, bis ein Admin sie wieder nach Plan schaltet") :
+        " \u2013 sie startet nicht aus dem Plan; Akkus und Heizkurve folgen weiter dem Plan");
     else if (tot) t = "W\u00e4rmepumpe anhalten gerade nicht m\u00f6glich: " + (s === "unavailable" && !schweigt ? "der Motor meldet keinen Zustand der W\u00e4rmepumpe" : "der Motor antwortet nicht") +
       " (seit " + uhrzeit(wp.st.last_changed) + ")";
     this._setze(this._wText, t);
@@ -1129,7 +1140,10 @@ class EnergiesteuerungPanel extends HTMLElement {
   _dialogWp() {   // WP_ANHALTEN_V1
     const box = this._dialogOeffnen("wp-anhalten");
     box.appendChild(this._el("div", "d-titel", "W\u00e4rmepumpe anhalten"));
-    box.appendChild(this._el("div", "d-text", "W\u00e4rmepumpe anhalten? Sie startet nicht mehr aus dem Plan; l\u00e4uft sie gerade, endet der Lauf nach den \u00fcblichen Regeln (nie k\u00fcrzer als die Mindestlaufzeit). Akkus und Heizkurve folgen weiter dem Plan."));
+    const wS = this._eigene().find((x) => x.schluessel === "wp_angehalten"), wA = (wS && wS.st.attributes) || {};
+    box.appendChild(this._el("div", "d-text", typeof wA.steht !== "boolean" ? "W\u00e4rmepumpe anhalten? Sie startet nicht mehr aus dem Plan; l\u00e4uft sie gerade, endet der Lauf nach den \u00fcblichen Regeln (nie k\u00fcrzer als die Mindestlaufzeit). Akkus und Heizkurve folgen weiter dem Plan."
+      : wA.wie === "tiefer" ? "W\u00e4rmepumpe anhalten? Die App senkt ihre Temperatur so weit ab, wie es eingerichtet ist. Das gilt, bis ein Admin sie wieder nach Plan schaltet."   // WP_STEHT_V1
+      : "W\u00e4rmepumpe anhalten? Sie heizt dann nicht mehr, auch wenn es im Haus oder im Warmwasser kalt wird, bis ein Admin sie wieder nach Plan schaltet. L\u00e4uft sie gerade, endet der Lauf nach der Mindestlaufzeit."));
     const leiste = this._el("div", "d-leiste");
     const nein = this._el("button", "s-knopf", "Abbrechen");
     nein.setAttribute("data-rolle", "abbrechen");
@@ -1167,7 +1181,7 @@ class EnergiesteuerungPanel extends HTMLElement {
   _dialogNachPlanFuellen() {
     if (!this._dlgListe) return;
     const wege = this._wege(this._eigene()).filter((w) => !this._dlgNur || this._dlgNur.indexOf(w.name) >= 0);
-    const sig = wege.map((w) => w.id + "=" + w.st.state + "|" + ((w.st.attributes || {}).an_moeglich) + "|" + ((w.st.attributes || {}).an_grund || "")).join(",") +
+    const sig = wege.map((w) => w.id + "=" + w.st.state + "|" + w.stellt + "|" + ((w.st.attributes || {}).an_moeglich) + "|" + ((w.st.attributes || {}).an_grund || "")).join(",") +
       "#" + (this._schutzLaeuft ? 1 : 0);
     if (sig === this._dlgSig) {
       this._setze(this._dlgFehler, this._schutzFehler || "");

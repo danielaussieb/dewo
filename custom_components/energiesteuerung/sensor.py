@@ -11,7 +11,7 @@ beim naechsten Abruf (Hoerer am Koordinator), ohne Neustart; ein Motor ohne das 
 SATZ_ANZEIGE_V1 (GESICHT_V19, Paket 11): dazu die Attribute formel ({start, stop, freigabe}), probe ({auftrag, kanal}) und satz (die Regel als
 ein Satz, GERAET_SATZ_V1 im Motor) -- unveraendert durchgereicht aus zustand.geraete.<stellweg> (geraet_durch); fehlt ein Feld oder hat es die
 falsche Form: None. Keine eigene Rechnung in HA.
-SYSTEMCHECK_V1 (19.12.2026, Bruder-Paket P2, melder.py MELDER_V1): dazu sensor.energiesteuerung_systemcheck -- der Systemcheck des Waechters der App
+SYSTEMCHECK_V1 (19.12.2026, Paket P2, melder.py MELDER_V1): dazu sensor.energiesteuerung_systemcheck -- der Systemcheck des Waechters der App
 (GET /api/v1/waechter, liest der Melder): Zustand = Zahl der Befunde (wie der Systemcheck am Referenzstandort), Attribute befunde, hinweise (Wortliste),
 ampel, text, stand, alter_min, wer_meldet (Klartext), gemeldet; ohne frischen Stand des Waechters unbekannt mit grund. Kein CoordinatorEntity: er
 zeigt gerade dann etwas, wenn der Motor schweigt. Nur lesend; gemeldet wird im Melder (nur ohne Rechner).

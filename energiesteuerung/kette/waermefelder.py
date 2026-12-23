@@ -74,6 +74,7 @@ def melden_fehlt(umg=None):   # MELDEN_APP_V1: '' wenn MQTT_HOST und MQTT_USER i
     f = [k for k in ('MQTT_HOST', 'MQTT_USER') if not str(u.get(k) or '').strip()]   # MELDEN_APP_V1
     return ('MELDEN_APP_V1: ES_MELDET ohne %s in der Umgebung -- keine Vorgabe-Adresse, nichts gesendet' % ' und '.join(f)) if f else ''   # MELDEN_APP_V1
 _MELDET = meldet()   # MELDEN_APP_V1: die App meldet (MQTT per paho statt Ablage beim Tor)
+_UEBER_TOR = _MELDET and os.environ.get('ES_MELDEWEG') == 'tor'   # MELDEWEG_V1 (Paket 46): das Haus hat keinen MQTT-Broker -- dieselben Zustaende durch das Schreibtor der App
 def melden_pruefen(umg=None):   # MELDEN_APP_V1: vor jedem paho-Weg -- meldet die App ohne Zugang in der Umgebung: ABBRUCH (rc 1), nie die Vorgabe-Adresse
     if _MELDET and melden_fehlt(umg):   # MELDEN_APP_V1
         raise SystemExit('ABBRUCH: ' + melden_fehlt(umg))   # MELDEN_APP_V1
@@ -993,11 +994,11 @@ def selftest():
     try:
         for WEITBLICK in (True, False):
             try:
-                u = om_url(51.85, 13.49, 'Europe/Berlin')
+                u = om_url(52.52, 13.4, 'Europe/Berlin')
             except Exception as ex:
                 u = 'FEHLER %s: %s' % (type(ex).__name__, ex)
             chk('OM_URL_V1: Abfrage mit WEITBLICK=%s baut (Koordinaten, Felder, Neigung, Zeitzone, Tage)' % WEITBLICK,
-                u.startswith('https://api.open-meteo.com/v1/forecast?latitude=51.85&longitude=13.49&hourly=temperature_2m,shortwave_radiation,global_tilted_irradiance')
+                u.startswith('https://api.open-meteo.com/v1/forecast?latitude=52.52&longitude=13.40&hourly=temperature_2m,shortwave_radiation,global_tilted_irradiance')
                 and ((',snowfall,snow_depth&daily=' in u) == WEITBLICK)
                 and ('&tilt=%d&azimuth=%d' % (SOLAR_TILT, SOLAR_AZIMUT)) in u
                 and '&timezone=Europe%2FBerlin&forecast_days=' in u and '%' not in u.replace('%2F', ''))
@@ -1626,7 +1627,7 @@ def selftest():
         _zp == ['weiter', 'weiter', 'ABBRUCH: MELDEN_APP_V1: ES_MELDET ohne M'])
     _q = open(os.path.abspath(__file__), encoding='utf-8').read(); _g = 'melden_pruefen()   # MELDEN_APP_V1: meldet die App ohne Zugang -- ABBRUCH, nie die Vorgabe-Adresse'
     chk('MELDEN_APP_V1: beide Publish-Stellen -- Ablage nur ohne ES_MELDET, vor jedem Import von paho die Pruefung des Zugangs',
-        _q.count('if _SCHATTEN and not ' + '_MELDET:   # SCHATTEN_REST_V1: kein paho') == 2
+        _q.count('if _SCHATTEN and (not ' + '_MELDET or _UEBER_TOR):   # SCHATTEN_REST_V1: kein paho') == 2
         and all(_q.count(_i + _g + chr(10) + _i + 'import paho.mqtt.client as mqtt' + chr(10)) == 1 for _i in (' ' * 8, ' ' * 12)))
     selftest_angabe(chk)
     selftest_fuehler_tot(chk)
@@ -2809,11 +2810,11 @@ def heiz_lerner(kw_k, text, geschaetzt, omj, jetzt, schreiben):
 
 
 def nur_wetter():
-    """STROMHEIZUNG_PLAN_V1 (22.12.2026, BAU_2026-12-88): hat der Standort eine elektrische Heizung im Plan (geraet.waerme)? Dann braucht der Verteiler die
+    """STROMHEIZUNG_PLAN_V1 (22.12.2026, BAU_2026-12-88): hat der Standort eine elektrische Heizung (geraet.waerme) oder einen elektrischen Heizkoerper? Dann braucht der Verteiler die
     Aussentemperatur auch ohne zentrale Heizung: ein Waermeplan mit Bedarf 0. Wirft nie."""
     try:
         from basis import stromheizung
-        return bool(stromheizung.geraete(basis_anlage))
+        return bool(stromheizung.geraete(basis_anlage)) or any((d.get('geraet') or {}).get('vorlage') == 'heizkoerper_elektrisch' for d in basis_anlage.dinge())   # HEIZKOERPER_FREMD_V1: vt_09 heizkoerper_wetter
     except Exception:
         return False
 
@@ -2950,7 +2951,7 @@ def ohne_puffer_lauf(mit_puffer=False, wetter=False):
         pass
     if alt_min > 60:
         raise SystemExit('ABBRUCH: PLAN48 ist %.0f min alt (Grenze 60). Nichts publiziert.' % alt_min)
-    if _SCHATTEN and not _MELDET:   # SCHATTEN_REST_V1: kein paho, keine Verbindung -- der Client legt beim disconnect beim Tor ab; MELDEN_APP_V1: nur ohne ES_MELDET
+    if _SCHATTEN and (not _MELDET or _UEBER_TOR):   # SCHATTEN_REST_V1: kein paho, keine Verbindung -- der Client legt beim disconnect beim Tor ab; MELDEN_APP_V1: nur ohne ES_MELDET; MELDEWEG_V1: oder ohne MQTT-Broker durch das Schreibtor
         import schatten_rest as mqtt   # SCHATTEN_REST_V1
         cl = mqtt.Client()   # SCHATTEN_REST_V1
         host = cl.ziel   # SCHATTEN_REST_V1: die Zeile 'PUBLISH: Broker ...' nennt das Tor
@@ -3529,7 +3530,7 @@ def main():
                              '  lieber kein Sensor als ein Sensor mit alter Zeitachse.' % alt_min)
         print()
         print('PUBLISH: PLAN48 ist %.0f min alt, im Rahmen.' % alt_min)
-        if _SCHATTEN and not _MELDET:   # SCHATTEN_REST_V1: kein paho, keine Verbindung -- der Client legt beim disconnect beim Tor ab; MELDEN_APP_V1: nur ohne ES_MELDET
+        if _SCHATTEN and (not _MELDET or _UEBER_TOR):   # SCHATTEN_REST_V1: kein paho, keine Verbindung -- der Client legt beim disconnect beim Tor ab; MELDEN_APP_V1: nur ohne ES_MELDET; MELDEWEG_V1: oder ohne MQTT-Broker durch das Schreibtor
             import schatten_rest as mqtt   # SCHATTEN_REST_V1
             cl = mqtt.Client()   # SCHATTEN_REST_V1
             host = cl.ziel   # SCHATTEN_REST_V1: die Zeile 'Broker ...' nennt das Tor

@@ -9,16 +9,33 @@ from typing import Any
 from homeassistant.components.binary_sensor import BinarySensorEntity
 
 from homeassistant.components.binary_sensor import BinarySensorDeviceClass
+from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 
 from . import melder as _melder
-from .gesicht import SCHUTZ_NAMEN, MotorEntity, MotorKoordinator, SchutzEntity, koordinator, stellt_geraete, steller_stand
+from .gesicht import SCHUTZ_NAMEN, MotorEntity, MotorKoordinator, SchutzEntity, koordinator, steller_am_haus, stellt_geraete, stellt_namen, steller_stand
 
 PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(hass, entry, async_add_entities) -> None:
     k = koordinator(hass, entry)
-    async_add_entities([MotorScharf(k), NotAus(k)] + [NachPlan(k, n) for n in k.stellwege] + [MotorSchweigt(k), WpAngehalten(k)])   # WP_ANHALTEN_V1: + WpAngehalten
+    async_add_entities([MotorScharf(k), NotAus(k)] + [MotorSchweigt(k), WpAngehalten(k)])   # WP_ANHALTEN_V1: + WpAngehalten
+    da: set[str] = set()   # NACH_PLAN_ECHT_V1 (P1-C12): die Stellwege mit Sensor
+
+    @callback
+    def nach_plan() -> None:
+        """je Stellweg ein Sensor nur, wo ihn an diesem Haus jemand stellt (den Eintrag eines alten raeumt putz_lauf); ohne Auskunft bleibt es, wie es ist"""
+        reg, neu = er.async_get(hass), []
+        for n in k.stellwege:
+            eid = reg.async_get_entity_id('binary_sensor', entry.domain, 'motor_nach_plan_' + n)
+            if n not in da and steller_am_haus(k, n) is not False and (eid is not None or (k.last_update_success and k.data)):   # Motor still und noch nie ein Sensor: warten
+                da.add(n)
+                neu.append(NachPlan(k, n, da))
+        if neu:
+            async_add_entities(neu)
+    nach_plan()
+    entry.async_on_unload(k.async_add_listener(nach_plan))
     async_add_entities([SystemcheckProblem(await _melder.holen(hass, entry))])   # SYSTEMCHECK_V1
     if entry.options.get('ohmpilot'):   # OHMPILOT_V1
         from . import ohmpilot_ha as _ohm
@@ -51,7 +68,7 @@ class NotAus(SchutzEntity, BinarySensorEntity):
     _attr_icon = 'mdi:alert-octagon-outline'
 
     def __init__(self, k: MotorKoordinator) -> None:
-        super().__init__(k, 'binary_sensor', 'not_aus', 'Akku-Steuerung angehalten')   # ANHALTEN_V1 (e3212b): angezeigter Name
+        super().__init__(k, 'binary_sensor', 'not_aus', 'Steuerung angehalten')   # ANHALTEN_V1 (e3212b): angezeigter Name
 
     @property
     def is_on(self) -> bool | None:
@@ -94,17 +111,25 @@ class WpAngehalten(SchutzEntity, BinarySensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         w = (self._schutz() or {}).get('wp_angehalten')
         w = w if isinstance(w, dict) else {}
+        h = (self._schutz() or {}).get('wp_haelt')   # WP_STEHT_V1: kann die App sie hier anhalten, und steht sie? Fehlt das Feld (Motor davor), fehlen auch die Attribute
+        h = {k: h.get(k) for k in ('kann', 'wie', 'warum', 'steht', 'wartet')} if isinstance(h, dict) else {}
         return {'seit': w.get('seit'), 'von': w.get('von'), 'rolle': w.get('rolle'), 'grund': w.get('grund'),
-                'kaputt': w.get('kaputt') if isinstance(w.get('kaputt'), bool) else None}
+                'kaputt': w.get('kaputt') if isinstance(w.get('kaputt'), bool) else None, **h}
+
+
+# je Stellweg mit Test, der keinen Namen in SCHUTZ_NAMEN hat (das sind nur die, die ein Steller-Motor fuehren darf): nie der Schluessel (P8-C2)
+NACH_PLAN_WORT = {'evcc_rahmen': 'Rahmen f\u00fcrs Autoladen', 'sg_ready': 'W\u00e4rmepumpe', 'heizkurve': 'Heizkurve', 'heizkurve_ng': 'Heizkurve Nebengeb\u00e4ude', 'auto': 'Wallbox'}
 
 
 class NachPlan(SchutzEntity, BinarySensorEntity):
-    """SCHUTZ_V1: '<Name> nach Plan' -- an = scharf (der Motor stellt nach Plan), aus = Normalzustand; fehlt der Stellweg im Zustand: nicht verfuegbar."""
+    """SCHUTZ_V1: '<Name> nach Plan' -- an = scharf und die App stellt ihn hier wirklich (NACH_PLAN_ECHT_V1), aus = Normalzustand oder hier stellt sie
+    nichts (Attribute scharf und stellt sagen, was von beidem); fehlt der Stellweg im Zustand: nicht verfuegbar. Angehalten zaehlt nur scharf."""
 
     _attr_icon = 'mdi:calendar-check-outline'
 
-    def __init__(self, k: MotorKoordinator, name: str) -> None:
-        super().__init__(k, 'binary_sensor', 'nach_plan_' + name, '%s nach Plan' % SCHUTZ_NAMEN.get(name, name))
+    def __init__(self, k: MotorKoordinator, name: str, da: set[str]) -> None:
+        self._da = da
+        super().__init__(k, 'binary_sensor', 'nach_plan_' + name, '%s nach Plan' % NACH_PLAN_WORT.get(name, SCHUTZ_NAMEN.get(name, name)))
         self._n = name
 
     def _eintrag(self) -> dict[str, Any] | None:
@@ -116,10 +141,27 @@ class NachPlan(SchutzEntity, BinarySensorEntity):
     def available(self) -> bool:
         return super().available and self._eintrag() is not None
 
-    @property
-    def is_on(self) -> bool | None:
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        for _n, k2 in self.coordinator.steller:   # wie MotorScharf: ein Steller-Motor kann ihn stellen
+            self.async_on_remove(k2.async_add_listener(self.async_write_ha_state))
+
+    async def async_will_remove_from_hass(self) -> None:
+        await super().async_will_remove_from_hass()
+        self._da.discard(self._n)   # entfernt: stellt ihn spaeter wieder jemand, kommt er zurueck
+
+    def _scharf(self) -> bool | None:
         w = (self._eintrag() or {}).get('scharf')
         return w if isinstance(w, bool) else None
+
+    def _stellt(self) -> bool | None:
+        L = stellt_namen(self.coordinator)
+        return None if L is None else self._n in L
+
+    @property
+    def is_on(self) -> bool | None:
+        w = self._scharf()
+        return False if w and self._stellt() is False else w
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -130,7 +172,7 @@ class NachPlan(SchutzEntity, BinarySensorEntity):
         stt = (((self._schutz() or {}).get('selbsttest') or {}).get('stellwege') or {}).get(self._n)   # SELBSTTEST_GERAETE_V1 (e3212c, B5)
         stt = stt if isinstance(stt, dict) else {}
         sw = e.get('sperre_wirkt')   # SCHUTZ_V1 (Nachbesserung): false = Not-Aus/Abschalten erreicht diesen Akku nicht (Marke oder Freigabe fehlt)
-        return {'stellweg': self._n, 'seit': e.get('seit'), 'von': e.get('von'), 'grund': e.get('grund'),
+        return {'stellweg': self._n, 'scharf': self._scharf(), 'stellt': self._stellt(), 'seit': e.get('seit'), 'von': e.get('von'), 'grund': e.get('grund'),
                 'kanal_status': ka.get('status'), 'kanal_stand': ka.get('stand'), 'test_bis': te.get('gilt_bis'),
                 'an_moeglich': am if isinstance(am, bool) else None, 'an_grund': e.get('an_grund'),
                 'sperre_wirkt': sw if isinstance(sw, bool) else None, 'marker': e.get('marker'), 'freigabe': e.get('freigabe'),
@@ -138,7 +180,7 @@ class NachPlan(SchutzEntity, BinarySensorEntity):
 
 
 class SystemcheckProblem(BinarySensorEntity):
-    """SYSTEMCHECK_V1 (Bruder-Paket P2): an = der Waechter der App hat einen Befund ODER er meldet sich nicht (TOT wie der Melder); aus = frischer
+    """SYSTEMCHECK_V1 (Paket P2): an = der Waechter der App hat einen Befund ODER er meldet sich nicht (TOT wie der Melder); aus = frischer
     Stand ohne Befund; unbekannt = noch kein frischer Stand (Anlauf). Kein CoordinatorEntity (zeigt etwas, wenn der Motor schweigt). Nur lesend."""
 
     _attr_has_entity_name = False

@@ -14,6 +14,8 @@ Zwei Teile, eine Wahrheit fuer das Format:
              Quelle), LUECKEN.txt, FASSUNGEN.tsv, darunter die Rohdaten (Protokoll-Tage, Lauf-Logs, Zustaende, Standort, Plaene, Mitschnitte),
              INDEX.tsv, MD5SUMS, FEHLT.txt. Ohne Geheimnisse: Dateien mit Geheimnis-Namen nie, bekannte Werte und Muster geschwaerzt, am Ende jedes
              Glied noch einmal durchsucht -- ein Fund nimmt das Glied heraus (fail closed, Zeile in FEHLT.txt).
+             PROTOKOLL_V2 (23.12.2026, WEITERGABE_V1): dazu ohne Namen und genauen Standort (basis/weitergabe.py, dieselbe Schwaerzung wie in der
+             Integration): Personen als 'Nutzer 1', Koordinaten auf eine Nachkommastelle, auch in den Mitschnitten.
 Nur Standardbibliothek. Kein Leser rechnet mit dem Protokoll; es steuert nichts.
 """
 import calendar
@@ -27,8 +29,14 @@ import re
 import tarfile
 import threading
 import time
+import zlib
 
-VERSION = 'PROTOKOLL_V1'
+try:
+    from . import weitergabe as _w
+except ImportError:   # als einzelne Datei geladen (Gates)
+    import weitergabe as _w
+
+VERSION = 'PROTOKOLL_V2'
 ORDNER = 'protokoll'
 BUDGET_B = 100 * 1024 * 1024        # Gesamtbudget aller Tagesdateien (gz zaehlt mit seiner Groesse auf der Platte)
 TAGE_MAX = 30                       # aelter: weg
@@ -382,6 +390,15 @@ class _Geheim:
         return None
 
 
+def _werte_schwaerzen(g, x):
+    """x (dict, list, Text, Zahl) mit geschwaerzten Texten, Wert fuer Wert: so bleibt eine JSON-Zeile eine JSON-Zeile, auch wenn ein Text auf 'key:' endet."""
+    if isinstance(x, dict):
+        return {g.schwaerzen(str(k))[0]: GESCHWAERZT if isinstance(v, (str, int, float)) and GEHEIM_RX.search('%s: xxxxxx' % k) else _werte_schwaerzen(g, v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_werte_schwaerzen(g, v) for v in x]
+    return g.schwaerzen(x)[0] if isinstance(x, str) else x
+
+
 def geheime_werte(env=None, dateien=(), extra=()):
     """Werte, die nie in den Export duerfen: Umgebung (Namen mit token/pass/key/...), Inhalte geheimer JSON-Dateien (Werte unter
     Schluesseln mit token/passw/...; ganze Zeichenketten der Datei), .wp_env-Zeilen, extra (z. B. der Schluessel des Motors)."""
@@ -442,8 +459,31 @@ def fassungen(wurzeln):
     return aus
 
 
+VON_ORDNER = ('daten/motor/', 'zustand/')   # in den Dateien des Motors nennt "von" die Person, die bedient hat
+WETTER_DATEI = 'waermefelder_om.json'       # der Wetter-Speicher des Waermeplans: dort steht der Standort
+
+
+def _weitergabe(home, zusatz, namen, orte):
+    """WEITERGABE_V1: wer und wo -- was der Aufrufer nennt, dazu was in den Dateien steht, die Personen und den Standort nennen. Wirft nie."""
+    w = _w.Weitergabe(namen, orte)
+    dateien = [(os.path.join(home, *o, WETTER_DATEI), False) for o in (('kette',), ())]
+    for d, dirs, files in os.walk(os.path.join(home, 'motor')):
+        dirs[:] = sorted(x for x in dirs if x not in NIE_ORDNER and x != 'mitschnitt' and not os.path.islink(os.path.join(d, x)))
+        dateien += [(os.path.join(d, n), True) for n in sorted(files) if n.endswith(DATEN_ENDUNG) and not GEHEIM_NAME.search(n)]
+    for p, von in dateien:
+        try:
+            if os.path.isfile(p) and not os.path.islink(p):
+                with open(p, 'rb') as f:
+                    w.sammeln(f.read(EXPORT_DATEI_MAX_B).decode('utf-8', 'replace'), von=von)
+        except OSError:
+            pass
+    w.sammeln(json.dumps(zusatz or {}, ensure_ascii=True, default=str), von=True)
+    return w
+
+
 class _Paket:
-    def __init__(self, praefix, geheim, roh_max):
+    def __init__(self, praefix, geheim, roh_max, w=None):
+        self.w = w or _w.Weitergabe()   # WEITERGABE_V1: Namen und Standort
         self.buf = io.BytesIO()
         self.tar = tarfile.open(fileobj=self.buf, mode='w:gz', compresslevel=6)
         self.praefix = praefix
@@ -454,37 +494,51 @@ class _Paket:
         self.roh_max = roh_max
         self.raus = 0
 
-    def dazu(self, rel, b, art, quelle='', mtime=None, text=True, pflicht=False):
+    def dazu(self, rel, b, art, quelle='', mtime=None, text=True, pflicht=False, geheim_fertig=False):
         if not pflicht and self.roh + len(b) > self.roh_max:
             self.fehlt.append('%s: ausgelassen -- Export voll (%d MB ungepackt)' % (rel, self.roh_max // 1048576))
             return False
         if text:
-            t, _n = self.geheim.schwaerzen(b.decode('utf-8', 'replace'))
+            t = b.decode('utf-8', 'replace')
+            if not geheim_fertig:   # sonst schon Wert fuer Wert (_werte_schwaerzen)
+                t, _n = self.geheim.schwaerzen(t)
+            if art not in ('index', 'md5'):   # deren Pfade sind schon ohne Namen, die Pruefsummen bleiben unberuehrt
+                t = self.w.text(t, von=rel.startswith(VON_ORDNER))
             b = t.encode('utf-8')
-        f = self.geheim.fund(b if not rel.endswith('.gz') else _gunzip(b))
+        roh = b
+        if rel.endswith('.gz'):
+            try:
+                roh = gzip.decompress(b)
+            except (OSError, EOFError, zlib.error):   # was niemand lesen kann, kann auch niemand pruefen
+                self.fehlt.append('%s: nicht lesbar (beschaedigt)' % rel)
+                return False
+        f = self.geheim.fund(roh)
         if f is not None:   # fail closed: das Glied faellt heraus
             self.fehlt.append('%s: herausgenommen -- %s gefunden' % (rel, f))
             self.raus += 1
             return False
+        if not text:   # Mitschnitt: nur neu packen, wenn etwas darin stand
+            try:
+                neu = self.w.binaer(roh)
+            except ValueError as x:
+                self.fehlt.append('%s: herausgenommen -- %s' % (rel, x))
+                self.raus += 1
+                return False
+            if neu != roh:
+                b = gzip.compress(neu, 6, mtime=0) if rel.endswith('.gz') else neu
+        rel = self.w.text(rel)
         ti = tarfile.TarInfo(self.praefix + rel)
         ti.size = len(b)
         ti.mtime = int(mtime if mtime is not None else time.time())
         ti.mode = 0o644
         self.tar.addfile(ti, io.BytesIO(b))
         self.roh += len(b)
-        self.index.append((rel, len(b), hashlib.md5(b).hexdigest(), art, quelle))
+        self.index.append((rel, len(b), hashlib.md5(b).hexdigest(), art, self.w.text(quelle)))
         return True
 
     def schliessen(self):
         self.tar.close()
         return self.buf.getvalue()
-
-
-def _gunzip(b):
-    try:
-        return gzip.decompress(b)
-    except (OSError, EOFError):
-        return b
 
 
 def _dateien(basis, von, ausser_ordner=()):
@@ -513,14 +567,19 @@ def _dateien(basis, von, ausser_ordner=()):
 
 
 def export(home, tage=7, jetzt=None, geheim=(), zusatz=None, roh_max=EXPORT_ROH_MAX_B, wurzeln=None, praefix='app/',
-           mitschnitt_tage=None):
+           mitschnitt_tage=None, kopf=None, stellt=None, stellt_fehlt=()):
     """Das Paket der App. home = HOME des Motors (App: /data). tage: int (1..400) oder None = alles. zusatz: {name: obj} -> zustand/<name>.json.
-    wurzeln: {name: pfad} fuer FASSUNGEN (Code-Dateien). -> (tgz bytes, info)."""
+    wurzeln: {name: pfad} fuer FASSUNGEN (Code-Dateien). kopf: (Namen, Orte), die die Integration kennt (weitergabe.kopf_lesen);
+    None: eine aeltere Integration, dann gilt nur, was in den Dateien steht.
+    stellt (STELLT_EXPORT_V1): was die App verstellt hat, Eintraege aus basis/stelljournal.py lesen() -> stellt/<Stellweg>.jsonl; None: nicht da.
+    stellt_fehlt: Saetze, was davon nicht lesbar war (FEHLT.txt und UEBERSICHT).
+    -> (tgz bytes, info)."""
     jetzt = time.time() if jetzt is None else jetzt
     von = 0.0 if tage is None else jetzt - int(tage) * 86400
     mt = (None if tage is None else min(int(tage), MITSCHNITT_TAGE_VORGABE)) if mitschnitt_tage is None else mitschnitt_tage
     g = _Geheim(geheim)
-    pk = _Paket(praefix, g, roh_max)
+    w = _weitergabe(home, zusatz, *(kopf or ((), ())))
+    pk = _Paket(praefix, g, roh_max, w)
     # 1 Protokoll-Tage
     wurzel = os.path.join(home, ORDNER)
     texte = {}
@@ -552,6 +611,19 @@ def export(home, tage=7, jetzt=None, geheim=(), zusatz=None, roh_max=EXPORT_ROH_
     for name, obj in sorted((zusatz or {}).items()):
         pk.dazu('zustand/%s.json' % name, json.dumps(obj, ensure_ascii=True, indent=1, sort_keys=True, default=str).encode('ascii'),
                 'zustand', name, jetzt, pflicht=True)
+    # 2b Was die App verstellt hat, je Stellweg (STELLT_EXPORT_V1)
+    je, stellt_n = {}, {}
+    for e in stellt or ():
+        je.setdefault(str(e.get('sw')), []).append(_werte_schwaerzen(g, {k: v for k, v in e.items() if not k.startswith('_')}))
+    for sw, zz in sorted(je.items()):
+        q = basis = w.text(quelle_name(sw))   # zwei Stellwege koennen ohne Namen gleich heissen: dann mit Nummer
+        while q in stellt_n:
+            q = '%s_%d' % (basis, int(q[len(basis) + 1:] or 1) + 1)
+        stellt_n[q] = len(zz)
+        if not pk.dazu('stellt/%s.jsonl' % q, ''.join(json.dumps(z, ensure_ascii=True, sort_keys=True, default=str) + '\n' for z in zz).encode('ascii'),
+                'stellt', q, jetzt, pflicht=True, geheim_fertig=True):
+            stellt_n[q] = 0   # herausgenommen, FEHLT.txt sagt warum
+    pk.fehlt.extend('stellt/: %s' % x for x in stellt_fehlt)
     # 3 Rohdaten unter home (ohne Mitschnitte, ohne Protokoll-Ordner)
     for rel, p, mtime, b in _dateien(home, von, ausser_ordner=('eingang', 'mitschnitt', ORDNER, 'kette_code')):
         if b > EXPORT_DATEI_MAX_B:
@@ -597,7 +669,8 @@ def export(home, tage=7, jetzt=None, geheim=(), zusatz=None, roh_max=EXPORT_ROH_
     pk.dazu('LUECKEN.json', json.dumps(lu, indent=1, sort_keys=True).encode('ascii'), 'luecken', '', jetzt, pflicht=True)
     info = {'version': VERSION, 'tage': tage, 'von': _iso(von) if tage is not None else 'alles', 'bis': _iso(jetzt),
             'protokoll_tage': n_tage, 'quellen': sorted(texte), 'app_starts': [_iso(x) for x in app_starts[-20:]],
-            'geschwaerzt': g.n, 'herausgenommen': pk.raus, 'luecken_n': sum(len(e['luecken']) for e in lu.values()),
+            'stellt': None if stellt is None else stellt_n, 'stellt_ab': min((str(e.get('um')) for e in stellt or ()), default=None), 'stellt_fehlt': len(stellt_fehlt),
+            'geschwaerzt': g.n, 'herausgenommen': pk.raus, 'weitergabe': _w.VERSION, 'namen_ersetzt': w.n, 'nutzer_n': w.zahl.get('nutzer', 0), 'namen_aus_ha': kopf is not None, 'namen_allein': w.allein, 'luecken_n': sum(len(e['luecken']) for e in lu.values()),
             'abgebrochen_n': sum(len(e['abgebrochen']) for e in lu.values())}
     pk.dazu('UEBERSICHT.txt', uebersicht(info, lu, fa, pk.fehlt).encode('utf-8'), 'uebersicht', '', jetzt, pflicht=True)
     pk.dazu('FEHLT.txt', ('\n'.join(pk.fehlt) + '\n' if pk.fehlt else 'nichts\n').encode('utf-8'), 'fehlt', '', jetzt, pflicht=True)
@@ -607,6 +680,8 @@ def export(home, tage=7, jetzt=None, geheim=(), zusatz=None, roh_max=EXPORT_ROH_
     b = pk.schliessen()
     info['bytes'] = len(b)
     info['roh_bytes'] = pk.roh
+    if isinstance(info['stellt'], dict):   # im Kopf der Antwort (hoechstens 3000 Zeichen) nur die Zahl
+        info['stellt'] = sum(info['stellt'].values())
     info['glieder'] = len(pk.index)
     return b, info
 
@@ -617,7 +692,15 @@ def uebersicht(info, lu, fa, fehlt):
          'Zeitraum: %s bis %s%s' % (info['von'], info['bis'], ' (alles)' if info['tage'] is None else ' (%s Tage)' % info['tage']),
          'Protokoll-Tage: %d, Quellen: %s' % (info['protokoll_tage'], ', '.join(info['quellen']) or '-'),
          'App-Starts im Zeitraum: %s' % (', '.join(info['app_starts']) or 'keine'),
-         'Geschwaerzte Stellen: %d . herausgenommene Dateien (Geheimnis gefunden): %d' % (info['geschwaerzt'], info['herausgenommen']), '']
+         'Verstellt hat die App: %s' % (
+             ('nicht bekannt' if info['stellt'] is None else ', '.join('%s %d mal' % x for x in info['stellt'].items()) or
+              ('nichts gefunden' if info['stellt_fehlt'] else 'nichts'))
+             + (' (erster Eintrag %s)' % info['stellt_ab'] if info['stellt_ab'] else '')
+             + (' -- NICHT VOLLSTAENDIG, siehe FEHLT.txt' if info['stellt_fehlt'] else '')),
+         'Geschwaerzte Stellen: %d . herausgenommene Dateien (Geheimnis gefunden): %d' % (info['geschwaerzt'], info['herausgenommen']),
+         ('Zum Weitergeben: Personen heissen Nutzer 1, Nutzer 2, ..., der Standort steht nur auf rund 10 km genau (%d Stellen ersetzt)'
+          if info['namen_aus_ha'] else 'VOR DEM WEITERGEBEN DURCHSEHEN: Namen koennen noch darin stehen, die Integration ist aelter als die App (%d Stellen ersetzt)')
+         % info['namen_ersetzt'] + _w.allein_satz(info['namen_allein']), '']
     wichtig = [x for x in fa if x[1] != '-' and (x[0].endswith(('start.py', 'motor.py', 'verteiler.py', 'waechter.py', 'treiber_geraet.py', 'protokoll.py'))
                                                  or '/kette/' not in '/' + x[0])][:25]
     z.append('Fassungen (Auszug; alle mit md5 in FASSUNGEN.tsv):')
@@ -636,5 +719,6 @@ def uebersicht(info, lu, fa, fehlt):
             z.append('  ABGEBROCHEN %-10s Lauf %s ab %s (kein Ende im Protokoll)' % (q[:10], a['lauf'], a['start']))
     z += ['', 'Was fehlt (FEHLT.txt): %s' % ('nichts' if not fehlt else '%d Zeilen, erste: %s' % (len(fehlt), fehlt[0][:140])), '',
           'Aufbau: protokoll/<Quelle>/<Tag>.log (Zeile = Zeit Lauf-ID Text) . daten/ (Zustaende, Plaene, Lauf-Logs, Standort) . mitschnitt/ .',
+          'stellt/<Stellweg>.jsonl (was die App verstellt hat: wann, vorher, gesetzt, zurueckgelesen, warum) .',
           'zustand/ (Motor) . FASSUNGEN.tsv . LUECKEN.json . INDEX.tsv . MD5SUMS']
     return '\n'.join(z) + '\n'

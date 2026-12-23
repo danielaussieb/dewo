@@ -246,6 +246,7 @@ def plan_reihen(P, kap_nutzbar, ta_plan=None, sol_plan=None, ab_plan=None, ab_ma
     Rp = P['reihen']; A = P.get('attr') or {}; gw = P.get('grund_wp') or []
     ct = P.get('preis_ct') or []; ctq = P.get('preis_quelle') or []
     kap = kap_nutzbar * float(A.get('entlade_faktor') or 1.0)
+    if A.get('akku_blind') and not any(Rp['soc']): kap = None   # AKKU_BLIND_ANZEIGE_V1: ohne Ladestand keine Akku-Kurve im Plan (sonst stuende dort 0 %)
     n = len(P['zeiten']); R = {k: [] for k in ('pv', 'haus', 'ger', 'wp', 'auto', 'bez', 'soc', 'res', 'puf', 'wp_an', 'sol', 'holz', 'peak', 'gr',
                                                'ct', 'ctq', 'ta', 'solw', 'solq', 'ww')}
     erw = Rp.get('erwartet') or [0.0] * n
@@ -444,6 +445,17 @@ def grenze_gilt(A, alt_min):   # AKKU_HALTEN_WEIT_V1 (V11): die Plan-Grenze nur,
     return str(A.get('status') or '').startswith('OK') and str(A.get('z4b_viertel_status') or '').startswith('OK') and not alt_min
 
 
+HALTEN_ECHT = True   # HALTEN_ECHT_V1 (23.12.2026). Rueckweg: sed -i 's/^HALTEN_ECHT = True/HALTEN_ECHT = False/' zeitstrahl.py
+
+
+def _gibt_ab(P):
+    """HALTEN_ECHT_V1: -> {epoch: kWh, die der Plan in diesem Viertel aus dem Hausakku nimmt}. Wirft nie: ohne diese Reihe {}."""
+    try:
+        return dict((int(dt.datetime.fromisoformat(t).timestamp()), float(v)) for t, v in zip(P['zeiten'], P['reihen']['akku_aus']) if v is not None)
+    except (TypeError, ValueError, KeyError, AttributeError):
+        return {}
+
+
 def halten_weit(P, grenze, alt_min):
     """AKKU_HALTEN_WEIT_V1 (V11): -> (plan, plan_quelle). plan = [[epoch, W], ...] nach Zeit: die Grenze aus attr.z4b_viertel (grenze, wie V10)
     fuer deren Viertel, dahinter halten.liste der Plan-Datei (je Viertel, in dem der rollende Plan haelt, [t ISO, W]). Plan gilt nicht -> [];
@@ -479,7 +491,8 @@ def halten_weit(P, grenze, alt_min):
             gedeckt.add(int(dt.datetime.fromisoformat(z['t']).timestamp()))
         except (TypeError, ValueError, KeyError, AttributeError):
             pass
-    dazu = {t: w for t, w in weit if t not in gedeckt}
+    ab_ = _gibt_ab(P) if HALTEN_ECHT else {}   # die Liste entsteht vor dem Netzladen: laedt der Plan danach nach, gibt der Akku in manchem dieser Viertel doch ab, dann haelt er nicht
+    dazu = {t: w for t, w in weit if t not in gedeckt and ab_.get(t, 0.0) <= w * SCHRITT / 3.6e6 + 0.005}
     plan = sorted(g4 + [[t, w] for t, w in dazu.items()])
     return plan, 'z4b_viertel %d + halten.liste %d Viertel' % (len(g4), len(dazu))
 
@@ -782,6 +795,8 @@ def plan_anzeige(P, Pl, jetzt, absicht_liste, absicht_satz, quelle=None, akku_ha
     dk = A_.get('decke_kwh')   # PUFFER_VOLL_V1 (V12): voll = die Decke des Puffers im Plan, leer = 0 kWh
     if isinstance(dk, (int, float)) and not isinstance(dk, bool) and dk > 0:
         roh['puffer_voll'] = {'fassung': PA_PUFFER_VOLL, 'voll_kwh': round(float(dk), 1), 'leer_kwh': 0.0, 'quelle': str(A_.get('decke_quelle') or '')[:120]}
+    if A_.get('akku_blind'):   # AKKU_BLIND_ANZEIGE_V1 (V19, Paket 46): der Plan rechnet ohne den Hausakku -- die Seite sagt es ueber dem Diagramm
+        roh['hinweis'] = str(A_['akku_blind'])[:200] + '.'
     if akku_halten is not None:   # AKKU_HALTEN_ANZEIGE_V1
         roh['akku_halten'] = akku_halten
     if absicht_satz:
@@ -1449,6 +1464,10 @@ def selftest():
     chk('V10 plan_anzeige: Feld akku_halten, Plan-Reihe untergrenze (% = p_res), Fassung PLAN_ANZEIGE_V1 bleibt (der Motor prueft sie)',
         pah['akku_halten'] == ah2 and pah['fassung'] == 'PLAN_ANZEIGE_V1' and rh_['untergrenze']['einheit'] == '%' and rh_['untergrenze']['punkte'][0] == [b, round(Plz['res'][1], 3)],
         rh_.get('untergrenze', {}).get('punkte', [])[:2])
+    pbl = plan_anzeige(dict(Pz, attr=dict(Pz.get('attr') or {}, akku_blind='Der Ladestand des Hausakkus fehlt, der Plan rechnet solange ohne ihn')), Plz, jetzt, [], None)
+    Pbl = dict(Pz, attr=dict(Pz.get('attr') or {}, akku_blind='x'), reihen=dict(Pz['reihen'], soc=[0.0] * len(Pz['zeiten'])))
+    chk('AKKU_BLIND_ANZEIGE_V1: ohne Ladestand keine Akku-Kurve; mit Ladestand 0 % bleibt sie', all(v is None for v in plan_mit_waerme(Pbl, 19.68, None)[0]['soc']) and plan_mit_waerme(dict(Pbl, attr=Pz.get('attr')), 19.68, None)[0]['soc'][0] == 0.0)
+    chk('AKKU_BLIND_ANZEIGE_V1: fehlt der Ladestand, traegt die Plan-Datei den Satz mit Punkt; sonst kein Feld', pbl.get('hinweis') == 'Der Ladestand des Hausakkus fehlt, der Plan rechnet solange ohne ihn.' and 'hinweis' not in plan_anzeige(Pz, Plz, jetzt, [], None), pbl.get('hinweis'))
     chk('V10 plan_anzeige ohne akku_halten: kein Feld (wie V9)', 'akku_halten' not in plan_anzeige(Pz, Plz, jetzt, [], None))
     json.dumps(pah, ensure_ascii=True).encode('ascii')
     # ---- V11 AKKU_HALTEN_WEIT_V1: die ganze geplante Haltezeit (z4b_viertel, dahinter halten.liste) ----
@@ -1464,6 +1483,9 @@ def selftest():
     r_n, r_s, r_a = halten_weit(Pn, bauen(H, Pn, 19.68, jetzt)['grenze'], None), halten_weit(Ps, bauen(H, Ps, 19.68, jetzt)['grenze'], None), halten_weit(PL, [], 30)
     chk('V11 Plan gilt nicht (z4b_viertel_status, status, Plan alt): kein Halten im Plan, Quelle sagt es',
         r_n[0] == [] and r_s[0] == [] and r_a[0] == [] and all(r_[1].startswith('Plan gilt nicht') for r_ in (r_n, r_s, r_a)), (r_n, r_s, r_a))
+    Pg = json.loads(json.dumps(PL)); Pg['reihen'] = dict(Pg.get('reihen') or {}, akku_aus=[0.1 if t == iso(q0 + 3600) else 0.075 if t == iso(q0 + 4500) else 0.0 for t in Pg['zeiten']])
+    chk('HALTEN_ECHT_V1 gibt der Akku im Plan mehr ab als die Grenze, steht dort kein Halten (0,1 kWh bei 0 W); 75 Wh bei 300 W bleiben',
+        halten_weit(Pg, g_, None)[0] == [[q0 + 900, 300], [q0 + 1800, 0], [q0 + 4500, 300], [q0 + 90000, 0]] and halten_weit(dict(PL, reihen=None), g_, None)[0] == pw, halten_weit(Pg, g_, None))
     P0 = json.loads(json.dumps(P)); P0.pop('halten', None)
     P1 = json.loads(json.dumps(PL)); del P1['halten']['liste']   # V134: nur die Summe
     P2 = json.loads(json.dumps(PL)); P2['halten']['status'] = 'FEHLER: z -- Plan chronologisch wie V44'

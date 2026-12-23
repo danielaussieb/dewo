@@ -289,7 +289,7 @@ def _ist_norm(x):
     return isinstance(x, str) and (x.startswith('sensor.es_norm_') or x.startswith('binary_sensor.es_norm_'))
 
 
-VERSION = 'ANLAGE_V44'   # V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
+VERSION = 'ANLAGE_V45'   # V45 (Paket 46, 24.12.2026): GRIFF_EVCC_V1 erkennt evcc mitten im Namen, GRIFF_D2_V1 (Griff auf ein Stellglied des Zusatzakkus), EVCC_VORRANG_V1 (Katalog nur_steller). V44 (Paket 45, 23.12.2026): STROMHEIZUNG_V1 (Block waerme am Geraet, schalten art thermostat, ziel absicht am Nachtspeicher), Hausanschluss, Preis nach Uhrzeit. V43 (Paket 44, 23.12.2026): Vorschlaege fuer Fernstart mit Programm, Akku mit einem Wert, Waermepumpe mit Text. V42 (VERBRAUCH_FRAGE_V1, 22.12.2026): antworten im Overlay der App ({frage.<name>: Text}). V41 (VORSCHLAG_FLOTT_V1, 22.12.2026): der Vorschlag rechnet gleich, aber schneller (Suchmuster je Wort gemerkt, Texte je Entity in einem, kandidaten_merken). V40 (ROLLE_LEER_V1, 22.12.2026): rollen {rolle: null} im Overlay der App nimmt die Entity der Basis weg (die Solar-Prognose wechselt ihre Quelle als Ganzes). V39 (HAUSBILD_V1, GERAET_AN_V1, 22.12.2026): nur_gezeigt am Standort und sein Leser; ein Geraet der App haengt sich an ein vorhandenes, gemessenes Ding (dinge_dazu mit an: true), statt es zu verdoppeln. V38 (KENNWERT_ZIEL_V1, 22.12.2026): ein Kennwert speicher, der hier keinen Waermespeicher nennt, und eine Modulflaeche ohne Neigung oder Richtung sind Befunde. V37 (REGLER_ANGABE_V1, PUFFER_LITER_V1, 22.12.2026): regler_angabe() und puffer_faktor() -- Akku-Groesse, Ladeziel der Waermepumpe und Liter des Puffers als Angabe des Standorts statt der Regler und festen Zahlen des Referenzstandorts. V36 (LEISTUNG_V1, BEZUG_V1, 21.12.2026, Heizstab universell): schalten art leistung (stufenlos ueber eine Zahl-Entity), ueberschuss.bezug_zaehlt. V35 (FREMD_NAMEN_V1, 21.12.2026, elf fremde Anlagen und vier Haushalte: 12 von 79 Vorschlaegen falsch): der Vorschlag trennt, was ein Wert selbst heisst und was nur sein Geraet heisst; Teile, Diagnosewerte, Haelften eines Paars und fremde Messgroessen nie vorgewaehlt; ein einzelnes Wort genuegt nicht (genuegt); Felder bekannt_je, gegen_je, gegen_integration, gegen_groesse, geraet_braucht, geraet_nie, eindeutig, richtung, nur_ein_hersteller, integrationen (Katalog V51). V34 (KENNWERTE_APP_V1, 21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): das Overlay der App setzt Kennwerte des Katalogs (Zahl im Bereich) am Ding ihres Platzes. V33 (HAUSHALT_POPUP_V1, 21.12.2026): ziel einmal (start_planen/fernstart) darf anmeldung_helfer (Verweis auf einen Schalter in HA: an = angemeldet, das Geraete-Popup des Standorts; nur mit fertig_bis aus einem input_datetime) und profil (Name des gelernten Profils im Plan) tragen. V32 (GRIFFE_EIGEN_V1, 21.12.2026, Einrichtung der Griffe): am Ding mit Vorlage ersetzen die Griffe des Geraets die der Vorlage. V31 V31 (Paket 29): AKKU_HA_V1-Pruefung, art wp (_wp_fehler, PFLICHT_OHNE_ART_V1, WP_SPERREN_PFLICHT_V1) . V30: V30 (Paket 28, Zusammenfuehrung) = V29 + FERNSTART_V1 (als V28 gebaut, 20.12.2026, HAUSHALT_START_V1): schalten art fernstart (Start-Knopf button/input_button/script, status {entity, bereit, laeuft}), ziel einmal modus fernstart, start_erkennen/anlauf_w (Katalog V46); V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25 . V29 = V28 NORM_V1 + V28 ROLLEN_APP_V1 (Overlay tauscht eine Rolle einzeln, bau/E7); NORM_V1 (Thread Normierung 20.12.): normierung je Rolle, Norm-Entities sensor.es_norm_<schluessel> (basis/norm.py), normiere_zustaende auch in umkehren_zustaende und pruefe_live_voll; V27 BETRIEBSART_V1 (Paket 24): schalten art betriebsart (eine Entity select/input_select/water_heater, je Stufe eine Betriebsart); V26 LADEPUNKTE_V1 (Paket 20c): Stellweg auto mit Steller eigen (Katalog eigen_gewaehlt: der eigene Treiber laeuft nur, wenn gewaehlt); V25
 GERAET_OHNE_HA = True   # ANLAGE_V24 GERAET_OHNE_HA_V1: False = wie V23 (Kennung nur ueber ha_regel, 'zwei Steller' nur mit ha_regel) -- Rueckweg sed -i 's/^GERAET_OHNE_HA = True/GERAET_OHNE_HA = False/'
 _GERAET_KENNUNG = re.compile(r'^geraet:[a-z0-9_]{1,48}\Z')   # GERAET_OHNE_HA_V1: ein Geraet in schutz.fremd_aus
 KENNWERTE_APP = True   # ANLAGE_V34 KENNWERTE_APP_V1: Overlay kennwerte {platz: {kennwert: Zahl}} -- Rueckweg sed -i 's/^KENNWERTE_APP = True/KENNWERTE_APP = False/'
@@ -1989,6 +1989,9 @@ def _profil_aufloesen(g, n, G, reihe):
     return r, [x for i, x in enumerate(f) if x not in f[:i]]
 
 
+D2_STELLT = ('betriebsart', 'abgabe_w', 'ladegrenze')   # GRIFF_D2_V1: die Felder des Zusatzakkus, die das Schreibtor fuer den Stellweg d2 haelt (STELLGLIEDER['d2'])
+
+
 def _schreib_entities(g, prof=None):
     """-> [(entity, woher, dienst)] die Entities, die das Geraet g (gemischt) schreibt: Kontakte, schalten.entity, Profil-Schritte (ohne Meldungen).
     prof = das aufgeloeste Profil (PROFIL_PLATZHALTER_V1); ohne es zaehlen nur die Entities des Katalog-Profils, die keine Platzhalter sind."""
@@ -2458,6 +2461,9 @@ def _geraet_block_fehler(g, wo, vl=False, ding=None):
                     for k in ('bereit', 'laeuft', 'schlaf'):
                         if k in S_ and (not isinstance(S_[k], list) or not S_[k] or any(not isinstance(x, str) or not x.strip() for x in S_[k])):
                             f.append('%s: schalten status %s -- eine Liste von Zustaenden (Text)' % (wo, k))
+            for n_, x_ in (('Start-Knopf', e), ('Status', S_.get('entity') if isinstance(S_, dict) else None)):   # EIGENE_NIE_V1 (Echtfall 23.12.2026): sonst drueckt die App ihren eigenen Knopf
+                if isinstance(x_, str) and x_.split('.', 1)[-1].startswith('energiesteuerung_'):
+                    f.append('%s: %s %s gehoert der App selbst, nicht dem Geraet' % (wo, n_, x_))
             f += _fs_programm_fehler(sch, wo) + _fs_wege_fehler(sch, K[0], wo)
             if sch.get('normal') != 'aus':
                 f.append('%s: art fernstart -- schalten normal aus (ohne Plan drueckt die App nie)' % wo)
@@ -3138,8 +3144,10 @@ def _geraete_stand():
                 F[n].append('Geraet %s: zwei Schreiber -- %s ist zugleich der Stellweg je Ding von %s' % (n, e, v20e[e]))
             elif e in v20e:
                 F[n].append('Geraet %s: zwei Schreiber -- %s ist zugleich sein Stellweg je Ding' % (n, e))
-            if woher == 'griff' and rahmen_ and re.search(r'^[a-z_]+\.evcc_.*(priority_?soc|residual_?power)', e):   # GRIFF_EVCC_V1: die stellt der Rahmen direkt in evcc
+            if woher == 'griff' and rahmen_ and 'evcc' in e and re.search(r'\..*(priority_?soc|residual_?power)', e):   # GRIFF_EVCC_V1: die stellt der Rahmen direkt in evcc, auch wenn der Name anders beginnt (MQTT)
                 F[n].append('Geraet %s: zwei Schreiber -- %s stellt die App schon selbst in evcc (Stellweg evcc_rahmen)' % (n, e))
+            if woher == 'griff' and e in rollen and rollen[e][0].get('platz') == 'zusatzakku' and rollen[e][1] in D2_STELLT:   # GRIFF_D2_V1: sonst sagt es erst das Tor (403)
+                F[n].append('Geraet %s: zwei Schreiber -- %s stellt die App schon am Zusatzakku (Rolle %s/%s)' % (n, e, rollen[e][0]['id'], rollen[e][1]))
             if e in rollen and woher != 'griff':   # eine Soll-Temperatur darf zugleich der Messwert sein (water_heater)
                 rd, feld = rollen[e]
                 frei = (eigen_platz is not None and rd.get('platz') == eigen_platz) or (rd['id'] == n and (rd.get('platz') is None or rd['platz'] not in pl))
@@ -3496,7 +3504,7 @@ _APP_SCHLUESSEL = ('fassung', 'stand', 'von', 'dinge_dazu', 'stellwege', 'ziele'
 _APP_DING = ('id', 'platz', 'text', 'rollen', 'geraet', 'an')   # ein Ding des Overlays; art ist immer verbraucher (ein Geraet ohne Platz); an: true = haengt sich an das vorhandene Ding (GERAET_AN_V1)
 EIN_GRUPPEN = ('W\u00e4rmepumpe', 'Puffer', 'Akku', 'Netz', 'Holz', 'Urlaub', 'Ger\u00e4te', 'Sicherheit')   # EINSTELLUNG_V1 (BAU2B par. 2)
 _EIN_SCHLUESSEL = ('bereich', 'einheit', 'fortgeschritten', 'gruppe', 'hinweis', 'id', 'leser', 'rolle', 'schritt', 'text', 'vorgabe')
-_EIN_OPTIONAL = ('nur_rolle', 'nur_mit', 'nur_alle', 'nur_regler', 'nur_baustein')   # NUR_WIRKT_V1 (22.12.2026, gemessen an fremden Haeusern): nur_alle [Platz, ...] -- alle davon (der Vorrat im Akku begrenzt nur die Waermepumpe), nur_regler true -- nur, wo Home Assistant den Regler wirklich hat (Urlaub); NUR_ROLLE_V1: Felder, die ein Eintrag tragen darf; NUR_MIT_V1 (20d): nur_mit [Platz, ...] -- die Oberflaeche zeigt den Eintrag nur, wenn der Standort einen davon hat
+_EIN_OPTIONAL = ('nur_rolle', 'nur_mit', 'nur_alle', 'nur_regler', 'nur_baustein', 'nur_steller', 'nur_wenn')   # EVCC_VORRANG_V1: nur_steller {Stellweg: Steller}; HOLZ_RAUM_WIRKT_V1: nur_wenn {rolle, nicht_ziel, ohne_regler}, siehe _ein_wenn; NUR_WIRKT_V1 (22.12.2026, gemessen an fremden Haeusern): nur_alle [Platz, ...] -- alle davon (der Vorrat im Akku begrenzt nur die Waermepumpe), nur_regler true -- nur, wo Home Assistant den Regler wirklich hat (Urlaub); NUR_ROLLE_V1: Felder, die ein Eintrag tragen darf; NUR_MIT_V1 (20d): nur_mit [Platz, ...] -- die Oberflaeche zeigt den Eintrag nur, wenn der Standort einen davon hat
 _EIN_ID = re.compile(r'^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\Z')
 _MD5_8 = re.compile(r'^[0-9a-f]{8}\Z')
 
@@ -3812,6 +3820,17 @@ def _im_bereich(w, e):
     return _zahl20(w) and isinstance(b, list) and len(b) == 2 and all(_zahl20(x) for x in b) and b[0] <= w <= b[1]
 
 
+def _ein_wenn(w, K):
+    """HOLZ_RAUM_WIRKT_V1: nur_wenn einer Einstellung -- die Oberflaeche zeigt sie nur mit dieser Rolle, nicht bei diesem Zielwert und nicht neben diesem Regler; rolle als Liste: eine davon genuegt. Rein."""
+    d = lambda x: x if isinstance(x, dict) else {}
+    if not isinstance(w, dict) or not w or set(w) - {'rolle', 'nicht_ziel', 'ohne_regler'}:
+        return False
+    E, Z, z = d(K.get('eintraege')), d(K.get('ziele')), w.get('nicht_ziel', {})
+    r = w.get('rolle'); r = r if isinstance(r, list) and len(set(map(str, r))) == len(r) else [r]
+    return (('rolle' not in w or (bool(r) and all(isinstance(x, str) and x in E for x in r))) and ('ohne_regler' not in w or (isinstance(w['ohne_regler'], str) and 'eid' in d(E.get(w['ohne_regler']))))
+            and isinstance(z, dict) and (bool(z) or 'nicht_ziel' not in w) and all(isinstance(x, str) and x in (d(Z.get(k)).get('werte') or ()) for k, x in z.items()))
+
+
 def _einstellung_fehler(e, K=None):
     """EINSTELLUNG_V1: die Befunde eines Eintrags der Katalog-Liste einstellungen (Form BAU2B par. 2)."""
     K = K if K is not None else katalog()
@@ -3827,6 +3846,12 @@ def _einstellung_fehler(e, K=None):
                 f.append('%s: %s -- eine Liste verschiedener Plaetze des Katalogs' % (wo, nk))
     if 'nur_baustein' in e and (not isinstance(e['nur_baustein'], str) or e['nur_baustein'] not in (K.get('bausteine') or {})):   # ANSCHLUSS_V1: die Oberflaeche zeigt sie nur, wo dieser Baustein an ist
         f.append('%s: nur_baustein -- ein Baustein des Katalogs' % wo)
+    if 'nur_steller' in e:   # EVCC_VORRANG_V1: die Oberflaeche zeigt sie nur, wo dieser Steller diesen Stellweg stellt
+        ns_, KS_ = e['nur_steller'], K.get('stellwege') if isinstance(K.get('stellwege'), dict) else {}
+        if not isinstance(ns_, dict) or not ns_ or any(a not in KS_ or not isinstance(s, str) or s not in (KS_[a].get('steller') or []) for a, s in ns_.items()):
+            f.append('%s: nur_steller -- {Stellweg: Steller} aus dem Katalog' % wo)
+    if 'nur_wenn' in e and not _ein_wenn(e['nur_wenn'], K):
+        f.append('%s: nur_wenn -- {rolle: Rolle, nicht_ziel: {Ziel: Wert}, ohne_regler: Rolle mit eid}, mindestens eines, alles aus dem Katalog' % wo)
     if 'nur_regler' in e and (e['nur_regler'] is not True or e.get('rolle') is None):   # NUR_WIRKT_V1
         f.append('%s: nur_regler -- true, und nur mit einer Rolle' % wo)
     if 'nur_rolle' in e:   # NUR_ROLLE_V1
@@ -4909,6 +4934,7 @@ _EINZEL_W = ('inverter', 'wechselrichter', 'mikro', 'micro', 'panel', 'modul', '
 
 
 _LADESTAND = ('ladezustand', 'ladestand', 'state of charge', 'soc')   # NEBENWERT_V2
+_EIGENER_ZAEHLER = re.compile(r'sensor\.pv_erzeugung_heute(_kwh)?(_\d+)?$')   # der Tageszaehler, den die Einrichtung selbst anlegt (config_flow, H_TAG), ist kein zweiter Hersteller
 _HELFER = ('template', 'min_max', 'group', 'utility_meter', 'integration', 'statistics', 'derivative', 'filter')   # Helfer in Home Assistant: was der Mensch selbst gebaut hat, ist kein weiteres Geraet
 _SAMMEL = _HELFER + ('modbus', 'mqtt', 'knx', 'rest', 'sql', 'command_line', 'scrape')   # ohne Geraet sagt der Nachbar dort nichts: alles Moegliche steht nebeneinander
 _ALLERLEI = _SAMMEL + ('shelly', 'esphome', 'tasmota', 'zha', 'matter', 'tuya', 'localtuya', 'homekit_controller', 'smartthings', 'overkiz', 'homematic', 'homematicip_cloud', 'hue', 'tado', 'home_connect', 'lg_thinq', 'tplink', 'meross_lan', 'switchbot', 'fritz', 'fritzbox', 'homewizard')   # Geraete aller Art: dieselbe Integration sagt nicht, dass sie zusammengehoeren
@@ -5385,7 +5411,8 @@ def _kandidaten_rechnen(zustaende, fach=None, geraete=None):
     if FREMD_NAMEN and fach is not None:   # nur_ein_hersteller: eine halbe Liste ist falscher als keine (Wechselrichter zweier Hersteller, einer passt im Namen) -- dann waehlt der Mensch
         for k in R:
             ne = K[k].get('nur_ein_hersteller')
-            if isinstance(ne, list) and len({c.get('integration') for k2 in [k] + [x for x in ne if x in R] for c, _kp, _nw in R[k2] if c.get('vorbelegbar') and 'von evcc' not in c['gruende']}) > 1:
+            if isinstance(ne, list) and len({c.get('integration') for k2 in [k] + [x for x in ne if x in R] for c, _kp, _nw in R[k2] if c.get('vorbelegbar') and 'von evcc' not in c['gruende']
+                                              and not (k2 != k and _EIGENER_ZAEHLER.match(c['entity']))}) > 1:
                 for c, _kp, _nw in R[k]:
                     c['vorbelegbar'] = False
         for k in R:   # NUR_EIN_GERAET_V1 (22.12.2026): zwei Geraete messen dasselbe (zwei Wallboxen, zwei Ladepunkte) und evcc sagt nicht, welches gilt -- dann waehlt der Mensch
@@ -7723,10 +7750,18 @@ def selftest():
                     ck(_schreib_entities({'schalten': GW_}) == [('climate.v21', 'griff', None)], 'GRIFF_SCHREIBER_V1: ein Griff zaehlt als geschrieben, einmal je Entity')
                     s21(g21('v21a', b21({'entity': 'water_heater.v21w'})), g21('v21b', k21(ha_regel=[], ha_regel_ids=[], schalten={'art': 'wp', 'kontakte': [], 'griffe': {'anheben': [{'entity': 'water_heater.v21w', 'wert': 55}]}})))
                     ck(sum(1 for x in pruefe() if 'zwei Schreiber -- water_heater.v21w gehoert zugleich' in x) == 2, 'GRIFF_SCHREIBER_V1: Griff der Waermepumpe = Entity eines anderen Geraets -> Befund an beiden %s' % pruefe()[-3:])
-                    for r_, n_ in (('eigen', 1), ('evcc', 0), (None, 0)):   # GRIFF_EVCC_V1: nur, solange die App den Rahmen selbst stellt
-                        s21(g21('v21b', k21(ha_regel=[], ha_regel_ids=[], schalten={'art': 'wp', 'kontakte': [], 'griffe': {'anheben': [{'entity': 'number.evcc_residualpower', 'wert': 55}]}})),
+                    for r_, n_, e_ in (('eigen', 1, 'number.evcc_residualpower'), ('evcc', 0, 'number.evcc_residualpower'), (None, 0, 'number.evcc_residualpower'),
+                                       ('eigen', 1, 'number.sensor_evcc_prioritysoc'), ('eigen', 0, 'number.akku_priority_soc'), ('eigen', 0, 'number.evcc_reserve')):   # GRIFF_EVCC_V1: nur, solange die App den Rahmen selbst stellt
+                        s21(g21('v21b', k21(ha_regel=[], ha_regel_ids=[], schalten={'art': 'wp', 'kontakte': [], 'griffe': {'anheben': [{'entity': e_, 'wert': 55}]}})),
                             **({'stellwege': {'evcc_rahmen': r_}} if r_ else {}))
-                        ck(sum(1 for x in pruefe() if 'number.evcc_residualpower stellt die App schon selbst in evcc' in x) == n_, 'GRIFF_EVCC_V1: Griff auf ein Feld, das der Rahmen stellt (%s) -> %d Befund' % (r_, n_))
+                        ck(sum(1 for x in pruefe() if 'stellt die App schon selbst in evcc' in x and e_ in x) == n_, 'GRIFF_EVCC_V1: Griff auf ein Feld, das der Rahmen stellt (%s, %s) -> %d Befund' % (r_, e_, n_))
+                    ck(sorted(D2_STELLT) == sorted(e_['feld'] for r_, e_ in KK['eintraege'].items() if r_.startswith('d2.') and (e_.get('hilfe') or {}).get('art') == 'stellen')
+                       and all(KK['eintraege'][r_]['platz'] == 'zusatzakku' for r_ in ('d2.modus', 'd2.last_w', 'd2.ladegrenze')), 'GRIFF_D2_V1: die Felder stehen so im Katalog')
+                    for f_, dom_, pl_, n_ in [(f_, d_, 'zusatzakku', 1) for f_, d_ in (('betriebsart', 'select'), ('abgabe_w', 'number'), ('ladegrenze', 'number'))] + [
+                            ('soc', 'sensor', 'zusatzakku', 0), ('entladegrenze', 'number', 'zusatzakku', 0)]:   # GRIFF_D2_V1: nur, was die App dort stellt, nie ein Messwert oder eine Einstellung
+                        T_ = s21(g21('v21b', k21(ha_regel=[], ha_regel_ids=[], schalten={'art': 'wp', 'kontakte': [], 'griffe': {'anheben': [{'entity': dom_ + '.v21_d2', 'wert': 55}]}})))
+                        T_['dinge'] = [d_ for d_ in T_['dinge'] if d_.get('platz') != pl_] + [{'id': 'v21z', 'art': 'stromspeicher', 'platz': pl_, 'rollen': {f_: dom_ + '.v21_d2'}}]; s11(T_)
+                        ck(sum(1 for x in pruefe() if 'Geraet v21b: zwei Schreiber -- %s.v21_d2 stellt die App schon am Zusatzakku (Rolle v21z/%s)' % (dom_, f_) in x) == n_, 'GRIFF_D2_V1: Griff auf %s des Zusatzakkus -> %d Befund %s' % (f_, n_, pruefe()[-2:]))
                     s21(g21('v21a', k21()), g21('v21b', k21(ha_regel=[], ha_regel_ids=[]))); ck(sum(1 for x in pruefe() if 'zwei Schreiber -- switch.v21a gehoert zugleich' in x) == 2, 'V21: dieselbe Kontakt-Entity an zwei Geraeten -> Befund an beiden')
                     s21(g21('v21a', k21()), {k_: v_ for k_, v_ in g21('v21d', None, stellweg=dict(SWd, entity='switch.v21a')).items() if k_ != 'geraet'}, stellen_sperre={'integrationen': [], 'geraete': []})
                     ck(any('Geraet v21a: zwei Schreiber -- switch.v21a ist zugleich der Stellweg je Ding von v21d' in x for x in pruefe()), 'V21: Kontakt = Entity eines Stellwegs je Ding -> zwei Schreiber')
@@ -8023,6 +8058,17 @@ def selftest():
                             K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(nur_baustein=w_)]
                             s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
                             ck((n_ == []) if gut_ else (len(n_) == 1 and 'nur_baustein' in n_[0]), 'ANSCHLUSS_V1: nur_baustein %r %s' % (w_, n_[:1]))
+                        for w_, gut_ in ([({'auto': 'evcc'}, True)] if isinstance((KK.get('stellwege') or {}).get('auto'), dict) and 'evcc' in KK['stellwege']['auto'].get('steller', ()) else []) + [({}, False), ({'auto': 'kein_steller_x'}, False), ({'kein_weg_x': 'evcc'}, False), ('auto', False), ({'auto': ['evcc']}, False)]:
+                            K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(nur_steller=w_)]
+                            s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
+                            ck((n_ == []) if gut_ else (len(n_) == 1 and 'nur_steller' in n_[0]), 'EVCC_VORRANG_V1: nur_steller %r %s' % (w_, n_[:1]))
+                        r_ = next((k for k, x_ in sorted(KK['eintraege'].items()) if x_.get('platz')), None); g_ = next((k for k, x_ in sorted(KK['eintraege'].items()) if 'eid' in x_), None)
+                        z_ = {'netz_fuer_wp': 'nach_preis'} if 'nach_preis' in ((KK.get('ziele') or {}).get('netz_fuer_wp') or {}).get('werte', ()) else None
+                        for w_, gut_ in ([({'rolle': r_}, True), ({'rolle': [r_]}, True), ({'rolle': [r_, 'keine.rolle_x']}, False), ({'rolle': [r_, r_]}, False), ({'rolle': []}, False), ({'rolle': r_, 'nicht_ziel': z_, 'ohne_regler': g_}, True)] if r_ and g_ and z_ else []) + [({}, False), ({'rolle': 'keine.rolle_x'}, False), ({'nicht_ziel': {}}, False),
+                                         ({'nicht_ziel': {'netz_fuer_wp': 'nichts_x'}}, False), ({'ohne_regler': 'regler.nichts_x'}, False), ({'rollen': 'x'}, False), ('haus.eg_c', False)]:   # HOLZ_RAUM_WIRKT_V1
+                            K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(nur_wenn=w_)]
+                            s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
+                            ck((n_ == []) if gut_ else (len(n_) == 1 and 'nur_wenn' in n_[0]), 'HOLZ_RAUM_WIRKT_V1: nur_wenn %r %s' % (w_, n_[:1]))
                         for w_ in (True, False, 'ja'):
                             K_ = json.loads(json.dumps(KK)); K_['einstellungen'] = [ein23(nur_regler=w_)]
                             s11(S0, K_); n_ = [x_ for x_ in pruefe() if x_ not in p0]
@@ -8295,6 +8341,7 @@ def selftest():
                         ck(pruefe() == p0, 'START_WEGE_V1: Home Connect bzw. Auswahl -> gueltig %s' % pruefe()[-2:])
                     for b_, t_ in ((WG_({'entity': 'sensor.v45_x'}, aktion=AK_), 'dieselbe Entity'), (WG_({'entity': 'sensor.v45_st'}, aktion=dict(AK_, geraet='x')), 'schalten aktion --'),
                                    (WG_({'entity': 'sensor.v45_st'}, aktion=dict(AK_, dienst='homeassistant.restart')), 'schalten aktion --'), (WG_({'entity': 'sensor.v45_st'}, aktion=AK_, wecken={'entity': 'switch.a'}), 'ohne programm und wecken'),
+                                   (WG_({'entity': 'button.energiesteuerung_sofort_v28f'}), 'Start-Knopf button.energiesteuerung_sofort_v28f gehoert der App selbst'), (WG_({'entity': 'button.v45_b'}, status={'entity': 'sensor.energiesteuerung_geraet_v28f'}), 'Status sensor.energiesteuerung_geraet_v28f gehoert der App selbst'),
                                    (WG_({'entity': 'select.v45_b'}), 'ohne option'), (WG_({'entity': 'button.v45_b', 'option': 'run'}), 'option nur an einer Auswahl'), (WG_({'entity': 'sensor.v45_st'}), 'falsche Domain'),
                                    (WG_({'entity': 'select.v45_b', 'option': 'run'}, status={'entity': 'sensor.v45_st'}), 'braucht status nur_wenn')):
                         s21(g21('v28f', b_))
@@ -8529,6 +8576,9 @@ def selftest():
         ck(vorn('akku.soc', {'sensor.d1': ('Haus SoC', '%', 'Haus', 'marke_z', None)}) == ['sensor.d1'], 'FREMD_NAMEN: eindeutig (SoC) braucht geraet_braucht nicht')
         H_ = {'sensor.h1': ('PV AC', 'W', 'WR1', 'marke_z', None), 'sensor.h2': ('Solar Leistung', 'W', 'WR2', 'marke_y', None)}
         ck(vorn('pv.ac_w', {'sensor.h1': H_['sensor.h1']}) == ['sensor.h1'] and vorn('pv.ac_w', H_) == [], 'FREMD_NAMEN: nur_ein_hersteller -- zwei Hersteller, eine halbe Liste wird nie vorgewaehlt')
+        h2_ = lambda x_: vorn('pv.ac_w', {'sensor.h1': H_['sensor.h1'], x_: H_['sensor.h2'][:3] + ('utility_meter', None)})   # noqa: E731
+        ck([h2_('sensor.pv_erzeugung_heute' + x_) for x_ in ('', '_2', '_kwh')] == [['sensor.h1']] * 3 and [h2_(x_) for x_ in ('sensor.pv_erzeugung_heute_sued', 'sensor.h2')] == [[], []],
+           'FREMD_NAMEN: nur_ein_hersteller -- der Tageszaehler der Einrichtung ist keiner, eine selbst gebaute Summe kann es sein')
         FREMD_NAMEN = False
         try:
             ck(vorn('netz.w', P_) == ['sensor.n1', 'sensor.n2'] and len(vorn('pv.w', A_)) == 2, 'FREMD_NAMEN: Schalter aus -> jedes Wort genuegt, wie V34')
@@ -8723,11 +8773,16 @@ MUTANTEN = [   # GRIFF_MODUS_V1, KNOPF_V1
     ("        if not GERAET:\n            F[n].append(", "        if False:\n            F[n].append(", 'Rueckweg GERAET = False'),
     ("    dn |= set(_geraet_ding_namen_roh())", "    dn |= set()", 'nicht_scharf kennt ding_<id> eines Geraets'),
     ("        if isinstance(su.get('fremd_aus'), list) and hr & set(x for x in su['fremd_aus'] if isinstance(x, str)):", "        if False:", 'Platzhalter $fremd_aus: Kontakte der Geraete mit fremd_aus'),
+    ("                if isinstance(x_, str) and x_.split('.', 1)[-1].startswith('energiesteuerung_'):", "                if False:", 'EIGENE_NIE_V1: die App als ihr eigener Start-Knopf'),
     ("                        neu += [dict(b, entity=x) for x in fa]", "                        neu += [b]", 'Platzhalter $fremd_aus in nur_wenn: je Entity eine Bedingung'),
     ("            if not L:\n                return None   # nichts abzuwerfen", "            if False:\n                return None   # nichts abzuwerfen", 'Platzhalter $fremd_aus leer: Schritt entfaellt'),
     ("            return _PLATZHALTER_TEXT.sub(lambda m: eins('$' + m.group(1)), v)", "            return v", 'Platzhalter im Text einer Meldung'),
     ("        r += [(s_['entity'], 'griff', None) for s_ in", "        r += [(s_['entity'], 'griff', None) for s_ in () and", 'Griffe zaehlen als Schreiber'),
-    ("if woher == 'griff' and rahmen_ and re.search", "if False and re.search", 'Griff auf ein Feld des Rahmens (GRIFF_EVCC_V1)'),
+    ("if woher == 'griff' and rahmen_ and 'evcc' in e", "if False and 'evcc' in e", 'Griff auf ein Feld des Rahmens (GRIFF_EVCC_V1)'),
+    ("rahmen_ and 'evcc' in e and", "rahmen_ and '.evcc_' in e and", 'evcc mitten im Namen (GRIFF_EVCC_V1)'),
+    ("rahmen_ and 'evcc' in e and", "rahmen_ and", 'ohne evcc im Namen kein Befund (GRIFF_EVCC_V1)'),
+    ("if woher == 'griff' and e in rollen and rollen[e][0]", "if False and rollen[e][0]", 'Griff auf ein Stellglied des Zusatzakkus (GRIFF_D2_V1)'),
+    (" and rollen[e][1] in D2_STELLT:", ":", 'Messwert des Zusatzakkus ist kein Stellglied (GRIFF_D2_V1)'),
     ("in ('kontakt', 'entity', 'griff') for n_", "in ('kontakt', 'entity') for n_", 'Griff ist Besitzer'),
     ("        for e, woher, dienst in _schreib_entities(g, st['profile'].get(n)):", "        for e, woher, dienst in _schreib_entities(g):", 'zwei Schreiber mit dem aufgeloesten Profil'),
     ("        if x not in K_:\n            f.append('%s: Platzhalter $rolle:%s", "        if False:\n            f.append('%s: Platzhalter $rolle:%s", 'Platzhalter $rolle: Schluessel des Katalogs'),

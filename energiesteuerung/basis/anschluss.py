@@ -4,7 +4,7 @@
 Einstellung netz_max_kw (Katalog einstellungen, 0 = keine Grenze, Vorgabe): laedt der Hausakku aus dem Netz, soll das ganze Haus zusammen nicht
 mehr ziehen. Ohne Eintrag ist grenze_kw() None, und jeder Leser rechnet genau wie ohne diese Datei.
 Leser: der Verteiler (Obergrenze je Viertel beim Laden aus dem Netz), basis/akku_ha.py (Schutzregel, jede Minute), motor/waechter.py (Meldung).
-Mit evcc als Steller wirkt sie nicht (evcc laedt nach eigenen Regeln), dann gilt sie als nicht eingetragen.
+Mit evcc als Steller rechnen Plan und Treiber mit der vollen Ladeleistung des Akkus (EVCC_NETZLADEN_V1: evcc laedt nie mit weniger).
 Sie ersetzt keine Sicherung und keine Steuerbox: Haushalt, Auto und Waermepumpe bremst sie nicht, nur der Akku weicht.
 Nur Standardbibliothek. Aufruf: python3 -B ~/basis/anschluss.py --selbsttest
 """
@@ -13,7 +13,7 @@ import sys
 
 FASSUNG = 'ANSCHLUSS_V1'
 EINSTELLUNG = 'netz_max_kw'
-BAUSTEIN, STELLWEG, OHNE_WIRKUNG = 'netzladen', 'hausakku', ('evcc', 'niemand')
+BAUSTEIN, STELLWEG, OHNE_WIRKUNG = 'netzladen', 'hausakku', ('niemand',)
 SPIEL_W = 100.0       # Messrauschen am Zaehler
 LUFT_KW = 0.5         # so weit bleibt der Plan unter der Grenze
 HALTE_S = 900.0       # Pause nach zu viel Last
@@ -33,7 +33,7 @@ def _zahl(v):
 
 def grenze_kw(anlage_mod):
     """-> kW oder None (nicht eingetragen, 0, aelterer Katalog ohne die Einstellung; oder sie wirkt hier nicht: der Hausakku darf nicht aus dem Netz laden,
-    evcc oder niemand stellt ihn -- dann zeigt auch Konfigurieren sie nicht). Wirft nur, wenn der Standort selbst unlesbar ist."""
+    oder niemand stellt ihn -- dann zeigt auch Konfigurieren sie nicht). Wirft nur, wenn der Standort selbst unlesbar ist."""
     try:
         x = _zahl(anlage_mod.einstellung(EINSTELLUNG)[0])
     except (KeyError, AttributeError):
@@ -125,7 +125,7 @@ def selbsttest():
 
         def stellweg(self, n_):
             return {'steller': self.steller}
-    ck([grenze_kw(B(9, *x)) for x in ((True, 'ha_profil'), (True, 'eigen'), (False, 'ha_profil'), (True, 'evcc'), (True, 'niemand'))] == [9.0, 9.0, None, None, None],
+    ck([grenze_kw(B(9, *x)) for x in ((True, 'ha_profil'), (True, 'eigen'), (False, 'ha_profil'), (True, 'evcc'), (True, 'niemand'))] == [9.0, 9.0, None, 9.0, None],
        'die Grenze gilt nur, wo die App den Akku aus dem Netz laedt')
     ck(akku_sperre(None, 9000, None, None)[0] is False, 'Sperre: ohne Grenze nie')
     ck(akku_sperre(12.0, 5000, 8000, 0)[0] and not akku_sperre(12.0, 5000, 8000, 5000)[0], 'Sperre: die eigene Ladung zaehlt nicht doppelt')

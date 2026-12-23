@@ -1,7 +1,7 @@
 # DEWO Energiesteuerung
 
 Energie- und W&auml;rme-Optimierer f&uuml;r Home Assistant: Strom vom Dach, Akkus, Netz, W&auml;rmepumpe, Heizstab, Puffer und Holz in einem
-Bild &ndash; und ein Plan, der den eigenen Strom m&ouml;glichst sinnvoll in W&auml;rme bringt, ohne Netzstrom f&uuml;r die W&auml;rmepumpe.
+Bild &ndash; und ein Plan, der den eigenen Strom m&ouml;glichst sinnvoll in W&auml;rme bringt. Netzstrom f&uuml;r die W&auml;rmepumpe gibt es nur, wenn du ihn erlaubst.
 
 Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
 
@@ -18,24 +18,24 @@ Das Repository enth&auml;lt zwei Teile, die zusammengeh&ouml;ren:
 - **Die ersten Wochen lernt es:** wie dein Haus W&auml;rme braucht und wie viel Strom das Dach bringt, lernt die Steuerung aus deinen
   eigenen Werten. Am Anfang sind Plan und Prognose deshalb grob.
 
-## Stand dieser Fassung (App 0.46.0, Integration 1.43.0) &ndash; ein Pilot
+## Stand dieser Fassung (App 0.47.0, Integration 1.44.0) &ndash; ein Pilot
 
 - L&auml;uft seit Monaten an einem Standort mit eigenem Rechner; an einem fremden Standort ist sie ein **Pilot**.
 - Installation, Einrichtung (Dialog), die Seite &bdquo;Strom + W&auml;rme&ldquo;, Ger&auml;te mit Schalt-Test, &bdquo;Anhalten&ldquo; und **&bdquo;Protokoll herunterladen&ldquo;**
   gehen ganz in der Oberfl&auml;che.
 - Ein eigener Standort startet im **Leselauf**: die App liest, zeichnet auf und plant; geschaltet wird nur, was einen Schalt-Test
   bestanden hat und eingeschaltet ist.
-- **Neu: &Uuml;bernehmen in der Oberfl&auml;che.** Der Dialog speichert einen Entwurf; unter &bdquo;Konfigurieren&ldquo; &uuml;bernimmst du ihn als Standort
-  der App (zeigt vorher, was sich &auml;ndert; schaltet nie etwas; zur&uuml;ck mit &bdquo;verwerfen&ldquo;). Die App startet danach von selbst neu. Den Weg
+- **Neu: &Uuml;bernehmen in der Oberfl&auml;che.** Der Dialog speichert einen Entwurf; unter &bdquo;Einrichtung&ldquo; &uuml;bernimmst du ihn als Standort
+  der App (zeigt vorher, was sich &auml;ndert; schaltet nie etwas; zur&uuml;ck mit &bdquo;Letzte &Uuml;bernahme r&uuml;ckg&auml;ngig machen&ldquo;). Die App startet danach von selbst neu. Den Weg
   beschreibt [DOCS.md](DOCS.md).
 
 ## Installation in drei Schritten (die Reihenfolge ist egal)
 
-1. **App:** [App-Repository hinzuf&uuml;gen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fdanielaussieb%2Fdewo) &rarr; &bdquo;DEWO Energiesteuerung&ldquo; installieren &rarr; im Reiter Konfiguration
-   `pruefstandort` einschalten &rarr; Starten.
+1. **App:** [App-Repository hinzuf&uuml;gen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fdanielaussieb%2Fdewo) &rarr; &bdquo;DEWO Energiesteuerung&ldquo; installieren &rarr;
+   Starten.
 2. **Integration:** [Integration im Marketplace &ouml;ffnen](https://my.home-assistant.io/redirect/hacs_repository/?owner=danielaussieb&repository=dewo&category=integration) &rarr; Herunterladen &rarr; Home Assistant neu starten.
    L&auml;uft die App schon, legt sie denselben Link als Benachrichtigung in Home Assistant ab, solange die Integration fehlt.
-3. **Best&auml;tigen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;Energiesteuerung gefunden&ldquo; &rarr; Best&auml;tigen. Hast Du die Integration
+3. **Best&auml;tigen:** Einstellungen &rarr; Ger&auml;te &amp; Dienste &rarr; &bdquo;Energiesteuerung gefunden&ldquo; &rarr; Best&auml;tigen. Hast du die Integration
    schon vor der App eingerichtet, ist nichts zu tun: sie sucht alle 5 Minuten nach der App und verbindet sich von selbst.
 
 Danach steht die Seite **&bdquo;Strom + W&auml;rme&ldquo;** in der Seitenleiste.

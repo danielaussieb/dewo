@@ -76,6 +76,8 @@ from basis import treiber_entity as te       # noqa: E402
 from basis import schalt_anzeige as sa          # noqa: E402  (SCHALT_TEST_V1)
 
 AKKU_TEST = True   # AKKU_TEST_V1. Rueckweg: sed -i 's/^AKKU_TEST = True/AKKU_TEST = False/' werkzeug/stellweg_test_ha.py -- dann kein Test fuer einen Akku (KEIN TEST)
+KNOPF_ZU = True         # KNOPF_ZU_V1 (23.12.2026, Echtfall Geschirrspueler): startbereit, aber der einzige Start-Knopf gesperrt -> kein bestandener Test. Rueckweg: sed -i 's/^KNOPF_ZU = True/KNOPF_ZU = False/'
+KNOPF_ZU_MAL = 6        # so oft im Abstand von 5 s noch einmal lesen: Status und Knopf kommen nicht in derselben Sekunde
 FERNSTART_TEST = True   # FERNSTART_TEST_V1 (21.12.2026, HAUSHALT_POPUP_V1): ein Geraet mit Start-Knopf (schalten.art fernstart) testet nur LESEND -- es gibt keinen harmlosen
 # Druck (ein Druck startet die Maschine). Bestanden, wenn der Knopf in HA existiert (nicht verfuegbar ist erlaubt: Miele gibt Start nur frei, wenn ein Programm bereit ist)
 # und der Status lesbar ist; gedrueckt wird erst im Echtfall. Rueckweg: sed -i 's/^FERNSTART_TEST = True/FERNSTART_TEST = False/' werkzeug/stellweg_test_ha.py (dann KEIN TEST)
@@ -699,7 +701,8 @@ class Lauf(object):
                 raise KeinTest('Fernstart ohne genau einen Start-Knopf oder ohne Status')
             neben = [(x.get('entity'), t_) for x, t_ in [(sch.get('programm'), 'Das Programm'), (sch.get('wecken'), 'Der Schalter zum Einschalten')]   # START_AKTION_V1: nur lesen
                      + [(b_, 'Die Freigabe am Ger\u00e4t') for b_ in sch['status'].get('nur_wenn') or []] if isinstance(x, dict)]
-            return {'art': 'fernstart', 'entities': [], 'knopf': k_[0], 'status': st_, 'neben': neben, 'bestaetige': None, 'schritt': None}
+            nur_knopf = [str(x) for x in sch['status'].get('bereit') or tg.FS_BEREIT] if not sch.get('programm') and not sch.get('aktion') else []   # KNOPF_ZU_V1: hier haengt der Start allein am Knopf
+            return {'art': 'fernstart', 'entities': [], 'knopf': k_[0], 'status': st_, 'neben': neben, 'nur_knopf': nur_knopf, 'bestaetige': None, 'schritt': None}
         raise KeinTest('schalten.art %s: nichts zu testen' % sch.get('art'))
 
     def ruhe(self, eid, best, wert, k=None):   # RUECK_SYNC_RUHE_V1: -> (ok, Sekunden bis zur Ruhe)
@@ -837,6 +840,18 @@ class Lauf(object):
                     ist0[b['status']] = self.lesen(b['status'])
                 except Exception as x:
                     raise KeinTest('Status nicht lesbar: %s' % rahmen.fehler_text(x, 120), 'Der Zustand des Ger\u00e4ts ist gerade nicht lesbar')
+                if KNOPF_ZU and ist0[b['status']]['wert'] in b['nur_knopf']:   # KNOPF_ZU_V1: startbereit, und trotzdem gibt HA den einzigen Weg zum Start nicht frei
+                    for _i in range(KNOPF_ZU_MAL):
+                        if not isinstance(kz0, dict) or kz0.get('state') != 'unavailable':
+                            break
+                        self.schlaf(5.0)
+                        try:
+                            kz0 = self.ha.zustand(b['knopf']) or kz0
+                        except Exception:
+                            continue
+                    if kz0.get('state') == 'unavailable':
+                        raise KeinTest('Status %s, aber Start-Knopf %s bleibt unavailable' % (ist0[b['status']]['wert'], b['knopf']),
+                                       'Das Ger\u00e4t ist startbereit, l\u00e4sst sich aber nicht aus der Ferne starten. Schlie\u00df die T\u00fcr und schalte am Ger\u00e4t den Fernstart ein. Ist beides schon so, sieh unter Konfigurieren nach, was noch fehlt')
                 for e_, t_ in b.get('neben') or []:   # START_AKTION_V1: muss es geben (jeder Zustand: das Programm ist unknown, solange das Geraet schlaeft)
                     try:
                         nz = self.ha.zustand(e_)
@@ -1615,6 +1630,17 @@ def _selbsttest_geraet(chk, tmp):   # TEST_GERAET_V1: drei Testgeraete (Heizkoer
     Bf = bericht(home)
     chk('FERNSTART_TEST_V1: Knopf vorhanden (nicht verfuegbar), Status lesbar -> bestanden, kein Dienst gerufen (%s)' % (h.log[n0:],),
         rc == 0 and Bf and Bf['ergebnis'] == 'bestanden' and len(h.log) == n0 and Bf['entities'] == ['button.test_fs_start', 'sensor.test_fs_status'])
+    h.setze('sensor.test_fs_status', 'programmed')   # KNOPF_ZU_V1 (Echtfall 23.12.): startbereit, der einzige Weg bleibt gesperrt
+    del ZEILEN[:]
+    sch_, n_sch = L.schlaf, []
+    L.schlaf = lambda s: n_sch.append(s)
+    chk('KNOPF_ZU_V1: startbereit, Start-Knopf bleibt gesperrt -> nicht bestanden, mit Rat, kein Dienst', L.test_geraet('ding_fs', GF, True, os.path.join(home, 'b')) == 1
+        and any('bleibt unavailable' in z for z in ZEILEN) and len(h.log) == n0 and n_sch == [5.0] * KNOPF_ZU_MAL)
+    GP = dict(GF, schalten=dict(GF['schalten'], programm={'entity': 'sensor.test_fs_status'}))
+    chk('KNOPF_ZU_V1: mit eingerichtetem Programm zaehlt der Knopf nicht', L.test_geraet('ding_fs', GP, True, os.path.join(home, 'b')) == 0 and len(h.log) == n0)
+    L.schlaf = lambda s: h.setze('button.test_fs_start', 'unknown')
+    chk('KNOPF_ZU_V1: der Knopf kommt etwas spaeter -> bestanden', L.test_geraet('ding_fs', GF, True, os.path.join(home, 'b')) == 0 and len(h.log) == n0)
+    L.schlaf = sch_
     h.z.pop('button.test_fs_start', None)
     del ZEILEN[:]
     chk('FERNSTART_TEST_V1: Knopf fehlt in HA -> KEIN TEST (rc 1), kein Dienst', L.test_geraet('ding_fs', GF, True, os.path.join(home, 'b')) == 1
@@ -1986,6 +2012,9 @@ def _selbsttest_unveraendert(chk, welt, bericht):   # UNVERAENDERT_TEST_V1, LEIS
 
 
 MUTANTEN = [   # TEST_GERAET_V1: --mutanten -- jede muss den Selbsttest rot machen
+    ("if KNOPF_ZU and ist0[", "if False and ist0[", 'KNOPF_ZU_V1: bestanden, obwohl sich nichts starten laesst'),
+    ("if not sch.get('programm') and not sch.get('aktion') else []", "", 'KNOPF_ZU_V1: der Knopf zaehlt auch mit Programm'),
+    ("                        self.schlaf(5.0)\n", "                        break\n", 'KNOPF_ZU_V1: kein zweiter Blick auf den Knopf'),
     ("            if (z or {}).get('state') == 'off':\n                raise KeinTest('Thermostat", "            if False:\n                raise KeinTest('Thermostat", 'STROMHEIZUNG_V1: ausgeschaltetes Thermostat nie anfassen'),
     ("                    if b['art'] in ('betriebsart', 'wp', 'thermostat'):   # UNVERAENDERT_TEST_V1", "                    if False:   # UNVERAENDERT_TEST_V1", 'UNVERAENDERT_TEST_V1: an der Waermepumpe nie ein anderer Wert'),
     ("                    if b['art'] == 'leistung' and w0 != 0:", "                    if False:", 'LEISTUNG_TEST_V1: im Lauf nur unveraendert'),
@@ -2050,7 +2079,7 @@ def _selbsttest_anzeige(chk, welt, GA, GF):   # SCHALT_TEST_V1: was die Oberflae
         for e, st in (('number.test_a_ent', '5000.0'), ('number.test_a_lad', '3000.0')):
             h.setze(e, st, min=0, max=10000, step=1, friendly_name='Entladen' if e.endswith('ent') else 'Laden')
         h.setze('select.test_a_modus', 'auto', friendly_name='Modus')
-        h.setze('button.test_fs_start', 'unavailable')
+        h.setze('button.test_fs_start', 'unknown')
         h.setze('sensor.test_fs_status', 'programmed')
         h.setze('number.test_a_hz', '0', min=0, max=6000, step=10, friendly_name='Heizstab')   # LEISTUNG_TEST_V1
         L.app.zustand = lambda: {'geraete': {sw: {'scharf': False}}}

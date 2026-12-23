@@ -197,8 +197,9 @@ def merker_schreiben(heim, m):
     os.replace(p + '.neu', p)
 
 
-def fortschreiben(d, alt, Z, t_aussen, jetzt):
-    """Inhalt und Tagessummen bis jetzt -> der neue Merker des Geraets {stand, inhalt_kwh, an, tage}. Der Raum misst sich selbst (Fuehler), der Speicher nicht."""
+def fortschreiben(d, alt, Z, t_aussen, jetzt, tag_kwh=None):
+    """Inhalt und Tagessummen bis jetzt -> der neue Merker des Geraets {stand, inhalt_kwh, an, tage}. Der Raum misst sich selbst (Fuehler), der Speicher nicht.
+    tag_kwh = Bedarf der naechsten 24 h laut Vorhersage: wird es tagsueber mild, laedt der Ofen weniger, als die kalte Nacht vermuten laesst (B19)."""
     alt = alt if isinstance(alt, dict) else {}
     kw, wie = strom(d, Z); n_tag = bedarf_kw(d, t_aussen); voll = False
     stand = _zeit(alt.get('stand')); x = _zahl(alt.get('inhalt_kwh'))
@@ -222,7 +223,7 @@ def fortschreiben(d, alt, Z, t_aussen, jetzt):
     frei = bool(auf) and all(auf); grenze = VOLL_ANTEIL * d['kw'] / max(1, len(d['kontakte']))   # bei mehreren Oefen: auch der letzte laedt nicht mehr
     lief = frei and wie == 'gemessen' and (kw >= grenze or alt.get('lief') is True)   # seit dieser Freigabe floss Strom
     if d['bauart'] == 'speicher' and lief and frei_vorher and kw < grenze and erlaubt(d['laden'], jetzt):
-        x = max(x, min(d['voll_kwh'], 24.0 * n_tag))   # sie hat geladen und nimmt nichts mehr: sie hat, was sie fuer einen Tag will. Physisch voll muss sie nicht sein (viele laden nach dem Wetter)
+        x = max(x, min([d['voll_kwh'], 24.0 * n_tag] + ([] if tag_kwh is None else [tag_kwh])))   # sie hat geladen und nimmt nichts mehr: sie hat, was sie fuer einen Tag will. Physisch voll muss sie nicht sein (viele laden nach dem Wetter)
         if seit is None:
             seit = {'kwh': 0.0, 'kh': 0.0}
         elif seit['kh'] >= LERN_LADUNG_KH and alt.get('voll') is not True:   # eben voll geworden: eine Ladung ist abgeschlossen
@@ -393,7 +394,7 @@ def rechnen(L, Z, m, jetzt, S, verguetung, n_plan, scharf=None):
         if g:
             f = g[0] / d['je_k']   # mehr Verlust je Grad heisst beim Raum auch mehr Masse
             d = dict(d, je_k=g[0], je_k_quelle=g[1], voll_kwh=d['voll_kwh'] * (f if d['bauart'] == 'raum' else 1.0), sicher=SICHER if d['bauart'] == 'speicher' else 1.0)
-        neu = fortschreiben(d, alt, Z, S[0]['t'], jetzt)
+        neu = fortschreiben(d, alt, Z, S[0]['t'], jetzt, sum(bedarf_kw(d, s['t']) * s['h'] for s in S[:96]))   # 96 Viertel
         x0 = neu['inhalt_kwh']; an0 = (alt or {}).get('wort') in ('gern', 'vorladen')
         ruhig = ruht(d, Z); S_ = [dict(s, t=GRENZE_C) for s in S] if ruhig else S   # aus oder auf Kuehlen: kein Bedarf
         r = planen(d, S_, x0, an0, verguetung)
@@ -520,6 +521,9 @@ def selbsttest():
     a = fortschreiben(sp, dict(m0, stand=(j - dt.timedelta(hours=5)).isoformat()), {'switch.a': zd('on')}, 0.0, j); ck('Luecke von 5 h: Strom nicht dazugerechnet', a['inhalt_kwh'] < 10.0, a)
     mess = _block('speicher'); mess['leistung'] = {'messung': 'sensor.w'}; me = lesen('m', mess)
     a = fortschreiben(me, dict(m0, lief=True), {'switch.a': zd('on'), 'sensor.w': zd(20, unit_of_measurement='W')}, 0.0, j); ck('freigegeben und kein Strom mehr: voll', a['inhalt_kwh'] >= 24 * 15 * sp['je_k'], a)
+    S_ = [dict(s, t=0.0 if i < 24 else 12.0) for i, s in enumerate(achse())]; ml_ = dict(m0, inhalt_kwh=2.0, lief=True)   # kalte Nacht, milder Tag
+    a = rechnen([me], {'switch.a': zd('on'), 'sensor.w': zd(20, unit_of_measurement='W')}, {'dinge': {'m': ml_}}, j, S_, 0.08, 192)[1]['m']; b_ = sum(bedarf_kw(me, s['t']) * 0.25 for s in S_[:96])
+    ck('kein Strom mehr, aber der Tag wird mild: nur so voll wie der Bedarf der naechsten 24 h', a['voll'] and abs(a['inhalt_kwh'] - b_) < 1e-3 and b_ < 0.5 * 24 * bedarf_kw(me, 0.0), (a, b_))
     a = fortschreiben(me, m0, {'switch.a': zd('on'), 'sensor.w': zd(20, unit_of_measurement='W')}, 0.0, j); ck('freigegeben, aber noch nie geladen (Rundsteuerung kommt spaeter): nicht voll', a['inhalt_kwh'] < 10.0 and not a['voll'], a)
     a = fortschreiben(me, dict(m0, lief=True, an=False), {'switch.a': zd('on'), 'sensor.w': zd(20, unit_of_measurement='W')}, 0.0, j); ck('eben erst wieder freigegeben: nicht voll', not a['voll'], a)
     zn_ = _block('speicher', laden=[['22:00', '06:00']]); zn_['leistung'] = {'messung': 'sensor.w'}
@@ -629,7 +633,8 @@ MUTANTEN = (   # (Name, alt, neu): jeder muss den Selbsttest rot machen
     ('Vorrat weg', 'VORRAT_H, VORRAT_EUR = 8.0', 'VORRAT_H, VORRAT_EUR = 0.0'),
     ('Startkosten weg', 'START_EUR = 0.02', 'START_EUR = 0.0'),
     ('Verlust umgekehrt', "(1.0 - min(1.0, d['verlust_h'] * s['h']))", "(1.0 + min(1.0, d['verlust_h'] * s['h']))"),
-    ('Voll-Erkennung weg', "x = max(x, min(d['voll_kwh'], 24.0 * n_tag))", 'pass'),
+    ('Voll-Erkennung weg', "x = max(x, min([d['voll_kwh'], 24.0 * n_tag] + ([] if tag_kwh is None else [tag_kwh])))", 'pass'),
+    ('Milder Tag zaehlt nicht', '[] if tag_kwh is None else [tag_kwh]', '[]'),
     ('kW als W', "[1000.0 if", "[1.0 if"),
     ('tote Messung faellt auf Schalter', 'return None, None   # die Messung', 'pass   # die Messung'),
     ('Luecke egal', 'if std <= LUECKE_H and offen', 'if True and offen'),

@@ -58,6 +58,7 @@ FASSUNG = 'TREIBER_RAHMEN_V4'   # WP_ANHALTEN_V1 (V3: ohne WP-Sperre; V2: ohne S
 ABSICHT_FASSUNG = 'ABSICHT_V1'
 FRISCH_MIN = 30.0          # ABSICHT_V1: Frische-Regel der Leser
 ZUKUNFT_MIN = 5.0          # ein Stand mehr als 5 min in der Zukunft ist kein echter Zeitstempel -> gilt nicht
+WEG_AB_MIN = 10            # RUECKKEHR_V1: so lange ohne Lauf heisst 'die Steuerung war aus' (ein Lauf kommt jede Minute)
 HAND_PAUSE_S = 900.0       # Vorgabe, wenn der Stellweg kein hand_pause_s nennt (Betriebsentscheidung des Nutzers, offen) [BEREINIGT_V1]
 SPERRE_WARTE_S = 20.0      # so lange wartet ein Lauf auf die Geraete-Sperre, dann Ausfall dieses Laufs (gemeldet)
 LAUF_MAX_S = 300.0         # Gesamt-Zeitgrenze je Lauf (an das Geraet gereicht)
@@ -110,13 +111,16 @@ def ist_ok(s):
     return isinstance(s, str) and bool(_OK.match(s))
 
 
-def atomar(pfad, obj):
+def atomar(pfad, obj, rechte=None):
+    """JSON atomar schreiben; rechte (z. B. 0o644) gelten schon vor dem Umbenennen, am offenen Deskriptor -- nie ueber den Pfad (er kann ein Verweis geworden sein)"""
     d = os.path.dirname(os.path.abspath(pfad))
     os.makedirs(d, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix='.' + os.path.basename(pfad) + '.', suffix='.tmp', dir=d)
     try:
         with os.fdopen(fd, 'w', encoding='ascii') as f:
             json.dump(obj, f, ensure_ascii=True, sort_keys=True, indent=1)
+            if rechte is not None:
+                os.fchmod(f.fileno(), rechte)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, pfad)
@@ -610,6 +614,17 @@ def _kette(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg):
         atomar(zpfad, zustand)
 
 
+def _weg_min(d, t):
+    """RUECKKEHR_V1 (P5-C1): wie viele Minuten lief vor diesem Lauf keiner? Unter WEG_AB_MIN: None. War die App weg, stellt der Schutz in Home Assistant das Geraet zurueck --
+    das ist keine Hand, und der Text darf es nicht so nennen. Das Warten bleibt gleich. Wirft nie."""
+    try:
+        k, _g = json_lesen(os.path.join(d, 'kanal.json'))
+        m = (t - parse_iso(k['stand'])).total_seconds() / 60.0
+        return int(m) if m >= WEG_AB_MIN else None
+    except Exception:   # noqa: BLE001 -- unbekannt: wie bisher
+        return None
+
+
 def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg, zustand):
     mel = erg['meldungen']
     # 1. Geraet lesen
@@ -620,11 +635,15 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
     erg['ist'] = ist
     if not ist.get('ok'):
         erg['status'] = 'FEHLER: Geraet nicht lesbar: %s -- nichts geschrieben' % ist.get('fehler')
+        if ist.get('faehigkeiten'):   # EVCC_NETZLADEN_V1: ein Aussetzer nimmt dem Plan nicht, was das Geraet eben noch konnte
+            erg['faehigkeiten'] = ist['faehigkeiten']
         return
     mel.extend(ist.get('hinweise') or [])
-    erg['faehigkeiten'] = geraet.faehigkeiten()
+    erg['faehigkeiten'] = ist.get('faehigkeiten') or geraet.faehigkeiten()
     # 2. Soll (auch fuer Empfehlung und Meldung)
     a, ga = absicht_lesen(absicht_pfad, t)
+    if hasattr(geraet, 'vorrang'):   # WP_STEHT_V1: die angehaltene Waermepumpe geht dem Plan vor
+        a, ga = geraet.vorrang(a, ga, t)
     erg['absicht'] = ga
     soll, fehlt = None, False
     if a is not None:
@@ -673,16 +692,22 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
     if neu_hand and not zustand.get('hand_seit'):
         zustand['hand_seit'] = iso(t)
         zustand['hand_grund'] = str(neu_hand)[:160]
+        zustand['hand_weg_min'] = _weg_min(d, t)   # RUECKKEHR_V1
     if zustand.get('hand_seit'):
         dauer = (t - parse_iso(zustand['hand_seit'])).total_seconds()
         if dauer < pause:
-            erg['status'] = 'PAUSE: Handvorrang -- %s (seit %.0f s, Pause %.0f s) -- nichts geschrieben' % (
-                zustand.get('hand_grund'), dauer, pause)
+            weg = zustand.get('hand_weg_min')
+            if weg:
+                erg['weg_min'] = weg   # RUECKKEHR_V1: fuer den Grund auf der Seite (wp_ha.py)
+            wer = 'Handvorrang' if not weg else 'die Steuerung war %d min aus, in der Zeit wurde das Geraet umgestellt; sie wartet noch' % weg
+            erg['status'] = 'PAUSE: %s -- %s (seit %.0f s, Pause %.0f s) -- nichts geschrieben' % (
+                wer, re.sub('^Hand: ', '', str(zustand.get('hand_grund'))) if weg else zustand.get('hand_grund'), dauer, pause)
             return
         mel.append('Handpause vorbei (%.0f s): %s -- Ist uebernommen' % (dauer, zustand.get('hand_grund')))
         zustand['zuletzt'] = None
         zustand.pop('hand_seit', None)
         zustand.pop('hand_grund', None)
+        zustand.pop('hand_weg_min', None)
     # 6. Stellweg fehlt in der guten Absicht: gar nicht stellen
     if fehlt:
         erg['status'] = 'NICHT GESTELLT: %s' % ga
@@ -702,6 +727,11 @@ def _glieder(name, geraet, sw, darf, schutz_impl, d, absicht_pfad, t, lage, erg,
         if nein:
             erg['status'] = 'FEHLER: Normalzustand nicht stellbar: %s -- nichts geschrieben' % nein
             return
+    if hasattr(geraet, 'soll_anpassen'):   # EVCC_NETZLADEN_V1: Ladeziel erreicht -> halten bis zum Ende der Zeile
+        soll, am = geraet.soll_anpassen(soll, ist, zustand)
+        if am:
+            mel.append(am)
+            erg['soll'] = soll
     # 9. nur bei Abweichung schreiben
     abw = geraet.abweichung(soll, ist, zustand)
     if not abw:
@@ -927,7 +957,15 @@ def selbsttest():
         lauf('hausakku', g5, True, s5, None, o5, ap, t0)
         g5.wert = 'frei'      # jemand stellt von Hand
         e = lauf('hausakku', g5, True, s5, None, o5, ap, t0 + _dt.timedelta(minutes=1))
-        chk('Handvorrang -> Pause, nichts geschrieben (%s)' % e['status'], e['status'].startswith('PAUSE') and g5.wert == 'frei' and g5.schreib == 1)
+        chk('Handvorrang -> Pause, nichts geschrieben (%s)' % e['status'], e['status'].startswith('PAUSE: Handvorrang') and g5.wert == 'frei' and g5.schreib == 1)
+        for weg_, soll_ in ((9, 'PAUSE: Handvorrang'), (25, 'PAUSE: die Steuerung war 25 min aus')):   # RUECKKEHR_V1
+            g7 = _Attrappe(); o7, s7 = neu()
+            t7 = t0 + _dt.timedelta(minutes=weg_)
+            lauf('hausakku', g7, True, s7, None, o7, ap, t0)
+            g7.wert = 'frei'
+            e1 = lauf('hausakku', g7, True, s7, None, o7, ap, t7)
+            e2 = lauf('hausakku', g7, True, s7, None, o7, ap, t7 + _dt.timedelta(minutes=1))
+            chk('RUECKKEHR_V1: %d min weg, dann anders vorgefunden (%s)' % (weg_, e2['status']), all(x_['status'].startswith(soll_) for x_ in (e1, e2)) and g7.schreib == 1 and e2.get('weg_min') == (25 if weg_ > 9 else None))
         g5.wert = 'halten'    # die Hand gibt das Geraet zurueck: Pause gilt trotzdem weiter
         e = lauf('hausakku', g5, True, s5, None, o5, ap, t0 + _dt.timedelta(minutes=14))
         chk('Handvorrang haelt nach 14 min (Vorgabe 900 s), auch wenn das Geraet zurueckfaellt', e['status'].startswith('PAUSE') and g5.schreib == 1)

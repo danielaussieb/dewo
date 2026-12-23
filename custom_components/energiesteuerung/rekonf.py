@@ -411,6 +411,18 @@ def fehlt_gespeichert(Q, KAT):
     return {k for k in L if isinstance(k, str) and rolle_gueltig(KAT, k)[0]}
 
 
+def weg_werte(Q, KAT, Z):
+    """WEG_SONST_V1 (23.12.2026): was der Mensch an einem Teil gewaehlt hat, das nur mit einem anderen wegfiel (antworten weg.wert.<rolle>) -> {rolle: entity | [entity]}, nur was Home
+    Assistant heute kennt."""
+    A, R = (Q or {}).get('antworten') if isinstance(Q, dict) else None, {}
+    for k, w in (A if isinstance(A, dict) else {}).items():
+        k = k[9:] if isinstance(k, str) and k.startswith('weg.wert.') else ''
+        L = [x for x in w.split(',') if x] if isinstance(w, str) else []
+        if L and rolle_gueltig(KAT, k)[0] and all(x in (Z or {}) for x in L) and (KAT['eintraege'][k].get('liste') or len(L) == 1):
+            R[k] = L if KAT['eintraege'][k].get('liste') else L[0]
+    return R
+
+
 def liste(w):
     """Der Wert einer Rolle (Entity, Liste oder nichts) -> [entity]."""
     return [x for x in (w if isinstance(w, list) else [w]) if isinstance(x, str) and x]

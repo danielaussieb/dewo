@@ -9,18 +9,23 @@ SCHREIB_URL_HA_V1 (07.12.2026, Buendel e4812d, RESTPLAN P4-A2): steht in der Umg
 Dienst-Aufruf (POST /api/services/...) dorthin -- gelesen wird weiter ueber die eigene Adresse (das Lesetor). Ohne SCHREIB_URL (Rechner) wie bisher.
 ZUSTAND_URL_V1 (09.12.2026, Buendel e5412a, Auftrag BAU_2026-12-47 A1): steht in der Umgebung ZUSTAND_URL (nur in der App, nur in einem Lauf, dessen
 Schreiber frei ist: das Schreibtor), geht ein POST /api/states/<eid> dorthin. Ohne ZUSTAND_URL wie bisher. Rueckweg: ein --zurueck e5412a.
+ABSENDER_V1 (23.12.2026): fuer(stellweg) -> derselbe Zugang, dessen Dienst-Aufrufe ans Schreibtor den Kopf X-Stellweg tragen. Das Tor schreibt damit
+nur seine Liste (welches Geraet, welcher Grund), es entscheidet nichts danach. An Home Assistant selbst geht der Kopf nie.
 NORM_HA_V1 (20.12.2026, Thread Normierung, doku BAU_2026-12-70): traegt der Standort eine Normierung (anlage.json normierung), sind die
 Norm-Entities (sensor.es_norm_*, binary_sensor.es_norm_*) hier wie HA-Entities lesbar: zustaende() haengt sie an, zustand(eid) rechnet sie aus
 den Quellen, verlauf() bildet ihre Reihen aus den Reihen der Quellen -- nur, wenn die Gegenseite sie nicht schon liefert (das Lesetor rechnet sie
 selbst; dann gilt seine Antwort). Gerechnet wird in basis/norm.py. Ohne Normierung, ohne lesbaren Standort oder mit NORM_HA = False: wie bisher.
 """
+import copy
 import json
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
 
 NORM_HA = True   # NORM_HA_V1. Rueckweg: sed -i 's/^NORM_HA = True/NORM_HA = False/' basis/ha.py
+ABSENDER = True   # ABSENDER_V1. Rueckweg: sed -i 's/^ABSENDER = True/ABSENDER = False/' basis/ha.py
 
 
 def _norm_spec():
@@ -54,6 +59,18 @@ class HA:
         self.url = str(url).rstrip('/')
         self._tok = token
         self.timeout = timeout
+        self.absender = None
+
+    def fuer(self, stellweg):
+        """ABSENDER_V1: -> derselbe Zugang im Namen dieses Stellwegs"""
+        h = copy.copy(self)
+        h.absender = stellweg if isinstance(stellweg, str) and re.fullmatch(r'[A-Za-z0-9_]{1,64}', stellweg) else None
+        return h
+
+    def _absender_kopf(self, r, pfad, daten):
+        """ABSENDER_V1: nur an einem Dienst-Aufruf, der wirklich ans Schreibtor geht"""
+        if ABSENDER and self.absender and daten is not None and str(pfad).startswith('/api/services/') and str(os.environ.get('SCHREIB_URL') or '').strip().rstrip('/'):
+            r.add_header('X-Stellweg', self.absender)
 
     def __repr__(self):
         return 'HA(%s)' % self.url          # nie das Token
@@ -73,6 +90,7 @@ class HA:
         """-> Antworttext (utf-8, Fehler ersetzt). daten=None -> GET, sonst POST mit JSON."""
         r = urllib.request.Request(self._ziel(pfad, daten), method=methode)
         r.add_header('Authorization', 'Bearer ' + self._tok)
+        self._absender_kopf(r, pfad, daten)
         if daten is not None:
             r.add_header('Content-Type', 'application/json')
             r.data = json.dumps(daten).encode('utf-8')
@@ -85,6 +103,7 @@ class HA:
         try:
             r = urllib.request.Request(self._ziel(pfad, daten), method=methode)
             r.add_header('Authorization', 'Bearer ' + self._tok)
+            self._absender_kopf(r, pfad, daten)
             if daten is not None:
                 r.add_header('Content-Type', 'application/json')
                 r.data = json.dumps(daten).encode('utf-8')

@@ -173,7 +173,7 @@ SPEICHER_WAHL = '_speicher'   # die Wahl je Vorlage (aus dem Standort, beim Lese
 FERNSTART = True
 DOM_KNOPF = ['button', 'input_button', 'script']
 DOM_STATUS = ['sensor']
-FS_KNOPF = 'Start-Knopf des Ger\u00e4ts in Home Assistant (z. B. \u201eStarten\u201c)'
+FS_KNOPF = 'Start-Knopf des Ger\u00e4ts (z. B. \u201eStarten\u201c; \u201egerade nicht bereit\u201c ist in Ordnung)'
 FS_STATUS = 'Status des Ger\u00e4ts (z. B. \u201eStatus\u201c)'
 ERKENNEN_FRAGE = 'Start am Ger\u00e4t erkennen \u2013 du dr\u00fcckst nur Start, die App h\u00e4lt es an und startet zur besten Zeit'
 # HAUSHALT_POPUP_V1 (21.12.2026, Treiber V11, Anlage V33): ein Geraet, dessen Start die Steuerung plant (start_planen, fernstart), kann zusaetzlich ueber einen
@@ -301,12 +301,6 @@ def vorlagen(K):
                 continue
             V[vid] = v
     return V
-
-
-def kurz(v):
-    """der Text der Vorlage fuer Laien: ohne den technischen Anhang nach ' -- '."""
-    t = str(_d(v).get('text') or '').split(' -- ', 1)[0].strip()
-    return t or str(_d(v).get('anzeige') or '')
 
 
 def anzeige(v, vid):
@@ -578,6 +572,8 @@ def passt(f, e, Z, R, vs):
     return 2
 
 
+EIGENE_NIE = ('messung', 'kontakt_', 'thermostat', 'zahl', 'ls_entity', 'ba_entity', 'fs_knopf', 'fs_status', 'fertig_feld', 'anmelde_schalter')   # EIGENE_NIE_V1 (23.12.2026, Echtfall Geschirrspueler): womit
+# ein Geraet geschaltet oder gemessen wird, ist nie eine Entity der App (programm.eigene) -- "Geschirrspueler jetzt starten" ist ihr eigener Knopf
 SICHER = ('messung', 'kontakt_0', 'fs_knopf', 'fs_status')   # nur diese Felder werden vorbelegt, und nur, wenn genau eine Entity in Frage kommt
 
 
@@ -588,6 +584,8 @@ def angebot(f, Z, R, name, nah, vs):
     L, W = [], worte(name) or worte(re.sub(r'[()]', ' ', str(name or '')))   # noch ohne eigenen Namen: "Haushaltsgeraet (Waschmaschine, Spuelmaschine)" reiht die Spuelmaschine nach vorn
     for e in Z:
         if e.split('.', 1)[0] not in (f.get('dom') or ()) or '.es_norm_' in e:
+            continue
+        if f['id'].startswith(EIGENE_NIE) and _d(R.get(e)).get('eigen'):   # EIGENE_NIE_V1
             continue
         if f['id'] == 'fs_knopf' and e.split('.', 1)[0] in ('select', 'sensor') and not passt(f, e, Z, R, vs):
             continue
@@ -607,9 +605,9 @@ def angebot(f, Z, R, name, nah, vs):
 
 
 # ---- GERAET_AN_V1: was die App schon kennt (rein)
-def vorhandene(standort, zustand):
+def vorhandene(standort, zustand, klar=str):
     """GET standort (geraete_da ab MOTOR_V37, overlay) -> [{id, name, w, platz, block, an, scharf}]: gemessene Geraete (block None) und gesteuerte, die der Assistent
-    aendern kann. an: haengt an einem Ding der Basis. Ohne geraete_da (aeltere App) []."""
+    aendern kann. an: haengt an einem Ding der Basis. klar: macht den Namen einer Steuerung lesbar (geraet_satz.name_klar). Ohne geraete_da (aeltere App) []."""
     if not isinstance(_d(standort).get('geraete_da'), list):
         return []
     O = {_d(x).get('id'): _d(x) for x in _l(_d(_d(standort).get('overlay')).get('dinge_dazu'))}
@@ -619,7 +617,7 @@ def vorhandene(standort, zustand):
         x = _d(x)
         if isinstance(x.get('id'), str) and x['id'] not in [y['id'] for y in L]:
             b = _d(O.get(x['id'])).get('geraet') if x.get('app') is True else x.get('block')
-            L.append({'id': x['id'], 'name': str(x.get('name') or x['id']), 'w': x.get('w') if isinstance(x.get('w'), str) else None, 'platz': x.get('platz'), 'an': True, 'basis': x.get('basis') is True,
+            L.append({'id': x['id'], 'name': klar(_d(b).get('name') or '') or str(x.get('name') or x['id']), 'w': x.get('w') if isinstance(x.get('w'), str) else None, 'platz': x.get('platz'), 'an': True, 'basis': x.get('basis') is True,
                       'block': _kopie(b) if isinstance(b, dict) else None})
     for i, x in O.items():
         if isinstance(i, str) and isinstance(x.get('geraet'), dict) and i not in [y['id'] for y in L]:
@@ -1470,14 +1468,15 @@ def nimm_ziel(g, V, W, F):
             gid = gr.get('id')
             ents = W.get('fuehler_%s' % gid) or []
             v0 = (_l(_d(GV.get(gid)).get('entities')) or [None])[0]
+            da = {x['entity']: x for x in _l(gr.get('entities')) if isinstance(x, dict) and x.get('entity')}
             if isinstance(v0, dict) and 'soll' in v0:
                 s = _wert_pflicht(W, F, 'soll_%s' % gid)
-                VE = _l(_d(GV.get(gid)).get('entities'))   # das Alter je Fuehler (max_alter_h, alter_attribut) aus dem Vorschlag, je Stelle
-                gr['entities'] = [dict({k: _kopie(_d(VE[i] if i < len(VE) else None)[k]) for k in ('max_alter_h', 'alter_attribut') if k in _d(VE[i] if i < len(VE) else None)},
+                VE = _l(_d(GV.get(gid)).get('entities'))   # das Alter je Fuehler (max_alter_h, alter_attribut): ein Fuehler, der schon da war, behaelt seines, ein neuer nimmt es aus dem Vorschlag, je Stelle
+                gr['entities'] = [dict({k: _kopie(v) for k, v in _d(da.get(e) or (VE[i] if i < len(VE) else None)).items() if k in ('max_alter_h', 'alter_attribut')},
                                        entity=e, soll=_kopie(s)) for i, e in enumerate(ents)]
             else:
-                al = {k: v0[k] for k in ('max_alter_h', 'alter_attribut') if k in v0} if isinstance(v0, dict) else {}   # FUEHLER_LEBT_V1: das Alter auch dort, wo die Wunschtemperatur am Ziel steht
-                gr['entities'] = [dict(al, entity=e) for e in ents] if al else list(ents)
+                al = {k: v0[k] for k in ('max_alter_h', 'alter_attribut') if k in v0} if isinstance(v0, dict) else {}   # FUEHLER_LEBT_V1: das Alter auch dort, wo die Wunschtemperatur am Ziel steht; ein Fuehler, der schon da war, behaelt seins
+                gr['entities'] = [dict({k: v for k, v in _d(da.get(e) or al).items() if k in ('max_alter_h', 'alter_attribut')}, entity=e) for e in ents] if al else list(ents)
         if 'soll' in zv:
             z['soll'] = _wert_pflicht(W, F, 'soll')
         if 'hysterese' in W:
@@ -1909,7 +1908,7 @@ class AssistentMixin:
         if not await self._darf_uebernehmen():
             return []
         k = (self.hass.data.get(DOMAIN) or {}).get(self._eintrag_id())
-        L = vorhandene(await standort_holen(self.hass), getattr(k, 'data', None))
+        L = vorhandene(await standort_holen(self.hass), getattr(k, 'data', None), _satz.name_klar)
         ohne = any(_d(_d(self._V0).get(v)).get(OHNE_PV) for v in HEIZSTAB_VORLAGEN)   # OHNE_PV_V1: ein nur gemessener Heizstab laesst sich ohne PV nicht dazunehmen
         return [x for x in L if x['block'] is not None or x['platz'] != 'heizstab' or not ohne]
 
@@ -1973,7 +1972,7 @@ class AssistentMixin:
         t, fehler = self._fs(), {}
         if not _prog.moeglich(t):
             return await self._weiter('programm')
-        sch = self._g['schalten']
+        sch = _prog.ergaenzen(self._g['schalten'], t)   # PROGRAMM_NACH_V1: Tuer und Fernstart gehoeren zum Programm, auch wenn die Seite davor nie abgeschickt wurde
         P = _d(sch.get('programm'))
         if self._nummern is None or self._nummern[0] != t['geraet'] or not self._nummern[1]:
             self._nummern = (t['geraet'], await _prog.nummern(self.hass, t) or dict(_d(P.get('nummern'))))
@@ -2055,6 +2054,8 @@ class AssistentMixin:
                     self._g['schalten']['entity'] = e_
                     return await self._schritt(sid, None, user_input)
             W, F = lesen(L, {f['id']: user_input.get(f['k']) for f in L}, self._lies)
+            for i_ in [i for i, w in W.items() if i.startswith(EIGENE_NIE) and _prog.eigene(self.hass, w)]:
+                F[i_] = 'eigene_entity'
             if sid == 'schalten' and W.get('ls_entity') and 'ls_entity' not in F and (W['ls_entity'] != _d(self._g.get('schalten')).get('entity') or 'ls_einheit' not in W):
                 e_ = W['ls_entity']   # LEISTUNG_V1: nennt die Zahl keine Einheit, wird sie gefragt -- was schon eingetragen ist, bleibt
                 ohne = e_ if _d(_d(self._lies(e_)).get('attributes')).get('unit_of_measurement') not in LS_EINHEITEN else None
@@ -2153,7 +2154,7 @@ class AssistentMixin:
             self._reg = {}
             for e in ER:
                 d = G.get(e['device_id']) or {}
-                self._reg[e['entity_id']] = {'platt': e.get('platform'), 'tk': tk_.get(e['entity_id']), 'geraet': e['device_id'], 'gname': d.get('name_by_user') or d.get('name'), 'marke': d.get('manufacturer'), 'kat': e['entity_category']}
+                self._reg[e['entity_id']] = {'platt': e.get('platform'), 'eigen': _prog.eigene(self.hass, e['entity_id']), 'tk': tk_.get(e['entity_id']), 'geraet': e['device_id'], 'gname': d.get('name_by_user') or d.get('name'), 'marke': d.get('manufacturer'), 'kat': e['entity_category']}
         R = self._reg
         neu_da = {f['id'] for f in F} - set(self._gezeigt or ())
         self._gezeigt = set(self._gezeigt or ()) | {f['id'] for f in F}
@@ -2183,6 +2184,8 @@ class AssistentMixin:
         """die naechste Seite. GERAET_KURZ_V1: neu ist nur, was noch nicht dran war; die Feineinstellungen und beim Aendern alles nur, wenn dort etwas fehlt."""
         self._dran = (self._dran or set()) | {sid}
         if sid == 'schalten' and _prog.moeglich(self._fs()) and ('programm' not in self._dran or not _d(self._g['schalten']).get('programm')):   # PROGRAMM_FRAGE_V1
+            return await self.async_step_programm()
+        if sid == 'user' and self._aendern and _prog.fehlt(_d(self._g).get('schalten'), self._fs()):   # PROGRAMM_NACH_V1: vor der Programmfrage eingerichtet -- beim Aendern kommt sie von selbst
             return await self.async_step_programm()
         sid = 'schalten' if sid == 'programm' else sid
         for s in SCHRITTE if KURZ else SCHRITTE[SCHRITTE.index(sid) + 1:]:

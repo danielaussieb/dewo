@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: ascii -*-
-"""basis.nutzen -- NUTZEN_V1 (23.12.2026, RECHERCHE_2026-12-74_ENDZIEL Punkt 3): was der Strom je Tag gekostet hat, und was er ohne Steuerung gekostet haette.
+"""basis.nutzen -- NUTZEN_V2 (23.12.2026, RECHERCHE_2026-12-74_ENDZIEL Punkt 3): was der Strom je Tag, Monat und Jahr gekostet hat, und was er ohne Steuerung gekostet haette.
 
 Zwei Beteiligte, wie beim Zeugnis:
   modell.py      schreibt je Viertelstunde des vergangenen Tages ab, was die Zaehler sagen und was der Strom gekostet hat (~/modell/kosten.csv, KOPF_ROH). Deutet nichts.
                  Eine leere Zelle heisst: nicht messbar. 0 heisst: gibt es an diesem Haus nicht, oder es war null.
-  dieses Modul   rechnet, jedes Mal neu aus den Rohwerten. Leser: motor/motor.py (GET /api/v1/kosten). Stellt nichts.
+                 Danach haelt es die gerechneten Tage fest (~/modell/kosten_tage.csv, KOPF_TAG, KOSTEN_JAHR_V1): die Rohwerte bleiben nur TAGE_MAX Tage, die Tage fuer immer.
+  dieses Modul   rechnet, jedes Mal neu aus den Rohwerten; nur aeltere Tage kommen aus der Tagesdatei (dauer). Leser: motor/motor.py (GET /api/v1/kosten). Stellt nichts.
 
 GEMESSEN ist, was der Tag gekostet hat: Netzbezug mal Preis der Viertelstunde minus Einspeisung mal Verguetung. Grundgebuehren stehen nicht darin.
 GERECHNET ist der Tag ohne Steuerung: dieselbe Sonne, derselbe Verbrauch, dieselben Preise, aber
@@ -33,14 +34,21 @@ import sys
 import tempfile
 import time
 
-FASSUNG = 'NUTZEN_V1'
+FASSUNG = 'NUTZEN_V2'   # V2 KOSTEN_JAHR_V1: Monate und Jahr
+RECHNUNG = 1   # hochzaehlen, wenn rechnen() anders rechnet: dann rechnet dauer() neu, wovon es noch Rohwerte gibt
 ROH_REL = os.path.join('modell', 'kosten.csv')
+TAG_REL = os.path.join('modell', 'kosten_tage.csv')
 KAP_REL = os.path.join('modell', 'parameter.json')
 FLUSS = ('bezug', 'einsp', 'laden', 'entladen', 'wp', 'pv', 'geregelt')   # kWh je Viertelstunde
 KOPF_ROH = ['viertel', 'preis_ct', 'verg_ct'] + list(FLUSS) + ['soc', 'verg_ang', 'stellt']   # viertel: Beginn, Ortszeit mit Versatz; soc: Prozent am Ende, leer ohne Hausakku;
 #   geregelt: was Autos und Heizstab nahmen und ein zweiter Akku nahm oder gab; verg_ang: 1 = die Verguetung ist angenommen, der Standort nennt keine
 STELLT = {'hausakku': 'A', 'waermepumpe': 'W'}   # Spalte stellt: was die App an diesem Tag gestellt hat
+KOPF_TAG = ['d', 'ist', 'akku', 'wp', 'ohne', 'bezug', 'einsp', 'wp_kwh', 'wp_tags', 'um', 'stellt', 'rechnung']   # ein Tag aus rechnen(); leer: None
 TAGE_MAX = 120        # so viele Tage bleiben in der Datei
+FEST_TAGE = 40        # so alt steht ein gerechneter Tag fest. Laenger als ZEITRAUM: was die Seite zuletzt gezeigt hat, bleibt. Viel kuerzer als TAGE_MAX: am aeltesten Tag der
+#                       Rohwerte faengt der gedachte Akku neu an, und die Kennlinie ist die von heute
+MONATE = 12           # Monate der Seite, der laufende mitgezaehlt
+OFFEN_MAX = 3         # so viele Tage eines Monats duerfen gestellt, aber nicht vergleichbar sein, damit der ganze Monat einen Vergleich bekommt
 LUECKE = 4            # so viele Viertelstunden eines Tages duerfen ungemessen sein; sie fehlen dann auf beiden Seiten
 ZEITRAUM = 30         # Tage der Seite
 TAGE_MIN = 7          # vorher keine Summe im Vergleich: einzelne Tage treffen die gerechnete Waermepumpe auf Zehntel Euro, erst im Mittel stimmt sie (BAU_2026-12-92)
@@ -110,6 +118,61 @@ def ordnen(roh):
         else:
             v = z['soc']
     return T
+
+
+def tage_lesen(pf):
+    """kosten_tage.csv -> {Tag: Zeile wie aus rechnen(), dazu 'rechnung'}; ohne Datei {}. Eine kaputte Zeile faellt weg. Ist es keine solche Datei: ValueError. OSError geht durch:
+    wer sie gerade nicht lesen kann, darf sie nicht neu schreiben."""
+    out = {}
+    try:
+        with open(pf, encoding='utf-8', errors='replace', newline='') as f:
+            R = csv.DictReader(f, quoting=csv.QUOTE_NONE)   # ein verirrtes Anfuehrungszeichen kostet eine Zeile, nicht den Rest
+            if not {'d', 'ist'} <= set(R.fieldnames or ()):
+                raise ValueError('keine Tagesdatei')
+            for z in R:
+                x = {k: _z(z.get(k)) for k in KOPF_TAG[1:-2]}
+                try:
+                    d = dt.date.fromisoformat(z['d']).isoformat()
+                except (TypeError, ValueError):
+                    continue
+                if None not in (x['ist'], x['bezug'], x['einsp'], x['wp_kwh'], x['wp_tags'], x['um']):
+                    out[d] = dict(x, d=d, stellt=str(z.get('stellt') or ''), rechnung=str(z.get('rechnung') or ''))
+    except FileNotFoundError:
+        return {}
+    except csv.Error as e:
+        raise ValueError(str(e))
+    return out
+
+
+def dauer(alt, L, heute):
+    """Die Tage, die bleiben: alt aus tage_lesen(), L die eben gerechneten -> {Tag: Zeile}, nach der Zeit. Rein. Der neu gerechnete Tag gilt, solange er nicht feststeht
+    (FEST_TAGE), wenn seither anders gerechnet wird (RECHNUNG), oder wenn sein Vergleich erst jetzt geht."""
+    D, ab = dict(alt), (heute - dt.timedelta(days=FEST_TAGE)).isoformat()
+    for x in L:
+        v = D.get(x['d'])
+        if v is None or x['d'] >= ab or v['rechnung'] != str(RECHNUNG) or (v['ohne'] is None and x['ohne'] is not None):
+            D[x['d']] = dict({k: x[k] for k in KOPF_TAG[:-1]}, rechnung=str(RECHNUNG))
+    return {d: D[d] for d in sorted(D)}
+
+
+def tage_schreiben(pf, D):
+    with open(pf + '.tmp', 'w', newline='') as f:
+        w = csv.DictWriter(f, KOPF_TAG); w.writeheader()
+        for x in D.values():
+            w.writerow({k: '' if x[k] is None else round(x[k], 5) if isinstance(x[k], float) else x[k] for k in KOPF_TAG})
+        f.flush(); os.fsync(f.fileno())   # erst auf der Platte, dann tauschen: diese Datei ersetzt niemand
+    os.replace(pf + '.tmp', pf)
+
+
+def angaben(kennwert, heim):
+    """Was der Standort ueber den Hausakku sagt, fuer kennlinie(). kennwert(Platz, Name) -> Zahl oder None (basis.anlage), heim: siehe kap_lesen. Wirft nie."""
+    def kw(name):
+        try:
+            return kennwert('hausakku', name)
+        except Exception:   # noqa: BLE001 -- eine kaputte Angabe zaehlt wie keine
+            return None
+    eta = kw('wirkungsgrad_pct')
+    return {'kap_kwh': kw('kap_kwh') or kap_lesen(heim), 'eta': eta and eta / 100.0, 'lade_kw': kw('lade_kw'), 'entlade_kw': kw('entlade_kw'), 'min_pct': kw('floor_pct')}
 
 
 def kap_lesen(heim):
@@ -281,7 +344,7 @@ def rechnen(T, akku=None):
     """{Tag: Zeilen} aus ordnen() -> [{'d', 'ist' (EUR, gemessen), 'akku', 'wp' (EUR: was die Steuerung des Hausakkus und der Waermepumpe an diesem Tag gebracht hat, gerechnet; None:
     nicht gestellt oder nicht messbar), 'ohne' (EUR = ist + akku + wp; None, wenn beide None sind), 'bezug', 'einsp' (kWh, gemessen), 'wp_kwh' (verglichener Strom der Waermepumpe),
     'wp_tags' (EUR: um so viel aenderte sich wp mit der Gegenannahme TAGS),
-    'um' (EUR: um so viel aenderte sich akku, waere WR um eins kleiner), 'fehlt' (Buchstaben STELLT: gestellt, aber nicht messbar)}] je zaehlendem Tag, der aelteste zuerst."""
+    'um' (EUR: um so viel aenderte sich akku, waere WR um eins kleiner), 'fehlt' (Buchstaben STELLT: gestellt, aber nicht messbar), 'stellt' (Buchstaben: was die App an dem Tag gestellt hat)}] je zaehlendem Tag, der aelteste zuerst."""
     K, null, out, vor = kennlinie(T, akku), _null(T), [], None
     # drei gedachte Haeuser: 0 ohne Steuerung des Akkus, 1 dazu ohne die der Waermepumpe, 2 wie 1 mit der Gegenannahme TAGS. vor: Stand am Abend davor
     for d in sorted(T):
@@ -291,10 +354,10 @@ def rechnen(T, akku=None):
         tag, G = dt.date.fromisoformat(d), {i for i, z in enumerate(Z) if heil(z)}
         ist = sum(Z[i]['bezug'] * Z[i]['preis_ct'] - Z[i]['einsp'] * Z[i]['verg_ct'] for i in G) / 100.0
         x = {'d': d, 'ist': ist, 'akku': None, 'wp': None, 'ohne': None, 'bezug': sum(Z[i]['bezug'] for i in G), 'einsp': sum(Z[i]['einsp'] for i in G), 'wp_kwh': 0.0, 'wp_tags': 0.0,
-             'um': 0.0, 'fehlt': ''}
+             'um': 0.0, 'fehlt': '', 'stellt': ''.join(sorted({b for z in Z for b in z['stellt']}))}
         out.append(x)
         soc = [z['soc'] for z in Z if z['soc'] is not None]
-        st = {b for z in Z for b in z['stellt']}
+        st = set(x['stellt'])
         if null:
             continue
         hat = bool(K and soc) and _da(Z, 'laden', 'entladen', 'soc')
@@ -332,16 +395,38 @@ def rechnen(T, akku=None):
 
 
 def summe(L):
-    """Tage aus rechnen() -> {'n' (Tage), 'ist', 'm' (Tage mit Vergleich), 'ist_m', 'ohne', 'akku', 'wp', 'genau'} oder None; ist_m, ohne, akku und wp nur ueber die Tage mit
-    Vergleich, genau: so viele EUR kann der Vergleich danebenliegen."""
+    """Tage aus rechnen() -> {'n' (Tage), 'ist', 'm' (Tage mit Vergleich), 'ist_m', 'ohne', 'akku', 'wp', 'genau', 'wp_fehlt'} oder None; ist_m, ohne, akku und wp nur ueber die Tage mit
+    Vergleich, genau: so viele EUR kann der Vergleich danebenliegen, wp_fehlt: an so vielen dieser Tage war die Waermepumpe gestellt, aber nicht messbar."""
     if not L:
         return None
     M = [x for x in L if x['ohne'] is not None]
     A, W = [x for x in M if x['akku'] is not None], [x for x in M if x['wp'] is not None]
     s = lambda X, k: sum(x[k] for x in X)
-    return {'n': len(L), 'ist': s(L, 'ist'), 'm': len(M), 'ist_m': s(M, 'ist'), 'ohne': s(M, 'ohne'), 'akku': s(A, 'akku') if A else None, 'wp': s(W, 'wp') if W else None,
+    return {'n': len(L), 'ist': s(L, 'ist'), 'm': len(M), 'wp_fehlt': sum(1 for x in M if x['wp'] is None and STELLT['waermepumpe'] in x['stellt']), 'ist_m': s(M, 'ist'), 'ohne': s(M, 'ohne'), 'akku': s(A, 'akku') if A else None, 'wp': s(W, 'wp') if W else None,
             'genau': math.sqrt(sum((UNSICHER['wp_kwh'] * x['wp_kwh']) ** 2 for x in W) + len(A) * UNSICHER['akku_tag'] ** 2) + len(A) * UNSICHER['akku_fest']
             + UNSICHER['wr'] * abs(s(A, 'um')) + max(UNSICHER['wp_fest'] * s(W, 'wp_kwh'), abs(s(W, 'wp_tags'))) + UNSICHER['wp_tag'] * len(W)}
+
+
+def monate(D, heute):
+    """Tage aus dauer() -> ([{'d': 'JJJJ-MM', 'n' (gemessene Tage), 'ist', 'ohne', 'genau', 'bezug', 'einsp'}] der letzten MONATE Monate, summe() darueber mit 'vergleich') oder
+    ([], None), solange alles in einem Monat liegt. Der Vergleich der Summe gilt wie immer nur fuer die Tage mit Vergleich. 'ohne' eines Monats ist der ganze Monat: ein Tag, an dem die
+    App nichts gestellt hat, waere ohne sie derselbe. None vor TAGE_MIN Tagen mit Vergleich, und wenn mehr als OFFEN_MAX Tage gestellt, aber nicht vergleichbar sind."""
+    m = heute.year * 12 + heute.month - MONATE
+    ab, je = '%04d-%02d' % (m // 12, m % 12 + 1), {}
+    for d, x in D.items():
+        if ab <= d[:7] and d < heute.isoformat():
+            je.setdefault(d[:7], []).append(x)
+    if len(je) < 2:
+        return [], None
+    c = lambda x: None if x is None else round(x, 2)
+
+    def monat(d, L):
+        S = summe(L)
+        ganz = S['m'] >= TAGE_MIN and sum(1 for x in L if x['stellt'] and x['ohne'] is None) <= OFFEN_MAX
+        return {'d': d, 'n': S['n'], 'ist': c(S['ist']), 'ohne': c(S['ist'] + S['ohne'] - S['ist_m']) if ganz else None, 'genau': c(S['genau']) if ganz else None,
+                'bezug': c(sum(x['bezug'] for x in L)), 'einsp': c(sum(x['einsp'] for x in L))}
+    S = summe([x for d in sorted(je) for x in je[d]])
+    return [monat(d, je[d]) for d in sorted(je)], dict({k: x if isinstance(x, int) else c(x) for k, x in S.items()}, vergleich=S['m'] >= TAGE_MIN)
 
 
 def anzeige(pf, akku=None, heute=None):
@@ -350,13 +435,19 @@ def anzeige(pf, akku=None, heute=None):
     stellt, deren Vergleich aber an keinem der letzten MESS_TAGE Tage messbar war (STELLT), oder 'akku_groesse': der Hausakku ist messbar, hat sich aber noch zu wenig bewegt, 'luecken': Tage darin ohne vollstaendige Messung (gestern erst, wenn der Tag geholt ist),
     'verg_ct': womit eine eingespeiste kWh gerechnet ist, 'verg_ang': das ist nur angenommen, 'null': die Anlage darf nicht oder kaum einspeisen und regelt ab, es gibt
     keinen Vergleich, 'min_pct': so tief geht der gedachte Hausakku, 'grund': Satz, wenn es nichts zu
-    zeigen gibt}. heute: date (Ortszeit)."""
+    zeigen gibt, 'monate' und 'jahr': siehe monate(), aus kosten_tage.csv daneben und den Rohwerten}. heute: date (Ortszeit)."""
     heute = heute or dt.date.today()
     T = ordnen(roh_lesen(pf))
     ab = (heute - dt.timedelta(days=ZEITRAUM)).isoformat()
-    L = [x for x in rechnen(T, akku) if ab <= x['d'] < heute.isoformat()]
+    alle = rechnen(T, akku)
+    L = [x for x in alle if ab <= x['d'] < heute.isoformat()]
+    try:
+        fest = tage_lesen(os.path.join(os.path.dirname(pf), os.path.basename(TAG_REL)))
+    except (OSError, ValueError):
+        fest = {}
+    M, J = monate(dauer(fest, alle, heute), heute)
     if not L:
-        return {'tage': [], 'summe': None, 'vergleich': False, 'noch': None, 'fehlt': [], 'null': False, 'luecken': 0, 'verg_ct': None, 'verg_ang': False, 'min_pct': None, 'grund': 'noch kein ganzer Tag gemessen'}
+        return {'monate': M, 'jahr': J, 'tage': [], 'summe': None, 'vergleich': False, 'noch': None, 'fehlt': [], 'null': False, 'luecken': 0, 'verg_ct': None, 'verg_ang': False, 'min_pct': None, 'grund': 'noch kein ganzer Tag gemessen'}
     c = lambda x: None if x is None else round(x, 2)
     S, K = summe(L), kennlinie(T, akku)
     ve = max((z for z in T[L[-1]['d']] if z['verg_ct'] is not None), key=lambda z: z['verg_ct'], default=None)   # bei negativem Boersenpreis kann sie viertelstundenweise null sein
@@ -368,10 +459,10 @@ def anzeige(pf, akku=None, heute=None):
         fehlt = ['akku_groesse']
     vergleichbar = S['m'] > 0 or bool(stellt) and not null and not ({'hausakku', 'akku_groesse'} & set(fehlt) or stellt <= {STELLT[k] for k in fehlt})
     bis = heute if max(T) >= (heute - dt.timedelta(days=1)).isoformat() else heute - dt.timedelta(days=1)
-    return {'tage': [{k: c(x[k]) if k != 'd' else x[k] for k in ('d', 'ist', 'ohne', 'bezug', 'einsp')} for x in L], 'summe': {k: x if k in ('n', 'm') else c(x) for k, x in S.items()},
+    return {'tage': [{k: c(x[k]) if k != 'd' else x[k] for k in ('d', 'ist', 'ohne', 'bezug', 'einsp')} for x in L], 'summe': {k: x if isinstance(x, int) else c(x) for k, x in S.items()},
             'vergleich': S['m'] >= TAGE_MIN, 'noch': max(0, TAGE_MIN - S['m']) if vergleichbar else None, 'fehlt': fehlt, 'null': null,
             'luecken': max(0, (bis - dt.date.fromisoformat(max(min(T), ab))).days - len(L)), 'verg_ct': ve and ve['verg_ct'], 'verg_ang': bool(ve and ve['verg_ang']),
-            'min_pct': K and round(K['min_pct']), 'grund': None}
+            'min_pct': K and round(K['min_pct']), 'monate': M, 'jahr': J, 'grund': None}
 
 
 def selbsttest():
@@ -490,7 +581,7 @@ def selbsttest():
     ein = [dict(z, soc=5.0 + 90.0 * (k % 2) if k // 96 == 4 else 40.0 + z['soc'] / 4.0 if k // 96 == 7 else z['soc']) for k, z in enumerate(gut)]
     ck(abs(kennlinie(ordnen(ein))['rein'] - 0.1) < 1e-3, 'zwei wirre Tage aendern nichts', kennlinie(ordnen(ein)))
     # Summen und Anzeige
-    x = {'d': '', 'ist': 1.0, 'ohne': 2.0, 'akku': 0.5, 'wp': 0.5, 'wp_kwh': 10.0, 'wp_tags': 0.1, 'um': 3.0}; U = UNSICHER
+    x = {'d': '', 'stellt': 'AW', 'ist': 1.0, 'ohne': 2.0, 'akku': 0.5, 'wp': 0.5, 'wp_kwh': 10.0, 'wp_tags': 0.1, 'um': 3.0}; U = UNSICHER
     ck(abs(summe([x, x])['genau'] - (math.sqrt(2 * (10 * U['wp_kwh']) ** 2 + 2 * U['akku_tag'] ** 2) + 2 * (U['akku_fest'] + U['wr'] * 3.0 + U['wp_fest'] * 10.0 + U['wp_tag']))) < 1e-12, 'Genauigkeit: was sich aufhebt, waechst mit der Wurzel der Tage, der Rest mit den Tagen')
     ck(abs(summe([dict(x, wp_tags=1.0)])['genau'] - summe([x])['genau'] - (1.0 - U['wp_fest'] * 10.0)) < 1e-12, 'macht eine Nachtabsenkung mehr aus, gilt sie')
     td = tempfile.mkdtemp()
@@ -508,7 +599,7 @@ def selbsttest():
         a = ab(welt(10)); ck(not a['vergleich'] and a['noch'] is None and a['summe']['m'] == 0 and a['summe']['ist'] == round(sum(x['ist'] for x in lauf(welt(10))), 2), 'die App stellt nichts: nur die Kosten', a['summe'])
         a = ab([z for z in welt(10) if '2026-12-05' not in z['viertel']] + [{}] * 96); ck(a['luecken'] == 1 and a['summe']['n'] == 9, 'ein fehlender Tag wird genannt', (a['luecken'], a['summe']))
         a = ab([dict(z, wp='') for z in welt(10, 'W', kap=0)]); ck(a['fehlt'] == ['waermepumpe'] and a['noch'] is None and not a['vergleich'], 'Waermepumpe ohne Stromzaehler: das sagen, nicht ewig herunterzaehlen', (a['noch'], a['fehlt']))
-        a = ab([dict(z, wp='') for z in welt(10, 'AW', pr)]); ck(a['fehlt'] == ['waermepumpe'] and a['vergleich'] and a['summe']['wp'] is None, 'der Akku wird trotzdem verglichen', (a['noch'], a['fehlt'], a['summe']))
+        a = ab([dict(z, wp='') for z in welt(10, 'AW', pr)]); ck(a['fehlt'] == ['waermepumpe'] and a['vergleich'] and a['summe']['wp'] is None and a['summe']['wp_fehlt'] == 10, 'der Akku wird trotzdem verglichen', (a['noch'], a['fehlt'], a['summe']))
         a = ab(welt(10, 'AW', pr, soc='')); ck(a['fehlt'] == ['hausakku'] and a['noch'] is None, 'Hausakku ohne Ladestand: gar kein Vergleich, und das steht da', (a['noch'], a['fehlt']))
         # Zweitpruefer 23.12.: am Standort ohne Angabe der Groesse stand dort, die Messwerte fehlten
         still = dict(sonne=lambda h: 0.0, regel=lambda *a: 0.0)
@@ -535,6 +626,53 @@ def selbsttest():
         open(pf, 'wb').write(b'viertel,preis_ct\n\xff\xfe,1\n' + b'9' * 200000); ck(anzeige(pf)['tage'] == [], 'eine kaputte Datei ist leer, kein Fehler')
         json.dumps(ab(laden), allow_nan=False)
         open(pf, 'w').write('2026-12-01T00:00+01:00,30,8,0,0,0,0,0,50,,A\n' * 3); ck(roh_lesen(pf) == [], 'ohne Kopfzeile keine Zeilen, sonst stuende die Anzeige fuer immer still')
+        # KOSTEN_JAHR_V1: Tage, die bleiben, Monate, Jahr
+        pt = os.path.join(td, 'kosten_tage.csv'); lang = welt(60, 'AW', pr, wp=w); h60 = D0 + dt.timedelta(days=60)
+        L = lauf(lang, A); D = dauer({}, L, h60); tage_schreiben(pt, D); E = tage_lesen(pt)
+        ck(list(E) == [x['d'] for x in L] and all(abs(E[x['d']][k] - x[k]) < 1e-4 for x in L for k in KOPF_TAG[1:-2]) and {x['stellt'] for x in E.values()} == {'AW'}, 'ein Tag kommt aus der Datei, wie er hineinging', list(E.items())[:1])
+        ck(tage_lesen(os.path.join(td, 'x')) == {} and abs(summe(list(E.values()))['genau'] - summe(L)['genau']) < 1e-3, 'ohne Datei keine Tage; auch die Genauigkeit geht aus der Datei hervor')
+        neu = [dict(x, akku=9.0) for x in L]; F = dauer(E, neu, h60); f = [d for d in F if F[d]['akku'] == 9.0]
+        ck(len(f) == FEST_TAGE and f[0] == (h60 - dt.timedelta(days=FEST_TAGE)).isoformat(), 'was aelter ist als FEST_TAGE, steht fest', (len(f), f[:1]))
+        ck(all(x['akku'] == 9.0 for x in dauer({d: dict(x, rechnung='0') for d, x in E.items()}, neu, h60).values()), 'rechnet die App anders, gilt das, soweit es Rohwerte gibt')
+        ck(dauer({d: dict(x, ohne=None) for d, x in E.items()}, L, h60)['2026-12-01']['ohne'] == L[0]['ohne'], 'ein Vergleich, der erst spaeter geht, kommt nach')
+        ck(dauer(E, [dict(x, ohne=None) for x in L], h60)['2026-12-01']['ohne'] == E['2026-12-01']['ohne'], 'ein Vergleich, der feststeht, geht nicht verloren')
+        ck(list(dauer(E, L[-5:], h60)) == list(dauer(E, [], dt.date(1970, 1, 1))) == list(E), 'Tage ohne Rohwerte bleiben, auch wenn die Uhr falsch geht')
+        with open(pt, 'a') as f:
+            f.write('2026-02-30,1,,,,1,1,0,0,0,,1\nx\n"2026-10-01,1,,,,1,1,0,0,0,,1\n2026-11-30,,,,,1,1,0,0,0,,1\n2026-11-29,1,,,,0,0,0,0,0,,1\n')
+        ck(sorted(set(tage_lesen(pt)) - set(E)) == ['2026-11-29'], 'kaputte Zeilen fallen weg, auch ein verirrtes Anfuehrungszeichen kostet nur seine')
+        for t in (b'', b'viertel,preis_ct\n1,2\n', b'\xff\xfe\x00'):
+            open(pt, 'wb').write(t)
+            try:
+                X = tage_lesen(pt)
+            except ValueError:
+                X = None
+            ck(X is None, 'keine Tagesdatei: das sagen, statt sie fuer leer zu halten', X)
+        x = {'d': '', 'ist': 1.0, 'ohne': 1.5, 'akku': 0.5, 'wp': None, 'bezug': 4.0, 'einsp': 1.0, 'wp_kwh': 0.0, 'wp_tags': 0.0, 'um': 0.0, 'stellt': 'A', 'rechnung': '1'}; frei = dict(x, ohne=None, akku=None, stellt=''); aus_ = dict(frei, stellt='A')
+        bau = lambda ab_, n_, y=x: {(ab_ + dt.timedelta(days=i)).isoformat(): dict(y, d=(ab_ + dt.timedelta(days=i)).isoformat()) for i in range(n_)}
+        ck(monate(bau(dt.date(2026, 12, 1), 31), dt.date(2027, 1, 1)) == ([], None), 'ein einziger Monat steht schon in den Tagen')
+        M, J = monate(bau(dt.date(2026, 12, 1), 34), dt.date(2027, 1, 4))
+        ge = lambda y, n_: round(summe([y] * n_)['genau'], 2)
+        ck(M == [{'d': '2026-12', 'n': 31, 'ist': 31.0, 'ohne': 46.5, 'genau': ge(x, 31), 'bezug': 124.0, 'einsp': 31.0}, {'d': '2027-01', 'n': 3, 'ist': 3.0, 'ohne': None, 'genau': None, 'bezug': 12.0, 'einsp': 3.0}]
+           and J == {'n': 34, 'ist': 34.0, 'm': 34, 'ist_m': 34.0, 'ohne': 51.0, 'akku': 17.0, 'wp': None, 'genau': ge(x, 34), 'wp_fehlt': 0, 'vergleich': True}, 'Monate und Jahr; drei Tage sind noch kein Vergleich', (M, J))
+        mix = lambda y, n_: monate(dict(bau(dt.date(2026, 12, 1), 34), **bau(dt.date(2026, 12, 1), n_, y)), dt.date(2027, 1, 4))
+        M, J = mix(frei, 10)
+        ck((M[0]['ohne'], M[0]['genau']) == (41.5, ge(x, 21)) and (J['n'], J['m'], J['ist_m'], J['ohne'], J['genau']) == (34, 24, 24.0, 36.0, ge(x, 24)), 'hat die App nichts gestellt, waere der Tag ohne sie derselbe; die Summe vergleicht nur Tage mit Vergleich', (M[0], J))
+        ck(mix(dict(x, stellt='AW'), 10)[1]['wp_fehlt'] == 10 and mix(dict(x, stellt='AW', wp=0.1), 10)[1]['wp_fehlt'] == mix(dict(aus_, stellt='AW'), 10)[1]['wp_fehlt'] == 0, 'an wie vielen verglichenen Tagen die Waermepumpe fehlt')
+        M, J = mix(aus_, OFFEN_MAX); m2, j2 = mix(aus_, OFFEN_MAX + 1)
+        ck(M[0]['ohne'] == 45.0 and m2[0]['ohne'] is None and m2[0]['ist'] == 31.0 and (j2['m'], j2['ohne'], j2['ist_m']) == (30, 45.0, 30.0), 'gestellt, aber nicht vergleichbar: ab vier Tagen bekommt der Monat keinen Vergleich', (M[0], m2[0], j2))
+        M, J = monate(bau(dt.date(2025, 1, 1), 740), dt.date(2027, 1, 4))
+        ck([z['d'] for z in M] == ['2026-%02d' % k for k in range(2, 13)] + ['2027-01'] and J['n'] == 337, 'zwoelf Monate mit dem laufenden, heute und spaeter zaehlen nicht', ([z['d'] for z in M], J['n']))
+        ck(monate(bau(dt.date(2026, 11, 1), 40, frei), dt.date(2026, 12, 11))[1]['vergleich'] is False, 'die App stellt nichts: Monate ja, Vergleich nein')
+        ab(welt(34, 'A', pr)); tage_schreiben(pt, bau(dt.date(2026, 10, 1), 61)); a = anzeige(pf, A, D0 + dt.timedelta(days=34))
+        ck([z['d'] for z in a['monate']] == ['2026-10', '2026-11', '2026-12', '2027-01'] and a['jahr']['n'] == 95 and a['monate'][0]['ohne'] == 46.5 and len(a['tage']) == 30, 'Anzeige: aeltere Tage aus der Datei, juengere aus den Rohwerten', a['monate'])
+        open(pt, 'w').write('x'); a = anzeige(pf, A, D0 + dt.timedelta(days=34)); ck([z['d'] for z in a['monate']] == ['2026-12', '2027-01'], 'eine kaputte Tagesdatei kostet nur die alten Monate', a['monate'])
+        tage_schreiben(pt, bau(dt.date(2026, 10, 1), 61)); a = [anzeige(p_, A, D0 + dt.timedelta(days=80)) for p_ in (pf, os.path.join(td, 'weg.csv'))]
+        ck(all(y['tage'] == [] and y['grund'] for y in a) and [len(y['monate']) for y in a] == [4, 2] and a[1]['jahr']['n'] == 61, 'dreissig Tage nichts gemessen: die Monate bleiben', [(y['monate'], y['grund']) for y in a])
+        os.remove(pt); json.dumps(a, allow_nan=False)
+        kw = {'kap_kwh': None, 'wirkungsgrad_pct': 90.0, 'floor_pct': 12.0, 'lade_kw': 5.0}
+        with open(os.path.join(td, KAP_REL), 'w') as f:
+            f.write('{"parameter": {"entlade_faktor": {"kap_kwh": 19.68}}}')
+        ck(angaben(lambda p, k: kw[k], td) == {'kap_kwh': 19.68, 'eta': 0.9, 'lade_kw': 5.0, 'entlade_kw': None, 'min_pct': 12.0}, 'Angaben zum Hausakku: was fehlt oder nicht zu lesen ist, ist None', angaben(lambda p, k: kw[k], td))
         t0 = time.monotonic(); ab(welt(TAGE_MAX, 'AW', pr, wp=w)); t0 = time.monotonic() - t0
         ck(t0 < 8.0, 'vier Monate rechnen dauert %.1f s' % t0, t0)
     finally:

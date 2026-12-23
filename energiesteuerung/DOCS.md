@@ -1,9 +1,77 @@
 # DEWO Energiesteuerung &ndash; App
 
-## Was die App tut (Fassung 0.10.0)
+Diese Seite geh&ouml;rt zur App. Installation, Einrichtung und Bedienung stehen Schritt f&uuml;r Schritt in der
+[Anleitung des Repositorys](https://github.com/danielaussieb/dewo/blob/main/DOCS.md).
 
-- Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; Zusatzakku, Hausakku und Ladeziel stellt sie nur, wenn sie hier eingerichtet sind und der eigene Rechner sie nicht stellt**: sie startet den Motor im **Leselauf**; er schreibt an kein Ger&auml;t und
-  nicht an Home Assistant; &bdquo;scharf&ldquo; ist immer aus.
+## Was die App tut
+
+- Sie liest die Werte aus Home Assistant, zeichnet sie auf und rechnet jede Viertelstunde einen Plan f&uuml;r Strom und W&auml;rme.
+- Sie lernt aus deinen Werten, zum Beispiel wie viel dein Haus verbraucht und wie viel Strom das Dach bringt.
+- Sie schaltet nur Ger&auml;te, die ihren Schalt-Test bestanden haben und die du eingeschaltet hast.
+- Bedient wird sie in Home Assistant auf der Seite &bdquo;Strom + W&auml;rme&ldquo;. Dazu geh&ouml;rt die Integration &bdquo;Energiesteuerung&ldquo; aus demselben Repository.
+
+## Erster Start
+
+1. Im Reiter **Konfiguration** den Schalter `pruefstandort` einschalten und speichern. Damit startet die App mit Beispielwerten, bis du dein Haus eingerichtet und &uuml;bernommen hast.
+2. **Starten.** Nach etwa einer Minute steht im Reiter **Protokoll** &bdquo;Motor lebt&ldquo;.
+3. Geht die App gleich wieder aus und steht im Protokoll &bdquo;kein Standort&ldquo;, fehlt der Schalter aus Schritt 1.
+
+Nach dem &Uuml;bernehmen geht dein Haus vor; den Schalter kannst du lassen, wie er ist. `discovery` bleibt eingeschaltet, die &uuml;brigen Felder bleiben leer.
+
+## Wenn die App einmal ausf&auml;llt
+
+Schalte im Reiter **Info** den Schalter **Watchdog** ein. St&uuml;rzt die App ab, startet Home Assistant sie dann von selbst wieder. Ohne den Schalter bleibt
+sie aus, bis jemand sie startet.
+
+## Daten aus dem Internet
+
+Die App holt Wetter und Strompreise, und nur, wenn dein Zuhause sie braucht. Dein Name und die Messwerte aus deinem Haus gehen dabei nicht hinaus:
+
+- **Solar-Prognose** von [Open-Meteo](https://open-meteo.com/) (CC BY 4.0): nur wenn du in der Einrichtung deine Solarmodule eintr&auml;gst. Du kannst stattdessen eine eigene Prognose-Entit&auml;t w&auml;hlen; deine Wahl geht immer vor. Gesendet werden der
+  Ort aus Home Assistant, gerundet auf etwa einen Kilometer, und Neigung und Richtung der Module; je Dach eine Abfrage pro Stunde.
+- **Wetter f&uuml;r den W&auml;rmeplan** von [Open-Meteo](https://open-meteo.com/): nur wenn die App Heizung oder Speicher mitplant. Gesendet werden der Ort, gerundet auf etwa einen Kilometer, die Zeitzone
+  und Neigung und Richtung einer Fl&auml;che.
+- **Tibber-Preise** von [Tibber](https://tibber.com/): nur wenn du unter &bdquo;Zug&auml;nge der App&ldquo; einen Tibber-Schl&uuml;ssel eingetragen hast. Der Schl&uuml;ssel geht nur an Tibber.
+- **B&ouml;rsenstrompreis** von [Energy-Charts](https://www.energy-charts.info/) des Fraunhofer ISE (Daten: Bundesnetzagentur | SMARD.de, CC BY 4.0): nur bei einem
+  dynamischen Tarif, dessen Preis die App selbst holen soll, oder wenn du eingetragen hast, dass du bei negativem B&ouml;rsenpreis nichts f&uuml;r eingespeisten Strom bekommst. In der Einrichtung zeigt sie ihn dir dazu schon vorher. Nur f&uuml;r Deutschland und Luxemburg. Gesendet werden nur das Datum und die Preiszone.
+- **Preisvorhersage** von [EPEX Predictor](https://github.com/b3nn0/epexpredictor): nur bei einem dynamischen Tarif. Die B&ouml;rse nennt die Preise nur bis morgen; f&uuml;r die Tage
+  danach sch&auml;tzt der Dienst sie aus dem Wetter. Echte Preise gehen immer vor. Gesendet werden nur die Preiszone, der Tag und die Zahl der Stunden, alle drei Stunden, nach einem Fehlschlag
+  fr&uuml;hestens nach einer halben Stunde.
+  Die App vergleicht jeden Tag die Vorhersage mit den echten Preisen. Trifft sie &uuml;ber mehrere Tage schlechter als &bdquo;so wie am letzten bekannten Tag&ldquo; oder f&auml;llt der
+  Dienst l&auml;nger als 26 Stunden aus, plant die App mit dem letzten bekannten Tag. Abschalten kannst du sie auf der Seite &bdquo;Einrichtung&ldquo; unter &bdquo;Ziele des Hauses&ldquo;.
+  Bei einem festen Tarif holt die App keine Vorhersage. Folgt dein Preis nicht genau der B&ouml;rse, etwa mit g&uuml;nstigem Nachttarif, verwirft sie die Vorhersage und fragt nur zweimal am Tag
+  nach. Es gibt sie f&uuml;r Deutschland, Luxemburg, &Ouml;sterreich, Belgien, die Niederlande, Frankreich und Spanien.
+
+F&auml;llt ein Dienst aus, gelten die schon geladenen Strompreise weiter, solange sie reichen (h&ouml;chstens bis zum Ende des letzten bekannten Tages), die Solar-Prognose
+noch vier Stunden. Danach plant die App mit dem letzten brauchbaren Stand oder dem Mittel der letzten Tage statt ganz ohne Sonne.
+
+Dazu kommt in der Einrichtung die **Karte** f&uuml;r die Himmelsrichtung deiner Module. Die Bilder holt Home Assistant bei [OpenStreetMap](https://www.openstreetmap.org/), nur wenn du dort auf &bdquo;Karte zeigen&ldquo; tippst. Dabei
+geht der Kartenausschnitt um dein Haus hinaus, also dein genauer Standort. Ohne Karte stellst du die Richtung am Kompass ein.
+
+## Wenn die Solar-Prognose dauerhaft zu hoch liegt
+
+Schatten, Schnee oder falsch eingetragene Module: Die App vergleicht jeden Tag die Prognose vom Vorabend mit dem, was deine Anlage wirklich erzeugt hat. Aus den
+letzten sieben vollen Tagen bildet sie einen Faktor und plant mit entsprechend weniger Sonne. Das beginnt nach drei vollen Tagen. Nach oben korrigiert sie nie.
+Wechselst du die Prognose oder &auml;nderst du die Module, lernt sie neu. Stunden, in denen dein
+Wechselrichter die Anlage herunterregelt (Einspeisegrenze, Nulleinspeisung), z&auml;hlen nicht mit; die App erkennt sie an der Leistung am Hausanschluss.
+
+## Update und R&uuml;ckweg
+
+Kein Auto-Update. Vor jedem Update ein Teil-Backup der App; es ist der einzige R&uuml;ckweg, weil die Daten mit jeder
+Fassung vorw&auml;rts wandern. Einzelheiten in der Anleitung des Repositorys.
+
+## Stoppen
+
+Beim Stoppen bekommt der Motor das Signal und beendet sich sauber (h&ouml;chstens 50 Sekunden; die App hat 60 Sekunden).
+
+## F&uuml;r Fachleute
+
+Ab hier geht es um Dateien, Schnittstellen und den Betrieb mit einem eigenen Rechner. F&uuml;r den normalen Betrieb brauchst du davon nichts.
+
+### Betrieb mit und ohne eigenen Rechner
+
+- Die App **liest und zeichnet auf, der Planer rechnet im Schatten mit; Zusatzakku, Hausakku und Ladeziel stellt sie nur, wenn sie hier eingerichtet sind und der eigene Rechner sie nicht stellt**: Der Motor selbst l&auml;uft im **Leselauf** und schreibt an kein Ger&auml;t; gestellt wird nur &uuml;ber das
+  Schreibtor, und nur, was seinen Schalt-Test bestanden hat und eingeschaltet ist.
 - **Schatten** (nur mit der Option `stuetze_von`, nur am eigenen Standort): der Planer rechnet alle 15 Minuten den Plan noch einmal,
   zum Vergleich mit dem Plan des eigenen Rechners. Seit 0.5.0 rechnet die App dabei auch die **48-Stunden-Reihe** (PV, Hausverbrauch,
   Preise je Stunde) und den **W&auml;rmeplan** selbst, eine Minute nach dem Rechner und in derselben Reihenfolge (48-h-Reihe,
@@ -29,7 +97,7 @@
   eingerichtet, passiert nichts (nur ein Eintrag je Home Assistant).
 - L&auml;uft die Integration nicht, legt die App in Home Assistant eine Benachrichtigung mit dem Link zur Integration (Marketplace) ab und
   nimmt sie von selbst weg, sobald die Integration l&auml;uft (nur mit `discovery` an).
-- Was es in der App nicht gibt &ndash; den Zeitplan des Rechners, das Systemprotokoll, den Ger&auml;te-Selbsttest &ndash;
+- Was es in der App nicht gibt &ndash; den Zeitplan des Rechners und das Systemprotokoll &ndash;
   meldet der Motor als &bdquo;nicht da&ldquo;, nicht als Fehler.
 
 - **Zusatzakku stellen** (neu in 0.7.0): ist der Zusatzakku in der App eingerichtet, stellt sie ihn selbst &ndash; vor jedem Lauf
@@ -84,11 +152,11 @@
   Minute den Ger&auml;te-Treiber f&uuml;r jedes Ger&auml;t, das der Standort mit Steller `ha_profil` beschreibt (Block `geraet` an einem Ding).
   Er liest F&uuml;hler und Regler &uuml;ber das Lesetor und schreibt nur &uuml;ber das Schreibtor, und das l&auml;sst nur die Schalter
   (ein/aus) und Zahlen (im Bereich des Ger&auml;ts) der Ger&auml;te durch. Ein Ger&auml;t stellt er erst, wenn (1) sein Stellweg-Test bestanden ist
-  (den Bericht `<stempel>_<stellweg>_bericht.json` in den Konfigurationsordner der App unter `stellweg_test/` legen; die App &uuml;bernimmt ihn), (2) du es in der Seite &bdquo;nach Plan&ldquo; schaltest und (3) seine alte Regel in Home
+  (der Knopf &bdquo;Schalt-Test&ldquo; am Ger&auml;t), (2) du es in der Seite &bdquo;nach Plan&ldquo; schaltest und (3) seine alte Regel in Home
   Assistant (Automation) aus ist &ndash; vorher rechnet er nur mit und schreibt in seinen Kanal, was er t&auml;te. &bdquo;Nicht nach Plan&ldquo; oder der
   Not-Aus: er stellt seine eigenen Werte zur&uuml;ck und schweigt. Stand in der Auskunft `stellwege` (Feld `geraete`) und im Motor (Feld
   `geraete`). **Ausschalten:** `geraete` aus `schreiber.json` nehmen (alle Ger&auml;te-Marker gehen weg) oder je Ger&auml;t
-  `geraet_umschalten.py <id> ha --ausfuehren`.
+  der Knopf &bdquo;Ausschalten&ldquo;.
 - **Anmeldung am Wechselrichter** (neu in 0.9.0): ist `gen24.json` eingerichtet, meldet sich die App alle 15 Minuten lesend am
   Wechselrichter an und nennt das Ergebnis in der Auskunft `stellwege` (`gruppe.anmeldeprobe`). Nach einer Ablehnung versucht sie es erst
   nach einem Neustart wieder. Laden des Hausakkus aus dem Netz gibt die App nur frei, wenn der Standort `"bausteine": {"netzladen": true}` erkl&auml;rt.
@@ -105,13 +173,13 @@
   Zeitfenster durch, die die Werkzeuge schreiben, und nur, solange der Stellweg scharf ist. Beim ersten scharfen Lauf &uuml;bernimmt die App
   einmal die Zust&auml;nde dieser Gruppe vom eigenen Rechner; ohne die Sicherung des Ger&auml;testands stellt sie den Hausakku nie.
 
-## Ger&auml;te aus der Oberfl&auml;che (neu in 0.18.0)
+### Ger&auml;te aus der Oberfl&auml;che (neu in 0.18.0)
 
 - **Ger&auml;t &uuml;bernehmen:** der Assistent der Integration beschreibt das Ger&auml;t; &bdquo;&Uuml;bernehmen&ldquo; (nur Admin) legt es in der App an
-  &ndash; nicht scharf, die App schaltet es noch nicht.
-- **Testen:** &bdquo;Stellweg-Test&ldquo; schaltet jeden Kontakt einmal &uuml;ber den echten Weg und stellt zur&uuml;ck (l&auml;uft in der App, nur wenn das
-  Ger&auml;t nicht scharf ist). Der Stand steht am Ger&auml;t (l&auml;uft, bestanden, fehlgeschlagen mit Grund).
-- **Scharf:** erst nach bestandenem Test, mit eigener Best&auml;tigung. &bdquo;Aus&ldquo; nimmt es zur&uuml;ck; &bdquo;Entfernen&ldquo; nur, wenn es nicht scharf
+  &ndash; ausgeschaltet, die App schaltet es noch nicht.
+- **Testen:** &bdquo;Schalt-Test&ldquo; schaltet jeden Kontakt einmal &uuml;ber den echten Weg und stellt zur&uuml;ck (l&auml;uft in der App, auch am eingeschalteten
+  Ger&auml;t; es pausiert dabei kurz). Der Stand steht am Ger&auml;t (l&auml;uft, bestanden, fehlgeschlagen mit Grund).
+- **Einschalten:** erst nach bestandenem Test, mit eigener Best&auml;tigung. &bdquo;Ausschalten&ldquo; nimmt es zur&uuml;ck; &bdquo;Entfernen&ldquo; nur, wenn es ausgeschaltet
   ist (nur Ger&auml;te aus der Oberfl&auml;che; die Ger&auml;te des Standorts bleiben).
 - **Anmeldung:** bei einem Haushaltsger&auml;t mit &bdquo;Start planen&ldquo; meldet jeder Nutzer einen Lauf an; die App h&auml;lt den Stecker aus bis zum
   g&uuml;nstigen Start und schaltet dann an. Ist der Lauf fertig, verschwindet die Anmeldung von selbst.
@@ -121,7 +189,7 @@
   vorher. Nimmt die Pr&uuml;fung des Standorts das Ergebnis nicht an, startet die App ohne das Overlay und sagt es im Protokoll. Ein
   App-Neustart ist nach einer &Auml;nderung nicht n&ouml;tig.
 
-## Optionen
+### Optionen
 
 - `pruefstandort` (Standard: aus): die App nutzt ihren Pr&uuml;fstandort aus Attrappen und h&auml;lt ihn bei jedem Start
   aktuell. Aus: der eigene Standort aus dem Konfigurationsordner der App (`anlage.json`, dazu optional `waechter_namen.json`, die
@@ -159,7 +227,7 @@
   eingeschaltet) l&auml;dt die Steuerung ihn zur g&uuml;nstigsten Viertelstunde bis zur Grenze nach &ndash; nie dar&uuml;ber, und diese Ladung
   geht nie an andere Verbraucher. Ohne Ladeschalter sagt der Status &bdquo;Nachladen nicht m&ouml;glich: kein Ladeschalter&ldquo;.
 
-## Startpr&uuml;fung
+### Startpr&uuml;fung
 
 Vor dem Start pr&uuml;ft die App den Standort. Sie verweigert den Start (Protokoll &bdquo;VERWEIGERT&ldquo;, die App endet mit
 Fehler), wenn ein Stellweg nicht als &bdquo;nicht scharf&ldquo; eingetragen ist (mit Grund), oder in den Daten der App eine
@@ -171,7 +239,7 @@ einem Standort ohne eigenen Rechner, siehe unten). Dazu je Art des Standorts:
   Ger&auml;teadresse (`adressen` leer, keine IP und keine URL in `anlage.json`), Mitschnitt h&ouml;chstens 300 MB. Der Motor fragt
   dann kein Ger&auml;t direkt, nur Home Assistant &ndash; und nur lesend.
 
-## Daten
+### Daten
 
 - Der Datenordner der App ist die Wahrheit und kommt mit in die Sicherung der App: Standort, Einstellungen des Motors,
   Laufprotokoll, Mitschnitt der Messwerte (h&ouml;chstens 300 MB, h&ouml;chstens 60 Tage; &auml;ltere Tage gehen zuerst).
@@ -182,12 +250,12 @@ einem Standort ohne eigenen Rechner, siehe unten). Dazu je Art des Standorts:
   lesbar und nicht Teil der Sicherung.
 - Der Schl&uuml;ssel des Motors der App (seit 0.7.2) ebenso: nicht Teil der Sicherung, bei jedem Start aus dem Konfigurationsordner neu.
 - Den Konfigurationsordner von Home Assistant sieht die App seit 0.6.0 nicht mehr (vorher nur lesend f&uuml;r eine Messung).
-- Der Motor antwortet nur im internen Netz und nur auf lesende Anfragen; die Integration fragt ihn dort.
+- Der Motor antwortet nur im internen Netz. Lesen darf dort jeder, nur das Protokoll braucht den Schl&uuml;ssel der App; &auml;ndern (&uuml;bernehmen, testen, ein- und ausschalten) nur, wer diesen Schl&uuml;ssel hat. Die Integration hat ihn.
 - Schatten: der Planer arbeitet in einem eigenen Ordner der App-Daten (`kette`), getrennt vom Motor; sein Stand steht in
   `kette_status.json`. Die Auskunft des Lesetors (Plan, Stand, abgelegte Schreibversuche) ist wie der Motor nur im internen Netz
   erreichbar und nur lesend.
 
-## Protokoll (neu in 0.22.0)
+### Protokoll (neu in 0.22.0)
 
 - Ordner `protokoll/` in den Daten der App: je Quelle (`app`, `motor`, `lesetor`, `schreibtor`, `waechter` und je Skript der Kette, des Kerns, der
   Leser und der Ger&auml;te) eine Datei pro Tag; jede Zeile `Zeit Lauf-Kennung Text`, je Lauf die Marken `=== LAUF <Kennung> start` und
@@ -196,40 +264,6 @@ einem Standort ohne eigenen Rechner, siehe unten). Dazu je Art des Standorts:
   Quelle, die an einem Tag mehr als 16 MB schreibt, wird bis Mitternacht gedrosselt (eine Zeile `GEDROSSELT`, am n&auml;chsten Tag die Zahl).
 - Die Logs der Skripte bleiben wie bisher; wird eines zu gro&szlig;, steht oben eine Zeile `GEKUERZT` (vorher still).
 - Herunterladen &uuml;ber die Integration (ab 1.19.0, &bdquo;Protokoll herunterladen&ldquo;): der Motor packt auf Anfrage mit dem Schl&uuml;ssel
-  (`GET /api/v1/protokoll`) die Tage, Zust&auml;nde, Pl&auml;ne, Standort, Lauf-Logs, Mitschnitte der j&uuml;ngsten Tage und die Fassungen aller
-  Code-Dateien mit Pr&uuml;fsumme; Zugangsdateien nie, bekannte Geheimnisse geschw&auml;rzt. Schalter `PROTOKOLL` in `start.py` und `motor/motor.py`.
-
-## Daten aus dem Internet
-
-Die App holt drei Dinge selbst, und nur, wenn dein Zuhause sie braucht. Solar-Prognose und B&ouml;rsenstrompreis nur, wenn Home Assistant sie nicht liefert:
-
-- **Solar-Prognose** von [Open-Meteo](https://open-meteo.com/) (CC BY 4.0): nur wenn du in der Einrichtung deine Solarmodule eintr&auml;gst. Du kannst stattdessen eine eigene Prognose-Entit&auml;t w&auml;hlen; deine Wahl geht immer vor. Gesendet werden der
-  Ort aus Home Assistant, gerundet auf etwa einen Kilometer, und Neigung und Richtung der Module; je Dach eine Abfrage pro Stunde.
-- **B&ouml;rsenstrompreis** von [Energy-Charts](https://www.energy-charts.info/) des Fraunhofer ISE (Daten: Bundesnetzagentur | SMARD.de, CC BY 4.0): nur bei einem
-  dynamischen Tarif, dessen Preis die App selbst holen soll. In der Einrichtung zeigt sie ihn dir dazu schon vorher. Nur f&uuml;r Deutschland und Luxemburg. Gesendet werden nur das Datum und die Preiszone.
-- **Preisvorhersage** von [EPEX Predictor](https://github.com/b3nn0/epexpredictor): nur bei einem dynamischen Tarif. Die B&ouml;rse nennt die Preise nur bis morgen; f&uuml;r die Tage
-  danach sch&auml;tzt der Dienst sie aus dem Wetter. Echte Preise gehen immer vor. Gesendet werden nur die Preiszone, der Tag und die Zahl der Stunden, alle drei Stunden, nach einem Fehlschlag
-  fr&uuml;hestens nach einer halben Stunde.
-  Die App vergleicht jeden Tag die Vorhersage mit den echten Preisen. Trifft sie &uuml;ber mehrere Tage schlechter als &bdquo;so wie am letzten bekannten Tag&ldquo; oder f&auml;llt der
-  Dienst l&auml;nger als 26 Stunden aus, plant die App mit dem letzten bekannten Tag. Abschalten kannst du sie unter &bdquo;Konfigurieren&ldquo; bei den Zielen.
-  Bei einem festen Tarif holt die App nichts. Folgt dein Preis nicht genau der B&ouml;rse, etwa mit g&uuml;nstigem Nachttarif, verwirft sie die Vorhersage und fragt nur zweimal am Tag
-  nach. Es gibt sie f&uuml;r Deutschland, Luxemburg, &Ouml;sterreich, Belgien, die Niederlande, Frankreich und Spanien.
-
-F&auml;llt ein Dienst aus, gelten die schon geladenen Strompreise weiter, solange sie reichen (h&ouml;chstens bis zum Ende des letzten bekannten Tages), die Solar-Prognose
-noch vier Stunden. Danach plant die App mit dem letzten brauchbaren Stand oder dem Mittel der letzten Tage statt ganz ohne Sonne. Den Grund nennt die Auskunft.
-
-## Wenn die Solar-Prognose dauerhaft zu hoch liegt
-
-Schatten, Schnee oder falsch eingetragene Module: Die App vergleicht jeden Tag die Prognose vom Vorabend mit dem, was deine Anlage wirklich erzeugt hat. Aus den
-letzten sieben vollen Tagen bildet sie einen Faktor und plant mit entsprechend weniger Sonne. Das beginnt nach drei vollen Tagen. Nach oben korrigiert sie nie.
-Wechselst du die Prognose oder &auml;nderst du die Module, lernt sie neu. Stunden, in denen dein
-Wechselrichter die Anlage herunterregelt (Einspeisegrenze, Nulleinspeisung), z&auml;hlen nicht mit; die App erkennt sie an der Leistung am Hausanschluss.
-
-## Update und R&uuml;ckweg
-
-Kein Auto-Update. Vor jedem Update ein Teil-Backup der App; es ist der einzige R&uuml;ckweg, weil die Daten mit jeder
-Fassung vorw&auml;rts wandern. Einzelheiten in der Anleitung des Repositorys.
-
-## Stoppen
-
-Beim Stoppen bekommt der Motor das Signal und beendet sich sauber (h&ouml;chstens 50 Sekunden; die App hat 60 Sekunden).
+  (`GET /api/v1/protokoll`) die Tage, Zust&auml;nde, Pl&auml;ne, was sie verstellt hat (`stellt/`), Standort, Lauf-Logs, Mitschnitte der j&uuml;ngsten Tage und die Fassungen aller
+  Code-Dateien mit Pr&uuml;fsumme; Zugangsdateien nie, bekannte Geheimnisse geschw&auml;rzt, Namen und
+  genauer Standort weggelassen. Schalter `PROTOKOLL` in `start.py` und `motor/motor.py`.

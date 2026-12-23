@@ -217,9 +217,10 @@
       "pflicht_leer": "Noch leer. Zum \u00dcberspringen noch einmal auf den Knopf unten tippen.",
       "pflicht_hart": "Bitte einen Wert w\u00e4hlen \u2013 oder \u201eGibt es bei mir nicht\u201c.",
       "preis_hart": "Bitte den Strompreis eintragen, er steht auf der Stromrechnung. Wei\u00dft du ihn nicht, dr\u00fccke unten noch einmal auf den Knopf: Dann rechnet die App vorerst mit 37 Cent, dem Durchschnitt in Deutschland.",
-      "griff_pflicht": "Diese Einstellung braucht die App. Bitte eine w\u00e4hlen. Gibt es sie nicht: alles leer lassen und noch einmal auf den Knopf unten \u2013 dann nutzt die App den SG-Ready-Kontakt, wenn es einen gibt. Sonst plant sie die W\u00e4rmepumpe nur.",
+      "griff_pflicht": "Diese Einstellung braucht die App. Bitte eine w\u00e4hlen. Gibt es sie nicht: alles leer lassen und noch einmal auf den Knopf unten \u2013 dann plant die App die W\u00e4rmepumpe nur.",
       "nenn_w": "Bitte eine Leistung zwischen 100 und 100000 W eintragen oder das Feld leer lassen.",
       "griff_domain": "Diese Art Eintrag l\u00e4sst sich hier nicht stellen. Bitte eine Einstellung (Zahl, Auswahl oder Schalter) w\u00e4hlen.",
+      "griff_fremd": "Diese Einstellung geh\u00f6rt schon zu etwas anderem (siehe oben). Bitte eine andere w\u00e4hlen.",
       "griff_ohne_erstes": "Bitte zuerst das Feld dar\u00fcber f\u00fcllen.",
       "griff_keiner": "Bitte mindestens eine Einstellung w\u00e4hlen. Gibt es keine: noch einmal auf den Knopf unten \u2013 dann stellt niemand den Akku, die App rechnet ihn nur ein.",
       "griff_einheit": "Diese Einstellung ist keine Leistung (siehe oben). Bitte eine andere w\u00e4hlen.",
@@ -250,7 +251,10 @@
       "zeiten_text": "Das l\u00e4sst sich nicht lesen. Bitte so: 22:00-06:00, in Viertelstunden. Mehrere Zeiten mit Komma trennen.",
       "zeiten_doppelt": "Zwei Zeiten \u00fcberschneiden sich.",
       "zeiten_gleich": "Beide Preise sind gleich. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
-      "zeiten_teurer": "Der Nachtpreis ist h\u00f6her als der Tagpreis. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf."
+      "zeiten_teurer": "Der Nachtpreis ist h\u00f6her als der Tagpreis. Stimmt das, dr\u00fccke unten noch einmal auf den Knopf.",
+      "griff_relais": "Hier geht nur ein Relais, also ein Schalter aus Home Assistant.",
+      "relais_gleich": "Das ist dasselbe Relais wie oben. Zum Sperren braucht es ein zweites.",
+      "relais_sperre": "Zum Sperren braucht es ein zweites Relais. Hast du keins: beide Felder leeren und zweimal auf den Knopf unten \u2013 dann plant die App die W\u00e4rmepumpe nur."
     },
     "abort": {
       "neustart": "Auf dem Ger\u00e4t liegt schon die Energiesteuerung {neu}, Home Assistant l\u00e4uft aber noch mit {geladen}. Bitte Home Assistant neu starten (Einstellungen \u2192 System \u2192 Neu starten) und die Einrichtung dann wieder \u00f6ffnen.",
@@ -400,6 +404,7 @@
         "schon_gesteuert": "An dieser Messung h\u00e4ngt schon ein Ger\u00e4t, das die App schaltet. \u00c4ndere es unter Konfigurieren \u2192 Ger\u00e4te.",
         "anmelde_steckdose": "Diese Steckdose ist dauernd an, damit w\u00e4re das Ger\u00e4t immer angemeldet. Bitte einen Schalter nehmen, der nur zum Anmelden da ist (Helfer \u201eSchalter\u201c).",
         "leistung_kw": "Dieser Sensor z\u00e4hlt in kW. \u00d6ffne ihn in Home Assistant, tippe auf das Zahnrad und stelle die Ma\u00dfeinheit auf W; dann passt er hier.",
+        "eigene_entity": "Das geh\u00f6rt der App selbst. Bitte w\u00e4hle, was vom Ger\u00e4t kommt, zum Beispiel von Miele.",
         "messung_anderes": "Mit diesem Sensor wird schon ein anderes Ger\u00e4t gemessen. Bitte den Sensor dieses Ger\u00e4ts w\u00e4hlen oder leer lassen.",
         "schalter_vergeben": "Das schaltet schon {wer}. Bitte etwas anderes w\u00e4hlen.",
         "fernstart_status": "Dieser Status sagt nicht, wann ein Programm bereitsteht (z. B. \u201eready\u201c oder \u201eprogrammed\u201c) \u2013 ohne das dr\u00fcckt die App nie auf Start. Bitte einen anderen Status w\u00e4hlen. Gibt es keinen: Fenster schlie\u00dfen, neu beginnen und eine andere Schaltart w\u00e4hlen.",
@@ -506,7 +511,7 @@
       },
       "scharf_an": {
         "title": "Automatik einschalten?",
-        "description": "Danach schaltet die App {name} von selbst, wenn es g\u00fcnstig ist. Jetzt sofort startet nichts. Ausschalten kannst du die Automatik jederzeit."
+        "description": "Danach schaltet die App {name} von selbst, wenn es g\u00fcnstig ist. Jetzt sofort startet nichts. {aus}"
       },
       "entfernen": {
         "title": "Entfernen?",
@@ -631,7 +636,7 @@
       },
       "anlage_wert": {
         "title": "Welchen Messwert willst du \u00e4ndern?",
-        "description": "Je Zeile: Teil der Anlage \u00b7 Messwert: der Sensor heute und was er gerade misst.",
+        "description": "Je Zeile: der Messwert, dann der Sensor von heute und was er gerade misst.",
         "data": {
           "wert": "Messwert"
         }
@@ -813,6 +818,7 @@
       "prognose_nein": "Dieser Sensor passt nicht (siehe oben). Bitte einen anderen w\u00e4hlen oder das Feld leeren.",
       "anmelde_steckdose": "Diese Steckdose ist dauernd an, damit w\u00e4re das Ger\u00e4t immer angemeldet. Bitte einen Schalter nehmen, der nur zum Anmelden da ist (Helfer \u201eSchalter\u201c).",
       "leistung_kw": "Dieser Sensor z\u00e4hlt in kW. \u00d6ffne ihn in Home Assistant, tippe auf das Zahnrad und stelle die Ma\u00dfeinheit auf W; dann passt er hier.",
+      "eigene_entity": "Das geh\u00f6rt der App selbst. Bitte w\u00e4hle, was vom Ger\u00e4t kommt, zum Beispiel von Miele.",
       "messung_anderes": "Mit diesem Sensor wird schon ein anderes Ger\u00e4t gemessen. Bitte den Sensor dieses Ger\u00e4ts w\u00e4hlen oder leer lassen.",
       "schalter_vergeben": "Das schaltet schon {wer}. Bitte etwas anderes w\u00e4hlen.",
       "fernstart_status": "Dieser Status sagt nicht, wann ein Programm bereitsteht (z. B. \u201eready\u201c oder \u201eprogrammed\u201c) \u2013 ohne das dr\u00fcckt die App nie auf Start. Bitte einen anderen Status w\u00e4hlen. Gibt es keinen: Fenster schlie\u00dfen, neu beginnen und eine andere Schaltart w\u00e4hlen.",

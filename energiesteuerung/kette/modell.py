@@ -154,7 +154,7 @@ def _rolle(schluessel):   # ROLLEN_MO_V1 (nur B): Schluessel -> entity_id aus ~/
         return 'sensor.rolle_fehlt_' + schluessel.replace('.', '_')   # ROLLEN_MO_V1 (nur B)
 from zoneinfo import ZoneInfo
 
-VERSION = 'MODELL_V44'   # KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
+VERSION = 'MODELL_V45'   # KOSTEN_JAHR_V1 (23.12.2026, Paket 46): die gerechneten Tage bleiben (kosten_tage.csv), fuer Monate und Jahr. V44 KOSTEN_V1 (23.12.2026, BAU_2026-12-92): je Viertelstunde des Vortags, was der Strom gekostet hat (kosten.csv, basis/nutzen.py). ZEUGNIS_V1 (22.12.2026, BAU_2026-12-84): je Stunde des Vortags Plan gegen Zaehler (zeugnis.csv, basis/zeugnis.py). V43: HEIZ_ROH_V1 (22.12.2026, BAU_2026-12-81 Par. 6): je Tag die Rohwerte fuer den Heizbedarf eines fremden Hauses (heizbedarf.csv, basis/heizlerner.py); am Referenzstandort aus. V42: LERN_AUSNAHME_V1, GERAET_PAUSE_V1 (22.12.2026): ausgenommene Tage und Geraete zaehlen nicht, ein lange ausgebliebenes Geraet pausiert. V41: QUELLE_LERNER_V1 (20.12.2026, Paket 24): der Guetegrad lernt mit der Quelle des Plans (Ziel wp_quelle; ohne Ziel wie V40). V40: KERN_LERNT_V1 (19.12.2026, Paket 20c): ein Teil, dem nur Daten fehlen, ist kein Befund (er lernt noch). V39: DECKE_ZENSIERT_V1 (17.12.2026, Paket 17 Punkt 2): satt_puffer_kwh fuehrt harte Stopps an der Decke des Plans als zensierte Faelle (wahrer Satt-Punkt >= Dreiklang am Stopp), Median nach Kaplan-Meier -- ohne zensierten Fall im Fenster Byte fuer Byte wie V38; Schalter DECKE_ZENSIERT . MODELL_V38 STARTWERTE_STANDORT_V1 + STARTWERTE_BEFUND_V1 (10.12.2026, A7; kaputte Datei = FEHLER im Status): Startwerte des Haushalts, Saat der Sauna und des Urlaubs aus ~/modell/startwerte.json (ohne Datei: lernt von null, der Status nennt es) . MODELL_V37 MELDEN_APP_V1 (09.12.2026, Buendel e5512a, Vertrag SCHNITT_48 1a): mit ES_SCHATTEN=1 UND ES_MELDET=1 (die App meldet selbst) genau ein POST /api/states/<aus.modell> -- an ZUSTAND_URL (das Schreibtor), wenn gesetzt, sonst an HASS_URL; GETs immer HASS_URL; ein gescheiterter POST ist dann rc 1. SCHATTEN_KEIN_POST_V1 gilt nur ohne ES_MELDET; ohne ES_MELDET (und ES_MELDET ohne ES_SCHATTEN) wie V36. Rueckweg: ein --zurueck e5512a. MODELL_V36 SCHATTEN_KEIN_POST_V1 (im Schatten der App kein POST des Sensors) und CFG_NUR_INFLUX_V1 (08.12.2026, Buendel e5212b, BAU_2026-12-46 N2): die Influx-Konfiguration (~/.influxdbv2/configs) wird nur noch gelesen, wenn die Lese-Stelle basis/reihen.py auf 'influx' steht -- mit 'mitschnitt' (live seit 06.12.) rechnen Geraeteprofile und Nachlauf ohne sie (V35 brach dort ohne die Datei mit FEHLER ab: jede Maschine ohne Influx, auch die App). Rechnung gleich V35. Rueckweg: ein --zurueck e5212b. MODELL_V35 SCHALTER_FEST_V35 (06.12.2026, Aufraeumen 3): HK_KAPPEN, PUFFER_MORGEN, LERN_BUCHUNG, URLAUB_LERN fest (Abnahme-Ernte 06.12., Chronik AUFRAEUMEN3) -- Rechnung wie V34 mit den vier an (Syntaxbaum), Rueckweg ein --zurueck. V34: SCHALTER_FEST_V34 (06.12.2026, Nacht, Aufraeumen 2 B1): GUETE_ISG (Abnahme erledigt 29.10., fuenfter ISG-Lauf) und BUCHUNG_AB (Kern V15, erledigt 08.11.) fest -- Rechnung wie V33 mit beiden an (Syntaxbaum), Rueckweg ein --zurueck. V33: REIHEN_V1 (24.11.2026, Bauplan S2 Teil b): pl_serie und nl_serie lesen ueber die eine Lese-Stelle basis/reihen.py (Schalter QUELLE dort: 'influx' = dieselbe Abfrage wie V32, 'mitschnitt' = Motor-Mitschnitt); Rechnung, Texte und Datei gleich (den Text 'Lernbasis n von 60 Tagen' nimmt ein spaeteres ... (gekuerzt e3812d; weitere Marken: MODELL_V32, NACHLAUF_ROLLE_V1, LAST_NACHLAUF_V1, MODELL_V31, PM_SCHICHT_V1, MODELL_V30, VORLAGE_ERSATZ_MO_V1, KALTSTART_MO_V1, MODELL_V28, EF_FANG_V1, MODELL_V27, STANDORT_FEHLER_V1, MODELL_V26, LERNER_DING_V1, VERBRAUCHER_LISTE_V1, URLAUB_LERN_V1, RAUM_TAU_V1, MESSREIHE_V1, HAUS_TAG_V1, PM_LEER_V1; die ganze Geschichte: ~/.ein/repo git log und LIESMICH)
 TZ = ZoneInfo('Europe/Berlin'); UTC = dt.timezone.utc
 
 
@@ -2219,6 +2219,7 @@ def param_zeugnis(m, jetzt, schreiben, still, dirpfad=None, verzeichnis=None):
 # ---------------- V44 KOSTEN_V1: was der Strom je Viertelstunde des Vortags gekostet hat ----------------
 # 23.12.2026 (Nutzer 22.12. 22:54, RECHERCHE_2026-12-74_ENDZIEL Punkt 3, BAU_2026-12-92). Zeilen nutzen.KOPF_ROH in ~/modell/kosten.csv: Zaehler wie das Zeugnis, der Preis
 # aus den Plaenen des Verteilers (nur echte Preise, nie die Vorhersage). Gerechnet wird hier nichts: das tut basis/nutzen.py (Leser: motor.py). Stellt nichts, der Plan liest es nicht.
+# V45 KOSTEN_JAHR_V1: die von basis/nutzen.py gerechneten Tage bleiben in ~/modell/kosten_tage.csv, auch wenn die Viertelstunden herausfallen (Monate und Jahr auf der Seite).
 KOSTEN = True   # Rueckweg: sed -i 's/^KOSTEN = True/KOSTEN = False/' ~/modell.py -- es kommt kein Tag mehr dazu
 KO = {'schritt_s': 900.0, 'zeit_s': 40, 'dazu_s': 15,   # dazu_s: so viel laenger als das Zeugnis; dessen Verlaeufe sind schon geholt
       'tage_zurueck': 2, 'folgt_t': 2,   # folgt_t: so viele Tage nach dem letzten Stellbefehl gilt ein Geraet noch als gesteuert
@@ -2307,6 +2308,28 @@ def ko_tag(m, tag, Q, P, stellt='', frist=None):
     return Z, tot + (['soc'] if Q['soc'] and all(z['soc'] == '' for z in Z) else [])
 
 
+def ko_tage(pf, T, heute):
+    """V45: die gerechneten Tage aus T (nutzen.ordnen) in kosten_tage.csv neben pf fortschreiben -> Zahl der Tage darin. Aeltere bleiben, wie sie sind. Fehlen hier welche (Lernkern
+    zurueckgesetzt, Datei beschaedigt), kommen sie aus der Kopie, die die App weitergegeben hat (ES_APP_KOSTEN_TAGE). Ist die Datei keine mehr, wird sie beiseite gelegt."""
+    pt = os.path.join(os.path.dirname(pf), os.path.basename(nutzen.TAG_REL))
+    try:
+        alt = nutzen.tage_lesen(pt)
+    except ValueError:
+        os.replace(pt, pt + '.kaputt')
+        alt = {}
+    try:
+        kopie = os.environ.get('ES_APP_KOSTEN_TAGE')
+        for d, x in (nutzen.tage_lesen(kopie) if kopie else {}).items():
+            if d not in alt or (alt[d]['ohne'] is None and x['ohne'] is not None):
+                alt[d] = x
+    except (OSError, ValueError):   # dann eben ohne sie
+        pass
+    D = nutzen.dauer(alt, nutzen.rechnen(T, nutzen.angaben(basis_anlage.kennwert, os.path.dirname(os.path.dirname(pf)))), heute)
+    if D:
+        nutzen.tage_schreiben(pt, D)
+    return len(D)
+
+
 def param_kosten(m, jetzt, schreiben, still, dirpfad=None, verzeichnis=None, stellt=None):
     """Die vollen Kalendertage der letzten tage_zurueck -> kosten.csv, jeder Tag einmal; aelter als nutzen.TAGE_MAX faellt heraus. Ohne Netzzaehler oder Preis kein Tag. Nennt HA
     sonst eine Groesse den ganzen Tag nicht, wartet der Tag, solange er sich noch holen laesst."""
@@ -2351,7 +2374,13 @@ def param_kosten(m, jetzt, schreiben, still, dirpfad=None, verzeichnis=None, ste
                 w.writerow(z)
         os.replace(pf + '.tmp', pf)
     T = nutzen.ordnen(alt + neu); L = nutzen.rechnen({d: T[d] for d in list(T)[-1:]})
-    return {'wert': None, 'n': len(T), 'neu': len(neu), 'status': st if st != 'OK' or T else 'ZU WENIG: noch kein Tag',
+    n = None
+    if T and schreiben:
+        try:
+            n = ko_tage(pf, T, heute)
+        except OSError as e:
+            st = 'FEHLER: %s' % str(e)[:120] if st == 'OK' else st
+    return {'wert': None, 'n': len(T), 'neu': len(neu), 'tage': n, 'status': st if st != 'OK' or T else 'ZU WENIG: noch kein Tag',
             'text': 'Stromkosten: %d Tage%s%s' % (len(T), ''.join(' . %s %.2f EUR' % (x['d'], x['ist']) for x in L), ''.join(' . ' + g for g in grund))}
 
 
@@ -5228,6 +5257,35 @@ def _selftest_kern():
         check('kosten: was ein zweiter Akku nimmt oder gibt, zaehlt als geregelt; ohne Messung leer', gr_ == [0.075, ''], gr_)
         g5 = nutzen.rechnen(nutzen.ordnen(L5)); i5 = 12 * (0.801 * 0.30 - 0.3 * 0.10) - 0.20025 * 0.10
         check('kosten: gemessen, was der Tag gekostet hat; der Akku ist zu wenig bewegt fuer einen Vergleich', len(g5) == 1 and abs(g5[0]['ist'] - i5) < 0.002 and g5[0]['ohne'] is None, (g5, i5))
+        # V45 KOSTEN_JAHR_V1: der gerechnete Tag bleibt
+        pt_ = os.path.join(tk_, 'kosten_tage.csv'); t5 = nutzen.tage_lesen(pt_)
+        check('kosten_tage: der gerechnete Tag steht darin', list(t5) == ['2026-10-11'] and abs(t5['2026-10-11']['ist'] - g5[0]['ist']) < 1e-4 and r5['tage'] == 1, (t5, r5))
+        alt5 = {d_: dict(t5['2026-10-11'], d=d_, ist=7.0) for d_ in ('2024-02-29', '2026-10-11')}; nutzen.tage_schreiben(pt_, alt5); r5 = k5(_M44(), j4_)
+        check('kosten_tage: alte Tage bleiben, die Viertelstunden dazu gibt es nicht mehr', [round(x_['ist'], 1) for x_ in nutzen.tage_lesen(pt_).values()] == [7.0, round(i5, 1)] and r5['tage'] == 2, (nutzen.tage_lesen(pt_), r5))
+        param_kosten(_M44(), j4_, False, True, dirpfad=tk_, verzeichnis=vk_, stellt=st_); nutzen.tage_schreiben(pt_, alt5); b5 = open(pt_, 'rb').read(); r5 = param_kosten(_M44(), j4_, False, True, dirpfad=tk_, verzeichnis=vk_, stellt=st_)
+        check('kosten_tage: ohne schreiben bleibt sie, wie sie ist', open(pt_, 'rb').read() == b5 and r5['tage'] is None, r5)
+        open(pt_, 'w').write('kaputt'); r5 = k5(_M44(), j4_)
+        check('kosten_tage: ist sie keine mehr, wird sie beiseite gelegt und neu angefangen', list(nutzen.tage_lesen(pt_)) == ['2026-10-11'] and open(pt_ + '.kaputt').read() == 'kaputt' and r5['status'] == 'OK', r5)
+        ko5 = os.path.join(td44, 'kopie.csv'); nutzen.tage_schreiben(ko5, {d_: dict(t5['2026-10-11'], d=d_, ist=5.0) for d_ in ('2024-02-28', '2024-02-29')}); os.environ['ES_APP_KOSTEN_TAGE'] = ko5
+        try:
+            nutzen.tage_schreiben(pt_, alt5); k5(_M44(), j4_); a5 = {d_: round(x_['ist'], 1) for d_, x_ in nutzen.tage_lesen(pt_).items()}
+            open(pt_, 'w').write('kaputt'); k5(_M44(), j4_); b5 = list(nutzen.tage_lesen(pt_)); os.remove(pt_); k5(_M44(), j4_); c5 = list(nutzen.tage_lesen(pt_))
+            check('kosten_tage: was hier fehlt, kommt aus der Kopie der App, was hier steht, gilt', a5 == {'2024-02-28': 5.0, '2024-02-29': 7.0, '2026-10-11': round(i5, 1)} and b5 == c5 == ['2024-02-28', '2024-02-29', '2026-10-11'], (a5, b5, c5))
+            v5 = lambda o_: {'2024-02-29': dict(t5['2026-10-11'], d='2024-02-29', ohne=o_)}; o5 = []
+            for hier_, dort_ in ((None, 3.0), (3.0, None), (4.0, 3.0)):
+                nutzen.tage_schreiben(pt_, v5(hier_)); nutzen.tage_schreiben(ko5, v5(dort_)); k5(_M44(), j4_); o5.append(nutzen.tage_lesen(pt_)['2024-02-29']['ohne'])
+            check('kosten_tage: fehlt hier nur der Vergleich, kommt der Tag auch aus der Kopie, sonst nie', o5 == [3.0, 3.0, 4.0], o5)
+            os.remove(pt_); open(ko5, 'w').write('kaputt'); r5 = k5(_M44(), j4_); check('kosten_tage: eine kaputte Kopie stoert nicht', r5['status'] == 'OK' and r5['tage'] == 1 and open(ko5).read() == 'kaputt', r5)
+        finally:
+            del os.environ['ES_APP_KOSTEN_TAGE']
+        os.remove(pt_); os.makedirs(pt_); r5 = k5(_M44(), j4_)
+        check('kosten_tage: laesst sie sich nicht lesen, steht das im Status, und niemand schreibt darueber', r5['status'].startswith('FEHLER') and os.path.isdir(pt_) and r5['n'] == 1, r5); os.rmdir(pt_)
+        kw5 = []; echt_kw_ = basis_anlage.kennwert; basis_anlage.kennwert = lambda platz_, name_: kw5.append((platz_, name_)) or {'kap_kwh': 10.0}.get(name_)
+        try:
+            k5(_M44(), j4_)
+        finally:
+            basis_anlage.kennwert = echt_kw_
+        check('kosten_tage: gerechnet mit den Angaben des Standorts zum Hausakku', ('hausakku', 'kap_kwh') in kw5 and nutzen.tage_lesen(pt_)['2026-10-11']['ohne'] is not None, (kw5, nutzen.tage_lesen(pt_)))
         E4['netz'] = ('W', []); os.remove(os.path.join(tk_, 'kosten.csv')); r5 = k5(_M44(), j4_ + dt.timedelta(days=1))
         check('kosten: ohne Netzzaehler nie ein Tag', r5['neu'] == 0 and not os.path.exists(os.path.join(tk_, 'kosten.csv')) and 'netz fehlt' in r5['text'], r5)
         E4['netz'] = echt_; r5 = k5(_M45(), j4_); check('kosten: HA faellt aus -> FEHLER im Status, wirft nicht', r5['status'] == 'FEHLER: timed out', r5)

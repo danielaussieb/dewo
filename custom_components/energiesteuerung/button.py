@@ -53,14 +53,14 @@ class NotAusKnopf(SchutzEntity, ButtonEntity):
     _attr_icon = 'mdi:alert-octagon'
 
     def __init__(self, k: MotorKoordinator) -> None:
-        super().__init__(k, 'button', 'not_aus_knopf', 'Akku-Steuerung anhalten')   # ANHALTEN_V1 (e3212b): angezeigter Name
+        super().__init__(k, 'button', 'not_aus_knopf', 'Steuerung anhalten')   # ANHALTEN_V1 (e3212b): angezeigter Name
         self.entity_id = 'button.energiesteuerung_not_aus'
 
     async def async_press(self) -> None:
         von = await nutzer_name(self.hass, self._context.user_id if self._context is not None else None)
         res = await schutz_befehl(self.hass, PFAD_NOT_AUS, {'von': von})
         if res.get('ok') is False:
-            raise HomeAssistantError('Akku-Steuerung nicht angehalten: %s' % res.get('grund'))
+            raise HomeAssistantError('Steuerung nicht angehalten: %s' % res.get('grund'))
 
 
 class WpAnhaltenKnopf(SchutzEntity, ButtonEntity):

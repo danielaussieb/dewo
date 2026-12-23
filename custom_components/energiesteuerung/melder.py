@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""melder.py -- MELDER_V1 (19.12.2026, Integration, Bruder-Paket P2 "Waechter und Meldung ohne Rechner"; Freigabe des Betreibers 19.12.: die
+"""melder.py -- MELDER_V1 (19.12.2026, Integration, Paket P2 "Waechter und Meldung ohne Rechner"; Freigabe des Betreibers 19.12.: die
 Integration darf melden -- Benachrichtigung in HA, Push an gewaehlte Handys -- nur an einem Standort ohne Rechner).
 
 Was: der Systemcheck kommt aus dem Waechter der App (GET /api/v1/waechter des Motors, lesend, alle TAKT_S). Daraus

@@ -69,11 +69,9 @@ def _falten(s):
 def fenster(P, was, ab=0.5, bis=None):
     """[[t, Wert], ...] im Viertelraster -> [[von, bis, was], ...] der zusammenhaengenden Viertel ab der Schwelle"""
     out = []
-    for p in P if isinstance(P, list) else []:
-        if not isinstance(p, (list, tuple)) or len(p) != 2:
-            continue
-        t, v = zahl(p[0]), zahl(p[1])
-        if t is None or v is None or v < ab or (bis is not None and t >= bis):
+    W = [(zahl(p[0]), zahl(p[1])) for p in (P if isinstance(P, list) else []) if isinstance(p, (list, tuple)) and len(p) == 2]
+    for t, v in sorted(x for x in W if x[0] is not None and x[1] is not None):   # REIHENFOLGE_V1: der Plan nennt die Viertel des Zusatzakkus in der Folge, in der er sie vergeben hat
+        if v < ab or (bis is not None and t >= bis):
             continue
         if out and t <= out[-1][1] + 1:
             out[-1][1] = int(t) + VIERTEL
@@ -158,6 +156,17 @@ TUN = {'fehler': 'Ist das Ger\u00e4t eingeschaltet und in Home Assistant erreich
        'selbst_aus': 'Ursache ansehen und die Automatik dann wieder einschalten.'}
 
 
+WP_HALT_FRIST_S = 600   # WP_STEHT_V1: der Treiber laeuft jede Minute, eine Hersteller-Cloud braucht laenger
+
+
+def _um(a):
+    """seit wann angehalten (s); unlesbar -> 0 (laengst). Wirft nie."""
+    try:
+        return dt.datetime.fromisoformat(a['seit']).timestamp()
+    except Exception:   # noqa: BLE001
+        return 0.0
+
+
 def lage_sw(sw, schutz, geraete, jetzt):
     """ein Stellweg -> {zustand, wort, grund, tun, gesperrt, sw}; zeigt = die App steuert ihn nicht"""
     S, g = (schutz.get('stellwege') or {}).get(sw), geraete.get(sw)
@@ -168,6 +177,17 @@ def lage_sw(sw, schutz, geraete, jetzt):
     scharf = S.get('scharf') if 'scharf' in S else (g or {}).get('scharf')
     da = S.get('marker') is True if 'marker' in S else isinstance(g, dict)
     wp = sw == 'sg_ready' or (g or {}).get('art') == 'wp'
+    H = schutz.get('wp_haelt') if wp and schutz.get('wp_angehalten') and isinstance(schutz.get('wp_haelt'), dict) else {}   # WP_STEHT_V1: angehalten heisst nur, was wirklich steht
+    if H.get('kann') is False:
+        return dict(z, zustand='hinsehen', wort='l\u00e4uft weiter', grund='Angehalten, aber sie regelt sich selbst. %s' % H.get('warum'), tun='\u201eWieder nach Plan\u201c dr\u00fccken.')
+    if H.get('steht') is False:
+        if H.get('warum'):
+            return dict(z, zustand='hinsehen', wort='nicht angehalten', grund=H['warum'], tun='In Home Assistant nachsehen, ob DEWO Energiesteuerung l\u00e4uft und aktuell ist.')
+        if H.get('wartet') or jetzt - _um(schutz['wp_angehalten']) <= WP_HALT_FRIST_S:
+            return dict(z, zustand='hand', wort='wird angehalten', grund='Sie heizt noch zu Ende (Mindestlaufzeit), dann h\u00e4lt die App sie an' if H.get('wartet') else 'Der Befehl geht gerade an die W\u00e4rmepumpe')
+        return dict(z, zustand='hinsehen', wort='nicht angehalten', grund='Die W\u00e4rmepumpe folgt dem Anhalten nicht', tun='Am Ger\u00e4t oder in Home Assistant nachsehen, ob sie jemand eingeschaltet hat.')
+    if H.get('steht') and H.get('wie') == 'tiefer':
+        return dict(z, zustand='hand', wort='abgesenkt', grund='Angehalten hei\u00dft hier: so weit abgesenkt, wie es eingerichtet ist')
     if wp and schutz.get('wp_angehalten') or not wp and schutz.get('not_aus') and da:
         a = schutz['wp_angehalten'] if wp else schutz['not_aus']
         return dict(z, zustand='hand', wort='angehalten', grund='Angehalten%s' % (' von %s' % a['von'] if isinstance(a, dict) and a.get('von') else ''))
@@ -298,7 +318,7 @@ def bilden(modell, schutz=None, geraete=None, plan=None, roh=None, alt=(), dinge
     elif H_:
         lage = {'art': 'hinsehen', 'text': '%s: bitte hinsehen' % H_[0]['name'] if len(H_) == 1 else '%d Ger\u00e4te: bitte hinsehen' % len(H_), 'folge': H_[0]['grund'] if len(H_) == 1 else None, 'tun': H_[0]['tun']}
     elif schutz.get('wp_angehalten') and wp_:
-        lage = {'art': 'hand', 'text': 'W\u00e4rmepumpe angehalten', 'folge': 'Alles andere folgt weiter dem Plan.', 'tun': None}
+        lage = {'art': 'hand', 'text': 'W\u00e4rmepumpe %s' % next(z['wort'] for z in Z if z['platz'] == 'waermepumpe' and z['sw']), 'folge': 'Alles andere folgt weiter dem Plan.', 'tun': None}
     else:
         lage = {'art': 'ok', 'text': 'Alles in Ordnung', 'folge': None, 'tun': None}
     return {'fassung': FASSUNG, 'stand': int(jetzt), 'lage': lage, 'plan': {'ok': pok, 'um': plan.get('um'), 'grund': None if pok else plan.get('grund')}, 'zeilen': Z}
@@ -342,6 +362,7 @@ def selbsttest():
     ck(z['bad']['zustand'] == 'hand' and z['bad']['wort'] == 'von Hand aus' and z['bad']['name'] == 'Bad-Heizk\u00f6rper' and z['bad']['mess'] == {'art': 'an', 'e': ['switch.b']}, 'von Hand aus ist kein Fehler; Name mit Umlaut')
     ck(z['holz']['plan'][0][2] == 'anheizen' and z['holz']['mess']['art'] == 'grad' and z['holz']['zustand'] == 'zeigt', 'Holz: Bitte an den Menschen')
     ck(z['geschirrspueler']['plan'] == [[q + 900, q + 9000, 'starten']] and z['auto']['grund'] == 'Nicht angesteckt', 'Haushaltsgeraet: guter Zeitpunkt; Auto nicht angesteckt')
+    ck(fenster([[q + 900, 9.0], [q, 9.0], [q + 5400, 9.0], [q + 1800, 9.0], [q + 1800, 'x']], 'versorgt') == [[q, q + 2700, 'versorgt'], [q + 5400, q + 6300, 'versorgt']], 'REIHENFOLGE_V1: Viertel in beliebiger Folge ergeben dieselben Fenster')
     r2 = dict(roh, geraete={'Geschirrsp\u00fcler': dict(roh['geraete']['Geschirrsp\u00fcler'], ersparnis_eur=0.0)})
     ck({x['id']: x for x in B(roh=r2)['zeilen']}['geschirrspueler']['plan'] == [], 'ohne Vorteil kein Vorschlag')
     st = lambda n, **k: dict(S, stellwege=dict(S['stellwege'], **{n: sw(**k)}))
@@ -358,6 +379,15 @@ def selbsttest():
     ck(B(schutz=dict(S, not_aus={'von': 'Anna'}))['lage']['text'] == 'Steuerung angehalten', 'Not-Aus')
     x = {y['id']: y for y in B(schutz=dict(S, wp_angehalten={'von': 'Anna'}))['zeilen']}
     ck(x['wp']['wort'] == 'angehalten' and x['d2']['zustand'] == 'ok', 'nur die WP angehalten')
+    def hl(um=3600, **h):   # WP_STEHT_V1
+        x_ = B(schutz=dict(S, wp_angehalten={'von': 'Anna', 'seit': iso(J - um)}, wp_haelt=dict({'kann': True, 'wie': 'aus', 'warum': None, 'steht': None, 'wartet': False}, **h)))
+        y_ = {y['id']: y for y in x_['zeilen']}['wp']
+        return y_['zustand'], y_['wort'], x_['lage']['art'], x_['lage']['text']
+    ck([hl(), hl(steht=True)] == [('hand', 'angehalten', 'hand', 'W\u00e4rmepumpe angehalten')] * 2, 'WP_STEHT_V1: sie steht oder die App weiss es nicht: angehalten')
+    ck(hl(steht=True, wie='tiefer') == ('hand', 'abgesenkt', 'hand', 'W\u00e4rmepumpe abgesenkt'), 'WP_STEHT_V1: nur abgesenkt heisst nicht angehalten')
+    ck([hl(steht=False, wartet=True), hl(60, steht=False)] == [('hand', 'wird angehalten', 'hand', 'W\u00e4rmepumpe wird angehalten')] * 2, 'WP_STEHT_V1: im Mindestlauf und kurz nach dem Druecken: wird angehalten (%s)' % (hl(steht=False, wartet=True),))
+    ck(hl(60, steht=False, warum='Y.')[:3] == ('hinsehen', 'nicht angehalten', 'hinsehen'), 'WP_STEHT_V1: ein bekannter Grund steht gleich da')
+    ck([hl(steht=False)[:3], hl(kann=False, warum='X.')[:3]] == [('hinsehen', 'nicht angehalten', 'hinsehen'), ('hinsehen', 'l\u00e4uft weiter', 'hinsehen')], 'WP_STEHT_V1: sie steht nicht: nie angehalten')
     x = B(plan={'ok': False, 'grund': 'alt'})
     ck(x['lage']['text'] == 'Kein aktueller Plan' and all(not y['plan'] for y in x['zeilen'] if y['id'] != 'd2'), 'ohne Plan keine Vorschau')
     x = B(vorgaenge=[{'sw': 'd2', 'art': 'test', 'folgt': False, 'um': iso(J - 60)}, {'sw': 'd2', 'art': 'regelung', 'folgt': False, 'ok': True, 'um': iso(J - 600)}])

@@ -822,9 +822,9 @@ def _selftest(nach_v8):
     tz = dt.timezone(dt.timedelta(hours=2))
     T = lambda h, m, s=0: dt.datetime(2026, 9, 23, h, m, s, tzinfo=tz)
     L = lambda *p: [(t, str(s), {}) for t, s in p]
-    ort = (51.87, 13.43)
+    ort = (52.52, 13.4)
     e = sonnenhoehe(T(18, 14), *ort)
-    pr(5.5 < e < 8.0 and abs(sonnenhoehe(T(13, 15), *ort) - (90 - 51.87 - 0.1)) < 1.0 and sonnenhoehe(T(22, 0), *ort) < -10,
+    pr(5.5 < e < 8.0 and abs(sonnenhoehe(T(13, 15), *ort) - (90 - 52.52 - 0.1)) < 1.0 and sonnenhoehe(T(22, 0), *ort) < -10,
        'Sonnenhoehe: 18:14 %.1f Grad, Mittag ~38, 22:00 negativ' % e)
     S = {E_VERD: L((T(17, 50), 'off'), (T(17, 55, 32), 'on'), (T(18, 28, 2), 'off')),
          E_HART: L((T(12, 0), '3')), E_WEICH: L((T(12, 0), '0'), (T(18, 26, 0), '1')),

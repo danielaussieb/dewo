@@ -13,9 +13,9 @@ const UHR = /^([01]?\d|2[0-3]):[0-5]\d$/;
 const NAME = { user: "Was", geraet_wahl: "Welches", modus: "Start", schalten: "Womit", programm: "Programm", ziel: "Zeit", woraus: "Strom", schutz: "Fein", satz: "Pr\u00fcfen" };
 const LEISTE = ["user", "modus", "schalten", "ziel", "satz"];       // die Schrittleiste eines Geraets; "woraus" und "schutz" kommen dazu, wenn es sie gibt
 const ETAPPEN = [   // die Einrichtung des Hauses: wo man gerade ist. Eine Seite, die hier fehlt, zaehlt zur Etappe davor
-  ["Haus", ["haus", "stufe1", "bild", "bild_falsch", "bild_fehlt"]], ["Schalten", ["stufe2", "planung", "zweiter"]],
+  ["Haus", ["haus", "stufe1", "bild", "bild_falsch", "bild_fehlt"]], ["Schalten", ["stufe2", "zweiter"]],
   ["Messwerte", ["strom", "speicher", "auto", "waerme_waermepumpe", "waerme_puffer", "waerme_warmwasser", "waerme_heizstab", "waerme_holzkessel", "waerme_solarthermie", "waerme_haus", "waerme_nebengebaeude", "geraete", "stellen", "umgebung", "steuerung", "richtung", "helfer"]],
-  ["Angaben", ["prognose", "dach", "verbrauch", "verbrauch_stimmt", "tarif", "preis", "preis_app", "griffe", "griffe_wert"]], ["Pr\u00fcfen", ["abschluss"]],
+  ["Angaben", ["prognose", "dach", "planung", "verbrauch", "verbrauch_stimmt", "tarif", "preis", "preis_app", "griffe", "griffe_wert"]], ["Pr\u00fcfen", ["abschluss"]],
 ];
 const FRAGE = "Welches Ger\u00e4t?";
 const TEXT = {   // hier geht es gleich weiter, der Dialog von HA schickt an eine andere Stelle
@@ -45,6 +45,7 @@ const SPEICHERT = ["ziele", "einst_fort", "anlage_angaben", "zugaenge", "meldung
 const NOCHMAL = "tippe auf \u201eTrotzdem weiter\u201c";
 const WEGE = [   // die Texte kommen aus dem Dialog; hier heissen die Wege anders
   [/Mehrere Zeiten mit Komma trennen: [\d:, -]+\. Es gehen nur Viertelstunden\./g, "Es gehen nur Viertelstunden."],
+  [/Separate several periods with a comma: [\d:, -]+\. Quarter hours only\./g, "Quarter hours only."],
   [/Ab jetzt rechnet die App mit deinem Haus\./g, "Nach dem \u201e\u00dcbernehmen\u201c rechnet die App mit deinem Haus."],
   [/ Genauer geht es in Grad am Kompass[^.]*\./g, ""], [/ \(Ziel \u201enach Preis\u201c\)/g, ""],
   [/, nichts vorgew\u00e4hlt\./g, "."], [/ \(bis 1000\)/g, ""], [/: Temperatur am Kesself\u00fchler/g, ": Temperatur"],
@@ -78,6 +79,7 @@ export function kachelOrt(lat, lon, z) {   // Grad -> Ort in Kacheln (Web-Mercat
   const n = 2 ** z, b = (lat * Math.PI) / 180;
   return { x: ((lon + 180) / 360) * n, y: ((1 - Math.log(Math.tan(b) + 1 / Math.cos(b)) / Math.PI) / 2) * n };
 }
+let karteAn = false;   // KARTE_TIPP_V1: die Kartenbilder verraten OpenStreetMap den Standort -- erst nach "Karte zeigen", und nur, solange die Seite offen ist
 function karte(hass, lies, setze, kopfId, was) {   // die Himmelsrichtung der Module: ein Pfeil auf der Karte am eigenen Haus; ohne Karte bleibt der Kompass
   const c = hass.config || {}, lat = c.latitude, lon = c.longitude, ort = typeof lat === "number" && typeof lon === "number" && (lat || lon) ? kachelOrt(lat, lon, KARTE_ZOOM) : null;
   let grad = lies() === "" || lies() === undefined || lies() === null ? null : Number(lies()), dx = 0, dy = 0;
@@ -96,8 +98,11 @@ function karte(hass, lies, setze, kopfId, was) {   // die Himmelsrichtung der Mo
     griff.setAttribute("aria-valuenow", String(Math.round(g))); griff.setAttribute("aria-valuetext", text.textContent);
   };
   const stell = (g) => { grad = ((Math.round(g) % 360) + 360) % 360; setze(String(grad)); mal(); feld.dispatchEvent(new Event("input", { bubbles: true })); };
+  const zeig = knopf("link", () => { karteAn = true; kacheln(); }, "Karte zeigen"), frage = el("div", "kfrage", zeig, el("small", "quelle", "OpenStreetMap sieht dabei, wo dein Haus steht."));
   let mit = false, lauf = 0, stumm = false;   // die Kacheln holt Home Assistant selbst bei OpenStreetMap, dieser Browser fragt dort nie an
   const kacheln = async () => {
+    if (!karteAn) return;
+    frage.hidden = true;
     if (stumm) return;   // kam hier kein einziges Bild, bleibt es beim Kompass
     const nr = ++lauf;
     let t = null;
@@ -134,9 +139,9 @@ function karte(hass, lies, setze, kopfId, was) {   // die Himmelsrichtung der Mo
   feld.addEventListener("pointerup", los); feld.addEventListener("pointercancel", () => { zug = null; if (mit) kacheln(); });
   griff.addEventListener("keydown", (e) => { const d = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key]; if (d) { e.preventDefault(); stell((grad === null ? 180 : grad) + d); } });
   ohne();
-  if (ort) new ResizeObserver(kacheln).observe(feld);
+  if (ort) new ResizeObserver(kacheln).observe(feld); else frage.hidden = true;
   mal();
-  return el("div", "", el("p", "hilfe", "Zieh den Pfeil dorthin, wohin die " + (was || "Module") + " zeigen.", schieb), feld, el("div", "unter", el("span", "", text, passt), quelle));
+  return el("div", "", el("p", "hilfe", "Zieh den Pfeil dorthin, wohin die " + (was || "Module") + " zeigen.", schieb), feld, el("div", "unter", el("span", "", text, passt), quelle), frage);
 }
 
 export function wege(t) { return WEGE.reduce((x, [a, b]) => x.replace(a, b), t); }
@@ -153,6 +158,8 @@ const WAS = {   // was ein Handgriff am Geraet bewirkt
   stellweg_test: "Pr\u00fcft einmal, ob das Schalten klappt", selbsttest: "Probelauf: schaltet das Ger\u00e4t ein paar Minuten ein und danach wieder zur\u00fcck", scharf_an: "Ab dann schaltet die App von selbst, wenn es g\u00fcnstig ist", scharf_aus: "Die App schaltet hier dann nichts mehr",
   test_ansehen: "So lief die letzte Pr\u00fcfung", aendern: "Start, Zeit und Sensoren", entfernen: "Die App schaltet es dann nicht mehr und vergisst die Einstellungen", steuern: "Die App soll es starten oder schalten",
 };
+
+const FEHLT = { programm: "Programm am Ger\u00e4t", test: "Schalt-Test", an: "Einschalten" };   // ES_FEHLT_V1: der eine naechste Schritt, bis ein Geraet nach Plan schaltet (optionen.py es_fehlt)
 
 // ---------------------------------------------------------------- Kleinkram
 function el(tag, klasse, ...kinder) {
@@ -333,6 +340,7 @@ details{margin-bottom:22px}.k details{margin:6px 0 0}.k details .k{background:va
 .wind{position:absolute;width:26px;height:26px;border-radius:50%;background:#fff;color:#333;font-size:14px;line-height:26px;text-align:center;pointer-events:none}.wind.n{top:6px;left:calc(50% - 13px)}.wind.s{bottom:6px;left:calc(50% - 13px)}.wind.w{left:6px;top:calc(50% - 13px)}.wind.o{right:6px;top:calc(50% - 13px)}
 .pfeil{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}.pfeil::before{content:"";position:absolute;left:-4px;bottom:0;width:8px;height:88px;background:#d84315;border-radius:4px;box-shadow:0 0 0 2px #fff}.pfeil::after{content:"";position:absolute;left:-7px;top:-7px;width:14px;height:14px;border-radius:50%;background:#d84315;box-shadow:0 0 0 2px #fff}
 .griff{position:absolute;left:-28px;top:-132px;width:56px;height:56px;pointer-events:auto;cursor:grab;display:grid;place-items:center;border-radius:50%;z-index:1}.griff::before{content:"";border:18px solid transparent;border-top:0;border-bottom:32px solid #d84315;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 0 1px #fff)}.griff:focus-visible{outline:3px solid var(--primary-color)}.pfeil.offen{opacity:.55}
+.kfrage{display:flex;align-items:center;gap:0 8px;flex-wrap:wrap}.kfrage[hidden]{display:none}.kfrage .link{padding-left:0}
 .unter{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}.grad{font-weight:600}.quelle{color:var(--secondary-text-color);font-size:12px}
 .weich{background:var(--wab);border-radius:12px;padding:10px 14px;margin-top:8px;font-size:15px}.weich:empty,.rott:empty{display:none}
 .balken{display:flex;gap:5px;padding:4px 0 6px}.balken i{flex:1;height:5px;border-radius:3px;background:var(--line)}.balken i.an{background:var(--pri)}
@@ -383,6 +391,7 @@ class Einrichtung extends HTMLElement {
   set panel(p) { this._panel = p; }
 
   connectedCallback() {
+    karteAn = false;
     window.addEventListener("popstate", this._pop);
     window.addEventListener("pagehide", this._weg);
     document.addEventListener("visibilitychange", this._weg);
@@ -392,7 +401,7 @@ class Einrichtung extends HTMLElement {
     window.removeEventListener("popstate", this._pop);
     window.removeEventListener("pagehide", this._weg);
     document.removeEventListener("visibilitychange", this._weg);
-    clearTimeout(this._uhr);
+    clearTimeout(this._uhr); clearTimeout(this._testUhr);
     this._ablegen();
   }
   _ablegen(spaeter) {   // nichts verwerfen: ein Blick auf eine andere Seite oder ein Neuladen kostet keine Eingaben. Schluessel (Tibber) stehen nie darin: roh() gibt sie nicht her.
@@ -457,7 +466,7 @@ class Einrichtung extends HTMLElement {
       window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     };
     const r = this._ort && this._ort.r;
-    if (r && r.schritt === "wieder" && !r.ende) this._nochAus(raus); else raus();
+    if (r && r.schritt === "wieder" && !r.ende) this._nochAus(raus); else this._gefragt(raus);
   }
   _rausName() { const o = this._ort, s = o && this._schmalJetzt(); this._raus.setAttribute("aria-label", !s ? "Zur\u00fcck zu Strom + W\u00e4rme" : o.art === "gang" ? "Zur\u00fcck" : "Zur \u00dcbersicht"); }
   _schmalJetzt() { return matchMedia("(max-width:760px)").matches; }
@@ -501,6 +510,8 @@ class Einrichtung extends HTMLElement {
       if (g.art !== "aus" || o.geraet === id) continue;
       N.append(el("div", "k", el("b", "", a.name + " ist noch aus"), el("small", "", "Du hast die Automatik zum \u00c4ndern ausgeschaltet."), knopf("vor", () => this._darf(() => this._wiederAn({ geraet: id, name: a.name, gelernt: g.gelernt })), "Wieder einschalten"), knopf("link", () => { ausMerken(id); this._uebersicht(); }, "Aus lassen")));
     }
+    const mel = (U.mehr || []).find((m) => m.fehlt);   // ES_FEHLT_V1: es schaltet schon etwas, aber niemand hat je gesagt, wer davon erfahren soll
+    if (mel && o.schluessel !== mel.id) N.append(el("div", "k", el("b", "", "Wer bekommt Meldungen?"), el("small", "", "Noch ist kein Handy ausgew\u00e4hlt. Nachrichten der App stehen dann nur in Home Assistant."), knopf("vor", () => this._darf(() => this._gang({ schluessel: mel.id, name: ohneBild(mel.text), art: "opt", pfad: mel.pfad })), "Handy ausw\u00e4hlen")));
     if (U.haus.length) N.append(el("h2", "", "Dein Haus"));
     let dort = N;
     if (this._schmalJetzt() && U.haus.length > 6) {   // am Handy stuenden Geraete und Einstellungen sonst zwei Bildschirme tiefer
@@ -520,10 +531,13 @@ class Einrichtung extends HTMLElement {
     }
     N.append(el("h2", "", "Ger\u00e4te"));
     for (const g of U.geraete) {
-      const b = knopf(o.geraet === g.id ? "da" : "", () => this._darf(() => this._geraet(g)), el("span", "txt", el("b", "", g.name), el("small", "", g.art === "messen" ? "wird nur gemessen" : g.stand)));
-      b.append(el("span", "m" + (g.art === "an" ? " ok" : ""), g.art === "messen" ? "einrichten" : g.art === "an" ? "an" : "aus"));
+      const f = FEHLT[g.fehlt], stand = (g.stand || "").replace(/^aus(?= |$)/, "Automatik aus").replace(/^eingeschaltet/, "Automatik an");
+      const b = knopf(o.geraet === g.id ? "da" : "", () => this._darf(() => this._geraet(g)), el("span", "txt", el("b", "", g.name), el("small", "", g.art === "messen" ? "wird nur gemessen" : f ? "Es fehlt noch: " + f : stand)));
+      b.append(el("span", "m" + (f ? " w" : g.art === "an" ? " ok" : ""), g.art === "messen" ? "einrichten" : g.art === "an" ? "an" : f ? "offen" : "aus"));
       N.append(b);
     }
+    clearTimeout(this._testUhr);
+    if (U.geraete.some((g) => g.test === "laeuft")) this._testUhr = setTimeout(() => this._frisch(), 15000);   // sein Ende soll hier stehen, ohne dass man neu laedt
     N.append(knopf(/^neu\|/.test(o.schluessel || "") ? "da" : "", () => this._darf(() => this._gang({ schluessel: "neu|" + Date.now(), name: "Neues Ger\u00e4t", art: "neu", pfad: [], leiste: true })), el("span", "txt", el("b", "", "Ger\u00e4t hinzuf\u00fcgen"))));
     const M = (U.mehr || []).filter((x) => x !== wartet);
     if (M.length) N.append(el("h2", "", "Allgemein"));
@@ -698,7 +712,7 @@ class Einrichtung extends HTMLElement {
     this._felder = [];
     if (r.art === "form") this._form(r);
     else if (r.art === "menu") this._menue(r);
-    else if (r.art === "progress") this._laeuft(r);
+    else if (r.art === "progress") this._laeuft(r, neu);
     if (r.schritt === "anlage_entity" && neu && this._felder.length === 1 && this._felder[0].ort.oeffnen) this._felder[0].ort.oeffnen();   // "Aendern" war schon gedrueckt
     if (neu) { this._blatt.scrollTop = 0; this._inhalt.querySelector("h3").focus({ preventScroll: true }); } else this._blatt.scrollTop = nein && !frageOffen ? 0 : oben;
     if (r.art === "form" && !neu && /jede Frage/.test((r.fehler || {}).base || "")) {   // sagen, welche Frage gemeint ist, und hinblaettern
@@ -751,10 +765,10 @@ class Einrichtung extends HTMLElement {
     this._kopf.append(ol);
   }
 
-  _knoepfe(zurueck, tunZ, weiter, tunW) {
+  _knoepfe(zurueck, tunZ, weiter, tunW, um = Date.now()) {
     this._frage = null; this._rausName();
     this._fuss.replaceChildren();
-    const um = Date.now(), einmal = (tun) => () => { if (Date.now() - um > DOPPEL_MS) tun(); };   // der zweite Klick eines Doppelklicks gilt nicht der naechsten Seite
+    const einmal = (tun) => () => { if (Date.now() - um > DOPPEL_MS) tun(); };   // der zweite Klick eines Doppelklicks gilt nicht der naechsten Seite
     if (zurueck) this._fuss.append(knopf("", einmal(tunZ), zurueck));
     if (weiter) this._fuss.append(knopf("vor", einmal(tunW), weiter));
   }
@@ -772,6 +786,7 @@ class Einrichtung extends HTMLElement {
     if (!o || o.art !== "gang" || !o.r || o.r.ende || o.schluessel === "uebernehmen") { tun(); return; }
     if (this._frage) this._felder = this._frage.felder;   // es wurde schon gefragt, jetzt geht es woandershin
     if (o.r.schritt === "wieder") { this._nochAus(tun); return; }
+    if (this._ungeschaltet()) { this._nochNichtAn(tun); return; }
     if (!["form", "menu"].includes(o.r.art) || !(o.beruehrt || !WAEHLT.includes(o.r.schritt) && this._felder.some((f) => (f.voll && f.voll()) || !gleich(f.roh(), f.anfang)))) { tun(); return; }
     this._merken();
     const alt = o.r, F = this._felder, los = () => { this._frage = null; this._felder = F; };
@@ -789,6 +804,17 @@ class Einrichtung extends HTMLElement {
     const schick = async (W) => { this._frage = null; o.r = alt; await this._schicken(() => this._ruf("weiter", { sitzung: alt.sitzung, werte: { [f.name]: W } })); };
     this._knoepfe("Aus lassen", () => ausLassen(alt) || schick([]).then(() => { if (this._ort === o && o.r && o.r.ende) tun(); }), "Wieder einschalten", () => schick(opt(f).map((x) => x.value)));
     this._frage = Object.assign(() => { this._frage = null; this._felder = F; this._zeigen(alt); }, { felder: F });
+  }
+  // ES_FEHLT_V1: der Schalt-Test ist bestanden und niemand hat eingeschaltet. Einmal fragen, dann geht es weiter; in der Uebersicht steht es danach auch.
+  _ungeschaltet() { const o = this._ort, r = o && o.r; return !!r && o.art === "gang" && !o.gefragt && !r.ende && r.schritt === "test_ergebnis" && (r.wahl || []).some((w) => w.id === "scharf_an"); }
+  _gefragt(tun) { if (this._ungeschaltet()) this._nochNichtAn(tun); else tun(); }
+  _nochNichtAn(tun) {
+    const o = this._ort, alt = o.r, F = this._felder, los = () => { this._frage = null; this._felder = F; };
+    o.gefragt = true; this._felder = [];
+    this._inhalt.replaceChildren(this._ueber("Noch nicht eingeschaltet"), el("p", "ein", "Der Schalt-Test" + (o.geraet ? " von \u201e" + o.name + "\u201c" : "") + " ist bestanden. Erst wenn du einschaltest, schaltet die App nach Plan."));
+    this._knoepfe("Sp\u00e4ter", () => { los(); tun(); }, "Einschalten", () => { los(); this._weiter({ next_step_id: "scharf_an" }); });
+    this._frage = Object.assign(() => { los(); this._zeigen(alt); }, { felder: F });
+    this._inhalt.querySelector("h3").focus({ preventScroll: true });
   }
   _wegName(h) {   // "Neues Geraet" heisst so, wie der Mensch es genannt hat
     if (!/^neu\|/.test(h.ort.schluessel)) return h.ort.name;
@@ -1030,33 +1056,42 @@ class Einrichtung extends HTMLElement {
     L.sort((a, b) => (a.id === "entfernen") - (b.id === "entfernen"));   // was etwas wegnimmt, steht zuletzt
     const g = r.schritt === "geraet" && this._u && this._u.geraete.find((x) => x.id === o.geraet), test = L.findIndex((w) => w.id === "stellweg_test"), ein = L.findIndex((w) => w.id === "scharf_an");
     const erst = !!g && !!g.test && g.test !== "bestanden" && test >= 0 && ein >= 0;   // die App lehnt das Einschalten vorher ab
-    if (erst) { L.splice(ein, 1); L.splice(L.findIndex((w) => w.id === "stellweg_test"), 1); }   // der Schalt-Test ist der naechste Schritt und liegt auf dem Knopf
+    const aus = L.some((w) => w.id === "scharf_aus"), prog = !!g && g.fehlt === "programm" && (aus || L.some((w) => w.id === "aendern")), jetztAn = !!g && g.fehlt === "an" && ein >= 0;   // ES_FEHLT_V1
+    if (erst) { L.splice(ein, 1); L.splice(L.findIndex((w) => w.id === "stellweg_test"), 1); }   // der Schalt-Test ist der naechste Schritt und liegt auf dem Knopf (kommt vorher das Programm, folgt er danach von selbst)
     if (g && (g.satz || (g.kurz || []).length)) this._inhalt.append((g.kurz || []).length ? kurzliste(g.kurz) : el("div", "k", el("b", "", "Das gilt"), el("div", "hilfe", absaetze(wege(g.satz)))));
-    if (erst) this._inhalt.append(el("p", "", "Als N\u00e4chstes der Schalt-Test: Die App pr\u00fcft einmal, ob das Schalten klappt. Danach kannst du die Automatik einschalten."));
+    const satz = prog ? (aus ? "Die App fragt noch nach dem Programm am Ger\u00e4t. Daf\u00fcr geht die Automatik kurz aus, danach schaltest du sie wieder ein." : "Als N\u00e4chstes das Programm am Ger\u00e4t: Danach merkt sich die App deine Wahl und kann sie starten. Dann kommen Schalt-Test und Einschalten.")
+      : jetztAn ? "Der Schalt-Test ist bestanden. Erst wenn du einschaltest, schaltet die App nach Plan." : r.schritt === "test_ergebnis" && ein >= 0 ? "Bis dahin schaltet die App hier nichts." : "";
+    if (satz) this._inhalt.append(el("p", "", satz));
+    else if (erst) this._inhalt.append(el("p", "", "Als N\u00e4chstes der Schalt-Test: Die App pr\u00fcft einmal, ob das Schalten klappt. Danach kannst du die Automatik einschalten."));
     for (const w of L) {
-      if (r.schritt === "test_ergebnis" && w.id === "scharf_an") continue;
+      if ((r.schritt === "test_ergebnis" || jetztAn) && w.id === "scharf_an") continue;
       const [a, c] = teilen(ohneBild(w.text)), b = c || (r.schritt === "geraet" ? WAS[w.id] : "");
       this._inhalt.append(knopf("k", () => { o.weg.push("menue"); if (w.id === "scharf_aus") ausMerken(o.geraet); if (o.ruf !== "opt") o.beruehrt = true; this._weiter({ next_step_id: w.id }); }, el("span", "txt", el("b", "", a), b ? el("small", "", b) : null)));
     }
-    if (r.schritt === "geraet" && L.some((w) => w.id === "scharf_aus") && /hier hinzugef/.test(r.text)) {   // ein eingeschaltetes Geraet aendert die App nie: der Weg fuehrt uebers Ausschalten, ohne dass man ihn suchen muss
-      this._inhalt.append(knopf("k", () => { o.danach = "aendern"; ausMerken(o.geraet, o.name); this._weiter({ next_step_id: "scharf_aus" }); }, el("span", "txt", el("b", "", "Werte \u00e4ndern"), el("small", "", "Daf\u00fcr geht die Automatik kurz aus. Danach schaltest du sie wieder ein."))));
+    const kurzAus = () => { o.danach = "aendern"; ausMerken(o.geraet, o.name); this._weiter({ next_step_id: "scharf_aus" }); };
+    if (r.schritt === "geraet" && aus && /hier hinzugef/.test(r.text)) {   // ein eingeschaltetes Geraet aendert die App nie: der Weg fuehrt uebers Ausschalten, ohne dass man ihn suchen muss
+      this._inhalt.append(knopf("k", kurzAus, el("span", "txt", el("b", "", "Werte \u00e4ndern"), el("small", "", "Daf\u00fcr geht die Automatik kurz aus. Danach schaltest du sie wieder ein."))));
     }
-    const an = (r.schritt === "test_ergebnis" || o.wiederAn) && L.find((w) => w.id === "scharf_an");   // bestanden: der naechste Schritt liegt auf dem Knopf
-    this._knoepfe(r.zurueck ? "Zur\u00fcck" : this._schmalJetzt() ? "Zur \u00dcbersicht" : null, () => (r.zurueck ? this._zurueck() : this._schliessen()), erst ? "Zum Schalt-Test" : an ? (o.wiederAn ? "Wieder einschalten" : "Einschalten") : null, () => { if (erst) o.weg.push("menue"); this._weiter({ next_step_id: erst ? "stellweg_test" : "scharf_an" }); });
+    const an = (r.schritt === "test_ergebnis" || o.wiederAn || jetztAn) && L.find((w) => w.id === "scharf_an");   // bestanden: der naechste Schritt liegt auf dem Knopf
+    this._knoepfe(r.zurueck ? "Zur\u00fcck" : this._schmalJetzt() ? "Zur \u00dcbersicht" : null, () => (r.zurueck ? this._zurueck() : this._gefragt(() => this._schliessen())), prog ? "Programm w\u00e4hlen" : erst ? "Zum Schalt-Test" : an ? (o.wiederAn ? "Wieder einschalten" : "Einschalten") : null,
+      () => { if (prog && aus) { kurzAus(); return; } if (prog || erst) o.weg.push("menue"); this._weiter({ next_step_id: prog ? "aendern" : erst ? "stellweg_test" : "scharf_an" }); });
   }
 
-  _laeuft(r) {
-    const o = this._ort;
+  _laeuft(r, neu) {
     this._inhalt.append(el("div", "dreh"));
-    this._knoepfe("Zur \u00dcbersicht", () => this._schliessen());
+    this._knoepfe("Zur \u00dcbersicht", () => this._schliessen(), null, null, neu ? undefined : 0);   // nur nachgezogen: der Knopf gilt sofort, sonst fiele jeder zweite Tipp in die Sperre
+    this._nachfragen(r, WARTE_MS);
+  }
+  _nachfragen(r, ms) {   // neu gezeichnet wird nur, was sich geaendert hat
+    const o = this._ort;
     this._uhr = setTimeout(async () => {
       const n = await this._sicher(() => this._ruf("lesen", { sitzung: r.sitzung }));
       if (this._ort !== o) return;
-      if (n.art === "stumm") { this._laeuftWeiter(r); return; }
-      this._zeigen(n);
-    }, WARTE_MS);
+      if (n.art === "stumm") this._nachfragen(r, WARTE_MS * 4);
+      else if (n.art === "progress" && blatt(n) === blatt(r) && n.titel === r.titel && n.text === r.text) this._nachfragen(n, WARTE_MS);
+      else this._zeigen(n);
+    }, ms);
   }
-  _laeuftWeiter(r) { const o = this._ort; this._uhr = setTimeout(() => { if (this._ort === o) this._zeigen(r); }, WARTE_MS * 3); }
 
   _schluss(text, gut, knopfText, tun, titel) {
     this._kopfZeile(this._ort.name);
@@ -1106,17 +1141,15 @@ class Einrichtung extends HTMLElement {
         L.push(selbst ? "Die App startet jetzt selbst neu, das dauert etwa eine Minute. Danach rechnet sie damit." : "Starte jetzt die App einmal neu, danach rechnet sie damit:\n\n**Einstellungen \u2192 Apps \u2192 DEWO Energiesteuerung \u2192 Neu starten**");
         L.push(...warn, ...(this._danach || []), ...r.text.split("\n").filter((z) => /^\s*Hier plant und zeigt/.test(z))); this._danach = null;
         if (/Schalt-Test|Danach je Ger\u00e4t/.test(r.text)) L.push("Was die App schalten darf, pr\u00fcfst du danach hier unter \u201eGer\u00e4te\u201c und schaltest es dort ein.");
-        L.push("Den Plan findest du links in der Seitenleiste unter \u201eStrom + W\u00e4rme\u201c.");
+        L.push("Den Plan findest du links in der Seitenleiste unter \u201eStrom + W\u00e4rme\u201c." + (r.text.match(/ Der erste Plan [^.]*\./) || [""])[0]);
         this._schluss(L.join("\n\n"), true, null, null, selbst ? "\u00dcbernommen" : "\u00dcbernommen. Noch ein Schritt");
       }
     } else this._schluss(gut && /^\s*Gespeichert: /.test(r.text) ? r.text.trim().replace(/^Gespeichert: ([^]*?)(\.?)$/, (_, L, p) => "Gespeichert: " + L.split(", ").map((n) => ANDERS.reduce((x, [a, b]) => x.replace(a, b), n)).join(", ") + p).replace(/ \([^)]*\)\./, ".") : r.text, gut);
     if (gut) this._nachsehen();
   }
 
-  _nachsehen() {   // die Liste links zeigt, was die App jetzt meldet: gleich, und noch einmal, wenn sie nachgezogen hat
-    const hol = () => this._ruf("uebersicht").then((u) => { if (!u.weg && this.isConnected) { this._u = u; this._uebersicht(); } }).catch(() => {});
-    hol(); setTimeout(hol, 6000);
-  }
+  _nachsehen() { this._frisch(); setTimeout(() => this._frisch(), 6000); }   // die Liste links zeigt, was die App jetzt meldet: gleich, und noch einmal, wenn sie nachgezogen hat
+  _frisch() { if (this.isConnected) this._ruf("uebersicht").then((u) => { if (!u.weg && this.isConnected) { this._u = u; this._uebersicht(); } }).catch(() => {}); }
   async _bisAus(o) {
     for (let i = 0; i < GERAET_VERSUCHE && this._ort === o; i++) {
       const u = await this._sicher(() => this._ruf("uebersicht")), g = u.geraete && u.geraete.find((x) => x.id === o.geraet);
@@ -1372,9 +1405,10 @@ class Einrichtung extends HTMLElement {
     if (d) return d[3] + "." + d[2] + ". " + d[4] + " Uhr";
     const eur = (s.attributes || {}).unit_of_measurement === "EUR/kWh" || (s.attributes || {}).unit_of_measurement === "\u20ac/kWh";   // Preise ueberall in Cent
     if (eur && s.state !== "" && isFinite(+s.state)) return (+s.state * 100).toLocaleString("de-DE", { maximumFractionDigits: 1 }) + "\u00a0ct/kWh";
+    const n = Number(s.state), u = (s.attributes || {}).unit_of_measurement, st = u === "W" || u === "Wh" ? (Math.abs(n) >= 100 ? 0 : 1) : 2, fest = () => n.toLocaleString("de-DE", { maximumFractionDigits: st }) + (u ? "\u00a0" + u : "");
+    if (s.state !== "" && isFinite(n) && (String(s.state).split(".")[1] || "").length > st) return fest();   // mehr Stellen, als ein Mensch braucht
     try { if (this._hass.formatEntityState) return this._hass.formatEntityState(s); } catch (x) { /* dann von Hand */ }
-    const n = Number(s.state), u = (s.attributes || {}).unit_of_measurement;
-    if (s.state !== "" && isFinite(n)) return n.toLocaleString("de-DE", { maximumFractionDigits: 2 }) + (u ? "\u00a0" + u : "");
+    if (s.state !== "" && isFinite(n)) return fest();
     return { on: "an", off: "aus" }[s.state] || s.state;
   }
 

@@ -227,7 +227,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       for (const x of vorn) feld.append(...this._zeile(x, g));
       if (rest.length > 1) {
         const b = el("button", "b-zeile b-rest"); b.type = "button"; b.setAttribute("data-k", "mehr"); b.setAttribute("aria-expanded", String(this._mehr));
-        b.append(el("span", "b-rest-text", rest.length + " weitere Ger\u00e4te" + (unklar ? "" : ": nichts zu tun")), el("span", "b-pfeil", this._mehr ? "\u2303" : "\u2304"));
+        b.append(el("span", "b-rest-text", rest.length + " weitere Ger\u00e4te" + (unklar ? "" : ": alles wie vorgesehen")), el("span", "b-pfeil", this._mehr ? "\u2303" : "\u2304"));
         b.addEventListener("click", () => { this._mehr = !this._mehr; this._zeichnen(); });
         feld.appendChild(b);
         if (this._mehr) for (const x of rest) feld.append(...this._zeile(x, g));
@@ -333,7 +333,10 @@ class EnergiesteuerungBaender extends HTMLElement {
     const p = plan[0], ok = this._d.plan && this._d.plan.ok && !this._unklar;
     if (z.zustand === "hand") r("Geplant", "", "Nichts, solange es " + (z.wort || "aus") + " ist."); else
     if (!ok) r("Geplant", "", "Gerade gibt es keinen aktuellen Plan.");
-    else if (p) r("Geplant", (p[2] === "anheizen" ? "bitte anheizen: " : p[2] === "starten" ? "gut zum Starten: " : "") + (p[0] <= j ? "jetzt bis " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]) : spanne(p[0], p[1], j)),
+    else if (p && p[2] === "anheizen") {   // das Fenster ist der Abbrand: angeheizt wird an seinem Anfang
+      const ab = (t) => (tag(t, j) === "heute" ? "um " : tag(t, j) + " um ") + hm(t);
+      r("Geplant", (p[0] <= j ? "jetzt anheizen" : "anheizen " + ab(p[0])) + ", brennt bis etwa " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]), plan[1] ? "Danach wieder " + ab(plan[1][0]) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere Male" : "") + "." : "");
+    } else if (p) r("Geplant", (p[2] === "starten" ? "gut zum Starten: " : "") + (p[0] <= j ? "jetzt bis " + (tag(p[1], j) === "heute" ? "" : tag(p[1], j) + " ") + hm(p[1]) : spanne(p[0], p[1], j)),
       plan[1] ? "Danach " + spanne(plan[1][0], plan[1][1], j) + (plan.length > 2 ? " und " + (plan.length - 2) + " weitere" : "") + "." : "");
     else if (z.platz === "zusatzakku") r("Geplant", "", "L\u00e4dt, wenn die Sonne scheint.");
     else if (z.platz === "hausakku") r("Geplant", "", "Siehe Akku-Kurve im Diagramm.");
@@ -341,7 +344,7 @@ class EnergiesteuerungBaender extends HTMLElement {
     const kn = el("div", "b-knoepfe"), knopf = (n, detail) => { const b = el("button", "b-knopf", n); b.type = "button"; b.setAttribute("data-k", "k" + n); b.addEventListener("click", () => this._melden(detail)); kn.appendChild(b); };
     if (z.zustand !== "zeigt" && z.sw.length) {
       const wpS = z.platz === "waermepumpe" ? this._eigen("wp_angehalten", "binary_sensor.") : null, admin = !!(this._hass.user && this._hass.user.is_admin);   // anhalten darf jeder, wieder einschalten nur ein Admin
-      if (wpS && wpS.state === "off") knopf("Anhalten", { was: "wp", id: z.id, an: false });
+      if (wpS && wpS.state === "off" && (wpS.attributes || {}).kann !== false) knopf("Anhalten", { was: "wp", id: z.id, an: false });
       if (wpS && wpS.state === "on" && admin) knopf("Wieder nach Plan", { was: "wp", id: z.id, an: true });
       if (admin && z.sw.some((s) => this._eigen("nach_plan_" + s, ""))) knopf("Automatik an oder aus", { was: "automatik", id: z.id, sw: z.sw });
       if (L.length) knopf("Alles, was geregelt wurde", { was: "verlauf", id: z.id, sw: z.sw, name: z.name });
@@ -391,7 +394,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       .b-zeile { position: relative; display: block; box-sizing: border-box; width: 100%; height: 52px; border-top: 1px solid var(--divider-color, #eef1f4); }
       .b-feld > .b-zeile:first-child { border-top: 0; }
       .b-nm { position: absolute; left: 14px; top: 0; bottom: 0; width: calc(var(--l) - 22px); display: flex; align-items: center; gap: 10px; }
-      .b-nt { min-width: 0; } .b-nt b, .b-wort { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .b-nt b { font-weight: 600; } .b-wort { font-size: 13.5px; }
+      .b-nt { min-width: 0; } .b-nt b, .b-wort { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .b-nt b { font-weight: 600; white-space: normal; line-height: 1.2; max-height: 2.4em; } .b-wort { font-size: 13.5px; }
       .b-band { position: absolute; left: var(--l); right: var(--r); top: 0; bottom: 0; }
       .b-ruht { position: absolute; left: 0; right: 0; top: 25px; height: 2px; background: var(--divider-color, #d5dbe1); }
       .b-zk { position: absolute; top: 0; bottom: 0; right: 0; background: var(--secondary-background-color, #f1f3f6); opacity: .7; border-left: 2px solid var(--primary-text-color, #1f2933); }
@@ -399,7 +402,7 @@ class EnergiesteuerungBaender extends HTMLElement {
       .w-laeuft, .w-laedt { background: #1f77b4; } .w-versorgt { background: #22845a; } .w-anheizen { background: #9c6b30; } .w-starten { background: #1f77b4; }
       .plan { border: 1.5px dashed; } .b-s.plan { line-height: 23px; }
       .w-laeuft.plan, .w-laedt.plan, .w-starten.plan { background: #dcebf7; color: #155a8a; } .w-versorgt.plan { background: #dbf0e7; color: #1a6444; } .w-anheizen.plan { background: #f4e8d8; color: #74491a; }
-      .b-siehe { position: absolute; top: 0; left: var(--l); line-height: 52px; font-size: 13px; color: var(--secondary-text-color, #66727f); }
+      .b-siehe { position: absolute; top: 1px; z-index: 1; padding-right: 6px; background: var(--card-background-color, #fff); left: var(--l); line-height: 50px; font-size: 13px; color: var(--secondary-text-color, #66727f); }
       .b-kp { position: absolute; top: 17px; padding: 0 6px; font-size: 12.5px; color: var(--secondary-text-color, #66727f); background: var(--secondary-background-color, #f1f3f6); } .schmal .b-kp { top: 7px; }
       .b-luecke { position: absolute; top: 24px; height: 4px; background: var(--card-background-color, #fff); } .schmal .b-luecke { top: 14px; }
       .b-pfeil { position: absolute; right: 7px; top: 0; line-height: 52px; font-size: 18px; color: var(--secondary-text-color, #8a96a3); }
@@ -409,7 +412,8 @@ class EnergiesteuerungBaender extends HTMLElement {
       .b-t, .b-jt { transform: translateX(-50%); } .b-t { bottom: 3px; } .b-t.tag { font-weight: 700; } .b-jt { top: 3px; background: var(--primary-text-color, #1f2933); color: var(--card-background-color, #fff); border-radius: 10px; padding: 1px 9px; }
       .b-war { left: var(--l); top: 4px; font-weight: 600; } .b-wird { right: var(--r); top: 4px; font-weight: 600; }
       .schmal .b-zeile { height: 72px; } .schmal .b-rest { height: 42px; } .schmal .b-nm { left: 8px; width: calc(100% - 34px); bottom: auto; height: 34px; gap: 8px; }
-      .schmal .b-nt { display: flex; gap: 8px; align-items: baseline; } .schmal .b-wort { flex: none; max-width: 75%; } .schmal .b-band { top: 34px; } .schmal .b-ruht { top: 15px; } .schmal .b-s { top: 4px; height: 24px; line-height: 24px; } .schmal .b-s.plan { line-height: 21px; }
+      .schmal .b-nm { z-index: 1; } .schmal .b-nt, .schmal .b-rest-text { background: var(--card-background-color, #fff); padding-right: 6px; } .schmal .b-rest-text { z-index: 1; line-height: 40px; right: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+      .schmal .b-nt { display: flex; gap: 8px; align-items: baseline; } .schmal .b-wort { flex: none; max-width: min(240px, 62vw); } .schmal .b-band { top: 34px; } .schmal .b-ruht { top: 15px; } .schmal .b-s { top: 4px; height: 24px; line-height: 24px; } .schmal .b-s.plan { line-height: 21px; }
       .schmal .b-zeile[data-platz="hausakku"] { height: 44px; } .schmal .b-pfeil { line-height: 36px; } .schmal .b-rest .b-pfeil { line-height: 42px; } .schmal .b-rest-text { left: 36px; }
       .b-det { padding: 2px 14px 14px 44px; } .schmal .b-det { padding-left: 12px; }
       .b-dz { display: grid; grid-template-columns: 90px 1fr; padding: 7px 0; border-top: 1px solid var(--divider-color, #eef1f4); } .b-dz:first-child { border-top: 0; } .b-dz b { font-weight: 600; }

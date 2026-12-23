@@ -12,6 +12,7 @@ Ein Kasten (Ding) traegt hoechstens fuenf Angaben:
 Gleiche Art mit gleichem Ziel ist EIN Kasten (zwei parallele Puffer, zwei Hausakkus, zwei Kessel am selben Speicher): die Groessen zaehlen zusammen.
 """
 import html
+import itertools
 
 # ---------------------------------------------------------------- was der Plan rechnet (verteiler v154, WAERME_KERN_KETTEN; gemessen mit schema_probe)
 KETTEN = {'waermepumpe': (('puffer',), ('warmwasser', 'puffer')), 'heizstab': (('warmwasser',), ('puffer',)),
@@ -822,7 +823,7 @@ def saetze(H, gleich=()):
         if i == 'waermepumpe' and not grund:
             t += ', nur mit eigenem Strom' if netz(H, g) == 'nie' else ', mit Netzstrom nur, wenn der eigene Strom nicht reicht' if 'puffer' in D else ''
         L.append(t + ('. Nur gezeigt: %s' % grund if grund else '') + '.')
-    n = {'pv': 'PV', 'hausakku': 'Hausakku' + (' (die App misst ihn nur, in Home Assistant l\u00e4sst er sich nicht steuern)' if D.get('hausakku', {}).get('regelt') == 'misst' else ''), 'zusatzakku': 'Zusatzakku' + (' mit eigenen Solarmodulen' if 'pv_zusatzakku' in D else '') + (' (die App misst ihn nur)' if D.get('zusatzakku', {}).get('regelt') == 'misst' else ''), 'auto': 'Wallbox' if D.get('auto', {}).get('regelt') != 'hand' else 'E-Auto am Ladekabel (gemessen)', 'auto_kabel': 'E-Auto am Ladekabel (die App sagt nur, wann es g\u00fcnstig ist)'}
+    n = {'pv': 'PV', 'hausakku': 'Hausakku' + (' (die App misst ihn nur, in Home Assistant l\u00e4sst er sich nicht steuern)' if D.get('hausakku', {}).get('regelt') == 'misst' else ''), 'zusatzakku': 'Zusatzakku' + (' mit eigenen Solarmodulen' if 'pv_zusatzakku' in D else '') + (' (die App zeigt ihn an, steuern kann sie ihn nicht)' if D.get('zusatzakku', {}).get('regelt') == 'misst' else ''), 'auto': 'Wallbox' if D.get('auto', {}).get('regelt') != 'hand' else 'E-Auto am Ladekabel (gemessen)', 'auto_kabel': 'E-Auto am Ladekabel (die App sagt nur, wann es g\u00fcnstig ist)'}
     n.update({i: D[i]['name'] for i in D if i.startswith('fehlt') and D[i]['seite'] == 'strom'})
     da = [n[i] + (' (nur gezeigt)' if g[i] and i != 'auto_kabel' else '') for i in n if i in D]; v = D['netz']['groesse'] or 'Vertrag offen'
     L.append('Strom: %s%s.' % (v[:1].upper() + v[1:], '; ' + ', '.join(da) if da else ''))
@@ -854,6 +855,31 @@ def _zeilen(t, b, gr):
             else:
                 L.append(w)
     return L, min(gr, b / (0.58 * max(len(x) for x in L)))
+
+
+def _reihen(links, mitte, rechts, K):
+    """KREUZ_V1 (23.12.2026): die Reihenfolge der Kaesten je Spalte mit den wenigsten gekreuzten Waermelinien; kreuzt sich nichts oder gewinnt keine, bleibt sie, wie sie war."""
+    W = [(k['von'], k['nach']) for k in K if k['seite'] == 'waerme']
+
+    def bild(l, m, r):   # -> (Kreuzungen, je Kasten links die Hoehen seiner Ziele)
+        p = {i: float(n) for L in (l, m, r) for n, i in enumerate(L)}
+        G = sorted(((v, z) for v, z in W if v in l and z in r), key=lambda q: (p[q[1]], p[q[0]])) if m else []
+        g = {q: p['_frei'] + n / 100.0 for n, q in enumerate(G)}   # die Spuren der Gasse
+        A = [(p[v], g.get((v, z), p[z]), v) for v, z in W if v in l]
+        B = [(p[v], p[z], v) for v, z in W if v in m and z in r] + [(g[q], p[q[1]], '') for q in G]
+        n = sum((x[0] - y[0]) * (x[1] - y[1]) < 0 for S in (A, B) for x, y in itertools.combinations(S, 2))
+        n += sum(len(G) for v, z in W if v in m and z in m and (p[v] - p['_frei']) * (p[z] - p['_frei']) < 0) if G else 0   # der Bogen zwischen den Speichern
+        return n, {i: [x[1] for x in A if x[2] == i] for i in l}
+    best = (bild(links, mitte, rechts)[0], links, mitte, rechts)
+    if best[0]:
+        for m in itertools.permutations(mitte):
+            for r in itertools.permutations(rechts):
+                h = bild(links, m, r)[1]
+                for l in (links, sorted(links, key=lambda i: sum(h[i]) / max(1, len(h[i])))):   # jeder Erzeuger auf der Hoehe seiner Ziele
+                    n = bild(l, m, r)[0]
+                    if n < best[0]:
+                        best = (n, l, m, r)
+    return [list(x) for x in best[1:]]
 
 
 def svg(H, titel=''):
@@ -891,9 +917,8 @@ def svg(H, titel=''):
     yw = y + 26
     gasse = [k for k in K if k['seite'] == 'waerme' and k['von'] in links and k['nach'] in rechts] if mitte else []
     hf = 12 + 10 * len(gasse) if gasse else 0   # eine freie Gasse fuer Waerme, die an den Speichern vorbeigeht -- nie hinter einem Kasten durch
-    HH = [[text(i, b) for i in L] for L, (_x, b) in zip((links, mitte, rechts), SPALTEN)]
-    if gasse:
-        mitte.append('_frei'); HH[1].append(hf)
+    links, mitte, rechts = _reihen(links, mitte + (['_frei'] if gasse else []), rechts, K)
+    HH = [[hf if i == '_frei' else text(i, b) for i in L] for L, (_x, b) in zip((links, mitte, rechts), SPALTEN)]
     hoch = max(sum(h) + 16 * max(0, len(h) - 1) for h in HH) if any(HH) else 0
     for L, h, (x, b) in zip((links, mitte, rechts), HH, SPALTEN):
         luft = (hoch - sum(h)) / (len(L) + 1); yy = yw

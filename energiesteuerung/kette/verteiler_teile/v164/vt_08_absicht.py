@@ -34,7 +34,32 @@ def _ab_grund(g):
 _AB_KANN = True   # AKKU_KANN_V1 (V152): die Zeilen am Hausakku tragen nur die Teile, die sein Steller stellen kann (ha_profil: die Griffe des Geraets,
 # evcc: nur halten). Ein Teil, den er nicht kann, faellt weg und steht im Grund -- sonst lehnte der Treiber die ganze Zeile ab (dann gilt frei).
 # Steller eigen und niemand: Byte fuer Byte wie V151; evcc: nur halten (vorher lehnte treiber_evcc die Zeile mit anderen Zusaetzen ganz ab). Rueckweg: sed -i 's/^_AB_KANN = True/_AB_KANN = False/' verteiler_teile/v152/vt_08_absicht.py
-_AB_KANN_EVCC = ('halten',)   # treiber_evcc ABBILD: halten -> hold; Leistungsgrenze, Laden sperren, Laden aus dem Netz nicht verfuegbar
+_AB_KANN_EVCC = ('halten',)   # treiber_evcc ABBILD: halten -> hold; Leistungsgrenze und Laden sperren nicht verfuegbar; Laden aus dem Netz: _ab_evcc_laedt()
+_AB_EVCC_KANAL_MIN = 60      # EVCC_NETZLADEN_V1 (V164): so alt darf der Kanal des evcc-Treibers sein (er schreibt je Minute, auch im Schatten)
+
+
+def _ab_evcc_kanal():
+    """der frische Kanal des evcc-Treibers am Hausakku, sonst {}. Wirft nie."""
+    try:
+        import datetime as _d, json as _j, os as _o
+        with open(_o.path.join(_o.path.expanduser('~'), 'treiber', 'hausakku', 'kanal.json')) as f_:
+            K = _j.load(f_)
+        alt_ = (_d.datetime.now(_d.timezone.utc) - _d.datetime.fromisoformat(K['stand'])).total_seconds() / 60.0
+        return K if -5.0 <= alt_ <= _AB_EVCC_KANAL_MIN and K.get('treiber') == 'evcc' and isinstance(K.get('faehigkeiten'), dict) else {}
+    except Exception:
+        return {}
+
+
+def _ab_evcc_ungeprueft():
+    """LADEN_OFFEN_TEXT_V1: kann evcc den Hausakku laden, und nur der Schalt-Test hat es noch nicht bestaetigt (beim Test lud das Auto, der Akku war voll)? Wirft nie."""
+    return _ab_evcc() and _ab_evcc_kanal().get('faehigkeiten', {}).get('laden_ungeprueft') is True
+
+
+def _ab_evcc_laedt():
+    """EVCC_NETZLADEN_V1: kann evcc diesen Akku aus dem Netz laden? Das sagt sein Treiber im Kanal (faehigkeiten.woerter nennt laden nur, wenn evcc fuer den
+    Akku den Modus charge meldet). Kein, alter oder kaputter Kanal: nein -- dann plant er nur das Halten. Wirft nie."""
+    w_ = _ab_evcc_kanal().get('faehigkeiten', {}).get('woerter')
+    return isinstance(w_, list) and 'laden' in w_
 
 
 def _ab_akku_kann():
@@ -47,7 +72,7 @@ def _ab_akku_kann():
     except Exception:
         return None
     if st == 'evcc':
-        return set(_AB_KANN_EVCC)
+        return set(_AB_KANN_EVCC) | ({'netzladen'} if _ab_evcc_laedt() else set())
     if st != 'ha_profil':
         return None
     try:
@@ -67,10 +92,35 @@ def _ab_akku_griff(k, v):
     return 'nicht_laden' if v == 0 else 'laden_grenze'
 
 
+def _ab_evcc():
+    try:
+        return _VT_ANLAGE.stellweg('hausakku').get('steller') == 'evcc'
+    except Exception:
+        return False
+
+
+def _ab_laden_bis(E, out, t):
+    """EVCC_NETZLADEN_V1: -> Ladestand in Prozent, den der Plan am Ende der zusammenhaengenden Netzladung hat, zu der das Viertel t gehoert (evcc laedt mit
+    voller Leistung und braucht ein Ziel). None: nicht bestimmbar -- dann stellt der Treiber das Laden nicht."""
+    try:
+        L = [iso(x) for x in out['q']]
+        k, nl, soc = L.index(t), out['R']['netzladen'], out['R']['soc']
+        while k + 1 < len(nl) and nl[k + 1] >= NETZLADEN_MIN_KWH:
+            k += 1
+        x = 100.0 * float(soc[k]) / kap_plan(E)
+        return round(min(100.0, x), 1) if x > 0 else None
+    except Exception:
+        return None
+
+
 def _ab_hausakku(E, out, a):
+    E = E or {}   # basis/treiber_d2.py baut diese Absicht allein aus den Attributen, ohne Eingang
     s = {'platz': 'hausakku', 'status': str(a.get('z4b_viertel_status')), 'zeilen': []}
     kann = _ab_akku_kann()   # AKKU_KANN_V1
-    for e in (a.get('z4b_viertel') or []):
+    if E.get('akku_blind_platz'):   # AKKU_BLIND_V1 (V164): ohne Ladestand stellt niemand den Akku: 'frei' nimmt eine laufende Vorgabe zurueck
+        s['status'] = 'OK: ' + AKKU_BLIND_KURZ
+        s['zeilen'] = [{'ab': iso(q_), 'bis': _ab_plus15(iso(q_)), 'wort': 'frei', 'zusatz': {}, 'grund': {'laden': AKKU_BLIND_KURZ, 'entladen': AKKU_BLIND_KURZ}} for q_ in out['q'][:Z4B_VIERTEL_N]]
+    for e in ((a.get('z4b_viertel') or []) if not E.get('akku_blind_platz') else ()):
         z = {}
         if e.get('grenze_w') is not None:
             z['entladen_max_w'] = e['grenze_w']
@@ -83,6 +133,8 @@ def _ab_hausakku(E, out, a):
             for k_ in [k_ for k_ in ('entladen_max_w', 'laden_max_w', 'ladeleistung_w') if k_ in z]:
                 if _ab_akku_griff(k_, z[k_]) not in kann:
                     weg.append(_ab_akku_griff(k_, z.pop(k_)))
+        if kann is not None and 'ladeleistung_w' in z and _ab_evcc():   # EVCC_NETZLADEN_V1 (nur dieser Treiber kennt den Zusatz)
+            z['laden_bis_pct'] = _ab_laden_bis(E, out, e['t'])
         wort = 'laden' if 'ladeleistung_w' in z else ('halten' if z.get('entladen_max_w') == 0 else ('nicht_laden' if z.get('laden_max_w') == 0 else 'frei'))
         g = {'laden': e.get('drossel_grund'), 'entladen': e.get('grenze_grund')}
         if 'netzladen_grund' in e:

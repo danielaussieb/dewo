@@ -667,7 +667,7 @@ def _teil_klasse():
                         M[e] = {'basis': b, 'geschrieben': ist_wert(self._werte, e), 'bis': None}
                         hin.append('Grundwert %s=%s aus %s uebernommen' % (e, b, BASIS_DATEI))
             # WAECHTER_WEG_V1: faellt der Waechter waehrend eines Netzladens aus, geht der Akku auf den Grundwert -- auch in Laeufen, die der Rahmen vor pruefe beendet
-            # (Stellweg fehlt in der Absicht, unbekannter Zusatz, Handpause); ohne das hielte der Herzschlag die Ladung am Leben. entscheiden gibt eine Zeile ohne Netzladen frei.
+            # (unbekannter Zusatz, Handpause); ohne das hielte der Herzschlag die Ladung am Leben. entscheiden gibt eine Zeile ohne Netzladen frei.
             # Nach einer Handpause leert der Rahmen 'zuletzt': dann gilt der eigene Merker weiter, solange noch ein Wert von uns steht.
             zl_ = zustand.get('zuletzt')
             if (_zahl(((zl_ or {}).get('zusatz') or {}).get('ladeleistung_w')) or 0) > 0:
@@ -808,7 +808,8 @@ def _teil_klasse():
                     grund = 'Absicht ab %s: %s' % (str(soll.get('ab'))[11:16], ', '.join(teile) or 'frei')
             else:
                 Z, R = {}, []
-                grund = 'Normalzustand (%s)' % ((soll or {}).get('quelle') or 'ohne Absicht')
+                q_ = (soll or {}).get('quelle') or 'ohne Absicht'
+                grund = q_ if q_.startswith('Normalzustand') else 'Normalzustand (%s)' % q_   # P1-C18: nie 'Normalzustand (Normalzustand)'
             schutz = None
             if self._motor:
                 schutz = '%s -- nur der Normalzustand' % self._motor
@@ -932,6 +933,8 @@ def _teil_klasse():
             gesendet = []
             Z = [x for x in self._diff if x[0] not in self._reihe]
             N = [x for x in self._diff if x[0] in self._reihe]
+            if N and (_zahl((soll.get('zusatz') or {}).get('ladeleistung_w')) or 0) > 0:   # NETZ_VORHER_V1 (Zweitpruefer 3 C2): vor dem Senden gemerkt -- geht die Antwort verloren, weiss der
+                zustand['netz_lud'], zustand['zuletzt'] = True, None                       # naechste Lauf trotzdem, dass hier Netzladen steht; die letzte bestaetigte Zeile gilt nicht mehr
             aus = any(ist_modus(e) and any(x == eid_von(e) for x, _z in Z) for e, _z in N)   # GRIFF_MODUS_V1: erst die Soll-Temperatur zurueck und bestaetigt, dann ausschalten
             if aus or any(ist_wert(self._werte, e) is None for e in entities(self.G)) or any((m or {}).get('nr') for m in self._M(zustand).values() if isinstance(m, dict)):
                 return self._schritte(zustand, gesendet, Z, N)   # SPAET_V1
@@ -1200,6 +1203,7 @@ def lauf(g, ha, scharf=False, ordner=None, absicht=None, t=None, anlage_mod=None
     a, _ga = rahmen.absicht_lesen(ap, t)
     zl = rahmen.soll_aus_absicht(a, name, t)[0] if a is not None else None
     dev._zeile = zl.get('ab') if zl else None
+    dev.fehlt_normal = True   # FEHLT_FREI_V1 (Zweitpruefer 3 C1): nennt eine gute Absicht den Akku nicht, geht zurueck, was die App gestellt hat -- sonst liefe ein Netzladen weiter
     dev.umfeld = {}
     dev.uebernahme = tg._darf_vorab(name, scharf, sw, d, anlage_mod, sw)
     erg = rahmen.lauf(name, dev, scharf, sw, dev.schutz(), ordner, ap, t, None, anlage_mod)
@@ -1594,20 +1598,43 @@ def selbsttest(mut=None):
             motor_lebt(h)
             e, dev = lauf_()
         chk('WAECHTER_WEG_V1: der Waechter schweigt seit 5 min, das laufende Netzladen endet (%s)' % e['status'], da == 'extern' and h.z['select.t_modus']['state'] == 'optimiert')
-        # dasselbe, wenn der Rahmen den Lauf vor pruefe beendet (der Stellweg fehlt in der Absicht)
+        # dasselbe, wenn der Rahmen den Lauf vor pruefe beendet (ein Zusatz, den dieser Treiber nicht kennt)
         h.t += 900
         motor_lebt(h)
         _absicht(ap, h.t, {'ladeleistung_w': 3000})
         waechter()
         e, dev = lauf_()
         da = h.z['select.t_modus']['state']
-        ab_ = json.load(open(ap))
-        rahmen.atomar(ap, dict(ab_, stellwege={}))
+        _absicht(ap, h.t, {'ladeleistung_w': 3000, 'neu_w': 1})
         for _i in range(5):
             h.t += 60
             motor_lebt(h)
             e, dev = lauf_()
-        chk('WAECHTER_WEG_V1: auch ohne Stellweg in der Absicht endet es (%s)' % e['status'], da == 'extern' and h.z['select.t_modus']['state'] == 'optimiert')
+        chk('WAECHTER_WEG_V1: auch mit einer Zeile, die der Rahmen ablehnt, endet es (%s)' % e['status'], da == 'extern' and h.z['select.t_modus']['state'] == 'optimiert')
+        # FEHLT_FREI_V1: der Waechter lebt, die gute Absicht nennt den Akku nicht mehr -> gleich zurueck; danach und nach einer Hand fasst der Treiber nichts an
+        h.t += 900
+        motor_lebt(h)
+        _absicht(ap, h.t, {'ladeleistung_w': 3000})
+        waechter()
+        e, dev = lauf_()
+        r_ = [h.z['select.t_modus']['state']]
+        rahmen.atomar(ap, dict(json.load(open(ap)), stellwege={}))
+        h.t += 60
+        motor_lebt(h)
+        waechter()
+        e, dev = lauf_()
+        r_ += [h.z['select.t_modus']['state'], h.z['number.t_netz_soll']['state'], e.get('stellt_hier')]
+        h.z['number.t_netz_soll']['state'] = '1200'
+        n_log = len(h.log)
+        for _i in range(20):
+            h.t += 60
+            motor_lebt(h)
+            waechter()
+            rahmen.atomar(ap, dict(json.load(open(ap)), stand=rahmen.iso(dt.datetime.fromtimestamp(h.t, dt.timezone.utc).astimezone())))
+            e, dev = lauf_()
+        chk('FEHLT_FREI_V1: fehlt der Akku in der guten Absicht, endet das Netzladen gleich; was der Mensch danach stellt, bleibt (%s, %s)' % (r_, e['status']),
+            r_ == ['extern', 'optimiert', '30.0', {}] and len(h.log) == n_log and h.z['number.t_netz_soll']['state'] == '1200')
+        h.z['number.t_netz_soll']['state'] = '30.0'
         # dasselbe nach einer Handpause: der Mensch verstellt die Ladeleistung, der Rahmen vergisst danach die letzte Zeile, erst dann schweigt der Waechter
         h.t += 900
         motor_lebt(h)
@@ -1618,14 +1645,38 @@ def selbsttest(mut=None):
         for _i in range(28):
             h.t += 60
             motor_lebt(h)
-            _absicht(ap, h.t, {'ladeleistung_w': 3000})
-            ab_ = json.load(open(ap))
-            rahmen.atomar(ap, dict(ab_, stellwege={}))
+            _absicht(ap, h.t, {'ladeleistung_w': 3000, 'neu_w': 1})
             if _i < 20:
                 waechter()
                 da = h.z['select.t_modus']['state']
             e, dev = lauf_()
         chk('WAECHTER_WEG_V1: auch nach einer Handpause endet es (%s, %s)' % (da, e['status']), da == 'extern' and h.z['select.t_modus']['state'] == 'optimiert')
+        # NETZ_VORHER_V1: das allererste Netzladen kommt an, die Antwort geht verloren; danach lehnt der Rahmen jede Zeile ab und der Waechter schweigt
+        h.t += 900
+        motor_lebt(h)
+        _absicht(ap, h.t, {'entladen_max_w': 0})
+        lauf_()
+        h.t += 900
+        motor_lebt(h)
+        _absicht(ap, h.t, {'ladeleistung_w': 3000})
+        waechter()
+        echt_ = h.dienst
+
+        def ohne_antwort(domain, dienst, daten):
+            echt_(domain, dienst, daten)
+            if daten.get('option') == 'extern':
+                raise IOError('Antwort verloren')
+        h.dienst = ohne_antwort
+        e, dev = lauf_()
+        h.dienst = echt_
+        r_ = [str(e['status'])[:6], h.z['select.t_modus']['state']]   # der Grundwert der Leistung: die 1500, die der Mensch oben gestellt hat
+        _absicht(ap, h.t, {'ladeleistung_w': 3000, 'neu_w': 1})
+        for _i in range(5):
+            h.t += 60
+            motor_lebt(h)
+            e, dev = lauf_()
+        chk('NETZ_VORHER_V1: auch ein Netzladen, dessen Antwort verloren ging, endet ohne Waechter (%s, %s)' % (r_, e['status']),
+            r_ == ['FEHLER', 'extern'] and h.z['select.t_modus']['state'] == 'optimiert' and h.z['number.t_netz_soll']['state'] == '1500.0')
         # die naechste Zeile haelt nur: sie braucht keinen Waechter und gilt sofort
         h.t += 900 - h.t % 900 + 600
         motor_lebt(h)
@@ -2161,6 +2212,9 @@ def mutanten():
          ('nie angekommener Grundwert bleibt', "                if g is None and 'basis' in m and _gleich(", "                if False and _gleich("),
          ('WAECHTER_WEG_V1 vergisst nach der Handpause', "            elif zl_ or not M:", "            elif True:"),
          ('WAECHTER_WEG_V1 aus', ' and not ohne_w:', ':'),
+         ('NETZ_VORHER_V1 erst mit der Antwort', "                zustand['netz_lud'], zustand['zuletzt'] = True, None", "                pass"),
+         ('NETZ_VORHER_V1 die alte Zeile loescht den Merker', "                zustand['netz_lud'], zustand['zuletzt'] = True, None", "                zustand['netz_lud'] = True"),
+         ('FEHLT_FREI_V1 aus', "    dev.fehlt_normal = True ", "    dev.fehlt_normal = False "),
          ('WAECHTER_WEG_V1 sperrt auch halten', "                self._abgelaufen = []   # nur der Waechter", "                pass   # nur der Waechter"),
          ('BEENDEN_BESTAETIGT_V1 Merker faellt sofort', "                        if _gleich(ist_wert(self._werte, eid), ziel):\n                            M.pop(eid, None)", "                        M.pop(eid, None)"),
          ('ERNEUERN_V1 aus', "            neu += [e for e in self._reihe if e in self._erneuern]", "            pass"),

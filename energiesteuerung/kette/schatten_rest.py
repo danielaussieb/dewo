@@ -22,6 +22,8 @@ round(ct/100, 6) (Tibber liefert 4 Stellen: verlustfrei); behalten nur heute und
 10.11.-03.12.: 1001 Laeufe Stunde fuer Stunde exakt gleich der GraphQL-Reihe, der eine Rest ist der Morgen-Sprung (Sensor 8 min juenger als der Lauf).
 Fehlt der Sensor, ist er aelter als PREIS_ALT_S oder leer: wirft mit Grund (zeitreihe: Fallback 0,30 mit Grund in preis_quelle und Fehlerzeile).
 Verfall: hat die Discovery expire_after > 0, traegt der POST den Kopf X-Lesetor-Verfall-S (das Tor setzt den Zustand danach unavailable wie HA).
+MELDEWEG_V1 (23.12.2026, Paket 46): an einem Haus ohne MQTT-Broker setzt die App ES_MELDEWEG=tor -- dieselbe Form geht dann an ZUSTAND_URL (das
+Schreibtor der App, das sie an Home Assistant weitergibt), die Frist im Kopf X-Schreibtor-Verfall-S. Auch hier nur 127.0.0.1.
 Aufruf: python3 -B schatten_rest.py --selbsttest  (ohne Netz ausser 127.0.0.1; letzte Zeile 'SCHATTEN_REST_SELBSTTEST n ok / m FEHL')
 """
 import json
@@ -166,6 +168,12 @@ def ha_form(nachrichten, ent=None):
     return out, info
 
 
+def ueber_tor(umg=None):
+    """MELDEWEG_V1: meldet die App ohne MQTT-Broker, also durch das Schreibtor? Nur mit ES_SCHATTEN=1, ES_MELDET=1 und ES_MELDEWEG=tor."""
+    u = os.environ if umg is None else umg
+    return u.get('ES_SCHATTEN') == '1' and u.get('ES_MELDET') == '1' and u.get('ES_MELDEWEG') == 'tor'
+
+
 def tor_url(url):
     """-> HASS_URL ohne / am Ende, nur wenn er auf diesen Rechner zeigt (das Tor der App); sonst SchattenFehler."""
     from urllib.parse import urlsplit
@@ -182,7 +190,8 @@ def tor_url(url):
 
 def ablegen(nachrichten, url=None, zugang=None, ent=None, post=None):
     """HA-Form bilden und je Sensor POST /api/states/<eid> an das Tor. -> [(eid, HTTP-Status)]. Wirft SchattenFehler."""
-    url = tor_url(os.environ.get('HASS_URL', '') if url is None else url)
+    frei = ueber_tor()   # MELDEWEG_V1
+    url = tor_url(os.environ.get('ZUSTAND_URL' if frei else 'HASS_URL', '') if url is None else url)
     zugang = os.environ.get('HASS_TOKEN', '') if zugang is None else zugang
     koerper, info = ha_form(nachrichten, ent)
     if post is None:
@@ -192,7 +201,7 @@ def ablegen(nachrichten, url=None, zugang=None, ent=None, post=None):
     for eid, k in koerper:
         kopf = {'Authorization': 'Bearer ' + zugang, 'Content-Type': 'application/json'}
         if eid in info['verfall']:
-            kopf['X-Lesetor-Verfall-S'] = str(info['verfall'][eid])
+            kopf['X-Schreibtor-Verfall-S' if frei else 'X-Lesetor-Verfall-S'] = str(info['verfall'][eid])
         r = post(url + '/api/states/' + eid, data=json.dumps(k), timeout=10, headers=kopf)
         if r.status_code not in (200, 201):
             raise SchattenFehler('POST %s: HTTP %s' % (eid, r.status_code))
@@ -261,7 +270,7 @@ class Client(object):
     def __init__(self, *a, **k):
         self.nachrichten = []
         self.ergebnis = None
-        self.ziel = 'Lesetor ' + (os.environ.get('HASS_URL') or '?')
+        self.ziel = ('Schreibtor ' + (os.environ.get('ZUSTAND_URL') or '?')) if ueber_tor() else 'Lesetor ' + (os.environ.get('HASS_URL') or '?')   # MELDEWEG_V1
 
     def username_pw_set(self, *a, **k):
         return None
@@ -364,7 +373,7 @@ def selbsttest():
 
         def do_POST(self):
             got.append((self.path, self.headers.get('Authorization'), self.rfile.read(int(self.headers.get('Content-Length') or 0)),
-                        self.headers.get('X-Lesetor-Verfall-S')))
+                        self.headers.get('X-Lesetor-Verfall-S'), self.headers.get('X-Schreibtor-Verfall-S')))
             code = 500 if self.path.endswith('_kaputt') else 200
             self.send_response(code)
             self.send_header('Content-Type', 'application/json')
@@ -372,7 +381,7 @@ def selbsttest():
             self.wfile.write(b'{}')
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    alt = {x: os.environ.get(x) for x in ('HASS_URL', 'HASS_TOKEN', 'NO_PROXY', 'no_proxy')}
+    alt = {x: os.environ.get(x) for x in ('HASS_URL', 'HASS_TOKEN', 'NO_PROXY', 'no_proxy', 'ZUSTAND_URL', 'ES_SCHATTEN', 'ES_MELDET', 'ES_MELDEWEG')}
     try:
         os.environ.update(HASS_URL='http://127.0.0.1:%d' % srv.server_address[1], HASS_TOKEN='tor', NO_PROXY='127.0.0.1,localhost', no_proxy='127.0.0.1,localhost')
         cl = Client(CallbackAPIVersion.VERSION2)
@@ -398,8 +407,22 @@ def selbsttest():
             ck(wirft(ha_form, [('homeassistant/sensor/waermefelder/waermeplan_48h/config', json.dumps(dict(wf_cfg, expire_after='40')), True)] + wf[1:], ENT)
                is not None, 'Verfall: expire_after keine ganze Zahl -> wirft')
             ck(wirft(ablegen, wf, None, None, lambda r_: 'sensor.wf_kaputt') is not None and len(got) == 4, 'HTTP 500 vom Tor -> wirft')
+            # MELDEWEG_V1: ohne Broker an ZUSTAND_URL mit dem Kopf des Schreibtors; ohne ES_MELDEWEG=tor oder ohne ES_MELDET bleibt es beim Lesetor
+            tor_ = os.environ['HASS_URL']
+            os.environ.update(HASS_URL='http://127.0.0.1:9', ZUSTAND_URL=tor_, ES_SCHATTEN='1', ES_MELDET='1', ES_MELDEWEG='tor')
+            ablegen(wf)
+            ck(len(got) == 5 and got[4][0] == '/api/states/sensor.wf_test' and json.loads(got[4][2]) == k[0][1] and got[4][3] is None and got[4][4] == '2400'
+               and Client().ziel == 'Schreibtor ' + tor_, 'MELDEWEG: dieselbe Form an das Schreibtor, Frist im Kopf X-Schreibtor-Verfall-S')
+            os.environ['ZUSTAND_URL'] = 'http://192.0.2.13:8123'
+            ck(wirft(ablegen, wf) is not None and len(got) == 5, 'MELDEWEG: ZUSTAND_URL auf ein echtes HA -> wirft, nichts gesendet')
+            os.environ.pop('ZUSTAND_URL')
+            ck(wirft(ablegen, wf) is not None and len(got) == 5, 'MELDEWEG: ohne ZUSTAND_URL -> wirft, nie das Lesetor')
+            ck([ueber_tor(dict(ES_SCHATTEN='1', ES_MELDET='1', ES_MELDEWEG='tor', **{}) if x is None else x) for x in (None, {}, {'ES_MELDEWEG': 'tor'}, {'ES_MELDEWEG': 'tor', 'ES_SCHATTEN': '1'},
+                {'ES_SCHATTEN': '1', 'ES_MELDET': '1'}, {'ES_SCHATTEN': '1', 'ES_MELDET': '1', 'ES_MELDEWEG': 'mqtt'})] == [True] + [False] * 5, 'MELDEWEG: nur mit allen drei Angaben')
+            for x_ in ('ES_SCHATTEN', 'ES_MELDET', 'ES_MELDEWEG'):
+                os.environ.pop(x_)
             os.environ['HASS_URL'] = 'http://192.0.2.13:8123'
-            ck(wirft(Client().disconnect) is not None and len(got) == 4, 'HASS_URL auf ein echtes HA -> wirft vor jedem Netz (nichts gesendet)')
+            ck(wirft(Client().disconnect) is not None and len(got) == 5, 'HASS_URL auf ein echtes HA -> wirft vor jedem Netz (nichts gesendet)')
         finally:
             _an.ent = _ent
     finally:

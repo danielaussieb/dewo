@@ -65,13 +65,14 @@ import json
 import os
 import re
 import sys
+import time
 
 HIER = os.path.dirname(os.path.abspath(__file__))
 if HIER not in sys.path:
     sys.path.append(HIER)
 from basis import anlage as basis_anlage   # noqa: E402
 
-VERSION = 'GRUNDLAST_V12'   # STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
+VERSION = 'GRUNDLAST_V13'   # MELDEWEG_V1 (ohne MQTT-Broker durch das Schreibtor der App). V12 STROMHEIZUNG_PLAN_V1 (elektrische Heizungen im Plan stecken nicht in der Grundlast). AKKU_FEHLT_V1. V10 WP_SCHAETZ_V1. V9 AKKU_NETTO_V1. V8 ABZUG_JE_V1 (Paket 10): teile.abzug_je {Teil: W} je lesbarem Abzug, Rechnung gleich; V7 MELDEN_APP_V1 (e5512a): mit ES_SCHATTEN=1 und ES_MELDET=1 MQTT wie V5 und die Datei wie V6; V6 SCHATTEN_DATEI_V1 (e5312a): mit ES_SCHATTEN=1 kein MQTT, Ergebnis nach ~/grundlast/schatten.json; sonst wie V5
 SCHATTEN_FASSUNG = 'GRUNDLAST_SCHATTEN_V1'
 # DAEMMERUNG_V1 (V4): unter dieser Sonnenhoehe (Grad, Attribut elevation von sun.sun) gilt ein stiller Wechselrichter-Ausgang bei Sonne ueber dem
 # Horizont als 0 (Status DAEMMERUNG, nie OK). Gemessen 15.11.: still bis ~2,0 Grad (morgens, ~18 min nach Aufgang), abends ab ~0,9 Grad;
@@ -450,6 +451,78 @@ def melden_fehlt(umg=None):
     return ('MELDEN_APP_V1: ES_MELDET ohne %s in der Umgebung -- keine Vorgabe-Adresse, nichts gesendet' % ' und '.join(f)) if f else ''
 
 
+def ueber_tor(umg=None):
+    """MELDEWEG_V1 (V13): das Haus hat keinen MQTT-Broker -- die App setzt neben ES_MELDET=1 auch ES_MELDEWEG=tor."""
+    u = os.environ if umg is None else umg
+    return meldet(u) and u.get('ES_MELDEWEG') == 'tor'
+
+
+def tor_zustaende(r, letzter=None, jetzt=None):
+    """MELDEWEG_V1 (V13): -> [(Rolle, {'state', 'attributes'}, Frist in s oder None)] -- die Zustaende, die HA aus nachrichten(r) bildet. Eine Spitze laesst
+    den Zustand stehen, bis seine Frist um ist: letzter = {'w', 'um'} des letzten gemeldeten Werts. Ohne Zahl 'unknown', wie bei MQTT."""
+    t = time.time() if jetzt is None else jetzt
+    frist = CONFIG['expire_after']
+
+    def koerper(name, zustand, attr):
+        a = {'state_class': CONFIG['state_class']}
+        a.update(attr)
+        a.update(unit_of_measurement=CONFIG['unit_of_measurement'], device_class=CONFIG['device_class'], friendly_name='%s %s' % (CONFIG['device']['name'], name))
+        return {'state': zustand, 'attributes': a}
+    s = lambda w: str(w) if w is not None else 'unknown'
+    zst, f = s(r['w']), frist
+    if 'SPITZE' in (r.get('status') or ''):
+        rest = frist - (t - letzter['um']) if letzter else 0
+        zst, f = (s(letzter['w']), max(1, int(rest))) if 0 < rest <= frist else ('unavailable', None) if letzter else ('unknown', None)
+    out = [('haus.grundlast_kw', koerper(CONFIG['name'], zst, {k: r[k] for k in ('status', 'weg', 'teile', 'stand', 'version')}), f)]
+    for rolle, d, x in (('aus.hausverbrauch_bus', BUS, r.get('bus')), ('aus.wp_aufnahme', WPA, r.get('wp'))):
+        if isinstance(x, dict):
+            out.append((rolle, koerper(d['name'], s(x.get('w')), {'status': x.get('status'), 'quelle': x.get('quelle'), 'stand': r.get('stand'), 'version': r.get('version')}), frist))
+    return out
+
+
+def tor_senden(r, ordner=None, post=None):
+    """MELDEWEG_V1 (V13): die drei Sensoren durch das Schreibtor der App (ZUSTAND_URL, nur 127.0.0.1). -> rc 0, sonst 1 mit einer Zeile je Fehler."""
+    import schatten_rest
+    p = os.path.join(ordner or os.path.join(os.path.expanduser('~'), 'grundlast'), 'gemeldet.json')
+    try:
+        with open(p, encoding='ascii') as f:
+            letzter = json.load(f)
+        letzter = {'w': letzter['w'], 'um': float(letzter['um'])}
+    except Exception:   # noqa: BLE001 -- noch nie gemeldet
+        letzter = None
+    jetzt = time.time()
+    try:
+        url = schatten_rest.tor_url(os.environ.get('ZUSTAND_URL', ''))
+    except schatten_rest.SchattenFehler as x:
+        print('%s %s ABBRUCH: %s' % (VERSION, r['stand'], x))
+        return 1
+    if post is None:
+        import requests
+        post = requests.post
+    fehler = 0
+    for rolle, k, frist in tor_zustaende(r, letzter, jetzt):
+        kopf = {'Authorization': 'Bearer ' + os.environ.get('HASS_TOKEN', ''), 'Content-Type': 'application/json'}
+        if frist:
+            kopf['X-Schreibtor-Verfall-S'] = str(frist)
+        try:
+            a = post(url + '/api/states/' + basis_anlage.ent(rolle), data=json.dumps(k), timeout=10, headers=kopf)
+            if a.status_code not in (200, 201):
+                try:
+                    g = str(a.json().get('grund') or '')
+                except Exception:   # noqa: BLE001
+                    g = ''
+                raise RuntimeError('HTTP %s %s' % (a.status_code, g))
+            if rolle == 'haus.grundlast_kw' and 'SPITZE' not in str(r.get('status') or ''):
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p + '.neu', 'w', encoding='ascii') as f:
+                    json.dump({'w': r['w'], 'um': jetzt}, f)
+                os.replace(p + '.neu', p)
+        except Exception as x:   # noqa: BLE001 -- ein Sensor haelt die anderen nicht auf
+            fehler = 1
+            print('%s %s ABBRUCH: %s nicht gemeldet (%s: %s)' % (VERSION, r['stand'], rolle, type(x).__name__, str(x)[:160]))
+    return fehler
+
+
 def live_lesen():
     """-> (HA, Zustaende der gebrauchten Entities). Einzelabfragen (zustand: 404 -> None = tot)."""
     from basis import ha as basis_ha, zugang
@@ -714,8 +787,60 @@ def selbsttest():
                 os.environ.pop(k_, None)
             else:
                 os.environ[k_] = v_
+    # V13 MELDEWEG_V1: ohne MQTT-Broker dieselben drei Sensoren durch das Schreibtor
+    r13 = dict(r6, teile={'netz_w': 1}, weg='A', wp={'w': None, 'status': 'FEHLER: y', 'quelle': None}, bus={'w': 123, 'status': 'OK', 'quelle': 'A'})
+    z13 = tor_zustaende(r13, None, 1000.0)
+    m13 = dict((t, p) for t, p, _ in nachrichten(r13))
+    ck([x[0] for x in z13] == ['haus.grundlast_kw', 'aus.hausverbrauch_bus', 'aus.wp_aufnahme'] and [x[1]['state'] for x in z13] == [str(r6['w']), '123', 'unknown'] and [x[2] for x in z13] == [300] * 3,
+       'V13 drei Zustaende, ohne Zahl unknown, Frist wie expire_after %s' % z13)
+    ck(all(dict(json.loads(m13[t_]), state_class='measurement', unit_of_measurement='W', device_class='power', friendly_name=n_) == x[1]['attributes']
+           for x, t_, n_ in zip(z13, (T_ATTR, BUS['attr'], WPA['attr']), ('Grundlast Rechner', 'Grundlast Hausverbrauch Bus', 'Grundlast WP Aufnahme'))), 'V13 Attribute = MQTT-Nachricht + Einheit, Klassen, Name')
+    sp13 = dict(r13, status='SPITZE: x', w=0)
+    ck([(tor_zustaende(sp13, l_, 1000.0)[0][1]['state'], tor_zustaende(sp13, l_, 1000.0)[0][2]) for l_ in ({'w': 640, 'um': 900.0}, {'w': 640, 'um': 699.0}, {'w': None, 'um': 990.0}, {'w': 640, 'um': 1100.0}, None)]
+       == [('640', 200), ('unavailable', None), ('unknown', 290), ('unavailable', None), ('unknown', None)], 'V13 Spitze: der letzte Wert gilt den Rest seiner Frist, danach unavailable')
+    td13 = tempfile.mkdtemp(); env13 = {k: os.environ.get(k) for k in ('ES_SCHATTEN', 'ES_MELDET', 'ES_MELDEWEG', 'ZUSTAND_URL')}; post13 = []; ent13 = basis_anlage.ent
+
+    class A13(object):
+        def __init__(self, c):
+            self.status_code = c
+
+        def json(self):
+            return {'grund': 'die Entity gehoert nicht der App'}
+
+    def p13(code=lambda u: 200):
+        return lambda u, data=None, timeout=None, headers=None: (post13.append((u, json.loads(data), headers.get('X-Schreibtor-Verfall-S'))), A13(code(u)))[1]
+    alt13 = {k: g_[k] for k in ('live_lesen', 'statuslog', 'ergebnis', 'schatten_ablegen', 'tor_senden')}
+    try:
+        basis_anlage.ent = lambda k: 'sensor.' + k.replace('.', '_')
+        os.environ['ZUSTAND_URL'] = 'http://127.0.0.1:1/'
+        ck(tor_senden(r13, td13, p13()) == 0 and [x[0] for x in post13] == ['http://127.0.0.1:1/api/states/sensor.' + n_ for n_ in ('haus_grundlast_kw', 'aus_hausverbrauch_bus', 'aus_wp_aufnahme')]
+           and [x[2] for x in post13] == ['300'] * 3 and json.load(open(os.path.join(td13, 'gemeldet.json')))['w'] == r6['w'], 'V13 senden: drei POST, der letzte Wert gemerkt %s' % post13)
+        del post13[:]
+        ck(tor_senden(sp13, td13, p13()) == 0 and post13[0][1]['state'] == str(r6['w']) and json.load(open(os.path.join(td13, 'gemeldet.json')))['w'] == r6['w'], 'V13 senden: eine Spitze behaelt den Wert und merkt nichts')
+        del post13[:]
+        ck(tor_senden(r13, td13, p13(lambda u: 403 if 'bus' in u else 200)) == 1 and len(post13) == 3, 'V13 senden: ein abgelehnter Sensor -> rc 1, die anderen gehen')
+        del post13[:]
+        for u_ in ('http://192.0.2.13:8123', ''):
+            os.environ['ZUSTAND_URL'] = u_
+            ck(tor_senden(r13, td13, p13()) == 1 and not post13, 'V13 senden: ZUSTAND_URL %r ist nicht das Tor -> rc 1, nichts gesendet' % u_)
+        ruf13 = []
+        g_['live_lesen'] = lambda: (None, {}); g_['statuslog'] = lambda r: None; g_['ergebnis'] = lambda Z_: r6
+        g_['schatten_ablegen'] = lambda r: (ruf13.append('datei'), 0)[1]; g_['tor_senden'] = lambda r: (ruf13.append('tor'), 0)[1]
+        os.environ.update(ES_SCHATTEN='1', ES_MELDET='1', ES_MELDEWEG='tor')
+        ck(main(['--cron']) == 0 and ruf13 == ['datei', 'tor'], 'V13 --cron ohne Broker: Datei und Schreibtor, kein MQTT %s' % ruf13)
+        g_['tor_senden'] = lambda r: 1
+        ck(main(['--cron']) == 1, 'V13 --cron: Melden gescheitert -> rc 1')
+        os.environ.pop('ES_MELDET'); del ruf13[:]
+        ck(main(['--cron']) == 0 and ruf13 == ['datei'], 'V13 --cron: ES_MELDEWEG ohne ES_MELDET bleibt Schatten')
+    finally:
+        g_.update(alt13); basis_anlage.ent = ent13
+        for k_, v_ in env13.items():
+            if v_ is None:
+                os.environ.pop(k_, None)
+            else:
+                os.environ[k_] = v_
     import shutil
-    for d_ in (td, td3, td4, td6):   # V4: die Wegwerf-Ordner des Selbsttests gehen wieder weg
+    for d_ in (td, td3, td4, td6, td13):   # V4: die Wegwerf-Ordner des Selbsttests gehen wieder weg
         shutil.rmtree(d_, ignore_errors=True)
     print('SELBSTTEST %s %d ok / %d FEHL' % (VERSION, ok[0], ok[1]))
     return 0 if not ok[1] else 1
@@ -764,6 +889,8 @@ def main(a):
         rc_m = 0   # MELDEN_APP_V1
         if meldet():   # MELDEN_APP_V1: die App meldet -- die Datei wie V6 (Auskunft kern_grundlast der App) UND der MQTT-Weg wie V5
             rc_m = schatten_ablegen(r)   # MELDEN_APP_V1
+            if ueber_tor():   # MELDEWEG_V1: kein Broker im Haus
+                return tor_senden(r) or rc_m   # MELDEWEG_V1
             if melden_fehlt():   # MELDEN_APP_V1: kein Zugang in der Umgebung -- nie die Vorgabe-Adresse, nichts gesendet
                 print('%s %s ABBRUCH: %s' % (VERSION, r['stand'], melden_fehlt()))   # MELDEN_APP_V1
                 return 1   # MELDEN_APP_V1

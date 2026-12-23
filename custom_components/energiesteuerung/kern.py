@@ -1,5 +1,5 @@
 # -*- coding: ascii -*-
-"""kern.py -- KERN_HA_V28: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py) aus
+"""kern.py -- KERN_HA_V29: der Rechenkern der Einrichtung fuer die Integration energiesteuerung. ERZEUGT beim Bau (bau_kern.py) aus
 werkzeug/einrichtung.py -- nicht von Hand aendern; das Gate (integration_gate.py) vergleicht jede Funktion und Konstante am Syntaxbaum mit
 dem Original. Einzige gezaehlte Abweichung: abschluss() setzt das Wegwerf-ANLAGE_DIR in _UMG statt in os.environ (in Home Assistant wird die
 Prozess-Umgebung nie geschrieben), und _A() gibt die mitgelieferte Kopie basis/anlage.py (byte-gleich mit LXC 107), deren ordner() auf
@@ -8,7 +8,7 @@ import json, math, os, re, shutil, tempfile, threading
 
 from .basis import anlage as _anlage
 
-KERN_VERSION = 'KERN_HA_V28'
+KERN_VERSION = 'KERN_HA_V29'
 _UMG = {}
 _STANDARD = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'anlage')
 SPERRE = threading.Lock()
@@ -25,8 +25,9 @@ def _A():
     return _anlage
 
 
+KEIN_FUND = ('wp.komfort_hk_c', 'wp.komfort_ww_c', 'wp.eco_ww_c', 'wp.heizkurve_steigung')   # FUND_BEWEIST_V1 (23.12.2026, ein Gaskessel an BSB-LAN stand als Waermepumpe da): das kann jede Heizung einstellen, es zeigt keine Waermepumpe
 WERTE_ANGEBOT = ('wp.el_w',)   # WP_STROM_V1 (22.12.2026, Nachmessung an fremden Haeusern): freiwillig, aber ohne ihn zaehlt der Strom der Waermepumpe zum Haushalt, solange sie laeuft (2200 statt 700 W) -- die Einrichtung fragt, sobald es irgendeine Leistung zur Wahl gibt und keine sicher passt
-ANGABEN_ANNAHME = {('netz', 'bezug_ct_kwh'): 37, ('hausakku', 'kap_kwh'): 5}   # ANNAHME_V1 (22.12.2026, Pruefer: ohne "Wei\u00df ich nicht" kam man nicht weiter): damit rechnet die App, wenn der Mensch das Feld zweimal leer l\u00e4sst, und der Abschluss nennt es oben. 37 ct: Haushalte in Deutschland, BDEW Oktober 2026 (37,3); 5 kWh: eher klein, dann verplant die App zu wenig statt zu viel
+ANGABEN_ANNAHME = {('netz', 'bezug_ct_kwh'): 37, ('hausakku', 'kap_kwh'): 5, ('netz', 'jahresverbrauch_kwh'): 3500}   # VERBRAUCH_VORERST_V1 (23.12.2026, Gesamtpruefung P1-B25: ohne Zahl gab es gut vier Tage keinen Plan): 3500 kWh, ein uebliches Haus mit drei bis vier Personen; ab 100 Stunden Messung gilt das Gemessene (zeitreihe.py KALTSTART_ZR_V1). ANNAHME_V1 (22.12.2026, Pruefer: ohne "Wei\u00df ich nicht" kam man nicht weiter): damit rechnet die App, wenn der Mensch das Feld zweimal leer l\u00e4sst, und der Abschluss nennt es oben. 37 ct: Haushalte in Deutschland, BDEW Oktober 2026 (37,3); 5 kWh: eher klein, dann verplant die App zu wenig statt zu viel
 ZAHL_UEBLICH = {   # ZAHL_UEBLICH_V1 (23.12.2026, Pruefplan R3, 73 Haeuser: eine Null zu viel oder zu wenig ging ohne ein Wort durch): einmal gefragt wird unter und ueber (eigene
     # Einschaetzung, weit genug fuer jedes echte Haus), dazu, was ueblich ist
     ('hausakku', 'kap_kwh'): (2, 40, '5 bis 20 kWh'), ('hausakku', 'lade_kw'): (0.5, 40, '3 bis 10 kW'), ('hausakku', 'entlade_kw'): (0.5, 40, '3 bis 10 kW'),
@@ -114,7 +115,9 @@ NORM_HINWEIS = {'pv.w': 'Mehrere Wechselrichter? W\u00e4hle alle, die Einrichtun
                 'pv.prognose_heute_kwh': 'Keine Solar-Prognose in Home Assistant? Leer lassen \u2013 dann fragt die Einrichtung nach deinen Solarmodulen und die App rechnet sie selbst.',   # DACH_FRAGE_V1
                 'netz.w': 'Hast du daf\u00fcr zwei getrennte Werte (Bezug und Einspeisung), lass das Feld leer: Danach fragen wir nach beiden.'}
 AKKU_HALB = ('akku.lade_w', 'akku.entlade_w')   # AKKU_RICHTUNG_V1: beide aus einem Wert mit Vorzeichen
-VERSION = 'EINRICHTUNG_V33'   # V33 (Paket 45, 23.12.2026): PREIS_ZEITEN_V1 (Tag- und Nachtpreis, zeitvariables Netzentgelt), EINSPEISE_FRAGE_V1, AKKU_MEHRERE_V1, HAUS_PROBE_V1, LISTE_NORM_V1, WP_LEISTUNG_V1. V32 (Paket 44, 23.12.2026): eigene Seite mit Zurueck und Weiter (BLAETTERN_V1), je Seite ein Thema. V31 (Paket 43, 22.12.2026): VERBRAUCH_FRAGE_V1 (der Jahresverbrauch der Heizung auf einer eigenen Seite), PREIS_PROGNOSE_V1 (Ziel nur unter Konfigurieren), Folgesaetze zum Heizstrom ohne Zaehler (WP_SCHAETZ_V1). V30 (22.12.2026, Funde zweier Zweitpruefer): PROGNOSE_GANZ_V1 (fehlt ein Dach gerade, wird es gesagt und nichts vorgewaehlt), PROGNOSE_DASH_V1 (die Prognose des Energie-Dashboards mit ihren Werten), PREIS_OFFEN_V1 (Endpreis und Mehrwertsteuer nur, wo sie sicher sind), GERAET_NAME_V1 (Name und Kennung eines Geraets ohne Platz). V29 (22.12.2026): PROGNOSE_WAHL_V1 -- woher die Solar-Prognose kommt (App, evcc oder ein eigener Sensor, gepr\u00fcft), statt sechs Feldern. V28 (22.12.2026): HAUSBILD_V1 -- die Fragen zum Haus aus basis/hausbild.py statt des Baums, Bild zur Best\u00e4tigung, nur Gezeigtes im Entwurf, mehr Angaben (ANGABEN_MEHR f\u00fcr Fachleute nur unter Konfigurieren), angabe_weich; AKKU_EVCC_V1 -- Laden und Entladen aus der einen Akku-Leistung von evcc; BOERSE_APP_V1 -- den B\u00f6rsenpreis holt die App. V27 (SCHALT_TEILE_V1, 22.12.2026): wer was schaltet einzeln unter Konfigurieren. V26 (FREMD_NAMEN_V1, 21.12.2026): evcc vor Hersteller-Zaehler vor Name (_rang, GENAU), Unpassendes ist keine Alternative, ein Zusatzakku nimmt dem Hausakku nichts weg. V25 (21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): KONFIG_VOLL_V1 -- konfig_weg/konfig_abgleich (jede Frage hat einen Schritt unter Konfigurieren), KONFIG_ZIELE.   # V24 (Paket 34, Zusammenfuehrung) = V23 WW_WIRKT_V1 + V23 HEIZ_WAHL_V1. V23 WW (WW_WIRKT_V1, 21.12.2026, Nutzer 21.12. 14:47): Warmwasser von der Heizung mit Holzkessel und Puffer -- der Kessel laedt zuerst das Warmwasser (speicher = warmwasser,puffer); Angabe Mindesttemperatur min_c, max_c auch fuer Holz. V23 HEIZ (21.12.2026, Nutzer an der Test-VM): HEIZ_WAHL_V1 -- die Heizung als Mehrfachwahl im Dialog (heiz_wert/heiz_wahl/heiz_gefunden), steuerbare Erzeuger oben, keine Vorwahl ohne Antwort; Warmwasser ohne Vorwahl von 'ohne Speicher'. V22 (21.12.2026, Generalprobe 4a an echtem HA): HK_FRAGE_V1 -- die Heizkurve fragt Werte nur nach Ja auf ihre Frage (Vorgabe ja nur mit gefundener Kurve); ABSCHLUSS_KURZ_V1 -- Abschluss ohne Paketnamen, WP-Ziele nur mit WP. V21 (21.12.2026, Echtfall zweiter Standort): PREIS_WAHL_V1 -- jede Entity mit Preisreihe fuer heute (preis_quelle.kandidaten) oben im Preisfeld, gewaehlt still normierung reihe preis, geprueft an der normierten Reihe (Boersenpreis weich); WAERME_ZUERST_V1 -- Heizung und Warmwasser oben auf Stufe 1. V20 (GRIFFE_EINRICHTUNG_V1, 21.12.2026, nach Paket 29): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- wer stellt "ueber Home Assistant" (ha_profil) fuer hausakku und sg_ready (neue Frage adapter.sg_ready, Vorgabe eigen), je Griff Entity und Wert (griff_angebot/griff_frage/griff_befund), das Geraet am Ding des Platzes im Entwurf (griff_geraet); ohne ha_profil Entwurf gleich V19. V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
+AKKU_DOPPELT = ('\u201e%s\u201c enth\u00e4lt schon, was der Hausakku abgibt. Zusammen mit Laden und Entladen z\u00e4hlt er doppelt, und der Verbrauch deines Hauses stimmt nicht. '
+                'Nimm als PV-Leistung den Wert der Module (oft \u201ePV-Leistung\u201c oder \u201eDC\u201c)')
+VERSION = 'EINRICHTUNG_V34'   # V34 (Paket 46, 24.12.2026): griff_evcc erkennt evcc mitten im Namen; NETZLADEN_KANN_V1 (Laden aus dem Netz nur, wo der Stellweg es kann; ueber evcc seit EVCC_NETZLADEN_V1), Batteriespeicher am Hybrid-Wechselrichter, nie die eigenen Entities der App, SG_RELAIS_V1, EVCC_VORRANG_V1, WP_EVCC_V1. V33 (Paket 45, 23.12.2026): PREIS_ZEITEN_V1 (Tag- und Nachtpreis, zeitvariables Netzentgelt), EINSPEISE_FRAGE_V1, AKKU_MEHRERE_V1, HAUS_PROBE_V1, LISTE_NORM_V1, WP_LEISTUNG_V1. V32 (Paket 44, 23.12.2026): eigene Seite mit Zurueck und Weiter (BLAETTERN_V1), je Seite ein Thema. V31 (Paket 43, 22.12.2026): VERBRAUCH_FRAGE_V1 (der Jahresverbrauch der Heizung auf einer eigenen Seite), PREIS_PROGNOSE_V1 (Ziel nur unter Konfigurieren), Folgesaetze zum Heizstrom ohne Zaehler (WP_SCHAETZ_V1). V30 (22.12.2026, Funde zweier Zweitpruefer): PROGNOSE_GANZ_V1 (fehlt ein Dach gerade, wird es gesagt und nichts vorgewaehlt), PROGNOSE_DASH_V1 (die Prognose des Energie-Dashboards mit ihren Werten), PREIS_OFFEN_V1 (Endpreis und Mehrwertsteuer nur, wo sie sicher sind), GERAET_NAME_V1 (Name und Kennung eines Geraets ohne Platz). V29 (22.12.2026): PROGNOSE_WAHL_V1 -- woher die Solar-Prognose kommt (App, evcc oder ein eigener Sensor, gepr\u00fcft), statt sechs Feldern. V28 (22.12.2026): HAUSBILD_V1 -- die Fragen zum Haus aus basis/hausbild.py statt des Baums, Bild zur Best\u00e4tigung, nur Gezeigtes im Entwurf, mehr Angaben (ANGABEN_MEHR f\u00fcr Fachleute nur unter Konfigurieren), angabe_weich; AKKU_EVCC_V1 -- Laden und Entladen aus der einen Akku-Leistung von evcc; BOERSE_APP_V1 -- den B\u00f6rsenpreis holt die App. V27 (SCHALT_TEILE_V1, 22.12.2026): wer was schaltet einzeln unter Konfigurieren. V26 (FREMD_NAMEN_V1, 21.12.2026): evcc vor Hersteller-Zaehler vor Name (_rang, GENAU), Unpassendes ist keine Alternative, ein Zusatzakku nimmt dem Hausakku nichts weg. V25 (21.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren): KONFIG_VOLL_V1 -- konfig_weg/konfig_abgleich (jede Frage hat einen Schritt unter Konfigurieren), KONFIG_ZIELE.   # V24 (Paket 34, Zusammenfuehrung) = V23 WW_WIRKT_V1 + V23 HEIZ_WAHL_V1. V23 WW (WW_WIRKT_V1, 21.12.2026, Nutzer 21.12. 14:47): Warmwasser von der Heizung mit Holzkessel und Puffer -- der Kessel laedt zuerst das Warmwasser (speicher = warmwasser,puffer); Angabe Mindesttemperatur min_c, max_c auch fuer Holz. V23 HEIZ (21.12.2026, Nutzer an der Test-VM): HEIZ_WAHL_V1 -- die Heizung als Mehrfachwahl im Dialog (heiz_wert/heiz_wahl/heiz_gefunden), steuerbare Erzeuger oben, keine Vorwahl ohne Antwort; Warmwasser ohne Vorwahl von 'ohne Speicher'. V22 (21.12.2026, Generalprobe 4a an echtem HA): HK_FRAGE_V1 -- die Heizkurve fragt Werte nur nach Ja auf ihre Frage (Vorgabe ja nur mit gefundener Kurve); ABSCHLUSS_KURZ_V1 -- Abschluss ohne Paketnamen, WP-Ziele nur mit WP. V21 (21.12.2026, Echtfall zweiter Standort): PREIS_WAHL_V1 -- jede Entity mit Preisreihe fuer heute (preis_quelle.kandidaten) oben im Preisfeld, gewaehlt still normierung reihe preis, geprueft an der normierten Reihe (Boersenpreis weich); WAERME_ZUERST_V1 -- Heizung und Warmwasser oben auf Stufe 1. V20 (GRIFFE_EINRICHTUNG_V1, 21.12.2026, nach Paket 29): Hausakku und Waermepumpe ueber die Entities ihrer Integration -- wer stellt "ueber Home Assistant" (ha_profil) fuer hausakku und sg_ready (neue Frage adapter.sg_ready, Vorgabe eigen), je Griff Entity und Wert (griff_angebot/griff_frage/griff_befund), das Geraet am Ding des Platzes im Entwurf (griff_geraet); ohne ha_profil Entwurf gleich V19. V19 (Zusammenfuehrung): V16 PLAUSIBEL/NUR_PFLICHT/TEIL (bau/pflicht) + V18 NORM_EINRICHTUNG; NORM_WAHL_V1 Netz als Paar, PV als Summe in der Einrichtung; V18 (NORM_EINRICHTUNG_V1, 20.12.2026, doku BAU_2026-12-70): eine gewaehlte Entity mit umrechenbarer Einheit (kW fuer eine W-Rolle, Wh fuer kWh) wird nicht abgelehnt -- entwurf_bauen(zustaende=Z) traegt still eine normierung ein und die Rolle zeigt auf die Norm-Entity (normierung_bilden). V17 (WP_WW_V1, 20.12.2026): WP mit Puffer, die auch das Warmwasser macht, wird geplant (speicher = warmwasser,puffer), Angabe Solltemperatur. V16 (WW_SPEICHER_V1, 20.12.2026, Nutzer 20.12. 14:14-14:17): Heizstab im Puffer und Solar ins Warmwasser (nur oder zuerst) werden geplant -- baum_kennwerte setzt speicher, baum_luecken nur noch, was der Plan nicht kann; Angaben am Warmwasser (Liter, Personen, Solar-Hoechsttemperatur) nur, wenn ein Erzeuger es im Plan heizt. V15 (BAUM_V2, 20.12.2026): Stufe 1 fragt Heizung und Warmwasser als Wahl (Nutzer 20.12. 08:35, Pruefung ueber 25 Anlagentypen), Kinder unter mehreren Antworten (eltern_ok), Kennwert speicher=haus aus den Antworten (baum_kennwerte), Luecken im Klartext (baum_luecken), alte Antworten (antworten_neu), WP-Ziele nur mit WP (nur_mit). V14 (Q1, 11.12.2026, STELLEN_FRAGE_V1): ein Stellweg je Geraet fuer eine beliebige Entity (stellbar, stellen_normal, stellweg_bauen, entwurf_bauen stellen=, Abschluss); Referenzstandort: Entwurf gleich V13. V13 (S4 Teil A, 24.11.2026): Netzladen als eigene Frage, Frage nach dem zweiten Schreiber, nicht scharf im Entwurf und im Abschluss (Kopf); V12 (EW10 Teil a, 22.11.2026): wer stellt je Stellweg (steller, steller_angebot, STELLER_TEXT), evcc erkennen (evcc_erkannt, EVCC_HINWEIS), Angaben = die Kennwerte, die die Einrichtung fragt (ANGABEN, angaben), ohne_vorlage im Entwurf, abschluss_text; Referenzstandort: Entwurf gleich V11. V11 (Tag 11 T1, Katalog V19): Stellweg ohne Rolle (hausakku) -- Frage adapter.<name> mit Vorbelegung offen (kein Kandidat sagt etwas), sein Baustein haengt am Platz des Stellwegs und an der Antwort; er ist keine Faehigkeit des Baums. V10 (Nacht 10 N1, Texte fuer Laien): anzeige(), hinweis(), klartext() -- was die Oberflaeche zeigt, ohne Kennungen und Programmgruende; Rechnung und Entwurf gleich V9
 ANGABEN_PFLICHT = (('netz', 'bezug_ct_kwh'), ('netz', 'einspeisung_ct_kwh'), ('netz', 'jahresverbrauch_kwh'), ('heizstab', 'p_kw'), ('hausakku', 'kap_kwh'), ('puffer', 'zapf_kwh_tag'),
                    ('puffer', 'volumen_l'), ('haus', 'heizwaerme_kwh_jahr'), ('haus', 'vorlauf_frost_c'), ('hausakku', 'lade_kw'))   # HAUSBILD_V1: die drei bewegen den Plan am meisten
 ANGABEN_HART = (('netz', 'bezug_ct_kwh'), ('hausakku', 'kap_kwh'))   # NUR_PFLICHT_V1: leer geht nicht (den Preis kennt jeder von der Rechnung, die Groesse des Akkus steht im Datenblatt; ohne sie gibt es keinen Plan); die Verbrauchsangabe darf nach einem zweiten Weiter leer bleiben
@@ -269,7 +272,7 @@ ANNAHME_VOR = 'annahme.'   # ANNAHME_MERKEN_V1: Antwort annahme.<platz>.<kennwer
 ANNAHME_WERTE = tuple(sorted(ANGABEN_ANNAHME)) + (('hausakku', 'lade_kw'), ('hausakku', 'entlade_kw'), ('puffer', 'volumen_l'), ('puffer', 'zapf_kwh_tag'), ('heizstab', 'p_kw'))   # was die Einrichtung ohne Angabe einsetzt
 HEIZ_EINHEITEN = (('wp', ('wp_strom_kwh',)), ('holz', ('hartholz_rm', 'weichholz_rm')), ('pellet', ('pellets_kg',)), ('gas', ('gas_kwh', 'gas_m3', 'oel_l', 'fluessiggas_l')), ('fern', ('fernwaerme_kwh',)))   # verbrauch_lage: Heizung -> Einheiten ihrer Rechnung (basis.heizverbrauch)
 STELLWEG_KURZ = {'hausakku': 'Hausakku', 'ladeziel': 'Ladeziel des Hausakkus', 'd2': 'Zusatzakku', 'auto': 'Wallbox', 'sg_ready': 'W\u00e4rmepumpe', 'heizkurve': 'Heizkurve', 'heizkurve_ng': 'Heizkurve im Nebengeb\u00e4ude',
-                 'evcc_rahmen': 'Vorgaben an evcc'}   # ABSCHLUSS_KNAPP_V1: so heisst ein Stellweg im Abschluss des Dialogs
+                 'evcc_rahmen': 'Rahmen f\u00fcrs Autoladen'}   # ABSCHLUSS_KNAPP_V1: so heisst ein Stellweg im Abschluss des Dialogs
 EIGEN_BRAUCHT = {'hausakku': 'regler.gen24_soc_min_ziel', 'd2': 'regler.d2_reserve_pct'}   # EIGEN_HIER_V1 (22.12.2026, Klickprobe Haus 1): der eigene Weg dieser Stellwege haengt am Programm des ersten Standorts; ohne dessen Helfer in Home Assistant stellt er nichts -- dann steht er nicht zur Wahl
 EIGEN_TEXT = {'hausakku': 'Die App, direkt am Wechselrichter'}
 HINWEIS_OFFEN = 'kein Vorschlag passt sicher \u2013 bitte w\u00e4hlen'
@@ -353,6 +356,19 @@ GRIFFE_EINRICHTUNG = True   # GRIFFE_EINRICHTUNG_V1 (EINRICHTUNG_V20, 21.12.2026
 GRIFF_VORLAGE = {'hausakku': 'hausakku_ha', 'sg_ready': 'waermepumpe_integration'}   # GRIFFE_EINRICHTUNG_V1: Stellweg (adapter) -> Vorlage des Katalogs (schalten art akku bzw. wp)
 GRIFF_PLATZ = {'hausakku': 'hausakku', 'sg_ready': 'waermepumpe'}
 GRIFF_STELLER_TEXT = {'hausakku': 'Die App, \u00fcber die Einstellungen des Akkus in Home Assistant', 'sg_ready': 'Die App, \u00fcber die Integration der W\u00e4rmepumpe in Home Assistant'}
+WP_RELAIS_ID = 'frage.wp_relais'   # SG_RELAIS_V1 (23.12.2026, Gesamtpruefung P1-B28: der erste Punkt von GRIFF_WP_FRAGE ergab eine Waermepumpe, fuer die die App keinen Antrieb hat -- sie liess sich nie einschalten): das Relais am SG-Ready-Eingang ist ein Griff "anheben" wie jeder andere, Steller ha_profil. 'ja' = so gewaehlt (die Seite fragt nach Relais statt nach Einstellungen und zeigt es beim naechsten Mal wieder so)
+EVCC_VORRANG = 'evcc_vorrang'   # EVCC_VORRANG_V1 (23.12.2026, Gesamtpruefung P1-B29: evcc den Vorrang von Hausakku und Waermepumpe zu sagen, war gebaut und geprueft, aber keine Seite bot es an): eine Antwort mehr auf "Wer steuert die Wallbox?", keine neue Frage. Der Steller bleibt evcc; was der Mensch gewaehlt hat, steht in EVCC_VORRANG_ID
+EVCC_VORRANG_ID = 'frage.evcc_vorrang'
+RAHMEN_SW = 'evcc_rahmen'
+EVCC_VORRANG_TEXT = 'evcc, und die App sagt ihm, wann %s'
+EVCC_VORRANG_WER = {('hausakku', 'waermepumpe'): 'Hausakku und W\u00e4rmepumpe Vorrang haben', ('hausakku',): 'der Hausakku Vorrang hat', ('waermepumpe',): 'die W\u00e4rmepumpe Vorrang hat'}
+EVCC_ALLEIN_TEXT = 'evcc allein (ein Programm, das E-Autos l\u00e4dt)'
+WP_EVCC_TEXT = '\u00dcber evcc (dort ist sie als W\u00e4rmepumpe eingerichtet)'   # WP_EVCC_V1 (P1-B29): evcc kann sie nur freigeben, nicht sperren -- angeboten nur, wo sie Netzstrom nehmen darf (Katalog allein.evcc)
+WP_OHNE_KONTAKT = ('ha_profil', 'evcc', 'niemand')   # WP_EVCC_V1: so schaltet die App die Waermepumpe ohne eigenen Kontakt -- er wird weder gefragt noch eingetragen
+RELAIS_DOM = ('switch', 'input_boolean')
+RELAIS_FELDER = (('anheben', 'Relais am SG-Ready-Eingang'), ('sperren', 'Zweites Relais, das sie sperrt'))   # SG_RELAIS_V1: der Eingang kann nur anheben, zum Sperren braucht es das zweite
+RELAIS_TEXT = 'Die App, \u00fcber ein Relais am SG-Ready-Eingang'
+RELAIS_WORT = 'relais|relay|kontakt|contact|shelly|sonoff|schaltaktor'
 GRIFF_WP_FRAGE = ('Wie schaltet die App die W\u00e4rmepumpe? \u2013 Im Zweifel \u201eGar nicht\u201c, das l\u00e4sst sich sp\u00e4ter \u00e4ndern.', ['eigen', 'ha_profil', 'niemand'], ['\u00dcber den SG-Ready-Eingang (ein Relais schaltet ihn)', '\u00dcber ihre Integration in Home Assistant (zum Beispiel Soll-Temperatur anheben)', 'Gar nicht, nur planen und anzeigen'])   # FEHLT_HIER_V1: niemand
 GRIFF_FELDER = {   # GRIFFE_EINRICHTUNG_V1: je Stellweg die Felder (Griff, Platz in der Liste, Text, Domains, Pflicht) -- Pflicht 'sperren' haengt am Ziel (griff_pflicht)
     'hausakku': (('halten', 0, 'Entladen stoppen', ('number', 'input_number', 'select', 'input_select', 'switch', 'input_boolean'), False),
@@ -383,11 +399,17 @@ GRIFF_WORTE = {   # GRIFFE_EINRICHTUNG_V1: Woerter fuer die Reihenfolge der Vors
     ('sperren', 0): ('soll|target|temperatur|temperature|sperr|block|eco|absenk|aus|off', 'wp|waermepumpe|w\u00e4rmepumpe|heatpump|heat_pump'),
     ('leistung', 0): ('leistung|power|limit|begrenz|aufnahme|consumption|demand|capacity|ueberschuss|\u00fcberschuss|surplus', 'wp|waermepumpe|w\u00e4rmepumpe|heatpump|heat_pump|verdichter|compressor|kompressor')}
 GRIFF_AKKU_DA = 'entlad|discharg|charg|lade|laden|akku|accu|batter|speicher|storage|zwang|forced|netz|grid|(?<![a-z])ems(?![a-z])|work.?mode|betriebsart|arbeitsmodus'   # GRIFF_HIER_V1 (22.12.2026, Klickprobe Haus 3): mindestens eine Einstellung mit so einem Namen, sonst ist der Weg ueber Home Assistant eine leere Seite
+GRIFF_AKKU_WORT = r'akku|accu|batter|speicher|storage|entlad|discharg|(?<![a-z])ems(?![a-z])|zwang|forced'   # GRIFF_FREMD_V1 (23.12.2026, Gesamtpruefung P5-B8): das nennt einen Akku; Laden, Netz und Betriebsart gibt es auch anderswo
+GRIFF_AKKU_NIE = (r'\be.?auto\b|elektroauto|\bcar\b|\bev\b|\bevse|wallbox|ladepunkt|lades(ae|\u00e4)ule|ladestation|loadpoint|fahrzeug|vehicle|w(\u00e4|ae|a)rmepumpe|heat.?pump|smart.?grid|sg.?ready|warmwasser|'
+                  r'hot.?water|\bdhw\b|boiler|pufferspeicher|heizung|heizk|heating|heater|thermostat|\block\b|schloss|\bled\b|\blicht|\blight\b|\blamp|freezer|gefrier|fridge|refriger|k\u00fchlschrank|kuehlschrank|'
+                  r'washing|waschmasch|trockner|dryer|dishwash|geschirr')   # GRIFF_FREMD_V1: steht das an einem anderen Geraet, ist es nie der Akku
+GRIFF_STROM_PLATZ = ('auto', 'hausakku', 'zusatzakku', 'pv', 'netz')   # GRIFF_VERGEBEN_V1
+GRIFF_TEIL = {'waermepumpe': 'W\u00e4rmepumpe', 'haus': 'Heizung', 'netz': 'Stromnetz'}   # GRIFF_VERGEBEN_V1: Namen, die TEIL_NAMEN nicht hat
 NICHTS_SCHALTET = 'Die App schaltet hier nichts: Sie misst, rechnet und zeigt dir ihren Plan. Soll sie sp\u00e4ter etwas steuern, stell es unter \u201eWer schaltet was\u201c ein.'   # NICHTS_SCHALTET_V1 (22.12.2026, Klickprobe Haus 3): ehrlich, bevor jemand auf ein Schalten wartet
 GRIFF_GEGEN = {'hausakku': 'auto|car|ev_|wallbox|evcc|ladepunkt|loadpoint|fahrzeug|vehicle', 'sg_ready': r'pool|sauna|\bauto\b(?! ?(mode|modus|heat|cool|betrieb))|e.?auto\b|elektroauto|\bcar\b|fahrzeug|vehicle|wallbox|bwwp|brauchwasser'}   # Zweitpruefer 22.12.2026: "car" traf ViCare und Carrier
 GRIFF_EVCC_INT = ('evcc', 'evcc_intg')   # GRIFF_EVCC_V1
 GRIFF_EVCC_RAHMEN = 'priority_?soc|residual_?power'   # GRIFF_EVCC_V1: die Felder, die der Rahmen selbst stellt
-GRIFF_HART = ('fehlt', 'domain', 'option', 'bereich_hart', 'kein_griff', 'pflicht', 'einheit', 'angabe', 'gleich', 'evcc')   # GRIFFE_EINRICHTUNG_V1: so geht der Griff nie
+GRIFF_HART = ('fehlt', 'domain', 'option', 'bereich_hart', 'kein_griff', 'pflicht', 'einheit', 'angabe', 'gleich', 'evcc', 'vergeben')   # GRIFFE_EINRICHTUNG_V1: so geht der Griff nie
 GRIFF_WEICH = ('kein_wert', 'plus_gross', 'plus_einheit', 'doppelt', 'senkt_nur', 'grenze')   # GRIFF_SPERRT_V1, GRIFF_GRENZE_V1
 GRIFF_TEMP = ('\u00b0C', '\u00b0F', 'K', None)   # plus an einer Zahl in diesen Einheiten ist eine Temperatur (ohne Einheit: kein Hinweis)   # einmal zeigen, ein zweites Weiter mit derselben Wahl nimmt es
 GRIFF_ZUSATZ_DOM = ('number', 'input_number', 'select', 'input_select', 'switch', 'input_boolean', 'button', 'input_button')   # GRIFF_REZEPT_V1: weitere Setzungen eines Griffs
@@ -757,7 +779,8 @@ def akku_formen(S):
 def annahme_text(p, n):
     """ANNAHME_V1, rein: womit die App rechnet, wenn der Mensch diese Zahl nicht kennt ('' ohne Annahme)."""
     w = ANGABEN_ANNAHME.get((p, n))
-    return '' if w is None else 'wei\u00dft du es nicht, lass das Feld leer: Dann rechnet die App vorerst mit %s %s' % (_zahl_text(w), 'Cent' if n.endswith('_ct_kwh') else 'kWh')
+    return '' if w is None else 'wei\u00dft du es nicht, lass das Feld leer: Dann rechnet die App vorerst mit %s %s%s' % (
+        _zahl_text(w), 'Cent' if n.endswith('_ct_kwh') else 'kWh', ' und nach ein paar Tagen mit deinem gemessenen Verbrauch' if n == 'jahresverbrauch_kwh' else '')
 
 
 def hausbild():
@@ -1383,6 +1406,24 @@ def ohne_eigene(Z, G=None):
     return {x: z for x, z in (Z or {}).items() if x == EIGENER_PREIS or not (isinstance(x, str) and x.split('.', 1)[-1].startswith('energiesteuerung_') or (E.get(x) or {}).get('integration') == 'energiesteuerung')}
 
 
+def akku_doppelt(KAT, Z, V, G, wahl, form=None):
+    """AKKU_DOPPELT_V1 (23.12.2026, Zweitpruefer 22.12.), rein: die PV-Leistung ist der Ausgang eines Hybrid-Wechselrichters (ausgang_mit_akku), und Laden oder Entladen kommt noch
+    einmal eigens dazu (gewaehlt oder aus evcc): im Verbrauch des Hauses zaehlt der Akku dann doppelt -> Entity der PV-Leistung oder None. form: normierung der Wahl pv.w."""
+    w = wahl or {}
+    if not w.get('akku.soc') or not (any(w.get(k) for k in AKKU_HALB) or akku_evcc(KAT, Z, w)):
+        return None
+    return akku_im_ausgang(Z, V, G, w, form)
+
+
+def akku_im_ausgang(Z, V, G, wahl, form=None):
+    """AKKU_DOPPELT_V1, rein: die Entity der PV-Leistung, wenn sie sicher der Ausgang eines Hybrid-Wechselrichters ist, sonst None. Nennt ihr Name die PV selbst ("PV active power"), sind es
+    wohl die Module -- dann sagt hier niemand etwas; "PV AC power" bleibt der Ausgang."""
+    w = wahl or {}
+    A = ausgang_mit_akku(V, G, w.get('akku.soc'))
+    n = lambda x: str((((Z or {}).get(x) or {}).get('attributes') or {}).get('friendly_name') or str(x).split('.', 1)[-1].replace('_', ' ')).lower()
+    return next((x for x in richtung_quellen(w.get('pv.w'), form) if x in A and (not re.search(r'(?<![a-z])(pv|solar|photovoltaik)(?![a-z])', n(x)) or re.search(r'(?<![a-z])(ac|ausgang|output)(?![a-z])', n(x)))), None)
+
+
 def akku_teilen(KAT, S, Z, wahl):
     """AKKU_EVCC_V1: hat der Hausakku im Entwurf S weder Lade- noch Entladeleistung, nennt evcc sie aber als einen Wert mit Vorzeichen, bekommt er beide: Plus ist Entladen,
     Minus ist Laden (basis.norm, nur). Ohne sie z\u00e4hlt der Plan den Akku zum Verbrauch des Hauses. Was der Mensch ausdr\u00fccklich verneint hat, bleibt leer. Rein."""
@@ -1790,7 +1831,7 @@ def stellweg_aus(KAT, antworten):
         for a_, fid_, _kn, _t in HK_FRAGEN:
             if a_ in AD and (antworten or {}).get(fid_) == 'nein':   # ohne Antwort (alte Antworten, CLI-Raten) bleibt die Kurve wie bis V21
                 aus |= {k for k, e in KAT['eintraege'].items() if e.get('adapter') == a_}
-    if GRIFFE_EINRICHTUNG and (antworten or {}).get('adapter.sg_ready') in ('ha_profil', 'niemand') and 'sg_ready' in griff_wege(KAT):   # GRIFFE_EINRICHTUNG_V1: die WP ueber ihre Integration -- der Kontakt ist aus (Werte-Seiten und Entwurf)
+    if GRIFFE_EINRICHTUNG and (antworten or {}).get('adapter.sg_ready') in WP_OHNE_KONTAKT and 'sg_ready' in griff_wege(KAT):   # GRIFFE_EINRICHTUNG_V1: die WP ueber ihre Integration -- der Kontakt ist aus (Werte-Seiten und Entwurf)
         aus |= kontakt_rollen(KAT)
     return aus
 
@@ -1848,7 +1889,7 @@ def steller_fragbar(KAT, a):
     """HEUTE_BLEIBT_V1 (22.12.2026): alle Werte, die die Frage adapter.<a> nach dem Katalog haben kann -- [] = die Einrichtung stellt diese Frage nie. Rein."""
     x = (KAT.get('adapter') or {}).get(a)
     if a == 'sg_ready':
-        return list(GRIFF_WP_FRAGE[1]) if a in griff_wege(KAT) else []
+        return list(GRIFF_WP_FRAGE[1]) + (['evcc'] if wp_evcc_weg(KAT) else []) if a in griff_wege(KAT) else []
     return steller_werte(KAT, a)[0] if isinstance(x, dict) and x.get('baustein') is not None else []
 
 
@@ -1973,7 +2014,7 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
     pl_baum = set(pl_baum) - set(weg_)
     faehig = set(faehig) | faehig_fragen(antworten, pl_baum)   # V13 NETZLADEN_FRAGE_V1
     sw_aus = stellweg_aus(KAT, antworten)   # V6
-    if GRIFFE_EINRICHTUNG and antworten.get('adapter.sg_ready') in ('ha_profil', 'niemand') and 'sg_ready' in griff_wege(KAT):   # GRIFFE_EINRICHTUNG_V1: ueber die Integration -- der Kontakt entfaellt
+    if GRIFFE_EINRICHTUNG and antworten.get('adapter.sg_ready') in WP_OHNE_KONTAKT and 'sg_ready' in griff_wege(KAT):   # GRIFFE_EINRICHTUNG_V1: ueber die Integration -- der Kontakt entfaellt
         sw_aus = set(sw_aus) | kontakt_rollen(KAT)
     kw_baum = baum_kennwerte(antworten, pl_baum)   # BAUM_V2
     sb = set(schaltbar)
@@ -2048,6 +2089,10 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
     SW.update(SWD)   # V14
     if GRIFFE_EINRICHTUNG and antworten.get('adapter.sg_ready') == 'ha_profil' and 'sg_ready' in griff_wege(KAT) and GRIFF_PLATZ['sg_ready'] in da:   # GRIFFE_EINRICHTUNG_V1
         SW['sg_ready'] = 'ha_profil'
+    if antworten.get('adapter.sg_ready') == 'evcc' and wp_evcc_weg(KAT) is not None and GRIFF_PLATZ['sg_ready'] in da:   # WP_EVCC_V1
+        SW['sg_ready'] = 'evcc'
+    if antworten.get(EVCC_VORRANG_ID) == 'ja' and antworten.get('adapter.auto') == 'evcc' and evcc_vorrang_wer(KAT, da, 'sg_ready' in SW or antworten.get('adapter.sg_ready') == 'eigen'):   # EVCC_VORRANG_V1
+        SW[RAHMEN_SW] = 'eigen'
     for a_, G_ in sorted((griffe or {}).items()) if GRIFFE_EINRICHTUNG else ():   # GRIFFE_EINRICHTUNG_V1: das Geraet am Ding seines Platzes (nur mit Steller ha_profil)
         d_ = next((d for d in D if d['platz'] == GRIFF_PLATZ.get(a_)), None)
         if d_ is not None and a_ in griff_wege(KAT) and SW.get(a_) == 'ha_profil' and isinstance(G_, dict):
@@ -2076,7 +2121,17 @@ def entwurf_bauen(KAT, antworten, ziele, wahl, umkehren=(), verbraucher=(), scha
         if ng_:
             S['nur_gezeigt'] = json.loads(json.dumps(ng_))
     aw_ = {k_: w_ for k_, w_ in sorted((antworten or {}).items()) if isinstance(w_, str) and (k_.startswith(HB_VOR) or (k_.startswith('frage.') and k_ != HEIZ_WAHL_ID) if hb_da(antworten) else k_ in _g or k_.startswith('frage.'))}   # ANTWORTEN_V1: was der Mensch gesagt hat, steht am Standort
+    if SW.get('sg_ready') != 'ha_profil':
+        aw_.pop(WP_RELAIS_ID, None)   # SG_RELAIS_V1: ohne Waermepumpe im Entwurf schaltet auch kein Relais
+    if antworten.get('adapter.auto') != 'evcc' or not evcc_vorrang_wer(KAT, da):   # EVCC_VORRANG_V1: ohne Wallbox an evcc keine Antwort dazu
+        aw_.pop(EVCC_VORRANG_ID, None)
     aw_.update({'weg.' + p_: ','.join(sorted(k_ for k_ in set(fehlt or ()) if (K.get(k_) or {}).get('platz') == K[weg_[p_]]['platz'] and isinstance(K[k_].get('fehlt'), dict) and K[k_]['fehlt'].get('ohne_platz') and not (wahl or {}).get(k_))) for p_ in weg_})   # welcher Teil wegfiel und an welchem Wert es lag: Neu konfigurieren zeigt es wieder an
+    sonst_ = {k_ for k_ in set(fehlt or ()) if (K.get(k_) or {}).get('platz') in weg_ and not (wahl or {}).get(k_)} - {x_ for p_ in weg_ for x_ in aw_['weg.' + p_].split(',')}
+    if sonst_:   # WEG_SONST_V1 (23.12.2026, Gesamtpruefung: beim zweiten Mal hing man am Fuehler des Boilers): fiel ein Teil nur mit einem anderen weg, bleibt auch gemerkt, was es an ihm nicht gibt
+        aw_['weg.sonst'] = ','.join(sorted(sonst_))
+    for k_, w_ in sorted((wahl or {}).items()):   # und was der Mensch an so einem Teil doch gewaehlt hat (Fuehler am Puffer): beim naechsten Mal steht es wieder da
+        if w_ and (K.get(k_) or {}).get('gruppe') == 'rolle' and K[k_].get('platz') in weg_ and not K[k_].get('adapter') and '.es_norm_' not in str(w_):
+            aw_['weg.wert.' + k_] = ','.join(w_) if isinstance(w_, (list, tuple)) else str(w_)
     if ANTWORTEN and aw_:
         S['antworten'] = aw_
     fh_ = fehlt_liste(KAT, D, set(fehlt or ()) | set(sw_aus))   # FEHLT_HIER_V1
@@ -2218,7 +2273,7 @@ def einrichten(Z, G=None, antworten=None, _raten=False):
     HE = heute_wahl(Z, KAT['eintraege'])   # HEUTE_BLEIBT_V1
     mit_baum = {p: n or int(any(KAT['eintraege'][k].get('platz') == p for k in HE)) for p, n in mit.items()}   # V5: der Baum fragt mit allen Plaetzen; was heute eingerichtet ist, zaehlt auch mit fremdem Namen
     # JA_BELEGT_V1 (21.12.2026, fremde Haeuser: "Ja, Wallbox" und "Ja, Akku" vorgewaehlt, wo es keine gibt): gefunden ist, was auch als Wert vorbelegt wuerde
-    voll = {p: sum(1 for k in rollen_je.get(p, []) if V.get(k) and (V[k][0].get('vorbelegbar') or any(c.get('da') for c in V[k]))) for p in PL}   # auch, wo der Mensch unter mehreren waehlt: den Teil gibt es
+    voll = {p: sum(1 for k in rollen_je.get(p, []) if k not in KEIN_FUND and V.get(k) and (V[k][0].get('vorbelegbar') or any(c.get('da') for c in V[k]))) for p in PL}   # auch, wo der Mensch unter mehreren waehlt: den Teil gibt es
     for p in (A.platz_erkannt(ZF, G) if hasattr(A, 'platz_erkannt') else ()):   # PLATZ_ERKANNT_V1
         voll[p] = max(1, voll.get(p, 0))
     VB = [p for p in PL if PL[p].get('art') == 'verbraucher']
@@ -2312,7 +2367,7 @@ def einrichten(Z, G=None, antworten=None, _raten=False):
                        'text': GRIFF_WP_FRAGE[0], 'werte': list(GRIFF_WP_FRAGE[1]), 'werte_text': list(GRIFF_WP_FRAGE[2]), 'vorbelegung': wp_weg_vor(KAT, Z, V, G),
                        'grund': 'nach dem, was gefunden wurde', 'fest': True})
         w_ = (antworten_ein or {}).get('adapter.sg_ready')
-        antworten['adapter.sg_ready'] = w_ if w_ in GRIFF_WP_FRAGE[1] else fragen[-1]['vorbelegung']
+        antworten['adapter.sg_ready'] = w_ if w_ in GRIFF_WP_FRAGE[1] or (w_ == 'evcc' and wp_evcc_weg(KAT) is not None) else fragen[-1]['vorbelegung']
     if HK_FRAGE:   # HK_FRAGE_V1: je Heizkurve eine Frage neben ihrem Knoten; Vorgabe ja nur, wenn mindestens die Haelfte der Pflicht-Rollen der Kurve einen Kandidaten mit zwei Woertern hat
         for a_, fid_, kn_, txt_ in HK_FRAGEN:
             x = AD.get(a_)
@@ -2558,9 +2613,10 @@ def einrichten(Z, G=None, antworten=None, _raten=False):
     #   ob evcc anderswo angeboten wird); eine Antwort ausserhalb des Angebots gilt als der erste Wert (niemand) -- nie still ein anderer Steller
     nur_evcc = evcc_wege(KAT)
     for f in sorted([f for f in fragen if f.get('art') == 'adapter' and not f.get('fest')], key=lambda f: (f['adapter'] not in nur_evcc, f['adapter'])):
-        f['werte'], f['werte_text'] = steller_angebot(Z, KAT, antworten, ziele, dict(rollen_wahl, **{k: e for k, e in HE.items() if K[k].get('adapter')}), f['adapter'])   # HEUTE_BLEIBT_V1
+        f['werte'], f['werte_text'] = steller_angebot(Z, KAT, antworten, ziele, dict(rollen_wahl, **{k: e for k, e in HE.items() if K[k].get('adapter')}), f['adapter'], G)   # HEUTE_BLEIBT_V1
         if antworten.get(f['id']) not in f['werte']:
             antworten[f['id']] = f['werte'][0]
+    evcc_dazu(KAT, Z, fragen, antworten, antworten_ein, ziele, dict(rollen_wahl, **{k: e for k, e in HE.items() if K[k].get('adapter')}), V)   # EVCC_VORRANG_V1, WP_EVCC_V1
     # V12 Angaben: die Kennwerte, die fuer diese Antworten und diese Vorbelegungen gefragt werden (nie vorbelegt: leer = nicht gesetzt)
     fehlt = fehlt_fest(KAT, Z)
     for q in angaben(KAT, antworten, rollen_wahl, fehlt, Z):
@@ -2800,29 +2856,84 @@ def eigen_hier(KAT, Z, a):
     return not isinstance(e, dict) or e.get('eid') in (Z or {})
 
 
-def griff_hier(Z, a, bezug=()):
+def griff_hier(Z, a, bezug=(), geraete=None, vergeben=None):
     """GRIFF_HIER_V1: gibt es an diesem Standort ueberhaupt etwas, womit der Stellweg a ueber Home Assistant zu stellen waere? Hausakku: eine Zahl, eine Auswahl
-    oder ein Schalter mit einem Wort des Akkus im Namen (GRIFF_AKKU_DA, kein Auto) oder mit demselben Anfang wie seine Werte (bezug); andere: ja. Rein."""
+    oder ein Schalter, der zum Akku gehoert oder ihn nennt (griff_akku_art); andere: ja. Rein."""
     if a != 'hausakku':
         return True
     dom = {d for _g, _i, _t, D, _p in GRIFF_FELDER[a] for d in D}
+    art = griff_akku_art(Z, geraete, bezug, vergeben)
+    return any(x.split('.', 1)[0] in dom and not griff_evcc(x, a, geraete, True) and art(x) < 2 for x in ohne_eigene(Z, geraete) if isinstance(x, str))
+
+
+def griff_vergeben(KAT, a, wahl, griffe=None):
+    """GRIFF_VERGEBEN_V1 (23.12.2026, Gesamtpruefung P5-B2: der Lademodus der Wallbox stand auch bei der Waermepumpe vorn) -> {entity: Platz}: was an diesem Haus schon ein
+    anderer Teil hat als der von a, als Wert (wahl {Rolle: Entity}) oder als Griff (griffe {Stellweg: {Griff: [Setzung]}}). Was er selbst auch hat, zaehlt nicht. Rein."""
+    R, selbst = {}, set()
+    for k, w in (wahl or {}).items():
+        p = (KAT['eintraege'].get(k) or {}).get('platz')
+        for x in (w if isinstance(w, list) else [w]):
+            if p and isinstance(x, str):
+                (selbst.add(x) if p == GRIFF_PLATZ.get(a) else R.setdefault(x, p))
+    for b, G in (griffe or {}).items():
+        for S in (S for L in (G or {}).values() for S in L or [] if isinstance(S, dict) and isinstance(S.get('entity'), str)) if b != a else ():
+            R[S['entity']] = GRIFF_PLATZ.get(b, b); selbst.discard(S['entity'])
+    return {x: p for x, p in R.items() if x not in selbst}
+
+
+def griff_gehoert(a, x, geraete=None, vergeben=None):
+    """GRIFF_EVCC_V1, GRIFF_VERGEBEN_V1: gehoert die Entity x jemand anderem -> (Art, Satz), sonst None. Schon die Seite mit der Wahl sagt es: auf der naechsten gibt es kein
+    Feld, um es zu aendern. Rein."""
+    if griff_evcc(x, a, geraete):
+        return 'evcc', '%s geh\u00f6rt zu evcc \u2013 %s' % (x, 'den Akku stellt die App dort direkt: bei \u201eWer soll den Hausakku steuern?\u201c evcc w\u00e4hlen, oder hier eine Einstellung des Akkus selbst'
+                                                    if a == 'hausakku' else 'das stellt die App dort schon selbst, hier bitte eine Einstellung der W\u00e4rmepumpe w\u00e4hlen')
+    if x in (vergeben or {}):
+        return 'vergeben', '%s geh\u00f6rt schon zu \u201e%s\u201c \u2013 zwei Aufgaben an derselben Einstellung st\u00f6ren sich. Bitte eine Einstellung %s w\u00e4hlen' % (
+            x, GRIFF_TEIL.get(vergeben[x]) or TEIL_NAMEN.get(vergeben[x], 'Ger\u00e4te'), 'des Akkus selbst' if a == 'hausakku' else 'der W\u00e4rmepumpe selbst')
+    return None
+
+
+def griff_akku_art(Z, G=None, bezug=(), vergeben=None):
+    """GRIFF_FREMD_V1 (23.12.2026, Gesamtpruefung P5-B8: vor den Einstellungen des Akkus standen Auto, Kuehlschrank und ein Tuerschloss) -> Funktion Entity -> 0 am Geraet des
+    Akkus oder nennt ihn, 1 vielleicht (Laden, Netz, Betriebsart an einem anderen Geraet), 2 nie: es gehoert einem anderen Teil, heisst nach etwas anderem oder sagt
+    nichts von einem Akku. Rein."""
+    E = (G or {}).get('entities') if isinstance((G or {}).get('entities'), dict) else {}
+    D = (G or {}).get('geraete') if isinstance((G or {}).get('geraete'), dict) else {}
+    K = _A().katalog(); IN = K.get('integrationen') if isinstance(K.get('integrationen'), dict) else {}; PN = K.get('produkte') if isinstance(K.get('produkte'), dict) else {}
+    von = lambda x: E.get(x) if isinstance(E.get(x), dict) else {}
+    naehe = griff_naehe(Z, 'hausakku', G, bezug)
     pre = [str(b).split('.', 1)[-1] for b in bezug or () if isinstance(b, str)]
-    for x in Z or {}:
-        if not isinstance(x, str) or x.split('.', 1)[0] not in dom or re.search(GRIFF_GEGEN[a], _griff_text(Z, x)):
-            continue
-        n = x.split('.', 1)[-1]
-        if re.search(GRIFF_AKKU_DA, _griff_text(Z, x)) or any(len(os.path.commonprefix([n, p])) >= 6 for p in pre):
-            return True
-    return False
+    V = vergeben or {}
+    strom = {von(x).get('geraet') for x in bezug or () if isinstance(x, str)} | {von(x).get('geraet') for x, p in V.items() if p in ('pv', 'netz')}   # ein Hybrid-Wechselrichter misst alles
+    weg = {von(x).get('geraet') for x, p in V.items() if p not in ('pv', 'netz') and von(x).get('integration') not in GRIFF_EVCC_INT + tuple(getattr(_A(), '_ALLERLEI', ()))} - strom - {None}
+    haus = {v.get('geraet') for x, v in E.items() if isinstance(v, dict) and x.split('.', 1)[0] in ('climate', 'water_heater', 'fan', 'light')} - {None}
+
+    def art(x):
+        g = von(x).get('geraet')
+        if x in V or (g in weg and naehe(x) > 0):
+            return 2
+        if naehe(x) == 0:
+            return 0
+        d = D.get(g) if isinstance(D.get(g), dict) else {}
+        n = ' '.join(str(d.get(k) or '') for k in ('name', 'modell', 'hersteller')).lower().replace('_', ' ')
+        n += ' ' + ' '.join([str(IN.get(von(x).get('integration')) or '')] + [str(w) for p, w in PN.items() if p in n])
+        t = _griff_wort(Z, x) + ' ' + n
+        if re.search(GRIFF_AKKU_NIE, t) or 'holzkessel' in n:
+            return 2
+        if re.search(GRIFF_AKKU_WORT, t) or (not g and any(len(os.path.commonprefix([x.split('.', 1)[-1], p])) >= 6 for p in pre)):
+            return 0
+        return 1 if g not in haus and re.search(GRIFF_AKKU_DA, t) else 2
+    return art
 
 
-def weg_hier(KAT, Z, a):
+def weg_hier(KAT, Z, a, geraete=None):
     """GRIFF_HIER_V1: kann den Stellweg a hier ueberhaupt jemand stellen? Nur fuer Stellwege, deren eigener Weg am ersten Standort haengt (EIGEN_BRAUCHT):
     der eigene Weg, evcc (wenn Home Assistant es kennt) oder eine Einstellung in Home Assistant (griff_hier). Ohne Zustaende (None) ja. Rein."""
     if Z is None or eigen_hier(KAT, Z, a):
         return True
     W = steller_werte(KAT, a)[0]
-    return ('evcc' in W and any('evcc' in x for x in Z if isinstance(x, str))) or ('ha_profil' in W and griff_hier(Z, a))
+    Z = ohne_eigene(Z, geraete)   # auch die App selbst meldet etwas mit evcc im Namen
+    return ('evcc' in W and any('evcc' in x for x in Z if isinstance(x, str))) or ('ha_profil' in W and griff_hier(Z, a, (), geraete))
 
 
 def steller_werte(KAT, a):
@@ -2865,7 +2976,7 @@ def evcc_erkannt(KAT, Z, S):
     return L
 
 
-def steller_angebot(Z, KAT, antworten, ziele, wahl, a):
+def steller_angebot(Z, KAT, antworten, ziele, wahl, a, geraete=None):
     """EINRICHTUNG_V12: wer den Stellweg a an diesem Standort stellen kann -> (Werte, Texte), gerechnet: je Steller aus steller_werte() der Entwurf mit
     dieser Antwort (die uebrigen Antworten wie gegeben) und pruefe() daran (abschluss(), Wegwerf-Ordner) -- angeboten wird er nur, wenn er keinen
     Stellweg-Befund dazubringt (gemessen gegen den ersten Wert niemand: ein Befund, der mit jeder Antwort steht, nimmt keinem Steller das Angebot);
@@ -2880,7 +2991,8 @@ def steller_angebot(Z, KAT, antworten, ziele, wahl, a):
     for s, t in zip(W0, T0):
         if s == 'eigen' and not eigen_hier(KAT, Z, a):
             continue
-        if s == 'ha_profil' and a in griff_wege(KAT) and antworten.get('adapter.' + a) != s and not griff_hier(Z, a, [w for k, w in (wahl or {}).items() if (KAT['eintraege'].get(k) or {}).get('platz') == GRIFF_PLATZ.get(a)]):
+        if s == 'ha_profil' and a in griff_wege(KAT) and antworten.get('adapter.' + a) != s and not griff_hier(
+                Z, a, [x for k, w in (wahl or {}).items() if (KAT['eintraege'].get(k) or {}).get('platz') == GRIFF_PLATZ.get(a) for x in (w if isinstance(w, list) else [w])], geraete, griff_vergeben(KAT, a, wahl)):
             continue   # GRIFF_HIER_V1: nichts da, womit er zu stellen waere
         if s == 'ha_profil' and a in griff_wege(KAT) and grund is not None:   # GRIFFE_EINRICHTUNG_V1: ohne Griffe immer ein Befund -- die Griffe fragt die naechste Seite, gepr\u00fcft wird im Abschluss
             W.append(s); T.append(t); continue
@@ -3040,7 +3152,13 @@ def abschluss_text(KAT, S, evcc=(), offen=(), kurz=False):
         if a in DS:   # V14: ein Stellweg am Geraet -- sein Name ist keine Kennung des Katalogs
             L.append('\u201e%s\u201c \u2013 %s; ohne Plan: %s' % (DS[a][0], STELLEN_STELLER_TEXT if s == STELLEN_STELLER else STELLER_TEXT.get(s, HINWEIS_SONST), str((DS[a][1].get('normal') or {}).get('text') or HINWEIS_SONST)))
             continue
-        wer = STELLER_TEXT.get(s) or (GRIFF_STELLER_TEXT.get(a) if s == 'ha_profil' else None) or HINWEIS_SONST
+        if a == RAHMEN_SW and s != 'eigen':   # EVCC_VORRANG_V1: ohne den Vorrang ist davon keine Rede; faellt er weg, sagt es steller_weg_text
+            continue
+        if a == RAHMEN_SW:
+            wer = EVCC_VORRANG_WER.get(evcc_vorrang_wer(KAT, {d.get('platz') for d in S.get('dinge') or [] if isinstance(d, dict)}, (S.get('stellwege') or {}).get('sg_ready') not in (None, 'niemand')))
+            L.append('Wer steuert: Wallbox \u2013 %s (\u201e%s\u201c).' % (EVCC_VORRANG_TEXT % (wer or 'das Haus Vorrang hat'), STELLWEG_KURZ[a]))
+            continue
+        wer = STELLER_TEXT.get(s) or ((RELAIS_TEXT if a == 'sg_ready' and (S.get('antworten') or {}).get(WP_RELAIS_ID) == 'ja' else GRIFF_STELLER_TEXT.get(a)) if s == 'ha_profil' else None) or HINWEIS_SONST   # SG_RELAIS_V1
         L.append('Wer steuert: %s \u2013 %s.' % (STELLWEG_KURZ.get(a) or anzeige(KAT, a), STELLER_FRAGE_TEXT[s] if s == 'eigen' else wer) if kurz else '%s \u2013 %s' % (anzeige(KAT, a), wer))
     L += nicht_scharf_text(KAT, S, kurz)   # V13 NICHT_SCHARF_V1
     KW = {d['platz']: (d.get('kennwerte') or {}) for d in S.get('dinge') or [] if isinstance(d, dict) and d.get('platz')}
@@ -3170,7 +3288,7 @@ def nicht_scharf_text(KAT, S, kurz=False):
     if not KS:
         return []
     NS = S.get('nicht_scharf') if isinstance(S.get('nicht_scharf'), dict) else {}
-    st = {a: w for a, w in steller_im_entwurf(KAT, S).items() if w == 'ha_profil' or not stellglied_leer(KAT, S, a)}   # ABSCHLUSS_LEER_V1
+    st = {a: w for a, w in steller_im_entwurf(KAT, S).items() if (w == 'eigen' if a == RAHMEN_SW else w != (KS.get(a) or {}).get('vorgabe') or not stellglied_leer(KAT, S, a))}   # ABSCHLUSS_LEER_V1; EVCC_VORRANG_V1: ohne den Vorrang gibt die App evcc nichts vor
     L = []
     zw = [a for a in sorted(NS) if a in KS]
     if zw:
@@ -3598,6 +3716,27 @@ def griff_wege(KAT):
     return sorted(a for a, v in GRIFF_VORLAGE.items() if v in GV and 'ha_profil' in ((SW.get(a) or {}).get('steller') or []))
 
 
+def relais_angebot(Z, geraete=None, vergeben=None):
+    """SG_RELAIS_V1 -> die Schalter, unter denen das Relais am SG-Ready-Eingang sein kann, alle (ein Relais heisst oft nur wie seine Dose): vorn, wer SG Ready oder EVU im
+    Namen traegt, dann wer sich Relais nennt, hinten, was nach etwas anderem heisst oder gerade keinen Wert hat. Ohne die eigenen, evcc und was schon ein anderer Teil hat. Rein."""
+    def rang(x):
+        t = _griff_wort(Z, x)
+        return (re.search(GRIFF_STEUER_WORT, t) is None, re.search('%s|%s|%s' % (GRIFF_GEGEN['sg_ready'], GRIFF_ANDERE, GRIFF_WW), t) is not None, re.search(RELAIS_WORT, t) is None, (Z.get(x) or {}).get('state') in _TOT, x)
+    return sorted((x for x in ohne_eigene(Z, geraete) if isinstance(x, str) and x.split('.', 1)[0] in RELAIS_DOM and not griff_evcc(x, 'sg_ready', geraete, True) and x not in (vergeben or {})), key=rang)
+
+
+def relais_vor(Z, L):
+    """SG_RELAIS_V1 -> das Relais aus L (relais_angebot), das vorgewaehlt dasteht: genau eines nennt SG Ready und keine Sperre, sonst None. Rein."""
+    K = [x for x in L if re.search(r'sg.?ready|smart.?grid', _griff_wort(Z, x)) and not re.search(GRIFF_SPERRE_WORT, _griff_wort(Z, x))]
+    return K[0] if len(K) == 1 else None
+
+
+def relais_sperrt(Z, x):
+    """SG_RELAIS_V1 -> die Stellung, in der das zweite Relais sperrt, wenn sein Name es sagt: 'on' (Sperre), 'off' (Freigabe), sonst None -- dann waehlt der Mensch. Rein."""
+    t = _griff_wort(Z, x)
+    return 'off' if re.search(GRIFF_FREI_WORT, t) else 'on' if re.search(GRIFF_SPERRE_WORT, t) else None
+
+
 def griff_offen(KAT, antworten):
     """GRIFFE_EINRICHTUNG_V1: die Stellwege, deren Griffe die Einrichtung fragt -> [Name]: Steller ha_profil gewaehlt und ihr Platz im Baum. Rein."""
     pl = set(baum(antworten_neu(antworten) or {})[0]) | set(IMMER)
@@ -3614,7 +3753,7 @@ def griff_pflicht(a, griff, ziele):
 
 def _griff_text(Z, x):
     z = Z.get(x) if isinstance(x, str) else None
-    at = (z or {}).get('attributes') if isinstance((z or {}).get('attributes'), dict) else {}
+    at = z.get('attributes') if isinstance(z, dict) and isinstance(z.get('attributes'), dict) else {}
     return ('%s %s' % (x, at.get('friendly_name') or '')).lower()
 
 
@@ -3696,7 +3835,7 @@ def griff_naehe(Z, a, G, bezug=()):
             return 4
         if own and g and (v.get('integration') in ig or ue(g) in own or any(g == ue(o) or (ue(o) and ue(o) == ue(g)) for o in own)):
             t_ = _griff_wort(Z, x) + ' ' + str((D.get(g) or {}).get('name') or '').lower()
-            if not re.search(GRIFF_ANDERE, t_):
+            if a == 'hausakku' or not re.search(GRIFF_ANDERE, t_):   # am Akku sagen Batterie, Wechselrichter und Laden nichts gegen ihn
                 return 1
         return 2 if re.search(GRIFF_WP_WORT if a == 'sg_ready' else '$^', _griff_wort(Z, x)) or (a == 'sg_ready' and re.search(GRIFF_STEUER_WORT, _griff_wort(Z, x))) else 3
     return nah
@@ -3757,32 +3896,44 @@ def griff_evcc(x, a, geraete=None, angebot=False):
     """GRIFF_EVCC_V1 (23.12.2026, Zweitpruefer Paket 45 B2): gehoert die Entity x zu evcc, so dass die App sie nie als Griff nimmt? Den Vorrang des Akkus und die Reserve
     (Residualleistung) stellt sie selbst direkt in evcc -- ueber Home Assistant waere sie ein zweiter Schreiber; beim Hausakku gilt das fuer alles aus evcc (dafuer gibt es
     "ueber evcc"). Woher x kommt, sagt der Geraete-Auszug, ohne ihn (oder bei einer Sammel-Integration wie MQTT) ihr Name; dann
-    faellt ausser den beiden Feldern nur das Angebot weg (angebot), denn ein eigener Helfer darf evcc_... heissen. Rein."""
+    faellt ausser den beiden Feldern nur das Angebot weg (angebot), denn ein eigener Helfer darf evcc_... heissen. Die beiden Felder erkennt sie auch mit evcc mitten im
+    Namen (Zweitpruefer 6 C4: number.sensor_evcc_residualpower ueber MQTT). Rein."""
     n = str(x).split('.', 1)[-1].lower()
     v = ((geraete or {}).get('entities') or {}).get(x) if isinstance((geraete or {}).get('entities'), dict) else None
     ig = v.get('integration') if isinstance(v, dict) else None
     sicher = ig in GRIFF_EVCC_INT
-    if not sicher and (re.match(r'evcc(_|$)', n) is None or (ig and ig not in getattr(_A(), '_ALLERLEI', ()))):
+    if not sicher and ig and ig not in getattr(_A(), '_ALLERLEI', ()):
         return False
-    return (a == 'hausakku' and (sicher or angebot)) or re.search(GRIFF_EVCC_RAHMEN, n) is not None
+    ev = sicher or (angebot and re.match(r'evcc(_|$)', n) is not None)
+    if ev and angebot and a == 'sg_ready' and not re.search('%s|%s' % (GRIFF_WP_WORT, GRIFF_STEUER_WORT), n.replace('_', ' ')):   # GRIFF_VERGEBEN_V1: ein Ladepunkt; nur wer in evcc nach der Waermepumpe heisst, ist einer fuer sie
+        return True
+    return (a == 'hausakku' and ev) or ((sicher or 'evcc' in n) and re.search(GRIFF_EVCC_RAHMEN, n) is not None)
 
 
-def griff_angebot(Z, a, griff, i, bezug=(), geraete=None):
+def griff_angebot(Z, a, griff, i, bezug=(), geraete=None, vergeben=None):
     """GRIFFE_EINRICHTUNG_V1: die Entities fuer Griff/Platz i des Stellwegs a -> [entity] (hoechstens ANGEBOT), die passendsten zuerst: erlaubte Domain;
     Rang nach den Woertern (GRIFF_WORTE, beide Gruppen > eine > keine), gleicher Anfang wie eine Entity des Geraets (bezug: z. B. der Ladezustand), Gegenwort
     hinten, ohne Wert hinten. GRIFF_GERAET_V1: mit dem Geraete-Auszug (geraete) steht vorn, was an der Waermepumpe haengt oder zu ihr gehoert, hinten der Rest,
-    Haushaltsgeraete fehlen; GRIFF_SPERRT_V1: zum Sperren zuerst, was sie wirklich anhaelt. Suche ueber alle bleibt im Feld. Rein."""
+    Haushaltsgeraete fehlen; GRIFF_SPERRT_V1: zum Sperren zuerst, was sie wirklich anhaelt. GRIFF_FREMD_V1: beim Hausakku fehlt, was sicher nicht zu ihm gehoert;
+    GRIFF_VERGEBEN_V1: was schon ein anderer Teil hat (vergeben, griff_vergeben), fehlt ueberall. Eine andere Entity laesst sich im Feld eintippen. Rein."""
     dom = next((d for g, j, _t, d, _p in GRIFF_FELDER.get(a, ()) if g == griff and j == i), ())
     w1, w2 = GRIFF_WORTE.get((griff, i), ('', ''))
     gg = GRIFF_GEGEN.get(a, '')
     pre = [str(b).split('.', 1)[-1] for b in bezug or () if isinstance(b, str)]
     wp = a == 'sg_ready'
     naehe = griff_naehe(Z, a, geraete, bezug)
-    L = [x for x in Z if isinstance(x, str) and x.split('.', 1)[0] in dom and not griff_evcc(x, a, geraete, True)]
+    L = [x for x in ohne_eigene(Z, geraete) if isinstance(x, str) and x.split('.', 1)[0] in dom and not griff_evcc(x, a, geraete, True) and x not in (vergeben or {})]
+    A1 = {}
+    if a == 'hausakku':   # GRIFF_FREMD_V1
+        art = griff_akku_art(Z, geraete, bezug, vergeben)
+        A1 = {x: art(x) for x in L}; L = [x for x in L if A1[x] < 2]
     N = {x: naehe(x) for x in L}
     eigene = any(n < 2 for n in N.values())
     D = (geraete or {}).get('geraete') if isinstance((geraete or {}).get('geraete'), dict) else {}
     E = (geraete or {}).get('entities') if isinstance((geraete or {}).get('entities'), dict) else {}
+    if wp:   # GRIFF_VERGEBEN_V1: das Auto, der Akku und die PV sind keine Waermepumpe, auch nicht mit ihren uebrigen Schaltern
+        weg = {(E.get(x) or {}).get('geraet') for x, p in (vergeben or {}).items() if p in GRIFF_STROM_PLATZ and (E.get(x) or {}).get('integration') not in getattr(_A(), '_ALLERLEI', ())} - {None}
+        L = [x for x in L if N[x] < 3 or (E.get(x) or {}).get('geraet') not in weg]
     def rang(x):
         t = _griff_wort(Z, x) if wp else _griff_text(Z, x)
         h1 = bool(w1) and re.search(w1, t) is not None
@@ -3796,7 +3947,7 @@ def griff_angebot(Z, a, griff, i, bezug=(), geraete=None):
         st_, gj_ = GRIFF_STARK.get((a, griff)), GRIFF_GEGEN_JE.get((a, griff))   # GRIFF_RANG_V1
         nahe = wp and N[x] < 3
         haelt = (griff_sperrt(Z, x, None, N[x], D.get((E.get(x) or {}).get('geraet'))) if nahe else 2) if wp and griff == 'sperren' else 1 if wp and re.search(GRIFF_WW, t) and not re.search(GRIFF_HEIZ, t) else 1 if wp and x.split('.', 1)[0] in ('select', 'input_select') and not any(re.search(GRIFF_MEHR_OPTION, str(o).lower()) for o in (z.get('attributes') or {}).get('options') or ()) else 0   # anheben: erst das Heizen, dann nur das Warmwasser
-        return (wp and eigene and N[x] == 3, (bool(gg) and re.search(gg, t) is not None) + (bool(gj_) and not (griff == 'sperren' and haelt < 2) and re.search(gj_, t) is not None), haelt,
+        return (wp and eigene and N[x] == 3, A1.get(x, 0), (bool(gg) and re.search(gg, t) is not None) + (bool(gj_) and not (griff == 'sperren' and haelt < 2) and re.search(gj_, t) is not None), haelt,
                 -(bool(st_) and (h2 or nahe) and re.search(st_, t) is not None), -(2 * h1 + (h2 or nahe)), N[x] if wp else 0, -(gem >= 6 or N[x] == 0), tot, dom.index(x.split('.', 1)[0]) if x.split('.', 1)[0] in dom else 99, x)
     IN = _A().katalog().get('integrationen') if wp else None
     def nie(x):   # ein fremdes Geraet, das sicher etwas anderes ist
@@ -4000,7 +4151,7 @@ def griff_luft(at, d, stand, p):
     return (g - v if p > 0 else v - g) >= st - 1e-6
 
 
-def griff_befund(Z, a, G, ziele=None, geraete=None, bezug=()):
+def griff_befund(Z, a, G, ziele=None, geraete=None, bezug=(), vergeben=None):
     """GRIFFE_EINRICHTUNG_V1 (Nutzer 20.12. 18:51: jede Eingabe vor dem naechsten Schritt geprueft): die Griffe G {griff: [Setzung]} des Stellwegs a ->
     [(art, griff, text)] fuer Laien, leer = passt. art aus GRIFF_HART (nie) oder GRIFF_WEICH (einmal zeigen). Rein."""
     B = []
@@ -4017,9 +4168,9 @@ def griff_befund(Z, a, G, ziele=None, geraete=None, bezug=()):
             z = Z.get(x) if isinstance(x, str) else None
             if not isinstance(z, dict):
                 B.append(('fehlt', g, '%s: %s gibt es in Home Assistant nicht' % (t, x))); continue
-            if griff_evcc(x, a, geraete):   # GRIFF_EVCC_V1
-                B.append(('evcc', g, '%s: %s geh\u00f6rt zu evcc \u2013 %s' % (t, x, 'den Akku stellt die App dort direkt: bei \u201eWer soll den Hausakku steuern?\u201c evcc w\u00e4hlen, oder hier eine Einstellung des Akkus selbst'
-                          if a == 'hausakku' else 'das stellt die App dort schon selbst, hier bitte eine Einstellung der W\u00e4rmepumpe w\u00e4hlen'))); continue
+            fr = griff_gehoert(a, x, geraete, vergeben)
+            if fr is not None:
+                B.append((fr[0], g, '%s: %s' % (t, fr[1]))); continue
             d = x.split('.', 1)[0]
             if d not in (GRIFF_ZUSATZ_DOM if a == 'hausakku' and len(L) > (2 if g == 'netzladen' else 1) else dom.get((g, i), ())):   # GRIFF_REZEPT_V1, GRIFF_DAZU_V1: mehrere Setzungen je Griff
                 B.append(('domain', g, '%s: %s passt nicht \u2013 hier geht nur %s' % (t, x, ' oder '.join(sorted({DOMAIN_TEXT.get(y, y) for y in dom.get((g, i), ())}))))); continue
@@ -4330,7 +4481,7 @@ def baustein_offen_text(KAT, antworten, wahl, fehlt=(), heute=None):
         wo = '\u201eWer schaltet was\u201c' + (' \u2013 zuerst \u201e%s\u201c und \u00fcbernehmen, danach dies' % anzeige(KAT, sorted(ev & set(BO))[0]) if an_ev else '')
         war = (heute or {}).get(a) not in (None, 'niemand')
         L.append((not war, '%s \u2013 %s: es fehlt %s. Die App plant damit, stellt aber nichts. Nachholen kannst du es unter %s.' % (
-            anzeige(KAT, a), 'war eingerichtet und f\u00e4llt mit diesem Entwurf weg' if war else 'noch nicht', n, wo)))
+            STELLWEG_KURZ[a] + ' \u00fcber evcc' if a == 'sg_ready' and an_ev else anzeige(KAT, a), 'war eingerichtet und f\u00e4llt mit diesem Entwurf weg' if war else 'noch nicht', n, wo)))
     return [x for _w, x in sorted(L, key=lambda y: y[0])]
 
 
@@ -4340,7 +4491,7 @@ def steller_weg_text(KAT, S, heute, gesagt=()):
     KS, da = KAT.get('stellwege') or {}, {d.get('platz') for d in S.get('dinge') or [] if isinstance(d, dict)}
     st = steller_im_entwurf(KAT, S)
     L = [STELLWEG_KURZ.get(a) or stellweg_anzeige(KAT, a) for a, w in sorted((heute or {}).items())
-         if w not in (None, 'niemand') and isinstance(KS.get(a), dict) and KS[a].get('platz') in da and st.get(a, 'niemand') == 'niemand' and a not in gesagt]
+         if w not in (None, 'niemand') and isinstance(KS.get(a), dict) and KS[a].get('platz') in da and (w == 'eigen' and st.get(a) != 'eigen' if a == RAHMEN_SW else st.get(a, 'niemand') == 'niemand') and a not in gesagt]
     return ['Wird heute von der App gesteuert und mit diesem Entwurf nicht mehr: %s. Die App plant dort dann nur noch.' % ', '.join(L)] if L else []
 
 
@@ -4350,6 +4501,65 @@ def netzladen_text(S, antworten):
             or not any(isinstance(d, dict) and d.get('platz') == 'hausakku' for d in S.get('dinge') or ()):
         return []
     return ['Der Hausakku l\u00e4dt nicht aus dem Netz: Es fehlt die Einstellung, mit der die App das ausl\u00f6st. Nachholen kannst du es unter \u201eWer schaltet was\u201c.']
+
+
+def netzladen_evcc_text(S, antworten):
+    """EVCC_NETZLADEN_V1 (V164), rein: der Hausakku soll \u00fcber evcc aus dem Netz laden -> [Satz], sonst []. Ob der Akku es kann, meldet erst evcc; der Schalt-Test pr\u00fcft es."""
+    if (antworten or {}).get('adapter.hausakku') != 'evcc' or (S.get('bausteine') or {}).get('netzladen') is not True or (S.get('stellwege') or {}).get('hausakku') != 'evcc':
+        return []
+    return ['Ob dein Akku \u00fcber evcc aus dem Netz laden kann, pr\u00fcft der Schalt-Test. Kann er es nicht, sch\u00fctzt die App ihn nur vor dem Entladen.']
+
+
+def evcc_vorrang_wer(KAT, plaetze, wp=True):
+    """EVCC_VORRANG_V1, rein: wem evcc beim Laden Vorrang geben kann -> Schluessel aus EVCC_VORRANG_WER, () = niemandem. Es geht um die Sonne, die das Auto nicht bekommen soll: ohne PV
+    oder ohne Wallbox gibt es nichts zu verteilen. wp=False: die App schaltet die Waermepumpe nicht -- wann sie startet, weiss dann niemand."""
+    x = (KAT.get('stellwege') or {}).get(RAHMEN_SW) if isinstance(KAT.get('stellwege'), dict) else None
+    if not isinstance(x, dict) or 'eigen' not in (x.get('steller') or []) or not {'auto', 'pv'} <= set(plaetze):
+        return ()
+    return tuple(p for p in ('hausakku', 'waermepumpe') if p in plaetze and (wp or p != 'waermepumpe'))
+
+
+def evcc_vorrang_text(KAT, S, antworten):
+    """EVCC_VORRANG_V1, rein: der Mensch wollte den Vorrang, der Entwurf S kann ihn aber nur der Waermepumpe geben, und die schaltet die App nicht -> [Satz], sonst []."""
+    pl = {d.get('platz') for d in S.get('dinge') or [] if isinstance(d, dict)}
+    if (antworten or {}).get(EVCC_VORRANG_ID) != 'ja' or (antworten or {}).get('adapter.auto') != 'evcc' or (S.get('stellwege') or {}).get(RAHMEN_SW) == 'eigen' or evcc_vorrang_wer(KAT, pl) != ('waermepumpe',):
+        return []
+    return ['Die W\u00e4rmepumpe bekommt beim Autoladen noch keinen Vorrang: Daf\u00fcr muss die App sie auch schalten. Das stellst du unter \u201eWer schaltet was\u201c ein.']
+
+
+def wp_evcc_weg(KAT):
+    """WP_EVCC_V1, rein: kann evcc nach dem Katalog die Waermepumpe allein stellen (Bedingung an die Ziele, Schalt-Test vorhanden)? -> {ziel: [Werte]} oder None."""
+    x = (KAT.get('stellwege') or {}).get('sg_ready') if isinstance(KAT.get('stellwege'), dict) else None
+    al = ((x or {}).get('allein') or {}).get('evcc') if isinstance(x, dict) else None
+    return dict(al.get('ziel') or {}) if isinstance(al, dict) and 'evcc' in (x.get('steller') or []) and 'evcc' in (x.get('test') or []) else None
+
+
+def wp_evcc_geht(KAT, ziele):
+    """WP_EVCC_V1, rein: passt dieser Weg zu den Zielen? Ohne Netzstrom nicht: evcc kann die Waermepumpe nicht sperren."""
+    W = wp_evcc_weg(KAT)
+    return W is not None and all((ziele or {}).get(z, ((KAT.get('ziele') or {}).get(z) or {}).get('vorgabe')) in w for z, w in W.items())
+
+
+def evcc_dazu(KAT, Z, fragen, antworten, antworten_ein, ziele, wahl, V):
+    """EVCC_VORRANG_V1 + WP_EVCC_V1 (23.12.2026): arbeitet evcc hier an der Wallbox, bekommen zwei Fragen eine Antwort mehr: "Wer steuert die Wallbox?" den Vorrang fuer Hausakku und
+    Waermepumpe, "Wie schaltet die App die Waermepumpe?" den Weg ueber evcc (was davon zu den Zielen passt, weiss der Dialog: wp_evcc_geht). Aendert fragen und antworten.
+    Mit "niemand" an der Wallbox nimmt der Entwurf ihre Stellglieder nicht (stellweg_aus); damit die Frage danach dieselben Antworten hat, zaehlen hier die Funde aus V."""
+    wahl = dict({k: V[k][0]['entity'] for k, e in KAT['eintraege'].items() if e.get('adapter') == 'auto' and V.get(k) and V[k][0].get('vorbelegbar', True)}, **wahl)
+    F = {f['id']: f for f in fragen if f.get('art') == 'adapter'}
+    fa, fw, ein = F.get('adapter.auto'), F.get('adapter.sg_ready'), antworten_ein or {}
+    da = fa is not None and 'evcc' in fa['werte'] and bool(evcc_erkannt(KAT, Z, entwurf_bauen(KAT, dict(antworten, **{'adapter.auto': 'evcc'}), ziele, wahl, wie_gewaehlt=True)))
+    wer = evcc_vorrang_wer(KAT, baum(antworten)[0]) if da else ()
+    if wer:
+        i = fa['werte'].index('evcc')
+        fa['werte'] = fa['werte'][:i + 1] + [EVCC_VORRANG] + fa['werte'][i + 1:]
+        fa['werte_text'] = fa['werte_text'][:i] + [EVCC_ALLEIN_TEXT, EVCC_VORRANG_TEXT % EVCC_VORRANG_WER[wer]] + fa['werte_text'][i + 1:]
+        if antworten.get('adapter.auto') == 'evcc' and ein.get(EVCC_VORRANG_ID) in ('ja', 'nein'):
+            antworten[EVCC_VORRANG_ID] = ein[EVCC_VORRANG_ID]
+    mit = antworten.get('adapter.auto') == 'evcc' and 'auto' in baum(antworten)[0]   # basis.anlage: "Steller evcc, aber Baustein auto aus" -- ohne die Wallbox an evcc fuehrt es auch die Waermepumpe nicht
+    if antworten.get('adapter.sg_ready') == 'evcc' and not mit:
+        antworten['adapter.sg_ready'] = 'niemand'
+    if fw is not None and wp_evcc_weg(KAT) is not None and (da or (mit and ein.get('adapter.sg_ready') == 'evcc')):
+        fw['werte'], fw['werte_text'] = fw['werte'][:-1] + ['evcc'] + fw['werte'][-1:], fw['werte_text'][:-1] + [WP_EVCC_TEXT] + fw['werte_text'][-1:]
 
 
 def dach_zahl(KAT, KW):
@@ -4518,21 +4728,23 @@ def faehig_abgleich(KAT):
     return B
 
 
-def schalt_teile(KAT, plaetze=None, Z=None):
+def schalt_teile(KAT, plaetze=None, Z=None, heute=None):
     """SCHALT_TEILE_V1 (EINRICHTUNG_V27, 22.12.2026, Nutzer: alles aus der Ersteinrichtung auch unter Konfigurieren), rein: die Fragen der Stufe 2, wer was schaltet,
     als einzeln waehlbare Punkte -> [{'id': 'sw.<name>', 'text', 'fragen': (Frage-ids), 'adapter': Stellweg | None, 'plaetze': set}]; mit plaetze nur, was es dort gibt, mit Z (die Zustaende) nur, was dort jemand stellen kann (EIGEN_HIER_V1).
-    Neu konfigurieren fragt dann nur diese Fragen und die Werte dieses Stellwegs."""
+    Neu konfigurieren fragt dann nur diese Fragen und die Werte dieses Stellwegs. Was heute jemand stellt (heute {Stellweg: Steller}), steht immer da -- auch wenn evcc
+    gerade fehlt, laesst es sich abschalten; ob der Akku aus dem Netz laedt, fragt nur, wo ihn jemand stellen kann."""
     AD, L = KAT.get('adapter') or {}, []
+    geht = lambda a: weg_hier(KAT, Z, a) or (heute or {}).get(a) not in (None, 'niemand')
     platz = lambda a: (AD.get(a) or {}).get('platz')
     for a, x in sorted(AD.items()):
-        if isinstance(x, dict) and x.get('baustein') is not None and weg_hier(KAT, Z, a):
+        if isinstance(x, dict) and x.get('baustein') is not None and geht(a):
             L.append(('sw.' + a, SCHALT_NAMEN.get(a) or anzeige(KAT, a), ('adapter.' + a,), a, {x.get('platz')}))
     if 'sg_ready' in griff_wege(KAT):
         L.append(('sw.sg_ready', SCHALT_NAMEN['sg_ready'], ('adapter.sg_ready',), 'sg_ready', {GRIFF_PLATZ['sg_ready']}))
     if HK_FRAGE:
         L += [('sw.' + a_, SCHALT_NAMEN.get(a_) or t_, (fid_,), a_, {platz(a_)}) for a_, fid_, _kn, t_ in HK_FRAGEN if a_ in AD]
-    L += [('sw.' + fa_, SCHALT_NAMEN.get(fa_) or t_, (fid_,), None, {kp_}) for fa_, fid_, kp_, t_, _h in FAEHIG_FRAGEN]
-    zw = [a for a in ZWEITER_STELLGLIEDER if a in AD and weg_hier(KAT, Z, a)]
+    L += [('sw.' + fa_, SCHALT_NAMEN.get(fa_) or t_, (fid_,), None, {kp_}) for fa_, fid_, kp_, t_, _h in FAEHIG_FRAGEN if fa_ != 'netzladen' or geht('hausakku')]
+    zw = [a for a in ZWEITER_STELLGLIEDER if a in AD and geht(a)]
     if zw:
         L.append(('sw.zweiter', SCHALT_NAMEN['zweiter'], tuple(ZWEITER_FRAGE + a for a in zw), None, {platz(a) for a in zw}))
     return [{'id': i, 'text': t, 'fragen': f, 'adapter': a, 'plaetze': p} for i, t, f, a, p in L if plaetze is None or p & set(plaetze)]

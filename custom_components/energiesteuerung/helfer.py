@@ -12,23 +12,27 @@ Keine eigene Mitternachts- oder Vorzeichen-Logik in dieser Integration: HA rechn
                                               (Laden, Entladen) -- fuer akku.lade_w und akku.entlade_w (beide positiv, Katalog).
 
 Beide sind idempotent: steht schon ein Helfer derselben Art auf derselben Quelle, kommt seine Entity zurueck und nichts wird angelegt (ein
-zweites Durchklicken der Einrichtung legt nie Doppel an). Ergebnis: {'entity': eid, 'neu': bool} bzw. {'laden': eid, 'entladen': eid, 'neu': bool};
+zweites Durchklicken der Einrichtung legt nie Doppel an). HELFER_WEG_V1 (23.12.2026): waehlt der Mensch nach einem Zurueck eine andere Quelle, geht der
+eben angelegte Tageszaehler wieder (wegraeumen) -- sonst bliebe er stehen und der richtige hiesse ..._2. Ergebnis: {'entity': eid, 'neu': bool} bzw. {'laden': eid, 'entladen': eid, 'neu': bool};
 scheitert der Ablauf, wirft HelferFehler mit Klartext (nie still ein halber Helfer: was angelegt war, wird wieder entfernt).
 Aufrufer: der Einrichte-Dialog (Thread C), erst nach dem Ja des Menschen ("Tageszaehler anlegen?") -- nie von selbst. Schalter HELFER;
 Rueckweg: sed -i 's/^HELFER = True/HELFER = False/' helfer.py (dann wirft jeder Aufruf HelferFehler "aus", der Dialog zeigt den Ausweg-Text).
 """
 import asyncio
+import json
+import time
 
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 
 HELFER = True   # Rueckweg: sed -i 's/^HELFER = True/HELFER = False/' helfer.py
-VERSION = 'HELFER_V2'
+VERSION = 'HELFER_V3'   # V3: HELFER_WEG_V1
 ZAEHLER = 'utility_meter'
 TEMPLATE = 'template'
 
 
 WARTE_S = 10   # so lange wartet ein Aufruf, bis der neue Helfer seinen Sensor in der Registry hat (gezielt gewartet, nie auf ganz HA)
+EBEN, EBEN_S = 'energiesteuerung_helfer_eben', 7200   # HELFER_WEG_V1: hass.data -> [{'quelle', 'ids', 'entity', 'um'}], was die Einrichtung eben angelegt hat; nach zwei Stunden gehoert es dem Menschen
 _SPERRE = asyncio.Lock()   # ein Aufruf zur Zeit: Pruefen und Anlegen ohne Luecke (Doppelklick legt nie Doppel an)
 
 
@@ -119,22 +123,53 @@ async def tageszaehler(hass, quelle, name, schon_taeglich=False):
                     angelegt.append(e.entry_id)
                     q = (await _eintrag_entities(hass, e, 1))[0]
                     if schon_taeglich:
+                        _merken(hass, quelle, angelegt, q)
                         return {'entity': q, 'neu': True}
                 elif schon_taeglich:
                     return {'entity': q, 'neu': False}
             alt = _gleich(hass, ZAEHLER, lambda o: o.get('source') == q and o.get('cycle') == 'daily' and not o.get('tariffs'))
             if alt:
+                _merken(hass, quelle, angelegt, alt)
                 return {'entity': alt, 'neu': bool(angelegt)}
             e = await _anlegen(hass, ZAEHLER, [{'name': name, 'source': q, 'cycle': 'daily', 'offset': 0, 'tariffs': [],
                                                  'net_consumption': False, 'delta_values': False, 'periodically_resetting': True,
                                                  'always_available': False}])
             angelegt.append(e.entry_id)
-            return {'entity': (await _eintrag_entities(hass, e, 1))[0], 'neu': True}
+            eid = (await _eintrag_entities(hass, e, 1))[0]
+            _merken(hass, quelle, angelegt, eid)
+            return {'entity': eid, 'neu': True}
         except BaseException:
             for i in angelegt:   # nie eine halbe Kette: was dieser Aufruf angelegt hat, geht wieder
                 if hass.config_entries.async_get_entry(i) is not None:
                     await hass.config_entries.async_remove(i)
             raise
+
+
+def _merken(hass, quelle, ids, entity):
+    if ids:
+        hass.data.setdefault(EBEN, []).append({'quelle': quelle, 'ids': list(ids), 'entity': entity, 'um': time.monotonic()})
+
+
+async def wegraeumen(hass, quellen=(), entwurf=None):
+    """HELFER_WEG_V1: die Tageszaehler, die diese Einrichtung eben angelegt hat und die nun niemand braucht, gehen wieder -> [entity]. Es bleiben die aus quellen (die Wahl des
+    Menschen) und alles, was es vorher gab. entwurf: die Einrichtung ist fertig -- was darin steht, bleibt fuer immer, der Rest geht. Ein Fehler haelt die Einrichtung nie an."""
+    weg, text = [], json.dumps(entwurf) if entwurf is not None else ''
+    async with _SPERRE:
+        L = hass.data.get(EBEN) or []
+        for g in list(L):
+            bleibt = g['quelle'] in quellen or '"%s"' % g['entity'] in text
+            if not bleibt or entwurf is not None:
+                L.remove(g)
+            if bleibt or time.monotonic() - g['um'] > EBEN_S:
+                continue
+            for i in reversed(g['ids']):   # der Zaehler vor seiner Quelle
+                try:
+                    if hass.config_entries.async_get_entry(i) is not None:
+                        await hass.config_entries.async_remove(i)
+                except Exception:   # noqa: BLE001 -- dann bleibt ein Helfer zu viel stehen, wie vorher
+                    pass
+            weg.append(g['entity'])
+    return weg
 
 
 def _vorlage_kwh(quelle):
